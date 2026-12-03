@@ -70,8 +70,7 @@ func (s *Spool) Ajouter(m agentproto.Message) error {
 		return err
 	}
 	defer liberer()
-	chemin := s.chemin(fichierFile)
-	f, err := os.OpenFile(chemin, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	f, err := agentclient.OuvrirFichier(s.chemin(fichierFile), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
 	}
@@ -83,10 +82,7 @@ func (s *Spool) Ajouter(m agentproto.Message) error {
 		f.Close()
 		return err
 	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return proprietaire(s.dossier, chemin)
+	return f.Close()
 }
 
 // Vider envoie dans l'ordre les événements pas encore partis et avance la
@@ -160,7 +156,7 @@ func (s *Spool) tourner(pos int64) error {
 }
 
 func (s *Spool) position() (int64, error) {
-	b, err := os.ReadFile(s.chemin(fichierPosition))
+	b, err := agentclient.LireFichier(s.chemin(fichierPosition))
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
@@ -175,15 +171,11 @@ func (s *Spool) position() (int64, error) {
 }
 
 func (s *Spool) ecrirePosition(pos int64) error {
-	chemin := s.chemin(fichierPosition)
-	if err := agentclient.EcrireFichier(chemin, []byte(strconv.FormatInt(pos, 10)+"\n")); err != nil {
-		return err
-	}
-	return proprietaire(s.dossier, chemin)
+	return agentclient.EcrireFichier(s.chemin(fichierPosition), []byte(strconv.FormatInt(pos, 10)+"\n"))
 }
 
 func (s *Spool) lireDepuis(pos int64) ([]byte, error) {
-	f, err := os.Open(s.chemin(fichierFile))
+	f, err := agentclient.OuvrirFichier(s.chemin(fichierFile), os.O_RDONLY, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -200,13 +192,8 @@ func (s *Spool) lireDepuis(pos int64) ([]byte, error) {
 // verrouFichier prend un verrou exclusif (flock) sur dossier/nom et rend
 // de quoi le libérer.
 func verrouFichier(dossier, nom string) (func(), error) {
-	chemin := filepath.Join(dossier, nom)
-	f, err := os.OpenFile(chemin, os.O_RDWR|os.O_CREATE, 0o600)
+	f, err := agentclient.OuvrirFichier(filepath.Join(dossier, nom), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
-		return nil, err
-	}
-	if err := proprietaire(dossier, chemin); err != nil {
-		f.Close()
 		return nil, err
 	}
 	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX); err != nil {
@@ -217,18 +204,4 @@ func verrouFichier(dossier, nom string) (func(), error) {
 		unix.Flock(int(f.Fd()), unix.LOCK_UN)
 		f.Close()
 	}, nil
-}
-
-// proprietaire donne à chemin le propriétaire du dossier d'état quand le
-// processus tourne en root (relais-agent technicien lancé par sudo) : le
-// service, non root, doit pouvoir continuer à écrire.
-func proprietaire(dossier, chemin string) error {
-	if os.Geteuid() != 0 {
-		return nil
-	}
-	var st unix.Stat_t
-	if err := unix.Stat(dossier, &st); err != nil {
-		return err
-	}
-	return os.Chown(chemin, int(st.Uid), int(st.Gid))
 }

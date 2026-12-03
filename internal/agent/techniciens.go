@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -60,7 +59,7 @@ func ChargerTechniciens(dossier string) (*Techniciens, error) {
 
 func lireTechniciens(dossier string) (agentproto.Techniciens, error) {
 	var l agentproto.Techniciens
-	b, err := os.ReadFile(filepath.Join(dossier, fichierTechniciens))
+	b, err := agentclient.LireFichier(filepath.Join(dossier, fichierTechniciens))
 	if errors.Is(err, fs.ErrNotExist) {
 		return l, nil
 	}
@@ -265,7 +264,7 @@ func (e *essais) echec(cle string, maintenant time.Time) {
 
 func lireEssais(dossier string) (*essais, error) {
 	e := &essais{}
-	b, err := os.ReadFile(filepath.Join(dossier, fichierEssais))
+	b, err := agentclient.LireFichier(filepath.Join(dossier, fichierEssais))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -299,9 +298,5 @@ func ecrireEssais(dossier string, e *essais, maintenant time.Time) error {
 	if err != nil {
 		return err
 	}
-	chemin := filepath.Join(dossier, fichierEssais)
-	if err := agentclient.EcrireFichier(chemin, b); err != nil {
-		return err
-	}
-	return proprietaire(dossier, chemin)
+	return agentclient.EcrireFichier(filepath.Join(dossier, fichierEssais), b)
 }

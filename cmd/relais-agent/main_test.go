@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -372,5 +373,47 @@ func TestAppairerAideMetEnGarde(t *testing.T) {
 		if !strings.Contains(out.String(), attendu) {
 			t.Fatalf("%q absent de l'aide : %s", attendu, out.String())
 		}
+	}
+}
+
+func TestAbandonPrivilegesSansRoot(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("lancé en root : voir TestAbandonPrivilegesEnRoot")
+	}
+	if err := abandonnerPrivileges(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// En root, « relais-agent technicien » prend l'identité du propriétaire
+// du dossier d'état avant toute lecture ou écriture.
+func TestAbandonPrivilegesEnRoot(t *testing.T) {
+	if os.Getenv("RELAIS_TEST_ABANDON") != "" {
+		if err := abandonnerPrivileges(os.Getenv("RELAIS_TEST_ABANDON")); err != nil {
+			fmt.Println("erreur", err)
+			os.Exit(1)
+		}
+		g, _ := os.Getgroups()
+		fmt.Println(os.Geteuid(), os.Getuid(), os.Getegid(), os.Getgid(), len(g))
+		os.Exit(0)
+	}
+	if os.Geteuid() != 0 {
+		t.Skip("demande root")
+	}
+	dir := t.TempDir()
+	if err := os.Chown(dir, 65534, 65534); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestAbandonPrivilegesEnRoot$")
+	cmd.Env = append(os.Environ(), "RELAIS_TEST_ABANDON="+dir)
+	out, err := cmd.Output()
+	if err != nil || strings.TrimSpace(string(out)) != "65534 65534 65534 65534 0" {
+		t.Fatalf("%q %v", out, err)
+	}
+	// Un dossier d'état en lien symbolique est refusé.
+	lien := filepath.Join(t.TempDir(), "lien")
+	os.Symlink(dir, lien)
+	if err := abandonnerPrivileges(lien); err == nil {
+		t.Fatal("dossier en lien symbolique accepté")
 	}
 }

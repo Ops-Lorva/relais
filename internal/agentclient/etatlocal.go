@@ -1,13 +1,18 @@
 package agentclient
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
@@ -34,7 +39,7 @@ var VerrouEtat sync.Mutex
 // LireEtat lit l'état local ; ok est faux si le fichier n'existe pas.
 func LireEtat(chemin string) (EtatLocal, bool, error) {
 	var e EtatLocal
-	b, err := os.ReadFile(chemin)
+	b, err := LireFichier(chemin)
 	if errors.Is(err, fs.ErrNotExist) {
 		return e, false, nil
 	}
@@ -56,9 +61,60 @@ func EcrireEtat(chemin string, e EtatLocal) error {
 	return EcrireFichier(chemin, append(b, '\n'))
 }
 
-// EcrireFichier remplace chemin par b de façon atomique, en 0600.
+// ErrPasUnFichier : un fichier d'état n'est pas un fichier régulier.
+var ErrPasUnFichier = errors.New("agentclient: pas un fichier régulier")
+
+// OuvrirFichier ouvre un fichier du dossier d'état sans suivre de lien
+// symbolique ni bloquer sur un tube, et vérifie que c'est un fichier
+// régulier : un lien posé à la place d'un fichier d'état est refusé.
+func OuvrirFichier(chemin string, flag int, perm os.FileMode) (*os.File, error) {
+	f, err := os.OpenFile(chemin, flag|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, perm)
+	if errors.Is(err, unix.ELOOP) {
+		return nil, fmt.Errorf("%s : %w", chemin, ErrPasUnFichier)
+	}
+	if err != nil {
+		return nil, err
+	}
+	st, err := f.Stat()
+	if err == nil && !st.Mode().IsRegular() {
+		err = fmt.Errorf("%s : %w", chemin, ErrPasUnFichier)
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// LireFichier lit un fichier du dossier d'état comme OuvrirFichier l'ouvre.
+func LireFichier(chemin string) ([]byte, error) {
+	f, err := OuvrirFichier(chemin, os.O_RDONLY, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
+
+// creerTemporaire crée un fichier neuf à côté de chemin, jamais à travers
+// un lien (O_EXCL, O_NOFOLLOW).
+func creerTemporaire(chemin string) (*os.File, error) {
+	for range 100 {
+		var r [8]byte
+		rand.Read(r[:])
+		tmp := filepath.Join(filepath.Dir(chemin), "."+filepath.Base(chemin)+"."+hex.EncodeToString(r[:]))
+		f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+		if !errors.Is(err, fs.ErrExist) {
+			return f, err
+		}
+	}
+	return nil, errors.New("agentclient: fichier temporaire impossible à créer")
+}
+
+// EcrireFichier remplace chemin par b de façon atomique, en 0600. Un lien
+// symbolique à la place de chemin est remplacé, jamais suivi.
 func EcrireFichier(chemin string, b []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(chemin), "."+filepath.Base(chemin)+".*")
+	f, err := creerTemporaire(chemin)
 	if err != nil {
 		return err
 	}

@@ -83,7 +83,7 @@ func OuvrirFichiers(dossier string, h *http.Client, urlBase func() string, jeton
 		h = http.DefaultClient
 	}
 	f := &Fichiers{dossier: dossier, http: h, urlBase: urlBase, jeton: jeton, placeLibre: placeLibre, index: map[string]fichierCache{}}
-	b, err := os.ReadFile(filepath.Join(dossier, fichierIndex))
+	b, err := agentclient.LireFichier(filepath.Join(dossier, fichierIndex))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -191,7 +191,7 @@ func (f *Fichiers) Preparer(ctx context.Context, m agentproto.FichierPreparer) e
 // reprendre ouvre le .partiel en ajout, après avoir passé ses deja
 // premiers octets dans les empreintes ; deja est rendu tel qu'il a été lu.
 func (f *Fichiers) reprendre(partiel string, deja int64, sha, md hash.Hash) (*os.File, int64, error) {
-	o, err := os.OpenFile(partiel, os.O_RDWR|os.O_CREATE|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	o, err := agentclient.OuvrirFichier(partiel, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, 0, err
 	}

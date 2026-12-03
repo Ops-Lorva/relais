@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/Ops-Lorva/relais/internal/agentclient"
 )
 
 // TFTP (RFC 1350) et ses options blksize, tsize, timeout (RFC 2347–2349).
@@ -461,14 +463,5 @@ func creerDepot(depots, nom string, maintenant time.Time) (*os.File, string, err
 
 // ouvrirLecture ouvre un fichier régulier du cache, sans suivre de lien.
 func ouvrirLecture(chemin string) (*os.File, error) {
-	f, err := os.OpenFile(chemin, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return nil, err
-	}
-	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() {
-		f.Close()
-		return nil, errors.New("pas un fichier régulier")
-	}
-	return f, nil
+	return agentclient.OuvrirFichier(chemin, os.O_RDONLY, 0)
 }

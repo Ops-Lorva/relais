@@ -153,6 +153,9 @@ func technicien(args []string, sortie io.Writer, dossier string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if err := abandonnerPrivileges(dossier); err != nil {
+		return err
+	}
 	if *liste {
 		tt, err := agent.ChargerTechniciens(dossier)
 		if err != nil {
@@ -190,6 +193,36 @@ func technicien(args []string, sortie io.Writer, dossier string) error {
 		return errors.New("refusé")
 	}
 	fmt.Fprintf(sortie, "Mode technicien : %s\n", mt.Nom)
+	return nil
+}
+
+// abandonnerPrivileges : lancé en root, le processus prend l'identité du
+// propriétaire du dossier d'état (groupes supplémentaires vidés) avant
+// tout accès à ses fichiers, pour qu'aucun lien posé dans ce dossier ne
+// lui fasse écrire ailleurs en root. Sans root, rien ne change.
+func abandonnerPrivileges(dossier string) error {
+	if os.Geteuid() != 0 {
+		return nil
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(dossier, &st); err != nil {
+		return err
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFDIR {
+		return fmt.Errorf("%s n'est pas un dossier", dossier)
+	}
+	if err := syscall.Setgroups([]int{}); err != nil {
+		return err
+	}
+	if err := syscall.Setgid(int(st.Gid)); err != nil {
+		return err
+	}
+	if err := syscall.Setuid(int(st.Uid)); err != nil {
+		return err
+	}
+	if os.Geteuid() != int(st.Uid) || os.Getegid() != int(st.Gid) {
+		return errors.New("abandon des privilèges incomplet")
+	}
 	return nil
 }
 
