@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/Ops-Lorva/relais/internal/agent/local"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 // dossiersFichiers : echange/ (envoi et téléchargement), depots/ et
@@ -77,29 +78,29 @@ func (a *appli) telecharger(w http.ResponseWriter, r *http.Request, id local.Ide
 func (a *appli) deposer(w http.ResponseWriter, r *http.Request, id local.Identite) {
 	mr, err := r.MultipartReader()
 	if err != nil {
-		a.afficherFichiers(w, r, http.StatusBadRequest, t(r, "box.files.error.upload"))
+		a.afficherFichiers(w, r, http.StatusBadRequest, i18n.T(langueDe(r), "box.files.error.upload"))
 		return
 	}
 	for {
 		part, err := mr.NextPart()
 		if err != nil {
-			a.afficherFichiers(w, r, http.StatusBadRequest, t(r, "box.files.error.upload"))
+			a.afficherFichiers(w, r, http.StatusBadRequest, i18n.T(langueDe(r), "box.files.error.upload"))
 			return
 		}
 		if part.FormName() != "fichier" {
 			continue
 		}
 		if part.FileName() == "" {
-			a.afficherFichiers(w, r, http.StatusBadRequest, t(r, "box.files.error.name"))
+			a.afficherFichiers(w, r, http.StatusBadRequest, i18n.T(langueDe(r), "box.files.error.name"))
 			return
 		}
 		nom := local.NomAssaini(part.FileName())
 		_, err = a.s.DeposerFichier(id, nom, part)
 		switch {
 		case errors.Is(err, local.ErrExiste):
-			a.afficherFichiers(w, r, http.StatusConflict, t(r, "box.files.error.exists", nom))
+			a.afficherFichiers(w, r, http.StatusConflict, i18n.T(langueDe(r), "box.files.error.exists", nom))
 		case err != nil:
-			a.afficherFichiers(w, r, http.StatusInternalServerError, t(r, "box.files.error.write", err.Error()))
+			a.afficherFichiers(w, r, http.StatusInternalServerError, i18n.T(langueDe(r), "box.files.error.write", err.Error()))
 		default:
 			http.Redirect(w, r, "/fichiers", http.StatusSeeOther)
 		}

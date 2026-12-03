@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 // rafraichissement des voyants du mode client, en secondes.
@@ -35,12 +36,12 @@ type donneesClient struct {
 func (a *appli) voyants(r *http.Request) []voyant {
 	e, h := a.s.Etat(), a.s.Hub()
 	_, pe := a.s.Profils()
-	l := []voyant{{Libelle: t(r, "box.client.power"), Etat: "ok"}}
+	l := []voyant{{Libelle: i18n.T(langueDe(r), "box.client.power"), Etat: "ok"}}
 
-	res := voyant{Libelle: t(r, "box.client.network"), Detail: e.Reseau.Profil, Etat: "ko"}
+	res := voyant{Libelle: i18n.T(langueDe(r), "box.client.network"), Detail: e.Reseau.Profil, Etat: "ko"}
 	switch {
 	case pe.Etat == "essai":
-		res.Etat, res.Detail = "warn", t(r, "box.client.trial", pe.Nom)
+		res.Etat, res.Detail = "warn", i18n.T(langueDe(r), "box.client.trial", pe.Nom)
 	case len(e.Reseau.Adresses) > 0:
 		res.Etat = "ok"
 		if res.Detail == "" {
@@ -49,14 +50,14 @@ func (a *appli) voyants(r *http.Request) []voyant {
 	}
 	l = append(l, res)
 
-	hub := voyant{Libelle: t(r, "box.client.hub")}
+	hub := voyant{Libelle: i18n.T(langueDe(r), "box.client.hub")}
 	switch {
 	case !h.Provisionne:
-		hub.Etat, hub.Detail = "off", t(r, "box.hub.unpaired")
+		hub.Etat, hub.Detail = "off", i18n.T(langueDe(r), "box.hub.unpaired")
 	case h.EnLigne:
-		hub.Etat, hub.Detail = "ok", t(r, "box.hub.online")
+		hub.Etat, hub.Detail = "ok", i18n.T(langueDe(r), "box.hub.online")
 	default:
-		hub.Etat, hub.Detail = "ko", t(r, "box.hub.offline")
+		hub.Etat, hub.Detail = "ko", i18n.T(langueDe(r), "box.hub.offline")
 	}
 	l = append(l, hub)
 
@@ -66,12 +67,12 @@ func (a *appli) voyants(r *http.Request) []voyant {
 		case p.Adaptateur && p.Repond:
 			v.Etat = "ok"
 		case p.Adaptateur:
-			v.Etat, v.Detail = "ko", t(r, "box.client.cable_silent")
+			v.Etat, v.Detail = "ko", i18n.T(langueDe(r), "box.client.cable_silent")
 		}
 		l = append(l, v)
 	}
 	if len(e.Ports) == 0 {
-		l = append(l, voyant{Libelle: t(r, "box.client.cable"), Detail: t(r, "box.client.no_port"), Etat: "off"})
+		l = append(l, voyant{Libelle: i18n.T(langueDe(r), "box.client.cable"), Detail: i18n.T(langueDe(r), "box.client.no_port"), Etat: "off"})
 	}
 	return l
 }
@@ -91,11 +92,11 @@ func messageRetour(r *http.Request) string {
 	q := r.URL.Query()
 	switch {
 	case q.Get("ok") == "activer":
-		return t(r, "box.client.activated")
+		return i18n.T(langueDe(r), "box.client.activated")
 	case q.Get("ok") == "confirmer":
-		return t(r, "box.client.confirmed")
+		return i18n.T(langueDe(r), "box.client.confirmed")
 	case q.Get("erreur") == "profil":
-		return t(r, "box.client.profile_error")
+		return i18n.T(langueDe(r), "box.client.profile_error")
 	}
 	return ""
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agent"
 	"github.com/Ops-Lorva/relais/internal/agent/local"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 // Session technicien : cookie HttpOnly, SameSite=Strict, 30 min
@@ -197,7 +198,7 @@ func (a *appli) entrer(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		if err := a.sessions.ouvrir(w, r, id); err != nil {
 			log.Printf("page web : session : %v", err)
-			http.Error(w, t(r, "box.error.internal"), http.StatusInternalServerError)
+			http.Error(w, i18n.T(langueDe(r), "box.error.internal"), http.StatusInternalServerError)
 			return
 		}
 		http.Redirect(w, r, suite, http.StatusSeeOther)
@@ -206,14 +207,14 @@ func (a *appli) entrer(w http.ResponseWriter, r *http.Request) {
 	d := donneesConnexion{Techniciens: a.techniciens(), Suite: suite}
 	p := Page{Titre: "box.login.title", Donnees: d, Erreur: true, Code: http.StatusForbidden}
 	if errors.Is(err, agent.ErrTropDEssais) {
-		p.Message = t(r, "box.login.blocked", attenteBlocage)
+		p.Message = i18n.T(langueDe(r), "box.login.blocked", attenteBlocage)
 		p.Rafraichir, p.Vers = attenteBlocage, "/connexion"
 		p.Code = http.StatusTooManyRequests
 	} else {
 		if !errors.Is(err, local.ErrRefuse) {
 			log.Printf("page web : connexion : %v", err)
 		}
-		p.Message = t(r, "box.login.refused")
+		p.Message = i18n.T(langueDe(r), "box.login.refused")
 	}
 	a.afficher(w, r, "connexion", p)
 }

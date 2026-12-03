@@ -1,14 +1,8 @@
 package web
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +11,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/i18n/i18ntest"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
 )
 
@@ -44,7 +39,7 @@ func TestCataloguesComplets(t *testing.T) {
 
 // TestClesUtiliseesConnues : chaque clé littérale d'un gabarit ({{t "…"}},
 // {{tn "…"}}) ou d'un appel i18n.T, TN, TC dans internal/**/*.go (hors
-// tests) existe dans les catalogues.
+// tests et hors internal/agent) existe dans les catalogues.
 func TestClesUtiliseesConnues(t *testing.T) {
 	if len(i18n.Utilisees()) == 0 {
 		t.Fatal("aucune clé relevée dans les gabarits")
@@ -54,49 +49,15 @@ func TestClesUtiliseesConnues(t *testing.T) {
 			t.Errorf("gabarit : clé %q inconnue", cle)
 		}
 	}
-	n := 0
-	fset := token.NewFileSet()
-	err := filepath.WalkDir("..", func(chemin string, e fs.DirEntry, err error) error {
-		if err != nil || e.IsDir() || !strings.HasSuffix(chemin, ".go") || strings.HasSuffix(chemin, "_test.go") {
-			return err
+	// Les catalogues du boîtier ne sont pas chargés par le hub : ses clés
+	// sont vérifiées côté agent (internal/agent/web, TestClesCodeAgent).
+	cles := i18ntest.ClesDuCode(t, "..", "../agent")
+	for _, c := range cles {
+		if !i18n.Connue(c.Cle) {
+			t.Errorf("%s : clé %q inconnue", c.Position, c.Cle)
 		}
-		f, err := parser.ParseFile(fset, chemin, nil, 0)
-		if err != nil {
-			return err
-		}
-		ast.Inspect(f, func(noeud ast.Node) bool {
-			appel, ok := noeud.(*ast.CallExpr)
-			if !ok || len(appel.Args) < 2 {
-				return true
-			}
-			sel, ok := appel.Fun.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			if x, ok := sel.X.(*ast.Ident); !ok || x.Name != "i18n" || (sel.Sel.Name != "T" && sel.Sel.Name != "TN" && sel.Sel.Name != "TC") {
-				return true
-			}
-			lit, ok := appel.Args[1].(*ast.BasicLit)
-			if !ok || lit.Kind != token.STRING {
-				return true
-			}
-			cle, err := strconv.Unquote(lit.Value)
-			if err != nil {
-				t.Errorf("%s : %v", fset.Position(lit.Pos()), err)
-				return true
-			}
-			n++
-			if !i18n.Connue(cle) {
-				t.Errorf("%s : clé %q inconnue", fset.Position(lit.Pos()), cle)
-			}
-			return true
-		})
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
-	if n == 0 {
+	if len(cles) == 0 {
 		t.Error("aucun appel i18n.T, TN ou TC relevé")
 	}
 }

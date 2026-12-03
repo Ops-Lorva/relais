@@ -65,7 +65,7 @@ func Principal(e Environnement) (int, error) {
 		return e.Lancer(Shell[0], Shell[1:]...)
 	}
 	if errSvc != nil {
-		fmt.Fprintf(e.Sortie, "%s\r\n", (&menu{langue: lang}).t("menu.unavailable", errSvc))
+		fmt.Fprintf(e.Sortie, "%s\r\n", i18n.T(lang, "menu.unavailable", errSvc))
 		return e.Lancer(Shell[0], Shell[1:]...)
 	}
 	restaurer, err := modeBrut(fd)
@@ -137,9 +137,6 @@ func nouveauMenu(svc local.Service, entree io.Reader, sortie io.Writer, langue s
 	}
 }
 
-func (m *menu) t(cle string, args ...any) string         { return i18n.T(m.langue, cle, args...) }
-func (m *menu) tn(cle string, n int, args ...any) string { return i18n.TN(m.langue, cle, n, args...) }
-
 // boucle est le menu principal, jusqu'à « q » ou la fin de l'entrée.
 func (m *menu) boucle() error {
 	entrees := []struct {
@@ -156,10 +153,10 @@ func (m *menu) boucle() error {
 	}
 	noms := make([]string, len(entrees))
 	for i, x := range entrees {
-		noms[i] = m.t(x.cle)
+		noms[i] = i18n.T(m.langue, x.cle)
 	}
 	for {
-		i, ok := m.choisir(m.t("menu.title"), m.resume(), noms, m.t("menu.quit"))
+		i, ok := m.choisir(i18n.T(m.langue, "menu.title"), m.resume(), noms, i18n.T(m.langue, "menu.quit"))
 		if !ok {
 			m.e.ecrire(ansiEffacer)
 			return nil
@@ -174,17 +171,17 @@ func (m *menu) boucle() error {
 // resume rend l'état en tête du menu principal.
 func (m *menu) resume() []string {
 	h := m.svc.Hub()
-	etat := m.t("menu.hub.not_provisioned")
+	etat := i18n.T(m.langue, "menu.hub.not_provisioned")
 	if h.Provisionne {
-		etat = m.t("menu.hub.offline")
+		etat = i18n.T(m.langue, "menu.hub.offline")
 		if h.EnLigne {
-			etat = m.t("menu.hub.online", h.Chemin)
+			etat = i18n.T(m.langue, "menu.hub.online", h.Chemin)
 		}
 	}
 	r := m.svc.Etat().Reseau
 	return []string{
-		m.t("menu.hub") + " : " + etat,
-		m.t("menu.network.profile") + " : " + valeur(r.Profil, m.t("menu.none")) + " · " + valeur(strings.Join(r.Adresses, " "), m.t("menu.none")),
+		i18n.T(m.langue, "menu.hub") + " : " + etat,
+		i18n.T(m.langue, "menu.network.profile") + " : " + valeur(r.Profil, i18n.T(m.langue, "menu.none")) + " · " + valeur(strings.Join(r.Adresses, " "), i18n.T(m.langue, "menu.none")),
 	}
 }
 
@@ -237,7 +234,7 @@ func (m *menu) choisir(titre string, info, options []string, retour string) (int
 		m.e.ligne("")
 		m.e.ligne("  q " + retour)
 		m.e.ligne("")
-		m.e.ligne(m.t("menu.hint"))
+		m.e.ligne(i18n.T(m.langue, "menu.hint"))
 		t := m.l.touche()
 		switch t.Code {
 		case toucheHaut:
@@ -295,7 +292,7 @@ func (m *menu) saisirValide(invite string, verifier func(string) bool) (string, 
 		if !ok || verifier(s) {
 			return s, ok
 		}
-		m.e.ligne(m.t("menu.invalid"))
+		m.e.ligne(i18n.T(m.langue, "menu.invalid"))
 	}
 }
 
@@ -303,14 +300,14 @@ func (m *menu) saisirValide(invite string, verifier func(string) bool) (string, 
 func (m *menu) message(titre string, lignes ...string) {
 	m.page(titre, lignes)
 	m.e.ligne("")
-	m.e.ligne(m.t("menu.press_key"))
+	m.e.ligne(i18n.T(m.langue, "menu.press_key"))
 	m.l.touche()
 }
 
 // resultat affiche le succès ou l'erreur d'une action.
 func (m *menu) resultat(titre string, err error, succes string) {
 	if err != nil {
-		m.message(titre, m.t("menu.error", err))
+		m.message(titre, i18n.T(m.langue, "menu.error", err))
 		return
 	}
 	m.message(titre, succes)
@@ -319,7 +316,7 @@ func (m *menu) resultat(titre string, err error, succes string) {
 // shell ouvre bash ; exit ramène au menu.
 func (m *menu) shell() {
 	m.e.ecrire(ansiEcranNormal)
-	m.e.ligne(m.t("menu.shell.return"))
+	m.e.ligne(i18n.T(m.langue, "menu.shell.return"))
 	m.lancer(Shell[0], Shell[1:]...)
 	m.e.ecrire(ansiEcranMenu)
 }

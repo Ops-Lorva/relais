@@ -126,7 +126,6 @@ func themeDe(r *http.Request) string {
 }
 
 // t traduit dans la langue de la requête.
-func t(r *http.Request, cle string, args ...any) string { return i18n.T(langueDe(r), cle, args...) }
 
 // afficher rend la page nommée avec p.
 func (a *appli) afficher(w http.ResponseWriter, r *http.Request, page string, p Page) {
@@ -134,7 +133,7 @@ func (a *appli) afficher(w http.ResponseWriter, r *http.Request, page string, p 
 	g, ok := pages[langue][page]
 	if !ok {
 		log.Printf("page web : gabarit %q inconnu", page)
-		http.Error(w, t(r, "box.error.internal"), http.StatusInternalServerError)
+		http.Error(w, i18n.T(langueDe(r), "box.error.internal"), http.StatusInternalServerError)
 		return
 	}
 	v := vue{Page: p, Langue: langue, Theme: themeDe(r), Langues: i18n.Langues, Nom: a.s.Hub().Nom}
@@ -150,7 +149,7 @@ func (a *appli) afficher(w http.ResponseWriter, r *http.Request, page string, p 
 	var b bytes.Buffer
 	if err := g.ExecuteTemplate(&b, "base", v); err != nil {
 		log.Printf("page web : %s : %v", page, err)
-		http.Error(w, t(r, "box.error.internal"), http.StatusInternalServerError)
+		http.Error(w, i18n.T(langueDe(r), "box.error.internal"), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -167,7 +166,7 @@ func interdire(w http.ResponseWriter) {
 
 // mauvaiseRequete répond 400.
 func mauvaiseRequete(w http.ResponseWriter, r *http.Request, err error) {
-	http.Error(w, t(r, "box.error.bad_request"), http.StatusBadRequest)
+	http.Error(w, i18n.T(langueDe(r), "box.error.bad_request"), http.StatusBadRequest)
 	if err != nil {
 		log.Printf("page web : %s %s : %v", r.Method, r.URL.Path, err)
 	}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/agent/outils"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 // Choix proposés par les formulaires des outils.
@@ -124,7 +125,7 @@ func (o *pageOutils) afficher(w http.ResponseWriter, r *http.Request, code int, 
 }
 
 func (o *pageOutils) refuser(w http.ResponseWriter, r *http.Request, cle string, args ...any) {
-	o.afficher(w, r, http.StatusUnprocessableEntity, t(r, cle, args...), o.donnees())
+	o.afficher(w, r, http.StatusUnprocessableEntity, i18n.T(langueDe(r), cle, args...), o.donnees())
 }
 
 // lancer journalise l'outil lancé et passe à son suivi en direct.
@@ -265,12 +266,12 @@ func (o *pageOutils) flux(w http.ResponseWriter, r *http.Request, id local.Ident
 			if !ouvert {
 				res := resultat()
 				if res.Erreur != "" {
-					fmt.Fprintln(w, t(r, "box.tools.flux.error", res.Erreur))
+					fmt.Fprintln(w, i18n.T(langueDe(r), "box.tools.flux.error", res.Erreur))
 				}
 				if res.Fichier != "" {
-					fmt.Fprintln(w, t(r, "box.tools.flux.file", res.Fichier))
+					fmt.Fprintln(w, i18n.T(langueDe(r), "box.tools.flux.file", res.Fichier))
 				}
-				fmt.Fprintln(w, t(r, "box.tools.flux.end"))
+				fmt.Fprintln(w, i18n.T(langueDe(r), "box.tools.flux.end"))
 				return
 			}
 			fmt.Fprintln(w, l)

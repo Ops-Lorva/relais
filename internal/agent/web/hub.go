@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent/local"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 // delaiAppairage borne l'appel au hub pendant l'appairage.
@@ -34,7 +35,7 @@ func (a *appli) pageHub(w http.ResponseWriter, r *http.Request, p Page) {
 	h := a.s.Hub()
 	d := donneesHub{Hub: h, Cause: causes[h.Cause], URL: r.PostFormValue("url")}
 	if p.Message == "" && r.URL.Query().Get("ok") == "appairage" {
-		p.Message = t(r, "box.hub.paired")
+		p.Message = i18n.T(langueDe(r), "box.hub.paired")
 	}
 	p.Titre, p.Nav, p.Donnees = "box.hub.title", "hub", d
 	a.afficher(w, r, "hub", p)
@@ -43,13 +44,13 @@ func (a *appli) pageHub(w http.ResponseWriter, r *http.Request, p Page) {
 // appairer appaire un boîtier non provisionné par l'URL du hub et un code.
 func (a *appli) appairer(w http.ResponseWriter, r *http.Request) {
 	if a.s.Hub().Provisionne {
-		a.pageHub(w, r, Page{Message: t(r, "box.hub.already_paired"), Erreur: true, Code: http.StatusConflict})
+		a.pageHub(w, r, Page{Message: i18n.T(langueDe(r), "box.hub.already_paired"), Erreur: true, Code: http.StatusConflict})
 		return
 	}
 	ctx, fin := context.WithTimeout(r.Context(), delaiAppairage)
 	defer fin()
 	if err := a.s.Appairer(ctx, r.PostFormValue("url"), r.PostFormValue("code")); err != nil {
-		a.pageHub(w, r, Page{Message: t(r, "box.hub.refused", err.Error()), Erreur: true})
+		a.pageHub(w, r, Page{Message: i18n.T(langueDe(r), "box.hub.refused", err.Error()), Erreur: true})
 		return
 	}
 	http.Redirect(w, r, "/hub?ok=appairage", http.StatusSeeOther)

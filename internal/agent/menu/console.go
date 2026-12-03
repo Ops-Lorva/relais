@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/Ops-Lorva/relais/internal/agent/local"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 // Actions des échappements de la console, comme ceux de ssh : en début
@@ -53,37 +54,37 @@ func (e *echappement) octet(b byte) ([]byte, int) {
 // console choisit un port et y entre, jusqu'à ~.
 func (m *menu) console() {
 	ports := m.svc.Etat().Ports
-	titre := m.t("menu.console")
+	titre := i18n.T(m.langue, "menu.console")
 	if len(ports) == 0 {
-		m.message(titre, m.t("menu.console.none"))
+		m.message(titre, i18n.T(m.langue, "menu.console.none"))
 		return
 	}
 	noms := make([]string, len(ports))
 	for i, p := range ports {
-		etat := m.t("menu.console.absent")
+		etat := i18n.T(m.langue, "menu.console.absent")
 		if p.Adaptateur {
-			etat = m.t("menu.console.speed", p.Vitesse)
+			etat = i18n.T(m.langue, "menu.console.speed", p.Vitesse)
 		}
 		noms[i] = fmt.Sprintf("%s · %s · %s", p.ID, p.Nom, etat)
 	}
-	i, ok := m.choisir(titre, nil, noms, m.t("menu.back"))
+	i, ok := m.choisir(titre, nil, noms, i18n.T(m.langue, "menu.back"))
 	if !ok {
 		return
 	}
 	cols, lignes := m.taille()
 	term, err := m.svc.Console(m.id, ports[i].ID, cols, lignes)
 	if err != nil {
-		m.message(titre, m.t("menu.error", err))
+		m.message(titre, i18n.T(m.langue, "menu.error", err))
 		return
 	}
 	m.e.ecrire(ansiEcranNormal)
-	m.e.ligne(ansiGras + ports[i].ID + " · " + m.t("menu.console.help") + ansiNormal)
+	m.e.ligne(ansiGras + ports[i].ID + " · " + i18n.T(m.langue, "menu.console.help") + ansiNormal)
 	if !term.Clavier() {
-		m.e.ligne(m.t("menu.console.no_keyboard"))
+		m.e.ligne(i18n.T(m.langue, "menu.console.no_keyboard"))
 	}
 	m.relier(term)
 	m.e.ligne("")
-	m.e.ligne(m.t("menu.console.closed"))
+	m.e.ligne(i18n.T(m.langue, "menu.console.closed"))
 	m.e.ecrire(ansiEcranMenu)
 }
 
@@ -142,7 +143,7 @@ func (m *menu) relier(term local.Terminal) {
 				err = term.PrendreLaMain()
 			}
 			if err != nil {
-				fmt.Fprintf(m.e.w, "\r\n[%s]\r\n", m.t("menu.error", err))
+				fmt.Fprintf(m.e.w, "\r\n[%s]\r\n", i18n.T(m.langue, "menu.error", err))
 			}
 		}
 		if len(envoi) > 0 {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 // Console : la page sert terminal.js du hub (internal/statique), qui
@@ -70,7 +71,7 @@ func (a *appli) terminal(w http.ResponseWriter, r *http.Request, id local.Identi
 	}
 	term, err := a.s.Console(id, port, dimension(q.Get("cols"), 80), dimension(q.Get("rows"), 24))
 	if err != nil {
-		http.Error(w, t(r, "box.console.error.open", err.Error()), http.StatusNotFound)
+		http.Error(w, i18n.T(langueDe(r), "box.console.error.open", err.Error()), http.StatusNotFound)
 		return
 	}
 	defer term.Close()
@@ -79,7 +80,7 @@ func (a *appli) terminal(w http.ResponseWriter, r *http.Request, id local.Identi
 		return
 	}
 	defer ws.CloseNow()
-	moiTexte, autreTexte := t(r, "box.console.keyboard.mine"), t(r, "box.console.keyboard.other")
+	moiTexte, autreTexte := i18n.T(langueDe(r), "box.console.keyboard.mine"), i18n.T(langueDe(r), "box.console.keyboard.other")
 	ctx, fin := context.WithCancel(r.Context())
 	defer fin()
 

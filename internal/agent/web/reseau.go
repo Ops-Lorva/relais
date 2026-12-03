@@ -14,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent"
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 // Lignes vides ajoutées à l'éditeur pour un nouveau VLAN ou une nouvelle
@@ -59,7 +60,7 @@ func (a *appli) afficherReseau(w http.ResponseWriter, r *http.Request, code int,
 func (a *appli) activerProfilTechnicien(w http.ResponseWriter, r *http.Request, id local.Identite) {
 	nom := r.PostFormValue("nom")
 	if err := a.s.ActiverProfil(id, nom); err != nil {
-		a.afficherReseau(w, r, http.StatusConflict, t(r, "box.network.error.activate", nom, err.Error()))
+		a.afficherReseau(w, r, http.StatusConflict, i18n.T(langueDe(r), "box.network.error.activate", nom, err.Error()))
 		return
 	}
 	http.Redirect(w, r, "/reseau", http.StatusSeeOther)
@@ -67,7 +68,7 @@ func (a *appli) activerProfilTechnicien(w http.ResponseWriter, r *http.Request, 
 
 func (a *appli) confirmerProfilTechnicien(w http.ResponseWriter, r *http.Request, id local.Identite) {
 	if err := a.s.ConfirmerProfil(id); err != nil {
-		a.afficherReseau(w, r, http.StatusConflict, t(r, "box.network.error.confirm", err.Error()))
+		a.afficherReseau(w, r, http.StatusConflict, i18n.T(langueDe(r), "box.network.error.confirm", err.Error()))
 		return
 	}
 	http.Redirect(w, r, "/reseau", http.StatusSeeOther)
@@ -78,10 +79,10 @@ func (a *appli) changerWifi(w http.ResponseWriter, r *http.Request, id local.Ide
 	err := a.s.ChangerWifiLocal(id, ssid, r.PostFormValue("mdp"))
 	switch {
 	case errors.Is(err, local.ErrGereParLeHub):
-		a.afficherReseau(w, r, http.StatusConflict, t(r, "box.network.wifi.managed"))
+		a.afficherReseau(w, r, http.StatusConflict, i18n.T(langueDe(r), "box.network.wifi.managed"))
 		return
 	case err != nil:
-		a.afficherReseau(w, r, http.StatusUnprocessableEntity, t(r, "box.network.error.wifi", err.Error()))
+		a.afficherReseau(w, r, http.StatusUnprocessableEntity, i18n.T(langueDe(r), "box.network.error.wifi", err.Error()))
 		return
 	}
 	http.Redirect(w, r, "/reseau", http.StatusSeeOther)
@@ -198,7 +199,7 @@ func (a *appli) enregistrerProfil(w http.ResponseWriter, r *http.Request, id loc
 	if err != nil {
 		f := a.formulaire(p, r.PostFormValue("existant") != "")
 		f.Interfaces, f.VLANs, f.Routes = relireLignes(r.PostForm, f)
-		a.afficherEditeur(w, r, http.StatusUnprocessableEntity, f, t(r, "box.network.error.profile", err.Error()))
+		a.afficherEditeur(w, r, http.StatusUnprocessableEntity, f, i18n.T(langueDe(r), "box.network.error.profile", err.Error()))
 		return
 	}
 	http.Redirect(w, r, "/reseau", http.StatusSeeOther)
