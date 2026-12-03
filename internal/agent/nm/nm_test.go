@@ -1,0 +1,167 @@
+package nm
+
+import (
+	"context"
+	"errors"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/Ops-Lorva/relais/internal/agent/systeme"
+)
+
+func TestConnexions(t *testing.T) {
+	x := &faux{repondre: func(string, []string) ([]byte, error) {
+		return []byte("Wired connection 1:802-3-ethernet:eth0:yes\n" +
+			`relais-Clinique Nord-eth0:802-3-ethernet:eth0:yes` + "\n" +
+			`relais-a\:b-vlan20:vlan::no` + "\n" +
+			"relais-wifi:802-11-wireless:wlan0:yes\n"), nil
+	}}
+	l, err := Nmcli(x).Connexions(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	attendu := []Connexion{
+		{Nom: "relais-Clinique Nord-eth0", Type: "802-3-ethernet", Interface: "eth0", Active: true},
+		{Nom: "relais-a:b-vlan20", Type: "vlan"},
+		{Nom: "relais-wifi", Type: "802-11-wireless", Interface: "wlan0", Active: true},
+	}
+	if !reflect.DeepEqual(l, attendu) {
+		t.Fatalf("%+v", l)
+	}
+	if got := strings.Join(x.appels[0], " "); got != "nmcli -t -f NAME,TYPE,DEVICE,ACTIVE connection show" {
+		t.Fatal(got)
+	}
+}
+
+func TestLiens(t *testing.T) {
+	x := &faux{repondre: func(string, []string) ([]byte, error) {
+		return []byte(`GENERAL.DEVICE:eth0
+GENERAL.TYPE:ethernet
+GENERAL.STATE:100 (connecté)
+IP4.ADDRESS[1]:192.0.2.3/24
+IP4.ADDRESS[2]:198.51.100.3/24
+
+GENERAL.DEVICE:eth1
+GENERAL.TYPE:ethernet
+GENERAL.STATE:20 (unavailable)
+
+GENERAL.DEVICE:wlan0
+GENERAL.TYPE:wifi
+GENERAL.STATE:100 (connected)
+IP4.ADDRESS[1]:10.42.0.1/24
+
+GENERAL.DEVICE:lo
+GENERAL.TYPE:loopback
+GENERAL.STATE:100 (connected (externally))
+IP4.ADDRESS[1]:127.0.0.1/8
+
+GENERAL.DEVICE:relais0
+GENERAL.TYPE:wireguard
+GENERAL.STATE:10 (unmanaged)
+`), nil
+	}}
+	l, err := Nmcli(x).Liens(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	attendu := []Lien{
+		{Interface: "eth0", Type: "ethernet", Porteuse: true, Adresses: []string{"192.0.2.3/24", "198.51.100.3/24"}},
+		{Interface: "eth1", Type: "ethernet"},
+		{Interface: "wlan0", Type: "wifi", Porteuse: true, Adresses: []string{"10.42.0.1/24"}},
+	}
+	if !reflect.DeepEqual(l, attendu) {
+		t.Fatalf("%+v", l)
+	}
+}
+
+func TestActiverDesactiver(t *testing.T) {
+	x := &faux{}
+	n := Nmcli(x)
+	if err := n.Activer(context.Background(), "relais-a-eth0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.Desactiver(context.Background(), "relais-a-eth0"); err != nil {
+		t.Fatal(err)
+	}
+	if got := x.lignes(); got != `"nmcli" "--wait" "15" "connection" "up" "relais-a-eth0"`+"\n"+`"nmcli" "connection" "down" "relais-a-eth0"`+"\n" {
+		t.Fatal(got)
+	}
+}
+
+func TestJoindre(t *testing.T) {
+	cas := []struct {
+		nom     string
+		ping    error
+		voisin  string
+		attendu bool
+	}{
+		{"ping", nil, "", true},
+		{"ARP seul", errors.New("ping : exit status 1"), "192.0.2.1 lladdr 02:00:00:00:00:01 REACHABLE\n", true},
+		{"ARP échoué", errors.New("ping : exit status 1"), "192.0.2.1 FAILED\n", false},
+		{"rien", errors.New("ping : exit status 1"), "", false},
+	}
+	for _, c := range cas {
+		t.Run(c.nom, func(t *testing.T) {
+			x := &faux{repondre: func(nom string, args []string) ([]byte, error) {
+				if nom == "ping" {
+					return nil, c.ping
+				}
+				return []byte(c.voisin), nil
+			}}
+			ok, err := Nmcli(x).Joindre(context.Background(), "eth0", "192.0.2.1")
+			if err != nil || ok != c.attendu {
+				t.Fatalf("%v %v ; appels %q", ok, err, x.appels)
+			}
+			if got := strings.Join(x.appels[0], " "); got != "ping -n -q -c 1 -W 1 -I eth0 192.0.2.1" {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
+func TestClients(t *testing.T) {
+	x := &faux{repondre: func(string, []string) ([]byte, error) {
+		return []byte("Station 02:00:00:00:00:01 (on wlan0)\n\tinactive time:\t10 ms\nStation 02:00:00:00:00:02 (on wlan0)\n"), nil
+	}}
+	c, err := Nmcli(x).Clients(context.Background(), "wlan0")
+	if err != nil || c != 2 {
+		t.Fatalf("%d %v", c, err)
+	}
+	if got := strings.Join(x.appels[0], " "); got != "iw dev wlan0 station dump" {
+		t.Fatal(got)
+	}
+}
+
+// TestNMReel pose, active et relit une connexion sur un vrai
+// NetworkManager (Pi, root ou utilisateur relais avec la règle polkit).
+func TestNMReel(t *testing.T) {
+	if os.Getenv("RELAIS_TEST_SYSTEME") != "1" {
+		t.Skip("RELAIS_TEST_SYSTEME=1 pour toucher le vrai NetworkManager")
+	}
+	ctx := context.Background()
+	n := Nmcli(systeme.ExecuteurSysteme{})
+	liens, err := n.Liens(ctx)
+	if err != nil || len(liens) == 0 {
+		t.Fatalf("liens %v %v", liens, err)
+	}
+	s := DHCP("eth0")
+	s.Nom = Prefixe + "essai-test"
+	if err := n.Poser(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.Poser(ctx, s); err != nil { // modify
+		t.Fatal(err)
+	}
+	l, err := n.Connexions(ctx)
+	if err != nil || !strings.Contains(strings.Join(func() (noms []string) {
+		for _, c := range l {
+			noms = append(noms, c.Nom)
+		}
+		return
+	}(), ","), s.Nom) {
+		t.Fatalf("connexions %+v %v", l, err)
+	}
+	t.Logf("connexion %s posée et laissée en place (jamais supprimée) ; liens %+v", s.Nom, liens)
+}

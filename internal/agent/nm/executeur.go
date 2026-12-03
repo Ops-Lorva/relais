@@ -1,0 +1,231 @@
+package nm
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"strconv"
+	"strings"
+)
+
+// attenteActivation borne nmcli connection up (secondes) : sans câble,
+// l'activation échoue au lieu d'attendre.
+const attenteActivation = "15"
+
+// États de périphérique NetworkManager (GENERAL.STATE, valeur numérique,
+// la même dans toutes les langues).
+const (
+	etatIndisponible = 20 // ethernet sans porteuse
+	etatDeconnecte   = 30
+)
+
+func horsPrefixe(nom string) bool { return !strings.HasPrefix(nom, Prefixe) }
+
+func (n nmcli) Connexions(ctx context.Context) ([]Connexion, error) {
+	sortie, err := n.x.Lancer(ctx, "nmcli", "-t", "-f", "NAME,TYPE,DEVICE,ACTIVE", "connection", "show")
+	if err != nil {
+		return nil, err
+	}
+	var l []Connexion
+	for _, champs := range lignesTerse(sortie) {
+		if len(champs) < 4 || horsPrefixe(champs[0]) {
+			continue
+		}
+		l = append(l, Connexion{Nom: champs[0], Type: champs[1], Interface: champs[2], Active: champs[3] == "yes"})
+	}
+	return l, nil
+}
+
+func (n nmcli) existe(ctx context.Context, nom string) (bool, error) {
+	sortie, err := n.x.Lancer(ctx, "nmcli", "-t", "-f", "NAME", "connection", "show")
+	if err != nil {
+		return false, err
+	}
+	for _, champs := range lignesTerse(sortie) {
+		if len(champs) > 0 && champs[0] == nom {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (n nmcli) Poser(ctx context.Context, s Spec) error {
+	if horsPrefixe(s.Nom) {
+		return ErrHorsPrefixe
+	}
+	existe, err := n.existe(ctx, s.Nom)
+	if err != nil {
+		return err
+	}
+	_, err = n.x.Lancer(ctx, "nmcli", argumentsPoser(s, existe)...)
+	return err
+}
+
+func (n nmcli) Activer(ctx context.Context, nom string) error {
+	if horsPrefixe(nom) {
+		return ErrHorsPrefixe
+	}
+	_, err := n.x.Lancer(ctx, "nmcli", "--wait", attenteActivation, "connection", "up", nom)
+	return err
+}
+
+func (n nmcli) Desactiver(ctx context.Context, nom string) error {
+	if horsPrefixe(nom) {
+		return ErrHorsPrefixe
+	}
+	_, err := n.x.Lancer(ctx, "nmcli", "connection", "down", nom)
+	return err
+}
+
+func (n nmcli) Liens(ctx context.Context) ([]Lien, error) {
+	sortie, err := n.x.Lancer(ctx, "nmcli", "-t", "-f", "GENERAL.DEVICE,GENERAL.TYPE,GENERAL.STATE,IP4.ADDRESS", "device", "show")
+	if err != nil {
+		return nil, err
+	}
+	var l []Lien
+	var courant *Lien
+	etat := 0
+	finir := func() {
+		if courant != nil && (courant.Type == "ethernet" || courant.Type == "wifi") {
+			courant.Porteuse = etat >= etatDeconnecte
+			l = append(l, *courant)
+		}
+		courant, etat = nil, 0
+	}
+	for _, champs := range lignesTerse(sortie) {
+		if len(champs) < 2 {
+			continue
+		}
+		cle, val := champs[0], champs[1]
+		switch {
+		case cle == "GENERAL.DEVICE":
+			finir()
+			courant = &Lien{Interface: val}
+		case courant == nil:
+		case cle == "GENERAL.TYPE":
+			courant.Type = val
+		case cle == "GENERAL.STATE":
+			etat, _ = strconv.Atoi(strings.Fields(val + " ")[0])
+		case strings.HasPrefix(cle, "IP4.ADDRESS"):
+			courant.Adresses = append(courant.Adresses, val)
+		}
+	}
+	finir()
+	return l, nil
+}
+
+func (n nmcli) Joindre(ctx context.Context, iface, adresse string) (bool, error) {
+	if _, err := n.x.Lancer(ctx, "ping", "-n", "-q", "-c", "1", "-W", "1", "-I", iface, adresse); err == nil {
+		return true, nil
+	}
+	// Une passerelle qui ne répond pas au ping répond quand même à l'ARP
+	// que le ping a déclenché.
+	sortie, err := n.x.Lancer(ctx, "ip", "neigh", "show", "to", adresse, "dev", iface)
+	if err != nil {
+		return false, err
+	}
+	s := string(sortie)
+	return strings.Contains(s, "lladdr") && !strings.Contains(s, "FAILED") && !strings.Contains(s, "INCOMPLETE"), nil
+}
+
+func (n nmcli) Clients(ctx context.Context, iface string) (int, error) {
+	sortie, err := n.x.Lancer(ctx, "iw", "dev", iface, "station", "dump")
+	if err != nil {
+		return 0, err
+	}
+	c := 0
+	sc := bufio.NewScanner(bytes.NewReader(sortie))
+	for sc.Scan() {
+		if strings.HasPrefix(sc.Text(), "Station ") {
+			c++
+		}
+	}
+	return c, sc.Err()
+}
+
+// argumentsPoser rend les arguments de nmcli connection add (existe faux)
+// ou modify. Toutes les propriétés sont reposées : une modification
+// n'hérite de rien.
+func argumentsPoser(s Spec, existe bool) []string {
+	var a []string
+	switch {
+	case existe:
+		a = []string{"connection", "modify", s.Nom, "connection.interface-name", s.Interface}
+	case s.Type == "wifi-ap":
+		a = []string{"connection", "add", "type", "wifi", "con-name", s.Nom, "ifname", s.Interface}
+	default:
+		a = []string{"connection", "add", "type", s.Type, "con-name", s.Nom, "ifname", s.Interface}
+	}
+	oui := func(b bool) string {
+		if b {
+			return "yes"
+		}
+		return "no"
+	}
+	if s.Type == "vlan" {
+		a = append(a, "vlan.parent", s.Parent, "vlan.id", strconv.Itoa(s.VLAN))
+	}
+	a = append(a, "connection.autoconnect", oui(s.Auto))
+	if s.Type == "wifi-ap" {
+		a = append(a, "wifi.mode", "ap", "wifi.ssid", s.SSID, "wifi.band", "bg")
+	}
+	methode := map[string]string{"dhcp": "auto", "fixe": "manual", "aucun": "disabled", "partage": "shared"}[s.Mode]
+	var routes []string
+	for _, r := range s.Routes {
+		routes = append(routes, r.Reseau+" "+r.Via)
+	}
+	a = append(a,
+		"ipv4.method", methode,
+		"ipv4.addresses", strings.Join(s.Adresses, ","),
+		"ipv4.gateway", s.Passerelle,
+		"ipv4.never-default", oui(s.SansDefaut),
+		"ipv4.dns", strings.Join(s.DNS, ","),
+		"ipv4.routes", strings.Join(routes, ","),
+	)
+	switch s.Type {
+	case "wifi-ap":
+		a = append(a, "ipv6.method", "disabled",
+			"wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.proto", "rsn",
+			"wifi-sec.pairwise", "ccmp", "wifi-sec.group", "ccmp",
+			"wifi-sec.psk", s.MotDePasse)
+	case "vlan":
+		a = append(a, "ethernet.mtu", strconv.Itoa(s.MTU))
+	default:
+		a = append(a, "ethernet.mtu", strconv.Itoa(s.MTU))
+		if s.Vitesse == 0 {
+			a = append(a, "ethernet.auto-negotiate", "yes", "ethernet.speed", "0", "ethernet.duplex", "")
+		} else {
+			a = append(a, "ethernet.auto-negotiate", "no", "ethernet.speed", strconv.Itoa(s.Vitesse), "ethernet.duplex", s.Duplex)
+		}
+	}
+	return a
+}
+
+// lignesTerse découpe la sortie de nmcli -t : champs séparés par « : »,
+// « \: » et « \\ » échappés.
+func lignesTerse(sortie []byte) [][]string {
+	var l [][]string
+	sc := bufio.NewScanner(bytes.NewReader(sortie))
+	for sc.Scan() {
+		ligne := sc.Text()
+		if ligne == "" {
+			continue
+		}
+		var champs []string
+		var b strings.Builder
+		for i := 0; i < len(ligne); i++ {
+			switch c := ligne[i]; {
+			case c == '\\' && i+1 < len(ligne):
+				i++
+				b.WriteByte(ligne[i])
+			case c == ':':
+				champs = append(champs, b.String())
+				b.Reset()
+			default:
+				b.WriteByte(c)
+			}
+		}
+		l = append(l, append(champs, b.String()))
+	}
+	return l
+}

@@ -11,6 +11,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
+// ErrHorsPrefixe : l'agent ne touche jamais une connexion hors Prefixe.
+var ErrHorsPrefixe = errors.New("connexion hors du préfixe " + Prefixe)
+
 // Prefixe des connexions NetworkManager posées par l'agent.
 const Prefixe = "relais-"
 
@@ -32,6 +35,13 @@ type Spec struct {
 	Duplex     string // "" | "half" | "full"
 	SSID       string // wifi-ap
 	MotDePasse string // wifi-ap, WPA2
+	// Auto : NetworkManager la monte seul au démarrage (profil confirmé,
+	// Wi‑Fi de gestion). Un profil en essai ne l'a pas : une coupure de
+	// courant pendant l'essai ramène le précédent.
+	Auto bool
+	// SansDefaut : jamais de route par défaut par cette connexion (le
+	// profil a sa passerelle ailleurs).
+	SansDefaut bool
 }
 
 // Connexion est une connexion relais-* connue de NetworkManager.
@@ -43,6 +53,7 @@ type Connexion struct {
 // Lien est l'état d'une interface physique.
 type Lien struct {
 	Interface string
+	Type      string   // "ethernet" | "wifi"
 	Porteuse  bool     // câble branché, lien monté
 	Adresses  []string // CIDR
 }
@@ -57,15 +68,13 @@ type NM interface {
 	Desactiver(ctx context.Context, nom string) error
 	// Liens rend l'état des interfaces physiques.
 	Liens(ctx context.Context) ([]Lien, error)
+	// Joindre dit si adresse répond par iface, au ping ou à l'ARP.
+	Joindre(ctx context.Context, iface, adresse string) (bool, error)
+	// Clients compte les clients du point d'accès iface.
+	Clients(ctx context.Context, iface string) (int, error)
 }
 
 // Nmcli rend l'accès à NetworkManager par la commande nmcli, lancée par x.
 func Nmcli(x systeme.Executeur) NM { return nmcli{x: x} }
 
 type nmcli struct{ x systeme.Executeur }
-
-func (nmcli) Connexions(context.Context) ([]Connexion, error) { return nil, errors.ErrUnsupported }
-func (nmcli) Poser(context.Context, Spec) error               { return errors.ErrUnsupported }
-func (nmcli) Activer(context.Context, string) error           { return errors.ErrUnsupported }
-func (nmcli) Desactiver(context.Context, string) error        { return errors.ErrUnsupported }
-func (nmcli) Liens(context.Context) ([]Lien, error)           { return nil, errors.ErrUnsupported }
