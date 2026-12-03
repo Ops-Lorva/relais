@@ -190,9 +190,6 @@ func (t *Tunnel) attendreArret() {
 	}
 }
 
-// Register monte les pages du tunnel.
-func Register(mux *http.ServeMux, d *app.Deps) {}
-
 // Actif dit si le tunnel est configuré et démarré.
 func (t *Tunnel) Actif() bool {
 	t.mu.Lock()

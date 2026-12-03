@@ -1,0 +1,41 @@
+{{define "titre"}}{{t "settings.network.title"}}{{end}}
+{{define "contenu"}}{{with .Donnees}}<h3>{{t "settings.title"}}</h3>
+{{template "onglets-reglages" "network"}}
+{{with $.Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
+<div class="cols even">
+  <div class="stack">
+    <div class="card"><h4>{{t "settings.network.tunnel"}}</h4><ul class="list">
+      <li><i class="dot{{if .Actif}} ok{{end}}"></i>{{t "settings.network.state"}}<span class="r">{{if .Actif}}{{t "settings.network.active"}}{{else}}{{t "settings.network.inactive"}}{{end}}</span></li>
+      <li>{{t "settings.network.current"}}<span class="r">{{.Courant}}</span></li>
+      <li>{{t "settings.network.public_key"}}<span class="r">{{or .ClePublique "—"}}</span></li>
+      <li>{{t "settings.network.endpoint"}}<span class="r">{{or .PointAcces "—"}}</span></li>
+      <li>{{t "settings.network.port"}}<span class="r">{{.Port}}</span></li>
+    </ul></div>
+    <div class="card stack"><h4>{{t "settings.network.change"}}</h4>
+      <form method="post" action="/settings/network" class="row">
+        <input type="text" name="network" value="{{.Saisi}}" list="reseaux-proposes" aria-label="{{t "settings.network.current"}}" required>
+        <datalist id="reseaux-proposes">{{range .Proposes}}<option value="{{.}}">{{end}}</datalist>
+        <button class="btn pri" type="submit">{{t "settings.network.change"}}</button>
+      </form>
+      {{- with .Conflits}}
+      <ul class="list">{{range .}}<li><i class="dot"></i>{{.Reseau}}<span class="r">{{.Source}}</span></li>{{end}}</ul>
+      <form method="post" action="/settings/network"><input type="hidden" name="network" value="{{$.Donnees.Saisi}}"><input type="hidden" name="force" value="1"><button class="btn warnb" type="submit">{{t "settings.network.change_anyway"}}</button></form>
+      {{- end}}
+    </div>
+    {{- if .Renum.EnCours}}
+    <div class="card"><h4>{{t "settings.network.renumbering"}}</h4><ul class="list">
+      <li>{{.Renum.Ancien}} → {{.Renum.Nouveau}}<span class="r">{{.Renum.Avancement}}</span></li>
+      {{- with .EnAttente}}<li>{{t "settings.network.waiting"}}<span class="r">{{.}}</span></li>{{end}}
+    </ul></div>
+    {{- end}}
+  </div>
+  <div class="card"><h4>{{t "settings.network.peers"}}</h4>
+    <div class="tw"><table class="t">
+    <thead><tr><th>{{t "settings.network.peer.device"}}</th><th>{{t "settings.network.peer.ip"}}</th><th>{{t "settings.network.peer.handshake"}}</th></tr></thead>
+    <tbody>
+    {{- range .Pairs}}
+    <tr><td><b>{{.Nom}}</b></td><td>{{.IP}}</td><td>{{depuis .Handshake}}</td></tr>
+    {{- end}}
+    </tbody></table></div>
+  </div>
+</div>{{end}}{{end}}
