@@ -52,6 +52,21 @@ func ecouterEth0() {
 	}
 }
 
+// InterfaceTunnel dit si nom est un tunnel : relais0 vers le hub, wg*
+// d'administration, tun*, tap*. Ses adresses ne sont jamais celles du
+// réseau client.
+func InterfaceTunnel(nom string) bool {
+	if nom == NomInterface {
+		return true
+	}
+	for _, p := range []string{"wg", "tun", "tap"} {
+		if strings.HasPrefix(nom, p) {
+			return true
+		}
+	}
+	return false
+}
+
 // Interface est une interface réseau et ses adresses.
 type Interface struct {
 	Nom      string
@@ -90,7 +105,7 @@ func ProfilNmcli() (string, error) {
 }
 
 // LireReseau décrit le réseau du boîtier : adresses IPv4 des interfaces
-// actives hors boucle locale, interfaces (type lu sous sys/class/net),
+// actives hors boucle locale et tunnels, interfaces (type lu sous sys/class/net),
 // passerelle par défaut lue dans proc/net/route, profil NetworkManager
 // actif, voisins CDP et LLDP.
 func LireReseau(racine string, ifaces func() ([]Interface, error), nmcli func() (string, error)) agentproto.Reseau {
@@ -101,7 +116,7 @@ func LireReseau(racine string, ifaces func() ([]Interface, error), nmcli func() 
 				continue
 			}
 			r.Interfaces = append(r.Interfaces, interfaceReseau(racine, i))
-			if i.Flags&net.FlagUp == 0 {
+			if i.Flags&net.FlagUp == 0 || InterfaceTunnel(i.Nom) {
 				continue
 			}
 			for _, a := range i.Adresses {

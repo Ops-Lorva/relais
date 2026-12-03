@@ -64,20 +64,24 @@ func demandeSysteme(r agentproto.Reglages, inst Installation) systeme.Demande {
 	return d
 }
 
-// adressesLocales rend les adresses du réseau client (ni lo, ni Wi‑Fi de
-// gestion, ni tunnel) ; remplacée en test.
+// adressesLocales rend les adresses du réseau client ; remplacée en test.
 var adressesLocales = func() []netip.Prefix {
-	ifs, err := net.Interfaces()
+	ifs, err := InterfacesSysteme()
 	if err != nil {
 		return nil
 	}
+	return adressesClient(ifs)
+}
+
+// adressesClient rend les adresses de ifs hors boucle locale, Wi‑Fi de
+// gestion et tunnels.
+func adressesClient(ifs []Interface) []netip.Prefix {
 	var pp []netip.Prefix
 	for _, i := range ifs {
-		if i.Flags&net.FlagLoopback != 0 || i.Name == "wlan0" || i.Name == NomInterface {
+		if i.Flags&net.FlagLoopback != 0 || i.Nom == "wlan0" || InterfaceTunnel(i.Nom) {
 			continue
 		}
-		adrs, _ := i.Addrs()
-		for _, a := range adrs {
+		for _, a := range i.Adresses {
 			if n, ok := a.(*net.IPNet); ok {
 				if p, err := netip.ParsePrefix(n.String()); err == nil {
 					pp = append(pp, p)

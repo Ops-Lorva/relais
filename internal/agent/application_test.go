@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -118,6 +119,29 @@ func TestReseauxPrives(t *testing.T) {
 	d := lireDemande(t, dossier)
 	if !reflect.DeepEqual(d.ReseauxPrives, []string{"10.1.2.0/24", "100.64.5.0/24", "fe80::/64"}) {
 		t.Fatalf("%q", d.ReseauxPrives)
+	}
+}
+
+// TestAdressesClient : ni boucle locale, ni Wi‑Fi de gestion, ni tunnel
+// (relais0, wg*, tun*, tap*) dans les réseaux privés de la demande.
+func TestAdressesClient(t *testing.T) {
+	ip := func(s string) []net.Addr {
+		p := netip.MustParsePrefix(s)
+		return []net.Addr{&net.IPNet{IP: p.Addr().AsSlice(), Mask: net.CIDRMask(p.Bits(), p.Addr().BitLen())}}
+	}
+	ifs := []Interface{
+		{Nom: "lo", Flags: net.FlagUp | net.FlagLoopback, Adresses: ip("127.0.0.1/8")},
+		{Nom: "eth0", Flags: net.FlagUp, Adresses: ip("10.1.10.3/24")},
+		{Nom: "eth0.20", Flags: net.FlagUp, Adresses: ip("10.20.1.3/16")},
+		{Nom: "wlan0", Flags: net.FlagUp, Adresses: ip("10.42.0.1/24")},
+		{Nom: "relais0", Flags: net.FlagUp, Adresses: ip("10.77.0.2/24")},
+		{Nom: "wg0", Flags: net.FlagUp, Adresses: ip("10.99.0.5/32")},
+		{Nom: "tun0", Flags: net.FlagUp, Adresses: ip("10.8.0.2/24")},
+		{Nom: "tap0", Flags: net.FlagUp, Adresses: ip("10.9.0.2/24")},
+	}
+	attendu := []netip.Prefix{netip.MustParsePrefix("10.1.10.3/24"), netip.MustParsePrefix("10.20.1.3/16")}
+	if got := adressesClient(ifs); !reflect.DeepEqual(got, attendu) {
+		t.Fatalf("%v", got)
 	}
 }
 

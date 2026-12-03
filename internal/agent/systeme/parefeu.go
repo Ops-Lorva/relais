@@ -12,6 +12,9 @@ const (
 	interfaceWifi   = "wlan0"        // Wi‑Fi de gestion
 	reseauWifi      = "10.42.0.0/24" // ses clients
 	interfaceTunnel = "relais0"      // tunnel WireGuard vers le hub
+	// Tunnels d'administration posés hors de Relais (wg0…) : leurs
+	// adresses ne sont pas dans les réseaux privés, SSH y reste ouvert.
+	tunnelsAdmin = "wg*"
 )
 
 // reglesParefeu rend la table inet relais complète. Le fichier la crée,
@@ -41,6 +44,8 @@ func reglesParefeu(v validee) string {
 	w("\t\t# Tunnel vers le hub : SSH seulement.")
 	w("\t\tiifname %q tcp dport 22 accept", interfaceTunnel)
 	w("\t\tiifname %q drop", interfaceTunnel)
+	w("\t\t# Tunnels d'administration : SSH.")
+	w("\t\tiifname %q tcp dport 22 accept", tunnelsAdmin)
 	w("\t\t# Réseau client (eth0, VLAN) : depuis les réseaux privés seulement.")
 	for _, f := range []string{"ip saddr @prives4", "ip6 saddr @prives6"} {
 		icmp := "icmp"

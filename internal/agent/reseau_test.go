@@ -52,6 +52,28 @@ func TestLireReseau(t *testing.T) {
 	}
 }
 
+// TestLireReseauSansTunnels : les adresses des tunnels (relais0, wg*, tun*,
+// tap*) ne sont pas celles du réseau client.
+func TestLireReseauSansTunnels(t *testing.T) {
+	sansVoisin(t)
+	adresse := func(a byte) []net.Addr {
+		return []net.Addr{&net.IPNet{IP: net.IPv4(10, 99, 0, a), Mask: net.CIDRMask(32, 32)}}
+	}
+	ifaces := func() ([]Interface, error) {
+		return []Interface{
+			{Nom: "eth0", Flags: net.FlagUp, Adresses: []net.Addr{&net.IPNet{IP: net.IPv4(192, 0, 2, 3), Mask: net.CIDRMask(24, 32)}}},
+			{Nom: "relais0", Flags: net.FlagUp, Adresses: adresse(1)},
+			{Nom: "wg0", Flags: net.FlagUp, Adresses: adresse(2)},
+			{Nom: "tun0", Flags: net.FlagUp, Adresses: adresse(3)},
+			{Nom: "tap1", Flags: net.FlagUp, Adresses: adresse(4)},
+		}, nil
+	}
+	r := LireReseau(t.TempDir(), ifaces, func() (string, error) { return "", nil })
+	if !reflect.DeepEqual(r.Adresses, []string{"192.0.2.3/24"}) {
+		t.Fatalf("adresses %v", r.Adresses)
+	}
+}
+
 func TestLireReseauSansRoute(t *testing.T) {
 	sansVoisin(t)
 	r := LireReseau(t.TempDir(), func() ([]Interface, error) { return nil, errors.New("pas d'interfaces") }, func() (string, error) { return "", nil })

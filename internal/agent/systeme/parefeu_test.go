@@ -88,7 +88,7 @@ func TestJamaisDeForward(t *testing.T) {
 // vienne d'un réseau privé ; et les ensembles privés ne contiennent rien de
 // public.
 func TestPublicRefuse(t *testing.T) {
-	horsReseau := regexp.MustCompile(`^(iif "lo" accept|ct state established,related accept|iifname "wlan0" accept|iifname "relais0" tcp dport 22 accept|icmpv6 type \{ [a-z, -]+ \} ip6 hoplimit 255 accept|udp sport 67 udp dport 68 accept|ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept)$`)
+	horsReseau := regexp.MustCompile(`^(iif "lo" accept|ct state established,related accept|iifname "wlan0" accept|iifname "relais0" tcp dport 22 accept|iifname "wg\*" tcp dport 22 accept|icmpv6 type \{ [a-z, -]+ \} ip6 hoplimit 255 accept|udp sport 67 udp dport 68 accept|ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept)$`)
 	for nom, d := range variantes() {
 		regles := reglesParefeu(valider_(t, d))
 		entree := chaine(t, regles, "input")
@@ -114,6 +114,27 @@ func TestPublicRefuse(t *testing.T) {
 			if !nonPublic(p) {
 				t.Errorf("%s : %s dans un ensemble privé", nom, e)
 			}
+		}
+	}
+}
+
+// TestSSHParTunnelAdministration : les adresses des tunnels ne sont plus
+// dans les réseaux privés ; SSH reste ouvert par un tunnel d'administration
+// (wg*), et rien d'autre.
+func TestSSHParTunnelAdministration(t *testing.T) {
+	for nom, d := range variantes() {
+		entree := chaine(t, reglesParefeu(valider_(t, d)), "input")
+		if indexDe(entree, `iifname "wg*" tcp dport 22 accept`) < 0 {
+			t.Errorf("%s : SSH fermé aux tunnels d'administration : %q", nom, entree)
+		}
+		n := 0
+		for _, l := range entree {
+			if strings.Contains(l, `"wg*"`) {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s : %d règles wg* : %q", nom, n, entree)
 		}
 	}
 }

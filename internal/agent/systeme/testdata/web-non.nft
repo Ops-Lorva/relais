@@ -26,6 +26,8 @@ table inet relais {
 		# Tunnel vers le hub : SSH seulement.
 		iifname "relais0" tcp dport 22 accept
 		iifname "relais0" drop
+		# Tunnels d'administration : SSH.
+		iifname "wg*" tcp dport 22 accept
 		# Réseau client (eth0, VLAN) : depuis les réseaux privés seulement.
 		ip saddr @prives4 icmp type echo-request limit rate 10/second accept
 		ip saddr @prives4 tcp dport { 22, 8069 } accept
