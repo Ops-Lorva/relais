@@ -2,7 +2,7 @@
 # Installe ou met à jour un boîtier Relais (Debian 13 / Raspberry Pi OS 13,
 # arm64, armhf ou amd64) à partir du paquet relais-agent. À lancer en root :
 #
-#   curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/main/deploy/install.sh \
+#   curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.3.0/deploy/install.sh \
 #     | sudo sh -s -- --hub https://relais.example.com --code XXXX-XXXX
 #
 # Il ajoute le dépôt APT signé de Relais (empreinte de la clé figée ci-dessous),
@@ -31,7 +31,7 @@ RELEASES="${RELAIS_INSTALL_RELEASES:-https://api.github.com/repos/$DEPOT_GITHUB/
 APT="${RELAIS_INSTALL_APT:-https://ops-lorva.github.io/relais/apt}"
 # Empreinte de la clé de signature du dépôt APT (deploy/apt/relais.asc).
 # Vide tant que le dépôt n'est pas ouvert : le paquet vient alors de la Release.
-EMPREINTE_APT=
+EMPREINTE_APT=C1E6F249803D71AE53EF48984CD4905480CADF3A
 CLE_APT=/etc/apt/keyrings/relais.asc
 SOURCES_APT=/etc/apt/sources.list.d/relais.sources
 BINAIRE=/usr/bin/relais-agent

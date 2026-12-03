@@ -5,7 +5,7 @@ L'agent du boîtier est livré en paquet Debian `relais-agent` (amd64, arm64, ar
 - dans la Release GitHub : `relais-agent_X.Y.Z_<arch>.deb`, à côté des binaires et de `SHA256SUMS` ;
 - dans un dépôt APT signé, sur GitHub Pages : `https://ops-lorva.github.io/relais/apt`, suite `stable`, composant `main`.
 
-`deploy/install.sh` installe le paquet depuis le dépôt APT. Tant que le dépôt n'est pas ouvert (empreinte `EMPREINTE_APT` vide dans le script), il prend le `.deb` de la dernière Release `agent-*` (jamais une `hub-*`) et vérifie sa somme.
+`deploy/install.sh` installe le paquet depuis le dépôt APT, signé par la clé d'empreinte `C1E6F249803D71AE53EF48984CD4905480CADF3A` (ed25519, valable 3 ans, expire le 2029-12-02). Tant que le dépôt n'est pas ouvert (empreinte `EMPREINTE_APT` vide dans le script), il prend le `.deb` de la dernière Release `agent-*` (jamais une `hub-*`) et vérifie sa somme.
 
 ## Contenu du paquet
 
@@ -19,7 +19,7 @@ L'agent du boîtier est livré en paquet Debian `relais-agent` (amd64, arm64, ar
 | `/usr/share/polkit-1/rules.d/50-relais.rules` | NetworkManager sans root, pour l'utilisateur `relais` seulement |
 | `/usr/lib/udev/rules.d/70-relais-console.rules` | adaptateurs USB série : groupe `dialout`, lien `/dev/relais/<numéro de série>` |
 | `/usr/lib/modules-load.d/relais.conf` | module `wireguard` |
-| `/etc/ssh/sshd_config.d/50-relais.conf` | SSH par clé distribuée par le hub, `tech` dans le menu |
+| `/etc/ssh/sshd_config.d/50-relais.conf` | SSH par clé distribuée par le hub, `tech` dans le menu ; la connexion est remontée au hub sous l'identité anonyme « tech (SSH) » (le boîtier ne sait pas de façon fiable quelle clé l'a ouverte) |
 | `/etc/sudoers.d/relais` | `tech` administrateur sans mot de passe ; groupe `relais-tech` : `sudo -u relais relais-agent technicien`, rien d'autre (0440) |
 | `/etc/apt/apt.conf.d/52relais-unattended` | mises à jour automatiques : sécurité Debian seulement |
 
@@ -27,7 +27,7 @@ Dépendances : `network-manager`, `nftables`, `wireguard-tools`, `tshark`, `nmap
 
 À l'installation (`postinst`) : comptes `relais` (service, groupes `dialout` et `relais-tech`), `tech` (techniciens, `/bin/bash`, mot de passe verrouillé jusqu'à `install.sh`), `relais-script` (sans shell) ; dossiers `/var/lib/relais` (0700), `/var/lib/relais/systeme`, `/srv/relais/echange` (`2770 relais:relais-tech`) et le lien `~tech/echange` ; `relais-garde.service`, `relais-parefeu.service`, `relais-agent.service` et `relais-systeme.path` activés.
 
-Une installation manuelle antérieure (binaire `/usr/local/bin/relais-agent`, unité `/etc/systemd/system/relais-agent.service`, règle sudo `/etc/sudoers.d/relais-agent` du jalon 2) est reprise : ces fichiers sont renommés `.avant-paquet`, l'état `/var/lib/relais` est gardé tel quel. La déclaration `/etc/modules-load.d/relais.conf` du jalon 2 (même contenu que celle du paquet) reste en place.
+Une installation manuelle antérieure (binaire `/usr/local/bin/relais-agent`, unité `/etc/systemd/system/relais-agent.service`, règle sudo `/etc/sudoers.d/relais-agent` du jalon 2) se reprend en relançant `install.sh` (dépôt APT ou `--deb`) : ces fichiers sont renommés `.avant-paquet`, l'état `/var/lib/relais` est gardé tel quel. La déclaration `/etc/modules-load.d/relais.conf` du jalon 2 (même contenu que celle du paquet) reste en place.
 
 `install.sh --technicien <compte>` ajoute un compte du boîtier au groupe `relais-tech`. Le code d'appairage passe à l'agent par son entrée standard (`--code-stdin`) ; donné par `RELAIS_PAIRING_CODE` plutôt que `--code`, il n'apparaît jamais dans `ps`.
 
@@ -67,7 +67,7 @@ Le job `apt` vérifie que la clé du secret est celle dont `deploy/install.sh` f
 
    ```sh
    export GNUPGHOME="$(mktemp -d)"
-   gpg --quick-gen-key 'Relais APT <adresse de contact>' ed25519 sign 5y
+   gpg --quick-gen-key 'Relais APT <adresse de contact>' ed25519 sign 3y
    gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }'   # empreinte
    gpg --armor --export-secret-keys <empreinte> > relais-apt-privee.asc
    gpg --armor --export <empreinte> > relais.asc
@@ -95,7 +95,7 @@ Le job `apt` vérifie que la clé du secret est celle dont `deploy/install.sh` f
 
    ```sh
    docker run --rm -it debian:trixie sh -c 'apt-get update && apt-get install -y curl &&
-     curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/main/deploy/install.sh |
+     curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-X.Y.Z/deploy/install.sh |
      sh -s -- --non-interactif --sans-appairage --sans-systemd'
    ```
 
