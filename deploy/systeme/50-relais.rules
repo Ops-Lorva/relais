@@ -9,6 +9,8 @@ polkit.addRule(function (action, subject) {
 	case "org.freedesktop.NetworkManager.settings.modify.system":
 	case "org.freedesktop.NetworkManager.network-control":
 	case "org.freedesktop.NetworkManager.enable-disable-wifi":
+	// Point d'accès WPA2 du Wi‑Fi de gestion (connexion partagée).
+	case "org.freedesktop.NetworkManager.wifi.share.protected":
 		return polkit.Result.YES;
 	}
 	return polkit.Result.NOT_HANDLED;

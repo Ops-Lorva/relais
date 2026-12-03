@@ -124,6 +124,12 @@ cmp -s /src/deploy/relais-agent.service /tmp/deplie/usr/lib/systemd/system/relai
 	ko "unité du paquet différente de deploy/relais-agent.service"
 grep -q '^%relais-tech ALL=(relais) NOPASSWD: /usr/bin/relais-agent technicien' /tmp/deplie/etc/sudoers.d/relais ||
 	ko "règle sudo de relais-tech absente du paquet"
+# Le point d'accès WPA2 du Wi‑Fi de gestion est une connexion partagée :
+# NetworkManager exige wifi.share.protected (refus vu sur le Pi).
+for action in settings.modify.system network-control enable-disable-wifi wifi.share.protected; do
+	grep -q "\"org.freedesktop.NetworkManager.$action\"" /tmp/deplie/usr/share/polkit-1/rules.d/50-relais.rules ||
+		ko "polkit : $action non accordée à relais"
+done
 ok "paquet amd64 : dépendances, contenu, droits"
 
 if [[ "${RELAIS_TEST_LINTIAN:-1}" != 0 ]]; then
