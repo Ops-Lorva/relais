@@ -69,8 +69,18 @@ func (t *Tunnel) poserPair(boitierID int64, h string, ips []netip.Addr) error {
 	return nil
 }
 
-// RetirerPair retire le pair du boîtier ; sans effet s'il n'en a pas.
+// RetirerPair retire le pair du boîtier ; sans effet s'il n'en a pas. Un
+// boîtier révoqué n'est plus attendu par une renumérotation en cours, qui
+// se termine s'il était le dernier.
 func (t *Tunnel) RetirerPair(ctx context.Context, boitierID int64) error {
+	if err := t.retirerPair(boitierID); err != nil {
+		return err
+	}
+	t.terminerSiFini(ctx)
+	return nil
+}
+
+func (t *Tunnel) retirerPair(boitierID int64) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.dev == nil {

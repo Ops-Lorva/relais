@@ -277,3 +277,20 @@ func TestConnexionEnRetardRecoitConfig(t *testing.T) {
 		t.Fatal("configuration renvoyée à un boîtier à jour")
 	}
 }
+
+func TestRevocationTermineRenumerotation(t *testing.T) {
+	pc := nouveauParc(t, 1)
+	ctx := context.Background()
+	if err := pc.tun.ChangerReseau(ctx, pc.admin, netip.MustParsePrefix("10.88.0.0/24")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pc.d.DB.Exec(`UPDATE boitiers SET revoque_le = 1 WHERE id = ?`, pc.ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := pc.tun.RetirerPair(ctx, pc.ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, ancien, _ := pc.tun.Reseaux(ctx); ancien != nil {
+		t.Fatalf("ancien réseau %s encore là après la révocation du dernier boîtier en attente", ancien)
+	}
+}
