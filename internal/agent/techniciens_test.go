@@ -1,0 +1,265 @@
+package agent
+
+import (
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/pin"
+)
+
+const (
+	pinLea  = "583920"
+	pinMarc = "481516"
+)
+
+// listeTest rend une liste avec Léa (lea) et Marc (marc), sel propre à chacun.
+func listeTest(t *testing.T) agentproto.Techniciens {
+	t.Helper()
+	tech := func(id int64, identifiant, nom, p string) agentproto.Technicien {
+		kdf, err := pin.Nouveaux()
+		if err != nil {
+			t.Fatal(err)
+		}
+		e, err := pin.Empreinte(p, kdf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return agentproto.Technicien{UtilisateurID: id, Identifiant: identifiant, Nom: nom, KDF: kdf, Empreinte: base64.StdEncoding.EncodeToString(e)}
+	}
+	return agentproto.Techniciens{Version: 2, Liste: []agentproto.Technicien{
+		tech(7, "lea", "Léa", pinLea), tech(9, "marc", "Marc", pinMarc),
+	}}
+}
+
+func dossierTechniciens(t *testing.T) string {
+	t.Helper()
+	dossier := t.TempDir()
+	tt, err := ChargerTechniciens(dossier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Stocker(listeTest(t)); err != nil {
+		t.Fatal(err)
+	}
+	return dossier
+}
+
+// fileDe rend les messages technicien en attente dans la file.
+func fileDe(t *testing.T, dossier string) []agentproto.ModeTechnicien {
+	t.Helper()
+	s, err := OuvrirSpool(dossier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mts []agentproto.ModeTechnicien
+	s.Vider(func(m agentproto.Message) error {
+		var mt agentproto.ModeTechnicien
+		if err := m.Lire(&mt); err != nil {
+			t.Fatal(err)
+		}
+		mts = append(mts, mt)
+		return nil
+	})
+	return mts
+}
+
+var t0 = time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+
+func TestStockerTechniciens(t *testing.T) {
+	dossier := dossierTechniciens(t)
+	st, err := os.Stat(filepath.Join(dossier, "techniciens.json"))
+	if err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("techniciens.json : %v %v", st, err)
+	}
+	tt, err := ChargerTechniciens(dossier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := tt.Liste(); len(l) != 2 || l[0].Identifiant != "lea" || tt.Version() != 2 {
+		t.Fatalf("relue : %+v", l)
+	}
+	var envoye agentproto.Message
+	err = tt.Gerer(mustMessage(t, agentproto.TTechniciens, agentproto.Techniciens{Version: 3}), func(m agentproto.Message) error {
+		envoye = m
+		return nil
+	})
+	var ok agentproto.TechniciensOK
+	if err != nil || envoye.Type != agentproto.TTechniciensOK || envoye.Lire(&ok) != nil || ok.Version != 3 {
+		t.Fatalf("acquittement : %+v %v", envoye, err)
+	}
+	if relue, _ := ChargerTechniciens(dossier); len(relue.Liste()) != 0 {
+		t.Fatal("liste vide non enregistrée")
+	}
+}
+
+func mustMessage(t *testing.T, typ string, v any) agentproto.Message {
+	t.Helper()
+	m, err := agentproto.Nouveau(typ, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestEntrerTechnicien(t *testing.T) {
+	dossier := dossierTechniciens(t)
+	mt, err := EntrerTechnicien(dossier, "Lea", pinLea, "ssh", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mt.Action != "entree" || mt.UtilisateurID != 7 || mt.Nom != "Léa" || mt.Origine != "ssh" || mt.Quand != t0.Unix() {
+		t.Fatalf("entrée : %+v", mt)
+	}
+	mt, err = EntrerTechnicien(dossier, "lea", pinMarc, "local", t0.Add(time.Second))
+	if err != nil || mt.Action != "refus" || mt.UtilisateurID != 0 || mt.Nom != "" {
+		t.Fatalf("PIN d'un autre : %+v %v", mt, err)
+	}
+	file := fileDe(t, dossier)
+	if len(file) != 2 || file[0].Action != "entree" || file[1].Action != "refus" || file[1].Identifiant != "lea" {
+		t.Fatalf("file : %+v", file)
+	}
+	if mt, err := EntrerTechnicien(dossier, "marc", "12a", "ssh", t0.Add(2*time.Second)); err != nil || mt.Action != "refus" {
+		t.Fatalf("PIN mal formé : %+v %v", mt, err)
+	}
+}
+
+func TestIdentifiantInconnuIndiscernable(t *testing.T) {
+	dossier := dossierTechniciens(t)
+	var connus, inconnus []time.Duration
+	quand := t0
+	for i := range 4 {
+		quand = quand.Add(time.Minute)
+		debut := time.Now()
+		a, errA := EntrerTechnicien(dossier, "lea", "000111", "ssh", quand)
+		connus = append(connus, time.Since(debut))
+		debut = time.Now()
+		b, errB := EntrerTechnicien(dossier, fmt.Sprintf("zoe%d", i), "000111", "ssh", quand)
+		inconnus = append(inconnus, time.Since(debut))
+		if errA != nil || errB != nil {
+			t.Fatalf("%v %v", errA, errB)
+		}
+		b.Identifiant = a.Identifiant
+		if a != b {
+			t.Fatalf("réponses différentes : %+v / %+v", a, b)
+		}
+	}
+	mediane := func(d []time.Duration) time.Duration { slices.Sort(d); return (d[1] + d[2]) / 2 }
+	mc, mi := mediane(connus), mediane(inconnus)
+	if r := float64(mi) / float64(mc); r < 0.8 || r > 1.2 {
+		t.Errorf("durées : connu %v, inconnu %v (rapport %.2f)", mc, mi, r)
+	}
+}
+
+func TestLimiteParUtilisateur(t *testing.T) {
+	dossier := dossierTechniciens(t)
+	quand := t0
+	for range 5 {
+		quand = quand.Add(time.Second)
+		if mt, err := EntrerTechnicien(dossier, "lea", "000111", "ssh", quand); err != nil || mt.Action != "refus" {
+			t.Fatalf("%+v %v", mt, err)
+		}
+	}
+	// Léa est bloquée, même avec son PIN ; Marc ne l'est pas.
+	if _, err := EntrerTechnicien(dossier, "lea", pinLea, "ssh", quand.Add(time.Second)); !errors.Is(err, ErrTropDEssais) {
+		t.Fatalf("Léa non bloquée : %v", err)
+	}
+	if mt, err := EntrerTechnicien(dossier, "marc", pinMarc, "ssh", quand.Add(time.Second)); err != nil || mt.Action != "entree" {
+		t.Fatalf("Marc : %+v %v", mt, err)
+	}
+	// 30 s de blocage, puis doublé à chaque nouvel échec.
+	quand = quand.Add(31 * time.Second)
+	if mt, err := EntrerTechnicien(dossier, "lea", "000111", "ssh", quand); err != nil || mt.Action != "refus" {
+		t.Fatalf("après 30 s : %+v %v", mt, err)
+	}
+	if _, err := EntrerTechnicien(dossier, "lea", pinLea, "ssh", quand.Add(45*time.Second)); !errors.Is(err, ErrTropDEssais) {
+		t.Fatalf("blocage non doublé : %v", err)
+	}
+	quand = quand.Add(61 * time.Second)
+	if mt, err := EntrerTechnicien(dossier, "lea", pinLea, "ssh", quand); err != nil || mt.Action != "entree" {
+		t.Fatalf("après 60 s : %+v %v", mt, err)
+	}
+	// Le succès a remis le compte à zéro.
+	for range 4 {
+		quand = quand.Add(time.Second)
+		EntrerTechnicien(dossier, "lea", "000111", "ssh", quand)
+	}
+	if mt, err := EntrerTechnicien(dossier, "lea", pinLea, "ssh", quand.Add(time.Second)); err != nil || mt.Action != "entree" {
+		t.Fatalf("compte non remis à zéro : %+v %v", mt, err)
+	}
+	// Le blocage d'un identifiant inconnu est le même : pas d'oracle.
+	for range 5 {
+		EntrerTechnicien(dossier, "zoe", "000111", "ssh", quand)
+	}
+	if _, err := EntrerTechnicien(dossier, "zoe", "000111", "ssh", quand); !errors.Is(err, ErrTropDEssais) {
+		t.Fatalf("identifiant inconnu non bloqué : %v", err)
+	}
+}
+
+func TestLimiteParBoitier(t *testing.T) {
+	dossier := dossierTechniciens(t)
+	quand := t0
+	for i := range 20 {
+		quand = quand.Add(time.Minute)
+		if _, err := EntrerTechnicien(dossier, fmt.Sprintf("x%d", i%5), "000111", "ssh", quand); err != nil {
+			t.Fatalf("essai %d : %v", i, err)
+		}
+	}
+	// Un autre processus voit le même blocage.
+	if sortie := entrerDansUnAutreProcessus(t, dossier, "marc", pinMarc, quand.Add(time.Minute)); !strings.Contains(sortie, ErrTropDEssais.Error()) {
+		t.Fatalf("autre processus : %q", sortie)
+	}
+	if _, err := EntrerTechnicien(dossier, "marc", pinMarc, "ssh", quand.Add(14*time.Minute)); !errors.Is(err, ErrTropDEssais) {
+		t.Fatalf("boîtier non bloqué : %v", err)
+	}
+	if mt, err := EntrerTechnicien(dossier, "marc", pinMarc, "ssh", quand.Add(16*time.Minute)); err != nil || mt.Action != "entree" {
+		t.Fatalf("après 15 min : %+v %v", mt, err)
+	}
+}
+
+// entrerDansUnAutreProcessus relance le binaire de test sur
+// TestAideAutreProcessus et rend sa sortie.
+func entrerDansUnAutreProcessus(t *testing.T, dossier, identifiant, p string, quand time.Time) string {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestAideAutreProcessus$")
+	cmd.Env = append(os.Environ(), "RELAIS_AIDE_DOSSIER="+dossier, "RELAIS_AIDE_ID="+identifiant,
+		"RELAIS_AIDE_PIN="+p, "RELAIS_AIDE_QUAND="+strconv.FormatInt(quand.Unix(), 10))
+	sortie, _ := cmd.CombinedOutput()
+	return string(sortie)
+}
+
+func TestAideAutreProcessus(t *testing.T) {
+	dossier := os.Getenv("RELAIS_AIDE_DOSSIER")
+	if dossier == "" {
+		t.Skip("lancé seulement par entrerDansUnAutreProcessus")
+	}
+	quand, _ := strconv.ParseInt(os.Getenv("RELAIS_AIDE_QUAND"), 10, 64)
+	mt, err := EntrerTechnicien(dossier, os.Getenv("RELAIS_AIDE_ID"), os.Getenv("RELAIS_AIDE_PIN"), "ssh", time.Unix(quand, 0))
+	fmt.Printf("résultat : %+v %v\n", mt, err)
+}
+
+func BenchmarkVerification(b *testing.B) {
+	dossier := b.TempDir()
+	tt, _ := ChargerTechniciens(dossier)
+	kdf, _ := pin.Nouveaux()
+	e, _ := pin.Empreinte(pinLea, kdf)
+	tt.Stocker(agentproto.Techniciens{Version: 1, Liste: []agentproto.Technicien{
+		{UtilisateurID: 7, Identifiant: "lea", Nom: "Léa", KDF: kdf, Empreinte: base64.StdEncoding.EncodeToString(e)},
+	}})
+	quand := t0
+	for b.Loop() {
+		quand = quand.Add(time.Hour) // hors des limites d'essais
+		if _, err := EntrerTechnicien(dossier, "lea", pinLea, "local", quand); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
