@@ -10,11 +10,17 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
 //go:embed gabarits
 var gabarits embed.FS
+
+//go:embed i18n
+var catalogues embed.FS
+
+func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var pages = ui.Analyser(gabarits, "gabarits/*.html")
 
@@ -65,13 +71,13 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code 
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, pages, "reglages", ui.Page{Code: code, Titre: "Réglages du hub", Nav: "reglages", Donnees: v, Message: message})
+	ui.Afficher(w, r, pages, "reglages", ui.Page{Code: code, Titre: i18n.TC(ctx, "settings.title"), Nav: "reglages", Donnees: v, Message: message})
 }
 
 func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	if err := r.ParseForm(); err != nil {
-		ui.Erreur(w, r, http.StatusBadRequest, "Formulaire illisible")
+		ui.Erreur(w, r, http.StatusBadRequest, i18n.TC(ctx, "settings.error.form"))
 		return
 	}
 	e, err := lire(ctx, d)
@@ -84,12 +90,12 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	valeurs, saisi, errs := valider(r.PostForm, e, verrou)
+	valeurs, saisi, errs := valider(ctx, r.PostForm, e, verrou)
 	if len(errs) > 0 {
 		afficher(w, r, d, saisi, http.StatusBadRequest, strings.Join(errs, " ; "))
 		return
 	}
-	if _, err := enregistrer(ctx, d, app.UtilisateurDe(ctx), valeurs, ""); err != nil {
+	if _, err := enregistrer(ctx, d, app.UtilisateurDe(ctx), valeurs, "settings.audit.updated"); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
@@ -99,7 +105,7 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	mdp, err := motDePasse()
 	if err == nil {
-		_, err = enregistrer(r.Context(), d, app.UtilisateurDe(r.Context()), map[string]string{cleWifiMdp: mdp}, "nouveau mot de passe Wi‑Fi")
+		_, err = enregistrer(r.Context(), d, app.UtilisateurDe(r.Context()), map[string]string{cleWifiMdp: mdp}, "settings.audit.wifi_password_changed")
 	}
 	if err != nil {
 		erreurInterne(w, r, err)
@@ -110,5 +116,5 @@ func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 
 func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {
 	log.Printf("reglages: %s %s : %v", r.Method, r.URL.Path, err)
-	ui.Erreur(w, r, http.StatusInternalServerError, "Erreur interne")
+	ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(r.Context(), "ui.error.internal"))
 }

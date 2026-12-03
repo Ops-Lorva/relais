@@ -126,7 +126,7 @@ func Importer(ctx context.Context, d *app.Deps, archive io.ReaderAt, taille int6
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	if err := journal.Ecrire(ctx, d.DB, acteurID, parNom, nil, "Importe le script "+m.Nom+" "+version, ""); err != nil {
+	if err := journal.Ecrire(ctx, d.DB, acteurID, parNom, nil, "scripts.audit.imported", m.Nom+" "+version); err != nil {
 		return id, err
 	}
 	return id, nil

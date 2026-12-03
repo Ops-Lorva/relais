@@ -16,6 +16,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
@@ -176,13 +177,14 @@ func (e etat) message() agentproto.Reglages {
 }
 
 // valider lit le formulaire. Rend les valeurs à écrire (un secret vide est
-// absent : inchangé), l'état à réafficher (sans secret saisi) et les erreurs.
-func valider(f url.Values, e etat, verrou bool) (map[string]string, etat, []string) {
+// absent : inchangé), l'état à réafficher (sans secret saisi) et les
+// erreurs, dans la langue de ctx.
+func valider(ctx context.Context, f url.Values, e etat, verrou bool) (map[string]string, etat, []string) {
 	v := map[string]string{}
 	var errs []string
 	g := func(cle string) string { return strings.TrimSpace(f.Get(cle)) }
 
-	errs = validerWifi(v, g(cleWifiNom), f.Get(cleWifiMdp))
+	errs = validerWifi(ctx, v, g(cleWifiNom), f.Get(cleWifiMdp))
 	v[cleSSHMdp] = "0"
 	if f.Get(cleSSHMdp) == "1" {
 		v[cleSSHMdp] = "1"
@@ -194,22 +196,22 @@ func valider(f url.Values, e etat, verrou bool) (map[string]string, etat, []stri
 			errs = append(errs, message)
 		}
 	}
-	choix(cleWebReseau, "Accès à la page web : choix inconnu", "non", "technicien", "tous")
-	choix(cleMajAgent, "Mises à jour de l'agent : choix inconnu", "auto", "manuel")
+	choix(cleWebReseau, i18n.TC(ctx, "settings.error.web_access"), "non", "technicien", "tous")
+	choix(cleMajAgent, i18n.TC(ctx, "settings.error.agent_updates"), "auto", "manuel")
 	if fz := g(cleFuseau); !slices.Contains(Fuseaux, fz) {
-		errs = append(errs, "Fuseau horaire hors liste")
+		errs = append(errs, i18n.TC(ctx, "settings.error.timezone_list"))
 	} else if _, err := time.LoadLocation(fz); err != nil {
-		errs = append(errs, "Fuseau horaire inconnu")
+		errs = append(errs, i18n.TC(ctx, "settings.error.timezone_unknown"))
 	} else {
 		v[cleFuseau] = fz
 	}
 	if ntp := g(cleNTP); !hoteOuIP(ntp) {
-		errs = append(errs, "Serveur NTP : nom d'hôte ou adresse IP attendu")
+		errs = append(errs, i18n.TC(ctx, "settings.error.ntp"))
 	} else {
 		v[cleNTP] = ntp
 	}
 	if dns, ok := listeIP(g(cleDNS)); !ok {
-		errs = append(errs, "DNS de secours : adresses IP séparées par des virgules")
+		errs = append(errs, i18n.TC(ctx, "settings.error.dns"))
 	} else {
 		v[cleDNS] = dns
 	}
@@ -223,14 +225,14 @@ func valider(f url.Values, e etat, verrou bool) (map[string]string, etat, []stri
 	}
 	switch {
 	case (res != e.TunnelReseau || port != e.TunnelPort) && verrou:
-		errs = append(errs, "Réseau du tunnel : des boîtiers y ont déjà une adresse")
+		errs = append(errs, i18n.TC(ctx, "settings.error.tunnel_locked"))
 	case !reseauTunnel(res):
-		errs = append(errs, "Réseau du tunnel : IPv4 privé, préfixe /16 à /28")
+		errs = append(errs, i18n.TC(ctx, "settings.error.tunnel_network"))
 	default:
 		v[cleTunnelRes] = res
 	}
 	if p, err := strconv.Atoi(port); err != nil || p < 1 || p > 65535 || strconv.Itoa(p) != port {
-		errs = append(errs, "Port UDP du tunnel : 1 à 65535")
+		errs = append(errs, i18n.TC(ctx, "settings.error.tunnel_port"))
 	} else {
 		v[cleTunnelPort] = port
 	}
@@ -305,8 +307,9 @@ func tunnelVerrouille(ctx context.Context, d *app.Deps) (bool, error) {
 }
 
 // enregistrer écrit les valeurs (secrets scellés), passe à la version
-// suivante, l'inscrit au journal et la diffuse. Rend la nouvelle version.
-func enregistrer(ctx context.Context, d *app.Deps, u *app.Utilisateur, valeurs map[string]string, detail string) (int64, error) {
+// suivante, l'inscrit au journal sous la clé action (détail : « v<n> ») et
+// la diffuse. Rend la nouvelle version.
+func enregistrer(ctx context.Context, d *app.Deps, u *app.Utilisateur, valeurs map[string]string, action string) (int64, error) {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -346,7 +349,7 @@ func enregistrer(ctx context.Context, d *app.Deps, u *app.Utilisateur, valeurs m
 	if u != nil {
 		acteurID, acteur = &u.ID, u.Nom
 	}
-	if err := journal.Ecrire(ctx, d.DB, acteurID, acteur, nil, fmt.Sprintf("Modifie les réglages (v%d)", v), detail); err != nil {
+	if err := journal.Ecrire(ctx, d.DB, acteurID, acteur, nil, action, fmt.Sprintf("v%d", v)); err != nil {
 		return v, err
 	}
 	return v, diffuser(ctx, d)

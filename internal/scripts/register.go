@@ -14,11 +14,17 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
 //go:embed gabarits
 var gabarits embed.FS
+
+//go:embed i18n
+var catalogues embed.FS
+
+func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var pages = ui.Analyser(gabarits, "gabarits/*.html")
 
@@ -34,6 +40,27 @@ type ligne struct {
 	ID                                 int64
 	Nom, Public, Besoin, Version, Etat string
 }
+
+// Clés de traduction des valeurs stockées de l'état et du public.
+var (
+	clesEtats   = map[string]string{"brouillon": "scripts.state.draft", "publie": "scripts.state.published"}
+	clesPublics = map[string]string{"client": "scripts.audience.client", "technicien": "scripts.audience.technician"}
+)
+
+// libelle traduit une valeur stockée ; une valeur inconnue est rendue
+// telle quelle.
+func libelle(langue string, cles map[string]string, v string) string {
+	if cle, ok := cles[v]; ok {
+		return i18n.T(langue, cle)
+	}
+	return v
+}
+
+// EtatLibelle rend l'état du script dans la langue donnée.
+func (l ligne) EtatLibelle(langue string) string { return libelle(langue, clesEtats, l.Etat) }
+
+// PublicLibelle rend le public du script dans la langue donnée.
+func (l ligne) PublicLibelle(langue string) string { return libelle(langue, clesPublics, l.Public) }
 
 func liste(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string) {
 	rows, err := d.DB.QueryContext(r.Context(),
@@ -57,7 +84,7 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, messag
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, pages, "liste", ui.Page{Code: code, Titre: "Scripts", Nav: "scripts", Donnees: lignes, Message: message})
+	ui.Afficher(w, r, pages, "liste", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "scripts.title"), Nav: "scripts", Donnees: lignes, Message: message})
 }
 
 func importerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -65,7 +92,7 @@ func importerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	r.Body = http.MaxBytesReader(w, r.Body, TailleMaxArchive+64<<10)
 	mr, err := r.MultipartReader()
 	if err != nil {
-		liste(w, r, d, http.StatusBadRequest, "Archive absente")
+		liste(w, r, d, http.StatusBadRequest, i18n.TC(r.Context(), "scripts.error.no_archive"))
 		return
 	}
 	var archive []byte
@@ -75,7 +102,7 @@ func importerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			break
 		}
 		if err != nil {
-			liste(w, r, d, http.StatusBadRequest, "Archive de plus de 20 Mio")
+			liste(w, r, d, http.StatusBadRequest, i18n.TC(r.Context(), "scripts.error.too_large"))
 			return
 		}
 		if part.FormName() != "archive" {
@@ -84,14 +111,14 @@ func importerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		var b bytes.Buffer
 		n, err := io.Copy(&b, io.LimitReader(part, TailleMaxArchive+1))
 		if err != nil || n > TailleMaxArchive {
-			liste(w, r, d, http.StatusBadRequest, "Archive de plus de 20 Mio")
+			liste(w, r, d, http.StatusBadRequest, i18n.TC(r.Context(), "scripts.error.too_large"))
 			return
 		}
 		archive = b.Bytes()
 		break
 	}
 	if len(archive) == 0 {
-		liste(w, r, d, http.StatusBadRequest, "Archive absente")
+		liste(w, r, d, http.StatusBadRequest, i18n.TC(r.Context(), "scripts.error.no_archive"))
 		return
 	}
 	u := app.UtilisateurDe(r.Context())
@@ -99,10 +126,10 @@ func importerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	var ea *ErrArchive
 	switch {
 	case errors.Is(err, ErrExiste):
-		liste(w, r, d, http.StatusConflict, "Ce script existe déjà dans cette version")
+		liste(w, r, d, http.StatusConflict, i18n.TC(r.Context(), "scripts.error.exists"))
 		return
 	case errors.As(err, &ea):
-		liste(w, r, d, http.StatusBadRequest, strings.ReplaceAll(ea.Error(), "\n", " ; "))
+		liste(w, r, d, http.StatusBadRequest, i18n.TC(r.Context(), "scripts.error.refused", strings.ReplaceAll(ea.Error(), "\n", " ; ")))
 		return
 	case err != nil && id == 0:
 		erreurInterne(w, r, err)
@@ -122,7 +149,7 @@ type fiche struct {
 func detail(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		ui.Erreur(w, r, http.StatusNotFound, "Script introuvable")
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "scripts.error.not_found"))
 		return
 	}
 	var f fiche
@@ -131,7 +158,7 @@ func detail(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		`SELECT id, nom, public, besoin, version, etat, manifeste FROM scripts WHERE id = ?`, id).
 		Scan(&f.Script.ID, &f.Script.Nom, &f.Script.Public, &f.Script.Besoin, &f.Script.Version, &f.Script.Etat, &manifeste)
 	if errors.Is(err, sql.ErrNoRows) {
-		ui.Erreur(w, r, http.StatusNotFound, "Script introuvable")
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "scripts.error.not_found"))
 		return
 	}
 	if err != nil {
@@ -148,5 +175,5 @@ func detail(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 
 func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {
 	log.Printf("scripts: %s %s : %v", r.Method, r.URL.Path, err)
-	ui.Erreur(w, r, http.StatusInternalServerError, "Erreur interne")
+	ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(r.Context(), "ui.error.internal"))
 }

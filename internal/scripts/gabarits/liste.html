@@ -1,16 +1,16 @@
-{{define "titre"}}Scripts{{end}}
-{{define "contenu"}}<div class="hrow"><h3>Scripts</h3>{{if estAdmin .Utilisateur}}<form class="right row" method="post" action="/scripts" enctype="multipart/form-data">
+{{define "titre"}}{{t "scripts.title"}}{{end}}
+{{define "contenu"}}<div class="hrow"><h3>{{t "scripts.title"}}</h3>{{if estAdmin .Utilisateur}}<form class="right row" method="post" action="/scripts" enctype="multipart/form-data">
   <input type="file" name="archive" accept=".zip,application/zip" required>
-  <button class="btn" type="submit">Importer un dossier</button>
+  <button class="btn" type="submit">{{t "scripts.import"}}</button>
 </form>{{end}}</div>
 {{with .Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
 <div class="tw"><table class="t">
-  <thead><tr><th>Script</th><th>Public</th><th>Besoin</th><th>Version</th><th>État</th></tr></thead>
+  <thead><tr><th>{{t "scripts.col.script"}}</th><th>{{t "scripts.field.audience"}}</th><th>{{t "scripts.field.needs"}}</th><th>{{t "scripts.field.version"}}</th><th>{{t "scripts.col.state"}}</th></tr></thead>
   <tbody>
   {{- range .Donnees}}
-    <tr><td><a href="/scripts/{{.ID}}">{{.Nom}}</a></td><td>{{.Public}}</td><td>{{.Besoin}}</td><td>{{.Version}}</td><td><span class="badge">{{.Etat}}</span></td></tr>
+    <tr><td><a href="/scripts/{{.ID}}">{{.Nom}}</a></td><td>{{.PublicLibelle langue}}</td><td>{{.Besoin}}</td><td>{{.Version}}</td><td><span class="badge">{{.EtatLibelle langue}}</span></td></tr>
   {{- else}}
-    <tr><td colspan="5">Aucun script</td></tr>
+    <tr><td colspan="5">{{t "scripts.none"}}</td></tr>
   {{- end}}
   </tbody>
 </table></div>{{end}}

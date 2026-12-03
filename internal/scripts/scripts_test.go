@@ -122,10 +122,10 @@ func TestImporterZip(t *testing.T) {
 	if err != nil || !bytes.Equal(clair, z) {
 		t.Errorf("archive déchiffrée différente (%v)", err)
 	}
-	var action string
-	d.DB.QueryRow(`SELECT action FROM journal WHERE acteur_id = ?`, u.ID).Scan(&action)
-	if action != "Importe le script Reset ports PoE 0.2.0" {
-		t.Errorf("journal : %q", action)
+	var action, detail string
+	d.DB.QueryRow(`SELECT action, detail FROM journal WHERE acteur_id = ?`, u.ID).Scan(&action, &detail)
+	if action != "scripts.audit.imported" || detail != "Reset ports PoE 0.2.0" {
+		t.Errorf("journal : %q, %q", action, detail)
 	}
 	entrees, _ := os.ReadDir(filepath.Join(d.Cfg.Donnees, "scripts"))
 	if len(entrees) != 1 {
@@ -289,7 +289,7 @@ func requeteImport(t *testing.T, z []byte, u *app.Utilisateur) *http.Request {
 	mw.Close()
 	r := httptest.NewRequest("POST", "/scripts", &corps)
 	r.Header.Set("Content-Type", mw.FormDataContentType())
-	return apptest.ConnecterComme(r, u)
+	return apptest.EnLangue(apptest.ConnecterComme(r, u), "fr")
 }
 
 func servir(d *app.Deps, r *http.Request) *httptest.ResponseRecorder {
@@ -364,7 +364,7 @@ func TestListeEtDetail(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	w := servir(d, apptest.ConnecterComme(httptest.NewRequest("GET", "/scripts", nil), tech))
+	w := servir(d, apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/scripts", nil), tech), "fr"))
 	corps := w.Body.String()
 	if w.Code != 200 || !strings.Contains(corps, "Reset ports PoE") || !strings.Contains(corps, "brouillon") || !strings.Contains(corps, "0.2.0") {
 		t.Fatalf("liste : %d\n%s", w.Code, corps)
@@ -372,12 +372,12 @@ func TestListeEtDetail(t *testing.T) {
 	if strings.Contains(corps, `name="archive"`) {
 		t.Error("formulaire d'import montré à un technicien")
 	}
-	w = servir(d, apptest.ConnecterComme(httptest.NewRequest("GET", "/scripts", nil), admin))
+	w = servir(d, apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/scripts", nil), admin), "fr"))
 	if !strings.Contains(w.Body.String(), `name="archive"`) || !strings.Contains(w.Body.String(), "Importer un dossier") {
 		t.Error("formulaire d'import absent pour l'admin")
 	}
 
-	w = servir(d, apptest.ConnecterComme(httptest.NewRequest("GET", "/scripts/"+strconv.FormatInt(id, 10), nil), tech))
+	w = servir(d, apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/scripts/"+strconv.FormatInt(id, 10), nil), tech), "fr"))
 	corps = w.Body.String()
 	if w.Code != 200 || !strings.Contains(corps, "Ports rallumés") || !strings.Contains(corps, "interfaces") && !strings.Contains(corps, "choix") {
 		t.Fatalf("détail : %d\n%s", w.Code, corps)
@@ -385,5 +385,33 @@ func TestListeEtDetail(t *testing.T) {
 	w = servir(d, apptest.ConnecterComme(httptest.NewRequest("GET", "/scripts/999", nil), tech))
 	if w.Code != http.StatusNotFound {
 		t.Errorf("script inconnu : %d", w.Code)
+	}
+}
+
+// TestScriptsLangues : liste, détail et messages suivent la langue de la
+// requête ; l'état et le public sont traduits, pas leur valeur stockée.
+func TestScriptsLangues(t *testing.T) {
+	d := apptest.Deps(t)
+	admin := ajouterUtilisateur(t, d, "Bruno", "admin")
+	id, err := importer(t, d, archivePoE(t), admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for langue, attendus := range map[string][]string{
+		"en": {"Import a folder", "draft", "technician", "This script already exists in this version", "Parameters", "Required"},
+		"es": {"Importar una carpeta", "borrador", "técnico", "Este script ya existe en esta versión", "Parámetros", "Obligatorio"},
+	} {
+		corps := servir(d, apptest.EnLangue(requeteImport(t, archivePoE(t), admin), langue)).Body.String()
+		corps += servir(d, apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/scripts/"+strconv.FormatInt(id, 10), nil), admin), langue)).Body.String()
+		for _, m := range attendus {
+			if !strings.Contains(corps, m) {
+				t.Errorf("%s : %q absent", langue, m)
+			}
+		}
+	}
+	var action, detail string
+	d.DB.QueryRow(`SELECT action, detail FROM journal WHERE acteur_id = ?`, admin.ID).Scan(&action, &detail)
+	if action != "scripts.audit.imported" || detail != "Reset ports PoE 0.2.0" {
+		t.Errorf("journal : %q, %q", action, detail)
 	}
 }

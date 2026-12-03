@@ -11,10 +11,34 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// Types proposés pour un fichier de la bibliothèque.
+// Types proposés pour un fichier de la bibliothèque. La valeur stockée
+// reste celle du jalon 1 ; seul le libellé affiché est traduit.
 var types = []string{"Image système", "Firmware", "Configuration", "Outil", "Autre"}
+
+// clesTypes donne la clé de traduction du libellé de chaque type.
+var clesTypes = map[string]string{
+	"Image système": "library.type.system_image",
+	"Firmware":      "library.type.firmware",
+	"Configuration": "library.type.configuration",
+	"Outil":         "library.type.tool",
+	"Autre":         "library.type.other",
+}
+
+// choixType est un type proposé dans un <select> : valeur stockée et clé
+// du libellé.
+type choixType struct{ Valeur, Cle string }
+
+// choixTypes rend les types proposés, dans l'ordre.
+func choixTypes() []choixType {
+	l := make([]choixType, len(types))
+	for i, t := range types {
+		l[i] = choixType{t, clesTypes[t]}
+	}
+	return l
+}
 
 var errType = errors.New("bibliotheque: type inconnu")
 
@@ -31,6 +55,15 @@ type Fichier struct {
 	Chemin        string
 	AjoutePar     string
 	AjouteLe      int64
+}
+
+// TypeLibelle rend le type du fichier dans la langue donnée ; un type
+// hors liste est rendu tel quel.
+func (f Fichier) TypeLibelle(langue string) string {
+	if cle, ok := clesTypes[f.Type]; ok {
+		return i18n.T(langue, cle)
+	}
+	return f.Type
 }
 
 // meta sont les métadonnées saisies avec un fichier.

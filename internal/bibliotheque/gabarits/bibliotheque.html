@@ -1,22 +1,22 @@
 {{define "contenu"}}{{$v := .Donnees}}{{$admin := estAdmin .Utilisateur}}
-<div class="hrow"><h3>Bibliothèque</h3>{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}</div>
+<div class="hrow"><h3>{{t "library.title"}}</h3>{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}</div>
 <div style="display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:16px">
   <ul class="list card" style="align-self:start">
-    <li style="padding-left:0{{if not $v.Courant}};font-weight:600;color:var(--cable){{end}}"><a href="/library" style="color:inherit;text-decoration:none">Bibliothèque</a></li>
+    <li style="padding-left:0{{if not $v.Courant}};font-weight:600;color:var(--cable){{end}}"><a href="/library" style="color:inherit;text-decoration:none">{{t "library.title"}}</a></li>
     {{- range $v.Arbre}}
-    <li style="padding-left:{{.Retrait}}px{{if .Courant}};font-weight:600;color:var(--cable){{end}}"><a href="/library?dossier={{.ID}}" style="color:inherit;text-decoration:none"{{if .Courant}} aria-current="page"{{end}}>{{if .Courant}}📂{{else}}📁{{end}} {{.Nom}}</a><span class="r">{{.Compte}}</span></li>
+    <li style="padding-left:{{.Retrait}}px{{if .Courant}};font-weight:600;color:var(--cable){{end}}"><a href="/library?folder={{.ID}}" style="color:inherit;text-decoration:none"{{if .Courant}} aria-current="page"{{end}}>{{if .Courant}}📂{{else}}📁{{end}} {{.Nom}}</a><span class="r">{{.Compte}}</span></li>
     {{- end}}
   </ul>
   <div class="stack">
     {{- with $v.Courant}}
-    <div style="font-size:14px;color:var(--muted)">{{range $i, $n := $v.Fil}}{{if $i}} › {{end}}{{if eq $n.ID $v.Courant.ID}}<b style="color:var(--ink)">{{$n.Nom}}</b>{{else}}<a href="/library?dossier={{$n.ID}}" style="color:inherit">{{$n.Nom}}</a>{{end}}{{end}}</div>
+    <div style="font-size:14px;color:var(--muted)">{{range $i, $n := $v.Fil}}{{if $i}} › {{end}}{{if eq $n.ID $v.Courant.ID}}<b style="color:var(--ink)">{{$n.Nom}}</b>{{else}}<a href="/library?folder={{$n.ID}}" style="color:inherit">{{$n.Nom}}</a>{{end}}{{end}}</div>
     <div class="tw"><table class="t">
-      <thead><tr><th>Fichier</th><th>Type</th><th>Compatibilité</th><th>Taille</th><th>Empreinte</th></tr></thead>
+      <thead><tr><th>{{t "library.col.file"}}</th><th>{{t "library.field.type"}}</th><th>{{t "library.field.compatibility"}}</th><th>{{t "library.col.size"}}</th><th>{{t "library.col.checksum"}}</th></tr></thead>
       <tbody>
       {{- range $v.Fichiers}}
-        <tr><td><a href="/library/files/{{.ID}}">{{.Nom}}</a></td><td>{{or .Type "—"}}</td><td>{{or .Compatibilite "—"}}</td><td class="num">{{taille .Taille}}</td><td>{{if .SHA512}}SHA-512 ✓{{else}}—{{end}}</td></tr>
+        <tr><td><a href="/library/files/{{.ID}}">{{.Nom}}</a></td><td>{{or (.TypeLibelle langue) "—"}}</td><td>{{or .Compatibilite "—"}}</td><td class="num">{{taille .Taille}}</td><td>{{if .SHA512}}SHA-512 ✓{{else}}—{{end}}</td></tr>
       {{- else}}
-        <tr><td colspan="5" style="color:var(--muted)">Aucun fichier</td></tr>
+        <tr><td colspan="5" style="color:var(--muted)">{{t "library.no_files"}}</td></tr>
       {{- end}}
       </tbody></table></div>
     {{- end}}
@@ -24,27 +24,27 @@
     <div class="card stack">
       <form class="row" method="post" action="/library/folders">
         {{with $v.Courant}}<input type="hidden" name="parent" value="{{.ID}}">{{end}}
-        <input type="text" name="nom" maxlength="200" required aria-label="Nom du dossier" style="flex:1;min-width:180px">
-        <button class="btn" type="submit">Nouveau dossier</button>
+        <input type="text" name="nom" maxlength="200" required aria-label="{{t "library.folder_name"}}" style="flex:1;min-width:180px">
+        <button class="btn" type="submit">{{t "library.new_folder"}}</button>
       </form>
       {{- with $v.Courant}}
       <form class="row" method="post" action="/library/files" enctype="multipart/form-data">
         <input type="hidden" name="dossier" value="{{.ID}}">
-        <select name="type" aria-label="Type">{{range $v.Types}}<option>{{.}}</option>{{end}}</select>
-        <input type="text" name="compatibilite" maxlength="200" placeholder="Compatibilité" aria-label="Compatibilité" style="flex:1;min-width:160px">
-        <input type="file" name="fichier" required aria-label="Fichier">
-        <button class="btn pri" type="submit">Envoyer un fichier</button>
+        <select name="type" aria-label="{{t "library.field.type"}}">{{range $v.Types}}<option value="{{.Valeur}}">{{t .Cle}}</option>{{end}}</select>
+        <input type="text" name="compatibilite" maxlength="200" placeholder="{{t "library.field.compatibility"}}" aria-label="{{t "library.field.compatibility"}}" style="flex:1;min-width:160px">
+        <input type="file" name="fichier" required aria-label="{{t "library.col.file"}}">
+        <button class="btn pri" type="submit">{{t "library.upload"}}</button>
       </form>
       <form class="row" method="post" action="/library/folders/{{.ID}}/rename">
-        <input type="text" name="nom" value="{{.Nom}}" maxlength="200" required aria-label="Nom du dossier" style="flex:1;min-width:180px">
-        <button class="btn" type="submit">Renommer</button>
+        <input type="text" name="nom" value="{{.Nom}}" maxlength="200" required aria-label="{{t "library.folder_name"}}" style="flex:1;min-width:180px">
+        <button class="btn" type="submit">{{t "library.rename"}}</button>
       </form>
       <form class="row" method="post" action="/library/folders/{{.ID}}/move">
-        <select name="parent" aria-label="Dossier parent" style="flex:1;min-width:180px">
-          <option value=""{{if eq .Parent 0}} selected{{end}}>Bibliothèque</option>
+        <select name="parent" aria-label="{{t "library.parent_folder"}}" style="flex:1;min-width:180px">
+          <option value=""{{if eq .Parent 0}} selected{{end}}>{{t "library.title"}}</option>
           {{- $parent := .Parent}}{{range $v.Parents}}<option value="{{.ID}}"{{if eq .ID $parent}} selected{{end}}>{{.Option}}</option>{{end}}
         </select>
-        <button class="btn" type="submit">Déplacer</button>
+        <button class="btn" type="submit">{{t "library.move"}}</button>
       </form>
       {{- end}}
     </div>
@@ -52,6 +52,6 @@
   </div>
 </div>
 {{- if $v.Disque}}
-<div class="card"><h4>Stockage du hub</h4><div class="gauge"><i style="width:{{$v.Stockage.Pourcent}}%;background:var(--cable)"></i></div><span style="font-size:14px;color:var(--muted)">{{taille $v.Stockage.Utilise}} utilisés sur {{taille $v.Stockage.Total}}</span></div>
+<div class="card"><h4>{{t "library.storage.title"}}</h4><div class="gauge"><i style="width:{{$v.Stockage.Pourcent}}%;background:var(--cable)"></i></div><span style="font-size:14px;color:var(--muted)">{{t "library.storage.used" (taille $v.Stockage.Utilise) (taille $v.Stockage.Total)}}</span></div>
 {{- end}}
 {{end}}

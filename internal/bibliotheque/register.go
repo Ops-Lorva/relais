@@ -4,6 +4,7 @@
 package bibliotheque
 
 import (
+	"context"
 	"embed"
 	"errors"
 	"io"
@@ -16,12 +17,18 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
 //go:embed gabarits
 var gabaritsFS embed.FS
+
+//go:embed i18n
+var catalogues embed.FS
+
+func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
@@ -52,7 +59,7 @@ type vueBibliotheque struct {
 	Courant  *Noeud
 	Parents  []Noeud // destinations possibles du dossier courant
 	Fichiers []Fichier
-	Types    []string
+	Types    []choixType
 	Stockage Stockage
 	Disque   bool
 }
@@ -62,31 +69,37 @@ type vueFichier struct {
 	Fichier  *Fichier
 	Fil      []Noeud
 	Dossiers []Noeud
-	Types    []string
+	Types    []choixType
 }
 
-// echec traduit une erreur métier en code HTTP et message affiché.
-func echec(err error) (int, string) {
+// echec traduit une erreur métier en code HTTP et message affiché, dans
+// la langue de ctx.
+func echec(ctx context.Context, err error) (int, string) {
 	var lecture errLecture
 	var tropGros *http.MaxBytesError
 	switch {
 	case errors.Is(err, errTropGros), errors.As(err, &tropGros):
-		return http.StatusRequestEntityTooLarge, "Fichier trop gros"
+		return http.StatusRequestEntityTooLarge, i18n.TC(ctx, "library.error.too_large")
 	case errors.Is(err, errDoublon):
-		return http.StatusConflict, "Ce nom existe déjà"
+		return http.StatusConflict, i18n.TC(ctx, "library.error.name_taken")
 	case errors.Is(err, errDeplacement):
-		return http.StatusConflict, "Déplacement impossible"
+		return http.StatusConflict, i18n.TC(ctx, "library.error.move")
 	case errors.Is(err, errNom):
-		return http.StatusBadRequest, "Nom invalide"
+		return http.StatusBadRequest, i18n.TC(ctx, "library.error.name")
 	case errors.Is(err, errType):
-		return http.StatusBadRequest, "Type inconnu"
+		return http.StatusBadRequest, i18n.TC(ctx, "library.error.type")
 	case errors.Is(err, errIntrouvable):
-		return http.StatusNotFound, "Introuvable"
+		return http.StatusNotFound, i18n.TC(ctx, "library.error.not_found")
 	case errors.As(err, &lecture):
-		return http.StatusBadRequest, "Envoi interrompu"
+		return http.StatusBadRequest, i18n.TC(ctx, "library.error.interrupted")
 	}
 	log.Printf("bibliotheque: %v", err)
-	return http.StatusInternalServerError, "Erreur interne"
+	return http.StatusInternalServerError, i18n.TC(ctx, "ui.error.internal")
+}
+
+// introuvable rend la page 404.
+func introuvable(w http.ResponseWriter, r *http.Request) {
+	ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "library.error.not_found"))
 }
 
 // parametre lit un identifiant ; vide ou absent rend nil.
@@ -104,16 +117,16 @@ func parametre(v string) (*int64, bool) {
 func idChemin(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, ok := parametre(r.PathValue("id"))
 	if !ok || id == nil {
-		ui.Erreur(w, r, http.StatusNotFound, "Introuvable")
+		introuvable(w, r)
 		return 0, false
 	}
 	return *id, true
 }
 
 func pageBibliotheque(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	id, ok := parametre(r.URL.Query().Get("dossier"))
+	id, ok := parametre(r.URL.Query().Get("folder"))
 	if !ok {
-		ui.Erreur(w, r, http.StatusNotFound, "Introuvable")
+		introuvable(w, r)
 		return
 	}
 	var courant int64
@@ -132,12 +145,12 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 		erreur(w, r, err)
 		return
 	}
-	v := vueBibliotheque{Arbre: liste, Types: types}
+	v := vueBibliotheque{Arbre: liste, Types: choixTypes()}
 	v.Stockage, v.Disque = stockage(d)
 	if courant != 0 {
 		v.Fil = fil(liste, courant)
 		if len(v.Fil) == 0 {
-			ui.Erreur(w, r, http.StatusNotFound, "Introuvable")
+			introuvable(w, r)
 			return
 		}
 		v.Courant = &v.Fil[len(v.Fil)-1]
@@ -152,11 +165,11 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 			return
 		}
 	}
-	ui.Afficher(w, r, gabarits, "bibliotheque", ui.Page{Code: code, Titre: "Bibliothèque", Nav: "bibliotheque", Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "bibliotheque", ui.Page{Code: code, Titre: i18n.TC(ctx, "library.title"), Nav: "bibliotheque", Donnees: v, Message: message})
 }
 
 func erreur(w http.ResponseWriter, r *http.Request, err error) {
-	code, message := echec(err)
+	code, message := echec(r.Context(), err)
 	ui.Erreur(w, r, code, message)
 }
 
@@ -171,14 +184,14 @@ func dossierRetour(v string) int64 {
 func versDossier(w http.ResponseWriter, r *http.Request, id int64) {
 	cible := "/library"
 	if id != 0 {
-		cible += "?dossier=" + strconv.FormatInt(id, 10)
+		cible += "?folder=" + strconv.FormatInt(id, 10)
 	}
 	http.Redirect(w, r, cible, http.StatusSeeOther)
 }
 
 // echecDossier réaffiche le dossier courant avec le message de l'erreur.
 func echecDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, courant int64, err error) {
-	code, message := echec(err)
+	code, message := echec(r.Context(), err)
 	if code == http.StatusInternalServerError || code == http.StatusNotFound {
 		ui.Erreur(w, r, code, message)
 		return
@@ -189,7 +202,7 @@ func echecDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, courant i
 func creerDossier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	parent, ok := parametre(r.PostFormValue("parent"))
 	if !ok {
-		ui.Erreur(w, r, http.StatusNotFound, "Introuvable")
+		introuvable(w, r)
 		return
 	}
 	retour := dossierRetour(r.PostFormValue("parent"))
@@ -220,7 +233,7 @@ func deplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	parent, ok := parametre(r.PostFormValue("parent"))
 	if !ok {
-		ui.Erreur(w, r, http.StatusNotFound, "Introuvable")
+		introuvable(w, r)
 		return
 	}
 	if err := deplacerDossier(r.Context(), d, id, parent); err != nil {
@@ -238,7 +251,7 @@ func envoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	r.Body = http.MaxBytesReader(w, r.Body, d.Cfg.TailleMaxEnvoi+margeMultipart)
 	mr, err := r.MultipartReader()
 	if err != nil {
-		ui.Erreur(w, r, http.StatusBadRequest, "Formulaire invalide")
+		ui.Erreur(w, r, http.StatusBadRequest, i18n.TC(r.Context(), "library.error.form"))
 		return
 	}
 	var dossierID int64
@@ -254,7 +267,7 @@ func envoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 		if part.FormName() == "fichier" {
 			if dossierID == 0 {
-				ui.Erreur(w, r, http.StatusNotFound, "Introuvable")
+				introuvable(w, r)
 				return
 			}
 			if _, err := ajouter(r.Context(), d, dossierID, part.FileName(), part, u.ID, m); err != nil {
@@ -313,13 +326,13 @@ func afficherFichier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int
 		erreur(w, r, err)
 		return
 	}
-	v := vueFichier{Fichier: f, Fil: fil(liste, f.DossierID), Dossiers: liste, Types: types}
+	v := vueFichier{Fichier: f, Fil: fil(liste, f.DossierID), Dossiers: liste, Types: choixTypes()}
 	ui.Afficher(w, r, gabarits, "fichier", ui.Page{Code: code, Titre: f.Nom, Nav: "bibliotheque", Donnees: v, Message: message})
 }
 
 // echecFichier réaffiche la page du fichier avec le message de l'erreur.
 func echecFichier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, err error) {
-	code, message := echec(err)
+	code, message := echec(r.Context(), err)
 	if code == http.StatusInternalServerError || code == http.StatusNotFound {
 		ui.Erreur(w, r, code, message)
 		return
@@ -351,7 +364,7 @@ func deplacerFi(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	dossier, ok := parametre(r.PostFormValue("dossier"))
 	if !ok || dossier == nil {
-		ui.Erreur(w, r, http.StatusNotFound, "Introuvable")
+		introuvable(w, r)
 		return
 	}
 	if err := deplacerFichier(r.Context(), d, id, *dossier); err != nil {
@@ -380,7 +393,7 @@ func telecharger(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	defer src.Close()
 	u := app.UtilisateurDe(ctx)
-	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "Télécharge "+f.Nom, ""); err != nil {
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "library.audit.downloaded", f.Nom); err != nil {
 		erreur(w, r, err)
 		return
 	}

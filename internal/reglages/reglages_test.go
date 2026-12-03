@@ -52,13 +52,13 @@ func poster(mux *http.ServeMux, chemin string, f url.Values, u *app.Utilisateur)
 	r := httptest.NewRequest("POST", chemin, strings.NewReader(f.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, apptest.ConnecterComme(r, u))
+	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, u), "fr"))
 	return w
 }
 
 func lirePage(mux *http.ServeMux, u *app.Utilisateur) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, apptest.ConnecterComme(httptest.NewRequest("GET", "/settings", nil), u))
+	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/settings", nil), u), "fr"))
 	return w
 }
 
@@ -108,8 +108,9 @@ func TestEnregistrer(t *testing.T) {
 		t.Errorf("réglages : %+v", r)
 	}
 	var action string
-	d.DB.QueryRow(`SELECT action FROM journal WHERE acteur_id = ?`, admin.ID).Scan(&action)
-	if action != "Modifie les réglages (v2)" {
+	var detail string
+	d.DB.QueryRow(`SELECT action, detail FROM journal WHERE acteur_id = ?`, admin.ID).Scan(&action, &detail)
+	if action != "settings.audit.updated" || detail != "v2" {
 		t.Errorf("journal : %q", action)
 	}
 }
@@ -334,7 +335,7 @@ func TestAppliqueSur(t *testing.T) {
 
 func TestChiffrementSourceCle(t *testing.T) {
 	d, mux := hub(t)
-	if !strings.Contains(lirePage(mux, admin).Body.String(), "variable d'environnement") {
+	if !strings.Contains(lirePage(mux, admin).Body.String(), "variable d&#39;environnement") {
 		t.Error("source env absente")
 	}
 	d.Cfg.SourceCle = "fichier"
@@ -455,5 +456,23 @@ func TestEnregistrerWifi(t *testing.T) {
 	}
 	if r := courants(t, d); r.WifiNom != "Autre" || r.WifiMotDePasse != "motdepasse-wifi-1" || r.Version != 3 {
 		t.Errorf("réglages : %+v", r)
+	}
+}
+
+// TestValidationTraduite : les erreurs de saisie suivent la langue de la
+// requête.
+func TestValidationTraduite(t *testing.T) {
+	_, mux := hub(t)
+	f := formulaire()
+	f.Set("ntp", "pas un hôte!")
+	r := httptest.NewRequest("POST", "/settings", strings.NewReader(f.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, admin), "es"))
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Servidor NTP: se espera un nombre de host o una dirección IP") {
+		t.Fatalf("code %d\n%s", w.Code, w.Body)
+	}
+	if !strings.Contains(w.Body.String(), "Ajustes del hub") {
+		t.Error("page hors de l'espagnol")
 	}
 }

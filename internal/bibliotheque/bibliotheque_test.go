@@ -47,7 +47,7 @@ func hub(t *testing.T) (*app.Deps, *http.ServeMux) {
 
 func servir(mux http.Handler, r *http.Request, u *app.Utilisateur) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, apptest.ConnecterComme(r, u))
+	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, u), "fr"))
 	return w
 }
 
@@ -171,7 +171,7 @@ func TestEnvoiEtTelechargement(t *testing.T) {
 	if cd := w.Header().Get("Content-Disposition"); !strings.HasPrefix(cd, "attachment") || !strings.Contains(cd, "cat9k_lite_iosxe.17.12.05.SPA.bin") {
 		t.Errorf("Content-Disposition %q", cd)
 	}
-	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE acteur_id = ? AND action = ?`, technicien.ID, "Télécharge cat9k_lite_iosxe.17.12.05.SPA.bin"); n != 1 {
+	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE acteur_id = ? AND action = ?`, technicien.ID, "library.audit.downloaded"); n != 1 {
 		t.Errorf("journal : %d ligne(s)", n)
 	}
 }
@@ -366,7 +366,7 @@ func TestTechnicienLectureSeule(t *testing.T) {
 		t.Errorf("%d fichiers", n)
 	}
 
-	for _, chemin := range []string{"/library", "/library?dossier=" + strconv.FormatInt(cisco, 10), f, f + "/download"} {
+	for _, chemin := range []string{"/library", "/library?folder=" + strconv.FormatInt(cisco, 10), f, f + "/download"} {
 		w := servir(mux, httptest.NewRequest("GET", chemin, nil), technicien)
 		if w.Code != 200 {
 			t.Errorf("GET %s : %d", chemin, w.Code)
@@ -381,7 +381,7 @@ func TestPageBibliotheque(t *testing.T) {
 	if _, err := AjouterFichier(context.Background(), d, cat, "cat9k.bin", strings.NewReader("x"), admin.ID); err != nil {
 		t.Fatal(err)
 	}
-	w := servir(mux, httptest.NewRequest("GET", "/library?dossier="+strconv.FormatInt(cat, 10), nil), admin)
+	w := servir(mux, httptest.NewRequest("GET", "/library?folder="+strconv.FormatInt(cat, 10), nil), admin)
 	if w.Code != 200 {
 		t.Fatalf("code %d", w.Code)
 	}
@@ -394,7 +394,7 @@ func TestPageBibliotheque(t *testing.T) {
 	if strings.Contains(corps, "Sur les boîtiers") {
 		t.Error("colonne « Sur les boîtiers » présente")
 	}
-	if w := servir(mux, httptest.NewRequest("GET", "/library?dossier=999", nil), admin); w.Code != 404 {
+	if w := servir(mux, httptest.NewRequest("GET", "/library?folder=999", nil), admin); w.Code != 404 {
 		t.Errorf("dossier inconnu : %d", w.Code)
 	}
 }
@@ -432,5 +432,66 @@ func TestMetadonneesEtDeplacementFichier(t *testing.T) {
 	}
 	if w := servir(mux, httptest.NewRequest("GET", "/library/files/999", nil), admin); w.Code != 404 {
 		t.Errorf("fichier inconnu : %d", w.Code)
+	}
+}
+
+// TestDossierAnglais : le dossier courant se donne par ?folder= ; liens et
+// redirections l'utilisent ; l'ancien ?dossier= n'est plus lu.
+func TestDossierAnglais(t *testing.T) {
+	d, mux := hub(t)
+	cisco := dossier(t, d, nil, "Cisco")
+	cat := dossier(t, d, &cisco, "Catalyst 9200")
+	id, err := AjouterFichier(context.Background(), d, cat, "cat9k.bin", strings.NewReader("x"), admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := strconv.FormatInt(cat, 10)
+	corps := servir(mux, httptest.NewRequest("GET", "/library?folder="+c, nil), admin).Body.String()
+	if !strings.Contains(corps, "cat9k.bin") {
+		t.Error("?folder= ignoré")
+	}
+	if !strings.Contains(corps, `href="/library?folder=`+strconv.FormatInt(cisco, 10)+`"`) || strings.Contains(corps, "dossier=") {
+		t.Error("liens de l'arbre sans ?folder=")
+	}
+	if strings.Contains(servir(mux, httptest.NewRequest("GET", "/library?dossier="+c, nil), admin).Body.String(), "cat9k.bin") {
+		t.Error("?dossier= encore lu")
+	}
+	page := servir(mux, httptest.NewRequest("GET", "/library/files/"+strconv.FormatInt(id, 10), nil), admin).Body.String()
+	if !strings.Contains(page, `href="/library?folder=`+c+`"`) {
+		t.Error("fil de la page fichier sans ?folder=")
+	}
+	w := poster(mux, "/library/folders", url.Values{"parent": {c}, "nom": {"Images"}}, admin)
+	if loc := w.Header().Get("Location"); w.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/library?folder=") {
+		t.Errorf("création : %d, Location %q", w.Code, loc)
+	}
+	if loc := poster(mux, "/library/folders/"+c+"/rename", url.Values{"nom": {"C9200"}}, admin).Header().Get("Location"); loc != "/library?folder="+c {
+		t.Errorf("renommage : Location %q", loc)
+	}
+}
+
+// TestBibliothequeLangues : la page suit la langue de la requête, types de
+// fichier compris.
+func TestBibliothequeLangues(t *testing.T) {
+	d, mux := hub(t)
+	cisco := dossier(t, d, nil, "Cisco")
+	if _, err := AjouterFichier(context.Background(), d, cisco, "a.bin", strings.NewReader("x"), admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	for langue, attendus := range map[string][]string{
+		"en": {"Library", "New folder", "Upload a file", "System image"},
+		"es": {"Biblioteca", "Nueva carpeta", "Subir un archivo", "Imagen de sistema"},
+	} {
+		r := apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/library?folder="+strconv.FormatInt(cisco, 10), nil), admin), langue)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		corps := w.Body.String()
+		for _, m := range attendus {
+			if !strings.Contains(corps, m) {
+				t.Errorf("%s : %q absent", langue, m)
+			}
+		}
+		if !strings.Contains(corps, `<option value="Image système">`) {
+			t.Errorf("%s : valeur du type traduite", langue)
+		}
 	}
 }

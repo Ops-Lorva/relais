@@ -621,7 +621,7 @@ func TestBoutEnBout(t *testing.T) {
 
 	// Bibliothèque : envoi, puis téléchargement à l'identique.
 	r := exiger(t, "dossier", admin.post("/library/folders", url.Values{"parent": {""}, "nom": {"Images Cisco"}}), http.StatusSeeOther)
-	dossier := idDans(t, r.Location, "dossier=")
+	dossier := idDans(t, r.Location, "folder=")
 	contenu := bytes.Repeat([]byte("image IOS de test\n"), 4096)
 	r = exiger(t, "envoi", admin.envoyer("/library/files",
 		[][2]string{{"dossier", strconv.FormatInt(dossier, 10)}, {"type", "Image système"}},
