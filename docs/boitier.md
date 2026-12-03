@@ -92,9 +92,11 @@ La connexion arrive dans le menu : Réseau, Console, Fichiers, Capture, Scan, Hu
 | Réseau | profil actif, adresses, passerelle, voisin ; activer ou confirmer un profil ; nouveau profil (choix par listes, adresses vérifiées) |
 | Console | choix du port, puis le terminal |
 | Fichiers | contenu des dossiers d'échange, dépôts et captures |
-| Capture, Scan | les outils de la page web |
+| Capture, Scan | les outils de la page web ; le résultat reste affiché (voir plus bas) |
 | Hub | état du lien ; appairage d'un boîtier non rattaché |
 | Shell | `bash` de `tech` |
+
+Après une capture ou un scan, le résultat reste à l'écran, suivi du chemin du fichier gardé (`/var/lib/relais/captures/…` ou `/var/lib/relais/scans/…`, XML de nmap). On revient au menu en tapant `exit`, `q` ou `quitter` puis Entrée ; toute autre saisie, une touche isolée ou la molette de la souris ne font que rappeler la consigne. Un résultat plus haut que l'écran se parcourt en tapant `p` puis Entrée : flèches haut et bas ligne à ligne, Espace page suivante, `b` page précédente, `q` ramène à la consigne.
 
 Le menu n'enferme jamais :
 

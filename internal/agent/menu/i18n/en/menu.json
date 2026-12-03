@@ -77,5 +77,9 @@
   "menu.hub.url": "Hub address (https://…)",
   "menu.hub.code": "Pairing code",
   "menu.hub.paired": "Device attached to the hub.",
-  "menu.network.wifi_off": "Management Wi‑Fi: disabled"
+  "menu.network.wifi_off": "Management Wi‑Fi: disabled",
+  "menu.tool.exit": "Type exit then Enter to return to the menu",
+  "menu.tool.exit_pager": "Type exit then Enter to return to the menu, p then Enter to browse the result",
+  "menu.pager": "Lines {0} to {1} of {2} · ↑ ↓ Space b: scroll · q: close",
+  "menu.scan.done": "Scan saved: {0}"
 }

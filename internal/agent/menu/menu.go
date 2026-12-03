@@ -39,7 +39,13 @@ type Environnement struct {
 	// Lancer exécute une commande sur le terminal de la session et rend
 	// son code de sortie.
 	Lancer func(nom string, args ...string) (int, error)
+	// Dossier est l'état de l'agent (captures/, scans/), pour montrer où
+	// le résultat d'un outil est gardé ; DossierEtat si vide.
+	Dossier string
 }
+
+// DossierEtat est l'état de l'agent par défaut.
+const DossierEtat = "/var/lib/relais"
 
 // Principal est relais-agent menu. Rend le code de sortie de la commande
 // passée à ssh, 0 sinon.
@@ -73,6 +79,9 @@ func Principal(e Environnement) (int, error) {
 		return e.Lancer(Shell[0], Shell[1:]...)
 	}
 	m := nouveauMenu(svc, e.Entree, e.Sortie, lang)
+	if e.Dossier != "" {
+		m.dossier = e.Dossier
+	}
 	m.taille = func() (int, int) {
 		if c, l, err := tailleTerminal(fd); err == nil {
 			return c, l
@@ -117,23 +126,25 @@ func langue(env func(string) string) string {
 
 // menu est une session du menu.
 type menu struct {
-	svc    local.Service
-	l      *lecteur
-	e      ecran
-	langue string
-	id     local.Identite // ignorée par la socket, qui identifie elle-même
-	taille func() (cols, lignes int)
-	lancer func(nom string, args ...string) (int, error)
+	svc     local.Service
+	l       *lecteur
+	e       ecran
+	langue  string
+	dossier string         // état de l'agent
+	id      local.Identite // ignorée par la socket, qui identifie elle-même
+	taille  func() (cols, lignes int)
+	lancer  func(nom string, args ...string) (int, error)
 }
 
 func nouveauMenu(svc local.Service, entree io.Reader, sortie io.Writer, langue string) *menu {
 	return &menu{
-		svc:    svc,
-		l:      nouveauLecteur(entree),
-		e:      ecran{w: sortie},
-		langue: langue,
-		id:     local.Identite{Identifiant: local.CompteTech, Origine: "ssh"},
-		taille: func() (int, int) { return 80, 24 },
+		svc:     svc,
+		l:       nouveauLecteur(entree),
+		e:       ecran{w: sortie},
+		langue:  langue,
+		dossier: DossierEtat,
+		id:      local.Identite{Identifiant: local.CompteTech, Origine: "ssh"},
+		taille:  func() (int, int) { return 80, 24 },
 	}
 }
 

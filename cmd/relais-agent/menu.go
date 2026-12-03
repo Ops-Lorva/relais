@@ -30,6 +30,7 @@ func menu(args []string, sortie io.Writer, dossier string) error {
 		Env:     os.Getenv,
 		Service: func() (local.Service, error) { return local.Client(cheminSocket) },
 		Lancer:  lancerSurLeTerminal,
+		Dossier: dossier,
 	})
 	if err != nil {
 		return err

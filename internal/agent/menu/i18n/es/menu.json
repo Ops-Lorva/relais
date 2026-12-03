@@ -77,5 +77,9 @@
   "menu.hub.url": "Dirección del hub (https://…)",
   "menu.hub.code": "Código de vinculación",
   "menu.hub.paired": "Equipo vinculado al hub.",
-  "menu.network.wifi_off": "Wi‑Fi de gestión: desactivado"
+  "menu.network.wifi_off": "Wi‑Fi de gestión: desactivado",
+  "menu.tool.exit": "Escriba exit y Entrar para volver al menú",
+  "menu.tool.exit_pager": "Escriba exit y Entrar para volver al menú, p y Entrar para recorrer el resultado",
+  "menu.pager": "Líneas {0} a {1} de {2} · ↑ ↓ Espacio b: desplazar · q: cerrar",
+  "menu.scan.done": "Escaneo guardado: {0}"
 }

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,9 +33,14 @@ func (l *lancements) lancer(nom string, args ...string) (int, error) {
 // l'écran produit.
 func essai(t *testing.T, f *local.Faux, touches string) (string, *lancements) {
 	t.Helper()
+	return essaiDepuis(t, f, strings.NewReader(touches))
+}
+
+func essaiDepuis(t *testing.T, f *local.Faux, entree io.Reader) (string, *lancements) {
+	t.Helper()
 	var sortie bytes.Buffer
 	l := &lancements{}
-	m := nouveauMenu(f, strings.NewReader(touches), &sortie, "fr")
+	m := nouveauMenu(f, entree, &sortie, "fr")
 	m.lancer = l.lancer
 	if err := m.boucle(); err != nil {
 		t.Fatal(err)
@@ -219,8 +226,8 @@ func TestCaptureSuivieEtArretee(t *testing.T) {
 	f := faux()
 	o := &outilsFaux{arrete: make(chan struct{})}
 	f.LesOutils = o
-	// Capture, eth0, 5 minutes, filtre, puis q pour arrêter, une touche, q.
-	ecran, _ := essai(t, f, "412port 22\rq q")
+	// Capture, eth0, 5 minutes, filtre, puis q pour arrêter, exit, q.
+	ecran, _ := essai(t, f, "412port 22\rqexit\rq")
 	if o.capture != (outils.Capture{Interface: "eth0", Filtre: "port 22", Duree: 5 * time.Minute}) {
 		t.Fatalf("%+v", o.capture)
 	}
@@ -237,3 +244,124 @@ func TestCaptureSuivieEtArretee(t *testing.T) {
 }
 
 var errHorsReseau = errors.New("cible hors des réseaux du boîtier")
+
+// apresOutil donne avant, puis, une fois l'outil fini, apres : ce qui est
+// tapé après le résultat n'est pas lu pendant que l'outil tourne.
+type apresOutil struct {
+	avant, apres string
+	fini         chan struct{}
+	etape        int
+}
+
+func (e *apresOutil) Read(b []byte) (int, error) {
+	e.etape++
+	switch e.etape {
+	case 1:
+		return copy(b, e.avant), nil
+	case 2:
+		<-e.fini
+		return copy(b, e.apres), nil
+	}
+	return 0, io.EOF
+}
+
+// outilFini rend un outil qui écrit lignes, se termine seul et signale sa
+// fin par fini.
+type outilFini struct {
+	outilsFaux
+	lignes   []string
+	resultat outils.Resultat
+	fini     chan struct{}
+}
+
+func (o *outilFini) Capturer(context.Context, outils.Capture) (string, error) {
+	return "capture-1", nil
+}
+func (o *outilFini) Scanner(context.Context, outils.Scan) (string, error) { return "scan-1", nil }
+func (o *outilFini) Arreter(string) error                                 { return nil }
+func (o *outilFini) Suivre(string) (<-chan string, func() outils.Resultat, error) {
+	c := make(chan string, len(o.lignes))
+	for _, l := range o.lignes {
+		c <- l
+	}
+	close(c)
+	return c, func() outils.Resultat {
+		close(o.fini)
+		return o.resultat
+	}, nil
+}
+
+// TestOutilAttendExit : le résultat d'un outil reste à l'écran ; une
+// touche quelconque, une autre saisie ou Ctrl-C ne ramènent pas au menu,
+// seuls « exit », « q » ou « quitter » puis Entrée. Le chemin du fichier
+// gardé suit le résultat.
+func TestOutilAttendExit(t *testing.T) {
+	for _, sortie := range []string{"exit", "q", "quitter", "EXIT"} {
+		f := faux()
+		o := &outilFini{lignes: []string{"Capturing on 'eth0'", "12 packets captured"}, fini: make(chan struct{}),
+			resultat: outils.Resultat{Type: "capture", Fichier: "20261203-150405-eth0.pcapng", Fin: 1}}
+		f.LesOutils = o
+		ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "412\r", apres: " x\r\x03\r" + sortie + "\rq", fini: o.fini})
+		fin := strings.Index(ecran, "Capture enregistrée")
+		if fin < 0 {
+			t.Fatalf("%s : résultat absent :\n%s", sortie, ecran)
+		}
+		apres := ecran[fin:]
+		if !strings.Contains(apres, "/var/lib/relais/captures/20261203-150405-eth0.pcapng") {
+			t.Errorf("%s : chemin absent :\n%q", sortie, apres)
+		}
+		consigne := "Tapez exit puis Entrée pour revenir au menu"
+		// Une consigne, puis une par saisie refusée : « x », Ctrl-C, vide.
+		if n := strings.Count(apres, "\r\n"+ansiLigne+consigne); n != 4 {
+			t.Errorf("%s : consigne affichée %d fois, 4 attendues :\n%q", sortie, n, apres)
+		}
+		// Rien n'efface l'écran avant la sortie : le menu revient après la
+		// dernière consigne seulement.
+		derniere := strings.LastIndex(apres, consigne)
+		if strings.Contains(apres[:derniere], ansiEffacer) || !strings.Contains(apres[derniere:], ansiEffacer) {
+			t.Errorf("%s : écran effacé avant exit, ou menu non revenu :\n%q", sortie, apres)
+		}
+		if !strings.Contains(ecran, "12 packets captured") {
+			t.Errorf("%s : sortie de l'outil absente", sortie)
+		}
+	}
+	// Fin de l'entrée (session coupée) : le menu se termine.
+	f := faux()
+	f.LesOutils = &outilFini{fini: make(chan struct{}), resultat: outils.Resultat{Type: "capture", Fin: 1}}
+	essai(t, f, "412\r")
+}
+
+// TestOutilPagination : un résultat plus haut que l'écran se parcourt
+// page par page (p) ; q ferme la pagination et ramène à la consigne.
+func TestOutilPagination(t *testing.T) {
+	var hotes []outils.Hote
+	for i := range 40 {
+		hotes = append(hotes, outils.Hote{IP: fmt.Sprintf("192.0.2.%d", i+1), Nom: fmt.Sprintf("hote-%02d", i+1)})
+	}
+	f := faux()
+	o := &outilFini{fini: make(chan struct{}), resultat: outils.Resultat{Type: "scan", Fichier: "20261203-150405.xml", Hotes: hotes, Fin: 1}}
+	f.LesOutils = o
+	// Scan, découverte, cible ; puis p, Espace, ↑, q (pagination), exit, q.
+	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "51192.0.2.0/24\r", apres: "p\r \x1b[Aqexit\rq", fini: o.fini})
+	for _, s := range []string{
+		"p puis Entrée pour parcourir le résultat",
+		"/var/lib/relais/scans/20261203-150405.xml",
+		"Lignes 1 à 20 sur 43", "Lignes 21 à 40 sur 43", "Lignes 20 à 39 sur 43",
+		"hote-40",
+	} {
+		if !strings.Contains(ecran, s) {
+			t.Errorf("%q absent :\n%s", s, ecran)
+		}
+	}
+	// Sortie de la pagination : retour à la consigne, pas au menu.
+	q := strings.LastIndex(ecran, "Lignes 20 à 39 sur 43")
+	if !strings.Contains(ecran[q:], "Tapez exit puis Entrée pour revenir au menu") {
+		t.Errorf("consigne absente après la pagination :\n%q", ecran[q:])
+	}
+	// Court : pas de pagination proposée.
+	o = &outilFini{fini: make(chan struct{}), resultat: outils.Resultat{Type: "capture", Fichier: "a.pcapng", Fin: 1}}
+	f.LesOutils = o
+	if ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "412\r", apres: "exit\rq", fini: o.fini}); strings.Contains(ecran, "parcourir") || !strings.Contains(ecran, "Tapez exit") {
+		t.Errorf("pagination proposée pour un résultat court :\n%s", ecran)
+	}
+}

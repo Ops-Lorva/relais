@@ -3,6 +3,9 @@ package menu
 import (
 	"context"
 	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent/outils"
@@ -95,6 +98,7 @@ func (m *menu) suivre(titre string, o outils.Outils, id string) {
 		return
 	}
 	m.page(titre, []string{i18n.T(m.langue, "menu.tool.stop"), ""})
+	var vus []string // lignes affichées, pour la pagination
 	arrete := false
 	arreter := func() {
 		if !arrete {
@@ -103,7 +107,9 @@ func (m *menu) suivre(titre string, o outils.Outils, id string) {
 		}
 	}
 	for lignes != nil {
-		if t, ok := m.l.disponible(); ok {
+		// Entrée finie et outil arrêté : plus rien à lire, attendre la
+		// fin de l'outil sans tourner à vide.
+		if t, ok := m.l.disponible(); ok && !(arrete && m.l.fin) {
 			if t.Code == toucheAnnuler || t.Code == toucheFin || (t.Code == toucheCaractere && (t.Rune == 'q' || t.Rune == 'Q')) {
 				arreter()
 			}
@@ -120,12 +126,13 @@ func (m *menu) suivre(titre string, o outils.Outils, id string) {
 				break
 			}
 			m.e.ligne(l)
+			vus = append(vus, l)
 		case x := <-attente:
 			m.l.recevoir(x)
 		}
 	}
 	r := resultat()
-	var fin []string
+	fin := []string{""}
 	switch {
 	case r.Erreur != "":
 		fin = append(fin, i18n.T(m.langue, "menu.error", r.Erreur))
@@ -134,14 +141,72 @@ func (m *menu) suivre(titre string, o outils.Outils, id string) {
 		for _, h := range r.Hotes {
 			fin = append(fin, "  "+h.IP+" "+h.Nom+" "+h.Fabricant)
 		}
+		if r.Fichier != "" {
+			fin = append(fin, i18n.T(m.langue, "menu.scan.done", filepath.Join(m.dossier, outils.DossierScans, r.Fichier)))
+		}
 	case r.Fichier != "":
-		fin = append(fin, i18n.T(m.langue, "menu.capture.done", r.Fichier))
+		fin = append(fin, i18n.T(m.langue, "menu.capture.done", filepath.Join(m.dossier, outils.DossierCaptures, r.Fichier)))
 	}
-	m.e.ligne("")
 	for _, l := range fin {
 		m.e.ligne(l)
 	}
-	m.e.ligne("")
-	m.e.ligne(i18n.T(m.langue, "menu.press_key"))
-	m.l.touche()
+	m.attendreSortie(titre, append(vus, fin...))
+}
+
+// Saisies qui ramènent au menu après un outil.
+var sortiesOutil = []string{"exit", "q", "quitter"}
+
+// attendreSortie garde le résultat d'un outil à l'écran jusqu'à « exit »,
+// « q » ou « quitter » puis Entrée : une touche isolée (molette de la
+// souris, qui envoie des flèches sur l'écran du menu) ne l'efface plus.
+// Plus haut que l'écran, il se parcourt par « p ».
+func (m *menu) attendreSortie(titre string, lignes []string) {
+	_, haut := m.taille()
+	// Titre, ligne vide, « q : arrêter », ligne vide, puis la consigne.
+	long := len(lignes)+5 > haut
+	consigne := i18n.T(m.langue, "menu.tool.exit")
+	if long {
+		consigne = i18n.T(m.langue, "menu.tool.exit_pager")
+	}
+	for {
+		s, _ := m.saisir(consigne)
+		if m.l.fin && len(m.l.reste) == 0 {
+			return
+		}
+		s = strings.ToLower(s)
+		switch {
+		case slices.Contains(sortiesOutil, s):
+			return
+		case long && s == "p":
+			m.paginer(titre, lignes)
+			m.page(titre, lignes[max(0, len(lignes)-(haut-3)):])
+		}
+	}
+}
+
+// paginer montre lignes page par page : ↑ ↓ une ligne, Espace la page
+// suivante, b la précédente ; q, Échap ou Ctrl-C ferment.
+func (m *menu) paginer(titre string, lignes []string) {
+	debut := 0
+	for {
+		_, haut := m.taille()
+		place := max(haut-4, 3)
+		debut = max(0, min(debut, len(lignes)-place))
+		fin := min(debut+place, len(lignes))
+		m.page(titre, lignes[debut:fin])
+		m.e.ligne(ansiInverse + " " + i18n.T(m.langue, "menu.pager", debut+1, fin, len(lignes)) + " " + ansiNormal)
+		t := m.l.touche()
+		switch {
+		case t.Code == toucheHaut:
+			debut--
+		case t.Code == toucheBas || t.Code == toucheEntree:
+			debut++
+		case t.Code == toucheCaractere && t.Rune == ' ':
+			debut += place
+		case t.Code == toucheCaractere && (t.Rune == 'b' || t.Rune == 'B'):
+			debut -= place
+		case t.Code == toucheAnnuler || t.Code == toucheFin || t.Code == toucheCaractere && (t.Rune == 'q' || t.Rune == 'Q'):
+			return
+		}
+	}
 }
