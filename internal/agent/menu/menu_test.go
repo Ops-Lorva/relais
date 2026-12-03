@@ -334,12 +334,15 @@ func TestOutilAttendExit(t *testing.T) {
 // TestOutilPagination : un résultat plus haut que l'écran se parcourt
 // page par page (p) ; q ferme la pagination et ramène à la consigne.
 func TestOutilPagination(t *testing.T) {
+	// Comme nmap : chaque hôte trouvé passe dans le flux.
 	var hotes []outils.Hote
+	var flux []string
 	for i := range 40 {
 		hotes = append(hotes, outils.Hote{IP: fmt.Sprintf("192.0.2.%d", i+1), Nom: fmt.Sprintf("hote-%02d", i+1)})
+		flux = append(flux, fmt.Sprintf("192.0.2.%d hote-%02d", i+1, i+1))
 	}
 	f := faux()
-	o := &outilFini{fini: make(chan struct{}), resultat: outils.Resultat{Type: "scan", Fichier: "20261203-150405.xml", Hotes: hotes, Fin: 1}}
+	o := &outilFini{lignes: flux, fini: make(chan struct{}), resultat: outils.Resultat{Type: "scan", Fichier: "20261203-150405.xml", Hotes: hotes, Fin: 1}}
 	f.LesOutils = o
 	// Scan, découverte, cible ; puis p, Espace, ↑, q (pagination), exit, q.
 	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "51192.0.2.0/24\r", apres: "p\r \x1b[Aqexit\rq", fini: o.fini})
@@ -363,5 +366,23 @@ func TestOutilPagination(t *testing.T) {
 	f.LesOutils = o
 	if ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "412\r", apres: "exit\rq", fini: o.fini}); strings.Contains(ecran, "parcourir") || !strings.Contains(ecran, "Tapez exit") {
 		t.Errorf("pagination proposée pour un résultat court :\n%s", ecran)
+	}
+}
+
+// TestScanSansDoublon : les hôtes passent dans le flux ; le bilan n'en
+// donne que le nombre et le fichier, sans les relister.
+func TestScanSansDoublon(t *testing.T) {
+	f := faux()
+	o := &outilFini{lignes: []string{"Découverte : 50 %", "192.0.2.7 sw-coeur 00:11:22:33:44:55 (Cisco)"}, fini: make(chan struct{}),
+		resultat: outils.Resultat{Type: "scan", Fichier: "a.xml", Fin: 1, Hotes: []outils.Hote{{IP: "192.0.2.7", Nom: "sw-coeur", MAC: "00:11:22:33:44:55", Fabricant: "Cisco"}}}}
+	f.LesOutils = o
+	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "51192.0.2.0/24\r", apres: "exit\rq", fini: o.fini})
+	if n := strings.Count(ecran, "192.0.2.7"); n != 1 {
+		t.Errorf("hôte affiché %d fois :\n%s", n, ecran)
+	}
+	for _, s := range []string{"1 hôte trouvé.", "/var/lib/relais/scans/a.xml"} {
+		if !strings.Contains(ecran, s) {
+			t.Errorf("%q absent :\n%s", s, ecran)
+		}
 	}
 }

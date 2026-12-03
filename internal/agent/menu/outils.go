@@ -137,10 +137,8 @@ func (m *menu) suivre(titre string, o outils.Outils, id string) {
 	case r.Erreur != "":
 		fin = append(fin, i18n.T(m.langue, "menu.error", r.Erreur))
 	case r.Type == "scan":
+		// Les hôtes sont déjà passés dans le flux : le nombre suffit.
 		fin = append(fin, i18n.TN(m.langue, "menu.scan.hosts", len(r.Hotes)))
-		for _, h := range r.Hotes {
-			fin = append(fin, "  "+h.IP+" "+h.Nom+" "+h.Fabricant)
-		}
 		if r.Fichier != "" {
 			fin = append(fin, i18n.T(m.langue, "menu.scan.done", filepath.Join(m.dossier, outils.DossierScans, r.Fichier)))
 		}
