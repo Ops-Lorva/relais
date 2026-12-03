@@ -1,0 +1,71 @@
+// Package nm pilote NetworkManager par nmcli, sans root (règle polkit
+// limitée à l'utilisateur relais). L'agent ne touche qu'aux connexions
+// dont le nom commence par Prefixe. Tâche 4 pour le corps.
+package nm
+
+import (
+	"context"
+	"errors"
+
+	"github.com/Ops-Lorva/relais/internal/agent/systeme"
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+)
+
+// Prefixe des connexions NetworkManager posées par l'agent.
+const Prefixe = "relais-"
+
+// Spec décrit une connexion NetworkManager : une par interface et par
+// VLAN d'un profil, plus le point d'accès du Wi‑Fi de gestion.
+type Spec struct {
+	Nom        string // Prefixe + …
+	Type       string // "ethernet" | "vlan" | "wifi-ap"
+	Interface  string // eth0, eth0.20, wlan0
+	Parent     string // VLAN : interface porteuse
+	VLAN       int
+	Mode       string   // "dhcp" | "fixe" | "aucun" ; "partage" pour wifi-ap
+	Adresses   []string // CIDR, la première est principale
+	Passerelle string
+	DNS        []string
+	Routes     []agentproto.Route
+	MTU        int
+	Vitesse    int    // 0 = auto
+	Duplex     string // "" | "half" | "full"
+	SSID       string // wifi-ap
+	MotDePasse string // wifi-ap, WPA2
+}
+
+// Connexion est une connexion relais-* connue de NetworkManager.
+type Connexion struct {
+	Nom, Type, Interface string
+	Active               bool
+}
+
+// Lien est l'état d'une interface physique.
+type Lien struct {
+	Interface string
+	Porteuse  bool     // câble branché, lien monté
+	Adresses  []string // CIDR
+}
+
+// NM est l'accès à NetworkManager ; un faux le remplace dans les tests.
+type NM interface {
+	// Connexions liste les connexions relais-*.
+	Connexions(ctx context.Context) ([]Connexion, error)
+	// Poser crée la connexion s, ou la remplace si elle existe ; sans l'activer.
+	Poser(ctx context.Context, s Spec) error
+	Activer(ctx context.Context, nom string) error
+	Desactiver(ctx context.Context, nom string) error
+	// Liens rend l'état des interfaces physiques.
+	Liens(ctx context.Context) ([]Lien, error)
+}
+
+// Nmcli rend l'accès à NetworkManager par la commande nmcli, lancée par x.
+func Nmcli(x systeme.Executeur) NM { return nmcli{x: x} }
+
+type nmcli struct{ x systeme.Executeur }
+
+func (nmcli) Connexions(context.Context) ([]Connexion, error) { return nil, errors.ErrUnsupported }
+func (nmcli) Poser(context.Context, Spec) error               { return errors.ErrUnsupported }
+func (nmcli) Activer(context.Context, string) error           { return errors.ErrUnsupported }
+func (nmcli) Desactiver(context.Context, string) error        { return errors.ErrUnsupported }
+func (nmcli) Liens(context.Context) ([]Lien, error)           { return nil, errors.ErrUnsupported }
