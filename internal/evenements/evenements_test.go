@@ -1,0 +1,93 @@
+package evenements
+
+import (
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestPublierNonBloquant(t *testing.T) {
+	b := NouveauBus()
+	bloque := make(chan struct{})
+	defer close(bloque)
+	b.Abonner(func(Evenement) { <-bloque })
+	debut := time.Now()
+	for i := 0; i < 2000; i++ {
+		b.Publier(Evenement{Type: BoitierEnLigne})
+	}
+	if d := time.Since(debut); d > 50*time.Millisecond {
+		t.Fatalf("2 000 publications en %v", d)
+	}
+	if b.Pertes() == 0 {
+		t.Fatal("aucune perte comptée malgré un abonné bloqué")
+	}
+}
+
+func TestAbonnesRecoivent(t *testing.T) {
+	b := NouveauBus()
+	var mu sync.Mutex
+	var recus []Evenement
+	fait := make(chan struct{}, 2)
+	for range 2 {
+		b.Abonner(func(e Evenement) {
+			mu.Lock()
+			recus = append(recus, e)
+			mu.Unlock()
+			fait <- struct{}{}
+		})
+	}
+	b.Publier(Evenement{Type: BoitierAppaire, Detail: map[string]string{"nom": "boitier-1"}})
+	for range 2 {
+		select {
+		case <-fait:
+		case <-time.After(2 * time.Second):
+			t.Fatal("événement non reçu")
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, e := range recus {
+		if e.Type != BoitierAppaire || e.Quand.IsZero() || e.Detail["nom"] != "boitier-1" {
+			t.Fatalf("événement reçu %+v", e)
+		}
+	}
+}
+
+func TestCatalogueComplet(t *testing.T) {
+	types := []Type{BoitierEnLigne, BoitierHorsLigne, BoitierAppaire, BoitierRevoque, BoitierDeplace,
+		BoitierTechnicien, BoitierPINRefuse, TerminalOuvert, UtilisateurCree, UtilisateurDesactive,
+		ConnexionEchecs, CompteSecurite, ReglagesModifies, TunnelRenumerote}
+	vus := map[Type]int{}
+	for _, d := range Catalogue {
+		vus[d.Type]++
+		if d.Audience == 0 {
+			t.Errorf("%s sans audience", d.Type)
+		}
+		if d.Obligatoire && !d.ParDefaut {
+			t.Errorf("%s obligatoire mais pas par défaut", d.Type)
+		}
+	}
+	for _, ty := range types {
+		if vus[ty] != 1 {
+			t.Errorf("%s : %d définition(s)", ty, vus[ty])
+		}
+	}
+	if len(Catalogue) != len(types) {
+		t.Errorf("%d définitions, %d types", len(Catalogue), len(types))
+	}
+	if d, ok := Definir(CompteSecurite); !ok || !d.Obligatoire || d.Audience != AudienceCompte {
+		t.Errorf("compte.securite : %+v", d)
+	}
+	if d, _ := Definir(ConnexionEchecs); d.Audience != AudienceAdmin|AudienceCompte {
+		t.Errorf("connexion.echecs : audience %v", d.Audience)
+	}
+}
+
+func TestBusNil(t *testing.T) {
+	var b *Bus
+	b.Publier(Evenement{Type: BoitierEnLigne})
+	b.Abonner(func(Evenement) {})
+	if b.Pertes() != 0 {
+		t.Fatal("pertes sur un bus nil")
+	}
+}
