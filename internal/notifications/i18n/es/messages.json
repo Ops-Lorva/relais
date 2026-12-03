@@ -39,5 +39,8 @@
   "notifications.event.reglages.modifies.subject": "Ajustes modificados",
   "notifications.event.reglages.modifies.text": "{1} modificó los ajustes del hub.",
   "notifications.event.tunnel.renumerote.subject": "Red del túnel renumerada",
-  "notifications.event.tunnel.renumerote.text": "Todos los equipos han pasado a la nueva red del túnel."
+  "notifications.event.tunnel.renumerote.text": "Todos los equipos han pasado a la nueva red del túnel.",
+  "notifications.events.hub.sauvegarde_echec": "Fallo de la copia de seguridad",
+  "notifications.event.hub.sauvegarde_echec.subject": "Fallo de la copia de seguridad del hub",
+  "notifications.event.hub.sauvegarde_echec.text": "La copia de seguridad del hub ha fallado. Las siguientes se intentarán automáticamente."
 }

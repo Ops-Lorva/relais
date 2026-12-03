@@ -1,0 +1,8 @@
+{
+  "journal.backup_created": "Backs up the hub",
+  "journal.backup_failed": "Hub backup failed",
+  "journal.backup_removed": "Removes an old backup",
+  "journal.backup_settings": "Changes the backup settings",
+  "journal.backup_downloaded": "Downloads a backup",
+  "journal.backup_restored": "Restores a backup"
+}

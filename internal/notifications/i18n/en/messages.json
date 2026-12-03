@@ -39,5 +39,8 @@
   "notifications.event.reglages.modifies.subject": "Settings updated",
   "notifications.event.reglages.modifies.text": "{1} updated the hub settings.",
   "notifications.event.tunnel.renumerote.subject": "Tunnel network renumbered",
-  "notifications.event.tunnel.renumerote.text": "All devices have moved to the new tunnel network."
+  "notifications.event.tunnel.renumerote.text": "All devices have moved to the new tunnel network.",
+  "notifications.events.hub.sauvegarde_echec": "Backup failed",
+  "notifications.event.hub.sauvegarde_echec.subject": "Hub backup failed",
+  "notifications.event.hub.sauvegarde_echec.text": "The hub backup failed. The next backups will be attempted automatically."
 }

@@ -29,6 +29,7 @@ const (
 	CompteSecurite       Type = "compte.securite"
 	ReglagesModifies     Type = "reglages.modifies"
 	TunnelRenumerote     Type = "tunnel.renumerote"
+	HubSauvegardeEchec   Type = "hub.sauvegarde_echec"
 )
 
 // Audience dit qui peut recevoir un événement ; les valeurs se combinent.
@@ -67,6 +68,7 @@ var Catalogue = []Definition{
 	{CompteSecurite, AudienceCompte, true, true},
 	{ReglagesModifies, AudienceAdmin, false, false},
 	{TunnelRenumerote, AudienceAdmin, true, false},
+	{HubSauvegardeEchec, AudienceAdmin, true, false},
 }
 
 // Definir rend la définition de t ; faux si t n'est pas au catalogue.

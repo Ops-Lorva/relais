@@ -1,0 +1,8 @@
+{
+  "journal.backup_created": "Hace una copia de seguridad del hub",
+  "journal.backup_failed": "Fallo de la copia de seguridad del hub",
+  "journal.backup_removed": "Retira una copia de seguridad antigua",
+  "journal.backup_settings": "Modifica los ajustes de copia de seguridad",
+  "journal.backup_downloaded": "Descarga una copia de seguridad",
+  "journal.backup_restored": "Restaura una copia de seguridad"
+}

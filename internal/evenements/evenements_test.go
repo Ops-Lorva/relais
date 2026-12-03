@@ -56,7 +56,7 @@ func TestAbonnesRecoivent(t *testing.T) {
 func TestCatalogueComplet(t *testing.T) {
 	types := []Type{BoitierEnLigne, BoitierHorsLigne, BoitierAppaire, BoitierRevoque, BoitierDeplace,
 		BoitierTechnicien, BoitierPINRefuse, TerminalOuvert, UtilisateurCree, UtilisateurDesactive,
-		ConnexionEchecs, CompteSecurite, ReglagesModifies, TunnelRenumerote}
+		ConnexionEchecs, CompteSecurite, ReglagesModifies, TunnelRenumerote, HubSauvegardeEchec}
 	vus := map[Type]int{}
 	for _, d := range Catalogue {
 		vus[d.Type]++

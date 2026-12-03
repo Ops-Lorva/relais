@@ -39,5 +39,8 @@
   "notifications.event.reglages.modifies.subject": "Réglages modifiés",
   "notifications.event.reglages.modifies.text": "{1} a modifié les réglages du hub.",
   "notifications.event.tunnel.renumerote.subject": "Réseau du tunnel renuméroté",
-  "notifications.event.tunnel.renumerote.text": "Tous les boîtiers ont basculé sur le nouveau réseau du tunnel."
+  "notifications.event.tunnel.renumerote.text": "Tous les boîtiers ont basculé sur le nouveau réseau du tunnel.",
+  "notifications.events.hub.sauvegarde_echec": "Échec de sauvegarde",
+  "notifications.event.hub.sauvegarde_echec.subject": "Échec de la sauvegarde du hub",
+  "notifications.event.hub.sauvegarde_echec.text": "La sauvegarde du hub a échoué. Les sauvegardes suivantes seront tentées automatiquement."
 }

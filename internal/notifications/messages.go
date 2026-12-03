@@ -51,6 +51,8 @@ func lien(e evenements.Evenement) string {
 		return "/settings"
 	case evenements.TunnelRenumerote:
 		return "/settings/network"
+	case evenements.HubSauvegardeEchec:
+		return "/settings/storage"
 	}
 	if e.BoitierID != nil {
 		return "/devices/" + strconv.FormatInt(*e.BoitierID, 10)
