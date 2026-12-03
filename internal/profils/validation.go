@@ -17,8 +17,9 @@ import (
 )
 
 // Les règles sont celles de nm.Traduire, côté agent : un profil accepté
-// ici est traduit sans erreur sur le boîtier. TestValidationCroisee tient
-// les deux listes de cas d'accord.
+// ici est traduit sans erreur sur le boîtier. Elles sont recopiées, le
+// hub n'important pas internal/agent/nm (qui tire internal/agent/systeme) ;
+// TestValidationCroisee passe la même table de cas aux deux.
 
 // ErrInvalide : le profil est refusé.
 var ErrInvalide = errors.New("profils: profil invalide")

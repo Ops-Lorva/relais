@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Ops-Lorva/relais/internal/agent/nm"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
@@ -18,11 +19,17 @@ func profilDeBase() agentproto.Profil {
 	}
 }
 
-// TestValidationCroisee reprend un à un les cas de TestProfilInvalide de
-// internal/agent/nm : le hub refuse exactement ce que l'agent refuserait.
+// TestValidationCroisee passe chaque cas à Valider (hub) et à
+// nm.Traduire (agent) : le hub refuse exactement ce que l'agent
+// refuserait. Le hub n'importe pas internal/agent/nm, qui tire
+// internal/agent/systeme : les règles sont recopiées, ce test les tient
+// d'accord.
 func TestValidationCroisee(t *testing.T) {
 	if err := Valider(profilDeBase()); err != nil {
 		t.Fatalf("profil de base refusé : %v", err)
+	}
+	if _, err := nm.Traduire(profilDeBase(), nil); err != nil {
+		t.Fatalf("profil de base refusé par l'agent : %v", err)
 	}
 	valides := map[string]func(p *agentproto.Profil){
 		"cahier : trois adresses": func(p *agentproto.Profil) {
@@ -56,6 +63,9 @@ func TestValidationCroisee(t *testing.T) {
 		modifier(&p)
 		if err := Valider(p); err != nil {
 			t.Errorf("%s : refusé : %v", nom, err)
+		}
+		if _, err := nm.Traduire(p, nil); err != nil {
+			t.Errorf("%s : refusé par l'agent : %v", nom, err)
 		}
 	}
 	cas := map[string]func(p *agentproto.Profil){
@@ -108,7 +118,10 @@ func TestValidationCroisee(t *testing.T) {
 			p := profilDeBase()
 			modifier(&p)
 			if err := Valider(p); !errors.Is(err, ErrInvalide) {
-				t.Fatalf("accepté : %v", err)
+				t.Errorf("accepté : %v", err)
+			}
+			if _, err := nm.Traduire(p, nil); !errors.Is(err, nm.ErrProfilInvalide) {
+				t.Errorf("accepté par l'agent : %v", err)
 			}
 		})
 	}
