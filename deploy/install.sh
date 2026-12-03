@@ -19,6 +19,8 @@ UNITE=/etc/systemd/system/relais-agent.service
 ETAT=/var/lib/relais
 UTILISATEUR=relais
 MODULES=/etc/modules-load.d/relais.conf
+SUDOERS=/etc/sudoers.d/relais-agent
+GROUPE_TECH=relais-tech
 
 usage() {
 	cat <<'FIN'
@@ -29,6 +31,8 @@ Usage : install.sh [options]
   --nom-hote <nom>     nom d'hôte annoncé au hub (défaut : celui du système)
   --version <X.Y.Z>    version de l'agent (défaut : dernière Release agent-*)
   --binaire <fichier>  installe ce binaire local au lieu de le télécharger
+  --technicien <compte>  ajoute ce compte du boîtier au groupe relais-tech :
+                       « sudo -u relais relais-agent technicien » en SSH
   --sans-appairage     n'appaire pas (à faire plus tard)
   --reappairer         appaire même si le boîtier l'est déjà
   --sans-systemd       n'active pas le service (conteneur, chroot)
@@ -54,6 +58,7 @@ CODE=
 NOM_HOTE=
 VERSION=
 BINAIRE_LOCAL=
+TECHNICIEN=
 SANS_APPAIRAGE=0
 REAPPAIRER=0
 SANS_SYSTEMD=0
@@ -76,6 +81,8 @@ lire_options() {
 		--version=*) VERSION=${1#*=} ;;
 		--binaire) valeur "$@"; BINAIRE_LOCAL=$2; shift ;;
 		--binaire=*) BINAIRE_LOCAL=${1#*=} ;;
+		--technicien) valeur "$@"; TECHNICIEN=$2; shift ;;
+		--technicien=*) TECHNICIEN=${1#*=} ;;
 		--sans-appairage) SANS_APPAIRAGE=1 ;;
 		--reappairer) REAPPAIRER=1 ;;
 		--sans-systemd) SANS_SYSTEMD=1 ;;
@@ -195,6 +202,10 @@ desinstaller() {
 	if [ -e "$MODULES" ]; then
 		rm -f "$MODULES"
 		info "déclaration du module wireguard retirée : $MODULES"
+	fi
+	if [ -e "$SUDOERS" ]; then
+		rm -f "$SUDOERS"
+		info "règle sudo retirée : $SUDOERS"
 	fi
 
 	etape 2/2 "Binaire"
@@ -392,7 +403,7 @@ FIN
 }
 
 installer_compte() {
-	etape 4/7 "Utilisateur, état et unité"
+	etape 4/7 "Utilisateur, état, unité et sudo"
 	getent group dialout >/dev/null || groupadd --system dialout || die "création du groupe dialout impossible"
 	if getent passwd "$UTILISATEUR" >/dev/null; then
 		info "utilisateur $UTILISATEUR : existant"
@@ -420,6 +431,41 @@ installer_compte() {
 		if a_systemd; then
 			systemctl daemon-reload
 		fi
+	fi
+	installer_technicien
+}
+
+# ecrire_sudoers : les membres de relais-tech lancent « relais-agent
+# technicien » sous l'utilisateur relais (jamais en root), et rien d'autre.
+ecrire_sudoers() {
+	cat <<FIN
+# Installé par install.sh de Relais. Un membre du groupe $GROUPE_TECH entre en
+# mode technicien (identifiant puis PIN) sous l'utilisateur $UTILISATEUR :
+#   sudo -u $UTILISATEUR $BINAIRE technicien
+Defaults!$BINAIRE env_keep += "SSH_CONNECTION"
+%$GROUPE_TECH ALL=($UTILISATEUR) NOPASSWD: $BINAIRE technicien, $BINAIRE technicien --liste
+FIN
+}
+
+installer_technicien() {
+	getent group "$GROUPE_TECH" >/dev/null || groupadd --system "$GROUPE_TECH" ||
+		die "création du groupe $GROUPE_TECH impossible"
+	if [ -n "$TECHNICIEN" ]; then
+		getent passwd "$TECHNICIEN" >/dev/null || die "--technicien : compte $TECHNICIEN inconnu sur ce boîtier"
+		usermod -a -G "$GROUPE_TECH" "$TECHNICIEN" || die "ajout de $TECHNICIEN au groupe $GROUPE_TECH impossible"
+		info "technicien : $TECHNICIEN ajouté au groupe $GROUPE_TECH"
+	fi
+	if ! command -v visudo >/dev/null 2>&1 || [ ! -d "$(dirname "$SUDOERS")" ]; then
+		avert "sudo absent : « relais-agent technicien » réservé à root (apt-get install sudo, puis relancer)"
+		return 0
+	fi
+	ecrire_sudoers >"$TMP/sudoers"
+	visudo -cqf "$TMP/sudoers" >/dev/null 2>&1 || die "règle sudo refusée par visudo"
+	if [ -e "$SUDOERS" ] && cmp -s "$TMP/sudoers" "$SUDOERS"; then
+		info "règle sudo : à jour"
+	else
+		install -m 0440 -o root -g root "$TMP/sudoers" "$SUDOERS"
+		info "règle sudo : $SUDOERS (groupe $GROUPE_TECH)"
 	fi
 }
 

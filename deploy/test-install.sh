@@ -63,6 +63,25 @@ installer --binaire "$bin" --sans-appairage || ko "installation avec module wire
 grep -q 'module wireguard : chargé' /tmp/sortie || ko "module wireguard chargé non annoncé"
 ok "module wireguard chargé, ou absence signalée"
 
+# Mode technicien en SSH : sudo absent, règle non posée et absence signalée ;
+# sudo présent, un membre de relais-tech lance « relais-agent technicien »
+# sous relais, et rien d'autre.
+grep -q 'sudo absent' /tmp/sortie || ko "sudo absent non signalé"
+[[ ! -e /etc/sudoers.d/relais-agent ]] || ko "règle sudo posée sans sudo"
+DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends sudo >/dev/null 2>&1 || ko "apt-get install sudo"
+useradd --create-home tech
+installer --binaire "$bin" --sans-appairage --technicien tech || ko "installation avec --technicien"
+[[ "$(stat -c '%U:%G %a' /etc/sudoers.d/relais-agent)" == "root:root 440" ]] || ko "droits de la règle sudo : $(stat -c '%U:%G %a' /etc/sudoers.d/relais-agent)"
+visudo -c >/dev/null || ko "sudoers invalide"
+[[ " $(id -nG tech) " == *" relais-tech "* ]] || ko "tech hors du groupe relais-tech"
+runuser -u tech -- sudo -n -u relais /usr/local/bin/relais-agent technicien --liste >/tmp/liste 2>&1 || ko "technicien --liste refusé : $(cat /tmp/liste)"
+grep -q IDENTIFIANT /tmp/liste || ko "liste des techniciens non affichée"
+runuser -u tech -- sudo -n -u relais /usr/local/bin/relais-agent version >/dev/null 2>&1 && ko "sudo permet une autre commande"
+runuser -u tech -- sudo -n /usr/local/bin/relais-agent technicien --liste >/dev/null 2>&1 && ko "sudo permet la commande en root"
+useradd --create-home autre
+runuser -u autre -- sudo -n -u relais /usr/local/bin/relais-agent technicien --liste >/dev/null 2>&1 && ko "sudo permis hors du groupe relais-tech"
+ok "relais-agent technicien par sudo, sous relais, pour relais-tech seulement"
+
 # Relance : rien ne casse, l'état est gardé, un boîtier appairé n'est pas
 # réappairé (le hub injoignable ferait échouer un appairage).
 printf '{\n  "boitier_id": 42,\n  "nom": "Relais-42",\n  "jeton": "x"\n}\n' >/var/lib/relais/agent.json
@@ -126,6 +145,7 @@ installer --desinstaller || ko "désinstallation"
 [[ ! -e /usr/local/bin/relais-agent ]] || ko "binaire resté"
 [[ ! -e /etc/systemd/system/relais-agent.service ]] || ko "unité restée"
 [[ ! -e /etc/modules-load.d/relais.conf ]] || ko "déclaration du module wireguard restée"
+[[ ! -e /etc/sudoers.d/relais-agent ]] || ko "règle sudo restée"
 [[ "$(cat /var/lib/relais/temoin)" == garde ]] || ko "/var/lib/relais touché"
 grep -q '/var/lib/relais' /tmp/sortie || ko "conservation de /var/lib/relais non annoncée"
 installer --desinstaller || ko "seconde désinstallation"
