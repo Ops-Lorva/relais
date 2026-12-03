@@ -34,6 +34,16 @@ const (
 	HubSauvegardeEchec   Type = "hub.sauvegarde_echec"
 )
 
+// Événements internes : publiés sur le bus pour les abonnés du hub
+// (fermeture des terminaux et rebonds, internal/acces), absents du
+// catalogue, donc jamais notifiés.
+const (
+	// UtilisateurDroits : sites retirés ou rôle changé (SujetID).
+	UtilisateurDroits Type = "utilisateur.droits"
+	// UtilisateurCleRetiree : clé SSH retirée (SujetID, Detail["empreinte"]).
+	UtilisateurCleRetiree Type = "utilisateur.cle_retiree"
+)
+
 // Audience dit qui peut recevoir un événement ; les valeurs se combinent.
 type Audience int
 

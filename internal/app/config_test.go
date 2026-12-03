@@ -74,6 +74,7 @@ func TestConfigDefauts(t *testing.T) {
 		CookieSecure:   true,
 		TailleMaxEnvoi: 4294967296,
 		WGPort:         51820,
+		SSHListen:      ":2222",
 		Sauvegardes:    "/backup",
 		SourceCle:      "env",
 	}
@@ -101,6 +102,7 @@ func TestConfigValeursInvalides(t *testing.T) {
 		"RELAIS_WG_ENDPOINT":     "hub.example.test:0",
 		"RELAIS_WG_PORT":         "70000",
 		"RELAIS_HOST_NETWORKS":   "x",
+		"RELAIS_SSH_LISTEN":      "2222",
 	} {
 		_, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64, k: v}, nil))
 		if err == nil || !strings.Contains(err.Error(), k) {
@@ -199,5 +201,25 @@ func TestConfigSauvegardes(t *testing.T) {
 	}
 	if cfg.Sauvegardes != "/srv/relais-backup" || cfg.FichierCle != "" {
 		t.Fatalf("config %+v", cfg)
+	}
+}
+
+// TestConfigSSHListen : le rebond SSH écoute sur :2222 par défaut, sur
+// l'adresse donnée sinon ; « off » le désactive (SSHListen vide).
+func TestConfigSSHListen(t *testing.T) {
+	for v, attendu := range map[string]string{"": ":2222", "0.0.0.0:2022": "0.0.0.0:2022", ":22": ":22", "off": ""} {
+		cfg, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64, "RELAIS_SSH_LISTEN": v}, nil))
+		if err != nil {
+			t.Fatalf("%q : %v", v, err)
+		}
+		if cfg.SSHListen != attendu {
+			t.Errorf("%q : SSHListen %q, attendu %q", v, cfg.SSHListen, attendu)
+		}
+	}
+	for _, v := range []string{"hub.example.test", ":0", ":70000", "hub.example.test:ssh"} {
+		_, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64, "RELAIS_SSH_LISTEN": v}, nil))
+		if err == nil || !strings.Contains(err.Error(), "RELAIS_SSH_LISTEN") {
+			t.Errorf("%q : erreur %v", v, err)
+		}
 	}
 }

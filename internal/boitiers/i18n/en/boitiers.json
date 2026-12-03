@@ -22,6 +22,8 @@
   "devices.port.baud": "{0} baud",
   "devices.tab.network": "Network",
   "devices.tab.equipment": "Equipment",
+  "devices.tab.shell": "Shell",
+  "devices.tab.tools": "Tools",
   "devices.tab.sessions": "Sessions",
   "devices.terminal.take": "Take control",
   "devices.terminal.release": "Release control",

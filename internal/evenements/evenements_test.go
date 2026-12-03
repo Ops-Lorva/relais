@@ -98,3 +98,16 @@ func TestBusNil(t *testing.T) {
 		t.Fatal("pertes sur un bus nil")
 	}
 }
+
+// TestEvenementsInternes : utilisateur.droits et utilisateur.cle_retiree
+// circulent sur le bus mais restent hors du catalogue des notifications.
+func TestEvenementsInternes(t *testing.T) {
+	if UtilisateurDroits != "utilisateur.droits" || UtilisateurCleRetiree != "utilisateur.cle_retiree" {
+		t.Fatal("noms des événements internes")
+	}
+	for _, ty := range []Type{UtilisateurDroits, UtilisateurCleRetiree} {
+		if _, ok := Definir(ty); ok {
+			t.Errorf("%s au catalogue", ty)
+		}
+	}
+}

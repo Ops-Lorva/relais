@@ -1006,3 +1006,17 @@ func TestRouteDepotSessions(t *testing.T) {
 		t.Fatalf("route absente : %d", rep.StatusCode)
 	}
 }
+
+// TestRouteDepotCaptures : le dépôt des captures est monté sur le port des
+// agents (bouchon : 501 jusqu'à la tâche 5 du jalon 4).
+func TestRouteDepotCaptures(t *testing.T) {
+	h := hubAgents(t)
+	rep, err := http.Post(h.srv.URL+"/agent/v1/captures?outil=o-1", "application/octet-stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep.Body.Close()
+	if rep.StatusCode == http.StatusNotFound || rep.StatusCode == http.StatusMethodNotAllowed {
+		t.Fatalf("route absente : %d", rep.StatusCode)
+	}
+}

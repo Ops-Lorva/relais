@@ -568,3 +568,21 @@ func TestFicheWifiGestion(t *testing.T) {
 		t.Errorf("surcharge non choisie :\n%s", corps)
 	}
 }
+
+// TestFicheOngletsShellOutils : la fiche mène au shell et aux outils du
+// boîtier, pages servies par leurs paquets, pour qui voit son site ; le
+// technicien d'un autre site n'a pas la fiche.
+func TestFicheOngletsShellOutils(t *testing.T) {
+	_, mux := parc(t)
+	for _, u := range []*app.Utilisateur{admin, lea, marcNord} {
+		html := faire(t, mux, u, "GET", "/devices/4", nil).Body.String()
+		for _, m := range []string{`href="/devices/4/shell"`, `href="/devices/4/tools"`, ">Shell<", ">Outils<"} {
+			if !strings.Contains(html, m) {
+				t.Errorf("%s : fiche sans %q", u.Nom, m)
+			}
+		}
+	}
+	if w := faire(t, mux, marcNord, "GET", "/devices/2", nil); w.Code != 404 || strings.Contains(w.Body.String(), "/devices/2/shell") {
+		t.Errorf("autre site : %d", w.Code)
+	}
+}

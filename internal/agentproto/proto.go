@@ -37,6 +37,9 @@ const (
 	TClesSSHOK    = "cles_ssh.ok"
 	TSSHConnexion = "ssh.connexion"
 
+	TOutilLigne = "outil.ligne"
+	TOutilFin   = "outil.fin"
+
 	// hub → boîtier
 	TBienvenue  = "bienvenue"
 	TFluxOuvrir = "flux.ouvrir"
@@ -53,7 +56,20 @@ const (
 	TProfilActiver   = "profil.activer"
 	TProfilConfirmer = "profil.confirmer"
 	TClesSSH         = "cles_ssh"
+
+	TOutilLancer  = "outil.lancer"
+	TOutilArreter = "outil.arreter"
 )
+
+// Types de flux (OuvrirFlux.Type).
+const (
+	TypeConsole = "console" // port console du boîtier
+	TypeShell   = "shell"   // pseudo-terminal sous le compte de l'agent
+	TypeTCP     = "tcp"     // connexion TCP vers Cible, CibleSSH seulement
+)
+
+// CibleSSH est la seule cible permise d'un flux tcp : le sshd du boîtier.
+const CibleSSH = "127.0.0.1:22"
 
 // Message est l'enveloppe de tout message texte.
 type Message struct {
@@ -95,7 +111,8 @@ func NormaliserCode(code string) string {
 	}, strings.ToUpper(code))
 }
 
-// Flux est un flux de terminal ouvert sur un boîtier (console ou shell).
+// Flux est un flux ouvert sur un boîtier : terminal (console, shell) ou
+// connexion tcp.
 type Flux interface {
 	io.ReadWriteCloser
 	Taille(cols, lignes int) error
@@ -237,10 +254,12 @@ type Bienvenue struct {
 // OuvrirFlux demande l'ouverture d'un flux sur un canal choisi par le hub.
 type OuvrirFlux struct {
 	Canal  uint32 `json:"canal"`
-	Type   string `json:"type"` // "console" (seul servi au J1) | "shell"
-	Port   string `json:"port"`
+	Type   string `json:"type"` // TypeConsole | TypeShell | TypeTCP
+	Port   string `json:"port"` // console seulement
 	Cols   int    `json:"cols"`
 	Lignes int    `json:"lignes"`
+	// Cible : flux tcp seulement, CibleSSH et rien d'autre.
+	Cible string `json:"cible,omitempty"`
 }
 
 // FluxTaille change la taille du terminal d'un flux.
@@ -502,4 +521,74 @@ type SessionLocale struct {
 	Debut         int64  `json:"debut"`
 	Fin           int64  `json:"fin"`
 	Octets        int64  `json:"octets"`
+}
+
+// Outils lancés depuis le hub (OutilLancer.Type, ResultatOutil.Type).
+const (
+	OutilCapture    = "capture"
+	OutilScan       = "scan"
+	OutilPing       = "ping"
+	OutilTraceroute = "traceroute"
+	OutilDNS        = "dns"
+)
+
+// Dépôt d'une capture par le boîtier (POST /agent/v1/captures).
+const (
+	// TailleMaxCapture borne le corps d'un dépôt : 200 Mio.
+	TailleMaxCapture = 200 << 20
+	// EnteteSHA256 porte l'empreinte SHA-256 du corps, en hexadécimal.
+	EnteteSHA256 = "X-Relais-SHA256"
+)
+
+// OutilLancer demande au boîtier de lancer un outil, avec les mêmes
+// validations et limites que depuis le boîtier. Params dépend du type :
+// capture (interface, filtre, duree en secondes, taille_max en octets),
+// scan (profil, cible), ping (cible, nombre), traceroute (cible),
+// dns (nom, serveur).
+type OutilLancer struct {
+	ID            string            `json:"id"` // choisi par le hub
+	Type          string            `json:"type"`
+	Params        map[string]string `json:"params"`
+	UtilisateurID int64             `json:"utilisateur_id"`
+}
+
+// OutilArreter demande l'arrêt d'un outil en cours.
+type OutilArreter struct {
+	ID string `json:"id"`
+}
+
+// OutilLigne est une ligne de sortie d'un outil, au fil de l'eau.
+type OutilLigne struct {
+	ID    string `json:"id"`
+	Ligne string `json:"ligne"`
+}
+
+// OutilFin signale la fin d'un outil. Erreur seule : demande refusée
+// avant tout lancement. Capture : le fichier a été déposé par
+// POST /agent/v1/captures?outil=<id> avant ce message.
+type OutilFin struct {
+	ID       string         `json:"id"`
+	Resultat *ResultatOutil `json:"resultat,omitempty"`
+	Capture  bool           `json:"capture,omitempty"`
+	Erreur   string         `json:"erreur,omitempty"`
+}
+
+// ResultatOutil est le résultat d'un outil fini.
+type ResultatOutil struct {
+	Type   string     `json:"type"`
+	Debut  int64      `json:"debut"`
+	Fin    int64      `json:"fin"`
+	Lignes []string   `json:"lignes,omitempty"` // les dernières seulement (voir docs/protocole-agent.md)
+	Hotes  []HoteScan `json:"hotes,omitempty"`  // scan
+	Erreur string     `json:"erreur,omitempty"` // outil lancé puis en échec
+}
+
+// HoteScan est un hôte trouvé par un scan.
+type HoteScan struct {
+	IP        string `json:"ip"`
+	MAC       string `json:"mac,omitempty"`
+	Fabricant string `json:"fabricant,omitempty"`
+	Nom       string `json:"nom,omitempty"`
+	Ports     []int  `json:"ports,omitempty"`
+	Banniere  string `json:"banniere,omitempty"`
 }

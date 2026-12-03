@@ -25,6 +25,7 @@ func ChargerConfig(env func(string) string) (Config, error) {
 		CookieSecure:   true,
 		TailleMaxEnvoi: 4294967296,
 		WGPort:         51820,
+		SSHListen:      ":2222",
 	}
 	if v := env("RELAIS_COOKIE_SECURE"); v != "" {
 		b, err := strconv.ParseBool(v)
@@ -55,6 +56,17 @@ func ChargerConfig(env func(string) string) (Config, error) {
 	}
 	if err := configJ2(env, &cfg); err != nil {
 		return Config{}, err
+	}
+	switch v := env("RELAIS_SSH_LISTEN"); v {
+	case "":
+	case "off":
+		cfg.SSHListen = ""
+	default:
+		_, port, err := net.SplitHostPort(v)
+		if p, errP := strconv.Atoi(port); err != nil || errP != nil || p < 1 || p > 65535 {
+			return Config{}, fmt.Errorf("RELAIS_SSH_LISTEN=%q : [hôte]:port attendu, comme :2222, ou off", v)
+		}
+		cfg.SSHListen = v
 	}
 
 	cleEnv, cleFichier := env("RELAIS_MASTER_KEY"), env("RELAIS_MASTER_KEY_FILE")

@@ -39,6 +39,9 @@ type Config struct {
 	// ReseauxHote : RELAIS_HOST_NETWORKS, réseaux de l'hôte à ne pas
 	// chevaucher avec celui du tunnel.
 	ReseauxHote []netip.Prefix
+	// SSHListen : RELAIS_SSH_LISTEN, adresse d'écoute du rebond SSH,
+	// ":2222" par défaut ; vide (RELAIS_SSH_LISTEN=off), rebond désactivé.
+	SSHListen string
 	// Sauvegardes : RELAIS_BACKUP_DIR, dossier des archives de sauvegarde,
 	// volume séparé de Donnees.
 	Sauvegardes string

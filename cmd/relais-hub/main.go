@@ -31,8 +31,10 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"github.com/Ops-Lorva/relais/internal/acces"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/bastion"
 	"github.com/Ops-Lorva/relais/internal/boitiers"
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
 	"github.com/Ops-Lorva/relais/internal/clesssh"
@@ -341,6 +343,10 @@ func servir() error {
 	sauvegardes.Demarrer(ctx, d)
 	profils.Demarrer(ctx, d)
 	clesssh.Demarrer(ctx, d)
+	acces.Demarrer(ctx, d)
+	if err := bastion.Demarrer(ctx, d); err != nil {
+		return fmt.Errorf("rebond SSH (RELAIS_SSH_LISTEN=%s) : %w", cfg.SSHListen, err)
+	}
 
 	serveurs := []*http.Server{
 		{Addr: cfg.Ecoute, Handler: web.Nouveau(d, p), ReadHeaderTimeout: 10 * time.Second},

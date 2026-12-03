@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent"
+	"github.com/Ops-Lorva/relais/internal/agent/distant"
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/agent/nm"
 	"github.com/Ops-Lorva/relais/internal/agent/outils"
@@ -245,6 +246,8 @@ func (b *boitier) connecter(ctx context.Context, e agentclient.EtatLocal) error 
 		agentproto.TProfilConfirmer: b.profils.Gerer,
 		agentproto.TClesSSH:         func(m agentproto.Message) error { return b.cles.Gerer(m, c.Envoyer) },
 	}
+	// Outils lancés depuis le hub (outil.*), captures déposées au hub.
+	distant.Brancher(c, b.outils, nil, urlHub)
 
 	// Un dépôt refusé à un boîtier révoqué le déprovisionne, comme le
 	// WebSocket.

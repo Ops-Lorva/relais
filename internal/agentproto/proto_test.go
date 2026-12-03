@@ -341,3 +341,58 @@ func TestWifiDesactiveFacultatif(t *testing.T) {
 		t.Fatalf("desactive sérialisé à faux : %s", b)
 	}
 }
+
+// TestFluxShellEtTCP : flux.ouvrir porte le type shell ou tcp ; la cible
+// n'est sérialisée que pour tcp, et un hub J3 (sans cible) se relit.
+func TestFluxShellEtTCP(t *testing.T) {
+	o := OuvrirFlux{Canal: 5, Type: TypeTCP, Cible: CibleSSH}
+	var relu OuvrirFlux
+	contient(t, allerRetour(t, TFluxOuvrir, o, &relu), `"type":"tcp"`, `"cible":"127.0.0.1:22"`)
+	if relu != o {
+		t.Fatalf("relu %+v", relu)
+	}
+	b, _ := json.Marshal(OuvrirFlux{Canal: 6, Type: TypeShell, Cols: 80, Lignes: 24})
+	if strings.Contains(string(b), "cible") {
+		t.Fatalf("cible sérialisée hors tcp : %s", b)
+	}
+	contient(t, string(b), `"type":"shell"`)
+	if TypeConsole != "console" || CibleSSH != "127.0.0.1:22" {
+		t.Fatal("constantes des flux")
+	}
+}
+
+// TestOutilsAllerRetour : outil.lancer, outil.ligne, outil.arreter et
+// outil.fin, avec le résultat d'un scan et le refus d'une demande.
+func TestOutilsAllerRetour(t *testing.T) {
+	l := OutilLancer{ID: "o-1", Type: OutilPing, Params: map[string]string{"cible": "192.0.2.1", "nombre": "4"}, UtilisateurID: 7}
+	var rl OutilLancer
+	contient(t, allerRetour(t, TOutilLancer, l, &rl), `"id":"o-1"`, `"type":"ping"`, `"params":{"cible":"192.0.2.1","nombre":"4"}`, `"utilisateur_id":7`)
+	if !reflect.DeepEqual(rl, l) {
+		t.Fatalf("relu %+v", rl)
+	}
+	var ra OutilArreter
+	contient(t, allerRetour(t, TOutilArreter, OutilArreter{ID: "o-1"}, &ra), `"id":"o-1"`)
+	var rli OutilLigne
+	contient(t, allerRetour(t, TOutilLigne, OutilLigne{ID: "o-1", Ligne: "64 bytes from 192.0.2.1"}, &rli), `"id":"o-1"`, `"ligne":"64 bytes from 192.0.2.1"`)
+
+	f := OutilFin{ID: "o-2", Resultat: &ResultatOutil{Type: OutilScan, Debut: 1796227200, Fin: 1796227260,
+		Hotes: []HoteScan{{IP: "192.0.2.2", MAC: "00:11:22:33:44:55", Fabricant: "Cisco", Nom: "sw1", Ports: []int{22, 443}, Banniere: "SSH-2.0-Cisco-1.25"}}}}
+	var rf OutilFin
+	contient(t, allerRetour(t, TOutilFin, f, &rf), `"id":"o-2"`, `"type":"scan"`, `"debut":1796227200`, `"fin":1796227260`,
+		`"hotes":[{"ip":"192.0.2.2","mac":"00:11:22:33:44:55","fabricant":"Cisco","nom":"sw1","ports":[22,443],"banniere":"SSH-2.0-Cisco-1.25"}]`)
+	if !reflect.DeepEqual(rf, f) {
+		t.Fatalf("relu %+v", rf)
+	}
+	b, _ := json.Marshal(OutilFin{ID: "o-3", Erreur: "cible hors des réseaux du boîtier"})
+	contient(t, string(b), `"erreur":"cible hors des réseaux du boîtier"`)
+	for _, absent := range []string{"resultat", "capture"} {
+		if strings.Contains(string(b), absent) {
+			t.Fatalf("%s sérialisé dans un refus : %s", absent, b)
+		}
+	}
+	b, _ = json.Marshal(OutilFin{ID: "o-4", Capture: true, Resultat: &ResultatOutil{Type: OutilCapture}})
+	contient(t, string(b), `"capture":true`)
+	if TailleMaxCapture != 200<<20 || EnteteSHA256 != "X-Relais-SHA256" {
+		t.Fatal("constantes du dépôt des captures")
+	}
+}

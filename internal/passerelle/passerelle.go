@@ -16,6 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/outils"
 	"github.com/Ops-Lorva/relais/internal/sessions"
 	"github.com/Ops-Lorva/relais/internal/transferts"
 )
@@ -78,14 +79,15 @@ func (p *Passerelle) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/pairing", p.appairage)
 }
 
-// HandlerAgents sert tout /agent/v1 : la connexion WebSocket des boîtiers
-// et le téléchargement des fichiers préparés. Chaque route authentifie le
-// boîtier par son jeton.
+// HandlerAgents sert tout /agent/v1 : la connexion WebSocket des boîtiers,
+// le téléchargement des fichiers préparés, le dépôt des sessions locales
+// et des captures. Chaque route authentifie le boîtier par son jeton.
 func (p *Passerelle) HandlerAgents() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/agent/v1", p.servirAgent)
 	mux.Handle("GET /agent/v1/files/{id}", transferts.Handler(p.d))
 	mux.Handle("POST /agent/v1/sessions", sessions.HandlerDepot(p.d))
+	mux.Handle("POST /agent/v1/captures", outils.HandlerCaptures(p.d))
 	return mux
 }
 

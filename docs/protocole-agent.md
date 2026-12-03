@@ -104,7 +104,7 @@ Côté hub (raison rendue par `Raison()` du flux ; « fermé par le hub » et «
 
 Côté boîtier (champ `raison` de `flux.ferme`) :
 
-- refus : « canal déjà ouvert », « port inconnu », « port occupé », « adaptateur absent », « type de flux non servi » ;
+- refus : « canal déjà ouvert », « port inconnu », « port occupé », « adaptateur absent », « type de flux non servi » ; depuis le jalon 4, « cible refusée » (flux `tcp` vers autre chose que `127.0.0.1:22`), « trop de shells » (trois shells au plus à la fois), « connexion refusée » (rien n'écoute sur la cible du flux `tcp`) ;
 - fin : « adaptateur retiré » (adaptateur débranché en plein flux), « fin du flux » (fin de lecture), sinon le texte de l'erreur.
 
 ## 5. Messages
@@ -128,6 +128,8 @@ Côté boîtier (champ `raison` de `flux.ferme`) :
 | `profil.local` | `Profil` | profil modifié sur le boîtier |
 | `cles_ssh.ok` | `ClesSSHOK` | liste de clés SSH enregistrée |
 | `ssh.connexion` | `SSHConnexion` | connexion SSH au boîtier ouverte ou fermée |
+| `outil.ligne` | `OutilLigne` | ligne de sortie d'un outil lancé par le hub |
+| `outil.fin` | `OutilFin` | outil fini, ou demande refusée |
 | `erreur` | `Erreur` | erreur côté boîtier |
 
 ### Hub → boîtier
@@ -147,6 +149,8 @@ Côté boîtier (champ `raison` de `flux.ferme`) :
 | `profil.activer` | `ProfilActiver` | activer un profil, avec retour à 90 s |
 | `profil.confirmer` | `ProfilConfirmer` | confirmer un profil en essai |
 | `cles_ssh` | `ClesSSH` | clés SSH admises sur le boîtier |
+| `outil.lancer` | `OutilLancer` | lancer un outil du boîtier |
+| `outil.arreter` | `OutilArreter` | arrêter un outil en cours |
 
 ### Données
 
@@ -195,7 +199,7 @@ Champs ajoutés au jalon 3, tous facultatifs : un hub du jalon 2 les ignore, un 
 
 `Bienvenue` : `{ "boitier_id": 4, "nom": "Relais-04", "heure": 1796227200 }`
 
-`OuvrirFlux` : `{ "canal": 3, "type": "console", "port": "console1", "cols": 120, "lignes": 32 }` — `type` vaut `console` (seul servi au jalon 1) ou `shell`.
+`OuvrirFlux` : `{ "canal": 3, "type": "console", "port": "console1", "cols": 120, "lignes": 32 }` — `type` vaut `console`, `shell` ou `tcp` (jalon 4, § 12) ; `cible` (absent hors `tcp`) vaut `127.0.0.1:22`. Un agent antérieur refuse `shell` et `tcp` avec « type de flux non servi ».
 
 `FluxTaille` : `{ "canal": 3, "cols": 132, "lignes": 40 }`
 
@@ -380,3 +384,77 @@ Le corps a deux parties : `meta` (`SessionLocale`, JSON) et `cast` (l'enregistre
 Le hub chiffre l'enregistrement et l'ajoute aux sessions du boîtier, avec l'origine `boitier` et l'identifiant du technicien. Il répond 201. Le boîtier ne retire sa copie qu'après ce 201.
 
 Jeton refusé : 401, mêmes règles que la connexion (§ 2). Un boîtier révoqué reçoit `{"erreur":"revoque"}` ; un jeton absent ou inconnu, ou une règle de source non respectée, un 401 en texte.
+
+## 12. Shell et rebond SSH
+
+Deux types de flux s'ajoutent à `console` au jalon 4. Ils passent par le lien agent, donc par le tunnel ou par le WebSocket de secours.
+
+- **`shell`** : pseudo-terminal sous le compte de l'agent (`relais`), sans `sudo`, dossier de départ `/var/lib/relais/shell`, environnement reconstruit (`HOME`, `USER`, `PATH`, `TERM=xterm-256color`, `LANG`) : aucune variable du service ni jeton. `port` est vide ; `cols` et `lignes` donnent la taille initiale, `flux.taille` la change ; `flux.break` est ignoré. La fin du processus ferme le flux (`flux.ferme`, « fin du flux »). Trois shells au plus à la fois : au-delà, refus « trop de shells ».
+
+  ```json
+  { "canal": 8, "type": "shell", "port": "", "cols": 120, "lignes": 32 }
+  ```
+
+- **`tcp`** : connexion TCP du boîtier vers `cible`, qui ne peut être que `127.0.0.1:22` (le `sshd` du boîtier) ; toute autre cible est refusée (« cible refusée »). Délai d'ouverture : 5 s. Les trames binaires portent les octets de la connexion, sans autre encodage ; `flux.taille` et `flux.break` sont ignorés. Le hub n'ouvre un flux `tcp` que pour un rebond SSH authentifié par une clé de profil et autorisé sur le site du boîtier ; le chiffrement SSH va de bout en bout du poste au boîtier.
+
+  ```json
+  { "canal": 9, "type": "tcp", "port": "", "cols": 0, "lignes": 0, "cible": "127.0.0.1:22" }
+  ```
+
+Pas de demi-fermeture dans la version 1 : la fin de lecture d'un côté ferme tout le flux (`flux.ferme` par le boîtier, `flux.fermer` par le hub). Une trame binaire de charge vide ne signifie rien et est ignorée.
+
+## 13. Outils lancés depuis le hub
+
+Le hub pilote les outils du boîtier (capture, scan, ping, traceroute, DNS) par messages ; le boîtier applique les mêmes validations et limites que pour un outil lancé sur place (une capture et un scan à la fois, cibles dans ses réseaux, /22 au plus, 10 % de place libre).
+
+`OutilLancer` (hub → boîtier). `id` est choisi par le hub et repris dans tous les messages de l'outil :
+
+```json
+{ "id": "o-7f3a", "type": "ping", "params": { "cible": "192.0.2.1", "nombre": "4" }, "utilisateur_id": 7 }
+```
+
+`type` et `params` :
+
+| `type` | `params` |
+|---|---|
+| `capture` | `interface`, `filtre` (BPF, facultatif), `duree` (secondes), `taille_max` (octets) |
+| `scan` | `profil` (`decouverte`, `ports-courants`, `ssh-telnet`), `cible` (IP ou CIDR) |
+| `ping` | `cible`, `nombre` |
+| `traceroute` | `cible` |
+| `dns` | `nom`, `serveur` (facultatif) |
+
+`OutilArreter` (hub → boîtier) : `{ "id": "o-7f3a" }`. Un identifiant inconnu est ignoré.
+
+`OutilLigne` (boîtier → hub), au fil de l'eau, 50 lignes par seconde au plus (regroupées au-delà, séparées par `\n`) :
+
+```json
+{ "id": "o-7f3a", "ligne": "64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=0.41 ms" }
+```
+
+`OutilFin` (boîtier → hub), une seule fois par outil :
+
+```json
+{
+  "id": "o-7f3a",
+  "resultat": {
+    "type": "scan", "debut": 1796227200, "fin": 1796227260,
+    "hotes": [{ "ip": "192.0.2.2", "mac": "00:11:22:33:44:55", "fabricant": "Cisco", "nom": "sw1", "ports": [22, 443], "banniere": "SSH-2.0-Cisco-1.25" }]
+  }
+}
+```
+
+- Demande refusée avant tout lancement (validation, outil déjà en cours, place) : `resultat` absent, `erreur` porte la raison.
+- Outil lancé puis en échec : `resultat.erreur`.
+- `resultat.lignes` : les 200 dernières lignes au plus (le message reste sous 512 Kio) ; le reste est passé en `outil.ligne`.
+- `capture` vaut `true` quand le fichier a été déposé (ci-dessous) **avant** ce message.
+
+### Dépôt d'une capture
+
+```
+POST <base de url_agent>/captures?outil=<id>      (soit /agent/v1/captures)
+Authorization: Bearer <jeton_agent>
+X-Relais-SHA256: <empreinte SHA-256 du corps, hexadécimal>
+Content-Type: application/vnd.tcpdump.pcap
+```
+
+Le corps est le fichier pcapng, 200 Mio au plus. Le hub vérifie l'empreinte, chiffre la capture et la rattache à l'exécution `outil` du boîtier. Réponses : 201 gardée ; 201 aussi pour une capture déjà reçue avec la même empreinte (reprise) ; 400 empreinte fausse ou absente, rien n'est gardé ; 404 outil inconnu de ce boîtier ; 413 trop grosse ; 401 jeton refusé (mêmes règles qu'au § 11). Le boîtier recommence un dépôt interrompu (repli de 1 s doublé jusqu'à 30 s) et ne retire sa copie qu'après le 201.

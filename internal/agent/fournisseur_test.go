@@ -91,6 +91,16 @@ func TestPortInconnu(t *testing.T) {
 	}
 }
 
+// TestFluxTCPNonServi : un agent sans flux tcp (jalon 3) refuse proprement
+// un flux.ouvrir de type tcp : « type de flux non servi ».
+func TestFluxTCPNonServi(t *testing.T) {
+	f, _, _ := banc(t)
+	_, err := f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 1, Type: agentproto.TypeTCP, Cible: agentproto.CibleSSH})
+	if !errors.Is(err, ErrTypeNonServi) || err.Error() != "type de flux non servi" {
+		t.Fatalf("err %v", err)
+	}
+}
+
 func TestAdaptateurRetire(t *testing.T) {
 	f, maitre, _ := banc(t)
 	changements := make(chan struct{}, 1)

@@ -22,6 +22,8 @@
   "devices.port.baud": "{0} baudios",
   "devices.tab.network": "Red",
   "devices.tab.equipment": "Dispositivos de red",
+  "devices.tab.shell": "Shell",
+  "devices.tab.tools": "Herramientas",
   "devices.tab.sessions": "Sesiones",
   "devices.terminal.take": "Tomar el control",
   "devices.terminal.release": "Ceder el control",

@@ -151,3 +151,40 @@ func TestSchemaJalon3(t *testing.T) {
 		t.Fatalf("origine par défaut %q %v", origine, err)
 	}
 }
+
+// TestSchemaJalon4 : exécutions d'outils, captures, rebonds SSH ; un
+// type d'outil inconnu et un rebond sans utilisateur sont refusés.
+func TestSchemaJalon4(t *testing.T) {
+	ctx := context.Background()
+	db, err := Ouvrir(ctx, filepath.Join(t.TempDir(), "relais.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, q := range []string{
+		`INSERT INTO boitiers(id, nom) VALUES (4, 'Relais-04')`,
+		`INSERT INTO outils_executions(id, boitier_id, type, params, lance_par, lance_le) VALUES ('o-1', 4, 'capture', '{"interface":"eth0"}', 7, 1)`,
+		`UPDATE outils_executions SET fini_le = 2, resultat = x'00', erreur = NULL WHERE id = 'o-1'`,
+		`INSERT INTO captures(outil_id, boitier_id, nom, taille, sha256, chemin, recue_le) VALUES ('o-1', 4, 'eth0.pcapng', 10, 'ab', 'captures/1', 3)`,
+		`INSERT INTO rebonds_ssh(utilisateur_id, boitier_id, empreinte, adresse, debut) VALUES (7, 4, 'SHA256:x', '192.0.2.40', 1)`,
+		`UPDATE rebonds_ssh SET fin = 2, octets_entree = 10, octets_sortie = 20, raison_fin = 'cle_retiree'`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s : %v", q, err)
+		}
+	}
+	for _, q := range []string{
+		`INSERT INTO outils_executions(id, boitier_id, type, lance_le) VALUES ('o-2', 4, 'rm', 1)`,
+		`INSERT INTO outils_executions(id, boitier_id, type, lance_le) VALUES ('o-1', 4, 'ping', 1)`,
+		`INSERT INTO rebonds_ssh(boitier_id, debut) VALUES (4, 1)`,
+		`INSERT INTO captures(outil_id, nom) VALUES ('o-1', 'sans boitier')`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err == nil {
+			t.Errorf("accepté à tort : %s", q)
+		}
+	}
+	var entree, sortie int64
+	if err := db.QueryRowContext(ctx, `SELECT octets_entree, octets_sortie FROM rebonds_ssh`).Scan(&entree, &sortie); err != nil || entree != 10 || sortie != 20 {
+		t.Fatalf("octets %d %d %v", entree, sortie, err)
+	}
+}
