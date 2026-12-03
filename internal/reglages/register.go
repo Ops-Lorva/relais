@@ -10,6 +10,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/chiffrement"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -93,7 +94,7 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 }
 
 func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	mdp, err := motDePasse()
+	mdp, err := chiffrement.MotDePasseAleatoire(16)
 	if err == nil {
 		_, err = enregistrer(r.Context(), d, app.UtilisateurDe(r.Context()), map[string]string{cleWifiMdp: mdp}, "settings.audit.wifi_password_changed")
 	}

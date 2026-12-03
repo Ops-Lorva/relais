@@ -159,7 +159,7 @@ func changerReseau(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 		if len(conflits) > 0 {
 			for _, c := range conflits {
-				v.Conflits = append(v.Conflits, conflitVu{Reseau: c.Reseau.String(), Source: sourceLisible(ctx, c.Source)})
+				v.Conflits = append(v.Conflits, conflitVu{Reseau: c.Reseau.String(), Source: SourceLisible(ctx, c.Source)})
 			}
 			afficherReseau(w, r, d, v, http.StatusConflict, i18n.TC(ctx, "settings.network.error.overlap"))
 			return
@@ -199,9 +199,9 @@ func changerReseau(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/settings/network", http.StatusSeeOther)
 }
 
-// sourceLisible traduit la source d'un conflit (« hote », « conteneur »,
+// SourceLisible traduit la source d'un conflit (« hote », « conteneur »,
 // « boitier:<nom> »).
-func sourceLisible(ctx context.Context, s string) string {
+func SourceLisible(ctx context.Context, s string) string {
 	switch {
 	case s == "hote":
 		return i18n.TC(ctx, "settings.network.conflict.host")

@@ -2,7 +2,6 @@ package reglages
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -316,21 +315,4 @@ func enregistrer(ctx context.Context, d *app.Deps, u *app.Utilisateur, valeurs m
 		Detail: map[string]string{"version": strconv.FormatInt(v, 10)},
 	})
 	return v, diffuser(ctx, d)
-}
-
-const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-
-// motDePasse rend 16 caractères [A-Za-z0-9] tirés sans biais.
-func motDePasse() (string, error) {
-	var b strings.Builder
-	octet := make([]byte, 1)
-	for b.Len() < 16 {
-		if _, err := rand.Read(octet); err != nil {
-			return "", err
-		}
-		if octet[0] < 248 { // 248 = 4 × 62
-			b.WriteByte(alphabet[int(octet[0])%len(alphabet)])
-		}
-	}
-	return b.String(), nil
 }

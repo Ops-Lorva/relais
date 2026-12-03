@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/chiffrement"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
@@ -398,7 +399,7 @@ func choisirReseau(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 		if len(conflits) > 0 {
 			for _, c := range conflits {
-				v.Conflits = append(v.Conflits, conflitVu{Reseau: c.Reseau.String(), Source: sourceConflit(ctx, c.Source)})
+				v.Conflits = append(v.Conflits, conflitVu{Reseau: c.Reseau.String(), Source: tunnel.SourceLisible(ctx, c.Source)})
 			}
 			afficherReseau(w, r, d, v, http.StatusConflict, i18n.TC(ctx, "settings.network.error.overlap"))
 			return
@@ -425,20 +426,6 @@ func choisirReseau(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/setup/wifi", http.StatusSeeOther)
 }
 
-// sourceConflit traduit la source d'un conflit (« hote », « conteneur »,
-// « boitier:<nom> »).
-func sourceConflit(ctx context.Context, s string) string {
-	switch {
-	case s == "hote":
-		return i18n.TC(ctx, "settings.network.conflict.host")
-	case s == "conteneur":
-		return i18n.TC(ctx, "settings.network.conflict.container")
-	case strings.HasPrefix(s, "boitier:"):
-		return i18n.TC(ctx, "settings.network.conflict.device", strings.TrimPrefix(s, "boitier:"))
-	}
-	return s
-}
-
 // vueWifi est la donnée de installation-wifi.html.
 type vueWifi struct {
 	Nom, MotDePasse string
@@ -449,7 +436,7 @@ func (vueWifi) Etapes() []etapeVue { return etapesVues(etapeWifi) }
 
 func pageWifi(w http.ResponseWriter, r *http.Request, v vueWifi, code int, message string) {
 	if v.MotDePasse == "" {
-		mdp, err := motDePasseWifi()
+		mdp, err := chiffrement.MotDePasseAleatoire(mdpWifiTaille)
 		if err != nil {
 			erreurInterne(w, r, err)
 			return
@@ -492,21 +479,4 @@ func choisirWifi(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		log.Printf("auth: journal : %v", err)
 	}
 	http.Redirect(w, r, "/devices", http.StatusSeeOther)
-}
-
-const alphabetWifi = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-
-// motDePasseWifi rend 16 caractères [A-Za-z0-9] tirés sans biais.
-func motDePasseWifi() (string, error) {
-	var b strings.Builder
-	octet := make([]byte, 1)
-	for b.Len() < mdpWifiTaille {
-		if _, err := rand.Read(octet); err != nil {
-			return "", err
-		}
-		if octet[0] < 248 { // 248 = 4 × 62
-			b.WriteByte(alphabetWifi[int(octet[0])%len(alphabetWifi)])
-		}
-	}
-	return b.String(), nil
 }
