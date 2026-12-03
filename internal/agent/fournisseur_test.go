@@ -85,17 +85,13 @@ func TestPortInconnu(t *testing.T) {
 	if !errors.Is(err, ErrPortInconnu) || err.Error() != "port inconnu" {
 		t.Fatalf("err %v", err)
 	}
-	_, err = f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 1, Type: "shell"})
-	if err == nil {
-		t.Fatal("shell servi")
-	}
 }
 
-// TestFluxTCPNonServi : un agent sans flux tcp (jalon 3) refuse proprement
-// un flux.ouvrir de type tcp : « type de flux non servi ».
-func TestFluxTCPNonServi(t *testing.T) {
+// TestTypeNonServi : un type de flux inconnu est refusé proprement :
+// « type de flux non servi ».
+func TestTypeNonServi(t *testing.T) {
 	f, _, _ := banc(t)
-	_, err := f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 1, Type: agentproto.TypeTCP, Cible: agentproto.CibleSSH})
+	_, err := f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 1, Type: "vnc"})
 	if !errors.Is(err, ErrTypeNonServi) || err.Error() != "type de flux non servi" {
 		t.Fatalf("err %v", err)
 	}

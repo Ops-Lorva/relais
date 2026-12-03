@@ -36,6 +36,9 @@ var (
 	ErrPortOccupe       = errors.New("port occupé")
 	ErrAdaptateurAbsent = errors.New("adaptateur absent")
 	ErrTypeNonServi     = errors.New("type de flux non servi")
+	ErrCibleRefusee     = errors.New("cible refusée")
+	ErrTropDeShells     = errors.New("trop de shells")
+	ErrConnexionRefusee = errors.New("connexion refusée")
 )
 
 const (
@@ -62,6 +65,9 @@ type Fournisseur struct {
 	ports       map[string]*port  // par ID
 	salles      map[string]*Salle // par ID, créées à la première console
 	changements chan<- struct{}
+	shells      int // shells ouverts, maxShells au plus
+
+	cibleTCP string // adresse jointe par un flux tcp : CibleSSH hors des tests
 }
 
 // NouveauFournisseur détecte les ports et attribue leurs IDs. etat porte
@@ -73,7 +79,7 @@ func NouveauFournisseur(cfg Config, etat *agentclient.EtatLocal) *Fournisseur {
 	if cfg.Racine == "" {
 		cfg.Racine = "/"
 	}
-	f := &Fournisseur{cfg: cfg, etat: etat, ports: map[string]*port{}, salles: map[string]*Salle{}}
+	f := &Fournisseur{cfg: cfg, etat: etat, ports: map[string]*port{}, salles: map[string]*Salle{}, cibleTCP: agentproto.CibleSSH}
 	f.vitesses = &Vitesses{parCle: map[string]int{}}
 	if cfg.DossierEtat != "" {
 		v, err := ChargerVitesses(cfg.DossierEtat)
@@ -200,10 +206,17 @@ func (f *Fournisseur) Etat() agentproto.Etat {
 	return e
 }
 
-// Ouvrir fait entrer le hub dans la salle d'un port ; un seul flux du hub
-// par port, la page web locale pouvant y être aussi.
+// Ouvrir ouvre un flux du hub : console (le hub entre dans la salle d'un
+// port ; un seul flux du hub par port, la page web locale pouvant y être
+// aussi), shell ou tcp (docs/protocole-agent.md § 12).
 func (f *Fournisseur) Ouvrir(ctx context.Context, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
-	if o.Type != "console" {
+	switch o.Type {
+	case agentproto.TypeConsole:
+	case agentproto.TypeShell:
+		return f.ouvrirShell(o)
+	case agentproto.TypeTCP:
+		return f.ouvrirTCP(ctx, o)
+	default:
 		return nil, ErrTypeNonServi
 	}
 	s, err := f.salle(o.Port)
