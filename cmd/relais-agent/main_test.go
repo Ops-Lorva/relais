@@ -284,3 +284,22 @@ func TestCommandeTechnicienBloque(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestURLFichiers(t *testing.T) {
+	tunnel, secours := "ws://10.77.0.1:8444/agent/v1", "wss://relais.example.com/agent/v1"
+	for _, c := range []struct {
+		urls []string
+		et   *agentproto.EtatTunnel
+		veut string
+	}{
+		{[]string{tunnel, secours}, &agentproto.EtatTunnel{Actif: true}, tunnel},
+		{[]string{tunnel, secours}, &agentproto.EtatTunnel{Cause: agent.CauseUDPBloque}, secours},
+		{[]string{secours}, nil, secours},
+		{[]string{secours}, &agentproto.EtatTunnel{Cause: agent.CauseNoyau}, secours},
+		{nil, nil, ""},
+	} {
+		if got := urlFichiers(c.urls, c.et); got != c.veut {
+			t.Errorf("%v %+v : %q, %q attendu", c.urls, c.et, got, c.veut)
+		}
+	}
+}

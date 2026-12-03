@@ -1,7 +1,7 @@
 // Commande relais-agent : l'agent du boîtier Relais.
 //
 //	relais-agent appairer --hub <url> --code <code> [--nom-hote <nom>]
-//	relais-agent            (service)
+//	relais-agent            (service ; TFTP :69 et HTTP :8069 hors tunnel)
 //	relais-agent ports
 //	relais-agent technicien [--liste]
 //	relais-agent version
@@ -243,8 +243,30 @@ func servir(dossier string) error {
 	if err != nil {
 		return err
 	}
-	f := agent.NouveauFournisseur(agent.Config{Racine: "/", DossierEtat: dossier, Vitesse: 9600, Tunnel: tun}, &e)
+	fichiers, err := agent.OuvrirFichiers(dossier, nil, func() string { return urlFichiers(tun.URLs(), tun.Etat()) }, e.Jeton)
+	if err != nil {
+		return err
+	}
+	f := agent.NouveauFournisseur(agent.Config{Racine: "/", DossierEtat: dossier, Vitesse: 9600, Tunnel: tun, Fichiers: fichiers}, &e)
 	changements := make(chan struct{}, 1)
+	signaler := func() {
+		select {
+		case changements <- struct{}{}:
+		default:
+		}
+	}
+	// Fichiers préparés, servis aux équipements hors du tunnel. Un port
+	// pris ou refusé n'arrête pas l'agent.
+	go func() {
+		if err := agent.ServirTFTP(ctx, adresseTFTP, fichiers, filepath.Join(dossier, agent.DossierDepots)); err != nil {
+			log.Printf("TFTP %s : %v", adresseTFTP, err)
+		}
+	}()
+	go func() {
+		if err := agent.ServirHTTP(ctx, adresseHTTP, fichiers); err != nil {
+			log.Printf("HTTP %s : %v", adresseHTTP, err)
+		}
+	}()
 	go f.Surveiller(ctx, changements)
 	go tun.Surveiller(ctx, changements)
 	c := &agentclient.Client{
@@ -261,6 +283,9 @@ func servir(dossier string) error {
 	c.Gestionnaires = map[string]func(agentproto.Message) error{
 		agentproto.TTunnel:      func(m agentproto.Message) error { return tun.Gerer(m, c.Envoyer) },
 		agentproto.TTechniciens: func(m agentproto.Message) error { return techniciens.Gerer(m, c.Envoyer) },
+		agentproto.TFichierPreparer: func(m agentproto.Message) error {
+			return fichiers.Gerer(ctx, m, c.Envoyer, signaler)
+		},
 	}
 	// Les entrées en mode technicien écrites par « relais-agent
 	// technicien » partent dans les 5 s.
@@ -278,6 +303,24 @@ func servir(dossier string) error {
 	}()
 	log.Printf("relais-agent %s : %s (boîtier %d) vers %s", agent.Version, e.Nom, e.BoitierID, strings.Join(tun.URLs(), ", "))
 	return c.Executer(ctx)
+}
+
+// Ports où l'agent sert les fichiers préparés aux équipements.
+const (
+	adresseTFTP = ":69"
+	adresseHTTP = ":8069"
+)
+
+// urlFichiers rend l'URL /agent/v1 par laquelle télécharger un fichier :
+// celle du tunnel s'il est actif, sinon la dernière (secours).
+func urlFichiers(urls []string, et *agentproto.EtatTunnel) string {
+	if len(urls) == 0 {
+		return ""
+	}
+	if et != nil && et.Actif {
+		return urls[0]
+	}
+	return urls[len(urls)-1]
 }
 
 // viderFile envoie la file d'événements ; hub injoignable, elle attend.

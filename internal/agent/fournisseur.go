@@ -21,8 +21,9 @@ var Version = "dev"
 // Config règle l'agent.
 type Config struct {
 	Racine, DossierEtat string
-	Vitesse             int     // 9600 au jalon 1
-	Tunnel              *Tunnel // nil : pas d'état de tunnel remonté
+	Vitesse             int       // 9600 au jalon 1
+	Tunnel              *Tunnel   // nil : pas d'état de tunnel remonté
+	Fichiers            *Fichiers // nil : pas de fichiers remontés
 }
 
 // Raisons de refus ou de fin d'un flux, envoyées telles quelles au hub.
@@ -166,6 +167,11 @@ func (f *Fournisseur) Etat() agentproto.Etat {
 	}
 	if f.cfg.Tunnel != nil {
 		e.Tunnel = f.cfg.Tunnel.Etat()
+	}
+	if f.cfg.Fichiers != nil {
+		if l := f.cfg.Fichiers.Liste(); len(l) > 0 {
+			e.Fichiers = l
+		}
 	}
 	return e
 }

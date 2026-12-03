@@ -171,3 +171,17 @@ func TestStockerReglages(t *testing.T) {
 		t.Fatalf("%+v %v", lu, err)
 	}
 }
+
+func TestEtatFichiers(t *testing.T) {
+	f, _, _ := banc(t)
+	if e := f.Etat(); e.Fichiers != nil {
+		t.Fatalf("fichiers sans cache : %+v", e.Fichiers)
+	}
+	fichiers, _ := fichiersVides(t)
+	cacheDirect(t, fichiers, "c9200.bin", []byte("image"), time.Now().Add(time.Hour))
+	f.cfg.Fichiers = fichiers
+	e := f.Etat()
+	if len(e.Fichiers) != 1 || e.Fichiers[0].Nom != "c9200.bin" || e.Fichiers[0].Taille != 5 {
+		t.Fatalf("%+v", e.Fichiers)
+	}
+}
