@@ -1,0 +1,7 @@
+{
+  "sites.card.profiles": "Modèles de profils réseau",
+  "sites.profiles.new": "Nouveau modèle",
+  "sites.profiles.edit": "Modifier",
+  "sites.profiles.retire": "Retirer",
+  "sites.profiles.none": "Aucun modèle : chaque boîtier du site a ses propres profils."
+}

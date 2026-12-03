@@ -1,0 +1,7 @@
+{
+  "sites.card.profiles": "Plantillas de perfiles de red",
+  "sites.profiles.new": "Nueva plantilla",
+  "sites.profiles.edit": "Modificar",
+  "sites.profiles.retire": "Retirar",
+  "sites.profiles.none": "Ninguna plantilla: cada equipo del sitio tiene sus propios perfiles."
+}

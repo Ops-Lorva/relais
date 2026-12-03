@@ -12,6 +12,9 @@
 {{with .Notes}}<div class="card"><h4>{{t "sites.field.notes"}}</h4><p style="margin:0;font-size:14px;white-space:pre-line">{{.}}</p></div>{{end}}
 </div>
 <div class="stack">
+<div class="card"><h4>{{t "sites.card.profiles"}}{{if $admin}} <a class="btn" href="/sites/{{.ID}}/profiles/new">{{t "sites.profiles.new"}}</a>{{end}}</h4><ul class="list">
+{{- $site := .ID}}{{range .Modeles}}<li>{{.Profil.Nom}}<span class="r">v{{.Profil.Version}}{{if $admin}} · <a class="btn" href="/sites/{{$site}}/profiles/{{.ID}}/edit">{{t "sites.profiles.edit"}}</a><form style="display:inline" method="post" action="/sites/{{$site}}/profiles/{{.ID}}/retire"><button class="btn warnb" type="submit">{{t "sites.profiles.retire"}}</button></form>{{end}}</span></li>{{else}}<li>{{t "sites.profiles.none"}}</li>{{end -}}
+</ul></div>
 <div class="card"><h4>{{t "sites.card.history"}}</h4><ul class="list">
 {{- range .Historique}}<li>{{.Nom}}<span class="r">{{if .Au.Valid}}{{date .Du}} → {{date .Au}}{{else}}{{t "sites.since" (date .Du)}}{{end}}</span></li>{{end -}}
 </ul></div>

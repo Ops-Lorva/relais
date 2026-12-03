@@ -14,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/profils"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -28,7 +29,15 @@ type boitier struct {
 	VuLe     sql.NullInt64
 	EnLigne  bool
 	Ports    []port
+	// Profil réseau actif et son état (actif, essai, retour, echec).
+	ProfilActif, ProfilEtat string
+	// Manque liste ce qui manque pour partir chez le client (clés de
+	// catalogue) ; vide : prêt à partir.
+	Manque []string
 }
+
+// Pret dit si le boîtier est prêt à partir.
+func (b boitier) Pret() bool { return len(b.Manque) == 0 }
 
 // port est un port console du boîtier, avec l'équipement qui y est branché.
 type port struct {
@@ -112,7 +121,8 @@ func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, seul *int64) (
 		filtre += " AND b.id = ?"
 		args = append(args, *seul)
 	}
-	rows, err := d.DB.QueryContext(ctx, `SELECT b.id, b.nom, b.site_id, IFNULL(s.nom, ''), IFNULL(b.ip_tunnel, ''), IFNULL(b.reseau_json, ''), b.vu_le
+	rows, err := d.DB.QueryContext(ctx, `SELECT b.id, b.nom, b.site_id, IFNULL(s.nom, ''), IFNULL(b.ip_tunnel, ''), IFNULL(b.reseau_json, ''), b.vu_le,
+		IFNULL(b.profil_actif, ''), IFNULL(b.profil_etat, '')
 		FROM boitiers b LEFT JOIN sites s ON s.id = b.site_id WHERE `+filtre, args...)
 	if err != nil {
 		return nil, err
@@ -124,7 +134,7 @@ func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, seul *int64) (
 		var b boitier
 		var site sql.NullInt64
 		var reseau string
-		if err := rows.Scan(&b.ID, &b.Nom, &site, &b.Site, &b.IPTunnel, &reseau, &b.VuLe); err != nil {
+		if err := rows.Scan(&b.ID, &b.Nom, &site, &b.Site, &b.IPTunnel, &reseau, &b.VuLe, &b.ProfilActif, &b.ProfilEtat); err != nil {
 			return nil, err
 		}
 		if site.Valid {
@@ -170,6 +180,9 @@ func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, seul *int64) (
 	}
 	for i := range bs {
 		slices.SortFunc(bs[i].Ports, func(a, b port) int { return comparerPorts(a.ID, b.ID) })
+		if bs[i].Manque, err = profils.PretAPartir(ctx, d, bs[i].ID); err != nil {
+			return nil, err
+		}
 	}
 	slices.SortStableFunc(bs, func(a, b boitier) int {
 		if a.EnLigne != b.EnLigne {

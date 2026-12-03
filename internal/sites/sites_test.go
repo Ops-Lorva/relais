@@ -1,14 +1,17 @@
 package sites
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/profils"
 )
 
 var (
@@ -164,3 +167,27 @@ func TestSitesLangues(t *testing.T) {
 		}
 	}
 }
+
+func TestModelesDuSite(t *testing.T) {
+	d, mux := preparer(t)
+	bruno := int64(1)
+	if _, err := profils.Enregistrer(context.Background(), d, profils.Acteur{ID: &bruno, Nom: "Bruno"}, profils.Cible{SiteID: ptr(1)}, 0,
+		agentproto.Profil{Nom: "Atelier", Interfaces: []agentproto.InterfaceProfil{{Nom: "eth0", Mode: "dhcp"}}}, "hub"); err != nil {
+		t.Fatal(err)
+	}
+	corps := faire(t, mux, admin, "GET", "/sites/1", nil).Body.String()
+	for _, attendu := range []string{"Modèles de profils réseau", "Atelier", `href="/sites/1/profiles/new"`, `action="/sites/1/profiles/`} {
+		if !strings.Contains(corps, attendu) {
+			t.Errorf("admin : %q absent", attendu)
+		}
+	}
+	corps = faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String()
+	if !strings.Contains(corps, "Atelier") || strings.Contains(corps, "/profiles/new") {
+		t.Errorf("technicien : modèle absent ou modifiable")
+	}
+	if corps := faire(t, mux, admin, "GET", "/sites/2", nil).Body.String(); !strings.Contains(corps, "Aucun modèle") || strings.Contains(corps, "Atelier") {
+		t.Errorf("modèle du Nord affiché à l'Est")
+	}
+}
+
+func ptr(v int64) *int64 { return &v }

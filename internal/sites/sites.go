@@ -15,6 +15,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/profils"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -153,6 +154,7 @@ type fiche struct {
 	Boitiers    []boitierSite
 	Equipements []equipement
 	Historique  []passage
+	Modeles     []profils.Ligne // modèles de profils réseau du site
 }
 
 type boitierSite struct {
@@ -230,6 +232,10 @@ func voir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		f.Historique = append(f.Historique, p)
 		return nil
 	}); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if f.Modeles, err = profils.ModelesDuSite(ctx, d, id); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}

@@ -522,3 +522,26 @@ func TestDeplacementPublie(t *testing.T) {
 		t.Fatal("boitier.deplace non publié")
 	}
 }
+
+func TestFicheProfilEtPretAPartir(t *testing.T) {
+	d, mux := parc(t)
+	if _, err := d.DB.Exec(`UPDATE boitiers SET profil_actif = 'DHCP', profil_etat = 'retour', profil_etat_le = 1 WHERE id = 4`); err != nil {
+		t.Fatal(err)
+	}
+	corps := faire(t, mux, lea, "GET", "/devices/4?tab=network", nil).Body.String()
+	for _, attendu := range []string{
+		"Profil actif", "DHCP", "revenu au précédent", `href="/devices/4/profiles"`,
+		"Pas encore prêt à partir", "Tunnel inactif", "Aucun profil réseau", "Aucun profil prévu",
+	} {
+		if !strings.Contains(corps, attendu) {
+			t.Errorf("fiche : %q absent", attendu)
+		}
+	}
+	if strings.Contains(corps, "Aucun site choisi") {
+		t.Error("site signalé manquant sur un boîtier qui en a un")
+	}
+	corps = faire(t, mux, lea, "GET", "/devices", nil).Body.String()
+	if !strings.Contains(corps, "<th>Profil</th>") || !strings.Contains(corps, "revenu au précédent") || strings.Contains(corps, "prêt à partir</span>") {
+		t.Errorf("parc :\n%s", corps)
+	}
+}

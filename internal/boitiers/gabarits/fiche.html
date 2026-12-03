@@ -21,10 +21,12 @@
 {{- end}}{{end}}
 {{- else if eq .Onglet "network"}}{{with .Reseau}}
 <div class="card"><h4>{{if .Profil}}{{t "devices.network.profile" .Profil}}{{else}}{{t "devices.tab.network"}}{{end}}</h4><ul class="list">
+<li>{{t "devices.network.active_profile"}}<span class="r">{{or $.Donnees.ProfilActif "—"}}{{with $.Donnees.Etat.CleEtat}} <span class="badge{{if ne $.Donnees.ProfilEtat "actif"}} ko{{end}}">{{t .}}</span>{{end}}{{with $.Donnees.Etat.Raison}} · {{.}}{{end}} · <a href="/devices/{{$.Donnees.ID}}/profiles">{{t "devices.profiles"}}</a></span></li>
 <li>{{t "devices.network.addresses"}}<span class="r">{{range $i, $a := .Adresses}}{{if $i}}<br>{{end}}{{$a}}{{else}}—{{end}}</span></li>
 <li>{{t "devices.network.gateway"}}<span class="r">{{or .Passerelle "—"}}</span></li>
 <li>{{t "devices.network.neighbor"}}<span class="r">{{with .Voisin}}{{.Nom}}{{with .Port}} · {{.}}{{end}}{{with .Protocole}} · {{.}}{{end}}{{else}}—{{end}}</span></li>
 </ul></div>{{end}}
+<div class="card"><h4>{{if .Pret}}<span class="badge ok">{{t "devices.ready"}}</span>{{else}}{{t "devices.ready.not_yet"}}{{end}}</h4>{{if not .Pret}}<ul class="list">{{range .Manque}}<li>{{t .}}</li>{{end}}</ul>{{end}}</div>
 {{- else}}
 <div class="tw"><table class="t">
 <thead><tr><th>{{t "devices.equipment.name"}}</th><th>{{t "devices.equipment.model"}}</th><th>{{t "devices.equipment.version"}}</th><th>{{t "devices.equipment.serial"}}</th><th>{{t "devices.equipment.connections"}}</th><th>{{t "devices.equipment.source"}}</th></tr></thead>

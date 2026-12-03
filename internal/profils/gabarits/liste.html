@@ -1,0 +1,18 @@
+{{define "contenu"}}{{with .Donnees}}{{$b := .Boitier}}<div class="hrow"><h3><a href="/devices/{{$b.ID}}">{{$b.Nom}}</a> · {{t "profiles.title"}}</h3><div class="right"><a class="btn pri" href="/devices/{{$b.ID}}/profiles/new">{{t "profiles.new"}}</a></div></div>
+{{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
+<div class="meta"><span>{{t "profiles.active"}} <b>{{or .Etat.Actif "—"}}</b></span>{{with .Etat.CleEtat}}<span class="badge{{if or (eq $.Donnees.Etat.Etat "retour") (eq $.Donnees.Etat.Etat "echec")}} ko{{else if eq $.Donnees.Etat.Etat "essai"}} sig{{end}}">{{t .}}</span>{{end}}{{with .Etat.Raison}}<span>{{.}}</span>{{end}}{{if .Etat.Depuis}}<span>{{depuis .Etat.Depuis}}</span>{{end}}</div>
+<div class="card"><h4>{{if .Manque}}{{t "profiles.ready.not_yet"}}{{else}}<span class="badge ok">{{t "profiles.ready.ok"}}</span>{{end}}</h4>{{if .Manque}}<ul class="list">{{range .Manque}}<li>{{t .}}</li>{{end}}</ul>{{end}}</div>
+<form class="row" method="post" action="/devices/{{$b.ID}}/profiles/planned"><label>{{t "profiles.planned"}} <select name="nom"><option value="">{{t "profiles.planned.none"}}</option>{{range .Lignes}}<option value="{{.Profil.Nom}}"{{if .Prevu}} selected{{end}}>{{.Profil.Nom}}</option>{{end}}</select></label><button class="btn" type="submit">{{t "profiles.planned.choose"}}</button></form>
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "profiles.col.name"}}</th><th>{{t "profiles.col.addresses"}}</th><th>{{t "profiles.col.origin"}}</th><th>{{t "profiles.col.version"}}</th><th></th></tr></thead>
+<tbody>
+{{- range .Lignes}}
+<tr><td><b>{{.Profil.Nom}}</b>{{if .Prevu}} <span class="badge">{{t "profiles.badge.planned"}}</span>{{end}}{{if eq .Profil.Nom $.Donnees.Etat.Actif}} <span class="badge ok">{{t "profiles.badge.active"}}</span>{{end}}</td>
+<td>{{range $i, $f := .Profil.Interfaces}}{{if $i}}<br>{{end}}{{$f.Nom}} · {{if eq $f.Mode "fixe"}}{{index $f.Adresses 0}}{{else}}{{$f.Mode}}{{end}}{{end}}</td>
+<td>{{if .Modele}}{{t "profiles.origin.template"}}{{else if eq .Origine "boitier"}}{{t "profiles.origin.device"}}{{else}}{{t "profiles.origin.hub"}}{{end}}</td><td>{{.Profil.Version}}</td>
+<td class="row"><a class="btn" href="/devices/{{$b.ID}}/profiles/{{.ID}}/edit">{{t "profiles.edit"}}</a>
+{{- if $.Donnees.EnLigne}}<form method="post" action="/devices/{{$b.ID}}/profiles/activate"><input type="hidden" name="nom" value="{{.Profil.Nom}}"><button class="btn" type="submit">{{t "profiles.activate"}}</button></form>{{end}}
+{{- if not .Modele}}<form method="post" action="/devices/{{$b.ID}}/profiles/{{.ID}}/retire"><button class="btn warnb" type="submit">{{t "profiles.retire"}}</button></form>{{end}}</td></tr>
+{{- end}}
+</tbody></table></div>{{end}}{{end}}
+{{template "contenu" .}}

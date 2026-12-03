@@ -14,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/profils"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -24,6 +25,7 @@ type fiche struct {
 	Port        *port  // port de l'onglet courant, nil hors console
 	Equipements []equipementVu
 	Sites       []site // admin seulement, pour Déplacer
+	Etat        profils.EtatProfil
 }
 
 type equipementVu struct {
@@ -95,6 +97,10 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 	}
 	ctx := r.Context()
+	if f.Etat, err = profils.LireEtat(ctx, d, b.ID); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
 	if f.Onglet == "equipment" {
 		rows, err := d.DB.QueryContext(ctx, `SELECT IFNULL(nom, ''), IFNULL(modele, ''), IFNULL(version, ''), serie, IFNULL(source, ''), IFNULL(connexions_json, '')
 			FROM equipements WHERE boitier_id = ? ORDER BY nom, serie`, b.ID)

@@ -1,0 +1,7 @@
+{
+  "sites.card.profiles": "Network profile templates",
+  "sites.profiles.new": "New template",
+  "sites.profiles.edit": "Edit",
+  "sites.profiles.retire": "Retire",
+  "sites.profiles.none": "No template: each device on the site has its own profiles."
+}

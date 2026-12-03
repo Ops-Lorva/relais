@@ -1,0 +1,37 @@
+{{define "contenu"}}{{with .Donnees}}{{$e := .}}<h3>{{.Titre}} · {{if .Nom}}{{.Nom}}{{else}}{{t "profiles.new"}}{{end}}</h3>
+{{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
+<form class="form" method="post" action="{{.Action}}"><input type="hidden" name="ancien" value="{{.Ancien}}">
+<label class="plein">{{t "profiles.field.name"}}<input type="text" name="nom" value="{{.Nom}}" maxlength="48" required autofocus></label>
+{{- range .Interfaces}}{{$i := .}}
+<fieldset class="plein"><legend>{{.Nom}}</legend><input type="hidden" name="if_{{.I}}_nom" value="{{.Nom}}">
+<label>{{t "profiles.field.mode"}}<select name="if_{{.I}}_mode"><option value="">{{t "profiles.mode.unused"}}</option>{{range $e.Modes}}<option value="{{.}}"{{if eq . $i.Mode}} selected{{end}}>{{if eq . "dhcp"}}{{t "profiles.mode.dhcp"}}{{else if eq . "fixe"}}{{t "profiles.mode.static"}}{{else}}{{t "profiles.mode.none"}}{{end}}</option>{{end}}</select></label>
+{{- range .Adresses}}<label>{{t "profiles.field.address"}}<input type="text" name="if_{{$i.I}}_adr" value="{{.}}" placeholder="192.0.2.10/24" pattern="^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$"></label>{{end}}
+<label>{{t "profiles.field.mtu"}}<input type="number" name="if_{{.I}}_mtu" value="{{if .MTU}}{{.MTU}}{{end}}" min="576" max="9000" placeholder="1500"></label>
+<label>{{t "profiles.field.speed"}}<select name="if_{{.I}}_vitesse">{{range $e.Vitesses}}<option value="{{.}}"{{if eq . $i.Vitesse}} selected{{end}}>{{if .}}{{.}} Mb/s{{else}}{{t "profiles.auto"}}{{end}}</option>{{end}}</select></label>
+<label>{{t "profiles.field.duplex"}}<select name="if_{{.I}}_duplex">{{range $e.Duplexes}}<option value="{{.}}"{{if eq . $i.Duplex}} selected{{end}}>{{if eq . "full"}}{{t "profiles.duplex.full"}}{{else if eq . "half"}}{{t "profiles.duplex.half"}}{{else}}{{t "profiles.auto"}}{{end}}</option>{{end}}</select></label>
+</fieldset>{{end}}
+<fieldset class="plein"><legend>{{t "profiles.section.vlans"}}</legend>
+{{- range .VLANs}}{{$v := .}}<div class="row">
+<label>{{t "profiles.field.vlan"}}<input type="number" name="vlan_{{.I}}_id" value="{{if .ID}}{{.ID}}{{end}}" min="1" max="4094" list="vlans-connus"></label>
+<label>{{t "profiles.field.parent"}}<select name="vlan_{{.I}}_parent">{{range $e.Interfaces}}<option value="{{.Nom}}"{{if eq .Nom $v.Parent}} selected{{end}}>{{.Nom}}</option>{{end}}</select></label>
+<label>{{t "profiles.field.mode"}}<select name="vlan_{{.I}}_mode">{{range $e.Modes}}<option value="{{.}}"{{if eq . $v.Mode}} selected{{end}}>{{if eq . "dhcp"}}{{t "profiles.mode.dhcp"}}{{else if eq . "fixe"}}{{t "profiles.mode.static"}}{{else}}{{t "profiles.mode.none"}}{{end}}</option>{{end}}</select></label>
+{{- range .Adresses}}<label>{{t "profiles.field.address"}}<input type="text" name="vlan_{{$v.I}}_adr" value="{{.}}" pattern="^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$"></label>{{end}}
+<label>{{t "profiles.field.mtu"}}<input type="number" name="vlan_{{.I}}_mtu" value="{{if .MTU}}{{.MTU}}{{end}}" min="576" max="9000"></label>
+</div>{{end}}
+<datalist id="vlans-connus">{{range .VLANConnus}}<option value="{{.}}">{{end}}</datalist></fieldset>
+<fieldset class="plein"><legend>{{t "profiles.section.gateway"}}</legend>
+<label>{{t "profiles.field.gateway"}}<input type="text" name="gw" value="{{.Passerelle}}" list="adresses-saisies" pattern="^(\d{1,3}\.){3}\d{1,3}$"></label>
+<label>{{t "profiles.field.interface"}}<select name="gw_if">{{range .Choix}}<option value="{{.}}"{{if eq . $e.PassIf}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+<datalist id="adresses-saisies">{{range .AdressesSaisies}}<option value="{{.}}">{{end}}</datalist></fieldset>
+<fieldset class="plein"><legend>{{t "profiles.section.routes"}}</legend>
+{{- range .Routes}}{{$r := .}}<div class="row">
+<label>{{t "profiles.field.network"}}<input type="text" name="route_{{.I}}_reseau" value="{{.Reseau}}" placeholder="198.51.100.0/24" pattern="^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$"></label>
+<label>{{t "profiles.field.via"}}<input type="text" name="route_{{.I}}_via" value="{{.Via}}" pattern="^(\d{1,3}\.){3}\d{1,3}$"></label>
+<label>{{t "profiles.field.interface"}}<select name="route_{{.I}}_if"><option value="">{{t "profiles.auto"}}</option>{{range $e.Choix}}<option value="{{.}}"{{if eq . $r.Interface}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+</div>{{end}}</fieldset>
+<fieldset class="plein"><legend>{{t "profiles.section.dns"}}</legend>
+{{- range .DNS}}<label>{{t "profiles.field.dns"}}<input type="text" name="dns" value="{{.}}" list="dns-recents" pattern="^(\d{1,3}\.){3}\d{1,3}$"></label>{{end}}
+<datalist id="dns-recents">{{range .DNSRecents}}<option value="{{.}}">{{end}}</datalist></fieldset>
+<div class="row plein"><button class="btn pri" type="submit">{{t "profiles.save"}}</button><a class="btn" href="{{.Retour}}">{{t "profiles.cancel"}}</a></div>
+</form>{{end}}{{end}}
+{{template "contenu" .}}
