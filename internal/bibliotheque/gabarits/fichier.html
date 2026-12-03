@@ -1,6 +1,6 @@
 {{define "contenu"}}{{$v := .Donnees}}{{$f := $v.Fichier}}{{$admin := estAdmin .Utilisateur}}
 <div style="font-size:14px;color:var(--muted)"><a href="/library" style="color:inherit">{{t "library.title"}}</a>{{range $v.Fil}} › <a href="/library?folder={{.ID}}" style="color:inherit">{{.Nom}}</a>{{end}}</div>
-<div class="hrow"><h3 style="overflow-wrap:anywhere">{{$f.Nom}}</h3>{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+<div class="hrow"><h3 style="overflow-wrap:anywhere">{{$f.Nom}}</h3>{{with $f.Copie}}<span class="badge">{{t "library.sources.copied_from" .}}</span>{{end}}{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
   <div class="right"><a class="btn pri" href="/library/files/{{$f.ID}}/download">{{t "library.download"}}</a></div></div>
 <div class="meta"><span>{{t "library.col.size"}} <b>{{taille $f.Taille}}</b></span><span>{{t "library.meta.added"}} <b>{{date $f.AjouteLe}}</b></span>{{with $f.AjoutePar}}<span>{{t "library.meta.by"}} <b>{{.}}</b></span>{{end}}</div>
 <div class="card"><h4>{{t "library.checksums"}}</h4>

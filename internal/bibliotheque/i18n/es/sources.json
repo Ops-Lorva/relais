@@ -2,5 +2,6 @@
   "library.sources.title": "Fuentes",
   "library.sources.read_only": "solo lectura",
   "library.sources.copy": "Copiar a mi biblioteca",
+  "library.sources.copied_from": "copiado de {0}",
   "library.audit.copied": "Copia el archivo"
 }

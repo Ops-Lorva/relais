@@ -2,5 +2,6 @@
   "library.sources.title": "Sources",
   "library.sources.read_only": "read-only",
   "library.sources.copy": "Copy to my library",
+  "library.sources.copied_from": "copied from {0}",
   "library.audit.copied": "Copies the file"
 }

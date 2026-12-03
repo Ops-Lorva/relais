@@ -675,6 +675,9 @@ func TestCopieFichierDansDossier(t *testing.T) {
 		notes != "À adapter avant envoi." || s512 != hex.EncodeToString(h[:]) || elementID != element {
 		t.Errorf("copie : %q %d %q %q %q %d", nom, dossierID, typ, compat, notes, elementID)
 	}
+	if b := servir(mux, httptest.NewRequest("GET", "/library/files/"+strconv.FormatInt(id, 10), nil), technicien).Body.String(); !strings.Contains(b, "copié de Atelier") {
+		t.Errorf("badge de la source absent :\n%s", b)
+	}
 	w = servir(mux, httptest.NewRequest("GET", "/library/files/"+strconv.FormatInt(id, 10)+"/download", nil), technicien)
 	if w.Body.String() != configAcces {
 		t.Errorf("contenu copié : %q", w.Body.String())

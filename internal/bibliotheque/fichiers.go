@@ -55,6 +55,7 @@ type Fichier struct {
 	Chemin        string
 	AjoutePar     string
 	AjouteLe      int64
+	Copie         string // nom de la source d'où le fichier a été copié, ou ""
 }
 
 // TypeLibelle rend le type du fichier dans la langue donnée ; un type
@@ -162,9 +163,12 @@ func enregistrer(ctx context.Context, d *app.Deps, t *temporaire, dossierID int6
 func lireFichier(ctx context.Context, d *app.Deps, id int64) (*Fichier, error) {
 	f := &Fichier{}
 	err := d.DB.QueryRowContext(ctx, `SELECT f.id, f.dossier_id, f.nom, f.taille, f.sha512, f.md5, f.type, f.compatibilite, f.notes,
-			f.chemin, IFNULL(u.nom, ''), IFNULL(f.ajoute_le, 0)
-		FROM fichiers f LEFT JOIN utilisateurs u ON u.id = f.ajoute_par WHERE f.id = ?`, id).
-		Scan(&f.ID, &f.DossierID, &f.Nom, &f.Taille, &f.SHA512, &f.MD5, &f.Type, &f.Compatibilite, &f.Notes, &f.Chemin, &f.AjoutePar, &f.AjouteLe)
+			f.chemin, IFNULL(u.nom, ''), IFNULL(f.ajoute_le, 0), IFNULL(so.nom, '')
+		FROM fichiers f LEFT JOIN utilisateurs u ON u.id = f.ajoute_par
+		LEFT JOIN source_elements e ON e.id = f.source_element_id
+		LEFT JOIN sources so ON so.id = e.source_id
+		WHERE f.id = ?`, id).
+		Scan(&f.ID, &f.DossierID, &f.Nom, &f.Taille, &f.SHA512, &f.MD5, &f.Type, &f.Compatibilite, &f.Notes, &f.Chemin, &f.AjoutePar, &f.AjouteLe, &f.Copie)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errIntrouvable
 	}
