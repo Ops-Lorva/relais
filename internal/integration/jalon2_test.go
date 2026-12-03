@@ -290,7 +290,7 @@ func (b *boitierTunnel) lancer(t *testing.T) (arreter func()) {
 	f := agent.NouveauFournisseur(agent.Config{Racine: b.racine, DossierEtat: dossier, Vitesse: 9600, Tunnel: b.Tunnel, Fichiers: b.Fichiers}, &b.Etat)
 	ctx, annuler := context.WithCancel(context.Background())
 	var services sync.WaitGroup
-	services.Add(2)
+	services.Add(3)
 	go func() {
 		defer services.Done()
 		if err := agent.ServirTFTP(ctx, b.TFTP, b.Fichiers, filepath.Join(dossier, agent.DossierDepots)); err != nil {
@@ -310,7 +310,10 @@ func (b *boitierTunnel) lancer(t *testing.T) (arreter func()) {
 		default:
 		}
 	}
-	go f.Surveiller(ctx, changements)
+	go func() {
+		defer services.Done()
+		f.Surveiller(ctx, changements)
+	}()
 	c := &agentclient.Client{
 		URLAgent:    b.Etat.URLAgent,
 		Jeton:       b.Etat.Jeton,
@@ -352,7 +355,7 @@ func (b *boitierTunnel) lancer(t *testing.T) (arreter func()) {
 			select {
 			case <-arretes:
 			case <-time.After(delaiEtape):
-				t.Error("TFTP ou HTTP du boîtier ne s'arrêtent pas")
+				t.Error("TFTP, HTTP ou sonde du boîtier ne s'arrêtent pas")
 			}
 		})
 	}

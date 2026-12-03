@@ -250,7 +250,7 @@ func TestVitesseDetectee(t *testing.T) {
 	remplacerAttente(t)
 	f, maitre, etatDir := banc(t)
 	repondre(t, maitre)
-	f.sonder()
+	f.sonder(context.Background())
 	p := portDe(t, f.Etat(), "console1")
 	if !p.Repond || p.Vitesse != 9600 || !p.VitesseAuto {
 		t.Fatalf("port %+v", p)
@@ -270,7 +270,7 @@ func TestVitesseDetectee(t *testing.T) {
 		t.Fatalf("vitesse gardée non remontée : %+v", p)
 	}
 	repondre(t, maitre2)
-	f2.sonder()
+	f2.sonder(context.Background())
 	if p := portDe(t, f2.Etat(), "console1"); !p.Repond || p.Vitesse != 115200 {
 		t.Fatalf("port %+v", p)
 	}
@@ -289,7 +289,7 @@ func TestVitesseDetectee(t *testing.T) {
 func TestVitesseInconnue(t *testing.T) {
 	remplacerAttente(t)
 	f, _, _ := banc(t)
-	f.sonder()
+	f.sonder(context.Background())
 	if p := portDe(t, f.Etat(), "console1"); p.Repond || p.Vitesse != 9600 || p.VitesseAuto {
 		t.Fatalf("port %+v", p)
 	}
@@ -299,4 +299,28 @@ func remplacerAttente(t *testing.T) {
 	avant := attenteVitesse
 	attenteVitesse = 50 * time.Millisecond
 	t.Cleanup(func() { attenteVitesse = avant })
+}
+
+// TestSondeArreteeParContexte : contexte annulé pendant la sonde, Surveiller
+// rend la main sans attendre la fin de l'écoute et sans garder la vitesse
+// trouvée : rien n'est plus écrit dans le dossier d'état après l'arrêt.
+func TestSondeArreteeParContexte(t *testing.T) {
+	avant := attenteVitesse
+	attenteVitesse = 10 * time.Second
+	t.Cleanup(func() { attenteVitesse = avant })
+	f, maitre, etatDir := banc(t)
+	repondre(t, maitre)
+	ctx, annuler := context.WithCancel(context.Background())
+	defer annuler()
+	time.AfterFunc(100*time.Millisecond, annuler)
+	fini := make(chan struct{})
+	go func() { f.Surveiller(ctx, make(chan struct{}, 1)); close(fini) }()
+	select {
+	case <-fini:
+	case <-time.After(attenteVitesse / 2):
+		t.Fatal("Surveiller attend la fin de l'écoute après l'annulation")
+	}
+	if _, err := os.Stat(filepath.Join(etatDir, FichierVitesses)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("vitesses.json écrit après l'annulation : %v", err)
+	}
 }

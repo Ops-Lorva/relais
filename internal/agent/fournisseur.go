@@ -360,7 +360,8 @@ func (fp *fluxPort) Taille(cols, lignes int) error { return fp.s.Taille(cols, li
 func (fp *fluxPort) Break() error                  { return fp.s.Break() }
 
 // Surveiller redétecte les ports toutes les 5 s et sonde les ports libres
-// toutes les 30 s, en signalant chaque changement sur changements.
+// toutes les 30 s, en signalant chaque changement sur changements. Rien
+// n'est plus écrit (vitesses.json) une fois ctx fini.
 func (f *Fournisseur) Surveiller(ctx context.Context, changements chan<- struct{}) {
 	f.mu.Lock()
 	f.changements = changements
@@ -369,7 +370,7 @@ func (f *Fournisseur) Surveiller(ctx context.Context, changements chan<- struct{
 	defer detect.Stop()
 	sonde := time.NewTicker(periodeSonde)
 	defer sonde.Stop()
-	if f.sonder() {
+	if f.sonder(ctx) {
 		f.signaler()
 	}
 	for {
@@ -378,21 +379,34 @@ func (f *Fournisseur) Surveiller(ctx context.Context, changements chan<- struct{
 			return
 		case <-detect.C:
 			if f.detecter() {
-				f.sonder()
+				f.sonder(ctx)
 				f.signaler()
 			}
 		case <-sonde.C:
-			if f.sonder() {
+			if f.sonder(ctx) {
 				f.signaler()
 			}
 		}
 	}
 }
 
+// serieSondee est un port ouvert par la sonde, fermé dès la fin de son
+// contexte.
+type serieSondee struct {
+	*Serie
+	arret func() bool
+}
+
+func (s serieSondee) Close() error {
+	s.arret()
+	return s.Serie.Close()
+}
+
 // sonder cherche la vitesse de chaque port présent et libre (TrouverVitesse,
 // la vitesse gardée d'abord) et garde celle trouvée ; rend vrai si une
-// réponse ou une vitesse a changé.
-func (f *Fournisseur) sonder() bool {
+// réponse ou une vitesse a changé. La fin de ctx arrête la recherche, et
+// une vitesse trouvée après n'est pas gardée.
+func (f *Fournisseur) sonder(ctx context.Context) bool {
 	f.mu.Lock()
 	ids := make([]string, 0, len(f.ports))
 	for id := range f.ports {
@@ -413,19 +427,30 @@ func (f *Fournisseur) sonder() bool {
 
 		ouvrir := func(v int) (io.ReadWriteCloser, error) {
 			s, err := OuvrirSerie(chemin, v)
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				log.Printf("sonde de %s : %v", id, err)
+			if err != nil {
+				if !errors.Is(err, os.ErrNotExist) {
+					log.Printf("sonde de %s : %v", id, err)
+				}
+				return nil, err
 			}
-			return s, err
+			// L'arrêt ferme le port : l'écoute en cours rend la main.
+			return serieSondee{s, context.AfterFunc(ctx, func() { s.Close() })}, nil
 		}
-		// Une console ouverte entre-temps arrête la recherche.
+		// Une console ouverte entre-temps, ou l'arrêt, arrête la recherche.
 		libre := func() bool {
+			if ctx.Err() != nil {
+				return false
+			}
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			return p.present && !p.ouvert
 		}
 		connue := f.vitesses.Vitesse(cle)
 		vitesse, repond := TrouverVitesse(ouvrir, libre, connue)
+		if ctx.Err() != nil {
+			p.verrou.Unlock()
+			return change
+		}
 		if repond && vitesse != connue {
 			if err := f.vitesses.Garder(cle, vitesse); err != nil {
 				log.Printf("vitesse de %s : %v", id, err)

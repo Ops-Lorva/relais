@@ -299,7 +299,11 @@ func (b *boitierJ3) connecter(t *testing.T, ctx context.Context, e agentclient.E
 	}
 	f := b.nouveauFournisseur(&e, dossier)
 	changements := make(chan struct{}, 1)
-	go f.Surveiller(ctx, changements)
+	surveille := make(chan struct{})
+	go func() { defer close(surveille); f.Surveiller(ctx, changements) }()
+	// La sonde s'arrête avant que connecter ne rende la main : rien
+	// n'écrit plus dans le dossier après l'arrêt du boîtier.
+	defer func() { fin(); <-surveille }()
 	c := &agentclient.Client{
 		URLAgent:    e.URLAgent,
 		Jeton:       e.Jeton,

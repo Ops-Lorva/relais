@@ -64,7 +64,8 @@ func lancerAgent(t *testing.T, urlHub, code string) *agentTest {
 	f := agent.NouveauFournisseur(agent.Config{Racine: racine, DossierEtat: a.Dossier, Vitesse: 9600}, etat)
 	ctx, annuler := context.WithCancel(context.Background())
 	changements := make(chan struct{}, 1)
-	go f.Surveiller(ctx, changements)
+	surveille := make(chan struct{})
+	go func() { defer close(surveille); f.Surveiller(ctx, changements) }()
 	c := &agentclient.Client{
 		URLAgent:    rep.URLAgent,
 		Jeton:       rep.JetonAgent,
@@ -83,6 +84,8 @@ func lancerAgent(t *testing.T, urlHub, code string) *agentTest {
 	}
 	fini := make(chan error, 1)
 	go func() { fini <- c.Executer(ctx) }()
+	// Enregistré après les t.TempDir : l'agent est arrêté, sonde comprise,
+	// avant que ses dossiers ne soient supprimés.
 	t.Cleanup(func() {
 		annuler()
 		select {
@@ -92,6 +95,11 @@ func lancerAgent(t *testing.T, urlHub, code string) *agentTest {
 			}
 		case <-time.After(echeance(t)):
 			t.Error("l'agent ne s'arrête pas")
+		}
+		select {
+		case <-surveille:
+		case <-time.After(echeance(t)):
+			t.Error("la surveillance des ports ne s'arrête pas")
 		}
 	})
 	return a
