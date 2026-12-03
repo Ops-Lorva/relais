@@ -27,6 +27,12 @@ const (
 	etatDeconnecte   = 30
 )
 
+// PrioriteAuto est la priorité de montage automatique des connexions
+// relais-*, la plus haute de NetworkManager : au démarrage, le profil
+// confirmé passe devant une connexion étrangère (installateur) restée
+// automatique sur la même interface, sans qu'on touche à celle-ci.
+const PrioriteAuto = "999"
+
 func horsPrefixe(nom string) bool { return !strings.HasPrefix(nom, Prefixe) }
 
 func (n *nmcli) Connexions(ctx context.Context) ([]Connexion, error) {
@@ -190,7 +196,11 @@ func (n *nmcli) Automatique(ctx context.Context, nom string, auto bool) error {
 	if horsPrefixe(nom) {
 		return ErrHorsPrefixe
 	}
-	_, err := n.x.Lancer(ctx, "nmcli", "connection", "modify", nom, "connection.autoconnect", oui(auto))
+	a := []string{"connection", "modify", nom, "connection.autoconnect", oui(auto)}
+	if auto {
+		a = append(a, "connection.autoconnect-priority", PrioriteAuto)
+	}
+	_, err := n.x.Lancer(ctx, "nmcli", a...)
 	return err
 }
 
@@ -277,7 +287,7 @@ func argumentsPoser(s Spec, existe bool) []string {
 	if s.Type == "vlan" {
 		a = append(a, "vlan.parent", s.Parent, "vlan.id", strconv.Itoa(s.VLAN))
 	}
-	a = append(a, "connection.autoconnect", oui(s.Auto))
+	a = append(a, "connection.autoconnect", oui(s.Auto), "connection.autoconnect-priority", PrioriteAuto)
 	if s.Type == "wifi-ap" {
 		a = append(a, "wifi.mode", "ap", "wifi.ssid", s.SSID, "wifi.band", "bg")
 	}

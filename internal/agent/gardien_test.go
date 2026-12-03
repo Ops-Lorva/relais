@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -137,9 +139,13 @@ func (f *fauxNM) Desactiver(_ context.Context, nom string) error {
 func (f *fauxNM) Automatique(_ context.Context, nom string, auto bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if _, ok := f.specs[nom]; !ok {
+		return errors.New("connexion inconnue " + nom)
+	}
 	s := f.specs[nom]
 	s.Auto = auto
 	f.specs[nom] = s
+	f.journal = append(f.journal, fmt.Sprintf("automatique %s %v", nom, auto))
 	return nil
 }
 
@@ -394,6 +400,37 @@ func TestRetourVersConnexionEtrangere(t *testing.T) {
 // TestRetourSansConnexionPrecedente : rien ne tenait eth0 avant l'essai
 // (une connexion étrangère sur eth1 ne compte pas) : le retour passe par
 // le repli DHCP.
+// TestConfirmationSurConnexionEtrangere : le profil confirmé monte au
+// démarrage (priorité relais-*, voir nm.PrioriteAuto) ; la connexion
+// étrangère d'eth0 n'est jamais touchée, ni coupée en automatique.
+func TestConfirmationSurConnexionEtrangere(t *testing.T) {
+	b := nouveauBancProfils(t)
+	b.nm.etrangere("galleria-static", "uuid-eth0", "eth0")
+	b.nm.joignables["198.51.100.1"] = true
+	b.recevoir(agentproto.Profils{Version: 1, Liste: []agentproto.Profil{
+		profilFixe("site", "198.51.100.10/24", "198.51.100.1"),
+	}})
+	if err := b.p.Activer("site", ""); err != nil {
+		t.Fatal(err)
+	}
+	b.h.avancer(5 * time.Second)
+	b.verifier()
+	if e := b.etat(); e.Etat != "actif" {
+		t.Fatalf("%+v", e)
+	}
+	if !b.nm.auto("relais-site-eth0") {
+		t.Fatal("profil confirmé non monté au démarrage")
+	}
+	for _, l := range b.nm.journal {
+		if strings.Contains(l, "galleria-static") || strings.Contains(l, "uuid-eth0") {
+			t.Fatalf("connexion étrangère touchée : %v", b.nm.journal)
+		}
+		if strings.HasPrefix(l, "automatique ") && !strings.HasPrefix(l, "automatique "+nm.Prefixe) {
+			t.Fatalf("montage automatique hors relais-* : %v", b.nm.journal)
+		}
+	}
+}
+
 func TestRetourSansConnexionPrecedente(t *testing.T) {
 	b := nouveauBancProfils(t)
 	b.nm.etrangere("admin-eth1", "uuid-eth1", "eth1")

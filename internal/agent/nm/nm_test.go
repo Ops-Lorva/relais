@@ -260,7 +260,9 @@ func TestAutomatique(t *testing.T) {
 	if err := n.Automatique(context.Background(), "Wired connection 1", false); !errors.Is(err, ErrHorsPrefixe) {
 		t.Fatal(err)
 	}
-	attendu := `"nmcli" "connection" "modify" "relais-a-eth0" "connection.autoconnect" "yes"` + "\n" +
+	// Monté au démarrage, un profil relais-* passe devant une connexion
+	// étrangère (installateur) restée automatique sur la même interface.
+	attendu := `"nmcli" "connection" "modify" "relais-a-eth0" "connection.autoconnect" "yes" "connection.autoconnect-priority" "999"` + "\n" +
 		`"nmcli" "connection" "modify" "relais-a-eth0" "connection.autoconnect" "no"` + "\n"
 	if got := x.lignes(); got != attendu {
 		t.Fatal(got)
