@@ -336,6 +336,9 @@ func TestInscriptionForcee(t *testing.T) {
 	if w.Code != http.StatusOK || len(reCode.FindAllString(w.Body.String(), -1)) != 10 {
 		t.Fatalf("codes de secours après l'inscription : %d\n%s", w.Code, w.Body.String())
 	}
+	if !strings.Contains(w.Body.String(), `href="/devices"`) {
+		t.Fatalf("lien après les codes, hors installation :\n%s", w.Body.String())
+	}
 	if e, f := etatSession(t, d, c); e != "ok" || f != "totp" {
 		t.Fatalf("état %q facteur %q", e, f)
 	}

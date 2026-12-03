@@ -187,8 +187,23 @@ func (c *controle) afficherCodes(w http.ResponseWriter, r *http.Request, facteur
 		erreurInterne(w, r, err)
 		return
 	}
+	// Pendant l'installation, « Continuer » mène à l'étape suivante.
+	suite, err := cibleInstallation(ctx, c.d, u, "/devices")
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if suite == "" {
+		suite = "/devices"
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	ui.Afficher(w, r, gabarits, "codes", ui.Page{Titre: i18n.TC(ctx, "security.codes.title"), Nu: true, Donnees: codes})
+	ui.Afficher(w, r, gabarits, "codes", ui.Page{Titre: i18n.TC(ctx, "security.codes.title"), Nu: true, Donnees: vueCodes{Codes: codes, Suite: suite}})
+}
+
+// vueCodes est la donnée de codes.html.
+type vueCodes struct {
+	Codes []string
+	Suite string // page où mène « Continuer »
 }
 
 // regenererCodes sert POST /profile/security/recovery-codes : élévation

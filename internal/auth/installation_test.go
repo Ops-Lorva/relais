@@ -91,7 +91,7 @@ func installerAdmin(t *testing.T, d *app.Deps, h http.Handler) (*http.Cookie, st
 	w = requete(h, "GET", "/setup/network", nil, c)
 	lieu(t, "réseau avant la 2FA", w, http.StatusSeeOther, "/profile/security")
 	w, secret := inscrireTOTP(t, h, c, "")
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `href="/devices"`) {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `href="/setup/network"`) {
 		t.Fatalf("codes de secours : %d", w.Code)
 	}
 	return c, secret
