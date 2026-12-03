@@ -1,13 +1,20 @@
 package utilisateurs
 
 import (
+	"context"
 	"database/sql"
 	"errors"
+	"net"
 	"net/http"
+	"net/url"
 	"slices"
+	"strings"
+
+	"golang.org/x/crypto/ssh"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/bastion"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/techniciens"
@@ -19,9 +26,43 @@ type vueProfil struct {
 	Cles        []Cle
 	Langues     []choixLangue
 	Ko          bool
-	Identifiant string // identifiant court du boîtier
-	PINLe       int64  // 0 : PIN non défini
-	PINTire     string // PIN tout juste tiré, affiché cette seule fois
+	Identifiant string     // identifiant court du boîtier
+	PINLe       int64      // 0 : PIN non défini
+	PINTire     string     // PIN tout juste tiré, affiché cette seule fois
+	Rebond      *vueRebond // nil : rebond SSH désactivé
+}
+
+// vueRebond donne de quoi rebondir en SSH par le hub.
+type vueRebond struct {
+	Empreinte  string // de la clé d'hôte, SHA256:…
+	KnownHosts string // ligne known_hosts ; vide sans RELAIS_PUBLIC_URL
+	Hote, Port string
+}
+
+// rebondSSH rend la vue du rebond SSH, nil s'il est désactivé.
+func rebondSSH(ctx context.Context, d *app.Deps) (*vueRebond, error) {
+	if d.Cfg.SSHListen == "" {
+		return nil, nil
+	}
+	pub, err := bastion.CleHote(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	v := &vueRebond{Empreinte: ssh.FingerprintSHA256(pub)}
+	if _, port, err := net.SplitHostPort(d.Cfg.SSHListen); err == nil {
+		v.Port = port
+	}
+	if u, err := url.Parse(d.Cfg.URLPublique); err == nil {
+		v.Hote = u.Hostname()
+	}
+	if v.Hote != "" && v.Port != "" {
+		hote := v.Hote
+		if v.Port != "22" {
+			hote = "[" + v.Hote + "]:" + v.Port
+		}
+		v.KnownHosts = hote + " " + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))
+	}
+	return v, nil
 }
 
 // choixLangue est une langue de la liste, nommée dans sa propre langue.
@@ -55,13 +96,18 @@ func afficherProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code in
 		erreurInterne(w, r, err)
 		return
 	}
+	rebond, err := rebondSSH(r.Context(), d)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
 	courante := i18n.LangueDe(r.Context())
 	var langues []choixLangue
 	for _, l := range i18n.Langues {
 		langues = append(langues, choixLangue{Code: l, Nom: i18n.T(l, "profile.language.name"), Choisie: l == courante})
 	}
 	ui.Afficher(w, r, gabarits, "profil", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "profile.title"), Nav: "profil", Message: message,
-		Donnees: vueProfil{Nom: u.Nom, Cles: cles, Langues: langues, Ko: ko, Identifiant: identifiant, PINLe: pinLe.Int64, PINTire: pinTire}})
+		Donnees: vueProfil{Nom: u.Nom, Cles: cles, Langues: langues, Ko: ko, Identifiant: identifiant, PINLe: pinLe.Int64, PINTire: pinTire, Rebond: rebond}})
 }
 
 func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {

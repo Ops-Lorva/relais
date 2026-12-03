@@ -1,0 +1,8 @@
+{
+  "profile.ssh.title": "Rebond SSH",
+  "profile.ssh.fingerprint": "Empreinte de la clé du hub :",
+  "profile.ssh.known_hosts": "Ligne à ajouter à ~/.ssh/known_hosts :",
+  "profile.ssh.config": "Exemple pour ~/.ssh/config :",
+  "profile.ssh.box_pattern": "nom-du-boitier",
+  "profile.ssh.usage": "Ou, sans configuration :"
+}

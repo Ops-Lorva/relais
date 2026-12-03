@@ -18,6 +18,21 @@
       <div class="row"><button class="btn pri" type="submit">{{t "profile.keys.add"}}</button></div>
     </form>
   </div>
+  {{with $v.Rebond}}<div class="card"><h4>{{t "profile.ssh.title"}}</h4>
+    <p>{{t "profile.ssh.fingerprint"}} <span class="mono">{{.Empreinte}}</span></p>
+    {{if .KnownHosts}}<p>{{t "profile.ssh.known_hosts"}}</p>
+    <pre class="code">{{.KnownHosts}}</pre>
+    <p>{{t "profile.ssh.config"}}</p>
+    <pre class="code">Host relais-hub
+    HostName {{.Hote}}
+    Port {{.Port}}
+    User {{$v.Identifiant}}
+
+Host {{t "profile.ssh.box_pattern"}}
+    ProxyJump relais-hub
+    User tech</pre>
+    <p>{{t "profile.ssh.usage"}} <span class="mono">ssh -J {{$v.Identifiant}}@{{.Hote}}{{if ne .Port "22"}}:{{.Port}}{{end}} tech@{{t "profile.ssh.box_pattern"}}</span></p>{{end}}
+  </div>{{end}}
   <div class="stack">
     <div class="card"><h4>{{t "profile.pin.title"}}</h4>
       {{with $v.PINTire}}<div class="stack"><div class="code" data-pin>{{.}}</div><p style="color:var(--muted)">{{t "profile.pin.once"}}</p></div>{{end}}

@@ -1,0 +1,10 @@
+{
+  "journal.ssh_jump": "Jumps over SSH to the box through the hub",
+  "journal.ssh_jump_end": "Ends an SSH jump to the box",
+  "bastion.refus.compte": "account or key refused",
+  "bastion.refus.type": "only jumping to a box is allowed (ssh -J)",
+  "bastion.refus.cible": "target refused: a box name and port 22 only",
+  "bastion.refus.hors_ligne": "box offline",
+  "bastion.refus.trop": "too many open jumps",
+  "bastion.refus.ouverture": "the box could not reach its sshd"
+}

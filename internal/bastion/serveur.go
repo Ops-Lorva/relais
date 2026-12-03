@@ -1,0 +1,212 @@
+package bastion
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/Ops-Lorva/relais/internal/acces"
+	"github.com/Ops-Lorva/relais/internal/app"
+)
+
+const (
+	// maxRebonds borne les rebonds ouverts en même temps par un utilisateur.
+	maxRebonds = 10
+	// delaiPoignee borne la poignée de main et l'authentification.
+	delaiPoignee = 30 * time.Second
+	// intervalleVeille espace les keepalive ; veillesManquees sans réponse
+	// ferment la connexion.
+	intervalleVeille = 30 * time.Second
+	veillesManquees  = 3
+)
+
+// Serveur est le serveur SSH du rebond.
+type Serveur struct {
+	d      *app.Deps
+	cle    ssh.Signer
+	config *ssh.ServerConfig
+	limite limiteur
+
+	mu      sync.Mutex
+	rebonds map[*rebond]struct{}
+}
+
+var _ acces.Fermeur = (*Serveur)(nil)
+
+// NouveauServeur prépare le serveur : clé d'hôte lue en base, tirée au
+// premier démarrage.
+func NouveauServeur(ctx context.Context, d *app.Deps) (*Serveur, error) {
+	cle, err := chargerCleHote(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	s := &Serveur{d: d, cle: cle, rebonds: map[*rebond]struct{}{}}
+	s.config = &ssh.ServerConfig{
+		PublicKeyCallback: s.authentifier,
+		MaxAuthTries:      6,
+		ServerVersion:     "SSH-2.0-Relais",
+	}
+	s.config.AddHostKey(cle)
+	return s, nil
+}
+
+// CleHote rend la clé publique d'hôte du serveur.
+func (s *Serveur) CleHote() ssh.PublicKey { return s.cle.PublicKey() }
+
+// Servir accepte les connexions de ln jusqu'à la fin de ctx, qui ferme
+// ln et tous les rebonds.
+func (s *Serveur) Servir(ctx context.Context, ln net.Listener) error {
+	go func() {
+		<-ctx.Done()
+		ln.Close()
+		s.fermer(func(*rebond) bool { return true }, raisonArret)
+	}()
+	for {
+		nc, err := ln.Accept()
+		if err != nil {
+			if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
+				return nil
+			}
+			log.Printf("bastion: accept : %v", err)
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
+		go s.connexion(ctx, nc)
+	}
+}
+
+// connexion mène une connexion SSH : authentification, keepalive, canaux.
+func (s *Serveur) connexion(ctx context.Context, nc net.Conn) {
+	if s.limite.bloque(cleAdresse(nc.RemoteAddr()), time.Now()) {
+		nc.Close()
+		return
+	}
+	nc.SetDeadline(time.Now().Add(delaiPoignee))
+	sc, canaux, requetes, err := ssh.NewServerConn(nc, s.config)
+	if err != nil {
+		nc.Close()
+		return
+	}
+	nc.SetDeadline(time.Time{})
+	ctx, annuler := context.WithCancel(ctx)
+	defer annuler()
+	go func() {
+		<-ctx.Done()
+		sc.Close()
+	}()
+	// Aucune requête globale n'est servie : tcpip-forward est refusé.
+	go ssh.DiscardRequests(requetes)
+	go s.veiller(ctx, sc)
+
+	id, _ := strconv.ParseInt(sc.Permissions.Extensions[extUtilisateur], 10, 64)
+	empreinte := sc.Permissions.Extensions[extEmpreinte]
+	for nch := range canaux {
+		go s.canal(ctx, sc, id, empreinte, nch)
+	}
+}
+
+// veiller envoie un keepalive par intervalle et ferme la connexion après
+// veillesManquees intervalles sans réponse.
+func (s *Serveur) veiller(ctx context.Context, sc *ssh.ServerConn) {
+	var derniere atomic.Int64
+	derniere.Store(time.Now().UnixNano())
+	go func() {
+		for {
+			if _, _, err := sc.SendRequest("keepalive@openssh.com", true, nil); err != nil {
+				return
+			}
+			derniere.Store(time.Now().UnixNano())
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(intervalleVeille):
+			}
+		}
+	}()
+	t := time.NewTicker(intervalleVeille)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if time.Since(time.Unix(0, derniere.Load())) > veillesManquees*intervalleVeille {
+				s.fermer(func(r *rebond) bool { return r.sc == sc }, raisonInactivite)
+				sc.Close()
+				return
+			}
+		}
+	}
+}
+
+// FermerUtilisateur ferme les rebonds de l'utilisateur vers les boîtiers
+// que garder refuse (acces.Fermeur).
+func (s *Serveur) FermerUtilisateur(utilisateurID int64, garder func(boitierID int64) bool) int {
+	return s.fermer(func(r *rebond) bool { return r.utilisateurID == utilisateurID && !garder(r.boitierID) }, raisonAcces)
+}
+
+// FermerCle ferme les rebonds ouverts par l'utilisateur avec la clé
+// d'empreinte donnée (SHA256:…).
+func (s *Serveur) FermerCle(utilisateurID int64, empreinte string) int {
+	return s.fermer(func(r *rebond) bool { return r.utilisateurID == utilisateurID && r.empreinte == empreinte }, raisonCle)
+}
+
+// fermer ferme les rebonds retenus par choisir et rend leur nombre.
+func (s *Serveur) fermer(choisir func(*rebond) bool, raison string) int {
+	s.mu.Lock()
+	var choisis []*rebond
+	for r := range s.rebonds {
+		if choisir(r) {
+			choisis = append(choisis, r)
+		}
+	}
+	s.mu.Unlock()
+	n := 0
+	for _, r := range choisis {
+		if r.fermer(raison) {
+			n++
+		}
+	}
+	return n
+}
+
+// reserver inscrit r s'il reste une place à son utilisateur.
+func (s *Serveur) reserver(r *rebond) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.nombreVerrou(r.utilisateurID) >= maxRebonds {
+		return false
+	}
+	s.rebonds[r] = struct{}{}
+	return true
+}
+
+func (s *Serveur) liberer(r *rebond) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.rebonds, r)
+}
+
+// nombre rend le nombre de rebonds de l'utilisateur.
+func (s *Serveur) nombre(utilisateurID int64) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.nombreVerrou(utilisateurID)
+}
+
+func (s *Serveur) nombreVerrou(utilisateurID int64) int {
+	n := 0
+	for r := range s.rebonds {
+		if r.utilisateurID == utilisateurID {
+			n++
+		}
+	}
+	return n
+}

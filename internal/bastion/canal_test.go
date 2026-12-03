@@ -1,0 +1,90 @@
+package bastion
+
+import (
+	"bufio"
+	"database/sql"
+	"io"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/Ops-Lorva/relais/internal/evenements"
+)
+
+// TestJournalRebond : un rebond est tenu dans rebonds_ssh (clé, adresse,
+// volume, raison de fin), écrit au journal à l'ouverture et à la
+// fermeture, et publie terminal.ouvert.
+func TestJournalRebond(t *testing.T) {
+	b := nouveauBanc(t)
+	recus := make(chan evenements.Evenement, 8)
+	b.d.Evenements.Abonner(func(e evenements.Evenement) { recus <- e })
+
+	c, err := b.client(t, "lea", b.lea).Dial("tcp", "relais-01:22")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lireBanniere(t, c)
+	select {
+	case e := <-recus:
+		if e.Type != evenements.TerminalOuvert || e.BoitierID == nil || *e.BoitierID != 1 || e.ActeurID == nil || *e.ActeurID != 1 || e.Detail["type"] != "ssh" {
+			t.Fatalf("événement %+v", e)
+		}
+	case <-time.After(echeance(t)):
+		t.Fatal("terminal.ouvert non publié")
+	}
+	var ouverts int
+	b.d.DB.QueryRow(`SELECT COUNT(*) FROM rebonds_ssh WHERE fin IS NULL`).Scan(&ouverts)
+	if ouverts != 1 {
+		t.Fatalf("%d rebonds ouverts en base", ouverts)
+	}
+
+	if _, err := io.WriteString(c, "bonjour\n"); err != nil {
+		t.Fatal(err)
+	}
+	c.SetReadDeadline(time.Now().Add(echeance(t)))
+	if l, err := bufio.NewReader(c).ReadString('\n'); err != nil || l != "bonjour\n" {
+		t.Fatalf("écho %q %v", l, err)
+	}
+	c.Close()
+
+	var (
+		utilisateur, boitier, entree, sortie int64
+		empreinte, adresse                   string
+		fin                                  sql.NullInt64
+		raison                               sql.NullString
+	)
+	attendreQue(t, func() bool {
+		err := b.d.DB.QueryRow(`SELECT utilisateur_id, boitier_id, empreinte, adresse, fin, octets_entree, octets_sortie, raison_fin FROM rebonds_ssh`).
+			Scan(&utilisateur, &boitier, &empreinte, &adresse, &fin, &entree, &sortie, &raison)
+		return err == nil && fin.Valid
+	})
+	if utilisateur != 1 || boitier != 1 || empreinte != ssh.FingerprintSHA256(b.lea.PublicKey()) || adresse != "127.0.0.1" {
+		t.Fatalf("rebond %d %d %q %q", utilisateur, boitier, empreinte, adresse)
+	}
+	if entree != int64(len("bonjour\n")) || sortie != int64(len(banniere+"\r\n"+"bonjour\n")) {
+		t.Fatalf("volume entrée %d, sortie %d", entree, sortie)
+	}
+	if raison.String != raisonFin {
+		t.Fatalf("raison %q", raison.String)
+	}
+
+	rows, err := b.d.DB.Query(`SELECT action, acteur, detail FROM journal WHERE boitier_id = 1 AND action LIKE 'journal.ssh_jump%' ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var lignes []string
+	for rows.Next() {
+		var action, acteur, detail string
+		rows.Scan(&action, &acteur, &detail)
+		if acteur != "Léa" {
+			t.Fatalf("acteur %q", acteur)
+		}
+		lignes = append(lignes, action+" "+detail)
+	}
+	if len(lignes) != 2 || !strings.HasPrefix(lignes[0], "journal.ssh_jump 127.0.0.1") || !strings.HasPrefix(lignes[1], "journal.ssh_jump_end ") {
+		t.Fatalf("journal %q", lignes)
+	}
+}
