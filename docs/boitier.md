@@ -1,0 +1,185 @@
+# Le boîtier sur le terrain
+
+Guide du technicien, à partir de l'agent 0.3.0. Installation : [`agent-installation.md`](agent-installation.md).
+
+Le boîtier se joint de trois façons :
+
+| Par | Comment | Pour qui |
+|---|---|---|
+| Wi‑Fi de gestion | page web `http://10.42.0.1`, SSH `tech@10.42.0.1` | le client (mode client) et les techniciens |
+| Réseau client (eth0) | page web `https://<adresse du boîtier>`, SSH | les techniciens seulement |
+| Hub | console et fichiers depuis le navigateur | les techniciens du site |
+
+## Wi‑Fi de gestion
+
+Le boîtier tient un point d'accès WPA2 sur `wlan0`. Il est à l'adresse `10.42.0.1` et donne une adresse aux clients par DHCP (`10.42.0.0/24`).
+
+- **Avant rattachement au hub** : le Wi‑Fi tiré par `install.sh` (`Relais-XXXX`), imprimé sur l'étiquette. Un technicien peut le changer depuis la page Réseau.
+- **Une fois rattaché** : le Wi‑Fi des réglages du hub, le même pour tout le parc. Il est alors en lecture seule sur le boîtier (page web, menu et API locale le refusent). Un administrateur en tire un nouveau mot de passe en un clic sur le hub (Réglages).
+
+Depuis le Wi‑Fi, tout le boîtier est joignable, mais rien n'est transféré vers le réseau client : un téléphone branché au Wi‑Fi ne voit que le boîtier.
+
+## Étiquette
+
+`install.sh` écrit `/root/relais-etiquette.pdf` : nom du boîtier, nom et mot de passe du Wi‑Fi, QR code pour s'y connecter, adresse `http://10.42.0.1` et empreinte SHA-256 du certificat de la page web (pour vérifier la connexion HTTPS sur eth0).
+
+Après le rattachement, ou quand le hub change le mot de passe du Wi‑Fi, en refaire une (en SSH, compte `tech`) :
+
+```sh
+sudo -u relais relais-agent etiquette --pdf - > etiquette.pdf
+```
+
+Options : `--format 62x100` (étiquette de 62 × 100 mm) ou `a4` (défaut, avec repères de coupe) ; `--langue fr`, `en` ou `es`. Le PDF porte le mot de passe du Wi‑Fi : ne pas le laisser traîner.
+
+## Page web locale
+
+Elle tient sur un téléphone. Le thème (clair, sombre, auto) et la langue se choisissent dans Réglages ; sinon, la langue du navigateur.
+
+**Sur le Wi‑Fi de gestion**, en HTTP (le WPA2 chiffre déjà) : `http://10.42.0.1`. Sans connexion, c'est le **mode client** :
+
+- quatre voyants : alimentation, réseau, hub, câble console par port ;
+- les profils réseau préparés par le hub, avec « Activer » (retour automatique à 90 s, voir plus bas) et « Confirmer » ;
+- Réglages, en lecture seule ;
+- Hub : état du lien, et, sur un boîtier non rattaché, le formulaire d'appairage (URL du hub et code).
+
+**Sur le réseau client (eth0)**, en HTTPS seulement (`http://` redirige vers `https://`), et seulement si le réglage « page web depuis le réseau client » est sur `technicien`. Le mode client n'y est pas servi : la page demande d'abord la connexion technicien. Le certificat est auto-signé : comparer l'empreinte que montre le navigateur à celle de l'étiquette avant de taper son PIN. Accès depuis une adresse privée uniquement.
+
+## Mode technicien
+
+Chaque technicien a un identifiant court et un PIN personnel, définis dans son profil sur le hub. Le boîtier reçoit la liste des techniciens qui ont accès à son site et vérifie le PIN sur place, même sans hub.
+
+**Sur la page web** : Connexion, choisir son nom, taper son PIN. Un identifiant inconnu et un mauvais PIN reçoivent le même refus ; après cinq échecs, l'identifiant est bloqué quelques minutes (compte à rebours affiché), puis le boîtier entier si les échecs continuent. La session dure 30 minutes après la dernière action et ne vaut que sur l'interface où elle a été ouverte.
+
+Pages du mode technicien :
+
+| Page | Contenu |
+|---|---|
+| Réseau | profil actif et son état, liste des profils, éditeur, activer et confirmer ; adresses ; voisins CDP/LLDP vus sur eth0 (switch, port, adresse de gestion, modèle) ; Wi‑Fi de gestion |
+| Console | terminal sur un port série, partagé (voir plus bas) |
+| Fichiers | dossier d'échange (envoi et téléchargement), dépôts TFTP et captures (téléchargement) |
+| Outils | capture, scan, ping, traceroute, DNS, avec la sortie en direct |
+| Hub | état du lien : tunnel, URL de secours, cause d'une panne |
+| Réglages | réglages du hub en lecture seule, thème, langue |
+
+Chaque entrée, sortie et refus du mode technicien est remonté au hub (gardé en file tant que le hub n'est pas joignable), au nom du technicien. Le PIN n'est jamais transmis.
+
+**En SSH**, depuis le shell : `sudo -u relais relais-agent technicien` (identifiant, puis PIN sans écho) inscrit l'entrée du technicien au journal du hub, à son nom. `--liste` affiche les techniciens reçus.
+
+## Menu SSH
+
+```sh
+ssh tech@10.42.0.1
+```
+
+Tous les techniciens se connectent avec le compte `tech`, par la clé SSH publique de leur profil sur le hub. Le hub distribue aux boîtiers les clés des utilisateurs actifs qui voient le site ; une clé retirée, ou un utilisateur désactivé ou retiré du site, perd l'accès en moins d'une minute quand le boîtier est en ligne. Hors ligne, les dernières clés reçues restent valables. Le mot de passe de `tech` (affiché par `install.sh`) ne sert que si le SSH par mot de passe est autorisé (réglage du hub, ou option d'installation avant rattachement). `tech` est administrateur par `sudo`, sans mot de passe.
+
+**L'identité SSH est anonyme.** Le boîtier ne peut pas savoir, de façon fiable, quelle clé a ouvert la session : la connexion est remontée au hub comme « tech (SSH) », avec l'adresse d'origine. Seul le mode technicien (identifiant et PIN) nomme la personne.
+
+La connexion arrive dans le menu : Réseau, Console, Fichiers, Capture, Scan, Hub, Shell. Flèches puis Entrée, ou le numéro.
+
+| Entrée | Contenu |
+|---|---|
+| Réseau | profil actif, adresses, passerelle, voisin ; activer ou confirmer un profil ; nouveau profil (choix par listes, adresses vérifiées) |
+| Console | choix du port, puis le terminal |
+| Fichiers | contenu des dossiers d'échange, dépôts et captures |
+| Capture, Scan | les outils de la page web |
+| Hub | état du lien ; appairage d'un boîtier non rattaché |
+| Shell | `bash` de `tech` |
+
+Le menu n'enferme jamais :
+
+- `q` quitte le menu et ferme la session ;
+- Shell ouvre `bash` ; `exit` ramène au menu ;
+- une commande passée à `ssh` est exécutée telle quelle, sans menu : `ssh tech@10.42.0.1 uptime`, `scp`, `sftp`, `rsync` ;
+- sans terminal, avec un terminal de moins de 40 × 12, ou si le service du boîtier ne répond pas, on arrive directement dans le shell ;
+- Ctrl-C ne tue pas le menu.
+
+La langue suit `LANG` du poste du technicien (français, anglais, espagnol), l'anglais sinon.
+
+## Profils réseau
+
+Un profil décrit le réseau du boîtier sur un site : pour chaque interface, DHCP, adresses fixes (plusieurs possibles) ou aucune adresse ; VLAN ; routes ; passerelle ; DNS ; MTU ; vitesse et duplex. Le boîtier en fait des connexions NetworkManager nommées `relais-…` et ne touche à aucune autre.
+
+Les profils se préparent sur le hub (modèles du site, profils propres au boîtier) ou sur le boîtier (page Réseau, menu). Un profil modifié sur le boîtier remonte au hub et devient un profil de ce boîtier ; les modèles du site ne sont jamais modifiés par un boîtier.
+
+**Retour automatique à 90 s.** Activer un profil note le précédent, puis essaie le nouveau. Si, dans les 90 s, il n'y a ni lien ni passerelle joignable (le lien seul pour un profil sans passerelle), le boîtier revient au profil précédent et le signale au hub. Selon d'où vient l'activation :
+
+- depuis le hub : le profil est confirmé quand le boîtier rejoint le hub par ce nouveau profil ;
+- depuis le boîtier (page web, menu) : « Confirmer » avant la fin des 90 s, sinon retour.
+
+Un essai interrompu par une coupure de courant compte comme un échec : au redémarrage, le boîtier revient au profil précédent.
+
+**Profil prévu.** Le hub peut choisir le profil à activer à l'arrivée sur le site. Au premier démarrage sans lien au hub, le boîtier l'essaie (avec le même retour), puis, s'il échoue, se met en DHCP sur eth0.
+
+## Console partagée
+
+Une console série s'ouvre depuis le hub, la page web locale ou le menu. Tous voient le même terminal ; une seule personne a le clavier. La première arrivée le prend ; les autres sont en lecture seule et peuvent le prendre (page web : « Prendre la main » ; menu : `~m`). Le Break est réservé à qui a le clavier.
+
+Dans le menu, en début de ligne : `~.` quitte la console, `~b` envoie un Break, `~m` prend la main, `~~` envoie un `~`.
+
+La vitesse de chaque console est détectée seule (9600, puis 115200, 19200, 38400, 57600 bauds) quand personne n'y est connecté, et gardée pour ce port.
+
+Une session ouverte sur le boîtier est enregistrée sur place, puis remontée au hub dès que le lien est là. Elle apparaît dans les sessions du boîtier, avec l'origine « boîtier » et l'identifiant du technicien (`tech` pour une session du menu SSH).
+
+## Outils
+
+Depuis la page Outils (et Capture, Scan dans le menu) :
+
+| Outil | Limites |
+|---|---|
+| Capture (`dumpcap`) | une à la fois ; interface au choix (hors tunnel), filtre au format tcpdump vérifié avant le lancement, 15 min et 200 Mio au plus ; refusée si la place libre tombe sous 10 % |
+| Scan (`nmap`) | un à la fois ; trois profils : découverte d'hôtes, ports courants, SSH et Telnet ; cible d'un /22 au plus, dans un réseau du boîtier |
+| Ping | 20 paquets au plus |
+| Traceroute | 20 sauts au plus |
+| DNS | serveur au choix parmi ceux du profil et ceux de secours du hub |
+
+Les cibles proposées viennent de la passerelle, des voisins CDP/LLDP et du dernier scan. Les captures se téléchargent depuis Fichiers (`/var/lib/relais/captures`). Chaque action est notée au journal du boîtier (`journalctl -u relais-agent`).
+
+## Fichiers
+
+| Dossier | Contenu |
+|---|---|
+| Échange | `/srv/relais/echange`, aussi `~tech/echange` : fichiers déposés par les techniciens (page web, `scp`), 2 Gio au plus chacun |
+| Dépôts | fichiers écrits par les équipements en TFTP (`copy running-config tftp://…`) |
+| Captures | captures du boîtier |
+
+```sh
+scp config.txt tech@10.42.0.1:echange/
+scp tech@10.42.0.1:echange/config.txt .
+```
+
+Un nom de fichier est réduit à `[A-Za-z0-9._-]`, et un fichier existant n'est jamais écrasé.
+
+Les fichiers de la bibliothèque du hub se préparent sur un boîtier pour une durée choisie. Le boîtier les vérifie (SHA-512 et MD5) puis les sert aux équipements, sur le réseau client :
+
+| Port | Protocole | Usage |
+|---|---|---|
+| 69/udp | TFTP | lecture des fichiers préparés ; écriture dans les dépôts (64 Mio au plus) |
+| 8069/tcp | HTTP | lecture seule, sans listing |
+
+Depuis la console de l'équipement (IOS, IOS-XE), avec l'adresse du boîtier sur le réseau de l'équipement :
+
+```
+copy http://192.0.2.3:8069/c9200.bin flash:
+copy tftp://192.0.2.3/startup.cfg flash:
+verify /md5 flash:c9200.bin
+```
+
+Comparer le MD5 à celui de la page du fichier sur le hub. Pour une image système, préférer HTTP : TFTP s'arrête à 65 535 blocs (32 Mio en blocs de 512 octets). Hors de la durée choisie, ou pour un nom inconnu, les deux répondent « introuvable ».
+
+## Boîtier révoqué
+
+Quand un administrateur révoque le boîtier sur le hub, le boîtier :
+
+- perd son tunnel et sa connexion au hub ;
+- renomme, sans rien supprimer, son identité (`agent.json`), la liste des techniciens, les clés SSH et les réglages reçus du hub en `<nom>.revoque-<date>` ;
+- revient aux réglages d'installation, dont le Wi‑Fi de gestion d'origine (celui de l'étiquette imprimée à l'installation) ;
+- repasse en « non rattaché » et attend un nouvel appairage.
+
+Sans liste de techniciens ni clés, le mode technicien et le SSH par clé ne fonctionnent plus ; le SSH par mot de passe reste possible si l'installation l'autorise. Le reste du boîtier (Wi‑Fi, mode client, profils, fichiers) continue en local.
+
+Pour le rattacher de nouveau, créer un code dans le hub, puis au choix : page web (Hub, sur le Wi‑Fi de gestion), menu SSH (Hub → Rattacher à un hub), ou en root :
+
+```sh
+sudo sh install.sh --reappairer --hub https://relais.example.com --code XXXX-XXXX
+```
