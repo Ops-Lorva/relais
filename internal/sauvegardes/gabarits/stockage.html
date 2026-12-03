@@ -1,0 +1,33 @@
+{{define "titre"}}{{t "backup.title"}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}<h3>{{t "settings.title"}}</h3>
+{{template "onglets-reglages" "storage"}}
+{{with .Message}}<span class="badge{{if $v.Ko}} ko{{end}}" style="align-self:flex-start">{{.}}</span>{{end}}
+<div class="cols even">
+  <form method="post" action="/settings/storage" class="card stack"><h4>{{t "backup.title"}}</h4>
+    <ul class="list">
+      <li>{{t "backup.interval"}}<span class="r"><select name="intervalle" aria-label="{{t "backup.interval"}}">{{range $v.Intervalles}}<option value="{{.Heures}}"{{if .Choisi}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></span></li>
+      <li>{{t "backup.keep"}}<span class="r"><input type="number" name="garder" value="{{$v.Garder}}" min="0" max="1000" aria-label="{{t "backup.keep"}}" style="width:6em"></span></li>
+      <li>{{t "backup.folder"}}<span class="r mono">{{$v.Dossier}}</span></li>
+      <li>{{t "backup.free"}}<span class="r">{{if ge $v.Libre 0}}{{taille $v.Libre}}{{else}}—{{end}}</span></li>
+      <li>{{t "backup.last"}}<span class="r">{{with $v.Derniere}}<i class="dot{{if .Ok}} ok{{end}}"></i> {{depuis .Quand}}{{if not .Ok}} · {{.Detail}}{{end}}{{else}}{{t "backup.never"}}{{end}}</span></li>
+    </ul>
+    <div class="row"><button class="btn pri" type="submit">{{t "backup.save"}}</button><button class="btn" type="submit" formaction="/settings/storage/backup" formnovalidate>{{t "backup.now"}}</button></div>
+  </form>
+  <div class="card stack"><h4>{{t "backup.sealed.title"}}</h4>
+    <ul class="list">
+      <li>{{t "backup.sealed.tools"}}</li>
+      <li>{{t "backup.key_absent"}}</li>
+    </ul>
+  </div>
+</div>
+<div class="tw"><table class="t">
+  <thead><tr><th>{{t "backup.col.name"}}</th><th>{{t "backup.col.date"}}</th><th>{{t "backup.col.size"}}</th><th>{{t "backup.col.version"}}</th><th></th></tr></thead>
+  <tbody>
+{{- range $v.Archives}}
+    <tr><td class="mono" style="overflow-wrap:anywhere">{{.Nom}}</td><td>{{date .CreeLe}}</td><td>{{taille .Taille}}</td><td class="mono">{{.VersionHub}}</td>
+      <td><div class="row"><a class="btn" href="/settings/storage/archives/{{.Nom}}">{{t "backup.download"}}</a>
+        <form method="post" action="/settings/storage/archives/{{.Nom}}/sealed" class="row"><input type="password" name="mot_de_passe" minlength="8" autocomplete="new-password" aria-label="{{t "backup.password"}}" placeholder="{{t "backup.password"}}" required><input type="password" name="confirmation" minlength="8" autocomplete="new-password" aria-label="{{t "backup.password_confirm"}}" placeholder="{{t "backup.password_confirm"}}" required><button class="btn" type="submit">{{t "backup.download_sealed"}}</button></form></div></td></tr>
+{{- else}}
+    <tr><td colspan="5">{{t "backup.none"}}</td></tr>
+{{- end}}
+  </tbody></table></div>{{end}}

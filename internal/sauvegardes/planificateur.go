@@ -1,0 +1,71 @@
+package sauvegardes
+
+import (
+	"context"
+	"errors"
+	"log"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/app"
+)
+
+// pas est l'intervalle des contrôles du planificateur : c'est l'intervalle
+// réglé qui décide, pas ce pas, pour qu'un changement de réglage prenne
+// effet sans redémarrage.
+var pas = time.Minute
+
+// reessai est l'attente après un échec avant de retenter, plafonnée à
+// l'intervalle réglé : un échec n'est pas notifié à chaque minute.
+const reessai = time.Hour
+
+// planificateur porte l'état des sauvegardes planifiées.
+type planificateur struct {
+	d       *app.Deps
+	echecLe time.Time
+}
+
+// Demarrer lance les sauvegardes planifiées, jusqu'à la fin de ctx.
+func Demarrer(ctx context.Context, d *app.Deps) {
+	p := &planificateur{d: d}
+	go func() {
+		t := time.NewTicker(pas)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case maintenant := <-t.C:
+				p.verifier(ctx, maintenant)
+			}
+		}
+	}()
+}
+
+// verifier sauvegarde si la dernière archive date de plus de l'intervalle
+// réglé, ou s'il n'y en a aucune. L'échéance se lit dans les archives,
+// jamais depuis le démarrage : un hub redémarré souvent sauvegarde quand
+// même.
+func (p *planificateur) verifier(ctx context.Context, maintenant time.Time) {
+	r, err := LireReglages(ctx, p.d)
+	if err != nil {
+		log.Printf("sauvegardes: réglages : %v", err)
+		return
+	}
+	if r.IntervalleH <= 0 {
+		return
+	}
+	intervalle := time.Duration(r.IntervalleH) * time.Hour
+	if !p.echecLe.IsZero() && maintenant.Sub(p.echecLe) < min(reessai, intervalle) {
+		return
+	}
+	l, err := Lister(p.d.Cfg.Sauvegardes)
+	if err == nil && len(l) > 0 && maintenant.Sub(l[0].CreeLe) < intervalle {
+		return
+	}
+	// Un échec est journalisé et notifié par Creer.
+	if _, err := Creer(ctx, p.d, Systeme); err != nil && !errors.Is(err, ErrEnCours) {
+		p.echecLe = maintenant
+		return
+	}
+	p.echecLe = time.Time{}
+}

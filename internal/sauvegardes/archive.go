@@ -94,7 +94,15 @@ func creer(ctx context.Context, d *app.Deps) (Archive, error) {
 	nom := nomArchive(app.Version, quand)
 	final := filepath.Join(dossier, nom)
 	if _, err := os.Lstat(final); err == nil {
-		return Archive{}, fmt.Errorf("%s existe déjà : deux sauvegardes dans la même seconde", nom)
+		// Deux sauvegardes dans la même seconde (le verrou est tenu) :
+		// la seconde prend la seconde suivante.
+		time.Sleep(time.Until(quand.Add(time.Second)))
+		quand = quand.Add(time.Second)
+		nom = nomArchive(app.Version, quand)
+		final = filepath.Join(dossier, nom)
+		if _, err := os.Lstat(final); err == nil {
+			return Archive{}, fmt.Errorf("%s existe déjà", nom)
+		}
 	}
 
 	// 1. La base, par VACUUM INTO : jamais une copie du fichier.

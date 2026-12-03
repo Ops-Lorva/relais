@@ -32,5 +32,6 @@
   "ui.tabs.settings.general": "General",
   "ui.tabs.settings.network": "Red",
   "ui.tabs.settings.notifications": "Notificaciones",
-  "ui.tabs.settings.sources": "Fuentes"
+  "ui.tabs.settings.sources": "Fuentes",
+  "ui.tabs.settings.storage": "Almacenamiento"
 }
