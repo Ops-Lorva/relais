@@ -9,10 +9,12 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
 var (
@@ -273,51 +275,45 @@ func TestChangerMotDePassePartout(t *testing.T) {
 	}
 }
 
-func TestTunnel(t *testing.T) {
+// TestReglagesSansCarteTunnel : le réseau du tunnel se règle dans
+// /settings/network ; /settings n'en a plus la carte et ignore les champs.
+func TestReglagesSansCarteTunnel(t *testing.T) {
 	d, mux := hub(t)
-	if !strings.Contains(lirePage(mux, admin).Body.String(), `name="tunnel_reseau"`) {
-		t.Fatal("réseau du tunnel non modifiable sans boîtier")
+	corps := lirePage(mux, admin).Body.String()
+	if strings.Contains(corps, `name="tunnel_reseau"`) || strings.Contains(corps, `name="tunnel_port"`) || strings.Contains(corps, "Réseau du tunnel") {
+		t.Error("carte du tunnel encore dans /settings")
 	}
-	for _, mauvais := range []string{"8.8.8.0/24", "10.0.0.0/8", "10.77.0.0/29", "10.77.0.1/24", "fd00::/64", "x"} {
-		f := formulaire()
-		f.Set("tunnel_reseau", mauvais)
-		if w := poster(mux, "/settings", f, admin); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "tunnel") {
-			t.Errorf("%s : code %d", mauvais, w.Code)
-		}
+	if !strings.Contains(corps, `class="on" href="/settings"`) || !strings.Contains(corps, `href="/settings/network"`) {
+		t.Error("onglets des réglages absents")
 	}
 	f := formulaire()
-	f.Set("tunnel_reseau", "172.20.0.0/16")
+	f.Set("tunnel_reseau", "10.88.0.0/24")
 	f.Set("tunnel_port", "51900")
 	if w := poster(mux, "/settings", f, admin); w.Code != http.StatusSeeOther {
 		t.Fatalf("code %d\n%s", w.Code, w.Body)
 	}
-	e, _ := lire(context.Background(), d)
-	if e.TunnelReseau != "172.20.0.0/16" || e.TunnelPort != "51900" {
-		t.Errorf("tunnel : %s %s", e.TunnelReseau, e.TunnelPort)
+	var n int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM reglages WHERE cle IN ('tunnel_reseau', 'tunnel_port')`).Scan(&n)
+	if n != 0 {
+		t.Errorf("%d réglage(s) du tunnel écrit(s) par /settings", n)
 	}
 }
 
-func TestTunnelVerrouille(t *testing.T) {
+// TestReglagesModifiesPublie : chaque enregistrement publie reglages.modifies.
+func TestReglagesModifiesPublie(t *testing.T) {
 	d, mux := hub(t)
-	ajouterBoitier(t, d, "Relais-01", "10.77.0.2", 0)
-	corps := lirePage(mux, admin).Body.String()
-	if strings.Contains(corps, `name="tunnel_reseau"`) || !strings.Contains(corps, "10.77.0.0/24") {
-		t.Error("réseau du tunnel modifiable alors qu'un boîtier y a une adresse")
-	}
-	f := formulaire()
-	f.Set("tunnel_reseau", "10.88.0.0/24")
-	w := poster(mux, "/settings", f, admin)
-	if w.Code != http.StatusBadRequest {
+	recus := make(chan evenements.Evenement, 4)
+	d.Evenements.Abonner(func(e evenements.Evenement) { recus <- e })
+	if w := poster(mux, "/settings", formulaire(), admin); w.Code != http.StatusSeeOther {
 		t.Fatalf("code %d", w.Code)
 	}
-	e, _ := lire(context.Background(), d)
-	if e.TunnelReseau != "10.77.0.0/24" || e.Version != 1 {
-		t.Errorf("tunnel modifié : %+v", e)
-	}
-	// Sans changement du tunnel, le reste s'enregistre.
-	f.Set("tunnel_reseau", "10.77.0.0/24")
-	if w := poster(mux, "/settings", f, admin); w.Code != http.StatusSeeOther {
-		t.Fatalf("code %d\n%s", w.Code, w.Body)
+	select {
+	case e := <-recus:
+		if e.Type != evenements.ReglagesModifies || e.ActeurID == nil || *e.ActeurID != admin.ID || e.Detail["version"] != "2" {
+			t.Fatalf("événement %+v", e)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("reglages.modifies non publié")
 	}
 }
 

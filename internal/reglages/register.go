@@ -45,11 +45,10 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 // vuePage est la donnée de la page.
 type vuePage struct {
 	etat
-	Applique   int
-	Retard     string
-	Verrouille bool
-	SourceCle  string
-	Fuseaux    []string
+	Applique  int
+	Retard    string
+	SourceCle string
+	Fuseaux   []string
 }
 
 func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code int, message string) {
@@ -67,10 +66,6 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code 
 		return
 	}
 	v.Retard = strings.Join(retard, ", ")
-	if v.Verrouille, err = tunnelVerrouille(ctx, d); err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
 	ui.Afficher(w, r, pages, "reglages", ui.Page{Code: code, Titre: i18n.TC(ctx, "settings.title"), Nav: "reglages", Donnees: v, Message: message})
 }
 
@@ -85,12 +80,7 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	verrou, err := tunnelVerrouille(ctx, d)
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	valeurs, saisi, errs := valider(ctx, r.PostForm, e, verrou)
+	valeurs, saisi, errs := valider(ctx, r.PostForm, e)
 	if len(errs) > 0 {
 		afficher(w, r, d, saisi, http.StatusBadRequest, strings.Join(errs, " ; "))
 		return

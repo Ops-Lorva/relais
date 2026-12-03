@@ -1,5 +1,6 @@
 {{define "titre"}}{{t "settings.title"}}{{end}}
 {{define "contenu"}}{{with .Donnees}}<h3>{{t "settings.title"}}</h3>
+{{template "onglets-reglages" "general"}}
 {{with $.Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
 <form method="post" action="/settings" class="cols even">
   <div class="card stack"><h4>{{t "settings.wifi.title"}}</h4>
@@ -11,16 +12,6 @@
     <div class="row"><button class="btn pri" type="submit">{{t "settings.save_push"}}</button><button class="btn warnb" type="submit" formaction="/settings/wifi-password" formnovalidate>{{t "settings.wifi.change_everywhere"}}</button></div>
   </div>
   <div class="stack">
-    <div class="card"><h4>{{t "settings.tunnel.title"}}</h4>
-      <div class="form" style="grid-template-columns:1fr 1fr">
-      {{- if .Verrouille}}
-        <label>{{t "settings.tunnel.network"}}<span class="v">{{.TunnelReseau}}</span></label><label>{{t "settings.tunnel.port"}}<span class="v">{{.TunnelPort}}</span></label>
-      {{- else}}
-        <label>{{t "settings.tunnel.network"}}<input type="text" name="tunnel_reseau" value="{{.TunnelReseau}}" required></label>
-        <label>{{t "settings.tunnel.port"}}<input type="number" name="tunnel_port" value="{{.TunnelPort}}" min="1" max="65535" required></label>
-      {{- end}}
-      </div>
-    </div>
     <div class="card"><h4>{{t "settings.encryption.title"}}</h4><ul class="list">
       <li><i class="dot ok"></i>{{t "settings.encryption.storage"}}<span class="r">{{t "settings.encryption.algo"}}</span></li>
       <li>{{t "settings.encryption.master_key"}}<span class="r">{{if eq .SourceCle "fichier"}}{{t "settings.encryption.docker_secret"}}{{else}}{{t "settings.encryption.env"}}{{end}}</span></li>

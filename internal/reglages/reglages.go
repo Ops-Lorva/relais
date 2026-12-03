@@ -16,38 +16,38 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
 // Clés de la table reglages.
 const (
-	cleWifiNom    = "wifi_nom"
-	cleWifiMdp    = "wifi_mdp" // chiffré
-	cleSSHMdp     = "ssh_mdp"
-	cleWebReseau  = "web_reseau_client"
-	cleMajAgent   = "maj_agent"
-	cleFuseau     = "fuseau"
-	cleNTP        = "ntp"
-	cleDNS        = "dns_secours"
-	cleTunnelRes  = "tunnel_reseau"
-	cleTunnelPort = "tunnel_port"
+	cleWifiNom   = "wifi_nom"
+	cleWifiMdp   = "wifi_mdp" // chiffré
+	cleSSHMdp    = "ssh_mdp"
+	cleWebReseau = "web_reseau_client"
+	cleMajAgent  = "maj_agent"
+	cleFuseau    = "fuseau"
+	cleNTP       = "ntp"
+	cleDNS       = "dns_secours"
 )
+
+// Le réseau du tunnel ne se règle plus ici : /settings/network le change
+// par Tunnel.ChangerReseau, et le port UDP vient de RELAIS_WG_PORT.
 
 // Fuseaux est la liste fixe des fuseaux proposés.
 var Fuseaux = []string{"Europe/Paris", "Europe/Brussels", "Europe/Zurich", "Europe/London",
 	"America/Montreal", "America/New_York", "America/Chicago", "America/Los_Angeles", "UTC"}
 
 var defauts = map[string]string{
-	cleWifiNom:    "Relais",
-	cleSSHMdp:     "0",
-	cleWebReseau:  "technicien",
-	cleMajAgent:   "auto",
-	cleFuseau:     "Europe/Paris",
-	cleNTP:        "pool.ntp.org",
-	cleDNS:        "1.1.1.1,9.9.9.9",
-	cleTunnelRes:  "10.77.0.0/24",
-	cleTunnelPort: "51820",
+	cleWifiNom:   "Relais",
+	cleSSHMdp:    "0",
+	cleWebReseau: "technicien",
+	cleMajAgent:  "auto",
+	cleFuseau:    "Europe/Paris",
+	cleNTP:       "pool.ntp.org",
+	cleDNS:       "1.1.1.1,9.9.9.9",
 }
 
 // etat est l'ensemble des réglages, secrets compris.
@@ -60,8 +60,6 @@ type etat struct {
 	Fuseau          string
 	NTP             string
 	DNSSecours      string
-	TunnelReseau    string
-	TunnelPort      string
 
 	wifiMdp string
 }
@@ -87,10 +85,6 @@ func (e *etat) poser(cle, v string) {
 		e.NTP = v
 	case cleDNS:
 		e.DNSSecours = v
-	case cleTunnelRes:
-		e.TunnelReseau = v
-	case cleTunnelPort:
-		e.TunnelPort = v
 	}
 }
 
@@ -179,7 +173,7 @@ func (e etat) message() agentproto.Reglages {
 // valider lit le formulaire. Rend les valeurs à écrire (un secret vide est
 // absent : inchangé), l'état à réafficher (sans secret saisi) et les
 // erreurs, dans la langue de ctx.
-func valider(ctx context.Context, f url.Values, e etat, verrou bool) (map[string]string, etat, []string) {
+func valider(ctx context.Context, f url.Values, e etat) (map[string]string, etat, []string) {
 	v := map[string]string{}
 	var errs []string
 	g := func(cle string) string { return strings.TrimSpace(f.Get(cle)) }
@@ -216,29 +210,8 @@ func valider(ctx context.Context, f url.Values, e etat, verrou bool) (map[string
 		v[cleDNS] = dns
 	}
 
-	res, port := g(cleTunnelRes), g(cleTunnelPort)
-	if res == "" {
-		res = e.TunnelReseau
-	}
-	if port == "" {
-		port = e.TunnelPort
-	}
-	switch {
-	case (res != e.TunnelReseau || port != e.TunnelPort) && verrou:
-		errs = append(errs, i18n.TC(ctx, "settings.error.tunnel_locked"))
-	case !reseauTunnel(res):
-		errs = append(errs, i18n.TC(ctx, "settings.error.tunnel_network"))
-	default:
-		v[cleTunnelRes] = res
-	}
-	if p, err := strconv.Atoi(port); err != nil || p < 1 || p > 65535 || strconv.Itoa(p) != port {
-		errs = append(errs, i18n.TC(ctx, "settings.error.tunnel_port"))
-	} else {
-		v[cleTunnelPort] = port
-	}
-
 	saisi := e
-	for _, cle := range []string{cleWifiNom, cleWebReseau, cleMajAgent, cleFuseau, cleNTP, cleDNS, cleTunnelRes, cleTunnelPort} {
+	for _, cle := range []string{cleWifiNom, cleWebReseau, cleMajAgent, cleFuseau, cleNTP, cleDNS} {
 		saisi.poser(cle, g(cle))
 	}
 	saisi.SSHMdp = v[cleSSHMdp] == "1"
@@ -292,23 +265,9 @@ func listeIP(s string) (string, bool) {
 	return strings.Join(l, ","), true
 }
 
-// reseauTunnel accepte un réseau IPv4 privé, adresse de réseau, /16 à /28.
-func reseauTunnel(s string) bool {
-	p, err := netip.ParsePrefix(s)
-	return err == nil && p.Addr().Is4() && p.Addr().IsPrivate() &&
-		p.Bits() >= 16 && p.Bits() <= 28 && p.Masked() == p
-}
-
-// tunnelVerrouille dit si un boîtier a déjà une adresse dans le tunnel.
-func tunnelVerrouille(ctx context.Context, d *app.Deps) (bool, error) {
-	var n int
-	err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM boitiers WHERE ip_tunnel IS NOT NULL AND ip_tunnel != ''`).Scan(&n)
-	return n > 0, err
-}
-
 // enregistrer écrit les valeurs (secrets scellés), passe à la version
 // suivante, l'inscrit au journal sous la clé action (détail : « v<n> ») et
-// la diffuse. Rend la nouvelle version.
+// la diffuse, puis publie reglages.modifies. Rend la nouvelle version.
 func enregistrer(ctx context.Context, d *app.Deps, u *app.Utilisateur, valeurs map[string]string, action string) (int64, error) {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -352,6 +311,10 @@ func enregistrer(ctx context.Context, d *app.Deps, u *app.Utilisateur, valeurs m
 	if err := journal.Ecrire(ctx, d.DB, acteurID, acteur, nil, action, fmt.Sprintf("v%d", v)); err != nil {
 		return v, err
 	}
+	d.Evenements.Publier(evenements.Evenement{
+		Type: evenements.ReglagesModifies, ActeurID: acteurID, Acteur: acteur,
+		Detail: map[string]string{"version": strconv.FormatInt(v, 10)},
+	})
 	return v, diffuser(ctx, d)
 }
 
