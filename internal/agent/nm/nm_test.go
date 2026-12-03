@@ -92,6 +92,32 @@ func TestActiverDesactiver(t *testing.T) {
 	}
 }
 
+// TestPointDAccesAllumeLeWifi : la radio Wi‑Fi éteinte dans
+// NetworkManager (nmcli radio wifi off, image fraîche) empêche le point
+// d'accès de monter ; l'agent la rallume avant de l'activer.
+func TestPointDAccesAllumeLeWifi(t *testing.T) {
+	x := &faux{}
+	n := Nmcli(x)
+	if err := n.Poser(context.Background(), PointDAcces("Relais", "motdepasse-wpa2")); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.Activer(context.Background(), NomWifi); err != nil {
+		t.Fatal(err)
+	}
+	var radio, up int
+	for i, a := range x.appels {
+		switch {
+		case strings.Join(a, " ") == "nmcli radio wifi on":
+			radio = i + 1
+		case slices.Contains(a, "up"):
+			up = i + 1
+		}
+	}
+	if radio == 0 || radio > up {
+		t.Fatalf("radio Wi‑Fi non allumée avant connection up :\n%s", x.lignes())
+	}
+}
+
 func TestJoindre(t *testing.T) {
 	cas := []struct {
 		nom     string

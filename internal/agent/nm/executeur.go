@@ -79,6 +79,11 @@ func (n *nmcli) Activer(ctx context.Context, nom string) error {
 	cle, ok := n.cles[nom]
 	n.mu.Unlock()
 	if ok {
+		// Point d'accès : radio éteinte (image fraîche, nmcli radio wifi
+		// off), NetworkManager ne trouve aucun appareil pour lui.
+		if _, err := n.x.Lancer(ctx, "nmcli", "radio", "wifi", "on"); err != nil {
+			return err
+		}
 		fichier, effacer, err := ecrireCle(cle)
 		if err != nil {
 			return err
