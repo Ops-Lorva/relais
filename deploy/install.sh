@@ -7,7 +7,11 @@
 #
 # Relancé, il met le binaire à jour sans réappairer un boîtier déjà appairé
 # (sauf --reappairer). Il ne supprime jamais /var/lib/relais.
-# Le code d'appairage n'est jamais affiché.
+# Le code d'appairage n'est jamais affiché. Pour qu'il n'apparaisse pas non
+# plus dans ps, le donner par RELAIS_PAIRING_CODE plutôt que par --code :
+#
+#   RELAIS_PAIRING_CODE=XXXX-XXXX sudo --preserve-env=RELAIS_PAIRING_CODE \
+#     sh install.sh --hub https://relais.example.com
 #
 # RELAIS_INSTALL_DEPOT (tests) remplace l'URL de téléchargement des Releases.
 set -eu
@@ -27,7 +31,8 @@ usage() {
 Usage : install.sh [options]
 
   --hub <url>          URL du hub (https://relais.example.com)
-  --code <code>        code d'appairage (Boîtiers → Ajouter dans le hub)
+  --code <code>        code d'appairage (Boîtiers → Ajouter dans le hub) ;
+                       défaut : variable d'environnement RELAIS_PAIRING_CODE
   --nom-hote <nom>     nom d'hôte annoncé au hub (défaut : celui du système)
   --version <X.Y.Z>    version de l'agent (défaut : dernière Release agent-*)
   --binaire <fichier>  installe ce binaire local au lieu de le télécharger
@@ -54,7 +59,7 @@ die() {
 # --- options -------------------------------------------------------------
 
 HUB=
-CODE=
+CODE=${RELAIS_PAIRING_CODE:-}
 NOM_HOTE=
 VERSION=
 BINAIRE_LOCAL=

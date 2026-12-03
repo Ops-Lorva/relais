@@ -139,6 +139,13 @@ grep -q 'SECR-ETXX' /tmp/appel-args && ko "code passé en argument à l'agent"
 [[ "$(cat /tmp/appel-entree)" == SECR-ETXX ]] || ko "code non reçu sur l'entrée standard"
 ok "code passé à l'agent par l'entrée standard"
 
+# Le code peut venir de l'environnement : jamais visible dans ps.
+RELAIS_PAIRING_CODE=ENVI-RONX installer --binaire /tmp/faux-agent --hub http://hub.example.test --reappairer || ko "appairage avec RELAIS_PAIRING_CODE"
+grep -q 'ENVI-RONX' /tmp/appel-args && ko "code de l'environnement passé en argument à l'agent"
+grep -q 'ENVI-RONX' /tmp/sortie && ko "code de l'environnement affiché"
+[[ "$(cat /tmp/appel-entree)" == ENVI-RONX ]] || ko "code de l'environnement non reçu : $(cat /tmp/appel-entree)"
+ok "code d'appairage lu dans RELAIS_PAIRING_CODE"
+
 # Désinstallation : binaire et unité retirés, état gardé.
 echo garde >/var/lib/relais/temoin
 installer --desinstaller || ko "désinstallation"
