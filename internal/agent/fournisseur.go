@@ -21,7 +21,8 @@ var Version = "dev"
 // Config règle l'agent.
 type Config struct {
 	Racine, DossierEtat string
-	Vitesse             int // 9600 au jalon 1
+	Vitesse             int     // 9600 au jalon 1
+	Tunnel              *Tunnel // nil : pas d'état de tunnel remonté
 }
 
 // Raisons de refus ou de fin d'un flux, envoyées telles quelles au hub.
@@ -82,8 +83,11 @@ func (f *Fournisseur) detecter() bool {
 	defer f.mu.Unlock()
 	ids := AttribuerIDs(detectes, f.etat.Ports)
 	if len(ids) != len(f.etat.Ports) {
+		// L'état local est partagé avec le tunnel.
+		agentclient.VerrouEtat.Lock()
 		f.etat.Ports = ids
 		f.enregistrer()
+		agentclient.VerrouEtat.Unlock()
 	}
 	presents := map[string]PortDetecte{}
 	for _, d := range detectes {
@@ -111,7 +115,7 @@ func (f *Fournisseur) detecter() bool {
 	return change
 }
 
-// enregistrer écrit agent.json ; f.mu est tenu.
+// enregistrer écrit agent.json ; f.mu et agentclient.VerrouEtat sont tenus.
 func (f *Fournisseur) enregistrer() {
 	if f.cfg.DossierEtat == "" {
 		return
@@ -155,11 +159,15 @@ func (f *Fournisseur) Etat() agentproto.Etat {
 	}
 	f.mu.Unlock()
 	sort.Slice(ports, func(i, j int) bool { return numeroConsole(ports[i].ID) < numeroConsole(ports[j].ID) })
-	return agentproto.Etat{
+	e := agentproto.Etat{
 		Ports:       ports,
 		Reseau:      LireReseau(f.cfg.Racine, InterfacesSysteme, ProfilNmcli),
 		Equipements: []agentproto.Equipement{},
 	}
+	if f.cfg.Tunnel != nil {
+		e.Tunnel = f.cfg.Tunnel.Etat()
+	}
+	return e
 }
 
 // Ouvrir ouvre la console d'un port ; un seul flux par port.
