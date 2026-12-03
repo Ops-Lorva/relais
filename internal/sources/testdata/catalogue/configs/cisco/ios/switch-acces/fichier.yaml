@@ -1,0 +1,5 @@
+nom: Switch d'accès
+fichier: switch-acces.cfg
+type: config
+compatibilite: [Catalyst 2960-X]
+notes: À adapter avant envoi.

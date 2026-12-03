@@ -1,0 +1,17 @@
+nom: Diagnostic
+description: Relevé en lecture seule.
+version: 1.0.0
+public: technicien
+besoin: [equipement]
+parametres:
+  - id: acces
+    type: identifiant
+    libelle: Identifiant de l'équipement
+    requis: true
+etapes:
+  - Équipement joint
+  - Relevé
+duree_max: 5m
+executable: run.sh
+compatibilite: [IOS 15.2, IOS-XE]
+notes: Aucune modification.

@@ -15,9 +15,3 @@ func Demarrer(ctx context.Context, d *app.Deps) {}
 
 // Register monte les pages des sources.
 func Register(mux *http.ServeMux, d *app.Deps) {}
-
-// VerifierDossier vérifie un dossier de sources (manifestes, chemins) et
-// rend les erreurs trouvées ; nil si le dossier est valide.
-func VerifierDossier(dossier string) []error {
-	return nil
-}
