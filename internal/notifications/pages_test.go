@@ -14,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 // pages rend un hub de test (voir banc) avec les pages montées.
@@ -287,5 +288,21 @@ func TestPagesAdminSeulement(t *testing.T) {
 	}
 	if SMTPConfigure(context.Background(), d) {
 		t.Error("SMTP configuré par un technicien")
+	}
+}
+
+// TestEvenementsTraduits : chaque événement du catalogue a son libellé,
+// son sujet et son texte.
+func TestEvenementsTraduits(t *testing.T) {
+	for _, d := range evenements.Catalogue {
+		for _, cle := range []string{
+			"notifications.events." + string(d.Type),
+			"notifications.event." + string(d.Type) + ".subject",
+			"notifications.event." + string(d.Type) + ".text",
+		} {
+			if !i18n.Connue(cle) {
+				t.Errorf("clé %q inconnue", cle)
+			}
+		}
 	}
 }

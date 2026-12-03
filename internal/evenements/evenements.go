@@ -22,6 +22,8 @@ const (
 	BoitierDeplace       Type = "boitier.deplace"
 	BoitierTechnicien    Type = "boitier.technicien"
 	BoitierPINRefuse     Type = "boitier.pin_refuse"
+	BoitierProfilRetour  Type = "boitier.profil_retour"
+	BoitierSSH           Type = "boitier.ssh"
 	TerminalOuvert       Type = "terminal.ouvert"
 	UtilisateurCree      Type = "utilisateur.cree"
 	UtilisateurDesactive Type = "utilisateur.desactive"
@@ -61,6 +63,8 @@ var Catalogue = []Definition{
 	{BoitierDeplace, AudienceSite, false, false},
 	{BoitierTechnicien, AudienceSite, true, false},
 	{BoitierPINRefuse, AudienceSite, true, false},
+	{BoitierProfilRetour, AudienceSite, true, false},
+	{BoitierSSH, AudienceSite, false, false},
 	{TerminalOuvert, AudienceSite, false, false},
 	{UtilisateurCree, AudienceAdmin, true, false},
 	{UtilisateurDesactive, AudienceAdmin, true, false},

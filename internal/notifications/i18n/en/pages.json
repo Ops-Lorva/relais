@@ -51,6 +51,8 @@
   "notifications.events.boitier.deplace": "Device moved",
   "notifications.events.boitier.technicien": "Technician mode",
   "notifications.events.boitier.pin_refuse": "PINs refused",
+  "notifications.events.boitier.profil_retour": "Network profile rolled back",
+  "notifications.events.boitier.ssh": "SSH login to the box",
   "notifications.events.terminal.ouvert": "Console opened",
   "notifications.events.utilisateur.cree": "Account created",
   "notifications.events.utilisateur.desactive": "Account disabled",

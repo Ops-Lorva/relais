@@ -51,6 +51,8 @@
   "notifications.events.boitier.deplace": "Boîtier déplacé",
   "notifications.events.boitier.technicien": "Mode technicien",
   "notifications.events.boitier.pin_refuse": "PIN refusés",
+  "notifications.events.boitier.profil_retour": "Profil réseau revenu au précédent",
+  "notifications.events.boitier.ssh": "Connexion SSH au boîtier",
   "notifications.events.terminal.ouvert": "Console ouverte",
   "notifications.events.utilisateur.cree": "Compte créé",
   "notifications.events.utilisateur.desactive": "Compte désactivé",

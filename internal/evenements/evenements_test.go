@@ -56,7 +56,8 @@ func TestAbonnesRecoivent(t *testing.T) {
 func TestCatalogueComplet(t *testing.T) {
 	types := []Type{BoitierEnLigne, BoitierHorsLigne, BoitierAppaire, BoitierRevoque, BoitierDeplace,
 		BoitierTechnicien, BoitierPINRefuse, TerminalOuvert, UtilisateurCree, UtilisateurDesactive,
-		ConnexionEchecs, CompteSecurite, ReglagesModifies, TunnelRenumerote, HubSauvegardeEchec}
+		ConnexionEchecs, CompteSecurite, ReglagesModifies, TunnelRenumerote, HubSauvegardeEchec,
+		BoitierProfilRetour, BoitierSSH}
 	vus := map[Type]int{}
 	for _, d := range Catalogue {
 		vus[d.Type]++
@@ -80,6 +81,12 @@ func TestCatalogueComplet(t *testing.T) {
 	}
 	if d, _ := Definir(ConnexionEchecs); d.Audience != AudienceAdmin|AudienceCompte {
 		t.Errorf("connexion.echecs : audience %v", d.Audience)
+	}
+	if d, _ := Definir(BoitierProfilRetour); d.Type != "boitier.profil_retour" || d.Audience != AudienceSite || !d.ParDefaut {
+		t.Errorf("boitier.profil_retour : %+v", d)
+	}
+	if d, _ := Definir(BoitierSSH); d.Type != "boitier.ssh" || d.Audience != AudienceSite || d.ParDefaut {
+		t.Errorf("boitier.ssh : %+v", d)
 	}
 }
 

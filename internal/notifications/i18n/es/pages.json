@@ -51,6 +51,8 @@
   "notifications.events.boitier.deplace": "Equipo trasladado",
   "notifications.events.boitier.technicien": "Modo técnico",
   "notifications.events.boitier.pin_refuse": "PIN rechazados",
+  "notifications.events.boitier.profil_retour": "Perfil de red revertido",
+  "notifications.events.boitier.ssh": "Conexión SSH al equipo",
   "notifications.events.terminal.ouvert": "Consola abierta",
   "notifications.events.utilisateur.cree": "Cuenta creada",
   "notifications.events.utilisateur.desactive": "Cuenta desactivada",
