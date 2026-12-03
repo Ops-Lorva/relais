@@ -3,29 +3,96 @@ package console
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/coder/websocket"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// hub rend les routes du paquet, montées une fois par banc, en connectant
-// chaque requête comme u.
+// hub rend les routes du paquet, montées une fois par banc, derrière le
+// middleware d'authentification avec une session ouverte par passkey
+// (dispensée d'élévation), en connectant chaque requête comme u.
 func (b *banc) hub(u *app.Utilisateur) http.Handler {
+	return b.hubSession(u, b.session(u.ID, "passkey"))
+}
+
+// hubSession fait de même avec le cookie de session donné. La langue de
+// la requête est gardée.
+func (b *banc) hubSession(u *app.Utilisateur, c *http.Cookie) http.Handler {
 	if b.mux == nil {
 		b.mux = http.NewServeMux()
 		Register(b.mux, b.d)
 	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b.mux.ServeHTTP(w, apptest.ConnecterComme(r, u))
+	interieur := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = apptest.ConnecterComme(r, u)
+		b.mux.ServeHTTP(w, r.WithContext(i18n.AvecLangue(r.Context(), r.Context().Value(cleLangue{}).(string))))
 	})
+	h := auth.Middleware(b.d, interieur)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(context.WithValue(r.Context(), cleLangue{}, i18n.LangueDe(r.Context())))
+		r.AddCookie(c)
+		h.ServeHTTP(w, r)
+	})
+}
+
+type cleLangue struct{}
+
+// session ouvre une session web complète pour l'utilisateur, ouverte par
+// le facteur donné, et rend son cookie.
+func (b *banc) session(id int64, facteur string) *http.Cookie {
+	jeton := fmt.Sprintf("session-%d-%s-%d", id, facteur, time.Now().UnixNano())
+	if _, err := b.d.DB.Exec(`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat, facteur) VALUES (?, ?, ?, ?, 'ok', ?)`,
+		store.HashJeton(jeton), id, time.Now().Unix(), time.Now().Add(time.Hour).Unix(), facteur); err != nil {
+		panic(err)
+	}
+	return &http.Cookie{Name: "relais_session", Value: jeton}
+}
+
+// TestTerminalElevationExigee : une session ouverte par TOTP n'ouvre la
+// console qu'avec un jeton d'élévation de cette session ; l'ouverture
+// publie terminal.ouvert.
+func TestTerminalElevationExigee(t *testing.T) {
+	b := nouveauBanc(t)
+	recus := make(chan evenements.Evenement, 8)
+	b.d.Evenements.Abonner(func(e evenements.Evenement) { recus <- e })
+	c := b.session(lea.ID, "totp")
+	h := b.hubSession(lea, c)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/ws/terminal?device=1&port=console1", nil))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("sans élévation : %d", w.Code)
+	}
+	if b.ouvert != 0 {
+		t.Fatal("flux ouvert sans élévation")
+	}
+	if _, err := b.d.DB.Exec(`INSERT INTO elevations (jeton_hash, session_hash, cree_le, expire_le) VALUES (?, ?, ?, ?)`,
+		store.HashJeton("jeton-eleve"), store.HashJeton(c.Value), time.Now().Unix(), time.Now().Add(time.Minute).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	n := navigateur(t, srv, "/ws/terminal?device=1&port=console1&elevation=jeton-eleve")
+	lireJusqua(t, n, func(m etatJSON, _ string) bool { return m.T == "etat" && m.Moi })
+	select {
+	case e := <-recus:
+		if e.Type != evenements.TerminalOuvert || e.BoitierID == nil || *e.BoitierID != 1 || e.ActeurID == nil || *e.ActeurID != lea.ID {
+			t.Fatalf("événement %+v", e)
+		}
+	case <-time.After(echeance(t)):
+		t.Fatal("terminal.ouvert non publié")
+	}
 }
 
 func TestTerminalAutreSite(t *testing.T) {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -33,9 +34,11 @@ type commande struct {
 // terminal sert GET /ws/terminal?device=<id>&port=<port_id>[&cols=n&rows=n] :
 // cols et rows, facultatifs, servent si le flux est ouvert par cette
 // connexion. Un paramètre manquant, mal formé ou sous son ancien nom
-// (boitier, lignes) rend 400.
+// (boitier, lignes) rend 400. La session doit être revalidée
+// (auth.ExigerElevation, jeton en paramètre elevation) ; chaque ouverture
+// publie terminal.ouvert.
 func terminal(s *Salles) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+	return auth.ExigerElevation(s.d, func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		q := r.URL.Query()
 		id, err := strconv.ParseInt(q.Get("device"), 10, 64)
@@ -75,6 +78,8 @@ func terminal(s *Salles) http.HandlerFunc {
 			return
 		}
 		defer c.Quitter()
+		s.d.Evenements.Publier(evenements.Evenement{Type: evenements.TerminalOuvert, Quand: time.Now(), BoitierID: &cible.BoitierID,
+			ActeurID: &u.ID, Acteur: u.Nom, Detail: map[string]string{"port": cible.NomPort}})
 
 		go func() {
 			defer ws.CloseNow()
@@ -131,7 +136,7 @@ func terminal(s *Salles) http.HandlerFunc {
 				c.Break()
 			}
 		}
-	}
+	})
 }
 
 func ecrire(ctx context.Context, ws *websocket.Conn, typ websocket.MessageType, b []byte) error {

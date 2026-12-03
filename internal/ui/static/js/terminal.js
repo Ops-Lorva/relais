@@ -3,7 +3,8 @@
 // data-closed), ouvre /ws/terminal et y attache un xterm. Dans le .termbar
 // voisin : [data-etat] reçoit l'état du clavier, texte traduit par le hub,
 // les boutons [data-action="main|rendre|break"] pilotent la salle. Requiert
-// xterm.js et addon-fit.js chargés avant ce fichier.
+// xterm.js et addon-fit.js chargés avant ce fichier. L'ouverture demande
+// d'abord un jeton d'élévation à elevation.js (revalidation de l'onglet).
 (function () {
   var encodeur = new TextEncoder();
 
@@ -96,10 +97,19 @@
       montrer(reconnecter, false);
       etat.textContent = '';
       term.reset();
+      var elevation = window.RelaisElevation ? window.RelaisElevation.obtenir() : Promise.resolve('');
+      elevation.then(ouvrir, function () {
+        etat.textContent = el.dataset.closed || '';
+        montrer(reconnecter, true);
+      });
+    }
+
+    function ouvrir(jeton) {
       var url = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host +
         '/ws/terminal?device=' + encodeURIComponent(el.dataset.boitier) +
         '&port=' + encodeURIComponent(el.dataset.port) +
-        '&cols=' + term.cols + '&rows=' + term.rows;
+        '&cols=' + term.cols + '&rows=' + term.rows +
+        (jeton ? '&elevation=' + encodeURIComponent(jeton) : '');
       var s = new WebSocket(url);
       s.binaryType = 'arraybuffer';
       ws = s;
