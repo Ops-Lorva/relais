@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -21,7 +23,7 @@ const (
 
 func horsPrefixe(nom string) bool { return !strings.HasPrefix(nom, Prefixe) }
 
-func (n nmcli) Connexions(ctx context.Context) ([]Connexion, error) {
+func (n *nmcli) Connexions(ctx context.Context) ([]Connexion, error) {
 	sortie, err := n.x.Lancer(ctx, "nmcli", "-t", "-f", "NAME,TYPE,DEVICE,ACTIVE", "connection", "show")
 	if err != nil {
 		return nil, err
@@ -36,7 +38,7 @@ func (n nmcli) Connexions(ctx context.Context) ([]Connexion, error) {
 	return l, nil
 }
 
-func (n nmcli) existe(ctx context.Context, nom string) (bool, error) {
+func (n *nmcli) existe(ctx context.Context, nom string) (bool, error) {
 	sortie, err := n.x.Lancer(ctx, "nmcli", "-t", "-f", "NAME", "connection", "show")
 	if err != nil {
 		return false, err
@@ -49,7 +51,7 @@ func (n nmcli) existe(ctx context.Context, nom string) (bool, error) {
 	return false, nil
 }
 
-func (n nmcli) Poser(ctx context.Context, s Spec) error {
+func (n *nmcli) Poser(ctx context.Context, s Spec) error {
 	if horsPrefixe(s.Nom) {
 		return ErrHorsPrefixe
 	}
@@ -57,19 +59,68 @@ func (n nmcli) Poser(ctx context.Context, s Spec) error {
 	if err != nil {
 		return err
 	}
-	_, err = n.x.Lancer(ctx, "nmcli", argumentsPoser(s, existe)...)
-	return err
+	if _, err = n.x.Lancer(ctx, "nmcli", argumentsPoser(s, existe)...); err != nil {
+		return err
+	}
+	if s.Type == "wifi-ap" {
+		n.mu.Lock()
+		n.cles[s.Nom] = s.MotDePasse
+		n.mu.Unlock()
+	}
+	return nil
 }
 
-func (n nmcli) Activer(ctx context.Context, nom string) error {
+func (n *nmcli) Activer(ctx context.Context, nom string) error {
 	if horsPrefixe(nom) {
 		return ErrHorsPrefixe
 	}
-	_, err := n.x.Lancer(ctx, "nmcli", "--wait", attenteActivation, "connection", "up", nom)
+	args := []string{"--wait", attenteActivation, "connection", "up", nom}
+	n.mu.Lock()
+	cle, ok := n.cles[nom]
+	n.mu.Unlock()
+	if ok {
+		fichier, effacer, err := ecrireCle(cle)
+		if err != nil {
+			return err
+		}
+		defer effacer()
+		args = append(args, "passwd-file", fichier)
+	}
+	_, err := n.x.Lancer(ctx, "nmcli", args...)
 	return err
 }
 
-func (n nmcli) Desactiver(ctx context.Context, nom string) error {
+// ecrireCle écrit la clé WPA d'un point d'accès dans un passwd-file
+// (0600, dossier privé 0700) pour nmcli connection up ; effacer l'écrase
+// puis le retire. NetworkManager garde la clé reçue ainsi (secret du
+// système, utilisateur autorisé à modifier les connexions).
+func ecrireCle(cle string) (fichier string, effacer func(), err error) {
+	dossier, err := os.MkdirTemp("", "relais-nm-")
+	if err != nil {
+		return "", nil, err
+	}
+	effacer = func() {
+		if f, err := os.OpenFile(fichier, os.O_WRONLY, 0); err == nil {
+			if info, err := f.Stat(); err == nil {
+				f.Write(make([]byte, info.Size()))
+				f.Sync()
+			}
+			f.Close()
+		}
+		os.RemoveAll(dossier)
+	}
+	fichier = filepath.Join(dossier, "cle")
+	// nmcli lit « \\ » comme une barre oblique inverse et retire les
+	// espaces non échappés en début et fin de valeur.
+	echappee := strings.NewReplacer(`\`, `\\`, " ", `\ `).Replace(cle)
+	if err := os.WriteFile(fichier, []byte("802-11-wireless-security.psk:"+echappee+"\n"), 0o600); err != nil {
+		effacer()
+		return "", nil, err
+	}
+	return fichier, effacer, nil
+}
+
+func (n *nmcli) Desactiver(ctx context.Context, nom string) error {
 	if horsPrefixe(nom) {
 		return ErrHorsPrefixe
 	}
@@ -77,7 +128,7 @@ func (n nmcli) Desactiver(ctx context.Context, nom string) error {
 	return err
 }
 
-func (n nmcli) Automatique(ctx context.Context, nom string, auto bool) error {
+func (n *nmcli) Automatique(ctx context.Context, nom string, auto bool) error {
 	if horsPrefixe(nom) {
 		return ErrHorsPrefixe
 	}
@@ -85,7 +136,7 @@ func (n nmcli) Automatique(ctx context.Context, nom string, auto bool) error {
 	return err
 }
 
-func (n nmcli) Liens(ctx context.Context) ([]Lien, error) {
+func (n *nmcli) Liens(ctx context.Context) ([]Lien, error) {
 	sortie, err := n.x.Lancer(ctx, "nmcli", "-t", "-f", "GENERAL.DEVICE,GENERAL.TYPE,GENERAL.STATE,IP4.ADDRESS", "device", "show")
 	if err != nil {
 		return nil, err
@@ -122,7 +173,7 @@ func (n nmcli) Liens(ctx context.Context) ([]Lien, error) {
 	return l, nil
 }
 
-func (n nmcli) Joindre(ctx context.Context, iface, adresse string) (bool, error) {
+func (n *nmcli) Joindre(ctx context.Context, iface, adresse string) (bool, error) {
 	if _, err := n.x.Lancer(ctx, "ping", "-n", "-q", "-c", "1", "-W", "1", "-I", iface, adresse); err == nil {
 		return true, nil
 	}
@@ -136,7 +187,7 @@ func (n nmcli) Joindre(ctx context.Context, iface, adresse string) (bool, error)
 	return strings.Contains(s, "lladdr") && !strings.Contains(s, "FAILED") && !strings.Contains(s, "INCOMPLETE"), nil
 }
 
-func (n nmcli) Clients(ctx context.Context, iface string) (int, error) {
+func (n *nmcli) Clients(ctx context.Context, iface string) (int, error) {
 	sortie, err := n.x.Lancer(ctx, "iw", "dev", iface, "station", "dump")
 	if err != nil {
 		return 0, err
@@ -153,7 +204,8 @@ func (n nmcli) Clients(ctx context.Context, iface string) (int, error) {
 
 // argumentsPoser rend les arguments de nmcli connection add (existe faux)
 // ou modify. Toutes les propriétés sont reposées : une modification
-// n'hérite de rien.
+// n'hérite de rien. La clé d'un point d'accès est vidée : elle ne passe
+// jamais en argument, Activer la remet par passwd-file.
 func argumentsPoser(s Spec, existe bool) []string {
 	var a []string
 	switch {
@@ -189,7 +241,7 @@ func argumentsPoser(s Spec, existe bool) []string {
 		a = append(a, "ipv6.method", "disabled",
 			"wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.proto", "rsn",
 			"wifi-sec.pairwise", "ccmp", "wifi-sec.group", "ccmp",
-			"wifi-sec.psk", s.MotDePasse)
+			"wifi-sec.psk-flags", "0", "wifi-sec.psk", "")
 	case "vlan":
 		a = append(a, "ethernet.mtu", strconv.Itoa(s.MTU))
 	default:

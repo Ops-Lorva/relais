@@ -6,6 +6,7 @@ package nm
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"github.com/Ops-Lorva/relais/internal/agent/systeme"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
@@ -77,6 +78,14 @@ type NM interface {
 }
 
 // Nmcli rend l'accès à NetworkManager par la commande nmcli, lancée par x.
-func Nmcli(x systeme.Executeur) NM { return nmcli{x: x} }
+func Nmcli(x systeme.Executeur) NM { return &nmcli{x: x, cles: map[string]string{}} }
 
-type nmcli struct{ x systeme.Executeur }
+type nmcli struct {
+	x systeme.Executeur
+
+	mu sync.Mutex
+	// cles des points d'accès posés, remises à NetworkManager par
+	// passwd-file à l'activation : jamais en argument, lisible de tous
+	// dans /proc.
+	cles map[string]string
+}

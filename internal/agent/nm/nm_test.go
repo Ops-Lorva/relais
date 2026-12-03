@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -182,5 +184,61 @@ func TestAutomatique(t *testing.T) {
 		`"nmcli" "connection" "modify" "relais-a-eth0" "connection.autoconnect" "no"` + "\n"
 	if got := x.lignes(); got != attendu {
 		t.Fatal(got)
+	}
+}
+
+// TestCleWifiHorsDesArguments : la clé du point d'accès n'apparaît dans
+// aucun argument (visible de tous dans /proc) ; elle passe par un
+// passwd-file privé, effacé après nmcli connection up.
+func TestCleWifiHorsDesArguments(t *testing.T) {
+	const cle = ` cle\secrete:du hub `
+	for _, existe := range []bool{false, true} {
+		var fichier string
+		x := &faux{repondre: func(nom string, args []string) ([]byte, error) {
+			if strings.Join(args, " ") == "-t -f NAME connection show" && existe {
+				return []byte("relais-wifi\n"), nil
+			}
+			i := slices.Index(args, "passwd-file")
+			if i < 0 {
+				return nil, nil
+			}
+			fichier = args[i+1]
+			info, err := os.Stat(fichier)
+			if err != nil || info.Mode().Perm() != 0o600 {
+				t.Errorf("passwd-file %v %v", info, err)
+			}
+			if info, err := os.Stat(filepath.Dir(fichier)); err != nil || info.Mode().Perm() != 0o700 {
+				t.Errorf("dossier du passwd-file %v %v", info, err)
+			}
+			b, _ := os.ReadFile(fichier)
+			if string(b) != `802-11-wireless-security.psk:\ cle\\secrete:du\ hub\ `+"\n" {
+				t.Errorf("passwd-file %q", b)
+			}
+			return nil, nil
+		}}
+		n := Nmcli(x)
+		if err := n.Poser(context.Background(), PointDAcces("Relais", cle)); err != nil {
+			t.Fatal(err)
+		}
+		if err := n.Activer(context.Background(), NomWifi); err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range x.appels {
+			for _, arg := range a {
+				if strings.Contains(arg, "secrete") {
+					t.Fatalf("clé en argument : %q", a)
+				}
+			}
+		}
+		poser := x.appels[1]
+		if i := slices.Index(poser, "wifi-sec.psk"); i < 0 || poser[i+1] != "" {
+			t.Fatalf("ancienne clé non effacée : %q", poser)
+		}
+		if got := strings.Join(x.appels[len(x.appels)-1], " "); got != "nmcli --wait 15 connection up relais-wifi passwd-file "+fichier {
+			t.Fatal(got)
+		}
+		if _, err := os.Stat(filepath.Dir(fichier)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("passwd-file laissé : %v", err)
+		}
 	}
 }
