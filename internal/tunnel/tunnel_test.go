@@ -55,11 +55,12 @@ func demarrer(t *testing.T, d *app.Deps, agents http.Handler) *Tunnel {
 
 // pair est un boîtier de test : wireguard-go sur netstack, sans privilège.
 type pair struct {
-	cle  string // clé publique, base64
-	net  *netstack.Net
-	ip   netip.Addr
-	dev  *device.Device
-	http *http.Client
+	cle    string // clé publique, base64
+	privee *ecdh.PrivateKey
+	net    *netstack.Net
+	ip     netip.Addr
+	dev    *device.Device
+	http   *http.Client
 }
 
 // nouveauPair monte un pair de test d'adresse ip qui joint le hub tun.
@@ -69,6 +70,13 @@ func nouveauPair(t *testing.T, tun *Tunnel, ip netip.Addr) *pair {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return nouveauPairCle(t, tun, ip, privee)
+}
+
+// nouveauPairCle monte un pair de test de clé privee : un boîtier
+// reconfiguré garde sa clé et change d'adresse.
+func nouveauPairCle(t *testing.T, tun *Tunnel, ip netip.Addr, privee *ecdh.PrivateKey) *pair {
+	t.Helper()
 	pubHub, err := base64.StdEncoding.DecodeString(tun.ClePublique())
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +87,7 @@ func nouveauPair(t *testing.T, tun *Tunnel, ip netip.Addr) *pair {
 	}
 	dev := device.NewDevice(tdev, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
 	t.Cleanup(dev.Close)
-	conf := fmt.Sprintf("private_key=%s\npublic_key=%s\nendpoint=127.0.0.1:%d\nallowed_ip=0.0.0.0/0\npersistent_keepalive_interval=1\n",
+	conf := fmt.Sprintf("private_key=%s\npublic_key=%s\nendpoint=127.0.0.1:%d\nallowed_ip=0.0.0.0/0\n",
 		hex.EncodeToString(privee.Bytes()), hex.EncodeToString(pubHub), tun.portUDP())
 	if err := dev.IpcSet(conf); err != nil {
 		t.Fatal(err)
@@ -88,10 +96,11 @@ func nouveauPair(t *testing.T, tun *Tunnel, ip netip.Addr) *pair {
 		t.Fatal(err)
 	}
 	return &pair{
-		cle: base64.StdEncoding.EncodeToString(privee.PublicKey().Bytes()),
-		net: tnet,
-		ip:  ip,
-		dev: dev,
+		cle:    base64.StdEncoding.EncodeToString(privee.PublicKey().Bytes()),
+		privee: privee,
+		net:    tnet,
+		ip:     ip,
+		dev:    dev,
 		http: &http.Client{
 			Timeout:   3 * time.Second,
 			Transport: &http.Transport{DialContext: tnet.DialContext, DisableKeepAlives: true},
