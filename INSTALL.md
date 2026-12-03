@@ -26,7 +26,7 @@ Sans `openssl`, remplacer `$(openssl rand -base64 32)` par `$(docker run --rm gh
 
 Éditer `.env` :
 
-- `RELAIS_PUBLIC_URL` : adresse publique du hub, par exemple `https://relais.example.com` ;
+- `RELAIS_PUBLIC_URL` : adresse publique du hub, par exemple `https://relais.example.com`. **À renseigner derrière un proxy** : sinon le hub construit les liens d'invitation et ceux des notifications avec l'adresse qu'il voit (celle du proxy, en `http`), et ces liens ne mènent nulle part ; les passkeys en dépendent aussi ;
 - `RELAIS_WG_ENDPOINT` : `hôte:port` UDP par lequel les boîtiers joignent le tunnel, par exemple `relais.example.com:51820`. Ce nom DNS **ne doit pas** passer par un proxy HTTP ni par un CDN : un enregistrement DNS direct vers l'IP publique du hub ;
 - `RELAIS_AGENT_URL` : URL de **secours** des boîtiers, utilisée quand le tunnel ne monte pas, par exemple `https://relais.example.com/agent/v1`.
 
@@ -59,6 +59,8 @@ docker compose logs relais-hub | grep "jeton d'installation" | tail -n 1
 Le jeton change à chaque redémarrage tant qu'aucun administrateur n'existe : prendre la dernière ligne.
 
 ## 5. Proxy
+
+Vérifier que `RELAIS_PUBLIC_URL` (point 2) est l'adresse vue des navigateurs, en `https` : c'est elle qui forme les liens d'invitation.
 
 Le proxy doit joindre le service sur le port 8470 (décommenter `ports:` dans `docker-compose.yml` pour un proxy installé sur la machine, ou mettre le proxy sur le même réseau Docker). Le port 8444 reste interne. Le tunnel WireGuard (UDP) ne passe pas par le proxy : il est publié directement par le compose.
 
