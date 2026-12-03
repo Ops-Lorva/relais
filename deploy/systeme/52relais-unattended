@@ -1,0 +1,10 @@
+// Relais : posé par le paquet relais-agent.
+// Mises à jour automatiques limitées aux correctifs de sécurité Debian.
+// L'agent, lui, se met à jour par le hub, jamais par ce mécanisme.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+
+#clear Unattended-Upgrade::Origins-Pattern;
+Unattended-Upgrade::Origins-Pattern {
+	"origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+};

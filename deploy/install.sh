@@ -1,50 +1,82 @@
 #!/bin/sh
-# Installe, met à jour ou désinstalle l'agent Relais sur un boîtier
-# (Debian 13 / Raspberry Pi OS, arm64, armv7 ou amd64). À lancer en root :
+# Installe ou met à jour un boîtier Relais (Debian 13 / Raspberry Pi OS 13,
+# arm64, armhf ou amd64) à partir du paquet relais-agent. À lancer en root :
 #
 #   curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/main/deploy/install.sh \
 #     | sudo sh -s -- --hub https://relais.example.com --code XXXX-XXXX
 #
-# Relancé, il met le binaire à jour sans réappairer un boîtier déjà appairé
-# (sauf --reappairer). Il ne supprime jamais /var/lib/relais.
-# Le code d'appairage n'est jamais affiché. Pour qu'il n'apparaisse pas non
-# plus dans ps, le donner par RELAIS_PAIRING_CODE plutôt que par --code :
+# Il ajoute le dépôt APT signé de Relais (empreinte de la clé figée ci-dessous),
+# installe le paquet et ses dépendances, pose les réglages d'avant rattachement
+# (/etc/relais/installation.json), tire les secrets locaux, le certificat et
+# l'étiquette, puis propose l'appairage.
+#
+# Relancé, il met le paquet à jour sans rien changer d'autre : secrets gardés,
+# réglages gardés (sauf options contraires), pas de réappairage (sauf
+# --reappairer). Il ne supprime jamais /var/lib/relais. Les secrets ne sont
+# affichés qu'une fois, quand ils sont tirés ; le code d'appairage jamais.
+# Pour qu'il n'apparaisse pas non plus dans ps, le donner par
+# RELAIS_PAIRING_CODE plutôt que par --code :
 #
 #   RELAIS_PAIRING_CODE=XXXX-XXXX sudo --preserve-env=RELAIS_PAIRING_CODE \
 #     sh install.sh --hub https://relais.example.com
 #
-# RELAIS_INSTALL_DEPOT (tests) remplace l'URL de téléchargement des Releases.
+# Essais : RELAIS_INSTALL_APT remplace l'URL du dépôt APT,
+# RELAIS_INSTALL_DEPOT celle des Releases, RELAIS_INSTALL_RELEASES celle de la
+# liste des Releases (API GitHub).
 set -eu
 
 DEPOT_GITHUB=Ops-Lorva/relais
 DEPOT="${RELAIS_INSTALL_DEPOT:-https://github.com/$DEPOT_GITHUB/releases/download}"
-BINAIRE=/usr/local/bin/relais-agent
-UNITE=/etc/systemd/system/relais-agent.service
+RELEASES="${RELAIS_INSTALL_RELEASES:-https://api.github.com/repos/$DEPOT_GITHUB/releases?per_page=100}"
+APT="${RELAIS_INSTALL_APT:-https://ops-lorva.github.io/relais/apt}"
+# Empreinte de la clé de signature du dépôt APT (deploy/apt/relais.asc).
+# Vide tant que le dépôt n'est pas ouvert : le paquet vient alors de la Release.
+EMPREINTE_APT=
+CLE_APT=/etc/apt/keyrings/relais.asc
+SOURCES_APT=/etc/apt/sources.list.d/relais.sources
+BINAIRE=/usr/bin/relais-agent
 ETAT=/var/lib/relais
+INSTALLATION=/etc/relais/installation.json
+ETIQUETTE=/root/relais-etiquette.pdf
 UTILISATEUR=relais
-MODULES=/etc/modules-load.d/relais.conf
-SUDOERS=/etc/sudoers.d/relais-agent
 GROUPE_TECH=relais-tech
+# Mots de passe : sans caractères ambigus (0/O, 1/l/I).
+ALPHABET=ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789
+FUSEAUX="Europe/Paris Europe/Brussels Europe/Zurich Europe/Luxembourg America/Toronto UTC"
 
 usage() {
 	cat <<'FIN'
 Usage : install.sh [options]
 
-  --hub <url>          URL du hub (https://relais.example.com)
-  --code <code>        code d'appairage (Boîtiers → Ajouter dans le hub) ;
-                       défaut : variable d'environnement RELAIS_PAIRING_CODE
-  --nom-hote <nom>     nom d'hôte annoncé au hub (défaut : celui du système)
-  --version <X.Y.Z>    version de l'agent (défaut : dernière Release agent-*)
-  --binaire <fichier>  installe ce binaire local au lieu de le télécharger
-  --technicien <compte>  ajoute ce compte du boîtier au groupe relais-tech :
-                       « sudo -u relais relais-agent technicien » en SSH
-  --sans-appairage     n'appaire pas (à faire plus tard)
-  --reappairer         appaire même si le boîtier l'est déjà
-  --sans-systemd       n'active pas le service (conteneur, chroot)
-  --desinstaller       retire le service et le binaire, garde /var/lib/relais
-  -h, --help           cette aide
+Paquet
+  --deb <fichier>              installe ce paquet local (hors ligne, essais)
+  --source apt|release         dépôt APT (défaut) ou paquet de la Release GitHub
+  --version <X.Y.Z>            version de l'agent (défaut : la dernière agent-*)
 
-Sans --hub ou --code, le script les demande s'il a un terminal.
+Boîtier (première installation : questions si un terminal est là)
+  --nom-hote <nom>             nom d'hôte du boîtier, annoncé au hub
+  --fuseau <Zone/Ville>        fuseau horaire (défaut : celui du système)
+  --ssh-mot-de-passe oui|non   SSH par mot de passe (défaut : non)
+  --web-reseau-client technicien|non
+                               page web locale depuis le réseau client
+                               (défaut : technicien)
+  --technicien <compte>        ajoute ce compte du boîtier au groupe relais-tech :
+                               « sudo -u relais relais-agent technicien » en SSH
+
+Appairage
+  --hub <url>                  URL du hub (https://relais.example.com)
+  --code <code>                code d'appairage (Boîtiers → Ajouter dans le hub) ;
+                               défaut : variable d'environnement RELAIS_PAIRING_CODE
+  --sans-appairage             n'appaire pas (à faire plus tard)
+  --reappairer                 appaire même si le boîtier l'est déjà
+
+Divers
+  --non-interactif             aucune question : options, sinon valeurs gardées
+                               ou par défaut
+  --sans-systemd               ne touche pas aux services (conteneur, chroot)
+  --desinstaller               retire le paquet ; garde /var/lib/relais,
+                               /etc/relais et les comptes
+  -h, --help                   cette aide
 FIN
 }
 
@@ -62,12 +94,17 @@ HUB=
 CODE=${RELAIS_PAIRING_CODE:-}
 NOM_HOTE=
 VERSION=
-BINAIRE_LOCAL=
+DEB_LOCAL=
+SOURCE=
+FUSEAU=
+SSH_MDP=
+WEB_CLIENT=
 TECHNICIEN=
 SANS_APPAIRAGE=0
 REAPPAIRER=0
 SANS_SYSTEMD=0
 DESINSTALLER=0
+NON_INTERACTIF=0
 
 valeur() {
 	[ $# -ge 2 ] && [ -n "$2" ] || die "$1 attend une valeur"
@@ -84,14 +121,24 @@ lire_options() {
 		--nom-hote=*) NOM_HOTE=${1#*=} ;;
 		--version) valeur "$@"; VERSION=$2; shift ;;
 		--version=*) VERSION=${1#*=} ;;
-		--binaire) valeur "$@"; BINAIRE_LOCAL=$2; shift ;;
-		--binaire=*) BINAIRE_LOCAL=${1#*=} ;;
+		--deb) valeur "$@"; DEB_LOCAL=$2; shift ;;
+		--deb=*) DEB_LOCAL=${1#*=} ;;
+		--source) valeur "$@"; SOURCE=$2; shift ;;
+		--source=*) SOURCE=${1#*=} ;;
+		--fuseau) valeur "$@"; FUSEAU=$2; shift ;;
+		--fuseau=*) FUSEAU=${1#*=} ;;
+		--ssh-mot-de-passe) valeur "$@"; SSH_MDP=$2; shift ;;
+		--ssh-mot-de-passe=*) SSH_MDP=${1#*=} ;;
+		--web-reseau-client) valeur "$@"; WEB_CLIENT=$2; shift ;;
+		--web-reseau-client=*) WEB_CLIENT=${1#*=} ;;
 		--technicien) valeur "$@"; TECHNICIEN=$2; shift ;;
 		--technicien=*) TECHNICIEN=${1#*=} ;;
 		--sans-appairage) SANS_APPAIRAGE=1 ;;
 		--reappairer) REAPPAIRER=1 ;;
+		--non-interactif) NON_INTERACTIF=1 ;;
 		--sans-systemd) SANS_SYSTEMD=1 ;;
 		--desinstaller) DESINSTALLER=1 ;;
+		--binaire | --binaire=*) die "--binaire n'existe plus : installer le paquet avec --deb <fichier>" ;;
 		-h | --help) usage; exit 0 ;;
 		*) usage >&2; die "option inconnue : $1" ;;
 		esac
@@ -99,6 +146,53 @@ lire_options() {
 	done
 	VERSION=${VERSION#agent-}
 	VERSION=${VERSION#v}
+}
+
+# correspond <valeur> <expression étendue> : la valeur entière correspond.
+correspond() {
+	printf '%s\n' "$1" | grep -Eqx -- "$2"
+}
+
+valider_nom_hote() {
+	correspond "$1" '[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?' ||
+		die "nom d'hôte invalide : $1 (minuscules, chiffres et tirets, 63 caractères au plus)"
+}
+
+valider_fuseau() {
+	correspond "$1" '[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}' || die "fuseau invalide : $1"
+	if [ -d /usr/share/zoneinfo ] && [ ! -f "/usr/share/zoneinfo/$1" ]; then
+		die "fuseau inconnu : $1 (voir /usr/share/zoneinfo)"
+	fi
+}
+
+valider_options() {
+	[ -z "$VERSION" ] || correspond "$VERSION" '[0-9]+\.[0-9]+\.[0-9]+' || die "--version : X.Y.Z attendu ($VERSION)"
+	case "$SOURCE" in
+	"" | apt | release) ;;
+	*) die "--source : apt ou release ($SOURCE)" ;;
+	esac
+	[ -z "$NOM_HOTE" ] || valider_nom_hote "$NOM_HOTE"
+	[ -z "$FUSEAU" ] || valider_fuseau "$FUSEAU"
+	case "$SSH_MDP" in
+	"" | oui | non) ;;
+	*) die "--ssh-mot-de-passe : oui ou non ($SSH_MDP)" ;;
+	esac
+	case "$WEB_CLIENT" in
+	"" | technicien | non) ;;
+	*) die "--web-reseau-client : technicien ou non ($WEB_CLIENT)" ;;
+	esac
+	if [ -n "$HUB" ]; then
+		case "$HUB" in
+		https://* | http://*) ;;
+		*) die "--hub doit commencer par https:// : $HUB" ;;
+		esac
+	fi
+	if [ -n "$DEB_LOCAL" ]; then
+		[ -f "$DEB_LOCAL" ] || die "--deb : $DEB_LOCAL introuvable"
+	fi
+	if [ -n "$TECHNICIEN" ]; then
+		getent passwd "$TECHNICIEN" >/dev/null || die "--technicien : compte $TECHNICIEN inconnu sur ce boîtier"
+	fi
 }
 
 # --- utilitaires ---------------------------------------------------------
@@ -112,16 +206,16 @@ nettoyer() {
 	if [ -n "$TMP" ]; then
 		rm -rf "$TMP"
 	fi
-	# Un .new laissé par une installation interrompue.
-	if [ -e "$BINAIRE.new" ]; then
-		rm -f "$BINAIRE.new"
-	fi
 }
 
 # Dans un sous-shell : sous dash, une redirection ratée sur « : » ferait
 # sortir le script.
 a_un_terminal() {
 	(: </dev/tty) 2>/dev/null
+}
+
+interactif() {
+	[ "$NON_INTERACTIF" = 0 ] && a_un_terminal
 }
 
 # demander <variable> <invite> [secret] : lit une valeur sur le terminal.
@@ -149,26 +243,55 @@ est_appaire() {
 	[ -s "$ETAT/agent.json" ]
 }
 
-# champ_etat <champ> : lit un champ simple de agent.json.
-champ_etat() {
-	sed -n "s/^[[:space:]]*\"$1\":[[:space:]]*\"\{0,1\}\([^\",]*\)\"\{0,1\},\{0,1\}[[:space:]]*\$/\1/p" "$ETAT/agent.json" 2>/dev/null | head -n 1
+# champ_json <fichier> <champ> : lit un champ simple (une clé par ligne).
+champ_json() {
+	sed -n "s/^[[:space:]]*\"$2\":[[:space:]]*\"\{0,1\}\([^\",]*\)\"\{0,1\},\{0,1\}[[:space:]]*\$/\1/p" "$1" 2>/dev/null | head -n 1
 }
 
 decrire_boitier() {
-	_id=$(champ_etat boitier_id)
-	_nom=$(champ_etat nom)
+	_id=$(champ_json "$ETAT/agent.json" boitier_id)
+	_nom=$(champ_json "$ETAT/agent.json" nom)
 	printf 'boîtier %s (%s)' "${_id:-?}" "${_nom:-sans nom}"
+}
+
+# tirer <longueur> [alphabet] : chaîne aléatoire (/dev/urandom).
+tirer() {
+	LC_ALL=C tr -dc "${2:-$ALPHABET}" </dev/urandom | head -c "$1"
 }
 
 telecharger() {
 	curl -fsSL --retry 3 --connect-timeout 15 -o "$2" "$1"
 }
 
+# installer_si_change <source> <cible> <mode> [propriétaire:groupe] : pose le
+# fichier s'il diffère ; rend 0 s'il a été posé.
+installer_si_change() {
+	if [ -e "$2" ] && cmp -s "$1" "$2"; then
+		return 1
+	fi
+	install -m "$3" -o "${4%%:*}" -g "${4##*:}" "$1" "$2"
+}
+
+apt_journal() {
+	DEBIAN_FRONTEND=noninteractive apt-get -q -y \
+		-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@" \
+		</dev/null >>"$TMP/apt.log" 2>&1
+}
+
+echec_apt() {
+	tail -n 15 "$TMP/apt.log" >&2
+	die "$1"
+}
+
+etat_paquet() {
+	dpkg-query -W -f='${Version} ${Status}' relais-agent 2>/dev/null || true
+}
+
 # derniere_version : dernière Release agent-X.Y.Z publiée (pas les hub-*).
 derniere_version() {
 	_v=
 	if curl -fsSL --connect-timeout 15 -H 'Accept: application/vnd.github+json' \
-		-o "$TMP/releases.json" "https://api.github.com/repos/$DEPOT_GITHUB/releases?per_page=100" 2>/dev/null; then
+		-o "$TMP/releases.json" "$RELEASES" 2>/dev/null; then
 		_v=$(tr ',{}' '[\n*]' <"$TMP/releases.json" |
 			sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"agent-\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)"[[:space:]]*$/\1/p' |
 			sort -V | tail -n 1)
@@ -187,42 +310,22 @@ derniere_version() {
 # --- désinstallation -----------------------------------------------------
 
 desinstaller() {
-	etape 1/2 "Service"
-	if a_systemd; then
-		if systemctl list-unit-files relais-agent.service >/dev/null 2>&1; then
-			systemctl disable --now relais-agent >/dev/null 2>&1 || true
-			info "service arrêté et désactivé"
-		fi
-	else
-		avert "systemd absent : rien à arrêter"
+	etape 1/1 "Paquet relais-agent"
+	case "$(etat_paquet)" in
+	*" installed")
+		apt_journal remove relais-agent || echec_apt "apt-get remove relais-agent a échoué"
+		info "paquet retiré"
+		;;
+	*) info "paquet déjà retiré" ;;
+	esac
+	if [ -e /usr/local/bin/relais-agent ] || [ -e /etc/systemd/system/relais-agent.service ]; then
+		avert "installation manuelle trouvée (/usr/local/bin/relais-agent) : relancer install.sh pour la reprendre par le paquet"
 	fi
-	if [ -e "$UNITE" ]; then
-		rm -f "$UNITE"
-		info "unité retirée : $UNITE"
+	printf '\nAgent désinstallé. Conservés : %s (identité et appairage du boîtier), %s,\n' "$ETAT" "$INSTALLATION"
+	printf '/srv/relais et les comptes %s et tech. Une réinstallation reprend le même appairage.\n' "$UTILISATEUR"
+	if [ -e "$SOURCES_APT" ]; then
+		printf 'Dépôt APT toujours déclaré : %s\n' "$SOURCES_APT"
 	fi
-	if a_systemd; then
-		systemctl daemon-reload
-		systemctl reset-failed relais-agent >/dev/null 2>&1 || true
-	fi
-	if [ -e "$MODULES" ]; then
-		rm -f "$MODULES"
-		info "déclaration du module wireguard retirée : $MODULES"
-	fi
-	if [ -e "$SUDOERS" ]; then
-		rm -f "$SUDOERS"
-		info "règle sudo retirée : $SUDOERS"
-	fi
-
-	etape 2/2 "Binaire"
-	if [ -e "$BINAIRE" ]; then
-		rm -f "$BINAIRE"
-		info "binaire retiré : $BINAIRE"
-	else
-		info "binaire déjà absent"
-	fi
-
-	printf '\nAgent désinstallé. Conservés : %s (identité et appairage du boîtier) et l'\''utilisateur %s.\n' "$ETAT" "$UTILISATEUR"
-	printf 'Une réinstallation reprend le même appairage.\n'
 }
 
 # --- installation --------------------------------------------------------
@@ -237,7 +340,7 @@ champ_os() {
 }
 
 verifier_systeme() {
-	etape 1/7 "Système"
+	etape 1/8 "Système"
 	[ -r /etc/os-release ] || die "/etc/os-release absent : système non reconnu"
 	_id=$(champ_os ID)
 	_like=$(champ_os ID_LIKE)
@@ -257,7 +360,7 @@ verifier_systeme() {
 	case "$_arch" in
 	amd64 | x86_64) ARCH=amd64 ;;
 	arm64 | aarch64) ARCH=arm64 ;;
-	armhf | armv7l | armv8l) ARCH=armv7 ;;
+	armhf | armv7l | armv8l) ARCH=armhf ;;
 	*) die "architecture $_arch non prise en charge (amd64, arm64, armhf)" ;;
 	esac
 	info "architecture : $ARCH"
@@ -265,10 +368,346 @@ verifier_systeme() {
 	command -v runuser >/dev/null 2>&1 || die "runuser absent (paquet util-linux)"
 	if a_systemd; then
 		info "systemd : présent"
-	elif [ "$SANS_SYSTEMD" = 1 ]; then
-		avert "--sans-systemd : unité écrite, service ni activé ni démarré"
 	else
-		avert "systemd absent : unité écrite, service ni activé ni démarré"
+		avert "systemd absent : services ni démarrés ni redémarrés"
+	fi
+
+	if [ -n "$DEB_LOCAL" ]; then
+		SOURCE=deb
+	elif [ -z "$SOURCE" ]; then
+		if [ -n "$EMPREINTE_APT" ]; then
+			SOURCE=apt
+		else
+			SOURCE=release
+		fi
+	fi
+	if [ "$SOURCE" = apt ] && [ -z "$EMPREINTE_APT" ]; then
+		die "dépôt APT pas encore ouvert : --source release, ou --deb <fichier>"
+	fi
+}
+
+installer_outils() {
+	etape 2/8 "Outils de l'installation"
+	_outils="ca-certificates curl"
+	[ "$SOURCE" = apt ] && _outils="$_outils gpg"
+	_manque=
+	for _p in $_outils; do
+		dpkg-query -W -f='${Status}' "$_p" 2>/dev/null | grep -q 'install ok installed' || _manque="$_manque $_p"
+	done
+	if [ -z "$_manque" ]; then
+		info "déjà présents : $_outils"
+		return 0
+	fi
+	info "installation de :$_manque"
+	apt_journal update || echec_apt "apt-get update a échoué"
+	# shellcheck disable=SC2086 # liste de paquets voulue
+	apt_journal install --no-install-recommends $_manque || echec_apt "apt-get n'a pas pu installer$_manque"
+}
+
+# configurer_depot : clé (empreinte vérifiée) et source deb822 du dépôt APT.
+configurer_depot() {
+	telecharger "$APT/relais.asc" "$TMP/relais.asc" || die "clé du dépôt APT injoignable : $APT/relais.asc"
+	mkdir -m 0700 "$TMP/gnupg"
+	GNUPGHOME="$TMP/gnupg" gpg --batch --show-keys --with-colons "$TMP/relais.asc" >"$TMP/cle.txt" 2>/dev/null ||
+		die "clé du dépôt APT illisible"
+	_nb=$(grep -c '^pub:' "$TMP/cle.txt" || true)
+	_fpr=$(awk -F: '$1 == "fpr" { print $10; exit }' "$TMP/cle.txt")
+	if [ "$_nb" != 1 ] || [ "$_fpr" != "$EMPREINTE_APT" ]; then
+		die "clé du dépôt APT inattendue (empreinte ${_fpr:-?}, $EMPREINTE_APT attendue) : rien n'est installé"
+	fi
+	info "clé du dépôt : empreinte $_fpr vérifiée"
+	install -d -m 0755 /etc/apt/keyrings
+	if installer_si_change "$TMP/relais.asc" "$CLE_APT" 0644 root:root; then
+		info "clé posée : $CLE_APT"
+	fi
+	cat >"$TMP/relais.sources" <<FIN
+Types: deb
+URIs: $APT
+Suites: stable
+Components: main
+Signed-By: $CLE_APT
+FIN
+	if installer_si_change "$TMP/relais.sources" "$SOURCES_APT" 0644 root:root; then
+		info "dépôt déclaré : $SOURCES_APT"
+	fi
+}
+
+# paquet_release : télécharge le .deb de la Release et vérifie sa somme.
+paquet_release() {
+	if [ -z "$VERSION" ]; then
+		VERSION=$(derniere_version)
+		[ -n "$VERSION" ] || die "dernière Release agent-* introuvable (GitHub injoignable ?) : préciser --version X.Y.Z"
+	fi
+	_fichier=relais-agent_${VERSION}_$ARCH.deb
+	_base="$DEPOT/agent-$VERSION"
+	info "version : agent-$VERSION"
+	telecharger "$_base/$_fichier" "$TMP/$_fichier" || die "téléchargement de $_base/$_fichier impossible"
+	telecharger "$_base/SHA256SUMS" "$TMP/SHA256SUMS" || die "téléchargement de $_base/SHA256SUMS impossible"
+	_attendu=$(awk -v f="$_fichier" '$2 == f || $2 == "*" f { print $1; exit }' "$TMP/SHA256SUMS")
+	[ -n "$_attendu" ] || die "$_fichier absent de SHA256SUMS"
+	_obtenu=$(sha256sum "$TMP/$_fichier" | cut -d ' ' -f 1)
+	[ "$_attendu" = "$_obtenu" ] || die "somme SHA-256 de $_fichier fausse (attendue $_attendu, obtenue $_obtenu) : rien n'est installé"
+	info "somme vérifiée : $_obtenu"
+	CIBLE="$TMP/$_fichier"
+}
+
+# paquet_local : vérifie un .deb donné par --deb.
+paquet_local() {
+	_paquet=$(dpkg-deb --field "$DEB_LOCAL" Package 2>/dev/null) || die "--deb : $DEB_LOCAL n'est pas un paquet"
+	[ "$_paquet" = relais-agent ] || die "--deb : paquet $_paquet, relais-agent attendu"
+	_arch=$(dpkg-deb --field "$DEB_LOCAL" Architecture)
+	[ "$_arch" = "$ARCH" ] || die "--deb : paquet $_arch, $ARCH attendu sur ce boîtier"
+	info "paquet local : $DEB_LOCAL ($(dpkg-deb --field "$DEB_LOCAL" Version), pas de somme à vérifier)"
+	cp "$DEB_LOCAL" "$TMP/relais-agent.deb"
+	CIBLE="$TMP/relais-agent.deb"
+}
+
+installer_paquet() {
+	etape 3/8 "Paquet relais-agent"
+	_avant=$(etat_paquet)
+	set --
+	case "$SOURCE" in
+	deb) paquet_local ;;
+	release) paquet_release ;;
+	apt)
+		configurer_depot
+		CIBLE=relais-agent
+		if [ -n "$VERSION" ]; then
+			CIBLE="relais-agent=$VERSION"
+			set -- --allow-downgrades
+		fi
+		;;
+	esac
+	if [ "$SOURCE" = apt ]; then
+		apt_journal update || echec_apt "apt-get update a échoué (dépôt injoignable ou signature refusée)"
+	elif ! apt_journal update; then
+		# Le paquet est déjà là : seules ses dépendances viennent des listes.
+		avert "apt-get update en échec : listes des paquets peut-être anciennes"
+	fi
+	apt_journal install "$@" "$CIBLE" || echec_apt "installation de relais-agent impossible"
+	_apres=$(etat_paquet)
+	if [ "$_avant" = "$_apres" ]; then
+		info "déjà à jour : $("$BINAIRE" version)"
+	else
+		info "installé : $("$BINAIRE" version)"
+	fi
+	"$BINAIRE" version >/dev/null 2>&1 || die "l'agent ne se lance pas sur ce boîtier (architecture $ARCH ?)"
+	charger_wireguard
+}
+
+# charger_wireguard charge le module wireguard (le paquet le déclare au
+# démarrage). Un noyau sans WireGuard n'empêche pas l'installation : l'agent
+# passe alors par l'URL de secours du hub (cause « noyau »).
+charger_wireguard() {
+	if command -v modprobe >/dev/null 2>&1; then
+		modprobe wireguard >/dev/null 2>&1 && _wg=1 || _wg=0
+	elif [ -d /sys/module/wireguard ]; then
+		_wg=1
+	else
+		_wg=0
+	fi
+	if [ "$_wg" = 1 ]; then
+		info "module wireguard : chargé"
+	else
+		avert "module wireguard absent du noyau : pas de tunnel, l'agent passera par l'URL publique du hub"
+	fi
+}
+
+# fuseau_systeme : fuseau actuel du système, UTC à défaut.
+fuseau_systeme() {
+	_f=
+	if [ -L /etc/localtime ]; then
+		_f=$(readlink /etc/localtime | sed -n 's#^.*/zoneinfo/##p')
+	fi
+	if [ -z "$_f" ] && [ -r /etc/timezone ]; then
+		_f=$(head -n 1 /etc/timezone)
+	fi
+	if [ -n "$_f" ] && (valider_fuseau "$_f") >/dev/null 2>&1; then
+		printf '%s' "$_f"
+	else
+		printf UTC
+	fi
+}
+
+questions() {
+	_rep=
+	printf '\nRéglages du boîtier (Entrée : valeur entre crochets)\n' >/dev/tty
+	if [ -z "$NOM_HOTE" ]; then
+		demander NOM_HOTE "  Nom d'hôte [$(hostname)] : "
+		[ -n "$NOM_HOTE" ] && valider_nom_hote "$NOM_HOTE"
+	fi
+	if [ -z "$FUSEAU" ]; then
+		_defaut=$(fuseau_systeme)
+		_i=1
+		for _f in $FUSEAUX; do
+			printf '    %s) %s\n' "$_i" "$_f" >/dev/tty
+			_i=$((_i + 1))
+		done
+		demander _rep "  Fuseau horaire (numéro ou nom) [$_defaut] : "
+		case "$_rep" in
+		"") FUSEAU=$_defaut ;;
+		*[!0-9]*) FUSEAU=$_rep ;;
+		*)
+			# shellcheck disable=SC2086 # découpage voulu
+			set -- $FUSEAUX
+			[ "$_rep" -ge 1 ] && [ "$_rep" -le $# ] || die "numéro de fuseau hors liste : $_rep"
+			eval "FUSEAU=\${$_rep}"
+			;;
+		esac
+		valider_fuseau "$FUSEAU"
+	fi
+	if [ -z "$SSH_MDP" ]; then
+		demander _rep "  SSH par mot de passe (sinon par clé seulement) ? [o/N] : "
+		case "$_rep" in
+		o | O | oui) SSH_MDP=oui ;;
+		*) SSH_MDP=non ;;
+		esac
+	fi
+	if [ -z "$WEB_CLIENT" ]; then
+		demander _rep "  Page web du boîtier depuis le réseau client, pour les techniciens ? [O/n] : "
+		case "$_rep" in
+		n | N | non) WEB_CLIENT=non ;;
+		*) WEB_CLIENT=technicien ;;
+		esac
+	fi
+}
+
+appliquer_nom_hote() {
+	_actuel=$(cat /etc/hostname 2>/dev/null || hostname)
+	if [ "$NOM_HOTE" != "$_actuel" ]; then
+		if a_systemd && command -v hostnamectl >/dev/null 2>&1; then
+			hostnamectl set-hostname "$NOM_HOTE" || die "hostnamectl set-hostname a échoué"
+		else
+			printf '%s\n' "$NOM_HOTE" >/etc/hostname
+			hostname "$NOM_HOTE" 2>/dev/null || avert "nom d'hôte du noyau inchangé jusqu'au redémarrage"
+		fi
+		info "nom d'hôte : $NOM_HOTE"
+	fi
+	# 127.0.1.1 : le nom se résout sans DNS (sudo, NetworkManager).
+	if ! grep -Eq "^127\.0\.1\.1[[:space:]]+$NOM_HOTE([[:space:]]|\$)" /etc/hosts 2>/dev/null; then
+		if grep -q '^127\.0\.1\.1[[:space:]]' /etc/hosts 2>/dev/null; then
+			sed "s/^127\.0\.1\.1[[:space:]].*\$/127.0.1.1	$NOM_HOTE/" /etc/hosts >"$TMP/hosts"
+		else
+			{ cat /etc/hosts 2>/dev/null || true; printf '127.0.1.1	%s\n' "$NOM_HOTE"; } >"$TMP/hosts"
+		fi
+		# Réécrit en place : /etc/hosts peut être monté (conteneur).
+		cat "$TMP/hosts" >/etc/hosts
+		info "/etc/hosts : 127.0.1.1 $NOM_HOTE"
+	fi
+}
+
+regler_boitier() {
+	etape 4/8 "Réglages du boîtier"
+	WIFI_SSID=
+	WIFI_MDP=
+	if [ -e "$INSTALLATION" ]; then
+		WIFI_SSID=$(champ_json "$INSTALLATION" wifi_ssid)
+		WIFI_MDP=$(champ_json "$INSTALLATION" wifi_mdp)
+		_f=$(champ_json "$INSTALLATION" fuseau)
+		_s=$(champ_json "$INSTALLATION" ssh_mot_de_passe)
+		_w=$(champ_json "$INSTALLATION" web_reseau_client)
+		if ! { correspond "$WIFI_SSID" 'Relais-[A-Z0-9]{4}' && correspond "$WIFI_MDP" "[$ALPHABET]{16}" &&
+			correspond "$_s" 'true|false' && correspond "$_w" 'technicien|non' &&
+			(valider_fuseau "$_f") >/dev/null 2>&1; }; then
+			die "$INSTALLATION illisible : le corriger, ou le renommer pour repartir de zéro"
+		fi
+		[ -n "$FUSEAU" ] || FUSEAU=$_f
+		if [ -z "$SSH_MDP" ]; then
+			if [ "$_s" = true ]; then SSH_MDP=oui; else SSH_MDP=non; fi
+		fi
+		[ -n "$WEB_CLIENT" ] || WEB_CLIENT=$_w
+	elif interactif; then
+		questions
+	fi
+	[ -n "$NOM_HOTE" ] || NOM_HOTE=$(cat /etc/hostname 2>/dev/null || hostname)
+	[ -n "$FUSEAU" ] || FUSEAU=$(fuseau_systeme)
+	[ -n "$SSH_MDP" ] || SSH_MDP=non
+	[ -n "$WEB_CLIENT" ] || WEB_CLIENT=technicien
+	valider_nom_hote "$NOM_HOTE"
+	appliquer_nom_hote
+
+	# Secrets : tirés une fois, gardés ensuite.
+	SECRET_WIFI=0
+	if [ -z "$WIFI_MDP" ]; then
+		WIFI_SSID=Relais-$(tirer 4 ABCDEFGHJKLMNPQRSTUVWXYZ23456789)
+		WIFI_MDP=$(tirer 16)
+		SECRET_WIFI=1
+	fi
+	_ssh=false
+	[ "$SSH_MDP" = oui ] && _ssh=true
+	cat >"$TMP/installation.json" <<FIN
+{
+  "wifi_ssid": "$WIFI_SSID",
+  "wifi_mdp": "$WIFI_MDP",
+  "fuseau": "$FUSEAU",
+  "ssh_mot_de_passe": $_ssh,
+  "web_reseau_client": "$WEB_CLIENT"
+}
+FIN
+	install -d -m 0755 "$(dirname "$INSTALLATION")"
+	if installer_si_change "$TMP/installation.json" "$INSTALLATION" 0640 "root:$UTILISATEUR"; then
+		REGLAGES_CHANGES=1
+		info "réglages écrits : $INSTALLATION"
+	else
+		info "réglages inchangés : $INSTALLATION"
+	fi
+	info "fuseau $FUSEAU, SSH par mot de passe : $SSH_MDP, page web depuis le réseau client : $WEB_CLIENT"
+	info "(appliqués par l'aide système de l'agent ; ceux du hub les remplacent au rattachement)"
+
+	# Mot de passe de tech : tiré tant que le compte n'en a pas. Il passe
+	# par l'entrée de chpasswd, jamais par un argument (ps).
+	TECH_MDP=
+	case "$(passwd -S tech 2>/dev/null | cut -d ' ' -f 2)" in
+	L | NP)
+		TECH_MDP=$(tirer 16)
+		printf 'tech:%s\n' "$TECH_MDP" | chpasswd || die "mot de passe de tech impossible à poser"
+		info "mot de passe de tech : tiré"
+		;;
+	P) info "mot de passe de tech : déjà posé" ;;
+	*) die "compte tech absent : le paquet relais-agent est-il bien installé ?" ;;
+	esac
+
+	# La règle sudo du groupe vient du paquet (/etc/sudoers.d/relais).
+	if [ -n "$TECHNICIEN" ]; then
+		if id -nG "$TECHNICIEN" | tr ' ' '\n' | grep -qx "$GROUPE_TECH"; then
+			info "technicien : $TECHNICIEN déjà dans le groupe $GROUPE_TECH"
+		else
+			usermod -a -G "$GROUPE_TECH" "$TECHNICIEN" || die "ajout de $TECHNICIEN au groupe $GROUPE_TECH impossible"
+			info "technicien : $TECHNICIEN ajouté au groupe $GROUPE_TECH"
+		fi
+	fi
+}
+
+# agent_relais <args…> : lance l'agent sous l'utilisateur relais.
+agent_relais() {
+	runuser -u "$UTILISATEUR" -- env RELAIS_AGENT_STATE_DIR="$ETAT" "$BINAIRE" "$@"
+}
+
+certificat_etiquette() {
+	etape 5/8 "Certificat et étiquette"
+	if [ -s "$ETAT/web/cert.pem" ]; then
+		info "certificat de la page web : déjà tiré"
+	elif agent_relais etiquette --certificat </dev/null >"$TMP/certificat.log" 2>&1; then
+		info "certificat de la page web : tiré ($ETAT/web/cert.pem)"
+		NOUVELLE_ETIQUETTE=1
+	else
+		avert "cet agent ne tire pas encore le certificat : relancer install.sh après sa mise à jour"
+	fi
+
+	if [ -s "$ETIQUETTE" ] && [ "$SECRET_WIFI" = 0 ] && [ "${NOUVELLE_ETIQUETTE:-0}" = 0 ]; then
+		info "étiquette : $ETIQUETTE (déjà faite)"
+		return 0
+	fi
+	# L'agent écrit dans un dossier à lui ; le PDF va ensuite chez root.
+	chmod 0711 "$TMP"
+	install -d -o "$UTILISATEUR" -g "$UTILISATEUR" -m 0700 "$TMP/etiquette"
+	if agent_relais etiquette --pdf "$TMP/etiquette/relais-etiquette.pdf" </dev/null >"$TMP/etiquette.log" 2>&1 &&
+		[ -s "$TMP/etiquette/relais-etiquette.pdf" ]; then
+		install -m 0600 -o root -g root "$TMP/etiquette/relais-etiquette.pdf" "$ETIQUETTE"
+		info "étiquette : $ETIQUETTE"
+		ETIQUETTE_FAITE=1
+	else
+		avert "cet agent ne fait pas encore l'étiquette : plus tard, relais-agent etiquette --pdf $ETIQUETTE"
 	fi
 }
 
@@ -278,259 +717,72 @@ preparer_appairage() {
 	if est_appaire && [ "$REAPPAIRER" = 0 ]; then
 		return 0
 	fi
-	A_APPAIRER=1
 	if [ -z "$HUB" ] || [ -z "$CODE" ]; then
-		a_un_terminal || die "--hub et --code sont obligatoires (ou --sans-appairage pour appairer plus tard)"
-		printf '\nAppairage (code créé dans le hub : Boîtiers → Ajouter)\n' >/dev/tty
+		interactif || return 0
+		_rep=
+		demander _rep "Appairer le boîtier à un hub maintenant ? [O/n] : "
+		case "$_rep" in
+		n | N | non) return 0 ;;
+		esac
+		printf 'Appairage (code créé dans le hub : Boîtiers → Ajouter)\n' >/dev/tty
 		[ -n "$HUB" ] || demander HUB "  URL du hub (https://…) : "
 		[ -n "$CODE" ] || demander CODE "  Code d'appairage (masqué) : " secret
 		[ -n "$HUB" ] && [ -n "$CODE" ] || die "URL du hub ou code vide"
+		case "$HUB" in
+		https://* | http://*) ;;
+		*) die "l'URL du hub doit commencer par https:// : $HUB" ;;
+		esac
 	fi
-	case "$HUB" in
-	https://* | http://*) ;;
-	*) die "--hub doit commencer par https:// : $HUB" ;;
-	esac
-}
-
-installer_dependances() {
-	etape 2/7 "Dépendances"
-	_manque=
-	# wireguard-tools : « wg show relais0 » pour le diagnostic sur place.
-	for _p in ca-certificates curl wireguard-tools; do
-		dpkg-query -W -f='${Status}' "$_p" 2>/dev/null | grep -q 'install ok installed' || _manque="$_manque $_p"
-	done
-	if [ -z "$_manque" ]; then
-		info "ca-certificates, curl et wireguard-tools déjà présents"
-	else
-		info "installation de :$_manque"
-		# shellcheck disable=SC2086 # liste de paquets voulue
-		if ! { DEBIAN_FRONTEND=noninteractive apt-get update -q &&
-			DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends $_manque; } \
-			</dev/null >"$TMP/apt.log" 2>&1; then
-			tail -n 15 "$TMP/apt.log" >&2
-			die "apt-get n'a pas pu installer$_manque"
-		fi
-	fi
-	charger_wireguard
-}
-
-# charger_wireguard charge le module wireguard et le déclare au démarrage.
-# Un noyau sans WireGuard n'empêche pas l'installation : l'agent passe
-# alors par l'URL de secours du hub (cause « noyau »).
-charger_wireguard() {
-	if command -v modprobe >/dev/null 2>&1; then
-		modprobe wireguard >/dev/null 2>&1 && _wg=1 || _wg=0
-	elif [ -d /sys/module/wireguard ]; then
-		_wg=1
-	else
-		_wg=0
-	fi
-	if [ "$_wg" = 0 ]; then
-		avert "module wireguard absent du noyau : pas de tunnel, l'agent passera par l'URL publique du hub"
-		return 0
-	fi
-	mkdir -p "$(dirname "$MODULES")"
-	if [ "$(cat "$MODULES" 2>/dev/null || true)" != wireguard ]; then
-		printf 'wireguard\n' >"$MODULES"
-	fi
-	info "module wireguard : chargé, déclaré dans $MODULES"
-}
-
-installer_binaire() {
-	etape 3/7 "Binaire"
-	_fichier=relais-agent-linux-$ARCH
-	if [ -n "$BINAIRE_LOCAL" ]; then
-		[ -f "$BINAIRE_LOCAL" ] || die "--binaire : $BINAIRE_LOCAL introuvable"
-		cp "$BINAIRE_LOCAL" "$TMP/$_fichier"
-		info "binaire local : $BINAIRE_LOCAL (pas de somme à vérifier)"
-	else
-		if [ -z "$VERSION" ]; then
-			VERSION=$(derniere_version)
-			[ -n "$VERSION" ] || die "dernière Release agent-* introuvable (GitHub injoignable ?) : préciser --version X.Y.Z"
-		fi
-		_base="$DEPOT/agent-$VERSION"
-		info "version : agent-$VERSION"
-		telecharger "$_base/$_fichier" "$TMP/$_fichier" || die "téléchargement de $_base/$_fichier impossible"
-		telecharger "$_base/SHA256SUMS" "$TMP/SHA256SUMS" || die "téléchargement de $_base/SHA256SUMS impossible"
-		_attendu=$(awk -v f="$_fichier" '$2 == f || $2 == "*" f { print $1; exit }' "$TMP/SHA256SUMS")
-		[ -n "$_attendu" ] || die "$_fichier absent de SHA256SUMS"
-		_obtenu=$(sha256sum "$TMP/$_fichier" | cut -d ' ' -f 1)
-		[ "$_attendu" = "$_obtenu" ] || die "somme SHA-256 de $_fichier fausse (attendue $_attendu, obtenue $_obtenu) : rien n'est installé"
-		info "somme vérifiée : $_obtenu"
-	fi
-
-	# Posé à côté puis renommé : le service en cours garde l'ancien jusqu'au
-	# redémarrage. Lancé une fois avant, pour écarter une mauvaise architecture.
-	install -m 0755 "$TMP/$_fichier" "$BINAIRE.new"
-	"$BINAIRE.new" version >/dev/null 2>&1 || die "le binaire ne se lance pas sur ce boîtier (architecture $ARCH ?)"
-	if [ -e "$BINAIRE" ] && cmp -s "$BINAIRE.new" "$BINAIRE"; then
-		rm -f "$BINAIRE.new"
-		info "déjà à jour : $("$BINAIRE" version)"
-	else
-		mv -f "$BINAIRE.new" "$BINAIRE"
-		CHANGE=1
-		info "installé : $("$BINAIRE" version)"
-	fi
-}
-
-# Copie de deploy/relais-agent.service (test-install.sh vérifie l'égalité).
-ecrire_unite() {
-	cat <<'FIN'
-[Unit]
-Description=Agent Relais du boîtier
-Wants=network-online.target
-After=network-online.target
-# Pas appairé : le service ne démarre pas, au lieu de boucler toutes les 5 s.
-ConditionPathExists=/var/lib/relais/agent.json
-
-[Service]
-User=relais
-Group=relais
-SupplementaryGroups=dialout
-# Interface WireGuard relais0 et ports TFTP (69) et HTTP (8069) des
-# fichiers préparés, sans être root.
-AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
-Environment=RELAIS_AGENT_STATE_DIR=/var/lib/relais
-ExecStart=/usr/local/bin/relais-agent
-Restart=always
-RestartSec=5
-StateDirectory=relais
-StateDirectoryMode=0700
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
-
-[Install]
-WantedBy=multi-user.target
-FIN
-}
-
-installer_compte() {
-	etape 4/7 "Utilisateur, état, unité et sudo"
-	getent group dialout >/dev/null || groupadd --system dialout || die "création du groupe dialout impossible"
-	if getent passwd "$UTILISATEUR" >/dev/null; then
-		info "utilisateur $UTILISATEUR : existant"
-	else
-		useradd --system --user-group --home-dir "$ETAT" --no-create-home \
-			--shell /usr/sbin/nologin --groups dialout "$UTILISATEUR" ||
-			die "création de l'utilisateur $UTILISATEUR impossible"
-		info "utilisateur $UTILISATEUR : créé"
-	fi
-	case " $(id -nG "$UTILISATEUR") " in
-	*" dialout "*) ;;
-	*) usermod -a -G dialout "$UTILISATEUR" || die "ajout de $UTILISATEUR au groupe dialout impossible" ;;
-	esac
-	install -d -o "$UTILISATEUR" -g "$UTILISATEUR" -m 0700 "$ETAT" || die "création de $ETAT impossible"
-	info "état : $ETAT (0700)"
-
-	mkdir -p "$(dirname "$UNITE")"
-	ecrire_unite >"$TMP/unite"
-	if [ -e "$UNITE" ] && cmp -s "$TMP/unite" "$UNITE"; then
-		info "unité : à jour"
-	else
-		install -m 0644 "$TMP/unite" "$UNITE"
-		CHANGE=1
-		info "unité : $UNITE"
-		if a_systemd; then
-			systemctl daemon-reload
-		fi
-	fi
-	installer_technicien
-}
-
-# ecrire_sudoers : les membres de relais-tech lancent « relais-agent
-# technicien » sous l'utilisateur relais (jamais en root), et rien d'autre.
-ecrire_sudoers() {
-	cat <<FIN
-# Installé par install.sh de Relais. Un membre du groupe $GROUPE_TECH entre en
-# mode technicien (identifiant puis PIN) sous l'utilisateur $UTILISATEUR :
-#   sudo -u $UTILISATEUR $BINAIRE technicien
-Defaults!$BINAIRE env_keep += "SSH_CONNECTION"
-%$GROUPE_TECH ALL=($UTILISATEUR) NOPASSWD: $BINAIRE technicien, $BINAIRE technicien --liste
-FIN
-}
-
-installer_technicien() {
-	getent group "$GROUPE_TECH" >/dev/null || groupadd --system "$GROUPE_TECH" ||
-		die "création du groupe $GROUPE_TECH impossible"
-	if [ -n "$TECHNICIEN" ]; then
-		getent passwd "$TECHNICIEN" >/dev/null || die "--technicien : compte $TECHNICIEN inconnu sur ce boîtier"
-		usermod -a -G "$GROUPE_TECH" "$TECHNICIEN" || die "ajout de $TECHNICIEN au groupe $GROUPE_TECH impossible"
-		info "technicien : $TECHNICIEN ajouté au groupe $GROUPE_TECH"
-	fi
-	if ! command -v visudo >/dev/null 2>&1 || [ ! -d "$(dirname "$SUDOERS")" ]; then
-		avert "sudo absent : « relais-agent technicien » réservé à root (apt-get install sudo, puis relancer)"
-		return 0
-	fi
-	ecrire_sudoers >"$TMP/sudoers"
-	visudo -cqf "$TMP/sudoers" >/dev/null 2>&1 || die "règle sudo refusée par visudo"
-	if [ -e "$SUDOERS" ] && cmp -s "$TMP/sudoers" "$SUDOERS"; then
-		info "règle sudo : à jour"
-	else
-		install -m 0440 -o root -g root "$TMP/sudoers" "$SUDOERS"
-		info "règle sudo : $SUDOERS (groupe $GROUPE_TECH)"
-	fi
+	A_APPAIRER=1
 }
 
 appairer() {
-	etape 5/7 "Appairage"
-	if [ "$SANS_APPAIRAGE" = 1 ]; then
+	etape 6/8 "Appairage"
+	if [ "$A_APPAIRER" = 0 ]; then
 		if est_appaire; then
 			info "déjà appairé : $(decrire_boitier)"
-		else
+			if [ -n "$HUB$CODE" ] && [ "$SANS_APPAIRAGE" = 0 ]; then
+				info "--hub et --code ignorés : --reappairer pour refaire l'appairage"
+			fi
+		elif [ "$SANS_APPAIRAGE" = 1 ]; then
 			info "ignoré (--sans-appairage)"
-		fi
-		return 0
-	fi
-	if [ "$A_APPAIRER" = 0 ]; then
-		info "déjà appairé : $(decrire_boitier)"
-		if [ -n "$HUB$CODE" ]; then
-			info "--hub et --code ignorés : --reappairer pour refaire l'appairage"
+		else
+			info "pas maintenant : relancer install.sh avec --hub et --code pour appairer"
 		fi
 		return 0
 	fi
 	info "hub : $HUB"
-	set -- appairer --hub "$HUB" --code-stdin
-	if [ -n "$NOM_HOTE" ]; then
-		set -- "$@" --nom-hote "$NOM_HOTE"
-	fi
+	set -- appairer --hub "$HUB" --code-stdin --nom-hote "$NOM_HOTE"
 	# Le code passe à l'agent par son entrée standard (printf est interne au
 	# shell) : jamais en argument, donc jamais visible dans ps.
-	if ! printf '%s\n' "$CODE" |
-		runuser -u "$UTILISATEUR" -- env RELAIS_AGENT_STATE_DIR="$ETAT" "$BINAIRE" "$@" \
-			>"$TMP/appairage.log" 2>&1; then
+	if ! printf '%s\n' "$CODE" | agent_relais "$@" >"$TMP/appairage.log" 2>&1; then
 		sed 's/^/      /' "$TMP/appairage.log" >&2
 		die "appairage refusé ou hub injoignable (code valable 24 h, une seule fois). Relancer avec un nouveau code."
 	fi
 	sed 's/^/      /' "$TMP/appairage.log"
-	CHANGE=1
+	APPAIRE=1
 }
 
 demarrer() {
-	etape 6/7 "Service"
+	etape 7/8 "Services"
 	if ! a_systemd; then
-		avert "systemd absent : service ni activé ni démarré"
+		avert "systemd absent : services ni démarrés ni redémarrés"
 		return 0
 	fi
-	# Binaire, unité ou appairage changés : redémarrage ; sinon on ne touche
-	# pas à un service qui tourne.
-	if [ "$CHANGE" = 1 ] && est_appaire; then
-		systemctl enable relais-agent >/dev/null 2>&1 || die "systemctl enable relais-agent a échoué"
+	# Le paquet active et (re)démarre ses services ; ici, seulement ce qui
+	# change pour l'agent : appairage ou réglages d'installation.
+	if [ "$APPAIRE" = 1 ] || [ "$REGLAGES_CHANGES" = 1 ]; then
 		systemctl restart relais-agent || die "systemctl restart relais-agent a échoué"
-	else
-		systemctl enable --now relais-agent >/dev/null 2>&1 || die "systemctl enable --now relais-agent a échoué"
 	fi
 	if est_appaire; then
-		info "activé et démarré"
+		info "agent activé et démarré"
 	else
-		info "activé ; il démarrera une fois le boîtier appairé"
+		info "agent activé et démarré ; il attend l'appairage"
 	fi
 }
 
 afficher_etat() {
-	etape 7/7 "État"
+	etape 8/8 "État"
 	info "agent : $("$BINAIRE" version)"
 	if est_appaire; then
 		info "appairage : $(decrire_boitier)"
@@ -551,6 +803,23 @@ afficher_etat() {
 		info "service : non géré (systemd absent)"
 	fi
 
+	if [ "$SECRET_WIFI" = 1 ] || [ -n "$TECH_MDP" ]; then
+		printf '\n=== À noter maintenant : ces secrets ne seront plus affichés ===\n'
+		if [ "$SECRET_WIFI" = 1 ]; then
+			printf '  Wi-Fi de gestion : %s\n' "$WIFI_SSID"
+			printf '  mot de passe du Wi-Fi : %s\n' "$WIFI_MDP"
+		fi
+		if [ -n "$TECH_MDP" ]; then
+			printf '  mot de passe de tech (SSH, sudo) : %s\n' "$TECH_MDP"
+		fi
+		if [ "${ETIQUETTE_FAITE:-0}" = 1 ]; then
+			printf '  étiquette à imprimer : %s\n' "$ETIQUETTE"
+		else
+			printf '  étiquette : pas encore faite (relais-agent etiquette --pdf %s)\n' "$ETIQUETTE"
+		fi
+		printf '================================================================\n'
+	fi
+
 	if ! est_appaire; then
 		printf '\nPas encore appairé. Plus tard :\n'
 		printf '  curl -fsSL https://raw.githubusercontent.com/%s/main/deploy/install.sh \\\n' "$DEPOT_GITHUB"
@@ -558,7 +827,7 @@ afficher_etat() {
 	elif a_systemd && [ "$_actif" != active ]; then
 		die "le service n'est pas actif : journalctl -u relais-agent -n 50"
 	else
-		printf '\nAgent installé. Journal : journalctl -u relais-agent -f\n'
+		printf '\nBoîtier installé. Journal : journalctl -u relais-agent -f\n'
 	fi
 }
 
@@ -574,12 +843,15 @@ main() {
 		return 0
 	fi
 
-	CHANGE=0
+	valider_options
+	REGLAGES_CHANGES=0
+	APPAIRE=0
 	verifier_systeme
+	installer_outils
+	installer_paquet
+	regler_boitier
+	certificat_etiquette
 	preparer_appairage
-	installer_dependances
-	installer_binaire
-	installer_compte
 	appairer
 	demarrer
 	afficher_etat

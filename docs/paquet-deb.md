@@ -1,0 +1,100 @@
+# Paquet `relais-agent` et dépôt APT
+
+L'agent du boîtier est livré en paquet Debian `relais-agent` (amd64, arm64, armhf), publié de deux façons à chaque tag `agent-X.Y.Z` :
+
+- dans la Release GitHub : `relais-agent_X.Y.Z_<arch>.deb`, à côté des binaires et de `SHA256SUMS` ;
+- dans un dépôt APT signé, sur GitHub Pages : `https://ops-lorva.github.io/relais/apt`, suite `stable`, composant `main`.
+
+`deploy/install.sh` installe le paquet depuis le dépôt APT. Tant que le dépôt n'est pas ouvert (empreinte `EMPREINTE_APT` vide dans le script), il prend le `.deb` de la dernière Release `agent-*` (jamais une `hub-*`) et vérifie sa somme.
+
+## Contenu du paquet
+
+| Fichier | Rôle |
+|---|---|
+| `/usr/bin/relais-agent` | l'agent (binaire Go statique) |
+| `/usr/lib/systemd/system/relais-agent.service` | `deploy/relais-agent.service`, copiée telle quelle |
+| `/usr/lib/systemd/system/relais-systeme.{service,path}` | aide root à usage unique, déclenchée par `/var/lib/relais/systeme/demande.json` |
+| `/usr/share/polkit-1/rules.d/50-relais.rules` | NetworkManager sans root, pour l'utilisateur `relais` seulement |
+| `/usr/lib/udev/rules.d/70-relais-console.rules` | adaptateurs USB série : groupe `dialout`, lien `/dev/relais/<numéro de série>` |
+| `/usr/lib/modules-load.d/relais.conf` | module `wireguard` |
+| `/etc/ssh/sshd_config.d/50-relais.conf` | SSH par clé distribuée par le hub, `tech` dans le menu |
+| `/etc/sudoers.d/relais` | `tech` administrateur sans mot de passe ; groupe `relais-tech` : `sudo -u relais relais-agent technicien`, rien d'autre (0440) |
+| `/etc/apt/apt.conf.d/52relais-unattended` | mises à jour automatiques : sécurité Debian seulement |
+
+Dépendances : `network-manager`, `nftables`, `wireguard-tools`, `tshark`, `nmap`, `iputils-ping`, `traceroute`, `openssh-server`, `sudo`, `polkitd`, `iw`, `unattended-upgrades`.
+
+À l'installation (`postinst`) : comptes `relais` (service, groupes `dialout` et `relais-tech`), `tech` (techniciens, `/bin/bash`, mot de passe verrouillé jusqu'à `install.sh`), `relais-script` (sans shell) ; dossiers `/var/lib/relais` (0700), `/var/lib/relais/systeme`, `/srv/relais/echange` (`2770 relais:relais-tech`) et le lien `~tech/echange` ; `relais-agent.service` et `relais-systeme.path` activés.
+
+Une installation manuelle antérieure (binaire `/usr/local/bin/relais-agent`, unité `/etc/systemd/system/relais-agent.service`, règle sudo `/etc/sudoers.d/relais-agent` du jalon 2) est reprise : ces fichiers sont renommés `.avant-paquet`, l'état `/var/lib/relais` est gardé tel quel. La déclaration `/etc/modules-load.d/relais.conf` du jalon 2 (même contenu que celle du paquet) reste en place.
+
+`install.sh --technicien <compte>` ajoute un compte du boîtier au groupe `relais-tech`. Le code d'appairage passe à l'agent par son entrée standard (`--code-stdin`) ; donné par `RELAIS_PAIRING_CODE` plutôt que `--code`, il n'apparaît jamais dans `ps`.
+
+Retrait (`apt-get remove`) comme purge gardent `/var/lib/relais`, `/etc/relais`, `/srv/relais` et les comptes : un boîtier réinstallé garde son identité, son appairage et ses secrets.
+
+## Construire et tester
+
+```sh
+make agent
+scripts/paquet.sh 0.3.0 arm64 bin/relais-agent-linux-arm64      # -> dist/relais-agent_0.3.0_arm64.deb
+scripts/paquet.sh 0.3.0 armhf bin/relais-agent-linux-armv7
+deploy/tests/install-conteneur.sh
+```
+
+`deploy/tests/install-conteneur.sh` lance `shellcheck`, puis un conteneur `debian:trixie` jetable (sans systemd) : construction des trois paquets, `lintian`, reprise d'une installation manuelle, comptes et dossiers, module `wireguard`, `relais-agent technicien` par `sudo`, code d'appairage par l'entrée standard, `sshd -t`, `visudo -c`, deuxième passage sans changement, paquet d'une Release (somme vérifiée), dépôt APT signé par une clé de test et servi en local (empreinte fausse et dépôt altéré refusés), retrait et purge qui gardent l'état. `RELAIS_TEST_LINTIAN=0` saute `lintian`.
+
+Dépôt APT à la main (clé de test) :
+
+```sh
+APT_GPG_KEY="$(gpg --armor --export-secret-keys <empreinte>)" scripts/depot-apt.sh /chemin/apt dist/*.deb
+```
+
+Le dossier garde les versions déjà publiées ; une version publiée ne change jamais (`depot-apt.sh` refuse un même nom de paquet au contenu différent).
+
+## Publication (CI)
+
+`.github/workflows/release-agent.yml`, au tag `agent-X.Y.Z` :
+
+1. `build` : trois binaires, trois `.deb`, `SHA256SUMS`, Release GitHub ;
+2. `apt` : récupère la branche `gh-pages` (créée vide à la première fois), ajoute les paquets sous `apt/pool/`, refait et signe les index (`scripts/depot-apt.sh`), pousse sur `gh-pages`.
+
+Le job `apt` vérifie que la clé du secret est celle dont `deploy/install.sh` fige l'empreinte, et celle de `deploy/apt/relais.asc`. Sans le secret `APT_GPG_KEY`, il s'arrête sur un avertissement : la Release est publiée, le dépôt reste tel quel.
+
+## Ouvrir le dépôt APT (à faire une fois, SRE)
+
+1. **Clé de signature**, sur un poste de confiance, hors du dépôt :
+
+   ```sh
+   export GNUPGHOME="$(mktemp -d)"
+   gpg --quick-gen-key 'Relais APT <adresse de contact>' ed25519 sign 5y
+   gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }'   # empreinte
+   gpg --armor --export-secret-keys <empreinte> > relais-apt-privee.asc
+   gpg --armor --export <empreinte> > relais.asc
+   ```
+
+   Une phrase de passe est recommandée. Ne pas ajouter de sous-clé : `install.sh` n'accepte qu'une clé, celle de l'empreinte figée.
+
+2. **Coffre** : déposer `relais-apt-privee.asc`, la phrase de passe et l'empreinte au coffre de l'équipe, puis effacer `GNUPGHOME`.
+
+3. **Secrets GitHub Actions** du dépôt `Ops-Lorva/relais` (ou de l'organisation, limités à ce dépôt) :
+   - `APT_GPG_KEY` : contenu de `relais-apt-privee.asc` ;
+   - `APT_GPG_PASSPHRASE` : la phrase de passe (à omettre si la clé n'en a pas).
+
+4. **Commit avant le tag** : `relais.asc` dans `deploy/apt/relais.asc`, et l'empreinte (40 caractères hexadécimaux, majuscules) dans `deploy/install.sh` :
+
+   ```sh
+   EMPREINTE_APT=0123456789ABCDEF0123456789ABCDEF01234567
+   ```
+
+   Dès que ce commit est sur `main`, `install.sh` passe par le dépôt APT : pousser le tag `agent-X.Y.Z` juste après, et vérifier la publication.
+
+5. **GitHub Pages** : Settings → Pages → Source « Deploy from a branch », branche `gh-pages`, dossier `/ (root)`. La branche existe après la première exécution du job `apt` ; le dépôt est alors servi sur `https://ops-lorva.github.io/relais/apt/`.
+
+6. **Vérification**, dans un conteneur Debian 13 propre :
+
+   ```sh
+   docker run --rm -it debian:trixie sh -c 'apt-get update && apt-get install -y curl &&
+     curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/main/deploy/install.sh |
+     sh -s -- --non-interactif --sans-appairage --sans-systemd'
+   ```
+
+**Changer de clé** : nouvelle clé, nouveaux secrets, nouveaux `relais.asc` et `EMPREINTE_APT` dans le même commit, puis un tag. Les boîtiers déjà installés gardent l'ancienne clé dans `/etc/apt/keyrings/relais.asc` : relancer `install.sh` sur chacun pour poser la nouvelle (l'agent se met à jour par le hub, pas par APT).

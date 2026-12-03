@@ -1,0 +1,10 @@
+# Relais : posé par le paquet relais-agent (0440, vérifié par visudo -c).
+# tech s'authentifie par une clé distribuée par le hub, ou par mot de passe
+# si le hub l'autorise.
+tech ALL=(ALL) NOPASSWD: ALL
+
+# Un membre du groupe relais-tech (install.sh --technicien) entre en mode
+# technicien (identifiant puis PIN) sous l'utilisateur relais, jamais en root :
+#   sudo -u relais relais-agent technicien
+Defaults!/usr/bin/relais-agent env_keep += "SSH_CONNECTION"
+%relais-tech ALL=(relais) NOPASSWD: /usr/bin/relais-agent technicien, /usr/bin/relais-agent technicien --liste

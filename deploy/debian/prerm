@@ -1,0 +1,9 @@
+#!/bin/sh
+# prerm de relais-agent : arrête les services avant le retrait du paquet.
+set -e
+
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+	deb-systemd-invoke stop relais-agent.service relais-systeme.path relais-systeme.service >/dev/null || true
+fi
+
+exit 0

@@ -1,0 +1,24 @@
+#!/bin/sh
+# postrm de relais-agent. Retrait comme purge gardent l'état
+# (/var/lib/relais), /etc/relais, /srv/relais et les comptes : un boîtier
+# réinstallé reprend son identité et son appairage.
+set -e
+
+if [ -d /run/systemd/system ]; then
+	systemctl --system daemon-reload >/dev/null || true
+fi
+
+if [ "$1" = remove ]; then
+	if command -v deb-systemd-helper >/dev/null; then
+		deb-systemd-helper mask relais-agent.service relais-systeme.path >/dev/null || true
+	fi
+fi
+
+if [ "$1" = purge ]; then
+	if command -v deb-systemd-helper >/dev/null; then
+		deb-systemd-helper purge relais-agent.service relais-systeme.path >/dev/null || true
+		deb-systemd-helper unmask relais-agent.service relais-systeme.path >/dev/null || true
+	fi
+fi
+
+exit 0

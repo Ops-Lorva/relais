@@ -1,0 +1,393 @@
+#!/usr/bin/env bash
+# Teste le paquet relais-agent, le dépôt APT signé et deploy/install.sh dans
+# un conteneur Debian 13 jetable (sans systemd) :
+#   - construction des .deb (amd64, et arm64/armhf si les binaires existent),
+#     dpkg-deb --info, lintian (erreurs refusées, avertissements affichés) ;
+#   - reprise d'une installation manuelle J1/J2 (/usr/local/bin, règle sudo
+#     du J2), comptes, dossiers, sshd -t, visudo -c, secrets affichés une
+#     seule fois ;
+#   - module wireguard chargé, ou absence signalée ;
+#   - « relais-agent technicien » par sudo, sous relais, pour relais-tech
+#     seulement (--technicien) ;
+#   - deuxième passage sans aucun changement ;
+#   - code d'appairage jamais affiché, passé à l'agent par l'entrée standard
+#     (--code ou RELAIS_PAIRING_CODE) ;
+#   - paquet téléchargé depuis une Release (somme vérifiée, tags hub-* ignorés) ;
+#   - dépôt APT signé par une clé de test, servi en local : signature acceptée,
+#     empreinte fausse ou dépôt altéré refusés ;
+#   - désinstallation et purge qui gardent /var/lib/relais.
+#
+#   make agent && deploy/tests/install-conteneur.sh
+#
+# Demande docker et l'accès au miroir Debian. RELAIS_TEST_LINTIAN=0 saute
+# lintian (long à installer).
+set -euo pipefail
+
+if [[ "${1:-}" != --dans-conteneur ]]; then
+	racine="$(cd "$(dirname "$0")/../.." && pwd)"
+	[[ -x "$racine/bin/relais-agent-linux-amd64" ]] || {
+		echo "bin/relais-agent-linux-amd64 absent : lancer make agent" >&2
+		exit 2
+	}
+	scripts=(deploy/install.sh deploy/test-install.sh deploy/tests/install-conteneur.sh
+		deploy/debian/postinst deploy/debian/prerm deploy/debian/postrm
+		scripts/paquet.sh scripts/depot-apt.sh)
+	if command -v shellcheck >/dev/null; then
+		(cd "$racine" && shellcheck "${scripts[@]}")
+	else
+		docker run --rm -v "$racine:/mnt:ro" -w /mnt koalaman/shellcheck:stable "${scripts[@]}"
+	fi
+	echo "ok    shellcheck"
+	exec docker run --rm -e RELAIS_TEST_LINTIAN -v "$racine:/src:ro" debian:trixie \
+		bash /src/deploy/tests/install-conteneur.sh --dans-conteneur
+fi
+
+ok() { printf 'ok    %s\n' "$1"; }
+ko() {
+	printf 'ÉCHEC %s\n' "$1" >&2
+	[[ -f /tmp/sortie ]] && sed 's/^/    | /' /tmp/sortie >&2
+	exit 1
+}
+# installer <args…> : lance install.sh, sortie dans /tmp/sortie, rend son code.
+installer() {
+	local rc=0
+	sh "${SCRIPT:-/src/deploy/install.sh}" "$@" </dev/null >/tmp/sortie 2>&1 || rc=$?
+	return "$rc"
+}
+# champ <clé> : valeur de /etc/relais/installation.json.
+champ() {
+	python3 -c 'import json,sys; print(json.load(open("/etc/relais/installation.json"))[sys.argv[1]])' "$1"
+}
+droits() { stat -c '%U:%G %a' "$1"; }
+version_installee() { dpkg-query -W -f='${Version}' relais-agent 2>/dev/null || true; }
+installe() { [[ "$(dpkg-query -W -f='${Status}' relais-agent 2>/dev/null)" == "install ok installed" ]]; }
+# instantane : ce qu'un deuxième passage ne doit pas changer.
+instantane() {
+	{
+		sha256sum /etc/relais/installation.json /etc/hostname /etc/hosts \
+			/etc/ssh/sshd_config.d/50-relais.conf /etc/sudoers.d/relais
+		grep '^tech:' /etc/shadow
+		dpkg-query -W -f='${Version} ${Status}\n' relais-agent
+		ls -l /usr/local/bin/*.avant-paquet* /etc/systemd/system/*.avant-paquet*
+		[[ -e /root/relais-etiquette.pdf ]] && sha256sum /root/relais-etiquette.pdf
+		true
+	} 2>&1
+}
+
+echo "      préparation du conteneur (apt-get)…"
+outils=(ca-certificates curl gpg gpg-agent apt-utils python3)
+[[ "${RELAIS_TEST_LINTIAN:-1}" == 0 ]] || outils+=(lintian)
+DEBIAN_FRONTEND=noninteractive apt-get update -q >/dev/null
+DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "${outils[@]}" >/dev/null
+
+# --- paquet ------------------------------------------------------------------
+
+mkdir -p /tmp/paquets
+bin=/src/bin/relais-agent-linux-amd64
+/src/scripts/paquet.sh 0.9.0 amd64 "$bin" /tmp/paquets >/tmp/sortie 2>&1 || ko "paquet.sh amd64"
+deb=/tmp/paquets/relais-agent_0.9.0_amd64.deb
+[[ -f "$deb" ]] || ko "paquet amd64 absent"
+for a in arm64:arm64 armhf:armv7; do
+	if [[ -x "/src/bin/relais-agent-linux-${a#*:}" ]]; then
+		/src/scripts/paquet.sh 0.9.0 "${a%%:*}" "/src/bin/relais-agent-linux-${a#*:}" /tmp/paquets >/tmp/sortie 2>&1 ||
+			ko "paquet.sh ${a%%:*}"
+		[[ "$(dpkg-deb --field "/tmp/paquets/relais-agent_0.9.0_${a%%:*}.deb" Architecture)" == "${a%%:*}" ]] ||
+			ko "architecture du paquet ${a%%:*}"
+		ok "paquet ${a%%:*} construit"
+	fi
+done
+if /src/scripts/paquet.sh 0.9.0 i386 "$bin" /tmp/paquets >/tmp/sortie 2>&1; then
+	ko "architecture i386 acceptée"
+fi
+
+dpkg-deb --info "$deb" >/tmp/info || ko "dpkg-deb --info"
+for d in network-manager nftables wireguard-tools tshark nmap iputils-ping traceroute \
+	openssh-server sudo polkitd iw unattended-upgrades; do
+	grep -q "Depends:.*\b$d\b" /tmp/info || ko "dépendance $d absente"
+done
+grep -q '^ Version: 0.9.0$' /tmp/info || ko "version du paquet"
+dpkg-deb --contents "$deb" >/tmp/contenu
+for f in ./usr/bin/relais-agent ./usr/lib/systemd/system/relais-agent.service \
+	./usr/lib/systemd/system/relais-systeme.service ./usr/lib/systemd/system/relais-systeme.path \
+	./usr/share/polkit-1/rules.d/50-relais.rules ./usr/lib/udev/rules.d/70-relais-console.rules \
+	./etc/ssh/sshd_config.d/50-relais.conf ./etc/sudoers.d/relais \
+	./etc/apt/apt.conf.d/52relais-unattended ./usr/lib/modules-load.d/relais.conf \
+	./usr/share/doc/relais-agent/copyright; do
+	grep -q " $f\$" /tmp/contenu || ko "$f absent du paquet"
+done
+grep -q '^-r--r----- root/root .* ./etc/sudoers.d/relais$' /tmp/contenu || ko "droits de sudoers.d/relais"
+grep -q '^-rwxr-xr-x root/root .* ./usr/bin/relais-agent$' /tmp/contenu || ko "droits du binaire"
+mkdir -p /tmp/deplie && dpkg-deb -x "$deb" /tmp/deplie
+grep -q '^ExecStart=/usr/bin/relais-agent$' /tmp/deplie/usr/lib/systemd/system/relais-agent.service ||
+	ko "l'unité du paquet ne lance pas /usr/bin/relais-agent"
+cmp -s /src/deploy/relais-agent.service /tmp/deplie/usr/lib/systemd/system/relais-agent.service ||
+	ko "unité du paquet différente de deploy/relais-agent.service"
+grep -q '^%relais-tech ALL=(relais) NOPASSWD: /usr/bin/relais-agent technicien' /tmp/deplie/etc/sudoers.d/relais ||
+	ko "règle sudo de relais-tech absente du paquet"
+ok "paquet amd64 : dépendances, contenu, droits"
+
+if [[ "${RELAIS_TEST_LINTIAN:-1}" != 0 ]]; then
+	lintian --fail-on error --tag-display-limit 0 "$deb" >/tmp/sortie 2>&1 || ko "lintian : erreurs"
+	sed 's/^/      lintian | /' /tmp/sortie
+	ok "lintian sans erreur"
+fi
+
+# --- reprise d'une installation manuelle (J1/J2) -------------------------------
+
+useradd --system --user-group --home-dir /var/lib/relais --no-create-home \
+	--shell /usr/sbin/nologin relais
+install -d -o relais -g relais -m 0700 /var/lib/relais
+printf '{\n  "boitier_id": 42,\n  "nom": "Relais-42",\n  "jeton": "x"\n}\n' >/var/lib/relais/agent.json
+echo garde >/var/lib/relais/temoin
+chown relais:relais /var/lib/relais/agent.json /var/lib/relais/temoin
+install -m 0755 "$bin" /usr/local/bin/relais-agent
+install -m 0644 /src/deploy/relais-agent.service /etc/systemd/system/relais-agent.service
+mkdir -p /etc/systemd/system/multi-user.target.wants
+ln -s /etc/systemd/system/relais-agent.service /etc/systemd/system/multi-user.target.wants/relais-agent.service
+# install.sh du J2 : règle sudo et module wireguard déclaré au démarrage.
+mkdir -p /etc/sudoers.d /etc/modules-load.d
+printf '%%relais-tech ALL=(relais) NOPASSWD: /usr/local/bin/relais-agent technicien\n' >/etc/sudoers.d/relais-agent
+chmod 0440 /etc/sudoers.d/relais-agent
+printf 'wireguard\n' >/etc/modules-load.d/relais.conf
+# Pas de module wireguard dans ce noyau : l'installation continue.
+printf '#!/bin/sh\nexit 1\n' >/usr/local/sbin/modprobe
+chmod 0755 /usr/local/sbin/modprobe
+
+installer --deb "$deb" --non-interactif --nom-hote relais-essai --fuseau Europe/Paris ||
+	ko "première installation (reprise J1)"
+installe || ko "paquet non installé"
+[[ -x /usr/bin/relais-agent ]] || ko "/usr/bin/relais-agent absent"
+[[ ! -e /usr/local/bin/relais-agent && -f /usr/local/bin/relais-agent.avant-paquet ]] ||
+	ko "ancien binaire non renommé .avant-paquet"
+[[ ! -e /etc/systemd/system/relais-agent.service && -f /etc/systemd/system/relais-agent.service.avant-paquet ]] ||
+	ko "ancienne unité non renommée .avant-paquet"
+lien=/etc/systemd/system/multi-user.target.wants/relais-agent.service
+[[ "$(readlink "$lien")" == /usr/lib/systemd/system/relais-agent.service ]] ||
+	ko "relais-agent non activé sur l'unité du paquet : $(readlink "$lien")"
+[[ -e /etc/systemd/system/multi-user.target.wants/relais-systeme.path ]] || ko "relais-systeme.path non activé"
+grep -q '"jeton": "x"' /var/lib/relais/agent.json || ko "agent.json modifié"
+[[ "$(cat /var/lib/relais/temoin)" == garde ]] || ko "état /var/lib/relais touché"
+[[ "$(droits /var/lib/relais)" == "relais:relais 700" ]] || ko "droits de /var/lib/relais : $(droits /var/lib/relais)"
+grep -q 'déjà appairé' /tmp/sortie || ko "« déjà appairé » non annoncé"
+[[ ! -e /etc/sudoers.d/relais-agent && -f /etc/sudoers.d/relais-agent.avant-paquet ]] ||
+	ko "règle sudo du J2 non renommée .avant-paquet"
+[[ "$(cat /etc/modules-load.d/relais.conf)" == wireguard ]] || ko "déclaration du module du J2 touchée"
+grep -q 'wireguard absent' /tmp/sortie || ko "module wireguard absent non signalé"
+ok "reprise d'une installation manuelle, état gardé"
+
+[[ " $(id -nG relais) " == *" dialout "* ]] || ko "relais hors de dialout"
+[[ " $(id -nG relais) " == *" relais-tech "* ]] || ko "relais hors de relais-tech"
+[[ " $(id -nG tech) " == *" relais-tech "* ]] || ko "tech hors de relais-tech"
+[[ "$(getent passwd tech | cut -d: -f7)" == /bin/bash ]] || ko "shell de tech"
+[[ "$(getent passwd relais-script | cut -d: -f7)" == /usr/sbin/nologin ]] || ko "shell de relais-script"
+[[ "$(droits /srv/relais/echange)" == "relais:relais-tech 2770" ]] || ko "droits de l'échange : $(droits /srv/relais/echange)"
+[[ "$(readlink "$(getent passwd tech | cut -d: -f6)/echange")" == /srv/relais/echange ]] || ko "lien ~tech/echange"
+[[ "$(droits /var/lib/relais/systeme)" == "relais:relais 700" ]] || ko "droits de systeme/"
+ok "comptes, groupes et dossiers"
+
+mkdir -p /run/sshd
+sshd -t 2>/tmp/sshd || { cat /tmp/sshd; ko "sshd -t"; }
+sshd -T -C user=tech,host=x,addr=192.0.2.1 >/tmp/sshd
+grep -qi '^forcecommand /usr/bin/relais-agent menu$' /tmp/sshd || ko "ForceCommand du menu pour tech"
+grep -qi '^passwordauthentication no$' /tmp/sshd || ko "PasswordAuthentication"
+grep -qi '^authorizedkeyscommand /usr/bin/relais-agent cles-ssh %u$' /tmp/sshd || ko "AuthorizedKeysCommand"
+visudo -c >/tmp/visudo 2>&1 || { cat /tmp/visudo; ko "visudo -c"; }
+ok "sshd -t et visudo -c"
+
+[[ "$(droits /etc/relais/installation.json)" == "root:relais 640" ]] ||
+	ko "droits d'installation.json : $(droits /etc/relais/installation.json)"
+[[ "$(champ fuseau)" == Europe/Paris ]] || ko "fuseau"
+[[ "$(champ ssh_mot_de_passe)" == False ]] || ko "SSH par mot de passe (non par défaut)"
+[[ "$(champ web_reseau_client)" == technicien ]] || ko "page web depuis le réseau client (technicien par défaut)"
+wifi=$(champ wifi_mdp)
+[[ "$wifi" =~ ^[A-HJ-NP-Za-km-z2-9]{16}$ ]] || ko "mot de passe Wi-Fi : $wifi"
+[[ "$(champ wifi_ssid)" =~ ^Relais-[A-Z2-9]{4}$ ]] || ko "SSID : $(champ wifi_ssid)"
+grep -qF "$wifi" /tmp/sortie || ko "mot de passe Wi-Fi non affiché"
+mdp=$(sed -n 's/^  mot de passe de tech (SSH, sudo) : //p' /tmp/sortie)
+[[ "$mdp" =~ ^[A-HJ-NP-Za-km-z2-9]{16}$ ]] || ko "mot de passe de tech non affiché"
+empreinte=$(grep '^tech:' /etc/shadow | cut -d: -f2)
+[[ "$(perl -e 'print crypt($ARGV[0], $ARGV[1])' "$mdp" "$empreinte")" == "$empreinte" ]] ||
+	ko "mot de passe de tech affiché différent de celui posé"
+[[ "$(cat /etc/hostname)" == relais-essai ]] || ko "nom d'hôte"
+grep -q '^127\.0\.1\.1[[:space:]].*relais-essai' /etc/hosts || ko "/etc/hosts"
+grep -q 'etiquette' /tmp/sortie || ko "étiquette non mentionnée"
+ok "installation.json, secrets affichés, nom d'hôte"
+
+avant=$(instantane)
+installer --deb "$deb" --non-interactif --nom-hote relais-essai --fuseau Europe/Paris || ko "deuxième passage"
+[[ "$(instantane)" == "$avant" ]] || { diff <(echo "$avant") <(instantane) || true; ko "le deuxième passage a changé quelque chose"; }
+grep -qF "$wifi" /tmp/sortie && ko "secret réaffiché au deuxième passage"
+grep -qF "$mdp" /tmp/sortie && ko "mot de passe de tech réaffiché"
+installer --non-interactif --sans-appairage --deb "$deb" || ko "troisième passage, sans options"
+[[ "$(instantane)" == "$avant" ]] || ko "un passage sans options a changé les réglages"
+ok "deuxième passage identique, secrets jamais réaffichés"
+
+if installer --deb "$deb" --non-interactif --fuseau 'Europe/Paris;id'; then ko "fuseau invalide accepté"; fi
+if installer --deb "$deb" --non-interactif --ssh-mot-de-passe peut-etre; then ko "--ssh-mot-de-passe invalide accepté"; fi
+if installer --deb "$deb" --non-interactif --nom-hote 'a b'; then ko "nom d'hôte invalide accepté"; fi
+[[ "$(instantane)" == "$avant" ]] || ko "une option refusée a changé quelque chose"
+installer --deb "$deb" --non-interactif --ssh-mot-de-passe oui --web-reseau-client non || ko "changement de réglages"
+[[ "$(champ ssh_mot_de_passe)" == True && "$(champ web_reseau_client)" == non ]] || ko "réglages non mis à jour"
+[[ "$(champ wifi_mdp)" == "$wifi" ]] || ko "mot de passe Wi-Fi changé avec les réglages"
+installer --deb "$deb" --non-interactif --ssh-mot-de-passe non --web-reseau-client technicien || ko "retour aux réglages"
+ok "options validées, réglages modifiables sans toucher aux secrets"
+
+# shellcheck disable=SC2016 # $1 est pour le faux modprobe
+printf '#!/bin/sh\n[ "$1" = wireguard ]\n' >/usr/local/sbin/modprobe
+installer --deb "$deb" --non-interactif || ko "installation avec module wireguard"
+grep -q 'module wireguard : chargé' /tmp/sortie || ko "module wireguard chargé non annoncé"
+command -v wg >/dev/null || ko "wireguard-tools non installé"
+ok "module wireguard chargé, ou absence signalée"
+
+# Mode technicien en SSH : un membre de relais-tech lance « relais-agent
+# technicien » sous relais, et rien d'autre (tech, lui, est administrateur).
+useradd --create-home autre
+useradd --create-home intrus
+if installer --deb "$deb" --non-interactif --technicien inconnu; then ko "--technicien d'un compte inconnu accepté"; fi
+installer --deb "$deb" --non-interactif --technicien autre || ko "installation avec --technicien"
+[[ " $(id -nG autre) " == *" relais-tech "* ]] || ko "autre hors du groupe relais-tech"
+grep -q 'autre ajouté au groupe relais-tech' /tmp/sortie || ko "--technicien non annoncé"
+runuser -u autre -- sudo -n -u relais /usr/bin/relais-agent technicien --liste >/tmp/liste 2>&1 ||
+	ko "technicien --liste refusé : $(cat /tmp/liste)"
+grep -q IDENTIFIANT /tmp/liste || ko "liste des techniciens non affichée"
+runuser -u autre -- sudo -n -u relais /usr/bin/relais-agent version >/dev/null 2>&1 && ko "sudo permet une autre commande"
+runuser -u autre -- sudo -n /usr/bin/relais-agent technicien --liste >/dev/null 2>&1 && ko "sudo permet la commande en root"
+runuser -u intrus -- sudo -n -u relais /usr/bin/relais-agent technicien --liste >/dev/null 2>&1 &&
+	ko "sudo permis hors du groupe relais-tech"
+installer --deb "$deb" --non-interactif --technicien autre || ko "--technicien relancé"
+[[ "$(instantane)" == "$avant" ]] || ko "--technicien a changé autre chose"
+ok "relais-agent technicien par sudo, sous relais, pour relais-tech seulement"
+
+# --- appairage -------------------------------------------------------------------
+
+if installer --deb "$deb" --non-interactif --hub http://127.0.0.1:9 --code SECR-ETXX --reappairer; then
+	ko "réappairage contre un hub injoignable accepté"
+fi
+grep -q 'SECR-ETXX' /tmp/sortie && ko "code d'appairage affiché"
+grep -q 'appairage' /tmp/sortie || ko "échec d'appairage non expliqué"
+grep -q '"jeton": "x"' /var/lib/relais/agent.json || ko "agent.json modifié par un appairage raté"
+mv /var/lib/relais/agent.json /var/lib/relais/agent.json.essai
+installer --deb "$deb" --non-interactif || ko "installation non interactive sans --hub"
+grep -q -- '--hub' /tmp/sortie || ko "appairage ultérieur non expliqué"
+mv /var/lib/relais/agent.json.essai /var/lib/relais/agent.json
+ok "appairage : code jamais affiché, report possible"
+
+# Le code passe à l'agent par l'entrée standard, jamais en argument (ps) :
+# un faux agent le prend la place du vrai le temps de l'essai.
+cp /usr/bin/relais-agent /tmp/vrai-agent
+cat >/usr/bin/relais-agent <<'FIN'
+#!/bin/sh
+case "$1" in
+version) echo "relais-agent 0.0.0-faux (amd64)" ;;
+appairer) printf '%s\n' "$*" >/tmp/appel-args; cat >/tmp/appel-entree ;;
+esac
+FIN
+installer --deb "$deb" --non-interactif --hub http://hub.example.test --code SECR-ETXX --reappairer ||
+	ko "appairage par le faux agent"
+grep -q -- '--code-stdin' /tmp/appel-args || ko "agent appelé sans --code-stdin : $(cat /tmp/appel-args)"
+grep -q 'SECR-ETXX' /tmp/appel-args && ko "code passé en argument à l'agent"
+[[ "$(cat /tmp/appel-entree)" == SECR-ETXX ]] || ko "code non reçu sur l'entrée standard"
+RELAIS_PAIRING_CODE=ENVI-RONX installer --deb "$deb" --non-interactif --hub http://hub.example.test --reappairer ||
+	ko "appairage avec RELAIS_PAIRING_CODE"
+grep -q 'ENVI-RONX' /tmp/appel-args && ko "code de l'environnement passé en argument à l'agent"
+grep -q 'ENVI-RONX' /tmp/sortie && ko "code de l'environnement affiché"
+[[ "$(cat /tmp/appel-entree)" == ENVI-RONX ]] || ko "code de l'environnement non reçu : $(cat /tmp/appel-entree)"
+install -m 0755 /tmp/vrai-agent /usr/bin/relais-agent
+ok "code passé à l'agent par l'entrée standard, ou lu dans RELAIS_PAIRING_CODE"
+
+# --- Release : téléchargement, somme, tags hub-* ignorés -------------------------
+
+mkdir -p /srv/rel/agent-0.9.0 /srv/api
+cp "$deb" /srv/rel/agent-0.9.0/
+(cd /srv/rel/agent-0.9.0 && sha256sum relais-agent_0.9.0_amd64.deb >SHA256SUMS)
+cat >/srv/api/releases.json <<'FIN'
+[{"tag_name": "hub-9.9.9", "name": "Hub"}, {"tag_name": "agent-0.9.0", "name": "Agent"},
+ {"tag_name": "agent-0.1.0", "name": "Agent"}]
+FIN
+RELAIS_INSTALL_DEPOT=file:///srv/rel RELAIS_INSTALL_RELEASES=file:///srv/api/releases.json \
+	installer --source release --non-interactif || ko "installation depuis la dernière Release"
+grep -q 'agent-0.9.0' /tmp/sortie || ko "dernière Release agent-* non choisie"
+grep -q 'somme vérifiée' /tmp/sortie || ko "somme non annoncée"
+mkdir -p /srv/rel/agent-0.9.2
+cp "$deb" /srv/rel/agent-0.9.2/relais-agent_0.9.2_amd64.deb
+(cd /srv/rel/agent-0.9.2 && sha256sum relais-agent_0.9.2_amd64.deb >SHA256SUMS)
+printf 'faux' >>/srv/rel/agent-0.9.2/relais-agent_0.9.2_amd64.deb
+if RELAIS_INSTALL_DEPOT=file:///srv/rel installer --source release --version 0.9.2 --non-interactif; then
+	ko "paquet à la somme fausse accepté"
+fi
+grep -qi 'somme' /tmp/sortie || ko "somme fausse non expliquée"
+[[ "$(version_installee)" == 0.9.0 ]] || ko "paquet remplacé malgré la somme fausse"
+ok "Release : dernière agent-*, somme vérifiée"
+
+# --- dépôt APT signé ----------------------------------------------------------------
+
+export GNUPGHOME=/tmp/gpg-essai
+install -d -m 0700 "$GNUPGHOME"
+gpg --batch --quiet --passphrase '' --quick-gen-key 'Relais essai <essai@example.invalid>' ed25519 sign 1y
+fpr=$(gpg --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')
+APT_GPG_KEY=$(gpg --batch --armor --export-secret-keys "$fpr")
+export APT_GPG_KEY
+unset GNUPGHOME
+/src/scripts/paquet.sh 0.9.1 amd64 "$bin" /tmp/paquets >/tmp/sortie 2>&1 || ko "paquet 0.9.1"
+APT_EMPREINTE_ATTENDUE=0000 /src/scripts/depot-apt.sh /srv/www/apt /tmp/paquets/relais-agent_0.9.1_amd64.deb \
+	>/tmp/sortie 2>&1 && ko "dépôt signé par une clé d'empreinte inattendue"
+APT_EMPREINTE_ATTENDUE=$fpr /src/scripts/depot-apt.sh /srv/www/apt /tmp/paquets/relais-agent_0.9.1_amd64.deb \
+	>/tmp/sortie 2>&1 || ko "depot-apt.sh"
+APT_EMPREINTE_ATTENDUE=$fpr /src/scripts/depot-apt.sh /srv/www/apt /tmp/paquets/relais-agent_0.9.1_amd64.deb \
+	>/tmp/sortie 2>&1 || ko "depot-apt.sh relancé"
+grep -q 'déjà publié' /tmp/sortie || ko "paquet republié"
+grep -Eq ' (In)?Release(\.gpg)?$' /srv/www/apt/dists/stable/Release && ko "Release liste un Release ou une signature"
+unset APT_GPG_KEY
+for f in dists/stable/InRelease dists/stable/Release dists/stable/Release.gpg \
+	dists/stable/main/binary-amd64/Packages dists/stable/main/binary-arm64/Packages \
+	dists/stable/main/binary-armhf/Packages relais.asc pool/main/r/relais-agent/relais-agent_0.9.1_amd64.deb; do
+	[[ -f "/srv/www/apt/$f" ]] || ko "dépôt : $f absent"
+done
+cp -a /srv/www/apt /srv/www/apt-altere
+sed -i 's/^\( [0-9a-f]\{8\}\)[0-9a-f]/\1z/' /srv/www/apt-altere/dists/stable/InRelease
+python3 -m http.server -d /srv/www -b 127.0.0.1 8080 >/dev/null 2>&1 &
+for _ in $(seq 50); do curl -fs -o /dev/null http://127.0.0.1:8080/apt/relais.asc && break; sleep 0.1; done
+
+# install.sh avec l'empreinte de la clé d'essai figée à la place de la vraie.
+sed "s/^EMPREINTE_APT=.*/EMPREINTE_APT=$fpr/" /src/deploy/install.sh >/tmp/install-essai.sh
+grep -q "^EMPREINTE_APT=$fpr\$" /tmp/install-essai.sh || ko "EMPREINTE_APT absente d'install.sh"
+sed "s/^EMPREINTE_APT=.*/EMPREINTE_APT=${fpr//?/A}/" /src/deploy/install.sh >/tmp/install-faux.sh
+
+if SCRIPT=/tmp/install-faux.sh RELAIS_INSTALL_APT=http://127.0.0.1:8080/apt installer --non-interactif; then
+	ko "clé du dépôt à l'empreinte inattendue acceptée"
+fi
+grep -q 'empreinte' /tmp/sortie || ko "empreinte fausse non expliquée"
+if SCRIPT=/tmp/install-essai.sh RELAIS_INSTALL_APT=http://127.0.0.1:8080/apt-altere installer --non-interactif; then
+	ko "dépôt altéré accepté"
+fi
+[[ "$(version_installee)" == 0.9.0 ]] || ko "paquet changé par un dépôt altéré"
+SCRIPT=/tmp/install-essai.sh RELAIS_INSTALL_APT=http://127.0.0.1:8080/apt installer --non-interactif ||
+	ko "installation depuis le dépôt APT"
+[[ "$(version_installee)" == 0.9.1 ]] || ko "relais-agent 0.9.1 non installé depuis le dépôt"
+grep -q '^Signed-By: /etc/apt/keyrings/relais.asc$' /etc/apt/sources.list.d/relais.sources || ko "relais.sources"
+[[ "$(droits /etc/apt/keyrings/relais.asc)" == "root:root 644" ]] || ko "droits de la clé du dépôt"
+avant=$(instantane)
+SCRIPT=/tmp/install-essai.sh RELAIS_INSTALL_APT=http://127.0.0.1:8080/apt installer --non-interactif ||
+	ko "deuxième passage depuis le dépôt"
+[[ "$(instantane)" == "$avant" ]] || ko "deuxième passage depuis le dépôt : changement"
+ok "dépôt APT : signature acceptée, empreinte et altération refusées"
+
+# --- désinstallation -------------------------------------------------------------------
+
+installer --desinstaller || ko "désinstallation"
+installe && ko "paquet resté installé"
+[[ ! -e /usr/bin/relais-agent ]] || ko "binaire resté"
+[[ "$(cat /var/lib/relais/temoin)" == garde ]] || ko "/var/lib/relais touché"
+grep -q '/var/lib/relais' /tmp/sortie || ko "conservation de /var/lib/relais non annoncée"
+dpkg --purge relais-agent >/tmp/sortie 2>&1 || ko "purge"
+[[ "$(cat /var/lib/relais/temoin)" == garde ]] || ko "/var/lib/relais touché par la purge"
+grep -q '"jeton": "x"' /var/lib/relais/agent.json || ko "agent.json touché par la purge"
+[[ -f /etc/relais/installation.json && -d /srv/relais/echange ]] || ko "installation.json ou échange touché par la purge"
+getent passwd tech >/dev/null || ko "compte tech retiré"
+installer --desinstaller || ko "seconde désinstallation"
+installer --deb "$deb" --non-interactif || ko "réinstallation après purge"
+[[ "$(champ wifi_mdp)" == "$wifi" ]] || ko "secrets régénérés après purge"
+[[ "$(grep '^tech:' /etc/shadow | cut -d: -f2)" == "$empreinte" ]] || ko "mot de passe de tech changé"
+ok "désinstallation et purge qui gardent /var/lib/relais"
+
+echo "paquet, dépôt APT et install.sh OK"

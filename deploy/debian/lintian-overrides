@@ -1,0 +1,3 @@
+# L'agent est un binaire Go statique (CGO_ENABLED=0), voulu : un seul
+# fichier, le même pour Debian et Raspberry Pi OS.
+relais-agent: statically-linked-binary [usr/bin/relais-agent]

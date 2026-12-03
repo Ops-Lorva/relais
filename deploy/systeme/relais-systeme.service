@@ -1,0 +1,12 @@
+[Unit]
+Description=Aide système de l'agent Relais (pare-feu, SSH, fuseau, NTP)
+# Lancée par relais-systeme.path quand l'agent dépose une demande. Elle
+# relit et revalide tout : aucune chaîne de la demande ne va à un shell.
+ConditionPathExists=/var/lib/relais/systeme/demande.json
+
+[Service]
+Type=oneshot
+Environment=RELAIS_AGENT_STATE_DIR=/var/lib/relais
+ExecStart=/usr/bin/relais-agent systeme appliquer
+NoNewPrivileges=yes
+PrivateTmp=yes

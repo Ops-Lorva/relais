@@ -1,0 +1,13 @@
+# Agent Relais : adaptateurs USB série (consoles).
+# Accès pour le groupe dialout (l'agent en fait partie), et un nom stable
+# par numéro de série, quel que soit le port USB : /dev/relais/<série>.
+# L'agent garde lui-même la correspondance série -> consoleN (ports.json).
+ACTION=="remove", GOTO="relais_console_fin"
+SUBSYSTEM!="tty", GOTO="relais_console_fin"
+ENV{ID_BUS}!="usb", GOTO="relais_console_fin"
+KERNEL!="ttyUSB[0-9]*|ttyACM[0-9]*", GOTO="relais_console_fin"
+
+GROUP="dialout", MODE="0660"
+ENV{ID_SERIAL}=="?*", SYMLINK+="relais/$env{ID_SERIAL}"
+
+LABEL="relais_console_fin"

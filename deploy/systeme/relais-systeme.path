@@ -1,0 +1,10 @@
+[Unit]
+Description=Demandes de l'agent Relais à l'aide système
+
+[Path]
+# L'agent écrit la demande à côté puis la renomme : un seul déclenchement.
+PathChanged=/var/lib/relais/systeme/demande.json
+Unit=relais-systeme.service
+
+[Install]
+WantedBy=multi-user.target

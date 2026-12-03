@@ -1,0 +1,124 @@
+#!/bin/sh
+# postinst de relais-agent : comptes, dossiers, reprise d'une installation
+# manuelle (J1/J2), activation des unités. Ne supprime jamais rien.
+set -e
+
+ETAT=/var/lib/relais
+ECHANGE=/srv/relais/echange
+UNITES="relais-agent.service relais-systeme.path"
+
+# avant_paquet <chemin> : renomme un fichier de l'installation manuelle en
+# <chemin>.avant-paquet (suffixé de l'heure si ce nom est déjà pris).
+avant_paquet() {
+	_cible="$1.avant-paquet"
+	if [ -e "$_cible" ] || [ -L "$_cible" ]; then
+		_cible="$_cible-$(date +%Y%m%d%H%M%S)"
+	fi
+	mv "$1" "$_cible"
+	echo "relais-agent : $1 renommé $_cible"
+}
+
+a_systemd() {
+	[ -d /run/systemd/system ]
+}
+
+comptes() {
+	getent group dialout >/dev/null || groupadd --system dialout
+	getent group relais-tech >/dev/null || groupadd --system relais-tech
+	if ! getent passwd relais >/dev/null; then
+		useradd --system --user-group --home-dir "$ETAT" --no-create-home \
+			--shell /usr/sbin/nologin relais
+	fi
+	usermod -a -G dialout,relais-tech relais
+	if ! getent passwd relais-script >/dev/null; then
+		useradd --system --user-group --home-dir /nonexistent --no-create-home \
+			--shell /usr/sbin/nologin relais-script
+	fi
+	# Mot de passe verrouillé : install.sh en tire un.
+	if ! getent passwd tech >/dev/null; then
+		useradd --create-home --shell /bin/bash --user-group tech
+	fi
+	usermod -a -G relais-tech tech
+}
+
+dossiers() {
+	install -d -o relais -g relais -m 0700 "$ETAT"
+	install -d -o relais -g relais -m 0700 "$ETAT/systeme"
+	install -d -o root -g root -m 0755 /etc/relais /srv/relais
+	install -d -o relais -g relais-tech -m 2770 "$ECHANGE"
+	_maison=$(getent passwd tech | cut -d: -f6)
+	if [ -n "$_maison" ] && [ -d "$_maison" ] && [ ! -e "$_maison/echange" ] && [ ! -L "$_maison/echange" ]; then
+		ln -s "$ECHANGE" "$_maison/echange"
+		chown -h tech:tech "$_maison/echange"
+	fi
+}
+
+# Installation manuelle (install.sh du J1/J2, ou à la main) : unité dans
+# /etc/systemd/system (elle masquerait celle du paquet) et binaire dans
+# /usr/local/bin (il passerait devant /usr/bin), règle sudo du J2. Renommés,
+# jamais effacés ; l'état /var/lib/relais est repris tel quel.
+reprise() {
+	_unite=/etc/systemd/system/relais-agent.service
+	if [ -f "$_unite" ] && [ ! -L "$_unite" ]; then
+		if a_systemd; then
+			deb-systemd-invoke stop relais-agent.service >/dev/null 2>&1 || true
+		fi
+		avant_paquet "$_unite"
+		# Le lien d'activation visait l'ancienne unité : il vise maintenant
+		# celle du paquet.
+		_lien=/etc/systemd/system/multi-user.target.wants/relais-agent.service
+		if [ -L "$_lien" ] && [ "$(readlink "$_lien")" = "$_unite" ]; then
+			ln -sfn /usr/lib/systemd/system/relais-agent.service "$_lien"
+		fi
+	fi
+	if [ -f /usr/local/bin/relais-agent ] && [ ! -L /usr/local/bin/relais-agent ]; then
+		avant_paquet /usr/local/bin/relais-agent
+	fi
+	# Règle sudo du J2 (relais-tech, /usr/local/bin) : celle du paquet,
+	# /etc/sudoers.d/relais, la remplace. sudo ignore un nom avec un point.
+	if [ -f /etc/sudoers.d/relais-agent ] && [ ! -L /etc/sudoers.d/relais-agent ]; then
+		avant_paquet /etc/sudoers.d/relais-agent
+	fi
+}
+
+unites() {
+	for _u in $UNITES; do
+		deb-systemd-helper unmask "$_u" >/dev/null || true
+		if deb-systemd-helper --quiet was-enabled "$_u"; then
+			deb-systemd-helper enable "$_u" >/dev/null || true
+		else
+			deb-systemd-helper update-state "$_u" >/dev/null || true
+		fi
+	done
+	if a_systemd; then
+		systemctl --system daemon-reload >/dev/null || true
+		udevadm control --reload-rules >/dev/null 2>&1 || true
+		# Non appairé, l'agent démarre aussi : page web, menu, Wi‑Fi de gestion.
+		deb-systemd-invoke restart relais-agent.service >/dev/null || true
+		deb-systemd-invoke start relais-systeme.path >/dev/null || true
+		deb-systemd-invoke reload ssh.service >/dev/null 2>&1 || true
+	fi
+}
+
+case "$1" in
+configure)
+	comptes
+	dossiers
+	reprise
+	# Première installation : les unités sont activées. Une mise à jour
+	# respecte un « systemctl disable » de l'administrateur.
+	if [ -z "$2" ]; then
+		for _u in $UNITES; do
+			deb-systemd-helper enable "$_u" >/dev/null || true
+		done
+	fi
+	unites
+	;;
+abort-upgrade | abort-remove | abort-deconfigure) ;;
+*)
+	echo "postinst appelé avec un argument inconnu : $1" >&2
+	exit 1
+	;;
+esac
+
+exit 0
