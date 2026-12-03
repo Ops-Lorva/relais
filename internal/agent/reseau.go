@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent/lldp"
+	"github.com/Ops-Lorva/relais/internal/agent/nm"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
@@ -67,6 +68,10 @@ func InterfaceTunnel(nom string) bool {
 	return false
 }
 
+// InterfaceGestion dit si nom porte le Wi‑Fi de gestion (point d'accès
+// partagé, 10.42.0.1) : ses adresses ne sont pas celles du réseau client.
+func InterfaceGestion(nom string) bool { return nom == nm.InterfaceWifi }
+
 // Interface est une interface réseau et ses adresses.
 type Interface struct {
 	Nom      string
@@ -105,9 +110,9 @@ func ProfilNmcli() (string, error) {
 }
 
 // LireReseau décrit le réseau du boîtier : adresses IPv4 des interfaces
-// actives hors boucle locale et tunnels, interfaces (type lu sous sys/class/net),
+// actives hors boucle locale, tunnels et Wi‑Fi de gestion, interfaces (type lu sous sys/class/net),
 // passerelle par défaut lue dans proc/net/route, profil NetworkManager
-// actif, voisins CDP et LLDP.
+// actif hors relais-wifi, voisins CDP et LLDP.
 func LireReseau(racine string, ifaces func() ([]Interface, error), nmcli func() (string, error)) agentproto.Reseau {
 	r := agentproto.Reseau{Adresses: []string{}}
 	if lst, err := ifaces(); err == nil {
@@ -116,7 +121,7 @@ func LireReseau(racine string, ifaces func() ([]Interface, error), nmcli func() 
 				continue
 			}
 			r.Interfaces = append(r.Interfaces, interfaceReseau(racine, i))
-			if i.Flags&net.FlagUp == 0 || InterfaceTunnel(i.Nom) {
+			if i.Flags&net.FlagUp == 0 || InterfaceTunnel(i.Nom) || InterfaceGestion(i.Nom) {
 				continue
 			}
 			for _, a := range i.Adresses {
@@ -131,8 +136,12 @@ func LireReseau(racine string, ifaces func() ([]Interface, error), nmcli func() 
 	}
 	r.Passerelle = passerelle(filepath.Join(racine, "proc/net/route"))
 	if out, err := nmcli(); err == nil {
-		premiere, _, _ := strings.Cut(out, "\n")
-		r.Profil = strings.TrimSpace(premiere)
+		for _, l := range strings.Split(out, "\n") {
+			if l = strings.TrimSpace(l); l != "" && l != nm.NomWifi {
+				r.Profil = l
+				break
+			}
+		}
 	}
 	if v := voisins(); len(v) > 0 {
 		r.Voisins = v

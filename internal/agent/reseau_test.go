@@ -74,6 +74,26 @@ func TestLireReseauSansTunnels(t *testing.T) {
 	}
 }
 
+// TestLireReseauSansWifiDeGestion : le point d'accès de gestion (wlan0
+// partagé, 10.42.0.1) et sa connexion relais-wifi ne sont pas le réseau du
+// client.
+func TestLireReseauSansWifiDeGestion(t *testing.T) {
+	sansVoisin(t)
+	ifaces := func() ([]Interface, error) {
+		return []Interface{
+			{Nom: "wlan0", Flags: net.FlagUp | net.FlagRunning, Adresses: []net.Addr{&net.IPNet{IP: net.IPv4(10, 42, 0, 1), Mask: net.CIDRMask(24, 32)}}},
+		}, nil
+	}
+	r := LireReseau(t.TempDir(), ifaces, func() (string, error) { return "relais-wifi\n", nil })
+	if len(r.Adresses) != 0 || r.Profil != "" {
+		t.Fatalf("adresses %v profil %q", r.Adresses, r.Profil)
+	}
+	r = LireReseau(t.TempDir(), ifaces, func() (string, error) { return "relais-wifi\nrelais-site-eth0\n", nil })
+	if r.Profil != "relais-site-eth0" {
+		t.Fatalf("profil %q", r.Profil)
+	}
+}
+
 func TestLireReseauSansRoute(t *testing.T) {
 	sansVoisin(t)
 	r := LireReseau(t.TempDir(), func() ([]Interface, error) { return nil, errors.New("pas d'interfaces") }, func() (string, error) { return "", nil })
