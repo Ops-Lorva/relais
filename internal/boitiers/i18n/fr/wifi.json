@@ -1,0 +1,11 @@
+{
+  "devices.wifi.title": "Wi‑Fi de gestion",
+  "devices.wifi.state": "Sur le boîtier",
+  "devices.wifi.off": "désactivé",
+  "devices.wifi.wanted": "Voulu",
+  "devices.wifi.on": "activé",
+  "devices.wifi.override": "désactivé sur ce boîtier",
+  "devices.wifi.override_on": "activé sur ce boîtier",
+  "devices.wifi.global": "Réglage global ({0})",
+  "devices.wifi.apply": "Appliquer"
+}

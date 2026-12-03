@@ -27,6 +27,11 @@
 <li>{{t "devices.network.neighbor"}}<span class="r">{{with .Voisin}}{{.Nom}}{{with .Port}} · {{.}}{{end}}{{with .Protocole}} · {{.}}{{end}}{{else}}—{{end}}</span></li>
 </ul></div>{{end}}
 <div class="card"><h4>{{if .Pret}}<span class="badge ok">{{t "devices.ready"}}</span>{{else}}{{t "devices.ready.not_yet"}}{{end}}</h4>{{if not .Pret}}<ul class="list">{{range .Manque}}<li>{{t .}}</li>{{end}}</ul>{{end}}</div>
+{{with .Wifi}}<div class="card"><h4>{{t "devices.wifi.title"}}</h4><ul class="list">
+<li>{{t "devices.wifi.state"}}<span class="r">{{if .Coupe}}{{t "devices.wifi.off"}}{{else}}{{or .SSID "—"}}{{end}}</span></li>
+<li>{{t "devices.wifi.wanted"}}<span class="r">{{if eq .Surcharge "0"}}{{t "devices.wifi.override"}}{{else if eq .Surcharge "1"}}{{t "devices.wifi.override_on"}}{{else}}{{t "devices.wifi.global" (t (print "devices.wifi." (or (and .GlobalActif "on") "off")))}}{{end}}</span></li></ul>
+{{- if $admin}}
+<form class="row" method="post" action="/devices/{{$.Donnees.ID}}/wifi" data-elevation><select name="wifi_gestion" aria-label="{{t "devices.wifi.title"}}"><option value=""{{if eq .Surcharge ""}} selected{{end}}>{{t "devices.wifi.global" (t (print "devices.wifi." (or (and .GlobalActif "on") "off")))}}</option><option value="1"{{if eq .Surcharge "1"}} selected{{end}}>{{t "devices.wifi.on"}}</option><option value="0"{{if eq .Surcharge "0"}} selected{{end}}>{{t "devices.wifi.off"}}</option></select><button class="btn" type="submit">{{t "devices.wifi.apply"}}</button></form>{{end}}</div>{{end}}
 {{- else}}
 <div class="tw"><table class="t">
 <thead><tr><th>{{t "devices.equipment.name"}}</th><th>{{t "devices.equipment.model"}}</th><th>{{t "devices.equipment.version"}}</th><th>{{t "devices.equipment.serial"}}</th><th>{{t "devices.equipment.connections"}}</th><th>{{t "devices.equipment.source"}}</th></tr></thead>

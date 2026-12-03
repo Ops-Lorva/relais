@@ -72,13 +72,14 @@ type ligneApplication struct {
 	Erreur    string
 	Wifi      string // SSID actif ("" : inconnu)
 	Source    string // local | hub
+	Coupe     bool   // Wi‑Fi de gestion coupé sur le boîtier
 }
 
 // lignesApplication rend, boîtier par boîtier (non révoqués, par nom),
 // la version reçue, son application et le Wi‑Fi actif.
 func lignesApplication(ctx context.Context, d *app.Deps, version int64) ([]ligneApplication, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT nom, reglages_version, reglages_appliques, IFNULL(reglages_erreur, ''),
-		IFNULL(wifi_ssid, ''), IFNULL(wifi_source, '') FROM boitiers WHERE revoque_le IS NULL ORDER BY nom COLLATE NOCASE`)
+		IFNULL(wifi_ssid, ''), IFNULL(wifi_source, ''), wifi_desactive FROM boitiers WHERE revoque_le IS NULL ORDER BY nom COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +88,7 @@ func lignesApplication(ctx context.Context, d *app.Deps, version int64) ([]ligne
 	for rows.Next() {
 		var a ligneApplication
 		var appliques int64
-		if err := rows.Scan(&a.Nom, &a.Recue, &appliques, &a.Erreur, &a.Wifi, &a.Source); err != nil {
+		if err := rows.Scan(&a.Nom, &a.Recue, &appliques, &a.Erreur, &a.Wifi, &a.Source, &a.Coupe); err != nil {
 			return nil, err
 		}
 		a.Appliquee = appliques >= version && a.Erreur == ""
@@ -96,8 +97,8 @@ func lignesApplication(ctx context.Context, d *app.Deps, version int64) ([]ligne
 	return l, rows.Err()
 }
 
-// NoterEtat tient boitiers.reglages_appliques, reglages_erreur, wifi_ssid
-// et wifi_source à partir de l'état remonté par le boîtier ; un bloc
+// NoterEtat tient boitiers.reglages_appliques, reglages_erreur, wifi_ssid,
+// wifi_source et wifi_desactive à partir de l'état remonté par le boîtier ; un bloc
 // absent ne change rien.
 func NoterEtat(ctx context.Context, d *app.Deps, boitierID int64, e agentproto.Etat) error {
 	if r := e.Reglages; r != nil {
@@ -121,7 +122,8 @@ func NoterEtat(ctx context.Context, d *app.Deps, boitierID int64, e agentproto.E
 		if wf.Actif {
 			ssid = wf.SSID
 		}
-		if _, err := d.DB.ExecContext(ctx, `UPDATE boitiers SET wifi_ssid = ?, wifi_source = ? WHERE id = ?`, ssid, wf.Source, boitierID); err != nil {
+		if _, err := d.DB.ExecContext(ctx, `UPDATE boitiers SET wifi_ssid = ?, wifi_source = ?, wifi_desactive = ? WHERE id = ?`,
+			ssid, wf.Source, wf.Desactive, boitierID); err != nil {
 			return err
 		}
 	}

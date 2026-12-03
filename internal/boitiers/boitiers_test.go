@@ -545,3 +545,26 @@ func TestFicheProfilEtPretAPartir(t *testing.T) {
 		t.Errorf("parc :\n%s", corps)
 	}
 }
+
+// TestFicheWifiGestion : la fiche montre le Wi‑Fi de gestion remonté et
+// voulu ; l'admin choisit la surcharge du boîtier (élévation).
+func TestFicheWifiGestion(t *testing.T) {
+	d, mux := parc(t)
+	corps := faire(t, mux, admin, "GET", "/devices/4?tab=network", nil).Body.String()
+	for _, attendu := range []string{"Wi‑Fi de gestion", `action="/devices/4/wifi" data-elevation`, `<option value="" selected>Réglage global (activé)</option>`} {
+		if !strings.Contains(corps, attendu) {
+			t.Errorf("fiche admin : %q absent", attendu)
+		}
+	}
+	if _, err := d.DB.Exec(`UPDATE boitiers SET wifi_gestion = 0, wifi_desactive = 1 WHERE id = 4`); err != nil {
+		t.Fatal(err)
+	}
+	corps = faire(t, mux, lea, "GET", "/devices/4?tab=network", nil).Body.String()
+	if !strings.Contains(corps, "désactivé sur ce boîtier") || strings.Contains(corps, `action="/devices/4/wifi"`) {
+		t.Errorf("fiche technicien :\n%s", corps)
+	}
+	corps = faire(t, mux, admin, "GET", "/devices/4?tab=network", nil).Body.String()
+	if !strings.Contains(corps, `<option value="0" selected>`) {
+		t.Errorf("surcharge non choisie :\n%s", corps)
+	}
+}

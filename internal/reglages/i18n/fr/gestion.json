@@ -1,0 +1,15 @@
+{
+  "settings.wifi.management": "Wi‑Fi de gestion",
+  "settings.wifi.management.on": "activé",
+  "settings.wifi.management.off": "désactivé",
+  "settings.wifi.management.apply": "Appliquer",
+  "settings.wifi.management.hint": "Désactivé, un boîtier ne monte plus son point d'accès, même au redémarrage. La fiche d'un boîtier peut l'imposer pour lui seul. Un boîtier révoqué le rallume.",
+  "settings.application.wifi_off": "Wi‑Fi de gestion désactivé",
+  "settings.error.wifi_management": "Wi‑Fi de gestion : choix inconnu",
+  "settings.error.device": "Boîtier introuvable",
+  "settings.audit.wifi_enabled": "Active le Wi‑Fi de gestion",
+  "settings.audit.wifi_disabled": "Désactive le Wi‑Fi de gestion",
+  "settings.audit.device_wifi_enabled": "Active le Wi‑Fi de gestion du boîtier",
+  "settings.audit.device_wifi_disabled": "Désactive le Wi‑Fi de gestion du boîtier",
+  "settings.audit.device_wifi_global": "Rend le Wi‑Fi de gestion du boîtier au réglage global"
+}

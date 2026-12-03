@@ -15,6 +15,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/profils"
+	"github.com/Ops-Lorva/relais/internal/reglages"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -26,6 +27,7 @@ type fiche struct {
 	Equipements []equipementVu
 	Sites       []site // admin seulement, pour Déplacer
 	Etat        profils.EtatProfil
+	Wifi        reglages.WifiGestion
 }
 
 type equipementVu struct {
@@ -98,6 +100,10 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	ctx := r.Context()
 	if f.Etat, err = profils.LireEtat(ctx, d, b.ID); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if f.Wifi, err = reglages.WifiBoitier(ctx, d, b.ID); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}

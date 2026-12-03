@@ -41,6 +41,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	}))
 	mux.HandleFunc("POST /settings", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
 	mux.HandleFunc("POST /settings/wifi/rotate", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { tournerWifi(w, r, d) })))
+	mux.HandleFunc("POST /settings/wifi/management", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { changerWifiGestion(w, r, d) })))
+	mux.HandleFunc("POST /devices/{id}/wifi", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { changerWifiBoitier(w, r, d) })))
 }
 
 // vuePage est la donnée de la page.

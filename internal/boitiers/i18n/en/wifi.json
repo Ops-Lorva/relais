@@ -1,0 +1,11 @@
+{
+  "devices.wifi.title": "Management Wi‑Fi",
+  "devices.wifi.state": "On the device",
+  "devices.wifi.off": "disabled",
+  "devices.wifi.wanted": "Wanted",
+  "devices.wifi.on": "enabled",
+  "devices.wifi.override": "disabled on this device",
+  "devices.wifi.override_on": "enabled on this device",
+  "devices.wifi.global": "Global setting ({0})",
+  "devices.wifi.apply": "Apply"
+}

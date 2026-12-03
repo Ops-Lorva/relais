@@ -297,4 +297,8 @@ func TestPretAPartir(t *testing.T) {
 	verifier("réglages en erreur", ManqueReglages)
 	d.DB.Exec(`UPDATE boitiers SET reglages_erreur = NULL WHERE id = ?`, boitier)
 	verifier("prêt")
+	// Wi‑Fi de gestion coupé volontairement : aucun point d'accès actif,
+	// le boîtier reste prêt.
+	d.DB.Exec(`UPDATE boitiers SET wifi_gestion = 0, wifi_desactive = 1, wifi_ssid = NULL WHERE id = ?`, boitier)
+	verifier("Wi‑Fi de gestion coupé")
 }

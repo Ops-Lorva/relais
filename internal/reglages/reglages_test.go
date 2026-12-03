@@ -3,6 +3,7 @@ package reglages
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -78,6 +79,16 @@ func ajouterBoitier(t *testing.T, d *app.Deps, nom string, ipTunnel any, version
 	if _, err := d.DB.Exec(`INSERT INTO boitiers (nom, ip_tunnel, reglages_version) VALUES (?, ?, ?)`, nom, ipTunnel, version); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// connecterBoitier inscrit le boîtier id et le connecte : les réglages ne
+// partent qu'aux boîtiers connus et non révoqués.
+func connecterBoitier(t *testing.T, d *app.Deps, id int64) {
+	t.Helper()
+	if _, err := d.DB.Exec(`INSERT INTO boitiers (id, nom) VALUES (?, ?)`, id, fmt.Sprintf("Relais-%02d", id)); err != nil {
+		t.Fatal(err)
+	}
+	d.Agents.(*apptest.FauxAgents).Connectes[id] = true
 }
 
 func TestDefauts(t *testing.T) {
@@ -231,7 +242,7 @@ func reglagesEnvoyes(t *testing.T, d *app.Deps, boitierID int64) []agentproto.Re
 
 func TestDiffusion(t *testing.T) {
 	d, mux := hub(t)
-	d.Agents.(*apptest.FauxAgents).Connectes[3] = true
+	connecterBoitier(t, d, 3)
 	ancienne := courants(t, d).Version
 	f := formulaire()
 	f.Set("wifi_mdp", "motdepasse-wifi-1")
@@ -403,7 +414,7 @@ func TestReglagesSansPIN(t *testing.T) {
 
 func TestEnregistrerWifi(t *testing.T) {
 	d, _ := hub(t)
-	d.Agents.(*apptest.FauxAgents).Connectes[3] = true
+	connecterBoitier(t, d, 3)
 	ctx := context.Background()
 	for _, c := range []struct{ nom, mdp string }{{"", "motdepasse-wifi-1"}, {strings.Repeat("x", 33), ""}, {"Relais", "court"}, {"Relais", "motdepasséé"}} {
 		if err := EnregistrerWifi(ctx, d, admin, c.nom, c.mdp); !errors.Is(err, ErrWifiInvalide) {

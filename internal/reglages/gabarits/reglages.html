@@ -37,11 +37,12 @@
   </div>
 </form>
 <div class="row"><details style="display:inline-block"><summary class="btn warnb" style="list-style:none">{{t "settings.wifi.change_everywhere"}}</summary><form method="post" action="/settings/wifi/rotate" data-elevation><input type="hidden" name="confirm" value="1"><button class="btn warnb" type="submit">{{t "settings.wifi.change_everywhere.confirm"}}</button></form></details></div>
+<div class="card"><h4>{{t "settings.wifi.management"}}</h4><form class="row" method="post" action="/settings/wifi/management" data-elevation><select name="wifi_gestion" aria-label="{{t "settings.wifi.management"}}"><option value="1"{{if .WifiGestion}} selected{{end}}>{{t "settings.wifi.management.on"}}</option><option value="0"{{if not .WifiGestion}} selected{{end}}>{{t "settings.wifi.management.off"}}</option></select><button class="btn" type="submit">{{t "settings.wifi.management.apply"}}</button></form><p>{{t "settings.wifi.management.hint"}}</p></div>
 <div class="card"><h4>{{t "settings.application.title"}}</h4><div class="tw"><table class="t">
 <thead><tr><th>{{t "settings.application.device"}}</th><th>{{t "settings.application.received"}}</th><th>{{t "settings.application.state"}}</th><th>{{t "settings.application.wifi"}}</th></tr></thead>
 <tbody>
 {{- range .Application}}
-<tr><td><b>{{.Nom}}</b></td><td>{{if .Recue}}v{{.Recue}}{{else}}—{{end}}</td><td>{{if .Erreur}}<span class="badge ko">{{t "settings.application.error"}}</span> {{.Erreur}}{{else if .Appliquee}}<span class="badge ok">{{t "settings.application.applied"}}</span>{{else}}<span class="badge">{{t "settings.application.pending"}}</span>{{end}}</td><td>{{or .Wifi "—"}}{{if eq .Source "local"}} · {{t "settings.application.wifi_local"}}{{end}}</td></tr>
+<tr><td><b>{{.Nom}}</b></td><td>{{if .Recue}}v{{.Recue}}{{else}}—{{end}}</td><td>{{if .Erreur}}<span class="badge ko">{{t "settings.application.error"}}</span> {{.Erreur}}{{else if .Appliquee}}<span class="badge ok">{{t "settings.application.applied"}}</span>{{else}}<span class="badge">{{t "settings.application.pending"}}</span>{{end}}</td><td>{{if .Coupe}}{{t "settings.application.wifi_off"}}{{else}}{{or .Wifi "—"}}{{if eq .Source "local"}} · {{t "settings.application.wifi_local"}}{{end}}{{end}}</td></tr>
 {{- end}}
 </tbody></table></div></div>{{end}}{{end}}
 {{define "scripts"}}<script src="/static/js/afficher.js"></script><script src="/static/js/elevation.js"></script>{{end}}

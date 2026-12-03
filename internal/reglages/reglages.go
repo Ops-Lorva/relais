@@ -30,6 +30,7 @@ const (
 	cleFuseau    = "fuseau"
 	cleNTP       = "ntp"
 	cleDNS       = "dns_secours"
+	cleWifiGest  = "wifi_gestion" // "1" activé, "0" coupé
 )
 
 // Le réseau du tunnel ne se règle plus ici : /settings/network le change
@@ -47,6 +48,7 @@ var defauts = map[string]string{
 	cleFuseau:    "Europe/Paris",
 	cleNTP:       "pool.ntp.org",
 	cleDNS:       "1.1.1.1,9.9.9.9",
+	cleWifiGest:  "1",
 }
 
 // etat est l'ensemble des réglages, secrets compris.
@@ -59,6 +61,7 @@ type etat struct {
 	Fuseau          string
 	NTP             string
 	DNSSecours      string
+	WifiGestion     bool // Wi‑Fi de gestion activé (réglage global)
 
 	wifiMdp string
 }
@@ -84,6 +87,8 @@ func (e *etat) poser(cle, v string) {
 		e.NTP = v
 	case cleDNS:
 		e.DNSSecours = v
+	case cleWifiGest:
+		e.WifiGestion = v != "0"
 	}
 }
 
@@ -166,6 +171,7 @@ func (e etat) message() agentproto.Reglages {
 		Fuseau:          e.Fuseau,
 		NTP:             e.NTP,
 		DNSSecours:      dns,
+		WifiDesactive:   !e.WifiGestion,
 	}
 }
 
@@ -273,11 +279,10 @@ func enregistrer(ctx context.Context, d *app.Deps, u *app.Utilisateur, valeurs m
 		return 0, err
 	}
 	defer tx.Rollback()
-	v, err := version(ctx, tx)
+	v, err := monterVersion(ctx, tx)
 	if err != nil {
 		return 0, err
 	}
-	v++
 	for cle, val := range valeurs {
 		var stocke any = val
 		chiffre := 0
@@ -294,25 +299,40 @@ func enregistrer(ctx context.Context, d *app.Deps, u *app.Utilisateur, valeurs m
 			return 0, err
 		}
 	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO meta (cle, valeur) VALUES ('reglages_version', ?)
-		 ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur`, v); err != nil {
-		return 0, err
-	}
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
+	return v, publier(ctx, d, u, nil, action, v)
+}
+
+// monterVersion passe les réglages à la version suivante, dans tx, et la
+// rend.
+func monterVersion(ctx context.Context, tx *sql.Tx) (int64, error) {
+	v, err := version(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	v++
+	_, err = tx.ExecContext(ctx,
+		`INSERT INTO meta (cle, valeur) VALUES ('reglages_version', ?)
+		 ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur`, v)
+	return v, err
+}
+
+// publier inscrit la version v au journal sous la clé action (boîtier
+// visé ou nil), la diffuse et publie reglages.modifies.
+func publier(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID *int64, action string, v int64) error {
 	var acteurID *int64
 	acteur := "système"
 	if u != nil {
 		acteurID, acteur = &u.ID, u.Nom
 	}
-	if err := journal.Ecrire(ctx, d.DB, acteurID, acteur, nil, action, fmt.Sprintf("v%d", v)); err != nil {
-		return v, err
+	if err := journal.Ecrire(ctx, d.DB, acteurID, acteur, boitierID, action, fmt.Sprintf("v%d", v)); err != nil {
+		return err
 	}
 	d.Evenements.Publier(evenements.Evenement{
 		Type: evenements.ReglagesModifies, ActeurID: acteurID, Acteur: acteur,
 		Detail: map[string]string{"version": strconv.FormatInt(v, 10)},
 	})
-	return v, diffuser(ctx, d)
+	return diffuser(ctx, d)
 }

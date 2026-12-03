@@ -58,7 +58,7 @@ var mdpAffiche = regexp.MustCompile(`<code data-wifi-mdp>([^<]+)</code>`)
 
 func TestRotationWifi(t *testing.T) {
 	d, h, c := hubComplet(t)
-	d.Agents.(*apptest.FauxAgents).Connectes[3] = true
+	connecterBoitier(t, d, 3)
 	avant := courants(t, d)
 
 	// Sans élévation : refusé, rien ne change.
