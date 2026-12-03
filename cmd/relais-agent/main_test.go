@@ -567,3 +567,48 @@ func TestAbandonPrivilegesEnRoot(t *testing.T) {
 		t.Fatal("dossier en lien symbolique accepté")
 	}
 }
+
+// TestServiceRevoqueRevientAuxReglagesInstallation : révoqué, le boîtier
+// renomme reglages.json et redemande au système les valeurs
+// d'installation, sans attendre un redémarrage.
+func TestServiceRevoqueRevientAuxReglagesInstallation(t *testing.T) {
+	dossier := bancService(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		w.Write([]byte(`{"erreur":"revoque"}`))
+	}))
+	defer srv.Close()
+	if err := agent.StockerReglages(dossier, agentproto.Reglages{Version: 3, Fuseau: "Asia/Tokyo"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := agentclient.EcrireEtat(filepath.Join(dossier, "agent.json"), agentclient.EtatLocal{
+		BoitierID: 6, Nom: "Relais-06", Jeton: "j", URLAgent: "ws" + strings.TrimPrefix(srv.URL, "http") + "/agent/v1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, annuler := context.WithCancel(context.Background())
+	fini := make(chan error, 1)
+	go func() { fini <- servir(ctx, dossier) }()
+	demande := func() systeme.Demande {
+		var d systeme.Demande
+		b, _ := os.ReadFile(filepath.Join(dossier, systeme.FichierDemande))
+		json.Unmarshal(b, &d)
+		return d
+	}
+	limite := time.Now().Add(10 * time.Second)
+	for {
+		l, _ := filepath.Glob(filepath.Join(dossier, "reglages.json.revoque-*"))
+		if len(l) == 1 && demande().Version == 0 && demande().Fuseau != "Asia/Tokyo" {
+			break
+		}
+		if time.Now().After(limite) {
+			t.Fatalf("réglages du hub encore en place : %v %+v", l, demande())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	annuler()
+	if err := <-fini; err != nil {
+		t.Fatal(err)
+	}
+}

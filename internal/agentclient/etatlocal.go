@@ -147,13 +147,13 @@ func EcrireFichier(chemin string, b []byte) error {
 }
 
 // Revoquer remet le boîtier dont l'état est cheminEtat en « non
-// provisionné » sans rien supprimer : agent.json et les listes reçues du
-// hub sont renommés en <nom>.revoque-<date>[-n], jamais par-dessus un
+// provisionné » sans rien supprimer : agent.json, les listes et les
+// réglages reçus du hub sont renommés en <nom>.revoque-<date>[-n], jamais par-dessus un
 // renommage précédent. Un fichier absent est ignoré.
 func Revoquer(cheminEtat string, quand time.Time) error {
 	dossier := filepath.Dir(cheminEtat)
 	suffixe := ".revoque-" + quand.UTC().Format("20060102T150405")
-	noms := []string{filepath.Base(cheminEtat), "techniciens.json", "cles_ssh.json"}
+	noms := []string{filepath.Base(cheminEtat), "techniciens.json", "cles_ssh.json", "reglages.json"}
 	var erreurs []error
 	for _, nom := range noms {
 		src := filepath.Join(dossier, nom)

@@ -57,7 +57,7 @@ Authorization: Bearer <jeton_agent>
 
 Jeton refusé : 401, avant l'ouverture du WebSocket. Le corps distingue la révocation :
 
-- boîtier révoqué (jeton connu, `revoque_le` renseigné) : `Content-Type: application/json`, corps `{"erreur":"revoque"}`. L'agent renomme alors son état (`agent.json` et les listes reçues du hub) en `<nom>.revoque-<date>` et repasse en attente d'appairage ;
+- boîtier révoqué (jeton connu, `revoque_le` renseigné) : `Content-Type: application/json`, corps `{"erreur":"revoque"}`. L'agent renomme alors son état (`agent.json`, les listes et les réglages reçus du hub) en `<nom>.revoque-<date>`, redemande au système les valeurs d'installation et repasse en attente d'appairage ;
 - jeton absent ou inconnu, règle de source non respectée : 401 en texte, sans `revoque`. L'agent garde son état et réessaie.
 
 La même réponse vaut pour `GET /agent/v1/files/{id}` (§ 8).

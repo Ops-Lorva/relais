@@ -169,6 +169,9 @@ func servir(ctx context.Context, dossier string) error {
 			return err
 		}
 		log.Printf("boîtier révoqué par le hub : non provisionné")
+		// reglages.json est renommé : le système repasse aux valeurs
+		// d'installation.
+		b.appliquerReglages(agentproto.Reglages{})
 		select {
 		case <-ctx.Done():
 			return nil
