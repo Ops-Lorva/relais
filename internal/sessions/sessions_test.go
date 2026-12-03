@@ -426,3 +426,20 @@ func TestCastDownload(t *testing.T) {
 		t.Error("?telecharger=1 encore lu")
 	}
 }
+
+func TestSessionLocaleDansLaListe(t *testing.T) {
+	d, mux := banc(t)
+	jeton := jetonBoitier(t, d)
+	if w := deposer(d, requeteDepot(t, jeton, metaMarc, []byte(castLocal))); w.Code != http.StatusCreated {
+		t.Fatalf("dépôt : %d", w.Code)
+	}
+	for _, u := range []*app.Utilisateur{bruno, marc} {
+		corps := get(mux, u, "/sessions").Body.String()
+		if !strings.Contains(corps, `<span class="badge">boîtier</span>`) || !strings.Contains(corps, "Marc") {
+			t.Errorf("%s : badge ou technicien absent", u.Nom)
+		}
+		if n := strings.Count(corps, "boîtier</span>"); n != 1 {
+			t.Errorf("%s : %d badges, 1 attendu", u.Nom, n)
+		}
+	}
+}

@@ -59,7 +59,8 @@ type Fournisseur struct {
 
 	mu          sync.Mutex
 	etat        *agentclient.EtatLocal
-	ports       map[string]*port // par ID
+	ports       map[string]*port  // par ID
+	salles      map[string]*Salle // par ID, créées à la première console
 	changements chan<- struct{}
 }
 
@@ -72,7 +73,7 @@ func NouveauFournisseur(cfg Config, etat *agentclient.EtatLocal) *Fournisseur {
 	if cfg.Racine == "" {
 		cfg.Racine = "/"
 	}
-	f := &Fournisseur{cfg: cfg, etat: etat, ports: map[string]*port{}}
+	f := &Fournisseur{cfg: cfg, etat: etat, ports: map[string]*port{}, salles: map[string]*Salle{}}
 	f.detecter()
 	return f
 }
@@ -189,21 +190,51 @@ func (f *Fournisseur) Etat() agentproto.Etat {
 	return e
 }
 
-// Ouvrir ouvre la console d'un port ; un seul flux par port.
+// Ouvrir fait entrer le hub dans la salle d'un port ; un seul flux du hub
+// par port, la page web locale pouvant y être aussi.
 func (f *Fournisseur) Ouvrir(ctx context.Context, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
 	if o.Type != "console" {
 		return nil, ErrTypeNonServi
 	}
+	s, err := f.salle(o.Port)
+	if err != nil {
+		return nil, err
+	}
+	pl, err := s.entrer(true, 0, "", 0, 0)
+	if err != nil {
+		return nil, err
+	}
 	f.mu.Lock()
 	p := f.ports[o.Port]
+	f.mu.Unlock()
+	return &fluxPort{f: f, p: p, s: pl}, nil
+}
+
+// salle rend la salle d'un port présent.
+func (f *Fournisseur) salle(id string) (*Salle, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := f.ports[id]
 	switch {
 	case p == nil:
-		f.mu.Unlock()
 		return nil, ErrPortInconnu
-	case p.ouvert:
-		f.mu.Unlock()
-		return nil, ErrPortOccupe
 	case !p.present:
+		return nil, ErrAdaptateurAbsent
+	}
+	s := f.salles[id]
+	if s == nil {
+		s = NouvelleSalle(id, func() (io.ReadWriteCloser, error) { return f.ouvrirLigne(p) }, true)
+		s.dossier = f.cfg.DossierEtat
+		f.salles[id] = s
+	}
+	return s, nil
+}
+
+// ouvrirLigne ouvre la ligne série du port pour sa salle ; le port est
+// marqué ouvert (plus sondé) jusqu'à la fermeture de la ligne.
+func (f *Fournisseur) ouvrirLigne(p *port) (io.ReadWriteCloser, error) {
+	f.mu.Lock()
+	if !p.present {
 		f.mu.Unlock()
 		return nil, ErrAdaptateurAbsent
 	}
@@ -222,14 +253,31 @@ func (f *Fournisseur) Ouvrir(ctx context.Context, o agentproto.OuvrirFlux) (agen
 		f.mu.Unlock()
 		return nil, err
 	}
-	return &fluxPort{f: f, p: p, s: s}, nil
+	return &ligneSerie{Serie: s, fin: func() {
+		f.mu.Lock()
+		p.ouvert = false
+		f.mu.Unlock()
+	}}, nil
 }
 
-// fluxPort est la console ouverte d'un port.
+// ligneSerie est la ligne d'une salle : sa fermeture libère le port.
+type ligneSerie struct {
+	*Serie
+	une sync.Once
+	fin func()
+}
+
+func (l *ligneSerie) Close() error {
+	err := l.Serie.Close()
+	l.une.Do(l.fin)
+	return err
+}
+
+// fluxPort est la place du hub dans la salle d'un port.
 type fluxPort struct {
 	f *Fournisseur
 	p *port
-	s *Serie
+	s *Place
 
 	mu     sync.Mutex
 	raison string
@@ -283,11 +331,7 @@ func (fp *fluxPort) Close() error {
 	}
 	fp.ferme = true
 	fp.mu.Unlock()
-	err := fp.s.Close()
-	fp.f.mu.Lock()
-	fp.p.ouvert = false
-	fp.f.mu.Unlock()
-	return err
+	return fp.s.Close()
 }
 
 func (fp *fluxPort) Taille(cols, lignes int) error { return fp.s.Taille(cols, lignes) }
