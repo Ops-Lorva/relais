@@ -1,0 +1,24 @@
+{{define "contenu"}}{{with .Donnees}}
+{{- with .Choisi}}
+<form class="stack" method="post" action="/connexion">
+<input type="hidden" name="identifiant" value="{{.Identifiant}}">
+<input type="hidden" name="suite" value="{{$.Donnees.Suite}}">
+<p class="meta"><b>{{.Nom}}</b> {{.Identifiant}}</p>
+<label class="field">{{t "box.login.pin"}}
+<input name="pin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]*" minlength="6" maxlength="12" required autofocus></label>
+<button class="btn pri" type="submit">{{t "box.login.submit"}}</button>
+<a class="btn" href="/connexion">{{t "box.login.other"}}</a>
+</form>
+{{- else}}
+{{- if .Techniciens}}
+<p class="meta">{{t "box.login.choose"}}</p>
+<ul class="list card">
+{{- range .Techniciens}}
+<li><a href="/connexion?identifiant={{.Identifiant}}{{with $.Donnees.Suite}}{{if ne . "/"}}&amp;suite={{.}}{{end}}{{end}}">{{.Nom}}</a><span class="r">{{.Identifiant}}</span></li>
+{{- end}}
+</ul>
+{{- else}}
+<p class="meta">{{t "box.login.none"}}</p>
+{{- end}}
+{{- end}}
+{{end}}{{end}}

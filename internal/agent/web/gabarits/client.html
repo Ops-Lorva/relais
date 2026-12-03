@@ -1,0 +1,25 @@
+{{define "contenu"}}{{with .Donnees}}
+<ul class="list card">
+{{- range .Voyants}}
+<li><i class="dot {{.Etat}}"></i><b>{{.Libelle}}</b><span class="r">{{.Detail}}</span></li>
+{{- end}}
+</ul>
+{{- if eq .Profil.Etat "essai"}}
+<div class="card">
+<h4>{{t "box.client.trial" .Profil.Nom}}</h4>
+<p class="meta">{{t "box.client.trial_help"}}</p>
+<form method="post" action="/profil/confirmer"><button class="btn pri" type="submit">{{t "box.client.confirm"}}</button></form>
+</div>
+{{- end}}
+<h4>{{t "box.client.profiles"}}</h4>
+{{- if .Profils}}
+<ul class="list card">
+{{- range .Profils}}
+<li><span>{{.Nom}}</span>{{if eq .Nom $.Donnees.Profil.Nom}}<span class="badge">{{t (printf "box.client.state.%s" $.Donnees.Profil.Etat)}}</span>{{end}}
+<form class="r" method="post" action="/profil/activer"><input type="hidden" name="nom" value="{{.Nom}}"><button class="btn" type="submit">{{t "box.client.activate"}}</button></form></li>
+{{- end}}
+</ul>
+{{- else}}
+<p class="meta">{{t "box.client.no_profile"}}</p>
+{{- end}}
+{{end}}{{end}}

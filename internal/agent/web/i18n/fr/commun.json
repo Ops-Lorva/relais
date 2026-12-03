@@ -1,0 +1,13 @@
+{
+  "box.nav.status": "État",
+  "box.nav.network": "Réseau",
+  "box.nav.console": "Console",
+  "box.nav.files": "Fichiers",
+  "box.nav.tools": "Outils",
+  "box.nav.hub": "Hub",
+  "box.nav.settings": "Réglages",
+  "box.nav.logout": "Déconnexion",
+  "box.nav.login": "Technicien",
+  "box.error.internal": "Erreur interne.",
+  "box.error.bad_request": "Requête invalide."
+}

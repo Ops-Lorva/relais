@@ -1,0 +1,20 @@
+{
+  "box.hub.title": "Hub",
+  "box.hub.unpaired": "Non provisionné.",
+  "box.hub.pair_help": "Saisissez l'adresse du hub et le code d'appairage affiché sur le hub.",
+  "box.hub.url": "Adresse du hub",
+  "box.hub.code": "Code d'appairage",
+  "box.hub.pair": "Appairer",
+  "box.hub.paired": "Boîtier appairé : connexion au hub en cours.",
+  "box.hub.already_paired": "Ce boîtier est déjà appairé.",
+  "box.hub.refused": "Appairage refusé : {0}",
+  "box.hub.online": "Relié au hub",
+  "box.hub.offline": "Hub injoignable",
+  "box.hub.name": "Nom sur le hub",
+  "box.hub.cause": "Tunnel inactif",
+  "box.hub.cause.udp": "UDP bloqué par le réseau",
+  "box.hub.cause.kernel": "WireGuard absent du système",
+  "box.hub.cause.config": "configuration refusée",
+  "box.hub.path.tunnel": "par le tunnel",
+  "box.hub.path.secours": "par l'URL de secours"
+}

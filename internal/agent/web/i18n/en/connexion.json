@@ -1,0 +1,10 @@
+{
+  "box.login.title": "Technician sign-in",
+  "box.login.choose": "Choose your name.",
+  "box.login.none": "No technician: the box has not received the list from the hub yet.",
+  "box.login.pin": "PIN",
+  "box.login.submit": "Sign in",
+  "box.login.other": "Another technician",
+  "box.login.refused": "Username or PIN refused.",
+  "box.login.blocked": "Too many attempts. Try again in {0} s."
+}

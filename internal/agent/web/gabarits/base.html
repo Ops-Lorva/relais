@@ -1,0 +1,41 @@
+{{define "base"}}<!doctype html>
+<html lang="{{.Langue}}"{{if ne .Theme "system"}} data-theme="{{.Theme}}"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+{{- if .Rafraichir}}
+{{- if .Vers}}
+<meta http-equiv="refresh" content="{{.Rafraichir}};url={{.Vers}}">
+{{- else}}
+<meta http-equiv="refresh" content="{{.Rafraichir}}">
+{{- end}}
+{{- end}}
+<title>{{t .Titre}} · {{with .Nom}}{{.}}{{else}}Relais{{end}}</title>
+<link rel="stylesheet" href="/static/relais.css">
+{{template "tete" .}}
+</head>
+<body class="nu">
+<main class="login">
+<div class="box large">
+<div class="hrow"><span class="tape">{{with .Nom}}{{.}}{{else}}Relais{{end}}</span>
+{{- with .Technicien}}<span class="right"><span class="badge loc">{{.Nom}}</span>
+<form method="post" action="/deconnexion"><button class="btn" type="submit">{{t "box.nav.logout"}}</button></form></span>
+{{- else}}<span class="right"><a class="btn" href="/connexion">{{t "box.nav.login"}}</a></span>{{end}}</div>
+<nav class="subtabs">
+{{- range .Navigation}}<a{{if .On}} class="on" aria-current="page"{{end}} href="{{.URL}}">{{.Libelle}}</a>{{end -}}
+</nav>
+<h3>{{t .Titre}}</h3>
+{{- with .Message}}
+<p class="{{if $.Erreur}}badge ko{{else}}badge sig{{end}}" role="status">{{.}}</p>
+{{- end}}
+{{template "contenu" .}}
+</div>
+</main>
+{{template "scripts" .}}
+</body>
+</html>
+{{end}}
+{{define "tete"}}{{end}}
+{{define "contenu"}}{{end}}
+{{define "scripts"}}{{end}}

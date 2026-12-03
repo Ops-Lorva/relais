@@ -1,0 +1,26 @@
+{{define "contenu"}}
+<form class="stack" method="post" action="/reglages/theme">
+<h4>{{t "box.settings.theme"}}</h4>
+<div class="seg" role="group">
+{{- range .Donnees.Themes}}<button type="submit" name="theme" value="{{.}}" aria-pressed="{{if eq . $.Theme}}true{{else}}false{{end}}">{{t (printf "box.settings.theme.%s" .)}}</button>{{end -}}
+</div>
+</form>
+<form class="stack" method="post" action="/reglages/langue">
+<label class="field">{{t "box.settings.language"}}
+<select name="langue">
+{{- range .Langues}}<option value="{{.}}"{{if eq . $.Langue}} selected{{end}}>{{t (printf "box.settings.language.%s" .)}}</option>{{end -}}
+</select></label>
+<button class="btn" type="submit">{{t "box.settings.save"}}</button>
+</form>
+{{with .Donnees}}
+<div class="hrow"><h4>{{t "box.settings.hub"}}</h4><span class="right badge">{{if .Installation}}{{t "box.settings.install"}}{{else}}{{t "box.settings.managed"}}{{end}}</span></div>
+<ul class="list card">
+<li><span>{{t "box.settings.wifi"}}</span><span class="r">{{.R.WifiNom}}</span></li>
+<li><span>{{t "box.settings.ssh_password"}}</span><span class="r">{{if .R.SSHMotDePasse}}{{t "box.settings.yes"}}{{else}}{{t "box.settings.no"}}{{end}}</span></li>
+<li><span>{{t "box.settings.web_client"}}</span><span class="r">{{if eq .R.WebReseauClient "technicien"}}{{t "box.settings.web_client.technician"}}{{else}}{{t "box.settings.web_client.no"}}{{end}}</span></li>
+<li><span>{{t "box.settings.timezone"}}</span><span class="r">{{.R.Fuseau}}</span></li>
+<li><span>{{t "box.settings.ntp"}}</span><span class="r">{{.R.NTP}}</span></li>
+{{- with .R.DNSSecours}}<li><span>{{t "box.settings.dns"}}</span><span class="r">{{range $i, $d := .}}{{if $i}}, {{end}}{{$d}}{{end}}</span></li>{{end}}
+{{- if not .Installation}}<li><span>{{t "box.settings.version"}}</span><span class="r">{{.R.Version}}</span></li>{{end}}
+</ul>
+{{end}}{{end}}

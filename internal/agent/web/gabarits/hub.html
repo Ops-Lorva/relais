@@ -1,0 +1,18 @@
+{{define "contenu"}}{{with .Donnees}}
+{{- if .Hub.Provisionne}}
+<ul class="list card">
+<li><i class="dot {{if .Hub.EnLigne}}ok{{else}}ko{{end}}"></i><b>{{if .Hub.EnLigne}}{{t "box.hub.online"}}{{else}}{{t "box.hub.offline"}}{{end}}</b>
+{{- with .Hub.Chemin}}<span class="r">{{t (printf "box.hub.path.%s" .)}}</span>{{end}}</li>
+{{- with .Hub.Nom}}<li><span>{{t "box.hub.name"}}</span><span class="r">{{.}}</span></li>{{end}}
+{{- with .Hub.URL}}<li><span>{{t "box.hub.url"}}</span><span class="r">{{.}}</span></li>{{end}}
+{{- with .Cause}}<li><span>{{t "box.hub.cause"}}</span><span class="r">{{t .}}</span></li>{{end}}
+</ul>
+{{- else}}
+<p class="meta"><b>{{t "box.hub.unpaired"}}</b> {{t "box.hub.pair_help"}}</p>
+<form class="stack" method="post" action="/hub/appairer">
+<label class="field">{{t "box.hub.url"}}<input name="url" type="url" inputmode="url" placeholder="https://" value="{{.URL}}" required></label>
+<label class="field">{{t "box.hub.code"}}<input name="code" class="mono" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX" required></label>
+<button class="btn pri" type="submit">{{t "box.hub.pair"}}</button>
+</form>
+{{- end}}
+{{end}}{{end}}

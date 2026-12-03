@@ -1,0 +1,10 @@
+{
+  "box.login.title": "Connexion technicien",
+  "box.login.choose": "Choisissez votre nom.",
+  "box.login.none": "Aucun technicien : le boîtier n'a pas encore reçu la liste du hub.",
+  "box.login.pin": "PIN",
+  "box.login.submit": "Entrer",
+  "box.login.other": "Autre technicien",
+  "box.login.refused": "Identifiant ou PIN refusé.",
+  "box.login.blocked": "Trop d'essais. Réessayez dans {0} s."
+}

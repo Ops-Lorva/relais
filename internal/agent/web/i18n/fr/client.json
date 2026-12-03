@@ -1,0 +1,22 @@
+{
+  "box.client.title": "État du boîtier",
+  "box.client.power": "Alimentation",
+  "box.client.network": "Réseau",
+  "box.client.hub": "Hub",
+  "box.client.cable": "Câble console",
+  "box.client.cable_silent": "Câble branché, équipement muet",
+  "box.client.no_port": "Aucun câble console",
+  "box.client.trial": "Profil {0} à l'essai",
+  "box.client.trial_help": "Sans confirmation, le boîtier revient au profil précédent au bout de 90 s.",
+  "box.client.confirm": "Confirmer",
+  "box.client.profiles": "Profils préparés",
+  "box.client.activate": "Activer",
+  "box.client.no_profile": "Aucun profil préparé.",
+  "box.client.activated": "Profil activé à l'essai.",
+  "box.client.confirmed": "Profil confirmé.",
+  "box.client.profile_error": "Le profil n'a pas pu être changé.",
+  "box.client.state.actif": "actif",
+  "box.client.state.essai": "à l'essai",
+  "box.client.state.retour": "revenu au précédent",
+  "box.client.state.echec": "échec"
+}

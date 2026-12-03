@@ -1,0 +1,13 @@
+{
+  "box.nav.status": "Estado",
+  "box.nav.network": "Red",
+  "box.nav.console": "Consola",
+  "box.nav.files": "Archivos",
+  "box.nav.tools": "Herramientas",
+  "box.nav.hub": "Hub",
+  "box.nav.settings": "Ajustes",
+  "box.nav.logout": "Cerrar sesión",
+  "box.nav.login": "Técnico",
+  "box.error.internal": "Error interno.",
+  "box.error.bad_request": "Solicitud no válida."
+}

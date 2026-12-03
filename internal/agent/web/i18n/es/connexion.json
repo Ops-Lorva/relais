@@ -1,0 +1,10 @@
+{
+  "box.login.title": "Acceso de técnico",
+  "box.login.choose": "Elija su nombre.",
+  "box.login.none": "Ningún técnico: el equipo aún no ha recibido la lista del hub.",
+  "box.login.pin": "PIN",
+  "box.login.submit": "Entrar",
+  "box.login.other": "Otro técnico",
+  "box.login.refused": "Usuario o PIN rechazado.",
+  "box.login.blocked": "Demasiados intentos. Vuelva a intentarlo en {0} s."
+}

@@ -1,0 +1,22 @@
+{
+  "box.client.title": "Estado del equipo",
+  "box.client.power": "Alimentación",
+  "box.client.network": "Red",
+  "box.client.hub": "Hub",
+  "box.client.cable": "Cable de consola",
+  "box.client.cable_silent": "Cable conectado, equipo sin respuesta",
+  "box.client.no_port": "Ningún cable de consola",
+  "box.client.trial": "Perfil {0} en prueba",
+  "box.client.trial_help": "Sin confirmación, el equipo vuelve al perfil anterior a los 90 s.",
+  "box.client.confirm": "Confirmar",
+  "box.client.profiles": "Perfiles preparados",
+  "box.client.activate": "Activar",
+  "box.client.no_profile": "Ningún perfil preparado.",
+  "box.client.activated": "Perfil activado en prueba.",
+  "box.client.confirmed": "Perfil confirmado.",
+  "box.client.profile_error": "No se pudo cambiar el perfil.",
+  "box.client.state.actif": "activo",
+  "box.client.state.essai": "en prueba",
+  "box.client.state.retour": "revertido",
+  "box.client.state.echec": "fallido"
+}

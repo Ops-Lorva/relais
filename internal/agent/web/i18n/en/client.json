@@ -1,0 +1,22 @@
+{
+  "box.client.title": "Box status",
+  "box.client.power": "Power",
+  "box.client.network": "Network",
+  "box.client.hub": "Hub",
+  "box.client.cable": "Console cable",
+  "box.client.cable_silent": "Cable plugged in, device silent",
+  "box.client.no_port": "No console cable",
+  "box.client.trial": "Profile {0} on trial",
+  "box.client.trial_help": "Without confirmation, the box returns to the previous profile after 90 s.",
+  "box.client.confirm": "Confirm",
+  "box.client.profiles": "Prepared profiles",
+  "box.client.activate": "Activate",
+  "box.client.no_profile": "No prepared profile.",
+  "box.client.activated": "Profile activated on trial.",
+  "box.client.confirmed": "Profile confirmed.",
+  "box.client.profile_error": "The profile could not be changed.",
+  "box.client.state.actif": "active",
+  "box.client.state.essai": "on trial",
+  "box.client.state.retour": "reverted",
+  "box.client.state.echec": "failed"
+}

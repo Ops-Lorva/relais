@@ -6,10 +6,7 @@
 package web
 
 import (
-	"context"
-	"errors"
 	"net/http"
-	"net/netip"
 
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/statique"
@@ -17,23 +14,32 @@ import (
 
 // appli est l'état partagé des pages.
 type appli struct {
-	s       local.Service
-	dossier string // état de l'agent : web/cert.pem, web/cle.pem
+	s        local.Service
+	dossier  string // état de l'agent : web/cert.pem, web/cle.pem
+	sessions *sessions
+	cert     certificat
 }
 
-// Nouveau rend le gestionnaire de la page web locale.
+func nouvelleAppli(s local.Service, dossier string) *appli {
+	return &appli{s: s, dossier: dossier, sessions: nouvellesSessions()}
+}
+
+// Nouveau rend le gestionnaire de la page web locale. Une requête sans
+// interface d'arrivée (voir Servir) est prise pour venue du Wi‑Fi de
+// gestion.
 func Nouveau(s local.Service, dossier string) http.Handler {
-	a := &appli{s: s, dossier: dossier}
+	return nouvelleAppli(s, dossier).gestionnaire()
+}
+
+// gestionnaire monte les pages : celles du mode client (monterClient) ;
+// toute autre route est une page technicien (monterTechnicien), qui exige
+// une session.
+func (a *appli) gestionnaire() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", statique.Handler())
 	monterClient(mux, a)
-	monterTechnicien(mux, a)
-	return mux
-}
-
-// Servir sert la page jusqu'à la fin de ctx : :80 sur les adresses wifi()
-// (Wi‑Fi de gestion), :443 en HTTPS et :80 redirigé sur les adresses
-// eth0(), selon le réglage web_reseau_client. Tâche 10.
-func Servir(ctx context.Context, s local.Service, dossier string, wifi, eth0 func() []netip.Addr) error {
-	return errors.ErrUnsupported
+	tech := http.NewServeMux()
+	monterTechnicien(tech, a)
+	mux.Handle("/", a.exigerTechnicien(tech))
+	return a.entetes(a.avecSession(mux))
 }

@@ -1,0 +1,13 @@
+{
+  "box.nav.status": "Status",
+  "box.nav.network": "Network",
+  "box.nav.console": "Console",
+  "box.nav.files": "Files",
+  "box.nav.tools": "Tools",
+  "box.nav.hub": "Hub",
+  "box.nav.settings": "Settings",
+  "box.nav.logout": "Sign out",
+  "box.nav.login": "Technician",
+  "box.error.internal": "Internal error.",
+  "box.error.bad_request": "Invalid request."
+}

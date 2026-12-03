@@ -1,0 +1,20 @@
+{
+  "box.hub.title": "Hub",
+  "box.hub.unpaired": "No aprovisionado.",
+  "box.hub.pair_help": "Introduzca la dirección del hub y el código de emparejamiento que muestra el hub.",
+  "box.hub.url": "Dirección del hub",
+  "box.hub.code": "Código de emparejamiento",
+  "box.hub.pair": "Emparejar",
+  "box.hub.paired": "Equipo emparejado: conectando con el hub.",
+  "box.hub.already_paired": "Este equipo ya está emparejado.",
+  "box.hub.refused": "Emparejamiento rechazado: {0}",
+  "box.hub.online": "Conectado al hub",
+  "box.hub.offline": "Hub inaccesible",
+  "box.hub.name": "Nombre en el hub",
+  "box.hub.cause": "Túnel inactivo",
+  "box.hub.cause.udp": "UDP bloqueado por la red",
+  "box.hub.cause.kernel": "WireGuard ausente del sistema",
+  "box.hub.cause.config": "configuración rechazada",
+  "box.hub.path.tunnel": "por el túnel",
+  "box.hub.path.secours": "por la URL de respaldo"
+}

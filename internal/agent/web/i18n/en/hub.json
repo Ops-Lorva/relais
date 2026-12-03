@@ -1,0 +1,20 @@
+{
+  "box.hub.title": "Hub",
+  "box.hub.unpaired": "Not provisioned.",
+  "box.hub.pair_help": "Enter the hub address and the pairing code shown on the hub.",
+  "box.hub.url": "Hub address",
+  "box.hub.code": "Pairing code",
+  "box.hub.pair": "Pair",
+  "box.hub.paired": "Box paired: connecting to the hub.",
+  "box.hub.already_paired": "This box is already paired.",
+  "box.hub.refused": "Pairing refused: {0}",
+  "box.hub.online": "Connected to the hub",
+  "box.hub.offline": "Hub unreachable",
+  "box.hub.name": "Name on the hub",
+  "box.hub.cause": "Tunnel down",
+  "box.hub.cause.udp": "UDP blocked by the network",
+  "box.hub.cause.kernel": "WireGuard missing from the system",
+  "box.hub.cause.config": "configuration rejected",
+  "box.hub.path.tunnel": "through the tunnel",
+  "box.hub.path.secours": "through the fallback URL"
+}
