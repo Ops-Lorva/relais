@@ -1,11 +1,27 @@
 #!/bin/sh
 # postrm de relais-agent. Retrait comme purge gardent l'état
-# (/var/lib/relais), /etc/relais, /srv/relais et les comptes : un boîtier
-# réinstallé reprend son identité et son appairage.
+# (/var/lib/relais), /etc/relais, /srv/relais, les comptes et les
+# connexions NetworkManager relais-* : un boîtier réinstallé reprend son
+# identité, son appairage et son réseau.
 set -e
+
+# Sans le paquet, la garde (relais-garde) n'est plus chargée au démarrage :
+# le Wi‑Fi de gestion est descendu et ne monte plus tout seul. La connexion
+# relais-wifi est gardée, comme le reste de l'état ; l'agent réinstallé la
+# repose et la remonte.
+couper_wifi() {
+	command -v nmcli >/dev/null || return 0
+	nmcli -t -f NAME connection show 2>/dev/null | grep -qx relais-wifi || return 0
+	nmcli connection modify relais-wifi connection.autoconnect no >/dev/null 2>&1 || true
+	nmcli connection down relais-wifi >/dev/null 2>&1 || true
+}
 
 if [ -d /run/systemd/system ]; then
 	systemctl --system daemon-reload >/dev/null || true
+fi
+
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+	couper_wifi
 fi
 
 if [ "$1" = remove ]; then

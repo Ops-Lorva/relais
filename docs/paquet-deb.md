@@ -31,7 +31,7 @@ Une installation manuelle antérieure (binaire `/usr/local/bin/relais-agent`, un
 
 `install.sh --technicien <compte>` ajoute un compte du boîtier au groupe `relais-tech`. Le code d'appairage passe à l'agent par son entrée standard (`--code-stdin`) ; donné par `RELAIS_PAIRING_CODE` plutôt que `--code`, il n'apparaît jamais dans `ps`.
 
-Retrait (`apt-get remove`) comme purge gardent `/var/lib/relais`, `/etc/relais`, `/srv/relais` et les comptes : un boîtier réinstallé garde son identité, son appairage et ses secrets.
+Retrait (`apt-get remove`) comme purge gardent `/var/lib/relais`, `/etc/relais`, `/srv/relais` et les comptes : un boîtier réinstallé garde son identité, son appairage et ses secrets. Sans le paquet, la garde du Wi‑Fi de gestion n'est plus chargée au démarrage : le retrait et la purge descendent la connexion `relais-wifi` et coupent son montage automatique, sans la supprimer ; l'agent réinstallé la repose.
 
 ## Construire et tester
 

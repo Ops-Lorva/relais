@@ -18,7 +18,8 @@
 #   - garde du Wi‑Fi de gestion (table inet relais-garde) : chargée seule,
 #     avant NetworkManager, elle jette tout transfert depuis ou vers wlan0 ;
 #   - pare-feu (table inet relais) rejoué après un restart de nftables ;
-#   - désinstallation et purge qui gardent /var/lib/relais.
+#   - désinstallation et purge qui gardent /var/lib/relais, Wi‑Fi de gestion
+#     descendu et plus monté au démarrage, jamais supprimé.
 #
 #   make agent && deploy/tests/install-conteneur.sh
 #
@@ -465,8 +466,25 @@ ok "dépôt APT : signature acceptée, empreinte et altération refusées"
 
 # --- désinstallation -------------------------------------------------------------------
 
+# Faux nmcli à la place du vrai (apt-get lance les scripts du paquet avec
+# PATH=/usr/sbin:/usr/bin:/sbin:/bin) : NetworkManager ne tourne pas dans le
+# conteneur. Il note les appels et connaît relais-wifi, montée au démarrage.
+[[ -e /usr/bin/nmcli ]] && mv /usr/bin/nmcli /usr/bin/nmcli.vrai
+cat >/usr/bin/nmcli <<'FIN'
+#!/bin/sh
+printf '%s\n' "$*" >>/tmp/nmcli-appels
+case "$*" in
+*"connection show"*) printf 'relais-wifi\nrelais-site-eth0\n' ;;
+esac
+FIN
+chmod 0755 /usr/bin/nmcli
+: >/tmp/nmcli-appels
 installer --desinstaller || ko "désinstallation"
 installe && ko "paquet resté installé"
+grep -qx 'connection modify relais-wifi connection.autoconnect no' /tmp/nmcli-appels ||
+	ko "relais-wifi encore montée au démarrage sans la garde : $(cat /tmp/nmcli-appels)"
+grep -qx 'connection down relais-wifi' /tmp/nmcli-appels || ko "relais-wifi non descendue au retrait"
+grep -qE 'delete|relais-site' /tmp/nmcli-appels && ko "retrait : connexion supprimée ou profil touché : $(cat /tmp/nmcli-appels)"
 [[ ! -e /usr/bin/relais-agent ]] || ko "binaire resté"
 [[ "$(cat /var/lib/relais/temoin)" == garde ]] || ko "/var/lib/relais touché"
 grep -q '/var/lib/relais' /tmp/sortie || ko "conservation de /var/lib/relais non annoncée"
@@ -475,10 +493,19 @@ dpkg --purge relais-agent >/tmp/sortie 2>&1 || ko "purge"
 grep -q '"jeton": "x"' /var/lib/relais/agent.json || ko "agent.json touché par la purge"
 [[ -f /etc/relais/installation.json && -d /srv/relais/echange ]] || ko "installation.json ou échange touché par la purge"
 getent passwd tech >/dev/null || ko "compte tech retiré"
+grep -qE 'delete|relais-site' /tmp/nmcli-appels && ko "purge : connexion supprimée ou profil touché : $(cat /tmp/nmcli-appels)"
+: >/tmp/nmcli-appels
+installer --deb "$deb" --non-interactif || ko "réinstallation avant le retrait sans NetworkManager"
+: >/tmp/nmcli-appels
+dpkg -i "$deb" >/tmp/sortie 2>&1 || ko "mise à jour sur place"
+grep -q relais-wifi /tmp/nmcli-appels && ko "mise à jour : relais-wifi touchée"
+mv /usr/bin/nmcli /usr/bin/nmcli.essai
+dpkg --remove relais-agent >/tmp/sortie 2>&1 || ko "retrait sans nmcli"
+mv /usr/bin/nmcli.essai /usr/bin/nmcli
 installer --desinstaller || ko "seconde désinstallation"
 installer --deb "$deb" --non-interactif || ko "réinstallation après purge"
 [[ "$(champ wifi_mdp)" == "$wifi" ]] || ko "secrets régénérés après purge"
 [[ "$(grep '^tech:' /etc/shadow | cut -d: -f2)" == "$empreinte" ]] || ko "mot de passe de tech changé"
-ok "désinstallation et purge qui gardent /var/lib/relais"
+ok "désinstallation et purge qui gardent /var/lib/relais, Wi‑Fi de gestion coupé sans être supprimé"
 
 echo "paquet, dépôt APT et install.sh OK"
