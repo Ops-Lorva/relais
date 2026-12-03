@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent/systeme"
 )
@@ -94,9 +95,22 @@ func TestActiverDesactiver(t *testing.T) {
 
 // TestPointDAccesAllumeLeWifi : la radio Wi‑Fi éteinte dans
 // NetworkManager (nmcli radio wifi off, image fraîche) empêche le point
-// d'accès de monter ; l'agent la rallume avant de l'activer.
+// d'accès de monter ; l'agent la rallume et attend que wlan0 sorte de
+// l'état « indisponible » avant de l'activer.
 func TestPointDAccesAllumeLeWifi(t *testing.T) {
-	x := &faux{}
+	avant := pasRadio
+	pasRadio = time.Millisecond
+	t.Cleanup(func() { pasRadio = avant })
+	disponible := 0
+	x := &faux{repondre: func(nom string, args []string) ([]byte, error) {
+		if strings.Join(args, " ") == "-g GENERAL.STATE device show wlan0" {
+			if disponible++; disponible < 3 {
+				return []byte("20 (indisponible)\n"), nil
+			}
+			return []byte("30 (déconnecté)\n"), nil
+		}
+		return nil, nil
+	}}
 	n := Nmcli(x)
 	if err := n.Poser(context.Background(), PointDAcces("Relais", "motdepasse-wpa2")); err != nil {
 		t.Fatal(err)
@@ -104,17 +118,17 @@ func TestPointDAccesAllumeLeWifi(t *testing.T) {
 	if err := n.Activer(context.Background(), NomWifi); err != nil {
 		t.Fatal(err)
 	}
-	var radio, up int
-	for i, a := range x.appels {
-		switch {
-		case strings.Join(a, " ") == "nmcli radio wifi on":
-			radio = i + 1
-		case slices.Contains(a, "up"):
-			up = i + 1
+	var appels []string
+	for _, a := range x.appels[2:] {
+		if slices.Contains(a, "up") {
+			appels = append(appels, "up")
+			continue
 		}
+		appels = append(appels, strings.Join(a[1:], " "))
 	}
-	if radio == 0 || radio > up {
-		t.Fatalf("radio Wi‑Fi non allumée avant connection up :\n%s", x.lignes())
+	etat := "-g GENERAL.STATE device show wlan0"
+	if attendu := []string{"radio wifi on", etat, etat, etat, "up"}; !slices.Equal(appels, attendu) {
+		t.Fatalf("%q", appels)
 	}
 }
 

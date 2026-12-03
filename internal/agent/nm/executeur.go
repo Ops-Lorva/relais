@@ -8,11 +8,16 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // attenteActivation borne nmcli connection up (secondes) : sans câble,
 // l'activation échoue au lieu d'attendre.
 const attenteActivation = "15"
+
+// pasRadio sépare deux lectures de l'état de wlan0 après l'allumage de la
+// radio ; une variable pour les tests.
+var pasRadio = 500 * time.Millisecond
 
 // États de périphérique NetworkManager (GENERAL.STATE, valeur numérique,
 // la même dans toutes les langues).
@@ -79,9 +84,7 @@ func (n *nmcli) Activer(ctx context.Context, nom string) error {
 	cle, ok := n.cles[nom]
 	n.mu.Unlock()
 	if ok {
-		// Point d'accès : radio éteinte (image fraîche, nmcli radio wifi
-		// off), NetworkManager ne trouve aucun appareil pour lui.
-		if _, err := n.x.Lancer(ctx, "nmcli", "radio", "wifi", "on"); err != nil {
+		if err := n.allumerWifi(ctx); err != nil {
 			return err
 		}
 		fichier, effacer, err := ecrireCle(cle)
@@ -93,6 +96,32 @@ func (n *nmcli) Activer(ctx context.Context, nom string) error {
 	}
 	_, err := n.x.Lancer(ctx, "nmcli", args...)
 	return err
+}
+
+// allumerWifi allume la radio Wi‑Fi avant un point d'accès : éteinte
+// (image fraîche, nmcli radio wifi off), NetworkManager ne trouve aucun
+// appareil pour lui. wlan0 reste indisponible un instant après : attendu
+// jusqu'à 10 s ; un état illisible n'est pas attendu.
+func (n *nmcli) allumerWifi(ctx context.Context) error {
+	if _, err := n.x.Lancer(ctx, "nmcli", "radio", "wifi", "on"); err != nil {
+		return err
+	}
+	for range 20 {
+		sortie, err := n.x.Lancer(ctx, "nmcli", "-g", "GENERAL.STATE", "device", "show", InterfaceWifi)
+		if err != nil {
+			return nil
+		}
+		etat, _, _ := strings.Cut(strings.TrimSpace(string(sortie)), " ")
+		if e, err := strconv.Atoi(etat); err != nil || e != etatIndisponible {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(pasRadio):
+		}
+	}
+	return nil
 }
 
 // ecrireCle écrit la clé WPA d'un point d'accès dans un passwd-file
