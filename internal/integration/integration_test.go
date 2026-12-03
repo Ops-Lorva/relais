@@ -352,7 +352,9 @@ type etatSalle struct {
 
 func (n *navigateur) ouvrirTerminal(boitierID int64, port string) (*terminal, *http.Response, error) {
 	u := "ws" + strings.TrimPrefix(n.base, "http") + fmt.Sprintf("/ws/terminal?device=%d&port=%s&cols=80&rows=24&elevation=%s", boitierID, port, n.elever())
-	ws, res, err := websocket.Dial(context.Background(), u, &websocket.DialOptions{HTTPClient: n.client})
+	ctx, annuler := context.WithTimeout(context.Background(), time.Minute)
+	defer annuler()
+	ws, res, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPClient: n.client})
 	if err != nil {
 		return nil, res, err
 	}

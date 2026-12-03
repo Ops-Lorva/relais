@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -90,11 +91,22 @@ type lienNetstack struct {
 	dev    *device.Device
 	pile   *netstack.Net
 	reseau netip.Prefix
+	cfg    agent.ConfigInterface
 }
 
 var _ agent.LienWG = (*lienNetstack)(nil)
 
+// Configurer est idempotent comme l'interface du noyau : une configuration
+// identique garde le device et les connexions ouvertes ; une autre (nouvelle
+// adresse) remplace la pile, ce qui coupe les connexions, comme le noyau
+// quand l'adresse change.
 func (l *lienNetstack) Configurer(cfg agent.ConfigInterface) error {
+	l.mu.Lock()
+	identique := l.dev != nil && reflect.DeepEqual(l.cfg, cfg)
+	l.mu.Unlock()
+	if identique {
+		return nil
+	}
 	privee, err := base64.StdEncoding.DecodeString(cfg.ClePrivee)
 	if err != nil {
 		return err
@@ -123,7 +135,7 @@ func (l *lienNetstack) Configurer(cfg agent.ConfigInterface) error {
 	}
 	l.mu.Lock()
 	ancien := l.dev
-	l.dev, l.pile, l.reseau = dev, pile, cfg.Adresse.Masked()
+	l.dev, l.pile, l.reseau, l.cfg = dev, pile, cfg.Adresse.Masked(), cfg
 	l.mu.Unlock()
 	if ancien != nil {
 		ancien.Close()
@@ -190,38 +202,54 @@ type boitierTunnel struct {
 	File        *agent.Spool
 	Client      *agentclient.Client
 	TFTP, HTTP  string // adresses où les fichiers préparés sont servis
+	Arreter     func() // arrête l'agent lancé par lancer
 	lien        *lienNetstack
+	racine      string
+	http        *http.Client
 }
 
 // appairerParTunnel appaire un boîtier avec le code, monte son tunnel
 // comme « relais-agent appairer » et le sert comme « relais-agent
-// service », jusqu'à la fin du test.
+// service », jusqu'à la fin du test. Son URL de secours ne répond pas :
+// il ne joint le hub que par le tunnel.
 func appairerParTunnel(t *testing.T, h *hub, code string) *boitierTunnel {
+	t.Helper()
+	b := appairerBoitierTest(t, h, code, "relais-07")
+	if b.Rep.WireGuard == nil || b.Rep.IPTunnel == "" {
+		t.Fatalf("appairage sans tunnel : %+v", b.Rep)
+	}
+	b.Etat.URLSecours = urlSecoursMorte
+	b.Etat.Tunnel.URLSecours = urlSecoursMorte
+	if err := b.Tunnel.Appliquer(*b.Etat.Tunnel); err != nil {
+		t.Fatalf("tunnel : %v", err)
+	}
+	b.Arreter = b.lancer(t)
+	return b
+}
+
+// appairerBoitierTest appaire un boîtier avec le code et prépare son état
+// (tunnel non monté, agent non lancé : voir lancer).
+func appairerBoitierTest(t *testing.T, h *hub, code, nomHote string) *boitierTunnel {
 	t.Helper()
 	privee, publique, err := agentclient.NouvelleCleWG()
 	if err != nil {
 		t.Fatal(err)
 	}
 	rep, err := agentclient.Appairer(context.Background(), h.URL, agentproto.DemandeAppairage{
-		Code: code, NomHote: "relais-07", CleWGPublique: publique, VersionAgent: "test", Arch: "amd64",
+		Code: code, NomHote: nomHote, CleWGPublique: publique, VersionAgent: "test", Arch: "amd64",
 	})
 	if err != nil {
 		t.Fatalf("appairage : %v", err)
 	}
-	if rep.WireGuard == nil || rep.IPTunnel == "" {
-		t.Fatalf("appairage sans tunnel : %+v", rep)
-	}
 	b := &boitierTunnel{Etat: agentclient.EtatDepuisAppairage(rep, privee, nil), lien: &lienNetstack{}}
-	b.Etat.URLSecours = urlSecoursMorte
-	b.Etat.Tunnel.URLSecours = urlSecoursMorte
 	t.Cleanup(b.lien.fermer)
 
 	maitre, esclave := ouvrirPTY(t)
-	racine := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(racine, "dev"), 0o755); err != nil {
+	b.racine = t.TempDir()
+	if err := os.MkdirAll(filepath.Join(b.racine, "dev"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(esclave, filepath.Join(racine, "dev/ttyUSB0")); err != nil {
+	if err := os.Symlink(esclave, filepath.Join(b.racine, "dev/ttyUSB0")); err != nil {
 		t.Fatal(err)
 	}
 	b.agentTest = &agentTest{Rep: rep, Dossier: t.TempDir(), maitre: maitre, reglages: make(chan agentproto.Reglages, 8)}
@@ -229,10 +257,7 @@ func appairerParTunnel(t *testing.T, h *hub, code string) *boitierTunnel {
 	dossier := b.Dossier
 
 	b.Tunnel = agent.NouveauTunnel(dossier, b.lien, &b.Etat)
-	if err := b.Tunnel.Appliquer(*b.Etat.Tunnel); err != nil {
-		t.Fatalf("tunnel : %v", err)
-	}
-	client := &http.Client{Transport: &http.Transport{DialContext: b.lien.composer}}
+	b.http = &http.Client{Transport: &http.Transport{DialContext: b.lien.composer}}
 	if b.Techniciens, err = agent.ChargerTechniciens(dossier); err != nil {
 		t.Fatal(err)
 	}
@@ -248,14 +273,22 @@ func appairerParTunnel(t *testing.T, h *hub, code string) *boitierTunnel {
 		}
 		return urls[len(urls)-1]
 	}
-	if b.Fichiers, err = agent.OuvrirFichiers(dossier, client, urlFichiers, b.Etat.Jeton); err != nil {
+	if b.Fichiers, err = agent.OuvrirFichiers(dossier, b.http, urlFichiers, b.Etat.Jeton); err != nil {
 		t.Fatal(err)
 	}
-	f := agent.NouveauFournisseur(agent.Config{Racine: racine, DossierEtat: dossier, Vitesse: 9600, Tunnel: b.Tunnel, Fichiers: b.Fichiers}, &b.Etat)
-
-	ctx, annuler := context.WithCancel(context.Background())
 	b.TFTP = fmt.Sprintf("127.0.0.1:%d", portLibre(t, "udp"))
 	b.HTTP = fmt.Sprintf("127.0.0.1:%d", portLibre(t, "tcp"))
+	return b
+}
+
+// lancer sert le boîtier comme « relais-agent service » jusqu'à l'appel
+// de la fonction rendue, ou à la fin du test : l'arrêter puis le relancer
+// joue un boîtier éteint puis rallumé.
+func (b *boitierTunnel) lancer(t *testing.T) (arreter func()) {
+	t.Helper()
+	dossier := b.Dossier
+	f := agent.NouveauFournisseur(agent.Config{Racine: b.racine, DossierEtat: dossier, Vitesse: 9600, Tunnel: b.Tunnel, Fichiers: b.Fichiers}, &b.Etat)
+	ctx, annuler := context.WithCancel(context.Background())
 	var services sync.WaitGroup
 	services.Add(2)
 	go func() {
@@ -282,14 +315,16 @@ func appairerParTunnel(t *testing.T, h *hub, code string) *boitierTunnel {
 		URLAgent:    b.Etat.URLAgent,
 		Jeton:       b.Etat.Jeton,
 		URLs:        b.Tunnel.URLs,
-		HTTP:        client,
+		HTTP:        b.http,
 		Bonjour:     func() agentproto.Bonjour { return f.Bonjour("relais-07") },
 		Etat:        f.Etat,
 		Changements: changements,
 		Fournisseur: f,
 		SurReglages: func(r agentproto.Reglages) error { return agent.StockerReglages(dossier, r) },
 		SurConnecte: func(envoyer func(agentproto.Message) error) { b.File.Vider(envoyer) },
-		Log:         log.New(journalTest{t}, "agent: ", 0),
+		// Secours essayé de nouveau vite : les tests ne durent pas 5 min.
+		Retour: time.Second,
+		Log:    log.New(journalTest{t}, "agent: ", 0),
 	}
 	c.Gestionnaires = map[string]func(agentproto.Message) error{
 		agentproto.TTunnel:          func(m agentproto.Message) error { return b.Tunnel.Gerer(m, c.Envoyer) },
@@ -297,21 +332,32 @@ func appairerParTunnel(t *testing.T, h *hub, code string) *boitierTunnel {
 		agentproto.TFichierPreparer: func(m agentproto.Message) error { return b.Fichiers.Gerer(ctx, m, c.Envoyer, signaler) },
 	}
 	b.Client = c
+	b.Arreter = nil
 	fini := make(chan error, 1)
 	go func() { fini <- c.Executer(ctx) }()
-	t.Cleanup(func() {
-		annuler()
-		select {
-		case err := <-fini:
-			if err != nil {
-				t.Errorf("Executer rend %v", err)
+	var une sync.Once
+	arreter = func() {
+		une.Do(func() {
+			annuler()
+			select {
+			case err := <-fini:
+				if err != nil {
+					t.Errorf("Executer rend %v", err)
+				}
+			case <-time.After(delaiEtape):
+				t.Error("l'agent ne s'arrête pas")
 			}
-		case <-time.After(echeance(t)):
-			t.Error("l'agent ne s'arrête pas")
-		}
-		services.Wait()
-	})
-	return b
+			arretes := make(chan struct{})
+			go func() { services.Wait(); close(arretes) }()
+			select {
+			case <-arretes:
+			case <-time.After(delaiEtape):
+				t.Error("TFTP ou HTTP du boîtier ne s'arrêtent pas")
+			}
+		})
+	}
+	t.Cleanup(arreter)
+	return arreter
 }
 
 // lireTFTP lit nom en TFTP (RFC 1350, blocs de 512 octets, sans option)
@@ -367,6 +413,23 @@ func lireTFTP(t *testing.T, serveur, nom string) []byte {
 
 // --- Test ---
 
+// delaiEtape borne chaque attente du parcours : sous charge, une étape
+// prend quelques secondes ; au-delà, le test échoue en nommant l'étape au
+// lieu de pendre jusqu'à l'échéance du binaire.
+const delaiEtape = 45 * time.Second
+
+// attendreAu sonde cond jusqu'à delai.
+func attendreAu(t *testing.T, delai time.Duration, quoi string, cond func() bool) {
+	t.Helper()
+	limite := time.Now().Add(delai)
+	for !cond() {
+		if time.Now().After(limite) {
+			t.Fatalf("délai de %v dépassé : %s", delai, quoi)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 // TestBoutEnBoutJalon2 parcourt le jalon 2 : assistant et double
 // authentification de l'admin, invitation d'une technicienne et son PIN,
 // appairage d'un boîtier qui ne joint le hub que par le tunnel WireGuard,
@@ -417,11 +480,11 @@ func TestBoutEnBoutJalon2(t *testing.T) {
 	id := b.Rep.BoitierID
 	// À sa première connexion, le boîtier reçoit la version courante de sa
 	// configuration (message tunnel), l'acquitte et se reconnecte.
-	attendre(t, "configuration du tunnel acquittée", func() bool {
+	attendreAu(t, delaiEtape, "configuration du tunnel acquittée", func() bool {
 		return compter(t, h, `SELECT COUNT(*) FROM boitiers WHERE id = ? AND tunnel_version > 0`, id) == 1
 	})
-	attendre(t, "Relais-07 en ligne", func() bool { return h.P.EnLigne(id) })
-	attendre(t, "console1 de Relais-07 signalée", func() bool {
+	attendreAu(t, delaiEtape, "Relais-07 en ligne", func() bool { return h.P.EnLigne(id) })
+	attendreAu(t, delaiEtape, "console1 de Relais-07 signalée", func() bool {
 		return compter(t, h, `SELECT COUNT(*) FROM ports_console WHERE boitier_id = ? AND port_id = 'console1'`, id) == 1
 	})
 	if a := h.P.Adresse(id); a.String() != b.Rep.IPTunnel {
@@ -436,7 +499,7 @@ func TestBoutEnBoutJalon2(t *testing.T) {
 
 	// Liste des techniciens reçue à la connexion ; entrée en mode
 	// technicien sur le boîtier, refus d'un mauvais PIN, nom au journal.
-	attendre(t, "Léa dans la liste du boîtier", func() bool {
+	attendreAu(t, delaiEtape, "Léa dans la liste du boîtier", func() bool {
 		for _, tech := range b.Techniciens.Liste() {
 			if tech.Identifiant == identifiant {
 				return true
@@ -454,13 +517,23 @@ func TestBoutEnBoutJalon2(t *testing.T) {
 	}
 	// La file part comme dans relais-agent : à la connexion, puis
 	// périodiquement ; hors ligne, elle attend.
-	attendre(t, "entrée de Léa au journal du hub", func() bool {
+	attendreAu(t, delaiEtape, "entrée de Léa au journal du hub", func() bool {
 		b.File.Vider(b.Client.Envoyer)
 		return compter(t, h, `SELECT COUNT(*) FROM journal WHERE action = 'journal.technician_mode_on' AND acteur = 'Léa' AND boitier_id = ?`, id) == 1
 	})
 
 	// Terminal par le tunnel, après revalidation.
-	ouvrirConsole(t, h, admin, b.agentTest, "show version")
+	tm, _, err := admin.ouvrirTerminal(id, "console1")
+	if err != nil {
+		t.Fatalf("console : %v", err)
+	}
+	tm.taper("show version\r")
+	attendreAu(t, delaiEtape, "l'équipement reçoit show version", func() bool { return strings.Contains(b.Recu(), "show version\r") })
+	attendreAu(t, delaiEtape, "SW# dans le navigateur", func() bool { return strings.Contains(tm.Sortie(), "SW#") })
+	tm.fermer()
+	attendreAu(t, delaiEtape, "session de terminal close", func() bool {
+		return compter(t, h, `SELECT COUNT(*) FROM sessions_terminal WHERE boitier_id = ? AND fin IS NOT NULL`, id) == 1
+	})
 
 	// Bibliothèque → boîtier : téléchargé par le tunnel, servi en TFTP et
 	// en HTTP à l'identique.
@@ -474,12 +547,12 @@ func TestBoutEnBoutJalon2(t *testing.T) {
 	exiger(t, "préparation sur le boîtier", admin.post(fmt.Sprintf("/library/files/%d/send", fichier), url.Values{
 		"boitier": {strconv.FormatInt(id, 10)}, "duree": {"2"},
 	}), http.StatusSeeOther)
-	attendre(t, "fichier servi par le boîtier", func() bool { _, ok := b.Fichiers.Servi(nom, time.Now()); return ok })
+	attendreAu(t, delaiEtape, "fichier servi par le boîtier", func() bool { _, ok := b.Fichiers.Servi(nom, time.Now()); return ok })
 	attendu := sha512.Sum512(contenu)
 	if lu := lireTFTP(t, b.TFTP, nom); sha512.Sum512(lu) != attendu {
 		t.Fatalf("TFTP : %d octets, empreinte différente", len(lu))
 	}
-	res, err := http.Get("http://" + b.HTTP + "/" + nom)
+	res, err := (&http.Client{Timeout: delaiEtape}).Get("http://" + b.HTTP + "/" + nom)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -488,7 +561,7 @@ func TestBoutEnBoutJalon2(t *testing.T) {
 	if err != nil || res.StatusCode != http.StatusOK || sha512.Sum512(lu) != attendu {
 		t.Fatalf("HTTP : %d, %d octets, %v", res.StatusCode, len(lu), err)
 	}
-	attendre(t, "fichier prêt dans la page du hub", func() bool {
+	attendreAu(t, delaiEtape, "fichier prêt dans la page du hub", func() bool {
 		return strings.Contains(admin.get(fmt.Sprintf("/library/files/%d", fichier)).Corps, `<i class="dot ok"></i>Relais-07`)
 	})
 
@@ -528,7 +601,7 @@ func TestBoutEnBoutJalon2(t *testing.T) {
 
 	// Révocation : connexion fermée, pair retiré, plus de retour.
 	exiger(t, "révocation", admin.post(fmt.Sprintf("/devices/%d/revoke", id), url.Values{"confirm": {"1"}}), http.StatusSeeOther)
-	attendre(t, "Relais-07 hors ligne", func() bool { return !h.P.EnLigne(id) })
+	attendreAu(t, delaiEtape, "Relais-07 hors ligne", func() bool { return !h.P.EnLigne(id) })
 	if _, ok := tun.EtatPairs()[id]; ok {
 		t.Error("pair du boîtier révoqué encore dans le tunnel")
 	}
@@ -546,4 +619,144 @@ func compter(t *testing.T, h *hub, requete string, args ...any) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// codeAppairage crée par la page d'ajout un code pour le boîtier nom.
+func codeAppairage(t *testing.T, admin *navigateur, nom string, siteID int64) string {
+	t.Helper()
+	r := exiger(t, "code d'appairage de "+nom, admin.post("/devices/new", url.Values{
+		"nom": {nom}, "site_id": {strconv.FormatInt(siteID, 10)},
+	}), http.StatusOK)
+	return codeAffiche(t, r.Corps)
+}
+
+// adresseTunnel lit l'adresse de tunnel en base du boîtier et sa cible de
+// renumérotation ("" si aucune).
+func adresseTunnel(t *testing.T, h *hub, id int64) (ip, cible string) {
+	t.Helper()
+	if err := h.D.DB.QueryRow(`SELECT IFNULL(ip_tunnel, ''), IFNULL(ip_tunnel_cible, '') FROM boitiers WHERE id = ?`, id).Scan(&ip, &cible); err != nil {
+		t.Fatal(err)
+	}
+	return ip, cible
+}
+
+// connecteDepuis attend le boîtier en ligne, connecté depuis une adresse
+// du réseau p.
+func connecteDepuis(t *testing.T, h *hub, id int64, p netip.Prefix) {
+	t.Helper()
+	attendreAu(t, delaiEtape, fmt.Sprintf("boîtier %d connecté depuis %s", id, p), func() bool {
+		return h.P.EnLigne(id) && p.Contains(h.P.Adresse(id))
+	})
+}
+
+// TestRenumerotationBoitierHorsLigne : le réseau du tunnel change alors
+// qu'un boîtier est éteint ; le boîtier en ligne bascule tout de suite,
+// l'autre à son retour, et la renumérotation se termine avec les deux.
+func TestRenumerotationBoitierHorsLigne(t *testing.T) {
+	h, err := demarrerHub(t, t.TempDir(), cleA, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tun := h.demarrerTunnel(t)
+	ctx := context.Background()
+	admin := installer(t, h)
+	clinique := creerSite(t, admin, "Clinique Nord")
+	ancien, nouveau := netip.MustParsePrefix("10.77.0.0/24"), netip.MustParsePrefix("10.78.0.0/24")
+
+	a := appairerParTunnel(t, h, codeAppairage(t, admin, "Relais-07", clinique))
+	b := appairerParTunnel(t, h, codeAppairage(t, admin, "Relais-08", clinique))
+	connecteDepuis(t, h, a.Rep.BoitierID, ancien)
+	connecteDepuis(t, h, b.Rep.BoitierID, ancien)
+
+	b.Arreter()
+	attendreAu(t, delaiEtape, "Relais-08 hors ligne", func() bool { return !h.P.EnLigne(b.Rep.BoitierID) })
+
+	var bruno app.Utilisateur
+	if err := h.D.DB.QueryRow(`SELECT id, nom FROM utilisateurs WHERE email = 'bruno@exemple.test'`).Scan(&bruno.ID, &bruno.Nom); err != nil {
+		t.Fatal(err)
+	}
+	if err := tun.ChangerReseau(ctx, &bruno, nouveau); err != nil {
+		t.Fatalf("changement de réseau : %v", err)
+	}
+
+	// Le boîtier en ligne bascule seul ; l'autre reste attendu.
+	connecteDepuis(t, h, a.Rep.BoitierID, nouveau)
+	attendreAu(t, delaiEtape, "bascule de Relais-07 validée", func() bool {
+		ip, cible := adresseTunnel(t, h, a.Rep.BoitierID)
+		return cible == "" && nouveau.Contains(netip.MustParseAddr(ip))
+	})
+	e, err := tun.Renumerotation(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !e.EnCours || len(e.Attente) != 1 || e.Attente[0] != "Relais-08" {
+		t.Fatalf("renumérotation pendant que Relais-08 est éteint : %+v", e)
+	}
+	if ip, cible := adresseTunnel(t, h, b.Rep.BoitierID); !ancien.Contains(netip.MustParseAddr(ip)) || cible == "" {
+		t.Fatalf("Relais-08 éteint : ip %q, cible %q", ip, cible)
+	}
+
+	// Rallumé, il joint le hub par l'ancien réseau, reçoit sa nouvelle
+	// adresse et revient par le nouveau.
+	b.lancer(t)
+	connecteDepuis(t, h, b.Rep.BoitierID, nouveau)
+	attendreAu(t, delaiEtape, "fin de la renumérotation", func() bool {
+		e, err := tun.Renumerotation(ctx)
+		return err == nil && !e.EnCours
+	})
+	for _, x := range []*boitierTunnel{a, b} {
+		ip, cible := adresseTunnel(t, h, x.Rep.BoitierID)
+		if cible != "" || !nouveau.Contains(netip.MustParseAddr(ip)) {
+			t.Errorf("%s : ip %q, cible %q", x.Rep.Nom, ip, cible)
+		}
+		connecteDepuis(t, h, x.Rep.BoitierID, nouveau)
+	}
+	if courant, vieux, err := tun.Reseaux(ctx); err != nil || courant != nouveau || vieux != nil {
+		t.Fatalf("réseaux après la renumérotation : %s %v %v", courant, vieux, err)
+	}
+}
+
+// TestAgentJ1MisAJour : un boîtier appairé sans tunnel (hub du jalon 1)
+// reçoit sa configuration à sa connexion quand le tunnel existe, la
+// monte et revient par le tunnel.
+func TestAgentJ1MisAJour(t *testing.T) {
+	h, err := demarrerHub(t, t.TempDir(), cleA, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := installer(t, h)
+	clinique := creerSite(t, admin, "Clinique Nord")
+
+	b := appairerBoitierTest(t, h, codeAppairage(t, admin, "Relais-01", clinique), "relais-01")
+	if b.Rep.WireGuard != nil || b.Etat.Tunnel != nil {
+		t.Fatalf("appairage avec tunnel sur un hub sans tunnel : %+v", b.Rep)
+	}
+	id := b.Rep.BoitierID
+	arreter := b.lancer(t)
+	attendreAu(t, delaiEtape, "Relais-01 en ligne par l'URL publique", func() bool {
+		return h.P.EnLigne(id) && h.P.Adresse(id).IsLoopback()
+	})
+
+	// Le hub passe à un tunnel ; le boîtier, redémarré, s'y connecte.
+	arreter()
+	attendreAu(t, delaiEtape, "Relais-01 hors ligne", func() bool { return !h.P.EnLigne(id) })
+	tun := h.demarrerTunnel(t)
+	b.lancer(t)
+
+	ip, _ := adresseTunnel(t, h, id)
+	attendreAu(t, delaiEtape, "Relais-01 connecté par le tunnel", func() bool {
+		return h.P.EnLigne(id) && h.P.Adresse(id).String() == ip
+	})
+	if _, ok := tun.EtatPairs()[id]; !ok {
+		t.Fatal("pair de Relais-01 absent du tunnel")
+	}
+	etat, ok, err := agentclient.LireEtat(filepath.Join(b.Dossier, "agent.json"))
+	if err != nil || !ok || etat.Tunnel == nil || etat.Tunnel.IP != ip || etat.URLSecours != h.D.Cfg.URLAgent {
+		t.Fatalf("agent.json après la mise à jour : %+v %v %v", etat, ok, err)
+	}
+	attendreAu(t, delaiEtape, "configuration acquittée", func() bool {
+		var v int64
+		h.D.DB.QueryRow(`SELECT tunnel_version FROM boitiers WHERE id = ?`, id).Scan(&v)
+		return v > 0
+	})
 }
