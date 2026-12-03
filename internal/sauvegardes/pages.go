@@ -39,8 +39,9 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	}))
 	mux.HandleFunc("POST /settings/storage", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
 	mux.HandleFunc("POST /settings/storage/backup", auth.Admin(func(w http.ResponseWriter, r *http.Request) { sauvegarderPage(w, r, d) }))
-	mux.HandleFunc("GET /settings/storage/archives/{nom}", auth.Admin(func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) }))
-	mux.HandleFunc("POST /settings/storage/archives/{nom}/sealed", auth.Admin(func(w http.ResponseWriter, r *http.Request) { telechargerScellee(w, r, d) }))
+	// Une archive porte toute la base : la télécharger exige la revalidation.
+	mux.HandleFunc("GET /settings/storage/archives/{nom}", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) })))
+	mux.HandleFunc("POST /settings/storage/archives/{nom}/sealed", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telechargerScellee(w, r, d) })))
 }
 
 type choixIntervalle struct {

@@ -25,8 +25,8 @@
   <tbody>
 {{- range $v.Archives}}
     <tr><td class="mono" style="overflow-wrap:anywhere">{{.Nom}}</td><td>{{date .CreeLe}}</td><td>{{taille .Taille}}</td><td class="mono">{{.VersionHub}}</td>
-      <td><div class="row"><a class="btn" href="/settings/storage/archives/{{.Nom}}">{{t "backup.download"}}</a>
-        <form method="post" action="/settings/storage/archives/{{.Nom}}/sealed" class="row"><input type="password" name="mot_de_passe" minlength="8" autocomplete="new-password" aria-label="{{t "backup.password"}}" placeholder="{{t "backup.password"}}" required><input type="password" name="confirmation" minlength="8" autocomplete="new-password" aria-label="{{t "backup.password_confirm"}}" placeholder="{{t "backup.password_confirm"}}" required><button class="btn" type="submit">{{t "backup.download_sealed"}}</button></form></div></td></tr>
+      <td><div class="row"><form method="get" action="/settings/storage/archives/{{.Nom}}" data-elevation><button class="btn" type="submit">{{t "backup.download"}}</button></form>
+        <form method="post" action="/settings/storage/archives/{{.Nom}}/sealed" class="row" data-elevation><input type="password" name="mot_de_passe" minlength="8" autocomplete="new-password" aria-label="{{t "backup.password"}}" placeholder="{{t "backup.password"}}" required><input type="password" name="confirmation" minlength="8" autocomplete="new-password" aria-label="{{t "backup.password_confirm"}}" placeholder="{{t "backup.password_confirm"}}" required><button class="btn" type="submit">{{t "backup.download_sealed"}}</button></form></div></td></tr>
 {{- else}}
     <tr><td colspan="5">{{t "backup.none"}}</td></tr>
 {{- end}}

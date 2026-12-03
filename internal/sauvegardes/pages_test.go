@@ -3,6 +3,7 @@ package sauvegardes
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -11,9 +12,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
-	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/store"
 )
 
 var (
@@ -21,24 +24,73 @@ var (
 	technicien = &app.Utilisateur{ID: 99, Nom: "Tom", Role: "technicien", TousSites: true}
 )
 
-// page monte le paquet et rend une fonction qui envoie une requête au nom
-// de u (formulaire si form n'est pas nil).
+// page monte le paquet derrière auth.Middleware et rend une fonction qui
+// envoie une requête au nom de u, par une session complète qui présente
+// un jeton d'élévation valable (formulaire si form n'est pas nil).
 func page(t *testing.T, d *app.Deps) func(u *app.Utilisateur, methode, chemin string, form url.Values) *httptest.ResponseRecorder {
+	return pageElevation(t, d, true)
+}
+
+// pageElevation est page, avec ou sans jeton d'élévation.
+func pageElevation(t *testing.T, d *app.Deps, eleve bool) func(u *app.Utilisateur, methode, chemin string, form url.Values) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
 	Register(mux, d)
+	h := auth.Middleware(d, mux)
 	return func(u *app.Utilisateur, methode, chemin string, form url.Values) *httptest.ResponseRecorder {
+		t.Helper()
+		jeton := fmt.Sprintf("session-%d", u.ID)
+		maintenant, expire := time.Now().Unix(), time.Now().Add(time.Hour).Unix()
+		for _, req := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT OR IGNORE INTO utilisateurs (id, email, nom, role, mdp_hash, tous_sites, cree_le) VALUES (?, ?, ?, ?, 'x', 1, 1)`,
+				[]any{u.ID, fmt.Sprintf("u%d@example.test", u.ID), u.Nom, u.Role}},
+			{`INSERT OR IGNORE INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat, facteur) VALUES (?, ?, ?, ?, 'ok', 'totp')`,
+				[]any{store.HashJeton(jeton), u.ID, maintenant, expire}},
+			{`INSERT OR IGNORE INTO elevations (jeton_hash, session_hash, cree_le, expire_le) VALUES (?, ?, ?, ?)`,
+				[]any{store.HashJeton("eleve-" + jeton), store.HashJeton(jeton), maintenant, expire}},
+		} {
+			if _, err := d.DB.Exec(req.sql, req.args...); err != nil {
+				t.Fatal(err)
+			}
+		}
 		corps := ""
 		if form != nil {
 			corps = form.Encode()
 		}
 		r := httptest.NewRequest(methode, chemin, strings.NewReader(corps))
+		r.AddCookie(&http.Cookie{Name: "relais_session", Value: jeton})
 		if form != nil {
 			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		}
+		if eleve {
+			r.Header.Set("X-Relais-Elevation", "eleve-"+jeton)
+		}
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, u), "fr"))
+		h.ServeHTTP(w, r)
 		return w
+	}
+}
+
+// TestTelechargementExigeElevation : sans revalidation récente, aucune
+// archive ne part, scellée ou non.
+func TestTelechargementExigeElevation(t *testing.T) {
+	d, archive := sauvegarder(t)
+	envoyer := pageElevation(t, d, false)
+	nom := filepath.Base(archive)
+	if w := envoyer(lea, "GET", "/settings/storage/archives/"+nom, nil); w.Code != http.StatusForbidden {
+		t.Errorf("téléchargement sans élévation : %d", w.Code)
+	}
+	if w := envoyer(lea, "POST", "/settings/storage/archives/"+nom+"/sealed", url.Values{"mot_de_passe": {"abcdefgh"}, "confirmation": {"abcdefgh"}}); w.Code != http.StatusForbidden {
+		t.Errorf("téléchargement scellé sans élévation : %d", w.Code)
+	}
+	if a := derniereAction(t, d); a == "journal.backup_downloaded" {
+		t.Error("téléchargement journalisé sans élévation")
+	}
+	if w := envoyer(lea, "GET", "/settings/storage", nil); w.Code != http.StatusOK {
+		t.Errorf("onglet Stockage sans élévation : %d", w.Code)
 	}
 }
 
@@ -74,7 +126,7 @@ func TestPageStockage(t *testing.T) {
 		t.Fatalf("code %d", w.Code)
 	}
 	corps := w.Body.String()
-	for _, veut := range []string{filepath.Base(archive), d.Cfg.Sauvegardes, `href="/settings/storage/archives/` + filepath.Base(archive) + `"`, "7-Zip"} {
+	for _, veut := range []string{filepath.Base(archive), d.Cfg.Sauvegardes, `action="/settings/storage/archives/` + filepath.Base(archive) + `" data-elevation`, "7-Zip"} {
 		if !strings.Contains(corps, veut) {
 			t.Errorf("page sans %q", veut)
 		}
