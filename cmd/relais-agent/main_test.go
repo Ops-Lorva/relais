@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -14,12 +15,15 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"golang.org/x/sys/unix"
 
 	"github.com/Ops-Lorva/relais/internal/agent"
+	"github.com/Ops-Lorva/relais/internal/agent/systeme"
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/pin"
@@ -41,10 +45,118 @@ func TestCommandeInconnue(t *testing.T) {
 	}
 }
 
+func TestCommandesDuJalon3(t *testing.T) {
+	err := lancer([]string{"danser"}, &bytes.Buffer{}, t.TempDir())
+	for _, c := range []string{"cles-ssh", "etiquette", "menu", "systeme"} {
+		if err == nil || !strings.Contains(err.Error(), c) {
+			t.Errorf("%s absent de l'aide : %v", c, err)
+		}
+	}
+	if err := lancer([]string{"systeme"}, &bytes.Buffer{}, t.TempDir()); err == nil || !strings.Contains(err.Error(), "appliquer") {
+		t.Errorf("systeme sans sous-commande : %v", err)
+	}
+}
+
+// executeurFaux remplace les commandes système : rien n'est lancé.
+type executeurFaux struct {
+	mu     sync.Mutex
+	appels []string
+}
+
+func (x *executeurFaux) Lancer(ctx context.Context, nom string, args ...string) ([]byte, error) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.appels = append(x.appels, nom+" "+strings.Join(args, " "))
+	return nil, errors.New("pas de système en test")
+}
+
+// bancService isole servir : commandes système, socket, installation et
+// ports de service dans le dossier du test.
+func bancService(t *testing.T) string {
+	t.Helper()
+	dossier := t.TempDir()
+	remplacer(t, &executeur, systeme.Executeur(&executeurFaux{}))
+	remplacer(t, &cheminSocket, filepath.Join(dossier, "agent.sock"))
+	remplacer(t, &cheminInstallation, filepath.Join(dossier, "installation.json"))
+	remplacer(t, &adresseTFTP, "127.0.0.1:0")
+	remplacer(t, &adresseHTTP, "127.0.0.1:0")
+	remplacer(t, &periodeAppairage, 20*time.Millisecond)
+	remplacerLien(t, &lienFaux{})
+	return dossier
+}
+
+func remplacer[T any](t *testing.T, v *T, nouveau T) {
+	t.Helper()
+	avant := *v
+	*v = nouveau
+	t.Cleanup(func() { *v = avant })
+}
+
+// TestServiceNonAppaire : sans appairage, le service tourne (page web,
+// socket, Wi‑Fi local) au lieu de s'arrêter, et n'écrit pas agent.json.
 func TestServiceNonAppaire(t *testing.T) {
-	err := lancer(nil, &bytes.Buffer{}, t.TempDir())
-	if err == nil || !strings.Contains(err.Error(), "appairer") {
-		t.Fatalf("%v", err)
+	dossier := bancService(t)
+	ctx, annuler := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer annuler()
+	if err := servir(ctx, dossier); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Err() == nil {
+		t.Fatal("servir rend la main avant l'arrêt")
+	}
+	if _, err := os.Lstat(filepath.Join(dossier, "agent.json")); !os.IsNotExist(err) {
+		t.Fatalf("agent.json : %v", err)
+	}
+}
+
+// TestServiceAppaireEnRoute : un appairage fait pendant l'attente (page
+// web, menu, ligne de commande) lance la connexion au hub.
+func TestServiceAppaireEnRoute(t *testing.T) {
+	dossier := bancService(t)
+	bonjour := make(chan agentproto.Bonjour, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.CloseNow()
+		_, b, err := c.Read(r.Context())
+		var m agentproto.Message
+		var bj agentproto.Bonjour
+		if err == nil && json.Unmarshal(b, &m) == nil && m.Lire(&bj) == nil {
+			select {
+			case bonjour <- bj:
+			default:
+			}
+		}
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	ctx, annuler := context.WithCancel(context.Background())
+	fini := make(chan error, 1)
+	go func() { fini <- servir(ctx, dossier) }()
+	time.Sleep(100 * time.Millisecond)
+	if err := agentclient.EcrireEtat(filepath.Join(dossier, "agent.json"), agentclient.EtatLocal{
+		BoitierID: 6, Nom: "Relais-06", Jeton: "j", URLAgent: "ws" + strings.TrimPrefix(srv.URL, "http") + "/agent/v1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case bj := <-bonjour:
+		if bj.VersionProto != agentproto.VersionProto {
+			t.Fatalf("bonjour %+v", bj)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("aucune connexion au hub après l'appairage")
+	}
+	annuler()
+	select {
+	case err := <-fini:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("servir ne s'arrête pas")
 	}
 }
 

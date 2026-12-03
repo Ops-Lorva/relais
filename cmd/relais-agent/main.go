@@ -1,9 +1,13 @@
 // Commande relais-agent : l'agent du boîtier Relais.
 //
 //	relais-agent appairer --hub <url> [--code-stdin | --code <code>] [--nom-hote <nom>]
-//	relais-agent            (service ; TFTP :69 et HTTP :8069 hors tunnel)
+//	relais-agent            (service ; voir service.go)
 //	relais-agent ports
 //	relais-agent technicien [--liste]
+//	relais-agent menu       (shell de connexion du compte tech)
+//	relais-agent systeme appliquer   (aide root, relais-systeme.service)
+//	relais-agent etiquette [--certificat | --pdf <chemin>]
+//	relais-agent cles-ssh <utilisateur>   (AuthorizedKeysCommand de sshd)
 //	relais-agent version
 package main
 
@@ -14,7 +18,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -45,7 +48,9 @@ func main() {
 
 func lancer(args []string, sortie io.Writer, dossier string) error {
 	if len(args) == 0 {
-		return servir(dossier)
+		ctx, fin := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer fin()
+		return servir(ctx, dossier)
 	}
 	switch args[0] {
 	case "appairer":
@@ -54,11 +59,19 @@ func lancer(args []string, sortie io.Writer, dossier string) error {
 		return ports(sortie, dossier)
 	case "technicien":
 		return technicien(args[1:], sortie, dossier)
+	case "menu":
+		return menu(args[1:], sortie, dossier)
+	case "systeme":
+		return commandeSysteme(args[1:], sortie, dossier)
+	case "etiquette":
+		return etiquette(args[1:], sortie, dossier)
+	case "cles-ssh":
+		return clesSSH(args[1:], sortie, dossier)
 	case "version":
 		fmt.Fprintf(sortie, "relais-agent %s (%s)\n", agent.Version, arch())
 		return nil
 	}
-	return fmt.Errorf("commande inconnue %q (appairer, ports, technicien, version)", args[0])
+	return fmt.Errorf("commande inconnue %q (appairer, cles-ssh, etiquette, menu, ports, systeme, technicien, version)", args[0])
 }
 
 // nouveauLien rend l'accès à l'interface WireGuard ; remplacé en test.
@@ -110,6 +123,15 @@ func appairer(args []string, sortie io.Writer, dossier string) error {
 		}
 		*nomHote = h
 	}
+	ctx, fin := context.WithTimeout(context.Background(), 30*time.Second)
+	defer fin()
+	return appairerHub(ctx, sortie, dossier, *hub, *code, *nomHote)
+}
+
+// appairerHub appaire le boîtier au hub avec code, écrit agent.json et
+// monte le tunnel ; partagé par la ligne de commande et le service du
+// boîtier (page web, menu).
+func appairerHub(ctx context.Context, sortie io.Writer, dossier, hub, code, nomHote string) error {
 	ancien, _, err := agentclient.LireEtat(cheminEtat(dossier))
 	if err != nil {
 		return err
@@ -118,10 +140,8 @@ func appairer(args []string, sortie io.Writer, dossier string) error {
 	if err != nil {
 		return err
 	}
-	ctx, fin := context.WithTimeout(context.Background(), 30*time.Second)
-	defer fin()
-	rep, err := agentclient.Appairer(ctx, *hub, agentproto.DemandeAppairage{
-		Code: *code, NomHote: *nomHote, CleWGPublique: publique, VersionAgent: agent.Version, Arch: arch(),
+	rep, err := agentclient.Appairer(ctx, hub, agentproto.DemandeAppairage{
+		Code: code, NomHote: nomHote, CleWGPublique: publique, VersionAgent: agent.Version, Arch: arch(),
 	})
 	if err != nil {
 		return err
@@ -271,123 +291,6 @@ func ports(sortie io.Writer, dossier string) error {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", id, p.Nom, p.Serie, p.Chemin, p.Cle)
 	}
 	return w.Flush()
-}
-
-func servir(dossier string) error {
-	e, ok, err := agentclient.LireEtat(cheminEtat(dossier))
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return fmt.Errorf("boîtier non appairé (%s absent) : lancer relais-agent appairer --hub <url> --code-stdin", cheminEtat(dossier))
-	}
-	nomHote, err := os.Hostname()
-	if err != nil {
-		return err
-	}
-	ctx, fin := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer fin()
-
-	tun := agent.NouveauTunnel(dossier, nouveauLien(), &e)
-	if err := tun.Monter(); err != nil {
-		log.Printf("tunnel non monté, connexion par l'URL de secours : %v", err)
-	}
-	techniciens, err := agent.ChargerTechniciens(dossier)
-	if err != nil {
-		return err
-	}
-	file, err := agent.OuvrirSpool(dossier)
-	if err != nil {
-		return err
-	}
-	fichiers, err := agent.OuvrirFichiers(dossier, nil, func() string { return urlFichiers(tun.URLs(), tun.Etat()) }, e.Jeton)
-	if err != nil {
-		return err
-	}
-	f := agent.NouveauFournisseur(agent.Config{Racine: "/", DossierEtat: dossier, Vitesse: 9600, Tunnel: tun, Fichiers: fichiers}, &e)
-	changements := make(chan struct{}, 1)
-	signaler := func() {
-		select {
-		case changements <- struct{}{}:
-		default:
-		}
-	}
-	// Fichiers préparés, servis aux équipements hors du tunnel. Un port
-	// pris ou refusé n'arrête pas l'agent.
-	go func() {
-		if err := agent.ServirTFTP(ctx, adresseTFTP, fichiers, filepath.Join(dossier, agent.DossierDepots)); err != nil {
-			log.Printf("TFTP %s : %v", adresseTFTP, err)
-		}
-	}()
-	go func() {
-		if err := agent.ServirHTTP(ctx, adresseHTTP, fichiers); err != nil {
-			log.Printf("HTTP %s : %v", adresseHTTP, err)
-		}
-	}()
-	go f.Surveiller(ctx, changements)
-	go tun.Surveiller(ctx, changements)
-	c := &agentclient.Client{
-		URLAgent:    e.URLAgent,
-		Jeton:       e.Jeton,
-		URLs:        tun.URLs,
-		Bonjour:     func() agentproto.Bonjour { return f.Bonjour(nomHote) },
-		Etat:        f.Etat,
-		Changements: changements,
-		Fournisseur: f,
-		SurReglages: func(r agentproto.Reglages) error { return agent.StockerReglages(dossier, r) },
-		SurConnecte: func(envoyer func(agentproto.Message) error) {
-			tun.Reacquitter(envoyer)
-			viderFile(file, envoyer)
-		},
-	}
-	c.Gestionnaires = map[string]func(agentproto.Message) error{
-		agentproto.TTunnel:      func(m agentproto.Message) error { return tun.Gerer(m, c.Envoyer) },
-		agentproto.TTechniciens: func(m agentproto.Message) error { return techniciens.Gerer(m, c.Envoyer) },
-		agentproto.TFichierPreparer: func(m agentproto.Message) error {
-			return fichiers.Gerer(ctx, m, c.Envoyer, signaler)
-		},
-	}
-	// Les entrées en mode technicien écrites par « relais-agent
-	// technicien » partent dans les 5 s.
-	go func() {
-		tic := time.NewTicker(5 * time.Second)
-		defer tic.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-tic.C:
-				viderFile(file, c.Envoyer)
-			}
-		}
-	}()
-	log.Printf("relais-agent %s : %s (boîtier %d) vers %s", agent.Version, e.Nom, e.BoitierID, strings.Join(tun.URLs(), ", "))
-	return c.Executer(ctx)
-}
-
-// Ports où l'agent sert les fichiers préparés aux équipements.
-const (
-	adresseTFTP = ":69"
-	adresseHTTP = ":8069"
-)
-
-// urlFichiers rend l'URL /agent/v1 par laquelle télécharger un fichier :
-// celle du tunnel s'il est actif, sinon la dernière (secours).
-func urlFichiers(urls []string, et *agentproto.EtatTunnel) string {
-	if len(urls) == 0 {
-		return ""
-	}
-	if et != nil && et.Actif {
-		return urls[0]
-	}
-	return urls[len(urls)-1]
-}
-
-// viderFile envoie la file d'événements ; hub injoignable, elle attend.
-func viderFile(file *agent.Spool, envoyer func(agentproto.Message) error) {
-	if err := file.Vider(envoyer); err != nil && !errors.Is(err, agentclient.ErrHorsLigne) {
-		log.Printf("file d'événements : %v", err)
-	}
 }
 
 // arch rend l'architecture annoncée au hub : arm64, armv7, amd64…

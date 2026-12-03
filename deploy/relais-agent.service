@@ -2,23 +2,30 @@
 Description=Agent Relais du boîtier
 Wants=network-online.target
 After=network-online.target
-# Pas appairé : le service ne démarre pas, au lieu de boucler toutes les 5 s.
-ConditionPathExists=/var/lib/relais/agent.json
+# Pas de ConditionPathExists sur agent.json : non appairé, l'agent sert la
+# page web locale, le menu et le Wi‑Fi de gestion, et attend l'appairage.
 
 [Service]
 User=relais
 Group=relais
-SupplementaryGroups=dialout
-# Interface WireGuard relais0 et ports TFTP (69) et HTTP (8069) des
-# fichiers préparés, sans être root.
-AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+SupplementaryGroups=dialout relais-tech
+# Interface WireGuard relais0, NetworkManager, ports TFTP (69), HTTP (8069)
+# et page web locale (80, 443), écoute CDP/LLDP, captures et scans, sans
+# être root. dumpcap et nmap héritent des capacités ambiantes.
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
 Environment=RELAIS_AGENT_STATE_DIR=/var/lib/relais
-ExecStart=/usr/local/bin/relais-agent
+ExecStart=/usr/bin/relais-agent
 Restart=always
 RestartSec=5
 StateDirectory=relais
 StateDirectoryMode=0700
+# Socket de l'API locale : /run/relais/agent.sock, groupe relais-tech.
+RuntimeDirectory=relais
+RuntimeDirectoryMode=0750
+# Dossier d'échange des techniciens (2770 relais:relais-tech), hors de l'état.
+# « - » : absent (installation du jalon 2), l'agent démarre quand même.
+ReadWritePaths=-/srv/relais/echange
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
