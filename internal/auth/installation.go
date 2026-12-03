@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -58,7 +59,7 @@ func pageInstallation(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "installation", ui.Page{Titre: "Installation", Nu: true})
+	ui.Afficher(w, r, gabarits, "installation", ui.Page{Titre: i18n.TC(r.Context(), "setup.title"), Nu: true})
 }
 
 // formInstallation est repassé à la page pour ne pas faire tout ressaisir.
@@ -69,7 +70,7 @@ type formInstallation struct {
 func installer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	if !jetonInstallationValide(ctx, d, r.PostFormValue("jeton")) {
-		ui.Erreur(w, r, http.StatusForbidden, "Jeton refusé")
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "setup.error.token"))
 		return
 	}
 	f := formInstallation{
@@ -78,18 +79,18 @@ func installer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	mdp := r.PostFormValue("mot_de_passe")
 	refus := func(message string) {
-		ui.Afficher(w, r, gabarits, "installation", ui.Page{Titre: "Installation", Nu: true, Message: message, Donnees: f})
+		ui.Afficher(w, r, gabarits, "installation", ui.Page{Titre: i18n.TC(ctx, "setup.title"), Nu: true, Message: message, Donnees: f})
 	}
 	if a, err := mail.ParseAddress(f.Email); err != nil || a.Address != f.Email {
-		refus("Adresse e-mail invalide")
+		refus(i18n.TC(ctx, "setup.error.email"))
 		return
 	}
 	if utf8.RuneCountInString(mdp) < LongueurMinMotDePasse {
-		refus("Mot de passe trop court")
+		refus(i18n.TC(ctx, "setup.error.password_short"))
 		return
 	}
 	if mdp != r.PostFormValue("confirmation") {
-		refus("Les mots de passe diffèrent")
+		refus(i18n.TC(ctx, "setup.error.password_mismatch"))
 		return
 	}
 	if f.Nom == "" {
@@ -102,14 +103,14 @@ func installer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	id, err := creerAdmin(ctx, d, f, hash)
 	if errors.Is(err, errDejaInstalle) {
-		ui.Erreur(w, r, http.StatusForbidden, "Jeton refusé")
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "setup.error.token"))
 		return
 	}
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	if err := journal.Ecrire(ctx, d.DB, &id, f.Nom, nil, "installation", f.Email); err != nil {
+	if err := journal.Ecrire(ctx, d.DB, &id, f.Nom, nil, "journal.hub_installed", f.Email); err != nil {
 		log.Printf("auth: journal : %v", err)
 	}
 	if err := ouvrirSession(w, r, d, id); err != nil {

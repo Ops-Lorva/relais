@@ -105,7 +105,7 @@ func TestCreerParFormulaire(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `class="code"`) {
 		t.Fatal("mot de passe initial non affiché")
 	}
-	if n := entier(t, d, `SELECT COUNT(*) FROM journal WHERE action LIKE 'Crée le compte de Léa%'`); n != 1 {
+	if n := entier(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.user_created' AND detail LIKE 'Léa (technicien)%'`); n != 1 {
 		t.Fatalf("journal : %d", n)
 	}
 	// Une seule fois : la liste ne le montre plus.
@@ -233,7 +233,7 @@ func TestDroitsSites(t *testing.T) {
 	if w := requete(h, "POST", chemin, url.Values{"role": {"technicien"}, "acces": {"certains"}, "sites": {"99"}}, admin); w.Code != http.StatusBadRequest {
 		t.Fatalf("site inconnu : %d", w.Code)
 	}
-	if n := entier(t, d, `SELECT COUNT(*) FROM journal WHERE action LIKE 'Modifie les droits de Léa%'`); n != 4 {
+	if n := entier(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.user_rights_changed' AND detail LIKE 'Léa · %'`); n != 4 {
 		t.Fatalf("journal : %d", n)
 	}
 	_ = cLea
@@ -270,14 +270,14 @@ func TestPanneauModifier(t *testing.T) {
 	_, admin := compte(t, d, "Bruno", "admin")
 	lea, _ := compte(t, d, "Léa", "technicien")
 	requete(h, "POST", "/users/"+itoa(lea), url.Values{"role": {"technicien"}, "acces": {"certains"}, "sites": {"2"}}, admin)
-	corps := requete(h, "GET", "/users?modifier="+itoa(lea), nil, admin).Body.String()
+	corps := requete(h, "GET", "/users?edit="+itoa(lea), nil, admin).Body.String()
 	for _, m := range []string{"Modifier · Léa", "Tous les sites", "Certains sites", `value="certains" checked`,
 		`value="2" checked`, "Cabinet Est", "Désactiver le compte", "Enregistrer"} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("panneau sans %q", m)
 		}
 	}
-	if w := requete(h, "GET", "/users?modifier=999", nil, admin); w.Code != http.StatusNotFound {
+	if w := requete(h, "GET", "/users?edit=999", nil, admin); w.Code != http.StatusNotFound {
 		t.Fatalf("inconnu : %d", w.Code)
 	}
 }
@@ -317,19 +317,19 @@ func TestJournalFiltre(t *testing.T) {
 			t.Errorf("journal sans %q", m)
 		}
 	}
-	if c := corps("?boitier=4"); !strings.Contains(c, "Prend la main") || strings.Contains(c, "Ouvre la console") || strings.Contains(c, "Importe un script") {
+	if c := corps("?device=4"); !strings.Contains(c, "Prend la main") || strings.Contains(c, "Ouvre la console") || strings.Contains(c, "Importe un script") {
 		t.Error("filtre boîtier")
 	}
-	if c := corps("?personne=" + itoa(lea)); !strings.Contains(c, "Ouvre la console") || strings.Contains(c, "Prend la main") {
+	if c := corps("?user=" + itoa(lea)); !strings.Contains(c, "Ouvre la console") || strings.Contains(c, "Prend la main") {
 		t.Error("filtre personne")
 	}
-	if c := corps("?personne=" + itoa(bruno) + "&boitier=2"); strings.Contains(c, "Ouvre la console") || strings.Contains(c, "Prend la main") {
+	if c := corps("?user=" + itoa(bruno) + "&device=2"); strings.Contains(c, "Ouvre la console") || strings.Contains(c, "Prend la main") {
 		t.Error("filtres combinés")
 	}
-	// Pagination : ?avant=<id> ne rend que les lignes plus anciennes.
+	// Pagination : ?before=<id> ne rend que les lignes plus anciennes.
 	var dernier int64
 	d.DB.QueryRow(`SELECT MAX(id) FROM journal WHERE action = 'Importe un script'`).Scan(&dernier)
-	if c := corps("?avant=" + itoa(dernier)); strings.Contains(c, "Importe un script") || !strings.Contains(c, "Prend la main") {
+	if c := corps("?before=" + itoa(dernier)); strings.Contains(c, "Importe un script") || !strings.Contains(c, "Prend la main") {
 		t.Error("avant")
 	}
 }
@@ -346,7 +346,107 @@ func TestJournalPageSuivante(t *testing.T) {
 	if strings.Count(c, "<tr>") != 201 { // en-tête + 200 lignes
 		t.Fatalf("%d lignes", strings.Count(c, "<tr>")-1)
 	}
-	if !strings.Contains(c, "avant=") {
+	if !strings.Contains(c, "before=") {
 		t.Fatal("pas de lien vers la suite")
+	}
+}
+
+// TestParametresAnglais : les paramètres d'URL de /users et /audit sont en
+// anglais, et les liens des pages les reprennent.
+func TestParametresAnglais(t *testing.T) {
+	d, h := hub(t)
+	bruno, admin := compte(t, d, "Bruno", "admin")
+	lea, _ := compte(t, d, "Léa", "technicien")
+	if c := requete(h, "GET", "/users?edit="+itoa(lea), nil, admin).Body.String(); !strings.Contains(c, "Modifier · Léa") {
+		t.Error("?edit= n'ouvre pas la fiche")
+	}
+	if c := requete(h, "GET", "/users", nil, admin).Body.String(); !strings.Contains(c, `href="/users?edit=`+itoa(lea)+`"`) {
+		t.Error("lien Modifier sans ?edit=")
+	}
+	if _, err := d.DB.Exec(`INSERT INTO boitiers (id, nom) VALUES (4, 'Relais-04'), (2, 'Relais-02')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range []struct {
+		acteur  int64
+		nom     string
+		boitier int64
+		action  string
+	}{
+		{bruno, "Bruno", 4, "ligne A"},
+		{lea, "Léa", 4, "ligne B"},
+		{lea, "Léa", 2, "ligne C"},
+		{lea, "Léa", 4, "ligne D"},
+	} {
+		if _, err := d.DB.Exec(`INSERT INTO journal (quand, acteur_id, acteur, boitier_id, action) VALUES (?, ?, ?, ?, ?)`,
+			time.Now().Unix(), l.acteur, l.nom, l.boitier, l.action); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var avant int64
+	d.DB.QueryRow(`SELECT id FROM journal WHERE action = 'ligne D'`).Scan(&avant)
+	c := requete(h, "GET", "/audit?device=4&user="+itoa(lea)+"&before="+itoa(avant), nil, admin).Body.String()
+	if !strings.Contains(c, "ligne B") || strings.Contains(c, "ligne A") || strings.Contains(c, "ligne C") || strings.Contains(c, "ligne D") {
+		t.Errorf("filtres device, user, before mal appliqués :\n%s", c)
+	}
+	for _, m := range []string{`name="device"`, `name="user"`} {
+		if !strings.Contains(c, m) {
+			t.Errorf("formulaire du journal sans %s", m)
+		}
+	}
+}
+
+// TestChoixLangue : la langue choisie dans /profile vaut pour les pages
+// suivantes et s'écrit au journal.
+func TestChoixLangue(t *testing.T) {
+	d, h := hub(t)
+	id, c := compte(t, d, "Bruno", "technicien")
+	corps := requete(h, "GET", "/profile", nil, c).Body.String()
+	for _, m := range []string{`action="/profile/language"`, "Français", "English", "Español"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("profil sans %q", m)
+		}
+	}
+	if w := requete(h, "POST", "/profile/language", url.Values{"langue": {"es"}}, c); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/profile" {
+		t.Fatalf("choix : %d %q", w.Code, w.Header().Get("Location"))
+	}
+	if c := requete(h, "GET", "/profile", nil, c).Body.String(); !strings.Contains(c, `<html lang="es">`) || !strings.Contains(c, "Mi perfil · Bruno") {
+		t.Errorf("profil hors de l'espagnol :\n%s", c)
+	}
+	if n := entier(t, d, `SELECT COUNT(*) FROM journal WHERE acteur_id = ? AND action = 'journal.language_changed' AND detail = 'es'`, id); n != 1 {
+		t.Fatalf("journal : %d", n)
+	}
+	if w := requete(h, "POST", "/profile/language", url.Values{"langue": {"de"}}, c); w.Code != http.StatusBadRequest {
+		t.Fatalf("langue inconnue : %d", w.Code)
+	}
+	var langue string
+	d.DB.QueryRow(`SELECT langue FROM utilisateurs WHERE id = ?`, id).Scan(&langue)
+	if langue != "es" {
+		t.Fatalf("langue %q", langue)
+	}
+}
+
+// TestJournalClesEtTexte : une action enregistrée comme clé est traduite,
+// une ligne ancienne en texte s'affiche telle quelle.
+func TestJournalClesEtTexte(t *testing.T) {
+	d, h := hub(t)
+	_, admin := compte(t, d, "Bruno", "admin")
+	if _, err := d.DB.Exec(`INSERT INTO journal (quand, acteur, action, detail) VALUES (?, 'système', 'Boîtier connecté', ''), (?, 'Bruno', 'journal.user_created', 'Léa')`,
+		time.Now().Unix(), time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	c := requete(h, "GET", "/audit", nil, admin).Body.String()
+	for _, m := range []string{"Boîtier connecté", "Crée un compte"} {
+		if !strings.Contains(c, m) {
+			t.Errorf("journal sans %q", m)
+		}
+	}
+	if strings.Contains(c, "journal.user_created") {
+		t.Error("clé affichée brute")
+	}
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'en'`); err != nil {
+		t.Fatal(err)
+	}
+	if c := requete(h, "GET", "/audit", nil, admin).Body.String(); !strings.Contains(c, "Created an account") || !strings.Contains(c, "Boîtier connecté") {
+		t.Errorf("journal en anglais :\n%s", c)
 	}
 }

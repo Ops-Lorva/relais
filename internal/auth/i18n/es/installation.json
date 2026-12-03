@@ -1,0 +1,15 @@
+{
+  "setup.title": "Instalación",
+  "setup.heading": "Instalación del hub",
+  "setup.token": "Token de instalación",
+  "setup.name": "Nombre",
+  "setup.email": "Correo electrónico",
+  "setup.password": "Contraseña",
+  "setup.confirmation": "Confirmación",
+  "setup.submit": "Crear el administrador",
+  "setup.error.token": "Token rechazado",
+  "setup.error.email": "Correo electrónico no válido",
+  "setup.error.password_short": "Contraseña demasiado corta",
+  "setup.error.password_mismatch": "Las contraseñas no coinciden",
+  "journal.hub_installed": "Instala el hub"
+}

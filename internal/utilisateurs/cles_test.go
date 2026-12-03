@@ -71,7 +71,7 @@ func TestAjouterCle(t *testing.T) {
 	if n := entier(t, d, `SELECT COUNT(*) FROM cles_ssh WHERE nom = 'atelier'`); n != 1 {
 		t.Fatal("nom tiré du commentaire")
 	}
-	if n := entier(t, d, `SELECT COUNT(*) FROM journal WHERE action LIKE 'Ajoute la clé SSH%'`); n != 2 {
+	if n := entier(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.ssh_key_added'`); n != 2 {
 		t.Fatalf("journal : %d", n)
 	}
 }

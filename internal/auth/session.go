@@ -43,7 +43,7 @@ func estPublic(chemin string) bool {
 func Middleware(d *app.Deps, suivant http.Handler) http.Handler {
 	origine := http.NewCrossOriginProtection()
 	origine.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ui.Erreur(w, r, http.StatusForbidden, "Origine refusée")
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(r.Context(), "auth.error.origin"))
 	}))
 	return origine.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r = r.WithContext(i18n.AvecLangue(r.Context(), i18n.Negocier(r.Header.Get("Accept-Language"))))
@@ -163,5 +163,5 @@ func nombreUtilisateurs(ctx context.Context, d *app.Deps) (int, error) {
 
 func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {
 	log.Printf("auth: %s %s : %v", r.Method, r.URL.Path, err)
-	ui.Erreur(w, r, http.StatusInternalServerError, "Erreur interne")
+	ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(r.Context(), "ui.error.internal"))
 }

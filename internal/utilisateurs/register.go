@@ -9,6 +9,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -16,6 +17,11 @@ import (
 var gabaritsFS embed.FS
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
+
+//go:embed i18n
+var catalogues embed.FS
+
+func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 // Register monte les routes du paquet.
 func Register(mux *http.ServeMux, d *app.Deps) {
@@ -27,6 +33,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /profile", func(w http.ResponseWriter, r *http.Request) { pageProfil(w, r, d, http.StatusOK, "", false) })
 	mux.HandleFunc("POST /profile/keys", func(w http.ResponseWriter, r *http.Request) { ajouterCle(w, r, d) })
 	mux.HandleFunc("POST /profile/keys/{id}/remove", func(w http.ResponseWriter, r *http.Request) { retirerCle(w, r, d) })
+	mux.HandleFunc("POST /profile/language", func(w http.ResponseWriter, r *http.Request) { changerLangue(w, r, d) })
 	mux.HandleFunc("POST /profile/password", func(w http.ResponseWriter, r *http.Request) { changerMotDePasse(w, r, d) })
 	mux.HandleFunc("POST /profile/pin", func(w http.ResponseWriter, r *http.Request) { tirerPIN(w, r, d) })
 	mux.HandleFunc("POST /profile/pin/choose", func(w http.ResponseWriter, r *http.Request) { choisirPIN(w, r, d) })
@@ -45,5 +52,5 @@ func idChemin(r *http.Request) int64 {
 
 func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {
 	log.Printf("utilisateurs: %s %s : %v", r.Method, r.URL.Path, err)
-	ui.Erreur(w, r, http.StatusInternalServerError, "Erreur interne")
+	ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(r.Context(), "ui.error.internal"))
 }

@@ -1,0 +1,10 @@
+{
+  "login.title": "Connexion",
+  "login.email": "Adresse e-mail",
+  "login.password": "Mot de passe",
+  "login.submit": "Se connecter",
+  "login.error.refused": "Identifiants refusés",
+  "auth.error.origin": "Origine refusée",
+  "auth.error.forbidden": "Accès refusé",
+  "auth.error.too_many": "Trop d'essais"
+}

@@ -1,0 +1,15 @@
+{
+  "setup.title": "Setup",
+  "setup.heading": "Hub setup",
+  "setup.token": "Setup token",
+  "setup.name": "Name",
+  "setup.email": "Email address",
+  "setup.password": "Password",
+  "setup.confirmation": "Confirm password",
+  "setup.submit": "Create the administrator",
+  "setup.error.token": "Token rejected",
+  "setup.error.email": "Invalid email address",
+  "setup.error.password_short": "Password too short",
+  "setup.error.password_mismatch": "Passwords do not match",
+  "journal.hub_installed": "Set up the hub"
+}

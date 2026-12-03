@@ -1,17 +1,17 @@
-{{define "titre"}}Journal{{end}}
+{{define "titre"}}{{t "audit.title"}}{{end}}
 {{define "contenu"}}{{$v := .Donnees}}
-<form class="hrow" method="get" action="/audit"><h3>Journal</h3><div class="right">
-  <select name="boitier" aria-label="Boîtier"><option value="">Tous les boîtiers</option>{{range $v.Boitiers}}<option value="{{.ID}}"{{if .Choisi}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
-  <select name="personne" aria-label="Personne"><option value="">Toutes les personnes</option>{{range $v.Personnes}}<option value="{{.ID}}"{{if .Choisi}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
-  <button class="btn" type="submit">Filtrer</button>
+<form class="hrow" method="get" action="/audit"><h3>{{t "audit.title"}}</h3><div class="right">
+  <select name="device" aria-label="{{t "audit.device"}}"><option value="">{{t "audit.all_devices"}}</option>{{range $v.Boitiers}}<option value="{{.ID}}"{{if .Choisi}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
+  <select name="user" aria-label="{{t "audit.user"}}"><option value="">{{t "audit.all_users"}}</option>{{range $v.Personnes}}<option value="{{.ID}}"{{if .Choisi}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
+  <button class="btn" type="submit">{{t "audit.filter"}}</button>
 </div></form>
 {{with .Message}}<span class="badge" style="align-self:flex-start">{{.}}</span>{{end}}
 <div class="tw"><table class="t">
-  <thead><tr><th>Quand</th><th>Qui</th><th>Boîtier</th><th>Quoi</th></tr></thead>
+  <thead><tr><th>{{t "audit.when"}}</th><th>{{t "audit.who"}}</th><th>{{t "audit.device"}}</th><th>{{t "audit.what"}}</th></tr></thead>
   <tbody>
 {{- range $v.Lignes}}
     <tr><td>{{date .Quand}}</td><td>{{.Acteur}}</td><td>{{if .Boitier.Valid}}{{.Boitier.String}}{{else}}—{{end}}</td><td>{{.Action}}{{with .Detail}} <span style="color:var(--muted)">· {{.}}</span>{{end}}</td></tr>
 {{- end}}
   </tbody></table></div>
-{{with $v.Suite}}<div class="row"><a class="btn" href="/audit?boitier={{$v.Boitier}}&amp;personne={{$v.Personne}}&amp;avant={{.}}">Plus ancien</a></div>{{end}}
+{{with $v.Suite}}<div class="row"><a class="btn" href="/audit?device={{$v.Boitier}}&amp;user={{$v.Personne}}&amp;before={{.}}">{{t "audit.older"}}</a></div>{{end}}
 {{end}}

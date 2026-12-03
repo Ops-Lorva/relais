@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -13,7 +14,7 @@ import (
 func Admin(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !app.UtilisateurDe(r.Context()).EstAdmin() {
-			ui.Erreur(w, r, http.StatusForbidden, "Accès refusé")
+			ui.Erreur(w, r, http.StatusForbidden, i18n.TC(r.Context(), "auth.error.forbidden"))
 			return
 		}
 		h(w, r)

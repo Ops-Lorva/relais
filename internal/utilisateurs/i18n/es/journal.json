@@ -1,0 +1,20 @@
+{
+  "audit.title": "Registro",
+  "audit.device": "Equipo",
+  "audit.user": "Persona",
+  "audit.all_devices": "Todos los equipos",
+  "audit.all_users": "Todas las personas",
+  "audit.filter": "Filtrar",
+  "audit.when": "Cuándo",
+  "audit.who": "Quién",
+  "audit.what": "Qué",
+  "audit.older": "Más antiguo",
+  "journal.user_created": "Crea una cuenta",
+  "journal.user_rights_changed": "Modifica los permisos de una cuenta",
+  "journal.user_disabled": "Desactiva una cuenta",
+  "journal.user_enabled": "Reactiva una cuenta",
+  "journal.password_changed": "Cambia su contraseña",
+  "journal.ssh_key_added": "Añade una clave SSH",
+  "journal.ssh_key_removed": "Retira una clave SSH",
+  "journal.language_changed": "Cambia su idioma"
+}

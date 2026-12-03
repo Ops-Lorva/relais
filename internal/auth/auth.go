@@ -17,6 +17,7 @@ import (
 	"golang.org/x/crypto/argon2"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -24,6 +25,11 @@ import (
 var gabaritsFS embed.FS
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
+
+//go:embed i18n
+var catalogues embed.FS
+
+func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 // Paramètres argon2id.
 const (
@@ -119,7 +125,7 @@ func pageConnexion(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		http.Redirect(w, r, "/setup", http.StatusSeeOther)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "connexion", ui.Page{Titre: "Connexion", Nu: true})
+	ui.Afficher(w, r, gabarits, "connexion", ui.Page{Titre: i18n.TC(r.Context(), "login.title"), Nu: true})
 }
 
 func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -135,7 +141,7 @@ func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		hash, actif = hashLeurre(), false
 	}
 	if !VerifierMotDePasse(hash, mdp) || !actif {
-		ui.Afficher(w, r, gabarits, "connexion", ui.Page{Titre: "Connexion", Nu: true, Message: "Identifiants refusés", Donnees: email})
+		ui.Afficher(w, r, gabarits, "connexion", ui.Page{Titre: i18n.TC(ctx, "login.title"), Nu: true, Message: i18n.TC(ctx, "login.error.refused"), Donnees: email})
 		return
 	}
 	if err := ouvrirSession(w, r, d, id); err != nil {
@@ -161,7 +167,7 @@ type limiteur struct {
 func (l *limiteur) limiter(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !l.permettre(app.CleLimite(app.AdresseClient(r, l.fiables)), time.Now()) {
-			ui.Erreur(w, r, http.StatusTooManyRequests, "Trop d'essais")
+			ui.Erreur(w, r, http.StatusTooManyRequests, i18n.TC(r.Context(), "auth.error.too_many"))
 			return
 		}
 		h(w, r)

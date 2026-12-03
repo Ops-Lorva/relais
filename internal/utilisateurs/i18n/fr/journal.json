@@ -1,0 +1,20 @@
+{
+  "audit.title": "Journal",
+  "audit.device": "Boîtier",
+  "audit.user": "Personne",
+  "audit.all_devices": "Tous les boîtiers",
+  "audit.all_users": "Toutes les personnes",
+  "audit.filter": "Filtrer",
+  "audit.when": "Quand",
+  "audit.who": "Qui",
+  "audit.what": "Quoi",
+  "audit.older": "Plus ancien",
+  "journal.user_created": "Crée un compte",
+  "journal.user_rights_changed": "Modifie les droits d'un compte",
+  "journal.user_disabled": "Désactive un compte",
+  "journal.user_enabled": "Réactive un compte",
+  "journal.password_changed": "Change son mot de passe",
+  "journal.ssh_key_added": "Ajoute une clé SSH",
+  "journal.ssh_key_removed": "Retire une clé SSH",
+  "journal.language_changed": "Change sa langue"
+}

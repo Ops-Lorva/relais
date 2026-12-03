@@ -11,13 +11,14 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
 var (
-	ErrCleInvalide = errors.New("Clé SSH invalide")
-	ErrCleConnue   = errors.New("Clé déjà enregistrée")
+	ErrCleInvalide = errors.New("clé SSH invalide")
+	ErrCleConnue   = errors.New("clé déjà enregistrée")
 )
 
 // Cle est une clé SSH publique en cours d'un utilisateur.
@@ -68,20 +69,20 @@ func ajouterCle(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	switch {
 	case errors.Is(err, ErrCleInvalide), errors.Is(err, errNom):
-		pageProfil(w, r, d, http.StatusBadRequest, err.Error(), true)
+		pageProfil(w, r, d, http.StatusBadRequest, messageErreur(ctx, err), true)
 		return
 	case errors.Is(err, ErrCleConnue):
-		pageProfil(w, r, d, http.StatusConflict, err.Error(), true)
+		pageProfil(w, r, d, http.StatusConflict, messageErreur(ctx, err), true)
 		return
 	case err != nil:
 		erreurInterne(w, r, err)
 		return
 	}
-	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "Ajoute la clé SSH « "+nom+" »", empreinte); err != nil {
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.ssh_key_added", nom+" · "+empreinte); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	pageProfil(w, r, d, http.StatusOK, "Clé ajoutée", false)
+	pageProfil(w, r, d, http.StatusOK, i18n.TC(ctx, "profile.keys.added"), false)
 }
 
 func enregistrerCle(ctx context.Context, d *app.Deps, utilisateurID int64, nom, typ, cle, empreinte string) error {
@@ -116,17 +117,17 @@ func retirerCle(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		time.Now().Unix(), id, u.ID).Scan(&nom, &empreinte)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			ui.Erreur(w, r, http.StatusNotFound, "Clé introuvable")
+			ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "profile.keys.not_found"))
 			return
 		}
 		erreurInterne(w, r, err)
 		return
 	}
-	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "Retire la clé SSH « "+nom+" »", empreinte); err != nil {
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.ssh_key_removed", nom+" · "+empreinte); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	pageProfil(w, r, d, http.StatusOK, "Clé retirée", false)
+	pageProfil(w, r, d, http.StatusOK, i18n.TC(ctx, "profile.keys.removed"), false)
 }
 
 func clesDe(ctx context.Context, d *app.Deps, utilisateurID int64) ([]Cle, error) {

@@ -1,0 +1,10 @@
+{
+  "login.title": "Sign in",
+  "login.email": "Email address",
+  "login.password": "Password",
+  "login.submit": "Sign in",
+  "login.error.refused": "Credentials rejected",
+  "auth.error.origin": "Origin rejected",
+  "auth.error.forbidden": "Access denied",
+  "auth.error.too_many": "Too many attempts"
+}

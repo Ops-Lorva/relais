@@ -37,6 +37,7 @@ func requete(h http.Handler, methode, chemin string, form url.Values, cookies ..
 	}
 	r := httptest.NewRequest(methode, chemin, corps)
 	r.RemoteAddr = "192.0.2.10:5000"
+	r.Header.Set("Accept-Language", "fr") // les tests lisent les pages en français
 	if form != nil {
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
@@ -282,5 +283,20 @@ func TestOrigineRefusee(t *testing.T) {
 	h.ServeHTTP(w, r)
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("même origine : %d", w.Code)
+	}
+}
+
+// TestConnexionAnglaisParDefaut : un anonyme sans Accept-Language voit la
+// page de connexion en anglais, en français s'il le demande.
+func TestConnexionAnglaisParDefaut(t *testing.T) {
+	d, h := hub(t)
+	creerUtilisateur(t, d, "lea@example.test", "un mot de passe long", "technicien", true)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/login", nil))
+	if b := w.Body.String(); !strings.Contains(b, "Sign in") || strings.Contains(b, "Se connecter") {
+		t.Errorf("connexion hors de l'anglais :\n%s", b)
+	}
+	if b := requete(h, "GET", "/login", nil).Body.String(); !strings.Contains(b, "Se connecter") {
+		t.Errorf("connexion hors du français :\n%s", b)
 	}
 }

@@ -1,0 +1,20 @@
+{
+  "audit.title": "Audit log",
+  "audit.device": "Device",
+  "audit.user": "Person",
+  "audit.all_devices": "All devices",
+  "audit.all_users": "Everyone",
+  "audit.filter": "Filter",
+  "audit.when": "When",
+  "audit.who": "Who",
+  "audit.what": "What",
+  "audit.older": "Older",
+  "journal.user_created": "Created an account",
+  "journal.user_rights_changed": "Changed an account's rights",
+  "journal.user_disabled": "Disabled an account",
+  "journal.user_enabled": "Re-enabled an account",
+  "journal.password_changed": "Changed their password",
+  "journal.ssh_key_added": "Added an SSH key",
+  "journal.ssh_key_removed": "Removed an SSH key",
+  "journal.language_changed": "Changed their language"
+}

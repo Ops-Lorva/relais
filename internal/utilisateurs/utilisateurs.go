@@ -14,6 +14,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -26,16 +27,42 @@ type Nouveau struct {
 	MotDePasse       string // "" = généré
 }
 
-// Erreurs de saisie : leur texte est affiché tel quel.
+// Erreurs de saisie : messageErreur en donne le texte affiché.
 var (
-	ErrEmailPris    = errors.New("Cette adresse e-mail existe déjà")
-	ErrDernierAdmin = errors.New("Il faut au moins un admin actif")
-	ErrSiteInconnu  = errors.New("Site inconnu")
-	errNom          = errors.New("Nom requis")
-	errEmail        = errors.New("Adresse e-mail invalide")
-	errRole         = errors.New("Rôle invalide")
-	errCourt        = errors.New("Au moins 12 caractères")
+	ErrEmailPris    = errors.New("adresse e-mail déjà prise")
+	ErrDernierAdmin = errors.New("dernier admin actif")
+	ErrSiteInconnu  = errors.New("site inconnu")
+	errNom          = errors.New("nom requis")
+	errEmail        = errors.New("adresse e-mail invalide")
+	errRole         = errors.New("rôle invalide")
+	errCourt        = errors.New("mot de passe trop court")
 )
+
+// messageErreur rend le texte affiché d'une erreur de saisie, dans la
+// langue de la requête.
+func messageErreur(ctx context.Context, err error) string {
+	switch {
+	case errors.Is(err, ErrEmailPris):
+		return i18n.TC(ctx, "users.error.email_taken")
+	case errors.Is(err, ErrDernierAdmin):
+		return i18n.TC(ctx, "users.error.last_admin")
+	case errors.Is(err, ErrSiteInconnu):
+		return i18n.TC(ctx, "users.error.unknown_site")
+	case errors.Is(err, errNom):
+		return i18n.TC(ctx, "users.error.name_required")
+	case errors.Is(err, errEmail):
+		return i18n.TC(ctx, "users.error.email_invalid")
+	case errors.Is(err, errRole):
+		return i18n.TC(ctx, "users.error.role_invalid")
+	case errors.Is(err, errCourt):
+		return i18n.TC(ctx, "users.error.password_short", minMotDePasse)
+	case errors.Is(err, ErrCleInvalide):
+		return i18n.TC(ctx, "profile.keys.invalid")
+	case errors.Is(err, ErrCleConnue):
+		return i18n.TC(ctx, "profile.keys.known")
+	}
+	return err.Error()
+}
 
 const (
 	longueurMotDePasse = 16
@@ -104,7 +131,7 @@ func Creer(ctx context.Context, d *app.Deps, n Nouveau, parID int64) (id int64, 
 			return 0, "", err
 		}
 	}
-	err = journal.Ecrire(ctx, d.DB, acteurID, acteur, nil, fmt.Sprintf("Crée le compte de %s (%s)", n.Nom, n.Role), n.Email)
+	err = journal.Ecrire(ctx, d.DB, acteurID, acteur, nil, "journal.user_created", fmt.Sprintf("%s (%s) · %s", n.Nom, n.Role, n.Email))
 	return id, motDePasse, err
 }
 
@@ -197,18 +224,14 @@ type ligne struct {
 	DesactiveLe       sql.NullInt64
 }
 
-// Sites rend la colonne Sites : « tous », « 2 sites » ou « — ».
-func (l ligne) Sites() string {
-	switch {
-	case !l.Actif || (!l.TousSites && l.NbSites == 0 && l.Role != "admin"):
-		return "—"
-	case l.TousSites || l.Role == "admin":
-		return "tous"
-	case l.NbSites == 1:
-		return "1 site"
-	}
-	return strconv.Itoa(l.NbSites) + " sites"
+// AucunSite dit si la colonne Sites vaut « — » : compte désactivé, ou
+// technicien sans site.
+func (l ligne) AucunSite() bool {
+	return !l.Actif || (!l.TousSites && l.NbSites == 0 && l.Role != "admin")
 }
+
+// TousLesSites dit si la colonne Sites vaut « tous ».
+func (l ligne) TousLesSites() bool { return l.TousSites || l.Role == "admin" }
 
 type caseSite struct {
 	ID    int64
@@ -241,10 +264,10 @@ type vueUtilisateurs struct {
 
 func pageUtilisateurs(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	var id int64
-	if s := r.URL.Query().Get("modifier"); s != "" {
+	if s := r.URL.Query().Get("edit"); s != "" {
 		id, _ = strconv.ParseInt(s, 10, 64)
 		if id <= 0 {
-			ui.Erreur(w, r, http.StatusNotFound, "Utilisateur introuvable")
+			ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "users.error.not_found"))
 			return
 		}
 	}
@@ -269,7 +292,7 @@ func rendreUtilisateurs(w http.ResponseWriter, r *http.Request, d *app.Deps, cod
 			}
 		}
 		if v.Modifier == nil {
-			ui.Erreur(w, r, http.StatusNotFound, "Utilisateur introuvable")
+			ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "users.error.not_found"))
 			return
 		}
 		v.Acces.Tous = v.Modifier.TousSites
@@ -282,7 +305,7 @@ func rendreUtilisateurs(w http.ResponseWriter, r *http.Request, d *app.Deps, cod
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Code: code, Titre: "Utilisateurs", Nav: "utilisateurs", Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Code: code, Titre: i18n.TC(ctx, "users.title"), Nav: "utilisateurs", Donnees: v, Message: message})
 }
 
 func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
@@ -365,7 +388,7 @@ func creer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	rendreUtilisateurs(w, r, d, code, 0, err.Error(), &vueUtilisateurs{Saisie: s, Ko: true})
+	rendreUtilisateurs(w, r, d, code, 0, messageErreur(r.Context(), err), &vueUtilisateurs{Saisie: s, Ko: true})
 }
 
 // codeSaisie rend le code HTTP d'une erreur de saisie ; faux pour une
@@ -431,7 +454,7 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}()
 	}
 	if errors.Is(err, errIntrouvableUtilisateur) {
-		ui.Erreur(w, r, http.StatusNotFound, "Utilisateur introuvable")
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "users.error.not_found"))
 		return
 	}
 	if err != nil {
@@ -440,18 +463,18 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			erreurInterne(w, r, err)
 			return
 		}
-		rendreUtilisateurs(w, r, d, code, id, err.Error(), &vueUtilisateurs{Ko: true})
+		rendreUtilisateurs(w, r, d, code, id, messageErreur(ctx, err), &vueUtilisateurs{Ko: true})
 		return
 	}
 	nom, _, _, _, err := lireCompte(ctx, d.DB, id)
 	if err == nil {
-		err = journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "Modifie les droits de "+nom+" : "+resumeDroits(ctx, d, role, tous, sites), "")
+		err = journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.user_rights_changed", nom+" · "+resumeDroits(ctx, d, role, tous, sites))
 	}
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	rendreUtilisateurs(w, r, d, http.StatusOK, id, "Enregistré", &vueUtilisateurs{})
+	rendreUtilisateurs(w, r, d, http.StatusOK, id, i18n.TC(ctx, "users.saved"), &vueUtilisateurs{})
 }
 
 var errIntrouvableUtilisateur = errors.New("utilisateur introuvable")
@@ -466,14 +489,15 @@ func ouSinon(err, repli error) error {
 	return repli
 }
 
-// resumeDroits décrit les droits pour le journal : « technicien, tous les
-// sites », « technicien, sites : Clinique Nord, Cabinet Est ».
+// resumeDroits décrit les droits pour le détail du journal, sans texte
+// propre à une langue : « technicien · * » (tous les sites),
+// « technicien · — » (aucun), « technicien · Clinique Nord, Cabinet Est ».
 func resumeDroits(ctx context.Context, d *app.Deps, role string, tous bool, sites []int64) string {
 	if tous {
-		return role + ", tous les sites"
+		return role + " · *"
 	}
 	if len(sites) == 0 {
-		return role + ", aucun site"
+		return role + " · —"
 	}
 	var noms []string
 	for _, s := range sites {
@@ -482,7 +506,7 @@ func resumeDroits(ctx context.Context, d *app.Deps, role string, tous bool, site
 			noms = append(noms, n)
 		}
 	}
-	return role + ", sites : " + strings.Join(noms, ", ")
+	return role + " · " + strings.Join(noms, ", ")
 }
 
 func desactiver(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -537,22 +561,21 @@ func changerEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, actif bool
 	}()
 	switch {
 	case errors.Is(err, errIntrouvableUtilisateur):
-		ui.Erreur(w, r, http.StatusNotFound, "Utilisateur introuvable")
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "users.error.not_found"))
 		return
 	case errors.Is(err, ErrDernierAdmin):
-		rendreUtilisateurs(w, r, d, http.StatusConflict, id, err.Error(), &vueUtilisateurs{Ko: true})
+		rendreUtilisateurs(w, r, d, http.StatusConflict, id, messageErreur(ctx, err), &vueUtilisateurs{Ko: true})
 		return
 	case err != nil:
 		erreurInterne(w, r, err)
 		return
 	}
-	message := "Compte réactivé"
-	action := "Réactive le compte de " + nom
+	message, action := i18n.TC(ctx, "users.enabled"), "journal.user_enabled"
 	if !actif {
-		message, action = "Compte désactivé", "Désactive le compte de "+nom
+		message, action = i18n.TC(ctx, "users.disabled"), "journal.user_disabled"
 	}
 	if change {
-		if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, action, ""); err != nil {
+		if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, action, nom); err != nil {
 			erreurInterne(w, r, err)
 			return
 		}
