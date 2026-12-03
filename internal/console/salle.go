@@ -25,25 +25,42 @@ const (
 	delaiOuverture = 15 * time.Second
 )
 
-// Cible désigne la console visée : boîtier et port, avec leurs noms affichés.
+// Cible désigne le terminal visé : la console d'un port, avec les noms
+// affichés, ou le shell du boîtier (Type "shell", sans port).
 type Cible struct {
 	BoitierID int64
 	Boitier   string // nom du boîtier
 	Port      string // ID du port, « console1 »
 	NomPort   string // nom affiché, « Console 1 »
+	Type      string // "" ou "console" : console série ; "shell" : shell du boîtier
 }
 
+// shell dit si la cible est le shell du boîtier.
+func (c Cible) shell() bool { return c.Type == "shell" }
+
+// nom rend le nom affiché du terminal : « Console 1 » ou « Shell ».
+func (c Cible) nom() string {
+	if c.shell() {
+		return "Shell"
+	}
+	return c.NomPort
+}
+
+// cleSalle désigne une salle ; n, non nul, distingue chaque shell.
 type cleSalle struct {
 	boitier int64
 	port    string
+	n       uint64
 }
 
 // Salles tient une salle par (boîtier, port) : un flux partagé par tous les
-// navigateurs ouverts sur cette console.
+// navigateurs ouverts sur cette console. Un shell n'est pas partagé : chaque
+// ouverture a sa salle.
 type Salles struct {
-	d      *app.Deps
-	mu     sync.Mutex
-	salles map[cleSalle]*salle
+	d       *app.Deps
+	mu      sync.Mutex
+	salles  map[cleSalle]*salle
+	suivant uint64 // dernier numéro de shell
 }
 
 // NouvellesSalles rend un registre de salles vide.
@@ -93,9 +110,13 @@ func (c *Client) Sortie() <-chan Envoi { return c.sortie }
 // le boîtier s'il est le premier ; cols et lignes servent à cette ouverture.
 // Les textes envoyés au navigateur sont dans la langue donnée.
 func (s *Salles) Rejoindre(c Cible, u *app.Utilisateur, langue string, cols, lignes int) (*Client, error) {
-	k := cleSalle{c.BoitierID, c.Port}
+	k := cleSalle{boitier: c.BoitierID, port: c.Port}
 	for {
 		s.mu.Lock()
+		if c.shell() {
+			s.suivant++
+			k.n = s.suivant
+		}
 		sl, existe := s.salles[k]
 		if !existe {
 			sl = &salle{s: s, cle: k, cible: c, pret: make(chan struct{}), clients: map[*Client]struct{}{}}
@@ -129,9 +150,11 @@ func (sl *salle) ouvrir(u *app.Utilisateur, cols, lignes int) {
 	defer close(sl.pret)
 	ctx, annuler := context.WithTimeout(context.Background(), delaiOuverture)
 	defer annuler()
-	f, err := sl.s.d.Agents.OuvrirFlux(ctx, sl.cible.BoitierID, agentproto.OuvrirFlux{
-		Type: "console", Port: sl.cible.Port, Cols: cols, Lignes: lignes,
-	})
+	o := agentproto.OuvrirFlux{Type: "console", Port: sl.cible.Port, Cols: cols, Lignes: lignes}
+	if sl.cible.shell() {
+		o.Type, o.Port = "shell", ""
+	}
+	f, err := sl.s.d.Agents.OuvrirFlux(ctx, sl.cible.BoitierID, o)
 	if err == nil {
 		sl.enr, err = nouvelEnregistrement(sl.s.d, sl.cible, u, cols, lignes)
 		if err != nil {
@@ -165,7 +188,11 @@ func (sl *salle) entrer(u *app.Utilisateur, langue string) (*Client, bool) {
 		sl.donnerMain(c)
 	}
 	sl.diffuserEtat()
-	sl.journaliser(u, "console.audit.opened")
+	if sl.cible.shell() {
+		sl.journaliser(u, "console.audit.shell_opened")
+	} else {
+		sl.journaliser(u, "console.audit.opened")
+	}
 	return c, true
 }
 
@@ -306,7 +333,8 @@ func (sl *salle) donnerMain(c *Client) {
 }
 
 // diffuserEtat envoie à chacun qui a la main et combien regardent, avec ce
-// texte dans sa langue ; sous salle.mu.
+// texte dans sa langue (sans texte pour un shell, qui n'est pas partagé) ;
+// sous salle.mu.
 func (sl *salle) diffuserEtat() {
 	nom, spectateurs := "", len(sl.clients)
 	if sl.clavier != nil {
@@ -315,7 +343,9 @@ func (sl *salle) diffuserEtat() {
 	}
 	for c := range sl.clients {
 		texte := i18n.T(c.langue, "console.state.free")
-		if nom != "" {
+		if sl.cible.shell() {
+			texte = ""
+		} else if nom != "" {
 			texte = i18n.T(c.langue, "console.state.keyboard", nom)
 			if spectateurs > 0 {
 				texte += " · " + i18n.TN(c.langue, "console.state.viewers", spectateurs)
@@ -333,10 +363,10 @@ func (sl *salle) diffuserEtat() {
 }
 
 // journaliser écrit l'action (clé de traduction) au journal, avec le nom
-// du port pour détail.
+// du terminal pour détail.
 func (sl *salle) journaliser(u *app.Utilisateur, action string) {
 	id := sl.cible.BoitierID
-	if err := journal.Ecrire(context.Background(), sl.s.d.DB, &u.ID, u.Nom, &id, action, sl.cible.NomPort); err != nil {
+	if err := journal.Ecrire(context.Background(), sl.s.d.DB, &u.ID, u.Nom, &id, action, sl.cible.nom()); err != nil {
 		log.Printf("console: journal : %v", err)
 	}
 }
@@ -402,12 +432,13 @@ func (c *Client) Main() {
 	sl.journaliser(c.u, "console.audit.took_control")
 }
 
-// Rendre libère le clavier si c l'a.
+// Rendre libère le clavier si c l'a ; sans effet sur un shell, qui n'a
+// qu'un client.
 func (c *Client) Rendre() {
 	sl := c.salle
 	sl.mu.Lock()
 	defer sl.mu.Unlock()
-	if sl.finie || sl.clavier != c {
+	if sl.finie || sl.clavier != c || sl.cible.shell() {
 		return
 	}
 	sl.clavier = nil

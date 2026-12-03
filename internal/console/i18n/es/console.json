@@ -10,5 +10,8 @@
   "console.error.not_found": "No encontrado",
   "console.error.offline": "Equipo fuera de línea",
   "console.audit.opened": "Abre la consola",
-  "console.audit.took_control": "Toma el control de la consola"
+  "console.audit.took_control": "Toma el control de la consola",
+  "console.end.access": "Acceso al equipo retirado",
+  "console.end.shell_open_failed": "No se puede abrir el shell: {0}",
+  "console.audit.shell_opened": "Abre el shell"
 }

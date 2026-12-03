@@ -1,7 +1,8 @@
-// Console série dans le navigateur. Pour chaque [data-terminal] (attributs
-// data-boitier, data-port, et les libellés traduits data-reconnect et
-// data-closed), ouvre /ws/terminal et y attache un xterm. Dans le .termbar
-// voisin : [data-etat] reçoit l'état du clavier, texte traduit par le hub,
+// Console série ou shell du boîtier dans le navigateur. Pour chaque
+// [data-terminal] (attributs data-boitier, data-port, ou data-type="shell"
+// sans port, et les libellés traduits data-reconnect et data-closed), ouvre
+// /ws/terminal et y attache un xterm. Dans le .termbar voisin : [data-etat]
+// reçoit l'état du clavier ou la raison de fin, textes traduits par le hub,
 // les boutons [data-action="main|rendre|break"] pilotent la salle. Requiert
 // xterm.js et addon-fit.js chargés avant ce fichier. L'ouverture demande
 // d'abord un jeton d'élévation à elevation.js (revalidation de l'onglet).
@@ -83,12 +84,12 @@
       montrer(boutons.rendre, moi);
       montrer(boutons['break'], moi);
     }
-    function terminer() {
+    function terminer(raison) {
       if (!ws) return;
       ws = null;
       moi = false;
       term.options.disableStdin = true;
-      etat.textContent = el.dataset.closed || '';
+      etat.textContent = raison || el.dataset.closed || '';
       Object.keys(boutons).forEach(function (a) { montrer(boutons[a], false); });
       montrer(reconnecter, true);
     }
@@ -105,9 +106,9 @@
     }
 
     function ouvrir(jeton) {
+      var cible = el.dataset.type === 'shell' ? '&type=shell' : '&port=' + encodeURIComponent(el.dataset.port);
       var url = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host +
-        '/ws/terminal?device=' + encodeURIComponent(el.dataset.boitier) +
-        '&port=' + encodeURIComponent(el.dataset.port) +
+        '/ws/terminal?device=' + encodeURIComponent(el.dataset.boitier) + cible +
         '&cols=' + term.cols + '&rows=' + term.rows +
         (jeton ? '&elevation=' + encodeURIComponent(jeton) : '');
       var s = new WebSocket(url);
@@ -126,7 +127,7 @@
           afficher(m);
           if (moi && !avant) envoyerTaille();
         } else if (m.t === 'fin') {
-          terminer();
+          terminer(m.raison);
         }
       };
       s.onclose = function () { if (s === ws) terminer(); };

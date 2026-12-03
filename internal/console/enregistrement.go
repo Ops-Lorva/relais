@@ -3,6 +3,7 @@ package console
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -33,11 +34,15 @@ type enregistrement struct {
 // puis écrit l'en-tête asciicast.
 func nouvelEnregistrement(d *app.Deps, c Cible, u *app.Utilisateur, cols, lignes int) (*enregistrement, error) {
 	debut := time.Now()
-	titre := c.Boitier + " · " + c.NomPort
+	titre := c.Boitier + " · " + c.nom()
+	typ, port := "console", sql.NullString{String: c.Port, Valid: true}
+	if c.shell() {
+		typ, port = "shell", sql.NullString{}
+	}
 	ctx := context.Background()
 	res, err := d.DB.ExecContext(ctx,
-		`INSERT INTO sessions_terminal (boitier_id, port_id, type, ouverte_par, debut, octets, titre) VALUES (?, ?, 'console', ?, ?, 0, ?)`,
-		c.BoitierID, c.Port, u.ID, debut.Unix(), titre)
+		`INSERT INTO sessions_terminal (boitier_id, port_id, type, ouverte_par, debut, octets, titre) VALUES (?, ?, ?, ?, ?, 0, ?)`,
+		c.BoitierID, port, typ, u.ID, debut.Unix(), titre)
 	if err != nil {
 		return nil, err
 	}

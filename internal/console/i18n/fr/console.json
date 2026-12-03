@@ -10,5 +10,8 @@
   "console.error.not_found": "Introuvable",
   "console.error.offline": "Boîtier hors ligne",
   "console.audit.opened": "Ouvre la console",
-  "console.audit.took_control": "Prend la main sur la console"
+  "console.audit.took_control": "Prend la main sur la console",
+  "console.end.access": "Accès au boîtier retiré",
+  "console.end.shell_open_failed": "Shell impossible à ouvrir : {0}",
+  "console.audit.shell_opened": "Ouvre le shell"
 }

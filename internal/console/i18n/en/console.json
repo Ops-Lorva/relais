@@ -10,5 +10,8 @@
   "console.error.not_found": "Not found",
   "console.error.offline": "Device offline",
   "console.audit.opened": "Opens the console",
-  "console.audit.took_control": "Takes control of the console"
+  "console.audit.took_control": "Takes control of the console",
+  "console.end.access": "Access to the device withdrawn",
+  "console.end.shell_open_failed": "Unable to open the shell: {0}",
+  "console.audit.shell_opened": "Opens the shell"
 }

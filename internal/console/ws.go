@@ -31,10 +31,11 @@ type commande struct {
 	Lignes int    `json:"lignes"`
 }
 
-// terminal sert GET /ws/terminal?device=<id>&port=<port_id>[&cols=n&rows=n] :
-// cols et rows, facultatifs, servent si le flux est ouvert par cette
-// connexion. Un paramètre manquant, mal formé ou sous son ancien nom
-// (boitier, lignes) rend 400. La session doit être revalidée
+// terminal sert GET /ws/terminal?device=<id>&port=<port_id>[&cols=n&rows=n]
+// pour une console, ou GET /ws/terminal?device=<id>&type=shell[&cols=n&rows=n]
+// pour le shell du boîtier, sans port : cols et rows, facultatifs, servent
+// si le flux est ouvert par cette connexion. Un paramètre manquant, mal
+// formé, en trop ou sous son ancien nom (boitier, lignes) rend 400. La session doit être revalidée
 // (auth.ExigerElevation, jeton en paramètre elevation) ; chaque ouverture
 // publie terminal.ouvert.
 func terminal(s *Salles) http.HandlerFunc {
@@ -42,12 +43,22 @@ func terminal(s *Salles) http.HandlerFunc {
 		ctx := r.Context()
 		q := r.URL.Query()
 		id, err := strconv.ParseInt(q.Get("device"), 10, 64)
-		if err != nil || q.Get("port") == "" || q.Has("boitier") || q.Has("lignes") {
+		typ := q.Get("type")
+		portValide := q.Get("port") != ""
+		if typ == "shell" {
+			portValide = !q.Has("port")
+		} else if typ != "" && typ != "console" {
+			portValide = false
+		}
+		if err != nil || !portValide || q.Has("boitier") || q.Has("lignes") {
 			ui.Erreur(w, r, http.StatusBadRequest, i18n.TC(ctx, "console.error.bad_request"))
 			return
 		}
 		u := app.UtilisateurDe(ctx)
 		cible, ok, err := chercherCible(r, s.d, u, id, q.Get("port"))
+		if typ == "shell" {
+			cible.Type = typ
+		}
 		if err != nil {
 			log.Printf("console: %s : %v", r.URL, err)
 			ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(ctx, "ui.error.internal"))
@@ -72,14 +83,22 @@ func terminal(s *Salles) http.HandlerFunc {
 
 		c, err := s.Rejoindre(cible, u, langue, cols, lignes)
 		if err != nil {
-			fin, _ := json.Marshal(map[string]string{"t": "fin", "raison": i18n.T(langue, "console.end.open_failed", err.Error())})
+			cle := "console.end.open_failed"
+			if cible.shell() {
+				cle = "console.end.shell_open_failed"
+			}
+			fin, _ := json.Marshal(map[string]string{"t": "fin", "raison": i18n.T(langue, cle, err.Error())})
 			ecrire(ctx, ws, websocket.MessageText, fin)
 			ws.Close(websocket.StatusNormalClosure, "")
 			return
 		}
 		defer c.Quitter()
+		detail := map[string]string{"port": cible.NomPort}
+		if cible.shell() {
+			detail = map[string]string{"type": "shell"}
+		}
 		s.d.Evenements.Publier(evenements.Evenement{Type: evenements.TerminalOuvert, Quand: time.Now(), BoitierID: &cible.BoitierID,
-			ActeurID: &u.ID, Acteur: u.Nom, Detail: map[string]string{"port": cible.NomPort}})
+			ActeurID: &u.ID, Acteur: u.Nom, Detail: detail})
 
 		go func() {
 			defer ws.CloseNow()

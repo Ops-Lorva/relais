@@ -78,13 +78,18 @@ func (f *fauxFlux) Ferme() bool {
 	return f.ferme
 }
 
-// banc prépare un boîtier 1 en ligne dont le flux console est f.
+// banc prépare un boîtier 1 en ligne dont le flux console est flux ;
+// chaque shell ouvert reçoit un flux neuf, gardé dans shells.
 type banc struct {
 	d      *app.Deps
 	salles *Salles
 	flux   *fauxFlux
 	ouvert int
 	mux    *http.ServeMux
+
+	mu       sync.Mutex
+	demandes []agentproto.OuvrirFlux
+	shells   []*fauxFlux
 }
 
 var (
@@ -108,12 +113,37 @@ func nouveauBanc(t *testing.T) *banc {
 	b := &banc{d: d, flux: nouveauFauxFlux()}
 	fa := d.Agents.(*apptest.FauxAgents)
 	fa.Flux = func(boitierID int64, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
+		b.mu.Lock()
+		defer b.mu.Unlock()
 		b.ouvert++
+		b.demandes = append(b.demandes, o)
+		if o.Type == "shell" {
+			f := nouveauFauxFlux()
+			b.shells = append(b.shells, f)
+			return f, nil
+		}
 		return b.flux, nil
 	}
 	fa.Connecter(1)
 	b.salles = NouvellesSalles(d)
 	return b
+}
+
+// shell rend le n-ième flux shell ouvert et sa demande d'ouverture ;
+// nil s'il n'y en a pas encore.
+func (b *banc) shell(n int) (*fauxFlux, agentproto.OuvrirFlux) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var demandes []agentproto.OuvrirFlux
+	for _, d := range b.demandes {
+		if d.Type == "shell" {
+			demandes = append(demandes, d)
+		}
+	}
+	if n >= len(b.shells) {
+		return nil, agentproto.OuvrirFlux{}
+	}
+	return b.shells[n], demandes[n]
 }
 
 func (b *banc) rejoindre(t *testing.T, u *app.Utilisateur) *Client {
