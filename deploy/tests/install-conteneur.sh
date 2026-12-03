@@ -222,6 +222,17 @@ installer --non-interactif --sans-appairage --deb "$deb" || ko "troisième passa
 [[ "$(instantane)" == "$avant" ]] || ko "un passage sans options a changé les réglages"
 ok "deuxième passage identique, secrets jamais réaffichés"
 
+# unattended-upgrades (installé par le paquet) tient le verrou de dpkg :
+# install.sh attend qu'il le rende au lieu d'échouer.
+rm -f /tmp/verrou-tenu
+apt-get install -y -q -o DPkg::Pre-Invoke::="touch /tmp/verrou-tenu; sleep 15" --reinstall "$deb" >/dev/null 2>&1 &
+tenant=$!
+for _ in $(seq 300); do [[ -e /tmp/verrou-tenu ]] && break; sleep 0.2; done
+[[ -e /tmp/verrou-tenu ]] || ko "verrou de dpkg non pris pour l'essai"
+installer --deb "$deb" --non-interactif || ko "installation pendant qu'un autre apt-get tient le verrou"
+wait "$tenant" || ko "apt-get qui tenait le verrou"
+ok "verrou de dpkg tenu par un autre : install.sh attend"
+
 if installer --deb "$deb" --non-interactif --fuseau 'Europe/Paris;id'; then ko "fuseau invalide accepté"; fi
 if installer --deb "$deb" --non-interactif --ssh-mot-de-passe peut-etre; then ko "--ssh-mot-de-passe invalide accepté"; fi
 if installer --deb "$deb" --non-interactif --nom-hote 'a b'; then ko "nom d'hôte invalide accepté"; fi

@@ -272,8 +272,11 @@ installer_si_change() {
 	install -m "$3" -o "${4%%:*}" -g "${4##*:}" "$1" "$2"
 }
 
+# apt_journal : unattended-upgrades (posé par le paquet) peut tenir le verrou
+# de dpkg ; apt-get l'attend au lieu d'échouer. Sa première passe dure plus
+# de 20 min sur un Pi 3 : jusqu'à 1 h.
 apt_journal() {
-	DEBIAN_FRONTEND=noninteractive apt-get -q -y \
+	DEBIAN_FRONTEND=noninteractive apt-get -q -y -o DPkg::Lock::Timeout=3600 \
 		-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@" \
 		</dev/null >>"$TMP/apt.log" 2>&1
 }
@@ -484,6 +487,7 @@ installer_paquet() {
 		# Le paquet est déjà là : seules ses dépendances viennent des listes.
 		avert "apt-get update en échec : listes des paquets peut-être anciennes"
 	fi
+	info "installation (attend la fin des mises à jour de sécurité en cours, s'il y en a)"
 	apt_journal install "$@" "$CIBLE" || echec_apt "installation de relais-agent impossible"
 	_apres=$(etat_paquet)
 	if [ "$_avant" = "$_apres" ]; then
