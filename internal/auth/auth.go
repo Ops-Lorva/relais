@@ -17,6 +17,7 @@ import (
 	"golang.org/x/crypto/argon2"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/deuxfa"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -109,26 +110,39 @@ var hashLeurre = sync.OnceValue(func() string {
 	return h
 })
 
-// Monter monte GET/POST /setup, GET/POST /login et
-// POST /logout.
+// Monter monte GET/POST /setup, GET/POST /login, POST /logout, les étapes
+// du second facteur (/login/verify, /login/passkey), l'élévation
+// (/auth/elevate) et /profile/security.
 func Monter(mux *http.ServeMux, d *app.Deps) {
 	lim := &limiteur{essais: map[string][]time.Time{}, fiables: d.Cfg.ProxiesFiables}
+	c := nouveauControle(d)
+	c.monterDeuxEtapes(mux)
+	c.monterElevation(mux)
+	c.monterSecurite(mux)
 	mux.HandleFunc("GET /setup", func(w http.ResponseWriter, r *http.Request) { pageInstallation(w, r, d) })
 	mux.HandleFunc("POST /setup", lim.limiter(func(w http.ResponseWriter, r *http.Request) { installer(w, r, d) }))
-	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) { pageConnexion(w, r, d) })
-	mux.HandleFunc("POST /login", lim.limiter(func(w http.ResponseWriter, r *http.Request) { connecter(w, r, d) }))
+	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) { pageConnexion(w, r, d, c.wa != nil) })
+	mux.HandleFunc("POST /login", lim.limiter(func(w http.ResponseWriter, r *http.Request) { connecter(w, r, d, c.wa != nil) }))
 	mux.HandleFunc("POST /logout", func(w http.ResponseWriter, r *http.Request) { deconnecter(w, r, d) })
 }
 
-func pageConnexion(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+// formConnexion est la donnée de connexion.html.
+type formConnexion struct {
+	Email   string
+	Passkey bool // passkeys actives : bouton de connexion par passkey
+}
+
+func pageConnexion(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool) {
 	if n, err := nombreUtilisateurs(r.Context(), d); err == nil && n == 0 {
 		http.Redirect(w, r, "/setup", http.StatusSeeOther)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "connexion", ui.Page{Titre: i18n.TC(r.Context(), "login.title"), Nu: true})
+	ui.Afficher(w, r, gabarits, "connexion", ui.Page{Titre: i18n.TC(r.Context(), "login.title"), Nu: true, Donnees: formConnexion{Passkey: passkey}})
 }
 
-func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+// connecter vérifie le mot de passe et ouvre une session qui attend le
+// second facteur, ou doit en inscrire un.
+func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool) {
 	ctx := r.Context()
 	email := strings.ToLower(strings.TrimSpace(r.PostFormValue("email")))
 	mdp := r.PostFormValue("mot_de_passe")
@@ -141,14 +155,24 @@ func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		hash, actif = hashLeurre(), false
 	}
 	if !VerifierMotDePasse(hash, mdp) || !actif {
-		ui.Afficher(w, r, gabarits, "connexion", ui.Page{Titre: i18n.TC(ctx, "login.title"), Nu: true, Message: i18n.TC(ctx, "login.error.refused"), Donnees: email})
+		ui.Afficher(w, r, gabarits, "connexion", ui.Page{Titre: i18n.TC(ctx, "login.title"), Nu: true, Message: i18n.TC(ctx, "login.error.refused"),
+			Donnees: formConnexion{Email: email, Passkey: passkey}})
 		return
 	}
-	if err := ouvrirSession(w, r, d, id); err != nil {
+	a, err := deuxfa.AuMoinsUn(ctx, d, id)
+	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/devices", http.StatusSeeOther)
+	etat, cible := etatInscription, "/profile/security"
+	if a {
+		etat, cible = etatDeuxFA, "/login/verify"
+	}
+	if err := ouvrirSessionEtat(w, r, d, id, etat, ""); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	http.Redirect(w, r, cible, http.StatusSeeOther)
 }
 
 func deconnecter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -157,11 +181,12 @@ func deconnecter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 }
 
 // limiteur compte les essais par adresse (par /64 en IPv6) sur une
-// fenêtre glissante.
+// fenêtre glissante d'une minute.
 type limiteur struct {
 	mu      sync.Mutex
 	essais  map[string][]time.Time
 	fiables []netip.Prefix // RELAIS_TRUSTED_PROXIES
+	max     int            // essais permis par fenêtre ; 0 vaut essaisMax
 }
 
 func (l *limiteur) limiter(h http.HandlerFunc) http.HandlerFunc {
@@ -191,7 +216,11 @@ func (l *limiteur) permettre(cle string, maintenant time.Time) bool {
 			recents = append(recents, t)
 		}
 	}
-	if len(recents) >= essaisMax {
+	max := l.max
+	if max == 0 {
+		max = essaisMax
+	}
+	if len(recents) >= max {
 		l.essais[cle] = recents
 		return false
 	}

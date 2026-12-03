@@ -4,6 +4,7 @@
   "login.password": "Mot de passe",
   "login.submit": "Se connecter",
   "login.error.refused": "Identifiants refusés",
+  "login.passkey": "Se connecter avec une passkey",
   "auth.error.origin": "Origine refusée",
   "auth.error.forbidden": "Accès refusé",
   "auth.error.too_many": "Trop d'essais"

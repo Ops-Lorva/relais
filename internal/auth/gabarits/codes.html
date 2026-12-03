@@ -1,0 +1,11 @@
+{{define "titre"}}{{t "security.codes.title"}}{{end}}
+{{define "contenu"}}<div class="login"><div class="box">
+  <span class="tape" style="align-self:flex-start">Relais</span>
+  <h3>{{t "security.codes.title"}}</h3>
+  <ol class="list" style="font:15px/1.6 'JetBrains Mono',monospace">
+{{- range .Donnees}}
+    <li>{{.}}</li>
+{{- end}}
+  </ol>
+  <a class="btn pri" href="/devices" style="padding:11px;text-align:center">{{t "security.codes.continue"}}</a>
+</div></div>{{end}}

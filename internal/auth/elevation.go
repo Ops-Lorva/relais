@@ -1,0 +1,182 @@
+package auth
+
+import (
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"log"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/deuxfa"
+	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/store"
+	"github.com/Ops-Lorva/relais/internal/ui"
+)
+
+// dureeElevation est la validité d'un jeton d'élévation.
+const dureeElevation = 15 * time.Minute
+
+// enteteElevation porte le jeton d'élévation d'un fetch ; un formulaire
+// le passe dans le champ « elevation », un WebSocket en paramètre.
+const enteteElevation = "X-Relais-Elevation"
+
+// ExigerElevation réserve h aux sessions revalidées depuis moins de
+// 15 min : une session ouverte par passkey passe toujours ; sinon il faut
+// un jeton d'élévation de cette session, non expiré, en en-tête
+// X-Relais-Elevation, champ ou paramètre « elevation ». À défaut : 403
+// {"elevation":"requise"} en JSON, ou une page de revalidation.
+func ExigerElevation(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ok, err := elevationValide(r, d)
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		if !ok {
+			refuserElevation(w, r, d)
+			return
+		}
+		h(w, r)
+	}
+}
+
+// jetonElevation lit le jeton présenté par la requête, sans lire un corps
+// multipart.
+func jetonElevation(r *http.Request) string {
+	if j := r.Header.Get(enteteElevation); j != "" {
+		return j
+	}
+	if j := r.URL.Query().Get("elevation"); j != "" {
+		return j
+	}
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") {
+		return r.PostFormValue("elevation")
+	}
+	return ""
+}
+
+func elevationValide(r *http.Request, d *app.Deps) (bool, error) {
+	s := sessionDe(r.Context())
+	if s == nil || s.etat != etatOK {
+		return false, nil
+	}
+	if s.facteur == "passkey" {
+		return true, nil
+	}
+	jeton := jetonElevation(r)
+	if jeton == "" {
+		return false, nil
+	}
+	var n int
+	err := d.DB.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM elevations WHERE jeton_hash = ? AND session_hash = ? AND expire_le > ?`,
+		store.HashJeton(jeton), s.hash, horloge().Unix()).Scan(&n)
+	return n > 0, err
+}
+
+func refuserElevation(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	if attendJSON(r) || !strings.Contains(r.Header.Get("Accept"), "text/html") {
+		repondreJSON(w, http.StatusForbidden, map[string]string{"elevation": "requise"})
+		return
+	}
+	pageElevation(w, r, d, true)
+}
+
+// pageElevation rend la boîte de revalidation : en 403 si requise (page
+// atteinte sans jeton), sinon en 200 pour elevation.js.
+func pageElevation(w http.ResponseWriter, r *http.Request, d *app.Deps, requise bool) {
+	u := app.UtilisateurDe(r.Context())
+	f, err := deuxfa.Lister(r.Context(), d, u.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	code := http.StatusOK
+	if requise {
+		code = http.StatusForbidden
+	}
+	ui.Afficher(w, r, gabarits, "verification", ui.Page{Titre: i18n.TC(r.Context(), "verify.elevation.title"), Nu: true, Code: code,
+		Donnees: verification{Elevation: true, Requise: requise, TOTP: len(f.TOTP) > 0, Passkey: len(f.Passkeys) > 0 && webAuthnActif(d)}})
+}
+
+// verification est la donnée de verification.html.
+type verification struct {
+	Elevation bool // revalidation (sinon second facteur de connexion)
+	Requise   bool // page atteinte sans jeton : elevation.js l'ouvre seule
+	TOTP      bool
+	Passkey   bool
+}
+
+func repondreJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		log.Printf("auth: réponse JSON : %v", err)
+	}
+}
+
+func (c *controle) monterElevation(mux *http.ServeMux) {
+	mux.HandleFunc("GET /auth/elevate", func(w http.ResponseWriter, r *http.Request) { pageElevation(w, r, c.d, false) })
+	mux.HandleFunc("POST /auth/elevate", c.lim.limiter(c.elever))
+	mux.HandleFunc("POST /auth/elevate/passkey/options", c.lim.limiter(c.optionsPasskey("elevation")))
+	mux.HandleFunc("POST /auth/elevate/passkey", c.lim.limiter(c.eleverPasskey))
+}
+
+// elever sert POST /auth/elevate : sans code, un jeton pour une session
+// ouverte par passkey ; sinon contre un code TOTP.
+func (c *controle) elever(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	u, s := app.UtilisateurDe(ctx), sessionDe(ctx)
+	if s.facteur != "passkey" {
+		if c.echecs.bloque(u.ID, horloge()) {
+			repondreJSON(w, http.StatusTooManyRequests, map[string]string{"elevation": "bloquee"})
+			return
+		}
+		code := r.PostFormValue("code")
+		if code == "" {
+			repondreJSON(w, http.StatusForbidden, map[string]string{"elevation": "code"})
+			return
+		}
+		ok, err := deuxfa.VerifierTOTP(ctx, c.d, u.ID, code, horloge())
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		if !ok {
+			c.echec(r, u)
+			repondreJSON(w, http.StatusForbidden, map[string]string{"elevation": "refusee"})
+			return
+		}
+		c.echecs.reussite(u.ID)
+	}
+	c.emettreElevation(w, r)
+}
+
+// eleverPasskey sert POST /auth/elevate/passkey.
+func (c *controle) eleverPasskey(w http.ResponseWriter, r *http.Request) {
+	if c.verifierPasskey(w, r, "elevation") {
+		c.emettreElevation(w, r)
+	}
+}
+
+// emettreElevation crée un jeton d'élévation lié à la session et le rend
+// en JSON : {"jeton": …, "expire": <s Unix>}.
+func (c *controle) emettreElevation(w http.ResponseWriter, r *http.Request) {
+	b := make([]byte, tailleJeton)
+	if _, err := rand.Read(b); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	jeton := base64.RawURLEncoding.EncodeToString(b)
+	maintenant := horloge()
+	expire := maintenant.Add(dureeElevation).Unix()
+	if _, err := c.d.DB.ExecContext(r.Context(), `INSERT INTO elevations (jeton_hash, session_hash, cree_le, expire_le) VALUES (?, ?, ?, ?)`,
+		store.HashJeton(jeton), sessionDe(r.Context()).hash, maintenant.Unix(), expire); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	repondreJSON(w, http.StatusOK, map[string]any{"jeton": jeton, "expire": expire})
+}

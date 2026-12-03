@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/deuxfa"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/store"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -24,11 +25,19 @@ const (
 )
 
 // cheminsPublics sont servis sans session : exacts, ou par préfixe s'ils
-// finissent par « / ». /agent/v1 est authentifié par le jeton d'agent.
-var cheminsPublics = []string{"/static/", "/health", "/login", "/setup", "/api/v1/pairing", "/agent/v1"}
+// finissent par « / ». /agent/v1 est servi par le routeur avant ce
+// middleware.
+var cheminsPublics = []string{"/static/", "/health", "/login", "/login/passkey", "/login/passkey/options", "/setup", "/api/v1/pairing"}
 
-func estPublic(chemin string) bool {
-	for _, p := range cheminsPublics {
+// cheminsDeuxFA et cheminsInscription sont les seuls chemins permis à une
+// session qui attend son second facteur, ou qui doit en inscrire un.
+var (
+	cheminsDeuxFA      = []string{"/login/verify", "/login/verify/", "/logout"}
+	cheminsInscription = []string{"/profile/security", "/profile/security/", "/logout"}
+)
+
+func dans(chemin string, liste []string) bool {
+	for _, p := range liste {
 		if chemin == p || (strings.HasSuffix(p, "/") && strings.HasPrefix(chemin, p)) {
 			return true
 		}
@@ -36,10 +45,48 @@ func estPublic(chemin string) bool {
 	return false
 }
 
+func estPublic(chemin string) bool { return dans(chemin, cheminsPublics) }
+
+// États d'une session web.
+const (
+	etatDeuxFA      = "deuxfa"      // mot de passe donné, second facteur attendu
+	etatInscription = "inscription" // aucun facteur : inscription forcée
+	etatOK          = "ok"
+)
+
+// horloge donne l'heure des élévations et des seconds facteurs ;
+// remplaçable par les tests.
+var horloge = time.Now
+
+// session est la session web de la requête.
+type session struct {
+	hash, etat, facteur string
+}
+
+type cleSession struct{}
+
+// sessionDe rend la session placée par Middleware, ou nil.
+func sessionDe(ctx context.Context) *session {
+	s, _ := ctx.Value(cleSession{}).(*session)
+	return s
+}
+
+// attendJSON dit si la requête attend autre chose qu'une page : WebSocket,
+// API ou fetch en JSON.
+func attendJSON(r *http.Request) bool {
+	return strings.EqualFold(r.Header.Get("Upgrade"), "websocket") ||
+		strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/ws/") ||
+		strings.Contains(r.Header.Get("Accept"), "application/json") ||
+		strings.HasPrefix(r.Header.Get("Content-Type"), "application/json")
+}
+
 // Middleware refuse les requêtes d'une autre origine, place l'utilisateur
 // de la session et sa langue dans le contexte (celle du navigateur pour un
 // anonyme) et renvoie les anonymes vers /login, ou vers /setup tant
-// qu'aucun utilisateur n'existe.
+// qu'aucun utilisateur n'existe. Une session qui attend son second facteur
+// n'atteint que /login/verify, une session sans facteur que
+// /profile/security ; ailleurs, une page est redirigée, un WebSocket ou
+// une requête JSON reçoit 401.
 func Middleware(d *app.Deps, suivant http.Handler) http.Handler {
 	origine := http.NewCrossOriginProtection()
 	origine.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -51,7 +98,7 @@ func Middleware(d *app.Deps, suivant http.Handler) http.Handler {
 			suivant.ServeHTTP(w, r)
 			return
 		}
-		u, langue, err := utilisateurSession(r, d)
+		u, s, langue, err := utilisateurSession(r, d)
 		if err != nil {
 			erreurInterne(w, r, err)
 			return
@@ -65,50 +112,119 @@ func Middleware(d *app.Deps, suivant http.Handler) http.Handler {
 			return
 		}
 		ctx := i18n.AvecLangue(app.AvecUtilisateur(r.Context(), u), langue)
+		ctx = context.WithValue(ctx, cleSession{}, s)
+		if cible := cibleIncomplete(s.etat, r.URL.Path); cible != "" {
+			if attendJSON(r) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				w.Write([]byte(`{"session":"incomplete"}`))
+				return
+			}
+			http.Redirect(w, r, cible, http.StatusSeeOther)
+			return
+		}
 		suivant.ServeHTTP(w, r.WithContext(ctx))
 	}))
 }
 
-// utilisateurSession rend l'utilisateur actif de la session du cookie et
-// sa langue, ou nil.
-func utilisateurSession(r *http.Request, d *app.Deps) (*app.Utilisateur, string, error) {
+// cibleIncomplete rend la page où renvoyer une session d'état etat qui
+// demande chemin, ou "" si le chemin lui est permis.
+func cibleIncomplete(etat, chemin string) string {
+	switch {
+	case etat == etatOK:
+		return ""
+	case etat == etatDeuxFA && !dans(chemin, cheminsDeuxFA):
+		return "/login/verify"
+	case etat == etatInscription && !dans(chemin, cheminsInscription):
+		return "/profile/security"
+	case etat != etatDeuxFA && etat != etatInscription:
+		return "/login"
+	}
+	return ""
+}
+
+// utilisateurSession rend l'utilisateur actif de la session du cookie, la
+// session et sa langue, ou nil.
+func utilisateurSession(r *http.Request, d *app.Deps) (*app.Utilisateur, *session, string, error) {
 	c, err := r.Cookie(nomCookie)
 	if err != nil || c.Value == "" {
-		return nil, "", nil
+		return nil, nil, "", nil
 	}
 	ctx := r.Context()
 	u := &app.Utilisateur{}
+	s := &session{hash: store.HashJeton(c.Value)}
 	var langue string
-	err = d.DB.QueryRowContext(ctx, `SELECT u.id, u.nom, u.email, u.role, u.tous_sites, u.langue
+	var facteur sql.NullString
+	err = d.DB.QueryRowContext(ctx, `SELECT u.id, u.nom, u.email, u.role, u.tous_sites, u.langue, s.etat, s.facteur
 		FROM sessions_web s JOIN utilisateurs u ON u.id = s.utilisateur_id
 		WHERE s.jeton_hash = ? AND s.expire_le > ? AND u.actif = 1`,
-		store.HashJeton(c.Value), time.Now().Unix()).Scan(&u.ID, &u.Nom, &u.Email, &u.Role, &u.TousSites, &langue)
+		s.hash, time.Now().Unix()).Scan(&u.ID, &u.Nom, &u.Email, &u.Role, &u.TousSites, &langue, &s.etat, &facteur)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, "", nil
+			return nil, nil, "", nil
 		}
-		return nil, "", err
+		return nil, nil, "", err
 	}
+	s.facteur = facteur.String
 	if u.TousSites || u.EstAdmin() {
-		return u, langue, nil
+		return u, s, langue, nil
 	}
 	rows, err := d.DB.QueryContext(ctx, `SELECT site_id FROM utilisateur_sites WHERE utilisateur_id = ? ORDER BY site_id`, u.ID)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var s int64
-		if err := rows.Scan(&s); err != nil {
-			return nil, "", err
+		var site int64
+		if err := rows.Scan(&site); err != nil {
+			return nil, nil, "", err
 		}
-		u.Sites = append(u.Sites, s)
+		u.Sites = append(u.Sites, site)
 	}
-	return u, langue, rows.Err()
+	return u, s, langue, rows.Err()
 }
 
-// ouvrirSession crée une session web pour l'utilisateur et pose le cookie.
+// ouvrirSession crée une session web après le mot de passe : elle attend
+// le second facteur si le compte en a un, et doit en inscrire un sinon.
 func ouvrirSession(w http.ResponseWriter, r *http.Request, d *app.Deps, utilisateurID int64) error {
+	a, err := deuxfa.AuMoinsUn(r.Context(), d, utilisateurID)
+	if err != nil {
+		return err
+	}
+	etat := etatInscription
+	if a {
+		etat = etatDeuxFA
+	}
+	return ouvrirSessionEtat(w, r, d, utilisateurID, etat, "")
+}
+
+// OuvrirSessionInscription ouvre pour l'utilisateur une session qui doit
+// inscrire un second facteur avant toute autre page (invitation).
+func OuvrirSessionInscription(w http.ResponseWriter, r *http.Request, d *app.Deps, utilisateurID int64) error {
+	return ouvrirSessionEtat(w, r, d, utilisateurID, etatInscription, "")
+}
+
+// changerEtat fait passer la session de la requête à l'état etat, avec le
+// facteur qui l'a ouverte ("" si aucun).
+func changerEtat(r *http.Request, d *app.Deps, etat, facteur string) error {
+	s := sessionDe(r.Context())
+	if s == nil {
+		return errors.New("auth: pas de session")
+	}
+	_, err := d.DB.ExecContext(r.Context(), `UPDATE sessions_web SET etat = ?, facteur = ? WHERE jeton_hash = ?`, etat, nulSiVide(facteur), s.hash)
+	return err
+}
+
+func nulSiVide(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// ouvrirSessionEtat crée une session web d'état etat pour l'utilisateur et
+// pose le cookie.
+func ouvrirSessionEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, utilisateurID int64, etat, facteur string) error {
 	b := make([]byte, tailleJeton)
 	if _, err := rand.Read(b); err != nil {
 		return err
@@ -116,8 +232,8 @@ func ouvrirSession(w http.ResponseWriter, r *http.Request, d *app.Deps, utilisat
 	jeton := base64.RawURLEncoding.EncodeToString(b)
 	maintenant := time.Now()
 	if _, err := d.DB.ExecContext(r.Context(),
-		`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le) VALUES (?, ?, ?, ?)`,
-		store.HashJeton(jeton), utilisateurID, maintenant.Unix(), maintenant.Add(dureeSession).Unix()); err != nil {
+		`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat, facteur) VALUES (?, ?, ?, ?, ?, ?)`,
+		store.HashJeton(jeton), utilisateurID, maintenant.Unix(), maintenant.Add(dureeSession).Unix(), etat, nulSiVide(facteur)); err != nil {
 		return err
 	}
 	if _, err := d.DB.ExecContext(r.Context(), `UPDATE utilisateurs SET derniere_connexion = ? WHERE id = ?`,

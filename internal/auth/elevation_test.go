@@ -1,0 +1,138 @@
+package auth
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+// elever demande un jeton d'élévation par un code TOTP et le rend.
+func elever(t *testing.T, h http.Handler, c *http.Cookie, secret string) string {
+	t.Helper()
+	r := httptest.NewRequest("POST", "/auth/elevate", strings.NewReader(url.Values{"code": {codeSuivant(t, secret)}}.Encode()))
+	r.RemoteAddr = "192.0.2.10:5000"
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Accept", "application/json")
+	r.AddCookie(c)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	var j struct {
+		Jeton  string `json:"jeton"`
+		Expire int64  `json:"expire"`
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &j) != nil || j.Jeton == "" {
+		t.Fatalf("élévation : %d %s", w.Code, w.Body.String())
+	}
+	if d := time.Unix(j.Expire, 0).Sub(horloge()); d < 14*time.Minute || d > 15*time.Minute {
+		t.Fatalf("expiration dans %v", d)
+	}
+	return j.Jeton
+}
+
+func TestElevationExigee(t *testing.T) {
+	d, h := hub(t)
+	_, secret, c := connecteTOTP(t, d, h, "lea@example.test")
+	w := websocket(h, "/ws/terminal?device=1&port=console1", c)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"elevation":"requise"`) {
+		t.Fatalf("sans jeton : %d %s", w.Code, w.Body.String())
+	}
+	// Une page HTML propose la revalidation.
+	r := httptest.NewRequest("POST", "/profile/security/recovery-codes", nil)
+	r.Header.Set("Accept", "text/html,application/xhtml+xml")
+	r.Header.Set("Accept-Language", "fr")
+	r.AddCookie(c)
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "data-elevation-requise") {
+		t.Fatalf("sans jeton (HTML) : %d %s", w.Code, w.Body.String())
+	}
+	// Un mauvais code ne donne rien.
+	if w := requete(h, "POST", "/auth/elevate", url.Values{"code": {"000000"}}, c); w.Code != http.StatusForbidden {
+		t.Fatalf("mauvais code : %d", w.Code)
+	}
+	jeton := elever(t, h, c, secret)
+	if w := websocket(h, "/ws/terminal?device=1&port=console1&elevation="+jeton, c); w.Code != http.StatusOK || w.Body.String() != "terminal" {
+		t.Fatalf("paramètre : %d %s", w.Code, w.Body.String())
+	}
+	r = httptest.NewRequest("GET", "/ws/terminal?device=1&port=console1", nil)
+	r.Header.Set("X-Relais-Elevation", jeton)
+	r.Header.Set("Accept-Language", "fr")
+	r.AddCookie(c)
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("en-tête : %d", w.Code)
+	}
+	var n int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM elevations WHERE jeton_hash = ?`, jeton).Scan(&n)
+	if n != 0 {
+		t.Fatal("jeton d'élévation stocké en clair")
+	}
+}
+
+func TestElevationExpiree(t *testing.T) {
+	d, h := hub(t)
+	_, secret, c := connecteTOTP(t, d, h, "lea@example.test")
+	jeton := elever(t, h, c, secret)
+	avancer(t, 15*time.Minute-time.Second)
+	if w := websocket(h, "/ws/terminal?device=1&port=console1&elevation="+jeton, c); w.Code != http.StatusOK {
+		t.Fatalf("avant l'échéance : %d", w.Code)
+	}
+	avancer(t, 2*time.Second) // 15 min 1 s
+	if w := websocket(h, "/ws/terminal?device=1&port=console1&elevation="+jeton, c); w.Code != http.StatusForbidden {
+		t.Fatalf("après l'échéance : %d", w.Code)
+	}
+}
+
+func TestElevationAutreSession(t *testing.T) {
+	d, h := hub(t)
+	id, secret, a := connecteTOTP(t, d, h, "lea@example.test")
+	cle := nouvelAuthentificateur(t, origineHub)
+	passkeyPour(t, d, id, cle)
+	_, b := connecterMdp(t, h, "lea@example.test")
+	if w := requete(h, "POST", "/login/verify", url.Values{"code": {codeSuivant(t, secret)}}, b); w.Code != http.StatusSeeOther {
+		t.Fatalf("seconde session : %d", w.Code)
+	}
+
+	jeton := elever(t, h, a, secret)
+	if w := websocket(h, "/ws/terminal?device=1&port=console1&elevation="+jeton, b); w.Code != http.StatusForbidden {
+		t.Fatalf("jeton d'une autre session : %d", w.Code)
+	}
+
+	// Un défi passkey d'élévation ouvert par une session ne sert pas à une autre.
+	defi, options := defiPasskey(t, requeteJSON(h, "/auth/elevate/passkey/options", nil, nil, a))
+	reponse := json.RawMessage(cle.signer(options))
+	if w := requeteJSON(h, "/auth/elevate/passkey", map[string]any{"defi": defi, "reponse": reponse}, nil, b); w.Code != http.StatusForbidden {
+		t.Fatalf("défi d'une autre session : %d %s", w.Code, w.Body.String())
+	}
+	w := requeteJSON(h, "/auth/elevate/passkey", map[string]any{"defi": defi, "reponse": reponse}, nil, a)
+	var j struct {
+		Jeton string `json:"jeton"`
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &j) != nil || j.Jeton == "" {
+		t.Fatalf("élévation par passkey : %d %s", w.Code, w.Body.String())
+	}
+	if w := websocket(h, "/ws/terminal?device=1&port=console1&elevation="+j.Jeton, a); w.Code != http.StatusOK {
+		t.Fatalf("jeton passkey : %d", w.Code)
+	}
+}
+
+func TestPasskeyDispense(t *testing.T) {
+	d, h := hub(t)
+	id := creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)
+	a := nouvelAuthentificateur(t, origineHub)
+	passkeyPour(t, d, id, a)
+	defi, options := defiPasskey(t, requeteJSON(h, "/login/passkey/options", nil, nil))
+	c := cookieSession(t, requeteJSON(h, "/login/passkey", map[string]any{"defi": defi, "reponse": json.RawMessage(a.signer(options))}, nil))
+	if w := websocket(h, "/ws/terminal?device=1&port=console1", c); w.Code != http.StatusOK {
+		t.Fatalf("session passkey : %d", w.Code)
+	}
+	// elevation.js obtient un jeton sans code pour une telle session.
+	if w := requeteJSON(h, "/auth/elevate", nil, nil, c); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"jeton"`) {
+		t.Fatalf("élévation sans code : %d %s", w.Code, w.Body.String())
+	}
+}

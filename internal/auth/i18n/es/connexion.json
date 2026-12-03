@@ -4,6 +4,7 @@
   "login.password": "Contraseña",
   "login.submit": "Iniciar sesión",
   "login.error.refused": "Credenciales rechazadas",
+  "login.passkey": "Iniciar sesión con una llave de acceso",
   "auth.error.origin": "Origen rechazado",
   "auth.error.forbidden": "Acceso denegado",
   "auth.error.too_many": "Demasiados intentos"

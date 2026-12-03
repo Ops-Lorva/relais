@@ -1,0 +1,29 @@
+{{define "titre"}}{{if .Donnees.Elevation}}{{t "verify.elevation.title"}}{{else}}{{t "verify.title"}}{{end}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}<div class="login">
+{{- if $v.Elevation}}
+<div class="box" data-elevation-boite{{if $v.Requise}} data-elevation-requise{{end}}>
+  <span class="tape" style="align-self:flex-start">Relais</span>
+  <h3>{{t "verify.elevation.title"}}</h3>
+  <span class="badge ko" data-elevation-erreur data-passkey-erreur hidden>{{t "verify.error.refused"}}</span>
+  {{if $v.TOTP}}<form class="stack" method="post" action="/auth/elevate" data-elevation-code>
+    <label class="field">{{t "verify.code"}}<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus></label>
+    <button class="btn pri" type="submit" style="padding:11px">{{t "verify.submit"}}</button>
+  </form>{{end}}
+  <div class="row">
+    {{if $v.Passkey}}<button class="btn" type="button" data-elevation-passkey data-erreur="{{t "verify.error.passkey"}}">{{t "verify.passkey"}}</button>{{end}}
+    <button class="btn" type="button" data-elevation-annuler>{{t "verify.cancel"}}</button>
+  </div>
+</div>
+{{- else}}
+<form class="box" method="post" action="/login/verify">
+  <span class="tape" style="align-self:flex-start">Relais</span>
+  {{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+  <span class="badge ko" data-passkey-erreur hidden></span>
+  <label class="field">{{t "verify.code"}}<input name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="16" required autofocus></label>
+  <button class="btn pri" type="submit" style="padding:11px">{{t "verify.submit"}}</button>
+  {{if $v.Passkey}}<button class="btn" type="button" style="padding:11px" data-passkey="verification" data-options="/login/verify/passkey/options" data-url="/login/verify/passkey" data-erreur="{{t "verify.error.passkey"}}">{{t "verify.passkey"}}</button>{{end}}
+  <button class="btn" type="submit" formaction="/logout" formnovalidate>{{t "ui.nav.logout"}}</button>
+</form>
+{{- end}}
+</div>{{end}}
+{{define "scripts"}}<script src="/static/js/webauthn.js"></script>{{if .Donnees.Requise}}<script src="/static/js/elevation.js"></script>{{end}}{{end}}

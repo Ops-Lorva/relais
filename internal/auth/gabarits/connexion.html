@@ -1,9 +1,11 @@
 {{define "titre"}}{{t "login.title"}}{{end}}
-{{define "contenu"}}<div class="login"><form class="box" method="post" action="/login">
+{{define "contenu"}}{{$v := .Donnees}}<div class="login"><form class="box" method="post" action="/login">
   <span class="tape" style="align-self:flex-start">Relais</span>
   {{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
-  <label class="field">{{t "login.email"}}<input type="email" name="email" value="{{with .Donnees}}{{.}}{{end}}" autocomplete="username" required autofocus></label>
+  <span class="badge ko" data-passkey-erreur hidden></span>
+  <label class="field">{{t "login.email"}}<input type="email" name="email" value="{{$v.Email}}" autocomplete="username webauthn" required autofocus></label>
   <label class="field">{{t "login.password"}}<input type="password" name="mot_de_passe" autocomplete="current-password" required></label>
   <button class="btn pri" type="submit" style="padding:11px">{{t "login.submit"}}</button>
+  {{if $v.Passkey}}<button class="btn" type="button" style="padding:11px" data-passkey="connexion" data-options="/login/passkey/options" data-url="/login/passkey" data-erreur="{{t "verify.error.passkey"}}">{{t "login.passkey"}}</button>{{end}}
 </form></div>{{end}}
-{{template "contenu" .}}
+{{define "scripts"}}{{if .Donnees.Passkey}}<script src="/static/js/webauthn.js"></script>{{end}}{{end}}

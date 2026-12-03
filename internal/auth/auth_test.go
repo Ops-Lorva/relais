@@ -16,15 +16,24 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// hub monte l'authentification devant une page /devices protégée.
+// hub monte l'authentification, passkeys actives, devant des pages
+// protégées : /devices, /settings, /api/test et /ws/terminal (élévation
+// exigée).
 func hub(t *testing.T) (*app.Deps, http.Handler) {
 	t.Helper()
 	d := apptest.Deps(t)
+	d.Cfg.URLPublique = origineHub
+	d.Cfg.RPID = "relais.example.com"
 	mux := http.NewServeMux()
 	Monter(mux, d)
 	mux.HandleFunc("GET /devices", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("parc de " + app.UtilisateurDe(r.Context()).Email))
 	})
+	mux.HandleFunc("GET /settings", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("réglages")) })
+	mux.HandleFunc("GET /api/test", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("{}")) })
+	mux.HandleFunc("GET /ws/terminal", ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("terminal"))
+	}))
 	return d, Middleware(d, mux)
 }
 
@@ -146,8 +155,9 @@ func TestInstallationJetonUnique(t *testing.T) {
 		t.Fatalf("installation : %d %q", w.Code, w.Header().Get("Location"))
 	}
 	c := cookieSession(t, w)
-	if w := requete(h, "GET", "/devices", nil, c); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "bruno@example.test") {
-		t.Fatalf("GET /devices après installation : %d %q", w.Code, w.Body.String())
+	// L'admin n'a aucun second facteur : il doit en inscrire un.
+	if w := requete(h, "GET", "/devices", nil, c); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/profile/security" {
+		t.Fatalf("GET /devices après installation : %d %q", w.Code, w.Header().Get("Location"))
 	}
 	var role string
 	if err := d.DB.QueryRow(`SELECT role FROM utilisateurs WHERE email = 'bruno@example.test'`).Scan(&role); err != nil || role != "admin" {
@@ -190,15 +200,15 @@ func TestConnexion(t *testing.T) {
 	creerUtilisateur(t, d, "marc@example.test", "un mot de passe long", "technicien", false)
 
 	w := requete(h, "POST", "/login", url.Values{"email": {"Lea@example.test "}, "mot_de_passe": {"un mot de passe long"}})
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/devices" {
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/profile/security" {
 		t.Fatalf("bon couple : %d %q", w.Code, w.Header().Get("Location"))
 	}
 	c := cookieSession(t, w)
 	if !c.HttpOnly || c.SameSite != http.SameSiteStrictMode {
 		t.Fatalf("cookie %+v", c)
 	}
-	if w := requete(h, "GET", "/devices", nil, c); w.Code != http.StatusOK {
-		t.Fatalf("GET /devices connecté : %d", w.Code)
+	if w := requete(h, "GET", "/profile/security", nil, c); w.Code != http.StatusOK {
+		t.Fatalf("GET /profile/security connecté : %d", w.Code)
 	}
 	var derniere *int64
 	d.DB.QueryRow(`SELECT derniere_connexion FROM utilisateurs WHERE email = 'lea@example.test'`).Scan(&derniere)
@@ -231,7 +241,7 @@ func TestConnexion(t *testing.T) {
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login" {
 		t.Fatalf("déconnexion : %d %q", w.Code, w.Header().Get("Location"))
 	}
-	if w := requete(h, "GET", "/devices", nil, c); w.Code != http.StatusSeeOther {
+	if w := requete(h, "GET", "/profile/security", nil, c); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login" {
 		t.Fatalf("session encore valide après déconnexion : %d", w.Code)
 	}
 }
