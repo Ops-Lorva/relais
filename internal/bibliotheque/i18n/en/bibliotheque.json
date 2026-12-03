@@ -48,5 +48,7 @@
   "library.count.files.other": "{0} files",
   "library.count.folders.one": "{0} subfolder",
   "library.count.folders.other": "{0} subfolders",
-  "library.audit.folder_deleted": "Deletes the folder"
+  "library.audit.folder_deleted": "Deletes the folder",
+  "library.audit.folder_renamed": "Renames the folder",
+  "library.audit.folder_moved": "Moves the folder"
 }

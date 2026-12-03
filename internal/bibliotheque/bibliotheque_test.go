@@ -644,6 +644,9 @@ func TestBibliothequeAvecSources(t *testing.T) {
 			t.Errorf("page de l'élément : %q absent", m)
 		}
 	}
+	if !strings.Contains(corps, `<a href="/library" style="color:inherit">Bibliothèque</a> › <a href="/library?source=`+strconv.FormatInt(source, 10)+`"`) {
+		t.Error("fil d'Ariane sans la racine Bibliothèque")
+	}
 	if w.Code != 200 || strings.Contains(corps, page+"/copy") {
 		t.Errorf("page technicien : %d, copie proposée : %v", w.Code, strings.Contains(corps, page+"/copy"))
 	}

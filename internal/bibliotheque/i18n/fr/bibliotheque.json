@@ -48,5 +48,7 @@
   "library.count.files.other": "{0} fichiers",
   "library.count.folders.one": "{0} sous-dossier",
   "library.count.folders.other": "{0} sous-dossiers",
-  "library.audit.folder_deleted": "Supprime le dossier"
+  "library.audit.folder_deleted": "Supprime le dossier",
+  "library.audit.folder_renamed": "Renomme le dossier",
+  "library.audit.folder_moved": "Déplace le dossier"
 }

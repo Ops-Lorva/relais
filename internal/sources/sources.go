@@ -25,6 +25,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/rangement"
 )
 
 // Source est un dépôt de scripts et de configurations déclaré sur le hub.
@@ -335,7 +336,7 @@ func dossierElement(typ, chemin string) string {
 	if typ == "fichier" {
 		chemin = path.Dir(chemin)
 	}
-	return dossierAffiche(chemin)
+	return rangement.Dossier(chemin)
 }
 
 // lecteurChiffre déchiffre un fichier ouvert et le ferme avec lui.

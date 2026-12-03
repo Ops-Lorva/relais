@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -221,5 +222,35 @@ func TestFicheTypeFacultatif(t *testing.T) {
 	}
 	if w := poster(mux, f, map[string][]string{"type": {"Licence"}}, admin); w.Code != http.StatusSeeOther {
 		t.Errorf("type Licence : %d", w.Code)
+	}
+}
+
+func TestJournalRenommerDeplacerDossier(t *testing.T) {
+	d, mux := hub(t)
+	cisco := dossier(t, d, nil, "Cisco")
+	ubnt := dossier(t, d, nil, "Ubnt")
+	c := "/library/folders/" + strconv.FormatInt(ubnt, 10)
+	if w := poster(mux, c+"/rename", url.Values{"nom": {"Ubiquiti"}}, admin); w.Code != http.StatusSeeOther {
+		t.Fatalf("renommage : %d", w.Code)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE acteur_id = ? AND action = 'library.audit.folder_renamed' AND detail = 'Ubnt → Ubiquiti'`, admin.ID); n != 1 {
+		t.Errorf("journal du renommage : %d ligne(s)", n)
+	}
+	if w := poster(mux, c+"/move", url.Values{"parent": {strconv.FormatInt(cisco, 10)}}, admin); w.Code != http.StatusSeeOther {
+		t.Fatalf("déplacement : %d", w.Code)
+	}
+	if w := poster(mux, c+"/move", url.Values{"parent": {""}}, admin); w.Code != http.StatusSeeOther {
+		t.Fatalf("déplacement à la racine : %d", w.Code)
+	}
+	for _, detail := range []string{"Ubiquiti → Cisco", "Ubiquiti → /"} {
+		if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE acteur_id = ? AND action = 'library.audit.folder_moved' AND detail = ?`, admin.ID, detail); n != 1 {
+			t.Errorf("journal du déplacement %q : %d ligne(s)", detail, n)
+		}
+	}
+	// Un échec ne se journalise pas.
+	poster(mux, c+"/rename", url.Values{"nom": {"Cisco"}}, admin)
+	poster(mux, c+"/move", url.Values{"parent": {strconv.FormatInt(ubnt, 10)}}, admin)
+	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action IN ('library.audit.folder_renamed', 'library.audit.folder_moved')`); n != 3 {
+		t.Errorf("journal après échecs : %d ligne(s)", n)
 	}
 }

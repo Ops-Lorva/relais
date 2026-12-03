@@ -79,23 +79,40 @@ func dossierExiste(ctx context.Context, d *app.Deps, id int64) error {
 	return err
 }
 
-func renommerDossier(ctx context.Context, d *app.Deps, id int64, nom string) error {
-	nom, err := nettoyerNom(nom)
-	if err != nil {
-		return err
+// nomDossier rend le nom du dossier id, errIntrouvable s'il n'existe pas.
+func nomDossier(ctx context.Context, d *app.Deps, id int64) (string, error) {
+	var nom string
+	err := d.DB.QueryRowContext(ctx, `SELECT nom FROM dossiers WHERE id = ?`, id).Scan(&nom)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", errIntrouvable
 	}
-	return modifier(d.DB.ExecContext(ctx, `UPDATE dossiers SET nom = ? WHERE id = ?`, nom, id))
+	return nom, err
+}
+
+// renommerDossier renomme le dossier id et rend son ancien et son nouveau
+// nom, pour le journal.
+func renommerDossier(ctx context.Context, d *app.Deps, id int64, nom string) (avant, apres string, err error) {
+	if apres, err = nettoyerNom(nom); err != nil {
+		return "", "", err
+	}
+	if avant, err = nomDossier(ctx, d, id); err != nil {
+		return "", "", err
+	}
+	return avant, apres, modifier(d.DB.ExecContext(ctx, `UPDATE dossiers SET nom = ? WHERE id = ?`, apres, id))
 }
 
 // deplacerDossier place le dossier id sous parentID (nil = racine) ; un
-// dossier ne va ni dans lui-même ni dans un de ses descendants.
-func deplacerDossier(ctx context.Context, d *app.Deps, id int64, parentID *int64) error {
-	if err := dossierExiste(ctx, d, id); err != nil {
-		return err
+// dossier ne va ni dans lui-même ni dans un de ses descendants. Il rend le
+// nom du dossier et celui de sa destination (« / » pour la racine), pour
+// le journal.
+func deplacerDossier(ctx context.Context, d *app.Deps, id int64, parentID *int64) (nom, vers string, err error) {
+	if nom, err = nomDossier(ctx, d, id); err != nil {
+		return "", "", err
 	}
+	vers = "/"
 	if parentID != nil {
-		if err := dossierExiste(ctx, d, *parentID); err != nil {
-			return err
+		if vers, err = nomDossier(ctx, d, *parentID); err != nil {
+			return "", "", err
 		}
 		// Remonter depuis le parent visé : si l'on croise id, c'est un descendant.
 		var n int
@@ -105,13 +122,13 @@ func deplacerDossier(ctx context.Context, d *app.Deps, id int64, parentID *int64
 				SELECT d.id, d.parent_id FROM dossiers d JOIN ascendants a ON d.id = a.parent_id
 			) SELECT COUNT(*) FROM ascendants WHERE id = ?`, *parentID, id).Scan(&n)
 		if err != nil {
-			return err
+			return "", "", err
 		}
 		if n > 0 {
-			return errDeplacement
+			return "", "", errDeplacement
 		}
 	}
-	return modifier(d.DB.ExecContext(ctx, `UPDATE dossiers SET parent_id = ? WHERE id = ?`, parentID, id))
+	return nom, vers, modifier(d.DB.ExecContext(ctx, `UPDATE dossiers SET parent_id = ? WHERE id = ?`, parentID, id))
 }
 
 // errNonVide refuse la suppression d'un dossier qui contient encore

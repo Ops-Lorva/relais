@@ -10,7 +10,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/rangement"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -80,23 +80,8 @@ const requeteElements = `SELECT e.id, s.id, s.nom, e.chemin, e.revision, IFNULL(
 func scannerElement(sc interface{ Scan(...any) error }) (element, error) {
 	var e element
 	err := sc.Scan(&e.ID, &e.SourceID, &e.Source, &e.Chemin, &e.Revision, &e.Nom, &e.Version, &e.Manifeste, &e.donnees)
-	e.Dossier = dossierSource(e.Chemin)
+	e.Dossier = rangement.Dossier(e.Chemin)
 	return e, err
-}
-
-// dossierSource rend le dossier d'un script de source d'après son chemin :
-// son dossier parent, sans le premier niveau scripts/ (même règle que le
-// paquet sources).
-func dossierSource(chemin string) string {
-	parent := path.Dir(chemin)
-	if parent == "." {
-		return ""
-	}
-	premier, reste, _ := strings.Cut(parent, "/")
-	if premier == "scripts" || premier == "configs" {
-		return reste
-	}
-	return parent
 }
 
 // lireElement rend le script id d'une source active, ErrIntrouvable sinon.

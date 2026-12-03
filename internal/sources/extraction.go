@@ -21,6 +21,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/Ops-Lorva/relais/internal/rangement"
 	"github.com/Ops-Lorva/relais/internal/scripts"
 )
 
@@ -336,20 +337,6 @@ func fautes(ou string, err error) []error {
 	return l
 }
 
-// dossierAffiche rend le dossier d'affichage d'un élément : son dossier
-// parent, sans le premier niveau scripts/ ou configs/.
-func dossierAffiche(rel string) string {
-	parent := path.Dir(rel)
-	if parent == "." {
-		return ""
-	}
-	premier, reste, _ := strings.Cut(parent, "/")
-	if premier == "scripts" || premier == "configs" {
-		return reste
-	}
-	return parent
-}
-
 // lireScript lit le script du dossier : relais.yaml validé par
 // scripts.LireManifeste, exécutable présent, identifiant unique dans le
 // dépôt. Le script est mis dans une archive zip au format d'import.
@@ -378,7 +365,7 @@ func lireScript(dossier, rel string, slugs map[string]string) (lu, []error) {
 		return lu{}, fautes(ou, fmt.Errorf("script de plus de %d Mio", scripts.TailleMaxArchive>>20))
 	}
 	slugs[slug] = rel
-	l := lu{Type: "script", Chemin: rel, Dossier: dossierAffiche(rel), Nom: m.Nom, Version: m.Version, Manifeste: string(brut), zip: z}
+	l := lu{Type: "script", Chemin: rel, Dossier: rangement.Dossier(rel), Nom: m.Nom, Version: m.Version, Manifeste: string(brut), zip: z}
 	l.Taille, l.SHA512, l.MD5, _ = empreintes(bytes.NewReader(z))
 	return l, nil
 }
@@ -458,7 +445,7 @@ func lireFichier(dossier, rel string) (lu, []error) {
 	if errs != nil {
 		return lu{}, fautes(ou, errors.Join(errs...))
 	}
-	l := lu{Type: "fichier", Chemin: rel + "/" + m.Fichier, Dossier: dossierAffiche(rel), Nom: m.Nom, Manifeste: string(brut),
+	l := lu{Type: "fichier", Chemin: rel + "/" + m.Fichier, Dossier: rangement.Dossier(rel), Nom: m.Nom, Manifeste: string(brut),
 		Fichier: m.Fichier, disque: filepath.Join(dossier, m.Fichier)}
 	f, err := os.Open(l.disque)
 	if err != nil {

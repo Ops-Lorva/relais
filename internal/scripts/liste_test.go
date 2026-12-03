@@ -222,3 +222,32 @@ func TestFilDAriane(t *testing.T) {
 		t.Error("bouton isolé présent, ou badge / retrait absent")
 	}
 }
+
+func TestArbreCatalogueParConstructeur(t *testing.T) {
+	d, admin, _, _, _ := catalogue(t)
+	s := source(t, d, "Bibliothèque", true)
+	elementScript(t, d, s, "cisco/scripts/ios/base-config",
+		strings.Replace(manifesteDiagnostic, "nom: Diagnostic", "nom: Config de base", 1), archiveDiagnostic(t, "1.0.0"))
+	elementScript(t, d, s, "network/scripts/discovery",
+		strings.Replace(manifesteDiagnostic, "nom: Diagnostic", "nom: Découverte", 1), archiveDiagnostic(t, "1.0.0"))
+	elementScript(t, d, s, "network/ping",
+		strings.Replace(manifesteDiagnostic, "nom: Diagnostic", "nom: Ping", 1), archiveDiagnostic(t, "1.0.0"))
+	id := strconv.FormatInt(s, 10)
+	corps := obtenir(d, "/scripts?tab=sources&source="+id, admin).Body.String()
+	for lien, n := range map[string]int{
+		"/scripts?tab=sources&source=" + id:                       3,
+		"/scripts?tab=sources&source=" + id + "&path=cisco":       1,
+		"/scripts?tab=sources&source=" + id + "&path=cisco%2Fios": 1,
+		"/scripts?tab=sources&source=" + id + "&path=network":     2,
+	} {
+		if c := compte(corps, lien); c != n {
+			t.Errorf("%s : compte %d, %d attendu", lien, c, n)
+		}
+	}
+	if strings.Contains(corps, "path=cisco%2Fscripts") || strings.Contains(corps, "path=network%2Fscripts") {
+		t.Error("segment technique scripts/ dans l'arbre")
+	}
+	if !strings.Contains(corps, "Bibliothèque › cisco/ios") {
+		t.Error("dossier affiché de base-config incorrect")
+	}
+}

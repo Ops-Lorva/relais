@@ -1,5 +1,5 @@
 {{define "contenu"}}{{$v := .Donnees}}{{$e := $v.Element}}
-<div style="font-size:14px;color:var(--muted)"><a href="/library?source={{$e.SourceID}}" style="color:inherit">{{$e.Source}}</a>{{with $e.Dossier}} › <a href="/library?source={{$e.SourceID}}&amp;path={{.}}" style="color:inherit">{{.}}</a>{{end}}</div>
+<div style="font-size:14px;color:var(--muted)"><a href="/library" style="color:inherit">{{t "library.title"}}</a> › <a href="/library?source={{$e.SourceID}}" style="color:inherit">{{$e.Source}}</a>{{with $e.Dossier}} › <a href="/library?source={{$e.SourceID}}&amp;path={{.}}" style="color:inherit">{{.}}</a>{{end}}</div>
 <div class="hrow"><h3 style="overflow-wrap:anywhere">{{$e.Nom}}</h3><span class="badge">{{t "library.sources.read_only"}}</span></div>
 <div class="meta"><span>{{t "library.col.file"}} <b>{{$e.Fichier}}</b></span><span>{{t "library.col.size"}} <b>{{taille $e.Taille}}</b></span></div>
 <div class="card form">

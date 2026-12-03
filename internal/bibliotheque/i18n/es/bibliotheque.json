@@ -48,5 +48,7 @@
   "library.count.files.other": "{0} archivos",
   "library.count.folders.one": "{0} subcarpeta",
   "library.count.folders.other": "{0} subcarpetas",
-  "library.audit.folder_deleted": "Elimina la carpeta"
+  "library.audit.folder_deleted": "Elimina la carpeta",
+  "library.audit.folder_renamed": "Cambia el nombre de la carpeta",
+  "library.audit.folder_moved": "Mueve la carpeta"
 }

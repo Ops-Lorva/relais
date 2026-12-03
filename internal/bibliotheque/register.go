@@ -262,8 +262,15 @@ func renommer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if !ok {
 		return
 	}
-	if err := renommerDossier(r.Context(), d, id, r.PostFormValue("nom")); err != nil {
+	ctx := r.Context()
+	avant, apres, err := renommerDossier(ctx, d, id, r.PostFormValue("nom"))
+	if err != nil {
 		echecDossier(w, r, d, id, err)
+		return
+	}
+	u := app.UtilisateurDe(ctx)
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "library.audit.folder_renamed", avant+" → "+apres); err != nil {
+		erreur(w, r, err)
 		return
 	}
 	versDossier(w, r, id)
@@ -279,8 +286,15 @@ func deplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		introuvable(w, r)
 		return
 	}
-	if err := deplacerDossier(r.Context(), d, id, parent); err != nil {
+	ctx := r.Context()
+	nom, vers, err := deplacerDossier(ctx, d, id, parent)
+	if err != nil {
 		echecDossier(w, r, d, id, err)
+		return
+	}
+	u := app.UtilisateurDe(ctx)
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "library.audit.folder_moved", nom+" → "+vers); err != nil {
+		erreur(w, r, err)
 		return
 	}
 	versDossier(w, r, id)
