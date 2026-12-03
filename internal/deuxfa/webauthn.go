@@ -7,8 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
+		"strings"
 	"time"
 
 	"github.com/go-webauthn/webauthn/protocol"
@@ -136,25 +135,30 @@ func garderDefi(ctx context.Context, d *app.Deps, s *webauthn.SessionData, utili
 }
 
 // consommerDefi marque le défi utilisé et rend sa session et son
-// utilisateur ; ErrDefiInconnu s'il n'est pas valable pour l'un des usages.
-func consommerDefi(ctx context.Context, d *app.Deps, defi string, usages ...string) (webauthn.SessionData, sql.NullInt64, error) {
+// utilisateur ; ErrDefiInconnu s'il n'est pas valable pour cette session
+// et l'un des usages. Un essai depuis une autre session ou pour un autre
+// usage ne consomme pas le défi.
+func consommerDefi(ctx context.Context, d *app.Deps, sessionHash, defi string, usages ...string) (webauthn.SessionData, sql.NullInt64, error) {
 	var s webauthn.SessionData
 	var uid sql.NullInt64
 	var usage, donnees string
 	maintenant := time.Now().Unix()
 	err := d.DB.QueryRowContext(ctx, `UPDATE defis_webauthn SET utilise_le = ?
-		WHERE id = ? AND utilise_le IS NULL AND expire_le > ? RETURNING utilisateur_id, usage, donnees`,
-		maintenant, defi, maintenant).Scan(&uid, &usage, &donnees)
+		WHERE id = ? AND utilise_le IS NULL AND expire_le > ? AND IFNULL(session_hash, '') = ?
+		AND usage IN (SELECT value FROM json_each(?)) RETURNING utilisateur_id, usage, donnees`,
+		maintenant, defi, maintenant, sessionHash, jsonListe(usages)).Scan(&uid, &usage, &donnees)
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, uid, ErrDefiInconnu
 	}
 	if err != nil {
 		return s, uid, err
 	}
-	if !slices.Contains(usages, usage) {
-		return s, uid, ErrDefiInconnu
-	}
 	return s, uid, json.Unmarshal([]byte(donnees), &s)
+}
+
+func jsonListe(l []string) string {
+	b, _ := json.Marshal(l)
+	return string(b)
 }
 
 // CommencerInscription prépare l'inscription d'une passkey pour u : rend
@@ -177,11 +181,14 @@ func (w *WebAuthn) CommencerInscription(ctx context.Context, d *app.Deps, u *app
 	return options, defi, err
 }
 
-// TerminerInscription vérifie la réponse de l'authentificateur au défi et
-// enregistre la passkey sous le nom donné ; ErrDefiInconnu ou
-// ErrPasskeyRefusee sinon.
-func (w *WebAuthn) TerminerInscription(ctx context.Context, d *app.Deps, u *app.Utilisateur, defi, nom string, reponse []byte) error {
-	s, uid, err := consommerDefi(ctx, d, defi, "inscription")
+// TerminerInscription vérifie la réponse de l'authentificateur au défi,
+// ouvert par CommencerInscription depuis la même session, et enregistre la
+// passkey sous le nom donné ; ErrDefiInconnu ou ErrPasskeyRefusee sinon.
+func (w *WebAuthn) TerminerInscription(ctx context.Context, d *app.Deps, u *app.Utilisateur, sessionHash, defi, nom string, reponse []byte) error {
+	if sessionHash == "" {
+		return ErrDefiInconnu
+	}
+	s, uid, err := consommerDefi(ctx, d, sessionHash, defi, "inscription")
 	if err != nil {
 		return err
 	}
@@ -217,8 +224,10 @@ func (w *WebAuthn) TerminerInscription(ctx context.Context, d *app.Deps, u *app.
 // options à passer à navigator.credentials.get (JSON) et le défi. Avec
 // utilisateurID nil, la connexion est découvrable (passkey seule) et exige
 // la vérification de l'utilisateur. usage vaut « connexion » ou
-// « elevation ».
-func (w *WebAuthn) CommencerConnexion(ctx context.Context, d *app.Deps, utilisateurID *int64, usage string) (options []byte, defi string, err error) {
+// « elevation ». Le défi est lié à la session sessionHash (vide pour une
+// connexion sans session) : seul TerminerConnexion avec la même session
+// et le même usage l'accepte.
+func (w *WebAuthn) CommencerConnexion(ctx context.Context, d *app.Deps, utilisateurID *int64, sessionHash, usage string) (options []byte, defi string, err error) {
 	if usage != "connexion" && usage != "elevation" {
 		return nil, "", fmt.Errorf("usage WebAuthn %q", usage)
 	}
@@ -239,16 +248,20 @@ func (w *WebAuthn) CommencerConnexion(ctx context.Context, d *app.Deps, utilisat
 	if options, err = json.Marshal(assertion); err != nil {
 		return nil, "", err
 	}
-	defi, err = garderDefi(ctx, d, s, utilisateurID, "", usage)
+	defi, err = garderDefi(ctx, d, s, utilisateurID, sessionHash, usage)
 	return options, defi, err
 }
 
-// TerminerConnexion vérifie la réponse de l'authentificateur au défi et
-// rend l'utilisateur. Le défi ne sert qu'une fois ; un compteur qui ne
+// TerminerConnexion vérifie la réponse de l'authentificateur au défi,
+// ouvert depuis la même session et pour le même usage, et rend
+// l'utilisateur. Le défi ne sert qu'une fois ; un compteur qui ne
 // progresse pas (authentificateur cloné) est refusé ; le compteur et la
 // date d'usage de la passkey sont mis à jour.
-func (w *WebAuthn) TerminerConnexion(ctx context.Context, d *app.Deps, defi string, reponse []byte) (utilisateurID int64, err error) {
-	s, uid, err := consommerDefi(ctx, d, defi, "connexion", "elevation")
+func (w *WebAuthn) TerminerConnexion(ctx context.Context, d *app.Deps, sessionHash, usage, defi string, reponse []byte) (utilisateurID int64, err error) {
+	if usage != "connexion" && usage != "elevation" {
+		return 0, ErrDefiInconnu
+	}
+	s, uid, err := consommerDefi(ctx, d, sessionHash, defi, usage)
 	if err != nil {
 		return 0, err
 	}

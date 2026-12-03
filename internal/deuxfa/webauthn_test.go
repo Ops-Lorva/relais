@@ -32,7 +32,7 @@ func inscrire(t *testing.T, d *app.Deps, w *WebAuthn, u *app.Utilisateur, a *aut
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.TerminerInscription(ctx, d, u, defi, "portable", a.creer(options)); err != nil {
+	if err := w.TerminerInscription(ctx, d, u, "session", defi, "portable", a.creer(options)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -72,11 +72,11 @@ func TestInscriptionPuisConnexion(t *testing.T) {
 		t.Error("identifiant existant non exclu")
 	}
 
-	options, defi, err := w.CommencerConnexion(ctx, d, &u.ID, "connexion")
+	options, defi, err := w.CommencerConnexion(ctx, d, &u.ID, "", "connexion")
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := w.TerminerConnexion(ctx, d, defi, a.signer(options))
+	id, err := w.TerminerConnexion(ctx, d, "", "connexion", defi, a.signer(options))
 	if err != nil || id != u.ID {
 		t.Fatalf("connexion : %d %v", id, err)
 	}
@@ -95,7 +95,7 @@ func TestConnexionDecouvrable(t *testing.T) {
 	a := nouvelAuthentificateur(t, origineHub)
 	inscrire(t, d, w, u, a)
 	ctx := context.Background()
-	options, defi, err := w.CommencerConnexion(ctx, d, nil, "connexion")
+	options, defi, err := w.CommencerConnexion(ctx, d, nil, "", "connexion")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,14 +104,14 @@ func TestConnexionDecouvrable(t *testing.T) {
 	if o["publicKey"]["userVerification"] != "required" || o["publicKey"]["allowCredentials"] != nil {
 		t.Errorf("options découvrables %s", options)
 	}
-	id, err := w.TerminerConnexion(ctx, d, defi, a.signer(options))
+	id, err := w.TerminerConnexion(ctx, d, "", "connexion", defi, a.signer(options))
 	if err != nil || id != u.ID {
 		t.Fatalf("connexion : %d %v", id, err)
 	}
 	// Un compte désactivé ne se connecte plus.
 	d.DB.Exec(`UPDATE utilisateurs SET actif = 0 WHERE id = ?`, u.ID)
-	options, defi, _ = w.CommencerConnexion(ctx, d, nil, "connexion")
-	if _, err := w.TerminerConnexion(ctx, d, defi, a.signer(options)); err == nil {
+	options, defi, _ = w.CommencerConnexion(ctx, d, nil, "", "connexion")
+	if _, err := w.TerminerConnexion(ctx, d, "", "connexion", defi, a.signer(options)); err == nil {
 		t.Fatal("compte désactivé connecté")
 	}
 }
@@ -123,29 +123,29 @@ func TestDefiRejoue(t *testing.T) {
 	a := nouvelAuthentificateur(t, origineHub)
 	inscrire(t, d, w, u, a)
 	ctx := context.Background()
-	options, defi, err := w.CommencerConnexion(ctx, d, &u.ID, "elevation")
+	options, defi, err := w.CommencerConnexion(ctx, d, &u.ID, "", "elevation")
 	if err != nil {
 		t.Fatal(err)
 	}
 	reponse := a.signer(options)
-	if _, err := w.TerminerConnexion(ctx, d, defi, reponse); err != nil {
+	if _, err := w.TerminerConnexion(ctx, d, "", "elevation", defi, reponse); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.TerminerConnexion(ctx, d, defi, reponse); !errors.Is(err, ErrDefiInconnu) {
+	if _, err := w.TerminerConnexion(ctx, d, "", "elevation", defi, reponse); !errors.Is(err, ErrDefiInconnu) {
 		t.Fatalf("défi rejoué : %v", err)
 	}
 	// Un défi expiré est refusé.
-	options, defi, _ = w.CommencerConnexion(ctx, d, &u.ID, "connexion")
+	options, defi, _ = w.CommencerConnexion(ctx, d, &u.ID, "", "connexion")
 	d.DB.Exec(`UPDATE defis_webauthn SET expire_le = ? WHERE id = ?`, time.Now().Add(-time.Second).Unix(), defi)
-	if _, err := w.TerminerConnexion(ctx, d, defi, a.signer(options)); !errors.Is(err, ErrDefiInconnu) {
+	if _, err := w.TerminerConnexion(ctx, d, "", "connexion", defi, a.signer(options)); !errors.Is(err, ErrDefiInconnu) {
 		t.Fatalf("défi expiré : %v", err)
 	}
 	// Un défi d'inscription ne sert pas à se connecter.
 	_, defi, _ = w.CommencerInscription(ctx, d, u, "session")
-	if _, err := w.TerminerConnexion(ctx, d, defi, a.signer(options)); !errors.Is(err, ErrDefiInconnu) {
+	if _, err := w.TerminerConnexion(ctx, d, "", "connexion", defi, a.signer(options)); !errors.Is(err, ErrDefiInconnu) {
 		t.Fatalf("défi d'inscription : %v", err)
 	}
-	if _, _, err := w.CommencerConnexion(ctx, d, &u.ID, "inscription"); err == nil {
+	if _, _, err := w.CommencerConnexion(ctx, d, &u.ID, "", "inscription"); err == nil {
 		t.Fatal("usage inscription accepté pour une connexion")
 	}
 }
@@ -158,13 +158,13 @@ func TestCompteurRegresse(t *testing.T) {
 	inscrire(t, d, w, u, a)
 	ctx := context.Background()
 	a.compteur = 10
-	options, defi, _ := w.CommencerConnexion(ctx, d, &u.ID, "connexion")
-	if _, err := w.TerminerConnexion(ctx, d, defi, a.signer(options)); err != nil {
+	options, defi, _ := w.CommencerConnexion(ctx, d, &u.ID, "", "connexion")
+	if _, err := w.TerminerConnexion(ctx, d, "", "connexion", defi, a.signer(options)); err != nil {
 		t.Fatal(err)
 	}
 	a.compteur = 3 // un clone de l'authentificateur
-	options, defi, _ = w.CommencerConnexion(ctx, d, &u.ID, "connexion")
-	if _, err := w.TerminerConnexion(ctx, d, defi, a.signer(options)); !errors.Is(err, ErrPasskeyRefusee) {
+	options, defi, _ = w.CommencerConnexion(ctx, d, &u.ID, "", "connexion")
+	if _, err := w.TerminerConnexion(ctx, d, "", "connexion", defi, a.signer(options)); !errors.Is(err, ErrPasskeyRefusee) {
 		t.Fatalf("compteur régressé : %v", err)
 	}
 	var compteur int64
@@ -181,15 +181,54 @@ func TestOrigineEtrangere(t *testing.T) {
 	ctx := context.Background()
 	etranger := nouvelAuthentificateur(t, "https://relais.example.net")
 	options, defi, _ := w.CommencerInscription(ctx, d, u, "session")
-	if err := w.TerminerInscription(ctx, d, u, defi, "x", etranger.creer(options)); !errors.Is(err, ErrPasskeyRefusee) {
+	if err := w.TerminerInscription(ctx, d, u, "session", defi, "x", etranger.creer(options)); !errors.Is(err, ErrPasskeyRefusee) {
 		t.Fatalf("inscription d'une autre origine : %v", err)
 	}
 	a := nouvelAuthentificateur(t, origineHub)
 	inscrire(t, d, w, u, a)
 	a.origine = "https://relais.example.net"
-	options, defi, _ = w.CommencerConnexion(ctx, d, &u.ID, "connexion")
-	if _, err := w.TerminerConnexion(ctx, d, defi, a.signer(options)); !errors.Is(err, ErrPasskeyRefusee) {
+	options, defi, _ = w.CommencerConnexion(ctx, d, &u.ID, "", "connexion")
+	if _, err := w.TerminerConnexion(ctx, d, "", "connexion", defi, a.signer(options)); !errors.Is(err, ErrPasskeyRefusee) {
 		t.Fatalf("connexion d'une autre origine : %v", err)
+	}
+}
+
+// TestDefiAutreSession : un défi lié à une session ne sert ni à une autre
+// session ni à un autre usage, et l'essai ne le consomme pas.
+func TestDefiAutreSession(t *testing.T) {
+	d := deps(t)
+	w := webAuthn(t, d)
+	u := utilisateur(t, d, "Lea")
+	a := nouvelAuthentificateur(t, origineHub)
+	ctx := context.Background()
+
+	options, defi, err := w.CommencerInscription(ctx, d, u, "session-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reponse := a.creer(options)
+	for _, s := range []string{"session-b", ""} {
+		if err := w.TerminerInscription(ctx, d, u, s, defi, "x", reponse); !errors.Is(err, ErrDefiInconnu) {
+			t.Fatalf("inscription depuis %q : %v", s, err)
+		}
+	}
+	if err := w.TerminerInscription(ctx, d, u, "session-a", defi, "x", reponse); err != nil {
+		t.Fatalf("inscription depuis sa session : %v", err)
+	}
+
+	options, defi, err = w.CommencerConnexion(ctx, d, &u.ID, "session-a", "elevation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reponse = a.signer(options)
+	if _, err := w.TerminerConnexion(ctx, d, "session-b", "elevation", defi, reponse); !errors.Is(err, ErrDefiInconnu) {
+		t.Fatalf("élévation depuis une autre session : %v", err)
+	}
+	if _, err := w.TerminerConnexion(ctx, d, "session-a", "connexion", defi, reponse); !errors.Is(err, ErrDefiInconnu) {
+		t.Fatalf("élévation présentée comme connexion : %v", err)
+	}
+	if id, err := w.TerminerConnexion(ctx, d, "session-a", "elevation", defi, reponse); err != nil || id != u.ID {
+		t.Fatalf("élévation depuis sa session : %d %v", id, err)
 	}
 }
 
@@ -216,8 +255,8 @@ func TestRetirerDernierePasskey(t *testing.T) {
 		t.Fatalf("dernière passkey : %v", err)
 	}
 	// La passkey retirée ne connecte plus.
-	options, defi, _ := w.CommencerConnexion(ctx, d, nil, "connexion")
-	if _, err := w.TerminerConnexion(ctx, d, defi, a.signer(options)); err == nil {
+	options, defi, _ := w.CommencerConnexion(ctx, d, nil, "", "connexion")
+	if _, err := w.TerminerConnexion(ctx, d, "", "connexion", defi, a.signer(options)); err == nil {
 		t.Fatal("passkey retirée acceptée")
 	}
 	// Avec un TOTP, la dernière passkey se retire.
