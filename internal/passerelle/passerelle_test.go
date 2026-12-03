@@ -960,3 +960,17 @@ func TestHorsTunnelSansControleDeSource(t *testing.T) {
 	a := h.connecter(t, jeton)
 	a.saluer()
 }
+
+// TestRouteDepotSessions : le dépôt des sessions locales est monté sur le
+// port des agents (bouchon : 501 jusqu'à la tâche 9).
+func TestRouteDepotSessions(t *testing.T) {
+	h := hubAgents(t)
+	rep, err := http.Post(h.srv.URL+"/agent/v1/sessions", "multipart/form-data", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep.Body.Close()
+	if rep.StatusCode == http.StatusNotFound || rep.StatusCode == http.StatusMethodNotAllowed {
+		t.Fatalf("route absente : %d", rep.StatusCode)
+	}
+}

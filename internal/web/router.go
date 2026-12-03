@@ -13,6 +13,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/console"
 	"github.com/Ops-Lorva/relais/internal/notifications"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
+	"github.com/Ops-Lorva/relais/internal/profils"
 	"github.com/Ops-Lorva/relais/internal/reglages"
 	"github.com/Ops-Lorva/relais/internal/sauvegardes"
 	"github.com/Ops-Lorva/relais/internal/scripts"
@@ -51,6 +52,7 @@ func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 		notifications.Register,
 		sources.Register,
 		sauvegardes.Register,
+		profils.Register,
 	} {
 		register(mux, d)
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/sessions"
 	"github.com/Ops-Lorva/relais/internal/transferts"
 )
 
@@ -83,6 +84,7 @@ func (p *Passerelle) HandlerAgents() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/agent/v1", p.servirAgent)
 	mux.Handle("GET /agent/v1/files/{id}", transferts.Handler(p.d))
+	mux.Handle("POST /agent/v1/sessions", sessions.HandlerDepot(p.d))
 	return mux
 }
 

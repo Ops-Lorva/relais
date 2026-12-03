@@ -35,9 +35,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/boitiers"
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
+	"github.com/Ops-Lorva/relais/internal/clesssh"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/notifications"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
+	"github.com/Ops-Lorva/relais/internal/profils"
 	"github.com/Ops-Lorva/relais/internal/sauvegardes"
 	"github.com/Ops-Lorva/relais/internal/sessions"
 	"github.com/Ops-Lorva/relais/internal/sources"
@@ -337,6 +339,8 @@ func servir() error {
 	techniciens.Demarrer(ctx, d)
 	sources.Demarrer(ctx, d)
 	sauvegardes.Demarrer(ctx, d)
+	profils.Demarrer(ctx, d)
+	clesssh.Demarrer(ctx, d)
 
 	serveurs := []*http.Server{
 		{Addr: cfg.Ecoute, Handler: web.Nouveau(d, p), ReadHeaderTimeout: 10 * time.Second},
