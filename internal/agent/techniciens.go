@@ -189,6 +189,9 @@ func EntrerTechnicien(dossier, identifiant, p, origine string, maintenant time.T
 	return mt, nil
 }
 
+// empreintePIN est pin.Empreinte, remplaçable par les tests.
+var empreintePIN = pin.Empreinte
+
 // verifier calcule une seule empreinte : celle de l'identifiant, ou une
 // factice de même coût s'il est inconnu.
 func verifier(liste agentproto.Techniciens, cle, p string) (agentproto.Technicien, bool) {
@@ -210,7 +213,7 @@ func verifier(liste agentproto.Techniciens, cle, p string) (agentproto.Technicie
 	if !valide {
 		essai = "000000"
 	}
-	calculee, err := pin.Empreinte(essai, kdf)
+	calculee, err := empreintePIN(essai, kdf)
 	if err != nil {
 		calculee = nil
 	}

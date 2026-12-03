@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -135,28 +134,47 @@ func TestEntrerTechnicien(t *testing.T) {
 
 func TestIdentifiantInconnuIndiscernable(t *testing.T) {
 	dossier := dossierTechniciens(t)
-	var connus, inconnus []time.Duration
+	// Chaque essai doit coûter exactement un calcul d'empreinte, aux mêmes
+	// paramètres de coût, que l'identifiant soit connu ou non : on compte
+	// les calculs plutôt que de mesurer des durées, instables sous charge.
+	type cout struct {
+		algo                string
+		memoire, temps, sel uint32
+		parallele           uint8
+	}
+	var calculs []cout
+	avant := empreintePIN
+	empreintePIN = func(p string, kdf pin.Parametres) ([]byte, error) {
+		calculs = append(calculs, cout{kdf.Algo, kdf.Memoire, kdf.Temps, uint32(len(kdf.Sel)), kdf.Parallele})
+		return avant(p, kdf)
+	}
+	t.Cleanup(func() { empreintePIN = avant })
+	essai := func(identifiant, p string, quand time.Time) (agentproto.ModeTechnicien, cout) {
+		t.Helper()
+		calculs = nil
+		mt, err := EntrerTechnicien(dossier, identifiant, p, "ssh", quand)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(calculs) != 1 {
+			t.Fatalf("%s : %d calculs d'empreinte, 1 attendu", identifiant, len(calculs))
+		}
+		return mt, calculs[0]
+	}
+
 	quand := t0
 	for i := range 4 {
 		quand = quand.Add(time.Minute)
-		debut := time.Now()
-		a, errA := EntrerTechnicien(dossier, "lea", "000111", "ssh", quand)
-		connus = append(connus, time.Since(debut))
-		debut = time.Now()
-		b, errB := EntrerTechnicien(dossier, fmt.Sprintf("zoe%d", i), "000111", "ssh", quand)
-		inconnus = append(inconnus, time.Since(debut))
-		if errA != nil || errB != nil {
-			t.Fatalf("%v %v", errA, errB)
-		}
+		a, ca := essai("lea", "000111", quand)
+		b, cb := essai(fmt.Sprintf("zoe%d", i), "000111", quand)
+		_, cc := essai(fmt.Sprintf("zoe%d", i), "12", quand)
 		b.Identifiant = a.Identifiant
 		if a != b {
 			t.Fatalf("réponses différentes : %+v / %+v", a, b)
 		}
-	}
-	mediane := func(d []time.Duration) time.Duration { slices.Sort(d); return (d[1] + d[2]) / 2 }
-	mc, mi := mediane(connus), mediane(inconnus)
-	if r := float64(mi) / float64(mc); r < 0.8 || r > 1.2 {
-		t.Errorf("durées : connu %v, inconnu %v (rapport %.2f)", mc, mi, r)
+		if ca != cb || ca != cc {
+			t.Fatalf("coûts différents : connu %+v, inconnu %+v, PIN mal formé %+v", ca, cb, cc)
+		}
 	}
 }
 
