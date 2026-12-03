@@ -1,0 +1,21 @@
+{
+  "profile.pin.title": "PIN de técnico",
+  "profile.pin.set_on": "Definido el {0}",
+  "profile.pin.unset": "No definido",
+  "profile.pin.draw": "Generar un nuevo PIN",
+  "profile.pin.drawn": "Nuevo PIN generado",
+  "profile.pin.once": "Anótelo: no se volverá a mostrar.",
+  "profile.pin.choose": "Elegir mi PIN",
+  "profile.pin.confirmation": "Confirmación",
+  "profile.pin.choose_submit": "Guardar este PIN",
+  "profile.pin.saved": "PIN guardado",
+  "profile.pin.trivial": "PIN demasiado sencillo",
+  "profile.pin.format": "El PIN tiene de 6 a 12 cifras",
+  "profile.pin.mismatch": "Las dos entradas no coinciden",
+  "profile.identifier.label": "Identificador en los equipos",
+  "profile.identifier.submit": "Cambiar",
+  "profile.identifier.changed": "Identificador cambiado",
+  "profile.identifier.taken": "Identificador ya en uso",
+  "profile.identifier.invalid": "Identificador no válido: de 2 a 32 caracteres entre a-z, 0-9, punto, guion, guion bajo",
+  "journal.identifier_changed": "Cambia su identificador de técnico"
+}

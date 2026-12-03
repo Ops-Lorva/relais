@@ -1,5 +1,5 @@
 {{define "titre"}}{{t "profile.title"}}{{end}}
-{{define "contenu"}}{{$v := .Donnees}}
+{{define "contenu"}}{{$v := .Donnees}}{{template "onglets-profil" "profile"}}
 <h3>{{t "profile.heading" $v.Nom}}</h3>
 {{with .Message}}<span class="badge{{if $v.Ko}} ko{{end}}" style="align-self:flex-start">{{.}}</span>{{end}}
 <div class="cols">
@@ -19,6 +19,22 @@
     </form>
   </div>
   <div class="stack">
+    <div class="card"><h4>{{t "profile.pin.title"}}</h4>
+      {{with $v.PINTire}}<div class="stack"><div class="code" data-pin>{{.}}</div><p style="color:var(--muted)">{{t "profile.pin.once"}}</p></div>{{end}}
+      <form class="row" method="post" action="/profile/identifier">
+        <label>{{t "profile.identifier.label"}}<input class="mono" name="identifiant" value="{{$v.Identifiant}}" required minlength="2" maxlength="32" pattern="[a-z0-9._\-]+" autocapitalize="none" spellcheck="false"></label>
+        <button class="btn" type="submit">{{t "profile.identifier.submit"}}</button>
+      </form>
+      <p>{{if $v.PINLe}}{{t "profile.pin.set_on" (date $v.PINLe)}}{{else}}{{t "profile.pin.unset"}}{{end}}</p>
+      <form method="post" action="/profile/pin" data-elevation><button class="btn pri" type="submit">{{t "profile.pin.draw"}}</button></form>
+      <form class="stack" method="post" action="/profile/pin/choose" data-elevation style="margin-top:10px">
+        <div class="form" style="grid-template-columns:1fr 1fr">
+          <label>{{t "profile.pin.choose"}}<input type="password" name="pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" minlength="6" maxlength="12" required></label>
+          <label>{{t "profile.pin.confirmation"}}<input type="password" name="confirmation" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" minlength="6" maxlength="12" required></label>
+        </div>
+        <div class="row"><button class="btn" type="submit">{{t "profile.pin.choose_submit"}}</button></div>
+      </form>
+    </div>
     <div class="card"><h4>{{t "profile.password.title"}}</h4>
       <form class="stack" method="post" action="/profile/password">
         <div class="form" style="grid-template-columns:1fr">

@@ -1,6 +1,8 @@
 package utilisateurs
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
 	"slices"
 
@@ -8,14 +10,18 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/techniciens"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
 type vueProfil struct {
-	Nom     string
-	Cles    []Cle
-	Langues []choixLangue
-	Ko      bool
+	Nom         string
+	Cles        []Cle
+	Langues     []choixLangue
+	Ko          bool
+	Identifiant string // identifiant court du boîtier
+	PINLe       int64  // 0 : PIN non défini
+	PINTire     string // PIN tout juste tiré, affiché cette seule fois
 }
 
 // choixLangue est une langue de la liste, nommée dans sa propre langue.
@@ -27,9 +33,25 @@ type choixLangue struct {
 // pageProfil affiche le profil de l'utilisateur connecté, avec un message
 // (ko : message d'erreur).
 func pageProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool) {
+	afficherProfil(w, r, d, code, message, ko, "")
+}
+
+// afficherProfil est pageProfil avec, s'il n'est pas vide, le PIN qui
+// vient d'être tiré.
+func afficherProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool, pinTire string) {
 	u := app.UtilisateurDe(r.Context())
 	cles, err := clesDe(r.Context(), d, u.ID)
 	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	identifiant, err := techniciens.Identifiant(r.Context(), d, u.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	var pinLe sql.NullInt64
+	if err := d.DB.QueryRowContext(r.Context(), `SELECT pin_le FROM utilisateurs WHERE id = ? AND pin_empreinte IS NOT NULL`, u.ID).Scan(&pinLe); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		erreurInterne(w, r, err)
 		return
 	}
@@ -39,7 +61,7 @@ func pageProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, m
 		langues = append(langues, choixLangue{Code: l, Nom: i18n.T(l, "profile.language.name"), Choisie: l == courante})
 	}
 	ui.Afficher(w, r, gabarits, "profil", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "profile.title"), Nav: "profil", Message: message,
-		Donnees: vueProfil{Nom: u.Nom, Cles: cles, Langues: langues, Ko: ko}})
+		Donnees: vueProfil{Nom: u.Nom, Cles: cles, Langues: langues, Ko: ko, Identifiant: identifiant, PINLe: pinLe.Int64, PINTire: pinTire}})
 }
 
 func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {

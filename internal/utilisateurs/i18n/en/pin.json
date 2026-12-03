@@ -1,0 +1,21 @@
+{
+  "profile.pin.title": "Technician PIN",
+  "profile.pin.set_on": "Set on {0}",
+  "profile.pin.unset": "Not set",
+  "profile.pin.draw": "Draw a new PIN",
+  "profile.pin.drawn": "New PIN drawn",
+  "profile.pin.once": "Write it down: it will not be shown again.",
+  "profile.pin.choose": "Choose my PIN",
+  "profile.pin.confirmation": "Confirmation",
+  "profile.pin.choose_submit": "Save this PIN",
+  "profile.pin.saved": "PIN saved",
+  "profile.pin.trivial": "PIN too simple",
+  "profile.pin.format": "The PIN is 6 to 12 digits",
+  "profile.pin.mismatch": "The two entries differ",
+  "profile.identifier.label": "Identifier on devices",
+  "profile.identifier.submit": "Change",
+  "profile.identifier.changed": "Identifier changed",
+  "profile.identifier.taken": "Identifier already taken",
+  "profile.identifier.invalid": "Invalid identifier: 2 to 32 characters among a-z, 0-9, dot, hyphen, underscore",
+  "journal.identifier_changed": "Changes their technician identifier"
+}
