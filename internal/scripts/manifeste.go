@@ -22,7 +22,30 @@ type Manifeste struct {
 	Etapes      []string    `yaml:"etapes"`
 	DureeMax    string      `yaml:"duree_max"`
 	Executable  string      `yaml:"executable"`
+	// Compatibilite et Notes viennent des sources ; facultatifs.
+	Compatibilite Textes `yaml:"compatibilite"`
+	Notes         string `yaml:"notes"`
 }
+
+// Textes accepte une liste YAML ou un texte seul.
+type Textes []string
+
+// UnmarshalYAML lit un texte seul comme une liste d'un élément.
+func (l *Textes) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		*l = []string{n.Value}
+		return nil
+	}
+	var s []string
+	if err := n.Decode(&s); err != nil {
+		return err
+	}
+	*l = s
+	return nil
+}
+
+// String rend les textes séparés par des virgules.
+func (l Textes) String() string { return strings.Join(l, ", ") }
 
 // Parametre est un champ du formulaire d'un script (spec 7.1 bis).
 type Parametre struct {

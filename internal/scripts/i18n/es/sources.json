@@ -1,0 +1,15 @@
+{
+  "scripts.sources.mine": "Mis scripts",
+  "scripts.sources.read_only": "solo lectura",
+  "scripts.sources.copied_from": "copiado de {0}",
+  "scripts.sources.copy": "Copiar a mi biblioteca",
+  "scripts.sources.retire": "Retirar",
+  "scripts.sources.retired": "retirado",
+  "scripts.sources.show_retired": "Mostrar los retirados",
+  "scripts.sources.hide_retired": "Ocultar los retirados",
+  "scripts.sources.compatibility": "Compatibilidad",
+  "scripts.sources.folder": "Carpeta",
+  "scripts.sources.revision": "Revisión",
+  "scripts.audit.copied": "Copia el script",
+  "scripts.audit.retired": "Retira el script"
+}

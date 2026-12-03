@@ -1,16 +1,25 @@
 {{define "titre"}}{{t "scripts.title"}}{{end}}
-{{define "contenu"}}<div class="hrow"><h3>{{t "scripts.title"}}</h3>{{if estAdmin .Utilisateur}}<form class="right row" method="post" action="/scripts" enctype="multipart/form-data">
+{{define "lignes"}}{{range .}}
+  {{with .Dossier}}<h4>{{.}}</h4>{{end}}
+  <div class="tw"><table class="t">
+    <thead><tr><th>{{t "scripts.col.script"}}</th><th>{{t "scripts.field.audience"}}</th><th>{{t "scripts.field.needs"}}</th><th>{{t "scripts.field.version"}}</th><th>{{t "scripts.col.state"}}</th></tr></thead>
+    <tbody>
+    {{- range .Lignes}}
+      <tr><td><a href="{{if .Element}}/scripts/sources/{{.ID}}{{else}}/scripts/{{.ID}}{{end}}">{{.Nom}}</a>{{with .Copie}} <span class="badge">{{t "scripts.sources.copied_from" .}}</span>{{end}}</td><td>{{.PublicLibelle langue}}</td><td>{{.Besoin}}</td><td>{{.Version}}</td><td>{{if .Element}}—{{else}}<span class="badge">{{.EtatLibelle langue}}</span>{{if .Retire}} <span class="badge">{{t "scripts.sources.retired"}}</span>{{end}}{{end}}</td></tr>
+    {{- end}}
+    </tbody>
+  </table></div>
+{{- end}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}<div class="hrow"><h3>{{t "scripts.title"}}</h3>{{if estAdmin .Utilisateur}}<form class="right row" method="post" action="/scripts" enctype="multipart/form-data">
   <input type="file" name="archive" accept=".zip,application/zip" required>
   <button class="btn" type="submit">{{t "scripts.import"}}</button>
 </form>{{end}}</div>
 {{with .Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
-<div class="tw"><table class="t">
-  <thead><tr><th>{{t "scripts.col.script"}}</th><th>{{t "scripts.field.audience"}}</th><th>{{t "scripts.field.needs"}}</th><th>{{t "scripts.field.version"}}</th><th>{{t "scripts.col.state"}}</th></tr></thead>
-  <tbody>
-  {{- range .Donnees}}
-    <tr><td><a href="/scripts/{{.ID}}">{{.Nom}}</a></td><td>{{.PublicLibelle langue}}</td><td>{{.Besoin}}</td><td>{{.Version}}</td><td><span class="badge">{{.EtatLibelle langue}}</span></td></tr>
-  {{- else}}
-    <tr><td colspan="5">{{t "scripts.none"}}</td></tr>
-  {{- end}}
-  </tbody>
-</table></div>{{end}}
+<div class="hrow"><h3>{{t "scripts.sources.mine"}}</h3>{{if $v.Retires}}<a class="btn right" href="/scripts">{{t "scripts.sources.hide_retired"}}</a>{{else if $v.ARetirer}}<a class="btn right" href="/scripts?retired=1">{{t "scripts.sources.show_retired"}}</a>{{end}}</div>
+{{- if $v.Mes}}{{template "lignes" $v.Mes}}{{else}}
+<div class="tw"><table class="t"><tbody><tr><td>{{t "scripts.none"}}</td></tr></tbody></table></div>
+{{- end}}
+{{- range $v.Sources}}
+<div class="hrow"><h3>{{.Nom}}</h3><span class="badge right">{{t "scripts.sources.read_only"}}</span></div>
+{{- template "lignes" .Groupes}}
+{{- end}}{{end}}

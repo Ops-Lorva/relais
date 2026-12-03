@@ -415,3 +415,234 @@ func TestScriptsLangues(t *testing.T) {
 		t.Errorf("journal : %q, %q", action, detail)
 	}
 }
+
+// --- Sources ---
+
+const manifesteDiagnostic = `nom: Diagnostic
+description: Relevé en lecture seule.
+version: 1.0.0
+public: technicien
+besoin: [equipement]
+etapes:
+  - Relevé
+executable: run.sh
+compatibilite: [IOS 15.2, IOS-XE]
+notes: Aucune modification.
+`
+
+// source déclare une source de test, active ou non.
+func source(t *testing.T, d *app.Deps, nom string, active bool) int64 {
+	t.Helper()
+	res, err := d.DB.Exec(`INSERT INTO sources (nom, type, url, active, revision) VALUES (?, 'archive', 'https://depot.example.test/c.tar.gz', ?, 'r1')`,
+		nom, active)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	return id
+}
+
+// elementScript ajoute à la source un script lu au chemin donné, avec ses
+// données chiffrées comme après une synchronisation.
+func elementScript(t *testing.T, d *app.Deps, sourceID int64, chemin, manifeste string, z []byte) int64 {
+	t.Helper()
+	m, err := LireManifeste([]byte(manifeste))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := d.DB.Exec(`INSERT INTO source_elements (source_id, type, chemin, nom, version, manifeste, taille, revision)
+		VALUES (?, 'script', ?, ?, ?, ?, ?, 'abc123')`, sourceID, chemin, m.Nom, m.Version, manifeste, len(z))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	donnees := filepath.Join("sources", strconv.FormatInt(sourceID, 10), strconv.FormatInt(id, 10)+".rlv")
+	if err := ecrireChiffre(d, donnees, bytes.NewReader(z)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.DB.Exec(`UPDATE source_elements SET donnees = ? WHERE id = ?`, filepath.ToSlash(donnees), id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func archiveDiagnostic(t *testing.T, version string) []byte {
+	return archive(t,
+		entree{"diagnostic/relais.yaml", strings.Replace(manifesteDiagnostic, "1.0.0", version, 1)},
+		entree{"diagnostic/run.sh", "#!/bin/sh\necho ok\n"},
+	)
+}
+
+// catalogue rend des dépendances avec Bruno (admin), Léa (technicienne),
+// un script importé, une source active et une source désactivée qui
+// portent chacune un script.
+func catalogue(t *testing.T) (d *app.Deps, admin, tech *app.Utilisateur, element, cache int64) {
+	t.Helper()
+	d = apptest.Deps(t)
+	admin = ajouterUtilisateur(t, d, "Bruno", "admin")
+	tech = ajouterUtilisateur(t, d, "Léa", "technicien")
+	if _, err := importer(t, d, archivePoE(t), admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	element = elementScript(t, d, source(t, d, "Atelier", true), "scripts/cisco/ios/diagnostic", manifesteDiagnostic, archiveDiagnostic(t, "1.0.0"))
+	cache = elementScript(t, d, source(t, d, "Ancien dépôt", false), "scripts/juniper/inventaire",
+		strings.Replace(manifesteDiagnostic, "Diagnostic", "Inventaire Junos", 1), archiveDiagnostic(t, "1.0.0"))
+	return
+}
+
+func obtenir(d *app.Deps, chemin string, u *app.Utilisateur) *httptest.ResponseRecorder {
+	return servir(d, apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", chemin, nil), u), "fr"))
+}
+
+func poster(d *app.Deps, chemin string, u *app.Utilisateur) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("POST", chemin, nil)
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return servir(d, apptest.EnLangue(apptest.ConnecterComme(r, u), "fr"))
+}
+
+func TestCatalogueAvecSources(t *testing.T) {
+	d, admin, tech, element, _ := catalogue(t)
+	w := obtenir(d, "/scripts", tech)
+	corps := w.Body.String()
+	if w.Code != 200 {
+		t.Fatalf("liste : %d", w.Code)
+	}
+	mes, atelier := strings.Index(corps, "Mes scripts"), strings.Index(corps, "Atelier")
+	if mes < 0 || atelier < mes || !strings.Contains(corps, "Reset ports PoE") {
+		t.Fatalf("sections absentes ou dans le désordre\n%s", corps)
+	}
+	lien := `href="/scripts/sources/` + strconv.FormatInt(element, 10) + `"`
+	if !strings.Contains(corps[atelier:], "Diagnostic") || !strings.Contains(corps, lien) || !strings.Contains(corps[atelier:], "cisco/ios") {
+		t.Errorf("script de la source absent\n%s", corps)
+	}
+
+	chemin := "/scripts/sources/" + strconv.FormatInt(element, 10)
+	w = obtenir(d, chemin, tech)
+	corps = w.Body.String()
+	for _, m := range []string{"Diagnostic", "1.0.0", "abc123", "Atelier", "IOS 15.2, IOS-XE", "Aucune modification.", "Relevé"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("détail : %q absent", m)
+		}
+	}
+	if w.Code != 200 || strings.Contains(corps, chemin+"/copy") {
+		t.Errorf("détail technicien : %d, copie proposée : %v", w.Code, strings.Contains(corps, chemin+"/copy"))
+	}
+	corps = obtenir(d, chemin, admin).Body.String()
+	if !strings.Contains(corps, `action="`+chemin+`/copy"`) || !strings.Contains(corps, "Copier dans ma bibliothèque") {
+		t.Error("copie non proposée à l'admin")
+	}
+	if w := obtenir(d, "/scripts/sources/999", tech); w.Code != http.StatusNotFound {
+		t.Errorf("élément inconnu : %d", w.Code)
+	}
+}
+
+func TestSourceDesactiveeMasquee(t *testing.T) {
+	d, admin, _, _, cache := catalogue(t)
+	corps := obtenir(d, "/scripts", admin).Body.String()
+	if strings.Contains(corps, "Ancien dépôt") || strings.Contains(corps, "Inventaire Junos") {
+		t.Error("source désactivée affichée")
+	}
+	chemin := "/scripts/sources/" + strconv.FormatInt(cache, 10)
+	if w := obtenir(d, chemin, admin); w.Code != http.StatusNotFound {
+		t.Errorf("détail d'une source désactivée : %d", w.Code)
+	}
+	if w := poster(d, chemin+"/copy", admin); w.Code != http.StatusNotFound {
+		t.Errorf("copie d'une source désactivée : %d", w.Code)
+	}
+	if n := nombreScripts(t, d); n != 1 {
+		t.Errorf("%d scripts, 1 attendu", n)
+	}
+}
+
+func TestCopieScriptModifiable(t *testing.T) {
+	d, admin, tech, element, _ := catalogue(t)
+	w := poster(d, "/scripts/sources/"+strconv.FormatInt(element, 10)+"/copy", admin)
+	if w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), "/scripts/") {
+		t.Fatalf("copie : %d %q", w.Code, w.Header().Get("Location"))
+	}
+	id, err := strconv.ParseInt(strings.TrimPrefix(w.Header().Get("Location"), "/scripts/"), 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var slug, version, origine, dossier, etat string
+	var elementID int64
+	if err := d.DB.QueryRow(`SELECT slug, version, origine, dossier, IFNULL(source_element_id, 0), etat FROM scripts WHERE id = ?`, id).
+		Scan(&slug, &version, &origine, &dossier, &elementID, &etat); err != nil {
+		t.Fatal(err)
+	}
+	if slug != "diagnostic" || version != "1.0.0" || origine != "source" || dossier != "cisco/ios" || elementID != element || etat != "brouillon" {
+		t.Errorf("copie : %q %q %q %q %d %q", slug, version, origine, dossier, elementID, etat)
+	}
+	var action, detail string
+	d.DB.QueryRow(`SELECT action, detail FROM journal WHERE acteur_id = ? ORDER BY id DESC`, admin.ID).Scan(&action, &detail)
+	if action != "scripts.audit.copied" || !strings.Contains(detail, "Diagnostic 1.0.0") || !strings.Contains(detail, "Atelier") {
+		t.Errorf("journal : %q, %q", action, detail)
+	}
+
+	// Une nouvelle version importée par-dessus la copie : les deux lignes restent.
+	if _, err := importer(t, d, archiveDiagnostic(t, "1.1.0"), admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM scripts WHERE slug = 'diagnostic'`).Scan(&n)
+	if n != 2 {
+		t.Errorf("%d versions de diagnostic, 2 attendues", n)
+	}
+	// Copier encore la même version n'écrase rien.
+	if w := poster(d, "/scripts/sources/"+strconv.FormatInt(element, 10)+"/copy", admin); w.Code != http.StatusConflict {
+		t.Errorf("seconde copie : %d, 409 attendu", w.Code)
+	}
+
+	corps := obtenir(d, "/scripts", tech).Body.String()
+	mes, atelier := strings.Index(corps, "Mes scripts"), strings.Index(corps, `<h3>Atelier`)
+	if atelier < 0 || !strings.Contains(corps[mes:atelier], "copié de Atelier") || !strings.Contains(corps[mes:atelier], "cisco/ios") {
+		t.Errorf("badge de copie ou dossier absent de « Mes scripts »\n%s", corps)
+	}
+	if !strings.Contains(obtenir(d, "/scripts/"+strconv.FormatInt(id, 10), tech).Body.String(), "copié de Atelier") {
+		t.Error("badge de copie absent du détail")
+	}
+}
+
+func TestCopieTechnicien(t *testing.T) {
+	d, _, tech, element, _ := catalogue(t)
+	if w := poster(d, "/scripts/sources/"+strconv.FormatInt(element, 10)+"/copy", tech); w.Code != http.StatusForbidden {
+		t.Errorf("copie par un technicien : %d, 403 attendu", w.Code)
+	}
+	if n := nombreScripts(t, d); n != 1 {
+		t.Errorf("%d scripts, 1 attendu", n)
+	}
+}
+
+func TestRetirerScript(t *testing.T) {
+	d, admin, tech, _, _ := catalogue(t)
+	var id int64
+	d.DB.QueryRow(`SELECT id FROM scripts`).Scan(&id)
+	chemin := "/scripts/" + strconv.FormatInt(id, 10) + "/retire"
+	if !strings.Contains(obtenir(d, "/scripts/"+strconv.FormatInt(id, 10), admin).Body.String(), `action="`+chemin+`"`) {
+		t.Error("retrait non proposé à l'admin")
+	}
+	if w := poster(d, chemin, tech); w.Code != http.StatusForbidden {
+		t.Errorf("retrait par un technicien : %d", w.Code)
+	}
+	if w := poster(d, chemin, admin); w.Code != http.StatusSeeOther {
+		t.Fatalf("retrait : %d", w.Code)
+	}
+	var retire int64
+	d.DB.QueryRow(`SELECT IFNULL(retire_le, 0) FROM scripts WHERE id = ?`, id).Scan(&retire)
+	if retire == 0 || nombreScripts(t, d) != 1 {
+		t.Fatalf("retire_le %d, %d scripts", retire, nombreScripts(t, d))
+	}
+	corps := obtenir(d, "/scripts", tech).Body.String()
+	if strings.Contains(corps, "Reset ports PoE") || !strings.Contains(corps, `href="/scripts?retired=1"`) {
+		t.Error("script retiré affiché par défaut, ou lien des retirés absent")
+	}
+	corps = obtenir(d, "/scripts?retired=1", tech).Body.String()
+	if !strings.Contains(corps, "Reset ports PoE") || !strings.Contains(corps, "retiré") {
+		t.Error("script retiré absent de « Afficher les retirés »")
+	}
+	var action string
+	d.DB.QueryRow(`SELECT action FROM journal WHERE acteur_id = ? ORDER BY id DESC`, admin.ID).Scan(&action)
+	if action != "scripts.audit.retired" {
+		t.Errorf("journal : %q", action)
+	}
+}

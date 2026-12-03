@@ -2,6 +2,7 @@ package scripts
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -49,6 +50,17 @@ func refus(format string, a ...any) error {
 // parID est l'utilisateur qui importe (0 = système). Rend ErrExiste si le
 // même slug existe dans la même version, *ErrArchive si l'archive est refusée.
 func Importer(ctx context.Context, d *app.Deps, archive io.ReaderAt, taille int64, parID int64) (int64, error) {
+	return importerDe(ctx, d, archive, taille, parID, provenance{})
+}
+
+// provenance est l'élément de source d'où vient une copie ; la valeur
+// zéro est un import.
+type provenance struct {
+	ElementID       int64
+	Source, Dossier string
+}
+
+func importerDe(ctx context.Context, d *app.Deps, archive io.ReaderAt, taille int64, parID int64, p provenance) (int64, error) {
 	if taille > TailleMaxArchive {
 		return 0, refus("archive de plus de 20 Mio")
 	}
@@ -102,10 +114,17 @@ func Importer(ctx context.Context, d *app.Deps, archive io.ReaderAt, taille int6
 	if existe > 0 {
 		return 0, ErrExiste
 	}
+	origine, action, detail := "import", "scripts.audit.imported", m.Nom+" "+version
+	var elementID *int64
+	if p.ElementID != 0 {
+		origine, action, detail = "source", "scripts.audit.copied", detail+" · "+p.Source
+		elementID = &p.ElementID
+	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO scripts (slug, nom, version, public, besoin, manifeste, etat, importe_par, importe_le)
-		 VALUES (?, ?, ?, ?, ?, ?, 'brouillon', ?, ?)`,
-		slug, m.Nom, version, m.Public, strings.Join(m.Besoin, ","), string(brut), acteurID, time.Now().Unix())
+		`INSERT INTO scripts (slug, nom, version, public, besoin, manifeste, etat, importe_par, importe_le, dossier, origine, source_element_id)
+		 VALUES (?, ?, ?, ?, ?, ?, 'brouillon', ?, ?, ?, ?, ?)`,
+		slug, m.Nom, version, m.Public, strings.Join(m.Besoin, ","), string(brut), acteurID, time.Now().Unix(),
+		p.Dossier, origine, elementID)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return 0, ErrExiste
@@ -126,10 +145,42 @@ func Importer(ctx context.Context, d *app.Deps, archive io.ReaderAt, taille int6
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	if err := journal.Ecrire(ctx, d.DB, acteurID, parNom, nil, "scripts.audit.imported", m.Nom+" "+version); err != nil {
+	if err := journal.Ecrire(ctx, d.DB, acteurID, parNom, nil, action, detail); err != nil {
 		return id, err
 	}
 	return id, nil
+}
+
+// ErrIntrouvable signale un script ou un élément de source inconnu, ou
+// d'une source désactivée.
+var ErrIntrouvable = errors.New("script introuvable")
+
+// CopierSource importe le script id d'une source active, tel quel, comme
+// un script ordinaire rangé dans le dossier qu'il a dans sa source. Mêmes
+// erreurs qu'Importer, plus ErrIntrouvable.
+//
+// Les données de l'élément sont lues ici et non par sources.Ouvrir : le
+// paquet sources valide les manifestes avec ce paquet-ci.
+func CopierSource(ctx context.Context, d *app.Deps, elementID int64, parID int64) (int64, error) {
+	e, err := lireElement(ctx, d, elementID)
+	if err != nil {
+		return 0, err
+	}
+	f, err := os.Open(filepath.Join(d.Cfg.Donnees, filepath.FromSlash(e.donnees)))
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	clair, err := d.Cles.Lecteur(f)
+	if err != nil {
+		return 0, err
+	}
+	z, err := io.ReadAll(io.LimitReader(clair, TailleMaxArchive+1))
+	if err != nil {
+		return 0, err
+	}
+	return importerDe(ctx, d, bytes.NewReader(z), int64(len(z)), parID,
+		provenance{ElementID: e.ID, Source: e.Source, Dossier: e.Dossier})
 }
 
 // verifier contrôle chaque entrée de l'archive (chemin, type, nombre,

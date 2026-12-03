@@ -1,4 +1,4 @@
-{{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{.Script.Nom}}</h3><div class="right row"><span class="badge">{{.Script.EtatLibelle langue}}</span><a class="btn" href="/scripts">{{t "scripts.title"}}</a></div></div>
+{{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{.Script.Nom}}</h3><div class="right row">{{with .Source}}<span class="badge">{{.Source}}</span>{{if estAdmin $.Utilisateur}}<form method="post" action="/scripts/sources/{{.ID}}/copy"><button class="btn pri" type="submit">{{t "scripts.sources.copy"}}</button></form>{{end}}{{else}}{{with .Script.Copie}}<span class="badge">{{t "scripts.sources.copied_from" .}}</span>{{end}}<span class="badge">{{.Script.EtatLibelle langue}}</span>{{if .Script.Retire}}<span class="badge">{{t "scripts.sources.retired"}}</span>{{else if estAdmin $.Utilisateur}}<form method="post" action="/scripts/{{.Script.ID}}/retire"><button class="btn" type="submit">{{t "scripts.sources.retire"}}</button></form>{{end}}{{end}}<a class="btn" href="/scripts">{{t "scripts.title"}}</a></div></div>
 {{with $.Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
 <div class="cols">
   <div class="card stack">
@@ -9,7 +9,11 @@
       <li>{{t "scripts.field.needs"}}<span class="r">{{.Script.Besoin}}</span></li>
       {{with .Manifeste.DureeMax}}<li>{{t "scripts.field.max_duration"}}<span class="r">{{.}}</span></li>{{end}}
       <li>{{t "scripts.field.executable"}}<span class="r"><code>{{.Manifeste.Executable}}</code></span></li>
+      {{with .Manifeste.Compatibilite}}<li>{{t "scripts.sources.compatibility"}}<span class="r">{{.String}}</span></li>{{end}}
+      {{with .Script.Dossier}}<li>{{t "scripts.sources.folder"}}<span class="r">{{.}}</span></li>{{end}}
+      {{with .Source}}<li>{{t "scripts.sources.revision"}}<span class="r"><code>{{.Revision}}</code></span></li>{{end}}
     </ul>
+    {{with .Manifeste.Notes}}<p>{{.}}</p>{{end}}
   </div>
   <div class="card"><h4>{{t "scripts.steps"}}</h4>
     <ol>{{range .Manifeste.Etapes}}<li>{{.}}</li>{{else}}<li>—</li>{{end}}</ol>
