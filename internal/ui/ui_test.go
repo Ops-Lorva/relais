@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/statique"
 )
 
 // pagesTest imite le dossier gabarits/ d'un paquet de fonctionnalité.
@@ -277,6 +280,19 @@ func TestStatiqueSansListe(t *testing.T) {
 	}
 }
 
+// TestStatiqueInchange : la feuille de style servie après son passage
+// dans internal/statique est octet pour octet celle d'avant.
+func TestStatiqueInchange(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.Handle("/static/", Statique())
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/static/relais.css", nil))
+	somme := sha256.Sum256(w.Body.Bytes())
+	if w.Code != http.StatusOK || hex.EncodeToString(somme[:]) != "97383c96d69a2af0177938b650ae4fa7b0e6eff01e388fedea5f551b79bdbd76" {
+		t.Fatalf("code %d, empreinte %x", w.Code, somme)
+	}
+}
+
 func TestStatique(t *testing.T) {
 	cas := map[string]string{
 		"/static/vendor/xterm/xterm.js":                       "javascript",
@@ -306,7 +322,7 @@ func TestStatique(t *testing.T) {
 // TestCSSSansRessourceExterne : aucune police ni feuille chargée hors du hub.
 func TestCSSSansRessourceExterne(t *testing.T) {
 	for _, f := range []string{"static/relais.css", "gabarits/base.html", "gabarits/nu.html"} {
-		var fsys fs.ReadFileFS = static
+		var fsys fs.ReadFileFS = statique.FS
 		if strings.HasPrefix(f, "gabarits/") {
 			fsys = gabarits
 		}
@@ -323,14 +339,14 @@ func TestCSSSansRessourceExterne(t *testing.T) {
 // TestHiddenGagne : l'attribut hidden masque aussi un .btn (display:inline-block),
 // sans que terminal.js ait à forcer style.display.
 func TestHiddenGagne(t *testing.T) {
-	css, err := static.ReadFile("static/relais.css")
+	css, err := statique.FS.ReadFile("static/relais.css")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(css), "[hidden]{display:none!important}") {
 		t.Error("relais.css sans [hidden]{display:none!important}")
 	}
-	js, err := static.ReadFile("static/js/terminal.js")
+	js, err := statique.FS.ReadFile("static/js/terminal.js")
 	if err != nil {
 		t.Fatal(err)
 	}

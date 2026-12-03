@@ -17,6 +17,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/statique"
 )
 
 // Page est ce qu'un gestionnaire passe à Afficher.
@@ -68,9 +69,6 @@ var navigation = []struct {
 
 //go:embed gabarits
 var gabarits embed.FS
-
-//go:embed static
-var static embed.FS
 
 //go:embed i18n
 var catalogues embed.FS
@@ -245,26 +243,8 @@ func Erreur(w http.ResponseWriter, r *http.Request, code int, message string) {
 	w.Write(b)
 }
 
-// Statique sert les fichiers statiques ; à monter sur "/static/" sans
-// retirer le préfixe (le chemin /static/x correspond au fichier static/x).
-// Un dossier répond 404 : pas de liste des fichiers.
+// Statique sert les fichiers statiques (internal/statique) ; à monter sur
+// "/static/" sans retirer le préfixe. Un dossier répond 404.
 func Statique() http.Handler {
-	return http.FileServerFS(sansDossiers{static})
-}
-
-// sansDossiers cache les dossiers d'un système de fichiers : Open les
-// donne pour inexistants.
-type sansDossiers struct{ fs.FS }
-
-func (s sansDossiers) Open(nom string) (fs.File, error) {
-	f, err := s.FS.Open(nom)
-	if err != nil {
-		return nil, err
-	}
-	info, err := f.Stat()
-	if err != nil || info.IsDir() {
-		f.Close()
-		return nil, fs.ErrNotExist
-	}
-	return f, nil
+	return statique.Handler()
 }
