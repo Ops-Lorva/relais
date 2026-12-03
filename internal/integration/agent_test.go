@@ -138,7 +138,7 @@ func (a *agentTest) attendreRecu(t *testing.T, s string) {
 // attendreReglages attend des réglages de la version donnée.
 func (a *agentTest) attendreReglages(t *testing.T, version int64) agentproto.Reglages {
 	t.Helper()
-	limite := time.After(echeance(t))
+	limite := time.After(delaiEtape)
 	for {
 		select {
 		case r := <-a.reglages:
@@ -192,14 +192,9 @@ func echeance(t *testing.T) time.Duration {
 	return time.Until(d) * 9 / 10
 }
 
-// attendre sonde cond jusqu'à l'échéance du test.
+// attendre sonde cond pendant delaiEtape au plus : une attente qui
+// échoue nomme son étape au lieu de pendre jusqu'à l'échéance du test.
 func attendre(t *testing.T, quoi string, cond func() bool) {
 	t.Helper()
-	limite := time.Now().Add(echeance(t))
-	for !cond() {
-		if time.Now().After(limite) {
-			t.Fatalf("délai dépassé : %s", quoi)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	attendreAu(t, delaiEtape, quoi, cond)
 }
