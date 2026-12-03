@@ -1,7 +1,7 @@
 {
   "box.files.title": "Files",
   "box.files.folder.echange": "Exchange",
-  "box.files.folder.depots": "Prepared files",
+  "box.files.folder.depots": "Device uploads",
   "box.files.folder.captures": "Captures",
   "box.files.empty": "No files.",
   "box.files.upload.file": "File to upload",

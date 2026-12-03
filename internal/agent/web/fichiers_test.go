@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/agent/local"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 func envoi(t *testing.T, nom string, contenu []byte) (*bytes.Buffer, string) {
@@ -86,5 +87,15 @@ func TestTelechargementCapture(t *testing.T) {
 	corps, typ := envoi(t, "x.pcapng", []byte("x"))
 	if w := demander(t, h, "POST", "/fichiers/captures", corps, typ); w.Code != http.StatusMethodNotAllowed && w.Code != http.StatusNotFound {
 		t.Fatalf("%d", w.Code)
+	}
+}
+
+// TestLibelleDepots : le dossier depots reçoit ce que les équipements
+// écrivent en TFTP, pas les fichiers préparés par le hub.
+func TestLibelleDepots(t *testing.T) {
+	for langue, attendu := range map[string]string{"fr": "Dépôts des équipements", "en": "Device uploads", "es": "Subidas de los equipos"} {
+		if got := i18n.T(langue, "box.files.folder.depots"); got != attendu {
+			t.Errorf("%s : %q", langue, got)
+		}
 	}
 }
