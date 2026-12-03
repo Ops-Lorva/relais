@@ -203,24 +203,43 @@ func ouvrirSession(w http.ResponseWriter, r *http.Request, d *app.Deps, utilisat
 	if a {
 		etat = etatDeuxFA
 	}
-	return ouvrirSessionEtat(w, r, d, utilisateurID, etat, "")
+	_, err = ouvrirSessionEtat(w, r, d, utilisateurID, etat, "")
+	return err
 }
 
 // OuvrirSessionInscription ouvre pour l'utilisateur une session qui doit
 // inscrire un second facteur avant toute autre page (invitation).
 func OuvrirSessionInscription(w http.ResponseWriter, r *http.Request, d *app.Deps, utilisateurID int64) error {
-	return ouvrirSessionEtat(w, r, d, utilisateurID, etatInscription, "")
+	_, err := ouvrirSessionEtat(w, r, d, utilisateurID, etatInscription, "")
+	return err
 }
 
 // changerEtat fait passer la session de la requête à l'état etat, avec le
-// facteur qui l'a ouverte ("" si aucun).
-func changerEtat(r *http.Request, d *app.Deps, etat, facteur string) error {
+// facteur qui l'a ouverte ("" si aucun). Une session incomplète qui
+// devient complète reçoit un nouveau jeton et l'ancien expire, contre la
+// fixation de session.
+func changerEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, etat, facteur string) error {
 	s := sessionDe(r.Context())
 	if s == nil {
 		return errors.New("auth: pas de session")
 	}
-	_, err := d.DB.ExecContext(r.Context(), `UPDATE sessions_web SET etat = ?, facteur = ? WHERE jeton_hash = ?`, etat, nulSiVide(facteur), s.hash)
-	return err
+	if etat != etatOK || s.etat == etatOK {
+		_, err := d.DB.ExecContext(r.Context(), `UPDATE sessions_web SET etat = ?, facteur = ? WHERE jeton_hash = ?`, etat, nulSiVide(facteur), s.hash)
+		return err
+	}
+	u := app.UtilisateurDe(r.Context())
+	if u == nil {
+		return errors.New("auth: pas d'utilisateur")
+	}
+	hash, err := ouvrirSessionEtat(w, r, d, u.ID, etat, facteur)
+	if err != nil {
+		return err
+	}
+	if _, err := d.DB.ExecContext(r.Context(), `UPDATE sessions_web SET expire_le = ? WHERE jeton_hash = ?`, time.Now().Unix(), s.hash); err != nil {
+		return err
+	}
+	s.hash, s.etat, s.facteur = hash, etat, facteur
+	return nil
 }
 
 func nulSiVide(s string) any {
@@ -230,23 +249,24 @@ func nulSiVide(s string) any {
 	return s
 }
 
-// ouvrirSessionEtat crée une session web d'état etat pour l'utilisateur et
-// pose le cookie.
-func ouvrirSessionEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, utilisateurID int64, etat, facteur string) error {
+// ouvrirSessionEtat crée une session web d'état etat pour l'utilisateur,
+// pose le cookie et rend l'empreinte du jeton.
+func ouvrirSessionEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, utilisateurID int64, etat, facteur string) (string, error) {
 	b := make([]byte, tailleJeton)
 	if _, err := rand.Read(b); err != nil {
-		return err
+		return "", err
 	}
 	jeton := base64.RawURLEncoding.EncodeToString(b)
+	hash := store.HashJeton(jeton)
 	maintenant := time.Now()
 	if _, err := d.DB.ExecContext(r.Context(),
 		`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat, facteur) VALUES (?, ?, ?, ?, ?, ?)`,
-		store.HashJeton(jeton), utilisateurID, maintenant.Unix(), maintenant.Add(dureeSession).Unix(), etat, nulSiVide(facteur)); err != nil {
-		return err
+		hash, utilisateurID, maintenant.Unix(), maintenant.Add(dureeSession).Unix(), etat, nulSiVide(facteur)); err != nil {
+		return "", err
 	}
 	if _, err := d.DB.ExecContext(r.Context(), `UPDATE utilisateurs SET derniere_connexion = ? WHERE id = ?`,
 		maintenant.Unix(), utilisateurID); err != nil {
-		return err
+		return "", err
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     nomCookie,
@@ -257,7 +277,7 @@ func ouvrirSessionEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, util
 		Secure:   d.Cfg.CookieSecure,
 		SameSite: http.SameSiteStrictMode,
 	})
-	return nil
+	return hash, nil
 }
 
 // fermerSession fait expirer la session du cookie et efface le cookie.

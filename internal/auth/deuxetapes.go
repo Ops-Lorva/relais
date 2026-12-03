@@ -178,7 +178,7 @@ func (c *controle) verifier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.echecs.reussite(u.ID)
-	if err := changerEtat(r, c.d, etatOK, facteur); err != nil {
+	if err := changerEtat(w, r, c.d, etatOK, facteur); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
@@ -279,7 +279,7 @@ func (c *controle) verifierPasskeyConnexion(w http.ResponseWriter, r *http.Reque
 	if !c.verifierPasskey(w, r, "connexion") {
 		return
 	}
-	if err := changerEtat(r, c.d, etatOK, "passkey"); err != nil {
+	if err := changerEtat(w, r, c.d, etatOK, "passkey"); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
@@ -327,7 +327,7 @@ func (c *controle) connecterPasskey(w http.ResponseWriter, r *http.Request) {
 		repondreJSON(w, http.StatusTooManyRequests, map[string]string{"erreur": "bloque"})
 		return
 	}
-	if err := ouvrirSessionEtat(w, r, c.d, id, etatOK, "passkey"); err != nil {
+	if _, err := ouvrirSessionEtat(w, r, c.d, id, etatOK, "passkey"); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}

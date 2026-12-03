@@ -173,7 +173,7 @@ func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool
 	if a {
 		etat, cible = etatDeuxFA, "/login/verify"
 	}
-	if err := ouvrirSessionEtat(w, r, d, id, etat, ""); err != nil {
+	if _, err := ouvrirSessionEtat(w, r, d, id, etat, ""); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}

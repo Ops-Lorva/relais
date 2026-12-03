@@ -94,9 +94,11 @@ func TestElevationAutreSession(t *testing.T) {
 	cle := nouvelAuthentificateur(t, origineHub)
 	passkeyPour(t, d, id, cle)
 	_, b := connecterMdp(t, h, "lea@example.test")
-	if w := requete(h, "POST", "/login/verify", url.Values{"code": {codeSuivant(t, secret)}}, b); w.Code != http.StatusSeeOther {
+	w := requete(h, "POST", "/login/verify", url.Values{"code": {codeSuivant(t, secret)}}, b)
+	if w.Code != http.StatusSeeOther {
 		t.Fatalf("seconde session : %d", w.Code)
 	}
+	suivre(b, w)
 
 	jeton := elever(t, h, a, secret)
 	if w := websocket(h, "/ws/terminal?device=1&port=console1&elevation="+jeton, b); w.Code != http.StatusForbidden {
@@ -109,7 +111,7 @@ func TestElevationAutreSession(t *testing.T) {
 	if w := requeteJSON(h, "/auth/elevate/passkey", map[string]any{"defi": defi, "reponse": reponse}, nil, b); w.Code != http.StatusForbidden {
 		t.Fatalf("défi d'une autre session : %d %s", w.Code, w.Body.String())
 	}
-	w := requeteJSON(h, "/auth/elevate/passkey", map[string]any{"defi": defi, "reponse": reponse}, nil, a)
+	w = requeteJSON(h, "/auth/elevate/passkey", map[string]any{"defi": defi, "reponse": reponse}, nil, a)
 	var j struct {
 		Jeton string `json:"jeton"`
 	}

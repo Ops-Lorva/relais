@@ -169,6 +169,7 @@ func TestAssistantReprend(t *testing.T) {
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("second facteur : %d", w.Code)
 	}
+	suivre(c, w)
 	w = requete(h, "GET", w.Header().Get("Location"), nil, c)
 	lieu(t, "reprise", w, http.StatusSeeOther, "/setup/network")
 	if w := requete(h, "GET", "/settings", nil, c); w.Header().Get("Location") != "/setup/network" {

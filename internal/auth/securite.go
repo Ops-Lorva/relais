@@ -183,7 +183,7 @@ func (c *controle) afficherCodes(w http.ResponseWriter, r *http.Request, facteur
 	if facteur == "" {
 		facteur = s.facteur
 	}
-	if err := changerEtat(r, c.d, etatOK, facteur); err != nil {
+	if err := changerEtat(w, r, c.d, etatOK, facteur); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}

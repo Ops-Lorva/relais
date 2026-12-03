@@ -183,6 +183,7 @@ func connecteTOTP(t *testing.T, d *app.Deps, h http.Handler, email string) (int6
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/devices" {
 		t.Fatalf("second facteur : %d %q", w.Code, w.Header().Get("Location"))
 	}
+	suivre(c, w)
 	return id, secret, c
 }
 
@@ -208,6 +209,7 @@ func TestConnexionAvecTOTP(t *testing.T) {
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/devices" {
 		t.Fatalf("bon code : %d %q", w.Code, w.Header().Get("Location"))
 	}
+	suivre(c, w)
 	if e, f := etatSession(t, d, c); e != "ok" || f != "totp" {
 		t.Fatalf("état %q facteur %q", e, f)
 	}
@@ -302,7 +304,19 @@ func inscrireTOTP(t *testing.T, h http.Handler, c *http.Cookie, elevation string
 		t.Fatalf("début d'inscription TOTP : %d\n%s", w.Code, w.Body.String())
 	}
 	// La confirmation suit l'heure réelle (deuxfa.ConfirmerTOTP).
-	return requete(h, "POST", a[1], url.Values{"code": {codeTOTP(t, s[1], time.Now())}}, c), s[1]
+	w = requete(h, "POST", a[1], url.Values{"code": {codeTOTP(t, s[1], time.Now())}}, c)
+	suivre(c, w)
+	return w, s[1]
+}
+
+// suivre reporte dans c le nouveau jeton de session posé par w, s'il y en
+// a un, comme le ferait le navigateur.
+func suivre(c *http.Cookie, w *httptest.ResponseRecorder) {
+	for _, n := range w.Result().Cookies() {
+		if n.Name == "relais_session" && n.Value != "" {
+			c.Value = n.Value
+		}
+	}
 }
 
 func TestInscriptionForcee(t *testing.T) {
@@ -364,6 +378,7 @@ func TestCodeSecoursConnexion(t *testing.T) {
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/devices" {
 		t.Fatalf("code de secours : %d %q", w.Code, w.Header().Get("Location"))
 	}
+	suivre(c, w)
 	if e, f := etatSession(t, d, c); e != "ok" || f != "secours" {
 		t.Fatalf("état %q facteur %q", e, f)
 	}
@@ -420,4 +435,35 @@ func TestEchecsRepetes(t *testing.T) {
 	if w := requete(h, "POST", "/login/verify", url.Values{"code": {codeSuivant(t, secret)}}, c); w.Code != http.StatusSeeOther {
 		t.Fatalf("après le blocage : %d", w.Code)
 	}
+}
+
+// Passer de « deuxfa » ou « inscription » à « ok » change le jeton de
+// session : un jeton fixé avant la connexion ne vaut rien après.
+func TestJetonRenouveleALaCompletion(t *testing.T) {
+	d, h := hub(t)
+	id := creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)
+	secret := totpPour(t, d, id)
+	creerUtilisateur(t, d, "marc@example.test", mdpTest, "technicien", true)
+
+	verifier := func(nom string, ancien *http.Cookie, w *httptest.ResponseRecorder) {
+		t.Helper()
+		nouveau := cookieSession(t, w)
+		if nouveau.Value == ancien.Value {
+			t.Fatalf("%s : jeton inchangé", nom)
+		}
+		if w := requete(h, "GET", "/devices", nil, ancien); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login" {
+			t.Errorf("%s : ancien jeton encore valide : %d %q", nom, w.Code, w.Header().Get("Location"))
+		}
+		if w := requete(h, "GET", "/devices", nil, nouveau); w.Code != http.StatusOK {
+			t.Errorf("%s : nouveau jeton refusé : %d", nom, w.Code)
+		}
+	}
+
+	_, c := connecterMdp(t, h, "lea@example.test")
+	verifier("second facteur", c, requete(h, "POST", "/login/verify", url.Values{"code": {codeSuivant(t, secret)}}, c))
+
+	_, c = connecterMdp(t, h, "marc@example.test")
+	ancien := *c
+	w, _ := inscrireTOTP(t, h, c, "")
+	verifier("inscription", &ancien, w)
 }
