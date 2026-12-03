@@ -1,5 +1,5 @@
 {{define "titre"}}{{t "security.title"}}{{end}}
-{{define "contenu"}}{{$v := .Donnees}}
+{{define "contenu"}}{{$v := .Donnees}}{{if not $v.Inscription}}{{template "onglets-profil" "security"}}{{end}}
 <h3>{{t "security.title"}}</h3>
 {{with .Message}}<span class="badge{{if $v.Ko}} ko{{end}}" style="align-self:flex-start">{{.}}</span>{{end}}
 <span class="badge ko" style="align-self:flex-start" data-passkey-erreur hidden></span>

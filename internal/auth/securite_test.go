@@ -160,3 +160,18 @@ func TestReinitialiserDeuxFA(t *testing.T) {
 		t.Fatal("facteurs non retirés")
 	}
 }
+
+// La page sécurité porte les onglets du profil, sauf pendant
+// l'inscription forcée, où ils ne mèneraient nulle part.
+func TestSecuriteOngletsProfil(t *testing.T) {
+	d, h := hub(t)
+	_, _, c := connecteTOTP(t, d, h, "lea@example.test")
+	if b := requete(h, "GET", "/profile/security", nil, c).Body.String(); !strings.Contains(b, `class="subtabs"`) || !strings.Contains(b, `href="/profile/notifications"`) {
+		t.Fatalf("onglets absents :\n%s", b)
+	}
+	creerUtilisateur(t, d, "marc@example.test", mdpTest, "technicien", true)
+	_, c = connecterMdp(t, h, "marc@example.test")
+	if b := requete(h, "GET", "/profile/security", nil, c).Body.String(); strings.Contains(b, `class="subtabs"`) {
+		t.Fatalf("onglets pendant l'inscription :\n%s", b)
+	}
+}
