@@ -377,6 +377,27 @@ func TestConfirmationParLeTunnel(t *testing.T) {
 	}
 }
 
+// TestConnexionDeLaMemeSecondeNeConfirmePas : la connexion au hub
+// signalée juste avant l'activation, dans la même seconde, lui est
+// antérieure.
+func TestConnexionDeLaMemeSecondeNeConfirmePas(t *testing.T) {
+	b := bancActif(t)
+	b.nm.joignables["198.51.100.1"] = true
+	b.h.avancer(300 * time.Millisecond)
+	b.p.SurConnecte()
+	activer, _ := agentproto.Nouveau(agentproto.TProfilActiver, agentproto.ProfilActiver{Nom: "site", Confirmation: "hub", Demande: 1})
+	b.p.Gerer(activer)
+	b.verifier()
+	if e := b.etat(); e.Etat != "essai" {
+		t.Fatalf("confirmé par la connexion d'avant l'activation : %+v", e)
+	}
+	b.p.SurConnecte()
+	b.verifier()
+	if e := b.etat(); e.Nom != "site" || e.Etat != "actif" {
+		t.Fatalf("%+v", e)
+	}
+}
+
 func TestConfirmationLocale(t *testing.T) {
 	b := bancActif(t)
 	b.nm.joignables["198.51.100.1"] = true

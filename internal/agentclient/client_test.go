@@ -678,6 +678,37 @@ func TestViderALaConnexion(t *testing.T) {
 	}
 }
 
+// TestSurConnecteAvantLesMessagesSuivants : SurConnecte a fini avant que
+// le message suivant du hub soit traité ; sinon un profil.activer reçu
+// juste après la bienvenue verrait la connexion déjà ouverte comme une
+// connexion postérieure à l'activation.
+func TestSurConnecteAvantLesMessagesSuivants(t *testing.T) {
+	h := nouveauHub(t, "jeton")
+	c := nouveauClient(h, "jeton")
+	var fini atomic.Bool
+	c.SurConnecte = func(func(agentproto.Message) error) {
+		time.Sleep(100 * time.Millisecond)
+		fini.Store(true)
+	}
+	vu := make(chan bool, 1)
+	c.Gestionnaires = map[string]func(agentproto.Message) error{
+		agentproto.TProfilActiver: func(agentproto.Message) error { vu <- fini.Load(); return nil },
+	}
+	lancer(t, c)
+	ws := h.connexion()
+	attendre(t, ws, agentproto.TBonjour)
+	envoyer(t, ws, agentproto.TBienvenue, agentproto.Bienvenue{BoitierID: 4, Nom: "Relais-04"})
+	envoyer(t, ws, agentproto.TProfilActiver, agentproto.ProfilActiver{Nom: "site", Confirmation: "hub"})
+	select {
+	case ok := <-vu:
+		if !ok {
+			t.Fatal("profil.activer traité avant la fin de SurConnecte")
+		}
+	case <-time.After(echeance(t)):
+		t.Fatal("gestionnaire non appelé")
+	}
+}
+
 func TestEnvoyerHorsLigne(t *testing.T) {
 	c := &agentclient.Client{}
 	if err := c.Envoyer(agentproto.Message{Type: agentproto.TEtat}); !errors.Is(err, agentclient.ErrHorsLigne) {

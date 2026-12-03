@@ -106,7 +106,7 @@ func (p *Profils) verifierEssai(ctx context.Context) {
 			return
 		}
 	case "hub":
-		if p.connecte.After(debut) {
+		if p.connexions > p.connexionsEssai {
 			p.reussir(ctx)
 			return
 		}
@@ -205,7 +205,7 @@ func (p *Profils) revenir(ctx context.Context, raison string) {
 // sans hub ni profil confirmé, passé delaiPrevu.
 func (p *Profils) verifierPrevu(ctx context.Context) {
 	if p.debut.IsZero() || p.etat.PrevuFait || p.etat.Prevu == "" || p.etat.Actif != "" || p.essai.enCours() ||
-		!p.connecte.IsZero() || p.maintenant().Before(p.debut.Add(delaiPrevu)) {
+		p.connexions > 0 || p.maintenant().Before(p.debut.Add(delaiPrevu)) {
 		return
 	}
 	p.etat.PrevuFait = true

@@ -42,8 +42,9 @@ type Client struct {
 	// erreur est renvoyée au hub, ErrReconnecter ferme la connexion et en
 	// ouvre aussitôt une autre.
 	Gestionnaires map[string]func(agentproto.Message) error
-	// SurConnecte est appelé après la bienvenue du hub, hors de la boucle
-	// de lecture, avec de quoi lui envoyer des messages.
+	// SurConnecte est appelé après la bienvenue du hub, avec de quoi lui
+	// envoyer des messages ; les messages suivants du hub attendent son
+	// retour : ce qu'il note précède tout ce que la connexion apporte.
 	SurConnecte func(envoyer func(agentproto.Message) error)
 	// Retour : connecté par une URL de secours, intervalle entre deux
 	// essais des URL préférées ; 0 : 5 min.
@@ -374,7 +375,7 @@ func (s *session) traiter(m agentproto.Message) error {
 			s.c.logf("connecté au hub : boîtier %d (%s)", b.BoitierID, b.Nom)
 		}
 		if s.c.SurConnecte != nil {
-			go s.c.SurConnecte(s.envoyerMessage)
+			s.c.SurConnecte(s.envoyerMessage)
 		}
 	case agentproto.TReglages:
 		var r agentproto.Reglages

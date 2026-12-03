@@ -48,14 +48,17 @@ type Profils struct {
 
 	maintenant func() time.Time // remplacée en test
 
-	mu       sync.Mutex
-	etat     etatProfils
-	essai    *essai
-	debut    time.Time // démarrage, pour le profil prévu
-	connecte time.Time // dernière connexion au hub
-	ctx      context.Context
-	reveil   chan struct{}
-	sortants []agentproto.Message // envoyés hors du verrou
+	mu    sync.Mutex
+	etat  etatProfils
+	essai *essai
+	debut time.Time // démarrage, pour le profil prévu
+	// connexions compte les connexions au hub ; connexionsEssai, leur
+	// nombre à l'activation de l'essai en cours.
+	connexions      int
+	connexionsEssai int
+	ctx             context.Context
+	reveil          chan struct{}
+	sortants        []agentproto.Message // envoyés hors du verrou
 }
 
 // NouveauxProfils rend les profils enregistrés sous dossier. envoyer
@@ -144,11 +147,12 @@ func (p *Profils) Gerer(m agentproto.Message) error {
 	return fmt.Errorf("message %q", m.Type)
 }
 
-// SurConnecte signale le retour du lien au hub : un profil activé depuis
-// le hub avant cette connexion est confirmé.
+// SurConnecte signale une nouvelle connexion au hub, avant tout message
+// qu'elle apporte : un profil activé depuis le hub avant cette connexion
+// est confirmé.
 func (p *Profils) SurConnecte() {
 	p.mu.Lock()
-	p.connecte = p.maintenant()
+	p.connexions++
 	p.mu.Unlock()
 	select {
 	case p.reveil <- struct{}{}:
@@ -301,6 +305,7 @@ func (p *Profils) activer(ctx context.Context, nom, confirmation string, demande
 		return err
 	}
 	p.essai = e
+	p.connexionsEssai = p.connexions
 	p.changerEtat(agentproto.ProfilEtat{Nom: nom, Etat: "essai", Depuis: e.Debut, Precedent: e.Precedent})
 
 	echec := p.poserSpecs(ctx, specs, false)
