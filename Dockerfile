@@ -19,7 +19,7 @@ COPY --from=build /out/relais-hub /usr/local/bin/relais-hub
 ENV TZ=Europe/Paris
 USER relais
 VOLUME /data
-EXPOSE 8470
+EXPOSE 8470 51820/udp
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD ["relais-hub", "sante"]
 ENTRYPOINT ["relais-hub"]
 CMD ["serve"]

@@ -1,15 +1,18 @@
 services:
   relais-hub:
-    image: ghcr.io/ops-lorva/relais-hub:0.1.0
+    image: ghcr.io/ops-lorva/relais-hub:0.2.0
     container_name: relais-hub
     restart: unless-stopped
     env_file: .env
     volumes:
       - relais_data:/data
-    # Derrière un proxy TLS : décommenter pour le joindre sur la machine.
-    # Le port 8444 (tunnel, réservé) n'est jamais publié.
-    # ports:
-    #   - "127.0.0.1:8470:8470"
+    # Le port 8444 (agents) n'est jamais publié.
+    # Pas de cap_add ni de devices : le tunnel WireGuard tourne dans le processus du hub.
+    ports:
+      # Tunnel des boîtiers (WireGuard). Doit correspondre au port de RELAIS_WG_ENDPOINT.
+      - "51820:51820/udp"
+      # Derrière un proxy TLS installé sur la machine : décommenter pour joindre l'interface web.
+      # - "127.0.0.1:8470:8470"
 
 volumes:
   relais_data:

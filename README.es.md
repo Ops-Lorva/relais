@@ -81,7 +81,14 @@ Procedimiento completo, proxy inverso y actualizaciones: [`INSTALL.md`](INSTALL.
 
 ### Agente (en la caja)
 
-Descargue el binario de la caja en las [Releases](https://github.com/Ops-Lorva/relais/releases) (tag `agent-X.Y.Z`), verifíquelo con `SHA256SUMS`, emparéjelo con un código creado en el hub e instale la unidad systemd de `deploy/`. Paso a paso: [`docs/agent-installation.md`](docs/agent-installation.md) (en francés).
+En la caja, como root, con un código de emparejamiento creado en el hub (Cajas, Añadir):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/main/deploy/install.sh \
+  | sudo sh -s -- --hub https://relais.example.com --code XXXX-XXXX
+```
+
+El script descarga el agente de la última Release `agent-X.Y.Z`, lo verifica con `SHA256SUMS`, crea el usuario `relais` y la unidad systemd, empareja la caja e inicia el servicio. Volver a ejecutarlo actualiza el agente. Opciones e instalación manual: [`docs/agent-installation.md`](docs/agent-installation.md) (en francés).
 
 ## Configuración
 
@@ -135,12 +142,18 @@ make agent   # binarios del agente y SHA256SUMS en bin/
 
 ## Hoja de ruta
 
-Previsto para el próximo hito, aún no disponible:
+Próximamente en la 0.2, aún no disponible:
 
-- Túnel WireGuard entre la caja y el hub
-- Autenticación de dos factores
-- Traducciones de la interfaz (i18n)
-- Ejecución de scripts en la caja, y shell de la caja
+- PIN de técnico personales (uno por usuario, en lugar del PIN único de los ajustes de la caja)
+- Túnel WireGuard entre la caja y el hub, servido por el propio hub
+- Autenticación de dos factores (TOTP, passkeys, códigos de respaldo)
+- Invitaciones por correo y notificaciones (correo, Discord, Slack, JSON firmado)
+- Interfaz en francés, inglés y español
+- Archivos de la biblioteca enviados a una caja y servidos al equipo por TFTP y HTTP
+- Fuentes de scripts y configuraciones (repositorios Git, incluido un catálogo oficial)
+- Copia de seguridad y restauración del hub
+
+Más adelante: ejecución de scripts en la caja y shell de la caja.
 
 ## Licencia
 

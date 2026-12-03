@@ -81,7 +81,14 @@ Full procedure, reverse proxy notes and updates: [`INSTALL.md`](INSTALL.md) (Fre
 
 ### Agent (on the box)
 
-Download the binary for the box from the [Releases](https://github.com/Ops-Lorva/relais/releases) (tag `agent-X.Y.Z`), check it against `SHA256SUMS`, pair it with a code created in the hub, and install the systemd unit from `deploy/`. Step by step: [`docs/agent-installation.md`](docs/agent-installation.md) (French).
+On the box, as root, with a pairing code created in the hub (Boxes, Add):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/main/deploy/install.sh \
+  | sudo sh -s -- --hub https://relais.example.com --code XXXX-XXXX
+```
+
+The script downloads the agent from the latest `agent-X.Y.Z` Release, checks it against `SHA256SUMS`, creates the `relais` user and the systemd unit, pairs the box and starts the service. Run it again to update. Options and manual steps: [`docs/agent-installation.md`](docs/agent-installation.md) (French).
 
 ## Configuration
 
@@ -135,12 +142,18 @@ make agent   # agent binaries and SHA256SUMS in bin/
 
 ## Roadmap
 
-Planned for the next milestone, not available yet:
+Coming in 0.2, not available yet:
 
-- WireGuard tunnel between box and hub
-- Two-factor authentication
-- Interface translations (i18n)
-- Script execution on the box, and a shell on the box
+- Personal technician PINs (one per user, replacing the single PIN of the box settings)
+- WireGuard tunnel between box and hub, served by the hub itself
+- Two-factor authentication (TOTP, passkeys, backup codes)
+- Invitations by e-mail and notifications (e-mail, Discord, Slack, signed JSON)
+- Interface in French, English and Spanish
+- Library files pushed to a box and served to the equipment over TFTP and HTTP
+- Script and configuration sources (Git repositories, including an official catalogue)
+- Hub backup and restore
+
+Later: script execution on the box, and a shell on the box.
 
 ## License
 

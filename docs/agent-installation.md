@@ -7,6 +7,8 @@ curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/main/deploy/instal
 
 Le code se crée dans le hub (Boîtiers → Ajouter) ; valable 24 h, une seule fois. Sans `--hub` ou `--code`, le script les demande au terminal (le code n'est pas affiché à la saisie).
 
+Les binaires et `SHA256SUMS` viennent de la Release GitHub publique `agent-X.Y.Z` : aucun jeton n'est nécessaire.
+
 Boîtiers pris en charge : Debian 13 ou Raspberry Pi OS 13, en arm64 (Pi 4/5, OS 64 bits), armhf (OS 32 bits) ou amd64.
 
 ## Ce que fait le script
@@ -66,6 +68,40 @@ sudo -u relais RELAIS_AGENT_STATE_DIR=/var/lib/relais relais-agent ports
 
 Identité et jeton : `/var/lib/relais/agent.json` (0600). Réglages reçus du hub : `/var/lib/relais/reglages.json` (stockés, pas encore appliqués).
 
+## Agent 0.2 : tunnel WireGuard et mode technicien
+
+Ce qui suit vaut à partir de l'agent `0.2.0`, publié avec le hub 0.2 ; l'agent 0.1 n'en fait rien.
+
+**Module WireGuard.** L'agent monte l'interface `relais0` dans le noyau du boîtier. Le module doit être chargeable (inclus dans Raspberry Pi OS 13 et Debian 13) :
+
+```sh
+sudo modprobe wireguard
+echo wireguard | sudo tee /etc/modules-load.d/relais.conf
+```
+
+**Unité systemd.** L'agent reste l'utilisateur `relais`, non root ; la nouvelle unité lui donne seulement la capacité réseau nécessaire pour configurer `relais0` (`AmbientCapabilities=CAP_NET_ADMIN`). Après une mise à jour manuelle du binaire, reprendre l'unité de `deploy/relais-agent.service` puis `sudo systemctl daemon-reload && sudo systemctl restart relais-agent`.
+
+**Diagnostic du tunnel.** Le tunnel survit à un redémarrage de l'agent :
+
+```sh
+sudo wg show relais0
+```
+
+Un « handshake » récent prouve que le hub répond. Si le tunnel ne monte pas (UDP bloqué, module absent), l'agent joint le hub par l'URL publique de secours et réessaie le tunnel toutes les 5 minutes ; la cause s'affiche dans la fiche du boîtier.
+
+**Mode technicien.** Sur le boîtier, un technicien donne son identifiant puis son PIN personnel (défini dans son profil, sur le hub) :
+
+```sh
+sudo -u relais RELAIS_AGENT_STATE_DIR=/var/lib/relais relais-agent technicien
+```
+
+Le PIN est vérifié sur le boîtier contre sa seule empreinte ; après des échecs répétés, l'identifiant puis le boîtier se bloquent quelques minutes. Les fichiers d'état, dans `/var/lib/relais` (0600) :
+
+| Fichier | Contenu |
+|---|---|
+| `techniciens.json` | techniciens autorisés sur ce site : identifiant, sel et empreinte du PIN (jamais le PIN) ; mis à jour par le hub |
+| `evenements.jsonl` | entrées, sorties et refus du mode technicien, une ligne JSON par événement ; remontés au hub, gardés ici tant que le hub n'est pas joignable |
+
 ## Installation manuelle
 
 Ce que fait le script, pas à pas.
@@ -102,7 +138,16 @@ sudo -u relais RELAIS_AGENT_STATE_DIR=/var/lib/relais relais-agent appairer --hu
 
 Option : `--nom-hote <nom>` (par défaut le nom d'hôte du système).
 
-### 4. Service
+### 4. Module WireGuard
+
+À partir de l'agent 0.2 :
+
+```sh
+sudo modprobe wireguard
+echo wireguard | sudo tee /etc/modules-load.d/relais.conf
+```
+
+### 5. Service
 
 ```sh
 sudo install -m 0644 deploy/relais-agent.service /etc/systemd/system/relais-agent.service
@@ -111,7 +156,7 @@ sudo systemctl enable --now relais-agent
 journalctl -u relais-agent -f
 ```
 
-Tant que `/var/lib/relais/agent.json` n'existe pas, l'unité ne démarre pas (`ConditionPathExists`). Après un appairage fait à la main : `sudo systemctl restart relais-agent`.
+Depuis l'agent 0.2, l'unité porte `AmbientCapabilities=CAP_NET_ADMIN` (tunnel). Tant que `/var/lib/relais/agent.json` n'existe pas, l'unité ne démarre pas (`ConditionPathExists`). Après un appairage fait à la main : `sudo systemctl restart relais-agent`.
 
 ## Tester le script
 

@@ -81,7 +81,14 @@ Procédure complète, proxy inverse et mises à jour : [`INSTALL.md`](INSTALL.md
 
 ### Agent (sur le boîtier)
 
-Télécharger le binaire du boîtier dans les [Releases](https://github.com/Ops-Lorva/relais/releases) (tag `agent-X.Y.Z`), le vérifier avec `SHA256SUMS`, l'appairer avec un code créé dans le hub et installer l'unité systemd de `deploy/`. Pas à pas : [`docs/agent-installation.md`](docs/agent-installation.md).
+Sur le boîtier, en root, avec un code d'appairage créé dans le hub (Boîtiers, Ajouter) :
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/main/deploy/install.sh \
+  | sudo sh -s -- --hub https://relais.example.com --code XXXX-XXXX
+```
+
+Le script télécharge l'agent de la dernière Release `agent-X.Y.Z`, le vérifie avec `SHA256SUMS`, crée l'utilisateur `relais` et l'unité systemd, appaire le boîtier et démarre le service. Le relancer met l'agent à jour. Options et installation manuelle : [`docs/agent-installation.md`](docs/agent-installation.md).
 
 ## Configuration
 
@@ -135,12 +142,18 @@ make agent   # binaires de l'agent et SHA256SUMS dans bin/
 
 ## Feuille de route
 
-Prévu pour le prochain jalon, pas encore disponible :
+À venir dans la 0.2, pas encore disponible :
 
-- Tunnel WireGuard entre boîtier et hub
-- Double authentification
-- Traductions de l'interface (i18n)
-- Exécution de scripts sur le boîtier, et shell du boîtier
+- PIN technicien personnels (un par utilisateur, à la place du PIN unique des réglages du boîtier)
+- Tunnel WireGuard entre boîtier et hub, servi par le hub lui-même
+- Double authentification (TOTP, passkeys, codes de secours)
+- Invitations par e-mail et notifications (e-mail, Discord, Slack, JSON signé)
+- Interface en français, anglais et espagnol
+- Fichiers de la bibliothèque envoyés sur un boîtier et servis à l'équipement en TFTP et HTTP
+- Sources de scripts et de configurations (dépôts Git, dont un catalogue officiel)
+- Sauvegarde et restauration du hub
+
+Plus tard : exécution de scripts sur le boîtier, et shell du boîtier.
 
 ## Licence
 

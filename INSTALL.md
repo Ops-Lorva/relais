@@ -2,16 +2,16 @@
 
 ## Prérequis
 
-Docker et Docker Compose v2, et un nom de domaine servi en HTTPS par un proxy (Traefik, Caddy, nginx…) qui joindra le port 8470 du conteneur.
+Docker et Docker Compose v2, et un nom de domaine servi en HTTPS par un proxy (Traefik, Caddy, nginx…) qui joindra le port 8470 du conteneur. Le hub n'a besoin d'aucune capacité ni d'aucun module noyau sur l'hôte : le tunnel WireGuard tourne dans son processus. Il faut seulement pouvoir ouvrir **un port UDP** (51820 par défaut) sur le pare-feu.
 
 ## 1. Fichiers
 
-Dans un dossier dédié (`relais/`), placer `docker-compose.yml` et `.env.example` de la version voulue (ici le tag `hub-0.1.1`) :
+Dans un dossier dédié (`relais/`), placer `docker-compose.yml` et `.env.example` de la version voulue (ici le tag `hub-0.2.0`) :
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.1.1/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.1.1/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.2.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.2.0/.env.example
 ```
 
 ## 2. Configuration
@@ -22,9 +22,21 @@ chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 ```
 
-Sans `openssl`, remplacer `$(openssl rand -base64 32)` par `$(docker run --rm ghcr.io/ops-lorva/relais-hub:0.1.1 relais-hub genkey)`.
+Sans `openssl`, remplacer `$(openssl rand -base64 32)` par `$(docker run --rm ghcr.io/ops-lorva/relais-hub:0.2.0 relais-hub genkey)`.
 
-Éditer `.env` : renseigner `RELAIS_AGENT_URL` avec l'adresse publique du hub, par exemple `https://relais.example.com/agent/v1`.
+Éditer `.env` :
+
+- `RELAIS_PUBLIC_URL` : adresse publique du hub, par exemple `https://relais.example.com` ;
+- `RELAIS_WG_ENDPOINT` : `hôte:port` UDP par lequel les boîtiers joignent le tunnel, par exemple `relais.example.com:51820`. Ce nom DNS **ne doit pas** passer par un proxy HTTP ni par un CDN : un enregistrement DNS direct vers l'IP publique du hub ;
+- `RELAIS_AGENT_URL` : URL de **secours** des boîtiers, utilisée quand le tunnel ne monte pas, par exemple `https://relais.example.com/agent/v1`.
+
+Pour que l'assistant propose un réseau de tunnel qui ne chevauche pas ceux de l'hôte, écrire ces réseaux dans `.env` (`python3` suffit, y compris pour un /16) :
+
+```sh
+echo "RELAIS_HOST_NETWORKS=$(ip -4 -o addr show scope global | awk '{print $4}' | python3 -c 'import sys,ipaddress;print(",".join(str(ipaddress.ip_interface(l.strip()).network) for l in sys.stdin if l.strip()))')" >> .env
+```
+
+`RELAIS_WEBAUTHN_RP_ID` (identifiant des passkeys) vaut par défaut l'hôte de `RELAIS_PUBLIC_URL` ; `RELAIS_WG_PORT` (port d'écoute dans le conteneur, 51820) ne se change qu'avec le port publié de `docker-compose.yml`.
 
 **Sauvegarder la clé maîtresse hors du serveur** (coffre de mots de passe). Sans elle, la bibliothèque, les enregistrements, les archives de scripts et les secrets des réglages ne se relisent plus.
 
@@ -32,9 +44,11 @@ Variante secret Docker : mettre la clé dans un fichier, monter ce fichier en se
 
 ## 3. Image
 
-L'image `ghcr.io/ops-lorva/relais-hub` est publique : aucune connexion au registre n'est nécessaire. Sa version suit les tags `hub-X.Y.Z` du dépôt (`hub-0.1.1` → `ghcr.io/ops-lorva/relais-hub:0.1.1`).
+L'image `ghcr.io/ops-lorva/relais-hub` est publique : aucune connexion au registre n'est nécessaire. Sa version suit les tags `hub-X.Y.Z` du dépôt (`hub-0.2.0` → `ghcr.io/ops-lorva/relais-hub:0.2.0`).
 
 ## 4. Démarrage
+
+Ouvrir le port UDP du tunnel (`51820/udp`, ou celui de `RELAIS_WG_ENDPOINT`) sur le pare-feu et sur le routeur devant l'hôte.
 
 ```sh
 docker compose up -d
@@ -46,7 +60,7 @@ Le jeton change à chaque redémarrage tant qu'aucun administrateur n'existe : p
 
 ## 5. Proxy
 
-Le proxy doit joindre le service sur le port 8470 (décommenter `ports:` dans `docker-compose.yml` pour un proxy installé sur la machine, ou mettre le proxy sur le même réseau Docker). Le port 8444 reste interne.
+Le proxy doit joindre le service sur le port 8470 (décommenter `ports:` dans `docker-compose.yml` pour un proxy installé sur la machine, ou mettre le proxy sur le même réseau Docker). Le port 8444 reste interne. Le tunnel WireGuard (UDP) ne passe pas par le proxy : il est publié directement par le compose.
 
 **Proxies de confiance.** Le hub limite les essais de connexion (`/login`, `/setup`) et d'appairage (`/api/v1/pairing`) par adresse cliente (par /64 en IPv6). Derrière un proxy, toutes les requêtes arrivent de l'adresse du proxy : sans réglage, un seul client bloquerait la connexion pour tout le monde. Renseigner dans `.env` le ou les réseaux du proxy, en CIDR, séparés par des virgules :
 
@@ -58,13 +72,28 @@ RELAIS_TRUSTED_PROXIES=172.18.0.0/16
 
 Si un proxy authentifiant (Authelia…) protège le hub, laisser passer **sans lui** `/api/v1/pairing` et `/agent/v1` : les boîtiers les appellent sans navigateur et s'authentifient eux-mêmes (code d'appairage, jeton d'agent).
 
-## 6. Premier administrateur
+## 6. Assistant d'installation
 
-Ouvrir `https://relais.example.com/setup`, saisir le jeton du point 4, l'adresse e-mail et un mot de passe de 12 caractères au moins.
+Ouvrir `https://relais.example.com/setup`, saisir le jeton du point 4, puis suivre les étapes :
+
+1. compte administrateur : adresse e-mail et mot de passe de 12 caractères au moins ;
+2. double authentification : inscrire une application TOTP ou une passkey, et conserver les codes de secours ;
+3. réseau du tunnel : accepter le réseau proposé ou en choisir un autre ;
+4. Wi-Fi de gestion des boîtiers.
 
 ## 7. Rattacher un boîtier
 
 Dans le hub : Boîtiers, Ajouter, puis suivre `docs/agent-installation.md`.
+
+## Double authentification perdue
+
+Un administrateur peut réinitialiser la double authentification d'un utilisateur depuis le hub. Si c'est l'unique administrateur qui a perdu ses facteurs et ses codes de secours :
+
+```sh
+docker compose exec relais-hub relais-hub reset-2fa <email>
+```
+
+Au prochain accès, le compte doit inscrire un nouveau facteur.
 
 ## Mise à jour
 
@@ -75,3 +104,11 @@ docker compose up -d
 ```
 
 La clé maîtresse et le volume `relais_data` ne changent pas.
+
+## Mise à jour depuis 0.1
+
+1. Ajouter à `.env` `RELAIS_PUBLIC_URL` et `RELAIS_WG_ENDPOINT` (point 2), et `RELAIS_HOST_NETWORKS` si on veut la détection des chevauchements. `RELAIS_AGENT_URL` devient l'URL de secours : la laisser telle quelle.
+2. Récupérer le `docker-compose.yml` du tag `hub-0.2.0` (il publie le port UDP 51820) et ouvrir ce port sur le pare-feu.
+3. `docker compose up -d`. Les données migrent seules ; le PIN technicien unique des réglages disparaît au profit d'un PIN par utilisateur.
+4. Se reconnecter : tout compte existant doit inscrire un second facteur avant d'accéder au hub.
+5. Dans le hub, ouvrir les réglages réseau pour choisir le réseau du tunnel, puis mettre à jour les agents (`docs/agent-installation.md`) : les boîtiers déjà appairés reçoivent leur configuration WireGuard à leur prochaine connexion.
