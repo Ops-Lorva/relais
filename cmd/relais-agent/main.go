@@ -335,7 +335,10 @@ func servir(dossier string) error {
 		Changements: changements,
 		Fournisseur: f,
 		SurReglages: func(r agentproto.Reglages) error { return agent.StockerReglages(dossier, r) },
-		SurConnecte: func(envoyer func(agentproto.Message) error) { viderFile(file, envoyer) },
+		SurConnecte: func(envoyer func(agentproto.Message) error) {
+			tun.Reacquitter(envoyer)
+			viderFile(file, envoyer)
+		},
 	}
 	c.Gestionnaires = map[string]func(agentproto.Message) error{
 		agentproto.TTunnel:      func(m agentproto.Message) error { return tun.Gerer(m, c.Envoyer) },

@@ -26,13 +26,19 @@ type lienFaux struct {
 	configs []ConfigInterface
 	err     error
 	etat    agentproto.EtatTunnel
+	// apres est appelé après chaque configuration (coupure simulée).
+	apres func()
 }
 
 func (l *lienFaux) Configurer(cfg ConfigInterface) error {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	l.configs = append(l.configs, cfg)
-	return l.err
+	err, apres := l.err, l.apres
+	l.mu.Unlock()
+	if apres != nil {
+		apres()
+	}
+	return err
 }
 
 func (l *lienFaux) Etat() (agentproto.EtatTunnel, error) {
@@ -300,6 +306,49 @@ func TestRenumerotationAgent(t *testing.T) {
 	}
 	if lu := lireAgentJSON(t, dossier); lu.Tunnel.IP != "10.88.0.2" || lu.Tunnel.URLAgent != nouveau.url() {
 		t.Fatalf("agent.json : %+v", lu.Tunnel)
+	}
+}
+
+// TestAccuseTunnelApresCoupure : la nouvelle adresse coupe la connexion
+// avant que tunnel.ok parte ; l'accusé est renvoyé à la connexion
+// suivante, après la bienvenue.
+func TestAccuseTunnelApresCoupure(t *testing.T) {
+	ancien, nouveau := nouveauHubTest(t), nouveauHubTest(t)
+	dossier := t.TempDir()
+	lien := &lienFaux{}
+	e := &agentclient.EtatLocal{BoitierID: 4, Jeton: "j", CleWGPrivee: "k"}
+	tun := NouveauTunnel(dossier, lien, e)
+	if err := tun.Appliquer(messageTunnel("10.77.0.2", "10.77.0.0/24", ancien.url(), 1)); err != nil {
+		t.Fatal(err)
+	}
+	c := &agentclient.Client{
+		Jeton:       "j",
+		URLs:        tun.URLs,
+		Bonjour:     func() agentproto.Bonjour { return agentproto.Bonjour{VersionProto: agentproto.VersionProto} },
+		Etat:        func() agentproto.Etat { return agentproto.Etat{} },
+		SurConnecte: tun.Reacquitter,
+	}
+	c.Gestionnaires = map[string]func(agentproto.Message) error{
+		agentproto.TTunnel: func(m agentproto.Message) error { return tun.Gerer(m, c.Envoyer) },
+	}
+	ctx, annuler := context.WithCancel(context.Background())
+	fini := make(chan struct{})
+	go func() { c.Executer(ctx); close(fini) }()
+	t.Cleanup(func() { annuler(); <-fini })
+
+	ws := ancien.connexion(t)
+	lireJusqua(t, ws, agentproto.TBonjour)
+	lien.mu.Lock()
+	lien.apres = func() { ws.CloseNow() }
+	lien.mu.Unlock()
+	ecrire(t, ws, agentproto.TTunnel, messageTunnel("10.88.0.2", "10.88.0.0/24", nouveau.url(), 2))
+
+	ws2 := nouveau.connexion(t)
+	lireJusqua(t, ws2, agentproto.TBonjour)
+	ecrire(t, ws2, agentproto.TBienvenue, agentproto.Bienvenue{BoitierID: 4, Nom: "Relais-04"})
+	var ok agentproto.TunnelOK
+	if err := lireJusqua(t, ws2, agentproto.TTunnelOK).Lire(&ok); err != nil || ok.Version != 2 || ok.IP != "10.88.0.2" {
+		t.Fatalf("tunnel.ok : %+v %v", ok, err)
 	}
 }
 

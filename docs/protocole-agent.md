@@ -216,7 +216,7 @@ Le champ `pin_technicien` a disparu : chaque technicien a son PIN (message `tech
 }
 ```
 
-Le boîtier configure son interface WireGuard, répond `tunnel.ok` (`{ "version": 3, "ip": "10.77.0.4" }`), puis se reconnecte par `url_agent`. Pendant une renumérotation, la connexion qui arrive de la nouvelle adresse valide la bascule. Si le tunnel ne monte pas, le boîtier se connecte par `url_secours` et réessaie le tunnel toutes les 5 min ; `etat.tunnel.cause` en donne la raison.
+Le boîtier configure son interface WireGuard, répond `tunnel.ok` (`{ "version": 3, "ip": "10.77.0.4" }`), puis se reconnecte par `url_agent`. Changer d'adresse coupe la connexion : l'accusé peut se perdre. Le boîtier le renvoie donc une fois sur la connexion suivante, après `bienvenue` ; le hub ignore un accusé de version déjà notée. Pendant une renumérotation, la connexion qui arrive de la nouvelle adresse valide la bascule. Si le tunnel ne monte pas, le boîtier se connecte par `url_secours` et réessaie le tunnel toutes les 5 min ; `etat.tunnel.cause` en donne la raison.
 
 ## 7. Techniciens
 

@@ -78,6 +78,10 @@ type Tunnel struct {
 	pose        bool   // dernière configuration posée sans erreur
 	cause       string // "" | CauseUDPBloque | CauseNoyau | CauseConfig
 	configureLe time.Time
+	// aAcquitter est le dernier accusé tunnel.ok, renvoyé à la connexion
+	// suivante : la nouvelle adresse peut couper la connexion avant qu'il
+	// parte.
+	aAcquitter *agentproto.TunnelOK
 }
 
 // NouveauTunnel rend le tunnel décrit par e.Tunnel, sans rien configurer :
@@ -173,6 +177,8 @@ func (t *Tunnel) configurer(cfg ConfigInterface) error {
 
 // Gerer traite le message tunnel du hub : applique la configuration,
 // l'acquitte par envoyer et demande la reconnexion par la nouvelle URL.
+// Appliquer une nouvelle adresse coupe la connexion : l'accusé peut se
+// perdre, il est donc renvoyé à la connexion suivante (Reacquitter).
 func (t *Tunnel) Gerer(m agentproto.Message, envoyer func(agentproto.Message) error) error {
 	var tm agentproto.Tunnel
 	if err := m.Lire(&tm); err != nil {
@@ -181,14 +187,34 @@ func (t *Tunnel) Gerer(m agentproto.Message, envoyer func(agentproto.Message) er
 	if err := t.Appliquer(tm); err != nil {
 		return err
 	}
-	ok, err := agentproto.Nouveau(agentproto.TTunnelOK, agentproto.TunnelOK{Version: tm.Version, IP: tm.IP})
-	if err != nil {
-		return err
-	}
-	if err := envoyer(ok); err != nil {
-		return err
+	t.mu.Lock()
+	t.aAcquitter = &agentproto.TunnelOK{Version: tm.Version, IP: tm.IP}
+	t.mu.Unlock()
+	if ok, err := agentproto.Nouveau(agentproto.TTunnelOK, agentproto.TunnelOK{Version: tm.Version, IP: tm.IP}); err == nil {
+		envoyer(ok)
 	}
 	return agentclient.ErrReconnecter
+}
+
+// Reacquitter renvoie, à la connexion qui suit une configuration, son
+// accusé tunnel.ok ; à brancher sur agentclient.Client.SurConnecte. Le
+// hub ignore un accusé déjà reçu.
+func (t *Tunnel) Reacquitter(envoyer func(agentproto.Message) error) {
+	t.mu.Lock()
+	a := t.aAcquitter
+	t.mu.Unlock()
+	if a == nil {
+		return
+	}
+	m, err := agentproto.Nouveau(agentproto.TTunnelOK, *a)
+	if err != nil || envoyer(m) != nil {
+		return
+	}
+	t.mu.Lock()
+	if t.aAcquitter == a {
+		t.aAcquitter = nil
+	}
+	t.mu.Unlock()
 }
 
 // URLs rend les URL du hub dans l'ordre d'essai : celle du tunnel s'il est
