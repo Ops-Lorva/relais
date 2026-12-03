@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
@@ -24,6 +26,10 @@ type connexion struct {
 	ws        *websocket.Conn
 	boitierID int64
 	nom       string
+	adresse   netip.Addr // IP source de la connexion
+
+	// retiree est posé par Passerelle.Fermer, sous p.mu.
+	retiree bool
 
 	ctx     context.Context
 	annuler context.CancelFunc
@@ -65,8 +71,12 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	ws.SetReadLimit(tailleMaxMessage)
 	ctx, annuler := context.WithCancel(r.Context())
+	var adresse netip.Addr
+	if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
+		adresse = ap.Addr().Unmap()
+	}
 	c := &connexion{
-		p: p, ws: ws, boitierID: id, nom: nom,
+		p: p, ws: ws, boitierID: id, nom: nom, adresse: adresse,
 		ctx: ctx, annuler: annuler,
 		flux: map[uint32]*flux{},
 	}
@@ -106,6 +116,7 @@ func (c *connexion) executer() {
 	if err := journal.Ecrire(c.ctx, p.d.DB, nil, c.nom, &c.boitierID, "Boîtier connecté", bonjour.VersionAgent); err != nil {
 		log.Printf("passerelle: journal : %v", err)
 	}
+	p.publier(evenements.BoitierEnLigne, c.boitierID, c.nom)
 	// Hors de la boucle de lecture : un crochet peut ouvrir un flux, dont la
 	// réponse doit être lue.
 	go func() {
@@ -199,8 +210,18 @@ func (c *connexion) recevoir(m agentproto.Message) {
 		var e agentproto.Erreur
 		m.Lire(&e)
 		log.Printf("passerelle: erreur signalée par %s (%.64s) : %.256s", c.nom, e.Ref, e.Message)
+	default:
+		// Les autres types vont aux crochets SurMessage, hors de la boucle
+		// de lecture ; sans crochet, ils sont ignorés : un agent plus récent
+		// reste accepté.
+		if crochets := p.crochetsMessage(m.Type); len(crochets) > 0 {
+			go func() {
+				for _, f := range crochets {
+					f(c.boitierID, m)
+				}
+			}()
+		}
 	}
-	// Types inconnus ignorés : un agent plus récent reste accepté.
 }
 
 func (c *connexion) recevoirTrame(b []byte) {
@@ -270,6 +291,7 @@ func (c *connexion) fin() {
 	if err := journal.Ecrire(ctx, c.p.d.DB, nil, c.nom, &c.boitierID, "Boîtier déconnecté", ""); err != nil {
 		log.Printf("passerelle: journal : %v", err)
 	}
+	c.p.publier(evenements.BoitierHorsLigne, c.boitierID, c.nom)
 }
 
 func (c *connexion) envoyer(m agentproto.Message) error {

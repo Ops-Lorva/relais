@@ -19,6 +19,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
@@ -767,5 +768,119 @@ func TestCrochetPeutOuvrirUnFlux(t *testing.T) {
 		}
 	case <-time.After(echeance(t)):
 		t.Fatalf("crochet bloqué (boîtier %d)", id)
+	}
+}
+
+func TestSurMessage(t *testing.T) {
+	h := hubAgents(t)
+	id, jeton := h.boitier(t, "Relais-06")
+	type recu struct {
+		id int64
+		m  agentproto.Message
+	}
+	recus := make(chan recu, 4)
+	h.p.SurMessage(agentproto.TTunnelOK, func(b int64, m agentproto.Message) { recus <- recu{b, m} })
+	h.p.SurMessage(agentproto.TReglagesOK, func(b int64, m agentproto.Message) { recus <- recu{b, m} })
+	a := h.connecter(t, jeton)
+	a.saluer()
+	a.envoyer(agentproto.TReglagesOK, agentproto.ReglagesOK{Version: 2}) // traité par la passerelle
+	a.envoyer(agentproto.TTunnelOK, agentproto.TunnelOK{Version: 3, IP: "10.77.0.4"})
+	select {
+	case r := <-recus:
+		var ok agentproto.TunnelOK
+		if r.id != id || r.m.Type != agentproto.TTunnelOK || r.m.Lire(&ok) != nil || ok.IP != "10.77.0.4" {
+			t.Fatalf("reçu %+v", r)
+		}
+	case <-time.After(echeance(t)):
+		t.Fatal("crochet non appelé")
+	}
+	select {
+	case r := <-recus:
+		t.Fatalf("crochet appelé pour un type traité : %+v", r)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+func TestSurMessageNeBloquePasLaLecture(t *testing.T) {
+	h := hubAgents(t)
+	id, jeton := h.boitier(t, "Relais-06")
+	bloque := make(chan struct{})
+	defer close(bloque)
+	h.p.SurMessage(agentproto.TTechnicien, func(int64, agentproto.Message) { <-bloque })
+	a := h.connecter(t, jeton)
+	a.saluer()
+	a.envoyer(agentproto.TTechnicien, agentproto.ModeTechnicien{Identifiant: "jdupont", Action: "entree"})
+	a.envoyer(agentproto.TReglagesOK, agentproto.ReglagesOK{Version: 4})
+	sousPeu(t, "reglages.ok traité malgré un crochet bloqué", func() bool {
+		var v int64
+		h.d.DB.QueryRow(`SELECT reglages_version FROM boitiers WHERE id = ?`, id).Scan(&v)
+		return v == 4
+	})
+}
+
+func TestFermer(t *testing.T) {
+	h := hubAgents(t)
+	id, jeton := h.boitier(t, "Relais-06")
+	a := h.connecter(t, jeton)
+	a.saluer()
+	if ip := h.p.Adresse(id); !ip.IsLoopback() {
+		t.Fatalf("adresse %v, boucle locale attendue", ip)
+	}
+	h.p.Fermer(id, "boîtier révoqué")
+	if h.p.EnLigne(id) {
+		t.Fatal("encore en ligne après Fermer")
+	}
+	if ip := h.p.Adresse(id); ip.IsValid() {
+		t.Fatalf("adresse %v après Fermer", ip)
+	}
+	for {
+		if _, _, err := a.lire(); err != nil {
+			if websocket.CloseStatus(err) == -1 {
+				t.Fatalf("connexion coupée sans fermeture propre : %v", err)
+			}
+			break
+		}
+	}
+	sousPeu(t, "« Boîtier déconnecté » au journal", func() bool {
+		var n int
+		h.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'Boîtier déconnecté' AND boitier_id = ?`, id).Scan(&n)
+		return n == 1
+	})
+	h.p.Fermer(id, "deux fois") // sans effet
+}
+
+func TestEvenementsConnexion(t *testing.T) {
+	h := hubAgents(t)
+	id, jeton := h.boitier(t, "Relais-06")
+	recus := make(chan evenements.Evenement, 16)
+	h.d.Evenements.Abonner(func(e evenements.Evenement) { recus <- e })
+	attendre := func(ty evenements.Type) evenements.Evenement {
+		t.Helper()
+		select {
+		case e := <-recus:
+			if e.Type != ty || e.BoitierID == nil || *e.BoitierID != id {
+				t.Fatalf("reçu %+v, attendu %s", e, ty)
+			}
+			return e
+		case <-time.After(echeance(t)):
+			t.Fatalf("%s non publié", ty)
+		}
+		return evenements.Evenement{}
+	}
+	premier := h.connecter(t, jeton)
+	premier.saluer()
+	if e := attendre(evenements.BoitierEnLigne); e.Detail["nom"] != "Relais-06" {
+		t.Errorf("détail %v", e.Detail)
+	}
+	// Connexion remplacée : en ligne de nouveau, jamais hors ligne.
+	second := h.connecter(t, jeton)
+	second.saluer()
+	attendre(evenements.BoitierEnLigne)
+	second.c.Close(websocket.StatusNormalClosure, "")
+	attendre(evenements.BoitierHorsLigne)
+	select {
+	case e := <-recus:
+		t.Fatalf("événement en trop : %+v", e)
+	case <-time.After(50 * time.Millisecond):
 	}
 }

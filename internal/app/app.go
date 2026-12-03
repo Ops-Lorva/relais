@@ -9,6 +9,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
 // Version est remplacée à la compilation par -ldflags "-X …/internal/app.Version=…".
@@ -48,6 +49,10 @@ type Deps struct {
 	Cles   *chiffrement.Trousseau
 	Agents Agents
 	Cfg    Config
+	// Evenements reçoit les faits publiés par les paquets ; nil accepté.
+	Evenements *evenements.Bus
+	// Tunnel est le serveur WireGuard du hub.
+	Tunnel Tunnel
 }
 
 // Agents est l'accès aux boîtiers connectés, fourni par la passerelle.
@@ -65,6 +70,29 @@ type Agents interface {
 	// SurConnexion enregistre un crochet appelé à chaque boîtier qui se
 	// connecte (après son bonjour).
 	SurConnexion(f func(boitierID int64))
+	// SurMessage enregistre un crochet appelé pour chaque message de type t
+	// que la passerelle ne traite pas elle-même, hors de la boucle de lecture.
+	SurMessage(t string, f func(boitierID int64, m agentproto.Message))
+	// Fermer ferme la connexion du boîtier (révocation) ; sans effet s'il
+	// est hors ligne.
+	Fermer(boitierID int64, raison string)
+	// Adresse rend l'IP source de la connexion courante du boîtier, la
+	// valeur zéro s'il est hors ligne.
+	Adresse(boitierID int64) netip.Addr
+}
+
+// Tunnel est le serveur WireGuard du hub, vu des paquets de fonctionnalité.
+type Tunnel interface {
+	// Actif dit si le tunnel est configuré et démarré.
+	Actif() bool
+	// AttribuerIP réserve une adresse libre du réseau du tunnel, dans tx.
+	AttribuerIP(ctx context.Context, tx *sql.Tx) (netip.Addr, error)
+	// AjouterPair déclare la clé publique WireGuard du boîtier et son IP.
+	AjouterPair(ctx context.Context, boitierID int64, cle string, ip netip.Addr) error
+	// RetirerPair retire le pair du boîtier.
+	RetirerPair(ctx context.Context, boitierID int64) error
+	// ConfigBoitier rend la configuration de tunnel à remettre au boîtier.
+	ConfigBoitier(ctx context.Context, boitierID int64) (agentproto.Tunnel, error)
 }
 
 // Utilisateur est l'utilisateur connecté, placé dans le contexte de la requête.

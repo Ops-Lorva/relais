@@ -20,7 +20,7 @@ import (
 
 var (
 	bruno = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: true}
-	marc     = &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Sites: []int64{1}}
+	marc  = &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Sites: []int64{1}}
 )
 
 const castOrigine = `{"version":2,"width":80,"height":24,"timestamp":1764600000,"title":"Relais-01 · Console 1"}

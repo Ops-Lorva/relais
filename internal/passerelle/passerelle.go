@@ -7,11 +7,16 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/transferts"
 )
 
 const (
@@ -46,6 +51,7 @@ type Passerelle struct {
 	mu         sync.Mutex
 	connexions map[int64]*connexion
 	crochets   []func(boitierID int64)
+	messages   map[string][]func(boitierID int64, m agentproto.Message)
 }
 
 var _ app.Agents = (*Passerelle)(nil)
@@ -61,6 +67,7 @@ func New(d *app.Deps) *Passerelle {
 		delaiEcriture:   10 * time.Second,
 		intervallePing:  20 * time.Second,
 		connexions:      map[int64]*connexion{},
+		messages:        map[string][]func(int64, agentproto.Message){},
 	}
 }
 
@@ -69,9 +76,14 @@ func (p *Passerelle) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/pairing", p.appairage)
 }
 
-// HandlerAgents sert GET /agent/v1, sur le port des agents.
+// HandlerAgents sert tout /agent/v1 : la connexion WebSocket des boîtiers
+// et le téléchargement des fichiers préparés. Chaque route authentifie le
+// boîtier par son jeton.
 func (p *Passerelle) HandlerAgents() http.Handler {
-	return http.HandlerFunc(p.servirAgent)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/agent/v1", p.servirAgent)
+	mux.Handle("GET /agent/v1/files/{id}", transferts.Handler(p.d))
+	return mux
 }
 
 func (p *Passerelle) connexion(boitierID int64) *connexion {
@@ -130,6 +142,47 @@ func (p *Passerelle) SurConnexion(f func(boitierID int64)) {
 	p.crochets = append(p.crochets, f)
 }
 
+func (p *Passerelle) SurMessage(t string, f func(boitierID int64, m agentproto.Message)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.messages[t] = append(p.messages[t], f)
+}
+
+func (p *Passerelle) crochetsMessage(t string) []func(int64, agentproto.Message) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]func(int64, agentproto.Message){}, p.messages[t]...)
+}
+
+// Fermer retire tout de suite la connexion du boîtier, puis la ferme avec
+// la raison donnée. Le boîtier est hors ligne dès le retour.
+func (p *Passerelle) Fermer(boitierID int64, raison string) {
+	p.mu.Lock()
+	c := p.connexions[boitierID]
+	if c != nil {
+		delete(p.connexions, boitierID)
+		c.retiree = true
+	}
+	p.mu.Unlock()
+	if c != nil {
+		go c.ws.Close(websocket.StatusNormalClosure, raison)
+	}
+}
+
+func (p *Passerelle) Adresse(boitierID int64) netip.Addr {
+	if c := p.connexion(boitierID); c != nil {
+		return c.adresse
+	}
+	return netip.Addr{}
+}
+
+// publier publie un événement du boîtier sur le bus.
+func (p *Passerelle) publier(t evenements.Type, boitierID int64, nom string) {
+	p.d.Evenements.Publier(evenements.Evenement{
+		Type: t, Quand: p.maintenant(), BoitierID: &boitierID, Detail: map[string]string{"nom": nom},
+	})
+}
+
 // OuvrirFlux ouvre un flux sur le boîtier et attend sa réponse. Le canal
 // demandé est ignoré : la passerelle l'attribue.
 func (p *Passerelle) OuvrirFlux(ctx context.Context, boitierID int64, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
@@ -149,10 +202,15 @@ func (p *Passerelle) inscrire(c *connexion) (ancienne *connexion, crochets []fun
 	return ancienne, append([]func(int64){}, p.crochets...)
 }
 
-// desinscrire retire c si elle est encore la connexion du boîtier.
+// desinscrire retire c si elle est encore la connexion du boîtier, ou si
+// Fermer l'a déjà retirée : dans les deux cas, c'est une vraie déconnexion.
 func (p *Passerelle) desinscrire(c *connexion) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if c.retiree {
+		c.retiree = false
+		return true
+	}
 	if p.connexions[c.boitierID] != c {
 		return false
 	}

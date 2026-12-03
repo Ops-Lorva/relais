@@ -18,6 +18,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
@@ -315,5 +316,30 @@ func TestLimiteAppairageDerriereProxy(t *testing.T) {
 	}
 	if c := appairerDepuis(h, "203.0.113.2:5000", "198.51.100.8"); c != http.StatusForbidden {
 		t.Fatalf("second client bloqué par le premier : %d", c)
+	}
+}
+
+func TestEvenementAppaire(t *testing.T) {
+	d, srv := hubAppairage(t)
+	recus := make(chan evenements.Evenement, 4)
+	d.Evenements.Abonner(func(e evenements.Evenement) { recus <- e })
+	code, corps := appairer(t, srv, "K7Q4-9MZT")
+	if code != http.StatusOK {
+		t.Fatalf("code %d : %s", code, corps)
+	}
+	var r agentproto.ReponseAppairage
+	if err := json.Unmarshal(corps, &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.URLSecours != d.Cfg.URLAgent {
+		t.Errorf("url_secours %q", r.URLSecours)
+	}
+	select {
+	case e := <-recus:
+		if e.Type != evenements.BoitierAppaire || e.BoitierID == nil || *e.BoitierID != r.BoitierID || e.Detail["nom"] != "Relais-06" {
+			t.Fatalf("événement %+v", e)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("boitier.appaire non publié")
 	}
 }

@@ -18,6 +18,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
@@ -148,6 +149,7 @@ func (p *Passerelle) appairer(ctx context.Context, dem agentproto.DemandeAppaira
 	if err := journal.Ecrire(ctx, p.d.DB, nil, nom, &id, "Boîtier appairé", detail); err != nil {
 		log.Printf("passerelle: journal : %v", err)
 	}
+	p.publier(evenements.BoitierAppaire, id, nom)
 
 	return agentproto.ReponseAppairage{
 		BoitierID:    id,
@@ -156,6 +158,7 @@ func (p *Passerelle) appairer(ctx context.Context, dem agentproto.DemandeAppaira
 		IPTunnel:     ip.String(),
 		ReseauTunnel: reseau.String(),
 		URLAgent:     p.d.Cfg.URLAgent,
+		URLSecours:   p.d.Cfg.URLAgent,
 		WireGuard:    nil,
 	}, nil
 }

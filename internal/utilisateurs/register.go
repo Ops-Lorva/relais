@@ -28,6 +28,9 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /profile/keys", func(w http.ResponseWriter, r *http.Request) { ajouterCle(w, r, d) })
 	mux.HandleFunc("POST /profile/keys/{id}/remove", func(w http.ResponseWriter, r *http.Request) { retirerCle(w, r, d) })
 	mux.HandleFunc("POST /profile/password", func(w http.ResponseWriter, r *http.Request) { changerMotDePasse(w, r, d) })
+	mux.HandleFunc("POST /profile/pin", func(w http.ResponseWriter, r *http.Request) { tirerPIN(w, r, d) })
+	mux.HandleFunc("POST /profile/pin/choose", func(w http.ResponseWriter, r *http.Request) { choisirPIN(w, r, d) })
+	mux.HandleFunc("POST /profile/identifier", func(w http.ResponseWriter, r *http.Request) { changerIdentifiant(w, r, d) })
 	mux.HandleFunc("GET /audit", auth.Admin(func(w http.ResponseWriter, r *http.Request) { pageJournal(w, r, d) }))
 }
 
