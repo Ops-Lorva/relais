@@ -360,3 +360,21 @@ func TestFluxMemoireBornee(t *testing.T) {
 		t.Errorf("Lecteur : %d octets alloués", alloue)
 	}
 }
+
+func TestDeriver(t *testing.T) {
+	tr := trousseau(t)
+	a, b := tr.Deriver("wireguard"), tr.Deriver("wireguard")
+	if len(a) != 32 || !bytes.Equal(a, b) {
+		t.Fatalf("dérivation instable : %x / %x", a, b)
+	}
+	if c := tr.Deriver("webhook"); bytes.Equal(a, c) {
+		t.Fatal("même clé pour deux usages")
+	}
+	autre, err := NouveauTrousseau(bytes.Repeat([]byte{7}, TailleCle))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(a, autre.Deriver("wireguard")) || bytes.Equal(a, tr.cle) {
+		t.Fatal("dérivation indépendante de la clé maîtresse")
+	}
+}

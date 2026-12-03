@@ -19,14 +19,27 @@ type Config struct {
 	Ecoute         string // RELAIS_LISTEN
 	EcouteAgents   string // RELAIS_AGENT_LISTEN
 	Donnees        string // RELAIS_DATA_DIR
-	URLAgent       string // RELAIS_AGENT_URL
+	URLAgent       string // RELAIS_AGENT_URL, URL de secours remise aux boîtiers
 	CookieSecure   bool   // RELAIS_COOKIE_SECURE
 	TailleMaxEnvoi int64  // RELAIS_MAX_UPLOAD
 	// ProxiesFiables : RELAIS_TRUSTED_PROXIES, proxies dont on croit le
 	// X-Forwarded-For (voir AdresseClient).
 	ProxiesFiables []netip.Prefix
-	SourceCle      string // "env" | "fichier"
-	Cle            []byte // clé maîtresse, 32 octets
+	// URLPublique : RELAIS_PUBLIC_URL, schéma et hôte publics du hub, sans
+	// chemin. Défaut : ceux de RELAIS_AGENT_URL s'il est en https.
+	URLPublique string
+	// RPID : RELAIS_WEBAUTHN_RP_ID, défaut l'hôte de URLPublique ; vide,
+	// les passkeys sont désactivées.
+	RPID string
+	// WGEndpoint : RELAIS_WG_ENDPOINT, hôte:port du tunnel vu des boîtiers ;
+	// vide, le tunnel est désactivé.
+	WGEndpoint string
+	WGPort     int // RELAIS_WG_PORT, port UDP d'écoute dans le conteneur
+	// ReseauxHote : RELAIS_HOST_NETWORKS, réseaux de l'hôte à ne pas
+	// chevaucher avec celui du tunnel.
+	ReseauxHote []netip.Prefix
+	SourceCle   string // "env" | "fichier"
+	Cle         []byte // clé maîtresse, 32 octets
 }
 
 // Deps regroupe ce dont les paquets de fonctionnalité ont besoin.

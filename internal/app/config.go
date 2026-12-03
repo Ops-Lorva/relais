@@ -3,7 +3,9 @@ package app
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -21,6 +23,7 @@ func ChargerConfig(env func(string) string) (Config, error) {
 		URLAgent:       valeur(env, "RELAIS_AGENT_URL", "http://relais-hub:8444/agent/v1"),
 		CookieSecure:   true,
 		TailleMaxEnvoi: 4294967296,
+		WGPort:         51820,
 	}
 	if v := env("RELAIS_COOKIE_SECURE"); v != "" {
 		b, err := strconv.ParseBool(v)
@@ -49,6 +52,9 @@ func ChargerConfig(env func(string) string) (Config, error) {
 			cfg.ProxiesFiables = append(cfg.ProxiesFiables, p.Masked())
 		}
 	}
+	if err := configJ2(env, &cfg); err != nil {
+		return Config{}, err
+	}
 
 	cleEnv, cleFichier := env("RELAIS_MASTER_KEY"), env("RELAIS_MASTER_KEY_FILE")
 	switch {
@@ -63,6 +69,49 @@ func ChargerConfig(env func(string) string) (Config, error) {
 	}
 	cfg.Cle, cfg.SourceCle = cle, source
 	return cfg, nil
+}
+
+// configJ2 lit l'URL publique, le RP ID WebAuthn, le tunnel et les
+// réseaux de l'hôte.
+func configJ2(env func(string) string, cfg *Config) error {
+	if v := env("RELAIS_PUBLIC_URL"); v != "" {
+		u, err := url.Parse(v)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return fmt.Errorf("RELAIS_PUBLIC_URL=%q : URL http(s) attendue, comme https://relais.example.com", v)
+		}
+		cfg.URLPublique = u.Scheme + "://" + u.Host
+	} else if u, err := url.Parse(cfg.URLAgent); err == nil && u.Scheme == "https" && u.Host != "" {
+		cfg.URLPublique = "https://" + u.Host
+	}
+	cfg.RPID = env("RELAIS_WEBAUTHN_RP_ID")
+	if cfg.RPID == "" && cfg.URLPublique != "" {
+		u, _ := url.Parse(cfg.URLPublique)
+		cfg.RPID = u.Hostname()
+	}
+	if v := env("RELAIS_WG_ENDPOINT"); v != "" {
+		hote, port, err := net.SplitHostPort(v)
+		if p, errP := strconv.Atoi(port); err != nil || hote == "" || errP != nil || p < 1 || p > 65535 {
+			return fmt.Errorf("RELAIS_WG_ENDPOINT=%q : hôte:port attendu, comme hub.example.com:51820", v)
+		}
+		cfg.WGEndpoint = v
+	}
+	if v := env("RELAIS_WG_PORT"); v != "" {
+		p, err := strconv.Atoi(v)
+		if err != nil || p < 1 || p > 65535 {
+			return fmt.Errorf("RELAIS_WG_PORT=%q : port UDP de 1 à 65535 attendu", v)
+		}
+		cfg.WGPort = p
+	}
+	if v := env("RELAIS_HOST_NETWORKS"); v != "" {
+		for _, champ := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' }) {
+			p, err := netip.ParsePrefix(champ)
+			if err != nil || p.Masked() != p {
+				return fmt.Errorf("RELAIS_HOST_NETWORKS=%q : %q n'est pas une adresse de réseau CIDR", v, champ)
+			}
+			cfg.ReseauxHote = append(cfg.ReseauxHote, p)
+		}
+	}
+	return nil
 }
 
 func valeur(env func(string) string, cle, defaut string) string {

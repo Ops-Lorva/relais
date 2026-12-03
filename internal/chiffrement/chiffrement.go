@@ -7,6 +7,8 @@ package chiffrement
 
 import (
 	"bytes"
+	"crypto/hkdf"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -64,6 +66,17 @@ func ChargerCle(valeurEnv, cheminFichier string) ([]byte, string, error) {
 		return nil, "", fmt.Errorf("chiffrement: clé maîtresse (%s) de %d octets, %d attendus", source, len(cle), TailleCle)
 	}
 	return cle, source, nil
+}
+
+// Deriver rend une clé de 32 octets propre à usage, dérivée de la clé
+// maîtresse par HKDF-SHA256 (info "relais/"+usage). Deux usages distincts
+// donnent deux clés indépendantes ; la clé maîtresse n'en sort pas.
+func (t *Trousseau) Deriver(usage string) []byte {
+	k, err := hkdf.Key(sha256.New, t.cle, nil, "relais/"+usage, TailleCle)
+	if err != nil {
+		panic("chiffrement: HKDF : " + err.Error()) // impossible pour 32 octets
+	}
+	return k
 }
 
 // Sceller chiffre un petit objet en mémoire (champ de la base).

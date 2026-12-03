@@ -73,6 +73,7 @@ func TestConfigDefauts(t *testing.T) {
 		URLAgent:       "http://relais-hub:8444/agent/v1",
 		CookieSecure:   true,
 		TailleMaxEnvoi: 4294967296,
+		WGPort:         51820,
 		SourceCle:      "env",
 	}
 	cle := cfg.Cle
@@ -95,6 +96,10 @@ func TestConfigValeursInvalides(t *testing.T) {
 		"RELAIS_COOKIE_SECURE":   "peut-être",
 		"RELAIS_MAX_UPLOAD":      "4 Go",
 		"RELAIS_TRUSTED_PROXIES": "10.0.0.0/8, traefik",
+		"RELAIS_PUBLIC_URL":      "relais.example.test",
+		"RELAIS_WG_ENDPOINT":     "hub.example.test:0",
+		"RELAIS_WG_PORT":         "70000",
+		"RELAIS_HOST_NETWORKS":   "x",
 	} {
 		_, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64, k: v}, nil))
 		if err == nil || !strings.Contains(err.Error(), k) {
@@ -112,5 +117,76 @@ func TestConfigProxiesFiables(t *testing.T) {
 	attendu := []netip.Prefix{netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("2001:db8::/32"), netip.MustParsePrefix("198.51.100.4/32")}
 	if !reflect.DeepEqual(cfg.ProxiesFiables, attendu) {
 		t.Fatalf("proxies %v", cfg.ProxiesFiables)
+	}
+}
+
+func TestConfigJ2Defauts(t *testing.T) {
+	cfg, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64,
+		"RELAIS_AGENT_URL": "https://relais.example.test/agent/v1"}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.URLPublique != "https://relais.example.test" || cfg.RPID != "relais.example.test" ||
+		cfg.WGPort != 51820 || cfg.WGEndpoint != "" || cfg.ReseauxHote != nil {
+		t.Fatalf("config %+v", cfg)
+	}
+}
+
+func TestConfigURLPublique(t *testing.T) {
+	cfg, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64,
+		"RELAIS_AGENT_URL":  "https://agents.example.test/agent/v1",
+		"RELAIS_PUBLIC_URL": "https://relais.example.test:8443/"}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.URLPublique != "https://relais.example.test:8443" || cfg.RPID != "relais.example.test" {
+		t.Fatalf("config %+v", cfg)
+	}
+	cfg, err = ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64,
+		"RELAIS_PUBLIC_URL": "https://relais.example.test", "RELAIS_WEBAUTHN_RP_ID": "example.test"}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.RPID != "example.test" {
+		t.Fatalf("RPID %q", cfg.RPID)
+	}
+	// URL agent en http : pas d'URL publique déduite, passkeys désactivées.
+	cfg, err = ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.URLPublique != "" || cfg.RPID != "" {
+		t.Fatalf("config %+v", cfg)
+	}
+}
+
+func TestConfigWGEndpoint(t *testing.T) {
+	_, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64, "RELAIS_WG_ENDPOINT": "hub.example.test"}, nil))
+	if err == nil || !strings.Contains(err.Error(), "RELAIS_WG_ENDPOINT") {
+		t.Fatalf("sans port : erreur %v", err)
+	}
+	cfg, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64,
+		"RELAIS_WG_ENDPOINT": "hub.example.test:51820", "RELAIS_WG_PORT": "51821"}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.WGEndpoint != "hub.example.test:51820" || cfg.WGPort != 51821 {
+		t.Fatalf("config %+v", cfg)
+	}
+}
+
+func TestConfigReseauxHote(t *testing.T) {
+	cfg, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64,
+		"RELAIS_HOST_NETWORKS": "198.51.100.0/24, 203.0.113.0/24"}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	attendu := []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("203.0.113.0/24")}
+	if !reflect.DeepEqual(cfg.ReseauxHote, attendu) {
+		t.Fatalf("réseaux %v", cfg.ReseauxHote)
+	}
+	_, err = ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64, "RELAIS_HOST_NETWORKS": "198.51.100.1/24"}, nil))
+	if err == nil || !strings.Contains(err.Error(), "RELAIS_HOST_NETWORKS") {
+		t.Fatalf("adresse d'hôte acceptée : %v", err)
 	}
 }
