@@ -9,6 +9,26 @@
     <li><span style="flex:none;width:70px;color:var(--muted)">MD5</span><code style="font:13px/1.5 'JetBrains Mono',monospace;overflow-wrap:anywhere;min-width:0">{{$f.MD5}}</code></li>
   </ul>
 </div>
+<div class="card"><h4>{{t "library.send.devices"}}</h4>
+  {{- if $v.Presences}}
+  <ul class="list">
+{{- range $v.Presences}}
+    <li><i class="dot{{if eq .Etat "pret"}} ok{{end}}"></i>{{.Boitier}}<span class="r">{{if eq .Etat "pret"}}{{t "library.send.state.ready"}} · {{t "library.send.until" (date .Jusqua)}}{{else if eq .Etat "en_cours"}}{{t "library.send.state.pending"}}{{else if eq .Etat "erreur"}}<span class="badge ko">{{t "library.send.state.error" .Erreur}}</span>{{else}}{{t "library.send.state.expired"}}{{end}}</span></li>
+{{- end}}
+  </ul>
+  {{- end}}
+  {{- if $v.Cibles}}
+  <form class="row" method="post" action="/library/files/{{$f.ID}}/send" style="margin-top:10px">
+    <select name="boitier" aria-label="{{t "library.send.device"}}" style="flex:1;min-width:180px">
+      {{- range $v.Cibles}}<option value="{{.ID}}">{{.Nom}}</option>{{end}}
+    </select>
+    <select name="duree" aria-label="{{t "library.send.duration"}}">
+      {{- range $v.Durees}}<option value="{{.}}">{{t "library.send.hours" .}}</option>{{end}}
+    </select>
+    <button class="btn pri" type="submit">{{t "library.send.submit"}}</button>
+  </form>
+  {{- end}}
+</div>
 {{- if $admin}}
 <form class="card form" method="post" action="/library/files/{{$f.ID}}">
   <label>{{t "library.field.type"}}<select name="type">{{range $v.Types}}<option value="{{.Valeur}}"{{if eq .Valeur $f.Type}} selected{{end}}>{{t .Cle}}</option>{{end}}</select></label>

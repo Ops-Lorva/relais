@@ -1,0 +1,6 @@
+{
+  "transfers.audit.prepared": "Prepara un archivo en el equipo",
+  "transfers.audit.extended": "Prolonga un archivo en el equipo",
+  "transfers.audit.ready": "Archivo listo en el equipo",
+  "transfers.audit.failed": "Fallo en la preparación de un archivo"
+}

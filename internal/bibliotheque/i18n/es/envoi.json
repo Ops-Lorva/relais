@@ -1,0 +1,14 @@
+{
+  "library.send.devices": "Equipos",
+  "library.send.device": "Equipo",
+  "library.send.duration": "Duración",
+  "library.send.hours": "{0} h",
+  "library.send.submit": "Enviar a",
+  "library.send.until": "hasta el {0}",
+  "library.send.state.ready": "Listo",
+  "library.send.state.pending": "En curso",
+  "library.send.state.error": "Error: {0}",
+  "library.send.state.expired": "Caducado",
+  "library.send.error.offline": "Equipo fuera de línea",
+  "library.send.error.duration": "Duración rechazada"
+}

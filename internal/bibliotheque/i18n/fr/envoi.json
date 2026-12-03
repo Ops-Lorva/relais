@@ -1,0 +1,14 @@
+{
+  "library.send.devices": "Boîtiers",
+  "library.send.device": "Boîtier",
+  "library.send.duration": "Durée",
+  "library.send.hours": "{0} h",
+  "library.send.submit": "Envoyer vers",
+  "library.send.until": "jusqu'au {0}",
+  "library.send.state.ready": "Prêt",
+  "library.send.state.pending": "En cours",
+  "library.send.state.error": "Erreur : {0}",
+  "library.send.state.expired": "Expiré",
+  "library.send.error.offline": "Boîtier hors ligne",
+  "library.send.error.duration": "Durée refusée"
+}

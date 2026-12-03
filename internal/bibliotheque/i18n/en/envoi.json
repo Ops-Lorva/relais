@@ -1,0 +1,14 @@
+{
+  "library.send.devices": "Devices",
+  "library.send.device": "Device",
+  "library.send.duration": "Duration",
+  "library.send.hours": "{0} h",
+  "library.send.submit": "Send to",
+  "library.send.until": "until {0}",
+  "library.send.state.ready": "Ready",
+  "library.send.state.pending": "In progress",
+  "library.send.state.error": "Error: {0}",
+  "library.send.state.expired": "Expired",
+  "library.send.error.offline": "Device offline",
+  "library.send.error.duration": "Duration refused"
+}

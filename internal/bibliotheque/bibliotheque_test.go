@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
@@ -493,5 +494,67 @@ func TestBibliothequeLangues(t *testing.T) {
 		if !strings.Contains(corps, `<option value="Image système">`) {
 			t.Errorf("%s : valeur du type traduite", langue)
 		}
+	}
+}
+
+// TestEnvoiVersBoitier : depuis la page d'un fichier, on le prépare sur un
+// boîtier visible et en ligne ; son état s'affiche ensuite dans la liste
+// « Boîtiers ». Un technicien ne voit ni ne vise un boîtier d'un autre site.
+func TestEnvoiVersBoitier(t *testing.T) {
+	d, mux := hub(t)
+	lea := &app.Utilisateur{ID: 3, Nom: "Lea", Role: "technicien", Sites: []int64{1}}
+	for _, q := range []string{
+		`INSERT INTO utilisateurs (id, email, nom, role, mdp_hash, cree_le) VALUES (3, 'lea3@example.test', 'Lea', 'technicien', 'x', 0)`,
+		`INSERT INTO sites (id, nom, cree_le) VALUES (1, 'Clinique Nord', 0), (2, 'Cabinet Est', 0)`,
+		`INSERT INTO utilisateur_sites (utilisateur_id, site_id) VALUES (3, 1)`,
+		`INSERT INTO boitiers (id, nom, site_id, cree_le) VALUES (4, 'Relais-04', 1, 0), (2, 'Relais-02', 2, 0), (5, 'Relais-05', 1, 0)`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fa := d.Agents.(*apptest.FauxAgents)
+	fa.Connecter(4)
+	fa.Connecter(2)
+	cisco := dossier(t, d, nil, "Cisco")
+	id, err := AjouterFichier(context.Background(), d, cisco, "c9200.bin", strings.NewReader("contenu"), admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := "/library/files/" + strconv.FormatInt(id, 10)
+
+	b := servir(mux, httptest.NewRequest("GET", f, nil), lea).Body.String()
+	if !strings.Contains(b, `<option value="4">Relais-04</option>`) {
+		t.Errorf("Relais-04 absent du choix :\n%s", b)
+	}
+	if strings.Contains(b, "Relais-02") || strings.Contains(b, "Relais-05") {
+		t.Error("boîtier d'un autre site ou hors ligne proposé")
+	}
+
+	if w := poster(mux, f+"/send", url.Values{"boitier": {"2"}, "duree": {"2"}}, lea); w.Code != http.StatusNotFound {
+		t.Errorf("autre site : %d", w.Code)
+	}
+	if w := poster(mux, f+"/send", url.Values{"boitier": {"5"}, "duree": {"2"}}, lea); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "hors ligne") {
+		t.Errorf("hors ligne : %d", w.Code)
+	}
+	if w := poster(mux, f+"/send", url.Values{"boitier": {"4"}, "duree": {"3"}}, lea); w.Code != http.StatusBadRequest {
+		t.Errorf("durée hors liste : %d", w.Code)
+	}
+	if len(fa.Envois()) != 0 {
+		t.Fatalf("envois : %+v", fa.Envois())
+	}
+	if w := poster(mux, f+"/send", url.Values{"boitier": {"4"}, "duree": {"8"}}, lea); w.Code != http.StatusSeeOther {
+		t.Fatalf("envoi : %d\n%s", w.Code, w.Body)
+	}
+	if e := fa.Envois(); len(e) != 1 || e[0].BoitierID != 4 || e[0].Message.Type != agentproto.TFichierPreparer {
+		t.Fatalf("envois : %+v", e)
+	}
+	if b := servir(mux, httptest.NewRequest("GET", f, nil), lea).Body.String(); !strings.Contains(b, "Relais-04") || !strings.Contains(b, "En cours") {
+		t.Errorf("état en cours absent :\n%s", b)
+	}
+	pret, _ := agentproto.Nouveau(agentproto.TFichierPret, agentproto.FichierPret{ID: id, Nom: "c9200.bin"})
+	fa.Recevoir(4, pret)
+	if b := servir(mux, httptest.NewRequest("GET", f, nil), lea).Body.String(); !strings.Contains(b, "Prêt") {
+		t.Errorf("état prêt absent :\n%s", b)
 	}
 }

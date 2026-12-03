@@ -12,13 +12,16 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/transferts"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -39,8 +42,10 @@ const margeMultipart = 1 << 20
 // champMax borne la valeur d'un champ texte du formulaire d'envoi.
 const champMax = 4096
 
-// Register monte les routes du paquet.
+// Register monte les routes du paquet et abonne les transferts aux
+// réponses des boîtiers.
 func Register(mux *http.ServeMux, d *app.Deps) {
+	transferts.Brancher(d)
 	mux.HandleFunc("GET /library", func(w http.ResponseWriter, r *http.Request) { pageBibliotheque(w, r, d) })
 	mux.HandleFunc("POST /library/folders", auth.Admin(func(w http.ResponseWriter, r *http.Request) { creerDossier(w, r, d) }))
 	mux.HandleFunc("POST /library/folders/{id}/rename", auth.Admin(func(w http.ResponseWriter, r *http.Request) { renommer(w, r, d) }))
@@ -50,6 +55,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /library/files/{id}", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifierFichier(w, r, d) }))
 	mux.HandleFunc("POST /library/files/{id}/move", auth.Admin(func(w http.ResponseWriter, r *http.Request) { deplacerFi(w, r, d) }))
 	mux.HandleFunc("GET /library/files/{id}/download", func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) })
+	mux.HandleFunc("POST /library/files/{id}/send", func(w http.ResponseWriter, r *http.Request) { envoyerVers(w, r, d) })
 }
 
 // vueBibliotheque est la donnée de la page bibliotheque.
@@ -66,11 +72,23 @@ type vueBibliotheque struct {
 
 // vueFichier est la donnée de la page fichier.
 type vueFichier struct {
-	Fichier  *Fichier
-	Fil      []Noeud
-	Dossiers []Noeud
-	Types    []choixType
+	Fichier   *Fichier
+	Fil       []Noeud
+	Dossiers  []Noeud
+	Types     []choixType
+	Presences []transferts.Presence // état du fichier sur les boîtiers visibles
+	Cibles    []cible               // boîtiers visibles en ligne
+	Durees    []int                 // fenêtres de service proposées, en heures
 }
+
+// cible est un boîtier vers lequel envoyer un fichier.
+type cible struct {
+	ID  int64
+	Nom string
+}
+
+// durees sont les fenêtres de service proposées, en heures.
+var durees = []int{2, 8, 24}
 
 // echec traduit une erreur métier en code HTTP et message affiché, dans
 // la langue de ctx.
@@ -326,7 +344,16 @@ func afficherFichier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int
 		erreur(w, r, err)
 		return
 	}
-	v := vueFichier{Fichier: f, Fil: fil(liste, f.DossierID), Dossiers: liste, Types: choixTypes()}
+	v := vueFichier{Fichier: f, Fil: fil(liste, f.DossierID), Dossiers: liste, Types: choixTypes(), Durees: durees}
+	u := app.UtilisateurDe(ctx)
+	if v.Presences, err = transferts.Etat(ctx, d, id, u); err != nil {
+		erreur(w, r, err)
+		return
+	}
+	if v.Cibles, err = cibles(ctx, d, u); err != nil {
+		erreur(w, r, err)
+		return
+	}
 	ui.Afficher(w, r, gabarits, "fichier", ui.Page{Code: code, Titre: f.Nom, Nav: "bibliotheque", Donnees: v, Message: message})
 }
 
@@ -403,5 +430,60 @@ func telecharger(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if _, err := io.Copy(w, clair); err != nil {
 		// Les en-têtes sont partis : la coupure suffit à signaler l'échec.
 		log.Printf("bibliotheque: téléchargement de %d : %v", f.ID, err)
+	}
+}
+
+// cibles rend les boîtiers visibles de u, non révoqués et en ligne.
+func cibles(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]cible, error) {
+	if d.Agents == nil {
+		return nil, nil
+	}
+	filtre, args := auth.FiltreBoitiers(u, "")
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom FROM boitiers WHERE revoque_le IS NULL AND `+filtre+` ORDER BY nom COLLATE NOCASE`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var l []cible
+	for rows.Next() {
+		var c cible
+		if err := rows.Scan(&c.ID, &c.Nom); err != nil {
+			return nil, err
+		}
+		if d.Agents.EnLigne(c.ID) {
+			l = append(l, c)
+		}
+	}
+	return l, rows.Err()
+}
+
+// envoyerVers prépare le fichier sur le boîtier choisi, pour l'une des
+// durées proposées.
+func envoyerVers(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	id, ok := idChemin(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	boitier, ok := parametre(r.PostFormValue("boitier"))
+	if !ok || boitier == nil {
+		introuvable(w, r)
+		return
+	}
+	heures, err := strconv.Atoi(r.PostFormValue("duree"))
+	if err != nil || !slices.Contains(durees, heures) {
+		afficherFichier(w, r, d, id, http.StatusBadRequest, i18n.TC(ctx, "library.send.error.duration"))
+		return
+	}
+	_, err = transferts.Preparer(ctx, d, app.UtilisateurDe(ctx), *boitier, id, time.Duration(heures)*time.Hour)
+	switch {
+	case errors.Is(err, transferts.ErrIntrouvable):
+		introuvable(w, r)
+	case errors.Is(err, transferts.ErrHorsLigne):
+		afficherFichier(w, r, d, id, http.StatusConflict, i18n.TC(ctx, "library.send.error.offline"))
+	case err != nil:
+		erreur(w, r, err)
+	default:
+		http.Redirect(w, r, "/library/files/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 	}
 }
