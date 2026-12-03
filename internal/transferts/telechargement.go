@@ -33,14 +33,19 @@ func Handler(d *app.Deps) http.Handler {
 		}
 		var boitierID int64
 		var nom, ip, cible string
-		err := d.DB.QueryRowContext(ctx, `SELECT id, nom, IFNULL(ip_tunnel, ''), IFNULL(ip_tunnel_cible, '') FROM boitiers WHERE jeton_hash = ? AND revoque_le IS NULL`,
-			store.HashJeton(jeton)).Scan(&boitierID, &nom, &ip, &cible)
+		var revoque bool
+		err := d.DB.QueryRowContext(ctx, `SELECT id, nom, IFNULL(ip_tunnel, ''), IFNULL(ip_tunnel_cible, ''), revoque_le IS NOT NULL FROM boitiers WHERE jeton_hash = ?`,
+			store.HashJeton(jeton)).Scan(&boitierID, &nom, &ip, &cible, &revoque)
 		if errors.Is(err, sql.ErrNoRows) {
 			refuserJeton(w)
 			return
 		}
 		if err != nil {
 			erreurInterne(w, err)
+			return
+		}
+		if revoque {
+			refuserRevoque(w)
 			return
 		}
 		// Même règle que la connexion des agents : par le tunnel, RemoteAddr
@@ -149,6 +154,15 @@ func plage(entete string, taille int64) (debut int64, ok bool) {
 func refuserJeton(w http.ResponseWriter) {
 	w.Header().Set("WWW-Authenticate", "Bearer")
 	http.Error(w, "jeton refusé", http.StatusUnauthorized)
+}
+
+// refuserRevoque : même réponse que la passerelle au boîtier révoqué,
+// 401 avec {"erreur":"revoque"}.
+func refuserRevoque(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", "Bearer")
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusUnauthorized)
+	w.Write([]byte(`{"erreur":"revoque"}` + "\n"))
 }
 
 func erreurInterne(w http.ResponseWriter, err error) {

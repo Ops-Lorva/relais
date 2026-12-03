@@ -63,9 +63,10 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	var id int64
 	var nom, ip, cible string
+	var revoque bool
 	err := p.d.DB.QueryRowContext(r.Context(),
-		`SELECT id, nom, IFNULL(ip_tunnel, ''), IFNULL(ip_tunnel_cible, '') FROM boitiers WHERE jeton_hash = ? AND revoque_le IS NULL`,
-		store.HashJeton(jeton)).Scan(&id, &nom, &ip, &cible)
+		`SELECT id, nom, IFNULL(ip_tunnel, ''), IFNULL(ip_tunnel_cible, ''), revoque_le IS NOT NULL FROM boitiers WHERE jeton_hash = ?`,
+		store.HashJeton(jeton)).Scan(&id, &nom, &ip, &cible, &revoque)
 	if errors.Is(err, sql.ErrNoRows) {
 		refuserJeton(w)
 		return
@@ -73,6 +74,10 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Printf("passerelle: authentification d'un boîtier : %v", err)
 		http.Error(w, "erreur interne", http.StatusInternalServerError)
+		return
+	}
+	if revoque {
+		refuserRevoque(w)
 		return
 	}
 	// Par le tunnel, RemoteAddr est l'adresse de tunnel du pair : elle doit
@@ -104,6 +109,17 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 func refuserJeton(w http.ResponseWriter) {
 	w.Header().Set("WWW-Authenticate", "Bearer")
 	http.Error(w, "jeton refusé", http.StatusUnauthorized)
+}
+
+// refuserRevoque répond au boîtier révoqué qui présente son jeton : 401
+// avec {"erreur":"revoque"}, seul refus sur lequel l'agent se
+// déprovisionne. Un jeton inconnu ou une source refusée passent par
+// refuserJeton.
+func refuserRevoque(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", "Bearer")
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusUnauthorized)
+	w.Write([]byte(`{"erreur":"revoque"}` + "\n"))
 }
 
 // executer attend bonjour, inscrit la connexion, puis lit jusqu'à la fin.

@@ -55,7 +55,12 @@ Le boîtier conserve `boitier_id`, `nom`, `url_agent`, `url_secours`, `jeton_age
 Authorization: Bearer <jeton_agent>
 ```
 
-Jeton inconnu ou boîtier révoqué : 401, avant l'ouverture du WebSocket.
+Jeton refusé : 401, avant l'ouverture du WebSocket. Le corps distingue la révocation :
+
+- boîtier révoqué (jeton connu, `revoque_le` renseigné) : `Content-Type: application/json`, corps `{"erreur":"revoque"}`. L'agent renomme alors son état (`agent.json` et les listes reçues du hub) en `<nom>.revoque-<date>` et repasse en attente d'appairage ;
+- jeton absent ou inconnu, règle de source non respectée : 401 en texte, sans `revoque`. L'agent garde son état et réessaie.
+
+La même réponse vaut pour `GET /agent/v1/files/{id}` (§ 8).
 
 **Règle de source** : une connexion qui arrive **par le tunnel** doit venir de l'adresse de tunnel du boîtier qui porte le jeton ; sinon 401. Le hub n'utilise alors que l'adresse de la connexion, jamais `X-Forwarded-For`. Une connexion par l'URL publique n'est pas soumise à cette règle.
 
@@ -279,7 +284,7 @@ GET <base de url_agent>/files/{id}        (soit /agent/v1/files/12)
 Authorization: Bearer <jeton_agent>
 ```
 
-Corps en clair (dans le tunnel, ou en HTTPS par l'URL de secours). Le hub ne sert un fichier qu'à un boîtier pour lequel une préparation existe. Le boîtier vérifie SHA-512 et MD5 avant de servir quoi que ce soit, puis répond `fichier.pret` (`{ "id": 12, "nom": "c9200.bin" }`) ou `fichier.erreur` (`{ "id": 12, "raison": "empreinte" }` ; raisons : `place insuffisante`, `empreinte`, `telechargement`…).
+Corps en clair (dans le tunnel, ou en HTTPS par l'URL de secours). Jeton refusé : 401, avec `{"erreur":"revoque"}` pour un boîtier révoqué (§ 2). Le hub ne sert un fichier qu'à un boîtier pour lequel une préparation existe. Le boîtier vérifie SHA-512 et MD5 avant de servir quoi que ce soit, puis répond `fichier.pret` (`{ "id": 12, "nom": "c9200.bin" }`) ou `fichier.erreur` (`{ "id": 12, "raison": "empreinte" }` ; raisons : `place insuffisante`, `empreinte`, `telechargement`…).
 
 Le fichier est servi à l'équipement en TFTP (port 69) et en HTTP lecture seule (port 8069) jusqu'à `jusqua` ; ensuite il reste en cache sans être servi. Les fichiers en cache sont listés dans `etat.fichiers`.
 

@@ -21,8 +21,9 @@ RestartSec=5
 StateDirectory=relais
 StateDirectoryMode=0700
 # Socket de l'API locale : /run/relais/agent.sock, groupe relais-tech.
+# 0751 : tech (groupe relais-tech seulement) traverse /run/relais sans le lister.
 RuntimeDirectory=relais
-RuntimeDirectoryMode=0750
+RuntimeDirectoryMode=0751
 # Dossier d'échange des techniciens (2770 relais:relais-tech), hors de l'état.
 # « - » : absent (installation du jalon 2), l'agent démarre quand même.
 ReadWritePaths=-/srv/relais/echange

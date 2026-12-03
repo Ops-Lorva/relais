@@ -258,6 +258,38 @@ func TestBoitierRevoque(t *testing.T) {
 	if err == nil || rep == nil || rep.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("err=%v rep=%v", err, rep)
 	}
+	// L'agent ne se déprovisionne que sur ce corps-là.
+	if ct := rep.Header.Get("Content-Type"); ct != "application/json" {
+		t.Errorf("Content-Type %q", ct)
+	}
+	if corps := lireCorps(rep); corps != `{"erreur":"revoque"}` {
+		t.Errorf("corps %q", corps)
+	}
+}
+
+// TestRefusNonRevoque : jeton inconnu ou source de tunnel usurpée, le
+// 401 ne dit pas « revoque » : l'agent garde son état.
+func TestRefusNonRevoque(t *testing.T) {
+	h := hubAgents(t)
+	id, jeton := h.boitier(t, "Relais-06")
+	_, rep, _ := h.composer(t, "jeton-inconnu")
+	if rep == nil || rep.StatusCode != http.StatusUnauthorized || strings.Contains(lireCorps(rep), "revoque") {
+		t.Fatalf("jeton inconnu : rep=%v", rep)
+	}
+	h.d.DB.Exec(`UPDATE boitiers SET ip_tunnel = '10.77.0.2' WHERE id = ?`, id)
+	h.parLeTunnel(t, "10.77.0.3")
+	_, rep, _ = h.composer(t, jeton)
+	if rep == nil || rep.StatusCode != http.StatusUnauthorized || strings.Contains(lireCorps(rep), "revoque") {
+		t.Fatalf("source usurpée : rep=%v", rep)
+	}
+}
+
+func lireCorps(rep *http.Response) string {
+	if rep.Body == nil {
+		return ""
+	}
+	b, _ := io.ReadAll(rep.Body)
+	return strings.TrimSpace(string(b))
 }
 
 func TestBonjourMetAJour(t *testing.T) {

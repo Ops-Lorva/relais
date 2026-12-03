@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -116,8 +117,8 @@ func TestTelechargementSansPreparation(t *testing.T) {
 		t.Errorf("sans préparation : %d", w.Code)
 	}
 	preparer(t, d, bruno, 4, id)
-	if w := telecharger(h, id, "jeton-inconnu", ""); w.Code != http.StatusUnauthorized {
-		t.Errorf("jeton inconnu : %d", w.Code)
+	if w := telecharger(h, id, "jeton-inconnu", ""); w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), "revoque") {
+		t.Errorf("jeton inconnu : %d %q", w.Code, w.Body.String())
 	}
 	if w := telecharger(h, 999, jeton04, ""); w.Code != http.StatusNotFound {
 		t.Errorf("fichier inconnu : %d", w.Code)
@@ -125,8 +126,10 @@ func TestTelechargementSansPreparation(t *testing.T) {
 	if _, err := d.DB.Exec(`UPDATE boitiers SET revoque_le = 1 WHERE id = 4`); err != nil {
 		t.Fatal(err)
 	}
-	if w := telecharger(h, id, jeton04, ""); w.Code != http.StatusUnauthorized {
-		t.Errorf("boîtier révoqué : %d", w.Code)
+	w := telecharger(h, id, jeton04, "")
+	if w.Code != http.StatusUnauthorized || w.Header().Get("Content-Type") != "application/json" ||
+		strings.TrimSpace(w.Body.String()) != `{"erreur":"revoque"}` {
+		t.Errorf("boîtier révoqué : %d %q %q", w.Code, w.Header().Get("Content-Type"), w.Body.String())
 	}
 }
 
