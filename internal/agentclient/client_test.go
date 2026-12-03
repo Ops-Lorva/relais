@@ -701,3 +701,25 @@ func TestEtatDepuisAppairage(t *testing.T) {
 		t.Fatalf("sans tunnel : %+v", sans)
 	}
 }
+
+func TestEnLigne(t *testing.T) {
+	h := nouveauHub(t, "jeton")
+	c := nouveauClient(h, "jeton")
+	if c.EnLigne() {
+		t.Fatal("en ligne avant toute connexion")
+	}
+	lancer(t, c)
+	ws := h.connexion()
+	attendre(t, ws, agentproto.TBonjour)
+	if !c.EnLigne() {
+		t.Fatal("hors ligne une fois connecté")
+	}
+	ws.CloseNow()
+	limite := time.Now().Add(5 * time.Second)
+	for c.EnLigne() {
+		if time.Now().After(limite) {
+			t.Fatal("toujours en ligne après la coupure")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

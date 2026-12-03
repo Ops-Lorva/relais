@@ -24,6 +24,10 @@ type Config struct {
 	Vitesse             int       // 9600 au jalon 1
 	Tunnel              *Tunnel   // nil : pas d'état de tunnel remonté
 	Fichiers            *Fichiers // nil : pas de fichiers remontés
+	// Crochets d'état posés par le service du boîtier ; nil : rien remonté.
+	EtatProfil   func() *agentproto.ProfilEtat
+	EtatWifi     func() *agentproto.EtatWifi
+	EtatReglages func() *agentproto.EtatReglages
 }
 
 // Raisons de refus ou de fin d'un flux, envoyées telles quelles au hub.
@@ -172,6 +176,15 @@ func (f *Fournisseur) Etat() agentproto.Etat {
 		if l := f.cfg.Fichiers.Liste(); len(l) > 0 {
 			e.Fichiers = l
 		}
+	}
+	if f.cfg.EtatProfil != nil {
+		e.Profil = f.cfg.EtatProfil()
+	}
+	if f.cfg.EtatWifi != nil {
+		e.Wifi = f.cfg.EtatWifi()
+	}
+	if f.cfg.EtatReglages != nil {
+		e.Reglages = f.cfg.EtatReglages()
 	}
 	return e
 }

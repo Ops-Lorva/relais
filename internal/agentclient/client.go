@@ -60,6 +60,13 @@ var ErrReconnecter = errors.New("agentclient: reconnexion demandée")
 // ErrHorsLigne : aucune connexion au hub n'est ouverte.
 var ErrHorsLigne = errors.New("agentclient: hub non connecté")
 
+// ErrRevoque : le hub a révoqué ce boîtier ; Executer la rend pour que
+// l'agent repasse en « non provisionné ».
+var ErrRevoque = errors.New("agentclient: boîtier révoqué")
+
+// EnLigne dit si une connexion au hub est ouverte.
+func (c *Client) EnLigne() bool { return c.courante.Load() != nil }
+
 // Envoyer envoie un message au hub sur la connexion courante.
 func (c *Client) Envoyer(m agentproto.Message) error {
 	s := c.courante.Load()

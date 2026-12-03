@@ -185,3 +185,22 @@ func TestEtatFichiers(t *testing.T) {
 		t.Fatalf("%+v", e.Fichiers)
 	}
 }
+
+// TestCrochetsEtat : profil, Wi‑Fi et réglages viennent des crochets ;
+// sans crochet, l'état reste celui du jalon 2.
+func TestCrochetsEtat(t *testing.T) {
+	f := NouveauFournisseur(Config{Racine: t.TempDir()}, &agentclient.EtatLocal{})
+	if e := f.Etat(); e.Profil != nil || e.Wifi != nil || e.Reglages != nil {
+		t.Fatalf("état sans crochet : %+v", e)
+	}
+	f = NouveauFournisseur(Config{
+		Racine:       t.TempDir(),
+		EtatProfil:   func() *agentproto.ProfilEtat { return &agentproto.ProfilEtat{Nom: "atelier", Etat: "essai"} },
+		EtatWifi:     func() *agentproto.EtatWifi { return &agentproto.EtatWifi{SSID: "Relais-04", Source: "local"} },
+		EtatReglages: func() *agentproto.EtatReglages { return &agentproto.EtatReglages{Version: 7, Applique: true} },
+	}, &agentclient.EtatLocal{})
+	e := f.Etat()
+	if e.Profil == nil || e.Profil.Nom != "atelier" || e.Wifi == nil || e.Wifi.SSID != "Relais-04" || e.Reglages == nil || e.Reglages.Version != 7 {
+		t.Fatalf("état : %+v", e)
+	}
+}
