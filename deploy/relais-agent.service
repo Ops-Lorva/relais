@@ -2,6 +2,8 @@
 Description=Agent Relais du boîtier
 Wants=network-online.target
 After=network-online.target
+# Pas appairé : le service ne démarre pas, au lieu de boucler toutes les 5 s.
+ConditionPathExists=/var/lib/relais/agent.json
 
 [Service]
 User=relais

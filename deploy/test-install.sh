@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Teste deploy/install.sh dans un conteneur Debian 13 jetable (sans systemd) :
+# installation, idempotence, somme de contrôle, code d'appairage jamais
+# affiché, désinstallation qui garde /var/lib/relais.
+#
+#   make agent && deploy/test-install.sh
+#
+# Demande docker et l'accès au miroir Debian (apt-get dans le conteneur).
+set -euo pipefail
+
+if [[ "${1:-}" != --dans-conteneur ]]; then
+	racine="$(cd "$(dirname "$0")/.." && pwd)"
+	[[ -x "$racine/bin/relais-agent-linux-amd64" ]] || {
+		echo "bin/relais-agent-linux-amd64 absent : lancer make agent" >&2
+		exit 2
+	}
+	if command -v shellcheck >/dev/null; then
+		shellcheck "$racine/deploy/install.sh" "$racine/deploy/test-install.sh"
+	else
+		docker run --rm -v "$racine/deploy:/mnt:ro" koalaman/shellcheck:stable /mnt/install.sh /mnt/test-install.sh
+	fi
+	echo "ok    shellcheck"
+	exec docker run --rm -v "$racine:/src:ro" debian:trixie bash /src/deploy/test-install.sh --dans-conteneur
+fi
+
+ok() { printf 'ok    %s\n' "$1"; }
+ko() {
+	printf 'ÉCHEC %s\n' "$1" >&2
+	[[ -f /tmp/sortie ]] && sed 's/^/    | /' /tmp/sortie >&2
+	exit 1
+}
+# installer <args…> : lance le script, sortie dans /tmp/sortie, rend son code.
+installer() {
+	local rc=0
+	sh /src/deploy/install.sh "$@" </dev/null >/tmp/sortie 2>&1 || rc=$?
+	return "$rc"
+}
+
+bin=/src/bin/relais-agent-linux-amd64
+
+installer --binaire "$bin" --sans-appairage || ko "première installation"
+[[ -x /usr/local/bin/relais-agent ]] || ko "binaire non installé"
+cmp -s "$bin" /usr/local/bin/relais-agent || ko "binaire installé différent"
+[[ " $(id -nG relais) " == *" dialout "* ]] || ko "relais hors du groupe dialout"
+[[ "$(stat -c '%U:%G %a' /var/lib/relais)" == "relais:relais 700" ]] || ko "droits de /var/lib/relais : $(stat -c '%U:%G %a' /var/lib/relais)"
+cmp -s /src/deploy/relais-agent.service /etc/systemd/system/relais-agent.service || ko "unité installée différente de deploy/relais-agent.service"
+grep -q 'systemd absent' /tmp/sortie || ko "systemd absent non signalé"
+grep -q 'relais-agent 0' /tmp/sortie || ko "version finale non affichée"
+ok "installation depuis un binaire local, sans appairage"
+
+# Relance : rien ne casse, l'état est gardé, un boîtier appairé n'est pas
+# réappairé (le hub injoignable ferait échouer un appairage).
+printf '{\n  "boitier_id": 42,\n  "nom": "Relais-42",\n  "jeton": "x"\n}\n' >/var/lib/relais/agent.json
+chown relais:relais /var/lib/relais/agent.json
+installer --binaire "$bin" --hub http://127.0.0.1:9 --code AAAA-BBBB || ko "relance sur un boîtier appairé"
+grep -q 'déjà appairé' /tmp/sortie || ko "« déjà appairé » non annoncé"
+grep -q '42' /tmp/sortie || ko "ID du boîtier non affiché"
+grep -q '"jeton": "x"' /var/lib/relais/agent.json || ko "agent.json modifié"
+ok "relance idempotente, pas de réappairage"
+
+# Le code ne sort jamais, même quand l'appairage échoue.
+if installer --binaire "$bin" --hub http://127.0.0.1:9 --code SECR-ETXX --reappairer; then
+	ko "réappairage contre un hub injoignable accepté"
+fi
+grep -q 'SECR-ETXX' /tmp/sortie && ko "code d'appairage affiché"
+grep -q 'appairage' /tmp/sortie || ko "échec d'appairage non expliqué"
+grep -q '"jeton": "x"' /var/lib/relais/agent.json || ko "agent.json modifié par un appairage raté"
+ok "code jamais affiché, échec d'appairage expliqué"
+
+# Sans --hub ni terminal : refus clair.
+mv /var/lib/relais/agent.json /var/lib/relais/agent.json.essai
+if installer --binaire "$bin"; then
+	ko "installation sans --hub ni --code acceptée"
+fi
+grep -q -- '--hub' /tmp/sortie || ko "options manquantes non nommées"
+ok "--hub et --code exigés sans terminal"
+
+# Téléchargement : somme vérifiée, binaire faux refusé.
+mkdir -p /srv/rel/agent-9.9.9
+cp "$bin" /srv/rel/agent-9.9.9/relais-agent-linux-amd64
+(cd /srv/rel/agent-9.9.9 && sha256sum relais-agent-linux-amd64 >SHA256SUMS)
+RELAIS_INSTALL_DEPOT=file:///srv/rel installer --version 9.9.9 --sans-appairage || ko "installation depuis une release"
+grep -q 'somme vérifiée' /tmp/sortie || ko "somme non annoncée"
+RELAIS_INSTALL_DEPOT=file:///srv/rel installer --version agent-9.9.9 --sans-appairage || ko "--version avec préfixe agent-"
+printf 'faux' >>/srv/rel/agent-9.9.9/relais-agent-linux-amd64
+if RELAIS_INSTALL_DEPOT=file:///srv/rel installer --version 9.9.9 --sans-appairage; then
+	ko "binaire à la somme fausse accepté"
+fi
+grep -qi 'somme' /tmp/sortie || ko "somme fausse non expliquée"
+cmp -s "$bin" /usr/local/bin/relais-agent || ko "binaire remplacé malgré la somme fausse"
+ok "somme de contrôle vérifiée"
+
+# Désinstallation : binaire et unité retirés, état gardé.
+echo garde >/var/lib/relais/temoin
+installer --desinstaller || ko "désinstallation"
+[[ ! -e /usr/local/bin/relais-agent ]] || ko "binaire resté"
+[[ ! -e /etc/systemd/system/relais-agent.service ]] || ko "unité restée"
+[[ "$(cat /var/lib/relais/temoin)" == garde ]] || ko "/var/lib/relais touché"
+grep -q '/var/lib/relais' /tmp/sortie || ko "conservation de /var/lib/relais non annoncée"
+installer --desinstaller || ko "seconde désinstallation"
+ok "désinstallation qui garde /var/lib/relais"
+
+echo "install.sh OK"
