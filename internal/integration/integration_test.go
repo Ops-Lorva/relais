@@ -36,6 +36,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/boitiers"
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
 	"github.com/Ops-Lorva/relais/internal/sessions"
 	"github.com/Ops-Lorva/relais/internal/store"
@@ -96,7 +97,7 @@ func demarrerHub(t *testing.T, donnees string, cle []byte, adresse string) (*hub
 		l.Close()
 		return nil, err
 	}
-	d := &app.Deps{DB: db, Cles: cles, Cfg: app.Config{
+	d := &app.Deps{DB: db, Cles: cles, Evenements: evenements.NouveauBus(), Cfg: app.Config{
 		Ecoute:         l.Addr().String(),
 		EcouteAgents:   l.Addr().String(),
 		Donnees:        donnees,
