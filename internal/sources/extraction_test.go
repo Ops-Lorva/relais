@@ -238,7 +238,7 @@ func TestLireCatalogue(t *testing.T) {
 	if !strings.Contains(s.Manifeste, "compatibilite") || s.SHA512 == "" || s.MD5 == "" || s.Taille == 0 {
 		t.Errorf("script : %+v", s)
 	}
-	if f.Type != "fichier" || f.Chemin != "configs/cisco/ios/switch-acces" || f.Dossier != "cisco/ios" || f.Nom != "Switch d'accès" || f.Fichier != "switch-acces.cfg" {
+	if f.Type != "fichier" || f.Chemin != "configs/cisco/ios/switch-acces/switch-acces.cfg" || f.Dossier != "cisco/ios" || f.Nom != "Switch d'accès" || f.Fichier != "switch-acces.cfg" {
 		t.Errorf("fichier : %+v", f)
 	}
 	if f.Taille != int64(len("hostname switch-acces\n!\nend\n")) {

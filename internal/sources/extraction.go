@@ -48,7 +48,7 @@ var dateZip = time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
 // lu est un élément lu dans le dossier extrait d'une source.
 type lu struct {
 	Type      string // "script" | "fichier"
-	Chemin    string // dossier de l'élément, relatif à la racine du dépôt
+	Chemin    string // relatif à la racine du dépôt : dossier d'un script, fichier d'une configuration
 	Dossier   string // dossier d'affichage : cisco/ios
 	Nom       string
 	Version   string
@@ -135,7 +135,11 @@ func extraire(r io.Reader, dest string) error {
 			if total += h.Size; total > maxTotal {
 				return fmt.Errorf("archive de plus de %d Mio une fois décompressée", maxTotal>>20)
 			}
-			if err := ecrireFichier(cible, rel, tr); err != nil {
+			mode := os.FileMode(0o600)
+			if h.Mode&0o111 != 0 {
+				mode = 0o700 // exécutable d'un script
+			}
+			if err := ecrireFichier(cible, rel, mode, tr); err != nil {
 				return err
 			}
 		case tar.TypeSymlink, tar.TypeLink:
@@ -155,11 +159,11 @@ func extraire(r io.Reader, dest string) error {
 }
 
 // ecrireFichier crée cible, qui ne doit pas exister, avec le contenu de r.
-func ecrireFichier(cible, rel string, r io.Reader) error {
+func ecrireFichier(cible, rel string, mode os.FileMode, r io.Reader) error {
 	if err := os.MkdirAll(filepath.Dir(cible), 0o700); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(cible, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := os.OpenFile(cible, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if errors.Is(err, fs.ErrExist) {
 		return fmt.Errorf("%s : en double dans l'archive", rel)
 	}
@@ -454,7 +458,7 @@ func lireFichier(dossier, rel string) (lu, []error) {
 	if errs != nil {
 		return lu{}, fautes(ou, errors.Join(errs...))
 	}
-	l := lu{Type: "fichier", Chemin: rel, Dossier: dossierAffiche(rel), Nom: m.Nom, Manifeste: string(brut),
+	l := lu{Type: "fichier", Chemin: rel + "/" + m.Fichier, Dossier: dossierAffiche(rel), Nom: m.Nom, Manifeste: string(brut),
 		Fichier: m.Fichier, disque: filepath.Join(dossier, m.Fichier)}
 	f, err := os.Open(l.disque)
 	if err != nil {
