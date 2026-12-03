@@ -1,0 +1,15 @@
+services:
+  relais-hub:
+    image: ghcr.io/ops-lorva/relais-hub:0.1.0
+    container_name: relais-hub
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - relais_data:/data
+    # Derrière un proxy TLS : décommenter pour le joindre sur la machine.
+    # Le port 8444 (tunnel, réservé) n'est jamais publié.
+    # ports:
+    #   - "127.0.0.1:8470:8470"
+
+volumes:
+  relais_data:

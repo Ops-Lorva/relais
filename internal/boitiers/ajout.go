@@ -1,0 +1,194 @@
+package boitiers
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"log"
+	"net/http"
+	"net/netip"
+	"strings"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/store"
+	"github.com/Ops-Lorva/relais/internal/ui"
+)
+
+// Durée de validité d'un code d'appairage.
+const dureeCode = 24 * time.Hour
+
+// alphabetCode : 32 signes, sans 0, O, 1 ni I.
+const alphabetCode = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+var (
+	// ErrNomPris : un boîtier, ou un code en attente, porte déjà ce nom.
+	ErrNomPris = errors.New("Ce nom existe déjà")
+	// ErrNomVide : le nom est obligatoire.
+	ErrNomVide = errors.New("Nom obligatoire")
+	// ErrSiteInconnu : le site choisi n'existe pas.
+	ErrSiteInconnu = errors.New("Site inconnu")
+)
+
+// CreerCodeAppairage enregistre un code d'appairage pour un futur boîtier
+// nommé nom, rattaché à siteID (nil = sans site), et rend le code en clair
+// (XXXX-XXXX) et son expiration. Seul son hash est conservé.
+func CreerCodeAppairage(ctx context.Context, d *app.Deps, nom string, siteID *int64, parID int64) (clair string, expire time.Time, err error) {
+	nom = strings.TrimSpace(nom)
+	if nom == "" {
+		return "", time.Time{}, ErrNomVide
+	}
+	maintenant := time.Now()
+	expire = maintenant.Add(dureeCode)
+	tx, err := d.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	defer tx.Rollback()
+	var pris bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM boitiers WHERE nom = ?)
+		OR EXISTS (SELECT 1 FROM codes_appairage WHERE nom = ? AND utilise_le IS NULL AND expire_le > ?)`,
+		nom, nom, maintenant.Unix()).Scan(&pris)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	if pris {
+		return "", time.Time{}, ErrNomPris
+	}
+	if siteID != nil {
+		var existe bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sites WHERE id = ?)`, *siteID).Scan(&existe); err != nil {
+			return "", time.Time{}, err
+		}
+		if !existe {
+			return "", time.Time{}, ErrSiteInconnu
+		}
+	}
+	clair = genererCode()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO codes_appairage (code_hash, nom, site_id, cree_par, cree_le, expire_le) VALUES (?, ?, ?, ?, ?, ?)`,
+		store.HashJeton(agentproto.NormaliserCode(clair)), nom, siteID, parID, maintenant.Unix(), expire.Unix()); err != nil {
+		return "", time.Time{}, err
+	}
+	var acteur string
+	if err := tx.QueryRowContext(ctx, `SELECT nom FROM utilisateurs WHERE id = ?`, parID).Scan(&acteur); err != nil {
+		return "", time.Time{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", time.Time{}, err
+	}
+	if err := journal.Ecrire(ctx, d.DB, &parID, acteur, nil, "Crée un code d'appairage pour "+nom, ""); err != nil {
+		log.Printf("boitiers: journal : %v", err)
+	}
+	return clair, expire, nil
+}
+
+// genererCode tire 8 signes de alphabetCode (32 signes : un octet & 31
+// est uniforme).
+func genererCode() string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	for i := range b {
+		b[i] = alphabetCode[b[i]&31]
+	}
+	return string(b[:4]) + "-" + string(b[4:])
+}
+
+// ajout est la donnée du gabarit ajouter.
+type ajout struct {
+	Nom      string
+	SiteID   int64 // 0 = sans site
+	Sites    []site
+	Code     string // affiché une seule fois, juste après la génération
+	Expire   time.Time
+	Commande string
+	Codes    []codeAttente
+}
+
+type codeAttente struct {
+	Nom, Site string
+	Expire    int64
+	BoitierID sql.NullInt64 // renseigné une fois le code utilisé
+}
+
+func pageAjouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	afficherAjout(w, r, d, ajout{}, "")
+}
+
+func ajouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	a := ajout{Nom: strings.TrimSpace(r.PostFormValue("nom"))}
+	siteID, _, ok, err := lireSite(r, d)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if !ok {
+		afficherAjout(w, r, d, a, ErrSiteInconnu.Error())
+		return
+	}
+	if siteID != nil {
+		a.SiteID = *siteID
+	}
+	u := app.UtilisateurDe(r.Context())
+	a.Code, a.Expire, err = CreerCodeAppairage(r.Context(), d, a.Nom, siteID, u.ID)
+	if errors.Is(err, ErrNomPris) || errors.Is(err, ErrNomVide) || errors.Is(err, ErrSiteInconnu) {
+		afficherAjout(w, r, d, a, err.Error())
+		return
+	}
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	a.Commande = "relais-agent appairer --hub " + urlHub(r, d.Cfg.ProxiesFiables) + " --code " + a.Code
+	a.Nom, a.SiteID = "", 0
+	afficherAjout(w, r, d, a, "")
+}
+
+func afficherAjout(w http.ResponseWriter, r *http.Request, d *app.Deps, a ajout, message string) {
+	var err error
+	if a.Sites, err = listerSites(r, d); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	maintenant := time.Now().Unix()
+	rows, err := d.DB.QueryContext(r.Context(), `SELECT c.nom, IFNULL(s.nom, ''), c.expire_le, c.boitier_id
+		FROM codes_appairage c LEFT JOIN sites s ON s.id = c.site_id
+		WHERE (c.utilise_le IS NULL AND c.expire_le > ?) OR c.utilise_le > ?
+		ORDER BY c.cree_le DESC`, maintenant, maintenant-int64(dureeCode/time.Second))
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c codeAttente
+		if err := rows.Scan(&c.Nom, &c.Site, &c.Expire, &c.BoitierID); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		a.Codes = append(a.Codes, c)
+	}
+	if err := rows.Err(); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	ui.Afficher(w, r, gabarits, "ajouter", ui.Page{Titre: "Ajouter un boîtier", Nav: "boitiers", Donnees: a, Message: message})
+}
+
+// urlHub rend l'URL du hub telle que vue par le navigateur, pour la
+// commande à taper sur le boîtier. X-Forwarded-Proto n'est lu que si la
+// requête vient d'un proxy de fiables (RELAIS_TRUSTED_PROXIES).
+func urlHub(r *http.Request, fiables []netip.Prefix) string {
+	proto := "http"
+	if r.TLS != nil {
+		proto = "https"
+	}
+	if app.DepuisProxyFiable(r, fiables) {
+		if p, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ","); p != "" {
+			proto = strings.ToLower(strings.TrimSpace(p))
+		}
+	}
+	return proto + "://" + r.Host
+}

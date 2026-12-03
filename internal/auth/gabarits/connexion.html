@@ -1,0 +1,9 @@
+{{define "titre"}}Connexion{{end}}
+{{define "contenu"}}<div class="login"><form class="box" method="post" action="/login">
+  <span class="tape" style="align-self:flex-start">Relais</span>
+  {{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+  <label class="field">Adresse e-mail<input type="email" name="email" value="{{with .Donnees}}{{.}}{{end}}" autocomplete="username" required autofocus></label>
+  <label class="field">Mot de passe<input type="password" name="mot_de_passe" autocomplete="current-password" required></label>
+  <button class="btn pri" type="submit" style="padding:11px">Se connecter</button>
+</form></div>{{end}}
+{{template "contenu" .}}

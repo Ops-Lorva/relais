@@ -1,0 +1,48 @@
+{{define "titre"}}Réglages du hub{{end}}
+{{define "contenu"}}{{with .Donnees}}<h3>Réglages du hub</h3>
+{{with $.Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
+<form method="post" action="/settings" class="cols even">
+  <div class="card stack"><h4>Wi‑Fi de gestion · tous les boîtiers</h4>
+    <div class="form" style="grid-template-columns:1fr">
+      <label>Nom du Wi‑Fi<input type="text" name="wifi_nom" value="{{.WifiNom}}" maxlength="32" required></label>
+      <div class="field"><label for="wifi_mdp">Mot de passe</label><span class="row"><input type="password" id="wifi_mdp" name="wifi_mdp" minlength="8" maxlength="63" autocomplete="new-password" placeholder="{{if .WifiMdpDefini}}••••••••••••••••{{else}}non défini{{end}}" style="flex:1"><button class="btn" type="button" data-afficher="wifi_mdp" aria-controls="wifi_mdp" aria-pressed="false">Afficher</button></span></div>
+    </div>
+    <ul class="list"><li><i class="dot{{if not .Retard}} ok{{end}}"></i>Appliqué sur {{.Applique}} boîtier{{if gt .Applique 1}}s{{end}}{{with .Retard}}<span class="r">En attente : {{.}}</span>{{end}}</li></ul>
+    <div class="row"><button class="btn pri" type="submit">Enregistrer et pousser</button><button class="btn warnb" type="submit" formaction="/settings/wifi-password" formnovalidate>Changer le mot de passe partout</button></div>
+  </div>
+  <div class="stack">
+    <div class="card"><h4>Réseau du tunnel</h4>
+      <div class="form" style="grid-template-columns:1fr 1fr">
+      {{- if .Verrouille}}
+        <label>Réseau<span class="v">{{.TunnelReseau}}</span></label><label>Port UDP<span class="v">{{.TunnelPort}}</span></label>
+      {{- else}}
+        <label>Réseau<input type="text" name="tunnel_reseau" value="{{.TunnelReseau}}" required></label>
+        <label>Port UDP<input type="number" name="tunnel_port" value="{{.TunnelPort}}" min="1" max="65535" required></label>
+      {{- end}}
+      </div>
+    </div>
+    <div class="card"><h4>Chiffrement</h4><ul class="list">
+      <li><i class="dot ok"></i>Tout le stockage chiffré<span class="r">AES-256-GCM, une clé par fichier</span></li>
+      <li>Clé maîtresse<span class="r">{{if eq .SourceCle "fichier"}}secret Docker{{else}}variable d'environnement{{end}}</span></li>
+    </ul></div>
+    <div class="card"><h4>Commun à tous les boîtiers</h4><ul class="list">
+      <li>Code PIN technicien<span class="r"><input type="password" name="pin_technicien" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off" aria-label="Changer le code PIN" placeholder="{{if .PinDefini}}••••{{else}}non défini{{end}}"></span></li>
+      <li>SSH par mot de passe (secours)<span class="r"><input type="checkbox" name="ssh_mdp" value="1" aria-label="SSH par mot de passe"{{if .SSHMdp}} checked{{end}}></span></li>
+      <li>Page web depuis le réseau client<span class="r"><select name="web_reseau_client" aria-label="Page web depuis le réseau client">
+        <option value="non"{{if eq .WebReseauClient "non"}} selected{{end}}>non</option>
+        <option value="technicien"{{if eq .WebReseauClient "technicien"}} selected{{end}}>technicien seulement</option>
+        <option value="tous"{{if eq .WebReseauClient "tous"}} selected{{end}}>tous</option>
+      </select></span></li>
+      <li>Mises à jour de l'agent<span class="r"><select name="maj_agent" aria-label="Mises à jour de l'agent">
+        <option value="auto"{{if eq .MajAgent "auto"}} selected{{end}}>automatiques</option>
+        <option value="manuel"{{if eq .MajAgent "manuel"}} selected{{end}}>manuelles</option>
+      </select></span></li>
+      <li>Fuseau horaire<span class="r"><select name="fuseau" aria-label="Fuseau horaire">
+        {{- $f := .Fuseau}}{{range .Fuseaux}}<option{{if eq . $f}} selected{{end}}>{{.}}</option>{{end -}}
+      </select></span></li>
+      <li>NTP de secours<span class="r"><input type="text" name="ntp" value="{{.NTP}}" aria-label="NTP de secours" required></span></li>
+      <li>DNS de secours<span class="r"><input type="text" name="dns_secours" value="{{.DNSSecours}}" aria-label="DNS de secours"></span></li>
+    </ul></div>
+  </div>
+</form>{{end}}{{end}}
+{{define "scripts"}}<script src="/static/js/afficher.js"></script>{{end}}

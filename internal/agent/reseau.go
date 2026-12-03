@@ -1,0 +1,120 @@
+package agent
+
+import (
+	"bufio"
+	"context"
+	"encoding/binary"
+	"encoding/hex"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+)
+
+// Interface est une interface réseau et ses adresses.
+type Interface struct {
+	Nom      string
+	Flags    net.Flags
+	Adresses []net.Addr
+}
+
+// InterfacesSysteme lit les interfaces du système.
+func InterfacesSysteme() ([]Interface, error) {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Interface, 0, len(ifs))
+	for _, i := range ifs {
+		a, err := i.Addrs()
+		if err != nil {
+			continue
+		}
+		out = append(out, Interface{Nom: i.Name, Flags: i.Flags, Adresses: a})
+	}
+	return out, nil
+}
+
+// ProfilNmcli rend la sortie de nmcli (connexions actives) ; erreur si
+// nmcli n'est pas installé.
+func ProfilNmcli() (string, error) {
+	chemin, err := exec.LookPath("nmcli")
+	if err != nil {
+		return "", err
+	}
+	ctx, fin := context.WithTimeout(context.Background(), 3*time.Second)
+	defer fin()
+	out, err := exec.CommandContext(ctx, chemin, "-t", "-f", "NAME", "connection", "show", "--active").Output()
+	return string(out), err
+}
+
+// LireReseau décrit le réseau du boîtier : adresses IPv4 des interfaces
+// actives hors boucle locale, passerelle par défaut lue dans
+// proc/net/route, profil NetworkManager actif.
+func LireReseau(racine string, ifaces func() ([]Interface, error), nmcli func() (string, error)) agentproto.Reseau {
+	r := agentproto.Reseau{Adresses: []string{}}
+	if lst, err := ifaces(); err == nil {
+		for _, i := range lst {
+			if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
+				continue
+			}
+			for _, a := range i.Adresses {
+				ipn, ok := a.(*net.IPNet)
+				if !ok || ipn.IP.To4() == nil {
+					continue
+				}
+				taille, _ := ipn.Mask.Size()
+				r.Adresses = append(r.Adresses, ipn.IP.To4().String()+"/"+strconv.Itoa(taille))
+			}
+		}
+	}
+	r.Passerelle = passerelle(filepath.Join(racine, "proc/net/route"))
+	if out, err := nmcli(); err == nil {
+		premiere, _, _ := strings.Cut(out, "\n")
+		r.Profil = strings.TrimSpace(premiere)
+	}
+	return r
+}
+
+// passerelle rend la passerelle de la route par défaut de plus petite métrique.
+func passerelle(chemin string) string {
+	f, err := os.Open(chemin)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	const (
+		rtfUp      = 0x1
+		rtfGateway = 0x2
+	)
+	meilleure, metrique := "", -1
+	sc := bufio.NewScanner(f)
+	sc.Scan() // en-tête
+	for sc.Scan() {
+		c := strings.Fields(sc.Text())
+		if len(c) < 7 || c[1] != "00000000" {
+			continue
+		}
+		flags, err := strconv.ParseUint(c[3], 16, 32)
+		if err != nil || flags&(rtfUp|rtfGateway) != rtfUp|rtfGateway {
+			continue
+		}
+		b, err := hex.DecodeString(c[2])
+		if err != nil || len(b) != 4 {
+			continue
+		}
+		m, _ := strconv.Atoi(c[6])
+		if metrique >= 0 && m >= metrique {
+			continue
+		}
+		ip := make(net.IP, 4)
+		binary.LittleEndian.PutUint32(ip, binary.BigEndian.Uint32(b))
+		meilleure, metrique = ip.String(), m
+	}
+	return meilleure
+}

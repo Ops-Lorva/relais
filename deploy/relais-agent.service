@@ -1,0 +1,22 @@
+[Unit]
+Description=Agent Relais du boîtier
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=relais
+Group=relais
+SupplementaryGroups=dialout
+Environment=RELAIS_AGENT_STATE_DIR=/var/lib/relais
+ExecStart=/usr/local/bin/relais-agent
+Restart=always
+RestartSec=5
+StateDirectory=relais
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

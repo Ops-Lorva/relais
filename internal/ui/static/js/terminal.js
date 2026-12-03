@@ -1,0 +1,173 @@
+// Console série dans le navigateur. Pour chaque [data-terminal] (attributs
+// data-boitier, data-port), ouvre /ws/terminal et y attache un xterm. Dans le
+// .termbar voisin : [data-etat] reçoit l'état du clavier, les boutons
+// [data-action="main|rendre|break"] pilotent la salle. Requiert xterm.js et
+// addon-fit.js chargés avant ce fichier.
+(function () {
+  var encodeur = new TextEncoder();
+
+  function couleurs(el) {
+    var s = getComputedStyle(el);
+    var fond = s.getPropertyValue('--term').trim() || '#0F1418';
+    var encre = s.getPropertyValue('--term-ink').trim() || '#C9D6DF';
+    return { background: fond, foreground: encre, cursor: encre, cursorAccent: fond };
+  }
+
+  function montrer(b, oui) {
+    if (b) b.hidden = !oui;
+  }
+
+  function barreDe(el) {
+    var n = el.previousElementSibling;
+    while (n && !n.classList.contains('termbar')) n = n.previousElementSibling;
+    if (!n) {
+      n = el.nextElementSibling;
+      while (n && !n.classList.contains('termbar')) n = n.nextElementSibling;
+    }
+    return n || document.createElement('div');
+  }
+
+  function demarrer(el) {
+    var barre = barreDe(el);
+    var etat = barre.querySelector('[data-etat]') || document.createElement('span');
+    var boutons = {};
+    ['main', 'rendre', 'break'].forEach(function (a) {
+      boutons[a] = barre.querySelector('[data-action="' + a + '"]');
+    });
+    var reconnecter = document.createElement('button');
+    reconnecter.type = 'button';
+    reconnecter.className = 'btn';
+    reconnecter.textContent = 'Reconnecter';
+    montrer(reconnecter, false);
+    (barre.querySelector('.hold') || barre).appendChild(reconnecter);
+
+    // xterm vit dans un hôte de hauteur fixe en pixels : mesuré sur .term,
+    // dont la hauteur suit son contenu, fit grandirait le terminal sans fin.
+    el.textContent = '';
+    var hote = document.createElement('div');
+    hote.style.overflow = 'hidden';
+    el.appendChild(hote);
+    function dimensionner() {
+      var s = getComputedStyle(el);
+      var h = el.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom);
+      hote.style.height = Math.max(h, 0) + 'px';
+    }
+    dimensionner();
+    var term = new Terminal({
+      fontFamily: '"JetBrains Mono", monospace',
+      fontSize: 13,
+      cursorBlink: true,
+      disableStdin: true,
+      theme: couleurs(el)
+    });
+    var fit = new FitAddon.FitAddon();
+    term.loadAddon(fit);
+    term.open(hote);
+    try { fit.fit(); } catch (e) {}
+
+    var ws = null, moi = false;
+
+    function envoyer(o) {
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o));
+    }
+    function envoyerTaille() {
+      if (moi) envoyer({ t: 'taille', cols: term.cols, lignes: term.rows });
+    }
+    function afficher(m) {
+      moi = !!m.moi;
+      term.options.disableStdin = !moi;
+      if (m.clavier) {
+        var txt = 'Au clavier : ' + m.clavier;
+        if (m.spectateurs > 0) txt += ' · ' + m.spectateurs + ' spectateur' + (m.spectateurs > 1 ? 's' : '');
+        etat.textContent = txt;
+      } else {
+        etat.textContent = 'Libre';
+      }
+      montrer(boutons.main, !moi);
+      montrer(boutons.rendre, moi);
+      montrer(boutons['break'], moi);
+    }
+    function terminer() {
+      if (!ws) return;
+      ws = null;
+      moi = false;
+      term.options.disableStdin = true;
+      etat.textContent = 'Session fermée';
+      Object.keys(boutons).forEach(function (a) { montrer(boutons[a], false); });
+      montrer(reconnecter, true);
+    }
+
+    function connecter() {
+      montrer(reconnecter, false);
+      etat.textContent = '';
+      term.reset();
+      var url = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host +
+        '/ws/terminal?boitier=' + encodeURIComponent(el.dataset.boitier) +
+        '&port=' + encodeURIComponent(el.dataset.port) +
+        '&cols=' + term.cols + '&lignes=' + term.rows;
+      var s = new WebSocket(url);
+      s.binaryType = 'arraybuffer';
+      ws = s;
+      s.onmessage = function (ev) {
+        if (s !== ws) return;
+        if (typeof ev.data !== 'string') {
+          term.write(new Uint8Array(ev.data));
+          return;
+        }
+        var m;
+        try { m = JSON.parse(ev.data); } catch (e) { return; }
+        if (m.t === 'etat') {
+          var avant = moi;
+          afficher(m);
+          if (moi && !avant) envoyerTaille();
+        } else if (m.t === 'fin') {
+          terminer();
+        }
+      };
+      s.onclose = function () { if (s === ws) terminer(); };
+    }
+
+    term.onData(function (d) {
+      if (moi && ws && ws.readyState === WebSocket.OPEN) ws.send(encodeur.encode(d));
+    });
+    term.onBinary(function (d) {
+      if (!moi || !ws || ws.readyState !== WebSocket.OPEN) return;
+      var b = new Uint8Array(d.length);
+      for (var i = 0; i < d.length; i++) b[i] = d.charCodeAt(i) & 255;
+      ws.send(b);
+    });
+    term.onResize(envoyerTaille);
+
+    function ajuster() {
+      dimensionner();
+      try { fit.fit(); } catch (e) {}
+    }
+    if (window.ResizeObserver) {
+      new ResizeObserver(ajuster).observe(el);
+    } else {
+      window.addEventListener('resize', ajuster);
+    }
+    function rafraichirTheme() { term.options.theme = couleurs(el); }
+    new MutationObserver(rafraichirTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      if (mq.addEventListener) mq.addEventListener('change', rafraichirTheme);
+    }
+
+    Object.keys(boutons).forEach(function (a) {
+      if (!boutons[a]) return;
+      montrer(boutons[a], false);
+      boutons[a].addEventListener('click', function () {
+        envoyer({ t: a });
+        term.focus();
+      });
+    });
+    reconnecter.addEventListener('click', connecter);
+
+    connecter();
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-terminal]').forEach(demarrer);
+  });
+})();

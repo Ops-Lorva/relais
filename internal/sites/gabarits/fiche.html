@@ -1,0 +1,20 @@
+{{define "contenu"}}{{$admin := estAdmin .Utilisateur}}{{with .Donnees}}<div class="hrow"><h3>{{.Nom}}</h3>{{if $admin}}<div class="right"><a class="btn" href="/sites/{{.ID}}/edit">Modifier</a></div>{{end}}</div>
+{{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
+{{if or .Adresse .Contact}}<div class="meta">{{with .Adresse}}<span>{{.}}</span>{{end}}{{with .Contact}}<span>Contact <b>{{.}}</b></span>{{end}}</div>{{end}}
+<div class="cols">
+<div class="stack">
+<div class="card"><h4>Boîtiers sur ce site</h4><ul class="list">
+{{- range .Boitiers}}<li><i class="dot {{if .EnLigne}}ok{{else}}off{{end}}"></i><a href="/devices/{{.ID}}">{{.Nom}}</a><span class="r">{{if .Depuis.Valid}}depuis le {{date .Depuis}}{{end}}{{if $admin}} · <a class="btn" href="/devices/{{.ID}}">Déplacer vers…</a>{{end}}</span></li>{{end -}}
+</ul></div>
+<div class="card"><h4>Équipements vus</h4><ul class="list">
+{{- range .Equipements}}<li>{{.Nom}}<span class="r">{{.Modele}}{{if and .Modele .Version}} · {{end}}{{.Version}}</span></li>{{end -}}
+</ul></div>
+{{with .Notes}}<div class="card"><h4>Notes</h4><p style="margin:0;font-size:14px;white-space:pre-line">{{.}}</p></div>{{end}}
+</div>
+<div class="stack">
+<div class="card"><h4>Historique</h4><ul class="list">
+{{- range .Historique}}<li>{{.Nom}}<span class="r">{{if .Au.Valid}}{{date .Du}} → {{date .Au}}{{else}}depuis le {{date .Du}}{{end}}</span></li>{{end -}}
+</ul></div>
+</div>
+</div>{{end}}{{end}}
+{{template "contenu" .}}

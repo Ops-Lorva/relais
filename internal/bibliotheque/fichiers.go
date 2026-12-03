@@ -1,0 +1,185 @@
+package bibliotheque
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/app"
+)
+
+// Types proposés pour un fichier de la bibliothèque.
+var types = []string{"Image système", "Firmware", "Configuration", "Outil", "Autre"}
+
+var errType = errors.New("bibliotheque: type inconnu")
+
+// Fichier est un fichier de la bibliothèque tel qu'affiché.
+type Fichier struct {
+	ID            int64
+	DossierID     int64
+	Nom           string
+	Taille        int64
+	SHA512, MD5   string
+	Type          string
+	Compatibilite string
+	Notes         string
+	Chemin        string
+	AjoutePar     string
+	AjouteLe      int64
+}
+
+// meta sont les métadonnées saisies avec un fichier.
+type meta struct {
+	Type, Compatibilite, Notes string
+}
+
+func (m meta) valider() error {
+	if m.Type != "" && !slices.Contains(types, m.Type) {
+		return errType
+	}
+	return nil
+}
+
+// AjouterFichier chiffre r en flux dans la bibliothèque, sous le dossier
+// dossierID, et rend l'identifiant du fichier. Au-delà de RELAIS_MAX_UPLOAD
+// octets, rien n'est ajouté.
+func AjouterFichier(ctx context.Context, d *app.Deps, dossierID int64, nom string, r io.Reader, parID int64) (int64, error) {
+	return ajouter(ctx, d, dossierID, nom, r, parID, meta{})
+}
+
+func ajouter(ctx context.Context, d *app.Deps, dossierID int64, nom string, r io.Reader, parID int64, m meta) (int64, error) {
+	nom, err := nettoyerNom(nom)
+	if err != nil {
+		return 0, err
+	}
+	if err := m.valider(); err != nil {
+		return 0, err
+	}
+	if err := dossierExiste(ctx, d, dossierID); err != nil {
+		return 0, err
+	}
+	// Refuser un doublon avant d'écrire un gros fichier pour rien ; l'index
+	// unique tranche s'il en apparaît un entre-temps.
+	var n int
+	if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM fichiers WHERE dossier_id = ? AND nom = ?`, dossierID, nom).Scan(&n); err != nil {
+		return 0, err
+	}
+	if n > 0 {
+		return 0, errDoublon
+	}
+
+	t, err := ecrireTemporaire(d, r, d.Cfg.TailleMaxEnvoi)
+	if err != nil {
+		return 0, err
+	}
+	return enregistrer(ctx, d, t, dossierID, nom, parID, m)
+}
+
+// enregistrer insère la ligne et installe le fichier dans une même
+// transaction : sans ligne, pas de fichier dans bibliotheque/, et l'inverse.
+// En cas d'erreur, le fichier est mis de côté sous tmp/abandon-*.
+func enregistrer(ctx context.Context, d *app.Deps, t *temporaire, dossierID int64, nom string, parID int64, m meta) (id int64, err error) {
+	installe := "" // chemin définitif une fois le fichier renommé
+	defer func() {
+		switch {
+		case err == nil:
+		case installe != "":
+			abandonner(d, installe)
+		default:
+			abandonner(d, t.f.Name())
+		}
+	}()
+	tx, err := d.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `INSERT INTO fichiers (dossier_id, nom, taille, sha512, md5, type, compatibilite, notes, ajoute_par, ajoute_le)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		dossierID, nom, t.taille, t.sha512, t.md5, m.Type, m.Compatibilite, m.Notes, parID, time.Now().Unix())
+	if estDoublon(err) {
+		return 0, errDoublon
+	}
+	if err != nil {
+		return 0, err
+	}
+	id, err = res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	chemin := cheminFichier(id)
+	if _, err := tx.ExecContext(ctx, `UPDATE fichiers SET chemin = ? WHERE id = ?`, chemin, id); err != nil {
+		return 0, err
+	}
+	if err = t.installer(chemin); err != nil {
+		return 0, err
+	}
+	installe = filepath.Join(d.Cfg.Donnees, chemin)
+	if err = tx.Commit(); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+func lireFichier(ctx context.Context, d *app.Deps, id int64) (*Fichier, error) {
+	f := &Fichier{}
+	err := d.DB.QueryRowContext(ctx, `SELECT f.id, f.dossier_id, f.nom, f.taille, f.sha512, f.md5, f.type, f.compatibilite, f.notes,
+			f.chemin, IFNULL(u.nom, ''), IFNULL(f.ajoute_le, 0)
+		FROM fichiers f LEFT JOIN utilisateurs u ON u.id = f.ajoute_par WHERE f.id = ?`, id).
+		Scan(&f.ID, &f.DossierID, &f.Nom, &f.Taille, &f.SHA512, &f.MD5, &f.Type, &f.Compatibilite, &f.Notes, &f.Chemin, &f.AjoutePar, &f.AjouteLe)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, errIntrouvable
+	}
+	return f, err
+}
+
+func fichiersDuDossier(ctx context.Context, d *app.Deps, dossierID int64) ([]Fichier, error) {
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, taille, sha512, type, compatibilite FROM fichiers WHERE dossier_id = ? ORDER BY nom`, dossierID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var l []Fichier
+	for rows.Next() {
+		f := Fichier{DossierID: dossierID}
+		if err := rows.Scan(&f.ID, &f.Nom, &f.Taille, &f.SHA512, &f.Type, &f.Compatibilite); err != nil {
+			return nil, err
+		}
+		l = append(l, f)
+	}
+	return l, rows.Err()
+}
+
+func modifierMeta(ctx context.Context, d *app.Deps, id int64, m meta) error {
+	if err := m.valider(); err != nil {
+		return err
+	}
+	return modifier(d.DB.ExecContext(ctx, `UPDATE fichiers SET type = ?, compatibilite = ?, notes = ? WHERE id = ?`,
+		m.Type, m.Compatibilite, m.Notes, id))
+}
+
+func deplacerFichier(ctx context.Context, d *app.Deps, id, dossierID int64) error {
+	if err := dossierExiste(ctx, d, dossierID); err != nil {
+		return err
+	}
+	return modifier(d.DB.ExecContext(ctx, `UPDATE fichiers SET dossier_id = ? WHERE id = ?`, dossierID, id))
+}
+
+// ouvrir rend le contenu déchiffré du fichier, en flux.
+func (f *Fichier) ouvrir(d *app.Deps) (io.Reader, io.Closer, error) {
+	src, err := os.Open(filepath.Join(d.Cfg.Donnees, f.Chemin))
+	if err != nil {
+		return nil, nil, err
+	}
+	clair, err := d.Cles.Lecteur(src)
+	if err != nil {
+		src.Close()
+		return nil, nil, err
+	}
+	return clair, src, nil
+}

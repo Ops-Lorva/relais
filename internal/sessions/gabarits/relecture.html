@@ -1,0 +1,12 @@
+{{define "titre"}}{{.Titre}}{{end}}
+{{define "tete"}}{{if not .Donnees.EnCours}}<link rel="stylesheet" href="/static/vendor/xterm/xterm.css">{{end}}{{end}}
+{{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{.Boitier}} · session du {{.Jour}}</h3><div class="right"><a class="btn" href="/sessions?boitier={{.BoitierID}}">Sessions</a></div></div>
+<div class="meta"><span><b>{{or .Personne "—"}}</b> · {{.Plage}}</span><span>{{or .Port "—"}}</span><span data-marque></span>{{if .EnCours}}<span class="badge sig">en cours</span>{{else if .Interrompue}}<span class="badge ko">Enregistrement incomplet</span>{{end}}</div>
+{{- if not .EnCours}}
+<div class="term" data-cast="/sessions/{{.ID}}/cast"></div>
+<div class="timeline" data-timeline><i style="left:0;width:0"></i><b style="left:0"></b></div>
+<div class="row"><button class="btn" type="button" data-action="lire">▶ Lire</button><button class="btn" type="button" data-action="vitesse">×1</button><a class="btn" href="/sessions/{{.ID}}/cast?telecharger=1">Télécharger</a></div>
+{{- end}}{{end}}{{end}}
+{{define "scripts"}}{{if not .Donnees.EnCours}}<script src="/static/vendor/xterm/xterm.js"></script>
+<script src="/static/js/relecture.js"></script>{{end}}{{end}}
+{{template "contenu" .}}

@@ -1,0 +1,22 @@
+// Package sites : sites, leurs boîtiers, équipements et historique.
+package sites
+
+import (
+	"net/http"
+
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
+)
+
+// Register monte les routes du paquet.
+func Register(mux *http.ServeMux, d *app.Deps) {
+	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
+	}
+	mux.HandleFunc("GET /sites", avec(liste))
+	mux.HandleFunc("GET /sites/new", auth.Admin(avec(pageNouveau)))
+	mux.HandleFunc("POST /sites/new", auth.Admin(avec(creer)))
+	mux.HandleFunc("GET /sites/{id}", avec(voir))
+	mux.HandleFunc("GET /sites/{id}/edit", auth.Admin(avec(pageModifier)))
+	mux.HandleFunc("POST /sites/{id}/edit", auth.Admin(avec(enregistrer)))
+}

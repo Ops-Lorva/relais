@@ -1,0 +1,400 @@
+package reglages
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/app/apptest"
+)
+
+var (
+	admin = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: true}
+	tech  = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", TousSites: true}
+)
+
+// hub rend des dépendances de test, avec les deux utilisateurs en base et
+// les routes montées.
+func hub(t *testing.T) (*app.Deps, *http.ServeMux) {
+	t.Helper()
+	d := apptest.Deps(t)
+	for _, u := range []*app.Utilisateur{admin, tech} {
+		if _, err := d.DB.Exec(`INSERT INTO utilisateurs (id, email, nom, role, mdp_hash, cree_le) VALUES (?, ?, ?, ?, 'x', 0)`,
+			u.ID, strings.ToLower(u.Role)+"@exemple.test", u.Nom, u.Role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mux := http.NewServeMux()
+	Register(mux, d)
+	return d, mux
+}
+
+func formulaire() url.Values {
+	return url.Values{
+		"wifi_nom":          {"Relais"},
+		"wifi_mdp":          {""},
+		"pin_technicien":    {""},
+		"web_reseau_client": {"technicien"},
+		"maj_agent":         {"auto"},
+		"fuseau":            {"Europe/Paris"},
+		"ntp":               {"pool.ntp.org"},
+		"dns_secours":       {"1.1.1.1,9.9.9.9"},
+	}
+}
+
+func poster(mux *http.ServeMux, chemin string, f url.Values, u *app.Utilisateur) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("POST", chemin, strings.NewReader(f.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, apptest.ConnecterComme(r, u))
+	return w
+}
+
+func lirePage(mux *http.ServeMux, u *app.Utilisateur) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, apptest.ConnecterComme(httptest.NewRequest("GET", "/settings", nil), u))
+	return w
+}
+
+func courants(t *testing.T, d *app.Deps) agentproto.Reglages {
+	t.Helper()
+	r, err := Courants(context.Background(), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func ajouterBoitier(t *testing.T, d *app.Deps, nom string, ipTunnel any, version int64) {
+	t.Helper()
+	if _, err := d.DB.Exec(`INSERT INTO boitiers (nom, ip_tunnel, reglages_version) VALUES (?, ?, ?)`, nom, ipTunnel, version); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDefauts(t *testing.T) {
+	d, _ := hub(t)
+	r := courants(t, d)
+	if r.Version != 1 || r.WifiNom != "Relais" || r.WifiMotDePasse != "" || r.PinTechnicien != "" || r.SSHMotDePasse ||
+		r.WebReseauClient != "technicien" || r.MajAgent != "auto" || r.Fuseau != "Europe/Paris" || r.NTP != "pool.ntp.org" ||
+		strings.Join(r.DNSSecours, ",") != "1.1.1.1,9.9.9.9" {
+		t.Errorf("défauts : %+v", r)
+	}
+}
+
+func TestEnregistrer(t *testing.T) {
+	d, mux := hub(t)
+	f := formulaire()
+	f.Set("wifi_nom", "Relais-Gestion")
+	f.Set("ssh_mdp", "1")
+	f.Set("web_reseau_client", "tous")
+	f.Set("maj_agent", "manuel")
+	f.Set("fuseau", "America/Chicago")
+	f.Set("ntp", "10.0.0.1")
+	f.Set("dns_secours", "9.9.9.9, 2620:fe::fe")
+	w := poster(mux, "/settings", f, admin)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("code %d\n%s", w.Code, w.Body)
+	}
+	r := courants(t, d)
+	if r.Version != 2 || r.WifiNom != "Relais-Gestion" || !r.SSHMotDePasse || r.WebReseauClient != "tous" || r.MajAgent != "manuel" ||
+		r.Fuseau != "America/Chicago" || r.NTP != "10.0.0.1" || strings.Join(r.DNSSecours, ",") != "9.9.9.9,2620:fe::fe" {
+		t.Errorf("réglages : %+v", r)
+	}
+	var action string
+	d.DB.QueryRow(`SELECT action FROM journal WHERE acteur_id = ?`, admin.ID).Scan(&action)
+	if action != "Modifie les réglages (v2)" {
+		t.Errorf("journal : %q", action)
+	}
+}
+
+func TestSecretsChiffres(t *testing.T) {
+	d, mux := hub(t)
+	f := formulaire()
+	f.Set("wifi_mdp", "motdepasse-wifi-1")
+	f.Set("pin_technicien", "482913")
+	if w := poster(mux, "/settings", f, admin); w.Code != http.StatusSeeOther {
+		t.Fatalf("code %d\n%s", w.Code, w.Body)
+	}
+	for cle, clair := range map[string]string{"wifi_mdp": "motdepasse-wifi-1", "pin_technicien": "482913"} {
+		var valeur []byte
+		var chiffre int
+		if err := d.DB.QueryRow(`SELECT valeur, chiffre FROM reglages WHERE cle = ?`, cle).Scan(&valeur, &chiffre); err != nil {
+			t.Fatal(err)
+		}
+		if chiffre != 1 || strings.Contains(string(valeur), clair) {
+			t.Errorf("%s stocké en clair (chiffre=%d)", cle, chiffre)
+		}
+	}
+	r := courants(t, d)
+	if r.WifiMotDePasse != "motdepasse-wifi-1" || r.PinTechnicien != "482913" {
+		t.Errorf("Courants : %q %q", r.WifiMotDePasse, r.PinTechnicien)
+	}
+}
+
+func TestSecretJamaisDansHTML(t *testing.T) {
+	_, mux := hub(t)
+	f := formulaire()
+	f.Set("wifi_mdp", "motdepasse-wifi-1")
+	f.Set("pin_technicien", "482913")
+	poster(mux, "/settings", f, admin)
+	corps := lirePage(mux, admin).Body.String()
+	if strings.Contains(corps, "motdepasse-wifi-1") || strings.Contains(corps, "482913") {
+		t.Error("secret dans la page")
+	}
+	// Formulaire refusé : les secrets saisis ne reviennent pas non plus.
+	f.Set("wifi_mdp", "autre-motdepasse-2")
+	f.Set("pin_technicien", "12a4")
+	w := poster(mux, "/settings", f, admin)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("code %d", w.Code)
+	}
+	if strings.Contains(w.Body.String(), "autre-motdepasse-2") || strings.Contains(w.Body.String(), "12a4") {
+		t.Error("secret saisi renvoyé dans la page")
+	}
+}
+
+func TestChampVideInchange(t *testing.T) {
+	d, mux := hub(t)
+	f := formulaire()
+	f.Set("wifi_mdp", "motdepasse-wifi-1")
+	f.Set("pin_technicien", "4829")
+	poster(mux, "/settings", f, admin)
+	f.Set("wifi_mdp", "")
+	f.Set("pin_technicien", "")
+	f.Set("wifi_nom", "Autre")
+	if w := poster(mux, "/settings", f, admin); w.Code != http.StatusSeeOther {
+		t.Fatalf("code %d", w.Code)
+	}
+	r := courants(t, d)
+	if r.WifiMotDePasse != "motdepasse-wifi-1" || r.PinTechnicien != "4829" || r.WifiNom != "Autre" || r.Version != 3 {
+		t.Errorf("réglages : %+v", r)
+	}
+}
+
+func TestValidation(t *testing.T) {
+	cas := []struct {
+		nom, cle, valeur, message string
+	}{
+		{"pin", "pin_technicien", "12a4", "PIN"},
+		{"pin court", "pin_technicien", "123", "PIN"},
+		{"wifi court", "wifi_mdp", "7caract", "mot de passe Wi‑Fi"},
+		{"wifi non ascii", "wifi_mdp", "motdepasséé", "mot de passe Wi‑Fi"},
+		{"nom wifi vide", "wifi_nom", "", "nom du Wi‑Fi"},
+		{"nom wifi long", "wifi_nom", strings.Repeat("é", 17), "nom du Wi‑Fi"},
+		{"fuseau", "fuseau", "Asia/Tokyo", "fuseau"},
+		{"web", "web_reseau_client", "parfois", "Accès à la page web"},
+		{"maj", "maj_agent", "jamais", "Mises à jour"},
+		{"ntp", "ntp", "pas un hôte!", "NTP"},
+		{"dns", "dns_secours", "1.1.1.1, x", "DNS"},
+	}
+	for _, c := range cas {
+		t.Run(c.nom, func(t *testing.T) {
+			d, mux := hub(t)
+			f := formulaire()
+			f.Set(c.cle, c.valeur)
+			f.Set("wifi_nom", map[bool]string{true: c.valeur, false: "Changé"}[c.cle == "wifi_nom"])
+			w := poster(mux, "/settings", f, admin)
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), c.message) {
+				t.Fatalf("code %d, %q attendu\n%s", w.Code, c.message, w.Body)
+			}
+			var n int
+			d.DB.QueryRow(`SELECT COUNT(*) FROM reglages`).Scan(&n)
+			if r := courants(t, d); n != 0 || r.Version != 1 {
+				t.Errorf("enregistré malgré l'erreur : %d lignes, %+v", n, r)
+			}
+			if len(d.Agents.(*apptest.FauxAgents).Envois()) != 0 {
+				t.Error("diffusé malgré l'erreur")
+			}
+		})
+	}
+}
+
+func reglagesEnvoyes(t *testing.T, d *app.Deps, boitierID int64) []agentproto.Reglages {
+	t.Helper()
+	var l []agentproto.Reglages
+	for _, e := range d.Agents.(*apptest.FauxAgents).Envois() {
+		if e.BoitierID != boitierID || e.Message.Type != agentproto.TReglages {
+			continue
+		}
+		var r agentproto.Reglages
+		if err := e.Message.Lire(&r); err != nil {
+			t.Fatal(err)
+		}
+		l = append(l, r)
+	}
+	return l
+}
+
+func TestDiffusion(t *testing.T) {
+	d, mux := hub(t)
+	d.Agents.(*apptest.FauxAgents).Connectes[3] = true
+	ancienne := courants(t, d).Version
+	f := formulaire()
+	f.Set("wifi_mdp", "motdepasse-wifi-1")
+	poster(mux, "/settings", f, admin)
+	l := reglagesEnvoyes(t, d, 3)
+	if len(l) != 1 || l[0].Version != ancienne+1 || l[0].WifiMotDePasse != "motdepasse-wifi-1" {
+		t.Fatalf("envoyés : %+v", l)
+	}
+}
+
+func TestEnvoiALaConnexion(t *testing.T) {
+	d, mux := hub(t)
+	poster(mux, "/settings", formulaire(), admin)
+	d.Agents.(*apptest.FauxAgents).Connecter(7)
+	l := reglagesEnvoyes(t, d, 7)
+	if len(l) != 1 || l[0].Version != courants(t, d).Version || l[0].Version != 2 {
+		t.Fatalf("envoyés à la connexion : %+v", l)
+	}
+}
+
+func TestChangerMotDePassePartout(t *testing.T) {
+	d, mux := hub(t)
+	d.Agents.(*apptest.FauxAgents).Connectes[3] = true
+	w := poster(mux, "/settings/wifi-password", url.Values{}, admin)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("code %d\n%s", w.Code, w.Body)
+	}
+	r := courants(t, d)
+	if !regexp.MustCompile(`^[A-Za-z0-9]{16}$`).MatchString(r.WifiMotDePasse) || r.Version != 2 {
+		t.Fatalf("réglages : %+v", r)
+	}
+	if l := reglagesEnvoyes(t, d, 3); len(l) != 1 || l[0].WifiMotDePasse != r.WifiMotDePasse {
+		t.Errorf("envoyés : %+v", l)
+	}
+	if strings.Contains(lirePage(mux, admin).Body.String(), r.WifiMotDePasse) {
+		t.Error("mot de passe dans la page")
+	}
+	poster(mux, "/settings/wifi-password", url.Values{}, admin)
+	if courants(t, d).WifiMotDePasse == r.WifiMotDePasse {
+		t.Error("mot de passe identique")
+	}
+}
+
+func TestTunnel(t *testing.T) {
+	d, mux := hub(t)
+	if !strings.Contains(lirePage(mux, admin).Body.String(), `name="tunnel_reseau"`) {
+		t.Fatal("réseau du tunnel non modifiable sans boîtier")
+	}
+	for _, mauvais := range []string{"8.8.8.0/24", "10.0.0.0/8", "10.77.0.0/29", "10.77.0.1/24", "fd00::/64", "x"} {
+		f := formulaire()
+		f.Set("tunnel_reseau", mauvais)
+		if w := poster(mux, "/settings", f, admin); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "tunnel") {
+			t.Errorf("%s : code %d", mauvais, w.Code)
+		}
+	}
+	f := formulaire()
+	f.Set("tunnel_reseau", "172.20.0.0/16")
+	f.Set("tunnel_port", "51900")
+	if w := poster(mux, "/settings", f, admin); w.Code != http.StatusSeeOther {
+		t.Fatalf("code %d\n%s", w.Code, w.Body)
+	}
+	e, _ := lire(context.Background(), d)
+	if e.TunnelReseau != "172.20.0.0/16" || e.TunnelPort != "51900" {
+		t.Errorf("tunnel : %s %s", e.TunnelReseau, e.TunnelPort)
+	}
+}
+
+func TestTunnelVerrouille(t *testing.T) {
+	d, mux := hub(t)
+	ajouterBoitier(t, d, "Relais-01", "10.77.0.2", 0)
+	corps := lirePage(mux, admin).Body.String()
+	if strings.Contains(corps, `name="tunnel_reseau"`) || !strings.Contains(corps, "10.77.0.0/24") {
+		t.Error("réseau du tunnel modifiable alors qu'un boîtier y a une adresse")
+	}
+	f := formulaire()
+	f.Set("tunnel_reseau", "10.88.0.0/24")
+	w := poster(mux, "/settings", f, admin)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("code %d", w.Code)
+	}
+	e, _ := lire(context.Background(), d)
+	if e.TunnelReseau != "10.77.0.0/24" || e.Version != 1 {
+		t.Errorf("tunnel modifié : %+v", e)
+	}
+	// Sans changement du tunnel, le reste s'enregistre.
+	f.Set("tunnel_reseau", "10.77.0.0/24")
+	if w := poster(mux, "/settings", f, admin); w.Code != http.StatusSeeOther {
+		t.Fatalf("code %d\n%s", w.Code, w.Body)
+	}
+}
+
+func TestAppliqueSur(t *testing.T) {
+	d, mux := hub(t)
+	ajouterBoitier(t, d, "Relais-01", nil, 1)
+	ajouterBoitier(t, d, "Relais-02", nil, 0)
+	ajouterBoitier(t, d, "Relais-03", nil, 0)
+	d.DB.Exec(`UPDATE boitiers SET revoque_le = 1 WHERE nom = 'Relais-03'`)
+	corps := lirePage(mux, admin).Body.String()
+	if !strings.Contains(corps, "Appliqué sur 1 boîtier<") || !strings.Contains(corps, "Relais-02") || strings.Contains(corps, "Relais-03") {
+		t.Errorf("page :\n%s", corps)
+	}
+}
+
+func TestChiffrementSourceCle(t *testing.T) {
+	d, mux := hub(t)
+	if !strings.Contains(lirePage(mux, admin).Body.String(), "variable d'environnement") {
+		t.Error("source env absente")
+	}
+	d.Cfg.SourceCle = "fichier"
+	if !strings.Contains(lirePage(mux, admin).Body.String(), "secret Docker") {
+		t.Error("source fichier absente")
+	}
+}
+
+func TestTechnicienRefuse(t *testing.T) {
+	d, mux := hub(t)
+	if w := lirePage(mux, tech); w.Code != http.StatusForbidden {
+		t.Errorf("GET : %d", w.Code)
+	}
+	if w := poster(mux, "/settings", formulaire(), tech); w.Code != http.StatusForbidden {
+		t.Errorf("POST : %d", w.Code)
+	}
+	if w := poster(mux, "/settings/wifi-password", url.Values{}, tech); w.Code != http.StatusForbidden {
+		t.Errorf("POST mdp : %d", w.Code)
+	}
+	if courants(t, d).Version != 1 {
+		t.Error("réglages modifiés")
+	}
+}
+
+func TestAfficherMotDePasseWifi(t *testing.T) {
+	_, mux := hub(t)
+	f := formulaire()
+	f.Set("wifi_mdp", "motdepasse-wifi-1")
+	poster(mux, "/settings", f, admin)
+	corps := lirePage(mux, admin).Body.String()
+	champ := regexp.MustCompile(`<input [^>]*name="wifi_mdp"[^>]*>`).FindString(corps)
+	if champ == "" {
+		t.Fatalf("champ wifi_mdp absent\n%s", corps)
+	}
+	if !strings.Contains(champ, `type="password"`) || !strings.Contains(champ, `id="wifi_mdp"`) {
+		t.Errorf("champ : %s", champ)
+	}
+	// Champ vide : seul ce qui est tapé peut être affiché.
+	if strings.Contains(champ, "value=") || strings.Contains(corps, "motdepasse-wifi-1") {
+		t.Errorf("mot de passe stocké renvoyé : %s", champ)
+	}
+	bouton := regexp.MustCompile(`<button [^>]*data-afficher="wifi_mdp"[^>]*>([^<]*)</button>`).FindStringSubmatch(corps)
+	if bouton == nil {
+		t.Fatalf("bouton afficher absent\n%s", corps)
+	}
+	for _, m := range []string{`type="button"`, `aria-controls="wifi_mdp"`, `aria-pressed="false"`} {
+		if !strings.Contains(bouton[0], m) {
+			t.Errorf("bouton sans %s : %s", m, bouton[0])
+		}
+	}
+	if bouton[1] != "Afficher" {
+		t.Errorf("libellé %q", bouton[1])
+	}
+	if !strings.Contains(corps, `<script src="/static/js/afficher.js"></script>`) {
+		t.Error("script afficher.js non chargé")
+	}
+}

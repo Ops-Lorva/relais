@@ -1,0 +1,17 @@
+{{define "titre"}}Journal{{end}}
+{{define "contenu"}}{{$v := .Donnees}}
+<form class="hrow" method="get" action="/audit"><h3>Journal</h3><div class="right">
+  <select name="boitier" aria-label="Boîtier"><option value="">Tous les boîtiers</option>{{range $v.Boitiers}}<option value="{{.ID}}"{{if .Choisi}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
+  <select name="personne" aria-label="Personne"><option value="">Toutes les personnes</option>{{range $v.Personnes}}<option value="{{.ID}}"{{if .Choisi}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
+  <button class="btn" type="submit">Filtrer</button>
+</div></form>
+{{with .Message}}<span class="badge" style="align-self:flex-start">{{.}}</span>{{end}}
+<div class="tw"><table class="t">
+  <thead><tr><th>Quand</th><th>Qui</th><th>Boîtier</th><th>Quoi</th></tr></thead>
+  <tbody>
+{{- range $v.Lignes}}
+    <tr><td>{{date .Quand}}</td><td>{{.Acteur}}</td><td>{{if .Boitier.Valid}}{{.Boitier.String}}{{else}}—{{end}}</td><td>{{.Action}}{{with .Detail}} <span style="color:var(--muted)">· {{.}}</span>{{end}}</td></tr>
+{{- end}}
+  </tbody></table></div>
+{{with $v.Suite}}<div class="row"><a class="btn" href="/audit?boitier={{$v.Boitier}}&amp;personne={{$v.Personne}}&amp;avant={{.}}">Plus ancien</a></div>{{end}}
+{{end}}

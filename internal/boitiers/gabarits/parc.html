@@ -1,0 +1,10 @@
+{{define "contenu"}}<div class="hrow"><h3>Boîtiers</h3>{{if estAdmin .Utilisateur}}<div class="right"><a class="btn pri" href="/devices/new">Ajouter un boîtier</a></div>{{end}}</div>
+{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+<div class="tw"><table class="t">
+<thead><tr><th></th><th>Boîtier</th><th>Site</th><th>Consoles</th><th>Côté client</th><th>Vu</th></tr></thead>
+<tbody>
+{{- range .Donnees}}
+<tr><td><i class="dot {{if .EnLigne}}ok{{else}}off{{end}}"></i></td><td><a href="/devices/{{.ID}}"><b>{{.Nom}}</b></a></td><td>{{if .Site}}{{.Site}}{{else}}—{{end}}</td><td>{{range $i, $c := .Consoles}}{{if $i}}<br>{{end}}{{$c}}{{else}}—{{end}}</td><td>{{.CoteClient}}</td><td>{{depuis .VuLe}}</td></tr>
+{{- end}}
+</tbody></table></div>{{end}}
+{{template "contenu" .}}

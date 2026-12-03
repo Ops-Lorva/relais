@@ -1,0 +1,12 @@
+{{define "titre"}}Installation{{end}}
+{{define "contenu"}}<div class="login"><form class="box" method="post" action="/setup">
+  <span class="tape" style="align-self:flex-start">Installation du hub</span>
+  {{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+  <label class="field">Jeton d'installation<input type="password" name="jeton" autocomplete="off" required autofocus></label>
+  <label class="field">Nom<input type="text" name="nom" value="{{with .Donnees}}{{.Nom}}{{end}}" autocomplete="name"></label>
+  <label class="field">Adresse e-mail<input type="email" name="email" value="{{with .Donnees}}{{.Email}}{{end}}" autocomplete="username" required></label>
+  <label class="field">Mot de passe<input type="password" name="mot_de_passe" minlength="12" autocomplete="new-password" required></label>
+  <label class="field">Confirmation<input type="password" name="confirmation" minlength="12" autocomplete="new-password" required></label>
+  <button class="btn pri" type="submit" style="padding:11px">Créer l'administrateur</button>
+</form></div>{{end}}
+{{template "contenu" .}}

@@ -1,0 +1,131 @@
+package scripts
+
+import (
+	"errors"
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Manifeste est le relais.yaml d'un script (spec 7.1).
+type Manifeste struct {
+	Nom         string      `yaml:"nom"`
+	Description string      `yaml:"description"`
+	Version     string      `yaml:"version"`
+	Public      string      `yaml:"public"`
+	Besoin      []string    `yaml:"besoin"`
+	Parametres  []Parametre `yaml:"parametres"`
+	Etapes      []string    `yaml:"etapes"`
+	DureeMax    string      `yaml:"duree_max"`
+	Executable  string      `yaml:"executable"`
+}
+
+// Parametre est un champ du formulaire d'un script (spec 7.1 bis).
+type Parametre struct {
+	ID        string   `yaml:"id"`
+	Type      string   `yaml:"type"`
+	Libelle   string   `yaml:"libelle"`
+	Aide      string   `yaml:"aide"`
+	Source    string   `yaml:"source"`
+	Filtre    string   `yaml:"filtre"`
+	Dossier   string   `yaml:"dossier"`
+	VisibleSi string   `yaml:"visible_si"`
+	Motif     string   `yaml:"motif"`
+	Requis    bool     `yaml:"requis"`
+	Multiple  bool     `yaml:"multiple"`
+	Defaut    any      `yaml:"defaut"`
+	Min       *float64 `yaml:"min"`
+	Max       *float64 `yaml:"max"`
+	Options   []string `yaml:"options"`
+}
+
+var (
+	publics = []string{"client", "technicien"}
+	besoins = []string{"equipement", "console", "reseau", "aucun"}
+	types   = []string{"texte", "nombre", "choix", "case", "ip", "reseau", "vlan", "interface",
+		"mot_de_passe", "identifiant", "fichier", "port_console"}
+	sources = []string{"interfaces", "vlans", "script"}
+)
+
+// LireManifeste lit et valide un relais.yaml. Les erreurs sont en
+// français, une par champ fautif, jointes.
+func LireManifeste(b []byte) (Manifeste, error) {
+	var m Manifeste
+	if err := yaml.Unmarshal(b, &m); err != nil {
+		return Manifeste{}, fmt.Errorf("relais.yaml illisible : %v", err)
+	}
+	var errs []error
+	faute := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
+
+	if strings.TrimSpace(m.Nom) == "" {
+		faute("nom : absent")
+	}
+	if !slices.Contains(publics, m.Public) {
+		faute("public : %q, client ou technicien attendu", m.Public)
+	}
+	for _, b := range m.Besoin {
+		if !slices.Contains(besoins, b) {
+			faute("besoin : %q inconnu", b)
+		}
+	}
+	switch {
+	case m.Executable == "":
+		faute("executable : absent")
+	case !cheminSur(m.Executable):
+		faute("executable : chemin %q refusé", m.Executable)
+	}
+	if m.DureeMax != "" {
+		if d, err := time.ParseDuration(m.DureeMax); err != nil || d <= 0 {
+			faute("duree_max : %q n'est pas une durée", m.DureeMax)
+		}
+	}
+	vus := map[string]bool{}
+	for i, p := range m.Parametres {
+		nom := p.ID
+		switch {
+		case p.ID == "":
+			nom = fmt.Sprintf("n°%d", i+1)
+			faute("paramètre %s : id absent", nom)
+		case vus[p.ID]:
+			faute("paramètre %s : id en double", nom)
+		}
+		vus[p.ID] = true
+		if !slices.Contains(types, p.Type) {
+			faute("paramètre %s : type inconnu %q", nom, p.Type)
+		}
+		if p.Source != "" && !slices.Contains(sources, p.Source) {
+			faute("paramètre %s : source %q inconnue", nom, p.Source)
+		}
+		if p.Type == "choix" && len(p.Options) == 0 && p.Source == "" {
+			faute("paramètre %s : choix sans options ni source", nom)
+		}
+		if p.Min != nil && p.Max != nil && *p.Min > *p.Max {
+			faute("paramètre %s : min supérieur à max", nom)
+		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return Manifeste{}, err
+	}
+	return m, nil
+}
+
+// cheminSur dit si p est un chemin relatif qui reste dans le dossier du
+// script : ni absolu, ni « .. », ni barre oblique inverse.
+func cheminSur(p string) bool {
+	if p == "" || strings.ContainsAny(p, "\\\x00") || path.IsAbs(p) {
+		return false
+	}
+	if len(p) >= 2 && p[1] == ':' {
+		return false // C:…
+	}
+	for _, e := range strings.Split(p, "/") {
+		if e == ".." {
+			return false
+		}
+	}
+	return true
+}

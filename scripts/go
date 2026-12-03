@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Lance la toolchain Go du projet (~/.local/go) en limitant la machine
+# à deux compilations simultanées et en gardant /tmp (tmpfs) hors du jeu.
+set -euo pipefail
+
+export PATH="$HOME/.local/go/bin:$PATH"
+export GOTMPDIR="$HOME/.cache/relais-go-tmp"
+# Les répertoires temporaires des tests (t.TempDir) suivent aussi, hors tmpfs.
+export TMPDIR="$GOTMPDIR"
+export GOCACHE="${GOCACHE:-$HOME/.cache/go-build}"
+export GOFLAGS="${GOFLAGS:+$GOFLAGS }-p=2"
+mkdir -p "$GOTMPDIR" "$GOCACHE"
+
+verrou="$HOME/.cache/relais-build"
+exec 9>"$verrou.1.lock"
+if ! flock -n 9; then
+	exec 9>"$verrou.2.lock"
+	if ! flock -n 9; then
+		exec 9>"$verrou.1.lock"
+		flock 9
+	fi
+fi
+
+exec go "$@"

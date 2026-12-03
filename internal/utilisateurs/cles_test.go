@@ -1,0 +1,143 @@
+package utilisateurs
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/Ops-Lorva/relais/internal/auth"
+)
+
+func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// html rend s tel que html/template l'écrit dans un texte.
+func html(s string) string { return strings.ReplaceAll(s, "+", "&#43;") }
+
+// cleED25519 rend une clé publique au format authorized_keys et son empreinte.
+func cleED25519(t *testing.T, commentaire string) (string, string) {
+	t.Helper()
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ligne := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(p))) + " " + commentaire
+	return ligne, ssh.FingerprintSHA256(p)
+}
+
+func TestAjouterCle(t *testing.T) {
+	d, h := hub(t)
+	id, c := compte(t, d, "Bruno", "technicien")
+	cle, empreinte := cleED25519(t, "technicien@portable")
+
+	w := requete(h, "POST", "/profile/keys", url.Values{"nom": {"portable"}, "cle": {"\n" + cle + "\n"}}, c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("statut %d", w.Code)
+	}
+	if !strings.HasPrefix(empreinte, "SHA256:") || !strings.Contains(w.Body.String(), html(empreinte)) || !strings.Contains(w.Body.String(), "portable") {
+		t.Fatal("clé absente du profil")
+	}
+	var typ, enBase string
+	if err := d.DB.QueryRow(`SELECT type, empreinte FROM cles_ssh WHERE utilisateur_id = ?`, id).Scan(&typ, &enBase); err != nil {
+		t.Fatal(err)
+	}
+	if typ != "ed25519" || enBase != empreinte {
+		t.Fatalf("type %q empreinte %q", typ, enBase)
+	}
+
+	w = requete(h, "POST", "/profile/keys", url.Values{"nom": {"Autre"}, "cle": {"ssh-ed25519 pas-une-cle"}}, c)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Clé SSH invalide") {
+		t.Fatalf("clé invalide : %d", w.Code)
+	}
+	w = requete(h, "POST", "/profile/keys", url.Values{"nom": {"Encore"}, "cle": {cle}}, c)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Clé déjà enregistrée") {
+		t.Fatalf("doublon : %d", w.Code)
+	}
+	if n := entier(t, d, `SELECT COUNT(*) FROM cles_ssh`); n != 1 {
+		t.Fatalf("%d clés", n)
+	}
+	// Sans nom, le commentaire de la clé sert de nom.
+	autre, _ := cleED25519(t, "atelier")
+	requete(h, "POST", "/profile/keys", url.Values{"cle": {autre}}, c)
+	if n := entier(t, d, `SELECT COUNT(*) FROM cles_ssh WHERE nom = 'atelier'`); n != 1 {
+		t.Fatal("nom tiré du commentaire")
+	}
+	if n := entier(t, d, `SELECT COUNT(*) FROM journal WHERE action LIKE 'Ajoute la clé SSH%'`); n != 2 {
+		t.Fatalf("journal : %d", n)
+	}
+}
+
+func TestRetirerCle(t *testing.T) {
+	d, h := hub(t)
+	_, c := compte(t, d, "Bruno", "technicien")
+	_, cLea := compte(t, d, "Léa", "technicien")
+	cle, empreinte := cleED25519(t, "portable")
+	requete(h, "POST", "/profile/keys", url.Values{"nom": {"portable"}, "cle": {cle}}, c)
+	id := entier(t, d, `SELECT id FROM cles_ssh`)
+
+	// La clé d'un autre : introuvable.
+	if w := requete(h, "POST", "/profile/keys/"+itoa(id)+"/remove", url.Values{}, cLea); w.Code != http.StatusNotFound {
+		t.Fatalf("clé d'un autre : %d", w.Code)
+	}
+	w := requete(h, "POST", "/profile/keys/"+itoa(id)+"/remove", url.Values{}, c)
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), html(empreinte)) {
+		t.Fatalf("retrait : %d", w.Code)
+	}
+	if n := entier(t, d, `SELECT COUNT(*) FROM cles_ssh WHERE id = ? AND retiree_le IS NOT NULL`, id); n != 1 {
+		t.Fatal("ligne absente ou non marquée")
+	}
+	// Une clé retirée peut être ajoutée de nouveau.
+	if w := requete(h, "POST", "/profile/keys", url.Values{"nom": {"portable"}, "cle": {cle}}, c); w.Code != http.StatusOK {
+		t.Fatalf("rajout : %d", w.Code)
+	}
+}
+
+func TestChangerMotDePasse(t *testing.T) {
+	d, h := hub(t)
+	id, c := compte(t, d, "Bruno", "technicien")
+	ancien := "mot de passe initial"
+	hash, _ := auth.HacherMotDePasse(ancien)
+	d.DB.Exec(`UPDATE utilisateurs SET mdp_hash = ? WHERE id = ?`, hash, id)
+
+	for _, cas := range []struct {
+		form    url.Values
+		message string
+	}{
+		{url.Values{"ancien": {"faux"}, "nouveau": {"nouveau mot de passe"}, "confirmation": {"nouveau mot de passe"}}, "Ancien mot de passe incorrect"},
+		{url.Values{"ancien": {ancien}, "nouveau": {"court"}, "confirmation": {"court"}}, "Au moins 12 caractères"},
+		{url.Values{"ancien": {ancien}, "nouveau": {"nouveau mot de passe"}, "confirmation": {"autre mot de passe"}}, "Les deux mots de passe diffèrent"},
+	} {
+		w := requete(h, "POST", "/profile/password", cas.form, c)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), cas.message) {
+			t.Errorf("%q : %d", cas.message, w.Code)
+		}
+	}
+	w := requete(h, "POST", "/profile/password", url.Values{"ancien": {ancien}, "nouveau": {"nouveau mot de passe"}, "confirmation": {"nouveau mot de passe"}}, c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("statut %d", w.Code)
+	}
+	d.DB.QueryRow(`SELECT mdp_hash FROM utilisateurs WHERE id = ?`, id).Scan(&hash)
+	if !auth.VerifierMotDePasse(hash, "nouveau mot de passe") {
+		t.Fatal("mot de passe inchangé")
+	}
+}
+
+func TestProfilTheme(t *testing.T) {
+	d, h := hub(t)
+	_, c := compte(t, d, "Bruno", "technicien")
+	corps := requete(h, "GET", "/profile", nil, c).Body.String()
+	for _, m := range []string{"Mon profil · Bruno", `data-t="system"`, `data-t="light"`, `data-t="dark"`, "Système", "Clair", "Sombre"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("profil sans %q", m)
+		}
+	}
+}

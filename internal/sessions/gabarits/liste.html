@@ -1,0 +1,15 @@
+{{define "titre"}}Sessions{{end}}
+{{define "contenu"}}{{$v := .Donnees}}
+<form class="hrow" method="get" action="/sessions"><h3>Sessions</h3><div class="right">
+  <select name="boitier" aria-label="Boîtier"><option value="">Tous les boîtiers</option>{{range $v.Boitiers}}<option value="{{.ID}}"{{if .Choisi}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
+  <button class="btn" type="submit">Filtrer</button>
+</div></form>
+<div class="tw"><table class="t">
+  <thead><tr><th>Boîtier</th><th>Port</th><th>Ouverte par</th><th>Début</th><th>Durée</th><th>Taille</th><th></th></tr></thead>
+  <tbody>
+{{- range $v.Sessions}}
+    <tr><td>{{if .EnCours}}<b>{{.Boitier}}</b>{{else}}<a href="/sessions/{{.ID}}"><b>{{.Boitier}}</b></a>{{end}}</td><td>{{or .Port "—"}}</td><td>{{or .Personne "—"}}</td><td>{{date .Debut}}</td><td>{{.Duree}}</td><td>{{if .Interrompue}}—{{else}}{{taille .Octets}}{{end}}</td><td>{{if .EnCours}}<span class="badge sig">en cours</span>{{else if .Interrompue}}<span class="badge ko">incomplet</span>{{end}}</td></tr>
+{{- end}}
+  </tbody></table></div>
+{{with $v.Suite}}<div class="row"><a class="btn" href="/sessions?boitier={{$v.Boitier}}&amp;avant={{.}}">Plus ancien</a></div>{{end}}
+{{end}}

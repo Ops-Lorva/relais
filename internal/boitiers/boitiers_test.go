@@ -1,0 +1,352 @@
+package boitiers
+
+import (
+	"crypto/tls"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/store"
+	"github.com/Ops-Lorva/relais/internal/ui"
+)
+
+var (
+	admin    = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
+	lea      = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", TousSites: true}
+	marcNord = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Sites: []int64{1}}
+)
+
+// parc prépare : Clinique Nord (1), Cabinet Est (2) ; Relais-04 sur
+// Clinique Nord avec deux ports (console1 répond sur SW-CLINIQUE, console2
+// muet), Relais-02 sur Cabinet Est sans port, Relais-03 sans site.
+func parc(t *testing.T) (*app.Deps, *http.ServeMux) {
+	t.Helper()
+	d := apptest.Deps(t)
+	maintenant := time.Now().Unix()
+	for _, q := range []string{
+		`INSERT INTO utilisateurs (id, email, nom, role, tous_sites, mdp_hash, cree_le) VALUES
+			(1, 'bruno@exemple.fr', 'Bruno', 'admin', 1, 'x', 0),
+			(2, 'lea@exemple.fr', 'Léa', 'technicien', 1, 'x', 0),
+			(3, 'marc@exemple.fr', 'Marc', 'technicien', 0, 'x', 0)`,
+		`INSERT INTO sites (id, nom, cree_le) VALUES (1, 'Clinique Nord', 0), (2, 'Cabinet Est', 0)`,
+		`INSERT INTO boitiers (id, nom, site_id, ip_tunnel, reseau_json, vu_le, cree_le) VALUES
+			(4, 'Relais-04', 1, '10.77.0.14', '{"profil":"Siège","adresses":["192.0.2.3/24","198.51.100.3/24"],"passerelle":"192.0.2.1","voisin":{"nom":"SW-SIEGE-01","port":"Gi1/0/12","protocole":"cdp"}}', ` + strconv.FormatInt(maintenant, 10) + `, 0),
+			(2, 'Relais-02', 2, '10.77.0.3', NULL, 0, 0),
+			(3, 'Relais-03', NULL, '10.77.0.4', NULL, 0, 0)`,
+		`INSERT INTO boitier_sites (boitier_id, site_id, du) VALUES (4, 1, 100), (2, 2, 100), (3, NULL, 100)`,
+		`INSERT INTO ports_console (boitier_id, port_id, nom, adaptateur, repond, vitesse, serie) VALUES
+			(4, 'console1', 'FTDI', 1, 1, 9600, 'FOC2741X0AB'),
+			(4, 'console2', 'Prolific', 1, 0, 9600, '')`,
+		`INSERT INTO equipements (serie, nom, modele, version, source, connexions_json, boitier_id, port_id, site_id) VALUES
+			('FOC2741X0AB', 'SW-CLINIQUE', 'C9200L-24P', 'IOS XE 17.9.4', 'console', '["console:console1"]', 4, 'console1', 1)`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mux := http.NewServeMux()
+	Register(mux, d)
+	return d, mux
+}
+
+func faire(t *testing.T, mux http.Handler, u *app.Utilisateur, methode, chemin string, form url.Values) *httptest.ResponseRecorder {
+	t.Helper()
+	var r *http.Request
+	if form != nil {
+		r = httptest.NewRequest(methode, chemin, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	} else {
+		r = httptest.NewRequest(methode, chemin, nil)
+	}
+	if u != nil {
+		r = apptest.ConnecterComme(r, u)
+	}
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	return w
+}
+
+func enLigne(d *app.Deps, id int64) { d.Agents.(*apptest.FauxAgents).Connecter(id) }
+
+func TestParcFiltreParSite(t *testing.T) {
+	_, mux := parc(t)
+	w := faire(t, mux, marcNord, "GET", "/devices", nil)
+	if w.Code != 200 {
+		t.Fatalf("code %d", w.Code)
+	}
+	html := w.Body.String()
+	for _, m := range []string{"Relais-04", "Relais-03"} {
+		if !strings.Contains(html, m) {
+			t.Errorf("parc sans %s", m)
+		}
+	}
+	if strings.Contains(html, "Relais-02") {
+		t.Error("Relais-02 (autre site) visible")
+	}
+}
+
+func TestParcColonnes(t *testing.T) {
+	d, mux := parc(t)
+	enLigne(d, 3)
+	html := faire(t, mux, admin, "GET", "/devices", nil).Body.String()
+	for _, m := range []string{"1 · C9200L-24P", "2 · pas de réponse", "192.0.2.3/24 · Siège", "Clinique Nord", `href="/devices/new"`} {
+		if !strings.Contains(html, m) {
+			t.Errorf("parc sans %q", m)
+		}
+	}
+	// En ligne d'abord, puis par nom.
+	i3, i2, i4 := strings.Index(html, "Relais-03"), strings.Index(html, "Relais-02"), strings.Index(html, "Relais-04")
+	if !(i3 < i2 && i2 < i4) {
+		t.Errorf("ordre : 03=%d 02=%d 04=%d", i3, i2, i4)
+	}
+	if strings.Contains(faire(t, mux, lea, "GET", "/devices", nil).Body.String(), `href="/devices/new"`) {
+		t.Error("technicien : bouton Ajouter visible")
+	}
+}
+
+func TestFicheBoitierAutreSite(t *testing.T) {
+	_, mux := parc(t)
+	for _, chemin := range []string{"/devices/2", "/devices/2?onglet=reseau", "/devices/99", "/devices/abc"} {
+		if w := faire(t, mux, marcNord, "GET", chemin, nil); w.Code != 404 {
+			t.Errorf("%s : code %d", chemin, w.Code)
+		} else if strings.Contains(w.Body.String(), "Relais-02") || strings.Contains(w.Body.String(), "Cabinet Est") {
+			t.Errorf("%s : fuite", chemin)
+		}
+	}
+	if w := faire(t, mux, marcNord, "GET", "/devices/4", nil); w.Code != 200 {
+		t.Errorf("Relais-04 : code %d", w.Code)
+	}
+}
+
+func TestFicheAfficheTerminal(t *testing.T) {
+	d, mux := parc(t)
+	html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
+	if strings.Contains(html, "data-terminal") {
+		t.Error("hors ligne : terminal affiché")
+	}
+	if !strings.Contains(html, "hors ligne") {
+		t.Error("hors ligne : badge absent")
+	}
+	enLigne(d, 4)
+	html = faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
+	for _, m := range []string{"data-terminal", `data-boitier="4"`, `data-port="console1"`, "data-etat",
+		`data-action="main"`, `data-action="rendre"`, `data-action="break"`,
+		"/static/vendor/xterm/xterm.css", "/static/vendor/xterm/xterm.js", "/static/vendor/xterm/addon-fit.js", "/static/js/terminal.js",
+		"Relais-04 · Clinique Nord", "10.77.0.14", "C9200L-24P · FOC2741X0AB · IOS XE 17.9.4 · 9600 bauds",
+		"Console 1 · SW-CLINIQUE", `href="/sessions?boitier=4"`} {
+		if !strings.Contains(html, m) {
+			t.Errorf("fiche sans %q", m)
+		}
+	}
+	html = faire(t, mux, lea, "GET", "/devices/4?onglet=console2", nil).Body.String()
+	if !strings.Contains(html, `data-port="console2"`) {
+		t.Error("onglet console2 : mauvais port")
+	}
+	html = faire(t, mux, lea, "GET", "/devices/4?onglet=reseau", nil).Body.String()
+	if strings.Contains(html, "data-terminal") {
+		t.Error("onglet réseau : terminal affiché")
+	}
+	for _, m := range []string{"Siège", "198.51.100.3/24", "192.0.2.1", "SW-SIEGE-01"} {
+		if !strings.Contains(html, m) {
+			t.Errorf("réseau sans %q", m)
+		}
+	}
+	html = faire(t, mux, lea, "GET", "/devices/4?onglet=equipements", nil).Body.String()
+	for _, m := range []string{"SW-CLINIQUE", "C9200L-24P", "FOC2741X0AB", "console:console1"} {
+		if !strings.Contains(html, m) {
+			t.Errorf("équipements sans %q", m)
+		}
+	}
+}
+
+func TestCablePortMuet(t *testing.T) {
+	_, mux := parc(t)
+	html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
+	sub := html[strings.Index(html, `class="subtabs"`):]
+	if !strings.Contains(sub, `class="cab on"`) || !strings.Contains(sub, `class="cab idle"`) {
+		t.Errorf("onglets sans les câbles attendus : %.400s", sub)
+	}
+}
+
+func TestDeplacerBoitier(t *testing.T) {
+	d, mux := parc(t)
+	if w := faire(t, mux, lea, "POST", "/devices/4/site", url.Values{"site_id": {"2"}}); w.Code != 403 {
+		t.Fatalf("technicien : code %d", w.Code)
+	}
+	w := faire(t, mux, admin, "POST", "/devices/4/site", url.Values{"site_id": {"2"}})
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/devices/4" {
+		t.Fatalf("admin : code %d, Location %q", w.Code, w.Header().Get("Location"))
+	}
+	var site int64
+	d.DB.QueryRow(`SELECT site_id FROM boitiers WHERE id = 4`).Scan(&site)
+	if site != 2 {
+		t.Errorf("site_id = %d", site)
+	}
+	var fermees, ouvertes int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM boitier_sites WHERE boitier_id = 4 AND site_id = 1 AND au IS NOT NULL`).Scan(&fermees)
+	d.DB.QueryRow(`SELECT COUNT(*) FROM boitier_sites WHERE boitier_id = 4 AND site_id = 2 AND au IS NULL`).Scan(&ouvertes)
+	if fermees != 1 || ouvertes != 1 {
+		t.Errorf("historique : %d fermée(s), %d ouverte(s)", fermees, ouvertes)
+	}
+	var n int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'Déplace Relais-04 vers Cabinet Est' AND acteur_id = 1 AND boitier_id = 4`).Scan(&n)
+	if n != 1 {
+		t.Errorf("journal : %d ligne(s)", n)
+	}
+	// Vers « Sans site ».
+	faire(t, mux, admin, "POST", "/devices/4/site", url.Values{"site_id": {""}})
+	var nul bool
+	d.DB.QueryRow(`SELECT site_id IS NULL FROM boitiers WHERE id = 4`).Scan(&nul)
+	if !nul {
+		t.Error("sans site : site_id non nul")
+	}
+	// Site inconnu : rien ne change.
+	if w := faire(t, mux, admin, "POST", "/devices/4/site", url.Values{"site_id": {"99"}}); w.Code != 400 {
+		t.Errorf("site inconnu : code %d", w.Code)
+	}
+}
+
+var formatCode = regexp.MustCompile(`^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$`)
+
+func TestCodeAppairage(t *testing.T) {
+	d, mux := parc(t)
+	if w := faire(t, mux, lea, "GET", "/devices/new", nil); w.Code != 403 {
+		t.Errorf("technicien GET : code %d", w.Code)
+	}
+	if w := faire(t, mux, lea, "POST", "/devices/new", url.Values{"nom": {"Relais-06"}}); w.Code != 403 {
+		t.Errorf("technicien POST : code %d", w.Code)
+	}
+	r := httptest.NewRequest("POST", "/devices/new", strings.NewReader(url.Values{"nom": {"Relais-06"}, "site_id": {"1"}}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Host = "hub.exemple.fr"
+	d.Cfg.ProxiesFiables = []netip.Prefix{netip.MustParsePrefix("203.0.113.0/24")}
+	r.RemoteAddr = "203.0.113.2:5000"
+	r.Header.Set("X-Forwarded-Proto", "https")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, apptest.ConnecterComme(r, admin))
+	if w.Code != 200 {
+		t.Fatalf("code %d", w.Code)
+	}
+	html := w.Body.String()
+	m := regexp.MustCompile(`class="code">([^<]+)<`).FindStringSubmatch(html)
+	if m == nil {
+		t.Fatalf("code absent de la page")
+	}
+	code := m[1]
+	if !formatCode.MatchString(code) {
+		t.Fatalf("format du code : %q", code)
+	}
+	if !strings.Contains(html, "relais-agent appairer --hub https://hub.exemple.fr --code "+code) {
+		t.Error("commande d'appairage absente")
+	}
+	if strings.Contains(html, "install.sh") {
+		t.Error("ligne install.sh affichée")
+	}
+	var nom string
+	var site, expire int64
+	err := d.DB.QueryRow(`SELECT nom, site_id, expire_le FROM codes_appairage WHERE code_hash = ?`,
+		store.HashJeton(agentproto.NormaliserCode(code))).Scan(&nom, &site, &expire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nom != "Relais-06" || site != 1 {
+		t.Errorf("code en base : %q, site %d", nom, site)
+	}
+	if ecart := time.Until(time.Unix(expire, 0)) - 24*time.Hour; ecart > time.Minute || ecart < -time.Minute {
+		t.Errorf("expiration décalée de %v", ecart)
+	}
+	// La liste des codes en attente reprend le nouveau, sans le code en clair.
+	html = faire(t, mux, admin, "GET", "/devices/new", nil).Body.String()
+	if !strings.Contains(html, "Relais-06") || !strings.Contains(html, "en attente") {
+		t.Error("code en attente absent de la liste")
+	}
+	if strings.Contains(html, code) {
+		t.Error("code en clair réaffiché")
+	}
+}
+
+func TestCodeAppairageNomPris(t *testing.T) {
+	d, mux := parc(t)
+	for _, nom := range []string{"Relais-04", ""} {
+		w := faire(t, mux, admin, "POST", "/devices/new", url.Values{"nom": {nom}})
+		if w.Code != 200 || strings.Contains(w.Body.String(), `class="code"`) {
+			t.Errorf("nom %q : code %d, code généré", nom, w.Code)
+		}
+	}
+	if _, _, err := CreerCodeAppairage(t.Context(), d, "Relais-06", nil, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := CreerCodeAppairage(t.Context(), d, "Relais-06", nil, 1); err != ErrNomPris {
+		t.Errorf("second code pour Relais-06 : %v", err)
+	}
+	w := faire(t, mux, admin, "POST", "/devices/new", url.Values{"nom": {"Relais-06"}})
+	if !strings.Contains(w.Body.String(), "Ce nom existe déjà") {
+		t.Error("message de nom pris absent")
+	}
+}
+
+func TestBaie(t *testing.T) {
+	d, mux := parc(t)
+	enLigne(d, 4)
+	r := apptest.ConnecterComme(httptest.NewRequest("GET", "/devices", nil), marcNord)
+	unites := Baie(d)(r)
+	if len(unites) != 2 {
+		t.Fatalf("%d unités : %+v", len(unites), unites)
+	}
+	u4, u3 := unites[0], unites[1]
+	if u4.Nom != "Relais-04" || u4.Presence != "ok" || u4.Sous != "Clinique Nord · 2 consoles" ||
+		len(u4.Ports) != 2 || u4.Ports[0] != "repond" || u4.Ports[1] != "muet" || u4.Selection {
+		t.Errorf("Relais-04 : %+v", u4)
+	}
+	if u3.Nom != "Relais-03" || u3.Presence != "off" || u3.Sous != "Sans site" || len(u3.Ports) != 0 {
+		t.Errorf("Relais-03 : %+v", u3)
+	}
+	// Un seul port avec équipement : le modèle ; l'unité de la fiche est sélectionnée.
+	d.DB.Exec(`UPDATE ports_console SET adaptateur = 0 WHERE port_id = 'console2'`)
+	ancienne := ui.Baie
+	ui.Baie = Baie(d)
+	t.Cleanup(func() { ui.Baie = ancienne })
+	html := faire(t, mux, marcNord, "GET", "/devices/4", nil).Body.String()
+	if !strings.Contains(html, "Clinique Nord · C9200L-24P") || !strings.Contains(html, `class="unit sel"`) {
+		t.Error("baie de la fiche : modèle ou sélection absent")
+	}
+	if strings.Contains(faire(t, mux, marcNord, "GET", "/devices", nil).Body.String(), `class="unit sel"`) {
+		t.Error("parc : une unité sélectionnée")
+	}
+}
+
+func TestURLHubProtoDeConfiance(t *testing.T) {
+	fiables := []netip.Prefix{netip.MustParsePrefix("203.0.113.0/24")}
+	for _, c := range []struct {
+		nom, distante, proto string
+		tls                  bool
+		attendu              string
+	}{
+		{"en-tête forgé ignoré", "192.0.2.10:5000", "https", false, "http://relais.example.com"},
+		{"en-tête forgé ne rétrograde pas TLS", "192.0.2.10:5000", "http", true, "https://relais.example.com"},
+		{"proxy de confiance", "203.0.113.2:5000", "https", false, "https://relais.example.com"},
+		{"proxy de confiance, sans en-tête", "203.0.113.2:5000", "", false, "http://relais.example.com"},
+	} {
+		r := httptest.NewRequest("GET", "/devices/new", nil)
+		r.Host = "relais.example.com"
+		r.RemoteAddr = c.distante
+		if c.proto != "" {
+			r.Header.Set("X-Forwarded-Proto", c.proto)
+		}
+		if c.tls {
+			r.TLS = &tls.ConnectionState{}
+		}
+		if u := urlHub(r, fiables); u != c.attendu {
+			t.Errorf("%s : %q, attendu %q", c.nom, u, c.attendu)
+		}
+	}
+}

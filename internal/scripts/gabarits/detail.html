@@ -1,0 +1,28 @@
+{{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{.Script.Nom}}</h3><div class="right row"><span class="badge">{{.Script.Etat}}</span><a class="btn" href="/scripts">Scripts</a></div></div>
+{{with $.Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
+<div class="cols">
+  <div class="card stack">
+    {{with .Manifeste.Description}}<p>{{.}}</p>{{end}}
+    <ul class="list">
+      <li>Version<span class="r">{{.Script.Version}}</span></li>
+      <li>Public<span class="r">{{.Script.Public}}</span></li>
+      <li>Besoin<span class="r">{{.Script.Besoin}}</span></li>
+      {{with .Manifeste.DureeMax}}<li>Durée maximale<span class="r">{{.}}</span></li>{{end}}
+      <li>Exécutable<span class="r"><code>{{.Manifeste.Executable}}</code></span></li>
+    </ul>
+  </div>
+  <div class="card"><h4>Étapes</h4>
+    <ol>{{range .Manifeste.Etapes}}<li>{{.}}</li>{{else}}<li>—</li>{{end}}</ol>
+  </div>
+</div>
+<h4>Paramètres</h4>
+<div class="tw"><table class="t">
+  <thead><tr><th>Id</th><th>Type</th><th>Libellé</th><th>Requis</th></tr></thead>
+  <tbody>
+  {{- range .Manifeste.Parametres}}
+    <tr><td><code>{{.ID}}</code></td><td>{{.Type}}{{with .Source}} · {{.}}{{end}}</td><td>{{.Libelle}}</td><td>{{if .Requis}}oui{{else}}non{{end}}</td></tr>
+  {{- else}}
+    <tr><td colspan="4">Aucun paramètre</td></tr>
+  {{- end}}
+  </tbody>
+</table></div>{{end}}{{end}}

@@ -1,0 +1,35 @@
+{{define "titre"}}Mon profil{{end}}
+{{define "contenu"}}{{$v := .Donnees}}
+<h3>Mon profil · {{$v.Nom}}</h3>
+{{with .Message}}<span class="badge{{if $v.Ko}} ko{{end}}" style="align-self:flex-start">{{.}}</span>{{end}}
+<div class="cols">
+  <div class="card"><h4>Clés SSH</h4>
+    {{if $v.Cles}}<ul class="list">
+{{- range $v.Cles}}
+      <li>{{.Nom}}<span class="r">{{.Type}} · <span style="font-family:'JetBrains Mono',monospace">{{.Empreinte}}</span> · ajoutée le {{date .AjouteeLe}}</span>
+        <form method="post" action="/profile/keys/{{.ID}}/remove"><button class="btn" type="submit">Retirer</button></form></li>
+{{- end}}
+    </ul>{{end}}
+    <form class="stack" method="post" action="/profile/keys" style="margin-top:10px">
+      <div class="form" style="grid-template-columns:1fr">
+        <label>Clé publique<textarea class="mono" name="cle" required spellcheck="false" placeholder="ssh-ed25519 AAAA…"></textarea></label>
+        <label>Nom<input name="nom"></label>
+      </div>
+      <div class="row"><button class="btn pri" type="submit">Ajouter une clé</button></div>
+    </form>
+  </div>
+  <div class="stack">
+    <div class="card"><h4>Mot de passe</h4>
+      <form class="stack" method="post" action="/profile/password">
+        <div class="form" style="grid-template-columns:1fr">
+          <label>Mot de passe actuel<input type="password" name="ancien" autocomplete="current-password" required></label>
+          <label>Nouveau mot de passe<input type="password" name="nouveau" autocomplete="new-password" minlength="12" required></label>
+          <label>Confirmation<input type="password" name="confirmation" autocomplete="new-password" minlength="12" required></label>
+        </div>
+        <div class="row"><button class="btn pri" type="submit">Changer le mot de passe</button></div>
+      </form>
+    </div>
+    <div class="card"><h4>Affichage</h4><div class="seg"><button type="button" data-t="system">Système</button><button type="button" data-t="light">Clair</button><button type="button" data-t="dark">Sombre</button></div></div>
+  </div>
+</div>
+{{end}}

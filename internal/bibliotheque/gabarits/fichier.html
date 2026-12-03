@@ -1,0 +1,32 @@
+{{define "contenu"}}{{$v := .Donnees}}{{$f := $v.Fichier}}{{$admin := estAdmin .Utilisateur}}
+<div style="font-size:14px;color:var(--muted)"><a href="/library" style="color:inherit">Bibliothèque</a>{{range $v.Fil}} › <a href="/library?dossier={{.ID}}" style="color:inherit">{{.Nom}}</a>{{end}}</div>
+<div class="hrow"><h3 style="overflow-wrap:anywhere">{{$f.Nom}}</h3>{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+  <div class="right"><a class="btn pri" href="/library/files/{{$f.ID}}/download">Télécharger</a></div></div>
+<div class="meta"><span>Taille <b>{{taille $f.Taille}}</b></span><span>Ajouté <b>{{date $f.AjouteLe}}</b></span>{{with $f.AjoutePar}}<span>par <b>{{.}}</b></span>{{end}}</div>
+<div class="card"><h4>Empreintes</h4>
+  <ul class="list">
+    <li><span style="flex:none;width:70px;color:var(--muted)">SHA-512</span><code style="font:13px/1.5 'JetBrains Mono',monospace;overflow-wrap:anywhere;min-width:0">{{$f.SHA512}}</code></li>
+    <li><span style="flex:none;width:70px;color:var(--muted)">MD5</span><code style="font:13px/1.5 'JetBrains Mono',monospace;overflow-wrap:anywhere;min-width:0">{{$f.MD5}}</code></li>
+  </ul>
+</div>
+{{- if $admin}}
+<form class="card form" method="post" action="/library/files/{{$f.ID}}">
+  <label>Type<select name="type">{{range $v.Types}}<option{{if eq . $f.Type}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Compatibilité<input type="text" name="compatibilite" value="{{$f.Compatibilite}}" maxlength="200"></label>
+  <label class="plein">Notes<textarea name="notes">{{$f.Notes}}</textarea></label>
+  <div class="plein row"><button class="btn pri" type="submit">Enregistrer</button></div>
+</form>
+<form class="card row" method="post" action="/library/files/{{$f.ID}}/move">
+  <select name="dossier" aria-label="Dossier" style="flex:1;min-width:180px">
+    {{- range $v.Dossiers}}<option value="{{.ID}}"{{if eq .ID $f.DossierID}} selected{{end}}>{{.Option}}</option>{{end}}
+  </select>
+  <button class="btn" type="submit">Déplacer</button>
+</form>
+{{- else}}
+<div class="card form">
+  <label>Type<span style="color:var(--ink);font-size:15px">{{or $f.Type "—"}}</span></label>
+  <label>Compatibilité<span style="color:var(--ink);font-size:15px">{{or $f.Compatibilite "—"}}</span></label>
+  <label class="plein">Notes<span style="color:var(--ink);font-size:15px;white-space:pre-wrap">{{or $f.Notes "—"}}</span></label>
+</div>
+{{- end}}
+{{end}}

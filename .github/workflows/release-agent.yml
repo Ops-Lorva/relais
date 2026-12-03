@@ -1,0 +1,37 @@
+name: Release (agent)
+
+# Tag agent-X.Y.Z -> binaires relais-agent (linux amd64, arm64, armv7) + SHA256SUMS.
+on:
+  push:
+    tags:
+      - 'agent-*.*.*'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Build
+        env:
+          TAG_RAW: ${{ github.ref_name }}
+        run: |
+          set -e
+          VERSION="${TAG_RAW#agent-}"
+          LDFLAGS="-s -w -X github.com/Ops-Lorva/relais/internal/agent.Version=${VERSION}"
+          mkdir -p bin
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o bin/relais-agent-linux-amd64 ./cmd/relais-agent
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o bin/relais-agent-linux-arm64 ./cmd/relais-agent
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags "$LDFLAGS" -o bin/relais-agent-linux-armv7 ./cmd/relais-agent
+          cd bin && sha256sum relais-agent-linux-* > SHA256SUMS
+      - uses: softprops/action-gh-release@v3
+        with:
+          name: Agent ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            bin/relais-agent-linux-*
+            bin/SHA256SUMS

@@ -1,0 +1,173 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/agentclient"
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+)
+
+// banc prépare une racine où dev/ttyUSB0 pointe vers l'esclave d'un PTY.
+func banc(t *testing.T) (*Fournisseur, *os.File, string) {
+	t.Helper()
+	maitre, esclave := ouvrirPTY(t)
+	racine := t.TempDir()
+	arbo(t, racine, map[string]string{"dev/ttyUSB0": esclave})
+	etatDir := t.TempDir()
+	etat := &agentclient.EtatLocal{BoitierID: 4, Nom: "Relais-04"}
+	f := NouveauFournisseur(Config{Racine: racine, DossierEtat: etatDir, Vitesse: 9600}, etat)
+	return f, maitre, etatDir
+}
+
+func portDe(t *testing.T, e agentproto.Etat, id string) agentproto.Port {
+	t.Helper()
+	for _, p := range e.Ports {
+		if p.ID == id {
+			return p
+		}
+	}
+	t.Fatalf("port %s absent de %+v", id, e.Ports)
+	return agentproto.Port{}
+}
+
+func TestFournisseurEtat(t *testing.T) {
+	f, _, etatDir := banc(t)
+	e := f.Etat()
+	p := portDe(t, e, "console1")
+	if !p.Adaptateur || p.Repond || p.Vitesse != 9600 || p.Nom != "ttyUSB0" {
+		t.Fatalf("port %+v", p)
+	}
+	if e.Equipements == nil || len(e.Equipements) != 0 {
+		t.Fatalf("équipements %v", e.Equipements)
+	}
+	b := f.Bonjour("relais-04")
+	if b.VersionProto != agentproto.VersionProto || b.NomHote != "relais-04" || b.VersionAgent != Version || len(b.Etat.Ports) != 1 {
+		t.Fatalf("bonjour %+v", b)
+	}
+	// L'ID attribué est conservé dans agent.json.
+	lu, ok, err := agentclient.LireEtat(filepath.Join(etatDir, "agent.json"))
+	if err != nil || !ok || lu.Ports["/dev/ttyUSB0"] != "console1" || lu.BoitierID != 4 {
+		t.Fatalf("agent.json : %+v ok=%v err=%v", lu, ok, err)
+	}
+}
+
+func TestPortOccupe(t *testing.T) {
+	f, _, _ := banc(t)
+	ctx := context.Background()
+	fl, err := f.Ouvrir(ctx, agentproto.OuvrirFlux{Canal: 1, Type: "console", Port: "console1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Ouvrir(ctx, agentproto.OuvrirFlux{Canal: 2, Type: "console", Port: "console1"}); err == nil || err.Error() != "port occupé" {
+		t.Fatalf("second flux : %v", err)
+	}
+	fl.Close()
+	fl2, err := f.Ouvrir(ctx, agentproto.OuvrirFlux{Canal: 3, Type: "console", Port: "console1"})
+	if err != nil {
+		t.Fatalf("après fermeture : %v", err)
+	}
+	fl2.Close()
+}
+
+func TestPortInconnu(t *testing.T) {
+	f, _, _ := banc(t)
+	_, err := f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 1, Type: "console", Port: "console9"})
+	if !errors.Is(err, ErrPortInconnu) || err.Error() != "port inconnu" {
+		t.Fatalf("err %v", err)
+	}
+	_, err = f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 1, Type: "shell"})
+	if err == nil {
+		t.Fatal("shell servi")
+	}
+}
+
+func TestAdaptateurRetire(t *testing.T) {
+	f, maitre, _ := banc(t)
+	changements := make(chan struct{}, 1)
+	ctx, annuler := context.WithCancel(context.Background())
+	defer annuler()
+	go f.Surveiller(ctx, changements)
+
+	fl, err := f.Ouvrir(ctx, agentproto.OuvrirFlux{Canal: 1, Type: "console", Port: "console1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fl.Close()
+	// Vider le changement éventuel de la première sonde.
+	select {
+	case <-changements:
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	fin := make(chan error, 1)
+	go func() {
+		buf := make([]byte, 64)
+		for {
+			if _, err := fl.Read(buf); err != nil {
+				fin <- err
+				return
+			}
+		}
+	}()
+	maitre.Close()
+
+	select {
+	case err := <-fin:
+		if err != io.EOF {
+			t.Fatalf("Read rend %v, io.EOF attendu", err)
+		}
+	case <-time.After(echeance(t)):
+		t.Fatal("Read ne rend pas après retrait")
+	}
+	r, ok := fl.(interface{ Raison() string })
+	if !ok || r.Raison() != "adaptateur retiré" {
+		t.Fatalf("raison absente ou fausse")
+	}
+	p := portDe(t, f.Etat(), "console1")
+	if p.Adaptateur || p.Repond {
+		t.Fatalf("port toujours présent : %+v", p)
+	}
+	select {
+	case <-changements:
+	case <-time.After(echeance(t)):
+		t.Fatal("aucun changement signalé")
+	}
+}
+
+func TestPortConnuAbsent(t *testing.T) {
+	racine := t.TempDir()
+	etat := &agentclient.EtatLocal{Ports: map[string]string{"usb-FTDI_FT232R_USB_UART_A50285BI-if00-port0": "console1"}}
+	f := NouveauFournisseur(Config{Racine: racine, Vitesse: 9600}, etat)
+	p := portDe(t, f.Etat(), "console1")
+	if p.Adaptateur || p.Repond || p.Nom != "FTDI FT232R USB UART" {
+		t.Fatalf("port %+v", p)
+	}
+}
+
+func TestStockerReglages(t *testing.T) {
+	dir := t.TempDir()
+	r := agentproto.Reglages{Version: 7, WifiNom: "Relais", DNSSecours: []string{"1.1.1.1"}}
+	if err := StockerReglages(dir, r); err != nil {
+		t.Fatal(err)
+	}
+	chemin := filepath.Join(dir, "reglages.json")
+	st, err := os.Stat(chemin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v", st.Mode().Perm())
+	}
+	b, _ := os.ReadFile(chemin)
+	var lu agentproto.Reglages
+	if err := json.Unmarshal(b, &lu); err != nil || lu.Version != 7 || lu.WifiNom != "Relais" {
+		t.Fatalf("%+v %v", lu, err)
+	}
+}

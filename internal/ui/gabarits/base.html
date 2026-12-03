@@ -1,0 +1,48 @@
+{{define "titre"}}{{.Titre}}{{end}}
+{{define "tete"}}{{end}}
+{{define "contenu"}}{{end}}
+{{define "scripts"}}{{end}}
+
+{{define "entete"}}<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{if .TitreDoc}}{{.TitreDoc}} · {{end}}Relais</title>
+<script src="/static/js/theme.js"></script>
+<link rel="stylesheet" href="/static/relais.css">
+{{template "tete" .}}{{end}}
+
+{{define "sprite"}}<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="c-on" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5" y="2" width="6" height="7" rx="1"/><path d="M8 9v5M6.5 4.5h3"/></g></symbol>
+<symbol id="c-none" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5" y="2" width="6" height="7" rx="1"/><path d="M8 9v5M6.5 4.5h3M2 14L14 2"/></g></symbol>
+</svg>{{end}}
+
+{{define "base"}}<!doctype html>
+<html lang="fr">
+<head>
+{{template "entete" .}}
+</head>
+<body>
+{{template "sprite"}}
+<div class="hub">
+<aside class="rackcol">
+<div class="hd">Parc <small>{{len .Baie}} boîtier{{if gt (len .Baie) 1}}s{{end}}</small></div>
+<div class="baie">
+{{- range .Baie}}
+<a class="unit{{if .Selection}} sel{{end}}" href="/devices/{{.ID}}"{{if .Selection}} aria-current="page"{{end}}><span><span class="n">{{.Nom}}</span>{{if .Sous}}<span class="s">{{.Sous}}</span>{{end}}</span><span class="st"><span class="ports">
+{{- range .Ports}}<svg class="cab {{cable .}}"><use href="#c-{{if eq . "absent"}}none{{else}}on{{end}}"/></svg>{{else}}<svg class="cab none"><use href="#c-none"/></svg>{{end -}}
+</span><i class="dot {{.Presence}}"></i></span></a>
+{{- end}}
+</div>
+<nav class="nav">
+{{- range .Navigation}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Libelle}}</a>{{end -}}
+<form method="post" action="/logout"><button type="submit">Se déconnecter</button></form>
+</nav>
+</aside>
+<main class="main">
+{{template "contenu" .}}
+</main>
+</div>
+{{template "scripts" .}}
+</body>
+</html>
+{{end}}

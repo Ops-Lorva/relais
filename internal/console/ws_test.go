@@ -1,0 +1,163 @@
+package console
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/coder/websocket"
+
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/auth"
+)
+
+// hub rend les routes du paquet, montées une fois par banc, en connectant
+// chaque requête comme u.
+func (b *banc) hub(u *app.Utilisateur) http.Handler {
+	if b.mux == nil {
+		b.mux = http.NewServeMux()
+		Register(b.mux, b.d)
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b.mux.ServeHTTP(w, apptest.ConnecterComme(r, u))
+	})
+}
+
+func TestTerminalAutreSite(t *testing.T) {
+	b := nouveauBanc(t)
+	limite := &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Sites: []int64{2}}
+	for _, url := range []string{"/ws/terminal?boitier=1&port=console1", "/ws/terminal?boitier=99&port=console1", "/ws/terminal?boitier=x&port=console1"} {
+		w := httptest.NewRecorder()
+		b.hub(limite).ServeHTTP(w, httptest.NewRequest("GET", url, nil))
+		if w.Code != http.StatusNotFound {
+			t.Errorf("%s : %d", url, w.Code)
+		}
+	}
+	if b.ouvert != 0 {
+		t.Fatal("flux ouvert")
+	}
+}
+
+func TestTerminalHorsLigne(t *testing.T) {
+	b := nouveauBanc(t)
+	b.d.Agents.(*apptest.FauxAgents).Deconnecter(1)
+	w := httptest.NewRecorder()
+	b.hub(lea).ServeHTTP(w, httptest.NewRequest("GET", "/ws/terminal?boitier=1&port=console1", nil))
+	if w.Code != http.StatusConflict {
+		t.Fatalf("%d", w.Code)
+	}
+}
+
+func TestTerminalAnonyme(t *testing.T) {
+	b := nouveauBanc(t)
+	mux := http.NewServeMux()
+	Register(mux, b.d)
+	w := httptest.NewRecorder()
+	auth.Middleware(b.d, mux).ServeHTTP(w, httptest.NewRequest("GET", "/ws/terminal?boitier=1&port=console1", nil))
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login" {
+		t.Fatalf("%d %q", w.Code, w.Header().Get("Location"))
+	}
+}
+
+// navigateur ouvre la console comme le ferait terminal.js.
+func navigateur(t *testing.T, srv *httptest.Server, chemin string) *websocket.Conn {
+	t.Helper()
+	ctx, annuler := context.WithTimeout(context.Background(), echeance(t))
+	defer annuler()
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+chemin, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.CloseNow() })
+	return c
+}
+
+// lireJusqua lit les messages jusqu'à ce que ok soit vrai ; la sortie
+// binaire est cumulée depuis l'appel.
+func lireJusqua(t *testing.T, c *websocket.Conn, ok func(texte etatJSON, sortie string) bool) {
+	t.Helper()
+	ctx, annuler := context.WithTimeout(context.Background(), echeance(t))
+	defer annuler()
+	var sortie strings.Builder
+	for {
+		typ, b, err := c.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m etatJSON
+		if typ == websocket.MessageBinary {
+			sortie.Write(b)
+		} else if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatalf("texte %q", b)
+		}
+		if ok(m, sortie.String()) {
+			return
+		}
+	}
+}
+
+func TestTerminalDeuxNavigateurs(t *testing.T) {
+	b := nouveauBanc(t)
+	srvLea := httptest.NewServer(b.hub(lea))
+	defer srvLea.Close()
+	srvMarc := httptest.NewServer(b.hub(marc))
+	defer srvMarc.Close()
+
+	ctx := context.Background()
+	n1 := navigateur(t, srvLea, "/ws/terminal?boitier=1&port=console1&cols=120&lignes=32")
+	lireJusqua(t, n1, func(m etatJSON, _ string) bool { return m.T == "etat" && m.Moi })
+	n2 := navigateur(t, srvMarc, "/ws/terminal?boitier=1&port=console1")
+	lireJusqua(t, n2, func(m etatJSON, _ string) bool { return m.T == "etat" && m.Clavier == "Léa" && !m.Moi })
+
+	n2.Write(ctx, websocket.MessageBinary, []byte("reload\r"))
+	n1.Write(ctx, websocket.MessageBinary, []byte("show ver\r"))
+	attendreQue(t, func() bool { return b.flux.Tape() == "show ver\r" })
+
+	b.flux.sortie.Write([]byte("SW-CLINIQUE#"))
+	for _, n := range []*websocket.Conn{n1, n2} {
+		lireJusqua(t, n, func(_ etatJSON, s string) bool { return strings.Contains(s, "SW-CLINIQUE#") })
+	}
+
+	n2.Write(ctx, websocket.MessageText, []byte(`{"t":"main"}`))
+	lireJusqua(t, n1, func(m etatJSON, _ string) bool { return m.T == "etat" && m.Clavier == "Marc" && !m.Moi })
+	n2.Write(ctx, websocket.MessageText, []byte(`{"t":"taille","cols":100,"lignes":40}`))
+	n2.Write(ctx, websocket.MessageText, []byte(`{"t":"break"}`))
+	n2.Write(ctx, websocket.MessageText, []byte(`{"t":"rendre"}`))
+	lireJusqua(t, n1, func(m etatJSON, _ string) bool { return m.T == "etat" && m.Clavier == "" && m.Spectateurs == 2 })
+	b.flux.mu.Lock()
+	if len(b.flux.tailles) != 1 || b.flux.tailles[0] != [2]int{100, 40} || b.flux.breaks != 1 {
+		t.Errorf("taille %v, break %d", b.flux.tailles, b.flux.breaks)
+	}
+	b.flux.mu.Unlock()
+
+	lignes := 0
+	b.d.DB.QueryRow(`SELECT COUNT(*) FROM sessions_terminal`).Scan(&lignes)
+	if lignes != 1 {
+		t.Fatalf("%d sessions", lignes)
+	}
+
+	n1.Close(websocket.StatusNormalClosure, "")
+	n2.Close(websocket.StatusNormalClosure, "")
+	attendreQue(t, b.flux.Ferme)
+	attendreQue(t, func() bool {
+		var fin *int64
+		b.d.DB.QueryRow(`SELECT fin FROM sessions_terminal`).Scan(&fin)
+		return fin != nil
+	})
+	if l := lireEnregistrement(t, b)[0]; !strings.Contains(l, `"width":120,"height":32`) {
+		t.Fatalf("en-tête %s", l)
+	}
+}
+
+func TestTerminalFluxRefuse(t *testing.T) {
+	b := nouveauBanc(t)
+	b.d.Agents.(*apptest.FauxAgents).Flux = nil
+	srv := httptest.NewServer(b.hub(lea))
+	defer srv.Close()
+	n := navigateur(t, srv, "/ws/terminal?boitier=1&port=console1")
+	lireJusqua(t, n, func(m etatJSON, _ string) bool { return m.T == "fin" && m.Raison != "" })
+}

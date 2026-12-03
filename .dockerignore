@@ -1,0 +1,10 @@
+.git
+.worktrees
+bin
+dist
+data
+docs
+.env
+*.env.local
+secrets
+*.key

@@ -1,0 +1,442 @@
+package console
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/app/apptest"
+)
+
+// fauxFlux est un flux en mémoire : le test écrit la sortie de l'équipement
+// par sortie, et lit ce que la salle a tapé dans Tape().
+type fauxFlux struct {
+	lecteur *io.PipeReader
+	sortie  *io.PipeWriter
+
+	mu      sync.Mutex
+	tape    bytes.Buffer
+	tailles [][2]int
+	breaks  int
+	ferme   bool
+}
+
+func nouveauFauxFlux() *fauxFlux {
+	r, w := io.Pipe()
+	return &fauxFlux{lecteur: r, sortie: w}
+}
+
+func (f *fauxFlux) Read(p []byte) (int, error) { return f.lecteur.Read(p) }
+
+func (f *fauxFlux) Write(p []byte) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.tape.Write(p)
+}
+
+func (f *fauxFlux) Close() error {
+	f.mu.Lock()
+	f.ferme = true
+	f.mu.Unlock()
+	f.lecteur.CloseWithError(io.EOF)
+	return nil
+}
+
+func (f *fauxFlux) Taille(cols, lignes int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.tailles = append(f.tailles, [2]int{cols, lignes})
+	return nil
+}
+
+func (f *fauxFlux) Break() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.breaks++
+	return nil
+}
+
+func (f *fauxFlux) Tape() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.tape.String()
+}
+
+func (f *fauxFlux) Ferme() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.ferme
+}
+
+// banc prépare un boîtier 1 en ligne dont le flux console est f.
+type banc struct {
+	d      *app.Deps
+	salles *Salles
+	flux   *fauxFlux
+	ouvert int
+	mux    *http.ServeMux
+}
+
+var (
+	lea  = &app.Utilisateur{ID: 1, Nom: "Léa", Role: "technicien", TousSites: true}
+	marc = &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", TousSites: true}
+)
+
+func nouveauBanc(t *testing.T) *banc {
+	t.Helper()
+	d := apptest.Deps(t)
+	for _, q := range []string{
+		`INSERT INTO sites (id, nom) VALUES (1, 'Clinique Nord'), (2, 'Cabinet Est')`,
+		`INSERT INTO boitiers (id, nom, site_id) VALUES (1, 'Relais-01', 1)`,
+		`INSERT INTO ports_console (boitier_id, port_id, nom) VALUES (1, 'console1', 'Console 1')`,
+		`INSERT INTO utilisateurs (id, email, nom, role, mdp_hash, cree_le) VALUES (1, 'lea@example.test', 'Léa', 'technicien', 'x', 0), (2, 'marc@example.test', 'Marc', 'technicien', 'x', 0)`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := &banc{d: d, flux: nouveauFauxFlux()}
+	fa := d.Agents.(*apptest.FauxAgents)
+	fa.Flux = func(boitierID int64, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
+		b.ouvert++
+		return b.flux, nil
+	}
+	fa.Connecter(1)
+	b.salles = NouvellesSalles(d)
+	return b
+}
+
+func (b *banc) rejoindre(t *testing.T, u *app.Utilisateur) *Client {
+	t.Helper()
+	c, err := b.salles.Rejoindre(Cible{BoitierID: 1, Boitier: "Relais-01", Port: "console1", NomPort: "Console 1"}, u, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// echeance borne l'attente d'un événement par l'échéance du binaire de test
+// (go test -timeout) plutôt que par une durée fixe, trop courte sous -race
+// sur un runner chargé. Le dixième restant laisse un échec lisible et le
+// temps aux nettoyages.
+func echeance(t *testing.T) time.Duration {
+	t.Helper()
+	d, ok := t.Deadline()
+	if !ok {
+		return 10 * time.Minute
+	}
+	return time.Until(d) * 9 / 10
+}
+
+// attendre lit la sortie du client jusqu'à un envoi qui satisfait ok.
+func attendre(t *testing.T, c *Client, ok func(Envoi) bool) Envoi {
+	t.Helper()
+	delai := time.After(echeance(t))
+	for {
+		select {
+		case e, ouvert := <-c.Sortie():
+			if !ouvert {
+				t.Fatal("sortie du client fermée")
+			}
+			if ok(e) {
+				return e
+			}
+		case <-delai:
+			t.Fatal("délai dépassé")
+		}
+	}
+}
+
+type etatJSON struct {
+	T           string `json:"t"`
+	Clavier     string `json:"clavier"`
+	Moi         bool   `json:"moi"`
+	Spectateurs int    `json:"spectateurs"`
+	Raison      string `json:"raison"`
+}
+
+func texte(t string) func(Envoi) bool {
+	return func(e Envoi) bool {
+		var m etatJSON
+		return !e.Binaire && json.Unmarshal(e.Donnees, &m) == nil && m.T == t
+	}
+}
+
+func etat(clavier string, moi bool, spectateurs int) func(Envoi) bool {
+	return func(e Envoi) bool {
+		var m etatJSON
+		return !e.Binaire && json.Unmarshal(e.Donnees, &m) == nil && m.T == "etat" &&
+			m.Clavier == clavier && m.Moi == moi && m.Spectateurs == spectateurs
+	}
+}
+
+func sortieContient(s string) func(Envoi) bool {
+	var vu []byte
+	return func(e Envoi) bool {
+		if e.Binaire {
+			vu = append(vu, e.Donnees...)
+		}
+		return bytes.Contains(vu, []byte(s))
+	}
+}
+
+func attendreQue(t *testing.T, cond func() bool) {
+	t.Helper()
+	for fin := time.Now().Add(echeance(t)); time.Now().Before(fin); time.Sleep(5 * time.Millisecond) {
+		if cond() {
+			return
+		}
+	}
+	t.Fatal("condition jamais remplie")
+}
+
+func TestPremierALaMain(t *testing.T) {
+	b := nouveauBanc(t)
+	c := b.rejoindre(t, lea)
+	defer c.Quitter()
+	attendre(t, c, etat("Léa", true, 0))
+	c.Taper([]byte("show ver\r"))
+	attendreQue(t, func() bool { return b.flux.Tape() == "show ver\r" })
+	var n int
+	b.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'Ouvre la console Console 1' AND acteur = 'Léa' AND boitier_id = 1`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("journal : %d lignes", n)
+	}
+}
+
+func TestSpectateurNeTapePas(t *testing.T) {
+	b := nouveauBanc(t)
+	c1 := b.rejoindre(t, lea)
+	defer c1.Quitter()
+	c2 := b.rejoindre(t, marc)
+	defer c2.Quitter()
+	attendre(t, c2, etat("Léa", false, 1))
+	c2.Taper([]byte("reload\r"))
+	c2.Taille(200, 50)
+	c2.Break()
+	c1.Taper([]byte("x"))
+	attendreQue(t, func() bool { return b.flux.Tape() != "" })
+	if got := b.flux.Tape(); got != "x" {
+		t.Fatalf("tapé %q", got)
+	}
+	b.flux.mu.Lock()
+	defer b.flux.mu.Unlock()
+	if len(b.flux.tailles) != 0 || b.flux.breaks != 0 {
+		t.Fatalf("taille ou break d'un spectateur appliqué : %v %d", b.flux.tailles, b.flux.breaks)
+	}
+	if b.ouvert != 1 {
+		t.Fatalf("%d flux ouverts", b.ouvert)
+	}
+}
+
+func TestPrendreLaMain(t *testing.T) {
+	b := nouveauBanc(t)
+	c1 := b.rejoindre(t, lea)
+	defer c1.Quitter()
+	c2 := b.rejoindre(t, marc)
+	defer c2.Quitter()
+	c2.Main()
+	attendre(t, c2, etat("Marc", true, 1))
+	attendre(t, c1, etat("Marc", false, 1))
+	c1.Taper([]byte("a"))
+	c2.Taper([]byte("b"))
+	c2.Taille(120, 32)
+	c2.Break()
+	attendreQue(t, func() bool { return b.flux.Tape() == "b" })
+	b.flux.mu.Lock()
+	if len(b.flux.tailles) != 1 || b.flux.tailles[0] != [2]int{120, 32} || b.flux.breaks != 1 {
+		t.Errorf("taille %v, break %d", b.flux.tailles, b.flux.breaks)
+	}
+	b.flux.mu.Unlock()
+	c2.Rendre()
+	attendre(t, c1, etat("", false, 2))
+	var n int
+	b.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'Prend la main sur Console 1' AND acteur = 'Marc'`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("journal : %d lignes", n)
+	}
+}
+
+func TestDiffusionSortie(t *testing.T) {
+	b := nouveauBanc(t)
+	c1 := b.rejoindre(t, lea)
+	defer c1.Quitter()
+	c2 := b.rejoindre(t, marc)
+	defer c2.Quitter()
+	attendre(t, c2, etat("Léa", false, 1))
+	b.flux.sortie.Write([]byte("SW-CLINIQUE#"))
+	attendre(t, c1, sortieContient("SW-CLINIQUE#"))
+	attendre(t, c2, sortieContient("SW-CLINIQUE#"))
+}
+
+func TestRattrapage(t *testing.T) {
+	b := nouveauBanc(t)
+	c1 := b.rejoindre(t, lea)
+	defer c1.Quitter()
+	b.flux.sortie.Write([]byte("debut"))
+	b.flux.sortie.Write(bytes.Repeat([]byte("a"), 70<<10))
+	b.flux.sortie.Write([]byte("SW-CLINIQUE#"))
+	attendre(t, c1, sortieContient("SW-CLINIQUE#"))
+
+	c2 := b.rejoindre(t, marc)
+	defer c2.Quitter()
+	var recu []byte
+	for len(recu) < 64<<10 {
+		e := attendre(t, c2, func(e Envoi) bool { return e.Binaire })
+		recu = append(recu, e.Donnees...)
+	}
+	if len(recu) != 64<<10 || !bytes.HasSuffix(recu, []byte("SW-CLINIQUE#")) || bytes.Contains(recu, []byte("debut")) {
+		t.Fatalf("rattrapage de %d octets, fin %q", len(recu), recu[len(recu)-12:])
+	}
+}
+
+func TestDernierDepartFermeFlux(t *testing.T) {
+	b := nouveauBanc(t)
+	c1 := b.rejoindre(t, lea)
+	c2 := b.rejoindre(t, marc)
+	b.flux.sortie.Write([]byte("Router>"))
+	attendre(t, c2, sortieContient("Router>"))
+	c1.Quitter()
+	if b.flux.Ferme() {
+		t.Fatal("flux fermé avant le départ du dernier")
+	}
+	c2.Quitter()
+	if !b.flux.Ferme() {
+		t.Fatal("flux encore ouvert")
+	}
+	var fin, octets, ouvertePar int64
+	var titre, chemin string
+	if err := b.d.DB.QueryRow(`SELECT fin, octets, ouverte_par, titre, chemin FROM sessions_terminal WHERE boitier_id = 1 AND port_id = 'console1'`).
+		Scan(&fin, &octets, &ouvertePar, &titre, &chemin); err != nil {
+		t.Fatal(err)
+	}
+	if fin == 0 || octets != int64(len("Router>")) || ouvertePar != 1 || titre != "Relais-01 · Console 1" || chemin == "" || filepath.IsAbs(chemin) {
+		t.Fatalf("session : fin %d, octets %d, par %d, titre %q, chemin %q", fin, octets, ouvertePar, titre, chemin)
+	}
+
+	// Une nouvelle arrivée rouvre une salle neuve.
+	b.flux = nouveauFauxFlux()
+	c3 := b.rejoindre(t, lea)
+	defer c3.Quitter()
+	attendre(t, c3, etat("Léa", true, 0))
+	if b.ouvert != 2 {
+		t.Fatalf("%d flux ouverts", b.ouvert)
+	}
+}
+
+// lireEnregistrement déchiffre l'enregistrement de la seule session.
+func lireEnregistrement(t *testing.T, b *banc) []string {
+	t.Helper()
+	var chemin string
+	if err := b.d.DB.QueryRow(`SELECT chemin FROM sessions_terminal`).Scan(&chemin); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(chemin, ".cast.rlv") {
+		t.Fatalf("chemin %q", chemin)
+	}
+	f, err := os.Open(filepath.Join(b.d.Cfg.Donnees, chemin))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	r, err := b.d.Cles.Lecteur(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lignes []string
+	s := bufio.NewScanner(r)
+	for s.Scan() {
+		lignes = append(lignes, s.Text())
+	}
+	if err := s.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return lignes
+}
+
+func TestEnregistrementLisible(t *testing.T) {
+	b := nouveauBanc(t)
+	c := b.rejoindre(t, lea)
+	b.flux.sortie.Write([]byte("SW-CLINIQUE>\xc3"))
+	b.flux.sortie.Write([]byte("\xa9"))
+	attendre(t, c, sortieContient("é"))
+	c.Quitter()
+
+	lignes := lireEnregistrement(t, b)
+	var entete struct {
+		Version   int    `json:"version"`
+		Width     int    `json:"width"`
+		Height    int    `json:"height"`
+		Timestamp int64  `json:"timestamp"`
+		Title     string `json:"title"`
+	}
+	if err := json.Unmarshal([]byte(lignes[0]), &entete); err != nil {
+		t.Fatal(err)
+	}
+	if entete.Version != 2 || entete.Width != 80 || entete.Height != 24 || entete.Timestamp == 0 || entete.Title != "Relais-01 · Console 1" {
+		t.Fatalf("en-tête %s", lignes[0])
+	}
+	var sortie, marques strings.Builder
+	for _, l := range lignes[1:] {
+		var ev []any
+		if err := json.Unmarshal([]byte(l), &ev); err != nil || len(ev) != 3 {
+			t.Fatalf("évènement %q : %v", l, err)
+		}
+		if _, ok := ev[0].(float64); !ok {
+			t.Fatalf("instant %q", l)
+		}
+		switch ev[1] {
+		case "o":
+			sortie.WriteString(ev[2].(string))
+		case "m":
+			marques.WriteString(ev[2].(string) + "\n")
+		}
+	}
+	if sortie.String() != "SW-CLINIQUE>é" {
+		t.Errorf("sortie enregistrée %q", sortie.String())
+	}
+	if !strings.Contains(marques.String(), "main: Léa") {
+		t.Errorf("marqueurs %q", marques.String())
+	}
+}
+
+func TestDeconnexionAgentFermeSalle(t *testing.T) {
+	b := nouveauBanc(t)
+	c1 := b.rejoindre(t, lea)
+	c2 := b.rejoindre(t, marc)
+	b.flux.sortie.Write([]byte("Router>"))
+	attendre(t, c2, sortieContient("Router>"))
+	b.flux.sortie.Close()
+	for _, c := range []*Client{c1, c2} {
+		attendre(t, c, texte("fin"))
+		attendreQue(t, func() bool {
+			select {
+			case _, ouvert := <-c.Sortie():
+				return !ouvert
+			default:
+				return false
+			}
+		})
+	}
+	attendreQue(t, func() bool {
+		var fin *int64
+		b.d.DB.QueryRow(`SELECT fin FROM sessions_terminal`).Scan(&fin)
+		return fin != nil
+	})
+	lignes := lireEnregistrement(t, b)
+	if len(lignes) < 2 || !strings.Contains(strings.Join(lignes[1:], "\n"), "Router>") {
+		t.Fatalf("enregistrement %q", lignes)
+	}
+	c1.Quitter()
+	c2.Quitter()
+}

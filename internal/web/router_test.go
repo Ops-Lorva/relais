@@ -1,0 +1,100 @@
+package web
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/passerelle"
+)
+
+func routeur(t *testing.T) http.Handler {
+	t.Helper()
+	d := apptest.Deps(t)
+	hash, err := auth.HacherMotDePasse("un mot de passe long")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.DB.Exec(`INSERT INTO utilisateurs (email, nom, role, mdp_hash, cree_le) VALUES ('lea@example.test', 'Léa', 'admin', ?, ?)`,
+		hash, time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	return Nouveau(d, passerelle.New(d))
+}
+
+func servir(h http.Handler, r *http.Request) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func connecter(t *testing.T, h http.Handler) *http.Cookie {
+	t.Helper()
+	form := url.Values{"email": {"lea@example.test"}, "mot_de_passe": {"un mot de passe long"}}
+	r := httptest.NewRequest("POST", "/login", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for _, c := range servir(h, r).Result().Cookies() {
+		if c.Name == "relais_session" {
+			return c
+		}
+	}
+	t.Fatal("connexion refusée")
+	return nil
+}
+
+func TestSante(t *testing.T) {
+	w := servir(routeur(t), httptest.NewRequest("GET", "/health", nil))
+	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != "ok" {
+		t.Fatalf("/health : %d %q", w.Code, w.Body.String())
+	}
+}
+
+func TestEnTetesSecurite(t *testing.T) {
+	w := servir(routeur(t), httptest.NewRequest("GET", "/login", nil))
+	if got := w.Header().Get("Content-Security-Policy"); got != "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'" {
+		t.Errorf("CSP %q", got)
+	}
+	if got := w.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("nosniff %q", got)
+	}
+}
+
+func TestCheminsPublics(t *testing.T) {
+	h := routeur(t)
+	for _, c := range []struct{ methode, chemin string }{
+		{"GET", "/static/relais.css"},
+		{"GET", "/login"},
+		{"POST", "/api/v1/pairing"},
+		{"GET", "/agent/v1"},
+	} {
+		w := servir(h, httptest.NewRequest(c.methode, c.chemin, nil))
+		if loc := w.Header().Get("Location"); loc == "/login" || loc == "/setup" {
+			t.Errorf("%s %s renvoyé vers %s", c.methode, c.chemin, loc)
+		}
+	}
+}
+
+func TestPagesProtegees(t *testing.T) {
+	h := routeur(t)
+	for _, chemin := range []string{"/", "/devices", "/settings", "/ws/terminal"} {
+		w := servir(h, httptest.NewRequest("GET", chemin, nil))
+		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login" {
+			t.Errorf("%s anonyme : %d %q", chemin, w.Code, w.Header().Get("Location"))
+		}
+	}
+}
+
+func TestRacine(t *testing.T) {
+	h := routeur(t)
+	r := httptest.NewRequest("GET", "/", nil)
+	r.AddCookie(connecter(t, h))
+	w := servir(h, r)
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/devices" {
+		t.Fatalf("/ : %d %q", w.Code, w.Header().Get("Location"))
+	}
+}

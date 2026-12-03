@@ -1,0 +1,20 @@
+# Secrets : jamais dans le dépôt
+.env
+*.env.local
+secrets/
+*.key
+
+# Données d'exécution du hub
+/data/
+
+# Builds
+/bin/
+/dist/
+
+# Worktrees des agents
+.worktrees/
+
+# Bruit système / NAS
+@eaDir/
+.DS_Store
+*.swp

@@ -1,0 +1,50 @@
+{{define "titre"}}Utilisateurs{{end}}
+{{define "acces"}}<div class="field">Accès aux sites
+  <div class="seg" style="margin-top:4px"><label><input type="radio" name="acces" value="tous"{{if .Tous}} checked{{end}}>Tous les sites</label><label><input type="radio" name="acces" value="certains"{{if not .Tous}} checked{{end}}>Certains sites</label></div></div>
+{{if .Sites}}<ul class="list">
+{{- range .Sites}}
+  <li><label class="field case"><input type="checkbox" name="sites" value="{{.ID}}"{{if .Coche}} checked{{end}}> {{.Nom}}</label></li>
+{{- end}}
+</ul>{{end}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}
+<div class="hrow"><h3>Utilisateurs</h3>{{if $v.Modifier}}<div class="right"><a class="btn pri" href="/users">Nouveau compte</a></div>{{end}}</div>
+{{with .Message}}<span class="badge{{if $v.Ko}} ko{{end}}" style="align-self:flex-start">{{.}}</span>{{end}}
+<div class="cols"><div class="tw"><table class="t">
+  <thead><tr><th>Nom</th><th>Rôle</th><th>Sites</th><th>Clés SSH</th><th>Dernière connexion</th><th></th></tr></thead>
+  <tbody>
+{{- range $v.Lignes}}
+    <tr><td>{{if .Actif}}<b>{{.Nom}}</b>{{else}}<span style="color:var(--muted)">{{.Nom}}</span>{{end}}</td><td>{{.Role}}</td><td>{{.Sites}}</td><td>{{.NbCles}}</td>
+      <td>{{if .Actif}}{{depuis .DerniereConnexion}}{{else}}désactivé le {{date .DesactiveLe}}{{end}}</td>
+      <td>{{if .Actif}}<a class="btn" href="/users?modifier={{.ID}}">Modifier</a>{{else}}<form method="post" action="/users/{{.ID}}/enable"><button class="btn" type="submit">Réactiver</button></form>{{end}}</td></tr>
+{{- end}}
+  </tbody></table></div>
+{{- if $v.Modifier}}{{with $v.Modifier}}
+  <div class="card stack"><h4>Modifier · {{.Nom}}</h4>
+    <form class="stack" method="post" action="/users/{{.ID}}">
+      <div class="form" style="grid-template-columns:1fr">
+        <label>Rôle<select name="role"><option value="technicien"{{if eq .Role "technicien"}} selected{{end}}>technicien</option><option value="admin"{{if eq .Role "admin"}} selected{{end}}>admin</option></select></label>
+      </div>
+      {{template "acces" $v.Acces}}
+      <div class="row"><button class="btn pri" type="submit">Enregistrer</button>{{if .Actif}}<button class="btn" type="submit" formaction="/users/{{.ID}}/disable">Désactiver le compte</button>{{else}}<button class="btn" type="submit" formaction="/users/{{.ID}}/enable">Réactiver le compte</button>{{end}}</div>
+    </form>
+  </div>
+{{- end}}{{else}}
+  <div class="stack">
+{{- with $v.Cree}}
+    <div class="card stack"><h4>Mot de passe initial · {{.Nom}}</h4><div class="code">{{.MotDePasse}}</div></div>
+{{- end}}
+    <div class="card"><h4>Nouveau compte</h4>
+      <form class="stack" method="post" action="/users">
+        <div class="form" style="grid-template-columns:1fr">
+          <label>Nom<input name="nom" value="{{$v.Saisie.Nom}}" required></label>
+          <label>Adresse e-mail<input type="email" name="email" value="{{$v.Saisie.Email}}" required></label>
+          <label>Rôle<select name="role"><option value="technicien"{{if ne $v.Saisie.Role "admin"}} selected{{end}}>technicien</option><option value="admin"{{if eq $v.Saisie.Role "admin"}} selected{{end}}>admin</option></select></label>
+        </div>
+        {{template "acces" $v.Acces}}
+        <div class="row"><button class="btn pri" type="submit">Créer le compte</button></div>
+      </form>
+    </div>
+  </div>
+{{- end}}
+</div>
+{{end}}

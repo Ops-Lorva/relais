@@ -1,0 +1,336 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/agentclient"
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+)
+
+// Version est remplacée à la compilation par -ldflags "-X …/internal/agent.Version=…".
+var Version = "dev"
+
+// Config règle l'agent.
+type Config struct {
+	Racine, DossierEtat string
+	Vitesse             int // 9600 au jalon 1
+}
+
+// Raisons de refus ou de fin d'un flux, envoyées telles quelles au hub.
+var (
+	ErrPortInconnu      = errors.New("port inconnu")
+	ErrPortOccupe       = errors.New("port occupé")
+	ErrAdaptateurAbsent = errors.New("adaptateur absent")
+	ErrTypeNonServi     = errors.New("type de flux non servi")
+)
+
+const (
+	raisonRetire  = "adaptateur retiré"
+	periodeDetect = 5 * time.Second
+	periodeSonde  = 30 * time.Second
+	attenteSonde  = 300 * time.Millisecond
+)
+
+// port est l'état d'un port connu (présent ou non).
+type port struct {
+	id                      string
+	det                     PortDetecte
+	present, repond, ouvert bool
+	verrou                  sync.Mutex // tenu pendant une sonde
+}
+
+// Fournisseur sert les ports série du boîtier au client.
+type Fournisseur struct {
+	cfg Config
+
+	mu          sync.Mutex
+	etat        *agentclient.EtatLocal
+	ports       map[string]*port // par ID
+	changements chan<- struct{}
+}
+
+// NouveauFournisseur détecte les ports et attribue leurs IDs. etat porte
+// les IDs déjà donnés ; les nouveaux y sont ajoutés et enregistrés.
+func NouveauFournisseur(cfg Config, etat *agentclient.EtatLocal) *Fournisseur {
+	if cfg.Vitesse == 0 {
+		cfg.Vitesse = 9600
+	}
+	if cfg.Racine == "" {
+		cfg.Racine = "/"
+	}
+	f := &Fournisseur{cfg: cfg, etat: etat, ports: map[string]*port{}}
+	f.detecter()
+	return f
+}
+
+// detecter relit les ports et dit si leur présence a changé.
+func (f *Fournisseur) detecter() bool {
+	detectes, err := DetecterPorts(f.cfg.Racine)
+	if err != nil {
+		log.Printf("détection des ports : %v", err)
+		return false
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ids := AttribuerIDs(detectes, f.etat.Ports)
+	if len(ids) != len(f.etat.Ports) {
+		f.etat.Ports = ids
+		f.enregistrer()
+	}
+	presents := map[string]PortDetecte{}
+	for _, d := range detectes {
+		presents[ids[d.Cle]] = d
+	}
+	change := false
+	for cle, id := range ids {
+		p := f.ports[id]
+		if p == nil {
+			p = &port{id: id, det: PortDetecte{Cle: cle, Nom: nomDepuisCle(cle)}}
+			f.ports[id] = p
+		}
+		d, present := presents[id]
+		if present {
+			p.det = d
+		}
+		if p.present != present {
+			change = true
+			p.present = present
+			if !present {
+				p.repond = false
+			}
+		}
+	}
+	return change
+}
+
+// enregistrer écrit agent.json ; f.mu est tenu.
+func (f *Fournisseur) enregistrer() {
+	if f.cfg.DossierEtat == "" {
+		return
+	}
+	if err := agentclient.EcrireEtat(filepath.Join(f.cfg.DossierEtat, "agent.json"), *f.etat); err != nil {
+		log.Printf("enregistrement des IDs de ports : %v", err)
+	}
+}
+
+func (f *Fournisseur) signaler() {
+	f.mu.Lock()
+	c := f.changements
+	f.mu.Unlock()
+	if c == nil {
+		return
+	}
+	select {
+	case c <- struct{}{}:
+	default:
+	}
+}
+
+// Bonjour construit le premier message du boîtier.
+func (f *Fournisseur) Bonjour(nomHote string) agentproto.Bonjour {
+	return agentproto.Bonjour{
+		VersionProto: agentproto.VersionProto,
+		VersionAgent: Version,
+		NomHote:      nomHote,
+		Etat:         f.Etat(),
+	}
+}
+
+// Etat décrit les ports, le réseau et les équipements (vides au jalon 1).
+func (f *Fournisseur) Etat() agentproto.Etat {
+	f.mu.Lock()
+	ports := make([]agentproto.Port, 0, len(f.ports))
+	for _, p := range f.ports {
+		ports = append(ports, agentproto.Port{
+			ID: p.id, Nom: p.det.Nom, Adaptateur: p.present, Repond: p.repond, Vitesse: f.cfg.Vitesse,
+		})
+	}
+	f.mu.Unlock()
+	sort.Slice(ports, func(i, j int) bool { return numeroConsole(ports[i].ID) < numeroConsole(ports[j].ID) })
+	return agentproto.Etat{
+		Ports:       ports,
+		Reseau:      LireReseau(f.cfg.Racine, InterfacesSysteme, ProfilNmcli),
+		Equipements: []agentproto.Equipement{},
+	}
+}
+
+// Ouvrir ouvre la console d'un port ; un seul flux par port.
+func (f *Fournisseur) Ouvrir(ctx context.Context, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
+	if o.Type != "console" {
+		return nil, ErrTypeNonServi
+	}
+	f.mu.Lock()
+	p := f.ports[o.Port]
+	switch {
+	case p == nil:
+		f.mu.Unlock()
+		return nil, ErrPortInconnu
+	case p.ouvert:
+		f.mu.Unlock()
+		return nil, ErrPortOccupe
+	case !p.present:
+		f.mu.Unlock()
+		return nil, ErrAdaptateurAbsent
+	}
+	p.ouvert = true
+	chemin := p.det.Chemin
+	f.mu.Unlock()
+
+	// Attendre la fin d'une sonde en cours.
+	p.verrou.Lock()
+	p.verrou.Unlock()
+
+	s, err := OuvrirSerie(chemin, f.cfg.Vitesse)
+	if err != nil {
+		f.mu.Lock()
+		p.ouvert = false
+		f.mu.Unlock()
+		return nil, err
+	}
+	return &fluxPort{f: f, p: p, s: s}, nil
+}
+
+// fluxPort est la console ouverte d'un port.
+type fluxPort struct {
+	f *Fournisseur
+	p *port
+	s *Serie
+
+	mu     sync.Mutex
+	raison string
+	ferme  bool
+}
+
+func (fp *fluxPort) Read(b []byte) (int, error) {
+	n, err := fp.s.Read(b)
+	if err == io.EOF {
+		fp.retire()
+	}
+	return n, err
+}
+
+func (fp *fluxPort) Write(b []byte) (int, error) {
+	n, err := fp.s.Write(b)
+	if err == io.EOF {
+		fp.retire()
+	}
+	return n, err
+}
+
+// retire marque le port absent quand l'adaptateur disparaît en plein flux.
+func (fp *fluxPort) retire() {
+	fp.mu.Lock()
+	if fp.ferme || fp.raison != "" {
+		fp.mu.Unlock()
+		return
+	}
+	fp.raison = raisonRetire
+	fp.mu.Unlock()
+	fp.f.mu.Lock()
+	fp.p.present = false
+	fp.p.repond = false
+	fp.f.mu.Unlock()
+	fp.f.signaler()
+}
+
+// Raison dit pourquoi le flux s'est terminé côté boîtier.
+func (fp *fluxPort) Raison() string {
+	fp.mu.Lock()
+	defer fp.mu.Unlock()
+	return fp.raison
+}
+
+func (fp *fluxPort) Close() error {
+	fp.mu.Lock()
+	if fp.ferme {
+		fp.mu.Unlock()
+		return nil
+	}
+	fp.ferme = true
+	fp.mu.Unlock()
+	err := fp.s.Close()
+	fp.f.mu.Lock()
+	fp.p.ouvert = false
+	fp.f.mu.Unlock()
+	return err
+}
+
+func (fp *fluxPort) Taille(cols, lignes int) error { return fp.s.Taille(cols, lignes) }
+func (fp *fluxPort) Break() error                  { return fp.s.Break() }
+
+// Surveiller redétecte les ports toutes les 5 s et sonde les ports libres
+// toutes les 30 s, en signalant chaque changement sur changements.
+func (f *Fournisseur) Surveiller(ctx context.Context, changements chan<- struct{}) {
+	f.mu.Lock()
+	f.changements = changements
+	f.mu.Unlock()
+	detect := time.NewTicker(periodeDetect)
+	defer detect.Stop()
+	sonde := time.NewTicker(periodeSonde)
+	defer sonde.Stop()
+	if f.sonder() {
+		f.signaler()
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-detect.C:
+			if f.detecter() {
+				f.sonder()
+				f.signaler()
+			}
+		case <-sonde.C:
+			if f.sonder() {
+				f.signaler()
+			}
+		}
+	}
+}
+
+// sonder sonde chaque port présent et libre ; rend vrai si une réponse a changé.
+func (f *Fournisseur) sonder() bool {
+	f.mu.Lock()
+	ids := make([]string, 0, len(f.ports))
+	for id := range f.ports {
+		ids = append(ids, id)
+	}
+	f.mu.Unlock()
+	change := false
+	for _, id := range ids {
+		f.mu.Lock()
+		p := f.ports[id]
+		if !p.present || p.ouvert {
+			f.mu.Unlock()
+			continue
+		}
+		p.verrou.Lock()
+		chemin := p.det.Chemin
+		f.mu.Unlock()
+
+		repond := false
+		if s, err := OuvrirSerie(chemin, f.cfg.Vitesse); err == nil {
+			repond = Sonder(s, attenteSonde)
+			s.Close()
+		} else if !errors.Is(err, os.ErrNotExist) {
+			log.Printf("sonde de %s : %v", id, err)
+		}
+		p.verrou.Unlock()
+
+		f.mu.Lock()
+		if p.present && p.repond != repond {
+			p.repond = repond
+			change = true
+		}
+		f.mu.Unlock()
+	}
+	return change
+}
