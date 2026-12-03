@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/store"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -36,19 +37,21 @@ func estPublic(chemin string) bool {
 }
 
 // Middleware refuse les requêtes d'une autre origine, place l'utilisateur
-// de la session dans le contexte et renvoie les anonymes vers /login,
-// ou vers /setup tant qu'aucun utilisateur n'existe.
+// de la session et sa langue dans le contexte (celle du navigateur pour un
+// anonyme) et renvoie les anonymes vers /login, ou vers /setup tant
+// qu'aucun utilisateur n'existe.
 func Middleware(d *app.Deps, suivant http.Handler) http.Handler {
 	origine := http.NewCrossOriginProtection()
 	origine.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ui.Erreur(w, r, http.StatusForbidden, "Origine refusée")
 	}))
 	return origine.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(i18n.AvecLangue(r.Context(), i18n.Negocier(r.Header.Get("Accept-Language"))))
 		if estPublic(r.URL.Path) {
 			suivant.ServeHTTP(w, r)
 			return
 		}
-		u, err := utilisateurSession(r, d)
+		u, langue, err := utilisateurSession(r, d)
 		if err != nil {
 			erreurInterne(w, r, err)
 			return
@@ -61,44 +64,47 @@ func Middleware(d *app.Deps, suivant http.Handler) http.Handler {
 			http.Redirect(w, r, cible, http.StatusSeeOther)
 			return
 		}
-		suivant.ServeHTTP(w, r.WithContext(app.AvecUtilisateur(r.Context(), u)))
+		ctx := i18n.AvecLangue(app.AvecUtilisateur(r.Context(), u), langue)
+		suivant.ServeHTTP(w, r.WithContext(ctx))
 	}))
 }
 
-// utilisateurSession rend l'utilisateur actif de la session du cookie, ou nil.
-func utilisateurSession(r *http.Request, d *app.Deps) (*app.Utilisateur, error) {
+// utilisateurSession rend l'utilisateur actif de la session du cookie et
+// sa langue, ou nil.
+func utilisateurSession(r *http.Request, d *app.Deps) (*app.Utilisateur, string, error) {
 	c, err := r.Cookie(nomCookie)
 	if err != nil || c.Value == "" {
-		return nil, nil
+		return nil, "", nil
 	}
 	ctx := r.Context()
 	u := &app.Utilisateur{}
-	err = d.DB.QueryRowContext(ctx, `SELECT u.id, u.nom, u.email, u.role, u.tous_sites
+	var langue string
+	err = d.DB.QueryRowContext(ctx, `SELECT u.id, u.nom, u.email, u.role, u.tous_sites, u.langue
 		FROM sessions_web s JOIN utilisateurs u ON u.id = s.utilisateur_id
 		WHERE s.jeton_hash = ? AND s.expire_le > ? AND u.actif = 1`,
-		store.HashJeton(c.Value), time.Now().Unix()).Scan(&u.ID, &u.Nom, &u.Email, &u.Role, &u.TousSites)
+		store.HashJeton(c.Value), time.Now().Unix()).Scan(&u.ID, &u.Nom, &u.Email, &u.Role, &u.TousSites, &langue)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil
+			return nil, "", nil
 		}
-		return nil, err
+		return nil, "", err
 	}
 	if u.TousSites || u.EstAdmin() {
-		return u, nil
+		return u, langue, nil
 	}
 	rows, err := d.DB.QueryContext(ctx, `SELECT site_id FROM utilisateur_sites WHERE utilisateur_id = ? ORDER BY site_id`, u.ID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var s int64
 		if err := rows.Scan(&s); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		u.Sites = append(u.Sites, s)
 	}
-	return u, rows.Err()
+	return u, langue, rows.Err()
 }
 
 // ouvrirSession crée une session web pour l'utilisateur et pose le cookie.

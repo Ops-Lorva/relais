@@ -4,10 +4,10 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
-	"slices"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
@@ -21,8 +21,8 @@ var pagesTest = fstest.MapFS{
 	"gabarits/console.html": {Data: []byte(`{{define "contenu"}}<div class="term"></div>{{end}}` +
 		`{{define "scripts"}}<script src="/static/js/terminal.js"></script>{{end}}`)},
 	"gabarits/connexion.html": {Data: []byte(`{{define "contenu"}}<form class="box">{{.Message}}</form>{{end}}`)},
-	"gabarits/reglages.html": {Data: []byte(`{{define "contenu"}}{{template "onglets-reglages" "network"}}{{end}}`)},
-	"gabarits/profil.html":   {Data: []byte(`{{define "contenu"}}{{template "onglets-profil" "security"}}{{end}}`)},
+	"gabarits/reglages.html":  {Data: []byte(`{{define "contenu"}}{{template "onglets-reglages" "network"}}{{end}}`)},
+	"gabarits/profil.html":    {Data: []byte(`{{define "contenu"}}{{template "onglets-profil" "security"}}{{end}}`)},
 }
 
 // rendre rend la page en français, langue des tests du jalon 1.
