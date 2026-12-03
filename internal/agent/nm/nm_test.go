@@ -172,6 +172,18 @@ func TestPointDAccesAllumeLeWifi(t *testing.T) {
 	}
 }
 
+// TestEteindreRadio : le Wi‑Fi de gestion coupé, la radio s'éteint par
+// nmcli radio wifi off, sans toucher aux connexions.
+func TestEteindreRadio(t *testing.T) {
+	x := &faux{}
+	if err := Nmcli(x).EteindreRadio(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := x.lignes(); got != `"nmcli" "radio" "wifi" "off"`+"\n" {
+		t.Fatal(got)
+	}
+}
+
 func TestJoindre(t *testing.T) {
 	cas := []struct {
 		nom     string

@@ -126,6 +126,7 @@ func (f *nmFaux) Liens(context.Context) ([]nm.Lien, error) {
 func (f *nmFaux) Joindre(context.Context, string, string) (bool, error) { return true, nil }
 
 func (f *nmFaux) Clients(context.Context, string) (int, error) { return 0, nil }
+func (f *nmFaux) EteindreRadio(context.Context) error          { return nil }
 
 // Aucune connexion hors relais-* sur ce boîtier.
 func (f *nmFaux) Etrangeres(context.Context) ([]nm.Connexion, error) { return nil, nil }

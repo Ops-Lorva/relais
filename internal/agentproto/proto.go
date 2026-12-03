@@ -272,6 +272,9 @@ type Reglages struct {
 	Fuseau          string   `json:"fuseau"`
 	NTP             string   `json:"ntp"`
 	DNSSecours      []string `json:"dns_secours"`
+	// WifiDesactive coupe le Wi‑Fi de gestion de ce boîtier (réglage
+	// global ou surcharge du boîtier). Absent : activé.
+	WifiDesactive bool `json:"wifi_desactive,omitempty"`
 }
 
 // ReglagesOK accuse réception des réglages appliqués.
@@ -478,6 +481,8 @@ type EtatWifi struct {
 	Source  string `json:"source"` // "local" (avant rattachement) | "hub"
 	Clients int    `json:"clients"`
 	Actif   bool   `json:"actif"`
+	// Desactive : coupé volontairement par les réglages du hub.
+	Desactive bool `json:"desactive,omitempty"`
 }
 
 // EtatReglages dit si les réglages de cette version sont appliqués.

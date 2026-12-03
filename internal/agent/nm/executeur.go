@@ -154,6 +154,11 @@ func (n *nmcli) allumerWifi(ctx context.Context) error {
 	return nil
 }
 
+func (n *nmcli) EteindreRadio(ctx context.Context) error {
+	_, err := n.x.Lancer(ctx, "nmcli", "radio", "wifi", "off")
+	return err
+}
+
 // ecrireCle écrit la clé WPA d'un point d'accès dans un passwd-file
 // (0600, dossier privé 0700) pour nmcli connection up ; effacer l'écrase
 // puis le retire. NetworkManager garde la clé reçue ainsi (secret du

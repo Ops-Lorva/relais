@@ -52,6 +52,7 @@ type Wifi struct {
 	ssid   string
 	source string // "local" | "hub", "" tant que rien n'est monté
 	actif  bool
+	coupe  bool // coupé par les réglages du hub
 }
 
 // NouveauWifi rend le Wi‑Fi de gestion, état sous dossier.
@@ -115,11 +116,15 @@ func (w *Wifi) monterLocal() error {
 	return w.monter(l.SSID, l.MotDePasse, "local")
 }
 
-// Appliquer pose le Wi‑Fi des réglages du hub (r.Version > 0) ; sans
-// effet hors rattachement (réglages gardés d'un boîtier révoqué).
+// Appliquer pose le Wi‑Fi des réglages du hub (r.Version > 0), ou le
+// coupe (r.WifiDesactive) ; sans effet hors rattachement (réglages gardés
+// d'un boîtier révoqué).
 func (w *Wifi) Appliquer(r agentproto.Reglages) error {
 	if r.Version == 0 || !w.rattache() {
 		return nil
+	}
+	if r.WifiDesactive {
+		return w.couper(r.WifiNom)
 	}
 	if err := validerWifi(r.WifiNom, r.WifiMotDePasse); err != nil {
 		return err
@@ -144,7 +149,7 @@ func (w *Wifi) ChangerLocal(ssid, mdp string) error {
 // Etat rend l'état du Wi‑Fi pour etat.wifi ; nil s'il n'est pas monté.
 func (w *Wifi) Etat() *agentproto.EtatWifi {
 	w.mu.Lock()
-	e := agentproto.EtatWifi{SSID: w.ssid, Source: w.source, Actif: w.actif}
+	e := agentproto.EtatWifi{SSID: w.ssid, Source: w.source, Actif: w.actif, Desactive: w.coupe}
 	ctx := w.ctx
 	w.mu.Unlock()
 	if e.Source == "" {
@@ -166,7 +171,7 @@ func (w *Wifi) rattache() bool {
 func (w *Wifi) monter(ssid, mdp, source string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.ssid, w.source, w.actif = ssid, source, false
+	w.ssid, w.source, w.actif, w.coupe = ssid, source, false, false
 	if err := w.nm.Poser(w.ctx, nm.PointDAcces(ssid, mdp)); err != nil {
 		return err
 	}
@@ -175,6 +180,44 @@ func (w *Wifi) monter(ssid, mdp, source string) error {
 	}
 	w.actif = true
 	return nil
+}
+
+// couper descend le point d'accès et le retire du démarrage
+// (autoconnect no) sans supprimer sa connexion, puis éteint la radio si
+// aucune autre connexion Wi‑Fi ne l'utilise : nmcli radio wifi vaut pour
+// toutes les interfaces Wi‑Fi, et une connexion posée hors de l'agent
+// (clé USB Wi‑Fi de l'administrateur) ne doit pas tomber avec lui.
+func (w *Wifi) couper(ssid string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.ssid, w.source, w.actif, w.coupe = ssid, "hub", false, true
+	cs, err := w.nm.Connexions(w.ctx)
+	if err != nil {
+		return err
+	}
+	for _, c := range cs {
+		if c.Nom != nm.NomWifi {
+			continue
+		}
+		if err := w.nm.Automatique(w.ctx, nm.NomWifi, false); err != nil {
+			return err
+		}
+		if c.Active {
+			if err := w.nm.Desactiver(w.ctx, nm.NomWifi); err != nil {
+				return err
+			}
+		}
+	}
+	autres, err := w.nm.Etrangeres(w.ctx)
+	if err != nil {
+		return err
+	}
+	for _, c := range autres {
+		if c.Type == "802-11-wireless" || c.Interface == nm.InterfaceWifi {
+			return nil
+		}
+	}
+	return w.nm.EteindreRadio(w.ctx)
 }
 
 func (w *Wifi) lireLocal() (wifiLocal, error) {

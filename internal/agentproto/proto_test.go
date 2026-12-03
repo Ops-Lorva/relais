@@ -316,3 +316,28 @@ func TestEtatJalon3(t *testing.T) {
 		`"vitesse_auto":true`, `"profil":{"nom":"atelier","etat":"essai"`, `"wifi":{"ssid":"Relais-07","source":"hub","clients":2,"actif":true}`,
 		`"reglages":{"version":7,"applique":false,"erreur":"fuseau inconnu"}`)
 }
+
+// TestWifiDesactiveFacultatif : wifi_desactive n'est sérialisé que vrai ;
+// absent (hub ancien), le Wi‑Fi de gestion est activé. De même pour
+// etat.wifi.desactive.
+func TestWifiDesactiveFacultatif(t *testing.T) {
+	b, err := json.Marshal(Reglages{Version: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "wifi_desactive") {
+		t.Fatalf("wifi_desactive sérialisé à faux : %s", b)
+	}
+	var r Reglages
+	if err := json.Unmarshal([]byte(`{"version":3,"wifi_nom":"Relais"}`), &r); err != nil || r.WifiDesactive {
+		t.Fatalf("%v %+v", err, r)
+	}
+	b, _ = json.Marshal(Reglages{Version: 4, WifiDesactive: true})
+	contient(t, string(b), `"wifi_desactive":true`)
+	b, _ = json.Marshal(EtatWifi{SSID: "Relais", Source: "hub", Desactive: true})
+	contient(t, string(b), `"actif":false,"desactive":true`)
+	b, _ = json.Marshal(EtatWifi{SSID: "Relais", Source: "hub", Actif: true})
+	if strings.Contains(string(b), "desactive") {
+		t.Fatalf("desactive sérialisé à faux : %s", b)
+	}
+}

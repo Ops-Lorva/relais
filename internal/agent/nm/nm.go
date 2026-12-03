@@ -82,6 +82,9 @@ type NM interface {
 	Joindre(ctx context.Context, iface, adresse string) (bool, error)
 	// Clients compte les clients du point d'accès iface.
 	Clients(ctx context.Context, iface string) (int, error)
+	// EteindreRadio éteint la radio Wi‑Fi (toutes les interfaces Wi‑Fi) ;
+	// Activer la rallume pour un point d'accès.
+	EteindreRadio(ctx context.Context) error
 }
 
 // Nmcli rend l'accès à NetworkManager par la commande nmcli, lancée par x.

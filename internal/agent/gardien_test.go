@@ -33,6 +33,9 @@ type fauxNM struct {
 	// etrangeres : connexions hors relais-* (installateur), par UUID ;
 	// actives comme les autres, une par interface.
 	etrangeres map[string]nm.Connexion
+	// radioEteinte : EteindreRadio appelé, et aucun point d'accès
+	// activé depuis (Activer rallume la radio, comme nmcli).
+	radioEteinte bool
 }
 
 func nouveauFauxNM() *fauxNM {
@@ -74,6 +77,9 @@ func (f *fauxNM) Activer(_ context.Context, nom string) error {
 	}
 	f.liberer(s.Interface)
 	f.actives[nom] = true
+	if s.Type == "wifi-ap" {
+		f.radioEteinte = false
+	}
 	f.journal = append(f.journal, "activer "+nom)
 	return nil
 }
@@ -169,6 +175,14 @@ func (f *fauxNM) Clients(context.Context, string) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.clients, nil
+}
+
+func (f *fauxNM) EteindreRadio(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.radioEteinte = true
+	f.journal = append(f.journal, "radio off")
+	return nil
 }
 
 // activesTriees rend les connexions actives, triées.

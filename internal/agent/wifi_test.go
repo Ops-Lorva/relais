@@ -183,3 +183,153 @@ func TestWifiApresRevocation(t *testing.T) {
 		t.Fatalf("état %+v", e)
 	}
 }
+
+// TestWifiDesactive : coupé par le hub, le point d'accès n'est plus monté
+// ni rallumé au démarrage (autoconnect no), sa connexion est gardée, la
+// radio s'éteint ; réactivé, il remonte comme avant.
+func TestWifiDesactive(t *testing.T) {
+	dossier, n := t.TempDir(), nouveauFauxNM()
+	w := NouveauWifi(dossier, n)
+	if err := w.Demarrer(context.Background(), instWifi); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dossier, "agent.json"), []byte(`{"jeton":"secret"}`), 0o600)
+	r := agentproto.Reglages{Version: 3, WifiNom: "Relais", WifiMotDePasse: "mot-de-passe-du-hub"}
+	if err := w.Appliquer(r); err != nil {
+		t.Fatal(err)
+	}
+	r.Version, r.WifiDesactive = 4, true
+	if err := w.Appliquer(r); err != nil {
+		t.Fatal(err)
+	}
+	s, garde := n.specs[nm.NomWifi]
+	if !garde || s.Auto || slices.Contains(n.activesTriees(), nm.NomWifi) || !n.radioEteinte {
+		t.Fatalf("coupé : gardée %v, spec %+v, actives %v, radio éteinte %v", garde, s, n.activesTriees(), n.radioEteinte)
+	}
+	if e := w.Etat(); e == nil || *e != (agentproto.EtatWifi{SSID: "Relais", Source: "hub", Desactive: true}) {
+		t.Fatalf("état %+v", e)
+	}
+	// Redémarrage hors ligne : le dernier réglage reçu tient, le point
+	// d'accès n'est ni posé ni activé.
+	if err := StockerReglages(dossier, r); err != nil {
+		t.Fatal(err)
+	}
+	n.journal = nil
+	w2 := NouveauWifi(dossier, n)
+	if err := w2.Demarrer(context.Background(), instWifi); err != nil {
+		t.Fatal(err)
+	}
+	for _, j := range n.journal {
+		if j == "poser "+nm.NomWifi || j == "activer "+nm.NomWifi {
+			t.Fatalf("point d'accès remonté au démarrage : %v", n.journal)
+		}
+	}
+	if n.auto(nm.NomWifi) || !n.radioEteinte {
+		t.Fatalf("redémarrage : %v", n.journal)
+	}
+	if e := w2.Etat(); e == nil || !e.Desactive || e.Actif {
+		t.Fatalf("état %+v", e)
+	}
+	// Réactivé : remonté comme avant.
+	r.Version, r.WifiDesactive = 5, false
+	if err := w2.Appliquer(r); err != nil {
+		t.Fatal(err)
+	}
+	if !n.auto(nm.NomWifi) || !slices.Contains(n.activesTriees(), nm.NomWifi) || n.radioEteinte {
+		t.Fatalf("réactivé : %v", n.journal)
+	}
+	if e := w2.Etat(); *e != (agentproto.EtatWifi{SSID: "Relais", Source: "hub", Actif: true}) {
+		t.Fatalf("état %+v", e)
+	}
+}
+
+// TestWifiDesactiveRadioPartagee : une autre connexion Wi‑Fi active
+// (posée hors de l'agent) garde la radio allumée.
+func TestWifiDesactiveRadioPartagee(t *testing.T) {
+	dossier, n := t.TempDir(), nouveauFauxNM()
+	w := NouveauWifi(dossier, n)
+	if err := w.Demarrer(context.Background(), instWifi); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dossier, "agent.json"), []byte(`{"jeton":"secret"}`), 0o600)
+	n.mu.Lock()
+	n.etrangeres["u-wlan1"] = nm.Connexion{Nom: "atelier", UUID: "u-wlan1", Type: "802-11-wireless", Interface: "wlan1"}
+	n.actives["u-wlan1"] = true
+	n.mu.Unlock()
+	if err := w.Appliquer(agentproto.Reglages{Version: 4, WifiNom: "Relais", WifiMotDePasse: "mot-de-passe-du-hub", WifiDesactive: true}); err != nil {
+		t.Fatal(err)
+	}
+	if n.radioEteinte || slices.Contains(n.activesTriees(), nm.NomWifi) || !slices.Contains(n.activesTriees(), "u-wlan1") {
+		t.Fatalf("radio éteinte %v, actives %v", n.radioEteinte, n.activesTriees())
+	}
+}
+
+// TestWifiDesactiveSansConnexion : coupé avant que le point d'accès
+// n'existe, rien n'est créé et rien n'échoue.
+func TestWifiDesactiveSansConnexion(t *testing.T) {
+	dossier, n := t.TempDir(), nouveauFauxNM()
+	os.WriteFile(filepath.Join(dossier, "agent.json"), []byte(`{"jeton":"secret"}`), 0o600)
+	if err := StockerReglages(dossier, agentproto.Reglages{Version: 4, WifiNom: "Relais", WifiMotDePasse: "mot-de-passe-du-hub", WifiDesactive: true}); err != nil {
+		t.Fatal(err)
+	}
+	w := NouveauWifi(dossier, n)
+	if err := w.Demarrer(context.Background(), instWifi); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := n.specs[nm.NomWifi]; ok {
+		t.Fatalf("point d'accès créé : %v", n.journal)
+	}
+	if e := w.Etat(); e == nil || !e.Desactive || e.Source != "hub" {
+		t.Fatalf("état %+v", e)
+	}
+}
+
+// TestWifiDesactiveApresRevocation : révoqué, un boîtier au Wi‑Fi coupé
+// remonte le Wi‑Fi d'installation, seul accès local pour le rattacher, et
+// ne le recoupe pas en redémarrant.
+func TestWifiDesactiveApresRevocation(t *testing.T) {
+	dossier, n := t.TempDir(), nouveauFauxNM()
+	ctx, fin := context.WithCancel(context.Background())
+	defer fin()
+	w := NouveauWifi(dossier, n)
+	w.pas = 10 * time.Millisecond
+	if err := w.Demarrer(ctx, instWifi); err != nil {
+		t.Fatal(err)
+	}
+	etat := filepath.Join(dossier, "agent.json")
+	os.WriteFile(etat, []byte(`{"jeton":"secret"}`), 0o600)
+	r := agentproto.Reglages{Version: 3, WifiNom: "Relais", WifiMotDePasse: "mot-de-passe-du-hub", WifiDesactive: true}
+	if err := StockerReglages(dossier, r); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Appliquer(r); err != nil || !w.Etat().Desactive {
+		t.Fatalf("%v %+v", err, w.Etat())
+	}
+	if err := agentclient.Revoquer(etat, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for limite := time.Now().Add(5 * time.Second); w.Etat().Source != "local"; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(limite) {
+			t.Fatalf("Wi‑Fi coupé gardé après révocation : %+v", w.Etat())
+		}
+	}
+	n.mu.Lock()
+	s, eteinte := n.specs[nm.NomWifi], n.radioEteinte
+	n.mu.Unlock()
+	if s.SSID != "Relais-07" || !s.Auto || eteinte || !slices.Contains(n.activesTriees(), nm.NomWifi) {
+		t.Fatalf("spec %+v, radio éteinte %v", s, eteinte)
+	}
+	if e := w.Etat(); e.Desactive || !e.Actif {
+		t.Fatalf("état %+v", e)
+	}
+	w2 := NouveauWifi(dossier, n)
+	if err := w2.Demarrer(ctx, instWifi); err != nil {
+		t.Fatal(err)
+	}
+	if err := w2.Appliquer(r); err != nil {
+		t.Fatal(err)
+	}
+	if e := w2.Etat(); e.Desactive || !e.Actif || e.Source != "local" {
+		t.Fatalf("état %+v", e)
+	}
+}
