@@ -245,6 +245,38 @@ func TestResetDeuxFAInconnu(t *testing.T) {
 	}
 }
 
+// TestResetDeuxFAHubEnMarche : reset-2fa se lance à côté du hub qui
+// tourne sans toucher à ses sessions de terminal en cours.
+func TestResetDeuxFAHubEnMarche(t *testing.T) {
+	ctx := context.Background()
+	cfg := app.Config{Donnees: t.TempDir(), Cle: cleA}
+	d, err := demarrer(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.DB.Close()
+	for _, q := range []string{
+		`INSERT INTO utilisateurs (id, email, nom, role, mdp_hash, cree_le) VALUES (1, 'lea@example.test', 'Léa', 'admin', 'x', 1)`,
+		`INSERT INTO boitiers (id, nom) VALUES (1, 'Relais-01')`,
+		`INSERT INTO sessions_terminal (id, boitier_id, port_id, debut) VALUES (1, 1, 'console1', 1764700000)`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var sortie bytes.Buffer
+	if code := reinitialiserDeuxFA(ctx, cfg, "lea@example.test", &sortie); code != 0 {
+		t.Fatalf("code %d : %s", code, sortie.String())
+	}
+	var fin, interrompue int64
+	if err := d.DB.QueryRow(`SELECT IFNULL(fin, 0), interrompue FROM sessions_terminal WHERE id = 1`).Scan(&fin, &interrompue); err != nil {
+		t.Fatal(err)
+	}
+	if fin != 0 || interrompue != 0 {
+		t.Fatalf("session en cours touchée : fin=%d interrompue=%d", fin, interrompue)
+	}
+}
+
 func TestCheckLibrary(t *testing.T) {
 	var sortie bytes.Buffer
 	valide := t.TempDir()

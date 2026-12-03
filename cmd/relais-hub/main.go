@@ -103,14 +103,15 @@ func argument(i int) string {
 	return ""
 }
 
-// reinitialiserDeuxFA retire les facteurs du compte d'adresse email.
+// reinitialiserDeuxFA retire les facteurs du compte d'adresse email. Le
+// hub peut tourner : ses sessions de terminal ne sont pas touchées.
 // Rend le code de sortie : 0 fait, 1 erreur, 2 usage.
 func reinitialiserDeuxFA(ctx context.Context, cfg app.Config, email string, sortie io.Writer) int {
 	if email == "" {
 		fmt.Fprintln(sortie, "usage : relais-hub reset-2fa <email>")
 		return 2
 	}
-	d, err := demarrer(ctx, cfg)
+	d, err := ouvrirBase(ctx, cfg)
 	if err != nil {
 		fmt.Fprintln(sortie, err)
 		return 1
