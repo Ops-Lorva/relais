@@ -115,10 +115,8 @@ func lire(racine, rel string) ([]byte, bool, error) {
 // Relais, est gardé en .avant-relais au premier passage.
 func poser(racine, rel string, contenu []byte, mode os.FileMode) (chemin string, change bool, err error) {
 	chemin = filepath.Join(racine, rel)
-	if info, err := os.Lstat(chemin); err == nil && info.Mode().IsRegular() && info.Mode().Perm() == mode {
-		if actuel, err := os.ReadFile(chemin); err == nil && bytes.Equal(actuel, contenu) {
-			return chemin, false, nil
-		}
+	if identique(chemin, contenu, mode) {
+		return chemin, false, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(chemin), 0o755); err != nil {
 		return chemin, false, err
@@ -126,9 +124,34 @@ func poser(racine, rel string, contenu []byte, mode os.FileMode) (chemin string,
 	if err := garderAvant(chemin); err != nil {
 		return chemin, false, err
 	}
-	f, err := os.CreateTemp(filepath.Dir(chemin), "."+filepath.Base(chemin)+".*")
+	tmp, err := temporaire(chemin, contenu, mode)
 	if err != nil {
 		return chemin, false, err
+	}
+	if err := os.Rename(tmp, chemin); err != nil {
+		os.Remove(tmp) // notre propre fichier temporaire, jamais rien d'autre
+		return chemin, false, err
+	}
+	return chemin, true, nil
+}
+
+// identique dit si chemin est un fichier ordinaire de ce mode et de ce
+// contenu.
+func identique(chemin string, contenu []byte, mode os.FileMode) bool {
+	info, err := os.Lstat(chemin)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != mode {
+		return false
+	}
+	actuel, err := os.ReadFile(chemin)
+	return err == nil && bytes.Equal(actuel, contenu)
+}
+
+// temporaire écrit contenu dans un fichier neuf à côté de chemin (même
+// système de fichiers, pour un renommage atomique) et rend son nom.
+func temporaire(chemin string, contenu []byte, mode os.FileMode) (string, error) {
+	f, err := os.CreateTemp(filepath.Dir(chemin), "."+filepath.Base(chemin)+".*")
+	if err != nil {
+		return "", err
 	}
 	tmp := f.Name()
 	err = f.Chmod(mode)
@@ -141,14 +164,11 @@ func poser(racine, rel string, contenu []byte, mode os.FileMode) (chemin string,
 	if e := f.Close(); err == nil {
 		err = e
 	}
-	if err == nil {
-		err = os.Rename(tmp, chemin)
-	}
 	if err != nil {
 		os.Remove(tmp) // notre propre fichier temporaire, jamais rien d'autre
-		return chemin, false, err
+		return "", err
 	}
-	return chemin, true, nil
+	return tmp, nil
 }
 
 // garderAvant copie chemin en chemin.avant-relais s'il existe, n'est pas

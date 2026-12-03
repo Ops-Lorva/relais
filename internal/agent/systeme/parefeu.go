@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -82,12 +84,34 @@ func ensemble(b *strings.Builder, nom, typ string, pp []netip.Prefix) {
 		nom, typ, strings.Join(el, ", "))
 }
 
-// appliquerParefeu écrit les règles et les charge, à chaque demande : la
-// table, perdue au redémarrage, est toujours rechargée.
+// appliquerParefeu charge les règles à chaque demande : la table, perdue
+// au redémarrage, est toujours rechargée. De nouvelles règles sont d'abord
+// vérifiées par nft -c sur un fichier temporaire, puis renommées sur
+// parefeu.nft : un fichier refusé ne remplace jamais la dernière demande
+// acceptée, que relais-parefeu rejoue au démarrage. Il est gardé en
+// parefeu.nft.refuse pour le diagnostic.
 func appliquerParefeu(ctx context.Context, x Executeur, racine string, v validee) error {
-	chemin, _, err := poser(racine, fichierParefeu, []byte(reglesParefeu(v)), 0o644)
-	if err != nil {
-		return err
+	contenu := []byte(reglesParefeu(v))
+	chemin := filepath.Join(racine, fichierParefeu)
+	if !identique(chemin, contenu, 0o644) {
+		if err := os.MkdirAll(filepath.Dir(chemin), 0o755); err != nil {
+			return err
+		}
+		if err := garderAvant(chemin); err != nil {
+			return err
+		}
+		tmp, err := temporaire(chemin, contenu, 0o644)
+		if err != nil {
+			return err
+		}
+		if _, err := x.Lancer(ctx, "nft", "-c", "-f", tmp); err != nil {
+			os.Rename(tmp, chemin+".refuse")
+			return fmt.Errorf("pare-feu refusé : %w", err)
+		}
+		if err := os.Rename(tmp, chemin); err != nil {
+			os.Remove(tmp) // notre propre fichier temporaire, jamais rien d'autre
+			return err
+		}
 	}
 	if _, err := x.Lancer(ctx, "nft", "-f", chemin); err != nil {
 		return fmt.Errorf("pare-feu refusé : %w", err)

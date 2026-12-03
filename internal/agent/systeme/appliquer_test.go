@@ -48,6 +48,55 @@ func TestParefeuRefuse(t *testing.T) {
 	}
 }
 
+// TestParefeuVerifieAvantDEcrire : nft -c valide un fichier temporaire
+// avant que parefeu.nft ne soit remplacé ; un fichier refusé ne remplace
+// jamais la dernière demande acceptée, que relais-parefeu rejoue.
+func TestParefeuVerifieAvantDEcrire(t *testing.T) {
+	racine := nouvelleRacine(t)
+	chemin := filepath.Join(racine, "etc/relais/parefeu.nft")
+	acceptee := demandeType()
+	if r, _ := Appliquer(deposerDemande(t, acceptee), &fauxExecuteur{}, racine); !r.OK {
+		t.Fatalf("%+v", r)
+	}
+	voulu := reglesParefeu(valider_(t, acceptee))
+
+	refusee := demandeType()
+	refusee.Version = 4
+	refusee.WebReseauClient = "non"
+	x := &fauxExecuteur{echouer: map[string]error{"nft -c": errors.New("syntax error")}}
+	r, err := Appliquer(deposerDemande(t, refusee), x, racine)
+	if err != nil || r.OK || !strings.Contains(r.Erreur, "syntax error") {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if b, _ := os.ReadFile(chemin); string(b) != voulu {
+		t.Fatalf("parefeu.nft remplacé par une demande refusée : %q", b)
+	}
+	if x.a("nft -f ") {
+		t.Fatalf("règles refusées chargées : %v", x.lances())
+	}
+	if l := x.lances(); len(l) == 0 || strings.HasSuffix(l[0], chemin) {
+		t.Fatalf("vérification sur parefeu.nft lui-même : %v", l)
+	}
+
+	// Demande acceptée : vérifiée sur le temporaire, puis chargée depuis
+	// parefeu.nft, renommé entre les deux.
+	refusee.Version = 5
+	x = &fauxExecuteur{}
+	if r, _ := Appliquer(deposerDemande(t, refusee), x, racine); !r.OK {
+		t.Fatalf("%+v", r)
+	}
+	l := x.lances()
+	if len(l) < 2 || !strings.HasPrefix(l[0], "nft -c -f ") || strings.HasSuffix(l[0], chemin) || l[1] != "nft -f "+chemin {
+		t.Fatalf("commandes : %v", l)
+	}
+	if b, _ := os.ReadFile(chemin); string(b) != reglesParefeu(valider_(t, refusee)) {
+		t.Fatalf("parefeu.nft : %q", b)
+	}
+	if _, err := os.Stat(strings.TrimPrefix(l[0], "nft -c -f ")); !os.IsNotExist(err) {
+		t.Fatalf("temporaire resté en place : %v", err)
+	}
+}
+
 // TestIdempotent : la même demande une deuxième fois ne réécrit rien et ne
 // relance que le pare-feu (perdu au redémarrage, il est toujours rechargé).
 func TestIdempotent(t *testing.T) {
