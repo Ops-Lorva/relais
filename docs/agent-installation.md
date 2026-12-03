@@ -7,8 +7,8 @@ Boîtiers pris en charge : Debian 13 ou Raspberry Pi OS 13, en arm64 (Pi 4/5, OS
 En root, avec un code d'appairage créé dans le hub (Boîtiers → Ajouter ; valable 24 h, une seule fois) :
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.3.0/deploy/install.sh \
-  | sudo sh -s -- --version 0.3.0 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.3.1/deploy/install.sh \
+  | sudo sh -s -- --version 0.3.1 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 Au premier passage, le script pose quatre questions au terminal (Entrée garde la valeur proposée) :
@@ -33,9 +33,9 @@ Les noter avant de fermer le terminal. Le code d'appairage, lui, n'est jamais af
 `--code` reste visible dans `ps` le temps de l'installation. Pour l'éviter, passer le code par la variable `RELAIS_PAIRING_CODE` :
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.3.0/deploy/install.sh
+curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.3.1/deploy/install.sh
 RELAIS_PAIRING_CODE=XXXX-XXXX sudo --preserve-env=RELAIS_PAIRING_CODE \
-  sh install.sh --version 0.3.0 --hub https://relais.example.com
+  sh install.sh --version 0.3.1 --hub https://relais.example.com
 ```
 
 Le script le transmet à l'agent par son entrée standard (`relais-agent appairer --code-stdin`), jamais en argument.
@@ -46,7 +46,7 @@ Le script le transmet à l'agent par son entrée standard (`relais-agent appaire
 
 1. **Système** : Debian 13 (ou dérivée), architecture, systemd.
 2. **Outils** : installe `ca-certificates` et `curl` s'ils manquent.
-3. **Paquet** : télécharge `relais-agent_0.3.0_<arch>.deb` et `SHA256SUMS` depuis la Release GitHub publique `agent-0.3.0`, vérifie la somme (arrêt si elle ne correspond pas), puis l'installe par `apt-get` avec ses dépendances. Charge le module `wireguard` ; sans lui, le boîtier passe par l'URL publique du hub. Le contenu du paquet est décrit dans [`paquet-deb.md`](paquet-deb.md).
+3. **Paquet** : télécharge `relais-agent_0.3.1_<arch>.deb` et `SHA256SUMS` depuis la Release GitHub publique `agent-0.3.1`, vérifie la somme (arrêt si elle ne correspond pas), puis l'installe par `apt-get` avec ses dépendances. Charge le module `wireguard` ; sans lui, le boîtier passe par l'URL publique du hub. Le contenu du paquet est décrit dans [`paquet-deb.md`](paquet-deb.md).
 4. **Réglages** : nom d'hôte (et `127.0.1.1` dans `/etc/hosts`), valeurs d'avant rattachement dans `/etc/relais/installation.json` (0640 `root:relais`), Wi‑Fi de gestion et mot de passe de `tech` tirés s'ils n'existent pas.
 5. **Certificat et étiquette** : certificat de la page web locale (`/var/lib/relais/web/cert.pem`), étiquette PDF `/root/relais-etiquette.pdf`.
 6. **Appairage**, le code passant par l'entrée standard.
@@ -82,7 +82,7 @@ Le script se relance sans risque : il met le paquet à jour, garde les secrets e
 Installation sans question, pour préparer des boîtiers à la chaîne :
 
 ```sh
-sudo sh install.sh --version 0.3.0 --non-interactif \
+sudo sh install.sh --version 0.3.1 --non-interactif \
   --nom-hote relais-07 --fuseau Europe/Paris --ssh-mot-de-passe non --web-reseau-client technicien \
   --hub https://relais.example.com --code XXXX-XXXX
 ```
@@ -90,7 +90,7 @@ sudo sh install.sh --version 0.3.0 --non-interactif \
 Hors ligne, avec le paquet copié sur le boîtier :
 
 ```sh
-sudo sh install.sh --deb relais-agent_0.3.0_arm64.deb --sans-appairage
+sudo sh install.sh --deb relais-agent_0.3.1_arm64.deb --sans-appairage
 ```
 
 Un paquet donné par `--deb` n'est pas vérifié par une somme : vérifier soi-même `SHA256SUMS` avant de le copier.
@@ -100,8 +100,8 @@ Un paquet donné par `--deb` n'est pas vérifié par une somme : vérifier soi-m
 Relancer la commande avec la nouvelle version, sans `--hub` ni `--code` :
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.3.0/deploy/install.sh \
-  | sudo sh -s -- --version 0.3.0
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.3.1/deploy/install.sh \
+  | sudo sh -s -- --version 0.3.1
 ```
 
 ## Reprise d'une installation de l'agent 0.2

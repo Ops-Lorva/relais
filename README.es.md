@@ -95,8 +95,8 @@ Requisitos: Docker con Compose v2, un nombre de dominio servido por HTTPS median
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.3.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.3.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.3.1/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.3.1/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # editar .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -115,11 +115,11 @@ Procedimiento completo, proxy inverso, actualizaciones, copias de seguridad: [`I
 En una caja Debian 13 o Raspberry Pi OS 13, como root, con un código de emparejamiento creado en el hub (Cajas, Añadir):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.3.0/deploy/install.sh \
-  | sudo sh -s -- --version 0.3.0 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.3.1/deploy/install.sh \
+  | sudo sh -s -- --version 0.3.1 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
-El script descarga el paquete `relais-agent` de la Release `agent-0.3.0`, lo verifica con `SHA256SUMS` y lo instala con sus dependencias (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). Pregunta el nombre de host, la zona horaria, el SSH con contraseña y el acceso a la página web desde la red del cliente, genera la Wi‑Fi de gestión y la contraseña de `tech`, escribe el certificado y la etiqueta (`/root/relais-etiquette.pdf`), empareja la caja e inicia el servicio. Las contraseñas de la Wi‑Fi y de `tech` solo se muestran una vez, al final: anótelas. Volver a ejecutarlo actualiza; una instalación del agente 0.2 se retoma sin perder su emparejamiento. Para que el código no aparezca en `ps`, páselo en `RELAIS_PAIRING_CODE` en lugar de `--code`. Opciones no interactivas, resolución de problemas: [`docs/agent-installation.md`](docs/agent-installation.md) (en francés).
+El script descarga el paquete `relais-agent` de la Release `agent-0.3.1`, lo verifica con `SHA256SUMS` y lo instala con sus dependencias (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). Pregunta el nombre de host, la zona horaria, el SSH con contraseña y el acceso a la página web desde la red del cliente, genera la Wi‑Fi de gestión y la contraseña de `tech`, escribe el certificado y la etiqueta (`/root/relais-etiquette.pdf`), empareja la caja e inicia el servicio. Las contraseñas de la Wi‑Fi y de `tech` solo se muestran una vez, al final: anótelas. Volver a ejecutarlo actualiza; una instalación del agente 0.2 se retoma sin perder su emparejamiento. Para que el código no aparezca en `ps`, páselo en `RELAIS_PAIRING_CODE` en lugar de `--code`. Opciones no interactivas, resolución de problemas: [`docs/agent-installation.md`](docs/agent-installation.md) (en francés).
 
 ## Configuración
 
