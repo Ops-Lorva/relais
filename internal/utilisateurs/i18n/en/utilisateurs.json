@@ -22,7 +22,6 @@
   "users.save": "Save",
   "users.disable_account": "Disable account",
   "users.enable_account": "Re-enable account",
-  "users.initial_password": "Initial password · {0}",
   "users.create": "Create account",
   "users.saved": "Saved",
   "users.enabled": "Account re-enabled",

@@ -22,7 +22,6 @@
   "users.save": "Enregistrer",
   "users.disable_account": "Désactiver le compte",
   "users.enable_account": "Réactiver le compte",
-  "users.initial_password": "Mot de passe initial · {0}",
   "users.create": "Créer le compte",
   "users.saved": "Enregistré",
   "users.enabled": "Compte réactivé",

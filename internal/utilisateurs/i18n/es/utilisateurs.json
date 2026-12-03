@@ -22,7 +22,6 @@
   "users.save": "Guardar",
   "users.disable_account": "Desactivar la cuenta",
   "users.enable_account": "Reactivar la cuenta",
-  "users.initial_password": "Contraseña inicial · {0}",
   "users.create": "Crear la cuenta",
   "users.saved": "Guardado",
   "users.enabled": "Cuenta reactivada",
