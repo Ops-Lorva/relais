@@ -1,10 +1,12 @@
 package local
 
 import (
+	"bufio"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,55 +46,54 @@ func TestEmpreinteCle(t *testing.T) {
 	}
 }
 
-func TestCleUserAuth(t *testing.T) {
-	cleTest, _ := nouvelleCle(t)
-	dir := t.TempDir()
-	f := filepath.Join(dir, "auth")
-	os.WriteFile(f, []byte("publickey ssh-rsa AAAAB3NzaC1yc2E\npublickey "+cleTest+"\n"), 0o600)
-	if c := LireCleUserAuth(f); c != cleTest {
-		t.Fatalf("%q", c)
-	}
-	os.WriteFile(f, []byte("password\n"), 0o600)
-	if c := LireCleUserAuth(f); c != "" {
-		t.Fatalf("mot de passe : %q", c)
-	}
-	if c := LireCleUserAuth(""); c != "" {
-		t.Fatalf("sans fichier : %q", c)
+func TestIdentiteAnonyme(t *testing.T) {
+	if id := identiteSSH(); id.UtilisateurID != 0 || id.Identifiant != "tech" || id.Nom != "tech (SSH)" || id.Origine != "ssh" {
+		t.Fatalf("%+v", id)
 	}
 }
 
-func TestCleReconnue(t *testing.T) {
-	cleTest, emp := nouvelleCle(t)
-	autre, _ := nouvelleCle(t)
-	f := &Faux{Cles: map[string]agentproto.CleSSH{emp: {UtilisateurID: 7, Identifiant: identTest, Nom: nomTest, Ligne: cleTest, Empreinte: emp}}}
-	id, e := identiteSSH(f, cleTest)
-	if id.UtilisateurID != 7 || id.Identifiant != identTest || id.Nom != nomTest || id.Origine != "ssh" || e != emp {
-		t.Fatalf("%+v %q", id, e)
-	}
-	// Clé inconnue du hub ou mot de passe : « tech (mot de passe) ».
-	for _, cle := range []string{"", autre} {
-		id, _ := identiteSSH(f, cle)
-		if id.UtilisateurID != 0 || id.Identifiant != "tech" || id.Nom != "tech (mot de passe)" || id.Origine != "ssh" {
-			t.Fatalf("%q : %+v", cle, id)
-		}
-	}
+// TestIdentiteNonFalsifiable : la clé publique d'un collègue n'est pas un
+// secret. Envoyée dans la requête ou posée dans SSH_USER_AUTH (fichier de
+// tech), elle ne donne jamais son identité : l'appelant reste « tech ».
+func TestIdentiteNonFalsifiable(t *testing.T) {
+	cleCollegue, emp := nouvelleCle(t)
+	f := &Faux{Cles: map[string]agentproto.CleSSH{emp: {UtilisateurID: 7, Identifiant: identTest, Nom: nomTest, Ligne: cleCollegue, Empreinte: emp}}}
+	chemin := servirTest(t, f)
+	admettre(t, uint32(os.Getuid()))
 
-	// Par la socket : la clé lue dans SSH_USER_AUTH fait l'identité,
-	// celle transmise par l'appelant est ignorée.
-	auth := filepath.Join(t.TempDir(), "auth")
-	os.WriteFile(auth, []byte("publickey "+cleTest+"\n"), 0o600)
-	t.Setenv("SSH_USER_AUTH", auth)
-	c := parLaSocket(t, f)
-	if _, err := c.DeposerFichier(Identite{UtilisateurID: 1, Identifiant: "admin"}, "x.txt", strings.NewReader("x")); err != nil {
+	// Requête écrite à la main, la clé du collègue dans « cle ».
+	nc, err := net.Dial("unix", chemin)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if j := f.Journaux(); len(j) != 1 || j[0] != identTest+" fichier.depot x.txt" {
+	if err := ecrireLigne(nc, map[string]any{"op": "journal", "cle": cleCollegue, "args": argsJournal{"essai", "x"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := lireReponse(bufio.NewReader(nc), nil); err != nil {
+		t.Fatal(err)
+	}
+	nc.Close()
+
+	// Client du menu, SSH_USER_AUTH réécrit par tech avec la clé du collègue.
+	auth := filepath.Join(t.TempDir(), "auth")
+	os.WriteFile(auth, []byte("publickey "+cleCollegue+"\n"), 0o600)
+	t.Setenv("SSH_USER_AUTH", auth)
+	c, err := Client(chemin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.DeposerFichier(Identite{UtilisateurID: 7, Identifiant: identTest}, "x.txt", strings.NewReader("x")); err != nil {
+		t.Fatal(err)
+	}
+	if j := f.Journaux(); len(j) != 2 || j[0] != "tech essai x" || j[1] != "tech fichier.depot x.txt" {
 		t.Fatalf("journal : %v", j)
 	}
-	if err := c.ConnexionSSH(agentproto.SSHConnexion{UtilisateurID: 1, Empreinte: "SHA256:faux", Origine: "192.0.2.40", Action: "entree"}); err != nil {
+
+	// La connexion remontée au hub n'est rattachée à personne.
+	if err := c.ConnexionSSH(agentproto.SSHConnexion{UtilisateurID: 7, Empreinte: emp, Origine: "192.0.2.40", Action: "entree"}); err != nil {
 		t.Fatal(err)
 	}
-	if l := f.Connexions; len(l) != 1 || l[0].UtilisateurID != 7 || l[0].Empreinte != emp || l[0].Origine != "192.0.2.40" {
+	if l := f.Connexions; len(l) != 1 || l[0].UtilisateurID != 0 || l[0].Empreinte != "" || l[0].Origine != "192.0.2.40" {
 		t.Fatalf("%+v", l)
 	}
 }

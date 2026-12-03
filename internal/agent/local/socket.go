@@ -32,8 +32,9 @@ import (
 //     ferme son côté, la réponse vient ensuite ;
 //   - suivre : une ligne {"l": …} par ligne de l'outil, puis {"fin": …} ;
 //   - console : des trames JSON dans les deux sens (trameConsole).
-// L'identité ne vient jamais de la requête : uid de l'appelant
-// (SO_PEERCRED, tech ou root) puis clé présentée à sshd.
+// L'identité ne vient jamais de la requête : l'uid de l'appelant
+// (SO_PEERCRED, tech ou root) ouvre la socket, l'appelant est « tech »
+// (identiteSSH). Un champ « cle » envoyé par un ancien client est ignoré.
 
 // GroupeSocket est le groupe autorisé sur la socket.
 const GroupeSocket = "relais-tech"
@@ -45,9 +46,7 @@ const tailleMaxRequete = 1 << 20
 var errInterdit = errors.New("appelant non autorisé")
 
 type requete struct {
-	Op string `json:"op"`
-	// Cle est la clé présentée à sshd (SSH_USER_AUTH), « type base64 ».
-	Cle  string          `json:"cle,omitempty"`
+	Op   string          `json:"op"`
 	Args json.RawMessage `json:"args,omitempty"`
 }
 
@@ -134,8 +133,8 @@ func (r reponse) err() error {
 // --- Serveur ---
 
 // Servir sert s sur la socket Unix chemin (JSON ligne à ligne), jusqu'à la
-// fin de ctx. L'appelant est identifié par SO_PEERCRED et, pour une
-// connexion SSH, par son fichier SSH_USER_AUTH. La socket est en 0660,
+// fin de ctx. L'appelant est admis par SO_PEERCRED (tech ou root) et
+// servi sous l'identité anonyme tech. La socket est en 0660,
 // groupe relais-tech.
 func Servir(ctx context.Context, chemin string, s Service) error {
 	l, err := net.Listen("unix", chemin)
@@ -201,8 +200,6 @@ type connexion struct {
 	r   *bufio.Reader
 	s   Service
 	id  Identite
-	// empreinte de la clé présentée à sshd, vide sans clé.
-	empreinte string
 }
 
 func (x *connexion) repondre(v any, err error) error {
@@ -261,7 +258,7 @@ func servirConnexion(ctx context.Context, c *net.UnixConn, s Service) {
 		return
 	}
 	c.SetReadDeadline(time.Time{})
-	x.id, x.empreinte = identiteSSH(s, q.Cle)
+	x.id = identiteSSH()
 	if err := x.traiter(q); err != nil {
 		x.repondre(nil, err)
 	}
@@ -388,8 +385,8 @@ func (x *connexion) traiter(q requete) error {
 		if err != nil {
 			return err
 		}
-		// L'utilisateur et la clé sont ceux vus par sshd, pas ceux annoncés.
-		a.UtilisateurID, a.Empreinte = x.id.UtilisateurID, x.empreinte
+		// L'utilisateur et la clé annoncés ne sont pas vérifiables : ignorés.
+		a.UtilisateurID, a.Empreinte = 0, ""
 		return x.repondre(nil, s.ConnexionSSH(a))
 	case "journal":
 		a, err := args[argsJournal](q)
@@ -568,17 +565,16 @@ func (x *connexion) console(t Terminal) {
 
 // --- Client ---
 
-// Client rend le service servi sur la socket chemin, pour le menu SSH. La
-// clé de la session SSH est lue dans le fichier SSH_USER_AUTH.
+// Client rend le service servi sur la socket chemin, pour le menu SSH.
 func Client(chemin string) (Service, error) {
 	if _, err := os.Stat(chemin); err != nil {
 		return nil, err
 	}
-	return &client{chemin: chemin, cle: LireCleUserAuth(os.Getenv("SSH_USER_AUTH"))}, nil
+	return &client{chemin: chemin}, nil
 }
 
 type client struct {
-	chemin, cle string
+	chemin string
 }
 
 var _ Service = (*client)(nil)
@@ -592,7 +588,7 @@ func (c *client) ouvrir(ctx context.Context, op string, a any, valeur any) (*net
 		return nil, nil, err
 	}
 	conn := nc.(*net.UnixConn)
-	q := requete{Op: op, Cle: c.cle}
+	q := requete{Op: op}
 	if a != nil {
 		if q.Args, err = json.Marshal(a); err != nil {
 			conn.Close()
@@ -735,7 +731,7 @@ func (c *client) DeposerFichier(_ Identite, nom string, r io.Reader) (Fichier, e
 	if err != nil {
 		return Fichier{}, err
 	}
-	if err := ecrireLigne(conn, requete{Op: "deposer_fichier", Cle: c.cle, Args: b}); err != nil {
+	if err := ecrireLigne(conn, requete{Op: "deposer_fichier", Args: b}); err != nil {
 		return Fichier{}, err
 	}
 	// Refusé d'emblée, le service répond sans lire : la réponse compte

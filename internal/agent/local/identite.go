@@ -1,19 +1,13 @@
 package local
 
 import (
-	"bufio"
-	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
-	"os"
 	"os/user"
 	"strconv"
 	"strings"
-
-	"github.com/Ops-Lorva/relais/internal/agent"
-	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
 // CompteTech est le compte de connexion SSH des techniciens.
@@ -55,56 +49,12 @@ func EmpreinteCle(ligne string) (string, error) {
 	return "SHA256:" + base64.RawStdEncoding.EncodeToString(s[:]), nil
 }
 
-// LireCleUserAuth rend la clé publique (« type base64 ») de la dernière
-// méthode publickey du fichier SSH_USER_AUTH de sshd (ExposeAuthInfo) ;
-// vide pour un mot de passe ou sans fichier.
-func LireCleUserAuth(chemin string) string {
-	if chemin == "" {
-		return ""
-	}
-	b, err := os.ReadFile(chemin)
-	if err != nil {
-		return ""
-	}
-	var cle string
-	sc := bufio.NewScanner(bytes.NewReader(b))
-	for sc.Scan() {
-		if reste, ok := strings.CutPrefix(sc.Text(), "publickey "); ok {
-			if c := strings.Fields(reste); len(c) >= 2 {
-				cle = c[0] + " " + c[1]
-			}
-		}
-	}
-	return cle
-}
-
-// proprietaires sait à qui est une clé : le service réel (cles_ssh.json)
-// et le Faux.
-type proprietaires interface {
-	proprietaireCle(empreinte string) (agentproto.CleSSH, bool)
-}
-
-func (s *service) proprietaireCle(empreinte string) (agentproto.CleSSH, bool) {
-	c, err := agent.ChargerCles(s.c.Dossier)
-	if err != nil {
-		return agentproto.CleSSH{}, false
-	}
-	return c.Proprietaire(empreinte)
-}
-
-// identiteSSH rend l'identité d'un appelant de la socket d'après la clé
-// qu'il a présentée à sshd, et l'empreinte de cette clé. Sans clé
-// reconnue (mot de passe, clé inconnue du hub) : « tech (mot de passe) ».
-func identiteSSH(s Service, cle string) (Identite, string) {
-	id := Identite{Identifiant: CompteTech, Nom: CompteTech + " (mot de passe)", Origine: "ssh"}
-	empreinte, err := EmpreinteCle(cle)
-	if err != nil {
-		return id, ""
-	}
-	if p, ok := s.(proprietaires); ok {
-		if c, ok := p.proprietaireCle(empreinte); ok && c.UtilisateurID != 0 {
-			id.UtilisateurID, id.Identifiant, id.Nom = c.UtilisateurID, c.Identifiant, c.Nom
-		}
-	}
-	return id, empreinte
+// identiteSSH rend l'identité d'un appelant de la socket : toujours le
+// compte tech, anonyme. Rien de vérifiable ne relie l'appel à la clé
+// acceptée par sshd : SSH_USER_AUTH appartient à tech, une clé publique
+// n'est pas un secret, et tech est root par sudo (sudoers-relais), donc
+// capable de falsifier tout ce qu'un composant du boîtier enregistrerait.
+// Une identité nommée ne vient que du mode technicien (identifiant et PIN).
+func identiteSSH() Identite {
+	return Identite{Identifiant: CompteTech, Nom: CompteTech + " (SSH)", Origine: "ssh"}
 }
