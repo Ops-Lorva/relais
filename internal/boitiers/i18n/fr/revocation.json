@@ -1,0 +1,6 @@
+{
+  "devices.revoke": "Révoquer",
+  "devices.revoke.confirm": "Confirmer la révocation",
+  "devices.revoke.error.unconfirmed": "Révocation non confirmée",
+  "devices.audit.revoked": "Révoque le boîtier"
+}

@@ -1,0 +1,6 @@
+{
+  "devices.revoke": "Revocar",
+  "devices.revoke.confirm": "Confirmar la revocación",
+  "devices.revoke.error.unconfirmed": "Revocación no confirmada",
+  "devices.audit.revoked": "Revoca el equipo"
+}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -222,6 +223,10 @@ func deplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, &b.ID, action, nomSite); err != nil {
 		log.Printf("boitiers: journal : %v", err)
 	}
+	d.Evenements.Publier(evenements.Evenement{
+		Type: evenements.BoitierDeplace, Quand: time.Unix(maintenant, 0), BoitierID: &b.ID,
+		ActeurID: &u.ID, Acteur: u.Nom, Detail: map[string]string{"nom": b.Nom, "site": nomSite},
+	})
 	http.Redirect(w, r, retour, http.StatusSeeOther)
 }
 

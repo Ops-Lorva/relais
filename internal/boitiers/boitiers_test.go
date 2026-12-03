@@ -2,6 +2,7 @@ package boitiers
 
 import (
 	"crypto/tls"
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -15,6 +16,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/passerelle"
 	"github.com/Ops-Lorva/relais/internal/store"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -406,5 +409,116 @@ func TestParcLangues(t *testing.T) {
 				t.Errorf("%s : %q absent", langue, m)
 			}
 		}
+	}
+}
+
+// TestRevocationRetirePair : révoquer retire le pair, ferme la connexion,
+// journalise, publie boitier.revoque ; le jeton est ensuite refusé.
+func TestRevocationRetirePair(t *testing.T) {
+	d, mux := parc(t)
+	tun := d.Tunnel.(*apptest.FauxTunnel)
+	tun.EstActif = true
+	tun.Pairs[4] = netip.MustParseAddr("10.77.0.14")
+	enLigne(d, 4)
+	recus := make(chan evenements.Evenement, 4)
+	d.Evenements.Abonner(func(e evenements.Evenement) { recus <- e })
+	const jeton = "jeton-de-relais-04"
+	if _, err := d.DB.Exec(`UPDATE boitiers SET jeton_hash = ? WHERE id = 4`, store.HashJeton(jeton)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Sans le second bouton, rien n'est révoqué.
+	if w := faire(t, mux, admin, "POST", "/devices/4/revoke", url.Values{}); w.Code != http.StatusBadRequest {
+		t.Fatalf("sans confirmation : code %d", w.Code)
+	}
+	var revoque sql.NullInt64
+	d.DB.QueryRow(`SELECT revoque_le FROM boitiers WHERE id = 4`).Scan(&revoque)
+	if revoque.Valid {
+		t.Fatal("révoqué sans confirmation")
+	}
+
+	w := faire(t, mux, admin, "POST", "/devices/4/revoke", url.Values{"confirm": {"1"}})
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/devices" {
+		t.Fatalf("code %d, Location %q", w.Code, w.Header().Get("Location"))
+	}
+	var jetonHash string
+	d.DB.QueryRow(`SELECT revoque_le, jeton_hash FROM boitiers WHERE id = 4`).Scan(&revoque, &jetonHash)
+	if !revoque.Valid || jetonHash != store.HashJeton(jeton) {
+		t.Fatalf("revoque_le %v, jeton_hash modifié : %v", revoque, jetonHash != store.HashJeton(jeton))
+	}
+	if _, ok := tun.Pairs[4]; ok || len(tun.Retires) != 1 || tun.Retires[0] != 4 {
+		t.Fatalf("pair non retiré : pairs %v, retirés %v", tun.Pairs, tun.Retires)
+	}
+	if f := d.Agents.(*apptest.FauxAgents).Fermes; len(f) != 1 || f[0] != 4 {
+		t.Fatalf("connexion non fermée : %v", f)
+	}
+	var n int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'devices.audit.revoked' AND acteur_id = 1 AND boitier_id = 4`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("journal : %d ligne(s)", n)
+	}
+	select {
+	case e := <-recus:
+		if e.Type != evenements.BoitierRevoque || e.BoitierID == nil || *e.BoitierID != 4 || e.Detail["nom"] != "Relais-04" {
+			t.Fatalf("événement %+v", e)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("boitier.revoque non publié")
+	}
+
+	// Nouvelle connexion de l'agent : 401.
+	r := httptest.NewRequest("GET", "/agent/v1", nil)
+	r.Header.Set("Authorization", "Bearer "+jeton)
+	rec := httptest.NewRecorder()
+	passerelle.New(d).HandlerAgents().ServeHTTP(rec, r)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("connexion après révocation : code %d", rec.Code)
+	}
+	// Le boîtier quitte le parc ; une seconde révocation ne trouve rien.
+	if w := faire(t, mux, admin, "GET", "/devices", nil); strings.Contains(w.Body.String(), "Relais-04") {
+		t.Error("boîtier révoqué encore au parc")
+	}
+	if w := faire(t, mux, admin, "POST", "/devices/4/revoke", url.Values{"confirm": {"1"}}); w.Code != http.StatusNotFound {
+		t.Errorf("seconde révocation : code %d", w.Code)
+	}
+}
+
+func TestRevocationTechnicien(t *testing.T) {
+	d, mux := parc(t)
+	if w := faire(t, mux, lea, "POST", "/devices/4/revoke", url.Values{"confirm": {"1"}}); w.Code != http.StatusForbidden {
+		t.Fatalf("code %d", w.Code)
+	}
+	var revoque sql.NullInt64
+	d.DB.QueryRow(`SELECT revoque_le FROM boitiers WHERE id = 4`).Scan(&revoque)
+	if revoque.Valid {
+		t.Fatal("révoqué par un technicien")
+	}
+}
+
+// TestFicheBoutonRevoquer : l'admin voit Révoquer et sa confirmation, pas
+// le technicien.
+func TestFicheBoutonRevoquer(t *testing.T) {
+	_, mux := parc(t)
+	b := faire(t, mux, admin, "GET", "/devices/4", nil).Body.String()
+	if !strings.Contains(b, `action="/devices/4/revoke"`) || !strings.Contains(b, `name="confirm" value="1"`) || !strings.Contains(b, "Confirmer la révocation") {
+		t.Errorf("fiche admin sans révocation : %.600s", b)
+	}
+	if b := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String(); strings.Contains(b, "/revoke") {
+		t.Error("révocation proposée à un technicien")
+	}
+}
+
+func TestDeplacementPublie(t *testing.T) {
+	d, mux := parc(t)
+	recus := make(chan evenements.Evenement, 4)
+	d.Evenements.Abonner(func(e evenements.Evenement) { recus <- e })
+	faire(t, mux, admin, "POST", "/devices/4/site", url.Values{"site_id": {"2"}})
+	select {
+	case e := <-recus:
+		if e.Type != evenements.BoitierDeplace || e.BoitierID == nil || *e.BoitierID != 4 || e.Detail["site"] != "Cabinet Est" {
+			t.Fatalf("événement %+v", e)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("boitier.deplace non publié")
 	}
 }

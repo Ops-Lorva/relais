@@ -2,7 +2,8 @@
 {{define "contenu"}}{{$admin := estAdmin .Utilisateur}}{{with .Donnees}}<div class="hrow"><h3>{{.Titre}}</h3>
 {{- if $admin}}<div class="right"><form class="row" method="post" action="/devices/{{.ID}}/site"><select name="site_id" aria-label="{{t "devices.col.site"}}"><option value="">{{t "devices.no_site"}}</option>
 {{- $courant := .SiteCourant}}{{range .Sites}}<option value="{{.ID}}"{{if eq .ID $courant}} selected{{end}}>{{.Nom}}</option>{{end -}}
-</select><button class="btn" type="submit">{{t "devices.move"}}</button></form></div>{{end}}</div>
+</select><button class="btn" type="submit">{{t "devices.move"}}</button></form>
+<details style="display:inline-block"><summary class="btn warnb" style="list-style:none">{{t "devices.revoke"}}</summary><form method="post" action="/devices/{{.ID}}/revoke"><input type="hidden" name="confirm" value="1"><button class="btn warnb" type="submit">{{t "devices.revoke.confirm"}}</button></form></details></div>{{end}}</div>
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
 <div class="meta"><span>{{t "devices.meta.tunnel"}} <b>{{or .IPTunnel "—"}}</b></span><span>{{t "devices.col.client_side"}} <b>{{.CoteClient}}</b></span><span>{{t "devices.col.seen"}} <b>{{depuis .VuLe}}</b></span></div>
 <div class="subtabs">
