@@ -35,6 +35,24 @@ func TestFiltreInvalideRefuse(t *testing.T) {
 	}
 }
 
+// TestFiltreInvalideSansErreur : dumpcap -d (4.4) sort en 0 sur un filtre
+// invalide, sans code BPF : refusé avant toute tâche.
+func TestFiltreInvalideSansErreur(t *testing.T) {
+	o, x, f := essai(t)
+	x.muet = "reboot"
+	_, err := o.Capturer(context.Background(), Capture{Interface: "eth0", Filtre: "arp; reboot", Duree: time.Minute})
+	if !errors.Is(err, ErrInvalide) {
+		t.Fatalf("filtre invalide : %v", err)
+	}
+	if f.nombre() != 0 || len(o.Liste()) != 0 {
+		t.Fatalf("capture lancée malgré le filtre : %v %v", f.appels, o.Liste())
+	}
+	// Un filtre valide passe.
+	if _, err := o.Capturer(context.Background(), Capture{Interface: "eth0", Filtre: "arp", Duree: time.Minute}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCaptureLimites(t *testing.T) {
 	o, _, f := essai(t)
 	ctx := context.Background()

@@ -19,6 +19,9 @@ type fauxExec struct {
 	mu     sync.Mutex
 	appels [][]string
 	refus  string // une commande dont un argument contient refus échoue
+	// muet : une commande dont un argument contient muet réussit sans rien
+	// écrire, comme dumpcap -d (4.4) sur un filtre invalide.
+	muet string
 }
 
 func (f *fauxExec) Lancer(_ context.Context, nom string, args ...string) ([]byte, error) {
@@ -29,8 +32,11 @@ func (f *fauxExec) Lancer(_ context.Context, nom string, args ...string) ([]byte
 		if f.refus != "" && strings.Contains(a, f.refus) {
 			return nil, fmt.Errorf("%s : filtre refusé", nom)
 		}
+		if f.muet != "" && strings.Contains(a, f.muet) {
+			return nil, nil
+		}
 	}
-	return nil, nil
+	return []byte("(000) ret      #262144\n"), nil
 }
 
 func (f *fauxExec) nombre() int {

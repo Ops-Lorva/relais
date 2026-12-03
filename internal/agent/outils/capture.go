@@ -65,8 +65,15 @@ func (o *lanceur) Capturer(ctx context.Context, c Capture) (string, error) {
 
 func (o *lanceur) capturer(ctx context.Context, iface, filtre string, secondes, kio int64) (string, error) {
 	if filtre != "" {
-		if _, err := o.x.Lancer(ctx, "dumpcap", "-i", iface, "-f", filtre, "-d"); err != nil {
+		// dumpcap -d rend le code BPF du filtre, sans rien capturer. Sur un
+		// filtre invalide, dumpcap 4.4 sort en 0 sans rien écrire : seul le
+		// code compte.
+		code, err := o.x.Lancer(ctx, "dumpcap", "-i", iface, "-f", filtre, "-d")
+		if err != nil {
 			return "", invalide("filtre : %v", err)
+		}
+		if !strings.Contains(string(code), "(000)") {
+			return "", invalide("filtre %q non compilé par dumpcap", filtre)
 		}
 	}
 	dossier := filepath.Join(o.dossier, DossierCaptures)
