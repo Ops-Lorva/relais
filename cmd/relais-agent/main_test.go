@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -260,6 +262,42 @@ func TestCommandeTechnicien(t *testing.T) {
 	affiche, err = technicienParPTY(t, dir, "lea", "111222")
 	if err == nil || !strings.Contains(err.Error(), "refusé") || strings.Contains(affiche, "Léa") {
 		t.Fatalf("refus : %v ; affiché : %q", err, affiche)
+	}
+}
+
+// sondeEcho note, à chaque écriture de l'invite, si l'écho du terminal
+// est encore actif.
+type sondeEcho struct {
+	t      *testing.T
+	tty    *os.File
+	echoue []bool
+}
+
+func (s *sondeEcho) Write(b []byte) (int, error) {
+	tio, err := unix.IoctlGetTermios(int(s.tty.Fd()), unix.TCGETS)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.echoue = append(s.echoue, tio.Lflag&unix.ECHO != 0)
+	return len(b), nil
+}
+
+// TestInviteApresEcho : l'invite du PIN ne s'affiche qu'une fois l'écho
+// coupé, sinon un PIN tapé vite peut s'afficher.
+func TestInviteApresEcho(t *testing.T) {
+	maitre, esclave := ouvrirPTY(t)
+	sonde := &sondeEcho{t: t, tty: esclave}
+	maitre.Write([]byte("583920\n"))
+	p, err := lireSansEcho(esclave, bufio.NewReader(esclave), sonde, "PIN : ")
+	if err != nil || p != "583920" {
+		t.Fatalf("%q %v", p, err)
+	}
+	if len(sonde.echoue) == 0 || slices.Contains(sonde.echoue, true) {
+		t.Fatalf("invite écrite avec l'écho actif : %v", sonde.echoue)
+	}
+	tio, _ := unix.IoctlGetTermios(int(esclave.Fd()), unix.TCGETS)
+	if tio.Lflag&unix.ECHO == 0 {
+		t.Fatal("écho non rétabli")
 	}
 }
 

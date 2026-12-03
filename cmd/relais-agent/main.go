@@ -175,8 +175,7 @@ func technicien(args []string, sortie io.Writer, dossier string) error {
 	if err != nil && identifiant == "" {
 		return err
 	}
-	fmt.Fprint(sortie, "PIN : ")
-	p, err := lireSansEcho(entree, lecteur)
+	p, err := lireSansEcho(entree, lecteur, sortie, "PIN : ")
 	fmt.Fprintln(sortie)
 	if err != nil {
 		return err
@@ -226,8 +225,10 @@ func abandonnerPrivileges(dossier string) error {
 	return nil
 }
 
-// lireSansEcho lit une ligne de f sans l'afficher quand f est un terminal.
-func lireSansEcho(f *os.File, lecteur *bufio.Reader) (string, error) {
+// lireSansEcho écrit invite sur sortie puis lit une ligne de f sans
+// l'afficher quand f est un terminal. L'écho est coupé avant l'invite :
+// une saisie tapée dès son affichage ne s'affiche pas.
+func lireSansEcho(f *os.File, lecteur *bufio.Reader, sortie io.Writer, invite string) (string, error) {
 	fd := int(f.Fd())
 	if avant, err := unix.IoctlGetTermios(fd, unix.TCGETS); err == nil {
 		sans := *avant
@@ -238,6 +239,7 @@ func lireSansEcho(f *os.File, lecteur *bufio.Reader) (string, error) {
 		}
 		defer unix.IoctlSetTermios(fd, unix.TCSETS, avant)
 	}
+	fmt.Fprint(sortie, invite)
 	ligne, err := lecteur.ReadString('\n')
 	if err != nil && ligne == "" {
 		return "", err
