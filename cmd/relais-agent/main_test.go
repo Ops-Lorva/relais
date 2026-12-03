@@ -2,16 +2,24 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/Ops-Lorva/relais/internal/agent"
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/pin"
 )
 
 func TestVersion(t *testing.T) {
@@ -68,5 +76,211 @@ func TestAppairerGardeLesPorts(t *testing.T) {
 func TestAppairerSansCode(t *testing.T) {
 	if err := lancer([]string{"appairer", "--hub", "https://hub.example.test"}, &bytes.Buffer{}, t.TempDir()); err == nil {
 		t.Fatal("appairage sans code accepté")
+	}
+}
+
+// lienFaux remplace l'interface WireGuard du noyau.
+type lienFaux struct {
+	err     error
+	configs []agent.ConfigInterface
+}
+
+func (l *lienFaux) Configurer(cfg agent.ConfigInterface) error {
+	l.configs = append(l.configs, cfg)
+	return l.err
+}
+func (l *lienFaux) Etat() (agentproto.EtatTunnel, error) { return agentproto.EtatTunnel{}, nil }
+
+func remplacerLien(t *testing.T, l agent.LienWG) {
+	t.Helper()
+	avant := nouveauLien
+	nouveauLien = func() agent.LienWG { return l }
+	t.Cleanup(func() { nouveauLien = avant })
+}
+
+func hubAppairage(t *testing.T, wg *agentproto.ConfigWG) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(agentproto.ReponseAppairage{
+			BoitierID: 6, Nom: "Relais-06", JetonAgent: "neuf", IPTunnel: "10.77.0.6", ReseauTunnel: "10.77.0.0/24",
+			URLAgent: "http://10.77.0.1:8444/agent/v1", URLSecours: "https://relais.example.com/agent/v1", WireGuard: wg,
+		})
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestAppairerMonteLeTunnel(t *testing.T) {
+	lien := &lienFaux{}
+	remplacerLien(t, lien)
+	srv := hubAppairage(t, &agentproto.ConfigWG{ClePublique: "Y2xl", PointAcces: "hub.example.test", Port: 51820})
+	dir := t.TempDir()
+	if err := lancer([]string{"appairer", "--hub", srv.URL, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"}, &bytes.Buffer{}, dir); err != nil {
+		t.Fatal(err)
+	}
+	if len(lien.configs) != 1 || lien.configs[0].Adresse.String() != "10.77.0.6/24" {
+		t.Fatalf("tunnel : %+v", lien.configs)
+	}
+	e, _, _ := agentclient.LireEtat(filepath.Join(dir, "agent.json"))
+	if e.Tunnel == nil || e.URLSecours != "https://relais.example.com/agent/v1" || e.CleWGPrivee == "" {
+		t.Fatalf("état : %+v", e)
+	}
+}
+
+func TestAppairerTunnelEnEchec(t *testing.T) {
+	remplacerLien(t, &lienFaux{err: agent.ErrNoyau})
+	srv := hubAppairage(t, &agentproto.ConfigWG{ClePublique: "Y2xl", PointAcces: "hub.example.test", Port: 51820})
+	dir := t.TempDir()
+	var out bytes.Buffer
+	if err := lancer([]string{"appairer", "--hub", srv.URL, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"}, &out, dir); err != nil {
+		t.Fatalf("appairage refusé par un tunnel en échec : %v", err)
+	}
+	if !strings.Contains(out.String(), "secours") || !strings.Contains(out.String(), "Relais-06") {
+		t.Fatalf("%q", out.String())
+	}
+	if e, ok, _ := agentclient.LireEtat(filepath.Join(dir, "agent.json")); !ok || e.Jeton != "neuf" {
+		t.Fatalf("état : %+v", e)
+	}
+}
+
+// ouvrirPTY rend le maître et l'esclave d'un pseudo-terminal.
+func ouvrirPTY(t *testing.T) (*os.File, *os.File) {
+	t.Helper()
+	fd, err := unix.Open("/dev/ptmx", unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	if err != nil {
+		t.Skipf("pas de pseudo-terminal : %v", err)
+	}
+	if err := unix.IoctlSetPointerInt(fd, unix.TIOCSPTLCK, 0); err != nil {
+		t.Fatal(err)
+	}
+	n, err := unix.IoctlGetInt(fd, unix.TIOCGPTN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	maitre := os.NewFile(uintptr(fd), "/dev/ptmx")
+	esclave, err := os.OpenFile(fmt.Sprintf("/dev/pts/%d", n), os.O_RDWR|unix.O_NOCTTY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { esclave.Close(); maitre.Close() })
+	return maitre, esclave
+}
+
+// lireJusqua lit le maître jusqu'à voir motif et rend tout ce qui a été lu.
+func lireJusqua(t *testing.T, maitre *os.File, lu *strings.Builder, motif string) {
+	t.Helper()
+	buf := make([]byte, 256)
+	limite := time.Now().Add(10 * time.Second)
+	for !strings.Contains(lu.String(), motif) {
+		if time.Now().After(limite) {
+			t.Fatalf("%q jamais affiché ; lu : %q", motif, lu.String())
+		}
+		maitre.SetReadDeadline(limite)
+		n, err := maitre.Read(buf)
+		lu.Write(buf[:n])
+		if err != nil {
+			t.Fatalf("lecture : %v ; lu : %q", err, lu.String())
+		}
+	}
+}
+
+func preparerTechniciens(t *testing.T, dir string) {
+	t.Helper()
+	kdf, _ := pin.Nouveaux()
+	e, _ := pin.Empreinte("583920", kdf)
+	tt, err := agent.ChargerTechniciens(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Stocker(agentproto.Techniciens{Version: 1, Liste: []agentproto.Technicien{
+		{UtilisateurID: 7, Identifiant: "lea", Nom: "Léa Martin", KDF: kdf, Empreinte: base64.StdEncoding.EncodeToString(e)},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// technicienParPTY lance « relais-agent technicien » sur un
+// pseudo-terminal, tape identifiant puis PIN, et rend l'affichage et
+// l'erreur rendue.
+func technicienParPTY(t *testing.T, dir, identifiant, p string) (string, error) {
+	t.Helper()
+	maitre, esclave := ouvrirPTY(t)
+	avant := entree
+	entree = esclave
+	t.Cleanup(func() { entree = avant })
+	fini := make(chan error, 1)
+	go func() { fini <- lancer([]string{"technicien"}, esclave, dir) }()
+
+	var lu strings.Builder
+	lireJusqua(t, maitre, &lu, "Identifiant : ")
+	maitre.Write([]byte(identifiant + "\n"))
+	lireJusqua(t, maitre, &lu, "PIN : ")
+	maitre.Write([]byte(p + "\n"))
+	var err error
+	select {
+	case err = <-fini:
+	case <-time.After(10 * time.Second):
+		t.Fatal("la commande ne rend pas la main")
+	}
+	// Ce qui reste à lire (nom ou refus) ; le maître n'a plus rien après.
+	maitre.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	buf := make([]byte, 1024)
+	for {
+		n, e := maitre.Read(buf)
+		lu.Write(buf[:n])
+		if e != nil {
+			break
+		}
+	}
+	return lu.String(), err
+}
+
+func TestCommandeTechnicien(t *testing.T) {
+	dir := t.TempDir()
+	preparerTechniciens(t, dir)
+	t.Setenv("SSH_CONNECTION", "192.0.2.10 50000 192.0.2.20 22")
+
+	affiche, err := technicienParPTY(t, dir, "lea", "583920")
+	if err != nil {
+		t.Fatalf("%v ; affiché : %q", err, affiche)
+	}
+	if strings.Contains(affiche, "583920") {
+		t.Fatalf("PIN affiché en écho : %q", affiche)
+	}
+	if !strings.Contains(affiche, "lea") || !strings.Contains(affiche, "Léa Martin") {
+		t.Fatalf("affiché : %q", affiche)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "evenements.jsonl"))
+	if !strings.Contains(string(b), `"entree"`) || !strings.Contains(string(b), `"ssh"`) || strings.Contains(string(b), "583920") {
+		t.Fatalf("file : %s", b)
+	}
+
+	affiche, err = technicienParPTY(t, dir, "lea", "111222")
+	if err == nil || !strings.Contains(err.Error(), "refusé") || strings.Contains(affiche, "Léa") {
+		t.Fatalf("refus : %v ; affiché : %q", err, affiche)
+	}
+}
+
+func TestCommandeTechnicienListe(t *testing.T) {
+	dir := t.TempDir()
+	preparerTechniciens(t, dir)
+	var out bytes.Buffer
+	if err := lancer([]string{"technicien", "--liste"}, &out, dir); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "lea") || !strings.Contains(out.String(), "Léa Martin") || strings.Contains(out.String(), "argon2") {
+		t.Fatalf("%q", out.String())
+	}
+}
+
+func TestCommandeTechnicienBloque(t *testing.T) {
+	dir := t.TempDir()
+	preparerTechniciens(t, dir)
+	for range 5 {
+		agent.EntrerTechnicien(dir, "lea", "000111", "local", time.Now())
+	}
+	_, err := technicienParPTY(t, dir, "lea", "583920")
+	if !errors.Is(err, agent.ErrTropDEssais) {
+		t.Fatalf("%v", err)
 	}
 }

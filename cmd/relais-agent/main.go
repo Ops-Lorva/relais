@@ -3,10 +3,12 @@
 //	relais-agent appairer --hub <url> --code <code> [--nom-hote <nom>]
 //	relais-agent            (service)
 //	relais-agent ports
+//	relais-agent technicien [--liste]
 //	relais-agent version
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -18,9 +20,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/Ops-Lorva/relais/internal/agent"
 	"github.com/Ops-Lorva/relais/internal/agentclient"
@@ -47,12 +52,20 @@ func lancer(args []string, sortie io.Writer, dossier string) error {
 		return appairer(args[1:], sortie, dossier)
 	case "ports":
 		return ports(sortie, dossier)
+	case "technicien":
+		return technicien(args[1:], sortie, dossier)
 	case "version":
 		fmt.Fprintf(sortie, "relais-agent %s (%s)\n", agent.Version, arch())
 		return nil
 	}
-	return fmt.Errorf("commande inconnue %q (appairer, ports, version)", args[0])
+	return fmt.Errorf("commande inconnue %q (appairer, ports, technicien, version)", args[0])
 }
+
+// nouveauLien rend l'accès à l'interface WireGuard ; remplacé en test.
+var nouveauLien = func() agent.LienWG { return agent.NouveauLienNoyau() }
+
+// entree est le terminal où lire identifiant et PIN ; remplacé en test.
+var entree = os.Stdin
 
 func cheminEtat(dossier string) string { return filepath.Join(dossier, "agent.json") }
 
@@ -92,15 +105,89 @@ func appairer(args []string, sortie io.Writer, dossier string) error {
 		return err
 	}
 	// Les IDs de ports déjà donnés sont gardés d'un appairage à l'autre.
-	e := agentclient.EtatLocal{
-		BoitierID: rep.BoitierID, Nom: rep.Nom, URLAgent: rep.URLAgent, Jeton: rep.JetonAgent,
-		CleWGPrivee: privee, Ports: ancien.Ports,
-	}
+	e := agentclient.EtatDepuisAppairage(rep, privee, ancien.Ports)
 	if err := agentclient.EcrireEtat(cheminEtat(dossier), e); err != nil {
 		return err
 	}
 	fmt.Fprintf(sortie, "Appairé : %s (boîtier %d), hub %s\n", rep.Nom, rep.BoitierID, rep.URLAgent)
+	// Le tunnel monte avant de rendre la main ; s'il ne monte pas,
+	// l'appairage reste valide et l'agent passe par l'URL de secours.
+	if e.Tunnel != nil {
+		if err := agent.NouveauTunnel(dossier, nouveauLien(), &e).Appliquer(*e.Tunnel); err != nil {
+			fmt.Fprintf(sortie, "Tunnel non monté (%v) : connexion par l'URL de secours %s\n", err, e.URLSecours)
+		} else {
+			fmt.Fprintf(sortie, "Tunnel %s : %s\n", agent.NomInterface, e.Tunnel.IP)
+		}
+	}
 	return nil
+}
+
+// technicien fait entrer un technicien en mode technicien : identifiant,
+// puis PIN lu sans écho.
+func technicien(args []string, sortie io.Writer, dossier string) error {
+	fs := flag.NewFlagSet("technicien", flag.ContinueOnError)
+	fs.SetOutput(sortie)
+	liste := fs.Bool("liste", false, "afficher les identifiants et noms reçus du hub")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *liste {
+		tt, err := agent.ChargerTechniciens(dossier)
+		if err != nil {
+			return err
+		}
+		w := tabwriter.NewWriter(sortie, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(w, "IDENTIFIANT\tNOM")
+		for _, t := range tt.Liste() {
+			fmt.Fprintf(w, "%s\t%s\n", t.Identifiant, t.Nom)
+		}
+		return w.Flush()
+	}
+
+	lecteur := bufio.NewReader(entree)
+	fmt.Fprint(sortie, "Identifiant : ")
+	identifiant, err := lecteur.ReadString('\n')
+	if err != nil && identifiant == "" {
+		return err
+	}
+	fmt.Fprint(sortie, "PIN : ")
+	p, err := lireSansEcho(entree, lecteur)
+	fmt.Fprintln(sortie)
+	if err != nil {
+		return err
+	}
+	origine := "local"
+	if os.Getenv("SSH_CONNECTION") != "" {
+		origine = "ssh"
+	}
+	mt, err := agent.EntrerTechnicien(dossier, strings.TrimSpace(identifiant), p, origine, time.Now())
+	if err != nil {
+		return err
+	}
+	if mt.Action != "entree" {
+		return errors.New("refusé")
+	}
+	fmt.Fprintf(sortie, "Mode technicien : %s\n", mt.Nom)
+	return nil
+}
+
+// lireSansEcho lit une ligne de f sans l'afficher quand f est un terminal.
+func lireSansEcho(f *os.File, lecteur *bufio.Reader) (string, error) {
+	fd := int(f.Fd())
+	if avant, err := unix.IoctlGetTermios(fd, unix.TCGETS); err == nil {
+		sans := *avant
+		sans.Lflag &^= unix.ECHO
+		sans.Lflag |= unix.ECHONL
+		if err := unix.IoctlSetTermios(fd, unix.TCSETS, &sans); err != nil {
+			return "", err
+		}
+		defer unix.IoctlSetTermios(fd, unix.TCSETS, avant)
+	}
+	ligne, err := lecteur.ReadString('\n')
+	if err != nil && ligne == "" {
+		return "", err
+	}
+	return strings.TrimRight(ligne, "\r\n"), nil
 }
 
 func ports(sortie io.Writer, dossier string) error {
@@ -144,20 +231,60 @@ func servir(dossier string) error {
 	ctx, fin := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer fin()
 
-	f := agent.NouveauFournisseur(agent.Config{Racine: "/", DossierEtat: dossier, Vitesse: 9600}, &e)
+	tun := agent.NouveauTunnel(dossier, nouveauLien(), &e)
+	if err := tun.Monter(); err != nil {
+		log.Printf("tunnel non monté, connexion par l'URL de secours : %v", err)
+	}
+	techniciens, err := agent.ChargerTechniciens(dossier)
+	if err != nil {
+		return err
+	}
+	file, err := agent.OuvrirSpool(dossier)
+	if err != nil {
+		return err
+	}
+	f := agent.NouveauFournisseur(agent.Config{Racine: "/", DossierEtat: dossier, Vitesse: 9600, Tunnel: tun}, &e)
 	changements := make(chan struct{}, 1)
 	go f.Surveiller(ctx, changements)
+	go tun.Surveiller(ctx, changements)
 	c := &agentclient.Client{
 		URLAgent:    e.URLAgent,
 		Jeton:       e.Jeton,
+		URLs:        tun.URLs,
 		Bonjour:     func() agentproto.Bonjour { return f.Bonjour(nomHote) },
 		Etat:        f.Etat,
 		Changements: changements,
 		Fournisseur: f,
 		SurReglages: func(r agentproto.Reglages) error { return agent.StockerReglages(dossier, r) },
+		SurConnecte: func(envoyer func(agentproto.Message) error) { viderFile(file, envoyer) },
 	}
-	log.Printf("relais-agent %s : %s (boîtier %d) vers %s", agent.Version, e.Nom, e.BoitierID, e.URLAgent)
+	c.Gestionnaires = map[string]func(agentproto.Message) error{
+		agentproto.TTunnel:      func(m agentproto.Message) error { return tun.Gerer(m, c.Envoyer) },
+		agentproto.TTechniciens: func(m agentproto.Message) error { return techniciens.Gerer(m, c.Envoyer) },
+	}
+	// Les entrées en mode technicien écrites par « relais-agent
+	// technicien » partent dans les 5 s.
+	go func() {
+		tic := time.NewTicker(5 * time.Second)
+		defer tic.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tic.C:
+				viderFile(file, c.Envoyer)
+			}
+		}
+	}()
+	log.Printf("relais-agent %s : %s (boîtier %d) vers %s", agent.Version, e.Nom, e.BoitierID, strings.Join(tun.URLs(), ", "))
 	return c.Executer(ctx)
+}
+
+// viderFile envoie la file d'événements ; hub injoignable, elle attend.
+func viderFile(file *agent.Spool, envoyer func(agentproto.Message) error) {
+	if err := file.Vider(envoyer); err != nil && !errors.Is(err, agentclient.ErrHorsLigne) {
+		log.Printf("file d'événements : %v", err)
+	}
 }
 
 // arch rend l'architecture annoncée au hub : arm64, armv7, amd64…

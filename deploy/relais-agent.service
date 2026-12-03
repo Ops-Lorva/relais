@@ -9,6 +9,9 @@ ConditionPathExists=/var/lib/relais/agent.json
 User=relais
 Group=relais
 SupplementaryGroups=dialout
+# Interface WireGuard relais0, sans être root.
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
 Environment=RELAIS_AGENT_STATE_DIR=/var/lib/relais
 ExecStart=/usr/local/bin/relais-agent
 Restart=always
