@@ -22,5 +22,6 @@
   "box.settings.timezone": "Time zone",
   "box.settings.ntp": "NTP server",
   "box.settings.dns": "Fallback DNS",
-  "box.settings.version": "Settings version"
+  "box.settings.version": "Settings version",
+  "box.settings.wifi.off": "disabled"
 }

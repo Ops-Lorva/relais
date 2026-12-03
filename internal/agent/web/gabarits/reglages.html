@@ -15,7 +15,7 @@
 {{with .Donnees}}
 <div class="hrow"><h4>{{t "box.settings.hub"}}</h4><span class="right badge">{{if .Installation}}{{t "box.settings.install"}}{{else}}{{t "box.settings.managed"}}{{end}}</span></div>
 <ul class="list card">
-<li><span>{{t "box.settings.wifi"}}</span><span class="r">{{.R.WifiNom}}</span></li>
+<li><span>{{t "box.settings.wifi"}}</span><span class="r">{{.R.WifiNom}}{{if .R.WifiDesactive}} · {{t "box.settings.wifi.off"}}{{end}}</span></li>
 <li><span>{{t "box.settings.ssh_password"}}</span><span class="r">{{if .R.SSHMotDePasse}}{{t "box.settings.yes"}}{{else}}{{t "box.settings.no"}}{{end}}</span></li>
 <li><span>{{t "box.settings.web_client"}}</span><span class="r">{{if eq .R.WebReseauClient "technicien"}}{{t "box.settings.web_client.technician"}}{{else}}{{t "box.settings.web_client.no"}}{{end}}</span></li>
 <li><span>{{t "box.settings.timezone"}}</span><span class="r">{{.R.Fuseau}}</span></li>

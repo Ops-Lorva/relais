@@ -76,5 +76,6 @@
   "menu.hub.pair": "Rattacher à un hub",
   "menu.hub.url": "Adresse du hub (https://…)",
   "menu.hub.code": "Code d'appairage",
-  "menu.hub.paired": "Boîtier rattaché au hub."
+  "menu.hub.paired": "Boîtier rattaché au hub.",
+  "menu.network.wifi_off": "Wi‑Fi de gestion : désactivé"
 }

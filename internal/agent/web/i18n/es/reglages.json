@@ -22,5 +22,6 @@
   "box.settings.timezone": "Zona horaria",
   "box.settings.ntp": "Servidor NTP",
   "box.settings.dns": "DNS de respaldo",
-  "box.settings.version": "Versión de los ajustes"
+  "box.settings.version": "Versión de los ajustes",
+  "box.settings.wifi.off": "desactivado"
 }

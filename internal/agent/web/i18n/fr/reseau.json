@@ -50,5 +50,6 @@
   "box.network.error.activate": "Impossible d'activer « {0} » : {1}",
   "box.network.error.confirm": "Impossible de confirmer : {0}",
   "box.network.error.wifi": "Wi‑Fi refusé : {0}",
-  "box.network.error.profile": "Profil refusé : {0}"
+  "box.network.error.profile": "Profil refusé : {0}",
+  "box.network.wifi.off": "Désactivé par le hub"
 }

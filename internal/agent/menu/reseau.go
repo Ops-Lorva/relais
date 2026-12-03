@@ -56,7 +56,11 @@ func (m *menu) etatReseau() []string {
 	for i, p := range profils.Liste {
 		noms[i] = p.Nom
 	}
-	return append(l, i18n.T(m.langue, "menu.network.profiles")+" : "+valeur(strings.Join(noms, ", "), aucun))
+	l = append(l, i18n.T(m.langue, "menu.network.profiles")+" : "+valeur(strings.Join(noms, ", "), aucun))
+	if m.svc.Wifi().Desactive {
+		l = append(l, i18n.T(m.langue, "menu.network.wifi_off"))
+	}
+	return l
 }
 
 func (m *menu) activerProfil() {

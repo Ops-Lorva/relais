@@ -23,10 +23,17 @@
 {{- end}}
 </ul></div>{{end}}
 {{with .Wifi}}<div class="card"><h4>{{t "box.network.wifi"}}</h4><ul class="list">
+{{- if .Desactive}}
+<li>{{t "box.network.wifi.ssid"}}<span class="r">{{or .SSID "—"}}</span></li>
+</ul>
+<p><span class="badge">{{t "box.network.wifi.off"}}</span></p>
+{{- else}}
 <li>{{t "box.network.wifi.ssid"}}<span class="r">{{or .SSID "—"}}</span></li>
 <li>{{t "box.network.wifi.clients"}}<span class="r">{{.Clients}}</span></li>
 </ul>
-{{- if $.Donnees.GereHub}}
+{{- end}}
+{{- if .Desactive}}
+{{- else if $.Donnees.GereHub}}
 <p><span class="badge">{{t "box.network.wifi.managed"}}</span></p>
 {{- else}}
 <form class="form" method="post" action="/reseau/wifi">

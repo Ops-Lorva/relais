@@ -76,5 +76,6 @@
   "menu.hub.pair": "Attach to a hub",
   "menu.hub.url": "Hub address (https://…)",
   "menu.hub.code": "Pairing code",
-  "menu.hub.paired": "Device attached to the hub."
+  "menu.hub.paired": "Device attached to the hub.",
+  "menu.network.wifi_off": "Management Wi‑Fi: disabled"
 }

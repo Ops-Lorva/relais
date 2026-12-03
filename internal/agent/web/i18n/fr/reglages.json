@@ -22,5 +22,6 @@
   "box.settings.timezone": "Fuseau horaire",
   "box.settings.ntp": "Serveur NTP",
   "box.settings.dns": "DNS de secours",
-  "box.settings.version": "Version des réglages"
+  "box.settings.version": "Version des réglages",
+  "box.settings.wifi.off": "désactivé"
 }

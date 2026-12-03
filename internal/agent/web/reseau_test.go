@@ -206,3 +206,15 @@ func TestClesComposees(t *testing.T) {
 		}
 	}
 }
+
+// TestPageReseauWifiCoupe : Wi‑Fi de gestion coupé par le hub, la page le
+// dit sobrement, sans compte de clients ni formulaire.
+func TestPageReseauWifiCoupe(t *testing.T) {
+	f := fauxReseau()
+	f.EtatWifi = agentproto.EtatWifi{SSID: "Relais", Source: "hub", Desactive: true}
+	corps := demander(t, Nouveau(f, t.TempDir()), "GET", "/reseau", nil, "").Body.String()
+	contient(t, corps, i18n.T("fr", "box.network.wifi.off"))
+	if strings.Contains(corps, i18n.T("fr", "box.network.wifi.clients")) || strings.Contains(corps, `action="/reseau/wifi"`) {
+		t.Fatalf("page :\n%s", corps)
+	}
+}

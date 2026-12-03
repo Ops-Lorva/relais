@@ -76,5 +76,6 @@
   "menu.hub.pair": "Vincular a un hub",
   "menu.hub.url": "Dirección del hub (https://…)",
   "menu.hub.code": "Código de vinculación",
-  "menu.hub.paired": "Equipo vinculado al hub."
+  "menu.hub.paired": "Equipo vinculado al hub.",
+  "menu.network.wifi_off": "Wi‑Fi de gestión: desactivado"
 }

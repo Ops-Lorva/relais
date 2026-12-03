@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 func TestReglagesLectureSeule(t *testing.T) {
@@ -46,4 +48,12 @@ func TestReglagesAvantRattachement(t *testing.T) {
 	c := nouveauClient(t, Nouveau(f, t.TempDir()), "wifi")
 	c.langue = "fr"
 	contient(t, c.get("/reglages").Body.String(), "Valeurs d&#39;installation")
+}
+
+func TestReglagesWifiCoupe(t *testing.T) {
+	f := fauxTest()
+	f.ValeursReglages.WifiDesactive = true
+	c := nouveauClient(t, Nouveau(f, t.TempDir()), "wifi")
+	c.langue = "fr"
+	contient(t, c.get("/reglages").Body.String(), i18n.T("fr", "box.settings.wifi.off"))
 }

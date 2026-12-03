@@ -21,6 +21,21 @@ func TestReseauAffiche(t *testing.T) {
 	}
 }
 
+// TestReseauWifiCoupe : une ligne dit le Wi‑Fi de gestion coupé ; rien
+// quand il est actif.
+func TestReseauWifiCoupe(t *testing.T) {
+	f := faux()
+	ecran, _ := essai(t, f, "1qq")
+	if strings.Contains(ecran, "Wi‑Fi de gestion") {
+		t.Errorf("Wi‑Fi affiché sans être coupé :\n%s", ecran)
+	}
+	f = faux()
+	f.EtatWifi = agentproto.EtatWifi{SSID: "Relais", Source: "hub", Desactive: true}
+	if ecran, _ := essai(t, f, "1qq"); !strings.Contains(ecran, "Wi‑Fi de gestion : désactivé") {
+		t.Errorf("Wi‑Fi coupé non affiché :\n%s", ecran)
+	}
+}
+
 func TestActiverEtConfirmer(t *testing.T) {
 	f := faux()
 	f.ListeProfils = agentproto.Profils{Liste: []agentproto.Profil{{Nom: "atelier"}, {Nom: "client"}}}
