@@ -10,7 +10,9 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -27,12 +29,44 @@ type Fournisseur interface {
 // Client tient la connexion du boîtier au hub.
 type Client struct {
 	URLAgent, Jeton string
-	Bonjour         func() agentproto.Bonjour
-	Etat            func() agentproto.Etat
-	Changements     <-chan struct{} // déclenche un etat immédiat
-	Fournisseur     Fournisseur
-	SurReglages     func(agentproto.Reglages) error
-	Log             *log.Logger // nil : journal standard
+	// URLs rend les URL du hub à essayer dans l'ordre (tunnel puis
+	// secours) ; nil : URLAgent seule.
+	URLs        func() []string
+	HTTP        *http.Client // nil : client par défaut
+	Bonjour     func() agentproto.Bonjour
+	Etat        func() agentproto.Etat
+	Changements <-chan struct{} // déclenche un etat immédiat
+	Fournisseur Fournisseur
+	SurReglages func(agentproto.Reglages) error
+	// Gestionnaires traitent les autres messages du hub, par type ; une
+	// erreur est renvoyée au hub, ErrReconnecter ferme la connexion et en
+	// ouvre aussitôt une autre.
+	Gestionnaires map[string]func(agentproto.Message) error
+	// SurConnecte est appelé après la bienvenue du hub, hors de la boucle
+	// de lecture, avec de quoi lui envoyer des messages.
+	SurConnecte func(envoyer func(agentproto.Message) error)
+	// Retour : connecté par une URL de secours, intervalle entre deux
+	// essais des URL préférées ; 0 : 5 min.
+	Retour time.Duration
+	Log    *log.Logger // nil : journal standard
+
+	courante atomic.Pointer[session]
+}
+
+// ErrReconnecter, rendue par un gestionnaire, demande une reconnexion
+// immédiate (nouvelle configuration du tunnel).
+var ErrReconnecter = errors.New("agentclient: reconnexion demandée")
+
+// ErrHorsLigne : aucune connexion au hub n'est ouverte.
+var ErrHorsLigne = errors.New("agentclient: hub non connecté")
+
+// Envoyer envoie un message au hub sur la connexion courante.
+func (c *Client) Envoyer(m agentproto.Message) error {
+	s := c.courante.Load()
+	if s == nil {
+		return ErrHorsLigne
+	}
+	return s.envoyerMessage(m)
 }
 
 const (
@@ -42,6 +76,11 @@ const (
 	periodeEtat   = 30 * time.Second
 	delaiEcriture = 10 * time.Second
 	tailleLecture = 4096 // sous les 32 Kio par écriture attendus par le hub
+	// delaiPrefere borne l'ouverture d'une URL qui a une suivante : un
+	// tunnel dont l'UDP ne passe pas ne répond jamais.
+	delaiPrefere = 3 * time.Second
+	delaiDernier = 15 * time.Second
+	retourDefaut = 5 * time.Minute
 )
 
 var errJetonRefuse = errors.New("jeton refusé, réappairage nécessaire")
@@ -51,12 +90,15 @@ var errJetonRefuse = errors.New("jeton refusé, réappairage nécessaire")
 func (c *Client) Executer(ctx context.Context) error {
 	repli := repliMin
 	for {
-		connecte, err := c.session(ctx)
+		connecte, err := c.essayer(ctx)
 		if ctx.Err() != nil {
 			return nil
 		}
 		if connecte {
 			repli = repliMin
+		}
+		if errors.Is(err, ErrReconnecter) {
+			continue
 		}
 		if errors.Is(err, errJetonRefuse) {
 			c.logf("%v", err)
@@ -82,19 +124,81 @@ func (c *Client) logf(format string, args ...any) {
 	l.Printf(format, args...)
 }
 
-// session tient une connexion ; connecte dit si le WebSocket s'est ouvert.
-func (c *Client) session(ctx context.Context) (connecte bool, err error) {
-	dctx, annulerDial := context.WithTimeout(ctx, 15*time.Second)
-	ws, res, err := websocket.Dial(dctx, c.URLAgent, &websocket.DialOptions{
+func (c *Client) urls() []string {
+	if c.URLs != nil {
+		if u := c.URLs(); len(u) > 0 {
+			return u
+		}
+	}
+	return []string{c.URLAgent}
+}
+
+// essayer ouvre une connexion par la première URL qui répond et la tient.
+func (c *Client) essayer(ctx context.Context) (connecte bool, err error) {
+	urls := c.urls()
+	var erreurs []error
+	for i, u := range urls {
+		delai := delaiDernier
+		if i < len(urls)-1 {
+			delai = delaiPrefere
+		}
+		ws, err := c.ouvrir(ctx, u, delai)
+		if errors.Is(err, errJetonRefuse) {
+			return false, err
+		}
+		if err != nil {
+			erreurs = append(erreurs, err)
+			continue
+		}
+		return true, c.session(ctx, ws, urls[:i])
+	}
+	return false, errors.Join(erreurs...)
+}
+
+func (c *Client) ouvrir(ctx context.Context, url string, delai time.Duration) (*websocket.Conn, error) {
+	dctx, annulerDial := context.WithTimeout(ctx, delai)
+	defer annulerDial()
+	ws, res, err := websocket.Dial(dctx, url, &websocket.DialOptions{
+		HTTPClient: c.HTTP,
 		HTTPHeader: http.Header{"Authorization": {"Bearer " + c.Jeton}},
 	})
-	annulerDial()
 	if err != nil {
 		if res != nil && res.StatusCode == http.StatusUnauthorized {
-			return false, errJetonRefuse
+			return nil, errJetonRefuse
 		}
-		return false, err
+		return nil, err
 	}
+	return ws, nil
+}
+
+// repond dit si url répond à une requête HTTP, quelle que soit la réponse.
+// Sans jeton, le hub refuse : rien n'est ouvert.
+func (c *Client) repond(ctx context.Context, url string) bool {
+	ctx, fin := context.WithTimeout(ctx, delaiPrefere)
+	defer fin()
+	if strings.HasPrefix(url, "ws") {
+		url = "http" + strings.TrimPrefix(url, "ws")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return false
+	}
+	h := c.HTTP
+	if h == nil {
+		h = http.DefaultClient
+	}
+	res, err := h.Do(req)
+	if err != nil {
+		return false
+	}
+	res.Body.Close()
+	return true
+}
+
+// session tient une connexion ouverte. preferees sont les URL à essayer
+// de nouveau toutes les c.Retour : dès que l'une répond, la session se
+// termine par ErrReconnecter pour y retourner.
+func (c *Client) session(ctx context.Context, ws *websocket.Conn, preferees []string) error {
 	defer ws.CloseNow()
 	// Même limite que le hub (512 Kio par message).
 	ws.SetReadLimit(512 << 10)
@@ -103,9 +207,11 @@ func (c *Client) session(ctx context.Context) (connecte bool, err error) {
 	defer annuler()
 	s := &session{c: c, ws: ws, ctx: ctx, flux: map[uint32]agentproto.Flux{}}
 	defer s.fermerTout()
+	c.courante.Store(s)
+	defer c.courante.CompareAndSwap(s, nil)
 
 	if err := s.envoyer(agentproto.TBonjour, c.Bonjour()); err != nil {
-		return true, err
+		return err
 	}
 	finLecture := make(chan error, 1)
 	go func() { finLecture <- s.lire() }()
@@ -114,13 +220,30 @@ func (c *Client) session(ctx context.Context) (connecte bool, err error) {
 	defer ping.Stop()
 	etat := time.NewTicker(periodeEtat)
 	defer etat.Stop()
+	var retour <-chan time.Time
+	if len(preferees) > 0 {
+		periode := c.Retour
+		if periode <= 0 {
+			periode = retourDefaut
+		}
+		t := time.NewTicker(periode)
+		defer t.Stop()
+		retour = t.C
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			ws.Close(websocket.StatusGoingAway, "arrêt de l'agent")
-			return true, nil
+			return nil
 		case err := <-finLecture:
-			return true, err
+			return err
+		case <-retour:
+			for _, u := range preferees {
+				if c.repond(ctx, u) {
+					ws.Close(websocket.StatusGoingAway, "retour au tunnel")
+					return ErrReconnecter
+				}
+			}
 		case <-ping.C:
 			go func() {
 				pctx, fin := context.WithTimeout(ctx, periodePing)
@@ -131,11 +254,11 @@ func (c *Client) session(ctx context.Context) (connecte bool, err error) {
 			}()
 		case <-etat.C:
 			if err := s.envoyer(agentproto.TEtat, c.Etat()); err != nil {
-				return true, err
+				return err
 			}
 		case <-c.Changements:
 			if err := s.envoyer(agentproto.TEtat, c.Etat()); err != nil {
-				return true, err
+				return err
 			}
 		}
 	}
@@ -155,6 +278,10 @@ func (s *session) envoyer(typ string, v any) error {
 	if err != nil {
 		return err
 	}
+	return s.envoyerMessage(m)
+}
+
+func (s *session) envoyerMessage(m agentproto.Message) error {
 	b, err := json.Marshal(m)
 	if err != nil {
 		return err
@@ -180,7 +307,9 @@ func (s *session) lire() error {
 			s.c.logf("message du hub illisible : %v", err)
 			continue
 		}
-		s.traiter(m)
+		if err := s.traiter(m); err != nil {
+			return err
+		}
 	}
 }
 
@@ -200,23 +329,27 @@ func (s *session) donnees(b []byte) {
 	}
 }
 
-func (s *session) traiter(m agentproto.Message) {
+// traiter traite un message du hub ; seule ErrReconnecter est rendue.
+func (s *session) traiter(m agentproto.Message) error {
 	switch m.Type {
 	case agentproto.TBienvenue:
 		var b agentproto.Bienvenue
 		if m.Lire(&b) == nil {
 			s.c.logf("connecté au hub : boîtier %d (%s)", b.BoitierID, b.Nom)
 		}
+		if s.c.SurConnecte != nil {
+			go s.c.SurConnecte(s.envoyerMessage)
+		}
 	case agentproto.TReglages:
 		var r agentproto.Reglages
 		if err := m.Lire(&r); err != nil {
 			s.envoyer(agentproto.TErreur, agentproto.Erreur{Ref: m.Type, Message: err.Error()})
-			return
+			return nil
 		}
 		if s.c.SurReglages != nil {
 			if err := s.c.SurReglages(r); err != nil {
 				s.envoyer(agentproto.TErreur, agentproto.Erreur{Ref: m.Type, Message: err.Error()})
-				return
+				return nil
 			}
 		}
 		s.envoyer(agentproto.TReglagesOK, agentproto.ReglagesOK{Version: r.Version})
@@ -224,13 +357,13 @@ func (s *session) traiter(m agentproto.Message) {
 		var o agentproto.OuvrirFlux
 		if err := m.Lire(&o); err != nil {
 			s.envoyer(agentproto.TErreur, agentproto.Erreur{Ref: m.Type, Message: err.Error()})
-			return
+			return nil
 		}
 		s.ouvrir(o)
 	case agentproto.TFluxFermer:
 		var fc agentproto.FluxCanal
 		if m.Lire(&fc) != nil {
-			return
+			return nil
 		}
 		s.mu.Lock()
 		f := s.flux[fc.Canal]
@@ -253,7 +386,22 @@ func (s *session) traiter(m agentproto.Message) {
 				f.Break()
 			}
 		}
+	default:
+		g := s.c.Gestionnaires[m.Type]
+		if g == nil {
+			return nil
+		}
+		err := g(m)
+		if errors.Is(err, ErrReconnecter) {
+			// La session ferme la connexion : un Close ici attendrait la
+			// réponse du hub que cette même goroutine doit lire.
+			return err
+		}
+		if err != nil {
+			s.envoyer(agentproto.TErreur, agentproto.Erreur{Ref: m.Type, Message: err.Error()})
+		}
 	}
+	return nil
 }
 
 func (s *session) trouver(canal uint32) agentproto.Flux {

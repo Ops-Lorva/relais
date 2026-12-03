@@ -70,3 +70,23 @@ func NouvelleCleWG() (privee, publique string, err error) {
 	}
 	return base64.StdEncoding.EncodeToString(k), base64.StdEncoding.EncodeToString(pub), nil
 }
+
+// EtatDepuisAppairage construit l'état local d'un boîtier appairé, avec
+// sa clé WireGuard privée et les IDs de ports déjà donnés. Sans tunnel
+// côté hub, url_agent est l'URL de secours.
+func EtatDepuisAppairage(rep agentproto.ReponseAppairage, cleWGPrivee string, ports map[string]string) EtatLocal {
+	e := EtatLocal{
+		BoitierID: rep.BoitierID, Nom: rep.Nom, URLAgent: rep.URLAgent, Jeton: rep.JetonAgent,
+		CleWGPrivee: cleWGPrivee, Ports: ports, URLSecours: rep.URLSecours,
+	}
+	if e.URLSecours == "" && rep.WireGuard == nil {
+		e.URLSecours = rep.URLAgent
+	}
+	if rep.WireGuard != nil {
+		e.Tunnel = &agentproto.Tunnel{
+			IP: rep.IPTunnel, Reseau: rep.ReseauTunnel, WireGuard: *rep.WireGuard,
+			URLAgent: rep.URLAgent, URLSecours: rep.URLSecours,
+		}
+	}
+	return e
+}

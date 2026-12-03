@@ -54,11 +54,18 @@ type fauxHub struct {
 	conns   chan *websocket.Conn
 	refus   atomic.Int32
 	accepte atomic.Int32
+	// bloque fait pendre toute requête sans réponse, comme un tunnel
+	// dont l'UDP ne passe pas.
+	bloque atomic.Bool
 }
 
 func nouveauHub(t *testing.T, jeton string) *fauxHub {
 	h := &fauxHub{t: t, jeton: jeton, conns: make(chan *websocket.Conn, 8)}
 	h.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h.bloque.Load() {
+			<-r.Context().Done()
+			return
+		}
 		if r.Header.Get("Authorization") != "Bearer "+h.jeton {
 			h.refus.Add(1)
 			http.Error(w, "jeton refusé", http.StatusUnauthorized)
@@ -569,5 +576,128 @@ func TestAvecPasserelle(t *testing.T) {
 	}
 	if r, ok := fl.(interface{ Raison() string }); !ok || r.Raison() != "adaptateur retiré" {
 		t.Fatal("raison « adaptateur retiré » absente côté hub")
+	}
+}
+
+func TestBasculeSecours(t *testing.T) {
+	tunnel := nouveauHub(t, "jeton")
+	tunnel.bloque.Store(true)
+	secours := nouveauHub(t, "jeton")
+	c := nouveauClient(secours, "jeton")
+	c.URLAgent = ""
+	c.URLs = func() []string { return []string{tunnel.url(), secours.url()} }
+	c.Retour = 200 * time.Millisecond
+	debut := time.Now()
+	lancer(t, c)
+	ws := secours.connexion()
+	attendre(t, ws, agentproto.TBonjour)
+	if d := time.Since(debut); d > 5*time.Second {
+		t.Fatalf("secours atteint en %v", d)
+	}
+
+	// Le tunnel répond de nouveau : l'agent y retourne et quitte le secours.
+	tunnel.bloque.Store(false)
+	ws2 := tunnel.connexion()
+	attendre(t, ws2, agentproto.TBonjour)
+	ctx, fin := context.WithTimeout(context.Background(), echeance(t))
+	defer fin()
+	for {
+		if _, _, err := ws.Read(ctx); err != nil {
+			break
+		}
+	}
+	if ctx.Err() != nil {
+		t.Fatal("connexion de secours toujours ouverte")
+	}
+}
+
+func TestGestionnaires(t *testing.T) {
+	h := nouveauHub(t, "jeton")
+	c := nouveauClient(h, "jeton")
+	recus := make(chan agentproto.Techniciens, 1)
+	c.Gestionnaires = map[string]func(agentproto.Message) error{
+		agentproto.TTechniciens: func(m agentproto.Message) error {
+			var l agentproto.Techniciens
+			if err := m.Lire(&l); err != nil {
+				return err
+			}
+			recus <- l
+			return c.Envoyer(agentproto.Message{Type: agentproto.TTechniciensOK, Data: json.RawMessage(fmt.Sprintf(`{"version":%d}`, l.Version))})
+		},
+		agentproto.TTunnel: func(m agentproto.Message) error { return agentclient.ErrReconnecter },
+	}
+	lancer(t, c)
+	ws := h.connexion()
+	attendre(t, ws, agentproto.TBonjour)
+	envoyer(t, ws, agentproto.TTechniciens, agentproto.Techniciens{Version: 3})
+	select {
+	case l := <-recus:
+		if l.Version != 3 {
+			t.Fatalf("%+v", l)
+		}
+	case <-time.After(echeance(t)):
+		t.Fatal("gestionnaire non appelé")
+	}
+	var ok agentproto.TechniciensOK
+	if err := attendre(t, ws, agentproto.TTechniciensOK).Lire(&ok); err != nil || ok.Version != 3 {
+		t.Fatalf("%+v %v", ok, err)
+	}
+	// Un gestionnaire qui demande la reconnexion la provoque aussitôt.
+	debut := time.Now()
+	envoyer(t, ws, agentproto.TTunnel, agentproto.Tunnel{Version: 1})
+	ws2 := h.connexion()
+	attendre(t, ws2, agentproto.TBonjour)
+	if d := time.Since(debut); d > 2*time.Second {
+		t.Fatalf("reconnexion en %v", d)
+	}
+}
+
+func TestViderALaConnexion(t *testing.T) {
+	h := nouveauHub(t, "jeton")
+	c := nouveauClient(h, "jeton")
+	c.SurConnecte = func(envoyer func(agentproto.Message) error) {
+		for _, id := range []string{"a", "b"} {
+			m, _ := agentproto.Nouveau(agentproto.TTechnicien, agentproto.ModeTechnicien{Identifiant: id, Action: "refus"})
+			if err := envoyer(m); err != nil {
+				t.Errorf("envoyer : %v", err)
+			}
+		}
+	}
+	lancer(t, c)
+	ws := h.connexion()
+	attendre(t, ws, agentproto.TBonjour)
+	envoyer(t, ws, agentproto.TBienvenue, agentproto.Bienvenue{BoitierID: 4, Nom: "Relais-04"})
+	for _, id := range []string{"a", "b"} {
+		var mt agentproto.ModeTechnicien
+		if err := attendre(t, ws, agentproto.TTechnicien).Lire(&mt); err != nil || mt.Identifiant != id {
+			t.Fatalf("%+v %v", mt, err)
+		}
+	}
+	if err := c.Envoyer(agentproto.Message{Type: agentproto.TEtat}); err != nil {
+		t.Errorf("Envoyer connecté : %v", err)
+	}
+}
+
+func TestEnvoyerHorsLigne(t *testing.T) {
+	c := &agentclient.Client{}
+	if err := c.Envoyer(agentproto.Message{Type: agentproto.TEtat}); !errors.Is(err, agentclient.ErrHorsLigne) {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestEtatDepuisAppairage(t *testing.T) {
+	wg := &agentproto.ConfigWG{ClePublique: "cle", PointAcces: "hub.example.test", Port: 51820}
+	e := agentclient.EtatDepuisAppairage(agentproto.ReponseAppairage{
+		BoitierID: 4, Nom: "Relais-04", JetonAgent: "j", IPTunnel: "10.77.0.2", ReseauTunnel: "10.77.0.0/24",
+		URLAgent: "http://10.77.0.1:8444/agent/v1", URLSecours: "https://relais.example.com/agent/v1", WireGuard: wg,
+	}, "privee", map[string]string{"/dev/ttyACM0": "console1"})
+	if e.Tunnel == nil || e.Tunnel.IP != "10.77.0.2" || e.Tunnel.Reseau != "10.77.0.0/24" || e.Tunnel.WireGuard.ClePublique != "cle" ||
+		e.Tunnel.URLAgent != "http://10.77.0.1:8444/agent/v1" || e.URLSecours != "https://relais.example.com/agent/v1" ||
+		e.CleWGPrivee != "privee" || e.Ports["/dev/ttyACM0"] != "console1" || e.Jeton != "j" {
+		t.Fatalf("%+v", e)
+	}
+	sans := agentclient.EtatDepuisAppairage(agentproto.ReponseAppairage{URLAgent: "https://relais.example.com/agent/v1"}, "p", nil)
+	if sans.Tunnel != nil || sans.URLSecours != "https://relais.example.com/agent/v1" {
+		t.Fatalf("sans tunnel : %+v", sans)
 	}
 }
