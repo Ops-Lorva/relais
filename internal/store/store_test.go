@@ -103,3 +103,51 @@ func TestLireReglage(t *testing.T) {
 		t.Fatalf("présent : %q %v %v", v, chiffre, err)
 	}
 }
+
+// TestSchemaJalon3 : profils réseau (un profil appartient à un site ou à
+// un boîtier, jamais aux deux), colonnes d'état du boîtier, origine des
+// sessions, connexions SSH.
+func TestSchemaJalon3(t *testing.T) {
+	ctx := context.Background()
+	db, err := Ouvrir(ctx, filepath.Join(t.TempDir(), "relais.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, q := range []string{
+		`INSERT INTO sites(id, nom, cree_le) VALUES (1, 'Clinique Nord', 1)`,
+		`INSERT INTO boitiers(id, nom, site_id) VALUES (4, 'Relais-04', 1)`,
+		`INSERT INTO profils_reseau(site_id, nom, contenu, version, cree_le) VALUES (1, 'atelier', '{}', 1, 1)`,
+		`INSERT INTO profils_reseau(boitier_id, nom, contenu, version, origine, cree_le) VALUES (4, 'atelier', '{}', 2, 'boitier', 1)`,
+		`UPDATE boitiers SET profils_version = 2, profil_prevu = 'atelier', profil_actif = 'atelier', profil_etat = 'actif', profil_etat_le = 1,
+			reglages_appliques = 7, reglages_erreur = NULL, cles_version = 3, cles_empreinte = 'x', wifi_ssid = 'Relais-04', wifi_source = 'hub',
+			profils_empreinte = 'y' WHERE id = 4`,
+		`INSERT INTO sessions_terminal(boitier_id, debut, origine, technicien) VALUES (4, 1, 'boitier', 'jdupont')`,
+		`INSERT INTO connexions_ssh(boitier_id, utilisateur_id, empreinte, origine, action, quand, recu_le) VALUES (4, 7, 'SHA256:x', '192.0.2.40', 'entree', 1, 2)`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s : %v", q, err)
+		}
+	}
+	for _, q := range []string{
+		`INSERT INTO profils_reseau(nom, contenu, version, cree_le) VALUES ('orphelin', '{}', 1, 1)`,
+		`INSERT INTO profils_reseau(site_id, boitier_id, nom, contenu, version, cree_le) VALUES (1, 4, 'les deux', '{}', 1, 1)`,
+		`INSERT INTO profils_reseau(site_id, nom, contenu, version, cree_le) VALUES (1, 'atelier', '{}', 2, 1)`,
+		`INSERT INTO profils_reseau(boitier_id, nom, contenu, version, origine, cree_le) VALUES (4, 'autre', '{}', 1, 'ailleurs', 1)`,
+		`INSERT INTO sessions_terminal(boitier_id, debut, origine) VALUES (4, 1, 'ailleurs')`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err == nil {
+			t.Errorf("accepté à tort : %s", q)
+		}
+	}
+	var origine string
+	if err := db.QueryRowContext(ctx, `SELECT origine FROM sessions_terminal WHERE technicien IS NULL LIMIT 1`).Scan(&origine); err == nil {
+		t.Fatalf("session inattendue d'origine %s", origine)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO sessions_terminal(boitier_id, debut) VALUES (4, 2)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT origine FROM sessions_terminal WHERE debut = 2`).Scan(&origine); err != nil || origine != "hub" {
+		t.Fatalf("origine par défaut %q %v", origine, err)
+	}
+}
