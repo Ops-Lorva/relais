@@ -31,6 +31,15 @@ var profilsScan = map[string][]string{
 	"ssh-telnet":     {"-sS", "-p", "22,23", "-sV", "--version-light"},
 }
 
+// rythmeScan s'applique à tous les profils, sur un réseau de production
+// qui n'est pas le nôtre : -T3, le rythme normal de nmap, posé pour ne
+// pas dépendre de son défaut ; 200 paquets par seconde au plus, soit
+// quelques dizaines de ko/s, que ni un équipement modeste ni sa table ARP
+// ne remarquent. Une découverte d'un /22 (une sonde ARP par adresse) tient
+// en quelques secondes ; ports-courants sur un /24 (100 ports par hôte) en
+// deux minutes environ.
+var rythmeScan = []string{"-T3", "--max-rate", "200"}
+
 // Taille maximale d'une cible : un /22 en IPv4, autant d'adresses en IPv6.
 const (
 	bitsMinV4 = 22
@@ -53,7 +62,8 @@ func (o *lanceur) Scanner(ctx context.Context, s Scan) (string, error) {
 	if err := o.reserver(&o.scan); err != nil {
 		return "", err
 	}
-	args := append([]string{"--privileged", "-oX", "-", "--stats-every", "5s"}, profil...)
+	args := append([]string{"--privileged", "-oX", "-", "--stats-every", "5s"}, rythmeScan...)
+	args = append(args, profil...)
 	args = append(args, cible.String())
 
 	t := o.nouvelleTache("scan")

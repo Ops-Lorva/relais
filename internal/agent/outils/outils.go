@@ -67,7 +67,7 @@ var (
 	ErrInvalide       = errors.New("outils : demande invalide")
 	ErrOccupe         = errors.New("outils : déjà en cours")
 	ErrPlace          = errors.New("outils : moins de 10 % de place libre")
-	ErrCibleTropLarge = errors.New("outils : cible plus large qu'un /22")
+	ErrCibleTropLarge = errors.New("outils : cible plus large qu'un /22 (1024 adresses au plus) : la découper en réseaux plus petits")
 	ErrHorsReseau     = errors.New("outils : cible hors des réseaux du boîtier")
 	ErrInconnu        = errors.New("outils : identifiant inconnu")
 )

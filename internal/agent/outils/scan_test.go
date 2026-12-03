@@ -28,7 +28,8 @@ func TestScanXML(t *testing.T) {
 		t.Fatal(err)
 	}
 	vues, r := attendre(t, o, id)
-	attendu := []string{"nmap", "--privileged", "-oX", "-", "--stats-every", "5s", "-sS", "-p", "22,23", "-sV", "--version-light", "192.0.2.0/24"}
+	attendu := []string{"nmap", "--privileged", "-oX", "-", "--stats-every", "5s", "-T3", "--max-rate", "200",
+		"-sS", "-p", "22,23", "-sV", "--version-light", "192.0.2.0/24"}
 	if !reflect.DeepEqual(f.dernier(), attendu) {
 		t.Fatalf("commande %q", f.dernier())
 	}
@@ -77,6 +78,29 @@ func TestScanProgression(t *testing.T) {
 	}
 }
 
+// TestScanPoli : tous les profils passent au rythme normal de nmap et à
+// 200 paquets par seconde au plus, quoi que demande le profil.
+func TestScanPoli(t *testing.T) {
+	for profil := range profilsScan {
+		o, _, f := essai(t)
+		f.lignes["nmap"] = lignesDe(t, "nmap-decouverte.xml")
+		id, err := o.Scanner(context.Background(), Scan{Profil: profil, Cible: "192.0.2.0/24"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		attendre(t, o, id)
+		a := strings.Join(f.dernier(), " ")
+		if !strings.Contains(a, " -T3 --max-rate 200 ") {
+			t.Fatalf("%s : %s", profil, a)
+		}
+		for _, interdit := range []string{"-T4", "-T5", "--min-rate", "-A"} {
+			if strings.Contains(a, " "+interdit+" ") {
+				t.Fatalf("%s : %s", profil, a)
+			}
+		}
+	}
+}
+
 func TestProfilInconnu(t *testing.T) {
 	o, _, f := essai(t)
 	if _, err := o.Scanner(context.Background(), Scan{Profil: "-sU", Cible: "192.0.2.1"}); !errors.Is(err, ErrInvalide) {
@@ -91,8 +115,13 @@ func TestCibleTropLarge(t *testing.T) {
 	o, _, f := essai(t)
 	o.reseaux = func() ([]netip.Prefix, error) { return prefixes("10.0.0.0/8"), nil }
 	for _, c := range []string{"10.0.0.0/21", "10.0.0.0/16", "0.0.0.0/0"} {
-		if _, err := o.Scanner(context.Background(), Scan{Profil: "decouverte", Cible: c}); !errors.Is(err, ErrCibleTropLarge) {
+		_, err := o.Scanner(context.Background(), Scan{Profil: "decouverte", Cible: c})
+		if !errors.Is(err, ErrCibleTropLarge) {
 			t.Fatalf("%s : %v", c, err)
+		}
+		// Le message dit la limite et quoi faire.
+		if m := err.Error(); !strings.Contains(m, "/22") || !strings.Contains(m, "1024 adresses") || !strings.Contains(m, "découper") {
+			t.Fatalf("message %q", m)
 		}
 	}
 	if f.nombre() != 0 {
