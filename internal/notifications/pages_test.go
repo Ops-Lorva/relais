@@ -1,0 +1,291 @@
+package notifications
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/evenements"
+)
+
+// pages rend un hub de test (voir banc) avec les pages montées.
+func pages(t *testing.T) (*app.Deps, *http.ServeMux) {
+	t.Helper()
+	d := banc(t)
+	mux := http.NewServeMux()
+	Register(mux, d)
+	return d, mux
+}
+
+// avecEmail rend une copie de u avec son adresse, comme la session.
+func avecEmail(u *app.Utilisateur) *app.Utilisateur {
+	c := *u
+	c.Email = strings.ToLower(u.Nom) + "@example.test"
+	if u == lea {
+		c.Email = "lea@example.test"
+	}
+	return &c
+}
+
+func requete(mux *http.ServeMux, methode, chemin string, f url.Values, u *app.Utilisateur) *httptest.ResponseRecorder {
+	var r *http.Request
+	if f != nil {
+		r = httptest.NewRequest(methode, chemin, strings.NewReader(f.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	} else {
+		r = httptest.NewRequest(methode, chemin, nil)
+	}
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, avecEmail(u)), "fr"))
+	return w
+}
+
+func formSMTP(hote, port, mdp string) url.Values {
+	return url.Values{"hote": {hote}, "port": {port}, "securite": {"starttls"},
+		"identifiant": {"relais"}, "mot_de_passe": {mdp}, "expediteur": {"relais@example.test"}}
+}
+
+// TestSMTPMotDePasseJamaisReaffiche : le mot de passe SMTP enregistré
+// n'apparaît jamais dans la page ; un champ vide le laisse inchangé.
+func TestSMTPMotDePasseJamaisReaffiche(t *testing.T) {
+	d, mux := pages(t)
+	const mdp = "mot-de-passe-tres-secret"
+	if w := requete(mux, "POST", "/settings/notifications", formSMTP("smtp.example.test", "587", mdp), bruno); w.Code != http.StatusSeeOther {
+		t.Fatalf("enregistrement : %d\n%s", w.Code, w.Body)
+	}
+	w := requete(mux, "GET", "/settings/notifications", nil, bruno)
+	if w.Code != http.StatusOK {
+		t.Fatalf("page : %d", w.Code)
+	}
+	b := w.Body.String()
+	if strings.Contains(b, mdp) {
+		t.Error("mot de passe SMTP réaffiché")
+	}
+	if !strings.Contains(b, "smtp.example.test") || !strings.Contains(b, "défini") {
+		t.Errorf("page sans l'hôte ni « défini » :\n%s", b)
+	}
+	if w := requete(mux, "POST", "/settings/notifications", formSMTP("smtp2.example.test", "465", ""), bruno); w.Code != http.StatusSeeOther {
+		t.Fatalf("modification : %d\n%s", w.Code, w.Body)
+	}
+	c, err := LireSMTP(context.Background(), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.MotDePasse != mdp || c.Hote != "smtp2.example.test" || c.Port != 465 {
+		t.Errorf("configuration : %+v", c)
+	}
+	if w := requete(mux, "POST", "/settings/notifications", formSMTP("smtp.example.test", "0", ""), bruno); w.Code != http.StatusBadRequest {
+		t.Errorf("port 0 : %d", w.Code)
+	}
+}
+
+// TestTestMailAffichesErreur : le mail de test part à l'adresse de l'admin
+// connecté ; un échec est affiché sur la page.
+func TestTestMailAffichesErreur(t *testing.T) {
+	d, mux := pages(t)
+	f := nouveauFauxSMTP(t, false)
+	configurerSMTP(t, d, f)
+	w := requete(mux, "POST", "/settings/notifications/test-mail", url.Values{}, bruno)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "bruno@example.test") {
+		t.Fatalf("test réussi : %d\n%s", w.Code, w.Body)
+	}
+	if m := f.attendre(t); !strings.Contains(m.A, "bruno@example.test") {
+		t.Errorf("destinataire : %v", m.A)
+	}
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	if err := EcrireSMTP(context.Background(), d, bruno, ConfigSMTP{Hote: "127.0.0.1", Port: port, Securite: "aucune", Expediteur: "relais@example.test"}); err != nil {
+		t.Fatal(err)
+	}
+	w = requete(mux, "POST", "/settings/notifications/test-mail", url.Values{}, bruno)
+	if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "Échec") {
+		t.Errorf("test en échec : %d\n%s", w.Code, w.Body)
+	}
+}
+
+var reSecret = regexp.MustCompile(`data-secret>([0-9a-f]{64})<`)
+
+// TestWebhookSecretUneFois : le secret d'une cible json s'affiche à la
+// création seulement ; l'URL n'est jamais réaffichée.
+func TestWebhookSecretUneFois(t *testing.T) {
+	d, mux := pages(t)
+	const cible = "https://hooks.example.test/relais/jeton-secret"
+	f := url.Values{"nom": {"Supervision"}, "type": {"json"}, "langue": {"en"}, "url": {cible},
+		"evenements": {string(evenements.BoitierHorsLigne), string(evenements.BoitierAppaire)}}
+	w := requete(mux, "POST", "/settings/notifications/webhooks", f, bruno)
+	if w.Code != http.StatusOK {
+		t.Fatalf("création : %d\n%s", w.Code, w.Body)
+	}
+	if w.Header().Get("Cache-Control") != "no-store" {
+		t.Error("page du secret mise en cache")
+	}
+	m := reSecret.FindStringSubmatch(w.Body.String())
+	if m == nil {
+		t.Fatalf("secret absent :\n%s", w.Body)
+	}
+	ws, err := ListerWebhooks(context.Background(), d)
+	if err != nil || len(ws) != 1 || len(ws[0].Evenements) != 2 {
+		t.Fatalf("webhooks : %+v, %v", ws, err)
+	}
+	b := requete(mux, "GET", "/settings/notifications", nil, bruno).Body.String()
+	if strings.Contains(b, m[1]) {
+		t.Error("secret réaffiché")
+	}
+	if strings.Contains(b, cible) || strings.Contains(w.Body.String(), cible) {
+		t.Error("URL de webhook réaffichée")
+	}
+	if !strings.Contains(b, "Supervision") {
+		t.Error("webhook absent de la page")
+	}
+
+	// Modification sans URL : l'URL reste, les événements changent.
+	id := strconv.FormatInt(ws[0].ID, 10)
+	w = requete(mux, "POST", "/settings/notifications/webhooks/"+id,
+		url.Values{"nom": {"Supervision"}, "langue": {"fr"}, "url": {""}, "evenements": {string(evenements.BoitierRevoque)}}, bruno)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("modification : %d\n%s", w.Code, w.Body)
+	}
+	c, err := lireCible(context.Background(), d, ws[0].ID)
+	if err != nil || c.url != cible || c.Langue != "fr" || len(c.Evenements) != 1 {
+		t.Errorf("cible modifiée : %+v, %v", c, err)
+	}
+	if w := requete(mux, "POST", "/settings/notifications/webhooks/"+id+"/disable", url.Values{}, bruno); w.Code != http.StatusSeeOther {
+		t.Fatalf("désactivation : %d", w.Code)
+	}
+	if ws, _ := ListerWebhooks(context.Background(), d); ws[0].Actif {
+		t.Error("webhook encore actif")
+	}
+	if w := requete(mux, "POST", "/settings/notifications/webhooks/"+id+"/enable", url.Values{}, bruno); w.Code != http.StatusSeeOther {
+		t.Fatalf("réactivation : %d", w.Code)
+	}
+	if ws, _ := ListerWebhooks(context.Background(), d); !ws[0].Actif {
+		t.Error("webhook resté inactif")
+	}
+	if w := requete(mux, "POST", "/settings/notifications/webhooks/999/disable", url.Values{}, bruno); w.Code != http.StatusNotFound {
+		t.Errorf("webhook inconnu : %d", w.Code)
+	}
+	f.Set("url", "http://hooks.example.test/")
+	if w := requete(mux, "POST", "/settings/notifications/webhooks", f, bruno); w.Code != http.StatusBadRequest {
+		t.Errorf("URL http : %d", w.Code)
+	}
+}
+
+// TestTesterWebhookPage : le bouton de test envoie à la cible et affiche
+// le résultat.
+func TestTesterWebhookPage(t *testing.T) {
+	d, mux := pages(t)
+	r, srv := nouveauRecepteur(t, http.StatusInternalServerError)
+	id := strconv.FormatInt(webhook(t, d, "Interne", "json", srv.URL, evenements.BoitierAppaire), 10)
+	w := requete(mux, "POST", "/settings/notifications/webhooks/"+id+"/test", url.Values{}, bruno)
+	if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "Échec") {
+		t.Errorf("test en échec : %d\n%s", w.Code, w.Body)
+	}
+	r.mu.Lock()
+	r.code = http.StatusNoContent
+	r.mu.Unlock()
+	w = requete(mux, "POST", "/settings/notifications/webhooks/"+id+"/test", url.Values{}, bruno)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Message de test envoyé") {
+		t.Errorf("test réussi : %d\n%s", w.Code, w.Body)
+	}
+	if r.nombre() != 2 {
+		t.Errorf("%d envois reçus", r.nombre())
+	}
+}
+
+// TestAbonnementsTechnicien : un technicien ne voit et ne coche que les
+// événements de son audience.
+func TestAbonnementsTechnicien(t *testing.T) {
+	d, mux := pages(t)
+	b := requete(mux, "GET", "/profile/notifications", nil, lea).Body.String()
+	if !strings.Contains(b, `value="boitier.hors_ligne"`) {
+		t.Errorf("événement de site absent :\n%s", b)
+	}
+	if strings.Contains(b, `value="boitier.appaire"`) || strings.Contains(b, `value="tunnel.renumerote"`) {
+		t.Error("événement d'admin proposé à un technicien")
+	}
+	f := url.Values{"evenements": {string(evenements.TerminalOuvert), string(evenements.BoitierAppaire)}}
+	if w := requete(mux, "POST", "/profile/notifications", f, lea); w.Code != http.StatusSeeOther {
+		t.Fatalf("enregistrement : %d\n%s", w.Code, w.Body)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM abonnements WHERE utilisateur_id = 2 AND evenement = 'boitier.appaire'`); n != 0 {
+		t.Error("abonnement d'admin enregistré pour un technicien")
+	}
+	ab, err := Abonnements(context.Background(), d, lea)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range ab {
+		if veut := a.Type == evenements.TerminalOuvert || a.Obligatoire; a.Actif != veut {
+			t.Errorf("%s : actif %v", a.Type, a.Actif)
+		}
+	}
+	if b := requete(mux, "GET", "/profile/notifications", nil, bruno).Body.String(); !strings.Contains(b, `value="boitier.appaire"`) {
+		t.Error("événement d'admin absent pour un admin")
+	}
+}
+
+// TestObligatoireNonDecochable : l'événement obligatoire est coché et
+// grisé, et reste actif même absent du formulaire.
+func TestObligatoireNonDecochable(t *testing.T) {
+	d, mux := pages(t)
+	b := requete(mux, "GET", "/profile/notifications", nil, lea).Body.String()
+	if !regexp.MustCompile(`value="compte\.securite"[^>]*\bchecked\b[^>]*\bdisabled\b`).MatchString(b) {
+		t.Errorf("compte.securite ni coché ni grisé :\n%s", b)
+	}
+	if w := requete(mux, "POST", "/profile/notifications", url.Values{}, lea); w.Code != http.StatusSeeOther {
+		t.Fatalf("enregistrement : %d", w.Code)
+	}
+	ab, err := Abonnements(context.Background(), d, lea)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range ab {
+		if a.Type == evenements.CompteSecurite && !a.Actif {
+			t.Error("compte.securite décoché")
+		}
+	}
+}
+
+// TestPagesAdminSeulement : un technicien n'atteint aucune route de
+// /settings/notifications.
+func TestPagesAdminSeulement(t *testing.T) {
+	d, mux := pages(t)
+	id := strconv.FormatInt(webhook(t, d, "Discord", "discord", "https://discord.example.test/api/webhooks/1", evenements.BoitierAppaire), 10)
+	for _, c := range []struct{ methode, chemin string }{
+		{"GET", "/settings/notifications"},
+		{"POST", "/settings/notifications"},
+		{"POST", "/settings/notifications/test-mail"},
+		{"POST", "/settings/notifications/webhooks"},
+		{"POST", "/settings/notifications/webhooks/" + id},
+		{"POST", "/settings/notifications/webhooks/" + id + "/disable"},
+		{"POST", "/settings/notifications/webhooks/" + id + "/enable"},
+		{"POST", "/settings/notifications/webhooks/" + id + "/test"},
+	} {
+		var f url.Values
+		if c.methode == "POST" {
+			f = formSMTP("smtp.example.test", "587", "x")
+		}
+		if w := requete(mux, c.methode, c.chemin, f, lea); w.Code != http.StatusForbidden {
+			t.Errorf("%s %s : %d", c.methode, c.chemin, w.Code)
+		}
+	}
+	if ws, _ := ListerWebhooks(context.Background(), d); !ws[0].Actif || ws[0].Nom != "Discord" {
+		t.Error("webhook modifié par un technicien")
+	}
+	if SMTPConfigure(context.Background(), d) {
+		t.Error("SMTP configuré par un technicien")
+	}
+}
