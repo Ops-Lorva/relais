@@ -8,9 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
+	"github.com/Ops-Lorva/relais/internal/store"
 )
 
 func routeur(t *testing.T) http.Handler {
@@ -33,13 +35,18 @@ func servir(h http.Handler, r *http.Request) *httptest.ResponseRecorder {
 	return w
 }
 
-func connecter(t *testing.T, h http.Handler) *http.Cookie {
+// connecter ouvre une session par le mot de passe et la tient pour
+// complète (second facteur hors de ces tests).
+func connecter(t *testing.T, d *app.Deps, h http.Handler) *http.Cookie {
 	t.Helper()
 	form := url.Values{"email": {"lea@example.test"}, "mot_de_passe": {"un mot de passe long"}}
 	r := httptest.NewRequest("POST", "/login", strings.NewReader(form.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	for _, c := range servir(h, r).Result().Cookies() {
 		if c.Name == "relais_session" {
+			if _, err := d.DB.Exec(`UPDATE sessions_web SET etat = 'ok' WHERE jeton_hash = ?`, store.HashJeton(c.Value)); err != nil {
+				t.Fatal(err)
+			}
 			return c
 		}
 	}
@@ -90,9 +97,9 @@ func TestPagesProtegees(t *testing.T) {
 }
 
 func TestRacine(t *testing.T) {
-	h := routeur(t)
+	d, h := routeurEtDeps(t)
 	r := httptest.NewRequest("GET", "/", nil)
-	r.AddCookie(connecter(t, h))
+	r.AddCookie(connecter(t, d, h))
 	w := servir(h, r)
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/devices" {
 		t.Fatalf("/ : %d %q", w.Code, w.Header().Get("Location"))

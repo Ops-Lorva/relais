@@ -4,7 +4,11 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha1"
 	"database/sql"
+	"encoding/base32"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,6 +28,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/coder/websocket"
 
@@ -205,6 +210,8 @@ type navigateur struct {
 	t      *testing.T
 	base   string
 	client *http.Client
+	secret string // TOTP inscrit par ce navigateur (base32)
+	jeton  string // jeton d'élévation obtenu
 }
 
 func nouveauNavigateur(t *testing.T, base string) *navigateur {
@@ -343,7 +350,7 @@ type etatSalle struct {
 }
 
 func (n *navigateur) ouvrirTerminal(boitierID int64, port string) (*terminal, *http.Response, error) {
-	u := "ws" + strings.TrimPrefix(n.base, "http") + fmt.Sprintf("/ws/terminal?device=%d&port=%s&cols=80&rows=24", boitierID, port)
+	u := "ws" + strings.TrimPrefix(n.base, "http") + fmt.Sprintf("/ws/terminal?device=%d&port=%s&cols=80&rows=24&elevation=%s", boitierID, port, n.elever())
 	ws, res, err := websocket.Dial(context.Background(), u, &websocket.DialOptions{HTTPClient: n.client})
 	if err != nil {
 		return nil, res, err
@@ -433,6 +440,11 @@ func installer(t *testing.T, h *hub) *navigateur {
 	if r.Location != "/devices" {
 		t.Fatalf("installation renvoie vers %q", r.Location)
 	}
+	// Sans second facteur, l'admin doit en inscrire un.
+	if r := exiger(t, "parc avant la double authentification", admin.get("/devices"), http.StatusSeeOther); r.Location != "/profile/security" {
+		t.Fatalf("parc avant la double authentification renvoie vers %q", r.Location)
+	}
+	admin.inscrireTOTP("bruno@exemple.test")
 	exiger(t, "parc après installation", admin.get("/devices"), http.StatusOK)
 	return admin
 }
@@ -443,10 +455,104 @@ func connecter(t *testing.T, h *hub, email, mdp string) *navigateur {
 	n := nouveauNavigateur(t, h.URL)
 	exiger(t, "page de connexion", n.get("/login"), http.StatusOK)
 	r := exiger(t, "connexion de "+email, n.post("/login", url.Values{"email": {email}, "mot_de_passe": {mdp}}), http.StatusSeeOther)
-	if r.Location != "/devices" {
+	switch r.Location {
+	case "/profile/security":
+		n.inscrireTOTP(email)
+	case "/login/verify":
+		r = exiger(t, "code de secours de "+email, n.post("/login/verify", url.Values{"code": {codeDeSecours(t, n.base, email)}}), http.StatusSeeOther)
+		if r.Location != "/devices" {
+			t.Fatalf("second facteur de %s renvoie vers %q", email, r.Location)
+		}
+	default:
 		t.Fatalf("connexion de %s renvoie vers %q", email, r.Location)
 	}
 	return n
+}
+
+// --- Double authentification ---
+
+var (
+	reSecret   = regexp.MustCompile(`data-secret="([A-Z2-7]+)"`)
+	reConfirme = regexp.MustCompile(`action="(/profile/security/totp/\d+/confirm)"`)
+	reSecours  = regexp.MustCompile(`\b[2-9A-HJ-NP-Z]{5}-[2-9A-HJ-NP-Z]{5}\b`)
+
+	// secours garde les codes de secours affichés, par hub et par compte.
+	secoursMu sync.Mutex
+	secours   = map[string][]string{}
+)
+
+// inscrireTOTP inscrit un TOTP depuis /profile/security (inscription
+// forcée) et garde son secret et les codes de secours affichés.
+func (n *navigateur) inscrireTOTP(email string) {
+	n.t.Helper()
+	r := exiger(n.t, "inscription TOTP de "+email, n.post("/profile/security/totp", url.Values{"nom": {"téléphone"}}), http.StatusOK)
+	m, a := reSecret.FindStringSubmatch(r.Corps), reConfirme.FindStringSubmatch(r.Corps)
+	if m == nil || a == nil {
+		n.t.Fatalf("inscription TOTP de %s :\n%s", email, extrait(r.Corps))
+	}
+	n.secret = m[1]
+	r = exiger(n.t, "confirmation TOTP de "+email, n.post(a[1], url.Values{"code": {codeTOTP(n.t, n.secret, time.Now())}}), http.StatusOK)
+	codes := reSecours.FindAllString(r.Corps, -1)
+	if len(codes) != 10 {
+		n.t.Fatalf("%d codes de secours pour %s", len(codes), email)
+	}
+	secoursMu.Lock()
+	secours[n.base+" "+email] = codes
+	secoursMu.Unlock()
+}
+
+// codeDeSecours rend un code de secours encore inutilisé du compte.
+func codeDeSecours(t *testing.T, base, email string) string {
+	t.Helper()
+	secoursMu.Lock()
+	defer secoursMu.Unlock()
+	l := secours[base+" "+email]
+	if len(l) == 0 {
+		t.Fatalf("plus de code de secours pour %s", email)
+	}
+	secours[base+" "+email] = l[1:]
+	return l[0]
+}
+
+// elever rend un jeton d'élévation, demandé une fois par navigateur avec
+// le code TOTP du pas suivant (celui de l'inscription a déjà servi).
+func (n *navigateur) elever() string {
+	n.t.Helper()
+	if n.jeton != "" {
+		return n.jeton
+	}
+	req, err := http.NewRequest(http.MethodPost, n.base+"/auth/elevate",
+		strings.NewReader(url.Values{"code": {codeTOTP(n.t, n.secret, time.Now().Add(30*time.Second))}}.Encode()))
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	r := exiger(n.t, "élévation", n.faire(req), http.StatusOK)
+	var j struct {
+		Jeton string `json:"jeton"`
+	}
+	if err := json.Unmarshal([]byte(r.Corps), &j); err != nil || j.Jeton == "" {
+		n.t.Fatalf("élévation : %q", r.Corps)
+	}
+	n.jeton = j.Jeton
+	return n.jeton
+}
+
+// codeTOTP calcule le code TOTP (SHA-1, 6 chiffres, 30 s) à l'instant quand.
+func codeTOTP(t *testing.T, secret string, quand time.Time) string {
+	t.Helper()
+	cle, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var compteur [8]byte
+	binary.BigEndian.PutUint64(compteur[:], uint64(quand.Unix()/30))
+	m := hmac.New(sha1.New, cle)
+	m.Write(compteur[:])
+	h := m.Sum(nil)
+	o := h[len(h)-1] & 0x0f
+	return fmt.Sprintf("%06d", (binary.BigEndian.Uint32(h[o:o+4])&0x7fffffff)%1_000_000)
 }
 
 // creerSite crée un site par le formulaire et rend son identifiant.

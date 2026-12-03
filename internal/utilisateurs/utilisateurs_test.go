@@ -32,7 +32,7 @@ func compte(t *testing.T, d *app.Deps, nom, role string) (int64, *http.Cookie) {
 		t.Fatal(err)
 	}
 	jeton := store.HashJeton(nom) // cookie ASCII
-	if _, err := d.DB.Exec(`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le) VALUES (?, ?, ?, ?)`,
+	if _, err := d.DB.Exec(`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat) VALUES (?, ?, ?, ?, 'ok')`,
 		store.HashJeton(jeton), id, time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}

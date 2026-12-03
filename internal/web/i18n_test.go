@@ -120,7 +120,7 @@ func TestLangueDuNavigateur(t *testing.T) {
 // celle du navigateur ; un compte existant est en français.
 func TestLangueDeLUtilisateur(t *testing.T) {
 	d, h := routeurEtDeps(t)
-	c := connecter(t, h)
+	c := connecter(t, d, h)
 	page := func() string {
 		r := httptest.NewRequest("GET", "/devices", nil)
 		r.Header.Set("Accept-Language", "en")
