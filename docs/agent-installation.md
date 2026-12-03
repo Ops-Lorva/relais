@@ -1,8 +1,8 @@
 # Installer l'agent sur un boîtier
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/main/deploy/install.sh \
-  | sudo sh -s -- --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.2.0/deploy/install.sh \
+  | sudo sh -s -- --version 0.2.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 Le code se crée dans le hub (Boîtiers → Ajouter) ; valable 24 h, une seule fois. Sans `--hub` ou `--code`, le script les demande au terminal (le code n'est pas affiché à la saisie).
@@ -10,9 +10,9 @@ Le code se crée dans le hub (Boîtiers → Ajouter) ; valable 24 h, une seule f
 `--code` reste visible dans `ps` le temps de l'installation. Pour l'éviter, passer le code par la variable `RELAIS_PAIRING_CODE` :
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/main/deploy/install.sh
+curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.2.0/deploy/install.sh
 RELAIS_PAIRING_CODE=XXXX-XXXX sudo --preserve-env=RELAIS_PAIRING_CODE \
-  sh install.sh --hub https://relais.example.com
+  sh install.sh --version 0.2.0 --hub https://relais.example.com
 ```
 
 Le script le transmet ensuite à l'agent par son entrée standard (`relais-agent appairer --code-stdin`), jamais en argument.
@@ -53,8 +53,8 @@ Il se relance sans risque : il met le binaire à jour, redémarre le service seu
 Le script peut aussi être téléchargé puis lancé :
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/main/deploy/install.sh
-sudo sh install.sh --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.2.0/deploy/install.sh
+sudo sh install.sh --version 0.2.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 Mise à jour de l'agent : relancer la même commande, sans `--hub` ni `--code`.
