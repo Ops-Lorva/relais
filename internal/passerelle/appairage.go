@@ -21,6 +21,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
+	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
 const (
@@ -120,7 +121,17 @@ func (p *Passerelle) appairer(ctx context.Context, dem agentproto.DemandeAppaira
 		return rep, errCodeRefuse
 	}
 
-	ip, err := ipLibre(ctx, tx, reseau)
+	// Tunnel actif : il attribue l'adresse ; sinon, comportement du J1.
+	actif := p.d.Tunnel != nil && p.d.Tunnel.Actif()
+	var ip netip.Addr
+	if actif {
+		ip, err = p.d.Tunnel.AttribuerIP(ctx, tx)
+		if errors.Is(err, tunnel.ErrReseauPlein) {
+			err = fmt.Errorf("%w : %w", errReseauPlein, err)
+		}
+	} else {
+		ip, err = ipLibre(ctx, tx, reseau)
+	}
 	if err != nil {
 		return rep, err
 	}
@@ -151,7 +162,7 @@ func (p *Passerelle) appairer(ctx context.Context, dem agentproto.DemandeAppaira
 	}
 	p.publier(evenements.BoitierAppaire, id, nom)
 
-	return agentproto.ReponseAppairage{
+	rep = agentproto.ReponseAppairage{
 		BoitierID:    id,
 		Nom:          nom,
 		JetonAgent:   jeton,
@@ -160,7 +171,30 @@ func (p *Passerelle) appairer(ctx context.Context, dem agentproto.DemandeAppaira
 		URLAgent:     p.d.Cfg.URLAgent,
 		URLSecours:   p.d.Cfg.URLAgent,
 		WireGuard:    nil,
-	}, nil
+	}
+	if actif && dem.CleWGPublique != "" {
+		p.configTunnel(ctx, &rep, dem.CleWGPublique, ip)
+	}
+	return rep, nil
+}
+
+// configTunnel déclare le pair du boîtier appairé et complète la réponse
+// de sa configuration de tunnel. Un échec est seulement logué : le boîtier
+// est appairé et joint le hub par l'URL de secours ; il recevra sa
+// configuration à sa connexion.
+func (p *Passerelle) configTunnel(ctx context.Context, rep *agentproto.ReponseAppairage, cle string, ip netip.Addr) {
+	if err := p.d.Tunnel.AjouterPair(ctx, rep.BoitierID, cle, ip); err != nil {
+		log.Printf("passerelle: pair WireGuard de %s : %v", rep.Nom, err)
+		return
+	}
+	cfg, err := p.d.Tunnel.ConfigBoitier(ctx, rep.BoitierID)
+	if err != nil {
+		log.Printf("passerelle: configuration de tunnel de %s : %v", rep.Nom, err)
+		return
+	}
+	rep.ReseauTunnel = cfg.Reseau
+	rep.URLAgent = cfg.URLAgent
+	rep.WireGuard = &cfg.WireGuard
 }
 
 // reseauTunnel lit le réglage tunnel_reseau, ou le réseau par défaut.

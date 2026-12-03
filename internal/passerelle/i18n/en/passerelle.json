@@ -1,5 +1,6 @@
 {
   "gateway.audit.paired": "Device paired",
   "gateway.audit.connected": "Device connected",
-  "gateway.audit.disconnected": "Device disconnected"
+  "gateway.audit.disconnected": "Device disconnected",
+  "gateway.audit.tunnel_source_refused": "Tunnel connection refused: source address not the device's"
 }

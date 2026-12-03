@@ -22,6 +22,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/store"
+	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
 // hubAgents rend une passerelle servant /agent/v1 sur un serveur de test,
@@ -896,4 +897,66 @@ func TestJournalTraduit(t *testing.T) {
 			}
 		}
 	}
+}
+
+// parLeTunnel sert /agent/v1 comme le ferait le tunnel : requête marquée
+// ViaTunnel, venue de l'adresse source donnée.
+func (h *hubTest) parLeTunnel(t *testing.T, source string) {
+	t.Helper()
+	agents := h.p.HandlerAgents()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(tunnel.AvecViaTunnel(r.Context()))
+		r.RemoteAddr = source + ":40000"
+		agents.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	h.srv = srv
+}
+
+// TestSourceTunnelUsurpee : par le tunnel, le jeton d'un boîtier n'est
+// accepté que depuis son adresse de tunnel (ou sa cible) ; le refus est
+// journalisé, pas une simple requête sans jeton.
+func TestSourceTunnelUsurpee(t *testing.T) {
+	h := hubAgents(t)
+	id, jeton := h.boitier(t, "Relais-06")
+	h.d.DB.Exec(`UPDATE boitiers SET ip_tunnel = '10.77.0.2', ip_tunnel_cible = '10.88.0.2' WHERE id = ?`, id)
+	refuses := func() int {
+		var n int
+		h.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'gateway.audit.tunnel_source_refused' AND boitier_id = ?`, id).Scan(&n)
+		return n
+	}
+
+	h.parLeTunnel(t, "10.77.0.3")
+	_, rep, err := h.composer(t, jeton)
+	if err == nil || rep == nil || rep.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("source usurpée : err=%v rep=%v", err, rep)
+	}
+	if refuses() != 1 {
+		t.Fatalf("refus journalisé %d fois", refuses())
+	}
+	// Sans jeton (sonde de l'agent en secours) : 401 sans journal.
+	if _, rep, _ := h.composer(t, ""); rep == nil || rep.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("sans jeton : rep=%v", rep)
+	}
+	if refuses() != 1 {
+		t.Fatal("une requête sans jeton est journalisée")
+	}
+
+	for _, ip := range []string{"10.77.0.2", "10.88.0.2"} {
+		h.parLeTunnel(t, ip)
+		a := h.connecter(t, jeton)
+		a.saluer()
+		sousPeu(t, "adresse "+ip, func() bool { return h.p.Adresse(id).String() == ip })
+		a.c.Close(websocket.StatusNormalClosure, "")
+	}
+}
+
+// TestHorsTunnelSansControleDeSource : par l'URL publique, l'adresse
+// source n'est pas contrôlée (J1).
+func TestHorsTunnelSansControleDeSource(t *testing.T) {
+	h := hubAgents(t)
+	id, jeton := h.boitier(t, "Relais-06")
+	h.d.DB.Exec(`UPDATE boitiers SET ip_tunnel = '10.77.0.2' WHERE id = ?`, id)
+	a := h.connecter(t, jeton)
+	a.saluer()
 }

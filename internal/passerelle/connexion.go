@@ -20,6 +20,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
+	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
 // catalogues traduisent les actions écrites au journal par la passerelle.
@@ -61,9 +62,10 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var id int64
-	var nom string
+	var nom, ip, cible string
 	err := p.d.DB.QueryRowContext(r.Context(),
-		`SELECT id, nom FROM boitiers WHERE jeton_hash = ? AND revoque_le IS NULL`, store.HashJeton(jeton)).Scan(&id, &nom)
+		`SELECT id, nom, IFNULL(ip_tunnel, ''), IFNULL(ip_tunnel_cible, '') FROM boitiers WHERE jeton_hash = ? AND revoque_le IS NULL`,
+		store.HashJeton(jeton)).Scan(&id, &nom, &ip, &cible)
 	if errors.Is(err, sql.ErrNoRows) {
 		refuserJeton(w)
 		return
@@ -73,6 +75,19 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "erreur interne", http.StatusInternalServerError)
 		return
 	}
+	// Par le tunnel, RemoteAddr est l'adresse de tunnel du pair : elle doit
+	// être celle du boîtier du jeton.
+	var adresse netip.Addr
+	if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
+		adresse = ap.Addr().Unmap()
+	}
+	if tunnel.ViaTunnel(r.Context()) && (!adresse.IsValid() || (adresse.String() != ip && adresse.String() != cible)) {
+		if err := journal.Ecrire(r.Context(), p.d.DB, nil, nom, &id, "gateway.audit.tunnel_source_refused", adresse.String()); err != nil {
+			log.Printf("passerelle: journal : %v", err)
+		}
+		refuserJeton(w)
+		return
+	}
 
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
@@ -80,10 +95,6 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	ws.SetReadLimit(tailleMaxMessage)
 	ctx, annuler := context.WithCancel(r.Context())
-	var adresse netip.Addr
-	if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
-		adresse = ap.Addr().Unmap()
-	}
 	c := &connexion{
 		p: p, ws: ws, boitierID: id, nom: nom, adresse: adresse,
 		ctx: ctx, annuler: annuler,

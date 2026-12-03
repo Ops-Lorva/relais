@@ -74,6 +74,11 @@ func ViaTunnel(ctx context.Context) bool {
 	return v
 }
 
+// AvecViaTunnel marque ctx comme celui d'une requête arrivée par le tunnel.
+func AvecViaTunnel(ctx context.Context) context.Context {
+	return context.WithValue(ctx, cleViaTunnel{}, true)
+}
+
 // Demarrer monte le tunnel et y sert agents (le gestionnaire de /agent/v1)
 // en arrière-plan jusqu'à la fin de ctx. Sans tunnel configuré, ne fait
 // rien ; une erreur dit que le tunnel configuré n'a pas pu monter.
@@ -149,7 +154,7 @@ func (t *Tunnel) Demarrer(ctx context.Context, agents http.Handler) error {
 		Handler:           agents,
 		ReadHeaderTimeout: 10 * time.Second,
 		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
-			return context.WithValue(ctx, cleViaTunnel{}, true)
+			return AvecViaTunnel(ctx)
 		},
 	}
 	go srv.Serve(ecoute)

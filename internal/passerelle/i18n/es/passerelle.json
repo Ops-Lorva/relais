@@ -1,5 +1,6 @@
 {
   "gateway.audit.paired": "Equipo emparejado",
   "gateway.audit.connected": "Equipo conectado",
-  "gateway.audit.disconnected": "Equipo desconectado"
+  "gateway.audit.disconnected": "Equipo desconectado",
+  "gateway.audit.tunnel_source_refused": "Conexión por el túnel rechazada: dirección de origen ajena al equipo"
 }

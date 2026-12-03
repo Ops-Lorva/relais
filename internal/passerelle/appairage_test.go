@@ -343,3 +343,59 @@ func TestEvenementAppaire(t *testing.T) {
 		t.Fatal("boitier.appaire non publié")
 	}
 }
+
+// TestAppairageAvecTunnel : tunnel actif, l'adresse vient du tunnel, le
+// pair est déclaré et la réponse porte la configuration WireGuard.
+func TestAppairageAvecTunnel(t *testing.T) {
+	d, srv := hubAppairage(t)
+	tun := d.Tunnel.(*apptest.FauxTunnel)
+	tun.EstActif = true
+	tun.Prochaine = netip.MustParseAddr("10.88.0.9")
+	tun.Configs[1] = agentproto.Tunnel{
+		Version: 3, IP: "10.88.0.9", Reseau: "10.88.0.0/24",
+		WireGuard: agentproto.ConfigWG{ClePublique: cleWG, PointAcces: "hub.example.test", Port: 51820, IPsAutorisees: []string{"10.88.0.0/24"}},
+		URLAgent:  "http://10.88.0.1:8444/agent/v1", URLSecours: d.Cfg.URLAgent,
+	}
+	code, corps := appairer(t, srv, "K7Q4-9MZT")
+	if code != http.StatusOK {
+		t.Fatalf("code %d : %s", code, corps)
+	}
+	var r agentproto.ReponseAppairage
+	if err := json.Unmarshal(corps, &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.BoitierID != 1 || r.IPTunnel != "10.88.0.9" || r.ReseauTunnel != "10.88.0.0/24" {
+		t.Fatalf("réponse %+v", r)
+	}
+	if r.WireGuard == nil || r.WireGuard.PointAcces != "hub.example.test" || r.WireGuard.ClePublique != cleWG {
+		t.Fatalf("wireguard %+v", r.WireGuard)
+	}
+	if r.URLAgent != "http://10.88.0.1:8444/agent/v1" || r.URLSecours != d.Cfg.URLAgent {
+		t.Fatalf("url_agent %q, url_secours %q", r.URLAgent, r.URLSecours)
+	}
+	if ip, ok := tun.Pairs[1]; !ok || ip.String() != "10.88.0.9" {
+		t.Fatalf("pairs %v", tun.Pairs)
+	}
+	var enBase string
+	d.DB.QueryRow(`SELECT ip_tunnel FROM boitiers WHERE id = 1`).Scan(&enBase)
+	if enBase != "10.88.0.9" {
+		t.Fatalf("ip_tunnel en base %q", enBase)
+	}
+}
+
+// TestAppairageSansTunnel : tunnel inactif, réponse du J1.
+func TestAppairageSansTunnel(t *testing.T) {
+	d, srv := hubAppairage(t)
+	code, corps := appairer(t, srv, "K7Q4-9MZT")
+	if code != http.StatusOK {
+		t.Fatalf("code %d : %s", code, corps)
+	}
+	var r agentproto.ReponseAppairage
+	json.Unmarshal(corps, &r)
+	if r.WireGuard != nil || r.IPTunnel != "10.77.0.2" || r.URLAgent != d.Cfg.URLAgent || r.URLSecours != d.Cfg.URLAgent {
+		t.Fatalf("réponse %+v", r)
+	}
+	if len(d.Tunnel.(*apptest.FauxTunnel).Pairs) != 0 {
+		t.Fatal("pair déclaré sans tunnel")
+	}
+}
