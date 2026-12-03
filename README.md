@@ -75,7 +75,7 @@ What is shipped today (hub 0.3, agent 0.3):
 |---|---|
 | **Package and installation** | `relais-agent` Debian package (arm64, armhf, amd64) and `install.sh`: checksum-verified package, local settings before attachment, secrets drawn once, pairing. Security updates of Debian only, applied automatically |
 | **System settings applied** | Firewall (`nftables`), SSH password login, time zone and NTP, applied by a single-use root helper that re-validates every request; the agent itself is not root |
-| **Management Wi‑Fi** | WPA2 access point on `wlan0` (`10.42.0.1`, DHCP for clients); the box's own Wi‑Fi before attachment, the hub's afterwards (then read-only on the box). Nothing is forwarded from the Wi‑Fi to the client network |
+| **Management Wi‑Fi** | WPA2 access point on `wlan0` (`10.42.0.1`, DHCP for clients); the box's own Wi‑Fi before attachment, the hub's afterwards (then read-only on the box). Can be disabled from the hub, fleet-wide or for a single box; it comes back if the box is revoked. Nothing is forwarded from the Wi‑Fi to the client network |
 | **Local web page** | Phone-first. Over HTTP on the management Wi‑Fi, over HTTPS on the client network (certificate fingerprint printed on the label). Client mode: status lights, prepared profiles; technician mode: identifier and PIN checked on the box |
 | **SSH menu** | `tech` account, key-based login with the keys distributed by the hub; menu with network, console, files, capture, scan, hub and shell; `scp`/`sftp` pass through; it never locks the user in |
 | **Network profiles on the box** | Edited and activated from the web page or the menu, turned into NetworkManager connections; back to the previous profile after 90 s without link or gateway, even across a reboot |

@@ -19,6 +19,14 @@ Le boîtier tient un point d'accès WPA2 sur `wlan0`. Il est à l'adresse `10.42
 
 Depuis le Wi‑Fi, tout le boîtier est joignable, mais rien n'est transféré vers le réseau client : un téléphone branché au Wi‑Fi ne voit que le boîtier.
 
+**Désactiver le Wi‑Fi de gestion.** Sur le hub, un administrateur le coupe pour tout le parc (Réglages, « Wi‑Fi de gestion ») ou pour un seul boîtier (fiche du boîtier, onglet Réseau : réglage global, activé ou désactivé). Les deux demandent la revalidation (second facteur) et sont inscrits au journal. Par défaut, il est activé. Coupé, le boîtier :
+
+- ne monte plus le point d'accès ; la connexion `relais-wifi` passe en `autoconnect no` et descend, sans être supprimée (son nom et son mot de passe restent) ;
+- éteint la radio Wi‑Fi (`nmcli radio wifi off`), sauf si une autre connexion Wi‑Fi, posée hors de l'agent, est active : la radio vaut pour toutes les interfaces Wi‑Fi ;
+- garde ce réglage hors ligne et au redémarrage (dernier réglage reçu, `reglages.json`).
+
+Réactivé, le point d'accès remonte comme avant (radio rallumée). Le boîtier ne se joint plus alors que par le réseau client et le hub : la page Réseau et le menu SSH (Réseau) l'indiquent, la fiche du hub et le tableau d'application des Réglages aussi. Un boîtier au Wi‑Fi coupé reste « prêt à partir ». Révoqué, il rallume son Wi‑Fi d'installation (voir plus bas).
+
 ## Étiquette
 
 `install.sh` écrit `/root/relais-etiquette.pdf` : nom du boîtier, nom et mot de passe du Wi‑Fi, QR code pour s'y connecter, adresse `http://10.42.0.1` et empreinte SHA-256 du certificat de la page web (pour vérifier la connexion HTTPS sur eth0).
@@ -28,6 +36,8 @@ Après le rattachement, ou quand le hub change le mot de passe du Wi‑Fi, en re
 ```sh
 sudo -u relais relais-agent etiquette --pdf - > etiquette.pdf
 ```
+
+L'étiquette porte le Wi‑Fi même quand le hub l'a désactivé : elle reste valable s'il est réactivé ou si le boîtier est révoqué.
 
 Options : `--format 62x100` (étiquette de 62 × 100 mm) ou `a4` (défaut, avec repères de coupe) ; `--langue fr`, `en` ou `es`. Le PDF porte le mot de passe du Wi‑Fi : ne pas le laisser traîner.
 
@@ -173,7 +183,7 @@ Quand un administrateur révoque le boîtier sur le hub, le boîtier :
 
 - perd son tunnel et sa connexion au hub ;
 - renomme, sans rien supprimer, son identité (`agent.json`), la liste des techniciens, les clés SSH et les réglages reçus du hub en `<nom>.revoque-<date>` ;
-- revient aux réglages d'installation, dont le Wi‑Fi de gestion d'origine (celui de l'étiquette imprimée à l'installation) ;
+- revient aux réglages d'installation, dont le Wi‑Fi de gestion d'origine (celui de l'étiquette imprimée à l'installation), rallumé même si le hub l'avait désactivé : c'est le seul accès local pour le rattacher ;
 - repasse en « non rattaché » et attend un nouvel appairage.
 
 Sans liste de techniciens ni clés, le mode technicien et le SSH par clé ne fonctionnent plus ; le SSH par mot de passe reste possible si l'installation l'autorise. Le reste du boîtier (Wi‑Fi, mode client, profils, fichiers) continue en local.

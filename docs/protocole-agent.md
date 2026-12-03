@@ -190,7 +190,7 @@ Champs ajoutés au jalon 3, tous facultatifs : un hub du jalon 2 les ignore, un 
 - `reseau.voisins` : tous les voisins CDP/LLDP vus sur eth0. `reseau.voisin` reste rempli avec le premier. Un voisin peut porter `adresse` (adresse de gestion annoncée), `modele`, `capacites` (`"bridge,router"`) et `vu` (heure de la dernière annonce).
 - `reseau.interfaces` (`InterfaceReseau`) : interfaces du boîtier hors boucle locale, `[{ "nom": "eth0", "type": "ethernet", "etat": "up", "adresses": ["192.0.2.3/24"] }]`. `type` vaut `ethernet`, `wifi`, `vlan`, `wireguard`, `bridge` ou `autre` ; `etat` vaut `up` (active, lien présent) ou `down`. L'éditeur de profils du hub propose les interfaces `ethernet`.
 - `profil` (`ProfilEtat`, § 9) : profil réseau actif ou en essai.
-- `wifi` (`EtatWifi`) : `{ "ssid": "Relais-07", "source": "hub", "clients": 2, "actif": true }`. `source` vaut `local` avant le rattachement (Wi‑Fi d'`install.sh`), `hub` ensuite.
+- `wifi` (`EtatWifi`) : `{ "ssid": "Relais-07", "source": "hub", "clients": 2, "actif": true }`. `source` vaut `local` avant le rattachement (Wi‑Fi d'`install.sh`), `hub` ensuite. `desactive` (facultatif, absent si faux) vaut `true` quand les réglages du hub coupent le Wi‑Fi de gestion : `actif` est alors faux, `ssid` reste celui du réglage.
 - `reglages` (`EtatReglages`) : `{ "version": 7, "applique": true, "erreur": "" }`. Dit si les réglages de cette version sont appliqués au système (pare-feu, SSH, fuseau, NTP, Wi‑Fi). `reglages.ok` ne fait qu'accuser leur réception.
 
 `Bienvenue` : `{ "boitier_id": 4, "nom": "Relais-04", "heure": 1796227200 }`
@@ -214,9 +214,12 @@ Champs ajoutés au jalon 3, tous facultatifs : un hub du jalon 2 les ignore, un 
   "maj_agent": "auto",
   "fuseau": "Europe/Paris",
   "ntp": "pool.ntp.org",
-  "dns_secours": ["1.1.1.1", "9.9.9.9"]
+  "dns_secours": ["1.1.1.1", "9.9.9.9"],
+  "wifi_desactive": true
 }
 ```
+
+`wifi_desactive` est facultatif : absent ou faux, le Wi‑Fi de gestion est activé (un hub antérieur ne l'envoie pas). Le hub le calcule pour chaque boîtier : la surcharge du boîtier (`boitiers.wifi_gestion`) si elle existe, sinon le réglage global. Les réglages partent donc boîtier par boîtier, avec la même `version` pour tous ; changer la surcharge d'un boîtier passe aussi à la version suivante. Vrai, l'agent ne monte pas `relais-wifi`, la passe en `autoconnect no`, la descend sans la supprimer et éteint la radio si aucune autre connexion Wi‑Fi n'est active. Un boîtier non rattaché (révoqué) l'ignore et garde son Wi‑Fi d'installation.
 
 Le champ `pin_technicien` a disparu : chaque technicien a son PIN (message `techniciens`). Un agent ancien qui le lit le trouve vide.
 
