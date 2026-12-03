@@ -558,3 +558,174 @@ func TestEnvoiVersBoitier(t *testing.T) {
 		t.Errorf("état prêt absent :\n%s", b)
 	}
 }
+
+// --- Sources ---
+
+const configAcces = "hostname acces\n!\nend\n"
+
+const manifesteAcces = `nom: Switch d'accès
+fichier: switch-acces.cfg
+type: config
+compatibilite: [Catalyst 2960-X]
+notes: À adapter avant envoi.
+`
+
+// elementFichier déclare une source, active ou non, qui porte une
+// configuration, avec ses données chiffrées comme après une synchronisation.
+func elementFichier(t *testing.T, d *app.Deps, nom string, active bool) int64 {
+	t.Helper()
+	res, err := d.DB.Exec(`INSERT INTO sources (nom, type, url, active, revision) VALUES (?, 'archive', 'https://depot.example.test/c.tar.gz', ?, 'r1')`,
+		nom, active)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, _ := res.LastInsertId()
+	h512, h5 := sha512.Sum512([]byte(configAcces)), md5.Sum([]byte(configAcces))
+	res, err = d.DB.Exec(`INSERT INTO source_elements (source_id, type, chemin, nom, manifeste, taille, sha512, md5, revision)
+		VALUES (?, 'fichier', 'configs/cisco/ios/switch-acces/switch-acces.cfg', 'Switch d''accès', ?, ?, ?, ?, 'abc123')`,
+		source, manifesteAcces, len(configAcces), hex.EncodeToString(h512[:]), hex.EncodeToString(h5[:]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	donnees := filepath.Join("sources", strconv.FormatInt(source, 10), strconv.FormatInt(id, 10)+".rlv")
+	if err := os.MkdirAll(filepath.Join(d.Cfg.Donnees, filepath.Dir(donnees)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(d.Cfg.Donnees, donnees))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := d.Cles.Ecrivain(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	io.WriteString(w, configAcces)
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if _, err := d.DB.Exec(`UPDATE source_elements SET donnees = ? WHERE id = ?`, filepath.ToSlash(donnees), id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestBibliothequeAvecSources(t *testing.T) {
+	d, mux := hub(t)
+	dossier(t, d, nil, "Cisco")
+	element := elementFichier(t, d, "Atelier", true)
+
+	corps := servir(mux, httptest.NewRequest("GET", "/library", nil), technicien).Body.String()
+	cisco, atelier := strings.Index(corps, "Cisco"), strings.Index(corps, "Atelier")
+	if cisco < 0 || atelier < cisco || !strings.Contains(corps, "Sources") || !strings.Contains(corps, "cisco/ios") {
+		t.Fatalf("arbre des sources absent ou avant celui de l'utilisateur\n%s", corps)
+	}
+	var source int64
+	d.DB.QueryRow(`SELECT source_id FROM source_elements WHERE id = ?`, element).Scan(&source)
+	vue := "/library?source=" + strconv.FormatInt(source, 10) + "&path=cisco%2Fios"
+	if !strings.Contains(corps, `href="/library?source=`+strconv.FormatInt(source, 10)+`&amp;path=cisco%2fios"`) {
+		t.Errorf("lien du dossier de source absent\n%s", corps)
+	}
+	w := servir(mux, httptest.NewRequest("GET", vue, nil), technicien)
+	corps = w.Body.String()
+	if w.Code != 200 || !strings.Contains(corps, `href="/library/sources/`+strconv.FormatInt(element, 10)+`"`) || !strings.Contains(corps, "Switch d&#39;accès") {
+		t.Fatalf("dossier de source : %d\n%s", w.Code, corps)
+	}
+	if strings.Contains(corps, `action="/library/files"`) {
+		t.Error("envoi proposé dans une source")
+	}
+
+	page := "/library/sources/" + strconv.FormatInt(element, 10)
+	w = servir(mux, httptest.NewRequest("GET", page, nil), technicien)
+	corps = w.Body.String()
+	for _, m := range []string{"Switch d&#39;accès", "switch-acces.cfg", "Atelier", "Catalyst 2960-X", "À adapter avant envoi."} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("page de l'élément : %q absent", m)
+		}
+	}
+	if w.Code != 200 || strings.Contains(corps, page+"/copy") {
+		t.Errorf("page technicien : %d, copie proposée : %v", w.Code, strings.Contains(corps, page+"/copy"))
+	}
+	corps = servir(mux, httptest.NewRequest("GET", page, nil), admin).Body.String()
+	if !strings.Contains(corps, `action="`+page+`/copy"`) || !strings.Contains(corps, "Copier dans ma bibliothèque") || !strings.Contains(corps, ">Cisco</option>") {
+		t.Errorf("copie non proposée à l'admin\n%s", corps)
+	}
+}
+
+func TestCopieFichierDansDossier(t *testing.T) {
+	d, mux := hub(t)
+	cisco := dossier(t, d, nil, "Cisco")
+	element := elementFichier(t, d, "Atelier", true)
+	copie := "/library/sources/" + strconv.FormatInt(element, 10) + "/copy"
+
+	w := poster(mux, copie, url.Values{"dossier": {strconv.FormatInt(cisco, 10)}}, admin)
+	if w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), "/library/files/") {
+		t.Fatalf("copie : %d %q\n%s", w.Code, w.Header().Get("Location"), w.Body)
+	}
+	id, _ := strconv.ParseInt(strings.TrimPrefix(w.Header().Get("Location"), "/library/files/"), 10, 64)
+	var nom, typ, compat, notes, s512 string
+	var dossierID, elementID int64
+	if err := d.DB.QueryRow(`SELECT nom, dossier_id, type, compatibilite, notes, sha512, IFNULL(source_element_id, 0) FROM fichiers WHERE id = ?`, id).
+		Scan(&nom, &dossierID, &typ, &compat, &notes, &s512, &elementID); err != nil {
+		t.Fatal(err)
+	}
+	h := sha512.Sum512([]byte(configAcces))
+	if nom != "switch-acces.cfg" || dossierID != cisco || typ != "Configuration" || compat != "Catalyst 2960-X" ||
+		notes != "À adapter avant envoi." || s512 != hex.EncodeToString(h[:]) || elementID != element {
+		t.Errorf("copie : %q %d %q %q %q %d", nom, dossierID, typ, compat, notes, elementID)
+	}
+	w = servir(mux, httptest.NewRequest("GET", "/library/files/"+strconv.FormatInt(id, 10)+"/download", nil), technicien)
+	if w.Body.String() != configAcces {
+		t.Errorf("contenu copié : %q", w.Body.String())
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE acteur_id = ? AND action = 'library.audit.copied'`, admin.ID); n != 1 {
+		t.Errorf("journal : %d ligne(s)", n)
+	}
+
+	// Copier deux fois crée deux fichiers, sans écraser le premier.
+	if w := poster(mux, copie, url.Values{"dossier": {strconv.FormatInt(cisco, 10)}}, admin); w.Code != http.StatusSeeOther {
+		t.Fatalf("seconde copie : %d", w.Code)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers WHERE dossier_id = ? AND source_element_id = ?`, cisco, element); n != 2 {
+		t.Errorf("%d copies, 2 attendues", n)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers WHERE nom = 'switch-acces (2).cfg'`); n != 1 {
+		t.Error("seconde copie sans nom distinct")
+	}
+	if w := poster(mux, copie, url.Values{"dossier": {"999"}}, admin); w.Code != http.StatusNotFound {
+		t.Errorf("dossier inconnu : %d", w.Code)
+	}
+}
+
+func TestBibliothequeSourceDesactivee(t *testing.T) {
+	d, mux := hub(t)
+	cisco := dossier(t, d, nil, "Cisco")
+	element := elementFichier(t, d, "Ancien dépôt", false)
+	if corps := servir(mux, httptest.NewRequest("GET", "/library", nil), admin).Body.String(); strings.Contains(corps, "Ancien dépôt") {
+		t.Error("source désactivée affichée")
+	}
+	page := "/library/sources/" + strconv.FormatInt(element, 10)
+	if w := servir(mux, httptest.NewRequest("GET", page, nil), admin); w.Code != http.StatusNotFound {
+		t.Errorf("page d'un élément désactivé : %d", w.Code)
+	}
+	if w := poster(mux, page+"/copy", url.Values{"dossier": {strconv.FormatInt(cisco, 10)}}, admin); w.Code != http.StatusNotFound {
+		t.Errorf("copie d'un élément désactivé : %d", w.Code)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers`); n != 0 {
+		t.Errorf("%d fichiers copiés", n)
+	}
+}
+
+func TestCopieFichierTechnicien(t *testing.T) {
+	d, mux := hub(t)
+	cisco := dossier(t, d, nil, "Cisco")
+	element := elementFichier(t, d, "Atelier", true)
+	w := poster(mux, "/library/sources/"+strconv.FormatInt(element, 10)+"/copy", url.Values{"dossier": {strconv.FormatInt(cisco, 10)}}, technicien)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("copie par un technicien : %d, 403 attendu", w.Code)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers`); n != 0 {
+		t.Errorf("%d fichiers copiés", n)
+	}
+}

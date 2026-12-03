@@ -6,8 +6,24 @@
     {{- range $v.Arbre}}
     <li style="padding-left:{{.Retrait}}px{{if .Courant}};font-weight:600;color:var(--cable){{end}}"><a href="/library?folder={{.ID}}" style="color:inherit;text-decoration:none"{{if .Courant}} aria-current="page"{{end}}>{{if .Courant}}📂{{else}}📁{{end}} {{.Nom}}</a><span class="r">{{.Compte}}</span></li>
     {{- end}}
+    {{- with $v.Sources}}
+    <li style="padding-left:0;color:var(--muted)">{{t "library.sources.title"}}</li>
+    {{- range .}}
+    <li style="padding-left:{{.Retrait}}px{{if .Courant}};font-weight:600;color:var(--cable){{end}}"><a href="/library?source={{.SourceID}}{{with .Dossier}}&amp;path={{.}}{{end}}" style="color:inherit;text-decoration:none"{{if .Courant}} aria-current="page"{{end}}>{{.Nom}}</a><span class="r">{{.Compte}}</span></li>
+    {{- end}}
+    {{- end}}
   </ul>
   <div class="stack">
+    {{- with $v.Source}}
+    <div style="font-size:14px;color:var(--muted)">{{if .Dossier}}<a href="/library?source={{.ID}}" style="color:inherit">{{.Nom}}</a> › <b style="color:var(--ink)">{{.Dossier}}</b>{{else}}<b style="color:var(--ink)">{{.Nom}}</b>{{end}} <span class="badge">{{t "library.sources.read_only"}}</span></div>
+    <div class="tw"><table class="t">
+      <thead><tr><th>{{t "library.col.file"}}</th><th>{{t "library.field.type"}}</th><th>{{t "library.field.compatibility"}}</th><th>{{t "library.col.size"}}</th></tr></thead>
+      <tbody>
+      {{- range .Elements}}
+        <tr><td><a href="/library/sources/{{.ID}}">{{.Nom}}</a></td><td>{{.TypeLibelle langue}}</td><td>{{or .Compatibilite "—"}}</td><td class="num">{{taille .Taille}}</td></tr>
+      {{- end}}
+      </tbody></table></div>
+    {{- end}}
     {{- with $v.Courant}}
     <div style="font-size:14px;color:var(--muted)">{{range $i, $n := $v.Fil}}{{if $i}} › {{end}}{{if eq $n.ID $v.Courant.ID}}<b style="color:var(--ink)">{{$n.Nom}}</b>{{else}}<a href="/library?folder={{$n.ID}}" style="color:inherit">{{$n.Nom}}</a>{{end}}{{end}}</div>
     <div class="tw"><table class="t">
@@ -20,7 +36,7 @@
       {{- end}}
       </tbody></table></div>
     {{- end}}
-    {{- if $admin}}
+    {{- if and $admin (not $v.Source)}}
     <div class="card stack">
       <form class="row" method="post" action="/library/folders">
         {{with $v.Courant}}<input type="hidden" name="parent" value="{{.ID}}">{{end}}

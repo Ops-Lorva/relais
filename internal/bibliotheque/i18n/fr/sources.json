@@ -1,0 +1,6 @@
+{
+  "library.sources.title": "Sources",
+  "library.sources.read_only": "lecture seule",
+  "library.sources.copy": "Copier dans ma bibliothèque",
+  "library.audit.copied": "Copie le fichier"
+}

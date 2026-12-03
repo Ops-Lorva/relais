@@ -56,6 +56,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /library/files/{id}/move", auth.Admin(func(w http.ResponseWriter, r *http.Request) { deplacerFi(w, r, d) }))
 	mux.HandleFunc("GET /library/files/{id}/download", func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) })
 	mux.HandleFunc("POST /library/files/{id}/send", func(w http.ResponseWriter, r *http.Request) { envoyerVers(w, r, d) })
+	mux.HandleFunc("GET /library/sources/{id}", func(w http.ResponseWriter, r *http.Request) { pageElement(w, r, d) })
+	mux.HandleFunc("POST /library/sources/{id}/copy", auth.Admin(func(w http.ResponseWriter, r *http.Request) { copierElement(w, r, d) }))
 }
 
 // vueBibliotheque est la donnée de la page bibliotheque.
@@ -68,6 +70,8 @@ type vueBibliotheque struct {
 	Types    []choixType
 	Stockage Stockage
 	Disque   bool
+	Sources  []brancheSource // arbre des sources, en lecture seule
+	Source   *vueSource      // dossier de source ouvert
 }
 
 // vueFichier est la donnée de la page fichier.
@@ -142,6 +146,15 @@ func idChemin(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 func pageBibliotheque(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	if v := r.URL.Query().Get("source"); v != "" {
+		source, ok := parametre(v)
+		if !ok {
+			introuvable(w, r)
+			return
+		}
+		afficherSource(w, r, d, *source, r.URL.Query().Get("path"))
+		return
+	}
 	id, ok := parametre(r.URL.Query().Get("folder"))
 	if !ok {
 		introuvable(w, r)
@@ -165,6 +178,12 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 	}
 	v := vueBibliotheque{Arbre: liste, Types: choixTypes()}
 	v.Stockage, v.Disque = stockage(d)
+	elements, err := elementsFichiers(ctx, d)
+	if err != nil {
+		erreur(w, r, err)
+		return
+	}
+	v.Sources = arbreSources(elements, 0, "")
 	if courant != 0 {
 		v.Fil = fil(liste, courant)
 		if len(v.Fil) == 0 {
