@@ -98,6 +98,8 @@ La connexion arrive dans le menu : Réseau, Console, Fichiers, Capture, Scan, Hu
 
 Après une capture ou un scan, le résultat reste à l'écran, suivi du chemin du fichier gardé (`/var/lib/relais/captures/…` ou `/var/lib/relais/scans/…`, XML de nmap). On revient au menu en tapant `exit`, `q` ou `quitter` puis Entrée ; toute autre saisie, une touche isolée ou la molette de la souris ne font que rappeler la consigne. Un résultat plus haut que l'écran se parcourt en tapant `p` puis Entrée : flèches haut et bas ligne à ligne, Espace page suivante, `b` page précédente, `q` ramène à la consigne.
 
+Les autres écrans de plusieurs lignes (Fichiers, état du Hub) suivent la même règle : `exit` pour revenir, `p` pour parcourir. Un message d'une ligne (confirmation, erreur) se ferme par Entrée seulement.
+
 Le menu n'enferme jamais :
 
 - `q` quitte le menu et ferme la session ;

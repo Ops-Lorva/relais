@@ -307,12 +307,22 @@ func (m *menu) saisirValide(invite string, verifier func(string) bool) (string, 
 	}
 }
 
-// message affiche des lignes et attend une touche.
+// message affiche des lignes. Une seule : Entrée ramène au menu, et rien
+// d'autre (la molette envoie des flèches). Plusieurs : elles restent
+// jusqu'à « exit », comme le résultat d'un outil, avec la pagination.
 func (m *menu) message(titre string, lignes ...string) {
 	m.page(titre, lignes)
 	m.e.ligne("")
-	m.e.ligne(i18n.T(m.langue, "menu.press_key"))
-	m.l.touche()
+	if len(lignes) > 1 {
+		m.attendreSortie(titre, lignes)
+		return
+	}
+	m.e.ligne(i18n.T(m.langue, "menu.press_enter"))
+	for {
+		if t := m.l.touche(); t.Code == toucheEntree || t.Code == toucheFin {
+			return
+		}
+	}
 }
 
 // resultat affiche le succès ou l'erreur d'une action.

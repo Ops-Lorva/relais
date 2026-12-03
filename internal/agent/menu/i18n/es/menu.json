@@ -4,7 +4,6 @@
   "menu.quit": "Salir",
   "menu.back": "Volver",
   "menu.none": "ninguno",
-  "menu.press_key": "Pulse una tecla para continuar.",
   "menu.error": "Error: {0}",
   "menu.invalid": "Valor no válido, vuelva a intentarlo.",
   "menu.unavailable": "Servicio del equipo inaccesible ({0}): se abre el shell.",
@@ -81,5 +80,6 @@
   "menu.tool.exit": "Escriba exit y Entrar para volver al menú",
   "menu.tool.exit_pager": "Escriba exit y Entrar para volver al menú, p y Entrar para recorrer el resultado",
   "menu.pager": "Líneas {0} a {1} de {2} · ↑ ↓ Espacio b: desplazar · q: cerrar",
-  "menu.scan.done": "Escaneo guardado: {0}"
+  "menu.scan.done": "Escaneo guardado: {0}",
+  "menu.press_enter": "Pulse Entrar para continuar."
 }

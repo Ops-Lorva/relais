@@ -40,8 +40,8 @@ func TestActiverEtConfirmer(t *testing.T) {
 	f := faux()
 	f.ListeProfils = agentproto.Profils{Liste: []agentproto.Profil{{Nom: "atelier"}, {Nom: "client"}}}
 	f.EtatProfil = agentproto.ProfilEtat{Nom: "atelier", Etat: "actif"}
-	// Réseau, Activer, deuxième profil, une touche, Confirmer, une touche.
-	essai(t, f, "112 2 qq")
+	// Réseau, Activer, deuxième profil, Entrée, Confirmer, Entrée.
+	essai(t, f, "112\r2\rqq")
 	if _, e := f.Profils(); e.Nom != "client" || e.Etat != "actif" {
 		t.Fatalf("%+v", e)
 	}
@@ -51,7 +51,7 @@ func TestProfilParListes(t *testing.T) {
 	f := faux()
 	// Réseau, Nouveau profil : nom, interface (liste), mode (liste),
 	// adresse invalide puis valide, passerelle, DNS.
-	essai(t, f, "13chantier\r1"+"2"+"192.0.2.300/24\r192.0.2.10/24\r192.0.2.1\r192.0.2.53 198.51.100.53\r qq")
+	essai(t, f, "13chantier\r1"+"2"+"192.0.2.300/24\r192.0.2.10/24\r192.0.2.1\r192.0.2.53 198.51.100.53\r\rqq")
 	p, _ := f.Profils()
 	if len(p.Liste) != 1 {
 		t.Fatalf("%+v", p)
@@ -68,7 +68,7 @@ func TestProfilParListes(t *testing.T) {
 
 	// DHCP : ni adresse ni passerelle demandées.
 	f = faux()
-	essai(t, f, "13bureau\r21 qq")
+	essai(t, f, "13bureau\r21\rqq")
 	p, _ = f.Profils()
 	if len(p.Liste) != 1 || !reflect.DeepEqual(p.Liste[0].Interfaces[0], agentproto.InterfaceProfil{Nom: "wlan0", Mode: "dhcp"}) || p.Liste[0].Passerelle != nil {
 		t.Fatalf("%+v", p)

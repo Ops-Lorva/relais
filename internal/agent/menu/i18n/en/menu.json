@@ -4,7 +4,6 @@
   "menu.quit": "Quit",
   "menu.back": "Back",
   "menu.none": "none",
-  "menu.press_key": "Press any key to continue.",
   "menu.error": "Error: {0}",
   "menu.invalid": "Invalid value, try again.",
   "menu.unavailable": "Device service unreachable ({0}): opening the shell.",
@@ -81,5 +80,6 @@
   "menu.tool.exit": "Type exit then Enter to return to the menu",
   "menu.tool.exit_pager": "Type exit then Enter to return to the menu, p then Enter to browse the result",
   "menu.pager": "Lines {0} to {1} of {2} · ↑ ↓ Space b: scroll · q: close",
-  "menu.scan.done": "Scan saved: {0}"
+  "menu.scan.done": "Scan saved: {0}",
+  "menu.press_enter": "Press Enter to continue."
 }

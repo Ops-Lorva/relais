@@ -4,7 +4,6 @@
   "menu.quit": "Quitter",
   "menu.back": "Retour",
   "menu.none": "aucun",
-  "menu.press_key": "Appuyez sur une touche pour continuer.",
   "menu.error": "Erreur : {0}",
   "menu.invalid": "Valeur invalide, recommencez.",
   "menu.unavailable": "Service du boîtier injoignable ({0}) : ouverture du shell.",
@@ -81,5 +80,6 @@
   "menu.tool.exit": "Tapez exit puis Entrée pour revenir au menu",
   "menu.tool.exit_pager": "Tapez exit puis Entrée pour revenir au menu, p puis Entrée pour parcourir le résultat",
   "menu.pager": "Lignes {0} à {1} sur {2} · ↑ ↓ Espace b : défiler · q : fermer",
-  "menu.scan.done": "Scan enregistré : {0}"
+  "menu.scan.done": "Scan enregistré : {0}",
+  "menu.press_enter": "Entrée pour continuer."
 }

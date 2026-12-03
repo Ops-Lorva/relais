@@ -237,7 +237,7 @@ func TestCaptureSuivieEtArretee(t *testing.T) {
 		}
 	}
 	// Erreur du boîtier (cible refusée) : affichée, retour au menu.
-	ecran, _ = essai(t, f, "51; rm -rf /\r q")
+	ecran, _ = essai(t, f, "51; rm -rf /\r\rq")
 	if !strings.Contains(ecran, "Erreur : "+errHorsReseau.Error()) {
 		t.Fatalf("%s", ecran)
 	}
@@ -384,5 +384,67 @@ func TestScanSansDoublon(t *testing.T) {
 		if !strings.Contains(ecran, s) {
 			t.Errorf("%q absent :\n%s", s, ecran)
 		}
+	}
+}
+
+// TestMessageCourtEntree : un message d'une ligne ne se ferme que par
+// Entrée ; une touche quelconque, les flèches (molette) ou Échap ne
+// ramènent pas au menu.
+func TestMessageCourtEntree(t *testing.T) {
+	f := faux() // sans outils : Capture répond par un message d'erreur
+	ecran, _ := essai(t, f, "4 x\x1b[A\x1b[Bq\rq")
+	consigne := "Entrée pour continuer"
+	i := strings.Index(ecran, consigne)
+	if i < 0 {
+		t.Fatalf("consigne absente :\n%s", ecran)
+	}
+	// Une seule page redessinée ensuite : le menu, après Entrée ; les
+	// autres touches n'ont rien fait.
+	if n := strings.Count(ecran[i:], ansiEffacer+ansiInverse); n != 1 {
+		t.Fatalf("%d pages après le message, 1 attendue :\n%q", n, ecran[i:])
+	}
+}
+
+// TestFichiersAttendExit : la liste des fichiers reste affichée jusqu'à
+// exit ; longue, elle se parcourt par p.
+func TestFichiersAttendExit(t *testing.T) {
+	f := faux()
+	f.Contenus = map[string]map[string][]byte{"echange": {}}
+	for i := range 30 {
+		f.Contenus["echange"][fmt.Sprintf("config-%02d.txt", i)] = []byte("x")
+	}
+	ecran, _ := essai(t, f, "3 \x1b[A\rp\r qexit\rq")
+	debut := strings.Index(ecran, "config-00.txt")
+	if debut < 0 {
+		t.Fatalf("liste absente :\n%s", ecran)
+	}
+	apres := ecran[debut:]
+	consigne := "Tapez exit puis Entrée pour revenir au menu, p puis Entrée pour parcourir le résultat"
+	if n := strings.Count(apres, "\r\n"+ansiLigne+consigne); n < 2 {
+		t.Errorf("consigne rappelée %d fois :\n%q", n, apres)
+	}
+	premiere := strings.Index(apres, consigne)
+	p := strings.Index(apres, "Lignes ")
+	if premiere < 0 || p < premiere {
+		t.Fatalf("consigne ou pagination absente :\n%q", apres)
+	}
+	// Entre la consigne et la pagination, seule la page de la pagination
+	// efface l'écran : la touche et la flèche n'ont rien fait.
+	if n := strings.Count(apres[premiere:p], ansiEffacer); n != 1 {
+		t.Errorf("%d effacements avant la pagination, 1 attendu :\n%q", n, apres[premiere:p])
+	}
+	if !strings.Contains(apres[p:], consigne) {
+		t.Errorf("consigne absente après la pagination :\n%q", apres[p:])
+	}
+}
+
+// TestHubAttendExit : l'état du hub (plusieurs lignes) suit la même règle.
+func TestHubAttendExit(t *testing.T) {
+	f := faux()
+	f.EtatHub = local.EtatHub{Provisionne: true, URL: "https://hub.example.test"}
+	ecran, _ := essai(t, f, "6 \rexit\rq")
+	i := strings.Index(ecran, "hub.example.test")
+	if i < 0 || strings.Count(ecran[i:], "Tapez exit puis Entrée pour revenir au menu") < 2 {
+		t.Fatalf("écran :\n%q", ecran)
 	}
 }
