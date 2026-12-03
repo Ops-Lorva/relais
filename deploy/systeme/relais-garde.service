@@ -1,0 +1,22 @@
+[Unit]
+Description=Garde du Wi‑Fi de gestion Relais (aucun transfert depuis ou vers wlan0)
+# Règles fixes, chargées avant NetworkManager et son point d'accès partagé,
+# sans dépendre de l'aide système ni des réglages du hub. Après
+# nftables.service, dont la configuration commence par flush ruleset ; et
+# rechargées avec lui.
+DefaultDependencies=no
+Wants=network-pre.target
+After=nftables.service
+Before=network-pre.target NetworkManager.service shutdown.target
+Conflicts=shutdown.target
+PartOf=nftables.service
+ReloadPropagatedFrom=nftables.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /usr/lib/relais/garde.nft
+ExecReload=/usr/sbin/nft -f /usr/lib/relais/garde.nft
+
+[Install]
+WantedBy=sysinit.target

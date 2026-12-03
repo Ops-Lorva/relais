@@ -5,7 +5,7 @@ set -e
 
 ETAT=/var/lib/relais
 ECHANGE=/srv/relais/echange
-UNITES="relais-agent.service relais-systeme.path"
+UNITES="relais-garde.service relais-agent.service relais-systeme.path"
 
 # avant_paquet <chemin> : renomme un fichier de l'installation manuelle en
 # <chemin>.avant-paquet (suffixé de l'heure si ce nom est déjà pris).
@@ -93,6 +93,9 @@ unites() {
 	if a_systemd; then
 		systemctl --system daemon-reload >/dev/null || true
 		udevadm control --reload-rules >/dev/null 2>&1 || true
+		# La garde du Wi‑Fi de gestion (rechargée : garde.nft a pu changer)
+		# avant l'agent et son point d'accès.
+		deb-systemd-invoke restart relais-garde.service >/dev/null || true
 		# Non appairé, l'agent démarre aussi : page web, menu, Wi‑Fi de gestion.
 		deb-systemd-invoke restart relais-agent.service >/dev/null || true
 		deb-systemd-invoke start relais-systeme.path >/dev/null || true

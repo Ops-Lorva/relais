@@ -1,7 +1,8 @@
 [Unit]
 Description=Agent Relais du boîtier
-Wants=network-online.target
-After=network-online.target
+# relais-garde : aucun transfert depuis ou vers le Wi‑Fi de gestion.
+Wants=network-online.target relais-garde.service
+After=network-online.target relais-garde.service
 # Pas de ConditionPathExists sur agent.json : non appairé, l'agent sert la
 # page web locale, le menu et le Wi‑Fi de gestion, et attend l'appairage.
 

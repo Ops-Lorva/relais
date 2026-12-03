@@ -15,11 +15,15 @@
 #   - paquet téléchargé depuis une Release (somme vérifiée, tags hub-* ignorés) ;
 #   - dépôt APT signé par une clé de test, servi en local : signature acceptée,
 #     empreinte fausse ou dépôt altéré refusés ;
+#   - garde du Wi‑Fi de gestion (table inet relais-garde) : chargée seule,
+#     avant NetworkManager, elle jette tout transfert depuis ou vers wlan0 ;
 #   - désinstallation et purge qui gardent /var/lib/relais.
 #
 #   make agent && deploy/tests/install-conteneur.sh
 #
-# Demande docker et l'accès au miroir Debian. RELAIS_TEST_LINTIAN=0 saute
+# Demande docker et l'accès au miroir Debian. Le conteneur reçoit
+# CAP_NET_ADMIN pour charger les règles nftables dans son propre espace
+# réseau. RELAIS_TEST_LINTIAN=0 saute
 # lintian (long à installer).
 set -euo pipefail
 
@@ -38,7 +42,7 @@ if [[ "${1:-}" != --dans-conteneur ]]; then
 		docker run --rm -v "$racine:/mnt:ro" -w /mnt koalaman/shellcheck:stable "${scripts[@]}"
 	fi
 	echo "ok    shellcheck"
-	exec docker run --rm -e RELAIS_TEST_LINTIAN -v "$racine:/src:ro" debian:trixie \
+	exec docker run --rm --cap-add NET_ADMIN -e RELAIS_TEST_LINTIAN -v "$racine:/src:ro" debian:trixie \
 		bash /src/deploy/tests/install-conteneur.sh --dans-conteneur
 fi
 
@@ -75,7 +79,7 @@ instantane() {
 }
 
 echo "      préparation du conteneur (apt-get)…"
-outils=(ca-certificates curl gpg gpg-agent apt-utils python3)
+outils=(ca-certificates curl gpg gpg-agent apt-utils python3 nftables)
 [[ "${RELAIS_TEST_LINTIAN:-1}" == 0 ]] || outils+=(lintian)
 DEBIAN_FRONTEND=noninteractive apt-get update -q >/dev/null
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "${outils[@]}" >/dev/null
@@ -109,6 +113,7 @@ grep -q '^ Version: 0.9.0$' /tmp/info || ko "version du paquet"
 dpkg-deb --contents "$deb" >/tmp/contenu
 for f in ./usr/bin/relais-agent ./usr/lib/systemd/system/relais-agent.service \
 	./usr/lib/systemd/system/relais-systeme.service ./usr/lib/systemd/system/relais-systeme.path \
+	./usr/lib/systemd/system/relais-garde.service ./usr/lib/relais/garde.nft \
 	./usr/share/polkit-1/rules.d/50-relais.rules ./usr/lib/udev/rules.d/70-relais-console.rules \
 	./etc/ssh/sshd_config.d/50-relais.conf ./etc/sudoers.d/relais \
 	./etc/apt/apt.conf.d/52relais-unattended ./usr/lib/modules-load.d/relais.conf \
@@ -131,6 +136,29 @@ for action in settings.modify.system network-control enable-disable-wifi wifi.sh
 		ko "polkit : $action non accordée à relais"
 done
 ok "paquet amd64 : dépendances, contenu, droits"
+
+# Garde du Wi‑Fi de gestion : NetworkManager (point d'accès partagé) met
+# ip_forward à 1 et accepte le transfert dans nm-shared-wlan0. Une table à
+# part, chargée avant lui sans l'aide système, le refuse toujours.
+garde=/tmp/deplie/usr/lib/systemd/system/relais-garde.service
+grep -q '^ExecStart=/usr/sbin/nft -f /usr/lib/relais/garde.nft$' "$garde" || ko "garde : ExecStart"
+grep -q '^Before=.*NetworkManager.service' "$garde" || ko "garde : pas avant NetworkManager"
+grep -q '^After=.*nftables.service' "$garde" || ko "garde : pas après nftables (flush ruleset)"
+grep -q '^PartOf=nftables.service' "$garde" || ko "garde : non rechargée avec nftables"
+grep -q '^Wants=.*relais-garde.service' /tmp/deplie/usr/lib/systemd/system/relais-agent.service ||
+	ko "relais-agent ne tire pas la garde"
+grep -q '^After=.*relais-garde.service' /tmp/deplie/usr/lib/systemd/system/relais-agent.service ||
+	ko "relais-agent pas après la garde"
+grep -q 'relais-garde' /src/internal/agent/systeme/parefeu.go && ko "l'aide système touche à la garde"
+nft -c -f /tmp/deplie/usr/lib/relais/garde.nft || ko "garde.nft refusé par nft -c"
+nft -f /tmp/deplie/usr/lib/relais/garde.nft || ko "garde.nft non chargé"
+nft -f /tmp/deplie/usr/lib/relais/garde.nft || ko "garde.nft non rechargeable"
+nft list table inet relais-garde >/tmp/garde
+grep -q 'hook forward' /tmp/garde || ko "garde : pas de chaîne forward"
+grep -q 'iifname "wlan0" drop' /tmp/garde || ko "garde : transfert depuis wlan0 non jeté"
+grep -q 'oifname "wlan0" drop' /tmp/garde || ko "garde : transfert vers wlan0 non jeté"
+[[ "$(nft list tables | grep -c relais-garde)" == 1 ]] || ko "garde chargée deux fois"
+ok "garde du Wi‑Fi de gestion : chargée seule, avant NetworkManager"
 
 if [[ "${RELAIS_TEST_LINTIAN:-1}" != 0 ]]; then
 	lintian --fail-on error --tag-display-limit 0 "$deb" >/tmp/sortie 2>&1 || ko "lintian : erreurs"
@@ -171,6 +199,7 @@ lien=/etc/systemd/system/multi-user.target.wants/relais-agent.service
 [[ "$(readlink "$lien")" == /usr/lib/systemd/system/relais-agent.service ]] ||
 	ko "relais-agent non activé sur l'unité du paquet : $(readlink "$lien")"
 [[ -e /etc/systemd/system/multi-user.target.wants/relais-systeme.path ]] || ko "relais-systeme.path non activé"
+[[ -e /etc/systemd/system/sysinit.target.wants/relais-garde.service ]] || ko "relais-garde.service non activé"
 grep -q '"jeton": "x"' /var/lib/relais/agent.json || ko "agent.json modifié"
 [[ "$(cat /var/lib/relais/temoin)" == garde ]] || ko "état /var/lib/relais touché"
 [[ "$(droits /var/lib/relais)" == "relais:relais 700" ]] || ko "droits de /var/lib/relais : $(droits /var/lib/relais)"

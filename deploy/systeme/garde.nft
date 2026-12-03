@@ -1,0 +1,14 @@
+# Relais : garde du Wi‑Fi de gestion, chargée par relais-garde.service
+# avant NetworkManager, sans l'aide système. Le point d'accès partagé de
+# NetworkManager met ip_forward à 1 et accepte le transfert dans sa table
+# nm-shared-wlan0 ; un drop ici l'emporte, quoi qu'acceptent les autres
+# tables. Le Wi‑Fi de gestion ne route jamais vers le réseau du client.
+table inet relais-garde
+delete table inet relais-garde
+table inet relais-garde {
+	chain forward {
+		type filter hook forward priority filter - 10; policy accept;
+		iifname "wlan0" drop
+		oifname "wlan0" drop
+	}
+}
