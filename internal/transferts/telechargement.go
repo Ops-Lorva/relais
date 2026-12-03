@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -14,7 +15,9 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
+	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
 // Handler sert GET /agent/v1/files/{id} aux boîtiers, authentifiés par
@@ -30,13 +33,29 @@ func Handler(d *app.Deps) http.Handler {
 			return
 		}
 		var boitierID int64
-		err := d.DB.QueryRowContext(ctx, `SELECT id FROM boitiers WHERE jeton_hash = ? AND revoque_le IS NULL`, store.HashJeton(jeton)).Scan(&boitierID)
+		var nom, ip, cible string
+		err := d.DB.QueryRowContext(ctx, `SELECT id, nom, IFNULL(ip_tunnel, ''), IFNULL(ip_tunnel_cible, '') FROM boitiers WHERE jeton_hash = ? AND revoque_le IS NULL`,
+			store.HashJeton(jeton)).Scan(&boitierID, &nom, &ip, &cible)
 		if errors.Is(err, sql.ErrNoRows) {
 			refuserJeton(w)
 			return
 		}
 		if err != nil {
 			erreurInterne(w, err)
+			return
+		}
+		// Même règle que la connexion des agents : par le tunnel, RemoteAddr
+		// est l'adresse de tunnel du pair, qui doit être celle du boîtier du
+		// jeton.
+		var adresse netip.Addr
+		if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
+			adresse = ap.Addr().Unmap()
+		}
+		if tunnel.ViaTunnel(ctx) && (!adresse.IsValid() || (adresse.String() != ip && adresse.String() != cible)) {
+			if err := journal.Ecrire(ctx, d.DB, nil, nom, &boitierID, "gateway.audit.tunnel_source_refused", adresse.String()); err != nil {
+				log.Printf("transferts: journal : %v", err)
+			}
+			refuserJeton(w)
 			return
 		}
 		fichierID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)

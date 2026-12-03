@@ -21,6 +21,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/store"
 	"github.com/Ops-Lorva/relais/internal/transferts"
+	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
 var (
@@ -369,5 +370,42 @@ func TestPretEtErreur(t *testing.T) {
 	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'transfers.audit.ready'`).Scan(&n)
 	if n != 1 {
 		t.Errorf("%d lignes de journal « prêt »", n)
+	}
+}
+
+// TestSourceTunnelUsurpee : par le tunnel, un jeton valide venu d'une
+// autre adresse que celle du boîtier est refusé et journalisé ; depuis son
+// adresse de tunnel, ou par l'URL publique, il est servi.
+func TestSourceTunnelUsurpee(t *testing.T) {
+	d, _, h := banc(t)
+	if _, err := d.DB.Exec(`UPDATE boitiers SET ip_tunnel = '10.77.0.4' WHERE id = 4`); err != nil {
+		t.Fatal(err)
+	}
+	id := fichier(t, d, "c9200.bin", bytes.NewReader(aleatoire(t, 100)))
+	preparer(t, d, bruno, 4, id)
+	demander := func(source string, viaTunnel bool) int {
+		r := httptest.NewRequest("GET", "/agent/v1/files/"+strconv.FormatInt(id, 10), nil)
+		r.Header.Set("Authorization", "Bearer "+jeton04)
+		r.RemoteAddr = source
+		if viaTunnel {
+			r = r.WithContext(tunnel.AvecViaTunnel(r.Context()))
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if c := demander("10.77.0.9:40000", true); c != http.StatusUnauthorized {
+		t.Errorf("source usurpée : %d", c)
+	}
+	var n int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'gateway.audit.tunnel_source_refused' AND boitier_id = 4`).Scan(&n)
+	if n != 1 {
+		t.Errorf("%d refus au journal", n)
+	}
+	if c := demander("10.77.0.4:40000", true); c != http.StatusOK {
+		t.Errorf("source du boîtier : %d", c)
+	}
+	if c := demander("203.0.113.7:40000", false); c != http.StatusOK {
+		t.Errorf("URL publique : %d", c)
 	}
 }
