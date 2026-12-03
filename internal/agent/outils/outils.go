@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agent"
 	"github.com/Ops-Lorva/relais/internal/agent/systeme"
 )
 
@@ -77,8 +78,14 @@ func invalide(format string, args ...any) error {
 	return fmt.Errorf("%w : %s", ErrInvalide, fmt.Sprintf(format, args...))
 }
 
-// Interfaces jamais proposées : la boucle locale et le tunnel vers le hub.
-var interfacesExclues = map[string]bool{"lo": true, "relais0": true}
+// interfaceExclue dit si nom n'est jamais proposée : la boucle locale et
+// les tunnels (relais0 vers le hub, wg* d'administration, tun*, tap*).
+func interfaceExclue(nom string) bool { return nom == "lo" || agent.InterfaceTunnel(nom) }
+
+// scannable dit si les réseaux de nom peuvent être scannés : ni interface
+// exclue, ni Wi‑Fi de gestion (postes des techniciens, pas le réseau
+// client).
+func scannable(nom string) bool { return !interfaceExclue(nom) && !agent.InterfaceGestion(nom) }
 
 // gardees : nombre de résultats gardés en mémoire.
 const gardees = 50

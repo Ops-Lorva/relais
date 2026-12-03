@@ -172,10 +172,26 @@ func TestReseauxDuNoyau(t *testing.T) {
 		"eth0\t00000000\t010200C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n" +
 		"eth0\t000200C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n" +
 		"eth0\t007000CB\t010200C0\t0003\t0\t0\t100\t00FCFFFF\t0\t0\t0\n" +
-		"relais0\t0000000A\t00000000\t0001\t0\t0\t0\t000000FF\t0\t0\t0\n"
+		"relais0\t0000000A\t00000000\t0001\t0\t0\t0\t000000FF\t0\t0\t0\n" +
+		"wg0\t0000640A\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n" +
+		"tun0\t0000650A\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n" +
+		"wlan0\t00002A0A\t00000000\t0001\t0\t0\t600\t00FFFFFF\t0\t0\t0\n"
 	got := routesNoyau(strings.NewReader(route))
 	if !reflect.DeepEqual(got, prefixes("192.0.2.0/24", "203.0.112.0/22")) {
 		t.Fatalf("%v", got)
+	}
+}
+
+// TestReseauxScannables : ni la boucle locale, ni un tunnel (relais0, wg*,
+// tun*, tap*), ni le Wi‑Fi de gestion ne sont des réseaux à scanner.
+func TestReseauxScannables(t *testing.T) {
+	for nom, veut := range map[string]bool{
+		"eth0": true, "eth0.20": true, "eth1": true,
+		"lo": false, "relais0": false, "wg0": false, "wg-admin": false, "tun0": false, "tap1": false, "wlan0": false,
+	} {
+		if got := scannable(nom); got != veut {
+			t.Errorf("scannable(%q) = %v", nom, got)
+		}
 	}
 }
 

@@ -40,11 +40,9 @@ var (
 	periodeAppairage = 5 * time.Second
 )
 
-// Interfaces du boîtier vues par la page web locale.
-const (
-	interfaceWifi   = "wlan0"
-	interfaceTunnel = agent.NomInterface
-)
+// interfaceWifi porte le Wi‑Fi de gestion, servi à part par la page web
+// locale.
+const interfaceWifi = nm.InterfaceWifi
 
 // boitier assemble les composants du boîtier, appairé ou non.
 type boitier struct {
@@ -362,7 +360,7 @@ func signaler(c chan struct{}) {
 }
 
 // adressesDe rend les adresses de l'interface nom (dedans) ou de toutes
-// les autres hors boucle locale et tunnel (pas dedans), lues à chaque
+// les autres hors boucle locale et tunnels (pas dedans), lues à chaque
 // appel.
 func adressesDe(nom string, dedans bool) func() []netip.Addr {
 	return func() []netip.Addr {
@@ -370,19 +368,25 @@ func adressesDe(nom string, dedans bool) func() []netip.Addr {
 		if err != nil {
 			return nil
 		}
-		var l []netip.Addr
-		for _, i := range ifs {
-			if (i.Nom == nom) != dedans || i.Nom == interfaceTunnel || i.Flags&net.FlagLoopback != 0 {
-				continue
-			}
-			for _, a := range i.Adresses {
-				if p, err := netip.ParsePrefix(a.String()); err == nil {
-					l = append(l, p.Addr())
-				}
+		return filtrerAdresses(ifs, nom, dedans)
+	}
+}
+
+// filtrerAdresses rend les adresses de nom (dedans) ou des autres
+// interfaces, jamais celles de la boucle locale ni d'un tunnel.
+func filtrerAdresses(ifs []agent.Interface, nom string, dedans bool) []netip.Addr {
+	var l []netip.Addr
+	for _, i := range ifs {
+		if (i.Nom == nom) != dedans || agent.InterfaceTunnel(i.Nom) || i.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		for _, a := range i.Adresses {
+			if p, err := netip.ParsePrefix(a.String()); err == nil {
+				l = append(l, p.Addr())
 			}
 		}
-		return l
 	}
+	return l
 }
 
 // urlFichiers rend l'URL /agent/v1 par laquelle joindre le hub en HTTP

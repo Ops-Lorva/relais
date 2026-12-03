@@ -135,9 +135,9 @@ func nomLibre(dossier, base, ext string) (string, error) {
 }
 
 // verifierInterface n'accepte qu'une interface du système, hors lo et
-// relais0.
+// tunnels.
 func (o *lanceur) verifierInterface(nom string) error {
-	if interfacesExclues[nom] {
+	if interfaceExclue(nom) {
 		return invalide("interface %q", nom)
 	}
 	l, err := o.interfaces()
@@ -157,7 +157,7 @@ func Interfaces() []string {
 	l, _ := interfacesSysteme()
 	var r []string
 	for _, i := range l {
-		if !interfacesExclues[i] {
+		if !interfaceExclue(i) {
 			r = append(r, i)
 		}
 	}

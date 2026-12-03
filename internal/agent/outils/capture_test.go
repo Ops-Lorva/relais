@@ -62,6 +62,8 @@ func TestCaptureLimites(t *testing.T) {
 		{Interface: "eth0", Duree: -time.Second},
 		{Interface: "lo", Duree: time.Minute},
 		{Interface: "relais0", Duree: time.Minute},
+		{Interface: "wg0", Duree: time.Minute},
+		{Interface: "tun0", Duree: time.Minute},
 		{Interface: "eth9", Duree: time.Minute},
 		{Interface: "-w/etc/x", Duree: time.Minute},
 	}

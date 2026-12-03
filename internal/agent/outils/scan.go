@@ -168,7 +168,7 @@ func reseauxSysteme() ([]netip.Prefix, error) {
 	}
 	var r []netip.Prefix
 	for _, i := range l {
-		if interfacesExclues[i.Name] {
+		if !scannable(i.Name) {
 			continue
 		}
 		adresses, err := i.Addrs()
@@ -190,15 +190,15 @@ func reseauxSysteme() ([]netip.Prefix, error) {
 	return r, nil
 }
 
-// routesNoyau lit /proc/net/route : réseaux routés, hors route par défaut
-// et hors tunnel.
+// routesNoyau lit /proc/net/route : réseaux routés, hors route par défaut,
+// tunnels et Wi‑Fi de gestion.
 func routesNoyau(r io.Reader) []netip.Prefix {
 	var l []netip.Prefix
 	s := bufio.NewScanner(r)
 	s.Scan() // en-tête
 	for s.Scan() {
 		c := strings.Fields(s.Text())
-		if len(c) < 8 || interfacesExclues[c[0]] {
+		if len(c) < 8 || !scannable(c[0]) {
 			continue
 		}
 		dest, err1 := hex.DecodeString(c[1])
