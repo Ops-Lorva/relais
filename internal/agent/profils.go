@@ -104,7 +104,8 @@ func (p *Profils) Demarrer(ctx context.Context) {
 	}
 }
 
-// Gerer traite profils, profil.activer et profil.confirmer.
+// Gerer traite profils, profil.activer et profil.confirmer. Un profil
+// activé à confirmer par le hub rend agentclient.ErrReconnecter.
 func (p *Profils) Gerer(m agentproto.Message) error {
 	switch m.Type {
 	case agentproto.TProfils:
@@ -130,7 +131,17 @@ func (p *Profils) Gerer(m agentproto.Message) error {
 		if a.Confirmation != "hub" && a.Confirmation != "locale" {
 			return fmt.Errorf("confirmation %q", a.Confirmation)
 		}
-		return p.faire(func() error { return p.activer(p.contexte(), a.Nom, a.Confirmation, a.Demande) })
+		return p.faire(func() error {
+			if err := p.activer(p.contexte(), a.Nom, a.Confirmation, a.Demande); err != nil {
+				return err
+			}
+			// Le WebSocket peut survivre au changement de profil : la
+			// confirmation par le hub vient de la reconnexion demandée ici.
+			if a.Confirmation == "hub" && p.essai.enCours() {
+				return agentclient.ErrReconnecter
+			}
+			return nil
+		})
 	case agentproto.TProfilConfirmer:
 		var c agentproto.ProfilConfirmer
 		if err := m.Lire(&c); err != nil {

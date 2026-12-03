@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent/nm"
+	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
@@ -349,7 +350,7 @@ func TestConfirmationParLeTunnel(t *testing.T) {
 	b.p.SurConnecte()
 	b.h.avancer(time.Second)
 	activer, _ := agentproto.Nouveau(agentproto.TProfilActiver, agentproto.ProfilActiver{Nom: "site", Confirmation: "hub", Demande: b.h.maintenant().Unix()})
-	if err := b.p.Gerer(activer); err != nil {
+	if err := b.p.Gerer(activer); !errors.Is(err, agentclient.ErrReconnecter) {
 		t.Fatal(err)
 	}
 	b.h.avancer(10 * time.Second)
@@ -366,7 +367,7 @@ func TestConfirmationParLeTunnel(t *testing.T) {
 	// Une connexion ouverte après l'activation confirme.
 	b.h.avancer(time.Second)
 	activer, _ = agentproto.Nouveau(agentproto.TProfilActiver, agentproto.ProfilActiver{Nom: "site", Confirmation: "hub", Demande: b.h.maintenant().Unix()})
-	if err := b.p.Gerer(activer); err != nil {
+	if err := b.p.Gerer(activer); !errors.Is(err, agentclient.ErrReconnecter) {
 		t.Fatal(err)
 	}
 	b.h.avancer(20 * time.Second)
@@ -394,6 +395,40 @@ func TestConnexionDeLaMemeSecondeNeConfirmePas(t *testing.T) {
 	b.p.SurConnecte()
 	b.verifier()
 	if e := b.etat(); e.Nom != "site" || e.Etat != "actif" {
+		t.Fatalf("%+v", e)
+	}
+}
+
+// TestActivationParLeHubReconnecte : le WebSocket peut survivre au
+// changement de profil ; après une activation à confirmer par le hub,
+// le client se reconnecte et c'est cette reconnexion qui confirme.
+func TestActivationParLeHubReconnecte(t *testing.T) {
+	b := bancActif(t)
+	b.nm.joignables["198.51.100.1"] = true
+	b.p.SurConnecte()
+	activer, _ := agentproto.Nouveau(agentproto.TProfilActiver, agentproto.ProfilActiver{Nom: "site", Confirmation: "hub", Demande: 1})
+	if err := b.p.Gerer(activer); !errors.Is(err, agentclient.ErrReconnecter) {
+		t.Fatalf("reconnexion non demandée : %v", err)
+	}
+	b.p.SurConnecte() // la reconnexion
+	b.verifier()
+	if e := b.etat(); e.Nom != "site" || e.Etat != "actif" {
+		t.Fatalf("%+v", e)
+	}
+	// Confirmation locale : le hub n'y est pour rien, pas de reconnexion.
+	activer, _ = agentproto.Nouveau(agentproto.TProfilActiver, agentproto.ProfilActiver{Nom: "bureau", Confirmation: "locale", Demande: 2})
+	if err := b.p.Gerer(activer); err != nil {
+		t.Fatal(err)
+	}
+	b.h.avancer(DelaiRetour)
+	b.verifier()
+	// Activation impossible : retour immédiat, pas de reconnexion.
+	b.nm.echecPoser = errors.New("nmcli en panne")
+	activer, _ = agentproto.Nouveau(agentproto.TProfilActiver, agentproto.ProfilActiver{Nom: "bureau", Confirmation: "hub", Demande: 3})
+	if err := b.p.Gerer(activer); err != nil {
+		t.Fatal(err)
+	}
+	if e := b.etat(); e.Etat != "echec" && e.Etat != "retour" {
 		t.Fatalf("%+v", e)
 	}
 }
