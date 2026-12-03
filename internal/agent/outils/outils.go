@@ -1,12 +1,16 @@
 // Package outils porte les outils locaux du boîtier : capture (tshark,
 // dumpcap), scan (nmap), ping, traceroute, résolution DNS. Chaque commande
 // passe par un systeme.Executeur, arguments séparés. Captures et scans
-// sont gardés sur disque (captures/, scans/). Tâche 5 pour le corps.
+// sont gardés sur disque (captures/, scans/). Une capture et un scan à la
+// fois ; aucun argument venu de l'utilisateur n'est passé sans validation.
 package outils
 
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/netip"
+	"sync"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent/systeme"
@@ -58,20 +62,175 @@ type Outils interface {
 	Liste() []Resultat
 }
 
+// Erreurs rendues avant de lancer quoi que ce soit.
+var (
+	ErrInvalide       = errors.New("outils : demande invalide")
+	ErrOccupe         = errors.New("outils : déjà en cours")
+	ErrPlace          = errors.New("outils : moins de 10 % de place libre")
+	ErrCibleTropLarge = errors.New("outils : cible plus large qu'un /22")
+	ErrHorsReseau     = errors.New("outils : cible hors des réseaux du boîtier")
+	ErrInconnu        = errors.New("outils : identifiant inconnu")
+)
+
+// invalide précise ErrInvalide.
+func invalide(format string, args ...any) error {
+	return fmt.Errorf("%w : %s", ErrInvalide, fmt.Sprintf(format, args...))
+}
+
+// Interfaces jamais proposées : la boucle locale et le tunnel vers le hub.
+var interfacesExclues = map[string]bool{"lo": true, "relais0": true}
+
+// gardees : nombre de résultats gardés en mémoire.
+const gardees = 50
+
 // Nouveau rend les outils, qui écrivent sous dossier (état de l'agent).
-func Nouveau(dossier string, x systeme.Executeur) Outils { return bouchon{} }
+// Les commandes longues (capture, scan, ping, traceroute) sont suivies
+// ligne à ligne si x le permet (voir Flux).
+func Nouveau(dossier string, x systeme.Executeur) Outils { return nouveau(dossier, x, nil) }
 
-type bouchon struct{}
+func nouveau(dossier string, x systeme.Executeur, f Flux) *lanceur {
+	if f == nil {
+		f = fluxDe(x)
+	}
+	return &lanceur{
+		dossier:     dossier,
+		x:           x,
+		flux:        f,
+		interfaces:  interfacesSysteme,
+		reseaux:     reseauxSysteme,
+		placeLibre:  placeLibre,
+		serveursDNS: func() []string { return serveursDNS(dossier) },
+		maintenant:  time.Now,
+		taches:      map[string]*tache{},
+	}
+}
 
-func (bouchon) Capturer(context.Context, Capture) (string, error)  { return "", errors.ErrUnsupported }
-func (bouchon) Scanner(context.Context, Scan) (string, error)      { return "", errors.ErrUnsupported }
-func (bouchon) Ping(context.Context, string, int) (string, error)  { return "", errors.ErrUnsupported }
-func (bouchon) Traceroute(context.Context, string) (string, error) { return "", errors.ErrUnsupported }
-func (bouchon) Resoudre(context.Context, string, string) (Resultat, error) {
-	return Resultat{}, errors.ErrUnsupported
+// lanceur implémente Outils. Les fonctions sont remplacées en test.
+type lanceur struct {
+	dossier     string
+	x           systeme.Executeur
+	flux        Flux
+	interfaces  func() ([]string, error)
+	reseaux     func() ([]netip.Prefix, error) // connectés ou routés, hors tunnel
+	placeLibre  func(chemin string) (libre, total uint64, err error)
+	serveursDNS func() []string // du profil et de secours
+	maintenant  func() time.Time
+
+	mu            sync.Mutex
+	taches        map[string]*tache
+	ordre         []string // du plus ancien au plus récent
+	seq           int
+	capture, scan string // tâche en cours, "" sinon
 }
-func (bouchon) Suivre(string) (<-chan string, func() Resultat, error) {
-	return nil, nil, errors.ErrUnsupported
+
+// nouvelleTache enregistre une tâche de type typ.
+func (o *lanceur) nouvelleTache(typ string) *tache {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.seq++
+	t := nouvelleTache(fmt.Sprintf("%s-%d-%d", typ, o.maintenant().Unix(), o.seq), typ, o.maintenant())
+	o.taches[t.r.ID] = t
+	o.ordre = append(o.ordre, t.r.ID)
+	for len(o.ordre) > gardees {
+		if vieille := o.taches[o.ordre[0]]; vieille != nil && vieille.resultat().Fin == 0 {
+			break // jamais une tâche en cours
+		}
+		delete(o.taches, o.ordre[0])
+		o.ordre = o.ordre[1:]
+	}
+	return t
 }
-func (bouchon) Arreter(string) error { return errors.ErrUnsupported }
-func (bouchon) Liste() []Resultat    { return nil }
+
+// oublier retire une tâche qui n'a pas pu démarrer.
+func (o *lanceur) oublier(t *tache) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	delete(o.taches, t.r.ID)
+	for i, id := range o.ordre {
+		if id == t.r.ID {
+			o.ordre = append(o.ordre[:i], o.ordre[i+1:]...)
+			break
+		}
+	}
+}
+
+// reserver prend la place unique (capture ou scan) ; liberer la rend.
+func (o *lanceur) reserver(place *string) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if *place != "" {
+		return ErrOccupe
+	}
+	*place = "reservee"
+	return nil
+}
+
+func (o *lanceur) occuper(place *string, id string) {
+	o.mu.Lock()
+	*place = id
+	o.mu.Unlock()
+}
+
+func (o *lanceur) liberer(place *string) {
+	o.mu.Lock()
+	*place = ""
+	o.mu.Unlock()
+}
+
+func (o *lanceur) tache(id string) (*tache, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	t := o.taches[id]
+	if t == nil {
+		return nil, ErrInconnu
+	}
+	return t, nil
+}
+
+func (o *lanceur) Suivre(id string) (<-chan string, func() Resultat, error) {
+	t, err := o.tache(id)
+	if err != nil {
+		return nil, nil, err
+	}
+	return t.suivre(), t.resultat, nil
+}
+
+func (o *lanceur) Arreter(id string) error {
+	t, err := o.tache(id)
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	arreter, fini := t.arreter, t.r.Fin != 0
+	t.mu.Unlock()
+	if fini || arreter == nil {
+		return nil
+	}
+	return arreter()
+}
+
+// Liste rend les résultats en mémoire, du plus récent au plus ancien,
+// puis les captures et scans gardés sur disque qu'ils ne couvrent pas.
+func (o *lanceur) Liste() []Resultat {
+	o.mu.Lock()
+	taches := make([]*tache, 0, len(o.ordre))
+	for i := len(o.ordre) - 1; i >= 0; i-- {
+		taches = append(taches, o.taches[o.ordre[i]])
+	}
+	o.mu.Unlock()
+	var l []Resultat
+	vus := map[string]bool{}
+	for _, t := range taches {
+		r := t.resultat()
+		l = append(l, r)
+		if r.Fichier != "" {
+			vus[r.Type+"/"+r.Fichier] = true
+		}
+	}
+	for _, r := range append(capturesSurDisque(o.dossier), scansSurDisque(o.dossier)...) {
+		if !vus[r.Type+"/"+r.Fichier] {
+			l = append(l, r)
+		}
+	}
+	return l
+}
