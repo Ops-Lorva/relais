@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 	"unicode"
 
 	"github.com/Ops-Lorva/relais/internal/agent/nm"
@@ -27,20 +29,26 @@ var ErrWifiInvalide = errors.New("Wi‑Fi invalide")
 // fichierWifiLocal garde le Wi‑Fi d'avant rattachement (0600).
 const fichierWifiLocal = "wifi_local.json"
 
+// pasRattachement sépare deux regards sur agent.json : un boîtier révoqué
+// repasse au Wi‑Fi local sans redémarrer.
+const pasRattachement = 5 * time.Second
+
 type wifiLocal struct {
 	SSID       string `json:"ssid"`
 	MotDePasse string `json:"mot_de_passe"`
 }
 
 // Wifi tient le Wi‑Fi de gestion (point d'accès WPA2 sur wlan0,
-// 10.42.0.1/24) : celui d'install.sh (wifi_local.json) avant rattachement,
-// celui des réglages du hub ensuite.
+// 10.42.0.1/24) : celui d'install.sh (wifi_local.json) avant rattachement
+// ou après révocation, celui des réglages du hub tant qu'il est rattaché.
 type Wifi struct {
 	dossier string
 	nm      nm.NM
+	pas     time.Duration // entre deux regards sur le rattachement
 
 	mu     sync.Mutex
 	ctx    context.Context
+	inst   Installation
 	ssid   string
 	source string // "local" | "hub", "" tant que rien n'est monté
 	actif  bool
@@ -48,18 +56,51 @@ type Wifi struct {
 
 // NouveauWifi rend le Wi‑Fi de gestion, état sous dossier.
 func NouveauWifi(dossier string, n nm.NM) *Wifi {
-	return &Wifi{dossier: dossier, nm: n, ctx: context.Background()}
+	return &Wifi{dossier: dossier, nm: n, ctx: context.Background(), pas: pasRattachement}
 }
 
 // Demarrer monte le point d'accès : Wi‑Fi local d'inst tant que le hub
-// n'en a pas donné.
+// n'en a pas donné. Jusqu'à la fin de ctx, il remonte le Wi‑Fi local si
+// le boîtier, révoqué, n'est plus rattaché.
 func (w *Wifi) Demarrer(ctx context.Context, inst Installation) error {
 	w.mu.Lock()
-	w.ctx = ctx
+	w.ctx, w.inst = ctx, inst
 	w.mu.Unlock()
-	if r, err := LireReglages(w.dossier); err == nil && r.Version > 0 && r.WifiNom != "" {
+	go w.surveiller(ctx)
+	if r, err := LireReglages(w.dossier); err == nil && r.Version > 0 && r.WifiNom != "" && w.rattache() {
 		return w.Appliquer(r)
 	}
+	return w.monterLocal()
+}
+
+// surveiller remonte le Wi‑Fi local quand agent.json disparaît
+// (agentclient.Revoquer) sous le Wi‑Fi du hub.
+func (w *Wifi) surveiller(ctx context.Context) {
+	tic := time.NewTicker(w.pas)
+	defer tic.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tic.C:
+		}
+		w.mu.Lock()
+		hub := w.source == "hub"
+		w.mu.Unlock()
+		if hub && !w.rattache() {
+			if err := w.monterLocal(); err != nil {
+				log.Printf("Wi‑Fi local après révocation : %v", err)
+			}
+		}
+	}
+}
+
+// monterLocal monte le Wi‑Fi local : wifi_local.json, sinon celui de
+// l'installation, alors gardé.
+func (w *Wifi) monterLocal() error {
+	w.mu.Lock()
+	inst := w.inst
+	w.mu.Unlock()
 	l, err := w.lireLocal()
 	if errors.Is(err, fs.ErrNotExist) {
 		l = wifiLocal{SSID: inst.WifiSSID, MotDePasse: inst.WifiMdp}
@@ -74,9 +115,10 @@ func (w *Wifi) Demarrer(ctx context.Context, inst Installation) error {
 	return w.monter(l.SSID, l.MotDePasse, "local")
 }
 
-// Appliquer pose le Wi‑Fi des réglages du hub (r.Version > 0).
+// Appliquer pose le Wi‑Fi des réglages du hub (r.Version > 0) ; sans
+// effet hors rattachement (réglages gardés d'un boîtier révoqué).
 func (w *Wifi) Appliquer(r agentproto.Reglages) error {
-	if r.Version == 0 {
+	if r.Version == 0 || !w.rattache() {
 		return nil
 	}
 	if err := validerWifi(r.WifiNom, r.WifiMotDePasse); err != nil {

@@ -8,8 +8,10 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent/nm"
+	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
@@ -87,6 +89,7 @@ func TestWifiDuHub(t *testing.T) {
 	if err := w.Demarrer(context.Background(), instWifi); err != nil {
 		t.Fatal(err)
 	}
+	os.WriteFile(filepath.Join(dossier, "agent.json"), []byte(`{"jeton":"secret"}`), 0o600)
 	r := agentproto.Reglages{Version: 3, WifiNom: "Relais", WifiMotDePasse: "mot-de-passe-du-hub"}
 	if err := w.Appliquer(r); err != nil {
 		t.Fatal(err)
@@ -129,5 +132,54 @@ func TestWifiSansInstallation(t *testing.T) {
 	}
 	if w.Etat() != nil {
 		t.Fatal("état sans Wi‑Fi")
+	}
+}
+
+// TestWifiApresRevocation : révoqué (agent.json renommé), le boîtier
+// repasse au Wi‑Fi d'installation sans redémarrer, et ne reprend pas le
+// Wi‑Fi du hub enregistré en redémarrant.
+func TestWifiApresRevocation(t *testing.T) {
+	dossier, n := t.TempDir(), nouveauFauxNM()
+	ctx, fin := context.WithCancel(context.Background())
+	defer fin()
+	w := NouveauWifi(dossier, n)
+	w.pas = 10 * time.Millisecond
+	if err := w.Demarrer(ctx, instWifi); err != nil {
+		t.Fatal(err)
+	}
+	etat := filepath.Join(dossier, "agent.json")
+	os.WriteFile(etat, []byte(`{"jeton":"secret"}`), 0o600)
+	r := agentproto.Reglages{Version: 3, WifiNom: "Relais", WifiMotDePasse: "mot-de-passe-du-hub"}
+	if err := StockerReglages(dossier, r); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Appliquer(r); err != nil || w.Etat().Source != "hub" {
+		t.Fatalf("%v %+v", err, w.Etat())
+	}
+	if err := agentclient.Revoquer(etat, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for limite := time.Now().Add(5 * time.Second); w.Etat().Source != "local"; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(limite) {
+			t.Fatalf("Wi‑Fi du hub gardé après révocation : %+v", w.Etat())
+		}
+	}
+	n.mu.Lock()
+	s := n.specs[nm.NomWifi]
+	n.mu.Unlock()
+	if s.SSID != "Relais-07" || s.MotDePasse != "mot-de-passe-local" || !slices.Contains(n.activesTriees(), nm.NomWifi) {
+		t.Fatalf("spec %+v", s)
+	}
+	// Redémarrage : les réglages du hub restent sur disque, mais ne
+	// valent plus pour un boîtier non rattaché.
+	w2 := NouveauWifi(dossier, n)
+	if err := w2.Demarrer(ctx, instWifi); err != nil {
+		t.Fatal(err)
+	}
+	if err := w2.Appliquer(r); err != nil {
+		t.Fatal(err)
+	}
+	if e := w2.Etat(); e.SSID != "Relais-07" || e.Source != "local" {
+		t.Fatalf("état %+v", e)
 	}
 }
