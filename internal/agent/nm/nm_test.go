@@ -274,6 +274,11 @@ func TestCleWifiHorsDesArguments(t *testing.T) {
 		if i := slices.Index(poser, "wifi-sec.psk"); i < 0 || poser[i+1] != "" {
 			t.Fatalf("ancienne clé non effacée : %q", poser)
 		}
+		// Le pilote du Pi (brcmfmac) refuse la clé de gestion (PMF) en mode
+		// point d'accès : « key setting validation failed ».
+		if i := slices.Index(poser, "wifi-sec.pmf"); i < 0 || poser[i+1] != "disable" {
+			t.Fatalf("PMF non désactivé : %q", poser)
+		}
 		if got := strings.Join(x.appels[len(x.appels)-1], " "); got != "nmcli --wait 15 connection up relais-wifi passwd-file "+fichier {
 			t.Fatal(got)
 		}

@@ -275,6 +275,8 @@ func argumentsPoser(s Spec, existe bool) []string {
 		a = append(a, "ipv6.method", "disabled",
 			"wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.proto", "rsn",
 			"wifi-sec.pairwise", "ccmp", "wifi-sec.group", "ccmp",
+			// brcmfmac (Raspberry Pi) refuse PMF en point d'accès.
+			"wifi-sec.pmf", "disable",
 			"wifi-sec.psk-flags", "0", "wifi-sec.psk", "")
 	case "vlan":
 		a = append(a, "ethernet.mtu", strconv.Itoa(s.MTU))
