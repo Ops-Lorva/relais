@@ -478,8 +478,13 @@ func TestBoutEnBoutBoitier(t *testing.T) {
 	clesssh.Demarrer(ctx, h.D)
 	retours := make(chan evenements.Evenement, 16)
 	h.D.Evenements.Abonner(func(e evenements.Evenement) {
-		if e.Type == evenements.BoitierProfilRetour {
-			retours <- e
+		if e.Type != evenements.BoitierProfilRetour {
+			return
+		}
+		// Sans lecteur (test déjà en échec), l'abonné ne reste pas bloqué.
+		select {
+		case retours <- e:
+		default:
 		}
 	})
 
@@ -618,6 +623,7 @@ func TestBoutEnBoutBoitier(t *testing.T) {
 	if err != nil {
 		t.Fatalf("console locale : %v", err)
 	}
+	t.Cleanup(func() { ws.CloseNow() })
 	if err := ws.Write(cctx, websocket.MessageText, []byte(`{"t":"main"}`)); err != nil {
 		t.Fatal(err)
 	}

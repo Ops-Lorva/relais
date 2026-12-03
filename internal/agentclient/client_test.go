@@ -763,7 +763,7 @@ func etatRevocable(t *testing.T) string {
 	if err := agentclient.EcrireEtat(filepath.Join(dir, "agent.json"), agentclient.EtatLocal{BoitierID: 4, Nom: "Relais-04", Jeton: "j"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, nom := range []string{"techniciens.json", "cles_ssh.json", "reglages.json"} {
+	for _, nom := range []string{"techniciens.json", "cles_ssh.json", "reglages.json", "profils.json"} {
 		if err := os.WriteFile(filepath.Join(dir, nom), []byte("{}\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -794,8 +794,9 @@ func TestRevocationNonProvisionne(t *testing.T) {
 	if _, ok, err := agentclient.LireEtat(filepath.Join(dir, "agent.json")); ok || err != nil {
 		t.Fatalf("toujours provisionné (%v)", err)
 	}
-	// Rien n'est supprimé : agent.json et les listes sont renommés.
-	for _, nom := range []string{"agent.json", "techniciens.json", "cles_ssh.json", "reglages.json"} {
+	// Rien n'est supprimé : agent.json, les listes et les profils réseau
+	// du client sont renommés.
+	for _, nom := range []string{"agent.json", "techniciens.json", "cles_ssh.json", "reglages.json", "profils.json"} {
 		l, _ := filepath.Glob(filepath.Join(dir, nom+".revoque-*"))
 		if len(l) != 1 {
 			t.Fatalf("%s : %v", nom, l)

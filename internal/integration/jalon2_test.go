@@ -418,15 +418,27 @@ func lireTFTP(t *testing.T, serveur, nom string) []byte {
 // lieu de pendre jusqu'à l'échéance du binaire.
 const delaiEtape = 45 * time.Second
 
-// attendreAu sonde cond jusqu'à delai.
+// attendreAu sonde cond jusqu'à delai de temps où le processus de test a
+// tourné. Un sommeil de 20 ms qui dure plus d'une seconde dit que le
+// processus était gelé (machine saturée, mémoire épuisée) : l'étape, qui
+// tourne dans le même processus, n'a pas pu avancer non plus, ce temps
+// n'est pas compté. Un pas qui traîne pendant que le processus tourne
+// reste borné à delai.
 func attendreAu(t *testing.T, delai time.Duration, quoi string, cond func() bool) {
 	t.Helper()
+	const pas, seuilGel = 20 * time.Millisecond, time.Second
 	limite := time.Now().Add(delai)
+	var gele time.Duration
 	for !cond() {
 		if time.Now().After(limite) {
-			t.Fatalf("délai de %v dépassé : %s", delai, quoi)
+			t.Fatalf("délai de %v dépassé : %s (processus gelé %v en plus, non compté)", delai, quoi, gele.Round(time.Millisecond))
 		}
-		time.Sleep(20 * time.Millisecond)
+		avant := time.Now()
+		time.Sleep(pas)
+		if gel := time.Since(avant) - pas; gel > seuilGel {
+			gele += gel
+			limite = limite.Add(gel)
+		}
 	}
 }
 
