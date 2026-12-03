@@ -1,0 +1,160 @@
+package techniciens
+
+import (
+	"context"
+	"testing"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/app/apptest"
+)
+
+// identifiants rend les identifiants d'une liste.
+func identifiants(liste []agentproto.Technicien) []string {
+	var ids []string
+	for _, t := range liste {
+		ids = append(ids, t.Identifiant)
+	}
+	return ids
+}
+
+// listesEnvoyees rend les listes de techniciens envoyées au boîtier.
+func listesEnvoyees(t *testing.T, d *app.Deps, boitierID int64) []agentproto.Techniciens {
+	t.Helper()
+	var listes []agentproto.Techniciens
+	for _, e := range d.Agents.(*apptest.FauxAgents).Envois() {
+		if e.BoitierID != boitierID || e.Message.Type != agentproto.TTechniciens {
+			continue
+		}
+		var l agentproto.Techniciens
+		if err := e.Message.Lire(&l); err != nil {
+			t.Fatal(err)
+		}
+		listes = append(listes, l)
+	}
+	return listes
+}
+
+func choisir(t *testing.T, d *app.Deps, u *app.Utilisateur, p string) {
+	t.Helper()
+	if err := ChoisirPIN(context.Background(), d, u, p); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestListeParSite(t *testing.T) {
+	ctx := context.Background()
+	d := apptest.Deps(t)
+	nord, sud := creerSite(t, d, "Nord"), creerSite(t, d, "Sud")
+	admin := creerUtilisateur(t, d, "ada@example.test", "Ada", "admin", false)
+	partout := creerUtilisateur(t, d, "paul@example.test", "Paul", "technicien", true)
+	duNord := creerUtilisateur(t, d, "nina@example.test", "Nina", "technicien", false, nord)
+	duSud := creerUtilisateur(t, d, "sam@example.test", "Sam", "technicien", false, sud)
+	creerUtilisateur(t, d, "sanspin@example.test", "Sans PIN", "admin", true)
+	for i, u := range []*app.Utilisateur{admin, partout, duNord, duSud} {
+		choisir(t, d, u, []string{"583920", "583921", "583922", "583923"}[i])
+	}
+
+	boitierNord := creerBoitier(t, d, "Relais-01", &nord)
+	boitierSansSite := creerBoitier(t, d, "Relais-02", nil)
+	for boitier, veut := range map[int64][]string{
+		boitierNord:     {"ada", "nina", "paul"},
+		boitierSansSite: {"ada", "nina", "paul", "sam"},
+	} {
+		liste, err := Liste(ctx, d, boitier)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := identifiants(liste); len(got) != len(veut) || !egales(got, veut) {
+			t.Errorf("boîtier %d : %v, %v attendu", boitier, got, veut)
+		}
+	}
+}
+
+func egales(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func TestDesactiveRetireDeLaListe(t *testing.T) {
+	ctx := context.Background()
+	d := apptest.Deps(t)
+	agents := d.Agents.(*apptest.FauxAgents)
+	lea := creerUtilisateur(t, d, "lea@example.test", "Léa", "admin", true)
+	marc := creerUtilisateur(t, d, "marc@example.test", "Marc", "technicien", true)
+	choisir(t, d, lea, "583920")
+	choisir(t, d, marc, "583921")
+	boitier := creerBoitier(t, d, "Relais-01", nil)
+
+	s := nouveauService(d)
+	s.brancher()
+	agents.Connecter(boitier)
+	listes := listesEnvoyees(t, d, boitier)
+	if len(listes) != 1 || !egales(identifiants(listes[0].Liste), []string{"lea", "marc"}) || listes[0].Version != 1 {
+		t.Fatalf("à la connexion : %+v", listes)
+	}
+
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET actif = 0 WHERE id = ?`, marc.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.tour(ctx) // tour de l'horloge, 60 s plus tard
+	listes = listesEnvoyees(t, d, boitier)
+	if len(listes) != 2 || !egales(identifiants(listes[1].Liste), []string{"lea"}) || listes[1].Version != 2 {
+		t.Fatalf("après désactivation : %+v", listes)
+	}
+	var version int64
+	d.DB.QueryRow(`SELECT techniciens_version FROM boitiers WHERE id = ?`, boitier).Scan(&version)
+	if version != 2 {
+		t.Errorf("techniciens_version = %d", version)
+	}
+}
+
+func TestPasDEnvoiSiInchange(t *testing.T) {
+	ctx := context.Background()
+	d := apptest.Deps(t)
+	agents := d.Agents.(*apptest.FauxAgents)
+	lea := creerUtilisateur(t, d, "lea@example.test", "Léa", "admin", true)
+	choisir(t, d, lea, "583920")
+	boitier := creerBoitier(t, d, "Relais-01", nil)
+	horsLigne := creerBoitier(t, d, "Relais-02", nil)
+
+	s := nouveauService(d)
+	s.brancher()
+	agents.Connecter(boitier)
+	// Pas d'acquittement : la liste repart au tour suivant.
+	s.tour(ctx)
+	if n := len(listesEnvoyees(t, d, boitier)); n != 2 {
+		t.Fatalf("%d envois sans acquittement, 2 attendus", n)
+	}
+	m, _ := agentproto.Nouveau(agentproto.TTechniciensOK, agentproto.TechniciensOK{Version: 1})
+	agents.Recevoir(boitier, m)
+	s.tour(ctx)
+	s.tour(ctx)
+	if n := len(listesEnvoyees(t, d, boitier)); n != 2 {
+		t.Errorf("%d envois après acquittement, 2 attendus", n)
+	}
+	if n := len(listesEnvoyees(t, d, horsLigne)); n != 0 {
+		t.Errorf("%d envois au boîtier hors ligne", n)
+	}
+	// Une reconnexion renvoie la liste : le boîtier a pu la perdre.
+	agents.Deconnecter(boitier)
+	agents.Connecter(boitier)
+	if n := len(listesEnvoyees(t, d, boitier)); n != 3 {
+		t.Errorf("%d envois après reconnexion, 3 attendus", n)
+	}
+	// Un acquittement d'une autre version ne vaut pas.
+	choisir(t, d, lea, "583921")
+	agents.Recevoir(boitier, m)
+	s.tour(ctx)
+	listes := listesEnvoyees(t, d, boitier)
+	if len(listes) != 4 || listes[3].Version != 2 {
+		t.Errorf("après changement de PIN : %+v", listes)
+	}
+}

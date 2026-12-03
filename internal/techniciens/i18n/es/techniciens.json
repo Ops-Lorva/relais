@@ -1,0 +1,8 @@
+{
+	"journal.pin_renewed": "Genera un nuevo PIN de técnico",
+	"journal.pin_chosen": "Elige su PIN de técnico",
+	"journal.technician_mode_on": "Entra en modo técnico",
+	"journal.technician_mode_off": "Sale del modo técnico",
+	"journal.technician_unknown": "Técnico desconocido",
+	"journal.technician_pin_refused": "PIN rechazado"
+}

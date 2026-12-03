@@ -1,0 +1,8 @@
+{
+	"journal.pin_renewed": "Draws a new technician PIN",
+	"journal.pin_chosen": "Chooses their technician PIN",
+	"journal.technician_mode_on": "Enters technician mode",
+	"journal.technician_mode_off": "Leaves technician mode",
+	"journal.technician_unknown": "Unknown technician",
+	"journal.technician_pin_refused": "PIN refused"
+}
