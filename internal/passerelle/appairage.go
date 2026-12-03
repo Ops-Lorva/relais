@@ -195,6 +195,12 @@ func (p *Passerelle) configTunnel(ctx context.Context, rep *agentproto.ReponseAp
 	rep.ReseauTunnel = cfg.Reseau
 	rep.URLAgent = cfg.URLAgent
 	rep.WireGuard = &cfg.WireGuard
+	// Le boîtier part avec la configuration de la version courante : à sa
+	// connexion, le hub n'a rien à lui renvoyer (pas de message tunnel ni
+	// de reconnexion).
+	if _, err := p.d.DB.ExecContext(ctx, `UPDATE boitiers SET tunnel_version = ? WHERE id = ?`, cfg.Version, rep.BoitierID); err != nil {
+		log.Printf("passerelle: version de tunnel de %s : %v", rep.Nom, err)
+	}
 }
 
 // reseauTunnel lit le réglage tunnel_reseau, ou le réseau par défaut.

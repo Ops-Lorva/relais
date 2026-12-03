@@ -381,6 +381,13 @@ func TestAppairageAvecTunnel(t *testing.T) {
 	if enBase != "10.88.0.9" {
 		t.Fatalf("ip_tunnel en base %q", enBase)
 	}
+	// La configuration remise à l'appairage est celle de la version
+	// courante : pas de message tunnel ni de reconnexion à la connexion.
+	var version int64
+	d.DB.QueryRow(`SELECT tunnel_version FROM boitiers WHERE id = 1`).Scan(&version)
+	if version != 3 {
+		t.Fatalf("tunnel_version après l'appairage : %d, 3 attendu", version)
+	}
 }
 
 // TestAppairageSansTunnel : tunnel inactif, réponse du J1.
