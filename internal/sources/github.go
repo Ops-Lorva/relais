@@ -90,8 +90,16 @@ func demander(ctx context.Context, c *http.Client, adresse string, entetes map[s
 		return resp, nil
 	}
 	resp.Body.Close()
-	return nil, fmt.Errorf("%s : réponse %s", sansRequete(resp.Request.URL.String()), resp.Status)
+	return nil, &erreurReponse{adresse: sansRequete(resp.Request.URL.String()), statut: resp.Status, code: resp.StatusCode}
 }
+
+// erreurReponse est une réponse HTTP d'un code inattendu.
+type erreurReponse struct {
+	adresse, statut string
+	code            int
+}
+
+func (e *erreurReponse) Error() string { return e.adresse + " : réponse " + e.statut }
 
 // sansRequete retire la requête et le fragment d'une URL, qui peuvent
 // porter un jeton.
@@ -130,10 +138,19 @@ func echapperRef(ref string) string {
 	return strings.Join(parties, "/")
 }
 
-// revisionGitHub rend le SHA du dernier commit de la branche.
+// errDepotVide signale un dépôt GitHub sans commit : GitHub répond 409
+// Conflict (« Git Repository is empty. ») sur commits/{ref}.
+var errDepotVide = errors.New("dépôt vide")
+
+// revisionGitHub rend le SHA du dernier commit de la branche, errDepotVide
+// si le dépôt n'a aucun commit.
 func revisionGitHub(ctx context.Context, s Source, jeton string) (string, error) {
 	resp, err := demander(ctx, clientGitHub(jeton), adresseGitHub(s.Depot, "commits", s.Ref),
 		map[string]string{"Accept": "application/vnd.github.sha", "X-GitHub-Api-Version": "2022-11-28"}, false)
+	var er *erreurReponse
+	if errors.As(err, &er) && er.code == http.StatusConflict {
+		return "", errDepotVide
+	}
 	if err != nil {
 		return "", err
 	}

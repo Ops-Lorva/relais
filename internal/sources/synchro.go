@@ -67,6 +67,9 @@ func synchroniser(ctx context.Context, d *app.Deps, s Source, secret string) err
 	switch s.Type {
 	case "github":
 		rev, err := revisionGitHub(ctx, s, secret)
+		if errors.Is(err, errDepotVide) {
+			return depotVide(ctx, d, s, connue)
+		}
 		if err != nil {
 			return err
 		}
@@ -130,14 +133,32 @@ func inchangee(ctx context.Context, d *app.Deps, id int64) error {
 	return err
 }
 
-// echec note l'erreur dans la source et au journal ; la révision et les
-// éléments restent.
+// depotVide applique un dépôt GitHub sans commit : ce n'est pas un échec,
+// la source n'a plus d'élément et sa révision devient revisionVide.
+func depotVide(ctx context.Context, d *app.Deps, s Source, connue string) error {
+	if connue == revisionVide {
+		return inchangee(ctx, d, s.ID)
+	}
+	b, err := enregistrer(ctx, d, s, revisionVide, nil, nil)
+	if err != nil {
+		return err
+	}
+	return ecrireJournal(ctx, d, nil, "journal.source_synced",
+		fmt.Sprintf("%s · %s · +%d ~%d −%d", s.Nom, revisionVide, b.ajoutes, b.changes, b.disparus))
+}
+
+// echec note l'erreur dans la source, et au journal si elle est nouvelle :
+// une erreur identique à la précédente n'y revient pas à chaque essai. La
+// révision et les éléments restent.
 func echec(ctx context.Context, d *app.Deps, s Source, cause error) {
 	log.Printf("sources: %s : synchronisation : %v", s.Nom, cause)
 	ctx = context.WithoutCancel(ctx)
 	if _, err := d.DB.ExecContext(ctx, `UPDATE sources SET erreur = ?, synchro_le = ? WHERE id = ?`,
 		cause.Error(), time.Now().Unix(), s.ID); err != nil {
 		log.Printf("sources: %s : %v", s.Nom, err)
+	}
+	if s.Erreur == cause.Error() {
+		return
 	}
 	if err := ecrireJournal(ctx, d, nil, "journal.source_sync_failed", s.Nom+" · "+cause.Error()); err != nil {
 		log.Printf("sources: journal : %v", err)

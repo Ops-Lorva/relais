@@ -11,6 +11,7 @@
   "sources.type.github": "GitHub",
   "sources.type.archive": "tar.gz archive",
   "sources.secret.defined": "secret set",
+  "sources.empty": "empty repository",
   "sources.never": "never",
   "sources.scripts.one": "{0} script",
   "sources.scripts.other": "{0} scripts",

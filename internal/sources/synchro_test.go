@@ -37,6 +37,7 @@ type fauxGitHub struct {
 	mu        sync.Mutex
 	revision  string
 	archive   []byte
+	vide      bool                // dépôt sans commit : 409 sur commits/{ref}
 	revisions int                 // appels à commits/{ref}
 	archives  int                 // téléchargements de l'archive
 	jetons    map[string][]string // chemin → en-têtes Authorization reçus
@@ -60,8 +61,15 @@ func nouveauFauxGitHub(t *testing.T, separe bool) *fauxGitHub {
 		}
 		g.mu.Lock()
 		g.revisions++
-		rev := g.revision
+		rev, vide := g.revision, g.vide
 		g.mu.Unlock()
+		if vide {
+			// Corps renvoyé par GitHub pour un dépôt sans commit.
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusConflict)
+			io.WriteString(w, `{"message":"Git Repository is empty.","documentation_url":"https://docs.github.com/rest/commits/commits#get-a-commit","status":"409"}`)
+			return
+		}
 		io.WriteString(w, rev)
 	})
 	mux.HandleFunc("GET /repos/{o}/{r}/tarball/{ref...}", func(w http.ResponseWriter, r *http.Request) {
@@ -105,7 +113,14 @@ func (g *fauxGitHub) noter(r *http.Request) {
 func (g *fauxGitHub) publier(rev string, archive []byte) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.revision, g.archive = rev, archive
+	g.revision, g.archive, g.vide = rev, archive, false
+}
+
+// vider rend le dépôt vide : plus aucun commit.
+func (g *fauxGitHub) vider() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.vide = true
 }
 
 // officielle rend l'id de la source officielle, insérée par la migration.
@@ -589,5 +604,83 @@ func TestDemarrerSynchroniseLesSourcesEchues(t *testing.T) {
 	}
 	if s := sourceDe(t, d, desactivee); s.SynchroLe != 0 {
 		t.Error("source désactivée synchronisée")
+	}
+}
+
+func TestDepotVide(t *testing.T) {
+	d := apptest.Deps(t)
+	g := nouveauFauxGitHub(t, false)
+	g.vider()
+	id := officielle(t, d)
+	for range 2 {
+		if err := Synchroniser(context.Background(), d, id); err != nil {
+			t.Fatalf("dépôt vide : %v", err)
+		}
+	}
+	s := sourceDe(t, d, id)
+	if s.Erreur != "" || s.SynchroLe == 0 || !s.Vide() {
+		t.Errorf("source : %+v", s)
+	}
+	if g.archives != 0 {
+		t.Errorf("%d téléchargements", g.archives)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.source_sync_failed'`); n != 0 {
+		t.Errorf("%d échecs journalisés", n)
+	}
+
+	// Des éléments déjà connus disparaissent quand le dépôt se vide.
+	g.publier("aaaa1111", targzDossier(t, "testdata/catalogue", "depot"))
+	if err := Synchroniser(context.Background(), d, id); err != nil {
+		t.Fatal(err)
+	}
+	if s := sourceDe(t, d, id); s.Vide() || len(presents(t, d, id)) != 2 {
+		t.Errorf("après publication : %+v", s)
+	}
+	g.vider()
+	if err := Synchroniser(context.Background(), d, id); err != nil {
+		t.Fatal(err)
+	}
+	if s := sourceDe(t, d, id); !s.Vide() || len(presents(t, d, id)) != 0 {
+		t.Errorf("après vidage : %+v, %d éléments", s, len(presents(t, d, id)))
+	}
+
+	// La page le dit.
+	w := page(t, d)(admin(t, d), "GET", "/settings/sources", nil)
+	if corps := w.Body.String(); !strings.Contains(corps, "dépôt vide") || !strings.Contains(corps, "0 script") {
+		t.Errorf("page sans « dépôt vide »")
+	}
+}
+
+func TestEchecRepeteJournaliseUneFois(t *testing.T) {
+	d := apptest.Deps(t)
+	g := nouveauFauxGitHub(t, false)
+	g.publier("aaaa1111", []byte("pas une archive"))
+	id := officielle(t, d)
+	echecs := func() int {
+		return compter(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.source_sync_failed'`)
+	}
+	for range 2 {
+		if err := Synchroniser(context.Background(), d, id); err == nil {
+			t.Fatal("synchronisation acceptée")
+		}
+	}
+	if n := echecs(); n != 1 {
+		t.Errorf("même échec deux fois : %d journalisés, 1 attendu", n)
+	}
+	// Une autre erreur se journalise.
+	g.publier("bbbb2222", targz(t, []entree{{nom: "depot/README.md", contenu: []byte("x")}}))
+	Synchroniser(context.Background(), d, id)
+	if n := echecs(); n != 2 {
+		t.Errorf("erreur changée : %d journalisés, 2 attendus", n)
+	}
+	// Retour à OK, puis de nouveau le même échec : nouvelle notification.
+	g.publier("cccc3333", targzDossier(t, "testdata/catalogue", "depot"))
+	if err := Synchroniser(context.Background(), d, id); err != nil {
+		t.Fatal(err)
+	}
+	g.publier("bbbb2222", targz(t, []entree{{nom: "depot/README.md", contenu: []byte("x")}}))
+	Synchroniser(context.Background(), d, id)
+	if n := echecs(); n != 3 {
+		t.Errorf("échec après retour à OK : %d journalisés, 3 attendus", n)
 	}
 }

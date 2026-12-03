@@ -378,3 +378,11 @@ func Ouvrir(ctx context.Context, d *app.Deps, elementID int64) (io.ReadCloser, E
 	}
 	return lecteurChiffre{r, f}, e, nil
 }
+
+// revisionVide est la révision notée pour un dépôt GitHub sans commit ;
+// elle ne peut pas être un SHA.
+const revisionVide = "vide"
+
+// Vide dit si la dernière synchronisation a trouvé un dépôt GitHub sans
+// commit.
+func (s Source) Vide() bool { return s.Type == "github" && s.Revision == revisionVide }

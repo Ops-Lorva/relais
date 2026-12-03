@@ -11,7 +11,7 @@
     <tr><td>{{if .Active}}<b>{{.Nom}}</b>{{else}}<span style="color:var(--muted)">{{.Nom}}</span> <span class="badge">{{t "sources.disabled"}}</span>{{end}}{{if .Officielle}} <span class="badge ok">{{t "sources.official"}}</span>{{end}}</td>
       <td>{{if eq .Type "github"}}{{t "sources.type.github"}}{{else}}{{t "sources.type.archive"}}{{end}}</td>
       <td style="overflow-wrap:anywhere"><span class="mono">{{.Adresse}}</span>{{if .SecretDefini}} · {{t "sources.secret.defined"}}{{end}}</td>
-      <td class="mono">{{if .Revision}}{{printf "%.12s" .Revision}}{{else}}—{{end}}</td>
+      <td class="mono">{{if .Vide}}<span class="badge">{{t "sources.empty"}}</span>{{else if .Revision}}{{printf "%.12s" .Revision}}{{else}}—{{end}}</td>
       <td>{{if .SynchroLe}}{{depuis .SynchroLe}}{{else}}{{t "sources.never"}}{{end}}{{with .Erreur}}<div class="badge ko" style="white-space:pre-line;text-align:left">{{.}}</div>{{end}}</td>
       <td>{{tn "sources.scripts" .Scripts}} · {{tn "sources.files" .Fichiers}}</td>
       <td><div class="row">{{if .Active}}<form method="post" action="/settings/sources/{{.ID}}/sync"><button class="btn" type="submit">{{t "sources.sync"}}</button></form><form method="post" action="/settings/sources/{{.ID}}/disable"><button class="btn" type="submit">{{t "sources.disable"}}</button></form>{{else}}<form method="post" action="/settings/sources/{{.ID}}/enable"><button class="btn" type="submit">{{t "sources.enable"}}</button></form>{{end}}</div></td></tr>
