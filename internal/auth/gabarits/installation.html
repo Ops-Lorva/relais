@@ -1,6 +1,7 @@
 {{define "titre"}}{{t "setup.title"}}{{end}}
 {{define "contenu"}}<div class="login"><form class="box" method="post" action="/setup">
   <span class="tape" style="align-self:flex-start">{{t "setup.heading"}}</span>
+  <ol class="row" style="list-style:none;padding:0;margin:0;gap:6px;flex-wrap:wrap">{{range .Donnees.Etapes}}<li class="badge{{if .Courante}} ok{{end}}"{{if .Courante}} aria-current="step"{{else if not .Faite}} style="opacity:.55"{{end}}>{{.Numero}}. {{t .Cle}}</li>{{end}}</ol>
   {{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
   <label class="field">{{t "setup.token"}}<input type="password" name="jeton" autocomplete="off" required autofocus></label>
   <label class="field">{{t "setup.name"}}<input type="text" name="nom" value="{{with .Donnees}}{{.Nom}}{{end}}" autocomplete="name"></label>

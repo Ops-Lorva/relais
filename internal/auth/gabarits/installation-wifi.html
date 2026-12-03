@@ -1,0 +1,11 @@
+{{define "titre"}}{{t "setup.title"}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}<div class="login"><form class="box" method="post" action="/setup/wifi">
+  <span class="tape" style="align-self:flex-start">{{t "setup.heading"}}</span>
+  <ol class="row" style="list-style:none;padding:0;margin:0;gap:6px;flex-wrap:wrap">{{range .Donnees.Etapes}}<li class="badge{{if .Courante}} ok{{end}}"{{if .Courante}} aria-current="step"{{else if not .Faite}} style="opacity:.55"{{end}}>{{.Numero}}. {{t .Cle}}</li>{{end}}</ol>
+  {{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+  <label class="field">{{t "setup.wifi.name"}}<input type="text" name="wifi_nom" value="{{$v.Nom}}" maxlength="32" required autofocus></label>
+  <div class="field"><label for="wifi_mdp">{{t "setup.wifi.password"}}</label><span class="row"><input type="password" id="wifi_mdp" name="wifi_mdp" value="{{$v.MotDePasse}}" minlength="8" maxlength="63" autocomplete="new-password" required style="flex:1"><button class="btn" type="button" data-afficher="wifi_mdp" aria-controls="wifi_mdp" aria-pressed="false">{{t "setup.wifi.show"}}</button></span></div>
+  <button class="btn pri" type="submit" style="padding:11px">{{t "setup.finish"}}</button>
+</form></div>{{end}}
+{{define "scripts"}}<script src="/static/js/afficher.js"></script>{{end}}
+{{template "contenu" .}}

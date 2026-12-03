@@ -11,5 +11,19 @@
   "setup.error.email": "Adresse e-mail invalide",
   "setup.error.password_short": "Mot de passe trop court",
   "setup.error.password_mismatch": "Les mots de passe diffèrent",
-  "journal.hub_installed": "Installe le hub"
+  "journal.hub_installed": "Installe le hub",
+  "setup.step.account": "Compte",
+  "setup.step.2fa": "Double authentification",
+  "setup.step.network": "Réseau WireGuard",
+  "setup.step.wifi": "Wi‑Fi du boîtier",
+  "setup.continue": "Continuer",
+  "setup.finish": "Terminer",
+  "setup.network.network": "Réseau du tunnel",
+  "setup.network.inactive": "Tunnel inactif : RELAIS_WG_ENDPOINT non défini",
+  "setup.network.continue_anyway": "Continuer quand même",
+  "setup.wifi.name": "Nom du réseau (SSID)",
+  "setup.wifi.password": "Mot de passe",
+  "setup.wifi.show": "Afficher",
+  "setup.wifi.error.password": "Mot de passe Wi‑Fi requis",
+  "journal.setup_finished": "Termine l'installation du hub"
 }

@@ -11,5 +11,19 @@
   "setup.error.email": "Correo electrónico no válido",
   "setup.error.password_short": "Contraseña demasiado corta",
   "setup.error.password_mismatch": "Las contraseñas no coinciden",
-  "journal.hub_installed": "Instala el hub"
+  "journal.hub_installed": "Instala el hub",
+  "setup.step.account": "Cuenta",
+  "setup.step.2fa": "Autenticación de dos factores",
+  "setup.step.network": "Red WireGuard",
+  "setup.step.wifi": "Wi‑Fi del equipo",
+  "setup.continue": "Continuar",
+  "setup.finish": "Terminar",
+  "setup.network.network": "Red del túnel",
+  "setup.network.inactive": "Túnel inactivo: RELAIS_WG_ENDPOINT no definido",
+  "setup.network.continue_anyway": "Continuar de todos modos",
+  "setup.wifi.name": "Nombre de la red (SSID)",
+  "setup.wifi.password": "Contraseña",
+  "setup.wifi.show": "Mostrar",
+  "setup.wifi.error.password": "Contraseña Wi‑Fi obligatoria",
+  "journal.setup_finished": "Termina la instalación del hub"
 }

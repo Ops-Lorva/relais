@@ -1,0 +1,20 @@
+{{define "titre"}}{{t "setup.title"}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}<div class="login"><div class="box">
+  <span class="tape" style="align-self:flex-start">{{t "setup.heading"}}</span>
+  <ol class="row" style="list-style:none;padding:0;margin:0;gap:6px;flex-wrap:wrap">{{range .Donnees.Etapes}}<li class="badge{{if .Courante}} ok{{end}}"{{if .Courante}} aria-current="step"{{else if not .Faite}} style="opacity:.55"{{end}}>{{.Numero}}. {{t .Cle}}</li>{{end}}</ol>
+  {{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+  <ul class="list">
+    <li><i class="dot{{if $v.Actif}} ok{{end}}"></i>{{t "settings.network.tunnel"}}<span class="r">{{if $v.Actif}}{{t "settings.network.active"}}{{else}}{{t "settings.network.inactive"}}{{end}}</span></li>
+    <li>{{t "settings.network.current"}}<span class="r">{{$v.Courant}}</span></li>
+  </ul>
+  {{if not $v.Actif}}<span class="badge">{{t "setup.network.inactive"}}</span>{{end}}
+  <form class="stack" method="post" action="/setup/network">
+    <label class="field">{{t "setup.network.network"}}<input type="text" name="network" value="{{$v.Saisi}}" required autofocus></label>
+    <button class="btn pri" type="submit" style="padding:11px">{{t "setup.continue"}}</button>
+  </form>
+  {{- with $v.Conflits}}
+  <ul class="list">{{range .}}<li><i class="dot"></i>{{.Reseau}}<span class="r">{{.Source}}</span></li>{{end}}</ul>
+  <form method="post" action="/setup/network"><input type="hidden" name="network" value="{{$v.Saisi}}"><input type="hidden" name="force" value="1"><button class="btn warnb" type="submit" style="padding:11px;width:100%">{{t "setup.network.continue_anyway"}}</button></form>
+  {{- end}}
+</div></div>{{end}}
+{{template "contenu" .}}

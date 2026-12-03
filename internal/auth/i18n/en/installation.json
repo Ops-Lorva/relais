@@ -11,5 +11,19 @@
   "setup.error.email": "Invalid email address",
   "setup.error.password_short": "Password too short",
   "setup.error.password_mismatch": "Passwords do not match",
-  "journal.hub_installed": "Set up the hub"
+  "journal.hub_installed": "Set up the hub",
+  "setup.step.account": "Account",
+  "setup.step.2fa": "Two-factor authentication",
+  "setup.step.network": "WireGuard network",
+  "setup.step.wifi": "Device Wi‑Fi",
+  "setup.continue": "Continue",
+  "setup.finish": "Finish",
+  "setup.network.network": "Tunnel network",
+  "setup.network.inactive": "Tunnel inactive: RELAIS_WG_ENDPOINT not set",
+  "setup.network.continue_anyway": "Continue anyway",
+  "setup.wifi.name": "Network name (SSID)",
+  "setup.wifi.password": "Password",
+  "setup.wifi.show": "Show",
+  "setup.wifi.error.password": "Wi‑Fi password required",
+  "journal.setup_finished": "Finished the hub setup"
 }

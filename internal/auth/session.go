@@ -85,8 +85,9 @@ func attendJSON(r *http.Request) bool {
 // anonyme) et renvoie les anonymes vers /login, ou vers /setup tant
 // qu'aucun utilisateur n'existe. Une session qui attend son second facteur
 // n'atteint que /login/verify, une session sans facteur que
-// /profile/security ; ailleurs, une page est redirigée, un WebSocket ou
-// une requête JSON reçoit 401.
+// /profile/security, un admin dont l'installation n'est pas finie que
+// l'étape courante de l'assistant ; ailleurs, une page est redirigée, un
+// WebSocket ou une requête JSON reçoit 401.
 func Middleware(d *app.Deps, suivant http.Handler) http.Handler {
 	origine := http.NewCrossOriginProtection()
 	origine.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -113,7 +114,14 @@ func Middleware(d *app.Deps, suivant http.Handler) http.Handler {
 		}
 		ctx := i18n.AvecLangue(app.AvecUtilisateur(r.Context(), u), langue)
 		ctx = context.WithValue(ctx, cleSession{}, s)
-		if cible := cibleIncomplete(s.etat, r.URL.Path); cible != "" {
+		cible := cibleIncomplete(s.etat, r.URL.Path)
+		if cible == "" && s.etat == etatOK {
+			if cible, err = cibleInstallation(ctx, d, u, r.URL.Path); err != nil {
+				erreurInterne(w, r, err)
+				return
+			}
+		}
+		if cible != "" {
 			if attendJSON(r) {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusUnauthorized)

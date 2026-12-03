@@ -110,7 +110,8 @@ var hashLeurre = sync.OnceValue(func() string {
 	return h
 })
 
-// Monter monte GET/POST /setup, GET/POST /login, POST /logout, les étapes
+// Monter monte GET/POST /setup et les étapes de l'assistant
+// (/setup/network, /setup/wifi), GET/POST /login, POST /logout, les étapes
 // du second facteur (/login/verify, /login/passkey), l'élévation
 // (/auth/elevate) et /profile/security.
 func Monter(mux *http.ServeMux, d *app.Deps) {
@@ -121,6 +122,7 @@ func Monter(mux *http.ServeMux, d *app.Deps) {
 	c.monterSecurite(mux)
 	mux.HandleFunc("GET /setup", func(w http.ResponseWriter, r *http.Request) { pageInstallation(w, r, d) })
 	mux.HandleFunc("POST /setup", lim.limiter(func(w http.ResponseWriter, r *http.Request) { installer(w, r, d) }))
+	monterAssistant(mux, d)
 	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) { pageConnexion(w, r, d, c.wa != nil) })
 	mux.HandleFunc("POST /login", lim.limiter(func(w http.ResponseWriter, r *http.Request) { connecter(w, r, d, c.wa != nil) }))
 	mux.HandleFunc("POST /logout", func(w http.ResponseWriter, r *http.Request) { deconnecter(w, r, d) })

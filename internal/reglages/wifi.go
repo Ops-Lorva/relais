@@ -7,11 +7,16 @@ import (
 	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 // ErrWifiInvalide signale un nom ou un mot de passe Wi‑Fi refusé.
 var ErrWifiInvalide = errors.New("Wi‑Fi de gestion invalide")
+
+// L'assistant d'installation (auth, que reglages importe) enregistre le
+// Wi‑Fi par EnregistrerWifi.
+func init() { auth.BrancherWifi(EnregistrerWifi, ErrWifiInvalide) }
 
 // validerWifi ajoute à v le nom et le mot de passe Wi‑Fi valides (un mot
 // de passe vide est absent : inchangé) et rend les erreurs, dans la langue

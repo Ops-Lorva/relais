@@ -445,6 +445,18 @@ func installer(t *testing.T, h *hub) *navigateur {
 		t.Fatalf("parc avant la double authentification renvoie vers %q", r.Location)
 	}
 	admin.inscrireTOTP("bruno@exemple.test")
+	// Assistant : réseau du tunnel, puis Wi‑Fi de gestion.
+	if r := exiger(t, "parc pendant l'assistant", admin.get("/devices"), http.StatusSeeOther); r.Location != "/setup/network" {
+		t.Fatalf("parc pendant l'assistant renvoie vers %q", r.Location)
+	}
+	r = exiger(t, "réseau du tunnel", admin.post("/setup/network", url.Values{"network": {"10.77.0.0/24"}, "force": {"1"}}), http.StatusSeeOther)
+	if r.Location != "/setup/wifi" {
+		t.Fatalf("réseau du tunnel renvoie vers %q", r.Location)
+	}
+	r = exiger(t, "Wi‑Fi de gestion", admin.post("/setup/wifi", url.Values{"wifi_nom": {"Relais"}, "wifi_mdp": {"mot-de-passe-wifi"}}), http.StatusSeeOther)
+	if r.Location != "/devices" {
+		t.Fatalf("Wi‑Fi de gestion renvoie vers %q", r.Location)
+	}
 	exiger(t, "parc après installation", admin.get("/devices"), http.StatusOK)
 	return admin
 }
