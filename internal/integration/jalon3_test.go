@@ -127,6 +127,13 @@ func (f *nmFaux) Joindre(context.Context, string, string) (bool, error) { return
 
 func (f *nmFaux) Clients(context.Context, string) (int, error) { return 0, nil }
 
+// Aucune connexion hors relais-* sur ce boîtier.
+func (f *nmFaux) Etrangeres(context.Context) ([]nm.Connexion, error) { return nil, nil }
+
+func (f *nmFaux) Reprendre(context.Context, string) error {
+	return errors.New("aucune connexion étrangère")
+}
+
 // actives rend les connexions actives, triées.
 func (f *nmFaux) actives() []string {
 	f.mu.Lock()

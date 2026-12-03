@@ -38,6 +38,46 @@ func TestConnexions(t *testing.T) {
 	}
 }
 
+// TestEtrangeres : les connexions actives hors relais-* (posées par
+// l'installateur) sont lues avec leur UUID, pour être remises telles
+// quelles après un essai de profil.
+func TestEtrangeres(t *testing.T) {
+	x := &faux{repondre: func(string, []string) ([]byte, error) {
+		return []byte("galleria-static:2b1c0e5e-7a52-4c4a-9d1e-0f0e6c1a2b3c:802-3-ethernet:eth0\n" +
+			"relais-wifi:9f9e0d6c-1111-4222-8333-944455566677:802-11-wireless:wlan0\n" +
+			"lo:c0ffee00-0000-4000-8000-000000000001:loopback:lo\n"), nil
+	}}
+	l, err := Nmcli(x).Etrangeres(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	attendu := []Connexion{
+		{Nom: "galleria-static", UUID: "2b1c0e5e-7a52-4c4a-9d1e-0f0e6c1a2b3c", Type: "802-3-ethernet", Interface: "eth0", Active: true},
+		{Nom: "lo", UUID: "c0ffee00-0000-4000-8000-000000000001", Type: "loopback", Interface: "lo", Active: true},
+	}
+	if !reflect.DeepEqual(l, attendu) {
+		t.Fatalf("%+v", l)
+	}
+	if got := strings.Join(x.appels[0], " "); got != "nmcli -t -f NAME,UUID,TYPE,DEVICE connection show --active" {
+		t.Fatal(got)
+	}
+}
+
+// TestReprendre : une connexion étrangère est réactivée par son UUID, sans
+// autre commande (ni modify, ni delete).
+func TestReprendre(t *testing.T) {
+	x := &faux{}
+	if err := Nmcli(x).Reprendre(context.Background(), "2b1c0e5e-7a52-4c4a-9d1e-0f0e6c1a2b3c"); err != nil {
+		t.Fatal(err)
+	}
+	if got := x.lignes(); got != `"nmcli" "--wait" "15" "connection" "up" "uuid" "2b1c0e5e-7a52-4c4a-9d1e-0f0e6c1a2b3c"`+"\n" {
+		t.Fatal(got)
+	}
+	if err := Nmcli(x).Reprendre(context.Background(), ""); err == nil {
+		t.Fatal("UUID vide accepté")
+	}
+}
+
 func TestLiens(t *testing.T) {
 	x := &faux{repondre: func(string, []string) ([]byte, error) {
 		return []byte(`GENERAL.DEVICE:eth0

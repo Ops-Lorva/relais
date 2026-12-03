@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -41,6 +42,29 @@ func (n *nmcli) Connexions(ctx context.Context) ([]Connexion, error) {
 		l = append(l, Connexion{Nom: champs[0], Type: champs[1], Interface: champs[2], Active: champs[3] == "yes"})
 	}
 	return l, nil
+}
+
+func (n *nmcli) Etrangeres(ctx context.Context) ([]Connexion, error) {
+	sortie, err := n.x.Lancer(ctx, "nmcli", "-t", "-f", "NAME,UUID,TYPE,DEVICE", "connection", "show", "--active")
+	if err != nil {
+		return nil, err
+	}
+	var l []Connexion
+	for _, champs := range lignesTerse(sortie) {
+		if len(champs) < 4 || !horsPrefixe(champs[0]) || champs[1] == "" {
+			continue
+		}
+		l = append(l, Connexion{Nom: champs[0], UUID: champs[1], Type: champs[2], Interface: champs[3], Active: true})
+	}
+	return l, nil
+}
+
+func (n *nmcli) Reprendre(ctx context.Context, uuid string) error {
+	if uuid == "" {
+		return errors.New("connexion sans UUID")
+	}
+	_, err := n.x.Lancer(ctx, "nmcli", "--wait", attenteActivation, "connection", "up", "uuid", uuid)
+	return err
 }
 
 func (n *nmcli) existe(ctx context.Context, nom string) (bool, error) {

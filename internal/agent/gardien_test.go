@@ -28,10 +28,13 @@ type fauxNM struct {
 	echecPoser error
 	avantPoser func(nm.Spec) // appelé avant chaque pose
 	journal    []string
+	// etrangeres : connexions hors relais-* (installateur), par UUID ;
+	// actives comme les autres, une par interface.
+	etrangeres map[string]nm.Connexion
 }
 
 func nouveauFauxNM() *fauxNM {
-	return &fauxNM{specs: map[string]nm.Spec{}, actives: map[string]bool{},
+	return &fauxNM{specs: map[string]nm.Spec{}, actives: map[string]bool{}, etrangeres: map[string]nm.Connexion{},
 		porteuse: map[string]bool{"eth0": true, "eth1": true}, joignables: map[string]bool{}}
 }
 
@@ -67,13 +70,59 @@ func (f *fauxNM) Activer(_ context.Context, nom string) error {
 	if !ok {
 		return errors.New("connexion inconnue " + nom)
 	}
+	f.liberer(s.Interface)
+	f.actives[nom] = true
+	f.journal = append(f.journal, "activer "+nom)
+	return nil
+}
+
+// liberer désactive ce qui tient iface ; verrou tenu.
+func (f *fauxNM) liberer(iface string) {
 	for autre, a := range f.specs {
-		if a.Interface == s.Interface {
+		if a.Interface == iface {
 			delete(f.actives, autre)
 		}
 	}
-	f.actives[nom] = true
-	f.journal = append(f.journal, "activer "+nom)
+	for uuid, c := range f.etrangeres {
+		if c.Interface == iface {
+			delete(f.actives, uuid)
+		}
+	}
+}
+
+// etrangere pose une connexion active hors relais-*.
+func (f *fauxNM) etrangere(nom, uuid, iface string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.liberer(iface)
+	f.etrangeres[uuid] = nm.Connexion{Nom: nom, UUID: uuid, Type: "802-3-ethernet", Interface: iface}
+	f.actives[uuid] = true
+}
+
+func (f *fauxNM) Etrangeres(context.Context) ([]nm.Connexion, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var l []nm.Connexion
+	for uuid, c := range f.etrangeres {
+		if f.actives[uuid] {
+			c.Active = true
+			l = append(l, c)
+		}
+	}
+	sort.Slice(l, func(i, j int) bool { return l[i].UUID < l[j].UUID })
+	return l, nil
+}
+
+func (f *fauxNM) Reprendre(_ context.Context, uuid string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, ok := f.etrangeres[uuid]
+	if !ok {
+		return errors.New("connexion inconnue " + uuid)
+	}
+	f.liberer(c.Interface)
+	f.actives[uuid] = true
+	f.journal = append(f.journal, "reprendre "+uuid)
 	return nil
 }
 
@@ -292,6 +341,75 @@ func TestRetourA90s(t *testing.T) {
 	b.verifier()
 	if e := b.etat(); e.Etat != "retour" || e.Raison != "pas de lien" {
 		t.Fatalf("%+v", e)
+	}
+}
+
+// TestRetourVersConnexionEtrangere : eth0 portait une connexion posée par
+// l'installateur (adresses fixes). L'essai la coupe ; le retour la remet
+// telle quelle, par son UUID, sans repli DHCP, même après un redémarrage
+// pendant l'essai.
+func TestRetourVersConnexionEtrangere(t *testing.T) {
+	b := nouveauBancProfils(t)
+	b.nm.etrangere("galleria-static", "uuid-eth0", "eth0")
+	b.nm.etrangere("admin-eth1", "uuid-eth1", "eth1")
+	b.recevoir(agentproto.Profils{Version: 1, Liste: []agentproto.Profil{
+		profilFixe("site", "198.51.100.10/24", "198.51.100.1"),
+	}})
+	if err := b.p.Activer("site", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.nm.activesTriees(); !slices.Equal(got, append(slices.Clone(actifsSite), "uuid-eth1")) {
+		t.Fatalf("actives pendant l'essai %v", got)
+	}
+	b.h.avancer(DelaiRetour)
+	b.verifier()
+	if e := b.etat(); e.Etat != "retour" {
+		t.Fatalf("%+v", e)
+	}
+	if got := b.nm.activesTriees(); !slices.Equal(got, []string{"uuid-eth0", "uuid-eth1"}) {
+		t.Fatalf("actives après retour %v", got)
+	}
+	if _, ok := b.nm.specs["relais-dhcp-eth0"]; ok {
+		t.Fatal("repli DHCP posé alors qu'eth0 avait une connexion")
+	}
+	// eth1, hors du profil, n'est pas relancée.
+	if slices.Contains(b.nm.journal, "reprendre uuid-eth1") {
+		t.Fatalf("connexion d'eth1 relancée : %v", b.nm.journal)
+	}
+
+	// Coupure pendant l'essai : l'UUID est gardé dans profil_essai.json.
+	if err := b.p.Activer("site", "locale"); err != nil {
+		t.Fatal(err)
+	}
+	b.redemarrer()
+	b.p.reprendre(context.Background())
+	if got := b.nm.activesTriees(); !slices.Equal(got, []string{"uuid-eth0", "uuid-eth1"}) {
+		t.Fatalf("actives après redémarrage %v", got)
+	}
+	if _, ok := b.nm.specs["relais-dhcp-eth0"]; ok {
+		t.Fatal("repli DHCP posé après redémarrage")
+	}
+}
+
+// TestRetourSansConnexionPrecedente : rien ne tenait eth0 avant l'essai
+// (une connexion étrangère sur eth1 ne compte pas) : le retour passe par
+// le repli DHCP.
+func TestRetourSansConnexionPrecedente(t *testing.T) {
+	b := nouveauBancProfils(t)
+	b.nm.etrangere("admin-eth1", "uuid-eth1", "eth1")
+	b.recevoir(agentproto.Profils{Version: 1, Liste: []agentproto.Profil{
+		profilFixe("site", "198.51.100.10/24", "198.51.100.1"),
+	}})
+	if err := b.p.Activer("site", ""); err != nil {
+		t.Fatal(err)
+	}
+	b.h.avancer(DelaiRetour)
+	b.verifier()
+	if got := b.nm.activesTriees(); !slices.Equal(got, []string{"relais-dhcp-eth0", "uuid-eth1"}) {
+		t.Fatalf("actives après retour %v", got)
+	}
+	if slices.Contains(b.nm.journal, "reprendre uuid-eth1") {
+		t.Fatalf("connexion d'eth1 relancée : %v", b.nm.journal)
 	}
 }
 

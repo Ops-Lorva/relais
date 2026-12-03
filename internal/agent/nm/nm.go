@@ -45,10 +45,11 @@ type Spec struct {
 	SansDefaut bool
 }
 
-// Connexion est une connexion relais-* connue de NetworkManager.
+// Connexion est une connexion connue de NetworkManager : relais-*, ou
+// étrangère (Etrangeres), alors repérée par son UUID.
 type Connexion struct {
-	Nom, Type, Interface string
-	Active               bool
+	Nom, UUID, Type, Interface string
+	Active                     bool
 }
 
 // Lien est l'état d'une interface physique.
@@ -69,6 +70,12 @@ type NM interface {
 	Desactiver(ctx context.Context, nom string) error
 	// Automatique règle le montage de la connexion au démarrage.
 	Automatique(ctx context.Context, nom string, auto bool) error
+	// Etrangeres liste les connexions actives hors Prefixe (posées par
+	// l'installateur ou l'administrateur), avec leur UUID.
+	Etrangeres(ctx context.Context) ([]Connexion, error)
+	// Reprendre réactive telle quelle la connexion d'UUID uuid : une
+	// connexion étrangère n'est jamais modifiée ni supprimée.
+	Reprendre(ctx context.Context, uuid string) error
 	// Liens rend l'état des interfaces physiques.
 	Liens(ctx context.Context) ([]Lien, error)
 	// Joindre dit si adresse répond par iface, au ping ou à l'ARP.

@@ -299,17 +299,30 @@ func (p *Profils) activer(ctx context.Context, nom, confirmation string, demande
 	if err != nil {
 		return err
 	}
+	etrangeres, err := p.nm.Etrangeres(ctx)
+	if err != nil {
+		return err
+	}
 	e := &essai{Nom: nom, Precedent: p.etat.Actif, Confirmation: confirmation, Demande: demande,
 		Debut: p.maintenant().Unix()}
+	var ifaces []string
 	for _, s := range specs {
 		e.Connexions = append(e.Connexions, s.Nom)
+		ifaces = append(ifaces, s.Interface)
 	}
 	for _, c := range connexions {
 		if c.Active && c.Nom != nm.NomWifi {
 			e.Anciennes = append(e.Anciennes, c.Nom)
 		}
 	}
-	if len(e.Anciennes) == 0 {
+	// Une connexion étrangère n'est remise qu'à l'interface que le profil
+	// lui prend : la relancer ailleurs couperait l'accès d'administration.
+	for _, c := range etrangeres {
+		if slices.Contains(ifaces, c.Interface) {
+			e.Etrangeres = append(e.Etrangeres, etrangere{Nom: c.Nom, UUID: c.UUID, Interface: c.Interface})
+		}
+	}
+	if len(e.Anciennes) == 0 && len(e.Etrangeres) == 0 {
 		e.Repli = pr.Interfaces[0].Nom
 	}
 	if err := ecrireEssai(p.dossier, e); err != nil {

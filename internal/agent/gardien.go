@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"slices"
@@ -54,9 +55,20 @@ type essai struct {
 	// remonter en cas de retour.
 	Connexions []string `json:"connexions"`
 	Anciennes  []string `json:"anciennes"`
+	// Etrangeres : connexions hors relais-* actives avant l'essai sur les
+	// interfaces du profil (installateur, adresses fixes), remises telles
+	// quelles par leur UUID.
+	Etrangeres []etrangere `json:"etrangeres"`
 	// Repli : interface de la connexion DHCP de repli quand rien n'était
 	// actif avant.
 	Repli string `json:"repli"`
+}
+
+// etrangere est une connexion hors relais-*, jamais modifiée.
+type etrangere struct {
+	Nom       string `json:"nom"`
+	UUID      string `json:"uuid"`
+	Interface string `json:"interface"`
 }
 
 func (e *essai) enCours() bool { return e != nil && e.Fin == 0 }
@@ -167,8 +179,9 @@ func (p *Profils) reussir(ctx context.Context) {
 	p.changerEtat(agentproto.ProfilEtat{Nom: e.Nom, Etat: "actif", Depuis: e.Fin, Precedent: e.Precedent})
 }
 
-// revenir remonte les connexions d'avant l'essai, ou la connexion DHCP de
-// repli s'il n'y en avait pas, et défait celles de l'essai.
+// revenir remonte les connexions d'avant l'essai, relais-* et étrangères,
+// ou la connexion DHCP de repli s'il n'y en avait pas, et défait celles de
+// l'essai.
 func (p *Profils) revenir(ctx context.Context, raison string) {
 	e := p.essai
 	e.Fin = p.maintenant().Unix()
@@ -177,7 +190,7 @@ func (p *Profils) revenir(ctx context.Context, raison string) {
 	}
 	anciennes := e.Anciennes
 	var echec error
-	if len(anciennes) == 0 && e.Repli != "" {
+	if len(anciennes) == 0 && len(e.Etrangeres) == 0 && e.Repli != "" {
 		repli := nm.DHCP(e.Repli)
 		repli.Auto = true
 		if echec = p.nm.Poser(ctx, repli); echec == nil {
@@ -187,6 +200,11 @@ func (p *Profils) revenir(ctx context.Context, raison string) {
 	for _, c := range anciennes {
 		if err := p.nm.Activer(ctx, c); err != nil && echec == nil {
 			echec = err
+		}
+	}
+	for _, c := range e.Etrangeres {
+		if err := p.nm.Reprendre(ctx, c.UUID); err != nil && echec == nil {
+			echec = fmt.Errorf("%s : %w", c.Nom, err)
 		}
 	}
 	for _, c := range e.Connexions {
