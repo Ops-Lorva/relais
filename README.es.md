@@ -15,7 +15,7 @@ Relais consta de dos piezas:
 | | Función |
 |---|---|
 | **El hub** (`relais-hub`) | Un contenedor Docker en un servidor que usted controla. Interfaz web, cuentas, sitios, biblioteca de archivos, catálogo de scripts, grabaciones de sesiones. Todo lo que almacena se cifra con una clave maestra que usted proporciona. |
-| **El agente** (`relais-agent`) | Un binario Linux estático (arm64, armv7, amd64) en la caja. Se empareja una vez con el hub, mantiene después un túnel WireGuard saliente hacia él, retransmite las consolas serie USB conectadas a ella y sirve a los equipos los archivos preparados. |
+| **El agente** (`relais-agent`) | Un paquete Debian (arm64, armhf, amd64) en la caja. Se empareja una vez con el hub, mantiene después un túnel WireGuard saliente hacia él, retransmite las consolas serie USB conectadas a ella y sirve a los equipos los archivos preparados. In situ, ofrece una Wi‑Fi de gestión, una página web local y un menú SSH. |
 
 **Siempre es la caja la que llama al hub, nunca al revés.** No se abre nada en entrada en la red del cliente.
 
@@ -42,28 +42,50 @@ El protocolo entre el agente y el hub se describe en [`docs/protocole-agent.md`]
 
 ## Funcionalidades
 
-Lo que se entrega hoy (hub 0.2, agente 0.2):
+Lo que se entrega hoy (hub 0.3, agente 0.3):
+
+### Hub
 
 | Ámbito | Descripción |
 |---|---|
-| **Parque** | Lista de cajas con estado en línea, sitio, direcciones detectadas, puerta de enlace y perfil de red; ficha por caja con el estado del túnel; revocación de una caja |
+| **Parque** | Lista de cajas con estado en línea, sitio, perfil de red activo, direcciones detectadas y puerta de enlace; ficha por caja con el estado del túnel y una comprobación «lista para salir» que enumera lo que falta; revocación de una caja |
 | **Emparejamiento** | Código de un solo uso creado en el hub (válido 24 h); la caja recibe su dirección de túnel y su configuración WireGuard |
 | **Túnel WireGuard** | Servido dentro del proceso del hub (un puerto UDP publicado, sin privilegios, sin módulo del núcleo en el anfitrión). Red del túnel propuesta sin solaparse con las del anfitrión, modificable después con renumeración de las cajas una a una. Si el UDP está bloqueado, la caja pasa por la URL pública y reintenta el túnel cada 5 minutos |
-| **Consolas serie en el navegador** | Terminal (xterm.js) en cualquier adaptador serie USB de una caja; identificadores de puerto estables (`console1`…) que siguen al adaptador, no a la toma USB; 9600 baudios 8N1. Abrir un terminal pide un segundo factor reciente |
-| **Grabación de sesiones** | Cada sesión de consola se graba, se cifra, se lista y se puede reproducir en el navegador |
+| **Consolas serie en el navegador** | Terminal (xterm.js) en cualquier adaptador serie USB de una caja; identificadores de puerto estables (`console1`…) que siguen al adaptador, no a la toma USB; velocidad detectada por la caja. Abrir un terminal pide un segundo factor reciente |
+| **Grabación de sesiones** | Cada sesión de consola se graba, se cifra, se lista y se puede reproducir en el navegador, incluidas las sesiones abiertas en la propia caja |
+| **Perfiles de red** | Plantillas por sitio y perfiles propios de una caja: varias direcciones por interfaz, VLAN, rutas, puerta de enlace, DNS, MTU, velocidad y dúplex. Activación desde el hub con vuelta atrás automática; perfil previsto para la llegada al sitio |
+| **Ajustes de las cajas** | Zona horaria, NTP, DNS de respaldo, Wi‑Fi de gestión, SSH con contraseña y acceso a la página web local desde la red del cliente; enviados a las cajas y aplicados en ellas, con el estado de aplicación por caja. Nueva contraseña Wi‑Fi para todo el parque con un clic |
 | **Autenticación de dos factores** | Obligatoria para todas las cuentas: aplicaciones TOTP y passkeys (varias por cuenta), códigos de respaldo, inicio de sesión solo con passkey. Revalidación cada 15 minutos, por pestaña, antes de un terminal y de las acciones sensibles. Restablecimiento por un admin o con `relais-hub reset-2fa` |
-| **Cuentas e invitaciones** | Roles `admin` y `technicien`; nuevos usuarios invitados con un enlace de un solo uso (72 h), enviado por correo; claves SSH públicas e idioma en el perfil |
+| **Cuentas e invitaciones** | Roles `admin` y `technicien`; nuevos usuarios invitados con un enlace de un solo uso (72 h), enviado por correo; idioma en el perfil |
+| **Claves SSH** | Claves públicas en el perfil, distribuidas a las cajas de los sitios que ve el usuario; retiradas en menos de un minuto cuando pierde el acceso |
 | **Sitios y permisos** | Cajas agrupadas por sitio del cliente; cuentas de técnico limitadas a algunos sitios, o a todos |
-| **Modo técnico en la caja** | Cada técnico tiene un identificador corto y un PIN personal (sorteado al azar, o elegido). Las cajas reciben la lista de técnicos autorizados en su sitio; en la caja, `relais-agent technicien` verifica el PIN localmente, con límite de intentos, y el hub registra quién entró |
-| **Notificaciones** | Correo SMTP y webhooks (Discord, Slack, JSON firmado con HMAC), con botón de prueba, cola persistente y reintentos; cada usuario elige sus eventos |
+| **Identificador y PIN de los técnicos** | Cada técnico tiene un identificador corto y un PIN personal (sorteado al azar, o elegido); las cajas reciben la lista de técnicos autorizados en su sitio |
+| **Notificaciones** | Correo SMTP y webhooks (Discord, Slack, JSON firmado con HMAC), con botón de prueba, cola persistente y reintentos; cada usuario elige sus eventos, entre ellos la vuelta atrás de un perfil de red y una conexión SSH a una caja |
 | **Biblioteca de archivos** | Carpetas y archivos (firmwares, configuraciones…), cifrados en reposo, procesados en flujo al subir |
 | **Archivos hacia los equipos** | Un archivo de la biblioteca se prepara en una caja durante un tiempo elegido; la caja lo descarga por el túnel, verifica SHA-512 y MD5, y lo sirve a los equipos por TFTP (puerto 69, con una carpeta de depósito) y HTTP (puerto 8069, solo lectura) |
 | **Fuentes de scripts y configuraciones** | Repositorios GitHub públicos o privados (token de solo lectura) y archivos `tar.gz` por HTTPS, sincronizados a petición y periódicamente; mostrados en solo lectura en el catálogo de scripts y la biblioteca, con «Copiar a mi biblioteca». La fuente oficial de Relais está declarada por defecto |
 | **Catálogo de scripts** | Importación de scripts con manifiesto, versionados y almacenados cifrados (solo catálogo: la ejecución aún no se entrega) |
-| **Ajustes de las cajas** | Zona horaria, NTP, DNS de respaldo y Wi-Fi de gestión, versionados y enviados a las cajas conectadas (guardados en la caja, aún no aplicados) |
 | **Copia de seguridad y restauración** | Archivo ZIP completo y autónomo del hub (base de datos, biblioteca, grabaciones, fuentes), programado con retención, descargable (sellado con AES-256 si se desea), `relais-hub backup`, `backups` y `restore`; la clave maestra nunca está en él |
 | **Idiomas** | Interfaz en francés, inglés y español, elegida en el perfil; antes de iniciar sesión, el idioma del navegador |
-| **Registro de auditoría** | Inicios de sesión, emparejamientos, modo técnico, cambios de ajustes y acciones de administración |
+| **Registro de auditoría** | Inicios de sesión, emparejamientos, modo técnico, conexiones SSH a las cajas, cambios de perfiles y de ajustes, acciones de administración |
+
+### Caja
+
+| Ámbito | Descripción |
+|---|---|
+| **Paquete e instalación** | Paquete Debian `relais-agent` (arm64, armhf, amd64) e `install.sh`: paquete verificado por su suma, ajustes locales antes de la vinculación, secretos generados una vez, emparejamiento. Solo actualizaciones de seguridad de Debian, aplicadas automáticamente |
+| **Ajustes del sistema aplicados** | Cortafuegos (`nftables`), SSH con contraseña, zona horaria y NTP, aplicados por un ayudante root de un solo uso que vuelve a validar cada petición; el agente no es root |
+| **Wi‑Fi de gestión** | Punto de acceso WPA2 en `wlan0` (`10.42.0.1`, DHCP para los clientes); Wi‑Fi propia de la caja antes de la vinculación, la del hub después (entonces de solo lectura en la caja). Nada se reenvía de la Wi‑Fi a la red del cliente |
+| **Página web local** | Pensada para el móvil. Por HTTP en la Wi‑Fi de gestión, por HTTPS en la red del cliente (huella del certificado impresa en la etiqueta). Modo cliente: indicadores, perfiles preparados; modo técnico: identificador y PIN verificados en la caja |
+| **Menú SSH** | Cuenta `tech`, acceso con las claves distribuidas por el hub; menú Red, Consola, Archivos, Captura, Escaneo, Hub y Shell; `scp`/`sftp` pasan; nunca encierra al usuario |
+| **Perfiles de red en la caja** | Editados y activados desde la página web o el menú, traducidos a conexiones NetworkManager; vuelta al perfil anterior tras 90 s sin enlace ni puerta de enlace, incluso tras un reinicio |
+| **Consola compartida** | Una consola por puerto, compartida entre el hub, la página web y el menú, con un solo titular del teclado; sesiones locales grabadas y enviadas al hub |
+| **Herramientas locales** | Captura (`dumpcap`), escaneo (`nmap`, tres perfiles), ping, traceroute, DNS, con duración, tamaño y destinos acotados; vecinos CDP/LLDP escuchados en eth0 |
+| **Archivos** | Carpeta de intercambio de los técnicos (página web, `scp`), depósitos TFTP de los equipos, capturas |
+| **Etiqueta** | PDF imprimible: nombre de la caja, nombre y contraseña de la Wi‑Fi, código QR de la Wi‑Fi, dirección, huella del certificado |
+| **Revocación** | Una caja revocada renombra su identidad y los datos del hub (no se borra nada), vuelve a sus ajustes de instalación y se puede emparejar de nuevo desde la página web, el menú o la línea de comandos |
+
+La caja se describe para los técnicos en [`docs/boitier.md`](docs/boitier.md) (en francés).
 
 ## Instalación
 
@@ -73,8 +95,8 @@ Requisitos: Docker con Compose v2, un nombre de dominio servido por HTTPS median
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.2.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.2.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.3.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.3.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # editar .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -86,18 +108,18 @@ Abra después `https://relais.example.com/setup`, pegue el token de instalación
 
 **Guarde la clave maestra fuera del servidor.** Sin ella, la biblioteca, las grabaciones, los scripts y los secretos de los ajustes ya no se pueden leer.
 
-Procedimiento completo, proxy inverso, actualización desde la 0.1, copias de seguridad: [`INSTALL.md`](INSTALL.md) (en francés).
+Procedimiento completo, proxy inverso, actualizaciones, copias de seguridad: [`INSTALL.md`](INSTALL.md) (en francés).
 
 ### Agente (en la caja)
 
-En la caja, como root, con un código de emparejamiento creado en el hub (Cajas, Añadir):
+En una caja Debian 13 o Raspberry Pi OS 13, como root, con un código de emparejamiento creado en el hub (Cajas, Añadir):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.2.0/deploy/install.sh \
-  | sudo sh -s -- --version 0.2.0 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.3.0/deploy/install.sh \
+  | sudo sh -s -- --version 0.3.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
-El script descarga el agente de la Release `agent-0.2.0`, lo verifica con `SHA256SUMS`, instala `wireguard-tools` y carga el módulo `wireguard`, crea el usuario `relais` y la unidad systemd, empareja la caja e inicia el servicio. Volver a ejecutarlo actualiza el agente. Para que el código no aparezca en `ps`, páselo en `RELAIS_PAIRING_CODE` en lugar de `--code`. Opciones e instalación manual: [`docs/agent-installation.md`](docs/agent-installation.md) (en francés).
+El script descarga el paquete `relais-agent` de la Release `agent-0.3.0`, lo verifica con `SHA256SUMS` y lo instala con sus dependencias (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). Pregunta el nombre de host, la zona horaria, el SSH con contraseña y el acceso a la página web desde la red del cliente, genera la Wi‑Fi de gestión y la contraseña de `tech`, escribe el certificado y la etiqueta (`/root/relais-etiquette.pdf`), empareja la caja e inicia el servicio. Las contraseñas de la Wi‑Fi y de `tech` solo se muestran una vez, al final: anótelas. Volver a ejecutarlo actualiza; una instalación del agente 0.2 se retoma sin perder su emparejamiento. Para que el código no aparezca en `ps`, páselo en `RELAIS_PAIRING_CODE` en lugar de `--code`. Opciones no interactivas, resolución de problemas: [`docs/agent-installation.md`](docs/agent-installation.md) (en francés).
 
 ## Configuración
 
@@ -122,7 +144,7 @@ El hub lee su configuración del entorno (`.env` con Docker Compose).
 | `RELAIS_MAX_UPLOAD` | `4294967296` | Tamaño máximo de una subida a la biblioteca, en bytes |
 | `TZ` | `Europe/Paris` | Zona horaria para mostrar las horas |
 
-En la caja, el agente lee `RELAIS_AGENT_STATE_DIR` (la unidad systemd fija `/var/lib/relais`): donde guarda su identidad, la configuración del túnel, la lista de técnicos, los archivos preparados y los ajustes recibidos.
+En la caja, el agente lee `RELAIS_AGENT_STATE_DIR` (la unidad systemd fija `/var/lib/relais`): donde guarda su identidad, la configuración del túnel, la lista de técnicos, las claves SSH, los perfiles, los archivos preparados y los ajustes recibidos. Los valores fijados por `install.sh` antes de la vinculación están en `/etc/relais/installation.json`.
 
 ## Versiones
 
@@ -131,7 +153,7 @@ El hub y el agente se publican por separado, cada uno con su tag:
 | Tag | Publica |
 |---|---|
 | `hub-X.Y.Z` | Imagen Docker `ghcr.io/ops-lorva/relais-hub:X.Y.Z` |
-| `agent-X.Y.Z` | Binarios del agente y `SHA256SUMS` en la Release de GitHub |
+| `agent-X.Y.Z` | Binarios del agente, paquetes `relais-agent_X.Y.Z_<arch>.deb` y `SHA256SUMS` en la Release de GitHub |
 
 La versión que muestran `relais-hub version` y `relais-agent version` procede del tag, inyectada en la compilación (`-ldflags`). No hay imagen `latest`: fije la versión en `docker-compose.yml`.
 
@@ -142,6 +164,8 @@ La versión que muestran `relais-hub version` y `relais-agent version` procede d
 - La autenticación de dos factores es obligatoria; abrir un terminal, descargar una copia de seguridad y las demás acciones sensibles piden un segundo factor reciente.
 - Los PIN de técnico nunca se guardan en claro: las cajas solo reciben una huella argon2id con sal por usuario, y limitan los intentos por identificador y por caja.
 - Inicio de sesión, instalación y emparejamiento tienen límite de frecuencia por dirección del cliente (por /64 en IPv6). Detrás de un proxy inverso, defina `RELAIS_TRUSTED_PROXIES`; si no, todos los clientes comparten el contador del proxy.
+- En la caja, el cortafuegos acepta todo desde la Wi‑Fi de gestión, solo SSH, TFTP, el HTTP de archivos y (si el ajuste lo abre) la página web desde las direcciones privadas de la red del cliente, nada desde una dirección pública, y nunca reenvía entre interfaces.
+- Las conexiones SSH a una caja usan la cuenta compartida `tech` y se notifican al hub de forma anónima, como «tech (SSH)»; solo el modo técnico (identificador y PIN) nombra a la persona.
 - La caja solo abre conexiones salientes; los agentes se autentican con un token propio de cada caja, emitido al emparejarse, y por el túnel el hub comprueba además que la dirección de origen es la de esa caja. Una caja revocada pierde al instante su token y su par WireGuard.
 
 Para informar de una vulnerabilidad, consulte [`SECURITY.md`](SECURITY.md). Por favor, no abra una incidencia pública.
@@ -161,12 +185,10 @@ make agent   # binarios del agente y SHA256SUMS en bin/
 
 Aún no disponible:
 
-- Ejecución de scripts desde el hub (formularios, biblioteca de ayuda en la caja); los scripts solo se catalogan
-- Página web local y menú SSH de la caja (el modo técnico pasa por ahora por `relais-agent technicien`)
-- Salto SSH a través del hub hasta la caja, y distribución de claves SSH
-- Ajustes de las cajas aplicados en la caja (solo se guardan)
-- Publicación del catálogo oficial de scripts y configuraciones
-- Respaldo del túnel por TCP/443 (hoy, el respaldo es el WebSocket por la URL pública)
+1. **Trabajo a distancia**: shell de la caja y herramientas locales lanzadas desde el hub, salto SSH a través del hub hasta la caja, terminales cerrados al perder un permiso.
+2. **Ejecución de scripts**: scripts firmados ejecutados en la caja desde el hub, la página web o el menú, formularios generados, almacén de credenciales, elección del destino del informe (biblioteca o carpeta del sitio), actualización del agente dirigida por el hub.
+3. **Equipos e IOS**: equipos identificados por número de serie, historial y comparación de configuraciones, operaciones preparadas, actualización de IOS asistida.
+4. **v1**: documentación pública, auditoría de seguridad, catálogo oficial publicado, release `1.0.0`.
 
 ## Licencia
 
