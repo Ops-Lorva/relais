@@ -1,9 +1,11 @@
 // Commande relais-hub : le hub Relais.
 //
-//	relais-hub [serve]   sert le hub (défaut)
-//	relais-hub genkey    imprime une clé maîtresse neuve, en base64
-//	relais-hub sante     interroge /health en local (HEALTHCHECK)
-//	relais-hub version   imprime la version
+//	relais-hub [serve]                 sert le hub (défaut)
+//	relais-hub genkey                  imprime une clé maîtresse neuve, en base64
+//	relais-hub sante                   interroge /health en local (HEALTHCHECK)
+//	relais-hub version                 imprime la version
+//	relais-hub reset-2fa <email>       retire la double authentification d'un compte
+//	relais-hub check-library <dossier> vérifie un dossier de scripts et de configurations
 package main
 
 import (
@@ -13,6 +15,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -27,9 +30,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/boitiers"
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
+	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/notifications"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
 	"github.com/Ops-Lorva/relais/internal/sessions"
+	"github.com/Ops-Lorva/relais/internal/sources"
 	"github.com/Ops-Lorva/relais/internal/store"
+	"github.com/Ops-Lorva/relais/internal/techniciens"
+	"github.com/Ops-Lorva/relais/internal/tunnel"
 	"github.com/Ops-Lorva/relais/internal/ui"
 	"github.com/Ops-Lorva/relais/internal/web"
 )
@@ -54,17 +62,75 @@ func main() {
 		os.Exit(sante())
 	case "version":
 		fmt.Println("relais-hub", app.Version)
+	case "reset-2fa":
+		cfg, err := app.ChargerConfig(os.Getenv)
+		if err != nil {
+			log.Fatal(err)
+		}
+		os.Exit(reinitialiserDeuxFA(context.Background(), cfg, argument(2), os.Stderr))
+	case "check-library":
+		os.Exit(verifierBibliotheque(argument(2), os.Stderr))
 	default:
-		fmt.Fprintf(os.Stderr, "commande inconnue %q : serve, genkey, sante ou version\n", commande)
+		fmt.Fprintf(os.Stderr, "commande inconnue %q : serve, genkey, sante, version, reset-2fa ou check-library\n", commande)
 		os.Exit(2)
 	}
+}
+
+// argument rend os.Args[i], vide s'il manque.
+func argument(i int) string {
+	if len(os.Args) > i {
+		return os.Args[i]
+	}
+	return ""
+}
+
+// reinitialiserDeuxFA retire les facteurs du compte d'adresse email.
+// Rend le code de sortie : 0 fait, 1 erreur, 2 usage.
+func reinitialiserDeuxFA(ctx context.Context, cfg app.Config, email string, sortie io.Writer) int {
+	if email == "" {
+		fmt.Fprintln(sortie, "usage : relais-hub reset-2fa <email>")
+		return 2
+	}
+	d, err := demarrer(ctx, cfg)
+	if err != nil {
+		fmt.Fprintln(sortie, err)
+		return 1
+	}
+	defer d.DB.Close()
+	if err := auth.ReinitialiserDeuxFA(ctx, d, email, "console"); err != nil {
+		fmt.Fprintf(sortie, "%s : %v\n", email, err)
+		return 1
+	}
+	fmt.Fprintf(sortie, "%s : double authentification réinitialisée\n", email)
+	return 0
+}
+
+// verifierBibliotheque liste les erreurs du dossier de sources. Rend le
+// code de sortie : 0 valide, 1 erreurs, 2 usage.
+func verifierBibliotheque(dossier string, sortie io.Writer) int {
+	if dossier == "" {
+		fmt.Fprintln(sortie, "usage : relais-hub check-library <dossier>")
+		return 2
+	}
+	if info, err := os.Stat(dossier); err != nil || !info.IsDir() {
+		fmt.Fprintf(sortie, "%s : dossier introuvable\n", dossier)
+		return 1
+	}
+	errs := sources.VerifierDossier(dossier)
+	for _, err := range errs {
+		fmt.Fprintln(sortie, err)
+	}
+	if len(errs) > 0 {
+		return 1
+	}
+	return 0
 }
 
 // demarrer ouvre la base avec la clé maîtresse de cfg : le témoin est
 // créé sur une base neuve, vérifié sinon (ErrMauvaiseCle si la clé ne
 // correspond pas, sans rien écrire). Les sessions de terminal laissées
-// ouvertes par un arrêt brutal sont marquées interrompues. Deps.Agents
-// reste à brancher.
+// ouvertes par un arrêt brutal sont marquées interrompues. Deps.Agents et
+// Deps.Tunnel restent à brancher.
 func demarrer(ctx context.Context, cfg app.Config) (*app.Deps, error) {
 	cles, err := chiffrement.NouveauTrousseau(cfg.Cle)
 	if err != nil {
@@ -81,7 +147,7 @@ func demarrer(ctx context.Context, cfg app.Config) (*app.Deps, error) {
 		db.Close()
 		return nil, err
 	}
-	d := &app.Deps{DB: db, Cles: cles, Cfg: cfg}
+	d := &app.Deps{DB: db, Cles: cles, Cfg: cfg, Evenements: evenements.NouveauBus()}
 	if n, err := sessions.MarquerInterrompues(ctx, d); err != nil {
 		db.Close()
 		return nil, err
@@ -125,16 +191,25 @@ func servir() error {
 	defer d.DB.Close()
 	p := passerelle.New(d)
 	d.Agents = p
+	tun, err := tunnel.New(d)
+	if err != nil {
+		return err
+	}
+	d.Tunnel = tun
 	ui.Baie = boitiers.Baie(d)
 	if err := auth.PreparerInstallation(ctx, d); err != nil {
 		return err
 	}
+	if err := tun.Demarrer(ctx, p.HandlerAgents()); err != nil {
+		return fmt.Errorf("tunnel : %w", err)
+	}
+	notifications.Demarrer(ctx, d)
+	techniciens.Demarrer(ctx, d)
+	sources.Demarrer(ctx, d)
 
-	agents := http.NewServeMux()
-	agents.Handle("/agent/v1", p.HandlerAgents())
 	serveurs := []*http.Server{
 		{Addr: cfg.Ecoute, Handler: web.Nouveau(d, p), ReadHeaderTimeout: 10 * time.Second},
-		{Addr: cfg.EcouteAgents, Handler: agents, ReadHeaderTimeout: 10 * time.Second},
+		{Addr: cfg.EcouteAgents, Handler: p.HandlerAgents(), ReadHeaderTimeout: 10 * time.Second},
 	}
 	erreurs := make(chan error, len(serveurs))
 	for _, s := range serveurs {

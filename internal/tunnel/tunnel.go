@@ -31,7 +31,8 @@ func New(d *app.Deps) (*Tunnel, error) {
 }
 
 // Demarrer monte le tunnel et y sert agents (le gestionnaire de /agent/v1)
-// jusqu'à la fin de ctx.
+// en arrière-plan jusqu'à la fin de ctx. Sans tunnel configuré, ne fait
+// rien ; une erreur dit que le tunnel configuré n'a pas pu monter.
 func (t *Tunnel) Demarrer(ctx context.Context, agents http.Handler) error {
 	return nil
 }

@@ -4,25 +4,30 @@ package web
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/boitiers"
 	"github.com/Ops-Lorva/relais/internal/console"
+	"github.com/Ops-Lorva/relais/internal/notifications"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
 	"github.com/Ops-Lorva/relais/internal/reglages"
 	"github.com/Ops-Lorva/relais/internal/scripts"
 	"github.com/Ops-Lorva/relais/internal/sessions"
 	"github.com/Ops-Lorva/relais/internal/sites"
+	"github.com/Ops-Lorva/relais/internal/sources"
+	"github.com/Ops-Lorva/relais/internal/tunnel"
 	"github.com/Ops-Lorva/relais/internal/ui"
 	"github.com/Ops-Lorva/relais/internal/utilisateurs"
 )
 
 const csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
 
-// Nouveau rend le gestionnaire du port web. /agent/v1 y est servi comme
-// sur le port des agents, pour les boîtiers qui passent par l'URL publique.
+// Nouveau rend le gestionnaire du port web. Tout /agent/v1 y est servi comme
+// sur le port des agents, pour les boîtiers qui passent par l'URL publique,
+// hors du middleware de session : le jeton d'agent l'authentifie.
 func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/static/", ui.Statique())
@@ -32,7 +37,6 @@ func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 	})
 	auth.Monter(mux, d)
 	p.Register(mux)
-	mux.Handle("/agent/v1", p.HandlerAgents())
 	for _, register := range []func(*http.ServeMux, *app.Deps){
 		console.Register,
 		boitiers.Register,
@@ -42,13 +46,23 @@ func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 		scripts.Register,
 		reglages.Register,
 		sessions.Register,
+		tunnel.Register,
+		notifications.Register,
+		sources.Register,
 	} {
 		register(mux, d)
 	}
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/devices", http.StatusSeeOther)
 	})
-	return enTetes(auth.Middleware(d, mux))
+	agents, site := p.HandlerAgents(), auth.Middleware(d, mux)
+	return enTetes(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/agent/v1" || strings.HasPrefix(r.URL.Path, "/agent/v1/") {
+			agents.ServeHTTP(w, r)
+			return
+		}
+		site.ServeHTTP(w, r)
+	}))
 }
 
 func enTetes(h http.Handler) http.Handler {

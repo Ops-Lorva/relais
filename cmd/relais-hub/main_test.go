@@ -5,12 +5,18 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
+	"github.com/Ops-Lorva/relais/internal/passerelle"
+	"github.com/Ops-Lorva/relais/internal/web"
 )
 
 var (
@@ -221,5 +227,53 @@ func TestMigrationJ2BaseNeuve(t *testing.T) {
 	}
 	if _, err := d.DB.Exec(`UPDATE utilisateurs SET identifiant = 'jdupont' WHERE id = 2`); err == nil {
 		t.Error("identifiant en double accepté")
+	}
+}
+
+func TestResetDeuxFAInconnu(t *testing.T) {
+	cfg := app.Config{Donnees: t.TempDir(), Cle: cleA}
+	var sortie bytes.Buffer
+	if code := reinitialiserDeuxFA(context.Background(), cfg, "personne@example.test", &sortie); code != 1 {
+		t.Fatalf("code %d, 1 attendu", code)
+	}
+	if !strings.Contains(sortie.String(), "personne@example.test") {
+		t.Errorf("sortie %q", sortie.String())
+	}
+	if code := reinitialiserDeuxFA(context.Background(), cfg, "", &sortie); code != 2 {
+		t.Fatalf("sans e-mail : code %d, 2 attendu", code)
+	}
+}
+
+func TestCheckLibrary(t *testing.T) {
+	var sortie bytes.Buffer
+	if code := verifierBibliotheque(t.TempDir(), &sortie); code != 0 {
+		t.Fatalf("dossier valide : code %d\n%s", code, sortie.String())
+	}
+	if code := verifierBibliotheque("", &sortie); code != 2 {
+		t.Fatalf("sans dossier : code %d", code)
+	}
+	if code := verifierBibliotheque(filepath.Join(t.TempDir(), "absent"), &sortie); code != 1 {
+		t.Fatalf("dossier absent : code %d", code)
+	}
+}
+
+func TestFichiersAgentHorsCookie(t *testing.T) {
+	d := apptest.Deps(t)
+	if _, err := d.DB.Exec(`INSERT INTO utilisateurs (email, nom, role, mdp_hash, cree_le) VALUES ('lea@example.test', 'Léa', 'admin', 'x', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	h := web.Nouveau(d, passerelle.New(d))
+	for _, chemin := range []string{"/agent/v1/files/1", "/agent/v1"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", chemin, nil))
+		if w.Code == http.StatusSeeOther || w.Header().Get("Location") != "" {
+			t.Errorf("%s : renvoyé vers %q, le gestionnaire des agents doit répondre", chemin, w.Header().Get("Location"))
+		}
+	}
+	// Le reste du site exige toujours une session.
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/agent/v1x", nil))
+	if w.Code != http.StatusSeeOther {
+		t.Errorf("/agent/v1x : code %d", w.Code)
 	}
 }
