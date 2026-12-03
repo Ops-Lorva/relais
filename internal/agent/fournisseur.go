@@ -21,7 +21,7 @@ var Version = "dev"
 // Config règle l'agent.
 type Config struct {
 	Racine, DossierEtat string
-	Vitesse             int       // 9600 au jalon 1
+	Vitesse             int       // vitesse d'un port dont la vitesse n'est pas trouvée
 	Tunnel              *Tunnel   // nil : pas d'état de tunnel remonté
 	Fichiers            *Fichiers // nil : pas de fichiers remontés
 	// Crochets d'état posés par le service du boîtier ; nil : rien remonté.
@@ -42,7 +42,6 @@ const (
 	raisonRetire  = "adaptateur retiré"
 	periodeDetect = 5 * time.Second
 	periodeSonde  = 30 * time.Second
-	attenteSonde  = 300 * time.Millisecond
 )
 
 // port est l'état d'un port connu (présent ou non).
@@ -55,7 +54,8 @@ type port struct {
 
 // Fournisseur sert les ports série du boîtier au client.
 type Fournisseur struct {
-	cfg Config
+	cfg      Config
+	vitesses *Vitesses // trouvées par la sonde, gardées sous DossierEtat
 
 	mu          sync.Mutex
 	etat        *agentclient.EtatLocal
@@ -74,6 +74,15 @@ func NouveauFournisseur(cfg Config, etat *agentclient.EtatLocal) *Fournisseur {
 		cfg.Racine = "/"
 	}
 	f := &Fournisseur{cfg: cfg, etat: etat, ports: map[string]*port{}, salles: map[string]*Salle{}}
+	f.vitesses = &Vitesses{parCle: map[string]int{}}
+	if cfg.DossierEtat != "" {
+		v, err := ChargerVitesses(cfg.DossierEtat)
+		if err != nil {
+			log.Printf("vitesses des consoles : %v", err)
+		} else {
+			f.vitesses = v
+		}
+	}
 	f.detecter()
 	return f
 }
@@ -159,8 +168,9 @@ func (f *Fournisseur) Etat() agentproto.Etat {
 	f.mu.Lock()
 	ports := make([]agentproto.Port, 0, len(f.ports))
 	for _, p := range f.ports {
+		vitesse, auto := f.vitesse(p)
 		ports = append(ports, agentproto.Port{
-			ID: p.id, Nom: p.det.Nom, Adaptateur: p.present, Repond: p.repond, Vitesse: f.cfg.Vitesse,
+			ID: p.id, Nom: p.det.Nom, Adaptateur: p.present, Repond: p.repond, Vitesse: vitesse, VitesseAuto: auto,
 		})
 	}
 	f.mu.Unlock()
@@ -210,6 +220,15 @@ func (f *Fournisseur) Ouvrir(ctx context.Context, o agentproto.OuvrirFlux) (agen
 	return &fluxPort{f: f, p: p, s: pl}, nil
 }
 
+// vitesse rend la vitesse du port : celle trouvée par la sonde (auto), la
+// vitesse par défaut sinon.
+func (f *Fournisseur) vitesse(p *port) (int, bool) {
+	if v := f.vitesses.Vitesse(p.det.Cle); v != 0 {
+		return v, true
+	}
+	return f.cfg.Vitesse, false
+}
+
 // salle rend la salle d'un port présent.
 func (f *Fournisseur) salle(id string) (*Salle, error) {
 	f.mu.Lock()
@@ -242,11 +261,14 @@ func (f *Fournisseur) ouvrirLigne(p *port) (io.ReadWriteCloser, error) {
 	chemin := p.det.Chemin
 	f.mu.Unlock()
 
-	// Attendre la fin d'une sonde en cours.
+	// Attendre la fin d'une sonde en cours : elle a pu trouver la vitesse.
 	p.verrou.Lock()
 	p.verrou.Unlock()
 
-	s, err := OuvrirSerie(chemin, f.cfg.Vitesse)
+	f.mu.Lock()
+	vitesse, _ := f.vitesse(p)
+	f.mu.Unlock()
+	s, err := OuvrirSerie(chemin, vitesse)
 	if err != nil {
 		f.mu.Lock()
 		p.ouvert = false
@@ -367,7 +389,9 @@ func (f *Fournisseur) Surveiller(ctx context.Context, changements chan<- struct{
 	}
 }
 
-// sonder sonde chaque port présent et libre ; rend vrai si une réponse a changé.
+// sonder cherche la vitesse de chaque port présent et libre (TrouverVitesse,
+// la vitesse gardée d'abord) et garde celle trouvée ; rend vrai si une
+// réponse ou une vitesse a changé.
 func (f *Fournisseur) sonder() bool {
 	f.mu.Lock()
 	ids := make([]string, 0, len(f.ports))
@@ -384,20 +408,34 @@ func (f *Fournisseur) sonder() bool {
 			continue
 		}
 		p.verrou.Lock()
-		chemin := p.det.Chemin
+		chemin, cle := p.det.Chemin, p.det.Cle
 		f.mu.Unlock()
 
-		repond := false
-		if s, err := OuvrirSerie(chemin, f.cfg.Vitesse); err == nil {
-			repond = Sonder(s, attenteSonde)
-			s.Close()
-		} else if !errors.Is(err, os.ErrNotExist) {
-			log.Printf("sonde de %s : %v", id, err)
+		ouvrir := func(v int) (io.ReadWriteCloser, error) {
+			s, err := OuvrirSerie(chemin, v)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				log.Printf("sonde de %s : %v", id, err)
+			}
+			return s, err
+		}
+		// Une console ouverte entre-temps arrête la recherche.
+		libre := func() bool {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			return p.present && !p.ouvert
+		}
+		connue := f.vitesses.Vitesse(cle)
+		vitesse, repond := TrouverVitesse(ouvrir, libre, connue)
+		if repond && vitesse != connue {
+			if err := f.vitesses.Garder(cle, vitesse); err != nil {
+				log.Printf("vitesse de %s : %v", id, err)
+			}
+			change = true
 		}
 		p.verrou.Unlock()
 
 		f.mu.Lock()
-		if p.present && p.repond != repond {
+		if p.present && !p.ouvert && p.repond != repond {
 			p.repond = repond
 			change = true
 		}

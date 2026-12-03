@@ -176,7 +176,8 @@ func (v *Vitesses) Vitesse(cle string) int {
 	return v.parCle[cle]
 }
 
-// Garder retient vitesse pour cle et l'écrit.
+// Garder retient vitesse pour cle et l'écrit (en mémoire seulement sans
+// dossier).
 func (v *Vitesses) Garder(cle string, vitesse int) error {
 	if _, ok := vitesses[vitesse]; !ok {
 		return fmt.Errorf("vitesse %d non prise en charge", vitesse)
@@ -187,6 +188,9 @@ func (v *Vitesses) Garder(cle string, vitesse int) error {
 		return nil
 	}
 	v.parCle[cle] = vitesse
+	if v.chemin == "" {
+		return nil
+	}
 	b, err := json.MarshalIndent(v.parCle, "", "  ")
 	if err != nil {
 		return err

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
@@ -203,4 +206,97 @@ func TestCrochetsEtat(t *testing.T) {
 	if e.Profil == nil || e.Profil.Nom != "atelier" || e.Wifi == nil || e.Wifi.SSID != "Relais-04" || e.Reglages == nil || e.Reglages.Version != 7 {
 		t.Fatalf("état : %+v", e)
 	}
+}
+
+// repondre fait répondre la console du PTY à chaque retour chariot.
+func repondre(t *testing.T, maitre *os.File) {
+	t.Helper()
+	go func() {
+		buf := make([]byte, 64)
+		for {
+			n, err := maitre.Read(buf)
+			if err != nil {
+				return
+			}
+			if bytes.Contains(buf[:n], []byte("\r")) {
+				maitre.Write([]byte("\r\nSW#"))
+			}
+		}
+	}()
+}
+
+// vitesseEsclave rend la vitesse réglée sur le port du PTY.
+func vitesseEsclave(t *testing.T, f *Fournisseur) uint32 {
+	t.Helper()
+	f.mu.Lock()
+	chemin := f.ports["console1"].det.Chemin
+	f.mu.Unlock()
+	fd, err := unix.Open(chemin, unix.O_RDWR|unix.O_NOCTTY|unix.O_NONBLOCK, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(fd)
+	tio, err := unix.IoctlGetTermios(fd, unix.TCGETS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tio.Cflag & unix.CBAUD
+}
+
+// TestVitesseDetectee : la sonde trouve la vitesse de la console, la garde
+// (vitesses.json), la remonte en vitesse_auto, et la console s'ouvre à
+// cette vitesse ; une vitesse gardée est essayée d'abord.
+func TestVitesseDetectee(t *testing.T) {
+	remplacerAttente(t)
+	f, maitre, etatDir := banc(t)
+	repondre(t, maitre)
+	f.sonder()
+	p := portDe(t, f.Etat(), "console1")
+	if !p.Repond || p.Vitesse != 9600 || !p.VitesseAuto {
+		t.Fatalf("port %+v", p)
+	}
+	v, err := ChargerVitesses(etatDir)
+	if err != nil || v.Vitesse("/dev/ttyUSB0") != 9600 {
+		t.Fatalf("vitesses.json : %v %v", v, err)
+	}
+
+	// Vitesse gardée d'une session précédente.
+	f2, maitre2, etatDir2 := banc(t)
+	if err := os.WriteFile(filepath.Join(etatDir2, FichierVitesses), []byte(`{"/dev/ttyUSB0": 115200}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f2 = NouveauFournisseur(f2.cfg, f2.etat)
+	if p := portDe(t, f2.Etat(), "console1"); p.Vitesse != 115200 || !p.VitesseAuto {
+		t.Fatalf("vitesse gardée non remontée : %+v", p)
+	}
+	repondre(t, maitre2)
+	f2.sonder()
+	if p := portDe(t, f2.Etat(), "console1"); !p.Repond || p.Vitesse != 115200 {
+		t.Fatalf("port %+v", p)
+	}
+	fl, err := f2.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 1, Type: "console", Port: "console1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fl.Close()
+	if b := vitesseEsclave(t, f2); b != unix.B115200 {
+		t.Fatalf("console ouverte à %#o, B115200 attendu", b)
+	}
+}
+
+// TestVitesseInconnue : sans vitesse trouvée, la vitesse par défaut est
+// remontée, sans vitesse_auto.
+func TestVitesseInconnue(t *testing.T) {
+	remplacerAttente(t)
+	f, _, _ := banc(t)
+	f.sonder()
+	if p := portDe(t, f.Etat(), "console1"); p.Repond || p.Vitesse != 9600 || p.VitesseAuto {
+		t.Fatalf("port %+v", p)
+	}
+}
+
+func remplacerAttente(t *testing.T) {
+	avant := attenteVitesse
+	attenteVitesse = 50 * time.Millisecond
+	t.Cleanup(func() { attenteVitesse = avant })
 }
