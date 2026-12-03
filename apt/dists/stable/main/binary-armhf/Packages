@@ -21,3 +21,26 @@ Description: Relais field box agent
  The agent runs as the unprivileged user relais; a one-shot root helper
  (relais-systeme) applies the firewall, SSH, timezone and NTP settings.
 
+Package: relais-agent
+Architecture: armhf
+Version: 0.3.1
+Priority: optional
+Section: net
+Maintainer: Ops-Lorva <ops-lorva@users.noreply.github.com>
+Installed-Size: 12425
+Depends: network-manager, nftables, wireguard-tools, tshark, nmap, iputils-ping, traceroute, openssh-server, sudo, polkitd, iw, unattended-upgrades, init-system-helpers (>= 1.54~), passwd
+Filename: pool/main/r/relais-agent/relais-agent_0.3.1_armhf.deb
+Size: 3729164
+MD5sum: dd58db4f397b93e948aa3cd61d51efcd
+SHA1: fc1825a43ff859d7e78d41e4d9223b7421938059
+SHA256: 10a1b2530170dcf2b3b61330158bf2aeb41d4859c3e15ab2747379434b384aee
+SHA512: 30f617c6b35adc27dd625138ed88ab338ee4b94744c2360994e8e430af6dd794d2069d3970f407c9bac9549ec55d8108711e1260ef810e9aeff371bc71258bf5
+Homepage: https://github.com/Ops-Lorva/relais
+Description: Relais field box agent
+ Agent of a Relais box: keeps a link to the Relais hub (WireGuard tunnel),
+ shares the serial consoles, runs the local network tools and serves the
+ local web page and the SSH menu of the box.
+ .
+ The agent runs as the unprivileged user relais; a one-shot root helper
+ (relais-systeme) applies the firewall, SSH, timezone and NTP settings.
+
