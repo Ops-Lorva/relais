@@ -1,0 +1,76 @@
+package notifications
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/i18n"
+)
+
+// message rend le sujet et le texte d'un événement dans la langue donnée.
+// Clés : notifications.event.<type>.subject et .text, avec {0} le boîtier
+// (« Relais-04 · Clinique Nord »), {1} l'acteur, {2} l'utilisateur sujet.
+func message(langue string, e evenements.Evenement, boitier, site, utilisateur string) (sujet, texte string) {
+	lieu := boitier
+	if boitier != "" && site != "" {
+		lieu += " · " + site
+	}
+	acteur := e.Acteur
+	if acteur == "" {
+		acteur = i18n.T(langue, "notifications.actor.system")
+	}
+	base := "notifications.event." + string(e.Type)
+	sujet = i18n.T(langue, base+".subject", lieu, acteur, utilisateur)
+	texte = i18n.T(langue, base+".text", lieu, acteur, utilisateur)
+	if len(e.Detail) > 0 {
+		cles := make([]string, 0, len(e.Detail))
+		for k := range e.Detail {
+			cles = append(cles, k)
+		}
+		slices.Sort(cles)
+		for _, k := range cles {
+			texte += "\n" + k + " : " + e.Detail[k]
+		}
+	}
+	return sujet, texte
+}
+
+// lien rend le chemin de la page concernée par l'événement.
+func lien(e evenements.Evenement) string {
+	switch e.Type {
+	case evenements.CompteSecurite, evenements.ConnexionEchecs:
+		return "/profile/security"
+	case evenements.UtilisateurCree, evenements.UtilisateurDesactive:
+		if e.SujetID != nil {
+			return "/users?edit=" + strconv.FormatInt(*e.SujetID, 10)
+		}
+		return "/users"
+	case evenements.ReglagesModifies:
+		return "/settings"
+	case evenements.TunnelRenumerote:
+		return "/settings/network"
+	}
+	if e.BoitierID != nil {
+		return "/devices/" + strconv.FormatInt(*e.BoitierID, 10)
+	}
+	return "/"
+}
+
+// pied rend la fin d'un mail : le lien vers la page (si l'URL publique est
+// connue) et la signature.
+func pied(langue, urlPublique, chemin string) string {
+	var b strings.Builder
+	if urlPublique != "" && chemin != "" {
+		b.WriteString("\n\n" + strings.TrimSuffix(urlPublique, "/") + chemin)
+	}
+	b.WriteString("\n\n-- \n" + i18n.T(langue, "notifications.signature"))
+	return b.String()
+}
+
+// messageInvitation rend le sujet et le texte d'une invitation.
+func messageInvitation(langue, nom, lienInvitation string) (sujet, texte string) {
+	return i18n.T(langue, "notifications.invitation.subject"),
+		i18n.T(langue, "notifications.invitation.text", nom) + "\n\n" + lienInvitation + "\n\n" + i18n.T(langue, "notifications.invitation.expiry")
+}
