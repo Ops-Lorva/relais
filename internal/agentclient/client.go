@@ -49,6 +49,9 @@ type Client struct {
 	// essais des URL préférées ; 0 : 5 min.
 	Retour time.Duration
 	Log    *log.Logger // nil : journal standard
+	// CheminEtat est agent.json : révoqué par le hub, le boîtier le renomme
+	// avec les listes reçues (voir Revoquer) ; vide : rien n'est renommé.
+	CheminEtat string
 
 	courante atomic.Pointer[session]
 }
@@ -93,13 +96,22 @@ const (
 var errJetonRefuse = errors.New("jeton refusé, réappairage nécessaire")
 
 // Executer se connecte au hub et s'y reconnecte (repli de 1 s à 30 s)
-// jusqu'à l'annulation de ctx, où il rend nil.
+// jusqu'à l'annulation de ctx, où il rend nil. Révoqué par le hub, il
+// renomme l'état local (Revoquer) et rend ErrRevoque.
 func (c *Client) Executer(ctx context.Context) error {
 	repli := repliMin
 	for {
 		connecte, err := c.essayer(ctx)
 		if ctx.Err() != nil {
 			return nil
+		}
+		if errors.Is(err, ErrRevoque) {
+			if c.CheminEtat != "" {
+				if errR := Revoquer(c.CheminEtat, time.Now()); errR != nil {
+					return errors.Join(ErrRevoque, errR)
+				}
+			}
+			return ErrRevoque
 		}
 		if connecte {
 			repli = repliMin
@@ -150,7 +162,7 @@ func (c *Client) essayer(ctx context.Context) (connecte bool, err error) {
 			delai = delaiPrefere
 		}
 		ws, err := c.ouvrir(ctx, u, delai)
-		if errors.Is(err, errJetonRefuse) {
+		if errors.Is(err, errJetonRefuse) || errors.Is(err, ErrRevoque) {
 			return false, err
 		}
 		if err != nil {
@@ -171,11 +183,28 @@ func (c *Client) ouvrir(ctx context.Context, url string, delai time.Duration) (*
 	})
 	if err != nil {
 		if res != nil && res.StatusCode == http.StatusUnauthorized {
+			if revoque(res) {
+				return nil, ErrRevoque
+			}
 			return nil, errJetonRefuse
 		}
 		return nil, err
 	}
 	return ws, nil
+}
+
+// revoque dit si le refus res est celui d'un boîtier révoqué : 401 avec
+// {"erreur":"revoque"}. Un autre 401 (jeton inconnu, règle de source du
+// tunnel) ne déprovisionne pas le boîtier.
+func revoque(res *http.Response) bool {
+	if res.Body == nil {
+		return false
+	}
+	var e struct {
+		Erreur string `json:"erreur"`
+	}
+	b, _ := io.ReadAll(io.LimitReader(res.Body, 1024))
+	return json.Unmarshal(b, &e) == nil && e.Erreur == "revoque"
 }
 
 // repond dit si url répond à une requête HTTP, quelle que soit la réponse.

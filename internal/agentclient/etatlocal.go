@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -143,4 +144,40 @@ func EcrireFichier(chemin string, b []byte) error {
 	}
 	ok = true
 	return nil
+}
+
+// Revoquer remet le boîtier dont l'état est cheminEtat en « non
+// provisionné » sans rien supprimer : agent.json et les listes reçues du
+// hub sont renommés en <nom>.revoque-<date>[-n], jamais par-dessus un
+// renommage précédent. Un fichier absent est ignoré.
+func Revoquer(cheminEtat string, quand time.Time) error {
+	dossier := filepath.Dir(cheminEtat)
+	suffixe := ".revoque-" + quand.UTC().Format("20060102T150405")
+	noms := []string{filepath.Base(cheminEtat), "techniciens.json", "cles_ssh.json"}
+	var erreurs []error
+	for _, nom := range noms {
+		src := filepath.Join(dossier, nom)
+		if _, err := os.Lstat(src); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		dst := src + suffixe
+		for i := 1; ; i++ {
+			if _, err := os.Lstat(dst); errors.Is(err, fs.ErrNotExist) {
+				break
+			}
+			if i == 100 {
+				erreurs = append(erreurs, fmt.Errorf("%s : trop de renommages", src))
+				dst = ""
+				break
+			}
+			dst = fmt.Sprintf("%s%s-%d", src, suffixe, i)
+		}
+		if dst == "" {
+			continue
+		}
+		if err := os.Rename(src, dst); err != nil {
+			erreurs = append(erreurs, err)
+		}
+	}
+	return errors.Join(erreurs...)
 }

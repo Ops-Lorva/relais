@@ -119,8 +119,10 @@ func servir(ctx context.Context, dossier string) error {
 		Fournisseur: b.fournisseurCourant,
 		Envoyer:     b.envoyerOuGarder,
 	})
+	// Lu ici : servir rend la main sans attendre la socket.
+	socket := cheminSocket
 	go func() {
-		b.journaliser("socket locale "+cheminSocket, local.Servir(ctx, cheminSocket, svc))
+		b.journaliser("socket locale "+socket, local.Servir(ctx, socket, svc))
 	}()
 	go func() {
 		b.journaliser("page web locale", web.Servir(ctx, svc, dossier, adressesDe(interfaceWifi, true), adressesDe(interfaceWifi, false)))
@@ -215,6 +217,7 @@ func (b *boitier) connecter(ctx context.Context, e agentclient.EtatLocal) error 
 	c := &agentclient.Client{
 		URLAgent:    e.URLAgent,
 		Jeton:       e.Jeton,
+		CheminEtat:  cheminEtat(b.dossier),
 		URLs:        tun.URLs,
 		Bonjour:     func() agentproto.Bonjour { return f.Bonjour(b.nomHote) },
 		Etat:        f.Etat,

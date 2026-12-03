@@ -723,3 +723,97 @@ func TestEnLigne(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// etatRevocable pose agent.json et les listes reçues du hub dans un
+// dossier neuf et rend le dossier.
+func etatRevocable(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := agentclient.EcrireEtat(filepath.Join(dir, "agent.json"), agentclient.EtatLocal{BoitierID: 4, Nom: "Relais-04", Jeton: "j"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, nom := range []string{"techniciens.json", "cles_ssh.json"} {
+		if err := os.WriteFile(filepath.Join(dir, nom), []byte("{}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func TestRevocationNonProvisionne(t *testing.T) {
+	dir := etatRevocable(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		w.Write([]byte(`{"erreur":"revoque"}`))
+	}))
+	t.Cleanup(srv.Close)
+	c := &agentclient.Client{
+		URLAgent: "ws" + strings.TrimPrefix(srv.URL, "http") + "/agent/v1", Jeton: "j",
+		CheminEtat: filepath.Join(dir, "agent.json"),
+		Bonjour:    func() agentproto.Bonjour { return agentproto.Bonjour{} },
+		Etat:       func() agentproto.Etat { return agentproto.Etat{} },
+		Log:        log.New(io.Discard, "", 0),
+	}
+	ctx, annuler := context.WithTimeout(context.Background(), echeance(t))
+	defer annuler()
+	if err := c.Executer(ctx); !errors.Is(err, agentclient.ErrRevoque) {
+		t.Fatalf("Executer : %v", err)
+	}
+	if _, ok, err := agentclient.LireEtat(filepath.Join(dir, "agent.json")); ok || err != nil {
+		t.Fatalf("toujours provisionné (%v)", err)
+	}
+	// Rien n'est supprimé : agent.json et les listes sont renommés.
+	for _, nom := range []string{"agent.json", "techniciens.json", "cles_ssh.json"} {
+		l, _ := filepath.Glob(filepath.Join(dir, nom+".revoque-*"))
+		if len(l) != 1 {
+			t.Fatalf("%s : %v", nom, l)
+		}
+		if _, err := os.Stat(filepath.Join(dir, nom)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s toujours là : %v", nom, err)
+		}
+	}
+	l, _ := filepath.Glob(filepath.Join(dir, "agent.json.revoque-*"))
+	if e, ok, err := agentclient.LireEtat(l[0]); !ok || err != nil || e.Jeton != "j" {
+		t.Fatalf("état renommé illisible : %+v %v", e, err)
+	}
+}
+
+// Un 401 sans « revoque » (jeton inconnu, règle de source du tunnel) ne
+// déprovisionne pas le boîtier : l'agent réessaie.
+func TestJetonRefuseSansRevocation(t *testing.T) {
+	dir := etatRevocable(t)
+	h := nouveauHub(t, "bon")
+	c := nouveauClient(h, "mauvais")
+	c.CheminEtat = filepath.Join(dir, "agent.json")
+	c.Log = log.New(io.Discard, "", 0)
+	lancer(t, c)
+	limite := time.Now().Add(echeance(t))
+	for h.refus.Load() < 2 && time.Now().Before(limite) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, ok, _ := agentclient.LireEtat(c.CheminEtat); !ok {
+		t.Fatal("agent.json renommé sur un simple refus")
+	}
+}
+
+func TestRevoquerSansEcraser(t *testing.T) {
+	dir := etatRevocable(t)
+	quand := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	if err := agentclient.Revoquer(filepath.Join(dir, "agent.json"), quand); err != nil {
+		t.Fatal(err)
+	}
+	// Réappairé puis révoqué dans la même seconde : le premier renommage
+	// reste intact.
+	etat2 := agentclient.EtatLocal{Jeton: "j2"}
+	if err := agentclient.EcrireEtat(filepath.Join(dir, "agent.json"), etat2); err != nil {
+		t.Fatal(err)
+	}
+	if err := agentclient.Revoquer(filepath.Join(dir, "agent.json"), quand); err != nil {
+		t.Fatal(err)
+	}
+	l, _ := filepath.Glob(filepath.Join(dir, "agent.json.revoque-*"))
+	if len(l) != 2 {
+		t.Fatalf("%v", l)
+	}
+}

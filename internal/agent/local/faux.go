@@ -35,6 +35,8 @@ type Faux struct {
 	OuvrirConsole func(port string) (Terminal, error)
 	// Connexions : connexions SSH remontées.
 	Connexions []agentproto.SSHConnexion
+	// Cles : clés SSH distribuées par le hub, par empreinte.
+	Cles map[string]agentproto.CleSSH
 
 	mu       sync.Mutex
 	journaux []string
@@ -48,6 +50,9 @@ func (f *Faux) Hub() EtatHub          { f.mu.Lock(); defer f.mu.Unlock(); return
 func (f *Faux) Appairer(ctx context.Context, url, code string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.EtatHub.Provisionne {
+		return errDejaAppaire
+	}
 	if f.CodeAppairage == "" || agentproto.NormaliserCode(code) != f.CodeAppairage {
 		return errors.New("code d'appairage refusé")
 	}
@@ -128,7 +133,7 @@ func (f *Faux) Wifi() agentproto.EtatWifi { f.mu.Lock(); defer f.mu.Unlock(); re
 func (f *Faux) ChangerWifiLocal(id Identite, ssid, mdp string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.EtatWifi.Source == "hub" {
+	if f.EtatWifi.Source == "hub" || f.EtatHub.Provisionne {
 		return ErrGereParLeHub
 	}
 	f.EtatWifi.SSID = ssid
@@ -199,6 +204,13 @@ func (f *Faux) ConnexionSSH(c agentproto.SSHConnexion) error {
 	defer f.mu.Unlock()
 	f.Connexions = append(f.Connexions, c)
 	return nil
+}
+
+func (f *Faux) proprietaireCle(empreinte string) (agentproto.CleSSH, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, ok := f.Cles[empreinte]
+	return c, ok
 }
 
 func (f *Faux) Journal(id Identite, action, detail string) {

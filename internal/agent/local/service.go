@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent"
 	"github.com/Ops-Lorva/relais/internal/agent/outils"
@@ -106,9 +108,15 @@ type Terminal interface {
 
 var _ Terminal = (*agent.Place)(nil)
 
+// DossierEchange est le dossier d'échange des techniciens (2770
+// relais:relais-tech), hors du dossier d'état.
+const DossierEchange = "/srv/relais/echange"
+
 // Composants sont les briques du boîtier assemblées par relais-agent.
 type Composants struct {
-	Dossier     string
+	Dossier string
+	// Echange est le dossier d'échange ; vide : DossierEchange.
+	Echange     string
 	Etat        func() agentproto.Etat
 	Hub         func() EtatHub
 	Appairer    func(ctx context.Context, url, code string) error
@@ -121,41 +129,202 @@ type Composants struct {
 	Envoyer func(agentproto.Message) error
 }
 
+// errDejaAppaire : un boîtier appairé ne se réappaire pas par-dessus ; il
+// faut d'abord le révoquer sur le hub.
+var errDejaAppaire = errors.New("boîtier déjà appairé")
+
 // Nouveau assemble le service du boîtier.
-func Nouveau(c Composants) Service { return &service{c: c} }
+func Nouveau(c Composants) Service {
+	if c.Echange == "" {
+		c.Echange = DossierEchange
+	}
+	return &service{c: c}
+}
 
 type service struct{ c Composants }
 
 var _ Service = (*service)(nil)
 
-func (s *service) Etat() agentproto.Etat                                { return s.c.Etat() }
-func (s *service) Hub() EtatHub                                         { return s.c.Hub() }
-func (s *service) Appairer(ctx context.Context, url, code string) error { return errors.ErrUnsupported }
-func (s *service) Techniciens() []agentproto.Technicien                 { return nil }
+func (s *service) Etat() agentproto.Etat {
+	if s.c.Etat == nil {
+		return agentproto.Etat{}
+	}
+	return s.c.Etat()
+}
+
+func (s *service) Hub() EtatHub {
+	if s.c.Hub == nil {
+		return EtatHub{}
+	}
+	return s.c.Hub()
+}
+
+// Appairer suit le chemin de relais-agent appairer ; servir voit agent.json
+// et se connecte.
+func (s *service) Appairer(ctx context.Context, url, code string) error {
+	if s.Hub().Provisionne {
+		return errDejaAppaire
+	}
+	if s.c.Appairer == nil {
+		return errors.ErrUnsupported
+	}
+	if err := s.c.Appairer(ctx, url, code); err != nil {
+		return err
+	}
+	s.Journal(Identite{}, "appairage", url)
+	return nil
+}
+
+// Techniciens relit techniciens.json : renommée à la révocation, la liste
+// est vide.
+func (s *service) Techniciens() []agentproto.Technicien {
+	tt, err := agent.ChargerTechniciens(s.c.Dossier)
+	if err != nil {
+		log.Printf("techniciens : %v", err)
+		return nil
+	}
+	var l []agentproto.Technicien
+	for _, t := range tt.Liste() {
+		l = append(l, agentproto.Technicien{UtilisateurID: t.UtilisateurID, Identifiant: t.Identifiant, Nom: t.Nom})
+	}
+	return l
+}
+
+// EntrerTechnicien passe par agent.EntrerTechnicien (limites d'essais,
+// entrée ou refus en file pour le hub). Bloqué, agent.ErrTropDEssais.
 func (s *service) EntrerTechnicien(identifiant, pin, origine string) (Identite, error) {
-	return Identite{}, errors.ErrUnsupported
+	mt, err := agent.EntrerTechnicien(s.c.Dossier, identifiant, pin, origine, time.Now())
+	if err != nil {
+		return Identite{}, err
+	}
+	if mt.Action != "entree" {
+		return Identite{}, ErrRefuse
+	}
+	return Identite{UtilisateurID: mt.UtilisateurID, Identifiant: mt.Identifiant, Nom: mt.Nom, Origine: origine}, nil
 }
-func (s *service) Reglages() agentproto.Reglages { return s.c.Reglages() }
+
+func (s *service) Reglages() agentproto.Reglages {
+	if s.c.Reglages == nil {
+		return agentproto.Reglages{}
+	}
+	return s.c.Reglages()
+}
+
 func (s *service) Profils() (agentproto.Profils, agentproto.ProfilEtat) {
-	return agentproto.Profils{}, agentproto.ProfilEtat{}
+	if s.c.Profils == nil {
+		return agentproto.Profils{}, agentproto.ProfilEtat{}
+	}
+	return s.c.Profils.Liste()
 }
-func (s *service) EnregistrerProfil(Identite, agentproto.Profil) error { return errors.ErrUnsupported }
-func (s *service) ActiverProfil(Identite, string) error                { return errors.ErrUnsupported }
-func (s *service) ConfirmerProfil(Identite) error                      { return errors.ErrUnsupported }
-func (s *service) Wifi() agentproto.EtatWifi                           { return agentproto.EtatWifi{} }
-func (s *service) ChangerWifiLocal(Identite, string, string) error     { return errors.ErrUnsupported }
-func (s *service) Interfaces() []string                                { return nil }
-func (s *service) VLANs() []int                                        { return nil }
-func (s *service) Outils() outils.Outils                               { return s.c.Outils }
-func (s *service) Fichiers(string) ([]Fichier, error)                  { return nil, errors.ErrUnsupported }
-func (s *service) OuvrirFichier(string, string) (io.ReadCloser, Fichier, error) {
-	return nil, Fichier{}, errors.ErrUnsupported
+
+func (s *service) EnregistrerProfil(id Identite, p agentproto.Profil) error {
+	if s.c.Profils == nil {
+		return errors.ErrUnsupported
+	}
+	if err := s.c.Profils.Enregistrer(p); err != nil {
+		return err
+	}
+	s.Journal(id, "profil.enregistrer", p.Nom)
+	return nil
 }
-func (s *service) DeposerFichier(Identite, string, io.Reader) (Fichier, error) {
-	return Fichier{}, errors.ErrUnsupported
+
+// ActiverProfil active nom à l'essai : retour au précédent en 90 s sans
+// confirmation locale.
+func (s *service) ActiverProfil(id Identite, nom string) error {
+	if s.c.Profils == nil {
+		return errors.ErrUnsupported
+	}
+	if err := s.c.Profils.Activer(nom, "locale"); err != nil {
+		return err
+	}
+	s.Journal(id, "profil.activer", nom)
+	return nil
 }
-func (s *service) Console(Identite, string, int, int) (Terminal, error) {
-	return nil, errors.ErrUnsupported
+
+func (s *service) ConfirmerProfil(id Identite) error {
+	if s.c.Profils == nil {
+		return errors.ErrUnsupported
+	}
+	if err := s.c.Profils.Confirmer(); err != nil {
+		return err
+	}
+	s.Journal(id, "profil.confirmer", "")
+	return nil
 }
-func (s *service) ConnexionSSH(agentproto.SSHConnexion) error { return errors.ErrUnsupported }
-func (s *service) Journal(Identite, string, string)           {}
+
+func (s *service) Wifi() agentproto.EtatWifi {
+	if s.c.Wifi == nil {
+		return agentproto.EtatWifi{}
+	}
+	if e := s.c.Wifi.Etat(); e != nil {
+		return *e
+	}
+	return agentproto.EtatWifi{}
+}
+
+// ChangerWifiLocal : rattaché au hub, le Wi‑Fi est le sien (ErrGereParLeHub),
+// même si agent.Wifi ne l'a pas encore appliqué.
+func (s *service) ChangerWifiLocal(id Identite, ssid, mdp string) error {
+	if s.Hub().Provisionne || s.Wifi().Source == "hub" {
+		return ErrGereParLeHub
+	}
+	if s.c.Wifi == nil {
+		return errors.ErrUnsupported
+	}
+	if err := s.c.Wifi.ChangerLocal(ssid, mdp); err != nil {
+		return err
+	}
+	s.Journal(id, "wifi.changer", ssid)
+	return nil
+}
+
+func (s *service) Interfaces() []string {
+	if s.c.Profils == nil {
+		return nil
+	}
+	return s.c.Profils.Interfaces()
+}
+
+func (s *service) VLANs() []int {
+	if s.c.Profils == nil {
+		return nil
+	}
+	return s.c.Profils.VLANs()
+}
+
+func (s *service) Outils() outils.Outils { return s.c.Outils }
+
+// Console fait entrer id dans la salle du port, partagée avec le hub.
+func (s *service) Console(id Identite, port string, cols, lignes int) (Terminal, error) {
+	if s.c.Fournisseur == nil || s.c.Fournisseur() == nil {
+		return nil, errors.ErrUnsupported
+	}
+	p, err := s.c.Fournisseur().ConsoleLocale(port, id.UtilisateurID, id.Identifiant, cols, lignes)
+	if err != nil {
+		return nil, err
+	}
+	s.Journal(id, "console", port)
+	return p, nil
+}
+
+// ConnexionSSH remonte c au hub, ou la garde en file.
+func (s *service) ConnexionSSH(c agentproto.SSHConnexion) error {
+	if s.c.Envoyer == nil {
+		return errors.ErrUnsupported
+	}
+	m, err := agentproto.Nouveau(agentproto.TSSHConnexion, c)
+	if err != nil {
+		return err
+	}
+	return s.c.Envoyer(m)
+}
+
+// Journal note l'action dans le journal de l'agent : le protocole n'a pas
+// encore de message pour les actions locales.
+func (s *service) Journal(id Identite, action, detail string) {
+	qui := id.Identifiant
+	if qui == "" {
+		qui = "boîtier"
+	}
+	log.Printf("local : %s (%s) %s %s", qui, id.Origine, action, detail)
+}
