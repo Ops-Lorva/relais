@@ -118,7 +118,7 @@ func nouveauBanc(t *testing.T) *banc {
 
 func (b *banc) rejoindre(t *testing.T, u *app.Utilisateur) *Client {
 	t.Helper()
-	c, err := b.salles.Rejoindre(Cible{BoitierID: 1, Boitier: "Relais-01", Port: "console1", NomPort: "Console 1"}, u, 80, 24)
+	c, err := b.salles.Rejoindre(Cible{BoitierID: 1, Boitier: "Relais-01", Port: "console1", NomPort: "Console 1"}, u, "fr", 80, 24)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,6 +163,7 @@ type etatJSON struct {
 	Moi         bool   `json:"moi"`
 	Spectateurs int    `json:"spectateurs"`
 	Raison      string `json:"raison"`
+	Texte       string `json:"texte"`
 }
 
 func texte(t string) func(Envoi) bool {
@@ -208,7 +209,7 @@ func TestPremierALaMain(t *testing.T) {
 	c.Taper([]byte("show ver\r"))
 	attendreQue(t, func() bool { return b.flux.Tape() == "show ver\r" })
 	var n int
-	b.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'Ouvre la console Console 1' AND acteur = 'Léa' AND boitier_id = 1`).Scan(&n)
+	b.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'console.audit.opened' AND detail = 'Console 1' AND acteur = 'Léa' AND boitier_id = 1`).Scan(&n)
 	if n != 1 {
 		t.Fatalf("journal : %d lignes", n)
 	}
@@ -261,7 +262,7 @@ func TestPrendreLaMain(t *testing.T) {
 	c2.Rendre()
 	attendre(t, c1, etat("", false, 2))
 	var n int
-	b.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'Prend la main sur Console 1' AND acteur = 'Marc'`).Scan(&n)
+	b.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'console.audit.took_control' AND detail = 'Console 1' AND acteur = 'Marc'`).Scan(&n)
 	if n != 1 {
 		t.Fatalf("journal : %d lignes", n)
 	}

@@ -7,11 +7,17 @@ import (
 	"net/http"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
 //go:embed gabarits
 var gabaritsFS embed.FS
+
+//go:embed i18n
+var catalogues embed.FS
+
+func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
@@ -27,5 +33,5 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 
 func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {
 	log.Printf("sessions: %s %s : %v", r.Method, r.URL.Path, err)
-	ui.Erreur(w, r, http.StatusInternalServerError, "Erreur interne")
+	ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(r.Context(), "ui.error.internal"))
 }

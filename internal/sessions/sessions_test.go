@@ -97,7 +97,7 @@ func enregistrer(t *testing.T, d *app.Deps, boitier, debut int64, finie bool, cl
 
 func get(mux *http.ServeMux, u *app.Utilisateur, url string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, apptest.ConnecterComme(httptest.NewRequest("GET", url, nil), u))
+	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", url, nil), u), "fr"))
 	return w
 }
 
@@ -126,7 +126,7 @@ func TestListeFiltreeParSite(t *testing.T) {
 		t.Error("technicien : session d'un autre site visible")
 	}
 
-	w = get(mux, bruno, "/sessions?boitier=1")
+	w = get(mux, bruno, "/sessions?device=1")
 	corps = w.Body.String()
 	if !strings.Contains(corps, `href="/sessions/1"`) || strings.Contains(corps, `href="/sessions/3"`) {
 		t.Error("filtre boîtier ignoré")
@@ -136,14 +136,14 @@ func TestListeFiltreeParSite(t *testing.T) {
 	}
 
 	// Filtrer sur un boîtier invisible ne montre rien.
-	if corps := get(mux, marc, "/sessions?boitier=2").Body.String(); strings.Contains(corps, `href="/sessions/2"`) {
+	if corps := get(mux, marc, "/sessions?device=2").Body.String(); strings.Contains(corps, `href="/sessions/2"`) {
 		t.Error("filtre sur un boîtier d'un autre site")
 	}
 }
 
 func TestCastAutreSite(t *testing.T) {
 	_, mux := banc(t)
-	for _, url := range []string{"/sessions/2", "/sessions/2/cast", "/sessions/2/cast?telecharger=1", "/sessions/99/cast", "/sessions/x/cast"} {
+	for _, url := range []string{"/sessions/2", "/sessions/2/cast", "/sessions/2/cast?download=1", "/sessions/99/cast", "/sessions/x/cast"} {
 		w := get(mux, marc, url)
 		if w.Code != http.StatusNotFound {
 			t.Errorf("%s : %d", url, w.Code)
@@ -167,7 +167,7 @@ func TestCastDechiffre(t *testing.T) {
 		t.Errorf("Content-Type %q", ct)
 	}
 	if w.Header().Get("Content-Disposition") != "" {
-		t.Error("pièce jointe sans telecharger")
+		t.Error("pièce jointe sans download")
 	}
 	if w.Body.String() != castOrigine {
 		t.Fatalf("cast :\n%s", w.Body.String())
@@ -178,7 +178,7 @@ func TestCastDechiffre(t *testing.T) {
 		t.Fatalf("en-tête %q : %v", premiere, err)
 	}
 	var n int
-	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action LIKE 'Télécharge%'`).Scan(&n)
+	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'sessions.audit.downloaded'`).Scan(&n)
 	if n != 0 {
 		t.Fatal("lecture journalisée comme un téléchargement")
 	}
@@ -186,7 +186,7 @@ func TestCastDechiffre(t *testing.T) {
 
 func TestCastTelecharger(t *testing.T) {
 	d, mux := banc(t)
-	w := get(mux, marc, "/sessions/1/cast?telecharger=1")
+	w := get(mux, marc, "/sessions/1/cast?download=1")
 	if w.Code != http.StatusOK {
 		t.Fatalf("%d", w.Code)
 	}
@@ -197,7 +197,7 @@ func TestCastTelecharger(t *testing.T) {
 		t.Fatal("contenu téléchargé différent")
 	}
 	var n int
-	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'Télécharge la session 1' AND acteur = 'Marc' AND acteur_id = 2 AND boitier_id = 1`).Scan(&n)
+	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'sessions.audit.downloaded' AND detail = '1' AND acteur = 'Marc' AND acteur_id = 2 AND boitier_id = 1`).Scan(&n)
 	if n != 1 {
 		t.Fatalf("journal : %d lignes", n)
 	}
@@ -233,7 +233,7 @@ func TestPageRelecture(t *testing.T) {
 	for _, n := range []string{
 		"Relais-01", `class="meta"`, "<b>Bruno</b>", "Console 1",
 		`data-cast="/sessions/1/cast"`, `class="timeline"`, `data-action="lire"`, `data-action="vitesse"`,
-		`href="/sessions/1/cast?telecharger=1"`,
+		`href="/sessions/1/cast?download=1"`,
 		"/static/vendor/xterm/xterm.js", "/static/js/relecture.js", "/static/vendor/xterm/xterm.css",
 	} {
 		if !strings.Contains(corps, n) {
@@ -373,5 +373,56 @@ func TestCastInterrompuIllisible(t *testing.T) {
 	w := get(mux, bruno, fmt.Sprintf("/sessions/%d/cast", id))
 	if w.Code != http.StatusOK || w.Body.Len() != 0 {
 		t.Fatalf("%d %q", w.Code, w.Body.String())
+	}
+}
+
+// TestSessionsParametresAnglais : la liste se filtre par ?device= et se
+// pagine par ?before= ; les anciens noms ne sont plus lus.
+func TestSessionsParametresAnglais(t *testing.T) {
+	d, mux := banc(t)
+	corps := get(mux, bruno, "/sessions?device=1").Body.String()
+	if !strings.Contains(corps, `href="/sessions/1"`) || strings.Contains(corps, `href="/sessions/3"`) {
+		t.Error("?device= ignoré")
+	}
+	if !strings.Contains(corps, `name="device"`) {
+		t.Error("formulaire sans champ device")
+	}
+	if strings.Contains(get(mux, bruno, "/sessions?boitier=1").Body.String(), `<option value="1" selected>`) {
+		t.Error("?boitier= encore lu")
+	}
+	corps = get(mux, bruno, "/sessions?before=3").Body.String()
+	if strings.Contains(corps, `href="/sessions/3"`) || !strings.Contains(corps, `href="/sessions/2"`) {
+		t.Error("?before= ignoré")
+	}
+	for i := 0; i < lignesListe; i++ {
+		enregistrer(t, d, 1, 1764700000, true, []byte(castOrigine), true)
+	}
+	if corps := get(mux, bruno, "/sessions").Body.String(); !strings.Contains(corps, "&amp;before=") {
+		t.Error("lien de page suivante sans before")
+	}
+	if corps := get(mux, bruno, "/sessions/1").Body.String(); !strings.Contains(corps, `href="/sessions?device=1"`) ||
+		!strings.Contains(corps, `href="/sessions/1/cast?download=1"`) {
+		t.Error("relecture : liens sans device ou download")
+	}
+}
+
+// TestCastDownload : ?download=1 rend une pièce jointe, journalisée par une
+// clé ; l'ancien ?telecharger=1 n'en est plus une.
+func TestCastDownload(t *testing.T) {
+	d, mux := banc(t)
+	w := get(mux, marc, "/sessions/1/cast?download=1")
+	if w.Code != http.StatusOK {
+		t.Fatalf("%d", w.Code)
+	}
+	if cd := w.Header().Get("Content-Disposition"); !strings.HasPrefix(cd, "attachment") || !strings.Contains(cd, "session-1.cast") {
+		t.Errorf("Content-Disposition %q", cd)
+	}
+	var n int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'sessions.audit.downloaded' AND detail = '1' AND acteur_id = 2 AND boitier_id = 1`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("journal : %d lignes", n)
+	}
+	if w := get(mux, marc, "/sessions/1/cast?telecharger=1"); w.Header().Get("Content-Disposition") != "" {
+		t.Error("?telecharger=1 encore lu")
 	}
 }

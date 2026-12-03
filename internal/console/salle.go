@@ -11,6 +11,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
@@ -79,6 +80,7 @@ type Envoi struct {
 type Client struct {
 	salle  *salle
 	u      *app.Utilisateur
+	langue string // des textes envoyés au navigateur
 	sortie chan Envoi
 	parti  bool // sous salle.mu : sortie fermée
 }
@@ -89,7 +91,8 @@ func (c *Client) Sortie() <-chan Envoi { return c.sortie }
 
 // Rejoindre fait entrer u dans la salle de la cible, en ouvrant le flux sur
 // le boîtier s'il est le premier ; cols et lignes servent à cette ouverture.
-func (s *Salles) Rejoindre(c Cible, u *app.Utilisateur, cols, lignes int) (*Client, error) {
+// Les textes envoyés au navigateur sont dans la langue donnée.
+func (s *Salles) Rejoindre(c Cible, u *app.Utilisateur, langue string, cols, lignes int) (*Client, error) {
 	k := cleSalle{c.BoitierID, c.Port}
 	for {
 		s.mu.Lock()
@@ -106,7 +109,7 @@ func (s *Salles) Rejoindre(c Cible, u *app.Utilisateur, cols, lignes int) (*Clie
 		if sl.err != nil {
 			return nil, sl.err
 		}
-		if cl, ok := sl.entrer(u); ok {
+		if cl, ok := sl.entrer(u, langue); ok {
 			return cl, nil
 		}
 		// Salle terminée entre-temps : en ouvrir une neuve.
@@ -147,13 +150,13 @@ func (sl *salle) ouvrir(u *app.Utilisateur, cols, lignes int) {
 
 // entrer ajoute un client ; le premier arrivé a la main. Rend faux si la
 // salle est déjà terminée.
-func (sl *salle) entrer(u *app.Utilisateur) (*Client, bool) {
+func (sl *salle) entrer(u *app.Utilisateur, langue string) (*Client, bool) {
 	sl.mu.Lock()
 	defer sl.mu.Unlock()
 	if sl.finie {
 		return nil, false
 	}
-	c := &Client{salle: sl, u: u, sortie: make(chan Envoi, fileClient)}
+	c := &Client{salle: sl, u: u, langue: langue, sortie: make(chan Envoi, fileClient)}
 	sl.clients[c] = struct{}{}
 	if len(sl.tampon) > 0 {
 		c.envoyer(Envoi{Binaire: true, Donnees: append([]byte(nil), sl.tampon...)})
@@ -162,7 +165,7 @@ func (sl *salle) entrer(u *app.Utilisateur) (*Client, bool) {
 		sl.donnerMain(c)
 	}
 	sl.diffuserEtat()
-	sl.journaliser(u, "Ouvre la console "+sl.cible.NomPort)
+	sl.journaliser(u, "console.audit.opened")
 	return c, true
 }
 
@@ -175,9 +178,9 @@ func (sl *salle) lire() {
 			sl.recevoir(b[:n])
 		}
 		if err != nil {
-			raison := "Connexion au boîtier perdue"
+			raison := motif{cle: "console.end.lost"}
 			if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrClosedPipe) {
-				raison = err.Error()
+				raison = motif{"console.end.error", []any{err.Error()}}
 			}
 			sl.terminer(raison)
 			return
@@ -203,9 +206,24 @@ func (sl *salle) recevoir(p []byte) {
 	sl.purger()
 }
 
+// motif est la raison de fin d'une salle : une clé de traduction et ses
+// paramètres, traduite pour chaque navigateur ; clé vide = sans raison.
+type motif struct {
+	cle  string
+	args []any
+}
+
+// texte rend le motif dans la langue donnée.
+func (m motif) texte(langue string) string {
+	if m.cle == "" {
+		return ""
+	}
+	return i18n.T(langue, m.cle, m.args...)
+}
+
 // terminer clôt la salle : chaque navigateur reçoit {"t":"fin"}, le flux
 // est fermé et l'enregistrement clos. Sans effet si déjà terminée.
-func (sl *salle) terminer(raison string) {
+func (sl *salle) terminer(raison motif) {
 	sl.mu.Lock()
 	ok := sl.finir(raison)
 	sl.mu.Unlock()
@@ -216,13 +234,13 @@ func (sl *salle) terminer(raison string) {
 
 // finir marque la salle terminée, prévient les navigateurs et clôt
 // l'enregistrement ; sous salle.mu. Rend faux si elle l'était déjà.
-func (sl *salle) finir(raison string) bool {
+func (sl *salle) finir(raison motif) bool {
 	if sl.finie {
 		return false
 	}
 	sl.finie = true
-	fin, _ := json.Marshal(map[string]string{"t": "fin", "raison": raison})
 	for c := range sl.clients {
+		fin, _ := json.Marshal(map[string]string{"t": "fin", "raison": raison.texte(c.langue)})
 		c.envoyer(Envoi{Donnees: fin})
 		c.fermer()
 	}
@@ -276,7 +294,7 @@ func (sl *salle) purger() {
 	if change {
 		sl.diffuserEtat()
 		if len(sl.clients) == 0 {
-			go sl.terminer("")
+			go sl.terminer(motif{})
 		}
 	}
 }
@@ -287,7 +305,8 @@ func (sl *salle) donnerMain(c *Client) {
 	sl.enr.marque("main: " + c.u.Nom)
 }
 
-// diffuserEtat envoie à chacun qui a la main et combien regardent ; sous salle.mu.
+// diffuserEtat envoie à chacun qui a la main et combien regardent, avec ce
+// texte dans sa langue ; sous salle.mu.
 func (sl *salle) diffuserEtat() {
 	nom, spectateurs := "", len(sl.clients)
 	if sl.clavier != nil {
@@ -295,19 +314,29 @@ func (sl *salle) diffuserEtat() {
 		spectateurs--
 	}
 	for c := range sl.clients {
+		texte := i18n.T(c.langue, "console.state.free")
+		if nom != "" {
+			texte = i18n.T(c.langue, "console.state.keyboard", nom)
+			if spectateurs > 0 {
+				texte += " · " + i18n.TN(c.langue, "console.state.viewers", spectateurs)
+			}
+		}
 		b, _ := json.Marshal(struct {
 			T           string `json:"t"`
 			Clavier     string `json:"clavier"`
 			Moi         bool   `json:"moi"`
 			Spectateurs int    `json:"spectateurs"`
-		}{"etat", nom, c == sl.clavier, spectateurs})
+			Texte       string `json:"texte"`
+		}{"etat", nom, c == sl.clavier, spectateurs, texte})
 		c.envoyer(Envoi{Donnees: b})
 	}
 }
 
+// journaliser écrit l'action (clé de traduction) au journal, avec le nom
+// du port pour détail.
 func (sl *salle) journaliser(u *app.Utilisateur, action string) {
 	id := sl.cible.BoitierID
-	if err := journal.Ecrire(context.Background(), sl.s.d.DB, &u.ID, u.Nom, &id, action, ""); err != nil {
+	if err := journal.Ecrire(context.Background(), sl.s.d.DB, &u.ID, u.Nom, &id, action, sl.cible.NomPort); err != nil {
 		log.Printf("console: journal : %v", err)
 	}
 }
@@ -370,7 +399,7 @@ func (c *Client) Main() {
 	}
 	sl.donnerMain(c)
 	sl.diffuserEtat()
-	sl.journaliser(c.u, "Prend la main sur "+sl.cible.NomPort)
+	sl.journaliser(c.u, "console.audit.took_control")
 }
 
 // Rendre libère le clavier si c l'a.
@@ -400,7 +429,7 @@ func (c *Client) Quitter() {
 	}
 	dernier := len(sl.clients) == 0
 	if dernier {
-		dernier = sl.finir("")
+		dernier = sl.finir(motif{})
 	} else {
 		sl.diffuserEtat()
 	}

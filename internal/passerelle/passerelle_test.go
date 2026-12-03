@@ -20,6 +20,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
@@ -313,7 +314,7 @@ func TestBonjourMetAJour(t *testing.T) {
 	}
 
 	var journal int
-	h.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'Boîtier connecté' AND boitier_id = ?`, id).Scan(&journal)
+	h.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'gateway.audit.connected' AND boitier_id = ?`, id).Scan(&journal)
 	if journal != 1 {
 		t.Fatalf("journal : %d", journal)
 	}
@@ -439,7 +440,7 @@ func TestConnexionRemplacee(t *testing.T) {
 	}
 	second.attendre(agentproto.TReglages)
 	var deconnexions int
-	h.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'Boîtier déconnecté'`).Scan(&deconnexions)
+	h.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'gateway.audit.disconnected'`).Scan(&deconnexions)
 	if deconnexions != 0 {
 		t.Fatalf("%d « Boîtier déconnecté » pour une connexion remplacée", deconnexions)
 	}
@@ -641,7 +642,7 @@ func TestDeconnexionFermeFlux(t *testing.T) {
 	sousPeu(t, "hors ligne", func() bool { return !h.p.EnLigne(id) })
 	sousPeu(t, "journal de déconnexion", func() bool {
 		var n int
-		h.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'Boîtier déconnecté' AND boitier_id = ?`, id).Scan(&n)
+		h.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'gateway.audit.disconnected' AND boitier_id = ?`, id).Scan(&n)
 		return n == 1
 	})
 }
@@ -843,7 +844,7 @@ func TestFermer(t *testing.T) {
 	}
 	sousPeu(t, "« Boîtier déconnecté » au journal", func() bool {
 		var n int
-		h.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'Boîtier déconnecté' AND boitier_id = ?`, id).Scan(&n)
+		h.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'gateway.audit.disconnected' AND boitier_id = ?`, id).Scan(&n)
 		return n == 1
 	})
 	h.p.Fermer(id, "deux fois") // sans effet
@@ -882,5 +883,17 @@ func TestEvenementsConnexion(t *testing.T) {
 	case e := <-recus:
 		t.Fatalf("événement en trop : %+v", e)
 	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+// TestJournalTraduit : les actions écrites au journal par la passerelle
+// sont des clés connues dans toutes les langues.
+func TestJournalTraduit(t *testing.T) {
+	for _, cle := range []string{"gateway.audit.paired", "gateway.audit.connected", "gateway.audit.disconnected"} {
+		for _, langue := range i18n.Langues {
+			if i18n.T(langue, cle) == cle {
+				t.Errorf("%s : %q sans traduction", langue, cle)
+			}
+		}
 	}
 }

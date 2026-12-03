@@ -1,0 +1,14 @@
+{
+  "console.state.free": "Libre",
+  "console.state.keyboard": "Al teclado: {0}",
+  "console.state.viewers.one": "{0} espectador",
+  "console.state.viewers.other": "{0} espectadores",
+  "console.end.lost": "Conexión con el equipo perdida",
+  "console.end.error": "Sesión interrumpida: {0}",
+  "console.end.open_failed": "No se puede abrir la consola: {0}",
+  "console.error.bad_request": "Solicitud no válida",
+  "console.error.not_found": "No encontrado",
+  "console.error.offline": "Equipo fuera de línea",
+  "console.audit.opened": "Abre la consola",
+  "console.audit.took_control": "Toma el control de la consola"
+}

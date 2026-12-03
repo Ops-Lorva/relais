@@ -1,0 +1,21 @@
+{
+  "sessions.list.title": "Sessions",
+  "sessions.list.older": "Older",
+  "sessions.filter.all_devices": "All devices",
+  "sessions.filter.submit": "Filter",
+  "sessions.col.device": "Device",
+  "sessions.col.port": "Port",
+  "sessions.col.opened_by": "Opened by",
+  "sessions.col.start": "Start",
+  "sessions.col.duration": "Duration",
+  "sessions.col.size": "Size",
+  "sessions.badge.live": "live",
+  "sessions.badge.incomplete": "incomplete",
+  "sessions.replay.title": "session of {0}",
+  "sessions.replay.incomplete": "Incomplete recording",
+  "sessions.replay.play": "Play",
+  "sessions.replay.download": "Download",
+  "sessions.error.not_found": "Not found",
+  "sessions.error.live": "Session in progress",
+  "sessions.audit.downloaded": "Downloads the session"
+}

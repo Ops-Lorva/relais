@@ -1,0 +1,14 @@
+{
+  "console.state.free": "Libre",
+  "console.state.keyboard": "Au clavier : {0}",
+  "console.state.viewers.one": "{0} spectateur",
+  "console.state.viewers.other": "{0} spectateurs",
+  "console.end.lost": "Connexion au boîtier perdue",
+  "console.end.error": "Session interrompue : {0}",
+  "console.end.open_failed": "Console impossible à ouvrir : {0}",
+  "console.error.bad_request": "Requête invalide",
+  "console.error.not_found": "Introuvable",
+  "console.error.offline": "Boîtier hors ligne",
+  "console.audit.opened": "Ouvre la console",
+  "console.audit.took_control": "Prend la main sur la console"
+}

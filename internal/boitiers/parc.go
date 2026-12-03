@@ -13,6 +13,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -59,15 +60,6 @@ func (p port) Numero() string {
 	return strings.TrimPrefix(p.ID, "console")
 }
 
-// Libelle rend « Console 1 · SW-CLINIQUE » ou « Console 1 ».
-func (p port) Libelle() string {
-	l := "Console " + p.Numero()
-	if p.Equipement.Nom != "" {
-		l += " · " + p.Equipement.Nom
-	}
-	return l
-}
-
 // presents rend les ports dont l'adaptateur est branché.
 func (b boitier) presents() []port {
 	var ps []port
@@ -96,16 +88,16 @@ func (b boitier) CoteClient() string {
 
 // Consoles rend une ligne par port branché : « 1 · C9200L-24P »,
 // « 2 · pas de réponse » ; vide sans port.
-func (b boitier) Consoles() []string {
+func (b boitier) Consoles(langue string) []string {
 	var l []string
 	for _, p := range b.presents() {
 		switch {
 		case !p.Repond:
-			l = append(l, p.Numero()+" · pas de réponse")
+			l = append(l, p.Numero()+" · "+i18n.T(langue, "devices.consoles.no_response"))
 		case p.Equipement.Modele != "":
 			l = append(l, p.Numero()+" · "+p.Equipement.Modele)
 		default:
-			l = append(l, p.Numero()+" · répond")
+			l = append(l, p.Numero()+" · "+i18n.T(langue, "devices.consoles.responds"))
 		}
 	}
 	return l
@@ -207,5 +199,5 @@ func pageParc(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "parc", ui.Page{Titre: "Boîtiers", Nav: "boitiers", Donnees: bs})
+	ui.Afficher(w, r, gabarits, "parc", ui.Page{Titre: i18n.TC(r.Context(), "devices.list.title"), Nav: "boitiers", Donnees: bs})
 }

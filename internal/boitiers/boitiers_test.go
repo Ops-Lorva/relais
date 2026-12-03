@@ -70,6 +70,7 @@ func faire(t *testing.T, mux http.Handler, u *app.Utilisateur, methode, chemin s
 	if u != nil {
 		r = apptest.ConnecterComme(r, u)
 	}
+	r = apptest.EnLangue(r, "fr")
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
 	return w
@@ -115,7 +116,7 @@ func TestParcColonnes(t *testing.T) {
 
 func TestFicheBoitierAutreSite(t *testing.T) {
 	_, mux := parc(t)
-	for _, chemin := range []string{"/devices/2", "/devices/2?onglet=reseau", "/devices/99", "/devices/abc"} {
+	for _, chemin := range []string{"/devices/2", "/devices/2?tab=network", "/devices/99", "/devices/abc"} {
 		if w := faire(t, mux, marcNord, "GET", chemin, nil); w.Code != 404 {
 			t.Errorf("%s : code %d", chemin, w.Code)
 		} else if strings.Contains(w.Body.String(), "Relais-02") || strings.Contains(w.Body.String(), "Cabinet Est") {
@@ -142,16 +143,16 @@ func TestFicheAfficheTerminal(t *testing.T) {
 		`data-action="main"`, `data-action="rendre"`, `data-action="break"`,
 		"/static/vendor/xterm/xterm.css", "/static/vendor/xterm/xterm.js", "/static/vendor/xterm/addon-fit.js", "/static/js/terminal.js",
 		"Relais-04 · Clinique Nord", "10.77.0.14", "C9200L-24P · FOC2741X0AB · IOS XE 17.9.4 · 9600 bauds",
-		"Console 1 · SW-CLINIQUE", `href="/sessions?boitier=4"`} {
+		"Console 1 · SW-CLINIQUE", `href="/sessions?device=4"`, `data-reconnect="Reconnecter"`, `data-closed="Session fermée"`} {
 		if !strings.Contains(html, m) {
 			t.Errorf("fiche sans %q", m)
 		}
 	}
-	html = faire(t, mux, lea, "GET", "/devices/4?onglet=console2", nil).Body.String()
+	html = faire(t, mux, lea, "GET", "/devices/4?tab=console2", nil).Body.String()
 	if !strings.Contains(html, `data-port="console2"`) {
 		t.Error("onglet console2 : mauvais port")
 	}
-	html = faire(t, mux, lea, "GET", "/devices/4?onglet=reseau", nil).Body.String()
+	html = faire(t, mux, lea, "GET", "/devices/4?tab=network", nil).Body.String()
 	if strings.Contains(html, "data-terminal") {
 		t.Error("onglet réseau : terminal affiché")
 	}
@@ -160,7 +161,7 @@ func TestFicheAfficheTerminal(t *testing.T) {
 			t.Errorf("réseau sans %q", m)
 		}
 	}
-	html = faire(t, mux, lea, "GET", "/devices/4?onglet=equipements", nil).Body.String()
+	html = faire(t, mux, lea, "GET", "/devices/4?tab=equipment", nil).Body.String()
 	for _, m := range []string{"SW-CLINIQUE", "C9200L-24P", "FOC2741X0AB", "console:console1"} {
 		if !strings.Contains(html, m) {
 			t.Errorf("équipements sans %q", m)
@@ -198,7 +199,7 @@ func TestDeplacerBoitier(t *testing.T) {
 		t.Errorf("historique : %d fermée(s), %d ouverte(s)", fermees, ouvertes)
 	}
 	var n int
-	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'Déplace Relais-04 vers Cabinet Est' AND acteur_id = 1 AND boitier_id = 4`).Scan(&n)
+	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'devices.audit.moved' AND detail = 'Cabinet Est' AND acteur_id = 1 AND boitier_id = 4`).Scan(&n)
 	if n != 1 {
 		t.Errorf("journal : %d ligne(s)", n)
 	}
@@ -232,7 +233,7 @@ func TestCodeAppairage(t *testing.T) {
 	r.RemoteAddr = "203.0.113.2:5000"
 	r.Header.Set("X-Forwarded-Proto", "https")
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, apptest.ConnecterComme(r, admin))
+	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, admin), "fr"))
 	if w.Code != 200 {
 		t.Fatalf("code %d", w.Code)
 	}
@@ -297,7 +298,7 @@ func TestCodeAppairageNomPris(t *testing.T) {
 func TestBaie(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 4)
-	r := apptest.ConnecterComme(httptest.NewRequest("GET", "/devices", nil), marcNord)
+	r := apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/devices", nil), marcNord), "fr")
 	unites := Baie(d)(r)
 	if len(unites) != 2 {
 		t.Fatalf("%d unités : %+v", len(unites), unites)
@@ -347,6 +348,63 @@ func TestURLHubProtoDeConfiance(t *testing.T) {
 		}
 		if u := urlHub(r, fiables); u != c.attendu {
 			t.Errorf("%s : %q, attendu %q", c.nom, u, c.attendu)
+		}
+	}
+}
+
+// TestOngletAnglais : l'onglet de la fiche se choisit par ?tab= (network,
+// equipment ou l'ID du port) ; les liens de la fiche l'utilisent ; l'ancien
+// ?onglet= n'est plus lu.
+func TestOngletAnglais(t *testing.T) {
+	d, mux := parc(t)
+	enLigne(d, 4)
+	html := faire(t, mux, lea, "GET", "/devices/4?tab=network", nil).Body.String()
+	if strings.Contains(html, "data-terminal") || !strings.Contains(html, "SW-SIEGE-01") {
+		t.Error("?tab=network : onglet réseau absent")
+	}
+	for _, m := range []string{`href="/devices/4?tab=console1"`, `href="/devices/4?tab=network"`, `href="/devices/4?tab=equipment"`, `href="/sessions?device=4"`} {
+		if !strings.Contains(html, m) {
+			t.Errorf("fiche sans %q", m)
+		}
+	}
+	if strings.Contains(html, "onglet=") {
+		t.Error("lien en ?onglet= restant")
+	}
+	html = faire(t, mux, lea, "GET", "/devices/4?tab=equipment", nil).Body.String()
+	if !strings.Contains(html, "console:console1") {
+		t.Error("?tab=equipment : équipements absents")
+	}
+	html = faire(t, mux, lea, "GET", "/devices/4?tab=console2", nil).Body.String()
+	if !strings.Contains(html, `data-port="console2"`) {
+		t.Error("?tab=console2 : mauvais port")
+	}
+	html = faire(t, mux, lea, "GET", "/devices/4?onglet=reseau", nil).Body.String()
+	if !strings.Contains(html, `data-port="console1"`) {
+		t.Error("?onglet= encore lu")
+	}
+}
+
+// TestParcLangues : le parc et la fiche suivent la langue de la requête.
+func TestParcLangues(t *testing.T) {
+	d, mux := parc(t)
+	enLigne(d, 3)
+	for langue, attendus := range map[string][]string{
+		"en": {"Devices", "Add a device", "2 · no response", "No site"},
+		"es": {"Equipos", "Añadir un equipo", "2 · sin respuesta", "Sin sitio"},
+		"fr": {"Boîtiers", "Ajouter un boîtier", "2 · pas de réponse", "Sans site"},
+	} {
+		r := apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/devices", nil), admin), langue)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		html := w.Body.String()
+		r = apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/devices/3", nil), admin), langue)
+		w = httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		html += w.Body.String()
+		for _, m := range attendus {
+			if !strings.Contains(html, m) {
+				t.Errorf("%s : %q absent", langue, m)
+			}
 		}
 	}
 }

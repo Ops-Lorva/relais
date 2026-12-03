@@ -1,7 +1,7 @@
-{{define "contenu"}}<div class="hrow"><h3>Sites</h3>{{if estAdmin .Utilisateur}}<div class="right"><a class="btn pri" href="/sites/new">Nouveau site</a></div>{{end}}</div>
+{{define "contenu"}}<div class="hrow"><h3>{{t "sites.list.title"}}</h3>{{if estAdmin .Utilisateur}}<div class="right"><a class="btn pri" href="/sites/new">{{t "sites.new.title"}}</a></div>{{end}}</div>
 {{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
 <div class="tw"><table class="t">
-<thead><tr><th>Site</th><th>Adresse</th><th>Boîtiers</th></tr></thead>
+<thead><tr><th>{{t "sites.col.site"}}</th><th>{{t "sites.field.address"}}</th><th>{{t "sites.col.devices"}}</th></tr></thead>
 <tbody>
 {{- range .Donnees}}
 <tr><td><a href="/sites/{{.ID}}"><b>{{.Nom}}</b></a></td><td>{{.Adresse}}</td><td class="num">{{.Boitiers}}</td></tr>

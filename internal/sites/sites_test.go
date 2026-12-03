@@ -52,7 +52,7 @@ func faire(t *testing.T, mux http.Handler, u *app.Utilisateur, methode, chemin s
 		r = httptest.NewRequest(methode, chemin, nil)
 	}
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, apptest.ConnecterComme(r, u))
+	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, u), "fr"))
 	return w
 }
 
@@ -70,7 +70,7 @@ func TestCreerSite(t *testing.T) {
 	if n != 1 {
 		t.Errorf("%d site(s) créé(s)", n)
 	}
-	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE acteur_id = 1 AND action = 'Crée le site Pharmacie Centre'`).Scan(&n)
+	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE acteur_id = 1 AND action = 'sites.audit.created' AND detail = 'Pharmacie Centre'`).Scan(&n)
 	if n != 1 {
 		t.Errorf("journal : %d ligne(s)", n)
 	}
@@ -137,5 +137,30 @@ func TestFicheSite(t *testing.T) {
 	}
 	if strings.Contains(html, "RTR-CABINET") {
 		t.Error("équipement d'un autre site affiché")
+	}
+}
+
+// TestSitesLangues : liste et formulaire suivent la langue de la requête.
+func TestSitesLangues(t *testing.T) {
+	_, mux := preparer(t)
+	for langue, attendus := range map[string][]string{
+		"en": {"New site", "Address", "Devices", "This name already exists"},
+		"es": {"Nuevo sitio", "Dirección", "Equipos", "Este nombre ya existe"},
+	} {
+		html := ""
+		for _, r := range []*http.Request{
+			httptest.NewRequest("GET", "/sites", nil),
+			httptest.NewRequest("POST", "/sites/new", strings.NewReader("nom=Cabinet+Est")),
+		} {
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, admin), langue))
+			html += w.Body.String()
+		}
+		for _, m := range attendus {
+			if !strings.Contains(html, m) {
+				t.Errorf("%s : %q absent", langue, m)
+			}
+		}
 	}
 }

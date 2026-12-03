@@ -1,32 +1,32 @@
 {{define "tete"}}{{if .Donnees.Terminal}}<link rel="stylesheet" href="/static/vendor/xterm/xterm.css">{{end}}{{end}}
 {{define "contenu"}}{{$admin := estAdmin .Utilisateur}}{{with .Donnees}}<div class="hrow"><h3>{{.Titre}}</h3>
-{{- if $admin}}<div class="right"><form class="row" method="post" action="/devices/{{.ID}}/site"><select name="site_id" aria-label="Site"><option value="">Sans site</option>
+{{- if $admin}}<div class="right"><form class="row" method="post" action="/devices/{{.ID}}/site"><select name="site_id" aria-label="{{t "devices.col.site"}}"><option value="">{{t "devices.no_site"}}</option>
 {{- $courant := .SiteCourant}}{{range .Sites}}<option value="{{.ID}}"{{if eq .ID $courant}} selected{{end}}>{{.Nom}}</option>{{end -}}
-</select><button class="btn" type="submit">Déplacer</button></form></div>{{end}}</div>
+</select><button class="btn" type="submit">{{t "devices.move"}}</button></form></div>{{end}}</div>
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
-<div class="meta"><span>Tunnel <b>{{or .IPTunnel "—"}}</b></span><span>Côté client <b>{{.CoteClient}}</b></span><span>Vu <b>{{depuis .VuLe}}</b></span></div>
+<div class="meta"><span>{{t "devices.meta.tunnel"}} <b>{{or .IPTunnel "—"}}</b></span><span>{{t "devices.col.client_side"}} <b>{{.CoteClient}}</b></span><span>{{t "devices.col.seen"}} <b>{{depuis .VuLe}}</b></span></div>
 <div class="subtabs">
 {{- $onglet := .Onglet}}{{$id := .ID}}
-{{- range .Ports}}<a{{if eq .ID $onglet}} class="on"{{end}} href="/devices/{{$id}}?onglet={{.ID}}"><svg class="cab {{cable .Etat}}"><use href="#c-{{if eq .Etat "absent"}}none{{else}}on{{end}}"/></svg>{{.Libelle}}</a>{{end -}}
-<a{{if eq .Onglet "reseau"}} class="on"{{end}} href="/devices/{{.ID}}?onglet=reseau">Réseau</a><a{{if eq .Onglet "equipements"}} class="on"{{end}} href="/devices/{{.ID}}?onglet=equipements">Équipements</a><a href="/sessions?boitier={{.ID}}">Sessions</a></div>
+{{- range .Ports}}<a{{if eq .ID $onglet}} class="on"{{end}} href="/devices/{{$id}}?tab={{.ID}}"><svg class="cab {{cable .Etat}}"><use href="#c-{{if eq .Etat "absent"}}none{{else}}on{{end}}"/></svg>{{t "devices.port.label" .Numero}}{{with .Equipement.Nom}} · {{.}}{{end}}</a>{{end -}}
+<a{{if eq .Onglet "network"}} class="on"{{end}} href="/devices/{{.ID}}?tab=network">{{t "devices.tab.network"}}</a><a{{if eq .Onglet "equipment"}} class="on"{{end}} href="/devices/{{.ID}}?tab=equipment">{{t "devices.tab.equipment"}}</a><a href="/sessions?device={{.ID}}">{{t "devices.tab.sessions"}}</a></div>
 {{- if .Port}}{{with .Port}}
-<div class="termbar">{{.Barre}}{{if $.Donnees.Terminal}}<span class="hold"><span data-etat></span><button class="btn" type="button" data-action="main">Prendre la main</button><button class="btn" type="button" data-action="rendre">Rendre la main</button><button class="btn" type="button" data-action="break">Break</button></span>{{end}}</div>
+<div class="termbar">{{.Barre langue}}{{if $.Donnees.Terminal}}<span class="hold"><span data-etat></span><button class="btn" type="button" data-action="main">{{t "devices.terminal.take"}}</button><button class="btn" type="button" data-action="rendre">{{t "devices.terminal.release"}}</button><button class="btn" type="button" data-action="break">{{t "devices.terminal.break"}}</button></span>{{end}}</div>
 {{- if $.Donnees.Terminal}}
-<div class="term" data-terminal data-boitier="{{$.Donnees.ID}}" data-port="{{.ID}}"></div>
+<div class="term" data-terminal data-boitier="{{$.Donnees.ID}}" data-port="{{.ID}}" data-reconnect="{{t "devices.terminal.reconnect"}}" data-closed="{{t "devices.terminal.closed"}}"></div>
 {{- else if not $.Donnees.EnLigne}}
-<span class="badge ko" style="align-self:flex-start">hors ligne</span>
+<span class="badge ko" style="align-self:flex-start">{{t "devices.offline"}}</span>
 {{- else}}
-<span class="badge ko" style="align-self:flex-start">adaptateur absent</span>
+<span class="badge ko" style="align-self:flex-start">{{t "devices.no_adapter"}}</span>
 {{- end}}{{end}}
-{{- else if eq .Onglet "reseau"}}{{with .Reseau}}
-<div class="card"><h4>{{if .Profil}}Profil {{.Profil}}{{else}}Réseau{{end}}</h4><ul class="list">
-<li>Adresses<span class="r">{{range $i, $a := .Adresses}}{{if $i}}<br>{{end}}{{$a}}{{else}}—{{end}}</span></li>
-<li>Passerelle<span class="r">{{or .Passerelle "—"}}</span></li>
-<li>Voisin<span class="r">{{with .Voisin}}{{.Nom}}{{with .Port}} · {{.}}{{end}}{{with .Protocole}} · {{.}}{{end}}{{else}}—{{end}}</span></li>
+{{- else if eq .Onglet "network"}}{{with .Reseau}}
+<div class="card"><h4>{{if .Profil}}{{t "devices.network.profile" .Profil}}{{else}}{{t "devices.tab.network"}}{{end}}</h4><ul class="list">
+<li>{{t "devices.network.addresses"}}<span class="r">{{range $i, $a := .Adresses}}{{if $i}}<br>{{end}}{{$a}}{{else}}—{{end}}</span></li>
+<li>{{t "devices.network.gateway"}}<span class="r">{{or .Passerelle "—"}}</span></li>
+<li>{{t "devices.network.neighbor"}}<span class="r">{{with .Voisin}}{{.Nom}}{{with .Port}} · {{.}}{{end}}{{with .Protocole}} · {{.}}{{end}}{{else}}—{{end}}</span></li>
 </ul></div>{{end}}
 {{- else}}
 <div class="tw"><table class="t">
-<thead><tr><th>Nom</th><th>Modèle</th><th>Version</th><th>Série</th><th>Connexions</th><th>Source</th></tr></thead>
+<thead><tr><th>{{t "devices.equipment.name"}}</th><th>{{t "devices.equipment.model"}}</th><th>{{t "devices.equipment.version"}}</th><th>{{t "devices.equipment.serial"}}</th><th>{{t "devices.equipment.connections"}}</th><th>{{t "devices.equipment.source"}}</th></tr></thead>
 <tbody>
 {{- range .Equipements}}
 <tr><td><b>{{.Nom}}</b></td><td>{{.Modele}}</td><td>{{.Version}}</td><td>{{.Serie}}</td><td>{{range $i, $c := .Connexions}}{{if $i}}<br>{{end}}{{$c}}{{end}}</td><td>{{.Source}}</td></tr>

@@ -1,0 +1,5 @@
+{
+  "gateway.audit.paired": "Boîtier appairé",
+  "gateway.audit.connected": "Boîtier connecté",
+  "gateway.audit.disconnected": "Boîtier déconnecté"
+}

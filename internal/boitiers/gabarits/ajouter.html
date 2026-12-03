@@ -1,22 +1,22 @@
-{{define "contenu"}}{{with .Donnees}}<h3>Ajouter un boîtier</h3>
+{{define "contenu"}}{{with .Donnees}}<h3>{{t "devices.add.title"}}</h3>
 {{with $.Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
 <div class="cols even">
 <form class="stack" method="post" action="/devices/new">
 <div class="form" style="grid-template-columns:1fr">
-<label>Nom<input type="text" name="nom" value="{{.Nom}}" required autofocus></label>
-<label>Site<select name="site_id"><option value="">Sans site</option>
+<label>{{t "devices.add.name"}}<input type="text" name="nom" value="{{.Nom}}" required autofocus></label>
+<label>{{t "devices.col.site"}}<select name="site_id"><option value="">{{t "devices.no_site"}}</option>
 {{- $courant := .SiteID}}{{range .Sites}}<option value="{{.ID}}"{{if eq .ID $courant}} selected{{end}}>{{.Nom}}</option>{{end -}}
 </select></label>
 </div>
-<button class="btn pri" type="submit" style="align-self:flex-start">Générer le code d'appairage</button>
+<button class="btn pri" type="submit" style="align-self:flex-start">{{t "devices.add.generate"}}</button>
 </form>
-<div class="card stack"><h4>Code d'appairage</h4>
+<div class="card stack"><h4>{{t "devices.add.code"}}</h4>
 {{- if .Code}}
 <div class="code">{{.Code}}</div>
 <div class="term" style="min-height:0;font-size:12.5px;white-space:pre-wrap"><span class="pr">#</span> <span class="cm">{{.Commande}}</span></div>
 {{- end}}
 <ul class="list">
-{{- range .Codes}}<li><i class="dot {{if .BoitierID.Valid}}ok{{else}}off{{end}}"></i>{{.Nom}}{{with .Site}} · {{.}}{{end}}<span class="r">{{if .BoitierID.Valid}}<a href="/devices/{{.BoitierID.Int64}}">appairé</a>{{else}}en attente · expire {{date .Expire}}{{end}}</span></li>{{end -}}
+{{- range .Codes}}<li><i class="dot {{if .BoitierID.Valid}}ok{{else}}off{{end}}"></i>{{.Nom}}{{with .Site}} · {{.}}{{end}}<span class="r">{{if .BoitierID.Valid}}<a href="/devices/{{.BoitierID.Int64}}">{{t "devices.add.paired"}}</a>{{else}}{{t "devices.add.pending" (date .Expire)}}{{end}}</span></li>{{end -}}
 </ul>
 </div>
 </div>{{end}}{{end}}

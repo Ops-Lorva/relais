@@ -146,7 +146,7 @@ func (p *Passerelle) appairer(ctx context.Context, dem agentproto.DemandeAppaira
 
 	// Après la transaction : la base n'a qu'une connexion.
 	detail := strings.TrimSpace(dem.NomHote + " " + dem.Arch + " " + dem.VersionAgent)
-	if err := journal.Ecrire(ctx, p.d.DB, nil, nom, &id, "Boîtier appairé", detail); err != nil {
+	if err := journal.Ecrire(ctx, p.d.DB, nil, nom, &id, "gateway.audit.paired", detail); err != nil {
 		log.Printf("passerelle: journal : %v", err)
 	}
 	p.publier(evenements.BoitierAppaire, id, nom)

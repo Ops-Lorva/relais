@@ -3,6 +3,7 @@ package passerelle
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"encoding/json"
 	"errors"
 	"log"
@@ -16,9 +17,17 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
+
+// catalogues traduisent les actions écrites au journal par la passerelle.
+//
+//go:embed i18n
+var catalogues embed.FS
+
+func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 // connexion est le lien WebSocket d'un boîtier authentifié.
 type connexion struct {
@@ -113,7 +122,7 @@ func (c *connexion) executer() {
 	if err := c.envoyer(m); err != nil {
 		return
 	}
-	if err := journal.Ecrire(c.ctx, p.d.DB, nil, c.nom, &c.boitierID, "Boîtier connecté", bonjour.VersionAgent); err != nil {
+	if err := journal.Ecrire(c.ctx, p.d.DB, nil, c.nom, &c.boitierID, "gateway.audit.connected", bonjour.VersionAgent); err != nil {
 		log.Printf("passerelle: journal : %v", err)
 	}
 	p.publier(evenements.BoitierEnLigne, c.boitierID, c.nom)
@@ -288,7 +297,7 @@ func (c *connexion) fin() {
 	if _, err := c.p.d.DB.ExecContext(ctx, `UPDATE boitiers SET vu_le = ? WHERE id = ?`, c.p.maintenant().Unix(), c.boitierID); err != nil {
 		log.Printf("passerelle: vu_le de %s : %v", c.nom, err)
 	}
-	if err := journal.Ecrire(ctx, c.p.d.DB, nil, c.nom, &c.boitierID, "Boîtier déconnecté", ""); err != nil {
+	if err := journal.Ecrire(ctx, c.p.d.DB, nil, c.nom, &c.boitierID, "gateway.audit.disconnected", ""); err != nil {
 		log.Printf("passerelle: journal : %v", err)
 	}
 	c.p.publier(evenements.BoitierHorsLigne, c.boitierID, c.nom)

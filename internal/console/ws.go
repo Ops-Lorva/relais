@@ -14,6 +14,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -29,37 +30,46 @@ type commande struct {
 	Lignes int    `json:"lignes"`
 }
 
-// terminal sert GET /ws/terminal?boitier=<id>&port=<port_id>[&cols=n&lignes=n] :
-// cols et lignes, facultatifs, servent si le flux est ouvert par cette connexion.
+// terminal sert GET /ws/terminal?device=<id>&port=<port_id>[&cols=n&rows=n] :
+// cols et rows, facultatifs, servent si le flux est ouvert par cette
+// connexion. Un paramètre manquant, mal formé ou sous son ancien nom
+// (boitier, lignes) rend 400.
 func terminal(s *Salles) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		u := app.UtilisateurDe(r.Context())
-		cible, ok, err := chercherCible(r, s.d, u)
+		ctx := r.Context()
+		q := r.URL.Query()
+		id, err := strconv.ParseInt(q.Get("device"), 10, 64)
+		if err != nil || q.Get("port") == "" || q.Has("boitier") || q.Has("lignes") {
+			ui.Erreur(w, r, http.StatusBadRequest, i18n.TC(ctx, "console.error.bad_request"))
+			return
+		}
+		u := app.UtilisateurDe(ctx)
+		cible, ok, err := chercherCible(r, s.d, u, id, q.Get("port"))
 		if err != nil {
 			log.Printf("console: %s : %v", r.URL, err)
-			ui.Erreur(w, r, http.StatusInternalServerError, "Erreur interne")
+			ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(ctx, "ui.error.internal"))
 			return
 		}
 		if !ok {
-			ui.Erreur(w, r, http.StatusNotFound, "Introuvable")
+			ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "console.error.not_found"))
 			return
 		}
 		if !s.d.Agents.EnLigne(cible.BoitierID) {
-			ui.Erreur(w, r, http.StatusConflict, "Boîtier hors ligne")
+			ui.Erreur(w, r, http.StatusConflict, i18n.TC(ctx, "console.error.offline"))
 			return
 		}
-		cols, lignes := dimension(r, "cols", 80), dimension(r, "lignes", 24)
+		cols, lignes := dimension(r, "cols", 80), dimension(r, "rows", 24)
+		langue := i18n.LangueDe(ctx)
 
 		ws, err := websocket.Accept(w, r, nil)
 		if err != nil {
 			return
 		}
 		defer ws.CloseNow()
-		ctx := r.Context()
 
-		c, err := s.Rejoindre(cible, u, cols, lignes)
+		c, err := s.Rejoindre(cible, u, langue, cols, lignes)
 		if err != nil {
-			fin, _ := json.Marshal(map[string]string{"t": "fin", "raison": err.Error()})
+			fin, _ := json.Marshal(map[string]string{"t": "fin", "raison": i18n.T(langue, "console.end.open_failed", err.Error())})
 			ecrire(ctx, ws, websocket.MessageText, fin)
 			ws.Close(websocket.StatusNormalClosure, "")
 			return
@@ -130,18 +140,13 @@ func ecrire(ctx context.Context, ws *websocket.Conn, typ websocket.MessageType, 
 	return ws.Write(ctx, typ, b)
 }
 
-// chercherCible lit le boîtier et le port de la requête ; ok est faux si le
-// boîtier n'existe pas, est révoqué ou n'est pas visible par u.
-func chercherCible(r *http.Request, d *app.Deps, u *app.Utilisateur) (Cible, bool, error) {
-	id, err := strconv.ParseInt(r.URL.Query().Get("boitier"), 10, 64)
-	port := r.URL.Query().Get("port")
-	if err != nil || port == "" {
-		return Cible{}, false, nil
-	}
+// chercherCible lit le boîtier id et son port ; ok est faux si le boîtier
+// n'existe pas, est révoqué ou n'est pas visible par u.
+func chercherCible(r *http.Request, d *app.Deps, u *app.Utilisateur, id int64, port string) (Cible, bool, error) {
 	c := Cible{BoitierID: id, Port: port}
 	var site *int64
 	var nomPort sql.NullString
-	err = d.DB.QueryRowContext(r.Context(), `SELECT b.nom, b.site_id, p.nom FROM boitiers b
+	err := d.DB.QueryRowContext(r.Context(), `SELECT b.nom, b.site_id, p.nom FROM boitiers b
 		LEFT JOIN ports_console p ON p.boitier_id = b.id AND p.port_id = ?
 		WHERE b.id = ? AND b.revoque_le IS NULL`, port, id).Scan(&c.Boitier, &site, &nomPort)
 	if errors.Is(err, sql.ErrNoRows) {

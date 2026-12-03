@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -19,10 +20,10 @@ func Baie(d *app.Deps) func(*http.Request) []ui.Unite {
 			log.Printf("boitiers: baie : %v", err)
 			return nil
 		}
-		courant := boitierCourant(r)
+		courant, langue := boitierCourant(r), i18n.LangueDe(r.Context())
 		unites := make([]ui.Unite, 0, len(bs))
 		for _, b := range bs {
-			u := ui.Unite{ID: b.ID, Nom: b.Nom, Sous: sous(b), Presence: "off", Selection: b.ID == courant}
+			u := ui.Unite{ID: b.ID, Nom: b.Nom, Sous: sous(langue, b), Presence: "off", Selection: b.ID == courant}
 			if b.EnLigne {
 				u.Presence = "ok"
 			}
@@ -37,15 +38,15 @@ func Baie(d *app.Deps) func(*http.Request) []ui.Unite {
 
 // sous rend la ligne sous le nom : « Clinique Nord · 2 consoles »,
 // « Cabinet Est · ISR 4331 », « Clinique Nord » ou « Sans site ».
-func sous(b boitier) string {
+func sous(langue string, b boitier) string {
 	s := b.Site
 	if s == "" {
-		s = "Sans site"
+		s = i18n.T(langue, "devices.no_site")
 	}
 	ps := b.presents()
 	switch {
 	case len(ps) > 1:
-		return s + " · " + strconv.Itoa(len(ps)) + " consoles"
+		return s + " · " + i18n.TN(langue, "devices.rack.consoles", len(ps))
 	case len(ps) == 1 && ps[0].Equipement.Modele != "":
 		return s + " · " + ps[0].Equipement.Modele
 	}

@@ -1,0 +1,21 @@
+{
+  "sessions.list.title": "Sesiones",
+  "sessions.list.older": "Más antiguas",
+  "sessions.filter.all_devices": "Todos los equipos",
+  "sessions.filter.submit": "Filtrar",
+  "sessions.col.device": "Equipo",
+  "sessions.col.port": "Puerto",
+  "sessions.col.opened_by": "Abierta por",
+  "sessions.col.start": "Inicio",
+  "sessions.col.duration": "Duración",
+  "sessions.col.size": "Tamaño",
+  "sessions.badge.live": "en curso",
+  "sessions.badge.incomplete": "incompleta",
+  "sessions.replay.title": "sesión del {0}",
+  "sessions.replay.incomplete": "Grabación incompleta",
+  "sessions.replay.play": "Reproducir",
+  "sessions.replay.download": "Descargar",
+  "sessions.error.not_found": "No encontrado",
+  "sessions.error.live": "Sesión en curso",
+  "sessions.audit.downloaded": "Descarga la sesión"
+}

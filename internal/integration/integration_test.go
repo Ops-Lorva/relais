@@ -343,7 +343,7 @@ type etatSalle struct {
 }
 
 func (n *navigateur) ouvrirTerminal(boitierID int64, port string) (*terminal, *http.Response, error) {
-	u := "ws" + strings.TrimPrefix(n.base, "http") + fmt.Sprintf("/ws/terminal?boitier=%d&port=%s&cols=80&lignes=24", boitierID, port)
+	u := "ws" + strings.TrimPrefix(n.base, "http") + fmt.Sprintf("/ws/terminal?device=%d&port=%s&cols=80&rows=24", boitierID, port)
 	ws, res, err := websocket.Dial(context.Background(), u, &websocket.DialOptions{HTTPClient: n.client})
 	if err != nil {
 		return nil, res, err
@@ -598,7 +598,7 @@ func TestBoutEnBout(t *testing.T) {
 
 	// Réglages : envoyés au boîtier, acquittés, comptés.
 	f := url.Values{
-		"wifi_nom": {"Clinique-Gestion"}, "wifi_mdp": {""}, "pin_technicien": {""},
+		"wifi_nom": {"Clinique-Gestion"}, "wifi_mdp": {""},
 		"web_reseau_client": {"technicien"}, "maj_agent": {"auto"}, "fuseau": {"Europe/Paris"},
 		"ntp": {"pool.ntp.org"}, "dns_secours": {"9.9.9.9"},
 	}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -114,19 +115,19 @@ type vueListe struct {
 	Sessions []session
 	Boitiers []choix
 	Boitier  int64 // filtre en cours, 0 = tous
-	Suite    int64 // ?avant= de la page suivante, 0 s'il n'y en a pas
+	Suite    int64 // ?before= de la page suivante, 0 s'il n'y en a pas
 }
 
 // pageListe liste les sessions des boîtiers visibles, de la plus récente à
-// la plus ancienne ; ?boitier=<id> filtre, ?avant=<id> donne la page suivante.
+// la plus ancienne ; ?device=<id> filtre, ?before=<id> donne la page suivante.
 func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	entier := func(cle string) int64 {
 		n, _ := strconv.ParseInt(r.URL.Query().Get(cle), 10, 64)
 		return max(n, 0)
 	}
-	v := vueListe{Boitier: entier("boitier")}
-	avant := entier("avant")
+	v := vueListe{Boitier: entier("device")}
+	avant := entier("before")
 	filtre, fargs := auth.FiltreBoitiers(app.UtilisateurDe(ctx), "b")
 
 	err := func() error {
@@ -183,7 +184,7 @@ func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		v.Sessions = v.Sessions[:lignesListe]
 		v.Suite = v.Sessions[lignesListe-1].ID
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: "Sessions", Nav: "sessions", Donnees: v})
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "sessions.list.title"), Nav: "sessions", Donnees: v})
 }
 
 // pageRelecture affiche une session ; le lecteur charge /cast, sauf pour
@@ -195,13 +196,13 @@ func pageRelecture(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	if !ok {
-		ui.Erreur(w, r, http.StatusNotFound, "Introuvable")
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "sessions.error.not_found"))
 		return
 	}
-	ui.Afficher(w, r, gabarits, "relecture", ui.Page{Titre: s.Boitier + " · session du " + s.Jour(), Nav: "sessions", Donnees: s})
+	ui.Afficher(w, r, gabarits, "relecture", ui.Page{Titre: s.Boitier + " · " + i18n.TC(r.Context(), "sessions.replay.title", s.Jour()), Nav: "sessions", Donnees: s})
 }
 
-// cast sert l'asciicast déchiffré ; ?telecharger=1 en fait une pièce
+// cast sert l'asciicast déchiffré ; ?download=1 en fait une pièce
 // jointe, journalisée. Session en cours : 409.
 func cast(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
@@ -211,11 +212,11 @@ func cast(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	if !ok || (s.Chemin.String == "" && !s.Interrompue) {
-		ui.Erreur(w, r, http.StatusNotFound, "Introuvable")
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "sessions.error.not_found"))
 		return
 	}
 	if s.EnCours() {
-		ui.Erreur(w, r, http.StatusConflict, "Session en cours")
+		ui.Erreur(w, r, http.StatusConflict, i18n.TC(ctx, "sessions.error.live"))
 		return
 	}
 	chemin := filepath.Join(d.Cfg.Donnees, filepath.FromSlash(s.Chemin.String))
@@ -237,9 +238,9 @@ func cast(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	defer fermer()
 
 	w.Header().Set("Content-Type", "application/x-asciicast")
-	if r.URL.Query().Get("telecharger") == "1" {
+	if r.URL.Query().Get("download") == "1" {
 		u := app.UtilisateurDe(ctx)
-		if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, &s.BoitierID, "Télécharge la session "+strconv.FormatInt(s.ID, 10), ""); err != nil {
+		if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, &s.BoitierID, "sessions.audit.downloaded", strconv.FormatInt(s.ID, 10)); err != nil {
 			erreurInterne(w, r, err)
 			return
 		}

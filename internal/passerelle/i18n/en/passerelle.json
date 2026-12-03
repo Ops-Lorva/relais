@@ -1,0 +1,5 @@
+{
+  "gateway.audit.paired": "Device paired",
+  "gateway.audit.connected": "Device connected",
+  "gateway.audit.disconnected": "Device disconnected"
+}

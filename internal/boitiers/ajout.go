@@ -13,6 +13,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -26,12 +27,26 @@ const alphabetCode = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 var (
 	// ErrNomPris : un boîtier, ou un code en attente, porte déjà ce nom.
-	ErrNomPris = errors.New("Ce nom existe déjà")
+	ErrNomPris = errors.New("boitiers: nom déjà pris")
 	// ErrNomVide : le nom est obligatoire.
-	ErrNomVide = errors.New("Nom obligatoire")
+	ErrNomVide = errors.New("boitiers: nom obligatoire")
 	// ErrSiteInconnu : le site choisi n'existe pas.
-	ErrSiteInconnu = errors.New("Site inconnu")
+	ErrSiteInconnu = errors.New("boitiers: site inconnu")
 )
+
+// messageErreur rend le texte affiché pour une erreur de saisie, dans la
+// langue de ctx.
+func messageErreur(ctx context.Context, err error) string {
+	switch {
+	case errors.Is(err, ErrNomPris):
+		return i18n.TC(ctx, "devices.error.name_taken")
+	case errors.Is(err, ErrNomVide):
+		return i18n.TC(ctx, "devices.error.name_required")
+	case errors.Is(err, ErrSiteInconnu):
+		return i18n.TC(ctx, "devices.error.unknown_site")
+	}
+	return i18n.TC(ctx, "ui.error.internal")
+}
 
 // CreerCodeAppairage enregistre un code d'appairage pour un futur boîtier
 // nommé nom, rattaché à siteID (nil = sans site), et rend le code en clair
@@ -79,7 +94,7 @@ func CreerCodeAppairage(ctx context.Context, d *app.Deps, nom string, siteID *in
 	if err := tx.Commit(); err != nil {
 		return "", time.Time{}, err
 	}
-	if err := journal.Ecrire(ctx, d.DB, &parID, acteur, nil, "Crée un code d'appairage pour "+nom, ""); err != nil {
+	if err := journal.Ecrire(ctx, d.DB, &parID, acteur, nil, "devices.audit.pairing_code_created", nom); err != nil {
 		log.Printf("boitiers: journal : %v", err)
 	}
 	return clair, expire, nil
@@ -125,7 +140,7 @@ func ajouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	if !ok {
-		afficherAjout(w, r, d, a, ErrSiteInconnu.Error())
+		afficherAjout(w, r, d, a, messageErreur(r.Context(), ErrSiteInconnu))
 		return
 	}
 	if siteID != nil {
@@ -134,7 +149,7 @@ func ajouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	u := app.UtilisateurDe(r.Context())
 	a.Code, a.Expire, err = CreerCodeAppairage(r.Context(), d, a.Nom, siteID, u.ID)
 	if errors.Is(err, ErrNomPris) || errors.Is(err, ErrNomVide) || errors.Is(err, ErrSiteInconnu) {
-		afficherAjout(w, r, d, a, err.Error())
+		afficherAjout(w, r, d, a, messageErreur(r.Context(), err))
 		return
 	}
 	if err != nil {
@@ -174,7 +189,7 @@ func afficherAjout(w http.ResponseWriter, r *http.Request, d *app.Deps, a ajout,
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "ajouter", ui.Page{Titre: "Ajouter un boîtier", Nav: "boitiers", Donnees: a, Message: message})
+	ui.Afficher(w, r, gabarits, "ajouter", ui.Page{Titre: i18n.TC(r.Context(), "devices.add.title"), Nav: "boitiers", Donnees: a, Message: message})
 }
 
 // urlHub rend l'URL du hub telle que vue par le navigateur, pour la

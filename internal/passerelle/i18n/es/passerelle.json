@@ -1,0 +1,5 @@
+{
+  "gateway.audit.paired": "Equipo emparejado",
+  "gateway.audit.connected": "Equipo conectado",
+  "gateway.audit.disconnected": "Equipo desconectado"
+}

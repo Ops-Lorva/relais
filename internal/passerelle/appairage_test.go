@@ -111,7 +111,7 @@ func TestAppairageOK(t *testing.T) {
 		t.Fatalf("code non marqué utilisé : %v %v", utilise, boitier)
 	}
 	var journal int
-	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'Boîtier appairé' AND boitier_id = ?`, r.BoitierID).Scan(&journal)
+	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'gateway.audit.paired' AND boitier_id = ?`, r.BoitierID).Scan(&journal)
 	if journal != 1 {
 		t.Fatalf("journal : %d ligne(s)", journal)
 	}

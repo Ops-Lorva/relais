@@ -1,0 +1,14 @@
+{
+  "console.state.free": "Free",
+  "console.state.keyboard": "At the keyboard: {0}",
+  "console.state.viewers.one": "{0} viewer",
+  "console.state.viewers.other": "{0} viewers",
+  "console.end.lost": "Connection to the device lost",
+  "console.end.error": "Session interrupted: {0}",
+  "console.end.open_failed": "Unable to open the console: {0}",
+  "console.error.bad_request": "Invalid request",
+  "console.error.not_found": "Not found",
+  "console.error.offline": "Device offline",
+  "console.audit.opened": "Opens the console",
+  "console.audit.took_control": "Takes control of the console"
+}

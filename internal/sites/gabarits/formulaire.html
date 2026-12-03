@@ -1,10 +1,10 @@
-{{define "contenu"}}{{with .Donnees}}<h3>{{if .ID}}{{$.Titre}}{{else}}Nouveau site{{end}}</h3>
+{{define "contenu"}}{{with .Donnees}}<h3>{{if .ID}}{{$.Titre}}{{else}}{{t "sites.new.title"}}{{end}}</h3>
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
 <form class="form" method="post" action="{{if .ID}}/sites/{{.ID}}/edit{{else}}/sites/new{{end}}">
-<label class="plein">Nom<input type="text" name="nom" value="{{.Nom}}" required autofocus></label>
-<label>Adresse<input type="text" name="adresse" value="{{.Adresse}}"></label>
-<label>Contact<input type="text" name="contact" value="{{.Contact}}"></label>
-<label class="plein">Notes<textarea name="notes" rows="4">{{.Notes}}</textarea></label>
-<div class="row plein"><button class="btn pri" type="submit">{{if .ID}}Enregistrer{{else}}Créer le site{{end}}</button><a class="btn" href="{{if .ID}}/sites/{{.ID}}{{else}}/sites{{end}}">Annuler</a></div>
+<label class="plein">{{t "sites.field.name"}}<input type="text" name="nom" value="{{.Nom}}" required autofocus></label>
+<label>{{t "sites.field.address"}}<input type="text" name="adresse" value="{{.Adresse}}"></label>
+<label>{{t "sites.field.contact"}}<input type="text" name="contact" value="{{.Contact}}"></label>
+<label class="plein">{{t "sites.field.notes"}}<textarea name="notes" rows="4">{{.Notes}}</textarea></label>
+<div class="row plein"><button class="btn pri" type="submit">{{if .ID}}{{t "sites.form.save"}}{{else}}{{t "sites.form.create"}}{{end}}</button><a class="btn" href="{{if .ID}}/sites/{{.ID}}{{else}}/sites{{end}}">{{t "sites.form.cancel"}}</a></div>
 </form>{{end}}{{end}}
 {{template "contenu" .}}

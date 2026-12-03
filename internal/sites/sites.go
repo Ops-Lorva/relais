@@ -13,12 +13,18 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
 //go:embed gabarits
 var gabaritsFS embed.FS
+
+//go:embed i18n
+var catalogues embed.FS
+
+func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
@@ -29,10 +35,19 @@ type Site struct {
 
 var (
 	// ErrNomPris : un autre site porte déjà ce nom.
-	ErrNomPris = errors.New("Ce nom existe déjà")
+	ErrNomPris = errors.New("sites: nom déjà pris")
 	// ErrNomVide : le nom est obligatoire.
-	ErrNomVide = errors.New("Nom obligatoire")
+	ErrNomVide = errors.New("sites: nom obligatoire")
 )
+
+// messageErreur rend le texte affiché pour ErrNomPris ou ErrNomVide, dans
+// la langue de ctx.
+func messageErreur(ctx context.Context, err error) string {
+	if errors.Is(err, ErrNomPris) {
+		return i18n.TC(ctx, "sites.error.name_taken")
+	}
+	return i18n.TC(ctx, "sites.error.name_required")
+}
 
 func (s *Site) nettoyer() error {
 	s.Nom = strings.TrimSpace(s.Nom)
@@ -111,7 +126,7 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: "Sites", Nav: "sites", Donnees: lignes})
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(r.Context(), "sites.list.title"), Nav: "sites", Donnees: lignes})
 }
 
 // filtreSites restreint une requête sur sites (alias s) aux sites visibles.
@@ -176,7 +191,7 @@ func voir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	if !ok {
-		ui.Erreur(w, r, http.StatusNotFound, "Introuvable")
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "sites.error.not_found"))
 		return
 	}
 	f := fiche{ID: id, Site: s}
@@ -242,21 +257,21 @@ type formulaire struct {
 }
 
 func pageNouveau(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: "Nouveau site", Nav: "sites", Donnees: formulaire{}})
+	ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: i18n.TC(r.Context(), "sites.new.title"), Nav: "sites", Donnees: formulaire{}})
 }
 
 func creer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s := lireFormulaire(r)
 	id, err := Creer(r.Context(), d, s)
 	if errors.Is(err, ErrNomPris) || errors.Is(err, ErrNomVide) {
-		ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: "Nouveau site", Nav: "sites", Donnees: formulaire{Site: s}, Message: err.Error()})
+		ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: i18n.TC(r.Context(), "sites.new.title"), Nav: "sites", Donnees: formulaire{Site: s}, Message: messageErreur(r.Context(), err)})
 		return
 	}
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	ecrireJournal(r, d, "Crée le site "+strings.TrimSpace(s.Nom))
+	ecrireJournal(r, d, "sites.audit.created", strings.TrimSpace(s.Nom))
 	http.Redirect(w, r, "/sites/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
@@ -267,7 +282,7 @@ func pageModifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	if !ok {
-		ui.Erreur(w, r, http.StatusNotFound, "Introuvable")
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "sites.error.not_found"))
 		return
 	}
 	ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: s.Nom, Nav: "sites", Donnees: formulaire{ID: id, Site: s}})
@@ -280,31 +295,31 @@ func enregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	if !ok {
-		ui.Erreur(w, r, http.StatusNotFound, "Introuvable")
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "sites.error.not_found"))
 		return
 	}
 	s := lireFormulaire(r)
 	err = modifier(r.Context(), d, id, s)
 	if errors.Is(err, ErrNomPris) || errors.Is(err, ErrNomVide) {
-		ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: ancien.Nom, Nav: "sites", Donnees: formulaire{ID: id, Site: s}, Message: err.Error()})
+		ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: ancien.Nom, Nav: "sites", Donnees: formulaire{ID: id, Site: s}, Message: messageErreur(r.Context(), err)})
 		return
 	}
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	ecrireJournal(r, d, "Modifie le site "+strings.TrimSpace(s.Nom))
+	ecrireJournal(r, d, "sites.audit.updated", strings.TrimSpace(s.Nom))
 	http.Redirect(w, r, "/sites/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
-func ecrireJournal(r *http.Request, d *app.Deps, action string) {
+func ecrireJournal(r *http.Request, d *app.Deps, action, detail string) {
 	u := app.UtilisateurDe(r.Context())
-	if err := journal.Ecrire(r.Context(), d.DB, &u.ID, u.Nom, nil, action, ""); err != nil {
+	if err := journal.Ecrire(r.Context(), d.DB, &u.ID, u.Nom, nil, action, detail); err != nil {
 		log.Printf("sites: journal : %v", err)
 	}
 }
 
 func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {
 	log.Printf("sites: %s %s : %v", r.Method, r.URL.Path, err)
-	ui.Erreur(w, r, http.StatusInternalServerError, "Erreur interne")
+	ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(r.Context(), "ui.error.internal"))
 }

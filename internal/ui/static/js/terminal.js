@@ -1,8 +1,9 @@
 // Console série dans le navigateur. Pour chaque [data-terminal] (attributs
-// data-boitier, data-port), ouvre /ws/terminal et y attache un xterm. Dans le
-// .termbar voisin : [data-etat] reçoit l'état du clavier, les boutons
-// [data-action="main|rendre|break"] pilotent la salle. Requiert xterm.js et
-// addon-fit.js chargés avant ce fichier.
+// data-boitier, data-port, et les libellés traduits data-reconnect et
+// data-closed), ouvre /ws/terminal et y attache un xterm. Dans le .termbar
+// voisin : [data-etat] reçoit l'état du clavier, texte traduit par le hub,
+// les boutons [data-action="main|rendre|break"] pilotent la salle. Requiert
+// xterm.js et addon-fit.js chargés avant ce fichier.
 (function () {
   var encodeur = new TextEncoder();
 
@@ -37,7 +38,7 @@
     var reconnecter = document.createElement('button');
     reconnecter.type = 'button';
     reconnecter.className = 'btn';
-    reconnecter.textContent = 'Reconnecter';
+    reconnecter.textContent = el.dataset.reconnect || 'Reconnect';
     montrer(reconnecter, false);
     (barre.querySelector('.hold') || barre).appendChild(reconnecter);
 
@@ -76,13 +77,7 @@
     function afficher(m) {
       moi = !!m.moi;
       term.options.disableStdin = !moi;
-      if (m.clavier) {
-        var txt = 'Au clavier : ' + m.clavier;
-        if (m.spectateurs > 0) txt += ' · ' + m.spectateurs + ' spectateur' + (m.spectateurs > 1 ? 's' : '');
-        etat.textContent = txt;
-      } else {
-        etat.textContent = 'Libre';
-      }
+      etat.textContent = m.texte || '';
       montrer(boutons.main, !moi);
       montrer(boutons.rendre, moi);
       montrer(boutons['break'], moi);
@@ -92,7 +87,7 @@
       ws = null;
       moi = false;
       term.options.disableStdin = true;
-      etat.textContent = 'Session fermée';
+      etat.textContent = el.dataset.closed || '';
       Object.keys(boutons).forEach(function (a) { montrer(boutons[a], false); });
       montrer(reconnecter, true);
     }
@@ -102,9 +97,9 @@
       etat.textContent = '';
       term.reset();
       var url = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host +
-        '/ws/terminal?boitier=' + encodeURIComponent(el.dataset.boitier) +
+        '/ws/terminal?device=' + encodeURIComponent(el.dataset.boitier) +
         '&port=' + encodeURIComponent(el.dataset.port) +
-        '&cols=' + term.cols + '&lignes=' + term.rows;
+        '&cols=' + term.cols + '&rows=' + term.rows;
       var s = new WebSocket(url);
       s.binaryType = 'arraybuffer';
       ws = s;

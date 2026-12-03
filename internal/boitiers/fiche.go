@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -18,7 +19,7 @@ import (
 // fiche est la donnée du gabarit fiche.
 type fiche struct {
 	boitier
-	Onglet      string // port_id, "reseau" ou "equipements"
+	Onglet      string // port_id, "network" ou "equipment"
 	Port        *port  // port de l'onglet courant, nil hors console
 	Equipements []equipementVu
 	Sites       []site // admin seulement, pour Déplacer
@@ -34,8 +35,9 @@ type site struct {
 	Nom string
 }
 
-// Barre rend « C9200L-24P · FOC2741X0AB · IOS XE 17.9.4 · 9600 bauds ».
-func (p port) Barre() string {
+// Barre rend « C9200L-24P · FOC2741X0AB · IOS XE 17.9.4 · 9600 bauds »,
+// dans la langue donnée.
+func (p port) Barre(langue string) string {
 	var parts []string
 	for _, s := range []string{p.Equipement.Modele, p.Serie, p.Equipement.Version} {
 		if s != "" {
@@ -43,7 +45,7 @@ func (p port) Barre() string {
 		}
 	}
 	if p.Vitesse > 0 {
-		parts = append(parts, strconv.Itoa(p.Vitesse)+" bauds")
+		parts = append(parts, i18n.T(langue, "devices.port.baud", p.Vitesse))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -76,23 +78,23 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	if !ok {
-		ui.Erreur(w, r, http.StatusNotFound, "Introuvable")
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "devices.error.not_found"))
 		return
 	}
-	f := fiche{boitier: b, Onglet: r.URL.Query().Get("onglet")}
+	f := fiche{boitier: b, Onglet: r.URL.Query().Get("tab")}
 	for i := range b.Ports {
 		if b.Ports[i].ID == f.Onglet {
 			f.Port = &b.Ports[i]
 		}
 	}
-	if f.Port == nil && f.Onglet != "reseau" && f.Onglet != "equipements" {
-		f.Onglet = "reseau"
+	if f.Port == nil && f.Onglet != "network" && f.Onglet != "equipment" {
+		f.Onglet = "network"
 		if len(b.Ports) > 0 {
 			f.Port, f.Onglet = &b.Ports[0], b.Ports[0].ID
 		}
 	}
 	ctx := r.Context()
-	if f.Onglet == "equipements" {
+	if f.Onglet == "equipment" {
 		rows, err := d.DB.QueryContext(ctx, `SELECT IFNULL(nom, ''), IFNULL(modele, ''), IFNULL(version, ''), serie, IFNULL(source, ''), IFNULL(connexions_json, '')
 			FROM equipements WHERE boitier_id = ? ORDER BY nom, serie`, b.ID)
 		if err != nil {
@@ -170,7 +172,7 @@ func deplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	if !ok {
-		ui.Erreur(w, r, http.StatusNotFound, "Introuvable")
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "devices.error.not_found"))
 		return
 	}
 	siteID, nomSite, ok, err := lireSite(r, d)
@@ -179,7 +181,7 @@ func deplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	if !ok {
-		ui.Erreur(w, r, http.StatusBadRequest, "Site inconnu")
+		ui.Erreur(w, r, http.StatusBadRequest, messageErreur(r.Context(), ErrSiteInconnu))
 		return
 	}
 	retour := "/devices/" + strconv.FormatInt(b.ID, 10)
@@ -212,12 +214,12 @@ func deplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	action := "Déplace " + b.Nom + " vers " + nomSite
+	action := "devices.audit.moved"
 	if siteID == nil {
-		action = "Retire " + b.Nom + " de son site"
+		action = "devices.audit.unassigned"
 	}
 	u := app.UtilisateurDe(ctx)
-	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, &b.ID, action, ""); err != nil {
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, &b.ID, action, nomSite); err != nil {
 		log.Printf("boitiers: journal : %v", err)
 	}
 	http.Redirect(w, r, retour, http.StatusSeeOther)
