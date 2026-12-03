@@ -2,9 +2,9 @@
 
 # Relais
 
-**Un hub autoalojado y un pequeño agente para una caja Raspberry Pi, que dan a los técnicos de campo acceso de consola y de red en las instalaciones de los clientes.**
+**Un hub autoalojado y un pequeño agente para una caja Raspberry Pi, que permiten a un técnico a distancia llegar a los equipos de un sitio del cliente (consola serie, SSH/Telnet, red) mediante una caja instalada in situ.**
 
-Una caja Relais se queda in situ, conectada a la red del cliente y a los puertos de consola serie de sus conmutadores y routers. Llama a su hub. Desde un navegador, su equipo abre esas consolas, guarda un registro de cada sesión y comparte los archivos y scripts necesarios — sin VPN hacia la red del cliente y sin abrir ningún puerto entrante en ella.
+Una caja Relais se instala in situ, por cualquier persona, y se conecta a la red del cliente y a los puertos de consola serie de sus conmutadores y routers. Llama a su hub. Desde un navegador, sus técnicos trabajan a distancia: abren esas consolas, guardan un registro de cada sesión y comparten los archivos y scripts necesarios — sin VPN hacia la red del cliente y sin abrir ningún puerto entrante en ella.
 
 ---
 

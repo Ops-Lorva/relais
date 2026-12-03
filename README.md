@@ -2,9 +2,9 @@
 
 # Relais
 
-**A self-hosted hub and a small agent for a Raspberry Pi box, giving field technicians console and network access at client sites.**
+**A self-hosted hub and a small agent for a Raspberry Pi box, letting a remote technician reach the equipment at a client site (serial console, SSH/Telnet, network) through a box installed on site.**
 
-A Relais box is left on site, plugged into the client's network and into the serial console ports of their switches and routers. It calls home to your hub. From a browser, your team opens those consoles, keeps a record of every session, and shares the files and scripts they need — without a VPN into the client's network and without opening any inbound port there.
+A Relais box is installed on site, by anyone, plugged into the client's network and into the serial console ports of their switches and routers. It calls home to your hub. From a browser, your technicians work remotely: they open those consoles, keeps a record of every session, and shares the files and scripts they need — without a VPN into the client's network and without opening any inbound port there.
 
 ---
 

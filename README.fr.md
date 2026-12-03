@@ -2,9 +2,9 @@
 
 # Relais
 
-**Un hub auto-hébergé et un petit agent pour boîtier Raspberry Pi, qui donnent aux techniciens terrain l'accès console et réseau chez les clients.**
+**Un hub auto-hébergé et un petit agent pour boîtier Raspberry Pi, qui permettent à un technicien à distance d'atteindre les équipements d'un site client (console série, SSH/Telnet, réseau) grâce à un boîtier posé sur place.**
 
-Un boîtier Relais reste sur site, branché au réseau du client et aux ports console série de ses commutateurs et routeurs. Il appelle votre hub. Depuis un navigateur, votre équipe ouvre ces consoles, garde la trace de chaque session et partage les fichiers et scripts utiles — sans VPN vers le réseau du client et sans y ouvrir le moindre port entrant.
+Un boîtier Relais est installé sur site, par n'importe qui, et branché au réseau du client et aux ports console série de ses commutateurs et routeurs. Il appelle votre hub. Depuis un navigateur, vos techniciens travaillent à distance : ils ouvrent ces consoles, gardent la trace de chaque session et partagent les fichiers et scripts utiles — sans VPN vers le réseau du client et sans y ouvrir le moindre port entrant.
 
 ---
 
