@@ -118,14 +118,16 @@ func TestDepotSansJeton(t *testing.T) {
 	jetonBoitier(t, d)
 	for _, jeton := range []string{"", "mauvais", strings.Repeat("x", 300)} {
 		w := deposer(d, requeteDepot(t, jeton, metaMarc, []byte(castLocal)))
-		if w.Code != http.StatusUnauthorized {
-			t.Errorf("jeton %q : %d", jeton, w.Code)
+		if w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), "revoque") {
+			t.Errorf("jeton %q : %d %q", jeton, w.Code, w.Body.String())
 		}
 	}
-	// Boîtier révoqué : refusé aussi.
+	// Boîtier révoqué : refusé aussi, avec {"erreur":"revoque"} comme la
+	// passerelle, pour que l'agent se déprovisionne.
 	d.DB.Exec(`UPDATE boitiers SET revoque_le = 1 WHERE id = 1`)
-	if w := deposer(d, requeteDepot(t, "jeton-relais-01", metaMarc, []byte(castLocal))); w.Code != http.StatusUnauthorized {
-		t.Errorf("révoqué : %d", w.Code)
+	if w := deposer(d, requeteDepot(t, "jeton-relais-01", metaMarc, []byte(castLocal))); w.Code != http.StatusUnauthorized ||
+		strings.TrimSpace(w.Body.String()) != `{"erreur":"revoque"}` || w.Header().Get("Content-Type") != "application/json" {
+		t.Errorf("révoqué : %d %q", w.Code, w.Body.String())
 	}
 	var n int
 	d.DB.QueryRow(`SELECT COUNT(*) FROM sessions_terminal WHERE origine = 'boitier'`).Scan(&n)

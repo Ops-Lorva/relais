@@ -60,7 +60,7 @@ Jeton refusé : 401, avant l'ouverture du WebSocket. Le corps distingue la révo
 - boîtier révoqué (jeton connu, `revoque_le` renseigné) : `Content-Type: application/json`, corps `{"erreur":"revoque"}`. L'agent renomme alors son état (`agent.json`, les listes et les réglages reçus du hub) en `<nom>.revoque-<date>`, redemande au système les valeurs d'installation et repasse en attente d'appairage ;
 - jeton absent ou inconnu, règle de source non respectée : 401 en texte, sans `revoque`. L'agent garde son état et réessaie.
 
-La même réponse vaut pour `GET /agent/v1/files/{id}` (§ 8).
+La même réponse vaut pour `GET /agent/v1/files/{id}` (§ 8) et `POST /agent/v1/sessions` (§ 11).
 
 **Règle de source** : une connexion qui arrive **par le tunnel** doit venir de l'adresse de tunnel du boîtier qui porte le jeton ; sinon 401. Le hub n'utilise alors que l'adresse de la connexion, jamais `X-Forwarded-For`. Une connexion par l'URL publique n'est pas soumise à cette règle.
 
@@ -374,3 +374,5 @@ Le corps a deux parties : `meta` (`SessionLocale`, JSON) et `cast` (l'enregistre
 ```
 
 Le hub chiffre l'enregistrement et l'ajoute aux sessions du boîtier, avec l'origine `boitier` et l'identifiant du technicien. Il répond 201. Le boîtier ne retire sa copie qu'après ce 201.
+
+Jeton refusé : 401, mêmes règles que la connexion (§ 2). Un boîtier révoqué reçoit `{"erreur":"revoque"}` ; un jeton absent ou inconnu, ou une règle de source non respectée, un 401 en texte.

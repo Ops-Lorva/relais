@@ -132,14 +132,19 @@ func boitierDuJeton(w http.ResponseWriter, r *http.Request, d *app.Deps) (int64,
 	}
 	var boitierID int64
 	var nom, ip, cible string
-	err := d.DB.QueryRowContext(ctx, `SELECT id, nom, IFNULL(ip_tunnel, ''), IFNULL(ip_tunnel_cible, '') FROM boitiers WHERE jeton_hash = ? AND revoque_le IS NULL`,
-		store.HashJeton(jeton)).Scan(&boitierID, &nom, &ip, &cible)
+	var revoque bool
+	err := d.DB.QueryRowContext(ctx, `SELECT id, nom, IFNULL(ip_tunnel, ''), IFNULL(ip_tunnel_cible, ''), revoque_le IS NOT NULL FROM boitiers WHERE jeton_hash = ?`,
+		store.HashJeton(jeton)).Scan(&boitierID, &nom, &ip, &cible, &revoque)
 	if errors.Is(err, sql.ErrNoRows) {
 		refuserJeton(w)
 		return 0, "", false
 	}
 	if err != nil {
 		erreurDepot(w, err)
+		return 0, "", false
+	}
+	if revoque {
+		agentproto.RefuserRevoque(w)
 		return 0, "", false
 	}
 	if adresse, admise := tunnel.SourceAdmise(ctx, r.RemoteAddr, ip, cible); !admise {

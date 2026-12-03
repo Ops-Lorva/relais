@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
@@ -45,7 +46,7 @@ func Handler(d *app.Deps) http.Handler {
 			return
 		}
 		if revoque {
-			refuserRevoque(w)
+			agentproto.RefuserRevoque(w)
 			return
 		}
 		// Même règle que la connexion des agents : par le tunnel, RemoteAddr
@@ -154,15 +155,6 @@ func plage(entete string, taille int64) (debut int64, ok bool) {
 func refuserJeton(w http.ResponseWriter) {
 	w.Header().Set("WWW-Authenticate", "Bearer")
 	http.Error(w, "jeton refusé", http.StatusUnauthorized)
-}
-
-// refuserRevoque : même réponse que la passerelle au boîtier révoqué,
-// 401 avec {"erreur":"revoque"}.
-func refuserRevoque(w http.ResponseWriter) {
-	w.Header().Set("WWW-Authenticate", "Bearer")
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusUnauthorized)
-	w.Write([]byte(`{"erreur":"revoque"}` + "\n"))
 }
 
 func erreurInterne(w http.ResponseWriter, err error) {

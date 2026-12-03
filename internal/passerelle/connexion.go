@@ -77,7 +77,7 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if revoque {
-		refuserRevoque(w)
+		agentproto.RefuserRevoque(w)
 		return
 	}
 	// Par le tunnel, RemoteAddr est l'adresse de tunnel du pair : elle doit
@@ -109,17 +109,6 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 func refuserJeton(w http.ResponseWriter) {
 	w.Header().Set("WWW-Authenticate", "Bearer")
 	http.Error(w, "jeton refusé", http.StatusUnauthorized)
-}
-
-// refuserRevoque répond au boîtier révoqué qui présente son jeton : 401
-// avec {"erreur":"revoque"}, seul refus sur lequel l'agent se
-// déprovisionne. Un jeton inconnu ou une source refusée passent par
-// refuserJeton.
-func refuserRevoque(w http.ResponseWriter) {
-	w.Header().Set("WWW-Authenticate", "Bearer")
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusUnauthorized)
-	w.Write([]byte(`{"erreur":"revoque"}` + "\n"))
 }
 
 // executer attend bonjour, inscrit la connexion, puis lit jusqu'à la fin.
