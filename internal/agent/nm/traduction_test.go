@@ -227,14 +227,18 @@ func TestProfilInvalide(t *testing.T) {
 			p.Interfaces = append(p.Interfaces, agentproto.InterfaceProfil{Nom: "eth1", Mode: "aucun"})
 			p.Passerelle.Interface = "eth1"
 		},
-		"route invalide":         func(p *agentproto.Profil) { p.Routes = []agentproto.Route{{Reseau: "198.51.100.0/33", Via: "192.0.2.254"}} },
-		"route via invalide":     func(p *agentproto.Profil) { p.Routes = []agentproto.Route{{Reseau: "198.51.100.0/24", Via: "x"}} },
-		"route sans interface":   func(p *agentproto.Profil) { p.Routes = []agentproto.Route{{Reseau: "198.51.100.0/24", Via: "203.0.113.1"}} },
+		"route invalide": func(p *agentproto.Profil) {
+			p.Routes = []agentproto.Route{{Reseau: "198.51.100.0/33", Via: "192.0.2.254"}}
+		},
+		"route via invalide": func(p *agentproto.Profil) { p.Routes = []agentproto.Route{{Reseau: "198.51.100.0/24", Via: "x"}} },
+		"route sans interface": func(p *agentproto.Profil) {
+			p.Routes = []agentproto.Route{{Reseau: "198.51.100.0/24", Via: "203.0.113.1"}}
+		},
 		"route interface inconnue": func(p *agentproto.Profil) {
 			p.Routes = []agentproto.Route{{Reseau: "198.51.100.0/24", Via: "192.0.2.254", Interface: "eth9"}}
 		},
-		"DNS invalide":           func(p *agentproto.Profil) { p.DNS = []string{"192.0.2.53;reboot"} },
-		"DNS avec option nmcli":  func(p *agentproto.Profil) { p.DNS = []string{"192.0.2.53,192.0.2.54"} },
+		"DNS invalide":          func(p *agentproto.Profil) { p.DNS = []string{"192.0.2.53;reboot"} },
+		"DNS avec option nmcli": func(p *agentproto.Profil) { p.DNS = []string{"192.0.2.53,192.0.2.54"} },
 	}
 	for nom, modifier := range cas {
 		t.Run(nom, func(t *testing.T) {
