@@ -1,0 +1,5 @@
+{
+	"journal.ssh_login": "Se conecta al equipo por SSH",
+	"journal.ssh_logout": "Cierra su conexión SSH al equipo",
+	"journal.ssh_unknown": "Conexión SSH sin clave reconocida"
+}

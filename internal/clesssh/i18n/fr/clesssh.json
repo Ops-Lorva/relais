@@ -1,0 +1,5 @@
+{
+	"journal.ssh_login": "Se connecte en SSH au boîtier",
+	"journal.ssh_logout": "Quitte sa connexion SSH au boîtier",
+	"journal.ssh_unknown": "Connexion SSH sans clé reconnue"
+}

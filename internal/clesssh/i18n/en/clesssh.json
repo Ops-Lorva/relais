@@ -1,0 +1,5 @@
+{
+	"journal.ssh_login": "Logs in to the box over SSH",
+	"journal.ssh_logout": "Ends an SSH session on the box",
+	"journal.ssh_unknown": "SSH login without a known key"
+}
