@@ -21,6 +21,7 @@ func ChargerConfig(env func(string) string) (Config, error) {
 		EcouteAgents:   valeur(env, "RELAIS_AGENT_LISTEN", ":8444"),
 		Donnees:        valeur(env, "RELAIS_DATA_DIR", "/data"),
 		URLAgent:       valeur(env, "RELAIS_AGENT_URL", "http://relais-hub:8444/agent/v1"),
+		Sauvegardes:    valeur(env, "RELAIS_BACKUP_DIR", "/backup"),
 		CookieSecure:   true,
 		TailleMaxEnvoi: 4294967296,
 		WGPort:         51820,
@@ -67,7 +68,7 @@ func ChargerConfig(env func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("clé maîtresse (RELAIS_MASTER_KEY) : %w", err)
 	}
-	cfg.Cle, cfg.SourceCle = cle, source
+	cfg.Cle, cfg.SourceCle, cfg.FichierCle = cle, source, cleFichier
 	return cfg, nil
 }
 

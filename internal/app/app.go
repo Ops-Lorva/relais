@@ -39,8 +39,14 @@ type Config struct {
 	// ReseauxHote : RELAIS_HOST_NETWORKS, réseaux de l'hôte à ne pas
 	// chevaucher avec celui du tunnel.
 	ReseauxHote []netip.Prefix
+	// Sauvegardes : RELAIS_BACKUP_DIR, dossier des archives de sauvegarde,
+	// volume séparé de Donnees.
+	Sauvegardes string
 	SourceCle   string // "env" | "fichier"
-	Cle         []byte // clé maîtresse, 32 octets
+	// FichierCle : RELAIS_MASTER_KEY_FILE, vide si la clé vient de
+	// l'environnement ; jamais repris dans une sauvegarde.
+	FichierCle string
+	Cle        []byte // clé maîtresse, 32 octets
 }
 
 // Deps regroupe ce dont les paquets de fonctionnalité ont besoin.

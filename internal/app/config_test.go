@@ -52,8 +52,8 @@ func TestConfigCleFichier(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.SourceCle != "fichier" {
-		t.Fatalf("SourceCle = %q", cfg.SourceCle)
+	if cfg.SourceCle != "fichier" || cfg.FichierCle != chemin {
+		t.Fatalf("SourceCle = %q, FichierCle = %q", cfg.SourceCle, cfg.FichierCle)
 	}
 	if len(cfg.Cle) != 32 {
 		t.Fatalf("clé de %d octets", len(cfg.Cle))
@@ -74,6 +74,7 @@ func TestConfigDefauts(t *testing.T) {
 		CookieSecure:   true,
 		TailleMaxEnvoi: 4294967296,
 		WGPort:         51820,
+		Sauvegardes:    "/backup",
 		SourceCle:      "env",
 	}
 	cle := cfg.Cle
@@ -188,5 +189,15 @@ func TestConfigReseauxHote(t *testing.T) {
 	_, err = ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64, "RELAIS_HOST_NETWORKS": "198.51.100.1/24"}, nil))
 	if err == nil || !strings.Contains(err.Error(), "RELAIS_HOST_NETWORKS") {
 		t.Fatalf("adresse d'hôte acceptée : %v", err)
+	}
+}
+
+func TestConfigSauvegardes(t *testing.T) {
+	cfg, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64, "RELAIS_BACKUP_DIR": "/srv/relais-backup"}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Sauvegardes != "/srv/relais-backup" || cfg.FichierCle != "" {
+		t.Fatalf("config %+v", cfg)
 	}
 }
