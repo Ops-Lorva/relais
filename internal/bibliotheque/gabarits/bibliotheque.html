@@ -1,7 +1,12 @@
 {{define "contenu"}}{{$v := .Donnees}}{{$admin := estAdmin .Utilisateur}}
-<div class="hrow"><h3>{{t "library.title"}}</h3>{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}</div>
+<div class="hrow"><h3>{{t "library.title"}}</h3>{{with .Message}}<span class="badge ko" role="alert">{{.}}</span>{{end}}
+  {{- if $v.Disque}}
+  <div class="right" style="align-items:center;font-size:13px;color:var(--muted)" title="{{t "library.storage.title"}} · {{t "library.storage.used" (taille $v.Stockage.Utilise) (taille $v.Stockage.Total)}}"><div class="gauge" aria-hidden="true" style="width:110px;height:4px;margin:0"><i style="width:{{$v.Stockage.Pourcent}}%;background:var(--cable)"></i></div><span>{{t "library.storage.short" (taille $v.Stockage.Utilise) (taille $v.Stockage.Total)}}</span></div>
+  {{- end}}
+</div>
 <div style="display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:16px">
-  <ul class="list card" style="align-self:start">
+  <div class="stack" style="align-self:start">
+  <ul class="list card">
     <li style="padding-left:0{{if not $v.Courant}};font-weight:600;color:var(--cable){{end}}"><a href="/library" style="color:inherit;text-decoration:none">{{t "library.title"}}</a></li>
     {{- range $v.Arbre}}
     <li style="padding-left:{{.Retrait}}px{{if .Courant}};font-weight:600;color:var(--cable){{end}}"><a href="/library?folder={{.ID}}" style="color:inherit;text-decoration:none"{{if .Courant}} aria-current="page"{{end}}>{{if .Courant}}📂{{else}}📁{{end}} {{.Nom}}</a><span class="r">{{.Compte}}</span></li>
@@ -13,6 +18,17 @@
     {{- end}}
     {{- end}}
   </ul>
+  {{- if and $admin (not $v.Source)}}
+  <details>
+    <summary class="btn" style="list-style:none">+ {{t "library.new_folder"}}</summary>
+    <form class="stack" method="post" action="/library/folders" style="margin-top:8px">
+      {{with $v.Courant}}<input type="hidden" name="parent" value="{{.ID}}">{{end}}
+      <label class="field">{{t "library.folder_name"}}<input type="text" name="nom" maxlength="200" required></label>
+      <div><button class="btn pri" type="submit">{{t "library.folder.create"}}</button></div>
+    </form>
+  </details>
+  {{- end}}
+  </div>
   <div class="stack">
     {{- with $v.Source}}
     <div style="font-size:14px;color:var(--muted)">{{if .Dossier}}<a href="/library?source={{.ID}}" style="color:inherit">{{.Nom}}</a> › <b style="color:var(--ink)">{{.Dossier}}</b>{{else}}<b style="color:var(--ink)">{{.Nom}}</b>{{end}} <span class="badge">{{t "library.sources.read_only"}}</span></div>
@@ -25,8 +41,41 @@
       </tbody></table></div>
     {{- end}}
     {{- with $v.Courant}}
-    <div style="font-size:14px;color:var(--muted)">{{range $i, $n := $v.Fil}}{{if $i}} › {{end}}{{if eq $n.ID $v.Courant.ID}}<b style="color:var(--ink)">{{$n.Nom}}</b>{{else}}<a href="/library?folder={{$n.ID}}" style="color:inherit">{{$n.Nom}}</a>{{end}}{{end}}</div>
-    <div class="tw"><table class="t">
+    <div class="hrow">
+      <nav aria-label="{{t "library.folder"}}" style="font-size:14px;color:var(--muted)">{{range $i, $n := $v.Fil}}{{if $i}} › {{end}}{{if eq $n.ID $v.Courant.ID}}<b style="color:var(--ink)" aria-current="page">{{$n.Nom}}</b>{{else}}<a href="/library?folder={{$n.ID}}" style="color:inherit">{{$n.Nom}}</a>{{end}}{{end}}</nav>
+      {{- if $admin}}
+      <div class="right" style="align-items:center">
+        <form class="row" method="post" action="/library/files" enctype="multipart/form-data" data-envoi>
+          <input type="hidden" name="dossier" value="{{.ID}}">
+          <label class="row" style="gap:6px;font-size:13px;color:var(--muted)">{{t "library.field.type"}}
+            <select name="type" style="width:auto;padding:5px 8px;font-size:13px"><option value="">{{t "library.upload.auto"}}</option>{{range $v.Types}}<option value="{{.Valeur}}">{{t .Cle}}</option>{{end}}</select></label>
+          <label class="row" style="gap:6px;font-size:13px;color:var(--muted)" data-choix>{{t "library.col.file"}}
+            <input type="file" name="fichier" multiple required></label>
+          <button class="btn pri" type="submit">{{t "library.upload"}}</button>
+        </form>
+        <details data-menu style="position:relative">
+          <summary class="btn" style="list-style:none" title="{{t "library.folder.actions"}}" aria-label="{{t "library.folder.actions"}}">…</summary>
+          <div class="card stack" style="position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:300px;background:var(--paper);box-shadow:0 6px 18px rgba(0,0,0,.12)">
+            <form class="stack" method="post" action="/library/folders/{{.ID}}/rename">
+              <label class="field">{{t "library.folder_name"}}<input type="text" name="nom" value="{{.Nom}}" maxlength="200" required></label>
+              <div><button class="btn" type="submit">{{t "library.rename"}}</button></div>
+            </form>
+            <form class="stack" method="post" action="/library/folders/{{.ID}}/move">
+              <label class="field">{{t "library.parent_folder"}}<select name="parent">
+                <option value=""{{if eq .Parent 0}} selected{{end}}>{{t "library.title"}}</option>
+                {{- $parent := .Parent}}{{range $v.Parents}}<option value="{{.ID}}"{{if eq .ID $parent}} selected{{end}}>{{.Option}}</option>{{end}}
+              </select></label>
+              <div><button class="btn" type="submit">{{t "library.move"}}</button></div>
+            </form>
+            <form method="post" action="/library/folders/{{.ID}}/delete" style="border-top:1px solid var(--line);padding-top:12px">
+              <button class="btn warnb" type="submit">{{t "library.delete"}}</button>
+            </form>
+          </div>
+        </details>
+      </div>
+      {{- end}}
+    </div>
+    <div class="tw"{{if $admin}} data-depot data-depot-texte="{{t "library.upload.drop"}}"{{end}}><table class="t">
       <thead><tr><th>{{t "library.col.file"}}</th><th>{{t "library.field.type"}}</th><th>{{t "library.field.compatibility"}}</th><th>{{t "library.col.size"}}</th><th>{{t "library.col.checksum"}}</th></tr></thead>
       <tbody>
       {{- range $v.Fichiers}}
@@ -36,38 +85,7 @@
       {{- end}}
       </tbody></table></div>
     {{- end}}
-    {{- if and $admin (not $v.Source)}}
-    <div class="card stack">
-      <form class="row" method="post" action="/library/folders">
-        {{with $v.Courant}}<input type="hidden" name="parent" value="{{.ID}}">{{end}}
-        <input type="text" name="nom" maxlength="200" required aria-label="{{t "library.folder_name"}}" style="flex:1;min-width:180px">
-        <button class="btn" type="submit">{{t "library.new_folder"}}</button>
-      </form>
-      {{- with $v.Courant}}
-      <form class="row" method="post" action="/library/files" enctype="multipart/form-data">
-        <input type="hidden" name="dossier" value="{{.ID}}">
-        <select name="type" aria-label="{{t "library.field.type"}}">{{range $v.Types}}<option value="{{.Valeur}}">{{t .Cle}}</option>{{end}}</select>
-        <input type="text" name="compatibilite" maxlength="200" placeholder="{{t "library.field.compatibility"}}" aria-label="{{t "library.field.compatibility"}}" style="flex:1;min-width:160px">
-        <input type="file" name="fichier" required aria-label="{{t "library.col.file"}}">
-        <button class="btn pri" type="submit">{{t "library.upload"}}</button>
-      </form>
-      <form class="row" method="post" action="/library/folders/{{.ID}}/rename">
-        <input type="text" name="nom" value="{{.Nom}}" maxlength="200" required aria-label="{{t "library.folder_name"}}" style="flex:1;min-width:180px">
-        <button class="btn" type="submit">{{t "library.rename"}}</button>
-      </form>
-      <form class="row" method="post" action="/library/folders/{{.ID}}/move">
-        <select name="parent" aria-label="{{t "library.parent_folder"}}" style="flex:1;min-width:180px">
-          <option value=""{{if eq .Parent 0}} selected{{end}}>{{t "library.title"}}</option>
-          {{- $parent := .Parent}}{{range $v.Parents}}<option value="{{.ID}}"{{if eq .ID $parent}} selected{{end}}>{{.Option}}</option>{{end}}
-        </select>
-        <button class="btn" type="submit">{{t "library.move"}}</button>
-      </form>
-      {{- end}}
-    </div>
-    {{- end}}
   </div>
 </div>
-{{- if $v.Disque}}
-<div class="card"><h4>{{t "library.storage.title"}}</h4><div class="gauge"><i style="width:{{$v.Stockage.Pourcent}}%;background:var(--cable)"></i></div><span style="font-size:14px;color:var(--muted)">{{t "library.storage.used" (taille $v.Stockage.Utilise) (taille $v.Stockage.Total)}}</span></div>
-{{- end}}
 {{end}}
+{{define "scripts"}}{{if and (estAdmin .Utilisateur) .Donnees.Courant}}<script src="/static/js/bibliotheque.js"></script>{{end}}{{end}}

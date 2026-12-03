@@ -31,7 +31,7 @@
 </div>
 {{- if $admin}}
 <form class="card form" method="post" action="/library/files/{{$f.ID}}">
-  <label>{{t "library.field.type"}}<select name="type">{{range $v.Types}}<option value="{{.Valeur}}"{{if eq .Valeur $f.Type}} selected{{end}}>{{t .Cle}}</option>{{end}}</select></label>
+  <label>{{t "library.field.type"}}<select name="type"><option value=""{{if eq "" $f.Type}} selected{{end}}>{{t "library.type.none"}}</option>{{range $v.Types}}<option value="{{.Valeur}}"{{if eq .Valeur $f.Type}} selected{{end}}>{{t .Cle}}</option>{{end}}</select></label>
   <label>{{t "library.field.compatibility"}}<input type="text" name="compatibilite" value="{{$f.Compatibilite}}" maxlength="200"></label>
   <label class="plein">{{t "library.field.notes"}}<textarea name="notes">{{$f.Notes}}</textarea></label>
   <div class="plein row"><button class="btn pri" type="submit">{{t "library.save"}}</button></div>

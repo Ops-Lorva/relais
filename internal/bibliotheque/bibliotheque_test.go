@@ -387,7 +387,7 @@ func TestPageBibliotheque(t *testing.T) {
 		t.Fatalf("code %d", w.Code)
 	}
 	corps := w.Body.String()
-	for _, attendu := range []string{"Cisco", "Catalyst 9200", "cat9k.bin", "SHA-512 ✓", "Nouveau dossier", "Envoyer un fichier", "Stockage du hub", "utilisés sur"} {
+	for _, attendu := range []string{"Cisco", "Catalyst 9200", "cat9k.bin", "SHA-512 ✓", "Nouveau dossier", "Ajouter un fichier", "Stockage du hub", "utilisés sur"} {
 		if !strings.Contains(corps, attendu) {
 			t.Errorf("page sans %q", attendu)
 		}
@@ -479,8 +479,8 @@ func TestBibliothequeLangues(t *testing.T) {
 		t.Fatal(err)
 	}
 	for langue, attendus := range map[string][]string{
-		"en": {"Library", "New folder", "Upload a file", "System image"},
-		"es": {"Biblioteca", "Nueva carpeta", "Subir un archivo", "Imagen de sistema"},
+		"en": {"Library", "New folder", "Add a file", "System image"},
+		"es": {"Biblioteca", "Nueva carpeta", "Añadir un archivo", "Imagen de sistema"},
 	} {
 		r := apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/library?folder="+strconv.FormatInt(cisco, 10), nil), admin), langue)
 		w := httptest.NewRecorder()

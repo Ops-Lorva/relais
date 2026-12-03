@@ -50,6 +50,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /library/folders", auth.Admin(func(w http.ResponseWriter, r *http.Request) { creerDossier(w, r, d) }))
 	mux.HandleFunc("POST /library/folders/{id}/rename", auth.Admin(func(w http.ResponseWriter, r *http.Request) { renommer(w, r, d) }))
 	mux.HandleFunc("POST /library/folders/{id}/move", auth.Admin(func(w http.ResponseWriter, r *http.Request) { deplacer(w, r, d) }))
+	mux.HandleFunc("POST /library/folders/{id}/delete", auth.Admin(func(w http.ResponseWriter, r *http.Request) { supprimer(w, r, d) }))
 	mux.HandleFunc("POST /library/files", auth.Admin(func(w http.ResponseWriter, r *http.Request) { envoyer(w, r, d) }))
 	mux.HandleFunc("GET /library/files/{id}", func(w http.ResponseWriter, r *http.Request) { pageFichier(w, r, d) })
 	mux.HandleFunc("POST /library/files/{id}", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifierFichier(w, r, d) }))
@@ -99,7 +100,12 @@ var durees = []int{2, 8, 24}
 func echec(ctx context.Context, err error) (int, string) {
 	var lecture errLecture
 	var tropGros *http.MaxBytesError
+	var nonVide errNonVide
 	switch {
+	case errors.As(err, &nonVide):
+		langue := i18n.LangueDe(ctx)
+		return http.StatusConflict, i18n.TC(ctx, "library.error.not_empty",
+			i18n.TN(langue, "library.count.files", nonVide.Fichiers), i18n.TN(langue, "library.count.folders", nonVide.Dossiers))
 	case errors.Is(err, errTropGros), errors.As(err, &tropGros):
 		return http.StatusRequestEntityTooLarge, i18n.TC(ctx, "library.error.too_large")
 	case errors.Is(err, errDoublon):
@@ -280,9 +286,30 @@ func deplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	versDossier(w, r, id)
 }
 
+// supprimer supprime un dossier vide et revient à son parent.
+func supprimer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	id, ok := idChemin(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	nom, parent, err := supprimerDossier(ctx, d, id)
+	if err != nil {
+		echecDossier(w, r, d, id, err)
+		return
+	}
+	u := app.UtilisateurDe(ctx)
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "library.audit.folder_deleted", nom); err != nil {
+		erreur(w, r, err)
+		return
+	}
+	versDossier(w, r, parent)
+}
+
 // envoyer lit le formulaire d'envoi partie par partie, sans jamais le
 // mettre en mémoire ni sur disque en clair : les champs dossier et type
-// précèdent le fichier, qui est chiffré à mesure qu'il arrive.
+// précèdent les fichiers, chiffrés à mesure qu'ils arrivent. Sans type
+// choisi, celui de chaque fichier est deviné.
 func envoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	u := app.UtilisateurDe(r.Context())
 	r.Body = http.MaxBytesReader(w, r.Body, d.Cfg.TailleMaxEnvoi+margeMultipart)
@@ -293,6 +320,7 @@ func envoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	var dossierID int64
 	var m meta
+	envoyes := 0
 	for {
 		part, err := mr.NextPart()
 		if err == io.EOF {
@@ -307,12 +335,19 @@ func envoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 				introuvable(w, r)
 				return
 			}
-			if _, err := ajouter(r.Context(), d, dossierID, part.FileName(), part, u.ID, m); err != nil {
+			mf := m
+			var contenu io.Reader = part
+			if mf.Type == "" {
+				var tete []byte
+				tete, contenu = lireTete(part)
+				mf.Type = detecterType(part.FileName(), tete)
+			}
+			if _, err := ajouter(r.Context(), d, dossierID, part.FileName(), contenu, u.ID, mf); err != nil {
 				echecDossier(w, r, d, dossierID, err)
 				return
 			}
-			versDossier(w, r, dossierID)
-			return
+			envoyes++
+			continue
 		}
 		valeur, err := champ(part)
 		if err != nil {
@@ -328,7 +363,11 @@ func envoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			m.Compatibilite = valeur
 		}
 	}
-	echecDossier(w, r, d, dossierID, errLecture{errors.New("aucun fichier")})
+	if envoyes == 0 {
+		echecDossier(w, r, d, dossierID, errLecture{errors.New("aucun fichier")})
+		return
+	}
+	versDossier(w, r, dossierID)
 }
 
 // champ lit la valeur d'un champ texte, bornée à champMax octets.

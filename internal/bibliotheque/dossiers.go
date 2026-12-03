@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"path"
 	"sort"
 	"strings"
@@ -111,6 +112,42 @@ func deplacerDossier(ctx context.Context, d *app.Deps, id int64, parentID *int64
 		}
 	}
 	return modifier(d.DB.ExecContext(ctx, `UPDATE dossiers SET parent_id = ? WHERE id = ?`, parentID, id))
+}
+
+// errNonVide refuse la suppression d'un dossier qui contient encore
+// quelque chose.
+type errNonVide struct{ Fichiers, Dossiers int }
+
+func (e errNonVide) Error() string {
+	return fmt.Sprintf("bibliotheque: dossier non vide (%d fichiers, %d sous-dossiers)", e.Fichiers, e.Dossiers)
+}
+
+// supprimerDossier supprime le dossier id s'il est vide, et rend son nom
+// et son parent (0 = racine). Rien n'est supprimé en cascade.
+func supprimerDossier(ctx context.Context, d *app.Deps, id int64) (nom string, parent int64, err error) {
+	tx, err := d.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", 0, err
+	}
+	defer tx.Rollback()
+	var n errNonVide
+	err = tx.QueryRowContext(ctx, `SELECT nom, IFNULL(parent_id, 0),
+			(SELECT COUNT(*) FROM fichiers WHERE dossier_id = d.id),
+			(SELECT COUNT(*) FROM dossiers WHERE parent_id = d.id)
+		FROM dossiers d WHERE id = ?`, id).Scan(&nom, &parent, &n.Fichiers, &n.Dossiers)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, errIntrouvable
+	}
+	if err != nil {
+		return "", 0, err
+	}
+	if n.Fichiers > 0 || n.Dossiers > 0 {
+		return "", 0, n
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM dossiers WHERE id = ?`, id); err != nil {
+		return "", 0, err
+	}
+	return nom, parent, tx.Commit()
 }
 
 // modifier traduit le résultat d'un UPDATE sur une ligne.

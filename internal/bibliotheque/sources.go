@@ -82,6 +82,8 @@ func typeBibliotheque(t string) string {
 		return "Image système"
 	case "outil", "tool", "script":
 		return "Outil"
+	case "licence", "license", "lic":
+		return "Licence"
 	}
 	return "Autre"
 }

@@ -16,13 +16,14 @@ import (
 
 // Types proposés pour un fichier de la bibliothèque. La valeur stockée
 // reste celle du jalon 1 ; seul le libellé affiché est traduit.
-var types = []string{"Image système", "Firmware", "Configuration", "Outil", "Autre"}
+var types = []string{"Image système", "Firmware", "Configuration", "Licence", "Outil", "Autre"}
 
 // clesTypes donne la clé de traduction du libellé de chaque type.
 var clesTypes = map[string]string{
 	"Image système": "library.type.system_image",
 	"Firmware":      "library.type.firmware",
 	"Configuration": "library.type.configuration",
+	"Licence":       "library.type.license",
 	"Outil":         "library.type.tool",
 	"Autre":         "library.type.other",
 }
