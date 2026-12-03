@@ -1,0 +1,38 @@
+{{define "contenu"}}{{with .Donnees}}<div class="row"><a class="btn" href="/reseau/profil">{{t "box.network.new"}}</a></div>
+{{- with .Etat}}{{if eq .Etat "essai"}}
+<div class="card"><h4>{{t "box.network.trial" .Nom}}</h4><p>{{t "box.network.trial.left" $.Donnees.Restant}}{{with .Precedent}} · {{t "box.network.previous" .}}{{end}}</p>
+<form method="post" action="/reseau/confirmer"><button class="btn pri" type="submit">{{t "box.network.confirm"}}</button></form></div>
+{{- else if .Nom}}
+<div class="meta"><span>{{t "box.network.profile"}} <b>{{.Nom}}</b></span><span>{{t (print "box.network.state." .Etat)}}</span>{{with .Raison}}<span>{{.}}</span>{{end}}</div>
+{{- end}}{{end}}
+<div class="card"><h4>{{t "box.network.profiles"}}</h4><ul class="list">
+{{- range .Profils}}
+<li><b>{{.Nom}}</b><span class="r"><a class="btn" href="/reseau/profil?nom={{.Nom}}">{{t "box.network.edit"}}</a>
+<form method="post" action="/reseau/activer" style="display:inline"><input type="hidden" name="nom" value="{{.Nom}}"><button class="btn" type="submit">{{t "box.network.activate"}}</button></form></span></li>
+{{- else}}
+<li>{{t "box.network.no_profile"}}</li>
+{{- end}}
+</ul></div>
+{{with .Reseau}}<div class="card"><h4>{{t "box.network.current"}}</h4><ul class="list">
+<li>{{t "box.network.addresses"}}<span class="r">{{range $i, $a := .Adresses}}{{if $i}}<br>{{end}}{{$a}}{{else}}—{{end}}</span></li>
+<li>{{t "box.network.gateway"}}<span class="r">{{or .Passerelle "—"}}</span></li>
+{{- range .Voisins}}
+<li>{{t "box.network.neighbor"}}<span class="r">{{.Nom}}{{with .Port}} · {{.}}{{end}}{{with .Adresse}} · {{.}}{{end}}{{with .Protocole}} · {{.}}{{end}}</span></li>
+{{- else}}
+<li>{{t "box.network.neighbor"}}<span class="r">—</span></li>
+{{- end}}
+</ul></div>{{end}}
+{{with .Wifi}}<div class="card"><h4>{{t "box.network.wifi"}}</h4><ul class="list">
+<li>{{t "box.network.wifi.ssid"}}<span class="r">{{or .SSID "—"}}</span></li>
+<li>{{t "box.network.wifi.clients"}}<span class="r">{{.Clients}}</span></li>
+</ul>
+{{- if $.Donnees.GereHub}}
+<p><span class="badge">{{t "box.network.wifi.managed"}}</span></p>
+{{- else}}
+<form class="form" method="post" action="/reseau/wifi">
+<label>{{t "box.network.wifi.ssid"}}<input type="text" name="ssid" value="{{.SSID}}" maxlength="32" required></label>
+<label>{{t "box.network.wifi.password"}}<input type="password" name="mdp" minlength="8" maxlength="63" required autocomplete="new-password"></label>
+<div class="row plein"><button class="btn pri" type="submit">{{t "box.network.wifi.change"}}</button></div>
+</form>
+{{- end}}</div>{{end}}
+{{end}}{{end}}

@@ -1,0 +1,14 @@
+{
+  "box.files.title": "Archivos",
+  "box.files.folder.echange": "Intercambio",
+  "box.files.folder.depots": "Archivos preparados",
+  "box.files.folder.captures": "Capturas",
+  "box.files.empty": "Ningún archivo.",
+  "box.files.upload.file": "Archivo para subir",
+  "box.files.upload": "Enviar",
+  "box.files.error.upload": "Envío ilegible.",
+  "box.files.error.name": "Nombre de archivo rechazado.",
+  "box.files.error.exists": "«{0}» ya existe: no se sobrescribe nada.",
+  "box.files.error.write": "No se puede escribir: {0}",
+  "box.files.error.list": "Carpeta ilegible."
+}

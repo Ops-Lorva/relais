@@ -1,0 +1,14 @@
+{
+  "box.files.title": "Files",
+  "box.files.folder.echange": "Exchange",
+  "box.files.folder.depots": "Prepared files",
+  "box.files.folder.captures": "Captures",
+  "box.files.empty": "No files.",
+  "box.files.upload.file": "File to upload",
+  "box.files.upload": "Upload",
+  "box.files.error.upload": "Unreadable upload.",
+  "box.files.error.name": "File name refused.",
+  "box.files.error.exists": "“{0}” already exists: nothing is overwritten.",
+  "box.files.error.write": "Cannot write: {0}",
+  "box.files.error.list": "Folder unreadable."
+}

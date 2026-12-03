@@ -1,0 +1,13 @@
+{
+  "box.console.title": "Consola",
+  "box.console.take": "Tomar el control",
+  "box.console.release": "Ceder el control",
+  "box.console.break": "Break",
+  "box.console.reconnect": "Reconectar",
+  "box.console.closed": "Consola cerrada",
+  "box.console.no_adapter": "Ningún cable de consola conectado.",
+  "box.console.choose": "Elegir un puerto.",
+  "box.console.keyboard.mine": "Tiene el control",
+  "box.console.keyboard.other": "Solo lectura",
+  "box.console.error.open": "Consola no disponible: {0}"
+}

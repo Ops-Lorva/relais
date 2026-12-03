@@ -1,0 +1,19 @@
+{{define "contenu"}}
+{{- range .Donnees}}
+<div class="card"><h4>{{t (print "box.files.folder." .Nom)}}</h4>
+{{- if .Erreur}}<p><span class="badge ko">{{t "box.files.error.list"}}</span></p>{{end}}
+<ul class="list">
+{{- $d := .Nom}}{{range .Fichiers}}
+<li><a href="/fichiers/{{$d}}/{{.Nom}}" download>{{.Nom}}</a><span class="r">{{.Taille}}</span></li>
+{{- else}}
+<li>{{t "box.files.empty"}}</li>
+{{- end}}
+</ul>
+{{- if eq .Nom "echange"}}
+<form class="form" method="post" action="/fichiers/echange" enctype="multipart/form-data">
+<label class="plein">{{t "box.files.upload.file"}}<input type="file" name="fichier" required></label>
+<div class="row plein"><button class="btn pri" type="submit">{{t "box.files.upload"}}</button></div>
+</form>
+{{- end}}</div>
+{{- end}}
+{{end}}

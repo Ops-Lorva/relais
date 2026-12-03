@@ -1,0 +1,13 @@
+{
+  "box.console.title": "Console",
+  "box.console.take": "Prendre la main",
+  "box.console.release": "Rendre la main",
+  "box.console.break": "Break",
+  "box.console.reconnect": "Reconnecter",
+  "box.console.closed": "Console fermée",
+  "box.console.no_adapter": "Aucun câble console branché.",
+  "box.console.choose": "Choisir un port.",
+  "box.console.keyboard.mine": "Vous avez la main",
+  "box.console.keyboard.other": "Lecture seule",
+  "box.console.error.open": "Console indisponible : {0}"
+}

@@ -1,0 +1,14 @@
+{
+  "box.files.title": "Fichiers",
+  "box.files.folder.echange": "Échange",
+  "box.files.folder.depots": "Fichiers préparés",
+  "box.files.folder.captures": "Captures",
+  "box.files.empty": "Aucun fichier.",
+  "box.files.upload.file": "Fichier à déposer",
+  "box.files.upload": "Envoyer",
+  "box.files.error.upload": "Envoi illisible.",
+  "box.files.error.name": "Nom de fichier refusé.",
+  "box.files.error.exists": "« {0} » existe déjà : rien n'est écrasé.",
+  "box.files.error.write": "Écriture impossible : {0}",
+  "box.files.error.list": "Dossier illisible."
+}

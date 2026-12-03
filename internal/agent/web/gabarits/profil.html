@@ -1,0 +1,55 @@
+{{define "contenu"}}{{with .Donnees}}{{$f := .}}{{if .Existant}}<h4>{{.Nom}}</h4>{{end}}
+<form class="form" method="post" action="/reseau/profil">
+{{- if .Existant}}
+<input type="hidden" name="nom" value="{{.Nom}}"><input type="hidden" name="existant" value="1">
+{{- else}}
+<label class="plein">{{t "box.network.field.name"}}<input type="text" name="nom" value="{{.Nom}}" maxlength="48" required></label>
+{{- end}}
+<datalist id="vlans">{{range .VLANsConnus}}<option value="{{.}}">{{end}}</datalist>
+{{- range .Interfaces}}
+<fieldset class="plein"><legend>{{.Nom}}</legend>
+<label>{{t "box.network.field.mode"}}<select name="if.{{.Nom}}.mode">{{$m := .Mode}}
+{{- range $v := $f.ModesInterface}}<option value="{{$v}}"{{if eq $v $m}} selected{{end}}>{{t (print "box.network.mode." $v)}}</option>{{end -}}
+</select></label>
+<label>{{t "box.network.field.addresses"}}<textarea name="if.{{.Nom}}.adresses" rows="3" placeholder="192.0.2.10/24">{{.Adresses}}</textarea></label>
+<label>{{t "box.network.field.mtu"}}<input type="number" name="if.{{.Nom}}.mtu" value="{{.MTU}}" min="576" max="9000" placeholder="1500"></label>
+<label>{{t "box.network.field.speed"}}<select name="if.{{.Nom}}.vitesse">{{$s := .Vitesse}}<option value="">{{t "box.network.speed.auto"}}</option>
+{{- range $f.Vitesses}}<option value="{{.}}"{{if eq . $s}} selected{{end}}>{{.}}</option>{{end -}}
+</select></label>
+</fieldset>
+{{- end}}
+<fieldset class="plein"><legend>{{t "box.network.vlans"}}</legend>
+{{- range .VLANs}}
+<div class="row">
+<label>{{t "box.network.field.vlan"}}<input type="number" name="vlan.{{.Index}}.id" value="{{.ID}}" min="1" max="4094" list="vlans"></label>
+<label>{{t "box.network.field.parent"}}<select name="vlan.{{.Index}}.parent">{{$p := .Parent}}
+{{- range $f.ChoixInterfaces}}<option value="{{.}}"{{if eq . $p}} selected{{end}}>{{.}}</option>{{end -}}
+</select></label>
+<label>{{t "box.network.field.mode"}}<select name="vlan.{{.Index}}.mode">{{$m := .Mode}}
+{{- range $v := $f.ModesVLAN}}<option value="{{$v}}"{{if eq $v $m}} selected{{end}}>{{t (print "box.network.mode." $v)}}</option>{{end -}}
+</select></label>
+<label>{{t "box.network.field.addresses"}}<textarea name="vlan.{{.Index}}.adresses" rows="2">{{.Adresses}}</textarea></label>
+<label>{{t "box.network.field.mtu"}}<input type="number" name="vlan.{{.Index}}.mtu" value="{{.MTU}}" min="576" max="9000"></label>
+</div>
+{{- end}}
+</fieldset>
+<fieldset class="plein"><legend>{{t "box.network.gateway"}}</legend><div class="row">
+<label>{{t "box.network.field.address"}}<input type="text" name="passerelle.adresse" value="{{.Passerelle.Via}}" inputmode="decimal"></label>
+<label>{{t "box.network.field.interface"}}<select name="passerelle.interface">{{$g := .Passerelle.Interface}}
+{{- range .ChoixSorties}}<option value="{{.}}"{{if eq . $g}} selected{{end}}>{{.}}</option>{{end -}}
+</select></label>
+</div></fieldset>
+<fieldset class="plein"><legend>{{t "box.network.routes"}}</legend>
+{{- range .Routes}}
+<div class="row">
+<label>{{t "box.network.field.network"}}<input type="text" name="route.{{.Index}}.reseau" value="{{.Reseau}}" placeholder="198.51.100.0/24"></label>
+<label>{{t "box.network.field.via"}}<input type="text" name="route.{{.Index}}.via" value="{{.Via}}" inputmode="decimal"></label>
+<label>{{t "box.network.field.interface"}}<select name="route.{{.Index}}.interface">{{$i := .Interface}}<option value="">{{t "box.network.field.auto"}}</option>
+{{- range $f.ChoixSorties}}<option value="{{.}}"{{if eq . $i}} selected{{end}}>{{.}}</option>{{end -}}
+</select></label>
+</div>
+{{- end}}
+</fieldset>
+<label class="plein">{{t "box.network.field.dns"}}<textarea name="dns" rows="2">{{.DNS}}</textarea></label>
+<div class="row plein"><button class="btn pri" type="submit">{{t "box.network.save"}}</button><a class="btn" href="/reseau">{{t "box.network.cancel"}}</a></div>
+</form>{{end}}{{end}}

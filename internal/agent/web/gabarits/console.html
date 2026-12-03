@@ -1,0 +1,18 @@
+{{define "tete"}}{{if .Donnees.Port}}<link rel="stylesheet" href="/static/vendor/xterm/xterm.css">{{end}}{{end}}
+{{define "contenu"}}{{with .Donnees}}
+{{- if gt (len .Ports) 1}}
+<div class="subtabs">{{$choisi := ""}}{{with .Port}}{{$choisi = .ID}}{{end}}
+{{- range .Ports}}<a{{if eq .ID $choisi}} class="on"{{end}} href="/console?port={{.ID}}">{{or .Nom .ID}}</a>{{end -}}
+</div>
+{{- end}}
+{{- if .Port}}{{with .Port}}
+<div class="termbar"><span>{{or .Nom .ID}}{{with .Vitesse}} · {{.}} bauds{{end}}</span><span class="hold"><span data-etat></span><button class="btn" type="button" data-action="main">{{t "box.console.take"}}</button><button class="btn" type="button" data-action="rendre">{{t "box.console.release"}}</button><button class="btn" type="button" data-action="break">{{t "box.console.break"}}</button></span></div>
+<div class="term" data-terminal data-boitier="local" data-port="{{.ID}}" data-reconnect="{{t "box.console.reconnect"}}" data-closed="{{t "box.console.closed"}}"></div>{{end}}
+{{- else if not .Ports}}
+<p><span class="badge ko">{{t "box.console.no_adapter"}}</span></p>
+{{- else}}
+<p>{{t "box.console.choose"}}</p>
+{{- end}}{{end}}{{end}}
+{{define "scripts"}}{{if .Donnees.Port}}<script src="/static/vendor/xterm/xterm.js"></script>
+<script src="/static/vendor/xterm/addon-fit.js"></script>
+<script src="/static/js/terminal.js"></script>{{end}}{{end}}

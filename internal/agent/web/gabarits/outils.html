@@ -1,0 +1,52 @@
+{{define "cibles"}}<option value="">—</option>{{range .}}<option value="{{.Adresse}}">{{.Adresse}}{{with .Libelle}} · {{if eq . "passerelle"}}{{t "box.tools.gateway"}}{{else}}{{.}}{{end}}{{end}}</option>{{end}}{{end}}
+{{define "contenu"}}{{with .Donnees}}
+{{- if .Suivi}}
+<div class="card"><h4>{{t "box.tools.live"}}</h4>
+<pre class="code" data-flux="/outils/flux/{{.Suivi}}" data-erreur="{{t "box.tools.flux.lost"}}"></pre>
+<form method="post" action="/outils/arreter/{{.Suivi}}"><button class="btn warnb" type="submit">{{t "box.tools.stop"}}</button></form></div>
+{{- end}}
+{{- with .DNS}}
+<div class="card"><h4>{{t "box.tools.dns"}}</h4><pre class="code">{{range .Lignes}}{{.}}
+{{end}}{{with .Erreur}}{{.}}{{end}}</pre></div>
+{{- end}}
+<datalist id="filtres">{{range .Filtres}}<option value="{{.}}">{{end}}</datalist>
+<div class="card"><h4>{{t "box.tools.capture"}}</h4>
+<form class="form" method="post" action="/outils/capture">
+<label>{{t "box.tools.field.interface"}}<select name="interface">{{range .Interfaces}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>
+<label>{{t "box.tools.field.duration"}}<select name="duree">{{range .Durees}}<option value="{{.}}"{{if eq . 60}} selected{{end}}>{{t "box.tools.seconds" .}}</option>{{end}}</select></label>
+<label class="plein">{{t "box.tools.field.filter"}}<input type="text" name="filtre" list="filtres" placeholder="host 192.0.2.1 and port 22" autocomplete="off"></label>
+<div class="row plein"><button class="btn pri" type="submit">{{t "box.tools.start"}}</button></div>
+</form></div>
+<div class="card"><h4>{{t "box.tools.scan"}}</h4>
+<form class="form" method="post" action="/outils/scan">
+<label>{{t "box.tools.field.profile"}}<select name="profil">{{range .Profils}}<option value="{{.}}">{{t (print "box.tools.scan." .)}}</option>{{end}}</select></label>
+<label>{{t "box.tools.field.target"}}<select name="cible"><option value="">—</option>{{range .Reseaux}}<option value="{{.}}">{{.}}</option>{{end}}{{range .Cibles}}<option value="{{.Adresse}}">{{.Adresse}}</option>{{end}}</select></label>
+<label class="plein">{{t "box.tools.field.typed"}}<input type="text" name="saisie" placeholder="192.0.2.0/24" inputmode="decimal" autocomplete="off"></label>
+<div class="row plein"><button class="btn pri" type="submit">{{t "box.tools.start"}}</button></div>
+</form></div>
+{{- range $outil := .Simples}}
+<div class="card"><h4>{{t (print "box.tools." $outil)}}</h4>
+<form class="form" method="post" action="/outils/{{$outil}}">
+<label>{{t "box.tools.field.target"}}<select name="cible">{{template "cibles" $.Donnees.Cibles}}</select></label>
+<label>{{t "box.tools.field.typed"}}<input type="text" name="saisie" placeholder="192.0.2.1" autocomplete="off"></label>
+<div class="row plein"><button class="btn pri" type="submit">{{t "box.tools.start"}}</button></div>
+</form></div>
+{{- end}}
+<div class="card"><h4>{{t "box.tools.dns"}}</h4>
+<form class="form" method="post" action="/outils/dns">
+<label>{{t "box.tools.field.name"}}<input type="text" name="nom" required placeholder="sw1.example.test" autocomplete="off"></label>
+<label>{{t "box.tools.field.server"}}<select name="cible">{{template "cibles" .Cibles}}</select></label>
+<div class="row plein"><button class="btn pri" type="submit">{{t "box.tools.start"}}</button></div>
+</form></div>
+{{- if .Resultats}}
+<div class="card"><h4>{{t "box.tools.recent"}}</h4><ul class="list">
+{{- range .Resultats}}
+<li>{{t (print "box.tools." .Type)}} · {{.Debut}}{{if not .Fin}} · {{t "box.tools.running"}}{{end}}{{with .Erreur}} · {{.}}{{end}}<span class="r">
+{{- with .Fichier}}<a class="btn" href="/fichiers/captures/{{.}}" download>{{t "box.tools.download"}}</a>{{end}}
+{{- if not .Fin}}<a class="btn" href="/outils/suivi/{{.ID}}">{{t "box.tools.follow"}}</a>{{end}}
+{{- with .Hotes}}{{len .}} {{t "box.tools.hosts"}}{{end}}</span></li>
+{{- end}}
+</ul></div>
+{{- end}}
+{{end}}{{end}}
+{{define "scripts"}}{{if .Donnees.Suivi}}<script src="/outils/outils.js"></script>{{end}}{{end}}
