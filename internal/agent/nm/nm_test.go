@@ -165,3 +165,22 @@ func TestNMReel(t *testing.T) {
 	}
 	t.Logf("connexion %s posée et laissée en place (jamais supprimée) ; liens %+v", s.Nom, liens)
 }
+
+func TestAutomatique(t *testing.T) {
+	x := &faux{}
+	n := Nmcli(x)
+	if err := n.Automatique(context.Background(), "relais-a-eth0", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.Automatique(context.Background(), "relais-a-eth0", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.Automatique(context.Background(), "Wired connection 1", false); !errors.Is(err, ErrHorsPrefixe) {
+		t.Fatal(err)
+	}
+	attendu := `"nmcli" "connection" "modify" "relais-a-eth0" "connection.autoconnect" "yes"` + "\n" +
+		`"nmcli" "connection" "modify" "relais-a-eth0" "connection.autoconnect" "no"` + "\n"
+	if got := x.lignes(); got != attendu {
+		t.Fatal(got)
+	}
+}

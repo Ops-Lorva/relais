@@ -77,6 +77,14 @@ func (n nmcli) Desactiver(ctx context.Context, nom string) error {
 	return err
 }
 
+func (n nmcli) Automatique(ctx context.Context, nom string, auto bool) error {
+	if horsPrefixe(nom) {
+		return ErrHorsPrefixe
+	}
+	_, err := n.x.Lancer(ctx, "nmcli", "connection", "modify", nom, "connection.autoconnect", oui(auto))
+	return err
+}
+
 func (n nmcli) Liens(ctx context.Context) ([]Lien, error) {
 	sortie, err := n.x.Lancer(ctx, "nmcli", "-t", "-f", "GENERAL.DEVICE,GENERAL.TYPE,GENERAL.STATE,IP4.ADDRESS", "device", "show")
 	if err != nil {
@@ -156,12 +164,6 @@ func argumentsPoser(s Spec, existe bool) []string {
 	default:
 		a = []string{"connection", "add", "type", s.Type, "con-name", s.Nom, "ifname", s.Interface}
 	}
-	oui := func(b bool) string {
-		if b {
-			return "yes"
-		}
-		return "no"
-	}
 	if s.Type == "vlan" {
 		a = append(a, "vlan.parent", s.Parent, "vlan.id", strconv.Itoa(s.VLAN))
 	}
@@ -199,6 +201,13 @@ func argumentsPoser(s Spec, existe bool) []string {
 		}
 	}
 	return a
+}
+
+func oui(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
 }
 
 // lignesTerse découpe la sortie de nmcli -t : champs séparés par « : »,

@@ -66,6 +66,8 @@ type NM interface {
 	Poser(ctx context.Context, s Spec) error
 	Activer(ctx context.Context, nom string) error
 	Desactiver(ctx context.Context, nom string) error
+	// Automatique règle le montage de la connexion au démarrage.
+	Automatique(ctx context.Context, nom string, auto bool) error
 	// Liens rend l'état des interfaces physiques.
 	Liens(ctx context.Context) ([]Lien, error)
 	// Joindre dit si adresse répond par iface, au ping ou à l'ARP.

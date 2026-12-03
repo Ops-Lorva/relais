@@ -1,0 +1,502 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/agent/nm"
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+)
+
+// fauxNM imite NetworkManager : une connexion active par interface.
+type fauxNM struct {
+	mu         sync.Mutex
+	specs      map[string]nm.Spec
+	actives    map[string]bool
+	porteuse   map[string]bool // interface → câble
+	joignables map[string]bool // adresse → répond
+	clients    int
+	echecPoser error
+	avantPoser func(nm.Spec) // appelé avant chaque pose
+	journal    []string
+}
+
+func nouveauFauxNM() *fauxNM {
+	return &fauxNM{specs: map[string]nm.Spec{}, actives: map[string]bool{},
+		porteuse: map[string]bool{"eth0": true, "eth1": true}, joignables: map[string]bool{}}
+}
+
+func (f *fauxNM) Connexions(context.Context) ([]nm.Connexion, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var l []nm.Connexion
+	for nom, s := range f.specs {
+		l = append(l, nm.Connexion{Nom: nom, Type: s.Type, Interface: s.Interface, Active: f.actives[nom]})
+	}
+	sort.Slice(l, func(i, j int) bool { return l[i].Nom < l[j].Nom })
+	return l, nil
+}
+
+func (f *fauxNM) Poser(_ context.Context, s nm.Spec) error {
+	if f.avantPoser != nil {
+		f.avantPoser(s)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.echecPoser != nil {
+		return f.echecPoser
+	}
+	f.specs[s.Nom] = s
+	f.journal = append(f.journal, "poser "+s.Nom)
+	return nil
+}
+
+func (f *fauxNM) Activer(_ context.Context, nom string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.specs[nom]
+	if !ok {
+		return errors.New("connexion inconnue " + nom)
+	}
+	for autre, a := range f.specs {
+		if a.Interface == s.Interface {
+			delete(f.actives, autre)
+		}
+	}
+	f.actives[nom] = true
+	f.journal = append(f.journal, "activer "+nom)
+	return nil
+}
+
+func (f *fauxNM) Desactiver(_ context.Context, nom string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.actives, nom)
+	f.journal = append(f.journal, "desactiver "+nom)
+	return nil
+}
+
+func (f *fauxNM) Automatique(_ context.Context, nom string, auto bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s := f.specs[nom]
+	s.Auto = auto
+	f.specs[nom] = s
+	return nil
+}
+
+func (f *fauxNM) Liens(context.Context) ([]nm.Lien, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	l := []nm.Lien{{Interface: "wlan0", Type: "wifi", Porteuse: true}}
+	for _, i := range []string{"eth0", "eth1"} {
+		l = append(l, nm.Lien{Interface: i, Type: "ethernet", Porteuse: f.porteuse[i]})
+	}
+	return l, nil
+}
+
+func (f *fauxNM) Joindre(_ context.Context, iface, adresse string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.joignables[adresse], nil
+}
+
+func (f *fauxNM) Clients(context.Context, string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.clients, nil
+}
+
+// activesTriees rend les connexions actives, triées.
+func (f *fauxNM) activesTriees() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var l []string
+	for nom := range f.actives {
+		l = append(l, nom)
+	}
+	sort.Strings(l)
+	return l
+}
+
+func (f *fauxNM) auto(nom string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.specs[nom].Auto
+}
+
+// horloge factice, avancée par le test.
+type horloge struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (h *horloge) maintenant() time.Time { h.mu.Lock(); defer h.mu.Unlock(); return h.t }
+func (h *horloge) avancer(d time.Duration) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.t = h.t.Add(d)
+}
+
+// bancProfils est un jeu de profils sur un faux NetworkManager.
+type bancProfils struct {
+	t       *testing.T
+	dossier string
+	nm      *fauxNM
+	h       *horloge
+	p       *Profils
+
+	mu      sync.Mutex
+	envoyes []agentproto.Message
+}
+
+func nouveauBancProfils(t *testing.T) *bancProfils {
+	b := &bancProfils{t: t, dossier: t.TempDir(), nm: nouveauFauxNM(), h: &horloge{t: time.Unix(1796227200, 0)}}
+	b.redemarrer()
+	return b
+}
+
+// redemarrer recrée les profils depuis le dossier, comme un agent relancé.
+func (b *bancProfils) redemarrer() {
+	b.p = NouveauxProfils(b.dossier, b.nm, func(m agentproto.Message) error {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.envoyes = append(b.envoyes, m)
+		return nil
+	})
+	b.p.maintenant = b.h.maintenant
+}
+
+// etats rend les profil.etat envoyés, sous la forme nom:etat.
+func (b *bancProfils) etats() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var l []string
+	for _, m := range b.envoyes {
+		if m.Type == agentproto.TProfilEtat {
+			var e agentproto.ProfilEtat
+			m.Lire(&e)
+			l = append(l, e.Nom+":"+e.Etat)
+		}
+	}
+	return l
+}
+
+func (b *bancProfils) recevoir(l agentproto.Profils) {
+	b.t.Helper()
+	m, _ := agentproto.Nouveau(agentproto.TProfils, l)
+	if err := b.p.Gerer(m); err != nil {
+		b.t.Fatal(err)
+	}
+}
+
+func (b *bancProfils) etat() agentproto.ProfilEtat {
+	b.t.Helper()
+	e := b.p.Etat()
+	if e == nil {
+		b.t.Fatal("aucun état de profil")
+	}
+	return *e
+}
+
+func (b *bancProfils) verifier() { b.p.verifier(context.Background()) }
+
+// profilFixe : eth0 en adresse fixe, passerelle gw.
+func profilFixe(nom, adresse, gw string) agentproto.Profil {
+	return agentproto.Profil{Nom: nom, Version: 1,
+		Interfaces: []agentproto.InterfaceProfil{{Nom: "eth0", Mode: "fixe", Adresses: []string{adresse}}},
+		VLANs:      []agentproto.VLANProfil{{ID: 20, Parent: "eth0", Mode: "dhcp"}},
+		Passerelle: &agentproto.Passerelle{Adresse: gw, Interface: "eth0"}}
+}
+
+// bancActif rend un bancProfils où « bureau » est actif et confirmé, « site »
+// prêt à essayer (passerelle injoignable tant que le test ne dit rien).
+func bancActif(t *testing.T) *bancProfils {
+	b := nouveauBancProfils(t)
+	b.nm.joignables["192.0.2.1"] = true
+	b.recevoir(agentproto.Profils{Version: 1, Liste: []agentproto.Profil{
+		profilFixe("bureau", "192.0.2.10/24", "192.0.2.1"),
+		profilFixe("site", "198.51.100.10/24", "198.51.100.1"),
+	}})
+	if err := b.p.Activer("bureau", ""); err != nil {
+		t.Fatal(err)
+	}
+	b.verifier()
+	if e := b.etat(); e.Nom != "bureau" || e.Etat != "actif" {
+		t.Fatalf("bureau : %+v", e)
+	}
+	return b
+}
+
+var actifsBureau = []string{"relais-bureau-eth0", "relais-bureau-vlan20"}
+var actifsSite = []string{"relais-site-eth0", "relais-site-vlan20"}
+
+func TestRetourA90s(t *testing.T) {
+	b := bancActif(t)
+	if !b.nm.auto("relais-bureau-eth0") || !b.nm.auto("relais-bureau-vlan20") {
+		t.Fatal("bureau confirmé sans montage automatique")
+	}
+	// Le précédent est noté avant tout changement.
+	b.nm.avantPoser = func(s nm.Spec) {
+		var e essai
+		lu, err := os.ReadFile(filepath.Join(b.dossier, fichierEssai))
+		if err != nil || json.Unmarshal(lu, &e) != nil || e.Nom != "site" || e.Precedent != "bureau" {
+			t.Errorf("pose de %s avant profil_essai.json : %s %v", s.Nom, lu, err)
+		}
+	}
+	if err := b.p.Activer("site", ""); err != nil {
+		t.Fatal(err)
+	}
+	b.nm.avantPoser = nil
+	if got := b.nm.activesTriees(); !slices.Equal(got, actifsSite) {
+		t.Fatalf("actives %v", got)
+	}
+	if b.nm.auto("relais-site-eth0") {
+		t.Fatal("profil en essai monté au démarrage")
+	}
+	if e := b.etat(); e.Etat != "essai" || e.Precedent != "bureau" {
+		t.Fatalf("%+v", e)
+	}
+	b.h.avancer(DelaiRetour - time.Second)
+	b.verifier()
+	if e := b.etat(); e.Etat != "essai" {
+		t.Fatalf("retour avant 90 s : %+v", e)
+	}
+	b.h.avancer(time.Second)
+	b.verifier()
+	e := b.etat()
+	if e.Nom != "site" || e.Etat != "retour" || e.Raison != "passerelle injoignable" || e.Precedent != "bureau" {
+		t.Fatalf("%+v", e)
+	}
+	if got := b.nm.activesTriees(); !slices.Equal(got, actifsBureau) {
+		t.Fatalf("actives après retour %v", got)
+	}
+	if got := b.etats(); !slices.Equal(got, []string{"bureau:essai", "bureau:actif", "site:essai", "site:retour"}) {
+		t.Fatalf("profil.etat envoyés %v", got)
+	}
+	// Sans câble, la raison le dit.
+	b.nm.porteuse["eth0"] = false
+	if err := b.p.Activer("site", ""); err != nil {
+		t.Fatal(err)
+	}
+	b.h.avancer(DelaiRetour)
+	b.verifier()
+	if e := b.etat(); e.Etat != "retour" || e.Raison != "pas de lien" {
+		t.Fatalf("%+v", e)
+	}
+}
+
+func TestSuccesSansConfirmation(t *testing.T) {
+	b := bancActif(t)
+	b.nm.joignables["198.51.100.1"] = true
+	if err := b.p.Activer("site", ""); err != nil {
+		t.Fatal(err)
+	}
+	b.h.avancer(5 * time.Second)
+	b.verifier()
+	if e := b.etat(); e.Nom != "site" || e.Etat != "actif" || e.Precedent != "bureau" {
+		t.Fatalf("%+v", e)
+	}
+	if !b.nm.auto("relais-site-eth0") || b.nm.auto("relais-bureau-eth0") || b.nm.auto("relais-bureau-vlan20") {
+		t.Fatal("montage automatique non basculé")
+	}
+	// Plus rien ne bouge ensuite.
+	b.h.avancer(DelaiRetour)
+	b.verifier()
+	if got := b.nm.activesTriees(); !slices.Equal(got, actifsSite) {
+		t.Fatalf("actives %v", got)
+	}
+}
+
+func TestRetourApresRedemarrage(t *testing.T) {
+	b := bancActif(t)
+	b.nm.joignables["198.51.100.1"] = true
+	if err := b.p.Activer("site", "locale"); err != nil {
+		t.Fatal(err)
+	}
+	// Coupure : l'agent repart, l'essai interrompu compte comme un échec,
+	// même si le nouveau profil marchait.
+	b.redemarrer()
+	b.p.reprendre(context.Background())
+	e := b.etat()
+	if e.Nom != "site" || e.Etat != "retour" || e.Precedent != "bureau" || e.Raison != "redémarrage pendant l'essai" {
+		t.Fatalf("%+v", e)
+	}
+	if got := b.nm.activesTriees(); !slices.Equal(got, actifsBureau) {
+		t.Fatalf("actives %v", got)
+	}
+	// Un nouveau redémarrage ne refait rien.
+	b.redemarrer()
+	n := len(b.etats())
+	b.p.reprendre(context.Background())
+	if len(b.etats()) != n {
+		t.Fatalf("retour rejoué : %v", b.etats())
+	}
+}
+
+func TestConfirmationParLeTunnel(t *testing.T) {
+	b := bancActif(t)
+	b.nm.joignables["198.51.100.1"] = true
+	// La connexion au hub, ouverte avant l'activation, ne confirme pas.
+	b.p.SurConnecte()
+	b.h.avancer(time.Second)
+	activer, _ := agentproto.Nouveau(agentproto.TProfilActiver, agentproto.ProfilActiver{Nom: "site", Confirmation: "hub", Demande: b.h.maintenant().Unix()})
+	if err := b.p.Gerer(activer); err != nil {
+		t.Fatal(err)
+	}
+	b.h.avancer(10 * time.Second)
+	b.verifier()
+	if e := b.etat(); e.Etat != "essai" {
+		t.Fatalf("confirmé sans nouvelle connexion : %+v", e)
+	}
+	b.h.avancer(DelaiRetour)
+	b.verifier()
+	if e := b.etat(); e.Etat != "retour" || e.Raison != "non confirmé" {
+		t.Fatalf("%+v", e)
+	}
+
+	// Une connexion ouverte après l'activation confirme.
+	b.h.avancer(time.Second)
+	activer, _ = agentproto.Nouveau(agentproto.TProfilActiver, agentproto.ProfilActiver{Nom: "site", Confirmation: "hub", Demande: b.h.maintenant().Unix()})
+	if err := b.p.Gerer(activer); err != nil {
+		t.Fatal(err)
+	}
+	b.h.avancer(20 * time.Second)
+	b.p.SurConnecte()
+	b.verifier()
+	if e := b.etat(); e.Nom != "site" || e.Etat != "actif" {
+		t.Fatalf("%+v", e)
+	}
+}
+
+func TestConfirmationLocale(t *testing.T) {
+	b := bancActif(t)
+	b.nm.joignables["198.51.100.1"] = true
+	if err := b.p.Activer("site", "locale"); err != nil {
+		t.Fatal(err)
+	}
+	b.h.avancer(10 * time.Second)
+	b.p.SurConnecte() // le hub ne confirme pas une demande locale
+	b.verifier()
+	if e := b.etat(); e.Etat != "essai" {
+		t.Fatalf("%+v", e)
+	}
+	// profil.confirmer d'une autre demande : ignoré.
+	m, _ := agentproto.Nouveau(agentproto.TProfilConfirmer, agentproto.ProfilConfirmer{Nom: "site", Demande: 42})
+	if err := b.p.Gerer(m); err == nil {
+		t.Fatal("confirmation d'une autre demande acceptée")
+	}
+	if err := b.p.Confirmer(); err != nil {
+		t.Fatal(err)
+	}
+	if e := b.etat(); e.Nom != "site" || e.Etat != "actif" {
+		t.Fatalf("%+v", e)
+	}
+	if !b.nm.auto("relais-site-eth0") || b.nm.auto("relais-bureau-eth0") {
+		t.Fatal("montage automatique non basculé")
+	}
+	if err := b.p.Confirmer(); !errors.Is(err, ErrAucunEssai) {
+		t.Fatalf("seconde confirmation : %v", err)
+	}
+	// Sans le bouton, retour à 90 s.
+	if err := b.p.Activer("bureau", "locale"); err != nil {
+		t.Fatal(err)
+	}
+	b.h.avancer(DelaiRetour)
+	b.verifier()
+	if e := b.etat(); e.Nom != "bureau" || e.Etat != "retour" || e.Precedent != "site" {
+		t.Fatalf("%+v", e)
+	}
+	if got := b.nm.activesTriees(); !slices.Equal(got, actifsSite) {
+		t.Fatalf("actives %v", got)
+	}
+}
+
+func TestProfilConfirmerParLeHub(t *testing.T) {
+	b := bancActif(t)
+	activer, _ := agentproto.Nouveau(agentproto.TProfilActiver, agentproto.ProfilActiver{Nom: "site", Confirmation: "locale", Demande: 1796227300})
+	if err := b.p.Gerer(activer); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := agentproto.Nouveau(agentproto.TProfilConfirmer, agentproto.ProfilConfirmer{Nom: "site", Demande: 1796227300})
+	if err := b.p.Gerer(m); err != nil {
+		t.Fatal(err)
+	}
+	if e := b.etat(); e.Nom != "site" || e.Etat != "actif" {
+		t.Fatalf("%+v", e)
+	}
+}
+
+func TestEssaiEnCoursRefuseUneAutreActivation(t *testing.T) {
+	b := bancActif(t)
+	if err := b.p.Activer("site", "locale"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.p.Activer("bureau", ""); !errors.Is(err, ErrEssaiEnCours) {
+		t.Fatalf("%v", err)
+	}
+	if err := b.p.Activer("inconnu", ""); !errors.Is(err, ErrProfilInconnu) {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestProfilPrevuPuisDHCP(t *testing.T) {
+	b := nouveauBancProfils(t)
+	b.recevoir(agentproto.Profils{Version: 2, Prevu: "site", Liste: []agentproto.Profil{
+		profilFixe("site", "198.51.100.10/24", "198.51.100.1"),
+	}})
+	b.redemarrer() // premier démarrage sur le site
+	b.p.reprendre(context.Background())
+	b.h.avancer(delaiPrevu - time.Second)
+	b.verifier()
+	if e := b.p.Etat(); e != nil {
+		t.Fatalf("prévu activé trop tôt : %+v", e)
+	}
+	b.h.avancer(time.Second)
+	b.verifier()
+	if e := b.etat(); e.Nom != "site" || e.Etat != "essai" {
+		t.Fatalf("%+v", e)
+	}
+	b.h.avancer(DelaiRetour)
+	b.verifier()
+	if e := b.etat(); e.Etat != "retour" {
+		t.Fatalf("%+v", e)
+	}
+	if got := b.nm.activesTriees(); !slices.Equal(got, []string{"relais-dhcp-eth0"}) {
+		t.Fatalf("repli DHCP absent : %v", got)
+	}
+	if !b.nm.auto("relais-dhcp-eth0") {
+		t.Fatal("repli DHCP non monté au démarrage")
+	}
+	// Le prévu n'est essayé qu'une fois.
+	b.redemarrer()
+	b.p.reprendre(context.Background())
+	b.h.avancer(delaiPrevu)
+	b.verifier()
+	if e := b.etat(); e.Etat != "retour" {
+		t.Fatalf("prévu réessayé : %+v", e)
+	}
+}
+
+func TestProfilPrevuPasSiLeHubRepond(t *testing.T) {
+	b := nouveauBancProfils(t)
+	b.recevoir(agentproto.Profils{Version: 2, Prevu: "site", Liste: []agentproto.Profil{
+		profilFixe("site", "198.51.100.10/24", "198.51.100.1"),
+	}})
+	b.redemarrer()
+	b.p.reprendre(context.Background())
+	b.p.SurConnecte()
+	b.h.avancer(delaiPrevu)
+	b.verifier()
+	if e := b.p.Etat(); e != nil {
+		t.Fatalf("prévu activé avec le hub joint : %+v", e)
+	}
+}
