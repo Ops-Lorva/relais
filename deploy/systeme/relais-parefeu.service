@@ -1,0 +1,20 @@
+[Unit]
+Description=Pare-feu Relais (table inet relais), rejoué après nftables
+# La table inet relais est posée par l'aide système (relais-systeme) à
+# chaque demande, qui écrit /etc/relais/parefeu.nft. « systemctl restart
+# nftables » rejoue /etc/nftables.conf, qui commence par flush ruleset :
+# cette unité recharge la dernière demande appliquée, avec nftables. Pas de
+# ConditionPathExists : une unité restée inactive ne suivrait pas PartOf.
+After=nftables.service
+PartOf=nftables.service
+ReloadPropagatedFrom=nftables.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# « - » : sans demande encore appliquée (fichier absent), rien à charger.
+ExecStart=-/usr/sbin/nft -f /etc/relais/parefeu.nft
+ExecReload=-/usr/sbin/nft -f /etc/relais/parefeu.nft
+
+[Install]
+WantedBy=multi-user.target

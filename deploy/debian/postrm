@@ -10,14 +10,14 @@ fi
 
 if [ "$1" = remove ]; then
 	if command -v deb-systemd-helper >/dev/null; then
-		deb-systemd-helper mask relais-agent.service relais-systeme.path relais-garde.service >/dev/null || true
+		deb-systemd-helper mask relais-agent.service relais-systeme.path relais-garde.service relais-parefeu.service >/dev/null || true
 	fi
 fi
 
 if [ "$1" = purge ]; then
 	if command -v deb-systemd-helper >/dev/null; then
-		deb-systemd-helper purge relais-agent.service relais-systeme.path relais-garde.service >/dev/null || true
-		deb-systemd-helper unmask relais-agent.service relais-systeme.path relais-garde.service >/dev/null || true
+		deb-systemd-helper purge relais-agent.service relais-systeme.path relais-garde.service relais-parefeu.service >/dev/null || true
+		deb-systemd-helper unmask relais-agent.service relais-systeme.path relais-garde.service relais-parefeu.service >/dev/null || true
 	fi
 fi
 

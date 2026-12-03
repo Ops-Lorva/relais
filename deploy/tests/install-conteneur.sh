@@ -17,6 +17,7 @@
 #     empreinte fausse ou dépôt altéré refusés ;
 #   - garde du Wi‑Fi de gestion (table inet relais-garde) : chargée seule,
 #     avant NetworkManager, elle jette tout transfert depuis ou vers wlan0 ;
+#   - pare-feu (table inet relais) rejoué après un restart de nftables ;
 #   - désinstallation et purge qui gardent /var/lib/relais.
 #
 #   make agent && deploy/tests/install-conteneur.sh
@@ -114,6 +115,7 @@ dpkg-deb --contents "$deb" >/tmp/contenu
 for f in ./usr/bin/relais-agent ./usr/lib/systemd/system/relais-agent.service \
 	./usr/lib/systemd/system/relais-systeme.service ./usr/lib/systemd/system/relais-systeme.path \
 	./usr/lib/systemd/system/relais-garde.service ./usr/lib/relais/garde.nft \
+	./usr/lib/systemd/system/relais-parefeu.service \
 	./usr/share/polkit-1/rules.d/50-relais.rules ./usr/lib/udev/rules.d/70-relais-console.rules \
 	./etc/ssh/sshd_config.d/50-relais.conf ./etc/sudoers.d/relais \
 	./etc/apt/apt.conf.d/52relais-unattended ./usr/lib/modules-load.d/relais.conf \
@@ -160,6 +162,48 @@ grep -q 'oifname "wlan0" drop' /tmp/garde || ko "garde : transfert vers wlan0 no
 [[ "$(nft list tables | grep -c relais-garde)" == 1 ]] || ko "garde chargée deux fois"
 ok "garde du Wi‑Fi de gestion : chargée seule, avant NetworkManager"
 
+# Pare-feu de l'aide système (table inet relais) : « systemctl restart
+# nftables » rejoue /etc/nftables.conf, qui commence par flush ruleset.
+# relais-parefeu.service, PartOf nftables, recharge la dernière demande
+# appliquée (/etc/relais/parefeu.nft) ; sans demande encore, rien.
+parefeu=/tmp/deplie/usr/lib/systemd/system/relais-parefeu.service
+grep -q '^After=.*nftables.service' "$parefeu" || ko "pare-feu : pas après nftables"
+grep -q '^PartOf=nftables.service' "$parefeu" || ko "pare-feu : non rechargé avec nftables"
+grep -q '^ReloadPropagatedFrom=nftables.service' "$parefeu" || ko "pare-feu : reload de nftables non propagé"
+grep -q '^RemainAfterExit=yes' "$parefeu" || ko "pare-feu : inactif après démarrage (PartOf sans effet)"
+grep -q '^ConditionPathExists' "$parefeu" && ko "pare-feu : une condition le laisse inactif, PartOf sans effet"
+# lancer_unite <unité> <Exec…> : joue ses lignes comme systemd (« - » : échec
+# ignoré).
+lancer_unite() {
+	local l rc=0
+	while IFS= read -r l; do
+		l=${l#"$2"=}
+		if [[ "$l" == -* ]]; then
+			${l#-} 2>/dev/null || true
+		else
+			$l || rc=1
+		fi
+	done < <(grep "^$2=" "$1")
+	return "$rc"
+}
+lancer_unite "$parefeu" ExecStart || ko "pare-feu : démarrage sans demande appliquée"
+nft list table inet relais >/dev/null 2>&1 && ko "pare-feu : table chargée sans demande"
+install -d /etc/relais
+cp /src/internal/agent/systeme/testdata/defaut.nft /etc/relais/parefeu.nft
+nft -f /etc/relais/parefeu.nft || ko "parefeu.nft de référence refusé"
+nft -f /etc/nftables.conf || ko "restart de nftables simulé"
+nft list table inet relais >/dev/null 2>&1 && ko "flush ruleset n'a pas effacé inet relais"
+lancer_unite "$parefeu" ExecStart || ko "pare-feu non rejoué"
+nft list table inet relais >/dev/null 2>&1 || ko "pare-feu non rechargé après restart de nftables"
+nft -f /etc/nftables.conf
+lancer_unite "$parefeu" ExecReload || ko "pare-feu : reload"
+nft list table inet relais >/dev/null 2>&1 || ko "pare-feu non rechargé après reload de nftables"
+[[ "$(nft list tables | grep -c 'inet relais$')" == 1 ]] || ko "pare-feu chargé deux fois"
+mv /etc/relais/parefeu.nft /tmp/parefeu.nft.essai
+rmdir /etc/relais
+nft -f /etc/nftables.conf
+ok "pare-feu rejoué après un restart ou un reload de nftables"
+
 if [[ "${RELAIS_TEST_LINTIAN:-1}" != 0 ]]; then
 	lintian --fail-on error --tag-display-limit 0 "$deb" >/tmp/sortie 2>&1 || ko "lintian : erreurs"
 	sed 's/^/      lintian | /' /tmp/sortie
@@ -200,6 +244,7 @@ lien=/etc/systemd/system/multi-user.target.wants/relais-agent.service
 	ko "relais-agent non activé sur l'unité du paquet : $(readlink "$lien")"
 [[ -e /etc/systemd/system/multi-user.target.wants/relais-systeme.path ]] || ko "relais-systeme.path non activé"
 [[ -e /etc/systemd/system/sysinit.target.wants/relais-garde.service ]] || ko "relais-garde.service non activé"
+[[ -e /etc/systemd/system/multi-user.target.wants/relais-parefeu.service ]] || ko "relais-parefeu.service non activé"
 grep -q '"jeton": "x"' /var/lib/relais/agent.json || ko "agent.json modifié"
 [[ "$(cat /var/lib/relais/temoin)" == garde ]] || ko "état /var/lib/relais touché"
 [[ "$(droits /var/lib/relais)" == "relais:relais 700" ]] || ko "droits de /var/lib/relais : $(droits /var/lib/relais)"

@@ -57,6 +57,7 @@ copier "$DEPLOY/systeme/relais-systeme.service" "$UNITES/relais-systeme.service"
 copier "$DEPLOY/systeme/relais-systeme.path" "$UNITES/relais-systeme.path" 0644
 copier "$DEPLOY/systeme/relais-garde.service" "$UNITES/relais-garde.service" 0644
 copier "$DEPLOY/systeme/garde.nft" /usr/lib/relais/garde.nft 0644
+copier "$DEPLOY/systeme/relais-parefeu.service" "$UNITES/relais-parefeu.service" 0644
 copier "$DEPLOY/systeme/50-relais.rules" /usr/share/polkit-1/rules.d/50-relais.rules 0644
 copier "$DEPLOY/systeme/70-relais-console.rules" /usr/lib/udev/rules.d/70-relais-console.rules 0644
 copier "$DEPLOY/systeme/modules-relais.conf" /usr/lib/modules-load.d/relais.conf 0644
