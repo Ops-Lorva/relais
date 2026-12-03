@@ -2,7 +2,6 @@ package ui
 
 import (
 	"database/sql"
-	"fmt"
 	"html/template"
 	"strconv"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	_ "time/tzdata" // fuseaux embarqués : l'image n'a pas forcément /usr/share/zoneinfo
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 // Horloge et fuseau d'affichage, remplaçables par les tests. Les heures sont
@@ -19,13 +19,19 @@ var (
 	fuseau     = func() *time.Location { return time.Local }
 )
 
-// fonctions sont les fonctions offertes à tous les gabarits.
-var fonctions = template.FuncMap{
-	"depuis":   depuis,
-	"date":     date,
-	"taille":   taille,
-	"cable":    cable,
-	"estAdmin": estAdmin,
+// fonctions rend les fonctions offertes à tous les gabarits, liées à la
+// langue : t et tn traduisent (voir i18n.T, i18n.TN), langue la rend.
+func fonctions(langue string) template.FuncMap {
+	return template.FuncMap{
+		"t":        func(cle string, args ...any) string { return i18n.T(langue, cle, args...) },
+		"tn":       func(cle string, n int, args ...any) string { return i18n.TN(langue, cle, n, args...) },
+		"langue":   func() string { return langue },
+		"depuis":   func(v any) string { return depuis(langue, v) },
+		"date":     date,
+		"taille":   func(v any) string { return taille(langue, v) },
+		"cable":    cable,
+		"estAdmin": estAdmin,
+	}
 }
 
 // instant convertit une heure venue de la base ou du code ; 0, nil et
@@ -64,25 +70,25 @@ func instant(v any) (time.Time, bool) {
 }
 
 // depuis rend une heure relative : « à l'instant », « il y a 4 s »,
-// « il y a 2 h », « hier 17:02 », « 24/11 10:15 », « jamais ».
-func depuis(v any) string {
+// « il y a 2 h », « hier 17:02 », « 24/11 10:15 », « jamais » (en français).
+func depuis(langue string, v any) string {
 	t, ok := instant(v)
 	if !ok {
-		return "jamais"
+		return i18n.T(langue, "ui.time.never")
 	}
 	now := maintenant().In(fuseau())
 	d := now.Sub(t)
 	switch {
 	case d < 3*time.Second:
-		return "à l'instant"
+		return i18n.T(langue, "ui.time.now")
 	case d < time.Minute:
-		return fmt.Sprintf("il y a %d s", int(d/time.Second))
+		return i18n.T(langue, "ui.time.seconds", int(d/time.Second))
 	case d < time.Hour:
-		return fmt.Sprintf("il y a %d min", int(d/time.Minute))
+		return i18n.T(langue, "ui.time.minutes", int(d/time.Minute))
 	case memeJour(t, now):
-		return fmt.Sprintf("il y a %d h", int(d/time.Hour))
+		return i18n.T(langue, "ui.time.hours", int(d/time.Hour))
 	case memeJour(t, now.AddDate(0, 0, -1)):
-		return "hier " + t.Format("15:04")
+		return i18n.T(langue, "ui.time.yesterday", t.Format("15:04"))
 	case t.Year() == now.Year():
 		return t.Format("02/01 15:04")
 	}
@@ -104,8 +110,9 @@ func date(v any) string {
 	return t.Format("02/01 15:04")
 }
 
-// taille rend une taille en octets lisible : « 900 o », « 1,6 Go », « 512 Mo ».
-func taille(v any) string {
+// taille rend une taille en octets lisible : « 900 o », « 1,6 Go »,
+// « 512 Mo » (en français).
+func taille(langue string, v any) string {
 	var n int64
 	switch x := v.(type) {
 	case int64:
@@ -116,11 +123,11 @@ func taille(v any) string {
 		n = x.Int64
 	}
 	if n < 1024 {
-		return fmt.Sprintf("%d o", n)
+		return i18n.T(langue, "ui.size.b", n)
 	}
 	val := float64(n)
 	unite := ""
-	for _, u := range []string{"Ko", "Mo", "Go", "To"} {
+	for _, u := range []string{"ui.size.kb", "ui.size.mb", "ui.size.gb", "ui.size.tb"} {
 		val /= 1024
 		unite = u
 		if val < 1024 {
@@ -131,7 +138,7 @@ func taille(v any) string {
 	if val < 10 {
 		s = strings.TrimSuffix(strconv.FormatFloat(val, 'f', 1, 64), ".0")
 	}
-	return strings.Replace(s, ".", ",", 1) + " " + unite
+	return i18n.T(langue, unite, strings.Replace(s, ".", i18n.T(langue, "ui.number.decimal"), 1))
 }
 
 // cable rend la classe CSS de l'icône d'un port console.

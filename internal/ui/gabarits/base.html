@@ -17,7 +17,7 @@
 </svg>{{end}}
 
 {{define "base"}}<!doctype html>
-<html lang="fr">
+<html lang="{{langue}}">
 <head>
 {{template "entete" .}}
 </head>
@@ -25,7 +25,7 @@
 {{template "sprite"}}
 <div class="hub">
 <aside class="rackcol">
-<div class="hd">Parc <small>{{len .Baie}} boîtier{{if gt (len .Baie) 1}}s{{end}}</small></div>
+<div class="hd">{{t "ui.rack.title"}} <small>{{tn "ui.rack.devices" (len .Baie)}}</small></div>
 <div class="baie">
 {{- range .Baie}}
 <a class="unit{{if .Selection}} sel{{end}}" href="/devices/{{.ID}}"{{if .Selection}} aria-current="page"{{end}}><span><span class="n">{{.Nom}}</span>{{if .Sous}}<span class="s">{{.Sous}}</span>{{end}}</span><span class="st"><span class="ports">
@@ -35,7 +35,7 @@
 </div>
 <nav class="nav">
 {{- range .Navigation}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Libelle}}</a>{{end -}}
-<form method="post" action="/logout"><button type="submit">Se déconnecter</button></form>
+<form method="post" action="/logout"><button type="submit">{{t "ui.nav.logout"}}</button></form>
 </nav>
 </aside>
 <main class="main">

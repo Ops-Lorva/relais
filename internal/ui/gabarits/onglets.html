@@ -1,0 +1,12 @@
+{{define "onglets-profil"}}<div class="subtabs">
+<a{{if eq . "profile"}} class="on"{{end}} href="/profile">{{t "ui.tabs.profile.profile"}}</a>
+<a{{if eq . "security"}} class="on"{{end}} href="/profile/security">{{t "ui.tabs.profile.security"}}</a>
+<a{{if eq . "notifications"}} class="on"{{end}} href="/profile/notifications">{{t "ui.tabs.profile.notifications"}}</a>
+</div>{{end}}
+
+{{define "onglets-reglages"}}<div class="subtabs">
+<a{{if eq . "general"}} class="on"{{end}} href="/settings">{{t "ui.tabs.settings.general"}}</a>
+<a{{if eq . "network"}} class="on"{{end}} href="/settings/network">{{t "ui.tabs.settings.network"}}</a>
+<a{{if eq . "notifications"}} class="on"{{end}} href="/settings/notifications">{{t "ui.tabs.settings.notifications"}}</a>
+<a{{if eq . "sources"}} class="on"{{end}} href="/settings/sources">{{t "ui.tabs.settings.sources"}}</a>
+</div>{{end}}

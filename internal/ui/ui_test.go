@@ -7,8 +7,11 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"slices"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 // pagesTest imite le dossier gabarits/ d'un paquet de fonctionnalité.
@@ -18,12 +21,23 @@ var pagesTest = fstest.MapFS{
 	"gabarits/console.html": {Data: []byte(`{{define "contenu"}}<div class="term"></div>{{end}}` +
 		`{{define "scripts"}}<script src="/static/js/terminal.js"></script>{{end}}`)},
 	"gabarits/connexion.html": {Data: []byte(`{{define "contenu"}}<form class="box">{{.Message}}</form>{{end}}`)},
+	"gabarits/reglages.html": {Data: []byte(`{{define "contenu"}}{{template "onglets-reglages" "network"}}{{end}}`)},
+	"gabarits/profil.html":   {Data: []byte(`{{define "contenu"}}{{template "onglets-profil" "security"}}{{end}}`)},
 }
 
+// rendre rend la page en français, langue des tests du jalon 1.
 func rendre(t *testing.T, u *app.Utilisateur, page string, p Page) string {
+	t.Helper()
+	return rendreEn(t, "fr", u, page, p)
+}
+
+func rendreEn(t *testing.T, langue string, u *app.Utilisateur, page string, p Page) string {
 	t.Helper()
 	g := Analyser(pagesTest, "gabarits/*.html")
 	r := httptest.NewRequest("GET", "/devices", nil)
+	if langue != "" {
+		r = apptest.EnLangue(r, langue)
+	}
 	if u != nil {
 		r = r.WithContext(app.AvecUtilisateur(r.Context(), u))
 	}
@@ -94,6 +108,57 @@ func TestBaseAfficheBaieEtNav(t *testing.T) {
 	dansLOrdre(t, nav, "Boîtiers", "Sites", "Bibliothèque", "Scripts", "Sessions", "Mon profil")
 }
 
+func TestBaseEnAnglaisEtEspagnol(t *testing.T) {
+	avecBaie(t, []Unite{{ID: 4, Nom: "Relais-04"}, {ID: 3, Nom: "Relais-03"}})
+	admin := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
+	cas := []struct {
+		langue string
+		mots   []string
+	}{
+		{"en", []string{`<html lang="en">`, "Fleet", "2 devices", "Devices", "Sites", "Library", "Scripts", "Sessions",
+			"Audit log", "Users", "Settings", "My profile", "Sign out"}},
+		{"es", []string{`<html lang="es">`, "Parque", "2 equipos", "Equipos", "Sitios", "Biblioteca", "Scripts", "Sesiones",
+			"Registro", "Usuarios", "Ajustes", "Mi perfil", "Cerrar sesión"}},
+		{"fr", []string{`<html lang="fr">`, "Parc", "2 boîtiers", "Boîtiers", "Mon profil", "Se déconnecter"}},
+		// Sans langue dans le contexte : l'anglais.
+		{"", []string{`<html lang="en">`, "2 devices", "My profile"}},
+	}
+	for _, c := range cas {
+		dansLOrdre(t, rendreEn(t, c.langue, admin, "liste", Page{Nav: "boitiers"}), c.mots...)
+	}
+	avecBaie(t, []Unite{{ID: 4, Nom: "Relais-04"}})
+	for langue, veut := range map[string]string{"fr": "1 boîtier<", "en": "1 device<", "es": "1 equipo<"} {
+		if html := rendreEn(t, langue, admin, "liste", Page{}); !strings.Contains(html, veut) {
+			t.Errorf("%s : baie sans %q", langue, veut)
+		}
+	}
+}
+
+func TestPageNueTraduite(t *testing.T) {
+	html := rendreEn(t, "es", nil, "connexion", Page{Nu: true, Titre: "Acceso"})
+	if !strings.Contains(html, `<html lang="es">`) {
+		t.Error("page nue sans lang=es")
+	}
+}
+
+func TestOnglets(t *testing.T) {
+	avecBaie(t, nil)
+	admin := &app.Utilisateur{Role: "admin"}
+	html := rendre(t, admin, "reglages", Page{Nav: "reglages"})
+	onglets := html[strings.Index(html, `class="subtabs"`):]
+	dansLOrdre(t, onglets, `href="/settings">Général`, `class="on" href="/settings/network">Réseau`,
+		`href="/settings/notifications">Notifications`, `href="/settings/sources">Sources`)
+	if strings.Count(onglets, `class="on"`) != 1 {
+		t.Error("un seul onglet actif attendu")
+	}
+	html = rendreEn(t, "en", admin, "profil", Page{Nav: "profil"})
+	onglets = html[strings.Index(html, `class="subtabs"`):]
+	dansLOrdre(t, onglets, `href="/profile">Profile`, `class="on" href="/profile/security">Security`,
+		`href="/profile/notifications">Notifications`)
+	html = rendreEn(t, "es", admin, "reglages", Page{})
+	dansLOrdre(t, html, "General", "Red", "Notificaciones", "Fuentes")
+}
+
 func TestBaieVide(t *testing.T) {
 	avecBaie(t, nil)
 	html := rendre(t, &app.Utilisateur{Role: "admin"}, "liste", Page{})
@@ -131,16 +196,44 @@ func TestPageNue(t *testing.T) {
 }
 
 func TestErreur(t *testing.T) {
-	r := httptest.NewRequest("GET", "/devices/9", nil)
-	w := httptest.NewRecorder()
-	Erreur(w, r, http.StatusNotFound, "Introuvable <x>")
-	if w.Code != http.StatusNotFound {
-		t.Fatalf("code %d", w.Code)
+	for langue, retour := range map[string]string{"fr": "Retour", "en": "Back", "es": "Volver"} {
+		r := apptest.EnLangue(httptest.NewRequest("GET", "/devices/9", nil), langue)
+		w := httptest.NewRecorder()
+		Erreur(w, r, http.StatusNotFound, "Introuvable <x>")
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("code %d", w.Code)
+		}
+		b := w.Body.String()
+		if !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") ||
+			!strings.Contains(b, "Introuvable &lt;x&gt;") || !strings.Contains(b, "404") ||
+			!strings.Contains(b, ">"+retour+"</a>") || !strings.Contains(b, `<html lang="`+langue+`">`) {
+			t.Errorf("page d'erreur %s : %s", langue, b)
+		}
 	}
-	b := w.Body.String()
-	if !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") ||
-		!strings.Contains(b, "Introuvable &lt;x&gt;") || !strings.Contains(b, "404") {
-		t.Errorf("page d'erreur : %s", b)
+}
+
+func TestPageInconnueTraduite(t *testing.T) {
+	g := Analyser(pagesTest, "gabarits/*.html")
+	for langue, veut := range map[string]string{"fr": "Erreur interne", "en": "Internal error", "es": "Error interno"} {
+		w := httptest.NewRecorder()
+		Afficher(w, apptest.EnLangue(httptest.NewRequest("GET", "/", nil), langue), g, "absente", Page{})
+		if !strings.Contains(w.Body.String(), veut) {
+			t.Errorf("%s : page sans %q", langue, veut)
+		}
+	}
+}
+
+// TestClesRelevees : Analyser note les clés des {{t}} et {{tn}} littéraux,
+// même imbriqués, pour TestClesUtiliseesConnues.
+func TestClesRelevees(t *testing.T) {
+	Analyser(fstest.MapFS{"g/p.html": {Data: []byte(
+		`{{define "contenu"}}{{t "test.ui.a"}}{{if true}}{{tn "test.ui.b" 2}}{{end}}` +
+			`{{range .Donnees}}{{printf "%s" (t "test.ui.c" 1)}}{{end}}{{t .Message}}{{end}}`)}}, "g/*.html")
+	vues := i18n.Utilisees()
+	for _, c := range []string{"test.ui.a", "test.ui.b", "test.ui.c", "ui.nav.logout"} {
+		if !slices.Contains(vues, c) {
+			t.Errorf("%q non relevée : %v", c, vues)
+		}
 	}
 }
 

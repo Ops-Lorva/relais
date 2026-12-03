@@ -45,8 +45,36 @@ func TestDepuis(t *testing.T) {
 		{ref.Add(-4 * time.Second), "il y a 4 s"},
 	}
 	for _, c := range cas {
-		if got := depuis(c.v); got != c.veut {
+		if got := depuis("fr", c.v); got != c.veut {
 			t.Errorf("depuis(%v) = %q, veut %q", c.v, got, c.veut)
+		}
+	}
+}
+
+func TestDepuisTraduit(t *testing.T) {
+	ref := horlogeFixe(t)
+	hier := time.Date(2026, 12, 1, 17, 2, 0, 0, ref.Location()).Unix()
+	cas := []struct {
+		langue string
+		v      any
+		veut   string
+	}{
+		{"en", ref.Add(-2 * time.Second).Unix(), "just now"},
+		{"en", ref.Add(-4 * time.Second).Unix(), "4 s ago"},
+		{"en", ref.Add(-5 * time.Minute).Unix(), "5 min ago"},
+		{"en", ref.Add(-2 * time.Hour).Unix(), "2 h ago"},
+		{"en", hier, "yesterday 17:02"},
+		{"en", int64(0), "never"},
+		{"es", ref.Add(-2 * time.Second).Unix(), "ahora mismo"},
+		{"es", ref.Add(-4 * time.Second).Unix(), "hace 4 s"},
+		{"es", ref.Add(-5 * time.Minute).Unix(), "hace 5 min"},
+		{"es", ref.Add(-2 * time.Hour).Unix(), "hace 2 h"},
+		{"es", hier, "ayer 17:02"},
+		{"es", int64(0), "nunca"},
+	}
+	for _, c := range cas {
+		if got := depuis(c.langue, c.v); got != c.veut {
+			t.Errorf("depuis(%s, %v) = %q, veut %q", c.langue, c.v, got, c.veut)
 		}
 	}
 }
@@ -80,8 +108,29 @@ func TestTaille(t *testing.T) {
 		{int64(1073741824), "1 Go"},
 	}
 	for _, c := range cas {
-		if got := taille(c.v); got != c.veut {
+		if got := taille("fr", c.v); got != c.veut {
 			t.Errorf("taille(%v) = %q, veut %q", c.v, got, c.veut)
+		}
+	}
+}
+
+func TestTailleTraduite(t *testing.T) {
+	cas := []struct {
+		langue string
+		v      any
+		veut   string
+	}{
+		{"en", int64(1717986918), "1.6 GB"},
+		{"en", int64(536870912), "512 MB"},
+		{"en", int64(900), "900 B"},
+		{"en", 1536, "1.5 KB"},
+		{"es", int64(1717986918), "1,6 GB"},
+		{"es", int64(900), "900 B"},
+		{"es", int64(1099511627776), "1 TB"},
+	}
+	for _, c := range cas {
+		if got := taille(c.langue, c.v); got != c.veut {
+			t.Errorf("taille(%s, %v) = %q, veut %q", c.langue, c.v, got, c.veut)
 		}
 	}
 }
