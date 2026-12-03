@@ -3,6 +3,7 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -96,5 +97,36 @@ func TestIDsStables(t *testing.T) {
 	}
 	if len(ids) != 3 {
 		t.Fatalf("connus modifiés : %v", ids)
+	}
+}
+
+func TestVitesseGardee(t *testing.T) {
+	dossier := t.TempDir()
+	v, err := ChargerVitesses(dossier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cle := "usb-FTDI_FT232R_USB_UART_A50285BI-if00-port0"
+	if v.Vitesse(cle) != 0 {
+		t.Fatal("vitesse inventée")
+	}
+	if err := v.Garder(cle, 115200); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Garder("/dev/ttyACM0", 12345); err == nil {
+		t.Fatal("vitesse inconnue gardée")
+	}
+	relu, err := ChargerVitesses(dossier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if relu.Vitesse(cle) != 115200 || relu.Vitesse("/dev/ttyACM0") != 0 {
+		t.Fatalf("%v", relu)
+	}
+	// La vitesse gardée est essayée la première.
+	ouvrir, essais := essaisVitesse(t, 115200)
+	if got, ok := TrouverVitesse(ouvrir, func() bool { return true }, relu.Vitesse(cle)); !ok || got != 115200 ||
+		!reflect.DeepEqual(*essais, []int{115200}) {
+		t.Fatalf("%d %v %v", got, ok, *essais)
 	}
 }

@@ -3,6 +3,8 @@
 package agent
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +12,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+
+	"github.com/Ops-Lorva/relais/internal/agentclient"
 )
 
 // PortDetecte est un port série présent sur le boîtier.
@@ -135,4 +140,56 @@ func AttribuerIDs(detectes []PortDetecte, connus map[string]string) map[string]s
 		ids[p.Cle] = fmt.Sprintf("console%d", plusGrand)
 	}
 	return ids
+}
+
+// FichierVitesses garde, sous le dossier d'état, la vitesse trouvée pour
+// chaque port, par clé stable (nom by-id).
+const FichierVitesses = "vitesses.json"
+
+// Vitesses est la vitesse trouvée de chaque port.
+type Vitesses struct {
+	mu     sync.Mutex
+	chemin string
+	parCle map[string]int
+}
+
+// ChargerVitesses lit les vitesses gardées ; aucune si le fichier manque.
+func ChargerVitesses(dossier string) (*Vitesses, error) {
+	v := &Vitesses{chemin: filepath.Join(dossier, FichierVitesses), parCle: map[string]int{}}
+	b, err := agentclient.LireFichier(v.chemin)
+	if errors.Is(err, os.ErrNotExist) {
+		return v, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(b, &v.parCle); err != nil {
+		return nil, fmt.Errorf("%s : %w", v.chemin, err)
+	}
+	return v, nil
+}
+
+// Vitesse rend la vitesse gardée pour cle, 0 si aucune.
+func (v *Vitesses) Vitesse(cle string) int {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.parCle[cle]
+}
+
+// Garder retient vitesse pour cle et l'écrit.
+func (v *Vitesses) Garder(cle string, vitesse int) error {
+	if _, ok := vitesses[vitesse]; !ok {
+		return fmt.Errorf("vitesse %d non prise en charge", vitesse)
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.parCle[cle] == vitesse {
+		return nil
+	}
+	v.parCle[cle] = vitesse
+	b, err := json.MarshalIndent(v.parCle, "", "  ")
+	if err != nil {
+		return err
+	}
+	return agentclient.EcrireFichier(v.chemin, append(b, '\n'))
 }

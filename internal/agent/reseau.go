@@ -5,16 +5,52 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/hex"
+	"log"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agent/lldp"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
+
+// InterfaceVoisins est l'interface où sont écoutés CDP et LLDP.
+const InterfaceVoisins = "eth0"
+
+// voisins rend les voisins CDP et LLDP vus sur eth0 ; remplacé en test.
+var voisins = voisinsEth0
+
+var (
+	ecouteEth0     = lldp.NouvelleEcoute()
+	demarrerEcoute sync.Once
+)
+
+// voisinsEth0 démarre l'écoute d'eth0 au premier appel (le service lit
+// l'état dès son lancement) et rend les voisins en cours.
+func voisinsEth0() []agentproto.Voisin {
+	demarrerEcoute.Do(func() { go ecouterEth0() })
+	return ecouteEth0.Voisins()
+}
+
+// ecouterEth0 écoute tant que l'agent tourne ; eth0 absente ou socket
+// refusée (pas de CAP_NET_RAW) : nouvel essai toutes les 30 s, une seule
+// ligne au journal.
+func ecouterEth0() {
+	var signale string
+	for {
+		err := ecouteEth0.Ecouter(context.Background(), InterfaceVoisins)
+		if err != nil && err.Error() != signale {
+			signale = err.Error()
+			log.Printf("voisins CDP/LLDP : %v", err)
+		}
+		time.Sleep(30 * time.Second)
+	}
+}
 
 // Interface est une interface réseau et ses adresses.
 type Interface struct {
@@ -55,7 +91,7 @@ func ProfilNmcli() (string, error) {
 
 // LireReseau décrit le réseau du boîtier : adresses IPv4 des interfaces
 // actives hors boucle locale, passerelle par défaut lue dans
-// proc/net/route, profil NetworkManager actif.
+// proc/net/route, profil NetworkManager actif, voisins CDP et LLDP.
 func LireReseau(racine string, ifaces func() ([]Interface, error), nmcli func() (string, error)) agentproto.Reseau {
 	r := agentproto.Reseau{Adresses: []string{}}
 	if lst, err := ifaces(); err == nil {
@@ -77,6 +113,10 @@ func LireReseau(racine string, ifaces func() ([]Interface, error), nmcli func() 
 	if out, err := nmcli(); err == nil {
 		premiere, _, _ := strings.Cut(out, "\n")
 		r.Profil = strings.TrimSpace(premiere)
+	}
+	if v := voisins(); len(v) > 0 {
+		r.Voisins = v
+		r.Voisin = &v[0]
 	}
 	return r
 }

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
 func TestLireReseau(t *testing.T) {
@@ -31,6 +33,7 @@ func TestLireReseau(t *testing.T) {
 		}, nil
 	}
 	nmcli := func() (string, error) { return "", errors.New("nmcli absent") }
+	sansVoisin(t)
 
 	r := LireReseau(racine, ifaces, nmcli)
 	if r.Passerelle != "192.0.2.1" {
@@ -50,8 +53,31 @@ func TestLireReseau(t *testing.T) {
 }
 
 func TestLireReseauSansRoute(t *testing.T) {
+	sansVoisin(t)
 	r := LireReseau(t.TempDir(), func() ([]Interface, error) { return nil, errors.New("pas d'interfaces") }, func() (string, error) { return "", nil })
 	if r.Passerelle != "" || r.Adresses == nil || len(r.Adresses) != 0 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+// sansVoisin remplace l'écoute d'eth0 le temps du test.
+func sansVoisin(t *testing.T) {
+	t.Helper()
+	avant := voisins
+	voisins = func() []agentproto.Voisin { return nil }
+	t.Cleanup(func() { voisins = avant })
+}
+
+func TestLireReseauVoisins(t *testing.T) {
+	avant := voisins
+	t.Cleanup(func() { voisins = avant })
+	vus := []agentproto.Voisin{
+		{Nom: "sw-coeur.example", Port: "GigabitEthernet0/24", Protocole: "cdp"},
+		{Nom: "sw-coeur.example", Port: "Gi0/24", Protocole: "lldp"},
+	}
+	voisins = func() []agentproto.Voisin { return vus }
+	r := LireReseau(t.TempDir(), func() ([]Interface, error) { return nil, nil }, func() (string, error) { return "", nil })
+	if !reflect.DeepEqual(r.Voisins, vus) || r.Voisin == nil || *r.Voisin != vus[0] {
 		t.Fatalf("%+v", r)
 	}
 }
