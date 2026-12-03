@@ -35,8 +35,6 @@ type Faux struct {
 	OuvrirConsole func(port string) (Terminal, error)
 	// Connexions : connexions SSH remontées.
 	Connexions []agentproto.SSHConnexion
-	// Cles : clés SSH distribuées par le hub, par empreinte.
-	Cles map[string]agentproto.CleSSH
 
 	mu       sync.Mutex
 	journaux []string
@@ -204,13 +202,6 @@ func (f *Faux) ConnexionSSH(c agentproto.SSHConnexion) error {
 	defer f.mu.Unlock()
 	f.Connexions = append(f.Connexions, c)
 	return nil
-}
-
-func (f *Faux) proprietaireCle(empreinte string) (agentproto.CleSSH, bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	c, ok := f.Cles[empreinte]
-	return c, ok
 }
 
 func (f *Faux) Journal(id Identite, action, detail string) {

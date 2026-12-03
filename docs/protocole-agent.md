@@ -356,7 +356,7 @@ La liste contient les clés des utilisateurs actifs qui voient le site du boîti
 { "utilisateur_id": 7, "empreinte": "SHA256:…", "origine": "192.0.2.40", "action": "entree", "quand": 1796227200 }
 ```
 
-`action` vaut `entree` ou `sortie`. `origine` est l'adresse source. `utilisateur_id` vaut 0 et `empreinte` est vide : le boîtier ne sait pas, de façon vérifiable, quelle clé sshd a acceptée. Tous les techniciens entrent sous le compte `tech`, le fichier `SSH_USER_AUTH` lui appartient, et `tech` est root par `sudo` : il peut falsifier tout ce que le boîtier noterait. Sur la socket locale, l'appelant est donc toujours l'identité anonyme `tech (SSH)` ; la requête ne porte plus de champ `cle` (ignoré s'il est envoyé), et l'utilisateur et l'empreinte annoncés dans `connexion_ssh` sont écrasés. Seul le mode technicien (identifiant puis PIN) donne une identité nommée. Le hub publie l'événement `boitier.ssh`.
+`action` vaut `entree` ou `sortie`. `origine` est l'adresse source. `utilisateur_id` vaut 0 et `empreinte` est vide : le boîtier ne sait pas, de façon vérifiable, quelle clé sshd a acceptée. Tous les techniciens entrent sous le compte `tech`, le fichier `SSH_USER_AUTH` lui appartient, et `tech` est root par `sudo` : il peut falsifier tout ce que le boîtier noterait. Sur la socket locale, l'appelant est donc toujours l'identité anonyme `tech (SSH)` ; la requête ne porte plus de champ `cle` (ignoré s'il est envoyé), et l'utilisateur et l'empreinte annoncés dans `connexion_ssh` sont écrasés. Seul le mode technicien (identifiant puis PIN) donne une identité nommée. Le hub journalise la connexion et publie l'événement `boitier.ssh` au nom du compte `tech`.
 
 ## 11. Sessions locales
 

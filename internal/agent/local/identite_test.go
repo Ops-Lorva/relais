@@ -57,7 +57,7 @@ func TestIdentiteAnonyme(t *testing.T) {
 // tech), elle ne donne jamais son identité : l'appelant reste « tech ».
 func TestIdentiteNonFalsifiable(t *testing.T) {
 	cleCollegue, emp := nouvelleCle(t)
-	f := &Faux{Cles: map[string]agentproto.CleSSH{emp: {UtilisateurID: 7, Identifiant: identTest, Nom: nomTest, Ligne: cleCollegue, Empreinte: emp}}}
+	f := &Faux{}
 	chemin := servirTest(t, f)
 	admettre(t, uint32(os.Getuid()))
 

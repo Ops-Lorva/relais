@@ -111,7 +111,7 @@ func TestConnexionJournalisee(t *testing.T) {
 	for _, c := range []agentproto.SSHConnexion{
 		{UtilisateurID: lea.ID, Empreinte: empreinte, Origine: "192.0.2.40", Action: "entree", Quand: quand},
 		{UtilisateurID: lea.ID, Empreinte: empreinte, Origine: "192.0.2.40", Action: "sortie", Quand: quand + 60},
-		{UtilisateurID: 0, Origine: "192.0.2.41", Action: "entree", Quand: quand + 120},                             // mot de passe
+		{UtilisateurID: 0, Origine: "192.0.2.41", Action: "entree", Quand: quand + 120},                             // anonyme (agent du jalon 3)
 		{UtilisateurID: marc.ID, Empreinte: empreinte, Origine: "192.0.2.42", Action: "entree", Quand: quand + 180}, // clé d'une autre
 		{UtilisateurID: lea.ID, Empreinte: empreinte, Origine: "192.0.2.40", Action: "detruire", Quand: quand},      // action inconnue
 	} {
@@ -134,7 +134,7 @@ func TestConnexionJournalisee(t *testing.T) {
 	if len(journal) != 4 {
 		t.Fatalf("journal : %+v", journal)
 	}
-	for i, action := range []string{"journal.ssh_login", "journal.ssh_logout", "journal.ssh_unknown", "journal.ssh_unknown"} {
+	for i, action := range []string{"journal.ssh_login", "journal.ssh_logout", "journal.ssh_login", "journal.ssh_unknown"} {
 		l := journal[i]
 		if l.action != action || l.boitierID.Int64 != boitier {
 			t.Errorf("ligne %d : %+v", i, l)
@@ -147,8 +147,13 @@ func TestConnexionJournalisee(t *testing.T) {
 		!strings.Contains(l.detail, "192.0.2.40") || !strings.Contains(l.detail, "2026-12-03") {
 		t.Errorf("entrée de Léa : %+v", l)
 	}
-	if l := journal[2]; l.acteurID.Valid || l.acteur != "Relais-04" || !strings.Contains(l.detail, "192.0.2.41") {
-		t.Errorf("connexion par mot de passe : %+v", l)
+	// Connexion anonyme : au nom du compte tech, sans utilisateur ni
+	// « 0 » dans le détail.
+	if l := journal[2]; l.acteurID.Valid || l.acteur != "tech" || !strings.Contains(l.detail, "192.0.2.41") || strings.Contains(l.detail, " 0 ") {
+		t.Errorf("connexion anonyme : %+v", l)
+	}
+	if l := journal[3]; l.acteurID.Valid || l.acteur != "Relais-04" {
+		t.Errorf("clé attribuée à tort : %+v", l)
 	}
 
 	recus := evts()
@@ -158,8 +163,8 @@ func TestConnexionJournalisee(t *testing.T) {
 	if e := recus[0]; *e.BoitierID != boitier || e.ActeurID == nil || *e.ActeurID != lea.ID || e.Acteur != "Léa" || e.Detail["origine"] != "192.0.2.40" {
 		t.Errorf("événement de Léa : %+v", e)
 	}
-	if e := recus[1]; e.ActeurID != nil || e.Acteur != "" || e.Detail["origine"] != "192.0.2.41" {
-		t.Errorf("événement par mot de passe : %+v", e)
+	if e := recus[1]; e.ActeurID != nil || e.Acteur != "tech" || e.Detail["origine"] != "192.0.2.41" {
+		t.Errorf("événement anonyme : %+v", e)
 	}
 	if e := recus[2]; e.ActeurID != nil || e.Acteur != "" {
 		t.Errorf("événement par une clé attribuée à tort : %+v", e)

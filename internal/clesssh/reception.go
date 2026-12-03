@@ -20,9 +20,13 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
+// compteTech est le compte des techniciens sur le boîtier : une connexion
+// SSH anonyme (utilisateur_id 0, sans empreinte) est à son nom.
+const compteTech = "tech"
+
 // recevoir traite une connexion SSH remontée par le boîtier : ligne dans
-// connexions_ssh, journal au nom du propriétaire de la clé et, à
-// l'entrée, événement boitier.ssh.
+// connexions_ssh, journal au nom du propriétaire de la clé (du compte tech
+// pour une connexion anonyme) et, à l'entrée, événement boitier.ssh.
 func (s *service) recevoir(boitierID int64, m agentproto.Message) {
 	var c agentproto.SSHConnexion
 	if err := m.Lire(&c); err != nil {
@@ -65,7 +69,12 @@ func (s *service) connexion(ctx context.Context, boitierID int64, c agentproto.S
 		action = "journal.ssh_logout"
 	}
 	acteur := nom
-	if utilisateurID == nil {
+	anonyme := c.UtilisateurID == 0 && c.Empreinte == ""
+	switch {
+	case anonyme:
+		// Le boîtier ne sait pas quelle clé sshd a acceptée (jalon 3).
+		acteur = compteTech
+	case utilisateurID == nil:
 		action = "journal.ssh_unknown"
 		var err error
 		if acteur, err = nomBoitier(ctx, s.d.DB, boitierID); err != nil {
@@ -83,8 +92,11 @@ func (s *service) connexion(ctx context.Context, boitierID int64, c agentproto.S
 		Type: evenements.BoitierSSH, Quand: time.Now(), BoitierID: &boitierID,
 		Detail: map[string]string{"origine": c.Origine},
 	}
-	if utilisateurID != nil {
+	switch {
+	case utilisateurID != nil:
 		e.SujetID, e.ActeurID, e.Acteur = utilisateurID, utilisateurID, nom
+	case anonyme:
+		e.Acteur = compteTech
 	}
 	s.d.Evenements.Publier(e)
 	return nil
