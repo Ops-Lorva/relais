@@ -79,7 +79,7 @@ func TestCreer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(mdp) != 16 {
+	if mdp != "" {
 		t.Fatalf("mot de passe généré %q", mdp)
 	}
 	var email, hash string
@@ -87,8 +87,8 @@ func TestCreer(t *testing.T) {
 	if err := d.DB.QueryRow(`SELECT email, mdp_hash, tous_sites FROM utilisateurs WHERE id = ?`, id).Scan(&email, &hash, &tous); err != nil {
 		t.Fatal(err)
 	}
-	if email != "lea@exemple.fr" || tous || !auth.VerifierMotDePasse(hash, mdp) {
-		t.Fatalf("email %q tous %v", email, tous)
+	if email != "lea@exemple.fr" || tous || hash != "!" {
+		t.Fatalf("email %q tous %v hash %q", email, tous, hash)
 	}
 	if n := entier(t, d, `SELECT COUNT(*) FROM utilisateur_sites WHERE utilisateur_id = ?`, id); n != 2 {
 		t.Fatalf("%d sites", n)
@@ -103,7 +103,7 @@ func TestCreerParFormulaire(t *testing.T) {
 		t.Fatalf("statut %d", w.Code)
 	}
 	if !strings.Contains(w.Body.String(), `class="code"`) {
-		t.Fatal("mot de passe initial non affiché")
+		t.Fatal("lien d'invitation non affiché")
 	}
 	if n := entier(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.user_created' AND detail LIKE 'Léa (technicien)%'`); n != 1 {
 		t.Fatalf("journal : %d", n)
@@ -249,6 +249,8 @@ func TestTechnicienNePeutPasGerer(t *testing.T) {
 		{"POST", "/users/" + itoa(admin)},
 		{"POST", "/users/" + itoa(admin) + "/disable"},
 		{"POST", "/users/" + itoa(admin) + "/enable"},
+		{"POST", "/users/" + itoa(admin) + "/invite"},
+		{"POST", "/users/" + itoa(admin) + "/reset-2fa"},
 		{"GET", "/audit"},
 	} {
 		var form url.Values
@@ -448,5 +450,89 @@ func TestJournalClesEtTexte(t *testing.T) {
 	}
 	if c := requete(h, "GET", "/audit", nil, admin).Body.String(); !strings.Contains(c, "Created an account") || !strings.Contains(c, "Boîtier connecté") {
 		t.Errorf("journal en anglais :\n%s", c)
+	}
+}
+
+// facteurs inscrit n TOTP confirmés et p passkeys pour l'utilisateur id.
+func facteurs(t *testing.T, d *app.Deps, id int64, n, p int) {
+	t.Helper()
+	for i := range n {
+		if _, err := d.DB.Exec(`INSERT INTO totp (utilisateur_id, nom, secret, cree_le, confirme_le) VALUES (?, ?, x'00', 1, 1)`, id, "t"+itoa(int64(i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range p {
+		if _, err := d.DB.Exec(`INSERT INTO passkeys (utilisateur_id, nom, credential_id, cle_publique) VALUES (?, 'p', ?, x'00')`, id, []byte{byte(id), byte(i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestColonneDeuxFA(t *testing.T) {
+	d, h := hub(t)
+	bruno, admin := compte(t, d, "Bruno", "admin")
+	lea, _ := compte(t, d, "Léa", "technicien")
+	marc, _ := compte(t, d, "Marc", "technicien")
+	compte(t, d, "Nina", "technicien")
+	facteurs(t, d, bruno, 2, 0)
+	facteurs(t, d, lea, 1, 1)
+	facteurs(t, d, marc, 0, 1)
+	// Un TOTP retiré ou non confirmé ne compte pas.
+	d.DB.Exec(`INSERT INTO totp (utilisateur_id, nom, secret, cree_le, confirme_le, retire_le) VALUES (?, 'r', x'00', 1, 1, 2)`, marc)
+	d.DB.Exec(`INSERT INTO totp (utilisateur_id, nom, secret, cree_le) VALUES (?, 'n', x'00', 1)`, marc)
+	requete(h, "POST", "/users", url.Values{"nom": {"Zoé"}, "email": {"zoe@exemple.fr"}, "role": {"technicien"}, "acces": {"tous"}}, admin)
+
+	corps := requete(h, "GET", "/users", nil, admin).Body.String()
+	for _, m := range []string{"Identifiant", "2FA", ">bruno<", ">marc<", "TOTP ×2", "TOTP ×1 · passkey ×1", "passkey ×1", "à inscrire", "invitation en attente"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("liste sans %q", m)
+		}
+	}
+	// Invitation expirée.
+	d.DB.Exec(`UPDATE invitations SET expire_le = 1`)
+	if corps := requete(h, "GET", "/users", nil, admin).Body.String(); !strings.Contains(corps, "invitation expirée") {
+		t.Error("invitation expirée non signalée")
+	}
+}
+
+func TestResetDeuxFAAdmin(t *testing.T) {
+	d, h := hub(t)
+	_, admin := compte(t, d, "Bruno", "admin")
+	lea, cLea := compte(t, d, "Léa", "technicien")
+	facteurs(t, d, lea, 1, 1)
+	chemin := "/users/" + itoa(lea) + "/reset-2fa"
+	actifs := func() int64 {
+		return entier(t, d, `SELECT (SELECT COUNT(*) FROM totp WHERE utilisateur_id = ?1 AND retire_le IS NULL)
+			+ (SELECT COUNT(*) FROM passkeys WHERE utilisateur_id = ?1 AND retiree_le IS NULL)`, lea)
+	}
+
+	if w := requete(h, "POST", chemin, url.Values{"confirm": {"1"}}, cLea); w.Code != http.StatusForbidden {
+		t.Fatalf("technicien : %d", w.Code)
+	}
+	if w := requete(h, "POST", chemin, url.Values{"confirm": {"1"}}, admin); w.Code != http.StatusForbidden {
+		t.Fatalf("sans élévation : %d", w.Code)
+	}
+	if actifs() != 2 {
+		t.Fatal("facteurs retirés sans élévation")
+	}
+	if _, err := d.DB.Exec(`INSERT INTO elevations (jeton_hash, session_hash, cree_le, expire_le) VALUES (?, ?, ?, ?)`,
+		store.HashJeton("jeton-eleve"), store.HashJeton(admin.Value), time.Now().Unix(), time.Now().Add(time.Minute).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if w := requete(h, "POST", chemin, url.Values{"elevation": {"jeton-eleve"}}, admin); w.Code != http.StatusBadRequest {
+		t.Fatalf("sans confirmation : %d", w.Code)
+	}
+	if actifs() != 2 {
+		t.Fatal("facteurs retirés sans confirmation")
+	}
+	w := requete(h, "POST", chemin, url.Values{"elevation": {"jeton-eleve"}, "confirm": {"1"}}, admin)
+	if w.Code != http.StatusOK {
+		t.Fatalf("réinitialisation : %d", w.Code)
+	}
+	if actifs() != 0 {
+		t.Fatal("facteurs non retirés")
+	}
+	if n := entier(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.2fa_reset' AND acteur = 'Bruno'`); n != 1 {
+		t.Fatalf("journal : %d", n)
 	}
 }

@@ -1,0 +1,23 @@
+{
+  "users.col.identifier": "Identifier",
+  "users.col.2fa": "2FA",
+  "users.language": "Language",
+  "users.2fa.totp": "TOTP ×{0}",
+  "users.2fa.passkey": "passkey ×{0}",
+  "users.2fa.to_enrol": "to enrol",
+  "users.2fa.invitation_pending": "invitation pending",
+  "users.2fa.invitation_expired": "invitation expired",
+  "users.2fa.reset": "Reset 2FA",
+  "users.2fa.reset.confirm": "Confirm reset",
+  "users.2fa.reset.done": "Two-factor authentication reset",
+  "users.2fa.reset.unconfirmed": "Reset not confirmed",
+  "users.invite.link": "Invitation link · {0}",
+  "users.invite.sent": "Invitation sent to {0}",
+  "users.invite.resend": "Resend invitation",
+  "users.invite.error.accepted": "Invitation already accepted",
+  "invite.title": "Invitation",
+  "invite.submit": "Activate account",
+  "invite.error.invalid": "Invalid or expired invitation link",
+  "journal.invitation_sent": "Sends an invitation",
+  "journal.invitation_accepted": "Accepts their invitation"
+}

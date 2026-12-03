@@ -563,7 +563,8 @@ func creerSite(t *testing.T, admin *navigateur, nom string) int64 {
 }
 
 // creerTechnicien crée un technicien limité aux sites donnés et rend son
-// navigateur connecté avec le mot de passe initial affiché à l'admin.
+// navigateur, entré par le lien d'invitation affiché à l'admin (pas de
+// SMTP), avec un TOTP inscrit.
 func creerTechnicien(t *testing.T, h *hub, admin *navigateur, nom string, sites ...int64) *navigateur {
 	t.Helper()
 	email := strings.ToLower(nom) + "@exemple.test"
@@ -572,7 +573,20 @@ func creerTechnicien(t *testing.T, h *hub, admin *navigateur, nom string, sites 
 		f.Add("sites", strconv.FormatInt(s, 10))
 	}
 	r := exiger(t, "création de "+nom, admin.post("/users", f), http.StatusOK)
-	return connecter(t, h, email, codeAffiche(t, r.Corps))
+	lien := codeAffiche(t, r.Corps)
+	i := strings.Index(lien, "/invite/")
+	if i < 0 {
+		t.Fatalf("lien d'invitation %q", lien)
+	}
+	n := nouveauNavigateur(t, h.URL)
+	exiger(t, "invitation de "+nom, n.get(lien[i:]), http.StatusOK)
+	mdp := "mot-de-passe-de-" + strings.ToLower(nom)
+	r = exiger(t, "acceptation de "+nom, n.post(lien[i:], url.Values{"mot_de_passe": {mdp}, "confirmation": {mdp}}), http.StatusSeeOther)
+	if r.Location != "/profile/security" {
+		t.Fatalf("acceptation de %s renvoie vers %q", nom, r.Location)
+	}
+	n.inscrireTOTP(email)
+	return n
 }
 
 // appairerBoitier demande un code d'appairage par la page d'ajout, lance

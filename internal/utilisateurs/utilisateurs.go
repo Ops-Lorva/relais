@@ -2,7 +2,6 @@ package utilisateurs
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -14,8 +13,10 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/techniciens"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -24,7 +25,8 @@ type Nouveau struct {
 	Nom, Email, Role string
 	TousSites        bool
 	Sites            []int64
-	MotDePasse       string // "" = généré
+	Langue           string // "" = fr
+	MotDePasse       string // "" = compte en attente d'invitation
 }
 
 // Erreurs de saisie : messageErreur en donne le texte affiché.
@@ -36,6 +38,7 @@ var (
 	errEmail        = errors.New("adresse e-mail invalide")
 	errRole         = errors.New("rôle invalide")
 	errCourt        = errors.New("mot de passe trop court")
+	errLangue       = errors.New("langue inconnue")
 )
 
 // messageErreur rend le texte affiché d'une erreur de saisie, dans la
@@ -56,6 +59,10 @@ func messageErreur(ctx context.Context, err error) string {
 		return i18n.TC(ctx, "users.error.role_invalid")
 	case errors.Is(err, errCourt):
 		return i18n.TC(ctx, "users.error.password_short", minMotDePasse)
+	case errors.Is(err, errLangue):
+		return i18n.TC(ctx, "profile.language.unknown")
+	case errors.Is(err, ErrDejaAcceptee):
+		return i18n.TC(ctx, "users.invite.error.accepted")
 	case errors.Is(err, ErrCleInvalide):
 		return i18n.TC(ctx, "profile.keys.invalid")
 	case errors.Is(err, ErrCleConnue):
@@ -64,15 +71,16 @@ func messageErreur(ctx context.Context, err error) string {
 	return err.Error()
 }
 
-const (
-	longueurMotDePasse = 16
-	minMotDePasse      = 12
-	alphabetMotDePasse = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
-)
+const minMotDePasse = 12
 
-// Creer crée un compte actif et rend son id et son mot de passe initial
-// (celui de n, ou un mot de passe généré de 16 caractères). parID est
-// l'admin qui crée le compte, 0 pour le système.
+// mdpInvitation est le hash d'un compte qui n'a pas encore accepté son
+// invitation : VerifierMotDePasse le refuse toujours.
+const mdpInvitation = "!"
+
+// Creer crée un compte actif et rend son id et le mot de passe de n. Sans
+// mot de passe, le compte ne peut pas se connecter avant d'avoir accepté
+// une invitation (voir Inviter). parID est l'admin qui crée le compte, 0
+// pour le système.
 func Creer(ctx context.Context, d *app.Deps, n Nouveau, parID int64) (id int64, motDePasse string, err error) {
 	n.Nom = strings.TrimSpace(n.Nom)
 	n.Email = strings.ToLower(strings.TrimSpace(n.Email))
@@ -83,16 +91,20 @@ func Creer(ctx context.Context, d *app.Deps, n Nouveau, parID int64) (id int64, 
 		return 0, "", errEmail
 	case n.Role != "admin" && n.Role != "technicien":
 		return 0, "", errRole
+	case n.Langue != "" && !slices.Contains(i18n.Langues, n.Langue):
+		return 0, "", errLangue
 	}
-	motDePasse = n.MotDePasse
-	if motDePasse == "" {
-		motDePasse = genererMotDePasse()
-	} else if len([]rune(motDePasse)) < minMotDePasse {
-		return 0, "", errCourt
+	if n.Langue == "" {
+		n.Langue = "fr"
 	}
-	hash, err := auth.HacherMotDePasse(motDePasse)
-	if err != nil {
-		return 0, "", err
+	motDePasse, hash := n.MotDePasse, mdpInvitation
+	if motDePasse != "" {
+		if len([]rune(motDePasse)) < minMotDePasse {
+			return 0, "", errCourt
+		}
+		if hash, err = auth.HacherMotDePasse(motDePasse); err != nil {
+			return 0, "", err
+		}
 	}
 
 	tx, err := d.DB.BeginTx(ctx, nil)
@@ -107,8 +119,8 @@ func Creer(ctx context.Context, d *app.Deps, n Nouveau, parID int64) (id int64, 
 	if pris {
 		return 0, "", ErrEmailPris
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO utilisateurs (email, nom, role, tous_sites, mdp_hash, actif, cree_le) VALUES (?, ?, ?, ?, ?, 1, ?)`,
-		n.Email, n.Nom, n.Role, n.TousSites, hash, time.Now().Unix())
+	res, err := tx.ExecContext(ctx, `INSERT INTO utilisateurs (email, nom, role, tous_sites, mdp_hash, langue, actif, cree_le) VALUES (?, ?, ?, ?, ?, ?, 1, ?)`,
+		n.Email, n.Nom, n.Role, n.TousSites, hash, n.Langue, time.Now().Unix())
 	if err != nil {
 		return 0, "", err
 	}
@@ -133,26 +145,6 @@ func Creer(ctx context.Context, d *app.Deps, n Nouveau, parID int64) (id int64, 
 	}
 	err = journal.Ecrire(ctx, d.DB, acteurID, acteur, nil, "journal.user_created", fmt.Sprintf("%s (%s) · %s", n.Nom, n.Role, n.Email))
 	return id, motDePasse, err
-}
-
-func genererMotDePasse() string {
-	b := make([]byte, longueurMotDePasse)
-	for i := range b {
-		b[i] = alphabetMotDePasse[randN(len(alphabetMotDePasse))]
-	}
-	return string(b)
-}
-
-// randN rend un entier uniforme dans [0, n), n ≤ 256.
-func randN(n int) int {
-	limite := 256 - 256%n
-	var b [1]byte
-	for {
-		rand.Read(b[:])
-		if int(b[0]) < limite {
-			return int(b[0]) % n
-		}
-	}
 }
 
 // ecrireSites fait des sites donnés les seuls droits en cours de
@@ -222,6 +214,9 @@ type ligne struct {
 	NbSites, NbCles   int
 	DerniereConnexion sql.NullInt64
 	DesactiveLe       sql.NullInt64
+	Identifiant       string // celui du boîtier
+	TOTP, Passkeys    int
+	Invitation        string // "" | "attente" | "expiree" : invitation non acceptée
 }
 
 // AucunSite dit si la colonne Sites vaut « — » : compte désactivé, ou
@@ -241,12 +236,14 @@ type caseSite struct {
 
 // saisie garde le formulaire de création pour le réafficher après une erreur.
 type saisie struct {
-	Nom, Email, Role string
-	TousSites        bool
-	Sites            []int64
+	Nom, Email, Role, Langue string
+	TousSites                bool
+	Sites                    []int64
 }
 
-type cree struct{ Nom, MotDePasse string }
+// cree est l'invitation qui vient de partir : par mail, ou par le lien à
+// copier, affiché cette seule fois.
+type cree struct{ Nom, Lien string }
 
 type acces struct {
 	Tous  bool
@@ -258,8 +255,14 @@ type vueUtilisateurs struct {
 	Modifier *ligne
 	Acces    acces // du panneau Modifier, ou du formulaire de création
 	Saisie   saisie
+	Langues  []choixLangue // du formulaire de création
 	Cree     *cree
 	Ko       bool
+}
+
+// nouvelleSaisie est le formulaire de création vide.
+func nouvelleSaisie(ctx context.Context) saisie {
+	return saisie{Role: "technicien", TousSites: true, Langue: i18n.LangueDe(ctx)}
 }
 
 func pageUtilisateurs(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -271,7 +274,7 @@ func pageUtilisateurs(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			return
 		}
 	}
-	rendreUtilisateurs(w, r, d, http.StatusOK, id, "", &vueUtilisateurs{Saisie: saisie{Role: "technicien", TousSites: true}})
+	rendreUtilisateurs(w, r, d, http.StatusOK, id, "", &vueUtilisateurs{Saisie: nouvelleSaisie(r.Context())})
 }
 
 // rendreUtilisateurs affiche la liste, avec le panneau Modifier du compte
@@ -305,6 +308,9 @@ func rendreUtilisateurs(w http.ResponseWriter, r *http.Request, d *app.Deps, cod
 		erreurInterne(w, r, err)
 		return
 	}
+	for _, l := range i18n.Langues {
+		v.Langues = append(v.Langues, choixLangue{Code: l, Nom: i18n.T(l, "profile.language.name"), Choisie: l == v.Saisie.Langue})
+	}
 	ui.Afficher(w, r, gabarits, "liste", ui.Page{Code: code, Titre: i18n.TC(ctx, "users.title"), Nav: "utilisateurs", Donnees: v, Message: message})
 }
 
@@ -312,22 +318,43 @@ func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT u.id, u.nom, u.email, u.role, u.tous_sites, u.actif,
 			(SELECT COUNT(*) FROM utilisateur_sites s WHERE s.utilisateur_id = u.id),
 			(SELECT COUNT(*) FROM cles_ssh c WHERE c.utilisateur_id = u.id AND c.retiree_le IS NULL),
-			u.derniere_connexion, u.desactive_le
+			u.derniere_connexion, u.desactive_le,
+			(SELECT COUNT(*) FROM totp t WHERE t.utilisateur_id = u.id AND t.confirme_le IS NOT NULL AND t.retire_le IS NULL),
+			(SELECT COUNT(*) FROM passkeys p WHERE p.utilisateur_id = u.id AND p.retiree_le IS NULL),
+			(SELECT MAX(i.expire_le) FROM invitations i WHERE i.utilisateur_id = u.id AND i.utilise_le IS NULL AND i.annulee_le IS NULL)
 		FROM utilisateurs u ORDER BY u.actif DESC, u.nom COLLATE NOCASE, u.id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var l []ligne
+	maintenant := time.Now().Unix()
 	for rows.Next() {
 		var x ligne
+		var invitation sql.NullInt64
 		if err := rows.Scan(&x.ID, &x.Nom, &x.Email, &x.Role, &x.TousSites, &x.Actif, &x.NbSites, &x.NbCles,
-			&x.DerniereConnexion, &x.DesactiveLe); err != nil {
+			&x.DerniereConnexion, &x.DesactiveLe, &x.TOTP, &x.Passkeys, &invitation); err != nil {
 			return nil, err
+		}
+		switch {
+		case invitation.Valid && invitation.Int64 > maintenant:
+			x.Invitation = "attente"
+		case invitation.Valid:
+			x.Invitation = "expiree"
 		}
 		l = append(l, x)
 	}
-	return l, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	// Identifiant attribue l'identifiant manquant : hors de la lecture.
+	for i := range l {
+		if l[i].Identifiant, err = techniciens.Identifiant(ctx, d, l[i].ID); err != nil {
+			return nil, err
+		}
+	}
+	return l, nil
 }
 
 func listerSites(ctx context.Context, d *app.Deps, coches []int64) ([]caseSite, error) {
@@ -373,13 +400,17 @@ func lireDroits(r *http.Request) (role string, tous bool, sites []int64, err err
 func creer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	u := app.UtilisateurDe(r.Context())
 	role, tous, sites, err := lireDroits(r)
-	s := saisie{Nom: r.PostForm.Get("nom"), Email: r.PostForm.Get("email"), Role: role, TousSites: tous, Sites: sites}
+	s := saisie{Nom: r.PostForm.Get("nom"), Email: r.PostForm.Get("email"), Role: role, Langue: r.PostForm.Get("langue"), TousSites: tous, Sites: sites}
 	if err == nil {
-		var mdp string
-		_, mdp, err = Creer(r.Context(), d, Nouveau{Nom: s.Nom, Email: s.Email, Role: role, TousSites: tous, Sites: sites}, u.ID)
+		var id int64
+		id, _, err = Creer(r.Context(), d, Nouveau{Nom: s.Nom, Email: s.Email, Role: role, TousSites: tous, Sites: sites, Langue: s.Langue}, u.ID)
 		if err == nil {
-			rendreUtilisateurs(w, r, d, http.StatusOK, 0, "", &vueUtilisateurs{
-				Cree: &cree{Nom: strings.TrimSpace(s.Nom), MotDePasse: mdp}, Saisie: saisie{Role: "technicien", TousSites: true}})
+			c, err := inviterCompte(r, d, id, u)
+			if err != nil {
+				erreurInterne(w, r, err)
+				return
+			}
+			rendreUtilisateurs(w, r, d, http.StatusOK, 0, messageInvitation(r.Context(), c), &vueUtilisateurs{Cree: c, Saisie: nouvelleSaisie(r.Context())})
 			return
 		}
 	}
@@ -397,7 +428,7 @@ func codeSaisie(err error) (int, bool) {
 	switch err {
 	case ErrEmailPris, ErrDernierAdmin:
 		return http.StatusConflict, true
-	case errNom, errEmail, errRole, errCourt, ErrSiteInconnu:
+	case errNom, errEmail, errRole, errCourt, errLangue, ErrSiteInconnu:
 		return http.StatusBadRequest, true
 	}
 	return 0, false
@@ -552,6 +583,9 @@ func changerEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, actif bool
 			if _, err = tx.ExecContext(ctx, `UPDATE utilisateurs SET actif = 0, desactive_le = ? WHERE id = ?`, maintenant, id); err == nil {
 				_, err = tx.ExecContext(ctx, `UPDATE sessions_web SET expire_le = ? WHERE utilisateur_id = ? AND expire_le > ?`, maintenant, id, maintenant)
 			}
+			if err == nil {
+				err = annulerInvitations(ctx, tx, id, maintenant)
+			}
 		}
 		if err != nil {
 			return err
@@ -578,6 +612,10 @@ func changerEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, actif bool
 		if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, action, nom); err != nil {
 			erreurInterne(w, r, err)
 			return
+		}
+		if !actif {
+			d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurDesactive, Quand: time.Now(), SujetID: &id, ActeurID: &u.ID,
+				Acteur: u.Nom, Detail: map[string]string{"nom": nom}})
 		}
 	}
 	rendreUtilisateurs(w, r, d, http.StatusOK, id, message, &vueUtilisateurs{})

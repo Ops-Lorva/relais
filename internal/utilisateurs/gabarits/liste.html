@@ -7,14 +7,15 @@
   <li><label class="field case"><input type="checkbox" name="sites" value="{{.ID}}"{{if .Coche}} checked{{end}}> {{.Nom}}</label></li>
 {{- end}}
 </ul>{{end}}{{end}}
+{{define "deuxfa"}}{{if eq .Invitation "attente"}}{{t "users.2fa.invitation_pending"}}{{else if eq .Invitation "expiree"}}{{t "users.2fa.invitation_expired"}}{{else if or .TOTP .Passkeys}}{{if .TOTP}}{{t "users.2fa.totp" .TOTP}}{{end}}{{if and .TOTP .Passkeys}} · {{end}}{{if .Passkeys}}{{t "users.2fa.passkey" .Passkeys}}{{end}}{{else}}{{t "users.2fa.to_enrol"}}{{end}}{{end}}
 {{define "contenu"}}{{$v := .Donnees}}
 <div class="hrow"><h3>{{t "users.title"}}</h3>{{if $v.Modifier}}<div class="right"><a class="btn pri" href="/users">{{t "users.new"}}</a></div>{{end}}</div>
 {{with .Message}}<span class="badge{{if $v.Ko}} ko{{end}}" style="align-self:flex-start">{{.}}</span>{{end}}
 <div class="cols"><div class="tw"><table class="t">
-  <thead><tr><th>{{t "users.col.name"}}</th><th>{{t "users.col.role"}}</th><th>{{t "users.col.sites"}}</th><th>{{t "users.col.keys"}}</th><th>{{t "users.col.last_login"}}</th><th></th></tr></thead>
+  <thead><tr><th>{{t "users.col.name"}}</th><th>{{t "users.col.identifier"}}</th><th>{{t "users.col.role"}}</th><th>{{t "users.col.sites"}}</th><th>{{t "users.col.keys"}}</th><th>{{t "users.col.2fa"}}</th><th>{{t "users.col.last_login"}}</th><th></th></tr></thead>
   <tbody>
 {{- range $v.Lignes}}
-    <tr><td>{{if .Actif}}<b>{{.Nom}}</b>{{else}}<span style="color:var(--muted)">{{.Nom}}</span>{{end}}</td><td>{{template "role" .Role}}</td><td>{{if .AucunSite}}—{{else if .TousLesSites}}{{t "users.sites.all"}}{{else}}{{tn "users.sites.count" .NbSites}}{{end}}</td><td>{{.NbCles}}</td>
+    <tr><td>{{if .Actif}}<b>{{.Nom}}</b>{{else}}<span style="color:var(--muted)">{{.Nom}}</span>{{end}}</td><td>{{.Identifiant}}</td><td>{{template "role" .Role}}</td><td>{{if .AucunSite}}—{{else if .TousLesSites}}{{t "users.sites.all"}}{{else}}{{tn "users.sites.count" .NbSites}}{{end}}</td><td>{{.NbCles}}</td><td>{{template "deuxfa" .}}</td>
       <td>{{if .Actif}}{{depuis .DerniereConnexion}}{{else}}{{t "users.disabled_on" (date .DesactiveLe)}}{{end}}</td>
       <td>{{if .Actif}}<a class="btn" href="/users?edit={{.ID}}">{{t "users.edit"}}</a>{{else}}<form method="post" action="/users/{{.ID}}/enable"><button class="btn" type="submit">{{t "users.enable"}}</button></form>{{end}}</td></tr>
 {{- end}}
@@ -28,18 +29,23 @@
       {{template "acces" $v.Acces}}
       <div class="row"><button class="btn pri" type="submit">{{t "users.save"}}</button>{{if .Actif}}<button class="btn" type="submit" formaction="/users/{{.ID}}/disable">{{t "users.disable_account"}}</button>{{else}}<button class="btn" type="submit" formaction="/users/{{.ID}}/enable">{{t "users.enable_account"}}</button>{{end}}</div>
     </form>
+    {{if or .Invitation .TOTP .Passkeys}}<div class="row">
+      {{- if .Invitation}}<form method="post" action="/users/{{.ID}}/invite"><button class="btn" type="submit">{{t "users.invite.resend"}}</button></form>{{end}}
+      {{- if or .TOTP .Passkeys}}<details style="display:inline-block"><summary class="btn warnb" style="list-style:none">{{t "users.2fa.reset"}}</summary><form method="post" action="/users/{{.ID}}/reset-2fa" data-elevation><input type="hidden" name="confirm" value="1"><button class="btn warnb" type="submit">{{t "users.2fa.reset.confirm"}}</button></form></details>{{end}}
+    </div>{{end}}
   </div>
 {{- end}}{{else}}
   <div class="stack">
-{{- with $v.Cree}}
-    <div class="card stack"><h4>{{t "users.initial_password" .Nom}}</h4><div class="code">{{.MotDePasse}}</div></div>
-{{- end}}
+{{- with $v.Cree}}{{if .Lien}}
+    <div class="card stack"><h4>{{t "users.invite.link" .Nom}}</h4><div class="code">{{.Lien}}</div></div>
+{{- end}}{{end}}
     <div class="card"><h4>{{t "users.new"}}</h4>
       <form class="stack" method="post" action="/users">
         <div class="form" style="grid-template-columns:1fr">
           <label>{{t "users.col.name"}}<input name="nom" value="{{$v.Saisie.Nom}}" required></label>
           <label>{{t "users.email"}}<input type="email" name="email" value="{{$v.Saisie.Email}}" required></label>
           <label>{{t "users.col.role"}}<select name="role"><option value="technicien"{{if ne $v.Saisie.Role "admin"}} selected{{end}}>{{t "users.role.technician"}}</option><option value="admin"{{if eq $v.Saisie.Role "admin"}} selected{{end}}>{{t "users.role.admin"}}</option></select></label>
+          <label>{{t "users.language"}}<select name="langue">{{range $v.Langues}}<option value="{{.Code}}"{{if .Choisie}} selected{{end}}>{{.Nom}}</option>{{end}}</select></label>
         </div>
         {{template "acces" $v.Acces}}
         <div class="row"><button class="btn pri" type="submit">{{t "users.create"}}</button></div>

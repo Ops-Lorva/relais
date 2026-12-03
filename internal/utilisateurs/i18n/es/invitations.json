@@ -1,0 +1,23 @@
+{
+  "users.col.identifier": "Identificador",
+  "users.col.2fa": "2FA",
+  "users.language": "Idioma",
+  "users.2fa.totp": "TOTP ×{0}",
+  "users.2fa.passkey": "passkey ×{0}",
+  "users.2fa.to_enrol": "por registrar",
+  "users.2fa.invitation_pending": "invitación pendiente",
+  "users.2fa.invitation_expired": "invitación caducada",
+  "users.2fa.reset": "Restablecer la 2FA",
+  "users.2fa.reset.confirm": "Confirmar el restablecimiento",
+  "users.2fa.reset.done": "Autenticación de dos factores restablecida",
+  "users.2fa.reset.unconfirmed": "Restablecimiento no confirmado",
+  "users.invite.link": "Enlace de invitación · {0}",
+  "users.invite.sent": "Invitación enviada a {0}",
+  "users.invite.resend": "Reenviar la invitación",
+  "users.invite.error.accepted": "Invitación ya aceptada",
+  "invite.title": "Invitación",
+  "invite.submit": "Activar la cuenta",
+  "invite.error.invalid": "Enlace de invitación no válido o caducado",
+  "journal.invitation_sent": "Envía una invitación",
+  "journal.invitation_accepted": "Acepta su invitación"
+}
