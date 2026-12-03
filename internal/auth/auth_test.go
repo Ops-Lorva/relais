@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -308,5 +309,36 @@ func TestConnexionAnglaisParDefaut(t *testing.T) {
 	}
 	if b := requete(h, "GET", "/login", nil).Body.String(); !strings.Contains(b, "Se connecter") {
 		t.Errorf("connexion hors du français :\n%s", b)
+	}
+}
+
+// Un compte invité (mot de passe « ! », invitation en attente) coûte un
+// calcul argon2 comme les autres : le temps de /login ne révèle pas
+// l'invitation.
+func TestInvitationEnAttenteIndiscernable(t *testing.T) {
+	d, h := hub(t)
+	hashLeurre() // calculé hors du comptage
+	if _, err := d.DB.Exec(`INSERT INTO utilisateurs (email, nom, role, mdp_hash, actif, cree_le) VALUES ('invite@example.test', 'invite', 'technicien', '!', 1, ?)`, time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	creerUtilisateur(t, d, "lea@example.test", "un mot de passe long", "technicien", true)
+
+	var appels atomic.Int64
+	avant := calculArgon
+	calculArgon = func(mdp, sel []byte, temps, memoire uint32, par uint8, n uint32) []byte {
+		appels.Add(1)
+		return avant(mdp, sel, temps, memoire, par, n)
+	}
+	t.Cleanup(func() { calculArgon = avant })
+
+	for _, email := range []string{"invite@example.test", "lea@example.test", "personne@example.test"} {
+		appels.Store(0)
+		w := requete(h, "POST", "/login", url.Values{"email": {email}, "mot_de_passe": {"un mot de passe faux"}})
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Identifiants refusés") {
+			t.Fatalf("%s : %d", email, w.Code)
+		}
+		if n := appels.Load(); n != 1 {
+			t.Errorf("%s : %d calculs argon2, 1 attendu", email, n)
+		}
 	}
 }

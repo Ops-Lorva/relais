@@ -103,7 +103,8 @@ func VerifierMotDePasse(hash, mdp string) bool {
 	return subtle.ConstantTimeCompare(cle, attendu) == 1
 }
 
-// hashLeurre sert à vérifier un mot de passe quand l'e-mail est inconnu,
+// hashLeurre sert à vérifier un mot de passe quand l'e-mail est inconnu
+// ou que le compte n'a pas encore de mot de passe (invitation en attente),
 // pour que la réponse prenne le même temps.
 var hashLeurre = sync.OnceValue(func() string {
 	h, _ := HacherMotDePasse("relais-leurre")
@@ -153,7 +154,9 @@ func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool
 	var hash string
 	var actif bool
 	err := d.DB.QueryRowContext(ctx, `SELECT id, mdp_hash, actif FROM utilisateurs WHERE email = ?`, email).Scan(&id, &hash, &actif)
-	if err != nil {
+	// E-mail inconnu ou invitation en attente (mdp_hash « ! ») : même
+	// calcul argon2 qu'un vrai compte, pour que le temps ne dise rien.
+	if err != nil || !strings.HasPrefix(hash, "$argon2id$") {
 		hash, actif = hashLeurre(), false
 	}
 	if !VerifierMotDePasse(hash, mdp) || !actif {
