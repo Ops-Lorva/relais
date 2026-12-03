@@ -810,6 +810,49 @@ func TestRevocationNonProvisionne(t *testing.T) {
 	}
 }
 
+// TestRevocationSignalee : un dépôt HTTP refusé par « revoque » le
+// signale ; la connexion ouverte est coupée et le boîtier repasse en non
+// provisionné, comme sur un refus du WebSocket.
+func TestRevocationSignalee(t *testing.T) {
+	dir := etatRevocable(t)
+	h := nouveauHub(t, "j")
+	c := nouveauClient(h, "j")
+	c.CheminEtat = filepath.Join(dir, "agent.json")
+	c.Log = log.New(io.Discard, "", 0)
+	ctx, annuler := context.WithTimeout(context.Background(), echeance(t))
+	defer annuler()
+	fini := make(chan error, 1)
+	go func() { fini <- c.Executer(ctx) }()
+	limite := time.Now().Add(echeance(t))
+	for !c.EnLigne() {
+		if time.Now().After(limite) {
+			t.Fatal("jamais connecté")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	c.SignalerRevocation()
+	c.SignalerRevocation() // deux dépôts refusés à la fois
+	if err := <-fini; !errors.Is(err, agentclient.ErrRevoque) {
+		t.Fatalf("Executer : %v", err)
+	}
+	if _, ok, err := agentclient.LireEtat(c.CheminEtat); ok || err != nil {
+		t.Fatalf("toujours provisionné (%v)", err)
+	}
+}
+
+func TestEstRevoque(t *testing.T) {
+	for corps, attendu := range map[string]bool{`{"erreur":"revoque"}`: true, `{"erreur":"jeton"}`: false, "jeton refusé": false} {
+		res := &http.Response{StatusCode: http.StatusUnauthorized, Body: io.NopCloser(strings.NewReader(corps))}
+		if agentclient.EstRevoque(res) != attendu {
+			t.Errorf("%s : %v", corps, !attendu)
+		}
+	}
+	res := &http.Response{StatusCode: http.StatusForbidden, Body: io.NopCloser(strings.NewReader(`{"erreur":"revoque"}`))}
+	if agentclient.EstRevoque(res) {
+		t.Error("403 pris pour une révocation")
+	}
+}
+
 // Un 401 sans « revoque » (jeton inconnu, règle de source du tunnel) ne
 // déprovisionne pas le boîtier : l'agent réessaie.
 func TestJetonRefuseSansRevocation(t *testing.T) {

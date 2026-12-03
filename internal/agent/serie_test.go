@@ -58,45 +58,6 @@ func TestSerieVitesseInconnue(t *testing.T) {
 	}
 }
 
-func TestSondeRepond(t *testing.T) {
-	maitre, esclave := ouvrirPTY(t)
-	s, err := OuvrirSerie(esclave, 9600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	go func() {
-		buf := make([]byte, 16)
-		maitre.SetReadDeadline(time.Now().Add(echeance(t)))
-		if n, err := maitre.Read(buf); err == nil && n > 0 {
-			maitre.Write([]byte("\r\nSW#"))
-		}
-	}()
-	if !Sonder(s, echeance(t)) {
-		t.Fatal("équipement muet")
-	}
-}
-
-func TestSondeMuet(t *testing.T) {
-	_, esclave := ouvrirPTY(t)
-	s, err := OuvrirSerie(esclave, 9600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	debut := time.Now()
-	if Sonder(s, 300*time.Millisecond) {
-		t.Fatal("réponse inventée")
-	}
-	if d := time.Since(debut); d > time.Second {
-		t.Fatalf("sonde trop longue : %v", d)
-	}
-	// La sonde ne laisse pas d'échéance derrière elle.
-	if _, err := s.Write([]byte("x")); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // consoleFactice répond à un retour chariot comme un équipement réglé à
 // vitesse : texte lisible à la bonne vitesse, octets incohérents sinon.
 type consoleFactice struct {

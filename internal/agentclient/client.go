@@ -55,6 +55,9 @@ type Client struct {
 	CheminEtat string
 
 	courante atomic.Pointer[session]
+	// revocation est fermé par SignalerRevocation.
+	revocationCree, revocationFermee sync.Once
+	revocation                       chan struct{}
 }
 
 // ErrReconnecter, rendue par un gestionnaire, demande une reconnexion
@@ -67,6 +70,19 @@ var ErrHorsLigne = errors.New("agentclient: hub non connecté")
 // ErrRevoque : le hub a révoqué ce boîtier ; Executer la rend pour que
 // l'agent repasse en « non provisionné ».
 var ErrRevoque = errors.New("agentclient: boîtier révoqué")
+
+// SignalerRevocation : une requête HTTP au hub (dépôt de session,
+// fichier) a reçu le refus « revoque » (EstRevoque). Executer coupe la
+// connexion ouverte, renomme l'état local et rend ErrRevoque.
+func (c *Client) SignalerRevocation() {
+	r := c.canalRevocation()
+	c.revocationFermee.Do(func() { close(r) })
+}
+
+func (c *Client) canalRevocation() chan struct{} {
+	c.revocationCree.Do(func() { c.revocation = make(chan struct{}) })
+	return c.revocation
+}
 
 // EnLigne dit si une connexion au hub est ouverte.
 func (c *Client) EnLigne() bool { return c.courante.Load() != nil }
@@ -101,18 +117,19 @@ var errJetonRefuse = errors.New("jeton refusé, réappairage nécessaire")
 // renomme l'état local (Revoquer) et rend ErrRevoque.
 func (c *Client) Executer(ctx context.Context) error {
 	repli := repliMin
+	revocation := c.canalRevocation()
 	for {
+		select {
+		case <-revocation:
+			return c.revoquer()
+		default:
+		}
 		connecte, err := c.essayer(ctx)
 		if ctx.Err() != nil {
 			return nil
 		}
 		if errors.Is(err, ErrRevoque) {
-			if c.CheminEtat != "" {
-				if errR := Revoquer(c.CheminEtat, time.Now()); errR != nil {
-					return errors.Join(ErrRevoque, errR)
-				}
-			}
-			return ErrRevoque
+			return c.revoquer()
 		}
 		if connecte {
 			repli = repliMin
@@ -128,12 +145,23 @@ func (c *Client) Executer(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-revocation:
 		case <-time.After(repli):
 		}
 		if !connecte {
 			repli = min(repli*2, repliMax)
 		}
 	}
+}
+
+// revoquer renomme l'état local (Revoquer) et rend ErrRevoque.
+func (c *Client) revoquer() error {
+	if c.CheminEtat != "" {
+		if err := Revoquer(c.CheminEtat, time.Now()); err != nil {
+			return errors.Join(ErrRevoque, err)
+		}
+	}
+	return ErrRevoque
 }
 
 func (c *Client) logf(format string, args ...any) {
@@ -184,7 +212,7 @@ func (c *Client) ouvrir(ctx context.Context, url string, delai time.Duration) (*
 	})
 	if err != nil {
 		if res != nil && res.StatusCode == http.StatusUnauthorized {
-			if revoque(res) {
+			if EstRevoque(res) {
 				return nil, ErrRevoque
 			}
 			return nil, errJetonRefuse
@@ -194,18 +222,19 @@ func (c *Client) ouvrir(ctx context.Context, url string, delai time.Duration) (*
 	return ws, nil
 }
 
-// revoque dit si le refus res est celui d'un boîtier révoqué : 401 avec
-// {"erreur":"revoque"}. Un autre 401 (jeton inconnu, règle de source du
-// tunnel) ne déprovisionne pas le boîtier.
-func revoque(res *http.Response) bool {
-	if res.Body == nil {
+// EstRevoque dit si la réponse res est le refus fait à un boîtier
+// révoqué : 401 avec {"erreur":"revoque"}. Un autre 401 (jeton inconnu,
+// règle de source du tunnel) ne déprovisionne pas le boîtier. Lit le
+// corps.
+func EstRevoque(res *http.Response) bool {
+	if res.StatusCode != http.StatusUnauthorized || res.Body == nil {
 		return false
 	}
 	var e struct {
 		Erreur string `json:"erreur"`
 	}
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 1024))
-	return json.Unmarshal(b, &e) == nil && e.Erreur == "revoque"
+	return json.Unmarshal(b, &e) == nil && e.Erreur == agentproto.ErreurRevoque
 }
 
 // repond dit si url répond à une requête HTTP, quelle que soit la réponse.
@@ -267,11 +296,15 @@ func (c *Client) session(ctx context.Context, ws *websocket.Conn, preferees []st
 		defer t.Stop()
 		retour = t.C
 	}
+	revocation := c.canalRevocation()
 	for {
 		select {
 		case <-ctx.Done():
 			ws.Close(websocket.StatusGoingAway, "arrêt de l'agent")
 			return nil
+		case <-revocation:
+			ws.CloseNow()
+			return ErrRevoque
 		case err := <-finLecture:
 			return err
 		case <-retour:

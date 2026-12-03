@@ -215,7 +215,6 @@ func (b *boitier) connecter(ctx context.Context, e agentclient.EtatLocal) error 
 	go f.Surveiller(ctx, b.changements)
 	go tun.Surveiller(ctx, b.changements)
 	connecte := make(chan struct{}, 1)
-	go enregistrements.Surveiller(ctx, connecte)
 
 	c := &agentclient.Client{
 		URLAgent:    e.URLAgent,
@@ -245,6 +244,12 @@ func (b *boitier) connecter(ctx context.Context, e agentclient.EtatLocal) error 
 		agentproto.TProfilConfirmer: b.profils.Gerer,
 		agentproto.TClesSSH:         func(m agentproto.Message) error { return b.cles.Gerer(m, c.Envoyer) },
 	}
+
+	// Un dépôt refusé à un boîtier révoqué le déprovisionne, comme le
+	// WebSocket.
+	fichiers.SurRevoque = c.SignalerRevocation
+	enregistrements.SurRevoque = c.SignalerRevocation
+	go enregistrements.Surveiller(ctx, connecte)
 
 	b.mu.Lock()
 	b.fournisseur, b.client, b.tunnel, b.etat = f, c, tun, e

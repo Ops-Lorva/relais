@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
@@ -177,5 +179,29 @@ func TestSessionInterrompueEnvoyee(t *testing.T) {
 	}
 	if len(hub.recus) != 1 || hub.recus[0].Fin < hub.recus[0].Debut {
 		t.Fatalf("reçu : %+v", hub.recus)
+	}
+}
+
+// TestDepotRevoque : un 401 « revoque » au dépôt d'une session est signalé
+// (SurRevoque) et rendu comme agentclient.ErrRevoque ; la session reste.
+func TestDepotRevoque(t *testing.T) {
+	dossier := t.TempDir()
+	deposerSession(t, dossier, "20261203T100000Z-console1", agentproto.SessionLocale{Port: "console1", Debut: 1796227200, Fin: 1796227800})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { agentproto.RefuserRevoque(w) }))
+	defer srv.Close()
+	e, err := OuvrirEnregistrements(dossier, srv.Client(), func() string { return srv.URL + "/agent/v1" }, "jeton-agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	signale := 0
+	e.SurRevoque = func() { signale++ }
+	if err := e.Deposer(context.Background()); !errors.Is(err, agentclient.ErrRevoque) {
+		t.Fatalf("%v", err)
+	}
+	if signale != 1 {
+		t.Fatalf("révocation signalée %d fois", signale)
+	}
+	if _, err := os.Stat(filepath.Join(dossier, DossierSessions, "20261203T100000Z-console1.cast")); err != nil {
+		t.Fatal(err)
 	}
 }

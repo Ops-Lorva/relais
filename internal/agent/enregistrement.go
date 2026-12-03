@@ -212,6 +212,9 @@ type Enregistrements struct {
 	h       *http.Client
 	urlBase func() string
 	jeton   string
+	// SurRevoque est appelé quand le hub refuse un dépôt à un boîtier
+	// révoqué (agentclient.EstRevoque) ; posé avant Surveiller.
+	SurRevoque func()
 }
 
 // OuvrirEnregistrements rend le dépôt des sessions de dossier/sessions ;
@@ -320,6 +323,13 @@ func (e *Enregistrements) deposer(ctx context.Context, base string) error {
 	res, err := e.h.Do(req)
 	if err != nil {
 		return err
+	}
+	if agentclient.EstRevoque(res) {
+		res.Body.Close()
+		if e.SurRevoque != nil {
+			e.SurRevoque()
+		}
+		return agentclient.ErrRevoque
 	}
 	io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
 	res.Body.Close()

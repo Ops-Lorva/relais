@@ -63,6 +63,9 @@ type Fichiers struct {
 	jeton   string
 	// placeLibre rend la place libre sous un dossier ; remplacé en test.
 	placeLibre func(string) (uint64, error)
+	// SurRevoque est appelé quand le hub refuse un téléchargement à un
+	// boîtier révoqué (agentclient.EstRevoque) ; posé avant tout Gerer.
+	SurRevoque func()
 
 	telechargement sync.Mutex // un téléchargement à la fois
 
@@ -229,6 +232,12 @@ func (f *Fichiers) telecharger(ctx context.Context, m agentproto.FichierPreparer
 		return false, fmt.Errorf("%w : %v", ErrTelechargement, err)
 	}
 	defer res.Body.Close()
+	if agentclient.EstRevoque(res) {
+		if f.SurRevoque != nil {
+			f.SurRevoque()
+		}
+		return false, agentclient.ErrRevoque
+	}
 	switch {
 	case res.StatusCode == http.StatusPartialContent && deja > 0:
 	case res.StatusCode == http.StatusOK:

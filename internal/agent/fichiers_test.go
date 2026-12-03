@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
@@ -297,5 +298,25 @@ func TestGererFichierPreparer(t *testing.T) {
 
 	if err := f.Gerer(context.Background(), agentproto.Message{Type: agentproto.TFichierPreparer}, envoyer, change); err == nil {
 		t.Fatal("message sans données accepté")
+	}
+}
+
+// TestPreparerRevoque : un 401 « revoque » au téléchargement est signalé
+// (SurRevoque) et rendu comme agentclient.ErrRevoque.
+func TestPreparerRevoque(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { agentproto.RefuserRevoque(w) }))
+	defer srv.Close()
+	f, err := OuvrirFichiers(t.TempDir(), srv.Client(), func() string { return srv.URL + "/agent/v1" }, "jeton-04")
+	if err != nil {
+		t.Fatal(err)
+	}
+	signale := 0
+	f.SurRevoque = func() { signale++ }
+	contenu := contenuTest(1000)
+	if err := f.Preparer(context.Background(), preparation(contenu, time.Now().Add(time.Hour))); !errors.Is(err, agentclient.ErrRevoque) {
+		t.Fatalf("%v", err)
+	}
+	if signale != 1 {
+		t.Fatalf("révocation signalée %d fois", signale)
 	}
 }
