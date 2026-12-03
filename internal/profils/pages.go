@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -453,9 +454,43 @@ func propositions(ctx context.Context, d *app.Deps, e *editeur, lignes []Ligne) 
 	return rows.Err()
 }
 
-// interfacesConnues rend eth0 et les interfaces des profils donnés.
-func interfacesConnues(lignes []Ligne) []string {
-	ifaces := []string{"eth0"}
+// interfacesConnues rend les interfaces ethernet remontées par les
+// boîtiers de c (le boîtier, ou les boîtiers du site), eth0 si aucun n'en
+// remonte, puis les interfaces des profils donnés.
+func interfacesConnues(ctx context.Context, d *app.Deps, c Cible, lignes []Ligne) ([]string, error) {
+	requete, id := `SELECT IFNULL(reseau_json, '') FROM boitiers WHERE site_id = ? AND revoque_le IS NULL`, c.SiteID
+	if c.BoitierID != nil {
+		requete, id = `SELECT IFNULL(reseau_json, '') FROM boitiers WHERE id = ?`, c.BoitierID
+	}
+	var ifaces []string
+	if id != nil {
+		rows, err := d.DB.QueryContext(ctx, requete, *id)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var brut string
+			if err := rows.Scan(&brut); err != nil {
+				return nil, err
+			}
+			var r agentproto.Reseau
+			if brut == "" || json.Unmarshal([]byte(brut), &r) != nil {
+				continue
+			}
+			for _, i := range r.Interfaces {
+				if i.Type == "ethernet" && !slices.Contains(ifaces, i.Nom) {
+					ifaces = append(ifaces, i.Nom)
+				}
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	if len(ifaces) == 0 {
+		ifaces = []string{"eth0"} // boîtier d'un agent antérieur, ou site sans boîtier
+	}
 	for _, l := range lignes {
 		for _, i := range l.Profil.Interfaces {
 			if !slices.Contains(ifaces, i.Nom) {
@@ -463,7 +498,7 @@ func interfacesConnues(lignes []Ligne) []string {
 			}
 		}
 	}
-	return ifaces
+	return ifaces, nil
 }
 
 func pageEditeurBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -492,7 +527,12 @@ func pageEditeurBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			ancien = pid // un modèle modifié ici devient un profil du boîtier
 		}
 	}
-	e := nouvelEditeur(p, interfacesConnues(ls))
+	ifaces, err := interfacesConnues(ctx, d, Cible{BoitierID: &b.ID}, ls)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	e := nouvelEditeur(p, ifaces)
 	e.Ancien = ancien
 	e.Titre = b.Nom
 	e.Action = "/devices/" + strconv.FormatInt(b.ID, 10) + "/profiles"
@@ -523,7 +563,12 @@ func pageEditeurSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 		p, ancien = ls[i].Profil, pid
 	}
-	e := nouvelEditeur(p, interfacesConnues(ls))
+	ifaces, err := interfacesConnues(ctx, d, Cible{SiteID: &site}, ls)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	e := nouvelEditeur(p, ifaces)
 	e.Ancien = ancien
 	e.Titre = nom
 	e.Action = "/sites/" + strconv.FormatInt(site, 10) + "/profiles"
@@ -590,7 +635,12 @@ func enregistrerFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, 
 		erreurInterne(w, r, err)
 		return
 	}
-	e := nouvelEditeur(p, interfacesConnues(ls))
+	ifaces, err := interfacesConnues(r.Context(), d, c, ls)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	e := nouvelEditeur(p, ifaces)
 	e.Ancien, e.Titre, e.Action, e.Retour = ancien, titre, action, retour
 	afficherEditeur(w, r, d, e, ls, http.StatusBadRequest, message)
 }

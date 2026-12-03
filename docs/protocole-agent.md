@@ -188,6 +188,7 @@ Champs ajoutés au jalon 3, tous facultatifs : un hub du jalon 2 les ignore, un 
 
 - `ports[].vitesse_auto` : `true` si `vitesse` a été détectée sur la console plutôt qu'imposée ; absent sinon.
 - `reseau.voisins` : tous les voisins CDP/LLDP vus sur eth0. `reseau.voisin` reste rempli avec le premier. Un voisin peut porter `adresse` (adresse de gestion annoncée), `modele`, `capacites` (`"bridge,router"`) et `vu` (heure de la dernière annonce).
+- `reseau.interfaces` (`InterfaceReseau`) : interfaces du boîtier hors boucle locale, `[{ "nom": "eth0", "type": "ethernet", "etat": "up", "adresses": ["192.0.2.3/24"] }]`. `type` vaut `ethernet`, `wifi`, `vlan`, `wireguard`, `bridge` ou `autre` ; `etat` vaut `up` (active, lien présent) ou `down`. L'éditeur de profils du hub propose les interfaces `ethernet`.
 - `profil` (`ProfilEtat`, § 9) : profil réseau actif ou en essai.
 - `wifi` (`EtatWifi`) : `{ "ssid": "Relais-07", "source": "hub", "clients": 2, "actif": true }`. `source` vaut `local` avant le rattachement (Wi‑Fi d'`install.sh`), `hub` ensuite.
 - `reglages` (`EtatReglages`) : `{ "version": 7, "applique": true, "erreur": "" }`. Dit si les réglages de cette version sont appliqués au système (pare-feu, SSH, fuseau, NTP, Wi‑Fi). `reglages.ok` ne fait qu'accuser leur réception.

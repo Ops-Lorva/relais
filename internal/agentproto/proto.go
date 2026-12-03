@@ -192,6 +192,17 @@ type Reseau struct {
 	// Voisin est le premier de Voisins, gardé pour un hub du jalon 2.
 	Voisin  *Voisin  `json:"voisin"`
 	Voisins []Voisin `json:"voisins,omitempty"`
+	// Interfaces liste les interfaces du boîtier hors boucle locale ;
+	// absent d'un agent antérieur.
+	Interfaces []InterfaceReseau `json:"interfaces,omitempty"`
+}
+
+// InterfaceReseau est une interface réseau du boîtier.
+type InterfaceReseau struct {
+	Nom      string   `json:"nom"`
+	Type     string   `json:"type"` // "ethernet" | "wifi" | "vlan" | "wireguard" | "bridge" | "autre"
+	Etat     string   `json:"etat"` // "up" (active, lien présent) | "down"
+	Adresses []string `json:"adresses,omitempty"`
 }
 
 // Voisin est l'équipement vu en CDP ou LLDP sur le port réseau du boîtier.

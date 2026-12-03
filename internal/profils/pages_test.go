@@ -170,3 +170,36 @@ func TestEtatRetourAffiche(t *testing.T) {
 		t.Errorf("état %+v", e)
 	}
 }
+
+// TestEditeurInterfacesDuBoitier : l'éditeur propose les interfaces
+// ethernet remontées par le boîtier (etat.reseau.interfaces), celles des
+// boîtiers du site pour un modèle ; eth0 sans remontée.
+func TestEditeurInterfacesDuBoitier(t *testing.T) {
+	d, mux, nord, _, boitier, ada, nina := bancPages(t)
+	chemin := "/devices/" + strconv.FormatInt(boitier, 10) + "/profiles/new"
+	reseau := `{"interfaces":[{"nom":"enp1s0","type":"ethernet","etat":"up"},{"nom":"enp2s0","type":"ethernet","etat":"down"},` +
+		`{"nom":"wlan0","type":"wifi","etat":"up"},{"nom":"relais0","type":"wireguard","etat":"up"},{"nom":"enp1s0.20","type":"vlan","etat":"up"}]}`
+	if _, err := d.DB.Exec(`UPDATE boitiers SET reseau_json = ? WHERE id = ?`, reseau, boitier); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		u      *app.Utilisateur
+		chemin string
+	}{{nina, chemin}, {ada, "/sites/" + strconv.FormatInt(nord, 10) + "/profiles/new"}} {
+		b := requete(mux, c.u, "GET", c.chemin, nil).Body.String()
+		for _, veut := range []string{`value="enp1s0"`, `value="enp2s0"`} {
+			if !strings.Contains(b, veut) {
+				t.Errorf("%s : %s absent", c.chemin, veut)
+			}
+		}
+		for _, exclu := range []string{`value="wlan0"`, `value="relais0"`, `value="enp1s0.20"`} {
+			if strings.Contains(b, exclu) {
+				t.Errorf("%s : %s proposé", c.chemin, exclu)
+			}
+		}
+	}
+	// Le modèle du site garde ses interfaces (eth0), même absentes du boîtier.
+	if b := requete(mux, ada, "GET", "/sites/"+strconv.FormatInt(nord, 10)+"/profiles/new", nil).Body.String(); !strings.Contains(b, `value="eth0"`) {
+		t.Error("interface d'un modèle existant non proposée")
+	}
+}

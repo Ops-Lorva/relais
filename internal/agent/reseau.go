@@ -90,13 +90,18 @@ func ProfilNmcli() (string, error) {
 }
 
 // LireReseau décrit le réseau du boîtier : adresses IPv4 des interfaces
-// actives hors boucle locale, passerelle par défaut lue dans
-// proc/net/route, profil NetworkManager actif, voisins CDP et LLDP.
+// actives hors boucle locale, interfaces (type lu sous sys/class/net),
+// passerelle par défaut lue dans proc/net/route, profil NetworkManager
+// actif, voisins CDP et LLDP.
 func LireReseau(racine string, ifaces func() ([]Interface, error), nmcli func() (string, error)) agentproto.Reseau {
 	r := agentproto.Reseau{Adresses: []string{}}
 	if lst, err := ifaces(); err == nil {
 		for _, i := range lst {
-			if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
+			if i.Flags&net.FlagLoopback != 0 {
+				continue
+			}
+			r.Interfaces = append(r.Interfaces, interfaceReseau(racine, i))
+			if i.Flags&net.FlagUp == 0 {
 				continue
 			}
 			for _, a := range i.Adresses {
@@ -119,6 +124,45 @@ func LireReseau(racine string, ifaces func() ([]Interface, error), nmcli func() 
 		r.Voisin = &v[0]
 	}
 	return r
+}
+
+// interfaceReseau décrit i : type d'après sys/class/net/<nom> (DEVTYPE de
+// uevent, sinon type ARP 1 : ethernet), « up » si active avec un lien.
+func interfaceReseau(racine string, i Interface) agentproto.InterfaceReseau {
+	ir := agentproto.InterfaceReseau{Nom: i.Nom, Type: "autre", Etat: "down"}
+	if i.Flags&net.FlagUp != 0 && i.Flags&net.FlagRunning != 0 {
+		ir.Etat = "up"
+	}
+	dossier := filepath.Join(racine, "sys/class/net", i.Nom)
+	devtype := ""
+	if b, err := os.ReadFile(filepath.Join(dossier, "uevent")); err == nil {
+		for _, l := range strings.Split(string(b), "\n") {
+			if v, ok := strings.CutPrefix(l, "DEVTYPE="); ok {
+				devtype = strings.TrimSpace(v)
+			}
+		}
+	}
+	switch devtype {
+	case "wlan":
+		ir.Type = "wifi"
+	case "vlan", "wireguard", "bridge":
+		ir.Type = devtype
+	case "":
+		if b, err := os.ReadFile(filepath.Join(dossier, "type")); err == nil && strings.TrimSpace(string(b)) == "1" {
+			ir.Type = "ethernet"
+		}
+	}
+	for _, a := range i.Adresses {
+		if ipn, ok := a.(*net.IPNet); ok {
+			taille, _ := ipn.Mask.Size()
+			ip := ipn.IP.String()
+			if v4 := ipn.IP.To4(); v4 != nil {
+				ip = v4.String()
+			}
+			ir.Adresses = append(ir.Adresses, ip+"/"+strconv.Itoa(taille))
+		}
+	}
+	return ir
 }
 
 // passerelle rend la passerelle de la route par défaut de plus petite métrique.

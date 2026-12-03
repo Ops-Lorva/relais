@@ -81,3 +81,61 @@ func TestLireReseauVoisins(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+// TestLireReseauInterfaces : etat.reseau.interfaces liste les interfaces
+// hors boucle locale, avec leur type (lu sous sys/class/net), leur état et
+// toutes leurs adresses.
+func TestLireReseauInterfaces(t *testing.T) {
+	sansVoisin(t)
+	racine := t.TempDir()
+	for chemin, contenu := range map[string]string{
+		"sys/class/net/eth0/type":      "1\n",
+		"sys/class/net/eth0/uevent":    "INTERFACE=eth0\nIFINDEX=2\n",
+		"sys/class/net/eth1/type":      "1\n",
+		"sys/class/net/eth0.20/type":   "1\n",
+		"sys/class/net/eth0.20/uevent": "DEVTYPE=vlan\nINTERFACE=eth0.20\n",
+		"sys/class/net/wlan0/type":     "1\n",
+		"sys/class/net/wlan0/uevent":   "DEVTYPE=wlan\nINTERFACE=wlan0\n",
+		"sys/class/net/relais0/type":   "65534\n",
+		"sys/class/net/relais0/uevent": "DEVTYPE=wireguard\nINTERFACE=relais0\n",
+		"sys/class/net/docker0/type":   "1\n",
+		"sys/class/net/docker0/uevent": "DEVTYPE=bridge\n",
+		"sys/class/net/tun0/type":      "65534\n",
+	} {
+		p := filepath.Join(racine, chemin)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(contenu), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ifaces := func() ([]Interface, error) {
+		return []Interface{
+			{Nom: "lo", Flags: net.FlagUp | net.FlagLoopback | net.FlagRunning},
+			{Nom: "eth0", Flags: net.FlagUp | net.FlagRunning, Adresses: []net.Addr{
+				&net.IPNet{IP: net.IPv4(192, 0, 2, 3), Mask: net.CIDRMask(24, 32)},
+				&net.IPNet{IP: net.ParseIP("2001:db8::3"), Mask: net.CIDRMask(64, 128)},
+			}},
+			{Nom: "eth1", Flags: net.FlagUp},
+			{Nom: "eth0.20", Flags: 0},
+			{Nom: "wlan0", Flags: net.FlagUp | net.FlagRunning},
+			{Nom: "relais0", Flags: net.FlagUp | net.FlagRunning},
+			{Nom: "docker0", Flags: net.FlagUp},
+			{Nom: "tun0", Flags: net.FlagUp | net.FlagRunning},
+		}, nil
+	}
+	r := LireReseau(racine, ifaces, func() (string, error) { return "", nil })
+	veut := []agentproto.InterfaceReseau{
+		{Nom: "eth0", Type: "ethernet", Etat: "up", Adresses: []string{"192.0.2.3/24", "2001:db8::3/64"}},
+		{Nom: "eth1", Type: "ethernet", Etat: "down"},
+		{Nom: "eth0.20", Type: "vlan", Etat: "down"},
+		{Nom: "wlan0", Type: "wifi", Etat: "up"},
+		{Nom: "relais0", Type: "wireguard", Etat: "up"},
+		{Nom: "docker0", Type: "bridge", Etat: "down"},
+		{Nom: "tun0", Type: "autre", Etat: "up"},
+	}
+	if !reflect.DeepEqual(r.Interfaces, veut) {
+		t.Fatalf("interfaces :\n%+v\nveut\n%+v", r.Interfaces, veut)
+	}
+}
