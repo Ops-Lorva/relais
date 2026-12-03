@@ -10,7 +10,6 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
-	"github.com/Ops-Lorva/relais/internal/chiffrement"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -30,6 +29,7 @@ var pages = ui.Analyser(gabarits, "gabarits/*.html")
 func Register(mux *http.ServeMux, d *app.Deps) {
 	if d.Agents != nil {
 		brancher(d)
+		abonnerEtat(d)
 	}
 	mux.HandleFunc("GET /settings", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
 		e, err := lire(r.Context(), d)
@@ -40,21 +40,27 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 		afficher(w, r, d, e, http.StatusOK, "")
 	}))
 	mux.HandleFunc("POST /settings", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
-	mux.HandleFunc("POST /settings/wifi-password", auth.Admin(func(w http.ResponseWriter, r *http.Request) { changerMotDePasse(w, r, d) }))
+	mux.HandleFunc("POST /settings/wifi/rotate", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { tournerWifi(w, r, d) })))
 }
 
 // vuePage est la donnée de la page.
 type vuePage struct {
 	etat
-	Applique  int
-	Retard    string
-	SourceCle string
-	Fuseaux   []string
+	Applique    int
+	Retard      string
+	SourceCle   string
+	Fuseaux     []string
+	Application []ligneApplication
+	NouveauMdp  string // mot de passe Wi‑Fi tiré, affiché une fois
 }
 
 func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code int, message string) {
+	afficherAvec(w, r, d, e, code, message, "")
+}
+
+func afficherAvec(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code int, message, nouveauMdp string) {
 	ctx := r.Context()
-	v := vuePage{etat: e, SourceCle: d.Cfg.SourceCle, Fuseaux: Fuseaux}
+	v := vuePage{etat: e, SourceCle: d.Cfg.SourceCle, Fuseaux: Fuseaux, NouveauMdp: nouveauMdp}
 	// Le compteur suit la version en base, pas celle d'un formulaire refusé.
 	courante, err := lire(ctx, d)
 	if err != nil {
@@ -67,6 +73,10 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code 
 		return
 	}
 	v.Retard = strings.Join(retard, ", ")
+	if v.Application, err = lignesApplication(ctx, d, courante.Version); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
 	ui.Afficher(w, r, pages, "reglages", ui.Page{Code: code, Titre: i18n.TC(ctx, "settings.title"), Nav: "reglages", Donnees: v, Message: message})
 }
 
@@ -87,18 +97,6 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	if _, err := enregistrer(ctx, d, app.UtilisateurDe(ctx), valeurs, "settings.audit.updated"); err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	http.Redirect(w, r, "/settings", http.StatusSeeOther)
-}
-
-func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	mdp, err := chiffrement.MotDePasseAleatoire(16)
-	if err == nil {
-		_, err = enregistrer(r.Context(), d, app.UtilisateurDe(r.Context()), map[string]string{cleWifiMdp: mdp}, "settings.audit.wifi_password_changed")
-	}
-	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}

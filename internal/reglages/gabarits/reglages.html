@@ -2,6 +2,7 @@
 {{define "contenu"}}{{with .Donnees}}<h3>{{t "settings.title"}}</h3>
 {{template "onglets-reglages" "general"}}
 {{with $.Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
+{{with .NouveauMdp}}<div class="card"><h4>{{t "settings.wifi.new_password"}}</h4><p><code data-wifi-mdp>{{.}}</code></p><p>{{t "settings.wifi.new_password.once"}}</p></div>{{end}}
 <form method="post" action="/settings" class="cols even">
   <div class="card stack"><h4>{{t "settings.wifi.title"}}</h4>
     <div class="form" style="grid-template-columns:1fr">
@@ -9,7 +10,7 @@
       <div class="field"><label for="wifi_mdp">{{t "settings.wifi.password"}}</label><span class="row"><input type="password" id="wifi_mdp" name="wifi_mdp" minlength="8" maxlength="63" autocomplete="new-password" placeholder="{{if .WifiMdpDefini}}••••••••••••••••{{else}}{{t "settings.wifi.unset"}}{{end}}" style="flex:1"><button class="btn" type="button" data-afficher="wifi_mdp" aria-controls="wifi_mdp" aria-pressed="false">{{t "settings.wifi.show"}}</button></span></div>
     </div>
     <ul class="list"><li><i class="dot{{if not .Retard}} ok{{end}}"></i>{{tn "settings.wifi.applied" .Applique}}{{with .Retard}}<span class="r">{{t "settings.wifi.pending" .}}</span>{{end}}</li></ul>
-    <div class="row"><button class="btn pri" type="submit">{{t "settings.save_push"}}</button><button class="btn warnb" type="submit" formaction="/settings/wifi-password" formnovalidate>{{t "settings.wifi.change_everywhere"}}</button></div>
+    <div class="row"><button class="btn pri" type="submit">{{t "settings.save_push"}}</button></div>
   </div>
   <div class="stack">
     <div class="card"><h4>{{t "settings.encryption.title"}}</h4><ul class="list">
@@ -34,5 +35,13 @@
       <li>{{t "settings.common.dns"}}<span class="r"><input type="text" name="dns_secours" value="{{.DNSSecours}}" aria-label="{{t "settings.common.dns"}}"></span></li>
     </ul></div>
   </div>
-</form>{{end}}{{end}}
-{{define "scripts"}}<script src="/static/js/afficher.js"></script>{{end}}
+</form>
+<div class="row"><details style="display:inline-block"><summary class="btn warnb" style="list-style:none">{{t "settings.wifi.change_everywhere"}}</summary><form method="post" action="/settings/wifi/rotate" data-elevation><input type="hidden" name="confirm" value="1"><button class="btn warnb" type="submit">{{t "settings.wifi.change_everywhere.confirm"}}</button></form></details></div>
+<div class="card"><h4>{{t "settings.application.title"}}</h4><div class="tw"><table class="t">
+<thead><tr><th>{{t "settings.application.device"}}</th><th>{{t "settings.application.received"}}</th><th>{{t "settings.application.state"}}</th><th>{{t "settings.application.wifi"}}</th></tr></thead>
+<tbody>
+{{- range .Application}}
+<tr><td><b>{{.Nom}}</b></td><td>{{if .Recue}}v{{.Recue}}{{else}}—{{end}}</td><td>{{if .Erreur}}<span class="badge ko">{{t "settings.application.error"}}</span> {{.Erreur}}{{else if .Appliquee}}<span class="badge ok">{{t "settings.application.applied"}}</span>{{else}}<span class="badge">{{t "settings.application.pending"}}</span>{{end}}</td><td>{{or .Wifi "—"}}{{if eq .Source "local"}} · {{t "settings.application.wifi_local"}}{{end}}</td></tr>
+{{- end}}
+</tbody></table></div></div>{{end}}{{end}}
+{{define "scripts"}}<script src="/static/js/afficher.js"></script><script src="/static/js/elevation.js"></script>{{end}}

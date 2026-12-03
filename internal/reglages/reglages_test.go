@@ -252,29 +252,6 @@ func TestEnvoiALaConnexion(t *testing.T) {
 	}
 }
 
-func TestChangerMotDePassePartout(t *testing.T) {
-	d, mux := hub(t)
-	d.Agents.(*apptest.FauxAgents).Connectes[3] = true
-	w := poster(mux, "/settings/wifi-password", url.Values{}, admin)
-	if w.Code != http.StatusSeeOther {
-		t.Fatalf("code %d\n%s", w.Code, w.Body)
-	}
-	r := courants(t, d)
-	if !regexp.MustCompile(`^[A-Za-z0-9]{16}$`).MatchString(r.WifiMotDePasse) || r.Version != 2 {
-		t.Fatalf("réglages : %+v", r)
-	}
-	if l := reglagesEnvoyes(t, d, 3); len(l) != 1 || l[0].WifiMotDePasse != r.WifiMotDePasse {
-		t.Errorf("envoyés : %+v", l)
-	}
-	if strings.Contains(lirePage(mux, admin).Body.String(), r.WifiMotDePasse) {
-		t.Error("mot de passe dans la page")
-	}
-	poster(mux, "/settings/wifi-password", url.Values{}, admin)
-	if courants(t, d).WifiMotDePasse == r.WifiMotDePasse {
-		t.Error("mot de passe identique")
-	}
-}
-
 // TestReglagesSansCarteTunnel : le réseau du tunnel se règle dans
 // /settings/network ; /settings n'en a plus la carte et ignore les champs.
 func TestReglagesSansCarteTunnel(t *testing.T) {
@@ -348,7 +325,7 @@ func TestTechnicienRefuse(t *testing.T) {
 	if w := poster(mux, "/settings", formulaire(), tech); w.Code != http.StatusForbidden {
 		t.Errorf("POST : %d", w.Code)
 	}
-	if w := poster(mux, "/settings/wifi-password", url.Values{}, tech); w.Code != http.StatusForbidden {
+	if w := poster(mux, "/settings/wifi/rotate", url.Values{"confirm": {"1"}}, tech); w.Code != http.StatusForbidden {
 		t.Errorf("POST mdp : %d", w.Code)
 	}
 	if courants(t, d).Version != 1 {
