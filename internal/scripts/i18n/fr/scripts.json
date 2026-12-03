@@ -28,4 +28,4 @@
   "scripts.error.refused": "Archive refusée : {0}",
   "scripts.error.not_found": "Script introuvable",
   "scripts.audit.imported": "Importe le script"
-}
+,"scripts.tab.sources":"Sources","scripts.tree":"Arborescence","scripts.breadcrumb":"Fil d'Ariane","scripts.search.label":"Recherche","scripts.search.all":"Partout","scripts.search.submit":"Chercher","scripts.col.description":"Description","scripts.col.origin":"Origine"}

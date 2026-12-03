@@ -504,16 +504,13 @@ func TestCatalogueAvecSources(t *testing.T) {
 	d, admin, tech, element, _ := catalogue(t)
 	w := obtenir(d, "/scripts", tech)
 	corps := w.Body.String()
-	if w.Code != 200 {
-		t.Fatalf("liste : %d", w.Code)
+	if w.Code != 200 || !strings.Contains(corps, "Mes scripts") || !strings.Contains(corps, "Reset ports PoE") {
+		t.Fatalf("liste : %d\n%s", w.Code, corps)
 	}
-	mes, atelier := strings.Index(corps, "Mes scripts"), strings.Index(corps, "Atelier")
-	if mes < 0 || atelier < mes || !strings.Contains(corps, "Reset ports PoE") {
-		t.Fatalf("sections absentes ou dans le désordre\n%s", corps)
-	}
+	corps = obtenir(d, "/scripts?tab=sources", tech).Body.String()
 	lien := `href="/scripts/sources/` + strconv.FormatInt(element, 10) + `"`
-	if !strings.Contains(corps[atelier:], "Diagnostic") || !strings.Contains(corps, lien) || !strings.Contains(corps[atelier:], "cisco/ios") {
-		t.Errorf("script de la source absent\n%s", corps)
+	if v := visibles(corps); len(v) != 1 || v[0] != "Diagnostic" || !strings.Contains(corps, lien) || !strings.Contains(corps, "Atelier › cisco/ios") {
+		t.Errorf("script de la source absent : %q\n%s", v, corps)
 	}
 
 	chemin := "/scripts/sources/" + strconv.FormatInt(element, 10)
@@ -593,9 +590,8 @@ func TestCopieScriptModifiable(t *testing.T) {
 		t.Errorf("seconde copie : %d, 409 attendu", w.Code)
 	}
 
-	corps := obtenir(d, "/scripts", tech).Body.String()
-	mes, atelier := strings.Index(corps, "Mes scripts"), strings.Index(corps, `<h3>Atelier`)
-	if atelier < 0 || !strings.Contains(corps[mes:atelier], "copié de Atelier") || !strings.Contains(corps[mes:atelier], "cisco/ios") {
+	corps := obtenir(d, "/scripts?tab=mine", tech).Body.String()
+	if !strings.Contains(corps, "copié de Atelier") || !strings.Contains(corps, "Mes scripts › cisco/ios") {
 		t.Errorf("badge de copie ou dossier absent de « Mes scripts »\n%s", corps)
 	}
 	if !strings.Contains(obtenir(d, "/scripts/"+strconv.FormatInt(id, 10), tech).Body.String(), "copié de Atelier") {
@@ -632,12 +628,12 @@ func TestRetirerScript(t *testing.T) {
 	if retire == 0 || nombreScripts(t, d) != 1 {
 		t.Fatalf("retire_le %d, %d scripts", retire, nombreScripts(t, d))
 	}
-	corps := obtenir(d, "/scripts", tech).Body.String()
-	if strings.Contains(corps, "Reset ports PoE") || !strings.Contains(corps, `href="/scripts?retired=1"`) {
+	corps := obtenir(d, "/scripts?tab=mine", tech).Body.String()
+	if strings.Contains(corps, "Reset ports PoE") || !strings.Contains(corps, `href="/scripts?tab=mine&amp;retired=1"`) {
 		t.Error("script retiré affiché par défaut, ou lien des retirés absent")
 	}
-	corps = obtenir(d, "/scripts?retired=1", tech).Body.String()
-	if !strings.Contains(corps, "Reset ports PoE") || !strings.Contains(corps, "retiré") {
+	corps = obtenir(d, "/scripts?tab=mine&retired=1", tech).Body.String()
+	if v := visibles(corps); len(v) != 1 || v[0] != "Reset ports PoE" || !strings.Contains(corps, "retiré") {
 		t.Error("script retiré absent de « Afficher les retirés »")
 	}
 	var action string
