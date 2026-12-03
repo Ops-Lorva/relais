@@ -105,6 +105,21 @@ grep -qi 'somme' /tmp/sortie || ko "somme fausse non expliquée"
 cmp -s "$bin" /usr/local/bin/relais-agent || ko "binaire remplacé malgré la somme fausse"
 ok "somme de contrôle vérifiée"
 
+# Le code passe à l'agent par l'entrée standard, jamais en argument (ps).
+cat >/tmp/faux-agent <<'FIN'
+#!/bin/sh
+case "$1" in
+version) echo "relais-agent 0.0.0-faux (amd64)" ;;
+appairer) printf '%s\n' "$*" >/tmp/appel-args; cat >/tmp/appel-entree ;;
+esac
+FIN
+chmod 0755 /tmp/faux-agent
+installer --binaire /tmp/faux-agent --hub http://hub.example.test --code SECR-ETXX --reappairer || ko "appairage par le faux agent"
+grep -q -- '--code-stdin' /tmp/appel-args || ko "agent appelé sans --code-stdin : $(cat /tmp/appel-args)"
+grep -q 'SECR-ETXX' /tmp/appel-args && ko "code passé en argument à l'agent"
+[[ "$(cat /tmp/appel-entree)" == SECR-ETXX ]] || ko "code non reçu sur l'entrée standard"
+ok "code passé à l'agent par l'entrée standard"
+
 # Désinstallation : binaire et unité retirés, état gardé.
 echo garde >/var/lib/relais/temoin
 installer --desinstaller || ko "désinstallation"

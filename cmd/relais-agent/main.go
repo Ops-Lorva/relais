@@ -1,6 +1,6 @@
 // Commande relais-agent : l'agent du boîtier Relais.
 //
-//	relais-agent appairer --hub <url> --code <code> [--nom-hote <nom>]
+//	relais-agent appairer --hub <url> [--code-stdin | --code <code>] [--nom-hote <nom>]
 //	relais-agent            (service ; TFTP :69 et HTTP :8069 hors tunnel)
 //	relais-agent ports
 //	relais-agent technicien [--liste]
@@ -64,8 +64,12 @@ func lancer(args []string, sortie io.Writer, dossier string) error {
 // nouveauLien rend l'accès à l'interface WireGuard ; remplacé en test.
 var nouveauLien = func() agent.LienWG { return agent.NouveauLienNoyau() }
 
-// entree est le terminal où lire identifiant et PIN ; remplacé en test.
+// entree est le terminal où lire identifiant et PIN, ou le code
+// d'appairage (--code-stdin) ; remplacé en test.
 var entree = os.Stdin
+
+// envCode porte le code d'appairage, pour ne pas le passer en argument.
+const envCode = "RELAIS_PAIRING_CODE"
 
 func cheminEtat(dossier string) string { return filepath.Join(dossier, "agent.json") }
 
@@ -73,13 +77,31 @@ func appairer(args []string, sortie io.Writer, dossier string) error {
 	fs := flag.NewFlagSet("appairer", flag.ContinueOnError)
 	fs.SetOutput(sortie)
 	hub := fs.String("hub", "", "URL du hub (https://…)")
-	code := fs.String("code", "", "code d'appairage (XXXX-XXXX)")
+	code := fs.String("code", "", "code d'appairage (XXXX-XXXX) ; visible dans ps, préférer --code-stdin ou "+envCode)
+	codeStdin := fs.Bool("code-stdin", false, "lire le code d'appairage sur la première ligne de l'entrée standard")
 	nomHote := fs.String("nom-hote", "", "nom d'hôte annoncé (par défaut celui du système)")
+	fs.Usage = func() {
+		fmt.Fprintf(fs.Output(), "Usage : relais-agent appairer --hub <url> [--code-stdin] [--nom-hote <nom>]\n\n"+
+			"Le code d'appairage est lu, dans l'ordre, dans --code, la variable %s,\n"+
+			"ou l'entrée standard (--code-stdin). Attention : --code est visible de tous\n"+
+			"les utilisateurs du boîtier (ps, /proc) pendant l'appairage.\n\n", envCode)
+		fs.PrintDefaults()
+	}
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if *code == "" {
+		*code = os.Getenv(envCode)
+	}
+	if *code == "" && *codeStdin {
+		ligne, err := bufio.NewReader(entree).ReadString('\n')
+		if err != nil && ligne == "" && !errors.Is(err, io.EOF) {
+			return err
+		}
+		*code = strings.TrimSpace(ligne)
+	}
 	if *hub == "" || *code == "" {
-		return errors.New("appairer : --hub et --code sont obligatoires")
+		return fmt.Errorf("appairer : --hub et le code (--code-stdin, %s ou --code) sont obligatoires", envCode)
 	}
 	if *nomHote == "" {
 		h, err := os.Hostname()
@@ -222,7 +244,7 @@ func servir(dossier string) error {
 		return err
 	}
 	if !ok {
-		return fmt.Errorf("boîtier non appairé (%s absent) : lancer relais-agent appairer --hub <url> --code <code>", cheminEtat(dossier))
+		return fmt.Errorf("boîtier non appairé (%s absent) : lancer relais-agent appairer --hub <url> --code-stdin", cheminEtat(dossier))
 	}
 	nomHote, err := os.Hostname()
 	if err != nil {

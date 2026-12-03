@@ -74,6 +74,7 @@ func TestAppairerGardeLesPorts(t *testing.T) {
 }
 
 func TestAppairerSansCode(t *testing.T) {
+	t.Setenv("RELAIS_PAIRING_CODE", "")
 	if err := lancer([]string{"appairer", "--hub", "https://hub.example.test"}, &bytes.Buffer{}, t.TempDir()); err == nil {
 		t.Fatal("appairage sans code accepté")
 	}
@@ -300,6 +301,76 @@ func TestURLFichiers(t *testing.T) {
 	} {
 		if got := urlFichiers(c.urls, c.et); got != c.veut {
 			t.Errorf("%v %+v : %q, %q attendu", c.urls, c.et, got, c.veut)
+		}
+	}
+}
+
+// hubCode rend un faux hub qui note le code reçu.
+func hubCode(t *testing.T) (*httptest.Server, *string) {
+	t.Helper()
+	recu := new(string)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var d agentproto.DemandeAppairage
+		json.NewDecoder(r.Body).Decode(&d)
+		*recu = d.Code
+		json.NewEncoder(w).Encode(agentproto.ReponseAppairage{BoitierID: 6, Nom: "Relais-06", JetonAgent: "neuf", URLAgent: "wss://hub.example.test/agent/v1"})
+	}))
+	t.Cleanup(srv.Close)
+	return srv, recu
+}
+
+func TestAppairerCodeParEnvironnement(t *testing.T) {
+	srv, recu := hubCode(t)
+	t.Setenv("RELAIS_PAIRING_CODE", "K7Q4-9MZT")
+	if err := lancer([]string{"appairer", "--hub", srv.URL, "--nom-hote", "relais-06"}, &bytes.Buffer{}, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if *recu != "K7Q4-9MZT" {
+		t.Fatalf("code reçu %q", *recu)
+	}
+}
+
+func TestAppairerCodeParEntree(t *testing.T) {
+	srv, recu := hubCode(t)
+	t.Setenv("RELAIS_PAIRING_CODE", "")
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Close() })
+	w.WriteString("K7Q4-9MZT\n")
+	w.Close()
+	avant := entree
+	entree = r
+	t.Cleanup(func() { entree = avant })
+	var out bytes.Buffer
+	if err := lancer([]string{"appairer", "--hub", srv.URL, "--code-stdin", "--nom-hote", "relais-06"}, &out, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if *recu != "K7Q4-9MZT" || strings.Contains(out.String(), "K7Q4") {
+		t.Fatalf("code reçu %q ; affiché %q", *recu, out.String())
+	}
+}
+
+func TestAppairerCodeEntreeVide(t *testing.T) {
+	t.Setenv("RELAIS_PAIRING_CODE", "")
+	r, w, _ := os.Pipe()
+	w.Close()
+	t.Cleanup(func() { r.Close() })
+	avant := entree
+	entree = r
+	t.Cleanup(func() { entree = avant })
+	if err := lancer([]string{"appairer", "--hub", "https://hub.example.test", "--code-stdin"}, &bytes.Buffer{}, t.TempDir()); err == nil {
+		t.Fatal("code vide accepté")
+	}
+}
+
+func TestAppairerAideMetEnGarde(t *testing.T) {
+	var out bytes.Buffer
+	lancer([]string{"appairer", "-h"}, &out, t.TempDir())
+	for _, attendu := range []string{"RELAIS_PAIRING_CODE", "--code-stdin", "ps"} {
+		if !strings.Contains(out.String(), attendu) {
+			t.Fatalf("%q absent de l'aide : %s", attendu, out.String())
 		}
 	}
 }

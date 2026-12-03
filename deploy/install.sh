@@ -441,13 +441,15 @@ appairer() {
 		return 0
 	fi
 	info "hub : $HUB"
-	set -- appairer --hub "$HUB" --code "$CODE"
+	set -- appairer --hub "$HUB" --code-stdin
 	if [ -n "$NOM_HOTE" ]; then
 		set -- "$@" --nom-hote "$NOM_HOTE"
 	fi
-	# Le code passe en argument à l'agent, qui ne l'écrit nulle part.
-	if ! runuser -u "$UTILISATEUR" -- env RELAIS_AGENT_STATE_DIR="$ETAT" "$BINAIRE" "$@" \
-		</dev/null >"$TMP/appairage.log" 2>&1; then
+	# Le code passe à l'agent par son entrée standard (printf est interne au
+	# shell) : jamais en argument, donc jamais visible dans ps.
+	if ! printf '%s\n' "$CODE" |
+		runuser -u "$UTILISATEUR" -- env RELAIS_AGENT_STATE_DIR="$ETAT" "$BINAIRE" "$@" \
+			>"$TMP/appairage.log" 2>&1; then
 		sed 's/^/      /' "$TMP/appairage.log" >&2
 		die "appairage refusé ou hub injoignable (code valable 24 h, une seule fois). Relancer avec un nouveau code."
 	fi
