@@ -55,6 +55,8 @@ type boitier struct {
 	techniciens      *agent.Techniciens
 	outils           outils.Outils
 	changements      chan struct{}
+	reglages         *appliqueur // réglages du hub, un à la fois
+	application      sync.Mutex  // une application des réglages à la fois
 
 	mu          sync.Mutex
 	fournisseur *agent.Fournisseur
@@ -73,6 +75,7 @@ func servir(ctx context.Context, dossier string) error {
 		return err
 	}
 	b := &boitier{dossier: dossier, nomHote: nomHote, changements: make(chan struct{}, 1)}
+	b.reglages = nouvelAppliqueur(b.appliquerReglages)
 	b.inst, err = agent.LireInstallation(cheminInstallation)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("installation (%s) : %v", cheminInstallation, err)
@@ -281,18 +284,21 @@ func (b *boitier) fournisseurCourant() *agent.Fournisseur {
 
 // surReglages enregistre les réglages du hub et les applique sans bloquer
 // la connexion : reglages.ok accuse la réception, etat.reglages dit
-// l'application.
+// l'application. Arrivés pendant une application, seuls les derniers
+// sont appliqués ensuite.
 func (b *boitier) surReglages(r agentproto.Reglages) error {
 	if err := agent.StockerReglages(b.dossier, r); err != nil {
 		return err
 	}
-	go b.appliquerReglages(r)
+	b.reglages.soumettre(r)
 	return nil
 }
 
 // appliquerReglages applique r (version 0 : valeurs d'installation) au
 // système et au Wi‑Fi de gestion.
 func (b *boitier) appliquerReglages(r agentproto.Reglages) {
+	b.application.Lock()
+	defer b.application.Unlock()
 	_, err := agent.AppliquerReglages(b.dossier, r, b.inst)
 	b.journaliser("réglages", err)
 	if r.Version > 0 {
