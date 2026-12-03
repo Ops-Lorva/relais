@@ -8,6 +8,8 @@ import (
 	"errors"
 	"io"
 	"strings"
+
+	"github.com/Ops-Lorva/relais/internal/pin"
 )
 
 // VersionProto est la version du protocole annoncée dans bonjour.
@@ -23,6 +25,12 @@ const (
 	TReglagesOK = "reglages.ok"
 	TErreur     = "erreur"
 
+	TTunnelOK      = "tunnel.ok"
+	TTechniciensOK = "techniciens.ok"
+	TTechnicien    = "technicien"
+	TFichierPret   = "fichier.pret"
+	TFichierErreur = "fichier.erreur"
+
 	// hub → boîtier
 	TBienvenue  = "bienvenue"
 	TFluxOuvrir = "flux.ouvrir"
@@ -30,6 +38,10 @@ const (
 	TFluxFermer = "flux.fermer"
 	TFluxBreak  = "flux.break"
 	TReglages   = "reglages"
+
+	TTunnel          = "tunnel"
+	TTechniciens     = "techniciens"
+	TFichierPreparer = "fichier.preparer"
 )
 
 // Message est l'enveloppe de tout message texte.
@@ -96,7 +108,8 @@ type ReponseAppairage struct {
 	IPTunnel     string    `json:"ip_tunnel"`
 	ReseauTunnel string    `json:"reseau_tunnel"`
 	URLAgent     string    `json:"url_agent"`
-	WireGuard    *ConfigWG `json:"wireguard"` // null au jalon 1
+	URLSecours   string    `json:"url_secours"` // URL publique, si le tunnel ne monte pas
+	WireGuard    *ConfigWG `json:"wireguard"`   // null si le hub n'a pas de tunnel
 }
 
 // ConfigWG est la configuration WireGuard du hub remise au boîtier.
@@ -120,6 +133,26 @@ type Etat struct {
 	Ports       []Port       `json:"ports"`
 	Reseau      Reseau       `json:"reseau"`
 	Equipements []Equipement `json:"equipements"`
+	// Tunnel est absent tant que le boîtier n'a pas reçu de configuration.
+	Tunnel *EtatTunnel `json:"tunnel,omitempty"`
+	// Fichiers liste les fichiers du cache local, servis ou non.
+	Fichiers []FichierLocal `json:"fichiers,omitempty"`
+}
+
+// EtatTunnel est l'état du tunnel WireGuard vu du boîtier.
+type EtatTunnel struct {
+	Actif     bool   `json:"actif"`
+	Handshake int64  `json:"handshake"` // dernier handshake, 0 si aucun
+	Cause     string `json:"cause"`     // "" | "udp_bloque" | "noyau" | "config"
+}
+
+// FichierLocal est un fichier en cache sur le boîtier.
+type FichierLocal struct {
+	ID     int64  `json:"id"`
+	Nom    string `json:"nom"`
+	Taille int64  `json:"taille"`
+	SHA512 string `json:"sha512"`
+	Jusqua int64  `json:"jusqua"` // fin de la fenêtre de service
 }
 
 // Port est un port console du boîtier.
@@ -197,7 +230,6 @@ type Reglages struct {
 	Version         int64    `json:"version"`
 	WifiNom         string   `json:"wifi_nom"`
 	WifiMotDePasse  string   `json:"wifi_mot_de_passe"`
-	PinTechnicien   string   `json:"pin_technicien"`
 	SSHMotDePasse   bool     `json:"ssh_mot_de_passe"`
 	WebReseauClient string   `json:"web_reseau_client"`
 	MajAgent        string   `json:"maj_agent"`
@@ -215,4 +247,77 @@ type ReglagesOK struct {
 type Erreur struct {
 	Ref     string `json:"ref"`
 	Message string `json:"message"`
+}
+
+// Tunnel est la configuration du tunnel remise au boîtier, à la connexion
+// ou à chaque changement (renumérotation).
+type Tunnel struct {
+	Version    int64    `json:"version"`
+	IP         string   `json:"ip"`
+	Reseau     string   `json:"reseau"`
+	WireGuard  ConfigWG `json:"wireguard"`
+	URLAgent   string   `json:"url_agent"`   // /agent/v1 dans le tunnel
+	URLSecours string   `json:"url_secours"` // /agent/v1 par l'URL publique
+}
+
+// TunnelOK accuse réception d'une configuration de tunnel appliquée.
+type TunnelOK struct {
+	Version int64  `json:"version"`
+	IP      string `json:"ip"`
+}
+
+// Techniciens est la liste des techniciens autorisés sur le boîtier.
+type Techniciens struct {
+	Version int64        `json:"version"`
+	Liste   []Technicien `json:"liste"`
+}
+
+// Technicien est un utilisateur autorisé sur le boîtier, avec l'empreinte
+// de son PIN (base64 standard), jamais le PIN lui-même.
+type Technicien struct {
+	UtilisateurID int64          `json:"utilisateur_id"`
+	Identifiant   string         `json:"identifiant"`
+	Nom           string         `json:"nom"`
+	KDF           pin.Parametres `json:"kdf"`
+	Empreinte     string         `json:"empreinte"`
+}
+
+// TechniciensOK accuse réception d'une liste de techniciens.
+type TechniciensOK struct {
+	Version int64 `json:"version"`
+}
+
+// ModeTechnicien signale une entrée, une sortie ou un refus du mode
+// technicien sur le boîtier.
+type ModeTechnicien struct {
+	UtilisateurID int64  `json:"utilisateur_id"` // 0 si l'identifiant est inconnu
+	Identifiant   string `json:"identifiant"`    // celui saisi
+	Nom           string `json:"nom"`
+	Action        string `json:"action"`  // "entree" | "sortie" | "refus"
+	Origine       string `json:"origine"` // "local" | "ssh" | "web"
+	Quand         int64  `json:"quand"`
+}
+
+// FichierPreparer demande au boîtier de télécharger un fichier et de le
+// servir jusqu'à Jusqua.
+type FichierPreparer struct {
+	ID     int64  `json:"id"`
+	Nom    string `json:"nom"`
+	Taille int64  `json:"taille"`
+	SHA512 string `json:"sha512"`
+	MD5    string `json:"md5"`
+	Jusqua int64  `json:"jusqua"`
+}
+
+// FichierPret signale un fichier téléchargé, vérifié et servi.
+type FichierPret struct {
+	ID  int64  `json:"id"`
+	Nom string `json:"nom"`
+}
+
+// FichierErreur signale l'échec d'une préparation : "place insuffisante",
+// "empreinte", "telechargement"…
+type FichierErreur struct {
+	ID     int64  `json:"id"`
+	Raison string `json:"raison"`
 }

@@ -22,8 +22,7 @@ import (
 // Clés de la table reglages.
 const (
 	cleWifiNom    = "wifi_nom"
-	cleWifiMdp    = "wifi_mdp"       // chiffré
-	clePin        = "pin_technicien" // chiffré
+	cleWifiMdp    = "wifi_mdp" // chiffré
 	cleSSHMdp     = "ssh_mdp"
 	cleWebReseau  = "web_reseau_client"
 	cleMajAgent   = "maj_agent"
@@ -63,12 +62,11 @@ type etat struct {
 	TunnelReseau    string
 	TunnelPort      string
 
-	wifiMdp, pin string
+	wifiMdp string
 }
 
-// WifiMdpDefini et PinDefini disent si le secret existe, sans le rendre.
+// WifiMdpDefini dit si le mot de passe Wi‑Fi existe, sans le rendre.
 func (e etat) WifiMdpDefini() bool { return e.wifiMdp != "" }
-func (e etat) PinDefini() bool     { return e.pin != "" }
 
 func (e *etat) poser(cle, v string) {
 	switch cle {
@@ -76,8 +74,6 @@ func (e *etat) poser(cle, v string) {
 		e.WifiNom = v
 	case cleWifiMdp:
 		e.wifiMdp = v
-	case clePin:
-		e.pin = v
 	case cleSSHMdp:
 		e.SSHMdp = v == "1"
 	case cleWebReseau:
@@ -170,7 +166,6 @@ func (e etat) message() agentproto.Reglages {
 		Version:         e.Version,
 		WifiNom:         e.WifiNom,
 		WifiMotDePasse:  e.wifiMdp,
-		PinTechnicien:   e.pin,
 		SSHMotDePasse:   e.SSHMdp,
 		WebReseauClient: e.WebReseauClient,
 		MajAgent:        e.MajAgent,
@@ -187,25 +182,7 @@ func valider(f url.Values, e etat, verrou bool) (map[string]string, etat, []stri
 	var errs []string
 	g := func(cle string) string { return strings.TrimSpace(f.Get(cle)) }
 
-	if nom := g(cleWifiNom); len(nom) < 1 || len(nom) > 32 {
-		errs = append(errs, "Le nom du Wi‑Fi fait 1 à 32 octets")
-	} else {
-		v[cleWifiNom] = nom
-	}
-	if mdp := f.Get(cleWifiMdp); mdp != "" {
-		if !asciiImprimable(mdp) || len(mdp) < 8 || len(mdp) > 63 {
-			errs = append(errs, "Le mot de passe Wi‑Fi fait 8 à 63 caractères ASCII")
-		} else {
-			v[cleWifiMdp] = mdp
-		}
-	}
-	if pin := g(clePin); pin != "" {
-		if !chiffres(pin) || len(pin) < 4 || len(pin) > 8 {
-			errs = append(errs, "Le code PIN fait 4 à 8 chiffres")
-		} else {
-			v[clePin] = pin
-		}
-	}
+	errs = validerWifi(v, g(cleWifiNom), f.Get(cleWifiMdp))
 	v[cleSSHMdp] = "0"
 	if f.Get(cleSSHMdp) == "1" {
 		v[cleSSHMdp] = "1"
@@ -269,15 +246,6 @@ func valider(f url.Values, e etat, verrou bool) (map[string]string, etat, []stri
 func asciiImprimable(s string) bool {
 	for i := 0; i < len(s); i++ {
 		if s[i] < 0x20 || s[i] > 0x7e {
-			return false
-		}
-	}
-	return true
-}
-
-func chiffres(s string) bool {
-	for _, r := range s {
-		if r < '0' || r > '9' {
 			return false
 		}
 	}
@@ -352,7 +320,7 @@ func enregistrer(ctx context.Context, d *app.Deps, u *app.Utilisateur, valeurs m
 	for cle, val := range valeurs {
 		var stocke any = val
 		chiffre := 0
-		if cle == cleWifiMdp || cle == clePin {
+		if cle == cleWifiMdp {
 			if stocke, err = d.Cles.Sceller([]byte(val)); err != nil {
 				return 0, err
 			}

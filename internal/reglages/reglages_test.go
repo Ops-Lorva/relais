@@ -2,6 +2,7 @@ package reglages
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -39,7 +40,6 @@ func formulaire() url.Values {
 	return url.Values{
 		"wifi_nom":          {"Relais"},
 		"wifi_mdp":          {""},
-		"pin_technicien":    {""},
 		"web_reseau_client": {"technicien"},
 		"maj_agent":         {"auto"},
 		"fuseau":            {"Europe/Paris"},
@@ -81,7 +81,7 @@ func ajouterBoitier(t *testing.T, d *app.Deps, nom string, ipTunnel any, version
 func TestDefauts(t *testing.T) {
 	d, _ := hub(t)
 	r := courants(t, d)
-	if r.Version != 1 || r.WifiNom != "Relais" || r.WifiMotDePasse != "" || r.PinTechnicien != "" || r.SSHMotDePasse ||
+	if r.Version != 1 || r.WifiNom != "Relais" || r.WifiMotDePasse != "" || r.SSHMotDePasse ||
 		r.WebReseauClient != "technicien" || r.MajAgent != "auto" || r.Fuseau != "Europe/Paris" || r.NTP != "pool.ntp.org" ||
 		strings.Join(r.DNSSecours, ",") != "1.1.1.1,9.9.9.9" {
 		t.Errorf("défauts : %+v", r)
@@ -118,11 +118,10 @@ func TestSecretsChiffres(t *testing.T) {
 	d, mux := hub(t)
 	f := formulaire()
 	f.Set("wifi_mdp", "motdepasse-wifi-1")
-	f.Set("pin_technicien", "482913")
 	if w := poster(mux, "/settings", f, admin); w.Code != http.StatusSeeOther {
 		t.Fatalf("code %d\n%s", w.Code, w.Body)
 	}
-	for cle, clair := range map[string]string{"wifi_mdp": "motdepasse-wifi-1", "pin_technicien": "482913"} {
+	for cle, clair := range map[string]string{"wifi_mdp": "motdepasse-wifi-1"} {
 		var valeur []byte
 		var chiffre int
 		if err := d.DB.QueryRow(`SELECT valeur, chiffre FROM reglages WHERE cle = ?`, cle).Scan(&valeur, &chiffre); err != nil {
@@ -133,8 +132,8 @@ func TestSecretsChiffres(t *testing.T) {
 		}
 	}
 	r := courants(t, d)
-	if r.WifiMotDePasse != "motdepasse-wifi-1" || r.PinTechnicien != "482913" {
-		t.Errorf("Courants : %q %q", r.WifiMotDePasse, r.PinTechnicien)
+	if r.WifiMotDePasse != "motdepasse-wifi-1" {
+		t.Errorf("Courants : %q", r.WifiMotDePasse)
 	}
 }
 
@@ -142,20 +141,19 @@ func TestSecretJamaisDansHTML(t *testing.T) {
 	_, mux := hub(t)
 	f := formulaire()
 	f.Set("wifi_mdp", "motdepasse-wifi-1")
-	f.Set("pin_technicien", "482913")
 	poster(mux, "/settings", f, admin)
 	corps := lirePage(mux, admin).Body.String()
-	if strings.Contains(corps, "motdepasse-wifi-1") || strings.Contains(corps, "482913") {
+	if strings.Contains(corps, "motdepasse-wifi-1") {
 		t.Error("secret dans la page")
 	}
 	// Formulaire refusé : les secrets saisis ne reviennent pas non plus.
 	f.Set("wifi_mdp", "autre-motdepasse-2")
-	f.Set("pin_technicien", "12a4")
+	f.Set("ntp", "pas un hôte!")
 	w := poster(mux, "/settings", f, admin)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("code %d", w.Code)
 	}
-	if strings.Contains(w.Body.String(), "autre-motdepasse-2") || strings.Contains(w.Body.String(), "12a4") {
+	if strings.Contains(w.Body.String(), "autre-motdepasse-2") {
 		t.Error("secret saisi renvoyé dans la page")
 	}
 }
@@ -164,16 +162,14 @@ func TestChampVideInchange(t *testing.T) {
 	d, mux := hub(t)
 	f := formulaire()
 	f.Set("wifi_mdp", "motdepasse-wifi-1")
-	f.Set("pin_technicien", "4829")
 	poster(mux, "/settings", f, admin)
 	f.Set("wifi_mdp", "")
-	f.Set("pin_technicien", "")
 	f.Set("wifi_nom", "Autre")
 	if w := poster(mux, "/settings", f, admin); w.Code != http.StatusSeeOther {
 		t.Fatalf("code %d", w.Code)
 	}
 	r := courants(t, d)
-	if r.WifiMotDePasse != "motdepasse-wifi-1" || r.PinTechnicien != "4829" || r.WifiNom != "Autre" || r.Version != 3 {
+	if r.WifiMotDePasse != "motdepasse-wifi-1" || r.WifiNom != "Autre" || r.Version != 3 {
 		t.Errorf("réglages : %+v", r)
 	}
 }
@@ -182,8 +178,6 @@ func TestValidation(t *testing.T) {
 	cas := []struct {
 		nom, cle, valeur, message string
 	}{
-		{"pin", "pin_technicien", "12a4", "PIN"},
-		{"pin court", "pin_technicien", "123", "PIN"},
 		{"wifi court", "wifi_mdp", "7caract", "mot de passe Wi‑Fi"},
 		{"wifi non ascii", "wifi_mdp", "motdepasséé", "mot de passe Wi‑Fi"},
 		{"nom wifi vide", "wifi_nom", "", "nom du Wi‑Fi"},
@@ -396,5 +390,70 @@ func TestAfficherMotDePasseWifi(t *testing.T) {
 	}
 	if !strings.Contains(corps, `<script src="/static/js/afficher.js"></script>`) {
 		t.Error("script afficher.js non chargé")
+	}
+}
+
+func TestReglagesSansPIN(t *testing.T) {
+	d, mux := hub(t)
+	// Un PIN global laissé par une version précédente reste en base, ignoré.
+	ancien, err := d.Cles.Sceller([]byte("4829"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.DB.Exec(`INSERT INTO reglages (cle, valeur, chiffre) VALUES ('pin_technicien', ?, 1)`, ancien); err != nil {
+		t.Fatal(err)
+	}
+	f := formulaire()
+	f.Set("pin_technicien", "482913")
+	if w := poster(mux, "/settings", f, admin); w.Code != http.StatusSeeOther {
+		t.Fatalf("code %d\n%s", w.Code, w.Body)
+	}
+	var valeur []byte
+	if err := d.DB.QueryRow(`SELECT valeur FROM reglages WHERE cle = 'pin_technicien'`).Scan(&valeur); err != nil {
+		t.Fatalf("ligne pin_technicien perdue : %v", err)
+	}
+	if clair, err := d.Cles.Ouvrir(valeur); err != nil || string(clair) != "4829" {
+		t.Errorf("pin_technicien réécrit : %q %v", clair, err)
+	}
+	if corps := lirePage(mux, admin).Body.String(); strings.Contains(corps, "pin_technicien") || strings.Contains(corps, "PIN") {
+		t.Error("champ PIN encore dans la page")
+	}
+	m, err := agentproto.Nouveau(agentproto.TReglages, courants(t, d))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(m.Data); strings.Contains(s, "pin") || strings.Contains(s, "4829") || strings.Contains(s, "482913") {
+		t.Errorf("PIN dans les réglages poussés : %s", s)
+	}
+}
+
+func TestEnregistrerWifi(t *testing.T) {
+	d, _ := hub(t)
+	d.Agents.(*apptest.FauxAgents).Connectes[3] = true
+	ctx := context.Background()
+	for _, c := range []struct{ nom, mdp string }{{"", "motdepasse-wifi-1"}, {strings.Repeat("x", 33), ""}, {"Relais", "court"}, {"Relais", "motdepasséé"}} {
+		if err := EnregistrerWifi(ctx, d, admin, c.nom, c.mdp); !errors.Is(err, ErrWifiInvalide) {
+			t.Errorf("%q / %q : %v", c.nom, c.mdp, err)
+		}
+	}
+	if r := courants(t, d); r.Version != 1 || len(reglagesEnvoyes(t, d, 3)) != 0 {
+		t.Fatalf("enregistré malgré l'erreur : %+v", r)
+	}
+	if err := EnregistrerWifi(ctx, d, admin, "Relais-Gestion", "motdepasse-wifi-1"); err != nil {
+		t.Fatal(err)
+	}
+	r := courants(t, d)
+	if r.Version != 2 || r.WifiNom != "Relais-Gestion" || r.WifiMotDePasse != "motdepasse-wifi-1" {
+		t.Fatalf("réglages : %+v", r)
+	}
+	if l := reglagesEnvoyes(t, d, 3); len(l) != 1 || l[0].WifiNom != "Relais-Gestion" {
+		t.Errorf("envoyés : %+v", l)
+	}
+	// Mot de passe vide : inchangé.
+	if err := EnregistrerWifi(ctx, d, nil, "Autre", ""); err != nil {
+		t.Fatal(err)
+	}
+	if r := courants(t, d); r.WifiNom != "Autre" || r.WifiMotDePasse != "motdepasse-wifi-1" || r.Version != 3 {
+		t.Errorf("réglages : %+v", r)
 	}
 }

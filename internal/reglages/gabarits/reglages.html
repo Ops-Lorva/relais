@@ -26,7 +26,6 @@
       <li>Clé maîtresse<span class="r">{{if eq .SourceCle "fichier"}}secret Docker{{else}}variable d'environnement{{end}}</span></li>
     </ul></div>
     <div class="card"><h4>Commun à tous les boîtiers</h4><ul class="list">
-      <li>Code PIN technicien<span class="r"><input type="password" name="pin_technicien" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off" aria-label="Changer le code PIN" placeholder="{{if .PinDefini}}••••{{else}}non défini{{end}}"></span></li>
       <li>SSH par mot de passe (secours)<span class="r"><input type="checkbox" name="ssh_mdp" value="1" aria-label="SSH par mot de passe"{{if .SSHMdp}} checked{{end}}></span></li>
       <li>Page web depuis le réseau client<span class="r"><select name="web_reseau_client" aria-label="Page web depuis le réseau client">
         <option value="non"{{if eq .WebReseauClient "non"}} selected{{end}}>non</option>
