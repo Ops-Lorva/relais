@@ -31,6 +31,12 @@ const (
 	TFichierPret   = "fichier.pret"
 	TFichierErreur = "fichier.erreur"
 
+	TProfilsOK    = "profils.ok"
+	TProfilEtat   = "profil.etat"
+	TProfilLocal  = "profil.local"
+	TClesSSHOK    = "cles_ssh.ok"
+	TSSHConnexion = "ssh.connexion"
+
 	// hub → boîtier
 	TBienvenue  = "bienvenue"
 	TFluxOuvrir = "flux.ouvrir"
@@ -42,6 +48,11 @@ const (
 	TTunnel          = "tunnel"
 	TTechniciens     = "techniciens"
 	TFichierPreparer = "fichier.preparer"
+
+	TProfils         = "profils"
+	TProfilActiver   = "profil.activer"
+	TProfilConfirmer = "profil.confirmer"
+	TClesSSH         = "cles_ssh"
 )
 
 // Message est l'enveloppe de tout message texte.
@@ -137,6 +148,12 @@ type Etat struct {
 	Tunnel *EtatTunnel `json:"tunnel,omitempty"`
 	// Fichiers liste les fichiers du cache local, servis ou non.
 	Fichiers []FichierLocal `json:"fichiers,omitempty"`
+	// Profil est l'état du profil réseau actif ou en essai.
+	Profil *ProfilEtat `json:"profil,omitempty"`
+	// Wifi est l'état du Wi‑Fi de gestion.
+	Wifi *EtatWifi `json:"wifi,omitempty"`
+	// Reglages dit si les derniers réglages reçus sont appliqués.
+	Reglages *EtatReglages `json:"reglages,omitempty"`
 }
 
 // EtatTunnel est l'état du tunnel WireGuard vu du boîtier.
@@ -163,6 +180,8 @@ type Port struct {
 	Repond     bool   `json:"repond"`
 	Vitesse    int    `json:"vitesse"`
 	Serie      string `json:"serie"` // numéro de série de l'équipement branché
+	// VitesseAuto : Vitesse a été détectée, pas imposée.
+	VitesseAuto bool `json:"vitesse_auto,omitempty"`
 }
 
 // Reseau est le réseau du boîtier côté client.
@@ -170,7 +189,9 @@ type Reseau struct {
 	Profil     string   `json:"profil"`
 	Adresses   []string `json:"adresses"`
 	Passerelle string   `json:"passerelle"`
-	Voisin     *Voisin  `json:"voisin"`
+	// Voisin est le premier de Voisins, gardé pour un hub du jalon 2.
+	Voisin  *Voisin  `json:"voisin"`
+	Voisins []Voisin `json:"voisins,omitempty"`
 }
 
 // Voisin est l'équipement vu en CDP ou LLDP sur le port réseau du boîtier.
@@ -178,6 +199,10 @@ type Voisin struct {
 	Nom       string `json:"nom"`
 	Port      string `json:"port"`
 	Protocole string `json:"protocole"`
+	Adresse   string `json:"adresse,omitempty"`   // adresse de gestion annoncée
+	Modele    string `json:"modele,omitempty"`    // plateforme (CDP) ou description (LLDP)
+	Capacites string `json:"capacites,omitempty"` // "bridge,router"…
+	Vu        int64  `json:"vu,omitempty"`        // dernière annonce reçue
 }
 
 // Equipement est un équipement repéré par le boîtier.
@@ -320,4 +345,145 @@ type FichierPret struct {
 type FichierErreur struct {
 	ID     int64  `json:"id"`
 	Raison string `json:"raison"`
+}
+
+// Profils est la liste des profils réseau d'un boîtier (ceux du boîtier et
+// les modèles de son site), envoyée par le hub à la connexion et à chaque
+// changement.
+type Profils struct {
+	Version int64    `json:"version"`
+	Liste   []Profil `json:"liste"`
+	Prevu   string   `json:"prevu"` // profil à activer à l'arrivée, "" si aucun
+}
+
+// ProfilsOK accuse réception d'une liste de profils.
+type ProfilsOK struct {
+	Version int64 `json:"version"`
+}
+
+// Profil est un profil réseau du boîtier (cahier §5.1). Il porte aussi,
+// en profil.local, un profil modifié sur le boîtier ; Version est alors
+// celle qu'il remplace.
+type Profil struct {
+	Nom        string            `json:"nom"`
+	Version    int64             `json:"version"`
+	Interfaces []InterfaceProfil `json:"interfaces"`
+	VLANs      []VLANProfil      `json:"vlans"`
+	Routes     []Route           `json:"routes"`
+	Passerelle *Passerelle       `json:"passerelle,omitempty"`
+	DNS        []string          `json:"dns"`
+}
+
+// InterfaceProfil règle une interface physique.
+type InterfaceProfil struct {
+	Nom      string   `json:"nom"`
+	Mode     string   `json:"mode"`     // "dhcp" | "fixe" | "aucun"
+	Adresses []string `json:"adresses"` // CIDR, la première est principale
+	MTU      int      `json:"mtu"`      // 0 : par défaut
+	Vitesse  int      `json:"vitesse"`  // 0 = auto, 10 | 100 | 1000
+	Duplex   string   `json:"duplex"`   // "" | "half" | "full"
+}
+
+// VLANProfil règle un VLAN porté par une interface.
+type VLANProfil struct {
+	ID       int      `json:"id"`
+	Parent   string   `json:"parent"`
+	Mode     string   `json:"mode"` // comme InterfaceProfil.Mode
+	Adresses []string `json:"adresses"`
+	MTU      int      `json:"mtu"`
+}
+
+// Route est une route statique.
+type Route struct {
+	Reseau    string `json:"reseau"` // CIDR
+	Via       string `json:"via"`
+	Interface string `json:"interface"`
+}
+
+// Passerelle est la passerelle par défaut du profil.
+type Passerelle struct {
+	Adresse   string `json:"adresse"`
+	Interface string `json:"interface"`
+}
+
+// ProfilActiver demande l'activation d'un profil, avec retour automatique
+// au précédent s'il ne se confirme pas en 90 s.
+type ProfilActiver struct {
+	Nom          string `json:"nom"`
+	Confirmation string `json:"confirmation"` // "hub" | "locale"
+	Demande      int64  `json:"demande"`      // heure de la demande, secondes Unix
+}
+
+// ProfilConfirmer confirme un profil en essai, désigné par sa demande.
+type ProfilConfirmer struct {
+	Nom     string `json:"nom"`
+	Demande int64  `json:"demande"`
+}
+
+// ProfilEtat est l'état du profil du boîtier, remonté en profil.etat et
+// dans etat.profil.
+type ProfilEtat struct {
+	Nom       string `json:"nom"`
+	Etat      string `json:"etat"` // "actif" | "essai" | "retour" | "echec"
+	Raison    string `json:"raison"`
+	Depuis    int64  `json:"depuis"`
+	Precedent string `json:"precedent"`
+}
+
+// ClesSSH est la liste des clés SSH admises sur le boîtier : celles des
+// utilisateurs actifs qui voient son site.
+type ClesSSH struct {
+	Version int64    `json:"version"`
+	Cles    []CleSSH `json:"cles"`
+}
+
+// CleSSH est une clé publique et son propriétaire.
+type CleSSH struct {
+	UtilisateurID int64  `json:"utilisateur_id"`
+	Identifiant   string `json:"identifiant"`
+	Nom           string `json:"nom"`
+	Ligne         string `json:"ligne"`     // "ssh-ed25519 AAAA…", sans options ni commentaire
+	Empreinte     string `json:"empreinte"` // "SHA256:…"
+}
+
+// ClesSSHOK accuse réception d'une liste de clés.
+type ClesSSHOK struct {
+	Version int64 `json:"version"`
+}
+
+// SSHConnexion signale une connexion SSH au boîtier, au nom du
+// propriétaire de la clé utilisée.
+type SSHConnexion struct {
+	UtilisateurID int64  `json:"utilisateur_id"` // 0 : mot de passe ou clé inconnue
+	Empreinte     string `json:"empreinte"`
+	Origine       string `json:"origine"` // IP source
+	Action        string `json:"action"`  // "entree" | "sortie"
+	Quand         int64  `json:"quand"`
+}
+
+// EtatWifi est l'état du Wi‑Fi de gestion.
+type EtatWifi struct {
+	SSID    string `json:"ssid"`
+	Source  string `json:"source"` // "local" (avant rattachement) | "hub"
+	Clients int    `json:"clients"`
+	Actif   bool   `json:"actif"`
+}
+
+// EtatReglages dit si les réglages de cette version sont appliqués.
+type EtatReglages struct {
+	Version  int64  `json:"version"`
+	Applique bool   `json:"applique"`
+	Erreur   string `json:"erreur"`
+}
+
+// SessionLocale décrit une session de console ouverte sur le boîtier,
+// déposée par POST /agent/v1/sessions (partie "meta" ; l'enregistrement
+// asciicast v2 est la partie "cast").
+type SessionLocale struct {
+	Port          string `json:"port"`
+	UtilisateurID int64  `json:"utilisateur_id"`
+	Identifiant   string `json:"identifiant"`
+	Debut         int64  `json:"debut"`
+	Fin           int64  `json:"fin"`
+	Octets        int64  `json:"octets"`
 }

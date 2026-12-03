@@ -118,6 +118,11 @@ Côté boîtier (champ `raison` de `flux.ferme`) :
 | `technicien` | `ModeTechnicien` | entrée, sortie ou refus du mode technicien |
 | `fichier.pret` | `FichierPret` | fichier téléchargé, vérifié, servi |
 | `fichier.erreur` | `FichierErreur` | préparation d'un fichier impossible |
+| `profils.ok` | `ProfilsOK` | liste de profils enregistrée |
+| `profil.etat` | `ProfilEtat` | profil activé, en essai, revenu au précédent ou en échec |
+| `profil.local` | `Profil` | profil modifié sur le boîtier |
+| `cles_ssh.ok` | `ClesSSHOK` | liste de clés SSH enregistrée |
+| `ssh.connexion` | `SSHConnexion` | connexion SSH au boîtier ouverte ou fermée |
 | `erreur` | `Erreur` | erreur côté boîtier |
 
 ### Hub → boîtier
@@ -133,6 +138,10 @@ Côté boîtier (champ `raison` de `flux.ferme`) :
 | `tunnel` | `Tunnel` | configuration du tunnel |
 | `techniciens` | `Techniciens` | techniciens autorisés sur le boîtier |
 | `fichier.preparer` | `FichierPreparer` | télécharger et servir un fichier |
+| `profils` | `Profils` | profils réseau du boîtier et modèles de son site |
+| `profil.activer` | `ProfilActiver` | activer un profil, avec retour à 90 s |
+| `profil.confirmer` | `ProfilConfirmer` | confirmer un profil en essai |
+| `cles_ssh` | `ClesSSH` | clés SSH admises sur le boîtier |
 
 ### Données
 
@@ -170,6 +179,14 @@ Côté boîtier (champ `raison` de `flux.ferme`) :
 - `tunnel` (`EtatTunnel`, absent tant que le boîtier n'a pas de configuration) : `{ "actif": true, "handshake": 1796227200, "cause": "" }`. `handshake` est l'heure du dernier handshake (0 si aucun) ; `cause` dit pourquoi le tunnel n'est pas actif : `udp_bloque`, `noyau` (module WireGuard absent), `config`.
 - `fichiers` (`FichierLocal`, absent si le cache est vide) : `[{ "id": 12, "nom": "c9200.bin", "taille": 1073741824, "sha512": "…", "jusqua": 1796234400 }]`, fichiers en cache, servis tant que `jusqua` n'est pas passé.
 
+Champs ajoutés au jalon 3, tous facultatifs : un hub du jalon 2 les ignore, un hub du jalon 3 lit l'état d'un agent du jalon 2 sans eux.
+
+- `ports[].vitesse_auto` : `true` si `vitesse` a été détectée sur la console plutôt qu'imposée ; absent sinon.
+- `reseau.voisins` : tous les voisins CDP/LLDP vus sur eth0. `reseau.voisin` reste rempli avec le premier. Un voisin peut porter `adresse` (adresse de gestion annoncée), `modele`, `capacites` (`"bridge,router"`) et `vu` (heure de la dernière annonce).
+- `profil` (`ProfilEtat`, § 9) : profil réseau actif ou en essai.
+- `wifi` (`EtatWifi`) : `{ "ssid": "Relais-07", "source": "hub", "clients": 2, "actif": true }`. `source` vaut `local` avant le rattachement (Wi‑Fi d'`install.sh`), `hub` ensuite.
+- `reglages` (`EtatReglages`) : `{ "version": 7, "applique": true, "erreur": "" }`. Dit si les réglages de cette version sont appliqués au système (pare-feu, SSH, fuseau, NTP, Wi‑Fi). `reglages.ok` ne fait qu'accuser leur réception.
+
 `Bienvenue` : `{ "boitier_id": 4, "nom": "Relais-04", "heure": 1796227200 }`
 
 `OuvrirFlux` : `{ "canal": 3, "type": "console", "port": "console1", "cols": 120, "lignes": 32 }` — `type` vaut `console` (seul servi au jalon 1) ou `shell`.
@@ -197,7 +214,7 @@ Côté boîtier (champ `raison` de `flux.ferme`) :
 
 Le champ `pin_technicien` a disparu : chaque technicien a son PIN (message `techniciens`). Un agent ancien qui le lit le trouve vide.
 
-`ReglagesOK` : `{ "version": 7 }`
+`ReglagesOK` : `{ "version": 7 }`. Depuis le jalon 3, il accuse la réception et l'enregistrement des réglages. Le boîtier les applique ensuite par son aide root : le résultat est dans `etat.reglages`.
 
 `Erreur` : `{ "ref": "flux.ouvrir", "message": "…" }`
 
@@ -265,3 +282,90 @@ Authorization: Bearer <jeton_agent>
 Corps en clair (dans le tunnel, ou en HTTPS par l'URL de secours). Le hub ne sert un fichier qu'à un boîtier pour lequel une préparation existe. Le boîtier vérifie SHA-512 et MD5 avant de servir quoi que ce soit, puis répond `fichier.pret` (`{ "id": 12, "nom": "c9200.bin" }`) ou `fichier.erreur` (`{ "id": 12, "raison": "empreinte" }` ; raisons : `place insuffisante`, `empreinte`, `telechargement`…).
 
 Le fichier est servi à l'équipement en TFTP (port 69) et en HTTP lecture seule (port 8069) jusqu'à `jusqua` ; ensuite il reste en cache sans être servi. Les fichiers en cache sont listés dans `etat.fichiers`.
+
+## 9. Profils réseau
+
+`Profils`, envoyé par le hub à la connexion quand le boîtier n'a pas la version courante, et à chaque changement. La liste contient les profils du boîtier et les modèles de son site, et remplace la précédente :
+
+```json
+{
+  "version": 4,
+  "prevu": "Clinique Nord",
+  "liste": [
+    {
+      "nom": "Clinique Nord", "version": 2,
+      "interfaces": [ { "nom": "eth0", "mode": "fixe", "adresses": ["192.0.2.3/24", "198.51.100.3/24"], "mtu": 1500, "vitesse": 0, "duplex": "" } ],
+      "vlans": [ { "id": 20, "parent": "eth0", "mode": "fixe", "adresses": ["203.0.113.5/28"], "mtu": 0 } ],
+      "routes": [ { "reseau": "198.51.100.0/24", "via": "192.0.2.254", "interface": "eth0" } ],
+      "passerelle": { "adresse": "192.0.2.1", "interface": "eth0" },
+      "dns": ["192.0.2.53"]
+    }
+  ]
+}
+```
+
+- `mode` vaut `dhcp`, `fixe` ou `aucun`. Avec `fixe`, `adresses` est une liste de CIDR, la première est l'adresse principale.
+- `mtu` vaut 0 pour la valeur par défaut. `vitesse` vaut 0 (auto), 10, 100 ou 1000. `duplex` vaut `""` (auto), `half` ou `full`.
+- `passerelle` est absente pour un profil sans passerelle.
+- `prevu` est le profil à activer au premier démarrage sans lien au hub (`""` si aucun).
+
+Le boîtier traduit chaque profil en connexions NetworkManager préfixées `relais-` : une par interface et une par VLAN. Il répond `profils.ok` (`{ "version": 4 }`).
+
+`ProfilActiver`, envoyé par le hub (ou demandé sur le boîtier) :
+
+```json
+{ "nom": "Clinique Nord", "confirmation": "hub", "demande": 1796227200 }
+```
+
+Le boîtier mémorise le profil actif, active le nouveau et l'essaie pendant 90 s. Si, dans ce délai, il n'y a ni lien ni passerelle joignable, il réactive le précédent. Un profil sans passerelle n'a besoin que du lien. Avec `confirmation` à `hub`, le profil est confirmé quand le lien au hub revient **après** `demande`, par le nouveau profil. Avec `locale`, il faut confirmer sur le boîtier, ou envoyer `profil.confirmer` (`{ "nom": "Clinique Nord", "demande": 1796227200 }`), qui ne vaut que pour cette demande. Au démarrage, un essai interrompu par une coupure de courant compte comme un échec.
+
+`ProfilEtat`, envoyé par le boîtier à chaque changement et repris dans `etat.profil` :
+
+```json
+{ "nom": "Clinique Nord", "etat": "retour", "raison": "passerelle injoignable", "depuis": 1796227290, "precedent": "DHCP" }
+```
+
+`etat` vaut `actif`, `essai`, `retour` (revenu au précédent ; le hub publie l'événement `boitier.profil_retour`) ou `echec`.
+
+`profil.local` porte un `Profil` modifié ou créé sur le boîtier. `version` est celle du profil remplacé, 0 pour un nouveau profil. Le hub en fait un profil **du boîtier**, en nouvelle version. Si le même profil a aussi changé sur le hub pendant une coupure, la version du boîtier l'emporte pour ce boîtier, et le hub l'inscrit au journal. Un boîtier ne modifie jamais les modèles du site : un modèle modifié sur le boîtier devient un profil du boîtier.
+
+## 10. Clés SSH
+
+`ClesSSH`, envoyé par le hub à la connexion et quand la liste change (au plus une minute après le changement) :
+
+```json
+{
+  "version": 3,
+  "cles": [
+    { "utilisateur_id": 7, "identifiant": "jdupont", "nom": "Jeanne Dupont", "ligne": "ssh-ed25519 AAAA…", "empreinte": "SHA256:…" }
+  ]
+}
+```
+
+La liste contient les clés des utilisateurs actifs qui voient le site du boîtier, et remplace la précédente. `ligne` est le type et la clé, sans options ni commentaire. Le boîtier ignore toute ligne mal formée. Il répond `cles_ssh.ok` (`{ "version": 3 }`). Hors ligne, les dernières clés reçues restent valables.
+
+`SSHConnexion`, envoyé par le boîtier. Il reste en file locale tant que le hub est injoignable :
+
+```json
+{ "utilisateur_id": 7, "empreinte": "SHA256:…", "origine": "192.0.2.40", "action": "entree", "quand": 1796227200 }
+```
+
+`action` vaut `entree` ou `sortie`. `origine` est l'adresse source. `utilisateur_id` vaut 0 pour une connexion par mot de passe ou par une clé inconnue du hub. Le hub publie l'événement `boitier.ssh`.
+
+## 11. Sessions locales
+
+Une session de console ouverte sur le boîtier, depuis la page web locale, est enregistrée en asciicast v2. Le boîtier la dépose au hub quand le lien est là :
+
+```
+POST <base de url_agent>/sessions        (soit /agent/v1/sessions)
+Authorization: Bearer <jeton_agent>
+Content-Type: multipart/form-data
+```
+
+Le corps a deux parties : `meta` (`SessionLocale`, JSON) et `cast` (l'enregistrement).
+
+```json
+{ "port": "console1", "utilisateur_id": 7, "identifiant": "jdupont", "debut": 1796227200, "fin": 1796227800, "octets": 4096 }
+```
+
+Le hub chiffre l'enregistrement et l'ajoute aux sessions du boîtier, avec l'origine `boitier` et l'identifiant du technicien. Il répond 201. Le boîtier ne retire sa copie qu'après ce 201.

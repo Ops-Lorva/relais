@@ -3,6 +3,7 @@ package agentproto
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -188,4 +189,130 @@ func TestReglagesSansPINTechnicien(t *testing.T) {
 		t.Fatal(err)
 	}
 	contient(t, string(b), `"url_secours":"https://relais.example.test/agent/v1"`)
+}
+
+func TestProfilsAllerRetour(t *testing.T) {
+	v := Profils{Version: 4, Prevu: "atelier", Liste: []Profil{{
+		Nom: "atelier", Version: 2,
+		Interfaces: []InterfaceProfil{{Nom: "eth0", Mode: "fixe", Adresses: []string{"192.0.2.10/24", "198.51.100.10/24"}, MTU: 1500, Vitesse: 100, Duplex: "full"}},
+		VLANs:      []VLANProfil{{ID: 20, Parent: "eth0", Mode: "fixe", Adresses: []string{"203.0.113.5/28"}, MTU: 1496}},
+		Routes:     []Route{{Reseau: "198.51.100.0/24", Via: "192.0.2.254", Interface: "eth0"}},
+		Passerelle: &Passerelle{Adresse: "192.0.2.1", Interface: "eth0"},
+		DNS:        []string{"192.0.2.53"},
+	}}}
+	var relu Profils
+	s := allerRetour(t, TProfils, v, &relu)
+	contient(t, s, `"version":4`, `"prevu":"atelier"`, `"liste":[`, `"interfaces":[{"nom":"eth0","mode":"fixe","adresses":["192.0.2.10/24","198.51.100.10/24"],"mtu":1500,"vitesse":100,"duplex":"full"}]`,
+		`"vlans":[{"id":20,"parent":"eth0","mode":"fixe","adresses":["203.0.113.5/28"],"mtu":1496}]`,
+		`"routes":[{"reseau":"198.51.100.0/24","via":"192.0.2.254","interface":"eth0"}]`,
+		`"passerelle":{"adresse":"192.0.2.1","interface":"eth0"}`, `"dns":["192.0.2.53"]`)
+	if !reflect.DeepEqual(relu, v) {
+		t.Fatalf("relu %+v", relu)
+	}
+	var ok ProfilsOK
+	contient(t, allerRetour(t, TProfilsOK, ProfilsOK{Version: 4}, &ok), `"version":4`)
+	var loc Profil
+	contient(t, allerRetour(t, TProfilLocal, v.Liste[0], &loc), `"nom":"atelier"`, `"version":2`)
+
+	b, _ := json.Marshal(Profil{Nom: "dhcp"})
+	if strings.Contains(string(b), "passerelle") {
+		t.Fatalf("passerelle absente sérialisée : %s", b)
+	}
+}
+
+func TestProfilActiverEtatAllerRetour(t *testing.T) {
+	a := ProfilActiver{Nom: "atelier", Confirmation: "hub", Demande: 1796227200}
+	var ra ProfilActiver
+	contient(t, allerRetour(t, TProfilActiver, a, &ra), `"nom":"atelier"`, `"confirmation":"hub"`, `"demande":1796227200`)
+	if ra != a {
+		t.Fatalf("relu %+v", ra)
+	}
+	c := ProfilConfirmer{Nom: "atelier", Demande: 1796227200}
+	var rc ProfilConfirmer
+	contient(t, allerRetour(t, TProfilConfirmer, c, &rc), `"nom":"atelier"`, `"demande":1796227200`)
+	if rc != c {
+		t.Fatalf("relu %+v", rc)
+	}
+	e := ProfilEtat{Nom: "atelier", Etat: "retour", Raison: "passerelle injoignable", Depuis: 1796227290, Precedent: "dhcp"}
+	var re ProfilEtat
+	contient(t, allerRetour(t, TProfilEtat, e, &re), `"nom":"atelier"`, `"etat":"retour"`, `"raison":"passerelle injoignable"`, `"depuis":1796227290`, `"precedent":"dhcp"`)
+	if re != e {
+		t.Fatalf("relu %+v", re)
+	}
+}
+
+func TestClesSSHAllerRetour(t *testing.T) {
+	v := ClesSSH{Version: 3, Cles: []CleSSH{{UtilisateurID: 7, Identifiant: "jdupont", Nom: "Jeanne Dupont", Ligne: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA", Empreinte: "SHA256:abc"}}}
+	var relu ClesSSH
+	contient(t, allerRetour(t, TClesSSH, v, &relu), `"version":3`, `"cles":[{"utilisateur_id":7,"identifiant":"jdupont","nom":"Jeanne Dupont","ligne":"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA","empreinte":"SHA256:abc"}]`)
+	if !reflect.DeepEqual(relu, v) {
+		t.Fatalf("relu %+v", relu)
+	}
+	var ok ClesSSHOK
+	contient(t, allerRetour(t, TClesSSHOK, ClesSSHOK{Version: 3}, &ok), `"version":3`)
+	c := SSHConnexion{UtilisateurID: 7, Empreinte: "SHA256:abc", Origine: "192.0.2.40", Action: "entree", Quand: 1796227200}
+	var rc SSHConnexion
+	contient(t, allerRetour(t, TSSHConnexion, c, &rc), `"utilisateur_id":7`, `"empreinte":"SHA256:abc"`, `"origine":"192.0.2.40"`, `"action":"entree"`, `"quand":1796227200`)
+	if rc != c {
+		t.Fatalf("relu %+v", rc)
+	}
+}
+
+func TestSessionLocaleJSON(t *testing.T) {
+	v := SessionLocale{Port: "console1", UtilisateurID: 7, Identifiant: "jdupont", Debut: 1796227200, Fin: 1796227800, Octets: 4096}
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contient(t, string(b), `"port":"console1"`, `"utilisateur_id":7`, `"identifiant":"jdupont"`, `"debut":1796227200`, `"fin":1796227800`, `"octets":4096`)
+	var relu SessionLocale
+	if err := json.Unmarshal(b, &relu); err != nil || relu != v {
+		t.Fatalf("relu %+v %v", relu, err)
+	}
+}
+
+// TestEtatJalon3 : les champs du jalon 3 sont facultatifs dans les deux
+// sens — un état J2 se relit, un état J3 sans eux reste celui du J2.
+func TestEtatJalon3(t *testing.T) {
+	j2 := `{"ports":[{"id":"console1","nom":"FTDI","adaptateur":true,"repond":false,"vitesse":9600,"serie":""}],` +
+		`"reseau":{"profil":"","adresses":["192.0.2.10/24"],"passerelle":"192.0.2.1","voisin":{"nom":"sw1","port":"Gi1/0/1","protocole":"cdp"}},` +
+		`"equipements":[],"tunnel":{"actif":true,"handshake":1,"cause":""}}`
+	var e Etat
+	if err := json.Unmarshal([]byte(j2), &e); err != nil {
+		t.Fatal(err)
+	}
+	if e.Profil != nil || e.Wifi != nil || e.Reglages != nil || e.Reseau.Voisins != nil || e.Reseau.Voisin.Nom != "sw1" {
+		t.Fatalf("relu %+v", e)
+	}
+	b, _ := json.Marshal(Etat{})
+	for _, absent := range []string{`"profil":{`, `"wifi"`, `"reglages"`, `"voisins"`, `"vitesse_auto"`} {
+		if strings.Contains(string(b), absent) {
+			t.Fatalf("%s sérialisé dans un état vide : %s", absent, b)
+		}
+	}
+	b, _ = json.Marshal(Port{ID: "console1"})
+	if strings.Contains(string(b), "vitesse_auto") {
+		t.Fatalf("vitesse_auto sérialisée : %s", b)
+	}
+	b, _ = json.Marshal(Voisin{Nom: "sw1"})
+	for _, absent := range []string{"adresse", "modele", "capacites", "\"vu\""} {
+		if strings.Contains(string(b), absent) {
+			t.Fatalf("%s sérialisé : %s", absent, b)
+		}
+	}
+
+	e = Etat{
+		Reseau:   Reseau{Voisins: []Voisin{{Nom: "sw1", Port: "Gi1/0/1", Protocole: "lldp", Adresse: "192.0.2.2", Modele: "C9200", Capacites: "bridge,router", Vu: 1796227200}}},
+		Ports:    []Port{{ID: "console1", Vitesse: 115200, VitesseAuto: true}},
+		Profil:   &ProfilEtat{Nom: "atelier", Etat: "essai", Depuis: 1796227200, Precedent: "dhcp"},
+		Wifi:     &EtatWifi{SSID: "Relais-07", Source: "hub", Clients: 2, Actif: true},
+		Reglages: &EtatReglages{Version: 7, Applique: false, Erreur: "fuseau inconnu"},
+	}
+	b, err := json.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contient(t, string(b), `"voisins":[{"nom":"sw1","port":"Gi1/0/1","protocole":"lldp","adresse":"192.0.2.2","modele":"C9200","capacites":"bridge,router","vu":1796227200}]`,
+		`"vitesse_auto":true`, `"profil":{"nom":"atelier","etat":"essai"`, `"wifi":{"ssid":"Relais-07","source":"hub","clients":2,"actif":true}`,
+		`"reglages":{"version":7,"applique":false,"erreur":"fuseau inconnu"}`)
 }
