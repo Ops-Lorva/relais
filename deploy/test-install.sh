@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Teste deploy/install.sh dans un conteneur Debian 13 jetable (sans systemd) :
-# installation, idempotence, somme de contrôle, code d'appairage jamais
+# installation, idempotence, module wireguard, somme de contrôle, code d'appairage jamais
 # affiché, désinstallation qui garde /var/lib/relais.
 #
 #   make agent && deploy/test-install.sh
@@ -45,8 +45,23 @@ cmp -s "$bin" /usr/local/bin/relais-agent || ko "binaire installé différent"
 [[ "$(stat -c '%U:%G %a' /var/lib/relais)" == "relais:relais 700" ]] || ko "droits de /var/lib/relais : $(stat -c '%U:%G %a' /var/lib/relais)"
 cmp -s /src/deploy/relais-agent.service /etc/systemd/system/relais-agent.service || ko "unité installée différente de deploy/relais-agent.service"
 grep -q 'systemd absent' /tmp/sortie || ko "systemd absent non signalé"
+command -v wg >/dev/null || ko "wireguard-tools non installé"
 grep -q 'relais-agent 0' /tmp/sortie || ko "version finale non affichée"
 ok "installation depuis un binaire local, sans appairage"
+
+# Module wireguard : chargé et déclaré au démarrage s'il existe ; absent
+# du noyau, l'installation continue en le signalant.
+printf '#!/bin/sh\nexit 1\n' >/usr/local/sbin/modprobe
+chmod 0755 /usr/local/sbin/modprobe
+installer --binaire "$bin" --sans-appairage || ko "installation sans module wireguard"
+grep -q 'wireguard absent' /tmp/sortie || ko "module wireguard absent non signalé"
+[[ ! -e /etc/modules-load.d/relais.conf ]] || ko "module absent déclaré au démarrage"
+# shellcheck disable=SC2016 # $1 est pour le faux modprobe
+printf '#!/bin/sh\n[ "$1" = wireguard ]\n' >/usr/local/sbin/modprobe
+installer --binaire "$bin" --sans-appairage || ko "installation avec module wireguard"
+[[ "$(cat /etc/modules-load.d/relais.conf)" == wireguard ]] || ko "module wireguard non déclaré au démarrage"
+grep -q 'module wireguard : chargé' /tmp/sortie || ko "module wireguard chargé non annoncé"
+ok "module wireguard chargé, ou absence signalée"
 
 # Relance : rien ne casse, l'état est gardé, un boîtier appairé n'est pas
 # réappairé (le hub injoignable ferait échouer un appairage).
@@ -95,6 +110,7 @@ echo garde >/var/lib/relais/temoin
 installer --desinstaller || ko "désinstallation"
 [[ ! -e /usr/local/bin/relais-agent ]] || ko "binaire resté"
 [[ ! -e /etc/systemd/system/relais-agent.service ]] || ko "unité restée"
+[[ ! -e /etc/modules-load.d/relais.conf ]] || ko "déclaration du module wireguard restée"
 [[ "$(cat /var/lib/relais/temoin)" == garde ]] || ko "/var/lib/relais touché"
 grep -q '/var/lib/relais' /tmp/sortie || ko "conservation de /var/lib/relais non annoncée"
 installer --desinstaller || ko "seconde désinstallation"

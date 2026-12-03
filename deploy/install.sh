@@ -18,6 +18,7 @@ BINAIRE=/usr/local/bin/relais-agent
 UNITE=/etc/systemd/system/relais-agent.service
 ETAT=/var/lib/relais
 UTILISATEUR=relais
+MODULES=/etc/modules-load.d/relais.conf
 
 usage() {
 	cat <<'FIN'
@@ -191,6 +192,10 @@ desinstaller() {
 		systemctl daemon-reload
 		systemctl reset-failed relais-agent >/dev/null 2>&1 || true
 	fi
+	if [ -e "$MODULES" ]; then
+		rm -f "$MODULES"
+		info "déclaration du module wireguard retirée : $MODULES"
+	fi
 
 	etape 2/2 "Binaire"
 	if [ -e "$BINAIRE" ]; then
@@ -274,21 +279,45 @@ preparer_appairage() {
 installer_dependances() {
 	etape 2/7 "Dépendances"
 	_manque=
-	for _p in ca-certificates curl; do
+	# wireguard-tools : « wg show relais0 » pour le diagnostic sur place.
+	for _p in ca-certificates curl wireguard-tools; do
 		dpkg-query -W -f='${Status}' "$_p" 2>/dev/null | grep -q 'install ok installed' || _manque="$_manque $_p"
 	done
 	if [ -z "$_manque" ]; then
-		info "ca-certificates et curl déjà présents"
+		info "ca-certificates, curl et wireguard-tools déjà présents"
+	else
+		info "installation de :$_manque"
+		# shellcheck disable=SC2086 # liste de paquets voulue
+		if ! { DEBIAN_FRONTEND=noninteractive apt-get update -q &&
+			DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends $_manque; } \
+			</dev/null >"$TMP/apt.log" 2>&1; then
+			tail -n 15 "$TMP/apt.log" >&2
+			die "apt-get n'a pas pu installer$_manque"
+		fi
+	fi
+	charger_wireguard
+}
+
+# charger_wireguard charge le module wireguard et le déclare au démarrage.
+# Un noyau sans WireGuard n'empêche pas l'installation : l'agent passe
+# alors par l'URL de secours du hub (cause « noyau »).
+charger_wireguard() {
+	if command -v modprobe >/dev/null 2>&1; then
+		modprobe wireguard >/dev/null 2>&1 && _wg=1 || _wg=0
+	elif [ -d /sys/module/wireguard ]; then
+		_wg=1
+	else
+		_wg=0
+	fi
+	if [ "$_wg" = 0 ]; then
+		avert "module wireguard absent du noyau : pas de tunnel, l'agent passera par l'URL publique du hub"
 		return 0
 	fi
-	info "installation de :$_manque"
-	# shellcheck disable=SC2086 # liste de paquets voulue
-	if ! { DEBIAN_FRONTEND=noninteractive apt-get update -q &&
-		DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends $_manque; } \
-		</dev/null >"$TMP/apt.log" 2>&1; then
-		tail -n 15 "$TMP/apt.log" >&2
-		die "apt-get n'a pas pu installer$_manque"
+	mkdir -p "$(dirname "$MODULES")"
+	if [ "$(cat "$MODULES" 2>/dev/null || true)" != wireguard ]; then
+		printf 'wireguard\n' >"$MODULES"
 	fi
+	info "module wireguard : chargé, déclaré dans $MODULES"
 }
 
 installer_binaire() {
@@ -328,6 +357,7 @@ installer_binaire() {
 	fi
 }
 
+# Copie de deploy/relais-agent.service (test-install.sh vérifie l'égalité).
 ecrire_unite() {
 	cat <<'FIN'
 [Unit]
@@ -341,6 +371,10 @@ ConditionPathExists=/var/lib/relais/agent.json
 User=relais
 Group=relais
 SupplementaryGroups=dialout
+# Interface WireGuard relais0 et ports TFTP (69) et HTTP (8069) des
+# fichiers préparés, sans être root.
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
 Environment=RELAIS_AGENT_STATE_DIR=/var/lib/relais
 ExecStart=/usr/local/bin/relais-agent
 Restart=always
