@@ -6,6 +6,10 @@
 //	relais-hub version                 imprime la version
 //	relais-hub reset-2fa <email>       retire la double authentification d'un compte
 //	relais-hub check-library <dossier> vérifie un dossier de scripts et de configurations
+//	relais-hub backup                  sauvegarde le hub (hub en marche ou non)
+//	relais-hub backups                 liste les archives de sauvegarde
+//	relais-hub restore <archive> [--force] [--password-file <f>]
+//	                                   restaure une archive, hub arrêté
 package main
 
 import (
@@ -22,6 +26,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -33,6 +38,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/notifications"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
+	"github.com/Ops-Lorva/relais/internal/sauvegardes"
 	"github.com/Ops-Lorva/relais/internal/sessions"
 	"github.com/Ops-Lorva/relais/internal/sources"
 	"github.com/Ops-Lorva/relais/internal/store"
@@ -70,8 +76,21 @@ func main() {
 		os.Exit(reinitialiserDeuxFA(context.Background(), cfg, argument(2), os.Stderr))
 	case "check-library":
 		os.Exit(verifierBibliotheque(argument(2), os.Stderr))
+	case "backup", "backups", "restore":
+		cfg, err := app.ChargerConfig(os.Getenv)
+		if err != nil {
+			log.Fatal(err)
+		}
+		switch commande {
+		case "backup":
+			os.Exit(sauvegarderCLI(context.Background(), cfg, os.Stdout))
+		case "backups":
+			os.Exit(listerSauvegardes(cfg, os.Stdout))
+		default:
+			os.Exit(restaurerCLI(context.Background(), cfg, os.Args[2:], os.Stdout))
+		}
 	default:
-		fmt.Fprintf(os.Stderr, "commande inconnue %q : serve, genkey, sante, version, reset-2fa ou check-library\n", commande)
+		fmt.Fprintf(os.Stderr, "commande inconnue %q : serve, genkey, sante, version, reset-2fa, check-library, backup, backups ou restore\n", commande)
 		os.Exit(2)
 	}
 }
@@ -124,6 +143,109 @@ func verifierBibliotheque(dossier string, sortie io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// sauvegarderCLI crée une archive, applique la rétention et imprime son
+// nom. Le hub peut tourner : la base est copiée à chaud, et ni les
+// sessions ni rien d'autre n'est touché. Rend le code de sortie.
+func sauvegarderCLI(ctx context.Context, cfg app.Config, sortie io.Writer) int {
+	d, err := ouvrirBase(ctx, cfg)
+	if err != nil {
+		fmt.Fprintln(sortie, err)
+		return 1
+	}
+	defer d.DB.Close()
+	a, err := sauvegardes.Creer(ctx, d, sauvegardes.LigneDeCommande)
+	if err != nil {
+		fmt.Fprintf(sortie, "sauvegarde : %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(sortie, a.Nom)
+	return 0
+}
+
+// listerSauvegardes imprime les archives, la plus récente d'abord.
+func listerSauvegardes(cfg app.Config, sortie io.Writer) int {
+	l, err := sauvegardes.Lister(cfg.Sauvegardes)
+	if err != nil {
+		fmt.Fprintln(sortie, err)
+		return 1
+	}
+	for _, a := range l {
+		fmt.Fprintf(sortie, "%s\t%d\t%s\t%s\n", a.Nom, a.Taille, a.CreeLe.Format(time.RFC3339), a.VersionHub)
+	}
+	return 0
+}
+
+// restaurerCLI lit restore <archive> [--force] [--password-file <f>] et
+// restaure, hub arrêté. Une archive donnée par son seul nom est cherchée
+// dans le dossier de sauvegarde. Rend 0 fait, 1 refus ou erreur, 2 usage.
+func restaurerCLI(ctx context.Context, cfg app.Config, args []string, sortie io.Writer) int {
+	const usage = "usage : relais-hub restore <archive> [--force] [--password-file <fichier>]"
+	var archive, fichierMdp string
+	forcer := false
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "--force" || a == "-force":
+			forcer = true
+		case a == "--password-file" || a == "-password-file":
+			if i+1 == len(args) {
+				fmt.Fprintln(sortie, usage)
+				return 2
+			}
+			i++
+			fichierMdp = args[i]
+		case strings.HasPrefix(a, "-") || archive != "":
+			fmt.Fprintln(sortie, usage)
+			return 2
+		default:
+			archive = a
+		}
+	}
+	if archive == "" {
+		fmt.Fprintln(sortie, usage)
+		return 2
+	}
+	if _, err := os.Stat(archive); err != nil && filepath.Base(archive) == archive {
+		archive = filepath.Join(cfg.Sauvegardes, archive)
+	}
+	mdp := ""
+	if fichierMdp != "" {
+		b, err := os.ReadFile(fichierMdp)
+		if err != nil {
+			fmt.Fprintln(sortie, err)
+			return 1
+		}
+		mdp = strings.TrimRight(string(b), "\r\n")
+	}
+	r, err := sauvegardes.Restaurer(ctx, cfg, archive, mdp, forcer, time.Now())
+	if err != nil {
+		fmt.Fprintf(sortie, "restauration refusée : %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(sortie, "%s restaurée (hub %s, %s) : %d fichiers\n", r.Archive, r.VersionHub, r.CreeLe, r.Fichiers)
+	if r.AncienEtat != "" {
+		fmt.Fprintf(sortie, "état précédent déplacé dans %s\n", r.AncienEtat)
+	}
+	return 0
+}
+
+// ouvrirBase ouvre la base avec la clé maîtresse de cfg, sans rien
+// changer à l'état du hub qui tourne peut-être (voir demarrer).
+func ouvrirBase(ctx context.Context, cfg app.Config) (*app.Deps, error) {
+	cles, err := chiffrement.NouveauTrousseau(cfg.Cle)
+	if err != nil {
+		return nil, err
+	}
+	db, err := store.Ouvrir(ctx, filepath.Join(cfg.Donnees, "relais.db"))
+	if err != nil {
+		return nil, err
+	}
+	if err := verifierTemoin(ctx, db, cles); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &app.Deps{DB: db, Cles: cles, Cfg: cfg, Evenements: evenements.NouveauBus()}, nil
 }
 
 // demarrer ouvre la base avec la clé maîtresse de cfg : le témoin est
@@ -184,6 +306,13 @@ func servir() error {
 	ctx, arreter := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer arreter()
 
+	// Le verrou du dossier de données fait refuser une restauration (ou un
+	// second hub) tant que ce hub tourne.
+	liberer, err := sauvegardes.VerrouillerHub(cfg.Donnees)
+	if err != nil {
+		return err
+	}
+	defer liberer()
 	d, err := demarrer(ctx, cfg)
 	if err != nil {
 		return err
@@ -206,6 +335,7 @@ func servir() error {
 	notifications.Demarrer(ctx, d)
 	techniciens.Demarrer(ctx, d)
 	sources.Demarrer(ctx, d)
+	sauvegardes.Demarrer(ctx, d)
 
 	serveurs := []*http.Server{
 		{Addr: cfg.Ecoute, Handler: web.Nouveau(d, p), ReadHeaderTimeout: 10 * time.Second},

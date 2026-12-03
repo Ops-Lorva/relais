@@ -16,6 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
+	"github.com/Ops-Lorva/relais/internal/sauvegardes"
 	"github.com/Ops-Lorva/relais/internal/web"
 )
 
@@ -282,5 +283,125 @@ func TestFichiersAgentHorsCookie(t *testing.T) {
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/agent/v1x", nil))
 	if w.Code != http.StatusSeeOther {
 		t.Errorf("/agent/v1x : code %d", w.Code)
+	}
+}
+
+// cfgSauvegarde rend une configuration de hub de test, base créée.
+func cfgSauvegarde(t *testing.T) app.Config {
+	t.Helper()
+	cfg := app.Config{Donnees: t.TempDir(), Sauvegardes: t.TempDir(), Cle: cleA}
+	d, err := demarrer(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.DB.Exec(`INSERT INTO sites (nom, cree_le) VALUES ('Clinique Nord', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	d.DB.Close()
+	return cfg
+}
+
+// TestCommandeBackup : backup crée une archive et imprime son nom,
+// backups la liste ; l'archive se restaure par restore sur un dossier
+// vide, puis sur des données en place avec --force seulement.
+func TestCommandeBackup(t *testing.T) {
+	ctx := context.Background()
+	cfg := cfgSauvegarde(t)
+	var sortie bytes.Buffer
+	if code := sauvegarderCLI(ctx, cfg, &sortie); code != 0 {
+		t.Fatalf("backup : code %d, %s", code, sortie.String())
+	}
+	nom := strings.TrimSpace(sortie.String())
+	if _, err := os.Stat(filepath.Join(cfg.Sauvegardes, nom)); err != nil {
+		t.Fatalf("archive %q : %v", nom, err)
+	}
+	sortie.Reset()
+	if code := listerSauvegardes(cfg, &sortie); code != 0 || !strings.Contains(sortie.String(), nom) {
+		t.Fatalf("backups : code %d, %s", code, sortie.String())
+	}
+
+	neuf := cfg
+	neuf.Donnees = filepath.Join(t.TempDir(), "neuf")
+	sortie.Reset()
+	// Un nom seul désigne une archive du dossier de sauvegarde.
+	if code := restaurerCLI(ctx, neuf, []string{nom}, &sortie); code != 0 {
+		t.Fatalf("restore : code %d, %s", code, sortie.String())
+	}
+	d, err := demarrer(ctx, neuf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM sites WHERE nom = 'Clinique Nord'`).Scan(&n)
+	d.DB.Close()
+	if n != 1 {
+		t.Fatalf("site restauré : %d", n)
+	}
+
+	sortie.Reset()
+	if code := restaurerCLI(ctx, neuf, []string{nom}, &sortie); code != 1 || !strings.Contains(sortie.String(), "--force") {
+		t.Fatalf("restore sans --force sur des données : code %d, %s", code, sortie.String())
+	}
+	sortie.Reset()
+	if code := restaurerCLI(ctx, neuf, []string{filepath.Join(cfg.Sauvegardes, nom), "--force"}, &sortie); code != 0 || !strings.Contains(sortie.String(), "avant-restauration-") {
+		t.Fatalf("restore --force : code %d, %s", code, sortie.String())
+	}
+	if code := restaurerCLI(ctx, neuf, nil, &sortie); code != 2 {
+		t.Fatalf("restore sans archive : code %d", code)
+	}
+	if code := restaurerCLI(ctx, neuf, []string{nom, "--inconnue"}, &sortie); code != 2 {
+		t.Fatalf("restore option inconnue : code %d", code)
+	}
+}
+
+// TestCommandeRestoreScellee : --password-file ouvre une archive scellée.
+func TestCommandeRestoreScellee(t *testing.T) {
+	ctx := context.Background()
+	cfg := cfgSauvegarde(t)
+	var sortie bytes.Buffer
+	if code := sauvegarderCLI(ctx, cfg, &sortie); code != 0 {
+		t.Fatalf("backup : code %d, %s", code, sortie.String())
+	}
+	scellee := filepath.Join(t.TempDir(), "scellee.zip")
+	f, _ := os.Create(scellee)
+	if err := sauvegardes.Sceller(filepath.Join(cfg.Sauvegardes, strings.TrimSpace(sortie.String())), f, "mot de passe d'essai"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	fichierMdp := filepath.Join(t.TempDir(), "mdp")
+	os.WriteFile(fichierMdp, []byte("mot de passe d'essai\n"), 0o600)
+	neuf := cfg
+	neuf.Donnees = filepath.Join(t.TempDir(), "neuf")
+	sortie.Reset()
+	if code := restaurerCLI(ctx, neuf, []string{scellee}, &sortie); code != 1 {
+		t.Fatalf("restore scellée sans mot de passe : code %d, %s", code, sortie.String())
+	}
+	sortie.Reset()
+	if code := restaurerCLI(ctx, neuf, []string{scellee, "--password-file", fichierMdp}, &sortie); code != 0 {
+		t.Fatalf("restore scellée : code %d, %s", code, sortie.String())
+	}
+}
+
+// TestCommandeRestoreHubEnMarche : le hub tient le dossier de données,
+// la restauration est refusée sans rien toucher.
+func TestCommandeRestoreHubEnMarche(t *testing.T) {
+	ctx := context.Background()
+	cfg := cfgSauvegarde(t)
+	var sortie bytes.Buffer
+	if code := sauvegarderCLI(ctx, cfg, &sortie); code != 0 {
+		t.Fatalf("backup : code %d, %s", code, sortie.String())
+	}
+	nom := strings.TrimSpace(sortie.String())
+	liberer, err := sauvegardes.VerrouillerHub(cfg.Donnees)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer liberer()
+	sortie.Reset()
+	if code := restaurerCLI(ctx, cfg, []string{nom, "--force"}, &sortie); code != 1 || !strings.Contains(sortie.String(), "arrêter") {
+		t.Fatalf("restore hub en marche : code %d, %s", code, sortie.String())
+	}
+	if l, _ := filepath.Glob(filepath.Join(cfg.Donnees, "avant-restauration-*")); len(l) != 0 {
+		t.Fatalf("état déplacé : %v", l)
 	}
 }
