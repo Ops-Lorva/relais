@@ -1,0 +1,48 @@
+# Relais : écrit par l'aide système de l'agent, selon les réglages du hub.
+table inet relais
+delete table inet relais
+table inet relais {
+	set prives4 {
+		type ipv4_addr
+		flags interval
+		elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }
+	}
+	set prives6 {
+		type ipv6_addr
+		flags interval
+		elements = { fc00::/7 }
+	}
+
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iif "lo" accept
+		ct state established,related accept
+		ct state invalid drop
+		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert } ip6 hoplimit 255 accept
+		udp sport 67 udp dport 68 accept
+		ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+		# Wi‑Fi de gestion (10.42.0.0/24) : tout.
+		iifname "wlan0" accept
+		# Tunnel vers le hub : SSH seulement.
+		iifname "relais0" tcp dport 22 accept
+		iifname "relais0" drop
+		# Réseau client (eth0, VLAN) : depuis les réseaux privés seulement.
+		ip saddr @prives4 icmp type echo-request limit rate 10/second accept
+		ip saddr @prives4 tcp dport { 22, 8069 } accept
+		ip saddr @prives4 udp dport 69 accept
+		ip saddr @prives4 tcp dport { 80, 443 } accept
+		ip6 saddr @prives6 icmpv6 type echo-request limit rate 10/second accept
+		ip6 saddr @prives6 tcp dport { 22, 8069 } accept
+		ip6 saddr @prives6 udp dport 69 accept
+		ip6 saddr @prives6 tcp dport { 80, 443 } accept
+	}
+
+	chain forward {
+		# Jamais de transfert, en particulier du Wi‑Fi de gestion vers eth0.
+		type filter hook forward priority filter; policy drop;
+	}
+
+	chain output {
+		type filter hook output priority filter; policy accept;
+	}
+}
