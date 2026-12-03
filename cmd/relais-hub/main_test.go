@@ -246,8 +246,15 @@ func TestResetDeuxFAInconnu(t *testing.T) {
 
 func TestCheckLibrary(t *testing.T) {
 	var sortie bytes.Buffer
-	if code := verifierBibliotheque(t.TempDir(), &sortie); code != 0 {
+	valide := t.TempDir()
+	if err := os.WriteFile(filepath.Join(valide, "relais-library.yaml"), []byte("format: 1\nnom: Test\ndescription: Catalogue vide.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := verifierBibliotheque(valide, &sortie); code != 0 {
 		t.Fatalf("dossier valide : code %d\n%s", code, sortie.String())
+	}
+	if code := verifierBibliotheque(t.TempDir(), &sortie); code != 1 {
+		t.Fatalf("dossier sans relais-library.yaml : code %d", code)
 	}
 	if code := verifierBibliotheque("", &sortie); code != 2 {
 		t.Fatalf("sans dossier : code %d", code)

@@ -1,0 +1,48 @@
+{{define "titre"}}{{t "sources.title"}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}
+{{template "onglets-reglages" "sources"}}
+<h3>{{t "sources.title"}}</h3>
+{{with .Message}}<span class="badge{{if $v.Ko}} ko{{end}}" style="align-self:flex-start">{{.}}</span>{{end}}
+<div class="cols">
+<div class="tw"><table class="t">
+  <thead><tr><th>{{t "sources.col.name"}}</th><th>{{t "sources.col.type"}}</th><th>{{t "sources.col.location"}}</th><th>{{t "sources.col.revision"}}</th><th>{{t "sources.col.synced"}}</th><th>{{t "sources.col.content"}}</th><th></th></tr></thead>
+  <tbody>
+{{- range $v.Lignes}}
+    <tr><td>{{if .Active}}<b>{{.Nom}}</b>{{else}}<span style="color:var(--muted)">{{.Nom}}</span> <span class="badge">{{t "sources.disabled"}}</span>{{end}}{{if .Officielle}} <span class="badge ok">{{t "sources.official"}}</span>{{end}}</td>
+      <td>{{if eq .Type "github"}}{{t "sources.type.github"}}{{else}}{{t "sources.type.archive"}}{{end}}</td>
+      <td style="overflow-wrap:anywhere"><span class="mono">{{.Adresse}}</span>{{if .SecretDefini}} · {{t "sources.secret.defined"}}{{end}}</td>
+      <td class="mono">{{if .Revision}}{{printf "%.12s" .Revision}}{{else}}—{{end}}</td>
+      <td>{{if .SynchroLe}}{{depuis .SynchroLe}}{{else}}{{t "sources.never"}}{{end}}{{with .Erreur}}<div class="badge ko" style="white-space:pre-line;text-align:left">{{.}}</div>{{end}}</td>
+      <td>{{tn "sources.scripts" .Scripts}} · {{tn "sources.files" .Fichiers}}</td>
+      <td><div class="row">{{if .Active}}<form method="post" action="/settings/sources/{{.ID}}/sync"><button class="btn" type="submit">{{t "sources.sync"}}</button></form><form method="post" action="/settings/sources/{{.ID}}/disable"><button class="btn" type="submit">{{t "sources.disable"}}</button></form>{{else}}<form method="post" action="/settings/sources/{{.ID}}/enable"><button class="btn" type="submit">{{t "sources.enable"}}</button></form>{{end}}</div></td></tr>
+{{- end}}
+  </tbody></table></div>
+<div class="card"><h4>{{t "sources.add.title"}}</h4>
+  {{- with $v.Saisie}}
+  <form class="stack" method="post" action="/settings/sources">
+    <div class="form" style="grid-template-columns:1fr">
+      <label>{{t "sources.col.type"}}<select name="type"><option value="github"{{if eq .Type "github"}} selected{{end}}>{{t "sources.type.github"}}</option><option value="archive"{{if eq .Type "archive"}} selected{{end}}>{{t "sources.type.archive"}}</option></select></label>
+      <label>{{t "sources.col.name"}}<input name="nom" value="{{.Nom}}" maxlength="100" required></label>
+    </div>
+    <h5>{{t "sources.type.github"}}</h5>
+    <div class="form" style="grid-template-columns:1fr 1fr">
+      <label>{{t "sources.field.repository"}}<input name="depot" value="{{.Depot}}" placeholder="owner/repository" spellcheck="false"></label>
+      <label>{{t "sources.field.ref"}}<input name="ref" value="{{.Ref}}" spellcheck="false"></label>
+      <label>{{t "sources.field.token"}}<input type="password" name="jeton" autocomplete="off" spellcheck="false"></label>
+    </div>
+    <h5>{{t "sources.type.archive"}}</h5>
+    <div class="form" style="grid-template-columns:1fr">
+      <label>{{t "sources.field.url"}}<input type="url" name="url" value="{{.URL}}" placeholder="https://…/archive.tar.gz" spellcheck="false"></label>
+    </div>
+    <div class="form" style="grid-template-columns:1fr 1fr">
+      <label>{{t "sources.field.header_name"}}<input name="entete_nom" value="{{.EnteteNom}}" placeholder="PRIVATE-TOKEN" spellcheck="false"></label>
+      <label>{{t "sources.field.header_value"}}<input type="password" name="entete_valeur" autocomplete="off" spellcheck="false"></label>
+    </div>
+    <div class="form" style="grid-template-columns:1fr">
+      <label>{{t "sources.field.interval"}}<select name="intervalle">{{range $v.Intervalles}}<option value="{{.Secondes}}"{{if .Choisi}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></label>
+    </div>
+    <div class="row"><button class="btn pri" type="submit">{{t "sources.add"}}</button></div>
+  </form>
+  {{- end}}
+</div>
+</div>{{end}}

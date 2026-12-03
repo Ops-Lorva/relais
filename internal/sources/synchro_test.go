@@ -21,6 +21,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
+// TestMain détourne l'API GitHub vers une adresse locale fermée : aucun
+// test n'atteint le vrai GitHub, même par oubli d'un faux serveur.
+func TestMain(m *testing.M) {
+	apiGitHub = "https://127.0.0.1:1"
+	hotesGitHub = []string{"127.0.0.1:1"}
+	os.Exit(m.Run())
+}
+
 // fauxGitHub imite l'API GitHub : révision courante d'une branche, puis
 // archive par redirection vers codeload (ici, un second serveur au besoin).
 type fauxGitHub struct {
@@ -518,6 +526,22 @@ func TestSynchroniserDepotLocal(t *testing.T) {
 	if scripts == 0 || fichiers == 0 {
 		t.Error("catalogue vide")
 	}
+
+	// La même archive, en source « archive ».
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(archive) }))
+	defer srv.Close()
+	racinesTLS = x509.NewCertPool()
+	racinesTLS.AddCert(srv.Certificate())
+	id, err = Ajouter(context.Background(), d, nil, Source{Nom: "Locale", Type: "archive", URL: srv.URL + "/relais-library.tar.gz"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Synchroniser(context.Background(), d, id); err != nil {
+		t.Fatal(err)
+	}
+	if s := sourceDe(t, d, id); s.Erreur != "" || len(presents(t, d, id)) != scripts+fichiers {
+		t.Errorf("source archive : %+v", s)
+	}
 }
 
 // admin crée un admin et le rend.
@@ -547,13 +571,14 @@ func TestDemarrerSynchroniseLesSourcesEchues(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx, fin := context.WithCancel(context.Background())
-	Demarrer(ctx, d)
+	fini := demarrer(ctx, d)
 	limite := time.Now().Add(5 * time.Second)
 	for sourceDe(t, d, officielle(t, d)).Revision == "" && time.Now().Before(limite) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	time.Sleep(50 * time.Millisecond) // plusieurs pas : l'intervalle n'est pas écoulé
 	fin()
+	<-fini
 	if s := sourceDe(t, d, officielle(t, d)); s.Revision != "aaaa1111" {
 		t.Fatalf("source officielle non synchronisée : %+v", s)
 	}

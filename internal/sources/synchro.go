@@ -147,9 +147,15 @@ func echec(ctx context.Context, d *app.Deps, s Source, cause error) {
 // Demarrer lance la synchronisation périodique des sources actives, une
 // première fois une minute après le démarrage, puis selon l'intervalle de
 // chacune (15 min au moins), jusqu'à la fin de ctx.
-func Demarrer(ctx context.Context, d *app.Deps) {
+func Demarrer(ctx context.Context, d *app.Deps) { demarrer(ctx, d) }
+
+// demarrer fait Demarrer et rend un canal fermé quand la boucle s'arrête.
+func demarrer(ctx context.Context, d *app.Deps) <-chan struct{} {
+	fini := make(chan struct{})
+	attente, suivant := premierDelai, pas
 	go func() {
-		t := time.NewTimer(premierDelai)
+		defer close(fini)
+		t := time.NewTimer(attente)
 		defer t.Stop()
 		for {
 			select {
@@ -158,9 +164,10 @@ func Demarrer(ctx context.Context, d *app.Deps) {
 			case <-t.C:
 			}
 			echues(ctx, d)
-			t.Reset(pas)
+			t.Reset(suivant)
 		}
 	}()
+	return fini
 }
 
 // echues synchronise, l'une après l'autre, les sources actives dont
