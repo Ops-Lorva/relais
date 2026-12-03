@@ -7,7 +7,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -47,11 +46,7 @@ func Handler(d *app.Deps) http.Handler {
 		// Même règle que la connexion des agents : par le tunnel, RemoteAddr
 		// est l'adresse de tunnel du pair, qui doit être celle du boîtier du
 		// jeton.
-		var adresse netip.Addr
-		if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
-			adresse = ap.Addr().Unmap()
-		}
-		if tunnel.ViaTunnel(ctx) && (!adresse.IsValid() || (adresse.String() != ip && adresse.String() != cible)) {
+		if adresse, admise := tunnel.SourceAdmise(ctx, r.RemoteAddr, ip, cible); !admise {
 			if err := journal.Ecrire(ctx, d.DB, nil, nom, &boitierID, "gateway.audit.tunnel_source_refused", adresse.String()); err != nil {
 				log.Printf("transferts: journal : %v", err)
 			}

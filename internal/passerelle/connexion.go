@@ -77,11 +77,8 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	// Par le tunnel, RemoteAddr est l'adresse de tunnel du pair : elle doit
 	// être celle du boîtier du jeton.
-	var adresse netip.Addr
-	if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
-		adresse = ap.Addr().Unmap()
-	}
-	if tunnel.ViaTunnel(r.Context()) && (!adresse.IsValid() || (adresse.String() != ip && adresse.String() != cible)) {
+	adresse, admise := tunnel.SourceAdmise(r.Context(), r.RemoteAddr, ip, cible)
+	if !admise {
 		if err := journal.Ecrire(r.Context(), p.d.DB, nil, nom, &id, "gateway.audit.tunnel_source_refused", adresse.String()); err != nil {
 			log.Printf("passerelle: journal : %v", err)
 		}

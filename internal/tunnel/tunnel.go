@@ -74,6 +74,21 @@ func ViaTunnel(ctx context.Context) bool {
 	return v
 }
 
+// SourceAdmise lit l'adresse de distante (RemoteAddr) et dit si elle est
+// admise pour le boîtier d'IP de tunnel ip, ou cible pendant une
+// renumérotation. Hors tunnel, toute adresse l'est ; par le tunnel,
+// RemoteAddr est l'IP de tunnel du pair, qui doit être celle du boîtier.
+func SourceAdmise(ctx context.Context, distante, ip, cible string) (netip.Addr, bool) {
+	var adresse netip.Addr
+	if ap, err := netip.ParseAddrPort(distante); err == nil {
+		adresse = ap.Addr().Unmap()
+	}
+	if !ViaTunnel(ctx) {
+		return adresse, true
+	}
+	return adresse, adresse.IsValid() && (adresse.String() == ip || adresse.String() == cible)
+}
+
 // AvecViaTunnel marque ctx comme celui d'une requête arrivée par le tunnel.
 func AvecViaTunnel(ctx context.Context) context.Context {
 	return context.WithValue(ctx, cleViaTunnel{}, true)

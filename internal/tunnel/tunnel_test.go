@@ -264,3 +264,29 @@ func TestEtatPairs(t *testing.T) {
 		t.Fatalf("état du pair = %+v, %v", e, ok)
 	}
 }
+
+func TestSourceAdmise(t *testing.T) {
+	hors := context.Background()
+	par := AvecViaTunnel(hors)
+	for _, c := range []struct {
+		nom       string
+		ctx       context.Context
+		distante  string
+		ip, cible string
+		admise    bool
+		adresse   string
+	}{
+		{"hors tunnel, adresse quelconque", hors, "192.0.2.10:5000", "10.77.0.2", "", true, "192.0.2.10"},
+		{"tunnel, IP du boîtier", par, "10.77.0.2:40000", "10.77.0.2", "", true, "10.77.0.2"},
+		{"tunnel, IP cible (renumérotation)", par, "10.78.0.2:40000", "10.77.0.2", "10.78.0.2", true, "10.78.0.2"},
+		{"tunnel, IPv4 dans IPv6", par, "[::ffff:10.77.0.2]:40000", "10.77.0.2", "", true, "10.77.0.2"},
+		{"tunnel, IP d'un autre boîtier", par, "10.77.0.3:40000", "10.77.0.2", "", false, "10.77.0.3"},
+		{"tunnel, boîtier sans IP", par, "10.77.0.3:40000", "", "", false, "10.77.0.3"},
+		{"tunnel, adresse illisible", par, "illisible", "10.77.0.2", "", false, "invalid IP"},
+	} {
+		a, ok := SourceAdmise(c.ctx, c.distante, c.ip, c.cible)
+		if ok != c.admise || a.String() != c.adresse {
+			t.Errorf("%s : %v %s, attendu %v %s", c.nom, ok, a, c.admise, c.adresse)
+		}
+	}
+}
