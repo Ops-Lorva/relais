@@ -14,11 +14,11 @@ FROM alpine:3.22
 RUN apk add --no-cache ca-certificates \
  && addgroup -S -g 10001 relais \
  && adduser -S -u 10001 -G relais -h /data -H relais \
- && install -d -o relais -g relais -m 0700 /data
+ && install -d -o relais -g relais -m 0700 /data /backup
 COPY --from=build /out/relais-hub /usr/local/bin/relais-hub
 ENV TZ=Europe/Paris
 USER relais
-VOLUME /data
+VOLUME /data /backup
 EXPOSE 8470 51820/udp
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD ["relais-hub", "sante"]
 ENTRYPOINT ["relais-hub"]

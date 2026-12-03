@@ -6,6 +6,9 @@ services:
     env_file: .env
     volumes:
       - relais_data:/data
+      # Archives de sauvegarde (RELAIS_BACKUP_DIR). Pour les garder sur un disque de l'hôte :
+      # - /chemin/sur/l/hote:/backup   (dossier appartenant à l'uid 10001)
+      - relais_backup:/backup
     # Le port 8444 (agents) n'est jamais publié.
     # Pas de cap_add ni de devices : le tunnel WireGuard tourne dans le processus du hub.
     ports:
@@ -16,3 +19,4 @@ services:
 
 volumes:
   relais_data:
+  relais_backup:

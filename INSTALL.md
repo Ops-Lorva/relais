@@ -95,6 +95,43 @@ docker compose exec relais-hub relais-hub reset-2fa <email>
 
 Au prochain accès, le compte doit inscrire un nouveau facteur.
 
+## Sauvegarde
+
+**La clé maîtresse n'est jamais dans une archive.** Sans elle, une archive est inutilisable : ni la base ni les fichiers ne se déchiffrent. La garder à part, hors de la machine et hors du volume de sauvegarde (coffre de mots de passe).
+
+Le hub se sauvegarde lui-même dans le volume `relais_backup` (`/backup` dans le conteneur, `RELAIS_BACKUP_DIR`) : une archive ZIP complète par sauvegarde (base copiée à chaud, bibliothèque, enregistrements, scripts, éléments des sources), nommée `relais_backup_v<version>_<date UTC>.zip`. Par défaut, une sauvegarde par jour et les 7 dernières archives gardées ; les plus anciennes sont retirées et chaque retrait est inscrit au journal (`0` : tout garder). Ces réglages, la liste des archives et le téléchargement, en clair ou scellé par mot de passe (AES-256, à ouvrir avec 7-Zip, Keka ou bsdtar), sont dans Réglages, Stockage. Un échec est notifié aux administrateurs.
+
+En ligne de commande, hub en marche (pour un cron de l'hôte) :
+
+```sh
+docker exec relais-hub relais-hub backup     # crée une archive, applique la rétention, imprime son nom
+docker exec relais-hub relais-hub backups    # liste les archives
+```
+
+Pour garder les archives sur un disque de l'hôte, remplacer `relais_backup:/backup` dans `docker-compose.yml` par un dossier de l'hôte (`/srv/relais-backup:/backup`) appartenant à l'uid 10001 (`chown 10001:10001 /srv/relais-backup`).
+
+Les copies de travail des sources (`sources/extraits`) ne sont pas sauvegardées : la prochaine synchronisation les refait.
+
+## Restaurer une archive
+
+La restauration se fait **hub arrêté**, avec la **même clé maîtresse** dans `.env` (une archive faite avec une autre clé est refusée). Pour une archive du volume de sauvegarde :
+
+```sh
+docker compose stop relais-hub
+docker compose run --rm relais-hub restore /backup/relais_backup_v0.2.0_2026.12.03_02.00.00.zip --force
+docker compose start relais-hub
+```
+
+Pour une archive téléchargée, la monter dans le conteneur (fichier lisible par l'uid 10001 du conteneur : `chmod 644 archive.zip`) ; une archive scellée demande son mot de passe, lu dans un fichier (ici sur l'entrée standard) :
+
+```sh
+docker compose stop relais-hub
+docker compose run --rm -T -v "$PWD/archive.zip:/restore.zip:ro" relais-hub restore /restore.zip --force --password-file /dev/stdin < mot-de-passe.txt
+docker compose start relais-hub
+```
+
+`--force` n'est nécessaire que si le volume contient déjà des données : sans lui, rien n'est touché. **Rien n'est supprimé** : l'état en place est déplacé dans `avant-restauration-<date>` du volume `relais_data`. Avant de toucher au volume, la restauration vérifie l'archive (marqueur, clé, sommes de chaque fichier, intégrité de la base). Une archive d'un hub plus récent est refusée : installer au moins la version indiquée. Une archive d'un hub plus ancien est acceptée ; ses données migrent au démarrage.
+
 ## Mise à jour
 
 Modifier la ligne `image:` de `docker-compose.yml` (version épinglée, jamais `latest` ; les versions sont listées dans les Releases GitHub, tags `hub-X.Y.Z`), puis :
@@ -108,7 +145,7 @@ La clé maîtresse et le volume `relais_data` ne changent pas.
 ## Mise à jour depuis 0.1
 
 1. Ajouter à `.env` `RELAIS_PUBLIC_URL` et `RELAIS_WG_ENDPOINT` (point 2), et `RELAIS_HOST_NETWORKS` si on veut la détection des chevauchements. `RELAIS_AGENT_URL` devient l'URL de secours : la laisser telle quelle.
-2. Récupérer le `docker-compose.yml` du tag `hub-0.2.0` (il publie le port UDP 51820) et ouvrir ce port sur le pare-feu.
+2. Récupérer le `docker-compose.yml` du tag `hub-0.2.0` (il publie le port UDP 51820 et ajoute le volume de sauvegarde `relais_backup`) et ouvrir ce port sur le pare-feu.
 3. `docker compose up -d`. Les données migrent seules ; le PIN technicien unique des réglages disparaît au profit d'un PIN par utilisateur.
 4. Se reconnecter : tout compte existant doit inscrire un second facteur avant d'accéder au hub.
 5. Dans le hub, ouvrir les réglages réseau pour choisir le réseau du tunnel, puis mettre à jour les agents (`docs/agent-installation.md`) : les boîtiers déjà appairés reçoivent leur configuration WireGuard à leur prochaine connexion.

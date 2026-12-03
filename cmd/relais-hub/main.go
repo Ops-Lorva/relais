@@ -223,7 +223,7 @@ func restaurerCLI(ctx context.Context, cfg app.Config, args []string, sortie io.
 		fmt.Fprintf(sortie, "restauration refusée : %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(sortie, "%s restaurée (hub %s, %s) : %d fichiers\n", r.Archive, r.VersionHub, r.CreeLe, r.Fichiers)
+	fmt.Fprintf(sortie, "%s restaurée (hub %s, %s) : %d fichier(s)\n", r.Archive, r.VersionHub, r.CreeLe, r.Fichiers)
 	if r.AncienEtat != "" {
 		fmt.Fprintf(sortie, "état précédent déplacé dans %s\n", r.AncienEtat)
 	}

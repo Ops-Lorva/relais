@@ -104,6 +104,7 @@ El hub lee su configuración del entorno (`.env` con Docker Compose).
 | `RELAIS_LISTEN` | `:8470` | Escucha de la interfaz web y de la API de emparejamiento |
 | `RELAIS_AGENT_LISTEN` | `:8444` | Escucha reservada al túnel de los agentes; nunca se publica |
 | `RELAIS_DATA_DIR` | `/data` | Carpeta de datos (base de datos, archivos cifrados) |
+| `RELAIS_BACKUP_DIR` | `/backup` | Archivos de copia de seguridad (volumen propio); la clave maestra nunca está en ellos. Restauración con `relais-hub restore`, ver [`INSTALL.md`](INSTALL.md) |
 | `RELAIS_MAX_UPLOAD` | `4294967296` | Tamaño máximo de una subida a la biblioteca, en bytes |
 | `TZ` | `Europe/Paris` | Zona horaria para mostrar las horas |
 

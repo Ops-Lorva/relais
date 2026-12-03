@@ -104,6 +104,7 @@ The hub reads its configuration from the environment (`.env` with Docker Compose
 | `RELAIS_LISTEN` | `:8470` | Listen address of the web interface and the pairing API |
 | `RELAIS_AGENT_LISTEN` | `:8444` | Listen address reserved for the agent tunnel; never published |
 | `RELAIS_DATA_DIR` | `/data` | Data directory (database, encrypted files) |
+| `RELAIS_BACKUP_DIR` | `/backup` | Backup archives (own volume); the master key is never in them. Restore with `relais-hub restore`, see [`INSTALL.md`](INSTALL.md) |
 | `RELAIS_MAX_UPLOAD` | `4294967296` | Largest library upload, in bytes |
 | `TZ` | `Europe/Paris` | Time zone used to display times |
 
