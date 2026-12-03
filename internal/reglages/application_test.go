@@ -120,26 +120,14 @@ func TestRotationWifi(t *testing.T) {
 	}
 }
 
-// agentsAvecEtat ajoute aux faux agents l'abonnement à l'état.
-type agentsAvecEtat struct {
-	*apptest.FauxAgents
-	surEtat []func(int64, agentproto.Etat)
-}
-
-func (a *agentsAvecEtat) SurEtat(f func(int64, agentproto.Etat)) { a.surEtat = append(a.surEtat, f) }
-
 func TestEtatApplication(t *testing.T) {
 	d := apptest.Deps(t)
-	agents := &agentsAvecEtat{FauxAgents: d.Agents.(*apptest.FauxAgents)}
-	d.Agents = agents
+	agents := d.Agents.(*apptest.FauxAgents)
 	if _, err := d.DB.Exec(`INSERT INTO utilisateurs (id, email, nom, role, mdp_hash, cree_le) VALUES (1, 'admin@exemple.test', 'Bruno', 'admin', 'x', 0)`); err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
 	Register(mux, d)
-	if len(agents.surEtat) != 1 {
-		t.Fatalf("%d abonnements à l'état", len(agents.surEtat))
-	}
 	version := courants(t, d).Version
 	for _, b := range []struct {
 		nom  string
@@ -157,13 +145,11 @@ func TestEtatApplication(t *testing.T) {
 	}
 	rows.Close()
 
-	for _, f := range agents.surEtat {
-		f(ids["Relais-01"], agentproto.Etat{
-			Reglages: &agentproto.EtatReglages{Version: version, Applique: true},
-			Wifi:     &agentproto.EtatWifi{SSID: "Relais", Source: "hub", Actif: true},
-		})
-		f(ids["Relais-02"], agentproto.Etat{Reglages: &agentproto.EtatReglages{Version: version, Erreur: "nft : règle refusée"}})
-	}
+	agents.RecevoirEtat(ids["Relais-01"], agentproto.Etat{
+		Reglages: &agentproto.EtatReglages{Version: version, Applique: true},
+		Wifi:     &agentproto.EtatWifi{SSID: "Relais", Source: "hub", Actif: true},
+	})
+	agents.RecevoirEtat(ids["Relais-02"], agentproto.Etat{Reglages: &agentproto.EtatReglages{Version: version, Erreur: "nft : règle refusée"}})
 	var appliques int64
 	var erreur *string
 	d.DB.QueryRow(`SELECT reglages_appliques, reglages_erreur FROM boitiers WHERE id = ?`, ids["Relais-01"]).Scan(&appliques, &erreur)
@@ -175,7 +161,7 @@ func TestEtatApplication(t *testing.T) {
 		t.Errorf("Relais-02 : %d %v", appliques, erreur)
 	}
 	// Un état sans bloc réglages ne remet rien à zéro.
-	agents.surEtat[0](ids["Relais-01"], agentproto.Etat{})
+	agents.RecevoirEtat(ids["Relais-01"], agentproto.Etat{})
 	d.DB.QueryRow(`SELECT reglages_appliques FROM boitiers WHERE id = ?`, ids["Relais-01"]).Scan(&appliques)
 	if appliques != version {
 		t.Errorf("état partiel : %d", appliques)

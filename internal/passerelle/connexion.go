@@ -135,6 +135,7 @@ func (c *connexion) executer() {
 		c.ws.Close(websocket.StatusInternalError, "erreur interne")
 		return
 	}
+	p.signalerEtat(c.boitierID, bonjour.Etat)
 
 	ancienne, crochets := p.inscrire(c)
 	if ancienne != nil {
@@ -217,7 +218,9 @@ func (c *connexion) recevoir(m agentproto.Message) {
 		}
 		if err := p.majEtat(c.ctx, c.boitierID, e); err != nil {
 			log.Printf("passerelle: etat de %s : %v", c.nom, err)
+			return
 		}
+		p.signalerEtat(c.boitierID, e)
 	case agentproto.TFluxOuvert:
 		var fc agentproto.FluxCanal
 		if m.Lire(&fc) == nil {

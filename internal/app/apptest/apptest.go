@@ -92,6 +92,7 @@ type FauxAgents struct {
 	Adresses map[int64]netip.Addr
 
 	crochets []func(boitierID int64)
+	etats    []func(boitierID int64, e agentproto.Etat)
 }
 
 var _ app.Agents = (*FauxAgents)(nil)
@@ -183,6 +184,23 @@ func (f *FauxAgents) SurMessage(t string, c func(boitierID int64, m agentproto.M
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Messages[t] = append(f.Messages[t], c)
+}
+
+func (f *FauxAgents) SurEtat(c func(boitierID int64, e agentproto.Etat)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.etats = append(f.etats, c)
+}
+
+// RecevoirEtat appelle, dans la goroutine du test, les crochets SurEtat,
+// comme la passerelle à la réception d'un état du boîtier.
+func (f *FauxAgents) RecevoirEtat(boitierID int64, e agentproto.Etat) {
+	f.mu.Lock()
+	crochets := append([]func(int64, agentproto.Etat){}, f.etats...)
+	f.mu.Unlock()
+	for _, c := range crochets {
+		c(boitierID, e)
+	}
 }
 
 // Recevoir appelle, dans la goroutine du test, les crochets SurMessage du

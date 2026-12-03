@@ -60,6 +60,16 @@ func (s *service) brancher() {
 	s.d.Agents.SurMessage(agentproto.TProfilsOK, s.acquitter)
 	s.d.Agents.SurMessage(agentproto.TProfilEtat, s.recevoirEtat)
 	s.d.Agents.SurMessage(agentproto.TProfilLocal, s.recevoirLocal)
+	// L'état périodique répète le profil courant : il rattrape un
+	// profil.etat perdu, sans journaliser de nouveau.
+	s.d.Agents.SurEtat(func(boitierID int64, e agentproto.Etat) {
+		if e.Profil == nil {
+			return
+		}
+		if err := noterProfil(context.Background(), s.d, boitierID, *e.Profil); err != nil {
+			log.Printf("profils: boîtier %d : %v", boitierID, err)
+		}
+	})
 }
 
 // pousser renvoie tout de suite les listes touchées par une modification
@@ -186,19 +196,7 @@ func (s *service) recevoirEtat(boitierID int64, m agentproto.Message) {
 }
 
 func majEtat(ctx context.Context, d *app.Deps, boitierID int64, e agentproto.ProfilEtat) error {
-	if !slices.Contains([]string{"actif", "essai", "retour", "echec"}, e.Etat) {
-		return fmt.Errorf("état de profil %q inconnu", e.Etat)
-	}
-	actif := e.Nom
-	if e.Etat == "retour" || e.Etat == "echec" {
-		actif = e.Precedent
-	}
-	depuis := e.Depuis
-	if depuis == 0 {
-		depuis = time.Now().Unix()
-	}
-	if _, err := d.DB.ExecContext(ctx, `UPDATE boitiers SET profil_actif = ?, profil_etat = ?, profil_etat_le = ? WHERE id = ?`,
-		actif, e.Etat, depuis, boitierID); err != nil {
+	if err := noterProfil(ctx, d, boitierID, e); err != nil {
 		return err
 	}
 	if e.Etat != "retour" && e.Etat != "echec" {
@@ -218,6 +216,24 @@ func majEtat(ctx context.Context, d *app.Deps, boitierID int64, e agentproto.Pro
 		})
 	}
 	return nil
+}
+
+// noterProfil tient profil_actif, profil_etat et profil_etat_le.
+func noterProfil(ctx context.Context, d *app.Deps, boitierID int64, e agentproto.ProfilEtat) error {
+	if !slices.Contains([]string{"actif", "essai", "retour", "echec"}, e.Etat) {
+		return fmt.Errorf("état de profil %q inconnu", e.Etat)
+	}
+	actif := e.Nom
+	if e.Etat == "retour" || e.Etat == "echec" {
+		actif = e.Precedent
+	}
+	depuis := e.Depuis
+	if depuis == 0 {
+		depuis = time.Now().Unix()
+	}
+	_, err := d.DB.ExecContext(ctx, `UPDATE boitiers SET profil_actif = ?, profil_etat = ?, profil_etat_le = ? WHERE id = ?`,
+		actif, e.Etat, depuis, boitierID)
+	return err
 }
 
 // recevoirLocal fait d'un profil modifié sur le boîtier un profil du

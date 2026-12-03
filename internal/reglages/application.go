@@ -128,17 +128,9 @@ func NoterEtat(ctx context.Context, d *app.Deps, boitierID int64, e agentproto.E
 	return nil
 }
 
-// abonnerEtat tient l'état d'application à chaque état remonté, si la
-// passerelle le propose (crochet SurEtat).
+// abonnerEtat tient l'état d'application à chaque état remonté.
 func abonnerEtat(d *app.Deps) {
-	a, ok := d.Agents.(interface {
-		SurEtat(func(boitierID int64, e agentproto.Etat))
-	})
-	if !ok {
-		log.Printf("reglages: la passerelle ne remonte pas l'état des boîtiers : application des réglages non suivie")
-		return
-	}
-	a.SurEtat(func(boitierID int64, e agentproto.Etat) {
+	d.Agents.SurEtat(func(boitierID int64, e agentproto.Etat) {
 		if err := NoterEtat(context.Background(), d, boitierID, e); err != nil {
 			log.Printf("reglages: état du boîtier %d : %v", boitierID, err)
 		}

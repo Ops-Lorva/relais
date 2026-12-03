@@ -53,6 +53,7 @@ type Passerelle struct {
 	connexions map[int64]*connexion
 	crochets   []func(boitierID int64)
 	messages   map[string][]func(boitierID int64, m agentproto.Message)
+	etats      []func(boitierID int64, e agentproto.Etat)
 }
 
 var _ app.Agents = (*Passerelle)(nil)
@@ -148,6 +149,25 @@ func (p *Passerelle) SurMessage(t string, f func(boitierID int64, m agentproto.M
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.messages[t] = append(p.messages[t], f)
+}
+
+// SurEtat enregistre un crochet appelé pour chaque état reçu (bonjour puis
+// etat), après son enregistrement, dans la boucle de lecture : les états
+// d'un boîtier arrivent dans l'ordre ; le crochet ne doit pas bloquer.
+func (p *Passerelle) SurEtat(f func(boitierID int64, e agentproto.Etat)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.etats = append(p.etats, f)
+}
+
+// signalerEtat appelle les crochets SurEtat.
+func (p *Passerelle) signalerEtat(boitierID int64, e agentproto.Etat) {
+	p.mu.Lock()
+	crochets := append([]func(int64, agentproto.Etat){}, p.etats...)
+	p.mu.Unlock()
+	for _, f := range crochets {
+		f(boitierID, e)
+	}
 }
 
 func (p *Passerelle) crochetsMessage(t string) []func(int64, agentproto.Message) {
