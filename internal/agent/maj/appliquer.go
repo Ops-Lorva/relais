@@ -77,8 +77,11 @@ func appliquer(dossier string, d demande) etatMaj {
 	if err := valider(d.MajAgent); err != nil {
 		return erreur(err)
 	}
-	if d.Version == courant {
-		return etat(agentproto.MajOK, courant, "")
+	// Jamais en arrière ni sur place : un hub compromis ne ramène pas le
+	// boîtier à une version signée plus ancienne (red team J5). Le retour
+	// automatique, plus bas, ne passe pas par une demande.
+	if comparerVersions(d.Version, courant) <= 0 {
+		return erreur(fmt.Errorf("%w : %s, %s tourne", ErrRetrogradation, d.Version, courant))
 	}
 	en := etat(agentproto.MajApplique, courant, "")
 	en.Lien = d.Lien

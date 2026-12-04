@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -357,5 +358,47 @@ func TestAccepterParRoot(t *testing.T) {
 	ecrireJSON(t, filepath.Join(b.dossier, Dossier, FichierDemande), demande{MajAgent: m})
 	if err := Appliquer(b.dossier); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestRetrogradationRefusee (red team J5) : root n'installe pas une
+// version inférieure ou égale à celle qui tourne, même signée ; un hub
+// compromis ne ramène pas le parc à une version vulnérable. Le retour
+// automatique (TestSainAttendu) passe, lui, par root seul.
+func TestRetrogradationRefusee(t *testing.T) {
+	for _, v := range []string{"0.4.9", "0.5.0", "0.5.0~rc.1", "0.1.12"} {
+		t.Run(v, func(t *testing.T) {
+			b := nouveauBanc(t)
+			b.aptCourant()
+			c := contenuPaquet(v)
+			b.deposer(b.maj(9, v, c), c)
+			b.refuse(v)
+			if e := b.etat(); !strings.Contains(e.Raison, v) {
+				t.Errorf("raison %q sans la version refusée", e.Raison)
+			}
+		})
+	}
+}
+
+func TestComparerVersions(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		att  int
+	}{
+		{"0.5.0", "0.5.0", 0},
+		{"0.4.9", "0.5.0", -1},
+		{"0.10.0", "0.9.9", 1},
+		{"0.5.0~rc.1", "0.5.0", -1},
+		{"0.5.0~rc.1", "0.5.0~rc.2", -1},
+		{"0.5.0+1", "0.5.0", 1},
+		{"0.5.1~rc.1", "0.5.0+2", 1},
+		{"1.0.0", "0.99.99", 1},
+	} {
+		if r := comparerVersions(c.a, c.b); r != c.att {
+			t.Errorf("comparerVersions(%q, %q) = %d, %d attendu", c.a, c.b, r, c.att)
+		}
+		if r := comparerVersions(c.b, c.a); r != -c.att {
+			t.Errorf("comparerVersions(%q, %q) = %d, %d attendu", c.b, c.a, r, -c.att)
+		}
 	}
 }

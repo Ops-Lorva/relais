@@ -104,7 +104,7 @@ Un boîtier n'accepte aucun script ni paquet signé par une clé hors de `confia
 
 - **rebondir vers le `sshd` du boîtier.** Le hub distribue les clés SSH des techniciens (`ClesSSH`, [`protocole-agent.md`](protocole-agent.md) § 10) et ouvre seul les flux `tcp` vers `127.0.0.1:22` (§ 12) : il y pose sa propre clé et entre sous `tech`, root par `sudo`. C'est la voie la plus directe ;
 - **lancer un script déjà signé**, publié ou non, sur n'importe quel boîtier, avec les paramètres de son choix (décision 6 : un script signé non publié est téléchargé et exécuté à la demande du hub). Le script tourne sous `relais-script`, confiné, mais avec ce que le hub lui passe ;
-- **proposer une mise à jour signée de l'agent** : n'importe quelle version déjà signée, y compris une plus ancienne, que le boîtier installera.
+- **proposer une mise à jour signée de l'agent** : n'importe quelle version déjà signée et plus récente que celle qui tourne, que le boîtier installera. L'aide root refuse une version inférieure ou égale : un hub compromis ne ramène pas le parc à une version vulnérable (le retour automatique après un échec, lui, est fait par root seul).
 
 Prendre le hub reste donc une prise de contrôle du parc : il se protège comme tel (second facteur, élévation, accès d'administration restreints). La confiance des boîtiers borne seulement ce qu'un hub compromis peut **faire signer** ; l'aide root qui installe l'agent borne, elle, ce qu'un compte `relais` compromis peut faire installer (voir plus bas).
 

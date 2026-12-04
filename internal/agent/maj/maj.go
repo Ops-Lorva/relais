@@ -12,6 +12,7 @@ package maj
 
 import (
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent"
@@ -115,4 +116,69 @@ type sain struct {
 // apt le nomment.
 func nomPaquet(version, arch string) string {
 	return "relais-agent_" + version + "_" + arch + ".deb"
+}
+
+// comparerVersions compare deux versions de paquet comme dpkg (partie
+// amont : « ~ » avant tout, même la fin ; chiffres par valeur ; lettres
+// avant les autres signes) : -1, 0 ou 1.
+func comparerVersions(a, b string) int {
+	ordre := func(c byte) int {
+		switch {
+		case c == '~':
+			return -1
+		case c >= '0' && c <= '9':
+			return 0
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z':
+			return int(c)
+		}
+		return int(c) + 256
+	}
+	for a != "" || b != "" {
+		// Partie non numérique.
+		for a != "" && (a[0] < '0' || a[0] > '9') || b != "" && (b[0] < '0' || b[0] > '9') {
+			ca, cb := 0, 0
+			if a != "" {
+				ca = ordre(a[0])
+			}
+			if b != "" {
+				cb = ordre(b[0])
+			}
+			if ca != cb {
+				return cmpInt(ca, cb)
+			}
+			a, b = a[1:], b[1:]
+		}
+		// Partie numérique, par valeur.
+		for a != "" && a[0] == '0' {
+			a = a[1:]
+		}
+		for b != "" && b[0] == '0' {
+			b = b[1:]
+		}
+		na, nb := 0, 0
+		for na < len(a) && a[na] >= '0' && a[na] <= '9' {
+			na++
+		}
+		for nb < len(b) && b[nb] >= '0' && b[nb] <= '9' {
+			nb++
+		}
+		if na != nb {
+			return cmpInt(na, nb)
+		}
+		if r := strings.Compare(a[:na], b[:nb]); r != 0 {
+			return r
+		}
+		a, b = a[na:], b[nb:]
+	}
+	return 0
+}
+
+func cmpInt(a, b int) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
 }
