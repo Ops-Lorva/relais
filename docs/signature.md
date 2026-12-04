@@ -96,6 +96,10 @@ Le boîtier garde ses clés de confiance dans `confiance.json` (état de l'agent
 
 Prendre le contrôle du hub ne suffit donc pas pour faire accepter une clé de remplacement à un parc déjà rattaché : il faut l'ancienne clé, ou une personne sur chaque boîtier. Un boîtier n'accepte aucun script ni paquet signé par une clé hors de `confiance.json`.
 
+## Ce que la signature ne couvre pas : les secrets confiés à un script
+
+La signature dit **qui** a écrit le script, pas **ce qu'il fait** des secrets qu'on lui donne. Un script signé reçoit les mots de passe et identifiants de son lancement en clair ; s'il veut les faire sortir (encodés dans sa sortie, coupés sur deux lignes, envoyés à un hôte), il le peut. Le masquage de la sortie est un filet contre l'erreur, pas une garantie (voir [`scripts.md`](scripts.md), « Ce que le script rend ») : seul l'admin qui signe décide de ce qu'un script fait des secrets.
+
 ## Mise à jour de l'agent : les clés de root
 
 `confiance.json` appartient au compte `relais`, celui de l'agent. L'aide qui installe un paquet de l'agent (`relais-agent maj appliquer`, lancée par `relais-maj.path`) tourne en root : si elle vérifiait avec `confiance.json`, un compte `relais` compromis y écrirait sa clé, signerait un paquet piégé et le ferait installer en root.
