@@ -31,6 +31,25 @@ func TestFicheOngletScripts(t *testing.T) {
 	}
 }
 
+// TestFicheAgentSansScripts (QA 0.5.0) : un agent antérieur à 0.5.0 porte
+// sur la fiche un badge discret « Agent à mettre à jour » ; un agent
+// antérieur à 0.4.0 garde le seul badge du jalon 4.
+func TestFicheAgentSansScripts(t *testing.T) {
+	d, mux := parc(t)
+	badge := `<span class="badge" title="En 0.5.0 : scripts indisponibles">Agent à mettre à jour</span>`
+	if html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String(); strings.Contains(html, "Agent à mettre à jour") {
+		t.Error("agent 0.5.0 : badge affiché")
+	}
+	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.4.0' WHERE id = 4`)
+	if html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String(); !strings.Contains(html, badge) {
+		t.Errorf("agent 0.4.0 : badge absent\n%s", html)
+	}
+	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.3.1' WHERE id = 4`)
+	if html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String(); strings.Contains(html, badge) || !strings.Contains(html, "mettre à jour en 0.4.0") {
+		t.Errorf("agent 0.3.1 : badges\n%s", html)
+	}
+}
+
 // TestFicheConfiance : la fiche dit si le boîtier reconnaît la clé de
 // publication du hub, ou l'a refusée (à accepter sur place).
 func TestFicheConfiance(t *testing.T) {
