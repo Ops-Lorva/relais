@@ -6,6 +6,8 @@
 #
 # RELAIS_RECETTE_ENTETE, facultatif, ajoute un en-tête à chaque requête
 # (« Nom: valeur ») pour passer un proxy authentifiant.
+# Les pages sont demandées en français (Accept-Language: fr), langue des
+# textes vérifiés, sauf si RELAIS_RECETTE_ENTETE pose Accept-Language.
 # RELAIS_RECETTE_SSH, facultatif : hôte:port du rebond SSH (par défaut
 # l'hôte de l'URL, port 2222) ; « non » si RELAIS_SSH_LISTEN est vide.
 # Sort en erreur au premier écart.
@@ -20,6 +22,9 @@ base="${1%/}"
 entete=()
 if [[ -n "${RELAIS_RECETTE_ENTETE:-}" ]]; then
 	entete=(-H "$RELAIS_RECETTE_ENTETE")
+fi
+if ! grep -qi '^accept-language:' <<<"${RELAIS_RECETTE_ENTETE:-}"; then
+	entete+=(-H "Accept-Language: fr")
 fi
 
 ok() { printf 'ok    %s\n' "$1"; }
