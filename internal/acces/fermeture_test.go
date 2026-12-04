@@ -90,7 +90,14 @@ func nouveauBanc(t *testing.T) *banc {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go s.Servir(ctx, ln)
+	servi := make(chan struct{})
+	go func() { defer close(servi); s.Servir(ctx, ln) }()
+	// Servir rend la main, rebonds clos en base, avant que la base ne
+	// soit fermée.
+	t.Cleanup(func() {
+		annuler()
+		<-servi
+	})
 	b.ssh, b.adresse = s, ln.Addr().String()
 	acces.Enregistrer(b.salles)
 	acces.Enregistrer(b.ssh)

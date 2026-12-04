@@ -37,6 +37,8 @@ type Serveur struct {
 	mu         sync.Mutex
 	rebonds    map[*rebond]struct{}
 	connexions map[*ssh.ServerConn]connexion
+	arrete     bool           // plus aucun rebond accepté
+	enCours    sync.WaitGroup // rebonds réservés, jusqu'à leur fin écrite
 }
 
 // connexion est une connexion SSH authentifiée : son compte et sa clé.
@@ -72,17 +74,28 @@ func NouveauServeur(ctx context.Context, d *app.Deps) (*Serveur, error) {
 func (s *Serveur) CleHote() ssh.PublicKey { return s.cle.PublicKey() }
 
 // Servir accepte les connexions de ln jusqu'à la fin de ctx, qui ferme
-// ln et tous les rebonds.
+// ln et tous les rebonds ; Servir ne rend alors la main qu'une fois leur
+// fin écrite en base.
 func (s *Serveur) Servir(ctx context.Context, ln net.Listener) error {
+	arret := make(chan struct{})
 	go func() {
+		defer close(arret)
 		<-ctx.Done()
 		ln.Close()
+		s.mu.Lock()
+		s.arrete = true
+		s.mu.Unlock()
 		s.fermer(func(*rebond) bool { return true }, raisonArret)
 	}()
 	for {
 		nc, err := ln.Accept()
 		if err != nil {
-			if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
+			if ctx.Err() != nil {
+				<-arret
+				s.enCours.Wait()
+				return nil
+			}
+			if errors.Is(err, net.ErrClosed) {
 				return nil
 			}
 			log.Printf("bastion: accept : %v", err)
@@ -221,14 +234,16 @@ func (s *Serveur) fermer(choisir func(*rebond) bool, raison string) int {
 	return n
 }
 
-// reserver inscrit r s'il reste une place à son utilisateur.
+// reserver inscrit r s'il reste une place à son utilisateur et que le
+// serveur n'est pas arrêté.
 func (s *Serveur) reserver(r *rebond) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.nombreVerrou(r.utilisateurID) >= maxRebonds {
+	if s.arrete || s.nombreVerrou(r.utilisateurID) >= maxRebonds {
 		return false
 	}
 	s.rebonds[r] = struct{}{}
+	s.enCours.Add(1)
 	return true
 }
 
@@ -236,6 +251,7 @@ func (s *Serveur) liberer(r *rebond) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.rebonds, r)
+	s.enCours.Done()
 }
 
 // nombre rend le nombre de rebonds de l'utilisateur.

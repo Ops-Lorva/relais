@@ -35,6 +35,8 @@ type banc struct {
 	lea     ssh.Signer
 	marc    ssh.Signer
 
+	arreter func() // arrête le serveur et attend la fin de Servir
+
 	mu      sync.Mutex
 	ouverts []agentproto.OuvrirFlux
 }
@@ -78,7 +80,14 @@ func nouveauBanc(t *testing.T) *banc {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go s.Servir(ctx, ln)
+	servi := make(chan struct{})
+	go func() { defer close(servi); s.Servir(ctx, ln) }()
+	b.arreter = func() {
+		annuler()
+		<-servi
+	}
+	// Servir rend la main avant que la base ne soit fermée.
+	t.Cleanup(b.arreter)
 	b.s, b.adresse = s, ln.Addr().String()
 	return b
 }
@@ -431,4 +440,23 @@ func TestFermerCompte(t *testing.T) {
 		b.d.DB.QueryRow(`SELECT IFNULL(raison_fin, '') FROM rebonds_ssh WHERE utilisateur_id = 1`).Scan(&raison)
 		return raison == raisonAcces
 	})
+}
+
+// TestArretAttendLesRebonds : à l'arrêt, Servir ne rend la main qu'une
+// fois les rebonds ouverts fermés et leur fin écrite en base.
+func TestArretAttendLesRebonds(t *testing.T) {
+	b := nouveauBanc(t)
+	cl := b.client(t, "lea", b.lea)
+	conn, err := cl.Dial("tcp", "relais-01:22")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := lireBanniere(t, conn); l != banniere {
+		t.Fatalf("bannière %q", l)
+	}
+	b.arreter()
+	var n int
+	if err := b.d.DB.QueryRow(`SELECT COUNT(*) FROM rebonds_ssh WHERE fin IS NOT NULL AND raison_fin = ?`, raisonArret).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("%d rebond(s) clos à l'arrêt : %v", n, err)
+	}
 }
