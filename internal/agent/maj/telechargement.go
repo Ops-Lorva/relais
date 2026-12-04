@@ -59,8 +59,13 @@ type suivi struct {
 // maj/etat.json (maj.etat) et l'écriture du fichier sain ; url rend la
 // base /agent/v1 pour le téléchargement.
 func Brancher(c *agentclient.Client, dossier string, url func() string) {
+	brancher(c, dossier, url, versionCourante)
+}
+
+// brancher est Brancher pour l'agent de version donnée.
+func brancher(c *agentclient.Client, dossier string, url func() string, version string) {
 	s := &suivi{dossier: dossier, client: c.HTTP, url: url, jeton: c.Jeton, enLigne: c.EnLigne,
-		periode: periodeEtat, version: versionCourante, sante: santeCourante(), reveil: make(chan struct{}, 1)}
+		periode: periodeEtat, version: version, sante: santeDe(version), reveil: make(chan struct{}, 1)}
 	if s.client == nil {
 		s.client = &http.Client{Timeout: 10 * time.Minute}
 	}

@@ -1,0 +1,23 @@
+nom: Diagnostic
+description: Read-only survey — version, hardware, environment, interfaces, CDP and LLDP neighbours, VLANs, spanning-tree, PoE, log — with a summary of the port states.
+version: 1.0.1
+public: technicien
+besoin: [equipement]
+parametres:
+  - id: acces
+    type: identifiant
+    libelle: Device credential
+    requis: true
+etapes:
+  - Device reached
+  - System
+  - Interfaces
+  - Neighbours
+  - Switching and log
+duree_max: 5m
+executable: run.sh
+compatibilite: [IOS 12.2 and later, IOS-XE]
+notes: >-
+  No change. Commands missing on the platform (PoE, LLDP, VLAN on a router…)
+  are reported and skipped. show environment all only exists on Catalyst
+  switches; otherwise, show environment.

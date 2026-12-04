@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -254,5 +255,30 @@ func TestExecuterHorsUnite(t *testing.T) {
 	}
 	if err := Executer(context.Background(), "../x"); !errors.Is(err, ErrDemande) {
 		t.Fatalf("id invalide : %v", err)
+	}
+}
+
+// TestEnvironnementDuMoteur : le script joint la socket servie par le
+// moteur (Composants.Socket) et l'aide de Composants.Aide ; vides, celles
+// du paquet.
+func TestEnvironnementDuMoteur(t *testing.T) {
+	for _, c := range []struct {
+		socket, aide          string
+		attSocket, attDossier string
+	}{
+		{"", "", CheminSocket, DossierAide},
+		{"/tmp/banc/agent.sock", "/tmp/banc/aide", "/tmp/banc/agent.sock", "/tmp/banc/aide"},
+	} {
+		m, err := nouveauMoteur(context.Background(), Composants{Dossier: t.TempDir(), Socket: c.socket, Aide: c.aide}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		env, _ := m.environnement(Demande{ID: "x-1"}, "jeton")
+		for _, att := range []string{EnvSocket + "=" + c.attSocket, EnvAide + "=" + c.attDossier + "/relais.sh",
+			EnvAidePython + "=" + c.attDossier + "/relais.py", "PATH=" + c.attDossier + ":/usr/bin:/bin", "PYTHONPATH=" + c.attDossier} {
+			if !slices.Contains(env, att) {
+				t.Errorf("%q absent de %q", att, env)
+			}
+		}
 	}
 }

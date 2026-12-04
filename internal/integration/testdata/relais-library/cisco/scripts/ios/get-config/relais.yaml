@@ -1,0 +1,26 @@
+nom: Get the configuration
+description: Reads the running-config, the startup-config and show version, and sends them to the hub as files (<hostname>-<date>-running.cfg, -startup.cfg, -version.txt).
+version: 1.0.0
+public: client
+besoin: [equipement]
+parametres:
+  - id: acces
+    type: identifiant
+    libelle: Device credential
+    requis: true
+etapes:
+  - Device reached
+  - Running-config read
+  - Startup-config read
+  - Version read
+  - Files sent to the hub
+duree_max: 5m
+executable: run.sh
+depose: true
+compatibilite: [IOS 12.2 and later, IOS-XE]
+notes: >-
+  No change on the device. The files are kept with the run on the hub and
+  filed where the run asked; the configuration is never copied into the run
+  output. Needs the privileged prompt (enable secret of the credential).
+  Unlike backup-config, nothing goes through TFTP: works over the console
+  without an IP address on the device.

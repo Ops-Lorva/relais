@@ -53,14 +53,16 @@ var (
 )
 
 type moteur struct {
-	ctx        context.Context
-	dossier    string
-	conf       *confiance
-	g          *magasin
-	hist       *historique
-	l          lanceur
-	envoyer    func(agentproto.Message) error
-	maintenant func() time.Time
+	ctx         context.Context
+	dossier     string
+	conf        *confiance
+	g           *magasin
+	hist        *historique
+	l           lanceur
+	envoyer     func(agentproto.Message) error
+	maintenant  func() time.Time
+	socket      string // Composants.Socket, donnée aux scripts
+	dossierAide string
 	// Remplacés en test.
 	delaiArret, delaiLister time.Duration
 
@@ -89,7 +91,15 @@ func nouveauMoteur(ctx context.Context, c Composants, l lanceur) (*moteur, error
 	if envoyer == nil {
 		envoyer = func(agentproto.Message) error { return nil }
 	}
+	socket, dossierAide := c.Socket, c.Aide
+	if socket == "" {
+		socket = CheminSocket
+	}
+	if dossierAide == "" {
+		dossierAide = DossierAide
+	}
 	m := &moteur{
+		socket: socket, dossierAide: dossierAide,
 		ctx: ctx, dossier: c.Dossier, conf: conf, g: &magasin{dossier: c.Dossier, conf: conf}, hist: hist, l: l,
 		envoyer: envoyer, maintenant: time.Now, delaiArret: delaiArret, delaiLister: delaiLister,
 		executions: map[string]*execution{}, connexions: map[string]string{},
@@ -237,11 +247,11 @@ func (m *moteur) environnement(d Demande, jeton string) ([]string, []string) {
 	}
 	for k, v := range map[string]string{
 		EnvExecution: d.ID, EnvConnexion: d.Connexion, EnvConsole: console, EnvDestination: d.Destination,
-		EnvSocket: CheminSocket, EnvJeton: jeton,
+		EnvSocket: m.socket, EnvJeton: jeton,
 	} {
 		env[k] = v
 	}
-	for k, v := range environnementBase() {
+	for k, v := range environnementBase(m.dossierAide) {
 		env[k] = v
 	}
 	l := make([]string, 0, len(env))
@@ -253,10 +263,10 @@ func (m *moteur) environnement(d Demande, jeton string) ([]string, []string) {
 }
 
 // environnementBase : bibliothèque d'aide (PATH, PYTHONPATH), langue.
-func environnementBase() map[string]string {
+func environnementBase(aide string) map[string]string {
 	return map[string]string{
-		EnvAide: DossierAide + "/relais.sh", EnvAidePython: DossierAide + "/relais.py",
-		"PATH": DossierAide + ":/usr/bin:/bin", "PYTHONPATH": DossierAide, "LANG": "C.UTF-8",
+		EnvAide: aide + "/relais.sh", EnvAidePython: aide + "/relais.py",
+		"PATH": aide + ":/usr/bin:/bin", "PYTHONPATH": aide, "LANG": "C.UTF-8",
 	}
 }
 
@@ -532,7 +542,7 @@ func (m *moteur) Valeurs(ctx context.Context, slug, version, champ string) ([]js
 	}
 	id, jeton := idAleatoire("v-"), jetonAleatoire()
 	env := []string{EnvExecution + "=" + id}
-	for k, v := range environnementBase() {
+	for k, v := range environnementBase(m.dossierAide) {
 		env = append(env, k+"="+v)
 	}
 	sort.Strings(env)

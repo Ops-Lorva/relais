@@ -36,7 +36,10 @@ import (
 // L'agent (compte relais) tient maj/ : rien n'y est suivi à travers un
 // lien, les paquets gardés sont à root (os.Root), et dpkg ne lit que des
 // copies vérifiées dans un dossier temporaire à root.
-func Appliquer(dossier string) error {
+func Appliquer(dossier string) error { return appliquerDemande(dossier, versionCourante) }
+
+// appliquerDemande est Appliquer par le binaire de version courant.
+func appliquerDemande(dossier, courant string) error {
 	chemin := filepath.Join(dossier, Dossier, FichierDemande)
 	b, err := agentclient.LireFichier(chemin)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -52,10 +55,10 @@ func Appliquer(dossier string) error {
 	var d demande
 	var e etatMaj
 	if err := json.Unmarshal(b, &d); err != nil {
-		e = etatMaj{MajEtat: agentproto.MajEtat{Etat: agentproto.MajErreur, Version: versionCourante,
+		e = etatMaj{MajEtat: agentproto.MajEtat{Etat: agentproto.MajErreur, Version: courant,
 			Raison: fmt.Sprintf("%v : %v", ErrDemande, err)}}
 	} else {
-		e = appliquer(dossier, d)
+		e = appliquer(dossier, d, courant)
 	}
 	if err := ecrireEtat(dossier, e, ecrireLisible); err != nil {
 		log.Printf("maj : %s : %v", fichierEtat, err)
@@ -68,8 +71,7 @@ func Appliquer(dossier string) error {
 }
 
 // appliquer installe le paquet de d et rend l'état final.
-func appliquer(dossier string, d demande) etatMaj {
-	courant := versionCourante
+func appliquer(dossier string, d demande, courant string) etatMaj {
 	etat := func(et, version, raison string) etatMaj {
 		return etatMaj{MajEtat: agentproto.MajEtat{ID: d.ID, Etat: et, Version: version, Raison: raison}}
 	}

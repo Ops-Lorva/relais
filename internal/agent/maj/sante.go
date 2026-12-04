@@ -31,14 +31,14 @@ type sante struct {
 	delai                        time.Duration
 }
 
-func santeCourante() sante {
-	return sante{socket: cheminSocket, web: adresseWeb, chemin: cheminSain, version: versionCourante, delai: delaiPret}
+func santeDe(version string) sante {
+	return sante{socket: cheminSocket, web: adresseWeb, chemin: cheminSain, version: version, delai: delaiPret}
 }
 
 // ecrireSainQuandPret attend (delaiPret au plus) que la socket locale et la
 // page web acceptent une connexion, puis écrit cheminSain : version qui
 // tourne, heure. L'aide root l'attend après dpkg -i.
-func ecrireSainQuandPret(ctx context.Context) error { return santeCourante().ecrire(ctx) }
+func ecrireSainQuandPret(ctx context.Context) error { return santeDe(versionCourante).ecrire(ctx) }
 
 func (s sante) ecrire(ctx context.Context) error {
 	ctx, fin := context.WithTimeout(ctx, s.delai)

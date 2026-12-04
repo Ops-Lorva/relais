@@ -137,6 +137,8 @@ type Composants struct {
 	Dossier string // état de l'agent
 	// Socket est celle de l'exécuteur et de l'aide ; vide : CheminSocket.
 	Socket string
+	// Aide est le dossier de la bibliothèque d'aide ; vide : DossierAide.
+	Aide string
 	// Executions est le dossier des exécutions ; vide : DossierExecutions.
 	Executions string
 	// Envoyer remonte un message au hub, ou le garde en file hors ligne
@@ -160,9 +162,21 @@ func Nouveau(ctx context.Context, c Composants) Moteur {
 	} else {
 		log.Printf("scripts : compte relais-script : %v", err)
 	}
+	return nouveauAvec(ctx, c, uid, dansUnite, systemctl)
+}
+
+// NouveauAvecSystemd est Nouveau, systemctl remplacé : pour les bancs
+// d'essai qui jouent eux-mêmes relais-script@<id>.service (jeton déposé
+// dans Dossier/executions, puis ExecuterSur). La socket admet alors l'uid
+// courant, sans contrôle de l'unité.
+func NouveauAvecSystemd(ctx context.Context, c Composants, systemctl func(args ...string) error) Moteur {
+	return nouveauAvec(ctx, c, os.Getuid(), nil, systemctl)
+}
+
+func nouveauAvec(ctx context.Context, c Composants, uid int, pair func(pid int, id string) bool, systemctl func(args ...string) error) Moteur {
 	srv := nouveauServeur(uid)
 	srv.aide = aide.Nouveau(aide.Composants{Dossier: c.Dossier, Console: c.Console})
-	srv.pair = dansUnite
+	srv.pair = pair
 	m, err := nouveauMoteur(ctx, c, &lanceurSystemd{jetons: filepath.Join(c.Dossier, DossierJetons), srv: srv, systemctl: systemctl})
 	if err != nil {
 		log.Printf("scripts : moteur non disponible : %v", err)
@@ -202,6 +216,13 @@ func Executer(ctx context.Context, id string) error {
 		return err
 	}
 	return executer(ctx, CheminSocket, id, strings.TrimSpace(string(jeton)), dossier)
+}
+
+// ExecuterSur est Executer hors de relais-script@.service, pour les bancs
+// d'essai (NouveauAvecSystemd) : socket, jeton et dossier de l'exécution
+// donnés.
+func ExecuterSur(ctx context.Context, socket, id, jeton, dossier string) error {
+	return executer(ctx, socket, id, jeton, dossier)
 }
 
 // Indisponible est le moteur absent : aucun script, rien ne se lance.
