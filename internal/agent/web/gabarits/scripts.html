@@ -1,0 +1,37 @@
+{{define "tete"}}<style>.btn.gros{display:block;width:100%;padding:18px 16px;font-size:18px;text-align:left;white-space:normal}.gros small{display:block;font:400 14px Barlow;opacity:.8}</style>{{end}}
+{{define "contenu"}}{{with .Donnees}}
+{{- if .Client}}
+<div class="stack">
+{{- range .Scripts}}
+<a class="btn pri gros" href="/scripts/lancer/{{.Slug}}/{{.Version}}">{{.Nom}}{{with .Manifeste.Description}}<small>{{.}}</small>{{end}}</a>
+{{- else}}
+<p style="color:var(--muted)">{{t "box.scripts.none"}}</p>
+{{- end}}
+</div>
+{{- else}}
+{{- if .Cles}}
+<p><a class="badge ko" href="/scripts/cles">{{tn "box.scripts.keys.pending" .Cles}}</a></p>
+{{- end}}
+<ul class="list card">
+{{- range .Scripts}}
+<li><span>{{.Nom}} <span style="color:var(--muted)">{{.Version}}</span>{{if .Local}} <span class="badge loc">{{t "box.scripts.local"}}</span>{{else if eq .Public "client"}} <span class="badge">{{t "box.scripts.client"}}</span>{{end}}</span>
+<a class="btn r" href="/scripts/lancer/{{.Slug}}/{{.Version}}{{if .Local}}?local=1{{end}}">{{t "box.scripts.open"}}</a></li>
+{{- else}}
+<li>{{t "box.scripts.none"}}</li>
+{{- end}}
+</ul>
+{{- if .Historique}}
+<h4>{{t "box.scripts.history"}}</h4>
+<ul class="list card">
+{{- range .Historique}}
+<li><i class="dot {{if eq .Etat "ok"}}ok{{else if eq .Etat "annulee"}}off{{else}}ko{{end}}"></i><a href="/scripts/execution/{{.ID}}">{{.Nom}}</a><span class="r" style="color:var(--muted)">{{.Debut}}{{with .Par}} · {{.}}{{end}}</span></li>
+{{- end}}
+</ul>
+{{- end}}
+<div class="card"><h4>{{t "box.scripts.deposit"}}</h4>
+<form class="form" method="post" action="/scripts/deposer" enctype="multipart/form-data">
+<label class="plein">{{t "box.scripts.deposit.file"}}<input type="file" name="archive" accept=".zip,application/zip" required></label>
+<div class="row plein"><button class="btn pri" type="submit">{{t "box.scripts.deposit.send"}}</button></div>
+</form></div>
+{{- end}}
+{{end}}{{end}}

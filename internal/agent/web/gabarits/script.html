@@ -1,0 +1,36 @@
+{{define "tete"}}<style>.btn.gros{display:block;width:100%;padding:18px 16px;font-size:18px}</style>{{end}}
+{{define "options"}}{{range .Groupes}}{{if .Nom}}<optgroup label="{{.Nom}}">{{end}}{{range .Options}}<option value="{{.Valeur}}"{{if $.Choisi .Valeur}} selected{{end}}>{{.Libelle}}</option>{{end}}{{if .Nom}}</optgroup>{{end}}{{end}}{{end}}
+{{define "champ"}}<div class="{{if or (eq .Type "case") (eq .Type "destination") (eq .Type "identifiant") .Multiple}}plein{{end}}" data-champ="{{.ID}}" style="display:flex;flex-direction:column;gap:5px">
+{{- if eq .Type "case"}}
+<label class="case"><input type="checkbox" name="{{.ID}}" value="true"{{if .Coche}} checked{{end}}>{{.Libelle}}</label>
+{{- else if eq .Type "destination"}}
+<span style="font-size:13px;color:var(--muted)">{{.Libelle}}</span>
+<div class="seg">{{range .Options}}<label><input type="radio" name="{{$.ID}}" value="{{.Valeur}}"{{if $.Choisi .Valeur}} checked{{end}}>{{.Libelle}}</label>{{end}}</div>
+{{- else if eq .Type "identifiant"}}
+<span style="font-size:13px;color:var(--muted)">{{.Libelle}}{{if .Requis}} *{{end}} · {{t "box.scripts.credential.typed"}}</span>
+<div class="form" style="padding:0">
+<label>{{t "box.scripts.credential.user"}}<input type="text" name="{{.ID}}__user" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+<label>{{t "box.scripts.credential.password"}}<input type="password" name="{{.ID}}__pass" autocomplete="new-password"></label>
+<label>{{t "box.scripts.credential.enable"}}<input type="password" name="{{.ID}}__enable" autocomplete="new-password"></label>
+</div>
+{{- else if .EstListe}}
+<label>{{.Libelle}}{{if .Requis}} *{{end}}<select name="{{.ID}}"{{if .Multiple}} multiple size="6"{{end}}>{{if and (not .Requis) (not .Multiple)}}<option value="">—</option>{{end}}{{template "options" .}}</select></label>
+{{- if .Libre}}<label>{{t "box.scripts.field.typed"}}<input type="text" name="{{.ID}}__libre" value="{{.Saisie}}" autocomplete="off" spellcheck="false"{{if eq .Type "connexion"}} placeholder="ssh:192.0.2.1"{{end}}></label>{{end}}
+{{- with .ListeErr}}<span class="badge ko" style="align-self:flex-start">{{t "box.scripts.list.error" .}}</span>{{end}}
+{{- else}}
+<label>{{.Libelle}}{{if .Requis}} *{{end}}<input type="{{.TypeSaisie}}" name="{{.ID}}"{{if ne .Type "mot_de_passe"}} value="{{.Valeur}}"{{end}}{{if and .Requis (not .VisibleSi)}} required{{end}} autocomplete="{{if eq .Type "mot_de_passe"}}new-password{{else}}off{{end}}" spellcheck="false"></label>
+{{- end}}
+{{- with .Aide}}<span style="color:var(--muted);font-size:12px">{{.}}</span>{{end}}
+{{- with .Erreur}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
+</div>{{end}}
+{{define "contenu"}}{{with .Donnees}}
+<h4>{{.Script.Nom}}{{if not .Client}} <span style="color:var(--muted);font-weight:400">{{.Script.Version}}</span>{{if .Script.Local}} <span class="badge loc">{{t "box.scripts.local"}}</span>{{end}}{{end}}</h4>
+{{- with .Script.Manifeste.Description}}<p style="color:var(--muted);margin:0">{{.}}</p>{{end}}
+{{- with .Script.Manifeste.Etapes}}
+<ul class="list card">{{range .}}<li><i class="dot off"></i>{{.}}</li>{{end}}</ul>
+{{- end}}
+<form class="form card" method="post" action="{{.Action}}" autocomplete="off">
+{{- range .Champs}}{{template "champ" .}}{{end}}
+<div class="row plein">{{if .Client}}<button class="btn pri gros" type="submit">{{t "box.scripts.run"}}</button>{{else}}<button class="btn pri" type="submit">{{t "box.scripts.run"}}</button>{{if .Relire}}<a class="btn" href="{{.Action}}{{if .Script.Local}}&amp;{{else}}?{{end}}relire=1">{{t "box.scripts.list.reload"}}</a>{{end}}{{end}}<a class="btn" href="/scripts">{{t "box.scripts.back"}}</a></div>
+</form>
+{{end}}{{end}}

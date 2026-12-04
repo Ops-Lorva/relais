@@ -1,0 +1,24 @@
+{{define "contenu"}}{{with .Donnees}}
+<div class="hrow"><h4>{{.Nom}}</h4><span class="right" id="etat-execution">{{if .EnCours}}<span class="badge sig">{{t "box.scripts.state.encours"}}</span>{{else if eq .Etat "ok"}}<span class="badge">{{t "box.scripts.state.ok"}}</span>{{else}}<span class="badge ko">{{t (print "box.scripts.state." .Etat)}}</span>{{end}}</span></div>
+<ul class="list card" id="etapes">
+{{- range .Etapes}}
+<li data-etape="{{.N}}"><i class="dot {{.Voyant}}"></i>{{.Libelle}}<span class="r">{{.Message}}</span></li>
+{{- else}}
+<li><i class="dot {{if .EnCours}}warn{{else if eq .Etat "ok"}}ok{{else}}ko{{end}}"></i>{{t "box.scripts.no_step"}}</li>
+{{- end}}
+</ul>
+{{- if .Client}}
+{{- if and (not .EnCours) (ne .Etat "ok")}}<p style="color:var(--muted)">{{t "box.scripts.client.failed"}}</p>{{end}}
+{{- else}}
+{{- with .DerniereErreur}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+{{- if .EnCours}}
+<pre class="term" data-flux="/scripts/flux/{{.ID}}" data-erreur="{{t "box.scripts.flux.lost"}}" data-fin="{{t "box.scripts.flux.end"}}"></pre>
+<form method="post" action="/scripts/annuler/{{.ID}}"><button class="btn warnb" type="submit">{{t "box.scripts.cancel"}}</button></form>
+{{- else if .Lignes}}
+<pre class="term" style="min-height:0">{{range .Lignes}}{{.}}
+{{end}}</pre>
+{{- end}}
+{{- end}}
+<p><a class="btn" href="/scripts">{{t "box.scripts.back"}}</a></p>
+{{end}}{{end}}
+{{define "scripts"}}{{if and .Donnees.EnCours (not .Donnees.Client)}}<script src="/scripts/scripts.js"></script>{{end}}{{end}}

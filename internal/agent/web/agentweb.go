@@ -18,6 +18,7 @@ type appli struct {
 	dossier  string // état de l'agent : web/cert.pem, web/cle.pem
 	sessions *sessions
 	cert     certificat
+	scripts  *pageScripts // exécutions suivies, listes lues (scripts.go)
 }
 
 func nouvelleAppli(s local.Service, dossier string) *appli {

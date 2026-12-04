@@ -1,0 +1,17 @@
+{{define "contenu"}}
+<p style="color:var(--muted)">{{t "box.scripts.keys.help"}}</p>
+{{- range .Donnees}}
+<div class="card">
+<h4>{{t "box.scripts.keys.fingerprint"}}</h4>
+<p><code style="font-size:15px;word-break:break-all">{{.Empreinte}}</code></p>
+<ul class="list">
+<li>{{t "box.scripts.keys.id"}}<span class="r"><code>{{.ID}}</code></span></li>
+{{- with .Recue}}<li>{{t "box.scripts.keys.received"}}<span class="r">{{.}}</span></li>{{end}}
+</ul>
+<form method="post" action="/scripts/cles/accepter"><input type="hidden" name="empreinte" value="{{.Empreinte}}"><button class="btn pri" type="submit">{{t "box.scripts.keys.accept"}}</button></form>
+</div>
+{{- else}}
+<p style="color:var(--muted)">{{t "box.scripts.keys.none"}}</p>
+{{- end}}
+<p><a class="btn" href="/scripts">{{t "box.scripts.back"}}</a></p>
+{{end}}

@@ -73,6 +73,7 @@ var navigation = []struct {
 	{"console", "/console", "box.nav.console", true},
 	{"fichiers", "/fichiers", "box.nav.files", true},
 	{"outils", "/outils", "box.nav.tools", true},
+	{"scripts", "/scripts", "box.nav.scripts", false},
 	{"hub", "/hub", "box.nav.hub", false},
 	{"reglages", "/reglages", "box.nav.settings", false},
 }
