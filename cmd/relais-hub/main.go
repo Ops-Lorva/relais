@@ -39,6 +39,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
 	"github.com/Ops-Lorva/relais/internal/clesssh"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/majagent"
 	"github.com/Ops-Lorva/relais/internal/notifications"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
 	"github.com/Ops-Lorva/relais/internal/profils"
@@ -344,6 +345,7 @@ func servir() error {
 	profils.Demarrer(ctx, d)
 	clesssh.Demarrer(ctx, d)
 	acces.Demarrer(ctx, d)
+	majagent.Demarrer(ctx, d)
 	if err := bastion.Demarrer(ctx, d); err != nil {
 		return fmt.Errorf("rebond SSH (RELAIS_SSH_LISTEN=%s) : %w", cfg.SSHListen, err)
 	}

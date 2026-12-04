@@ -53,6 +53,12 @@ func lien(e evenements.Evenement) string {
 		return "/settings/network"
 	case evenements.HubSauvegardeEchec:
 		return "/settings/storage"
+	case evenements.MajAgentEchec:
+		return "/settings/agent"
+	case evenements.ExecutionEchec:
+		if id := e.Detail["execution"]; id != "" {
+			return "/executions/" + id
+		}
 	}
 	if e.BoitierID != nil {
 		return "/devices/" + strconv.FormatInt(*e.BoitierID, 10)

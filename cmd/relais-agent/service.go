@@ -16,8 +16,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent"
 	"github.com/Ops-Lorva/relais/internal/agent/distant"
 	"github.com/Ops-Lorva/relais/internal/agent/local"
+	"github.com/Ops-Lorva/relais/internal/agent/maj"
 	"github.com/Ops-Lorva/relais/internal/agent/nm"
 	"github.com/Ops-Lorva/relais/internal/agent/outils"
+	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agent/systeme"
 	"github.com/Ops-Lorva/relais/internal/agent/web"
 	"github.com/Ops-Lorva/relais/internal/agentclient"
@@ -30,6 +32,10 @@ var (
 	executeur systeme.Executeur = systeme.ExecuteurSysteme{}
 	// cheminSocket est l'API locale (page web, menu SSH).
 	cheminSocket = local.CheminSocket
+	// cheminSocketScripts et dossierExecutions servent l'exécuteur et
+	// l'aide des scripts (relais-script).
+	cheminSocketScripts = scripts.CheminSocket
+	dossierExecutions   = scripts.DossierExecutions
 	// cheminInstallation porte les valeurs d'install.sh.
 	cheminInstallation = agent.CheminInstallation
 	// Ports où l'agent sert les fichiers préparés aux équipements.
@@ -55,6 +61,7 @@ type boitier struct {
 	cles             *agent.Cles
 	techniciens      *agent.Techniciens
 	outils           outils.Outils
+	scripts          scripts.Moteur
 	changements      chan struct{}
 	reglages         *appliqueur // réglages du hub, un à la fois
 	application      sync.Mutex  // une application des réglages à la fois
@@ -94,6 +101,8 @@ func servir(ctx context.Context, dossier string) error {
 	b.profils = agent.NouveauxProfils(dossier, reseau, b.envoyerOuGarder)
 	b.wifi = agent.NouveauWifi(dossier, reseau)
 	b.outils = outils.Nouveau(dossier, executeur)
+	b.scripts = scripts.Nouveau(ctx, scripts.Composants{Dossier: dossier, Socket: cheminSocketScripts,
+		Executions: dossierExecutions, Envoyer: b.envoyerOuGarder})
 	b.fournisseur = b.nouveauFournisseur(&agentclient.EtatLocal{}, "", nil, nil)
 
 	b.journaliser("Wi‑Fi de gestion", b.wifi.Demarrer(ctx, b.inst))
@@ -118,6 +127,7 @@ func servir(ctx context.Context, dossier string) error {
 		Profils:     b.profils,
 		Wifi:        b.wifi,
 		Outils:      b.outils,
+		Scripts:     b.scripts,
 		Fournisseur: b.fournisseurCourant,
 		Envoyer:     b.envoyerOuGarder,
 	})
@@ -248,6 +258,10 @@ func (b *boitier) connecter(ctx context.Context, e agentclient.EtatLocal) error 
 	}
 	// Outils lancés depuis le hub (outil.*), captures déposées au hub.
 	distant.Brancher(c, b.outils, nil, urlHub)
+	// Scripts (scripts, execution.*, cle_publication, lister) et mise à
+	// jour de l'agent (maj.agent).
+	scripts.Brancher(c, b.scripts, urlHub)
+	maj.Brancher(c, b.dossier, urlHub)
 
 	// Un dépôt refusé à un boîtier révoqué le déprovisionne, comme le
 	// WebSocket.

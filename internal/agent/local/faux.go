@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent/outils"
+	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
@@ -29,6 +30,7 @@ type Faux struct {
 	ListeInterfaces  []string
 	ListeVLANs       []int
 	LesOutils        outils.Outils
+	LesScripts       scripts.Moteur // nil : moteur vide
 	// Contenus : dossier → nom → contenu.
 	Contenus map[string]map[string][]byte
 	// OuvrirConsole ouvre la console d'un port ; nil : refus.
@@ -138,9 +140,10 @@ func (f *Faux) ChangerWifiLocal(id Identite, ssid, mdp string) error {
 	return nil
 }
 
-func (f *Faux) Interfaces() []string  { return f.ListeInterfaces }
-func (f *Faux) VLANs() []int          { return f.ListeVLANs }
-func (f *Faux) Outils() outils.Outils { return f.LesOutils }
+func (f *Faux) Interfaces() []string    { return f.ListeInterfaces }
+func (f *Faux) VLANs() []int            { return f.ListeVLANs }
+func (f *Faux) Outils() outils.Outils   { return f.LesOutils }
+func (f *Faux) Scripts() scripts.Moteur { return moteurOuVide(f.LesScripts) }
 
 func dossierConnu(d string) bool { return d == "echange" || d == "depots" || d == "captures" }
 

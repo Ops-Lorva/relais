@@ -19,6 +19,7 @@ func monterClient(mux *http.ServeMux, a *appli) {
 	monterConnexion(mux, a)
 	monterReglages(mux, a)
 	monterHub(mux, a)
+	monterScriptsClient(mux, a)
 }
 
 // voyant est un voyant du mode client : ok, warn, ko ou off.

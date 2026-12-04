@@ -1,0 +1,14 @@
+[Unit]
+Description=Mise à jour de l'agent Relais (aide root)
+# Lancée par relais-maj.path quand l'agent dépose une demande. Elle
+# revérifie le paquet avec les clés de confiance du boîtier, garde le
+# paquet courant, installe le nouveau, attend /run/relais/sain et revient
+# au précédent sinon. Pas de bac à sable : dpkg -i.
+ConditionPathExists=/var/lib/relais/maj/demande
+
+[Service]
+Type=oneshot
+Environment=RELAIS_AGENT_STATE_DIR=/var/lib/relais
+ExecStart=/usr/bin/relais-agent maj appliquer
+# Installation, attente de 120 s et retour éventuel.
+TimeoutStartSec=15min

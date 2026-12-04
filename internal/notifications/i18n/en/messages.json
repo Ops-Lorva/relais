@@ -46,5 +46,14 @@
   "notifications.event.tunnel.renumerote.text": "All devices have moved to the new tunnel network.",
   "notifications.events.hub.sauvegarde_echec": "Backup failed",
   "notifications.event.hub.sauvegarde_echec.subject": "Hub backup failed",
-  "notifications.event.hub.sauvegarde_echec.text": "The hub backup failed. The next backups will be attempted automatically."
+  "notifications.event.hub.sauvegarde_echec.text": "The hub backup failed. The next backups will be attempted automatically.",
+  "notifications.events.execution.echec": "Script failed",
+  "notifications.event.execution.echec.subject": "Script failed on {0}",
+  "notifications.event.execution.echec.text": "A script started by {1} failed on {0}.",
+  "notifications.events.maj_agent.echec": "Agent update failed",
+  "notifications.event.maj_agent.echec.subject": "Agent update failed on {0}",
+  "notifications.event.maj_agent.echec.text": "The agent update failed on {0}; the box went back to its previous version or is waiting to be resumed.",
+  "notifications.events.cle.non_reconnue": "Signing key not recognised",
+  "notifications.event.cle.non_reconnue.subject": "{0} refuses the signing key",
+  "notifications.event.cle.non_reconnue.text": "{0} does not recognise the hub signing key. A technician must accept it on the box (web page or menu) after comparing its fingerprint."
 }

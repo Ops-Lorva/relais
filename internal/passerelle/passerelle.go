@@ -16,7 +16,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/executions"
+	"github.com/Ops-Lorva/relais/internal/majagent"
 	"github.com/Ops-Lorva/relais/internal/outils"
+	"github.com/Ops-Lorva/relais/internal/publication"
 	"github.com/Ops-Lorva/relais/internal/sessions"
 	"github.com/Ops-Lorva/relais/internal/transferts"
 )
@@ -80,14 +83,19 @@ func (p *Passerelle) Register(mux *http.ServeMux) {
 }
 
 // HandlerAgents sert tout /agent/v1 : la connexion WebSocket des boîtiers,
-// le téléchargement des fichiers préparés, le dépôt des sessions locales
-// et des captures. Chaque route authentifie le boîtier par son jeton.
+// le téléchargement des fichiers préparés, des scripts signés et des
+// paquets de l'agent, le dépôt des sessions locales, des captures et des
+// fichiers produits par les scripts. Chaque route authentifie le boîtier
+// par son jeton.
 func (p *Passerelle) HandlerAgents() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/agent/v1", p.servirAgent)
 	mux.Handle("GET /agent/v1/files/{id}", transferts.Handler(p.d))
 	mux.Handle("POST /agent/v1/sessions", sessions.HandlerDepot(p.d))
 	mux.Handle("POST /agent/v1/captures", outils.HandlerCaptures(p.d))
+	mux.Handle("GET /agent/v1/scripts/{slug}/{version}", publication.HandlerTelechargement(p.d))
+	mux.Handle("GET /agent/v1/updates/{id}", majagent.HandlerTelechargement(p.d))
+	mux.Handle("POST /agent/v1/depots", executions.HandlerDepots(p.d))
 	return mux
 }
 

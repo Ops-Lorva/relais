@@ -21,6 +21,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agent"
 	"github.com/Ops-Lorva/relais/internal/agent/outils"
+	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
@@ -31,6 +32,9 @@ import (
 //   - deposer_fichier : l'appelant envoie le contenu après la requête et
 //     ferme son côté, la réponse vient ensuite ;
 //   - suivre : une ligne {"l": …} par ligne de l'outil, puis {"fin": …} ;
+//   - scripts.suivre : une ligne {"e": …} par étape ou {"l": …} par ligne,
+//     puis {"fin": …} ;
+//   - scripts.deposer : comme deposer_fichier, l'archive du script ;
 //   - console : des trames JSON dans les deux sens (trameConsole).
 // L'identité ne vient jamais de la requête : l'uid de l'appelant
 // (SO_PEERCRED, tech ou root) ouvre la socket, l'appelant est « tech »
@@ -92,6 +96,12 @@ var codesErreurs = []struct {
 	{"interdit", errInterdit},
 	{"trop_d_essais", agent.ErrTropDEssais},
 	{"non_supporte", errors.ErrUnsupported},
+	{"scripts_indisponible", scripts.ErrIndisponible},
+	{"scripts_inconnu", scripts.ErrInconnu},
+	{"scripts_refuse", scripts.ErrRefuse},
+	{"scripts_occupe", scripts.ErrOccupe},
+	{"scripts_signature", scripts.ErrSignature},
+	{"scripts_archive", scripts.ErrArchive},
 }
 
 func reponseErreur(err error) reponse {
@@ -399,6 +409,9 @@ func (x *connexion) traiter(q requete) error {
 	if o, ok := strings.CutPrefix(q.Op, "outils."); ok {
 		return x.outils(o, q)
 	}
+	if o, ok := strings.CutPrefix(q.Op, "scripts."); ok {
+		return x.scripts(o, q)
+	}
 	return fmt.Errorf("opération inconnue %q", q.Op)
 }
 
@@ -694,9 +707,10 @@ func (c *client) ChangerWifiLocal(_ Identite, ssid, mdp string) error {
 	return c.appeler(context.Background(), "changer_wifi", argsWifi{ssid, mdp}, nil)
 }
 
-func (c *client) Interfaces() []string  { return lire[[]string](c, "interfaces") }
-func (c *client) VLANs() []int          { return lire[[]int](c, "vlans") }
-func (c *client) Outils() outils.Outils { return outilsDistants{c} }
+func (c *client) Interfaces() []string    { return lire[[]string](c, "interfaces") }
+func (c *client) VLANs() []int            { return lire[[]int](c, "vlans") }
+func (c *client) Outils() outils.Outils   { return outilsDistants{c} }
+func (c *client) Scripts() scripts.Moteur { return scriptsDistants{c} }
 
 func (c *client) Fichiers(dossier string) ([]Fichier, error) {
 	var l []Fichier

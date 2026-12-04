@@ -1,0 +1,110 @@
+# Scripts : contrat entre Relais et un script
+
+Ce document est la référence du format des scripts exécutés par un boîtier Relais (jalon 5) : ce que contient un script, ce qu'il reçoit, ce qu'il peut appeler, ce qu'il doit rendre. Le catalogue `relais-library` y ajoute ses propres conventions (langue, tests, vérificateur) dans son `docs/scripts.md`. Les messages entre le hub et le boîtier sont dans `docs/protocole-agent.md`, § 14 à 16.
+
+## Archive
+
+Une archive `.zip` dont la racine (ou l'unique dossier de premier niveau) contient :
+
+```
+relais.yaml     manifeste
+run.sh          exécutable (nom donné par « executable », run.sh par défaut)
+…               autres fichiers du script
+```
+
+Chemins relatifs seulement, sans `..` ni barre oblique inverse. L'archive est signée telle quelle (empreinte SHA-256 du `.zip`, charge `relais-script-v1`) ; un octet changé la fait refuser par le boîtier.
+
+## Manifeste (`relais.yaml`)
+
+Clés : `nom`, `description`, `version`, `public` (`client` ou `technicien`), `besoin` (liste parmi `equipement`, `console`, `reseau`, `aucun`), `parametres`, `etapes`, `duree_max` (durée Go, par exemple `15m` ; 4 h au plus), `executable` (défaut `run.sh`), et, facultatifs, `compatibilite` et `notes`.
+
+Paramètres : `id`, `type`, `libelle`, `aide`, `source`, `filtre`, `dossier`, `visible_si`, `motif`, `requis`, `multiple`, `defaut`, `min`, `max`, `options`. Types : `texte`, `nombre`, `choix`, `case`, `ip`, `reseau`, `vlan`, `interface`, `mot_de_passe`, `identifiant`, `fichier`, `port_console`. Sources : `interfaces`, `vlans` (jalon 6), `script`.
+
+`id` : minuscules, chiffres et `_`, une lettre d'abord, 32 caractères au plus (`^[a-z][a-z0-9_]{0,31}$`) ; il devient la variable `RELAIS_PARAM_<ID>`. Les noms commençant par `_` sont réservés aux champs que Relais ajoute au formulaire : la connexion (`_connexion`) et la destination des fichiers produits (`_destination`, « Ranger le résultat dans »).
+
+`etapes` liste les libellés des étapes, dans l'ordre ; l'étape N (à partir de 1) est annoncée par `@etape N`.
+
+## Où et sous quel compte
+
+Le script tourne sur le boîtier sous le compte `relais-script`, dans l'unité `relais-script@<id>.service` démarrée par l'agent :
+
+- aucune capacité, `NoNewPrivileges`, système en lecture seule (`ProtectSystem=strict`), `/tmp` privé, aucun périphérique (`PrivateDevices`) : ni port série, ni `/dev/ttyUSB*` ;
+- ni l'état de l'agent (`/var/lib/relais` : jeton du boîtier, techniciens, clés), ni sa socket locale (`/run/relais`), ni l'échange des techniciens (`/srv/relais`), ni `/etc/relais` ;
+- pas d'accès au tunnel (`relais0`) ; le réseau du client reste joignable, sans capacité (pas de socket brute : un `nmap` fait un scan par connexion) ;
+- seul endroit inscriptible : le dossier de l'exécution, `/var/lib/relais-script/executions/<id>`, dossier courant au lancement ;
+- arrêt à `duree_max` (et au plus tard à 4 h) ou sur annulation : SIGTERM à tout le groupe de processus, SIGKILL 10 s après.
+
+La console, SSH, telnet et le dépôt de fichiers passent par l'agent, par la bibliothèque d'aide ci-dessous, avec le jeton de l'exécution.
+
+## Ce que le script reçoit
+
+Variables d'environnement :
+
+| Variable | Contenu |
+|---|---|
+| `RELAIS_PARAM_<ID>` | valeur de chaque paramètre (`ID` en majuscules) ; `case` : `true` ou `false` ; `multiple` : valeurs séparées par une espace |
+| `RELAIS_PARAM_<ID>_MD5`, `RELAIS_PARAM_<ID>_TAILLE` | pour un `fichier` : empreinte et taille ; le boîtier le sert en TFTP (port 69) et HTTP (port 8069) |
+| `RELAIS_<ID>_USER`, `_PASS`, `_ENABLE`, `_CLE_SSH`, `_SNMP` | pour un `identifiant` : champs non vides de l'identifiant choisi ; à ne jamais afficher |
+| `RELAIS_CONNEXION` | `console:<port>` (`console:console1`), `ssh:<adresse>`, `telnet:<adresse>`, ou vide |
+| `RELAIS_CONSOLE` | le port seul (`console1`) si la connexion est une console, vide sinon |
+| `RELAIS_DESTINATION` | destination des fichiers déposés (`site`, `bibliotheque`, `dossier:<id>`, ou vide) |
+| `RELAIS_EXECUTION` | identifiant de l'exécution |
+| `RELAIS_SOCKET` | socket de l'agent (`/run/relais-script/agent.sock`) |
+| `RELAIS_JETON` | jeton de l'exécution, valable pour cette exécution seulement |
+| `RELAIS_AIDE` | bibliothèque d'aide en shell à sourcer : `/usr/lib/relais/aide/relais.sh` |
+| `RELAIS_AIDE_PY` | bibliothèque d'aide en Python : `/usr/lib/relais/aide/relais.py` (`/usr/lib/relais/aide` est aussi dans `PATH` et `PYTHONPATH`) |
+| `PATH` | `/usr/lib/relais/aide:/usr/bin:/bin` |
+
+Les valeurs d'un `mot_de_passe` et d'un `identifiant` passent du hub au boîtier par le lien de l'agent, restent en mémoire et ne sont données qu'au script ; elles sont effacées à la fin et n'apparaissent ni dans le journal, ni dans l'historique, ni dans les paramètres gardés.
+
+Un script `besoin: [reseau]` ou `[aucun]` tourne sur le boîtier lui-même et peut aussi être lancé à la main avec des options ; il doit fonctionner sans `RELAIS_AIDE`.
+
+## Ce que le script rend
+
+- **Étapes** : une ligne `@etape N ok|ko message` sur la sortie standard (le catalogue écrit sur le descripteur 3 après `exec 3>&1`) ; `N` est le rang dans `etapes`. Une étape non annoncée reste « en attente » ; une ligne `@etape` mal formée est une ligne de sortie ordinaire.
+- **Sortie** : sortie standard et sortie d'erreur, ligne à ligne, montrées en direct au technicien (jamais en mode client) et gardées chiffrées sur le hub.
+- **Code de retour** : 0 réussite ; tout autre code est un échec, et la dernière ligne de la sortie d'erreur dit pourquoi (`derniere_erreur`). L'agent pose ses propres codes, négatifs : `-1` annulée, `-2` `duree_max` dépassée, `-3` lancement impossible, `-4` agent arrêté.
+- **Masquage** : avant de quitter l'agent, toute occurrence d'une valeur secrète (et de ses formes échappées courantes), même coupée entre deux lectures, devient `●●●●`. Le masquage est un filet : un script n'écrit jamais un secret.
+
+## `--lister` (source: script)
+
+Pour un champ `source: script`, Relais appelle `run.sh --lister <id du champ>` dans les mêmes conditions, sans paramètres ni secrets, 10 s au plus. Le script écrit une valeur JSON par ligne : une chaîne, ou `{ "valeur": "…", "libelle": "…", "groupe": "…" }`. Code non nul : la liste est vide et l'erreur montrée.
+
+## Bibliothèque d'aide
+
+`relais.sh` (à sourcer : `. "$RELAIS_AIDE"`) et `relais.py` (`import relais`) exposent les mêmes fonctions ; chacune appelle `relais-agent aide <commande>`, qui joint l'agent par `RELAIS_SOCKET` avec `RELAIS_JETON`. Une session vers l'équipement par exécution, tenue par l'agent ; la console est prise au clavier pour la durée de l'exécution et enregistrée comme une session.
+
+| Shell | Python | `relais-agent aide` | Rôle |
+|---|---|---|---|
+| `relais_connect [ID]` | `connect(id=None)` | `connect [ID]` | ouvre la session vers `RELAIS_CONNEXION` ; avec `ID`, s'authentifie avec `RELAIS_<ID>_*` (console : `console_login`) |
+| `relais_envoyer LIGNE` | `envoyer(ligne)` | `envoyer LIGNE` | envoie une ligne (retour chariot ajouté) |
+| `relais_envoyer_secret LIGNE` | `envoyer_secret(ligne)` | `envoyer-secret` (ligne lue sur l'entrée standard) | envoie une ligne qui contient un secret, jamais en argument ni dans la sortie ; son écho est masqué |
+| `relais_attendre_invite [MOTIF] [DÉLAI]` | `attendre_invite(motif=None, delai=60)` | `attendre-invite [MOTIF] [DÉLAI]` | écrit ce que l'équipement a envoyé jusqu'à l'invite (ERE, défaut `[>#] *$`, `--More--` paginé seul) ; code 1 au délai dépassé |
+| `relais_console_login [ID]` | `console_login(id="acces")` | `console-login [ID]` | `Username:`, `Password:`, `>`, `enable` ; échec net « identifiant refusé par l'équipement » |
+| `relais_break` | `break_()` | `break` | break série (console seulement) |
+| `relais_ip_vers ADRESSE` | `ip_vers(adresse)` | `ip-vers ADRESSE` | écrit l'adresse du boîtier côté de l'équipement (pour TFTP ou HTTP) |
+| `relais_deposer FICHIER [NOM]` | `deposer(chemin, nom=None)` | `deposer FICHIER [NOM]` | envoie un fichier du dossier de l'exécution au hub (ci-dessous) |
+| `relais_fin` | `fin()` | `fin` | ferme la session (sinon fermée à la fin de l'exécution) |
+
+Codes de retour de `relais-agent aide` : 0 succès ; 1 échec attendu (délai dépassé, identifiant refusé, connexion impossible), message sur la sortie d'erreur ; 2 usage ; 3 jeton refusé ou exécution finie.
+
+SSH : mot de passe ou clé de l'identifiant ; clé d'hôte notée au premier contact (`known_hosts` du boîtier) puis comparée : une clé changée est refusée. Telnet : RFC 854 minimal, seules les options echo et suppress-go-ahead sont acceptées.
+
+## Fichiers produits : `relais_deposer`
+
+`relais_deposer FICHIER [NOM]` envoie au hub un fichier écrit dans le dossier de l'exécution (rapport `.md`, capture, configuration sauvegardée), 64 Mio au plus, sous `NOM` (défaut : le nom du fichier). Le hub le garde chiffré, rattaché à l'exécution, téléchargeable depuis sa page, puis en range une copie selon la destination choisie au lancement (« Ranger le résultat dans », `RELAIS_DESTINATION`) :
+
+- `site` : dossier du site du boîtier ;
+- `bibliotheque` : dossier par défaut de la bibliothèque ;
+- `dossier:<id>` : un dossier choisi, de la bibliothèque ou du site ;
+- vide : nulle part ailleurs que l'exécution.
+
+Le formulaire de lancement (hub, page locale, menu SSH) propose le dossier du site s'il existe, sinon la bibliothèque. Le rangement suit les droits de qui a lancé ; refusé, le fichier reste attaché à l'exécution. Hors ligne, l'agent garde le fichier et le dépose à la reprise. Le script ne choisit pas la destination : il dépose, Relais range.
+
+## Mode client
+
+En mode client (sans technicien), seuls les scripts `public: client` sans paramètre de type `fichier`, `identifiant` ou `mot_de_passe` sont proposés et lançables, jusqu'aux opérations préparées du jalon 6. Le client voit les étapes en voyants, jamais la sortie brute.
+
+## Scripts locaux
+
+Un technicien peut déposer un script (`.zip`) sur un boîtier, par la page web locale ou le menu (`relais-agent script deposer <zip>` documenté dans l'aide du menu). Un script local n'est pas signé, reste sur ce boîtier, est toujours `public: technicien` et porte le badge « local, non signé ».

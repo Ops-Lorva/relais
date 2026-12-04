@@ -1,6 +1,7 @@
-// Agent Relais : l'utilisateur relais pilote NetworkManager sans être root.
-// Rien d'autre ne lui est accordé ; l'agent ne touche qu'aux connexions
-// nommées relais-*.
+// Agent Relais : l'utilisateur relais pilote NetworkManager sans être root,
+// et démarre ou arrête les exécutions de scripts (relais-script@<id>.service,
+// sous le compte relais-script). Rien d'autre ne lui est accordé ; l'agent
+// ne touche qu'aux connexions nommées relais-*.
 polkit.addRule(function (action, subject) {
 	if (subject.user !== "relais") {
 		return polkit.Result.NOT_HANDLED;
@@ -12,6 +13,13 @@ polkit.addRule(function (action, subject) {
 	// Point d'accès WPA2 du Wi‑Fi de gestion (connexion partagée).
 	case "org.freedesktop.NetworkManager.wifi.share.protected":
 		return polkit.Result.YES;
+	case "org.freedesktop.systemd1.manage-units":
+		var unit = action.lookup("unit"), verb = action.lookup("verb");
+		if (/^relais-script@[a-z0-9][a-z0-9-]{0,62}\.service$/.test(unit) &&
+			(verb === "start" || verb === "stop")) {
+			return polkit.Result.YES;
+		}
+		return polkit.Result.NOT_HANDLED;
 	}
 	return polkit.Result.NOT_HANDLED;
 });

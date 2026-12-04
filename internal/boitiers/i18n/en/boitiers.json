@@ -27,6 +27,7 @@
   "devices.tab.equipment": "Equipment",
   "devices.tab.shell": "Shell",
   "devices.tab.tools": "Tools",
+  "devices.tab.scripts": "Scripts",
   "devices.tab.sessions": "Sessions",
   "devices.terminal.take": "Take control",
   "devices.terminal.release": "Release control",

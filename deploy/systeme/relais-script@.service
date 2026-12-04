@@ -1,0 +1,43 @@
+[Unit]
+Description=Exécution d'un script Relais (%i)
+# Démarrée et arrêtée par l'agent (polkit : relais-script@*.service, start
+# et stop seulement), une instance par exécution. relais-agent executer
+# joint l'agent par /run/relais-script/agent.sock avec le jeton de
+# l'exécution ; console, SSH, telnet et dépôts passent par l'agent.
+# Une instance finie en erreur ne reste pas listée.
+CollectMode=inactive-or-failed
+
+[Service]
+Type=exec
+User=relais-script
+Group=relais-script
+ExecStart=/usr/bin/relais-agent executer %i
+# Jeton de l'exécution, lu par le gestionnaire de services dans l'état de
+# l'agent : le script ne lit jamais /var/lib/relais.
+LoadCredential=jeton:/var/lib/relais/executions/%i.jeton
+# Dossier de l'exécution (2770 relais:relais-script, créé par l'agent),
+# seul endroit inscriptible avec un /tmp privé.
+WorkingDirectory=/var/lib/relais-script/executions/%i
+ReadWritePaths=/var/lib/relais-script/executions/%i
+# Ni l'état de l'agent (jeton du boîtier, techniciens, clés), ni sa socket
+# locale, ni l'échange des techniciens, ni les ports série, ni le tunnel.
+InaccessiblePaths=-/var/lib/relais -/run/relais -/srv/relais -/etc/relais
+PrivateDevices=yes
+RestrictNetworkInterfaces=~relais0
+# Aucune capacité.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+UMask=0007
+Environment=PATH=/usr/lib/relais/aide:/usr/bin:/bin
+# L'agent arrête l'unité à duree_max ; plafond au-delà. Arrêt : SIGTERM à
+# tout le groupe, SIGKILL 10 s après.
+RuntimeMaxSec=4h
+KillMode=control-group
+KillSignal=SIGTERM
+TimeoutStopSec=10s

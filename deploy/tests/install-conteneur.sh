@@ -108,7 +108,7 @@ fi
 
 dpkg-deb --info "$deb" >/tmp/info || ko "dpkg-deb --info"
 for d in network-manager nftables wireguard-tools tshark nmap iputils-ping traceroute \
-	openssh-server sudo polkitd iw unattended-upgrades; do
+	openssh-server sudo polkitd iw unattended-upgrades python3-minimal; do
 	grep -q "Depends:.*\b$d\b" /tmp/info || ko "dépendance $d absente"
 done
 grep -q '^ Version: 0.9.0$' /tmp/info || ko "version du paquet"
@@ -118,6 +118,8 @@ for f in ./usr/bin/relais-agent ./usr/lib/systemd/system/relais-agent.service \
 	./usr/lib/systemd/system/relais-garde.service ./usr/lib/relais/garde.nft \
 	./usr/lib/systemd/system/relais-parefeu.service \
 	./usr/lib/systemd/system/relais-shell.socket ./usr/lib/systemd/system/relais-shell@.service \
+	./usr/lib/systemd/system/relais-script@.service ./usr/lib/systemd/system/relais-maj.path \
+	./usr/lib/systemd/system/relais-maj.service \
 	./usr/share/polkit-1/rules.d/50-relais.rules ./usr/lib/udev/rules.d/70-relais-console.rules \
 	./etc/ssh/sshd_config.d/50-relais.conf ./etc/sudoers.d/relais \
 	./etc/apt/apt.conf.d/52relais-unattended ./usr/lib/modules-load.d/relais.conf \
@@ -245,6 +247,7 @@ lien=/etc/systemd/system/multi-user.target.wants/relais-agent.service
 [[ "$(readlink "$lien")" == /usr/lib/systemd/system/relais-agent.service ]] ||
 	ko "relais-agent non activé sur l'unité du paquet : $(readlink "$lien")"
 [[ -e /etc/systemd/system/multi-user.target.wants/relais-systeme.path ]] || ko "relais-systeme.path non activé"
+[[ -e /etc/systemd/system/multi-user.target.wants/relais-maj.path ]] || ko "relais-maj.path non activé"
 [[ -e /etc/systemd/system/sysinit.target.wants/relais-garde.service ]] || ko "relais-garde.service non activé"
 [[ -e /etc/systemd/system/multi-user.target.wants/relais-parefeu.service ]] || ko "relais-parefeu.service non activé"
 [[ -e /etc/systemd/system/sockets.target.wants/relais-shell.socket ]] || ko "relais-shell.socket non activé"
@@ -273,6 +276,12 @@ su -s /bin/sh relais -c 'relais-agent shell-pty' 2>&1 | grep -q "état de l'agen
 [[ "$(droits /srv/relais/echange)" == "relais:relais-tech 2770" ]] || ko "droits de l'échange : $(droits /srv/relais/echange)"
 [[ "$(readlink "$(getent passwd tech | cut -d: -f6)/echange")" == /srv/relais/echange ]] || ko "lien ~tech/echange"
 [[ "$(droits /var/lib/relais/systeme)" == "relais:relais 700" ]] || ko "droits de systeme/"
+[[ "$(droits /var/lib/relais/maj)" == "relais:relais 700" ]] || ko "droits de maj/"
+[[ "$(droits /var/lib/relais/executions)" == "relais:relais 700" ]] || ko "droits de executions/"
+[[ "$(droits /var/lib/relais-script)" == "relais:relais-script 750" ]] || ko "droits de /var/lib/relais-script"
+[[ "$(droits /var/lib/relais-script/executions)" == "relais:relais-script 2750" ]] || ko "droits de /var/lib/relais-script/executions"
+[[ " $(id -nG relais-script) " == " relais-script " ]] || ko "groupes de relais-script : $(id -nG relais-script)"
+su -s /bin/sh relais-script -c 'cat /var/lib/relais/agent.json' >/dev/null 2>&1 && ko "relais-script lit agent.json"
 ok "comptes, groupes et dossiers"
 
 mkdir -p /run/sshd

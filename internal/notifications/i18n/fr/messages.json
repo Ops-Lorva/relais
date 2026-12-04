@@ -46,5 +46,14 @@
   "notifications.event.tunnel.renumerote.text": "Tous les boîtiers ont basculé sur le nouveau réseau du tunnel.",
   "notifications.events.hub.sauvegarde_echec": "Échec de sauvegarde",
   "notifications.event.hub.sauvegarde_echec.subject": "Échec de la sauvegarde du hub",
-  "notifications.event.hub.sauvegarde_echec.text": "La sauvegarde du hub a échoué. Les sauvegardes suivantes seront tentées automatiquement."
+  "notifications.event.hub.sauvegarde_echec.text": "La sauvegarde du hub a échoué. Les sauvegardes suivantes seront tentées automatiquement.",
+  "notifications.events.execution.echec": "Échec d'un script",
+  "notifications.event.execution.echec.subject": "Script en échec sur {0}",
+  "notifications.event.execution.echec.text": "Un script lancé par {1} a échoué sur {0}.",
+  "notifications.events.maj_agent.echec": "Échec d'une mise à jour de l'agent",
+  "notifications.event.maj_agent.echec.subject": "Mise à jour de l'agent en échec sur {0}",
+  "notifications.event.maj_agent.echec.text": "La mise à jour de l'agent a échoué sur {0} ; le boîtier est revenu à sa version précédente ou attend une reprise.",
+  "notifications.events.cle.non_reconnue": "Clé de publication non reconnue",
+  "notifications.event.cle.non_reconnue.subject": "{0} refuse la clé de publication",
+  "notifications.event.cle.non_reconnue.text": "{0} ne reconnaît pas la clé de publication du hub. Un technicien doit l'accepter sur le boîtier (page web ou menu) après avoir comparé son empreinte."
 }

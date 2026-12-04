@@ -130,6 +130,14 @@ Côté boîtier (champ `raison` de `flux.ferme`) :
 | `ssh.connexion` | `SSHConnexion` | connexion SSH au boîtier ouverte ou fermée |
 | `outil.ligne` | `OutilLigne` | ligne de sortie d'un outil lancé par le hub |
 | `outil.fin` | `OutilFin` | outil fini, ou demande refusée |
+| `scripts.ok` | `ScriptsOK` | liste de scripts téléchargée et vérifiée (§ 14) |
+| `execution.etat` | `ExecutionEtat` | étape d'une exécution |
+| `execution.sortie` | `ExecutionSortie` | lignes de sortie, masquées |
+| `execution.fin` | `ExecutionFin` | exécution finie, ou refusée |
+| `execution.locale` | `ExecutionLocale` | exécution lancée sur le boîtier (file hors ligne) |
+| `liste` | `Liste` | valeurs d'un champ `source: script` |
+| `confiance.etat` | `ConfianceEtat` | clés de confiance, clé refusée (§ 15) |
+| `maj.etat` | `MajEtat` | avancement d'une mise à jour de l'agent (§ 16) |
 | `erreur` | `Erreur` | erreur côté boîtier |
 
 ### Hub → boîtier
@@ -151,6 +159,12 @@ Côté boîtier (champ `raison` de `flux.ferme`) :
 | `cles_ssh` | `ClesSSH` | clés SSH admises sur le boîtier |
 | `outil.lancer` | `OutilLancer` | lancer un outil du boîtier |
 | `outil.arreter` | `OutilArreter` | arrêter un outil en cours |
+| `scripts` | `Scripts` | scripts publiés vers ce boîtier (§ 14) |
+| `execution.lancer` | `ExecutionLancer` | lancer un script |
+| `execution.annuler` | `ExecutionAnnuler` | arrêter une exécution |
+| `lister` | `Lister` | valeurs d'un champ `source: script` |
+| `cle_publication` | `ClePublication` | clé de publication du hub, à chaque connexion (§ 15) |
+| `maj.agent` | `MajAgent` | mettre à jour l'agent (§ 16) |
 
 ### Données
 
@@ -459,3 +473,122 @@ Content-Type: application/vnd.tcpdump.pcap
 ```
 
 Le corps est le fichier pcapng, 200 Mio au plus. Le hub vérifie l'empreinte, chiffre la capture et la rattache à l'exécution `outil` du boîtier. Réponses : 201 gardée ; 201 aussi pour une capture déjà reçue avec la même empreinte (reprise) ; 400 empreinte fausse ou absente, rien n'est gardé ; 404 outil inconnu de ce boîtier ; 409 une autre capture (autre empreinte) est déjà gardée pour cet outil ; 413 trop grosse ; 401 jeton refusé (mêmes règles qu'au § 11). Le boîtier recommence un dépôt interrompu, hub injoignable ou réponse 5xx (repli de 1 s doublé jusqu'à 30 s, 20 min au plus) ; il ne recommence jamais après 400, 401, 404, 409 ou 413, et `capture` vaut alors `false`. Après le 201, sa copie est marquée `.envoye` (jamais supprimée) et n'est plus listée sur le boîtier ; ailleurs, elle reste en place.
+
+## 14. Scripts et exécutions
+
+Depuis l'agent 0.5.0 (`agentproto.VersionAgentScripts`) ; un agent plus ancien ignore ces messages sans répondre, et le hub ne lui propose ni scripts ni mise à jour (`agentproto.AgentSansScripts`). Le contrat du script lui-même (variables, socket, aide, codes de retour) est dans `docs/scripts.md`.
+
+### Charges signées
+
+Ed25519 pur ; signature et clé publique en base64 standard ; empreintes SHA-256 en hexadécimal minuscule. Une signature par version de script, par version et architecture de l'agent.
+
+```
+relais-script-v1\n<slug>\n<version>\n<sha256 de l'archive zip>\n
+relais-agent-v1\n<version>\n<arch>\n<sha256 du .deb>\n
+relais-cle-v1\n<id>\n<clé publique base64>\n
+```
+
+L'identifiant d'une clé est les 16 premiers caractères hexadécimaux du SHA-256 de la clé publique brute (32 octets).
+
+### Liste des scripts
+
+`Scripts` (hub → boîtier), versionnée comme les réglages, renvoyée à la connexion et à chaque publication ou retrait qui touche le boîtier :
+
+```json
+{ "version": 4, "liste": [
+  { "slug": "diagnostic", "version": "1.2.0", "sha256": "…", "signature": "…", "cle_id": "0123456789abcdef", "public": "client", "taille": 4096 } ] }
+```
+
+Le boîtier télécharge chaque archive absente (`GET /agent/v1/scripts/{slug}/{version}`, jeton d'agent ; 404 pour un script non signé ou inconnu), vérifie l'empreinte et la signature avec ses clés de confiance (§ 15), l'extrait dans son magasin, puis répond `ScriptsOK` : `{ "version": 4, "refuses": ["slug@version"] }` (`refuses` omis s'il est vide). Un script absent de la liste n'est plus présent ni visible sur le boîtier ; son archive est gardée, jamais supprimée.
+
+### Exécution
+
+`ExecutionLancer` (hub → boîtier). `id` est choisi par le hub (`^[a-z0-9][a-z0-9-]{0,62}$`, `agentproto.IDExecutionValide` : il nomme l'unité `relais-script@<id>.service`) :
+
+```json
+{ "id": "x-7f3a", "script": { "slug": "recuperer-config", "version": "1.0.0", "sha256": "…", "signature": "…", "cle_id": "…", "public": "client", "taille": 2048 },
+  "local": false, "params": { "enregistrer": "true" }, "secrets": { "RELAIS_ACCES_USER": "…", "RELAIS_ACCES_PASS": "…" },
+  "connexion": "console:console1", "destination": "site", "utilisateur_id": 7, "origine": "hub" }
+```
+
+- Un script signé non publié sur ce boîtier est téléchargé à la demande ; `local: true` désigne un script déposé sur le boîtier (`signature` vide).
+- `params` : valeurs des paramètres sans secret, clés = `id` du manifeste. `secrets` : valeurs sensibles, clés = noms de variables d'environnement (`RELAIS_PARAM_<ID>` pour un `mot_de_passe`, `RELAIS_<ID>_USER|PASS|ENABLE|CLE_SSH|SNMP` pour un `identifiant`) ; gardées en mémoire seulement, jamais écrites ni journalisées, effacées à la fin.
+- `connexion` : `console:<port>`, `ssh:<adresse>`, `telnet:<adresse>` ou vide.
+- `destination` : où ranger les fichiers déposés par `relais_deposer` (ci-dessous).
+- `origine` : `hub`, `web` (page locale) ou `ssh` (menu).
+
+`ExecutionAnnuler` (hub → boîtier) : `{ "id": "x-7f3a" }` ; SIGTERM au groupe du script, SIGKILL 10 s après. Un identifiant inconnu est ignoré.
+
+`ExecutionEtat` (boîtier → hub), une ligne `@etape N ok|ko message` du script ; `statut` vaut `encours`, `ok` ou `ko` :
+
+```json
+{ "id": "x-7f3a", "etape": 2, "statut": "ok", "message": "config lue" }
+```
+
+`ExecutionSortie` (boîtier → hub) : `{ "id": "x-7f3a", "lignes": ["…"] }`, déjà masquées (toute valeur de `secrets`, et ses formes échappées courantes, devient `●●●●`, y compris coupée entre deux lectures), regroupées comme `outil.ligne`.
+
+`ExecutionFin` (boîtier → hub), une seule fois :
+
+```json
+{ "id": "x-7f3a", "code": 0, "derniere_erreur": "", "debut": 1796227200, "fin": 1796227260 }
+```
+
+`code` est celui du script (0 : réussite), ou un code de l'agent : `-1` annulée, `-2` `duree_max` dépassée, `-3` lancement impossible (script absent ou refusé, signature, connexion déjà occupée, mode client), `-4` agent arrêté pendant l'exécution. `derniere_erreur` est la dernière ligne de la sortie d'erreur, masquée.
+
+`ExecutionLocale` (boîtier → hub) remonte une exécution lancée sur le boîtier (page web, menu), par la file du boîtier, donc aussi après une période hors ligne : `id` tiré par le boîtier (`l-…`), `slug`, `version`, `local`, `utilisateur_id` et `technicien` (identifiant saisi), `origine`, `params` (sans secret), `connexion`, `destination`, `etapes`, `lignes` (les 200 dernières, masquées), `debut`, `fin`, `code`, `derniere_erreur`.
+
+`Lister` (hub → boîtier) : `{ "id": "v-1", "script": "vlan-trunk", "version": "1.0.0", "champ": "vlan" }` exécute `run.sh --lister vlan` sous `relais-script`, 10 s au plus ; `Liste` (boîtier → hub) : `{ "id": "v-1", "valeurs": [ … ], "erreur": "" }`, une valeur JSON par ligne écrite par le script.
+
+### Dépôt d'un fichier produit par un script
+
+`relais_deposer` (docs/scripts.md) envoie un fichier de l'exécution au hub :
+
+```
+POST <base de url_agent>/depots      (soit /agent/v1/depots)
+Authorization: Bearer <jeton_agent>
+X-Relais-Execution: <id de l'exécution>
+X-Relais-Nom: <nom du fichier, UTF-8 encodé par url.PathEscape>
+X-Relais-Destination: <destination>
+X-Relais-SHA256: <empreinte SHA-256 du corps>
+```
+
+64 Mio au plus (`agentproto.TailleMaxDepot`). Le hub vérifie l'empreinte, garde le fichier chiffré, rattaché à l'exécution (table `depots`), puis en range une copie selon la destination (« Ranger le résultat dans ») :
+
+| Destination | Rangement |
+|---|---|
+| `""` | aucun : le fichier reste attaché à l'exécution seulement |
+| `site` | racine du dossier du site du boîtier (créée au besoin) |
+| `bibliotheque` | dossier par défaut de la bibliothèque |
+| `dossier:<id>` | ce dossier, de la bibliothèque ou du site du boîtier |
+
+Les droits sont vérifiés au dépôt, avec ceux de l'utilisateur qui a lancé l'exécution : un dossier d'un autre site, ou un dossier inconnu, ne reçoit rien (`erreur_rangement`), le fichier reste attaché à l'exécution. Le choix proposé par défaut au lancement est le dossier du site s'il existe, sinon la bibliothèque. Réponses : 201 gardé (ou déjà reçu avec la même empreinte) ; 400 empreinte, nom ou destination invalides ; 404 exécution inconnue de ce boîtier ; 409 un autre fichier de ce nom est déjà gardé pour cette exécution ; 413 trop gros ; 401 jeton refusé. Hors ligne, le boîtier garde le fichier et le dépose à la reprise, comme une capture.
+
+### Dossiers par site
+
+Les dossiers d'un site sont des dossiers de la bibliothèque (table `dossiers`) marqués de son `site_id`, à tous les niveaux de l'arbre ; la racine d'un site est son unique dossier sans parent, au nom vide (le nom affiché est celui du site). Ils se voient depuis la fiche du site et dans la bibliothèque sous « Sites », avec les droits du site : un technicien ne voit, ne lit et ne remplit que les dossiers de ses sites. Un dossier ne passe jamais d'un arbre à l'autre.
+
+## 15. Confiance
+
+`ClePublication` (hub → boîtier), à chaque connexion :
+
+```json
+{ "id": "fedcba9876543210", "publique": "…", "signature_rotation": "…", "signee_par": "0123456789abcdef" }
+```
+
+Le boîtier garde ses clés de confiance dans `confiance.json` (état de l'agent). Sans aucune clé, la première reçue après le rattachement est acceptée. Ensuite, une clé nouvelle n'est acceptée que si `signature_rotation` signe la charge `relais-cle-v1` de (`id`, `publique`) avec `signee_par`, clé déjà de confiance, ou si un technicien l'accepte sur le boîtier (page web ou menu, empreinte affichée). Sinon elle est refusée et mise en attente : `ConfianceEtat` `{ "cles": ["0123456789abcdef"], "refusee": "fedcba9876543210" }`, et le hub publie `cle.non_reconnue`. Un boîtier n'accepte aucun script ni paquet signé par une clé hors de `confiance.json`.
+
+## 16. Mise à jour de l'agent
+
+`MajAgent` (hub → boîtier) :
+
+```json
+{ "id": 9, "version": "0.5.1", "arch": "arm64", "sha256": "…", "signature": "…", "cle_id": "0123456789abcdef", "taille": 9000000 }
+```
+
+Le boîtier télécharge le paquet (`GET /agent/v1/updates/{id}`, jeton d'agent ; 404 pour une version qui ne lui est pas destinée), vérifie l'empreinte et la signature (charge `relais-agent-v1`), le dépose dans `maj/` (état de l'agent) et écrit la demande `maj/demande`. `relais-maj.path` lance alors `relais-agent maj appliquer` en root (`relais-maj.service`) : revérification avec `confiance.json`, paquet courant gardé dans `maj/paquets/` (jamais supprimé), `dpkg -i`, attente de `/run/relais/sain` écrit par la nouvelle version (120 s), sinon réinstallation du paquet précédent. Le résultat est écrit dans `maj/etat.json`, relu par l'agent qui envoie `MajEtat` :
+
+```json
+{ "id": 9, "etat": "retour", "version": "0.5.0", "raison": "pas sain en 120 s" }
+```
+
+`etat` : `telecharge`, `applique`, `ok`, `retour` (revenu à la version précédente) ou `erreur` ; `version` est celle qui tourne après l'étape. Le hub publie `maj_agent.echec` sur `retour` et `erreur`.

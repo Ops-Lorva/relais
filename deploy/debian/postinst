@@ -5,7 +5,7 @@ set -e
 
 ETAT=/var/lib/relais
 ECHANGE=/srv/relais/echange
-UNITES="relais-garde.service relais-parefeu.service relais-shell.socket relais-agent.service relais-systeme.path"
+UNITES="relais-garde.service relais-parefeu.service relais-shell.socket relais-agent.service relais-systeme.path relais-maj.path"
 
 # avant_paquet <chemin> : renomme un fichier de l'installation manuelle en
 # <chemin>.avant-paquet (suffixé de l'heure si ce nom est déjà pris).
@@ -30,6 +30,8 @@ comptes() {
 			--shell /usr/sbin/nologin relais
 	fi
 	usermod -a -G dialout,relais-tech relais
+	# Exécution des scripts (relais-script@.service) : ni du groupe relais
+	# ni de relais-tech, ni dialout ; il ne lit pas l'état de l'agent.
 	if ! getent passwd relais-script >/dev/null; then
 		useradd --system --user-group --home-dir /nonexistent --no-create-home \
 			--shell /usr/sbin/nologin relais-script
@@ -56,6 +58,14 @@ comptes() {
 dossiers() {
 	install -d -o relais -g relais -m 0700 "$ETAT"
 	install -d -o relais -g relais -m 0700 "$ETAT/systeme"
+	# Mise à jour de l'agent (demande, paquets gardés) et jetons des
+	# exécutions de scripts, dans l'état de l'agent.
+	install -d -o relais -g relais -m 0700 "$ETAT/maj"
+	install -d -o relais -g relais -m 0700 "$ETAT/executions"
+	# Dossiers des exécutions : l'agent y crée un dossier par exécution,
+	# du groupe relais-script (hérité), seul inscriptible pour le script.
+	install -d -o relais -g relais-script -m 0750 /var/lib/relais-script
+	install -d -o relais -g relais-script -m 2750 /var/lib/relais-script/executions
 	install -d -o relais-shell -g relais-shell -m 0700 /var/lib/relais-shell
 	install -d -o root -g root -m 0755 /etc/relais /srv/relais
 	install -d -o relais -g relais-tech -m 2770 "$ECHANGE"
@@ -99,6 +109,10 @@ unites() {
 		deb-systemd-helper unmask "$_u" >/dev/null || true
 		if deb-systemd-helper --quiet was-enabled "$_u"; then
 			deb-systemd-helper enable "$_u" >/dev/null || true
+		elif ! deb-systemd-helper debian-installed "$_u"; then
+			# Unité nouvelle dans une mise à jour (relais-maj.path en 0.5.0) :
+			# activée comme à la première installation.
+			deb-systemd-helper enable "$_u" >/dev/null || true
 		else
 			deb-systemd-helper update-state "$_u" >/dev/null || true
 		fi
@@ -116,6 +130,7 @@ unites() {
 		# Non appairé, l'agent démarre aussi : page web, menu, Wi‑Fi de gestion.
 		deb-systemd-invoke restart relais-agent.service >/dev/null || true
 		deb-systemd-invoke start relais-systeme.path >/dev/null || true
+		deb-systemd-invoke start relais-maj.path >/dev/null || true
 		deb-systemd-invoke reload ssh.service >/dev/null 2>&1 || true
 	fi
 }

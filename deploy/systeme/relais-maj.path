@@ -1,0 +1,10 @@
+[Unit]
+Description=Demandes de mise à jour de l'agent Relais
+
+[Path]
+# L'agent écrit la demande à côté puis la renomme : un seul déclenchement.
+PathChanged=/var/lib/relais/maj/demande
+Unit=relais-maj.service
+
+[Install]
+WantedBy=multi-user.target

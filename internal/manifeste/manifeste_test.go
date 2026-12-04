@@ -1,4 +1,4 @@
-package scripts
+package manifeste
 
 import (
 	"strings"
@@ -27,7 +27,7 @@ executable: run.sh
 `
 
 func TestManifesteSpec(t *testing.T) {
-	m, err := LireManifeste([]byte(exempleSpec))
+	m, err := Lire([]byte(exempleSpec))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ parametres:
     libelle: Redémarrer après
     defaut: false
 `
-	m, err := LireManifeste([]byte(y))
+	m, err := Lire([]byte(y))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,11 +107,15 @@ func TestManifesteErreurs(t *testing.T) {
 		{"sans executable", "executable: run.sh", "", "executable"},
 		{"sans nom", "nom: Mettre à jour l'IOS", "", "nom"},
 		{"durée", "duree_max: 45m", "duree_max: longtemps", "duree_max"},
+		// L'id devient une variable RELAIS_PARAM_<ID> : minuscules,
+		// chiffres et « _ », une lettre d'abord.
+		{"id variable", "- id: image", "- id: image-ios", "id"},
+		{"id réservé", "- id: image", "- id: _destination", "id"},
 	}
 	for _, c := range cas {
 		t.Run(c.nom, func(t *testing.T) {
 			y := strings.Replace(exempleSpec, c.avant, c.apres, 1)
-			_, err := LireManifeste([]byte(y))
+			_, err := Lire([]byte(y))
 			if err == nil || !strings.Contains(err.Error(), c.attendu) {
 				t.Fatalf("erreur %v, %q attendu", err, c.attendu)
 			}
@@ -121,14 +125,14 @@ func TestManifesteErreurs(t *testing.T) {
 
 func TestManifesteErreursJointes(t *testing.T) {
 	y := strings.Replace(strings.Replace(exempleSpec, "public: client", "public: tous", 1), "type: fichier", "type: date", 1)
-	_, err := LireManifeste([]byte(y))
+	_, err := Lire([]byte(y))
 	if err == nil || !strings.Contains(err.Error(), "public") || !strings.Contains(err.Error(), "type inconnu") {
 		t.Fatalf("erreur %v : les deux champs fautifs attendus", err)
 	}
 }
 
 func TestManifesteIllisible(t *testing.T) {
-	if _, err := LireManifeste([]byte("nom: [")); err == nil {
+	if _, err := Lire([]byte("nom: [")); err == nil {
 		t.Fatal("YAML invalide accepté")
 	}
 }

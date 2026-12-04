@@ -12,6 +12,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agent"
 	"github.com/Ops-Lorva/relais/internal/agent/outils"
+	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
@@ -80,6 +81,10 @@ type Service interface {
 	Interfaces() []string
 	VLANs() []int
 	Outils() outils.Outils
+	// Scripts rend le moteur de scripts ; jamais nil (moteur vide sans
+	// moteur). Le filtrage du mode client se fait par Lister(false) et
+	// Demande.Technicien.
+	Scripts() scripts.Moteur
 	// Fichiers liste un dossier : "echange", "depots" ou "captures".
 	Fichiers(dossier string) ([]Fichier, error)
 	OuvrirFichier(dossier, nom string) (io.ReadCloser, Fichier, error)
@@ -124,6 +129,7 @@ type Composants struct {
 	Profils     *agent.Profils
 	Wifi        *agent.Wifi
 	Outils      outils.Outils
+	Scripts     scripts.Moteur            // nil : aucun script
 	Fournisseur func() *agent.Fournisseur // celui du moment (avant ou après appairage)
 	// Envoyer remonte un message au hub, ou le garde en file hors ligne.
 	Envoyer func(agentproto.Message) error
@@ -292,7 +298,8 @@ func (s *service) VLANs() []int {
 	return s.c.Profils.VLANs()
 }
 
-func (s *service) Outils() outils.Outils { return s.c.Outils }
+func (s *service) Outils() outils.Outils   { return s.c.Outils }
+func (s *service) Scripts() scripts.Moteur { return moteurOuVide(s.c.Scripts) }
 
 // Console fait entrer id dans la salle du port, partagée avec le hub.
 func (s *service) Console(id Identite, port string, cols, lignes int) (Terminal, error) {

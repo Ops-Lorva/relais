@@ -13,6 +13,8 @@
   "menu.capture": "Captura",
   "menu.scan": "Escaneo",
   "menu.hub": "Hub",
+  "menu.scripts": "Scripts",
+  "menu.scripts.none": "Ningún script en esta caja.",
   "menu.shell": "Shell",
   "menu.shell.return": "Shell del equipo: escriba exit para volver al menú.",
   "menu.network.addresses": "Direcciones",

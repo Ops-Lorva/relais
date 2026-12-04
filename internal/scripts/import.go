@@ -16,7 +16,19 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
+
+// Le manifeste vit dans internal/manifeste, paquet pur partagé avec
+// l'agent ; ces alias gardent les noms connus du hub.
+type (
+	Manifeste = manifeste.Manifeste
+	Parametre = manifeste.Parametre
+	Textes    = manifeste.Textes
+)
+
+// LireManifeste lit et valide un relais.yaml (manifeste.Lire).
+func LireManifeste(b []byte) (Manifeste, error) { return manifeste.Lire(b) }
 
 // TailleMaxArchive est la taille maximale d'un .zip importé.
 const TailleMaxArchive = 20 << 20
@@ -192,7 +204,7 @@ func verifier(z *zip.Reader) (string, []byte, error) {
 	}
 	var annonce uint64
 	for _, f := range z.File {
-		if !cheminSur(strings.TrimSuffix(f.Name, "/")) {
+		if !manifeste.CheminSur(strings.TrimSuffix(f.Name, "/")) {
 			return "", nil, refus("chemin refusé dans l'archive : %q", f.Name)
 		}
 		if mode := f.Mode(); !mode.IsDir() && !mode.IsRegular() {

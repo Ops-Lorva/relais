@@ -161,6 +161,7 @@ func (m *menu) boucle() error {
 		{"menu.scan", m.scan},
 		{"menu.hub", m.hub},
 		{"menu.shell", m.shell},
+		{"menu.scripts", m.scripts},
 	}
 	noms := make([]string, len(entrees))
 	for i, x := range entrees {

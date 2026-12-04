@@ -77,6 +77,8 @@ func bancService(t *testing.T) string {
 	dossier := t.TempDir()
 	remplacer(t, &executeur, systeme.Executeur(&executeurFaux{}))
 	remplacer(t, &cheminSocket, filepath.Join(dossier, "agent.sock"))
+	remplacer(t, &cheminSocketScripts, filepath.Join(dossier, "scripts.sock"))
+	remplacer(t, &dossierExecutions, filepath.Join(dossier, "executions-scripts"))
 	remplacer(t, &cheminInstallation, filepath.Join(dossier, "installation.json"))
 	remplacer(t, &adresseTFTP, "127.0.0.1:0")
 	remplacer(t, &adresseHTTP, "127.0.0.1:0")

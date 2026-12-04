@@ -13,6 +13,8 @@
   "menu.capture": "Capture",
   "menu.scan": "Scan",
   "menu.hub": "Hub",
+  "menu.scripts": "Scripts",
+  "menu.scripts.none": "No script on this box.",
   "menu.shell": "Shell",
   "menu.shell.return": "Device shell: type exit to return to the menu.",
   "menu.network.addresses": "Addresses",

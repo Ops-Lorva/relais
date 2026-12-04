@@ -60,6 +60,9 @@ copier "$DEPLOY/systeme/garde.nft" /usr/lib/relais/garde.nft 0644
 copier "$DEPLOY/systeme/relais-parefeu.service" "$UNITES/relais-parefeu.service" 0644
 copier "$DEPLOY/systeme/relais-shell.socket" "$UNITES/relais-shell.socket" 0644
 copier "$DEPLOY/systeme/relais-shell@.service" "$UNITES/relais-shell@.service" 0644
+copier "$DEPLOY/systeme/relais-script@.service" "$UNITES/relais-script@.service" 0644
+copier "$DEPLOY/systeme/relais-maj.path" "$UNITES/relais-maj.path" 0644
+copier "$DEPLOY/systeme/relais-maj.service" "$UNITES/relais-maj.service" 0644
 copier "$DEPLOY/systeme/50-relais.rules" /usr/share/polkit-1/rules.d/50-relais.rules 0644
 copier "$DEPLOY/systeme/70-relais-console.rules" /usr/lib/udev/rules.d/70-relais-console.rules 0644
 copier "$DEPLOY/systeme/modules-relais.conf" /usr/lib/modules-load.d/relais.conf 0644
@@ -68,6 +71,13 @@ copier "$DEPLOY/systeme/sudoers-relais" /etc/sudoers.d/relais 0440
 copier "$DEPLOY/systeme/52relais-unattended" /etc/apt/apt.conf.d/52relais-unattended 0644
 copier "$DEPLOY/debian/lintian-overrides" /usr/share/lintian/overrides/relais-agent 0644
 
+# Bibliothèque d'aide des scripts (relais.sh sourcé, relais.py importé) :
+# les fichiers de deploy/aide, sans ses tests ni .gitkeep, dans
+# /usr/lib/relais/aide/.
+for f in "$DEPLOY"/aide/*; do
+	[ -f "$f" ] || continue
+	copier "$f" "/usr/lib/relais/aide/$(basename "$f")" 0644
+done
 DOC=$R/usr/share/doc/relais-agent
 mkdir -p "$DOC"
 {

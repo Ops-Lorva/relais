@@ -11,10 +11,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/boitiers"
 	"github.com/Ops-Lorva/relais/internal/console"
+	"github.com/Ops-Lorva/relais/internal/executions"
+	"github.com/Ops-Lorva/relais/internal/identifiants"
+	"github.com/Ops-Lorva/relais/internal/majagent"
 	"github.com/Ops-Lorva/relais/internal/notifications"
 	"github.com/Ops-Lorva/relais/internal/outils"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
 	"github.com/Ops-Lorva/relais/internal/profils"
+	"github.com/Ops-Lorva/relais/internal/publication"
 	"github.com/Ops-Lorva/relais/internal/reglages"
 	"github.com/Ops-Lorva/relais/internal/sauvegardes"
 	"github.com/Ops-Lorva/relais/internal/scripts"
@@ -55,6 +59,10 @@ func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 		sauvegardes.Register,
 		profils.Register,
 		outils.Register,
+		identifiants.Register,
+		publication.Register,
+		executions.Register,
+		majagent.Register,
 	} {
 		register(mux, d)
 	}

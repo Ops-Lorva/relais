@@ -32,6 +32,13 @@ const (
 	ReglagesModifies     Type = "reglages.modifies"
 	TunnelRenumerote     Type = "tunnel.renumerote"
 	HubSauvegardeEchec   Type = "hub.sauvegarde_echec"
+	// Jalon 5. ExecutionEchec : Detail["execution"] (id), ["script"].
+	ExecutionEchec Type = "execution.echec"
+	// MajAgentEchec : Detail["version"], ["raison"].
+	MajAgentEchec Type = "maj_agent.echec"
+	// CleNonReconnue : le boîtier refuse la clé de publication du hub
+	// (Detail["cle"]) ; un technicien doit l'accepter sur place.
+	CleNonReconnue Type = "cle.non_reconnue"
 )
 
 // Événements internes : publiés sur le bus pour les abonnés du hub
@@ -83,6 +90,9 @@ var Catalogue = []Definition{
 	{ReglagesModifies, AudienceAdmin, false, false},
 	{TunnelRenumerote, AudienceAdmin, true, false},
 	{HubSauvegardeEchec, AudienceAdmin, true, false},
+	{ExecutionEchec, AudienceSite, true, false},
+	{MajAgentEchec, AudienceAdmin, true, false},
+	{CleNonReconnue, AudienceAdmin, true, false},
 }
 
 // Definir rend la définition de t ; faux si t n'est pas au catalogue.

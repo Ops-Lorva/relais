@@ -27,6 +27,7 @@
   "devices.tab.equipment": "Dispositivos de red",
   "devices.tab.shell": "Shell",
   "devices.tab.tools": "Herramientas",
+  "devices.tab.scripts": "Scripts",
   "devices.tab.sessions": "Sesiones",
   "devices.terminal.take": "Tomar el control",
   "devices.terminal.release": "Ceder el control",

@@ -13,6 +13,8 @@
   "menu.capture": "Capture",
   "menu.scan": "Scan",
   "menu.hub": "Hub",
+  "menu.scripts": "Scripts",
+  "menu.scripts.none": "Aucun script sur ce boîtier.",
   "menu.shell": "Shell",
   "menu.shell.return": "Shell du boîtier : tapez exit pour revenir au menu.",
   "menu.network.addresses": "Adresses",

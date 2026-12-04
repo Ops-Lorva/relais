@@ -17,7 +17,7 @@ import (
 var statiqueAgent embed.FS
 
 // monterTechnicien monte les pages du mode technicien : réseau, console,
-// fichiers, outils. Le gestionnaire les sert derrière exigerTechnicien.
+// fichiers, outils, scripts. Le gestionnaire les sert derrière exigerTechnicien.
 func monterTechnicien(mux *http.ServeMux, a *appli) {
 	sous, _ := fs.Sub(statiqueAgent, "static")
 	mux.Handle("GET /outils/outils.js", http.StripPrefix("/outils/", http.FileServerFS(sous)))
@@ -25,6 +25,7 @@ func monterTechnicien(mux *http.ServeMux, a *appli) {
 	monterConsole(mux, a)
 	monterFichiers(mux, a)
 	monterOutils(mux, a)
+	monterScriptsTechnicien(mux, a)
 }
 
 // technicien passe à h le technicien de la session ; sans lui (ne devrait

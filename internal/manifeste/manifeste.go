@@ -1,9 +1,13 @@
-package scripts
+// Package manifeste lit et valide le relais.yaml d'un script (spec 7.1).
+// Paquet pur, partagé par le hub (catalogue, sources, formulaires) et
+// l'agent (magasin de scripts) : il n'importe rien du hub.
+package manifeste
 
 import (
 	"errors"
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -72,11 +76,14 @@ var (
 	types   = []string{"texte", "nombre", "choix", "case", "ip", "reseau", "vlan", "interface",
 		"mot_de_passe", "identifiant", "fichier", "port_console"}
 	sources = []string{"interfaces", "vlans", "script"}
+	// motifID : l'id devient la variable RELAIS_PARAM_<ID> ; « _ » en tête
+	// est réservé aux champs ajoutés par le formulaire.
+	motifID = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 )
 
-// LireManifeste lit et valide un relais.yaml. Les erreurs sont en
+// Lire lit et valide un relais.yaml. Les erreurs sont en
 // français, une par champ fautif, jointes.
-func LireManifeste(b []byte) (Manifeste, error) {
+func Lire(b []byte) (Manifeste, error) {
 	var m Manifeste
 	if err := yaml.Unmarshal(b, &m); err != nil {
 		return Manifeste{}, fmt.Errorf("relais.yaml illisible : %v", err)
@@ -98,7 +105,7 @@ func LireManifeste(b []byte) (Manifeste, error) {
 	switch {
 	case m.Executable == "":
 		faute("executable : absent")
-	case !cheminSur(m.Executable):
+	case !CheminSur(m.Executable):
 		faute("executable : chemin %q refusé", m.Executable)
 	}
 	if m.DureeMax != "" {
@@ -115,6 +122,8 @@ func LireManifeste(b []byte) (Manifeste, error) {
 			faute("paramètre %s : id absent", nom)
 		case vus[p.ID]:
 			faute("paramètre %s : id en double", nom)
+		case !motifID.MatchString(p.ID):
+			faute("paramètre %s : id invalide (minuscules, chiffres et _, une lettre d'abord, 32 au plus)", nom)
 		}
 		vus[p.ID] = true
 		if !slices.Contains(types, p.Type) {
@@ -136,9 +145,9 @@ func LireManifeste(b []byte) (Manifeste, error) {
 	return m, nil
 }
 
-// cheminSur dit si p est un chemin relatif qui reste dans le dossier du
+// CheminSur dit si p est un chemin relatif qui reste dans le dossier du
 // script : ni absolu, ni « .. », ni barre oblique inverse.
-func cheminSur(p string) bool {
+func CheminSur(p string) bool {
 	if p == "" || strings.ContainsAny(p, "\\\x00") || path.IsAbs(p) {
 		return false
 	}
