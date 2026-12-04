@@ -250,7 +250,7 @@ func (m *moteur) trouver(ctx context.Context, d Demande) (entree, error) {
 		return m.g.local(d.Slug, d.Version)
 	}
 	e, err := m.g.publie(d.Slug, d.Version)
-	if errors.Is(err, ErrInconnu) && d.Origine == agentproto.OrigineHub && d.Script != nil && d.Script.Slug == d.Slug && d.Script.Version == d.Version {
+	if errors.Is(err, ErrInconnu) && duHub(d.Origine) && d.Script != nil && d.Script.Slug == d.Slug && d.Script.Version == d.Version {
 		m.mu.Lock()
 		telecharger := m.telecharger
 		m.mu.Unlock()
@@ -266,7 +266,7 @@ func (m *moteur) trouver(ctx context.Context, d Demande) (entree, error) {
 		}
 		return m.g.publie(d.Slug, d.Version)
 	}
-	if err == nil && d.Origine != agentproto.OrigineHub && !m.g.visible(d.Slug, d.Version) {
+	if err == nil && !duHub(d.Origine) && !m.g.visible(d.Slug, d.Version) {
 		return entree{}, ErrInconnu
 	}
 	return e, err
@@ -480,7 +480,7 @@ func (m *moteur) finir(x *execution, masque *masque, code int, err error) {
 	if err := m.hist.ajouter(locale); err != nil {
 		log.Printf("scripts : historique : %v", err)
 	}
-	if x.d.Origine != agentproto.OrigineHub {
+	if !duHub(x.d.Origine) {
 		if msg, err := agentproto.Nouveau(agentproto.TExecutionLocale, locale); err == nil {
 			if err := m.envoyer(msg); err != nil {
 				log.Printf("scripts : execution.locale %s : %v", x.id, err)

@@ -93,7 +93,7 @@ type Demande struct {
 	Destination   string
 	UtilisateurID int64
 	Identifiant   string // technicien saisi sur le boîtier, "" depuis le hub
-	Origine       string // agentproto.OrigineHub | OrigineWeb | OrigineSSH
+	Origine       string // agentproto.OrigineHub | OrigineClient (du hub) | OrigineWeb | OrigineSSH
 	Technicien    bool
 	// Script : description signée envoyée par le hub, pour télécharger à
 	// la demande un script signé non publié sur ce boîtier ; nil sinon.

@@ -188,11 +188,23 @@ func (m *moteur) recevoirListe(ctx context.Context, s agentproto.Scripts) agentp
 	return ok
 }
 
+// duHub dit si une exécution d'origine origine vient d'execution.lancer :
+// hub, ou client (opération préparée, lancée par le hub au bouton).
+func duHub(origine string) bool {
+	return origine == agentproto.OrigineHub || origine == agentproto.OrigineClient
+}
+
 // lancerDuHub lance une exécution demandée par le hub et lui en relaie
 // étapes, lignes (regroupées) et fin ; un lancement refusé finit en -3.
+// L'origine reçue est gardée si elle est d'un lancement par le hub
+// (duHub), « hub » sinon : le hub ne peut se dire ni web ni ssh.
 func (m *moteur) lancerDuHub(l agentproto.ExecutionLancer, envoyer func(string, any)) {
+	origine := agentproto.OrigineHub
+	if duHub(l.Origine) {
+		origine = l.Origine
+	}
 	d := Demande{ID: l.ID, Slug: l.Script.Slug, Version: l.Script.Version, Local: l.Local, Params: l.Params, Secrets: l.Secrets,
-		Connexion: l.Connexion, Destination: l.Destination, UtilisateurID: l.UtilisateurID, Origine: agentproto.OrigineHub, Technicien: true}
+		Connexion: l.Connexion, Destination: l.Destination, UtilisateurID: l.UtilisateurID, Origine: origine, Technicien: true}
 	if !l.Local {
 		d.Script = &l.Script
 	}

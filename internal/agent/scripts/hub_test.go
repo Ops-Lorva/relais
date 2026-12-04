@@ -3,6 +3,7 @@ package scripts
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -144,6 +145,41 @@ func TestLancementDuHub(t *testing.T) {
 	dernier.Lire(&fin)
 	if len(hub.l) != len(types)+1 || dernier.Type != agentproto.TExecutionFin || fin.ID != "x-10" || fin.Code != agentproto.CodeLancement || fin.DerniereErreur == "" {
 		t.Fatalf("lancement refusé : %s %+v", dernier.Type, fin)
+	}
+}
+
+// TestOrigineDuHub : l'historique local garde l'origine reçue du hub si
+// elle est connue (client : opération préparée ; hub), « hub » sinon ; une
+// exécution client reste une exécution du hub (script téléchargé à la
+// demande, pas d'execution.locale).
+func TestOrigineDuHub(t *testing.T) {
+	b := nouveauBanc(t)
+	diag := archive(t, map[string]string{"relais.yaml": "nom: Diag\npublic: client\nexecutable: run.sh\n", "run.sh": "#!/bin/sh\necho un\n"})
+	url := hubFaux(t, map[string][]byte{"diag/2.0.0": diag})
+	Brancher(&agentclient.Client{Jeton: "jeton-agent"}, b.m, func() string { return url })
+	hub := &messages{}
+	for i, c := range []struct{ recue, gardee string }{
+		{agentproto.OrigineClient, agentproto.OrigineClient}, {agentproto.OrigineHub, agentproto.OrigineHub},
+		{agentproto.OrigineWeb, agentproto.OrigineHub}, {"inventee", agentproto.OrigineHub},
+	} {
+		id := fmt.Sprintf("x-%d", 20+i)
+		b.m.lancerDuHub(agentproto.ExecutionLancer{ID: id, Script: publie(b.k, "diag", "2.0.0", diag, "client"), Params: map[string]string{},
+			Origine: c.recue}, hub.envoyer)
+		var trouvee bool
+		for _, e := range b.m.Historique() {
+			if e.ID == id {
+				trouvee = true
+				if e.Origine != c.gardee {
+					t.Errorf("%s : origine %q, %q attendue", c.recue, e.Origine, c.gardee)
+				}
+			}
+		}
+		if !trouvee {
+			t.Fatalf("%s : %s absente de l'historique (%v)", c.recue, id, hub.types())
+		}
+	}
+	if l := b.hub.de(agentproto.TExecutionLocale); len(l) != 0 {
+		t.Fatalf("%d execution.locale pour des exécutions du hub", len(l))
 	}
 }
 
