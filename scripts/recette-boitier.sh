@@ -106,6 +106,26 @@ else
 fi
 verifier "sudoers valides (visudo -c, /etc/sudoers.d compris)" visudo -c
 
+# --- Opérations préparées (jalon 6) -----------------------------------------
+if [[ -n $version ]] && dpkg --compare-versions "$version" ge 0.6.0; then
+	ok "relais-agent $version : opérations préparées (0.6.0 au moins)"
+else
+	ko "relais-agent version « ${version:-?} », 0.6.0 au moins attendue pour les opérations préparées"
+fi
+ops=$ETAT/operations.json
+if [[ -e $ops ]]; then
+	droits=$(stat -c '%U %a' "$ops" 2>/dev/null)
+	if [[ $droits == "relais 600" ]]; then ok "$ops relais 0600"; else ko "$ops : « $droits », relais 600 attendu"; fi
+	# Jamais de secret gardé : aucun champ secrets, aucune variable RELAIS_*.
+	if jq -e 'type == "array" and all(.[]; has("secrets") | not)' "$ops" >/dev/null 2>&1 && ! grep -q 'RELAIS_' "$ops"; then
+		ok "opérations gardées sans secret : $(jq -r '[.[] | "\(.id) \(.etat)"] | join(", ")' "$ops")"
+	else
+		ko "$ops illisible ou porteur d'un secret"
+	fi
+else
+	saute "opérations gardées : aucune opération reçue du hub"
+fi
+
 # --- Pare-feu ---------------------------------------------------------------
 if regles=$(nft list table inet relais 2>/dev/null); then
 	ok "table inet relais chargée"

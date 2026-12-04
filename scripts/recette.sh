@@ -136,6 +136,15 @@ ok "pages des scripts et de l'agent servies"
 attendre_code "GET /agent/v1/scripts sans jeton" "$(requete GET /agent/v1/scripts/x/y)" 401
 ok "/agent/v1/scripts refuse sans jeton"
 
+# Jalon 6 : équipements, configurations, opérations préparées (renvoi vers
+# la connexion sans session).
+for p in /equipment /configs /operations /operations/new; do
+	r="$(requete GET "$p")"
+	attendre_code "GET $p sans session" "$r" 303
+	[[ "$(entete_de "$r" Location)" == /login ]] || ko "GET $p sans session : renvoi vers « $(entete_de "$r" Location) »"
+done
+ok "pages des équipements, configurations et opérations servies"
+
 # Rebond SSH : bannière et clé d'hôte, sans tentative d'authentification.
 ssh_cible="${RELAIS_RECETTE_SSH:-${RELAIS_SSH_HOST:-}}"
 if [[ -z "$ssh_cible" ]]; then

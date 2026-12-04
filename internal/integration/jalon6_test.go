@@ -49,6 +49,13 @@ func TestBoutEnBoutEquipements(t *testing.T) {
 	admin := installer(t, h)
 	site := creerSite(t, admin, "Clinique Nord")
 	lea := creerTechnicien(t, h, admin, "Lea", site)
+	// Ce que vérifie scripts/recette.sh, sans session.
+	anonyme := nouveauNavigateur(t, h.URL)
+	for _, p := range []string{"/equipment", "/configs", "/operations", "/operations/new"} {
+		if r := exiger(t, p+" sans session", anonyme.get(p), http.StatusSeeOther); r.Location != "/login" {
+			t.Errorf("%s sans session renvoie vers %q", p, r.Location)
+		}
+	}
 	exiger(t, "clé créée", admin.post("/settings/signing/create", url.Values{"elevation": {admin.elever()}}), http.StatusSeeOther)
 
 	b := lancerBoitierJ5(t, h, codeAppairage(t, admin, "Relais-J6", site),
