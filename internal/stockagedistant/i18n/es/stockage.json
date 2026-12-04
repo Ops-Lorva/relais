@@ -19,6 +19,7 @@
   "storage.error.none": "Ningún archivo elegido",
   "storage.error.not_inactive": "Solo se pueden eliminar los archivos inactivos de la última lectura",
   "storage.error.unreachable": "Dispositivo de red no accesible desde un equipo",
+  "storage.error.no_console": "El almacenamiento solo se lee por un puerto de consola del equipo",
   "storage.error.busy": "Operación en curso en el equipo",
   "storage.error.no_script": "Ningún script de inventario del almacenamiento publicado en este equipo",
   "storage.error.offline": "Equipo desconectado",

@@ -116,6 +116,8 @@ func echec(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, err er
 		cle = "storage.error.not_inactive"
 	case errors.Is(err, ErrIndisponible):
 		cle = "storage.error.unreachable"
+	case errors.Is(err, ErrSansConsole):
+		cle = "storage.error.no_console"
 	case errors.Is(err, ErrOccupe):
 		cle = "storage.error.busy"
 	case errors.Is(err, executions.ErrAucunScript):

@@ -19,6 +19,7 @@
   "storage.error.none": "Aucun fichier choisi",
   "storage.error.not_inactive": "Seuls les fichiers inactifs de la dernière lecture peuvent être supprimés",
   "storage.error.unreachable": "Équipement non joignable par un boîtier",
+  "storage.error.no_console": "Stockage lu seulement par un port console du boîtier",
   "storage.error.busy": "Opération en cours sur le boîtier",
   "storage.error.no_script": "Aucun script d'inventaire du stockage publié vers ce boîtier",
   "storage.error.offline": "Boîtier hors ligne",

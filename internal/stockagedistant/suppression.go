@@ -23,7 +23,8 @@ const paramSupprimer = "supprimer"
 
 // lireEquipement lit l'équipement et la connexion par laquelle le joindre
 // : son port console (connexion console la plus récente, à défaut le port
-// de l'équipement), sinon son adresse de gestion en SSH.
+// de l'équipement) ; sans console, aucune (adresseSeule si l'équipement
+// n'a que son adresse de gestion).
 func lireEquipement(ctx context.Context, d *app.Deps, id int64) (equipement, error) {
 	e := equipement{ID: id}
 	var site sql.NullInt64
@@ -54,7 +55,7 @@ func lireEquipement(ctx context.Context, d *app.Deps, id int64) (equipement, err
 	case port != "":
 		e.connexion = "console:" + port
 	case adresse != "":
-		e.connexion = "ssh:" + adresse
+		e.adresseSeule = true
 	}
 	return e, nil
 }
@@ -63,9 +64,17 @@ func lireEquipement(ctx context.Context, d *app.Deps, id int64) (equipement, err
 // inventaire-stockage pour sa famille (décision 4) : sans utilisateur (u
 // nil, relecture automatique) ou à la demande de u, à qui l'exécution est
 // attribuée. Jamais pour un candidat, ni pendant une opération préparée en
-// cours sur le boîtier (décision 5).
+// cours sur le boîtier (décision 5). Seulement par la console : par
+// l'adresse de gestion, il faudrait un identifiant du coffre, qu'aucun de
+// ces chemins ne porte (ErrSansConsole).
 func lancer(ctx context.Context, d *app.Deps, u *app.Utilisateur, e equipement, params map[string]string) (string, error) {
-	if e.candidat || e.famille == "" || e.boitierID == 0 || e.connexion == "" {
+	if e.candidat || e.famille == "" || e.boitierID == 0 {
+		return "", ErrIndisponible
+	}
+	if e.adresseSeule {
+		return "", ErrSansConsole
+	}
+	if e.connexion == "" {
 		return "", ErrIndisponible
 	}
 	if occupe, err := OperationLancee(ctx, d, e.boitierID, time.Now()); err != nil {

@@ -466,6 +466,31 @@ func TestRelireALaDemande(t *testing.T) {
 	b.attribuee(l[0].ID, lea)
 }
 
+// TestSansConsoleRefuse : un équipement joint seulement par son adresse
+// de gestion n'est ni relu ni nettoyé (SSH sans identifiant du coffre) :
+// refus clair, rien n'est lancé.
+func TestSansConsoleRefuse(t *testing.T) {
+	b := nouveauBanc(t)
+	ctx := context.Background()
+	if _, err := b.d.DB.Exec(`INSERT INTO equipements (id, serie, nom, famille, adresse_gestion, boitier_id, site_id) VALUES
+		(10, 'FOC10', 'sw-etage', 'cisco-ios', '192.0.2.10', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stockagedistant.Relire(ctx, b.d, 10); !errors.Is(err, stockagedistant.ErrSansConsole) {
+		t.Fatalf("Relire : %v", err)
+	}
+	if _, err := stockagedistant.RelirePour(ctx, b.d, lea, 10); !errors.Is(err, stockagedistant.ErrSansConsole) {
+		t.Fatalf("RelirePour : %v", err)
+	}
+	w := b.poster("/equipment/10/storage/read", nil, lea)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "port console") {
+		t.Fatalf("page : %d", w.Code)
+	}
+	if len(b.lancements()) != 0 {
+		t.Fatal("lancé sans console")
+	}
+}
+
 // TestRelire : la relecture lance le script publié du rôle pour la
 // famille de l'équipement, sans paramètre ; jamais pour un candidat, ni
 // pendant une opération préparée en cours sur le boîtier.

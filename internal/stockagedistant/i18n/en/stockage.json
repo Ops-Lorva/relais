@@ -19,6 +19,7 @@
   "storage.error.none": "No file selected",
   "storage.error.not_inactive": "Only inactive files from the latest reading can be deleted",
   "storage.error.unreachable": "Equipment not reachable from a device",
+  "storage.error.no_console": "Storage is read only through a device console port",
   "storage.error.busy": "Operation in progress on the device",
   "storage.error.no_script": "No storage inventory script published to this device",
   "storage.error.offline": "Device offline",

@@ -53,6 +53,9 @@ var (
 	// ErrIndisponible : l'équipement n'est pas joignable par un boîtier
 	// (candidat, famille inconnue, aucune connexion).
 	ErrIndisponible = errors.New("stockagedistant: équipement non joignable")
+	// ErrSansConsole : l'équipement n'est branché à aucun port console ;
+	// par son adresse de gestion, SSH exigerait un identifiant du coffre.
+	ErrSansConsole = errors.New("stockagedistant: équipement sans console")
 	// ErrOccupe : une opération préparée tourne sur le boîtier.
 	ErrOccupe = errors.New("stockagedistant: opération en cours sur le boîtier")
 	// ErrInterdit : l'utilisateur voit l'équipement mais n'est ni admin ni
@@ -115,6 +118,9 @@ type equipement struct {
 	famille   string
 	candidat  bool
 	connexion string
+	// adresseSeule : sans console, joignable seulement par son adresse de
+	// gestion (SSH, qui exigerait un identifiant).
+	adresseSeule bool
 }
 
 // visible rend l'équipement s'il est visible par u (site de l'équipement,
