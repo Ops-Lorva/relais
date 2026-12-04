@@ -1,0 +1,22 @@
+{{define "etat"}}{{if eq .Etat "ok"}}<span class="badge">{{t "executions.state.ok"}}</span>{{else if or (eq .Etat "encours") (eq .Etat "preparation")}}<span class="badge sig">{{t (print "executions.state." .Etat)}}</span>{{else}}<span class="badge ko">{{t (print "executions.state." .Etat)}}</span>{{end}}{{end}}
+{{define "contenu"}}{{with .Donnees}}{{$f := .Filtres}}<h3>{{t "executions.history.title"}}</h3>
+<form class="row" method="get" action="/executions">
+<label>{{t "executions.col.device"}} <select name="device"><option value="">{{t "executions.filter.all"}}</option>{{range .Boitiers}}<option value="{{.ID}}"{{if eq .ID $f.Boitier}} selected{{end}}>{{.Nom}}</option>{{end}}</select></label>
+<label>{{t "executions.col.script"}} <select name="script"><option value="">{{t "executions.filter.all"}}</option>{{range .Scripts}}<option value="{{.ID}}"{{if eq .ID $f.Script}} selected{{end}}>{{.Nom}}</option>{{end}}</select></label>
+<label>{{t "executions.col.by"}} <select name="user"><option value="">{{t "executions.filter.all"}}</option>{{range .Utilisateurs}}<option value="{{.ID}}"{{if eq .ID $f.Utilisateur}} selected{{end}}>{{.Nom}}</option>{{end}}</select></label>
+<label>{{t "executions.col.state"}} <select name="state"><option value="">{{t "executions.filter.all"}}</option>{{range .Etats}}<option value="{{.}}"{{if eq . $f.Etat}} selected{{end}}>{{t (print "executions.state." .)}}</option>{{end}}</select></label>
+<button class="btn" type="submit">{{t "executions.filter.apply"}}</button>
+</form>
+{{- if .Lignes}}
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "executions.col.script"}}</th><th>{{t "executions.col.device"}}</th><th>{{t "executions.col.by"}}</th><th>{{t "executions.col.started"}}</th><th>{{t "executions.col.state"}}</th></tr></thead>
+<tbody>
+{{- range .Lignes}}
+<tr><td><a href="/executions/{{.ID}}">{{.Nom}}</a> <span style="color:var(--muted)">{{.Version}}</span>{{if .Local}} <span class="badge">{{t "executions.local"}}</span>{{end}}</td><td>{{.Boitier}}{{with .Site}} · {{.}}{{end}}</td><td>{{or .Par "—"}}{{if ne .Origine "hub"}} · {{t (print "executions.origin." .Origine)}}{{end}}</td><td class="num">{{date .Debut}}</td><td>{{template "etat" .}}</td></tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}
+<p style="color:var(--muted)">{{t "executions.history.none"}}</p>
+{{- end}}
+{{end}}{{end}}
+{{define "scripts"}}{{end}}

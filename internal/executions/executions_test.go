@@ -1,0 +1,997 @@
+package executions
+
+import (
+	"bufio"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/store"
+)
+
+// Utilisateurs du banc : Léa voit le site 1, Marc le site 2, Bruno est admin.
+var (
+	lea   = &app.Utilisateur{ID: 1, Nom: "Léa", Role: "technicien", Sites: []int64{1}}
+	marc  = &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Sites: []int64{2}}
+	bruno = &app.Utilisateur{ID: 3, Nom: "Bruno", Role: "admin"}
+)
+
+// Scripts du banc, tous signés.
+const (
+	scriptDiag      = 10 // besoin aucun, paramètres simples, depose
+	scriptSauvegard = 11 // besoin equipement, identifiant et mot de passe
+	scriptMaj       = 12 // fichier filtré ios
+	scriptPorts     = 13 // source: script
+)
+
+var manifestes = map[int64]string{
+	scriptDiag: `nom: Diagnostic
+description: Teste le réseau.
+version: "1.0.0"
+public: client
+besoin: [aucun]
+depose: true
+etapes: [Lien, Passerelle, DNS]
+parametres:
+  - id: cible
+    type: ip
+    libelle: Cible
+    requis: true
+  - id: mode
+    type: choix
+    options: [rapide, complet]
+    defaut: rapide
+  - id: detail
+    type: case
+    libelle: Détail
+  - id: profondeur
+    type: nombre
+    visible_si: detail
+    min: 1
+    max: 5
+executable: run.sh
+`,
+	scriptSauvegard: `nom: Sauvegarde
+version: "2.0.0"
+public: technicien
+besoin: [equipement]
+duree_max: 5m
+parametres:
+  - id: acces
+    type: identifiant
+    requis: true
+  - id: enable
+    type: mot_de_passe
+executable: run.sh
+`,
+	scriptMaj: `nom: Mise à jour
+version: "1.0.0"
+public: technicien
+besoin: [aucun]
+parametres:
+  - id: image
+    type: fichier
+    filtre: ios
+    requis: true
+executable: run.sh
+`,
+	scriptPorts: `nom: Ports
+version: "1.0.0"
+public: technicien
+besoin: [aucun]
+parametres:
+  - id: ports
+    type: choix
+    source: script
+    multiple: true
+    requis: true
+executable: run.sh
+`,
+}
+
+type banc struct {
+	t   *testing.T
+	d   *app.Deps
+	fa  *apptest.FauxAgents
+	mux *http.ServeMux
+
+	mu  sync.Mutex
+	evs []evenements.Evenement
+}
+
+func nouveauBanc(t *testing.T) *banc {
+	t.Helper()
+	d := apptest.Deps(t)
+	for _, q := range []string{
+		`INSERT INTO sites (id, nom) VALUES (1, 'Clinique Nord'), (2, 'Cabinet Est')`,
+		`INSERT INTO boitiers (id, nom, site_id, version_agent, jeton_hash) VALUES (1, 'Relais-01', 1, '0.5.0', '` + store.HashJeton("jeton-1") + `'),
+			(2, 'Relais-02', 2, '0.5.0', '` + store.HashJeton("jeton-2") + `'), (3, 'Relais-03', 1, '0.4.2', NULL)`,
+		`INSERT INTO utilisateurs (id, email, nom, role, mdp_hash, cree_le, tous_sites, langue) VALUES (1, 'lea@example.test', 'Léa', 'technicien', 'x', 0, 0, 'en'),
+			(2, 'marc@example.test', 'Marc', 'technicien', 'x', 0, 0, 'fr'), (3, 'bruno@example.test', 'Bruno', 'admin', 'x', 0, 1, 'fr')`,
+		`INSERT INTO utilisateur_sites (utilisateur_id, site_id) VALUES (1, 1), (2, 2)`,
+		`INSERT INTO ports_console (boitier_id, port_id, nom) VALUES (1, 'console1', 'sw-coeur'), (1, 'console2', '')`,
+		`INSERT INTO equipements (serie, nom, modele, adresse_gestion, boitier_id, site_id) VALUES ('FOC1', 'sw-coeur', 'C9200', '192.0.2.2', 1, 1),
+			('FOC2', 'sw-est', 'C9200', '198.51.100.2', 2, 2)`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, m := range manifestes {
+		var slug, version string
+		fmt.Sscanf(map[int64]string{scriptDiag: "diagnostic 1.0.0", scriptSauvegard: "sauvegarde 2.0.0", scriptMaj: "maj 1.0.0", scriptPorts: "ports 1.0.0"}[id], "%s %s", &slug, &version)
+		nom := strings.TrimPrefix(strings.SplitN(m, "\n", 2)[0], "nom: ")
+		public := "technicien"
+		if id == scriptDiag {
+			public = "client"
+		}
+		if _, err := d.DB.Exec(`INSERT INTO scripts (id, slug, nom, version, public, besoin, manifeste, etat) VALUES (?, ?, ?, ?, ?, '', ?, 'brouillon')`,
+			id, slug, nom, version, public, m); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.DB.Exec(`INSERT INTO signatures (type, objet_id, cle_id, charge_sha256, signature, hors_ligne, signe_le, sha256, taille)
+			VALUES ('script', ?, '0123456789abcdef', 'c', 'c2lnbmF0dXJl', 0, 1, ?, 100)`, id, strings.Repeat("a", 64)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := &banc{t: t, d: d, fa: d.Agents.(*apptest.FauxAgents), mux: http.NewServeMux()}
+	d.Evenements.Abonner(func(e evenements.Evenement) {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.evs = append(b.evs, e)
+	})
+	Register(b.mux, d)
+	b.fa.Connecter(1)
+	b.fa.Connecter(2)
+	b.fa.Connecter(3)
+	return b
+}
+
+// identifiant crée un identifiant scellé et rend son id.
+func (b *banc) identifiant(nom, portee string, site, boitier any, port any, user, mdp string) int64 {
+	b.t.Helper()
+	u, _ := b.d.Cles.Sceller([]byte(user))
+	m, _ := b.d.Cles.Sceller([]byte(mdp))
+	res, err := b.d.DB.Exec(`INSERT INTO identifiants (nom, utilisateur, mdp, portee, site_id, boitier_id, port_id, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+		nom, u, m, portee, site, boitier, port)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	return id
+}
+
+func (b *banc) hub(u *app.Utilisateur) http.Handler {
+	return b.hubSession(b.session(u.ID, "passkey"))
+}
+
+func (b *banc) hubSession(c *http.Cookie) http.Handler {
+	h := auth.Middleware(b.d, b.mux)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.AddCookie(c)
+		h.ServeHTTP(w, r)
+	})
+}
+
+func (b *banc) session(id int64, facteur string) *http.Cookie {
+	jeton := fmt.Sprintf("session-%d-%s-%d", id, facteur, time.Now().UnixNano())
+	if _, err := b.d.DB.Exec(`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat, facteur) VALUES (?, ?, ?, ?, 'ok', ?)`,
+		store.HashJeton(jeton), id, time.Now().Unix(), time.Now().Add(time.Hour).Unix(), facteur); err != nil {
+		b.t.Fatal(err)
+	}
+	return &http.Cookie{Name: "relais_session", Value: jeton}
+}
+
+func servir(h http.Handler, r *http.Request) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func obtenir(h http.Handler, chemin string) *httptest.ResponseRecorder {
+	return servir(h, httptest.NewRequest(http.MethodGet, chemin, nil))
+}
+
+func poster(h http.Handler, chemin string, v url.Values) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodPost, chemin, strings.NewReader(v.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return servir(h, r)
+}
+
+// lancer lance le script comme u et rend l'id de l'exécution.
+func (b *banc) lancer(u *app.Utilisateur, boitier, script int64, v url.Values) string {
+	b.t.Helper()
+	w := poster(b.hub(u), fmt.Sprintf("/devices/%d/scripts/%d", boitier, script), v)
+	if w.Code != http.StatusSeeOther {
+		b.t.Fatalf("lancer %d : %d %s", script, w.Code, w.Body.String())
+	}
+	id, ok := strings.CutPrefix(w.Header().Get("Location"), "/executions/")
+	if !ok || !agentproto.IDExecutionValide(id) {
+		b.t.Fatalf("redirection %q", w.Header().Get("Location"))
+	}
+	return id
+}
+
+// envois rend les messages de type t envoyés, décodés dans T.
+func envois[T any](b *banc, t string) []T {
+	b.t.Helper()
+	var l []T
+	for _, e := range b.fa.Envois() {
+		if e.Message.Type == t {
+			var v T
+			if err := e.Message.Lire(&v); err != nil {
+				b.t.Fatal(err)
+			}
+			l = append(l, v)
+		}
+	}
+	return l
+}
+
+func (b *banc) recevoir(boitier int64, t string, v any) {
+	b.t.Helper()
+	m, err := agentproto.Nouveau(t, v)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	b.fa.Recevoir(boitier, m)
+}
+
+func (b *banc) etat(id string) string {
+	b.t.Helper()
+	var e string
+	if err := b.d.DB.QueryRow(`SELECT etat FROM executions WHERE id = ?`, id).Scan(&e); err != nil {
+		b.t.Fatal(err)
+	}
+	return e
+}
+
+func (b *banc) journal(action string) []string {
+	b.t.Helper()
+	rows, err := b.d.DB.Query(`SELECT detail FROM journal WHERE action = ? ORDER BY id`, action)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	defer rows.Close()
+	var l []string
+	for rows.Next() {
+		var s string
+		rows.Scan(&s)
+		l = append(l, s)
+	}
+	return l
+}
+
+// evenements attend puis rend les événements de type t publiés.
+func (b *banc) evenements(t evenements.Type, n int) []evenements.Evenement {
+	b.t.Helper()
+	limite := time.Now().Add(3 * time.Second)
+	for {
+		b.mu.Lock()
+		var l []evenements.Evenement
+		for _, e := range b.evs {
+			if e.Type == t {
+				l = append(l, e)
+			}
+		}
+		b.mu.Unlock()
+		if len(l) >= n || time.Now().After(limite) {
+			return l
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+type evenementSSE struct{ Nom, Donnee string }
+
+func suivre(t *testing.T, srv *httptest.Server, c *http.Cookie, chemin string) <-chan evenementSSE {
+	t.Helper()
+	ctx, annuler := context.WithCancel(context.Background())
+	t.Cleanup(annuler)
+	r, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+chemin, nil)
+	r.AddCookie(c)
+	rep, err := srv.Client().Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.StatusCode != http.StatusOK || !strings.HasPrefix(rep.Header.Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("flux : %d %s", rep.StatusCode, rep.Header.Get("Content-Type"))
+	}
+	ev := make(chan evenementSSE, 64)
+	go func() {
+		defer rep.Body.Close()
+		defer close(ev)
+		s := bufio.NewScanner(rep.Body)
+		var e evenementSSE
+		for s.Scan() {
+			l := s.Text()
+			switch {
+			case l == "":
+				if e.Nom != "" {
+					ev <- e
+				}
+				e = evenementSSE{}
+			case strings.HasPrefix(l, "event: "):
+				e.Nom = l[len("event: "):]
+			case strings.HasPrefix(l, "data: "):
+				e.Donnee += l[len("data: "):]
+			}
+		}
+	}()
+	return ev
+}
+
+func attendre(t *testing.T, ev <-chan evenementSSE, nom string) evenementSSE {
+	t.Helper()
+	limite := time.After(5 * time.Second)
+	for {
+		select {
+		case e, ok := <-ev:
+			if !ok {
+				t.Fatalf("flux fermé avant %q", nom)
+			}
+			if e.Nom == nom {
+				return e
+			}
+		case <-limite:
+			t.Fatalf("pas d'événement %q", nom)
+		}
+	}
+}
+
+// TestFormulaireRendu : le formulaire suit le manifeste (types, défauts,
+// visible_si), la destination n'apparaît que pour depose, la connexion
+// propose ports, équipements du site et scan ; un identifiant de port est
+// proposé.
+func TestFormulaireRendu(t *testing.T) {
+	b := nouveauBanc(t)
+	w := obtenir(b.hub(lea), "/devices/1/scripts/10")
+	if w.Code != http.StatusOK {
+		t.Fatalf("formulaire : %d %s", w.Code, w.Body.String())
+	}
+	corps := w.Body.String()
+	for _, attendu := range []string{`name="cible"`, `<option value="rapide" selected>`, `type="checkbox" name="detail"`, `type="number" name="profondeur"`,
+		`data-visible-si="detail|==|"`, `name="_destination"`, `<option value="site" selected>`, `action="/devices/1/scripts/10"`, "Lien", "Passerelle"} {
+		if !strings.Contains(corps, attendu) {
+			t.Errorf("formulaire sans %q", attendu)
+		}
+	}
+	if strings.Contains(corps, `name="_connexion"`) || strings.Contains(corps, "data-elevation") {
+		t.Error("connexion ou élévation pour un script sans équipement")
+	}
+
+	cle := b.identifiant("console1-admin", "port", nil, 1, "console1", "admin", "s3cret")
+	b.identifiant("site-nord", "site", 1, nil, nil, "op", "x")
+	b.identifiant("site-est", "site", 2, nil, nil, "op", "x")
+	corps = obtenir(b.hub(lea), "/devices/1/scripts/11").Body.String()
+	for _, attendu := range []string{`name="_connexion"`, `value="console:console1"`, `value="ssh:192.0.2.2"`, `name="_connexion__libre"`,
+		fmt.Sprintf(`<option value="%d" selected>console1-admin</option>`, cle), "site-nord", `type="password" name="enable"`, "data-elevation"} {
+		if !strings.Contains(corps, attendu) {
+			t.Errorf("formulaire sans %q", attendu)
+		}
+	}
+	for _, refuse := range []string{"site-est", "198.51.100.2", `name="_destination"`} {
+		if strings.Contains(corps, refuse) {
+			t.Errorf("formulaire avec %q", refuse)
+		}
+	}
+	// Script inconnu ou non signé : 404.
+	if _, err := b.d.DB.Exec(`INSERT INTO scripts (id, slug, nom, version, public, manifeste, etat) VALUES (20, 'brouillon', 'Brouillon', '1', 'client', ?, 'brouillon')`,
+		manifestes[scriptDiag]); err != nil {
+		t.Fatal(err)
+	}
+	if w := obtenir(b.hub(lea), "/devices/1/scripts/20"); w.Code != http.StatusNotFound {
+		t.Fatalf("script non signé : %d", w.Code)
+	}
+	// Page des scripts du boîtier et choix du boîtier depuis un script.
+	corps = obtenir(b.hub(lea), "/devices/1/scripts").Body.String()
+	if !strings.Contains(corps, `href="/devices/1/scripts/11"`) || strings.Contains(corps, "Brouillon") {
+		t.Errorf("page des scripts : %s", corps)
+	}
+	corps = obtenir(b.hub(lea), "/scripts/10/runs/new").Body.String()
+	if !strings.Contains(corps, `href="/devices/1/scripts/10"`) || strings.Contains(corps, "Relais-02") {
+		t.Errorf("choix du boîtier : %s", corps)
+	}
+}
+
+// TestFormulaireInvalide : un formulaire invalide ne lance rien et se
+// réaffiche avec ses erreurs, sans mot de passe.
+func TestFormulaireInvalide(t *testing.T) {
+	b := nouveauBanc(t)
+	w := poster(b.hub(lea), "/devices/1/scripts/10", url.Values{"cible": {"pas-une-ip"}, "mode": {"rapide"}})
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), `value="pas-une-ip"`) {
+		t.Fatalf("invalide : %d", w.Code)
+	}
+	cle := b.identifiant("console1-admin", "port", nil, 1, "console1", "admin", "s3cret")
+	w = poster(b.hub(lea), "/devices/1/scripts/11", url.Values{"acces": {fmt.Sprint(cle)}, "enable": {"MotDePasseEnable"}, "_connexion": {"ftp:x"}})
+	if w.Code != http.StatusUnprocessableEntity || strings.Contains(w.Body.String(), "MotDePasseEnable") {
+		t.Fatalf("invalide : %d, mot de passe réaffiché %v", w.Code, strings.Contains(w.Body.String(), "MotDePasseEnable"))
+	}
+	if l := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer); len(l) != 0 {
+		t.Fatalf("lancé : %+v", l)
+	}
+	var n int
+	b.d.DB.QueryRow(`SELECT COUNT(*) FROM executions`).Scan(&n)
+	if n != 0 {
+		t.Fatalf("%d exécution(s) gardée(s)", n)
+	}
+}
+
+// TestLancement : execution.lancer porte le script signé, les paramètres
+// validés, la connexion et la destination ; la ligne executions
+// (local = 0, origine hub) existe avant, pour que le boîtier puisse
+// télécharger un script non publié chez lui (décision 6).
+func TestLancement(t *testing.T) {
+	b := nouveauBanc(t)
+	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}, "detail": {"on"}, "profondeur": {"3"}, "_destination": {"bibliotheque"}})
+	l := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)
+	if len(l) != 1 {
+		t.Fatalf("lancements %+v", l)
+	}
+	x := l[0]
+	if x.ID != id || x.Script.Slug != "diagnostic" || x.Script.Version != "1.0.0" || x.Script.Signature != "c2lnbmF0dXJl" || x.Local ||
+		x.Origine != agentproto.OrigineHub || x.UtilisateurID != lea.ID || x.Destination != "bibliotheque" || x.Connexion != "" ||
+		x.Params["cible"] != "192.0.2.1" || x.Params["mode"] != "rapide" || x.Params["detail"] != "true" || x.Params["profondeur"] != "3" || len(x.Secrets) != 0 {
+		t.Fatalf("lancement %+v", x)
+	}
+	var local int
+	var origine, etat string
+	var script int64
+	if err := b.d.DB.QueryRow(`SELECT local, origine, script_id, etat FROM executions WHERE id = ? AND boitier_id = 1`, id).Scan(&local, &origine, &script, &etat); err != nil {
+		t.Fatal(err)
+	}
+	if local != 0 || origine != "hub" || script != scriptDiag || etat != EtatEnCours {
+		t.Fatalf("ligne : %d %s %d %s", local, origine, script, etat)
+	}
+	if j := b.journal("executions.audit.started"); len(j) != 1 || !strings.Contains(j[0], id) || !strings.Contains(j[0], "diagnostic") {
+		t.Fatalf("journal %q", j)
+	}
+}
+
+// TestAgentSansScripts : un agent antérieur à 0.5.0 est refusé avec un
+// message clair, rien n'est envoyé.
+func TestAgentSansScripts(t *testing.T) {
+	b := nouveauBanc(t)
+	w := poster(b.hub(lea), "/devices/3/scripts/10", url.Values{"cible": {"192.0.2.1"}})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "trop ancien") && !strings.Contains(w.Body.String(), "too old") {
+		t.Fatalf("agent ancien : %d %s", w.Code, w.Body.String())
+	}
+	if len(b.fa.Envois()) != 0 {
+		t.Fatalf("envois %+v", b.fa.Envois())
+	}
+	b.fa.Deconnecter(1)
+	if w := poster(b.hub(lea), "/devices/1/scripts/10", url.Values{"cible": {"192.0.2.1"}}); w.Code != http.StatusConflict {
+		t.Fatalf("hors ligne : %d", w.Code)
+	}
+}
+
+// TestSecretsJamaisGardes : identifiant et mot de passe partent dans
+// Secrets seulement ; ni la base, ni le journal, ni la sortie gardée, ni
+// la page ne les contiennent.
+func TestSecretsJamaisGardes(t *testing.T) {
+	b := nouveauBanc(t)
+	cle := b.identifiant("console1-admin", "port", nil, 1, "console1", "admin-secret", "MdpCoffre42")
+	id := b.lancer(lea, 1, scriptSauvegard, url.Values{"acces": {fmt.Sprint(cle)}, "enable": {"EnableSecret99"}, "_connexion": {"console:console1"}})
+	l := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)
+	if len(l) != 1 {
+		t.Fatalf("lancements %+v", l)
+	}
+	s := l[0].Secrets
+	if s["RELAIS_ACCES_USER"] != "admin-secret" || s["RELAIS_ACCES_PASS"] != "MdpCoffre42" || s["RELAIS_PARAM_ENABLE"] != "EnableSecret99" || len(s) != 3 {
+		t.Fatalf("secrets %v", s)
+	}
+	if _, ok := l[0].Params["enable"]; ok || l[0].Connexion != "console:console1" {
+		t.Fatalf("paramètres %v connexion %q", l[0].Params, l[0].Connexion)
+	}
+	b.recevoir(1, agentproto.TExecutionSortie, agentproto.ExecutionSortie{ID: id, Lignes: []string{"login ●●●●", "ok"}})
+	b.recevoir(1, agentproto.TExecutionFin, agentproto.ExecutionFin{ID: id, Code: 0})
+
+	secrets := []string{"admin-secret", "MdpCoffre42", "EnableSecret99"}
+	for _, table := range []string{"executions", "journal"} {
+		rows, err := b.d.DB.Query(`SELECT * FROM ` + table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cols, _ := rows.Columns()
+		for rows.Next() {
+			v := make([]any, len(cols))
+			p := make([]any, len(cols))
+			for i := range v {
+				p[i] = &v[i]
+			}
+			rows.Scan(p...)
+			ligne := fmt.Sprint(v...)
+			for _, x := range secrets {
+				if strings.Contains(ligne, x) {
+					t.Errorf("%s contient %q : %s", table, x, ligne)
+				}
+			}
+		}
+		rows.Close()
+	}
+	filepath.WalkDir(b.d.Cfg.Donnees, func(p string, e os.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			c, _ := os.ReadFile(p)
+			for _, x := range append(secrets, "login") {
+				if strings.Contains(string(c), x) {
+					t.Errorf("%s contient %q en clair", p, x)
+				}
+			}
+		}
+		return nil
+	})
+	if j := b.journal("journal.credential_used"); len(j) != 1 || j[0] != "console1-admin" {
+		t.Fatalf("journal de l'identifiant %q", j)
+	}
+	corps := obtenir(b.hub(lea), "/executions/"+id).Body.String()
+	for _, x := range secrets {
+		if strings.Contains(corps, x) {
+			t.Errorf("page avec %q", x)
+		}
+	}
+	if !strings.Contains(corps, "login ●●●●") || !strings.Contains(corps, "console1-admin") {
+		t.Errorf("page sans la sortie gardée ou l'identifiant : %s", corps)
+	}
+}
+
+// TestIdentifiantHorsChoix : un identifiant d'un autre site, ou d'un autre
+// port, est refusé : Secrets ne le vérifie pas.
+func TestIdentifiantHorsChoix(t *testing.T) {
+	b := nouveauBanc(t)
+	autreSite := b.identifiant("est", "site", 2, nil, nil, "u", "p")
+	autrePort := b.identifiant("console2-admin", "port", nil, 1, "console2", "u", "p")
+	for _, cas := range []struct {
+		u   *app.Utilisateur
+		cle int64
+	}{{lea, autreSite}, {bruno, autreSite}, {lea, autrePort}} {
+		w := poster(b.hub(cas.u), "/devices/1/scripts/11", url.Values{"acces": {fmt.Sprint(cas.cle)}, "_connexion": {"console:console1"}})
+		if w.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s, identifiant %d : %d", cas.u.Nom, cas.cle, w.Code)
+		}
+	}
+	if len(envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)) != 0 || len(b.journal("journal.credential_used")) != 0 {
+		t.Fatal("identifiant hors choix utilisé")
+	}
+}
+
+// TestElevation : un script qui joint un équipement exige l'élévation.
+func TestElevation(t *testing.T) {
+	b := nouveauBanc(t)
+	cle := b.identifiant("g", "global", nil, nil, nil, "u", "p")
+	h := b.hubSession(b.session(lea.ID, "totp"))
+	w := poster(h, "/devices/1/scripts/11", url.Values{"acces": {fmt.Sprint(cle)}, "_connexion": {"console:console1"}})
+	if w.Code != http.StatusForbidden && w.Code != http.StatusOK {
+		t.Fatalf("sans élévation : %d", w.Code)
+	}
+	if len(envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)) != 0 {
+		t.Fatal("lancé sans élévation")
+	}
+	// Un script sans équipement ni identifiant n'en demande pas.
+	if w := poster(h, "/devices/1/scripts/10", url.Values{"cible": {"192.0.2.1"}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("diagnostic : %d", w.Code)
+	}
+}
+
+// TestFichierPrepareAvant : un paramètre fichier est vérifié
+// (FichierVisible), préparé sur le boîtier, et execution.lancer n'attend
+// que fichier.pret ; un fichier d'un dossier de site invisible est refusé.
+func TestFichierPrepareAvant(t *testing.T) {
+	b := nouveauBanc(t)
+	for _, q := range []string{
+		`INSERT INTO dossiers (id, parent_id, nom, cree_le) VALUES (1, NULL, 'Cisco', 0)`,
+		`INSERT INTO dossiers (id, parent_id, nom, site_id, cree_le) VALUES (2, NULL, '', 2, 0)`,
+		`INSERT INTO fichiers (id, dossier_id, nom, taille, sha512, md5, type, chemin) VALUES (5, 1, 'c9200.bin', 900, 'x', 'abc', 'ios', 'bibliotheque/5'),
+			(6, 2, 'est.bin', 10, 'x', 'def', 'ios', 'bibliotheque/6'), (7, 1, 'notes.txt', 10, 'x', 'ghi', 'doc', 'bibliotheque/7')`,
+	} {
+		if _, err := b.d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	corps := obtenir(b.hub(lea), "/devices/1/scripts/12").Body.String()
+	if !strings.Contains(corps, "c9200.bin") || strings.Contains(corps, "est.bin") || strings.Contains(corps, "notes.txt") {
+		t.Fatalf("fichiers proposés : %s", corps)
+	}
+	if w := poster(b.hub(lea), "/devices/1/scripts/12", url.Values{"image": {"6"}}); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("fichier invisible : %d", w.Code)
+	}
+	if n := len(envois[agentproto.FichierPreparer](b, agentproto.TFichierPreparer)); n != 0 {
+		t.Fatalf("%d préparation(s) d'un fichier refusé", n)
+	}
+	id := b.lancer(lea, 1, scriptMaj, url.Values{"image": {"5"}})
+	if p := envois[agentproto.FichierPreparer](b, agentproto.TFichierPreparer); len(p) != 1 || p[0].ID != 5 {
+		t.Fatalf("préparations %+v", p)
+	}
+	if l := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer); len(l) != 0 || b.etat(id) != EtatPreparation {
+		t.Fatalf("lancé avant fichier.pret : %+v, %s", l, b.etat(id))
+	}
+	b.recevoir(2, agentproto.TFichierPret, agentproto.FichierPret{ID: 5}) // autre boîtier : rien
+	if len(envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)) != 0 {
+		t.Fatal("lancé par le fichier d'un autre boîtier")
+	}
+	b.recevoir(1, agentproto.TFichierPret, agentproto.FichierPret{ID: 5, Nom: "c9200.bin"})
+	l := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)
+	if len(l) != 1 || l[0].Params["image"] != "c9200.bin" || l[0].Params["image_md5"] != "abc" || l[0].Params["image_taille"] != "900" || b.etat(id) != EtatEnCours {
+		t.Fatalf("lancement %+v, %s", l, b.etat(id))
+	}
+
+	// Un fichier en erreur clôt l'exécution.
+	id = b.lancer(lea, 1, scriptMaj, url.Values{"image": {"5"}})
+	b.recevoir(1, agentproto.TFichierErreur, agentproto.FichierErreur{ID: 5, Raison: "place insuffisante"})
+	if b.etat(id) != EtatEchec {
+		t.Fatalf("état %s", b.etat(id))
+	}
+}
+
+// TestSuiviDirect : étapes, lignes et fin relayées en SSE ; la sortie est
+// gardée chiffrée et relue sur la page.
+func TestSuiviDirect(t *testing.T) {
+	b := nouveauBanc(t)
+	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
+	c := b.session(lea.ID, "passkey")
+	srv := httptest.NewServer(b.hubSession(c))
+	defer srv.Close()
+	ev := suivre(t, srv, c, "/executions/"+id+"/events")
+	b.recevoir(1, agentproto.TExecutionEtat, agentproto.ExecutionEtat{ID: id, Etape: 1, Statut: agentproto.StatutOK, Message: "eth0 up"})
+	b.recevoir(2, agentproto.TExecutionSortie, agentproto.ExecutionSortie{ID: id, Lignes: []string{"intrus"}})
+	b.recevoir(1, agentproto.TExecutionSortie, agentproto.ExecutionSortie{ID: id, Lignes: []string{"ping 192.0.2.1", "64 octets\r\nde 192.0.2.1"}})
+	e := attendre(t, ev, "etape")
+	var et struct {
+		Etape           int
+		Statut, Message string
+	}
+	json.Unmarshal([]byte(e.Donnee), &et)
+	if et.Etape != 1 || et.Statut != "ok" || et.Message != "eth0 up" {
+		t.Fatalf("étape %+v", e)
+	}
+	var lignes []string
+	for len(lignes) < 3 {
+		lignes = append(lignes, attendre(t, ev, "ligne").Donnee)
+	}
+	if lignes[0] != "ping 192.0.2.1" || lignes[2] != "de 192.0.2.1" {
+		t.Fatalf("lignes %q", lignes)
+	}
+	// Ligne chiffrée tant que l'exécution court : pas encore sur disque.
+	b.recevoir(1, agentproto.TExecutionEtat, agentproto.ExecutionEtat{ID: id, Etape: 2, Statut: agentproto.StatutKO, Message: "pas de passerelle"})
+	b.recevoir(1, agentproto.TExecutionFin, agentproto.ExecutionFin{ID: id, Code: 2, DerniereErreur: "passerelle muette", Debut: 100, Fin: 160})
+	attendre(t, ev, "fin")
+	var etat, erreur, sortie, etapes string
+	var code int
+	if err := b.d.DB.QueryRow(`SELECT etat, code, derniere_erreur, sortie, etapes FROM executions WHERE id = ?`, id).Scan(&etat, &code, &erreur, &sortie, &etapes); err != nil {
+		t.Fatal(err)
+	}
+	if etat != EtatEchec || code != 2 || erreur != "passerelle muette" || !strings.Contains(etapes, "pas de passerelle") {
+		t.Fatalf("fin : %s %d %q %s", etat, code, erreur, etapes)
+	}
+	brut, err := os.ReadFile(filepath.Join(b.d.Cfg.Donnees, sortie))
+	if err != nil || strings.Contains(string(brut), "ping") {
+		t.Fatalf("sortie en clair ou absente : %v", err)
+	}
+	corps := obtenir(b.hub(lea), "/executions/"+id).Body.String()
+	for _, attendu := range []string{"ping 192.0.2.1", "de 192.0.2.1", "passerelle muette", `class="dot ok"`, `class="dot ko"`, "Passerelle", "DNS"} {
+		if !strings.Contains(corps, attendu) {
+			t.Errorf("page sans %q", attendu)
+		}
+	}
+	if strings.Contains(corps, "intrus") {
+		t.Error("ligne d'un autre boîtier gardée")
+	}
+	// Une exécution finie rend « fin » tout de suite.
+	attendre(t, suivre(t, srv, c, "/executions/"+id+"/events"), "fin")
+}
+
+// TestAnnuler : « Annuler » envoie execution.annuler ; la fin -1 donne
+// l'état annulée, sans événement d'échec.
+func TestAnnuler(t *testing.T) {
+	b := nouveauBanc(t)
+	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
+	if w := poster(b.hub(marc), "/executions/"+id+"/cancel", nil); w.Code != http.StatusNotFound {
+		t.Fatalf("annulation par Marc : %d", w.Code)
+	}
+	if w := poster(b.hub(lea), "/executions/"+id+"/cancel", nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("annulation : %d", w.Code)
+	}
+	if a := envois[agentproto.ExecutionAnnuler](b, agentproto.TExecutionAnnuler); len(a) != 1 || a[0].ID != id {
+		t.Fatalf("annulations %+v", a)
+	}
+	b.recevoir(1, agentproto.TExecutionFin, agentproto.ExecutionFin{ID: id, Code: agentproto.CodeAnnulee})
+	if b.etat(id) != EtatAnnulee {
+		t.Fatalf("état %s", b.etat(id))
+	}
+	if w := poster(b.hub(lea), "/executions/"+id+"/cancel", nil); w.Code != http.StatusConflict {
+		t.Fatalf("annulation d'une exécution finie : %d", w.Code)
+	}
+	if len(b.journal("executions.audit.cancelled")) != 1 {
+		t.Fatal("annulation non journalisée")
+	}
+	if e := b.evenements(evenements.ExecutionEchec, 1); len(e) != 0 {
+		t.Fatalf("échec signalé : %+v", e)
+	}
+}
+
+// TestHistoriqueFiltres : /executions liste les exécutions visibles,
+// filtrées par boîtier, script, utilisateur et état ; les exécutions
+// locales remontées y figurent.
+func TestHistoriqueFiltres(t *testing.T) {
+	b := nouveauBanc(t)
+	a := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
+	b.recevoir(1, agentproto.TExecutionFin, agentproto.ExecutionFin{ID: a, Code: 0})
+	c := b.lancer(bruno, 1, scriptPorts, url.Values{"ports": {"Gi1/0/1"}})
+	d := b.lancer(marc, 2, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
+	b.recevoir(1, agentproto.TExecutionLocale, agentproto.ExecutionLocale{ID: "l-0123456789ab", Slug: "diagnostic", Version: "1.0.0", Technicien: "julien",
+		Origine: agentproto.OrigineWeb, Params: map[string]string{"cible": "192.0.2.9"}, Lignes: []string{"hors ligne"}, Debut: 50, Fin: 60, Code: 0})
+
+	ids := func(chemin string, u *app.Utilisateur) []string {
+		corps := obtenir(b.hub(u), chemin).Body.String()
+		var l []string
+		for _, id := range []string{a, c, d, "l-0123456789ab"} {
+			if strings.Contains(corps, `href="/executions/`+id+`"`) {
+				l = append(l, id)
+			}
+		}
+		return l
+	}
+	for _, cas := range []struct {
+		u       *app.Utilisateur
+		chemin  string
+		attendu []string
+	}{
+		{lea, "/executions", []string{a, c, "l-0123456789ab"}},
+		{marc, "/executions", []string{d}},
+		{bruno, "/executions", []string{a, c, d, "l-0123456789ab"}},
+		{bruno, "/executions?device=2", []string{d}},
+		{bruno, "/executions?script=13", []string{c}},
+		{bruno, "/executions?user=1", []string{a}},
+		{bruno, "/executions?state=ok", []string{a, "l-0123456789ab"}},
+		{bruno, "/executions?state=encours&device=1", []string{c}},
+	} {
+		if got := ids(cas.chemin, cas.u); strings.Join(got, ",") != strings.Join(cas.attendu, ",") {
+			t.Errorf("%s %s : %v, attendu %v", cas.u.Nom, cas.chemin, got, cas.attendu)
+		}
+	}
+	corps := obtenir(b.hub(lea), "/executions/l-0123456789ab").Body.String()
+	if !strings.Contains(corps, "julien") || !strings.Contains(corps, "hors ligne") {
+		t.Errorf("exécution locale : %s", corps)
+	}
+	// Remontée répétée : une seule ligne.
+	b.recevoir(1, agentproto.TExecutionLocale, agentproto.ExecutionLocale{ID: "l-0123456789ab", Slug: "diagnostic", Origine: agentproto.OrigineWeb})
+	var n int
+	b.d.DB.QueryRow(`SELECT COUNT(*) FROM executions WHERE id = 'l-0123456789ab'`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("%d lignes", n)
+	}
+}
+
+// TestListerSource : la page du formulaire envoie lister, attend la liste
+// et la rend ; sans réponse, « Relire » est proposé.
+func TestListerSource(t *testing.T) {
+	b := nouveauBanc(t)
+	delaiListe = 200 * time.Millisecond
+	t.Cleanup(func() { delaiListe = 10 * time.Second })
+	go func() {
+		for i := 0; i < 200; i++ {
+			if l := envois[agentproto.Lister](b, agentproto.TListerValeurs); len(l) == 1 {
+				b.recevoir(1, agentproto.TListe, agentproto.Liste{ID: l[0].ID, Valeurs: []json.RawMessage{
+					json.RawMessage(`"Gi1/0/1"`), json.RawMessage(`{"valeur":"Gi1/0/2","libelle":"Gi1/0/2 · imprimante","groupe":"PoE"}`)}})
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}()
+	delaiListe = 5 * time.Second
+	corps := obtenir(b.hub(lea), "/devices/1/scripts/13").Body.String()
+	l := envois[agentproto.Lister](b, agentproto.TListerValeurs)
+	if len(l) != 1 || l[0].Script != "ports" || l[0].Version != "1.0.0" || l[0].Champ != "ports" {
+		t.Fatalf("lister %+v", l)
+	}
+	for _, attendu := range []string{`<option value="Gi1/0/1">Gi1/0/1</option>`, `<optgroup label="PoE"><option value="Gi1/0/2">Gi1/0/2 · imprimante</option>`, "multiple"} {
+		if !strings.Contains(corps, attendu) {
+			t.Errorf("formulaire sans %q", attendu)
+		}
+	}
+	// Liste gardée : pas de nouvelle lecture, et lancement accepté.
+	obtenir(b.hub(lea), "/devices/1/scripts/13")
+	if n := len(envois[agentproto.Lister](b, agentproto.TListerValeurs)); n != 1 {
+		t.Fatalf("%d lectures", n)
+	}
+	id := b.lancer(lea, 1, scriptPorts, url.Values{"ports": {"Gi1/0/1", "Gi1/0/2"}})
+	if x := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer); len(x) != 1 || x[0].ID != id || x[0].Params["ports"] != "Gi1/0/1 Gi1/0/2" {
+		t.Fatalf("lancement %+v", x)
+	}
+	// Relire : nouvelle lecture, sans réponse → message et « Relire ».
+	delaiListe = 50 * time.Millisecond
+	corps = obtenir(b.hub(lea), "/devices/1/scripts/13?reload=1").Body.String()
+	if n := len(envois[agentproto.Lister](b, agentproto.TListerValeurs)); n != 2 {
+		t.Fatalf("%d lectures", n)
+	}
+	if !strings.Contains(corps, "?reload=1") || !strings.Contains(corps, "10 s") {
+		t.Errorf("pas de « Relire » : %s", corps)
+	}
+}
+
+// TestAutreSite : un technicien ne voit, ne lance, ne suit ni n'annule
+// rien sur le boîtier d'un autre site.
+func TestAutreSite(t *testing.T) {
+	b := nouveauBanc(t)
+	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
+	h := b.hub(marc)
+	for _, chemin := range []string{"/devices/1/scripts", "/devices/1/scripts/10", "/executions/" + id, "/executions/" + id + "/events"} {
+		if w := obtenir(h, chemin); w.Code != http.StatusNotFound {
+			t.Errorf("GET %s : %d", chemin, w.Code)
+		}
+	}
+	if w := poster(h, "/devices/1/scripts/10", url.Values{"cible": {"192.0.2.1"}}); w.Code != http.StatusNotFound {
+		t.Errorf("lancement : %d", w.Code)
+	}
+	if n := len(envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)); n != 1 {
+		t.Fatalf("%d lancements", n)
+	}
+	// Un message d'un autre boîtier pour cette exécution est ignoré.
+	b.recevoir(2, agentproto.TExecutionFin, agentproto.ExecutionFin{ID: id, Code: 0})
+	if b.etat(id) != EtatEnCours {
+		t.Fatalf("état %s", b.etat(id))
+	}
+}
+
+// TestEchecNotifie : un échec (hub ou exécution locale) publie
+// execution.echec avec l'exécution et le script.
+func TestEchecNotifie(t *testing.T) {
+	b := nouveauBanc(t)
+	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
+	b.recevoir(1, agentproto.TExecutionFin, agentproto.ExecutionFin{ID: id, Code: 1, DerniereErreur: "passerelle muette"})
+	b.recevoir(1, agentproto.TExecutionLocale, agentproto.ExecutionLocale{ID: "l-00000000000a", Slug: "diagnostic", Version: "1.0.0",
+		Origine: agentproto.OrigineSSH, Technicien: "julien", Code: agentproto.CodeDureeMax})
+	ok := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
+	b.recevoir(1, agentproto.TExecutionFin, agentproto.ExecutionFin{ID: ok, Code: 0})
+	e := b.evenements(evenements.ExecutionEchec, 2)
+	if len(e) != 2 {
+		t.Fatalf("événements %+v", e)
+	}
+	if e[0].Detail["execution"] != id || e[0].Detail["script"] != "diagnostic 1.0.0" || *e[0].BoitierID != 1 || e[0].Acteur != "Léa" ||
+		e[0].Detail["erreur"] != "passerelle muette" {
+		t.Fatalf("événement %+v", e[0])
+	}
+	if e[1].Detail["execution"] != "l-00000000000a" || e[1].Acteur != "julien" {
+		t.Fatalf("événement local %+v", e[1])
+	}
+}
+
+// TestCloreAuDemarrage : une exécution du hub laissée en cours par un hub
+// arrêté est interrompue au redémarrage.
+func TestCloreAuDemarrage(t *testing.T) {
+	b := nouveauBanc(t)
+	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
+	Register(http.NewServeMux(), b.d)
+	if b.etat(id) != EtatInterrompue {
+		t.Fatalf("état %s", b.etat(id))
+	}
+}
+
+// deposer envoie un dépôt comme le boîtier du jeton.
+func deposer(h http.Handler, jeton, exec, nom, destination string, corps []byte, sha string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodPost, "/agent/v1/depots", strings.NewReader(string(corps)))
+	r.RemoteAddr = "203.0.113.7:4000"
+	if jeton != "" {
+		r.Header.Set("Authorization", "Bearer "+jeton)
+	}
+	r.Header.Set(agentproto.EnteteExecution, exec)
+	r.Header.Set(agentproto.EnteteNom, url.PathEscape(nom))
+	r.Header.Set(agentproto.EnteteDestination, destination)
+	r.Header.Set(agentproto.EnteteSHA256, sha)
+	return servir(h, r)
+}
+
+func somme(b []byte) string {
+	return fmt.Sprintf("%x", sha256.Sum256(b))
+}
+
+// TestDepots : codes de HandlerDepots, fichier gardé chiffré, rangé dans
+// le dossier du site avec les droits du lanceur, dans sa langue.
+func TestDepots(t *testing.T) {
+	b := nouveauBanc(t)
+	h := HandlerDepots(b.d)
+	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}, "_destination": {"bibliotheque"}})
+	rapport := []byte("# Rapport\nsw-coeur 192.0.2.2\n")
+	for _, cas := range []struct {
+		nom                       string
+		jeton, exec, fichier, sha string
+		corps                     []byte
+		code                      int
+	}{
+		{"sans jeton", "", id, "r.md", somme(rapport), rapport, http.StatusUnauthorized},
+		{"id mal formé", "jeton-1", "../x", "r.md", somme(rapport), rapport, http.StatusBadRequest},
+		{"nom avec chemin", "jeton-1", id, "../r.md", somme(rapport), rapport, http.StatusBadRequest},
+		{"sans empreinte", "jeton-1", id, "r.md", "", rapport, http.StatusBadRequest},
+		{"empreinte fausse", "jeton-1", id, "r.md", somme([]byte("x")), rapport, http.StatusBadRequest},
+		{"autre boîtier", "jeton-2", id, "r.md", somme(rapport), rapport, http.StatusNotFound},
+		{"hub inconnue", "jeton-1", "h-0000000000000000", "r.md", somme(rapport), rapport, http.StatusNotFound},
+		{"gardé", "jeton-1", id, "rapport réseau.md", somme(rapport), rapport, http.StatusCreated},
+		{"répété", "jeton-1", id, "rapport réseau.md", somme(rapport), rapport, http.StatusCreated},
+		{"autre contenu", "jeton-1", id, "rapport réseau.md", somme([]byte("autre")), []byte("autre"), http.StatusConflict},
+	} {
+		if w := deposer(h, cas.jeton, cas.exec, cas.fichier, "", cas.corps, cas.sha); w.Code != cas.code {
+			t.Errorf("%s : %d %s, attendu %d", cas.nom, w.Code, w.Body.String(), cas.code)
+		}
+	}
+	tailleMaxDepot = 8
+	if w := deposer(h, "jeton-1", id, "gros.bin", "", rapport, somme(rapport)); w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("trop gros : %d", w.Code)
+	}
+	tailleMaxDepot = agentproto.TailleMaxDepot
+
+	var chemin string
+	var fichier *int64
+	if err := b.d.DB.QueryRow(`SELECT chemin, fichier_id FROM depots WHERE execution_id = ? AND nom = 'rapport réseau.md'`, id).Scan(&chemin, &fichier); err != nil {
+		t.Fatal(err)
+	}
+	brut, _ := os.ReadFile(filepath.Join(b.d.Cfg.Donnees, chemin))
+	if len(brut) == 0 || strings.Contains(string(brut), "Rapport") {
+		t.Fatal("dépôt absent ou en clair")
+	}
+	// Rangé dans « Results » (langue de Léa) : destination du lancement.
+	if fichier == nil {
+		t.Fatal("dépôt non rangé")
+	}
+	var dossier string
+	b.d.DB.QueryRow(`SELECT d.nom FROM fichiers f JOIN dossiers d ON d.id = f.dossier_id WHERE f.id = ?`, *fichier).Scan(&dossier)
+	if dossier != "Results" {
+		t.Fatalf("rangé dans %q", dossier)
+	}
+	// Téléchargeable depuis la page (élévation : session passkey).
+	corps := obtenir(b.hub(lea), "/executions/"+id).Body.String()
+	if !strings.Contains(corps, "rapport réseau.md") {
+		t.Fatal("dépôt absent de la page")
+	}
+	var depot int64
+	b.d.DB.QueryRow(`SELECT id FROM depots WHERE execution_id = ?`, id).Scan(&depot)
+	w := obtenir(b.hub(lea), fmt.Sprintf("/executions/%s/files/%d", id, depot))
+	if w.Code != http.StatusOK || w.Body.String() != string(rapport) {
+		t.Fatalf("téléchargement : %d %q", w.Code, w.Body.String())
+	}
+	if w := obtenir(b.hub(marc), fmt.Sprintf("/executions/%s/files/%d", id, depot)); w.Code != http.StatusNotFound {
+		t.Fatalf("téléchargement par Marc : %d", w.Code)
+	}
+	if w := obtenir(b.hubSession(b.session(lea.ID, "totp")), fmt.Sprintf("/executions/%s/files/%d", id, depot)); w.Code == http.StatusOK {
+		t.Fatal("téléchargement sans élévation")
+	}
+
+	// Exécution locale encore inconnue : acceptée et gardée ; connue
+	// (execution.locale reçue), rangée dans le site seulement
+	// (dossier:<id> refusé, gardé quand même).
+	if w := deposer(h, "jeton-1", "l-00000000000f", "c.md", "site", rapport, somme(rapport)); w.Code != http.StatusCreated {
+		t.Fatalf("local inconnue : %d", w.Code)
+	}
+	b.recevoir(1, agentproto.TExecutionLocale, agentproto.ExecutionLocale{ID: "l-0123456789ab", Slug: "diagnostic", Version: "1.0.0",
+		UtilisateurID: lea.ID, Origine: agentproto.OrigineWeb, Destination: "site"})
+	if w := deposer(h, "jeton-1", "l-0123456789ab", "a.md", "site", rapport, somme(rapport)); w.Code != http.StatusCreated {
+		t.Fatalf("local : %d", w.Code)
+	}
+	if w := deposer(h, "jeton-1", "l-0123456789ab", "b.md", "dossier:1", rapport, somme(rapport)); w.Code != http.StatusCreated {
+		t.Fatalf("local dossier : %d", w.Code)
+	}
+	var site, refuse string
+	b.d.DB.QueryRow(`SELECT IFNULL(CAST(f.dossier_id AS TEXT), '') FROM depots p JOIN fichiers f ON f.id = p.fichier_id WHERE p.nom = 'a.md'`).Scan(&site)
+	b.d.DB.QueryRow(`SELECT IFNULL(erreur_rangement, '') FROM depots WHERE nom = 'b.md'`).Scan(&refuse)
+	var siteDossier int64
+	b.d.DB.QueryRow(`SELECT IFNULL(site_id, 0) FROM dossiers WHERE id = ?`, site).Scan(&siteDossier)
+	if siteDossier != 1 || refuse != rangementRefuse {
+		t.Fatalf("local : site %d, refus %q", siteDossier, refuse)
+	}
+	if j := b.journal("executions.audit.file_deposited"); len(j) != 4 {
+		t.Fatalf("journal %q", j)
+	}
+}

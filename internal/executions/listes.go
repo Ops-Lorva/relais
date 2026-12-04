@@ -1,0 +1,385 @@
+package executions
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"log"
+	"net/netip"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/bibliotheque"
+	"github.com/Ops-Lorva/relais/internal/formulaire"
+	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/identifiants"
+	"github.com/Ops-Lorva/relais/internal/manifeste"
+)
+
+// Listes « source: script » : lues sur le boîtier par lister (run.sh
+// --lister <champ>), 10 s au plus, gardées 15 min pour le lancement.
+
+// fraicheurListe : au-delà, une liste lue est relue.
+const fraicheurListe = 15 * time.Minute
+
+type cleListe struct {
+	boitierID     int64
+	script, champ string // « slug version », id du champ
+}
+
+// listeLue est une liste lue sur le boîtier, ou son erreur.
+type listeLue struct {
+	options []formulaire.Option
+	erreur  string
+	le      time.Time
+}
+
+// recevoirListe rend la réponse à un lister en attente.
+func (h *hub) recevoirListe(boitierID int64, m agentproto.Message) {
+	var l agentproto.Liste
+	if err := m.Lire(&l); err != nil {
+		return
+	}
+	h.mu.Lock()
+	ch := h.listes[listerID(boitierID, l.ID)]
+	h.mu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- l:
+		default:
+		}
+	}
+}
+
+func listerID(boitierID int64, id string) string {
+	return strings.Join([]string{id, "@", itoa(boitierID)}, "")
+}
+
+// lire rend les listes des champs source: script de m : celles lues il y a
+// moins de 15 min, sinon relues sur le boîtier (en parallèle, delaiListe
+// au plus) si relire. Erreurs par champ : message à montrer avec
+// « Relire ».
+func (h *hub) lireListes(ctx context.Context, boitierID int64, slug, version string, m manifeste.Manifeste, relire bool) (map[string][]formulaire.Option, map[string]string) {
+	listes, erreurs := map[string][]formulaire.Option{}, map[string]string{}
+	var mu sync.Mutex
+	var g sync.WaitGroup
+	for _, p := range m.Parametres {
+		if p.Source != "script" {
+			continue
+		}
+		cle := cleListe{boitierID, slug + " " + version, p.ID}
+		h.mu.Lock()
+		lue, ok := h.lues[cle]
+		h.mu.Unlock()
+		if ok && time.Since(lue.le) < fraicheurListe {
+			listes[p.ID], erreurs[p.ID] = lue.options, lue.erreur
+			continue
+		}
+		if !relire {
+			continue
+		}
+		g.Add(1)
+		go func(champ string) {
+			defer g.Done()
+			lue := h.lister(ctx, boitierID, slug, version, champ)
+			mu.Lock()
+			listes[champ], erreurs[champ] = lue.options, lue.erreur
+			mu.Unlock()
+			if lue.erreur == "" {
+				h.mu.Lock()
+				h.lues[cle] = lue
+				h.mu.Unlock()
+			}
+		}(p.ID)
+	}
+	g.Wait()
+	for k, v := range erreurs {
+		if v == "" {
+			delete(erreurs, k)
+		}
+	}
+	return listes, erreurs
+}
+
+// lister envoie lister au boîtier et attend sa liste.
+func (h *hub) lister(ctx context.Context, boitierID int64, slug, version, champ string) listeLue {
+	id := nouvelID()
+	ch := make(chan agentproto.Liste, 1)
+	cle := listerID(boitierID, id)
+	h.mu.Lock()
+	h.listes[cle] = ch
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		delete(h.listes, cle)
+		h.mu.Unlock()
+	}()
+	if err := h.envoyer(boitierID, agentproto.TListerValeurs, agentproto.Lister{ID: id, Script: slug, Version: version, Champ: champ}); err != nil {
+		return listeLue{erreur: i18n.TC(ctx, "executions.list.offline")}
+	}
+	attente := time.NewTimer(delaiListe)
+	defer attente.Stop()
+	select {
+	case l := <-ch:
+		if l.Erreur != "" {
+			return listeLue{erreur: l.Erreur}
+		}
+		return listeLue{options: optionsListe(l.Valeurs), le: time.Now()}
+	case <-attente.C:
+		return listeLue{erreur: i18n.TC(ctx, "executions.list.timeout")}
+	case <-ctx.Done():
+		return listeLue{erreur: i18n.TC(ctx, "executions.list.timeout")}
+	}
+}
+
+// optionsListe lit les valeurs de --lister : une chaîne, ou
+// {"valeur", "libelle", "groupe"}.
+func optionsListe(valeurs []json.RawMessage) []formulaire.Option {
+	var l []formulaire.Option
+	for _, v := range valeurs {
+		var s string
+		if json.Unmarshal(v, &s) == nil {
+			if s != "" {
+				l = append(l, formulaire.Option{Valeur: s, Libelle: s})
+			}
+			continue
+		}
+		var o struct{ Valeur, Libelle, Groupe string }
+		if json.Unmarshal(v, &o) != nil || o.Valeur == "" {
+			continue
+		}
+		if o.Libelle == "" {
+			o.Libelle = o.Valeur
+		}
+		l = append(l, formulaire.Option{Valeur: o.Valeur, Libelle: o.Libelle, Groupe: o.Groupe})
+	}
+	return l
+}
+
+// champs rend le formulaire de m sur le boîtier b pour u : contexte de
+// formulaire.Construire (ports, connexions, fichiers, identifiants,
+// destinations si m.Depose, listes déjà lues), puis les fichiers d'un
+// champ filtré (filtre: <type>) réduits à ce type.
+func (h *hub) champs(ctx context.Context, u *app.Utilisateur, b boitier, m manifeste.Manifeste, listes map[string][]formulaire.Option) ([]formulaire.Champ, error) {
+	c := formulaire.Contexte{Listes: listes, ModeTechnicien: true}
+	var err error
+	if c.Ports, err = ports(ctx, h.d, b.ID); err != nil {
+		return nil, err
+	}
+	if c.Connexions, err = h.connexions(ctx, u, b); err != nil {
+		return nil, err
+	}
+	fichiers, err := fichiersTypes(ctx, h.d, u)
+	if err != nil {
+		return nil, err
+	}
+	types := map[string]string{}
+	for _, f := range fichiers {
+		c.Fichiers = append(c.Fichiers, f.Option)
+		types[f.Valeur] = f.typ
+	}
+	c.Identifiants = identifiantsDe(ctx, h.d, u, b.ID, c.Ports)
+	if m.Depose {
+		c.Destinations, c.DestinationDefaut, err = bibliotheque.Destinations(ctx, h.d, u, b.ID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	champs := formulaire.Construire(m, c)
+	for i, ch := range champs {
+		if ch.Type != "fichier" || ch.Filtre == "" {
+			continue
+		}
+		var garde []formulaire.Option
+		for _, o := range ch.Options {
+			if strings.EqualFold(types[o.Valeur], ch.Filtre) {
+				garde = append(garde, o)
+			}
+		}
+		champs[i].Options = garde
+	}
+	return champs, nil
+}
+
+// ports rend les ports console du boîtier.
+func ports(ctx context.Context, d *app.Deps, boitierID int64) ([]formulaire.Option, error) {
+	rows, err := d.DB.QueryContext(ctx, `SELECT port_id, IFNULL(nom, '') FROM ports_console WHERE boitier_id = ? ORDER BY port_id`, boitierID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	groupe := i18n.TC(ctx, "executions.group.ports")
+	var l []formulaire.Option
+	for rows.Next() {
+		var id, nom string
+		if err := rows.Scan(&id, &nom); err != nil {
+			return nil, err
+		}
+		libelle := id
+		if nom != "" && nom != id {
+			libelle += " · " + nom
+		}
+		l = append(l, formulaire.Option{Valeur: id, Libelle: libelle, Groupe: groupe})
+	}
+	return l, rows.Err()
+}
+
+// adressesRecentes : connexions réseau saisies récemment proposées.
+const adressesRecentes = 5
+
+// connexions rend les équipements joignables par le réseau : équipements
+// du boîtier ou de son site (adresse de gestion), hôtes du dernier scan
+// avec SSH ou telnet ouvert, connexions récentes de u sur ce boîtier.
+func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]formulaire.Option, error) {
+	var l []formulaire.Option
+	ajouter := func(valeur, libelle, groupe string) {
+		if !slices.ContainsFunc(l, func(o formulaire.Option) bool { return o.Valeur == valeur }) {
+			l = append(l, formulaire.Option{Valeur: valeur, Libelle: libelle, Groupe: groupe})
+		}
+	}
+	rows, err := h.d.DB.QueryContext(ctx, `SELECT adresse_gestion, IFNULL(nom, ''), IFNULL(modele, '') FROM equipements
+		WHERE adresse_gestion != '' AND (boitier_id = ? OR (site_id IS NOT NULL AND site_id = ?)) ORDER BY nom, id`, b.ID, b.siteID)
+	if err != nil {
+		return nil, err
+	}
+	groupe := i18n.TC(ctx, "executions.group.equipment")
+	for rows.Next() {
+		var adresse, nom, modele string
+		if err := rows.Scan(&adresse, &nom, &modele); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		a, err := netip.ParseAddr(adresse)
+		if err != nil {
+			continue
+		}
+		libelle := a.String()
+		for _, s := range []string{nom, modele} {
+			if s != "" {
+				libelle += " · " + s
+			}
+		}
+		ajouter("ssh:"+a.String(), libelle, groupe)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	groupe = i18n.TC(ctx, "executions.group.scan")
+	for _, x := range dernierScan(ctx, h.d, b.ID) {
+		a, err := netip.ParseAddr(x.IP)
+		if err != nil {
+			continue
+		}
+		libelle := a.String()
+		if x.Nom != "" {
+			libelle += " · " + x.Nom
+		}
+		if slices.Contains(x.Ports, 22) {
+			ajouter("ssh:"+a.String(), libelle+" · SSH", groupe)
+		}
+		if slices.Contains(x.Ports, 23) {
+			ajouter("telnet:"+a.String(), libelle+" · telnet", groupe)
+		}
+	}
+	rows, err = h.d.DB.QueryContext(ctx, `SELECT connexion FROM executions WHERE boitier_id = ? AND lance_par = ?
+		AND (connexion LIKE 'ssh:%' OR connexion LIKE 'telnet:%') ORDER BY debut DESC, rowid DESC LIMIT 50`, b.ID, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	groupe = i18n.TC(ctx, "executions.group.recent")
+	n := 0
+	for rows.Next() && n < adressesRecentes {
+		var cx string
+		if err := rows.Scan(&cx); err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(l, func(o formulaire.Option) bool { return o.Valeur == cx }) {
+			ajouter(cx, cx, groupe)
+			n++
+		}
+	}
+	return l, rows.Err()
+}
+
+// dernierScan rend les hôtes du dernier scan réussi du boîtier (outils).
+func dernierScan(ctx context.Context, d *app.Deps, boitierID int64) []agentproto.HoteScan {
+	var scelle []byte
+	err := d.DB.QueryRowContext(ctx, `SELECT resultat FROM outils_executions WHERE boitier_id = ? AND type = 'scan'
+		AND resultat IS NOT NULL AND erreur IS NULL ORDER BY fini_le DESC, rowid DESC LIMIT 1`, boitierID).Scan(&scelle)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			log.Printf("executions: dernier scan du boîtier %d : %v", boitierID, err)
+		}
+		return nil
+	}
+	clair, err := d.Cles.Ouvrir(scelle)
+	if err != nil {
+		return nil
+	}
+	var r agentproto.ResultatOutil
+	if json.Unmarshal(clair, &r) != nil {
+		return nil
+	}
+	return r.Hotes
+}
+
+// fichiersProposes borne les fichiers proposés par un champ fichier.
+const fichiersProposes = 500
+
+// fichierOption est un fichier de la bibliothèque visible, avec son type.
+type fichierOption struct {
+	formulaire.Option
+	typ string
+}
+
+// fichiersTypes rend les fichiers de la bibliothèque et des dossiers de
+// site que u voit (Groupe : leur dossier), avec leur type.
+func fichiersTypes(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]fichierOption, error) {
+	filtre, args := auth.FiltreBoitiers(u, "d")
+	rows, err := d.DB.QueryContext(ctx, `SELECT f.id, IFNULL(f.nom, ''), IFNULL(f.type, ''),
+		COALESCE(NULLIF(d.nom, ''), (SELECT nom FROM sites WHERE id = d.site_id), '') FROM fichiers f JOIN dossiers d ON d.id = f.dossier_id
+		WHERE `+filtre+` ORDER BY d.nom, f.nom LIMIT `+itoa(fichiersProposes), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var l []fichierOption
+	for rows.Next() {
+		var id int64
+		var f fichierOption
+		if err := rows.Scan(&id, &f.Libelle, &f.typ, &f.Groupe); err != nil {
+			return nil, err
+		}
+		f.Valeur = itoa(id)
+		l = append(l, f)
+	}
+	return l, rows.Err()
+}
+
+// identifiantsDe rend les identifiants proposés : ceux du boîtier, puis
+// ceux de chaque port (le plus précis d'abord), sans doublon.
+func identifiantsDe(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, ports []formulaire.Option) []formulaire.Option {
+	var l []formulaire.Option
+	ajouter := func(opts []formulaire.Option) {
+		for _, o := range opts {
+			if !slices.ContainsFunc(l, func(x formulaire.Option) bool { return x.Valeur == o.Valeur }) {
+				l = append(l, o)
+			}
+		}
+	}
+	for _, p := range ports {
+		o, _ := identifiants.Choisir(ctx, d, u, boitierID, p.Valeur)
+		ajouter(o)
+	}
+	o, _ := identifiants.Choisir(ctx, d, u, boitierID, "")
+	ajouter(o)
+	return l
+}

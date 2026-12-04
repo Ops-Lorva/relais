@@ -3,31 +3,71 @@
 // historique et leur sortie chiffrée, et reçoit les fichiers qu'ils
 // déposent (relais_deposer), rangés selon la destination choisie.
 //
-// Bouchon de la tâche 0 du jalon 5 : le corps est la tâche 7. D'ici là,
-// aucune page n'est montée et aucun dépôt n'est accepté.
+// Droits : technicien du site du boîtier (ou admin), pour tout script
+// signé, public client ou technicien. Lancer un script qui joint un
+// équipement (besoin equipement ou console) ou qui prend un identifiant du
+// coffre exige l'élévation (auth.ExigerElevation), comme ouvrir une
+// console. Les secrets (identifiants, mots de passe) ne partent que dans
+// execution.lancer : jamais en base, au journal ni dans la sortie gardée.
 package executions
 
 import (
+	"context"
+	"embed"
+	"io/fs"
+	"log"
 	"net/http"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
-	"github.com/Ops-Lorva/relais/internal/tunnel"
+	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Register monte /devices/{id}/scripts, /scripts/{id}/run, /executions et
-// /executions/{id} ; écoute execution.*, liste et execution.locale.
-func Register(mux *http.ServeMux, d *app.Deps) {}
+//go:embed gabarits
+var gabaritsFS embed.FS
 
-// HandlerDepots sert POST /agent/v1/depots : le boîtier, authentifié par
-// son jeton, dépose un fichier produit par une exécution (en-têtes
-// agentproto.EnteteExecution, EnteteNom, EnteteDestination, EnteteSHA256 ;
-// agentproto.TailleMaxDepot au plus). Bouchon : 501 une fois le jeton
-// vérifié.
-func HandlerDepots(d *app.Deps) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, _, ok := tunnel.BoitierDuJeton(w, r, d); !ok {
-			return
-		}
-		http.Error(w, "dépôt non disponible", http.StatusNotImplemented)
-	})
+//go:embed i18n
+var catalogues embed.FS
+
+//go:embed static/execution.js
+var statiqueFS embed.FS
+
+func init() { i18n.Enregistrer(catalogues, "i18n") }
+
+var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
+
+// Register monte /devices/{id}/scripts, /scripts/{id}/runs/new,
+// /executions et /executions/{id} ; écoute execution.*, liste,
+// execution.locale, fichier.pret et fichier.erreur ; clôt les exécutions
+// qu'un hub arrêté a laissées en cours.
+func Register(mux *http.ServeMux, d *app.Deps) {
+	h := nouveauHub(d)
+	if err := h.clore(context.Background()); err != nil {
+		log.Printf("executions: exécutions interrompues : %v", err)
+	}
+	d.Agents.SurMessage(agentproto.TExecutionEtat, h.recevoirEtat)
+	d.Agents.SurMessage(agentproto.TExecutionSortie, h.recevoirSortie)
+	d.Agents.SurMessage(agentproto.TExecutionFin, h.recevoirFin)
+	d.Agents.SurMessage(agentproto.TExecutionLocale, h.recevoirLocale)
+	d.Agents.SurMessage(agentproto.TListe, h.recevoirListe)
+	d.Agents.SurMessage(agentproto.TFichierPret, h.recevoirFichierPret)
+	d.Agents.SurMessage(agentproto.TFichierErreur, h.recevoirFichierErreur)
+
+	sous, _ := fs.Sub(statiqueFS, "static")
+	mux.Handle("GET /executions/execution.js", http.StripPrefix("/executions/", http.FileServerFS(sous)))
+	mux.HandleFunc("GET /devices/{id}/scripts", h.pageScripts)
+	mux.HandleFunc("GET /devices/{id}/scripts/{script}", h.pageFormulaire)
+	mux.HandleFunc("POST /devices/{id}/scripts/{script}", h.lancer)
+	mux.HandleFunc("GET /scripts/{id}/runs/new", h.pageChoixBoitier)
+	mux.HandleFunc("GET /executions", h.pageHistorique)
+	mux.HandleFunc("GET /executions/{exec}", h.pageExecution)
+	mux.HandleFunc("GET /executions/{exec}/events", h.flux)
+	mux.HandleFunc("POST /executions/{exec}/cancel", h.annuler)
+	mux.HandleFunc("GET /executions/{exec}/files/{depot}", h.telechargerDepot)
+}
+
+func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {
+	log.Printf("executions: %s : %v", r.URL.Path, err)
+	ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(r.Context(), "ui.error.internal"))
 }

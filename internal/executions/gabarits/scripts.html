@@ -1,0 +1,30 @@
+{{define "etat"}}{{if eq .Etat "ok"}}<span class="badge">{{t "executions.state.ok"}}</span>{{else if or (eq .Etat "encours") (eq .Etat "preparation")}}<span class="badge sig">{{t (print "executions.state." .Etat)}}</span>{{else}}<span class="badge ko">{{t (print "executions.state." .Etat)}}</span>{{end}}{{end}}
+{{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{.Boitier.Titre}} · {{t "executions.scripts.title"}}</h3><div class="right"><a class="btn" href="/devices/{{.Boitier.ID}}">{{t "executions.device"}}</a></div></div>
+{{- if .Boitier.SansScripts}}
+<span class="badge ko" style="align-self:flex-start">{{t "executions.error.agent_outdated"}}</span>
+{{- else if not .Boitier.EnLigne}}
+<span class="badge ko" style="align-self:flex-start">{{t "executions.error.offline"}}</span>
+{{- end}}
+{{- if .Scripts}}
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "executions.col.script"}}</th><th>{{t "executions.col.version"}}</th><th>{{t "executions.col.audience"}}</th><th></th></tr></thead>
+<tbody>
+{{- range .Scripts}}
+<tr><td><b>{{.Nom}}</b>{{with .Description}}<br><span style="color:var(--muted);font-size:13px">{{.}}</span>{{end}}</td><td class="num">{{.Version}}</td><td>{{t (print "executions.audience." .Public)}}</td>
+<td class="num">{{if and $.Donnees.Boitier.EnLigne (not $.Donnees.Boitier.SansScripts)}}<a class="btn pri" href="/devices/{{$.Donnees.Boitier.ID}}/scripts/{{.ID}}">{{t "executions.run"}}</a>{{end}}</td></tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}
+<p style="color:var(--muted)">{{t "executions.scripts.none"}}</p>
+{{- end}}
+{{- if .Historique}}
+<div class="card"><div class="hrow"><h4>{{t "executions.history.recent"}}</h4><div class="right"><a class="btn" href="/executions?device={{.Boitier.ID}}">{{t "executions.history.all"}}</a></div></div><div class="tw"><table class="t">
+<thead><tr><th>{{t "executions.col.script"}}</th><th>{{t "executions.col.by"}}</th><th>{{t "executions.col.started"}}</th><th>{{t "executions.col.state"}}</th></tr></thead>
+<tbody>
+{{- range .Historique}}
+<tr><td><a href="/executions/{{.ID}}">{{.Nom}}</a>{{if .Local}} <span class="badge">{{t "executions.local"}}</span>{{end}}</td><td>{{or .Par "—"}}{{if ne .Origine "hub"}} · {{t (print "executions.origin." .Origine)}}{{end}}</td><td class="num">{{date .Debut}}</td><td>{{template "etat" .}}</td></tr>
+{{- end}}
+</tbody></table></div></div>
+{{- end}}
+{{end}}{{end}}
+{{define "scripts"}}{{end}}
