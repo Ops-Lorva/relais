@@ -57,6 +57,20 @@ func Brancher(c *agentclient.Client, m Moteur, url func() string) {
 			log.Printf("scripts : %s : %v", typ, err)
 		}
 	}
+	// Tunnel ouvert aux scripts sur ce noyau : journalisé, et redit au hub
+	// à chaque connexion. Rien n'est bloqué.
+	if raison := ConfinementReseau(); raison != "" {
+		log.Printf("scripts : attention, %s", raison)
+		avant := c.SurConnecte
+		c.SurConnecte = func(envoyer func(agentproto.Message) error) {
+			if avant != nil {
+				avant(envoyer)
+			}
+			if m, err := agentproto.Nouveau(agentproto.TErreur, agentproto.Erreur{Ref: RefErreurReseau, Message: raison}); err == nil {
+				envoyer(m)
+			}
+		}
+	}
 	c.Gestionnaires[agentproto.TScripts] = func(msg agentproto.Message) error {
 		var s agentproto.Scripts
 		if err := msg.Lire(&s); err != nil {
