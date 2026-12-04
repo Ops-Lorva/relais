@@ -33,5 +33,7 @@
   "ui.tabs.settings.network": "Red",
   "ui.tabs.settings.notifications": "Notificaciones",
   "ui.tabs.settings.sources": "Fuentes",
-  "ui.tabs.settings.storage": "Almacenamiento"
+  "ui.tabs.settings.storage": "Almacenamiento",
+  "ui.tabs.settings.signing": "Firma",
+  "ui.tabs.settings.credentials": "Credenciales"
 }

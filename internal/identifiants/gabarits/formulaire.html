@@ -1,4 +1,6 @@
-{{define "contenu"}}{{with .Donnees}}{{$f := .}}<h3>{{if .ID}}{{$.Titre}}{{else}}{{t "credentials.new.title"}}{{end}}</h3>
+{{define "contenu"}}{{with .Donnees}}{{$f := .}}<h3>{{t "settings.title"}}</h3>
+{{template "onglets-reglages" "credentials"}}
+<h4>{{if .ID}}{{$.Titre}}{{else}}{{t "credentials.new.title"}}{{end}}</h4>
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
 <form class="form" method="post" action="{{if .ID}}/credentials/{{.ID}}/edit{{else}}/credentials/new{{end}}" data-elevation autocomplete="off">
 <label class="plein">{{t "credentials.field.name"}}<input type="text" name="nom" value="{{.Nom}}" required autofocus></label>

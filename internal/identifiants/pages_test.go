@@ -200,3 +200,19 @@ func TestRetrait(t *testing.T) {
 		t.Errorf("modifier un retiré : code %d", w.Code)
 	}
 }
+
+// TestNavigationReglages : les pages /credentials sont un onglet des
+// réglages : l'entrée « Réglages » est allumée, pas « Scripts ».
+func TestNavigationReglages(t *testing.T) {
+	_, h, cookies := hub(t)
+	for _, chemin := range []string{"/credentials", "/credentials/new"} {
+		w := envoyer(h, "GET", chemin, nil, cookies[admin.ID])
+		corps := w.Body.String()
+		if w.Code != http.StatusOK || !strings.Contains(corps, `class="on" href="/settings"`) || strings.Contains(corps, `class="on" href="/scripts"`) {
+			t.Errorf("%s : %d, navigation %q", chemin, w.Code, corps[strings.Index(corps, "<nav"):min(len(corps), strings.Index(corps, "<nav")+900)])
+		}
+		if !strings.Contains(corps, `class="on" href="/credentials"`) {
+			t.Errorf("%s : onglet Identifiants non allumé", chemin)
+		}
+	}
+}

@@ -46,7 +46,7 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(r.Context(), "credentials.list.title"), Nav: "scripts",
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(r.Context(), "credentials.list.title"), Nav: "reglages",
 		Donnees: struct {
 			Liste  []Identifiant
 			Champs []string
@@ -101,7 +101,7 @@ func afficherFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, f f
 	if f.ID != 0 {
 		titre = f.Nom
 	}
-	p := ui.Page{Titre: titre, Nav: "scripts", Donnees: f}
+	p := ui.Page{Titre: titre, Nav: "reglages", Donnees: f}
 	if erreur != nil {
 		p.Code = http.StatusBadRequest
 		p.Message = i18n.TC(r.Context(), "credentials.error.name_required")
