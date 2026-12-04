@@ -358,8 +358,9 @@ func (h *hub) preparer(ctx context.Context, u *app.Utilisateur, b boitier, s scr
 	invalide := func(champ, cle string) *refus {
 		return &refus{code: http.StatusUnprocessableEntity, message: i18n.TC(ctx, "executions.error.form"), champs: map[string]string{champ: cle}}
 	}
-	declaree := p.lancer.Connexion == "" || port != ""
-	if !declaree {
+	// Sans connexion, le script choisit seul sa cible : pas déclarée.
+	declaree := port != ""
+	if !declaree && p.lancer.Connexion != "" {
 		_, l, err := h.connexions(ctx, u, b)
 		declaree = err == nil && slices.Contains(l, p.lancer.Connexion)
 	}

@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
+	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
 // TestCoffreVersAdresseLibre (red team J5, élevé) : un technicien ne
@@ -75,5 +77,36 @@ func TestPreparerRefuseLeCoffre(t *testing.T) {
 	ok[formulaire.ChampConnexion] = "ssh:192.0.2.2"
 	if _, rf := (&hub{d: b.d}).preparer(context.Background(), lea, bt, s, champs, ok, nil); rf != nil {
 		t.Fatalf("coffre refusé vers l'équipement déclaré : %+v", rf)
+	}
+}
+
+// TestCoffreSansConnexion (red team J5) : un script qui prend un
+// identifiant sans champ de connexion (besoin aucun ou reseau) choisit
+// lui-même où l'envoyer ; hors admin, le coffre est refusé, seule la
+// saisie à la main reste.
+func TestCoffreSansConnexion(t *testing.T) {
+	b := nouveauBanc(t)
+	g := b.identifiant("admin-global", "global", nil, nil, nil, "admin-global", "MotDePasseDuCoffre")
+	s, err := lireScript(context.Background(), b.d, scriptSauvegard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.m, err = manifeste.Lire([]byte("nom: x\ndescription: x\nversion: 1.0.0\npublic: technicien\nbesoin: [reseau]\nexecutable: run.sh\nparametres:\n  - id: acces\n    type: identifiant\n    requis: true\n")); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []*app.Utilisateur{lea, bruno} {
+		bt, err := (&hub{d: b.d}).lireBoitier(context.Background(), u, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Les champs ne portent pas la règle : preparer la revérifie.
+		champs := formulaire.Construire(s.m, formulaire.Contexte{Identifiants: []formulaire.Option{{Valeur: fmt.Sprint(g)}}, CoffrePartout: true})
+		p, rf := (&hub{d: b.d}).preparer(context.Background(), u, bt, s, champs, map[string]string{"acces": fmt.Sprint(g)}, nil)
+		if u == lea && rf == nil {
+			t.Fatalf("coffre accepté sans connexion : %+v", p.lancer.Secrets)
+		}
+		if u == bruno && rf != nil {
+			t.Fatalf("admin : coffre refusé sans connexion : %+v", rf)
+		}
 	}
 }

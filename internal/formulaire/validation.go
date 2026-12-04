@@ -64,8 +64,17 @@ func Valider(champs []Champ, valeurs map[string][]string) (map[string]string, ma
 
 // coffre : hors CoffrePartout (admin), un identifiant du coffre ne part
 // que vers une connexion déclarée sur le boîtier ; vers une adresse
-// saisie ou seulement proposée, il se saisit à la main (red team J5).
+// saisie ou seulement proposée, ou sans connexion (le script choisit seul
+// sa cible), il se saisit à la main (red team J5).
 func coffre(champs []Champ, ok, errs map[string]string) {
+	if !slices.ContainsFunc(champs, func(c Champ) bool { return c.Type == TypeConnexion }) {
+		for _, i := range champs {
+			if i.Type == "identifiant" && ok[i.ID] != "" && !i.CoffrePartout {
+				errs[i.ID] = ErreurCoffre
+			}
+		}
+		return
+	}
 	for _, c := range champs {
 		cx, choisie := ok[c.ID]
 		if c.Type != TypeConnexion || !choisie || c.CoffrePartout || slices.Contains(c.Declarees, cx) {

@@ -36,7 +36,8 @@ type Champ struct {
 	// seule voie vers une connexion non déclarée hors admin.
 	Manuel bool
 	// Declarees (connexion) : valeurs déclarées sur le boîtier, vers
-	// lesquelles un identifiant du coffre peut partir ; CoffrePartout :
+	// lesquelles un identifiant du coffre peut partir ; CoffrePartout
+	// (connexion, ou identifiant d'un script sans connexion) :
 	// vers toute connexion (admin).
 	Declarees     []string
 	CoffrePartout bool

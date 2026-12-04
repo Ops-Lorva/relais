@@ -65,3 +65,27 @@ func TestIdentifiantManuel(t *testing.T) {
 		t.Errorf("console seule : saisie manuelle proposée")
 	}
 }
+
+// TestCoffreSansConnexion (red team J5) : sans champ de connexion (besoin
+// aucun ou reseau), le script choisit lui-même où envoyer l'identifiant ;
+// hors admin, le coffre est refusé et l'identifiant se saisit à la main.
+func TestCoffreSansConnexion(t *testing.T) {
+	for _, besoin := range []string{"aucun", "reseau"} {
+		m, err := manifeste.Lire([]byte("nom: x\ndescription: x\nversion: 1.0.0\npublic: technicien\nbesoin: [" + besoin + "]\nexecutable: run.sh\nparametres:\n  - id: acces\n    type: identifiant\n    requis: true\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := Contexte{Identifiants: []Option{{Valeur: "7"}}}
+		champs := Construire(m, c)
+		if !champs[0].Manuel {
+			t.Errorf("%s : identifiant sans saisie manuelle", besoin)
+		}
+		if ok, errs := Valider(champs, map[string][]string{"acces": {"7"}}); errs["acces"] != ErreurCoffre || ok != nil {
+			t.Errorf("%s : erreurs %v, refus du coffre attendu", besoin, errs)
+		}
+		c.CoffrePartout = true
+		if _, errs := Valider(Construire(m, c), map[string][]string{"acces": {"7"}}); len(errs) != 0 {
+			t.Errorf("%s, admin : erreurs %v", besoin, errs)
+		}
+	}
+}

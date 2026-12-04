@@ -25,6 +25,14 @@ func Construire(m manifeste.Manifeste, c Contexte) []Champ {
 			champs[i].Manuel = champs[i].Type == "identifiant" && cx.Libre
 		}
 		champs = append(champs, cx)
+	} else {
+		// Sans connexion, le script choisit seul où envoyer l'identifiant :
+		// hors admin, il se saisit à la main (red team J5).
+		for i := range champs {
+			if champs[i].Type == "identifiant" {
+				champs[i].Manuel, champs[i].CoffrePartout = true, c.CoffrePartout
+			}
+		}
 	}
 	if m.Depose && len(c.Destinations) > 0 {
 		champs = append(champs, Champ{ID: ChampDestination, Type: TypeDestination, Requis: true,

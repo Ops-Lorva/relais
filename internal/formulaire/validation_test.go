@@ -55,8 +55,9 @@ func TestTypes(t *testing.T) {
 		{"interface injection", Champ{Type: "interface"}, []string{"Gi0/1;reload"}, "", ErreurInterface},
 		{"mot de passe", Champ{Type: "mot_de_passe"}, []string{" a b "}, " a b ", ""},
 		{"mot de passe requis", Champ{Type: "mot_de_passe", Requis: true}, nil, "", ErreurRequis},
-		{"identifiant", Champ{Type: "identifiant", Options: []Option{{Valeur: "7"}}}, []string{"7"}, "7", ""},
-		{"identifiant autre", Champ{Type: "identifiant", Options: []Option{{Valeur: "7"}}}, []string{"8"}, "", ErreurChoix},
+		// Seul, sans connexion : coffre réservé à CoffrePartout (TestCoffreSansConnexion).
+		{"identifiant", Champ{Type: "identifiant", Options: []Option{{Valeur: "7"}}, CoffrePartout: true}, []string{"7"}, "7", ""},
+		{"identifiant autre", Champ{Type: "identifiant", Options: []Option{{Valeur: "7"}}, CoffrePartout: true}, []string{"8"}, "", ErreurChoix},
 		{"fichier", Champ{Type: "fichier", Options: []Option{{Valeur: "12"}}}, []string{"12"}, "12", ""},
 		{"fichier autre", Champ{Type: "fichier", Options: []Option{{Valeur: "12"}}}, []string{"13"}, "", ErreurChoix},
 		{"port", Champ{Type: "port_console", Options: []Option{{Valeur: "console1"}, {Valeur: "console2"}}}, []string{"console2"}, "console2", ""},
