@@ -5,6 +5,7 @@
   "sessions.filter.submit": "Filtrer",
   "sessions.col.device": "Boîtier",
   "sessions.col.port": "Port",
+  "sessions.port.shell": "Shell",
   "sessions.col.opened_by": "Ouverte par",
   "sessions.col.start": "Début",
   "sessions.col.duration": "Durée",

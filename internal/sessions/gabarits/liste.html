@@ -8,7 +8,7 @@
   <thead><tr><th>{{t "sessions.col.device"}}</th><th>{{t "sessions.col.port"}}</th><th>{{t "sessions.col.opened_by"}}</th><th>{{t "sessions.col.start"}}</th><th>{{t "sessions.col.duration"}}</th><th>{{t "sessions.col.size"}}</th><th></th></tr></thead>
   <tbody>
 {{- range $v.Sessions}}
-    <tr><td>{{if .EnCours}}<b>{{.Boitier}}</b>{{else}}<a href="/sessions/{{.ID}}"><b>{{.Boitier}}</b></a>{{end}}</td><td>{{or .Port "—"}}</td><td>{{or .Personne "—"}}{{if .DuBoitier}} <span class="badge">{{t "sessions.badge.device"}}</span>{{end}}</td><td>{{date .Debut}}</td><td>{{.Duree}}</td><td>{{if .Interrompue}}—{{else}}{{taille .Octets}}{{end}}</td><td>{{if .EnCours}}<span class="badge sig">{{t "sessions.badge.live"}}</span>{{else if .Interrompue}}<span class="badge ko">{{t "sessions.badge.incomplete"}}</span>{{end}}</td></tr>
+    <tr><td>{{if .EnCours}}<b>{{.Boitier}}</b>{{else}}<a href="/sessions/{{.ID}}"><b>{{.Boitier}}</b></a>{{end}}</td><td>{{if .Shell}}{{t "sessions.port.shell"}}{{else}}{{or .Port "—"}}{{end}}</td><td>{{or .Personne "—"}}{{if .DuBoitier}} <span class="badge">{{t "sessions.badge.device"}}</span>{{end}}</td><td>{{date .Debut}}</td><td>{{.Duree}}</td><td>{{if .Interrompue}}—{{else}}{{taille .Octets}}{{end}}</td><td>{{if .EnCours}}<span class="badge sig">{{t "sessions.badge.live"}}</span>{{else if .Interrompue}}<span class="badge ko">{{t "sessions.badge.incomplete"}}</span>{{end}}</td></tr>
 {{- end}}
   </tbody></table></div>
 {{with $v.Suite}}<div class="row"><a class="btn" href="/sessions?device={{$v.Boitier}}&amp;before={{.}}">{{t "sessions.list.older"}}</a></div>{{end}}

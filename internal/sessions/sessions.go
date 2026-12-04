@@ -30,6 +30,7 @@ type session struct {
 	BoitierID   int64
 	Boitier     string
 	Port        string
+	Type        string // console | shell
 	Personne    string
 	Debut       int64
 	Fin         sql.NullInt64
@@ -38,6 +39,9 @@ type session struct {
 	Interrompue bool
 	SiteID      *int64
 }
+
+// Shell dit si la session est celle du shell du boîtier (sans port).
+func (s session) Shell() bool { return s.Type == "shell" }
 
 // EnCours dit si la session est encore ouverte : pas de relecture.
 func (s session) EnCours() bool { return !s.Fin.Valid }
@@ -69,7 +73,7 @@ func (s session) Plage() string {
 // Jour rend « 01/12 ».
 func (s session) Jour() string { return time.Unix(s.Debut, 0).In(time.Local).Format("02/01") }
 
-const selectSession = `SELECT s.id, s.boitier_id, b.nom, IFNULL(p.nom, IFNULL(s.port_id, '')), IFNULL(u.nom, ''),
+const selectSession = `SELECT s.id, s.boitier_id, b.nom, IFNULL(p.nom, IFNULL(s.port_id, '')), IFNULL(s.type, 'console'), IFNULL(u.nom, ''),
 	s.debut, s.fin, IFNULL(s.octets, 0), s.chemin, s.interrompue, b.site_id
 	FROM sessions_terminal s JOIN boitiers b ON b.id = s.boitier_id
 	LEFT JOIN ports_console p ON p.boitier_id = s.boitier_id AND p.port_id = s.port_id
@@ -78,7 +82,7 @@ const selectSession = `SELECT s.id, s.boitier_id, b.nom, IFNULL(p.nom, IFNULL(s.
 func scanner(sc interface{ Scan(...any) error }) (session, error) {
 	var s session
 	var site sql.NullInt64
-	err := sc.Scan(&s.ID, &s.BoitierID, &s.Boitier, &s.Port, &s.Personne, &s.Debut, &s.Fin, &s.Octets, &s.Chemin, &s.Interrompue, &site)
+	err := sc.Scan(&s.ID, &s.BoitierID, &s.Boitier, &s.Port, &s.Type, &s.Personne, &s.Debut, &s.Fin, &s.Octets, &s.Chemin, &s.Interrompue, &site)
 	if site.Valid {
 		s.SiteID = &site.Int64
 	}

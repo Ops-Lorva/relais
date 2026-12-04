@@ -1,7 +1,7 @@
 {{define "titre"}}{{.Titre}}{{end}}
 {{define "tete"}}{{if not .Donnees.EnCours}}<link rel="stylesheet" href="/static/vendor/xterm/xterm.css">{{end}}{{end}}
 {{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{$.Titre}}</h3><div class="right"><a class="btn" href="/sessions?device={{.BoitierID}}">{{t "sessions.list.title"}}</a></div></div>
-<div class="meta"><span><b>{{or .Personne "—"}}</b> · {{.Plage}}</span><span>{{or .Port "—"}}</span><span data-marque></span>{{if .EnCours}}<span class="badge sig">{{t "sessions.badge.live"}}</span>{{else if .Interrompue}}<span class="badge ko">{{t "sessions.replay.incomplete"}}</span>{{end}}</div>
+<div class="meta"><span><b>{{or .Personne "—"}}</b> · {{.Plage}}</span><span>{{if .Shell}}{{t "sessions.port.shell"}}{{else}}{{or .Port "—"}}{{end}}</span><span data-marque></span>{{if .EnCours}}<span class="badge sig">{{t "sessions.badge.live"}}</span>{{else if .Interrompue}}<span class="badge ko">{{t "sessions.replay.incomplete"}}</span>{{end}}</div>
 {{- if not .EnCours}}
 <div class="term" data-cast="/sessions/{{.ID}}/cast"></div>
 <div class="timeline" data-timeline><i style="left:0;width:0"></i><b style="left:0"></b></div>

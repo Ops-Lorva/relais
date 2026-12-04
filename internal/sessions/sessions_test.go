@@ -443,3 +443,29 @@ func TestSessionLocaleDansLaListe(t *testing.T) {
 		}
 	}
 }
+
+// TestSessionShell : une session du shell (sans port) est nommée « Shell »
+// dans la liste et la relecture, dans la langue de l'utilisateur.
+func TestSessionShell(t *testing.T) {
+	d, mux := banc(t)
+	id := enregistrer(t, d, 1, 1764600100, true, []byte(castOrigine), true)
+	if _, err := d.DB.Exec(`UPDATE sessions_terminal SET type = 'shell', port_id = NULL WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ langue, attendu string }{{"fr", "Shell"}, {"en", "Shell"}, {"es", "Shell"}} {
+		for _, u := range []string{"/sessions", fmt.Sprintf("/sessions/%d", id)} {
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", u, nil), bruno), c.langue))
+			if w.Code != http.StatusOK {
+				t.Fatalf("%s %s : %d", c.langue, u, w.Code)
+			}
+			corps := w.Body.String()
+			if !strings.Contains(corps, ">"+c.attendu+"<") {
+				t.Errorf("%s %s : « %s » absent", c.langue, u, c.attendu)
+			}
+			if strings.Contains(corps, "sessions.port.shell") {
+				t.Errorf("%s %s : clé non traduite", c.langue, u)
+			}
+		}
+	}
+}
