@@ -7,7 +7,6 @@ import (
 	"log"
 	"net/netip"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -195,55 +194,9 @@ func candidatsDe(ctx context.Context, d *app.Deps, siteID sql.NullInt64, boitier
 	return l, err
 }
 
-// Interface est une interface lue sur l'équipement (@interface).
-type Interface struct {
-	Nom, Etat, Mode, VLAN, PoE, Description string
-}
-
-// active, acces, trunk et poe lisent les valeurs des scripts (IOS ou
-// normalisées).
-func (i Interface) active() bool {
-	return slices.Contains([]string{"up", "connected", "actif"}, strings.ToLower(i.Etat))
-}
-
-func (i Interface) acces() bool {
-	return slices.Contains([]string{"access", "acces", "accès", "static access"}, strings.ToLower(i.Mode))
-}
-
-func (i Interface) trunk() bool { return strings.EqualFold(i.Mode, "trunk") }
-
-func (i Interface) poe() bool {
-	v := strings.ToLower(i.PoE)
-	return v != "" && !slices.Contains([]string{"non", "no", "off", "0", "false", "n/a", "-", "never"}, v)
-}
-
-// garde dit si l'interface passe le filtre (poe, acces, trunk, actifs,
-// « vlan: N », cumulables par virgule) ; un filtre inconnu ne garde rien.
-func (i Interface) garde(filtre string) bool {
-	for _, f := range strings.Split(filtre, ",") {
-		f = strings.ToLower(strings.TrimSpace(f))
-		ok := true
-		switch {
-		case f == "":
-		case f == "poe":
-			ok = i.poe()
-		case f == "acces" || f == "accès":
-			ok = i.acces()
-		case f == "trunk":
-			ok = i.trunk()
-		case f == "actifs":
-			ok = i.active()
-		case strings.HasPrefix(f, "vlan:"):
-			ok = strings.TrimSpace(strings.TrimPrefix(f, "vlan:")) == strings.TrimSpace(i.VLAN)
-		default:
-			ok = false
-		}
-		if !ok {
-			return false
-		}
-	}
-	return true
-}
+// Interface est une interface lue sur l'équipement (@interface) ; la
+// règle des filtres est celle de formulaire (Interface.Garde).
+type Interface = formulaire.Interface
 
 // derniereLecture rend l'heure de la lecture la plus récente de la table
 // d'instantané (equipement_interfaces, equipement_vlans,
@@ -282,20 +235,11 @@ func Interfaces(ctx context.Context, d *app.Deps, equipementID int64, filtre str
 	if err != nil || lu == 0 {
 		return nil, time.Time{}, err
 	}
-	var o []formulaire.Option
-	for _, i := range l {
-		if i.garde(filtre) {
-			o = append(o, formulaire.Option{Valeur: i.Nom, Libelle: libelle(i.Nom, i.Description, i.Etat)})
-		}
-	}
-	return o, time.Unix(lu, 0), nil
+	return formulaire.OptionsInterfaces(l, filtre), time.Unix(lu, 0), nil
 }
 
 // VLAN est un VLAN lu sur l'équipement (@vlan).
-type VLAN struct {
-	ID  int
-	Nom string
-}
+type VLAN = formulaire.VLAN
 
 func vlansLus(ctx context.Context, d *app.Deps, equipementID int64) ([]VLAN, int64, error) {
 	lu, err := derniereLecture(ctx, d, "equipement_vlans", equipementID)
@@ -324,12 +268,7 @@ func VLANs(ctx context.Context, d *app.Deps, equipementID int64) ([]formulaire.O
 	if err != nil || lu == 0 {
 		return nil, time.Time{}, err
 	}
-	var o []formulaire.Option
-	for _, v := range l {
-		id := strconv.Itoa(v.ID)
-		o = append(o, formulaire.Option{Valeur: id, Libelle: libelle(id, v.Nom)})
-	}
-	return o, time.Unix(lu, 0), nil
+	return formulaire.OptionsVLANs(l), time.Unix(lu, 0), nil
 }
 
 func parcourir(ctx context.Context, d *app.Deps, q string, args []any, f func(*sql.Rows) error) error {

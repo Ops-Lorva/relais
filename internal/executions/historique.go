@@ -86,7 +86,7 @@ func lireExecution(ctx context.Context, d *app.Deps, u *app.Utilisateur, id stri
 	filtre, args := auth.FiltreBoitiers(u, "b")
 	e, err := scannerExecution(d.DB.QueryRowContext(ctx, selectionExecutions+` WHERE x.id = ? AND `+filtre, append([]any{id}, args...)...))
 	if errors.Is(err, sql.ErrNoRows) {
-		return e, errIntrouvable
+		return e, ErrIntrouvable
 	}
 	return e, err
 }
@@ -96,7 +96,7 @@ func lireExecution(ctx context.Context, d *app.Deps, u *app.Utilisateur, id stri
 func (h *hub) executionVisible(w http.ResponseWriter, r *http.Request) (ligneExecution, bool) {
 	ctx := r.Context()
 	e, err := lireExecution(ctx, h.d, app.UtilisateurDe(ctx), r.PathValue("exec"))
-	if errors.Is(err, errIntrouvable) {
+	if errors.Is(err, ErrIntrouvable) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "executions.error.not_found"))
 		return e, false
 	}

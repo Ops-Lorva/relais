@@ -32,7 +32,8 @@ const (
 
 // Refus de LancerSysteme.
 var (
-	ErrIntrouvable = errors.New("executions: boîtier ou script introuvable")
+	// ErrIntrouvable : boîtier, script ou exécution inconnus ou invisibles.
+	ErrIntrouvable = errors.New("executions: introuvable")
 	ErrDemande     = errors.New("executions: demande invalide")
 	ErrHorsLigne   = errors.New("executions: boîtier hors ligne")
 	ErrAgentAncien = errors.New("executions: agent sans scripts")
@@ -149,9 +150,6 @@ func lancerHub(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, 
 		return "", ErrHorsLigne
 	}
 	s, err := lireScript(ctx, d, scriptID)
-	if errors.Is(err, errIntrouvable) {
-		return "", ErrIntrouvable
-	}
 	if err != nil {
 		return "", err
 	}

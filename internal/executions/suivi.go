@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -512,6 +511,3 @@ func (h *hub) flux(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
-
-// errIntrouvable : exécution inconnue ou invisible.
-var errIntrouvable = errors.New("executions: introuvable")

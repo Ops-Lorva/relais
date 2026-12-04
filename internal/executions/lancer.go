@@ -51,7 +51,7 @@ func (b boitier) Titre() string {
 	return b.Nom + " · " + b.Site
 }
 
-// lireBoitier lit le boîtier id s'il est visible par u ; errIntrouvable
+// lireBoitier lit le boîtier id s'il est visible par u ; ErrIntrouvable
 // sinon (absent, révoqué ou d'un autre site).
 func (h *hub) lireBoitier(ctx context.Context, u *app.Utilisateur, id int64) (boitier, error) {
 	var b boitier
@@ -62,7 +62,7 @@ func (h *hub) lireBoitier(ctx context.Context, u *app.Utilisateur, id int64) (bo
 		LEFT JOIN sites s ON s.id = b.site_id WHERE b.id = ? AND b.revoque_le IS NULL AND `+filtre, append([]any{id}, args...)...).
 		Scan(&b.ID, &b.Nom, &site, &b.Site, &version)
 	if errors.Is(err, sql.ErrNoRows) {
-		return b, errIntrouvable
+		return b, ErrIntrouvable
 	}
 	if err != nil {
 		return b, err
@@ -85,7 +85,7 @@ func (h *hub) boitierVisible(w http.ResponseWriter, r *http.Request) (boitier, b
 		return boitier{}, false
 	}
 	b, err := h.lireBoitier(ctx, app.UtilisateurDe(ctx), id)
-	if errors.Is(err, errIntrouvable) {
+	if errors.Is(err, ErrIntrouvable) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "executions.error.device_not_found"))
 		return b, false
 	}
@@ -138,12 +138,12 @@ func scannerScript(sc interface{ Scan(...any) error }) (script, error) {
 	return s, nil
 }
 
-// lireScript lit le script signé id ; errIntrouvable s'il n'est pas signé,
+// lireScript lit le script signé id ; ErrIntrouvable s'il n'est pas signé,
 // retiré ou inconnu.
 func lireScript(ctx context.Context, d *app.Deps, id int64) (script, error) {
 	s, err := scannerScript(d.DB.QueryRowContext(ctx, requeteScripts+` AND s.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
-		return s, errIntrouvable
+		return s, ErrIntrouvable
 	}
 	return s, err
 }
@@ -176,7 +176,7 @@ func (h *hub) scriptDemande(w http.ResponseWriter, r *http.Request, valeur strin
 		return script{}, false
 	}
 	s, err := lireScript(ctx, h.d, id)
-	if errors.Is(err, errIntrouvable) {
+	if errors.Is(err, ErrIntrouvable) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "executions.error.script_not_found"))
 		return s, false
 	}
