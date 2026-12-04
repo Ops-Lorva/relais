@@ -1,6 +1,6 @@
 # Le boîtier sur le terrain
 
-Guide du technicien, à partir de l'agent 0.3.0. Installation : [`agent-installation.md`](agent-installation.md).
+Guide du technicien, à partir de l'agent 0.3.0 ; l'accès à distance (shell dans le navigateur, rebond SSH, outils depuis la fiche du boîtier) demande l'agent 0.4.0. Installation : [`agent-installation.md`](agent-installation.md).
 
 Le boîtier se joint de trois façons :
 
@@ -8,7 +8,7 @@ Le boîtier se joint de trois façons :
 |---|---|---|
 | Wi‑Fi de gestion | page web `http://10.42.0.1`, SSH `tech@10.42.0.1` | le client (mode client) et les techniciens |
 | Réseau client (eth0) | page web `https://<adresse du boîtier>`, SSH | les techniciens seulement |
-| Hub | console et fichiers depuis le navigateur | les techniciens du site |
+| Hub | console, fichiers, shell et outils depuis le navigateur ; rebond SSH (`ssh -J`) | les techniciens du site |
 
 ## Wi‑Fi de gestion
 
@@ -135,19 +135,60 @@ La vitesse de chaque console est détectée seule (9600, puis 115200, 19200, 384
 
 Une session ouverte sur le boîtier est enregistrée sur place, puis remontée au hub dès que le lien est là. Elle apparaît dans les sessions du boîtier, avec l'origine « boîtier » et l'identifiant du technicien (`tech` pour une session du menu SSH).
 
+## Accès à distance
+
+Depuis le hub, un technicien qui a le droit sur le site du boîtier peut l'atteindre sans être sur place, tant que le boîtier est en ligne. Tout passe par le lien agent du boîtier : le tunnel WireGuard, ou, quand l'UDP est bloqué chez le client, le lien de secours (WebSocket en HTTPS, à l'URL de secours des réglages). Rien à ouvrir côté client, et le débit en secours est celui d'un WebSocket.
+
+### Rebond SSH
+
+Le hub écoute en TCP sur le port 2222 (`RELAIS_SSH_LISTEN`, voir [`INSTALL.md`](../INSTALL.md)). Il ne donne ni shell ni commande : il relaie seulement une connexion vers le SSH du boîtier (port 22), qu'il désigne par son nom (sans tenir compte de la casse) ou par son adresse de tunnel. Le chiffrement reste de bout en bout entre le poste et le boîtier.
+
+La carte « Rebond SSH » du profil (`/profile`) donne l'empreinte de la clé du hub, la ligne `known_hosts` à copier et un exemple de `~/.ssh/config`. Sans configuration :
+
+```sh
+ssh -J lea@relais.example.com:2222 tech@nom-du-boitier
+scp -J lea@relais.example.com:2222 config.txt tech@nom-du-boitier:echange/
+```
+
+- Le nom d'utilisateur du rebond est l'identifiant court du profil, ou l'adresse e-mail ; la clé est l'une des clés actives du profil. Le second facteur n'est pas redemandé : la clé est le facteur.
+- Il faut un compte actif, un droit sur le site où se trouve le boîtier, et un boîtier en ligne.
+- Le hub journalise l'ouverture, la fermeture et le volume échangé, jamais le contenu.
+- Au-delà du rebond, c'est le boîtier qui décide : compte `tech`, clés distribuées par le hub, menu SSH, `sudo` pour l'administration (voir plus haut).
+- Un technicien qui perd l'accès (boîtier déplacé vers un autre site, droit retiré, compte désactivé, clé retirée) voit ses rebonds ouverts fermés aussitôt.
+
+### Shell dans le navigateur
+
+Fiche du boîtier, onglet Shell : un terminal sur le boîtier, sans SSH ni clé. Il demande un second facteur récent ; la session est enregistrée et relue dans les sessions du boîtier, comme une console. Trois shells à la fois au plus par boîtier.
+
+Il tourne sous le compte de l'agent, `relais`, et non sous `tech` :
+
+- **pas de `sudo`** (`NoNewPrivileges`) : pour administrer le boîtier en root, passer par le rebond SSH en `tech` ;
+- **bac à sable systemd** de l'agent : le système est en lecture seule, `/home` inaccessible ; l'écriture n'est possible que dans `/var/lib/relais` (dossier de départ : `/var/lib/relais/shell`), `/run/relais`, `/srv/relais/echange` et un `/tmp` privé, vidé à l'arrêt de l'agent ;
+- **capacités réseau** `CAP_NET_RAW`, `CAP_NET_ADMIN` et `CAP_NET_BIND_SERVICE`, héritées par les commandes lancées : `ping`, `nmap`, `tshark`/`dumpcap`, `ssh` et `telnet` vers les équipements du client.
+
+Le shell ne reçoit rien de l'environnement du service (jetons, variables `RELAIS_*`).
+
+### Outils depuis la fiche
+
+L'onglet Outils de la fiche du boîtier lance les mêmes outils que la page Outils locale (voir ci-dessous), avec leurs limites. La sortie se suit en direct dans le navigateur.
+
+- Une **capture** terminée est téléversée par le boîtier au hub, qui la garde chiffrée ; elle se télécharge depuis la fiche (téléchargement journalisé).
+- Un **scan** est gardé chiffré sur le hub. Le dernier scan d'un boîtier alimente les cibles proposées par le hub.
+- Sans lien au hub, rien n'est perdu : la capture reste sur le boîtier, et son dépôt est retenté un temps.
+
 ## Outils
 
-Depuis la page Outils (et Capture, Scan dans le menu) :
+Depuis la page Outils (et Capture, Scan dans le menu ; depuis le hub, la fiche du boîtier avec les mêmes limites) (et Capture, Scan dans le menu) :
 
 | Outil | Limites |
 |---|---|
-| Capture (`dumpcap`) | une à la fois ; interface au choix (hors tunnel), filtre au format tcpdump vérifié avant le lancement, 15 min et 200 Mio au plus ; refusée si la place libre tombe sous 10 % |
+| Capture (`dumpcap`) | une à la fois ; interface au choix (hors tunnel), filtre au format tcpdump vérifié avant le lancement, 15 min (900 s) et 200 Mio au plus ; refusée si la place libre tombe sous 10 % |
 | Scan (`nmap`) | un à la fois ; trois profils : découverte d'hôtes, ports courants, SSH et Telnet ; cible d'un /22 au plus, dans un réseau du boîtier |
 | Ping | 20 paquets au plus |
 | Traceroute | 20 sauts au plus |
 | DNS | serveur au choix parmi ceux du profil et ceux de secours du hub |
 
-Les cibles proposées viennent de la passerelle, des voisins CDP/LLDP et du dernier scan. Les captures se téléchargent depuis Fichiers (`/var/lib/relais/captures`). Chaque action est notée au journal du boîtier (`journalctl -u relais-agent`).
+Les cibles proposées viennent de la passerelle, des voisins CDP/LLDP et du dernier scan. Les captures se téléchargent depuis Fichiers (`/var/lib/relais/captures`). Une capture déposée sur le hub (200 Mio au plus) reste sur le boîtier, renommée `.pcapng.envoye` : elle n'est jamais supprimée. Chaque action est notée au journal du boîtier (`journalctl -u relais-agent`).
 
 ## Fichiers
 

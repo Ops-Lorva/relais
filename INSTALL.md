@@ -2,7 +2,7 @@
 
 ## Prérequis
 
-Docker et Docker Compose v2, et un nom de domaine servi en HTTPS par un proxy (Traefik, Caddy, nginx…) qui joindra le port 8470 du conteneur. Le hub n'a besoin d'aucune capacité ni d'aucun module noyau sur l'hôte : le tunnel WireGuard tourne dans son processus. Il faut seulement pouvoir ouvrir **un port UDP** (51820 par défaut) sur le pare-feu.
+Docker et Docker Compose v2, et un nom de domaine servi en HTTPS par un proxy (Traefik, Caddy, nginx…) qui joindra le port 8470 du conteneur. Le hub n'a besoin d'aucune capacité ni d'aucun module noyau sur l'hôte : le tunnel WireGuard tourne dans son processus. Il faut seulement pouvoir ouvrir **un port UDP** (51820 par défaut) et **un port TCP** (2222 par défaut, le rebond SSH) sur le pare-feu.
 
 ## 1. Fichiers
 
@@ -36,7 +36,7 @@ Pour que l'assistant propose un réseau de tunnel qui ne chevauche pas ceux de l
 echo "RELAIS_HOST_NETWORKS=$(ip -4 -o addr show scope global | awk '{print $4}' | python3 -c 'import sys,ipaddress;print(",".join(str(ipaddress.ip_interface(l.strip()).network) for l in sys.stdin if l.strip()))')" >> .env
 ```
 
-`RELAIS_WEBAUTHN_RP_ID` (identifiant des passkeys) vaut par défaut l'hôte de `RELAIS_PUBLIC_URL` ; `RELAIS_WG_PORT` (port d'écoute dans le conteneur, 51820) ne se change qu'avec le port publié de `docker-compose.yml`.
+`RELAIS_SSH_LISTEN` (écoute du rebond SSH) vaut `:2222` par défaut, qu'elle soit absente ou vide ; `off` désactive le rebond. Si on la change, changer aussi le port publié de `docker-compose.yml`. `RELAIS_WEBAUTHN_RP_ID` (identifiant des passkeys) vaut par défaut l'hôte de `RELAIS_PUBLIC_URL` ; `RELAIS_WG_PORT` (port d'écoute dans le conteneur, 51820) ne se change qu'avec le port publié de `docker-compose.yml`.
 
 **Sauvegarder la clé maîtresse hors du serveur** (coffre de mots de passe). Sans elle, la bibliothèque, les enregistrements, les archives de scripts et les secrets des réglages ne se relisent plus.
 
@@ -48,7 +48,7 @@ L'image `ghcr.io/ops-lorva/relais-hub` est publique : aucune connexion au regist
 
 ## 4. Démarrage
 
-Ouvrir le port UDP du tunnel (`51820/udp`, ou celui de `RELAIS_WG_ENDPOINT`) sur le pare-feu et sur le routeur devant l'hôte.
+Ouvrir sur le pare-feu et sur le routeur devant l'hôte le port UDP du tunnel (`51820/udp`, ou celui de `RELAIS_WG_ENDPOINT`) et le port TCP du rebond SSH (`2222/tcp`, ou celui de `RELAIS_SSH_LISTEN`). Sans rebond (`RELAIS_SSH_LISTEN=off`), ce second port reste fermé.
 
 ```sh
 docker compose up -d
@@ -62,7 +62,7 @@ Le jeton change à chaque redémarrage tant qu'aucun administrateur n'existe : p
 
 Vérifier que `RELAIS_PUBLIC_URL` (point 2) est l'adresse vue des navigateurs, en `https` : c'est elle qui forme les liens d'invitation.
 
-Le proxy doit joindre le service sur le port 8470 (décommenter `ports:` dans `docker-compose.yml` pour un proxy installé sur la machine, ou mettre le proxy sur le même réseau Docker). Le port 8444 reste interne. Le tunnel WireGuard (UDP) ne passe pas par le proxy : il est publié directement par le compose.
+Le proxy doit joindre le service sur le port 8470 (décommenter `ports:` dans `docker-compose.yml` pour un proxy installé sur la machine, ou mettre le proxy sur le même réseau Docker). Le port 8444 reste interne. Le tunnel WireGuard (UDP) et le rebond SSH (TCP 2222) ne passent pas par le proxy : le compose les publie directement. Le rebond parle SSH, pas HTTP : un proxy HTTP ne peut pas le relayer, et le nom DNS que les techniciens utilisent pour `ssh -J` (l'hôte de `RELAIS_PUBLIC_URL`) doit donc atteindre l'hôte du hub sans CDN ni proxy HTTP devant ce port.
 
 **Proxies de confiance.** Le hub limite les essais de connexion (`/login`, `/setup`) et d'appairage (`/api/v1/pairing`) par adresse cliente (par /64 en IPv6). Derrière un proxy, toutes les requêtes arrivent de l'adresse du proxy : sans réglage, un seul client bloquerait la connexion pour tout le monde. Renseigner dans `.env` le ou les réseaux du proxy, en CIDR, séparés par des virgules :
 
@@ -83,7 +83,11 @@ Ouvrir `https://relais.example.com/setup`, saisir le jeton du point 4, puis suiv
 3. réseau du tunnel : accepter le réseau proposé ou en choisir un autre ;
 4. Wi-Fi de gestion des boîtiers.
 
-## 7. Rattacher un boîtier
+## 7. Empreinte du rebond SSH
+
+Au premier démarrage, le hub tire sa clé d'hôte SSH (ed25519) et la garde chiffrée en base ; elle survit aux redémarrages et aux mises à jour. Son empreinte (`SHA256:…`) s'affiche dans le profil de chaque utilisateur (`/profile`, carte « Rebond SSH »), avec la ligne `known_hosts` à copier et un exemple de `~/.ssh/config`. Vérifier cette empreinte au premier `ssh -J` ; elle ne doit plus changer. Mode d'emploi pour les techniciens : [`docs/boitier.md`](docs/boitier.md).
+
+## 8. Rattacher un boîtier
 
 Dans le hub : Boîtiers, Ajouter, puis suivre `docs/agent-installation.md`.
 
@@ -143,6 +147,8 @@ docker compose up -d
 ```
 
 La clé maîtresse et le volume `relais_data` ne changent pas.
+
+À partir de la version qui apporte le rebond SSH, le `docker-compose.yml` publie aussi `2222:2222` : reprendre cette ligne du fichier du tag, puis ouvrir `2222/tcp` sur le pare-feu (ou mettre `RELAIS_SSH_LISTEN=off` pour ne pas l'utiliser).
 
 ## Mise à jour depuis 0.1
 

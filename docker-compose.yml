@@ -14,6 +14,8 @@ services:
     ports:
       # Tunnel des boîtiers (WireGuard). Doit correspondre au port de RELAIS_WG_ENDPOINT.
       - "51820:51820/udp"
+      # rebond SSH (TCP, jamais derrière le proxy HTTP). Doit correspondre au port de RELAIS_SSH_LISTEN.
+      - "2222:2222"
       # Derrière un proxy TLS installé sur la machine : décommenter pour joindre l'interface web.
       # - "127.0.0.1:8470:8470"
 
