@@ -49,10 +49,26 @@ Elle tient sur un téléphone. Le thème (clair, sombre, auto) et la langue se c
 
 - quatre voyants : alimentation, réseau, hub, câble console par port ;
 - les profils réseau préparés par le hub, avec « Activer » (retour automatique à 90 s, voir plus bas) et « Confirmer » ;
+- l'opération préparée par un technicien, s'il y en a une, avec « Démarrer » (voir « Opération préparée » plus bas) ;
 - Réglages, en lecture seule ;
 - Hub : état du lien, et, sur un boîtier non rattaché, le formulaire d'appairage (URL du hub et code).
 
 **Sur le réseau client (eth0)**, en HTTPS seulement (`http://` redirige vers `https://`), et seulement si le réglage « page web depuis le réseau client » est sur `technicien`. Le mode client n'y est pas servi : la page demande d'abord la connexion technicien. Le certificat est auto-signé : comparer l'empreinte que montre le navigateur à celle de l'étiquette avant de taper son PIN. Accès depuis une adresse privée uniquement.
+
+## Opération préparée
+
+Une opération préparée permet au client de lancer lui-même, d'un bouton, un script qu'un technicien a tout réglé sur le hub (une mise à jour IOS par exemple). Le technicien choisit le boîtier, la connexion, le script, l'image, l'identifiant et la durée de validité (voir [`equipements.md`](equipements.md)) ; le boîtier reçoit l'opération et prépare l'image.
+
+Sur la page web locale, en mode client, le client voit le titre de l'opération et « Démarrer ». Il ne choisit rien et ne voit aucun paramètre : il démarre l'opération telle qu'elle a été préparée, puis suit les étapes en voyants jusqu'à la ligne finale (« Terminé. » ou « Échec : contactez votre technicien. »). La page se recharge seule pendant l'exécution.
+
+- **Hub requis au lancement.** Le boîtier garde l'opération sans aucun secret : les identifiants partent du hub au moment où le client appuie sur « Démarrer ». Sans hub joignable, rien ne démarre (« Hub injoignable : rien n'a démarré. Réessayez quand le voyant Hub est vert. »). Si le hub ne répond pas dans la minute, l'opération redevient prête et le client peut réessayer.
+- **7 jours au plus.** Le technicien choisit 1, 3 ou 7 jours ; le boîtier n'en garde jamais plus de 7. Passé ce délai, l'opération disparaît de la page, et l'image n'est plus servie.
+- **Une à la fois.** Tant qu'une opération est démarrée ou en cours, le client ne peut ni en démarrer une autre, ni lancer un script, ni activer un profil réseau. Un technicien connecté garde la main.
+- **Préparation.** L'opération ne se démarre qu'une fois l'image téléchargée et vérifiée sur le boîtier (« Préparation en cours. »).
+- **Annulation.** Un technicien peut annuler l'opération sur le hub tant qu'elle n'est pas lancée ; elle disparaît alors du boîtier, à sa prochaine connexion s'il était hors ligne.
+- Le boîtier refuse toute exécution « client » venue du hub qui n'est pas exactement l'opération démarrée (protocole, § 17).
+
+Une opération finie reste affichée 24 h. Le démarrage est noté au journal du boîtier, au nom du technicien connecté, sinon du client.
 
 ## Mode technicien
 
@@ -272,6 +288,13 @@ scp tech@10.42.0.1:echange/config.txt .
 ```
 
 Un nom de fichier est réduit à `[A-Za-z0-9._-]`, et un fichier existant n'est jamais écrasé.
+
+**Dépôts remontés au hub (jalon 6).** Un fichier écrit en TFTP par un équipement (`copy running-config tftp://192.0.2.3/sw-etage2-confg`) est envoyé au hub dès la fin du transfert, ou à la reprise si le hub est injoignable. Le hub en fait une configuration de l'équipement du site dont le `hostname` figure dans le fichier, sinon une configuration « à classer » (voir [`equipements.md`](equipements.md)). Sur le boîtier, le fichier reste dans Dépôts, renommé :
+
+- `sw-etage2-confg.envoye` : reçu par le hub ;
+- `sw-etage2-confg.refuse` : refusé par le hub (trop gros, empreinte fausse) ; il n'est pas renvoyé.
+
+Rien n'est supprimé ; un nom déjà pris devient `sw-etage2-confg.1.envoye`. Un transfert interrompu (`.incomplet`) n'est pas envoyé.
 
 Les fichiers de la bibliothèque du hub se préparent sur un boîtier pour une durée choisie. Le boîtier les vérifie (SHA-512 et MD5) puis les sert aux équipements, sur le réseau client :
 

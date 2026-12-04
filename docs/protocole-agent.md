@@ -540,7 +540,7 @@ Le boîtier télécharge chaque archive absente (`GET /agent/v1/scripts/{slug}/{
 { "id": "x-7f3a", "code": 0, "derniere_erreur": "", "debut": 1796227200, "fin": 1796227260 }
 ```
 
-`code` est celui du script (0 : réussite), ou un code de l'agent : `-1` annulée, `-2` `duree_max` dépassée, `-3` lancement impossible (script absent ou refusé, signature, connexion déjà occupée, mode client), `-4` agent arrêté pendant l'exécution. `derniere_erreur` est la dernière ligne de la sortie d'erreur, masquée.
+`code` est celui du script (0 : réussite), ou un code de l'agent : `-1` annulée, `-2` `duree_max` dépassée, `-3` lancement impossible (script absent ou refusé, signature, connexion déjà occupée, mode client, exécution `client` sans opération démarrée qui lui corresponde, § 17), `-4` agent arrêté pendant l'exécution. `derniere_erreur` est la dernière ligne de la sortie d'erreur, masquée.
 
 `ExecutionLocale` (boîtier → hub) remonte une exécution lancée sur le boîtier (page web, menu), par la file du boîtier, donc aussi après une période hors ligne : `id` tiré par le boîtier (`l-…`), `slug`, `version`, `local`, `utilisateur_id` et `technicien` (identifiant saisi), `origine`, `params` (sans secret), `connexion`, `destination`, `etapes`, `lignes` (les 200 dernières, masquées), `debut`, `fin`, `code`, `derniere_erreur`.
 
@@ -613,7 +613,8 @@ Le boîtier télécharge le paquet (`GET /agent/v1/updates/{id}`, jeton d'agent 
 ```
 
 - Envoyé à la fin de l'exécution, par la file du boîtier (donc aussi après une période hors ligne), **avant** `execution.fin` (exécution du hub) ou `execution.locale` (exécution locale) : le hub a les données quand il apprend la fin.
-- En parties numérotées à partir de 1, chacune de 192 Kio de JSON de lignes au plus (`agentproto.DonneesOctetsMax`) ; `derniere` marque la dernière, qui porte `ignorees` (lignes mal formées, ou au-delà de 10 000). Une exécution sans ligne structurée n'envoie rien.
+- Découpé en parties, numérotées à partir de 1 et envoyées dans l'ordre. Une partie se ferme avant qu'une ligne la fasse passer au-delà de 192 Kio de JSON de lignes (`agentproto.DonneesOctetsMax`, sous la taille maximale d'un message reçu par le hub) ; une ligne seule tient toujours dans sa partie (une valeur fait 1 Kio au plus). `derniere` marque la dernière, qui porte `ignorees` (lignes mal formées, ou au-delà de 10 000). Une exécution sans aucune ligne structurée, ni bien ni mal formée, n'envoie rien ; une exécution dont toutes les lignes sont ignorées envoie une seule partie, `lignes` vide.
+- Le hub range chaque partie à son arrivée : la première qui désigne l'équipement (série d'un `@equipement`, sinon connexion de l'exécution) le lie à l'exécution, les suivantes s'y ajoutent. Un message de plus de 10 000 lignes est écarté.
 - Les valeurs viennent du script, donc de l'équipement : le hub les revalide et les échappe.
 
 ### Dépôts TFTP remontés
@@ -633,7 +634,17 @@ X-Relais-Nom: <nom du fichier, UTF-8 encodé par url.PathEscape>
 X-Relais-SHA256: <empreinte SHA-256 du corps>
 ```
 
-Le hub en fait une configuration, rattachée à l'équipement dont le nom d'hôte figure dans le fichier, sinon « à classer ». Après un 201, le boîtier renomme le fichier en `.envoye`.
+Le hub en fait une configuration, rattachée à l'unique équipement du site du boîtier dont le nom d'hôte figure dans le fichier, sinon « à classer » ; le type est déduit du nom. Réponses : 201 gardé (ou identique au précédent) ; 400 en-tête absent ou mal formé, empreinte fausse ; 401 jeton refusé ; 413 trop gros.
+
+Côté boîtier, le dépôt est noté dans `depots-tftp.json` (état de l'agent) dès son annonce, puis téléversé à chaque nouveau dépôt et toutes les minutes, jusqu'à une réponse du hub. Le fichier n'est jamais supprimé ni écrasé ; il est renommé selon la réponse :
+
+| Réponse | Fichier |
+|---|---|
+| 201 | renommé `<nom>.envoye` |
+| 400, 401 (hors révocation), 413 | refus définitif : renommé `<nom>.refuse` |
+| 5xx, hub injoignable | gardé tel quel, réessayé |
+
+Si le nom pris existe déjà, le fichier devient `<nom>.1.envoye` (ou `.refuse`), et ainsi de suite. Un fichier `.envoye`, `.refuse`, `.incomplet` (transfert TFTP interrompu) ou caché n'est jamais remonté. Un dépôt écrit sans être annoncé (agent arrêté entre les deux) est repris quand il n'a plus changé depuis 30 min, sans `origine`.
 
 Un dépôt de script typé (`relais_deposer --type`) porte en plus `X-Relais-Type: running|startup|autre` : le hub en garde une version de configuration de l'équipement de l'exécution.
 
@@ -644,13 +655,28 @@ Un dépôt de script typé (`relais_deposer --type`) porte en plus `X-Relais-Typ
 ```json
 { "id": 42, "titre": "Mise à jour de sw-accueil",
   "script": { "slug": "mise-a-jour-ios", "version": "1.0.0", "sha256": "…", "signature": "…", "cle_id": "…", "public": "client", "taille": 8192 },
-  "params": { "image": "c2960x-universalk9-mz.152-7.E9.bin", "liberer_flash": "true" }, "connexion": "console:console1",
+  "params": { "image": "c2960x-universalk9-mz.152-7.E9.bin", "image_md5": "…", "image_taille": "26476544", "liberer_flash": "true" },
+  "connexion": "console:console1",
   "fichiers": [ { "id": 7, "nom": "c2960x-universalk9-mz.152-7.E9.bin", "taille": 26476544, "sha512": "…", "md5": "…", "jusqua": 1796832000 } ],
   "jusqua": 1796832000, "etapes": ["Équipement détecté", "Image compatible", "…"] }
 ```
 
-`fichiers` sont préparés et servis comme par `fichier.preparer`, jusqu'à `jusqua`. `OperationAnnuler` (hub → boîtier) : `{ "id": 42 }` retire l'opération.
+- Le boîtier refuse une opération sans `id` ou sans script, d'un script qui n'est pas `public: client`, ou déjà expirée. Il borne `jusqua` à 7 jours après la réception, le titre à 200 caractères et les étapes à 50 ; l'échéance d'un fichier ne dépasse pas celle de l'opération.
+- `fichiers` sont préparés et servis comme par `fichier.preparer` (`fichier.pret` ou `fichier.erreur` au hub), jusqu'à `jusqua`. L'opération n'est proposée au client qu'une fois tous ses fichiers prêts ; une préparation interrompue reprend à la connexion suivante.
+- Une opération du même `id` remplace celle gardée tant qu'elle n'a pas démarré ; démarrée, finie ou annulée, elle n'est plus remplacée.
+- Le boîtier garde ses opérations dans `operations.json` (état de l'agent), sans aucun champ de secret, et les oublie passé `jusqua`.
 
-`OperationDemarrer` (boîtier → hub) : `{ "id": 42 }`, quand le client appuie sur « Démarrer ». Le hub vérifie l'opération (pour ce boîtier, ni expirée ni annulée) et répond par `execution.lancer` d'origine `client`, identifiants compris : ils ne partent qu'à ce moment, et le boîtier ne les garde jamais. Sans hub joignable, l'opération ne démarre pas (« hub injoignable »).
+`OperationAnnuler` (hub → boîtier) : `{ "id": 42 }` retire l'opération. Une annulation d'un `id` inconnu est gardée, pour que l'opération ne soit jamais proposée si elle arrive ensuite.
 
-Le hub publie `operation.terminee` ou `operation.echec` à la fin de l'exécution liée, et `equipement.non_revenu` sur une ligne `@alerte` d'un équipement qui n'est pas revenu dans le délai.
+**Renvois à chaque connexion.** Le hub ne compte pas sur la file : à chaque connexion du boîtier, il renvoie `operation` pour chacune de ses opérations en attente (ni lancée, ni terminée, ni annulée, ni expirée), et `operation.annuler` pour chacune de celles annulées avant leur échéance. Le boîtier reconnaît un renvoi à son `id` : une opération prête aux mêmes fichiers garde son état, sans nouvelle préparation.
+
+`OperationDemarrer` (boîtier → hub) : `{ "id": 42 }`, quand le client appuie sur « Démarrer ». Le boîtier ne l'envoie que si l'opération est prête et non expirée, qu'aucune autre n'est démarrée ou en cours, et que le lien est ouvert : hors ligne, rien ne part ni n'est mis en file, et le client lit « hub injoignable ». Le hub ne lit que l'`id` : script, paramètres, connexion et identifiant sont ceux préparés. Il vérifie l'opération (pour ce boîtier, ni annulée, ni expirée, ni déjà lancée ; une seule fois même pour deux appuis simultanés) et répond par `execution.lancer` d'origine `client`, identifiants compris : ils ne partent qu'à ce moment, et le boîtier ne les garde jamais.
+
+- **Délai d'une minute.** Sans `execution.lancer` dans la minute qui suit `operation.demarrer`, l'opération redevient prête sur le boîtier (« Le hub n'a pas répondu ») et le client peut réessayer. Le hub fait de même de son côté pour un refus passager (boîtier hors ligne, erreur de base) : l'opération reste lançable.
+- **Refus définitif.** Script retiré ou dépublié, connexion non déclarée, identifiant hors de portée, agent trop ancien : le hub clôt l'opération en échec (`operation.echec`) et envoie `operation.annuler` ; le boîtier montre au client que l'opération a été annulée. Une opération expirée ou annulée reçoit aussi `operation.annuler`.
+- **Contrôle du boîtier (code -3).** Le boîtier n'accepte une exécution d'origine `client` que si elle est exactement l'opération démarrée et non expirée : script signé (jamais `local`), même slug, même version, même connexion, mêmes paramètres. Toute autre exécution `client` est refusée sans être lancée : `execution.fin` avec le code `-3` (lancement impossible) et `derniere_erreur` « aucune opération démarrée sur le boîtier ». Une exécution acceptée est liée à l'opération ; si le moteur ne la voit pas démarrer dans les 2 minutes, l'opération passe en échec.
+- Une seule opération démarrée ou en cours à la fois. Pendant ce temps, le client ne peut ni lancer un script ni activer un profil réseau ; un technicien, si.
+
+Après le lancement, le hub reporte l'échéance de l'opération à la fin au plus tard de l'exécution (`duree_max` du script, plus une minute) : elle reste en cours jusque-là. Un lancement sans exécution liée depuis 5 min (hub arrêté pendant le lancement) est clos en échec.
+
+Le hub publie `operation.terminee` ou `operation.echec` à la fin de l'exécution liée, et `equipement.non_revenu` pour chaque ligne `@alerte` reçue (3 messages distincts au plus par partie, quel que soit `niveau`).
