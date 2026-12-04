@@ -7,5 +7,10 @@
   "bastion.refus.hors_ligne": "box offline",
   "bastion.refus.agent_ancien": "box agent too old: update it to 0.4.0",
   "bastion.refus.trop": "too many open jumps",
-  "bastion.refus.ouverture": "the box could not reach its sshd"
+  "bastion.refus.ouverture": "the box could not reach its sshd",
+  "bastion.reglages.port_invalide": "Invalid port: 1 to 65535",
+  "bastion.reglages.adresse_invalide": "Invalid address: name or IP, optional port",
+  "bastion.reglages.port_indisponible": "Port unavailable: {0}",
+  "bastion.reglages.coupe": "SSH jump host disabled (RELAIS_SSH_LISTEN=off)",
+  "journal.ssh_settings_changed": "Changes the SSH jump host"
 }

@@ -25,5 +25,12 @@
   "settings.network.error.inactive": "Tunnel inactif : des boîtiers ont déjà une adresse, le réseau ne peut pas changer",
   "settings.network.error.full": "Le nouveau réseau est trop petit pour tous les boîtiers",
   "journal.tunnel_network_changed": "Change le réseau du tunnel",
-  "journal.tunnel_renumbered": "Termine la renumérotation du tunnel"
+  "journal.tunnel_renumbered": "Termine la renumérotation du tunnel",
+  "settings.network.ssh.title": "Rebond SSH",
+  "settings.network.ssh.off": "désactivé (RELAIS_SSH_LISTEN=off)",
+  "settings.network.ssh.listening": "écoute sur {0}",
+  "settings.network.ssh.fingerprint": "Empreinte de la clé d'hôte",
+  "settings.network.ssh.address": "Adresse publiée",
+  "settings.network.ssh.port": "Port d'écoute",
+  "settings.network.ssh.save": "Enregistrer"
 }

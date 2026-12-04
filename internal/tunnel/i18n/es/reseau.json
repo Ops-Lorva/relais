@@ -25,5 +25,12 @@
   "settings.network.error.inactive": "Túnel inactivo: hay equipos con dirección, la red no puede cambiar",
   "settings.network.error.full": "La nueva red es demasiado pequeña para todos los equipos",
   "journal.tunnel_network_changed": "Cambia la red del túnel",
-  "journal.tunnel_renumbered": "Termina la renumeración del túnel"
+  "journal.tunnel_renumbered": "Termina la renumeración del túnel",
+  "settings.network.ssh.title": "Salto SSH",
+  "settings.network.ssh.off": "desactivado (RELAIS_SSH_LISTEN=off)",
+  "settings.network.ssh.listening": "escucha en {0}",
+  "settings.network.ssh.fingerprint": "Huella de la clave de host",
+  "settings.network.ssh.address": "Dirección publicada",
+  "settings.network.ssh.port": "Puerto de escucha",
+  "settings.network.ssh.save": "Guardar"
 }

@@ -11,6 +11,23 @@
       <li>{{t "settings.network.endpoint"}}<span class="r">{{or .PointAcces "—"}}</span></li>
       <li>{{t "settings.network.port"}}<span class="r">{{.Port}}</span></li>
     </ul></div>
+    {{- with .Rebond}}
+    <div class="card stack"><h4>{{t "settings.network.ssh.title"}}</h4><ul class="list">
+      <li><i class="dot{{if .Ecoute}} ok{{end}}"></i>{{t "settings.network.state"}}<span class="r">{{if .Coupe}}{{t "settings.network.ssh.off"}}{{else if .Ecoute}}{{t "settings.network.ssh.listening" .Ecoute}}{{else}}{{t "settings.network.inactive"}}{{end}}</span></li>
+      {{- if .Empreinte}}<li>{{t "settings.network.ssh.fingerprint"}}<span class="r mono">{{.Empreinte}}</span></li>{{end}}
+    </ul>
+      {{- if not .Coupe}}
+      <form class="stack" method="post" action="/settings/network/ssh" data-elevation>
+        <div class="form" style="grid-template-columns:1fr">
+          <label>{{t "settings.network.ssh.address"}}<input class="mono" name="adresse" value="{{.Adresse}}" placeholder="{{.Defaut}}" autocapitalize="none" spellcheck="false"></label>
+          <label>{{t "settings.network.ssh.port"}}<input class="mono" name="port" value="{{.Port}}" inputmode="numeric" pattern="[0-9]{1,5}" required></label>
+        </div>
+        <p style="color:var(--muted)">docker-compose <span class="mono">ports: - "{{.Port}}:{{.Port}}"</span></p>
+        <div class="row"><button class="btn pri" type="submit">{{t "settings.network.ssh.save"}}</button></div>
+      </form>
+      {{- end}}
+    </div>
+    {{- end}}
     <div class="card stack"><h4>{{t "settings.network.change"}}</h4>
       <form method="post" action="/settings/network" class="row">
         <input type="text" name="network" value="{{.Saisi}}" list="reseaux-proposes" aria-label="{{t "settings.network.current"}}" required>

@@ -36,7 +36,18 @@ Pour que l'assistant propose un réseau de tunnel qui ne chevauche pas ceux de l
 echo "RELAIS_HOST_NETWORKS=$(ip -4 -o addr show scope global | awk '{print $4}' | python3 -c 'import sys,ipaddress;print(",".join(str(ipaddress.ip_interface(l.strip()).network) for l in sys.stdin if l.strip()))')" >> .env
 ```
 
-`RELAIS_SSH_LISTEN` (écoute du rebond SSH) vaut `:2222` par défaut, qu'elle soit absente ou vide ; `off` désactive le rebond. Si on la change, changer aussi le port publié de `docker-compose.yml`. `RELAIS_SSH_HOST`, facultatif, est le nom (ou l'adresse) public du rebond, avec un port public facultatif, par exemple `ssh.relais.example.com:2522` ; c'est lui que `/profile` met dans l'exemple `ssh -J` et la ligne `known_hosts`. Par défaut : l'hôte de `RELAIS_PUBLIC_URL` et le port de `RELAIS_SSH_LISTEN`.
+`RELAIS_SSH_LISTEN` (écoute du rebond SSH) vaut `:2222` par défaut, qu'elle soit absente ou vide ; `off` désactive le rebond. Si on la change, changer aussi le port publié de `docker-compose.yml`. `RELAIS_SSH_HOST`, facultatif, est le nom (ou l'adresse) public du rebond, avec un port public facultatif, par exemple `ssh.relais.example.com:2522` ; c'est lui que `/profile` met dans l'exemple `ssh -J`, la ligne `known_hosts` et le fichier de config SSH. Par défaut : l'hôte de `RELAIS_PUBLIC_URL` et le port de `RELAIS_SSH_LISTEN`.
+
+Ces deux variables ne sont que des valeurs par défaut : un administrateur change l'adresse publiée et le port d'écoute dans **Réglages → Réseau**, carte « Rebond SSH » (élévation demandée, changement journalisé). La valeur enregistrée passe devant la variable. Un nouveau port est ouvert à chaud avant la fermeture de l'ancien, sans couper les rebonds en cours ; s'il ne s'ouvre pas (port pris), l'ancien reste. Au démarrage, si le port enregistré ne s'ouvre pas, le hub écoute sur celui de `RELAIS_SSH_LISTEN`. `RELAIS_SSH_LISTEN=off` désactive toujours le rebond, quoi qu'il y ait en base.
+
+Le conteneur publie ses ports par `docker-compose.yml` : garder le même numéro des deux côtés, pour qu'un port changé dans les réglages se reporte tel quel. Pour passer à 2522 :
+
+```yaml
+    ports:
+      - "2522:2522"
+```
+
+puis `docker compose up -d`, et choisir 2522 dans Réglages → Réseau. Avec `network_mode: host` (à la place de `ports:`), le hub écoute directement sur l'hôte : un port changé dans les réglages est joignable aussitôt, sans toucher au compose ; il faut seulement l'ouvrir sur le pare-feu.
 
 > **Rebond SSH derrière un proxy.** Un proxy HTTP ou un CDN (Cloudflare…) ne transporte pas SSH : si le nom de `RELAIS_PUBLIC_URL` passe par l'un d'eux, définir `RELAIS_SSH_HOST` avec un nom DNS direct vers l'IP publique du hub (ou cette IP). Si le port 2222 de l'hôte est déjà pris (par exemple par le SSH d'un GitLab), changer `RELAIS_SSH_LISTEN` et le mappage `ports:` de `docker-compose.yml` ensemble, et donner le port publié dans `RELAIS_SSH_HOST` s'il diffère de celui d'écoute. `RELAIS_WEBAUTHN_RP_ID` (identifiant des passkeys) vaut par défaut l'hôte de `RELAIS_PUBLIC_URL` ; `RELAIS_WG_PORT` (port d'écoute dans le conteneur, 51820) ne se change qu'avec le port publié de `docker-compose.yml`.
 
@@ -50,7 +61,7 @@ L'image `ghcr.io/ops-lorva/relais-hub` est publique : aucune connexion au regist
 
 ## 4. Démarrage
 
-Ouvrir sur le pare-feu et sur le routeur devant l'hôte le port UDP du tunnel (`51820/udp`, ou celui de `RELAIS_WG_ENDPOINT`) et le port TCP du rebond SSH (`2222/tcp`, ou celui de `RELAIS_SSH_LISTEN`). Sans rebond (`RELAIS_SSH_LISTEN=off`), ce second port reste fermé.
+Ouvrir sur le pare-feu et sur le routeur devant l'hôte le port UDP du tunnel (`51820/udp`, ou celui de `RELAIS_WG_ENDPOINT`) et le port TCP du rebond SSH (`2222/tcp`, ou celui de `RELAIS_SSH_LISTEN` ou des réglages). Sans rebond (`RELAIS_SSH_LISTEN=off`), ce second port reste fermé.
 
 ```sh
 docker compose up -d

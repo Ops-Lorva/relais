@@ -72,7 +72,23 @@ type vueReseau struct {
 	Saisi       string   // réseau du formulaire
 	Proposes    []string // réseaux libres proposés
 	Conflits    []conflitVu
+	Rebond      *VueRebond // nil : pas de carte « Rebond SSH »
 }
+
+// VueRebond est la carte « Rebond SSH » de la page.
+type VueRebond struct {
+	Coupe     bool   // RELAIS_SSH_LISTEN=off
+	Ecoute    string // adresse de l'écoute ouverte, vide s'il n'y en a pas
+	Empreinte string // de la clé d'hôte, SHA256:…
+	Adresse   string // adresse publiée choisie, vide : Defaut
+	Defaut    string // adresse publiée par défaut
+	Port      string // port d'écoute
+}
+
+// Rebond rend la carte « Rebond SSH ». Il est posé par le paquet bastion,
+// que tunnel ne peut importer (bastion importe auth, qui importe tunnel) ;
+// nil, la page n'a pas de carte.
+var Rebond func(ctx context.Context, d *app.Deps) (*VueRebond, error)
 
 type pairVu struct {
 	Nom, IP   string
@@ -85,6 +101,11 @@ type conflitVu struct {
 
 // EnAttente rend les noms des boîtiers qui n'ont pas basculé.
 func (v vueReseau) EnAttente() string { return strings.Join(v.Renum.Attente, ", ") }
+
+// Afficher affiche la page avec un message d'erreur (vide : aucun).
+func Afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string) {
+	afficherReseau(w, r, d, vueReseau{}, code, message)
+}
 
 func afficherReseau(w http.ResponseWriter, r *http.Request, d *app.Deps, v vueReseau, code int, message string) {
 	ctx := r.Context()
@@ -109,6 +130,12 @@ func afficherReseau(w http.ResponseWriter, r *http.Request, d *app.Deps, v vueRe
 	if v.Pairs, err = listerPairs(ctx, d, t); err != nil {
 		erreurInterne(w, r, err)
 		return
+	}
+	if Rebond != nil {
+		if v.Rebond, err = Rebond(ctx, d); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
 	}
 	ui.Afficher(w, r, pages, "reseau", ui.Page{Code: code, Titre: i18n.TC(ctx, "settings.network.title"), Nav: "reglages", Donnees: v, Message: message})
 }

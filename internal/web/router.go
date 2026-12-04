@@ -8,6 +8,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/bastion"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/boitiers"
 	"github.com/Ops-Lorva/relais/internal/configs"
@@ -58,6 +59,7 @@ func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 		reglages.Register,
 		sessions.Register,
 		tunnel.Register,
+		bastion.Register,
 		notifications.Register,
 		sources.Register,
 		sauvegardes.Register,

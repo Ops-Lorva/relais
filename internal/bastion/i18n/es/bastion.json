@@ -7,5 +7,10 @@
   "bastion.refus.hors_ligne": "equipo desconectado",
   "bastion.refus.agent_ancien": "agente del equipo demasiado antiguo: actualizarlo a 0.4.0",
   "bastion.refus.trop": "demasiados saltos abiertos",
-  "bastion.refus.ouverture": "el equipo no pudo alcanzar su sshd"
+  "bastion.refus.ouverture": "el equipo no pudo alcanzar su sshd",
+  "bastion.reglages.port_invalide": "Puerto no válido: 1 a 65535",
+  "bastion.reglages.adresse_invalide": "Dirección no válida: nombre o IP, puerto opcional",
+  "bastion.reglages.port_indisponible": "Puerto no disponible: {0}",
+  "bastion.reglages.coupe": "Salto SSH desactivado (RELAIS_SSH_LISTEN=off)",
+  "journal.ssh_settings_changed": "Cambia el salto SSH"
 }

@@ -7,5 +7,10 @@
   "bastion.refus.hors_ligne": "boîtier hors ligne",
   "bastion.refus.agent_ancien": "agent du boîtier trop ancien : le mettre à jour en 0.4.0",
   "bastion.refus.trop": "trop de rebonds ouverts",
-  "bastion.refus.ouverture": "le boîtier n'a pas pu joindre son sshd"
+  "bastion.refus.ouverture": "le boîtier n'a pas pu joindre son sshd",
+  "bastion.reglages.port_invalide": "Port invalide : 1 à 65535",
+  "bastion.reglages.adresse_invalide": "Adresse invalide : nom ou IP, port facultatif",
+  "bastion.reglages.port_indisponible": "Port indisponible : {0}",
+  "bastion.reglages.coupe": "Rebond SSH désactivé (RELAIS_SSH_LISTEN=off)",
+  "journal.ssh_settings_changed": "Change le rebond SSH"
 }

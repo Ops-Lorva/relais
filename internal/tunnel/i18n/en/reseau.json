@@ -25,5 +25,12 @@
   "settings.network.error.inactive": "Tunnel inactive: devices already have an address, the network cannot change",
   "settings.network.error.full": "The new network is too small for all devices",
   "journal.tunnel_network_changed": "Changes the tunnel network",
-  "journal.tunnel_renumbered": "Completes the tunnel renumbering"
+  "journal.tunnel_renumbered": "Completes the tunnel renumbering",
+  "settings.network.ssh.title": "SSH jump host",
+  "settings.network.ssh.off": "disabled (RELAIS_SSH_LISTEN=off)",
+  "settings.network.ssh.listening": "listening on {0}",
+  "settings.network.ssh.fingerprint": "Host key fingerprint",
+  "settings.network.ssh.address": "Published address",
+  "settings.network.ssh.port": "Listening port",
+  "settings.network.ssh.save": "Save"
 }
