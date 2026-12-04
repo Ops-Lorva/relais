@@ -26,6 +26,9 @@ type Manifeste struct {
 	Etapes      []string    `yaml:"etapes"`
 	DureeMax    string      `yaml:"duree_max"`
 	Executable  string      `yaml:"executable"`
+	// Depose : le script dépose des fichiers (relais_deposer) ; le
+	// formulaire propose alors « Ranger le résultat dans ».
+	Depose bool `yaml:"depose"`
 	// Compatibilite et Notes viennent des sources ; facultatifs.
 	Compatibilite Textes `yaml:"compatibilite"`
 	Notes         string `yaml:"notes"`

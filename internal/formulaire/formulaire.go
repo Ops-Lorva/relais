@@ -3,12 +3,7 @@
 // valide les valeurs saisies. Paquet pur, partagé par le hub (lancement
 // depuis la fiche) et l'agent (page web locale, menu SSH) : il importe
 // internal/manifeste, jamais internal/scripts ni rien du hub.
-//
-// Bouchon de la tâche 0 du jalon 5 : le corps est la tâche 2. D'ici là,
-// Construire ne rend aucun champ et Valider refuse tout.
 package formulaire
-
-import "github.com/Ops-Lorva/relais/internal/manifeste"
 
 // Champs ajoutés au formulaire hors du manifeste : la connexion à
 // l'équipement (si besoin contient equipement ou console) et la
@@ -19,8 +14,11 @@ const (
 	ChampDestination = "_destination"
 )
 
-// Clé d'erreur (i18n) rendue par le bouchon.
-const ErreurNonImplemente = "form.error.not_implemented"
+// Types des champs ajoutés hors du manifeste.
+const (
+	TypeConnexion   = "connexion"
+	TypeDestination = "destination"
+)
 
 // Champ est un champ du formulaire, prêt à rendre (HTML ou texte).
 type Champ struct {
@@ -31,6 +29,9 @@ type Champ struct {
 	Min, Max                                         *float64
 	Motif                                            string
 	VisibleSi                                        *Condition
+	// Libre : saisie libre permise hors des Options (mode technicien pour
+	// une liste lue sur l'équipement ; adresse nouvelle pour la connexion).
+	Libre bool
 }
 
 // Option est un choix d'une liste ; Groupe regroupe à l'affichage
@@ -45,7 +46,11 @@ type Condition struct {
 	Champ, Operateur, Valeur string
 }
 
-// Contexte porte les listes connues de l'appelant. Destinations : choix
+// Contexte porte les listes connues de l'appelant. Ports : valeur = nom
+// du port (console1) ; Connexions : équipements joignables par le réseau,
+// valeur "ssh:<adresse>" ou "telnet:<adresse>" (les ports y sont ajoutés
+// par Construire, valeur "console:<port>") ; Identifiants : le plus précis
+// d'abord (identifiants.Choisir), le premier est proposé. Destinations : choix
 // de « Ranger le résultat dans » (valeurs agentproto.LireDestination),
 // DestinationDefaut la valeur cochée ; aucune destination : pas de champ.
 type Contexte struct {
@@ -54,14 +59,4 @@ type Contexte struct {
 	Destinations                              []Option
 	DestinationDefaut                         string
 	ModeTechnicien                            bool
-}
-
-// Construire rend les champs du formulaire de m dans le contexte c.
-func Construire(m manifeste.Manifeste, c Contexte) []Champ { return nil }
-
-// Valider contrôle valeurs (formulaire posté) et rend les valeurs à
-// transmettre (champs masqués exclus, mot_de_passe compris : à mettre
-// dans Secrets par l'appelant) et les erreurs par champ (clés i18n).
-func Valider(champs []Champ, valeurs map[string][]string) (map[string]string, map[string]string) {
-	return nil, map[string]string{"": ErreurNonImplemente}
 }

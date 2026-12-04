@@ -136,3 +136,17 @@ func TestManifesteIllisible(t *testing.T) {
 		t.Fatal("YAML invalide accepté")
 	}
 }
+
+// TestManifesteDepose : depose: true annonce que le script dépose des
+// fichiers (relais_deposer) ; le formulaire propose alors « Ranger le
+// résultat dans ». Absent : faux.
+func TestManifesteDepose(t *testing.T) {
+	m, err := Lire([]byte(exempleSpec))
+	if err != nil || m.Depose {
+		t.Fatalf("sans depose : %v, %v", m.Depose, err)
+	}
+	m, err = Lire([]byte(exempleSpec + "depose: true\n"))
+	if err != nil || !m.Depose {
+		t.Fatalf("depose: true : %v, %v", m.Depose, err)
+	}
+}
