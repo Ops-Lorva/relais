@@ -9,6 +9,7 @@
 <label>{{t "executions.credential.password"}}<input type="password" name="{{.ID}}__pass" autocomplete="new-password"></label>
 <label>{{t "executions.credential.enable"}}<input type="password" name="{{.ID}}__enable" autocomplete="new-password"></label>{{end}}
 {{- with .ListeErr}}<span class="badge ko" style="align-self:flex-start">{{t "executions.list.error" .}}</span>{{end}}
+{{- if not .LuLe.IsZero}}<span style="color:var(--muted);font-size:12px">{{t "executions.list.read_at" (depuis .LuLe)}}</span>{{end}}
 {{- else}}
 <label>{{.Libelle}}{{if .Requis}} *{{end}}<input type="{{.TypeSaisie}}" name="{{.ID}}"{{if ne .Type "mot_de_passe"}} value="{{.Valeur}}"{{end}}{{if .Requis}} required{{end}} autocomplete="{{if eq .Type "mot_de_passe"}}new-password{{else}}off{{end}}" spellcheck="false"{{with .Motif}} pattern="{{.}}"{{end}}{{if eq .Type "nombre"}}{{with .Min}} min="{{.}}"{{end}}{{with .Max}} max="{{.}}"{{end}} step="any"{{end}}></label>
 {{- end}}
@@ -25,7 +26,11 @@
 {{- end}}
 <div class="cols">
 <div class="card">
-<form class="form" method="post" action="/devices/{{.Boitier.ID}}/scripts/{{.Script.ID}}"{{if .Elevation}} data-elevation{{end}} autocomplete="off" id="lancement">
+{{- if or .RelireEquipement .Relecture}}<div class="row">
+{{- if .RelireEquipement}}<form method="post" action="/devices/{{.Boitier.ID}}/scripts/{{.Script.ID}}/reread"><input type="hidden" name="connexion" value="{{.Connexion}}"><button class="btn" type="submit">{{t "executions.list.reload"}}</button></form>{{end}}
+{{- with .Relecture}}<a class="badge" href="/executions/{{.}}">{{t "executions.list.rereading"}}</a>{{end}}
+</div>{{end}}
+<form class="form" method="post" action="/devices/{{.Boitier.ID}}/scripts/{{.Script.ID}}"{{if .Elevation}} data-elevation{{end}} autocomplete="off" id="lancement"{{if .Lecture}} data-lecture{{end}}>
 {{- range .Champs}}{{template "champ" .}}{{end}}
 {{- if not .Champs}}<p class="plein" style="color:var(--muted)">{{t "executions.form.no_parameter"}}</p>{{end}}
 <div class="row plein"><button class="btn pri" type="submit"{{if or .Boitier.SansScripts (not .Boitier.EnLigne)}} disabled{{end}}>{{t "executions.run"}}</button>{{if .Relire}}<a class="btn" href="/devices/{{.Boitier.ID}}/scripts/{{.Script.ID}}?reload=1">{{t "executions.list.reload"}}</a>{{end}}</div>

@@ -3,6 +3,7 @@ package formulaire
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
@@ -12,7 +13,8 @@ const prefixeConsole = "console:"
 
 // Construire rend les champs du formulaire de m dans le contexte c : les
 // paramètres du manifeste dans l'ordre, puis la connexion (si besoin
-// contient equipement ou console) et la destination (si m.Depose et
+// contient equipement ou console ; en premier si une liste est lue sur
+// l'équipement, qu'elle désigne) et la destination (si m.Depose et
 // qu'une destination est connue).
 func Construire(m manifeste.Manifeste, c Contexte) []Champ {
 	var champs []Champ
@@ -24,7 +26,11 @@ func Construire(m manifeste.Manifeste, c Contexte) []Champ {
 		for i := range champs {
 			champs[i].Manuel = champs[i].Type == "identifiant" && cx.Libre
 		}
-		champs = append(champs, cx)
+		if LuesSurEquipement(m) {
+			champs = append([]Champ{cx}, champs...)
+		} else {
+			champs = append(champs, cx)
+		}
 	} else {
 		// Sans connexion, le script choisit seul où envoyer l'identifiant :
 		// hors admin, il se saisit à la main (red team J5).
@@ -53,6 +59,14 @@ func champDe(p manifeste.Parametre, c Contexte) Champ {
 	case p.Source != "":
 		ch.Options = c.Listes[p.ID]
 		ch.Libre = c.ModeTechnicien
+		if LueSurEquipement(p.Source) {
+			now := c.Maintenant
+			if now.IsZero() {
+				now = time.Now()
+			}
+			ch.LuLe = c.Lectures[p.ID]
+			ch.Relire = ARelire(ch.LuLe, now)
+		}
 	case p.Type == "choix":
 		for _, o := range p.Options {
 			ch.Options = append(ch.Options, Option{Valeur: o, Libelle: o})

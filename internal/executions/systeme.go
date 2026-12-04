@@ -59,11 +59,15 @@ var (
 // équipement, avec l'heure de la lecture. executions n'importe pas
 // equipements, qui lance ses relectures par LancerSysteme :
 // equipements.Register pose ses fonctions par DefinirSource. Un champ nil :
-// pas de liste.
+// pas de liste. Equipement rend l'équipement joint par la connexion du
+// boîtier, vu par u (0 : aucun) ; Relire relit l'équipement au nom de u
+// (admin ou technicien du site, exécution attribuée à u).
 type SourceEquipements struct {
 	Connexions func(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64) ([]formulaire.Option, error)
 	Interfaces func(ctx context.Context, d *app.Deps, equipementID int64, filtre string) ([]formulaire.Option, time.Time, error)
 	VLANs      func(ctx context.Context, d *app.Deps, equipementID int64) ([]formulaire.Option, time.Time, error)
+	Equipement func(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, connexion string) (int64, error)
+	Relire     func(ctx context.Context, d *app.Deps, u *app.Utilisateur, equipementID int64) (string, error)
 }
 
 // DefinirSource pose les listes d'equipements pour d.

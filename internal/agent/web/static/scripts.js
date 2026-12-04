@@ -1,7 +1,8 @@
 // Exécution d'un script en direct : pour pre[data-flux], lit le flux
 // NDJSON (une étape, une ligne de sortie ou la fin par ligne), allume
 // les voyants de #etapes, ajoute la sortie, puis recharge la page à la
-// fin pour l'état final.
+// fin pour l'état final. Un formulaire [data-lecture] se recharge avec
+// ?connexion= quand la connexion change.
 (function () {
   var voyants = { ok: 'ok', ko: 'ko', encours: 'warn' };
 
@@ -51,7 +52,25 @@
     });
   }
 
+  // Formulaire [data-lecture] : les listes lues sur l'équipement suivent
+  // la connexion, la page se recharge avec ?connexion=.
+  function lecture(form) {
+    form.addEventListener('change', function (ev) {
+      var nom = ev.target && ev.target.name;
+      if (nom !== '_connexion' && nom !== '_connexion__libre') return;
+      var libre = form.querySelector('[name="_connexion__libre"]');
+      var choix = form.querySelector('[name="_connexion"]');
+      var cx = (libre && libre.value.trim()) || (choix && choix.value) || '';
+      if (!cx) return;
+      var q = new URLSearchParams(location.search);
+      q.set('connexion', cx);
+      q.delete('relecture');
+      location.search = '?' + q.toString();
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('pre[data-flux]').forEach(suivre);
+    document.querySelectorAll('form[data-lecture]').forEach(lecture);
   });
 })();

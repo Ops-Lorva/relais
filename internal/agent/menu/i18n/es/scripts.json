@@ -27,6 +27,8 @@
   "menu.scripts.field.connection": "Conexión",
   "menu.scripts.field.destination": "Guardar el resultado en",
   "menu.scripts.field.typed": "Escribir un valor",
+  "menu.scripts.list.read_at": "Leído en el equipo el {0}",
+  "menu.scripts.list.never_read": "Nunca leído en el equipo: ejecutar el inventario",
   "menu.scripts.field.address": "Escribir una dirección",
   "menu.scripts.run": "Ejecutar",
   "menu.scripts.busy": "Una ejecución ya usa esta conexión.",

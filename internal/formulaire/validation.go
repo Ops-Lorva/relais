@@ -210,8 +210,19 @@ func validerValeur(c Champ, v string) (string, string) {
 }
 
 // valeurLibre contrôle une saisie libre selon le type du champ (une liste
-// lue sur l'équipement garde son type : vlan, interface…).
+// lue sur l'équipement garde son type : vlan, interface… ; un choix lu sur
+// l'équipement prend le format de sa source).
 func valeurLibre(c Champ, v string) string {
+	switch c.Source {
+	case SourceInterfaces:
+		if !motifInterface.MatchString(v) {
+			return ErreurInterface
+		}
+	case SourceVLANs:
+		if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 4094 {
+			return ErreurVLAN
+		}
+	}
 	switch c.Type {
 	case "choix", "identifiant", "fichier", "port_console":
 		return bornesTexte(Champ{Motif: c.Motif}, v)

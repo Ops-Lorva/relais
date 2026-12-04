@@ -240,7 +240,8 @@ func (h *hub) lancerScript(w http.ResponseWriter, r *http.Request, b boitier, s 
 		return
 	}
 	listes, _ := h.lireListes(ctx, b.ID, s.Slug, s.Version, s.m, false)
-	champs, err := h.champs(ctx, u, b, s.m, listes)
+	// Les listes lues sur l'équipement sont celles de la connexion postée.
+	champs, _, err := h.champs(ctx, u, b, s.m, listes, premiere(valeurs[formulaire.ChampConnexion]))
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
@@ -328,6 +329,14 @@ func valeursPostees(r *http.Request) map[string][]string {
 		}
 	}
 	return v
+}
+
+// premiere rend la première valeur de l, "" sinon.
+func premiere(l []string) string {
+	if len(l) == 0 {
+		return ""
+	}
+	return l[0]
 }
 
 // preparation est un lancement validé, prêt à partir.

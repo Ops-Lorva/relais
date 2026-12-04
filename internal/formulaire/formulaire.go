@@ -5,6 +5,8 @@
 // internal/manifeste, jamais internal/scripts ni rien du hub.
 package formulaire
 
+import "time"
+
 // Champs ajoutés au formulaire hors du manifeste : la connexion à
 // l'équipement (si besoin contient equipement ou console) et la
 // destination des fichiers déposés (« Ranger le résultat dans »). Leurs
@@ -41,6 +43,11 @@ type Champ struct {
 	// vers toute connexion (admin).
 	Declarees     []string
 	CoffrePartout bool
+	// LuLe (source interfaces, vlans) : heure de la lecture sur
+	// l'équipement, zéro si jamais lu ; Relire : lecture absente ou de
+	// FraicheurLecture ou plus, le formulaire propose « Relire ».
+	LuLe   time.Time
+	Relire bool
 }
 
 // Option est un choix d'une liste ; Groupe regroupe à l'affichage
@@ -75,4 +82,9 @@ type Contexte struct {
 	// récentes), il se saisit à la main.
 	Declarees     []string
 	CoffrePartout bool
+	// Lectures : heure de la lecture sur l'équipement des listes des
+	// champs source interfaces ou vlans, par id de champ (absente : jamais
+	// lue) ; Maintenant : l'heure de référence (zéro : time.Now).
+	Lectures   map[string]time.Time
+	Maintenant time.Time
 }

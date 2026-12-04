@@ -59,6 +59,7 @@ type moteur struct {
 	conf        *confiance
 	g           *magasin
 	hist        *historique
+	lues        *lectures // dernière lecture d'inventaire par connexion
 	l           lanceur
 	envoyer     func(agentproto.Message) error
 	maintenant  func() time.Time
@@ -101,7 +102,7 @@ func nouveauMoteur(ctx context.Context, c Composants, l lanceur) (*moteur, error
 	}
 	m := &moteur{
 		socket: socket, dossierAide: dossierAide,
-		ctx: ctx, dossier: c.Dossier, conf: conf, g: &magasin{dossier: c.Dossier, conf: conf}, hist: hist, l: l,
+		ctx: ctx, dossier: c.Dossier, conf: conf, g: &magasin{dossier: c.Dossier, conf: conf}, hist: hist, lues: chargerLectures(c.Dossier), l: l,
 		envoyer: envoyer, maintenant: time.Now, delaiArret: delaiArret, delaiLister: delaiLister,
 		executions: map[string]*execution{}, connexions: map[string]string{},
 	}
@@ -453,8 +454,16 @@ func (m *moteur) finir(x *execution, masque *masque, code int, err error) {
 		DerniereErreur: fin.DerniereErreur,
 	}
 	donnees := parties(x.id, x.donnees, x.ignorees)
+	lues := x.donnees
 	x.donnees = nil
 	x.mu.Unlock()
+
+	// Inventaire : sa lecture reste proposée aux formulaires locaux.
+	if x.script.Manifeste.ARole(manifeste.RoleInventaire) {
+		if err := m.lues.noter(x.d.Connexion, time.Unix(fin.Fin, 0), lues); err != nil {
+			log.Printf("scripts : lecture de %s : %v", x.id, err)
+		}
+	}
 
 	// Lignes structurées d'abord, par la file hors ligne : le hub les a
 	// avant execution.fin ou execution.locale.

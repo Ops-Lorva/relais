@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -117,6 +118,15 @@ type donneesFormulaire struct {
 	Champs []champVue
 	Action string
 	Relire bool // une liste source: script peut être relue
+	// Lecture : des listes sont lues sur l'équipement de la connexion
+	// (data-lecture) ; Connexion : celle-ci ; RelireEquipement : une liste
+	// est absente ou trop ancienne et l'inventaire peut se relancer ;
+	// RelireAction : où le poster ; Relecture : exécution lancée.
+	Lecture          bool
+	Connexion        string
+	RelireEquipement bool
+	RelireAction     string
+	Relecture        string
 }
 
 func (p *pageScripts) scriptDemande(r *http.Request) (scripts.Script, bool) {
@@ -205,7 +215,97 @@ func (p *pageScripts) contexte(r *http.Request, s scripts.Script, technicien boo
 			c.Listes[prm.ID] = p.listeScript(r, s, prm.ID).options
 		}
 	}
+	// Interfaces et VLAN : la dernière lecture d'inventaire gardée par le
+	// boîtier pour la connexion choisie (ou la seule proposée), hub ou pas.
+	if formulaire.LuesSurEquipement(s.Manifeste) {
+		cx := formulaire.ConnexionChoisie(formulaire.Construire(s.Manifeste, c), connexionDemandee(r))
+		scripts.ListesLues(p.moteur(), s.Manifeste, &c, cx)
+	}
 	return c
+}
+
+// connexionDemandee rend la connexion du formulaire : postée (saisie
+// libre d'abord), sinon ?connexion= ; "" : aucune.
+func connexionDemandee(r *http.Request) string {
+	if r.Method != http.MethodPost {
+		return r.URL.Query().Get("connexion")
+	}
+	for _, k := range []string{formulaire.ChampConnexion + "__libre", formulaire.ChampConnexion, "connexion"} {
+		if v := strings.TrimSpace(r.PostFormValue(k)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// inventaire rend le script d'inventaire que le mode permet de lancer.
+func (p *pageScripts) inventaire(technicien bool) (scripts.Script, bool) {
+	var l []scripts.Script
+	for _, s := range p.moteur().Lister(technicien) {
+		if technicien || permisEnModeClient(s) {
+			l = append(l, s)
+		}
+	}
+	return scripts.Inventaire(l)
+}
+
+// adresseFormulaire rend la page du formulaire de s, avec q.
+func adresseFormulaire(s scripts.Script, q url.Values) string {
+	if s.Local {
+		q.Set("local", "1")
+	}
+	a := "/scripts/lancer/" + s.Slug + "/" + s.Version
+	if len(q) > 0 {
+		a += "?" + q.Encode()
+	}
+	return a
+}
+
+// relire relance l'inventaire (script du rôle, permis dans le mode) sur la
+// connexion du formulaire de s, dont une liste est absente ou trop
+// ancienne, puis revient au formulaire avec un lien vers la relecture.
+func (p *pageScripts) relire(w http.ResponseWriter, r *http.Request) {
+	s, ok := p.scriptDemande(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		mauvaiseRequete(w, r, err)
+		return
+	}
+	langue := langueDe(r)
+	id, tech := identiteDe(r.Context())
+	champs := p.champs(r, s, tech)
+	inv, ok := p.inventaire(tech)
+	cx := ""
+	for _, c := range champs {
+		if c.ID == formulaire.ChampConnexion {
+			c.VisibleSi = nil
+			if v, errs := formulaire.Valider([]formulaire.Champ{c}, map[string][]string{c.ID: {r.PostFormValue("connexion")}}); len(errs) == 0 {
+				cx = v[c.ID]
+			}
+		}
+	}
+	if !ok || cx == "" {
+		p.afficherFormulaire(w, r, s, champs, nil, nil, http.StatusUnprocessableEntity, i18n.T(langue, "box.scripts.error.reread"))
+		return
+	}
+	idExec, err := p.moteur().Lancer(fond(r), scripts.Demande{Slug: inv.Slug, Version: inv.Version, Local: inv.Local, Params: map[string]string{},
+		Secrets: map[string]string{}, Connexion: cx, Origine: agentproto.OrigineWeb, Technicien: tech, UtilisateurID: id.UtilisateurID, Identifiant: id.Identifiant})
+	if err != nil {
+		cle := "box.scripts.error.start"
+		if errors.Is(err, scripts.ErrOccupe) {
+			cle = "box.scripts.error.busy"
+		}
+		p.afficherFormulaire(w, r, s, champs, nil, nil, http.StatusUnprocessableEntity, i18n.T(langue, cle))
+		return
+	}
+	if tech {
+		p.a.s.Journal(id, "scripts.lancer", inv.Slug+" "+inv.Version)
+	}
+	p.suivre(idExec, inv, !tech)
+	http.Redirect(w, r, adresseFormulaire(s, url.Values{"connexion": {cx}, "relecture": {idExec}}), http.StatusSeeOther)
 }
 
 func cleListe(s scripts.Script, champ string) string {
@@ -270,8 +370,23 @@ func (p *pageScripts) afficherFormulaire(w http.ResponseWriter, r *http.Request,
 	if s.Local {
 		d.Action += "?local=1"
 	}
+	if d.Lecture = formulaire.LuesSurEquipement(s.Manifeste); d.Lecture {
+		d.Connexion = formulaire.ConnexionChoisie(champs, connexionDemandee(r))
+		d.RelireAction = strings.Replace(d.Action, "/scripts/lancer/", "/scripts/relire/", 1)
+		if x := r.URL.Query().Get("relecture"); agentproto.IDExecutionValide(x) {
+			d.Relecture = x
+		}
+		_, invOK := p.inventaire(tech)
+		d.RelireEquipement = invOK && d.Connexion != "" && slices.ContainsFunc(champs, func(c formulaire.Champ) bool { return c.Relire })
+	}
 	for _, c := range champs {
 		v := champVue{Champ: c}
+		if c.ID == formulaire.ChampConnexion && valeurs == nil && d.Connexion != "" {
+			v.Valeurs = []string{d.Connexion}
+			if !slices.ContainsFunc(c.Options, func(o formulaire.Option) bool { return o.Valeur == d.Connexion }) {
+				v.Saisie = d.Connexion
+			}
+		}
 		switch c.ID {
 		case formulaire.ChampConnexion:
 			v.Libelle = i18n.T(langue, "box.scripts.field.connection")

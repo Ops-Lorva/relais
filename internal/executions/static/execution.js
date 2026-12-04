@@ -4,6 +4,8 @@
 // Exécution : pour chaque pre[data-flux], suit le flux SSE : voyants des
 // étapes, lignes de sortie, état ; recharge la page à la fin pour afficher
 // ce qui est gardé ; data-erreur est ajouté si le flux se coupe.
+// Un formulaire [data-lecture] (listes lues sur l'équipement) se recharge
+// avec ?connexion= quand la connexion change.
 (function () {
   function valeurs(form, nom) {
     var l = [];
@@ -75,7 +77,15 @@
     var form = document.getElementById('lancement');
     if (form) {
       appliquer(form);
-      form.addEventListener('change', function () { appliquer(form); });
+      form.addEventListener('change', function (ev) {
+        // Listes lues sur l'équipement : elles suivent la connexion.
+        var nom = ev.target && ev.target.name;
+        if (form.hasAttribute('data-lecture') && (nom === '_connexion' || nom === '_connexion__libre')) {
+          var cx = valeurs(form, '_connexion')[0];
+          if (cx) { window.location.search = '?connexion=' + encodeURIComponent(cx); return; }
+        }
+        appliquer(form);
+      });
       form.addEventListener('input', function () { appliquer(form); });
     }
     document.querySelectorAll('pre[data-flux]').forEach(suivre);

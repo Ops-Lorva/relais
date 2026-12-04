@@ -27,6 +27,8 @@
   "menu.scripts.field.connection": "Connexion",
   "menu.scripts.field.destination": "Ranger le résultat dans",
   "menu.scripts.field.typed": "Saisir une valeur",
+  "menu.scripts.list.read_at": "Lu sur l'équipement le {0}",
+  "menu.scripts.list.never_read": "Jamais lu sur l'équipement : lancer l'inventaire",
   "menu.scripts.field.address": "Saisir une adresse",
   "menu.scripts.run": "Lancer",
   "menu.scripts.busy": "Une exécution utilise déjà cette connexion.",

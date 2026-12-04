@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"net/http"
+	"net/url"
 	"slices"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
@@ -133,6 +135,15 @@ type vueFormulaire struct {
 	Elevation bool
 	// Relire : un champ source: script a une liste à relire.
 	Relire bool
+	// Lecture : le formulaire a des listes lues sur l'équipement
+	// (data-lecture : changer de connexion recharge la page) ;
+	// Connexion : celle qui désigne l'équipement lu ; RelireEquipement :
+	// une liste est absente ou trop ancienne et u peut relire ;
+	// Relecture : exécution de la relecture lancée.
+	Lecture          bool
+	Connexion        string
+	RelireEquipement bool
+	Relecture        string
 }
 
 // pageFormulaire sert GET /devices/{id}/scripts/{script} ; les listes
@@ -170,14 +181,27 @@ func (h *hub) afficherFormulaire(w http.ResponseWriter, r *http.Request, b boiti
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
 	listes, errListes := h.lireListes(ctx, b.ID, s.Slug, s.Version, s.m, relire)
-	champs, err := h.champs(ctx, u, b, s.m, listes)
+	connexion := r.FormValue("connexion")
+	if valeurs != nil {
+		connexion = premiere(valeurs[formulaire.ChampConnexion])
+	}
+	champs, lu, err := h.champs(ctx, u, b, s.m, listes, connexion)
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
 	reaff := formulaire.AReafficher(champs, valeurs)
-	v := vueFormulaire{Boitier: b, Script: s, Elevation: s.Sensible()}
+	v := vueFormulaire{Boitier: b, Script: s, Elevation: s.Sensible(), Lecture: formulaire.LuesSurEquipement(s.m), Connexion: lu.connexion}
+	if x := r.URL.Query().Get("relecture"); agentproto.IDExecutionValide(x) {
+		v.Relecture = x
+	}
+	if v.Lecture && len(reaff[formulaire.ChampConnexion]) == 0 && lu.connexion != "" {
+		reaff[formulaire.ChampConnexion] = []string{lu.connexion}
+	}
 	for _, c := range champs {
+		if c.Relire && lu.equipementID != 0 && peutLancerPour(u, b.siteID) && SourceDe(h.d).Relire != nil {
+			v.RelireEquipement = true
+		}
 		cv := champVue{Champ: c, Libelle: c.Libelle, Valeurs: reaff[c.ID], ListeErr: errListes[c.ID]}
 		switch c.ID {
 		case formulaire.ChampConnexion:
@@ -212,6 +236,53 @@ func (h *hub) afficherFormulaire(w http.ResponseWriter, r *http.Request, b boiti
 		v.Champs = append(v.Champs, cv)
 	}
 	ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: s.Nom + " · " + b.Nom, Nav: "boitiers", Donnees: v, Message: rf.message, Code: rf.code})
+}
+
+// relireEquipement sert POST /devices/{id}/scripts/{script}/reread :
+// relit (inventaire) l'équipement que désigne la connexion postée, au nom
+// de l'utilisateur (admin ou technicien du site, SourceDe(d).Relire :
+// executions.LancerPour), puis revient au formulaire.
+func (h *hub) relireEquipement(w http.ResponseWriter, r *http.Request) {
+	b, ok := h.boitierVisible(w, r)
+	if !ok {
+		return
+	}
+	s, ok := h.scriptDemande(w, r, r.PathValue("script"))
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	u := app.UtilisateurDe(ctx)
+	if !peutLancerPour(u, b.siteID) {
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "executions.error.forbidden"))
+		return
+	}
+	connexion := r.PostFormValue("connexion")
+	src := SourceDe(h.d)
+	impossible := func() {
+		h.afficherFormulaire(w, r, b, s, false, nil, refus{code: http.StatusConflict, message: i18n.TC(ctx, "executions.error.reread")})
+	}
+	if src.Equipement == nil || src.Relire == nil || connexion == "" {
+		impossible()
+		return
+	}
+	eq, err := src.Equipement(ctx, h.d, u, b.ID, connexion)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if eq == 0 {
+		impossible()
+		return
+	}
+	id, err := src.Relire(ctx, h.d, u, eq)
+	if err != nil {
+		log.Printf("executions: relecture de l'équipement %d par %s : %v", eq, u.Nom, err)
+		impossible()
+		return
+	}
+	q := url.Values{"connexion": {connexion}, "relecture": {id}}
+	http.Redirect(w, r, "/devices/"+itoa(b.ID)+"/scripts/"+itoa(s.ID)+"?"+q.Encode(), http.StatusSeeOther)
 }
 
 // vueChoix est la donnée du gabarit choix (choix du boîtier).

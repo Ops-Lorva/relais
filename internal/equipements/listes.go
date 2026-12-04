@@ -111,6 +111,42 @@ func Connexions(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID 
 	return l, nil
 }
 
+// EquipementDe rend l'équipement lu (non candidat) que désigne la
+// connexion du boîtier dans un formulaire, si u voit le boîtier : le
+// dernier vu sur ce port console, ou à cette adresse sur le boîtier ou son
+// site. 0 : aucun.
+func EquipementDe(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, connexion string) (int64, error) {
+	var siteID sql.NullInt64
+	err := d.DB.QueryRowContext(ctx, `SELECT site_id FROM boitiers WHERE id = ? AND revoque_le IS NULL`, boitierID).Scan(&siteID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	var site *int64
+	if siteID.Valid {
+		site = &siteID.Int64
+	}
+	if !auth.PeutVoirSite(u, site) {
+		return 0, nil
+	}
+	tx, err := d.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return 0, err
+	}
+	id, err := resoudre(ctx, tx, origine{boitierID: boitierID, siteID: siteID, connexion: connexion})
+	tx.Rollback()
+	if err != nil || id == 0 {
+		return 0, err
+	}
+	var n int
+	if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM equipements WHERE id = ? AND candidat = 0`, id).Scan(&n); err != nil || n == 0 {
+		return 0, err
+	}
+	return id, nil
+}
+
 // types rend les connexions proposées pour le candidat : selon ses ports
 // ouverts (scan), sinon ssh et telnet.
 func (c candidat) types() []string {

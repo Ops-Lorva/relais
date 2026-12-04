@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 )
 
@@ -137,5 +139,44 @@ func TestInterfacesFiltres(t *testing.T) {
 	}
 	if l, quand, err := Interfaces(ctx, b.d, 999, ""); err != nil || len(l) != 0 || !quand.IsZero() {
 		t.Fatalf("équipement inconnu : %v %v %v", l, quand, err)
+	}
+}
+
+// TestEquipementDeConnexion : la connexion choisie dans un formulaire
+// désigne l'équipement dont les listes sont lues : celui vu sur ce port
+// console, ou à cette adresse sur le boîtier ou son site ; rien pour un
+// autre site, une connexion inconnue ou illisible. La source des
+// formulaires porte cette résolution et la relecture au nom de u.
+func TestEquipementDeConnexion(t *testing.T) {
+	b := nouveauBanc(t)
+	ctx := context.Background()
+	b.exec("h-1", 1, "console:console1")
+	b.donnees(1, "h-1", 1, true, `@equipement serie=FOC1 nom=SW-COEUR adresse=192.0.2.2`)
+	b.exec("h-2", 1, "ssh:192.0.2.9")
+	b.donnees(1, "h-2", 1, true, `@equipement serie=FOC9 nom=SW-BUREAU`)
+	id, id9 := b.id("FOC1"), b.id("FOC9")
+	for _, c := range []struct {
+		u         *app.Utilisateur
+		connexion string
+		attendu   int64
+	}{
+		{lea, "console:console1", id},
+		{bruno, "console:console1", id},
+		{lea, "ssh:192.0.2.9", id9},
+		{lea, "console:console2", 0},
+		{lea, "ssh:203.0.113.1", 0},
+		{lea, "n'importe quoi", 0},
+		{marc, "console:console1", 0},
+	} {
+		if x, err := EquipementDe(ctx, b.d, c.u, 1, c.connexion); err != nil || x != c.attendu {
+			t.Errorf("%s %q : %d %v, %d attendu", c.u.Nom, c.connexion, x, err, c.attendu)
+		}
+	}
+	src := executions.SourceDe(b.d)
+	if src.Equipement == nil || src.Relire == nil {
+		t.Fatal("source des formulaires incomplète")
+	}
+	if x, _ := src.Equipement(ctx, b.d, lea, 1, "console:console1"); x != id {
+		t.Errorf("source : %d", x)
 	}
 }

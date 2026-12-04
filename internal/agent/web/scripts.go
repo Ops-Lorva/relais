@@ -64,6 +64,7 @@ func monterScriptsClient(mux *http.ServeMux, a *appli) {
 	mux.HandleFunc("GET /scripts", p.liste)
 	mux.HandleFunc("GET /scripts/lancer/{slug}/{version}", p.formulaire)
 	mux.HandleFunc("POST /scripts/lancer/{slug}/{version}", p.lancer)
+	mux.HandleFunc("POST /scripts/relire/{slug}/{version}", p.relire)
 	mux.HandleFunc("GET /scripts/execution/{id}", p.execution)
 }
 

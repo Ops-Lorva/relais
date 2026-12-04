@@ -8,10 +8,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
@@ -255,5 +257,47 @@ func TestHistoriqueMenu(t *testing.T) {
 		if !strings.Contains(ecran, s) {
 			t.Errorf("%q absent de l'écran :\n%s", s, ecran)
 		}
+	}
+}
+
+// moteurLecteur est un faux moteur qui garde une lecture d'inventaire.
+type moteurLecteur struct {
+	*moteurFaux
+	lues map[string]scripts.Lecture
+}
+
+func (m *moteurLecteur) Lecture(connexion string) (scripts.Lecture, bool) {
+	l, ok := m.lues[connexion]
+	return l, ok
+}
+
+// TestHorsLigneDerniereLectureMenu : le menu demande la connexion d'abord,
+// puis propose les interfaces (filtrées) et VLAN de la dernière lecture
+// d'inventaire gardée par le boîtier pour cette connexion, avec son heure.
+func TestHorsLigneDerniereLectureMenu(t *testing.T) {
+	f, fm := fauxScripts()
+	fm.liste = []scripts.Script{{Slug: "poe", Version: "1.0", Nom: "Couper le PoE", Public: "technicien",
+		Manifeste: manifeste.Manifeste{Nom: "Couper le PoE", Public: "technicien", Besoin: []string{"equipement"},
+			Parametres: []manifeste.Parametre{{ID: "ports", Type: "choix", Libelle: "Ports", Source: "interfaces", Filtre: "poe", Requis: true},
+				{ID: "vlan", Type: "vlan", Libelle: "VLAN", Source: "vlans"}}}}}
+	le := time.Date(2026, 12, 4, 9, 30, 0, 0, time.Local)
+	m := &moteurLecteur{moteurFaux: fm, lues: map[string]scripts.Lecture{"console:console1": {Connexion: "console:console1", Le: le,
+		Interfaces: []formulaire.Interface{{Nom: "Gi1/0/1", Etat: "connected", PoE: "on", Description: "Caméra hall"}, {Nom: "Gi1/0/2", PoE: "off"}},
+		VLANs:      []formulaire.VLAN{{ID: 30, Nom: "Caméras"}}}}}
+	f.LesScripts = m
+	// Scripts, Couper le PoE, connexion console1, port Gi1/0/1, VLAN 30,
+	// lancer ; après la fin : exit, retour, quitter.
+	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "811121", apres: "exit\rqq", fini: fm.fini})
+	for _, s := range []string{"Gi1/0/1 · Caméra hall · connected", "30 · Caméras", "04/12 09:30"} {
+		if !strings.Contains(ecran, s) {
+			t.Errorf("%q absent de l'écran :\n%s", s, ecran)
+		}
+	}
+	if strings.Contains(ecran, "Gi1/0/2") {
+		t.Error("port sans PoE proposé")
+	}
+	l := m.lances()
+	if len(l) != 1 || l[0].Connexion != "console:console1" || l[0].Params["ports"] != "Gi1/0/1" || l[0].Params["vlan"] != "30" {
+		t.Fatalf("demande %+v", l)
 	}
 }

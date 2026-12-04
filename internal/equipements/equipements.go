@@ -27,6 +27,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/lignes"
+	"github.com/Ops-Lorva/relais/internal/manifeste"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -49,11 +50,15 @@ var ErrIndisponible = errors.New("equipements: relecture indisponible")
 var ErrInterdit = errors.New("equipements: action réservée aux techniciens du site")
 
 // Register écoute execution.donnees (Ingerer, partie par partie), pose
-// les listes des formulaires (executions.DefinirSource) et monte les pages :
+// les listes des formulaires et la relecture au nom d'un utilisateur
+// (executions.DefinirSource) et monte les pages :
 // /equipment/{id} (fiche, lien des notifications), /sites/{id}/equipment
 // (liste du site, candidats, ajout manuel).
 func Register(mux *http.ServeMux, d *app.Deps) {
-	executions.DefinirSource(d, executions.SourceEquipements{Connexions: Connexions, Interfaces: Interfaces, VLANs: VLANs})
+	executions.DefinirSource(d, executions.SourceEquipements{Connexions: Connexions, Interfaces: Interfaces, VLANs: VLANs, Equipement: EquipementDe,
+		Relire: func(ctx context.Context, d *app.Deps, u *app.Utilisateur, equipementID int64) (string, error) {
+			return RelirePour(ctx, d, u, equipementID, manifeste.RoleInventaire)
+		}})
 	d.Agents.SurMessage(agentproto.TExecutionDonnees, func(boitierID int64, m agentproto.Message) {
 		var x agentproto.ExecutionDonnees
 		if err := m.Lire(&x); err != nil || !agentproto.IDExecutionValide(x.ID) || len(x.Lignes) > lignes.ParExecutionMax {

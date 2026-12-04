@@ -162,23 +162,35 @@ func optionsListe(valeurs []json.RawMessage) []formulaire.Option {
 	return l
 }
 
+// lectureEquipement : l'équipement dont les listes source interfaces et
+// vlans ont été lues, et la connexion qui l'a désigné (0, "" : aucun).
+type lectureEquipement struct {
+	connexion    string
+	equipementID int64
+}
+
 // champs rend le formulaire de m sur le boîtier b pour u : contexte de
 // formulaire.Construire (ports, connexions, fichiers, identifiants,
-// destinations si m.Depose, listes déjà lues), puis les fichiers d'un
-// champ filtré (filtre: <type>) réduits à ce type.
-func (h *hub) champs(ctx context.Context, u *app.Utilisateur, b boitier, m manifeste.Manifeste, listes map[string][]formulaire.Option) ([]formulaire.Champ, error) {
+// destinations si m.Depose, listes déjà lues, listes lues sur l'équipement
+// de la connexion choisie, sinon de la seule proposée), puis les fichiers
+// d'un champ filtré (filtre: <type>) réduits à ce type.
+func (h *hub) champs(ctx context.Context, u *app.Utilisateur, b boitier, m manifeste.Manifeste, listes map[string][]formulaire.Option, connexion string) ([]formulaire.Champ, lectureEquipement, error) {
+	var lu lectureEquipement
+	if listes == nil {
+		listes = map[string][]formulaire.Option{}
+	}
 	c := formulaire.Contexte{Listes: listes, ModeTechnicien: true}
 	var err error
 	if c.Ports, err = ports(ctx, h.d, b.ID); err != nil {
-		return nil, err
+		return nil, lu, err
 	}
 	if c.Connexions, c.Declarees, err = h.connexions(ctx, u, b); err != nil {
-		return nil, err
+		return nil, lu, err
 	}
 	c.CoffrePartout = identifiants.CoffrePermis(u, false)
 	fichiers, err := fichiersTypes(ctx, h.d, u)
 	if err != nil {
-		return nil, err
+		return nil, lu, err
 	}
 	types := map[string]string{}
 	for _, f := range fichiers {
@@ -189,10 +201,16 @@ func (h *hub) champs(ctx context.Context, u *app.Utilisateur, b boitier, m manif
 	if m.Depose {
 		c.Destinations, c.DestinationDefaut, err = bibliotheque.Destinations(ctx, h.d, u, b.ID)
 		if err != nil {
-			return nil, err
+			return nil, lu, err
 		}
 	}
 	champs := formulaire.Construire(m, c)
+	if formulaire.LuesSurEquipement(m) {
+		if lu, err = h.listesEquipement(ctx, u, b, m, &c, formulaire.ConnexionChoisie(champs, connexion)); err != nil {
+			return nil, lu, err
+		}
+		champs = formulaire.Construire(m, c)
+	}
 	for i, ch := range champs {
 		if ch.Type != "fichier" || ch.Filtre == "" {
 			continue
@@ -205,7 +223,44 @@ func (h *hub) champs(ctx context.Context, u *app.Utilisateur, b boitier, m manif
 		}
 		champs[i].Options = garde
 	}
-	return champs, nil
+	return champs, lu, nil
+}
+
+// listesEquipement remplit, dans c, les listes des champs source
+// interfaces et vlans de m et l'heure de leur lecture, lues sur
+// l'équipement que désigne la connexion (equipements, par SourceDe).
+// Appels l'un après l'autre : la base n'a qu'une connexion.
+func (h *hub) listesEquipement(ctx context.Context, u *app.Utilisateur, b boitier, m manifeste.Manifeste, c *formulaire.Contexte, connexion string) (lectureEquipement, error) {
+	lu := lectureEquipement{connexion: connexion}
+	src := SourceDe(h.d)
+	if connexion == "" || src.Equipement == nil {
+		return lu, nil
+	}
+	var err error
+	if lu.equipementID, err = src.Equipement(ctx, h.d, u, b.ID, connexion); err != nil || lu.equipementID == 0 {
+		return lu, err
+	}
+	c.Lectures = map[string]time.Time{}
+	for _, p := range m.Parametres {
+		var opts []formulaire.Option
+		var le time.Time
+		switch {
+		case p.Source == formulaire.SourceInterfaces && src.Interfaces != nil:
+			opts, le, err = src.Interfaces(ctx, h.d, lu.equipementID, p.Filtre)
+		case p.Source == formulaire.SourceVLANs && src.VLANs != nil:
+			opts, le, err = src.VLANs(ctx, h.d, lu.equipementID)
+		default:
+			continue
+		}
+		if err != nil {
+			return lu, err
+		}
+		c.Listes[p.ID] = opts
+		if !le.IsZero() {
+			c.Lectures[p.ID] = le
+		}
+	}
+	return lu, nil
 }
 
 // ports rend les ports console du boîtier.
@@ -234,12 +289,15 @@ func ports(ctx context.Context, d *app.Deps, boitierID int64) ([]formulaire.Opti
 // adressesRecentes : connexions réseau saisies récemment proposées.
 const adressesRecentes = 5
 
-// connexions rend les équipements joignables par le réseau : équipements
-// du boîtier ou de son site (adresse de gestion, connexions déclarées),
-// hôtes du dernier scan avec SSH ou telnet ouvert, connexions récentes de
-// u sur ce boîtier ; et les valeurs déclarées sur le boîtier (declarees,
-// décision du 04/12 : l'adresse de gestion seule n'en est pas une),
-// seules cibles d'un identifiant du coffre hors admin.
+// connexions rend les équipements joignables par le réseau : ceux
+// d'equipements (SourceDe : équipements du site joignables en SSH ou
+// telnet, candidats « à identifier » ; ses ports console sont déjà dans
+// Ports), sinon équipements du boîtier ou de son site (adresse de
+// gestion) et hôtes du dernier scan avec SSH ou telnet ouvert ; puis les
+// connexions déclarées et les connexions récentes de u sur ce boîtier ; et
+// les valeurs déclarées sur le boîtier (declarees, décision du 04/12 :
+// l'adresse de gestion seule n'en est pas une), seules cibles d'un
+// identifiant du coffre hors admin.
 func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]formulaire.Option, []string, error) {
 	var l []formulaire.Option
 	decl, err := declarees(ctx, h.d, b)
@@ -250,6 +308,23 @@ func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]
 		if !slices.ContainsFunc(l, func(o formulaire.Option) bool { return o.Valeur == valeur }) {
 			l = append(l, formulaire.Option{Valeur: valeur, Libelle: libelle, Groupe: groupe})
 		}
+	}
+	if src := SourceDe(h.d).Connexions; src != nil {
+		vues, err := src(ctx, h.d, u, b.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, o := range vues {
+			if !strings.HasPrefix(o.Valeur, "console:") {
+				ajouter(o.Valeur, o.Libelle, o.Groupe)
+			}
+		}
+		groupe := i18n.TC(ctx, "executions.group.equipment")
+		for _, v := range decl {
+			_, adresse, _ := strings.Cut(v, ":")
+			ajouter(v, adresse, groupe)
+		}
+		return h.recentes(ctx, u, b, l, decl)
 	}
 	rows, err := h.d.DB.QueryContext(ctx, `SELECT adresse_gestion, IFNULL(nom, ''), IFNULL(modele, '') FROM equipements
 		WHERE adresse_gestion != '' AND candidat = 0 AND (boitier_id = ? OR (site_id IS NOT NULL AND site_id = ?)) ORDER BY nom, id`, b.ID, b.siteID)
@@ -300,13 +375,20 @@ func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]
 			ajouter("telnet:"+a.String(), libelle+" · telnet", groupe)
 		}
 	}
-	rows, err = h.d.DB.QueryContext(ctx, `SELECT connexion FROM executions WHERE boitier_id = ? AND lance_par = ?
+	return h.recentes(ctx, u, b, l, decl)
+}
+
+// recentes ajoute à l les connexions réseau récentes de u sur le boîtier
+// (adressesRecentes au plus, hors celles déjà proposées) et rend la liste
+// avec decl.
+func (h *hub) recentes(ctx context.Context, u *app.Utilisateur, b boitier, l []formulaire.Option, decl []string) ([]formulaire.Option, []string, error) {
+	rows, err := h.d.DB.QueryContext(ctx, `SELECT connexion FROM executions WHERE boitier_id = ? AND lance_par = ?
 		AND (connexion LIKE 'ssh:%' OR connexion LIKE 'telnet:%') ORDER BY debut DESC, rowid DESC LIMIT 50`, b.ID, u.ID)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer rows.Close()
-	groupe = i18n.TC(ctx, "executions.group.recent")
+	groupe := i18n.TC(ctx, "executions.group.recent")
 	n := 0
 	for rows.Next() && n < adressesRecentes {
 		var cx string
@@ -314,7 +396,7 @@ func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]
 			return nil, nil, err
 		}
 		if !slices.ContainsFunc(l, func(o formulaire.Option) bool { return o.Valeur == cx }) {
-			ajouter(cx, cx, groupe)
+			l = append(l, formulaire.Option{Valeur: cx, Libelle: cx, Groupe: groupe})
 			n++
 		}
 	}

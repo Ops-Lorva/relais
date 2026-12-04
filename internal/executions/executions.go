@@ -37,7 +37,8 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
-// Register monte /devices/{id}/scripts, /scripts/{id}/runs/new,
+// Register monte /devices/{id}/scripts (et la relecture de l'équipement
+// d'un formulaire, …/reread), /scripts/{id}/runs/new,
 // /executions et /executions/{id} ; écoute execution.*, liste,
 // execution.locale, fichier.pret et fichier.erreur ; clôt les exécutions
 // qu'un hub arrêté a laissées en cours.
@@ -60,6 +61,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /devices/{id}/scripts", h.pageScripts)
 	mux.HandleFunc("GET /devices/{id}/scripts/{script}", h.pageFormulaire)
 	mux.HandleFunc("POST /devices/{id}/scripts/{script}", h.lancer)
+	mux.HandleFunc("POST /devices/{id}/scripts/{script}/reread", h.relireEquipement)
 	mux.HandleFunc("GET /scripts/{id}/runs/new", h.pageChoixBoitier)
 	mux.HandleFunc("GET /executions", h.pageHistorique)
 	mux.HandleFunc("GET /executions/{exec}", h.pageExecution)

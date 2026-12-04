@@ -19,6 +19,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
@@ -432,4 +433,75 @@ func TestIdentifiantSaisiNonGarde(t *testing.T) {
 	for _, p := range []string{"/scripts", "/scripts/lancer/recuperer-config/1.2", "/scripts/execution/l-1"} {
 		absent(t, demander(t, h, "GET", p, nil, "").Body.String(), "admin-sw", "Pa55-tres-secret", "En4ble-secret", "Mdp-du-champ")
 	}
+}
+
+// moteurLecteur est un faux moteur qui garde une lecture d'inventaire.
+type moteurLecteur struct {
+	*fauxMoteur
+	lues map[string]scripts.Lecture
+}
+
+func (m *moteurLecteur) Lecture(connexion string) (scripts.Lecture, bool) {
+	l, ok := m.lues[connexion]
+	return l, ok
+}
+
+var (
+	scriptPoE = scripts.Script{Slug: "poe", Version: "1.0", Nom: "Couper le PoE", Public: "technicien",
+		Manifeste: manifeste.Manifeste{Nom: "Couper le PoE", Public: "technicien", Besoin: []string{"equipement"},
+			Parametres: []manifeste.Parametre{{ID: "ports", Type: "choix", Source: "interfaces", Filtre: "poe", Multiple: true, Requis: true},
+				{ID: "vlan", Type: "vlan", Source: "vlans"}}}}
+	scriptInventaire = scripts.Script{Slug: "inventaire", Version: "1.2", Nom: "Inventaire", Public: "technicien",
+		Manifeste: manifeste.Manifeste{Nom: "Inventaire", Public: "technicien", Besoin: []string{"equipement"}, Roles: []string{manifeste.RoleInventaire}}}
+)
+
+// TestHorsLigneDerniereLecture : la page locale propose les interfaces et
+// VLAN de la dernière lecture d'inventaire gardée par le boîtier pour la
+// connexion choisie, sans le hub ; au-delà de 15 min, « Relire » relance
+// l'inventaire sur cette connexion et revient au formulaire.
+func TestHorsLigneDerniereLecture(t *testing.T) {
+	f, fm := fauxAvecScripts()
+	fm.liste = append(fm.liste, scriptPoE, scriptInventaire)
+	m := &moteurLecteur{fauxMoteur: fm, lues: map[string]scripts.Lecture{"console:console1": {
+		Connexion: "console:console1", Le: time.Now().Add(-2 * time.Minute),
+		Interfaces: []formulaire.Interface{{Nom: "Gi1/0/1", Etat: "connected", PoE: "on", Description: "Caméra hall"}, {Nom: "Gi1/0/2", PoE: "off"}},
+		VLANs:      []formulaire.VLAN{{ID: 30, Nom: "Caméras"}}}}}
+	f.LesScripts = m
+	h := Nouveau(f, t.TempDir())
+
+	corps := demander(t, h, "GET", "/scripts/lancer/poe/1.0?connexion=console:console1", nil, "").Body.String()
+	contient(t, corps, `<option value="Gi1/0/1">Gi1/0/1 · Caméra hall · connected</option>`, `<option value="30">30 · Caméras</option>`,
+		`<option value="console:console1" selected>`, "data-lecture")
+	absent(t, corps, "Gi1/0/2", "/scripts/relire/")
+	w := poster(t, h, "/scripts/lancer/poe/1.0", url.Values{"_connexion": {"console:console1"}, "ports": {"Gi1/0/1"}, "vlan": {"30"}})
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("lancement : %d %s", w.Code, w.Body.String())
+	}
+	if l := m.lances(); len(l) != 1 || l[0].Params["ports"] != "Gi1/0/1" || l[0].Params["vlan"] != "30" || l[0].Connexion != "console:console1" {
+		t.Fatalf("demande %+v", l)
+	}
+
+	// Lecture ancienne : « Relire » lance l'inventaire sur la connexion.
+	l := m.lues["console:console1"]
+	l.Le = time.Now().Add(-20 * time.Minute)
+	m.lues["console:console1"] = l
+	corps = demander(t, h, "GET", "/scripts/lancer/poe/1.0?connexion=console:console1", nil, "").Body.String()
+	contient(t, corps, `action="/scripts/relire/poe/1.0"`, `name="connexion" value="console:console1"`)
+	w = poster(t, h, "/scripts/relire/poe/1.0", url.Values{"connexion": {"console:console1"}})
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/scripts/lancer/poe/1.0?connexion=console%3Aconsole1&relecture=l-1" {
+		t.Fatalf("relire : %d %q", w.Code, w.Header().Get("Location"))
+	}
+	lances := m.lances()
+	if d := lances[len(lances)-1]; d.Slug != "inventaire" || d.Version != "1.2" || d.Connexion != "console:console1" || len(d.Params) != 0 {
+		t.Fatalf("relecture %+v", d)
+	}
+	contient(t, demander(t, h, "GET", "/scripts/lancer/poe/1.0?connexion=console:console1&relecture=l-1", nil, "").Body.String(), `href="/scripts/execution/l-1"`)
+	// Connexion hors de la liste : rien.
+	if w := poster(t, h, "/scripts/relire/poe/1.0", url.Values{"connexion": {"console:console9"}}); w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("connexion inconnue : %d", w.Code)
+	}
+	// Jamais lue : liste vide et « Relire ».
+	corps = demander(t, h, "GET", "/scripts/lancer/poe/1.0?connexion=ssh:192.0.2.9", nil, "").Body.String()
+	absent(t, corps, "Caméra hall")
+	contient(t, corps, `name="connexion" value="ssh:192.0.2.9"`)
 }

@@ -207,16 +207,24 @@ func (m *menu) erreurChamp(c formulaire.Champ, vals []string) string {
 // identifiant) ne vivent que le temps du lancement.
 func (m *menu) lancerScript(s scripts.Script) {
 	titre := s.Nom
-	champs := formulaire.Construire(s.Manifeste, m.contexte(s))
+	cf := m.contexte(s)
+	champs := formulaire.Construire(s.Manifeste, cf)
 	valeurs := map[string][]string{}
 	secrets := map[string]string{}
 	defer clear(secrets)
-	for _, c := range champs {
+	for i := 0; i < len(champs); i++ {
+		c := champs[i]
 		if !formulaire.Visibles(champs, valeurs)[c.ID] {
 			continue
 		}
 		if !m.demanderChamp(titre, c, valeurs, secrets) {
 			return
+		}
+		// Connexion choisie (demandée d'abord) : les interfaces et VLAN
+		// de sa dernière lecture d'inventaire gardée par le boîtier.
+		if c.ID == formulaire.ChampConnexion && formulaire.LuesSurEquipement(s.Manifeste) && len(valeurs[c.ID]) > 0 {
+			scripts.ListesLues(m.svc.Scripts(), s.Manifeste, &cf, valeurs[c.ID][0])
+			champs = formulaire.Construire(s.Manifeste, cf)
 		}
 	}
 	// Les secrets se valident à la saisie : hors de la validation finale.
@@ -311,6 +319,13 @@ func (m *menu) demanderChamp(titre string, c formulaire.Champ, valeurs map[strin
 	}
 	if c.Aide != "" {
 		info = append(info, c.Aide)
+	}
+	if formulaire.LueSurEquipement(c.Source) {
+		if c.LuLe.IsZero() {
+			info = append(info, i18n.T(m.langue, "menu.scripts.list.never_read"))
+		} else {
+			info = append(info, i18n.T(m.langue, "menu.scripts.list.read_at", c.LuLe.Format("02/01 15:04")))
+		}
 	}
 	switch {
 	case c.Type == "identifiant":
