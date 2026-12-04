@@ -94,7 +94,19 @@ Le boîtier garde ses clés de confiance dans `confiance.json` (état de l'agent
 2. **Rotation signée.** Une clé nouvelle n'est acceptée que si elle arrive signée (charge `relais-cle-v1`) par une clé déjà de confiance : l'ancienne clé signe la nouvelle, hors ligne ou depuis le hub, et le hub joint cette signature.
 3. **Acceptation locale.** Sinon la clé est refusée et mise **en attente** ; le hub signale `cle.non_reconnue` aux administrateurs. Un technicien peut l'accepter **sur le boîtier**, en comparant l'empreinte affichée, de la forme `SHA256:…` (le SHA-256 de la clé brute en base64 sans remplissage, comme `ssh-keygen -l`), avec celle que l'admin lit sur le hub.
 
-Prendre le contrôle du hub ne suffit donc pas pour faire accepter une clé de remplacement à un parc déjà rattaché : il faut l'ancienne clé, ou une personne sur chaque boîtier. Un boîtier n'accepte aucun script ni paquet signé par une clé hors de `confiance.json`.
+Un boîtier n'accepte aucun script ni paquet signé par une clé hors de `confiance.json`.
+
+### Ce que protège la confiance, face à un hub compromis
+
+**Ce qu'elle protège : la substitution de la clé de publication.** Qui prend le contrôle du hub ne peut pas faire accepter **sa** clé de publication à un parc déjà rattaché : il lui faut l'ancienne clé (signature de rotation), ou une personne sur chaque boîtier. Sans elle, il ne fait signer ni un script nouveau, ni une version de l'agent qu'il aurait fabriquée.
+
+**Ce qu'elle ne protège pas : un hub compromis prend quand même la main sur le parc.** Le hub pilote les boîtiers par conception ; la signature n'y change rien. Il peut, sans la clé de publication :
+
+- **rebondir vers le `sshd` du boîtier.** Le hub distribue les clés SSH des techniciens (`ClesSSH`, [`protocole-agent.md`](protocole-agent.md) § 10) et ouvre seul les flux `tcp` vers `127.0.0.1:22` (§ 12) : il y pose sa propre clé et entre sous `tech`, root par `sudo`. C'est la voie la plus directe ;
+- **lancer un script déjà signé**, publié ou non, sur n'importe quel boîtier, avec les paramètres de son choix (décision 6 : un script signé non publié est téléchargé et exécuté à la demande du hub). Le script tourne sous `relais-script`, confiné, mais avec ce que le hub lui passe ;
+- **proposer une mise à jour signée de l'agent** : n'importe quelle version déjà signée, y compris une plus ancienne, que le boîtier installera.
+
+Prendre le hub reste donc une prise de contrôle du parc : il se protège comme tel (second facteur, élévation, accès d'administration restreints). La confiance des boîtiers borne seulement ce qu'un hub compromis peut **faire signer** ; l'aide root qui installe l'agent borne, elle, ce qu'un compte `relais` compromis peut faire installer (voir plus bas).
 
 ## Ce que la signature ne couvre pas : les secrets confiés à un script
 
