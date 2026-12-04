@@ -3,6 +3,7 @@
   "ui.nav.sites": "Sites",
   "ui.nav.library": "Library",
   "ui.nav.scripts": "Scripts",
+  "ui.nav.executions": "Runs",
   "ui.nav.sessions": "Sessions",
   "ui.nav.audit": "Audit log",
   "ui.nav.users": "Users",

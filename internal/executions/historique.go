@@ -354,7 +354,7 @@ func (h *hub) pageHistorique(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ui.Afficher(w, r, gabarits, "historique", ui.Page{Titre: i18n.TC(ctx, "executions.history.title"), Nav: "scripts", Donnees: v})
+	ui.Afficher(w, r, gabarits, "historique", ui.Page{Titre: i18n.TC(ctx, "executions.history.title"), Nav: "executions", Donnees: v})
 }
 
 func choixDe(ctx context.Context, d *app.Deps, q string, args []any) ([]choixFiltre, error) {

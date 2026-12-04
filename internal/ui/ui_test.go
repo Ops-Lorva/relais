@@ -74,7 +74,7 @@ func dansLOrdre(t *testing.T, html string, mots ...string) {
 	}
 }
 
-var libellesNav = []string{"Boîtiers", "Sites", "Bibliothèque", "Scripts", "Sessions", "Journal", "Utilisateurs", "Réglages", "Mon profil"}
+var libellesNav = []string{"Boîtiers", "Sites", "Bibliothèque", "Scripts", "Exécutions", "Sessions", "Journal", "Utilisateurs", "Réglages", "Mon profil"}
 
 func TestBaseAfficheBaieEtNav(t *testing.T) {
 	avecBaie(t, []Unite{
@@ -97,7 +97,7 @@ func TestBaseAfficheBaieEtNav(t *testing.T) {
 	if !strings.Contains(nav, `<a class="on" href="/devices"`) {
 		t.Error("entrée active non marquée")
 	}
-	dansLOrdre(t, nav, `href="/devices"`, `href="/sites"`, `href="/library"`, `href="/scripts"`, `href="/sessions"`,
+	dansLOrdre(t, nav, `href="/devices"`, `href="/sites"`, `href="/library"`, `href="/scripts"`, `href="/executions"`, `href="/sessions"`,
 		`href="/audit"`, `href="/users"`, `href="/settings"`, `href="/profile"`)
 
 	tech := &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien"}
@@ -108,7 +108,7 @@ func TestBaseAfficheBaieEtNav(t *testing.T) {
 			t.Errorf("technicien voit %q", m)
 		}
 	}
-	dansLOrdre(t, nav, "Boîtiers", "Sites", "Bibliothèque", "Scripts", "Sessions", "Mon profil")
+	dansLOrdre(t, nav, "Boîtiers", "Sites", "Bibliothèque", "Scripts", "Exécutions", "Sessions", "Mon profil")
 }
 
 func TestBaseEnAnglaisEtEspagnol(t *testing.T) {
@@ -118,9 +118,9 @@ func TestBaseEnAnglaisEtEspagnol(t *testing.T) {
 		langue string
 		mots   []string
 	}{
-		{"en", []string{`<html lang="en">`, "Fleet", "2 devices", "Devices", "Sites", "Library", "Scripts", "Sessions",
+		{"en", []string{`<html lang="en">`, "Fleet", "2 devices", "Devices", "Sites", "Library", "Scripts", "Runs", "Sessions",
 			"Audit log", "Users", "Settings", "My profile", "Sign out"}},
-		{"es", []string{`<html lang="es">`, "Parque", "2 equipos", "Equipos", "Sitios", "Biblioteca", "Scripts", "Sesiones",
+		{"es", []string{`<html lang="es">`, "Parque", "2 equipos", "Equipos", "Sitios", "Biblioteca", "Scripts", "Ejecuciones", "Sesiones",
 			"Registro", "Usuarios", "Ajustes", "Mi perfil", "Cerrar sesión"}},
 		{"fr", []string{`<html lang="fr">`, "Parc", "2 boîtiers", "Boîtiers", "Mon profil", "Se déconnecter"}},
 		// Sans langue dans le contexte : l'anglais.

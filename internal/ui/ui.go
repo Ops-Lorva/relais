@@ -60,6 +60,7 @@ var navigation = []struct {
 	{"sites", "/sites", "ui.nav.sites", false},
 	{"bibliotheque", "/library", "ui.nav.library", false},
 	{"scripts", "/scripts", "ui.nav.scripts", false},
+	{"executions", "/executions", "ui.nav.executions", false},
 	{"sessions", "/sessions", "ui.nav.sessions", false},
 	{"journal", "/audit", "ui.nav.audit", true},
 	{"utilisateurs", "/users", "ui.nav.users", true},
