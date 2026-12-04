@@ -12,6 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/evenements"
@@ -81,15 +82,19 @@ func terminal(s *Salles) http.HandlerFunc {
 		}
 		defer ws.CloseNow()
 
+		// Un agent trop ancien ignore la demande de shell sans répondre :
+		// le motif est donné sans attendre le délai d'ouverture.
+		if cible.shell() && cible.agentAncien {
+			finir(ctx, ws, i18n.T(langue, "console.error.agent_outdated"))
+			return
+		}
 		c, err := s.Rejoindre(cible, u, langue, cols, lignes)
 		if err != nil {
 			cle := "console.end.open_failed"
 			if cible.shell() {
 				cle = "console.end.shell_open_failed"
 			}
-			fin, _ := json.Marshal(map[string]string{"t": "fin", "raison": i18n.T(langue, cle, err.Error())})
-			ecrire(ctx, ws, websocket.MessageText, fin)
-			ws.Close(websocket.StatusNormalClosure, "")
+			finir(ctx, ws, i18n.T(langue, cle, err.Error()))
 			return
 		}
 		defer c.Quitter()
@@ -158,6 +163,13 @@ func terminal(s *Salles) http.HandlerFunc {
 	})
 }
 
+// finir envoie {"t":"fin"} avec sa raison et ferme le websocket.
+func finir(ctx context.Context, ws *websocket.Conn, raison string) {
+	fin, _ := json.Marshal(map[string]string{"t": "fin", "raison": raison})
+	ecrire(ctx, ws, websocket.MessageText, fin)
+	ws.Close(websocket.StatusNormalClosure, "")
+}
+
 func ecrire(ctx context.Context, ws *websocket.Conn, typ websocket.MessageType, b []byte) error {
 	ctx, annuler := context.WithTimeout(ctx, delaiEcriture)
 	defer annuler()
@@ -170,9 +182,10 @@ func chercherCible(r *http.Request, d *app.Deps, u *app.Utilisateur, id int64, p
 	c := Cible{BoitierID: id, Port: port}
 	var site *int64
 	var nomPort sql.NullString
-	err := d.DB.QueryRowContext(r.Context(), `SELECT b.nom, b.site_id, p.nom FROM boitiers b
+	var version string
+	err := d.DB.QueryRowContext(r.Context(), `SELECT b.nom, b.site_id, p.nom, IFNULL(b.version_agent, '') FROM boitiers b
 		LEFT JOIN ports_console p ON p.boitier_id = b.id AND p.port_id = ?
-		WHERE b.id = ? AND b.revoque_le IS NULL`, port, id).Scan(&c.Boitier, &site, &nomPort)
+		WHERE b.id = ? AND b.revoque_le IS NULL`, port, id).Scan(&c.Boitier, &site, &nomPort, &version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Cible{}, false, nil
 	}
@@ -182,6 +195,7 @@ func chercherCible(r *http.Request, d *app.Deps, u *app.Utilisateur, id int64, p
 	if !auth.PeutVoirSite(u, site) {
 		return Cible{}, false, nil
 	}
+	c.agentAncien = agentproto.AgentTropAncien(version)
 	c.NomPort = port
 	if nomPort.Valid && nomPort.String != "" {
 		c.NomPort = nomPort.String

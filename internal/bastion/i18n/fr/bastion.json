@@ -5,6 +5,7 @@
   "bastion.refus.type": "seul le rebond vers un boîtier est permis (ssh -J)",
   "bastion.refus.cible": "cible refusée : nom d'un boîtier et port 22 seulement",
   "bastion.refus.hors_ligne": "boîtier hors ligne",
+  "bastion.refus.agent_ancien": "agent du boîtier trop ancien : le mettre à jour en 0.4.0",
   "bastion.refus.trop": "trop de rebonds ouverts",
   "bastion.refus.ouverture": "le boîtier n'a pas pu joindre son sshd"
 }

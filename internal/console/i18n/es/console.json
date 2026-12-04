@@ -9,6 +9,7 @@
   "console.error.bad_request": "Solicitud no válida",
   "console.error.not_found": "No encontrado",
   "console.error.offline": "Equipo fuera de línea",
+  "console.error.agent_outdated": "Agente demasiado antiguo: actualizar el equipo a 0.4.0",
   "console.audit.opened": "Abre la consola",
   "console.audit.took_control": "Toma el control de la consola",
   "console.end.access": "Acceso al equipo retirado",

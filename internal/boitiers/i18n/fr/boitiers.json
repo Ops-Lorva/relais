@@ -31,6 +31,7 @@
   "devices.terminal.reconnect": "Reconnecter",
   "devices.terminal.closed": "Session fermée",
   "devices.offline": "hors ligne",
+  "devices.agent_outdated": "Agent à mettre à jour en 0.4.0 : shell et outils indisponibles",
   "devices.no_adapter": "adaptateur absent",
   "devices.network.profile": "Profil {0}",
   "devices.network.addresses": "Adresses",

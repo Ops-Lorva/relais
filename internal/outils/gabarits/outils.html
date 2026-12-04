@@ -3,7 +3,9 @@
 {{define "demande"}}{{if eq .Type "scan"}}{{.Params.cible}} · {{t (print "tools.scan." .Params.profil)}}{{else}}{{.Resume}}{{end}}{{end}}
 {{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{.Boitier.Titre}}</h3><div class="right"><a class="btn" href="/devices/{{.Boitier.ID}}">{{t "tools.device"}}</a></div></div>
 {{with $.Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
-{{- if .EnLigne}}{{$id := .Boitier.ID}}
+{{- if and .EnLigne .Boitier.Ancien}}{{if not $.Message}}
+<span class="badge ko" style="align-self:flex-start">{{t "tools.error.agent_outdated"}}</span>{{end}}
+{{- else if .EnLigne}}{{$id := .Boitier.ID}}
 <div class="cols even">
 <div class="card"><h4>{{t "tools.ping"}}</h4>
 <form class="form" method="post" action="/devices/{{$id}}/tools/ping">

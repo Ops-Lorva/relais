@@ -33,6 +33,9 @@ type Cible struct {
 	Port      string // ID du port, « console1 »
 	NomPort   string // nom affiché, « Console 1 »
 	Type      string // "" ou "console" : console série ; "shell" : shell du boîtier
+	// agentAncien : l'agent précède agentproto.VersionAgentMin et ne sert
+	// pas le shell.
+	agentAncien bool
 }
 
 // shell dit si la cible est le shell du boîtier.

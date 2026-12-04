@@ -114,6 +114,9 @@ type boitier struct {
 	Nom    string
 	Site   string
 	Reseau agentproto.Reseau
+	// Ancien : l'agent annoncé précède agentproto.VersionAgentMin et
+	// ignore les outils.
+	Ancien bool
 }
 
 // Titre rend « Relais-04 · Clinique Nord » ou « Relais-04 ».
@@ -131,12 +134,13 @@ func (h *hub) boitierVisible(w http.ResponseWriter, r *http.Request) (boitier, b
 	var b boitier
 	var site *int64
 	var reseau sql.NullString
+	var version string
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		err = sql.ErrNoRows
 	} else {
-		err = h.d.DB.QueryRowContext(ctx, `SELECT b.id, b.nom, b.site_id, IFNULL(s.nom, ''), b.reseau_json FROM boitiers b
-			LEFT JOIN sites s ON s.id = b.site_id WHERE b.id = ? AND b.revoque_le IS NULL`, id).Scan(&b.ID, &b.Nom, &site, &b.Site, &reseau)
+		err = h.d.DB.QueryRowContext(ctx, `SELECT b.id, b.nom, b.site_id, IFNULL(s.nom, ''), b.reseau_json, IFNULL(b.version_agent, '') FROM boitiers b
+			LEFT JOIN sites s ON s.id = b.site_id WHERE b.id = ? AND b.revoque_le IS NULL`, id).Scan(&b.ID, &b.Nom, &site, &b.Site, &reseau, &version)
 	}
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		erreurInterne(w, r, err)
@@ -146,6 +150,7 @@ func (h *hub) boitierVisible(w http.ResponseWriter, r *http.Request) (boitier, b
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "tools.error.not_found"))
 		return b, false
 	}
+	b.Ancien = agentproto.AgentTropAncien(version)
 	if reseau.Valid && reseau.String != "" {
 		if err := json.Unmarshal([]byte(reseau.String), &b.Reseau); err != nil {
 			log.Printf("outils: réseau du boîtier %d : %v", b.ID, err)
@@ -181,6 +186,10 @@ func (h *hub) lancerOutil(w http.ResponseWriter, r *http.Request) {
 	}
 	if !h.d.Agents.EnLigne(b.ID) {
 		h.afficherPage(w, r, b, http.StatusConflict, i18n.TC(ctx, "tools.error.offline"))
+		return
+	}
+	if b.Ancien {
+		h.afficherPage(w, r, b, http.StatusConflict, i18n.TC(ctx, "tools.error.agent_outdated"))
 		return
 	}
 	e, cle := h.reserver(b.ID, typ)

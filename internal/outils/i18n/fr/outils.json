@@ -49,6 +49,7 @@
   "tools.target.recent": "récente",
   "tools.error.not_found": "Introuvable",
   "tools.error.offline": "Boîtier hors ligne",
+  "tools.error.agent_outdated": "Agent trop ancien : mettre à jour le boîtier en 0.4.0",
   "tools.error.target": "Cible invalide",
   "tools.error.count": "Nombre de paquets invalide",
   "tools.error.name": "Nom invalide",

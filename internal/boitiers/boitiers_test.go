@@ -586,3 +586,20 @@ func TestFicheOngletsShellOutils(t *testing.T) {
 		t.Errorf("autre site : %d", w.Code)
 	}
 }
+
+// TestFicheAgentTropAncien : un agent 0.3.1 ne sert ni le shell ni les
+// outils ; la fiche ne les propose pas et dit de mettre l'agent à jour.
+// Un agent « dev » (compilé sans -ldflags) est tenu pour récent.
+func TestFicheAgentTropAncien(t *testing.T) {
+	d, mux := parc(t)
+	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.3.1' WHERE id = 4`)
+	html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
+	if strings.Contains(html, `href="/devices/4/shell"`) || strings.Contains(html, `href="/devices/4/tools"`) || !strings.Contains(html, "mettre à jour en 0.4.0") {
+		t.Errorf("fiche, agent 0.3.1 :\n%s", html)
+	}
+	d.DB.Exec(`UPDATE boitiers SET version_agent = 'dev' WHERE id = 4`)
+	html = faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
+	if !strings.Contains(html, `href="/devices/4/shell"`) || strings.Contains(html, "0.4.0") {
+		t.Errorf("fiche, agent dev :\n%s", html)
+	}
+}

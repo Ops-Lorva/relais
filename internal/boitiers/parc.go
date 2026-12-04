@@ -31,6 +31,9 @@ type boitier struct {
 	Ports    []port
 	// Profil réseau actif et son état (actif, essai, retour, echec).
 	ProfilActif, ProfilEtat string
+	// AgentAncien : l'agent annoncé précède agentproto.VersionAgentMin et
+	// ne sert ni le shell ni les outils.
+	AgentAncien bool
 	// Manque liste ce qui manque pour partir chez le client (clés de
 	// catalogue) ; vide : prêt à partir.
 	Manque []string
@@ -122,7 +125,7 @@ func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, seul *int64) (
 		args = append(args, *seul)
 	}
 	rows, err := d.DB.QueryContext(ctx, `SELECT b.id, b.nom, b.site_id, IFNULL(s.nom, ''), IFNULL(b.ip_tunnel, ''), IFNULL(b.reseau_json, ''), b.vu_le,
-		IFNULL(b.profil_actif, ''), IFNULL(b.profil_etat, '')
+		IFNULL(b.profil_actif, ''), IFNULL(b.profil_etat, ''), IFNULL(b.version_agent, '')
 		FROM boitiers b LEFT JOIN sites s ON s.id = b.site_id WHERE `+filtre, args...)
 	if err != nil {
 		return nil, err
@@ -133,10 +136,11 @@ func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, seul *int64) (
 	for rows.Next() {
 		var b boitier
 		var site sql.NullInt64
-		var reseau string
-		if err := rows.Scan(&b.ID, &b.Nom, &site, &b.Site, &b.IPTunnel, &reseau, &b.VuLe, &b.ProfilActif, &b.ProfilEtat); err != nil {
+		var reseau, version string
+		if err := rows.Scan(&b.ID, &b.Nom, &site, &b.Site, &b.IPTunnel, &reseau, &b.VuLe, &b.ProfilActif, &b.ProfilEtat, &version); err != nil {
 			return nil, err
 		}
+		b.AgentAncien = agentproto.AgentTropAncien(version)
 		if site.Valid {
 			b.SiteID = &site.Int64
 		}

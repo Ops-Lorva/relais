@@ -462,3 +462,27 @@ func TestOrphelinsClos(t *testing.T) {
 		t.Fatalf("orphelin : %v", erreur)
 	}
 }
+
+// TestAgentTropAncien : un agent 0.3.1 ignore outil.lancer ; le hub
+// refuse le lancement plutôt que d'occuper un emplacement jusqu'au délai,
+// et la page dit de mettre l'agent à jour. Un agent « dev » est récent.
+func TestAgentTropAncien(t *testing.T) {
+	b := nouveauBanc(t)
+	b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.3.1' WHERE id = 1`)
+	ping := url.Values{"cible": {"192.0.2.1"}, "nombre": {"4"}}
+	for range enCoursMax + 1 {
+		w := poster(b.hub(lea), "/devices/1/tools/ping", ping)
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "0.4.0") {
+			t.Fatalf("agent 0.3.1 : %d %s", w.Code, w.Body.String())
+		}
+	}
+	if l := b.lancements(); len(l) != 0 {
+		t.Fatalf("envoyés : %+v", l)
+	}
+	w := servir(b.hub(lea), httptest.NewRequest("GET", "/devices/1/tools", nil))
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), `action="/devices/1/tools/ping"`) || !strings.Contains(w.Body.String(), "0.4.0") {
+		t.Fatalf("page, agent 0.3.1 : %d", w.Code)
+	}
+	b.d.DB.Exec(`UPDATE boitiers SET version_agent = 'dev' WHERE id = 1`)
+	b.lancer(lea, 1, "ping", ping)
+}

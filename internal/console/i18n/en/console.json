@@ -9,6 +9,7 @@
   "console.error.bad_request": "Invalid request",
   "console.error.not_found": "Not found",
   "console.error.offline": "Device offline",
+  "console.error.agent_outdated": "Agent too old: update the device to 0.4.0",
   "console.audit.opened": "Opens the console",
   "console.audit.took_control": "Takes control of the console",
   "console.end.access": "Access to the device withdrawn",

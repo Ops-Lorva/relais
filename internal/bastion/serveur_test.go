@@ -295,6 +295,24 @@ func TestRebondBoitierHorsLigne(t *testing.T) {
 	}
 }
 
+// TestRebondAgentTropAncien : un agent 0.3.1 ne sert pas le flux tcp ; le
+// rebond est refusé d'emblée avec le bon motif, sans demander de flux.
+func TestRebondAgentTropAncien(t *testing.T) {
+	b := nouveauBanc(t)
+	b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.3.1' WHERE id = 1`)
+	cl := b.client(t, "lea", b.lea)
+	_, err := cl.Dial("tcp", "relais-01:22")
+	if err == nil {
+		t.Fatal("rebond vers un agent 0.3.1")
+	}
+	if !strings.Contains(err.Error(), "0.4.0") {
+		t.Fatalf("raison : %v", err)
+	}
+	if n := b.nombreOuverts(); n != 0 {
+		t.Fatalf("%d flux ouverts", n)
+	}
+}
+
 // TestRebondBoitierRevoque : un boîtier révoqué n'est plus une cible.
 func TestRebondBoitierRevoque(t *testing.T) {
 	b := nouveauBanc(t)

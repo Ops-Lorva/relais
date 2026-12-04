@@ -129,9 +129,10 @@ func (s *Serveur) canal(ctx context.Context, sc *ssh.ServerConn, utilisateurID i
 		boitierID int64
 		nom       string
 		site      *int64
+		version   string
 	)
-	err = s.d.DB.QueryRowContext(ctx, `SELECT id, nom, site_id FROM boitiers WHERE revoque_le IS NULL
-		AND (lower(nom) = lower(?) OR ip_tunnel = ?)`, dt.Hote, dt.Hote).Scan(&boitierID, &nom, &site)
+	err = s.d.DB.QueryRowContext(ctx, `SELECT id, nom, site_id, IFNULL(version_agent, '') FROM boitiers WHERE revoque_le IS NULL
+		AND (lower(nom) = lower(?) OR ip_tunnel = ?)`, dt.Hote, dt.Hote).Scan(&boitierID, &nom, &site, &version)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		log.Printf("bastion: boîtier %q : %v", dt.Hote, err)
 	}
@@ -141,6 +142,12 @@ func (s *Serveur) canal(ctx context.Context, sc *ssh.ServerConn, utilisateurID i
 	}
 	if !s.d.Agents.EnLigne(boitierID) {
 		refus(nch, ssh.ConnectionFailed, langue, "bastion.refus.hors_ligne")
+		return
+	}
+	// Un agent trop ancien ignore la demande de flux tcp : refusé ici,
+	// avec ce motif plutôt qu'un sshd injoignable.
+	if agentproto.AgentTropAncien(version) {
+		refus(nch, ssh.ConnectionFailed, langue, "bastion.refus.agent_ancien")
 		return
 	}
 

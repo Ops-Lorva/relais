@@ -9,6 +9,7 @@
   "console.error.bad_request": "Requête invalide",
   "console.error.not_found": "Introuvable",
   "console.error.offline": "Boîtier hors ligne",
+  "console.error.agent_outdated": "Agent trop ancien : mettre à jour le boîtier en 0.4.0",
   "console.audit.opened": "Ouvre la console",
   "console.audit.took_control": "Prend la main sur la console",
   "console.end.access": "Accès au boîtier retiré",

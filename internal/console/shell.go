@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
@@ -19,6 +20,9 @@ type pageShellDonnees struct {
 	Nom     string
 	Site    string
 	EnLigne bool
+	// Ancien : l'agent précède agentproto.VersionAgentMin et ne sert pas
+	// le shell.
+	Ancien bool
 }
 
 // Titre rend « Relais-04 · Clinique Nord » ou « Relais-04 ».
@@ -37,12 +41,13 @@ func pageShell(d *app.Deps) http.HandlerFunc {
 		ctx := r.Context()
 		p := pageShellDonnees{}
 		var site *int64
+		var version string
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		if err != nil {
 			err = sql.ErrNoRows
 		} else {
-			err = d.DB.QueryRowContext(ctx, `SELECT b.id, b.nom, b.site_id, IFNULL(s.nom, '') FROM boitiers b
-				LEFT JOIN sites s ON s.id = b.site_id WHERE b.id = ? AND b.revoque_le IS NULL`, id).Scan(&p.ID, &p.Nom, &site, &p.Site)
+			err = d.DB.QueryRowContext(ctx, `SELECT b.id, b.nom, b.site_id, IFNULL(s.nom, ''), IFNULL(b.version_agent, '') FROM boitiers b
+				LEFT JOIN sites s ON s.id = b.site_id WHERE b.id = ? AND b.revoque_le IS NULL`, id).Scan(&p.ID, &p.Nom, &site, &p.Site, &version)
 		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			log.Printf("console: %s : %v", r.URL.Path, err)
@@ -54,6 +59,11 @@ func pageShell(d *app.Deps) http.HandlerFunc {
 			return
 		}
 		p.EnLigne = d.Agents.EnLigne(p.ID)
+		p.Ancien = agentproto.AgentTropAncien(version)
 		ui.Afficher(w, r, gabarits, "shell", ui.Page{Titre: p.Nom + " · Shell", Nav: "boitiers", Donnees: p})
 	}
 }
+
+// Terminal dit si la page porte le terminal : boîtier en ligne, agent
+// assez récent pour servir le shell.
+func (p pageShellDonnees) Terminal() bool { return p.EnLigne && !p.Ancien }

@@ -168,3 +168,25 @@ func TestShellEnregistre(t *testing.T) {
 		t.Fatalf("journal %q", action)
 	}
 }
+
+// TestShellAgentTropAncien : un agent 0.3.1 ne sert pas le shell ; la page
+// dit de le mettre à jour et le terminal se ferme sur ce motif, sans
+// demander de flux. La console série reste ouverte.
+func TestShellAgentTropAncien(t *testing.T) {
+	b := nouveauBanc(t)
+	b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.3.1' WHERE id = 1`)
+	w := httptest.NewRecorder()
+	b.hub(lea).ServeHTTP(w, httptest.NewRequest("GET", "/devices/1/shell", nil))
+	if corps := w.Body.String(); w.Code != http.StatusOK || strings.Contains(corps, "data-terminal") || !strings.Contains(corps, "0.4.0") {
+		t.Fatalf("page : %d", w.Code)
+	}
+	srv := httptest.NewServer(b.hub(lea))
+	defer srv.Close()
+	n := navigateur(t, srv, "/ws/terminal?device=1&type=shell")
+	lireJusqua(t, n, func(m etatJSON, _ string) bool { return m.T == "fin" && strings.Contains(m.Raison, "0.4.0") })
+	if b.ouvert != 0 {
+		t.Fatal("flux shell demandé à un agent 0.3.1")
+	}
+	c := navigateur(t, srv, "/ws/terminal?device=1&port=console1")
+	lireJusqua(t, c, func(m etatJSON, _ string) bool { return m.T == "etat" && m.Moi })
+}
