@@ -96,7 +96,7 @@ func TestShellPage(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("%d", w.Code)
 	}
-	for _, m := range []string{`data-terminal`, `data-type="shell"`, `data-boitier="1"`, "Relais-01 · Clinique Nord", `href="/devices/1"`, "/static/js/terminal.js"} {
+	for _, m := range []string{`data-terminal`, `data-type="shell"`, `data-boitier="1"`, "Shell · relais-shell@Relais-01", "Relais-01 · Clinique Nord", `href="/devices/1"`, "/static/js/terminal.js"} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("manque %q", m)
 		}
