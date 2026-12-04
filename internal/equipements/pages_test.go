@@ -153,3 +153,18 @@ func TestAjoutManuel(t *testing.T) {
 		t.Fatalf("journal : %d", n)
 	}
 }
+
+// TestFicheLiens : les boutons de la fiche mènent à des routes qui
+// existent (historique des configurations, stockage).
+func TestFicheLiens(t *testing.T) {
+	b := nouveauBanc(t)
+	b.exec("h-1", 1, "console:console1")
+	b.donnees(1, "h-1", 1, true, `@equipement serie=FOC1 nom=SW-NORD`)
+	id := b.id("FOC1")
+	corps := b.faire(lea, http.MethodGet, fmt.Sprintf("/equipment/%d", id), nil).Body.String()
+	for _, l := range []string{fmt.Sprintf(`href="/configs?equipment=%d"`, id), fmt.Sprintf(`href="/equipment/%d/storage"`, id)} {
+		if !strings.Contains(corps, l) {
+			t.Errorf("lien %s absent", l)
+		}
+	}
+}
