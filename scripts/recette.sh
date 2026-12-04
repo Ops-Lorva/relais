@@ -125,6 +125,17 @@ ok "appairage refuse un code invalide"
 attendre_code "GET /agent/v1 sans jeton" "$(requete GET /agent/v1)" 401
 ok "/agent/v1 refuse sans jeton"
 
+# Jalon 5 : pages servies (renvoi vers la connexion sans session), scripts
+# des boîtiers refusés sans jeton.
+for p in /settings/signing /settings/agent /executions /credentials; do
+	r="$(requete GET "$p")"
+	attendre_code "GET $p sans session" "$r" 303
+	[[ "$(entete_de "$r" Location)" == /login ]] || ko "GET $p sans session : renvoi vers « $(entete_de "$r" Location) »"
+done
+ok "pages des scripts et de l'agent servies"
+attendre_code "GET /agent/v1/scripts sans jeton" "$(requete GET /agent/v1/scripts/x/y)" 401
+ok "/agent/v1/scripts refuse sans jeton"
+
 # Rebond SSH : bannière et clé d'hôte, sans tentative d'authentification.
 ssh_cible="${RELAIS_RECETTE_SSH:-${RELAIS_SSH_HOST:-}}"
 if [[ -z "$ssh_cible" ]]; then

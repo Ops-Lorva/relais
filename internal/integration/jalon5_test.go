@@ -85,6 +85,16 @@ func TestBoutEnBoutScripts(t *testing.T) {
 		}
 	})
 
+	// Ce que vérifie scripts/recette.sh, sans session : pages du jalon 5
+	// renvoyées vers la connexion, scripts des boîtiers refusés sans jeton.
+	anonyme := nouveauNavigateur(t, h.URL)
+	for _, p := range []string{"/settings/signing", "/settings/agent", "/executions", "/credentials"} {
+		if r := exiger(t, p+" sans session", anonyme.get(p), http.StatusSeeOther); r.Location != "/login" {
+			t.Errorf("%s sans session renvoie vers %q", p, r.Location)
+		}
+	}
+	exiger(t, "/agent/v1/scripts sans jeton", anonyme.get("/agent/v1/scripts/x/y"), http.StatusUnauthorized)
+
 	// Clé de publication du hub.
 	exiger(t, "page des clés", admin.get("/settings/signing"), http.StatusOK)
 	exiger(t, "clé créée", admin.post("/settings/signing/create", url.Values{"phrase": {phraseJ5}, "phrase2": {phraseJ5},

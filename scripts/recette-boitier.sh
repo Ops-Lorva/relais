@@ -79,6 +79,33 @@ else
 	ko "aide système : pas de resultat.json"
 fi
 
+# --- Scripts et mise à jour de l'agent (jalon 5) -----------------------------
+version=$(relais-agent version 2>/dev/null | awk '{ print $2 }')
+if [[ -n $version ]] && dpkg --compare-versions "$version" ge 0.5.0; then
+	ok "relais-agent version $version (0.5.0 au moins)"
+else
+	ko "relais-agent version « ${version:-?} », 0.5.0 au moins attendue"
+fi
+droits=$(stat -c '%U:%G %a' /var/lib/relais-maj 2>/dev/null)
+if [[ $droits == "root:root 755" ]]; then ok "/var/lib/relais-maj root:root 0755"; else ko "/var/lib/relais-maj : « ${droits:-absent} », root:root 755 attendu"; fi
+if [[ -e $ETAT/confiance.json ]]; then
+	verifier "copie root des clés de confiance" test -s /var/lib/relais-maj/confiance.json
+else
+	saute "copie root des clés de confiance : aucune clé reçue du hub"
+fi
+for u in relais-script@.service relais-script-reseau@.service relais-maj.path relais-maj.service relais-maj-confiance.path relais-maj-confiance.service; do
+	verifier "unité $u installée" test -n "$(systemctl list-unit-files --no-legend "$u" 2>/dev/null)"
+done
+verifier "relais-maj.path actif" systemctl is-active --quiet relais-maj.path
+verifier "relais-maj-confiance.path actif" systemctl is-active --quiet relais-maj-confiance.path
+# Analyse du fichier d'unité seul : aucune instance n'est démarrée.
+if expo=$(systemd-analyze security --no-pager relais-script@recette.service 2>/dev/null | tail -n1) && [[ -n $expo ]]; then
+	ok "relais-script@ : ${expo#→ }"
+else
+	ko "systemd-analyze security relais-script@recette.service en échec"
+fi
+verifier "sudoers valides (visudo -c, /etc/sudoers.d compris)" visudo -c
+
 # --- Pare-feu ---------------------------------------------------------------
 if regles=$(nft list table inet relais 2>/dev/null); then
 	ok "table inet relais chargée"
