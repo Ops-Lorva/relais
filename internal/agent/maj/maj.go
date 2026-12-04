@@ -4,13 +4,18 @@
 // appliquer » (revérification avec confiance.json, paquet courant gardé,
 // dpkg -i, attente de /run/relais/sain, retour à la version précédente).
 //
-// Bouchon de la tâche 0 du jalon 5 : le corps est la tâche 11.
+// Le résultat de chaque étape est écrit dans maj/etat.json, que l'agent
+// relit et envoie au hub (maj.etat) à chaque connexion et à chaque
+// changement (docs/protocole-agent.md, § 16).
 package maj
 
 import (
-	"errors"
+	"regexp"
+	"time"
 
-	"github.com/Ops-Lorva/relais/internal/agentclient"
+	"github.com/Ops-Lorva/relais/internal/agent"
+	"github.com/Ops-Lorva/relais/internal/agent/local"
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
 // Chemins (docs/protocole-agent.md, « Mise à jour »).
@@ -25,13 +30,81 @@ const (
 	CheminSain = "/run/relais/sain"
 )
 
-// ErrNonImplemente : bouchon, tâche 11 du jalon 5.
-var ErrNonImplemente = errors.New("maj : non implémenté")
+// Fichiers et dossiers de Dossier.
+const (
+	// fichierEtat est le dernier état de la mise à jour, relu par l'agent.
+	fichierEtat = "etat.json"
+	// dossierPaquets garde, à root, les paquets installés : jamais vidé.
+	dossierPaquets = "paquets"
+)
 
-// Brancher ajoute à c.Gestionnaires le traitement de maj.agent ; url rend
-// la base /agent/v1 pour le téléchargement.
-func Brancher(c *agentclient.Client, dossier string, url func() string) {}
+// Réglages, remplacés en test.
+var (
+	// cheminDpkg installe un paquet (« dpkg -i <paquet> ») ; un faux en
+	// test.
+	cheminDpkg = "dpkg"
+	// cheminSain : voir CheminSain.
+	cheminSain = CheminSain
+	// delaiSain : la nouvelle version a ce délai pour écrire cheminSain.
+	delaiSain = 120 * time.Second
+	// periodeSain : intervalle entre deux lectures de cheminSain.
+	periodeSain = time.Second
+	// cacheAPT : paquets téléchargés par apt, où trouver le paquet courant.
+	cacheAPT = "/var/cache/apt/archives"
+	// urlReleases : sinon, le paquet courant est pris dans sa Release
+	// (agent-<version>/relais-agent_<version>_<arch>.deb et SHA256SUMS).
+	urlReleases = "https://github.com/Ops-Lorva/relais/releases/download"
+	// versionCourante est la version qui tourne (et, pour l'aide root,
+	// celle du paquet installé).
+	versionCourante = agent.Version
+	// Prêt de l'agent, pour cheminSain : socket locale et page web (port
+	// 80 de internal/agent/web).
+	cheminSocket = local.CheminSocket
+	adresseWeb   = "127.0.0.1:80"
+	// delaiPret borne l'attente de la socket et de la page web.
+	delaiPret = 2 * time.Minute
+	// periodeEtat : intervalle entre deux lectures de etat.json par
+	// l'agent connecté.
+	periodeEtat = 5 * time.Second
+	// maintenant donne l'heure.
+	maintenant = time.Now
+)
 
-// Appliquer est « relais-agent maj appliquer », en root
-// (relais-maj.service).
-func Appliquer(dossier string) error { return ErrNonImplemente }
+// Bornes d'un paquet.
+const tailleMaxPaquet = 200 << 20
+
+// motifVersion : versions des paquets (scripts/paquet.sh).
+var motifVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([~+][0-9A-Za-z.]+)?$`)
+
+// Architectures des paquets (scripts/paquet.sh).
+var architectures = map[string]bool{"amd64": true, "arm64": true, "armhf": true}
+
+// demande est maj/demande : le paquet vérifié par l'agent, que l'aide root
+// revérifie elle-même.
+type demande struct {
+	agentproto.MajAgent
+	// Lien : l'agent était connecté au hub au dépôt ; la nouvelle version
+	// n'est saine qu'une fois reconnectée.
+	Lien bool `json:"lien"`
+}
+
+// etatMaj est maj/etat.json.
+type etatMaj struct {
+	agentproto.MajEtat
+	// Lien : recopié de la demande pendant l'application.
+	Lien bool `json:"lien,omitempty"`
+	// Heure (Unix) de l'écriture.
+	Heure int64 `json:"heure"`
+}
+
+// sain est le contenu de CheminSain.
+type sain struct {
+	Version string `json:"version"`
+	Heure   int64  `json:"heure"`
+}
+
+// nomPaquet rend le nom de fichier d'un paquet, comme scripts/paquet.sh et
+// apt le nomment.
+func nomPaquet(version, arch string) string {
+	return "relais-agent_" + version + "_" + arch + ".deb"
+}
