@@ -446,6 +446,7 @@ func (h *hub) recevoirLocale(boitierID int64, m agentproto.Message) {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return
 	}
+	rangerEnAttente(ctx, h.d, boitierID, l.ID)
 	if etat == EtatEchec || etat == EtatInterrompue {
 		var u *app.Utilisateur
 		if l.Technicien != "" {

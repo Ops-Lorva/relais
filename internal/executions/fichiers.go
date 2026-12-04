@@ -54,7 +54,7 @@ const (
 // jeton refusé ; 404 exécution d'un autre boîtier, ou du hub inconnue ;
 // 409 un autre fichier du même nom est déjà gardé ; 413 trop gros. Une
 // exécution locale encore inconnue (execution.locale pas encore reçue)
-// est acceptée.
+// est acceptée, et rangée quand elle arrive.
 func HandlerDepots(d *app.Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -142,7 +142,10 @@ func HandlerDepots(d *app.Deps) http.Handler {
 		if err := journal.Ecrire(ctx, d.DB, nil, nomBoitier, &boitierID, "executions.audit.file_deposited", exec+" "+nom); err != nil {
 			log.Printf("executions: journal : %v", err)
 		}
-		if destination != "" {
+		// Exécution locale encore inconnue : rangée à l'arrivée de son
+		// execution.locale (rangerEnAttente), avec les droits de qui l'a
+		// lancée.
+		if destination != "" && connue {
 			ranger(ctx, d, boitierID, x, connue, id, nom, destination, chemin)
 		}
 		w.WriteHeader(http.StatusCreated)
@@ -378,6 +381,42 @@ func ranger(ctx context.Context, d *app.Deps, boitierID int64, x executionDepot,
 	}
 	if _, err := d.DB.ExecContext(ctx, `UPDATE depots SET fichier_id = ?, erreur_rangement = NULL WHERE id = ?`, fichierID, depotID); err != nil {
 		log.Printf("executions: dépôt %d : %v", depotID, err)
+	}
+}
+
+// rangerEnAttente range les dépôts de l'exécution reçus avant elle
+// (execution.locale arrivée après les fichiers) : ni rangés, ni refusés.
+func rangerEnAttente(ctx context.Context, d *app.Deps, boitierID int64, exec string) {
+	x, connue, err := executionDuDepot(ctx, d, boitierID, exec)
+	if err != nil || !connue || x.autreBoitier {
+		if err != nil {
+			log.Printf("executions: dépôts de %s : %v", exec, err)
+		}
+		return
+	}
+	type depot struct {
+		id                       int64
+		nom, destination, chemin string
+	}
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, destination, IFNULL(chemin, '') FROM depots
+		WHERE boitier_id = ? AND execution_id = ? AND fichier_id IS NULL AND erreur_rangement IS NULL AND IFNULL(destination, '') <> ''
+		ORDER BY id`, boitierID, exec)
+	if err != nil {
+		log.Printf("executions: dépôts de %s : %v", exec, err)
+		return
+	}
+	var l []depot
+	for rows.Next() {
+		var p depot
+		if err := rows.Scan(&p.id, &p.nom, &p.destination, &p.chemin); err != nil {
+			log.Printf("executions: dépôts de %s : %v", exec, err)
+			break
+		}
+		l = append(l, p)
+	}
+	rows.Close()
+	for _, p := range l {
+		ranger(ctx, d, boitierID, x, true, p.id, p.nom, p.destination, p.chemin)
 	}
 }
 
