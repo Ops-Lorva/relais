@@ -1,6 +1,6 @@
 {{define "tete"}}{{if .Donnees.Terminal}}<link rel="stylesheet" href="/static/vendor/xterm/xterm.css">{{end}}{{end}}
 {{define "contenu"}}{{$admin := estAdmin .Utilisateur}}{{with .Donnees}}<div class="hrow"><h3>{{.Titre}}</h3>
-<div class="right"><a class="btn" href="/equipment?device={{.ID}}">{{t "devices.link.equipment"}}</a><a class="btn" href="/operations?device={{.ID}}">{{t "devices.link.operations"}}</a>{{if .PeutAgir}}<a class="btn" href="/operations/new?device={{.ID}}">{{t "devices.link.prepare"}}</a>{{end}}
+<div class="right"><a class="btn" href="/operations?device={{.ID}}">{{t "devices.link.operations"}}</a>{{if .PeutAgir}}<a class="btn" href="/operations/new?device={{.ID}}">{{t "devices.link.prepare"}}</a>{{end}}
 {{- if $admin}}<form class="row" method="post" action="/devices/{{.ID}}/site"><select name="site_id" aria-label="{{t "devices.col.site"}}"><option value="">{{t "devices.no_site"}}</option>
 {{- $courant := .SiteCourant}}{{range .Sites}}<option value="{{.ID}}"{{if eq .ID $courant}} selected{{end}}>{{.Nom}}</option>{{end -}}
 </select><button class="btn" type="submit">{{t "devices.move"}}</button></form>
@@ -10,7 +10,7 @@
 <div class="subtabs">
 {{- $onglet := .Onglet}}{{$id := .ID}}
 {{- range .Ports}}<a{{if eq .ID $onglet}} class="on"{{end}} href="/devices/{{$id}}?tab={{.ID}}"><svg class="cab {{cable .Etat}}"><use href="#c-{{if eq .Etat "absent"}}none{{else}}on{{end}}"/></svg>{{t "devices.port.label" .Numero}}{{with .Equipement.Nom}} · {{.}}{{end}}</a>{{end -}}
-<a{{if eq .Onglet "network"}} class="on"{{end}} href="/devices/{{.ID}}?tab=network">{{t "devices.tab.network"}}</a><a{{if eq .Onglet "equipment"}} class="on"{{end}} href="/devices/{{.ID}}?tab=equipment">{{t "devices.tab.equipment"}}</a>{{if not .AgentAncien}}<a href="/devices/{{.ID}}/shell">{{t "devices.tab.shell"}}</a><a href="/devices/{{.ID}}/tools">{{t "devices.tab.tools"}}</a>{{end}}{{if not .AgentSansScripts}}<a href="/devices/{{.ID}}/scripts">{{t "devices.tab.scripts"}}</a>{{end}}<a href="/sessions?device={{.ID}}">{{t "devices.tab.sessions"}}</a></div>
+<a{{if eq .Onglet "network"}} class="on"{{end}} href="/devices/{{.ID}}?tab=network">{{t "devices.tab.network"}}</a><a href="/equipment?device={{.ID}}">{{t "devices.tab.equipment"}}</a>{{if not .AgentAncien}}<a href="/devices/{{.ID}}/shell">{{t "devices.tab.shell"}}</a><a href="/devices/{{.ID}}/tools">{{t "devices.tab.tools"}}</a>{{end}}{{if not .AgentSansScripts}}<a href="/devices/{{.ID}}/scripts">{{t "devices.tab.scripts"}}</a>{{end}}<a href="/sessions?device={{.ID}}">{{t "devices.tab.sessions"}}</a></div>
 {{- if .Port}}{{with .Port}}
 <div class="termbar">{{.Barre langue}}{{if $.Donnees.Terminal}}<span class="hold"><span data-etat></span><button class="btn" type="button" data-action="main">{{t "devices.terminal.take"}}</button><button class="btn" type="button" data-action="rendre">{{t "devices.terminal.release"}}</button><button class="btn" type="button" data-action="break">{{t "devices.terminal.break"}}</button></span>{{end}}</div>
 {{- if $.Donnees.Terminal}}
@@ -33,14 +33,6 @@
 <li>{{t "devices.wifi.wanted"}}<span class="r">{{if eq .Surcharge "0"}}{{t "devices.wifi.override"}}{{else if eq .Surcharge "1"}}{{t "devices.wifi.override_on"}}{{else}}{{t "devices.wifi.global" (t (print "devices.wifi." (or (and .GlobalActif "on") "off")))}}{{end}}</span></li></ul>
 {{- if $admin}}
 <form class="row" method="post" action="/devices/{{$.Donnees.ID}}/wifi" data-elevation><select name="wifi_gestion" aria-label="{{t "devices.wifi.title"}}"><option value=""{{if eq .Surcharge ""}} selected{{end}}>{{t "devices.wifi.global" (t (print "devices.wifi." (or (and .GlobalActif "on") "off")))}}</option><option value="1"{{if eq .Surcharge "1"}} selected{{end}}>{{t "devices.wifi.on"}}</option><option value="0"{{if eq .Surcharge "0"}} selected{{end}}>{{t "devices.wifi.off"}}</option></select><button class="btn" type="submit">{{t "devices.wifi.apply"}}</button></form>{{end}}</div>{{end}}
-{{- else}}
-<div class="tw"><table class="t">
-<thead><tr><th>{{t "devices.equipment.name"}}</th><th>{{t "devices.equipment.model"}}</th><th>{{t "devices.equipment.version"}}</th><th>{{t "devices.equipment.serial"}}</th><th>{{t "devices.equipment.connections"}}</th><th>{{t "devices.equipment.source"}}</th></tr></thead>
-<tbody>
-{{- range .Equipements}}
-<tr><td><b>{{.Nom}}</b></td><td>{{.Modele}}</td><td>{{.Version}}</td><td>{{.Serie}}</td><td>{{range $i, $c := .Connexions}}{{if $i}}<br>{{end}}{{$c}}{{end}}</td><td>{{.Source}}</td></tr>
-{{- end}}
-</tbody></table></div>
 {{- end}}{{end}}{{end}}
 {{define "scripts"}}{{if .Donnees.Terminal}}<script src="/static/vendor/xterm/xterm.js"></script>
 <script src="/static/vendor/xterm/addon-fit.js"></script>

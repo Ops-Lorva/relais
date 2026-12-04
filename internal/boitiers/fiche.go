@@ -2,7 +2,6 @@ package boitiers
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -24,23 +23,17 @@ import (
 // fiche est la donnée du gabarit fiche.
 type fiche struct {
 	boitier
-	Onglet      string // port_id, "network" ou "equipment"
-	Port        *port  // port de l'onglet courant, nil hors console
-	Equipements []equipementVu
-	Sites       []site // admin seulement, pour Déplacer
-	PeutAgir    bool   // préparer une opération : admin ou technicien du site
-	Etat        profils.EtatProfil
-	Wifi        reglages.WifiGestion
-	ViaTunnel   bool // en ligne par le tunnel ; faux en secours HTTPS
-	Confiance   publication.EtatConfiance
+	Onglet    string // port_id ou "network"
+	Port      *port  // port de l'onglet courant, nil hors console
+	Sites     []site // admin seulement, pour Déplacer
+	PeutAgir  bool   // préparer une opération : admin ou technicien du site
+	Etat      profils.EtatProfil
+	Wifi      reglages.WifiGestion
+	ViaTunnel bool // en ligne par le tunnel ; faux en secours HTTPS
+	Confiance publication.EtatConfiance
 	// IsolementReseau : pourquoi le tunnel n'est pas fermé aux scripts,
 	// annoncé par l'agent en ligne ; "" s'il l'est.
 	IsolementReseau string
-}
-
-type equipementVu struct {
-	Nom, Modele, Version, Serie, Source string
-	Connexions                          []string
 }
 
 type site struct {
@@ -94,13 +87,18 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "devices.error.not_found"))
 		return
 	}
+	if r.URL.Query().Get("tab") == "equipment" {
+		// Ancien onglet : les équipements du boîtier sont ceux du jalon 6.
+		http.Redirect(w, r, "/equipment?device="+strconv.FormatInt(b.ID, 10), http.StatusSeeOther)
+		return
+	}
 	f := fiche{boitier: b, Onglet: r.URL.Query().Get("tab"), PeutAgir: auth.PeutAgir(app.UtilisateurDe(r.Context()), b.SiteID)}
 	for i := range b.Ports {
 		if b.Ports[i].ID == f.Onglet {
 			f.Port = &b.Ports[i]
 		}
 	}
-	if f.Port == nil && f.Onglet != "network" && f.Onglet != "equipment" {
+	if f.Port == nil && f.Onglet != "network" {
 		f.Onglet = "network"
 		if len(b.Ports) > 0 {
 			f.Port, f.Onglet = &b.Ports[0], b.Ports[0].ID
@@ -120,29 +118,6 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if f.Confiance, err = publication.Confiance(ctx, d, b.ID); err != nil {
 		erreurInterne(w, r, err)
 		return
-	}
-	if f.Onglet == "equipment" {
-		rows, err := d.DB.QueryContext(ctx, `SELECT IFNULL(nom, ''), IFNULL(modele, ''), IFNULL(version, ''), serie, IFNULL(source, ''), IFNULL(connexions_json, '')
-			FROM equipements WHERE boitier_id = ? ORDER BY nom, serie`, b.ID)
-		if err != nil {
-			erreurInterne(w, r, err)
-			return
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var e equipementVu
-			var cx string
-			if err := rows.Scan(&e.Nom, &e.Modele, &e.Version, &e.Serie, &e.Source, &cx); err != nil {
-				erreurInterne(w, r, err)
-				return
-			}
-			json.Unmarshal([]byte(cx), &e.Connexions) // illisible = aucune connexion affichée
-			f.Equipements = append(f.Equipements, e)
-		}
-		if err := rows.Err(); err != nil {
-			erreurInterne(w, r, err)
-			return
-		}
 	}
 	if app.UtilisateurDe(ctx).EstAdmin() {
 		if f.Sites, err = listerSites(r, d); err != nil {

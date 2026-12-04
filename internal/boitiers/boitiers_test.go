@@ -164,11 +164,9 @@ func TestFicheAfficheTerminal(t *testing.T) {
 			t.Errorf("réseau sans %q", m)
 		}
 	}
-	html = faire(t, mux, lea, "GET", "/devices/4?tab=equipment", nil).Body.String()
-	for _, m := range []string{"SW-CLINIQUE", "C9200L-24P", "FOC2741X0AB", "console:console1"} {
-		if !strings.Contains(html, m) {
-			t.Errorf("équipements sans %q", m)
-		}
+	// L'ancien onglet « Équipements » mène à la liste du jalon 6.
+	if w := faire(t, mux, lea, "GET", "/devices/4?tab=equipment", nil); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/equipment?device=4" {
+		t.Errorf("?tab=equipment : %d %q", w.Code, w.Header().Get("Location"))
 	}
 }
 
@@ -355,9 +353,10 @@ func TestURLHubProtoDeConfiance(t *testing.T) {
 	}
 }
 
-// TestOngletAnglais : l'onglet de la fiche se choisit par ?tab= (network,
-// equipment ou l'ID du port) ; les liens de la fiche l'utilisent ; l'ancien
-// ?onglet= n'est plus lu.
+// TestOngletAnglais : l'onglet de la fiche se choisit par ?tab= (network
+// ou l'ID du port) ; les liens de la fiche l'utilisent ; l'ancien ?onglet=
+// n'est plus lu. L'onglet « Équipements » mène à la liste du jalon 6
+// (?tab=equipment y renvoie).
 func TestOngletAnglais(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 4)
@@ -365,17 +364,16 @@ func TestOngletAnglais(t *testing.T) {
 	if strings.Contains(html, "data-terminal") || !strings.Contains(html, "SW-SIEGE-01") {
 		t.Error("?tab=network : onglet réseau absent")
 	}
-	for _, m := range []string{`href="/devices/4?tab=console1"`, `href="/devices/4?tab=network"`, `href="/devices/4?tab=equipment"`, `href="/sessions?device=4"`} {
+	for _, m := range []string{`href="/devices/4?tab=console1"`, `href="/devices/4?tab=network"`, `href="/equipment?device=4"`, `href="/sessions?device=4"`} {
 		if !strings.Contains(html, m) {
 			t.Errorf("fiche sans %q", m)
 		}
 	}
-	if strings.Contains(html, "onglet=") {
-		t.Error("lien en ?onglet= restant")
+	if strings.Contains(html, "onglet=") || strings.Contains(html, "tab=equipment") {
+		t.Error("lien en ?onglet= ou ?tab=equipment restant")
 	}
-	html = faire(t, mux, lea, "GET", "/devices/4?tab=equipment", nil).Body.String()
-	if !strings.Contains(html, "console:console1") {
-		t.Error("?tab=equipment : équipements absents")
+	if w := faire(t, mux, lea, "GET", "/devices/4?tab=equipment", nil); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/equipment?device=4" {
+		t.Errorf("?tab=equipment : %d %q", w.Code, w.Header().Get("Location"))
 	}
 	html = faire(t, mux, lea, "GET", "/devices/4?tab=console2", nil).Body.String()
 	if !strings.Contains(html, `data-port="console2"`) {
@@ -638,8 +636,8 @@ func TestFicheLiensJalon6(t *testing.T) {
 	} {
 		html := faire(t, mux, c.u, "GET", "/devices/"+c.boitier, nil).Body.String()
 		for _, l := range []string{`href="/equipment?device=` + c.boitier + `"`, `href="/operations?device=` + c.boitier + `"`} {
-			if !strings.Contains(html, l) {
-				t.Errorf("%s, boîtier %s : %s absent", c.u.Nom, c.boitier, l)
+			if strings.Count(html, l) != 1 {
+				t.Errorf("%s, boîtier %s : %s présent %d fois, une attendue", c.u.Nom, c.boitier, l, strings.Count(html, l))
 			}
 		}
 		if got := strings.Contains(html, `href="/operations/new?device=`+c.boitier+`"`); got != c.preparer {
