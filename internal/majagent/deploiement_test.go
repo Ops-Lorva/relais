@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -268,6 +269,34 @@ func TestPolitiqueManuelle(t *testing.T) {
 	}
 	if got := b.servis(); len(got) != 1 {
 		t.Errorf("envois : %v", got)
+	}
+}
+
+// TestMiseAJourBoitierEcarte (QA 0.5.0) : l'action manuelle respecte la
+// garde du déploiement ; un boîtier écarté (agent antérieur à 0.5.0,
+// architecture inconnue, pas de paquet pour son architecture) est refusé
+// en 409, sans envoi.
+func TestMiseAJourBoitierEcarte(t *testing.T) {
+	b := pret(t)
+	if _, err := b.d.DB.Exec(`INSERT INTO reglages (cle, valeur) VALUES ('maj_agent', 'manuel')`); err != nil {
+		t.Fatal(err)
+	}
+	b.d.DB.Exec(`UPDATE boitiers SET arch = NULL WHERE id = 12`)
+	b.d.DB.Exec(`UPDATE boitiers SET arch = 'amd64' WHERE id = 11`)
+	b.connecter(11, 12, 14)
+	dep := b.lancer("0.5.1")
+	base := "/settings/agent/deployments/" + strconv.FormatInt(dep, 10) + "/devices/"
+	for id, motif := range map[int64]string{14: "0.5.0", 12: "architecture inconnue", 11: "pas de paquet"} {
+		w := b.envoyer(admin, "POST", base+strconv.FormatInt(id, 10)+"/update", url.Values{}, true)
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), motif) {
+			t.Errorf("boîtier %d : %d, %q attendu\n%s", id, w.Code, motif, w.Body)
+		}
+		if e := b.etatDe(dep, id); e != EtatIgnore {
+			t.Errorf("boîtier %d : état %s", id, e)
+		}
+	}
+	if got := b.servis(); len(got) != 0 {
+		t.Fatalf("envois : %v", got)
 	}
 }
 

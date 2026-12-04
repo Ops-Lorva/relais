@@ -535,6 +535,9 @@ func (s *service) mettreAJour(ctx context.Context, u *app.Utilisateur, depID, bo
 	if err != nil {
 		return err
 	}
+	if err := s.ecarte(ctx, dep, boitierID); err != nil {
+		return err
+	}
 	if !s.d.Agents.EnLigne(boitierID) {
 		return ErrHorsLigne
 	}
@@ -542,6 +545,37 @@ func (s *service) mettreAJour(ctx context.Context, u *app.Utilisateur, depID, bo
 		return err
 	}
 	journaliser(ctx, s.d, u, &boitierID, "majagent.audit.sent", dep.version)
+	return nil
+}
+
+// ecarte rend l'erreur du boîtier qui ne peut pas recevoir la version du
+// déploiement, comme au lancement (agent, architecture, paquet signé), lue
+// maintenant : un boîtier mis à jour sur place depuis n'est plus écarté.
+func (s *service) ecarte(ctx context.Context, dep deploiement, boitierID int64) error {
+	var version string
+	if err := s.d.DB.QueryRowContext(ctx, `SELECT IFNULL(version_agent, '') FROM boitiers WHERE id = ?`, boitierID).Scan(&version); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrIntrouvable
+		}
+		return err
+	}
+	if agentproto.AgentSansScripts(version) {
+		return ErrAgentAncien
+	}
+	arch, err := archBoitier(ctx, s.d, boitierID)
+	if err != nil {
+		return err
+	}
+	if arch == "" {
+		return ErrArchInconnue
+	}
+	signes, err := signesDe(ctx, s.d, dep.version)
+	if err != nil {
+		return err
+	}
+	if signes[arch].ID == 0 {
+		return ErrSansPaquet
+	}
 	return nil
 }
 

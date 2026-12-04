@@ -52,6 +52,12 @@ var (
 	ErrHorsLigne = errors.New("majagent: boîtier hors ligne")
 	// ErrGitHub : liste des Releases illisible ou injoignable.
 	ErrGitHub = errors.New("majagent: GitHub injoignable")
+	// ErrAgentAncien, ErrArchInconnue, ErrSansPaquet : le boîtier est
+	// écarté du déploiement (RaisonAgentAncien, RaisonArchInconnue,
+	// RaisonSansPaquet).
+	ErrAgentAncien  = errors.New("majagent: agent antérieur à 0.5.0")
+	ErrArchInconnue = errors.New("majagent: architecture du boîtier inconnue")
+	ErrSansPaquet   = errors.New("majagent: pas de paquet signé pour l'architecture du boîtier")
 )
 
 // Délais du déploiement progressif (décision 7).
