@@ -30,6 +30,19 @@
     return { entete: entete || {}, evts: evts, duree: t };
   }
 
+  // hauteurLibre : même calcul que terminal.js, la hauteur qui mène el
+  // jusqu'au bas de la fenêtre moins ce qui le suit (frise, boutons).
+  function hauteurLibre(el) {
+    var s = getComputedStyle(el.parentNode);
+    var ecart = parseFloat(s.rowGap) || 0;
+    var apres = parseFloat(s.paddingBottom) || 0;
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (n.offsetHeight) apres += n.offsetHeight + ecart;
+    }
+    var haut = el.getBoundingClientRect().top + (window.scrollY || 0);
+    return Math.max(Math.floor(window.innerHeight - haut - apres), 0);
+  }
+
   function demarrer(el) {
     var page = el.parentNode;
     var timeline = page.querySelector('[data-timeline]');
@@ -38,6 +51,10 @@
     var marque = page.querySelector('[data-marque]');
 
     el.textContent = '';
+    // Le terminal garde la taille enregistrée ; .term défile s'il dépasse.
+    function dimensionner() { el.style.height = hauteurLibre(el) + 'px'; }
+    dimensionner();
+    window.addEventListener('resize', dimensionner);
     var term = new Terminal({
       fontFamily: '"JetBrains Mono", monospace',
       fontSize: 13,

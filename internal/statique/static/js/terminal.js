@@ -35,6 +35,21 @@
     return String.fromCharCode(k.toUpperCase().charCodeAt(0) & 31);
   }
 
+  // hauteurLibre rend la hauteur qui mène el jusqu'au bas de la fenêtre
+  // (page en haut), moins ce qui le suit dans son parent : éléments
+  // visibles, écarts et marge basse. min-height de .term reste le plancher.
+  // Même calcul dans relecture.js.
+  function hauteurLibre(el) {
+    var s = getComputedStyle(el.parentNode);
+    var ecart = parseFloat(s.rowGap) || 0;
+    var apres = parseFloat(s.paddingBottom) || 0;
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (n.offsetHeight) apres += n.offsetHeight + ecart;
+    }
+    var haut = el.getBoundingClientRect().top + (window.scrollY || 0);
+    return Math.max(Math.floor(window.innerHeight - haut - apres), 0);
+  }
+
   function montrer(b, oui) {
     if (b) b.hidden = !oui;
   }
@@ -65,11 +80,14 @@
 
     // xterm vit dans un hôte de hauteur fixe en pixels : mesuré sur .term,
     // dont la hauteur suit son contenu, fit grandirait le terminal sans fin.
+    // .term prend la hauteur libre jusqu'au bas de la fenêtre, tirée de la
+    // fenêtre et non du contenu.
     el.textContent = '';
     var hote = document.createElement('div');
     hote.style.overflow = 'hidden';
     el.appendChild(hote);
     function dimensionner() {
+      el.style.height = hauteurLibre(el) + 'px';
       var s = getComputedStyle(el);
       var h = el.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom);
       hote.style.height = Math.max(h, 0) + 'px';
@@ -84,8 +102,6 @@
     });
     var fit = new FitAddon.FitAddon();
     term.loadAddon(fit);
-    term.open(hote);
-    try { fit.fit(); } catch (e) {}
 
     var ws = null, moi = false;
 
@@ -175,10 +191,14 @@
       dimensionner();
       try { fit.fit(); } catch (e) {}
     }
+    // La fenêtre donne la hauteur, la page la largeur ; le parent suit ce
+    // qui précède le terminal (boutons de la barre affichés à la prise de
+    // main). La hauteur ne dépend pas du contenu : pas de boucle.
+    window.addEventListener('resize', ajuster);
     if (window.ResizeObserver) {
-      new ResizeObserver(ajuster).observe(el);
-    } else {
-      window.addEventListener('resize', ajuster);
+      var ro = new ResizeObserver(ajuster);
+      ro.observe(el);
+      ro.observe(el.parentNode);
     }
     function rafraichirTheme() { term.options.theme = couleurs(el); }
     new MutationObserver(rafraichirTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -197,7 +217,16 @@
     });
     reconnecter.addEventListener('click', connecter);
 
-    connecter();
+    // Ouvert une fois la police chargée : mesurées sur la police de
+    // secours, les cellules fausseraient fit (lignes coupées en bas) et la
+    // taille donnée au pty.
+    var police = document.fonts && document.fonts.load ?
+      document.fonts.load('13px "JetBrains Mono"').catch(function () {}) : Promise.resolve();
+    police.then(function () {
+      term.open(hote);
+      ajuster();
+      connecter();
+    });
   }
 
   document.addEventListener('DOMContentLoaded', function () {

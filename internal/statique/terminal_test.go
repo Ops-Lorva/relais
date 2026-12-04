@@ -8,50 +8,78 @@ import (
 	"testing"
 )
 
-// banc charge terminal.js dans node, avec un xterm et un DOM réduits au
-// strict nécessaire : il rend, pour chaque keydown donné, ce que le
-// gestionnaire de touches de terminal.js a dit à xterm (true : xterm la
-// traite lui-même) et ce qu'il a tapé par term.input.
+// banc charge un script de static/js dans node, avec xterm, le DOM et la
+// fenêtre réduits au strict nécessaire, puis joue le scénario donné. Un
+// .term (el) suit sa barre dans un parent .main (padding-bottom 40px,
+// écart 15px) ; el commence à 107px du haut d'une fenêtre de 900px. Le
+// scénario lit l'argument JSON dans arg et écrit son résultat en JSON.
 const banc = `
 const vm = require('vm'), fs = require('fs');
 const src = fs.readFileSync(process.argv[1], 'utf8');
-const evenements = JSON.parse(process.argv[2]);
-let gestionnaire = null, entrees = [], pret = null;
+const arg = JSON.parse(process.argv[2]);
+let gestionnaire = null, entrees = [], pret = null, ajustements = 0, ouvert = false, policeChargee = null;
+const ecouteurs = {}, observes = [];
+let haut = 107;
 class Terminal {
   constructor(o) { this.options = o; this.cols = 80; this.rows = 24; }
-  loadAddon() {} open() {} reset() {} focus() {} write() {}
+  loadAddon() {} open() { ouvert = true; } reset() {} focus() {} write() {} resize() {}
   onData() {} onBinary() {} onResize() {}
   attachCustomKeyEventHandler(f) { gestionnaire = f; }
   input(d, user) { entrees.push(d); }
 }
-function noeud() {
-  return { dataset: { type: 'shell', boitier: '1' }, style: {}, hidden: false, clientHeight: 400,
+function noeud(apres) {
+  return { dataset: { type: 'shell', boitier: '1' }, style: {}, hidden: false, offsetHeight: 0,
+    get clientHeight() { return parseFloat(this.style.height) || 230; },
     classList: { contains: () => false }, appendChild() {}, querySelector() { return null; },
-    addEventListener() {}, getBoundingClientRect() { return { top: 0 }; } };
+    getAttribute() { return '/cast'; }, addEventListener() {}, nextElementSibling: apres || null,
+    getBoundingClientRect() { return { top: haut }; } };
 }
-const el = noeud();
+const suivants = (arg.suivants || []).reduceRight((n, h) => Object.assign(noeud(n), { offsetHeight: h }), null);
+const el = noeud(suivants);
+el.parentNode = Object.assign(noeud(), { querySelector() { return null; }, padding: true });
 const document = {
   addEventListener(t, f) { if (t === 'DOMContentLoaded') pret = f; },
   querySelectorAll() { return [el]; }, createElement: noeud, documentElement: {}
 };
-const fenetre = { innerHeight: 900, addEventListener() {} };
-const ctx = vm.createContext({ document, window: fenetre, Terminal, FitAddon: { FitAddon: class { fit() {} } },
+if (arg.police) document.fonts = { load(f) { return new Promise(ok => { policeChargee = () => ok([f]); }); } };
+const fenetre = { innerHeight: 900, scrollY: 0, addEventListener(t, f) { (ecouteurs[t] = ecouteurs[t] || []).push(f); } };
+const ctx = vm.createContext({ document, window: fenetre, Terminal, FitAddon: { FitAddon: class { fit() { ajustements++; } } },
   TextEncoder, Promise, location: { protocol: 'https:', host: 'h' },
-  getComputedStyle: () => ({ getPropertyValue: () => '', paddingTop: '0', paddingBottom: '0' }),
-  MutationObserver: class { observe() {} }, ResizeObserver: class { observe() {} },
+  getComputedStyle: n => n && n.padding ? { getPropertyValue: () => '', paddingTop: '20px', paddingBottom: '40px', rowGap: '15px' }
+    : { getPropertyValue: () => '', paddingTop: '12px', paddingBottom: '12px', rowGap: 'normal' },
+  MutationObserver: class { observe() {} }, ResizeObserver: class { constructor(f) { this.f = f; } observe(n) { observes.push([n, this.f]); } },
+  fetch: () => new Promise(() => {}), performance: { now: () => 0 },
   WebSocket: class { constructor() { this.readyState = 0; } send() {} close() {} } });
+fenetre.ResizeObserver = ctx.ResizeObserver;
 vm.runInContext(src, ctx);
-pret();
-const res = evenements.map(e => {
-  entrees = [];
-  let annule = false;
-  const ev = Object.assign({ type: 'keydown', key: '', code: '', keyCode: 0, ctrlKey: false, altKey: false,
-    shiftKey: false, metaKey: false }, e, { preventDefault() { annule = true; }, stopPropagation() {} });
-  const r = gestionnaire ? gestionnaire(ev) : true;
-  return { xterm: r !== false, tape: entrees.join(''), annule };
-});
-console.log(JSON.stringify(res));
+if (pret) pret();
 `
+
+// lancerBanc joue scenario après banc sur le script nom de static/js et
+// décode sa sortie dans res. Sans node, le test est sauté.
+func lancerBanc(t *testing.T, nom, scenario string, arg, res any) {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node absent")
+	}
+	js, err := FS.ReadFile("static/js/" + nom)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fichier := filepath.Join(t.TempDir(), nom)
+	if err := os.WriteFile(fichier, js, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := json.Marshal(arg)
+	sortie, err := exec.Command(node, "-e", banc+scenario, "--", fichier, string(a)).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node : %v\n%s", err, sortie)
+	}
+	if err := json.Unmarshal(sortie, res); err != nil {
+		t.Fatalf("sortie de node illisible (%v) : %s", err, sortie)
+	}
+}
 
 type touche struct {
 	Type    string `json:"type,omitempty"`
@@ -64,30 +92,12 @@ type touche struct {
 	Meta    bool   `json:"metaKey,omitempty"`
 }
 
-type reponse struct {
-	Xterm  bool   `json:"xterm"`
-	Tape   string `json:"tape"`
-	Annule bool   `json:"annule"`
-}
-
 // TestTerminalTouchesCtrl : Ctrl+lettre envoie l'octet de contrôle tiré de
 // la touche (key, à défaut code), pas de keyCode : Safari donne keyCode 13
 // pour Ctrl+C (0x03 y est la touche Entrée du pavé) et 0 pour Ctrl+O ou
 // Ctrl+X, qu'xterm.js transformait en Entrée ou en rien. Le reste du
 // clavier reste à xterm.
 func TestTerminalTouchesCtrl(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node absent")
-	}
-	js, err := FS.ReadFile("static/js/terminal.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fichier := filepath.Join(t.TempDir(), "terminal.js")
-	if err := os.WriteFile(fichier, js, 0o600); err != nil {
-		t.Fatal(err)
-	}
 	cas := []struct {
 		nom    string
 		touche touche
@@ -115,14 +125,22 @@ func TestTerminalTouchesCtrl(t *testing.T) {
 	for _, c := range cas {
 		evenements = append(evenements, c.touche)
 	}
-	arg, _ := json.Marshal(evenements)
-	sortie, err := exec.Command(node, "-e", banc, "--", fichier, string(arg)).CombinedOutput()
-	if err != nil {
-		t.Fatalf("node : %v\n%s", err, sortie)
+	var res []struct {
+		Xterm  bool   `json:"xterm"`
+		Tape   string `json:"tape"`
+		Annule bool   `json:"annule"`
 	}
-	var res []reponse
-	if err := json.Unmarshal(sortie, &res); err != nil || len(res) != len(cas) {
-		t.Fatalf("sortie de node illisible (%v) : %s", err, sortie)
+	lancerBanc(t, "terminal.js", `
+console.log(JSON.stringify(arg.map(e => {
+  entrees = [];
+  let annule = false;
+  const ev = Object.assign({ type: 'keydown', key: '', code: '', keyCode: 0, ctrlKey: false, altKey: false,
+    shiftKey: false, metaKey: false }, e, { preventDefault() { annule = true; }, stopPropagation() {} });
+  const r = gestionnaire ? gestionnaire(ev) : true;
+  return { xterm: r !== false, tape: entrees.join(''), annule };
+})));`, evenements, &res)
+	if len(res) != len(cas) {
+		t.Fatalf("%d réponses pour %d touches", len(res), len(cas))
 	}
 	for i, c := range cas {
 		r := res[i]
@@ -132,5 +150,78 @@ func TestTerminalTouchesCtrl(t *testing.T) {
 		if !c.xterm && !r.Annule {
 			t.Errorf("%s : keydown non annulé, le navigateur l'interpréterait aussi", c.nom)
 		}
+	}
+}
+
+// hauteurs : hauteur de .term à l'ouverture, puis après une fenêtre
+// passée à 600px, et nombre de fit à ce redimensionnement.
+type hauteurs struct {
+	Ouverture string `json:"ouverture"`
+	Reduite   string `json:"reduite"`
+	Fits      int    `json:"fits"`
+}
+
+const scenarioHauteur = `
+const h0 = el.style.height, f0 = ajustements;
+fenetre.innerHeight = 600;
+(ecouteurs.resize || []).forEach(f => f());
+console.log(JSON.stringify({ ouverture: h0, reduite: el.style.height, fits: ajustements - f0 }));`
+
+// TestTerminalPleineHauteur : le terminal (shell, console série) descend
+// jusqu'au bas de la fenêtre, marge basse du parent gardée, et suit le
+// redimensionnement de la fenêtre par un nouveau fit (qui envoie la taille
+// au pty). La hauteur vient de la fenêtre, jamais du contenu.
+func TestTerminalPleineHauteur(t *testing.T) {
+	var r hauteurs
+	lancerBanc(t, "terminal.js", scenarioHauteur, map[string]any{}, &r)
+	// 900 - 107 (haut de .term) - 40 (marge basse de .main)
+	if r.Ouverture != "753px" || r.Reduite != "453px" || r.Fits < 1 {
+		t.Errorf("hauteurs %+v, attendu 753px puis 453px avec un fit", r)
+	}
+}
+
+// TestRelecturePleineHauteur : la relecture descend jusqu'au bas de la
+// fenêtre en laissant la place de ce qui la suit (frise, boutons).
+func TestRelecturePleineHauteur(t *testing.T) {
+	var r hauteurs
+	lancerBanc(t, "relecture.js", scenarioHauteur, map[string]any{"suivants": []int{28, 38}}, &r)
+	// 900 - 107 - 40 - (28 + 15) - (38 + 15)
+	if r.Ouverture != "657px" || r.Reduite != "357px" {
+		t.Errorf("hauteurs %+v, attendu 657px puis 357px", r)
+	}
+}
+
+// TestTerminalAttendLaPolice : xterm s'ouvre, mesure ses cellules et
+// donne sa taille une fois JetBrains Mono chargée, pas sur la police de
+// secours.
+func TestTerminalAttendLaPolice(t *testing.T) {
+	var r struct {
+		Avant bool `json:"avant"`
+		Apres bool `json:"apres"`
+		Fits  int  `json:"fits"`
+	}
+	lancerBanc(t, "terminal.js", `
+const avant = ouvert, f0 = ajustements;
+policeChargee();
+setTimeout(() => console.log(JSON.stringify({ avant, apres: ouvert, fits: ajustements - f0 })), 10);`, map[string]any{"police": true}, &r)
+	if r.Avant || !r.Apres || r.Fits < 1 {
+		t.Errorf("ouverture %+v : attendu fermé avant la police, ouvert et ajusté après", r)
+	}
+}
+
+// TestTerminalSuitLaPage : ce qui précède le terminal grandit (boutons de
+// la barre affichés à la prise de main) : le terminal raccourcit d'autant,
+// sans attendre un redimensionnement de la fenêtre.
+func TestTerminalSuitLaPage(t *testing.T) {
+	var r struct {
+		Hauteur string `json:"hauteur"`
+	}
+	lancerBanc(t, "terminal.js", `
+haut = 124;
+observes.filter(o => o[0] === el.parentNode).forEach(o => o[1]());
+console.log(JSON.stringify({ hauteur: el.style.height }));`, map[string]any{}, &r)
+	// 900 - 124 - 40
+	if r.Hauteur != "736px" {
+		t.Errorf("hauteur %q après la barre agrandie, 736px attendu", r.Hauteur)
 	}
 }
