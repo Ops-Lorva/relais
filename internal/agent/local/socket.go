@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/Ops-Lorva/relais/internal/agent"
+	"github.com/Ops-Lorva/relais/internal/agent/operations"
 	"github.com/Ops-Lorva/relais/internal/agent/outils"
 	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
@@ -712,6 +713,10 @@ func (c *client) Interfaces() []string    { return lire[[]string](c, "interfaces
 func (c *client) VLANs() []int            { return lire[[]int](c, "vlans") }
 func (c *client) Outils() outils.Outils   { return outilsDistants{c} }
 func (c *client) Scripts() scripts.Moteur { return scriptsDistants{c} }
+
+// Operations : le menu (technicien) ne lance pas d'opération préparée,
+// c'est le bouton du client sur la page web.
+func (c *client) Operations() *operations.Service { return nil }
 
 func (c *client) Fichiers(dossier string) ([]Fichier, error) {
 	var l []Fichier

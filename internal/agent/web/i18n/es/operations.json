@@ -1,0 +1,18 @@
+{
+  "box.operation.title": "Operación",
+  "box.operation.ready": "Actualización lista: pulse Iniciar",
+  "box.operation.start": "Iniciar",
+  "box.operation.follow": "Seguir",
+  "box.operation.back": "Volver",
+  "box.operation.preparing": "Preparando.",
+  "box.operation.files_error": "Preparación imposible: contacte con su técnico.",
+  "box.operation.hub_unreachable": "Hub inaccesible: no se ha iniciado nada. Vuelva a intentarlo cuando el indicador Hub esté en verde.",
+  "box.operation.busy": "Hay una operación en curso.",
+  "box.operation.unavailable": "Esta operación ya no está disponible.",
+  "box.operation.state.preparation": "Preparando.",
+  "box.operation.state.prete": "Lista.",
+  "box.operation.state.demarrage": "Iniciando, esperando al hub.",
+  "box.operation.state.encours": "En curso: no desconecte nada.",
+  "box.operation.state.terminee": "Terminado.",
+  "box.operation.state.echec": "Error: contacte con su técnico."
+}

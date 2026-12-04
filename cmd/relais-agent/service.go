@@ -104,9 +104,9 @@ func servir(ctx context.Context, dossier string) error {
 	b.profils = agent.NouveauxProfils(dossier, reseau, b.envoyerOuGarder)
 	b.wifi = agent.NouveauWifi(dossier, reseau)
 	b.outils = outils.Nouveau(dossier, executeur)
-	b.operations = operations.Nouveau(dossier)
 	b.scripts = scripts.Nouveau(ctx, scripts.Composants{Dossier: dossier, Socket: cheminSocketScripts,
 		Executions: dossierExecutions, Envoyer: b.envoyerOuGarder, Console: b.consoleScript})
+	b.operations = operations.Nouveau(operations.Composants{Dossier: dossier, Moteur: b.scripts})
 	b.fournisseur = b.nouveauFournisseur(&agentclient.EtatLocal{}, "", nil, nil)
 
 	b.journaliser("Wi‑Fi de gestion", b.wifi.Demarrer(ctx, b.inst))
@@ -134,6 +134,7 @@ func servir(ctx context.Context, dossier string) error {
 		Scripts:     b.scripts,
 		Fournisseur: b.fournisseurCourant,
 		Envoyer:     b.envoyerOuGarder,
+		Operations:  b.operations,
 	})
 	// Lu ici : servir rend la main sans attendre la socket.
 	socket := cheminSocket
@@ -211,6 +212,9 @@ func (b *boitier) connecter(ctx context.Context, e agentclient.EtatLocal) error 
 	if err != nil {
 		return err
 	}
+	// Dépôts TFTP des équipements : annoncés (file hors ligne), puis
+	// téléversés au hub.
+	fichiers.Annoncer = b.envoyerOuGarder
 	enregistrements, err := agent.OuvrirEnregistrements(b.dossier, nil, urlHub, e.Jeton)
 	if err != nil {
 		return err
@@ -266,14 +270,16 @@ func (b *boitier) connecter(ctx context.Context, e agentclient.EtatLocal) error 
 	// jour de l'agent (maj.agent).
 	scripts.Brancher(c, b.scripts, urlHub)
 	maj.Brancher(c, b.dossier, urlHub)
-	// Opérations préparées par le hub (operation, operation.annuler).
-	operations.Brancher(c, b.operations)
+	// Opérations préparées par le hub (operation, operation.annuler) et
+	// contrôle des exécutions « client » : après scripts.Brancher.
+	operations.Brancher(ctx, c, b.operations, fichiers.Preparer)
 
 	// Un dépôt refusé à un boîtier révoqué le déprovisionne, comme le
 	// WebSocket.
 	fichiers.SurRevoque = c.SignalerRevocation
 	enregistrements.SurRevoque = c.SignalerRevocation
 	go enregistrements.Surveiller(ctx, connecte)
+	go fichiers.SurveillerDepots(ctx)
 
 	b.mu.Lock()
 	b.fournisseur, b.client, b.tunnel, b.etat = f, c, tun, e

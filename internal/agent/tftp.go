@@ -312,6 +312,7 @@ func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.A
 		return
 	}
 	log.Printf("tftp %s : dépôt de %q dans %s, %d octets", client.Addr(), r.nom, nom, n)
+	f.Depose(nom, client.Addr().Unmap().String())
 }
 
 // envoyer sert un RRQ ; les numéros de bloc repartent de 0 après 65 535.

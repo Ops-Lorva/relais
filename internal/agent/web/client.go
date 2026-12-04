@@ -1,8 +1,11 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 
+	"github.com/Ops-Lorva/relais/internal/agent/local"
+	"github.com/Ops-Lorva/relais/internal/agent/operations"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
@@ -20,6 +23,7 @@ func monterClient(mux *http.ServeMux, a *appli) {
 	monterReglages(mux, a)
 	monterHub(mux, a)
 	monterScriptsClient(mux, a)
+	monterOperations(mux, a)
 }
 
 // voyant est un voyant du mode client : ok, warn, ko ou off.
@@ -31,6 +35,8 @@ type donneesClient struct {
 	Voyants []voyant
 	Profils []agentproto.Profil
 	Profil  agentproto.ProfilEtat
+	// Operation : opération préparée à montrer, nil sans elle.
+	Operation *operations.Vue
 }
 
 // voyants : alimentation, réseau, hub, et le câble de chaque port.
@@ -82,7 +88,7 @@ func (a *appli) pageClient(w http.ResponseWriter, r *http.Request) {
 	p, pe := a.s.Profils()
 	a.afficher(w, r, "client", Page{
 		Titre: "box.client.title", Nav: "client", Rafraichir: rafraichissement,
-		Donnees: donneesClient{Voyants: a.voyants(r), Profils: p.Liste, Profil: pe},
+		Donnees: donneesClient{Voyants: a.voyants(r), Profils: p.Liste, Profil: pe, Operation: a.operationCourante()},
 		Message: messageRetour(r), Erreur: r.URL.Query().Get("erreur") != "",
 	})
 }
@@ -98,14 +104,25 @@ func messageRetour(r *http.Request) string {
 		return i18n.T(langueDe(r), "box.client.confirmed")
 	case q.Get("erreur") == "profil":
 		return i18n.T(langueDe(r), "box.client.profile_error")
+	case q.Get("erreur") == "hub":
+		return i18n.T(langueDe(r), "box.operation.hub_unreachable")
+	case q.Get("erreur") == "occupe":
+		return i18n.T(langueDe(r), "box.operation.busy")
+	case q.Get("erreur") == "operation":
+		return i18n.T(langueDe(r), "box.operation.unavailable")
 	}
 	return ""
 }
 
 // activerProfil active un profil préparé à l'essai : sans confirmation
-// locale, retour au précédent en 90 s.
+// locale, retour au précédent en 90 s. Jamais pendant une opération
+// préparée.
 func (a *appli) activerProfil(w http.ResponseWriter, r *http.Request) {
 	if err := a.s.ActiverProfil(identiteOuClient(r), r.PostFormValue("nom")); err != nil {
+		if errors.Is(err, local.ErrOperationEnCours) {
+			http.Redirect(w, r, "/?erreur=occupe", http.StatusSeeOther)
+			return
+		}
 		http.Redirect(w, r, "/?erreur=profil", http.StatusSeeOther)
 		return
 	}

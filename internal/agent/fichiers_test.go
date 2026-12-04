@@ -1,18 +1,23 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"crypto/md5"
+	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -318,5 +323,213 @@ func TestPreparerRevoque(t *testing.T) {
 	}
 	if signale != 1 {
 		t.Fatalf("révocation signalée %d fois", signale)
+	}
+}
+
+// fauxHubDepots reçoit les dépôts TFTP comme le hub :
+// POST /agent/v1/depots?origine=tftp, réponse code.
+type fauxHubDepots struct {
+	srv *httptest.Server
+
+	mu    sync.Mutex
+	code  int
+	recus []depotRecu
+}
+
+type depotRecu struct {
+	nom, sha256, origine, jeton string
+	corps                       []byte
+}
+
+func nouveauHubDepots(t *testing.T) *fauxHubDepots {
+	t.Helper()
+	h := &fauxHubDepots{code: http.StatusCreated}
+	h.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/agent/v1/depots" {
+			http.NotFound(w, r)
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		nom, _ := url.PathUnescape(r.Header.Get(agentproto.EnteteNom))
+		h.mu.Lock()
+		h.recus = append(h.recus, depotRecu{nom: nom, sha256: r.Header.Get(agentproto.EnteteSHA256),
+			origine: r.URL.Query().Get(agentproto.ParamOrigineDepot), jeton: r.Header.Get("Authorization"), corps: b})
+		code := h.code
+		h.mu.Unlock()
+		w.WriteHeader(code)
+	}))
+	t.Cleanup(h.srv.Close)
+	return h
+}
+
+func (h *fauxHubDepots) urlAgent() string {
+	return "ws" + strings.TrimPrefix(h.srv.URL, "http") + "/agent/v1"
+}
+
+func (h *fauxHubDepots) regler(code int) {
+	h.mu.Lock()
+	h.code, h.recus = code, nil
+	h.mu.Unlock()
+}
+
+func (h *fauxHubDepots) lus() []depotRecu {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]depotRecu(nil), h.recus...)
+}
+
+// annonces garde les fichier.depose remontés (par la file du boîtier en
+// vrai).
+type annonces struct {
+	mu sync.Mutex
+	l  []agentproto.FichierDepose
+}
+
+func (a *annonces) annoncer(m agentproto.Message) error {
+	if m.Type != agentproto.TFichierDepose {
+		return errors.New("type " + m.Type)
+	}
+	var d agentproto.FichierDepose
+	if err := m.Lire(&d); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.l = append(a.l, d)
+	a.mu.Unlock()
+	return nil
+}
+
+func (a *annonces) lues() []agentproto.FichierDepose {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]agentproto.FichierDepose(nil), a.l...)
+}
+
+// TestDepotTFTPRemonte : un fichier écrit en TFTP par un équipement est
+// annoncé (fichier.depose) puis téléversé au hub, une seule fois, avec
+// reprise après une coupure ou un redémarrage, et renommé en .envoye.
+func TestDepotTFTPRemonte(t *testing.T) {
+	h := nouveauHubDepots(t)
+	dir := t.TempDir()
+	depots := filepath.Join(dir, DossierDepots)
+	var enLigne atomic.Bool
+	urlHub := func() string {
+		if !enLigne.Load() {
+			return ""
+		}
+		return h.urlAgent()
+	}
+	f, err := OuvrirFichiers(dir, h.srv.Client(), urlHub, "jeton-04")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &annonces{}
+	f.Annoncer = a.annoncer
+	serveur := lancerTFTP(t, f, depots)
+	config := []byte(strings.Repeat("hostname sw-etage2\n!\n", 300))
+	if err := ecrireTFTP(t, serveur, "sw-etage2-confg", config); err != nil {
+		t.Fatal(err)
+	}
+	somme := sha256.Sum256(config)
+	attendu := hex.EncodeToString(somme[:])
+	for i := 0; len(a.lues()) == 0 && i < 200; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	l := a.lues()
+	if len(l) != 1 || l[0].Nom != "sw-etage2-confg" || l[0].Taille != int64(len(config)) || l[0].SHA256 != attendu ||
+		l[0].Origine != "127.0.0.1" || l[0].Quand == 0 {
+		t.Fatalf("annonces %+v", l)
+	}
+
+	// Hub injoignable : rien ne part, le fichier attend.
+	f.RemonterDepots(context.Background())
+	if len(h.lus()) != 0 {
+		t.Fatal("téléversé hors ligne")
+	}
+	// Hub en erreur : le fichier attend encore.
+	enLigne.Store(true)
+	h.regler(http.StatusServiceUnavailable)
+	f.RemonterDepots(context.Background())
+	if len(h.lus()) != 1 {
+		t.Fatalf("%d essais", len(h.lus()))
+	}
+	if _, err := os.Stat(filepath.Join(depots, "sw-etage2-confg")); err != nil {
+		t.Fatalf("dépôt perdu après un 503 : %v", err)
+	}
+
+	// Redémarrage de l'agent : reprise sans nouvelle annonce.
+	f2, err := OuvrirFichiers(dir, h.srv.Client(), urlHub, "jeton-04")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f2.Annoncer = a.annoncer
+	h.regler(http.StatusCreated)
+	f2.RemonterDepots(context.Background())
+	r := h.lus()
+	if len(r) != 1 || r[0].nom != "sw-etage2-confg" || r[0].sha256 != attendu || r[0].origine != agentproto.OrigineDepotTFTP ||
+		r[0].jeton != "Bearer jeton-04" || !bytes.Equal(r[0].corps, config) {
+		t.Fatalf("reçus %+v", r)
+	}
+	if b, err := os.ReadFile(filepath.Join(depots, "sw-etage2-confg.envoye")); err != nil || !bytes.Equal(b, config) {
+		t.Fatalf("non renommé en .envoye : %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(depots, "sw-etage2-confg")); err == nil {
+		t.Fatal("encore en attente")
+	}
+	// Une seule fois.
+	f2.RemonterDepots(context.Background())
+	if len(h.lus()) != 1 || len(a.lues()) != 1 {
+		t.Fatalf("renvoyé : %d dépôts, %d annonces", len(h.lus()), len(a.lues()))
+	}
+
+	// Même nom redéposé : un nouveau fichier, l'ancien .envoye gardé.
+	if err := os.WriteFile(filepath.Join(depots, "sw-etage2-confg"), []byte("v2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f2.Depose("sw-etage2-confg", "192.0.2.12")
+	f2.RemonterDepots(context.Background())
+	if b, _ := os.ReadFile(filepath.Join(depots, "sw-etage2-confg.envoye")); !bytes.Equal(b, config) {
+		t.Fatal("ancien .envoye écrasé")
+	}
+	if l, _ := filepath.Glob(filepath.Join(depots, "sw-etage2-confg*.envoye")); len(l) != 2 {
+		t.Fatalf("envoyés %v", l)
+	}
+
+	// Un dépôt laissé par un arrêt de l'agent (jamais annoncé) part à la
+	// relecture s'il n'est plus écrit depuis longtemps ; un dépôt récent
+	// inconnu (transfert en cours), un .incomplet et un fichier caché
+	// restent.
+	avant := time.Now().Add(-2 * time.Hour)
+	for _, n := range []string{"vieux-confg", "recent-confg", "coupe-confg.incomplet", ".cache"} {
+		if err := os.WriteFile(filepath.Join(depots, n), []byte("hostname "+n+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if n != "recent-confg" {
+			os.Chtimes(filepath.Join(depots, n), avant, avant)
+		}
+	}
+	h.regler(http.StatusCreated)
+	f2.RemonterDepots(context.Background())
+	r = h.lus()
+	if len(r) != 1 || r[0].nom != "vieux-confg" {
+		t.Fatalf("reçus %+v", r)
+	}
+	if l := a.lues(); l[len(l)-1].Nom != "vieux-confg" || l[len(l)-1].Origine != "" {
+		t.Fatalf("annonce %+v", l[len(l)-1])
+	}
+
+	// Refus définitif du hub : renommé .refuse, jamais renvoyé.
+	h.regler(http.StatusBadRequest)
+	if err := os.WriteFile(filepath.Join(depots, "refuse-confg"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f2.Depose("refuse-confg", "192.0.2.12")
+	f2.RemonterDepots(context.Background())
+	f2.RemonterDepots(context.Background())
+	if len(h.lus()) != 1 {
+		t.Fatalf("refus renvoyé %d fois", len(h.lus()))
+	}
+	if _, err := os.Stat(filepath.Join(depots, "refuse-confg.refuse")); err != nil {
+		t.Fatalf("refus non rangé : %v", err)
 	}
 }

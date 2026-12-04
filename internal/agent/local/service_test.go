@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agent/operations"
+	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/pin"
@@ -236,5 +238,52 @@ func TestConnexionSSHRemontee(t *testing.T) {
 	var lu agentproto.SSHConnexion
 	if len(recus) != 1 || recus[0].Type != agentproto.TSSHConnexion || recus[0].Lire(&lu) != nil || lu != c {
 		t.Fatalf("%+v", recus)
+	}
+}
+
+// moteurLancements note les lancements.
+type moteurLancements struct {
+	scripts.Indisponible
+	lances []scripts.Demande
+}
+
+func (m *moteurLancements) Lancer(_ context.Context, d scripts.Demande) (string, error) {
+	m.lances = append(m.lances, d)
+	return "l-1", nil
+}
+
+// TestOperationEnCoursBloqueLeClient : une opération préparée démarrée,
+// le client ne lance rien d'autre (script, profil) ; le technicien garde
+// la main.
+func TestOperationEnCoursBloqueLeClient(t *testing.T) {
+	ops := operations.Nouveau(operations.Composants{Dossier: t.TempDir()})
+	ops.Relier(context.Background(), func(agentproto.Message) error { return nil }, nil)
+	m := &moteurLancements{}
+	s := Nouveau(Composants{Dossier: t.TempDir(), Echange: t.TempDir(), Scripts: m, Operations: ops})
+	if s.Operations() != ops {
+		t.Fatal("opérations non transmises")
+	}
+	if _, err := s.Scripts().Lancer(context.Background(), scripts.Demande{Slug: "ping"}); err != nil {
+		t.Fatalf("sans opération : %v", err)
+	}
+	o, _ := agentproto.Nouveau(agentproto.TOperation, agentproto.Operation{ID: 42, Titre: "Mise à jour",
+		Script: agentproto.ScriptPublie{Slug: "mise-a-jour-ios", Version: "1.0.0", Public: "client"}, Jusqua: time.Now().Add(time.Hour).Unix()})
+	if err := ops.Gerer(o); err != nil {
+		t.Fatal(err)
+	}
+	if err := ops.Demarrer(42); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Scripts().Lancer(context.Background(), scripts.Demande{Slug: "ping"}); !errors.Is(err, ErrOperationEnCours) {
+		t.Fatalf("client pendant l'opération : %v", err)
+	}
+	if err := s.ActiverProfil(Identite{Origine: "web"}, "Clinique Nord"); !errors.Is(err, ErrOperationEnCours) {
+		t.Fatalf("profil pendant l'opération : %v", err)
+	}
+	if _, err := s.Scripts().Lancer(context.Background(), scripts.Demande{Slug: "ping", Technicien: true}); err != nil {
+		t.Fatalf("technicien : %v", err)
+	}
+	if len(m.lances) != 2 {
+		t.Fatalf("%d lancements", len(m.lances))
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent"
+	"github.com/Ops-Lorva/relais/internal/agent/operations"
 	"github.com/Ops-Lorva/relais/internal/agent/outils"
 	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
@@ -29,6 +30,9 @@ var (
 	ErrNonProvisionne = errors.New("boîtier non provisionné")
 	// ErrExiste : un fichier de ce nom existe déjà (jamais d'écrasement).
 	ErrExiste = errors.New("fichier existant")
+	// ErrOperationEnCours : une opération préparée est démarrée, le client
+	// ne lance rien d'autre.
+	ErrOperationEnCours = errors.New("opération préparée en cours")
 )
 
 // Identite est l'appelant : technicien entré par la page web ou le menu.
@@ -83,8 +87,12 @@ type Service interface {
 	Outils() outils.Outils
 	// Scripts rend le moteur de scripts ; jamais nil (moteur vide sans
 	// moteur). Le filtrage du mode client se fait par Lister(false) et
-	// Demande.Technicien.
+	// Demande.Technicien ; une opération préparée en cours refuse les
+	// lancements du client (ErrOperationEnCours).
 	Scripts() scripts.Moteur
+	// Operations rend les opérations préparées (mode client, page web) ;
+	// nil sans elles.
+	Operations() *operations.Service
 	// Fichiers liste un dossier : "echange", "depots" ou "captures".
 	Fichiers(dossier string) ([]Fichier, error)
 	OuvrirFichier(dossier, nom string) (io.ReadCloser, Fichier, error)
@@ -133,6 +141,8 @@ type Composants struct {
 	Fournisseur func() *agent.Fournisseur // celui du moment (avant ou après appairage)
 	// Envoyer remonte un message au hub, ou le garde en file hors ligne.
 	Envoyer func(agentproto.Message) error
+	// Operations : opérations préparées par le hub ; nil : aucune.
+	Operations *operations.Service
 }
 
 // errDejaAppaire : un boîtier appairé ne se réappaire pas par-dessus ; il
@@ -237,6 +247,9 @@ func (s *service) EnregistrerProfil(id Identite, p agentproto.Profil) error {
 // ActiverProfil active nom à l'essai : retour au précédent en 90 s sans
 // confirmation locale.
 func (s *service) ActiverProfil(id Identite, nom string) error {
+	if id.UtilisateurID == 0 && s.c.Operations != nil && s.c.Operations.Occupe() {
+		return ErrOperationEnCours
+	}
 	if s.c.Profils == nil {
 		return errors.ErrUnsupported
 	}
@@ -298,8 +311,29 @@ func (s *service) VLANs() []int {
 	return s.c.Profils.VLANs()
 }
 
-func (s *service) Outils() outils.Outils   { return s.c.Outils }
-func (s *service) Scripts() scripts.Moteur { return moteurOuVide(s.c.Scripts) }
+func (s *service) Outils() outils.Outils           { return s.c.Outils }
+func (s *service) Operations() *operations.Service { return s.c.Operations }
+
+func (s *service) Scripts() scripts.Moteur {
+	if s.c.Operations == nil {
+		return moteurOuVide(s.c.Scripts)
+	}
+	return moteurPendantOperation{moteurOuVide(s.c.Scripts), s.c.Operations}
+}
+
+// moteurPendantOperation refuse les lancements du client pendant une
+// opération préparée : une seule action du client à la fois.
+type moteurPendantOperation struct {
+	scripts.Moteur
+	ops *operations.Service
+}
+
+func (m moteurPendantOperation) Lancer(ctx context.Context, d scripts.Demande) (string, error) {
+	if !d.Technicien && m.ops.Occupe() {
+		return "", ErrOperationEnCours
+	}
+	return m.Moteur.Lancer(ctx, d)
+}
 
 // Console fait entrer id dans la salle du port, partagée avec le hub.
 func (s *service) Console(id Identite, port string, cols, lignes int) (Terminal, error) {

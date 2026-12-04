@@ -4,6 +4,23 @@
 <li><i class="dot {{.Etat}}"></i><b>{{.Libelle}}</b><span class="r">{{.Detail}}</span></li>
 {{- end}}
 </ul>
+{{- with .Operation}}
+<div class="card">
+<h4>{{.Titre}}</h4>
+{{- if eq .Etat "prete"}}
+<p>{{t "box.operation.ready"}}</p>
+{{- if and (eq .Erreur "hub") (not $.Message)}}
+<p class="meta">{{t "box.operation.hub_unreachable"}}</p>
+{{- end}}
+<form method="post" action="/operation/demarrer"><input type="hidden" name="id" value="{{.ID}}"><button class="btn pri" type="submit">{{t "box.operation.start"}}</button></form>
+{{- else if eq .Etat "preparation"}}
+<p class="meta">{{if eq .Erreur "fichiers"}}{{t "box.operation.files_error"}}{{else}}{{t "box.operation.preparing"}}{{end}}</p>
+{{- else}}
+<p class="meta">{{t (printf "box.operation.state.%s" .Etat)}}</p>
+<a class="btn" href="/operation">{{t "box.operation.follow"}}</a>
+{{- end}}
+</div>
+{{- end}}
 {{- if eq .Profil.Etat "essai"}}
 <div class="card">
 <h4>{{t "box.client.trial" .Profil.Nom}}</h4>

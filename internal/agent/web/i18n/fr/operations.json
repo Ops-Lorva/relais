@@ -1,0 +1,18 @@
+{
+  "box.operation.title": "Opération",
+  "box.operation.ready": "Mise à jour prête : appuyez sur Démarrer",
+  "box.operation.start": "Démarrer",
+  "box.operation.follow": "Suivre",
+  "box.operation.back": "Retour",
+  "box.operation.preparing": "Préparation en cours.",
+  "box.operation.files_error": "Préparation impossible : contactez votre technicien.",
+  "box.operation.hub_unreachable": "Hub injoignable : rien n'a démarré. Réessayez quand le voyant Hub est vert.",
+  "box.operation.busy": "Une opération est en cours.",
+  "box.operation.unavailable": "Cette opération n'est plus disponible.",
+  "box.operation.state.preparation": "Préparation en cours.",
+  "box.operation.state.prete": "Prête.",
+  "box.operation.state.demarrage": "Démarrage, en attente du hub.",
+  "box.operation.state.encours": "En cours : ne débranchez rien.",
+  "box.operation.state.terminee": "Terminé.",
+  "box.operation.state.echec": "Échec : contactez votre technicien."
+}

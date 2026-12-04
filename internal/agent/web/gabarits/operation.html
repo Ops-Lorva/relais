@@ -1,0 +1,12 @@
+{{define "contenu"}}{{with .Donnees}}
+<h4>{{.Operation.Titre}}</h4>
+{{- if .Etapes}}
+<ul class="list card">
+{{- range .Etapes}}
+<li><i class="dot {{.Etat}}"></i><span>{{.Libelle}}</span></li>
+{{- end}}
+</ul>
+{{- end}}
+<p class="meta">{{t (printf "box.operation.state.%s" .Operation.Etat)}}</p>
+<a class="btn" href="/">{{t "box.operation.back"}}</a>
+{{end}}{{end}}

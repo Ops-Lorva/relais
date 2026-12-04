@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"crypto/md5"
+	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -66,8 +68,13 @@ type Fichiers struct {
 	// SurRevoque est appelé quand le hub refuse un téléchargement à un
 	// boîtier révoqué (agentclient.EstRevoque) ; posé avant tout Gerer.
 	SurRevoque func()
+	// Annoncer remonte fichier.depose au hub, ou le garde en file hors
+	// ligne ; posé avant ServirTFTP. nil : aucune annonce.
+	Annoncer func(agentproto.Message) error
 
-	telechargement sync.Mutex // un téléchargement à la fois
+	telechargement sync.Mutex    // un téléchargement à la fois
+	remontee       sync.Mutex    // dépôts TFTP : une remontée à la fois
+	reveil         chan struct{} // un dépôt TFTP vient d'arriver
 
 	mu    sync.Mutex
 	index map[string]fichierCache // par nom servi
@@ -85,7 +92,8 @@ func OuvrirFichiers(dossier string, h *http.Client, urlBase func() string, jeton
 	if h == nil {
 		h = http.DefaultClient
 	}
-	f := &Fichiers{dossier: dossier, http: h, urlBase: urlBase, jeton: jeton, placeLibre: placeLibre, index: map[string]fichierCache{}}
+	f := &Fichiers{dossier: dossier, http: h, urlBase: urlBase, jeton: jeton, placeLibre: placeLibre, index: map[string]fichierCache{},
+		reveil: make(chan struct{}, 1)}
 	b, err := agentclient.LireFichier(filepath.Join(dossier, fichierIndex))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
@@ -351,6 +359,263 @@ func (f *Fichiers) Gerer(ctx context.Context, m agentproto.Message, envoyer func
 		change()
 	}()
 	return nil
+}
+
+// Dépôts TFTP remontés au hub (jalon 6) : un fichier écrit par un
+// équipement dans DossierDepots est annoncé une fois (fichier.depose, par
+// Annoncer), noté dans fichierDepotsTFTP, puis téléversé par POST
+// <urlBase>/depots?origine=tftp jusqu'à une réponse du hub : renommé en
+// extEnvoye après un 201, en extRefuse après un refus définitif. Rien
+// n'est jamais supprimé ni écrasé.
+const (
+	fichierDepotsTFTP = "depots-tftp.json" // annoncés, pas encore téléversés
+	extEnvoye         = ".envoye"
+	extRefuse         = ".refuse"
+	extIncomplet      = ".incomplet" // transfert TFTP interrompu (tftp.go)
+	// delaiDepotOublie : un dépôt jamais annoncé (agent arrêté entre
+	// l'écriture et l'annonce) est repris quand il n'a plus été écrit
+	// depuis ce délai, au-delà de tout transfert TFTP en cours.
+	delaiDepotOublie = 30 * time.Minute
+	periodeRemontee  = time.Minute
+)
+
+// errDepotHorsLigne : hub injoignable ou en erreur, dépôt à reprendre.
+var errDepotHorsLigne = errors.New("hub injoignable")
+
+// Depose annonce le dépôt TFTP nom (dans DossierDepots), reçu de
+// l'adresse origine, puis réveille la remontée. Appelée par le serveur
+// TFTP à la fin d'une écriture complète.
+func (f *Fichiers) Depose(nom, origine string) {
+	f.remontee.Lock()
+	err := f.annoncerDepot(nom, origine, time.Now())
+	f.remontee.Unlock()
+	if err != nil {
+		log.Printf("dépôt TFTP %q : annonce : %v", nom, err)
+	}
+	select {
+	case f.reveil <- struct{}{}:
+	default:
+	}
+}
+
+// SurveillerDepots remonte les dépôts TFTP en attente à chaque dépôt et
+// toutes les periodeRemontee, jusqu'à la fin de ctx.
+func (f *Fichiers) SurveillerDepots(ctx context.Context) {
+	t := time.NewTicker(periodeRemontee)
+	defer t.Stop()
+	for {
+		f.RemonterDepots(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		case <-f.reveil:
+		}
+	}
+}
+
+// RemonterDepots annonce les dépôts oubliés puis téléverse ceux en
+// attente ; s'arrête au premier hub injoignable.
+func (f *Fichiers) RemonterDepots(ctx context.Context) {
+	f.remontee.Lock()
+	defer f.remontee.Unlock()
+	attente, err := f.depotsEnAttente()
+	if err != nil {
+		log.Printf("dépôts TFTP : %v", err)
+		return
+	}
+	connus := map[string]bool{}
+	for _, d := range attente {
+		connus[d.Nom] = true
+	}
+	maintenant := time.Now()
+	l, _ := os.ReadDir(filepath.Join(f.dossier, DossierDepots))
+	for _, e := range l {
+		if connus[e.Name()] || !depotARemonter(e.Name()) || !e.Type().IsRegular() {
+			continue
+		}
+		if st, err := e.Info(); err != nil || maintenant.Sub(st.ModTime()) < delaiDepotOublie {
+			continue
+		}
+		if err := f.annoncerDepot(e.Name(), "", maintenant); err != nil {
+			log.Printf("dépôt TFTP %q : annonce : %v", e.Name(), err)
+		}
+	}
+	if attente, err = f.depotsEnAttente(); err != nil {
+		log.Printf("dépôts TFTP : %v", err)
+		return
+	}
+	for _, d := range attente {
+		err := f.televerser(ctx, d)
+		if errors.Is(err, errDepotHorsLigne) || errors.Is(err, agentclient.ErrRevoque) || ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			log.Printf("dépôt TFTP %q : %v", d.Nom, err)
+		}
+	}
+}
+
+// depotARemonter : ni caché, ni déjà rangé, ni interrompu.
+func depotARemonter(nom string) bool {
+	return nomServiValide(nom) && !strings.HasPrefix(nom, ".") &&
+		!strings.HasSuffix(nom, extEnvoye) && !strings.HasSuffix(nom, extRefuse) && !strings.HasSuffix(nom, extIncomplet)
+}
+
+// annoncerDepot envoie fichier.depose pour nom et le note en attente ;
+// rien pour un dépôt déjà noté. f.remontee tenu.
+func (f *Fichiers) annoncerDepot(nom, origine string, maintenant time.Time) error {
+	if !depotARemonter(nom) {
+		return ErrNomInvalide
+	}
+	attente, err := f.depotsEnAttente()
+	if err != nil {
+		return err
+	}
+	for _, d := range attente {
+		if d.Nom == nom {
+			return nil
+		}
+	}
+	fic, err := agentclient.OuvrirFichier(filepath.Join(f.dossier, DossierDepots, nom), os.O_RDONLY, 0)
+	if err != nil {
+		return err
+	}
+	somme := sha256.New()
+	n, err := io.Copy(somme, fic)
+	fic.Close()
+	if err != nil {
+		return err
+	}
+	d := agentproto.FichierDepose{Nom: nom, Taille: n, SHA256: hex.EncodeToString(somme.Sum(nil)), Origine: origine, Quand: maintenant.Unix()}
+	if f.Annoncer != nil {
+		m, err := agentproto.Nouveau(agentproto.TFichierDepose, d)
+		if err == nil {
+			err = f.Annoncer(m)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return f.ecrireDepots(append(attente, d))
+}
+
+func (f *Fichiers) depotsEnAttente() ([]agentproto.FichierDepose, error) {
+	b, err := agentclient.LireFichier(filepath.Join(f.dossier, fichierDepotsTFTP))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var l []agentproto.FichierDepose
+	if err := json.Unmarshal(b, &l); err != nil {
+		return nil, fmt.Errorf("%s illisible : %w", fichierDepotsTFTP, err)
+	}
+	return l, nil
+}
+
+func (f *Fichiers) ecrireDepots(l []agentproto.FichierDepose) error {
+	b, err := json.MarshalIndent(l, "", "  ")
+	if err != nil {
+		return err
+	}
+	return agentclient.EcrireFichier(filepath.Join(f.dossier, fichierDepotsTFTP), append(b, '\n'))
+}
+
+// oublierDepot retire nom des dépôts en attente.
+func (f *Fichiers) oublierDepot(nom string) error {
+	attente, err := f.depotsEnAttente()
+	if err != nil {
+		return err
+	}
+	l := attente[:0]
+	for _, d := range attente {
+		if d.Nom != nom {
+			l = append(l, d)
+		}
+	}
+	return f.ecrireDepots(l)
+}
+
+// televerser dépose d au hub et le range selon la réponse ; f.remontee
+// tenu.
+func (f *Fichiers) televerser(ctx context.Context, d agentproto.FichierDepose) error {
+	base := f.urlBase()
+	if base == "" {
+		return errDepotHorsLigne
+	}
+	if strings.HasPrefix(base, "ws") {
+		base = "http" + strings.TrimPrefix(base, "ws")
+	}
+	chemin := filepath.Join(f.dossier, DossierDepots, d.Nom)
+	fic, err := agentclient.OuvrirFichier(chemin, os.O_RDONLY, 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		// Retiré ou renommé à la main : plus rien à remonter.
+		return f.oublierDepot(d.Nom)
+	}
+	if err != nil {
+		return err
+	}
+	defer fic.Close()
+	st, err := fic.Stat()
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/depots?"+
+		agentproto.ParamOrigineDepot+"="+agentproto.OrigineDepotTFTP, io.NopCloser(fic))
+	if err != nil {
+		return err
+	}
+	req.ContentLength = st.Size()
+	req.Header.Set("Authorization", "Bearer "+f.jeton)
+	req.Header.Set(agentproto.EnteteNom, url.PathEscape(d.Nom))
+	req.Header.Set(agentproto.EnteteSHA256, d.SHA256)
+	req.Header.Set("Content-Type", "application/octet-stream")
+	res, err := f.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("%w : %v", errDepotHorsLigne, err)
+	}
+	io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
+	res.Body.Close()
+	if agentclient.EstRevoque(res) {
+		if f.SurRevoque != nil {
+			f.SurRevoque()
+		}
+		return agentclient.ErrRevoque
+	}
+	switch {
+	case res.StatusCode == http.StatusCreated:
+		if err := renommerLibre(chemin, extEnvoye); err != nil {
+			return err
+		}
+		return f.oublierDepot(d.Nom)
+	case res.StatusCode >= 500:
+		return fmt.Errorf("%w : réponse %d", errDepotHorsLigne, res.StatusCode)
+	}
+	// 400, 401, 413 : recommencer ne changerait rien.
+	if err := renommerLibre(chemin, extRefuse); err != nil {
+		return err
+	}
+	if err := f.oublierDepot(d.Nom); err != nil {
+		return err
+	}
+	return fmt.Errorf("refusé par le hub (réponse %d)", res.StatusCode)
+}
+
+// renommerLibre renomme chemin en chemin+ext, ou chemin.<n>+ext si le
+// nom est pris : jamais par-dessus un fichier existant.
+func renommerLibre(chemin, ext string) error {
+	for i := 0; i < 1000; i++ {
+		cible := chemin + ext
+		if i > 0 {
+			cible = fmt.Sprintf("%s.%d%s", chemin, i, ext)
+		}
+		if _, err := os.Lstat(cible); errors.Is(err, fs.ErrNotExist) {
+			return os.Rename(chemin, cible)
+		}
+	}
+	return fmt.Errorf("%s : trop de fichiers du même nom", filepath.Base(chemin))
 }
 
 // raisonFichier rend la raison envoyée dans fichier.erreur.
