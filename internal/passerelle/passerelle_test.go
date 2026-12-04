@@ -1027,3 +1027,29 @@ func TestRouteDepotCaptures(t *testing.T) {
 		t.Fatalf("route absente : %d", rep.StatusCode)
 	}
 }
+
+// TestErreurAuxCrochets : erreur, toujours journalisée par la passerelle,
+// va aussi aux crochets SurMessage (isolement réseau des scripts signalé
+// par le boîtier, red team J5).
+func TestErreurAuxCrochets(t *testing.T) {
+	h := hubAgents(t)
+	id, jeton := h.boitier(t, "Relais-06")
+	recus := make(chan agentproto.Erreur, 1)
+	h.p.SurMessage(agentproto.TErreur, func(b int64, m agentproto.Message) {
+		var e agentproto.Erreur
+		if b == id && m.Lire(&e) == nil {
+			recus <- e
+		}
+	})
+	a := h.connecter(t, jeton)
+	a.saluer()
+	a.envoyer(agentproto.TErreur, agentproto.Erreur{Ref: agentproto.RefScriptsReseau, Message: "RestrictNetworkInterfaces sans effet"})
+	select {
+	case e := <-recus:
+		if e.Ref != agentproto.RefScriptsReseau {
+			t.Fatalf("reçu %+v", e)
+		}
+	case <-time.After(echeance(t)):
+		t.Fatal("crochet non appelé")
+	}
+}

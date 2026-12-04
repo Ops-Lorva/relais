@@ -39,6 +39,9 @@ const (
 	// CleNonReconnue : le boîtier refuse la clé de publication du hub
 	// (Detail["cle"]) ; un technicien doit l'accepter sur place.
 	CleNonReconnue Type = "cle.non_reconnue"
+	// IsolementReseau : le noyau du boîtier ne ferme pas le tunnel aux
+	// scripts (Detail["raison"]).
+	IsolementReseau Type = "scripts.isolement_reseau"
 )
 
 // Événements internes : publiés sur le bus pour les abonnés du hub
@@ -93,6 +96,7 @@ var Catalogue = []Definition{
 	{ExecutionEchec, AudienceSite, true, false},
 	{MajAgentEchec, AudienceAdmin, true, false},
 	{CleNonReconnue, AudienceAdmin, true, false},
+	{IsolementReseau, AudienceAdmin, true, false},
 }
 
 // Definir rend la définition de t ; faux si t n'est pas au catalogue.

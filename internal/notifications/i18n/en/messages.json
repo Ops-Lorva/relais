@@ -55,5 +55,8 @@
   "notifications.event.maj_agent.echec.text": "The agent update failed on {0}; the box went back to its previous version or is waiting to be resumed.",
   "notifications.events.cle.non_reconnue": "Signing key not recognised",
   "notifications.event.cle.non_reconnue.subject": "{0} refuses the signing key",
-  "notifications.event.cle.non_reconnue.text": "{0} does not recognise the hub signing key. A technician must accept it on the box (web page or menu) after comparing its fingerprint."
+  "notifications.event.cle.non_reconnue.text": "{0} does not recognise the hub signing key. A technician must accept it on the box (web page or menu) after comparing its fingerprint.",
+  "notifications.events.scripts.isolement_reseau": "Script network isolation not guaranteed",
+  "notifications.event.scripts.isolement_reseau.subject": "{0}: script network isolation not guaranteed",
+  "notifications.event.scripts.isolement_reseau.text": "The kernel of {0} does not close the tunnel to scripts. Scripts run there without this confinement."
 }

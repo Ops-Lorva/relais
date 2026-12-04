@@ -5,6 +5,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
 // Confinement réseau des scripts : relais-script@.service ferme le tunnel
@@ -19,7 +21,7 @@ var (
 
 // RefErreurReseau : référence du message erreur qui signale au hub un
 // confinement réseau non tenu.
-const RefErreurReseau = "scripts.reseau"
+const RefErreurReseau = agentproto.RefScriptsReseau
 
 // ConfinementReseau rend pourquoi le tunnel n'est pas fermé aux scripts
 // sur ce noyau, "" s'il l'est.

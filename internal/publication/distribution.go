@@ -98,8 +98,10 @@ type service struct {
 	d *app.Deps
 
 	mu        sync.Mutex
-	acquittes map[int64]int64 // boîtier → dernière version acquittée
-	chaines   map[int64]bool  // chaîne de rotation renvoyée depuis la connexion
+	acquittes map[int64]int64  // boîtier → dernière version acquittée
+	chaines   map[int64]bool   // chaîne de rotation renvoyée depuis la connexion
+	isolement map[int64]string // boîtier en ligne au tunnel non fermé aux scripts → raison
+	signales  map[int64]string // dernière raison journalisée et publiée, par boîtier
 }
 
 // services tient le service démarré pour chaque Deps : une publication
@@ -117,7 +119,7 @@ func demarrer(d *app.Deps) *service {
 	if s := services.m[d]; s != nil {
 		return s
 	}
-	s := &service{d: d, acquittes: map[int64]int64{}, chaines: map[int64]bool{}}
+	s := &service{d: d, acquittes: map[int64]int64{}, chaines: map[int64]bool{}, isolement: map[int64]string{}, signales: map[int64]string{}}
 	services.m[d] = s
 	if d.Agents != nil {
 		s.brancher()
@@ -151,7 +153,16 @@ func (s *service) brancher() {
 	})
 	s.d.Agents.SurMessage(agentproto.TScriptsOK, s.acquitter)
 	s.d.Agents.SurMessage(agentproto.TConfianceEtat, s.recevoirConfiance)
+	s.d.Agents.SurMessage(agentproto.TErreur, s.recevoirErreur)
 	s.d.Evenements.Abonner(func(e evenements.Evenement) {
+		// Hors ligne : l'agent redira, à sa prochaine connexion, si son
+		// noyau ne ferme toujours pas le tunnel. Déjà revenu en ligne : on
+		// garde ce qu'il vient peut-être d'annoncer.
+		if e.Type == evenements.BoitierHorsLigne && e.BoitierID != nil && !s.d.Agents.EnLigne(*e.BoitierID) {
+			s.mu.Lock()
+			delete(s.isolement, *e.BoitierID)
+			s.mu.Unlock()
+		}
 		if e.Type != evenements.BoitierDeplace || e.BoitierID == nil || !s.d.Agents.EnLigne(*e.BoitierID) {
 			return
 		}
@@ -414,6 +425,50 @@ func (s *service) recevoirConfiance(boitierID int64, m agentproto.Message) {
 	journaliser(ctx, s.d, nil, &boitierID, "publication.audit.key_refused", e.Refusee)
 	s.d.Evenements.Publier(evenements.Evenement{Type: evenements.CleNonReconnue, BoitierID: &boitierID,
 		Detail: map[string]string{"nom": nom, "cle": e.Refusee}})
+}
+
+// recevoirErreur garde l'erreur scripts.reseau (tunnel non fermé aux
+// scripts par le noyau du boîtier) pour la fiche ; une raison nouvelle est
+// journalisée et publie scripts.isolement_reseau. Les autres erreurs sont
+// laissées au journal de la passerelle.
+func (s *service) recevoirErreur(boitierID int64, m agentproto.Message) {
+	var e agentproto.Erreur
+	if m.Lire(&e) != nil || e.Ref != agentproto.RefScriptsReseau {
+		return
+	}
+	raison := e.Message
+	if raison == "" {
+		raison = "?"
+	}
+	if len(raison) > 256 {
+		raison = raison[:256]
+	}
+	s.mu.Lock()
+	s.isolement[boitierID] = raison
+	nouvelle := s.signales[boitierID] != raison
+	s.signales[boitierID] = raison
+	s.mu.Unlock()
+	if !nouvelle {
+		return
+	}
+	ctx := context.Background()
+	var nom string
+	s.d.DB.QueryRowContext(ctx, `SELECT IFNULL(nom, '') FROM boitiers WHERE id = ?`, boitierID).Scan(&nom)
+	journaliser(ctx, s.d, nil, &boitierID, "publication.audit.network_isolation", raison)
+	s.d.Evenements.Publier(evenements.Evenement{Type: evenements.IsolementReseau, BoitierID: &boitierID,
+		Detail: map[string]string{"nom": nom, "raison": raison}})
+}
+
+// IsolementReseau rend pourquoi le tunnel n'est pas fermé aux scripts sur
+// ce boîtier en ligne (annoncé par son agent), "" sinon.
+func IsolementReseau(d *app.Deps, boitierID int64) string {
+	s := serviceDe(d)
+	if s == nil {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.isolement[boitierID]
 }
 
 // Etats de confiance d'un boîtier, pour sa fiche.

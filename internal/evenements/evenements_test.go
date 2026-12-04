@@ -57,7 +57,7 @@ func TestCatalogueComplet(t *testing.T) {
 	types := []Type{BoitierEnLigne, BoitierHorsLigne, BoitierAppaire, BoitierRevoque, BoitierDeplace,
 		BoitierTechnicien, BoitierPINRefuse, TerminalOuvert, UtilisateurCree, UtilisateurDesactive,
 		ConnexionEchecs, CompteSecurite, ReglagesModifies, TunnelRenumerote, HubSauvegardeEchec,
-		BoitierProfilRetour, BoitierSSH, ExecutionEchec, MajAgentEchec, CleNonReconnue}
+		BoitierProfilRetour, BoitierSSH, ExecutionEchec, MajAgentEchec, CleNonReconnue, IsolementReseau}
 	vus := map[Type]int{}
 	for _, d := range Catalogue {
 		vus[d.Type]++
@@ -88,7 +88,7 @@ func TestCatalogueComplet(t *testing.T) {
 	if d, _ := Definir(BoitierSSH); d.Type != "boitier.ssh" || d.Audience != AudienceSite || d.ParDefaut {
 		t.Errorf("boitier.ssh : %+v", d)
 	}
-	for ty, a := range map[Type]Audience{"execution.echec": AudienceSite, "maj_agent.echec": AudienceAdmin, "cle.non_reconnue": AudienceAdmin} {
+	for ty, a := range map[Type]Audience{"execution.echec": AudienceSite, "maj_agent.echec": AudienceAdmin, "cle.non_reconnue": AudienceAdmin, "scripts.isolement_reseau": AudienceAdmin} {
 		if d, ok := Definir(ty); !ok || d.Audience != a || !d.ParDefaut || d.Obligatoire {
 			t.Errorf("%s : %+v", ty, d)
 		}

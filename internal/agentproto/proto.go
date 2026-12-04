@@ -318,6 +318,10 @@ type Erreur struct {
 	Message string `json:"message"`
 }
 
+// RefScriptsReseau : Ref d'une Erreur qui signale que le tunnel n'est pas
+// fermé aux scripts sur ce boîtier (noyau sans RestrictNetworkInterfaces).
+const RefScriptsReseau = "scripts.reseau"
+
 // Tunnel est la configuration du tunnel remise au boîtier, à la connexion
 // ou à chaque changement (renumérotation).
 type Tunnel struct {

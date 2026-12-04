@@ -156,3 +156,61 @@ func TestChaineRenvoyeeApresRefus(t *testing.T) {
 		t.Error("second refus : boucle ou refus non signalé")
 	}
 }
+
+// TestIsolementReseauSignale (red team J5) : un boîtier dont le noyau ne
+// ferme pas le tunnel aux scripts l'annonce (erreur scripts.reseau) ; le
+// hub le garde pour la fiche tant que le boîtier est en ligne, le
+// journalise et publie scripts.isolement_reseau, une fois par raison.
+func TestIsolementReseauSignale(t *testing.T) {
+	b := nouveauBanc(t)
+	recus := make(chan evenements.Evenement, 8)
+	b.d.Evenements.Abonner(func(e evenements.Evenement) {
+		if e.Type == evenements.IsolementReseau {
+			recus <- e
+		}
+	})
+	b.agents.Connecter(4)
+	if r := IsolementReseau(b.d, 4); r != "" {
+		t.Fatalf("isolement non garanti avant tout signalement : %q", r)
+	}
+	b.recevoir(4, agentproto.TErreur, agentproto.Erreur{Ref: "autre", Message: "sans rapport"})
+	err := agentproto.Erreur{Ref: agentproto.RefScriptsReseau, Message: "noyau 5.4 : RestrictNetworkInterfaces sans effet"}
+	b.recevoir(4, agentproto.TErreur, err)
+	select {
+	case e := <-recus:
+		if e.BoitierID == nil || *e.BoitierID != 4 || e.Detail["raison"] != err.Message || e.Detail["nom"] != "Relais-04" {
+			t.Errorf("événement %+v", e)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("scripts.isolement_reseau non publié")
+	}
+	if r := IsolementReseau(b.d, 4); r != err.Message {
+		t.Errorf("IsolementReseau = %q", r)
+	}
+	if IsolementReseau(b.d, 5) != "" {
+		t.Error("boîtier 5 signalé")
+	}
+	if b.compter(`SELECT COUNT(*) FROM journal WHERE action = 'publication.audit.network_isolation' AND boitier_id = 4`) != 1 {
+		t.Error("signalement non journalisé")
+	}
+	// Hors ligne : plus rien à montrer ; à la reconnexion, le même
+	// signalement ne republie rien.
+	b.agents.Deconnecter(4)
+	quatre := int64(4)
+	b.d.Evenements.Publier(evenements.Evenement{Type: evenements.BoitierHorsLigne, BoitierID: &quatre})
+	for fin := time.Now().Add(2 * time.Second); IsolementReseau(b.d, 4) != ""; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(fin) {
+			t.Fatal("isolement encore signalé hors ligne")
+		}
+	}
+	b.agents.Connecter(4)
+	b.recevoir(4, agentproto.TErreur, err)
+	if IsolementReseau(b.d, 4) != err.Message {
+		t.Error("signalement après reconnexion non gardé")
+	}
+	select {
+	case e := <-recus:
+		t.Errorf("événement répété : %+v", e)
+	case <-time.After(200 * time.Millisecond):
+	}
+}

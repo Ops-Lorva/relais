@@ -65,6 +65,8 @@
   "publication.audit.withdrawn": "Retire la publication du script",
   "publication.audit.script_refused": "Refuse le script publié",
   "publication.audit.key_refused": "Refuse la clé de publication",
+  "publication.audit.network_isolation": "Tunnel non fermé aux scripts : {0}",
+  "publication.network_isolation": "Isolement réseau des scripts non garanti",
   "publication.trust.title": "Clé de publication",
   "publication.trust.unknown": "—",
   "publication.trust.reconnue": "reconnue",

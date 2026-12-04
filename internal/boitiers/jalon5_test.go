@@ -1,10 +1,14 @@
 package boitiers
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/publication"
 )
 
 // TestFicheOngletScripts : la fiche mène aux scripts du boîtier (page
@@ -43,5 +47,23 @@ func TestFicheConfiance(t *testing.T) {
 	d.DB.Exec(`UPDATE boitiers SET confiance = '{"cles":["fedcba9876543210"],"refusee":""}' WHERE id = 4`)
 	if html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String(); !strings.Contains(html, "reconnue") {
 		t.Errorf("clé reconnue absente :\n%s", html)
+	}
+}
+
+// TestFicheIsolementReseau (red team J5) : le boîtier annonce que son
+// noyau ne ferme pas le tunnel aux scripts ; la fiche le montre, discret.
+func TestFicheIsolementReseau(t *testing.T) {
+	d, mux := parc(t)
+	publication.Register(http.NewServeMux(), d)
+	if html := faire(t, mux, admin, "GET", "/devices/4", nil).Body.String(); strings.Contains(html, "Isolement réseau des scripts non garanti") {
+		t.Fatal("badge sans signalement")
+	}
+	agents := d.Agents.(*apptest.FauxAgents)
+	agents.Connecter(4)
+	m, _ := agentproto.Nouveau(agentproto.TErreur, agentproto.Erreur{Ref: agentproto.RefScriptsReseau, Message: "noyau 5.4"})
+	agents.Recevoir(4, m)
+	html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
+	if !strings.Contains(html, `<span class="badge ko" title="noyau 5.4">Isolement réseau des scripts non garanti</span>`) {
+		t.Errorf("badge absent :\n%s", html)
 	}
 }

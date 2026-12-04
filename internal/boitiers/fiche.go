@@ -31,6 +31,9 @@ type fiche struct {
 	Wifi        reglages.WifiGestion
 	ViaTunnel   bool // en ligne par le tunnel ; faux en secours HTTPS
 	Confiance   publication.EtatConfiance
+	// IsolementReseau : pourquoi le tunnel n'est pas fermé aux scripts,
+	// annoncé par l'agent en ligne ; "" s'il l'est.
+	IsolementReseau string
 }
 
 type equipementVu struct {
@@ -111,6 +114,7 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
+	f.IsolementReseau = publication.IsolementReseau(d, b.ID)
 	if f.Confiance, err = publication.Confiance(ctx, d, b.ID); err != nil {
 		erreurInterne(w, r, err)
 		return

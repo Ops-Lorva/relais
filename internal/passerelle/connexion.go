@@ -236,6 +236,14 @@ func (c *connexion) recevoir(m agentproto.Message) {
 		var e agentproto.Erreur
 		m.Lire(&e)
 		log.Printf("passerelle: erreur signalée par %s (%.64s) : %.256s", c.nom, e.Ref, e.Message)
+		// Aussi aux crochets : certaines erreurs se montrent sur la fiche.
+		if crochets := p.crochetsMessage(m.Type); len(crochets) > 0 {
+			go func() {
+				for _, f := range crochets {
+					f(c.boitierID, m)
+				}
+			}()
+		}
 	default:
 		// Les autres types vont aux crochets SurMessage, hors de la boucle
 		// de lecture ; sans crochet, ils sont ignorés : un agent plus récent

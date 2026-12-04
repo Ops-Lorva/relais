@@ -65,6 +65,8 @@
   "publication.audit.withdrawn": "Withdrew the script publication",
   "publication.audit.script_refused": "Refused the published script",
   "publication.audit.key_refused": "Refused the signing key",
+  "publication.audit.network_isolation": "Tunnel not closed to scripts: {0}",
+  "publication.network_isolation": "Script network isolation not guaranteed",
   "publication.trust.title": "Signing key",
   "publication.trust.unknown": "—",
   "publication.trust.reconnue": "trusted",
