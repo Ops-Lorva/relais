@@ -1,0 +1,27 @@
+{{define "contenu"}}{{with .Donnees}}{{$f := .}}<h3>{{if .ID}}{{$.Titre}}{{else}}{{t "credentials.new.title"}}{{end}}</h3>
+{{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
+<form class="form" method="post" action="{{if .ID}}/credentials/{{.ID}}/edit{{else}}/credentials/new{{end}}" data-elevation autocomplete="off">
+<label class="plein">{{t "credentials.field.name"}}<input type="text" name="nom" value="{{.Nom}}" required autofocus></label>
+<label>{{t "credentials.field.scope"}}<select name="portee">
+{{- range $p := .Portees}}<option value="{{$p}}"{{if eq $p $f.Portee}} selected{{end}}>{{t (print "credentials.scope." $p)}}</option>{{end -}}
+</select></label>
+<label>{{t "credentials.scope.site"}}<select name="site"><option value="">—</option>
+{{- range .Sites}}<option value="{{.Valeur}}"{{if and (eq $f.Portee "site") (eq .Valeur (print $f.SiteID))}} selected{{end}}>{{.Libelle}}</option>{{end -}}
+</select></label>
+<label>{{t "credentials.scope.boitier"}}<select name="boitier"><option value="">—</option>
+{{- range .Boitiers}}<option value="{{.Valeur}}"{{if and (eq $f.Portee "boitier") (eq .Valeur (print $f.BoitierID))}} selected{{end}}>{{.Libelle}}</option>{{end -}}
+</select></label>
+<label>{{t "credentials.scope.port"}}<select name="port"><option value="">—</option>
+{{- range .Ports}}<option value="{{.Valeur}}"{{if eq .Valeur $f.ValeurPort}} selected{{end}}>{{.Libelle}}</option>{{end -}}
+</select></label>
+<p class="plein">{{t "credentials.form.hint"}}</p>
+{{- range .Champs}}
+<label{{if eq . "cle_ssh"}} class="plein"{{end}}>{{t (print "credentials.field." .)}}{{if index $f.Definis .}} <span class="badge">{{t "credentials.defined"}}</span>{{end}}
+{{- if eq . "cle_ssh"}}<textarea name="{{.}}" rows="4" spellcheck="false"{{if index $f.Definis .}} placeholder="{{t "credentials.keep"}}"{{end}}></textarea>
+{{- else if eq . "utilisateur"}}<input type="text" name="{{.}}" autocomplete="off"{{if index $f.Definis .}} placeholder="{{t "credentials.keep"}}"{{end}}>
+{{- else}}<input type="password" name="{{.}}" autocomplete="new-password"{{if index $f.Definis .}} placeholder="{{t "credentials.keep"}}"{{end}}>{{end}}
+{{- if index $f.Definis .}}<span class="row"><input type="checkbox" name="effacer_{{.}}" value="1"> {{t "credentials.clear"}}</span>{{end}}</label>
+{{- end}}
+<div class="row plein"><button class="btn pri" type="submit">{{if .ID}}{{t "credentials.form.save"}}{{else}}{{t "credentials.form.create"}}{{end}}</button><a class="btn" href="/credentials">{{t "credentials.form.cancel"}}</a></div>
+</form>{{end}}{{end}}
+{{template "contenu" .}}

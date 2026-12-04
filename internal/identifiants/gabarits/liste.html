@@ -1,0 +1,15 @@
+{{define "contenu"}}{{$admin := estAdmin .Utilisateur}}<div class="hrow"><h3>{{t "credentials.list.title"}}</h3>{{if $admin}}<div class="right"><a class="btn pri" href="/credentials/new">{{t "credentials.new.title"}}</a></div>{{end}}</div>
+{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+<p>{{t "credentials.list.hint"}}</p>
+{{with .Donnees}}{{$champs := .Champs}}<div class="tw"><table class="t">
+<thead><tr><th>{{t "credentials.field.name"}}</th><th>{{t "credentials.field.scope"}}</th><th>{{t "credentials.col.target"}}</th>{{if $admin}}<th>{{t "credentials.col.values"}}</th><th></th>{{end}}</tr></thead>
+<tbody>
+{{- range .Liste}}{{$i := .}}
+<tr><td><b>{{.Nom}}</b></td><td>{{t (print "credentials.scope." .Portee)}}</td><td>{{.Cible}}</td>
+{{- if $admin}}<td>{{range $champs}}{{if index $i.Definis .}}<span class="badge">{{t (print "credentials.field." .)}} : {{t "credentials.defined"}}</span> {{end}}{{end}}</td>
+<td class="r"><a class="btn" href="/credentials/{{.ID}}/edit">{{t "credentials.edit"}}</a> <form style="display:inline" method="post" action="/credentials/{{.ID}}/retire" data-elevation><button class="btn warnb" type="submit">{{t "credentials.retire"}}</button></form></td>{{end}}</tr>
+{{- else}}
+<tr><td colspan="5">{{t "credentials.list.none"}}</td></tr>
+{{- end}}
+</tbody></table></div>{{end}}{{end}}
+{{template "contenu" .}}
