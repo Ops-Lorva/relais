@@ -16,6 +16,25 @@
     return { background: fond, foreground: encre, cursor: encre, cursorAccent: fond };
   }
 
+  // controle rend l'octet de contrôle d'un keydown Ctrl+touche, ou '' pour
+  // laisser la touche à xterm. Tiré de key (à défaut de code), jamais de
+  // keyCode : Safari donne keyCode 13 pour Ctrl+C (0x03 y est l'Entrée du
+  // pavé) et 0 pour Ctrl+O ou Ctrl+X, dont xterm faisait Entrée ou rien.
+  function controle(e) {
+    if (e.type !== 'keydown' || !e.ctrlKey || e.altKey || e.metaKey) return '';
+    var k = e.key || '';
+    if (k.length === 1 && /[a-z]/i.test(k)) {
+      if (e.shiftKey) return '';
+    } else if (/^Key[A-Z]$/.test(e.code || '') && k.length === 1 && !/[\x00-\x7f]/.test(k)) {
+      // Disposition non latine : la lettre de la touche physique.
+      if (e.shiftKey) return '';
+      k = e.code.charAt(3);
+    } else if (k.length !== 1 || '@[\\]^_ '.indexOf(k) < 0) {
+      return '';
+    }
+    return String.fromCharCode(k.toUpperCase().charCodeAt(0) & 31);
+  }
+
   function montrer(b, oui) {
     if (b) b.hidden = !oui;
   }
@@ -133,6 +152,14 @@
       s.onclose = function () { if (s === ws) terminer(); };
     }
 
+    term.attachCustomKeyEventHandler(function (e) {
+      var c = controle(e);
+      if (!c) return true;
+      e.preventDefault();
+      e.stopPropagation();
+      term.input(c, true);
+      return false;
+    });
     term.onData(function (d) {
       if (moi && ws && ws.readyState === WebSocket.OPEN) ws.send(encodeur.encode(d));
     });
