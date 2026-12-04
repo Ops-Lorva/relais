@@ -33,8 +33,10 @@ func peutLancerPour(u *app.Utilisateur, siteID *int64) bool {
 
 // LancerPour lance, à la demande de u, le script de rôle scriptID sur le
 // boîtier (relecture ou suppression sur l'équipement demandées depuis une
-// page du hub) : mêmes contrôles que LancerSysteme, sans identifiant du
-// coffre, mais l'exécution est attribuée à u (lance_par, journal,
+// page du hub) : mêmes contrôles que LancerSysteme, même identifiant du
+// coffre que la relecture automatique (IdentifiantPour : vers une
+// connexion déclarée seulement, aucun sinon), mais l'exécution est
+// attribuée à u (lance_par, journal, credential_used,
 // execution.lancer), sans déclencheur système. u doit être admin ou
 // technicien du site du boîtier (ErrRefuse) ; le script doit porter un
 // rôle (ErrDemande). L'élévation reste à la charge du gestionnaire HTTP.

@@ -84,7 +84,8 @@ func Relire(ctx context.Context, d *app.Deps, equipementID int64, role string, p
 // RelirePour relit l'équipement à la demande de u (« Relire » d'une page) :
 // admin ou technicien du site de l'équipement seulement (ErrInterdit),
 // mêmes contrôles que Relire, mais l'exécution est attribuée à u
-// (executions.LancerPour : lance_par, journal), sans identifiant du coffre.
+// (executions.LancerPour : lance_par, journal), avec l'identifiant du
+// coffre de la relecture automatique si la connexion est déclarée.
 // Équipement invisible pour u : ErrIndisponible.
 func RelirePour(ctx context.Context, d *app.Deps, u *app.Utilisateur, equipementID int64, role string) (string, error) {
 	e, visible, err := lireEquipement(ctx, d, u, equipementID)
@@ -174,8 +175,9 @@ func cibleDe(ctx context.Context, d *app.Deps, equipementID int64) (cible, error
 
 // lancer lance la relecture du rôle sur la cible si le boîtier est en
 // ligne et libre ; verrou tenu. u nil : relecture automatique
-// (LancerSysteme, identifiant du coffre vers une connexion déclarée) ;
-// sinon à la demande de u (LancerPour, attribuée à u, sans identifiant).
+// (LancerSysteme) ; sinon à la demande de u (LancerPour, attribuée à u).
+// Dans les deux cas, l'identifiant du coffre est celui
+// d'executions.IdentifiantPour, vers une connexion déclarée seulement.
 func lancer(ctx context.Context, d *app.Deps, u *app.Utilisateur, c cible, role string, params map[string]string, now time.Time) (string, error) {
 	if !d.Agents.EnLigne(c.boitierID) {
 		return "", fmt.Errorf("%w : boîtier hors ligne", ErrIndisponible)
@@ -204,7 +206,7 @@ func lancer(ctx context.Context, d *app.Deps, u *app.Utilisateur, c cible, role 
 		}
 	} else {
 		var identifiant int64
-		if identifiant, err = identifiantPour(ctx, d, c.boitierID, c.connexion, port, scriptID); err != nil {
+		if identifiant, err = executions.IdentifiantPour(ctx, d, c.boitierID, scriptID, c.connexion); err != nil {
 			return "", err
 		}
 		id, err = executions.LancerSysteme(ctx, d, c.boitierID, scriptID, params, identifiant, c.connexion, executions.DeclencheurSysteme)
@@ -247,46 +249,6 @@ func scriptPour(ctx context.Context, d *app.Deps, boitierID int64, role, famille
 		}
 	}
 	return 0, executions.ErrAucunScript
-}
-
-// identifiantPour choisit l'identifiant du coffre d'une relecture : aucun
-// si le script n'en prend pas ou si la connexion n'est pas déclarée ;
-// sinon le dernier utilisé sur cette connexion du boîtier s'il est encore
-// de sa portée, ou le plus proche du boîtier (port, boîtier, site,
-// global).
-func identifiantPour(ctx context.Context, d *app.Deps, boitierID int64, connexion, port string, scriptID int64) (int64, error) {
-	var brut string
-	if err := d.DB.QueryRowContext(ctx, `SELECT IFNULL(manifeste, '') FROM scripts WHERE id = ?`, scriptID).Scan(&brut); err != nil {
-		return 0, err
-	}
-	m, err := manifeste.Lire([]byte(brut))
-	if err != nil {
-		return 0, nil
-	}
-	prend := false
-	for _, p := range m.Parametres {
-		prend = prend || p.Type == "identifiant"
-	}
-	if !prend || connexion == "" {
-		return 0, nil
-	}
-	if ok, err := executions.ConnexionDeclaree(ctx, d, boitierID, connexion); err != nil || !ok {
-		return 0, err
-	}
-	const portee = `SELECT i.id FROM identifiants i, boitiers b WHERE b.id = ? AND i.retire_le IS NULL AND (
-		i.portee = 'global' OR (i.portee = 'site' AND i.site_id = b.site_id) OR (i.portee = 'boitier' AND i.boitier_id = b.id)
-		OR (i.portee = 'port' AND i.boitier_id = b.id AND ? != '' AND i.port_id = ?))`
-	var id int64
-	err = d.DB.QueryRowContext(ctx, portee+` AND i.id = (SELECT identifiant_id FROM executions WHERE boitier_id = ? AND connexion = ?
-		AND identifiant_id IS NOT NULL ORDER BY debut DESC, rowid DESC LIMIT 1)`, boitierID, port, port, boitierID, connexion).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = d.DB.QueryRowContext(ctx, portee+` ORDER BY CASE i.portee WHEN 'port' THEN 0 WHEN 'boitier' THEN 1 WHEN 'site' THEN 2 ELSE 3 END, i.id LIMIT 1`,
-			boitierID, port, port).Scan(&id)
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, nil
-	}
-	return id, err
 }
 
 // cleRelecture : une relecture (boîtier, connexion, rôle).

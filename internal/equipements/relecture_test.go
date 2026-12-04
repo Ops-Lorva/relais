@@ -256,6 +256,24 @@ func TestRelireIdentifiant(t *testing.T) {
 	if x := l[len(l)-1]; x.Connexion != "ssh:203.0.113.7" || len(x.Secrets) != 0 {
 		t.Fatalf("lancement %+v", x)
 	}
+	b.finir(1, l[len(l)-1].ID)
+
+	// Demandée par un humain autorisé (décision du 04/12) : même règle.
+	if _, err := RelirePour(ctx, b.d, lea, b.id("FOC1"), manifeste.RoleInventaire); err != nil {
+		t.Fatal(err)
+	}
+	l = b.lancements()
+	if x := l[len(l)-1]; x.UtilisateurID != lea.ID || x.Connexion != "console:console1" || x.Secrets["RELAIS_ACCES_PASS"] != "MotDePasse-site-1" {
+		t.Fatalf("relecture de Léa, connexion déclarée : %+v", x)
+	}
+	b.finir(1, l[len(l)-1].ID)
+	if _, err := RelirePour(ctx, b.d, lea, b.id("FOC9"), manifeste.RoleInventaire); err != nil {
+		t.Fatal(err)
+	}
+	l = b.lancements()
+	if x := l[len(l)-1]; x.UtilisateurID != lea.ID || x.Connexion != "ssh:203.0.113.7" || len(x.Secrets) != 0 {
+		t.Fatalf("relecture de Léa, connexion non déclarée : %+v", x)
+	}
 }
 
 // TestRelireALaDemande : « Relire » sur la fiche exige un admin ou un

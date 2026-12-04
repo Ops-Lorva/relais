@@ -42,7 +42,7 @@ Le hub relit aussi de lui-même : à la première réponse d'une console sans é
 - lue par une exécution passée sur une connexion déjà déclarée, en pratique une console (l'adresse de gestion lue en console) ;
 - ou ajoutée à la main sur la liste du site.
 
-La découverte ne déclare rien : scan, CDP, LLDP, adresse lue par un script lancé vers une adresse libre ou un candidat. Vers une telle adresse, le technicien saisit l'identifiant à la main au lancement. L'admin garde le choix du coffre en saisie libre au lancement d'un script, mais pas pour une relecture automatique.
+La découverte ne déclare rien : scan, CDP, LLDP, adresse lue par un script lancé vers une adresse libre ou un candidat. Vers une telle adresse, le technicien saisit l'identifiant à la main au lancement. L'admin garde le choix du coffre en saisie libre au lancement d'un script, mais pas pour une relecture, automatique ou demandée par un humain (« Relire », « Supprimer » du stockage) : celle-ci emporte l'identifiant de la relecture automatique vers une connexion déclarée, aucun sinon.
 
 Dans les formulaires de lancement, la liste « Connexion » propose les ports console du boîtier, puis les équipements du site joignables en SSH ou telnet, puis les candidats « à identifier ».
 
@@ -76,7 +76,7 @@ La page **Stockage** d'un équipement (`/equipment/<id>/storage`) montre la dern
 - **Relire** : relance la lecture, au nom de l'utilisateur.
 - **Supprimer** : cocher des fichiers **inactifs** de la dernière lecture, cocher « Je confirme la suppression de ces fichiers sur l'équipement », puis revalider. Le script reçoit les fichiers dans son paramètre `supprimer`, les supprime puis relit le stockage. Jamais un fichier en service ni « autre ». Journalisé.
 
-Les deux sont refusés pendant une opération préparée en cours sur le boîtier. Ils partent sans identifiant du coffre.
+Les deux sont refusés pendant une opération préparée en cours sur le boîtier. Vers la console déclarée de l'équipement, ils emportent l'identifiant du coffre de la relecture automatique ; vers une connexion non déclarée, aucun.
 
 **Ça rentre.** Sur la fiche d'un fichier de la bibliothèque, pour chaque boîtier en ligne et chaque équipement lu qui lui est rattaché ou branché sur un de ses ports console, le hub dit si le fichier rentre, d'après la dernière lecture du stockage :
 

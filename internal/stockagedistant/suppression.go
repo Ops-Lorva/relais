@@ -64,9 +64,10 @@ func lireEquipement(ctx context.Context, d *app.Deps, id int64) (equipement, err
 // inventaire-stockage pour sa famille (décision 4) : sans utilisateur (u
 // nil, relecture automatique) ou à la demande de u, à qui l'exécution est
 // attribuée. Jamais pour un candidat, ni pendant une opération préparée en
-// cours sur le boîtier (décision 5). Seulement par la console : par
-// l'adresse de gestion, il faudrait un identifiant du coffre, qu'aucun de
-// ces chemins ne porte (ErrSansConsole).
+// cours sur le boîtier (décision 5). Seulement par la console
+// (ErrSansConsole) : l'adresse de gestion seule n'est jamais déclarée, un
+// identifiant du coffre n'y part donc pas. À la demande de u, la console
+// déclarée reçoit l'identifiant d'executions.IdentifiantPour.
 func lancer(ctx context.Context, d *app.Deps, u *app.Utilisateur, e equipement, params map[string]string) (string, error) {
 	if e.candidat || e.famille == "" || e.boitierID == 0 {
 		return "", ErrIndisponible

@@ -19,6 +19,15 @@ import (
 // l'appelant. Journalise journal.credential_used, acteur « système »,
 // avec motif (exécution, script), jamais une valeur.
 func SecretsSysteme(ctx context.Context, d *app.Deps, boitierID int64, port string, id int64, motif string) (map[string]string, error) {
+	return SecretsPour(ctx, d, nil, boitierID, port, id, motif)
+}
+
+// SecretsPour rend, comme SecretsSysteme, les valeurs de l'identifiant id
+// choisi par le hub pour une exécution attribuée à u (relecture ou
+// suppression demandée depuis une page : executions.LancerPour) ; le
+// journal porte le nom de u (nil : « système »). Le droit de u sur le
+// boîtier reste à l'appelant.
+func SecretsPour(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, port string, id int64, motif string) (map[string]string, error) {
 	var nom string
 	err := d.DB.QueryRowContext(ctx, `SELECT i.nom FROM identifiants i, boitiers b
 		WHERE i.id = ? AND b.id = ? AND i.retire_le IS NULL AND b.revoque_le IS NULL AND (
@@ -34,7 +43,11 @@ func SecretsSysteme(ctx context.Context, d *app.Deps, boitierID int64, port stri
 	if err != nil {
 		return nil, err
 	}
-	if err := journal.Ecrire(ctx, d.DB, nil, "système", &boitierID, "journal.credential_used", nom+" · "+motif); err != nil {
+	acteurID, acteur := (*int64)(nil), "système"
+	if u != nil {
+		acteurID, acteur = &u.ID, u.Nom
+	}
+	if err := journal.Ecrire(ctx, d.DB, acteurID, acteur, &boitierID, "journal.credential_used", nom+" · "+motif); err != nil {
 		log.Printf("identifiants: journal : %v", err)
 	}
 	return s, nil

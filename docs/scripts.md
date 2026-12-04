@@ -179,7 +179,7 @@ parametres:
 
 Une à la fois par boîtier, jamais pendant une exécution ou une session ouverte au clavier sur ce port, ni pendant une opération préparée lancée sur le boîtier (une opération seulement préparée, qui attend l'appui du client, ne les bloque pas).
 
-Une relecture automatique emporte un identifiant du coffre aux mêmes conditions qu'un technicien, sans exception d'administrateur : vers une connexion déclarée seulement (voir « Où part un identifiant du coffre »), le dernier utilisé sur cette connexion du boîtier, à défaut le plus proche (port, boîtier, site, global). Vers une connexion non déclarée, elle part sans identifiant. La relecture et la suppression demandées depuis la page Stockage partent toujours sans identifiant du coffre.
+Une relecture automatique emporte un identifiant du coffre aux mêmes conditions qu'un technicien, sans exception d'administrateur : vers une connexion déclarée seulement (voir « Où part un identifiant du coffre »), le dernier utilisé sur cette connexion du boîtier, à défaut le plus proche (port, boîtier, site, global). Vers une connexion non déclarée, elle part sans identifiant. Une relecture ou une suppression demandée par un humain (« Relire » de la fiche, « Relire » et « Supprimer » de la page Stockage) suit la même règle et emporte le même identifiant ; elle reste attribuée à son demandeur, et le journal note l'identifiant utilisé à son nom, jamais sa valeur.
 
 ## `--lister` (source: script)
 
