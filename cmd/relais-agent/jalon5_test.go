@@ -2,12 +2,20 @@ package main
 
 import (
 	"bytes"
+	"fmt"
+	"net"
 	"os"
+	"os/exec"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // TestCommandesDuJalon5 : executer, aide et maj sont connues de l'aide ;
@@ -110,7 +118,8 @@ func TestUniteScriptReseau(t *testing.T) {
 	reseau := filepath.Join("../../deploy", "systeme/relais-script-reseau@.service")
 	for _, nom := range []string{"User", "Group", "ExecStart", "LoadCredential", "StateDirectory", "StateDirectoryMode", "WorkingDirectory",
 		"ReadWritePaths", "InaccessiblePaths", "PrivateDevices", "RestrictNetworkInterfaces", "NoNewPrivileges", "ProtectSystem",
-		"ProtectHome", "PrivateTmp", "RuntimeMaxSec", "KillMode", "KillSignal", "TimeoutStopSec", "UMask", "SupplementaryGroups"} {
+		"ProtectHome", "PrivateTmp", "RuntimeMaxSec", "KillMode", "KillSignal", "TimeoutStopSec", "UMask", "SupplementaryGroups",
+		"PrivatePIDs", "ProtectProc", "ProcSubset", "Type"} {
 		if a, b := directives(t, base, nom), directives(t, reseau, nom); strings.Join(a, "|") != strings.Join(b, "|") {
 			t.Errorf("%s : %q, %q dans relais-script@", nom, b, a)
 		}
@@ -219,5 +228,162 @@ func TestCommandeScript(t *testing.T) {
 	}
 	if err := lancer([]string{"danser"}, &bytes.Buffer{}, dir); err == nil || !strings.Contains(err.Error(), "script") {
 		t.Errorf("script absent de l'aide : %v", err)
+	}
+}
+
+// TestIsolementEntreExecutions : toutes les exécutions partagent l'uid
+// relais-script ; chacune a son propre espace de PID (PrivatePIDs), sans
+// quoi l'une lirait /proc/<pid>/environ d'une autre et les secrets
+// d'identifiants qui s'y trouvent. ProtectProc=invisible cache en plus
+// les processus des autres comptes. Pas de ProcSubset=pid : nmap lit
+// /proc/net. Type=exec, pas forking (incompatible avec PrivatePIDs).
+func TestIsolementEntreExecutions(t *testing.T) {
+	for _, f := range []string{"systeme/relais-script@.service", "systeme/relais-script-reseau@.service"} {
+		service := filepath.Join("../../deploy", f)
+		for nom, attendu := range map[string]string{"PrivatePIDs": "yes", "ProtectProc": "invisible", "Type": "exec"} {
+			if v := directives(t, service, nom); len(v) != 1 || v[0] != attendu {
+				t.Errorf("%s %s = %q, %q attendu", f, nom, v, attendu)
+			}
+		}
+		if v := directives(t, service, "ProcSubset"); len(v) != 0 {
+			t.Errorf("%s ProcSubset %q : /proc/net masqué", f, v)
+		}
+	}
+}
+
+// proprietesService rend les directives [Service] d'une unité du dépôt en
+// options « -p clé=valeur » de systemd-run, sans celles qui visent l'état
+// d'une exécution réelle (%i, jeton, dossier) ; remplace prend le pas.
+func proprietesService(t *testing.T, chemin string, remplace map[string]string) []string {
+	t.Helper()
+	b, err := os.ReadFile(chemin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ignorees := []string{"ExecStart", "LoadCredential", "StateDirectory", "StateDirectoryMode", "WorkingDirectory", "ReadWritePaths"}
+	var p []string
+	section := ""
+	for _, l := range strings.Split(string(b), "\n") {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "[") {
+			section = l
+			continue
+		}
+		k, _, ok := strings.Cut(l, "=")
+		if section != "[Service]" || !ok || strings.HasPrefix(l, "#") || slices.Contains(ignorees, k) {
+			continue
+		}
+		if _, ok := remplace[k]; !ok {
+			p = append(p, "-p", l)
+		}
+	}
+	for k, v := range remplace {
+		p = append(p, "-p", k+"="+v)
+	}
+	return p
+}
+
+// essaiPIDs lance, avec les directives de l'unité (et remplace), une
+// exécution A qui garde un secret dans son environnement, puis une
+// exécution B qui cherche ce secret dans /proc/*/environ et joint une
+// socket du test. Il rend la sortie de B et le pid de B vu par le test
+// (SO_PEERCRED), après avoir vérifié que ce pid est résoluble : uid
+// relais-script, cgroup de l'unité de B, comme le contrôle de l'agent.
+func essaiPIDs(t *testing.T, unite string, remplace map[string]string) (string, int32) {
+	t.Helper()
+	u, err := user.Lookup("relais-script")
+	if err != nil {
+		t.Fatal(err)
+	}
+	uid, _ := strconv.Atoi(u.Uid)
+	n := strconv.FormatInt(time.Now().UnixNano(), 36)
+	secret := "relais-essai-" + n
+	a, b := "relais-essai-pids-a-"+n, "relais-essai-pids-b-"+n
+	prop := proprietesService(t, filepath.Join("../../deploy", unite), remplace)
+
+	// Socket abstraite : rien à nettoyer, joignable malgré PrivateTmp et
+	// ProtectSystem (même espace réseau).
+	ln, err := net.Listen("unix", "@"+b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+
+	args := append([]string{"--unit=" + a, "--collect", "-p", "Environment=RELAIS_ESSAI_SECRET=" + secret}, prop...)
+	if out, err := exec.Command("systemd-run", append(args, "/bin/sleep", "120")...).CombinedOutput(); err != nil {
+		t.Fatalf("exécution A : %v\n%s", err, out)
+	}
+	defer exec.Command("systemctl", "stop", a+".service").Run()
+
+	const client = `import os, socket, sys
+vus = fuite = 0
+for p in os.listdir('/proc'):
+    if p.isdigit():
+        vus += 1
+        try:
+            fuite += sys.argv[2].encode() in open('/proc/%s/environ' % p, 'rb').read()
+        except OSError:
+            pass
+print('PID', os.getpid()); print('VUS', vus); print('FUITE', fuite); sys.stdout.flush()
+s = socket.socket(socket.AF_UNIX); s.connect('\0' + sys.argv[1]); s.recv(1)
+`
+	args = append([]string{"--unit=" + b, "--collect", "--wait", "--pipe"}, prop...)
+	cmd := exec.Command("systemd-run", append(args, "/usr/bin/python3", "-c", client, b, secret)...)
+	var sortie bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &sortie, &sortie
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ln.(*net.UnixListener).SetDeadline(time.Now().Add(30 * time.Second))
+	c, err := ln.Accept()
+	if err != nil {
+		cmd.Wait()
+		t.Fatalf("B ne joint pas la socket : %v\n%s", err, sortie.String())
+	}
+	var cred *unix.Ucred
+	rc, _ := c.(*net.UnixConn).SyscallConn()
+	rc.Control(func(fd uintptr) { cred, err = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	cgroup, errC := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", cred.Pid))
+	c.Write([]byte{1})
+	c.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("exécution B : %v\n%s", err, sortie.String())
+	}
+	if int(cred.Uid) != uid || cred.Pid <= 1 {
+		t.Errorf("SO_PEERCRED : uid %d pid %d", cred.Uid, cred.Pid)
+	}
+	if errC != nil || !strings.Contains(string(cgroup), "/"+b+".service") {
+		t.Errorf("pid %d hors de %s.service : %v\n%s", cred.Pid, b, errC, cgroup)
+	}
+	return sortie.String(), cred.Pid
+}
+
+// TestIsolementPIDReel (Pi, root, systemd 257, RELAIS_TEST_PI=1) : sous
+// les directives des deux gabarits, une exécution ne voit que ses
+// processus (elle est PID 1 chez elle) et ne lit pas l'environnement
+// d'une autre ; l'agent, lui, résout toujours le pid pair (SO_PEERCRED
+// rend le pid de son espace) et son cgroup. Témoin : sans PrivatePIDs, le
+// secret fuit, preuve que l'essai mesure quelque chose.
+func TestIsolementPIDReel(t *testing.T) {
+	if os.Getenv("RELAIS_TEST_PI") == "" {
+		t.Skip("recette sur le Pi seulement (RELAIS_TEST_PI=1)")
+	}
+	if os.Geteuid() != 0 {
+		t.Fatal("root requis")
+	}
+	for _, unite := range []string{"systeme/relais-script@.service", "systeme/relais-script-reseau@.service"} {
+		sortie, _ := essaiPIDs(t, unite, nil)
+		for _, attendu := range []string{"PID 1\n", "VUS 1\n", "FUITE 0\n"} {
+			if !strings.Contains(sortie, attendu) {
+				t.Errorf("%s : %q absent :\n%s", unite, attendu, sortie)
+			}
+		}
+	}
+	temoin, _ := essaiPIDs(t, "systeme/relais-script@.service", map[string]string{"PrivatePIDs": "no", "ProtectProc": "default"})
+	if strings.Contains(temoin, "FUITE 0\n") {
+		t.Errorf("témoin sans PrivatePIDs : aucune fuite, l'essai ne mesure rien :\n%s", temoin)
 	}
 }

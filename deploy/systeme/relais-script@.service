@@ -40,6 +40,15 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
+# Toutes les exécutions partagent l'uid relais-script : chacune a son
+# propre espace de PID, sans quoi l'une lirait /proc/<pid>/environ d'une
+# autre (secrets d'identifiants). relais-agent executer y est PID 1 ; à sa
+# fin, le noyau tue ce qui reste. L'agent, dans l'espace initial, reçoit
+# toujours le vrai pid par SO_PEERCRED et lit son cgroup. ProtectProc
+# cache en plus les processus des autres comptes ; pas de ProcSubset=pid :
+# nmap lit /proc/net.
+PrivatePIDs=yes
+ProtectProc=invisible
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
