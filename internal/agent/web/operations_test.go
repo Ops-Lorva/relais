@@ -162,6 +162,23 @@ func TestClientNeChoisitPas(t *testing.T) {
 	absent(t, corps, `http-equiv="refresh"`)
 }
 
+// TestRefusDuHub : le hub répond au bouton par operation.annuler
+// (expirée, annulée, refus définitif) ; le client le lit, sans bouton.
+func TestRefusDuHub(t *testing.T) {
+	f, ops, _ := avecOperations(t)
+	recevoirOperation(t, ops, operationWeb())
+	c := nouveauClient(t, Nouveau(f, t.TempDir()), "wifi")
+	c.langue = "fr"
+	c.post("/operation/demarrer", url.Values{"id": {"42"}})
+	m, _ := agentproto.Nouveau(agentproto.TOperationAnnuler, agentproto.OperationAnnuler{ID: 42})
+	if err := ops.Gerer(m); err != nil {
+		t.Fatal(err)
+	}
+	corps := c.get("/").Body.String()
+	contient(t, corps, "Mise à jour de sw-accueil", "Opération annulée : contactez votre technicien.")
+	absent(t, corps, `action="/operation/demarrer"`, `href="/operation"`)
+}
+
 // TestSansHubAuLancement : hub injoignable au bouton, un message clair et
 // rien ne démarre.
 func TestSansHubAuLancement(t *testing.T) {

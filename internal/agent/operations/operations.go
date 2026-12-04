@@ -19,6 +19,7 @@ import (
 	"log"
 	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -47,6 +48,12 @@ const (
 const (
 	ErreurHub      = "hub"      // hub injoignable au dernier essai
 	ErreurFichiers = "fichiers" // un fichier n'a pas pu être préparé
+	// ErreurSansReponse : aucun execution.lancer dans delaiReponse
+	// (refus passager du hub) ; le client peut réessayer.
+	ErreurSansReponse = "reponse"
+	// ErreurRefusee : operation.annuler reçu après le bouton (expirée,
+	// annulée, refus définitif du hub).
+	ErreurRefusee = "refusee"
 )
 
 // Bornes.
@@ -243,9 +250,18 @@ func (s *Service) recevoir(o agentproto.Operation) error {
 	}
 
 	s.mu.Lock()
-	if g, ok := s.ops[o.ID]; ok && g.Etat != EtatPreparation && g.Etat != EtatPrete {
-		s.mu.Unlock()
-		return nil
+	if g, ok := s.ops[o.ID]; ok {
+		switch {
+		case g.Etat != EtatPreparation && g.Etat != EtatPrete:
+			s.mu.Unlock()
+			return nil
+		case g.Etat == EtatPrete && slices.Equal(g.Fichiers, o.Fichiers):
+			// Renvoi à la connexion : mêmes fichiers, déjà prêts.
+			g.Operation = o
+			s.ecrire()
+			s.mu.Unlock()
+			return nil
+		}
 	}
 	g := &gardee{Operation: o, Etat: EtatPreparation, Depuis: maintenant.Unix()}
 	if len(o.Fichiers) == 0 {
@@ -314,7 +330,11 @@ func (s *Service) annuler(id int64) {
 		return
 	}
 	switch g.Etat {
-	case EtatPreparation, EtatPrete, EtatDemarrage:
+	case EtatDemarrage:
+		// Réponse du hub au bouton : le client voit le refus.
+		g.Erreur = ErreurRefusee
+		fallthrough
+	case EtatPreparation, EtatPrete:
 		g.Etat, g.Depuis = EtatAnnulee, s.c.Maintenant().Unix()
 		s.ecrire()
 		log.Printf("opération %d annulée", id)
@@ -486,7 +506,8 @@ func (s *Service) Courante() (Vue, bool) {
 			return 0
 		case g.Etat == EtatPrete || g.Etat == EtatPreparation:
 			return 2
-		case (g.Etat == EtatTerminee || g.Etat == EtatEchec) && maintenant.Unix()-g.Depuis < int64(finVisible/time.Second):
+		case (g.Etat == EtatTerminee || g.Etat == EtatEchec || g.Erreur == ErreurRefusee) &&
+			maintenant.Unix()-g.Depuis < int64(finVisible/time.Second):
 			return 1
 		}
 		return 0
@@ -521,13 +542,13 @@ func (s *Service) Courante() (Vue, bool) {
 	return v, true
 }
 
-// rafraichir : démarrée sans réponse du hub dans delaiReponse,
-// l'opération redevient prête. s.mu tenu.
+// rafraichir : démarrée sans réponse du hub dans delaiReponse (hub
+// coupé, refus passager), l'opération redevient prête. s.mu tenu.
 func (s *Service) rafraichir(maintenant time.Time) {
 	change := false
 	for _, g := range s.ops {
 		if g.Etat == EtatDemarrage && maintenant.Unix()-g.Depuis >= int64(delaiReponse/time.Second) {
-			g.Etat, g.Erreur, g.Depuis = EtatPrete, ErreurHub, maintenant.Unix()
+			g.Etat, g.Erreur, g.Depuis = EtatPrete, ErreurSansReponse, maintenant.Unix()
 			change = true
 		}
 	}

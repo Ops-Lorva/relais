@@ -329,7 +329,9 @@ func TestOperationAnnulee(t *testing.T) {
 	if _, ok := b.s.Courante(); ok {
 		t.Fatal("annulée ressuscitée")
 	}
-	// Annulée après le bouton, avant la réponse du hub : rien ne se lance.
+	// Refusée par le hub après le bouton (expirée, annulée, refus
+	// définitif : operation.annuler) : rien ne se lance, et le client le
+	// voit.
 	o.ID = 46
 	b.s.Gerer(message(t, agentproto.TOperation, o))
 	attendre(t, b.s, EtatPrete)
@@ -338,9 +340,60 @@ func TestOperationAnnulee(t *testing.T) {
 	if b.s.Accepter(lancement(o, "h-0a1d")) {
 		t.Fatal("annulée lancée par le hub")
 	}
+	if v, ok := b.s.Courante(); !ok || v.ID != 46 || v.Etat != EtatAnnulee || v.Erreur != ErreurRefusee || b.s.Occupe() {
+		t.Fatalf("refus non montré : %+v %v", v, ok)
+	}
+	if err := b.s.Demarrer(46); !errors.Is(err, ErrIndisponible) {
+		t.Fatalf("refusée relancée : %v", err)
+	}
 	// Relue au redémarrage : toujours annulée.
-	if _, ok := b.ouvrir().Courante(); ok {
-		t.Fatal("annulée relue")
+	if v, _ := b.ouvrir().Courante(); v.Etat != EtatAnnulee {
+		t.Fatalf("relue %+v", v)
+	}
+	// operation.annuler renvoyé à chaque connexion, même pour un id
+	// inconnu : accepté sans erreur.
+	for _, id := range []int64{42, 46, 99} {
+		if err := b.s.Gerer(message(t, agentproto.TOperationAnnuler, agentproto.OperationAnnuler{ID: id})); err != nil {
+			t.Fatalf("annuler %d : %v", id, err)
+		}
+	}
+	o.ID = 99
+	b.s.Gerer(message(t, agentproto.TOperation, o))
+	if err := b.s.Demarrer(99); !errors.Is(err, ErrIndisponible) {
+		t.Fatalf("annulée avant d'arriver, lancée : %v", err)
+	}
+}
+
+// TestRenvoiParID : la même opération renvoyée à chaque connexion
+// remplace la précédente, sans la repréparer ni la faire disparaître.
+func TestRenvoiParID(t *testing.T) {
+	b := nouveauBanc(t)
+	o := operationTest(b)
+	o.Fichiers = []agentproto.FichierPreparer{{ID: 7, Nom: "c2960x.bin", Taille: 10, Jusqua: o.Jusqua}}
+	b.s.Gerer(message(t, agentproto.TOperation, o))
+	attendre(t, b.s, EtatPrete)
+	o.Titre = "Mise à jour de sw-accueil (bis)"
+	if err := b.s.Gerer(message(t, agentproto.TOperation, o)); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := b.s.Courante(); v.Etat != EtatPrete || v.Titre != o.Titre {
+		t.Fatalf("%+v", v)
+	}
+	b.mu.Lock()
+	n := len(b.prepare)
+	b.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("fichier préparé %d fois", n)
+	}
+	// Un autre fichier : repréparé.
+	o.Fichiers[0].ID = 8
+	b.s.Gerer(message(t, agentproto.TOperation, o))
+	attendre(t, b.s, EtatPrete)
+	b.mu.Lock()
+	n = len(b.prepare)
+	b.mu.Unlock()
+	if n != 2 {
+		t.Fatalf("fichier préparé %d fois", n)
 	}
 }
 
@@ -368,12 +421,13 @@ func TestSansHubAuLancement(t *testing.T) {
 	if len(b.h.types(agentproto.TOperationDemarrer)) != 0 {
 		t.Fatal("operation.demarrer gardé")
 	}
-	// Bouton, puis aucune réponse du hub.
+	// Bouton, puis aucune réponse du hub (refus passager) : prête à
+	// nouveau, le client peut réessayer.
 	if err := b.s.Demarrer(42); err != nil {
 		t.Fatal(err)
 	}
 	b.clock.avancer(delaiReponse + time.Second)
-	if v, _ := b.s.Courante(); v.Etat != EtatPrete || v.Erreur != ErreurHub || b.s.Occupe() {
+	if v, _ := b.s.Courante(); v.Etat != EtatPrete || v.Erreur != ErreurSansReponse || b.s.Occupe() {
 		t.Fatalf("%+v", v)
 	}
 	if b.s.Accepter(lancement(o, "h-0a1e")) {

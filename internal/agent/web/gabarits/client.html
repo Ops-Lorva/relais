@@ -11,8 +11,12 @@
 <p>{{t "box.operation.ready"}}</p>
 {{- if and (eq .Erreur "hub") (not $.Message)}}
 <p class="meta">{{t "box.operation.hub_unreachable"}}</p>
+{{- else if eq .Erreur "reponse"}}
+<p class="meta">{{t "box.operation.no_answer"}}</p>
 {{- end}}
 <form method="post" action="/operation/demarrer"><input type="hidden" name="id" value="{{.ID}}"><button class="btn pri" type="submit">{{t "box.operation.start"}}</button></form>
+{{- else if eq .Etat "annulee"}}
+<p class="meta">{{t "box.operation.state.annulee"}}</p>
 {{- else if eq .Etat "preparation"}}
 <p class="meta">{{if eq .Erreur "fichiers"}}{{t "box.operation.files_error"}}{{else}}{{t "box.operation.preparing"}}{{end}}</p>
 {{- else}}

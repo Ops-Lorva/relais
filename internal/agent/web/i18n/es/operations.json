@@ -7,6 +7,8 @@
   "box.operation.preparing": "Preparando.",
   "box.operation.files_error": "Preparación imposible: contacte con su técnico.",
   "box.operation.hub_unreachable": "Hub inaccesible: no se ha iniciado nada. Vuelva a intentarlo cuando el indicador Hub esté en verde.",
+  "box.operation.no_answer": "El hub no ha respondido: no se ha iniciado nada. Vuelva a intentarlo en un momento.",
+  "box.operation.state.annulee": "Operación cancelada: contacte con su técnico.",
   "box.operation.busy": "Hay una operación en curso.",
   "box.operation.unavailable": "Esta operación ya no está disponible.",
   "box.operation.state.preparation": "Preparando.",

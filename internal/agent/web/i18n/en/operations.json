@@ -7,6 +7,8 @@
   "box.operation.preparing": "Preparing.",
   "box.operation.files_error": "Preparation failed: contact your technician.",
   "box.operation.hub_unreachable": "Hub unreachable: nothing was started. Try again when the Hub light is green.",
+  "box.operation.no_answer": "The hub did not answer: nothing was started. Try again in a moment.",
+  "box.operation.state.annulee": "Operation cancelled: contact your technician.",
   "box.operation.busy": "An operation is in progress.",
   "box.operation.unavailable": "This operation is no longer available.",
   "box.operation.state.preparation": "Preparing.",

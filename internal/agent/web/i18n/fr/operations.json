@@ -7,6 +7,8 @@
   "box.operation.preparing": "Préparation en cours.",
   "box.operation.files_error": "Préparation impossible : contactez votre technicien.",
   "box.operation.hub_unreachable": "Hub injoignable : rien n'a démarré. Réessayez quand le voyant Hub est vert.",
+  "box.operation.no_answer": "Le hub n'a pas répondu : rien n'a démarré. Réessayez dans un instant.",
+  "box.operation.state.annulee": "Opération annulée : contactez votre technicien.",
   "box.operation.busy": "Une opération est en cours.",
   "box.operation.unavailable": "Cette opération n'est plus disponible.",
   "box.operation.state.preparation": "Préparation en cours.",
