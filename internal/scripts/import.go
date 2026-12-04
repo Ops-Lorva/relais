@@ -41,6 +41,10 @@ var (
 	maxManifeste   int64 = 256 << 10
 )
 
+// slugMax est la longueur maximale d'un identifiant de script (motif du
+// magasin des boîtiers).
+const slugMax = 64
+
 // versionDefaut est la version d'un script dont le manifeste n'en donne pas.
 const versionDefaut = "0.1.0"
 
@@ -97,6 +101,11 @@ func importerDe(ctx context.Context, d *app.Deps, archive io.ReaderAt, taille in
 	}
 	if slug == "" {
 		return 0, refus("nom : aucun identifiant n'en est tiré")
+	}
+	// Les boîtiers refusent un identifiant de plus de 64 caractères : le
+	// refuser ici plutôt qu'à la signature.
+	if len(slug) > slugMax {
+		return 0, refus("nom : identifiant %q de plus de %d caractères", slug, slugMax)
 	}
 	version := strings.TrimSpace(m.Version)
 	if version == "" {

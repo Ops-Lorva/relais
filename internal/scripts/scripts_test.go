@@ -149,6 +149,25 @@ func TestImporterAPlat(t *testing.T) {
 	}
 }
 
+// TestSlugTropLong : un identifiant de plus de 64 caractères, que les
+// boîtiers refuseraient, est refusé dès l'import ; 64 passe.
+func TestSlugTropLong(t *testing.T) {
+	d := apptest.Deps(t)
+	long := strings.Repeat("a", 65)
+	_, err := importer(t, d, archive(t, entree{long + "/relais.yaml", manifestePoE}, entree{long + "/run.sh", "#!/bin/sh\n"}), 0)
+	var refus *ErrArchive
+	if !errors.As(err, &refus) || !strings.Contains(err.Error(), "64") {
+		t.Fatalf("erreur %v, refus attendu", err)
+	}
+	if nombreScripts(t, d) != 0 {
+		t.Error("script créé")
+	}
+	juste := strings.Repeat("b", 64)
+	if _, err := importer(t, d, archive(t, entree{juste + "/relais.yaml", manifestePoE}, entree{juste + "/run.sh", "#!/bin/sh\n"}), 0); err != nil {
+		t.Fatalf("64 caractères : %v", err)
+	}
+}
+
 func TestZipSlip(t *testing.T) {
 	for _, nom := range []string{"../evil.sh", "/etc/evil.sh", "a/../../evil.sh", "a\\..\\evil.sh", "C:/evil.sh"} {
 		t.Run(nom, func(t *testing.T) {
