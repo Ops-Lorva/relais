@@ -1,0 +1,13 @@
+{{define "contenu"}}{{$v := .Donnees}}
+<div class="hrow"><h3>{{t "operations.title"}}</h3>
+  {{- if $v.PeutPreparer}}<div class="right"><a class="btn pri" href="/operations/new{{if $v.BoitierID}}?device={{$v.BoitierID}}{{end}}">{{t "operations.prepare"}}</a></div>{{end}}</div>
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "operations.col.title"}}</th><th>{{t "operations.col.device"}}</th><th>{{t "operations.col.connection"}}</th><th>{{t "operations.col.state"}}</th><th>{{t "operations.col.until"}}</th></tr></thead>
+<tbody>
+{{- range $v.Operations}}
+<tr><td><a href="/operations/{{.ID}}"><b>{{.Titre}}</b></a></td><td>{{.Boitier}}</td><td>{{.Connexion}}</td><td>{{t (print "operations.state." (.Etat $v.Maintenant))}}</td><td>{{date .Jusqua}}</td></tr>
+{{- else}}
+<tr><td colspan="5" style="color:var(--muted)">{{t "operations.none"}}</td></tr>
+{{- end}}
+</tbody></table></div>
+{{end}}

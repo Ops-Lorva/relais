@@ -42,6 +42,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/majagent"
 	"github.com/Ops-Lorva/relais/internal/notifications"
+	"github.com/Ops-Lorva/relais/internal/operations"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
 	"github.com/Ops-Lorva/relais/internal/profils"
 	"github.com/Ops-Lorva/relais/internal/sauvegardes"
@@ -348,6 +349,7 @@ func servir() error {
 	acces.Demarrer(ctx, d)
 	majagent.Demarrer(ctx, d)
 	equipements.Demarrer(ctx, d)
+	operations.Demarrer(ctx, d)
 	if err := bastion.Demarrer(ctx, d); err != nil {
 		return fmt.Errorf("rebond SSH (RELAIS_SSH_LISTEN=%s) : %w", cfg.SSHListen, err)
 	}
