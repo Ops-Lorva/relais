@@ -96,33 +96,23 @@ func ChargeScript(ctx context.Context, d *app.Deps, id int64) ([]byte, agentprot
 // hub) ou par une signature collée, vérifiée (clé hors ligne, ou clé du
 // hub signée avec relais-sign). Rien n'est gardé en cas d'échec.
 func signer(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, phrase, collee string) error {
-	cle, err := CleActive(ctx, d)
-	if err != nil {
+	if _, err := CleActive(ctx, d); err != nil {
 		return err
 	}
 	charge, p, err := ChargeScript(ctx, d, id)
 	if err != nil {
 		return err
 	}
-	sig := strings.TrimSpace(collee)
-	horsLigne := sig != ""
-	if !horsLigne {
-		if cle.HorsLigne {
-			return ErrSignature
-		}
-		if sig, err = signerAvec(ctx, d.DB, cle.ID, phrase, charge); err != nil {
-			return err
-		}
-	}
-	if !signature.Verifier(cle.Publique, charge, sig) {
-		return ErrSignature
+	s, err := SignerCharge(ctx, d, charge, phrase, collee)
+	if err != nil {
+		return err
 	}
 	h := sha256.Sum256(charge)
 	if _, err := d.DB.ExecContext(ctx, `INSERT INTO signatures (type, objet_id, cle_id, charge_sha256, signature, hors_ligne, signe_par, signe_le, sha256, taille)
-		VALUES ('script', ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, cle.ID, hex.EncodeToString(h[:]), sig, horsLigne, u.ID, time.Now().Unix(), p.SHA256, p.Taille); err != nil {
+		VALUES ('script', ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, s.CleID, hex.EncodeToString(h[:]), s.Signature, s.HorsLigne, u.ID, time.Now().Unix(), p.SHA256, p.Taille); err != nil {
 		return err
 	}
-	journaliser(ctx, d, u, nil, "publication.audit.signed", p.Slug+" "+p.Version+" · "+cle.ID)
+	journaliser(ctx, d, u, nil, "publication.audit.signed", p.Slug+" "+p.Version+" · "+s.CleID)
 	return nil
 }
 
