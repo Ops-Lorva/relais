@@ -6,6 +6,8 @@
 #
 # RELAIS_RECETTE_ENTETE, facultatif, ajoute un en-tête à chaque requête
 # (« Nom: valeur ») pour passer un proxy authentifiant.
+# RELAIS_RECETTE_SSH, facultatif : hôte:port du rebond SSH (par défaut
+# l'hôte de l'URL, port 2222) ; « non » si RELAIS_SSH_LISTEN est vide.
 # Sort en erreur au premier écart.
 set -euo pipefail
 
@@ -96,5 +98,32 @@ ok "appairage refuse un code invalide"
 # Passerelle des boîtiers : sans jeton, refus.
 attendre_code "GET /agent/v1 sans jeton" "$(requete GET /agent/v1)" 401
 ok "/agent/v1 refuse sans jeton"
+
+# Rebond SSH : bannière et clé d'hôte, sans tentative d'authentification.
+ssh_cible="${RELAIS_RECETTE_SSH:-}"
+if [[ -z "$ssh_cible" ]]; then
+	hote="${base#*://}"
+	hote="${hote%%/*}"
+	hote="${hote##*@}"
+	if [[ "$hote" == \[* ]]; then
+		hote="${hote%%]*}]"
+	else
+		hote="${hote%%:*}"
+	fi
+	ssh_cible="$hote:2222"
+fi
+if [[ "$ssh_cible" == non ]]; then
+	ok "rebond SSH non vérifié (RELAIS_RECETTE_SSH=non)"
+else
+	ssh_hote="${ssh_cible%:*}"
+	ssh_hote="${ssh_hote#[}"
+	ssh_hote="${ssh_hote%]}"
+	ssh_port="${ssh_cible##*:}"
+	command -v ssh-keyscan >/dev/null || ko "ssh-keyscan absent (paquet openssh-client)"
+	r="$(ssh-keyscan -T 10 -t ed25519 -p "$ssh_port" "$ssh_hote" 2>&1 || true)"
+	grep -q 'SSH-2.0-Relais' <<<"$r" || ko "rebond SSH $ssh_cible : bannière SSH-2.0-Relais absente : « $(head -n1 <<<"${r:-rien reçu}") »"
+	grep -q ' ssh-ed25519 ' <<<"$r" || ko "rebond SSH $ssh_cible : pas de clé d'hôte ed25519"
+	ok "rebond SSH $ssh_cible : $(grep ' ssh-ed25519 ' <<<"$r" | head -n1 | cut -d' ' -f2-3 | cut -c1-40)…"
+fi
 
 echo "recette OK : $base"
