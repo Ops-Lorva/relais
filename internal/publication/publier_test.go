@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -238,5 +239,53 @@ func TestPublierTous(t *testing.T) {
 	Pousser(context.Background(), b.d)
 	if s, _ := b.liste(4); len(s.Liste) != 0 {
 		t.Errorf("script retiré encore listé : %+v", s)
+	}
+}
+
+// TestUneVersionParSlug : une nouvelle version publiée vers un boîtier
+// remplace l'ancienne dans sa liste ; la dernière publication l'emporte,
+// et retirer celle-ci rend la précédente.
+func TestUneVersionParSlug(t *testing.T) {
+	b := nouveauBanc(t)
+	b.creerCleHub()
+	b.ajouterScript(11, "diagnostic", "1.3.0", archiveScript(t, "diagnostic", "1.3.0"))
+	b.ajouterScript(12, "inventaire", "1.0.0", archiveScript(t, "inventaire", "1.0.0"))
+	publier := func(id int64) string {
+		t.Helper()
+		w := b.envoyer(admin, "POST", "/scripts/"+strconv.FormatInt(id, 10)+"/publications/new", url.Values{"phrase": {phraseEssai}, "cible": {"tous"}})
+		if w.Code != http.StatusSeeOther {
+			t.Fatalf("publication de %d : code %d\n%s", id, w.Code, w.Body)
+		}
+		var pub string
+		b.d.DB.QueryRow(`SELECT id FROM publications ORDER BY id DESC LIMIT 1`).Scan(&pub)
+		return pub
+	}
+	versions := func() string {
+		t.Helper()
+		l, err := Liste(context.Background(), b.d, 4)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var s []string
+		for _, p := range l {
+			s = append(s, p.Slug+"@"+p.Version)
+		}
+		return strings.Join(s, " ")
+	}
+	publier(10)
+	publier(12)
+	publier(11)
+	if v := versions(); v != "diagnostic@1.3.0 inventaire@1.0.0" {
+		t.Fatalf("après 1.3.0 : %q", v)
+	}
+	pub12 := publier(10) // retour à 1.2.0
+	if v := versions(); v != "diagnostic@1.2.0 inventaire@1.0.0" {
+		t.Fatalf("après republication de 1.2.0 : %q", v)
+	}
+	if w := b.envoyer(admin, "POST", "/scripts/10/publications/"+pub12+"/withdraw", url.Values{}); w.Code != http.StatusSeeOther {
+		t.Fatalf("retrait : code %d", w.Code)
+	}
+	if v := versions(); v != "diagnostic@1.3.0 inventaire@1.0.0" {
+		t.Fatalf("après retrait : %q", v)
 	}
 }

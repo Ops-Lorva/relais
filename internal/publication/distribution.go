@@ -23,8 +23,9 @@ var ErrBoitierInconnu = errors.New("publication: boîtier inconnu")
 func logf(format string, args ...any) { log.Printf("publication: "+format, args...) }
 
 // Liste rend les scripts signés publiés vers le boîtier (publication en
-// cours qui le vise, script non retiré du catalogue), triés par slug puis
-// version.
+// cours qui le vise, script non retiré du catalogue), une version par
+// slug : celle de la dernière publication qui vise le boîtier ; triés par
+// slug.
 func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.ScriptPublie, error) {
 	var site sql.NullInt64
 	err := d.DB.QueryRowContext(ctx, `SELECT site_id FROM boitiers WHERE id = ? AND revoque_le IS NULL`, boitierID).Scan(&site)
@@ -38,20 +39,20 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.Scri
 	if site.Valid {
 		siteID = &site.Int64
 	}
-	vises := map[int64]bool{}
-	rows, err := d.DB.QueryContext(ctx, `SELECT script_id, cible FROM publications WHERE retire_le IS NULL`)
+	vises := map[int64]int64{} // script → dernière publication qui vise le boîtier
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, script_id, cible FROM publications WHERE retire_le IS NULL`)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
-		var id int64
+		var pub, id int64
 		var cible string
-		if err := rows.Scan(&id, &cible); err != nil {
+		if err := rows.Scan(&pub, &id, &cible); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		if lireCible(cible).contient(boitierID, siteID) {
-			vises[id] = true
+			vises[id] = max(vises[id], pub)
 		}
 	}
 	rows.Close()
@@ -67,21 +68,27 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.Scri
 		return nil, err
 	}
 	defer rows.Close()
+	// Une version par slug : la plus récemment publiée vers ce boîtier.
+	parSlug := map[string]int64{}
 	for rows.Next() {
 		id, p, err := scannerSigne(rows)
 		if err != nil {
 			return nil, err
 		}
-		if vises[id] {
-			l = append(l, p)
+		pub := vises[id]
+		if pub == 0 {
+			continue
 		}
+		if i, ok := parSlug[p.Slug]; ok {
+			if pub < i {
+				continue
+			}
+			l = slices.DeleteFunc(l, func(q agentproto.ScriptPublie) bool { return q.Slug == p.Slug })
+		}
+		parSlug[p.Slug] = pub
+		l = append(l, p)
 	}
-	slices.SortFunc(l, func(a, b agentproto.ScriptPublie) int {
-		if n := strings.Compare(a.Slug, b.Slug); n != 0 {
-			return n
-		}
-		return strings.Compare(a.Version, b.Version)
-	})
+	slices.SortFunc(l, func(a, b agentproto.ScriptPublie) int { return strings.Compare(a.Slug, b.Slug) })
 	return l, rows.Err()
 }
 
