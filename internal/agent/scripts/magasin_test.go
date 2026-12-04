@@ -169,6 +169,20 @@ func TestArchiveInvalide(t *testing.T) {
 	}
 }
 
+// TestExecutableParDefaut : sans « executable », run.sh, qui doit être
+// dans l'archive.
+func TestExecutableParDefaut(t *testing.T) {
+	manif := "nom: X\npublic: technicien\n"
+	_, m, err := lireArchive(archive(t, map[string]string{"s/relais.yaml": manif, "s/run.sh": "#!/bin/sh\n"}))
+	if err != nil || m.Executable != "run.sh" {
+		t.Fatalf("archive avec run.sh : %+v %v", m, err)
+	}
+	_, _, err = lireArchive(archive(t, map[string]string{"s/relais.yaml": manif, "s/go.sh": "#!/bin/sh\n"}))
+	if !errors.Is(err, ErrArchive) || !strings.Contains(err.Error(), "run.sh") {
+		t.Fatalf("archive sans run.sh : %v", err)
+	}
+}
+
 // TestExtraire : fichiers extraits sous dest, racine ôtée, exécutable
 // marqué, dossiers en 0700.
 func TestExtraire(t *testing.T) {

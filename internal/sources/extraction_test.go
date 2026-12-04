@@ -324,6 +324,19 @@ func TestVerifierDossier(t *testing.T) {
 		t.Errorf("fichier de plus de 16 Mio : %v", errs)
 	}
 
+	// Sans « executable » : run.sh, s'il est dans le dossier.
+	racine = copier(t)
+	ecrire(t, filepath.Join(racine, "scripts/tiers/defaut/relais.yaml"), "nom: Par défaut\npublic: technicien\n")
+	ecrire(t, filepath.Join(racine, "scripts/tiers/defaut/run.sh"), "#!/bin/sh\n")
+	if errs := VerifierDossier(racine); errs != nil {
+		t.Errorf("run.sh par défaut refusé : %v", errs)
+	}
+	ecrire(t, filepath.Join(racine, "scripts/tiers/sans-run/relais.yaml"), "nom: Sans run.sh\npublic: technicien\n")
+	ecrire(t, filepath.Join(racine, "scripts/tiers/sans-run/go.sh"), "#!/bin/sh\n")
+	if errs := VerifierDossier(racine); len(errs) == 0 || !strings.Contains(errs[0].Error(), "run.sh") {
+		t.Errorf("sans run.sh : %v", errs)
+	}
+
 	if errs := VerifierDossier(filepath.Join(t.TempDir(), "absent")); len(errs) == 0 {
 		t.Error("dossier absent accepté")
 	}

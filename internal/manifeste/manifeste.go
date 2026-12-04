@@ -73,6 +73,10 @@ type Parametre struct {
 	Options   []string `yaml:"options"`
 }
 
+// ExecutableDefaut est l'exécutable d'un manifeste sans « executable » ;
+// qui lit l'archive vérifie qu'il y est.
+const ExecutableDefaut = "run.sh"
+
 var (
 	publics = []string{"client", "technicien"}
 	besoins = []string{"equipement", "console", "reseau", "aucun"}
@@ -105,10 +109,10 @@ func Lire(b []byte) (Manifeste, error) {
 			faute("besoin : %q inconnu", b)
 		}
 	}
-	switch {
-	case m.Executable == "":
-		faute("executable : absent")
-	case !CheminSur(m.Executable):
+	if m.Executable == "" {
+		m.Executable = ExecutableDefaut
+	}
+	if !CheminSur(m.Executable) {
 		faute("executable : chemin %q refusé", m.Executable)
 	}
 	if m.DureeMax != "" {

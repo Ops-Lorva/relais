@@ -104,7 +104,6 @@ func TestManifesteErreurs(t *testing.T) {
 		{"source", "type: fichier", "type: choix\n    source: disques", "source"},
 		{"besoin", "besoin: [equipement]", "besoin: [imprimante]", "besoin"},
 		{"executable", "executable: run.sh", "executable: ../run.sh", "executable"},
-		{"sans executable", "executable: run.sh", "", "executable"},
 		{"sans nom", "nom: Mettre à jour l'IOS", "", "nom"},
 		{"durée", "duree_max: 45m", "duree_max: longtemps", "duree_max"},
 		// L'id devient une variable RELAIS_PARAM_<ID> : minuscules,
@@ -120,6 +119,18 @@ func TestManifesteErreurs(t *testing.T) {
 				t.Fatalf("erreur %v, %q attendu", err, c.attendu)
 			}
 		})
+	}
+}
+
+// TestManifesteExecutableParDefaut : sans « executable », run.sh
+// (docs/scripts.md) ; sa présence est vérifiée par qui lit l'archive.
+func TestManifesteExecutableParDefaut(t *testing.T) {
+	m, err := Lire([]byte(strings.Replace(exempleSpec, "executable: run.sh", "", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Executable != "run.sh" {
+		t.Fatalf("executable %q, run.sh attendu", m.Executable)
 	}
 }
 

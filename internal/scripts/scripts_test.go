@@ -217,6 +217,20 @@ func TestSansExecutable(t *testing.T) {
 	}
 }
 
+// TestExecutableParDefaut : sans « executable », run.sh s'il est dans
+// l'archive ; sinon l'archive est refusée en le nommant.
+func TestExecutableParDefaut(t *testing.T) {
+	d := apptest.Deps(t)
+	sans := strings.Replace(manifestePoE, "executable: run.sh\n", "", 1)
+	if _, err := importer(t, d, archive(t, entree{"poe/relais.yaml", sans}, entree{"poe/run.sh", "#!/bin/sh\n"}), 0); err != nil {
+		t.Fatalf("archive avec run.sh refusée : %v", err)
+	}
+	_, err := importer(t, d, archive(t, entree{"autre/relais.yaml", sans}, entree{"autre/go.sh", ""}), 0)
+	if err == nil || !strings.Contains(err.Error(), "run.sh") {
+		t.Fatalf("erreur %v, run.sh absent attendu", err)
+	}
+}
+
 func TestSansManifeste(t *testing.T) {
 	d := apptest.Deps(t)
 	_, err := importer(t, d, archive(t, entree{"poe/run.sh", ""}), 0)
