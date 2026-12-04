@@ -40,6 +40,11 @@ type directTCPIP struct {
 	PortOrigine uint32
 }
 
+// apresVerification est appelé entre la vérification des droits et la
+// réservation du rebond ; remplacé par les tests pour y glisser un
+// retrait.
+var apresVerification = func() {}
+
 // rebond est un canal direct-tcpip relayé dans un flux tcp.
 type rebond struct {
 	utilisateurID int64
@@ -139,12 +144,20 @@ func (s *Serveur) canal(ctx context.Context, sc *ssh.ServerConn, utilisateurID i
 		return
 	}
 
+	apresVerification()
 	r := &rebond{utilisateurID: u.ID, boitierID: boitierID, empreinte: empreinte, sc: sc}
 	if !s.reserver(r) {
 		refus(nch, ssh.ResourceShortage, langue, "bastion.refus.trop")
 		return
 	}
 	defer s.liberer(r)
+	// Un retrait écrit avant la réservation a pu chercher le rebond sans le
+	// trouver : droits et clé sont relus maintenant qu'il est inscrit. Un
+	// retrait écrit après le trouvera.
+	if ok, err := s.toujoursPermis(ctx, u.ID, empreinte, boitierID); err != nil || !ok {
+		refus(nch, ssh.Prohibited, langue, "bastion.refus.cible")
+		return
+	}
 	octx, annuler := context.WithTimeout(ctx, delaiOuverture)
 	f, err := s.d.Agents.OuvrirFlux(octx, boitierID, agentproto.OuvrirFlux{Type: agentproto.TypeTCP, Cible: agentproto.CibleSSH})
 	annuler()
@@ -192,6 +205,27 @@ func (s *Serveur) canal(ctx context.Context, sc *ssh.ServerConn, utilisateurID i
 		fmt.Sprintf("%s · ↑ %d · ↓ %d", raison, entree, sortie)); err != nil {
 		log.Printf("bastion: journal : %v", err)
 	}
+}
+
+// toujoursPermis relit le compte, la clé et le droit sur le site du
+// boîtier.
+func (s *Serveur) toujoursPermis(ctx context.Context, utilisateurID int64, empreinte string, boitierID int64) (bool, error) {
+	u, _, err := s.utilisateur(ctx, utilisateurID)
+	if err != nil || u == nil {
+		return false, err
+	}
+	if ok, err := s.cleActive(ctx, utilisateurID, empreinte); err != nil || !ok {
+		return false, err
+	}
+	var site *int64
+	err = s.d.DB.QueryRowContext(ctx, `SELECT site_id FROM boitiers WHERE id = ? AND revoque_le IS NULL`, boitierID).Scan(&site)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return auth.PeutVoirSite(u, site), nil
 }
 
 // relayer copie les octets dans les deux sens jusqu'à la fin de l'un

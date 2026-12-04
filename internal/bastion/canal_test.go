@@ -88,3 +88,48 @@ func TestJournalRebond(t *testing.T) {
 		t.Fatalf("journal %q", lignes)
 	}
 }
+
+// TestRetraitPendantOuverture : un droit ou une clé retirés entre la
+// vérification des droits et la réservation du rebond (la fermeture ne
+// trouve alors rien à fermer) n'ouvrent pas de rebond : les droits sont
+// relus une fois le rebond réservé.
+func TestRetraitPendantOuverture(t *testing.T) {
+	// retirer tourne dans le canal, hors du test : pas de t.Fatal.
+	retraits := []struct {
+		nom     string
+		retirer func(b *banc) error
+	}{
+		{"droit sur le site", func(b *banc) error {
+			_, err := b.d.DB.Exec(`UPDATE boitiers SET site_id = 2 WHERE id = 1`)
+			b.s.FermerUtilisateur(1, func(int64) bool { return false })
+			return err
+		}},
+		{"clé", func(b *banc) error {
+			_, err := b.d.DB.Exec(`UPDATE cles_ssh SET retiree_le = 1 WHERE utilisateur_id = 1`)
+			b.s.FermerCle(1, ssh.FingerprintSHA256(b.lea.PublicKey()))
+			return err
+		}},
+	}
+	for _, c := range retraits {
+		t.Run(c.nom, func(t *testing.T) {
+			b := nouveauBanc(t)
+			cl := b.client(t, "lea", b.lea)
+			apresVerification = func() {
+				if err := c.retirer(b); err != nil {
+					t.Error(err)
+				}
+			}
+			t.Cleanup(func() { apresVerification = func() {} })
+			if conn, err := cl.Dial("tcp", "relais-01:22"); err == nil {
+				conn.Close()
+				t.Fatal("rebond ouvert malgré le retrait")
+			}
+			// Le retrait de la clé ferme aussi la connexion : Dial échoue
+			// avant que le canal ne rende sa réservation.
+			attendreQue(t, func() bool { return b.s.nombre(1) == 0 })
+			if n := b.nombreOuverts(); n != 0 {
+				t.Fatalf("%d flux ouverts", n)
+			}
+		})
+	}
+}
