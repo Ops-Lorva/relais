@@ -18,6 +18,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/publication"
 	"github.com/Ops-Lorva/relais/internal/rangement"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -153,6 +154,9 @@ type fiche struct {
 	Manifeste Manifeste
 	Source    *element
 	Fil       []miette // retour vers la liste, à l'emplacement du script
+	// Publication : signature et publications d'un script du hub (nil pour
+	// un élément de source).
+	Publication *publication.EtatScript
 }
 
 // filFiche rend le fil d'Ariane d'une fiche : la liste, l'onglet, puis
@@ -197,6 +201,12 @@ func detail(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
+	etat, err := publication.Etat(r.Context(), d, id)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	f.Publication = &etat
 	f.Fil = filFiche(r, f)
 	ui.Afficher(w, r, pages, "detail", ui.Page{Titre: f.Script.Nom, Nav: "scripts", Donnees: f})
 }
@@ -288,6 +298,8 @@ func retirerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		if err := journal.Ecrire(r.Context(), d.DB, &u.ID, u.Nom, nil, "scripts.audit.retired", nom+" "+version); err != nil {
 			log.Printf("scripts: journal : %v", err)
 		}
+		// Un script retiré quitte la liste des boîtiers.
+		publication.Pousser(r.Context(), d)
 	}
 	http.Redirect(w, r, "/scripts/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }

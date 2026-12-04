@@ -1,0 +1,12 @@
+{
+  "scripts.publication.title": "Firma y publicación",
+  "scripts.publication.signature": "Firma",
+  "scripts.publication.unsigned": "Sin firmar",
+  "scripts.publication.offline": "sin conexión",
+  "scripts.publication.none": "No publicado",
+  "scripts.publication.all": "Todo el parque",
+  "scripts.publication.withdraw": "Retirar",
+  "scripts.publication.publish": "Firmar y publicar",
+  "scripts.publication.key": "Clave de publicación",
+  "scripts.publication.refused": "Rechazado por"
+}

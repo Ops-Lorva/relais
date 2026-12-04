@@ -15,6 +15,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/profils"
+	"github.com/Ops-Lorva/relais/internal/publication"
 	"github.com/Ops-Lorva/relais/internal/reglages"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -29,6 +30,7 @@ type fiche struct {
 	Etat        profils.EtatProfil
 	Wifi        reglages.WifiGestion
 	ViaTunnel   bool // en ligne par le tunnel ; faux en secours HTTPS
+	Confiance   publication.EtatConfiance
 }
 
 type equipementVu struct {
@@ -106,6 +108,10 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	if f.Wifi, err = reglages.WifiBoitier(ctx, d, b.ID); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if f.Confiance, err = publication.Confiance(ctx, d, b.ID); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}

@@ -1,0 +1,32 @@
+{{define "contenu"}}{{with .Donnees}}<nav style="font-size:14px;color:var(--muted)"><a href="/scripts" style="color:inherit">{{t "scripts.title"}}</a> › <a href="/scripts/{{.ScriptID}}" style="color:inherit">{{.Nom}}</a></nav>
+<h3>{{$.Titre}}</h3>
+{{with $.Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
+{{- if not .Cle}}
+<div class="card stack"><p>{{t "publication.publish.no_key"}}</p><div class="row"><a class="btn pri" href="/settings/signing">{{t "publication.keys.title"}}</a></div></div>
+{{- else if .Charge}}
+<form class="form" method="post" action="/scripts/{{.ScriptID}}/publications/new" data-elevation autocomplete="off">
+<div class="card stack plein"><h4>{{t "publication.publish.sign"}}</h4>
+  <ul class="list">
+    <li>{{t "publication.publish.version"}}<span class="r mono">{{.Slug}} {{.Version}}</span></li>
+    <li>{{t "publication.keys.title"}}<span class="r mono">{{.Cle.ID}}{{if .Cle.HorsLigne}} · {{t "publication.keys.offline"}}{{end}}</span></li>
+  </ul>
+  {{- if .Cle.HorsLigne}}
+  <p>{{t "publication.publish.charge_hint"}}</p>
+  <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><code>{{.Charge}}</code></pre>
+  <p><code>relais-sign sign --key cle.relais --charge -</code></p>
+  <label>{{t "publication.field.signature"}}<textarea name="signature" rows="2" spellcheck="false" required></textarea></label>
+  {{- else}}
+  <label>{{t "publication.field.passphrase"}}<input type="password" name="phrase" autocomplete="off" required autofocus></label>
+  <p style="color:var(--muted)">{{t "publication.publish.passphrase_hint"}}</p>
+  {{- end}}
+</div>
+<fieldset class="card stack plein"><legend>{{t "publication.publish.target"}}</legend>
+  <label class="case"><input type="radio" name="cible" value="tous" checked> {{t "publication.target.all"}}</label>
+  <label class="case"><input type="radio" name="cible" value="selection"> {{t "publication.target.selection"}}</label>
+  {{- with .Sites}}<h4>{{t "publication.target.sites"}}</h4><div class="row" style="flex-wrap:wrap">{{range .}}<label class="case"><input type="checkbox" name="site" value="{{.ID}}"> {{.Nom}}</label>{{end}}</div>{{end}}
+  {{- with .Boitiers}}<h4>{{t "publication.target.devices"}}</h4><div class="row" style="flex-wrap:wrap">{{range .}}<label class="case"><input type="checkbox" name="boitier" value="{{.ID}}"> {{.Nom}}{{if .Ancien}} <span class="badge ko">{{t "publication.target.outdated"}}</span>{{end}}</label>{{end}}</div>{{end}}
+  {{- if .Anciens}}<p style="color:var(--muted)">{{tn "publication.target.outdated_hint" .Anciens .Anciens}}</p>{{end}}
+</fieldset>
+<div class="row plein"><button class="btn pri" type="submit">{{t "publication.publish.submit"}}</button><a class="btn" href="/scripts/{{.ScriptID}}">{{t "publication.cancel"}}</a></div>
+</form>
+{{- end}}{{end}}{{end}}

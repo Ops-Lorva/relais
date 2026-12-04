@@ -3,43 +3,53 @@
 // vers tout le parc ou une sélection, la distribution de la liste aux
 // boîtiers (message scripts) et le téléchargement des archives signées.
 //
-// Bouchon de la tâche 0 du jalon 5 : le corps est la tâche 6. D'ici là,
-// rien n'est signé, publié ni téléchargeable.
+// La clé privée du hub n'est jamais en clair : chiffrée par une phrase de
+// passe demandée à chaque signature, jamais gardée, et effacée dès la
+// signature faite. Une clé ne se remplace que par une rotation signée par
+// la précédente (docs/signature.md).
 package publication
 
 import (
-	"context"
+	"embed"
 	"errors"
 	"net/http"
 
-	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
-	"github.com/Ops-Lorva/relais/internal/tunnel"
+	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// ErrNonSigne : le script n'a pas de signature valide (ou bouchon).
+//go:embed gabarits
+var gabaritsFS embed.FS
+
+//go:embed i18n
+var catalogues embed.FS
+
+func init() { i18n.Enregistrer(catalogues, "i18n") }
+
+var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
+
+// ErrNonSigne : le script n'a pas de signature.
 var ErrNonSigne = errors.New("publication: script non signé")
 
 // Register monte /settings/signing et les actions de signature et de
-// publication sur la fiche d'un script ; envoie cle_publication à chaque
-// connexion et écoute scripts.ok et confiance.etat.
-func Register(mux *http.ServeMux, d *app.Deps) {}
-
-// ScriptSigne rend la description signée de la version scriptID, à mettre
-// dans agentproto.ExecutionLancer.Script ; ErrNonSigne sans signature.
-// Utilisée par internal/executions.
-func ScriptSigne(ctx context.Context, d *app.Deps, scriptID int64) (agentproto.ScriptPublie, error) {
-	return agentproto.ScriptPublie{}, ErrNonSigne
-}
-
-// HandlerTelechargement sert GET /agent/v1/scripts/{slug}/{version} : le
-// boîtier, authentifié par son jeton, télécharge l'archive d'un script
-// signé. 404 pour un script non signé ou inconnu.
-func HandlerTelechargement(d *app.Deps) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, _, ok := tunnel.BoitierDuJeton(w, r, d); !ok {
-			return
-		}
-		http.NotFound(w, r)
-	})
+// publication d'un script (/scripts/{id}/publications/new, retrait) ; envoie
+// cle_publication puis la liste des scripts à chaque connexion d'un agent
+// 0.5.0 ou plus, et écoute scripts.ok et confiance.etat.
+func Register(mux *http.ServeMux, d *app.Deps) {
+	demarrer(d)
+	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
+	}
+	eleve := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
+		return auth.Admin(auth.ExigerElevation(d, avec(h)))
+	}
+	mux.HandleFunc("GET /settings/signing", auth.Admin(avec(pageCles)))
+	mux.HandleFunc("POST /settings/signing/create", eleve(creerHTTP))
+	mux.HandleFunc("POST /settings/signing/declare", eleve(declarerHTTP))
+	mux.HandleFunc("POST /settings/signing/rotate", eleve(tournerHTTP))
+	mux.HandleFunc("GET /scripts/{id}/publications/new", auth.Admin(avec(pagePublier)))
+	mux.HandleFunc("POST /scripts/{id}/publications/new", eleve(publierHTTP))
+	mux.HandleFunc("POST /scripts/{id}/publications/{pub}/withdraw", eleve(retirerHTTP))
 }

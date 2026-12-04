@@ -15,8 +15,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/publication"
 )
 
 const manifestePoE = `nom: Reset ports PoE
@@ -640,5 +642,102 @@ func TestRetirerScript(t *testing.T) {
 	d.DB.QueryRow(`SELECT action FROM journal WHERE acteur_id = ? ORDER BY id DESC`, admin.ID).Scan(&action)
 	if action != "scripts.audit.retired" {
 		t.Errorf("journal : %q", action)
+	}
+}
+
+// --- Signature et publication (internal/publication) ---
+
+// signerEtPublierEnBase pose une clé hors ligne, une signature et une
+// publication vers tout le parc, comme la page de publication.
+func signerEtPublierEnBase(t *testing.T, d *app.Deps, id int64) {
+	t.Helper()
+	for _, q := range []string{
+		`INSERT INTO cles_publication (id, publique, cree_le) VALUES ('0123456789abcdef', 'AAAA', 1)`,
+		`INSERT INTO signatures (type, objet_id, cle_id, charge_sha256, signature, hors_ligne, signe_par, signe_le, sha256, taille)
+			VALUES ('script', ?1, '0123456789abcdef', 'x', 'c2ln', 1, 1, 1, 'abcd', 10)`,
+		`INSERT INTO publications (script_id, cible, publie_par, publie_le) VALUES (?1, 'tous', 1, 1)`,
+		`UPDATE scripts SET etat = 'publie' WHERE id = ?1`,
+	} {
+		var args []any
+		if strings.Contains(q, "?1") {
+			args = append(args, id)
+		}
+		if _, err := d.DB.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestDetailPublication : la fiche d'un script dit s'il est signé et où
+// il est publié ; l'admin y trouve « Signer et publier » et le retrait,
+// le technicien rien de cela.
+func TestDetailPublication(t *testing.T) {
+	d := apptest.Deps(t)
+	admin := ajouterUtilisateur(t, d, "Bruno", "admin")
+	tech := ajouterUtilisateur(t, d, "Léa", "technicien")
+	id, err := importer(t, d, archivePoE(t), admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chemin := "/scripts/" + strconv.FormatInt(id, 10)
+	corps := obtenir(d, chemin, admin).Body.String()
+	for _, m := range []string{"Non signé", `href="` + chemin + `/publications/new"`, "Signer et publier", `href="/settings/signing"`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("admin, non signé : %q absent", m)
+		}
+	}
+	if strings.Contains(obtenir(d, chemin, tech).Body.String(), "/publications/new") {
+		t.Error("technicien : lien de publication")
+	}
+
+	signerEtPublierEnBase(t, d, id)
+	corps = obtenir(d, chemin, admin).Body.String()
+	for _, m := range []string{"0123456789abcdef", "Tout le parc", `action="` + chemin + `/publications/1/withdraw"`, "publié"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("admin, publié : %q absent", m)
+		}
+	}
+	corps = obtenir(d, chemin, tech).Body.String()
+	if !strings.Contains(corps, "Tout le parc") || strings.Contains(corps, "/withdraw") || strings.Contains(corps, "/publications/new") {
+		t.Errorf("technicien, publié :\n%s", corps)
+	}
+	for langue, m := range map[string]string{"en": "The whole fleet", "es": "Todo el parque"} {
+		if !strings.Contains(servir(d, apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", chemin, nil), admin), langue)).Body.String(), m) {
+			t.Errorf("%s : %q absent", langue, m)
+		}
+	}
+}
+
+// TestRetraitPousseListes : un script retiré du catalogue quitte aussitôt
+// la liste des boîtiers en ligne.
+func TestRetraitPousseListes(t *testing.T) {
+	d := apptest.Deps(t)
+	admin := ajouterUtilisateur(t, d, "Bruno", "admin")
+	id, err := importer(t, d, archivePoE(t), admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signerEtPublierEnBase(t, d, id)
+	publication.Register(http.NewServeMux(), d)
+	d.DB.Exec(`INSERT INTO boitiers (id, nom, version_agent) VALUES (4, 'Relais-04', '0.5.0')`)
+	agents := d.Agents.(*apptest.FauxAgents)
+	agents.Connecter(4)
+	derniere := func() agentproto.Scripts {
+		var s agentproto.Scripts
+		for _, e := range agents.Envois() {
+			if e.Message.Type == agentproto.TScripts {
+				e.Message.Lire(&s)
+			}
+		}
+		return s
+	}
+	if s := derniere(); len(s.Liste) != 1 {
+		t.Fatalf("liste initiale : %+v", s)
+	}
+	if w := poster(d, "/scripts/"+strconv.FormatInt(id, 10)+"/retire", admin); w.Code != http.StatusSeeOther {
+		t.Fatalf("retrait : %d", w.Code)
+	}
+	if s := derniere(); len(s.Liste) != 0 {
+		t.Errorf("liste après retrait : %+v", s)
 	}
 }

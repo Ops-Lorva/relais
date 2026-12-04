@@ -1,0 +1,72 @@
+{{define "titre"}}{{t "publication.keys.title"}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}<h3>{{t "settings.title"}}</h3>
+{{template "onglets-reglages" "signing"}}
+<h4>{{t "publication.keys.title"}}</h4>
+<p style="color:var(--muted)">{{t "publication.keys.hint"}}</p>
+{{with .Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
+{{- with $v.Active}}
+<div class="card stack"><h4>{{t "publication.keys.active"}}</h4>
+  <ul class="list">
+    <li>{{t "publication.keys.id"}}<span class="r mono">{{.ID}}</span></li>
+    <li>{{t "publication.keys.fingerprint"}}<span class="r mono" style="overflow-wrap:anywhere">{{.Empreinte}}</span></li>
+    <li>{{t "publication.keys.public"}}<span class="r mono" style="overflow-wrap:anywhere">{{.Publique}}</span></li>
+    <li>{{t "publication.keys.kind"}}<span class="r">{{if .HorsLigne}}{{t "publication.keys.offline"}}{{else}}{{t "publication.keys.hub"}}{{end}}</span></li>
+    <li>{{t "publication.keys.created"}}<span class="r">{{date .CreeLe}}{{with .CreePar}} · {{.}}{{end}}</span></li>
+    {{with .RotationPar}}<li>{{t "publication.keys.signed_by"}}<span class="r mono">{{.}}</span></li>{{end}}
+  </ul>
+</div>
+{{- with $v.Rotation}}
+<form class="card stack" method="post" action="/settings/signing/rotate" data-elevation autocomplete="off"><h4>{{t "publication.rotate.title"}}</h4>
+  <p>{{t "publication.rotate.charge_hint"}}</p>
+  <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><code>{{.Charge}}</code></pre>
+  <p><code>relais-sign sign --key cle.relais --charge -</code></p>
+  <input type="hidden" name="nouvelle" value="hors_ligne"><input type="hidden" name="publique" value="{{.Publique}}">
+  <label>{{t "publication.field.signature"}}<textarea name="signature" rows="2" spellcheck="false" required></textarea></label>
+  <div class="row"><button class="btn pri" type="submit">{{t "publication.rotate.submit"}}</button><a class="btn" href="/settings/signing">{{t "publication.cancel"}}</a></div>
+</form>
+{{- else}}
+<details><summary class="btn" style="list-style:none;display:inline-block">{{t "publication.rotate.open"}}</summary>
+<div class="cols even" style="margin-top:12px">
+  <form class="card stack" method="post" action="/settings/signing/rotate" data-elevation autocomplete="off"><h4>{{t "publication.rotate.hub"}}</h4>
+    <p style="color:var(--muted)">{{t "publication.rotate.hint"}}</p>
+    <input type="hidden" name="nouvelle" value="hub">
+    <label>{{t "publication.field.new_passphrase"}}<input type="password" name="phrase" minlength="12" autocomplete="new-password" required></label>
+    <label>{{t "publication.field.confirm"}}<input type="password" name="phrase2" minlength="12" autocomplete="new-password" required></label>
+    {{- if $v.Active.HorsLigne}}<p>{{t "publication.rotate.offline_needs_offline"}}</p>{{else}}
+    <label>{{t "publication.field.old_passphrase"}}<input type="password" name="ancienne_phrase" autocomplete="off" required></label>
+    <div class="row"><button class="btn pri" type="submit">{{t "publication.rotate.submit"}}</button></div>{{end}}
+  </form>
+  <form class="card stack" method="post" action="/settings/signing/rotate" data-elevation autocomplete="off"><h4>{{t "publication.rotate.offline"}}</h4>
+    <input type="hidden" name="nouvelle" value="hors_ligne">
+    <label>{{t "publication.field.public_key"}}<textarea name="publique" rows="2" spellcheck="false" required></textarea></label>
+    {{- if $v.Active.HorsLigne}}<input type="hidden" name="etape" value="charge">
+    <div class="row"><button class="btn pri" type="submit">{{t "publication.rotate.next"}}</button></div>
+    {{- else}}
+    <label>{{t "publication.field.old_passphrase"}}<input type="password" name="ancienne_phrase" autocomplete="off" required></label>
+    <div class="row"><button class="btn pri" type="submit">{{t "publication.rotate.submit"}}</button></div>{{end}}
+  </form>
+</div></details>
+{{- end}}
+{{- else}}
+<div class="cols even">
+  <form class="card stack" method="post" action="/settings/signing/create" data-elevation autocomplete="off"><h4>{{t "publication.create.title"}}</h4>
+    <p style="color:var(--muted)">{{t "publication.create.hint"}}</p>
+    <label>{{t "publication.field.passphrase"}}<input type="password" name="phrase" minlength="12" autocomplete="new-password" required></label>
+    <label>{{t "publication.field.confirm"}}<input type="password" name="phrase2" minlength="12" autocomplete="new-password" required></label>
+    <div class="row"><button class="btn pri" type="submit">{{t "publication.create.submit"}}</button></div>
+  </form>
+  <form class="card stack" method="post" action="/settings/signing/declare" data-elevation autocomplete="off"><h4>{{t "publication.declare.title"}}</h4>
+    <p style="color:var(--muted)">{{t "publication.declare.hint"}}</p>
+    <p><code>relais-sign keygen --out cle.relais</code></p>
+    <label>{{t "publication.field.public_key"}}<textarea name="publique" rows="2" spellcheck="false" required></textarea></label>
+    <div class="row"><button class="btn pri" type="submit">{{t "publication.declare.submit"}}</button></div>
+  </form>
+</div>
+{{- end}}
+{{- with $v.Anciennes}}
+<h4>{{t "publication.keys.history"}}</h4>
+<div class="tw"><table class="t">
+  <thead><tr><th>{{t "publication.keys.id"}}</th><th>{{t "publication.keys.kind"}}</th><th>{{t "publication.keys.created"}}</th><th>{{t "publication.keys.retired"}}</th><th>{{t "publication.keys.signed_by"}}</th></tr></thead>
+  <tbody>{{range .}}<tr><td class="mono">{{.ID}}</td><td>{{if .HorsLigne}}{{t "publication.keys.offline"}}{{else}}{{t "publication.keys.hub"}}{{end}}</td><td>{{date .CreeLe}}</td><td>{{date .RetireeLe}}</td><td class="mono">{{or .RotationPar "—"}}</td></tr>{{end}}</tbody>
+</table></div>
+{{- end}}{{end}}

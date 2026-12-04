@@ -1,0 +1,12 @@
+{
+  "scripts.publication.title": "Signature and publication",
+  "scripts.publication.signature": "Signature",
+  "scripts.publication.unsigned": "Not signed",
+  "scripts.publication.offline": "offline",
+  "scripts.publication.none": "Published nowhere",
+  "scripts.publication.all": "The whole fleet",
+  "scripts.publication.withdraw": "Withdraw",
+  "scripts.publication.publish": "Sign and publish",
+  "scripts.publication.key": "Signing key",
+  "scripts.publication.refused": "Refused by"
+}
