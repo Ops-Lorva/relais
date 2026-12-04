@@ -5,12 +5,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/profils"
 )
 
@@ -191,3 +193,44 @@ func TestModelesDuSite(t *testing.T) {
 }
 
 func ptr(v int64) *int64 { return &v }
+
+// La fiche d'un site montre le premier niveau de son arbre de fichiers et
+// mène à la bibliothèque ; la consulter ne crée pas l'arbre.
+func TestFicheFichiers(t *testing.T) {
+	d, mux := preparer(t)
+	b := faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String()
+	if !strings.Contains(b, "<h4>Fichiers") || !strings.Contains(b, `href="/library?site=1"`) || !strings.Contains(b, "Aucun fichier") {
+		t.Errorf("section Fichiers absente :\n%s", b)
+	}
+	var n int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM dossiers WHERE site_id = 1`).Scan(&n)
+	if n != 0 {
+		t.Fatal("la fiche a créé l'arbre")
+	}
+	ctx := context.Background()
+	racine, err := bibliotheque.RacineSite(ctx, d, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bibliotheque.CreerDossier(ctx, d, &racine, "Rapports"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bibliotheque.AjouterFichier(ctx, d, racine, "decouverte.md", strings.NewReader("# Réseau"), 1); err != nil {
+		t.Fatal(err)
+	}
+	b = faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String()
+	for _, attendu := range []string{`href="/library?folder=` + strconv.FormatInt(racine, 10) + `"`, "Rapports</a>", ">decouverte.md<", `href="/library/files/`} {
+		if !strings.Contains(b, attendu) {
+			t.Errorf("%q absent :\n%s", attendu, b)
+		}
+	}
+	faire(t, mux, admin, "GET", "/sites/2", nil)
+	d.DB.QueryRow(`SELECT COUNT(*) FROM dossiers WHERE site_id = 2`).Scan(&n)
+	if n != 0 {
+		t.Error("la fiche du site 2 a créé l'arbre")
+	}
+	b = faire(t, mux, admin, "GET", "/sites/2", nil).Body.String()
+	if strings.Contains(b, "decouverte.md") {
+		t.Error("fichier du site 1 sur la fiche du site 2")
+	}
+}

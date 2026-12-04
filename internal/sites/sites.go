@@ -13,6 +13,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/profils"
@@ -154,7 +155,8 @@ type fiche struct {
 	Boitiers    []boitierSite
 	Equipements []equipement
 	Historique  []passage
-	Modeles     []profils.Ligne // modèles de profils réseau du site
+	Modeles     []profils.Ligne      // modèles de profils réseau du site
+	Fichiers    bibliotheque.Contenu // premier niveau de l'arbre de fichiers du site
 }
 
 type boitierSite struct {
@@ -236,6 +238,10 @@ func voir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	if f.Modeles, err = profils.ModelesDuSite(ctx, d, id); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if f.Fichiers, err = bibliotheque.ContenuSite(ctx, d, id); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}

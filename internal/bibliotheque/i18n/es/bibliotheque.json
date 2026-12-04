@@ -50,5 +50,8 @@
   "library.count.folders.other": "{0} subcarpetas",
   "library.audit.folder_deleted": "Elimina la carpeta",
   "library.audit.folder_renamed": "Cambia el nombre de la carpeta",
-  "library.audit.folder_moved": "Mueve la carpeta"
+  "library.audit.folder_moved": "Mueve la carpeta",
+  "library.sites.title": "Sitios",
+  "library.error.site_root": "La carpeta de un sitio no se renombra, no se mueve ni se elimina",
+  "library.error.other_site": "Una carpeta permanece en su árbol: la biblioteca o su sitio"
 }

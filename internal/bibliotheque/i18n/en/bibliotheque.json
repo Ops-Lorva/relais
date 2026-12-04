@@ -50,5 +50,8 @@
   "library.count.folders.other": "{0} subfolders",
   "library.audit.folder_deleted": "Deletes the folder",
   "library.audit.folder_renamed": "Renames the folder",
-  "library.audit.folder_moved": "Moves the folder"
+  "library.audit.folder_moved": "Moves the folder",
+  "library.sites.title": "Sites",
+  "library.error.site_root": "A site's folder cannot be renamed, moved or deleted",
+  "library.error.other_site": "A folder stays in its tree: the library or its site"
 }

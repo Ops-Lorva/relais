@@ -64,7 +64,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 
 // vueBibliotheque est la donnée de la page bibliotheque.
 type vueBibliotheque struct {
-	Arbre    []Noeud
+	Arbre    []Noeud // dossiers de la bibliothèque
+	Sites    []Noeud // section « Sites » (voir noeudsSites)
 	Fil      []Noeud
 	Courant  *Noeud
 	Parents  []Noeud // destinations possibles du dossier courant
@@ -111,6 +112,10 @@ func echec(ctx context.Context, err error) (int, string) {
 		return http.StatusRequestEntityTooLarge, i18n.TC(ctx, "library.error.too_large")
 	case errors.Is(err, errDoublon):
 		return http.StatusConflict, i18n.TC(ctx, "library.error.name_taken")
+	case errors.Is(err, errRacine):
+		return http.StatusConflict, i18n.TC(ctx, "library.error.site_root")
+	case errors.Is(err, errAutreSite):
+		return http.StatusConflict, i18n.TC(ctx, "library.error.other_site")
 	case errors.Is(err, errDeplacement):
 		return http.StatusConflict, i18n.TC(ctx, "library.error.move")
 	case errors.Is(err, errNom):
@@ -162,6 +167,10 @@ func pageBibliotheque(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		afficherSource(w, r, d, *source, r.URL.Query().Get("path"))
 		return
 	}
+	if v := r.URL.Query().Get("site"); v != "" {
+		ouvrirSite(w, r, d, v)
+		return
+	}
 	id, ok := parametre(r.URL.Query().Get("folder"))
 	if !ok {
 		introuvable(w, r)
@@ -183,7 +192,16 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 		erreur(w, r, err)
 		return
 	}
-	v := vueBibliotheque{Arbre: liste, Types: choixTypes()}
+	v := vueBibliotheque{Types: choixTypes()}
+	for _, n := range liste {
+		if n.SiteID == 0 {
+			v.Arbre = append(v.Arbre, n)
+		}
+	}
+	if v.Sites, err = noeudsSites(ctx, d, app.UtilisateurDe(ctx), liste); err != nil {
+		erreur(w, r, err)
+		return
+	}
 	v.Stockage, v.Disque = stockage(d)
 	elements, err := elementsFichiers(ctx, d)
 	if err != nil {
@@ -200,7 +218,7 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 		v.Courant = &v.Fil[len(v.Fil)-1]
 		exclus := descendants(liste, courant)
 		for _, n := range liste {
-			if !exclus[n.ID] {
+			if !exclus[n.ID] && n.SiteID == v.Courant.SiteID {
 				v.Parents = append(v.Parents, n)
 			}
 		}
@@ -210,6 +228,21 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 		}
 	}
 	ui.Afficher(w, r, gabarits, "bibliotheque", ui.Page{Code: code, Titre: i18n.TC(ctx, "library.title"), Nav: "bibliotheque", Donnees: v, Message: message})
+}
+
+// ouvrirSite mène à la racine de l'arbre du site, créée au premier besoin.
+func ouvrirSite(w http.ResponseWriter, r *http.Request, d *app.Deps, v string) {
+	site, ok := parametre(v)
+	if !ok || site == nil || !auth.PeutVoirSite(app.UtilisateurDe(r.Context()), site) {
+		introuvable(w, r)
+		return
+	}
+	racine, err := RacineSite(r.Context(), d, *site)
+	if err != nil {
+		erreur(w, r, err)
+		return
+	}
+	versDossier(w, r, racine)
 }
 
 func erreur(w http.ResponseWriter, r *http.Request, err error) {

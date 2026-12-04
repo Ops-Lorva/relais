@@ -20,5 +20,8 @@
   "sites.error.name_required": "Nom obligatoire",
   "sites.error.not_found": "Introuvable",
   "sites.audit.created": "Crée le site",
-  "sites.audit.updated": "Modifie le site"
+  "sites.audit.updated": "Modifie le site",
+  "sites.card.files": "Fichiers",
+  "sites.files.open": "Ouvrir",
+  "sites.files.none": "Aucun fichier"
 }

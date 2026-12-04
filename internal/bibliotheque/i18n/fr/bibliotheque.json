@@ -50,5 +50,8 @@
   "library.count.folders.other": "{0} sous-dossiers",
   "library.audit.folder_deleted": "Supprime le dossier",
   "library.audit.folder_renamed": "Renomme le dossier",
-  "library.audit.folder_moved": "Déplace le dossier"
+  "library.audit.folder_moved": "Déplace le dossier",
+  "library.sites.title": "Sites",
+  "library.error.site_root": "Le dossier d'un site ne se renomme, ne se déplace ni ne se supprime",
+  "library.error.other_site": "Un dossier reste dans son arbre : la bibliothèque ou son site"
 }

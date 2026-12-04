@@ -9,6 +9,11 @@
 <div class="card"><h4>{{t "sites.card.equipment"}}</h4><ul class="list">
 {{- range .Equipements}}<li>{{.Nom}}<span class="r">{{.Modele}}{{if and .Modele .Version}} · {{end}}{{.Version}}</span></li>{{end -}}
 </ul></div>
+<div class="card"><h4>{{t "sites.card.files"}} <a class="btn" href="{{with .Fichiers.Racine}}/library?folder={{.}}{{else}}/library?site={{.ID}}{{end}}">{{t "sites.files.open"}}</a></h4><ul class="list">
+{{- range .Fichiers.Dossiers}}<li><a href="/library?folder={{.ID}}">📁 {{.Nom}}</a><span class="r">{{.Compte}}</span></li>{{end}}
+{{- range .Fichiers.Fichiers}}<li><a href="/library/files/{{.ID}}">{{.Nom}}</a><span class="r">{{taille .Taille}}</span></li>{{end}}
+{{- if not (or .Fichiers.Dossiers .Fichiers.Fichiers)}}<li style="color:var(--muted)">{{t "sites.files.none"}}</li>{{end -}}
+</ul></div>
 {{with .Notes}}<div class="card"><h4>{{t "sites.field.notes"}}</h4><p style="margin:0;font-size:14px;white-space:pre-line">{{.}}</p></div>{{end}}
 </div>
 <div class="stack">

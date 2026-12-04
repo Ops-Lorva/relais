@@ -49,7 +49,8 @@ func estDoublon(err error) bool {
 	return errors.Is(err, sqlite3.CONSTRAINT_UNIQUE)
 }
 
-// CreerDossier crée un dossier sous parentID (nil = racine).
+// CreerDossier crée un dossier sous parentID (nil = racine de la
+// bibliothèque) ; sous un dossier de site, il appartient à ce site.
 func CreerDossier(ctx context.Context, d *app.Deps, parentID *int64, nom string) (int64, error) {
 	nom, err := nettoyerNom(nom)
 	if err != nil {
@@ -60,7 +61,8 @@ func CreerDossier(ctx context.Context, d *app.Deps, parentID *int64, nom string)
 			return 0, err
 		}
 	}
-	res, err := d.DB.ExecContext(ctx, `INSERT INTO dossiers (parent_id, nom, cree_le) VALUES (?, ?, ?)`, parentID, nom, time.Now().Unix())
+	res, err := d.DB.ExecContext(ctx, `INSERT INTO dossiers (parent_id, nom, site_id, cree_le)
+		VALUES (?, ?, (SELECT site_id FROM dossiers WHERE id = ?), ?)`, parentID, nom, parentID, time.Now().Unix())
 	if estDoublon(err) {
 		return 0, errDoublon
 	}
@@ -95,6 +97,9 @@ func renommerDossier(ctx context.Context, d *app.Deps, id int64, nom string) (av
 	if apres, err = nettoyerNom(nom); err != nil {
 		return "", "", err
 	}
+	if err = pasRacine(ctx, d, id); err != nil {
+		return "", "", err
+	}
 	if avant, err = nomDossier(ctx, d, id); err != nil {
 		return "", "", err
 	}
@@ -104,10 +109,27 @@ func renommerDossier(ctx context.Context, d *app.Deps, id int64, nom string) (av
 // deplacerDossier place le dossier id sous parentID (nil = racine) ; un
 // dossier ne va ni dans lui-même ni dans un de ses descendants. Il rend le
 // nom du dossier et celui de sa destination (« / » pour la racine), pour
-// le journal.
+// le journal. Un dossier reste dans son arbre (bibliothèque ou site) et la
+// racine d'un site ne bouge pas.
 func deplacerDossier(ctx context.Context, d *app.Deps, id int64, parentID *int64) (nom, vers string, err error) {
 	if nom, err = nomDossier(ctx, d, id); err != nil {
 		return "", "", err
+	}
+	site, racine, err := portee(ctx, d, id)
+	if err != nil {
+		return "", "", err
+	}
+	if racine {
+		return "", "", errRacine
+	}
+	var siteVers int64
+	if parentID != nil {
+		if siteVers, _, err = portee(ctx, d, *parentID); err != nil {
+			return "", "", err
+		}
+	}
+	if site != siteVers {
+		return "", "", errAutreSite
 	}
 	vers = "/"
 	if parentID != nil {
@@ -148,15 +170,19 @@ func supprimerDossier(ctx context.Context, d *app.Deps, id int64) (nom string, p
 	}
 	defer tx.Rollback()
 	var n errNonVide
-	err = tx.QueryRowContext(ctx, `SELECT nom, IFNULL(parent_id, 0),
+	var racine bool
+	err = tx.QueryRowContext(ctx, `SELECT nom, IFNULL(parent_id, 0), site_id IS NOT NULL AND parent_id IS NULL,
 			(SELECT COUNT(*) FROM fichiers WHERE dossier_id = d.id),
 			(SELECT COUNT(*) FROM dossiers WHERE parent_id = d.id)
-		FROM dossiers d WHERE id = ?`, id).Scan(&nom, &parent, &n.Fichiers, &n.Dossiers)
+		FROM dossiers d WHERE id = ?`, id).Scan(&nom, &parent, &racine, &n.Fichiers, &n.Dossiers)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", 0, errIntrouvable
 	}
 	if err != nil {
 		return "", 0, err
+	}
+	if racine {
+		return "", 0, errRacine
 	}
 	if n.Fichiers > 0 || n.Dossiers > 0 {
 		return "", 0, n
@@ -191,6 +217,8 @@ type Noeud struct {
 	Profondeur int
 	Compte     int // fichiers du dossier et de ses sous-dossiers
 	Courant    bool
+	SiteID     int64 // 0 = bibliothèque
+	Racine     bool  // racine de l'arbre d'un site (Nom = nom du site)
 }
 
 // Retrait rend le décalage, en pixels, du dossier dans l'arborescence.
@@ -200,52 +228,64 @@ func (n Noeud) Retrait() int { return 14 + 16*n.Profondeur }
 func (n Noeud) Option() string { return strings.Repeat("   ", n.Profondeur) + n.Nom }
 
 // arbre rend tous les dossiers en ordre de parcours (parent, puis ses
-// enfants triés par nom), avec le compte de fichiers cumulé.
+// enfants triés par nom), avec le compte de fichiers cumulé : ceux de la
+// bibliothèque d'abord, puis l'arbre de chaque site, par nom de site.
 //
 // Seuls les dossiers visibles par u sont rendus (voir filtreDossiers).
 func arbre(ctx context.Context, d *app.Deps, u *app.Utilisateur, courant int64) ([]Noeud, error) {
 	filtre, args := filtreDossiers(u, "d")
-	rows, err := d.DB.QueryContext(ctx, `SELECT d.id, IFNULL(d.parent_id, 0), d.nom,
-		(SELECT COUNT(*) FROM fichiers f WHERE f.dossier_id = d.id) FROM dossiers d WHERE `+filtre, args...)
+	return arbreOu(ctx, d, filtre, args, courant)
+}
+
+// arbreOu rend l'arbre des dossiers qui vérifient filtre (alias d).
+func arbreOu(ctx context.Context, d *app.Deps, filtre string, args []any, courant int64) ([]Noeud, error) {
+	rows, err := d.DB.QueryContext(ctx, `SELECT d.id, IFNULL(d.parent_id, 0), IFNULL(s.nom, ''), d.nom, IFNULL(d.site_id, 0),
+		(SELECT COUNT(*) FROM fichiers f WHERE f.dossier_id = d.id) FROM dossiers d LEFT JOIN sites s ON s.id = d.site_id WHERE `+filtre, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	enfants := map[int64][]Noeud{}
 	parent := map[int64]int64{}
+	var tous, racines []Noeud // racines : celles des sites
 	for rows.Next() {
 		var n Noeud
-		if err := rows.Scan(&n.ID, &n.Parent, &n.Nom, &n.Compte); err != nil {
+		var site string
+		if err := rows.Scan(&n.ID, &n.Parent, &site, &n.Nom, &n.SiteID, &n.Compte); err != nil {
 			return nil, err
 		}
 		n.Courant = n.ID == courant
-		enfants[n.Parent] = append(enfants[n.Parent], n)
 		parent[n.ID] = n.Parent
+		tous = append(tous, n)
+		if n.SiteID != 0 && n.Parent == 0 {
+			n.Racine, n.Nom = true, site
+			racines = append(racines, n)
+			continue
+		}
+		enfants[n.Parent] = append(enfants[n.Parent], n)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	// Cumul des comptes vers les ascendants.
 	cumul := map[int64]int{}
-	for _, l := range enfants {
-		for _, n := range l {
-			for p := n.ID; p != 0; p = parent[p] {
-				cumul[p] += n.Compte
-			}
+	for _, n := range tous {
+		for p := n.ID; p != 0; p = parent[p] {
+			cumul[p] += n.Compte
 		}
 	}
 	var liste []Noeud
-	var parcourir func(id int64, prof int)
-	parcourir = func(id int64, prof int) {
-		l := enfants[id]
+	var parcourir func(l []Noeud, prof int)
+	parcourir = func(l []Noeud, prof int) {
 		sort.Slice(l, func(i, j int) bool { return strings.ToLower(l[i].Nom) < strings.ToLower(l[j].Nom) })
 		for _, n := range l {
 			n.Profondeur, n.Compte = prof, cumul[n.ID]
 			liste = append(liste, n)
-			parcourir(n.ID, prof+1)
+			parcourir(enfants[n.ID], prof+1)
 		}
 	}
-	parcourir(0, 0)
+	parcourir(enfants[0], 0)
+	parcourir(racines, 0)
 	return liste, nil
 }
 

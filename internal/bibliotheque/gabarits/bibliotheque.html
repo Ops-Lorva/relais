@@ -11,6 +11,16 @@
     {{- range $v.Arbre}}
     <li style="padding-left:{{.Retrait}}px{{if .Courant}};font-weight:600;color:var(--cable){{end}}"{{if $glisser}} data-cible="{{.ID}}" data-glisse="dossier:{{.ID}}" draggable="true" title="{{t "library.drag.hint"}}"{{end}}><a href="/library?folder={{.ID}}" style="color:inherit;text-decoration:none"{{if .Courant}} aria-current="page"{{end}}>{{if .Courant}}📂{{else}}📁{{end}} {{.Nom}}</a><span class="r">{{.Compte}}</span></li>
     {{- end}}
+    {{- with $v.Sites}}
+    <li style="padding-left:0;color:var(--muted)">{{t "library.sites.title"}}</li>
+    {{- range .}}
+    {{- if .ID}}
+    <li style="padding-left:{{.Retrait}}px{{if .Courant}};font-weight:600;color:var(--cable){{end}}"{{if $glisser}} data-cible="{{.ID}}"{{if not .Racine}} data-glisse="dossier:{{.ID}}" draggable="true" title="{{t "library.drag.hint"}}"{{end}}{{end}}><a href="/library?folder={{.ID}}" style="color:inherit;text-decoration:none"{{if .Courant}} aria-current="page"{{end}}>{{if .Courant}}📂{{else}}📁{{end}} {{.Nom}}</a><span class="r">{{.Compte}}</span></li>
+    {{- else}}
+    <li style="padding-left:{{.Retrait}}px"><a href="/library?site={{.SiteID}}" style="color:inherit;text-decoration:none">📁 {{.Nom}}</a><span class="r">0</span></li>
+    {{- end}}
+    {{- end}}
+    {{- end}}
     {{- with $v.Sources}}
     <li style="padding-left:0;color:var(--muted)">{{t "library.sources.title"}}</li>
     {{- range .}}
@@ -46,7 +56,7 @@
     {{- end}}
     {{- with $v.Courant}}
     <div class="hrow">
-      <nav aria-label="{{t "library.folder"}}" style="font-size:14px;color:var(--muted)">{{range $i, $n := $v.Fil}}{{if $i}} › {{end}}{{if eq $n.ID $v.Courant.ID}}<b style="color:var(--ink)" aria-current="page">{{$n.Nom}}</b>{{else}}<a href="/library?folder={{$n.ID}}" style="color:inherit">{{$n.Nom}}</a>{{end}}{{end}}</nav>
+      <nav aria-label="{{t "library.folder"}}" style="font-size:14px;color:var(--muted)">{{if .SiteID}}{{t "library.sites.title"}} › {{end}}{{range $i, $n := $v.Fil}}{{if $i}} › {{end}}{{if eq $n.ID $v.Courant.ID}}<b style="color:var(--ink)" aria-current="page">{{$n.Nom}}</b>{{else}}<a href="/library?folder={{$n.ID}}" style="color:inherit">{{$n.Nom}}</a>{{end}}{{end}}</nav>
       {{- if $admin}}
       <div class="right" style="align-items:center">
         <form class="row" method="post" action="/library/files" enctype="multipart/form-data" data-envoi>
@@ -57,6 +67,7 @@
             <input type="file" name="fichier" multiple required></label>
           <button class="btn pri" type="submit">{{t "library.upload"}}</button>
         </form>
+        {{- if not .Racine}}
         <details data-menu style="position:relative">
           <summary class="btn" style="list-style:none" title="{{t "library.folder.actions"}}" aria-label="{{t "library.folder.actions"}}">…</summary>
           <div class="card stack" style="position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:300px;background:var(--paper);box-shadow:0 6px 18px rgba(0,0,0,.12)">
@@ -66,7 +77,7 @@
             </form>
             <form class="stack" method="post" action="/library/folders/{{.ID}}/move">
               <label class="field">{{t "library.parent_folder"}}<select name="parent">
-                <option value=""{{if eq .Parent 0}} selected{{end}}>{{t "library.title"}}</option>
+                {{- if not .SiteID}}<option value=""{{if eq .Parent 0}} selected{{end}}>{{t "library.title"}}</option>{{end}}
                 {{- $parent := .Parent}}{{range $v.Parents}}<option value="{{.ID}}"{{if eq .ID $parent}} selected{{end}}>{{.Option}}</option>{{end}}
               </select></label>
               <div><button class="btn" type="submit">{{t "library.move"}}</button></div>
@@ -76,6 +87,7 @@
             </form>
           </div>
         </details>
+        {{- end}}
       </div>
       {{- end}}
     </div>
