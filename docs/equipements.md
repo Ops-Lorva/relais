@@ -7,7 +7,8 @@ Droits, en résumé :
 | Action | Qui |
 |---|---|
 | Voir les équipements, configurations masquées, stockage, opérations | quiconque voit le site |
-| Ajouter un équipement à la main, retirer un candidat, « Relire » l'inventaire | quiconque voit le site |
+| Ajouter un équipement à la main, retirer un candidat | quiconque voit le site |
+| « Relire » l'inventaire | admin, ou technicien du site ; journalisé |
 | Afficher les secrets, télécharger en clair | admin, ou technicien du site ; sous élévation, journalisé |
 | Classer une configuration | admin, ou technicien du site ; journalisé |
 | Relire le stockage | admin, ou technicien du site |
