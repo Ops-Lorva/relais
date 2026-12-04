@@ -363,8 +363,8 @@ func publieVers(ctx context.Context, d *app.Deps, boitierID int64, sp agentproto
 
 // ConnexionDeclaree dit si la connexion est déclarée sur le boîtier
 // boitierID (règle du coffre, voir connexionDeclaree) ; faux pour un
-// boîtier inconnu ou révoqué. equipements s'en sert pour ne déclarer une
-// connexion lue qu'à partir d'une exécution déjà déclarée.
+// boîtier inconnu ou révoqué. equipements s'en sert pour garder déclarée
+// la connexion d'une exécution qui l'était déjà, jamais une adresse lue.
 func ConnexionDeclaree(ctx context.Context, d *app.Deps, boitierID int64, connexion string) (bool, error) {
 	var b boitier
 	var site sql.NullInt64
@@ -406,8 +406,8 @@ func connexionDeclaree(ctx context.Context, d *app.Deps, b boitier, connexion st
 // declarees rend les connexions réseau (« ssh:<adresse> »,
 // « telnet:<adresse> ») déclarées sur le boîtier, seules cibles d'un
 // identifiant du coffre hors admin (décision du 04/12) : connexions
-// marquées declaree (lues par une connexion déjà déclarée, en pratique une
-// console, ou ajoutées par un humain) d'un équipement lu (non candidat) du
+// marquées declaree (ajoutées par un humain ; une adresse lue dans les
+// lignes @ d'un équipement ne l'est jamais) d'un équipement lu (non candidat) du
 // boîtier ou de son site, et adresses des candidats ajoutés à la main sur
 // le site ou le boîtier, non retirés, en ssh comme en telnet. L'adresse de
 // gestion seule ne déclare rien.

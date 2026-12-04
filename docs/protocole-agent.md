@@ -615,7 +615,7 @@ Le boîtier télécharge le paquet (`GET /agent/v1/updates/{id}`, jeton d'agent 
 - Envoyé à la fin de l'exécution, par la file du boîtier (donc aussi après une période hors ligne), **avant** `execution.fin` (exécution du hub) ou `execution.locale` (exécution locale) : le hub a les données quand il apprend la fin.
 - Découpé en parties, numérotées à partir de 1 et envoyées dans l'ordre. Une partie se ferme avant qu'une ligne la fasse passer au-delà de 192 Kio de JSON de lignes (`agentproto.DonneesOctetsMax`, sous la taille maximale d'un message reçu par le hub) ; une ligne seule tient toujours dans sa partie (une valeur fait 1 Kio au plus). `derniere` marque la dernière, qui porte `ignorees` (lignes mal formées, ou au-delà de 10 000). Une exécution sans aucune ligne structurée, ni bien ni mal formée, n'envoie rien ; une exécution dont toutes les lignes sont ignorées envoie une seule partie, `lignes` vide.
 - Le hub range chaque partie à son arrivée : la première qui désigne l'équipement (série d'un `@equipement`, sinon connexion de l'exécution) le lie à l'exécution, les suivantes s'y ajoutent. Un message de plus de 10 000 lignes est écarté.
-- Les valeurs viennent du script, donc de l'équipement : le hub les revalide et les échappe.
+- Les valeurs viennent du script, donc de l'équipement : le hub les revalide et les échappe. Elles ne déclarent jamais une connexion : l'adresse d'un `@equipement`, même lue en console, n'est qu'une information (voir [`scripts.md`](scripts.md), « Où part un identifiant du coffre »).
 
 ### Dépôts TFTP remontés
 

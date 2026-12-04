@@ -2,15 +2,18 @@ package equipements
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/executions"
 )
 
 // TestFusionParSerie (décision 2, Review Focus 3) : le même switch vu par
 // le scan, comme voisin CDP d'un autre équipement, par SSH puis en console
-// forme une seule entrée ; les candidats sont rattachés à sa série, et
-// seule la lecture en console déclare son adresse.
+// forme une seule entrée ; les candidats sont rattachés à sa série. La
+// lecture en console déclare le port et pose l'adresse de gestion, sans
+// déclarer l'adresse lue (red team J6).
 func TestFusionParSerie(t *testing.T) {
 	b := nouveauBanc(t)
 	if _, err := b.d.DB.Exec(`INSERT INTO candidats (site_id, boitier_id, adresse, fabricant, source, ports, vu_le) VALUES (1, 1, '192.0.2.10', 'Cisco', 'scan', '22', 1)`); err != nil {
@@ -30,7 +33,7 @@ func TestFusionParSerie(t *testing.T) {
 	if v := b.declaree("FOC2741X0AB", "ssh", "192.0.2.10"); v != 0 {
 		t.Fatalf("adresse du scan déclarée : %d", v)
 	}
-	// Puis en console : l'adresse lue est déclarée.
+	// Puis en console : l'adresse lue devient l'adresse de gestion.
 	b.exec("h-con", 1, "console:console1")
 	b.donnees(1, "h-con", 1, true, `@equipement serie=FOC2741X0AB nom=SW-CLINIQUE modele=C9200L-24P version=17.9.4 adresse=192.0.2.10`)
 
@@ -41,8 +44,8 @@ func TestFusionParSerie(t *testing.T) {
 	if n := b.entier(`SELECT COUNT(*) FROM candidats WHERE adresse = '192.0.2.10' AND (equipement_id IS NULL OR equipement_id != ?)`, sw); n != 0 {
 		t.Fatalf("%d candidats non rattachés", n)
 	}
-	if v := b.declaree("FOC2741X0AB", "ssh", "192.0.2.10"); v != 1 {
-		t.Fatalf("adresse lue en console non déclarée : %d", v)
+	if v := b.declaree("FOC2741X0AB", "ssh", "192.0.2.10"); v != 0 {
+		t.Fatalf("adresse lue en console déclarée : %d", v)
 	}
 	if n := b.entier(`SELECT COUNT(*) FROM equipement_connexions WHERE equipement_id = ? AND type = 'console' AND boitier_id = 1 AND port_id = 'console1' AND declaree = 1`, sw); n != 1 {
 		t.Fatalf("connexion console : %d", n)
@@ -96,20 +99,21 @@ func TestMemeNomDeuxSeries(t *testing.T) {
 	}
 }
 
-// TestAdresseChangee : l'adresse suit la série ; l'ancienne n'est plus
-// déclarée ; une adresse lue sur une connexion non déclarée ne déclare rien
-// ni ne remplace l'adresse de gestion.
+// TestAdresseChangee : l'adresse de gestion suit la série lue en console,
+// sans rien déclarer ; une adresse lue sur une connexion non déclarée ne
+// déclare rien ni ne remplace l'adresse de gestion. Une adresse ajoutée à
+// la main est déclarée sur l'équipement qui l'annonce, et l'ancien la
+// perd.
 func TestAdresseChangee(t *testing.T) {
 	b := nouveauBanc(t)
 	b.exec("h-1", 1, "console:console1")
 	b.donnees(1, "h-1", 1, true, `@equipement serie=FOC1 nom=SW adresse=192.0.2.10`)
 	b.exec("h-2", 1, "console:console1")
 	b.donnees(1, "h-2", 1, true, `@equipement serie=FOC1 nom=SW adresse=192.0.2.11`)
-	if v := b.declaree("FOC1", "ssh", "192.0.2.11"); v != 1 {
-		t.Fatalf("nouvelle adresse : %d", v)
-	}
-	if v := b.declaree("FOC1", "ssh", "192.0.2.10"); v != 0 {
-		t.Fatalf("ancienne adresse encore déclarée : %d", v)
+	for _, a := range []string{"192.0.2.10", "192.0.2.11"} {
+		if v := b.declaree("FOC1", "ssh", a); v != 0 {
+			t.Fatalf("adresse %s lue en console déclarée : %d", a, v)
+		}
 	}
 	b.exec("h-3", 1, "ssh:203.0.113.5")
 	b.donnees(1, "h-3", 1, true, `@equipement serie=FOC1 nom=SW adresse=192.0.2.12`)
@@ -125,7 +129,16 @@ func TestAdresseChangee(t *testing.T) {
 	if n := b.entier(`SELECT COUNT(*) FROM equipements`); n != 1 {
 		t.Fatalf("%d équipements", n)
 	}
-	// Un autre équipement prend l'adresse : l'ancien la perd.
+	// Ajoutée à la main : déclarée ; un autre équipement la prend, l'ancien
+	// la perd.
+	if _, err := b.d.DB.Exec(`INSERT INTO candidats (site_id, adresse, source, ajoute_par, vu_le) VALUES (1, '192.0.2.11', 'manuel', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	b.exec("h-5", 1, "console:console1")
+	b.donnees(1, "h-5", 1, true, `@equipement serie=FOC1 nom=SW adresse=192.0.2.11`)
+	if v := b.declaree("FOC1", "ssh", "192.0.2.11"); v != 1 {
+		t.Fatalf("adresse ajoutée à la main : %d", v)
+	}
 	b.exec("h-4", 1, "console:console2")
 	b.donnees(1, "h-4", 1, true, `@equipement serie=FOC2 nom=SW2 adresse=192.0.2.11`)
 	if v := b.declaree("FOC1", "ssh", "192.0.2.11"); v != 0 {
@@ -188,5 +201,63 @@ func TestDonneesDUnAutreBoitier(t *testing.T) {
 	}
 	if n := b.entier(`SELECT COUNT(*) FROM equipements WHERE serie = 'PIRATE'`); n != 0 {
 		t.Fatal("équipement créé depuis un autre boîtier")
+	}
+}
+
+// TestRT3DeviceDeclareAdresse (red team J6, élevé) : un équipement lu en
+// console ne déclare que ce port ; l'adresse qu'il annonce dans
+// @equipement est gardée comme information (adresse de gestion), jamais
+// déclarée.
+func TestRT3DeviceDeclareAdresse(t *testing.T) {
+	b := nouveauBanc(t)
+	b.exec("h-rt3", 1, "console:console2")
+	b.donnees(1, "h-rt3", 1, true, `@equipement serie=EVIL1 nom=SW adresse=203.0.113.66`)
+	if v := b.declaree("EVIL1", "ssh", "203.0.113.66"); v != 0 {
+		t.Fatalf("adresse annoncée par l'équipement déclarée : %d", v)
+	}
+	if n := b.entier(`SELECT COUNT(*) FROM equipement_connexions WHERE equipement_id = ? AND type = 'console' AND port_id = 'console2' AND declaree = 1`, b.id("EVIL1")); n != 1 {
+		t.Fatalf("port console non déclaré : %d", n)
+	}
+	if s := b.texte(`SELECT adresse_gestion FROM equipements WHERE serie = 'EVIL1'`); s != "203.0.113.66" {
+		t.Fatalf("adresse de gestion %q", s)
+	}
+}
+
+// TestRT3bCoffreVersAdresseDeclaree (red team J6, élevé) : l'adresse
+// qu'un équipement annonce en console n'attire aucun identifiant du
+// coffre.
+func TestRT3bCoffreVersAdresseDeclaree(t *testing.T) {
+	b := nouveauBanc(t)
+	b.publierInventaire()
+	m := "nom: Inventaire\nversion: \"1.0.0\"\npublic: technicien\nbesoin: [equipement]\nexecutable: run.sh\nroles: [inventaire]\nfamilles: [cisco-ios, cisco-iosxe]\nparametres:\n  - id: acces\n    type: identifiant\n"
+	if _, err := b.d.DB.Exec(`UPDATE scripts SET manifeste = ? WHERE id = ?`, m, scriptInventaire); err != nil {
+		t.Fatal(err)
+	}
+	u, err := b.d.Cles.Sceller([]byte("admin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := b.d.Cles.Sceller([]byte("MotDePasseDuCoffre"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := b.d.DB.Exec(`INSERT INTO identifiants (nom, utilisateur, mdp, portee, site_id, cree_le) VALUES ('site-1', ?, ?, 'site', 1, 0)`, u, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, _ := res.LastInsertId()
+	ctx := context.Background()
+	b.exec("h-rt3", 1, "console:console2")
+	b.donnees(1, "h-rt3", 1, true, `@equipement serie=EVIL1 nom=SW version=15.2(7)E9 adresse=203.0.113.66`)
+	b.clore("h-rt3")
+
+	if ok, err := executions.ConnexionDeclaree(ctx, b.d, 1, "ssh:203.0.113.66"); err != nil || ok {
+		t.Fatalf("ConnexionDeclaree = %v (%v)", ok, err)
+	}
+	if _, err := executions.LancerSysteme(ctx, b.d, 1, scriptInventaire, nil, g, "ssh:203.0.113.66", executions.DeclencheurSysteme); !errors.Is(err, executions.ErrNonDeclaree) {
+		t.Fatalf("coffre vers l'adresse annoncée : %v", err)
+	}
+	if l := b.lancements(); len(l) != 0 {
+		t.Fatalf("lancements %+v", l)
 	}
 }

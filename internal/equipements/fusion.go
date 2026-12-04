@@ -16,7 +16,8 @@ type origine struct {
 	siteID    sql.NullInt64
 	connexion string // « console:console1 », « ssh:192.0.2.2 » ; "" : inconnue
 	// declaree : connexion déjà déclarée sur le boîtier avant ces lignes
-	// (executions.ConnexionDeclaree) ; seule source d'une déclaration lue.
+	// (executions.ConnexionDeclaree) ; ne déclare qu'elle-même, jamais
+	// une adresse lue dans les lignes.
 	declaree bool
 	quand    int64
 }
@@ -132,25 +133,27 @@ func noterExecution(ctx context.Context, tx *sql.Tx, o origine, id int64) error 
 	return nil
 }
 
-// noterAdresse range l'adresse lue dans @equipement : déclarée et adresse
-// de gestion seulement depuis une connexion déjà déclarée (une console en
-// pratique) ou si un humain l'a ajoutée ; elle retire alors la
-// déclaration des anciennes adresses lues de l'équipement et de tout autre
-// équipement du site qui la portait. Lue sur une adresse libre ou un
-// candidat, elle n'est qu'une connexion proposée.
+// noterAdresse range l'adresse lue dans @equipement. L'équipement ne
+// déclare jamais lui-même une adresse (red team J6) : elle n'est déclarée
+// que si un humain l'a ajoutée, et retire alors la déclaration des
+// anciennes adresses lues de l'équipement et de tout autre équipement du
+// site qui la portait. Lue depuis une connexion déjà déclarée (une console
+// en pratique), elle devient l'adresse de gestion, simple information ;
+// sinon elle n'est qu'une connexion proposée.
 func noterAdresse(ctx context.Context, tx *sql.Tx, o origine, id int64, a string) error {
 	manuel, err := ajouteeALaMain(ctx, tx, o, a)
 	if err != nil {
 		return err
 	}
-	declaree := o.declaree || manuel
-	if err := noterConnexion(ctx, tx, id, "ssh", o.boitierID, "", a, sourceLue(manuel), declaree, o.quand); err != nil {
+	if err := noterConnexion(ctx, tx, id, "ssh", o.boitierID, "", a, sourceLue(manuel), manuel, o.quand); err != nil {
 		return err
 	}
-	if declaree {
+	if o.declaree || manuel {
 		if _, err := tx.ExecContext(ctx, `UPDATE equipements SET adresse_gestion = ? WHERE id = ?`, a, id); err != nil {
 			return err
 		}
+	}
+	if manuel {
 		if _, err := tx.ExecContext(ctx, `UPDATE equipement_connexions SET declaree = 0
 			WHERE equipement_id = ? AND type IN ('ssh', 'telnet') AND adresse != ? AND source = 'script'`, id, a); err != nil {
 			return err

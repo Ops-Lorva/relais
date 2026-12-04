@@ -38,12 +38,9 @@ Un équipement est connu par son **numéro de série** : une série, une entrée
 
 Le hub relit aussi de lui-même : à la première réponse d'une console sans équipement connu, après chaque exécution sur l'équipement, et toutes les 15 min sur une console libre (voir [`scripts.md`](scripts.md), « Rôles »).
 
-**Connexion déclarée.** Un identifiant du coffre ne part que vers une connexion déclarée : un port console du boîtier, ou une adresse déclarée. Une adresse n'est déclarée que :
+**Connexion déclarée.** Un identifiant du coffre ne part que vers une connexion déclarée : un port console du boîtier, ou une adresse déclarée. Une adresse n'est déclarée que si elle est ajoutée à la main sur la liste du site. Une exécution sur une connexion déclarée ne déclare qu'elle-même : l'adresse de gestion lue en console est gardée sur la fiche, pour information, sans être déclarée (l'équipement écrit lui-même ses lignes `@` ; compromis, il attirerait sinon le coffre vers une adresse de son choix).
 
-- lue par une exécution passée sur une connexion déjà déclarée, en pratique une console (l'adresse de gestion lue en console) ;
-- ou ajoutée à la main sur la liste du site.
-
-La découverte ne déclare rien : scan, CDP, LLDP, adresse lue par un script lancé vers une adresse libre ou un candidat. Vers une telle adresse, le technicien saisit l'identifiant à la main au lancement. L'admin garde le choix du coffre en saisie libre au lancement d'un script, mais pas pour une relecture, automatique ou demandée par un humain (« Relire », « Supprimer » du stockage) : celle-ci emporte l'identifiant de la relecture automatique vers une connexion déclarée, aucun sinon.
+La découverte ne déclare rien : scan, CDP, LLDP, adresse lue par un script, même en console, candidat. Vers une telle adresse, le technicien saisit l'identifiant à la main au lancement. L'admin garde le choix du coffre en saisie libre au lancement d'un script, mais pas pour une relecture, automatique ou demandée par un humain (« Relire », « Supprimer » du stockage) : celle-ci emporte l'identifiant de la relecture automatique vers une connexion déclarée, aucun sinon.
 
 Dans les formulaires de lancement, la liste « Connexion » propose les ports console du boîtier, puis les équipements du site joignables en SSH ou telnet, puis les candidats « à identifier ».
 
