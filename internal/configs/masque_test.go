@@ -68,6 +68,10 @@ func TestMasquageIOS(t *testing.T) {
 		// divers
 		{" ppp chap password 7 13061E010803", " ppp chap password 7 " + Masque},
 		{"key config-key password-encrypt Cle-Maitre", "key config-key password-encrypt " + Masque},
+		// clé maître (red team J6) : toutes les formes de key config-key
+		{"key config-key password-encryption Cle-Maitre", "key config-key password-encryption " + Masque},
+		{"key config-key 1 Cle-Maitre", "key config-key 1 " + Masque},
+		{"key config-key Cle-Maitre", "key config-key " + Masque},
 		{" isis password Isis-Clair", " isis password " + Masque},
 		{" ip authentication key-chain EIGRP", " ip authentication key-chain EIGRP"},
 		// sans secret : inchangées

@@ -97,7 +97,13 @@ func MasquerLigne(ligne string) string {
 			valeur(i + 1)
 		case "key":
 			switch {
-			case suivant(1) == "chain" || suivant(1) == "config-key":
+			case suivant(1) == "chain":
+			case suivant(1) == "config-key": // clé maître : key config-key [password-encrypt|password-encryption|1] <clé>
+				j := i + 2
+				if j < n && (tok[j] == "password-encrypt" || tok[j] == "password-encryption" || tok[j] == "1") {
+					j++
+				}
+				valeur(j)
 			case i == 0 && n == 2 && chiffres(tok[1]): // key <n> d'une key chain
 			case i == 1 && tok[0] == "crypto": // crypto key …
 			default:
