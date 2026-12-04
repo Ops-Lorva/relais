@@ -29,6 +29,7 @@ type fauxFlux struct {
 	tailles [][2]int
 	breaks  int
 	ferme   bool
+	raison  string // rendue par Raison, comme le flux de la passerelle
 }
 
 func nouveauFauxFlux() *fauxFlux {
@@ -64,6 +65,20 @@ func (f *fauxFlux) Break() error {
 	defer f.mu.Unlock()
 	f.breaks++
 	return nil
+}
+
+func (f *fauxFlux) Raison() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.raison
+}
+
+// finir termine le flux côté boîtier, avec la raison donnée.
+func (f *fauxFlux) finir(raison string) {
+	f.mu.Lock()
+	f.raison = raison
+	f.mu.Unlock()
+	f.sortie.Close()
 }
 
 func (f *fauxFlux) Tape() string {

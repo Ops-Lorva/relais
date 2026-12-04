@@ -2,6 +2,7 @@ package console
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/evenements"
@@ -189,4 +191,27 @@ func TestShellAgentTropAncien(t *testing.T) {
 	}
 	c := navigateur(t, srv, "/ws/terminal?device=1&port=console1")
 	lireJusqua(t, c, func(m etatJSON, _ string) bool { return m.T == "etat" && m.Moi })
+}
+
+// TestShellTermine : un shell quitté (exit) dit « Shell terminé » ; un
+// lien perdu avec le boîtier dit toujours « Connexion au boîtier perdue ».
+func TestShellTermine(t *testing.T) {
+	b := nouveauBanc(t)
+	shell := Cible{BoitierID: 1, Boitier: "Relais-01", Type: "shell"}
+	for i, c := range []struct{ raison, attendu string }{
+		{agentproto.RaisonFinFlux, "Shell terminé"},
+		{"boîtier déconnecté", "Connexion au boîtier perdue"},
+	} {
+		cl, err := b.salles.Rejoindre(shell, lea, "fr", 80, 24)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, _ := b.shell(i)
+		f.finir(c.raison)
+		var fin etatJSON
+		json.Unmarshal(attendre(t, cl, func(e Envoi) bool { return !e.Binaire && strings.Contains(string(e.Donnees), `"fin"`) }).Donnees, &fin)
+		if fin.Raison != c.attendu {
+			t.Errorf("%q : %q", c.raison, fin.Raison)
+		}
+	}
 }

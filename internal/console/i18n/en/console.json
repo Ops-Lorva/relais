@@ -4,6 +4,7 @@
   "console.state.viewers.one": "{0} viewer",
   "console.state.viewers.other": "{0} viewers",
   "console.end.lost": "Connection to the device lost",
+  "console.end.shell_exited": "Shell ended",
   "console.end.error": "Session interrupted: {0}",
   "console.end.open_failed": "Unable to open the console: {0}",
   "console.error.bad_request": "Invalid request",

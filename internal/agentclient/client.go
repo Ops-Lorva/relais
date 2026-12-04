@@ -549,7 +549,7 @@ func raison(f agentproto.Flux, cause error) string {
 		return r.Raison()
 	}
 	if errors.Is(cause, io.EOF) {
-		return "fin du flux"
+		return agentproto.RaisonFinFlux
 	}
 	return cause.Error()
 }

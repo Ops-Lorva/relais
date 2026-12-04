@@ -211,11 +211,22 @@ func (sl *salle) lire() {
 			raison := motif{cle: "console.end.lost"}
 			if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrClosedPipe) {
 				raison = motif{"console.end.error", []any{err.Error()}}
+			} else if sl.cible.shell() && raisonFlux(sl.flux) == agentproto.RaisonFinFlux {
+				raison = motif{cle: "console.end.shell_exited"}
 			}
 			sl.terminer(raison)
 			return
 		}
 	}
+}
+
+// raisonFlux rend la raison de fin du flux, si le flux la donne (flux de
+// la passerelle) : RaisonFinFlux pour un shell quitté sur le boîtier.
+func raisonFlux(f agentproto.Flux) string {
+	if r, ok := f.(interface{ Raison() string }); ok {
+		return r.Raison()
+	}
+	return ""
 }
 
 func (sl *salle) recevoir(p []byte) {

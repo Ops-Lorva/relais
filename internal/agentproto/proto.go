@@ -280,6 +280,10 @@ type FluxFerme struct {
 	Raison string `json:"raison"`
 }
 
+// RaisonFinFlux est la raison d'un flux fini normalement côté boîtier
+// (shell quitté, connexion tcp close).
+const RaisonFinFlux = "fin du flux"
+
 // Reglages sont les réglages globaux poussés par le hub.
 type Reglages struct {
 	Version         int64    `json:"version"`

@@ -4,6 +4,7 @@
   "console.state.viewers.one": "{0} spectateur",
   "console.state.viewers.other": "{0} spectateurs",
   "console.end.lost": "Connexion au boîtier perdue",
+  "console.end.shell_exited": "Shell terminé",
   "console.end.error": "Session interrompue : {0}",
   "console.end.open_failed": "Console impossible à ouvrir : {0}",
   "console.error.bad_request": "Requête invalide",

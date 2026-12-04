@@ -4,6 +4,7 @@
   "console.state.viewers.one": "{0} espectador",
   "console.state.viewers.other": "{0} espectadores",
   "console.end.lost": "Conexión con el equipo perdida",
+  "console.end.shell_exited": "Shell terminado",
   "console.end.error": "Sesión interrumpida: {0}",
   "console.end.open_failed": "No se puede abrir la consola: {0}",
   "console.error.bad_request": "Solicitud no válida",
