@@ -153,3 +153,13 @@ func TestUneCaptureALaFois(t *testing.T) {
 		t.Fatalf("liste : %+v", o.Liste())
 	}
 }
+
+// TestNouveauAvecPlace : la mesure de place fournie remplace celle du
+// disque (bancs d'intégration dont le disque est presque plein).
+func TestNouveauAvecPlace(t *testing.T) {
+	dossier := t.TempDir()
+	o := NouveauAvecPlace(dossier, nil, func(string) (uint64, uint64, error) { return 1, 100, nil }).(*lanceur)
+	if libre, total, err := o.placeLibre(dossier); libre != 1 || total != 100 || err != nil {
+		t.Fatalf("place : %d/%d %v", libre, total, err)
+	}
+}

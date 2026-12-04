@@ -95,6 +95,14 @@ const gardees = 50
 // ligne à ligne si x le permet (voir Flux).
 func Nouveau(dossier string, x systeme.Executeur) Outils { return nouveau(dossier, x, nil) }
 
+// NouveauAvecPlace est Nouveau, la place libre mesurée par place plutôt
+// que sur le disque : pour les bancs qui ne maîtrisent pas leur disque.
+func NouveauAvecPlace(dossier string, x systeme.Executeur, place func(chemin string) (libre, total uint64, err error)) Outils {
+	o := nouveau(dossier, x, nil)
+	o.placeLibre = place
+	return o
+}
+
 func nouveau(dossier string, x systeme.Executeur, f Flux) *lanceur {
 	if f == nil {
 		f = fluxDe(x)

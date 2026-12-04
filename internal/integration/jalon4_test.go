@@ -94,7 +94,10 @@ func lancerBoitierSecours(t *testing.T, urlHub, code, sshd string) *boitierSecou
 		Log:         log.New(journalTest{t}, "agent: ", 0),
 	}
 	c.Gestionnaires = map[string]func(agentproto.Message) error{}
-	distant.Brancher(c, agentoutils.Nouveau(b.Dossier, commandesFaussesJ4{}), nil, func() string { return etat.URLAgent })
+	// Place libre fixe : la capture ne dépend pas du remplissage du disque
+	// qui porte TMPDIR (refus sous 10 % libres).
+	place := func(string) (uint64, uint64, error) { return 50, 100, nil }
+	distant.Brancher(c, agentoutils.NouveauAvecPlace(b.Dossier, commandesFaussesJ4{}, place), nil, func() string { return etat.URLAgent })
 	b.client = c
 	fini := make(chan error, 1)
 	go func() { fini <- c.Executer(ctx) }()
