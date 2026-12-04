@@ -34,6 +34,8 @@ func TestCommandesDuJalon5(t *testing.T) {
 	}{
 		{[]string{"maj"}, "appliquer"},
 		{[]string{"maj", "annuler"}, "appliquer"},
+		{[]string{"maj", "accepter"}, "accepter <empreinte>"},
+		{[]string{"maj", "accepter", "SHA256:a", "b"}, "accepter <empreinte>"},
 		{[]string{"executer"}, "executer <id>"},
 		{[]string{"executer", "../etat"}, "identifiant"},
 		{[]string{"executer", "x-1", "en-trop"}, "executer <id>"},
@@ -169,6 +171,8 @@ func TestPaquetJalon5(t *testing.T) {
 		`"$DEPLOY/systeme/relais-maj.path" "$UNITES/relais-maj.path" 0644`,
 		`"$DEPLOY/systeme/relais-maj.service" "$UNITES/relais-maj.service" 0644`,
 		`/usr/lib/relais/aide/`,
+		// Copie root des clés de confiance (red team J5) : dossier du paquet.
+		`install -d -m 0755 "$R/var/lib/relais-maj"`,
 	} {
 		if !strings.Contains(string(paquet), m) {
 			t.Errorf("paquet.sh sans %s", m)
@@ -184,6 +188,7 @@ func TestPaquetJalon5(t *testing.T) {
 		"install -d -o relais -g relais-script -m 0750 /var/lib/relais-script",
 		"install -d -o root -g relais-script -m 0750 /var/lib/relais-script/executions",
 		"deb-systemd-invoke start relais-maj.path",
+		"install -d -o root -g root -m 0755 /var/lib/relais-maj",
 		`elif ! deb-systemd-helper debian-installed "$_u"; then`,
 	} {
 		if !strings.Contains(postinst, m) {

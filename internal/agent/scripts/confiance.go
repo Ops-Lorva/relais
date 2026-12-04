@@ -28,6 +28,9 @@ type cleConfiance struct {
 	Acceptee int64  `json:"acceptee"`
 	// Par : "premiere", "rotation:<id>" ou "technicien:<identifiant>".
 	Par string `json:"par"`
+	// Signature de rotation (charge relais-cle-v1, par la clé de Par) :
+	// la preuve que relit l'aide root (racine.go).
+	Signature string `json:"signature,omitempty"`
 }
 
 type fichierCles struct {
@@ -114,13 +117,13 @@ func (c *confiance) recevoir(cp agentproto.ClePublication, maintenant time.Time)
 	if _, ok := c.trouver(cp.ID); ok {
 		return c.etat("")
 	}
-	par := ""
+	par, preuve := "", ""
 	switch {
 	case len(c.f.Cles) == 0:
 		par = "premiere"
 	case cp.SignatureRotation != "":
 		if k, ok := c.trouver(cp.SigneePar); ok && signature.Verifier(k.Publique, signature.ChargeCle(cp.ID, cp.Publique), cp.SignatureRotation) {
-			par = "rotation:" + k.ID
+			par, preuve = "rotation:"+k.ID, cp.SignatureRotation
 		}
 	}
 	if par == "" {
@@ -134,7 +137,7 @@ func (c *confiance) recevoir(cp agentproto.ClePublication, maintenant time.Time)
 		}
 		return c.etat(cp.ID)
 	}
-	c.ajouter(cleConfiance{ID: cp.ID, Publique: cp.Publique, Acceptee: maintenant.Unix(), Par: par})
+	c.ajouter(cleConfiance{ID: cp.ID, Publique: cp.Publique, Acceptee: maintenant.Unix(), Par: par, Signature: preuve})
 	c.enregistrer()
 	return c.etat("")
 }

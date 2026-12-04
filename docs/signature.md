@@ -8,7 +8,7 @@ Un boîtier n'exécute un script, et n'installe une version de l'agent, que s'il
 
 - Algorithme : Ed25519 seul. Une signature par version de script, et par architecture pour un paquet de l'agent.
 - On ne signe jamais le fichier lui-même mais une **charge canonique** qui contient son empreinte (voir plus bas) : une charge d'un autre type est refusée, un fichier modifié d'un octet aussi.
-- Le boîtier vérifie avant d'exécuter ou d'installer ; l'aide qui installe l'agent en root revérifie elle-même avec `confiance.json`.
+- Le boîtier vérifie avant d'exécuter ou d'installer ; l'aide qui installe l'agent en root revérifie elle-même, avec sa propre copie des clés (voir « Mise à jour de l'agent »).
 
 ## La clé de publication
 
@@ -95,5 +95,23 @@ Le boîtier garde ses clés de confiance dans `confiance.json` (état de l'agent
 3. **Acceptation locale.** Sinon la clé est refusée et mise **en attente** ; le hub signale `cle.non_reconnue` aux administrateurs. Un technicien peut l'accepter **sur le boîtier**, en comparant l'empreinte affichée, de la forme `SHA256:…` (le SHA-256 de la clé brute en base64 sans remplissage, comme `ssh-keygen -l`), avec celle que l'admin lit sur le hub.
 
 Prendre le contrôle du hub ne suffit donc pas pour faire accepter une clé de remplacement à un parc déjà rattaché : il faut l'ancienne clé, ou une personne sur chaque boîtier. Un boîtier n'accepte aucun script ni paquet signé par une clé hors de `confiance.json`.
+
+## Mise à jour de l'agent : les clés de root
+
+`confiance.json` appartient au compte `relais`, celui de l'agent. L'aide qui installe un paquet de l'agent (`relais-agent maj appliquer`, lancée par `relais-maj.path`) tourne en root : si elle vérifiait avec `confiance.json`, un compte `relais` compromis y écrirait sa clé, signerait un paquet piégé et le ferait installer en root.
+
+L'aide root vérifie donc **uniquement** avec sa propre copie, `/var/lib/relais-maj/confiance.json` : dossier `0755 root:root` (créé par le paquet et le `postinst`), fichier `0644`, écrits par root seul. Un dossier inscriptible par un autre compte, ou un lien, est refusé. Root relit `confiance.json` comme une simple proposition, et n'en reprend une clé que par une transition qu'il peut prouver lui-même :
+
+1. **Premier passage.** Si sa copie est vide, root prend les clés de `confiance.json` telles quelles, au premier `maj appliquer` (confiance au premier usage, côté root). C'est la seule fenêtre où un compte `relais` déjà compromis gagne : entre la première clé reçue et la première mise à jour appliquée.
+2. **Rotation.** Une clé de `confiance.json` entre si elle porte une signature de rotation (charge `relais-cle-v1`, la même que pour l'agent) valide par une clé **déjà dans la copie de root**. L'agent garde cette signature avec la clé ; root la revérifie, le long d'une chaîne s'il le faut.
+3. **Acceptation locale.** Une clé acceptée par un technicien sur la page web ou dans le menu ne vaut que pour l'agent : ces écrans tournent sous `relais`, qui pourrait simuler l'acceptation. Pour les mises à jour, le technicien la fait entrer **en root**, depuis le compte `tech` (root par `sudo`, authentifié par une clé ou un mot de passe distribués par le hub) :
+
+   ```sh
+   sudo relais-agent maj accepter SHA256:…
+   ```
+
+   L'empreinte complète est exigée (pas l'id) ; root la recalcule sur la clé publique lue dans `confiance.json` (de confiance ou en attente), après comparaison avec celle du hub.
+
+Pourquoi `sudo` du compte `tech`, et pas la socket locale ou `relais-maj.path` : ces deux voies partent du compte `relais`, qui fabriquerait la demande. `sudo` est la seule action root qu'il ne peut pas forger.
 
 Un script déposé à la main sur un boîtier par un technicien n'est pas signé ; il reste local, voir [`boitier.md`](boitier.md).

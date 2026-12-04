@@ -2,6 +2,7 @@ package maj
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
@@ -295,4 +297,65 @@ func TestPaquetsGardes(t *testing.T) {
 			t.Errorf("dpkg lancé : %q", a)
 		}
 	})
+}
+
+// TestRelaisNeDevientPasRoot (red team J5, critique) : un compte relais
+// compromis réécrit confiance.json avec sa clé, signe un paquet piégé et
+// dépose la demande ; root vérifie avec sa copie des clés et refuse.
+func TestRelaisNeDevientPasRoot(t *testing.T) {
+	b := nouveauBanc(t)
+	b.aptCourant()
+	pub, priv, _ := signature.Generer() // clé de l'attaquant, jamais vue du hub
+	b.ecrireConfiance(pub)
+	c := []byte("paquet piégé : postinst = id > /root/pwn\n")
+	m := majSignee(priv, 42, "9.9.9", c)
+	if err := os.WriteFile(b.paquetDepose("9.9.9"), c, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ecrireJSON(t, filepath.Join(b.dossier, Dossier, FichierDemande), demande{MajAgent: m})
+	b.refuse("9.9.9")
+}
+
+// TestPremierPassageDeRoot : copie root vide, la clé de confiance.json est
+// prise au premier passage, puis le paquet signé par elle s'installe.
+func TestPremierPassageDeRoot(t *testing.T) {
+	b := nouveauBanc(t)
+	b.aptCourant()
+	vide := filepath.Join(b.racine, "racine-vide")
+	remplacer(t, &racineConfiance, vide)
+	t.Setenv("FAUX_DPKG_SAIN_VERSION", "0.5.1")
+	c := contenuPaquet("0.5.1")
+	b.deposer(b.maj(9, "0.5.1", c), c)
+	if err := Appliquer(b.dossier); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(vide, "confiance.json")); err != nil {
+		t.Errorf("copie root non écrite : %v", err)
+	}
+}
+
+// TestAccepterParRoot : une clé acceptée côté agent n'installe rien ;
+// « sudo relais-agent maj accepter <empreinte> » la fait entrer dans la
+// copie root, puis le paquet signé par elle s'installe.
+func TestAccepterParRoot(t *testing.T) {
+	b := nouveauBanc(t)
+	b.aptCourant()
+	pub, priv, _ := signature.Generer()
+	b.ecrireConfiance(pub)
+	c := contenuPaquet("0.5.1")
+	m := majSignee(priv, 9, "0.5.1", c)
+	if err := os.WriteFile(b.paquetDepose("0.5.1"), c, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ecrireJSON(t, filepath.Join(b.dossier, Dossier, FichierDemande), demande{MajAgent: m})
+	b.refuse("0.5.1")
+
+	if _, err := Accepter(b.dossier, scripts.Empreinte(base64.StdEncoding.EncodeToString(pub)), "tech"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FAUX_DPKG_SAIN_VERSION", "0.5.1")
+	ecrireJSON(t, filepath.Join(b.dossier, Dossier, FichierDemande), demande{MajAgent: m})
+	if err := Appliquer(b.dossier); err != nil {
+		t.Fatal(err)
+	}
 }

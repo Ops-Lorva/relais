@@ -214,8 +214,9 @@ func recevoirPaquet(dossier string, m agentproto.MajAgent, r io.Reader, lien boo
 }
 
 // verifierCopie copie le paquet de m de r vers w (taille annoncée au
-// plus) et vérifie taille, empreinte et signature ; rend l'empreinte.
-func verifierCopie(dossier string, m agentproto.MajAgent, r io.Reader, w *os.File) ([]byte, error) {
+// plus) et vérifie taille, empreinte et signature avec le confiance.json
+// du dossier cles (état de l'agent, ou copie root) ; rend l'empreinte.
+func verifierCopie(cles string, m agentproto.MajAgent, r io.Reader, w *os.File) ([]byte, error) {
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(w, h), io.LimitReader(r, m.Taille+1))
 	if err != nil {
@@ -225,7 +226,7 @@ func verifierCopie(dossier string, m agentproto.MajAgent, r io.Reader, w *os.Fil
 		return nil, fmt.Errorf("%w : %d octets, %d annoncés", ErrEmpreinte, n, m.Taille)
 	}
 	somme := h.Sum(nil)
-	if err := verifier(dossier, m, somme); err != nil {
+	if err := verifier(cles, m, somme); err != nil {
 		return nil, err
 	}
 	if err := w.Sync(); err != nil {
@@ -235,12 +236,12 @@ func verifierCopie(dossier string, m agentproto.MajAgent, r io.Reader, w *os.Fil
 }
 
 // verifier contrôle l'empreinte somme du paquet de m et sa signature avec
-// les clés de confiance.json, relues.
-func verifier(dossier string, m agentproto.MajAgent, somme []byte) error {
+// les clés du confiance.json du dossier cles, relues.
+func verifier(cles string, m agentproto.MajAgent, somme []byte) error {
 	if hex.EncodeToString(somme) != m.SHA256 {
 		return ErrEmpreinte
 	}
-	if err := scripts.VerifierSignature(dossier, m.CleID, signature.ChargeAgent(m.Version, m.Arch, somme), m.Signature); err != nil {
+	if err := scripts.VerifierSignature(cles, m.CleID, signature.ChargeAgent(m.Version, m.Arch, somme), m.Signature); err != nil {
 		return fmt.Errorf("paquet %s : %w", m.Version, err)
 	}
 	return nil

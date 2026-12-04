@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
@@ -70,6 +71,11 @@ func nouveauBanc(t *testing.T) *banc {
 	}
 	b.priv, b.cleID = priv, signature.ID(pub)
 	b.ecrireConfiance(pub)
+	// Copie root des clés : déjà prise (premier passage fait).
+	remplacer(t, &racineConfiance, filepath.Join(r, "racine"))
+	if err := scripts.SynchroniserRacine(b.dossier, racineConfiance); err != nil {
+		t.Fatal(err)
+	}
 	dpkg := filepath.Join(r, "dpkg")
 	if err := os.WriteFile(dpkg, []byte(fauxDpkg), 0o755); err != nil {
 		t.Fatal(err)

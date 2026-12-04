@@ -1,7 +1,8 @@
 // Package maj met à jour l'agent du boîtier depuis le hub : téléchargement
 // et vérification du paquet (maj.agent), dépôt d'une demande que
 // relais-maj.path fait appliquer en root par « relais-agent maj
-// appliquer » (revérification avec confiance.json, paquet courant gardé,
+// appliquer » (revérification avec la copie root des clés de confiance,
+// RacineConfiance, paquet courant gardé,
 // dpkg -i, attente de /run/relais/sain, retour à la version précédente).
 //
 // Le résultat de chaque étape est écrit dans maj/etat.json, que l'agent
@@ -26,6 +27,9 @@ const (
 	// FichierDemande, dans Dossier : son changement déclenche
 	// relais-maj.path.
 	FichierDemande = "demande"
+	// RacineConfiance : copie root des clés de confiance (0755 root, créé
+	// par le postinst).
+	RacineConfiance = "/var/lib/relais-maj"
 	// CheminSain est écrit par l'agent (version, heure) une fois prêt.
 	CheminSain = "/run/relais/sain"
 )
@@ -57,6 +61,10 @@ var (
 	// versionCourante est la version qui tourne (et, pour l'aide root,
 	// celle du paquet installé).
 	versionCourante = agent.Version
+	// racineConfiance : dossier à root de la copie des clés de confiance
+	// avec laquelle l'aide root vérifie un paquet (scripts.SynchroniserRacine),
+	// jamais confiance.json, qui appartient au compte relais.
+	racineConfiance = RacineConfiance
 	// Prêt de l'agent, pour cheminSain : socket locale et page web (port
 	// 80 de internal/agent/web).
 	cheminSocket = local.CheminSocket

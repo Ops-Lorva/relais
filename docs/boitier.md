@@ -232,6 +232,18 @@ Il reste sur ce boîtier, n'est jamais proposé en mode client et porte le badge
 
 **Mise à jour de l'agent depuis le hub.** À venir (jalon 5, en cours) : le hub proposera une version signée, le boîtier la vérifiera, l'installera et reviendra seul à la version précédente si la nouvelle ne démarre pas. Jusque-là, la mise à jour se fait comme dans [`agent-installation.md`](agent-installation.md).
 
+**Clés de la mise à jour, gardées par root.** Le paquet de l'agent est installé en root, par `relais-agent maj appliquer`. Cette aide ne vérifie la signature qu'avec **sa propre copie** des clés de confiance, `/var/lib/relais-maj/confiance.json` (dossier `0755 root:root`, fichier `0644`), jamais avec `confiance.json` de l'agent, qui appartient au compte `relais`. Un compte `relais` compromis ne peut donc pas y glisser sa clé pour faire installer un paquet en root. Root reprend une clé de l'agent dans trois cas seulement :
+
+- à son premier passage, si sa copie est vide : les clés de l'agent à ce moment, telles quelles ;
+- une rotation signée par une clé qu'il a déjà ;
+- une clé acceptée par un technicien **en root**, depuis le compte `tech` :
+
+```sh
+sudo relais-agent maj accepter SHA256:…
+```
+
+Accepter une clé sur la page web ou dans le menu suffit pour les scripts, pas pour les mises à jour de l'agent : ces écrans tournent sous `relais`. Voir [`signature.md`](signature.md), « Mise à jour de l'agent ».
+
 ## Fichiers
 
 | Dossier | Contenu |

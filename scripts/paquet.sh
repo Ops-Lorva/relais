@@ -79,6 +79,10 @@ for f in "$DEPLOY"/aide/*; do
 	[ -f "$f" ] || continue
 	copier "$f" "/usr/lib/relais/aide/$(basename "$f")" 0644
 done
+# Copie root des clés de confiance de la mise à jour de l'agent
+# (« relais-agent maj appliquer ») : dossier root 0755, que le compte
+# relais ne peut pas écrire.
+install -d -m 0755 "$R/var/lib/relais-maj"
 DOC=$R/usr/share/doc/relais-agent
 mkdir -p "$DOC"
 {

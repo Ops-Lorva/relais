@@ -1,7 +1,8 @@
 [Unit]
 Description=Mise à jour de l'agent Relais (aide root)
 # Lancée par relais-maj.path quand l'agent dépose une demande. Elle
-# revérifie le paquet avec les clés de confiance du boîtier, garde le
+# revérifie le paquet avec sa copie root des clés de confiance
+# (/var/lib/relais-maj, jamais confiance.json du compte relais), garde le
 # paquet courant, installe le nouveau, attend /run/relais/sain et revient
 # au précédent sinon. Pas de bac à sable : dpkg -i.
 ConditionPathExists=/var/lib/relais/maj/demande

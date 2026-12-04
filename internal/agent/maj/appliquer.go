@@ -19,13 +19,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
 // Appliquer est « relais-agent maj appliquer », en root
 // (relais-maj.service) : la demande déposée par l'agent est prise (renommée,
-// jamais rejouée), le paquet revérifié avec confiance.json, le paquet
+// jamais rejouée), le paquet revérifié avec la copie root des clés de
+// confiance (racineConfiance, jamais confiance.json de relais), le paquet
 // courant gardé dans maj/paquets/, le nouveau installé par dpkg -i ; sans
 // fichier sain de la nouvelle version dans delaiSain, le précédent est
 // réinstallé. Le résultat va dans maj/etat.json ; erreur si la nouvelle
@@ -95,7 +97,10 @@ func appliquer(dossier string, d demande) etatMaj {
 	}
 	defer os.RemoveAll(attente)
 
-	nouveau, err := verifierNouveau(dossier, attente, d.MajAgent)
+	if err := scripts.SynchroniserRacine(dossier, racineConfiance); err != nil {
+		return erreur(fmt.Errorf("clés de confiance de root : %w", err))
+	}
+	nouveau, err := verifierNouveau(dossier, racineConfiance, attente, d.MajAgent)
 	if err != nil {
 		return erreur(err)
 	}
@@ -157,9 +162,9 @@ func ouvrirPaquets(d string) (*os.Root, error) {
 }
 
 // verifierNouveau copie le paquet déposé par l'agent dans attente, sans
-// suivre de lien, et le revérifie : taille, empreinte, signature avec
-// confiance.json. Rend le chemin de la copie.
-func verifierNouveau(dossier, attente string, m agentproto.MajAgent) (string, error) {
+// suivre de lien, et le revérifie : taille, empreinte, signature avec la
+// copie root des clés (racine). Rend le chemin de la copie.
+func verifierNouveau(dossier, racine, attente string, m agentproto.MajAgent) (string, error) {
 	src, err := agentclient.OuvrirFichier(filepath.Join(dossier, Dossier, nomPaquet(m.Version, m.Arch)), os.O_RDONLY, 0)
 	if err != nil {
 		return "", err
@@ -171,7 +176,7 @@ func verifierNouveau(dossier, attente string, m agentproto.MajAgent) (string, er
 		return "", err
 	}
 	defer f.Close()
-	if _, err := verifierCopie(dossier, m, src, f); err != nil {
+	if _, err := verifierCopie(racine, m, src, f); err != nil {
 		return "", err
 	}
 	return chemin, f.Close()
@@ -386,4 +391,12 @@ func ecrireLisible(chemin string, b []byte) error {
 	}
 	ok = true
 	return nil
+}
+
+// Accepter est « sudo relais-agent maj accepter <empreinte> » : root ajoute
+// à sa copie des clés de confiance la clé de confiance.json (de confiance
+// ou en attente) d'empreinte SHA256 donnée, comparée avec celle du hub ;
+// par est le compte qui l'a lancée. Rend l'id de la clé.
+func Accepter(dossier, empreinte, par string) (string, error) {
+	return scripts.AccepterRacine(dossier, racineConfiance, empreinte, par)
 }
