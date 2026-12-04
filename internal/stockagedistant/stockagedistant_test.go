@@ -2,17 +2,21 @@ package stockagedistant_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/lignes"
@@ -153,6 +157,25 @@ func (b *banc) poster(chemin string, v url.Values, u *app.Utilisateur) *httptest
 	r := httptest.NewRequest("POST", chemin, strings.NewReader(v.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	return b.servir(r, u)
+}
+
+// posterSession poste par une vraie session (auth.Middleware) de
+// l'utilisateur id, ouverte avec le facteur donné : « passkey » vaut
+// élévation, « totp » sans jeton d'élévation non.
+func (b *banc) posterSession(chemin string, v url.Values, id int64, facteur string) *httptest.ResponseRecorder {
+	b.t.Helper()
+	jeton := fmt.Sprintf("session-%d-%s-%d", id, facteur, time.Now().UnixNano())
+	if _, err := b.d.DB.Exec(`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat, facteur) VALUES (?, ?, ?, ?, 'ok', ?)`,
+		store.HashJeton(jeton), id, time.Now().Unix(), time.Now().Add(time.Hour).Unix(), facteur); err != nil {
+		b.t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", chemin, strings.NewReader(v.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Accept", "text/html")
+	r.AddCookie(&http.Cookie{Name: "relais_session", Value: jeton})
+	w := httptest.NewRecorder()
+	auth.Middleware(b.d, b.mux).ServeHTTP(w, apptest.EnLangue(r, "fr"))
+	return w
 }
 
 func chemins(l []stockagedistant.Fichier) []string {
@@ -324,8 +347,8 @@ func TestSuppressionSansAccord(t *testing.T) {
 			}
 		})
 	}
-	// Par la page : sans la case, refus, rien ne part.
-	w := b.poster("/equipment/7/storage/delete", url.Values{"fichier": {inactif}}, lea)
+	// Par la page, session élevée : sans la case, refus, rien ne part.
+	w := b.posterSession("/equipment/7/storage/delete", url.Values{"fichier": {inactif}}, lea.ID, "passkey")
 	if w.Code != http.StatusConflict {
 		t.Fatalf("page sans accord : %d", w.Code)
 	}
@@ -333,8 +356,8 @@ func TestSuppressionSansAccord(t *testing.T) {
 		t.Fatalf("lancements %+v", l)
 	}
 
-	// Avec l'accord : le script du rôle part, sur la console.
-	w = b.poster("/equipment/7/storage/delete", url.Values{"fichier": {inactif, "flash:c2960x-universalk9-mz.150-2.SE11.bin"}, "accord": {"1"}}, lea)
+	// Avec l'accord : le script du rôle part, sur la console, au nom de Léa.
+	w = b.posterSession("/equipment/7/storage/delete", url.Values{"fichier": {inactif, "flash:c2960x-universalk9-mz.150-2.SE11.bin"}, "accord": {"1"}}, lea.ID, "passkey")
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("page avec accord : %d %s", w.Code, w.Body.String())
 	}
@@ -343,18 +366,104 @@ func TestSuppressionSansAccord(t *testing.T) {
 		t.Fatalf("lancements %+v", l)
 	}
 	x := l[0]
-	if x.Script.Slug != "inventaire-stockage" || x.Connexion != "console:console1" ||
+	if x.Script.Slug != "inventaire-stockage" || x.Connexion != "console:console1" || x.UtilisateurID != lea.ID ||
 		x.Params["supprimer"] != inactif+" flash:c2960x-universalk9-mz.150-2.SE11.bin" {
 		t.Fatalf("lancement %+v", x)
 	}
 	if loc := w.Header().Get("Location"); loc != "/executions/"+x.ID {
 		t.Fatalf("redirection %q", loc)
 	}
+	b.attribuee(x.ID, lea)
 	var detail string
-	if err := b.d.DB.QueryRow(`SELECT detail FROM journal WHERE action = 'storage.audit.delete'`).Scan(&detail); err != nil ||
-		!strings.Contains(detail, inactif) || !strings.Contains(detail, x.ID) {
-		t.Fatalf("journal %q %v", detail, err)
+	var acteur sql.NullInt64
+	if err := b.d.DB.QueryRow(`SELECT detail, acteur_id FROM journal WHERE action = 'storage.audit.delete'`).Scan(&detail, &acteur); err != nil ||
+		!strings.Contains(detail, inactif) || !strings.Contains(detail, x.ID) || acteur.Int64 != lea.ID {
+		t.Fatalf("journal %q %v %v", detail, acteur, err)
 	}
+}
+
+// attribuee vérifie qu'une exécution est attribuée à u, sans déclencheur
+// système, et journalisée à son nom.
+func (b *banc) attribuee(id string, u *app.Utilisateur) {
+	b.t.Helper()
+	var lancePar sql.NullInt64
+	var declencheur sql.NullString
+	if err := b.d.DB.QueryRow(`SELECT lance_par, declencheur FROM executions WHERE id = ?`, id).Scan(&lancePar, &declencheur); err != nil {
+		b.t.Fatal(err)
+	}
+	if lancePar.Int64 != u.ID || declencheur.Valid {
+		b.t.Fatalf("exécution %s : lancée par %v, déclencheur %v", id, lancePar, declencheur)
+	}
+	var n int
+	b.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'executions.audit.started' AND acteur_id = ? AND detail LIKE ?`, u.ID, id+"%").Scan(&n)
+	if n != 1 {
+		b.t.Fatalf("journal du lancement %s : %d ligne(s) au nom de %s", id, n, u.Nom)
+	}
+}
+
+// TestDroitsSuppression : supprimer sur l'équipement exige un technicien
+// du site (ou un admin) et une session élevée ; un client, un compte en
+// lecture seule ou un technicien sans élévation n'obtiennent rien.
+func TestDroitsSuppression(t *testing.T) {
+	b := nouveauBanc(t)
+	ctx := context.Background()
+	b.flash("exec-1")
+	inactif := "flash:c2960x-universalk9-mz.152-4.E8.bin"
+	client := &app.Utilisateur{ID: 9, Nom: "Client", Role: "client", TousSites: true}
+	lecteur := &app.Utilisateur{ID: 10, Nom: "Lecteur", Role: "lecture", Sites: []int64{1}}
+	for _, u := range []*app.Utilisateur{client, lecteur} {
+		if _, err := stockagedistant.Supprimer(ctx, b.d, u, swAccueil, []string{inactif}, true); !errors.Is(err, stockagedistant.ErrInterdit) {
+			t.Fatalf("%s : %v", u.Nom, err)
+		}
+		if w := b.poster("/equipment/7/storage/delete", url.Values{"fichier": {inactif}, "accord": {"1"}}, u); w.Code != http.StatusForbidden {
+			t.Fatalf("%s par la page : %d", u.Nom, w.Code)
+		}
+	}
+	// Technicienne du site, session sans élévation : refus.
+	if w := b.posterSession("/equipment/7/storage/delete", url.Values{"fichier": {inactif}, "accord": {"1"}}, lea.ID, "totp"); w.Code != http.StatusForbidden {
+		t.Fatalf("sans élévation : %d", w.Code)
+	}
+	if l := b.lancements(); len(l) != 0 || b.executions() != 0 {
+		t.Fatalf("lancements %+v", l)
+	}
+	// Élevée : acceptée, à son nom.
+	w := b.posterSession("/equipment/7/storage/delete", url.Values{"fichier": {inactif}, "accord": {"1"}}, lea.ID, "passkey")
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("technicienne élevée : %d %s", w.Code, w.Body.String())
+	}
+	l := b.lancements()
+	if len(l) != 1 || l[0].UtilisateurID != lea.ID {
+		t.Fatalf("lancements %+v", l)
+	}
+	b.attribuee(l[0].ID, lea)
+}
+
+// TestRelireALaDemande : « Relire » sur la page exige un technicien du
+// site (ou un admin) ; la relecture lui est attribuée.
+func TestRelireALaDemande(t *testing.T) {
+	b := nouveauBanc(t)
+	client := &app.Utilisateur{ID: 9, Nom: "Client", Role: "client", TousSites: true}
+	lecteur := &app.Utilisateur{ID: 10, Nom: "Lecteur", Role: "lecture", Sites: []int64{1}}
+	for _, u := range []*app.Utilisateur{client, lecteur} {
+		if w := b.poster("/equipment/7/storage/read", nil, u); w.Code != http.StatusForbidden {
+			t.Fatalf("%s : %d", u.Nom, w.Code)
+		}
+		if _, err := stockagedistant.RelirePour(context.Background(), b.d, u, swAccueil); !errors.Is(err, stockagedistant.ErrInterdit) {
+			t.Fatalf("%s : %v", u.Nom, err)
+		}
+	}
+	if len(b.lancements()) != 0 {
+		t.Fatal("lancé")
+	}
+	w := b.poster("/equipment/7/storage/read", nil, lea)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("Léa : %d", w.Code)
+	}
+	l := b.lancements()
+	if len(l) != 1 || l[0].UtilisateurID != lea.ID || len(l[0].Params) != 0 {
+		t.Fatalf("lancements %+v", l)
+	}
+	b.attribuee(l[0].ID, lea)
 }
 
 // TestRelire : la relecture lance le script publié du rôle pour la
@@ -439,7 +548,7 @@ func TestAutreSite(t *testing.T) {
 	if w := b.servir(httptest.NewRequest("GET", "/equipment/7/storage", nil), marc); w.Code != http.StatusNotFound {
 		t.Fatalf("page : %d", w.Code)
 	}
-	w := b.poster("/equipment/7/storage/delete", url.Values{"fichier": {"flash:c2960x-universalk9-mz.152-4.E8.bin"}, "accord": {"1"}}, marc)
+	w := b.posterSession("/equipment/7/storage/delete", url.Values{"fichier": {"flash:c2960x-universalk9-mz.152-4.E8.bin"}, "accord": {"1"}}, marc.ID, "passkey")
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("suppression : %d", w.Code)
 	}

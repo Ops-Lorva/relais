@@ -1,7 +1,7 @@
 {{define "contenu"}}{{$v := .Donnees}}{{$l := $v.Lecture}}
 <div style="font-size:14px;color:var(--muted)"><a href="/equipment/{{$v.ID}}" style="color:inherit">{{$v.Nom}}</a></div>
 <div class="hrow"><h3>{{t "storage.title"}}</h3>{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
-  <form class="right" method="post" action="/equipment/{{$v.ID}}/storage/read"><button class="btn" type="submit">{{t "storage.read"}}</button></form></div>
+  {{- if $v.PeutAgir}}<form class="right" method="post" action="/equipment/{{$v.ID}}/storage/read"><button class="btn" type="submit">{{t "storage.read"}}</button></form>{{end}}</div>
 {{- if $l.LuLe}}
 <div class="meta"><span>{{t "storage.read_at"}} <b>{{date $l.LuLe}}</b></span></div>
 {{- end}}
@@ -23,15 +23,15 @@
 {{- end}}
   </ul>
 </div>
-<form class="card" method="post" action="/equipment/{{$v.ID}}/storage/delete"><h4>{{t "storage.inactive"}}</h4>
+<form class="card" method="post" action="/equipment/{{$v.ID}}/storage/delete" data-elevation><h4>{{t "storage.inactive"}}</h4>
   <ul class="list">
 {{- range $v.Inactifs}}
-    <li>{{if .Supprimable}}<label><input type="checkbox" name="fichier" value="{{.Chemin}}"> {{.Chemin}}</label>{{else}}{{.Chemin}}{{end}}<span class="r">{{if ge .Taille 0}}{{taille .Taille}}{{end}}</span></li>
+    <li>{{if and $v.PeutAgir .Supprimable}}<label><input type="checkbox" name="fichier" value="{{.Chemin}}"> {{.Chemin}}</label>{{else}}{{.Chemin}}{{end}}<span class="r">{{if ge .Taille 0}}{{taille .Taille}}{{end}}</span></li>
 {{- else}}
     <li style="color:var(--muted)">{{t "storage.empty"}}</li>
 {{- end}}
   </ul>
-{{- if $v.Inactifs}}
+{{- if and $v.PeutAgir $v.Inactifs}}
   <div class="row" style="margin-top:10px"><label><input type="checkbox" name="accord" value="1"> {{t "storage.consent"}}</label>
     <button class="btn warnb" type="submit">{{t "storage.delete"}}</button></div>
 {{- end}}

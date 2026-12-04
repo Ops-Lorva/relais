@@ -20,6 +20,7 @@ type vueStockage struct {
 	EnService []Fichier
 	Inactifs  []ligneInactif
 	Autres    []Fichier
+	PeutAgir  bool // relire et supprimer : admin ou technicien du site
 }
 
 // ligneInactif : un fichier inactif, et s'il peut être coché.
@@ -47,12 +48,13 @@ func page(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 
 func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, code int, message string) {
 	ctx := r.Context()
-	e, err := visible(ctx, d, app.UtilisateurDe(ctx), id)
+	u := app.UtilisateurDe(ctx)
+	e, err := visible(ctx, d, u, id)
 	if err != nil {
 		erreur(w, r, err)
 		return
 	}
-	v := vueStockage{ID: e.ID, Nom: e.Nom}
+	v := vueStockage{ID: e.ID, Nom: e.Nom, PeutAgir: peutAgir(u, e.siteID)}
 	if v.Lecture, err = Lire(ctx, d, id); err != nil {
 		erreur(w, r, err)
 		return
@@ -76,11 +78,7 @@ func relire(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	ctx := r.Context()
-	if _, err := visible(ctx, d, app.UtilisateurDe(ctx), id); err != nil {
-		erreur(w, r, err)
-		return
-	}
-	exec, err := Relire(ctx, d, id)
+	exec, err := RelirePour(ctx, d, app.UtilisateurDe(ctx), id)
 	if err != nil {
 		echec(w, r, d, id, err)
 		return
@@ -136,6 +134,10 @@ func echec(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, err er
 func erreur(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, ErrIntrouvable) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "storage.error.not_found"))
+		return
+	}
+	if errors.Is(err, ErrInterdit) {
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(r.Context(), "auth.error.forbidden"))
 		return
 	}
 	log.Printf("stockagedistant: %v", err)

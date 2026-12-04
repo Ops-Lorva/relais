@@ -106,6 +106,16 @@ func hubDe(d *app.Deps) *hub {
 // l'exécution, suivie comme les autres (historique, événement
 // execution.echec sans acteur).
 func LancerSysteme(ctx context.Context, d *app.Deps, boitierID, scriptID int64, params map[string]string, identifiantID int64, connexion, origine string) (string, error) {
+	if origine != DeclencheurClient && origine != DeclencheurSysteme {
+		return "", fmt.Errorf("%w : déclencheur %q", ErrDemande, origine)
+	}
+	return lancerHub(ctx, d, nil, boitierID, scriptID, params, identifiantID, connexion, origine)
+}
+
+// lancerHub lance un script sans formulaire : sans utilisateur
+// (LancerSysteme, origine = déclencheur) ou à la demande de u
+// (LancerPour, origine vide, exécution attribuée à u).
+func lancerHub(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, scriptID int64, params map[string]string, identifiantID int64, connexion, origine string) (string, error) {
 	h := hubDe(d)
 	if h == nil {
 		return "", errNonMonte
@@ -124,8 +134,8 @@ func LancerSysteme(ctx context.Context, d *app.Deps, boitierID, scriptID int64, 
 	if site.Valid {
 		b.siteID = &site.Int64
 	}
-	if origine != DeclencheurClient && origine != DeclencheurSysteme {
-		return "", fmt.Errorf("%w : déclencheur %q", ErrDemande, origine)
+	if u != nil && !peutLancerPour(u, b.siteID) {
+		return "", ErrRefuse
 	}
 	if agentproto.AgentSansScripts(version) {
 		return "", ErrAgentAncien
@@ -152,7 +162,7 @@ func LancerSysteme(ctx context.Context, d *app.Deps, boitierID, scriptID int64, 
 	if origine == DeclencheurClient && sp.Public != "client" {
 		return "", ErrPublic
 	}
-	if origine == DeclencheurSysteme && len(s.m.Roles) == 0 {
+	if (origine == DeclencheurSysteme || u != nil) && len(s.m.Roles) == 0 {
 		return "", fmt.Errorf("%w : script sans rôle", ErrDemande)
 	}
 	if connexion != "" && !motifConnexion.MatchString(connexion) {
@@ -162,6 +172,12 @@ func LancerSysteme(ctx context.Context, d *app.Deps, boitierID, scriptID int64, 
 		Connexion: connexion, Origine: agentproto.OrigineHub}
 	if origine == DeclencheurClient {
 		l.Origine = agentproto.OrigineClient
+	}
+	var lancePar any
+	acteurID, acteur, detail := (*int64)(nil), "système", " ("+origine+")"
+	if u != nil {
+		l.UtilisateurID, lancePar = u.ID, u.ID
+		acteurID, acteur, detail = &u.ID, u.Nom, ""
 	}
 	gardes := map[string]string{}
 	champIdentifiant := ""
@@ -219,17 +235,17 @@ func LancerSysteme(ctx context.Context, d *app.Deps, boitierID, scriptID int64, 
 	if identifiantID != 0 {
 		identifiant = identifiantID
 	}
-	if _, err := d.DB.ExecContext(ctx, `INSERT INTO executions (id, boitier_id, site_id, script_id, slug, version, local, origine, declencheur,
-		params, identifiant_id, connexion, etat, etapes, debut) VALUES (?, ?, ?, ?, ?, ?, 0, 'hub', ?, ?, ?, ?, ?, '[]', ?)`,
-		l.ID, b.ID, b.siteID, s.ID, sp.Slug, sp.Version, origine, string(brut), identifiant, nulSiVide(connexion),
+	if _, err := d.DB.ExecContext(ctx, `INSERT INTO executions (id, boitier_id, site_id, script_id, slug, version, local, lance_par, origine, declencheur,
+		params, identifiant_id, connexion, etat, etapes, debut) VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'hub', ?, ?, ?, ?, ?, '[]', ?)`,
+		l.ID, b.ID, b.siteID, s.ID, sp.Slug, sp.Version, lancePar, nulSiVide(origine), string(brut), identifiant, nulSiVide(connexion),
 		EtatEnCours, time.Now().Unix()); err != nil {
 		clear(l.Secrets)
 		return "", err
 	}
-	if err := journal.Ecrire(ctx, d.DB, nil, "système", &b.ID, "executions.audit.started", l.ID+" "+sp.Slug+" "+sp.Version+" ("+origine+")"); err != nil {
+	if err := journal.Ecrire(ctx, d.DB, acteurID, acteur, &b.ID, "executions.audit.started", l.ID+" "+sp.Slug+" "+sp.Version+detail); err != nil {
 		log.Printf("executions: journal : %v", err)
 	}
-	e := &execution{id: l.ID, boitierID: b.ID, script: sp.Slug + " " + sp.Version, envoi: &l, etat: EtatEnCours,
+	e := &execution{id: l.ID, boitierID: b.ID, script: sp.Slug + " " + sp.Version, lanceur: u, envoi: &l, etat: EtatEnCours,
 		attente: map[int64]bool{}, etapes: map[int]agentproto.ExecutionEtat{}, signal: make(chan struct{})}
 	h.inscrire(e)
 	h.demarrer(e, dureeMax(s.m))

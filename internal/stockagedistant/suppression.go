@@ -60,10 +60,11 @@ func lireEquipement(ctx context.Context, d *app.Deps, id int64) (equipement, err
 }
 
 // lancer lance sur l'équipement le script publié du rôle
-// inventaire-stockage pour sa famille (décision 4), sans utilisateur.
-// Jamais pour un candidat, ni pendant une opération préparée en cours sur
-// le boîtier (décision 5).
-func lancer(ctx context.Context, d *app.Deps, e equipement, params map[string]string) (string, error) {
+// inventaire-stockage pour sa famille (décision 4) : sans utilisateur (u
+// nil, relecture automatique) ou à la demande de u, à qui l'exécution est
+// attribuée. Jamais pour un candidat, ni pendant une opération préparée en
+// cours sur le boîtier (décision 5).
+func lancer(ctx context.Context, d *app.Deps, u *app.Utilisateur, e equipement, params map[string]string) (string, error) {
 	if e.candidat || e.famille == "" || e.boitierID == 0 || e.connexion == "" {
 		return "", ErrIndisponible
 	}
@@ -79,29 +80,54 @@ func lancer(ctx context.Context, d *app.Deps, e equipement, params map[string]st
 	if err != nil {
 		return "", err
 	}
-	return executions.LancerSysteme(ctx, d, e.boitierID, script, params, 0, e.connexion, executions.DeclencheurSysteme)
+	if u == nil {
+		return executions.LancerSysteme(ctx, d, e.boitierID, script, params, 0, e.connexion, executions.DeclencheurSysteme)
+	}
+	id, err := executions.LancerPour(ctx, d, u, e.boitierID, script, params, e.connexion)
+	if errors.Is(err, executions.ErrRefuse) {
+		return "", ErrInterdit
+	}
+	return id, err
 }
 
-// Relire relit le stockage de l'équipement (après une opération, toutes
-// les 15 min console libre : appelé par le planificateur d'equipements).
-// Rend l'id de l'exécution.
+// Relire relit le stockage de l'équipement sans utilisateur (après une
+// opération, toutes les 15 min console libre : appelé par le planificateur
+// d'equipements). Rend l'id de l'exécution.
 func Relire(ctx context.Context, d *app.Deps, equipementID int64) (string, error) {
 	e, err := lireEquipement(ctx, d, equipementID)
 	if err != nil {
 		return "", err
 	}
-	return lancer(ctx, d, e, nil)
+	return lancer(ctx, d, nil, e, nil)
+}
+
+// RelirePour relit le stockage à la demande de u (« Relire » de la page) :
+// admin ou technicien du site seulement (ErrInterdit) ; l'exécution lui
+// est attribuée.
+func RelirePour(ctx context.Context, d *app.Deps, u *app.Utilisateur, equipementID int64) (string, error) {
+	e, err := visible(ctx, d, u, equipementID)
+	if err != nil {
+		return "", err
+	}
+	if !peutAgir(u, e.siteID) {
+		return "", ErrInterdit
+	}
+	return lancer(ctx, d, u, e, nil)
 }
 
 // Supprimer supprime de l'équipement les fichiers choisis (chemins
 // Fichier.Chemin) : exige l'accord explicite, et que chacun soit inactif
 // dans la dernière lecture ; lance alors le script inventaire-stockage
-// avec le paramètre supprimer, qui relit le stockage après. u doit voir
-// l'équipement. Rend l'id de l'exécution.
+// avec le paramètre supprimer, qui relit le stockage après, au nom de u.
+// u doit être admin ou technicien du site de l'équipement (ErrInterdit) ;
+// l'élévation est exigée par la route. Rend l'id de l'exécution.
 func Supprimer(ctx context.Context, d *app.Deps, u *app.Utilisateur, equipementID int64, fichiers []string, accord bool) (string, error) {
 	e, err := visible(ctx, d, u, equipementID)
 	if err != nil {
 		return "", err
+	}
+	if !peutAgir(u, e.siteID) {
+		return "", ErrInterdit
 	}
 	if !accord {
 		return "", ErrSansAccord
@@ -129,7 +155,7 @@ func Supprimer(ctx context.Context, d *app.Deps, u *app.Utilisateur, equipementI
 		}
 	}
 	liste := strings.Join(choisis, " ")
-	id, err := lancer(ctx, d, e, map[string]string{paramSupprimer: liste})
+	id, err := lancer(ctx, d, u, e, map[string]string{paramSupprimer: liste})
 	if err != nil {
 		return "", err
 	}

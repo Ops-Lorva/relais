@@ -13,6 +13,7 @@ import (
 	"embed"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -54,7 +55,28 @@ var (
 	ErrIndisponible = errors.New("stockagedistant: équipement non joignable")
 	// ErrOccupe : une opération préparée tourne sur le boîtier.
 	ErrOccupe = errors.New("stockagedistant: opération en cours sur le boîtier")
+	// ErrInterdit : l'utilisateur voit l'équipement mais n'est ni admin ni
+	// technicien de son site (client, lecture seule…).
+	ErrInterdit = errors.New("stockagedistant: action réservée aux techniciens du site")
 )
+
+// peutAgir dit si u peut relire ou supprimer sur un équipement du site
+// siteID : admin, ou technicien de tous les sites ou de ce site nommément
+// (équipement sans site : admin seulement). Tout autre rôle est refusé.
+func peutAgir(u *app.Utilisateur, siteID *int64) bool {
+	switch {
+	case u == nil:
+		return false
+	case u.EstAdmin():
+		return true
+	case u.Role != "technicien":
+		return false
+	case u.TousSites:
+		return true
+	default:
+		return siteID != nil && slices.Contains(u.Sites, *siteID)
+	}
+}
 
 // Fichier est un fichier lu sur l'équipement (@fichier).
 type Fichier struct {
@@ -80,7 +102,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	})
 	mux.HandleFunc("GET /equipment/{id}/storage", func(w http.ResponseWriter, r *http.Request) { page(w, r, d) })
 	mux.HandleFunc("POST /equipment/{id}/storage/read", func(w http.ResponseWriter, r *http.Request) { relire(w, r, d) })
-	mux.HandleFunc("POST /equipment/{id}/storage/delete", func(w http.ResponseWriter, r *http.Request) { supprimer(w, r, d) })
+	// Suppression : action destructrice, session élevée exigée.
+	mux.HandleFunc("POST /equipment/{id}/storage/delete", auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { supprimer(w, r, d) }))
 }
 
 // equipement est ce que le paquet lit d'un équipement.
