@@ -146,7 +146,7 @@ Pour un champ `source: script`, Relais appelle `run.sh --lister <id du champ>` d
 | `relais_console_login [ID]` | `console_login(id="acces")` | `console-login [ID]` | `Username:`, `Password:`, `>`, `enable` ; échec net « identifiant refusé par l'équipement » |
 | `relais_break` | `break_()` | `break` | break série (console seulement) |
 | `relais_ip_vers ADRESSE` | `ip_vers(adresse)` | `ip-vers ADRESSE` | écrit l'adresse du boîtier côté de l'équipement (pour TFTP ou HTTP) |
-| `relais_deposer FICHIER [NOM]` | `deposer(chemin, nom=None)` | `deposer FICHIER [NOM]` | envoie un fichier du dossier de l'exécution au hub (ci-dessous) |
+| `relais_deposer [--type T] FICHIER [NOM]` | `deposer(chemin, nom=None, type=None)` | `deposer [--type T] FICHIER [NOM]` | envoie un fichier du dossier de l'exécution au hub (ci-dessous) |
 | `relais_fin` | `fin()` | `fin` | ferme la session (sinon fermée à la fin de l'exécution) |
 
 Codes de retour de `relais-agent aide` : 0 succès ; 1 échec attendu (délai dépassé, identifiant refusé, connexion impossible), message sur la sortie d'erreur ; 2 usage ; 3 jeton refusé ou exécution finie.

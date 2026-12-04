@@ -16,8 +16,8 @@ func TestRoutesJalon6(t *testing.T) {
 		code          int
 	}{
 		{"/agent/v1/depots?origine=tftp", "", http.StatusUnauthorized},
-		{"/agent/v1/depots?origine=tftp", jeton, http.StatusNotImplemented}, // bouchon de configs
-		{"/agent/v1/depots", jeton, http.StatusBadRequest},                  // exécution absente
+		{"/agent/v1/depots?origine=tftp", jeton, http.StatusBadRequest}, // configs : nom absent
+		{"/agent/v1/depots", jeton, http.StatusBadRequest},              // exécution absente
 	} {
 		r, err := http.NewRequest(http.MethodPost, h.srv.URL+c.chemin, nil)
 		if err != nil {

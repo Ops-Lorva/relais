@@ -94,13 +94,17 @@ def ip_vers(adresse):
     return _aide("ip-vers", adresse).strip()
 
 
-def deposer(chemin, nom=None):
+def deposer(chemin, nom=None, type=None):
     """Envoie un fichier du dossier de l'exécution au hub (64 Mio au plus),
-    rangé selon RELAIS_DESTINATION."""
-    if nom is None:
-        _aide("deposer", chemin)
-    else:
-        _aide("deposer", chemin, nom)
+    rangé selon RELAIS_DESTINATION ; type (running, startup, autre) en
+    fait une configuration de l'équipement."""
+    args = ["deposer"]
+    if type is not None:
+        args += ["--type", type]
+    args.append(chemin)
+    if nom is not None:
+        args.append(nom)
+    _aide(*args)
 
 
 def fin():

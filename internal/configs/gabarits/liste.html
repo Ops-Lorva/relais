@@ -1,0 +1,28 @@
+{{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{if .Equipement}}{{t "configs.history.title" .Equipement.Nom}}{{else}}{{t "configs.title"}}{{end}}</h3></div>
+{{with .Equipement}}<div class="meta"><span>{{t "configs.col.serial"}} <b>{{.Serie}}</b></span></div>{{end}}
+{{- if .AClasser}}
+<div class="card"><h4>{{t "configs.unclassified"}}</h4><div class="tw"><table class="t">
+<thead><tr><th>{{t "configs.col.file"}}</th><th>{{t "configs.col.hostname"}}</th><th>{{t "configs.col.device"}}</th><th>{{t "configs.col.received"}}</th></tr></thead>
+<tbody>
+{{- range .AClasser}}
+<tr><td><a href="/configs/{{.ID}}">{{.Nom}}</a></td><td>{{or .NomHote "—"}}</td><td>{{.Boitier}}{{with .Site}} · {{.}}{{end}}</td><td>{{date .RecueLe}}</td></tr>
+{{- end}}
+</tbody></table></div></div>
+{{- end}}
+{{- if and .Equipement (gt (len .Versions) 1)}}
+<form class="row" method="get" action="/configs/compare">
+<label>{{t "configs.compare.from"}}<select name="a">{{range $i, $v := .Versions}}<option value="{{$v.ID}}"{{if eq $i 1}} selected{{end}}>{{date $v.RecueLe}} · {{t (print "configs.type." $v.Type)}}</option>{{end}}</select></label>
+<label>{{t "configs.compare.to"}}<select name="b">{{range $i, $v := .Versions}}<option value="{{$v.ID}}"{{if eq $i 0}} selected{{end}}>{{date $v.RecueLe}} · {{t (print "configs.type." $v.Type)}}</option>{{end}}</select></label>
+<button class="btn" type="submit">{{t "configs.compare"}}</button>
+</form>
+{{- end}}
+<div class="tw"><table class="t">
+<thead><tr>{{if not .Equipement}}<th>{{t "configs.col.equipment"}}</th>{{end}}<th>{{t "configs.col.type"}}</th><th>{{t "configs.col.received"}}</th><th>{{t "configs.col.seen"}}</th><th>{{t "configs.col.site"}}</th><th>{{t "configs.col.size"}}</th></tr></thead>
+<tbody>
+{{- $eq := .Equipement}}{{range .Versions}}
+<tr>{{if not $eq}}<td><a href="/configs?equipment={{.EquipementID}}"><b>{{.Equipement}}</b></a></td>{{end}}<td><a href="/configs/{{.ID}}">{{t (print "configs.type." .Type)}}</a>{{if eq .Origine "tftp"}} <span class="badge">TFTP</span>{{end}}</td><td>{{date .RecueLe}}</td><td>{{depuis .RevueLe}}</td><td>{{or .Site "—"}}</td><td class="num">{{taille .Taille}}</td></tr>
+{{- else}}
+<tr><td colspan="6" style="color:var(--muted)">{{t "configs.none"}}</td></tr>
+{{- end}}
+</tbody></table></div>{{end}}{{end}}
+{{template "contenu" .}}

@@ -59,8 +59,9 @@ relais_ip_vers() {
 	relais-agent aide ip-vers "$@"
 }
 
-# relais_deposer FICHIER [NOM] : envoie un fichier du dossier de
-# l'exécution au hub (64 Mio au plus), rangé selon $RELAIS_DESTINATION.
+# relais_deposer [--type running|startup|autre] FICHIER [NOM] : envoie un
+# fichier du dossier de l'exécution au hub (64 Mio au plus), rangé selon
+# $RELAIS_DESTINATION ; --type en fait une configuration de l'équipement.
 relais_deposer() {
 	relais-agent aide deposer "$@"
 }

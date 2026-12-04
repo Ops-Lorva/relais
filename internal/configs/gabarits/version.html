@@ -1,0 +1,19 @@
+{{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{if .EquipementID}}<a href="/configs?equipment={{.EquipementID}}">{{.Equipement}}</a>{{else}}{{.Nom}}{{end}} · {{t (print "configs.type." .Type)}}</h3>
+<div class="right row">
+{{- if .Clair}}<span class="badge ko">{{t "configs.secrets.shown"}}</span><a class="btn" href="/configs/{{.ID}}">{{t "configs.secrets.hide"}}</a>
+{{- else if .Secrets}}<form method="get" action="/configs/{{.ID}}/secrets" data-elevation><button class="btn warnb" type="submit">{{t "configs.secrets.show"}}</button></form>{{end}}
+{{- if .Precedente}}<a class="btn" href="/configs/compare?a={{.Precedente}}&amp;b={{.ID}}">{{t "configs.compare.previous"}}</a>{{end}}
+<a class="btn" href="/configs/{{.ID}}/download">{{t "configs.download"}}</a>
+{{- if .Secrets}}<form method="get" action="/configs/{{.ID}}/download/clear" data-elevation><button class="btn warnb" type="submit">{{t "configs.download.clear"}}</button></form>{{end}}
+</div></div>
+<div class="meta">{{with .Serie}}<span>{{t "configs.col.serial"}} <b>{{.}}</b></span>{{end}}<span>{{t "configs.col.received"}} <b>{{date .RecueLe}}</b></span><span>{{t "configs.col.seen"}} <b>{{depuis .RevueLe}}</b></span><span>{{t "configs.col.device"}} <b>{{or .Boitier "—"}}</b>{{with .Site}} · {{.}}{{end}}</span><span>{{t (print "configs.origin." .Origine)}}</span></div>
+{{- if .AClasser}}
+<form class="row" method="post" action="/configs/{{.ID}}/classify">
+<span class="badge loc">{{t "configs.unclassified"}}</span>{{with .NomHote}}<span>{{t "configs.col.hostname"}} <b>{{.}}</b></span>{{end}}
+<label>{{t "configs.classify.to"}}<select name="equipement" required><option value="">—</option>{{range .Choix}}<option value="{{.ID}}">{{.Nom}} ({{.Serie}})</option>{{end}}</select></label>
+<button class="btn pri" type="submit">{{t "configs.classify"}}</button>
+</form>
+{{- end}}
+<pre class="term">{{range .Lignes}}{{.}}
+{{end}}</pre>{{end}}{{end}}
+{{template "contenu" .}}

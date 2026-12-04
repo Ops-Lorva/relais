@@ -30,6 +30,7 @@ const (
 	dossierRefuses     = ".refuses"
 	fichierDestination = ".destination"
 	prefixeRecu        = ".recu-"
+	prefixeType        = ".type-" // .type-<nom> : type d'un dépôt typé
 )
 
 // TailleMax d'un dépôt (agentproto.TailleMaxDepot) ; variable pour les
@@ -89,10 +90,15 @@ func (s *Service) Surveiller(ctx context.Context) {
 }
 
 // deposer reçoit le fichier nom de x (blocs sur r), le garde et le
-// dépose au hub. Hors ligne : gardé, note rendue.
-func (s *Service) deposer(x Execution, nom string, taille int64, r *bufio.Reader) (string, error) {
+// dépose au hub ; typ (facultatif) en fait une configuration
+// (agentproto.EnteteTypeDepot), gardé à côté du fichier. Hors ligne :
+// gardé, note rendue.
+func (s *Service) deposer(x Execution, nom, typ string, taille int64, r *bufio.Reader) (string, error) {
 	if err := ValiderNom(nom); err != nil {
 		return "", &echec{CodeUsage, fmt.Errorf("deposer : %w", err)}
+	}
+	if typ != "" && !agentproto.TypeDepotValide(typ) {
+		return "", &echec{CodeUsage, fmt.Errorf("deposer : type %q inconnu (running, startup, autre)", typ)}
 	}
 	if taille > TailleMax {
 		return "", fmt.Errorf("deposer : %s dépasse %d octets", nom, TailleMax)
@@ -123,6 +129,9 @@ func (s *Service) deposer(x Execution, nom string, taille int64, r *bufio.Reader
 	}
 	if err == nil && n != taille {
 		err = fmt.Errorf("taille reçue %d, %d annoncée", n, taille)
+	}
+	if err == nil && typ != "" {
+		err = os.WriteFile(filepath.Join(dir, prefixeType+nom), []byte(typ), 0o600)
 	}
 	if err != nil {
 		return "", fmt.Errorf("deposer %s : %w", nom, err)
@@ -212,6 +221,10 @@ func (s *Service) envoyerDepot(id, nom string) error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	typ, err := os.ReadFile(filepath.Join(dir, prefixeType+nom))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	f, err := os.Open(chemin)
 	if err != nil {
 		return err
@@ -235,6 +248,9 @@ func (s *Service) envoyerDepot(id, nom string) error {
 	req.Header.Set(agentproto.EnteteNom, url.PathEscape(nom))
 	req.Header.Set(agentproto.EnteteDestination, string(destination))
 	req.Header.Set(agentproto.EnteteSHA256, hex.EncodeToString(somme.Sum(nil)))
+	if len(typ) > 0 {
+		req.Header.Set(agentproto.EnteteTypeDepot, string(typ))
+	}
 	req.Header.Set("Content-Type", "application/octet-stream")
 	res, err := h.client.Do(req)
 	if err != nil {
@@ -243,8 +259,12 @@ func (s *Service) envoyerDepot(id, nom string) error {
 	io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
 	res.Body.Close()
 	ranger := func(d string) {
-		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err == nil {
+		err := os.MkdirAll(filepath.Join(dir, d), 0o700)
+		if err == nil {
 			err = os.Rename(chemin, filepath.Join(dir, d, nom))
+		}
+		if err == nil && len(typ) > 0 {
+			err = os.Rename(filepath.Join(dir, prefixeType+nom), filepath.Join(dir, d, prefixeType+nom))
 		}
 		if err != nil {
 			journaliser("dépôt %s/%s : %v", id, nom, err)

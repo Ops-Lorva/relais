@@ -1,0 +1,10 @@
+{{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{t "configs.compare.title"}}</h3>{{if .B.EquipementID}}<div class="right"><a class="btn" href="/configs?equipment={{.B.EquipementID}}">{{t "configs.history"}}</a></div>{{end}}</div>
+<div class="meta"><span style="color:var(--ko)">− <a href="/configs/{{.A.ID}}">{{or .A.Equipement .A.Nom}} · {{t (print "configs.type." .A.Type)}} · {{date .A.RecueLe}}</a></span><span style="color:var(--ok)">+ <a href="/configs/{{.B.ID}}">{{or .B.Equipement .B.Nom}} · {{t (print "configs.type." .B.Type)}} · {{date .B.RecueLe}}</a></span></div>
+{{- if .Blocs}}
+<pre class="term">{{range .Blocs}}<span style="color:var(--muted)">@@ -{{.DebutA}} +{{.DebutB}} @@</span>
+{{range .Lignes}}{{if eq .Signe "-"}}<span style="color:var(--ko)">- {{.Texte}}</span>{{else if eq .Signe "+"}}<span style="color:var(--ok)">+ {{.Texte}}</span>{{else}}  {{.Texte}}{{end}}
+{{end}}{{end}}</pre>
+{{- else}}
+<p style="color:var(--muted)">{{t "configs.compare.same"}}</p>
+{{- end}}{{end}}{{end}}
+{{template "contenu" .}}

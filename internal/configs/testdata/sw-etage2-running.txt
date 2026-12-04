@@ -1,0 +1,70 @@
+Building configuration...
+
+Current configuration : 4821 bytes
+!
+! Last configuration change at 10:12:44 CET Thu Dec 3 2026 by admin
+!
+version 15.2
+no service pad
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+!
+hostname sw-etage2
+!
+boot-start-marker
+boot-end-marker
+!
+enable secret 9 $9$nhEmQVczB7dqsO$X.HsgL6x1il0RxkOSSvyQYwucySCt7qFm4v7pqCxkKM
+!
+username admin privilege 15 secret 5 $1$mERr$hx5rVt7rPNoS4wqbXKX7m0
+username secours privilege 15 password 0 Secours-2026
+aaa new-model
+!
+aaa authentication login default group tacacs+ local
+!
+key chain HSRP-CHAINE
+ key 1
+  key-string 7 070C285F4D06
+!
+crypto isakmp policy 10
+ encr aes 256
+ hash sha
+ authentication pre-share
+ group 14
+crypto isakmp key 0 Cle-IKE-Site address 198.51.100.7
+!
+interface GigabitEthernet1/0/1
+ description Uplink vers 192.0.2.1
+ switchport mode trunk
+ ip ospf message-digest-key 1 md5 Ospf-Clair
+!
+interface Vlan10
+ ip address 192.0.2.10 255.255.255.0
+ standby 1 ip 192.0.2.1
+ standby 1 authentication md5 key-string 7 0822455D0A16
+!
+router bgp 64500
+ neighbor 198.51.100.1 remote-as 64501
+ neighbor 198.51.100.1 password Bgp-Clair
+!
+tacacs-server host 192.0.2.60
+tacacs-server key 7 104D000A0618
+radius-server host 192.0.2.61 auth-port 1645 acct-port 1646 key Radius-Clair
+!
+snmp-server community Pr1v-RO RO 10
+snmp-server community Pr1v-RW RW
+snmp-server user supervision GRP-RO v3 auth sha Auth-Pass1 priv aes 128 Priv-Pass1
+snmp-server host 192.0.2.50 version 2c Pr1v-RO
+!
+banner motd ^C
+Acces reserve
+^C
+!
+line con 0
+ logging synchronous
+line vty 0 4
+ password 7 094F471A1A0A
+ transport input ssh
+!
+end

@@ -135,7 +135,7 @@ func (s *Service) traiter(x Execution, cmd string, q Requete, r *bufio.Reader, s
 	case "connect":
 		return "", s.connecter(x, arg(0), q.Identite)
 	case "deposer":
-		return s.deposer(x, arg(0), q.Taille, r)
+		return s.deposer(x, arg(0), q.Type, q.Taille, r)
 	case "ip-vers":
 		ip, err := ipVers(arg(0))
 		if err != nil {

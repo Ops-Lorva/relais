@@ -26,6 +26,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
+	"github.com/Ops-Lorva/relais/internal/configs"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/tunnel"
@@ -75,6 +76,11 @@ func HandlerDepots(d *app.Deps) http.Handler {
 		destination := r.Header.Get(agentproto.EnteteDestination)
 		if _, err := agentproto.LireDestination(destination); err != nil {
 			http.Error(w, "destination mal formée", http.StatusBadRequest)
+			return
+		}
+		typ := r.Header.Get(agentproto.EnteteTypeDepot)
+		if typ != "" && !agentproto.TypeDepotValide(typ) {
+			http.Error(w, "type refusé", http.StatusBadRequest)
 			return
 		}
 		attendue, err := hex.DecodeString(r.Header.Get(agentproto.EnteteSHA256))
@@ -148,8 +154,25 @@ func HandlerDepots(d *app.Deps) http.Handler {
 		if destination != "" && connue {
 			ranger(ctx, d, boitierID, x, connue, id, nom, destination, chemin)
 		}
+		// Dépôt typé : en plus, une version de configuration (jalon 6).
+		if typ != "" {
+			deposerConfig(ctx, d, boitierID, exec, nom, typ, chemin)
+		}
 		w.WriteHeader(http.StatusCreated)
 	})
+}
+
+// deposerConfig passe le dépôt gardé (relu déchiffré) à configs.Deposer ;
+// un échec est noté, le dépôt reste attaché à l'exécution.
+func deposerConfig(ctx context.Context, d *app.Deps, boitierID int64, exec, nom, typ, chemin string) {
+	src, err := ouvrirDepot(d, chemin)
+	if err == nil {
+		err = configs.Deposer(ctx, d, boitierID, exec, nom, typ, src)
+		src.Close()
+	}
+	if err != nil {
+		log.Printf("executions: configuration %q de %s : %v", nom, exec, err)
+	}
 }
 
 // nomDepot décode et contrôle le nom d'un fichier déposé : un nom simple,

@@ -31,6 +31,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
 // Commandes de « relais-agent aide » (docs/scripts.md).
@@ -68,6 +70,8 @@ type Requete struct {
 	Identite map[string]string `json:"identite,omitempty"`
 	// Taille : deposer, taille annoncée du fichier.
 	Taille int64 `json:"taille,omitempty"`
+	// Type : deposer --type, configuration (agentproto.TypeDepot*).
+	Type string `json:"type,omitempty"`
 }
 
 // Trame est une ligne de la socket : présentation (Op, ID, Jeton, Aide),
@@ -195,8 +199,14 @@ func Commande(args []string, entree io.Reader, sortie, erreurs io.Writer) int {
 			return usage(erreurs, "ip-vers ADRESSE")
 		}
 	case "deposer":
+		if len(args) > 0 && args[0] == "--type" {
+			if len(args) < 2 || !agentproto.TypeDepotValide(args[1]) {
+				return usage(erreurs, "deposer --type running|startup|autre FICHIER [NOM]")
+			}
+			q.Type, args = args[1], args[2:]
+		}
 		if !nArgs(1, 2) {
-			return usage(erreurs, "deposer FICHIER [NOM]")
+			return usage(erreurs, "deposer [--type running|startup|autre] FICHIER [NOM]")
 		}
 		nom := filepath.Base(args[0])
 		if len(args) == 2 {
