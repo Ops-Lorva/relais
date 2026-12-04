@@ -1,0 +1,6 @@
+{
+  "library.upload.progress": "Subiendo {0}",
+  "library.upload.done": "Subido",
+  "library.upload.failed": "Error",
+  "library.drag.hint": "Arrástrelo a una carpeta para moverlo allí"
+}

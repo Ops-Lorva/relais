@@ -1,4 +1,4 @@
-{{define "contenu"}}{{$v := .Donnees}}{{$admin := estAdmin .Utilisateur}}
+{{define "contenu"}}{{$v := .Donnees}}{{$admin := estAdmin .Utilisateur}}{{$glisser := and $admin (not $v.Source)}}
 <div class="hrow"><h3>{{t "library.title"}}</h3>{{with .Message}}<span class="badge ko" role="alert">{{.}}</span>{{end}}
   {{- if $v.Disque}}
   <div class="right" style="align-items:center;font-size:13px;color:var(--muted)" title="{{t "library.storage.title"}} · {{t "library.storage.used" (taille $v.Stockage.Utilise) (taille $v.Stockage.Total)}}"><div class="gauge" aria-hidden="true" style="width:110px;height:4px;margin:0"><i style="width:{{$v.Stockage.Pourcent}}%;background:var(--cable)"></i></div><span>{{t "library.storage.short" (taille $v.Stockage.Utilise) (taille $v.Stockage.Total)}}</span></div>
@@ -7,9 +7,9 @@
 <div style="display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:16px">
   <div class="stack" style="align-self:start">
   <ul class="list card">
-    <li style="padding-left:0{{if not $v.Courant}};font-weight:600;color:var(--cable){{end}}"><a href="/library" style="color:inherit;text-decoration:none">{{t "library.title"}}</a></li>
+    <li style="padding-left:0{{if not $v.Courant}};font-weight:600;color:var(--cable){{end}}"{{if $glisser}} data-cible=""{{end}}><a href="/library" style="color:inherit;text-decoration:none">{{t "library.title"}}</a></li>
     {{- range $v.Arbre}}
-    <li style="padding-left:{{.Retrait}}px{{if .Courant}};font-weight:600;color:var(--cable){{end}}"><a href="/library?folder={{.ID}}" style="color:inherit;text-decoration:none"{{if .Courant}} aria-current="page"{{end}}>{{if .Courant}}📂{{else}}📁{{end}} {{.Nom}}</a><span class="r">{{.Compte}}</span></li>
+    <li style="padding-left:{{.Retrait}}px{{if .Courant}};font-weight:600;color:var(--cable){{end}}"{{if $glisser}} data-cible="{{.ID}}" data-glisse="dossier:{{.ID}}" draggable="true" title="{{t "library.drag.hint"}}"{{end}}><a href="/library?folder={{.ID}}" style="color:inherit;text-decoration:none"{{if .Courant}} aria-current="page"{{end}}>{{if .Courant}}📂{{else}}📁{{end}} {{.Nom}}</a><span class="r">{{.Compte}}</span></li>
     {{- end}}
     {{- with $v.Sources}}
     <li style="padding-left:0;color:var(--muted)">{{t "library.sources.title"}}</li>
@@ -18,7 +18,11 @@
     {{- end}}
     {{- end}}
   </ul>
-  {{- if and $admin (not $v.Source)}}
+  {{- if $glisser}}
+  <form method="post" action="/library/move" data-glisser hidden>
+    <input type="hidden" name="fichier"><input type="hidden" name="dossier"><input type="hidden" name="vers">
+    <input type="hidden" name="retour" value="{{with $v.Courant}}{{.ID}}{{end}}">
+  </form>
   <details>
     <summary class="btn" style="list-style:none">+ {{t "library.new_folder"}}</summary>
     <form class="stack" method="post" action="/library/folders" style="margin-top:8px">
@@ -75,11 +79,14 @@
       </div>
       {{- end}}
     </div>
+    {{- if $admin}}
+    <ul class="list card" data-avancement data-texte="{{t "library.upload.progress"}}" data-fini="{{t "library.upload.done"}}" data-echec="{{t "library.upload.failed"}}" hidden></ul>
+    {{- end}}
     <div class="tw"{{if $admin}} data-depot data-depot-texte="{{t "library.upload.drop"}}"{{end}}><table class="t">
       <thead><tr><th>{{t "library.col.file"}}</th><th>{{t "library.field.type"}}</th><th>{{t "library.field.compatibility"}}</th><th>{{t "library.col.size"}}</th><th>{{t "library.col.checksum"}}</th></tr></thead>
       <tbody>
       {{- range $v.Fichiers}}
-        <tr><td><a href="/library/files/{{.ID}}">{{.Nom}}</a></td><td>{{or (.TypeLibelle langue) "—"}}</td><td>{{or .Compatibilite "—"}}</td><td class="num">{{taille .Taille}}</td><td>{{if .SHA512}}SHA-512 ✓{{else}}—{{end}}</td></tr>
+        <tr{{if $admin}} data-glisse="fichier:{{.ID}}" draggable="true" title="{{t "library.drag.hint"}}"{{end}}><td><a href="/library/files/{{.ID}}">{{.Nom}}</a></td><td>{{or (.TypeLibelle langue) "—"}}</td><td>{{or .Compatibilite "—"}}</td><td class="num">{{taille .Taille}}</td><td>{{if .SHA512}}SHA-512 ✓{{else}}—{{end}}</td></tr>
       {{- else}}
         <tr><td colspan="5" style="color:var(--muted)">{{t "library.no_files"}}</td></tr>
       {{- end}}
@@ -88,4 +95,4 @@
   </div>
 </div>
 {{end}}
-{{define "scripts"}}{{if and (estAdmin .Utilisateur) .Donnees.Courant}}<script src="/static/js/bibliotheque.js"></script>{{end}}{{end}}
+{{define "scripts"}}{{if and (estAdmin .Utilisateur) (not .Donnees.Source)}}<script src="/static/js/bibliotheque.js"></script>{{end}}{{end}}

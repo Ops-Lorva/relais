@@ -50,6 +50,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /library/folders", auth.Admin(func(w http.ResponseWriter, r *http.Request) { creerDossier(w, r, d) }))
 	mux.HandleFunc("POST /library/folders/{id}/rename", auth.Admin(func(w http.ResponseWriter, r *http.Request) { renommer(w, r, d) }))
 	mux.HandleFunc("POST /library/folders/{id}/move", auth.Admin(func(w http.ResponseWriter, r *http.Request) { deplacer(w, r, d) }))
+	mux.HandleFunc("POST /library/move", auth.Admin(func(w http.ResponseWriter, r *http.Request) { deplacerGlisse(w, r, d) }))
 	mux.HandleFunc("POST /library/folders/{id}/delete", auth.Admin(func(w http.ResponseWriter, r *http.Request) { supprimer(w, r, d) }))
 	mux.HandleFunc("POST /library/files", auth.Admin(func(w http.ResponseWriter, r *http.Request) { envoyer(w, r, d) }))
 	mux.HandleFunc("GET /library/files/{id}", func(w http.ResponseWriter, r *http.Request) { pageFichier(w, r, d) })
@@ -286,18 +287,54 @@ func deplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		introuvable(w, r)
 		return
 	}
-	ctx := r.Context()
-	nom, vers, err := deplacerDossier(ctx, d, id, parent)
-	if err != nil {
+	if err := deplacerJournalise(r.Context(), d, id, parent); err != nil {
 		echecDossier(w, r, d, id, err)
 		return
 	}
+	versDossier(w, r, id)
+}
+
+// deplacerJournalise déplace le dossier id sous parent (nil = racine) et
+// l'inscrit au journal.
+func deplacerJournalise(ctx context.Context, d *app.Deps, id int64, parent *int64) error {
+	nom, vers, err := deplacerDossier(ctx, d, id, parent)
+	if err != nil {
+		return err
+	}
 	u := app.UtilisateurDe(ctx)
-	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "library.audit.folder_moved", nom+" → "+vers); err != nil {
-		erreur(w, r, err)
+	return journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "library.audit.folder_moved", nom+" → "+vers)
+}
+
+// deplacerGlisse range un fichier ou un dossier glissé sur un dossier de
+// l'arbre (vers vide = racine, pour un dossier seulement), puis revient
+// au dossier d'où il a été glissé (retour), à défaut à la destination.
+// Un nom déjà pris à la destination est refusé, jamais écrasé.
+func deplacerGlisse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	fichier, okF := parametre(r.PostFormValue("fichier"))
+	dos, okD := parametre(r.PostFormValue("dossier"))
+	vers, okV := parametre(r.PostFormValue("vers"))
+	if !okF || !okD || !okV || (fichier == nil) == (dos == nil) {
+		ui.Erreur(w, r, http.StatusBadRequest, i18n.TC(r.Context(), "library.error.form"))
 		return
 	}
-	versDossier(w, r, id)
+	retour := dossierRetour(r.PostFormValue("retour"))
+	if retour == 0 && vers != nil {
+		retour = *vers
+	}
+	var err error
+	switch {
+	case dos != nil:
+		err = deplacerJournalise(r.Context(), d, *dos, vers)
+	case vers == nil: // un fichier est toujours dans un dossier
+		err = errDeplacement
+	default:
+		err = deplacerFichier(r.Context(), d, *fichier, *vers)
+	}
+	if err != nil {
+		echecDossier(w, r, d, retour, err)
+		return
+	}
+	versDossier(w, r, retour)
 }
 
 // supprimer supprime un dossier vide et revient à son parent.
