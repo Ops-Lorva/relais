@@ -18,8 +18,6 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
-	"github.com/Ops-Lorva/relais/internal/journal"
-	"github.com/Ops-Lorva/relais/internal/store"
 	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
@@ -49,7 +47,7 @@ func (s session) DuBoitier() bool {
 func HandlerDepot(d *app.Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
-		boitierID, nom, ok := boitierDuJeton(w, r, d)
+		boitierID, nom, ok := tunnel.BoitierDuJeton(w, r, d)
 		if !ok {
 			return
 		}
@@ -119,42 +117,6 @@ var errTropGros = errors.New("session trop grosse")
 func tropGros(err error) bool {
 	var mbe *http.MaxBytesError
 	return errors.As(err, &mbe)
-}
-
-// boitierDuJeton authentifie le boîtier par son jeton d'agent, avec la
-// même règle de source par le tunnel que la connexion des agents.
-func boitierDuJeton(w http.ResponseWriter, r *http.Request, d *app.Deps) (int64, string, bool) {
-	ctx := r.Context()
-	jeton, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || jeton == "" || len(jeton) > 256 {
-		refuserJeton(w)
-		return 0, "", false
-	}
-	var boitierID int64
-	var nom, ip, cible string
-	var revoque bool
-	err := d.DB.QueryRowContext(ctx, `SELECT id, nom, IFNULL(ip_tunnel, ''), IFNULL(ip_tunnel_cible, ''), revoque_le IS NOT NULL FROM boitiers WHERE jeton_hash = ?`,
-		store.HashJeton(jeton)).Scan(&boitierID, &nom, &ip, &cible, &revoque)
-	if errors.Is(err, sql.ErrNoRows) {
-		refuserJeton(w)
-		return 0, "", false
-	}
-	if err != nil {
-		erreurDepot(w, err)
-		return 0, "", false
-	}
-	if revoque {
-		agentproto.RefuserRevoque(w)
-		return 0, "", false
-	}
-	if adresse, admise := tunnel.SourceAdmise(ctx, r.RemoteAddr, ip, cible); !admise {
-		if err := journal.Ecrire(ctx, d.DB, nil, nom, &boitierID, "gateway.audit.tunnel_source_refused", adresse.String()); err != nil {
-			log.Printf("sessions: journal : %v", err)
-		}
-		refuserJeton(w)
-		return 0, "", false
-	}
-	return boitierID, nom, true
 }
 
 // ecrireTemporaire chiffre l'enregistrement dans un fichier temporaire de
@@ -256,11 +218,6 @@ func refuserCorps(w http.ResponseWriter, err error, message string) {
 		return
 	}
 	http.Error(w, message, http.StatusBadRequest)
-}
-
-func refuserJeton(w http.ResponseWriter) {
-	w.Header().Set("WWW-Authenticate", "Bearer")
-	http.Error(w, "jeton refusé", http.StatusUnauthorized)
 }
 
 func erreurDepot(w http.ResponseWriter, err error) {
