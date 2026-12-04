@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
+	"regexp"
 	"strings"
 
 	"golang.org/x/crypto/ssh"
@@ -42,8 +44,11 @@ func ConfigSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, login, fich
 	if p.Coupe || !HoteSur(p.Hote) || !portValide(p.PortPublie) {
 		return nil, ErrSansRebond
 	}
-	if !HoteSur(login) {
+	if !HoteSur(login) || strings.Contains(login, ":") {
 		return nil, errors.New("bastion: identifiant hors format")
+	}
+	if !cheminSur.MatchString(fichier) {
+		return nil, errors.New("bastion: chemin du fichier hors format")
 	}
 	pub, err := CleHote(ctx, d)
 	if err != nil {
@@ -55,23 +60,32 @@ func ConfigSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, login, fich
 		connue = "[" + p.Hote + "]:" + p.PortPublie + " " + cle
 	}
 
+	// Toute valeur écrite passe par valeurSure, en dernier rempart : une
+	// valeur hors format fait refuser le fichier entier.
 	var b bytes.Buffer
+	var horsFormat error
 	ligne := func(s ...string) { b.WriteString(strings.Join(s, "") + "\n") }
+	option := func(nom, valeur string) {
+		if !valeurSure.MatchString(valeur) {
+			horsFormat = fmt.Errorf("bastion: %s hors format", nom)
+		}
+		ligne("    ", nom, " ", valeur)
+	}
 	ligne("# ", i18n.T(langue, "bastion.config.entete", joindre(p.Hote, portSiPasVingtDeux(p.PortPublie)), login))
 	ligne("# ", i18n.T(langue, "bastion.config.regenere"))
 	ligne("# ", i18n.T(langue, "bastion.config.cle", ssh.FingerprintSHA256(pub)))
 	ligne("# ", connue)
 	ligne()
 	ligne("Host ", AliasHub)
-	ligne("    HostName ", p.Hote)
+	option("HostName", p.Hote)
 	if p.PortPublie != "22" {
-		ligne("    Port ", p.PortPublie)
+		option("Port", p.PortPublie)
 	}
-	ligne("    User ", login)
-	ligne("    HostKeyAlias ", aliasCle)
-	ligne("    UserKnownHostsFile ", guillemets(fichier))
-	ligne("    StrictHostKeyChecking yes")
-	ligne("    UpdateHostKeys no")
+	option("User", login)
+	option("HostKeyAlias", aliasCle)
+	option("UserKnownHostsFile", fichier)
+	option("StrictHostKeyChecking", "yes")
+	option("UpdateHostKeys", "no")
 
 	boitiers, err := boitiersVisibles(ctx, d, u)
 	if err != nil {
@@ -82,26 +96,38 @@ func ConfigSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, login, fich
 		alias, cible := nettoyerNom(bt.nom), bt.nom
 		if alias != bt.nom {
 			ip, err := netip.ParseAddr(bt.ip)
-			if err != nil {
+			if err != nil || !HoteSur(ip.String()) {
 				continue
 			}
 			cible = ip.String()
 		}
-		if alias == "" || pris[strings.ToLower(alias)] {
+		if alias == "" || !aliasSur.MatchString(alias) || pris[strings.ToLower(alias)] {
 			continue
 		}
 		pris[strings.ToLower(alias)] = true
 		ligne()
 		ligne("Host ", alias)
-		ligne("    HostName ", cible)
-		ligne("    User tech")
-		ligne("    ProxyJump ", AliasHub)
+		option("HostName", cible)
+		option("User", "tech")
+		option("ProxyJump", AliasHub)
 	}
 	ligne()
 	ligne("# ", i18n.T(langue, "bastion.config.cle_hub"))
 	ligne(aliasCle, " ", cle)
+	if horsFormat != nil {
+		return nil, horsFormat
+	}
 	return b.Bytes(), nil
 }
+
+var (
+	// cheminSur : chemin du fichier sur le poste, sans blanc ni guillemet.
+	cheminSur = regexp.MustCompile(`^[A-Za-z0-9~/._-]+$`)
+	// valeurSure : valeur d'une option (le « : » pour une IPv6).
+	valeurSure = regexp.MustCompile(`^[A-Za-z0-9~/._:-]+$`)
+	// aliasSur : motif d'un bloc Host, sans joker ni négation.
+	aliasSur = regexp.MustCompile(`^[A-Za-z0-9._][A-Za-z0-9._-]*$`)
+)
 
 type boitierVu struct{ nom, ip string }
 
@@ -148,12 +174,4 @@ func portSiPasVingtDeux(port string) string {
 		return ""
 	}
 	return port
-}
-
-// guillemets entoure un chemin qui contient un blanc.
-func guillemets(s string) string {
-	if strings.ContainsAny(s, " \t") {
-		return `"` + s + `"`
-	}
-	return s
 }

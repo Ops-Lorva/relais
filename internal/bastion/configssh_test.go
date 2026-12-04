@@ -198,6 +198,66 @@ func TestConfigSSHNomsHostiles(t *testing.T) {
 	}
 }
 
+// TestConfigSSHValeursHostiles : chemin du fichier, identifiant, hôte et
+// port publiés (environnement ou base), IP de tunnel : une valeur qui
+// injecterait une directive (retour à la ligne + ProxyCommand, guillemet,
+// NUL, zone IPv6) fait refuser le fichier, ou écarter le boîtier.
+func TestConfigSSHValeursHostiles(t *testing.T) {
+	ctx := context.Background()
+	injection := "\nProxyCommand touch /tmp/relais-p"
+	for _, f := range []string{"~/.ssh/relais.conf" + injection, `~/.ssh/re"lais.conf`, "~/.ssh/relais.conf\r", "~/.ssh/relais\x00.conf", "~/.ssh/mon fichier.conf", ""} {
+		if b, err := ConfigSSH(ctx, hubConfig(t), lea, "lea", f, "fr"); err == nil {
+			t.Errorf("fichier %q accepté :\n%s", f, b)
+		}
+	}
+	for _, l := range []string{"lea" + injection, `lea"`, "-oProxyCommand=x", "lea:x", "", "lea\x00"} {
+		if b, err := ConfigSSH(ctx, hubConfig(t), lea, l, "~/.ssh/relais.conf", "fr"); err == nil {
+			t.Errorf("identifiant %q accepté :\n%s", l, b)
+		}
+	}
+	for _, c := range []struct{ hote, port string }{
+		{"relais.example.com" + injection, ""},
+		{`relais"example.com`, ""},
+		{"fe80::1%eth0" + injection, ""},
+		{"-oProxyCommand=x", ""},
+		{"relais.example.com", "2222" + injection},
+		{"relais.example.com", "0"},
+	} {
+		d := hubConfig(t)
+		d.Cfg.SSHHote, d.Cfg.SSHPort = c.hote, c.port
+		if b, err := ConfigSSH(ctx, d, lea, "lea", "~/.ssh/relais.conf", "fr"); err == nil {
+			t.Errorf("hôte %q, port %q de l'environnement acceptés :\n%s", c.hote, c.port, b)
+		}
+	}
+	// En base, écrites sans passer par EnregistrerPublication.
+	for cle, v := range map[string]string{reglagePort: "2222" + injection, reglageAdresse: "relais.example.com" + injection} {
+		d := hubConfig(t)
+		if _, err := d.DB.Exec(`INSERT INTO reglages (cle, valeur, chiffre) VALUES (?, ?, 0)`, cle, []byte(v)); err != nil {
+			t.Fatal(err)
+		}
+		b, err := ConfigSSH(ctx, d, lea, "lea", "~/.ssh/relais.conf", "fr")
+		if err == nil {
+			verifierLignes(t, string(b))
+			if strings.Contains(string(b), "ProxyCommand") {
+				t.Errorf("%s hostile en base :\n%s", cle, b)
+			}
+		}
+	}
+	// IP de tunnel avec zone : le boîtier au nom à nettoyer est écarté.
+	d := hubConfig(t)
+	if _, err := d.DB.Exec(`INSERT INTO boitiers (id, nom, site_id, ip_tunnel) VALUES (50, 'a b', 1, ?)`, "fe80::1%x"+injection); err != nil {
+		t.Fatal(err)
+	}
+	b, err := ConfigSSH(ctx, d, lea, "lea", "~/.ssh/relais.conf", "fr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifierLignes(t, string(b))
+	if strings.Contains(string(b), "Host a-b") || strings.Contains(string(b), "ProxyCommand") {
+		t.Errorf("IP de tunnel hostile :\n%s", b)
+	}
+}
+
 // TestConfigSSHAvecOpenSSH : le vrai client ssh, avec le seul fichier
 // généré, vérifie la clé du hub sans question et rebondit vers le boîtier.
 func TestConfigSSHAvecOpenSSH(t *testing.T) {

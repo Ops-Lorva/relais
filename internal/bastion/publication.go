@@ -134,11 +134,12 @@ func decouperAdresse(v string) (hote, port string, err error) {
 }
 
 // HoteSur dit si h peut s'écrire tel quel dans ssh_config et sur une
-// ligne de commande ssh : une IP, ou un nom de lettres et chiffres ASCII,
-// points, tirets et soulignés, qui ne commence pas par un tiret.
+// ligne de commande ssh : une IP sans zone (la zone d'une IPv6 accepte
+// n'importe quel texte), ou un nom de lettres et chiffres ASCII, points,
+// tirets et soulignés, qui ne commence pas par un tiret.
 func HoteSur(h string) bool {
-	if _, err := netip.ParseAddr(h); err == nil {
-		return true
+	if a, err := netip.ParseAddr(h); err == nil {
+		return a.Zone() == ""
 	}
 	if h == "" || len(h) > 253 || h[0] == '-' {
 		return false
