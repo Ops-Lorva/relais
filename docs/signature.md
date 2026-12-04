@@ -2,7 +2,7 @@
 
 Un boîtier n'exécute un script, et n'installe une version de l'agent, que s'ils sont signés par une clé en laquelle il a confiance. Ce document décrit la clé de publication, l'outil hors ligne `relais-sign` et la confiance des boîtiers. Les charges exactes sont dans [`protocole-agent.md`](protocole-agent.md), § 14 et 15.
 
-> **État.** Livré en 0.5.0 : la signature (Ed25519, clé chiffrée par phrase de passe), `relais-sign`, la confiance du boîtier (`confiance.json`, rotation, acceptation locale par la page web et le menu), et sur le hub la création de la clé, sa rotation, la signature, la publication et le lancement des scripts signés, ainsi que la mise à jour signée de l'agent.
+> **État.** Livré en 0.5.0 : la signature (Ed25519), `relais-sign`, la confiance du boîtier (`confiance.json`, rotation, acceptation locale par la page web et le menu), et sur le hub la création de la clé, sa rotation, la signature, la publication et le lancement des scripts signés, ainsi que la mise à jour signée de l'agent. Depuis, la clé du hub est chiffrée par la clé maîtresse du hub, sans phrase de passe.
 
 ## Principe
 
@@ -14,11 +14,13 @@ Un boîtier n'exécute un script, et n'installe une version de l'agent, que s'il
 
 Une seule clé signe ce que le hub publie. Elle existe sous deux formes.
 
-**Sur le hub.** La clé privée est chiffrée par une phrase de passe (argon2id, 64 Mio, 3 passes, puis AES-256-GCM) ; elle n'est jamais en clair, ni en base, ni sur disque, ni dans les journaux. La phrase compte **12 caractères au moins**. Elle est demandée **à chaque publication**, avec l'élévation (second facteur récent), n'est jamais gardée, et la clé déchiffrée est effacée de la mémoire dès la signature faite. Une mauvaise phrase ne publie rien.
+**Sur le hub.** Le hub tire la clé (Réglages → Signature, « Créer la clé ») et chiffre sa partie privée par sa clé maîtresse (`RELAIS_MASTER_KEY`) ; elle n'est jamais en clair, ni en base, ni sur disque, ni dans les journaux. Aucune phrase n'est demandée : créer ou remplacer la clé, signer un script ou une version de l'agent exige un administrateur avec élévation récente (second facteur de moins de 15 minutes, ou session ouverte par passkey). La clé déchiffrée est effacée de la mémoire dès la signature faite. Qui tient le hub et sa clé maîtresse tient donc la clé : le verrou est l'accès administrateur.
+
+Une clé créée avant ce changement, chiffrée par une phrase de passe (argon2id, puis AES-256-GCM), reste utilisable : sa phrase est demandée à chaque signature et à sa rotation, qui la remplace par une clé chiffrée par la clé maîtresse.
 
 **Hors ligne.** La clé privée ne quitte pas le poste de l'admin (`relais-sign`, ci-dessous). Le hub ne reçoit que la clé publique ; à chaque publication, il affiche la charge à signer et attend la signature collée.
 
-Une clé ne se remplace pas sans rotation signée (voir « Confiance du boîtier »).
+Une clé ne se remplace pas sans rotation signée (voir « Confiance du boîtier ») : une clé du hub signe elle-même la suivante, une clé hors ligne la signe avec `relais-sign`.
 
 ## `relais-sign`
 
@@ -98,7 +100,7 @@ Un boîtier n'accepte aucun script ni paquet signé par une clé hors de `confia
 
 ### Ce que protège la confiance, face à un hub compromis
 
-**Ce qu'elle protège : la substitution de la clé de publication.** Qui prend le contrôle du hub ne peut pas faire accepter **sa** clé de publication à un parc déjà rattaché : il lui faut l'ancienne clé (signature de rotation), ou une personne sur chaque boîtier. Sans elle, il ne fait signer ni un script nouveau, ni une version de l'agent qu'il aurait fabriquée.
+**Ce qu'elle protège : la substitution d'une clé de publication hors ligne.** Qui prend le contrôle du hub ne peut pas faire accepter **sa** clé de publication à un parc déjà rattaché : il lui faut l'ancienne clé (signature de rotation), ou une personne sur chaque boîtier. Sans elle, il ne fait signer ni un script nouveau, ni une version de l'agent qu'il aurait fabriquée. Avec une clé du hub, celui qui tient le hub et sa clé maîtresse signe ce qu'il veut : seule une clé hors ligne garde cette protection.
 
 **Ce qu'elle ne protège pas : un hub compromis prend quand même la main sur le parc.** Le hub pilote les boîtiers par conception ; la signature n'y change rien. Il peut, sans la clé de publication :
 

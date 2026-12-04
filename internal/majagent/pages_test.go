@@ -54,19 +54,19 @@ func TestPageGitHubInjoignable(t *testing.T) {
 	}
 }
 
-// TestSignerVersion : la signature d'une version demande l'élévation et
-// la phrase ; une phrase fausse ne signe rien ; une clé hors ligne
-// affiche les charges et attend les signatures collées.
+// TestSignerVersion : la signature d'une version demande l'élévation,
+// sans phrase : le hub signe avec sa clé.
 func TestSignerVersion(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCle()
 	arm := b.paquet("0.5.2", "arm64")
-	f := url.Values{"version": {"0.5.2"}, "phrase": {phraseEssai}}
+	page := b.envoyer(admin, "GET", "/settings/agent", nil, false).Body.String()
+	if !strings.Contains(page, `action="/settings/agent/sign"`) || strings.Contains(page, `type="password"`) {
+		t.Errorf("formulaire de signature :\n%s", page)
+	}
+	f := url.Values{"version": {"0.5.2"}}
 	if w := b.envoyer(admin, "POST", "/settings/agent/sign", f, false); w.Code == http.StatusSeeOther {
 		t.Fatal("signature sans élévation")
-	}
-	if w := b.envoyer(admin, "POST", "/settings/agent/sign", url.Values{"version": {"0.5.2"}, "phrase": {"phrase de passe fausse"}}, true); w.Code != http.StatusForbidden {
-		t.Errorf("phrase fausse : %d", w.Code)
 	}
 	if n := b.compter(`SELECT COUNT(*) FROM signatures WHERE type = 'agent'`); n != 0 {
 		t.Fatalf("%d signatures après refus", n)
@@ -76,7 +76,7 @@ func TestSignerVersion(t *testing.T) {
 	}
 	var sig, sha string
 	var taille int64
-	if err := b.d.DB.QueryRow(`SELECT signature, sha256, taille FROM signatures WHERE type = 'agent' AND objet_id = ?`, arm.ID).Scan(&sig, &sha, &taille); err != nil {
+	if err := b.d.DB.QueryRow(`SELECT signature, sha256, taille FROM signatures WHERE type = 'agent' AND objet_id = ? AND hors_ligne = 0`, arm.ID).Scan(&sig, &sha, &taille); err != nil {
 		t.Fatal(err)
 	}
 	brut, _ := hex.DecodeString(arm.SHA256)
@@ -85,6 +85,29 @@ func TestSignerVersion(t *testing.T) {
 	}
 	if b.compter(`SELECT COUNT(*) FROM journal WHERE action = 'majagent.audit.signed' AND detail LIKE '0.5.2%'`) != 1 {
 		t.Error("signature non journalisée")
+	}
+}
+
+// TestSignerVersionClePhrase : une clé chiffrée par phrase (avant la clé
+// maîtresse) signe par sa phrase ; une phrase fausse ne signe rien.
+func TestSignerVersionClePhrase(t *testing.T) {
+	b := nouveauBanc(t)
+	b.creerClePhrase()
+	arm := b.paquet("0.5.2", "arm64")
+	if page := b.envoyer(admin, "GET", "/settings/agent", nil, false).Body.String(); !strings.Contains(page, `name="phrase"`) {
+		t.Errorf("phrase non demandée :\n%s", page)
+	}
+	if w := b.envoyer(admin, "POST", "/settings/agent/sign", url.Values{"version": {"0.5.2"}, "phrase": {"phrase de passe fausse"}}, true); w.Code != http.StatusForbidden {
+		t.Errorf("phrase fausse : %d", w.Code)
+	}
+	if n := b.compter(`SELECT COUNT(*) FROM signatures WHERE type = 'agent'`); n != 0 {
+		t.Fatalf("%d signatures après refus", n)
+	}
+	if w := b.envoyer(admin, "POST", "/settings/agent/sign", url.Values{"version": {"0.5.2"}, "phrase": {phraseEssai}}, true); w.Code != http.StatusSeeOther {
+		t.Fatalf("signature : %d\n%s", w.Code, w.Body)
+	}
+	if b.compter(`SELECT COUNT(*) FROM signatures WHERE type = 'agent' AND objet_id = ?`, arm.ID) != 1 {
+		t.Error("signature non gardée")
 	}
 }
 

@@ -30,10 +30,8 @@
   <form class="card stack" method="post" action="/settings/signing/rotate" data-elevation autocomplete="off"><h4>{{t "publication.rotate.hub"}}</h4>
     <p style="color:var(--muted)">{{t "publication.rotate.hint"}}</p>
     <input type="hidden" name="nouvelle" value="hub">
-    <label>{{t "publication.field.new_passphrase"}}<input type="password" name="phrase" minlength="12" autocomplete="new-password" required></label>
-    <label>{{t "publication.field.confirm"}}<input type="password" name="phrase2" minlength="12" autocomplete="new-password" required></label>
     {{- if $v.Active.HorsLigne}}<p>{{t "publication.rotate.offline_needs_offline"}}</p>{{else}}
-    <label>{{t "publication.field.old_passphrase"}}<input type="password" name="ancienne_phrase" autocomplete="off" required></label>
+    {{- if $v.Active.Phrase}}<label>{{t "publication.field.old_passphrase"}}<input type="password" name="ancienne_phrase" autocomplete="off" required></label>{{end}}
     <div class="row"><button class="btn pri" type="submit">{{t "publication.rotate.submit"}}</button></div>{{end}}
   </form>
   <form class="card stack" method="post" action="/settings/signing/rotate" data-elevation autocomplete="off"><h4>{{t "publication.rotate.offline"}}</h4>
@@ -42,7 +40,7 @@
     {{- if $v.Active.HorsLigne}}<input type="hidden" name="etape" value="charge">
     <div class="row"><button class="btn pri" type="submit">{{t "publication.rotate.next"}}</button></div>
     {{- else}}
-    <label>{{t "publication.field.old_passphrase"}}<input type="password" name="ancienne_phrase" autocomplete="off" required></label>
+    {{- if $v.Active.Phrase}}<label>{{t "publication.field.old_passphrase"}}<input type="password" name="ancienne_phrase" autocomplete="off" required></label>{{end}}
     <div class="row"><button class="btn pri" type="submit">{{t "publication.rotate.submit"}}</button></div>{{end}}
   </form>
 </div></details>
@@ -51,8 +49,6 @@
 <div class="cols even">
   <form class="card stack" method="post" action="/settings/signing/create" data-elevation autocomplete="off"><h4>{{t "publication.create.title"}}</h4>
     <p style="color:var(--muted)">{{t "publication.create.hint"}}</p>
-    <label>{{t "publication.field.passphrase"}}<input type="password" name="phrase" minlength="12" autocomplete="new-password" required></label>
-    <label>{{t "publication.field.confirm"}}<input type="password" name="phrase2" minlength="12" autocomplete="new-password" required></label>
     <div class="row"><button class="btn pri" type="submit">{{t "publication.create.submit"}}</button></div>
   </form>
   <form class="card stack" method="post" action="/settings/signing/declare" data-elevation autocomplete="off"><h4>{{t "publication.declare.title"}}</h4>

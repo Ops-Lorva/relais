@@ -17,13 +17,51 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// TestPhraseFausse : mauvaise phrase de passe, rien n'est signé ni
-// publié, aucun boîtier ne reçoit de liste.
-func TestPhraseFausse(t *testing.T) {
+// TestPublicationSansPhrase : avec la clé du hub, ni la page ni l'envoi
+// ne demandent de phrase ; la signature est faite par le hub et vérifiée.
+func TestPublicationSansPhrase(t *testing.T) {
+	b := nouveauBanc(t)
+	c := b.creerCleHub()
+	page := b.envoyer(admin, "GET", "/scripts/10/publications/new", nil)
+	if page.Code != http.StatusOK || strings.Contains(page.Body.String(), `type="password"`) {
+		t.Fatalf("page (%d) :\n%s", page.Code, page.Body)
+	}
+	b.publier(url.Values{"cible": {"tous"}})
+	p, err := ScriptSigne(context.Background(), b.d, 10)
+	h := sha256.Sum256(b.zip)
+	if err != nil || p.CleID != c.ID || !signature.Verifier(c.Publique, signature.ChargeScript("diagnostic", "1.2.0", h[:]), p.Signature) {
+		t.Fatalf("ScriptSigne = %+v, %v", p, err)
+	}
+	if b.compter(`SELECT COUNT(*) FROM signatures WHERE hors_ligne = 0`) != 1 {
+		t.Error("signature du hub non gardée")
+	}
+}
+
+// TestPublicationExigeElevation : sans élévation récente, rien n'est signé
+// ni publié.
+func TestPublicationExigeElevation(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCleHub()
+	w := envoyerSansElevation(b, "/scripts/10/publications/new", url.Values{"cible": {"tous"}})
+	if w.Code != http.StatusForbidden {
+		t.Errorf("sans élévation : code %d", w.Code)
+	}
+	if n := b.compter(`SELECT COUNT(*) FROM signatures`) + b.compter(`SELECT COUNT(*) FROM publications`); n != 0 {
+		t.Errorf("%d signature(s) ou publication(s)", n)
+	}
+}
+
+// TestClePhrase : une clé chiffrée par phrase (avant la clé maîtresse)
+// signe encore, par sa phrase ; une phrase fausse ne signe ni ne publie
+// rien, et aucun boîtier ne reçoit de liste.
+func TestClePhrase(t *testing.T) {
+	b := nouveauBanc(t)
+	c, _ := b.creerClePhrase()
 	b.agents.Connecter(4)
 	avant := len(b.messages(4, agentproto.TScripts))
+	if page := b.envoyer(admin, "GET", "/scripts/10/publications/new", nil); !strings.Contains(page.Body.String(), `name="phrase"`) {
+		t.Errorf("phrase non demandée :\n%s", page.Body)
+	}
 	w := b.envoyer(admin, "POST", "/scripts/10/publications/new", url.Values{"phrase": {"pas la bonne phrase"}, "cible": {"tous"}})
 	if w.Code != http.StatusForbidden {
 		t.Errorf("code %d", w.Code)
@@ -40,6 +78,10 @@ func TestPhraseFausse(t *testing.T) {
 	if s, _ := b.liste(4); len(b.messages(4, agentproto.TScripts)) != avant || len(s.Liste) != 0 {
 		t.Errorf("liste envoyée : %+v", s)
 	}
+	b.publier(url.Values{"phrase": {phraseEssai}, "cible": {"tous"}})
+	if p, err := ScriptSigne(context.Background(), b.d, 10); err != nil || p.CleID != c.ID {
+		t.Errorf("ScriptSigne = %+v, %v", p, err)
+	}
 }
 
 // TestTechnicienNePublieRien : un technicien ne voit ni les clés ni le
@@ -47,7 +89,7 @@ func TestPhraseFausse(t *testing.T) {
 func TestTechnicienNePublieRien(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCleHub()
-	pub := b.publier(url.Values{"phrase": {phraseEssai}, "cible": {"tous"}})
+	pub := b.publier(url.Values{"cible": {"tous"}})
 	for _, r := range []struct{ methode, chemin string }{
 		{"GET", "/settings/signing"},
 		{"GET", "/scripts/10/publications/new"},
@@ -57,9 +99,9 @@ func TestTechnicienNePublieRien(t *testing.T) {
 		}
 	}
 	for chemin, f := range map[string]url.Values{
-		"/settings/signing/create":                      {"phrase": {phraseEssai2}, "phrase2": {phraseEssai2}},
-		"/settings/signing/rotate":                      {"nouvelle": {"hub"}, "phrase": {phraseEssai2}, "phrase2": {phraseEssai2}, "ancienne_phrase": {phraseEssai}},
-		"/scripts/10/publications/new":                  {"phrase": {phraseEssai}, "cible": {"tous"}},
+		"/settings/signing/create":                      {},
+		"/settings/signing/rotate":                      {"nouvelle": {"hub"}},
+		"/scripts/10/publications/new":                  {"cible": {"tous"}},
 		"/scripts/10/publications/" + pub + "/withdraw": {},
 	} {
 		if w := b.envoyer(lea, "POST", chemin, f); w.Code != http.StatusForbidden {
@@ -152,7 +194,7 @@ func TestPublicationCiblee(t *testing.T) {
 		t.Errorf("agent 0.4.0 : %d message(s)", n)
 	}
 
-	pub := b.publier(url.Values{"phrase": {phraseEssai}, "cible": {"selection"}, "site": {"2"}})
+	pub := b.publier(url.Values{"cible": {"selection"}, "site": {"2"}})
 	if s, _ := b.liste(5); len(s.Liste) != 1 || s.Liste[0].Slug != "diagnostic" || s.Liste[0].Signature == "" {
 		t.Errorf("boîtier 5 : %+v", s)
 	}
@@ -164,7 +206,7 @@ func TestPublicationCiblee(t *testing.T) {
 	}
 
 	// Sélection d'un boîtier par case, et d'un site sans agent récent.
-	b.publier(url.Values{"phrase": {phraseEssai}, "cible": {"selection"}, "boitier": {"4", "6"}})
+	b.publier(url.Values{"cible": {"selection"}, "boitier": {"4", "6"}})
 	if s, _ := b.liste(4); len(s.Liste) != 1 {
 		t.Errorf("boîtier 4 : %+v", s)
 	}
@@ -177,7 +219,7 @@ func TestPublicationCiblee(t *testing.T) {
 	}
 
 	// Une sélection vide est refusée.
-	if w := b.envoyer(admin, "POST", "/scripts/10/publications/new", url.Values{"phrase": {phraseEssai}, "cible": {"selection"}}); w.Code != http.StatusBadRequest {
+	if w := b.envoyer(admin, "POST", "/scripts/10/publications/new", url.Values{"cible": {"selection"}}); w.Code != http.StatusBadRequest {
 		t.Errorf("sélection vide : code %d", w.Code)
 	}
 
@@ -215,7 +257,7 @@ func TestPublicationCiblee(t *testing.T) {
 func TestPublierTous(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCleHub()
-	b.publier(url.Values{"phrase": {phraseEssai}, "cible": {"tous"}})
+	b.publier(url.Values{"cible": {"tous"}})
 	b.agents.Connecter(4)
 	b.agents.Connecter(5)
 	for _, id := range []int64{4, 5} {
@@ -252,7 +294,7 @@ func TestUneVersionParSlug(t *testing.T) {
 	b.ajouterScript(12, "inventaire", "1.0.0", archiveScript(t, "inventaire", "1.0.0"))
 	publier := func(id int64) string {
 		t.Helper()
-		w := b.envoyer(admin, "POST", "/scripts/"+strconv.FormatInt(id, 10)+"/publications/new", url.Values{"phrase": {phraseEssai}, "cible": {"tous"}})
+		w := b.envoyer(admin, "POST", "/scripts/"+strconv.FormatInt(id, 10)+"/publications/new", url.Values{"cible": {"tous"}})
 		if w.Code != http.StatusSeeOther {
 			t.Fatalf("publication de %d : code %d\n%s", id, w.Code, w.Body)
 		}

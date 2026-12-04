@@ -15,7 +15,7 @@
   <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><code>{{.Charge}}</code></pre>
   <p><code>relais-sign sign --key cle.relais --charge -</code></p>
   <label>{{t "publication.field.signature"}}<textarea name="signature" rows="2" spellcheck="false" required></textarea></label>
-  {{- else}}
+  {{- else if .Cle.Phrase}}
   <label>{{t "publication.field.passphrase"}}<input type="password" name="phrase" autocomplete="off" required autofocus></label>
   <p style="color:var(--muted)">{{t "publication.publish.passphrase_hint"}}</p>
   {{- end}}

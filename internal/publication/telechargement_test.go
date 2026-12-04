@@ -41,7 +41,7 @@ func TestTelechargementNonSigne(t *testing.T) {
 		t.Errorf("inconnu : %d", w.Code)
 	}
 	b.creerCleHub()
-	b.publier(url.Values{"phrase": {phraseEssai}, "cible": {"selection"}, "site": {"1"}})
+	b.publier(url.Values{"cible": {"selection"}, "site": {"1"}})
 	w := b.telecharger("jeton-04", chemin)
 	if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), b.zip) || w.Header().Get("Content-Type") != "application/zip" {
 		t.Errorf("publié : %d, %d octets", w.Code, w.Body.Len())
@@ -61,7 +61,7 @@ func TestTelechargementNonSigne(t *testing.T) {
 func TestTelechargementALaDemande(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCleHub()
-	b.publier(url.Values{"phrase": {phraseEssai}, "cible": {"selection"}, "boitier": {"4"}})
+	b.publier(url.Values{"cible": {"selection"}, "boitier": {"4"}})
 	b.envoyer(admin, "POST", "/scripts/10/publications/1/withdraw", url.Values{})
 	chemin := "/agent/v1/scripts/diagnostic/1.2.0"
 	if w := b.telecharger("jeton-05", chemin); w.Code != http.StatusNotFound {
@@ -132,8 +132,7 @@ func TestCleNonReconnueSignalee(t *testing.T) {
 func TestChaineRenvoyeeApresRefus(t *testing.T) {
 	b := nouveauBanc(t)
 	ancienne := b.creerCleHub()
-	if w := b.envoyer(admin, "POST", "/settings/signing/rotate", url.Values{"nouvelle": {"hub"},
-		"phrase": {phraseEssai2}, "phrase2": {phraseEssai2}, "ancienne_phrase": {phraseEssai}}); w.Code != http.StatusSeeOther {
+	if w := b.envoyer(admin, "POST", "/settings/signing/rotate", url.Values{"nouvelle": {"hub"}}); w.Code != http.StatusSeeOther {
 		t.Fatalf("rotation : %d", w.Code)
 	}
 	nouvelle, _ := CleActive(context.Background(), b.d)

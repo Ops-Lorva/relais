@@ -55,8 +55,6 @@ const (
 	utilisateurIOS = "netops-j5"
 	mdpIOS         = "Coffre-Secret-91"
 	enableIOS      = "Enable-Secret-42"
-	phraseJ5       = "phrase de publication du hub j5"
-	phraseJ5Bis    = "seconde phrase de publication j5"
 )
 
 // TestBoutEnBoutScripts : jalon 5 de bout en bout. Une clé de publication
@@ -97,8 +95,7 @@ func TestBoutEnBoutScripts(t *testing.T) {
 
 	// Clé de publication du hub.
 	exiger(t, "page des clés", admin.get("/settings/signing"), http.StatusOK)
-	exiger(t, "clé créée", admin.post("/settings/signing/create", url.Values{"phrase": {phraseJ5}, "phrase2": {phraseJ5},
-		"elevation": {admin.elever()}}), http.StatusSeeOther)
+	exiger(t, "clé créée", admin.post("/settings/signing/create", url.Values{"elevation": {admin.elever()}}), http.StatusSeeOther)
 	cle1, err := publication.CleActive(context.Background(), h.D)
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +116,7 @@ func TestBoutEnBoutScripts(t *testing.T) {
 	getcfg := importerScript(t, admin, "get-config")
 	for _, s := range []int64{diag, getcfg} {
 		exiger(t, "publication", admin.post(fmt.Sprintf("/scripts/%d/publications/new", s), url.Values{"cible": {"tous"},
-			"phrase": {phraseJ5}, "elevation": {admin.elever()}}), http.StatusSeeOther)
+			"elevation": {admin.elever()}}), http.StatusSeeOther)
 	}
 	attendre(t, "scripts reçus et vérifiés par le boîtier", func() bool { return len(b.moteur.Lister(true)) == 2 })
 
@@ -180,7 +177,7 @@ func TestBoutEnBoutScripts(t *testing.T) {
 	altere := importerScript(t, admin, "get-config", "nom: Get the configuration", "nom: Get the configuration (altered)",
 		"version: 1.0.0", "version: 1.0.9")
 	exiger(t, "publication du script à altérer", admin.post(fmt.Sprintf("/scripts/%d/publications/new", altere), url.Values{"cible": {"tous"},
-		"phrase": {phraseJ5}, "elevation": {admin.elever()}}), http.StatusSeeOther)
+		"elevation": {admin.elever()}}), http.StatusSeeOther)
 	alterer(t, h, altere)
 	var local scripts.Script
 	for _, s := range b.moteur.Lister(true) {
@@ -219,8 +216,8 @@ func TestBoutEnBoutScripts(t *testing.T) {
 	}
 
 	// Rotation signée par la clé courante : acceptée.
-	exiger(t, "rotation", admin.post("/settings/signing/rotate", url.Values{"ancienne_phrase": {phraseJ5}, "nouvelle": {"hub"},
-		"phrase": {phraseJ5Bis}, "phrase2": {phraseJ5Bis}, "elevation": {admin.elever()}}), http.StatusSeeOther)
+	exiger(t, "rotation", admin.post("/settings/signing/rotate", url.Values{"nouvelle": {"hub"},
+		"elevation": {admin.elever()}}), http.StatusSeeOther)
 	cle2, err := publication.CleActive(context.Background(), h.D)
 	if err != nil || cle2.ID == cle1.ID {
 		t.Fatalf("clé après rotation : %+v, %v", cle2, err)
@@ -402,7 +399,7 @@ func deployer(t *testing.T, admin *navigateur, version string) {
 	t.Helper()
 	exiger(t, "téléversement "+version, admin.envoyer("/settings/agent/upload", nil, "paquet",
 		"relais-agent_"+version+"_amd64.deb", fauxDeb(version)), http.StatusSeeOther)
-	exiger(t, "signature "+version, admin.post("/settings/agent/sign", url.Values{"version": {version}, "phrase": {phraseJ5Bis},
+	exiger(t, "signature "+version, admin.post("/settings/agent/sign", url.Values{"version": {version},
 		"elevation": {admin.elever()}}), http.StatusSeeOther)
 	exiger(t, "déploiement "+version, admin.post("/settings/agent/deploy", url.Values{"version": {version},
 		"elevation": {admin.elever()}}), http.StatusSeeOther)

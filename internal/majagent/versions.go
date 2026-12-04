@@ -210,9 +210,10 @@ func ecrireChiffre(d *app.Deps, chemin string, b []byte) error {
 }
 
 // signerVersion signe chaque paquet non signé de version avec la clé de
-// publication active : par phrase (clé du hub), ou par les signatures
-// collées, une par architecture (collees[arch], clé hors ligne). Rien
-// n'est gardé si une signature manque ou est fausse.
+// publication active : par le hub (phrase seulement pour une clé chiffrée
+// par phrase), ou par les signatures collées, une par architecture
+// (collees[arch], clé hors ligne). Rien n'est gardé si une signature
+// manque ou est fausse.
 func signerVersion(ctx context.Context, d *app.Deps, u *app.Utilisateur, version, phrase string, collees map[string]string) error {
 	ps, err := Paquets(ctx, d)
 	if err != nil {

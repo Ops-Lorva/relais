@@ -85,7 +85,7 @@ func verifierCible(ctx context.Context, d *app.Deps, c *Cible) error {
 	return nil
 }
 
-// signerEtPublier signe le script id avec la clé active (phrase, ou
+// signerEtPublier signe le script id avec la clé active (par le hub, ou
 // signature collée) puis le publie vers c. Rien n'est publié si la
 // signature échoue.
 func signerEtPublier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, phrase, collee string, c Cible) (int64, error) {

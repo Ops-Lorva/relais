@@ -32,11 +32,8 @@ var (
 	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", TousSites: true}
 )
 
-// Phrases de passe d'essai (12 caractères au moins).
-const (
-	phraseEssai  = "phrase de passe du hub"
-	phraseEssai2 = "nouvelle phrase du hub"
-)
+// phraseEssai chiffre une clé d'avant la clé maîtresse (kdf argon2id).
+const phraseEssai = "phrase de passe du hub"
 
 // banc tient un hub d'essai : boîtiers 4 (Clinique Nord, agent 0.5.0),
 // 5 (Cabinet Est, 0.5.0) et 6 (Clinique Nord, 0.4.0, sans scripts), un
@@ -172,7 +169,7 @@ func (b *banc) compter(q string, args ...any) int {
 // creerCleHub crée la clé de publication du hub par la page.
 func (b *banc) creerCleHub() Cle {
 	b.t.Helper()
-	w := b.envoyer(admin, "POST", "/settings/signing/create", url.Values{"phrase": {phraseEssai}, "phrase2": {phraseEssai}})
+	w := b.envoyer(admin, "POST", "/settings/signing/create", url.Values{})
 	if w.Code != http.StatusSeeOther {
 		b.t.Fatalf("création de la clé : code %d\n%s", w.Code, w.Body)
 	}
@@ -181,6 +178,48 @@ func (b *banc) creerCleHub() Cle {
 		b.t.Fatal(err)
 	}
 	return c
+}
+
+// creerClePhrase insère une clé du hub chiffrée par phraseEssai, comme
+// avant la clé maîtresse, et rend sa clé privée.
+func (b *banc) creerClePhrase() (Cle, ed25519.PrivateKey) {
+	b.t.Helper()
+	pub, priv, err := signature.Generer()
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	blob, kdf, err := signature.Chiffrer(priv, phraseEssai)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	if _, err := b.d.DB.Exec(`INSERT INTO cles_publication (id, publique, privee, kdf, cree_par, cree_le) VALUES (?, ?, ?, ?, 1, ?)`,
+		signature.ID(pub), base64.StdEncoding.EncodeToString(pub), blob, kdf, time.Now().Unix()); err != nil {
+		b.t.Fatal(err)
+	}
+	c, err := CleActive(context.Background(), b.d)
+	if err != nil || !c.Phrase {
+		b.t.Fatalf("clé à phrase : %+v, %v", c, err)
+	}
+	return c, priv
+}
+
+// privee ouvre la clé du hub id par la clé maîtresse.
+func (b *banc) privee(id string) ed25519.PrivateKey {
+	b.t.Helper()
+	var blob []byte
+	var kdf string
+	b.d.DB.QueryRow(`SELECT privee, kdf FROM cles_publication WHERE id = ?`, id).Scan(&blob, &kdf)
+	if kdf != kdfMaitre {
+		b.t.Fatalf("clé %s : kdf %q", id, kdf)
+	}
+	priv, err := ouvrirCle(b.d, id, blob)
+	if err != nil {
+		b.t.Fatalf("clé %s illisible : %v", id, err)
+	}
+	if _, err := ouvrirCle(b.d, "0123456789abcdef", blob); err == nil {
+		b.t.Errorf("clé %s ouverte sous un autre id", id)
+	}
+	return priv
 }
 
 // cleHorsLigne tire une clé « relais-sign » : id, publique, privée.

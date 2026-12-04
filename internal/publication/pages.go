@@ -24,7 +24,6 @@ func codeErreur(err error) (int, string, bool) {
 		cle  string
 	}{
 		{ErrPhrase, http.StatusForbidden, "publication.error.passphrase"},
-		{ErrPhraseInvalide, http.StatusBadRequest, "publication.error.passphrase_invalid"},
 		{ErrClePublique, http.StatusBadRequest, "publication.error.public_key"},
 		{ErrSignature, http.StatusBadRequest, "publication.error.signature"},
 		{ErrHorsLigne, http.StatusBadRequest, "publication.error.signature"},
@@ -92,7 +91,7 @@ func refusCles(w http.ResponseWriter, r *http.Request, d *app.Deps, err error) {
 }
 
 func creerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	_, err := creerCle(r.Context(), d, app.UtilisateurDe(r.Context()), r.PostFormValue("phrase"), r.PostFormValue("phrase2"))
+	_, err := CreerCle(r.Context(), d, app.UtilisateurDe(r.Context()))
 	if err != nil {
 		refusCles(w, r, d, err)
 		return
@@ -116,8 +115,6 @@ func tournerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		if rot.Publique == "" {
 			rot.Publique = " " // clé vide : refusée comme mal formée
 		}
-	} else {
-		rot.Phrase, rot.Confirmation = r.PostFormValue("phrase"), r.PostFormValue("phrase2")
 	}
 	// Première étape d'une rotation signée hors ligne : afficher la charge.
 	if r.PostFormValue("etape") == "charge" {

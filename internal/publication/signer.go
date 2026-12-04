@@ -92,9 +92,9 @@ func ChargeScript(ctx context.Context, d *app.Deps, id int64) ([]byte, agentprot
 	return signature.ChargeScript(s.Slug, s.Version, h[:]), p, nil
 }
 
-// signer signe le script id avec la clé active : par sa phrase (clé du
-// hub) ou par une signature collée, vérifiée (clé hors ligne, ou clé du
-// hub signée avec relais-sign). Rien n'est gardé en cas d'échec.
+// signer signe le script id avec la clé active : par le hub (SignerCharge)
+// ou par une signature collée, vérifiée (clé hors ligne, ou clé du hub
+// signée avec relais-sign). Rien n'est gardé en cas d'échec.
 func signer(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, phrase, collee string) error {
 	if _, err := CleActive(ctx, d); err != nil {
 		return err

@@ -1,12 +1,14 @@
 // Package publication tient les clés de publication du hub, la signature
-// des scripts (phrase de passe ou signature hors ligne), leur publication
-// vers tout le parc ou une sélection, la distribution de la liste aux
-// boîtiers (message scripts) et le téléchargement des archives signées.
+// des scripts (par le hub ou hors ligne), leur publication vers tout le
+// parc ou une sélection, la distribution de la liste aux boîtiers (message
+// scripts) et le téléchargement des archives signées.
 //
-// La clé privée du hub n'est jamais en clair : chiffrée par une phrase de
-// passe demandée à chaque signature, jamais gardée, et effacée dès la
-// signature faite. Une clé ne se remplace que par une rotation signée par
-// la précédente (docs/signature.md).
+// La clé privée du hub n'est jamais en clair : scellée par la clé
+// maîtresse (kdf « maitre »), ouverte à chaque signature d'un admin avec
+// élévation récente, et effacée dès la signature faite. Une clé plus
+// ancienne, chiffrée par phrase de passe, s'ouvre encore par sa phrase. Une
+// clé ne se remplace que par une rotation signée par la précédente
+// (docs/signature.md).
 package publication
 
 import (

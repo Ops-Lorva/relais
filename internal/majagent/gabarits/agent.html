@@ -45,7 +45,7 @@
     <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><code>{{.ChargeTexte}}</code></pre>
     <label>{{t "majagent.sign.signature" .Arch}}<textarea name="signature_{{.Arch}}" rows="2" spellcheck="false" required></textarea></label>
     {{- end}}
-    {{- else}}
+    {{- else if $v.Cle.Phrase}}
     <label>{{t "majagent.sign.passphrase"}}<input type="password" name="phrase" autocomplete="off" required></label>
     {{- end}}
     <div class="row"><button class="btn pri" type="submit">{{t "majagent.sign.submit"}}</button></div>

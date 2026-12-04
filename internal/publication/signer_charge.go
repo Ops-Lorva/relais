@@ -9,15 +9,17 @@ import (
 )
 
 // Signee est une charge signée par la clé active. HorsLigne : signature
-// collée (relais-sign), pas ouverte par phrase sur le hub.
+// collée (relais-sign), pas faite par le hub.
 type Signee struct {
 	CleID, Signature string
 	HorsLigne        bool
 }
 
-// SignerCharge signe charge avec la clé de publication active : par sa
-// phrase (clé du hub, effacée dès la signature faite), ou en vérifiant une
-// signature collée (clé hors ligne, ou clé du hub signée avec relais-sign).
+// SignerCharge signe charge avec la clé de publication active : le hub
+// signe avec sa clé, ouverte par la clé maîtresse (ou par phrase pour une
+// clé chiffrée par phrase) et effacée dès la signature faite ; ou il
+// vérifie une signature collée (clé hors ligne, ou clé du hub signée avec
+// relais-sign). L'appelant exige un admin avec élévation récente.
 // ErrPasDeCle, ErrPhrase, ErrSignature ; rien n'est gardé. Utilisée par
 // internal/majagent pour la charge relais-agent-v1.
 func SignerCharge(ctx context.Context, d *app.Deps, charge []byte, phrase, collee string) (Signee, error) {
@@ -31,7 +33,7 @@ func SignerCharge(ctx context.Context, d *app.Deps, charge []byte, phrase, colle
 		if cle.HorsLigne {
 			return Signee{}, ErrSignature
 		}
-		if s.Signature, err = signerAvec(ctx, d.DB, cle.ID, phrase, charge); err != nil {
+		if s.Signature, err = signerAvec(ctx, d, cle.ID, phrase, charge); err != nil {
 			return Signee{}, err
 		}
 	}

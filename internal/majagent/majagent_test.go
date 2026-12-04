@@ -16,6 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/publication"
 	"github.com/Ops-Lorva/relais/internal/signature"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
@@ -27,6 +28,7 @@ var (
 	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", TousSites: true}
 )
 
+// phraseEssai chiffre une clé d'avant la clé maîtresse (kdf argon2id).
 const phraseEssai = "phrase de passe du hub"
 
 // banc tient un hub d'essai : boîtiers 4 à 12 (arm64, agent 0.5.0), 13
@@ -86,8 +88,20 @@ func nouveauBanc(t *testing.T) *banc {
 	return b
 }
 
-// creerCle crée la clé de publication du hub, chiffrée par phraseEssai.
+// creerCle crée la clé de publication du hub, scellée par la clé
+// maîtresse comme le fait la page des clés.
 func (b *banc) creerCle() {
+	b.t.Helper()
+	c, err := publication.CreerCle(context.Background(), b.d, admin)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	b.cle = c.Publique
+}
+
+// creerClePhrase crée une clé du hub chiffrée par phraseEssai, comme
+// avant la clé maîtresse.
+func (b *banc) creerClePhrase() {
 	b.t.Helper()
 	pub, priv, err := signature.Generer()
 	if err != nil {
@@ -97,6 +111,11 @@ func (b *banc) creerCle() {
 	if err != nil {
 		b.t.Fatal(err)
 	}
+	b.insererCle(pub, blob, kdf)
+}
+
+func (b *banc) insererCle(pub []byte, blob []byte, kdf string) {
+	b.t.Helper()
 	b.cle = base64.StdEncoding.EncodeToString(pub)
 	if _, err := b.d.DB.Exec(`INSERT INTO cles_publication (id, publique, privee, kdf, cree_par, cree_le) VALUES (?, ?, ?, ?, 1, 0)`,
 		signature.ID(pub), b.cle, blob, kdf); err != nil {
@@ -141,7 +160,7 @@ func pret(t *testing.T) *banc {
 	b.creerCle()
 	b.paquet("0.5.1", "arm64")
 	b.paquet("0.5.1", "armhf")
-	if err := signerVersion(context.Background(), b.d, admin, "0.5.1", phraseEssai, nil); err != nil {
+	if err := signerVersion(context.Background(), b.d, admin, "0.5.1", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	return b
