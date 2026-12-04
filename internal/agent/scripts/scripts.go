@@ -5,17 +5,25 @@
 // (@etape), masquage des secrets, historique local. Contrat :
 // docs/scripts.md et docs/protocole-agent.md.
 //
-// Bouchon de la tâche 0 du jalon 5 : le corps est la tâche 4. D'ici là, le
-// boîtier n'a aucun script et n'en lance aucun.
+// Fichiers : magasin.go (archives signées et locales), confiance.go
+// (confiance.json), moteur.go (lancement, suivi, arrêt), lanceur.go
+// (systemd ou direct, socket de l'exécuteur, « relais-agent executer »),
+// masque.go, etapes.go, historique.go, hub.go (messages du hub).
 package scripts
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log"
+	"os"
+	"os/user"
+	"path/filepath"
+	"strconv"
+	"strings"
 
-	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
@@ -136,20 +144,56 @@ type Composants struct {
 }
 
 // Nouveau rend le moteur du boîtier ; il sert Socket jusqu'à la fin de
-// ctx.
-func Nouveau(ctx context.Context, c Composants) Moteur { return Indisponible{} }
-
-// Brancher ajoute à c.Gestionnaires (déjà posé, avant c.Executer) le
-// traitement de scripts, execution.lancer, execution.annuler,
-// cle_publication et lister ; url rend la base /agent/v1 pour les
-// téléchargements et dépôts.
-func Brancher(c *agentclient.Client, m Moteur, url func() string) {}
+// ctx. Les scripts tournent sous relais-script par
+// relais-script@<id>.service (ou relais-script-reseau@ pour « besoin:
+// reseau »). Un état illisible (confiance.json, historique) rend le
+// moteur absent.
+func Nouveau(ctx context.Context, c Composants) Moteur {
+	uid := -1
+	if u, err := user.Lookup("relais-script"); err == nil {
+		uid, _ = strconv.Atoi(u.Uid)
+	} else {
+		log.Printf("scripts : compte relais-script : %v", err)
+	}
+	srv := nouveauServeur(uid)
+	m, err := nouveauMoteur(ctx, c, &lanceurSystemd{jetons: filepath.Join(c.Dossier, DossierJetons), srv: srv, systemctl: systemctl})
+	if err != nil {
+		log.Printf("scripts : moteur non disponible : %v", err)
+		return Indisponible{}
+	}
+	socket := c.Socket
+	if socket == "" {
+		socket = CheminSocket
+	}
+	if err := srv.servir(ctx, socket); err != nil {
+		log.Printf("scripts : socket %s : %v", socket, err)
+	}
+	return m
+}
 
 // Executer est « relais-agent executer <id> », lancé par
 // relais-script@<id>.service sous relais-script : lit son jeton
 // (credential jeton), demande sa description à l'agent par CheminSocket,
-// lance le script et relaie sa sortie.
-func Executer(ctx context.Context, id string) error { return ErrIndisponible }
+// lance le script dans le dossier courant (celui de l'exécution) et
+// relaie sa sortie.
+func Executer(ctx context.Context, id string) error {
+	if !agentproto.IDExecutionValide(id) {
+		return fmt.Errorf("%w : id %q", ErrDemande, id)
+	}
+	creds := os.Getenv("CREDENTIALS_DIRECTORY")
+	if creds == "" {
+		return errors.New("executer : pas de jeton (CREDENTIALS_DIRECTORY absent, lancé hors de relais-script@.service ?)")
+	}
+	jeton, err := os.ReadFile(filepath.Join(creds, "jeton"))
+	if err != nil {
+		return err
+	}
+	dossier, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	return executer(ctx, CheminSocket, id, strings.TrimSpace(string(jeton)), dossier)
+}
 
 // Indisponible est le moteur absent : aucun script, rien ne se lance.
 type Indisponible struct{}

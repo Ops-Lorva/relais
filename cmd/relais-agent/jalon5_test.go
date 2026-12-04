@@ -60,6 +60,7 @@ func TestUniteScript(t *testing.T) {
 		"LoadCredential":            "jeton:/var/lib/relais/executions/%i.jeton",
 		"RestrictNetworkInterfaces": "~relais0", "KillMode": "control-group", "KillSignal": "SIGTERM", "TimeoutStopSec": "10s",
 		"Environment": "PATH=/usr/lib/relais/aide:/usr/bin:/bin", "UMask": "0007",
+		"StateDirectory": "relais-script/executions/%i", "StateDirectoryMode": "0700",
 	} {
 		if v := directives(t, service, nom); len(v) != 1 || v[0] != attendu {
 			t.Errorf("relais-script@ %s = %q, %q attendu", nom, v, attendu)
@@ -92,13 +93,35 @@ func TestUniteScript(t *testing.T) {
 	// polkit : relais démarre et arrête relais-script@*.service, rien
 	// d'autre de systemd.
 	regles := lireDeploy(t, "systeme/50-relais.rules")
-	for _, m := range []string{`"org.freedesktop.systemd1.manage-units"`, `/^relais-script@[a-z0-9][a-z0-9-]{0,62}\.service$/`, `verb === "start"`, `verb === "stop"`} {
+	for _, m := range []string{`"org.freedesktop.systemd1.manage-units"`, `/^relais-script(-reseau)?@[a-z0-9][a-z0-9-]{0,62}\.service$/`, `verb === "start"`, `verb === "stop"`} {
 		if !strings.Contains(regles, m) {
 			t.Errorf("50-relais.rules sans %s", m)
 		}
 	}
 	if strings.Contains(regles, "manage-unit-files") || strings.Contains(regles, `"restart"`) {
 		t.Error("50-relais.rules accorde plus que start et stop")
+	}
+}
+
+// TestUniteScriptReseau : relais-script-reseau@ est relais-script@ avec
+// CAP_NET_RAW seulement (scripts « besoin: reseau »).
+func TestUniteScriptReseau(t *testing.T) {
+	base := filepath.Join("../../deploy", "systeme/relais-script@.service")
+	reseau := filepath.Join("../../deploy", "systeme/relais-script-reseau@.service")
+	for _, nom := range []string{"User", "Group", "ExecStart", "LoadCredential", "StateDirectory", "StateDirectoryMode", "WorkingDirectory",
+		"ReadWritePaths", "InaccessiblePaths", "PrivateDevices", "RestrictNetworkInterfaces", "NoNewPrivileges", "ProtectSystem",
+		"ProtectHome", "PrivateTmp", "RuntimeMaxSec", "KillMode", "KillSignal", "TimeoutStopSec", "UMask", "SupplementaryGroups"} {
+		if a, b := directives(t, base, nom), directives(t, reseau, nom); strings.Join(a, "|") != strings.Join(b, "|") {
+			t.Errorf("%s : %q, %q dans relais-script@", nom, b, a)
+		}
+	}
+	for nom, attendu := range map[string]string{"AmbientCapabilities": "CAP_NET_RAW", "CapabilityBoundingSet": "CAP_NET_RAW"} {
+		if v := directives(t, reseau, nom); len(v) != 1 || v[0] != attendu {
+			t.Errorf("relais-script-reseau@ %s = %q, %q attendu", nom, v, attendu)
+		}
+	}
+	if v := directives(t, reseau, "Environment"); !slices.Contains(v, "NMAP_PRIVILEGED=1") || !slices.Contains(v, "PATH=/usr/lib/relais/aide:/usr/bin:/bin") {
+		t.Errorf("Environment %q", v)
 	}
 }
 
@@ -133,6 +156,7 @@ func TestPaquetJalon5(t *testing.T) {
 	}
 	for _, m := range []string{
 		`"$DEPLOY/systeme/relais-script@.service" "$UNITES/relais-script@.service" 0644`,
+		`"$DEPLOY/systeme/relais-script-reseau@.service" "$UNITES/relais-script-reseau@.service" 0644`,
 		`"$DEPLOY/systeme/relais-maj.path" "$UNITES/relais-maj.path" 0644`,
 		`"$DEPLOY/systeme/relais-maj.service" "$UNITES/relais-maj.service" 0644`,
 		`/usr/lib/relais/aide/`,
@@ -149,7 +173,7 @@ func TestPaquetJalon5(t *testing.T) {
 		"install -d -o relais -g relais -m 0700 \"$ETAT/maj\"",
 		"install -d -o relais -g relais -m 0700 \"$ETAT/executions\"",
 		"install -d -o relais -g relais-script -m 0750 /var/lib/relais-script",
-		"install -d -o relais -g relais-script -m 2750 /var/lib/relais-script/executions",
+		"install -d -o root -g relais-script -m 0750 /var/lib/relais-script/executions",
 		"deb-systemd-invoke start relais-maj.path",
 		`elif ! deb-systemd-helper debian-installed "$_u"; then`,
 	} {

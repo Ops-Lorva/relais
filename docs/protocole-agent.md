@@ -575,7 +575,7 @@ Les dossiers d'un site sont des dossiers de la bibliothèque (table `dossiers`) 
 { "id": "fedcba9876543210", "publique": "…", "signature_rotation": "…", "signee_par": "0123456789abcdef" }
 ```
 
-Le boîtier garde ses clés de confiance dans `confiance.json` (état de l'agent). Sans aucune clé, la première reçue après le rattachement est acceptée. Ensuite, une clé nouvelle n'est acceptée que si `signature_rotation` signe la charge `relais-cle-v1` de (`id`, `publique`) avec `signee_par`, clé déjà de confiance, ou si un technicien l'accepte sur le boîtier (page web ou menu, empreinte affichée). Sinon elle est refusée et mise en attente : `ConfianceEtat` `{ "cles": ["0123456789abcdef"], "refusee": "fedcba9876543210" }`, et le hub publie `cle.non_reconnue`. Un boîtier n'accepte aucun script ni paquet signé par une clé hors de `confiance.json`.
+Le boîtier garde ses clés de confiance dans `confiance.json` (état de l'agent). Sans aucune clé, la première reçue après le rattachement est acceptée. Ensuite, une clé nouvelle n'est acceptée que si `signature_rotation` signe la charge `relais-cle-v1` de (`id`, `publique`) avec `signee_par`, clé déjà de confiance, ou si un technicien l'accepte sur le boîtier (page web ou menu, empreinte affichée : `SHA256:` suivi du SHA-256 de la clé brute en base64 sans remplissage, comme `ssh-keygen -l` ; l'`id` de la clé est aussi accepté). Sinon elle est refusée et mise en attente : `ConfianceEtat` `{ "cles": ["0123456789abcdef"], "refusee": "fedcba9876543210" }`, et le hub publie `cle.non_reconnue`. Un boîtier n'accepte aucun script ni paquet signé par une clé hors de `confiance.json`.
 
 ## 16. Mise à jour de l'agent
 

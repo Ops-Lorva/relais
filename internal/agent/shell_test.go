@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -90,14 +91,27 @@ func serviceShell(t *testing.T, dossier string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ln.Close() })
+	// Le nettoyage attend la fin de chaque shell : bash écrit encore
+	// .bash_history dans dossier après le SIGHUP, ce qui ferait échouer la
+	// suppression du TempDir (« directory not empty »).
+	var shells sync.WaitGroup
+	t.Cleanup(func() {
+		ln.Close()
+		shells.Wait()
+	})
+	shells.Add(1)
 	go func() {
+		defer shells.Done()
 		for {
 			c, err := ln.Accept()
 			if err != nil {
 				return
 			}
-			go ServirShell(c, dossier)
+			shells.Add(1)
+			go func() {
+				defer shells.Done()
+				ServirShell(c, dossier)
+			}()
 		}
 	}()
 	return socket

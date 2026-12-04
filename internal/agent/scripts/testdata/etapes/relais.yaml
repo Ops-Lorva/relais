@@ -1,0 +1,19 @@
+nom: Étapes de test
+description: Script du banc du moteur (internal/agent/scripts).
+version: 1.0.0
+public: client
+besoin: [aucun]
+executable: run.sh
+duree_max: 1m
+etapes:
+  - Lire
+  - Écrire
+  - Finir
+parametres:
+  - id: cible
+    type: texte
+    libelle: Cible
+  - id: vlan
+    type: choix
+    libelle: VLAN
+    source: script

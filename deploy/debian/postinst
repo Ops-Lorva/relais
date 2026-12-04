@@ -62,10 +62,12 @@ dossiers() {
 	# exécutions de scripts, dans l'état de l'agent.
 	install -d -o relais -g relais -m 0700 "$ETAT/maj"
 	install -d -o relais -g relais -m 0700 "$ETAT/executions"
-	# Dossiers des exécutions : l'agent y crée un dossier par exécution,
-	# du groupe relais-script (hérité), seul inscriptible pour le script.
+	# Dossiers des exécutions : systemd y crée un dossier par exécution
+	# (StateDirectory de relais-script@.service), 0700 relais-script, seul
+	# inscriptible pour le script. Parent à root : l'agent n'y pose rien
+	# (ni dossier ni lien) à la place de systemd.
 	install -d -o relais -g relais-script -m 0750 /var/lib/relais-script
-	install -d -o relais -g relais-script -m 2750 /var/lib/relais-script/executions
+	install -d -o root -g relais-script -m 0750 /var/lib/relais-script/executions
 	install -d -o relais-shell -g relais-shell -m 0700 /var/lib/relais-shell
 	install -d -o root -g root -m 0755 /etc/relais /srv/relais
 	install -d -o relais -g relais-tech -m 2770 "$ECHANGE"

@@ -26,15 +26,18 @@ Paramètres : `id`, `type`, `libelle`, `aide`, `source`, `filtre`, `dossier`, `v
 
 ## Où et sous quel compte
 
-Le script tourne sur le boîtier sous le compte `relais-script`, dans l'unité `relais-script@<id>.service` démarrée par l'agent :
+Le script tourne sur le boîtier sous le compte `relais-script`, dans l'unité `relais-script@<id>.service` démarrée par l'agent (`relais-script-reseau@<id>.service` pour un script `besoin: [reseau]`, ci-dessous) :
 
 - aucune capacité, `NoNewPrivileges`, système en lecture seule (`ProtectSystem=strict`), `/tmp` privé, aucun périphérique (`PrivateDevices`) : ni port série, ni `/dev/ttyUSB*` ;
 - ni l'état de l'agent (`/var/lib/relais` : jeton du boîtier, techniciens, clés), ni sa socket locale (`/run/relais`), ni l'échange des techniciens (`/srv/relais`), ni `/etc/relais` ;
-- pas d'accès au tunnel (`relais0`) ; le réseau du client reste joignable, sans capacité (pas de socket brute : un `nmap` fait un scan par connexion) ;
-- seul endroit inscriptible : le dossier de l'exécution, `/var/lib/relais-script/executions/<id>`, dossier courant au lancement ;
+- pas d'accès au tunnel (`relais0`, `RestrictNetworkInterfaces=~relais0`) ; le réseau du client reste joignable, sans capacité (pas de socket brute : un `nmap` fait un scan par connexion) ;
+- un script `besoin: [reseau]` tourne dans `relais-script-reseau@<id>.service`, identique avec la seule capacité `CAP_NET_RAW` (sockets brutes, capture sans mode promiscuité) et `NMAP_PRIVILEGED=1` : `nmap -sS`, `-O`, ping ARP ; jamais `CAP_NET_ADMIN` (ni routes, ni interfaces, ni pare-feu du boîtier) ;
+- seul endroit inscriptible : le dossier de l'exécution, `/var/lib/relais-script/executions/<id>`, créé par systemd en 0700 `relais-script` (ni l'agent ni le groupe n'y entrent), dossier courant au lancement ; le script y est extrait dans `script/` ; rien n'y est supprimé à la fin ;
 - arrêt à `duree_max` (et au plus tard à 4 h) ou sur annulation : SIGTERM à tout le groupe de processus, SIGKILL 10 s après.
 
 La console, SSH, telnet et le dépôt de fichiers passent par l'agent, par la bibliothèque d'aide ci-dessous, avec le jeton de l'exécution.
+
+`RestrictNetworkInterfaces=` repose sur un programme BPF attaché au cgroup de l'unité. Sur un noyau (ou un systemd) sans BPF de cgroup, systemd ignore la directive et l'unité démarre quand même : le tunnel n'est alors plus fermé au script. Si une version de systemd refusait l'unité à cause de cette directive, le repli est un drop-in `/etc/systemd/system/relais-script@.service.d/tunnel.conf` (et de même pour `relais-script-reseau@.service.d/`) contenant `[Service]` puis `RestrictNetworkInterfaces=` : une affectation vide remet la liste à zéro. La directive ne vise que les interfaces présentes au démarrage de l'unité : un tunnel monté pendant l'exécution n'est pas couvert.
 
 ## Ce que le script reçoit
 
@@ -54,6 +57,10 @@ Variables d'environnement :
 | `RELAIS_AIDE` | bibliothèque d'aide en shell à sourcer : `/usr/lib/relais/aide/relais.sh` |
 | `RELAIS_AIDE_PY` | bibliothèque d'aide en Python : `/usr/lib/relais/aide/relais.py` (`/usr/lib/relais/aide` est aussi dans `PATH` et `PYTHONPATH`) |
 | `PATH` | `/usr/lib/relais/aide:/usr/bin:/bin` |
+| `PYTHONPATH` | `/usr/lib/relais/aide` (`import relais`) |
+| `LANG` | `C.UTF-8` |
+
+Rien d'autre : l'environnement est reconstruit par l'agent, sans rien du service. Les secrets ne passent que par l'environnement ; le jeton de l'exécution est masqué dans la sortie comme un secret.
 
 Les valeurs d'un `mot_de_passe` et d'un `identifiant` passent du hub au boîtier par le lien de l'agent, restent en mémoire et ne sont données qu'au script ; elles sont effacées à la fin et n'apparaissent ni dans le journal, ni dans l'historique, ni dans les paramètres gardés.
 
