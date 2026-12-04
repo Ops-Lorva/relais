@@ -130,10 +130,16 @@ func (s *Serveur) connexion(ctx context.Context, nc net.Conn) {
 		return
 	}
 	nc.SetDeadline(time.Time{})
+	arret := ctx
 	ctx, annuler := context.WithCancel(ctx)
 	defer annuler()
 	go func() {
 		<-ctx.Done()
+		// À l'arrêt du hub, les rebonds sont clos pour cette raison avant
+		// que la fermeture de la connexion ne les termine en « fin ».
+		if arret.Err() != nil {
+			s.fermer(func(r *rebond) bool { return r.sc == sc }, raisonArret)
+		}
 		sc.Close()
 	}()
 	// Aucune requête globale n'est servie : tcpip-forward est refusé.

@@ -475,7 +475,14 @@ func TestArretAttendLesRebonds(t *testing.T) {
 	b.arreter()
 	var n int
 	if err := b.d.DB.QueryRow(`SELECT COUNT(*) FROM rebonds_ssh WHERE fin IS NOT NULL AND raison_fin = ?`, raisonArret).Scan(&n); err != nil || n != 1 {
-		t.Fatalf("%d rebond(s) clos à l'arrêt : %v", n, err)
+		var raisons []string
+		lignes, _ := b.d.DB.Query(`SELECT IFNULL(raison_fin, '') FROM rebonds_ssh`)
+		for lignes != nil && lignes.Next() {
+			var r string
+			lignes.Scan(&r)
+			raisons = append(raisons, r)
+		}
+		t.Fatalf("%d rebond(s) clos à l'arrêt (raisons %q) : %v", n, raisons, err)
 	}
 }
 
