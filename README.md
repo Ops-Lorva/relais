@@ -186,7 +186,7 @@ make agent   # agent binaries and SHA256SUMS in bin/
 Not available yet:
 
 1. **Remote work**: box shell and local tools started from the hub, SSH jump through the hub to the box, terminals closed when a right is lost.
-2. **Script execution**: signed scripts run on the box from the hub, the web page or the menu, generated forms, credential vault, choice of where the report goes (library or site folder), agent updates driven by the hub.
+2. **Script execution**: signed scripts run on the box from the hub, the web page or the menu, generated forms, credential vault, choice of where the report goes (library or site folder), agent updates driven by the hub. In progress: the box-side engine, per-site folders and the credential vault are in the code but not in a release; signing and publishing, launching from the hub and agent updates are not done yet. Design: [`docs/scripts.md`](docs/scripts.md) and [`docs/signature.md`](docs/signature.md) (French).
 3. **Equipment and IOS**: equipment tracked by serial number, configuration history and comparison, prepared operations, assisted IOS upgrade.
 4. **v1**: public documentation, security audit, published official catalogue, release `1.0.0`.
 

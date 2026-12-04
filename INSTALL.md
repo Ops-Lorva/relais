@@ -142,6 +142,16 @@ docker compose start relais-hub
 
 `--force` n'est nécessaire que si le volume contient déjà des données : sans lui, rien n'est touché. **Rien n'est supprimé** : l'état en place est déplacé dans `avant-restauration-<date>` du volume `relais_data`. Avant de toucher au volume, la restauration vérifie l'archive (marqueur, clé, sommes de chaque fichier, intégrité de la base). Une archive d'un hub plus récent est refusée : installer au moins la version indiquée. Une archive d'un hub plus ancien est acceptée ; ses données migrent au démarrage.
 
+## Scripts : ce qui change pour l'administrateur
+
+> **Jalon 5, en cours.** Les trois points ci-dessous sont dans le code fusionné, pas encore dans une version publiée du hub. Pas encore disponibles : la clé de publication, la signature et la publication des scripts, leur lancement depuis le hub, l'historique des exécutions et la mise à jour de l'agent depuis le hub (qui demandera l'accès sortant à `api.github.com` pour lister les versions). Voir [`docs/signature.md`](docs/signature.md) et [`docs/scripts.md`](docs/scripts.md) pour ce qui est prévu.
+
+**Dossiers par site.** Chaque site a son propre arbre de dossiers, créé au premier besoin : il s'ouvre depuis le bloc « Fichiers » de la fiche du site et apparaît dans la bibliothèque sous « Sites ». Les droits sont ceux du site : un technicien ne voit, ne lit et ne remplit que les dossiers de ses sites, l'écriture reste réservée aux administrateurs. La racine d'un site ne se renomme, ne se déplace ni ne se supprime, et un dossier ne passe jamais de la bibliothèque à un site, ni d'un site à un autre.
+
+**Dossier des résultats.** Les fichiers qu'un script dépose avec la destination « bibliothèque » arrivent dans un dossier de la bibliothèque (pas d'un site). Par défaut, c'est un dossier « Résultats » à la racine, créé au premier usage. Pour en choisir un autre, un administrateur ouvre le dossier voulu dans la bibliothèque et utilise « Ranger ici les résultats des scripts » (réglage `dossier_resultats`). La destination « site » range à la racine du dossier du site du boîtier.
+
+**Coffre d'identifiants.** `/credentials` garde les identifiants que les scripts utilisent pour se connecter aux équipements : utilisateur, mot de passe, mot de passe `enable`, clé SSH, communauté SNMP, avec une portée globale, de site, de boîtier ou de port console. Les valeurs sont chiffrées avec la clé maîtresse et ne sont jamais réaffichées. Seul un administrateur crée, modifie ou retire un identifiant, et chacune de ces actions demande l'élévation (second facteur récent). Un technicien ne voit que les noms des identifiants globaux et de ses sites, pour les choisir au lancement d'un script. Ils sont inclus dans les sauvegardes, chiffrés ; la clé maîtresse n'y est toujours pas.
+
 ## Mise à jour
 
 Modifier la ligne `image:` de `docker-compose.yml` (version épinglée, jamais `latest` ; les versions sont listées dans les Releases GitHub, tags `hub-X.Y.Z`), puis :

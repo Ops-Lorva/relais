@@ -186,7 +186,7 @@ make agent   # binaires de l'agent et SHA256SUMS dans bin/
 Pas encore disponible :
 
 1. **Travail à distance** : shell du boîtier et outils locaux lancés depuis le hub, rebond SSH par le hub jusqu'au boîtier, terminaux fermés à la perte d'un droit.
-2. **Scripts exécutés** : scripts signés lancés sur le boîtier depuis le hub, la page web ou le menu, formulaires générés, coffre d'identifiants, choix de la destination du rapport (bibliothèque ou dossier du site), mise à jour de l'agent pilotée par le hub.
+2. **Scripts exécutés** : scripts signés lancés sur le boîtier depuis le hub, la page web ou le menu, formulaires générés, coffre d'identifiants, choix de la destination du rapport (bibliothèque ou dossier du site), mise à jour de l'agent pilotée par le hub. En cours : le moteur côté boîtier, les dossiers par site et le coffre d'identifiants sont dans le code mais pas dans une version publiée ; la signature et la publication, le lancement depuis le hub et la mise à jour de l'agent ne sont pas encore faits. Conception : [`docs/scripts.md`](docs/scripts.md) et [`docs/signature.md`](docs/signature.md).
 3. **Équipements et IOS** : équipements suivis par numéro de série, historique et comparaison des configurations, opérations préparées, mise à jour IOS assistée.
 4. **v1** : documentation publique, audit de sécurité, catalogue officiel publié, release `1.0.0`.
 

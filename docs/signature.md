@@ -1,0 +1,99 @@
+# Signature des scripts et des paquets
+
+Un boîtier n'exécute un script, et n'installe une version de l'agent, que s'ils sont signés par une clé en laquelle il a confiance. Ce document décrit la clé de publication, l'outil hors ligne `relais-sign` et la confiance des boîtiers. Les charges exactes sont dans [`protocole-agent.md`](protocole-agent.md), § 14 et 15.
+
+> **État.** Livrés dans le code : la signature (Ed25519, clé chiffrée par phrase de passe), `relais-sign` et la confiance du boîtier (`confiance.json`, rotation, acceptation locale). **Jalon 5, en cours** : la création de la clé, la signature et la publication depuis le hub, ainsi que l'écran d'acceptation d'une clé sur la page web et dans le menu du boîtier. Ce qui suit sur le hub décrit le comportement prévu.
+
+## Principe
+
+- Algorithme : Ed25519 seul. Une signature par version de script, et par architecture pour un paquet de l'agent.
+- On ne signe jamais le fichier lui-même mais une **charge canonique** qui contient son empreinte (voir plus bas) : une charge d'un autre type est refusée, un fichier modifié d'un octet aussi.
+- Le boîtier vérifie avant d'exécuter ou d'installer ; l'aide qui installe l'agent en root revérifie elle-même avec `confiance.json`.
+
+## La clé de publication
+
+Une seule clé signe ce que le hub publie. Elle existe sous deux formes.
+
+**Sur le hub.** La clé privée est chiffrée par une phrase de passe (argon2id, 64 Mio, 3 passes, puis AES-256-GCM) ; elle n'est jamais en clair, ni en base, ni sur disque, ni dans les journaux. La phrase compte **12 caractères au moins**. Elle est demandée **à chaque publication**, avec l'élévation (second facteur récent), n'est jamais gardée, et la clé déchiffrée est effacée de la mémoire dès la signature faite. Une mauvaise phrase ne publie rien.
+
+**Hors ligne.** La clé privée ne quitte pas le poste de l'admin (`relais-sign`, ci-dessous). Le hub ne reçoit que la clé publique ; à chaque publication, il affiche la charge à signer et attend la signature collée.
+
+Une clé ne se remplace pas sans rotation signée (voir « Confiance du boîtier »).
+
+## `relais-sign`
+
+Binaire autonome, sans hub ni agent, publié avec les Releases `agent-*` à partir de celle du jalon 5, pour Linux, macOS et Windows (`relais-sign-<système>-<architecture>`, vérifiable avec `SHA256SUMS`).
+
+```sh
+relais-sign keygen --out cle.relais
+relais-sign charge script mon-script.zip mon-script 1.2.0 > charge.txt
+relais-sign sign --key cle.relais --charge charge.txt
+relais-sign verify --key cle.relais --charge charge.txt --sig <signature>
+```
+
+| Commande | Rôle |
+|---|---|
+| `keygen --out cle.relais` | crée une paire de clés ; la phrase est demandée deux fois ; refuse d'écraser un fichier existant ; affiche l'`id` et la clé publique (base64) à donner au hub |
+| `sign --key cle.relais --charge <fichier ou ->` | affiche la charge et l'id de la clé, demande la phrase, écrit la signature (base64) sur la sortie standard |
+| `verify (--key cle.relais \| --pub <clé publique>) --charge <fichier ou -> --sig <signature>` | vérifie une signature ; `--key` prend la clé publique du fichier, sans phrase de passe |
+| `charge script <zip> <slug> <version>` | écrit la charge d'un script : l'empreinte SHA-256 de l'archive est calculée pour vous |
+| `charge agent <deb> <version> <arch>` | écrit la charge d'un paquet de l'agent (`arm64`, `armhf`, `amd64`) |
+| `version` | version de l'outil |
+
+`sign` refuse tout ce qui n'est pas une charge du contrat ; les fins de ligne d'un copier-coller (CRLF, dernière ligne sans fin) sont ramenées à la forme canonique avant de signer. Le résultat de `charge`, `sign` et `verify` va sur la sortie standard, les invites et rappels sur la sortie d'erreur : on peut chaîner par tubes (`relais-sign charge … | relais-sign sign --key cle.relais --charge -`).
+
+**La phrase de passe se lit uniquement au terminal**, sans écho (`/dev/tty` sous Linux et macOS, la console sous Windows). Jamais sur l'entrée standard (qui peut porter la charge), jamais dans l'environnement, jamais en argument. Sans terminal, la commande échoue.
+
+### Le fichier `cle.relais`
+
+Un JSON, créé en `0600` :
+
+```json
+{
+  "format": "relais-sign-v1",
+  "id": "0123456789abcdef",
+  "publique": "<clé publique Ed25519, base64>",
+  "kdf": "argon2id$m=65536,t=3,p=4$<sel base64>",
+  "privee": "<graine chiffrée AES-256-GCM, base64>"
+}
+```
+
+`id` est l'identifiant de la clé (16 caractères hexadécimaux, début du SHA-256 de la clé publique). La clé privée n'y est que chiffrée ; sans le fichier et sa phrase, plus rien ne se signe avec cette clé : les garder à part, en plusieurs exemplaires, hors du hub.
+
+## Charges canoniques
+
+Une charge est du texte, une valeur par ligne, chaque ligne terminée par un saut de ligne :
+
+```
+relais-script-v1
+<slug>
+<version>
+<sha256 de l'archive .zip, en hexadécimal minuscule>
+```
+
+```
+relais-agent-v1
+<version>
+<arch>
+<sha256 du .deb, en hexadécimal minuscule>
+```
+
+```
+relais-cle-v1
+<id de la nouvelle clé>
+<clé publique de la nouvelle clé, base64>
+```
+
+La troisième sert à la rotation de clé. Le type en première ligne est signé avec le reste : une signature de script ne vaut jamais pour un paquet.
+
+## Confiance du boîtier
+
+Le boîtier garde ses clés de confiance dans `confiance.json` (état de l'agent, illisible par les scripts).
+
+1. **Première clé.** La première clé de publication reçue après le rattachement est gardée.
+2. **Rotation signée.** Une clé nouvelle n'est acceptée que si elle arrive signée (charge `relais-cle-v1`) par une clé déjà de confiance : l'ancienne clé signe la nouvelle, hors ligne ou depuis le hub, et le hub joint cette signature.
+3. **Acceptation locale.** Sinon la clé est refusée et mise **en attente** ; le hub signale `cle.non_reconnue` aux administrateurs. Un technicien peut l'accepter **sur le boîtier**, en comparant l'empreinte affichée, de la forme `SHA256:…` (le SHA-256 de la clé brute en base64 sans remplissage, comme `ssh-keygen -l`), avec celle que l'admin lit sur le hub.
+
+Prendre le contrôle du hub ne suffit donc pas pour faire accepter une clé de remplacement à un parc déjà rattaché : il faut l'ancienne clé, ou une personne sur chaque boîtier. Un boîtier n'accepte aucun script ni paquet signé par une clé hors de `confiance.json`.
+
+Un script déposé à la main sur un boîtier par un technicien n'est pas signé ; il reste local, voir [`boitier.md`](boitier.md).

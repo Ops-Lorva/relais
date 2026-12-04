@@ -186,7 +186,7 @@ make agent   # binarios del agente y SHA256SUMS en bin/
 Aún no disponible:
 
 1. **Trabajo a distancia**: shell de la caja y herramientas locales lanzadas desde el hub, salto SSH a través del hub hasta la caja, terminales cerrados al perder un permiso.
-2. **Ejecución de scripts**: scripts firmados ejecutados en la caja desde el hub, la página web o el menú, formularios generados, almacén de credenciales, elección del destino del informe (biblioteca o carpeta del sitio), actualización del agente dirigida por el hub.
+2. **Ejecución de scripts**: scripts firmados ejecutados en la caja desde el hub, la página web o el menú, formularios generados, almacén de credenciales, elección del destino del informe (biblioteca o carpeta del sitio), actualización del agente dirigida por el hub. En curso: el motor del lado de la caja, las carpetas por sitio y el almacén de credenciales están en el código pero no en una versión publicada; la firma y la publicación, el lanzamiento desde el hub y la actualización del agente aún no están hechos. Diseño: [`docs/scripts.md`](docs/scripts.md) y [`docs/signature.md`](docs/signature.md) (en francés).
 3. **Equipos e IOS**: equipos identificados por número de serie, historial y comparación de configuraciones, operaciones preparadas, actualización de IOS asistida.
 4. **v1**: documentación pública, auditoría de seguridad, catálogo oficial publicado, release `1.0.0`.
 

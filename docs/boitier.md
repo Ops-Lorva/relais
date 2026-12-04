@@ -191,6 +191,47 @@ Depuis la page Outils (et Capture, Scan dans le menu ; depuis le hub, la fiche d
 
 Les cibles proposées viennent de la passerelle, des voisins CDP/LLDP et du dernier scan. Les captures se téléchargent depuis Fichiers (`/var/lib/relais/captures`). Une capture déposée sur le hub (200 Mio au plus) reste sur le boîtier, renommée `.pcapng.envoye` : elle n'est jamais supprimée. Chaque action est notée au journal du boîtier (`journalctl -u relais-agent`).
 
+## Scripts
+
+Un script est une archive signée par l'admin (voir [`signature.md`](signature.md)) qui pilote une console, un équipement en SSH ou en telnet, ou le réseau client, et rend des étapes et un résultat. Format et contrat : [`scripts.md`](scripts.md).
+
+> **État.** Le moteur du boîtier, son isolement et la bibliothèque d'aide sont livrés dans le code. **Jalon 5, en cours** : la publication et le lancement depuis le hub, les écrans « Scripts » de la page web et du menu, et l'acceptation d'une clé de publication depuis ces écrans. Jusque-là, l'entrée « Scripts » du menu est vide.
+
+**Un compte dédié.** Un script ne tourne jamais sous `relais` (l'agent) ni sous `tech` : l'agent le lance sous le compte système `relais-script`, sans mot de passe ni shell, dans une unité systemd par exécution (`relais-script@<id>.service`, ou `relais-script-reseau@<id>.service` pour un script qui a besoin du réseau brut).
+
+**Ce qu'un script peut faire :**
+
+- écrire dans le dossier de son exécution (`/var/lib/relais-script/executions/<id>`) et dans un `/tmp` qui lui est propre ;
+- joindre le réseau client (connexions TCP et UDP ordinaires) ; un script `besoin: reseau` dispose en plus des sockets brutes (`nmap -sS`, `-O`, ARP), rien d'autre ;
+- parler à la console, en SSH ou en telnet à un équipement, et déposer des fichiers, **par l'agent** (bibliothèque d'aide, avec un jeton valable pour cette seule exécution) ;
+- tourner jusqu'à la `duree_max` de son manifeste (4 h au plus), puis être arrêté.
+
+**Ce qu'un script ne peut pas faire :**
+
+- lire l'état de l'agent (`/var/lib/relais` : jeton du boîtier, techniciens, clés SSH, clés de confiance), sa socket locale, l'échange des techniciens ou `/etc/relais` ;
+- ouvrir un port série (`/dev/ttyUSB*`) : la console passe par l'agent ;
+- voir les processus des autres comptes ni ceux d'une autre exécution (chaque exécution a son espace de processus) ;
+- écrire ailleurs que dans le dossier de son exécution, élever ses droits (aucune capacité, `NoNewPrivileges`) ni changer routes, interfaces ou pare-feu ;
+- emprunter le tunnel vers le hub, tant que le noyau le permet (`RestrictNetworkInterfaces`, voir [`scripts.md`](scripts.md) pour le repli).
+
+Les exécutions partagent l'uid `relais-script` : l'isolement entre elles tient aux dossiers en `0700`, aux espaces de processus séparés et au fait que les scripts publiés sont signés par l'admin.
+
+Les mots de passe et identifiants d'un lancement ne sont donnés qu'au script, en mémoire ; ils sont masqués dans la sortie avant qu'elle quitte l'agent et n'apparaissent ni dans le journal ni dans l'historique.
+
+**Script local.** Un technicien peut déposer sur le boîtier un script qui n'est pas publié, en SSH :
+
+```sh
+relais-agent script deposer mon-script.zip
+```
+
+Il reste sur ce boîtier, n'est jamais proposé en mode client et porte le badge « local, non signé ». Une exécution locale range ses résultats dans le dossier du site ou celui des résultats de la bibliothèque, ou nulle part.
+
+**Clé de publication.** Le boîtier garde la première clé reçue ; une clé nouvelle n'est acceptée que signée par une clé déjà de confiance, ou par un technicien sur le boîtier, après comparaison de l'empreinte `SHA256:…` avec celle du hub. Voir [`signature.md`](signature.md).
+
+**Dépendance.** La bibliothèque d'aide existe en shell et en Python : le paquet `relais-agent` dépend de `python3-minimal`, installé avec lui.
+
+**Mise à jour de l'agent depuis le hub.** À venir (jalon 5, en cours) : le hub proposera une version signée, le boîtier la vérifiera, l'installera et reviendra seul à la version précédente si la nouvelle ne démarre pas. Jusque-là, la mise à jour se fait comme dans [`agent-installation.md`](agent-installation.md).
+
 ## Fichiers
 
 | Dossier | Contenu |

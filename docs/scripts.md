@@ -16,7 +16,9 @@ Chemins relatifs seulement, sans `..` ni barre oblique inverse. L'archive est si
 
 ## Manifeste (`relais.yaml`)
 
-Clés : `nom`, `description`, `version`, `public` (`client` ou `technicien`), `besoin` (liste parmi `equipement`, `console`, `reseau`, `aucun`), `parametres`, `etapes`, `duree_max` (durée Go, par exemple `15m` ; 4 h au plus), `executable` (défaut `run.sh`), et, facultatifs, `compatibilite` et `notes`.
+Clés : `nom`, `description`, `version`, `public` (`client` ou `technicien`), `besoin` (liste parmi `equipement`, `console`, `reseau`, `aucun`), `parametres`, `etapes`, `duree_max` (durée Go, par exemple `15m` ; 4 h au plus), `executable` (défaut `run.sh`), et, facultatifs, `depose`, `compatibilite` et `notes`.
+
+`depose: true` annonce que le script dépose des fichiers (`relais_deposer`) : le formulaire de lancement ajoute alors le champ « Ranger le résultat dans » (voir plus bas). Sans elle (défaut `false`), le champ n'est pas proposé et la destination reste vide.
 
 Paramètres : `id`, `type`, `libelle`, `aide`, `source`, `filtre`, `dossier`, `visible_si`, `motif`, `requis`, `multiple`, `defaut`, `min`, `max`, `options`. Types : `texte`, `nombre`, `choix`, `case`, `ip`, `reseau`, `vlan`, `interface`, `mot_de_passe`, `identifiant`, `fichier`, `port_console`. Sources : `interfaces`, `vlans` (jalon 6), `script`.
 
@@ -32,6 +34,7 @@ Le script tourne sur le boîtier sous le compte `relais-script`, dans l'unité `
 - ni l'état de l'agent (`/var/lib/relais` : jeton du boîtier, techniciens, clés), ni sa socket locale (`/run/relais`), ni l'échange des techniciens (`/srv/relais`), ni `/etc/relais` ;
 - pas d'accès au tunnel (`relais0`, `RestrictNetworkInterfaces=~relais0`) ; le réseau du client reste joignable, sans capacité (pas de socket brute : un `nmap` fait un scan par connexion) ;
 - un script `besoin: [reseau]` tourne dans `relais-script-reseau@<id>.service`, identique avec la seule capacité `CAP_NET_RAW` (sockets brutes, capture sans mode promiscuité) et `NMAP_PRIVILEGED=1` : `nmap -sS`, `-O`, ping ARP ; jamais `CAP_NET_ADMIN` (ni routes, ni interfaces, ni pare-feu du boîtier) ;
+- un espace de PID par exécution (`PrivatePIDs=yes`) et les processus des autres comptes cachés (`ProtectProc=invisible`) : toutes les exécutions partagent l'uid `relais-script`, et sans cet espace l'une lirait `/proc/<pid>/environ` d'une autre, donc ses secrets ; `relais-agent executer` y est le PID 1, et le noyau tue ce qui reste quand il se termine ;
 - seul endroit inscriptible : le dossier de l'exécution, `/var/lib/relais-script/executions/<id>`, créé par systemd en 0700 `relais-script` (ni l'agent ni le groupe n'y entrent), dossier courant au lancement ; le script y est extrait dans `script/` ; rien n'y est supprimé à la fin ;
 - arrêt à `duree_max` (et au plus tard à 4 h) ou sur annulation : SIGTERM à tout le groupe de processus, SIGKILL 10 s après.
 
@@ -79,11 +82,11 @@ Pour un champ `source: script`, Relais appelle `run.sh --lister <id du champ>` d
 
 ## Bibliothèque d'aide
 
-`relais.sh` (à sourcer : `. "$RELAIS_AIDE"`) et `relais.py` (`import relais`) exposent les mêmes fonctions ; chacune appelle `relais-agent aide <commande>`, qui joint l'agent par `RELAIS_SOCKET` avec `RELAIS_JETON`. Une session vers l'équipement par exécution, tenue par l'agent ; la console est prise au clavier pour la durée de l'exécution et enregistrée comme une session.
+`relais.sh` (à sourcer : `. "$RELAIS_AIDE"`) et `relais.py` (`import relais`) exposent les mêmes fonctions ; chacune appelle `relais-agent aide <commande>`, qui joint l'agent par `RELAIS_SOCKET` avec `RELAIS_JETON`. Une session vers l'équipement par exécution, tenue par l'agent ; la console est prise au clavier pour la durée de l'exécution, sous l'identité `script:<id de l'exécution>` (c'est elle qui apparaît comme porteuse du clavier), et enregistrée comme une session.
 
 | Shell | Python | `relais-agent aide` | Rôle |
 |---|---|---|---|
-| `relais_connect [ID]` | `connect(id=None)` | `connect [ID]` | ouvre la session vers `RELAIS_CONNEXION` ; avec `ID`, s'authentifie avec `RELAIS_<ID>_*` (console : `console_login`) |
+| `relais_connect [ID]` | `connect(id=None)` | `connect [ID]` | ouvre la session vers `RELAIS_CONNEXION` ; avec `ID`, s'authentifie avec `RELAIS_<ID>_*` puis passe en mode privilégié : `enable` jusqu'à l'invite `#` (console, SSH, telnet) |
 | `relais_envoyer LIGNE` | `envoyer(ligne)` | `envoyer LIGNE` | envoie une ligne (retour chariot ajouté) |
 | `relais_envoyer_secret LIGNE` | `envoyer_secret(ligne)` | `envoyer-secret` (ligne lue sur l'entrée standard) | envoie une ligne qui contient un secret, jamais en argument ni dans la sortie ; son écho est masqué |
 | `relais_attendre_invite [MOTIF] [DÉLAI]` | `attendre_invite(motif=None, delai=60)` | `attendre-invite [MOTIF] [DÉLAI]` | écrit ce que l'équipement a envoyé jusqu'à l'invite (ERE, défaut `[>#] *$`, `--More--` paginé seul) ; code 1 au délai dépassé |
@@ -94,6 +97,10 @@ Pour un champ `source: script`, Relais appelle `run.sh --lister <id du champ>` d
 | `relais_fin` | `fin()` | `fin` | ferme la session (sinon fermée à la fin de l'exécution) |
 
 Codes de retour de `relais-agent aide` : 0 succès ; 1 échec attendu (délai dépassé, identifiant refusé, connexion impossible), message sur la sortie d'erreur ; 2 usage ; 3 jeton refusé ou exécution finie.
+
+En Python, un code non nul lève `relais.Erreur` (sous-classe d'`Exception`) : `code` (1, 2 ou 3 ci-dessus), le message de `relais-agent` comme texte, et `sortie`, ce que la commande avait écrit avant d'échouer. Le message est aussi recopié sur la sortie d'erreur du script. Un script qui laisse l'exception remonter se termine en échec, et sa dernière ligne d'erreur devient `derniere_erreur`.
+
+`connect` sans `ID` ouvre la session sans s'authentifier ; elle est permise en console et en telnet (le script conduit lui-même la connexion). En SSH, `connect` sans identifiant échoue avec le code 1 (« SSH : identifiant requis ») : la connexion SSH s'authentifie toujours, avec le mot de passe ou la clé de l'identifiant. Avec `ID`, un identifiant absent ou refusé par l'équipement échoue aussi avec le code 1.
 
 SSH : mot de passe ou clé de l'identifiant ; clé d'hôte notée au premier contact (`known_hosts` du boîtier) puis comparée : une clé changée est refusée. Telnet : RFC 854 minimal, seules les options echo et suppress-go-ahead sont acceptées.
 
@@ -106,7 +113,9 @@ SSH : mot de passe ou clé de l'identifiant ; clé d'hôte notée au premier con
 - `dossier:<id>` : un dossier choisi, de la bibliothèque ou du site ;
 - vide : nulle part ailleurs que l'exécution.
 
-Le formulaire de lancement (hub, page locale, menu SSH) propose le dossier du site s'il existe, sinon la bibliothèque. Le rangement suit les droits de qui a lancé ; refusé, le fichier reste attaché à l'exécution. Hors ligne, l'agent garde le fichier et le dépose à la reprise. Le script ne choisit pas la destination : il dépose, Relais range.
+Une exécution lancée depuis le hub choisit parmi ces quatre destinations, dans la limite de ses droits : `site` exige que le boîtier ait un site ; `dossier:<id>` vise un dossier de l'arbre du site du boîtier ou le dossier des résultats, et, pour un administrateur seulement, tout autre dossier de la bibliothèque. Une exécution **locale** (page web ou menu du boîtier, sans compte du hub) ne peut choisir que `site` ou `bibliotheque`, ou aucune : `dossier:<id>` est refusé. `bibliotheque` range dans le dossier du réglage `dossier_resultats`, ou, à défaut, dans un dossier « Résultats » créé au premier usage à la racine de la bibliothèque.
+
+Le formulaire de lancement (hub, page locale, menu SSH) propose le dossier du site s'il existe, sinon la bibliothèque. Le rangement suit les droits de qui a lancé ; refusé, le fichier reste attaché à l'exécution. Hors ligne (hub injoignable), l'agent garde le fichier dans son état et le dépose à la reprise, sans perte ; un dépôt refusé par le hub est mis de côté, jamais supprimé. Le script ne choisit pas la destination : il dépose, Relais range.
 
 ## Mode client
 
