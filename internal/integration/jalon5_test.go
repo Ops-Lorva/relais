@@ -28,6 +28,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent"
 	"github.com/Ops-Lorva/relais/internal/agent/aide"
 	"github.com/Ops-Lorva/relais/internal/agent/maj"
+	agentops "github.com/Ops-Lorva/relais/internal/agent/operations"
 	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
@@ -430,13 +431,21 @@ type boitierJ5 struct {
 	file      *agent.Spool
 	journal   string // appels du faux dpkg
 	installee string
+	// equipement joue l'équipement de la console (défaut : equipementIOS).
+	equipement func(maitre *os.File)
+	// ops : opérations préparées (jalon 6), branchées si avecOperations.
+	avecOperations bool
+	ops            *agentops.Service
 
 	mu     sync.Mutex
 	client *agentclient.Client
 	arret  func()
 }
 
-func lancerBoitierJ5(t *testing.T, h *hub, code string) *boitierJ5 {
+// optionBoitier règle le banc avant le démarrage de l'agent.
+type optionBoitier func(*boitierJ5)
+
+func lancerBoitierJ5(t *testing.T, h *hub, code string, options ...optionBoitier) *boitierJ5 {
 	t.Helper()
 	privee, pub, err := agentclient.NouvelleCleWG()
 	if err != nil {
@@ -450,7 +459,10 @@ func lancerBoitierJ5(t *testing.T, h *hub, code string) *boitierJ5 {
 	}
 	r := t.TempDir()
 	b := &boitierJ5{t: t, h: h, id: rep.BoitierID, dossier: filepath.Join(r, "etat"), journal: filepath.Join(r, "dpkg.log"),
-		installee: filepath.Join(r, "installee"), etat: agentclient.EtatDepuisAppairage(rep, privee, nil)}
+		installee: filepath.Join(r, "installee"), etat: agentclient.EtatDepuisAppairage(rep, privee, nil), equipement: equipementIOS}
+	for _, o := range options {
+		o(b)
+	}
 	// maj/ : créé par le postinst (relais, 0700).
 	for _, d := range []string{b.dossier, filepath.Join(b.dossier, maj.Dossier), filepath.Join(r, "dev"), filepath.Join(r, "apt"), filepath.Join(r, "aide")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
@@ -469,7 +481,7 @@ func lancerBoitierJ5(t *testing.T, h *hub, code string) *boitierJ5 {
 	if err := os.Symlink(esclave, filepath.Join(r, "dev/ttyUSB0")); err != nil {
 		t.Fatal(err)
 	}
-	go equipementIOS(maitre)
+	go b.equipement(maitre)
 	etat := b.etat
 	b.f = agent.NouveauFournisseur(agent.Config{Racine: r, DossierEtat: b.dossier, Vitesse: 9600, SocketShell: serviceShell(t)}, &etat)
 
@@ -535,6 +547,9 @@ func lancerBoitierJ5(t *testing.T, h *hub, code string) *boitierJ5 {
 			}
 			return p, nil
 		}}, sd.systemctl)
+	if b.avecOperations {
+		b.ops = agentops.Nouveau(agentops.Composants{Dossier: b.dossier, Moteur: b.moteur})
+	}
 	root := make(chan struct{})
 	go func() { defer close(root); b.jouerRoot(ctx) }()
 	t.Cleanup(func() {
@@ -578,6 +593,10 @@ func (b *boitierJ5) connecter(t *testing.T, version string) {
 	}
 	c.Gestionnaires = map[string]func(agentproto.Message) error{}
 	scripts.Brancher(c, b.moteur, url)
+	if b.ops != nil {
+		// Opérations sans fichier au banc : rien à préparer.
+		agentops.Brancher(ctx, c, b.ops, func(context.Context, agentproto.FichierPreparer) error { return nil })
+	}
 	maj.Banc{}.Brancher(c, b.dossier, url, version)
 	fini := make(chan error, 1)
 	go func() { fini <- c.Executer(ctx) }()
@@ -715,8 +734,7 @@ func (s *systemdJ5) systemctl(args ...string) error {
 // (Username, Password, enable), écho des caractères hors mots de passe,
 // quelques commandes show ; une commande inconnue est refusée comme IOS.
 func equipementIOS(maitre *os.File) {
-	const invite = "SW-J5"
-	sorties := map[string]string{
+	jouerIOS(maitre, "SW-J5", map[string]string{
 		"terminal length 0": "",
 		"show version": "Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E8, RELEASE SOFTWARE (fc1)\r\n" +
 			"SW-J5 uptime is 3 weeks, 2 days",
@@ -727,7 +745,12 @@ func equipementIOS(maitre *os.File) {
 			"Gi1/0/1          connected    10    a-full a-1000 10/100/1000BaseTX\r\n" +
 			"Gi1/0/2          notconnect   1     auto   auto  10/100/1000BaseTX",
 		"show logging": "Syslog logging: enabled\r\n*Mar  1 00:01:02: %SYS-5-CONFIG_I: Configured from console by " + utilisateurIOS + " on console",
-	}
+	})
+}
+
+// jouerIOS joue sur la console un équipement IOS d'invite donnée, qui
+// répond aux commandes de sorties.
+func jouerIOS(maitre *os.File, invite string, sorties map[string]string) {
 	etat := "repos"
 	var ligne []byte
 	ecrire := func(s string) bool {
