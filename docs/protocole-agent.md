@@ -170,8 +170,10 @@ Côté boîtier (champ `raison` de `flux.ferme`) :
 
 `Bonjour` :
 ```json
-{ "version_proto": 1, "version_agent": "0.1.0", "nom_hote": "relais-04", "etat": { … } }
+{ "version_proto": 1, "version_agent": "0.5.0", "nom_hote": "relais-04", "arch": "armhf", "etat": { … } }
 ```
+
+`arch` (depuis l'agent 0.5.0) est l'architecture Debian du paquet de l'agent (`amd64`, `arm64`, `armhf` pour un binaire armv7) ; le hub l'enregistre à chaque connexion (`boitiers.arch`). Absente, celle annoncée à l'appairage reste.
 
 `Etat` :
 ```json

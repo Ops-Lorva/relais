@@ -396,3 +396,19 @@ func TestOutilsAllerRetour(t *testing.T) {
 		t.Fatal("constantes du dépôt des captures")
 	}
 }
+
+// TestBonjourArch : l'architecture du paquet de l'agent voyage dans
+// bonjour ; absente chez un agent ancien.
+func TestBonjourArch(t *testing.T) {
+	j, err := json.Marshal(Bonjour{VersionProto: VersionProto, VersionAgent: "0.5.1", Arch: "armhf"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(j), `"arch":"armhf"`) {
+		t.Errorf("bonjour = %s", j)
+	}
+	var b Bonjour
+	if err := json.Unmarshal([]byte(`{"version_proto":1,"version_agent":"0.4.0","nom_hote":"relais-01","etat":{}}`), &b); err != nil || b.Arch != "" {
+		t.Errorf("bonjour ancien : %+v, %v", b, err)
+	}
+}

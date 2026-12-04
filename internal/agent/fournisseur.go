@@ -169,6 +169,7 @@ func (f *Fournisseur) Bonjour(nomHote string) agentproto.Bonjour {
 		VersionProto: agentproto.VersionProto,
 		VersionAgent: Version,
 		NomHote:      nomHote,
+		Arch:         ArchPaquet(),
 		Etat:         f.Etat(),
 	}
 }

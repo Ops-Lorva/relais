@@ -153,7 +153,11 @@ type Bonjour struct {
 	VersionProto int    `json:"version_proto"`
 	VersionAgent string `json:"version_agent"`
 	NomHote      string `json:"nom_hote"`
-	Etat         Etat   `json:"etat"`
+	// Arch est l'architecture du paquet de l'agent (amd64, arm64, armhf),
+	// depuis l'agent 0.5.0 ; absente avant, le hub la tire du journal
+	// d'appairage.
+	Arch string `json:"arch,omitempty"`
+	Etat Etat   `json:"etat"`
 }
 
 // Etat est l'état complet du boîtier, envoyé dans bonjour puis en etat.

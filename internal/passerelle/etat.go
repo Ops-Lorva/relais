@@ -9,7 +9,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// majBonjour enregistre la version, le nom d'hôte et l'état reçus dans bonjour.
+// archPaquets : architectures des paquets de l'agent (scripts/paquet.sh).
+var archPaquets = map[string]bool{"amd64": true, "arm64": true, "armhf": true}
+
+// majBonjour enregistre la version, le nom d'hôte, l'architecture et l'état
+// reçus dans bonjour.
 func (p *Passerelle) majBonjour(ctx context.Context, boitierID int64, b agentproto.Bonjour, vu int64) error {
 	tx, err := p.d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -19,6 +23,13 @@ func (p *Passerelle) majBonjour(ctx context.Context, boitierID int64, b agentpro
 	if _, err := tx.ExecContext(ctx, `UPDATE boitiers SET version_agent = ?, nom_hote = ?, vu_le = ? WHERE id = ?`,
 		b.VersionAgent, b.NomHote, vu, boitierID); err != nil {
 		return err
+	}
+	// Architecture du paquet (agent 0.5.0 et suivants) ; sinon, celle du
+	// journal d'appairage (majagent) reste.
+	if archPaquets[b.Arch] {
+		if _, err := tx.ExecContext(ctx, `UPDATE boitiers SET arch = ? WHERE id = ?`, b.Arch, boitierID); err != nil {
+			return err
+		}
 	}
 	if err := ecrireEtat(ctx, tx, boitierID, b.Etat, p.maintenant().Unix()); err != nil {
 		return err
