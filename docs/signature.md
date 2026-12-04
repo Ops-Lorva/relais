@@ -2,7 +2,7 @@
 
 Un boîtier n'exécute un script, et n'installe une version de l'agent, que s'ils sont signés par une clé en laquelle il a confiance. Ce document décrit la clé de publication, l'outil hors ligne `relais-sign` et la confiance des boîtiers. Les charges exactes sont dans [`protocole-agent.md`](protocole-agent.md), § 14 et 15.
 
-> **État.** Livrés dans le code : la signature (Ed25519, clé chiffrée par phrase de passe), `relais-sign` et la confiance du boîtier (`confiance.json`, rotation, acceptation locale). **Jalon 5, en cours** : la création de la clé, la signature et la publication depuis le hub, ainsi que l'écran d'acceptation d'une clé sur la page web et dans le menu du boîtier. Ce qui suit sur le hub décrit le comportement prévu.
+> **État.** Livrés dans le code : la signature (Ed25519, clé chiffrée par phrase de passe), `relais-sign`, la confiance du boîtier (`confiance.json`, rotation, acceptation locale), et sur le hub la création de la clé, sa rotation, la signature, la publication et le lancement des scripts signés depuis la fiche d'un boîtier (`/devices/{id}/scripts`). **Jalon 5, en cours** : l'écran d'acceptation d'une clé sur la page web et dans le menu du boîtier, et la mise à jour de l'agent signée depuis le hub.
 
 ## Principe
 
