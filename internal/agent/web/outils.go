@@ -18,7 +18,7 @@ import (
 
 // Choix proposés par les formulaires des outils.
 var (
-	dureesCapture = []int{30, 60, 300, 900, 3600} // secondes
+	dureesCapture = []int{30, 60, 300, 900} // secondes, outils.DureeMaxCapture au plus
 	profilsScan   = []string{"decouverte", "ports-courants", "ssh-telnet"}
 )
 

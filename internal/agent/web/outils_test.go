@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/agent/outils"
@@ -119,6 +120,30 @@ func TestOutilsSortieDirecte(t *testing.T) {
 	// Arrêter.
 	if w := poster(t, h, "/outils/arreter/p1", nil); w.Code != http.StatusSeeOther || len(o.arretes) != 1 {
 		t.Fatalf("%d %v", w.Code, o.arretes)
+	}
+}
+
+// TestDureesCaptureBornees : la page ne propose que des durées que l'agent
+// accepte (outils.DureeMaxCapture au plus).
+func TestDureesCaptureBornees(t *testing.T) {
+	for _, d := range dureesCapture {
+		if time.Duration(d)*time.Second > outils.DureeMaxCapture {
+			t.Errorf("durée proposée %d s, %v au plus", d, outils.DureeMaxCapture)
+		}
+	}
+	f, o := fauxAvecOutils()
+	h := Nouveau(f, t.TempDir())
+	if corps := demander(t, h, "GET", "/outils", nil, "").Body.String(); strings.Contains(corps, `<option value="3600"`) {
+		t.Error("capture d'une heure proposée")
+	}
+	if w := poster(t, h, "/outils/capture", url.Values{"interface": {"eth0"}, "duree": {"3600"}}); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("capture d'une heure : %d", w.Code)
+	}
+	if w := poster(t, h, "/outils/capture", url.Values{"interface": {"eth0"}, "duree": {"900"}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("capture de 15 min : %d", w.Code)
+	}
+	if len(o.lances) != 1 {
+		t.Fatalf("lancés : %v", o.lances)
 	}
 }
 
