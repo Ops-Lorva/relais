@@ -77,7 +77,7 @@ func lancerBoitierSecours(t *testing.T, urlHub, code, sshd string) *boitierSecou
 	}
 
 	etat := b.Etat
-	f := agent.NouveauFournisseur(agent.Config{Racine: racine, DossierEtat: b.Dossier, Vitesse: 9600}, &etat)
+	f := agent.NouveauFournisseur(agent.Config{Racine: racine, DossierEtat: b.Dossier, Vitesse: 9600, SocketShell: serviceShell(t)}, &etat)
 	ctx, annuler := context.WithCancel(context.Background())
 	changements := make(chan struct{}, 1)
 	surveille := make(chan struct{})
@@ -477,4 +477,28 @@ func TestToutParLeSecours(t *testing.T) {
 	if _, res, err := lea.ouvrirShell(id, lea.elever()); err == nil || res == nil || res.StatusCode != http.StatusNotFound {
 		t.Fatalf("shell après le déplacement : %v %v", res, err)
 	}
+}
+
+// serviceShell tient le rôle de relais-shell.socket : chaque connexion au
+// socket est servie par agent.ServirShell, comme « relais-agent
+// shell-pty ». Rend le chemin du socket.
+func serviceShell(t *testing.T) string {
+	t.Helper()
+	socket := filepath.Join(t.TempDir(), "shell.sock")
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	dossier := t.TempDir()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go agent.ServirShell(c, dossier)
+		}
+	}()
+	return socket
 }

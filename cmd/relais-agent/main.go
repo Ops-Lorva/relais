@@ -8,6 +8,7 @@
 //	relais-agent systeme appliquer   (aide root, relais-systeme.service)
 //	relais-agent etiquette [--certificat | --pdf <chemin>]
 //	relais-agent cles-ssh <utilisateur>   (AuthorizedKeysCommand de sshd)
+//	relais-agent shell-pty [--dossier <home>]   (relais-shell@.service)
 //	relais-agent version
 package main
 
@@ -67,11 +68,13 @@ func lancer(args []string, sortie io.Writer, dossier string) error {
 		return etiquette(args[1:], sortie, dossier)
 	case "cles-ssh":
 		return clesSSH(args[1:], sortie, dossier)
+	case "shell-pty":
+		return shellPTY(args[1:], sortie, dossier)
 	case "version":
 		fmt.Fprintf(sortie, "relais-agent %s (%s)\n", agent.Version, arch())
 		return nil
 	}
-	return fmt.Errorf("commande inconnue %q (appairer, cles-ssh, etiquette, menu, ports, systeme, technicien, version)", args[0])
+	return fmt.Errorf("commande inconnue %q (appairer, cles-ssh, etiquette, menu, ports, shell-pty, systeme, technicien, version)", args[0])
 }
 
 // nouveauLien rend l'accès à l'interface WireGuard ; remplacé en test.

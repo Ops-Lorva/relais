@@ -1,8 +1,9 @@
 [Unit]
 Description=Agent Relais du boîtier
 # relais-garde : aucun transfert depuis ou vers le Wi‑Fi de gestion.
-Wants=network-online.target relais-garde.service
-After=network-online.target relais-garde.service
+# relais-shell.socket : le shell du navigateur, sous le compte relais-shell.
+Wants=network-online.target relais-garde.service relais-shell.socket
+After=network-online.target relais-garde.service relais-shell.socket
 # Pas de ConditionPathExists sur agent.json : non appairé, l'agent sert la
 # page web locale, le menu et le Wi‑Fi de gestion, et attend l'appairage.
 
@@ -12,7 +13,8 @@ Group=relais
 SupplementaryGroups=dialout relais-tech
 # Interface WireGuard relais0, NetworkManager, ports TFTP (69), HTTP (8069)
 # et page web locale (80, 443), écoute CDP/LLDP, captures et scans, sans
-# être root. dumpcap et nmap héritent des capacités ambiantes.
+# être root. dumpcap et nmap héritent des capacités ambiantes. Le shell du
+# navigateur ne tourne pas ici mais sous relais-shell (relais-shell.socket).
 AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
 Environment=RELAIS_AGENT_STATE_DIR=/var/lib/relais

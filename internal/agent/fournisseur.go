@@ -21,6 +21,7 @@ var Version = "dev"
 // Config règle l'agent.
 type Config struct {
 	Racine, DossierEtat string
+	SocketShell         string    // socket de relais-shell ; vide : shell non servi
 	Vitesse             int       // vitesse d'un port dont la vitesse n'est pas trouvée
 	Tunnel              *Tunnel   // nil : pas d'état de tunnel remonté
 	Fichiers            *Fichiers // nil : pas de fichiers remontés

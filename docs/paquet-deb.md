@@ -16,6 +16,7 @@ L'agent du boîtier est livré en paquet Debian `relais-agent` (amd64, arm64, ar
 | `/usr/lib/systemd/system/relais-systeme.{service,path}` | aide root à usage unique, déclenchée par `/var/lib/relais/systeme/demande.json` |
 | `/usr/lib/systemd/system/relais-garde.service`, `/usr/lib/relais/garde.nft` | garde du Wi‑Fi de gestion : table `inet relais-garde`, chargée avant NetworkManager et sans l'aide système, qui jette tout transfert depuis ou vers `wlan0` (le point d'accès partagé met `ip_forward` à 1) |
 | `/usr/lib/systemd/system/relais-parefeu.service` | recharge la table `inet relais` (dernière demande appliquée, `/etc/relais/parefeu.nft`) après un `restart` ou un `reload` de `nftables.service`, dont la configuration commence par `flush ruleset` |
+| `/usr/lib/systemd/system/relais-shell.socket`, `relais-shell@.service` | shell du navigateur : socket `/run/relais-shell/shell.sock` (`root:relais`, 0660, `Accept=yes`, quatre connexions au plus) ; chaque connexion de l'agent lance `relais-agent shell-pty` sous `relais-shell`, avec le bac à sable et les capacités réseau de l'agent, sans accès à `/var/lib/relais` ni `/run/relais` |
 | `/usr/share/polkit-1/rules.d/50-relais.rules` | NetworkManager sans root, pour l'utilisateur `relais` seulement |
 | `/usr/lib/udev/rules.d/70-relais-console.rules` | adaptateurs USB série : groupe `dialout`, lien `/dev/relais/<numéro de série>` |
 | `/usr/lib/modules-load.d/relais.conf` | module `wireguard` |
@@ -25,7 +26,7 @@ L'agent du boîtier est livré en paquet Debian `relais-agent` (amd64, arm64, ar
 
 Dépendances : `network-manager`, `nftables`, `wireguard-tools`, `tshark`, `nmap`, `iputils-ping`, `traceroute`, `openssh-server`, `sudo`, `polkitd`, `iw`, `unattended-upgrades`.
 
-À l'installation (`postinst`) : comptes `relais` (service, groupes `dialout` et `relais-tech`), `tech` (techniciens, `/bin/bash`, mot de passe verrouillé jusqu'à `install.sh`), `relais-script` (sans shell) ; dossiers `/var/lib/relais` (0700), `/var/lib/relais/systeme`, `/srv/relais/echange` (`2770 relais:relais-tech`) et le lien `~tech/echange` ; `relais-garde.service`, `relais-parefeu.service`, `relais-agent.service` et `relais-systeme.path` activés.
+À l'installation (`postinst`) : comptes `relais` (service, groupes `dialout` et `relais-tech`), `tech` (techniciens, `/bin/bash`, mot de passe verrouillé jusqu'à `install.sh`), `relais-script` (sans shell), `relais-shell` (sans shell de connexion ; retiré des groupes `relais` et `relais-tech` s'il y était) ; dossiers `/var/lib/relais` (0700), `/var/lib/relais-shell` (0700 `relais-shell`), `/var/lib/relais/systeme`, `/srv/relais/echange` (`2770 relais:relais-tech`) et le lien `~tech/echange` ; `relais-garde.service`, `relais-parefeu.service`, `relais-shell.socket`, `relais-agent.service` et `relais-systeme.path` activés.
 
 Une installation manuelle antérieure (binaire `/usr/local/bin/relais-agent`, unité `/etc/systemd/system/relais-agent.service`, règle sudo `/etc/sudoers.d/relais-agent` du jalon 2) se reprend en relançant `install.sh` (dépôt APT ou `--deb`) : ces fichiers sont renommés `.avant-paquet`, l'état `/var/lib/relais` est gardé tel quel. La déclaration `/etc/modules-load.d/relais.conf` du jalon 2 (même contenu que celle du paquet) reste en place.
 

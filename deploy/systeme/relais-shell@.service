@@ -1,0 +1,26 @@
+[Unit]
+Description=Shell du navigateur (agent Relais)
+# Lancé par relais-shell.socket, une instance par shell ; la connexion de
+# l'agent arrive en descripteur 3. relais-agent shell-pty refuse de tourner
+# sous un compte qui lit /var/lib/relais.
+# Une instance finie en erreur ne reste pas listée.
+CollectMode=inactive-or-failed
+
+[Service]
+User=relais-shell
+Group=relais-shell
+# ping, nmap, tshark/dumpcap vers le réseau du client, sans être root : les
+# commandes du shell héritent des capacités ambiantes.
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
+ExecStart=/usr/bin/relais-agent shell-pty
+# Dossier de départ (HOME), seul endroit inscriptible avec un /tmp privé.
+StateDirectory=relais-shell
+StateDirectoryMode=0700
+# En plus des droits (0700 relais) : l'état et le socket local de l'agent
+# n'existent pas pour le shell.
+InaccessiblePaths=-/var/lib/relais -/run/relais
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

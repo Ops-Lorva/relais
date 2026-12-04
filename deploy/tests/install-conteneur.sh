@@ -117,6 +117,7 @@ for f in ./usr/bin/relais-agent ./usr/lib/systemd/system/relais-agent.service \
 	./usr/lib/systemd/system/relais-systeme.service ./usr/lib/systemd/system/relais-systeme.path \
 	./usr/lib/systemd/system/relais-garde.service ./usr/lib/relais/garde.nft \
 	./usr/lib/systemd/system/relais-parefeu.service \
+	./usr/lib/systemd/system/relais-shell.socket ./usr/lib/systemd/system/relais-shell@.service \
 	./usr/share/polkit-1/rules.d/50-relais.rules ./usr/lib/udev/rules.d/70-relais-console.rules \
 	./etc/ssh/sshd_config.d/50-relais.conf ./etc/sudoers.d/relais \
 	./etc/apt/apt.conf.d/52relais-unattended ./usr/lib/modules-load.d/relais.conf \
@@ -246,6 +247,7 @@ lien=/etc/systemd/system/multi-user.target.wants/relais-agent.service
 [[ -e /etc/systemd/system/multi-user.target.wants/relais-systeme.path ]] || ko "relais-systeme.path non activé"
 [[ -e /etc/systemd/system/sysinit.target.wants/relais-garde.service ]] || ko "relais-garde.service non activé"
 [[ -e /etc/systemd/system/multi-user.target.wants/relais-parefeu.service ]] || ko "relais-parefeu.service non activé"
+[[ -e /etc/systemd/system/sockets.target.wants/relais-shell.socket ]] || ko "relais-shell.socket non activé"
 grep -q '"jeton": "x"' /var/lib/relais/agent.json || ko "agent.json modifié"
 [[ "$(cat /var/lib/relais/temoin)" == garde ]] || ko "état /var/lib/relais touché"
 [[ "$(droits /var/lib/relais)" == "relais:relais 700" ]] || ko "droits de /var/lib/relais : $(droits /var/lib/relais)"
@@ -261,6 +263,13 @@ ok "reprise d'une installation manuelle, état gardé"
 [[ " $(id -nG tech) " == *" relais-tech "* ]] || ko "tech hors de relais-tech"
 [[ "$(getent passwd tech | cut -d: -f7)" == /bin/bash ]] || ko "shell de tech"
 [[ "$(getent passwd relais-script | cut -d: -f7)" == /usr/sbin/nologin ]] || ko "shell de relais-script"
+# Shell du navigateur : ni relais ni relais-tech, état de l'agent illisible.
+[[ "$(getent passwd relais-shell | cut -d: -f7)" == /usr/sbin/nologin ]] || ko "shell de relais-shell"
+[[ " $(id -nG relais-shell) " == " relais-shell " ]] || ko "groupes de relais-shell : $(id -nG relais-shell)"
+[[ "$(droits /var/lib/relais-shell)" == "relais-shell:relais-shell 700" ]] || ko "droits de /var/lib/relais-shell"
+su -s /bin/sh relais-shell -c 'cat /var/lib/relais/agent.json' >/dev/null 2>&1 && ko "relais-shell lit agent.json"
+su -s /bin/sh relais-shell -c 'relais-agent shell-pty' 2>/dev/null && ko "shell-pty sans socket"
+su -s /bin/sh relais -c 'relais-agent shell-pty' 2>&1 | grep -q "état de l'agent" || ko "shell-pty accepté sous relais"
 [[ "$(droits /srv/relais/echange)" == "relais:relais-tech 2770" ]] || ko "droits de l'échange : $(droits /srv/relais/echange)"
 [[ "$(readlink "$(getent passwd tech | cut -d: -f6)/echange")" == /srv/relais/echange ]] || ko "lien ~tech/echange"
 [[ "$(droits /var/lib/relais/systeme)" == "relais:relais 700" ]] || ko "droits de systeme/"

@@ -104,7 +104,7 @@ Côté hub (raison rendue par `Raison()` du flux ; « fermé par le hub » et «
 
 Côté boîtier (champ `raison` de `flux.ferme`) :
 
-- refus : « canal déjà ouvert », « port inconnu », « port occupé », « adaptateur absent », « type de flux non servi » ; depuis le jalon 4, « cible refusée » (flux `tcp` vers autre chose que `127.0.0.1:22`), « trop de shells » (trois shells au plus à la fois), « connexion refusée » (rien n'écoute sur la cible du flux `tcp`) ;
+- refus : « canal déjà ouvert », « port inconnu », « port occupé », « adaptateur absent », « type de flux non servi » ; depuis le jalon 4, « cible refusée » (flux `tcp` vers autre chose que `127.0.0.1:22`), « trop de shells » (trois shells au plus à la fois), « shell indisponible » (le service `relais-shell` ne répond pas), « connexion refusée » (rien n'écoute sur la cible du flux `tcp`) ;
 - fin : « adaptateur retiré » (adaptateur débranché en plein flux), « fin du flux » (fin de lecture), sinon le texte de l'erreur.
 
 ## 5. Messages
@@ -389,7 +389,7 @@ Jeton refusé : 401, mêmes règles que la connexion (§ 2). Un boîtier révoqu
 
 Deux types de flux s'ajoutent à `console` au jalon 4. Ils passent par le lien agent, donc par le tunnel ou par le WebSocket de secours.
 
-- **`shell`** : pseudo-terminal sous le compte de l'agent (`relais`), sans `sudo`, dossier de départ `/var/lib/relais/shell`, environnement reconstruit (`HOME`, `USER`, `PATH`, `TERM=xterm-256color`, `LANG`) : aucune variable du service ni jeton. `port` est vide ; `cols` et `lignes` donnent la taille initiale, `flux.taille` la change ; `flux.break` est ignoré. La fin du processus ferme le flux (`flux.ferme`, « fin du flux »). Trois shells au plus à la fois : au-delà, refus « trop de shells ».
+- **`shell`** : pseudo-terminal sous le compte `relais-shell`, qui ne lit pas l'état de l'agent (depuis l'agent 0.4.0 ; l'agent se connecte au socket `/run/relais-shell/shell.sock` de `relais-shell.socket` et n'ouvre jamais de shell lui-même, refus « shell indisponible » si ce service ne répond pas), sans `sudo`, dossier de départ `/var/lib/relais-shell`, environnement reconstruit (`HOME`, `USER`, `PATH`, `TERM=xterm-256color`, `LANG`) : aucune variable du service ni jeton. `port` est vide ; `cols` et `lignes` donnent la taille initiale, `flux.taille` la change ; `flux.break` est ignoré. La fin du processus ferme le flux (`flux.ferme`, « fin du flux »). Trois shells au plus à la fois : au-delà, refus « trop de shells ».
 
   ```json
   { "canal": 8, "type": "shell", "port": "", "cols": 120, "lignes": 32 }

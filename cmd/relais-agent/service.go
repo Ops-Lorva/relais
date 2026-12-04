@@ -273,6 +273,7 @@ func (b *boitier) connecter(ctx context.Context, e agentclient.EtatLocal) error 
 func (b *boitier) nouveauFournisseur(e *agentclient.EtatLocal, dossierEtat string, tun *agent.Tunnel, fichiers *agent.Fichiers) *agent.Fournisseur {
 	return agent.NouveauFournisseur(agent.Config{
 		Racine: "/", DossierEtat: dossierEtat, Vitesse: 9600, Tunnel: tun, Fichiers: fichiers,
+		SocketShell:  agent.SocketShell,
 		EtatProfil:   b.profils.Etat,
 		EtatWifi:     b.wifi.Etat,
 		EtatReglages: func() *agentproto.EtatReglages { return agent.LireEtatReglages(b.dossier) },

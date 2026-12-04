@@ -160,10 +160,11 @@ scp -J lea@relais.example.com:2222 config.txt tech@nom-du-boitier:echange/
 
 Fiche du boîtier, onglet Shell : un terminal sur le boîtier, sans SSH ni clé. Il demande un second facteur récent ; la session est enregistrée et relue dans les sessions du boîtier, comme une console. Trois shells à la fois au plus par boîtier.
 
-Il tourne sous le compte de l'agent, `relais`, et non sous `tech` :
+Il tourne sous un compte à part, `relais-shell`, ni sous `tech` ni sous le compte de l'agent (`relais`) : l'agent se connecte au socket `/run/relais-shell/shell.sock` (réservé au groupe `relais`), et systemd lance pour chaque shell une instance de `relais-shell@.service`.
 
+- **aucun accès à l'état de l'agent** : `relais-shell` n'est ni du groupe `relais` ni de `relais-tech` ; `/var/lib/relais` (jeton du boîtier, réglages, empreintes des PIN) et `/run/relais` lui sont inaccessibles, de même que le dossier d'échange `/srv/relais/echange` et les captures du boîtier (`/var/lib/relais/captures`) : les récupérer par Fichiers ou par le hub ;
 - **pas de `sudo`** (`NoNewPrivileges`) : pour administrer le boîtier en root, passer par le rebond SSH en `tech` ;
-- **bac à sable systemd** de l'agent : le système est en lecture seule, `/home` inaccessible ; l'écriture n'est possible que dans `/var/lib/relais` (dossier de départ : `/var/lib/relais/shell`), `/run/relais`, `/srv/relais/echange` et un `/tmp` privé, vidé à l'arrêt de l'agent ;
+- **bac à sable systemd** : le système est en lecture seule, `/home` inaccessible ; l'écriture n'est possible que dans `/var/lib/relais-shell` (dossier de départ) et un `/tmp` privé à chaque shell ;
 - **capacités réseau** `CAP_NET_RAW`, `CAP_NET_ADMIN` et `CAP_NET_BIND_SERVICE`, héritées par les commandes lancées : `ping`, `nmap`, `tshark`/`dumpcap`, `ssh` et `telnet` vers les équipements du client.
 
 Le shell ne reçoit rien de l'environnement du service (jetons, variables `RELAIS_*`).

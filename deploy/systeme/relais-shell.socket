@@ -1,0 +1,20 @@
+[Unit]
+Description=Socket du shell du navigateur (agent Relais)
+# Une connexion de l'agent, un shell : relais-shell@.service sous le compte
+# relais-shell, qui ne lit pas l'état de l'agent (jeton du boîtier).
+
+[Socket]
+ListenStream=/run/relais-shell/shell.sock
+# Seul l'agent (groupe relais) se connecte ; relais-shell n'est pas du
+# groupe relais.
+SocketUser=root
+SocketGroup=relais
+SocketMode=0660
+DirectoryMode=0755
+Accept=yes
+# Trois shells au plus côté agent ; une place de plus pour un shell qui
+# finit pendant qu'un autre s'ouvre.
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target
