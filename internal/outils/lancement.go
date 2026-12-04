@@ -28,9 +28,9 @@ import (
 
 // Choix proposés par les formulaires (les mêmes que sur le boîtier).
 var (
-	dureesCapture = []int{30, 60, 300, 900, 3600} // secondes
+	dureesCapture = []int{30, 60, 300, 900} // secondes, DureeMaxCapture au plus
 	profilsScan   = []string{"decouverte", "ports-courants", "ssh-telnet"}
-	nombresPing   = []int{4, 10, 50}
+	nombresPing   = []int{4, 10, 20} // PingMax au plus
 )
 
 const (

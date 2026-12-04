@@ -21,7 +21,7 @@ func TestPageOutils(t *testing.T) {
 	}
 	corps := w.Body.String()
 	for _, m := range []string{"Relais-01 · Clinique Nord", `action="/devices/1/tools/ping"`, `action="/devices/1/tools/capture"`,
-		`<option value="eth0">`, `<option value="eth1">`, `value="ports-courants"`, `value="3600"`, "data-elevation", `href="/devices/1"`} {
+		`<option value="eth0">`, `<option value="eth1">`, `value="ports-courants"`, `value="900"`, "data-elevation", `href="/devices/1"`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("manque %q", m)
 		}

@@ -417,9 +417,9 @@ Le hub pilote les outils du boîtier (capture, scan, ping, traceroute, DNS) par 
 
 | `type` | `params` |
 |---|---|
-| `capture` | `interface`, `filtre` (BPF, facultatif), `duree` (secondes), `taille_max` (octets) |
+| `capture` | `interface`, `filtre` (BPF, facultatif), `duree` (secondes, 900 au plus), `taille_max` (octets, 200 Mio au plus) |
 | `scan` | `profil` (`decouverte`, `ports-courants`, `ssh-telnet`), `cible` (IP ou CIDR) |
-| `ping` | `cible`, `nombre` |
+| `ping` | `cible`, `nombre` (20 au plus) |
 | `traceroute` | `cible` |
 | `dns` | `nom`, `serveur` (facultatif) |
 
