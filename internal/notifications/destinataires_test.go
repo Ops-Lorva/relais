@@ -161,3 +161,27 @@ func TestParDefaut(t *testing.T) {
 		}
 	}
 }
+
+// TestEvenementsInternes : utilisateur.droits et utilisateur.cle_retiree
+// ne partent jamais, ni par mail ni par webhook, même inscrits à la main
+// dans une cible.
+func TestEvenementsInternes(t *testing.T) {
+	d := banc(t)
+	s := nouveauService(d)
+	configurerSMTP(t, d, nouveauFauxSMTP(t, false))
+	webhook(t, d, "Tout", "json", "https://hooks.example.test/x", evenements.BoitierTechnicien)
+	if _, err := d.DB.Exec(`UPDATE webhooks SET evenements = ?`,
+		joindre([]evenements.Type{evenements.UtilisateurDroits, evenements.UtilisateurCleRetiree})); err != nil {
+		t.Fatal(err)
+	}
+	lea := int64(2)
+	for _, typ := range []evenements.Type{evenements.UtilisateurDroits, evenements.UtilisateurCleRetiree} {
+		e := evenements.Evenement{Type: typ, SujetID: &lea, Detail: map[string]string{"empreinte": "SHA256:x"}}
+		if err := s.recevoir(context.Background(), e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM envois`); n != 0 {
+		t.Errorf("%d envoi(s)", n)
+	}
+}

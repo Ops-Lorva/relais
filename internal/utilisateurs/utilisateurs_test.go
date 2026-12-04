@@ -12,6 +12,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
@@ -534,5 +535,69 @@ func TestResetDeuxFAAdmin(t *testing.T) {
 	}
 	if n := entier(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.2fa_reset' AND acteur = 'Bruno'`); n != 1 {
 		t.Fatalf("journal : %d", n)
+	}
+}
+
+// evenementsRecus abonne le test au bus et rend les événements reçus du
+// type donné.
+func evenementsRecus(d *app.Deps, typ evenements.Type) <-chan evenements.Evenement {
+	c := make(chan evenements.Evenement, 16)
+	d.Evenements.Abonner(func(e evenements.Evenement) {
+		if e.Type == typ {
+			c <- e
+		}
+	})
+	return c
+}
+
+func recu(t *testing.T, c <-chan evenements.Evenement) evenements.Evenement {
+	t.Helper()
+	select {
+	case e := <-c:
+		return e
+	case <-time.After(time.Second):
+		t.Fatal("aucun événement")
+		return evenements.Evenement{}
+	}
+}
+
+// TestPublicationDroits : modifier les droits d'un compte publie
+// utilisateur.droits (interne) avec le compte pour sujet.
+func TestPublicationDroits(t *testing.T) {
+	d, h := hub(t)
+	sites(t, d)
+	_, admin := compte(t, d, "Bruno", "admin")
+	lea, _ := compte(t, d, "Léa", "technicien")
+	c := evenementsRecus(d, evenements.UtilisateurDroits)
+	if w := requete(h, "POST", "/users/"+itoa(lea), url.Values{"role": {"technicien"}, "acces": {"certains"}, "sites": {"1"}}, admin); w.Code != http.StatusOK {
+		t.Fatalf("statut %d", w.Code)
+	}
+	if e := recu(t, c); e.SujetID == nil || *e.SujetID != lea {
+		t.Fatalf("sujet %v", e.SujetID)
+	}
+	// Une saisie refusée ne publie rien.
+	requete(h, "POST", "/users/"+itoa(lea), url.Values{"role": {"technicien"}, "acces": {"certains"}, "sites": {"99"}}, admin)
+	select {
+	case e := <-c:
+		t.Fatalf("publié sur refus : %+v", e)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+// TestPublicationCleRetiree : retirer une clé publie
+// utilisateur.cle_retiree (interne) avec son empreinte.
+func TestPublicationCleRetiree(t *testing.T) {
+	d, h := hub(t)
+	bruno, c := compte(t, d, "Bruno", "technicien")
+	cle, empreinte := cleED25519(t, "portable")
+	requete(h, "POST", "/profile/keys", url.Values{"nom": {"portable"}, "cle": {cle}}, c)
+	id := entier(t, d, `SELECT id FROM cles_ssh`)
+	evts := evenementsRecus(d, evenements.UtilisateurCleRetiree)
+	if w := requete(h, "POST", "/profile/keys/"+itoa(id)+"/remove", url.Values{}, c); w.Code != http.StatusOK {
+		t.Fatalf("retrait : %d", w.Code)
+	}
+	e := recu(t, evts)
+	if e.SujetID == nil || *e.SujetID != bruno || e.Detail["empreinte"] != empreinte {
+		t.Fatalf("événement %+v", e)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -127,6 +128,9 @@ func retirerCle(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
+	// Interne : internal/acces ferme les rebonds ouverts avec cette clé.
+	d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurCleRetiree, Quand: time.Now(), SujetID: &u.ID, ActeurID: &u.ID,
+		Acteur: u.Nom, Detail: map[string]string{"empreinte": empreinte}})
 	pageProfil(w, r, d, http.StatusOK, i18n.TC(ctx, "profile.keys.removed"), false)
 }
 

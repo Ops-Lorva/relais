@@ -391,3 +391,44 @@ func TestFermerCle(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestFermerCleConnexion : retirer une clé ferme aussi les connexions SSH
+// authentifiées avec elle, pas celles d'une autre clé.
+func TestFermerCleConnexion(t *testing.T) {
+	b := nouveauBanc(t)
+	autre := cleTest(t)
+	b.ajouterCle(t, 1, autre)
+	c1 := b.client(t, "lea", b.lea)
+	c2 := b.client(t, "lea", autre)
+	b.s.FermerCle(1, ssh.FingerprintSHA256(b.lea.PublicKey()))
+	attendreQue(t, func() bool { _, _, err := c1.SendRequest("keepalive@openssh.com", true, nil); return err != nil })
+	if _, _, err := c2.SendRequest("keepalive@openssh.com", true, nil); err != nil {
+		t.Fatalf("autre clé : %v", err)
+	}
+}
+
+// TestFermerCompte : un compte désactivé perd ses rebonds et ses
+// connexions SSH ; ceux des autres restent.
+func TestFermerCompte(t *testing.T) {
+	b := nouveauBanc(t)
+	if _, err := b.d.DB.Exec(`UPDATE utilisateurs SET tous_sites = 1 WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	cLea := b.client(t, "lea", b.lea)
+	r, err := cLea.Dial("tcp", "relais-01:22")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lireBanniere(t, r)
+	cMarc := b.client(t, "marc", b.marc)
+	b.s.FermerCompte(1)
+	attendreQue(t, func() bool { _, _, err := cLea.SendRequest("keepalive@openssh.com", true, nil); return err != nil })
+	if _, _, err := cMarc.SendRequest("keepalive@openssh.com", true, nil); err != nil {
+		t.Fatalf("Marc : %v", err)
+	}
+	attendreQue(t, func() bool {
+		var raison string
+		b.d.DB.QueryRow(`SELECT IFNULL(raison_fin, '') FROM rebonds_ssh WHERE utilisateur_id = 1`).Scan(&raison)
+		return raison == raisonAcces
+	})
+}

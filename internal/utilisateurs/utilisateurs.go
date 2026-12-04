@@ -505,6 +505,9 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
+	// Interne : internal/acces ferme ce que le compte ne voit plus.
+	d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurDroits, Quand: time.Now(), SujetID: &id, ActeurID: &u.ID,
+		Acteur: u.Nom, Detail: map[string]string{"nom": nom}})
 	rendreUtilisateurs(w, r, d, http.StatusOK, id, i18n.TC(ctx, "users.saved"), &vueUtilisateurs{})
 }
 

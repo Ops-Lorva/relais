@@ -34,11 +34,22 @@ type Serveur struct {
 	config *ssh.ServerConfig
 	limite limiteur
 
-	mu      sync.Mutex
-	rebonds map[*rebond]struct{}
+	mu         sync.Mutex
+	rebonds    map[*rebond]struct{}
+	connexions map[*ssh.ServerConn]connexion
 }
 
-var _ acces.Fermeur = (*Serveur)(nil)
+// connexion est une connexion SSH authentifiée : son compte et sa clé.
+type connexion struct {
+	utilisateurID int64
+	empreinte     string
+}
+
+var (
+	_ acces.Fermeur       = (*Serveur)(nil)
+	_ acces.FermeurCle    = (*Serveur)(nil)
+	_ acces.FermeurCompte = (*Serveur)(nil)
+)
 
 // NouveauServeur prépare le serveur : clé d'hôte lue en base, tirée au
 // premier démarrage.
@@ -47,7 +58,7 @@ func NouveauServeur(ctx context.Context, d *app.Deps) (*Serveur, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Serveur{d: d, cle: cle, rebonds: map[*rebond]struct{}{}}
+	s := &Serveur{d: d, cle: cle, rebonds: map[*rebond]struct{}{}, connexions: map[*ssh.ServerConn]connexion{}}
 	s.config = &ssh.ServerConfig{
 		PublicKeyCallback: s.authentifier,
 		MaxAuthTries:      6,
@@ -107,6 +118,14 @@ func (s *Serveur) connexion(ctx context.Context, nc net.Conn) {
 
 	id, _ := strconv.ParseInt(sc.Permissions.Extensions[extUtilisateur], 10, 64)
 	empreinte := sc.Permissions.Extensions[extEmpreinte]
+	s.mu.Lock()
+	s.connexions[sc] = connexion{utilisateurID: id, empreinte: empreinte}
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.connexions, sc)
+		s.mu.Unlock()
+	}()
 	for nch := range canaux {
 		go s.canal(ctx, sc, id, empreinte, nch)
 	}
@@ -153,9 +172,34 @@ func (s *Serveur) FermerUtilisateur(utilisateurID int64, garder func(boitierID i
 }
 
 // FermerCle ferme les rebonds ouverts par l'utilisateur avec la clé
-// d'empreinte donnée (SHA256:…).
+// d'empreinte donnée (SHA256:…), puis les connexions authentifiées avec
+// elle (acces.FermeurCle). Rend le nombre de rebonds fermés.
 func (s *Serveur) FermerCle(utilisateurID int64, empreinte string) int {
-	return s.fermer(func(r *rebond) bool { return r.utilisateurID == utilisateurID && r.empreinte == empreinte }, raisonCle)
+	n := s.fermer(func(r *rebond) bool { return r.utilisateurID == utilisateurID && r.empreinte == empreinte }, raisonCle)
+	s.fermerConnexions(func(c connexion) bool { return c.utilisateurID == utilisateurID && c.empreinte == empreinte })
+	return n
+}
+
+// FermerCompte ferme les rebonds puis les connexions SSH d'un compte
+// désactivé (acces.FermeurCompte).
+func (s *Serveur) FermerCompte(utilisateurID int64) {
+	s.fermer(func(r *rebond) bool { return r.utilisateurID == utilisateurID }, raisonAcces)
+	s.fermerConnexions(func(c connexion) bool { return c.utilisateurID == utilisateurID })
+}
+
+// fermerConnexions ferme les connexions SSH retenues par choisir.
+func (s *Serveur) fermerConnexions(choisir func(connexion) bool) {
+	s.mu.Lock()
+	var choisies []*ssh.ServerConn
+	for sc, c := range s.connexions {
+		if choisir(c) {
+			choisies = append(choisies, sc)
+		}
+	}
+	s.mu.Unlock()
+	for _, sc := range choisies {
+		sc.Close()
+	}
 }
 
 // fermer ferme les rebonds retenus par choisir et rend leur nombre.

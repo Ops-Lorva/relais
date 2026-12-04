@@ -193,8 +193,12 @@ func (s *service) recevoir(ctx context.Context, e evenements.Evenement) error {
 }
 
 // distribuer met l'événement en file pour chaque destinataire (si le mail
-// est configuré) et chaque cible abonnée.
+// est configuré) et chaque cible abonnée. Un événement hors catalogue
+// (interne) n'est jamais notifié.
 func (s *service) distribuer(ctx context.Context, e evenements.Evenement) error {
+	if _, ok := evenements.Definir(e.Type); !ok {
+		return nil
+	}
 	var errs []error
 	if SMTPConfigure(ctx, s.d) {
 		ds, err := s.destinataires(ctx, e)
