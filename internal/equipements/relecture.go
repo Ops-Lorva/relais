@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 	"github.com/Ops-Lorva/relais/internal/stockagedistant"
@@ -116,21 +117,9 @@ func RelirePour(ctx context.Context, d *app.Deps, u *app.Utilisateur, equipement
 
 // PeutRelire dit si u peut demander une relecture d'un équipement du site
 // siteID : admin, ou technicien du site (tous sites, ou ce site
-// nommément ; sans site : admin seulement). Même règle que
-// stockagedistant.RelirePour.
+// nommément ; sans site : admin seulement) : auth.PeutAgir.
 func PeutRelire(u *app.Utilisateur, siteID *int64) bool {
-	switch {
-	case u == nil:
-		return false
-	case u.EstAdmin():
-		return true
-	case u.Role != "technicien":
-		return false
-	case u.TousSites:
-		return true
-	default:
-		return siteID != nil && slices.Contains(u.Sites, *siteID)
-	}
+	return auth.PeutAgir(u, siteID)
 }
 
 // cibleDe choisit la connexion d'une relecture de l'équipement : son port

@@ -13,7 +13,6 @@ import (
 	"embed"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -65,20 +64,10 @@ var (
 
 // peutAgir dit si u peut relire ou supprimer sur un équipement du site
 // siteID : admin, ou technicien de tous les sites ou de ce site nommément
-// (équipement sans site : admin seulement). Tout autre rôle est refusé.
+// (équipement sans site : admin seulement). Tout autre rôle est refusé :
+// auth.PeutAgir.
 func peutAgir(u *app.Utilisateur, siteID *int64) bool {
-	switch {
-	case u == nil:
-		return false
-	case u.EstAdmin():
-		return true
-	case u.Role != "technicien":
-		return false
-	case u.TousSites:
-		return true
-	default:
-		return siteID != nil && slices.Contains(u.Sites, *siteID)
-	}
+	return auth.PeutAgir(u, siteID)
 }
 
 // Fichier est un fichier lu sur l'équipement (@fichier).

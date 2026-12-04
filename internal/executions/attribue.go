@@ -3,9 +3,9 @@ package executions
 import (
 	"context"
 	"errors"
-	"slices"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
 )
 
 // ErrRefuse : l'utilisateur n'est ni admin ni technicien du site du
@@ -15,20 +15,9 @@ var ErrRefuse = errors.New("executions: utilisateur sans droit d'agir sur ce bo�
 // peutLancerPour dit si u peut lancer, sur un boîtier du site siteID, un
 // script qui agit sur l'équipement : admin, ou technicien du site (tous
 // sites, ou ce site nommément ; un boîtier sans site : admin seulement).
-// Tout autre rôle est refusé.
+// Tout autre rôle est refusé : auth.PeutAgir.
 func peutLancerPour(u *app.Utilisateur, siteID *int64) bool {
-	switch {
-	case u == nil:
-		return false
-	case u.EstAdmin():
-		return true
-	case u.Role != "technicien":
-		return false
-	case u.TousSites:
-		return true
-	default:
-		return siteID != nil && slices.Contains(u.Sites, *siteID)
-	}
+	return auth.PeutAgir(u, siteID)
 }
 
 // LancerPour lance, à la demande de u, le script de rôle scriptID sur le

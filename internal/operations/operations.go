@@ -20,7 +20,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"slices"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -81,20 +80,9 @@ var (
 
 // peutPreparer dit si u peut préparer, annuler ou modifier une opération
 // sur un boîtier du site siteID : admin, ou technicien de tous les sites ou
-// de ce site nommément (boîtier sans site : admin seulement).
+// de ce site nommément (boîtier sans site : admin seulement) : auth.PeutAgir.
 func peutPreparer(u *app.Utilisateur, siteID *int64) bool {
-	switch {
-	case u == nil:
-		return false
-	case u.EstAdmin():
-		return true
-	case u.Role != "technicien":
-		return false
-	case u.TousSites:
-		return true
-	default:
-		return siteID != nil && slices.Contains(u.Sites, *siteID)
-	}
+	return auth.PeutAgir(u, siteID)
 }
 
 // Register monte /operations, /operations/new, /operations/{id} (lien des
