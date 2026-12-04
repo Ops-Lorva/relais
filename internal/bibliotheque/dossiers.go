@@ -201,9 +201,12 @@ func (n Noeud) Option() string { return strings.Repeat("   ", n.Profondeur) +
 
 // arbre rend tous les dossiers en ordre de parcours (parent, puis ses
 // enfants triés par nom), avec le compte de fichiers cumulé.
-func arbre(ctx context.Context, d *app.Deps, courant int64) ([]Noeud, error) {
+//
+// Seuls les dossiers visibles par u sont rendus (voir filtreDossiers).
+func arbre(ctx context.Context, d *app.Deps, u *app.Utilisateur, courant int64) ([]Noeud, error) {
+	filtre, args := filtreDossiers(u, "d")
 	rows, err := d.DB.QueryContext(ctx, `SELECT d.id, IFNULL(d.parent_id, 0), d.nom,
-		(SELECT COUNT(*) FROM fichiers f WHERE f.dossier_id = d.id) FROM dossiers d`)
+		(SELECT COUNT(*) FROM fichiers f WHERE f.dossier_id = d.id) FROM dossiers d WHERE `+filtre, args...)
 	if err != nil {
 		return nil, err
 	}

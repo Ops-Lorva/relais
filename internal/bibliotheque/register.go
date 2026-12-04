@@ -178,7 +178,7 @@ func pageBibliotheque(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 // code HTTP et le message voulus.
 func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, courant int64, code int, message string) {
 	ctx := r.Context()
-	liste, err := arbre(ctx, d, courant)
+	liste, err := arbre(ctx, d, app.UtilisateurDe(ctx), courant)
 	if err != nil {
 		erreur(w, r, err)
 		return
@@ -250,6 +250,10 @@ func creerDossier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	retour := dossierRetour(r.PostFormValue("parent"))
+	if err := dossiersVisibles(r.Context(), d, app.UtilisateurDe(r.Context()), parent); err != nil {
+		erreur(w, r, err)
+		return
+	}
 	id, err := CreerDossier(r.Context(), d, parent, r.PostFormValue("nom"))
 	if err != nil {
 		echecDossier(w, r, d, retour, err)
@@ -264,6 +268,10 @@ func renommer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	ctx := r.Context()
+	if err := DossierVisible(ctx, d, app.UtilisateurDe(ctx), id); err != nil {
+		erreur(w, r, err)
+		return
+	}
 	avant, apres, err := renommerDossier(ctx, d, id, r.PostFormValue("nom"))
 	if err != nil {
 		echecDossier(w, r, d, id, err)
@@ -295,8 +303,12 @@ func deplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 }
 
 // deplacerJournalise déplace le dossier id sous parent (nil = racine) et
-// l'inscrit au journal.
+// l'inscrit au journal ; l'un ou l'autre invisible pour l'utilisateur de
+// ctx : errIntrouvable.
 func deplacerJournalise(ctx context.Context, d *app.Deps, id int64, parent *int64) error {
+	if err := dossiersVisibles(ctx, d, app.UtilisateurDe(ctx), &id, parent); err != nil {
+		return err
+	}
 	nom, vers, err := deplacerDossier(ctx, d, id, parent)
 	if err != nil {
 		return err
@@ -328,7 +340,7 @@ func deplacerGlisse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	case vers == nil: // un fichier est toujours dans un dossier
 		err = errDeplacement
 	default:
-		err = deplacerFichier(r.Context(), d, *fichier, *vers)
+		err = deplacerFichierVisible(r.Context(), d, *fichier, *vers)
 	}
 	if err != nil {
 		echecDossier(w, r, d, retour, err)
@@ -344,6 +356,10 @@ func supprimer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	ctx := r.Context()
+	if err := DossierVisible(ctx, d, app.UtilisateurDe(ctx), id); err != nil {
+		erreur(w, r, err)
+		return
+	}
 	nom, parent, err := supprimerDossier(ctx, d, id)
 	if err != nil {
 		echecDossier(w, r, d, id, err)
@@ -382,7 +398,7 @@ func envoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			return
 		}
 		if part.FormName() == "fichier" {
-			if dossierID == 0 {
+			if dossierID == 0 || DossierVisible(r.Context(), d, u, dossierID) != nil {
 				introuvable(w, r)
 				return
 			}
@@ -443,18 +459,22 @@ func pageFichier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 
 func afficherFichier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, code int, message string) {
 	ctx := r.Context()
+	u := app.UtilisateurDe(ctx)
+	if err := FichierVisible(ctx, d, u, id); err != nil {
+		erreur(w, r, err)
+		return
+	}
 	f, err := lireFichier(ctx, d, id)
 	if err != nil {
 		erreur(w, r, err)
 		return
 	}
-	liste, err := arbre(ctx, d, f.DossierID)
+	liste, err := arbre(ctx, d, u, f.DossierID)
 	if err != nil {
 		erreur(w, r, err)
 		return
 	}
 	v := vueFichier{Fichier: f, Fil: fil(liste, f.DossierID), Dossiers: liste, Types: choixTypes(), Durees: durees}
-	u := app.UtilisateurDe(ctx)
 	if v.Presences, err = transferts.Etat(ctx, d, id, u); err != nil {
 		erreur(w, r, err)
 		return
@@ -486,6 +506,10 @@ func modifierFichier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		Compatibilite: strings.TrimSpace(r.PostFormValue("compatibilite")),
 		Notes:         strings.TrimSpace(r.PostFormValue("notes")),
 	}
+	if err := FichierVisible(r.Context(), d, app.UtilisateurDe(r.Context()), id); err != nil {
+		erreur(w, r, err)
+		return
+	}
 	if err := modifierMeta(r.Context(), d, id, m); err != nil {
 		echecFichier(w, r, d, id, err)
 		return
@@ -503,7 +527,7 @@ func deplacerFi(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		introuvable(w, r)
 		return
 	}
-	if err := deplacerFichier(r.Context(), d, id, *dossier); err != nil {
+	if err := deplacerFichierVisible(r.Context(), d, id, *dossier); err != nil {
 		echecFichier(w, r, d, id, err)
 		return
 	}
@@ -517,6 +541,10 @@ func telecharger(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	ctx := r.Context()
+	if err := FichierVisible(ctx, d, app.UtilisateurDe(ctx), id); err != nil {
+		erreur(w, r, err)
+		return
+	}
 	f, err := lireFichier(ctx, d, id)
 	if err != nil {
 		erreur(w, r, err)
@@ -577,6 +605,10 @@ func envoyerVers(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	boitier, ok := parametre(r.PostFormValue("boitier"))
 	if !ok || boitier == nil {
 		introuvable(w, r)
+		return
+	}
+	if err := FichierVisible(ctx, d, app.UtilisateurDe(ctx), id); err != nil {
+		erreur(w, r, err)
 		return
 	}
 	heures, err := strconv.Atoi(r.PostFormValue("duree"))

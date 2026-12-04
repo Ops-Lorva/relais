@@ -208,6 +208,19 @@ func deplacerFichier(ctx context.Context, d *app.Deps, id, dossierID int64) erro
 	return modifier(d.DB.ExecContext(ctx, `UPDATE fichiers SET dossier_id = ? WHERE id = ?`, dossierID, id))
 }
 
+// deplacerFichierVisible range le fichier id dans dossierID, si
+// l'utilisateur de ctx voit l'un et l'autre (errIntrouvable sinon).
+func deplacerFichierVisible(ctx context.Context, d *app.Deps, id, dossierID int64) error {
+	u := app.UtilisateurDe(ctx)
+	if err := FichierVisible(ctx, d, u, id); err != nil {
+		return err
+	}
+	if err := DossierVisible(ctx, d, u, dossierID); err != nil {
+		return err
+	}
+	return deplacerFichier(ctx, d, id, dossierID)
+}
+
 // ouvrir rend le contenu déchiffré du fichier, en flux.
 func (f *Fichier) ouvrir(d *app.Deps) (io.Reader, io.Closer, error) {
 	src, err := os.Open(filepath.Join(d.Cfg.Donnees, f.Chemin))

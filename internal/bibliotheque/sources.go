@@ -135,7 +135,7 @@ func arbreSources(l []ElementFichier, source int64, dossier string) []brancheSou
 // (dossier vide : toute la source).
 func afficherSource(w http.ResponseWriter, r *http.Request, d *app.Deps, source int64, dossier string) {
 	ctx := r.Context()
-	liste, err := arbre(ctx, d, 0)
+	liste, err := arbre(ctx, d, app.UtilisateurDe(ctx), 0)
 	if err != nil {
 		erreur(w, r, err)
 		return
@@ -189,7 +189,7 @@ func pageElement(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	v := vueElement{Element: e}
-	if v.Dossiers, err = arbre(ctx, d, 0); err != nil {
+	if v.Dossiers, err = arbre(ctx, d, app.UtilisateurDe(ctx), 0); err != nil {
 		erreur(w, r, err)
 		return
 	}
@@ -255,6 +255,10 @@ func copierElement(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	dossierID, ok := parametre(r.PostFormValue("dossier"))
 	if !ok || dossierID == nil {
 		introuvable(w, r)
+		return
+	}
+	if err := DossierVisible(r.Context(), d, app.UtilisateurDe(r.Context()), *dossierID); err != nil {
+		erreur(w, r, err)
 		return
 	}
 	fichier, err := CopierElement(r.Context(), d, id, *dossierID, app.UtilisateurDe(r.Context()))
