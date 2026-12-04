@@ -17,6 +17,13 @@
 {{- end}}
   </ul>
   {{- end}}
+  {{- if $v.Places}}
+  <ul class="list">
+{{- range $v.Places}}
+    <li>{{.Boitier}} · <a href="/equipment/{{.EquipementID}}/storage">{{.Equipement}}</a><span class="r">{{if .Rentre}}<span class="badge ok">{{t "library.fit.ok"}}</span>{{else if not .Lue}}{{t "library.fit.unknown"}}{{else}}<span class="badge ko">{{t "library.fit.missing" (taille .Manque)}}</span>{{with .ASupprimer}} {{t "library.fit.delete"}} {{range $i, $c := .}}{{if $i}}, {{end}}{{$c}}{{end}}{{end}}{{end}}</span></li>
+{{- end}}
+  </ul>
+  {{- end}}
   {{- if $v.Cibles}}
   <form class="row" method="post" action="/library/files/{{$f.ID}}/send" style="margin-top:10px">
     <select name="boitier" aria-label="{{t "library.send.device"}}" style="flex:1;min-width:180px">

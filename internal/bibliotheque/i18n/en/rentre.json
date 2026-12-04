@@ -1,0 +1,6 @@
+{
+  "library.fit.ok": "Fits",
+  "library.fit.unknown": "Storage not read",
+  "library.fit.missing": "{0} short",
+  "library.fit.delete": "delete:"
+}

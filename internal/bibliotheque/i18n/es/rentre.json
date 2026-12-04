@@ -1,0 +1,6 @@
+{
+  "library.fit.ok": "Cabe",
+  "library.fit.unknown": "Almacenamiento no leído",
+  "library.fit.missing": "Faltan {0}",
+  "library.fit.delete": "eliminar:"
+}

@@ -412,3 +412,54 @@ func TestSourceTunnelUsurpee(t *testing.T) {
 		t.Errorf("URL publique : %d", c)
 	}
 }
+
+// TestPlaces (jalon 6) : pour chaque boîtier visible en ligne, chaque
+// équipement lu qui y est branché (jamais un candidat) et si le fichier y
+// rentre, d'après la fonction posée par stockagedistant ; sans elle, rien.
+func TestPlaces(t *testing.T) {
+	d, fa, _ := banc(t)
+	id := fichier(t, d, "c9200.bin", bytes.NewReader(aleatoire(t, 4096)))
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO equipements (id, serie, nom, boitier_id, site_id) VALUES (7, 'FOC1', 'sw-accueil', 4, 1), (8, 'FOC2', '', 4, 1), (9, 'FOC3', 'sw-est', 2, 2)`,
+		`INSERT INTO equipements (id, serie, nom, boitier_id, site_id, candidat) VALUES (10, 'CAND', 'inconnu', 4, 1, 1)`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l, err := transferts.Places(ctx, d, bruno, id); err != nil || len(l) != 0 {
+		t.Fatalf("sans fonction : %+v %v", l, err)
+	}
+	var tailles []int64
+	transferts.DefinirPlace(d, func(ctx context.Context, d *app.Deps, equipementID, taille int64) (bool, int64, []string, error) {
+		tailles = append(tailles, taille)
+		switch equipementID {
+		case 7:
+			return false, 1000, []string{"flash:ancienne.bin"}, nil
+		case 8:
+			return false, 0, nil, nil
+		}
+		return true, 0, nil, nil
+	})
+	l, err := transferts.Places(ctx, d, bruno, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l) != 3 || l[0].Boitier != "Relais-02" || l[0].Equipement != "sw-est" || !l[0].Rentre || !l[0].Lue ||
+		l[1].Equipement != "FOC2" || l[1].Lue || l[1].Rentre ||
+		l[2].EquipementID != 7 || l[2].Manque != 1000 || len(l[2].ASupprimer) != 1 || !l[2].Lue {
+		t.Fatalf("places %+v", l)
+	}
+	if tailles[0] != 4096 {
+		t.Fatalf("tailles %v", tailles)
+	}
+	// Léa ne voit que Clinique Nord ; un boîtier hors ligne n'est pas une cible.
+	if l, _ = transferts.Places(ctx, d, lea, id); len(l) != 2 || l[0].BoitierID != 4 {
+		t.Fatalf("Léa : %+v", l)
+	}
+	fa.Deconnecter(4)
+	if l, _ = transferts.Places(ctx, d, bruno, id); len(l) != 1 || l[0].BoitierID != 2 {
+		t.Fatalf("hors ligne : %+v", l)
+	}
+}

@@ -1,0 +1,48 @@
+{{define "contenu"}}{{$v := .Donnees}}{{$l := $v.Lecture}}
+<div style="font-size:14px;color:var(--muted)"><a href="/equipment/{{$v.ID}}" style="color:inherit">{{$v.Nom}}</a></div>
+<div class="hrow"><h3>{{t "storage.title"}}</h3>{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+  <form class="right" method="post" action="/equipment/{{$v.ID}}/storage/read"><button class="btn" type="submit">{{t "storage.read"}}</button></form></div>
+{{- if $l.LuLe}}
+<div class="meta"><span>{{t "storage.read_at"}} <b>{{date $l.LuLe}}</b></span></div>
+{{- end}}
+<div class="card"><h4>{{t "storage.filesystems"}}</h4>
+  <ul class="list">
+{{- range $l.Stockages}}
+    <li>{{.FS}}<span class="r">{{if ge .Libre 0}}{{t "storage.free" (taille .Libre)}}{{end}}{{if ge .Total 0}} · {{t "storage.total" (taille .Total)}}{{end}}</span></li>
+{{- else}}
+    <li style="color:var(--muted)">{{t "storage.never_read"}}</li>
+{{- end}}
+  </ul>
+</div>
+<div class="card"><h4>{{t "storage.in_use"}}</h4>
+  <ul class="list">
+{{- range $v.EnService}}
+    <li>{{.Chemin}}<span class="r">{{if ge .Taille 0}}{{taille .Taille}}{{end}}</span></li>
+{{- else}}
+    <li style="color:var(--muted)">{{t "storage.empty"}}</li>
+{{- end}}
+  </ul>
+</div>
+<form class="card" method="post" action="/equipment/{{$v.ID}}/storage/delete"><h4>{{t "storage.inactive"}}</h4>
+  <ul class="list">
+{{- range $v.Inactifs}}
+    <li>{{if .Supprimable}}<label><input type="checkbox" name="fichier" value="{{.Chemin}}"> {{.Chemin}}</label>{{else}}{{.Chemin}}{{end}}<span class="r">{{if ge .Taille 0}}{{taille .Taille}}{{end}}</span></li>
+{{- else}}
+    <li style="color:var(--muted)">{{t "storage.empty"}}</li>
+{{- end}}
+  </ul>
+{{- if $v.Inactifs}}
+  <div class="row" style="margin-top:10px"><label><input type="checkbox" name="accord" value="1"> {{t "storage.consent"}}</label>
+    <button class="btn warnb" type="submit">{{t "storage.delete"}}</button></div>
+{{- end}}
+</form>
+<div class="card"><h4>{{t "storage.other"}}</h4>
+  <ul class="list">
+{{- range $v.Autres}}
+    <li>{{.Chemin}}<span class="r">{{if ge .Taille 0}}{{taille .Taille}}{{end}}</span></li>
+{{- else}}
+    <li style="color:var(--muted)">{{t "storage.empty"}}</li>
+{{- end}}
+  </ul>
+</div>
+{{end}}

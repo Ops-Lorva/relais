@@ -1,0 +1,6 @@
+{
+  "library.fit.ok": "Rentre",
+  "library.fit.unknown": "Stockage non lu",
+  "library.fit.missing": "Manque {0}",
+  "library.fit.delete": "supprimer :"
+}
