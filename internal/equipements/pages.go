@@ -26,7 +26,8 @@ func monterPages(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /equipment/{id}", avec(pageFiche))
 	mux.HandleFunc("POST /equipment/{id}/reread", avec(relire))
 	mux.HandleFunc("GET /sites/{id}/equipment", avec(pageListe))
-	mux.HandleFunc("POST /sites/{id}/equipment", avec(ajouter))
+	// Ajout à la main : déclare une adresse pour le coffre, session élevée.
+	mux.HandleFunc("POST /sites/{id}/equipment", auth.ExigerElevation(d, avec(ajouter)))
 	mux.HandleFunc("POST /sites/{id}/equipment/candidates/{candidat}/retire", avec(retirerCandidat))
 }
 
@@ -284,6 +285,7 @@ type liste struct {
 	Equipements  []Ligne
 	Candidats    []candidat
 	Adresse, Nom string // saisie refusée, rendue au formulaire
+	PeutAjouter  bool   // admin ou technicien du site
 }
 
 // lireSite rend le nom du site id s'il est visible par u.
@@ -316,6 +318,7 @@ func afficherListe(w http.ResponseWriter, r *http.Request, d *app.Deps, l liste,
 		return
 	}
 	l.SiteID, l.Site = id, nom
+	l.PeutAjouter = PeutAjouter(app.UtilisateurDe(ctx), id)
 	var boitiers []int64
 	if err := parcourir(ctx, d, `SELECT id FROM boitiers WHERE site_id = ? AND revoque_le IS NULL`, []any{id}, func(rows *sql.Rows) error {
 		var b int64
@@ -341,8 +344,9 @@ func afficherListe(w http.ResponseWriter, r *http.Request, d *app.Deps, l liste,
 	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "equipements.list.title", nom), Nav: "equipements", Donnees: l, Message: message, Code: code})
 }
 
-// ajouter ajoute un équipement à la main sur le site (adresse vérifiée,
-// nom libre) : il est déclaré pour le coffre.
+// ajouter ajoute un équipement à la main sur le site (admin ou technicien
+// du site, session élevée, adresse IPv4 privée, nom libre) : il est
+// déclaré pour le coffre.
 func ajouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	id, _, ok, err := lireSite(r, d)
@@ -357,6 +361,8 @@ func ajouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	saisie := liste{Adresse: r.PostFormValue("adresse"), Nom: r.PostFormValue("nom")}
 	err = ajouterManuel(ctx, d, app.UtilisateurDe(ctx), id, saisie.Adresse, saisie.Nom)
 	switch {
+	case errors.Is(err, ErrInterdit):
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "equipements.error.forbidden"))
 	case errors.Is(err, ErrAdresse):
 		afficherListe(w, r, d, saisie, i18n.TC(ctx, "equipements.error.address"), http.StatusUnprocessableEntity)
 	case errors.Is(err, ErrDejaConnue):

@@ -2,6 +2,7 @@ package equipements
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/lignes"
 )
 
@@ -85,12 +87,14 @@ func TestAutreSite(t *testing.T) {
 	}{
 		{http.MethodGet, fmt.Sprintf("/equipment/%d", id), nil},
 		{http.MethodGet, "/sites/1/equipment", nil},
-		{http.MethodPost, "/sites/1/equipment", url.Values{"adresse": {"192.0.2.60"}}},
 		{http.MethodPost, fmt.Sprintf("/equipment/%d/reread", id), url.Values{}},
 	} {
 		if w := b.faire(marc, c.methode, c.chemin, c.form); w.Code != http.StatusNotFound {
 			t.Errorf("%s %s : %d", c.methode, c.chemin, w.Code)
 		}
+	}
+	if w := b.eleve(marc.ID, "/sites/1/equipment", url.Values{"adresse": {"10.0.0.60"}}); w.Code != http.StatusNotFound {
+		t.Errorf("ajout sur un autre site : %d", w.Code)
 	}
 	if n := b.entier(`SELECT COUNT(*) FROM candidats`); n != 0 {
 		t.Fatal("candidat ajouté depuis un autre site")
@@ -112,45 +116,104 @@ func TestAutreSite(t *testing.T) {
 	}
 }
 
-// TestAjoutManuel : un technicien du site ajoute un équipement à la main
-// (adresse vérifiée, nom libre) ; il apparaît dans la liste du site, est
-// déclaré pour le coffre et se retire sans être supprimé.
+// TestAjoutManuel : un technicien du site ajoute un équipement à la main,
+// session élevée (adresse IPv4 privée, nom libre) ; il apparaît dans la
+// liste du site, est déclaré pour le coffre et se retire sans être
+// supprimé.
 func TestAjoutManuel(t *testing.T) {
 	b := nouveauBanc(t)
-	for _, a := range []string{"pas-une-adresse", "127.0.0.1", "0.0.0.0", "224.0.0.1"} {
-		if w := b.faire(lea, http.MethodPost, "/sites/1/equipment", url.Values{"adresse": {a}}); w.Code != http.StatusUnprocessableEntity {
-			t.Errorf("%s : %d", a, w.Code)
-		}
-	}
-	w := b.faire(lea, http.MethodPost, "/sites/1/equipment", url.Values{"adresse": {" 192.0.2.60 "}, "nom": {"Switch <b>bureau</b>"}})
+	w := b.eleve(lea.ID, "/sites/1/equipment", url.Values{"adresse": {" 10.20.30.40 "}, "nom": {"Switch <b>bureau</b>"}})
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/sites/1/equipment" {
 		t.Fatalf("ajout : %d %s", w.Code, w.Body.String())
 	}
-	if w := b.faire(lea, http.MethodPost, "/sites/1/equipment", url.Values{"adresse": {"192.0.2.60"}}); w.Code != http.StatusUnprocessableEntity {
+	if w := b.eleve(lea.ID, "/sites/1/equipment", url.Values{"adresse": {"10.20.30.40"}}); w.Code != http.StatusUnprocessableEntity {
 		t.Errorf("doublon : %d", w.Code)
 	}
 	corps := b.faire(lea, http.MethodGet, "/sites/1/equipment", nil).Body.String()
-	if !strings.Contains(corps, "192.0.2.60") || !strings.Contains(corps, "Switch &lt;b&gt;bureau&lt;/b&gt;") {
+	if !strings.Contains(corps, "10.20.30.40") || !strings.Contains(corps, "Switch &lt;b&gt;bureau&lt;/b&gt;") {
 		t.Fatalf("liste du site sans l'ajout")
 	}
-	if s := b.texte(`SELECT source || ' ' || ajoute_par FROM candidats WHERE adresse = '192.0.2.60'`); s != "manuel 1" {
+	if s := b.texte(`SELECT source || ' ' || ajoute_par FROM candidats WHERE adresse = '10.20.30.40'`); s != "manuel 1" {
 		t.Fatalf("candidat %q", s)
 	}
-	if l, err := Connexions(context.Background(), b.d, lea, 1); err != nil || indice(valeurs(l), "ssh:192.0.2.60") < 0 {
+	if l, err := Connexions(context.Background(), b.d, lea, 1); err != nil || indice(valeurs(l), "ssh:10.20.30.40") < 0 {
 		t.Fatalf("connexion proposée : %v %v", valeurs(l), err)
 	}
-	cid := b.entier(`SELECT id FROM candidats WHERE adresse = '192.0.2.60'`)
+	cid := b.entier(`SELECT id FROM candidats WHERE adresse = '10.20.30.40'`)
 	if w := b.faire(marc, http.MethodPost, fmt.Sprintf("/sites/1/equipment/candidates/%d/retire", cid), url.Values{}); w.Code != http.StatusNotFound {
 		t.Errorf("retrait par un autre site : %d", w.Code)
 	}
 	if w := b.faire(lea, http.MethodPost, fmt.Sprintf("/sites/1/equipment/candidates/%d/retire", cid), url.Values{}); w.Code != http.StatusSeeOther {
 		t.Fatalf("retrait : %d", w.Code)
 	}
-	if n := b.entier(`SELECT COUNT(*) FROM candidats WHERE adresse = '192.0.2.60' AND retire_le IS NOT NULL`); n != 1 {
+	if n := b.entier(`SELECT COUNT(*) FROM candidats WHERE adresse = '10.20.30.40' AND retire_le IS NOT NULL`); n != 1 {
 		t.Fatal("candidat non retiré (ou supprimé)")
 	}
 	if n := b.entier(`SELECT COUNT(*) FROM journal WHERE action IN ('equipements.audit.added', 'equipements.audit.removed')`); n != 2 {
 		t.Fatalf("journal : %d", n)
+	}
+	if s := b.texte(`SELECT acteur || ' ' || detail FROM journal WHERE action = 'equipements.audit.added'`); s != "Léa 10.20.30.40 Switch <b>bureau</b>" {
+		t.Fatalf("journal de l'ajout : %q", s)
+	}
+}
+
+// TestAjoutManuelAdresses (red team J6) : l'ajout à la main déclare
+// l'adresse, vers laquelle un identifiant du coffre peut partir ; seule
+// une adresse IPv4 privée (10/8, 172.16/12, 192.168/16) est acceptée.
+// Publique, de documentation, loopback, link-local, multicast, non
+// spécifiée, CGNAT, diffusion, IPv6 (même mappée) ou nom d'hôte : refus
+// traduit, rien n'est ajouté.
+func TestAjoutManuelAdresses(t *testing.T) {
+	b := nouveauBanc(t)
+	for _, a := range []string{"pas-une-adresse", "switch.example.test", "203.0.113.5", "198.51.100.7", "192.0.2.60", "8.8.8.8",
+		"127.0.0.1", "0.0.0.0", "224.0.0.1", "169.254.10.1", "100.64.0.1", "255.255.255.255", "172.32.0.1", "172.15.255.254",
+		"192.169.0.1", "11.0.0.1", "fd00::1", "fe80::1", "2001:db8::1", "::ffff:10.0.0.1", "::1", "10.0.0.1/8", ""} {
+		w := b.eleve(lea.ID, "/sites/1/equipment", url.Values{"adresse": {a}})
+		if w.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%q : %d", a, w.Code)
+			continue
+		}
+		if !strings.Contains(w.Body.String(), "adresse IPv4 privée") {
+			t.Errorf("%q : message absent", a)
+		}
+	}
+	if n := b.entier(`SELECT COUNT(*) FROM candidats`); n != 0 {
+		t.Fatalf("%d adresses refusées ajoutées", n)
+	}
+	for _, a := range []string{"10.0.0.1", "10.255.255.254", "172.16.0.1", "172.31.255.254", "192.168.0.1", "192.168.255.254"} {
+		if w := b.eleve(lea.ID, "/sites/1/equipment", url.Values{"adresse": {a}}); w.Code != http.StatusSeeOther {
+			t.Errorf("%s refusée : %d", a, w.Code)
+		}
+	}
+}
+
+// TestAjoutManuelDroits (red team J6) : l'ajout à la main est réservé à
+// l'admin et au technicien du site, sous élévation ; le formulaire n'est
+// montré qu'à eux.
+func TestAjoutManuelDroits(t *testing.T) {
+	b := nouveauBanc(t)
+	// Sans élévation : refus, rien n'est ajouté.
+	if w := b.faire(lea, http.MethodPost, "/sites/1/equipment", url.Values{"adresse": {"10.0.0.5"}}); w.Code != http.StatusForbidden {
+		t.Errorf("sans élévation : %d", w.Code)
+	}
+	// Un compte qui voit le site sans être technicien ni admin.
+	lecteur := &app.Utilisateur{ID: 9, Nom: "Lecteur", Role: "lecteur", Sites: []int64{1}}
+	if err := ajouterManuel(context.Background(), b.d, lecteur, 1, "10.0.0.5", ""); !errors.Is(err, ErrInterdit) {
+		t.Errorf("lecteur : %v", err)
+	}
+	if n := b.entier(`SELECT COUNT(*) FROM candidats`); n != 0 {
+		t.Fatalf("%d ajouts refusés inscrits", n)
+	}
+	if corps := b.faire(lecteur, http.MethodGet, "/sites/1/equipment", nil).Body.String(); strings.Contains(corps, `action="/sites/1/equipment"`) {
+		t.Error("formulaire d'ajout montré au lecteur")
+	}
+	corps := b.faire(lea, http.MethodGet, "/sites/1/equipment", nil).Body.String()
+	if !strings.Contains(corps, `<form class="row" method="post" action="/sites/1/equipment" data-elevation>`) {
+		t.Error("formulaire d'ajout absent ou sans élévation pour Léa")
+	}
+	// Admin, élevé : accepté.
+	if w := b.eleve(bruno.ID, "/sites/1/equipment", url.Values{"adresse": {"10.0.0.5"}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("admin : %d", w.Code)
 	}
 }
 

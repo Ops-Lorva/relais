@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
@@ -30,7 +32,7 @@ type candidat struct {
 
 // Refus de l'ajout manuel.
 var (
-	ErrAdresse    = errors.New("equipements: adresse invalide")
+	ErrAdresse    = errors.New("equipements: adresse IPv4 privée attendue")
 	ErrDejaConnue = errors.New("equipements: adresse déjà connue sur le site")
 )
 
@@ -151,12 +153,30 @@ func dernierScan(ctx context.Context, d *app.Deps, boitierID int64) ([]agentprot
 	return r.Hotes, fini.Int64
 }
 
+// adressePrivee rend l'adresse IPv4 privée s (10.0.0.0/8, 172.16.0.0/12,
+// 192.168.0.0/16) normalisée ; faux pour tout le reste : nom d'hôte (il
+// se résout où le veut celui qui tient le DNS), IPv6 même mappée,
+// publique, loopback, link-local, multicast, non spécifiée.
+func adressePrivee(s string) (string, bool) {
+	a, err := netip.ParseAddr(strings.TrimSpace(s))
+	if err != nil || !a.Is4() || !a.IsPrivate() {
+		return "", false
+	}
+	return a.String(), true
+}
+
 // ajouterManuel ajoute à la main un équipement à l'adresse a sur le site
 // (nom libre) : un candidat manuel, qui déclare l'adresse (décision du
 // 04/12 : un humain qui ajoute l'équipement déclare) jusqu'à son retrait.
-// Journalisé.
+// Un identifiant du coffre peut partir vers elle : réservé à l'admin et
+// au technicien du site (PeutAjouter, ErrInterdit ; l'élévation est
+// exigée par la route), adresse IPv4 privée seulement (ErrAdresse, red
+// team J6). Journalisé.
 func ajouterManuel(ctx context.Context, d *app.Deps, u *app.Utilisateur, siteID int64, brute, nom string) error {
-	a, ok := adresse(brute)
+	if !PeutAjouter(u, siteID) {
+		return ErrInterdit
+	}
+	a, ok := adressePrivee(brute)
 	if !ok {
 		return ErrAdresse
 	}
@@ -177,6 +197,12 @@ func ajouterManuel(ctx context.Context, d *app.Deps, u *app.Utilisateur, siteID 
 		log.Printf("equipements: journal : %v", err)
 	}
 	return nil
+}
+
+// PeutAjouter dit si u peut ajouter un équipement à la main sur le site :
+// admin, ou technicien de ce site.
+func PeutAjouter(u *app.Utilisateur, siteID int64) bool {
+	return auth.PeutAgir(u, &siteID)
 }
 
 // retirer retire un candidat du site (retire_le) : il n'est plus proposé

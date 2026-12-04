@@ -44,7 +44,7 @@
   "equipements.reread": "Read again",
   "equipements.error.reread": "Cannot read now: device busy, offline or without an inventory script",
   "equipements.error.agent": "Device agent to update to 0.6.0",
-  "equipements.error.address": "Invalid IP address",
+  "equipements.error.address": "Only a private IPv4 address is accepted (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), not a name",
   "equipements.error.known": "Address already added on this site",
   "equipements.error.forbidden": "Reserved for the site's technicians",
   "equipements.error.not_found": "Not found",

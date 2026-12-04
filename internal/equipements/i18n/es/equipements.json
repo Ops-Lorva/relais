@@ -44,7 +44,7 @@
   "equipements.reread": "Releer",
   "equipements.error.reread": "No se puede leer ahora: equipo ocupado, desconectado o sin script de inventario",
   "equipements.error.agent": "Agente del equipo por actualizar a 0.6.0",
-  "equipements.error.address": "Dirección IP no válida",
+  "equipements.error.address": "Solo se acepta una dirección IPv4 privada (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), no un nombre",
   "equipements.error.known": "Dirección ya añadida en este sitio",
   "equipements.error.forbidden": "Reservado a los técnicos del sitio",
   "equipements.error.not_found": "No encontrado",

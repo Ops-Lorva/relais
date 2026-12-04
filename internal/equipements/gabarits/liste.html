@@ -24,10 +24,12 @@
 {{- else}}
 <p style="color:var(--muted)">{{t "equipements.none"}}</p>
 {{- end}}
-<form class="row" method="post" action="/sites/{{.SiteID}}/equipment">
+{{- if .PeutAjouter}}
+<form class="row" method="post" action="/sites/{{.SiteID}}/equipment" data-elevation>
 <label>{{t "equipements.col.address"}} <input name="adresse" value="{{.Adresse}}" required inputmode="decimal" autocomplete="off"></label>
 <label>{{t "equipements.col.name"}} <input name="nom" value="{{.Nom}}" maxlength="200" autocomplete="off"></label>
 <button class="btn" type="submit">{{t "equipements.add"}}</button>
 </form>
+{{- end}}
 {{end}}{{end}}
 {{template "contenu" .}}

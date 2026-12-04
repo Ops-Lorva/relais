@@ -44,7 +44,7 @@
   "equipements.reread": "Relire",
   "equipements.error.reread": "Relecture impossible : boîtier occupé, hors ligne ou sans script d'inventaire",
   "equipements.error.agent": "Agent du boîtier à mettre à jour en 0.6.0",
-  "equipements.error.address": "Adresse IP invalide",
+  "equipements.error.address": "Seule une adresse IPv4 privée est acceptée (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), pas un nom",
   "equipements.error.known": "Adresse déjà ajoutée sur ce site",
   "equipements.error.forbidden": "Réservé aux techniciens du site",
   "equipements.error.not_found": "Introuvable",

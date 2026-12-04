@@ -1,6 +1,7 @@
 package equipements
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/lignes"
@@ -176,5 +178,24 @@ func (b *banc) faire(u *app.Utilisateur, methode, chemin string, form url.Values
 	}
 	w := httptest.NewRecorder()
 	b.mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, u), "fr"))
+	return w
+}
+
+// eleve poste le formulaire par une vraie session de l'utilisateur id,
+// ouverte par passkey (l'élévation est acquise), derrière
+// auth.Middleware.
+func (b *banc) eleve(id int64, chemin string, form url.Values) *httptest.ResponseRecorder {
+	b.t.Helper()
+	jeton := fmt.Sprintf("session-%d-%d", id, time.Now().UnixNano())
+	if _, err := b.d.DB.Exec(`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat, facteur) VALUES (?, ?, ?, ?, 'ok', 'passkey')`,
+		store.HashJeton(jeton), id, time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
+		b.t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodPost, chemin, strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Accept", "text/html")
+	r.AddCookie(&http.Cookie{Name: "relais_session", Value: jeton})
+	w := httptest.NewRecorder()
+	auth.Middleware(b.d, b.mux).ServeHTTP(w, apptest.EnLangue(r, "fr"))
 	return w
 }
