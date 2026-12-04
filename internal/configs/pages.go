@@ -76,7 +76,7 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "configs.title"), Nav: "sites", Donnees: p})
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "configs.title"), Nav: "configs", Donnees: p})
 }
 
 func historique(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -107,7 +107,7 @@ func historique(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		introuvable(w, r)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "configs.history.title", e.Nom), Nav: "sites",
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "configs.history.title", e.Nom), Nav: "configs",
 		Donnees: pageListe{Equipement: &e, Versions: l}})
 }
 
@@ -185,7 +185,7 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, clair bool) {
 			return
 		}
 	}
-	ui.Afficher(w, r, gabarits, "version", ui.Page{Titre: titreVersion(ctx, v), Nav: "sites", Donnees: p})
+	ui.Afficher(w, r, gabarits, "version", ui.Page{Titre: titreVersion(ctx, v), Nav: "configs", Donnees: p})
 }
 
 func titreVersion(ctx context.Context, v Version) string {
@@ -301,7 +301,7 @@ func comparer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 		vs[i], textes[i] = v, decouper(Masquer(string(contenu)))
 	}
-	ui.Afficher(w, r, gabarits, "comparaison", ui.Page{Titre: i18n.TC(ctx, "configs.compare.title"), Nav: "sites",
+	ui.Afficher(w, r, gabarits, "comparaison", ui.Page{Titre: i18n.TC(ctx, "configs.compare.title"), Nav: "configs",
 		Donnees: pageComparaison{A: vs[0], B: vs[1], Blocs: Blocs(Comparer(textes[0], textes[1]), contexte)}})
 }
 

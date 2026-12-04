@@ -1,0 +1,13 @@
+{{define "contenu"}}<div class="hrow"><h3>{{t "equipements.fleet.title"}}</h3></div>
+{{- if .Donnees}}
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "equipements.col.name"}}</th><th>{{t "equipements.col.model"}}</th><th>{{t "equipements.field.version"}}</th><th>{{t "equipements.field.serial"}}</th><th>{{t "equipements.col.site"}}</th><th>{{t "equipements.card.connections"}}</th><th>{{t "equipements.col.seen"}}</th></tr></thead>
+<tbody>
+{{- range .Donnees}}
+<tr><td><a href="/equipment/{{.ID}}">{{or .Nom .Serie}}</a></td><td>{{.Modele}}</td><td>{{.Version}}</td><td>{{.Serie}}</td><td>{{.Site}}</td><td>{{range $i, $c := .Connexions}}{{if $i}}, {{end}}{{$c}}{{end}}</td><td class="num">{{if .VuLe.Valid}}{{depuis .VuLe}}{{end}}</td></tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}
+<p style="color:var(--muted)">{{t "equipements.fleet.none"}}</p>
+{{- end}}{{end}}
+{{template "contenu" .}}

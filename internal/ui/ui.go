@@ -58,6 +58,9 @@ var navigation = []struct {
 }{
 	{"boitiers", "/devices", "ui.nav.devices", false},
 	{"sites", "/sites", "ui.nav.sites", false},
+	{"equipements", "/equipment", "ui.nav.equipment", false},
+	{"configs", "/configs", "ui.nav.configs", false},
+	{"operations", "/operations", "ui.nav.operations", false},
 	{"bibliotheque", "/library", "ui.nav.library", false},
 	{"scripts", "/scripts", "ui.nav.scripts", false},
 	{"executions", "/executions", "ui.nav.executions", false},

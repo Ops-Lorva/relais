@@ -34,6 +34,24 @@ func PeutVoirSite(u *app.Utilisateur, siteID *int64) bool {
 	}
 }
 
+// PeutAgir dit si u peut agir sur l'équipement branché à un boîtier du
+// site siteID (préparer une opération, relire…) : admin, ou technicien de
+// tous les sites ou de ce site nommément ; siteID nil : admin seulement.
+func PeutAgir(u *app.Utilisateur, siteID *int64) bool {
+	switch {
+	case u == nil:
+		return false
+	case u.EstAdmin():
+		return true
+	case u.Role != "technicien":
+		return false
+	case u.TousSites:
+		return true
+	default:
+		return siteID != nil && slices.Contains(u.Sites, *siteID)
+	}
+}
+
 // FiltreBoitiers rend le fragment SQL (et ses arguments) qui restreint une
 // requête sur boitiers, d'alias alias, aux boîtiers visibles par u.
 func FiltreBoitiers(u *app.Utilisateur, alias string) (string, []any) {

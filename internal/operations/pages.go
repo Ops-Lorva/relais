@@ -67,7 +67,7 @@ func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreur(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "operations.title"), Nav: "boitiers", Donnees: v})
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "operations.title"), Nav: "operations", Donnees: v})
 }
 
 func pagePreparer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -89,7 +89,7 @@ func afficherPreparer(w http.ResponseWriter, r *http.Request, d *app.Deps, dem D
 			erreur(w, r, err)
 			return
 		}
-		ui.Afficher(w, r, gabarits, "preparer", ui.Page{Code: code, Titre: titre, Nav: "boitiers", Donnees: v, Message: message})
+		ui.Afficher(w, r, gabarits, "preparer", ui.Page{Code: code, Titre: titre, Nav: "operations", Donnees: v, Message: message})
 		return
 	}
 	b, err := lireBoitier(ctx, d, u, dem.BoitierID)
@@ -110,7 +110,7 @@ func afficherPreparer(w http.ResponseWriter, r *http.Request, d *app.Deps, dem D
 		v.Connexion = dem.Connexion
 	}
 	if v.Connexion == "" {
-		ui.Afficher(w, r, gabarits, "preparer", ui.Page{Code: code, Titre: titre, Nav: "boitiers", Donnees: v, Message: message})
+		ui.Afficher(w, r, gabarits, "preparer", ui.Page{Code: code, Titre: titre, Nav: "operations", Donnees: v, Message: message})
 		return
 	}
 	e, connu, err := equipementSur(ctx, d, b, v.Connexion)
@@ -134,7 +134,7 @@ func afficherPreparer(w http.ResponseWriter, r *http.Request, d *app.Deps, dem D
 		return
 	}
 	v.Identifiants, _ = identifiants.Choisir(ctx, d, u, b.ID, portDe(v.Connexion))
-	ui.Afficher(w, r, gabarits, "preparer", ui.Page{Code: code, Titre: titre, Nav: "boitiers", Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "preparer", ui.Page{Code: code, Titre: titre, Nav: "operations", Donnees: v, Message: message})
 }
 
 // boitiersPreparables rend les boîtiers où u peut préparer, par nom.
@@ -327,7 +327,7 @@ func afficherFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64
 	}
 	v := vueFiche{Op: o, Maintenant: time.Now().Unix()}
 	v.PeutAnnuler = peutPreparer(u, o.siteID) && o.AnnuleeLe == 0 && o.LanceeLe == 0 && o.TermineeLe == 0
-	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Code: code, Titre: o.Titre, Nav: "boitiers", Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Code: code, Titre: o.Titre, Nav: "operations", Donnees: v, Message: message})
 }
 
 func annuler(w http.ResponseWriter, r *http.Request, d *app.Deps) {

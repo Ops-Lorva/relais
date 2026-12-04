@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
@@ -27,6 +28,7 @@ type fiche struct {
 	Port        *port  // port de l'onglet courant, nil hors console
 	Equipements []equipementVu
 	Sites       []site // admin seulement, pour Déplacer
+	PeutAgir    bool   // préparer une opération : admin ou technicien du site
 	Etat        profils.EtatProfil
 	Wifi        reglages.WifiGestion
 	ViaTunnel   bool // en ligne par le tunnel ; faux en secours HTTPS
@@ -92,7 +94,7 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "devices.error.not_found"))
 		return
 	}
-	f := fiche{boitier: b, Onglet: r.URL.Query().Get("tab")}
+	f := fiche{boitier: b, Onglet: r.URL.Query().Get("tab"), PeutAgir: auth.PeutAgir(app.UtilisateurDe(r.Context()), b.SiteID)}
 	for i := range b.Ports {
 		if b.Ports[i].ID == f.Onglet {
 			f.Port = &b.Ports[i]

@@ -623,3 +623,27 @@ func TestFicheTransport(t *testing.T) {
 		t.Errorf("tunnel : liaison absente\n%s", html)
 	}
 }
+
+// TestFicheLiensJalon6 : la fiche mène aux équipements et aux opérations
+// du boîtier ; « Préparer une opération » pour qui peut agir sur son site
+// seulement (boîtier sans site : admin seulement).
+func TestFicheLiensJalon6(t *testing.T) {
+	_, mux := parc(t)
+	for _, c := range []struct {
+		u        *app.Utilisateur
+		boitier  string
+		preparer bool
+	}{
+		{marcNord, "4", true}, {marcNord, "3", false}, {admin, "3", true}, {lea, "2", true},
+	} {
+		html := faire(t, mux, c.u, "GET", "/devices/"+c.boitier, nil).Body.String()
+		for _, l := range []string{`href="/equipment?device=` + c.boitier + `"`, `href="/operations?device=` + c.boitier + `"`} {
+			if !strings.Contains(html, l) {
+				t.Errorf("%s, boîtier %s : %s absent", c.u.Nom, c.boitier, l)
+			}
+		}
+		if got := strings.Contains(html, `href="/operations/new?device=`+c.boitier+`"`); got != c.preparer {
+			t.Errorf("%s, boîtier %s : Préparer %v, attendu %v", c.u.Nom, c.boitier, got, c.preparer)
+		}
+	}
+}

@@ -22,6 +22,7 @@ func monterPages(mux *http.ServeMux, d *app.Deps) {
 	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
 	}
+	mux.HandleFunc("GET /equipment", avec(pageParc))
 	mux.HandleFunc("GET /equipment/{id}", avec(pageFiche))
 	mux.HandleFunc("POST /equipment/{id}/reread", avec(relire))
 	mux.HandleFunc("GET /sites/{id}/equipment", avec(pageListe))
@@ -171,7 +172,7 @@ func afficherFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, message 
 	if titre == "" {
 		titre = e.Serie
 	}
-	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Titre: titre, Nav: "sites", Donnees: f, Message: message, Code: code})
+	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Titre: titre, Nav: "equipements", Donnees: f, Message: message, Code: code})
 }
 
 // relire lance, au nom de l'utilisateur (RelirePour : admin ou technicien
@@ -206,22 +207,29 @@ func relire(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/executions/"+exec, http.StatusSeeOther)
 }
 
-// Ligne est un équipement de la liste d'un site.
+// Ligne est un équipement de la liste d'un site ou du parc.
 type Ligne struct {
-	ID                          int64
-	Nom, Modele, Version, Serie string
-	Connexions                  []string // « console1 », « ssh 192.0.2.2 »
-	VuLe                        sql.NullInt64
+	ID                                int64
+	Nom, Modele, Version, Serie, Site string
+	Connexions                        []string // « console1 », « ssh 192.0.2.2 »
+	VuLe                              sql.NullInt64
 }
 
 // DuSite rend les équipements lus (non candidats) du site, par nom puis
 // série, avec leurs connexions (déclarées d'abord).
 func DuSite(ctx context.Context, d *app.Deps, siteID int64) ([]Ligne, error) {
+	return lignesOu(ctx, d, `e.site_id = ?`, []any{siteID})
+}
+
+// lignesOu rend les équipements lus qui vérifient where (sur equipements
+// e), par nom puis série, avec leur site et leurs connexions.
+func lignesOu(ctx context.Context, d *app.Deps, where string, args []any) ([]Ligne, error) {
 	var l []Ligne
-	if err := parcourir(ctx, d, `SELECT id, IFNULL(nom, ''), IFNULL(modele, ''), IFNULL(version, ''), serie, vu_le FROM equipements
-		WHERE site_id = ? AND candidat = 0 ORDER BY nom, serie`, []any{siteID}, func(rows *sql.Rows) error {
+	if err := parcourir(ctx, d, `SELECT e.id, IFNULL(e.nom, ''), IFNULL(e.modele, ''), IFNULL(e.version, ''), e.serie, IFNULL(s.nom, ''), e.vu_le
+		FROM equipements e LEFT JOIN sites s ON s.id = e.site_id
+		WHERE `+where+` AND e.candidat = 0 ORDER BY e.nom, e.serie`, args, func(rows *sql.Rows) error {
 		var x Ligne
-		if err := rows.Scan(&x.ID, &x.Nom, &x.Modele, &x.Version, &x.Serie, &x.VuLe); err != nil {
+		if err := rows.Scan(&x.ID, &x.Nom, &x.Modele, &x.Version, &x.Serie, &x.Site, &x.VuLe); err != nil {
 			return err
 		}
 		l = append(l, x)
@@ -247,6 +255,22 @@ func DuSite(ctx context.Context, d *app.Deps, siteID int64) ([]Ligne, error) {
 		}
 	}
 	return l, nil
+}
+
+// pageParc liste les équipements des sites visibles par l'utilisateur ;
+// ?device= : ceux vus en dernier par ce boîtier.
+func pageParc(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	ctx := r.Context()
+	where, args := auth.FiltreBoitiers(app.UtilisateurDe(ctx), "e")
+	if b, err := strconv.ParseInt(r.URL.Query().Get("device"), 10, 64); err == nil {
+		where, args = where+` AND e.boitier_id = ?`, append(args, b)
+	}
+	l, err := lignesOu(ctx, d, where, args)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	ui.Afficher(w, r, gabarits, "parc", ui.Page{Titre: i18n.TC(ctx, "equipements.fleet.title"), Nav: "equipements", Donnees: l})
 }
 
 // liste est la page des équipements d'un site.
@@ -310,7 +334,7 @@ func afficherListe(w http.ResponseWriter, r *http.Request, d *app.Deps, l liste,
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "equipements.list.title", nom), Nav: "sites", Donnees: l, Message: message, Code: code})
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "equipements.list.title", nom), Nav: "equipements", Donnees: l, Message: message, Code: code})
 }
 
 // ajouter ajoute un équipement à la main sur le site (adresse vérifiée,

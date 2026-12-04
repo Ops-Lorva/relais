@@ -69,7 +69,7 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, cod
 			v.Autres = append(v.Autres, f)
 		}
 	}
-	ui.Afficher(w, r, gabarits, "stockage", ui.Page{Code: code, Titre: e.Nom, Nav: "sites", Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "stockage", ui.Page{Code: code, Titre: e.Nom, Nav: "equipements", Donnees: v, Message: message})
 }
 
 func relire(w http.ResponseWriter, r *http.Request, d *app.Deps) {

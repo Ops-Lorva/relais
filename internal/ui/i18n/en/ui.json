@@ -1,6 +1,9 @@
 {
   "ui.nav.devices": "Devices",
   "ui.nav.sites": "Sites",
+  "ui.nav.equipment": "Equipment",
+  "ui.nav.configs": "Configurations",
+  "ui.nav.operations": "Operations",
   "ui.nav.library": "Library",
   "ui.nav.scripts": "Scripts",
   "ui.nav.executions": "Runs",

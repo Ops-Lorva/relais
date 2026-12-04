@@ -154,6 +154,32 @@ func TestAjoutManuel(t *testing.T) {
 	}
 }
 
+// TestParc : /equipment liste les équipements des sites visibles, et
+// ?device= ceux d'un boîtier.
+func TestParc(t *testing.T) {
+	b := nouveauBanc(t)
+	b.exec("h-1", 1, "console:console1")
+	b.donnees(1, "h-1", 1, true, `@equipement serie=FOC1 nom=SW-NORD`)
+	b.exec("h-2", 2, "console:console1")
+	b.donnees(2, "h-2", 1, true, `@equipement serie=FOC2 nom=SW-EST`)
+	nord, est := b.id("FOC1"), b.id("FOC2")
+	w := b.faire(lea, http.MethodGet, "/equipment", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("parc : %d", w.Code)
+	}
+	if corps := w.Body.String(); !strings.Contains(corps, fmt.Sprintf(`href="/equipment/%d"`, nord)) || strings.Contains(corps, "SW-EST") ||
+		!strings.Contains(corps, "Clinique Nord") {
+		t.Fatalf("parc de Léa :\n%s", corps)
+	}
+	corps := b.faire(bruno, http.MethodGet, "/equipment?device=2", nil).Body.String()
+	if !strings.Contains(corps, fmt.Sprintf(`href="/equipment/%d"`, est)) || strings.Contains(corps, "SW-NORD") {
+		t.Fatalf("parc du boîtier 2 :\n%s", corps)
+	}
+	if corps := b.faire(lea, http.MethodGet, "/equipment?device=2", nil).Body.String(); strings.Contains(corps, "SW-EST") {
+		t.Fatal("boîtier d'un autre site listé")
+	}
+}
+
 // TestFicheLiens : les boutons de la fiche mènent à des routes qui
 // existent (historique des configurations, stockage).
 func TestFicheLiens(t *testing.T) {
