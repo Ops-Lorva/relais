@@ -204,16 +204,18 @@ func rattacherCandidats(ctx context.Context, tx *sql.Tx, o origine, id int64, a 
 }
 
 // resoudre rend l'équipement joint par la connexion de l'exécution quand
-// ses lignes ne portent pas de série : le dernier vu sur ce port console,
-// ou à cette adresse sur le boîtier ou son site. 0 : aucun.
+// ses lignes ne portent pas de série : le dernier lu sur ce port console,
+// ou à cette adresse sur le boîtier ou son site ; jamais un candidat. 0 :
+// aucun.
 func resoudre(ctx context.Context, tx *sql.Tx, o origine) (int64, error) {
 	typ, cible := o.cible()
 	var id int64
 	var err error
 	switch typ {
 	case "console":
-		err = tx.QueryRowContext(ctx, `SELECT equipement_id FROM equipement_connexions WHERE type = 'console' AND boitier_id = ? AND port_id = ?
-			ORDER BY vu_le DESC LIMIT 1`, o.boitierID, cible).Scan(&id)
+		err = tx.QueryRowContext(ctx, `SELECT c.equipement_id FROM equipement_connexions c JOIN equipements e ON e.id = c.equipement_id
+			WHERE c.type = 'console' AND c.boitier_id = ? AND c.port_id = ? AND e.candidat = 0
+			ORDER BY c.vu_le DESC LIMIT 1`, o.boitierID, cible).Scan(&id)
 	case "ssh", "telnet":
 		err = tx.QueryRowContext(ctx, `SELECT c.equipement_id FROM equipement_connexions c JOIN equipements e ON e.id = c.equipement_id
 			WHERE c.adresse = ? AND e.candidat = 0 AND (c.boitier_id = ? OR (e.site_id IS NOT NULL AND e.site_id = ?))

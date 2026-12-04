@@ -1,6 +1,7 @@
 package equipements
 
 import (
+	"context"
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/evenements"
@@ -51,6 +52,31 @@ func TestFusionParSerie(t *testing.T) {
 	}
 	if e := b.evenements(evenements.EquipementNouveau, 2); len(e) != 2 || e[0].Detail["serie"] != "FGL1111" || e[1].Detail["serie"] != "FOC2741X0AB" {
 		t.Fatalf("événements %+v", e)
+	}
+}
+
+// TestResoudreSansCandidat : des lignes sans série reçues d'un port
+// console vont au dernier équipement lu sur ce port, jamais à un candidat,
+// même vu plus récemment.
+func TestResoudreSansCandidat(t *testing.T) {
+	b := nouveauBanc(t)
+	for _, q := range []string{
+		`INSERT INTO equipements (id, serie, candidat) VALUES (20, 'FOC20', 0), (21, 'CAND-21', 1)`,
+		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, port_id, source, declaree, vu_le) VALUES
+			(20, 'console', 1, 'console1', 'console', 1, 100), (21, 'console', 1, 'console1', 'console', 1, 200)`,
+	} {
+		if _, err := b.d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tx, err := b.d.DB.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	id, err := resoudre(context.Background(), tx, origine{boitierID: 1, connexion: "console:console1"})
+	if err != nil || id != 20 {
+		t.Fatalf("résolu %d (%v), 20 attendu", id, err)
 	}
 }
 
