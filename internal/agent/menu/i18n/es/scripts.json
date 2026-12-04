@@ -15,7 +15,7 @@
   "menu.scripts.keys.id": "ID",
   "menu.scripts.keys.received": "Recibida",
   "menu.scripts.keys.accept": "Aceptar esta clave",
-  "menu.scripts.keys.accepted": "Clave aceptada.",
+  "menu.scripts.keys.accepted": "Clave aceptada para los scripts. Para las actualizaciones del agente, ejecute también por SSH: sudo relais-agent maj accepter {0}",
   "menu.scripts.help": "Ayuda",
   "menu.scripts.help.local": "Un script local (archivo .zip, sin firmar) se queda en esta caja, solo para técnicos.",
   "menu.scripts.help.scp": "1. Desde su equipo, copie el archivo:",

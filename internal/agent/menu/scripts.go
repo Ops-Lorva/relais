@@ -719,5 +719,5 @@ func (m *menu) clesEnAttente() {
 	if err == nil {
 		m.svc.Journal(m.id, "scripts.accepter_cle", c.Empreinte)
 	}
-	m.resultat(titre, err, i18n.T(m.langue, "menu.scripts.keys.accepted"))
+	m.resultat(titre, err, i18n.T(m.langue, "menu.scripts.keys.accepted", c.Empreinte))
 }

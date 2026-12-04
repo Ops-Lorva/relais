@@ -350,9 +350,14 @@ func TestAccepterCle(t *testing.T) {
 	if w := poster(t, h, "/scripts/cles/accepter", url.Values{"empreinte": {"SHA256:autre"}}); w.Code != http.StatusUnprocessableEntity || len(m.acceptees) != 0 {
 		t.Fatalf("empreinte inconnue : %d %v", w.Code, m.acceptees)
 	}
-	if w := poster(t, h, "/scripts/cles/accepter", url.Values{"empreinte": {"SHA256:q1w2e3r4t5y6u7i8o9p0"}}); w.Code != http.StatusSeeOther {
+	w := poster(t, h, "/scripts/cles/accepter", url.Values{"empreinte": {"SHA256:q1w2e3r4t5y6u7i8o9p0"}})
+	if w.Code != http.StatusSeeOther {
 		t.Fatalf("accepter : %d", w.Code)
 	}
+	// Accepter ici ne vaut pas pour les mises à jour de l'agent : la page
+	// donne la commande root à lancer aussi (red team J5).
+	contient(t, demander(t, h, "GET", w.Header().Get("Location"), nil, "").Body.String(), "Clé acceptée",
+		"sudo relais-agent maj accepter SHA256:q1w2e3r4t5y6u7i8o9p0")
 	if len(m.acceptees) != 1 || m.acceptees[0] != "alice : SHA256:q1w2e3r4t5y6u7i8o9p0" {
 		t.Fatalf("acceptées : %v", m.acceptees)
 	}

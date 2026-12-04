@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/url"
 
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/agent/scripts"
@@ -84,5 +85,5 @@ func (p *pageScripts) accepterCle(w http.ResponseWriter, r *http.Request, id loc
 		return
 	}
 	p.a.s.Journal(id, "scripts.accepter_cle", empreinte)
-	http.Redirect(w, r, "/scripts?ok=cle", http.StatusSeeOther)
+	http.Redirect(w, r, "/scripts?ok=cle&empreinte="+url.QueryEscape(empreinte), http.StatusSeeOther)
 }

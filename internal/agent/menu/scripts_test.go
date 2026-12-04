@@ -233,7 +233,8 @@ func TestAccepterCleMenu(t *testing.T) {
 	m.cles = []scripts.Cle{{ID: "a1b2c3d4e5f60718", Empreinte: "SHA256:q1w2e3r4t5y6u7i8o9p0", Recue: 1796227000}}
 	// Scripts, Clés en attente, la clé, Accepter, Entrée, retour, quitter.
 	ecran, _ := essai(t, f, "8611\rqq")
-	for _, s := range []string{"1 clé en attente", "6 Clés en attente", "SHA256:q1w2e3r4t5y6u7i8o9p0", "a1b2c3d4e5f60718", "Clé acceptée."} {
+	for _, s := range []string{"1 clé en attente", "6 Clés en attente", "SHA256:q1w2e3r4t5y6u7i8o9p0", "a1b2c3d4e5f60718", "Clé acceptée",
+		"sudo relais-agent maj accepter SHA256:q1w2e3r4t5y6u7i8o9p0"} {
 		if !strings.Contains(ecran, s) {
 			t.Errorf("%q absent de l'écran :\n%s", s, ecran)
 		}

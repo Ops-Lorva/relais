@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"regexp"
 	"sync"
 	"time"
 
@@ -186,10 +187,18 @@ func retourScripts(r *http.Request) string {
 	case q.Get("ok") == "depot":
 		return i18n.T(langueDe(r), "box.scripts.deposit.done")
 	case q.Get("ok") == "cle":
-		return i18n.T(langueDe(r), "box.scripts.keys.accepted")
+		// L'empreinte vient de l'URL : reprise seulement si elle en a la forme.
+		empreinte := q.Get("empreinte")
+		if !motifEmpreinte.MatchString(empreinte) {
+			empreinte = "SHA256:…"
+		}
+		return i18n.T(langueDe(r), "box.scripts.keys.accepted", empreinte)
 	}
 	return ""
 }
+
+// motifEmpreinte : empreinte d'une clé (scripts.Empreinte).
+var motifEmpreinte = regexp.MustCompile(`^SHA256:[A-Za-z0-9+/]{1,64}$`)
 
 // nomDe rend le nom d'un script présent, sinon son slug.
 func (p *pageScripts) nomDe(slug, version string, local bool) string {

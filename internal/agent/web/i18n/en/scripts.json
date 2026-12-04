@@ -22,7 +22,7 @@
   "box.scripts.keys.received": "Received",
   "box.scripts.keys.accept": "Accept",
   "box.scripts.keys.none": "No pending key.",
-  "box.scripts.keys.accepted": "Key accepted.",
+  "box.scripts.keys.accepted": "Key accepted for scripts. For agent updates, also run over SSH: sudo relais-agent maj accepter {0}",
   "box.scripts.keys.error": "This key is no longer pending.",
   "box.scripts.step": "Step {0}",
   "box.scripts.group.ports": "Console ports",

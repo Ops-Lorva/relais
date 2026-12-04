@@ -22,7 +22,7 @@
   "box.scripts.keys.received": "Recibida",
   "box.scripts.keys.accept": "Aceptar",
   "box.scripts.keys.none": "Ninguna clave pendiente.",
-  "box.scripts.keys.accepted": "Clave aceptada.",
+  "box.scripts.keys.accepted": "Clave aceptada para los scripts. Para las actualizaciones del agente, ejecute también por SSH: sudo relais-agent maj accepter {0}",
   "box.scripts.keys.error": "Esta clave ya no está pendiente.",
   "box.scripts.step": "Paso {0}",
   "box.scripts.group.ports": "Puertos de consola",

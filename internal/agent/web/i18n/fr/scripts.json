@@ -22,7 +22,7 @@
   "box.scripts.keys.received": "Reçue",
   "box.scripts.keys.accept": "Accepter",
   "box.scripts.keys.none": "Aucune clé en attente.",
-  "box.scripts.keys.accepted": "Clé acceptée.",
+  "box.scripts.keys.accepted": "Clé acceptée pour les scripts. Pour les mises à jour de l'agent, lancez aussi en SSH : sudo relais-agent maj accepter {0}",
   "box.scripts.keys.error": "Cette clé n'est plus en attente.",
   "box.scripts.step": "Étape {0}",
   "box.scripts.group.ports": "Ports console",
