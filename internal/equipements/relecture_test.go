@@ -18,6 +18,35 @@ import (
 
 const scriptInventaire = 50
 
+// TestOperationPrepareeNeBloquePas : une opération seulement préparée
+// (gardée sur le boîtier jusqu'à 7 jours) laisse relire ; seule une
+// opération lancée, ni terminée ni annulée, occupe le boîtier.
+func TestOperationPrepareeNeBloquePas(t *testing.T) {
+	b := nouveauBanc(t)
+	b.publierInventaire()
+	ctx := context.Background()
+	now := time.Now()
+	if _, err := b.d.DB.Exec(`INSERT INTO operations (id, boitier_id, script_id, jusqua) VALUES (3, 1, ?, ?)`,
+		scriptInventaire, now.Add(7*24*time.Hour).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if occupe, err := boitierOccupe(ctx, b.d, 1, "console1", now); err != nil || occupe {
+		t.Fatalf("préparée : occupé %v (%v)", occupe, err)
+	}
+	if _, err := b.d.DB.Exec(`UPDATE operations SET lancee_le = ? WHERE id = 3`, now.Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if occupe, err := boitierOccupe(ctx, b.d, 1, "console1", now); err != nil || !occupe {
+		t.Fatalf("lancée : occupé %v (%v)", occupe, err)
+	}
+	if _, err := b.d.DB.Exec(`UPDATE operations SET terminee_le = ? WHERE id = 3`, now.Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if occupe, err := boitierOccupe(ctx, b.d, 1, "console1", now); err != nil || occupe {
+		t.Fatalf("terminée : occupé %v (%v)", occupe, err)
+	}
+}
+
 // publierInventaire publie vers tous les boîtiers un script signé du rôle
 // inventaire pour les deux familles Cisco.
 func (b *banc) publierInventaire() {

@@ -68,12 +68,9 @@ func lancer(ctx context.Context, d *app.Deps, u *app.Utilisateur, e equipement, 
 	if e.candidat || e.famille == "" || e.boitierID == 0 || e.connexion == "" {
 		return "", ErrIndisponible
 	}
-	var n int
-	if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM operations WHERE boitier_id = ? AND lancee_le IS NOT NULL
-		AND terminee_le IS NULL AND annulee_le IS NULL AND jusqua > ?`, e.boitierID, time.Now().Unix()).Scan(&n); err != nil {
+	if occupe, err := OperationLancee(ctx, d, e.boitierID, time.Now()); err != nil {
 		return "", err
-	}
-	if n > 0 {
+	} else if occupe {
 		return "", ErrOccupe
 	}
 	script, err := executions.ScriptDeRole(ctx, d, e.boitierID, manifeste.RoleInventaireStockage, e.famille)
@@ -88,6 +85,17 @@ func lancer(ctx context.Context, d *app.Deps, u *app.Utilisateur, e equipement, 
 		return "", ErrInterdit
 	}
 	return id, err
+}
+
+// OperationLancee dit si une opération préparée tourne sur le boîtier :
+// lancée, ni terminée, ni annulée, ni expirée. Une opération seulement
+// préparée, gardée jusqu'à 7 jours sur le boîtier, ne gêne pas les
+// relectures (décision 5) ; equipements s'en sert aussi.
+func OperationLancee(ctx context.Context, d *app.Deps, boitierID int64, now time.Time) (bool, error) {
+	var n int
+	err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM operations WHERE boitier_id = ? AND lancee_le IS NOT NULL
+		AND terminee_le IS NULL AND annulee_le IS NULL AND jusqua > ?`, boitierID, now.Unix()).Scan(&n)
+	return n > 0, err
 }
 
 // Relire relit le stockage de l'équipement sans utilisateur (après une

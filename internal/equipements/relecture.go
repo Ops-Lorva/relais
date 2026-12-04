@@ -14,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
+	"github.com/Ops-Lorva/relais/internal/stockagedistant"
 )
 
 // Relectures automatiques (décision 5).
@@ -217,15 +218,18 @@ func lancer(ctx context.Context, d *app.Deps, u *app.Utilisateur, c cible, role 
 }
 
 // boitierOccupe dit si une relecture gênerait : exécution en cours sur le
-// boîtier (relecture comprise : une à la fois), opération préparée ni
-// terminée ni annulée ni expirée, session ouverte au clavier sur le port.
+// boîtier (relecture comprise : une à la fois), opération préparée lancée
+// (stockagedistant.OperationLancee), session ouverte au clavier sur le
+// port.
 func boitierOccupe(ctx context.Context, d *app.Deps, boitierID int64, port string, now time.Time) (bool, error) {
+	if lancee, err := stockagedistant.OperationLancee(ctx, d, boitierID, now); err != nil || lancee {
+		return lancee, err
+	}
 	var n int
 	err := d.DB.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM executions WHERE boitier_id = ? AND etat IN ('preparation', 'encours'))
-		+ (SELECT COUNT(*) FROM operations WHERE boitier_id = ? AND annulee_le IS NULL AND terminee_le IS NULL AND jusqua > ?)
 		+ (SELECT COUNT(*) FROM sessions_terminal WHERE boitier_id = ? AND fin IS NULL AND ? != '' AND port_id = ?)`,
-		boitierID, boitierID, now.Unix(), boitierID, port, port).Scan(&n)
+		boitierID, boitierID, port, port).Scan(&n)
 	return n > 0, err
 }
 
