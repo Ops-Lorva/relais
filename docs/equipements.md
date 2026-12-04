@@ -48,7 +48,7 @@ Dans les formulaires de lancement, la liste « Connexion » propose les ports co
 
 Une configuration arrive de deux façons :
 
-- un script la dépose avec `relais_deposer --type running|startup|autre` (rôle `sauvegarde-config`) : elle est rattachée à l'équipement joint par la connexion de l'exécution ;
+- un script la dépose avec `relais_deposer --type running|startup|autre` (rôle `sauvegarde-config`) : elle est rattachée à l'équipement joint par la connexion de l'exécution ; `running` et `startup` ne sont jamais copiées dans la bibliothèque, qui les servirait en clair sans élévation ;
 - un équipement l'écrit en TFTP sur le boîtier (`copy running-config tftp://…`) : le boîtier la remonte au hub, qui la rattache à l'unique équipement du site du boîtier dont le `hostname` figure dans le fichier.
 
 Sinon, elle est **à classer**. Une configuration identique à la précédente du même équipement et du même type ne crée pas de nouvelle version : seule la date « Revue » avance. Les configurations sont chiffrées au repos.

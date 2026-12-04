@@ -50,7 +50,8 @@ const (
 // agentproto.TailleMaxDepot au plus). Le fichier est gardé chiffré,
 // rattaché à l'exécution, puis une copie est rangée dans la bibliothèque
 // selon la destination, avec les droits de qui a lancé (exécution locale :
-// site ou bibliotheque seulement). 201 gardé, ou déjà reçu avec la même
+// site ou bibliotheque seulement) ; un dépôt typé running ou startup n'y
+// est jamais copié (configs seulement). 201 gardé, ou déjà reçu avec la même
 // empreinte ; 400 en-tête absent ou mal formé, empreinte fausse ; 401
 // jeton refusé ; 404 exécution d'un autre boîtier, ou du hub inconnue ;
 // 409 un autre fichier du même nom est déjà gardé ; 413 trop gros. Une
@@ -101,6 +102,13 @@ func HandlerDepots(d *app.Deps) http.Handler {
 		}
 		if connue && x.origine == agentproto.OrigineHub {
 			destination = x.destination // celle choisie au lancement
+		}
+		// Une configuration (running, startup) ne va jamais dans la
+		// bibliothèque, qui la servirait en clair sans élévation : elle
+		// ne vit que dans configs (red team J6). Sans destination, ni
+		// ranger ni rangerEnAttente ne la copient.
+		if typ == agentproto.TypeDepotRunning || typ == agentproto.TypeDepotStartup {
+			destination = ""
 		}
 		var deja string
 		err = d.DB.QueryRowContext(ctx, `SELECT IFNULL(sha256, '') FROM depots WHERE boitier_id = ? AND execution_id = ? AND nom = ?`,

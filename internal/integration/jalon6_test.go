@@ -78,7 +78,7 @@ nom=$(printf '%s\n' "$version" | sed -n 's/^\([^ ]*\) uptime is.*/\1/p' | head -
 echo "@equipement serie=$serie nom=$nom modele=$modele version=$ios plateforme=C2960X"
 cmd "show interfaces status" | awk '$1 ~ /^Gi/ { print "@interface nom=" $1 " etat=" $2 " vlan=" $3 }'
 ok 2 "$nom $serie"`))
-	sauvegarde := importerSource(t, admin, "sauvegarde-j6", manifesteJ6("Sauvegarde J6", "technicien", "roles: [sauvegarde-config]\nfamilles: [cisco-ios]\n"),
+	sauvegarde := importerSource(t, admin, "sauvegarde-j6", manifesteJ6("Sauvegarde J6", "technicien", "roles: [sauvegarde-config]\nfamilles: [cisco-ios]\ndepose: true\n"),
 		scriptJ6(`cmd "terminal length 0" >/dev/null
 ok 1
 cmd "show running-config" | sed -e '$d' -e '/^Building configuration/d' >running.cfg
@@ -111,8 +111,11 @@ ok 2 "$ios"`))
 	}
 	lancerParLea := func(script int64) string {
 		t.Helper()
-		r := exiger(t, "lancement", lea.post(fmt.Sprintf("/devices/%d/scripts/%d", id, script), url.Values{
-			"acces": {strconv.FormatInt(coffre, 10)}, formulaire.ChampConnexion: {"console:console1"}, "elevation": {lea.elever()}}), http.StatusSeeOther)
+		v := url.Values{"acces": {strconv.FormatInt(coffre, 10)}, formulaire.ChampConnexion: {"console:console1"}, "elevation": {lea.elever()}}
+		if script == sauvegarde {
+			v.Set(formulaire.ChampDestination, "site")
+		}
+		r := exiger(t, "lancement", lea.post(fmt.Sprintf("/devices/%d/scripts/%d", id, script), v), http.StatusSeeOther)
 		x := strings.TrimPrefix(r.Location, "/executions/")
 		executionFinie(t, h, lea, x, "ok")
 		return x
@@ -146,6 +149,15 @@ ok 2 "$ios"`))
 	}
 	if hist := exiger(t, "historique des configurations", lea.get(fmt.Sprintf("/configs?equipment=%d", eq)), http.StatusOK).Corps; !strings.Contains(hist, fmt.Sprintf("/configs/%d", version)) {
 		t.Errorf("historique sans la version %d\n%s", version, extrait(hist))
+	}
+	// Rangée vers le site au lancement, la running-config n'est pourtant
+	// pas copiée dans la bibliothèque, qui la servirait en clair sans
+	// élévation (red team J6).
+	if n := compter(t, h, `SELECT COUNT(*) FROM depots WHERE nom = 'running.cfg' AND (fichier_id IS NOT NULL OR destination IS NOT NULL)`); n != 0 {
+		t.Errorf("running-config rangée dans la bibliothèque : %d", n)
+	}
+	if n := compter(t, h, `SELECT COUNT(*) FROM fichiers`); n != 0 {
+		t.Errorf("%d fichier(s) dans la bibliothèque après la sauvegarde", n)
 	}
 	page := exiger(t, "version masquée", lea.get(fmt.Sprintf("/configs/%d", version)), http.StatusOK).Corps
 	if strings.Contains(page, communauteJ6) || !strings.Contains(page, configs.Masque) || !strings.Contains(page, "hostname SW-J6") {

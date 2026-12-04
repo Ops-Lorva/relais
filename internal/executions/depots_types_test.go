@@ -46,3 +46,60 @@ func TestDepotType(t *testing.T) {
 		t.Fatalf("%d dépôt(s), %d configuration(s) ; 2 et 1 attendus", depots, configs)
 	}
 }
+
+// TestDepotConfigHorsBibliotheque (red team J6, élevé) : un dépôt typé
+// running ou startup n'est jamais rangé dans la bibliothèque, où il se
+// téléchargerait en clair sans élévation ; il ne vit que dans configs
+// (masqué, clair sous élévation). Un dépôt « autre » est rangé comme
+// avant. Vaut pour une exécution du hub comme pour une exécution locale
+// déposée avant son execution.locale.
+func TestDepotConfigHorsBibliotheque(t *testing.T) {
+	b := nouveauBanc(t)
+	h := HandlerDepots(b.d)
+	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
+	b.d.DB.Exec(`UPDATE executions SET connexion = 'ssh:192.0.2.2' WHERE id = ?`, id)
+	config := []byte("hostname sw-coeur\nenable secret 9 $9$abc\n")
+	typé := func(exec, nom, typ string) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "/agent/v1/depots", strings.NewReader(string(config)))
+		r.Header.Set("Authorization", "Bearer jeton-1")
+		r.Header.Set(agentproto.EnteteExecution, exec)
+		r.Header.Set(agentproto.EnteteNom, url.PathEscape(nom))
+		r.Header.Set(agentproto.EnteteDestination, "site")
+		r.Header.Set(agentproto.EnteteSHA256, somme(config))
+		r.Header.Set(agentproto.EnteteTypeDepot, typ)
+		if w := servir(h, r); w.Code != http.StatusCreated {
+			t.Fatalf("%s : %d %s", nom, w.Code, w.Body.String())
+		}
+	}
+	typé(id, "running.cfg", agentproto.TypeDepotRunning)
+	typé(id, "startup.cfg", agentproto.TypeDepotStartup)
+	typé(id, "autre.cfg", agentproto.TypeDepotAutre)
+	typé("l-00000000000c", "running-local.cfg", agentproto.TypeDepotRunning)
+	b.recevoir(1, agentproto.TExecutionLocale, agentproto.ExecutionLocale{ID: "l-00000000000c", Slug: "diagnostic", Version: "1.0.0",
+		UtilisateurID: lea.ID, Origine: agentproto.OrigineWeb, Destination: "site"})
+
+	for _, nom := range []string{"running.cfg", "startup.cfg", "running-local.cfg"} {
+		var fichier, erreur any
+		if err := b.d.DB.QueryRow(`SELECT fichier_id, erreur_rangement FROM depots WHERE nom = ?`, nom).Scan(&fichier, &erreur); err != nil {
+			t.Fatal(err)
+		}
+		if fichier != nil || erreur != nil {
+			t.Errorf("%s rangé dans la bibliothèque : fichier %v, erreur %v", nom, fichier, erreur)
+		}
+	}
+	var n int
+	b.d.DB.QueryRow(`SELECT COUNT(*) FROM fichiers WHERE nom IN ('running.cfg', 'startup.cfg', 'running-local.cfg')`).Scan(&n)
+	if n != 0 {
+		t.Errorf("%d configuration(s) en clair dans la bibliothèque", n)
+	}
+	var autre any
+	b.d.DB.QueryRow(`SELECT fichier_id FROM depots WHERE nom = 'autre.cfg'`).Scan(&autre)
+	if autre == nil {
+		t.Error("dépôt « autre » non rangé")
+	}
+	b.d.DB.QueryRow(`SELECT COUNT(*) FROM configs WHERE execution_id = ? AND type IN ('running', 'startup')`, id).Scan(&n)
+	if n != 2 {
+		t.Errorf("%d version(s) de configuration, 2 attendues", n)
+	}
+}

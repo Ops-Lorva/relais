@@ -646,7 +646,7 @@ Côté boîtier, le dépôt est noté dans `depots-tftp.json` (état de l'agent)
 
 Si le nom pris existe déjà, le fichier devient `<nom>.1.envoye` (ou `.refuse`), et ainsi de suite. Un fichier `.envoye`, `.refuse`, `.incomplet` (transfert TFTP interrompu) ou caché n'est jamais remonté. Un dépôt écrit sans être annoncé (agent arrêté entre les deux) est repris quand il n'a plus changé depuis 30 min, sans `origine`.
 
-Un dépôt de script typé (`relais_deposer --type`) porte en plus `X-Relais-Type: running|startup|autre` : le hub en garde une version de configuration de l'équipement de l'exécution.
+Un dépôt de script typé (`relais_deposer --type`) porte en plus `X-Relais-Type: running|startup|autre` : le hub en garde une version de configuration de l'équipement de l'exécution. Typé `running` ou `startup`, il n'est jamais rangé dans la bibliothèque, quelle que soit la destination ; `autre` l'est comme un dépôt sans type.
 
 ### Opérations préparées
 
