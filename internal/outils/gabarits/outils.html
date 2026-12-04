@@ -23,7 +23,7 @@
 <div class="card"><h4>{{t "tools.dns"}}</h4>
 <form class="form" method="post" action="/devices/{{$id}}/tools/dns">
 <label>{{t "tools.field.name"}}<input type="text" name="nom" required placeholder="sw1.example.test" autocomplete="off" spellcheck="false"></label>
-<label>{{t "tools.field.server"}}<select name="serveur">{{template "cibles" .Cibles}}</select></label>
+<label>{{t "tools.field.server"}}<select name="serveur"><option value="">—</option>{{range .DNS}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>
 <div class="row plein"><button class="btn pri" type="submit">{{t "tools.start"}}</button></div>
 </form></div>
 <div class="card"><h4>{{t "tools.scan"}}</h4>

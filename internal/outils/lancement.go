@@ -401,7 +401,7 @@ func valider(typ string, r *http.Request, b boitier) (map[string]string, string)
 		p := map[string]string{"nom": nom}
 		if s := choix(r, "serveur"); s != "" {
 			a, err := netip.ParseAddr(s)
-			if err != nil || !a.Is4() {
+			if err != nil || !slices.Contains(serveursDNS(b.Reseau), a.String()) {
 				return nil, "tools.error.target"
 			}
 			p["serveur"] = a.String()

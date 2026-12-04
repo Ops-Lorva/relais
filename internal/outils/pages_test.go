@@ -56,6 +56,24 @@ func TestCiblesProposees(t *testing.T) {
 	}
 }
 
+// TestServeursDNSProposes : le formulaire DNS ne propose que les serveurs
+// remontés par le boîtier (IPv4, hors boucle locale), pas la passerelle
+// ni les voisins, qu'il refuserait.
+func TestServeursDNSProposes(t *testing.T) {
+	b := nouveauBanc(t)
+	corps := servir(b.hub(lea), httptest.NewRequest("GET", "/devices/1/tools", nil)).Body.String()
+	_, dns, _ := strings.Cut(corps, `action="/devices/1/tools/dns"`)
+	dns, _, _ = strings.Cut(dns, "</form>")
+	if !strings.Contains(dns, `<option value="192.0.2.53">`) {
+		t.Errorf("DNS du boîtier absent :\n%s", dns)
+	}
+	for _, m := range []string{`value="192.0.2.1"`, `value="192.0.2.2"`, `value="127.0.0.53"`, `value="2001:db8::53"`} {
+		if strings.Contains(dns, m) {
+			t.Errorf("formulaire DNS avec %s", m)
+		}
+	}
+}
+
 // TestScanGarde : le résultat d'un scan est gardé scellé et affiché en
 // table ; l'historique du boîtier le liste.
 func TestScanGarde(t *testing.T) {

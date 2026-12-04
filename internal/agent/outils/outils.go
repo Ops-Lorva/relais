@@ -106,7 +106,7 @@ func nouveau(dossier string, x systeme.Executeur, f Flux) *lanceur {
 		interfaces:  interfacesSysteme,
 		reseaux:     reseauxSysteme,
 		placeLibre:  placeLibre,
-		serveursDNS: func() []string { return serveursDNS(dossier) },
+		serveursDNS: func() []string { return ServeursDNS(dossier) },
 		maintenant:  time.Now,
 		taches:      map[string]*tache{},
 	}

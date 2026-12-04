@@ -28,6 +28,7 @@ type vueOutils struct {
 	Nombres    []int
 	Reseaux    []string // réseaux du boîtier, cibles de scan
 	Cibles     []cible  // passerelle, voisins, hôtes du dernier scan, récentes
+	DNS        []string // serveurs DNS acceptés par le boîtier
 	Historique []ligneExecution
 }
 
@@ -75,6 +76,7 @@ func (h *hub) afficherPage(w http.ResponseWriter, r *http.Request, b boitier, co
 		return
 	}
 	v.Reseaux = reseaux(b.Reseau)
+	v.DNS = serveursDNS(b.Reseau)
 	if v.Cibles, err = h.cibles(ctx, b, app.UtilisateurDe(ctx)); err != nil {
 		erreurInterne(w, r, err)
 		return
@@ -98,6 +100,19 @@ func reseaux(r agentproto.Reseau) []string {
 		}
 		if s := p.Masked().String(); !slices.Contains(l, s) {
 			l = append(l, s)
+		}
+	}
+	return l
+}
+
+// serveursDNS rend les serveurs DNS IPv4 remontés par le boîtier, les
+// seuls que son outil DNS accepte, hors boucle locale (le résolveur du
+// système est le choix vide).
+func serveursDNS(r agentproto.Reseau) []string {
+	var l []string
+	for _, s := range r.DNS {
+		if a, err := netip.ParseAddr(s); err == nil && a.Is4() && !a.IsLoopback() && !slices.Contains(l, a.String()) {
+			l = append(l, a.String())
 		}
 	}
 	return l

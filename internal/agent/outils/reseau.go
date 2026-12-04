@@ -89,7 +89,7 @@ func (o *lanceur) Resoudre(ctx context.Context, nom, serveur string) (Resultat, 
 	r := &net.Resolver{}
 	if serveur != "" {
 		a, err := netip.ParseAddr(serveur)
-		if err != nil || a.Zone() != "" || !contient(o.serveursDNS(), a) {
+		if err != nil || !ServeurDNSAdmis(o.serveursDNS(), serveur) {
 			return Resultat{}, invalide("serveur DNS %q", serveur)
 		}
 		adresse := netip.AddrPortFrom(a, 53).String()
@@ -119,6 +119,13 @@ func (o *lanceur) Resoudre(ctx context.Context, nom, serveur string) (Resultat, 
 	return t.resultat(), nil
 }
 
+// ServeurDNSAdmis dit si serveur, une adresse, est l'un des serveurs de
+// l (ServeursDNS) : l'outil DNS n'interroge que ceux-là.
+func ServeurDNSAdmis(l []string, serveur string) bool {
+	a, err := netip.ParseAddr(serveur)
+	return err == nil && a.Zone() == "" && contient(l, a)
+}
+
 func contient(l []string, a netip.Addr) bool {
 	for _, s := range l {
 		if b, err := netip.ParseAddr(s); err == nil && b.Unmap() == a.Unmap() {
@@ -128,10 +135,10 @@ func contient(l []string, a netip.Addr) bool {
 	return false
 }
 
-// serveursDNS rend les serveurs du système (/etc/resolv.conf, ceux du
+// ServeursDNS rend les serveurs du système (/etc/resolv.conf, ceux du
 // profil actif posés par NetworkManager) et ceux de secours des réglages
-// du hub.
-func serveursDNS(dossier string) []string {
+// du hub, remontés au hub pour son formulaire DNS.
+func ServeursDNS(dossier string) []string {
 	var l []string
 	if f, err := os.Open("/etc/resolv.conf"); err == nil {
 		s := bufio.NewScanner(f)

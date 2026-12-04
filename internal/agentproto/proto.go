@@ -212,6 +212,9 @@ type Reseau struct {
 	// Interfaces liste les interfaces du boîtier hors boucle locale ;
 	// absent d'un agent antérieur.
 	Interfaces []InterfaceReseau `json:"interfaces,omitempty"`
+	// DNS liste les serveurs DNS que l'outil DNS du boîtier accepte ;
+	// absent d'un agent antérieur.
+	DNS []string `json:"dns,omitempty"`
 }
 
 // InterfaceReseau est une interface réseau du boîtier.

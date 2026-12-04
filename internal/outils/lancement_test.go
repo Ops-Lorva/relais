@@ -30,7 +30,8 @@ var (
 const reseauRelais01 = `{"profil":"dhcp","adresses":["192.0.2.10/24"],"passerelle":"192.0.2.1",
 	"voisin":{"nom":"sw-coeur","port":"Gi1/0/1","protocole":"cdp","adresse":"192.0.2.2"},
 	"voisins":[{"nom":"sw-coeur","port":"Gi1/0/1","protocole":"cdp","adresse":"192.0.2.2"}],
-	"interfaces":[{"nom":"eth0","type":"ethernet","etat":"up","adresses":["192.0.2.10/24"]},{"nom":"eth1","type":"ethernet","etat":"down"}]}`
+	"interfaces":[{"nom":"eth0","type":"ethernet","etat":"up","adresses":["192.0.2.10/24"]},{"nom":"eth1","type":"ethernet","etat":"down"}],
+	"dns":["192.0.2.53","127.0.0.53","2001:db8::53"]}`
 
 type banc struct {
 	t   *testing.T
@@ -291,6 +292,8 @@ func TestLancementRefuse(t *testing.T) {
 		{"traceroute", url.Values{"cible": {""}}, http.StatusUnprocessableEntity},
 		{"dns", url.Values{"nom": {"a b"}}, http.StatusUnprocessableEntity},
 		{"dns", url.Values{"nom": {"sw1.example.test"}, "serveur": {"pas une ip"}}, http.StatusUnprocessableEntity},
+		// La passerelle n'est pas un DNS du boîtier : il la refuserait.
+		{"dns", url.Values{"nom": {"sw1.example.test"}, "serveur": {"192.0.2.1"}}, http.StatusUnprocessableEntity},
 		{"scan", url.Values{"profil": {"decouverte"}, "cible": {"10.0.0.0/16"}}, http.StatusUnprocessableEntity},
 		{"scan", url.Values{"profil": {"tout"}, "cible": {"192.0.2.0/24"}}, http.StatusUnprocessableEntity},
 		{"capture", url.Values{"interface": {"wlan9"}, "duree": {"60"}}, http.StatusUnprocessableEntity},
@@ -323,10 +326,10 @@ func TestSaisieLibre(t *testing.T) {
 	b := nouveauBanc(t)
 	b.lancer(lea, 1, "traceroute", url.Values{"cible": {"192.0.2.1"}, "saisie": {"sw1.example.test"}})
 	b.lancer(lea, 1, "scan", url.Values{"profil": {"ports-courants"}, "cible": {"192.0.2.77/24"}})
-	b.lancer(lea, 1, "dns", url.Values{"nom": {"sw1.example.test"}, "serveur": {"192.0.2.1"}})
+	b.lancer(lea, 1, "dns", url.Values{"nom": {"sw1.example.test"}, "serveur": {"192.0.2.53"}})
 	l := b.lancements()
 	if len(l) != 3 || l[0].Params["cible"] != "sw1.example.test" || l[1].Params["cible"] != "192.0.2.0/24" || l[1].Params["profil"] != "ports-courants" ||
-		l[2].Params["nom"] != "sw1.example.test" || l[2].Params["serveur"] != "192.0.2.1" {
+		l[2].Params["nom"] != "sw1.example.test" || l[2].Params["serveur"] != "192.0.2.53" {
 		t.Fatalf("lancements %+v", l)
 	}
 }

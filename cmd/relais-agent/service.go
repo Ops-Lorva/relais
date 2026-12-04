@@ -277,6 +277,7 @@ func (b *boitier) nouveauFournisseur(e *agentclient.EtatLocal, dossierEtat strin
 		EtatProfil:   b.profils.Etat,
 		EtatWifi:     b.wifi.Etat,
 		EtatReglages: func() *agentproto.EtatReglages { return agent.LireEtatReglages(b.dossier) },
+		ServeursDNS:  func() []string { return outils.ServeursDNS(b.dossier) },
 	}, e)
 }
 

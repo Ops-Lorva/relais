@@ -207,10 +207,14 @@ func TestCrochetsEtat(t *testing.T) {
 		EtatProfil:   func() *agentproto.ProfilEtat { return &agentproto.ProfilEtat{Nom: "atelier", Etat: "essai"} },
 		EtatWifi:     func() *agentproto.EtatWifi { return &agentproto.EtatWifi{SSID: "Relais-04", Source: "local"} },
 		EtatReglages: func() *agentproto.EtatReglages { return &agentproto.EtatReglages{Version: 7, Applique: true} },
+		ServeursDNS:  func() []string { return []string{"192.0.2.53"} },
 	}, &agentclient.EtatLocal{})
 	e := f.Etat()
 	if e.Profil == nil || e.Profil.Nom != "atelier" || e.Wifi == nil || e.Wifi.SSID != "Relais-04" || e.Reglages == nil || e.Reglages.Version != 7 {
 		t.Fatalf("état : %+v", e)
+	}
+	if len(e.Reseau.DNS) != 1 || e.Reseau.DNS[0] != "192.0.2.53" {
+		t.Fatalf("DNS remontés : %v", e.Reseau.DNS)
 	}
 }
 

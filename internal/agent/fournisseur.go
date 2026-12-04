@@ -29,6 +29,9 @@ type Config struct {
 	EtatProfil   func() *agentproto.ProfilEtat
 	EtatWifi     func() *agentproto.EtatWifi
 	EtatReglages func() *agentproto.EtatReglages
+	// ServeursDNS rend les serveurs DNS acceptés par l'outil DNS ; nil :
+	// rien remonté.
+	ServeursDNS func() []string
 }
 
 // Raisons de refus ou de fin d'un flux, envoyées telles quelles au hub.
@@ -186,6 +189,9 @@ func (f *Fournisseur) Etat() agentproto.Etat {
 		Ports:       ports,
 		Reseau:      LireReseau(f.cfg.Racine, InterfacesSysteme, ProfilNmcli),
 		Equipements: []agentproto.Equipement{},
+	}
+	if f.cfg.ServeursDNS != nil {
+		e.Reseau.DNS = f.cfg.ServeursDNS()
 	}
 	if f.cfg.Tunnel != nil {
 		e.Tunnel = f.cfg.Tunnel.Etat()
