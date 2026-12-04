@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Ops-Lorva/relais/internal/agent/aide"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
@@ -141,6 +142,10 @@ type Composants struct {
 	// Envoyer remonte un message au hub, ou le garde en file hors ligne
 	// (execution.locale).
 	Envoyer func(agentproto.Message) error
+	// Console fait entrer un script dans la salle d'un port, pour la
+	// bibliothèque d'aide (relais_connect sur une console) ; nil : pas de
+	// console.
+	Console func(port string, utilisateurID int64, identifiant string) (aide.Console, error)
 }
 
 // Nouveau rend le moteur du boîtier ; il sert Socket jusqu'à la fin de
@@ -156,11 +161,15 @@ func Nouveau(ctx context.Context, c Composants) Moteur {
 		log.Printf("scripts : compte relais-script : %v", err)
 	}
 	srv := nouveauServeur(uid)
+	srv.aide = aide.Nouveau(aide.Composants{Dossier: c.Dossier, Console: c.Console})
+	srv.pair = dansUnite
 	m, err := nouveauMoteur(ctx, c, &lanceurSystemd{jetons: filepath.Join(c.Dossier, DossierJetons), srv: srv, systemctl: systemctl})
 	if err != nil {
 		log.Printf("scripts : moteur non disponible : %v", err)
 		return Indisponible{}
 	}
+	m.aide = srv.aide
+	go srv.aide.Surveiller(ctx)
 	socket := c.Socket
 	if socket == "" {
 		socket = CheminSocket

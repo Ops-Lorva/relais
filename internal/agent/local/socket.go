@@ -102,6 +102,7 @@ var codesErreurs = []struct {
 	{"scripts_occupe", scripts.ErrOccupe},
 	{"scripts_signature", scripts.ErrSignature},
 	{"scripts_archive", scripts.ErrArchive},
+	{"scripts_demande", scripts.ErrDemande},
 }
 
 func reponseErreur(err error) reponse {

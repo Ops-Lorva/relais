@@ -3,6 +3,7 @@ package local
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -130,5 +131,22 @@ func TestScriptsParLaSocket(t *testing.T) {
 	}
 	if err := c.AccepterCle("usurpe", "SHA256:abc"); err != nil || m.accepte != CompteTech+" SHA256:abc" {
 		t.Fatalf("clé %q %v", m.accepte, err)
+	}
+}
+
+// moteurDemandeInvalide refuse toute demande (connexion mal formée).
+type moteurDemandeInvalide struct{ scripts.Indisponible }
+
+func (moteurDemandeInvalide) Lancer(context.Context, scripts.Demande) (string, error) {
+	return "", fmt.Errorf("%w : connexion %q", scripts.ErrDemande, "ssh:;")
+}
+
+// TestDemandeInvalideParLaSocket : une demande mal formée reste
+// reconnaissable (scripts.ErrDemande) de l'autre côté de la socket.
+func TestDemandeInvalideParLaSocket(t *testing.T) {
+	c := parLaSocket(t, &Faux{LesScripts: moteurDemandeInvalide{}}).Scripts()
+	_, err := c.Lancer(context.Background(), scripts.Demande{Slug: "diagnostic", Version: "1.0.0", Connexion: "ssh:;"})
+	if !errors.Is(err, scripts.ErrDemande) || !strings.Contains(err.Error(), "ssh:;") {
+		t.Fatalf("%v", err)
 	}
 }

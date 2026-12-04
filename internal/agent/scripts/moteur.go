@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agent/aide"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
@@ -65,6 +66,7 @@ type moteur struct {
 
 	mu          sync.Mutex
 	telecharger func(context.Context, agentproto.ScriptPublie) ([]byte, error)
+	aide        *aide.Service // dépôts des scripts ; nil en test
 	executions  map[string]*execution
 	finies      []string
 	connexions  map[string]string // connexion → id de l'exécution
@@ -328,7 +330,8 @@ func (m *moteur) Lancer(ctx context.Context, d Demande) (string, error) {
 			muSe.Unlock()
 		}
 	}
-	desc := description{ID: d.ID, Zip: e.zip, Racine: e.racine, Executable: e.Script.Manifeste.Executable, Env: env}
+	desc := description{ID: d.ID, Zip: e.zip, Racine: e.racine, Executable: e.Script.Manifeste.Executable, Env: env,
+		Connexion: d.Connexion, Destination: d.Destination, UtilisateurID: d.UtilisateurID}
 	p, err := m.l.demarrer(desc, jeton, besoinReseau(e.Script), sortie)
 	if err != nil {
 		m.mu.Lock()

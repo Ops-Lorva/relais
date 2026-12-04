@@ -15,11 +15,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agent/aide"
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"golang.org/x/sys/unix"
 )
@@ -40,6 +42,11 @@ type description struct {
 	Executable string   `json:"executable"`
 	Args       []string `json:"args,omitempty"`
 	Env        []string `json:"env"`
+
+	// Pour la bibliothèque d'aide, jamais envoyés à l'exécuteur.
+	Connexion     string `json:"-"`
+	Destination   string `json:"-"`
+	UtilisateurID int64  `json:"-"`
 }
 
 // lanceur démarre une exécution : directement (tests) ou par
@@ -156,16 +163,24 @@ func (l *lanceurDirect) demarrer(d description, _ string, _ bool, sortie func(in
 //	exécuteur → agent  {"op":"executer","id":…,"jeton":…}
 //	agent → exécuteur  {"description":{…}} ou {"erreur":"…"}
 //	exécuteur → agent  {"f":1,"d":"<base64>"}…, puis {"fin":true,"code":N}
+//
+// et, pour la bibliothèque d'aide (relais-agent aide, trames du paquet
+// aide) :
+//
+//	script → agent     {"op":"aide.<commande>","id":…,"jeton":…,"aide":{…}}
+//	agent → script     {"d":"<base64>"}…, puis {"fin":true,"code":N,"erreur":"…"},
+//	                   ou {"erreur":"…"} (jeton refusé)
 type trameSocket struct {
-	Op          string       `json:"op,omitempty"`
-	ID          string       `json:"id,omitempty"`
-	Jeton       string       `json:"jeton,omitempty"`
-	Description *description `json:"description,omitempty"`
-	Erreur      string       `json:"erreur,omitempty"`
-	F           int          `json:"f,omitempty"`
-	D           []byte       `json:"d,omitempty"`
-	Fin         bool         `json:"fin,omitempty"`
-	Code        int          `json:"code,omitempty"`
+	Op          string        `json:"op,omitempty"`
+	ID          string        `json:"id,omitempty"`
+	Jeton       string        `json:"jeton,omitempty"`
+	Aide        *aide.Requete `json:"aide,omitempty"`
+	Description *description  `json:"description,omitempty"`
+	Erreur      string        `json:"erreur,omitempty"`
+	F           int           `json:"f,omitempty"`
+	D           []byte        `json:"d,omitempty"`
+	Fin         bool          `json:"fin,omitempty"`
+	Code        int           `json:"code,omitempty"`
 }
 
 // attente est une exécution démarrée par systemd, en attente de son
@@ -183,9 +198,15 @@ type attente struct {
 }
 
 // serveur sert CheminSocket : n'admet que l'uid de relais-script (uid)
-// et le jeton d'une exécution en attente.
+// et le jeton d'une exécution en attente (exécuteur), ou en cours
+// (bibliothèque d'aide).
 type serveur struct {
 	uid int
+	// aide sert les opérations aide.* ; nil : refusées.
+	aide *aide.Service
+	// pair dit si le processus pid est dans l'unité de l'exécution id ;
+	// nil : non vérifié (lanceur des tests).
+	pair func(pid int, id string) bool
 
 	mu       sync.Mutex
 	attentes map[string]*attente // par id
@@ -222,29 +243,30 @@ func (s *serveur) servir(ctx context.Context, chemin string) error {
 	return nil
 }
 
-func uidPair(c net.Conn) (int, error) {
+func credPair(c net.Conn) (*unix.Ucred, error) {
 	uc, ok := c.(*net.UnixConn)
 	if !ok {
-		return -1, errors.New("connexion non unix")
+		return nil, errors.New("connexion non unix")
 	}
 	rc, err := uc.SyscallConn()
 	if err != nil {
-		return -1, err
+		return nil, err
 	}
 	var cred *unix.Ucred
 	var cerr error
 	if err := rc.Control(func(fd uintptr) { cred, cerr = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED) }); err != nil {
-		return -1, err
+		return nil, err
 	}
 	if cerr != nil {
-		return -1, cerr
+		return nil, cerr
 	}
-	return int(cred.Uid), nil
+	return cred, nil
 }
 
 func (s *serveur) connexion(c net.Conn) {
 	defer c.Close()
-	if uid, err := uidPair(c); err != nil || uid != s.uid {
+	cred, err := credPair(c)
+	if err != nil || int(cred.Uid) != s.uid {
 		return
 	}
 	r := bufio.NewReaderSize(c, 64<<10)
@@ -254,6 +276,10 @@ func (s *serveur) connexion(c net.Conn) {
 		return
 	}
 	c.SetReadDeadline(time.Time{})
+	if strings.HasPrefix(q.Op, aide.PrefixeOp) {
+		s.servirAide(c, r, q, int(cred.Pid))
+		return
+	}
 	a := s.prendre(q)
 	if a == nil {
 		json.NewEncoder(c).Encode(trameSocket{Erreur: "jeton refusé"})
@@ -318,6 +344,72 @@ func (s *serveur) prendre(q trameSocket) *attente {
 	return a
 }
 
+// servirAide sert une opération de la bibliothèque d'aide. Le jeton de
+// l'exécution vaut pour toutes ses opérations, tant qu'elle tourne : le
+// script l'appelle autant de fois qu'il faut. Il ne sort pas de l'unité :
+// le processus appelant doit être dans relais-script@<id>.service (cgroup,
+// vérifié par pair), ce qui ferme la porte à une autre exécution qui
+// lirait l'environnement de celle-ci (même uid relais-script).
+func (s *serveur) servirAide(c net.Conn, r *bufio.Reader, q trameSocket, pid int) {
+	a := s.enCours(q.ID, q.Jeton)
+	if a == nil || q.Aide == nil || s.aide == nil || (s.pair != nil && !s.pair(pid, a.d.ID)) {
+		json.NewEncoder(c).Encode(trameSocket{Erreur: "jeton refusé ou exécution finie"})
+		return
+	}
+	x := aide.Execution{ID: a.d.ID, Connexion: a.d.Connexion, Destination: a.d.Destination, UtilisateurID: a.d.UtilisateurID}
+	s.aide.Servir(x, strings.TrimPrefix(q.Op, aide.PrefixeOp), *q.Aide, r, c)
+}
+
+// enCours retrouve par son jeton l'exécution dont l'exécuteur s'est
+// présenté et qui n'est pas finie ; id, s'il est donné, doit être le sien.
+func (s *serveur) enCours(id, jeton string) *attente {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var trouvee *attente
+	for _, a := range s.attentes {
+		if subtle.ConstantTimeCompare([]byte(a.jeton), []byte(jeton)) == 1 {
+			trouvee = a
+		}
+	}
+	if trouvee == nil || !trouvee.prise || (id != "" && id != trouvee.d.ID) {
+		return nil
+	}
+	select {
+	case <-trouvee.fini:
+		return nil
+	default:
+	}
+	return trouvee
+}
+
+// dansUnite dit si le processus pid tourne dans l'unité de l'exécution id.
+func dansUnite(pid int, id string) bool {
+	return dansUniteDe(fmt.Sprintf("/proc/%d/cgroup", pid), id)
+}
+
+// dansUniteDe lit le fichier cgroup d'un processus : l'unité de
+// l'exécution id doit être un élément de son chemin.
+func dansUniteDe(chemin, id string) bool {
+	b, err := os.ReadFile(chemin)
+	if err != nil {
+		return false
+	}
+	unites := []string{fmt.Sprintf(uniteScript, id), fmt.Sprintf(uniteScriptReseau, id)}
+	for _, l := range strings.Split(string(b), "\n") {
+		// hiérarchie:contrôleurs:chemin
+		champs := strings.SplitN(l, ":", 3)
+		if len(champs) != 3 {
+			continue
+		}
+		for _, e := range strings.Split(champs[2], "/") {
+			if slices.Contains(unites, e) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (s *serveur) attendre(d description, jeton string, sortie func(int, []byte)) *attente {
 	a := &attente{d: d, jeton: jeton, sortie: sortie, connecte: make(chan struct{}), fini: make(chan struct{})}
 	s.mu.Lock()
@@ -326,10 +418,15 @@ func (s *serveur) attendre(d description, jeton string, sortie func(int, []byte)
 	return a
 }
 
+// oublier retire l'exécution id : son jeton n'ouvre plus rien, sa session
+// d'aide est fermée.
 func (s *serveur) oublier(id string) {
 	s.mu.Lock()
 	delete(s.attentes, id)
 	s.mu.Unlock()
+	if s.aide != nil {
+		s.aide.Fermer(id)
+	}
 }
 
 // --- Lanceur systemd ---

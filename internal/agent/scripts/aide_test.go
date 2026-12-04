@@ -1,0 +1,145 @@
+package scripts
+
+import (
+	"bufio"
+	"encoding/json"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/agent/aide"
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+)
+
+// demanderAide passe une opération aide.* sur la socket ; rend la sortie,
+// la fin (nil : présentation refusée).
+func demanderAide(t *testing.T, socket string, q trameSocket) (string, *trameSocket) {
+	t.Helper()
+	c, err := net.Dial("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	json.NewEncoder(c).Encode(q)
+	c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	r := bufio.NewReader(c)
+	var sortie strings.Builder
+	for {
+		var f trameSocket
+		if err := lireTrame(r, &f); err != nil {
+			return sortie.String(), nil
+		}
+		switch {
+		case f.Fin:
+			return sortie.String(), &f
+		case f.Erreur != "":
+			return sortie.String(), nil
+		}
+		sortie.Write(f.D)
+	}
+}
+
+// TestJetonExecution : le jeton d'une exécution ouvre les opérations
+// aide.* autant de fois qu'il faut tant qu'elle tourne, et seulement
+// pour elle : ni avant son exécuteur, ni après sa fin, ni avec un autre
+// identifiant, ni depuis un processus hors de son unité ; l'exécution
+// est retrouvée par son jeton, avec sa connexion.
+func TestJetonExecution(t *testing.T) {
+	m, sd, srv := bancSocket(t)
+	srv.aide = aide.Nouveau(aide.Composants{Dossier: t.TempDir()})
+	socket := sd.socket
+	ipVers := func(id, jeton string) *trameSocket {
+		out, fin := demanderAide(t, socket, trameSocket{Op: "aide.ip-vers", ID: id, Jeton: jeton, Aide: &aide.Requete{Args: []string{"127.0.0.1"}}})
+		if fin != nil && fin.Code == 0 && out != "127.0.0.1\n" {
+			t.Fatalf("ip-vers : %q", out)
+		}
+		return fin
+	}
+
+	// Avant l'exécuteur : refusé.
+	srv.attendre(description{ID: "x-0"}, "jeton-0", func(int, []byte) {})
+	if ipVers("x-0", "jeton-0") != nil {
+		t.Fatal("admis avant l'exécuteur")
+	}
+
+	id := lancer(t, m, Demande{ID: "x-1", Slug: "reseau", Version: "1.0.0", Connexion: "ssh:192.0.2.1", Origine: agentproto.OrigineHub, Technicien: true})
+	var jeton string
+	for limite := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		b, _ := os.ReadFile(filepath.Join(sd.jetons, id+".jeton"))
+		jeton = string(b)
+		srv.mu.Lock()
+		pris := srv.attentes[id] != nil && srv.attentes[id].prise
+		srv.mu.Unlock()
+		if jeton != "" && pris {
+			break
+		}
+		if time.Now().After(limite) {
+			t.Fatal("exécuteur jamais présenté")
+		}
+	}
+	for i := 0; i < 3; i++ {
+		if f := ipVers(id, jeton); f == nil || f.Code != 0 {
+			t.Fatalf("appel %d refusé : %+v", i, f)
+		}
+	}
+	if f := ipVers("", jeton); f == nil || f.Code != 0 {
+		t.Fatalf("sans identifiant (retrouvée par le jeton) : %+v", f)
+	}
+	// La connexion de l'exécution est connue de l'aide.
+	if _, f := demanderAide(t, socket, trameSocket{Op: "aide.connect", ID: id, Jeton: jeton, Aide: &aide.Requete{}}); f == nil || f.Code != aide.CodeEchec || !strings.Contains(f.Erreur, "SSH") {
+		t.Fatalf("connect : %+v", f)
+	}
+	for _, c := range []struct{ id, jeton string }{{id, "faux"}, {"x-0", jeton}, {id, ""}, {"x-0", "jeton-0"}} {
+		if ipVers(c.id, c.jeton) != nil {
+			t.Fatalf("%+v admis", c)
+		}
+	}
+	// Opération sans corps, ou exécuteur présenté une seconde fois.
+	if _, f := demanderAide(t, socket, trameSocket{Op: "aide.fin", ID: id, Jeton: jeton}); f != nil {
+		t.Fatal("aide sans corps admise")
+	}
+	// Hors de l'unité de l'exécution : refusé.
+	srv.pair = func(int, string) bool { return false }
+	if ipVers(id, jeton) != nil {
+		t.Fatal("admis hors de l'unité")
+	}
+	srv.pair = nil
+
+	if err := m.Annuler(id); err != nil {
+		t.Fatal(err)
+	}
+	suivre(t, m, id)
+	if ipVers(id, jeton) != nil {
+		t.Fatal("admis après la fin")
+	}
+}
+
+// TestDansUnite : un processus n'est de l'exécution que dans son unité.
+func TestDansUnite(t *testing.T) {
+	dir := t.TempDir()
+	ecrire := func(contenu string) string {
+		p := filepath.Join(dir, "cgroup")
+		os.WriteFile(p, []byte(contenu), 0o600)
+		return p
+	}
+	for _, c := range []struct {
+		cgroup, id string
+		dedans     bool
+	}{
+		{"0::/system.slice/system-relais\\x2dscript.slice/relais-script@x-1.service\n", "x-1", true},
+		{"0::/system.slice/system-relais\\x2dscript\\x2dreseau.slice/relais-script-reseau@x-1.service\n", "x-1", true},
+		{"0::/system.slice/system-relais\\x2dscript.slice/relais-script@x-2.service\n", "x-1", false},
+		{"0::/system.slice/system-relais\\x2dscript.slice/relais-script@x-10.service\n", "x-1", false},
+		{"0::/system.slice/relais-agent.service\n", "x-1", false},
+	} {
+		if got := dansUniteDe(ecrire(c.cgroup), c.id); got != c.dedans {
+			t.Errorf("%q %s : %v", c.cgroup, c.id, got)
+		}
+	}
+	if dansUniteDe(filepath.Join(dir, "absent"), "x-1") {
+		t.Error("cgroup illisible admis")
+	}
+}

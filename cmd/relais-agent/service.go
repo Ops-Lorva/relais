@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent"
+	"github.com/Ops-Lorva/relais/internal/agent/aide"
 	"github.com/Ops-Lorva/relais/internal/agent/distant"
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/agent/maj"
@@ -102,7 +103,7 @@ func servir(ctx context.Context, dossier string) error {
 	b.wifi = agent.NouveauWifi(dossier, reseau)
 	b.outils = outils.Nouveau(dossier, executeur)
 	b.scripts = scripts.Nouveau(ctx, scripts.Composants{Dossier: dossier, Socket: cheminSocketScripts,
-		Executions: dossierExecutions, Envoyer: b.envoyerOuGarder})
+		Executions: dossierExecutions, Envoyer: b.envoyerOuGarder, Console: b.consoleScript})
 	b.fournisseur = b.nouveauFournisseur(&agentclient.EtatLocal{}, "", nil, nil)
 
 	b.journaliser("Wi‑Fi de gestion", b.wifi.Demarrer(ctx, b.inst))
@@ -293,6 +294,16 @@ func (b *boitier) nouveauFournisseur(e *agentclient.EtatLocal, dossierEtat strin
 		EtatReglages: func() *agentproto.EtatReglages { return agent.LireEtatReglages(b.dossier) },
 		ServeursDNS:  func() []string { return outils.ServeursDNS(b.dossier) },
 	}, e)
+}
+
+// consoleScript fait entrer un script dans la salle d'un port (session
+// locale enregistrée), pour la bibliothèque d'aide.
+func (b *boitier) consoleScript(port string, utilisateurID int64, identifiant string) (aide.Console, error) {
+	p, err := b.fournisseurCourant().ConsoleLocale(port, utilisateurID, identifiant, 80, 24)
+	if err != nil {
+		return nil, err
+	}
+	return p, nil
 }
 
 func (b *boitier) fournisseurCourant() *agent.Fournisseur {

@@ -38,7 +38,13 @@ func Brancher(c *agentclient.Client, m Moteur, url func() string) {
 	mo.telecharger = func(ctx context.Context, p agentproto.ScriptPublie) ([]byte, error) {
 		return telecharger(ctx, client, url(), c.Jeton, p)
 	}
+	depots := mo.aide
 	mo.mu.Unlock()
+	// Fichiers déposés par les scripts (relais_deposer), et ceux gardés
+	// hors ligne.
+	if depots != nil {
+		depots.Brancher(client, url, c.Jeton)
+	}
 	if c.Gestionnaires == nil {
 		c.Gestionnaires = map[string]func(agentproto.Message) error{}
 	}
