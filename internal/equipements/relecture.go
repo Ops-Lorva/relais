@@ -77,7 +77,58 @@ func Relire(ctx context.Context, d *app.Deps, equipementID int64, role string, p
 	}
 	verrou.Lock()
 	defer verrou.Unlock()
-	return lancer(ctx, d, c, role, params, time.Now())
+	return lancer(ctx, d, nil, c, role, params, time.Now())
+}
+
+// RelirePour relit l'équipement à la demande de u (« Relire » d'une page) :
+// admin ou technicien du site de l'équipement seulement (ErrInterdit),
+// mêmes contrôles que Relire, mais l'exécution est attribuée à u
+// (executions.LancerPour : lance_par, journal), sans identifiant du coffre.
+// Équipement invisible pour u : ErrIndisponible.
+func RelirePour(ctx context.Context, d *app.Deps, u *app.Utilisateur, equipementID int64, role string) (string, error) {
+	e, visible, err := lireEquipement(ctx, d, u, equipementID)
+	if err != nil {
+		return "", err
+	}
+	if !visible {
+		return "", fmt.Errorf("%w : équipement inconnu", ErrIndisponible)
+	}
+	var site *int64
+	if e.SiteID.Valid {
+		site = &e.SiteID.Int64
+	}
+	if !PeutRelire(u, site) {
+		return "", ErrInterdit
+	}
+	c, err := cibleDe(ctx, d, equipementID)
+	if err != nil {
+		return "", err
+	}
+	if c.boitierID == 0 {
+		return "", fmt.Errorf("%w : aucune connexion", ErrIndisponible)
+	}
+	verrou.Lock()
+	defer verrou.Unlock()
+	return lancer(ctx, d, u, c, role, nil, time.Now())
+}
+
+// PeutRelire dit si u peut demander une relecture d'un équipement du site
+// siteID : admin, ou technicien du site (tous sites, ou ce site
+// nommément ; sans site : admin seulement). Même règle que
+// stockagedistant.RelirePour.
+func PeutRelire(u *app.Utilisateur, siteID *int64) bool {
+	switch {
+	case u == nil:
+		return false
+	case u.EstAdmin():
+		return true
+	case u.Role != "technicien":
+		return false
+	case u.TousSites:
+		return true
+	default:
+		return siteID != nil && slices.Contains(u.Sites, *siteID)
+	}
 }
 
 // cibleDe choisit la connexion d'une relecture de l'équipement : son port
@@ -121,8 +172,10 @@ func cibleDe(ctx context.Context, d *app.Deps, equipementID int64) (cible, error
 }
 
 // lancer lance la relecture du rôle sur la cible si le boîtier est en
-// ligne et libre ; verrou tenu.
-func lancer(ctx context.Context, d *app.Deps, c cible, role string, params map[string]string, now time.Time) (string, error) {
+// ligne et libre ; verrou tenu. u nil : relecture automatique
+// (LancerSysteme, identifiant du coffre vers une connexion déclarée) ;
+// sinon à la demande de u (LancerPour, attribuée à u, sans identifiant).
+func lancer(ctx context.Context, d *app.Deps, u *app.Utilisateur, c cible, role string, params map[string]string, now time.Time) (string, error) {
 	if !d.Agents.EnLigne(c.boitierID) {
 		return "", fmt.Errorf("%w : boîtier hors ligne", ErrIndisponible)
 	}
@@ -142,11 +195,19 @@ func lancer(ctx context.Context, d *app.Deps, c cible, role string, params map[s
 	if err != nil {
 		return "", err
 	}
-	identifiant, err := identifiantPour(ctx, d, c.boitierID, c.connexion, port, scriptID)
-	if err != nil {
-		return "", err
+	var id string
+	if u != nil {
+		id, err = executions.LancerPour(ctx, d, u, c.boitierID, scriptID, params, c.connexion)
+		if errors.Is(err, executions.ErrRefuse) {
+			return "", ErrInterdit
+		}
+	} else {
+		var identifiant int64
+		if identifiant, err = identifiantPour(ctx, d, c.boitierID, c.connexion, port, scriptID); err != nil {
+			return "", err
+		}
+		id, err = executions.LancerSysteme(ctx, d, c.boitierID, scriptID, params, identifiant, c.connexion, executions.DeclencheurSysteme)
 	}
-	id, err := executions.LancerSysteme(ctx, d, c.boitierID, scriptID, params, identifiant, c.connexion, executions.DeclencheurSysteme)
 	for _, x := range []error{executions.ErrHorsLigne, executions.ErrAgentAncien, executions.ErrNonPublie, executions.ErrIntrouvable} {
 		if errors.Is(err, x) {
 			return "", fmt.Errorf("%w (%w)", ErrIndisponible, err)
@@ -327,7 +388,7 @@ func (p *planificateur) tour(ctx context.Context, now time.Time) {
 				continue
 			}
 			verrou.Lock()
-			id, err := lancer(ctx, p.d, x.cible, role, nil, now)
+			id, err := lancer(ctx, p.d, nil, x.cible, role, nil, now)
 			verrou.Unlock()
 			if errors.Is(err, executions.ErrAucunScript) {
 				p.essais[cle] = now

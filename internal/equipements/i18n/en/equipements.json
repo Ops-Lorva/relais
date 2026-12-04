@@ -42,6 +42,7 @@
   "equipements.error.reread": "Cannot read now: device busy, offline or without an inventory script",
   "equipements.error.address": "Invalid IP address",
   "equipements.error.known": "Address already added on this site",
+  "equipements.error.forbidden": "Reserved for the site's technicians",
   "equipements.error.not_found": "Not found",
   "equipements.error.internal": "Internal error",
   "equipements.audit.added": "Adds equipment by hand",

@@ -44,6 +44,10 @@ var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 // opération en cours, aucune connexion ni script de rôle).
 var ErrIndisponible = errors.New("equipements: relecture indisponible")
 
+// ErrInterdit : l'utilisateur voit l'équipement mais n'est ni admin ni
+// technicien de son site.
+var ErrInterdit = errors.New("equipements: action réservée aux techniciens du site")
+
 // Register écoute execution.donnees (Ingerer, partie par partie), pose
 // les listes des formulaires (executions.DefinirSource) et monte les pages :
 // /equipment/{id} (fiche, lien des notifications), /sites/{id}/equipment

@@ -2,12 +2,17 @@ package equipements
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
@@ -221,5 +226,62 @@ func TestRelireIdentifiant(t *testing.T) {
 	l = b.lancements()
 	if x := l[len(l)-1]; x.Connexion != "ssh:203.0.113.7" || len(x.Secrets) != 0 {
 		t.Fatalf("lancement %+v", x)
+	}
+}
+
+// TestRelireALaDemande : « Relire » sur la fiche exige un admin ou un
+// technicien du site ; un client ou un compte en lecture seule n'obtient
+// rien (ni bouton, ni lancement). La relecture est attribuée à celui qui
+// la demande, jamais lancée par le chemin système.
+func TestRelireALaDemande(t *testing.T) {
+	b := nouveauBanc(t)
+	b.publierInventaire()
+	ctx := context.Background()
+	b.exec("h-1", 1, "console:console1")
+	b.donnees(1, "h-1", 1, true, `@equipement serie=FOC1 nom=SW version=15.2(7)E9`)
+	b.clore("h-1")
+	id := b.id("FOC1")
+	chemin := fmt.Sprintf("/equipment/%d/reread", id)
+	client := &app.Utilisateur{ID: 9, Nom: "Client", Role: "client", TousSites: true}
+	lecteur := &app.Utilisateur{ID: 10, Nom: "Lecteur", Role: "lecture", Sites: []int64{1}}
+	for _, u := range []*app.Utilisateur{client, lecteur} {
+		if w := b.faire(u, http.MethodPost, chemin, url.Values{}); w.Code != http.StatusForbidden {
+			t.Fatalf("%s : %d", u.Nom, w.Code)
+		}
+		if _, err := RelirePour(ctx, b.d, u, id, manifeste.RoleInventaire); !errors.Is(err, ErrInterdit) {
+			t.Fatalf("%s : %v", u.Nom, err)
+		}
+		if corps := b.faire(u, http.MethodGet, fmt.Sprintf("/equipment/%d", id), nil).Body.String(); strings.Contains(corps, chemin) {
+			t.Fatalf("%s voit le bouton Relire", u.Nom)
+		}
+	}
+	if l := b.lancements(); len(l) != 0 {
+		t.Fatalf("lancé : %+v", l)
+	}
+	if corps := b.faire(lea, http.MethodGet, fmt.Sprintf("/equipment/%d", id), nil).Body.String(); !strings.Contains(corps, chemin) {
+		t.Fatal("Léa ne voit pas le bouton Relire")
+	}
+	w := b.faire(lea, http.MethodPost, chemin, url.Values{})
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("Léa : %d %s", w.Code, w.Body.String())
+	}
+	l := b.lancements()
+	if len(l) != 1 || l[0].UtilisateurID != lea.ID || l[0].Connexion != "console:console1" {
+		t.Fatalf("lancements %+v", l)
+	}
+	var lancePar sql.NullInt64
+	var declencheur sql.NullString
+	if err := b.d.DB.QueryRow(`SELECT lance_par, declencheur FROM executions WHERE id = ?`, l[0].ID).Scan(&lancePar, &declencheur); err != nil {
+		t.Fatal(err)
+	}
+	if lancePar.Int64 != lea.ID || declencheur.Valid {
+		t.Fatalf("lancée par %v, déclencheur %v", lancePar, declencheur)
+	}
+	if n := b.entier(`SELECT COUNT(*) FROM journal WHERE action = 'executions.audit.started' AND acteur_id = ? AND detail LIKE ?`, lea.ID, l[0].ID+"%"); n != 1 {
+		t.Fatalf("journal au nom de Léa : %d", n)
+	}
+	// Un technicien d'un autre site n'y a pas droit non plus.
+	if _, err := RelirePour(ctx, b.d, marc, id, manifeste.RoleInventaire); err == nil {
+		t.Fatal("Marc a relu un équipement d'un autre site")
 	}
 }

@@ -42,6 +42,7 @@
   "equipements.error.reread": "No se puede leer ahora: equipo ocupado, desconectado o sin script de inventario",
   "equipements.error.address": "Dirección IP no válida",
   "equipements.error.known": "Dirección ya añadida en este sitio",
+  "equipements.error.forbidden": "Reservado a los técnicos del sitio",
   "equipements.error.not_found": "No encontrado",
   "equipements.error.internal": "Error interno",
   "equipements.audit.added": "Añade un equipo a mano",

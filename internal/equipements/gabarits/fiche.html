@@ -1,7 +1,7 @@
 {{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{or .Nom .Serie}}</h3><div class="right">
 <a class="btn" href="/equipment/{{.ID}}/configs">{{t "equipements.link.configs"}}</a>
 <a class="btn" href="/equipment/{{.ID}}/storage">{{t "equipements.link.storage"}}</a>
-<form style="display:inline" method="post" action="/equipment/{{.ID}}/reread"><button class="btn" type="submit">{{t "equipements.reread"}}</button></form>
+{{- if .PeutRelire}}<form style="display:inline" method="post" action="/equipment/{{.ID}}/reread"><button class="btn" type="submit">{{t "equipements.reread"}}</button></form>{{end}}
 </div></div>
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
 <div class="meta"><span>{{t "equipements.field.serial"}} <b>{{.Serie}}</b></span>

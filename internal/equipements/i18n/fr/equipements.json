@@ -42,6 +42,7 @@
   "equipements.error.reread": "Relecture impossible : boîtier occupé, hors ligne ou sans script d'inventaire",
   "equipements.error.address": "Adresse IP invalide",
   "equipements.error.known": "Adresse déjà ajoutée sur ce site",
+  "equipements.error.forbidden": "Réservé aux techniciens du site",
   "equipements.error.not_found": "Introuvable",
   "equipements.error.internal": "Erreur interne",
   "equipements.audit.added": "Ajoute un équipement à la main",

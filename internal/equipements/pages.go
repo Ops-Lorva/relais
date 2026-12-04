@@ -88,6 +88,7 @@ type fiche struct {
 	Voisins                          []Voisin
 	InterfacesLu, VLANsLu, VoisinsLu int64
 	Executions                       []executionVue
+	PeutRelire                       bool // admin ou technicien du site
 }
 
 func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -111,6 +112,11 @@ func afficherFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, message 
 		return
 	}
 	f := fiche{Equipement: e}
+	if e.SiteID.Valid {
+		f.PeutRelire = PeutRelire(app.UtilisateurDe(ctx), &e.SiteID.Int64)
+	} else {
+		f.PeutRelire = PeutRelire(app.UtilisateurDe(ctx), nil)
+	}
 	if err := parcourir(ctx, d, `SELECT c.type, IFNULL(c.port_id, ''), IFNULL(c.adresse, ''), IFNULL(c.source, ''), IFNULL(b.nom, ''), c.declaree, c.vu_le
 		FROM equipement_connexions c LEFT JOIN boitiers b ON b.id = c.boitier_id WHERE c.equipement_id = ?
 		ORDER BY c.type = 'console' DESC, c.declaree DESC, c.vu_le DESC`, []any{id}, func(rows *sql.Rows) error {
@@ -168,8 +174,9 @@ func afficherFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, message 
 	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Titre: titre, Nav: "sites", Donnees: f, Message: message, Code: code})
 }
 
-// relire lance l'inventaire de l'équipement (script de rôle publié vers
-// son boîtier) et mène à son suivi.
+// relire lance, au nom de l'utilisateur (RelirePour : admin ou technicien
+// du site), l'inventaire de l'équipement (script de rôle publié vers son
+// boîtier) et mène à son suivi.
 func relire(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -184,7 +191,11 @@ func relire(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		introuvable(w, r)
 		return
 	}
-	exec, err := Relire(ctx, d, id, manifeste.RoleInventaire, nil)
+	exec, err := RelirePour(ctx, d, app.UtilisateurDe(ctx), id, manifeste.RoleInventaire)
+	if errors.Is(err, ErrInterdit) {
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "equipements.error.forbidden"))
+		return
+	}
 	if err != nil {
 		if !errors.Is(err, ErrIndisponible) {
 			log.Printf("equipements: relecture de %d : %v", id, err)
