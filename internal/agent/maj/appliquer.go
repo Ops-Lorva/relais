@@ -396,6 +396,16 @@ func ecrireLisible(chemin string, b []byte) error {
 	return nil
 }
 
+// Confiance est « relais-agent maj confiance », en root
+// (relais-maj-confiance.service, à chaque changement de confiance.json) :
+// la copie root des clés prend la première clé dès qu'elle apparaît (copie
+// vide), puis seulement les rotations prouvées, comme Appliquer. La
+// fenêtre où un compte relais compromis glisserait sa clé avant le premier
+// passage de root se referme ainsi à la première clé reçue (red team J5).
+func Confiance(dossier string) error {
+	return scripts.SynchroniserRacine(dossier, racineConfiance)
+}
+
 // Accepter est « sudo relais-agent maj accepter <empreinte> » : root ajoute
 // à sa copie des clés de confiance la clé de confiance.json (de confiance
 // ou en attente) d'empreinte SHA256 donnée, comparée avec celle du hub ;

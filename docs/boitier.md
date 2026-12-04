@@ -234,7 +234,7 @@ Il reste sur ce boîtier, n'est jamais proposé en mode client et porte le badge
 
 **Clés de la mise à jour, gardées par root.** Le paquet de l'agent est installé en root, par `relais-agent maj appliquer`. Cette aide ne vérifie la signature qu'avec **sa propre copie** des clés de confiance, `/var/lib/relais-maj/confiance.json` (dossier `0755 root:root`, fichier `0644`), jamais avec `confiance.json` de l'agent, qui appartient au compte `relais`. Un compte `relais` compromis ne peut donc pas y glisser sa clé pour faire installer un paquet en root. Root reprend une clé de l'agent dans trois cas seulement :
 
-- à son premier passage, si sa copie est vide : les clés de l'agent à ce moment, telles quelles ;
+- à son premier passage, si sa copie est vide : les clés de l'agent à ce moment, telles quelles (`relais-maj-confiance.path` fait ce passage dès que la première clé arrive) ;
 - une rotation signée par une clé qu'il a déjà ;
 - une clé acceptée par un technicien **en root**, depuis le compte `tech` :
 

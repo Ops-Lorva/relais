@@ -36,6 +36,7 @@ func TestCommandesDuJalon5(t *testing.T) {
 		{[]string{"maj", "annuler"}, "appliquer"},
 		{[]string{"maj", "accepter"}, "accepter <empreinte>"},
 		{[]string{"maj", "accepter", "SHA256:a", "b"}, "accepter <empreinte>"},
+		{[]string{"maj", "confiance", "en-trop"}, "maj confiance"},
 		{[]string{"executer"}, "executer <id>"},
 		{[]string{"executer", "../etat"}, "identifiant"},
 		{[]string{"executer", "x-1", "en-trop"}, "executer <id>"},
@@ -157,6 +158,31 @@ func TestUnitesMaj(t *testing.T) {
 	}
 }
 
+// TestUnitesMajConfiance (red team J5, fenêtre du premier passage) :
+// relais-maj-confiance.path fait reprendre par root, dès qu'il change,
+// confiance.json (première clé, rotations prouvées) dans sa copie des
+// clés ; le service tourne en root, sans réseau, n'écrit que la copie.
+func TestUnitesMajConfiance(t *testing.T) {
+	chemin := filepath.Join("../../deploy", "systeme/relais-maj-confiance.path")
+	for nom, attendu := range map[string]string{"PathChanged": "/var/lib/relais/confiance.json", "Unit": "relais-maj-confiance.service", "WantedBy": "multi-user.target"} {
+		if v := directives(t, chemin, nom); len(v) != 1 || v[0] != attendu {
+			t.Errorf("relais-maj-confiance.path %s = %q, %q attendu", nom, v, attendu)
+		}
+	}
+	service := filepath.Join("../../deploy", "systeme/relais-maj-confiance.service")
+	for nom, attendu := range map[string]string{"Type": "oneshot", "ExecStart": "/usr/bin/relais-agent maj confiance",
+		"Environment": "RELAIS_AGENT_STATE_DIR=/var/lib/relais", "ConditionPathExists": "/var/lib/relais/confiance.json",
+		"ReadWritePaths": "/var/lib/relais-maj", "ProtectSystem": "strict", "PrivateNetwork": "yes", "NoNewPrivileges": "yes",
+		"CapabilityBoundingSet": "CAP_DAC_READ_SEARCH"} {
+		if v := directives(t, service, nom); len(v) != 1 || v[0] != attendu {
+			t.Errorf("relais-maj-confiance.service %s = %q, %q attendu", nom, v, attendu)
+		}
+	}
+	if v := directives(t, service, "User"); len(v) != 0 {
+		t.Errorf("relais-maj-confiance.service hors root : %q", v)
+	}
+}
+
 // TestPaquetJalon5 : le paquet embarque les unités, la bibliothèque d'aide
 // et python3 ; postinst prépare les dossiers et active relais-maj.path ;
 // prerm et postrm le traitent comme relais-systeme.path.
@@ -170,6 +196,8 @@ func TestPaquetJalon5(t *testing.T) {
 		`"$DEPLOY/systeme/relais-script-reseau@.service" "$UNITES/relais-script-reseau@.service" 0644`,
 		`"$DEPLOY/systeme/relais-maj.path" "$UNITES/relais-maj.path" 0644`,
 		`"$DEPLOY/systeme/relais-maj.service" "$UNITES/relais-maj.service" 0644`,
+		`"$DEPLOY/systeme/relais-maj-confiance.path" "$UNITES/relais-maj-confiance.path" 0644`,
+		`"$DEPLOY/systeme/relais-maj-confiance.service" "$UNITES/relais-maj-confiance.service" 0644`,
 		`/usr/lib/relais/aide/`,
 		// Copie root des clés de confiance (red team J5) : dossier du paquet.
 		`install -d -m 0755 "$R/var/lib/relais-maj"`,
@@ -188,6 +216,9 @@ func TestPaquetJalon5(t *testing.T) {
 		"install -d -o relais -g relais-script -m 0750 /var/lib/relais-script",
 		"install -d -o root -g relais-script -m 0750 /var/lib/relais-script/executions",
 		"deb-systemd-invoke start relais-maj.path",
+		"deb-systemd-invoke start relais-maj-confiance.path",
+		// Installation déjà rattachée : la copie root est prise tout de suite.
+		"RELAIS_AGENT_STATE_DIR=\"$ETAT\" /usr/bin/relais-agent maj confiance",
 		"install -d -o root -g root -m 0755 /var/lib/relais-maj",
 		`elif ! deb-systemd-helper debian-installed "$_u"; then`,
 	} {
@@ -195,19 +226,23 @@ func TestPaquetJalon5(t *testing.T) {
 			t.Errorf("postinst sans %s", m)
 		}
 	}
-	if !regexp.MustCompile(`(?m)^UNITES="[^"]*\brelais-maj\.path\b`).MatchString(postinst) {
-		t.Error("postinst : relais-maj.path hors de UNITES")
+	for _, u := range []string{"relais-maj.path", "relais-maj-confiance.path"} {
+		if !regexp.MustCompile(`(?m)^UNITES="[^"]*\b` + regexp.QuoteMeta(u) + `\b`).MatchString(postinst) {
+			t.Errorf("postinst : %s hors de UNITES", u)
+		}
 	}
 	if regexp.MustCompile(`usermod[^\n]*relais-script`).MatchString(postinst) {
 		t.Error("postinst : relais-script ajouté à un groupe")
 	}
-	for _, u := range []string{"relais-maj.path", "relais-maj.service"} {
+	for _, u := range []string{"relais-maj.path", "relais-maj.service", "relais-maj-confiance.path", "relais-maj-confiance.service"} {
 		if !regexp.MustCompile(`deb-systemd-invoke stop [^\n]*\b` + regexp.QuoteMeta(u) + `\b`).MatchString(lireDeploy(t, "debian/prerm")) {
 			t.Errorf("prerm : %s non arrêté", u)
 		}
 	}
-	if strings.Count(lireDeploy(t, "debian/postrm"), "relais-maj.path") < 3 {
-		t.Error("postrm : relais-maj.path ni masqué ni purgé")
+	for _, u := range []string{"relais-maj.path", "relais-maj-confiance.path"} {
+		if strings.Count(lireDeploy(t, "debian/postrm"), u) < 3 {
+			t.Errorf("postrm : %s ni masqué ni purgé", u)
+		}
 	}
 }
 

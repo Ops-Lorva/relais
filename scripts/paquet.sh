@@ -64,6 +64,8 @@ copier "$DEPLOY/systeme/relais-script@.service" "$UNITES/relais-script@.service"
 copier "$DEPLOY/systeme/relais-script-reseau@.service" "$UNITES/relais-script-reseau@.service" 0644
 copier "$DEPLOY/systeme/relais-maj.path" "$UNITES/relais-maj.path" 0644
 copier "$DEPLOY/systeme/relais-maj.service" "$UNITES/relais-maj.service" 0644
+copier "$DEPLOY/systeme/relais-maj-confiance.path" "$UNITES/relais-maj-confiance.path" 0644
+copier "$DEPLOY/systeme/relais-maj-confiance.service" "$UNITES/relais-maj-confiance.service" 0644
 copier "$DEPLOY/systeme/50-relais.rules" /usr/share/polkit-1/rules.d/50-relais.rules 0644
 copier "$DEPLOY/systeme/70-relais-console.rules" /usr/lib/udev/rules.d/70-relais-console.rules 0644
 copier "$DEPLOY/systeme/modules-relais.conf" /usr/lib/modules-load.d/relais.conf 0644

@@ -2,6 +2,8 @@ package maj
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -400,5 +402,42 @@ func TestComparerVersions(t *testing.T) {
 		if r := comparerVersions(c.b, c.a); r != -c.att {
 			t.Errorf("comparerVersions(%q, %q) = %d, %d attendu", c.b, c.a, r, -c.att)
 		}
+	}
+}
+
+// TestConfianceDesLaPremiereCle (red team J5, fenêtre du premier passage) :
+// « relais-agent maj confiance », lancé en root par
+// relais-maj-confiance.path dès que confiance.json change, prend la
+// première clé tant que la copie root est vide ; ensuite, seule une
+// rotation prouvée entre, comme pour « maj appliquer ».
+func TestConfianceDesLaPremiereCle(t *testing.T) {
+	b := nouveauBanc(t)
+	vide := filepath.Join(b.racine, "racine-vide")
+	remplacer(t, &racineConfiance, vide)
+	if err := Confiance(b.dossier); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(vide, "confiance.json")); err != nil {
+		t.Fatalf("première clé non prise par root : %v", err)
+	}
+	c := contenuPaquet("0.5.1")
+	m := b.maj(9, "0.5.1", c)
+	verifiePar := func(priv ed25519.PrivateKey) error {
+		s := sha256.Sum256(c)
+		return scripts.VerifierSignature(vide, signature.ID(priv.Public().(ed25519.PublicKey)),
+			signature.ChargeAgent(m.Version, m.Arch, s[:]), signature.Signer(priv, signature.ChargeAgent(m.Version, m.Arch, s[:])))
+	}
+	if err := verifiePar(b.priv); err != nil {
+		t.Fatalf("clé du hub absente de la copie root : %v", err)
+	}
+	// Un compte relais compromis réécrit ensuite confiance.json : rien
+	// n'entre sans rotation signée.
+	pub, priv, _ := signature.Generer()
+	b.ecrireConfiance(pub)
+	if err := Confiance(b.dossier); err != nil {
+		t.Fatal(err)
+	}
+	if verifiePar(priv) == nil {
+		t.Fatal("clé de l'attaquant prise par root")
 	}
 }

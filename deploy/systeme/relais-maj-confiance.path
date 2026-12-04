@@ -1,0 +1,11 @@
+[Unit]
+Description=Clés de confiance de l'agent Relais, copie de root
+
+[Path]
+# L'agent écrit confiance.json à côté puis le renomme : un déclenchement
+# par changement (première clé, rotation, acceptation).
+PathChanged=/var/lib/relais/confiance.json
+Unit=relais-maj-confiance.service
+
+[Install]
+WantedBy=multi-user.target
