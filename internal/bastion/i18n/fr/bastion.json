@@ -12,5 +12,9 @@
   "bastion.reglages.adresse_invalide": "Adresse invalide : nom ou IP, port facultatif",
   "bastion.reglages.port_indisponible": "Port indisponible : {0}",
   "bastion.reglages.coupe": "Rebond SSH désactivé (RELAIS_SSH_LISTEN=off)",
-  "journal.ssh_settings_changed": "Change le rebond SSH"
+  "journal.ssh_settings_changed": "Change le rebond SSH",
+  "bastion.config.entete": "Relais : rebond SSH par {0}, boîtiers visibles par {1}.",
+  "bastion.config.regenere": "Fichier généré par le hub : le télécharger de nouveau plutôt que le modifier.",
+  "bastion.config.cle": "Clé d'hôte du hub ({0}) :",
+  "bastion.config.cle_hub": "Clé du hub, lue par UserKnownHostsFile (ce fichier sert aussi de known_hosts)."
 }

@@ -12,5 +12,9 @@
   "bastion.reglages.adresse_invalide": "Dirección no válida: nombre o IP, puerto opcional",
   "bastion.reglages.port_indisponible": "Puerto no disponible: {0}",
   "bastion.reglages.coupe": "Salto SSH desactivado (RELAIS_SSH_LISTEN=off)",
-  "journal.ssh_settings_changed": "Cambia el salto SSH"
+  "journal.ssh_settings_changed": "Cambia el salto SSH",
+  "bastion.config.entete": "Relais: salto SSH por {0}, equipos visibles para {1}.",
+  "bastion.config.regenere": "Archivo generado por el hub: descargarlo de nuevo en lugar de modificarlo.",
+  "bastion.config.cle": "Clave de host del hub ({0}):",
+  "bastion.config.cle_hub": "Clave del hub, leída por UserKnownHostsFile (este archivo también sirve de known_hosts)."
 }
