@@ -82,7 +82,8 @@ func (m meta) valider() error {
 
 // AjouterFichier chiffre r en flux dans la bibliothèque, sous le dossier
 // dossierID, et rend l'identifiant du fichier. Au-delà de RELAIS_MAX_UPLOAD
-// octets, rien n'est ajouté.
+// octets, rien n'est ajouté. parID 0 : ajouté par le hub lui-même
+// (ajoute_par NULL).
 func AjouterFichier(ctx context.Context, d *app.Deps, dossierID int64, nom string, r io.Reader, parID int64) (int64, error) {
 	return ajouter(ctx, d, dossierID, nom, r, parID, meta{})
 }
@@ -135,7 +136,7 @@ func enregistrer(ctx context.Context, d *app.Deps, t *temporaire, dossierID int6
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `INSERT INTO fichiers (dossier_id, nom, taille, sha512, md5, type, compatibilite, notes, ajoute_par, ajoute_le)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, 0), ?)`,
 		dossierID, nom, t.taille, t.sha512, t.md5, m.Type, m.Compatibilite, m.Notes, parID, time.Now().Unix())
 	if estDoublon(err) {
 		return 0, errDoublon
