@@ -95,8 +95,8 @@ Requirements: Docker with Compose v2, a domain name served over HTTPS by a rever
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.3.1/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.3.1/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.4.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.4.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # edit .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -115,8 +115,8 @@ Full procedure, reverse proxy notes, updates, backups: [`INSTALL.md`](INSTALL.md
 On a Debian 13 or Raspberry Pi OS 13 box, as root, with a pairing code created in the hub (Boxes, Add):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.3.1/deploy/install.sh \
-  | sudo sh -s -- --version 0.3.1 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.4.0/deploy/install.sh \
+  | sudo sh -s -- --version 0.4.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 The script adds Relais's signed APT repository (`https://ops-lorva.github.io/relais/apt/`, suite `stable`; the signing key is checked against a fingerprint fixed in the script) and installs the `relais-agent` package from it with its dependencies (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). It asks for the host name, time zone, SSH password login and access to the web page from the client network, draws the management Wi‑Fi and the `tech` password, writes the certificate and the label (`/root/relais-etiquette.pdf`), pairs the box and starts the service. The Wi‑Fi and `tech` passwords are shown once, at the end: write them down. Run it again to update; an agent 0.2 installation is taken over without losing its pairing. To keep the code out of `ps`, pass it in `RELAIS_PAIRING_CODE` instead of `--code`. Non-interactive options, troubleshooting: [`docs/agent-installation.md`](docs/agent-installation.md) (French).
