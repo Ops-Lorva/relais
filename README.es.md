@@ -42,7 +42,7 @@ El protocolo entre el agente y el hub se describe en [`docs/protocole-agent.md`]
 
 ## Funcionalidades
 
-Lo que se entrega hoy (hub 0.3, agente 0.3):
+Lo que se entrega hoy (hub 0.5.0, agente 0.5.0):
 
 ### Hub
 
@@ -52,6 +52,7 @@ Lo que se entrega hoy (hub 0.3, agente 0.3):
 | **Emparejamiento** | Código de un solo uso creado en el hub (válido 24 h); la caja recibe su dirección de túnel y su configuración WireGuard |
 | **Túnel WireGuard** | Servido dentro del proceso del hub (un puerto UDP publicado, sin privilegios, sin módulo del núcleo en el anfitrión). Red del túnel propuesta sin solaparse con las del anfitrión, modificable después con renumeración de las cajas una a una. Si el UDP está bloqueado, la caja pasa por la URL pública y reintenta el túnel cada 5 minutos |
 | **Consolas serie en el navegador** | Terminal (xterm.js) en cualquier adaptador serie USB de una caja; identificadores de puerto estables (`console1`…) que siguen al adaptador, no a la toma USB; velocidad detectada por la caja. Abrir un terminal pide un segundo factor reciente |
+| **Trabajo a distancia** | Shell de la caja en el navegador (cuenta dedicada `relais-shell`), salto `ssh -J` a través del hub (puerto 2222), herramientas lanzadas desde la ficha de la caja (ping, traceroute, DNS, escaneo, captura; capturas guardadas cifradas). Todo funciona también por el enlace de respaldo HTTPS. Shell y salto se cierran en cuanto se pierde un permiso |
 | **Grabación de sesiones** | Cada sesión de consola se graba, se cifra, se lista y se puede reproducir en el navegador, incluidas las sesiones abiertas en la propia caja |
 | **Perfiles de red** | Plantillas por sitio y perfiles propios de una caja: varias direcciones por interfaz, VLAN, rutas, puerta de enlace, DNS, MTU, velocidad y dúplex. Activación desde el hub con vuelta atrás automática; perfil previsto para la llegada al sitio |
 | **Ajustes de las cajas** | Zona horaria, NTP, DNS de respaldo, Wi‑Fi de gestión, SSH con contraseña y acceso a la página web local desde la red del cliente; enviados a las cajas y aplicados en ellas, con el estado de aplicación por caja. Nueva contraseña Wi‑Fi para todo el parque con un clic |
@@ -61,10 +62,13 @@ Lo que se entrega hoy (hub 0.3, agente 0.3):
 | **Sitios y permisos** | Cajas agrupadas por sitio del cliente; cuentas de técnico limitadas a algunos sitios, o a todos |
 | **Identificador y PIN de los técnicos** | Cada técnico tiene un identificador corto y un PIN personal (sorteado al azar, o elegido); las cajas reciben la lista de técnicos autorizados en su sitio |
 | **Notificaciones** | Correo SMTP y webhooks (Discord, Slack, JSON firmado con HMAC), con botón de prueba, cola persistente y reintentos; cada usuario elige sus eventos, entre ellos la vuelta atrás de un perfil de red y una conexión SSH a una caja |
-| **Biblioteca de archivos** | Carpetas y archivos (firmwares, configuraciones…), cifrados en reposo, procesados en flujo al subir |
+| **Biblioteca de archivos** | Carpetas y archivos (firmwares, configuraciones…), cifrados en reposo, procesados en flujo al subir, arrastrar y soltar; una carpeta por sitio, accesible desde la ficha del sitio, con los permisos del sitio |
 | **Archivos hacia los equipos** | Un archivo de la biblioteca se prepara en una caja durante un tiempo elegido; la caja lo descarga por el túnel, verifica SHA-512 y MD5, y lo sirve a los equipos por TFTP (puerto 69, con una carpeta de depósito) y HTTP (puerto 8069, solo lectura) |
 | **Fuentes de scripts y configuraciones** | Repositorios GitHub públicos o privados (token de solo lectura) y archivos `tar.gz` por HTTPS, sincronizados a petición y periódicamente; mostrados en solo lectura en el catálogo de scripts y la biblioteca, con «Copiar a mi biblioteca». La fuente oficial de Relais está declarada por defecto |
-| **Catálogo de scripts** | Importación de scripts con manifiesto, versionados y almacenados cifrados (solo catálogo: la ejecución aún no se entrega) |
+| **Catálogo de scripts** | Importación de scripts con manifiesto, versionados y almacenados cifrados; firmados en Ed25519 por una clave de publicación (cifrada en el hub, frase de contraseña en cada publicación, o sin conexión con `relais-sign`), y luego publicados en todo el parque o en una selección de cajas |
+| **Ejecuciones** | Lanzamiento de un script en una caja mediante un formulario generado a partir de su manifiesto; seguimiento en directo por etapas, salida guardada con los secretos enmascarados, cancelación, historial; resultados guardados en la biblioteca o en la carpeta del sitio |
+| **Almacén de credenciales** | Credenciales de los equipos, globales o por sitio, cifradas, elegidas al lanzar; enviadas a la caja solo en memoria, nunca mostradas |
+| **Actualización del agente** | Versión elegida entre las Releases publicadas, o paquete subido, verificada y luego firmada; despliegue progresivo (`auto`) o caja por caja (`manuel`). Un agente anterior a 0.5.0 queda excluido y señalado en su ficha |
 | **Copia de seguridad y restauración** | Archivo ZIP completo y autónomo del hub (base de datos, biblioteca, grabaciones, fuentes), programado con retención, descargable (sellado con AES-256 si se desea), `relais-hub backup`, `backups` y `restore`; la clave maestra nunca está en él |
 | **Idiomas** | Interfaz en francés, inglés y español, elegida en el perfil; antes de iniciar sesión, el idioma del navegador |
 | **Registro de auditoría** | Inicios de sesión, emparejamientos, modo técnico, conexiones SSH a las cajas, cambios de perfiles y de ajustes, acciones de administración |
@@ -84,6 +88,8 @@ Lo que se entrega hoy (hub 0.3, agente 0.3):
 | **Archivos** | Carpeta de intercambio de los técnicos (página web, `scp`), depósitos TFTP de los equipos, capturas |
 | **Etiqueta** | PDF imprimible: nombre de la caja, nombre y contraseña de la Wi‑Fi, código QR de la Wi‑Fi, dirección, huella del certificado |
 | **Revocación** | Una caja revocada renombra su identidad y los datos del hub (no se borra nada), vuelve a sus ajustes de instalación y se puede emparejar de nuevo desde la página web, el menú o la línea de comandos |
+| **Scripts** | Scripts firmados verificados con la clave de confianza de la caja (primera clave recibida, luego rotación firmada o aceptada in situ); ejecutados con la cuenta `relais-script`, sin root ni acceso directo al puerto serie; biblioteca de ayuda en shell y Python (consola, SSH, telnet, depósito de archivos); lanzamiento desde la página web o el menú SSH, también sin conexión; scripts locales sin firmar para los técnicos |
+| **Actualización del agente** | Paquete recibido del hub, firma verificada de nuevo como root, instalación y vuelta automática a la versión anterior si la nueva no arranca |
 
 La caja se describe para los técnicos en [`docs/boitier.md`](docs/boitier.md) (en francés).
 
@@ -95,8 +101,8 @@ Requisitos: Docker con Compose v2, un nombre de dominio servido por HTTPS median
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.4.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.4.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.5.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.5.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # editar .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -115,8 +121,8 @@ Procedimiento completo, proxy inverso, actualizaciones, copias de seguridad: [`I
 En una caja Debian 13 o Raspberry Pi OS 13, como root, con un código de emparejamiento creado en el hub (Cajas, Añadir):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.4.0/deploy/install.sh \
-  | sudo sh -s -- --version 0.4.0 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.5.0/deploy/install.sh \
+  | sudo sh -s -- --version 0.5.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 El script añade el repositorio APT firmado de Relais (`https://ops-lorva.github.io/relais/apt/`, suite `stable`; la clave de firma se comprueba con una huella fijada en el script) e instala desde él el paquete `relais-agent` con sus dependencias (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). Pregunta el nombre de host, la zona horaria, el SSH con contraseña y el acceso a la página web desde la red del cliente, genera la Wi‑Fi de gestión y la contraseña de `tech`, escribe el certificado y la etiqueta (`/root/relais-etiquette.pdf`), empareja la caja e inicia el servicio. Las contraseñas de la Wi‑Fi y de `tech` solo se muestran una vez, al final: anótelas. Volver a ejecutarlo actualiza; una instalación del agente 0.2 se retoma sin perder su emparejamiento. Para que el código no aparezca en `ps`, páselo en `RELAIS_PAIRING_CODE` en lugar de `--code`. Opciones no interactivas, resolución de problemas: [`docs/agent-installation.md`](docs/agent-installation.md) (en francés).
@@ -183,10 +189,10 @@ make agent   # binarios del agente y SHA256SUMS en bin/
 
 ## Hoja de ruta
 
-Aún no disponible:
+Hitos:
 
-1. **Trabajo a distancia**: shell de la caja y herramientas locales lanzadas desde el hub, salto SSH a través del hub hasta la caja, terminales cerrados al perder un permiso.
-2. **Ejecución de scripts**: scripts firmados ejecutados en la caja desde el hub, la página web o el menú, formularios generados, almacén de credenciales, elección del destino del informe (biblioteca o carpeta del sitio), actualización del agente dirigida por el hub. En curso: el motor del lado de la caja, las carpetas por sitio y el almacén de credenciales están en el código pero no en una versión publicada; la firma y la publicación, el lanzamiento desde el hub y la actualización del agente aún no están hechos. Diseño: [`docs/scripts.md`](docs/scripts.md) y [`docs/signature.md`](docs/signature.md) (en francés).
+1. **Trabajo a distancia** (entregado en 0.4.0): shell de la caja y herramientas locales lanzadas desde el hub, salto SSH a través del hub hasta la caja, terminales cerrados al perder un permiso.
+2. **Ejecución de scripts** (entregado en 0.5.0): scripts firmados ejecutados en la caja desde el hub, la página web o el menú, formularios generados, almacén de credenciales, elección del destino del informe (biblioteca o carpeta del sitio), actualización del agente dirigida por el hub. Diseño: [`docs/scripts.md`](docs/scripts.md) y [`docs/signature.md`](docs/signature.md) (en francés).
 3. **Equipos e IOS**: equipos identificados por número de serie, historial y comparación de configuraciones, operaciones preparadas, actualización de IOS asistida.
 4. **v1**: documentación pública, auditoría de seguridad, catálogo oficial publicado, release `1.0.0`.
 

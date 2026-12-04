@@ -1,6 +1,6 @@
 services:
   relais-hub:
-    image: ghcr.io/ops-lorva/relais-hub:0.4.0
+    image: ghcr.io/ops-lorva/relais-hub:0.5.0
     container_name: relais-hub
     restart: unless-stopped
     env_file: .env

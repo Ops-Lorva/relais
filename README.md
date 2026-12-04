@@ -42,7 +42,7 @@ The wire protocol between agent and hub is documented in [`docs/protocole-agent.
 
 ## Features
 
-What is shipped today (hub 0.3, agent 0.3):
+What is shipped today (hub 0.5.0, agent 0.5.0):
 
 ### Hub
 
@@ -52,6 +52,7 @@ What is shipped today (hub 0.3, agent 0.3):
 | **Pairing** | One-time code created in the hub (valid 24 h); the box receives its tunnel address and WireGuard configuration |
 | **WireGuard tunnel** | Served inside the hub process (one published UDP port, no privilege, no kernel module on the host). Tunnel network proposed without overlapping the host's networks, changeable later with boxes renumbered one by one. If UDP is blocked, the box falls back to the public URL and retries the tunnel every 5 minutes |
 | **Serial consoles in the browser** | Terminal (xterm.js) on any USB serial adapter of a box; stable port IDs (`console1`…) that follow the adapter, not the USB socket; speed detected by the box. Opening a terminal asks for a recent second factor |
+| **Remote work** | Box shell in the browser (dedicated `relais-shell` account), `ssh -J` jump through the hub (port 2222), tools started from the box page (ping, traceroute, DNS, scan, capture; captures kept encrypted). Everything also works over the HTTPS fallback link. Shell and jump are closed as soon as a right is lost |
 | **Session recording** | Every console session is recorded, encrypted, listed and replayable in the browser, including sessions opened on the box itself |
 | **Network profiles** | Site templates and per-box profiles: several addresses per interface, VLANs, routes, gateway, DNS, MTU, speed and duplex. Activated from the hub with automatic rollback; profile planned for arrival on site |
 | **Box settings** | Time zone, NTP, fallback DNS, management Wi‑Fi, SSH password login and access to the local web page from the client network; pushed to the boxes and applied there, with the applied state shown per box. New Wi‑Fi password for the whole fleet in one click |
@@ -61,10 +62,13 @@ What is shipped today (hub 0.3, agent 0.3):
 | **Sites and access** | Boxes grouped by client site; technician accounts restricted to some sites, or all of them |
 | **Technician identifier and PIN** | Each technician has a short identifier and a personal PIN (drawn at random, or chosen); boxes receive the list of technicians allowed on their site |
 | **Notifications** | SMTP e-mail and webhooks (Discord, Slack, HMAC-signed JSON), with a test button, a persistent queue and retries; each user picks their events, including a profile rollback and an SSH login on a box |
-| **File library** | Folders and files (firmware, configs…), encrypted at rest, streamed on upload |
+| **File library** | Folders and files (firmware, configs…), encrypted at rest, streamed on upload, drag and drop; one folder per site, reachable from the site page, with the site's access rights |
 | **Files to the equipment** | A library file is prepared on a box for a chosen window; the box downloads it through the tunnel, checks SHA-512 and MD5, and serves it to the equipment over TFTP (port 69, with an upload folder) and HTTP (port 8069, read-only) |
 | **Script and configuration sources** | Public or private GitHub repositories (read-only token) and HTTPS `tar.gz` archives, synced on demand and periodically; shown read-only in the script catalogue and the library, with “copy to my library”. The official Relais source is declared by default |
-| **Script catalogue** | Import of scripts with a manifest, versioned and stored encrypted (catalogue only: execution is not shipped yet) |
+| **Script catalogue** | Import of scripts with a manifest, versioned and stored encrypted; signed with Ed25519 by a publishing key (encrypted on the hub, passphrase at each publication, or offline with `relais-sign`), then published to the whole fleet or a selection of boxes |
+| **Executions** | A script is started on a box through a form generated from its manifest; live progress by steps, output kept with secrets masked, cancellation, history; results stored in the library or the site folder |
+| **Credential vault** | Equipment credentials, global or per site, encrypted, picked at launch; sent to the box in memory only, never displayed |
+| **Agent updates** | Version picked from the published Releases, or an uploaded package, checked then signed; staged rollout (`auto`) or box by box (`manuel`). An agent older than 0.5.0 is left out and flagged on its page |
 | **Backup and restore** | Complete, self-contained ZIP archive of the hub (database, library, recordings, sources), scheduled with retention, downloadable (optionally AES-256 sealed), `relais-hub backup`, `backups` and `restore`; the master key is never in it |
 | **Languages** | Interface in French, English and Spanish, chosen on the profile; before sign-in, the browser's language |
 | **Audit log** | Sign-ins, pairings, technician mode, SSH logins on boxes, profile and settings changes, administrative actions |
@@ -84,6 +88,8 @@ What is shipped today (hub 0.3, agent 0.3):
 | **Files** | Exchange folder for technicians (web page, `scp`), TFTP uploads from the equipment, captures |
 | **Label** | Printable PDF: box name, Wi‑Fi name and password, Wi‑Fi QR code, address, certificate fingerprint |
 | **Revocation** | A revoked box renames its identity and hub data (nothing is deleted), goes back to its installation settings and can be paired again from the web page, the menu or the command line |
+| **Scripts** | Signed scripts checked against the box's trusted key (first key received, then a signed rotation or one accepted on site); run under the `relais-script` account, without root or direct access to the serial port; helper library in shell and Python (console, SSH, telnet, file upload); started from the web page or the SSH menu, offline included; unsigned local scripts for technicians |
+| **Agent updates** | Package received from the hub, signature checked again as root, installed, then automatic rollback to the previous version if the new one does not start |
 
 The box is described for technicians in [`docs/boitier.md`](docs/boitier.md) (French).
 
@@ -95,8 +101,8 @@ Requirements: Docker with Compose v2, a domain name served over HTTPS by a rever
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.4.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.4.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.5.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.5.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # edit .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -115,8 +121,8 @@ Full procedure, reverse proxy notes, updates, backups: [`INSTALL.md`](INSTALL.md
 On a Debian 13 or Raspberry Pi OS 13 box, as root, with a pairing code created in the hub (Boxes, Add):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.4.0/deploy/install.sh \
-  | sudo sh -s -- --version 0.4.0 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.5.0/deploy/install.sh \
+  | sudo sh -s -- --version 0.5.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 The script adds Relais's signed APT repository (`https://ops-lorva.github.io/relais/apt/`, suite `stable`; the signing key is checked against a fingerprint fixed in the script) and installs the `relais-agent` package from it with its dependencies (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). It asks for the host name, time zone, SSH password login and access to the web page from the client network, draws the management Wi‑Fi and the `tech` password, writes the certificate and the label (`/root/relais-etiquette.pdf`), pairs the box and starts the service. The Wi‑Fi and `tech` passwords are shown once, at the end: write them down. Run it again to update; an agent 0.2 installation is taken over without losing its pairing. To keep the code out of `ps`, pass it in `RELAIS_PAIRING_CODE` instead of `--code`. Non-interactive options, troubleshooting: [`docs/agent-installation.md`](docs/agent-installation.md) (French).
@@ -183,10 +189,10 @@ make agent   # agent binaries and SHA256SUMS in bin/
 
 ## Roadmap
 
-Not available yet:
+Milestones:
 
-1. **Remote work**: box shell and local tools started from the hub, SSH jump through the hub to the box, terminals closed when a right is lost.
-2. **Script execution**: signed scripts run on the box from the hub, the web page or the menu, generated forms, credential vault, choice of where the report goes (library or site folder), agent updates driven by the hub. In progress: the box-side engine, per-site folders and the credential vault are in the code but not in a release; signing and publishing, launching from the hub and agent updates are not done yet. Design: [`docs/scripts.md`](docs/scripts.md) and [`docs/signature.md`](docs/signature.md) (French).
+1. **Remote work** (shipped in 0.4.0): box shell and local tools started from the hub, SSH jump through the hub to the box, terminals closed when a right is lost.
+2. **Script execution** (shipped in 0.5.0): signed scripts run on the box from the hub, the web page or the menu, generated forms, credential vault, choice of where the report goes (library or site folder), agent updates driven by the hub. Design: [`docs/scripts.md`](docs/scripts.md) and [`docs/signature.md`](docs/signature.md) (French).
 3. **Equipment and IOS**: equipment tracked by serial number, configuration history and comparison, prepared operations, assisted IOS upgrade.
 4. **v1**: public documentation, security audit, published official catalogue, release `1.0.0`.
 
