@@ -1,0 +1,33 @@
+{{define "contenu"}}{{with .Donnees}}{{$site := .SiteID}}<div class="hrow"><h3>{{t "equipements.list.title" .Site}}</h3><div class="right"><a class="btn" href="/sites/{{.SiteID}}">{{.Site}}</a></div></div>
+{{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
+{{- if .Equipements}}
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "equipements.col.name"}}</th><th>{{t "equipements.col.model"}}</th><th>{{t "equipements.field.version"}}</th><th>{{t "equipements.field.serial"}}</th><th>{{t "equipements.card.connections"}}</th><th>{{t "equipements.col.seen"}}</th></tr></thead>
+<tbody>
+{{- range .Equipements}}
+<tr><td><a href="/equipment/{{.ID}}">{{or .Nom .Serie}}</a></td><td>{{.Modele}}</td><td>{{.Version}}</td><td>{{.Serie}}</td><td>{{range $i, $c := .Connexions}}{{if $i}}, {{end}}{{$c}}{{end}}</td><td class="num">{{if .VuLe.Valid}}{{depuis .VuLe}}{{end}}</td></tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}
+<p style="color:var(--muted)">{{t "equipements.list.none"}}</p>
+{{- end}}
+<h4>{{t "equipements.candidates.title"}}</h4>
+{{- if .Candidats}}
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "equipements.col.address"}}</th><th>{{t "equipements.col.name"}}</th><th>{{t "equipements.col.vendor"}}</th><th>{{t "equipements.col.source"}}</th><th>{{t "equipements.col.seen"}}</th><th></th></tr></thead>
+<tbody>
+{{- range .Candidats}}
+<tr><td>{{.Adresse}}</td><td>{{.Nom}}</td><td>{{.Fabricant}}{{with .Banniere}} <span style="color:var(--muted)">{{.}}</span>{{end}}</td><td>{{t (print "equipements.source." .Source)}}</td><td class="num">{{if .VuLe.Valid}}{{depuis .VuLe}}{{end}}</td>
+<td><form method="post" action="/sites/{{$site}}/equipment/candidates/{{.ID}}/retire"><button class="btn warnb" type="submit">{{t "equipements.candidates.retire"}}</button></form></td></tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}
+<p style="color:var(--muted)">{{t "equipements.none"}}</p>
+{{- end}}
+<form class="row" method="post" action="/sites/{{.SiteID}}/equipment">
+<label>{{t "equipements.col.address"}} <input name="adresse" value="{{.Adresse}}" required inputmode="decimal" autocomplete="off"></label>
+<label>{{t "equipements.col.name"}} <input name="nom" value="{{.Nom}}" maxlength="200" autocomplete="off"></label>
+<button class="btn" type="submit">{{t "equipements.add"}}</button>
+</form>
+{{end}}{{end}}
+{{template "contenu" .}}

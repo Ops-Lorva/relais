@@ -145,6 +145,35 @@ func TestFicheSite(t *testing.T) {
 	}
 }
 
+// TestFicheEquipements (jalon 6) : chaque équipement lu mène à sa fiche,
+// avec sa série et ses connexions ; la carte mène à la liste du site
+// (candidats, ajout à la main) ; un équipement candidat n'y est pas.
+func TestFicheEquipements(t *testing.T) {
+	d, mux := preparer(t)
+	for _, q := range []string{
+		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, port_id, source, declaree)
+			SELECT id, 'console', 4, 'console1', 'console', 1 FROM equipements WHERE serie = 'FOC2741X0AB'`,
+		`INSERT INTO equipements (serie, nom, site_id, candidat) VALUES ('CAND-9', 'PAS-LU', 1, 1)`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var id int64
+	if err := d.DB.QueryRow(`SELECT id FROM equipements WHERE serie = 'FOC2741X0AB'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	html := faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String()
+	for _, m := range []string{`href="/equipment/` + strconv.FormatInt(id, 10) + `"`, "FOC2741X0AB", "console1", `href="/sites/1/equipment"`} {
+		if !strings.Contains(html, m) {
+			t.Errorf("fiche sans %q", m)
+		}
+	}
+	if strings.Contains(html, "PAS-LU") {
+		t.Error("équipement candidat affiché")
+	}
+}
+
 // TestSitesLangues : liste et formulaire suivent la langue de la requête.
 func TestSitesLangues(t *testing.T) {
 	_, mux := preparer(t)

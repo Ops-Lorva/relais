@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -305,18 +306,37 @@ func publieVers(ctx context.Context, d *app.Deps, boitierID int64, sp agentproto
 	return false, nil
 }
 
+// ConnexionDeclaree dit si la connexion est déclarée sur le boîtier
+// boitierID (règle du coffre, voir connexionDeclaree) ; faux pour un
+// boîtier inconnu ou révoqué. equipements s'en sert pour ne déclarer une
+// connexion lue qu'à partir d'une exécution déjà déclarée.
+func ConnexionDeclaree(ctx context.Context, d *app.Deps, boitierID int64, connexion string) (bool, error) {
+	var b boitier
+	var site sql.NullInt64
+	err := d.DB.QueryRowContext(ctx, `SELECT id, site_id FROM boitiers WHERE id = ? AND revoque_le IS NULL`, boitierID).Scan(&b.ID, &site)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if site.Valid {
+		b.siteID = &site.Int64
+	}
+	return connexionDeclaree(ctx, d, b, connexion)
+}
+
 // connexionDeclaree dit si la connexion est déclarée sur le boîtier :
-// l'un de ses ports console ; en ssh, l'adresse de gestion d'un équipement
-// lu (non candidat) du boîtier ou de son site (règle du jalon 5) ; en ssh
-// ou telnet, une connexion marquée declaree d'un tel équipement. Un
-// candidat, un hôte du scan ou un voisin CDP/LLDP ne l'est jamais.
+// l'un de ses ports console, ou une adresse de declarees. Un candidat du
+// scan, un voisin CDP/LLDP, une connexion seulement découverte ou
+// l'adresse de gestion seule ne le sont jamais.
 func connexionDeclaree(ctx context.Context, d *app.Deps, b boitier, connexion string) (bool, error) {
 	typ, cible, ok := strings.Cut(connexion, ":")
 	if !ok || cible == "" {
 		return false, nil
 	}
-	var n int
 	if typ == "console" {
+		var n int
 		err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM ports_console WHERE boitier_id = ? AND port_id = ?`, b.ID, cible).Scan(&n)
 		return n > 0, err
 	}
@@ -324,18 +344,42 @@ func connexionDeclaree(ctx context.Context, d *app.Deps, b boitier, connexion st
 	if err != nil {
 		return false, nil
 	}
-	adresse := a.String()
-	if typ == "ssh" {
-		if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM equipements WHERE adresse_gestion = ? AND candidat = 0
-			AND (boitier_id = ? OR (site_id IS NOT NULL AND site_id = ?))`, adresse, b.ID, b.siteID).Scan(&n); err != nil {
-			return false, err
+	l, err := declarees(ctx, d, b)
+	return slices.Contains(l, typ+":"+a.String()), err
+}
+
+// declarees rend les connexions réseau (« ssh:<adresse> »,
+// « telnet:<adresse> ») déclarées sur le boîtier, seules cibles d'un
+// identifiant du coffre hors admin (décision du 04/12) : connexions
+// marquées declaree (lues par une connexion déjà déclarée, en pratique une
+// console, ou ajoutées par un humain) d'un équipement lu (non candidat) du
+// boîtier ou de son site, et adresses des candidats ajoutés à la main sur
+// le site ou le boîtier, non retirés, en ssh comme en telnet. L'adresse de
+// gestion seule ne déclare rien.
+func declarees(ctx context.Context, d *app.Deps, b boitier) ([]string, error) {
+	rows, err := d.DB.QueryContext(ctx, `SELECT c.type, c.adresse FROM equipement_connexions c JOIN equipements e ON e.id = c.equipement_id
+		WHERE c.declaree = 1 AND e.candidat = 0 AND c.type IN ('ssh', 'telnet') AND c.adresse IS NOT NULL
+			AND (c.boitier_id = ? OR e.boitier_id = ? OR (e.site_id IS NOT NULL AND e.site_id = ?))
+		UNION ALL SELECT t.type, c.adresse FROM candidats c, (SELECT 'ssh' AS type UNION ALL SELECT 'telnet') t
+		WHERE c.source = 'manuel' AND c.retire_le IS NULL AND (c.boitier_id = ? OR (c.site_id IS NOT NULL AND c.site_id = ?))`,
+		b.ID, b.ID, b.siteID, b.ID, b.siteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var l []string
+	for rows.Next() {
+		var typ, adresse string
+		if err := rows.Scan(&typ, &adresse); err != nil {
+			return nil, err
 		}
-		if n > 0 {
-			return true, nil
+		a, err := netip.ParseAddr(adresse)
+		if err != nil {
+			continue
+		}
+		if v := typ + ":" + a.String(); !slices.Contains(l, v) {
+			l = append(l, v)
 		}
 	}
-	err = d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM equipement_connexions c JOIN equipements e ON e.id = c.equipement_id
-		WHERE c.type = ? AND c.adresse = ? AND c.declaree = 1 AND e.candidat = 0
-		AND (c.boitier_id = ? OR e.boitier_id = ? OR (e.site_id IS NOT NULL AND e.site_id = ?))`, typ, adresse, b.ID, b.ID, b.siteID).Scan(&n)
-	return n > 0, err
+	return l, rows.Err()
 }

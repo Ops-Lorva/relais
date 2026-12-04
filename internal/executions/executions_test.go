@@ -127,6 +127,9 @@ func nouveauBanc(t *testing.T) *banc {
 		`INSERT INTO ports_console (boitier_id, port_id, nom) VALUES (1, 'console1', 'sw-coeur'), (1, 'console2', '')`,
 		`INSERT INTO equipements (serie, nom, modele, adresse_gestion, boitier_id, site_id) VALUES ('FOC1', 'sw-coeur', 'C9200', '192.0.2.2', 1, 1),
 			('FOC2', 'sw-est', 'C9200', '198.51.100.2', 2, 2)`,
+		// Adresse de sw-coeur lue en console : déclarée (décision du 04/12).
+		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
+			SELECT id, 'ssh', 1, '192.0.2.2', 'console', 1 FROM equipements WHERE serie = 'FOC1'`,
 	} {
 		if _, err := d.DB.Exec(q); err != nil {
 			t.Fatal(err)

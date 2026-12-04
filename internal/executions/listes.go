@@ -235,13 +235,17 @@ func ports(ctx context.Context, d *app.Deps, boitierID int64) ([]formulaire.Opti
 const adressesRecentes = 5
 
 // connexions rend les équipements joignables par le réseau : équipements
-// du boîtier ou de son site (adresse de gestion), hôtes du dernier scan
-// avec SSH ou telnet ouvert, connexions récentes de u sur ce boîtier ; et
-// les valeurs déclarées sur le boîtier (les équipements de son
-// inventaire), seules cibles d'un identifiant du coffre hors admin.
+// du boîtier ou de son site (adresse de gestion, connexions déclarées),
+// hôtes du dernier scan avec SSH ou telnet ouvert, connexions récentes de
+// u sur ce boîtier ; et les valeurs déclarées sur le boîtier (declarees,
+// décision du 04/12 : l'adresse de gestion seule n'en est pas une),
+// seules cibles d'un identifiant du coffre hors admin.
 func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]formulaire.Option, []string, error) {
 	var l []formulaire.Option
-	var declarees []string
+	decl, err := declarees(ctx, h.d, b)
+	if err != nil {
+		return nil, nil, err
+	}
 	ajouter := func(valeur, libelle, groupe string) {
 		if !slices.ContainsFunc(l, func(o formulaire.Option) bool { return o.Valeur == valeur }) {
 			l = append(l, formulaire.Option{Valeur: valeur, Libelle: libelle, Groupe: groupe})
@@ -270,11 +274,14 @@ func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]
 			}
 		}
 		ajouter("ssh:"+a.String(), libelle, groupe)
-		declarees = append(declarees, "ssh:"+a.String())
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, nil, err
+	}
+	for _, v := range decl {
+		_, adresse, _ := strings.Cut(v, ":")
+		ajouter(v, adresse, groupe)
 	}
 	groupe = i18n.TC(ctx, "executions.group.scan")
 	for _, x := range dernierScan(ctx, h.d, b.ID) {
@@ -311,7 +318,7 @@ func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]
 			n++
 		}
 	}
-	return l, declarees, rows.Err()
+	return l, decl, rows.Err()
 }
 
 // dernierScan rend les hôtes du dernier scan réussi du boîtier (outils).

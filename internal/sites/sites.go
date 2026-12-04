@@ -14,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
+	"github.com/Ops-Lorva/relais/internal/equipements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/profils"
@@ -153,7 +154,7 @@ type fiche struct {
 	ID int64
 	Site
 	Boitiers    []boitierSite
-	Equipements []equipement
+	Equipements []equipements.Ligne // équipements lus du site (jalon 6)
 	Historique  []passage
 	Modeles     []profils.Ligne      // modèles de profils réseau du site
 	Fichiers    bibliotheque.Contenu // premier niveau de l'arbre de fichiers du site
@@ -165,8 +166,6 @@ type boitierSite struct {
 	Depuis  sql.NullInt64
 	EnLigne bool
 }
-
-type equipement struct{ Nom, Modele, Version string }
 
 type passage struct {
 	Nom    string
@@ -213,15 +212,7 @@ func voir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	if err := parcourir(ctx, d, `SELECT IFNULL(nom, ''), IFNULL(modele, ''), IFNULL(version, '') FROM equipements WHERE site_id = ? ORDER BY nom, serie`,
-		[]any{id}, func(rows *sql.Rows) error {
-			var e equipement
-			if err := rows.Scan(&e.Nom, &e.Modele, &e.Version); err != nil {
-				return err
-			}
-			f.Equipements = append(f.Equipements, e)
-			return nil
-		}); err != nil {
+	if f.Equipements, err = equipements.DuSite(ctx, d, id); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}

@@ -169,7 +169,7 @@ func TestLancerSystemeCoffre(t *testing.T) {
 	}{
 		{"console:console1", g, nil},
 		{"console:console2", g, nil},
-		{"ssh:192.0.2.2", g, nil},       // équipement lu du boîtier (jalon 5)
+		{"ssh:192.0.2.2", g, nil},       // adresse lue en console
 		{"telnet:203.0.113.21", g, nil}, // connexion déclarée
 		{"console:console9", g, ErrNonDeclaree},
 		{"ssh:198.51.100.2", g, ErrNonDeclaree}, // équipement d'un autre site
