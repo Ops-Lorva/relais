@@ -58,5 +58,17 @@
   "notifications.event.cle.non_reconnue.text": "{0} no reconoce la clave de publicación del hub. Un técnico debe aceptarla en la caja (página web o menú) tras comparar su huella.",
   "notifications.events.scripts.isolement_reseau": "Aislamiento de red de los scripts no garantizado",
   "notifications.event.scripts.isolement_reseau.subject": "{0}: aislamiento de red de los scripts no garantizado",
-  "notifications.event.scripts.isolement_reseau.text": "El núcleo de {0} no cierra el túnel a los scripts. Los scripts se ejecutan allí sin este confinamiento."
+  "notifications.event.scripts.isolement_reseau.text": "El núcleo de {0} no cierra el túnel a los scripts. Los scripts se ejecutan allí sin este confinamiento.",
+  "notifications.events.operation.terminee": "Operación preparada terminada",
+  "notifications.event.operation.terminee.subject": "Operación terminada en {0}",
+  "notifications.event.operation.terminee.text": "La operación preparada lanzada por el cliente ha terminado en {0}.",
+  "notifications.events.operation.echec": "Fallo de una operación preparada",
+  "notifications.event.operation.echec.subject": "Operación fallida en {0}",
+  "notifications.event.operation.echec.text": "La operación preparada lanzada por el cliente ha fallado en {0}.",
+  "notifications.events.equipement.non_revenu": "Equipo no recuperado",
+  "notifications.event.equipement.non_revenu.subject": "Equipo no recuperado en {0}",
+  "notifications.event.equipement.non_revenu.text": "Un equipo conectado a {0} no ha vuelto a tiempo tras su reinicio.",
+  "notifications.events.equipement.nouveau": "Nuevo equipo",
+  "notifications.event.equipement.nouveau.subject": "Nuevo equipo en {0}",
+  "notifications.event.equipement.nouveau.text": "Se ha leído desde {0} un equipo nunca visto."
 }

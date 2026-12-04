@@ -59,6 +59,14 @@ func lien(e evenements.Evenement) string {
 		if id := e.Detail["execution"]; id != "" {
 			return "/executions/" + id
 		}
+	case evenements.OperationTerminee, evenements.OperationEchec:
+		if id, err := strconv.ParseInt(e.Detail["operation"], 10, 64); err == nil && id > 0 {
+			return "/operations/" + strconv.FormatInt(id, 10)
+		}
+	case evenements.EquipementNonRevenu, evenements.EquipementNouveau:
+		if id, err := strconv.ParseInt(e.Detail["equipement"], 10, 64); err == nil && id > 0 {
+			return "/equipment/" + strconv.FormatInt(id, 10)
+		}
 	}
 	if e.BoitierID != nil {
 		return "/devices/" + strconv.FormatInt(*e.BoitierID, 10)

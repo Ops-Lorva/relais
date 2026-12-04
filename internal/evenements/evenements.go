@@ -42,6 +42,16 @@ const (
 	// IsolementReseau : le noyau du boîtier ne ferme pas le tunnel aux
 	// scripts (Detail["raison"]).
 	IsolementReseau Type = "scripts.isolement_reseau"
+	// Jalon 6. OperationTerminee, OperationEchec : opération préparée
+	// lancée par le client, Detail["operation"] (id), ["script"],
+	// ["execution"], ["erreur"] pour un échec.
+	OperationTerminee Type = "operation.terminee"
+	OperationEchec    Type = "operation.echec"
+	// EquipementNonRevenu : équipement non revenu après un redémarrage
+	// (@alerte), EquipementNouveau : série jamais vue ; Detail["equipement"]
+	// (id), ["serie"], ["nom"], ["message"] pour une alerte.
+	EquipementNonRevenu Type = "equipement.non_revenu"
+	EquipementNouveau   Type = "equipement.nouveau"
 )
 
 // Événements internes : publiés sur le bus pour les abonnés du hub
@@ -97,6 +107,10 @@ var Catalogue = []Definition{
 	{MajAgentEchec, AudienceAdmin, true, false},
 	{CleNonReconnue, AudienceAdmin, true, false},
 	{IsolementReseau, AudienceAdmin, true, false},
+	{OperationTerminee, AudienceSite, true, false},
+	{OperationEchec, AudienceSite, true, false},
+	{EquipementNonRevenu, AudienceSite, true, false},
+	{EquipementNouveau, AudienceSite, false, false},
 }
 
 // Definir rend la définition de t ; faux si t n'est pas au catalogue.

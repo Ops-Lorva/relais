@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/Ops-Lorva/relais/internal/lignes"
 	"github.com/Ops-Lorva/relais/internal/pin"
 )
 
@@ -606,4 +607,100 @@ type HoteScan struct {
 	Nom       string `json:"nom,omitempty"`
 	Ports     []int  `json:"ports,omitempty"`
 	Banniere  string `json:"banniere,omitempty"`
+}
+
+// Équipements et opérations préparées (jalon 6). Référence :
+// docs/protocole-agent.md, § 17 ; lignes structurées : docs/scripts.md.
+const (
+	// boîtier → hub
+	TExecutionDonnees  = "execution.donnees"
+	TFichierDepose     = "fichier.depose"
+	TOperationDemarrer = "operation.demarrer"
+
+	// hub → boîtier
+	TOperation        = "operation"
+	TOperationAnnuler = "operation.annuler"
+)
+
+// OrigineClient : exécution d'une opération préparée, lancée par le
+// client sur la page web locale du boîtier (ExecutionLancer.Origine).
+const OrigineClient = "client"
+
+// DonneesOctetsMax borne les lignes d'un message execution.donnees
+// (somme des clés et valeurs) : l'agent découpe au-delà, sous la taille
+// maximale d'un message reçu par le hub.
+const DonneesOctetsMax = 192 << 10
+
+// ExecutionDonnees porte les lignes structurées (« @equipement … ») d'une
+// exécution, retirées de sa sortie lisible et masquées comme elle.
+// Envoyées à la fin de l'exécution, avant execution.fin (et avant
+// execution.locale), en une ou plusieurs parties numérotées à partir de
+// 1 ; Derniere marque la dernière, qui porte Ignorees : lignes mal formées
+// ou au-delà de lignes.ParExecutionMax. Une exécution sans ligne
+// structurée n'envoie rien.
+type ExecutionDonnees struct {
+	ID       string         `json:"id"`
+	Partie   int            `json:"partie"`
+	Derniere bool           `json:"derniere"`
+	Ignorees int            `json:"ignorees,omitempty"`
+	Lignes   []lignes.Ligne `json:"lignes"`
+}
+
+// FichierDepose annonce un fichier écrit par un équipement dans le dossier
+// des dépôts TFTP du boîtier (Origine : adresse de l'équipement) ; le
+// boîtier le téléverse ensuite par POST /agent/v1/depots?origine=tftp
+// (EnteteNom, EnteteSHA256), puis le renomme en .envoye.
+type FichierDepose struct {
+	Nom     string `json:"nom"`
+	Taille  int64  `json:"taille"`
+	SHA256  string `json:"sha256"`
+	Origine string `json:"origine"`
+	Quand   int64  `json:"quand"`
+}
+
+// Dépôts typés (POST /agent/v1/depots) : relais_deposer --type pose
+// EnteteTypeDepot ; un dépôt TFTP remonté porte ParamOrigineDepot=
+// OrigineDepotTFTP et aucune exécution.
+const (
+	EnteteTypeDepot   = "X-Relais-Type"
+	ParamOrigineDepot = "origine"
+	OrigineDepotTFTP  = "tftp"
+
+	TypeDepotRunning = "running"
+	TypeDepotStartup = "startup"
+	TypeDepotAutre   = "autre"
+)
+
+// TypeDepotValide dit si t est un type de dépôt (configuration).
+func TypeDepotValide(t string) bool {
+	return t == TypeDepotRunning || t == TypeDepotStartup || t == TypeDepotAutre
+}
+
+// Operation est une opération préparée sur le hub et gardée sur le
+// boîtier jusqu'à Jusqua (Unix) : le client la lance d'un bouton.
+// Jamais de secret : les identifiants partent du hub au lancement
+// (OperationDemarrer, puis execution.lancer d'origine OrigineClient).
+// Fichiers : préparés comme par fichier.preparer, servis jusqu'à Jusqua.
+// Etapes : celles du manifeste, montrées en voyants.
+type Operation struct {
+	ID        int64             `json:"id"`
+	Titre     string            `json:"titre"`
+	Script    ScriptPublie      `json:"script"`
+	Params    map[string]string `json:"params"`
+	Connexion string            `json:"connexion"`
+	Fichiers  []FichierPreparer `json:"fichiers"`
+	Jusqua    int64             `json:"jusqua"`
+	Etapes    []string          `json:"etapes"`
+}
+
+// OperationAnnuler retire une opération du boîtier.
+type OperationAnnuler struct {
+	ID int64 `json:"id"`
+}
+
+// OperationDemarrer : le client a appuyé sur « Démarrer » (boîtier →
+// hub). Le hub vérifie l'opération (pour ce boîtier, ni expirée ni
+// annulée) et répond par execution.lancer, secrets compris.
+type OperationDemarrer struct {
+	ID int64 `json:"id"`
 }

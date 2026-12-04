@@ -32,6 +32,74 @@ type Manifeste struct {
 	// Compatibilite et Notes viennent des sources ; facultatifs.
 	Compatibilite Textes `yaml:"compatibilite"`
 	Notes         string `yaml:"notes"`
+	// Roles : usages automatiques du script (jalon 6, décision 4) ;
+	// Familles : familles d'équipements visées, exigées par un rôle.
+	// Listes fermées (RolesConnus, FamillesConnues).
+	Roles    []string `yaml:"roles"`
+	Familles []string `yaml:"familles"`
+}
+
+// Rôles d'un script : le hub lance de lui-même le script publié de plus
+// haute version qui porte le rôle pour la famille de l'équipement.
+const (
+	RoleInventaire         = "inventaire"          // @equipement, @interface, @vlan, @voisin
+	RoleInventaireStockage = "inventaire-stockage" // @stockage, @fichier ; paramètre supprimer
+	RoleSauvegardeConfig   = "sauvegarde-config"   // relais_deposer typé (running, startup)
+)
+
+// RolesConnus et FamillesConnues : seules valeurs permises de roles et
+// familles.
+var (
+	RolesConnus     = []string{RoleInventaire, RoleInventaireStockage, RoleSauvegardeConfig}
+	FamillesConnues = []string{"cisco-ios", "cisco-iosxe"}
+)
+
+// ARole dit si le script porte le rôle r.
+func (m Manifeste) ARole(r string) bool { return slices.Contains(m.Roles, r) }
+
+// PourFamille dit si le script vise la famille f.
+func (m Manifeste) PourFamille(f string) bool { return slices.Contains(m.Familles, f) }
+
+// ComparerVersions compare deux versions X.Y.Z[-suffixe] de scripts : -1,
+// 0 ou 1 ; une composante absente vaut 0, une préversion (« 1.0.0-rc.1 »)
+// précède la version.
+func ComparerVersions(a, b string) int {
+	na, sa := decouperVersion(a)
+	nb, sb := decouperVersion(b)
+	for i := range na {
+		if na[i] != nb[i] {
+			if na[i] < nb[i] {
+				return -1
+			}
+			return 1
+		}
+	}
+	switch {
+	case sa == sb:
+		return 0
+	case sa == "":
+		return 1
+	case sb == "":
+		return -1
+	}
+	return strings.Compare(sa, sb)
+}
+
+func decouperVersion(v string) ([3]int, string) {
+	var n [3]int
+	suffixe := ""
+	if i := strings.IndexAny(v, "-+~"); i >= 0 {
+		v, suffixe = v[:i], v[i+1:]
+	}
+	for i, p := range strings.SplitN(strings.TrimPrefix(v, "v"), ".", 3) {
+		for _, c := range p {
+			if c < '0' || c > '9' {
+				break
+			}
+			n[i] = n[i]*10 + int(c-'0')
+		}
+	}
+	return n, suffixe
 }
 
 // Textes accepte une liste YAML ou un texte seul.
@@ -145,6 +213,22 @@ func Lire(b []byte) (Manifeste, error) {
 		if p.Min != nil && p.Max != nil && *p.Min > *p.Max {
 			faute("paramètre %s : min supérieur à max", nom)
 		}
+	}
+	listeFermee := func(nom string, l, connus []string) {
+		vus := map[string]bool{}
+		for _, v := range l {
+			if !slices.Contains(connus, v) {
+				faute("%s : %q inconnu", nom, v)
+			} else if vus[v] {
+				faute("%s : %q en double", nom, v)
+			}
+			vus[v] = true
+		}
+	}
+	listeFermee("roles", m.Roles, RolesConnus)
+	listeFermee("familles", m.Familles, FamillesConnues)
+	if len(m.Roles) > 0 && len(m.Familles) == 0 {
+		faute("familles : absentes, exigées par roles")
 	}
 	if err := errors.Join(errs...); err != nil {
 		return Manifeste{}, err

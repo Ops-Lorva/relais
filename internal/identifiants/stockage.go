@@ -261,6 +261,17 @@ func Secrets(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (ma
 	if !visible(u, i) {
 		return nil, ErrRefuse
 	}
+	s, err := ouvrir(ctx, d, id)
+	if err != nil {
+		return nil, err
+	}
+	ecrireJournal(ctx, d, u, i, "journal.credential_used")
+	return s, nil
+}
+
+// ouvrir rend les valeurs descellées de l'identifiant id, sans contrôle
+// ni journal (Secrets, SecretsSysteme).
+func ouvrir(ctx context.Context, d *app.Deps, id int64) (map[string]string, error) {
 	cols := make([]string, len(champs))
 	for k, c := range champs {
 		cols[k] = c.Colonne
@@ -284,7 +295,6 @@ func Secrets(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (ma
 		}
 		s[c.Cle] = string(clair)
 	}
-	ecrireJournal(ctx, d, u, i, "journal.credential_used")
 	return s, nil
 }
 

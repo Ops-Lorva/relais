@@ -15,6 +15,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/configs"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/majagent"
@@ -98,8 +99,22 @@ func (p *Passerelle) HandlerAgents() http.Handler {
 	mux.Handle("POST /agent/v1/captures", outils.HandlerCaptures(p.d))
 	mux.Handle("GET /agent/v1/scripts/{slug}/{version}", publication.HandlerTelechargement(p.d))
 	mux.Handle("GET /agent/v1/updates/{id}", majagent.HandlerTelechargement(p.d))
-	mux.Handle("POST /agent/v1/depots", executions.HandlerDepots(p.d))
+	mux.Handle("POST /agent/v1/depots", depots(p.d))
 	return mux
+}
+
+// depots sert POST /agent/v1/depots : un dépôt TFTP remonté
+// (?origine=tftp, sans exécution) va aux configurations, les autres aux
+// dépôts des exécutions.
+func depots(d *app.Deps) http.Handler {
+	execution, tftp := executions.HandlerDepots(d), configs.HandlerTFTP(d)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get(agentproto.ParamOrigineDepot) == agentproto.OrigineDepotTFTP {
+			tftp.ServeHTTP(w, r)
+			return
+		}
+		execution.ServeHTTP(w, r)
+	})
 }
 
 func (p *Passerelle) connexion(boitierID int64) *connexion {

@@ -57,7 +57,8 @@ func TestCatalogueComplet(t *testing.T) {
 	types := []Type{BoitierEnLigne, BoitierHorsLigne, BoitierAppaire, BoitierRevoque, BoitierDeplace,
 		BoitierTechnicien, BoitierPINRefuse, TerminalOuvert, UtilisateurCree, UtilisateurDesactive,
 		ConnexionEchecs, CompteSecurite, ReglagesModifies, TunnelRenumerote, HubSauvegardeEchec,
-		BoitierProfilRetour, BoitierSSH, ExecutionEchec, MajAgentEchec, CleNonReconnue, IsolementReseau}
+		BoitierProfilRetour, BoitierSSH, ExecutionEchec, MajAgentEchec, CleNonReconnue, IsolementReseau,
+		OperationTerminee, OperationEchec, EquipementNonRevenu, EquipementNouveau}
 	vus := map[Type]int{}
 	for _, d := range Catalogue {
 		vus[d.Type]++
@@ -90,6 +91,12 @@ func TestCatalogueComplet(t *testing.T) {
 	}
 	for ty, a := range map[Type]Audience{"execution.echec": AudienceSite, "maj_agent.echec": AudienceAdmin, "cle.non_reconnue": AudienceAdmin, "scripts.isolement_reseau": AudienceAdmin} {
 		if d, ok := Definir(ty); !ok || d.Audience != a || !d.ParDefaut || d.Obligatoire {
+			t.Errorf("%s : %+v", ty, d)
+		}
+	}
+	// Jalon 6, décision 8.
+	for ty, defaut := range map[Type]bool{"operation.terminee": true, "operation.echec": true, "equipement.non_revenu": true, "equipement.nouveau": false} {
+		if d, ok := Definir(ty); !ok || d.Audience != AudienceSite || d.ParDefaut != defaut || d.Obligatoire {
 			t.Errorf("%s : %+v", ty, d)
 		}
 	}

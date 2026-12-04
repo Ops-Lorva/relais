@@ -43,6 +43,7 @@ var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 // qu'un hub arrêté a laissées en cours.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	h := nouveauHub(d)
+	monter(d, h)
 	if err := h.clore(context.Background()); err != nil {
 		log.Printf("executions: exécutions interrompues : %v", err)
 	}

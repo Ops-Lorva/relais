@@ -248,7 +248,7 @@ func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]
 		}
 	}
 	rows, err := h.d.DB.QueryContext(ctx, `SELECT adresse_gestion, IFNULL(nom, ''), IFNULL(modele, '') FROM equipements
-		WHERE adresse_gestion != '' AND (boitier_id = ? OR (site_id IS NOT NULL AND site_id = ?)) ORDER BY nom, id`, b.ID, b.siteID)
+		WHERE adresse_gestion != '' AND candidat = 0 AND (boitier_id = ? OR (site_id IS NOT NULL AND site_id = ?)) ORDER BY nom, id`, b.ID, b.siteID)
 	if err != nil {
 		return nil, nil, err
 	}

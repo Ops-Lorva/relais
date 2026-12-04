@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/lignes"
 )
 
 // boite garde les messages remontés au hub.
@@ -454,5 +455,125 @@ func TestArretDeLAgent(t *testing.T) {
 	b.arreter()
 	if s := suivre(t, b.m, id); s.fin.Code != agentproto.CodeInterrompu {
 		t.Fatalf("fin %+v", s.fin)
+	}
+}
+
+// donneesDe rend les parties d'execution.donnees remontées pour id, dans
+// l'ordre d'envoi.
+func donneesDe(t *testing.T, b *boite, id string) []agentproto.ExecutionDonnees {
+	t.Helper()
+	var l []agentproto.ExecutionDonnees
+	for _, m := range b.de(agentproto.TExecutionDonnees) {
+		var d agentproto.ExecutionDonnees
+		if err := m.Lire(&d); err != nil {
+			t.Fatal(err)
+		}
+		if d.ID == id {
+			l = append(l, d)
+		}
+	}
+	return l
+}
+
+// TestMoteurSepareLesLignes : les lignes structurées (« @equipement … »)
+// quittent la sortie lisible (suivi, historique, execution.locale) et
+// partent au hub dans execution.donnees, masquées, avant
+// execution.locale ; une ligne mal formée est comptée, une ligne lisible
+// qui commence par @ reste lisible ; au-delà de 10 000 lignes, le reste
+// est compté, et les parties restent sous DonneesOctetsMax.
+func TestMoteurSepareLesLignes(t *testing.T) {
+	b := nouveauBanc(t)
+	secret := "Tr0p-S3cret"
+	b.publier(t, "inventaire", archive(t, map[string]string{
+		"relais.yaml": "nom: Inventaire\npublic: technicien\nexecutable: run.sh\netapes: [Lu]\n",
+		"run.sh": "#!/bin/sh\necho 'lecture de sw1'\n" +
+			"echo '@equipement serie=FOC1234X567 nom=\"sw 1\" modele=WS-C2960X-24PS-L mode=bundle'\n" +
+			"echo '@vlan id=dix'\n" +
+			"echo '@ 10:00 lisible'\n" +
+			"echo \"@interface nom=Gi1/0/1 description=\\\"$RELAIS_ACCES_PASS\\\"\"\n" +
+			"echo '@etape 1 ok'\n" +
+			"echo '@alerte niveau=info message=\"sur erreur\"' >&2\n",
+	}))
+	id := lancer(t, b.m, Demande{Slug: "inventaire", Version: "1.0.0", Secrets: map[string]string{"RELAIS_ACCES_PASS": secret},
+		Origine: agentproto.OrigineWeb, Identifiant: "lea", Technicien: true})
+	s := suivre(t, b.m, id)
+	tout := strings.Join(s.lignes, "\n")
+	for _, l := range []string{"lecture de sw1", "@ 10:00 lisible", "@alerte"} {
+		if !strings.Contains(tout, l) {
+			t.Errorf("%q absent de la sortie lisible : %q", l, s.lignes)
+		}
+	}
+	for _, l := range []string{"@equipement", "@vlan", "@interface", secret} {
+		if strings.Contains(tout, l) {
+			t.Errorf("%q dans la sortie lisible : %q", l, s.lignes)
+		}
+	}
+	if len(s.etapes) == 0 || s.fin.Code != 0 {
+		t.Fatalf("étapes %+v, fin %+v", s.etapes, s.fin)
+	}
+	d := donneesDe(t, b.hub, id)
+	if len(d) != 1 || d[0].Partie != 1 || !d[0].Derniere || d[0].Ignorees != 1 || len(d[0].Lignes) != 2 {
+		t.Fatalf("données %+v", d)
+	}
+	if e := d[0].Lignes[0]; e.Type != "equipement" || e.Champs["nom"] != "sw 1" || e.Champs["serie"] != "FOC1234X567" {
+		t.Errorf("équipement %+v", e)
+	}
+	if i := d[0].Lignes[1]; i.Type != "interface" || i.Champs["description"] != Masque {
+		t.Errorf("interface %+v : secret non masqué", i)
+	}
+	// Ordre : données avant execution.locale ; ni l'une ni l'autre ne
+	// porte de ligne structurée dans les lignes lisibles.
+	b.hub.mu.Lock()
+	ordre := []string{}
+	for _, m := range b.hub.l {
+		ordre = append(ordre, m.Type)
+	}
+	b.hub.mu.Unlock()
+	if strings.Join(ordre, ",") != agentproto.TExecutionDonnees+","+agentproto.TExecutionLocale {
+		t.Fatalf("ordre des messages : %v", ordre)
+	}
+	h, _ := json.Marshal(b.m.Historique())
+	if strings.Contains(string(h), "@equipement") || strings.Contains(string(h), secret) {
+		t.Fatalf("historique : %s", h)
+	}
+
+	// Sans ligne structurée : aucun execution.donnees.
+	id = lancer(t, b.m, Demande{Slug: "etapes", Version: "1.0.0", Origine: agentproto.OrigineHub, Technicien: true})
+	suivre(t, b.m, id)
+	if d := donneesDe(t, b.hub, id); len(d) != 0 {
+		t.Fatalf("données sans ligne structurée : %+v", d)
+	}
+
+	// 10 050 lignes, longues : 10 000 gardées en plusieurs parties
+	// bornées, 50 comptées.
+	b.publier(t, "bavard", archive(t, map[string]string{
+		"relais.yaml": "nom: Bavard\npublic: technicien\nexecutable: run.sh\n",
+		"run.sh": "#!/bin/sh\nd=$(printf '%0500d' 0)\ni=0\nwhile [ $i -lt 10050 ]; do echo \"@interface nom=Gi$i description=$d\"; i=$((i+1)); done\n" +
+			"echo fin\n",
+	}))
+	id = lancer(t, b.m, Demande{Slug: "bavard", Version: "1.0.0", Origine: agentproto.OrigineHub, Technicien: true})
+	s = suivre(t, b.m, id)
+	if strings.Join(s.lignes, "\n") != "fin" {
+		t.Fatalf("sortie lisible : %d lignes", len(s.lignes))
+	}
+	d = donneesDe(t, b.hub, id)
+	total := 0
+	for i, p := range d {
+		if p.Partie != i+1 || p.Derniere != (i == len(d)-1) {
+			t.Fatalf("partie %d : %d, dernière %v", i, p.Partie, p.Derniere)
+		}
+		octets := 0
+		for _, l := range p.Lignes {
+			for k, v := range l.Champs {
+				octets += len(k) + len(v)
+			}
+		}
+		if octets > agentproto.DonneesOctetsMax {
+			t.Fatalf("partie %d : %d octets", p.Partie, octets)
+		}
+		total += len(p.Lignes)
+	}
+	if len(d) < 2 || total != lignes.ParExecutionMax || d[len(d)-1].Ignorees != 50 {
+		t.Fatalf("%d parties, %d lignes, %d ignorées", len(d), total, d[len(d)-1].Ignorees)
 	}
 }

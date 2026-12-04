@@ -1,6 +1,7 @@
 package manifeste
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -159,5 +160,59 @@ func TestManifesteDepose(t *testing.T) {
 	m, err = Lire([]byte(exempleSpec + "depose: true\n"))
 	if err != nil || !m.Depose {
 		t.Fatalf("depose: true : %v, %v", m.Depose, err)
+	}
+}
+
+// TestComparerVersions : X.Y.Z numérique ; une préversion précède la
+// version.
+func TestComparerVersions(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		r    int
+	}{
+		{"1.10.0", "1.2.0", 1}, {"1.2.0", "1.10.0", -1}, {"1.0.0", "1.0.0", 0}, {"2.0", "1.9.9", 1},
+		{"1.0.0-rc.1", "1.0.0", -1}, {"1.0.0", "1.0.0-rc.1", 1}, {"0.2", "0.2.0", 0},
+	} {
+		if r := ComparerVersions(c.a, c.b); r != c.r {
+			t.Errorf("ComparerVersions(%q, %q) = %d, %d attendu", c.a, c.b, r, c.r)
+		}
+	}
+}
+
+// TestRolesValides : roles et familles sont des listes fermées
+// (jalon 6, décision 4) ; un rôle exige au moins une famille.
+func TestRolesValides(t *testing.T) {
+	m, err := Lire([]byte(exempleSpec + "roles: [inventaire, inventaire-stockage]\nfamilles: [cisco-ios, cisco-iosxe]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(m.Roles, []string{RoleInventaire, RoleInventaireStockage}) || !slices.Equal(m.Familles, []string{"cisco-ios", "cisco-iosxe"}) {
+		t.Fatalf("roles %v, familles %v", m.Roles, m.Familles)
+	}
+	if !m.ARole(RoleInventaire) || m.ARole(RoleSauvegardeConfig) || !m.PourFamille("cisco-iosxe") || m.PourFamille("juniper") {
+		t.Error("ARole / PourFamille")
+	}
+	// Familles seules : permis (script destiné à une famille, sans rôle).
+	if _, err := Lire([]byte(exempleSpec + "familles: [cisco-ios]\n")); err != nil {
+		t.Errorf("familles sans rôle : %v", err)
+	}
+	// Sans rôle ni famille : rien.
+	if m, err := Lire([]byte(exempleSpec)); err != nil || len(m.Roles) != 0 || len(m.Familles) != 0 {
+		t.Errorf("sans rôle : %v, %v", m.Roles, err)
+	}
+	cas := []struct{ nom, ajout, attendu string }{
+		{"rôle inconnu", "roles: [sauvegarde]\nfamilles: [cisco-ios]\n", "roles"},
+		{"famille inconnue", "roles: [inventaire]\nfamilles: [juniper]\n", "familles"},
+		{"rôle sans famille", "roles: [sauvegarde-config]\n", "familles"},
+		{"rôle en double", "roles: [inventaire, inventaire]\nfamilles: [cisco-ios]\n", "roles"},
+		{"famille en double", "familles: [cisco-ios, cisco-ios]\n", "familles"},
+	}
+	for _, c := range cas {
+		t.Run(c.nom, func(t *testing.T) {
+			_, err := Lire([]byte(exempleSpec + c.ajout))
+			if err == nil || !strings.Contains(err.Error(), c.attendu) {
+				t.Fatalf("erreur %v, %q attendu", err, c.attendu)
+			}
+		})
 	}
 }

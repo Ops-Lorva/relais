@@ -18,6 +18,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agent/aide"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/lignes"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
@@ -148,6 +149,10 @@ type execution struct {
 	p              processus
 	arret          int
 	minuteurs      []*time.Timer
+	// donnees : lignes structurées (lignes.ParExecutionMax au plus),
+	// retirées de la sortie lisible ; ignorees : mal formées ou en trop.
+	donnees  []lignes.Ligne
+	ignorees int
 }
 
 func (x *execution) ajouter(ev evenement) {
@@ -177,7 +182,48 @@ func (x *execution) ligneSortie(l string) {
 		x.ajouter(evenement{etape: &e})
 		return
 	}
+	if lignes.EstDonnee(l) {
+		x.donnee(l)
+		return
+	}
 	x.ajouter(evenement{ligne: l})
+}
+
+// donnee garde une ligne structurée de la sortie standard (déjà masquée),
+// ou la compte si elle est mal formée ou en trop.
+func (x *execution) donnee(l string) {
+	d, ok := lignes.Analyser(l)
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if !ok || len(x.donnees) >= lignes.ParExecutionMax {
+		x.ignorees++
+		return
+	}
+	x.donnees = append(x.donnees, d)
+}
+
+// parties découpe les lignes structurées de l'exécution id en messages
+// execution.donnees de agentproto.DonneesOctetsMax au plus (JSON des
+// lignes ; une ligne seule passe toujours) ; aucun sans ligne ni ignorée.
+func parties(id string, donnees []lignes.Ligne, ignorees int) []agentproto.ExecutionDonnees {
+	if len(donnees) == 0 && ignorees == 0 {
+		return nil
+	}
+	var l []agentproto.ExecutionDonnees
+	p := agentproto.ExecutionDonnees{ID: id, Partie: 1, Lignes: []lignes.Ligne{}}
+	taille := 0
+	for _, d := range donnees {
+		b, _ := json.Marshal(d)
+		if len(p.Lignes) > 0 && taille+len(b) > agentproto.DonneesOctetsMax {
+			l = append(l, p)
+			p = agentproto.ExecutionDonnees{ID: id, Partie: p.Partie + 1}
+			taille = 0
+		}
+		p.Lignes = append(p.Lignes, d)
+		taille += len(b) + 1
+	}
+	p.Derniere, p.Ignorees = true, ignorees
+	return append(l, p)
 }
 
 func (x *execution) ligneErreur(l string) {
@@ -406,7 +452,19 @@ func (m *moteur) finir(x *execution, masque *masque, code int, err error) {
 		Etapes: dernieresEtapes(x.etapes), Lignes: append([]string(nil), lignes...), Debut: fin.Debut, Fin: fin.Fin, Code: code,
 		DerniereErreur: fin.DerniereErreur,
 	}
+	donnees := parties(x.id, x.donnees, x.ignorees)
+	x.donnees = nil
 	x.mu.Unlock()
+
+	// Lignes structurées d'abord, par la file hors ligne : le hub les a
+	// avant execution.fin ou execution.locale.
+	for _, p := range donnees {
+		if msg, err := agentproto.Nouveau(agentproto.TExecutionDonnees, p); err == nil {
+			if err := m.envoyer(msg); err != nil {
+				log.Printf("scripts : execution.donnees %s : %v", x.id, err)
+			}
+		}
+	}
 
 	// Historique et remontée avant la fin visible : qui suit l'exécution
 	// la retrouve déjà dans l'historique.

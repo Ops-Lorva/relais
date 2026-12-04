@@ -1,0 +1,325 @@
+package executions
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/netip"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/formulaire"
+	"github.com/Ops-Lorva/relais/internal/identifiants"
+	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/manifeste"
+	"github.com/Ops-Lorva/relais/internal/publication"
+)
+
+// Déclencheurs d'une exécution lancée par le hub sans utilisateur
+// (colonne executions.declencheur ; origine reste « hub »).
+const (
+	DeclencheurClient  = "client"  // opération préparée lancée par le client
+	DeclencheurSysteme = "systeme" // relecture automatique (script de rôle)
+)
+
+// Refus de LancerSysteme.
+var (
+	ErrIntrouvable = errors.New("executions: boîtier ou script introuvable")
+	ErrDemande     = errors.New("executions: demande invalide")
+	ErrHorsLigne   = errors.New("executions: boîtier hors ligne")
+	ErrAgentAncien = errors.New("executions: agent sans scripts")
+	ErrNonPublie   = errors.New("executions: script non publié vers ce boîtier")
+	ErrPublic      = errors.New("executions: script réservé aux techniciens")
+	ErrNonDeclaree = errors.New("executions: connexion non déclarée sur le boîtier")
+	ErrIdentifiant = errors.New("executions: identifiant hors de la portée du boîtier")
+	errNonMonte    = errors.New("executions: Register non appelé")
+)
+
+var motifConnexion = regexp.MustCompile(`^(console:[A-Za-z0-9._-]{1,64}|(ssh|telnet):[A-Za-z0-9.:%\[\]_-]{1,253})$`)
+
+// hubs : le hub monté par Register pour chaque Deps ; sources : les
+// listes posées par equipements.
+var (
+	hubsMu  sync.Mutex
+	hubs    = map[*app.Deps]*hub{}
+	sources = map[*app.Deps]SourceEquipements{}
+)
+
+// SourceEquipements porte ce que le paquet equipements fournit aux
+// formulaires de lancement : connexions (ports console, équipements du
+// site, candidats « à identifier »), interfaces et VLAN lus sur un
+// équipement, avec l'heure de la lecture. executions n'importe pas
+// equipements, qui lance ses relectures par LancerSysteme :
+// equipements.Register pose ses fonctions par DefinirSource. Un champ nil :
+// pas de liste.
+type SourceEquipements struct {
+	Connexions func(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64) ([]formulaire.Option, error)
+	Interfaces func(ctx context.Context, d *app.Deps, equipementID int64, filtre string) ([]formulaire.Option, time.Time, error)
+	VLANs      func(ctx context.Context, d *app.Deps, equipementID int64) ([]formulaire.Option, time.Time, error)
+}
+
+// DefinirSource pose les listes d'equipements pour d.
+func DefinirSource(d *app.Deps, s SourceEquipements) {
+	hubsMu.Lock()
+	defer hubsMu.Unlock()
+	sources[d] = s
+}
+
+// SourceDe rend les listes posées pour d (zéro : aucune).
+func SourceDe(d *app.Deps) SourceEquipements {
+	hubsMu.Lock()
+	defer hubsMu.Unlock()
+	return sources[d]
+}
+
+func monter(d *app.Deps, h *hub) {
+	hubsMu.Lock()
+	defer hubsMu.Unlock()
+	hubs[d] = h
+}
+
+func hubDe(d *app.Deps) *hub {
+	hubsMu.Lock()
+	defer hubsMu.Unlock()
+	return hubs[d]
+}
+
+// LancerSysteme lance sans utilisateur le script signé scriptID sur le
+// boîtier : opération préparée (origine DeclencheurClient, script public
+// client) ou relecture automatique (DeclencheurSysteme, script portant un
+// rôle). Le script doit être publié vers le boîtier (jamais un script non
+// publié pour un usage automatique, décision 4). params : valeurs des
+// paramètres du manifeste, sans secret (fichier : nom, et <id>_md5,
+// <id>_taille ; les fichiers sont préparés par l'appelant). identifiantID
+// (0 : aucun) remplit le premier paramètre identifiant ; il exige une
+// connexion déclarée sur le boîtier (port console, équipement lu du
+// boîtier ou du site, connexion marquée déclarée : jamais un candidat ni
+// une découverte, sans exception) et un identifiant de sa portée. Les
+// secrets ne vivent qu'en mémoire jusqu'à execution.lancer. Rend l'id de
+// l'exécution, suivie comme les autres (historique, événement
+// execution.echec sans acteur).
+func LancerSysteme(ctx context.Context, d *app.Deps, boitierID, scriptID int64, params map[string]string, identifiantID int64, connexion, origine string) (string, error) {
+	h := hubDe(d)
+	if h == nil {
+		return "", errNonMonte
+	}
+	var b boitier
+	var site sql.NullInt64
+	var version string
+	err := d.DB.QueryRowContext(ctx, `SELECT b.id, b.nom, b.site_id, IFNULL(b.version_agent, '') FROM boitiers b WHERE b.id = ? AND b.revoque_le IS NULL`, boitierID).
+		Scan(&b.ID, &b.Nom, &site, &version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrIntrouvable
+	}
+	if err != nil {
+		return "", err
+	}
+	if site.Valid {
+		b.siteID = &site.Int64
+	}
+	if origine != DeclencheurClient && origine != DeclencheurSysteme {
+		return "", fmt.Errorf("%w : déclencheur %q", ErrDemande, origine)
+	}
+	if agentproto.AgentSansScripts(version) {
+		return "", ErrAgentAncien
+	}
+	if !d.Agents.EnLigne(b.ID) {
+		return "", ErrHorsLigne
+	}
+	s, err := lireScript(ctx, d, scriptID)
+	if errors.Is(err, errIntrouvable) {
+		return "", ErrIntrouvable
+	}
+	if err != nil {
+		return "", err
+	}
+	sp, err := publication.ScriptSigne(ctx, d, s.ID)
+	if err != nil {
+		return "", fmt.Errorf("%w : %v", ErrIntrouvable, err)
+	}
+	if ok, err := publieVers(ctx, d, b.ID, sp); err != nil {
+		return "", err
+	} else if !ok {
+		return "", ErrNonPublie
+	}
+	if origine == DeclencheurClient && sp.Public != "client" {
+		return "", ErrPublic
+	}
+	if origine == DeclencheurSysteme && len(s.m.Roles) == 0 {
+		return "", fmt.Errorf("%w : script sans rôle", ErrDemande)
+	}
+	if connexion != "" && !motifConnexion.MatchString(connexion) {
+		return "", fmt.Errorf("%w : connexion %q", ErrDemande, connexion)
+	}
+	l := agentproto.ExecutionLancer{ID: nouvelID(), Script: sp, Params: map[string]string{}, Secrets: map[string]string{},
+		Connexion: connexion, Origine: agentproto.OrigineHub}
+	if origine == DeclencheurClient {
+		l.Origine = agentproto.OrigineClient
+	}
+	gardes := map[string]string{}
+	champIdentifiant := ""
+	types := map[string]string{}
+	for _, p := range s.m.Parametres {
+		types[p.ID] = p.Type
+		if p.Type == "identifiant" && champIdentifiant == "" {
+			champIdentifiant = p.ID
+		}
+	}
+	for k, v := range params {
+		base, suffixe := k, ""
+		for _, x := range []string{"_md5", "_taille"} {
+			if nom, ok := strings.CutSuffix(k, x); ok && types[nom] == "fichier" {
+				base, suffixe = nom, x
+			}
+		}
+		switch t := types[base]; {
+		case t == "" || t == "identifiant" || t == "mot_de_passe" || strings.HasPrefix(k, "_") || strings.ContainsRune(v, 0):
+			return "", fmt.Errorf("%w : paramètre %q", ErrDemande, k)
+		case suffixe == "":
+			gardes[k] = v
+		}
+		l.Params[k] = v
+	}
+	if identifiantID != 0 {
+		if champIdentifiant == "" {
+			return "", fmt.Errorf("%w : script sans identifiant", ErrDemande)
+		}
+		declaree, err := connexionDeclaree(ctx, d, b, connexion)
+		if err != nil {
+			return "", err
+		}
+		if !declaree {
+			return "", ErrNonDeclaree
+		}
+		port, _ := strings.CutPrefix(connexion, "console:")
+		if port == connexion {
+			port = ""
+		}
+		sec, err := identifiants.SecretsSysteme(ctx, d, b.ID, port, identifiantID, l.ID+" "+sp.Slug+" "+sp.Version)
+		if errors.Is(err, identifiants.ErrRefuse) {
+			return "", ErrIdentifiant
+		}
+		if err != nil {
+			return "", err
+		}
+		for k, x := range sec {
+			l.Secrets[agentproto.VariableIdentifiant(champIdentifiant, k)] = x
+		}
+		clear(sec)
+	}
+	brut, _ := json.Marshal(gardes)
+	var identifiant any
+	if identifiantID != 0 {
+		identifiant = identifiantID
+	}
+	if _, err := d.DB.ExecContext(ctx, `INSERT INTO executions (id, boitier_id, site_id, script_id, slug, version, local, origine, declencheur,
+		params, identifiant_id, connexion, etat, etapes, debut) VALUES (?, ?, ?, ?, ?, ?, 0, 'hub', ?, ?, ?, ?, ?, '[]', ?)`,
+		l.ID, b.ID, b.siteID, s.ID, sp.Slug, sp.Version, origine, string(brut), identifiant, nulSiVide(connexion),
+		EtatEnCours, time.Now().Unix()); err != nil {
+		clear(l.Secrets)
+		return "", err
+	}
+	if err := journal.Ecrire(ctx, d.DB, nil, "système", &b.ID, "executions.audit.started", l.ID+" "+sp.Slug+" "+sp.Version+" ("+origine+")"); err != nil {
+		log.Printf("executions: journal : %v", err)
+	}
+	e := &execution{id: l.ID, boitierID: b.ID, script: sp.Slug + " " + sp.Version, envoi: &l, etat: EtatEnCours,
+		attente: map[int64]bool{}, etapes: map[int]agentproto.ExecutionEtat{}, signal: make(chan struct{})}
+	h.inscrire(e)
+	h.demarrer(e, dureeMax(s.m))
+	return l.ID, nil
+}
+
+// ErrAucunScript : aucun script publié vers le boîtier ne porte le rôle
+// pour la famille.
+var ErrAucunScript = errors.New("executions: aucun script de ce rôle pour cette famille")
+
+// ScriptDeRole rend l'id du script signé, publié vers le boîtier, qui
+// porte le rôle (manifeste.RoleInventaire…) pour la famille d'équipement,
+// de plus haute version (décision 4) ; ErrAucunScript sinon. Jamais un
+// script non publié vers ce boîtier.
+func ScriptDeRole(ctx context.Context, d *app.Deps, boitierID int64, role, famille string) (int64, error) {
+	publies, err := publication.Liste(ctx, d, boitierID)
+	if errors.Is(err, publication.ErrBoitierInconnu) {
+		return 0, ErrAucunScript
+	}
+	if err != nil {
+		return 0, err
+	}
+	var choisi script
+	for _, p := range publies {
+		s, err := scannerScript(d.DB.QueryRowContext(ctx, requeteScripts+` AND s.slug = ? AND s.version = ? ORDER BY s.id DESC LIMIT 1`, p.Slug, p.Version))
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			log.Printf("executions: script %s@%s : %v", p.Slug, p.Version, err)
+			continue
+		}
+		if !s.m.ARole(role) || !s.m.PourFamille(famille) {
+			continue
+		}
+		if choisi.ID == 0 || manifeste.ComparerVersions(s.Version, choisi.Version) > 0 {
+			choisi = s
+		}
+	}
+	if choisi.ID == 0 {
+		return 0, ErrAucunScript
+	}
+	return choisi.ID, nil
+}
+
+// publieVers dit si la version sp est publiée vers le boîtier.
+func publieVers(ctx context.Context, d *app.Deps, boitierID int64, sp agentproto.ScriptPublie) (bool, error) {
+	l, err := publication.Liste(ctx, d, boitierID)
+	if err != nil {
+		return false, err
+	}
+	for _, p := range l {
+		if p.Slug == sp.Slug && p.Version == sp.Version {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// connexionDeclaree dit si la connexion est déclarée sur le boîtier :
+// l'un de ses ports console ; en ssh, l'adresse de gestion d'un équipement
+// lu (non candidat) du boîtier ou de son site (règle du jalon 5) ; en ssh
+// ou telnet, une connexion marquée declaree d'un tel équipement. Un
+// candidat, un hôte du scan ou un voisin CDP/LLDP ne l'est jamais.
+func connexionDeclaree(ctx context.Context, d *app.Deps, b boitier, connexion string) (bool, error) {
+	typ, cible, ok := strings.Cut(connexion, ":")
+	if !ok || cible == "" {
+		return false, nil
+	}
+	var n int
+	if typ == "console" {
+		err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM ports_console WHERE boitier_id = ? AND port_id = ?`, b.ID, cible).Scan(&n)
+		return n > 0, err
+	}
+	a, err := netip.ParseAddr(cible)
+	if err != nil {
+		return false, nil
+	}
+	adresse := a.String()
+	if typ == "ssh" {
+		if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM equipements WHERE adresse_gestion = ? AND candidat = 0
+			AND (boitier_id = ? OR (site_id IS NOT NULL AND site_id = ?))`, adresse, b.ID, b.siteID).Scan(&n); err != nil {
+			return false, err
+		}
+		if n > 0 {
+			return true, nil
+		}
+	}
+	err = d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM equipement_connexions c JOIN equipements e ON e.id = c.equipement_id
+		WHERE c.type = ? AND c.adresse = ? AND c.declaree = 1 AND e.candidat = 0
+		AND (c.boitier_id = ? OR e.boitier_id = ? OR (e.site_id IS NOT NULL AND e.site_id = ?))`, typ, adresse, b.ID, b.ID, b.siteID).Scan(&n)
+	return n > 0, err
+}

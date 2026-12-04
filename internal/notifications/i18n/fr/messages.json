@@ -58,5 +58,17 @@
   "notifications.event.cle.non_reconnue.text": "{0} ne reconnaît pas la clé de publication du hub. Un technicien doit l'accepter sur le boîtier (page web ou menu) après avoir comparé son empreinte.",
   "notifications.events.scripts.isolement_reseau": "Isolement réseau des scripts non garanti",
   "notifications.event.scripts.isolement_reseau.subject": "{0} : isolement réseau des scripts non garanti",
-  "notifications.event.scripts.isolement_reseau.text": "Le noyau de {0} ne ferme pas le tunnel aux scripts. Les scripts y tournent sans ce confinement."
+  "notifications.event.scripts.isolement_reseau.text": "Le noyau de {0} ne ferme pas le tunnel aux scripts. Les scripts y tournent sans ce confinement.",
+  "notifications.events.operation.terminee": "Opération préparée terminée",
+  "notifications.event.operation.terminee.subject": "Opération terminée sur {0}",
+  "notifications.event.operation.terminee.text": "L'opération préparée lancée par le client s'est terminée sur {0}.",
+  "notifications.events.operation.echec": "Échec d'une opération préparée",
+  "notifications.event.operation.echec.subject": "Opération en échec sur {0}",
+  "notifications.event.operation.echec.text": "L'opération préparée lancée par le client a échoué sur {0}.",
+  "notifications.events.equipement.non_revenu": "Équipement non revenu",
+  "notifications.event.equipement.non_revenu.subject": "Équipement non revenu sur {0}",
+  "notifications.event.equipement.non_revenu.text": "Un équipement branché sur {0} n'est pas revenu dans le délai après son redémarrage.",
+  "notifications.events.equipement.nouveau": "Nouvel équipement",
+  "notifications.event.equipement.nouveau.subject": "Nouvel équipement sur {0}",
+  "notifications.event.equipement.nouveau.text": "Un équipement jamais vu a été lu depuis {0}."
 }

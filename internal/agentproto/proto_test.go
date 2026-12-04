@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Ops-Lorva/relais/internal/lignes"
 	"github.com/Ops-Lorva/relais/internal/pin"
 )
 
@@ -410,5 +411,58 @@ func TestBonjourArch(t *testing.T) {
 	var b Bonjour
 	if err := json.Unmarshal([]byte(`{"version_proto":1,"version_agent":"0.4.0","nom_hote":"relais-01","etat":{}}`), &b); err != nil || b.Arch != "" {
 		t.Errorf("bonjour ancien : %+v, %v", b, err)
+	}
+}
+
+// TestJalon6AllerRetour : lignes structurées, dépôts TFTP remontés et
+// opérations préparées (jalon 6).
+func TestJalon6AllerRetour(t *testing.T) {
+	d := ExecutionDonnees{ID: "h-0a1b", Partie: 2, Derniere: true, Ignorees: 3, Lignes: []lignes.Ligne{
+		{Type: lignes.TypeEquipement, Champs: map[string]string{"serie": "FOC1234X567", "modele": "WS-C2960X-24PS-L"}},
+		{Type: lignes.TypeVLAN, Champs: map[string]string{"id": "10", "nom": "Voix"}},
+	}}
+	var rd ExecutionDonnees
+	contient(t, allerRetour(t, TExecutionDonnees, d, &rd), `"id":"h-0a1b"`, `"partie":2`, `"derniere":true`,
+		`"ignorees":3`, `"lignes":[{"type":"equipement","champs":{"modele":"WS-C2960X-24PS-L","serie":"FOC1234X567"}}`)
+	if !reflect.DeepEqual(rd, d) {
+		t.Fatalf("relu %+v", rd)
+	}
+
+	f := FichierDepose{Nom: "sw-etage2-confg", Taille: 4321, SHA256: "ab12", Origine: "192.0.2.12", Quand: 1796227200}
+	var rf FichierDepose
+	contient(t, allerRetour(t, TFichierDepose, f, &rf), `"nom":"sw-etage2-confg"`, `"taille":4321`, `"sha256":"ab12"`, `"origine":"192.0.2.12"`, `"quand":1796227200`)
+	if rf != f {
+		t.Fatalf("relu %+v", rf)
+	}
+
+	o := Operation{ID: 42, Titre: "Mise à jour de sw-accueil", Script: ScriptPublie{Slug: "mise-a-jour-ios", Version: "1.0.0", Public: "client"},
+		Params: map[string]string{"image": "c2960x-universalk9-mz.152-7.E9.bin", "liberer_flash": "true"}, Connexion: "console:console1",
+		Fichiers: []FichierPreparer{{ID: 7, Nom: "c2960x-universalk9-mz.152-7.E9.bin", Taille: 26476544, MD5: "cd34", Jusqua: 1796832000}},
+		Jusqua:   1796832000, Etapes: []string{"Équipement détecté", "Image compatible"}}
+	var ro Operation
+	brut := allerRetour(t, TOperation, o, &ro)
+	contient(t, brut, `"id":42`, `"titre":"Mise à jour de sw-accueil"`, `"script":{"slug":"mise-a-jour-ios"`, `"connexion":"console:console1"`,
+		`"fichiers":[{"id":7`, `"jusqua":1796832000`, `"etapes":["Équipement détecté","Image compatible"]`)
+	if strings.Contains(brut, "secret") {
+		t.Fatalf("operation porte un champ secret : %s", brut)
+	}
+	if !reflect.DeepEqual(ro, o) {
+		t.Fatalf("relu %+v", ro)
+	}
+	var ra OperationAnnuler
+	contient(t, allerRetour(t, TOperationAnnuler, OperationAnnuler{ID: 42}, &ra), `"id":42`)
+	var rdem OperationDemarrer
+	contient(t, allerRetour(t, TOperationDemarrer, OperationDemarrer{ID: 42}, &rdem), `"id":42`)
+
+	if OrigineClient != "client" || ParamOrigineDepot != "origine" || OrigineDepotTFTP != "tftp" || EnteteTypeDepot != "X-Relais-Type" {
+		t.Fatal("constantes des dépôts du jalon 6")
+	}
+	for _, ty := range []string{TypeDepotRunning, TypeDepotStartup, TypeDepotAutre} {
+		if !TypeDepotValide(ty) {
+			t.Errorf("type de dépôt %q refusé", ty)
+		}
+	}
+	if TypeDepotValide("") || TypeDepotValide("RUNNING") {
+		t.Error("type de dépôt invalide accepté")
 	}
 }

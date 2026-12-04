@@ -138,6 +138,9 @@ Côté boîtier (champ `raison` de `flux.ferme`) :
 | `liste` | `Liste` | valeurs d'un champ `source: script` |
 | `confiance.etat` | `ConfianceEtat` | clés de confiance, clé refusée (§ 15) |
 | `maj.etat` | `MajEtat` | avancement d'une mise à jour de l'agent (§ 16) |
+| `execution.donnees` | `ExecutionDonnees` | lignes structurées d'une exécution (§ 17) |
+| `fichier.depose` | `FichierDepose` | fichier déposé en TFTP par un équipement (§ 17) |
+| `operation.demarrer` | `OperationDemarrer` | le client lance une opération préparée (§ 17) |
 | `erreur` | `Erreur` | erreur côté boîtier |
 
 ### Hub → boîtier
@@ -165,6 +168,8 @@ Côté boîtier (champ `raison` de `flux.ferme`) :
 | `lister` | `Lister` | valeurs d'un champ `source: script` |
 | `cle_publication` | `ClePublication` | clé de publication du hub, à chaque connexion (§ 15) |
 | `maj.agent` | `MajAgent` | mettre à jour l'agent (§ 16) |
+| `operation` | `Operation` | opération préparée, sans secret (§ 17) |
+| `operation.annuler` | `OperationAnnuler` | retirer une opération préparée (§ 17) |
 
 ### Données
 
@@ -517,7 +522,7 @@ Le boîtier télécharge chaque archive absente (`GET /agent/v1/scripts/{slug}/{
 - `params` : valeurs des paramètres sans secret, clés = `id` du manifeste. `secrets` : valeurs sensibles, clés = noms de variables d'environnement (`RELAIS_PARAM_<ID>` pour un `mot_de_passe`, `RELAIS_<ID>_USER|PASS|ENABLE|CLE_SSH|SNMP` pour un `identifiant`) ; gardées en mémoire seulement, jamais écrites ni journalisées, effacées à la fin.
 - `connexion` : `console:<port>`, `ssh:<adresse>`, `telnet:<adresse>` ou vide.
 - `destination` : où ranger les fichiers déposés par `relais_deposer` (ci-dessous).
-- `origine` : `hub`, `web` (page locale) ou `ssh` (menu).
+- `origine` : `hub`, `web` (page locale), `ssh` (menu), ou `client` (opération préparée lancée par le client, § 17).
 
 `ExecutionAnnuler` (hub → boîtier) : `{ "id": "x-7f3a" }` ; SIGTERM au groupe du script, SIGKILL 10 s après. Un identifiant inconnu est ignoré.
 
@@ -594,3 +599,58 @@ Le boîtier télécharge le paquet (`GET /agent/v1/updates/{id}`, jeton d'agent 
 ```
 
 `etat` : `telecharge`, `applique`, `ok`, `retour` (revenu à la version précédente) ou `erreur` ; `version` est celle qui tourne après l'étape. Le hub publie `maj_agent.echec` sur `retour` et `erreur`.
+
+## 17. Équipements et opérations préparées
+
+### Lignes structurées
+
+`ExecutionDonnees` (boîtier → hub) porte les lignes structurées d'une exécution (`@equipement`, `@interface`, `@vlan`, `@voisin`, `@stockage`, `@fichier`, `@alerte` ; grammaire dans [`scripts.md`](scripts.md)), retirées de sa sortie lisible et masquées comme elle :
+
+```json
+{ "id": "h-0a1b", "partie": 1, "derniere": true, "ignorees": 1,
+  "lignes": [ { "type": "equipement", "champs": { "serie": "FOC1234X567", "modele": "WS-C2960X-24PS-L" } },
+              { "type": "vlan", "champs": { "id": "10", "nom": "Voix" } } ] }
+```
+
+- Envoyé à la fin de l'exécution, par la file du boîtier (donc aussi après une période hors ligne), **avant** `execution.fin` (exécution du hub) ou `execution.locale` (exécution locale) : le hub a les données quand il apprend la fin.
+- En parties numérotées à partir de 1, chacune de 192 Kio de JSON de lignes au plus (`agentproto.DonneesOctetsMax`) ; `derniere` marque la dernière, qui porte `ignorees` (lignes mal formées, ou au-delà de 10 000). Une exécution sans ligne structurée n'envoie rien.
+- Les valeurs viennent du script, donc de l'équipement : le hub les revalide et les échappe.
+
+### Dépôts TFTP remontés
+
+Un fichier écrit par un équipement dans les dépôts TFTP du boîtier (§ 8) est annoncé par `FichierDepose` (boîtier → hub) :
+
+```json
+{ "nom": "sw-etage2-confg", "taille": 4321, "sha256": "…", "origine": "192.0.2.12", "quand": 1796227200 }
+```
+
+puis téléversé comme un dépôt de script, sans exécution :
+
+```
+POST <base de url_agent>/depots?origine=tftp
+Authorization: Bearer <jeton_agent>
+X-Relais-Nom: <nom du fichier, UTF-8 encodé par url.PathEscape>
+X-Relais-SHA256: <empreinte SHA-256 du corps>
+```
+
+Le hub en fait une configuration, rattachée à l'équipement dont le nom d'hôte figure dans le fichier, sinon « à classer ». Après un 201, le boîtier renomme le fichier en `.envoye`.
+
+Un dépôt de script typé (`relais_deposer --type`) porte en plus `X-Relais-Type: running|startup|autre` : le hub en garde une version de configuration de l'équipement de l'exécution.
+
+### Opérations préparées
+
+`Operation` (hub → boîtier) : une opération préparée par un technicien, gardée par le boîtier jusqu'à `jusqua`, **sans aucun secret** :
+
+```json
+{ "id": 42, "titre": "Mise à jour de sw-accueil",
+  "script": { "slug": "mise-a-jour-ios", "version": "1.0.0", "sha256": "…", "signature": "…", "cle_id": "…", "public": "client", "taille": 8192 },
+  "params": { "image": "c2960x-universalk9-mz.152-7.E9.bin", "liberer_flash": "true" }, "connexion": "console:console1",
+  "fichiers": [ { "id": 7, "nom": "c2960x-universalk9-mz.152-7.E9.bin", "taille": 26476544, "sha512": "…", "md5": "…", "jusqua": 1796832000 } ],
+  "jusqua": 1796832000, "etapes": ["Équipement détecté", "Image compatible", "…"] }
+```
+
+`fichiers` sont préparés et servis comme par `fichier.preparer`, jusqu'à `jusqua`. `OperationAnnuler` (hub → boîtier) : `{ "id": 42 }` retire l'opération.
+
+`OperationDemarrer` (boîtier → hub) : `{ "id": 42 }`, quand le client appuie sur « Démarrer ». Le hub vérifie l'opération (pour ce boîtier, ni expirée ni annulée) et répond par `execution.lancer` d'origine `client`, identifiants compris : ils ne partent qu'à ce moment, et le boîtier ne les garde jamais. Sans hub joignable, l'opération ne démarre pas (« hub injoignable »).
+
+Le hub publie `operation.terminee` ou `operation.echec` à la fin de l'exécution liée, et `equipement.non_revenu` sur une ligne `@alerte` d'un équipement qui n'est pas revenu dans le délai.

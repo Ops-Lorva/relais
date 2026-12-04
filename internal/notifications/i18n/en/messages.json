@@ -58,5 +58,17 @@
   "notifications.event.cle.non_reconnue.text": "{0} does not recognise the hub signing key. A technician must accept it on the box (web page or menu) after comparing its fingerprint.",
   "notifications.events.scripts.isolement_reseau": "Script network isolation not guaranteed",
   "notifications.event.scripts.isolement_reseau.subject": "{0}: script network isolation not guaranteed",
-  "notifications.event.scripts.isolement_reseau.text": "The kernel of {0} does not close the tunnel to scripts. Scripts run there without this confinement."
+  "notifications.event.scripts.isolement_reseau.text": "The kernel of {0} does not close the tunnel to scripts. Scripts run there without this confinement.",
+  "notifications.events.operation.terminee": "Prepared operation finished",
+  "notifications.event.operation.terminee.subject": "Operation finished on {0}",
+  "notifications.event.operation.terminee.text": "The prepared operation started by the customer finished on {0}.",
+  "notifications.events.operation.echec": "Prepared operation failed",
+  "notifications.event.operation.echec.subject": "Operation failed on {0}",
+  "notifications.event.operation.echec.text": "The prepared operation started by the customer failed on {0}.",
+  "notifications.events.equipement.non_revenu": "Equipment did not come back",
+  "notifications.event.equipement.non_revenu.subject": "Equipment did not come back on {0}",
+  "notifications.event.equipement.non_revenu.text": "A piece of equipment connected to {0} did not come back in time after its reload.",
+  "notifications.events.equipement.nouveau": "New equipment",
+  "notifications.event.equipement.nouveau.subject": "New equipment on {0}",
+  "notifications.event.equipement.nouveau.text": "Equipment never seen before was read from {0}."
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/agent/maj"
 	"github.com/Ops-Lorva/relais/internal/agent/nm"
+	"github.com/Ops-Lorva/relais/internal/agent/operations"
 	"github.com/Ops-Lorva/relais/internal/agent/outils"
 	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agent/systeme"
@@ -63,6 +64,7 @@ type boitier struct {
 	techniciens      *agent.Techniciens
 	outils           outils.Outils
 	scripts          scripts.Moteur
+	operations       *operations.Service
 	changements      chan struct{}
 	reglages         *appliqueur // réglages du hub, un à la fois
 	application      sync.Mutex  // une application des réglages à la fois
@@ -102,6 +104,7 @@ func servir(ctx context.Context, dossier string) error {
 	b.profils = agent.NouveauxProfils(dossier, reseau, b.envoyerOuGarder)
 	b.wifi = agent.NouveauWifi(dossier, reseau)
 	b.outils = outils.Nouveau(dossier, executeur)
+	b.operations = operations.Nouveau(dossier)
 	b.scripts = scripts.Nouveau(ctx, scripts.Composants{Dossier: dossier, Socket: cheminSocketScripts,
 		Executions: dossierExecutions, Envoyer: b.envoyerOuGarder, Console: b.consoleScript})
 	b.fournisseur = b.nouveauFournisseur(&agentclient.EtatLocal{}, "", nil, nil)
@@ -263,6 +266,8 @@ func (b *boitier) connecter(ctx context.Context, e agentclient.EtatLocal) error 
 	// jour de l'agent (maj.agent).
 	scripts.Brancher(c, b.scripts, urlHub)
 	maj.Brancher(c, b.dossier, urlHub)
+	// Opérations préparées par le hub (operation, operation.annuler).
+	operations.Brancher(c, b.operations)
 
 	// Un dépôt refusé à un boîtier révoqué le déprovisionne, comme le
 	// WebSocket.
