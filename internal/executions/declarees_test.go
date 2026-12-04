@@ -11,13 +11,13 @@ import (
 
 // TestDeclareeParConnexion (décision du 04/12) : l'adresse de gestion
 // d'un équipement ne déclare plus rien par elle-même ; seule une connexion
-// marquée declaree (lue en console, ajoutée par un humain) ou un candidat
+// marquée declaree (ajoutée par un humain) ou un candidat
 // ajouté à la main sur le site le fait, pour le formulaire comme pour
 // LancerSysteme. Le reste est proposé, sans coffre.
 func TestDeclareeParConnexion(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
-	g := b.identifiant("admin-global", "global", nil, nil, nil, "admin-global", "MotDePasseDuCoffre")
+	g := b.identifiant("admin-nord", "site", 1, nil, nil, "admin-nord", "MotDePasseDuCoffre")
 	for _, q := range []string{
 		// Adresse de gestion seule (écrite par la passerelle ou une découverte).
 		`INSERT INTO equipements (serie, nom, adresse_gestion, boitier_id, site_id) VALUES ('FOC3', 'sw-etage', '192.0.2.3', 1, 1)`,

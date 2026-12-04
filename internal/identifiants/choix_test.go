@@ -98,3 +98,21 @@ func TestCoffrePermis(t *testing.T) {
 		}
 	}
 }
+
+// TestChoixGlobalSansDefaut (red team J6) : le global reste proposé mais
+// n'est jamais l'identifiant par défaut (SansDefaut) : un humain le
+// choisit explicitement.
+func TestChoixGlobalSansDefaut(t *testing.T) {
+	d := preparer(t)
+	ctx := apptestFr()
+	g := ajouter(t, d, Identifiant{Nom: "Global", Portee: PorteeGlobal}, complet())
+	opts, defaut := Choisir(ctx, d, admin, 4, "console1")
+	if len(opts) != 1 || opts[0].Valeur != strconv.FormatInt(g, 10) || !opts[0].SansDefaut || defaut != 0 {
+		t.Fatalf("global seul : %+v, défaut %d", opts, defaut)
+	}
+	s1 := ajouter(t, d, Identifiant{Nom: "Nord", Portee: PorteeSite, SiteID: 1}, complet())
+	opts, defaut = Choisir(ctx, d, admin, 4, "console1")
+	if defaut != s1 || opts[0].SansDefaut || !opts[1].SansDefaut {
+		t.Fatalf("site et global : %+v, défaut %d", opts, defaut)
+	}
+}

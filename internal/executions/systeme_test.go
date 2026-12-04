@@ -35,7 +35,7 @@ func (b *banc) publierTous(scripts ...int64) {
 func TestLancerSysteme(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard, scriptDiag)
-	g := b.identifiant("admin-global", "global", nil, nil, nil, "admin-global", "MotDePasseDuCoffre")
+	g := b.identifiant("admin-nord", "site", 1, nil, nil, "admin-nord", "MotDePasseDuCoffre")
 	ctx := context.Background()
 
 	id, err := LancerSysteme(ctx, b.d, 1, scriptSauvegard, nil, g, "console:console1", DeclencheurSysteme)
@@ -48,7 +48,7 @@ func TestLancerSysteme(t *testing.T) {
 	}
 	x := l[0]
 	if x.ID != id || x.Script.Slug != "sauvegarde" || x.Origine != agentproto.OrigineHub || x.UtilisateurID != 0 || x.Connexion != "console:console1" ||
-		x.Secrets["RELAIS_ACCES_PASS"] != "MotDePasseDuCoffre" || x.Secrets["RELAIS_ACCES_USER"] != "admin-global" {
+		x.Secrets["RELAIS_ACCES_PASS"] != "MotDePasseDuCoffre" || x.Secrets["RELAIS_ACCES_USER"] != "admin-nord" {
 		t.Fatalf("lancement %+v", x)
 	}
 	var origine, declencheur, params string
@@ -142,7 +142,7 @@ func TestLancerSystemeRefus(t *testing.T) {
 func TestLancerSystemeCoffre(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
-	g := b.identifiant("admin-global", "global", nil, nil, nil, "admin-global", "MotDePasseDuCoffre")
+	g := b.identifiant("admin-nord", "site", 1, nil, nil, "admin-nord", "MotDePasseDuCoffre")
 	est := b.identifiant("est", "site", 2, nil, nil, "est", "MotDePasseEst")
 	ctx := context.Background()
 	for _, q := range []string{
@@ -150,11 +150,11 @@ func TestLancerSystemeCoffre(t *testing.T) {
 		`INSERT INTO equipements (id, serie, nom, adresse_gestion, boitier_id, site_id, candidat) VALUES (20, 'CAND-1', 'inconnu', '203.0.113.9', 1, 1, 1)`,
 		`INSERT INTO candidats (site_id, boitier_id, adresse, source) VALUES (1, 1, '203.0.113.10', 'scan'), (1, 1, '203.0.113.11', 'cdp')`,
 		// Connexions de l'équipement lu FOC1 : l'une découverte, l'autre
-		// rattachée par sa série lue en console.
+		// ajoutée à la main (déclarée).
 		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
 			SELECT id, 'ssh', 1, '203.0.113.20', 'scan', 0 FROM equipements WHERE serie = 'FOC1'`,
 		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
-			SELECT id, 'telnet', 1, '203.0.113.21', 'console', 1 FROM equipements WHERE serie = 'FOC1'`,
+			SELECT id, 'telnet', 1, '203.0.113.21', 'manuel', 1 FROM equipements WHERE serie = 'FOC1'`,
 		// Connexion déclarée, mais d'un candidat : refusée.
 		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree) VALUES (20, 'ssh', 1, '203.0.113.22', 'manuel', 1)`,
 	} {
@@ -169,7 +169,7 @@ func TestLancerSystemeCoffre(t *testing.T) {
 	}{
 		{"console:console1", g, nil},
 		{"console:console2", g, nil},
-		{"ssh:192.0.2.2", g, nil},       // adresse lue en console
+		{"ssh:192.0.2.2", g, nil},       // connexion déclarée (banc)
 		{"telnet:203.0.113.21", g, nil}, // connexion déclarée
 		{"console:console9", g, ErrNonDeclaree},
 		{"ssh:198.51.100.2", g, ErrNonDeclaree}, // équipement d'un autre site

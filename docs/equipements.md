@@ -41,7 +41,7 @@ Le hub relit aussi de lui-même : à la première réponse d'une console sans é
 
 **Connexion déclarée.** Un identifiant du coffre ne part que vers une connexion déclarée : un port console du boîtier, ou une adresse déclarée. Une adresse n'est déclarée que si elle est ajoutée à la main sur la liste du site. Une exécution sur une connexion déclarée ne déclare qu'elle-même : l'adresse de gestion lue en console est gardée sur la fiche, pour information, sans être déclarée (l'équipement écrit lui-même ses lignes `@` ; compromis, il attirerait sinon le coffre vers une adresse de son choix).
 
-La découverte ne déclare rien : scan, CDP, LLDP, adresse lue par un script, même en console, candidat. Vers une telle adresse, le technicien saisit l'identifiant à la main au lancement. L'admin garde le choix du coffre en saisie libre au lancement d'un script, mais pas pour une relecture, automatique ou demandée par un humain (« Relire », « Supprimer » du stockage) : celle-ci emporte l'identifiant de la relecture automatique vers une connexion déclarée, aucun sinon.
+La découverte ne déclare rien : scan, CDP, LLDP, adresse lue par un script, même en console, candidat. Vers une telle adresse, le technicien saisit l'identifiant à la main au lancement. L'admin garde le choix du coffre en saisie libre au lancement d'un script, mais pas pour une relecture, automatique ou demandée par un humain (« Relire », « Supprimer » du stockage) : celle-ci emporte l'identifiant de la relecture automatique vers une connexion déclarée, aucun sinon. Une relecture n'emporte jamais un identifiant `global` (voir [`scripts.md`](scripts.md), « Rôles »).
 
 Dans les formulaires de lancement, la liste « Connexion » propose les ports console du boîtier, puis les équipements du site joignables en SSH ou telnet, puis les candidats « à identifier ».
 
@@ -96,7 +96,7 @@ Une opération préparée laisse le client lancer d'un bouton, sur la page web l
 2. la connexion, parmi les connexions déclarées du boîtier ; l'équipement lu sur cette connexion s'affiche ;
 3. le script, parmi les scripts `public: client` publiés vers ce boîtier ;
 4. le fichier, de la bibliothèque ou du dossier du site du boîtier. Une image système (type « Image système », ou fichier qui porte une liste de compatibilité) n'est proposée que si elle est compatible avec l'équipement lu ;
-5. l'identifiant, parmi ceux du coffre de la portée du boîtier (port, boîtier, site, global) ;
+5. l'identifiant, parmi ceux du coffre de la portée du boîtier (port, boîtier, site, global), aucun par défaut ;
 6. la validité : 1, 3 ou 7 jours ;
 7. le titre montré au client (par défaut : nom du script et de l'équipement) ;
 8. « Libérer la flash si besoin (fichiers inactifs seulement) ».

@@ -73,8 +73,8 @@ func champDe(p manifeste.Parametre, c Contexte) Champ {
 		}
 	case p.Type == "identifiant":
 		ch.Options = c.Identifiants
-		if ch.Defaut == nil && len(ch.Options) > 0 {
-			ch.Defaut = ch.Options[0].Valeur
+		if i := slices.IndexFunc(ch.Options, func(o Option) bool { return !o.SansDefaut }); ch.Defaut == nil && i >= 0 {
+			ch.Defaut = ch.Options[i].Valeur
 		}
 	case p.Type == "fichier":
 		ch.Options = c.Fichiers

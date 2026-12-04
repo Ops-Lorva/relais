@@ -224,6 +224,16 @@ func lancerHub(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, 
 		if !declaree {
 			return "", ErrNonDeclaree
 		}
+		if origine == DeclencheurSysteme {
+			// Relecture automatique : jamais le global (IdentifiantPour).
+			var portee string
+			if err := d.DB.QueryRowContext(ctx, `SELECT portee FROM identifiants WHERE id = ?`, identifiantID).Scan(&portee); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return "", err
+			}
+			if portee == identifiants.PorteeGlobal {
+				return "", ErrIdentifiant
+			}
+		}
 		port, _ := strings.CutPrefix(connexion, "console:")
 		if port == connexion {
 			port = ""
@@ -268,7 +278,9 @@ func lancerHub(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, 
 // n'est pas déclarée sur le boîtier (décision du 04/12 : la découverte ne
 // déclare rien) ; sinon le dernier utilisé sur cette connexion du boîtier
 // s'il est encore de sa portée, ou le plus proche du boîtier (port,
-// boîtier, site, global). 0 : aucun.
+// boîtier, site). Jamais un global, même dernier utilisé : il ne part que
+// choisi par un humain au lancement (red team J6 : un appareil branché
+// sur une console le récolterait). 0 : aucun.
 func IdentifiantPour(ctx context.Context, d *app.Deps, boitierID, scriptID int64, connexion string) (int64, error) {
 	var brut string
 	if err := d.DB.QueryRowContext(ctx, `SELECT IFNULL(manifeste, '') FROM scripts WHERE id = ?`, scriptID).Scan(&brut); err != nil {
@@ -293,13 +305,13 @@ func IdentifiantPour(ctx context.Context, d *app.Deps, boitierID, scriptID int64
 		port = ""
 	}
 	const portee = `SELECT i.id FROM identifiants i, boitiers b WHERE b.id = ? AND i.retire_le IS NULL AND (
-		i.portee = 'global' OR (i.portee = 'site' AND i.site_id = b.site_id) OR (i.portee = 'boitier' AND i.boitier_id = b.id)
+		(i.portee = 'site' AND i.site_id = b.site_id) OR (i.portee = 'boitier' AND i.boitier_id = b.id)
 		OR (i.portee = 'port' AND i.boitier_id = b.id AND ? != '' AND i.port_id = ?))`
 	var id int64
 	err = d.DB.QueryRowContext(ctx, portee+` AND i.id = (SELECT identifiant_id FROM executions WHERE boitier_id = ? AND connexion = ?
 		AND identifiant_id IS NOT NULL ORDER BY debut DESC, rowid DESC LIMIT 1)`, boitierID, port, port, boitierID, connexion).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
-		err = d.DB.QueryRowContext(ctx, portee+` ORDER BY CASE i.portee WHEN 'port' THEN 0 WHEN 'boitier' THEN 1 WHEN 'site' THEN 2 ELSE 3 END, i.id LIMIT 1`,
+		err = d.DB.QueryRowContext(ctx, portee+` ORDER BY CASE i.portee WHEN 'port' THEN 0 WHEN 'boitier' THEN 1 ELSE 2 END, i.id LIMIT 1`,
 			boitierID, port, port).Scan(&id)
 	}
 	if errors.Is(err, sql.ErrNoRows) {

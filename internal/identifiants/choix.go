@@ -14,7 +14,9 @@ import (
 
 // Choisir rend les identifiants utilisables par u pour le boîtier et le
 // port donnés (port "" : aucun), le plus précis d'abord (port, boîtier,
-// site, global), et l'id proposé par défaut : le premier (0 : aucun).
+// site, global), et l'id proposé par défaut : le premier qui n'est pas
+// global (0 : aucun). Le global reste proposé, marqué SansDefaut : un
+// humain le choisit explicitement (red team J6).
 // Option.Valeur est l'id décimal, Option.Groupe la portée. Un boîtier
 // inconnu ou d'un site que u ne voit pas : aucun.
 func Choisir(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, port string) ([]formulaire.Option, int64) {
@@ -55,11 +57,12 @@ func Choisir(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int
 			log.Printf("identifiants: choix : %v", err)
 			return nil, 0
 		}
-		if defaut == 0 {
+		global := portee == PorteeGlobal
+		if defaut == 0 && !global {
 			defaut = id
 		}
 		opts = append(opts, formulaire.Option{Valeur: strconv.FormatInt(id, 10), Libelle: nom,
-			Groupe: i18n.TC(ctx, "credentials.scope."+portee)})
+			Groupe: i18n.TC(ctx, "credentials.scope."+portee), SansDefaut: global})
 	}
 	if err := rows.Err(); err != nil {
 		log.Printf("identifiants: choix : %v", err)

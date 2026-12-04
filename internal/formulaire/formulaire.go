@@ -51,9 +51,11 @@ type Champ struct {
 }
 
 // Option est un choix d'une liste ; Groupe regroupe à l'affichage
-// (« Ports », « Hôtes du dernier scan »…).
+// (« Ports », « Hôtes du dernier scan »…). SansDefaut : jamais proposée
+// par défaut, elle se choisit (identifiant global, red team J6).
 type Option struct {
 	Valeur, Libelle, Groupe string
+	SansDefaut              bool
 }
 
 // Condition est un visible_si : Champ Operateur Valeur, Operateur "==" ou
@@ -66,7 +68,8 @@ type Condition struct {
 // du port (console1) ; Connexions : équipements joignables par le réseau,
 // valeur "ssh:<adresse>" ou "telnet:<adresse>" (les ports y sont ajoutés
 // par Construire, valeur "console:<port>") ; Identifiants : le plus précis
-// d'abord (identifiants.Choisir), le premier est proposé. Destinations : choix
+// d'abord (identifiants.Choisir), le premier qui n'est pas SansDefaut est
+// proposé. Destinations : choix
 // de « Ranger le résultat dans » (valeurs agentproto.LireDestination),
 // DestinationDefaut la valeur cochée ; aucune destination : pas de champ.
 type Contexte struct {

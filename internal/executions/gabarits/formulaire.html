@@ -3,7 +3,7 @@
 {{- if eq .Type "case"}}
 <label class="case"><input type="checkbox" name="{{.ID}}" value="true"{{if .Coche}} checked{{end}}>{{.Libelle}}</label>
 {{- else if .EstListe}}
-<label>{{.Libelle}}{{if .Requis}} *{{end}}<select name="{{.ID}}"{{if .Multiple}} multiple size="6"{{end}}>{{if and (not .Requis) (not .Multiple)}}<option value="">—</option>{{end}}{{template "options" .}}</select></label>
+<label>{{.Libelle}}{{if .Requis}} *{{end}}<select name="{{.ID}}"{{if .Multiple}} multiple size="6"{{end}}>{{if or (and (not .Requis) (not .Multiple)) (and (eq .Type "identifiant") (not .Valeurs))}}<option value="">—</option>{{end}}{{template "options" .}}</select></label>
 {{- if .Libre}}<label>{{t "executions.field.typed"}}<input type="text" name="{{.ID}}__libre" value="{{.Saisie}}" autocomplete="off" spellcheck="false"{{if eq .Type "connexion"}} placeholder="ssh:192.0.2.1"{{end}}></label>{{end}}
 {{- if .Manuel}}<label>{{t "executions.credential.user"}}<input type="text" name="{{.ID}}__user" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
 <label>{{t "executions.credential.password"}}<input type="password" name="{{.ID}}__pass" autocomplete="new-password"></label>

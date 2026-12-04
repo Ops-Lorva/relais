@@ -79,7 +79,7 @@ func TestLancerPour(t *testing.T) {
 func TestLancerPourCoffre(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
-	g := b.identifiant("admin-global", "global", nil, nil, nil, "admin-global", "MotDePasseDuCoffre")
+	g := b.identifiant("admin-nord", "site", 1, nil, nil, "admin-nord", "MotDePasseDuCoffre")
 	ctx := context.Background()
 	if _, err := b.d.DB.Exec(`INSERT INTO candidats (site_id, boitier_id, adresse, source) VALUES (1, 1, '203.0.113.10', 'scan')`); err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestLancerPourCoffre(t *testing.T) {
 	}
 	l := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)
 	if len(l) != 1 || l[0].ID != id || l[0].UtilisateurID != lea.ID ||
-		l[0].Secrets["RELAIS_ACCES_USER"] != "admin-global" || l[0].Secrets["RELAIS_ACCES_PASS"] != "MotDePasseDuCoffre" {
+		l[0].Secrets["RELAIS_ACCES_USER"] != "admin-nord" || l[0].Secrets["RELAIS_ACCES_PASS"] != "MotDePasseDuCoffre" {
 		t.Fatalf("lancement %+v", l)
 	}
 	var identifiant sql.NullInt64
@@ -148,7 +148,7 @@ func TestLancerPourCoffre(t *testing.T) {
 		}
 		rows.Close()
 	}
-	if corps := obtenir(b.hub(lea), "/executions/"+id).Body.String(); strings.Contains(corps, "MotDePasseDuCoffre") || !strings.Contains(corps, "admin-global") {
+	if corps := obtenir(b.hub(lea), "/executions/"+id).Body.String(); strings.Contains(corps, "MotDePasseDuCoffre") || !strings.Contains(corps, "admin-nord") {
 		t.Errorf("page de l'exécution : secret affiché ou identifiant absent")
 	}
 }

@@ -89,3 +89,22 @@ func TestCoffreSansConnexion(t *testing.T) {
 		}
 	}
 }
+
+// TestIdentifiantGlobalSansDefaut (red team J6) : une option SansDefaut
+// (identifiant global) n'est jamais le défaut du champ ; un champ envoyé
+// vide ne la prend donc pas. La suivante qui ne l'est pas, si.
+func TestIdentifiantGlobalSansDefaut(t *testing.T) {
+	m := manifesteEquipement(t)
+	c := Contexte{Identifiants: []Option{{Valeur: "7", Libelle: "admin global", SansDefaut: true}}, Ports: []Option{{Valeur: "console1"}}}
+	ch := Construire(m, c)
+	if ch[0].ID != "acces" || ch[0].Defaut != nil {
+		t.Fatalf("global seul : défaut %v", ch[0].Defaut)
+	}
+	if ok, errs := Valider(ch, map[string][]string{ChampConnexion: {"console:console1"}}); ok != nil || errs["acces"] == "" {
+		t.Errorf("envoyé sans choix : %v %v", ok, errs)
+	}
+	c.Identifiants = []Option{{Valeur: "7", SansDefaut: true}, {Valeur: "8"}}
+	if ch := Construire(m, c); ch[0].Defaut != "8" {
+		t.Errorf("défaut %v, 8 attendu", ch[0].Defaut)
+	}
+}

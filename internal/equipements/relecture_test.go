@@ -208,8 +208,9 @@ func TestRelectureConsoleLibre(t *testing.T) {
 }
 
 // TestRelireIdentifiant : une relecture vers une connexion déclarée emporte
-// l'identifiant du coffre le plus proche du boîtier (port, boîtier, site,
-// global) si le script en prend un ; vers une adresse non déclarée, aucun.
+// l'identifiant du coffre le plus proche du boîtier (port, boîtier, site ;
+// jamais le global, red team J6) si le script en prend un ; vers une
+// adresse non déclarée, aucun.
 func TestRelireIdentifiant(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierInventaire()
@@ -273,6 +274,28 @@ func TestRelireIdentifiant(t *testing.T) {
 	l = b.lancements()
 	if x := l[len(l)-1]; x.UtilisateurID != lea.ID || x.Connexion != "ssh:203.0.113.7" || len(x.Secrets) != 0 {
 		t.Fatalf("relecture de Léa, connexion non déclarée : %+v", x)
+	}
+	b.finir(1, l[len(l)-1].ID)
+
+	// Plus d'identifiant du site : le global ne le remplace pas, ni pour la
+	// relecture automatique ni pour celle de Léa.
+	if _, err := b.d.DB.Exec(`UPDATE identifiants SET retire_le = 1 WHERE nom = 'site-1'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Relire(ctx, b.d, b.id("FOC1"), manifeste.RoleInventaire, nil); err != nil {
+		t.Fatal(err)
+	}
+	l = b.lancements()
+	if x := l[len(l)-1]; x.Connexion != "console:console1" || len(x.Secrets) != 0 {
+		t.Fatalf("relecture automatique, global seul : %+v", x)
+	}
+	b.finir(1, l[len(l)-1].ID)
+	if _, err := RelirePour(ctx, b.d, lea, b.id("FOC1"), manifeste.RoleInventaire); err != nil {
+		t.Fatal(err)
+	}
+	l = b.lancements()
+	if x := l[len(l)-1]; x.UtilisateurID != lea.ID || len(x.Secrets) != 0 {
+		t.Fatalf("relecture de Léa, global seul : %+v", x)
 	}
 }
 

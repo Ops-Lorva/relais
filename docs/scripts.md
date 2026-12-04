@@ -74,6 +74,8 @@ Les valeurs d'un `mot_de_passe` et d'un `identifiant` passent du hub au boîtier
 
 La découverte ne déclare rien : un hôte du scan, un voisin CDP/LLDP, une adresse lue par une exécution, même en console, un candidat « à identifier », l'adresse de gestion seule. Vers une telle adresse, ou une adresse saisie librement, le technicien saisit l'identifiant **à la main** (utilisateur, mot de passe, enable) ; un choix du coffre y est refusé, par le formulaire puis par le hub au lancement. De même pour un script qui prend un identifiant sans champ « Connexion » (besoin `aucun` ou `reseau`) : il choisit seul où l'envoyer, l'identifiant se saisit donc à la main. L'admin garde la saisie libre avec le coffre. Sans cette règle, un technicien pointerait un script vers un hôte à lui, qui présente `Username:` / `Password:`, et repartirait avec un identifiant qu'il n'a pas le droit de lire.
 
+**Identifiant `global`.** Il reste proposé dans le formulaire de lancement, mais n'est jamais présélectionné : la liste commence par « — », ou par l'identifiant le plus proche de portée port, boîtier ou site. Un global ne part donc que choisi par un humain, au lancement (sous revalidation, comme tout script qui prend un identifiant) ou à la préparation d'une opération ; jamais pour une relecture.
+
 Un script `besoin: [reseau]` ou `[aucun]` tourne sur le boîtier lui-même et peut aussi être lancé à la main avec des options ; il doit fonctionner sans `RELAIS_AIDE`.
 
 ## Ce que le script rend
@@ -179,7 +181,7 @@ parametres:
 
 Une à la fois par boîtier, jamais pendant une exécution ou une session ouverte au clavier sur ce port, ni pendant une opération préparée lancée sur le boîtier (une opération seulement préparée, qui attend l'appui du client, ne les bloque pas).
 
-Une relecture automatique emporte un identifiant du coffre aux mêmes conditions qu'un technicien, sans exception d'administrateur : vers une connexion déclarée seulement (voir « Où part un identifiant du coffre »), le dernier utilisé sur cette connexion du boîtier, à défaut le plus proche (port, boîtier, site, global). Vers une connexion non déclarée, elle part sans identifiant. Une relecture ou une suppression demandée par un humain (« Relire » de la fiche, « Relire » et « Supprimer » de la page Stockage) suit la même règle et emporte le même identifiant ; elle reste attribuée à son demandeur, et le journal note l'identifiant utilisé à son nom, jamais sa valeur.
+Une relecture automatique emporte un identifiant du coffre aux mêmes conditions qu'un technicien, sans exception d'administrateur : vers une connexion déclarée seulement (voir « Où part un identifiant du coffre »), le dernier utilisé sur cette connexion du boîtier, à défaut le plus proche (port, boîtier, site). **Jamais un identifiant `global`**, même s'il est le dernier utilisé sur la connexion : un appareil branché sur un port console le récolterait à chaque relecture. Sans identifiant de portée port, boîtier ou site, ou vers une connexion non déclarée, elle part sans identifiant. Pour que les relectures se connectent, créez donc un identifiant de portée site (ou boîtier, ou port). Une relecture ou une suppression demandée par un humain (« Relire » de la fiche, « Relire » et « Supprimer » de la page Stockage) suit la même règle et emporte le même identifiant ; elle reste attribuée à son demandeur, et le journal note l'identifiant utilisé à son nom, jamais sa valeur.
 
 ## `--lister` (source: script)
 
