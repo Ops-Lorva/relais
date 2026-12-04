@@ -35,5 +35,6 @@
   "ui.tabs.settings.sources": "Fuentes",
   "ui.tabs.settings.storage": "Almacenamiento",
   "ui.tabs.settings.signing": "Firma",
-  "ui.tabs.settings.credentials": "Credenciales"
+  "ui.tabs.settings.credentials": "Credenciales",
+  "ui.tabs.settings.agent": "Agente"
 }

@@ -1,0 +1,171 @@
+package majagent
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+)
+
+// fauxGitHub sert l'API des Releases du dépôt public et les fichiers
+// joints, en HTTPS local. sommes remplace SHA256SUMS ; jetons note les
+// en-têtes Authorization reçus.
+type fauxGitHub struct {
+	srv    *httptest.Server
+	debs   map[string][]byte // nom → contenu
+	sommes string
+	mu     sync.Mutex
+	jetons []string
+	appels int
+}
+
+func nouveauGitHub(t *testing.T) *fauxGitHub {
+	t.Helper()
+	g := &fauxGitHub{debs: map[string][]byte{}}
+	for _, a := range []string{"amd64", "arm64", "armhf"} {
+		g.debs["relais-agent_0.5.1_"+a+".deb"] = fauxDeb("0.5.1", a)
+	}
+	for nom, b := range g.debs {
+		h := sha256.Sum256(b)
+		g.sommes += hex.EncodeToString(h[:]) + "  " + nom + "\n"
+	}
+	g.sommes += "0000000000000000000000000000000000000000000000000000000000000000  relais-sign-linux-amd64\n"
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /repos/Ops-Lorva/relais/releases", func(w http.ResponseWriter, r *http.Request) {
+		g.noter(r)
+		base := "https://" + r.Host + "/dl/"
+		var assets []map[string]any
+		for nom := range g.debs {
+			assets = append(assets, map[string]any{"name": nom, "browser_download_url": base + nom})
+		}
+		assets = append(assets, map[string]any{"name": "SHA256SUMS", "browser_download_url": base + "SHA256SUMS"})
+		json.NewEncoder(w).Encode([]map[string]any{
+			{"tag_name": "hub-0.5.1", "published_at": "2026-12-03T10:00:00Z", "assets": []any{}},
+			{"tag_name": "agent-0.6.0-rc.1", "prerelease": true, "published_at": "2026-12-04T09:00:00Z", "assets": []any{}},
+			{"tag_name": "agent-0.7.0", "draft": true, "published_at": "2026-12-04T09:30:00Z", "assets": []any{}},
+			{"tag_name": "agent-0.5.1", "published_at": "2026-12-02T10:00:00Z", "assets": assets},
+			{"tag_name": "agent-0.5.0", "published_at": "2026-11-20T10:00:00Z", "assets": []any{}},
+		})
+	})
+	mux.HandleFunc("GET /dl/{nom}", func(w http.ResponseWriter, r *http.Request) {
+		g.noter(r)
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		if r.PathValue("nom") == "SHA256SUMS" {
+			w.Write([]byte(g.sommes))
+			return
+		}
+		b, ok := g.debs[r.PathValue("nom")]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write(b)
+	})
+	g.srv = httptest.NewTLSServer(mux)
+	t.Cleanup(g.srv.Close)
+	ancienneAPI, ancienClient := apiGitHub, clientGitHub
+	apiGitHub, clientGitHub = g.srv.URL, g.srv.Client()
+	t.Cleanup(func() { apiGitHub, clientGitHub = ancienneAPI, ancienClient })
+	return g
+}
+
+func (g *fauxGitHub) noter(r *http.Request) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.appels++
+	if a := r.Header.Get("Authorization"); a != "" {
+		g.jetons = append(g.jetons, a)
+	}
+}
+
+// TestVersionsGitHub : seules les Releases agent-* publiées sont
+// proposées, la plus récente d'abord, sans jeton ; une version récupérée
+// est vérifiée par SHA256SUMS et gardée chiffrée, une par architecture.
+func TestVersionsGitHub(t *testing.T) {
+	g := nouveauGitHub(t)
+	b := nouveauBanc(t)
+	ctx := context.Background()
+	l, err := Releases(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var versions []string
+	for _, r := range l {
+		versions = append(versions, r.Version)
+	}
+	if len(versions) != 3 || versions[0] != "0.6.0-rc.1" || versions[1] != "0.5.1" || versions[2] != "0.5.0" {
+		t.Fatalf("versions : %v", versions)
+	}
+	if !l[0].Preversion || l[1].Preversion || len(l[1].Archs()) != 3 {
+		t.Errorf("détail : %+v", l[:2])
+	}
+	ps, err := importerRelease(ctx, b.d, admin, "0.5.1")
+	if err != nil || len(ps) != 3 {
+		t.Fatalf("import : %d paquets, %v", len(ps), err)
+	}
+	for _, p := range ps {
+		deb := g.debs["relais-agent_0.5.1_"+p.Arch+".deb"]
+		h := sha256.Sum256(deb)
+		if p.Version != "0.5.1" || p.SHA256 != hex.EncodeToString(h[:]) || p.Taille != int64(len(deb)) || p.Origine != OrigineGitHub {
+			t.Errorf("paquet : %+v", p)
+		}
+		brut, err := os.ReadFile(filepath.Join(b.d.Cfg.Donnees, p.chemin))
+		if err != nil || len(brut) == 0 || bytes.Contains(brut, deb) {
+			t.Errorf("%s : paquet absent ou en clair sur disque (%v)", p.Arch, err)
+		}
+		clair, err := p.contenu(b.d)
+		if err != nil || string(clair) != string(deb) {
+			t.Errorf("%s : contenu relu faux (%v)", p.Arch, err)
+		}
+	}
+	// Déjà là : rien de doublé.
+	if _, err := importerRelease(ctx, b.d, admin, "0.5.1"); err != nil {
+		t.Errorf("second import : %v", err)
+	}
+	if n := b.compter(`SELECT COUNT(*) FROM majs_agent`); n != 3 {
+		t.Errorf("%d paquets en base", n)
+	}
+	if _, err := importerRelease(ctx, b.d, admin, "9.9.9"); !errors.Is(err, ErrIntrouvable) {
+		t.Errorf("version inconnue : %v", err)
+	}
+	if len(g.jetons) > 0 || g.appels == 0 {
+		t.Errorf("jetons envoyés à GitHub : %v (%d appels)", g.jetons, g.appels)
+	}
+	if b.compter(`SELECT COUNT(*) FROM journal WHERE action = 'majagent.audit.fetched' AND detail = '0.5.1'`) != 1 {
+		t.Error("récupération non journalisée")
+	}
+}
+
+// TestSommesFausses : une empreinte différente de SHA256SUMS, ou absente,
+// ne garde rien de la version.
+func TestSommesFausses(t *testing.T) {
+	g := nouveauGitHub(t)
+	b := nouveauBanc(t)
+	ctx := context.Background()
+	g.debs["relais-agent_0.5.1_armhf.deb"] = append(g.debs["relais-agent_0.5.1_armhf.deb"], 'x')
+	if _, err := importerRelease(ctx, b.d, admin, "0.5.1"); !errors.Is(err, ErrSommes) {
+		t.Fatalf("paquet altéré : %v", err)
+	}
+	if n := b.compter(`SELECT COUNT(*) FROM majs_agent`); n != 0 {
+		t.Errorf("%d paquets gardés", n)
+	}
+	g.debs["relais-agent_0.5.1_armhf.deb"] = fauxDeb("0.5.1", "armhf")
+	g.mu.Lock()
+	g.sommes = "0000  autre-fichier\n"
+	g.mu.Unlock()
+	if _, err := importerRelease(ctx, b.d, admin, "0.5.1"); !errors.Is(err, ErrSommes) {
+		t.Fatalf("sans somme : %v", err)
+	}
+	if n := b.compter(`SELECT COUNT(*) FROM majs_agent`); n != 0 {
+		t.Errorf("%d paquets gardés", n)
+	}
+}

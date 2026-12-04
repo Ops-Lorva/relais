@@ -1,0 +1,81 @@
+{{define "titre"}}{{t "majagent.title"}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}{{$dep := $v.Deploiement}}<h3>{{t "settings.title"}}</h3>
+{{template "onglets-reglages" "agent"}}
+<h4>{{t "majagent.title"}}</h4>
+<p style="color:var(--muted)">{{if eq $v.Politique "manuel"}}{{t "majagent.policy.manual"}}{{else}}{{t "majagent.policy.auto"}}{{end}} · <a href="/settings">{{t "majagent.policy.change"}}</a></p>
+{{with .Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
+{{- with $dep}}
+<div class="card stack"><h4>{{t "majagent.deployment.title" .Version}}</h4>
+  <ul class="list">
+    <li>{{t "majagent.deployment.policy"}}<span class="r">{{if eq .Politique "manuel"}}{{t "majagent.policy.manual_short"}}{{else}}{{t "majagent.policy.auto_short"}}{{end}}</span></li>
+    <li>{{t "majagent.deployment.started"}}<span class="r">{{date .LanceLe}}{{with .LancePar}} · {{.}}{{end}}</span></li>
+    <li>{{t "majagent.deployment.state"}}<span class="r">{{if .FiniLe}}{{t "majagent.deployment.finished"}} · {{date .FiniLe}}{{else if .ArreteLe}}<span class="badge ko">{{t "majagent.deployment.stopped"}}</span> · {{date .ArreteLe}}{{else}}{{t "majagent.deployment.running"}}{{end}}</span></li>
+  </ul>
+  {{- if not .FiniLe}}<div class="row">
+    {{- if .ArreteLe}}<form method="post" action="/settings/agent/deployments/{{.ID}}/resume" data-elevation><button class="btn pri" type="submit">{{t "majagent.deployment.resume"}}</button></form>
+    {{- else if eq .Politique "auto"}}<form method="post" action="/settings/agent/deployments/{{.ID}}/stop" data-elevation><button class="btn" type="submit">{{t "majagent.deployment.stop"}}</button></form>{{end}}
+  </div>{{end}}
+</div>
+{{- end}}
+<h4>{{t "majagent.devices.title"}}</h4>
+<div class="tw"><table class="t">
+  <thead><tr><th>{{t "majagent.devices.device"}}</th><th>{{t "majagent.devices.version"}}</th><th>{{t "majagent.devices.arch"}}</th><th>{{t "majagent.devices.state"}}</th><th></th></tr></thead>
+  <tbody>{{range $v.Boitiers}}<tr>
+    <td><a href="/devices/{{.ID}}">{{.Nom}}</a>{{with .Site}} · {{.}}{{end}}{{if not .EnLigne}} <span style="color:var(--muted)">· {{t "majagent.devices.offline"}}</span>{{end}}</td>
+    <td class="mono">{{or .Version "—"}}</td>
+    <td class="mono">{{or .Arch "—"}}</td>
+    <td>{{if .Etat}}{{t (print "majagent.state." .Etat)}}{{with .Raison}} · {{end}}{{if .RaisonHub}}{{t (print "majagent.reason." .Raison)}}{{else}}{{.Raison}}{{end}}{{else}}—{{end}}</td>
+    <td>{{if and $dep (not $dep.FiniLe) .Relancable}}<form method="post" action="/settings/agent/deployments/{{$dep.ID}}/devices/{{.ID}}/update" data-elevation><button class="btn" type="submit">{{t "majagent.devices.update"}}</button></form>{{end}}</td>
+  </tr>{{end}}</tbody>
+</table></div>
+<h4>{{t "majagent.versions.title"}}</h4>
+{{- range $v.Versions}}
+<div class="card stack"><h4 class="mono">{{.Version}}</h4>
+  <ul class="list">{{range .Paquets}}
+    <li><span class="mono">{{.Arch}}</span><span class="r row"><span class="mono" title="{{.SHA256}}">{{slice .SHA256 0 12}}…</span> · {{taille .Taille}} · {{t (print "majagent.origin." .Origine)}} · {{if .Signe}}<span class="badge ok">{{t "majagent.versions.signed"}}</span>{{else}}<span class="badge">{{t "majagent.versions.unsigned"}}</span>{{end}}</span></li>{{end}}
+  </ul>
+  {{- if .ASigner}}
+  {{- if not $v.Cle}}<p>{{t "majagent.sign.no_key"}} <a href="/settings/signing">{{t "majagent.sign.keys"}}</a></p>
+  {{- else}}
+  <form class="stack" method="post" action="/settings/agent/sign" data-elevation autocomplete="off">
+    <input type="hidden" name="version" value="{{.Version}}">
+    {{- if $v.Cle.HorsLigne}}
+    <p style="color:var(--muted)">{{t "majagent.sign.offline_hint"}}</p>
+    {{- range .ASigner}}
+    <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><code>{{.ChargeTexte}}</code></pre>
+    <label>{{t "majagent.sign.signature" .Arch}}<textarea name="signature_{{.Arch}}" rows="2" spellcheck="false" required></textarea></label>
+    {{- end}}
+    {{- else}}
+    <label>{{t "majagent.sign.passphrase"}}<input type="password" name="phrase" autocomplete="off" required></label>
+    {{- end}}
+    <div class="row"><button class="btn pri" type="submit">{{t "majagent.sign.submit"}}</button></div>
+  </form>
+  {{- end}}{{end}}
+  {{- if .Signee}}
+  <form class="row" method="post" action="/settings/agent/deploy" data-elevation>
+    <input type="hidden" name="version" value="{{.Version}}">
+    <button class="btn{{if not .ASigner}} pri{{end}}" type="submit">{{t "majagent.deploy.submit"}}</button>
+  </form>
+  {{- end}}
+</div>
+{{- else}}
+<p style="color:var(--muted)">{{t "majagent.versions.none"}}</p>
+{{- end}}
+<h4>{{t "majagent.releases.title"}}</h4>
+{{- if $v.ErreurGitHub}}<p style="color:var(--muted)">{{t "majagent.releases.unreachable"}}</p>{{end}}
+{{- with $v.Releases}}
+<div class="tw"><table class="t">
+  <thead><tr><th>{{t "majagent.releases.version"}}</th><th>{{t "majagent.releases.published"}}</th><th>{{t "majagent.devices.arch"}}</th><th></th></tr></thead>
+  <tbody>{{range .}}<tr>
+    <td class="mono">{{.Version}}{{if .Preversion}} <span class="badge">{{t "majagent.releases.prerelease"}}</span>{{end}}</td>
+    <td>{{date .Publiee}}</td>
+    <td class="mono">{{range $i, $a := .Archs}}{{if $i}}, {{end}}{{$a}}{{else}}—{{end}}</td>
+    <td>{{if .Gardee}}{{t "majagent.releases.on_hub"}}{{else if .Debs}}<form method="post" action="/settings/agent/fetch"><input type="hidden" name="version" value="{{.Version}}"><button class="btn" type="submit">{{t "majagent.releases.fetch"}}</button></form>{{end}}</td>
+  </tr>{{end}}</tbody>
+</table></div>
+{{- end}}
+<form class="card stack" method="post" action="/settings/agent/upload" enctype="multipart/form-data"><h4>{{t "majagent.upload.title"}}</h4>
+  <p style="color:var(--muted)">{{t "majagent.upload.hint"}}</p>
+  <label>{{t "majagent.upload.file"}}<input type="file" name="paquet" accept=".deb" required></label>
+  <div class="row"><button class="btn" type="submit">{{t "majagent.upload.submit"}}</button></div>
+</form>{{end}}
