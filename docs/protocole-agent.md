@@ -447,6 +447,7 @@ Le hub pilote les outils du boîtier (capture, scan, ping, traceroute, DNS) par 
 - Outil lancé puis en échec : `resultat.erreur`.
 - `resultat.lignes` : les 200 dernières lignes au plus (le message reste sous 512 Kio) ; le reste est passé en `outil.ligne`.
 - `capture` vaut `true` quand le fichier a été déposé (ci-dessous) **avant** ce message.
+- Lien au hub coupé : `outil.fin` attend sa reprise (30 min au plus) ; les `outil.ligne` perdus entre-temps ne sont pas renvoyés, `resultat.lignes` en tient lieu.
 
 ### Dépôt d'une capture
 
@@ -457,4 +458,4 @@ X-Relais-SHA256: <empreinte SHA-256 du corps, hexadécimal>
 Content-Type: application/vnd.tcpdump.pcap
 ```
 
-Le corps est le fichier pcapng, 200 Mio au plus. Le hub vérifie l'empreinte, chiffre la capture et la rattache à l'exécution `outil` du boîtier. Réponses : 201 gardée ; 201 aussi pour une capture déjà reçue avec la même empreinte (reprise) ; 400 empreinte fausse ou absente, rien n'est gardé ; 404 outil inconnu de ce boîtier ; 413 trop grosse ; 401 jeton refusé (mêmes règles qu'au § 11). Le boîtier recommence un dépôt interrompu (repli de 1 s doublé jusqu'à 30 s) et ne retire sa copie qu'après le 201.
+Le corps est le fichier pcapng, 200 Mio au plus. Le hub vérifie l'empreinte, chiffre la capture et la rattache à l'exécution `outil` du boîtier. Réponses : 201 gardée ; 201 aussi pour une capture déjà reçue avec la même empreinte (reprise) ; 400 empreinte fausse ou absente, rien n'est gardé ; 404 outil inconnu de ce boîtier ; 409 une autre capture (autre empreinte) est déjà gardée pour cet outil ; 413 trop grosse ; 401 jeton refusé (mêmes règles qu'au § 11). Le boîtier recommence un dépôt interrompu, hub injoignable ou réponse 5xx (repli de 1 s doublé jusqu'à 30 s, 20 min au plus) ; il ne recommence jamais après 400, 401, 404, 409 ou 413, et `capture` vaut alors `false`. Après le 201, sa copie est marquée `.envoye` (jamais supprimée) et n'est plus listée sur le boîtier ; ailleurs, elle reste en place.
