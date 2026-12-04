@@ -66,7 +66,7 @@ Une version se voit si l'on voit son site (celui de la réception).
 
 **Secrets masqués.** À l'affichage, dans la comparaison et dans le téléchargement masqué, la valeur qui suit un de ces mots-clés IOS devient `●●●●` : `password`, `secret`, `key`, `key-string`, `authentication-key`, `md5`, `sha`, `community`, `pre-shared-key`, `snmp-server user … auth/priv`, `snmp-server host … community`. Le type de chiffrement qui précède la valeur (0, 5, 6, 7, 8, 9) reste visible. Dans le doute, le hub masque.
 
-**Afficher les secrets.** « Afficher les secrets » et « Télécharger en clair » demandent la revalidation (second facteur), et sont réservés à l'admin et aux techniciens du site de la version ; une version sans site, à l'admin. La page affiche alors « Secrets affichés ». Chaque affichage et chaque téléchargement en clair est inscrit au journal : équipement (ou fichier à classer) et numéro de version, jamais le contenu.
+**Afficher les secrets.** « Afficher les secrets » et « Télécharger en clair » demandent la revalidation (second facteur), et sont réservés à l'admin et aux techniciens du site de la version ; une version sans site, à l'admin. La page affiche alors « Secrets affichés ». Chaque affichage et chaque téléchargement en clair est inscrit au journal : équipement (ou fichier à classer) et numéro de version, jamais le contenu. Le fichier `running` ou `startup` déposé, téléchargé depuis la page de l'exécution qui l'a produit, suit la même règle : revalidation, droit (admin, ou technicien du site de l'exécution), même inscription au journal.
 
 ## Stockage
 

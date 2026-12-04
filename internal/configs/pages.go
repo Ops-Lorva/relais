@@ -209,6 +209,34 @@ func journaliserSecrets(ctx context.Context, d *app.Deps, u *app.Utilisateur, v 
 	return journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, boitier, action, fmt.Sprintf("%s version %d (%s)", quoi, v.ID, v.Type))
 }
 
+// ErrInterdit : ni admin ni technicien du site de la configuration.
+var ErrInterdit = errors.New("configs: configuration en clair réservée à l'admin et aux techniciens du site")
+
+// ClairDepot applique au dépôt running ou startup d'une exécution,
+// téléchargé déchiffré depuis son suivi (executions), le droit et le
+// journal de « Télécharger en clair » : admin, ou technicien du site de
+// l'exécution (celui de la configuration qu'elle a déposée ; une
+// exécution sans site, admin seulement), sinon ErrInterdit ; puis
+// configs.audit.secrets_downloaded. Le journal nomme la version que le
+// dépôt a créée, à défaut celle du boîtier de même type et de même
+// contenu (dépôt identique au précédent), à défaut le dépôt lui-même.
+// L'élévation reste à l'appelant.
+func ClairDepot(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, siteID *int64, execID, nom, typ, sha string) error {
+	if !peutAfficherSecrets(u, Version{SiteID: siteID}) {
+		return ErrInterdit
+	}
+	v, err := scannerVersion(d.DB.QueryRowContext(ctx, requeteVersions+` WHERE c.boitier_id = ? AND c.type = ?
+		AND ((c.execution_id = ? AND c.nom = ?) OR c.sha256 = ?)
+		ORDER BY (c.execution_id = ? AND c.nom = ?) DESC, c.id DESC LIMIT 1`, boitierID, typ, execID, nom, sha, execID, nom))
+	if errors.Is(err, sql.ErrNoRows) {
+		v, err = Version{Nom: execID + " " + nom, BoitierID: boitierID, Type: typ}, nil
+	}
+	if err != nil {
+		return err
+	}
+	return journaliserSecrets(ctx, d, u, v, "configs.audit.secrets_downloaded")
+}
+
 func telecharger(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	envoyerFichier(w, r, d, false)
 }

@@ -142,7 +142,7 @@ func HandlerDepots(d *app.Deps) http.Handler {
 			http.Error(w, "empreinte fausse", http.StatusBadRequest)
 			return
 		}
-		id, chemin, err := enregistrerDepot(ctx, d, boitierID, exec, nom, taille, sha, destination, temp)
+		id, chemin, err := enregistrerDepot(ctx, d, boitierID, exec, nom, typ, taille, sha, destination, temp)
 		if err != nil {
 			mettreDeCote(d, temp)
 			if estDoublon(err) {
@@ -274,14 +274,14 @@ func mettreDeCote(d *app.Deps, chemin string) {
 
 // enregistrerDepot ajoute la ligne depots et place le fichier chiffré sous
 // son ID ; rend l'ID et le chemin.
-func enregistrerDepot(ctx context.Context, d *app.Deps, boitierID int64, exec, nom string, taille int64, sha, destination, temp string) (int64, string, error) {
+func enregistrerDepot(ctx context.Context, d *app.Deps, boitierID int64, exec, nom, typ string, taille int64, sha, destination, temp string) (int64, string, error) {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, "", err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `INSERT INTO depots (execution_id, boitier_id, nom, taille, sha256, destination, recu_le) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		exec, boitierID, nom, taille, sha, nulSiVide(destination), time.Now().Unix())
+	res, err := tx.ExecContext(ctx, `INSERT INTO depots (execution_id, boitier_id, nom, type, taille, sha256, destination, recu_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		exec, boitierID, nom, nulSiVide(typ), taille, sha, nulSiVide(destination), time.Now().Unix())
 	if err != nil {
 		return 0, "", err
 	}
@@ -479,7 +479,9 @@ func ouvrirDepot(d *app.Deps, chemin string) (io.ReadCloser, error) {
 
 // telechargerDepot sert GET /executions/{exec}/files/{depot}, sous
 // élévation (une configuration déposée porte des secrets de
-// l'équipement) : le fichier déchiffré, en pièce jointe ; journalisé.
+// l'équipement) : le fichier déchiffré, en pièce jointe ; journalisé. Un
+// dépôt running ou startup est une configuration en clair : droit et
+// journal de « Télécharger en clair » (configs.ClairDepot, red team J6).
 func (h *hub) telechargerDepot(w http.ResponseWriter, r *http.Request) {
 	auth.ExigerElevation(h.d, h.telechargerDepotEleve)(w, r)
 }
@@ -491,10 +493,12 @@ func (h *hub) telechargerDepotEleve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, _ := strconv.ParseInt(r.PathValue("depot"), 10, 64)
-	var nom, chemin string
+	var nom, chemin, typ, sha string
 	var taille int64
-	err := h.d.DB.QueryRowContext(ctx, `SELECT nom, IFNULL(taille, 0), IFNULL(chemin, '') FROM depots WHERE id = ? AND execution_id = ? AND boitier_id = ?`,
-		id, x.ID, x.BoitierID).Scan(&nom, &taille, &chemin)
+	var site sql.NullInt64
+	err := h.d.DB.QueryRowContext(ctx, `SELECT d.nom, IFNULL(d.taille, 0), IFNULL(d.chemin, ''), IFNULL(d.type, ''), IFNULL(d.sha256, ''), x.site_id
+		FROM depots d JOIN executions x ON x.id = d.execution_id WHERE d.id = ? AND d.execution_id = ? AND d.boitier_id = ?`,
+		id, x.ID, x.BoitierID).Scan(&nom, &taille, &chemin, &typ, &sha, &site)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && chemin == "" {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "executions.error.not_found"))
 		return
@@ -503,16 +507,32 @@ func (h *hub) telechargerDepotEleve(w http.ResponseWriter, r *http.Request) {
 		erreurInterne(w, r, err)
 		return
 	}
+	u := app.UtilisateurDe(ctx)
+	config := typ == agentproto.TypeDepotRunning || typ == agentproto.TypeDepotStartup
+	if config {
+		var siteID *int64
+		if site.Valid {
+			siteID = &site.Int64
+		}
+		if err := configs.ClairDepot(ctx, h.d, u, x.BoitierID, siteID, x.ID, nom, typ, sha); errors.Is(err, configs.ErrInterdit) {
+			ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
+			return
+		} else if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+	}
 	src, err := ouvrirDepot(h.d, chemin)
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
 	defer src.Close()
-	u := app.UtilisateurDe(ctx)
-	if err := journal.Ecrire(ctx, h.d.DB, &u.ID, u.Nom, &x.BoitierID, "executions.audit.file_downloaded", x.ID+" "+nom); err != nil {
-		erreurInterne(w, r, err)
-		return
+	if !config {
+		if err := journal.Ecrire(ctx, h.d.DB, &u.ID, u.Nom, &x.BoitierID, "executions.audit.file_downloaded", x.ID+" "+nom); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": nom}))
