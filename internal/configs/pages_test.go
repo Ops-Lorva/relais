@@ -14,6 +14,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
@@ -285,6 +286,69 @@ func TestAutreSite(t *testing.T) {
 		t.Fatal("non classée")
 	}
 	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'configs.audit.classified' AND acteur_id = ?`, lea); n != 1 {
+		t.Fatal("classement non journalisé")
+	}
+}
+
+// TestClasserDroits : classer modifie configs, réservé aux admins et aux
+// techniciens du site de la version ; un rôle en lecture seule ou client,
+// un technicien sans droit sur le site, un équipement d'un autre site
+// sont refusés ; le formulaire n'est montré qu'à qui peut classer.
+func TestClasserDroits(t *testing.T) {
+	d := preparer(t)
+	h, c := hub(t, d)
+	if err := Deposer(context.Background(), d, 1, "", "inconnu-confg", "", strings.NewReader("hostname inconnu\n")); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	d.DB.QueryRow(`SELECT id FROM configs WHERE a_classer = 1`).Scan(&id)
+	classer := fmt.Sprintf("/configs/%d/classify", id)
+	encore := func() bool {
+		return compter(t, d, `SELECT COUNT(*) FROM configs WHERE id = ? AND a_classer = 1`, id) == 1
+	}
+
+	// Rôles hors du schéma actuel (lecture seule, client) : refusés par le
+	// gestionnaire lui-même, même avec tous les sites.
+	mux := http.NewServeMux()
+	Register(mux, d)
+	for _, role := range []string{"lecture", "client", ""} {
+		u := &app.Utilisateur{ID: 9, Nom: role, Role: role, TousSites: true}
+		r := httptest.NewRequest("POST", classer, strings.NewReader(url.Values{"equipement": {"12"}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, apptest.ConnecterComme(r, u))
+		if w.Code != http.StatusForbidden || !encore() {
+			t.Errorf("rôle %q : %d", role, w.Code)
+		}
+	}
+	// Version sans site : visible de tous, classable par l'admin seul.
+	d.DB.Exec(`UPDATE configs SET site_id = NULL WHERE id = ?`, id)
+	d.DB.Exec(`UPDATE equipements SET site_id = NULL WHERE id = 12`)
+	if w := envoyer(h, "GET", fmt.Sprintf("/configs/%d", id), nil, c[marc]); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "/classify") {
+		t.Errorf("formulaire montré à Marc : %d", w.Code)
+	}
+	if w := envoyer(h, "POST", classer, url.Values{"equipement": {"12"}}, c[marc]); w.Code != http.StatusForbidden || !encore() {
+		t.Errorf("version sans site classée par Marc : %d", w.Code)
+	}
+	d.DB.Exec(`UPDATE configs SET site_id = 1 WHERE id = ?`, id)
+	d.DB.Exec(`UPDATE equipements SET site_id = 1 WHERE id = 12`)
+
+	// Équipement branché sur le boîtier mais d'un autre site (boîtier
+	// déplacé) : refusé.
+	d.DB.Exec(`UPDATE equipements SET boitier_id = 1 WHERE id = 11`)
+	if w := envoyer(h, "POST", classer, url.Values{"equipement": {"11"}}, c[lea]); w.Code != http.StatusBadRequest || !encore() {
+		t.Errorf("équipement d'un autre site : %d", w.Code)
+	}
+	// Technicienne du site : formulaire montré, sans l'équipement de
+	// l'autre site ; classement accepté et journalisé.
+	w := envoyer(h, "GET", fmt.Sprintf("/configs/%d", id), nil, c[lea])
+	if !strings.Contains(w.Body.String(), "/classify") || strings.Contains(w.Body.String(), "FOC2") {
+		t.Error("formulaire de Léa absent ou avec un équipement d'un autre site")
+	}
+	if w := envoyer(h, "POST", classer, url.Values{"equipement": {"12"}}, c[lea]); w.Code != http.StatusSeeOther || encore() {
+		t.Fatalf("classement par Léa : %d", w.Code)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'configs.audit.classified' AND acteur_id = ? AND detail LIKE '%FOC3%'`, lea); n != 1 {
 		t.Fatal("classement non journalisé")
 	}
 }

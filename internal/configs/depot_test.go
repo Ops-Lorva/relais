@@ -154,6 +154,16 @@ func TestDepotTFTPAClasser(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM configs WHERE equipement_id IS NULL AND a_classer = 1 AND site_id = 1 AND boitier_id = 1`); n != 3 {
 		t.Fatalf("%d à classer, 3 attendues", n)
 	}
+	// Équipement d'un autre site resté rattaché au boîtier : pas par le
+	// hostname.
+	d.DB.Exec(`UPDATE equipements SET boitier_id = 1 WHERE id = 11`)
+	if err := Deposer(ctx, d, 1, "", "est-confg", "", strings.NewReader("hostname sw-est\n")); err != nil {
+		t.Fatal(err)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM configs WHERE equipement_id = 11`); n != 0 {
+		t.Fatal("rattachée par le hostname à l'équipement d'un autre site")
+	}
+	d.DB.Exec(`UPDATE equipements SET boitier_id = 2 WHERE id = 11`)
 	// Exécution sans équipement connu (adresse inconnue) : le hostname,
 	// sinon à classer.
 	if err := Deposer(ctx, d, 1, "h-0000000000000003", "r.txt", agentproto.TypeDepotRunning, strings.NewReader("hostname sw-accueil\n")); err != nil {

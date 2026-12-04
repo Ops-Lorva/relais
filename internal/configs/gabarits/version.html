@@ -7,12 +7,14 @@
 {{- if .Secrets}}<form method="get" action="/configs/{{.ID}}/download/clear" data-elevation><button class="btn warnb" type="submit">{{t "configs.download.clear"}}</button></form>{{end}}
 </div></div>
 <div class="meta">{{with .Serie}}<span>{{t "configs.col.serial"}} <b>{{.}}</b></span>{{end}}<span>{{t "configs.col.received"}} <b>{{date .RecueLe}}</b></span><span>{{t "configs.col.seen"}} <b>{{depuis .RevueLe}}</b></span><span>{{t "configs.col.device"}} <b>{{or .Boitier "—"}}</b>{{with .Site}} · {{.}}{{end}}</span><span>{{t (print "configs.origin." .Origine)}}</span></div>
-{{- if .AClasser}}
+{{- if .Classer}}
 <form class="row" method="post" action="/configs/{{.ID}}/classify">
 <span class="badge loc">{{t "configs.unclassified"}}</span>{{with .NomHote}}<span>{{t "configs.col.hostname"}} <b>{{.}}</b></span>{{end}}
 <label>{{t "configs.classify.to"}}<select name="equipement" required><option value="">—</option>{{range .Choix}}<option value="{{.ID}}">{{.Nom}} ({{.Serie}})</option>{{end}}</select></label>
 <button class="btn pri" type="submit">{{t "configs.classify"}}</button>
 </form>
+{{- else if .AClasser}}
+<div class="row"><span class="badge loc">{{t "configs.unclassified"}}</span>{{with .NomHote}}<span>{{t "configs.col.hostname"}} <b>{{.}}</b></span>{{end}}</div>
 {{- end}}
 <pre class="term">{{range .Lignes}}{{.}}
 {{end}}</pre>{{end}}{{end}}

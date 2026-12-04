@@ -225,11 +225,17 @@ func parConnexion(ctx context.Context, d *app.Deps, boitierID int64, site sql.Nu
 	return nil, nil
 }
 
-// parNomHote rend le seul équipement (non candidat) du boîtier ou de son
-// site qui porte ce nom ; nil si aucun ou plusieurs.
+// parNomHote rend le seul équipement (non candidat) du site du boîtier
+// qui porte ce nom (boîtier sans site : ceux du boîtier sans site) ; nil
+// si aucun ou plusieurs. Jamais l'équipement d'un autre site, même
+// branché sur le boîtier : le nom vient du fichier, pas d'une connexion.
 func parNomHote(ctx context.Context, d *app.Deps, boitierID int64, site sql.NullInt64, hote string) (*equipement, error) {
+	q, arg := `site_id = ?`, any(site.Int64)
+	if !site.Valid {
+		q, arg = `site_id IS NULL AND boitier_id = ?`, boitierID
+	}
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, serie FROM equipements WHERE nom = ? COLLATE NOCASE AND candidat = 0
-		AND (boitier_id = ? OR (site_id IS NOT NULL AND site_id = ?)) LIMIT 2`, hote, boitierID, site)
+		AND `+q+` LIMIT 2`, hote, arg)
 	if err != nil {
 		return nil, err
 	}

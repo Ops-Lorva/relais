@@ -92,7 +92,15 @@ func versions(ctx context.Context, d *app.Deps, u *app.Utilisateur, filtre strin
 // peutAfficherSecrets : « Afficher les secrets » est réservé aux admins et
 // aux techniciens du site de la version ; une version sans site, aux
 // admins.
-func peutAfficherSecrets(u *app.Utilisateur, v Version) bool {
+func peutAfficherSecrets(u *app.Utilisateur, v Version) bool { return duSite(u, v) }
+
+// peutModifier : toute écriture dans configs (classer) suit la même règle
+// que l'affichage en clair ; voir la version ne suffit pas.
+func peutModifier(u *app.Utilisateur, v Version) bool { return duSite(u, v) }
+
+// duSite : admin, ou technicien ayant droit au site (non nul) de la
+// version ; tout autre rôle, jamais.
+func duSite(u *app.Utilisateur, v Version) bool {
 	switch {
 	case u == nil:
 		return false
@@ -111,10 +119,16 @@ type Choix struct {
 }
 
 // equipementsPour rend les équipements (non candidats) où la version peut
-// être classée : ceux de son site, ou de son boîtier.
+// être classée : ceux de son site ; pour une version sans site, ceux de
+// son boîtier qui n'ont pas de site. Jamais l'équipement d'un autre site,
+// même branché sur le boîtier (boîtier déplacé).
 func equipementsPour(ctx context.Context, d *app.Deps, v Version) ([]Choix, error) {
-	rows, err := d.DB.QueryContext(ctx, `SELECT id, IFNULL(nom, ''), serie FROM equipements WHERE candidat = 0
-		AND (boitier_id = ? OR (site_id IS NOT NULL AND site_id = ?)) ORDER BY nom, serie`, v.BoitierID, v.SiteID)
+	q, arg := `site_id = ?`, any(v.SiteID)
+	if v.SiteID == nil {
+		q, arg = `site_id IS NULL AND boitier_id = ?`, v.BoitierID
+	}
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, IFNULL(nom, ''), serie FROM equipements WHERE candidat = 0 AND `+q+`
+		ORDER BY nom, serie`, arg)
 	if err != nil {
 		return nil, err
 	}

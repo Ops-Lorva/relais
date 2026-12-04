@@ -118,7 +118,8 @@ type pageVersion struct {
 	Clair      bool // secrets affichés (sous élévation)
 	Secrets    bool // l'utilisateur peut les afficher
 	Precedente int64
-	Choix      []Choix // à classer : équipements proposés
+	Classer    bool    // à classer, et l'utilisateur peut la classer
+	Choix      []Choix // équipements proposés
 }
 
 // version lit la version visible de la requête ; sinon a déjà répondu.
@@ -178,9 +179,11 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, clair bool) {
 			erreurInterne(w, r, err)
 			return
 		}
-	} else if p.Choix, err = equipementsPour(ctx, d, v); err != nil {
-		erreurInterne(w, r, err)
-		return
+	} else if p.Classer = v.AClasser && peutModifier(u, v); p.Classer {
+		if p.Choix, err = equipementsPour(ctx, d, v); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
 	}
 	ui.Afficher(w, r, gabarits, "version", ui.Page{Titre: titreVersion(ctx, v), Nav: "sites", Donnees: p})
 }
@@ -303,12 +306,17 @@ func comparer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 }
 
 // classer sert POST /configs/{id}/classify : rattache une version « à
-// classer » à un équipement de son site (ou de son boîtier).
+// classer » à un équipement de son site (equipementsPour). Réservé aux
+// admins et aux techniciens du site (peutModifier), journalisé.
 func classer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
 	v, ok := version(w, r, d)
 	if !ok {
+		return
+	}
+	if !peutModifier(u, v) {
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
 		return
 	}
 	if !v.AClasser {
