@@ -51,6 +51,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /library/folders/{id}/rename", auth.Admin(func(w http.ResponseWriter, r *http.Request) { renommer(w, r, d) }))
 	mux.HandleFunc("POST /library/folders/{id}/move", auth.Admin(func(w http.ResponseWriter, r *http.Request) { deplacer(w, r, d) }))
 	mux.HandleFunc("POST /library/move", auth.Admin(func(w http.ResponseWriter, r *http.Request) { deplacerGlisse(w, r, d) }))
+	mux.HandleFunc("POST /library/folders/{id}/results", auth.Admin(func(w http.ResponseWriter, r *http.Request) { reglerResultatsIci(w, r, d) }))
 	mux.HandleFunc("POST /library/folders/{id}/delete", auth.Admin(func(w http.ResponseWriter, r *http.Request) { supprimer(w, r, d) }))
 	mux.HandleFunc("POST /library/files", auth.Admin(func(w http.ResponseWriter, r *http.Request) { envoyer(w, r, d) }))
 	mux.HandleFunc("GET /library/files/{id}", func(w http.ResponseWriter, r *http.Request) { pageFichier(w, r, d) })
@@ -64,17 +65,18 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 
 // vueBibliotheque est la donnée de la page bibliotheque.
 type vueBibliotheque struct {
-	Arbre    []Noeud // dossiers de la bibliothèque
-	Sites    []Noeud // section « Sites » (voir noeudsSites)
-	Fil      []Noeud
-	Courant  *Noeud
-	Parents  []Noeud // destinations possibles du dossier courant
-	Fichiers []Fichier
-	Types    []choixType
-	Stockage Stockage
-	Disque   bool
-	Sources  []brancheSource // arbre des sources, en lecture seule
-	Source   *vueSource      // dossier de source ouvert
+	Arbre     []Noeud // dossiers de la bibliothèque
+	Sites     []Noeud // section « Sites » (voir noeudsSites)
+	Fil       []Noeud
+	Courant   *Noeud
+	Parents   []Noeud // destinations possibles du dossier courant
+	Resultats bool    // le dossier courant reçoit les dépôts « bibliotheque » des scripts
+	Fichiers  []Fichier
+	Types     []choixType
+	Stockage  Stockage
+	Disque    bool
+	Sources   []brancheSource // arbre des sources, en lecture seule
+	Source    *vueSource      // dossier de source ouvert
 }
 
 // vueFichier est la donnée de la page fichier.
@@ -116,6 +118,8 @@ func echec(ctx context.Context, err error) (int, string) {
 		return http.StatusConflict, i18n.TC(ctx, "library.error.site_root")
 	case errors.Is(err, errAutreSite):
 		return http.StatusConflict, i18n.TC(ctx, "library.error.other_site")
+	case errors.Is(err, errResultatsSite):
+		return http.StatusConflict, i18n.TC(ctx, "library.error.results_site")
 	case errors.Is(err, errDeplacement):
 		return http.StatusConflict, i18n.TC(ctx, "library.error.move")
 	case errors.Is(err, errNom):
@@ -222,6 +226,12 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 				v.Parents = append(v.Parents, n)
 			}
 		}
+		resultats, err := resultatsRegle(ctx, d)
+		if err != nil {
+			erreur(w, r, err)
+			return
+		}
+		v.Resultats = resultats == courant
 		if v.Fichiers, err = fichiersDuDossier(ctx, d, courant); err != nil {
 			erreur(w, r, err)
 			return
@@ -380,6 +390,42 @@ func deplacerGlisse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	versDossier(w, r, retour)
+}
+
+// reglerResultatsIci fait du dossier de la bibliothèque le dossier des
+// dépôts « bibliotheque » des scripts (réglage dossier_resultats).
+func reglerResultatsIci(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	id, ok := idChemin(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	if err := DossierVisible(ctx, d, app.UtilisateurDe(ctx), id); err != nil {
+		erreur(w, r, err)
+		return
+	}
+	site, _, err := portee(ctx, d, id)
+	if err == nil && site != 0 {
+		err = errResultatsSite
+	}
+	if err != nil {
+		echecDossier(w, r, d, id, err)
+		return
+	}
+	nom, err := nomDossier(ctx, d, id)
+	if err == nil {
+		err = reglerResultats(ctx, d, id)
+	}
+	if err != nil {
+		erreur(w, r, err)
+		return
+	}
+	u := app.UtilisateurDe(ctx)
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "library.audit.results_folder", nom); err != nil {
+		erreur(w, r, err)
+		return
+	}
+	versDossier(w, r, id)
 }
 
 // supprimer supprime un dossier vide et revient à son parent.

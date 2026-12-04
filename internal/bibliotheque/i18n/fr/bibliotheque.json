@@ -53,5 +53,11 @@
   "library.audit.folder_moved": "Déplace le dossier",
   "library.sites.title": "Sites",
   "library.error.site_root": "Le dossier d'un site ne se renomme, ne se déplace ni ne se supprime",
-  "library.error.other_site": "Un dossier reste dans son arbre : la bibliothèque ou son site"
+  "library.error.other_site": "Un dossier reste dans son arbre : la bibliothèque ou son site",
+  "library.results.folder": "Résultats",
+  "library.results.badge": "Résultats des scripts",
+  "library.results.set": "Ranger ici les résultats des scripts",
+  "library.results.hint": "Les fichiers déposés par un script vers la bibliothèque arrivent dans ce dossier",
+  "library.error.results_site": "Les résultats se rangent dans un dossier de la bibliothèque",
+  "library.audit.results_folder": "Range les résultats des scripts dans le dossier"
 }

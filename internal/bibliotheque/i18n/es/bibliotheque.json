@@ -53,5 +53,11 @@
   "library.audit.folder_moved": "Mueve la carpeta",
   "library.sites.title": "Sitios",
   "library.error.site_root": "La carpeta de un sitio no se renombra, no se mueve ni se elimina",
-  "library.error.other_site": "Una carpeta permanece en su árbol: la biblioteca o su sitio"
+  "library.error.other_site": "Una carpeta permanece en su árbol: la biblioteca o su sitio",
+  "library.results.folder": "Resultados",
+  "library.results.badge": "Resultados de scripts",
+  "library.results.set": "Guardar aquí los resultados de los scripts",
+  "library.results.hint": "Los archivos que un script envía a la biblioteca llegan a esta carpeta",
+  "library.error.results_site": "Los resultados se guardan en una carpeta de la biblioteca",
+  "library.audit.results_folder": "Guarda los resultados de los scripts en la carpeta"
 }
