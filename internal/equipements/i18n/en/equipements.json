@@ -43,6 +43,7 @@
   "equipements.link.storage": "Storage",
   "equipements.reread": "Read again",
   "equipements.error.reread": "Cannot read now: device busy, offline or without an inventory script",
+  "equipements.error.agent": "Device agent to update to 0.6.0",
   "equipements.error.address": "Invalid IP address",
   "equipements.error.known": "Address already added on this site",
   "equipements.error.forbidden": "Reserved for the site's technicians",

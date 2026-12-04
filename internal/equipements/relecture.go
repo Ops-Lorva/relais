@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/executions"
@@ -67,8 +68,8 @@ func Demarrer(ctx context.Context, d *app.Deps) {
 // params : ceux du script (supprimer pour inventaire-stockage). Un
 // identifiant du coffre ne part que vers une connexion déclarée. Rend
 // l'id de l'exécution ; ErrIndisponible si le boîtier est hors ligne ou
-// occupé (exécution, session au clavier, opération préparée) ou sans
-// script du rôle.
+// occupé (exécution, session au clavier, opération préparée), sans
+// script du rôle, ou d'un agent antérieur à 0.6.0 (avec ErrAgentAncien).
 func Relire(ctx context.Context, d *app.Deps, equipementID int64, role string, params map[string]string) (string, error) {
 	c, err := cibleDe(ctx, d, equipementID)
 	if err != nil {
@@ -170,6 +171,13 @@ func cibleDe(ctx context.Context, d *app.Deps, equipementID int64) (cible, error
 func lancer(ctx context.Context, d *app.Deps, u *app.Utilisateur, c cible, role string, params map[string]string, now time.Time) (string, error) {
 	if !d.Agents.EnLigne(c.boitierID) {
 		return "", fmt.Errorf("%w : boîtier hors ligne", ErrIndisponible)
+	}
+	var version string
+	if err := d.DB.QueryRowContext(ctx, `SELECT IFNULL(version_agent, '') FROM boitiers WHERE id = ?`, c.boitierID).Scan(&version); err != nil {
+		return "", err
+	}
+	if agentproto.AgentSansOperations(version) {
+		return "", fmt.Errorf("%w (%w)", ErrIndisponible, ErrAgentAncien)
 	}
 	port, _ := strings.CutPrefix(c.connexion, "console:")
 	if port == c.connexion {

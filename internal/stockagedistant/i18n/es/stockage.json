@@ -23,5 +23,6 @@
   "storage.error.busy": "Operación en curso en el equipo",
   "storage.error.no_script": "Ningún script de inventario del almacenamiento publicado en este equipo",
   "storage.error.offline": "Equipo desconectado",
-  "storage.error.agent": "Script no disponible en este equipo"
+  "storage.error.agent": "Script no disponible en este equipo",
+  "storage.error.agent_outdated": "Agente del equipo por actualizar a 0.6.0"
 }

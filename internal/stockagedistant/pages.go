@@ -120,6 +120,8 @@ func echec(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, err er
 		cle = "storage.error.no_console"
 	case errors.Is(err, ErrOccupe):
 		cle = "storage.error.busy"
+	case errors.Is(err, ErrAgentAncien):
+		cle = "storage.error.agent_outdated"
 	case errors.Is(err, executions.ErrAucunScript):
 		cle = "storage.error.no_script"
 	case errors.Is(err, executions.ErrHorsLigne):

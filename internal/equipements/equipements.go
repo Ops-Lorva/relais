@@ -45,6 +45,11 @@ var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 // opération en cours, aucune connexion ni script de rôle).
 var ErrIndisponible = errors.New("equipements: relecture indisponible")
 
+// ErrAgentAncien : l'agent du boîtier précède
+// agentproto.VersionAgentOperations et ne remonte pas les lignes
+// structurées ; toujours enveloppée dans ErrIndisponible.
+var ErrAgentAncien = errors.New("equipements: agent antérieur à 0.6.0")
+
 // ErrInterdit : l'utilisateur voit l'équipement mais n'est ni admin ni
 // technicien de son site.
 var ErrInterdit = errors.New("equipements: action réservée aux techniciens du site")

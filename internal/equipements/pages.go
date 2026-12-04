@@ -197,6 +197,10 @@ func relire(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "equipements.error.forbidden"))
 		return
 	}
+	if errors.Is(err, ErrAgentAncien) {
+		afficherFiche(w, r, d, i18n.TC(ctx, "equipements.error.agent"), http.StatusConflict)
+		return
+	}
 	if err != nil {
 		if !errors.Is(err, ErrIndisponible) {
 			log.Printf("equipements: relecture de %d : %v", id, err)

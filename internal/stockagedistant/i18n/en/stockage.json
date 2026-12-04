@@ -23,5 +23,6 @@
   "storage.error.busy": "Operation in progress on the device",
   "storage.error.no_script": "No storage inventory script published to this device",
   "storage.error.offline": "Device offline",
-  "storage.error.agent": "Script not available on this device"
+  "storage.error.agent": "Script not available on this device",
+  "storage.error.agent_outdated": "Device agent to update to 0.6.0"
 }

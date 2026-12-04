@@ -37,6 +37,10 @@ type boitier struct {
 	// AgentSansScripts : l'agent précède agentproto.VersionAgentScripts et
 	// ne sert pas les scripts.
 	AgentSansScripts bool
+	// AgentSansOperations : l'agent précède
+	// agentproto.VersionAgentOperations et ne sert ni opérations
+	// préparées ni relectures.
+	AgentSansOperations bool
 	// Manque liste ce qui manque pour partir chez le client (clés de
 	// catalogue) ; vide : prêt à partir.
 	Manque []string
@@ -145,6 +149,7 @@ func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, seul *int64) (
 		}
 		b.AgentAncien = agentproto.AgentTropAncien(version)
 		b.AgentSansScripts = agentproto.AgentSansScripts(version)
+		b.AgentSansOperations = agentproto.AgentSansOperations(version)
 		if site.Valid {
 			b.SiteID = &site.Int64
 		}

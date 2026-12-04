@@ -13,3 +13,15 @@ func TestAgentTropAncien(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentSansOperations(t *testing.T) {
+	for v, ancien := range map[string]bool{
+		"0.5.0": true, "0.5.9-2-gabc1234": true, "0.4.0": true, "v0.5.3": true,
+		"0.6.0": false, "0.6.0-rc1": false, "0.6.1-dirty": false, "0.10.0": false, "1.0.0": false,
+		"dev": false, "": false,
+	} {
+		if got := AgentSansOperations(v); got != ancien {
+			t.Errorf("AgentSansOperations(%q) = %v, attendu %v", v, got, ancien)
+		}
+	}
+}

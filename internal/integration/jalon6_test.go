@@ -59,7 +59,7 @@ func TestBoutEnBoutEquipements(t *testing.T) {
 	exiger(t, "clé créée", admin.post("/settings/signing/create", url.Values{"elevation": {admin.elever()}}), http.StatusSeeOther)
 
 	b := lancerBoitierJ5(t, h, codeAppairage(t, admin, "Relais-J6", site),
-		func(b *boitierJ5) { b.equipement, b.avecOperations = equipementIOSJ6, true })
+		func(b *boitierJ5) { b.equipement, b.avecOperations, b.version = equipementIOSJ6, true, "0.6.0" })
 	id := b.id
 	attendre(t, "console1 signalée", func() bool {
 		return compter(t, h, `SELECT COUNT(*) FROM ports_console WHERE boitier_id = ? AND port_id = 'console1'`, id) == 1

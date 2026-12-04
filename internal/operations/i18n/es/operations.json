@@ -54,5 +54,6 @@
   "operations.error.credential": "Credencial no disponible para este equipo",
   "operations.error.cancelled": "Operación ya cancelada",
   "operations.error.started": "Operación ya iniciada",
-  "operations.error.expired": "Operación caducada"
+  "operations.error.expired": "Operación caducada",
+  "operations.error.agent": "Agente del equipo por actualizar a 0.6.0"
 }

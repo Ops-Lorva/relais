@@ -40,6 +40,7 @@
   "devices.agent_outdated": "Agent à mettre à jour en 0.4.0 : shell et outils indisponibles",
   "devices.agent_no_scripts": "Agent à mettre à jour",
   "devices.agent_no_scripts_hint": "En 0.5.0 : scripts indisponibles",
+  "devices.agent_no_operations_hint": "En 0.6.0 : opérations et relectures indisponibles",
   "devices.no_adapter": "adaptateur absent",
   "devices.network.profile": "Profil {0}",
   "devices.network.addresses": "Adresses",

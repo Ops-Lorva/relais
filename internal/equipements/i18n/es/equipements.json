@@ -43,6 +43,7 @@
   "equipements.link.storage": "Almacenamiento",
   "equipements.reread": "Releer",
   "equipements.error.reread": "No se puede leer ahora: equipo ocupado, desconectado o sin script de inventario",
+  "equipements.error.agent": "Agente del equipo por actualizar a 0.6.0",
   "equipements.error.address": "Dirección IP no válida",
   "equipements.error.known": "Dirección ya añadida en este sitio",
   "equipements.error.forbidden": "Reservado a los técnicos del sitio",

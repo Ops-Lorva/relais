@@ -60,6 +60,10 @@ var (
 	// ErrInterdit : l'utilisateur voit l'équipement mais n'est ni admin ni
 	// technicien de son site (client, lecture seule…).
 	ErrInterdit = errors.New("stockagedistant: action réservée aux techniciens du site")
+	// ErrAgentAncien : l'agent du boîtier précède
+	// agentproto.VersionAgentOperations et ne remonte pas les lignes
+	// @stockage.
+	ErrAgentAncien = errors.New("stockagedistant: agent antérieur à 0.6.0")
 )
 
 // peutAgir dit si u peut relire ou supprimer sur un équipement du site

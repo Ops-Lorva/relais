@@ -23,5 +23,6 @@
   "storage.error.busy": "Opération en cours sur le boîtier",
   "storage.error.no_script": "Aucun script d'inventaire du stockage publié vers ce boîtier",
   "storage.error.offline": "Boîtier hors ligne",
-  "storage.error.agent": "Script non disponible sur ce boîtier"
+  "storage.error.agent": "Script non disponible sur ce boîtier",
+  "storage.error.agent_outdated": "Agent du boîtier à mettre à jour en 0.6.0"
 }

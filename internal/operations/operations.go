@@ -76,6 +76,9 @@ var (
 	ErrAnnulee = errors.New("operations: opération annulée")
 	// ErrDejaLancee : opération déjà lancée (ou terminée).
 	ErrDejaLancee = errors.New("operations: opération déjà lancée")
+	// ErrAgentAncien : l'agent du boîtier précède
+	// agentproto.VersionAgentOperations et ignorerait l'opération.
+	ErrAgentAncien = errors.New("operations: agent antérieur à 0.6.0")
 )
 
 // peutPreparer dit si u peut préparer, annuler ou modifier une opération

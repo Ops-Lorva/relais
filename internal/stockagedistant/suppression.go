@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/journal"
@@ -64,7 +65,8 @@ func lireEquipement(ctx context.Context, d *app.Deps, id int64) (equipement, err
 // inventaire-stockage pour sa famille (décision 4) : sans utilisateur (u
 // nil, relecture automatique) ou à la demande de u, à qui l'exécution est
 // attribuée. Jamais pour un candidat, ni pendant une opération préparée en
-// cours sur le boîtier (décision 5). Seulement par la console
+// cours sur le boîtier (décision 5), ni vers un agent antérieur à 0.6.0
+// (ErrAgentAncien). Seulement par la console
 // (ErrSansConsole) : l'adresse de gestion seule n'est jamais déclarée, un
 // identifiant du coffre n'y part donc pas. À la demande de u, la console
 // déclarée reçoit l'identifiant d'executions.IdentifiantPour.
@@ -82,6 +84,13 @@ func lancer(ctx context.Context, d *app.Deps, u *app.Utilisateur, e equipement, 
 		return "", err
 	} else if occupe {
 		return "", ErrOccupe
+	}
+	var version string
+	if err := d.DB.QueryRowContext(ctx, `SELECT IFNULL(version_agent, '') FROM boitiers WHERE id = ?`, e.boitierID).Scan(&version); err != nil {
+		return "", err
+	}
+	if agentproto.AgentSansOperations(version) {
+		return "", ErrAgentAncien
 	}
 	script, err := executions.ScriptDeRole(ctx, d, e.boitierID, manifeste.RoleInventaireStockage, e.famille)
 	if err != nil {

@@ -60,9 +60,24 @@ func message(ctx context.Context, d *app.Deps, id int64) (agentproto.Operation, 
 	return o, nil
 }
 
+// agentSansOperations dit si l'agent annoncé par le boîtier précède
+// agentproto.VersionAgentOperations.
+func agentSansOperations(ctx context.Context, d *app.Deps, boitierID int64) (bool, error) {
+	var version string
+	err := d.DB.QueryRowContext(ctx, `SELECT IFNULL(version_agent, '') FROM boitiers WHERE id = ?`, boitierID).Scan(&version)
+	return err == nil && agentproto.AgentSansOperations(version), err
+}
+
 // envoyer envoie l'opération au boîtier s'il est en ligne et pose
-// envoyee_le ; hors ligne, elle part à sa connexion (renvoyer).
+// envoyee_le ; hors ligne, elle part à sa connexion (renvoyer). Un agent
+// antérieur à 0.6.0 l'ignorerait : elle est close en refus définitif
+// (operation.echec) au lieu d'attendre son échéance.
 func envoyer(ctx context.Context, d *app.Deps, boitierID, id int64) error {
+	if ancien, err := agentSansOperations(ctx, d, boitierID); err != nil {
+		return err
+	} else if ancien {
+		return refuser(ctx, d, boitierID, id, ErrAgentAncien)
+	}
 	if !d.Agents.EnLigne(boitierID) {
 		return nil
 	}
@@ -144,6 +159,23 @@ func ids(ctx context.Context, d *app.Deps, requete string, args ...any) ([]int64
 var refusDefinitif = []error{executions.ErrIntrouvable, executions.ErrDemande, executions.ErrAgentAncien, executions.ErrNonPublie,
 	executions.ErrPublic, executions.ErrNonDeclaree, executions.ErrIdentifiant}
 
+// refuser clôt l'opération id, pas encore close, en refus définitif :
+// operation.echec, puis operation.annuler au boîtier.
+func refuser(ctx context.Context, d *app.Deps, boitierID, id int64, cause error) error {
+	res, err := d.DB.ExecContext(ctx, `UPDATE operations SET terminee_le = ?, resultat = ? WHERE id = ? AND terminee_le IS NULL`,
+		time.Now().Unix(), ResultatRefus, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return nil
+	}
+	d.Evenements.Publier(evenements.Evenement{Type: evenements.OperationEchec, BoitierID: &boitierID, Acteur: "client",
+		Detail: map[string]string{"operation": fmt.Sprint(id), "erreur": tronquer(cause.Error(), 200)}})
+	retirer(d, boitierID, id)
+	return nil
+}
+
 // Lancer lance l'opération id à la demande du boîtier boitierID (bouton
 // « Démarrer » du client) : seulement si elle est à ce boîtier, ni
 // annulée, ni expirée, ni déjà lancée. Rien de ce que le boîtier envoie
@@ -198,12 +230,9 @@ func Lancer(ctx context.Context, d *app.Deps, boitierID, id int64) (string, erro
 			}
 			return "", err
 		}
-		if _, e := d.DB.ExecContext(ctx, `UPDATE operations SET terminee_le = ?, resultat = ? WHERE id = ?`, time.Now().Unix(), ResultatRefus, id); e != nil {
+		if e := refuser(ctx, d, boitierID, id, err); e != nil {
 			log.Printf("operations: %d : %v", id, e)
 		}
-		d.Evenements.Publier(evenements.Evenement{Type: evenements.OperationEchec, BoitierID: &boitierID, Acteur: "client",
-			Detail: map[string]string{"operation": fmt.Sprint(id), "erreur": tronquer(err.Error(), 200)}})
-		retirer(d, boitierID, id)
 		return "", err
 	}
 	fin := maintenant.Add(dureeScript(ctx, d, scriptID) + time.Minute).Unix()

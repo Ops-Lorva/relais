@@ -292,6 +292,7 @@ func cleRefus(err error) string {
 		{ErrAnnulee, "operations.error.cancelled"},
 		{ErrDejaLancee, "operations.error.started"},
 		{ErrExpiree, "operations.error.expired"},
+		{ErrAgentAncien, "operations.error.agent"},
 	} {
 		if errors.Is(err, c.err) {
 			return c.cle

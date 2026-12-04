@@ -16,6 +16,12 @@ var VersionAgentMin = [3]int{0, 4, 0}
 // lister sans répondre.
 var VersionAgentScripts = [3]int{0, 5, 0}
 
+// VersionAgentOperations est la première version d'agent qui sert les
+// opérations préparées et les lignes structurées (execution.donnees) du
+// jalon 6 ; un agent plus ancien ignore operation sans répondre, et rend
+// les lignes @equipement… dans la sortie brute sans les remonter.
+var VersionAgentOperations = [3]int{0, 6, 0}
+
 // AgentTropAncien dit si la version annoncée par l'agent (« 0.3.1 »,
 // « 0.4.0-2-gabc1234 ») précède VersionAgentMin. Une version illisible
 // (« dev » d'un agent compilé sans -ldflags, vide) est tenue pour récente.
@@ -24,6 +30,10 @@ func AgentTropAncien(version string) bool { return avant(version, VersionAgentMi
 // AgentSansScripts dit si la version annoncée par l'agent précède
 // VersionAgentScripts, avec les mêmes règles que AgentTropAncien.
 func AgentSansScripts(version string) bool { return avant(version, VersionAgentScripts) }
+
+// AgentSansOperations dit si la version annoncée par l'agent précède
+// VersionAgentOperations, avec les mêmes règles que AgentTropAncien.
+func AgentSansOperations(version string) bool { return avant(version, VersionAgentOperations) }
 
 // avant dit si version précède min ; une version illisible est tenue pour
 // récente.

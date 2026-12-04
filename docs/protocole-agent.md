@@ -602,6 +602,8 @@ Le boîtier télécharge le paquet (`GET /agent/v1/updates/{id}`, jeton d'agent 
 
 ## 17. Équipements et opérations préparées
 
+Depuis l'agent 0.6.0 (`agentproto.VersionAgentOperations`) ; un agent plus ancien ignore `operation` sans répondre et laisse les lignes structurées dans la sortie brute. Le hub refuse alors de préparer une opération (409, « agent à mettre à jour en 0.6.0 »), clôt en refus définitif celles déjà préparées quand le boîtier se connecte, et ne lance vers lui aucune relecture d'équipement, automatique ou demandée (`agentproto.AgentSansOperations`).
+
 ### Lignes structurées
 
 `ExecutionDonnees` (boîtier → hub) porte les lignes structurées d'une exécution (`@equipement`, `@interface`, `@vlan`, `@voisin`, `@stockage`, `@fichier`, `@alerte` ; grammaire dans [`scripts.md`](scripts.md)), retirées de sa sortie lisible et masquées comme elle :

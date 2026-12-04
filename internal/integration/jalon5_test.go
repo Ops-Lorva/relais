@@ -431,6 +431,8 @@ type boitierJ5 struct {
 	file      *agent.Spool
 	journal   string // appels du faux dpkg
 	installee string
+	// version annoncée par l'agent (défaut : 0.5.0).
+	version string
 	// equipement joue l'équipement de la console (défaut : equipementIOS).
 	equipement func(maitre *os.File)
 	// ops : opérations préparées (jalon 6), branchées si avecOperations.
@@ -459,7 +461,8 @@ func lancerBoitierJ5(t *testing.T, h *hub, code string, options ...optionBoitier
 	}
 	r := t.TempDir()
 	b := &boitierJ5{t: t, h: h, id: rep.BoitierID, dossier: filepath.Join(r, "etat"), journal: filepath.Join(r, "dpkg.log"),
-		installee: filepath.Join(r, "installee"), etat: agentclient.EtatDepuisAppairage(rep, privee, nil), equipement: equipementIOS}
+		installee: filepath.Join(r, "installee"), etat: agentclient.EtatDepuisAppairage(rep, privee, nil), equipement: equipementIOS,
+		version: "0.5.0"}
 	for _, o := range options {
 		o(b)
 	}
@@ -559,7 +562,7 @@ func lancerBoitierJ5(t *testing.T, h *hub, code string, options ...optionBoitier
 		sd.fins.Wait()
 		remettre()
 	})
-	b.connecter(t, "0.5.0")
+	b.connecter(t, b.version)
 	attendre(t, "Relais-J5 en ligne", func() bool { return h.P.EnLigne(b.id) })
 	return b
 }

@@ -324,6 +324,11 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, dem Demande)
 	if !peutPreparer(u, b.siteID) {
 		return 0, ErrInterdit
 	}
+	if ancien, err := agentSansOperations(ctx, d, b.ID); err != nil {
+		return 0, err
+	} else if ancien {
+		return 0, ErrAgentAncien
+	}
 	if !slices.Contains(Durees, dem.Jours) {
 		return 0, fmt.Errorf("%w : durée %d", ErrDemande, dem.Jours)
 	}
