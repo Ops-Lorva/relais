@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
@@ -35,6 +36,10 @@ var tailleMaxDepot int64 = agentproto.TailleMaxCapture
 const dossierCaptures = "captures"
 
 var errTropGros = errors.New("capture trop grosse")
+
+// avantEnregistrer est appelé entre la vérification « déjà gardée » et
+// l'insertion ; remplacé par les tests pour y glisser un dépôt concurrent.
+var avantEnregistrer = func() {}
 
 // HandlerCaptures sert POST /agent/v1/captures?outil=<id> : le boîtier,
 // authentifié par son jeton, dépose la capture d'un outil (corps pcapng,
@@ -99,9 +104,15 @@ func HandlerCaptures(d *app.Deps) http.Handler {
 			http.Error(w, "empreinte fausse", http.StatusBadRequest)
 			return
 		}
+		avantEnregistrer()
 		nomFichier := nom + "-" + time.Unix(lance, 0).UTC().Format("20060102T150405Z") + "-" + outil + ".pcapng"
 		if err := enregistrer(ctx, d, boitierID, outil, nomFichier, taille, sha, temp); err != nil {
 			mettreDeCote(d, temp)
+			if estDoublon(err) {
+				// Un dépôt concurrent de la même exécution est passé avant.
+				http.Error(w, "autre capture déjà gardée", http.StatusConflict)
+				return
+			}
 			erreurDepot(w, err)
 			return
 		}
@@ -185,6 +196,12 @@ func enregistrer(ctx context.Context, d *app.Deps, boitierID int64, outil, nom s
 		return err
 	}
 	return nil
+}
+
+// estDoublon dit si err vient de l'index unique captures(outil_id,
+// boitier_id).
+func estDoublon(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
 }
 
 func erreurDepot(w http.ResponseWriter, err error) {

@@ -233,3 +233,34 @@ func TestTelechargementElevation(t *testing.T) {
 		t.Fatal("téléchargement sans formulaire [data-elevation]")
 	}
 }
+
+// TestDepotsConcurrents : deux dépôts d'une même exécution qui passent
+// tous deux la vérification « déjà gardée » ne gardent qu'une capture ;
+// l'index unique captures(outil_id, boitier_id) refuse le second en 409
+// et son fichier chiffré est mis de côté, pas rangé.
+func TestDepotsConcurrents(t *testing.T) {
+	b := nouveauBanc(t)
+	b.jetons()
+	id := b.lancerCapture()
+	autre := []byte("autre trafic")
+	avantEnregistrer = func() {
+		avantEnregistrer = func() {}
+		if w := deposer(b, "jeton-relais-01", id, empreinte(autre), autre); w.Code != http.StatusCreated {
+			t.Errorf("dépôt concurrent : %d", w.Code)
+		}
+	}
+	t.Cleanup(func() { avantEnregistrer = func() {} })
+	if w := deposer(b, "jeton-relais-01", id, empreinte(pcapFactice), pcapFactice); w.Code != http.StatusConflict {
+		t.Fatalf("second dépôt : %d %s", w.Code, w.Body.String())
+	}
+	if n := b.nombreCaptures(); n != 1 {
+		t.Fatalf("%d captures", n)
+	}
+	echecs, _ := filepath.Glob(filepath.Join(b.d.Cfg.Donnees, "captures", "1", ".depot-*.echec"))
+	if len(echecs) != 1 {
+		t.Fatalf("dépôts mis de côté : %v", echecs)
+	}
+	if _, err := b.d.DB.Exec(`INSERT INTO captures (outil_id, boitier_id) VALUES (?, 1)`, id); err == nil {
+		t.Fatal("index unique absent")
+	}
+}
