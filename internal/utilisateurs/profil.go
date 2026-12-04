@@ -35,8 +35,9 @@ type vueProfil struct {
 // vueRebond donne de quoi rebondir en SSH par le hub.
 type vueRebond struct {
 	Empreinte  string // de la clé d'hôte, SHA256:…
-	KnownHosts string // ligne known_hosts ; vide sans RELAIS_PUBLIC_URL
+	KnownHosts string // ligne known_hosts ; vide sans RELAIS_PUBLIC_URL ni RELAIS_SSH_HOST
 	Hote, Port string
+	Saut       string // hôte[:port] pour ssh -J, port omis s'il vaut 22
 }
 
 // rebondSSH rend la vue du rebond SSH, nil s'il est désactivé.
@@ -55,10 +56,21 @@ func rebondSSH(ctx context.Context, d *app.Deps) (*vueRebond, error) {
 	if u, err := url.Parse(d.Cfg.URLPublique); err == nil {
 		v.Hote = u.Hostname()
 	}
+	if d.Cfg.SSHHote != "" {
+		v.Hote = d.Cfg.SSHHote
+	}
+	if d.Cfg.SSHPort != "" {
+		v.Port = d.Cfg.SSHPort
+	}
 	if v.Hote != "" && v.Port != "" {
 		hote := v.Hote
+		v.Saut = v.Hote
+		if strings.Contains(v.Hote, ":") {
+			v.Saut = "[" + v.Hote + "]"
+		}
 		if v.Port != "22" {
 			hote = "[" + v.Hote + "]:" + v.Port
+			v.Saut = net.JoinHostPort(v.Hote, v.Port)
 		}
 		v.KnownHosts = hote + " " + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))
 	}

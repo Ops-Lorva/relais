@@ -36,7 +36,9 @@ Pour que l'assistant propose un réseau de tunnel qui ne chevauche pas ceux de l
 echo "RELAIS_HOST_NETWORKS=$(ip -4 -o addr show scope global | awk '{print $4}' | python3 -c 'import sys,ipaddress;print(",".join(str(ipaddress.ip_interface(l.strip()).network) for l in sys.stdin if l.strip()))')" >> .env
 ```
 
-`RELAIS_SSH_LISTEN` (écoute du rebond SSH) vaut `:2222` par défaut, qu'elle soit absente ou vide ; `off` désactive le rebond. Si on la change, changer aussi le port publié de `docker-compose.yml`. `RELAIS_WEBAUTHN_RP_ID` (identifiant des passkeys) vaut par défaut l'hôte de `RELAIS_PUBLIC_URL` ; `RELAIS_WG_PORT` (port d'écoute dans le conteneur, 51820) ne se change qu'avec le port publié de `docker-compose.yml`.
+`RELAIS_SSH_LISTEN` (écoute du rebond SSH) vaut `:2222` par défaut, qu'elle soit absente ou vide ; `off` désactive le rebond. Si on la change, changer aussi le port publié de `docker-compose.yml`. `RELAIS_SSH_HOST`, facultatif, est le nom (ou l'adresse) public du rebond, avec un port public facultatif, par exemple `ssh.relais.example.com:2522` ; c'est lui que `/profile` met dans l'exemple `ssh -J` et la ligne `known_hosts`. Par défaut : l'hôte de `RELAIS_PUBLIC_URL` et le port de `RELAIS_SSH_LISTEN`.
+
+> **Rebond SSH derrière un proxy.** Un proxy HTTP ou un CDN (Cloudflare…) ne transporte pas SSH : si le nom de `RELAIS_PUBLIC_URL` passe par l'un d'eux, définir `RELAIS_SSH_HOST` avec un nom DNS direct vers l'IP publique du hub (ou cette IP). Si le port 2222 de l'hôte est déjà pris (par exemple par le SSH d'un GitLab), changer `RELAIS_SSH_LISTEN` et le mappage `ports:` de `docker-compose.yml` ensemble, et donner le port publié dans `RELAIS_SSH_HOST` s'il diffère de celui d'écoute. `RELAIS_WEBAUTHN_RP_ID` (identifiant des passkeys) vaut par défaut l'hôte de `RELAIS_PUBLIC_URL` ; `RELAIS_WG_PORT` (port d'écoute dans le conteneur, 51820) ne se change qu'avec le port publié de `docker-compose.yml`.
 
 **Sauvegarder la clé maîtresse hors du serveur** (coffre de mots de passe). Sans elle, la bibliothèque, les enregistrements, les archives de scripts et les secrets des réglages ne se relisent plus.
 

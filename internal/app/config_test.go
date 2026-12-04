@@ -223,3 +223,31 @@ func TestConfigSSHListen(t *testing.T) {
 		}
 	}
 }
+
+// TestConfigSSHHost : RELAIS_SSH_HOST donne le nom public du rebond, avec
+// un port public facultatif ; vide, l'hôte de l'URL publique et le port
+// d'écoute servent.
+func TestConfigSSHHost(t *testing.T) {
+	for v, attendu := range map[string][2]string{
+		"":                            {"", ""},
+		"ssh.relais.example.com":      {"ssh.relais.example.com", ""},
+		"ssh.relais.example.com:2522": {"ssh.relais.example.com", "2522"},
+		"203.0.113.7:22":              {"203.0.113.7", "22"},
+		"2001:db8::7":                 {"2001:db8::7", ""},
+		"[2001:db8::7]:2522":          {"2001:db8::7", "2522"},
+	} {
+		cfg, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64, "RELAIS_SSH_HOST": v}, nil))
+		if err != nil {
+			t.Fatalf("%q : %v", v, err)
+		}
+		if cfg.SSHHote != attendu[0] || cfg.SSHPort != attendu[1] {
+			t.Errorf("%q : SSHHote %q, SSHPort %q, attendu %q", v, cfg.SSHHote, cfg.SSHPort, attendu)
+		}
+	}
+	for _, v := range []string{"ssh://relais.example.com", "relais.example.com:0", "relais.example.com:ssh", ":2522", "relais example.com", "relais.example.com/x"} {
+		_, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64, "RELAIS_SSH_HOST": v}, nil))
+		if err == nil || !strings.Contains(err.Error(), "RELAIS_SSH_HOST") {
+			t.Errorf("%q : erreur %v", v, err)
+		}
+	}
+}

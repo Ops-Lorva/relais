@@ -31,7 +31,7 @@
 Host {{t "profile.ssh.box_pattern"}}
     ProxyJump relais-hub
     User tech</pre>
-    <p>{{t "profile.ssh.usage"}} <span class="mono">ssh -J {{$v.Identifiant}}@{{.Hote}}{{if ne .Port "22"}}:{{.Port}}{{end}} tech@{{t "profile.ssh.box_pattern"}}</span></p>{{end}}
+    <p>{{t "profile.ssh.usage"}} <span class="mono">ssh -J {{$v.Identifiant}}@{{.Saut}} tech@{{t "profile.ssh.box_pattern"}}</span></p>{{end}}
   </div>{{end}}
   <div class="stack">
     <div class="card"><h4>{{t "profile.pin.title"}}</h4>

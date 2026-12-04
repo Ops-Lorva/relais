@@ -141,9 +141,9 @@ Depuis le hub, un technicien qui a le droit sur le site du boîtier peut l'attei
 
 ### Rebond SSH
 
-Le hub écoute en TCP sur le port 2222 (`RELAIS_SSH_LISTEN`, voir [`INSTALL.md`](../INSTALL.md)). Il ne donne ni shell ni commande : il relaie seulement une connexion vers le SSH du boîtier (port 22), qu'il désigne par son nom (sans tenir compte de la casse) ou par son adresse de tunnel. Le chiffrement reste de bout en bout entre le poste et le boîtier.
+Le hub écoute en TCP sur le port 2222 (`RELAIS_SSH_LISTEN`, voir [`INSTALL.md`](../INSTALL.md)) ; on le joint par le nom de l'URL publique du hub, ou par celui de `RELAIS_SSH_HOST` quand l'URL publique passe par un proxy HTTP ou un CDN, qui ne transporte pas SSH. Il ne donne ni shell ni commande : il relaie seulement une connexion vers le SSH du boîtier (port 22), qu'il désigne par son nom (sans tenir compte de la casse) ou par son adresse de tunnel. Le chiffrement reste de bout en bout entre le poste et le boîtier.
 
-La carte « Rebond SSH » du profil (`/profile`) donne l'empreinte de la clé du hub, la ligne `known_hosts` à copier et un exemple de `~/.ssh/config`. Sans configuration :
+La carte « Rebond SSH » du profil (`/profile`) donne l'empreinte de la clé du hub, la ligne `known_hosts` à copier et un exemple de `~/.ssh/config`, avec le nom et le port à utiliser (ceux de `RELAIS_SSH_HOST` s'il est défini). Sans configuration :
 
 ```sh
 ssh -J lea@relais.example.com:2222 tech@nom-du-boitier

@@ -42,6 +42,11 @@ type Config struct {
 	// SSHListen : RELAIS_SSH_LISTEN, adresse d'écoute du rebond SSH,
 	// ":2222" par défaut ; vide (RELAIS_SSH_LISTEN=off), rebond désactivé.
 	SSHListen string
+	// SSHHote, SSHPort : RELAIS_SSH_HOST, nom (ou adresse) et port publics
+	// du rebond donnés dans /profile, quand l'hôte de URLPublique passe
+	// par un proxy HTTP ou que Docker publie un autre port. Vides : hôte
+	// de URLPublique, port de SSHListen.
+	SSHHote, SSHPort string
 	// Sauvegardes : RELAIS_BACKUP_DIR, dossier des archives de sauvegarde,
 	// volume séparé de Donnees.
 	Sauvegardes string

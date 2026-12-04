@@ -8,8 +8,10 @@
 # (« Nom: valeur ») pour passer un proxy authentifiant.
 # Les pages sont demandées en français (Accept-Language: fr), langue des
 # textes vérifiés, sauf si RELAIS_RECETTE_ENTETE pose Accept-Language.
-# RELAIS_RECETTE_SSH, facultatif : hôte:port du rebond SSH (par défaut
-# l'hôte de l'URL, port 2222) ; « non » si RELAIS_SSH_LISTEN est vide.
+# RELAIS_RECETTE_SSH, facultatif : hôte du rebond SSH, port facultatif
+# (2222 par défaut), sous la même forme que RELAIS_SSH_HOST, comme
+# ssh.relais.example.com:2522 ; à défaut RELAIS_SSH_HOST, puis l'hôte de
+# l'URL. « non » si RELAIS_SSH_LISTEN est vide.
 # Sort en erreur au premier écart.
 set -euo pipefail
 
@@ -26,6 +28,25 @@ fi
 if ! grep -qi '^accept-language:' <<<"${RELAIS_RECETTE_ENTETE:-}"; then
 	entete+=(-H "Accept-Language: fr")
 fi
+
+# decouper_ssh écrit « hôte port » pour « hôte », « hôte:port »,
+# « adresse IPv6 » ou « [adresse IPv6]:port » ; port 2222 par défaut.
+decouper_ssh() {
+	local v="$1" hote port=2222
+	if [[ "$v" == \[* ]]; then
+		hote="${v%%]*}"
+		hote="${hote#[}"
+		[[ "$v" == *]:* ]] && port="${v##*]:}"
+	elif [[ "$v" == *:*:* ]]; then
+		hote="$v"
+	elif [[ "$v" == *:* ]]; then
+		hote="${v%:*}"
+		port="${v##*:}"
+	else
+		hote="$v"
+	fi
+	printf '%s %s\n' "$hote" "$port"
+}
 
 ok() { printf 'ok    %s\n' "$1"; }
 ko() {
@@ -105,7 +126,7 @@ attendre_code "GET /agent/v1 sans jeton" "$(requete GET /agent/v1)" 401
 ok "/agent/v1 refuse sans jeton"
 
 # Rebond SSH : bannière et clé d'hôte, sans tentative d'authentification.
-ssh_cible="${RELAIS_RECETTE_SSH:-}"
+ssh_cible="${RELAIS_RECETTE_SSH:-${RELAIS_SSH_HOST:-}}"
 if [[ -z "$ssh_cible" ]]; then
 	hote="${base#*://}"
 	hote="${hote%%/*}"
@@ -120,10 +141,7 @@ fi
 if [[ "$ssh_cible" == non ]]; then
 	ok "rebond SSH non vérifié (RELAIS_RECETTE_SSH=non)"
 else
-	ssh_hote="${ssh_cible%:*}"
-	ssh_hote="${ssh_hote#[}"
-	ssh_hote="${ssh_hote%]}"
-	ssh_port="${ssh_cible##*:}"
+	read -r ssh_hote ssh_port <<<"$(decouper_ssh "$ssh_cible")"
 	command -v ssh-keyscan >/dev/null || ko "ssh-keyscan absent (paquet openssh-client)"
 	r="$(ssh-keyscan -T 10 -t ed25519 -p "$ssh_port" "$ssh_hote" 2>&1 || true)"
 	grep -q 'SSH-2.0-Relais' <<<"$r" || ko "rebond SSH $ssh_cible : bannière SSH-2.0-Relais absente : « $(head -n1 <<<"${r:-rien reçu}") »"
