@@ -28,4 +28,6 @@
   "scripts.error.refused": "Archive refused: {0}",
   "scripts.error.not_found": "Script not found",
   "scripts.audit.imported": "Imports the script"
-,"scripts.tab.sources":"Sources","scripts.tree":"Tree","scripts.breadcrumb":"Breadcrumb","scripts.search.label":"Search","scripts.search.all":"Everywhere","scripts.search.submit":"Search","scripts.col.description":"Description","scripts.col.origin":"Origin"}
+,"scripts.tab.sources":"Sources","scripts.tree":"Tree","scripts.breadcrumb":"Breadcrumb","scripts.search.label":"Search","scripts.search.all":"Everywhere","scripts.search.submit":"Search","scripts.col.description":"Description","scripts.col.origin":"Origin",
+  "scripts.run": "Run"
+}
