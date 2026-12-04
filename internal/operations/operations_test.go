@@ -442,6 +442,40 @@ func TestDemarrerDejaLancee(t *testing.T) {
 	}
 }
 
+// TestRefusBoitierRetire : un execution.lancer refusé par le boîtier
+// (code -3, arrivé après son délai) clôt l'opération en échec et la retire
+// du boîtier tout de suite, sans attendre un nouvel appui du client.
+func TestRefusBoitierRetire(t *testing.T) {
+	b := nouveauBanc(t)
+	id := b.preparer(lea, b.demande())
+	b.demarrer(1, fmt.Sprintf(`{"id":%d}`, id))
+	_, _, _, _, exec, _ := b.colonnes(id)
+	fin, _ := agentproto.Nouveau(agentproto.TExecutionFin, agentproto.ExecutionFin{ID: exec, Code: agentproto.CodeLancement,
+		DerniereErreur: "aucune opération démarrée sur le boîtier", Fin: time.Now().Unix()})
+	b.fa.Recevoir(1, fin)
+	if _, terminee, _, _, _, resultat := b.colonnes(id); terminee == 0 || resultat != executions.EtatEchec {
+		t.Fatalf("terminee_le %d, resultat %q", terminee, resultat)
+	}
+	if a := envois[agentproto.OperationAnnuler](b, 1, agentproto.TOperationAnnuler); len(a) != 1 || a[0].ID != id {
+		t.Fatalf("operation.annuler %+v", a)
+	}
+
+	// Une fin ordinaire, réussie ou en échec, ne retire rien.
+	for _, code := range []int{0, 3} {
+		x := b.preparer(lea, b.demande())
+		b.demarrer(1, fmt.Sprintf(`{"id":%d}`, x))
+		_, _, _, _, exec, _ := b.colonnes(x)
+		fin, _ := agentproto.Nouveau(agentproto.TExecutionFin, agentproto.ExecutionFin{ID: exec, Code: code, Fin: time.Now().Unix()})
+		b.fa.Recevoir(1, fin)
+		if _, terminee, _, _, _, _ := b.colonnes(x); terminee == 0 {
+			t.Fatalf("code %d : non close", code)
+		}
+	}
+	if a := envois[agentproto.OperationAnnuler](b, 1, agentproto.TOperationAnnuler); len(a) != 1 {
+		t.Fatalf("operation.annuler après une fin ordinaire : %+v", a)
+	}
+}
+
 // TestAnnulee : annuler retire l'opération du boîtier, arrête le service
 // du fichier, et l'opération ne se lance plus. Seuls l'admin et le
 // technicien du site annulent ; une opération lancée ne s'annule pas.

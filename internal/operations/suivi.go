@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/evenements"
@@ -89,13 +90,15 @@ func conclureExecution(ctx context.Context, d *app.Deps, boitierID int64, exec s
 
 // conclure clôt l'opération si son exécution est finie : terminee_le (fin
 // de l'exécution), resultat (son état), puis operation.terminee ou
-// operation.echec, une seule fois.
+// operation.echec, une seule fois. Un execution.lancer refusé par le
+// boîtier (code -3 : arrivé après son délai) retire aussi l'opération du
+// boîtier (operation.annuler), qui sinon la croirait encore prête.
 func conclure(ctx context.Context, d *app.Deps, id int64) error {
-	var boitierID, fin int64
+	var boitierID, fin, code int64
 	var exec, etat, erreur, script string
 	err := d.DB.QueryRowContext(ctx, `SELECT o.boitier_id, e.id, e.etat, IFNULL(e.fin, 0), IFNULL(e.derniere_erreur, ''),
-		TRIM(IFNULL(e.slug, '') || ' ' || IFNULL(e.version, '')) FROM operations o JOIN executions e ON e.id = o.execution_id WHERE o.id = ?`, id).
-		Scan(&boitierID, &exec, &etat, &fin, &erreur, &script)
+		TRIM(IFNULL(e.slug, '') || ' ' || IFNULL(e.version, '')), IFNULL(e.code, 0) FROM operations o JOIN executions e ON e.id = o.execution_id WHERE o.id = ?`, id).
+		Scan(&boitierID, &exec, &etat, &fin, &erreur, &script, &code)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -114,6 +117,9 @@ func conclure(ctx context.Context, d *app.Deps, id int64) error {
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
 		return nil
+	}
+	if code == agentproto.CodeLancement {
+		retirer(d, boitierID, id)
 	}
 	e := evenements.Evenement{Type: evenements.OperationTerminee, BoitierID: &boitierID, Acteur: "client",
 		Detail: map[string]string{"operation": fmt.Sprint(id), "script": script, "execution": exec}}
