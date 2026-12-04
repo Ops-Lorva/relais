@@ -86,7 +86,7 @@ func TestOutilsSortieDirecte(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Header().Get("Location"))
 	}
 	contient(t, demander(t, h, "GET", "/outils/suivi/p1", nil, "").Body.String(),
-		`data-flux="/outils/flux/p1"`, `/outils/outils.js`, `action="/outils/arreter/p1"`)
+		`<pre class="term" data-flux="/outils/flux/p1"`, `/outils/outils.js`, `action="/outils/arreter/p1"`)
 
 	srv := serveurTechnicien(t, h)
 	r, err := http.Get(srv.URL + "/outils/flux/p1")

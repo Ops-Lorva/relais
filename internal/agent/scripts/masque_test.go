@@ -56,7 +56,7 @@ func TestMasquageFormesEchappees(t *testing.T) {
 	m := nouveauMasque([]string{secret, "-----BEGIN KEY-----\nAAAAB3NzaC1yc2E\n-----END KEY-----\n", ""})
 	for _, forme := range []string{
 		secret,
-		`p@ss w\"rd/é&<x>'\\`, // JSON, Go
+		`p@ss w\"rd/é&<x>'\\`,                // JSON, Go
 		`p@ss w\"rd/é\u0026\u003cx\u003e'\\`, // JSON avec échappement HTML
 		`p%40ss+w%22rd%2F%C3%A9%26%3Cx%3E%27%5C`,
 		`p@ss%20w%22rd%2F%C3%A9&%3Cx%3E%27%5C`,

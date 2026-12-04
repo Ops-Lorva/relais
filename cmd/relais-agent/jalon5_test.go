@@ -201,8 +201,10 @@ func TestPaquetJalon5(t *testing.T) {
 	if regexp.MustCompile(`usermod[^\n]*relais-script`).MatchString(postinst) {
 		t.Error("postinst : relais-script ajouté à un groupe")
 	}
-	if !strings.Contains(lireDeploy(t, "debian/prerm"), "relais-maj.path") {
-		t.Error("prerm : relais-maj.path non arrêté")
+	for _, u := range []string{"relais-maj.path", "relais-maj.service"} {
+		if !regexp.MustCompile(`deb-systemd-invoke stop [^\n]*\b` + regexp.QuoteMeta(u) + `\b`).MatchString(lireDeploy(t, "debian/prerm")) {
+			t.Errorf("prerm : %s non arrêté", u)
+		}
 	}
 	if strings.Count(lireDeploy(t, "debian/postrm"), "relais-maj.path") < 3 {
 		t.Error("postrm : relais-maj.path ni masqué ni purgé")

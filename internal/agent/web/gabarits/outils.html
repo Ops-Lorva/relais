@@ -2,7 +2,7 @@
 {{define "contenu"}}{{with .Donnees}}
 {{- if .Suivi}}
 <div class="card"><h4>{{t "box.tools.live"}}</h4>
-<pre class="code" data-flux="/outils/flux/{{.Suivi}}" data-erreur="{{t "box.tools.flux.lost"}}"></pre>
+<pre class="term" data-flux="/outils/flux/{{.Suivi}}" data-erreur="{{t "box.tools.flux.lost"}}"></pre>
 <form method="post" action="/outils/arreter/{{.Suivi}}"><button class="btn warnb" type="submit">{{t "box.tools.stop"}}</button></form></div>
 {{- end}}
 {{- with .DNS}}
