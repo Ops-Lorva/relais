@@ -7,7 +7,7 @@
 {{- else}}
 {{- with .Motif}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
 {{- with .Capture}}
-<div class="card"><h4>{{t "tools.capture"}}</h4><ul class="list"><li>{{.Nom}}<span class="r">{{taille .Taille}} <a class="btn" href="{{$base}}/capture">{{t "tools.download"}}</a></span></li></ul></div>
+<div class="card"><h4>{{t "tools.capture"}}</h4><ul class="list"><li>{{.Nom}}<span class="r">{{taille .Taille}} <form method="get" action="{{$base}}/capture" data-elevation><button class="btn" type="submit">{{t "tools.download"}}</button></form></span></li></ul></div>
 {{- end}}
 {{- if .Hotes}}
 <div class="card"><h4>{{tn "tools.hosts" (len .Hotes) (len .Hotes)}}</h4><div class="tw"><table class="t">

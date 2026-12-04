@@ -192,8 +192,8 @@ func erreurDepot(w http.ResponseWriter, err error) {
 	http.Error(w, "erreur interne", http.StatusInternalServerError)
 }
 
-// telecharger sert GET /devices/{id}/tools/runs/{run}/capture : la capture
-// déchiffrée, en pièce jointe ; journalisé.
+// telecharger sert GET /devices/{id}/tools/runs/{run}/capture, sous
+// élévation : la capture déchiffrée, en pièce jointe ; journalisé.
 func (h *hub) telecharger(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	b, ok := h.boitierVisible(w, r)

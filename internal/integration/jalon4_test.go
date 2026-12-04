@@ -443,8 +443,8 @@ func TestToutParLeSecours(t *testing.T) {
 		t.Fatalf("résultat du ping :\n%s", extrait(r.Corps))
 	}
 
-	// Capture : élévation exigée, puis déposée par le boîtier et
-	// téléchargée depuis le hub.
+	// Capture : élévation exigée pour la lancer et la télécharger ; déposée
+	// par le boîtier, téléchargée depuis le hub.
 	capture := url.Values{"interface": {iface}, "duree": {"30"}}
 	if r := lea.post(fmt.Sprintf("/devices/%d/tools/capture", id), capture); r.Code != http.StatusForbidden {
 		t.Fatalf("capture sans élévation : %d", r.Code)
@@ -455,7 +455,10 @@ func TestToutParLeSecours(t *testing.T) {
 		return compter(t, h, `SELECT COUNT(*) FROM outils_executions x JOIN captures c ON c.outil_id = x.id
 			WHERE x.id = ? AND x.fini_le IS NOT NULL AND IFNULL(x.erreur, '') = ''`, run) == 1
 	})
-	r = exiger(t, "téléchargement", lea.get(fmt.Sprintf("/devices/%d/tools/runs/%s/capture", id, run)), http.StatusOK)
+	if r := lea.get(fmt.Sprintf("/devices/%d/tools/runs/%s/capture", id, run)); r.Code != http.StatusForbidden {
+		t.Fatalf("téléchargement sans élévation : %d", r.Code)
+	}
+	r = exiger(t, "téléchargement", lea.get(fmt.Sprintf("/devices/%d/tools/runs/%s/capture?elevation=%s", id, run, url.QueryEscape(lea.elever()))), http.StatusOK)
 	if r.Corps != string(pcapFactice) {
 		t.Fatalf("capture téléchargée : %q", r.Corps)
 	}

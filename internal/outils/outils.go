@@ -3,11 +3,10 @@
 // chiffrés au repos, les captures et les résultats de scan.
 //
 // Droits : technicien du site du boîtier (ou admin), comme la console.
-// Lancer une capture exige en plus l'élévation (auth.ExigerElevation) :
-// elle donne accès au trafic du client, comme une console. Ping,
-// traceroute, DNS et scan n'en demandent pas ; télécharger une capture
-// non plus, comme relire une session enregistrée. Lancement, arrêt et
-// téléchargement sont journalisés.
+// Lancer ou télécharger une capture exige en plus l'élévation
+// (auth.ExigerElevation) : elle donne accès au trafic du client, comme une
+// console. Ping, traceroute, DNS et scan n'en demandent pas. Lancement,
+// arrêt et téléchargement sont journalisés.
 package outils
 
 import (
@@ -20,6 +19,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -55,7 +55,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /devices/{id}/tools/runs/{run}", h.resultat)
 	mux.HandleFunc("GET /devices/{id}/tools/runs/{run}/events", h.flux)
 	mux.HandleFunc("POST /devices/{id}/tools/runs/{run}/stop", h.arreter)
-	mux.HandleFunc("GET /devices/{id}/tools/runs/{run}/capture", h.telecharger)
+	mux.HandleFunc("GET /devices/{id}/tools/runs/{run}/capture", auth.ExigerElevation(d, h.telecharger))
 }
 
 // Erreurs posées par le hub sur une exécution (colonne erreur) : clés de

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/sauvegardes"
@@ -154,7 +155,7 @@ func TestCaptureChiffree(t *testing.T) {
 	}
 
 	page := servir(b.hub(lea), httptest.NewRequest("GET", "/devices/1/tools/runs/"+id, nil)).Body.String()
-	if !strings.Contains(page, `href="/devices/1/tools/runs/`+id+`/capture"`) {
+	if !strings.Contains(page, `action="/devices/1/tools/runs/`+id+`/capture"`) {
 		t.Fatal("page sans téléchargement")
 	}
 	w := servir(b.hub(lea), httptest.NewRequest("GET", "/devices/1/tools/runs/"+id+"/capture", nil))
@@ -196,5 +197,39 @@ func TestCaptureAbsente(t *testing.T) {
 	id := b.lancerCapture()
 	if w := servir(b.hub(lea), httptest.NewRequest("GET", "/devices/1/tools/runs/"+id+"/capture", nil)); w.Code != http.StatusNotFound {
 		t.Fatalf("%d", w.Code)
+	}
+}
+
+// TestTelechargementElevation : télécharger une capture exige
+// l'élévation, comme la lancer : c'est du trafic client. Une session TOTP
+// sans jeton est refusée et rien n'est journalisé ; avec un jeton valable
+// en paramètre (formulaire GET [data-elevation]), la capture part.
+func TestTelechargementElevation(t *testing.T) {
+	b := nouveauBanc(t)
+	b.jetons()
+	id := b.lancerCapture()
+	if w := deposer(b, "jeton-relais-01", id, empreinte(pcapFactice), pcapFactice); w.Code != http.StatusCreated {
+		t.Fatalf("dépôt : %d", w.Code)
+	}
+	b.recevoir(1, agentproto.TOutilFin, agentproto.OutilFin{ID: id, Capture: true, Resultat: &agentproto.ResultatOutil{Type: "capture", Debut: 1, Fin: 61}})
+	c := b.session(lea.ID, "totp")
+	h := b.hubSession(lea, c)
+	cible := "/devices/1/tools/runs/" + id + "/capture"
+	if w := servir(h, httptest.NewRequest("GET", cible, nil)); w.Code != http.StatusForbidden || bytes.Contains(w.Body.Bytes(), pcapFactice) {
+		t.Fatalf("sans élévation : %d", w.Code)
+	}
+	if j := b.journal("tools.audit.capture_downloaded"); len(j) != 0 {
+		t.Fatalf("journal %q", j)
+	}
+	if _, err := b.d.DB.Exec(`INSERT INTO elevations (jeton_hash, session_hash, cree_le, expire_le) VALUES (?, ?, ?, ?)`,
+		store.HashJeton("jeton-eleve"), store.HashJeton(c.Value), time.Now().Unix(), time.Now().Add(time.Minute).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if w := servir(h, httptest.NewRequest("GET", cible+"?elevation=jeton-eleve", nil)); w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), pcapFactice) {
+		t.Fatalf("avec élévation : %d", w.Code)
+	}
+	page := servir(h, httptest.NewRequest("GET", "/devices/1/tools/runs/"+id, nil)).Body.String()
+	if !strings.Contains(page, `action="`+cible+`" data-elevation`) {
+		t.Fatal("téléchargement sans formulaire [data-elevation]")
 	}
 }
