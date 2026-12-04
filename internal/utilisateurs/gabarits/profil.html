@@ -31,7 +31,20 @@
 Host {{t "profile.ssh.box_pattern"}}
     ProxyJump relais-hub
     User tech</pre>
-    <p>{{t "profile.ssh.usage"}} <span class="mono">ssh -J {{$v.Identifiant}}@{{.Saut}} tech@{{t "profile.ssh.box_pattern"}}</span></p>{{end}}
+    <p>{{t "profile.ssh.usage"}} <span class="mono">ssh -J {{$v.Identifiant}}@{{.Saut}} tech@{{t "profile.ssh.box_pattern"}}</span></p>
+    <div class="row"><a class="btn pri" href="/profile/ssh-config" download="relais.conf">{{t "profile.ssh_config.download"}}</a></div>
+    <p>{{t "profile.ssh_config.include"}}</p>
+    <pre class="code">Include ~/.ssh/relais.conf</pre>
+    <p>{{t "profile.ssh_config.curl"}}</p>
+    <pre class="code">curl -fsH "Authorization: Bearer {{or $v.JetonTire (t "profile.ssh_config.token_placeholder")}}" {{$v.URLHub}}/ssh-config -o ~/.ssh/relais.conf</pre>
+    {{- with $v.JetonTire}}
+    <div class="stack"><div class="code" data-jeton>{{.}}</div><p style="color:var(--muted)">{{t "profile.ssh_config.token_once"}}</p></div>
+    {{- end}}
+    <div class="row">
+      {{- with $v.Jeton}}<span>{{t "profile.ssh_config.token_since" (date .CreeLe)}}{{if .UtiliseLe.Valid}} · {{t "profile.ssh_config.token_used" (date .UtiliseLe.Int64)}}{{end}}</span>
+      <form method="post" action="/profile/ssh-config/token/revoke"><button class="btn" type="submit">{{t "profile.ssh_config.token_revoke"}}</button></form>{{end}}
+      <form method="post" action="/profile/ssh-config/token"><button class="btn" type="submit">{{if $v.Jeton}}{{t "profile.ssh_config.token_renew"}}{{else}}{{t "profile.ssh_config.token_create"}}{{end}}</button></form>
+    </div>{{end}}
   </div>{{end}}
   <div class="stack">
     <div class="card"><h4>{{t "profile.pin.title"}}</h4>

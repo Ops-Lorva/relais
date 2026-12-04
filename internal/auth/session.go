@@ -26,8 +26,8 @@ const (
 
 // cheminsPublics sont servis sans session : exacts, ou par préfixe s'ils
 // finissent par « / ». /agent/v1 est servi par le routeur avant ce
-// middleware.
-var cheminsPublics = []string{"/static/", "/health", "/login", "/login/passkey", "/login/passkey/options", "/setup", "/api/v1/pairing", "/invite/"}
+// middleware. /ssh-config s'authentifie par jeton personnel.
+var cheminsPublics = []string{"/static/", "/health", "/login", "/login/passkey", "/login/passkey/options", "/setup", "/api/v1/pairing", "/invite/", "/ssh-config"}
 
 // cheminsDeuxFA et cheminsInscription sont les seuls chemins permis à une
 // session qui attend son second facteur, ou qui doit en inscrire un.

@@ -587,6 +587,9 @@ func changerEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, actif bool
 				_, err = tx.ExecContext(ctx, `UPDATE sessions_web SET expire_le = ? WHERE utilisateur_id = ? AND expire_le > ?`, maintenant, id, maintenant)
 			}
 			if err == nil {
+				_, err = tx.ExecContext(ctx, `UPDATE jetons_config_ssh SET revoque_le = ? WHERE utilisateur_id = ? AND revoque_le IS NULL`, maintenant, id)
+			}
+			if err == nil {
 				err = annulerInvitations(ctx, tx, id, maintenant)
 			}
 		}

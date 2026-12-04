@@ -156,6 +156,20 @@ scp -J lea@relais.example.com:2222 config.txt tech@nom-du-boitier:echange/
 - Au-delà du rebond, c'est le boîtier qui décide : compte `tech`, clés distribuées par le hub, menu SSH, `sudo` pour l'administration (voir plus haut).
 - Un technicien qui perd l'accès (boîtier déplacé vers un autre site, droit retiré, compte désactivé, clé retirée) voit ses rebonds ouverts fermés aussitôt.
 
+**Fichier de config SSH.** Le lien « Config SSH » du profil télécharge `relais.conf` : un bloc `relais-hub` (adresse publiée, port, identifiant) et un bloc par boîtier visible (`Host <nom>`, compte `tech`, `ProxyJump relais-hub`). Il suffit ensuite de `ssh <nom-du-boitier>`. Le fichier sert aussi de `known_hosts` pour le hub (sa dernière ligne porte la clé du hub) : aucune question à la première connexion, et une clé du hub qui changerait est refusée. Il doit donc être enregistré sous `~/.ssh/relais.conf`, et inclus en tête de `~/.ssh/config` :
+
+```
+Include ~/.ssh/relais.conf
+```
+
+Un boîtier dont le nom contient un caractère que `ssh_config` n'accepte pas (espace, `*`, `?`, `!`…) y figure sous un nom nettoyé, joint par son adresse de tunnel. Pour le tenir à jour sans navigateur, créer un jeton dans le profil (affiché une seule fois, révocable, il ne sert qu'à lire ce fichier) :
+
+```sh
+curl -fsH "Authorization: Bearer <jeton>" https://relais.example.com/ssh-config -o ~/.ssh/relais.conf
+```
+
+Le fichier suit les droits du moment : un boîtier ajouté apparaît au téléchargement suivant, un site retiré en fait disparaître les boîtiers, un compte désactivé perd son jeton. Les lectures par jeton sont limitées (10 par minute et par adresse) et journalisées avec le numéro du jeton.
+
 ### Shell dans le navigateur
 
 Fiche du boîtier, onglet Shell : un terminal sur le boîtier, sans SSH ni clé. Il demande un second facteur récent ; la session est enregistrée et relue dans les sessions du boîtier, comme une console. Trois shells à la fois au plus par boîtier.

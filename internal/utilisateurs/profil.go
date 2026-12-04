@@ -29,7 +29,15 @@ type vueProfil struct {
 	PINLe       int64      // 0 : PIN non défini
 	PINTire     string     // PIN tout juste tiré, affiché cette seule fois
 	Rebond      *vueRebond // nil : rebond SSH désactivé
+	// Fichier de config SSH : jeton en cours (nil : aucun), jeton tout
+	// juste tiré, affiché cette seule fois, et URL du hub pour curl.
+	Jeton     *jetonConfig
+	JetonTire string
+	URLHub    string
 }
+
+// tires porte les secrets tout juste tirés, affichés une seule fois.
+type tires struct{ PIN, Jeton string }
 
 // vueRebond donne de quoi rebondir en SSH par le hub.
 type vueRebond struct {
@@ -75,12 +83,12 @@ type choixLangue struct {
 // pageProfil affiche le profil de l'utilisateur connecté, avec un message
 // (ko : message d'erreur).
 func pageProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool) {
-	afficherProfil(w, r, d, code, message, ko, "")
+	afficherProfil(w, r, d, code, message, ko, tires{})
 }
 
-// afficherProfil est pageProfil avec, s'il n'est pas vide, le PIN qui
-// vient d'être tiré.
-func afficherProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool, pinTire string) {
+// afficherProfil est pageProfil avec le PIN ou le jeton de config SSH qui
+// viennent d'être tirés.
+func afficherProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool, t tires) {
 	u := app.UtilisateurDe(r.Context())
 	cles, err := clesDe(r.Context(), d, u.ID)
 	if err != nil {
@@ -102,13 +110,23 @@ func afficherProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code in
 		erreurInterne(w, r, err)
 		return
 	}
+	jeton, err := jetonEnCours(r.Context(), d, u.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	urlHub := d.Cfg.URLPublique
+	if urlHub == "" {
+		urlHub = "https://" + r.Host
+	}
 	courante := i18n.LangueDe(r.Context())
 	var langues []choixLangue
 	for _, l := range i18n.Langues {
 		langues = append(langues, choixLangue{Code: l, Nom: i18n.T(l, "profile.language.name"), Choisie: l == courante})
 	}
 	ui.Afficher(w, r, gabarits, "profil", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "profile.title"), Nav: "profil", Message: message,
-		Donnees: vueProfil{Nom: u.Nom, Cles: cles, Langues: langues, Ko: ko, Identifiant: identifiant, PINLe: pinLe.Int64, PINTire: pinTire, Rebond: rebond}})
+		Donnees: vueProfil{Nom: u.Nom, Cles: cles, Langues: langues, Ko: ko, Identifiant: identifiant, PINLe: pinLe.Int64, PINTire: t.PIN, Rebond: rebond,
+			Jeton: jeton, JetonTire: t.Jeton, URLHub: urlHub}})
 }
 
 func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {

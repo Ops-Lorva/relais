@@ -4,5 +4,18 @@
   "profile.ssh.known_hosts": "Línea para añadir a ~/.ssh/known_hosts:",
   "profile.ssh.config": "Ejemplo para ~/.ssh/config:",
   "profile.ssh.box_pattern": "nombre-del-equipo",
-  "profile.ssh.usage": "O, sin configuración:"
+  "profile.ssh.usage": "O, sin configuración:",
+  "profile.ssh_config.download": "Config SSH",
+  "profile.ssh_config.include": "Al principio de ~/.ssh/config:",
+  "profile.ssh_config.curl": "Actualización con curl:",
+  "profile.ssh_config.token_placeholder": "<token>",
+  "profile.ssh_config.token_once": "Token mostrado solo esta vez. Solo sirve para leer este archivo.",
+  "profile.ssh_config.token_since": "Token creado el {0}",
+  "profile.ssh_config.token_used": "usado el {0}",
+  "profile.ssh_config.token_create": "Crear un token",
+  "profile.ssh_config.token_renew": "Nuevo token",
+  "profile.ssh_config.token_revoke": "Revocar",
+  "profile.ssh_config.token_created": "Token creado",
+  "profile.ssh_config.unavailable": "Salto SSH desactivado o sin dirección publicada",
+  "profile.ssh_config.refused": "Token rechazado"
 }

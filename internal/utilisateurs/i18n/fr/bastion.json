@@ -4,5 +4,18 @@
   "profile.ssh.known_hosts": "Ligne à ajouter à ~/.ssh/known_hosts :",
   "profile.ssh.config": "Exemple pour ~/.ssh/config :",
   "profile.ssh.box_pattern": "nom-du-boitier",
-  "profile.ssh.usage": "Ou, sans configuration :"
+  "profile.ssh.usage": "Ou, sans configuration :",
+  "profile.ssh_config.download": "Config SSH",
+  "profile.ssh_config.include": "En tête de ~/.ssh/config :",
+  "profile.ssh_config.curl": "Mise à jour par curl :",
+  "profile.ssh_config.token_placeholder": "<jeton>",
+  "profile.ssh_config.token_once": "Jeton affiché cette seule fois. Il ne sert qu'à lire ce fichier.",
+  "profile.ssh_config.token_since": "Jeton créé le {0}",
+  "profile.ssh_config.token_used": "utilisé le {0}",
+  "profile.ssh_config.token_create": "Créer un jeton",
+  "profile.ssh_config.token_renew": "Nouveau jeton",
+  "profile.ssh_config.token_revoke": "Révoquer",
+  "profile.ssh_config.token_created": "Jeton créé",
+  "profile.ssh_config.unavailable": "Rebond SSH désactivé ou sans adresse publiée",
+  "profile.ssh_config.refused": "Jeton refusé"
 }

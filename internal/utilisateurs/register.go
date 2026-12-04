@@ -42,6 +42,11 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /profile/pin", func(w http.ResponseWriter, r *http.Request) { tirerPIN(w, r, d) })
 	mux.HandleFunc("POST /profile/pin/choose", func(w http.ResponseWriter, r *http.Request) { choisirPIN(w, r, d) })
 	mux.HandleFunc("POST /profile/identifier", func(w http.ResponseWriter, r *http.Request) { changerIdentifiant(w, r, d) })
+	mux.HandleFunc("GET /profile/ssh-config", func(w http.ResponseWriter, r *http.Request) { telechargerConfig(w, r, d) })
+	mux.HandleFunc("POST /profile/ssh-config/token", func(w http.ResponseWriter, r *http.Request) { creerJetonConfig(w, r, d) })
+	mux.HandleFunc("POST /profile/ssh-config/token/revoke", func(w http.ResponseWriter, r *http.Request) { revoquerJetonConfig(w, r, d) })
+	lectures := &limiteurLectures{}
+	mux.HandleFunc("GET /ssh-config", func(w http.ResponseWriter, r *http.Request) { lireParJeton(w, r, d, lectures) })
 	mux.HandleFunc("GET /audit", auth.Admin(func(w http.ResponseWriter, r *http.Request) { pageJournal(w, r, d) }))
 }
 

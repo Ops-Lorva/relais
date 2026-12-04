@@ -21,7 +21,7 @@ func tirerPIN(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		afficherProfil(w, r, d, http.StatusOK, i18n.TC(r.Context(), "profile.pin.drawn"), false, p)
+		afficherProfil(w, r, d, http.StatusOK, i18n.TC(r.Context(), "profile.pin.drawn"), false, tires{PIN: p})
 	})(w, r)
 }
 

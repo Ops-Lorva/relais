@@ -16,5 +16,8 @@
   "journal.password_changed": "Change son mot de passe",
   "journal.ssh_key_added": "Ajoute une clé SSH",
   "journal.ssh_key_removed": "Retire une clé SSH",
-  "journal.language_changed": "Change sa langue"
+  "journal.language_changed": "Change sa langue",
+  "journal.ssh_config_downloaded": "Télécharge sa config SSH par jeton",
+  "journal.ssh_config_token_created": "Crée un jeton de config SSH",
+  "journal.ssh_config_token_revoked": "Révoque son jeton de config SSH"
 }
