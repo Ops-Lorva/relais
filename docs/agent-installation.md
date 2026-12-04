@@ -46,14 +46,14 @@ Le script le transmet à l'agent par son entrée standard (`relais-agent appaire
 
 1. **Système** : Debian 13 (ou dérivée), architecture, systemd.
 2. **Outils** : installe `ca-certificates` et `curl` s'ils manquent.
-3. **Paquet** : télécharge `relais-agent_0.3.1_<arch>.deb` et `SHA256SUMS` depuis la Release GitHub publique `agent-0.3.1`, vérifie la somme (arrêt si elle ne correspond pas), puis l'installe par `apt-get` avec ses dépendances. Charge le module `wireguard` ; sans lui, le boîtier passe par l'URL publique du hub. Le contenu du paquet est décrit dans [`paquet-deb.md`](paquet-deb.md).
+3. **Paquet** : récupère la clé de signature du dépôt APT (`https://ops-lorva.github.io/relais/apt/`, suite `stable`), vérifie qu'elle porte l'empreinte figée dans le script (arrêt sinon, rien n'est installé), déclare le dépôt (`/etc/apt/sources.list.d/relais.sources`, clé `/etc/apt/keyrings/relais.asc`), puis installe `relais-agent` par `apt-get` avec ses dépendances ; `--version` épingle la version. Avec `--source release`, il prend à la place le `.deb` et `SHA256SUMS` de la Release GitHub `agent-<version>` et vérifie la somme (arrêt si elle ne correspond pas). Charge le module `wireguard` ; sans lui, le boîtier passe par l'URL publique du hub. Le contenu du paquet est décrit dans [`paquet-deb.md`](paquet-deb.md).
 4. **Réglages** : nom d'hôte (et `127.0.1.1` dans `/etc/hosts`), valeurs d'avant rattachement dans `/etc/relais/installation.json` (0640 `root:relais`), Wi‑Fi de gestion et mot de passe de `tech` tirés s'ils n'existent pas.
 5. **Certificat et étiquette** : certificat de la page web locale (`/var/lib/relais/web/cert.pem`), étiquette PDF `/root/relais-etiquette.pdf`.
 6. **Appairage**, le code passant par l'entrée standard.
 7. **Services** : redémarre l'agent si l'appairage ou les réglages ont changé.
 8. **État** : version, boîtier, service, dernières lignes du journal, secrets à noter.
 
-Sans `--version`, le script prend la dernière Release `agent-*` (jamais une `hub-*`). Le paquet prévoit aussi un dépôt APT signé ; tant qu'il n'est pas ouvert, `--source apt` est refusé et le paquet vient de la Release.
+Sans `--version`, le dépôt APT donne sa dernière version ; avec `--source release`, le script prend la dernière Release `agent-*` (jamais une `hub-*`).
 
 Le script se relance sans risque : il met le paquet à jour, garde les secrets et les réglages (sauf options contraires), ne réappaire pas un boîtier déjà appairé et ne supprime jamais `/var/lib/relais`.
 
@@ -65,9 +65,9 @@ Le script se relance sans risque : il met le paquet à jour, garde les secrets e
 |---|---|
 | `--hub <url>` | URL du hub |
 | `--code <code>` | code d'appairage ; défaut : la variable `RELAIS_PAIRING_CODE` (invisible dans `ps`) |
-| `--version <X.Y.Z>` | version de l'agent (défaut : dernière Release `agent-*`) |
+| `--version <X.Y.Z>` | version de l'agent (défaut : la dernière du dépôt APT, ou de la Release avec `--source release`) |
 | `--deb <fichier>` | installe ce paquet local, sans téléchargement (hors ligne, essais) |
-| `--source apt\|release` | origine du paquet ; `release` tant que le dépôt APT n'est pas ouvert |
+| `--source apt\|release` | origine du paquet : `apt` (défaut, dépôt signé) ou `release` (paquet de la Release GitHub) |
 | `--nom-hote <nom>` | nom d'hôte du boîtier (minuscules, chiffres, tirets) |
 | `--fuseau <Zone/Ville>` | fuseau horaire (`Europe/Paris`, `UTC`…) |
 | `--ssh-mot-de-passe oui\|non` | SSH par mot de passe avant rattachement (défaut : non) |

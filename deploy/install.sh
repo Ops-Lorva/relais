@@ -826,7 +826,7 @@ afficher_etat() {
 
 	if ! est_appaire; then
 		printf '\nPas encore appairé. Plus tard :\n'
-		printf '  curl -fsSL https://raw.githubusercontent.com/%s/main/deploy/install.sh \\\n' "$DEPOT_GITHUB"
+		printf '  curl -fsSL https://raw.githubusercontent.com/%s/agent-0.3.1/deploy/install.sh \\\n' "$DEPOT_GITHUB"
 		printf '    | sudo sh -s -- --hub https://relais.example.com --code XXXX-XXXX\n'
 	elif a_systemd && [ "$_actif" != active ]; then
 		die "le service n'est pas actif : journalctl -u relais-agent -n 50"

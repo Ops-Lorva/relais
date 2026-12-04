@@ -5,7 +5,7 @@ L'agent du boîtier est livré en paquet Debian `relais-agent` (amd64, arm64, ar
 - dans la Release GitHub : `relais-agent_X.Y.Z_<arch>.deb`, à côté des binaires et de `SHA256SUMS` ;
 - dans un dépôt APT signé, sur GitHub Pages : `https://ops-lorva.github.io/relais/apt`, suite `stable`, composant `main`.
 
-`deploy/install.sh` installe le paquet depuis le dépôt APT, signé par la clé d'empreinte `C1E6F249803D71AE53EF48984CD4905480CADF3A` (ed25519, valable 3 ans, expire le 2029-12-02). Tant que le dépôt n'est pas ouvert (empreinte `EMPREINTE_APT` vide dans le script), il prend le `.deb` de la dernière Release `agent-*` (jamais une `hub-*`) et vérifie sa somme.
+`deploy/install.sh` installe le paquet depuis le dépôt APT, signé par la clé d'empreinte `C1E6F249803D71AE53EF48984CD4905480CADF3A` (ed25519, valable 3 ans, expire le 2029-12-02). `--source release` prend à la place le `.deb` de la Release `agent-*` demandée (ou la dernière, jamais une `hub-*`) et vérifie sa somme ; si l'empreinte `EMPREINTE_APT` du script était vide, ce serait le comportement par défaut et `--source apt` serait refusé.
 
 ## Contenu du paquet
 

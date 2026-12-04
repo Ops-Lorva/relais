@@ -73,7 +73,7 @@ Ce qui est livré aujourd'hui (hub 0.3, agent 0.3) :
 
 | Domaine | Description |
 |---|---|
-| **Paquet et installation** | Paquet Debian `relais-agent` (arm64, armhf, amd64) et `install.sh` : paquet vérifié par sa somme, réglages locaux avant rattachement, secrets tirés une fois, appairage. Mises à jour de sécurité de Debian seulement, appliquées automatiquement |
+| **Paquet et installation** | Paquet Debian `relais-agent` (arm64, armhf, amd64) et `install.sh` : paquet du dépôt APT signé, réglages locaux avant rattachement, secrets tirés une fois, appairage. Mises à jour de sécurité de Debian seulement, appliquées automatiquement |
 | **Réglages système appliqués** | Pare-feu (`nftables`), SSH par mot de passe, fuseau et NTP, appliqués par une aide root à usage unique qui revalide chaque demande ; l'agent lui-même n'est pas root |
 | **Wi‑Fi de gestion** | Point d'accès WPA2 sur `wlan0` (`10.42.0.1`, DHCP pour les clients) ; Wi‑Fi propre au boîtier avant rattachement, celui du hub ensuite (alors en lecture seule sur le boîtier). Désactivable depuis le hub, pour tout le parc ou un seul boîtier ; il revient si le boîtier est révoqué. Rien n'est transféré du Wi‑Fi vers le réseau client |
 | **Page web locale** | Pensée pour le téléphone. En HTTP sur le Wi‑Fi de gestion, en HTTPS sur le réseau client (empreinte du certificat imprimée sur l'étiquette). Mode client : voyants, profils préparés ; mode technicien : identifiant et PIN vérifiés sur le boîtier |
@@ -119,7 +119,7 @@ curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.3.1/deploy
   | sudo sh -s -- --version 0.3.1 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
-Le script télécharge le paquet `relais-agent` de la Release `agent-0.3.1`, le vérifie avec `SHA256SUMS` et l'installe avec ses dépendances (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). Il demande le nom d'hôte, le fuseau, le SSH par mot de passe et l'accès à la page web depuis le réseau client, tire le Wi‑Fi de gestion et le mot de passe de `tech`, écrit le certificat et l'étiquette (`/root/relais-etiquette.pdf`), appaire le boîtier et démarre le service. Les mots de passe du Wi‑Fi et de `tech` ne s'affichent qu'une fois, à la fin : les noter. Le relancer met à jour ; une installation de l'agent 0.2 est reprise sans perdre son appairage. Pour que le code n'apparaisse pas dans `ps`, le passer dans `RELAIS_PAIRING_CODE` plutôt que par `--code`. Options non interactives, dépannage : [`docs/agent-installation.md`](docs/agent-installation.md).
+Le script ajoute le dépôt APT signé de Relais (`https://ops-lorva.github.io/relais/apt/`, suite `stable` ; la clé de signature est vérifiée contre une empreinte figée dans le script) et en installe le paquet `relais-agent` avec ses dépendances (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). Il demande le nom d'hôte, le fuseau, le SSH par mot de passe et l'accès à la page web depuis le réseau client, tire le Wi‑Fi de gestion et le mot de passe de `tech`, écrit le certificat et l'étiquette (`/root/relais-etiquette.pdf`), appaire le boîtier et démarre le service. Les mots de passe du Wi‑Fi et de `tech` ne s'affichent qu'une fois, à la fin : les noter. Le relancer met à jour ; une installation de l'agent 0.2 est reprise sans perdre son appairage. Pour que le code n'apparaisse pas dans `ps`, le passer dans `RELAIS_PAIRING_CODE` plutôt que par `--code`. Options non interactives, dépannage : [`docs/agent-installation.md`](docs/agent-installation.md).
 
 ## Configuration
 

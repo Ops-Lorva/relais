@@ -73,7 +73,7 @@ What is shipped today (hub 0.3, agent 0.3):
 
 | Area | Description |
 |---|---|
-| **Package and installation** | `relais-agent` Debian package (arm64, armhf, amd64) and `install.sh`: checksum-verified package, local settings before attachment, secrets drawn once, pairing. Security updates of Debian only, applied automatically |
+| **Package and installation** | `relais-agent` Debian package (arm64, armhf, amd64) and `install.sh`: package from the signed APT repository, local settings before attachment, secrets drawn once, pairing. Security updates of Debian only, applied automatically |
 | **System settings applied** | Firewall (`nftables`), SSH password login, time zone and NTP, applied by a single-use root helper that re-validates every request; the agent itself is not root |
 | **Management Wi‑Fi** | WPA2 access point on `wlan0` (`10.42.0.1`, DHCP for clients); the box's own Wi‑Fi before attachment, the hub's afterwards (then read-only on the box). Can be disabled from the hub, fleet-wide or for a single box; it comes back if the box is revoked. Nothing is forwarded from the Wi‑Fi to the client network |
 | **Local web page** | Phone-first. Over HTTP on the management Wi‑Fi, over HTTPS on the client network (certificate fingerprint printed on the label). Client mode: status lights, prepared profiles; technician mode: identifier and PIN checked on the box |
@@ -119,7 +119,7 @@ curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.3.1/deploy
   | sudo sh -s -- --version 0.3.1 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
-The script downloads the `relais-agent` package from the `agent-0.3.1` Release, checks it against `SHA256SUMS` and installs it with its dependencies (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). It asks for the host name, time zone, SSH password login and access to the web page from the client network, draws the management Wi‑Fi and the `tech` password, writes the certificate and the label (`/root/relais-etiquette.pdf`), pairs the box and starts the service. The Wi‑Fi and `tech` passwords are shown once, at the end: write them down. Run it again to update; an agent 0.2 installation is taken over without losing its pairing. To keep the code out of `ps`, pass it in `RELAIS_PAIRING_CODE` instead of `--code`. Non-interactive options, troubleshooting: [`docs/agent-installation.md`](docs/agent-installation.md) (French).
+The script adds Relais's signed APT repository (`https://ops-lorva.github.io/relais/apt/`, suite `stable`; the signing key is checked against a fingerprint fixed in the script) and installs the `relais-agent` package from it with its dependencies (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). It asks for the host name, time zone, SSH password login and access to the web page from the client network, draws the management Wi‑Fi and the `tech` password, writes the certificate and the label (`/root/relais-etiquette.pdf`), pairs the box and starts the service. The Wi‑Fi and `tech` passwords are shown once, at the end: write them down. Run it again to update; an agent 0.2 installation is taken over without losing its pairing. To keep the code out of `ps`, pass it in `RELAIS_PAIRING_CODE` instead of `--code`. Non-interactive options, troubleshooting: [`docs/agent-installation.md`](docs/agent-installation.md) (French).
 
 ## Configuration
 
