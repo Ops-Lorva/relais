@@ -5,6 +5,9 @@
 {{- else if .EstListe}}
 <label>{{.Libelle}}{{if .Requis}} *{{end}}<select name="{{.ID}}"{{if .Multiple}} multiple size="6"{{end}}>{{if and (not .Requis) (not .Multiple)}}<option value="">—</option>{{end}}{{template "options" .}}</select></label>
 {{- if .Libre}}<label>{{t "executions.field.typed"}}<input type="text" name="{{.ID}}__libre" value="{{.Saisie}}" autocomplete="off" spellcheck="false"{{if eq .Type "connexion"}} placeholder="ssh:192.0.2.1"{{end}}></label>{{end}}
+{{- if .Manuel}}<label>{{t "executions.credential.user"}}<input type="text" name="{{.ID}}__user" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+<label>{{t "executions.credential.password"}}<input type="password" name="{{.ID}}__pass" autocomplete="new-password"></label>
+<label>{{t "executions.credential.enable"}}<input type="password" name="{{.ID}}__enable" autocomplete="new-password"></label>{{end}}
 {{- with .ListeErr}}<span class="badge ko" style="align-self:flex-start">{{t "executions.list.error" .}}</span>{{end}}
 {{- else}}
 <label>{{.Libelle}}{{if .Requis}} *{{end}}<input type="{{.TypeSaisie}}" name="{{.ID}}"{{if ne .Type "mot_de_passe"}} value="{{.Valeur}}"{{end}}{{if .Requis}} required{{end}} autocomplete="{{if eq .Type "mot_de_passe"}}new-password{{else}}off{{end}}" spellcheck="false"{{with .Motif}} pattern="{{.}}"{{end}}{{if eq .Type "nombre"}}{{with .Min}} min="{{.}}"{{end}}{{with .Max}} max="{{.}}"{{end}} step="any"{{end}}></label>

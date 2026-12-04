@@ -172,9 +172,10 @@ func (h *hub) champs(ctx context.Context, u *app.Utilisateur, b boitier, m manif
 	if c.Ports, err = ports(ctx, h.d, b.ID); err != nil {
 		return nil, err
 	}
-	if c.Connexions, err = h.connexions(ctx, u, b); err != nil {
+	if c.Connexions, c.Declarees, err = h.connexions(ctx, u, b); err != nil {
 		return nil, err
 	}
+	c.CoffrePartout = identifiants.CoffrePermis(u, false)
 	fichiers, err := fichiersTypes(ctx, h.d, u)
 	if err != nil {
 		return nil, err
@@ -235,9 +236,12 @@ const adressesRecentes = 5
 
 // connexions rend les équipements joignables par le réseau : équipements
 // du boîtier ou de son site (adresse de gestion), hôtes du dernier scan
-// avec SSH ou telnet ouvert, connexions récentes de u sur ce boîtier.
-func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]formulaire.Option, error) {
+// avec SSH ou telnet ouvert, connexions récentes de u sur ce boîtier ; et
+// les valeurs déclarées sur le boîtier (les équipements de son
+// inventaire), seules cibles d'un identifiant du coffre hors admin.
+func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]formulaire.Option, []string, error) {
 	var l []formulaire.Option
+	var declarees []string
 	ajouter := func(valeur, libelle, groupe string) {
 		if !slices.ContainsFunc(l, func(o formulaire.Option) bool { return o.Valeur == valeur }) {
 			l = append(l, formulaire.Option{Valeur: valeur, Libelle: libelle, Groupe: groupe})
@@ -246,14 +250,14 @@ func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]
 	rows, err := h.d.DB.QueryContext(ctx, `SELECT adresse_gestion, IFNULL(nom, ''), IFNULL(modele, '') FROM equipements
 		WHERE adresse_gestion != '' AND (boitier_id = ? OR (site_id IS NOT NULL AND site_id = ?)) ORDER BY nom, id`, b.ID, b.siteID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	groupe := i18n.TC(ctx, "executions.group.equipment")
 	for rows.Next() {
 		var adresse, nom, modele string
 		if err := rows.Scan(&adresse, &nom, &modele); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, nil, err
 		}
 		a, err := netip.ParseAddr(adresse)
 		if err != nil {
@@ -266,10 +270,11 @@ func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]
 			}
 		}
 		ajouter("ssh:"+a.String(), libelle, groupe)
+		declarees = append(declarees, "ssh:"+a.String())
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	groupe = i18n.TC(ctx, "executions.group.scan")
 	for _, x := range dernierScan(ctx, h.d, b.ID) {
@@ -291,7 +296,7 @@ func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]
 	rows, err = h.d.DB.QueryContext(ctx, `SELECT connexion FROM executions WHERE boitier_id = ? AND lance_par = ?
 		AND (connexion LIKE 'ssh:%' OR connexion LIKE 'telnet:%') ORDER BY debut DESC, rowid DESC LIMIT 50`, b.ID, u.ID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	groupe = i18n.TC(ctx, "executions.group.recent")
@@ -299,14 +304,14 @@ func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]
 	for rows.Next() && n < adressesRecentes {
 		var cx string
 		if err := rows.Scan(&cx); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if !slices.ContainsFunc(l, func(o formulaire.Option) bool { return o.Valeur == cx }) {
 			ajouter(cx, cx, groupe)
 			n++
 		}
 	}
-	return l, rows.Err()
+	return l, declarees, rows.Err()
 }
 
 // dernierScan rend les hôtes du dernier scan réussi du boîtier (outils).

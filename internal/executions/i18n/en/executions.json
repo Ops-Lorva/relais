@@ -91,5 +91,9 @@
   "form.error.vlan": "VLAN between 1 and 4094",
   "form.error.interface": "Interface name refused",
   "form.error.connection": "Connection: ssh:<IP>, telnet:<IP> or <IP>",
-  "form.error.type": "Unknown field type"
+  "form.error.type": "Unknown field type",
+  "executions.credential.user": "Or type the username",
+  "executions.credential.password": "Password",
+  "executions.credential.enable": "Enable (optional)",
+  "form.error.vault": "Vault credentials only go to declared connections: type it instead"
 }

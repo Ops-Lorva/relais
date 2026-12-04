@@ -67,3 +67,13 @@ func Choisir(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int
 	}
 	return opts, defaut
 }
+
+// CoffrePermis dit si u peut porter un identifiant du coffre vers une
+// connexion : déclarée sur le boîtier (ses ports, les équipements de son
+// inventaire), ou toute connexion pour un admin. Vers une adresse saisie
+// librement, un technicien saisit l'identifiant à la main : un
+// identifiant du coffre, même global, ne part pas vers un hôte de son
+// choix (red team J5, docs/scripts.md).
+func CoffrePermis(u *app.Utilisateur, declaree bool) bool {
+	return u != nil && (declaree || u.EstAdmin())
+}

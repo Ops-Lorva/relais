@@ -32,6 +32,14 @@ type Champ struct {
 	// Libre : saisie libre permise hors des Options (mode technicien pour
 	// une liste lue sur l'équipement ; adresse nouvelle pour la connexion).
 	Libre bool
+	// Manuel (identifiant) : l'identifiant peut aussi se saisir à la main,
+	// seule voie vers une connexion non déclarée hors admin.
+	Manuel bool
+	// Declarees (connexion) : valeurs déclarées sur le boîtier, vers
+	// lesquelles un identifiant du coffre peut partir ; CoffrePartout :
+	// vers toute connexion (admin).
+	Declarees     []string
+	CoffrePartout bool
 }
 
 // Option est un choix d'une liste ; Groupe regroupe à l'affichage
@@ -59,4 +67,11 @@ type Contexte struct {
 	Destinations                              []Option
 	DestinationDefaut                         string
 	ModeTechnicien                            bool
+	// Declarees : valeurs de Connexions déclarées sur le boîtier
+	// (équipements de son inventaire) ; les ports le sont toujours. Hors
+	// CoffrePartout (admin), un identifiant du coffre ne part que vers
+	// elles : vers une adresse saisie ou seulement proposée (scan,
+	// récentes), il se saisit à la main.
+	Declarees     []string
+	CoffrePartout bool
 }

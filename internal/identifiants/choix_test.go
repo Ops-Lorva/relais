@@ -83,3 +83,18 @@ func egal(a, b []string) bool {
 	}
 	return true
 }
+
+// TestCoffrePermis : hors admin, le coffre ne vaut que vers une connexion
+// déclarée sur le boîtier.
+func TestCoffrePermis(t *testing.T) {
+	tech := &app.Utilisateur{ID: 2, Role: "technicien"}
+	for _, c := range []struct {
+		u        *app.Utilisateur
+		declaree bool
+		attendu  bool
+	}{{tech, true, true}, {tech, false, false}, {admin, false, true}, {admin, true, true}, {nil, true, false}} {
+		if CoffrePermis(c.u, c.declaree) != c.attendu {
+			t.Errorf("%+v, déclarée %v : %v attendu", c.u, c.declaree, c.attendu)
+		}
+	}
+}

@@ -20,6 +20,10 @@ func Construire(m manifeste.Manifeste, c Contexte) []Champ {
 		champs = append(champs, champDe(p, c))
 	}
 	if cx, ok := connexion(m.Besoin, c); ok {
+		// Vers une adresse libre, l'identifiant se saisit aussi à la main.
+		for i := range champs {
+			champs[i].Manuel = champs[i].Type == "identifiant" && cx.Libre
+		}
 		champs = append(champs, cx)
 	}
 	if m.Depose && len(c.Destinations) > 0 {
@@ -75,13 +79,19 @@ func connexion(besoin []string, c Contexte) (Champ, bool) {
 	if !equipement && !slices.Contains(besoin, "console") {
 		return Champ{}, false
 	}
-	ch := Champ{ID: ChampConnexion, Type: TypeConnexion, Requis: true, Libre: equipement}
+	ch := Champ{ID: ChampConnexion, Type: TypeConnexion, Requis: true, Libre: equipement, CoffrePartout: c.CoffrePartout}
 	for _, p := range c.Ports {
 		p.Valeur = prefixeConsole + p.Valeur
 		ch.Options = append(ch.Options, p)
+		ch.Declarees = append(ch.Declarees, p.Valeur)
 	}
 	if equipement {
 		ch.Options = append(ch.Options, c.Connexions...)
+		for _, o := range c.Connexions {
+			if slices.Contains(c.Declarees, o.Valeur) {
+				ch.Declarees = append(ch.Declarees, o.Valeur)
+			}
+		}
 	}
 	if len(ch.Options) == 1 {
 		ch.Defaut = ch.Options[0].Valeur

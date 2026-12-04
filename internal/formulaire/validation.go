@@ -27,6 +27,7 @@ const (
 	ErreurInterface = "form.error.interface"
 	ErreurConnexion = "form.error.connection"
 	ErreurType      = "form.error.type"
+	ErreurCoffre    = "form.error.vault"
 )
 
 var motifInterface = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9/.:-]{0,63}$`)
@@ -54,10 +55,28 @@ func Valider(champs []Champ, valeurs map[string][]string) (map[string]string, ma
 			ok[c.ID] = v
 		}
 	}
+	coffre(champs, ok, errs)
 	if len(errs) > 0 {
 		return nil, errs
 	}
 	return ok, errs
+}
+
+// coffre : hors CoffrePartout (admin), un identifiant du coffre ne part
+// que vers une connexion déclarée sur le boîtier ; vers une adresse
+// saisie ou seulement proposée, il se saisit à la main (red team J5).
+func coffre(champs []Champ, ok, errs map[string]string) {
+	for _, c := range champs {
+		cx, choisie := ok[c.ID]
+		if c.Type != TypeConnexion || !choisie || c.CoffrePartout || slices.Contains(c.Declarees, cx) {
+			continue
+		}
+		for _, i := range champs {
+			if i.Type == "identifiant" && ok[i.ID] != "" {
+				errs[i.ID] = ErreurCoffre
+			}
+		}
+	}
 }
 
 // AReafficher rend les valeurs postées à remettre dans le formulaire

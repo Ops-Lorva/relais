@@ -245,12 +245,18 @@ func (h *hub) lancerScript(w http.ResponseWriter, r *http.Request, b boitier, s 
 		erreurInterne(w, r, err)
 		return
 	}
-	ok, errs := formulaire.Valider(champs, valeurs)
+	manuels := identifiantsManuels(r, champs)
+	defer func() {
+		for _, m := range manuels {
+			clear(m)
+		}
+	}()
+	ok, errs := formulaire.Valider(aValider(champs, manuels, valeurs), valeurs)
 	if len(errs) > 0 {
 		h.afficherFormulaire(w, r, b, s, false, valeurs, refus{code: http.StatusUnprocessableEntity, message: i18n.TC(ctx, "executions.error.form"), champs: errs})
 		return
 	}
-	p, rf := h.preparer(ctx, u, b, s, champs, ok)
+	p, rf := h.preparer(ctx, u, b, s, champs, ok, manuels)
 	if rf != nil {
 		h.afficherFormulaire(w, r, b, s, false, valeurs, *rf)
 		return
@@ -268,6 +274,43 @@ func (h *hub) lancerScript(w http.ResponseWriter, r *http.Request, b boitier, s 
 }
 
 func (r refus) Error() string { return r.message }
+
+// Champs d'un identifiant saisi à la main (comme sur la page locale du
+// boîtier), et variable de chacun (agentproto.VariableIdentifiant).
+var champsManuels = []struct{ Suffixe, Variable string }{
+	{"__user", "USER"}, {"__pass", "PASS"}, {"__enable", "ENABLE"},
+}
+
+// identifiantsManuels rend, par champ identifiant Manuel, l'identifiant
+// saisi à la main (<id>__user, __pass, __enable), s'il a un utilisateur.
+func identifiantsManuels(r *http.Request, champs []formulaire.Champ) map[string]map[string]string {
+	m := map[string]map[string]string{}
+	for _, c := range champs {
+		if c.Type != "identifiant" || !c.Manuel || r.PostFormValue(c.ID+"__user") == "" {
+			continue
+		}
+		m[c.ID] = map[string]string{}
+		for _, k := range champsManuels {
+			if x := r.PostFormValue(c.ID + k.Suffixe); x != "" {
+				m[c.ID][k.Variable] = x
+			}
+		}
+	}
+	return m
+}
+
+// aValider rend les champs à valider : un identifiant saisi à la main
+// n'est pas choisi dans le coffre (son choix posté est ignoré).
+func aValider(champs []formulaire.Champ, manuels map[string]map[string]string, valeurs map[string][]string) []formulaire.Champ {
+	l := slices.Clone(champs)
+	for i, c := range l {
+		if manuels[c.ID] != nil {
+			l[i] = formulaire.Champ{ID: c.ID, Type: "texte", VisibleSi: c.VisibleSi}
+			delete(valeurs, c.ID)
+		}
+	}
+	return l
+}
 
 // valeursPostees rend le formulaire posté ; une saisie libre
 // (<champ>__libre) remplace le choix de la liste.
@@ -297,8 +340,10 @@ type preparation struct {
 
 // preparer traduit les valeurs validées : secrets à part (mot_de_passe,
 // identifiant), fichiers vérifiés, identifiant choisi parmi ceux du
-// boîtier et du port de la connexion.
-func (h *hub) preparer(ctx context.Context, u *app.Utilisateur, b boitier, s script, champs []formulaire.Champ, ok map[string]string) (*preparation, *refus) {
+// boîtier et du port de la connexion, et, hors admin, seulement vers une
+// connexion déclarée (identifiants.CoffrePermis, revérifié ici) ; un
+// identifiant de manuels (saisi à la main) part tel quel.
+func (h *hub) preparer(ctx context.Context, u *app.Utilisateur, b boitier, s script, champs []formulaire.Champ, ok map[string]string, manuels map[string]map[string]string) (*preparation, *refus) {
 	p := &preparation{
 		lancer: agentproto.ExecutionLancer{ID: nouvelID(), Params: map[string]string{}, Secrets: map[string]string{},
 			UtilisateurID: u.ID, Origine: agentproto.OrigineHub},
@@ -313,7 +358,18 @@ func (h *hub) preparer(ctx context.Context, u *app.Utilisateur, b boitier, s scr
 	invalide := func(champ, cle string) *refus {
 		return &refus{code: http.StatusUnprocessableEntity, message: i18n.TC(ctx, "executions.error.form"), champs: map[string]string{champ: cle}}
 	}
+	declaree := p.lancer.Connexion == "" || port != ""
+	if !declaree {
+		_, l, err := h.connexions(ctx, u, b)
+		declaree = err == nil && slices.Contains(l, p.lancer.Connexion)
+	}
 	for _, c := range champs {
+		if m := manuels[c.ID]; m != nil && c.Type == "identifiant" {
+			for k, x := range m {
+				p.lancer.Secrets[agentproto.VariableIdentifiant(c.ID, k)] = x
+			}
+			continue
+		}
 		v, present := ok[c.ID]
 		if !present || strings.HasPrefix(c.ID, "_") {
 			continue
@@ -331,6 +387,9 @@ func (h *hub) preparer(ctx context.Context, u *app.Utilisateur, b boitier, s scr
 			id, err := strconv.ParseInt(v, 10, 64)
 			if err != nil {
 				return nil, invalide(c.ID, "executions.error.credential")
+			}
+			if !identifiants.CoffrePermis(u, declaree) {
+				return nil, invalide(c.ID, formulaire.ErreurCoffre)
 			}
 			permis, _ := identifiants.Choisir(ctx, h.d, u, b.ID, port)
 			if !slices.ContainsFunc(permis, func(o formulaire.Option) bool { return o.Valeur == v }) {

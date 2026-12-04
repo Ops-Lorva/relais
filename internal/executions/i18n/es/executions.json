@@ -91,5 +91,9 @@
   "form.error.vlan": "VLAN entre 1 y 4094",
   "form.error.interface": "Nombre de interfaz rechazado",
   "form.error.connection": "Conexión: ssh:<IP>, telnet:<IP> o <IP>",
-  "form.error.type": "Tipo de campo desconocido"
+  "form.error.type": "Tipo de campo desconocido",
+  "executions.credential.user": "O escribir el usuario",
+  "executions.credential.password": "Contraseña",
+  "executions.credential.enable": "Enable (opcional)",
+  "form.error.vault": "Credencial del almacén solo para conexiones declaradas: escríbala a mano"
 }

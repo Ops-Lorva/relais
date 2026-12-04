@@ -91,5 +91,9 @@
   "form.error.vlan": "VLAN entre 1 et 4094",
   "form.error.interface": "Nom d'interface refusé",
   "form.error.connection": "Connexion : ssh:<IP>, telnet:<IP> ou <IP>",
-  "form.error.type": "Type de champ inconnu"
+  "form.error.type": "Type de champ inconnu",
+  "executions.credential.user": "Ou saisir l'utilisateur",
+  "executions.credential.password": "Mot de passe",
+  "executions.credential.enable": "Enable (facultatif)",
+  "form.error.vault": "Identifiant du coffre réservé aux connexions déclarées : le saisir à la main"
 }

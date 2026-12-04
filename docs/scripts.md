@@ -67,6 +67,8 @@ Rien d'autre : l'environnement est reconstruit par l'agent, sans rien du service
 
 Les valeurs d'un `mot_de_passe` et d'un `identifiant` passent du hub au boîtier par le lien de l'agent, restent en mémoire et ne sont données qu'au script ; elles sont effacées à la fin et n'apparaissent ni dans le journal, ni dans l'historique, ni dans les paramètres gardés.
 
+**Où part un identifiant du coffre.** Hors admin, un identifiant du coffre (même de portée `global`) ne s'utilise que vers une **connexion déclarée** sur le boîtier : un de ses ports console, ou un équipement de son inventaire (adresse de gestion, boîtier ou site), proposé dans la liste « Connexion ». Vers une adresse saisie librement, ou seulement proposée (hôte du dernier scan, connexion récente), le technicien saisit l'identifiant **à la main** (utilisateur, mot de passe, enable) ; un choix du coffre y est refusé, par le formulaire puis par le hub au lancement. L'admin garde la saisie libre avec le coffre. Sans cette règle, un technicien pointerait un script vers un hôte à lui, qui présente `Username:` / `Password:`, et repartirait avec un identifiant qu'il n'a pas le droit de lire.
+
 Un script `besoin: [reseau]` ou `[aucun]` tourne sur le boîtier lui-même et peut aussi être lancé à la main avec des options ; il doit fonctionner sans `RELAIS_AIDE`.
 
 ## Ce que le script rend
