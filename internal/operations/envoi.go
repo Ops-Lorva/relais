@@ -184,7 +184,7 @@ func Lancer(ctx context.Context, d *app.Deps, boitierID, id int64) (string, erro
 		return "", err
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
-		return "", ErrDejaLancee
+		return "", errAppuiDouble
 	}
 	exec, err := executions.LancerSysteme(ctx, d, boitierID, scriptID, p, identifiant.Int64, connexion, executions.DeclencheurClient)
 	if err != nil {
@@ -234,14 +234,23 @@ func dureeScript(ctx context.Context, d *app.Deps, scriptID int64) time.Duration
 	return t
 }
 
+// errAppuiDouble : deux operation.demarrer simultanés ; le premier lance,
+// le second ne retire rien.
+var errAppuiDouble = fmt.Errorf("%w (appui simultané)", ErrDejaLancee)
+
 // surDemarrer traite operation.demarrer : lance l'opération ; une
-// opération expirée ou annulée est retirée du boîtier.
+// opération expirée, annulée, déjà lancée ou close est retirée du boîtier
+// (operation.annuler), qui sinon la croirait encore prête — cas d'un
+// execution.lancer arrivé après son délai de réponse et refusé par lui.
+// Retirer une opération qu'il exécute déjà ne l'arrête pas.
 func surDemarrer(ctx context.Context, d *app.Deps, boitierID, id int64) {
 	exec, err := Lancer(ctx, d, boitierID, id)
 	switch {
 	case err == nil:
 		log.Printf("operations: opération %d lancée par le client du boîtier %d (%s)", id, boitierID, exec)
-	case errors.Is(err, ErrExpiree), errors.Is(err, ErrAnnulee):
+	case errors.Is(err, errAppuiDouble):
+		log.Printf("operations: opération %d du boîtier %d : %v", id, boitierID, err)
+	case errors.Is(err, ErrExpiree), errors.Is(err, ErrAnnulee), errors.Is(err, ErrDejaLancee):
 		retirer(d, boitierID, id)
 		log.Printf("operations: opération %d du boîtier %d : %v", id, boitierID, err)
 	default:

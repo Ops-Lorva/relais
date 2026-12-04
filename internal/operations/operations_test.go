@@ -416,6 +416,32 @@ func TestOperationExpiree(t *testing.T) {
 	}
 }
 
+// TestDemarrerDejaLancee : un appui sur une opération déjà lancée ou
+// close (lancement refusé par le boîtier, arrivé après son délai) ne
+// relance rien et la retire du boîtier, qui la croyait encore prête.
+func TestDemarrerDejaLancee(t *testing.T) {
+	b := nouveauBanc(t)
+	id := b.preparer(lea, b.demande())
+	b.demarrer(1, fmt.Sprintf(`{"id":%d}`, id))
+	if a := envois[agentproto.OperationAnnuler](b, 1, agentproto.TOperationAnnuler); len(a) != 0 {
+		t.Fatalf("operation.annuler au lancement : %+v", a)
+	}
+	b.demarrer(1, fmt.Sprintf(`{"id":%d}`, id))
+	if a := envois[agentproto.OperationAnnuler](b, 1, agentproto.TOperationAnnuler); len(a) != 1 || a[0].ID != id {
+		t.Fatalf("lancée : operation.annuler %+v", a)
+	}
+	if _, err := b.d.DB.Exec(`UPDATE operations SET terminee_le = ?, resultat = 'echec' WHERE id = ?`, time.Now().Unix(), id); err != nil {
+		t.Fatal(err)
+	}
+	b.demarrer(1, fmt.Sprintf(`{"id":%d}`, id))
+	if a := envois[agentproto.OperationAnnuler](b, 1, agentproto.TOperationAnnuler); len(a) != 2 || a[1].ID != id {
+		t.Fatalf("close : operation.annuler %+v", a)
+	}
+	if l := envois[agentproto.ExecutionLancer](b, 1, agentproto.TExecutionLancer); len(l) != 1 {
+		t.Fatalf("%d lancements", len(l))
+	}
+}
+
 // TestAnnulee : annuler retire l'opération du boîtier, arrête le service
 // du fichier, et l'opération ne se lance plus. Seuls l'admin et le
 // technicien du site annulent ; une opération lancée ne s'annule pas.

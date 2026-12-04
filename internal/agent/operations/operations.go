@@ -329,12 +329,13 @@ func (s *Service) annuler(id int64) {
 		s.ecrire()
 		return
 	}
-	switch g.Etat {
-	case EtatDemarrage:
-		// Réponse du hub au bouton : le client voit le refus.
+	switch {
+	case g.Etat == EtatDemarrage, g.Etat == EtatPrete && g.Erreur == ErreurSansReponse:
+		// Réponse du hub au bouton, même après le délai (execution.lancer
+		// tardif refusé, opération close au hub) : le client voit le refus.
 		g.Erreur = ErreurRefusee
 		fallthrough
-	case EtatPreparation, EtatPrete:
+	case g.Etat == EtatPreparation, g.Etat == EtatPrete:
 		g.Etat, g.Depuis = EtatAnnulee, s.c.Maintenant().Unix()
 		s.ecrire()
 		log.Printf("opération %d annulée", id)

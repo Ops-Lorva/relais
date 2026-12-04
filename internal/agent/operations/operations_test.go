@@ -441,6 +441,38 @@ func TestSansHubAuLancement(t *testing.T) {
 	}
 }
 
+// TestReponseTardiveRefusee : execution.lancer arrivé après le délai est
+// refusé ; le hub, qui a clos l'opération, renvoie operation.annuler (au
+// refus ou au nouvel appui) : le client voit « annulée, refusée », pas
+// « pas de réponse » jusqu'à l'expiration.
+func TestReponseTardiveRefusee(t *testing.T) {
+	for _, nouvelAppui := range []bool{false, true} {
+		b := nouveauBanc(t)
+		o := operationTest(b)
+		b.s.Gerer(message(t, agentproto.TOperation, o))
+		attendre(t, b.s, EtatPrete)
+		if err := b.s.Demarrer(42); err != nil {
+			t.Fatal(err)
+		}
+		b.clock.avancer(delaiReponse + time.Second)
+		if b.s.Accepter(lancement(o, "h-0a1f")) {
+			t.Fatal("lancement tardif accepté")
+		}
+		if nouvelAppui {
+			if err := b.s.Demarrer(42); err != nil {
+				t.Fatal(err)
+			}
+		}
+		b.s.Gerer(message(t, agentproto.TOperationAnnuler, agentproto.OperationAnnuler{ID: 42}))
+		if v, ok := b.s.Courante(); !ok || v.Etat != EtatAnnulee || v.Erreur != ErreurRefusee || b.s.Occupe() {
+			t.Fatalf("nouvel appui %v : %+v %v", nouvelAppui, v, ok)
+		}
+		if err := b.s.Demarrer(42); !errors.Is(err, ErrIndisponible) {
+			t.Fatalf("relancée : %v", err)
+		}
+	}
+}
+
 // TestUneSeuleALaFois : une opération en cours, aucune autre ne démarre.
 func TestUneSeuleALaFois(t *testing.T) {
 	b := nouveauBanc(t)
