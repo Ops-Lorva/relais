@@ -694,6 +694,35 @@ func TestSuiviDirect(t *testing.T) {
 	attendre(t, suivre(t, srv, c, "/executions/"+id+"/events"), "fin")
 }
 
+// TestRafaleAvantFin : sortie, étape puis fin arrivées d'une traite, dans
+// l'ordre (QA 0.5.0) : rien n'est perdu ; une ligne arrivée après la fin
+// est ignorée.
+func TestRafaleAvantFin(t *testing.T) {
+	b := nouveauBanc(t)
+	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
+	b.recevoir(1, agentproto.TExecutionSortie, agentproto.ExecutionSortie{ID: id, Lignes: []string{"r-un"}})
+	b.recevoir(1, agentproto.TExecutionEtat, agentproto.ExecutionEtat{ID: id, Etape: 1, Statut: agentproto.StatutOK, Message: "vu"})
+	b.recevoir(1, agentproto.TExecutionSortie, agentproto.ExecutionSortie{ID: id, Lignes: []string{"r-deux"}})
+	b.recevoir(1, agentproto.TExecutionFin, agentproto.ExecutionFin{ID: id, Code: 0})
+	b.recevoir(1, agentproto.TExecutionSortie, agentproto.ExecutionSortie{ID: id, Lignes: []string{"r-tardive"}})
+	var etat, etapes, sortie string
+	if err := b.d.DB.QueryRow(`SELECT etat, etapes, IFNULL(sortie, '') FROM executions WHERE id = ?`, id).Scan(&etat, &etapes, &sortie); err != nil {
+		t.Fatal(err)
+	}
+	if etat != EtatOK || !strings.Contains(etapes, `"vu"`) || sortie == "" {
+		t.Fatalf("fin : %s %s %q", etat, etapes, sortie)
+	}
+	corps := obtenir(b.hub(lea), "/executions/"+id).Body.String()
+	for _, attendu := range []string{"r-un", "r-deux"} {
+		if !strings.Contains(corps, attendu) {
+			t.Errorf("page sans %q", attendu)
+		}
+	}
+	if strings.Contains(corps, "r-tardive") {
+		t.Error("ligne reçue après la fin gardée")
+	}
+}
+
 // TestAnnuler : « Annuler » envoie execution.annuler ; la fin -1 donne
 // l'état annulée, sans événement d'échec.
 func TestAnnuler(t *testing.T) {

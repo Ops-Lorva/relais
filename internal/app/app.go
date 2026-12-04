@@ -85,7 +85,8 @@ type Agents interface {
 	// connecte (après son bonjour).
 	SurConnexion(f func(boitierID int64))
 	// SurMessage enregistre un crochet appelé pour chaque message de type t
-	// que la passerelle ne traite pas elle-même, hors de la boucle de lecture.
+	// que la passerelle ne traite pas elle-même, hors de la boucle de lecture
+	// mais dans l'ordre de réception, un message après l'autre par boîtier.
 	SurMessage(t string, f func(boitierID int64, m agentproto.Message))
 	// SurEtat enregistre un crochet appelé pour chaque état remonté par un
 	// boîtier (bonjour puis etat), après son enregistrement, dans l'ordre

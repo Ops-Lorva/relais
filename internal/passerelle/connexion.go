@@ -48,6 +48,13 @@ type connexion struct {
 	// vu n'est lu et écrit que par la boucle de lecture.
 	vu time.Time
 
+	// messages porte, dans l'ordre d'arrivée, les messages destinés aux
+	// crochets SurMessage vers un unique consommateur : la sortie d'une
+	// exécution passe avant sa fin. sature (boucle de lecture seule) est posé
+	// quand la file a débordé.
+	messages chan messageRecu
+	sature   bool
+
 	mu            sync.Mutex
 	ferme         bool
 	flux          map[uint32]*flux
@@ -101,7 +108,8 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 	c := &connexion{
 		p: p, ws: ws, boitierID: id, nom: nom, adresse: adresse, viaTunnel: tunnel.ViaTunnel(r.Context()),
 		ctx: ctx, annuler: annuler,
-		flux: map[uint32]*flux{},
+		flux:     map[uint32]*flux{},
+		messages: make(chan messageRecu, fileMessagesMax),
 	}
 	defer c.fin()
 	c.executer()
@@ -150,7 +158,10 @@ func (c *connexion) executer() {
 	}()
 
 	go c.pinger()
+	go c.traiterMessages()
 	c.lire()
+	// Le consommateur finit la file puis s'arrête.
+	close(c.messages)
 }
 
 func (c *connexion) attendreBonjour() (agentproto.Bonjour, bool) {
@@ -237,23 +248,43 @@ func (c *connexion) recevoir(m agentproto.Message) {
 		m.Lire(&e)
 		log.Printf("passerelle: erreur signalée par %s (%.64s) : %.256s", c.nom, e.Ref, e.Message)
 		// Aussi aux crochets : certaines erreurs se montrent sur la fiche.
-		if crochets := p.crochetsMessage(m.Type); len(crochets) > 0 {
-			go func() {
-				for _, f := range crochets {
-					f(c.boitierID, m)
-				}
-			}()
-		}
+		c.confier(m)
 	default:
 		// Les autres types vont aux crochets SurMessage, hors de la boucle
 		// de lecture ; sans crochet, ils sont ignorés : un agent plus récent
 		// reste accepté.
-		if crochets := p.crochetsMessage(m.Type); len(crochets) > 0 {
-			go func() {
-				for _, f := range crochets {
-					f(c.boitierID, m)
-				}
-			}()
+		c.confier(m)
+	}
+}
+
+// messageRecu est un message en attente de ses crochets.
+type messageRecu struct {
+	m        agentproto.Message
+	crochets []func(int64, agentproto.Message)
+}
+
+// confier met m dans la file des crochets, sans attendre : une file pleine
+// coupe la connexion, le boîtier se reconnecte et se resynchronise.
+func (c *connexion) confier(m agentproto.Message) {
+	crochets := c.p.crochetsMessage(m.Type)
+	if len(crochets) == 0 || c.sature {
+		return
+	}
+	select {
+	case c.messages <- messageRecu{m: m, crochets: crochets}:
+	default:
+		c.sature = true
+		log.Printf("passerelle: %d messages de %s en attente, connexion coupée", fileMessagesMax, c.nom)
+		go c.ws.Close(websocket.StatusTryAgainLater, "hub saturé")
+	}
+}
+
+// traiterMessages appelle les crochets SurMessage dans l'ordre d'arrivée,
+// jusqu'à la fermeture de la file en fin de lecture.
+func (c *connexion) traiterMessages() {
+	for r := range c.messages {
+		for _, f := range r.crochets {
+			f(c.boitierID, r.m)
 		}
 	}
 }

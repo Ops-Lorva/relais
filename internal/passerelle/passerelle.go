@@ -30,6 +30,9 @@ const (
 	// fileFluxMax est le nombre de trames en attente de lecture sur un flux ;
 	// au-delà, le flux est fermé (raison « débordement »).
 	fileFluxMax = 256
+	// fileMessagesMax est le nombre de messages d'un boîtier en attente de
+	// leurs crochets SurMessage ; au-delà, la connexion est coupée.
+	fileMessagesMax = 256
 	// tailleMaxTrame découpe les écritures vers le boîtier.
 	tailleMaxTrame = 32 << 10
 	// intervalleVu espace les mises à jour de boitiers.vu_le.
