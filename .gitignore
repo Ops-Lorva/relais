@@ -14,6 +14,9 @@ secrets/
 # Worktrees des agents
 .worktrees/
 
+# Captures d'écran des recettes
+/captures/
+
 # Bruit système / NAS
 @eaDir/
 .DS_Store
