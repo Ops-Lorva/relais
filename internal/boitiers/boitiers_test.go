@@ -603,3 +603,23 @@ func TestFicheAgentTropAncien(t *testing.T) {
 		t.Errorf("fiche, agent dev :\n%s", html)
 	}
 }
+
+// TestFicheTransport : en ligne, la fiche dit par où passe l'agent, le
+// tunnel ou le secours HTTPS ; hors ligne, rien.
+func TestFicheTransport(t *testing.T) {
+	d, mux := parc(t)
+	if html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String(); strings.Contains(html, "secours HTTPS") || strings.Contains(html, "Liaison") {
+		t.Error("hors ligne : liaison affichée")
+	}
+	enLigne(d, 4)
+	html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
+	if !strings.Contains(html, "Liaison <b>secours HTTPS</b>") {
+		t.Errorf("secours : liaison absente\n%s", html)
+	}
+	fa := d.Agents.(*apptest.FauxAgents)
+	fa.ParTunnel[4] = true
+	html = faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
+	if !strings.Contains(html, "Liaison <b>tunnel</b>") || strings.Contains(html, "secours HTTPS") {
+		t.Errorf("tunnel : liaison absente\n%s", html)
+	}
+}

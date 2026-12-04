@@ -5,7 +5,7 @@
 </select><button class="btn" type="submit">{{t "devices.move"}}</button></form>
 <details style="display:inline-block"><summary class="btn warnb" style="list-style:none">{{t "devices.revoke"}}</summary><form method="post" action="/devices/{{.ID}}/revoke"><input type="hidden" name="confirm" value="1"><button class="btn warnb" type="submit">{{t "devices.revoke.confirm"}}</button></form></details></div>{{end}}</div>
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
-<div class="meta"><span>{{t "devices.meta.tunnel"}} <b>{{or .IPTunnel "—"}}</b></span><span>{{t "devices.col.client_side"}} <b>{{.CoteClient}}</b></span><span>{{t "devices.col.seen"}} <b>{{depuis .VuLe}}</b></span>{{if .AgentAncien}}<span class="badge ko">{{t "devices.agent_outdated"}}</span>{{end}}</div>
+<div class="meta"><span>{{t "devices.meta.tunnel"}} <b>{{or .IPTunnel "—"}}</b></span><span>{{t "devices.col.client_side"}} <b>{{.CoteClient}}</b></span><span>{{t "devices.col.seen"}} <b>{{depuis .VuLe}}</b></span>{{if .EnLigne}}<span>{{t "devices.meta.link"}} <b>{{if .ViaTunnel}}{{t "devices.link.tunnel"}}{{else}}{{t "devices.link.fallback"}}{{end}}</b></span>{{end}}{{if .AgentAncien}}<span class="badge ko">{{t "devices.agent_outdated"}}</span>{{end}}</div>
 <div class="subtabs">
 {{- $onglet := .Onglet}}{{$id := .ID}}
 {{- range .Ports}}<a{{if eq .ID $onglet}} class="on"{{end}} href="/devices/{{$id}}?tab={{.ID}}"><svg class="cab {{cable .Etat}}"><use href="#c-{{if eq .Etat "absent"}}none{{else}}on{{end}}"/></svg>{{t "devices.port.label" .Numero}}{{with .Equipement.Nom}} · {{.}}{{end}}</a>{{end -}}

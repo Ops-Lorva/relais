@@ -37,6 +37,7 @@ type connexion struct {
 	boitierID int64
 	nom       string
 	adresse   netip.Addr // IP source de la connexion
+	viaTunnel bool       // arrivée par le tunnel, pas par l'URL publique
 
 	// retiree est posé par Passerelle.Fermer, sous p.mu.
 	retiree bool
@@ -98,7 +99,7 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 	ws.SetReadLimit(tailleMaxMessage)
 	ctx, annuler := context.WithCancel(r.Context())
 	c := &connexion{
-		p: p, ws: ws, boitierID: id, nom: nom, adresse: adresse,
+		p: p, ws: ws, boitierID: id, nom: nom, adresse: adresse, viaTunnel: tunnel.ViaTunnel(r.Context()),
 		ctx: ctx, annuler: annuler,
 		flux: map[uint32]*flux{},
 	}

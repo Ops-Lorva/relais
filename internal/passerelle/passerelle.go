@@ -200,6 +200,11 @@ func (p *Passerelle) Adresse(boitierID int64) netip.Addr {
 	return netip.Addr{}
 }
 
+func (p *Passerelle) ViaTunnel(boitierID int64) bool {
+	c := p.connexion(boitierID)
+	return c != nil && c.viaTunnel
+}
+
 // publier publie un événement du boîtier sur le bus.
 func (p *Passerelle) publier(t evenements.Type, boitierID int64, nom string) {
 	p.d.Evenements.Publier(evenements.Evenement{

@@ -28,6 +28,7 @@ type fiche struct {
 	Sites       []site // admin seulement, pour Déplacer
 	Etat        profils.EtatProfil
 	Wifi        reglages.WifiGestion
+	ViaTunnel   bool // en ligne par le tunnel ; faux en secours HTTPS
 }
 
 type equipementVu struct {
@@ -98,6 +99,7 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			f.Port, f.Onglet = &b.Ports[0], b.Ports[0].ID
 		}
 	}
+	f.ViaTunnel = d.Agents.ViaTunnel(b.ID)
 	ctx := r.Context()
 	if f.Etat, err = profils.LireEtat(ctx, d, b.ID); err != nil {
 		erreurInterne(w, r, err)

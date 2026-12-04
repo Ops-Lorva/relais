@@ -979,6 +979,9 @@ func TestSourceTunnelUsurpee(t *testing.T) {
 		a := h.connecter(t, jeton)
 		a.saluer()
 		sousPeu(t, "adresse "+ip, func() bool { return h.p.Adresse(id).String() == ip })
+		if !h.p.ViaTunnel(id) {
+			t.Errorf("%s : connexion par le tunnel non reconnue", ip)
+		}
 		a.c.Close(websocket.StatusNormalClosure, "")
 	}
 }
@@ -991,6 +994,10 @@ func TestHorsTunnelSansControleDeSource(t *testing.T) {
 	h.d.DB.Exec(`UPDATE boitiers SET ip_tunnel = '10.77.0.2' WHERE id = ?`, id)
 	a := h.connecter(t, jeton)
 	a.saluer()
+	sousPeu(t, "en ligne", func() bool { return h.p.EnLigne(id) })
+	if h.p.ViaTunnel(id) {
+		t.Error("connexion de secours tenue pour une connexion par le tunnel")
+	}
 }
 
 // TestRouteDepotSessions : le dépôt des sessions locales est monté sur le

@@ -97,6 +97,9 @@ type Agents interface {
 	// Adresse rend l'IP source de la connexion courante du boîtier, la
 	// valeur zéro s'il est hors ligne.
 	Adresse(boitierID int64) netip.Addr
+	// ViaTunnel dit si la connexion courante du boîtier passe par le
+	// tunnel WireGuard ; faux en secours (URL publique) ou hors ligne.
+	ViaTunnel(boitierID int64) bool
 }
 
 // Tunnel est le serveur WireGuard du hub, vu des paquets de fonctionnalité.

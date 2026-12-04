@@ -90,6 +90,8 @@ type FauxAgents struct {
 	Fermes []int64
 	// Adresses sert Adresse pour un boîtier en ligne.
 	Adresses map[int64]netip.Addr
+	// ParTunnel sert ViaTunnel pour un boîtier en ligne ; absent, secours.
+	ParTunnel map[int64]bool
 
 	crochets []func(boitierID int64)
 	etats    []func(boitierID int64, e agentproto.Etat)
@@ -103,6 +105,7 @@ func NouveauxFauxAgents() *FauxAgents {
 		Connectes: map[int64]bool{},
 		Messages:  map[string][]func(int64, agentproto.Message){},
 		Adresses:  map[int64]netip.Addr{},
+		ParTunnel: map[int64]bool{},
 	}
 }
 
@@ -228,6 +231,12 @@ func (f *FauxAgents) Adresse(boitierID int64) netip.Addr {
 		return netip.Addr{}
 	}
 	return f.Adresses[boitierID]
+}
+
+func (f *FauxAgents) ViaTunnel(boitierID int64) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Connectes[boitierID] && f.ParTunnel[boitierID]
 }
 
 // FauxTunnel implémente app.Tunnel en mémoire : inactif par défaut, il
