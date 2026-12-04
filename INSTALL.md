@@ -64,6 +64,8 @@ Vérifier que `RELAIS_PUBLIC_URL` (point 2) est l'adresse vue des navigateurs, e
 
 Le proxy doit joindre le service sur le port 8470 (décommenter `ports:` dans `docker-compose.yml` pour un proxy installé sur la machine, ou mettre le proxy sur le même réseau Docker). Le port 8444 reste interne. Le tunnel WireGuard (UDP) et le rebond SSH (TCP 2222) ne passent pas par le proxy : le compose les publie directement. Le rebond parle SSH, pas HTTP : un proxy HTTP ne peut pas le relayer, et le nom DNS que les techniciens utilisent pour `ssh -J` (l'hôte de `RELAIS_PUBLIC_URL`) doit donc atteindre l'hôte du hub sans CDN ni proxy HTTP devant ce port.
 
+Le rebond SSH limite les essais d'authentification et les connexions en poignée de main **par adresse source** (20 échecs par minute ; 8 connexions non authentifiées par adresse, 64 en tout). Il doit donc voir l'adresse réelle du poste : ne pas le placer derrière un proxy L4 (HAProxy, nginx `stream`, Traefik TCP, répartiteur de charge) qui masque l'adresse source, sans quoi tous les techniciens partagent une seule adresse et un attaquant les bloque tous. La publication de port de Docker (`2222:2222`) garde l'adresse source en IPv4 ; vérifier au journal du boîtier (rebond SSH ouvert) que l'adresse notée est bien celle du poste et non celle d'une passerelle Docker.
+
 **Proxies de confiance.** Le hub limite les essais de connexion (`/login`, `/setup`) et d'appairage (`/api/v1/pairing`) par adresse cliente (par /64 en IPv6). Derrière un proxy, toutes les requêtes arrivent de l'adresse du proxy : sans réglage, un seul client bloquerait la connexion pour tout le monde. Renseigner dans `.env` le ou les réseaux du proxy, en CIDR, séparés par des virgules :
 
 ```sh

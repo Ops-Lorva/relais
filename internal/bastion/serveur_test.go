@@ -460,3 +460,68 @@ func TestArretAttendLesRebonds(t *testing.T) {
 		t.Fatalf("%d rebond(s) clos à l'arrêt : %v", n, err)
 	}
 }
+
+// brut ouvre une connexion TCP depuis l'adresse locale donnée et lit la
+// première ligne du hub : sa version SSH s'il garde la connexion en
+// poignée de main, rien (EOF) s'il la ferme aussitôt.
+func (b *banc) brut(t *testing.T, locale string) (net.Conn, string) {
+	t.Helper()
+	d := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(locale)}}
+	c, err := d.Dial("tcp", b.adresse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	c.SetReadDeadline(time.Now().Add(echeance(t)))
+	l, _ := bufio.NewReader(c).ReadString('\n')
+	return c, l
+}
+
+// TestPlafondNonAuthentifiees : les connexions pas encore authentifiées
+// sont plafonnées par adresse et en tout ; au-delà, le hub ferme avant
+// la poignée de main. Une place se libère quand la connexion se ferme
+// ou s'authentifie.
+func TestPlafondNonAuthentifiees(t *testing.T) {
+	ancienAdresse, ancienTotal := attentesParAdresse, attentesMax
+	attentesParAdresse, attentesMax = 2, 3
+	t.Cleanup(func() { attentesParAdresse, attentesMax = ancienAdresse, ancienTotal })
+	b := nouveauBanc(t)
+	garde := func(c net.Conn, l string) bool { return strings.HasPrefix(l, "SSH-2.0-Relais") }
+
+	c1, l := b.brut(t, "127.0.0.1")
+	if !garde(c1, l) {
+		t.Fatalf("première : %q", l)
+	}
+	if c, l := b.brut(t, "127.0.0.1"); !garde(c, l) {
+		t.Fatalf("deuxième : %q", l)
+	}
+	if c, l := b.brut(t, "127.0.0.1"); garde(c, l) {
+		t.Fatal("troisième de la même adresse gardée")
+	}
+	if c, l := b.brut(t, "127.0.0.2"); !garde(c, l) {
+		t.Fatalf("autre adresse : %q", l)
+	}
+	if c, l := b.brut(t, "127.0.0.3"); garde(c, l) {
+		t.Fatal("au-delà du plafond global")
+	}
+	// Une connexion fermée rend sa place.
+	c1.Close()
+	attendreQue(t, func() bool { c, l := b.brut(t, "127.0.0.3"); return garde(c, l) })
+}
+
+// TestPlafondRenduALAuthentification : une connexion authentifiée ne
+// compte plus dans le plafond.
+func TestPlafondRenduALAuthentification(t *testing.T) {
+	ancienAdresse, ancienTotal := attentesParAdresse, attentesMax
+	attentesParAdresse, attentesMax = 1, 1
+	t.Cleanup(func() { attentesParAdresse, attentesMax = ancienAdresse, ancienTotal })
+	b := nouveauBanc(t)
+	b.client(t, "lea", b.lea)
+	// Le poste se sait authentifié un peu avant que le hub ne rende la place.
+	attendreQue(t, func() bool {
+		b.s.attente.mu.Lock()
+		defer b.s.attente.mu.Unlock()
+		return b.s.attente.total == 0
+	})
+	b.client(t, "lea", b.lea)
+}

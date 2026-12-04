@@ -27,12 +27,21 @@ const (
 	veillesManquees  = 3
 )
 
+// Plafonds des connexions pas encore authentifiées (poignée de main en
+// cours), par adresse (un /64 en IPv6) et en tout ; au-delà, la connexion
+// est fermée aussitôt. Remplacés par les tests.
+var (
+	attentesParAdresse = 8
+	attentesMax        = 64
+)
+
 // Serveur est le serveur SSH du rebond.
 type Serveur struct {
-	d      *app.Deps
-	cle    ssh.Signer
-	config *ssh.ServerConfig
-	limite limiteur
+	d       *app.Deps
+	cle     ssh.Signer
+	config  *ssh.ServerConfig
+	limite  limiteur
+	attente attentes
 
 	mu         sync.Mutex
 	rebonds    map[*rebond]struct{}
@@ -108,12 +117,14 @@ func (s *Serveur) Servir(ctx context.Context, ln net.Listener) error {
 
 // connexion mène une connexion SSH : authentification, keepalive, canaux.
 func (s *Serveur) connexion(ctx context.Context, nc net.Conn) {
-	if s.limite.bloque(cleAdresse(nc.RemoteAddr()), time.Now()) {
+	cle := cleAdresse(nc.RemoteAddr())
+	if s.limite.bloque(cle, time.Now()) || !s.attente.prendre(cle) {
 		nc.Close()
 		return
 	}
 	nc.SetDeadline(time.Now().Add(delaiPoignee))
 	sc, canaux, requetes, err := ssh.NewServerConn(nc, s.config)
+	s.attente.rendre(cle)
 	if err != nil {
 		nc.Close()
 		return
@@ -141,6 +152,39 @@ func (s *Serveur) connexion(ctx context.Context, nc net.Conn) {
 	}()
 	for nch := range canaux {
 		go s.canal(ctx, sc, id, empreinte, nch)
+	}
+}
+
+// attentes compte les connexions en poignée de main, par adresse et en
+// tout.
+type attentes struct {
+	mu         sync.Mutex
+	total      int
+	parAdresse map[string]int
+}
+
+// prendre réserve une place pour cle ; faux si un plafond est atteint.
+func (a *attentes) prendre(cle string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.total >= attentesMax || a.parAdresse[cle] >= attentesParAdresse {
+		return false
+	}
+	if a.parAdresse == nil {
+		a.parAdresse = map[string]int{}
+	}
+	a.total++
+	a.parAdresse[cle]++
+	return true
+}
+
+// rendre libère la place de cle.
+func (a *attentes) rendre(cle string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.total--
+	if a.parAdresse[cle]--; a.parAdresse[cle] <= 0 {
+		delete(a.parAdresse, cle)
 	}
 }
 
