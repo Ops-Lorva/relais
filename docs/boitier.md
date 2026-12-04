@@ -195,7 +195,7 @@ Les cibles proposées viennent de la passerelle, des voisins CDP/LLDP et du dern
 
 Un script est une archive signée par l'admin (voir [`signature.md`](signature.md)) qui pilote une console, un équipement en SSH ou en telnet, ou le réseau client, et rend des étapes et un résultat. Format et contrat : [`scripts.md`](scripts.md).
 
-> **État.** Le moteur du boîtier, son isolement et la bibliothèque d'aide sont livrés dans le code. **Jalon 5, en cours** : la publication et le lancement depuis le hub, les écrans « Scripts » de la page web et du menu, et l'acceptation d'une clé de publication depuis ces écrans. Jusque-là, l'entrée « Scripts » du menu est vide.
+> **État.** Livré en 0.5.0 : le moteur du boîtier, son isolement, la bibliothèque d'aide, la publication et le lancement depuis le hub, les écrans « Scripts » de la page web et du menu, et l'acceptation d'une clé de publication depuis ces écrans.
 
 **Un compte dédié.** Un script ne tourne jamais sous `relais` (l'agent) ni sous `tech` : l'agent le lance sous le compte système `relais-script`, sans mot de passe ni shell, dans une unité systemd par exécution (`relais-script@<id>.service`, ou `relais-script-reseau@<id>.service` pour un script qui a besoin du réseau brut).
 
@@ -230,7 +230,7 @@ Il reste sur ce boîtier, n'est jamais proposé en mode client et porte le badge
 
 **Dépendance.** La bibliothèque d'aide existe en shell et en Python : le paquet `relais-agent` dépend de `python3-minimal`, installé avec lui.
 
-**Mise à jour de l'agent depuis le hub.** À venir (jalon 5, en cours) : le hub proposera une version signée, le boîtier la vérifiera, l'installera et reviendra seul à la version précédente si la nouvelle ne démarre pas. Jusque-là, la mise à jour se fait comme dans [`agent-installation.md`](agent-installation.md).
+**Mise à jour de l'agent depuis le hub.** Depuis la 0.5.0, le hub propose une version signée ; le boîtier la vérifie, l'installe et revient seul à la version précédente si la nouvelle ne se signale pas saine en 120 s. La mise à jour manuelle reste possible comme dans [`agent-installation.md`](agent-installation.md).
 
 **Clés de la mise à jour, gardées par root.** Le paquet de l'agent est installé en root, par `relais-agent maj appliquer`. Cette aide ne vérifie la signature qu'avec **sa propre copie** des clés de confiance, `/var/lib/relais-maj/confiance.json` (dossier `0755 root:root`, fichier `0644`), jamais avec `confiance.json` de l'agent, qui appartient au compte `relais`. Un compte `relais` compromis ne peut donc pas y glisser sa clé pour faire installer un paquet en root. Root reprend une clé de l'agent dans trois cas seulement :
 

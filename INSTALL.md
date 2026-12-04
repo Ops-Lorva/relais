@@ -144,7 +144,7 @@ docker compose start relais-hub
 
 ## Scripts : ce qui change pour l'administrateur
 
-> **Jalon 5, en cours.** Les trois points ci-dessous sont dans le code fusionné, pas encore dans une version publiée du hub. Pas encore disponibles : la clé de publication, la signature et la publication des scripts, leur lancement depuis le hub, l'historique des exécutions et la mise à jour de l'agent depuis le hub (qui demandera l'accès sortant à `api.github.com` pour lister les versions). Voir [`docs/signature.md`](docs/signature.md) et [`docs/scripts.md`](docs/scripts.md) pour ce qui est prévu.
+> Depuis la 0.5.0, le hub signe, publie et lance les scripts, garde l'historique des exécutions et met à jour l'agent (accès sortant à `api.github.com` pour lister les versions). Voir [`docs/signature.md`](docs/signature.md) et [`docs/scripts.md`](docs/scripts.md).
 
 **Dossiers par site.** Chaque site a son propre arbre de dossiers, créé au premier besoin : il s'ouvre depuis le bloc « Fichiers » de la fiche du site et apparaît dans la bibliothèque sous « Sites ». Les droits sont ceux du site : un technicien ne voit, ne lit et ne remplit que les dossiers de ses sites, l'écriture reste réservée aux administrateurs. La racine d'un site ne se renomme, ne se déplace ni ne se supprime, et un dossier ne passe jamais de la bibliothèque à un site, ni d'un site à un autre.
 
