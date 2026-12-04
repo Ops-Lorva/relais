@@ -57,6 +57,16 @@ func TestProfilRebondSSH(t *testing.T) {
 	if corps = requete(h, "GET", "/profile", nil, c).Body.String(); !strings.Contains(corps, "ssh -J lea@ssh.relais.example.com:2222 tech@") {
 		t.Error("RELAIS_SSH_HOST sans port : port d'écoute attendu")
 	}
+	// Réglages → Réseau passe devant l'environnement.
+	if err := bastion.EnregistrerPublication(context.Background(), d, "2522", "hub.example.org"); err != nil {
+		t.Fatal(err)
+	}
+	if corps = requete(h, "GET", "/profile", nil, c).Body.String(); !strings.Contains(corps, "ssh -J lea@hub.example.org:2522 tech@") {
+		t.Error("réglages en base : ssh -J lea@hub.example.org:2522 attendu")
+	}
+	if err := bastion.EnregistrerPublication(context.Background(), d, "2222", ""); err != nil {
+		t.Fatal(err)
+	}
 	// Une adresse IPv6 garde ses crochets dans ssh -J.
 	d.Cfg.SSHHote, d.Cfg.SSHPort = "2001:db8::7", "22"
 	if corps = requete(h, "GET", "/profile", nil, c).Body.String(); !strings.Contains(corps, "ssh -J lea@[2001:db8::7] tech@") || !strings.Contains(corps, html("2001:db8::7 ssh-ed25519")) {

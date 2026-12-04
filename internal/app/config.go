@@ -69,7 +69,7 @@ func ChargerConfig(env func(string) string) (Config, error) {
 		cfg.SSHListen = v
 	}
 	if v := env("RELAIS_SSH_HOST"); v != "" {
-		hote, port, err := hoteSSH(v)
+		hote, port, err := HoteSSH(v)
 		if err != nil {
 			return Config{}, fmt.Errorf("RELAIS_SSH_HOST=%q : nom ou adresse, port facultatif, attendu, comme ssh.relais.example.com:2522", v)
 		}
@@ -134,9 +134,9 @@ func configJ2(env func(string) string, cfg *Config) error {
 	return nil
 }
 
-// hoteSSH découpe « hôte », « hôte:port », « adresse IPv6 » ou
+// HoteSSH découpe « hôte », « hôte:port », « adresse IPv6 » ou
 // « [adresse IPv6]:port ».
-func hoteSSH(v string) (hote, port string, err error) {
+func HoteSSH(v string) (hote, port string, err error) {
 	hote = v
 	if h, p, errS := net.SplitHostPort(v); errS == nil {
 		if n, errP := strconv.Atoi(p); errP != nil || n < 1 || n > 65535 {

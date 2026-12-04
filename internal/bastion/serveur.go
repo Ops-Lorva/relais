@@ -44,6 +44,7 @@ type Serveur struct {
 	attente attentes
 
 	mu         sync.Mutex
+	ecoute     net.Listener // écoute en cours, nil avant Servir et après l'arrêt
 	rebonds    map[*rebond]struct{}
 	connexions map[*ssh.ServerConn]connexion
 	arrete     bool           // plus aucun rebond accepté
@@ -56,7 +57,11 @@ type connexion struct {
 	empreinte     string
 }
 
+// errSansEcoute : Rouvrir avant Servir ou après l'arrêt.
+var errSansEcoute = errors.New("bastion: rebond SSH arrêté")
+
 var (
+	_ app.Rebond          = (*Serveur)(nil)
 	_ acces.Fermeur       = (*Serveur)(nil)
 	_ acces.FermeurCle    = (*Serveur)(nil)
 	_ acces.FermeurCompte = (*Serveur)(nil)
@@ -82,18 +87,26 @@ func NouveauServeur(ctx context.Context, d *app.Deps) (*Serveur, error) {
 // CleHote rend la clé publique d'hôte du serveur.
 func (s *Serveur) CleHote() ssh.PublicKey { return s.cle.PublicKey() }
 
-// Servir accepte les connexions de ln jusqu'à la fin de ctx, qui ferme
-// ln et tous les rebonds ; Servir ne rend alors la main qu'une fois leur
-// fin écrite en base.
+// Servir accepte les connexions de ln, puis de l'écoute qui la remplace
+// (Rouvrir), jusqu'à la fin de ctx, qui ferme l'écoute et tous les
+// rebonds ; Servir ne rend alors la main qu'une fois leur fin écrite en
+// base.
 func (s *Serveur) Servir(ctx context.Context, ln net.Listener) error {
+	s.mu.Lock()
+	s.ecoute = ln
+	s.mu.Unlock()
 	arret := make(chan struct{})
 	go func() {
 		defer close(arret)
 		<-ctx.Done()
-		ln.Close()
 		s.mu.Lock()
 		s.arrete = true
+		courante := s.ecoute
+		s.ecoute = nil
 		s.mu.Unlock()
+		if courante != nil {
+			courante.Close()
+		}
 		s.fermer(func(*rebond) bool { return true }, raisonArret)
 	}()
 	for {
@@ -105,6 +118,13 @@ func (s *Serveur) Servir(ctx context.Context, ln net.Listener) error {
 				return nil
 			}
 			if errors.Is(err, net.ErrClosed) {
+				s.mu.Lock()
+				suivante := s.ecoute
+				s.mu.Unlock()
+				if suivante != nil && suivante != ln {
+					ln = suivante
+					continue
+				}
 				return nil
 			}
 			log.Printf("bastion: accept : %v", err)
@@ -113,6 +133,39 @@ func (s *Serveur) Servir(ctx context.Context, ln net.Listener) error {
 		}
 		go s.connexion(ctx, nc)
 	}
+}
+
+// Ecoute rend l'adresse de l'écoute en cours, vide s'il n'y en a pas
+// (app.Rebond).
+func (s *Serveur) Ecoute() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ecoute == nil {
+		return ""
+	}
+	return s.ecoute.Addr().String()
+}
+
+// Rouvrir ouvre l'écoute sur adresse, puis ferme l'ancienne : Servir
+// passe à la nouvelle. En cas d'échec, l'ancienne reste ouverte. Les
+// connexions établies ne sont pas touchées (app.Rebond).
+func (s *Serveur) Rouvrir(adresse string) error {
+	ln, err := net.Listen("tcp", adresse)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	ancienne := s.ecoute
+	if s.arrete || ancienne == nil {
+		s.mu.Unlock()
+		ln.Close()
+		return errSansEcoute
+	}
+	s.ecoute = ln
+	s.mu.Unlock()
+	ancienne.Close()
+	log.Printf("bastion: rebond SSH sur %s", ln.Addr())
+	return nil
 }
 
 // connexion mène une connexion SSH : authentification, keepalive, canaux.

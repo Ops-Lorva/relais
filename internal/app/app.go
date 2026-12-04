@@ -67,6 +67,17 @@ type Deps struct {
 	Evenements *evenements.Bus
 	// Tunnel est le serveur WireGuard du hub.
 	Tunnel Tunnel
+	// Rebond est l'écoute du rebond SSH ; nil s'il ne tourne pas.
+	Rebond Rebond
+}
+
+// Rebond est l'écoute du rebond SSH du hub, vue des pages de réglages.
+type Rebond interface {
+	// Ecoute rend l'adresse de l'écoute en cours, vide s'il n'y en a pas.
+	Ecoute() string
+	// Rouvrir ouvre l'écoute sur adresse puis ferme l'ancienne ; en cas
+	// d'échec, l'ancienne reste ouverte. Les connexions établies restent.
+	Rouvrir(adresse string) error
 }
 
 // Agents est l'accès aux boîtiers connectés, fourni par la passerelle.

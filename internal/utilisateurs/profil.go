@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 
@@ -40,28 +39,18 @@ type vueRebond struct {
 	Saut       string // hôte[:port] pour ssh -J, port omis s'il vaut 22
 }
 
-// rebondSSH rend la vue du rebond SSH, nil s'il est désactivé.
+// rebondSSH rend la vue du rebond SSH, nil s'il est désactivé ; l'adresse
+// et le port sont ceux de Réglages → Réseau, à défaut de l'environnement.
 func rebondSSH(ctx context.Context, d *app.Deps) (*vueRebond, error) {
-	if d.Cfg.SSHListen == "" {
-		return nil, nil
+	p, err := bastion.LirePublication(ctx, d)
+	if err != nil || p.Coupe {
+		return nil, err
 	}
 	pub, err := bastion.CleHote(ctx, d)
 	if err != nil {
 		return nil, err
 	}
-	v := &vueRebond{Empreinte: ssh.FingerprintSHA256(pub)}
-	if _, port, err := net.SplitHostPort(d.Cfg.SSHListen); err == nil {
-		v.Port = port
-	}
-	if u, err := url.Parse(d.Cfg.URLPublique); err == nil {
-		v.Hote = u.Hostname()
-	}
-	if d.Cfg.SSHHote != "" {
-		v.Hote = d.Cfg.SSHHote
-	}
-	if d.Cfg.SSHPort != "" {
-		v.Port = d.Cfg.SSHPort
-	}
+	v := &vueRebond{Empreinte: ssh.FingerprintSHA256(pub), Hote: p.Hote, Port: p.PortPublie}
 	if v.Hote != "" && v.Port != "" {
 		hote := v.Hote
 		v.Saut = v.Hote

@@ -82,6 +82,7 @@ func nouveauBanc(t *testing.T) *banc {
 	}
 	servi := make(chan struct{})
 	go func() { defer close(servi); s.Servir(ctx, ln) }()
+	attendreQue(t, func() bool { return s.Ecoute() != "" })
 	b.arreter = func() {
 		annuler()
 		<-servi
