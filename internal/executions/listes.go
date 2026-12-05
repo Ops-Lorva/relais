@@ -405,9 +405,15 @@ type fichierOption struct {
 // fichiersTypes rend les fichiers de la bibliothèque et des dossiers de
 // site que u voit (Groupe : leur dossier), avec leur type.
 func fichiersTypes(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]fichierOption, error) {
+	affiche, err := bibliotheque.NomsAffiches(ctx, d)
+	if err != nil {
+		return nil, err
+	}
 	filtre, args := bibliotheque.FiltreDossiers(u, "d")
 	rows, err := d.DB.QueryContext(ctx, `SELECT f.id, IFNULL(f.nom, ''), IFNULL(f.type, ''),
-		COALESCE(NULLIF(d.nom, ''), (SELECT nom FROM sites WHERE id = d.site_id), '') FROM fichiers f JOIN dossiers d ON d.id = f.dossier_id
+		COALESCE(NULLIF(d.nom, ''), (SELECT nom FROM sites WHERE id = d.site_id), ''), d.id, IFNULL(d.parent_id, 0), d.sensible,
+		IFNULL((SELECT p.parent_id IS NULL AND p.site_id IS NOT NULL FROM dossiers p WHERE p.id = d.parent_id), 0)
+		FROM fichiers f JOIN dossiers d ON d.id = f.dossier_id
 		WHERE `+filtre+` ORDER BY d.nom, f.nom LIMIT `+itoa(fichiersProposes), args...)
 	if err != nil {
 		return nil, err
@@ -415,11 +421,13 @@ func fichiersTypes(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]fich
 	defer rows.Close()
 	var l []fichierOption
 	for rows.Next() {
-		var id int64
+		var id, dossier, parent int64
+		var sensible, sousRacine bool
 		var f fichierOption
-		if err := rows.Scan(&id, &f.Libelle, &f.typ, &f.Groupe); err != nil {
+		if err := rows.Scan(&id, &f.Libelle, &f.typ, &f.Groupe, &dossier, &parent, &sensible, &sousRacine); err != nil {
 			return nil, err
 		}
+		f.Groupe = affiche(dossier, parent, f.Groupe, sensible, sousRacine)
 		f.Valeur = itoa(id)
 		l = append(l, f)
 	}

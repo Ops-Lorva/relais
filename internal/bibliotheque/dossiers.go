@@ -242,8 +242,14 @@ func arbre(ctx context.Context, d *app.Deps, u *app.Utilisateur, courant int64) 
 
 // arbreOu rend l'arbre des dossiers qui vérifient filtre (alias d).
 func arbreOu(ctx context.Context, d *app.Deps, filtre string, args []any, courant int64) ([]Noeud, error) {
+	affiche, err := NomsAffiches(ctx, d)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := d.DB.QueryContext(ctx, `SELECT d.id, IFNULL(d.parent_id, 0), IFNULL(s.nom, ''), d.nom, IFNULL(d.site_id, 0),
-		(SELECT COUNT(*) FROM fichiers f WHERE f.dossier_id = d.id) FROM dossiers d LEFT JOIN sites s ON s.id = d.site_id WHERE `+filtre, args...)
+		(SELECT COUNT(*) FROM fichiers f WHERE f.dossier_id = d.id), d.sensible,
+		IFNULL((SELECT p.parent_id IS NULL AND p.site_id IS NOT NULL FROM dossiers p WHERE p.id = d.parent_id), 0)
+		FROM dossiers d LEFT JOIN sites s ON s.id = d.site_id WHERE `+filtre, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -254,9 +260,11 @@ func arbreOu(ctx context.Context, d *app.Deps, filtre string, args []any, couran
 	for rows.Next() {
 		var n Noeud
 		var site string
-		if err := rows.Scan(&n.ID, &n.Parent, &site, &n.Nom, &n.SiteID, &n.Compte); err != nil {
+		var sensible, sousRacine bool
+		if err := rows.Scan(&n.ID, &n.Parent, &site, &n.Nom, &n.SiteID, &n.Compte, &sensible, &sousRacine); err != nil {
 			return nil, err
 		}
+		n.Nom = affiche(n.ID, n.Parent, n.Nom, sensible, sousRacine)
 		n.Courant = n.ID == courant
 		parent[n.ID] = n.Parent
 		tous = append(tous, n)

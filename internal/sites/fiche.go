@@ -205,23 +205,32 @@ var durees = []int{2, 8, 24}
 // fichiersDuSite rend les fichiers de l'arbre du site, du plus récent au
 // plus ancien, avec leur dossier, leur sensibilité et leur dépôt d'origine.
 func fichiersDuSite(ctx context.Context, d *app.Deps, site int64) ([]fichierSite, error) {
+	affiche, err := bibliotheque.NomsAffiches(ctx, d)
+	if err != nil {
+		return nil, err
+	}
 	var l []fichierSite
-	err := parcourir(ctx, d, `WITH RECURSIVE arbre (id, racine, sensible) AS (
+	err = parcourir(ctx, d, `WITH RECURSIVE arbre (id, racine, sensible) AS (
 			SELECT id, 1, sensible FROM dossiers WHERE site_id = ? AND parent_id IS NULL
 			UNION ALL
 			SELECT x.id, 0, MAX(x.sensible, a.sensible) FROM dossiers x JOIN arbre a ON x.parent_id = a.id
 		)
 		SELECT f.id, f.nom, CASE WHEN a.racine THEN '' ELSE o.nom END, a.sensible, IFNULL(f.taille, 0), IFNULL(f.ajoute_le, 0),
-			IFNULL(u.nom, ''), IFNULL(dp.boitier_id, 0), IFNULL(b.nom, ''), IFNULL(dp.execution_id, '')
+			IFNULL(u.nom, ''), IFNULL(dp.boitier_id, 0), IFNULL(b.nom, ''), IFNULL(dp.execution_id, ''), o.id, o.sensible,
+			IFNULL((SELECT p.parent_id IS NULL FROM dossiers p WHERE p.id = o.parent_id), 0)
 		FROM fichiers f JOIN arbre a ON a.id = f.dossier_id JOIN dossiers o ON o.id = f.dossier_id
 		LEFT JOIN utilisateurs u ON u.id = f.ajoute_par
 		LEFT JOIN depots dp ON dp.id = (SELECT MIN(id) FROM depots WHERE fichier_id = f.id)
 		LEFT JOIN boitiers b ON b.id = dp.boitier_id
 		ORDER BY f.ajoute_le DESC, f.id DESC`, []any{site}, func(rows *sql.Rows) error {
 		var f fichierSite
-		if err := rows.Scan(&f.ID, &f.Nom, &f.Dossier, &f.Sensible, &f.Taille, &f.Le, &f.Par, &f.BoitierID, &f.Boitier, &f.Execution); err != nil {
+		var dossier int64
+		var sensible, sousRacine bool
+		if err := rows.Scan(&f.ID, &f.Nom, &f.Dossier, &f.Sensible, &f.Taille, &f.Le, &f.Par, &f.BoitierID, &f.Boitier, &f.Execution,
+			&dossier, &sensible, &sousRacine); err != nil {
 			return err
 		}
+		f.Dossier = affiche(dossier, 0, f.Dossier, sensible, sousRacine)
 		l = append(l, f)
 		return nil
 	})

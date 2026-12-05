@@ -144,11 +144,34 @@ type vueExecution struct {
 
 type paramVue struct{ Nom, Valeur string }
 
-// motif traduit une erreur posée par le hub ; celle du boîtier est rendue
-// telle quelle.
+// motif traduit une erreur posée par le hub ou une erreur de lancement
+// connue du boîtier ; les autres (sortie du script) sont rendues telles
+// quelles.
 func motif(ctx context.Context, erreur string) string {
+	return traduireErreur(i18n.LangueDe(ctx), erreur)
+}
+
+// erreursBoitier sont les erreurs de lancement de l'agent (agent/scripts,
+// même texte depuis la 0.6.1), reconnues à leur début ; un détail qui
+// suit est gardé.
+var erreursBoitier = []struct{ texte, cle string }{
+	{"scripts : moteur non disponible", "executions.end.agent_unavailable"},
+	{"scripts : script ou exécution inconnu", "executions.end.agent_unknown"},
+	{"scripts : script non permis en mode client", "executions.end.agent_refused"},
+	{"scripts : une exécution utilise déjà cette connexion", "executions.end.agent_busy"},
+	{"scripts : archive ou signature refusée", "executions.end.agent_signature"},
+	{"scripts : archive de script invalide", "executions.end.agent_archive"},
+}
+
+// traduireErreur rend erreur (colonne derniere_erreur) dans langue.
+func traduireErreur(langue, erreur string) string {
 	if strings.HasPrefix(erreur, "executions.end.") {
-		return i18n.TC(ctx, erreur)
+		return i18n.T(langue, erreur)
+	}
+	for _, e := range erreursBoitier {
+		if reste, ok := strings.CutPrefix(erreur, e.texte); ok {
+			return i18n.T(langue, e.cle) + reste
+		}
 	}
 	return erreur
 }

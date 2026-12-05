@@ -328,10 +328,7 @@ func (h *hub) signalerEchec(boitierID int64, id, script string, u *app.Utilisate
 		}
 	}
 	if erreur != "" {
-		if strings.HasPrefix(erreur, "executions.end.") {
-			erreur = i18n.T(i18n.Defaut, erreur)
-		}
-		ev.Detail["erreur"] = tronquer(erreur, 200)
+		ev.Detail["erreur"] = tronquer(traduireErreur(i18n.Defaut, erreur), 200)
 	}
 	h.d.Evenements.Publier(ev)
 }

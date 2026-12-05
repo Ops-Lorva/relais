@@ -81,6 +81,39 @@ func DossierResultats(ctx context.Context, d *app.Deps) (int64, error) {
 	return id, reglerResultats(ctx, d, id)
 }
 
+// NomsAffiches rend la fonction qui donne le nom affiché d'un dossier
+// (id, parent, nom en base, sensible) : le dossier des résultats et les
+// dossiers Configurations créés par le hub (sensibles, sous le dossier
+// des résultats ou à la racine d'un site, racine = vrai) dans la langue
+// de ctx, tant qu'ils portent leur nom d'origine ; les autres tels quels.
+// La base garde le nom donné à la création.
+func NomsAffiches(ctx context.Context, d *app.Deps) (func(id, parent int64, nom string, sensible, racine bool) string, error) {
+	resultats, err := resultatsRegle(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	langue := i18n.LangueDe(ctx)
+	return func(id, parent int64, nom string, sensible, racine bool) string {
+		switch {
+		case id != 0 && id == resultats && nomDeLangue(nom, "library.results.folder"):
+			return i18n.T(langue, "library.results.folder")
+		case sensible && nom == DossierConfigurations && (racine || parent != 0 && parent == resultats):
+			return i18n.T(langue, "library.configurations.folder")
+		}
+		return nom
+	}, nil
+}
+
+// nomDeLangue dit si nom est la traduction de cle dans l'une des langues.
+func nomDeLangue(nom, cle string) bool {
+	for _, l := range i18n.Langues {
+		if nom == i18n.T(l, cle) {
+			return true
+		}
+	}
+	return false
+}
+
 // siteDuBoitier rend le site du boîtier (0 = sans site) s'il est visible
 // par u ; u nil : dépôt du boîtier lui-même, authentifié par son jeton
 // d'agent. Boîtier inconnu, révoqué ou invisible : ErrDestination.

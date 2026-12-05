@@ -217,3 +217,46 @@ func TestDestinations(t *testing.T) {
 		t.Errorf("boîtier invisible : %v", err)
 	}
 }
+
+// TestDossiersSystemeTraduits : le dossier des résultats et son dossier
+// Configurations, créés en français, s'affichent dans la langue de qui
+// regarde ; la base garde leur nom. Un dossier renommé à la main reste
+// tel quel.
+func TestDossiersSystemeTraduits(t *testing.T) {
+	d, _, _ := preparerGarde(t)
+	fr := i18n.AvecLangue(context.Background(), "fr")
+	res, err := DossierResultats(fr, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf, err := DossierResultatsSensible(fr, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	noms := func(langue string) map[int64]string {
+		l, err := arbreOu(i18n.AvecLangue(context.Background(), langue), d, "d.site_id IS NULL", nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := map[int64]string{}
+		for _, n := range l {
+			m[n.ID] = n.Nom
+		}
+		return m
+	}
+	if m := noms("en"); m[res] != "Results" || m[conf] != "Configurations" {
+		t.Fatalf("en : %v", m)
+	}
+	if m := noms("es"); m[res] != "Resultados" || m[conf] != "Configuraciones" {
+		t.Fatalf("es : %v", m)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM dossiers WHERE id = ? AND nom = 'Résultats'`, res); n != 1 {
+		t.Fatal("dossier renommé en base")
+	}
+	if _, err := d.DB.Exec(`UPDATE dossiers SET nom = 'Sorties' WHERE id = ?`, res); err != nil {
+		t.Fatal(err)
+	}
+	if m := noms("es"); m[res] != "Sorties" {
+		t.Fatalf("dossier renommé à la main : %v", m)
+	}
+}
