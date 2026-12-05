@@ -179,12 +179,16 @@ func TestBase061Ouvrable(t *testing.T) {
 		`SELECT COUNT(*) FROM archive_configs WHERE site_id IS NULL`:   1,
 		`SELECT COUNT(DISTINCT site_id) FROM archive_configs`:          2,
 		`SELECT COUNT(*) FROM archive_configs WHERE equipement_id = 1`: 2,
-		`SELECT COUNT(*) FROM identifiants`:                            6,
+		// 6 identifiants, dont le global 1 copié dans ses deux sites (730).
+		`SELECT COUNT(*) FROM identifiants`:                            8,
+		`SELECT COUNT(*) FROM identifiants WHERE copie_de = 1`:         2,
 		`SELECT COUNT(DISTINCT portee) FROM identifiants`:              4,
 		`SELECT COUNT(*) FROM identifiants WHERE portee = 'global'`:    2,
-		// Global 1 : exécutions de deux sites, opération en attente.
-		`SELECT COUNT(DISTINCT site_id) FROM executions WHERE identifiant_id = 1`:                                2,
-		`SELECT COUNT(*) FROM operations WHERE identifiant_id = 1 AND envoyee_le IS NULL AND annulee_le IS NULL`: 1,
+		// Global 1 : exécutions de deux sites, opération en attente
+		// (repointée vers la copie de son site par 730).
+		`SELECT COUNT(DISTINCT site_id) FROM executions WHERE identifiant_id = 1`: 2,
+		`SELECT COUNT(*) FROM operations o JOIN identifiants i ON i.id = o.identifiant_id
+			WHERE i.copie_de = 1 AND o.envoyee_le IS NULL AND o.annulee_le IS NULL`: 1,
 		`SELECT COUNT(*) FROM executions WHERE identifiant_id = 2`:                                               0,
 		`SELECT COUNT(*) FROM operations WHERE identifiant_id = 2`:                                               0,
 		`SELECT COUNT(*) FROM executions`:                                                                        7,

@@ -15,12 +15,12 @@ import (
 )
 
 // TestCoffreVersAdresseLibre (red team J5, élevé) : un technicien ne
-// porte pas un identifiant du coffre, même global, vers une adresse
+// porte pas un identifiant du coffre vers une adresse
 // saisie ; il peut y saisir l'identifiant à la main. L'admin garde le
 // coffre partout ; vers un équipement déclaré, le technicien aussi.
 func TestCoffreVersAdresseLibre(t *testing.T) {
 	b := nouveauBanc(t)
-	g := b.identifiant("admin-global", "global", nil, nil, nil, "admin-global", "MotDePasseDuCoffre")
+	g := b.identifiant("acces-nord", "site", 1, nil, nil, "acces-nord", "MotDePasseDuCoffre")
 	w := poster(b.hub(lea), "/devices/1/scripts/11", url.Values{"acces": {fmt.Sprint(g)}, "_connexion__libre": {"telnet:127.0.0.1"}})
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("coffre vers une adresse saisie : %d", w.Code)
@@ -60,7 +60,7 @@ func TestCoffreVersAdresseLibre(t *testing.T) {
 // si les champs ne la portent pas.
 func TestPreparerRefuseLeCoffre(t *testing.T) {
 	b := nouveauBanc(t)
-	g := b.identifiant("admin-global", "global", nil, nil, nil, "admin-global", "MotDePasseDuCoffre")
+	g := b.identifiant("acces-nord", "site", 1, nil, nil, "acces-nord", "MotDePasseDuCoffre")
 	s, err := lireScript(context.Background(), b.d, scriptSauvegard)
 	if err != nil {
 		t.Fatal(err)
@@ -86,7 +86,7 @@ func TestPreparerRefuseLeCoffre(t *testing.T) {
 // saisie à la main reste.
 func TestCoffreSansConnexion(t *testing.T) {
 	b := nouveauBanc(t)
-	g := b.identifiant("admin-global", "global", nil, nil, nil, "admin-global", "MotDePasseDuCoffre")
+	g := b.identifiant("acces-nord", "site", 1, nil, nil, "acces-nord", "MotDePasseDuCoffre")
 	s, err := lireScript(context.Background(), b.d, scriptSauvegard)
 	if err != nil {
 		t.Fatal(err)

@@ -132,7 +132,9 @@ func TestFicheSite(t *testing.T) {
 		t.Fatalf("code %d", w.Code)
 	}
 	html := w.Body.String()
-	for _, m := range []string{"Clinique Nord", "12 rue des Lilas", "Relais-04", "depuis le", "Baie au sous-sol", "Relais-01", "→"} {
+	// Identifiants : gérés dans le site depuis la 0.7.
+	for _, m := range []string{"Clinique Nord", "12 rue des Lilas", "Relais-04", "depuis le", "Baie au sous-sol", "Relais-01", "→",
+		`href="/sites/1/credentials"`} {
 		if !strings.Contains(html, m) {
 			t.Errorf("fiche sans %q", m)
 		}

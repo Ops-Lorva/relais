@@ -110,7 +110,7 @@ ok 2 "$ios"`))
 			"elevation": {admin.elever()}}), http.StatusSeeOther)
 	}
 	attendre(t, "scripts reçus par le boîtier", func() bool { return len(b.moteur.Lister(true)) == 4 })
-	exiger(t, "identifiant du coffre", admin.post("/credentials/new", url.Values{"nom": {"Accès IOS"}, "portee": {"global"},
+	exiger(t, "identifiant du coffre", admin.post(fmt.Sprintf("/sites/%d/credentials/new", site), url.Values{"nom": {"Accès IOS"},
 		"utilisateur": {utilisateurIOS}, "mdp": {mdpIOS}, "enable": {enableIOS}, "elevation": {admin.elever()}}), http.StatusSeeOther)
 	var coffre int64
 	if err := h.D.DB.QueryRow(`SELECT id FROM identifiants WHERE nom = 'Accès IOS'`).Scan(&coffre); err != nil {

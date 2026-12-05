@@ -1,4 +1,4 @@
-{{define "contenu"}}{{$admin := estAdmin .Utilisateur}}{{with .Donnees}}<div class="hrow"><h3>{{.Nom}}</h3>{{if $admin}}<div class="right"><a class="btn" href="/sites/{{.ID}}/edit">{{t "sites.edit"}}</a></div>{{end}}</div>
+{{define "contenu"}}{{$admin := estAdmin .Utilisateur}}{{with .Donnees}}<div class="hrow"><h3>{{.Nom}}</h3><div class="right"><a class="btn" href="/sites/{{.ID}}/credentials">{{t "sites.credentials"}}</a>{{if $admin}} <a class="btn" href="/sites/{{.ID}}/edit">{{t "sites.edit"}}</a>{{end}}</div></div>
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
 {{if or .Adresse .Contact}}<div class="meta">{{with .Adresse}}<span>{{.}}</span>{{end}}{{with .Contact}}<span>{{t "sites.field.contact"}} <b>{{.}}</b></span>{{end}}</div>{{end}}
 <div class="cols">

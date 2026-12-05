@@ -54,10 +54,10 @@ func TestIdentifiantPourSansGlobal(t *testing.T) {
 	}
 }
 
-// TestLancerSystemeRefuseGlobal (red team J6) : une relecture automatique
-// (DeclencheurSysteme) n'emporte jamais un identifiant global, même si on
-// le lui passe ; une opération préparée (DeclencheurClient) emporte celui
-// qu'un humain a choisi à la préparation, global compris.
+// TestLancerSystemeRefuseGlobal (red team J6) : une relecture
+// automatique (DeclencheurSysteme) n'emporte jamais un identifiant global,
+// même si on le lui passe. Depuis la 0.7, une opération préparée non plus
+// (identifiants.SecretsPour refuse tout global : TestSecretsSysteme).
 func TestLancerSystemeRefuseGlobal(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
@@ -71,36 +71,32 @@ func TestLancerSystemeRefuseGlobal(t *testing.T) {
 	}
 }
 
-// TestFormulaireGlobalNonPreselectionne (red team J6) : dans le formulaire
-// de lancement, le global reste proposé mais n'est jamais la valeur par
-// défaut ; un formulaire envoyé sans choix n'emporte pas le global. Le
-// choisir explicitement, session élevée, le fait partir.
-func TestFormulaireGlobalNonPreselectionne(t *testing.T) {
+// TestFormulaireSansGlobal (red team J6, refonte 0.7) : dans le
+// formulaire de lancement, un global, archivé ou non, n'est jamais
+// proposé ; posté quand même, il est refusé et ne part pas. L'identifiant
+// du site est proposé par défaut.
+func TestFormulaireSansGlobal(t *testing.T) {
 	b := nouveauBanc(t)
 	g := b.identifiant("admin-global", "global", nil, nil, nil, "admin-global", "MotDePasseDuCoffre")
+	archive := b.identifiant("ancien-global", "global", nil, nil, nil, "ancien-global", "MotDePasseDuCoffre")
+	if _, err := b.d.DB.Exec(`UPDATE identifiants SET archive_le = 1 WHERE id = ?`, archive); err != nil {
+		t.Fatal(err)
+	}
 	corps := obtenir(b.hub(lea), "/devices/1/scripts/11").Body.String()
-	if !strings.Contains(corps, fmt.Sprintf(`<option value="%d">admin-global</option>`, g)) {
-		t.Fatalf("global absent ou présélectionné :\n%s", corps)
+	if strings.Contains(corps, "admin-global") || strings.Contains(corps, "ancien-global") {
+		t.Fatalf("global proposé :\n%s", corps)
 	}
-	if !strings.Contains(corps, `<select name="acces"><option value="">—</option>`) {
-		t.Errorf("pas de choix vide en tête de la liste des identifiants")
+	for _, id := range []int64{g, archive} {
+		if w := poster(b.hub(lea), "/devices/1/scripts/11", url.Values{"acces": {fmt.Sprint(id)}, "_connexion": {"console:console1"}}); w.Code != 422 {
+			t.Errorf("global %d posté : %d", id, w.Code)
+		}
 	}
-	// Envoyé sans choix : le global ne part pas (identifiant requis : refus).
-	if w := poster(b.hub(lea), "/devices/1/scripts/11", url.Values{"_connexion": {"console:console1"}}); w.Code != 422 {
-		t.Errorf("sans choix : %d", w.Code)
+	if l := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer); len(l) != 0 || len(b.journal("journal.credential_used")) != 0 {
+		t.Fatalf("global parti : %+v", l)
 	}
-	if l := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer); len(l) != 0 {
-		t.Fatalf("global parti sans choix : %+v", l)
-	}
-	// Un identifiant de site, lui, est proposé par défaut.
 	nord := b.identifiant("nord", "site", 1, nil, nil, "nord", "MotDePasseNord")
 	corps = obtenir(b.hub(lea), "/devices/1/scripts/11").Body.String()
 	if !strings.Contains(corps, fmt.Sprintf(`<option value="%d" selected>nord</option>`, nord)) {
 		t.Errorf("identifiant de site non proposé par défaut")
-	}
-	// Choisi explicitement, session élevée : le global part.
-	b.lancer(lea, 1, scriptSauvegard, url.Values{"acces": {fmt.Sprint(g)}, "_connexion": {"console:console1"}})
-	if l := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer); len(l) != 1 || l[0].Secrets["RELAIS_ACCES_PASS"] != "MotDePasseDuCoffre" {
-		t.Fatalf("global choisi : %+v", l)
 	}
 }

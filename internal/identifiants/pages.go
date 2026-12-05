@@ -1,7 +1,7 @@
 package identifiants
 
 import (
-	"context"
+	"database/sql"
 	"errors"
 	"log"
 	"net/http"
@@ -9,48 +9,72 @@ import (
 	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// cible est un choix des listes de cibles (site, boîtier, port).
-type cible struct {
-	Valeur, Libelle string
+// site est le site de l'adresse /sites/{id}/credentials.
+type site struct {
+	ID  int64
+	Nom string
 }
+
+// Chemin rend l'adresse de la liste des identifiants du site.
+func (s site) Chemin() string { return "/sites/" + strconv.FormatInt(s.ID, 10) + "/credentials" }
 
 // formulaireDonnees est la donnée du gabarit formulaire : ID nul pour un
 // nouvel identifiant. Aucune valeur secrète n'y figure, seulement Definis.
 type formulaireDonnees struct {
 	Identifiant
-	Champs                 []string // colonnes, dans l'ordre
-	Portees                []string
-	Sites, Boitiers, Ports []cible
+	Site   site
+	Champs []string // colonnes, dans l'ordre
 }
 
-// cleDePort rend la valeur d'un port dans la liste : "<boîtier>/<port>".
-func cleDePort(boitier int64, port string) string {
-	return strconv.FormatInt(boitier, 10) + "/" + port
-}
-
-// ValeurPort rend la valeur de l'identifiant dans la liste des ports.
-func (i Identifiant) ValeurPort() string {
-	if i.Portee != PorteePort {
-		return ""
+// lireSite rend le site de l'URL s'il existe et que l'utilisateur le voit ;
+// 404 sinon, sans dire lequel des deux.
+func lireSite(w http.ResponseWriter, r *http.Request, d *app.Deps) (site, bool) {
+	var s site
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err == nil {
+		err = d.DB.QueryRowContext(r.Context(), `SELECT id, nom FROM sites WHERE id = ?`, id).Scan(&s.ID, &s.Nom)
 	}
-	return cleDePort(i.BoitierID, i.Port)
+	switch {
+	case err == nil && auth.PeutVoirSite(app.UtilisateurDe(r.Context()), &s.ID):
+		return s, true
+	case err == nil || errors.Is(err, sql.ErrNoRows) || errors.Is(err, strconv.ErrSyntax) || errors.Is(err, strconv.ErrRange):
+		introuvable(w, r)
+	default:
+		erreurInterne(w, r, err)
+	}
+	return s, false
 }
 
 func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	l, err := lister(r.Context(), d, app.UtilisateurDe(r.Context()))
+	s, ok := lireSite(w, r, d)
+	if !ok {
+		return
+	}
+	u := app.UtilisateurDe(r.Context())
+	l, err := lister(r.Context(), d, u, s.ID)
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(r.Context(), "credentials.list.title"), Nav: "reglages",
+	var aRanger []Identifiant
+	if u.EstAdmin() {
+		if aRanger, err = ARanger(r.Context(), d); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+	}
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: s.Nom, Nav: "sites",
 		Donnees: struct {
-			Liste  []Identifiant
-			Champs []string
-		}{l, colonnes()}})
+			Site    site
+			Liste   []Identifiant
+			Champs  []string
+			ARanger []Identifiant
+		}{s, l, colonnes(), aRanger}})
 }
 
 func colonnes() []string {
@@ -61,68 +85,25 @@ func colonnes() []string {
 	return c
 }
 
-// listes lit les cibles proposées (sites, boîtiers non révoqués, ports).
-func listes(ctx context.Context, d *app.Deps, f *formulaireDonnees) error {
-	f.Champs = colonnes()
-	f.Portees = []string{PorteeGlobal, PorteeSite, PorteeBoitier, PorteePort}
-	lire := func(q string, dest *[]cible) error {
-		rows, err := d.DB.QueryContext(ctx, q)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var c cible
-			if err := rows.Scan(&c.Valeur, &c.Libelle); err != nil {
-				return err
-			}
-			*dest = append(*dest, c)
-		}
-		return rows.Err()
-	}
-	if err := lire(`SELECT id, nom FROM sites ORDER BY nom COLLATE NOCASE`, &f.Sites); err != nil {
-		return err
-	}
-	if err := lire(`SELECT id, nom FROM boitiers WHERE revoque_le IS NULL ORDER BY nom COLLATE NOCASE`, &f.Boitiers); err != nil {
-		return err
-	}
-	return lire(`SELECT p.boitier_id || '/' || p.port_id, b.nom || ' · ' || p.port_id || IFNULL(' · ' || NULLIF(p.nom, ''), '')
-		FROM ports_console p JOIN boitiers b ON b.id = p.boitier_id WHERE b.revoque_le IS NULL
-		ORDER BY b.nom COLLATE NOCASE, p.port_id`, &f.Ports)
-}
-
 // afficherFormulaire rend le formulaire (code 400 et message sur erreur).
-func afficherFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, f formulaireDonnees, erreur error) {
-	if err := listes(r.Context(), d, &f); err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
+func afficherFormulaire(w http.ResponseWriter, r *http.Request, f formulaireDonnees, erreur error) {
+	f.Champs = colonnes()
 	titre := i18n.TC(r.Context(), "credentials.new.title")
 	if f.ID != 0 {
 		titre = f.Nom
 	}
-	p := ui.Page{Titre: titre, Nav: "reglages", Donnees: f}
+	p := ui.Page{Titre: titre, Nav: "sites", Donnees: f}
 	if erreur != nil {
 		p.Code = http.StatusBadRequest
 		p.Message = i18n.TC(r.Context(), "credentials.error.name_required")
-		if errors.Is(erreur, ErrPortee) {
-			p.Message = i18n.TC(r.Context(), "credentials.error.scope")
-		}
 	}
 	ui.Afficher(w, r, gabarits, "formulaire", p)
 }
 
-// lireFormulaire lit description et valeurs postées. Les valeurs ne
-// repartent jamais vers un gabarit.
-func lireFormulaire(r *http.Request) (Identifiant, map[string]string, []string) {
-	i := Identifiant{Nom: r.PostFormValue("nom"), Portee: r.PostFormValue("portee")}
-	i.SiteID, _ = strconv.ParseInt(r.PostFormValue("site"), 10, 64)
-	i.BoitierID, _ = strconv.ParseInt(r.PostFormValue("boitier"), 10, 64)
-	if i.Portee == PorteePort {
-		b, p, _ := strings.Cut(r.PostFormValue("port"), "/")
-		i.BoitierID, _ = strconv.ParseInt(b, 10, 64)
-		i.Port = p
-	}
+// lireValeurs lit les valeurs postées et les champs à effacer. Les
+// valeurs ne repartent jamais vers un gabarit ; portée et cible postées
+// sont ignorées : elles viennent de l'adresse.
+func lireValeurs(r *http.Request) (map[string]string, []string) {
 	v := map[string]string{}
 	var effacer []string
 	for _, c := range champs {
@@ -134,73 +115,90 @@ func lireFormulaire(r *http.Request) (Identifiant, map[string]string, []string) 
 			effacer = append(effacer, c.Cle)
 		}
 	}
-	return i, v, effacer
+	return v, effacer
 }
 
 func pageNouveau(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	afficherFormulaire(w, r, d, formulaireDonnees{Identifiant: Identifiant{Portee: PorteeGlobal}}, nil)
+	if s, ok := lireSite(w, r, d); ok {
+		afficherFormulaire(w, r, formulaireDonnees{Identifiant: Identifiant{Portee: PorteeSite, SiteID: s.ID}, Site: s}, nil)
+	}
 }
 
 func creerPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	i, v, _ := lireFormulaire(r)
+	s, ok := lireSite(w, r, d)
+	if !ok {
+		return
+	}
+	i := Identifiant{Nom: r.PostFormValue("nom"), Portee: PorteeSite, SiteID: s.ID}
+	v, _ := lireValeurs(r)
 	_, err := creer(r.Context(), d, app.UtilisateurDe(r.Context()), i, v)
-	if errors.Is(err, ErrNomVide) || errors.Is(err, ErrPortee) {
-		afficherFormulaire(w, r, d, formulaireDonnees{Identifiant: i}, err)
+	if errors.Is(err, ErrNomVide) {
+		afficherFormulaire(w, r, formulaireDonnees{Identifiant: i, Site: s}, err)
 		return
 	}
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/credentials", http.StatusSeeOther)
+	http.Redirect(w, r, s.Chemin(), http.StatusSeeOther)
 }
 
-// lireID rend l'identifiant de l'URL, non retiré.
-func lireID(w http.ResponseWriter, r *http.Request, d *app.Deps) (Identifiant, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+// lireID rend le site et l'identifiant de l'URL, non retiré, non archivé,
+// rattaché à ce site (le sien, ou celui de son boîtier) ; 404 sinon.
+func lireID(w http.ResponseWriter, r *http.Request, d *app.Deps) (site, Identifiant, bool) {
+	s, ok := lireSite(w, r, d)
+	if !ok {
+		return s, Identifiant{}, false
+	}
+	id, err := strconv.ParseInt(r.PathValue("cid"), 10, 64)
 	if err != nil {
 		err = ErrIntrouvable
 	} else {
 		var i Identifiant
 		if i, err = lire(r.Context(), d, id); err == nil {
-			return i, true
+			if i.site != nil && *i.site == s.ID {
+				return s, i, true
+			}
+			err = ErrIntrouvable
 		}
 	}
 	if errors.Is(err, ErrIntrouvable) {
-		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "credentials.error.not_found"))
+		introuvable(w, r)
 	} else {
 		erreurInterne(w, r, err)
 	}
-	return Identifiant{}, false
+	return s, Identifiant{}, false
 }
 
 func pageModifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	if i, ok := lireID(w, r, d); ok {
-		afficherFormulaire(w, r, d, formulaireDonnees{Identifiant: i}, nil)
+	if s, i, ok := lireID(w, r, d); ok {
+		afficherFormulaire(w, r, formulaireDonnees{Identifiant: i, Site: s}, nil)
 	}
 }
 
 func enregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	ancien, ok := lireID(w, r, d)
+	s, ancien, ok := lireID(w, r, d)
 	if !ok {
 		return
 	}
-	i, v, effacer := lireFormulaire(r)
+	// Seuls le nom et les valeurs changent ; portée et cible restent.
+	i := ancien
+	i.Nom = r.PostFormValue("nom")
+	v, effacer := lireValeurs(r)
 	err := modifier(r.Context(), d, app.UtilisateurDe(r.Context()), ancien.ID, i, v, effacer)
-	if errors.Is(err, ErrNomVide) || errors.Is(err, ErrPortee) {
-		i.ID, i.Definis = ancien.ID, ancien.Definis
-		afficherFormulaire(w, r, d, formulaireDonnees{Identifiant: i}, err)
+	if errors.Is(err, ErrNomVide) {
+		afficherFormulaire(w, r, formulaireDonnees{Identifiant: i, Site: s}, err)
 		return
 	}
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/credentials", http.StatusSeeOther)
+	http.Redirect(w, r, s.Chemin(), http.StatusSeeOther)
 }
 
 func retirerPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	i, ok := lireID(w, r, d)
+	s, i, ok := lireID(w, r, d)
 	if !ok {
 		return
 	}
@@ -208,7 +206,57 @@ func retirerPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/credentials", http.StatusSeeOther)
+	http.Redirect(w, r, s.Chemin(), http.StatusSeeOther)
+}
+
+// versSites : GET /credentials et /credentials/new, fermées depuis la
+// 0.7 : 301 vers la liste des sites, aucune liste servie.
+func versSites(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/sites", http.StatusMovedPermanently)
+}
+
+// ancienneFiche : GET /credentials/{id}/edit → 301 vers la fiche dans son
+// site (site de l'identifiant ou de son boîtier) ; pour un ancien global,
+// sa première copie dans un site que l'utilisateur voit ; sinon /sites.
+// Rien n'est révélé d'un site que l'utilisateur ne voit pas.
+func ancienneFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	u := app.UtilisateurDe(r.Context())
+	cible := "/sites"
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err == nil {
+		rows, err := d.DB.QueryContext(r.Context(), `SELECT i.id, CASE WHEN i.portee = 'site' THEN i.site_id ELSE b.site_id END
+			FROM identifiants i LEFT JOIN boitiers b ON b.id = i.boitier_id
+			WHERE i.retire_le IS NULL AND i.archive_le IS NULL AND i.portee != 'global' AND (i.id = ? OR i.copie_de = ?)
+			ORDER BY i.id = ? DESC, i.id`, id, id, id)
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var cid int64
+			var s sql.NullInt64
+			if err := rows.Scan(&cid, &s); err != nil {
+				erreurInterne(w, r, err)
+				return
+			}
+			if s.Valid && auth.PeutVoirSite(u, &s.Int64) {
+				cible = "/sites/" + strconv.FormatInt(s.Int64, 10) + "/credentials/" + strconv.FormatInt(cid, 10)
+				break
+			}
+		}
+		if err := rows.Err(); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+	}
+	http.Redirect(w, r, cible, http.StatusMovedPermanently)
+}
+
+// introuvable répond 404 (page inconnue, ou ancienne adresse d'écriture
+// de /credentials).
+func introuvable(w http.ResponseWriter, r *http.Request) {
+	ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "credentials.error.not_found"))
 }
 
 // erreurInterne journalise err (jamais une valeur : les erreurs du coffre

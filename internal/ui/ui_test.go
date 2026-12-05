@@ -157,7 +157,11 @@ func TestOnglets(t *testing.T) {
 	onglets := html[strings.Index(html, `class="subtabs"`):]
 	dansLOrdre(t, onglets, `href="/settings">Général`, `class="on" href="/settings/network">Réseau`,
 		`href="/settings/notifications">Notifications`, `href="/settings/sources">Sources`, `href="/settings/storage">Stockage`,
-		`href="/settings/signing">Signature`, `href="/credentials">Identifiants`)
+		`href="/settings/signing">Signature`)
+	// Identifiants : dans la fiche du site depuis la 0.7, plus un réglage.
+	if strings.Contains(onglets[:strings.Index(onglets, "</div>")], "/credentials") {
+		t.Error("onglet Identifiants dans les réglages")
+	}
 	if strings.Count(onglets, `class="on"`) != 1 {
 		t.Error("un seul onglet actif attendu")
 	}
@@ -166,7 +170,7 @@ func TestOnglets(t *testing.T) {
 	dansLOrdre(t, onglets, `href="/profile">Profile`, `class="on" href="/profile/security">Security`,
 		`href="/profile/notifications">Notifications`)
 	html = rendreEn(t, "es", admin, "reglages", Page{})
-	dansLOrdre(t, html, "General", "Red", "Notificaciones", "Fuentes", "Firma", "Credenciales")
+	dansLOrdre(t, html, "General", "Red", "Notificaciones", "Fuentes", "Firma")
 }
 
 func TestBaieVide(t *testing.T) {

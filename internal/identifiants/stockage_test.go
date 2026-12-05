@@ -46,10 +46,16 @@ func preparer(t *testing.T) *app.Deps {
 	return d
 }
 
-// ajouter crée un identifiant par le stockage, sans passer par les pages.
+// ajouter crée un identifiant par le stockage, sans passer par les pages :
+// creer pour la portée site, inserer pour les portées boîtier et port
+// (existantes avant la 0.7, plus créées).
 func ajouter(t *testing.T, d *app.Deps, i Identifiant, v map[string]string) int64 {
 	t.Helper()
-	id, err := creer(context.Background(), d, admin, i, v)
+	ecrire := creer
+	if i.Portee != PorteeSite {
+		ecrire = inserer
+	}
+	id, err := ecrire(context.Background(), d, admin, i, v)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,11 +97,11 @@ func TestPorteeControlee(t *testing.T) {
 		{Nom: "x", Portee: PorteePort, BoitierID: 4, Port: "console9"},
 	}
 	for _, i := range cas {
-		if _, err := creer(ctx, d, admin, i, complet()); err == nil {
+		if _, err := inserer(ctx, d, admin, i, complet()); err == nil {
 			t.Errorf("%+v accepté", i)
 		}
 	}
-	id, err := creer(ctx, d, admin, Identifiant{Nom: "x", Portee: PorteePort, BoitierID: 4, Port: "console1", SiteID: 2}, complet())
+	id, err := inserer(ctx, d, admin, Identifiant{Nom: "x", Portee: PorteePort, BoitierID: 4, Port: "console1", SiteID: 2}, complet())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,12 +112,41 @@ func TestPorteeControlee(t *testing.T) {
 	}
 }
 
+// TestPasDeCreationGlobale : plus de portée « global » ; une création ne
+// vise qu'un site (les portées boîtier et port existantes restent
+// utilisables, on n'en crée plus) ; une modification ne passe pas un
+// identifiant en global.
+func TestPasDeCreationGlobale(t *testing.T) {
+	d := preparer(t)
+	ctx := context.Background()
+	for _, i := range []Identifiant{
+		{Nom: "g", Portee: PorteeGlobal},
+		{Nom: "b", Portee: PorteeBoitier, BoitierID: 4},
+		{Nom: "p", Portee: PorteePort, BoitierID: 4, Port: "console1"},
+		{Nom: "s", Portee: PorteeSite},
+	} {
+		if _, err := creer(ctx, d, admin, i, complet()); !errors.Is(err, ErrPortee) {
+			t.Errorf("%+v : %v", i, err)
+		}
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM identifiants`); n != 0 {
+		t.Fatalf("%d identifiant(s) créé(s)", n)
+	}
+	id := ajouter(t, d, Identifiant{Nom: "Nord", Portee: PorteeSite, SiteID: 1}, complet())
+	if err := modifier(ctx, d, admin, id, Identifiant{Nom: "Nord", Portee: PorteeGlobal}, nil, nil); !errors.Is(err, ErrPortee) {
+		t.Errorf("passage en global : %v", err)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM identifiants WHERE portee = 'global'`); n != 0 {
+		t.Errorf("global : %d", n)
+	}
+}
+
 func TestModifierGardeLesValeurs(t *testing.T) {
 	d := preparer(t)
 	ctx := context.Background()
-	id := ajouter(t, d, Identifiant{Nom: "Global", Portee: PorteeGlobal}, complet())
+	id := ajouter(t, d, Identifiant{Nom: "Nord", Portee: PorteeSite, SiteID: 1}, complet())
 	// Champs laissés vides : valeurs gardées ; effacer : retirée.
-	if err := modifier(ctx, d, admin, id, Identifiant{Nom: "Global 2", Portee: PorteeGlobal},
+	if err := modifier(ctx, d, admin, id, Identifiant{Nom: "Nord 2", Portee: PorteeSite, SiteID: 1},
 		map[string]string{agentproto.ChampUser: "root"}, []string{agentproto.ChampEnable}); err != nil {
 		t.Fatal(err)
 	}

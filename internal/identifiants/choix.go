@@ -14,9 +14,9 @@ import (
 
 // Choisir rend les identifiants utilisables par u pour le boîtier et le
 // port donnés (port "" : aucun), le plus précis d'abord (port, boîtier,
-// site, global), et l'id proposé par défaut : le premier qui n'est pas
-// global (0 : aucun). Le global reste proposé, marqué SansDefaut : un
-// humain le choisit explicitement (red team J6).
+// site), et l'id proposé par défaut : le premier (0 : aucun). Jamais un
+// global, archivé depuis la 0.7 (red team J6 : il ne partait que choisi
+// par un humain ; il n'existe plus que copié dans un site).
 // Option.Valeur est l'id décimal, Option.Groupe la portée. Un boîtier
 // inconnu ou d'un site que u ne voit pas : aucun.
 func Choisir(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, port string) ([]formulaire.Option, int64) {
@@ -38,10 +38,10 @@ func Choisir(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int
 	if !auth.PeutVoirSite(u, siteID) {
 		return nil, 0
 	}
-	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, portee FROM identifiants WHERE retire_le IS NULL AND (
-		portee = 'global' OR (portee = 'site' AND site_id = ?) OR (portee = 'boitier' AND boitier_id = ?)
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, portee FROM identifiants WHERE retire_le IS NULL AND archive_le IS NULL AND (
+		(portee = 'site' AND site_id = ?) OR (portee = 'boitier' AND boitier_id = ?)
 		OR (portee = 'port' AND boitier_id = ? AND port_id = ?))
-		ORDER BY CASE portee WHEN 'port' THEN 0 WHEN 'boitier' THEN 1 WHEN 'site' THEN 2 ELSE 3 END, nom COLLATE NOCASE, id`,
+		ORDER BY CASE portee WHEN 'port' THEN 0 WHEN 'boitier' THEN 1 ELSE 2 END, nom COLLATE NOCASE, id`,
 		site, boitierID, boitierID, port)
 	if err != nil {
 		log.Printf("identifiants: choix : %v", err)
@@ -57,12 +57,11 @@ func Choisir(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int
 			log.Printf("identifiants: choix : %v", err)
 			return nil, 0
 		}
-		global := portee == PorteeGlobal
-		if defaut == 0 && !global {
+		if defaut == 0 {
 			defaut = id
 		}
 		opts = append(opts, formulaire.Option{Valeur: strconv.FormatInt(id, 10), Libelle: nom,
-			Groupe: i18n.TC(ctx, "credentials.scope."+portee), SansDefaut: global})
+			Groupe: i18n.TC(ctx, "credentials.scope."+portee)})
 	}
 	if err := rows.Err(); err != nil {
 		log.Printf("identifiants: choix : %v", err)
@@ -75,7 +74,7 @@ func Choisir(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int
 // connexion : déclarée sur le boîtier (ses ports, les équipements de son
 // inventaire), ou toute connexion pour un admin. Vers une adresse saisie
 // librement, un technicien saisit l'identifiant à la main : un
-// identifiant du coffre, même global, ne part pas vers un hôte de son
+// identifiant du coffre ne part pas vers un hôte de son
 // choix (red team J5, docs/scripts.md).
 func CoffrePermis(u *app.Utilisateur, declaree bool) bool {
 	return u != nil && (declaree || u.EstAdmin())

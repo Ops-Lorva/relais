@@ -1,9 +1,11 @@
 // Package identifiants est le coffre d'identifiants des équipements :
-// valeurs scellées (chiffrement.Trousseau), jamais réaffichées, portée
-// globale, site, boîtier ou port console (table identifiants). Les droits
-// sont ceux du site : un technicien voit et utilise les identifiants
-// globaux et ceux de ses sites ; seul l'admin les crée, les modifie et les
-// retire, après élévation.
+// valeurs scellées (chiffrement.Trousseau), jamais réaffichées, rattachées
+// à un site (et, d'avant la 0.7, à un boîtier ou un port console ; table
+// identifiants). Les droits sont ceux du site : un technicien voit les
+// noms des identifiants de ses sites et les utilise, jamais leurs valeurs ;
+// seul l'admin les crée, les modifie, les retire et range les anciens
+// globaux, après élévation. Les pages vivent sous /sites/{id}/credentials ;
+// /credentials ne fait plus que rediriger.
 package identifiants
 
 import (
@@ -38,8 +40,9 @@ var (
 	ErrPortee = errors.New("identifiants: portée ou cible invalide")
 )
 
-// Register monte /credentials (admin : tout ; technicien : noms des
-// identifiants de ses sites).
+// Register monte /sites/{id}/credentials (liste : technicien du site ;
+// fiche et écritures : admin, élévation) et les redirections de
+// /credentials.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
@@ -47,10 +50,16 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	eleve := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
 		return auth.Admin(auth.ExigerElevation(d, avec(h)))
 	}
-	mux.HandleFunc("GET /credentials", avec(liste))
-	mux.HandleFunc("GET /credentials/new", auth.Admin(avec(pageNouveau)))
-	mux.HandleFunc("POST /credentials/new", eleve(creerPage))
-	mux.HandleFunc("GET /credentials/{id}/edit", auth.Admin(avec(pageModifier)))
-	mux.HandleFunc("POST /credentials/{id}/edit", eleve(enregistrer))
-	mux.HandleFunc("POST /credentials/{id}/retire", eleve(retirerPage))
+	mux.HandleFunc("GET /sites/{id}/credentials", avec(liste))
+	mux.HandleFunc("GET /sites/{id}/credentials/new", auth.Admin(avec(pageNouveau)))
+	mux.HandleFunc("POST /sites/{id}/credentials/new", eleve(creerPage))
+	mux.HandleFunc("GET /sites/{id}/credentials/{cid}", auth.Admin(avec(pageModifier)))
+	mux.HandleFunc("POST /sites/{id}/credentials/{cid}", eleve(enregistrer))
+	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/retire", eleve(retirerPage))
+	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/file", eleve(rangerPage))
+
+	mux.HandleFunc("GET /credentials", versSites)
+	mux.HandleFunc("GET /credentials/new", versSites)
+	mux.HandleFunc("GET /credentials/{id}/edit", avec(ancienneFiche))
+	mux.HandleFunc("POST /credentials/", introuvable)
 }

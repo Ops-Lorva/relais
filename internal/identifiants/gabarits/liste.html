@@ -1,17 +1,18 @@
-{{define "contenu"}}{{$admin := estAdmin .Utilisateur}}{{if $admin}}<h3>{{t "settings.title"}}</h3>
-{{template "onglets-reglages" "credentials"}}
-{{end}}<div class="hrow"><h4>{{t "credentials.list.title"}}</h4>{{if $admin}}<div class="right"><a class="btn pri" href="/credentials/new">{{t "credentials.new.title"}}</a></div>{{end}}</div>
-{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
-<p>{{t "credentials.list.hint"}}</p>
-{{with .Donnees}}{{$champs := .Champs}}<div class="tw"><table class="t">
-<thead><tr><th>{{t "credentials.field.name"}}</th><th>{{t "credentials.field.scope"}}</th><th>{{t "credentials.col.target"}}</th>{{if $admin}}<th>{{t "credentials.col.values"}}</th><th></th>{{end}}</tr></thead>
+{{define "contenu"}}{{$admin := estAdmin .Utilisateur}}{{with .Donnees}}{{$site := .Site}}<div class="hrow"><h3><a href="/sites/{{.Site.ID}}">{{.Site.Nom}}</a></h3></div>
+<div class="hrow"><h4>{{t "credentials.list.title"}}</h4>{{if $admin}}<div class="right"><a class="btn pri" href="{{.Site.Chemin}}/new">{{t "credentials.new.title"}}</a></div>{{end}}</div>
+{{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
+{{$champs := .Champs}}<div class="tw"><table class="t">
+<thead><tr><th>{{t "credentials.field.name"}}</th><th>{{t "credentials.field.scope"}}</th><th>{{t "credentials.col.target"}}</th><th>{{t "credentials.col.values"}}</th>{{if $admin}}<th></th>{{end}}</tr></thead>
 <tbody>
 {{- range .Liste}}{{$i := .}}
-<tr><td><b>{{.Nom}}</b></td><td>{{t (print "credentials.scope." .Portee)}}</td><td>{{.Cible}}</td>
-{{- if $admin}}<td>{{range $champs}}{{if index $i.Definis .}}<span class="badge">{{t (print "credentials.field." .)}} : {{t "credentials.defined"}}</span> {{end}}{{end}}</td>
-<td class="r"><a class="btn" href="/credentials/{{.ID}}/edit">{{t "credentials.edit"}}</a> <form style="display:inline" method="post" action="/credentials/{{.ID}}/retire" data-elevation><button class="btn warnb" type="submit">{{t "credentials.retire"}}</button></form></td>{{end}}</tr>
+<tr><td><b>{{if $admin}}<a href="{{$site.Chemin}}/{{.ID}}">{{.Nom}}</a>{{else}}{{.Nom}}{{end}}</b></td><td>{{t (print "credentials.scope." .Portee)}}</td><td>{{if ne .Portee "site"}}{{.Cible}}{{end}}</td>
+<td>{{range $champs}}{{if index $i.Definis .}}<span class="badge">{{t (print "credentials.field." .)}} : {{t "credentials.defined"}}</span> {{end}}{{end}}</td>
+{{- if $admin}}<td class="r"><form style="display:inline" method="post" action="{{$site.Chemin}}/{{.ID}}/retire" data-elevation><button class="btn warnb" type="submit">{{t "credentials.retire"}}</button></form></td>{{end}}</tr>
 {{- else}}
 <tr><td colspan="5">{{t "credentials.list.none"}}</td></tr>
 {{- end}}
-</tbody></table></div>{{end}}{{end}}
+</tbody></table></div>
+{{if .ARanger}}<div class="card"><h4>{{t "credentials.to_file.title"}}</h4><ul class="list">
+{{- range .ARanger}}<li>{{.Nom}}<span class="r"><form style="display:inline" method="post" action="{{$site.Chemin}}/{{.ID}}/file" data-elevation><button class="btn" type="submit">{{t "credentials.to_file.action"}}</button></form></span></li>{{end -}}
+</ul></div>{{end}}{{end}}{{end}}
 {{template "contenu" .}}

@@ -20,14 +20,14 @@ func valeurs(opts []formulaire.Option) []string {
 func TestChoixParPortee(t *testing.T) {
 	d := preparer(t)
 	ctx := apptestFr()
-	g := ajouter(t, d, Identifiant{Nom: "Global", Portee: PorteeGlobal}, complet())
+	globalArchive(t, d, "Global")
 	s1 := ajouter(t, d, Identifiant{Nom: "Nord", Portee: PorteeSite, SiteID: 1}, complet())
 	ajouter(t, d, Identifiant{Nom: "Est", Portee: PorteeSite, SiteID: 2}, complet())
 	b4 := ajouter(t, d, Identifiant{Nom: "Relais-04", Portee: PorteeBoitier, BoitierID: 4}, complet())
 	ajouter(t, d, Identifiant{Nom: "Relais-05", Portee: PorteeBoitier, BoitierID: 5}, complet())
 	p1 := ajouter(t, d, Identifiant{Nom: "Cœur", Portee: PorteePort, BoitierID: 4, Port: "console1"}, complet())
 	ajouter(t, d, Identifiant{Nom: "Accès", Portee: PorteePort, BoitierID: 4, Port: "console2"}, complet())
-	retire := ajouter(t, d, Identifiant{Nom: "Ancien", Portee: PorteeGlobal}, complet())
+	retire := ajouter(t, d, Identifiant{Nom: "Ancien", Portee: PorteeSite, SiteID: 1}, complet())
 	if err := retirer(context.Background(), d, admin, retire); err != nil {
 		t.Fatal(err)
 	}
@@ -45,9 +45,9 @@ func TestChoixParPortee(t *testing.T) {
 		port    string
 		attendu []string
 	}{
-		{"port", admin, 4, "console1", ids(p1, b4, s1, g)},
-		{"sans port", marcNord, 4, "", ids(b4, s1, g)},
-		{"port sans identifiant", lea, 4, "console3", ids(b4, s1, g)},
+		{"port", admin, 4, "console1", ids(p1, b4, s1)},
+		{"sans port", marcNord, 4, "", ids(b4, s1)},
+		{"port sans identifiant", lea, 4, "console3", ids(b4, s1)},
 		{"autre site", marcNord, 5, "", nil},
 		{"boîtier inconnu", admin, 99, "", nil},
 	}
@@ -67,7 +67,7 @@ func TestChoixParPortee(t *testing.T) {
 		})
 	}
 	opts, _ := Choisir(ctx, d, admin, 4, "console1")
-	if opts[0].Libelle != "Cœur" || opts[0].Groupe == "" || opts[0].Groupe == opts[3].Groupe {
+	if opts[0].Libelle != "Cœur" || opts[0].Groupe == "" || opts[0].Groupe == opts[2].Groupe {
 		t.Errorf("libellés et groupes : %+v", opts)
 	}
 }
@@ -99,20 +99,22 @@ func TestCoffrePermis(t *testing.T) {
 	}
 }
 
-// TestChoixGlobalSansDefaut (red team J6) : le global reste proposé mais
-// n'est jamais l'identifiant par défaut (SansDefaut) : un humain le
-// choisit explicitement.
-func TestChoixGlobalSansDefaut(t *testing.T) {
+// TestChoixSansGlobal (red team J6, refonte 0.7) : un global n'est
+// jamais proposé, archivé ou non ; l'identifiant du site est proposé par
+// défaut.
+func TestChoixSansGlobal(t *testing.T) {
 	d := preparer(t)
 	ctx := apptestFr()
-	g := ajouter(t, d, Identifiant{Nom: "Global", Portee: PorteeGlobal}, complet())
-	opts, defaut := Choisir(ctx, d, admin, 4, "console1")
-	if len(opts) != 1 || opts[0].Valeur != strconv.FormatInt(g, 10) || !opts[0].SansDefaut || defaut != 0 {
-		t.Fatalf("global seul : %+v, défaut %d", opts, defaut)
+	globalArchive(t, d, "Global")
+	if _, err := d.DB.Exec(`INSERT INTO identifiants (nom, portee, cree_le) VALUES ('Global vivant', 'global', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if opts, defaut := Choisir(ctx, d, admin, 4, "console1"); len(opts) != 0 || defaut != 0 {
+		t.Fatalf("global proposé : %+v, défaut %d", opts, defaut)
 	}
 	s1 := ajouter(t, d, Identifiant{Nom: "Nord", Portee: PorteeSite, SiteID: 1}, complet())
-	opts, defaut = Choisir(ctx, d, admin, 4, "console1")
-	if defaut != s1 || opts[0].SansDefaut || !opts[1].SansDefaut {
-		t.Fatalf("site et global : %+v, défaut %d", opts, defaut)
+	opts, defaut := Choisir(ctx, d, admin, 4, "console1")
+	if len(opts) != 1 || defaut != s1 || opts[0].SansDefaut {
+		t.Fatalf("site seul : %+v, défaut %d", opts, defaut)
 	}
 }

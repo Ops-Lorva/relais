@@ -1,22 +1,9 @@
-{{define "contenu"}}{{with .Donnees}}{{$f := .}}<h3>{{t "settings.title"}}</h3>
-{{template "onglets-reglages" "credentials"}}
-<h4>{{if .ID}}{{$.Titre}}{{else}}{{t "credentials.new.title"}}{{end}}</h4>
+{{define "contenu"}}{{with .Donnees}}{{$f := .}}<div class="hrow"><h3><a href="/sites/{{.Site.ID}}">{{.Site.Nom}}</a></h3></div>
+<h4><a href="{{.Site.Chemin}}">{{t "credentials.list.title"}}</a> / {{if .ID}}{{$.Titre}}{{else}}{{t "credentials.new.title"}}{{end}}</h4>
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
-<form class="form" method="post" action="{{if .ID}}/credentials/{{.ID}}/edit{{else}}/credentials/new{{end}}" data-elevation autocomplete="off">
+<form class="form" method="post" action="{{if .ID}}{{.Site.Chemin}}/{{.ID}}{{else}}{{.Site.Chemin}}/new{{end}}" data-elevation autocomplete="off">
 <label class="plein">{{t "credentials.field.name"}}<input type="text" name="nom" value="{{.Nom}}" required autofocus></label>
-<label>{{t "credentials.field.scope"}}<select name="portee">
-{{- range $p := .Portees}}<option value="{{$p}}"{{if eq $p $f.Portee}} selected{{end}}>{{t (print "credentials.scope." $p)}}</option>{{end -}}
-</select></label>
-<label>{{t "credentials.scope.site"}}<select name="site"><option value="">—</option>
-{{- range .Sites}}<option value="{{.Valeur}}"{{if and (eq $f.Portee "site") (eq .Valeur (print $f.SiteID))}} selected{{end}}>{{.Libelle}}</option>{{end -}}
-</select></label>
-<label>{{t "credentials.scope.boitier"}}<select name="boitier"><option value="">—</option>
-{{- range .Boitiers}}<option value="{{.Valeur}}"{{if and (eq $f.Portee "boitier") (eq .Valeur (print $f.BoitierID))}} selected{{end}}>{{.Libelle}}</option>{{end -}}
-</select></label>
-<label>{{t "credentials.scope.port"}}<select name="port"><option value="">—</option>
-{{- range .Ports}}<option value="{{.Valeur}}"{{if eq .Valeur $f.ValeurPort}} selected{{end}}>{{.Libelle}}</option>{{end -}}
-</select></label>
-<p class="plein">{{t "credentials.form.hint"}}</p>
+{{- if and .ID (ne .Portee "site")}}<label class="plein">{{t (print "credentials.scope." .Portee)}}<span>{{.Cible}}</span></label>{{end}}
 {{- range .Champs}}
 <label{{if eq . "cle_ssh"}} class="plein"{{end}}>{{t (print "credentials.field." .)}}{{if index $f.Definis .}} <span class="badge">{{t "credentials.defined"}}</span>{{end}}
 {{- if eq . "cle_ssh"}}<textarea name="{{.}}" rows="4" spellcheck="false"{{if index $f.Definis .}} placeholder="{{t "credentials.keep"}}"{{end}}></textarea>
@@ -24,6 +11,6 @@
 {{- else}}<input type="password" name="{{.}}" autocomplete="new-password"{{if index $f.Definis .}} placeholder="{{t "credentials.keep"}}"{{end}}>{{end}}
 {{- if index $f.Definis .}}<span class="row"><input type="checkbox" name="effacer_{{.}}" value="1"> {{t "credentials.clear"}}</span>{{end}}</label>
 {{- end}}
-<div class="row plein"><button class="btn pri" type="submit">{{if .ID}}{{t "credentials.form.save"}}{{else}}{{t "credentials.form.create"}}{{end}}</button><a class="btn" href="/credentials">{{t "credentials.form.cancel"}}</a></div>
+<div class="row plein"><button class="btn pri" type="submit">{{if .ID}}{{t "credentials.form.save"}}{{else}}{{t "credentials.form.create"}}{{end}}</button><a class="btn" href="{{.Site.Chemin}}">{{t "credentials.form.cancel"}}</a></div>
 </form>{{end}}{{end}}
 {{template "contenu" .}}

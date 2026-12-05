@@ -61,6 +61,9 @@ func TestMigration740SurBase061(t *testing.T) {
 		if _, ok := apres[table]; !ok {
 			continue // renommée par une migration antérieure, vérifiée par son test
 		}
+		if table == "identifiants" || table == "operations" {
+			continue // copies des globaux (730), vérifiées par son test
+		}
 		got := contenu(t, db, table, cols)
 		if table == "schema_migrations" && strings.HasPrefix(got, avant[table]) {
 			continue

@@ -74,18 +74,34 @@ func compter(t *testing.T, d *app.Deps, q string, args ...any) int {
 	return n
 }
 
+// globalArchive insère un identifiant global comme la migration 730 le
+// laisse : archivé (archive_le), valeurs scellées.
+func globalArchive(t *testing.T, d *app.Deps, nom string) int64 {
+	t.Helper()
+	m, err := d.Cles.Sceller([]byte(mdpEssai))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := d.DB.Exec(`INSERT INTO identifiants (nom, mdp, portee, cree_le, archive_le) VALUES (?, ?, 'global', 0, 1)`, nom, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	return id
+}
+
 func TestElevationExigee(t *testing.T) {
 	d, h, c := hub(t)
-	f := url.Values{"nom": {"Global"}, "portee": {"global"}, "mdp": {mdpEssai}}
-	if w := envoyer(h, "POST", "/credentials/new", f, c[admin.ID]); w.Code != http.StatusForbidden {
+	f := url.Values{"nom": {"Switchs Nord"}, "mdp": {mdpEssai}}
+	if w := envoyer(h, "POST", "/sites/1/credentials/new", f, c[admin.ID]); w.Code != http.StatusForbidden {
 		t.Errorf("sans élévation : code %d", w.Code)
 	}
 	if n := compter(t, d, `SELECT COUNT(*) FROM identifiants`); n != 0 {
 		t.Fatalf("%d identifiant(s) créé(s) sans élévation", n)
 	}
-	id := ajouter(t, d, Identifiant{Nom: "Global", Portee: PorteeGlobal}, complet())
-	chemin := "/credentials/" + strconv.FormatInt(id, 10)
-	if w := envoyer(h, "POST", chemin+"/edit", url.Values{"nom": {"x"}, "portee": {"global"}}, c[admin.ID]); w.Code != http.StatusForbidden {
+	id := ajouter(t, d, Identifiant{Nom: "Nord", Portee: PorteeSite, SiteID: 1}, complet())
+	chemin := "/sites/1/credentials/" + strconv.FormatInt(id, 10)
+	if w := envoyer(h, "POST", chemin, url.Values{"nom": {"x"}}, c[admin.ID]); w.Code != http.StatusForbidden {
 		t.Errorf("modification sans élévation : code %d", w.Code)
 	}
 	if w := envoyer(h, "POST", chemin+"/retire", url.Values{}, c[admin.ID]); w.Code != http.StatusForbidden {
@@ -96,21 +112,22 @@ func TestElevationExigee(t *testing.T) {
 func TestJamaisReaffiche(t *testing.T) {
 	d, h, c := hub(t)
 	j := eleve(t, d, c[admin.ID])
-	f := url.Values{"nom": {"Switchs Nord"}, "portee": {"site"}, "site": {"1"}, "utilisateur": {"admin"},
+	// portee et site postés sont ignorés : la cible est le site de l'adresse.
+	f := url.Values{"nom": {"Switchs Nord"}, "portee": {"global"}, "site": {"2"}, "utilisateur": {"admin"},
 		"mdp": {mdpEssai}, "enable": {enableEssai}, "elevation": {j}}
-	w := envoyer(h, "POST", "/credentials/new", f, c[admin.ID])
-	if w.Code != http.StatusSeeOther {
-		t.Fatalf("création : code %d\n%s", w.Code, w.Body)
+	w := envoyer(h, "POST", "/sites/1/credentials/new", f, c[admin.ID])
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/sites/1/credentials" {
+		t.Fatalf("création : code %d %q\n%s", w.Code, w.Header().Get("Location"), w.Body)
 	}
 	var id int64
 	d.DB.QueryRow(`SELECT id FROM identifiants WHERE nom = 'Switchs Nord' AND portee = 'site' AND site_id = 1`).Scan(&id)
 	if id == 0 {
-		t.Fatal("identifiant non créé")
+		t.Fatal("identifiant non créé au site 1")
 	}
 	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.credential_created' AND detail = 'Switchs Nord'`); n != 1 {
 		t.Errorf("journal : %d", n)
 	}
-	for _, chemin := range []string{"/credentials", "/credentials/" + strconv.FormatInt(id, 10) + "/edit"} {
+	for _, chemin := range []string{"/sites/1/credentials", "/sites/1/credentials/" + strconv.FormatInt(id, 10)} {
 		w := envoyer(h, "GET", chemin, nil, c[admin.ID])
 		corps := w.Body.String()
 		if w.Code != 200 || !strings.Contains(corps, "Switchs Nord") {
@@ -125,41 +142,84 @@ func TestJamaisReaffiche(t *testing.T) {
 	}
 	// Une erreur de saisie ne renvoie pas non plus les secrets tapés.
 	f.Set("nom", "")
-	w = envoyer(h, "POST", "/credentials/new", f, c[admin.ID])
+	w = envoyer(h, "POST", "/sites/1/credentials/new", f, c[admin.ID])
 	if w.Code != http.StatusBadRequest || strings.Contains(w.Body.String(), mdpEssai) || strings.Contains(w.Body.String(), enableEssai) {
 		t.Errorf("erreur : code %d, secret renvoyé : %v", w.Code, strings.Contains(w.Body.String(), mdpEssai))
 	}
+	// Modifier : le nom change, la portée et la cible restent.
+	w = envoyer(h, "POST", "/sites/1/credentials/"+strconv.FormatInt(id, 10), url.Values{"nom": {"Switchs Nord 2"}, "portee": {"global"},
+		"elevation": {j}}, c[admin.ID])
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("modification : code %d\n%s", w.Code, w.Body)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM identifiants WHERE id = ? AND nom = 'Switchs Nord 2' AND portee = 'site' AND site_id = 1`, id); n != 1 {
+		t.Error("portée ou cible changée par la modification")
+	}
 }
 
-func TestTechnicienAutreSite(t *testing.T) {
+// TestTechnicienSansSecrets : un technicien du site voit les noms des
+// identifiants de son site (portée site, et boîtiers et ports du site) et
+// les types de valeurs définis, jamais une valeur ; il ne crée, ne
+// modifie ni ne retire rien.
+func TestTechnicienSansSecrets(t *testing.T) {
 	d, h, c := hub(t)
-	ajouter(t, d, Identifiant{Nom: "Accès global", Portee: PorteeGlobal}, complet())
 	nord := ajouter(t, d, Identifiant{Nom: "Switchs Nord", Portee: PorteeSite, SiteID: 1}, complet())
-	est := ajouter(t, d, Identifiant{Nom: "Switchs Est", Portee: PorteeSite, SiteID: 2}, complet())
+	ajouter(t, d, Identifiant{Nom: "Switchs Est", Portee: PorteeSite, SiteID: 2}, complet())
 	ajouter(t, d, Identifiant{Nom: "Routeur Est", Portee: PorteeBoitier, BoitierID: 5}, complet())
+	ajouter(t, d, Identifiant{Nom: "Relais Nord", Portee: PorteeBoitier, BoitierID: 4}, complet())
 	ajouter(t, d, Identifiant{Nom: "Cœur Nord", Portee: PorteePort, BoitierID: 4, Port: "console1"}, complet())
+	globalArchive(t, d, "Accès global")
 
-	w := envoyer(h, "GET", "/credentials", nil, c[marcNord.ID])
+	w := envoyer(h, "GET", "/sites/1/credentials", nil, c[marcNord.ID])
 	corps := w.Body.String()
 	if w.Code != 200 {
 		t.Fatalf("code %d", w.Code)
 	}
-	for _, nom := range []string{"Accès global", "Switchs Nord", "Cœur Nord"} {
+	for _, nom := range []string{"Switchs Nord", "Relais Nord", "Cœur Nord", "Mot de passe", "défini"} {
 		if !strings.Contains(corps, nom) {
 			t.Errorf("%s absent", nom)
 		}
 	}
-	for _, nom := range []string{"Switchs Est", "Routeur Est", "/credentials/new", "/edit"} {
+	for _, nom := range []string{"Switchs Est", "Routeur Est", "Accès global", "/credentials/new", "/retire", mdpEssai, enableEssai} {
 		if strings.Contains(corps, nom) {
 			t.Errorf("%s visible par un technicien de Nord", nom)
 		}
 	}
 	j := eleve(t, d, c[marcNord.ID])
-	if w := envoyer(h, "POST", "/credentials/new", url.Values{"nom": {"x"}, "portee": {"global"}, "elevation": {j}}, c[marcNord.ID]); w.Code != http.StatusForbidden {
+	if w := envoyer(h, "POST", "/sites/1/credentials/new", url.Values{"nom": {"x"}, "elevation": {j}}, c[marcNord.ID]); w.Code != http.StatusForbidden {
 		t.Errorf("technicien crée : code %d", w.Code)
 	}
-	if w := envoyer(h, "GET", "/credentials/"+strconv.FormatInt(nord, 10)+"/edit", nil, c[marcNord.ID]); w.Code != http.StatusForbidden {
+	chemin := "/sites/1/credentials/" + strconv.FormatInt(nord, 10)
+	if w := envoyer(h, "GET", chemin, nil, c[marcNord.ID]); w.Code != http.StatusForbidden {
+		t.Errorf("technicien ouvre la fiche : code %d", w.Code)
+	}
+	if w := envoyer(h, "POST", chemin, url.Values{"nom": {"x"}, "elevation": {j}}, c[marcNord.ID]); w.Code != http.StatusForbidden {
 		t.Errorf("technicien modifie : code %d", w.Code)
+	}
+	if w := envoyer(h, "POST", chemin+"/retire", url.Values{"elevation": {j}}, c[marcNord.ID]); w.Code != http.StatusForbidden {
+		t.Errorf("technicien retire : code %d", w.Code)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM identifiants WHERE nom = 'x' OR retire_le IS NOT NULL`); n != 0 {
+		t.Errorf("écriture d'un technicien : %d", n)
+	}
+}
+
+// TestTechnicienAutreSite404 : la page d'un site que le technicien ne
+// voit pas répond 404, sans rien en dire ; les secrets d'un autre site ne
+// lui sont pas rendus.
+func TestTechnicienAutreSite404(t *testing.T) {
+	d, h, c := hub(t)
+	nord := ajouter(t, d, Identifiant{Nom: "Switchs Nord", Portee: PorteeSite, SiteID: 1}, complet())
+	est := ajouter(t, d, Identifiant{Nom: "Switchs Est", Portee: PorteeSite, SiteID: 2}, complet())
+	for _, chemin := range []string{"/sites/2/credentials", "/sites/9/credentials"} {
+		w := envoyer(h, "GET", chemin, nil, c[marcNord.ID])
+		if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "Switchs Est") {
+			t.Errorf("%s : code %d", chemin, w.Code)
+		}
+	}
+	// L'admin : un identifiant d'un autre site n'est pas servi sous ce site.
+	if w := envoyer(h, "GET", "/sites/1/credentials/"+strconv.FormatInt(est, 10), nil, c[admin.ID]); w.Code != http.StatusNotFound {
+		t.Errorf("identifiant d'Est sous Nord : code %d", w.Code)
 	}
 	ctx := context.Background()
 	if _, err := Secrets(ctx, d, marcNord, est); err == nil {
@@ -173,10 +233,64 @@ func TestTechnicienAutreSite(t *testing.T) {
 	}
 }
 
+// TestCredentialsFerme : /credentials ne liste plus rien, pour personne :
+// 301 vers /sites ; l'ancienne fiche mène à la fiche dans son site (pour
+// un ancien global : sa première copie dans un site visible), sinon à
+// /sites ; un POST vers une ancienne adresse répond 404.
+func TestCredentialsFerme(t *testing.T) {
+	d, h, c := hub(t)
+	nord := ajouter(t, d, Identifiant{Nom: "Switchs Nord", Portee: PorteeSite, SiteID: 1}, complet())
+	est := ajouter(t, d, Identifiant{Nom: "Switchs Est", Portee: PorteeSite, SiteID: 2}, complet())
+	port := ajouter(t, d, Identifiant{Nom: "Cœur Nord", Portee: PorteePort, BoitierID: 4, Port: "console1"}, complet())
+	g := globalArchive(t, d, "Accès global")
+	copieEst, err := ranger(context.Background(), d, admin, g, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copieNord, err := ranger(context.Background(), d, admin, g, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch := func(id int64) string { return strconv.FormatInt(id, 10) }
+	for _, cas := range []struct {
+		u       *app.Utilisateur
+		chemin  string
+		attendu string
+	}{
+		{admin, "/credentials", "/sites"},
+		{marcNord, "/credentials", "/sites"},
+		{admin, "/credentials/new", "/sites"},
+		{admin, "/credentials/" + ch(nord) + "/edit", "/sites/1/credentials/" + ch(nord)},
+		{admin, "/credentials/" + ch(port) + "/edit", "/sites/1/credentials/" + ch(port)},
+		{admin, "/credentials/" + ch(g) + "/edit", "/sites/2/credentials/" + ch(copieEst)},
+		{marcNord, "/credentials/" + ch(g) + "/edit", "/sites/1/credentials/" + ch(copieNord)},
+		{marcNord, "/credentials/" + ch(est) + "/edit", "/sites"},
+		{admin, "/credentials/9999/edit", "/sites"},
+		{admin, "/credentials/x/edit", "/sites"},
+	} {
+		w := envoyer(h, "GET", cas.chemin, nil, c[cas.u.ID])
+		if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != cas.attendu {
+			t.Errorf("%s (%s) : %d %q, %q attendu", cas.chemin, cas.u.Nom, w.Code, w.Header().Get("Location"), cas.attendu)
+		}
+		if strings.Contains(w.Body.String(), "Switchs") {
+			t.Errorf("%s : liste servie", cas.chemin)
+		}
+	}
+	j := eleve(t, d, c[admin.ID])
+	for _, chemin := range []string{"/credentials/new", "/credentials/" + ch(nord) + "/edit", "/credentials/" + ch(nord) + "/retire"} {
+		if w := envoyer(h, "POST", chemin, url.Values{"nom": {"x"}, "portee": {"global"}, "elevation": {j}}, c[admin.ID]); w.Code != http.StatusNotFound {
+			t.Errorf("POST %s : code %d", chemin, w.Code)
+		}
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM identifiants WHERE nom = 'x' OR retire_le IS NOT NULL`); n != 0 {
+		t.Errorf("écriture par une ancienne adresse : %d", n)
+	}
+}
+
 func TestRetrait(t *testing.T) {
 	d, h, c := hub(t)
 	id := ajouter(t, d, Identifiant{Nom: "Ancien", Portee: PorteeBoitier, BoitierID: 4}, complet())
-	chemin := "/credentials/" + strconv.FormatInt(id, 10)
+	chemin := "/sites/1/credentials/" + strconv.FormatInt(id, 10)
 	j := eleve(t, d, c[admin.ID])
 	if w := envoyer(h, "POST", chemin+"/retire", url.Values{"elevation": {j}}, c[admin.ID]); w.Code != http.StatusSeeOther {
 		t.Fatalf("retrait : code %d", w.Code)
@@ -187,7 +301,7 @@ func TestRetrait(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.credential_retired' AND detail = 'Ancien'`); n != 1 {
 		t.Errorf("journal : %d", n)
 	}
-	if w := envoyer(h, "GET", "/credentials", nil, c[admin.ID]); strings.Contains(w.Body.String(), "Ancien") {
+	if w := envoyer(h, "GET", "/sites/1/credentials", nil, c[admin.ID]); strings.Contains(w.Body.String(), "Ancien") {
 		t.Error("identifiant retiré listé")
 	}
 	if opts, _ := Choisir(apptestFr(), d, admin, 4, ""); len(opts) != 0 {
@@ -196,23 +310,20 @@ func TestRetrait(t *testing.T) {
 	if _, err := Secrets(context.Background(), d, admin, id); err == nil {
 		t.Error("secrets d'un identifiant retiré rendus")
 	}
-	if w := envoyer(h, "GET", chemin+"/edit", nil, c[admin.ID]); w.Code != http.StatusNotFound {
+	if w := envoyer(h, "GET", chemin, nil, c[admin.ID]); w.Code != http.StatusNotFound {
 		t.Errorf("modifier un retiré : code %d", w.Code)
 	}
 }
 
-// TestNavigationReglages : les pages /credentials sont un onglet des
-// réglages : l'entrée « Réglages » est allumée, pas « Scripts ».
-func TestNavigationReglages(t *testing.T) {
+// TestNavigationSites : les pages d'identifiants d'un site allument
+// l'entrée « Sites ».
+func TestNavigationSites(t *testing.T) {
 	_, h, cookies := hub(t)
-	for _, chemin := range []string{"/credentials", "/credentials/new"} {
+	for _, chemin := range []string{"/sites/1/credentials", "/sites/1/credentials/new"} {
 		w := envoyer(h, "GET", chemin, nil, cookies[admin.ID])
 		corps := w.Body.String()
-		if w.Code != http.StatusOK || !strings.Contains(corps, `class="on" href="/settings"`) || strings.Contains(corps, `class="on" href="/scripts"`) {
-			t.Errorf("%s : %d, navigation %q", chemin, w.Code, corps[strings.Index(corps, "<nav"):min(len(corps), strings.Index(corps, "<nav")+900)])
-		}
-		if !strings.Contains(corps, `class="on" href="/credentials"`) {
-			t.Errorf("%s : onglet Identifiants non allumé", chemin)
+		if w.Code != http.StatusOK || !strings.Contains(corps, `class="on" href="/sites"`) {
+			t.Errorf("%s : %d, navigation", chemin, w.Code)
 		}
 	}
 }

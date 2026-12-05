@@ -22,5 +22,6 @@
   "sites.audit.updated": "Edits the site",
   "sites.card.files": "Files",
   "sites.files.open": "Open",
-  "sites.files.none": "No files"
+  "sites.files.none": "No files",
+  "sites.credentials": "Credentials"
 }

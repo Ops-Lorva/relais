@@ -578,7 +578,7 @@ func TestIdentifiantHorsChoix(t *testing.T) {
 // TestElevation : un script qui joint un équipement exige l'élévation.
 func TestElevation(t *testing.T) {
 	b := nouveauBanc(t)
-	cle := b.identifiant("g", "global", nil, nil, nil, "u", "p")
+	cle := b.identifiant("g", "site", 1, nil, nil, "u", "p")
 	h := b.hubSession(b.session(lea.ID, "totp"))
 	w := poster(h, "/devices/1/scripts/11", url.Values{"acces": {fmt.Sprint(cle)}, "_connexion": {"console:console1"}})
 	if w.Code != http.StatusForbidden && w.Code != http.StatusOK {

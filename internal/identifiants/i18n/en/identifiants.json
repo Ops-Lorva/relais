@@ -1,6 +1,5 @@
 {
   "credentials.list.title": "Device credentials",
-  "credentials.list.hint": "Used by scripts to log in to devices. Values are encrypted and never shown again.",
   "credentials.list.none": "No credentials",
   "credentials.new.title": "New credential",
   "credentials.col.target": "Target",
@@ -21,15 +20,16 @@
   "credentials.clear": "Clear",
   "credentials.edit": "Edit",
   "credentials.retire": "Retire",
-  "credentials.form.hint": "Only the target matching the chosen scope is used.",
   "credentials.form.save": "Save",
   "credentials.form.create": "Create credential",
   "credentials.form.cancel": "Cancel",
   "credentials.error.name_required": "Name required",
-  "credentials.error.scope": "Choose the target for this scope",
   "credentials.error.not_found": "Not found",
   "journal.credential_created": "Created credential",
   "journal.credential_updated": "Updated credential",
   "journal.credential_retired": "Retired credential",
-  "journal.credential_used": "Used credential"
+  "journal.credential_used": "Used credential",
+  "credentials.to_file.title": "To file",
+  "credentials.to_file.action": "File here",
+  "journal.credential_filed": "Filed credential"
 }

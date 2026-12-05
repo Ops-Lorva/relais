@@ -259,7 +259,7 @@ func TestScriptDeRole(t *testing.T) {
 // candidat n'est pas une connexion déclarée (coffre refusé).
 func TestCandidatNonDeclare(t *testing.T) {
 	b := nouveauBanc(t)
-	g := b.identifiant("admin-global", "global", nil, nil, nil, "admin-global", "MotDePasseDuCoffre")
+	g := b.identifiant("acces-nord", "site", 1, nil, nil, "acces-nord", "MotDePasseDuCoffre")
 	if _, err := b.d.DB.Exec(`INSERT INTO archive_equipements (serie, nom, adresse_gestion, boitier_id, site_id, candidat) VALUES ('CAND-1', 'x', '203.0.113.9', 1, 1, 1)`); err != nil {
 		t.Fatal(err)
 	}

@@ -22,5 +22,6 @@
   "sites.audit.updated": "Modifie le site",
   "sites.card.files": "Fichiers",
   "sites.files.open": "Ouvrir",
-  "sites.files.none": "Aucun fichier"
+  "sites.files.none": "Aucun fichier",
+  "sites.credentials": "Identifiants"
 }

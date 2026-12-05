@@ -16,7 +16,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// Portées d'un identifiant.
+// Portées d'un identifiant. PorteeGlobal ne vaut plus que pour les lignes
+// d'avant la 0.7, archivées par la migration 730 : jamais proposées,
+// jamais ouvertes, rangées dans un site par l'admin (ranger.go). On ne
+// crée plus que des identifiants de site ; ceux de boîtier et de port
+// existants restent utilisables.
 const (
 	PorteeGlobal  = "global"
 	PorteeSite    = "site"
@@ -60,9 +64,6 @@ func (i *Identifiant) nettoyer(ctx context.Context, d *app.Deps) error {
 	var q string
 	var args []any
 	switch i.Portee {
-	case PorteeGlobal:
-		i.SiteID, i.BoitierID, i.Port = 0, 0, ""
-		return nil
 	case PorteeSite:
 		i.BoitierID, i.Port = 0, ""
 		q, args = `SELECT COUNT(*) FROM sites WHERE id = ?`, []any{i.SiteID}
@@ -101,9 +102,18 @@ func (i *Identifiant) cibles() (any, any, any) {
 	return site, boitier, port
 }
 
-// creer enregistre un identifiant ; v : valeurs par clé (agentproto.Champ…),
-// vides ignorées.
+// creer enregistre un identifiant de site ; v : valeurs par clé
+// (agentproto.Champ…), vides ignorées. Toute autre portée : ErrPortee.
 func creer(ctx context.Context, d *app.Deps, u *app.Utilisateur, i Identifiant, v map[string]string) (int64, error) {
+	if i.Portee != PorteeSite {
+		return 0, ErrPortee
+	}
+	return inserer(ctx, d, u, i, v)
+}
+
+// inserer enregistre un identifiant de toute portée sauf global (creer ;
+// les tests s'en servent pour les portées boîtier et port d'avant la 0.7).
+func inserer(ctx context.Context, d *app.Deps, u *app.Utilisateur, i Identifiant, v map[string]string) (int64, error) {
 	if err := i.nettoyer(ctx, d); err != nil {
 		return 0, err
 	}
@@ -178,7 +188,8 @@ func retirer(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) err
 	return nil
 }
 
-// selection lit les identifiants non retirés, avec leur cible.
+// selection lit les identifiants non retirés et non archivés (jamais un
+// global), avec leur cible.
 const selection = `SELECT i.id, i.nom, i.portee, IFNULL(i.site_id, 0), IFNULL(i.boitier_id, 0), IFNULL(i.port_id, ''),
 	COALESCE(s.nom, b.nom || IFNULL(' · ' || NULLIF(p.nom, ''), '') || IFNULL(' · ' || i.port_id, ''), ''),
 	CASE WHEN i.portee = 'site' THEN i.site_id ELSE b.site_id END,
@@ -187,7 +198,7 @@ const selection = `SELECT i.id, i.nom, i.portee, IFNULL(i.site_id, 0), IFNULL(i.
 	LEFT JOIN sites s ON i.portee = 'site' AND s.id = i.site_id
 	LEFT JOIN boitiers b ON b.id = i.boitier_id
 	LEFT JOIN ports_console p ON i.portee = 'port' AND p.boitier_id = i.boitier_id AND p.port_id = i.port_id
-	WHERE i.retire_le IS NULL`
+	WHERE i.retire_le IS NULL AND i.archive_le IS NULL AND i.portee != 'global'`
 
 func scanner(rows interface{ Scan(...any) error }) (Identifiant, error) {
 	var i Identifiant
@@ -219,9 +230,11 @@ func lire(ctx context.Context, d *app.Deps, id int64) (Identifiant, error) {
 	return i, err
 }
 
-// lister rend les identifiants visibles par u, par nom.
-func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]Identifiant, error) {
-	rows, err := d.DB.QueryContext(ctx, selection+` ORDER BY i.nom COLLATE NOCASE, i.id`)
+// lister rend les identifiants du site visibles par u, par nom : ceux du
+// site et ceux des boîtiers (et de leurs ports) qui y sont aujourd'hui.
+func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, siteID int64) ([]Identifiant, error) {
+	rows, err := d.DB.QueryContext(ctx, selection+` AND CASE WHEN i.portee = 'site' THEN i.site_id ELSE b.site_id END = ?
+		ORDER BY i.nom COLLATE NOCASE, i.id`, siteID)
 	if err != nil {
 		return nil, err
 	}
@@ -239,13 +252,9 @@ func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]Identifiant
 	return l, rows.Err()
 }
 
-// visible : droits du site ; un identifiant global est visible de tout
-// utilisateur connecté.
+// visible : droits du site de l'identifiant.
 func visible(u *app.Utilisateur, i Identifiant) bool {
-	if u == nil {
-		return false
-	}
-	return i.Portee == PorteeGlobal || auth.PeutVoirSite(u, i.site)
+	return u != nil && auth.PeutVoirSite(u, i.site)
 }
 
 // Secrets rend les valeurs de l'identifiant id, après vérification du

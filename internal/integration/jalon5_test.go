@@ -121,9 +121,9 @@ func TestBoutEnBoutScripts(t *testing.T) {
 	}
 	attendre(t, "scripts reçus et vérifiés par le boîtier", func() bool { return len(b.moteur.Lister(true)) == 2 })
 
-	// Identifiant du coffre, global, vers la console (connexion déclarée).
-	exiger(t, "page des identifiants", admin.get("/credentials"), http.StatusOK)
-	exiger(t, "identifiant du coffre", admin.post("/credentials/new", url.Values{"nom": {"Accès IOS"}, "portee": {"global"},
+	// Identifiant du coffre, du site, vers la console (connexion déclarée).
+	exiger(t, "page des identifiants", admin.get(fmt.Sprintf("/sites/%d/credentials", site)), http.StatusOK)
+	exiger(t, "identifiant du coffre", admin.post(fmt.Sprintf("/sites/%d/credentials/new", site), url.Values{"nom": {"Accès IOS"},
 		"utilisateur": {utilisateurIOS}, "mdp": {mdpIOS}, "enable": {enableIOS}, "elevation": {admin.elever()}}), http.StatusSeeOther)
 	var coffre int64
 	if err := h.D.DB.QueryRow(`SELECT id FROM identifiants WHERE nom = 'Accès IOS'`).Scan(&coffre); err != nil {

@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -30,6 +31,11 @@ func TestMigration790SurBase061(t *testing.T) {
 	copie, _ := chargerBase061(t)
 	avant790 := ouvrirJusqua(t, copie, "780")
 	intermediaire, colsIntermediaires := instantane(t, avant790)
+	// archive_le et modifie_le des copies d'identifiants : heure de 730,
+	// propre à chaque copie de la base.
+	colsIdentifiants := slices.DeleteFunc(slices.Clone(colsIntermediaires["identifiants"]),
+		func(c string) bool { return c == "archive_le" || c == "modifie_le" })
+	identifiantsIntermediaires := contenu(t, avant790, "identifiants", colsIdentifiants)
 	avant790.Close()
 
 	db := ouvrirJusqua(t, chemin, "799")
@@ -58,6 +64,14 @@ func TestMigration790SurBase061(t *testing.T) {
 		}
 		if table == "schema_migrations" {
 			continue // notée appliquée d'avance par Limiter dans la copie
+		}
+		if table == "identifiants" {
+			// archive_le et modifie_le des copies : heure de 730, posée
+			// à l'ouverture de chaque copie.
+			if got := contenu(t, db, table, colsIdentifiants); got != identifiantsIntermediaires {
+				t.Errorf("table identifiants changée par 790 :\navant %s\naprès %s", identifiantsIntermediaires, got)
+			}
+			continue
 		}
 		if got := contenu(t, db, table, cols); got != intermediaire[table] {
 			t.Errorf("table %s changée par 790 :\navant %s\naprès %s", table, intermediaire[table], got)

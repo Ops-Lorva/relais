@@ -9,13 +9,13 @@ import (
 )
 
 // TestSecretsSysteme : sans utilisateur (exécution lancée par le hub),
-// un identifiant ne sort que dans la portée du boîtier visé (global, son
-// site, lui, son port) et s'il n'est pas retiré ; chaque sortie est
+// un identifiant ne sort que dans la portée du boîtier visé (son site,
+// lui, son port), jamais un global, et s'il n'est pas retiré ; chaque sortie est
 // journalisée, acteur « système », sans valeur.
 func TestSecretsSysteme(t *testing.T) {
 	d := preparer(t)
 	ctx := context.Background()
-	global := ajouter(t, d, Identifiant{Nom: "Global", Portee: PorteeGlobal}, complet())
+	global := globalArchive(t, d, "Global")
 	nord := ajouter(t, d, Identifiant{Nom: "Switchs Nord", Portee: PorteeSite, SiteID: 1}, complet())
 	est := ajouter(t, d, Identifiant{Nom: "Switchs Est", Portee: PorteeSite, SiteID: 2}, complet())
 	b5 := ajouter(t, d, Identifiant{Nom: "Relais-05", Portee: PorteeBoitier, BoitierID: 5}, complet())
@@ -30,7 +30,7 @@ func TestSecretsSysteme(t *testing.T) {
 		port    string
 		ok      bool
 	}{
-		{global, 4, "", true}, {nord, 4, "console2", true}, {port, 4, "console1", true}, {b5, 5, "", true},
+		{global, 4, "", false}, {nord, 4, "console2", true}, {port, 4, "console1", true}, {b5, 5, "", true},
 		{est, 4, "", false}, {b5, 4, "", false}, {port, 4, "console2", false}, {port, 4, "", false},
 		{retire, 4, "", false}, {nord, 99, "", false}, {12345, 4, "", false},
 	} {
@@ -45,8 +45,8 @@ func TestSecretsSysteme(t *testing.T) {
 	var n int
 	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE acteur_id IS NULL AND acteur = 'système' AND action = 'journal.credential_used'
 		AND detail LIKE '% · h-0001 inventaire'`).Scan(&n)
-	if n != 4 {
-		t.Errorf("journal : %d ligne(s), 4 attendues", n)
+	if n != 3 {
+		t.Errorf("journal : %d ligne(s), 3 attendues", n)
 	}
 	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE detail LIKE ?`, "%"+mdpEssai+"%").Scan(&n)
 	if n != 0 {

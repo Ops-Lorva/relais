@@ -1,6 +1,5 @@
 {
   "credentials.list.title": "Credenciales de acceso",
-  "credentials.list.hint": "Los scripts las usan para conectarse a los equipos. Los valores están cifrados y nunca se vuelven a mostrar.",
   "credentials.list.none": "Ninguna credencial",
   "credentials.new.title": "Nueva credencial",
   "credentials.col.target": "Destino",
@@ -21,15 +20,16 @@
   "credentials.clear": "Borrar",
   "credentials.edit": "Modificar",
   "credentials.retire": "Retirar",
-  "credentials.form.hint": "Solo se tiene en cuenta el destino del alcance elegido.",
   "credentials.form.save": "Guardar",
   "credentials.form.create": "Crear la credencial",
   "credentials.form.cancel": "Cancelar",
   "credentials.error.name_required": "Nombre obligatorio",
-  "credentials.error.scope": "Elija el destino del alcance",
   "credentials.error.not_found": "No encontrado",
   "journal.credential_created": "Crea la credencial",
   "journal.credential_updated": "Modifica la credencial",
   "journal.credential_retired": "Retira la credencial",
-  "journal.credential_used": "Usa la credencial"
+  "journal.credential_used": "Usa la credencial",
+  "credentials.to_file.title": "Por ordenar",
+  "credentials.to_file.action": "Ordenar aquí",
+  "journal.credential_filed": "Ordena la credencial"
 }
