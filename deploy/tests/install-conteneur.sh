@@ -290,6 +290,9 @@ sshd -T -C user=tech,host=x,addr=192.0.2.1 >/tmp/sshd
 grep -qi '^forcecommand /usr/bin/relais-agent menu$' /tmp/sshd || ko "ForceCommand du menu pour tech"
 grep -qi '^passwordauthentication no$' /tmp/sshd || ko "PasswordAuthentication"
 grep -qi '^authorizedkeyscommand /usr/bin/relais-agent cles-ssh %u$' /tmp/sshd || ko "AuthorizedKeysCommand"
+for o in 'allowtcpforwarding no' 'allowstreamlocalforwarding no' 'permittunnel no' 'x11forwarding no' 'allowagentforwarding no'; do
+	grep -qi "^$o\$" /tmp/sshd || ko "tech : $o"
+done
 visudo -c >/tmp/visudo 2>&1 || { cat /tmp/visudo; ko "visudo -c"; }
 ok "sshd -t et visudo -c"
 

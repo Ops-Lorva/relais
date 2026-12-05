@@ -124,6 +124,8 @@ Le menu n'enferme jamais :
 - sans terminal, avec un terminal de moins de 40 × 12, ou si le service du boîtier ne répond pas, on arrive directement dans le shell ;
 - Ctrl-C ne tue pas le menu.
 
+Le compte `tech` n'a aucun transfert SSH : ni `-L`, `-R` ou `-D` (pas de SOCKS vers le réseau du client), ni tunnel (`-w`), ni X11, ni agent, ni socket Unix. Le rebond par le hub (`ssh -J`) n'en dépend pas. Pour joindre un équipement, passer par le menu, le shell (`ssh`, `telnet` depuis le boîtier) ou le terminal SSH du hub.
+
 La langue suit `LANG` du poste du technicien (français, anglais, espagnol), l'anglais sinon.
 
 ## Profils réseau
