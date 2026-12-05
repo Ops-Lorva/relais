@@ -104,3 +104,28 @@ func TestFavicon(t *testing.T) {
 		t.Fatalf("icône :\n%s", svg)
 	}
 }
+
+// TestForm1SelecteurEtCases : la colonne de .form1 (libellé au-dessus du
+// champ) ne s'applique ni au champ de recherche du sélecteur de sites
+// (loupe dans le champ, texte sur la même ligne) ni aux cases d'une liste
+// .chk (case à gauche de son libellé), qui restent en ligne.
+func TestForm1SelecteurEtCases(t *testing.T) {
+	css, _ := FS.ReadFile("static/relais.css")
+	s := string(css)
+	colonne := strings.Index(s, ".form1 label{")
+	if colonne < 0 {
+		t.Fatal("règle .form1 label absente")
+	}
+	for _, regle := range []string{".form1 label.search{", ".form1 .chk label{"} {
+		i := strings.Index(s, regle)
+		if i < 0 {
+			t.Fatalf("règle %q absente", regle)
+		}
+		if i < colonne {
+			t.Fatalf("règle %q avant .form1 label", regle)
+		}
+		if corps := s[i : i+strings.Index(s[i:], "}")]; !strings.Contains(corps, "flex-direction:row") || !strings.Contains(corps, "align-items:center") {
+			t.Fatalf("règle %q : %s", regle, corps)
+		}
+	}
+}

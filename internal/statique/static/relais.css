@@ -246,6 +246,9 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .form1 label{display:flex;flex-direction:column;gap:5px}
 .form1 .sel,.form1 .in{width:100%}
 .form1 .ck{flex-direction:row;align-items:center;gap:8px}
+/* la colonne ne vaut pas pour la recherche du sélecteur ni pour les cases d'une liste */
+.form1 label.search{flex-direction:row;align-items:center;gap:6px}
+.form1 .chk label{flex-direction:row;align-items:center;gap:8px}
 .form1 .grp{font:600 12px Barlow;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding-top:10px;border-top:1px solid var(--line)}
 .sw{width:34px;height:20px;border-radius:999px;background:var(--line);position:relative;display:inline-block;cursor:pointer;flex:0 0 auto;border:0;padding:0}
 .sw::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:var(--paper);top:3px;left:3px;transition:transform .15s}
