@@ -63,5 +63,6 @@
   "library.choose_folder": "Choisissez un dossier",
   "library.delete.confirm": "Supprimer {0}",
   "library.details": "Détails",
-  "library.audit.sensitive_added": "Dépose le fichier sensible"
+  "library.audit.sensitive_added": "Dépose le fichier sensible",
+  "library.type.other": "Autre"
 }

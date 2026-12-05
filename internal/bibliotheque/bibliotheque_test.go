@@ -8,6 +8,7 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"fmt"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -787,4 +788,13 @@ func TestEspaceDisque(t *testing.T) {
 		t.Error("dossier de site dans la bibliothèque")
 	}
 	_ = sous
+}
+
+// TestLibellesDesTypes : chaque type proposé a son libellé traduit.
+func TestLibellesDesTypes(t *testing.T) {
+	for _, c := range choixTypes() {
+		if !i18n.Connue(c.Cle) {
+			t.Errorf("type %q : clé %q inconnue", c.Valeur, c.Cle)
+		}
+	}
 }
