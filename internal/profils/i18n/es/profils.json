@@ -88,5 +88,13 @@
   "profiles.error.route": "Ruta {0} no válida",
   "profiles.error.route_via": "Ruta {0}: vía {1} no válida",
   "profiles.error.route_interface": "Ruta {0}: interfaz no encontrada",
-  "profiles.error.dns": "DNS {0} no válido"
+  "profiles.error.dns": "DNS {0} no válido",
+  "profiles.card.active": "Activo",
+  "profiles.title.one": "Perfil de red",
+  "profiles.neighbor": "Vecino",
+  "profiles.none": "Ningún perfil",
+  "profiles.editor.new": "Nuevo perfil de red",
+  "profiles.section.interface": "Interfaz {0}",
+  "profiles.section.retire": "Quitar",
+  "profiles.retire.this": "Quitar este perfil"
 }

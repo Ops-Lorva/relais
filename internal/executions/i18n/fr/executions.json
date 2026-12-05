@@ -133,5 +133,14 @@
   "executions.terminal.files_of": "Fichiers de {0}",
   "executions.terminal.download": "Télécharger",
   "executions.terminal.follow": "Suivre",
-  "executions.error.connection": "Connexion introuvable"
+  "executions.error.connection": "Connexion introuvable",
+  "executions.tab.run": "Lancer",
+  "executions.tab.operations": "Opérations préparées",
+  "executions.tab.prepare": "Préparer",
+  "executions.tab.no_operation": "Aucune",
+  "executions.tab.no_execution": "Aucune exécution",
+  "executions.operation.prepared": "préparée",
+  "executions.operation.sent": "sur le boîtier",
+  "executions.operation.running": "en cours",
+  "executions.operation.until": "jusqu'au {0}"
 }

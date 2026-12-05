@@ -133,5 +133,14 @@
   "executions.terminal.files_of": "Files of {0}",
   "executions.terminal.download": "Download",
   "executions.terminal.follow": "Follow",
-  "executions.error.connection": "Connection not found"
+  "executions.error.connection": "Connection not found",
+  "executions.tab.run": "Run",
+  "executions.tab.operations": "Prepared operations",
+  "executions.tab.prepare": "Prepare",
+  "executions.tab.no_operation": "None",
+  "executions.tab.no_execution": "No run",
+  "executions.operation.prepared": "prepared",
+  "executions.operation.sent": "on the device",
+  "executions.operation.running": "running",
+  "executions.operation.until": "until {0}"
 }

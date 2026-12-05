@@ -19,8 +19,12 @@ func TestPageOutils(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("%d", w.Code)
 	}
+	// Un outil à la fois (TestOngletOutils) : les cinq pages réunies.
 	corps := w.Body.String()
-	for _, m := range []string{"Relais-01 · Clinique Nord", `action="/devices/1/tools/ping"`, `action="/devices/1/tools/capture"`,
+	for _, o := range []string{"traceroute", "dns", "scan", "capture"} {
+		corps += servir(b.hub(lea), httptest.NewRequest("GET", "/devices/1/tools?t="+o, nil)).Body.String()
+	}
+	for _, m := range []string{"Clinique Nord", `action="/devices/1/tools/ping"`, `action="/devices/1/tools/capture"`,
 		`<option value="eth0">`, `<option value="eth1">`, `value="ports-courants"`, `value="900"`, "data-elevation", `href="/devices/1"`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("manque %q", m)
@@ -45,7 +49,8 @@ func TestCiblesProposees(t *testing.T) {
 	if _, err := b.d.DB.Exec(`INSERT INTO outils_executions (id, boitier_id, type, params, lance_par, lance_le, fini_le) VALUES ('o-marc', 1, 'ping', '{"cible":"203.0.113.9","nombre":"4"}', 2, 5, 6)`); err != nil {
 		t.Fatal(err)
 	}
-	corps := servir(b.hub(lea), httptest.NewRequest("GET", "/devices/1/tools", nil)).Body.String()
+	corps := servir(b.hub(lea), httptest.NewRequest("GET", "/devices/1/tools", nil)).Body.String() +
+		servir(b.hub(lea), httptest.NewRequest("GET", "/devices/1/tools?t=scan", nil)).Body.String()
 	for _, m := range []string{`value="192.0.2.1"`, `value="192.0.2.2"`, "sw-coeur", `value="192.0.2.0/24"`, `value="192.0.2.50"`, "imprimante", `value="198.51.100.7"`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("manque %q", m)
@@ -61,7 +66,7 @@ func TestCiblesProposees(t *testing.T) {
 // ni les voisins, qu'il refuserait.
 func TestServeursDNSProposes(t *testing.T) {
 	b := nouveauBanc(t)
-	corps := servir(b.hub(lea), httptest.NewRequest("GET", "/devices/1/tools", nil)).Body.String()
+	corps := servir(b.hub(lea), httptest.NewRequest("GET", "/devices/1/tools?t=dns", nil)).Body.String()
 	_, dns, _ := strings.Cut(corps, `action="/devices/1/tools/dns"`)
 	dns, _, _ = strings.Cut(dns, "</form>")
 	if !strings.Contains(dns, `<option value="192.0.2.53">`) {

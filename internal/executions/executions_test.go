@@ -406,7 +406,7 @@ func TestFormulaireRendu(t *testing.T) {
 	}
 	// Page des scripts du boîtier et choix du boîtier depuis un script.
 	corps = obtenir(b.hub(lea), "/devices/1/scripts").Body.String()
-	if !strings.Contains(corps, `href="/devices/1/scripts/11"`) || strings.Contains(corps, "Brouillon") {
+	if !strings.Contains(corps, `href="/devices/1/terminal?c=console1&amp;s=11&amp;side=form"`) || strings.Contains(corps, "Brouillon") {
 		t.Errorf("page des scripts : %s", corps)
 	}
 	corps = obtenir(b.hub(lea), "/scripts/10/runs/new").Body.String()

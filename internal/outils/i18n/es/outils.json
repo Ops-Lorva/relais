@@ -25,7 +25,7 @@
   "tools.scan.decouverte": "Descubrimiento",
   "tools.scan.ports-courants": "Puertos comunes",
   "tools.scan.ssh-telnet": "SSH y Telnet",
-  "tools.history": "Historial",
+  "tools.history": "Últimos resultados",
   "tools.col.tool": "Herramienta",
   "tools.col.request": "Solicitud",
   "tools.col.by": "Por",
@@ -67,5 +67,6 @@
   "tools.end.offline": "Equipo sin conexión",
   "tools.audit.started": "Ejecuta una herramienta",
   "tools.audit.stopped": "Detiene una herramienta",
-  "tools.audit.capture_downloaded": "Descarga una captura"
+  "tools.audit.capture_downloaded": "Descarga una captura",
+  "tools.no_result": "Ningún resultado"
 }

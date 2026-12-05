@@ -1,18 +1,24 @@
-{{define "contenu"}}{{with .Donnees}}{{$b := .Boitier}}<div class="hrow"><h3><a href="/devices/{{$b.ID}}">{{$b.Nom}}</a> · {{t "profiles.title"}}</h3><div class="right"><a class="btn pri" href="/devices/{{$b.ID}}/profiles/new">{{t "profiles.new"}}</a></div></div>
-{{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
-<div class="meta"><span>{{t "profiles.active"}} <b>{{or .Etat.Actif "—"}}</b></span>{{with .Etat.CleEtat}}<span class="badge{{if or (eq $.Donnees.Etat.Etat "retour") (eq $.Donnees.Etat.Etat "echec")}} ko{{else if eq $.Donnees.Etat.Etat "essai"}} sig{{end}}">{{t .}}</span>{{end}}{{with .Etat.Raison}}<span>{{.}}</span>{{end}}{{if .Etat.Depuis}}<span>{{depuis .Etat.Depuis}}</span>{{end}}</div>
-<div class="card"><h4>{{if .Manque}}{{t "profiles.ready.not_yet"}}{{else}}<span class="badge ok">{{t "profiles.ready.ok"}}</span>{{end}}</h4>{{if .Manque}}<ul class="list">{{range .Manque}}<li>{{t .}}</li>{{end}}</ul>{{end}}</div>
-<form class="row" method="post" action="/devices/{{$b.ID}}/profiles/planned"><label>{{t "profiles.planned"}} <select name="nom"><option value="">{{t "profiles.planned.none"}}</option>{{range .Lignes}}<option value="{{.Profil.Nom}}"{{if .Prevu}} selected{{end}}>{{.Profil.Nom}}</option>{{end}}</select></label><button class="btn" type="submit">{{t "profiles.planned.choose"}}</button></form>
-<div class="tw"><table class="t">
-<thead><tr><th>{{t "profiles.col.name"}}</th><th>{{t "profiles.col.addresses"}}</th><th>{{t "profiles.col.origin"}}</th><th>{{t "profiles.col.version"}}</th><th></th></tr></thead>
-<tbody>
+{{define "contenu"}}{{with .Donnees}}{{$b := .Boitier}}{{$base := print "/devices/" $b.ID}}{{template "tete-boitier" .Tete}}
+{{- with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
+<div class="grid2">
+<div class="card"><h2>{{t "profiles.card.active"}}</h2><div class="rows">
+<div><span>{{t "profiles.title.one"}}</span><span><b>{{or .Etat.Actif "—"}}</b>{{with .Etat.CleEtat}} <span class="badge{{if or (eq $.Donnees.Etat.Etat "retour") (eq $.Donnees.Etat.Etat "echec")}} ko{{else if eq $.Donnees.Etat.Etat "essai"}} sig{{else}} ok{{end}}">{{t .}}</span>{{end}}{{with .Etat.Raison}}<br><span class="muted">{{.}}{{if $.Donnees.Etat.Depuis}} · {{depuis $.Donnees.Etat.Depuis}}{{end}}</span>{{end}}</span></div>
+<div><span>{{t "profiles.col.addresses"}}</span><span class="mono">{{range $i, $a := .Reseau.Adresses}}{{if $i}}<br>{{end}}{{$a}}{{else}}—{{end}}</span></div>
+<div><span>{{t "profiles.field.gateway"}}</span><span class="mono">{{or .Reseau.Passerelle "—"}}</span></div>
+<div><span>{{t "profiles.neighbor"}}</span><span>{{range $i, $v := .Reseau.Voisins}}{{if $i}}<br>{{end}}{{$v.Nom}}{{with $v.Port}} · {{.}}{{end}}{{with $v.Protocole}} · <span style="text-transform:uppercase">{{.}}</span>{{end}}{{else}}—{{end}}</span></div>
+</div></div>
+<div class="card"><h2>{{t "profiles.title"}}<span class="r"><a class="btn sm pri" href="{{$base}}/network/profiles/new">{{t "profiles.new"}}</a></span></h2>
+{{- if .Lignes}}<div class="rows">
 {{- range .Lignes}}
-<tr><td><b>{{.Profil.Nom}}</b>{{if .Prevu}} <span class="badge">{{t "profiles.badge.planned"}}</span>{{end}}{{if eq .Profil.Nom $.Donnees.Etat.Actif}} <span class="badge ok">{{t "profiles.badge.active"}}</span>{{end}}</td>
-<td>{{range $i, $f := .Profil.Interfaces}}{{if $i}}<br>{{end}}{{$f.Nom}} · {{if eq $f.Mode "fixe"}}{{index $f.Adresses 0}}{{else}}{{$f.Mode}}{{end}}{{end}}</td>
-<td>{{if .Modele}}{{t "profiles.origin.template"}}{{else if eq .Origine "boitier"}}{{t "profiles.origin.device"}}{{else}}{{t "profiles.origin.hub"}}{{end}}</td><td>{{.Profil.Version}}</td>
-<td class="row"><a class="btn" href="/devices/{{$b.ID}}/profiles/{{.ID}}/edit">{{t "profiles.edit"}}</a>
-{{- if $.Donnees.EnLigne}}<form method="post" action="/devices/{{$b.ID}}/profiles/activate"><input type="hidden" name="nom" value="{{.Profil.Nom}}"><button class="btn" type="submit">{{t "profiles.activate"}}</button></form>{{end}}
-{{- if not .Modele}}<form method="post" action="/devices/{{$b.ID}}/profiles/{{.ID}}/retire"><button class="btn warnb" type="submit">{{t "profiles.retire"}}</button></form>{{end}}</td></tr>
+<div><span style="color:var(--ink)"><a href="{{$base}}/network/profiles/{{.ID}}">{{.Profil.Nom}}</a> <span class="muted">{{range $i, $f := .Profil.Interfaces}}{{if $i}} · {{end}}{{if eq $f.Mode "fixe"}}{{index $f.Adresses 0}}{{else}}{{$f.Mode}}{{end}}{{end}}</span></span><span>
+{{- if .Prevu}}<span class="badge">{{t "profiles.badge.planned"}}</span> {{end}}
+{{- if .Modele}}<span class="badge">{{t "profiles.origin.template"}}</span> {{else if eq .Origine "boitier"}}<span class="badge">{{t "profiles.origin.device"}}</span> {{end}}
+{{- if eq .Profil.Nom $.Donnees.Etat.Actif}}<span class="badge ok">{{t "profiles.badge.active"}}</span>
+{{- else if $.Donnees.EnLigne}}<form class="inl" method="post" action="{{$base}}/profiles/activate"><input type="hidden" name="nom" value="{{.Profil.Nom}}"><button class="btn sm" type="submit">{{t "profiles.activate"}}</button></form>{{end}}</span></div>
 {{- end}}
-</tbody></table></div>{{end}}{{end}}
+</div>
+{{- else}}<div class="empty">{{t "profiles.none"}}</div>{{end}}
+<form class="ligne-prevu" method="post" action="{{$base}}/profiles/planned"><label class="muted" for="profil-prevu">{{t "profiles.planned"}}</label><select class="sel" id="profil-prevu" name="nom" data-soumettre><option value="">{{t "profiles.planned.none"}}</option>{{range .Lignes}}<option value="{{.Profil.Nom}}"{{if .Prevu}} selected{{end}}>{{.Profil.Nom}}</option>{{end}}</select><noscript><button class="btn sm" type="submit">{{t "profiles.planned.choose"}}</button></noscript></form>
+</div>
+</div>{{end}}{{end}}
 {{template "contenu" .}}

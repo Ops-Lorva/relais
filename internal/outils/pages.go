@@ -3,12 +3,15 @@ package outils
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/netip"
 	"slices"
+	"strconv"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -20,7 +23,11 @@ const (
 
 // vueOutils est la donnée du gabarit outils.
 type vueOutils struct {
-	Boitier    boitier
+	Tete    fiche.TeteBoitier
+	Boitier boitier
+	// Outil montré (ping, traceroute, dns, scan, capture) et sélecteur.
+	Outil      string
+	Segments   []segment
 	EnLigne    bool
 	Interfaces []agentproto.InterfaceReseau
 	Durees     []duree
@@ -33,6 +40,40 @@ type vueOutils struct {
 }
 
 type cible struct{ Adresse, Libelle string }
+
+// segment est un bouton du sélecteur d'outil.
+type segment struct {
+	URL, Outil string
+	On         bool
+}
+
+// ordreOutils : outils de l'onglet, dans l'ordre du sélecteur.
+var ordreOutils = []string{"ping", "traceroute", "dns", "scan", "capture"}
+
+// outilDe rend l'outil demandé s'il est connu, ping sinon.
+func outilDe(t string) string {
+	if slices.Contains(ordreOutils, t) {
+		return t
+	}
+	return ordreOutils[0]
+}
+
+// teteOutils lit l'en-tête de la fiche, onglet Outils ; ok faux : réponse
+// déjà écrite.
+func (h *hub) teteOutils(w http.ResponseWriter, r *http.Request, b boitier) (fiche.TeteBoitier, bool) {
+	ctx := r.Context()
+	t, err := fiche.Boitier(ctx, h.d, app.UtilisateurDe(ctx), b.ID)
+	if errors.Is(err, fiche.ErrIntrouvable) {
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "tools.error.not_found"))
+		return t, false
+	}
+	if err != nil {
+		erreurInterne(w, r, err)
+		return t, false
+	}
+	t.Onglet = "tools"
+	return t, true
+}
 
 // duree est une durée de capture proposée : N secondes, minutes ou heures.
 type duree struct {
@@ -68,8 +109,20 @@ func (h *hub) page(w http.ResponseWriter, r *http.Request) {
 // en a un.
 func (h *hub) afficherPage(w http.ResponseWriter, r *http.Request, b boitier, code int, message string) {
 	ctx := r.Context()
-	v := vueOutils{Boitier: b, EnLigne: h.d.Agents.EnLigne(b.ID), Interfaces: b.Reseau.Interfaces,
+	t, ok := h.teteOutils(w, r, b)
+	if !ok {
+		return
+	}
+	v := vueOutils{Tete: t, Boitier: b, EnLigne: h.d.Agents.EnLigne(b.ID), Interfaces: b.Reseau.Interfaces,
 		Durees: durees(), Profils: profilsScan, Nombres: nombresPing}
+	// Après un refus, l'outil posté ; sinon celui de ?t=.
+	v.Outil = outilDe(r.URL.Query().Get("t"))
+	if o := r.PathValue("outil"); o != "" {
+		v.Outil = outilDe(o)
+	}
+	for _, o := range ordreOutils {
+		v.Segments = append(v.Segments, segment{URL: "/devices/" + strconv.FormatInt(b.ID, 10) + "/tools?t=" + o, Outil: o, On: o == v.Outil})
+	}
 	var err error
 	if v.Historique, err = historique(ctx, h.d, b.ID); err != nil {
 		erreurInterne(w, r, err)
@@ -81,7 +134,7 @@ func (h *hub) afficherPage(w http.ResponseWriter, r *http.Request, b boitier, co
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "outils", ui.Page{Titre: b.Nom + " · " + i18n.TC(ctx, "tools.title"), Nav: "boitiers", Donnees: v, Message: message, Code: code})
+	ui.Afficher(w, r, gabarits, "outils", ui.Page{Titre: b.Nom + " · " + i18n.TC(ctx, "tools.title"), Nav: "boitiers", Donnees: v, Message: message, Code: code, Refaite: true})
 }
 
 // reseaux rend les réseaux IPv4 du boîtier qu'un scan peut viser.

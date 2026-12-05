@@ -1,5 +1,6 @@
 {{define "demande"}}{{if eq .Type "scan"}}{{.Params.cible}} · {{t (print "tools.scan." .Params.profil)}}{{else}}{{.Resume}}{{end}}{{end}}
-{{define "contenu"}}{{with .Donnees}}{{$base := print "/devices/" .Boitier.ID "/tools/runs/" .ID}}<div class="hrow"><h3>{{.Boitier.Titre}} · {{t (print "tools." .Type)}}</h3><div class="right"><a class="btn" href="/devices/{{.Boitier.ID}}/tools">{{t "tools.title"}}</a></div></div>
+{{define "contenu"}}{{with .Donnees}}{{$base := print "/devices/" .Boitier.ID "/tools/runs/" .ID}}{{template "tete-boitier" .Tete}}
+<h2 class="h2">{{t (print "tools." .Type)}}<span class="r"><a class="btn sm" href="/devices/{{.Boitier.ID}}/tools?t={{.Type}}">{{t "tools.title"}}</a></span></h2>
 <div class="meta"><span>{{t "tools.col.request"}} <b>{{template "demande" .}}</b></span><span>{{t "tools.col.by"}} <b>{{or .Par "—"}}</b></span><span>{{t "tools.col.started"}} <b>{{date .Lance}}</b></span>{{with .Fini}}<span>{{t "tools.col.ended"}} <b>{{date .}}</b></span>{{end}}</div>
 {{- if .EnCours}}
 <div class="termbar"><span class="badge sig">{{t "tools.running"}}</span><span class="hold"><form method="post" action="{{$base}}/stop"><button class="btn warnb" type="submit">{{t "tools.stop"}}</button></form></span></div>

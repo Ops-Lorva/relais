@@ -51,7 +51,7 @@ func bancPages(t *testing.T) (*app.Deps, *http.ServeMux, int64, int64, int64, *a
 func TestEditeurEnregistre(t *testing.T) {
 	d, mux, _, _, boitier, _, nina := bancPages(t)
 	chemin := "/devices/" + strconv.FormatInt(boitier, 10) + "/profiles"
-	w := requete(mux, nina, "GET", chemin+"/new", nil)
+	w := requete(mux, nina, "GET", "/devices/"+strconv.FormatInt(boitier, 10)+"/network/profiles/new", nil)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="if_0_nom" value="eth0"`) || !strings.Contains(w.Body.String(), `<option value="192.0.2.53">`) {
 		t.Fatalf("éditeur : %d\n%s", w.Code, w.Body.String())
 	}
@@ -91,8 +91,7 @@ func TestEditeurEnregistre(t *testing.T) {
 func TestEditerModeleDepuisLeBoitier(t *testing.T) {
 	d, mux, nord, _, boitier, _, nina := bancPages(t)
 	modeles, _ := ModelesDuSite(context.Background(), d, nord)
-	chemin := "/devices/" + strconv.FormatInt(boitier, 10) + "/profiles"
-	w := requete(mux, nina, "GET", chemin+"/"+strconv.FormatInt(modeles[0].ID, 10)+"/edit", nil)
+	w := requete(mux, nina, "GET", "/devices/"+strconv.FormatInt(boitier, 10)+"/network/profiles/"+strconv.FormatInt(modeles[0].ID, 10), nil)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="ancien" value="0"`) {
 		t.Fatalf("éditeur du modèle : %d", w.Code)
 	}
@@ -141,7 +140,7 @@ func TestActiverDepuisLaPage(t *testing.T) {
 		t.Errorf("hors ligne : %d", w.Code)
 	}
 	d.Agents.(*apptest.FauxAgents).Connecter(boitier)
-	if !strings.Contains(requete(mux, nina, "GET", chemin, nil).Body.String(), `action="`+chemin+`/activate"`) {
+	if !strings.Contains(requete(mux, nina, "GET", "/devices/"+strconv.FormatInt(boitier, 10)+"/network", nil).Body.String(), `action="`+chemin+`/activate"`) {
 		t.Error("bouton Activer absent en ligne")
 	}
 	if w := requete(mux, nina, "POST", chemin+"/activate", url.Values{"nom": {"Atelier"}}); w.Code != http.StatusSeeOther {
@@ -159,8 +158,8 @@ func TestEtatRetourAffiche(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	corps := requete(mux, nina, "GET", "/devices/"+strconv.FormatInt(boitier, 10)+"/profiles", nil).Body.String()
-	for _, attendu := range []string{"revenu au précédent", "passerelle injoignable", "<b>DHCP</b>", "Aucun profil prévu à l&#39;arrivée"} {
+	corps := requete(mux, nina, "GET", "/devices/"+strconv.FormatInt(boitier, 10)+"/network", nil).Body.String()
+	for _, attendu := range []string{"revenu au précédent", "passerelle injoignable", "<b>DHCP</b>"} {
 		if !strings.Contains(corps, attendu) {
 			t.Errorf("%q absent", attendu)
 		}
@@ -176,7 +175,7 @@ func TestEtatRetourAffiche(t *testing.T) {
 // boîtiers du site pour un modèle ; eth0 sans remontée.
 func TestEditeurInterfacesDuBoitier(t *testing.T) {
 	d, mux, nord, _, boitier, ada, nina := bancPages(t)
-	chemin := "/devices/" + strconv.FormatInt(boitier, 10) + "/profiles/new"
+	chemin := "/devices/" + strconv.FormatInt(boitier, 10) + "/network/profiles/new"
 	reseau := `{"interfaces":[{"nom":"enp1s0","type":"ethernet","etat":"up"},{"nom":"enp2s0","type":"ethernet","etat":"down"},` +
 		`{"nom":"wlan0","type":"wifi","etat":"up"},{"nom":"relais0","type":"wireguard","etat":"up"},{"nom":"enp1s0.20","type":"vlan","etat":"up"}]}`
 	if _, err := d.DB.Exec(`UPDATE boitiers SET reseau_json = ? WHERE id = ?`, reseau, boitier); err != nil {

@@ -9,10 +9,14 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/connexions"
+	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
@@ -25,22 +29,99 @@ const executionsBoitier = 20
 
 // vueScripts est la donnée du gabarit scripts.
 type vueScripts struct {
-	Boitier    boitier
-	Scripts    []script
-	Historique []ligneExecution
+	Tete fiche.TeteBoitier
+	// Connexions du sélecteur (C, Nom), Choisie : c de la connexion.
+	Connexions []cible
+	Choisie    string
+	// Lancer : scripts proposés sur la connexion, liens vers le panneau
+	// du terminal ; vide si Indisponible (clé i18n du badge).
+	Lancer       []scriptChoix
+	Indisponible string
+	Operations   []operationVue
+	Historique   []ligneExecution
+	noms         map[string]string
 }
 
-// pageScripts sert GET /devices/{id}/scripts : scripts signés lançables
-// sur le boîtier et ses dernières exécutions.
+// NomConnexion rend le nom de la connexion v d'une exécution.
+func (v vueScripts) NomConnexion(c string) string {
+	if n, ok := v.noms[c]; ok {
+		return n
+	}
+	if c == "" {
+		return "—"
+	}
+	return c
+}
+
+// operationVue est une opération préparée en attente sur le boîtier.
+type operationVue struct {
+	ID               int64
+	Titre, Connexion string
+	Etat             string // prepared, sent, running
+	Jusqua           int64
+}
+
+// pageScripts sert GET /devices/{id}/scripts?c= : l'onglet Scripts de la
+// fiche. Lancer un script sur la connexion choisie (panneau du terminal),
+// opérations préparées en attente et exécutions récentes du boîtier.
 func (h *hub) pageScripts(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	b, ok := h.boitierVisible(w, r)
 	if !ok {
 		return
 	}
-	v := vueScripts{Boitier: b}
-	var err error
-	if v.Scripts, err = scriptsSignes(ctx, h.d); err != nil {
+	t, err := fiche.Boitier(ctx, h.d, app.UtilisateurDe(ctx), b.ID)
+	if errors.Is(err, fiche.ErrIntrouvable) {
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "executions.error.device_not_found"))
+		return
+	}
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	t.Onglet = "scripts"
+	v := vueScripts{Tete: t, noms: map[string]string{}}
+	l, err := connexions.Liste(ctx, h.d, b.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	for _, c := range l {
+		x := cible{C: c.Valeur, Valeur: c.Valeur, Nom: c.Nom, Type: c.Type}
+		if c.Type == "console" {
+			x.C = strings.TrimPrefix(c.Valeur, "console:")
+		}
+		v.noms[c.Valeur] = c.Nom
+		v.Connexions = append(v.Connexions, x)
+	}
+	shell := cible{C: cShell, Nom: i18n.TC(ctx, "executions.terminal.shell"), Type: cShell}
+	v.Connexions = append(v.Connexions, shell)
+	x := v.Connexions[0]
+	for _, y := range v.Connexions {
+		if y.C == r.URL.Query().Get("c") {
+			x = y
+		}
+	}
+	v.Choisie = x.C
+	switch {
+	case b.SansScripts:
+		v.Indisponible = "executions.error.agent_outdated"
+	case !b.EnLigne:
+		v.Indisponible = "executions.error.offline"
+	default:
+		scripts, err := scriptsLancer(ctx, h.d, x, "")
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		for i, s := range scripts {
+			if i >= scriptsMontre {
+				break
+			}
+			v.Lancer = append(v.Lancer, scriptChoix{ID: s.ID, Nom: s.Nom, URL: adresse(b.ID, "", "c", x.C, "side", coteForm, "s", itoa(s.ID))})
+		}
+	}
+	if v.Operations, err = operationsEnAttente(ctx, h.d, b.ID, v.NomConnexion); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
@@ -63,7 +144,40 @@ func (h *hub) pageScripts(w http.ResponseWriter, r *http.Request) {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "scripts", ui.Page{Titre: b.Nom + " · " + i18n.TC(ctx, "executions.scripts.title"), Nav: "boitiers", Donnees: v})
+	ui.Afficher(w, r, gabarits, "scripts", ui.Page{Titre: b.Nom + " · " + i18n.TC(ctx, "executions.scripts.title"), Nav: "boitiers", Donnees: v, Refaite: true})
+}
+
+// operationsEnAttente rend les opérations préparées du boîtier ni
+// annulées, ni terminées, ni échues, les plus proches de l'échéance
+// d'abord.
+func operationsEnAttente(ctx context.Context, d *app.Deps, boitierID int64, nom func(string) string) ([]operationVue, error) {
+	rows, err := d.DB.QueryContext(ctx, `SELECT o.id, COALESCE(NULLIF(o.titre, ''), s.nom), IFNULL(o.connexion, ''), o.jusqua, IFNULL(o.envoyee_le, 0), IFNULL(o.lancee_le, 0)
+		FROM operations o JOIN scripts s ON s.id = o.script_id
+		WHERE o.boitier_id = ? AND o.annulee_le IS NULL AND o.terminee_le IS NULL AND (o.jusqua > ? OR o.lancee_le IS NOT NULL)
+		ORDER BY o.jusqua, o.id LIMIT 50`, boitierID, time.Now().Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var l []operationVue
+	for rows.Next() {
+		var o operationVue
+		var envoyee, lancee int64
+		if err := rows.Scan(&o.ID, &o.Titre, &o.Connexion, &o.Jusqua, &envoyee, &lancee); err != nil {
+			return nil, err
+		}
+		o.Connexion = nom(o.Connexion)
+		switch {
+		case lancee != 0:
+			o.Etat = "running"
+		case envoyee != 0:
+			o.Etat = "sent"
+		default:
+			o.Etat = "prepared"
+		}
+		l = append(l, o)
+	}
+	return l, rows.Err()
 }
 
 // groupeVue est un groupe d'options (optgroup) ; Nom vide : sans groupe.

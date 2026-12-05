@@ -25,7 +25,7 @@
   "tools.scan.decouverte": "Discovery",
   "tools.scan.ports-courants": "Common ports",
   "tools.scan.ssh-telnet": "SSH and Telnet",
-  "tools.history": "History",
+  "tools.history": "Latest results",
   "tools.col.tool": "Tool",
   "tools.col.request": "Request",
   "tools.col.by": "By",
@@ -67,5 +67,6 @@
   "tools.end.offline": "Device offline",
   "tools.audit.started": "Runs a tool",
   "tools.audit.stopped": "Stops a tool",
-  "tools.audit.capture_downloaded": "Downloads a capture"
+  "tools.audit.capture_downloaded": "Downloads a capture",
+  "tools.no_result": "No result"
 }

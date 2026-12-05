@@ -16,6 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -44,9 +45,13 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
 	}
-	mux.HandleFunc("GET /devices/{id}/profiles", avec(pageListe))
-	mux.HandleFunc("GET /devices/{id}/profiles/new", avec(pageEditeurBoitier))
-	mux.HandleFunc("GET /devices/{id}/profiles/{pid}/edit", avec(pageEditeurBoitier))
+	mux.HandleFunc("GET /devices/{id}/network", avec(pageListe))
+	mux.HandleFunc("GET /devices/{id}/network/profiles/new", avec(pageEditeurBoitier))
+	mux.HandleFunc("GET /devices/{id}/network/profiles/{pid}", avec(pageEditeurBoitier))
+	// Anciennes pages (avant l'onglet Réseau, refonte 0.7).
+	mux.HandleFunc("GET /devices/{id}/profiles", avec(rediriger("")))
+	mux.HandleFunc("GET /devices/{id}/profiles/new", avec(rediriger("/profiles/new")))
+	mux.HandleFunc("GET /devices/{id}/profiles/{pid}/edit", avec(rediriger("/profiles/{pid}")))
 	mux.HandleFunc("POST /devices/{id}/profiles", avec(enregistrerBoitier))
 	mux.HandleFunc("POST /devices/{id}/profiles/{pid}/retire", avec(retirerBoitier))
 	mux.HandleFunc("POST /devices/{id}/profiles/activate", avec(activer))
@@ -55,6 +60,38 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /sites/{id}/profiles/{pid}/edit", auth.Admin(avec(pageEditeurSite)))
 	mux.HandleFunc("POST /sites/{id}/profiles", auth.Admin(avec(enregistrerSite)))
 	mux.HandleFunc("POST /sites/{id}/profiles/{pid}/retire", auth.Admin(avec(retirerSite)))
+}
+
+// rediriger rend la redirection permanente d'une ancienne page des
+// profils vers /devices/{id}/network+suite ({pid} remplacé), pour un
+// boîtier visible ; 404 sinon.
+func rediriger(suite string) func(http.ResponseWriter, *http.Request, *app.Deps) {
+	return func(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+		b, ok, err := boitierVisible(r, d)
+		if err != nil || !ok {
+			introuvable(w, r, err)
+			return
+		}
+		if strings.Contains(suite, "{pid}") {
+			pid, err := strconv.ParseInt(r.PathValue("pid"), 10, 64)
+			if err != nil {
+				introuvable(w, r, nil)
+				return
+			}
+			suite = strings.Replace(suite, "{pid}", strconv.FormatInt(pid, 10), 1)
+		}
+		http.Redirect(w, r, reseauDe(b.ID)+suite, http.StatusMovedPermanently)
+	}
+}
+
+// reseauDe rend l'adresse de l'onglet Réseau du boîtier.
+func reseauDe(id int64) string { return "/devices/" + strconv.FormatInt(id, 10) + "/network" }
+
+// teteReseau lit l'en-tête de la fiche, onglet Réseau.
+func teteReseau(r *http.Request, d *app.Deps, id int64) (fiche.TeteBoitier, error) {
+	t, err := fiche.Boitier(r.Context(), d, app.UtilisateurDe(r.Context()), id)
+	t.Onglet = "network"
+	return t, err
 }
 
 // boitierVu est le boîtier d'une page de profils.
@@ -147,11 +184,13 @@ type ligneVue struct {
 }
 
 type liste struct {
+	Tete    fiche.TeteBoitier
 	Boitier boitierVu
 	EnLigne bool
 	Etat    EtatProfil
 	Lignes  []ligneVue
-	Manque  []string
+	// Reseau : adresses, passerelle et voisins remontés par l'agent.
+	Reseau agentproto.Reseau
 }
 
 func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -170,6 +209,21 @@ func afficherListe(w http.ResponseWriter, r *http.Request, d *app.Deps, code int
 	}
 	ctx := r.Context()
 	v := liste{Boitier: b, EnLigne: d.Agents.EnLigne(b.ID)}
+	if v.Tete, err = teteReseau(r, d, b.ID); err != nil {
+		introuvable(w, r, err)
+		return
+	}
+	var brut string
+	if err := d.DB.QueryRowContext(ctx, `SELECT IFNULL(reseau_json, '') FROM boitiers WHERE id = ?`, b.ID).Scan(&brut); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if brut != "" {
+		json.Unmarshal([]byte(brut), &v.Reseau)
+	}
+	if v.Reseau.Voisin != nil && len(v.Reseau.Voisins) == 0 {
+		v.Reseau.Voisins = []agentproto.Voisin{*v.Reseau.Voisin}
+	}
 	if v.Etat, err = LireEtat(ctx, d, b.ID); err != nil {
 		erreurInterne(w, r, err)
 		return
@@ -182,11 +236,7 @@ func afficherListe(w http.ResponseWriter, r *http.Request, d *app.Deps, code int
 	for _, l := range ls {
 		v.Lignes = append(v.Lignes, ligneVue{Ligne: l, Prevu: l.Profil.Nom == prevu})
 	}
-	if v.Manque, err = PretAPartir(ctx, d, b.ID); err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Code: code, Titre: i18n.TC(ctx, "profiles.title"), Nav: "boitiers", Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Code: code, Titre: b.Nom + " · " + i18n.TC(ctx, "profiles.title"), Nav: "boitiers", Donnees: v, Message: message, Refaite: true})
 }
 
 // activer sert POST /devices/{id}/profiles/activate.
@@ -205,7 +255,7 @@ func activer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	case err != nil:
 		erreurInterne(w, r, err)
 	default:
-		http.Redirect(w, r, "/devices/"+strconv.FormatInt(b.ID, 10)+"/profiles", http.StatusSeeOther)
+		http.Redirect(w, r, reseauDe(b.ID), http.StatusSeeOther)
 	}
 }
 
@@ -223,7 +273,7 @@ func choisirPrevu(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	case err != nil:
 		erreurInterne(w, r, err)
 	default:
-		http.Redirect(w, r, "/devices/"+strconv.FormatInt(b.ID, 10)+"/profiles", http.StatusSeeOther)
+		http.Redirect(w, r, reseauDe(b.ID), http.StatusSeeOther)
 	}
 }
 
@@ -241,7 +291,7 @@ func retirerBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		introuvable(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/devices/"+strconv.FormatInt(b.ID, 10)+"/profiles", http.StatusSeeOther)
+	http.Redirect(w, r, reseauDe(b.ID), http.StatusSeeOther)
 }
 
 func retirerSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -290,18 +340,23 @@ type routeForm struct {
 }
 
 type editeur struct {
+	// Tete : fiche du boîtier (éditeur dans l'onglet Réseau) ; nil pour un
+	// modèle de site.
+	Tete                  *fiche.TeteBoitier
 	Titre, Action, Retour string
-	Ancien                int64
-	Nom                   string
-	Interfaces            []ifaceForm
-	VLANs                 []vlanForm
-	Routes                []routeForm
-	Passerelle, PassIf    string
-	DNS                   []string
-	Choix                 []string // interfaces proposées (VLAN, routes, passerelle)
-	VLANConnus            []int
-	DNSRecents            []string
-	AdressesSaisies       []string // proposées pour la passerelle
+	// Retirer : action qui retire le profil propre au boîtier édité.
+	Retirer            string
+	Ancien             int64
+	Nom                string
+	Interfaces         []ifaceForm
+	VLANs              []vlanForm
+	Routes             []routeForm
+	Passerelle, PassIf string
+	DNS                []string
+	Choix              []string // interfaces proposées (VLAN, routes, passerelle)
+	VLANConnus         []int
+	DNSRecents         []string
+	AdressesSaisies    []string // proposées pour la passerelle
 }
 
 // Modes et vitesses proposés.
@@ -516,9 +571,9 @@ func pageEditeurBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	var p agentproto.Profil
 	var ancien int64
 	if v := r.PathValue("pid"); v != "" {
-		pid, _ := strconv.ParseInt(v, 10, 64)
+		pid, err := strconv.ParseInt(v, 10, 64)
 		i := slices.IndexFunc(ls, func(l Ligne) bool { return l.ID == pid })
-		if i < 0 {
+		if err != nil || i < 0 {
 			introuvable(w, r, nil)
 			return
 		}
@@ -532,11 +587,20 @@ func pageEditeurBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
+	t, err := teteReseau(r, d, b.ID)
+	if err != nil {
+		introuvable(w, r, err)
+		return
+	}
 	e := nouvelEditeur(p, ifaces)
+	e.Tete = &t
 	e.Ancien = ancien
+	if ancien != 0 {
+		e.Retirer = "/devices/" + strconv.FormatInt(b.ID, 10) + "/profiles/" + strconv.FormatInt(ancien, 10) + "/retire"
+	}
 	e.Titre = b.Nom
 	e.Action = "/devices/" + strconv.FormatInt(b.ID, 10) + "/profiles"
-	e.Retour = e.Action
+	e.Retour = reseauDe(b.ID)
 	afficherEditeur(w, r, d, e, ls, http.StatusOK, "")
 }
 
@@ -581,7 +645,7 @@ func afficherEditeur(w http.ResponseWriter, r *http.Request, d *app.Deps, e edit
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "editeur", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "profiles.editor.title"), Nav: "boitiers", Donnees: e, Message: message})
+	ui.Afficher(w, r, gabarits, "editeur", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "profiles.editor.title"), Nav: "boitiers", Donnees: e, Message: message, Refaite: e.Tete != nil})
 }
 
 func enregistrerBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -595,8 +659,7 @@ func enregistrerBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	retour := "/devices/" + strconv.FormatInt(b.ID, 10) + "/profiles"
-	enregistrerFormulaire(w, r, d, Cible{BoitierID: &b.ID}, b.Nom, retour, retour, ls)
+	enregistrerFormulaire(w, r, d, Cible{BoitierID: &b.ID}, b.Nom, "/devices/"+strconv.FormatInt(b.ID, 10)+"/profiles", reseauDe(b.ID), ls)
 }
 
 func enregistrerSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -642,6 +705,14 @@ func enregistrerFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, 
 	}
 	e := nouvelEditeur(p, ifaces)
 	e.Ancien, e.Titre, e.Action, e.Retour = ancien, titre, action, retour
+	if c.BoitierID != nil {
+		t, err := teteReseau(r, d, *c.BoitierID)
+		if err != nil {
+			introuvable(w, r, err)
+			return
+		}
+		e.Tete = &t
+	}
 	afficherEditeur(w, r, d, e, ls, http.StatusBadRequest, message)
 }
 

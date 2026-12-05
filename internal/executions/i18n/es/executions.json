@@ -133,5 +133,14 @@
   "executions.terminal.files_of": "Archivos de {0}",
   "executions.terminal.download": "Descargar",
   "executions.terminal.follow": "Seguir",
-  "executions.error.connection": "Conexión no encontrada"
+  "executions.error.connection": "Conexión no encontrada",
+  "executions.tab.run": "Ejecutar",
+  "executions.tab.operations": "Operaciones preparadas",
+  "executions.tab.prepare": "Preparar",
+  "executions.tab.no_operation": "Ninguna",
+  "executions.tab.no_execution": "Ninguna ejecución",
+  "executions.operation.prepared": "preparada",
+  "executions.operation.sent": "en el equipo",
+  "executions.operation.running": "en curso",
+  "executions.operation.until": "hasta el {0}"
 }

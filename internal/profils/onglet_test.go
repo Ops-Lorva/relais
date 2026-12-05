@@ -1,0 +1,98 @@
+package profils
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/Ops-Lorva/relais/internal/app/apptest"
+)
+
+// TestOngletReseau : l'onglet Réseau de la fiche montre le profil actif
+// et les adresses remontées, puis les profils du boîtier (édition dans
+// l'onglet, Activer en ligne, profil prévu à l'arrivée, Nouveau profil).
+func TestOngletReseau(t *testing.T) {
+	d, mux, nord, _, boitier, _, nina := bancPages(t)
+	if _, err := d.DB.Exec(`UPDATE boitiers SET profil_actif = 'Atelier', profil_etat = 'actif',
+		reseau_json = '{"adresses":["192.0.2.10/24"],"passerelle":"192.0.2.1","voisin":{"nom":"sw-coeur","port":"Gi1/0/12","protocole":"cdp"}}' WHERE id = ?`, boitier); err != nil {
+		t.Fatal(err)
+	}
+	modeles, _ := ModelesDuSite(context.Background(), d, nord)
+	d.Agents.(*apptest.FauxAgents).Connecter(boitier)
+	base := "/devices/" + strconv.FormatInt(boitier, 10)
+	w := requete(mux, nina, "GET", base+"/network", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("%d", w.Code)
+	}
+	corps := w.Body.String()
+	for _, m := range []string{`class="tabs"`, `aria-current="page">Réseau`, `class="tape">Relais-01`,
+		"<b>Atelier</b>", "192.0.2.10/24", "192.0.2.1", "sw-coeur", "Gi1/0/12",
+		`href="` + base + `/network/profiles/` + strconv.FormatInt(modeles[0].ID, 10) + `"`,
+		`href="` + base + `/network/profiles/new"`, `action="` + base + `/profiles/planned"`, `data-soumettre`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("manque %q", m)
+		}
+	}
+	// Le profil actif n'a pas de bouton Activer ; les autres l'ont, en ligne.
+	if strings.Contains(corps, `name="nom" value="Atelier"><button`) {
+		t.Error("Activer sur le profil actif")
+	}
+	if code := requete(mux, nina, "GET", "/devices/999/network", nil).Code; code != http.StatusNotFound {
+		t.Errorf("boîtier inconnu : %d", code)
+	}
+}
+
+// TestProfilsRedirige : les anciennes pages des profils mènent à
+// l'onglet Réseau (301) ; les actions y reviennent.
+func TestProfilsRedirige(t *testing.T) {
+	d, mux, nord, _, boitier, _, nina := bancPages(t)
+	modeles, _ := ModelesDuSite(context.Background(), d, nord)
+	base := "/devices/" + strconv.FormatInt(boitier, 10)
+	pid := strconv.FormatInt(modeles[0].ID, 10)
+	for ancien, nouveau := range map[string]string{
+		base + "/profiles":                  base + "/network",
+		base + "/profiles/new":              base + "/network/profiles/new",
+		base + "/profiles/" + pid + "/edit": base + "/network/profiles/" + pid,
+	} {
+		w := requete(mux, nina, "GET", ancien, nil)
+		if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != nouveau {
+			t.Errorf("%s : %d %q", ancien, w.Code, w.Header().Get("Location"))
+		}
+	}
+	d.Agents.(*apptest.FauxAgents).Connecter(boitier)
+	for _, a := range []struct{ chemin, nom string }{{"/profiles/activate", "Atelier"}, {"/profiles/planned", "Atelier"}} {
+		w := requete(mux, nina, "POST", base+a.chemin, url.Values{"nom": {a.nom}})
+		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != base+"/network" {
+			t.Errorf("%s : %d %q", a.chemin, w.Code, w.Header().Get("Location"))
+		}
+	}
+}
+
+// TestEditeurDansLOnglet : l'éditeur d'un profil du boîtier s'ouvre dans
+// l'onglet Réseau et y revient après enregistrement.
+func TestEditeurDansLOnglet(t *testing.T) {
+	_, mux, _, _, boitier, _, nina := bancPages(t)
+	base := "/devices/" + strconv.FormatInt(boitier, 10)
+	w := requete(mux, nina, "GET", base+"/network/profiles/new", nil)
+	corps := w.Body.String()
+	if w.Code != http.StatusOK {
+		t.Fatalf("%d", w.Code)
+	}
+	for _, m := range []string{`aria-current="page">Réseau`, `action="` + base + `/profiles"`, `href="` + base + `/network"`, `name="if_0_nom" value="eth0"`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("manque %q", m)
+		}
+	}
+	w = requete(mux, nina, "POST", base+"/profiles", url.Values{"nom": {"Bureau"}, "ancien": {"0"}, "if_0_nom": {"eth0"}, "if_0_mode": {"dhcp"}})
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != base+"/network" {
+		t.Fatalf("enregistrement : %d %q", w.Code, w.Header().Get("Location"))
+	}
+	for _, u := range []string{base + "/network/profiles/999", base + "/network/profiles/x"} {
+		if code := requete(mux, nina, "GET", u, nil).Code; code != http.StatusNotFound {
+			t.Errorf("%s : %d", u, code)
+		}
+	}
+}

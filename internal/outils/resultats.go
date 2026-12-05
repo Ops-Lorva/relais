@@ -14,6 +14,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -94,6 +95,7 @@ func ouvrirResultat(d *app.Deps, scelle []byte) (*agentproto.ResultatOutil, erro
 
 // vueResultat est la donnée du gabarit resultat.
 type vueResultat struct {
+	Tete    fiche.TeteBoitier
 	Boitier boitier
 	ligneExecution
 	Lignes []string
@@ -138,7 +140,11 @@ func (h *hub) resultat(w http.ResponseWriter, r *http.Request) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "tools.error.not_found"))
 		return
 	}
-	v := vueResultat{Boitier: b, ligneExecution: e, Motif: motif(ctx, e.Erreur)}
+	t, ok := h.teteOutils(w, r, b)
+	if !ok {
+		return
+	}
+	v := vueResultat{Tete: t, Boitier: b, ligneExecution: e, Motif: motif(ctx, e.Erreur)}
 	res, err := ouvrirResultat(h.d, e.scelle)
 	if err != nil {
 		erreurInterne(w, r, err)
@@ -151,7 +157,7 @@ func (h *hub) resultat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	titre := b.Nom + " · " + i18n.TC(ctx, "tools."+e.Type)
-	ui.Afficher(w, r, gabarits, "resultat", ui.Page{Titre: titre, Nav: "boitiers", Donnees: v})
+	ui.Afficher(w, r, gabarits, "resultat", ui.Page{Titre: titre, Nav: "boitiers", Donnees: v, Refaite: true})
 }
 
 // flux sert GET /devices/{id}/tools/runs/{run}/events en text/event-stream :

@@ -447,3 +447,7 @@ body.nu{background:var(--bg)}
   .v06 .cols,.v06 .cols.even,.v06 .form{grid-template-columns:minmax(0,1fr)}
   .v06 .hrow .right{margin-left:0}
 }
+.form1.ligne{flex-direction:row;flex-wrap:wrap;align-items:flex-end}
+.form1.ligne label{flex:1 1 180px;min-width:0}
+.ligne-prevu{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:13.5px}
+.ligne-prevu .sel{flex:0 1 220px;min-width:0}

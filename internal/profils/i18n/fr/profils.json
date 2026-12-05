@@ -88,5 +88,13 @@
   "profiles.error.route": "Route {0} invalide",
   "profiles.error.route_via": "Route {0} : via {1} invalide",
   "profiles.error.route_interface": "Route {0} : interface introuvable",
-  "profiles.error.dns": "DNS {0} invalide"
+  "profiles.error.dns": "DNS {0} invalide",
+  "profiles.card.active": "Actif",
+  "profiles.title.one": "Profil réseau",
+  "profiles.neighbor": "Voisin",
+  "profiles.none": "Aucun profil",
+  "profiles.editor.new": "Nouveau profil réseau",
+  "profiles.section.interface": "Interface {0}",
+  "profiles.section.retire": "Retirer",
+  "profiles.retire.this": "Retirer ce profil"
 }

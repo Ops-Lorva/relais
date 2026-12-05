@@ -1,61 +1,52 @@
 {{define "cibles"}}<option value="">—</option>{{range .}}<option value="{{.Adresse}}">{{.Adresse}}{{with .Libelle}} · {{.}}{{end}}</option>{{end}}{{end}}
-{{define "saisie"}}<label>{{t "tools.field.typed"}}<input type="text" name="saisie" placeholder="{{.}}" autocomplete="off" spellcheck="false"></label>{{end}}
+{{define "saisie"}}<label>{{t "tools.field.typed"}}<input class="in" type="text" name="saisie" placeholder="{{.}}" autocomplete="off" spellcheck="false"></label>{{end}}
 {{define "demande"}}{{if eq .Type "scan"}}{{.Params.cible}} · {{t (print "tools.scan." .Params.profil)}}{{else}}{{.Resume}}{{end}}{{end}}
-{{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{.Boitier.Titre}}</h3><div class="right"><a class="btn" href="/devices/{{.Boitier.ID}}">{{t "tools.device"}}</a></div></div>
-{{with $.Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
-{{- if and .EnLigne .Boitier.Ancien}}{{if not $.Message}}
-<span class="badge ko" style="align-self:flex-start">{{t "tools.error.agent_outdated"}}</span>{{end}}
-{{- else if .EnLigne}}{{$id := .Boitier.ID}}
-<div class="cols even">
-<div class="card"><h4>{{t "tools.ping"}}</h4>
-<form class="form" method="post" action="/devices/{{$id}}/tools/ping">
-<label>{{t "tools.field.target"}}<select name="cible">{{template "cibles" .Cibles}}</select></label>
-<label>{{t "tools.field.count"}}<select name="nombre">{{range .Nombres}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>
-<div class="plein">{{template "saisie" "192.0.2.1"}}</div>
-<div class="row plein"><button class="btn pri" type="submit">{{t "tools.start"}}</button></div>
-</form></div>
-<div class="card"><h4>{{t "tools.traceroute"}}</h4>
-<form class="form" method="post" action="/devices/{{$id}}/tools/traceroute">
-<label>{{t "tools.field.target"}}<select name="cible">{{template "cibles" .Cibles}}</select></label>
-{{template "saisie" "192.0.2.1"}}
-<div class="row plein"><button class="btn pri" type="submit">{{t "tools.start"}}</button></div>
-</form></div>
-<div class="card"><h4>{{t "tools.dns"}}</h4>
-<form class="form" method="post" action="/devices/{{$id}}/tools/dns">
-<label>{{t "tools.field.name"}}<input type="text" name="nom" required placeholder="sw1.example.test" autocomplete="off" spellcheck="false"></label>
-<label>{{t "tools.field.server"}}<select name="serveur"><option value="">—</option>{{range .DNS}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>
-<div class="row plein"><button class="btn pri" type="submit">{{t "tools.start"}}</button></div>
-</form></div>
-<div class="card"><h4>{{t "tools.scan"}}</h4>
-<form class="form" method="post" action="/devices/{{$id}}/tools/scan">
-<label>{{t "tools.field.profile"}}<select name="profil">{{range .Profils}}<option value="{{.}}">{{t (print "tools.scan." .)}}</option>{{end}}</select></label>
-<label>{{t "tools.field.target"}}<select name="cible"><option value="">—</option>{{range .Reseaux}}<option value="{{.}}">{{.}}</option>{{end}}{{range .Cibles}}<option value="{{.Adresse}}">{{.Adresse}}{{with .Libelle}} · {{.}}{{end}}</option>{{end}}</select></label>
-<div class="plein">{{template "saisie" "192.0.2.0/24"}}</div>
-<div class="row plein"><button class="btn pri" type="submit">{{t "tools.start"}}</button></div>
-</form></div>
-<div class="card"><h4>{{t "tools.capture"}}</h4>
+{{define "lancer"}}<button class="btn pri" type="submit">{{t "tools.start"}}</button>{{end}}
+{{define "contenu"}}{{with .Donnees}}{{$id := .Tete.ID}}{{template "tete-boitier" .Tete}}
+<div class="filters"><div class="seg" role="group" aria-label="{{t "tools.title"}}">{{range .Segments}}<a href="{{.URL}}" aria-pressed="{{.On}}">{{t (print "tools." .Outil)}}</a>{{end}}</div></div>
+{{- with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
+<div class="card">
+{{- if and .EnLigne .Boitier.Ancien}}{{if not $.Message}}<span class="badge up">{{t "tools.error.agent_outdated"}}</span>{{end}}
+{{- else if not .EnLigne}}<span class="badge ko">{{t "tools.error.offline"}}</span>
+{{- else if eq .Outil "traceroute"}}
+<form class="form1 ligne" method="post" action="/devices/{{$id}}/tools/traceroute">
+<label>{{t "tools.field.target"}}<select class="sel" name="cible">{{template "cibles" .Cibles}}</select></label>
+{{template "saisie" "192.0.2.1"}}{{template "lancer"}}</form>
+{{- else if eq .Outil "dns"}}
+<form class="form1 ligne" method="post" action="/devices/{{$id}}/tools/dns">
+<label>{{t "tools.field.name"}}<input class="in" type="text" name="nom" required placeholder="sw1.example.test" autocomplete="off" spellcheck="false"></label>
+<label>{{t "tools.field.server"}}<select class="sel" name="serveur"><option value="">—</option>{{range .DNS}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>
+{{template "lancer"}}</form>
+{{- else if eq .Outil "scan"}}
+<form class="form1 ligne" method="post" action="/devices/{{$id}}/tools/scan">
+<label>{{t "tools.field.profile"}}<select class="sel" name="profil">{{range .Profils}}<option value="{{.}}">{{t (print "tools.scan." .)}}</option>{{end}}</select></label>
+<label>{{t "tools.field.target"}}<select class="sel" name="cible"><option value="">—</option>{{range .Reseaux}}<option value="{{.}}">{{.}}</option>{{end}}{{range .Cibles}}<option value="{{.Adresse}}">{{.Adresse}}{{with .Libelle}} · {{.}}{{end}}</option>{{end}}</select></label>
+{{template "saisie" "192.0.2.0/24"}}{{template "lancer"}}</form>
+{{- else if eq .Outil "capture"}}
 {{- if .Interfaces}}
-<form class="form" method="post" action="/devices/{{$id}}/tools/capture" data-elevation>
-<label>{{t "tools.field.interface"}}<select name="interface">{{range .Interfaces}}<option value="{{.Nom}}">{{.Nom}}</option>{{end}}</select></label>
-<label>{{t "tools.field.duration"}}<select name="duree">{{range .Durees}}<option value="{{.Secondes}}"{{if eq .Secondes 60}} selected{{end}}>{{t (print "tools.unit." .Unite) .N}}</option>{{end}}</select></label>
-<label class="plein">{{t "tools.field.filter"}}<input type="text" name="filtre" placeholder="host 192.0.2.1 and port 22" maxlength="256" autocomplete="off" spellcheck="false"></label>
-<div class="row plein"><button class="btn pri" type="submit">{{t "tools.start"}}</button></div>
-</form>
-{{- else}}<span class="badge">{{t "tools.no_interface"}}</span>{{end}}</div>
-</div>
+<form class="form1 ligne" method="post" action="/devices/{{$id}}/tools/capture" data-elevation>
+<label>{{t "tools.field.interface"}}<select class="sel" name="interface">{{range .Interfaces}}<option value="{{.Nom}}">{{.Nom}}</option>{{end}}</select></label>
+<label>{{t "tools.field.duration"}}<select class="sel" name="duree">{{range .Durees}}<option value="{{.Secondes}}"{{if eq .Secondes 60}} selected{{end}}>{{t (print "tools.unit." .Unite) .N}}</option>{{end}}</select></label>
+<label>{{t "tools.field.filter"}}<input class="in" type="text" name="filtre" placeholder="host 192.0.2.1 and port 22" maxlength="256" autocomplete="off" spellcheck="false"></label>
+{{template "lancer"}}</form>
+{{- else}}<span class="badge">{{t "tools.no_interface"}}</span>{{end}}
 {{- else}}
-<span class="badge ko" style="align-self:flex-start">{{t "tools.error.offline"}}</span>
-{{- end}}
+<form class="form1 ligne" method="post" action="/devices/{{$id}}/tools/ping">
+<label>{{t "tools.field.target"}}<select class="sel" name="cible">{{template "cibles" .Cibles}}</select></label>
+<label>{{t "tools.field.count"}}<select class="sel" name="nombre">{{range .Nombres}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>
+{{template "saisie" "192.0.2.1"}}{{template "lancer"}}</form>
+{{- end}}</div>
+<h2 class="h2">{{t "tools.history"}}</h2>
 {{- if .Historique}}
-<div class="card"><h4>{{t "tools.history"}}</h4><div class="tw"><table class="t">
+<div class="tw"><table class="t">
 <thead><tr><th>{{t "tools.col.tool"}}</th><th>{{t "tools.col.request"}}</th><th>{{t "tools.col.by"}}</th><th>{{t "tools.col.started"}}</th><th>{{t "tools.col.state"}}</th></tr></thead>
 <tbody>
-{{- range .Historique}}
-<tr><td><a href="/devices/{{$.Donnees.Boitier.ID}}/tools/runs/{{.ID}}">{{t (print "tools." .Type)}}</a></td><td>{{template "demande" .}}</td><td>{{or .Par "—"}}</td><td class="num">{{date .Lance}}</td>
-<td>{{if .EnCours}}<span class="badge sig">{{t "tools.running"}}</span>{{else if .Erreur}}<span class="badge ko">{{t "tools.failed"}}</span>{{else if .Capture}}<span class="badge">{{t "tools.capture_ready"}}</span>{{else}}<span class="badge">{{t "tools.done"}}</span>{{end}}</td></tr>
+{{- range .Historique}}{{$u := print "/devices/" $id "/tools/runs/" .ID}}
+<tr data-href="{{$u}}" data-sel="{{.ID}}" tabindex="0"><td><a class="rl" href="{{$u}}">{{t (print "tools." .Type)}}</a></td><td class="mono">{{template "demande" .}}</td><td>{{or .Par "—"}}</td><td class="num">{{date .Lance}}</td>
+<td>{{if .EnCours}}<span class="badge sig">{{t "tools.running"}}</span>{{else if .Erreur}}<span class="badge ko">{{t "tools.failed"}}</span>{{else if .Capture}}<span class="badge ok">{{t "tools.capture_ready"}}</span>{{else}}<span class="badge ok">{{t "tools.done"}}</span>{{end}}</td></tr>
 {{- end}}
-</tbody></table></div></div>
-{{- end}}
+</tbody></table></div>
+{{- else}}<div class="empty">{{t "tools.no_result"}}</div>{{end}}
 {{end}}{{end}}
 {{define "scripts"}}{{end}}
 {{template "contenu" .}}
