@@ -13,10 +13,8 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
-	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
-	"github.com/Ops-Lorva/relais/internal/profils"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -113,16 +111,6 @@ func filtreSites(u *app.Utilisateur) (string, []any) {
 	return "s.id IN (?" + strings.Repeat(", ?", len(u.Sites)-1) + ")", args
 }
 
-// fiche est la page d'un site.
-type fiche struct {
-	ID int64
-	Site
-	Boitiers   []boitierSite
-	Historique []passage
-	Modeles    []profils.Ligne      // modèles de profils réseau du site
-	Fichiers   bibliotheque.Contenu // premier niveau de l'arbre de fichiers du site
-}
-
 type boitierSite struct {
 	ID      int64
 	Nom     string
@@ -148,54 +136,6 @@ func lireSite(r *http.Request, d *app.Deps) (int64, Site, bool, error) {
 		return 0, Site{}, false, nil
 	}
 	return id, s, err == nil, err
-}
-
-func voir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	id, s, ok, err := lireSite(r, d)
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	if !ok {
-		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "sites.error.not_found"))
-		return
-	}
-	f := fiche{ID: id, Site: s}
-	ctx := r.Context()
-	if err := parcourir(ctx, d, `SELECT b.id, b.nom, (SELECT MAX(du) FROM boitier_sites h WHERE h.boitier_id = b.id AND h.site_id = b.site_id AND h.au IS NULL)
-		FROM boitiers b WHERE b.site_id = ? AND b.revoque_le IS NULL ORDER BY b.nom`, []any{id}, func(rows *sql.Rows) error {
-		var b boitierSite
-		if err := rows.Scan(&b.ID, &b.Nom, &b.Depuis); err != nil {
-			return err
-		}
-		b.EnLigne = d.Agents.EnLigne(b.ID)
-		f.Boitiers = append(f.Boitiers, b)
-		return nil
-	}); err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	if err := parcourir(ctx, d, `SELECT b.nom, h.du, h.au FROM boitier_sites h JOIN boitiers b ON b.id = h.boitier_id
-		WHERE h.site_id = ? ORDER BY h.du DESC`, []any{id}, func(rows *sql.Rows) error {
-		var p passage
-		if err := rows.Scan(&p.Nom, &p.Du, &p.Au); err != nil {
-			return err
-		}
-		f.Historique = append(f.Historique, p)
-		return nil
-	}); err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	if f.Modeles, err = profils.ModelesDuSite(ctx, d, id); err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	if f.Fichiers, err = bibliotheque.ContenuSite(ctx, d, id); err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Titre: s.Nom, Nav: "sites", Donnees: f})
 }
 
 func parcourir(ctx context.Context, d *app.Deps, q string, args []any, f func(*sql.Rows) error) error {

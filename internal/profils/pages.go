@@ -56,6 +56,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /devices/{id}/profiles/{pid}/retire", avec(retirerBoitier))
 	mux.HandleFunc("POST /devices/{id}/profiles/activate", avec(activer))
 	mux.HandleFunc("POST /devices/{id}/profiles/planned", avec(choisirPrevu))
+	mux.HandleFunc("GET /sites/{id}/profiles", avec(pageModelesSite))
 	mux.HandleFunc("GET /sites/{id}/profiles/new", auth.Admin(avec(pageEditeurSite)))
 	mux.HandleFunc("GET /sites/{id}/profiles/{pid}/edit", auth.Admin(avec(pageEditeurSite)))
 	mux.HandleFunc("POST /sites/{id}/profiles", auth.Admin(avec(enregistrerSite)))
@@ -305,7 +306,7 @@ func retirerSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		introuvable(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/sites/"+strconv.FormatInt(site, 10), http.StatusSeeOther)
+	http.Redirect(w, r, "/sites/"+strconv.FormatInt(site, 10)+"/profiles", http.StatusSeeOther)
 }
 
 // introuvable rend 404 pour un objet absent ou invisible, 500 sur erreur.
@@ -340,9 +341,10 @@ type routeForm struct {
 }
 
 type editeur struct {
-	// Tete : fiche du boîtier (éditeur dans l'onglet Réseau) ; nil pour un
-	// modèle de site.
+	// Tete : fiche du boîtier (éditeur dans l'onglet Réseau) ; TeteSite :
+	// fiche du site (modèle, onglet Profils réseau).
 	Tete                  *fiche.TeteBoitier
+	TeteSite              *fiche.TeteSite
 	Titre, Action, Retour string
 	// Retirer : action qui retire le profil propre au boîtier édité.
 	Retirer            string
@@ -636,7 +638,14 @@ func pageEditeurSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	e.Ancien = ancien
 	e.Titre = nom
 	e.Action = "/sites/" + strconv.FormatInt(site, 10) + "/profiles"
-	e.Retour = "/sites/" + strconv.FormatInt(site, 10)
+	e.Retour = e.Action
+	if ancien != 0 {
+		e.Retirer = e.Action + "/" + strconv.FormatInt(ancien, 10) + "/retire"
+	}
+	if e.TeteSite, err = teteSite(r, d, site); err != nil {
+		introuvable(w, r, err)
+		return
+	}
 	afficherEditeur(w, r, d, e, ls, http.StatusOK, "")
 }
 
@@ -645,7 +654,11 @@ func afficherEditeur(w http.ResponseWriter, r *http.Request, d *app.Deps, e edit
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "editeur", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "profiles.editor.title"), Nav: "boitiers", Donnees: e, Message: message, Refaite: e.Tete != nil})
+	nav := "boitiers"
+	if e.TeteSite != nil {
+		nav = "sites"
+	}
+	ui.Afficher(w, r, gabarits, "editeur", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "profiles.editor.title"), Nav: nav, Donnees: e, Message: message, Refaite: e.Tete != nil || e.TeteSite != nil})
 }
 
 func enregistrerBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -674,7 +687,7 @@ func enregistrerSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	id := strconv.FormatInt(site, 10)
-	enregistrerFormulaire(w, r, d, Cible{SiteID: &site}, nom, "/sites/"+id+"/profiles", "/sites/"+id, ls)
+	enregistrerFormulaire(w, r, d, Cible{SiteID: &site}, nom, "/sites/"+id+"/profiles", "/sites/"+id+"/profiles", ls)
 }
 
 func enregistrerFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, c Cible, titre, action, retour string, ls []Ligne) {
@@ -713,10 +726,53 @@ func enregistrerFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, 
 		}
 		e.Tete = &t
 	}
+	if c.SiteID != nil {
+		if e.TeteSite, err = teteSite(r, d, *c.SiteID); err != nil {
+			introuvable(w, r, err)
+			return
+		}
+	}
 	afficherEditeur(w, r, d, e, ls, http.StatusBadRequest, message)
 }
 
 func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {
 	log.Printf("profils: %s %s : %v", r.Method, r.URL.Path, err)
 	ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(r.Context(), "ui.error.internal"))
+}
+
+// teteSite lit l'en-tête de la fiche du site, onglet Profils réseau.
+func teteSite(r *http.Request, d *app.Deps, site int64) (*fiche.TeteSite, error) {
+	t, err := fiche.Site(r.Context(), d, app.UtilisateurDe(r.Context()), site)
+	if errors.Is(err, fiche.ErrIntrouvable) {
+		return nil, ErrIntrouvable
+	}
+	t.Onglet = "profiles"
+	return &t, err
+}
+
+// modelesSite est la donnée du gabarit modeles.
+type modelesSite struct {
+	Tete    *fiche.TeteSite
+	Modeles []Ligne
+}
+
+// pageModelesSite sert GET /sites/{id}/profiles : modèles de profils du
+// site, modifiables par l'admin seulement.
+func pageModelesSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		introuvable(w, r, nil)
+		return
+	}
+	t, err := teteSite(r, d, id)
+	if err != nil {
+		introuvable(w, r, err)
+		return
+	}
+	ls, err := ModelesDuSite(r.Context(), d, id)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	ui.Afficher(w, r, gabarits, "modeles", ui.Page{Titre: t.Nom + " · " + i18n.TC(r.Context(), "profiles.title"), Nav: "sites", Donnees: modelesSite{Tete: t, Modeles: ls}, Refaite: true})
 }

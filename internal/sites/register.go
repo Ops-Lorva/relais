@@ -7,8 +7,6 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
-	"github.com/Ops-Lorva/relais/internal/i18n"
-	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
 // Register monte les routes du paquet.
@@ -25,15 +23,12 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /sites/{id}", avec(voir))
 	mux.HandleFunc("GET /sites/{id}/edit", auth.Admin(avec(pageModifier)))
 	mux.HandleFunc("POST /sites/{id}/edit", auth.Admin(avec(enregistrer)))
+	mux.HandleFunc("POST /sites/{id}/files", avec(deposer))
+	mux.HandleFunc("POST /sites/{id}/files/{fid}/send", envoyerVers(d))
 	// /sites/groups/{gid}, /sites/groups/new, /sites/groups/{gid}/retire et
 	// les onglets du site : voir routesSites.
 	get, post, retire := routesSites(d)
 	mux.HandleFunc("GET /sites/{id}/{x}", get)
 	mux.HandleFunc("POST /sites/{id}/{x}", post)
 	mux.HandleFunc("POST /sites/{id}/{x}/{y}", retire)
-}
-
-// ongletSite sert GET /sites/{id}/{x} hors groupes.
-func ongletSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "sites.error.not_found"))
 }

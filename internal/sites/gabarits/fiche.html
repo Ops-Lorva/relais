@@ -1,25 +1,21 @@
-{{define "contenu"}}{{$admin := estAdmin .Utilisateur}}{{with .Donnees}}<div class="hrow"><h3>{{.Nom}}</h3><div class="right"><a class="btn" href="/sites/{{.ID}}/credentials">{{t "sites.credentials"}}</a>{{if $admin}} <a class="btn" href="/sites/{{.ID}}/edit">{{t "sites.edit"}}</a>{{end}}</div></div>
+{{define "contenu"}}{{with .Donnees}}{{$admin := .Tete.Admin}}{{template "tete-site" .Tete}}
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
-{{if or .Adresse .Contact}}<div class="meta">{{with .Adresse}}<span>{{.}}</span>{{end}}{{with .Contact}}<span>{{t "sites.field.contact"}} <b>{{.}}</b></span>{{end}}</div>{{end}}
-<div class="cols">
-<div class="stack">
-<div class="card"><h4>{{t "sites.card.devices"}}</h4><ul class="list">
-{{- range .Boitiers}}<li><i class="dot {{if .EnLigne}}ok{{else}}off{{end}}"></i><a href="/devices/{{.ID}}">{{.Nom}}</a><span class="r">{{if .Depuis.Valid}}{{t "sites.since" (date .Depuis)}}{{end}}{{if $admin}} · <a class="btn" href="/devices/{{.ID}}">{{t "sites.move_to"}}</a>{{end}}</span></li>{{end -}}
-</ul></div>
-<div class="card"><h4>{{t "sites.card.files"}} <a class="btn" href="{{with .Fichiers.Racine}}/library?folder={{.}}{{else}}/sites/{{.ID}}/files{{end}}">{{t "sites.files.open"}}</a></h4><ul class="list">
-{{- range .Fichiers.Dossiers}}<li><a href="/library?folder={{.ID}}">📁 {{.Nom}}</a><span class="r">{{.Compte}}</span></li>{{end}}
-{{- range .Fichiers.Fichiers}}<li><a href="/library/files/{{.ID}}">{{.Nom}}</a><span class="r">{{taille .Taille}}</span></li>{{end}}
-{{- if not (or .Fichiers.Dossiers .Fichiers.Fichiers)}}<li style="color:var(--muted)">{{t "sites.files.none"}}</li>{{end -}}
-</ul></div>
-{{with .Notes}}<div class="card"><h4>{{t "sites.field.notes"}}</h4><p style="margin:0;font-size:14px;white-space:pre-line">{{.}}</p></div>{{end}}
-</div>
-<div class="stack">
-<div class="card"><h4>{{t "sites.card.profiles"}}{{if $admin}} <a class="btn" href="/sites/{{.ID}}/profiles/new">{{t "sites.profiles.new"}}</a>{{end}}</h4><ul class="list">
-{{- $site := .ID}}{{range .Modeles}}<li>{{.Profil.Nom}}<span class="r">v{{.Profil.Version}}{{if $admin}} · <a class="btn" href="/sites/{{$site}}/profiles/{{.ID}}/edit">{{t "sites.profiles.edit"}}</a><form style="display:inline" method="post" action="/sites/{{$site}}/profiles/{{.ID}}/retire"><button class="btn warnb" type="submit">{{t "sites.profiles.retire"}}</button></form>{{end}}</span></li>{{else}}<li>{{t "sites.profiles.none"}}</li>{{end -}}
-</ul></div>
-<div class="card"><h4>{{t "sites.card.history"}}</h4><ul class="list">
-{{- range .Historique}}<li>{{.Nom}}<span class="r">{{if .Au.Valid}}{{date .Du}} → {{date .Au}}{{else}}{{t "sites.since" (date .Du)}}{{end}}</span></li>{{end -}}
-</ul></div>
-</div>
+<div class="grid2">
+<div class="card"><h2>{{t "sites.card.devices"}}</h2>{{if .Boitiers}}<div class="plist">
+{{- range .Boitiers}}{{$b := .}}<div class="prow"><span class="dot {{if .EnLigne}}ok{{else}}off{{end}}"></span><span><span class="pn"><a href="/devices/{{.ID}}">{{.Nom}}</a></span><br><span class="cons">
+{{- range .Consoles}}{{if or (eq .Etat "none") (eq .Etat "off")}}<span class="cn none"><svg aria-hidden="true"><use href="#{{if eq .Etat "none"}}c-none{{else}}c-on{{end}}"/></svg>{{.Nom}}</span>
+{{- else}}<a class="cn {{.Etat}}" href="/devices/{{$b.ID}}/terminal?c={{.C}}"><svg aria-hidden="true"><use href="#c-on"/></svg>{{.Nom}}</a>{{end}}
+{{- else}}<span class="cn none"><svg aria-hidden="true"><use href="#c-none"/></svg>{{t "sites.consoles.none"}}</span>{{end -}}
+</span></span></div>{{end -}}
+</div>{{else}}<div class="empty">{{t "sites.none"}}</div>{{end}}</div>
+<div class="card"><h2>{{t "sites.card.contact"}}</h2><div class="rows">
+<div><span>{{t "sites.field.address"}}</span><span style="color:var(--ink);text-align:right">{{or .Adresse "—"}}</span></div>
+<div><span>{{t "sites.field.contact"}}</span><span style="color:var(--ink);text-align:right">{{or .Contact "—"}}</span></div>
+{{- if $admin}}<div><span>{{t "sites.col.groups"}}</span><span style="text-align:right">{{range $i, $g := .Groupes}}{{if $i}}, {{end}}<a href="/sites/groups/{{$g.ID}}">{{$g.Nom}}</a>{{else}}—{{end}}</span></div>{{end}}
+<div><span>{{t "sites.field.notes"}}</span><span style="color:var(--ink);text-align:right;white-space:pre-line">{{or .Notes "—"}}</span></div>
+</div></div>
+<div class="card"><h2>{{t "sites.card.history"}}</h2>{{if .Historique}}<div class="rows">
+{{- range .Historique}}<div><span style="color:var(--ink)">{{.Nom}}</span><span>{{if .Au.Valid}}{{date .Du}} → {{date .Au}}{{else}}{{t "sites.since" (date .Du)}}{{end}}</span></div>{{end -}}
+</div>{{else}}<div class="empty">{{t "sites.none"}}</div>{{end}}</div>
 </div>{{end}}{{end}}
 {{template "contenu" .}}

@@ -1,4 +1,4 @@
-{{define "contenu"}}{{with .Donnees}}{{$e := .}}{{if .Tete}}{{template "tete-boitier" .Tete}}{{else}}<h3>{{.Titre}} · {{if .Nom}}{{.Nom}}{{else}}{{t "profiles.new"}}{{end}}</h3>{{end}}
+{{define "contenu"}}{{with .Donnees}}{{$e := .}}{{if .Tete}}{{template "tete-boitier" .Tete}}{{else if .TeteSite}}{{template "tete-site" .TeteSite}}{{else}}<h3>{{.Titre}} · {{if .Nom}}{{.Nom}}{{else}}{{t "profiles.new"}}{{end}}</h3>{{end}}
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
 <form method="post" action="{{.Action}}" id="profil"><input type="hidden" name="ancien" value="{{.Ancien}}">
 <div class="ph"><h2 class="h2" style="margin:0">{{if .Nom}}{{.Nom}}{{else}}{{t "profiles.editor.new"}}{{end}}</h2><div class="r"><a class="btn" href="{{.Retour}}">{{t "profiles.cancel"}}</a><button class="btn pri" type="submit">{{t "profiles.save"}}</button></div></div>

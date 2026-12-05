@@ -1,19 +1,14 @@
 package sites
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
-	"github.com/Ops-Lorva/relais/internal/bibliotheque"
-	"github.com/Ops-Lorva/relais/internal/profils"
 )
 
 var (
@@ -122,25 +117,6 @@ func TestListeSites(t *testing.T) {
 	}
 }
 
-func TestFicheSite(t *testing.T) {
-	_, mux := preparer(t)
-	if w := faire(t, mux, marcNord, "GET", "/sites/2", nil); w.Code != 404 {
-		t.Errorf("autre site : code %d", w.Code)
-	}
-	w := faire(t, mux, marcNord, "GET", "/sites/1", nil)
-	if w.Code != 200 {
-		t.Fatalf("code %d", w.Code)
-	}
-	html := w.Body.String()
-	// Identifiants : gérés dans le site depuis la 0.7.
-	for _, m := range []string{"Clinique Nord", "12 rue des Lilas", "Relais-04", "depuis le", "Baie au sous-sol", "Relais-01", "→",
-		`href="/sites/1/credentials"`} {
-		if !strings.Contains(html, m) {
-			t.Errorf("fiche sans %q", m)
-		}
-	}
-}
-
 // TestFicheSansInventaire (refonte 0.7) : la fiche d'un site ne montre
 // plus d'équipements ni de lien vers l'ancienne liste de l'inventaire.
 func TestFicheSansInventaire(t *testing.T) {
@@ -178,67 +154,4 @@ func TestSitesLangues(t *testing.T) {
 	}
 }
 
-func TestModelesDuSite(t *testing.T) {
-	d, mux := preparer(t)
-	bruno := int64(1)
-	if _, err := profils.Enregistrer(context.Background(), d, profils.Acteur{ID: &bruno, Nom: "Bruno"}, profils.Cible{SiteID: ptr(1)}, 0,
-		agentproto.Profil{Nom: "Atelier", Interfaces: []agentproto.InterfaceProfil{{Nom: "eth0", Mode: "dhcp"}}}, "hub"); err != nil {
-		t.Fatal(err)
-	}
-	corps := faire(t, mux, admin, "GET", "/sites/1", nil).Body.String()
-	for _, attendu := range []string{"Modèles de profils réseau", "Atelier", `href="/sites/1/profiles/new"`, `action="/sites/1/profiles/`} {
-		if !strings.Contains(corps, attendu) {
-			t.Errorf("admin : %q absent", attendu)
-		}
-	}
-	corps = faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String()
-	if !strings.Contains(corps, "Atelier") || strings.Contains(corps, "/profiles/new") {
-		t.Errorf("technicien : modèle absent ou modifiable")
-	}
-	if corps := faire(t, mux, admin, "GET", "/sites/2", nil).Body.String(); !strings.Contains(corps, "Aucun modèle") || strings.Contains(corps, "Atelier") {
-		t.Errorf("modèle du Nord affiché à l'Est")
-	}
-}
-
 func ptr(v int64) *int64 { return &v }
-
-// La fiche d'un site montre le premier niveau de son arbre de fichiers et
-// mène à la bibliothèque ; la consulter ne crée pas l'arbre.
-func TestFicheFichiers(t *testing.T) {
-	d, mux := preparer(t)
-	b := faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String()
-	if !strings.Contains(b, "<h4>Fichiers") || !strings.Contains(b, `href="/sites/1/files"`) || !strings.Contains(b, "Aucun fichier") {
-		t.Errorf("section Fichiers absente :\n%s", b)
-	}
-	var n int
-	d.DB.QueryRow(`SELECT COUNT(*) FROM dossiers WHERE site_id = 1`).Scan(&n)
-	if n != 0 {
-		t.Fatal("la fiche a créé l'arbre")
-	}
-	ctx := context.Background()
-	racine, err := bibliotheque.RacineSite(ctx, d, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := bibliotheque.CreerDossier(ctx, d, &racine, "Rapports"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := bibliotheque.AjouterFichier(ctx, d, racine, "decouverte.md", strings.NewReader("# Réseau"), 1); err != nil {
-		t.Fatal(err)
-	}
-	b = faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String()
-	for _, attendu := range []string{`href="/library?folder=` + strconv.FormatInt(racine, 10) + `"`, "Rapports</a>", ">decouverte.md<", `href="/library/files/`} {
-		if !strings.Contains(b, attendu) {
-			t.Errorf("%q absent :\n%s", attendu, b)
-		}
-	}
-	faire(t, mux, admin, "GET", "/sites/2", nil)
-	d.DB.QueryRow(`SELECT COUNT(*) FROM dossiers WHERE site_id = 2`).Scan(&n)
-	if n != 0 {
-		t.Error("la fiche du site 2 a créé l'arbre")
-	}
-	b = faire(t, mux, admin, "GET", "/sites/2", nil).Body.String()
-	if strings.Contains(b, "decouverte.md") {
-		t.Error("fichier du site 1 sur la fiche du site 2")
-	}
-}

@@ -96,5 +96,8 @@
   "profiles.editor.new": "Nouveau profil réseau",
   "profiles.section.interface": "Interface {0}",
   "profiles.section.retire": "Retirer",
-  "profiles.retire.this": "Retirer ce profil"
+  "profiles.retire.this": "Retirer ce profil",
+  "profiles.site.title": "Modèles de profils réseau",
+  "profiles.site.new": "Nouveau modèle",
+  "profiles.site.none": "Aucun modèle"
 }

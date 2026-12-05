@@ -96,5 +96,8 @@
   "profiles.editor.new": "Nuevo perfil de red",
   "profiles.section.interface": "Interfaz {0}",
   "profiles.section.retire": "Quitar",
-  "profiles.retire.this": "Quitar este perfil"
+  "profiles.retire.this": "Quitar este perfil",
+  "profiles.site.title": "Plantillas de perfiles de red",
+  "profiles.site.new": "Nueva plantilla",
+  "profiles.site.none": "Ninguna plantilla"
 }

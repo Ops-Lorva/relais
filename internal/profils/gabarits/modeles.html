@@ -1,0 +1,7 @@
+{{define "contenu"}}{{with .Donnees}}{{$admin := .Tete.Admin}}{{$base := print "/sites/" .Tete.ID "/profiles"}}{{template "tete-site" .Tete}}
+<div class="card" style="max-width:760px"><h2>{{t "profiles.site.title"}}{{if $admin}}<span class="r"><a class="btn sm pri" href="{{$base}}/new">{{t "profiles.site.new"}}</a></span>{{end}}</h2>
+{{- if .Modeles}}<div class="rows">
+{{- range .Modeles}}<div><span style="color:var(--ink)">{{if $admin}}<a href="{{$base}}/{{.ID}}/edit">{{.Profil.Nom}}</a>{{else}}{{.Profil.Nom}}{{end}}</span><span class="mono">{{range $i, $f := .Profil.Interfaces}}{{if $i}} · {{end}}{{if eq $f.Mode "fixe"}}{{index $f.Adresses 0}}{{else}}{{$f.Mode}}{{end}}{{end}}</span></div>{{end -}}
+</div>{{else}}<div class="empty">{{t "profiles.site.none"}}</div>{{end}}</div>
+{{end}}{{end}}
+{{template "contenu" .}}

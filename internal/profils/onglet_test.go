@@ -96,3 +96,51 @@ func TestEditeurDansLOnglet(t *testing.T) {
 		}
 	}
 }
+
+// TestProfilsDuSite : onglet Profils réseau de la fiche du site. La
+// technicienne du site voit les modèles sans pouvoir les modifier ;
+// l'admin crée, modifie et retire, et revient à l'onglet.
+func TestProfilsDuSite(t *testing.T) {
+	d, mux, nord, sud, _, ada, nina := bancPages(t)
+	base := "/sites/" + strconv.FormatInt(nord, 10) + "/profiles"
+	modeles, _ := ModelesDuSite(context.Background(), d, nord)
+	edit := base + "/" + strconv.FormatInt(modeles[0].ID, 10) + "/edit"
+
+	b := requete(mux, nina, "GET", base, nil).Body.String()
+	for _, m := range []string{`<h1>Nord</h1>`, `aria-current="page">Profils réseau`, "Atelier", "192.0.2.10/24", "Modèles de profils réseau"} {
+		if !strings.Contains(b, m) {
+			t.Errorf("onglet technicienne : %q absent", m)
+		}
+	}
+	if strings.Contains(b, base+"/new") || strings.Contains(b, edit) {
+		t.Error("technicienne : liens d'édition")
+	}
+	if w := requete(mux, nina, "GET", "/sites/"+strconv.FormatInt(sud, 10)+"/profiles", nil); w.Code != http.StatusNotFound {
+		t.Errorf("autre site : %d", w.Code)
+	}
+	if w := requete(mux, ada, "GET", "/sites/99/profiles", nil); w.Code != http.StatusNotFound {
+		t.Errorf("site inconnu : %d", w.Code)
+	}
+
+	b = requete(mux, ada, "GET", base, nil).Body.String()
+	for _, m := range []string{`href="` + base + `/new"`, `href="` + edit + `"`, "Nouveau modèle"} {
+		if !strings.Contains(b, m) {
+			t.Errorf("onglet admin : %q absent", m)
+		}
+	}
+	// Éditeur dans la fiche du site, retour à l'onglet.
+	b = requete(mux, ada, "GET", edit, nil).Body.String()
+	for _, m := range []string{`<h1>Nord</h1>`, `aria-current="page">Profils réseau`, `href="` + base + `"`, `action="` + base + "/" + strconv.FormatInt(modeles[0].ID, 10) + `/retire"`} {
+		if !strings.Contains(b, m) {
+			t.Errorf("éditeur : %q absent", m)
+		}
+	}
+	form := url.Values{"nom": {"Atelier"}, "ancien": {strconv.FormatInt(modeles[0].ID, 10)}, "if_0_nom": {"eth0"}, "if_0_mode": {"dhcp"}}
+	if w := requete(mux, ada, "POST", base, form); w.Code != http.StatusSeeOther || w.Header().Get("Location") != base {
+		t.Errorf("enregistrement : %d %q\n%s", w.Code, w.Header().Get("Location"), w.Body)
+	}
+	modeles, _ = ModelesDuSite(context.Background(), d, nord)
+	if w := requete(mux, ada, "POST", base+"/"+strconv.FormatInt(modeles[0].ID, 10)+"/retire", url.Values{}); w.Code != http.StatusSeeOther || w.Header().Get("Location") != base {
+		t.Errorf("retrait : %d %q", w.Code, w.Header().Get("Location"))
+	}
+}

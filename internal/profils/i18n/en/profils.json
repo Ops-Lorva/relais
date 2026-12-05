@@ -96,5 +96,8 @@
   "profiles.editor.new": "New network profile",
   "profiles.section.interface": "Interface {0}",
   "profiles.section.retire": "Remove",
-  "profiles.retire.this": "Remove this profile"
+  "profiles.retire.this": "Remove this profile",
+  "profiles.site.title": "Network profile templates",
+  "profiles.site.new": "New template",
+  "profiles.site.none": "No templates"
 }

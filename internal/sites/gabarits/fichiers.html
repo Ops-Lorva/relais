@@ -1,0 +1,30 @@
+{{define "contenu"}}{{with .Donnees}}{{$v := .}}{{$base := print "/sites/" .Tete.ID "/files"}}{{template "tete-site" .Tete}}
+{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+<div class="filters"><div class="seg" role="group" aria-label="{{t "sites.files.folder"}}"><a href="{{$base}}{{with .Q}}?q={{.}}{{end}}" aria-pressed="{{eq .D ""}}">{{t "sites.files.all"}}</a><a href="{{$base}}?d=configs{{with .Q}}&amp;q={{.}}{{end}}" aria-pressed="{{eq .D "configs"}}">{{t "sites.files.configs"}} {{.Configs}}</a><a href="{{$base}}?d=results{{with .Q}}&amp;q={{.}}{{end}}" aria-pressed="{{eq .D "results"}}">{{t "sites.files.results"}} {{.Results}}</a></div>
+<form class="search" method="get" action="{{$base}}" role="search">{{with .D}}<input type="hidden" name="d" value="{{.}}">{{end}}<svg aria-hidden="true"><use href="#i-search"/></svg><input name="q" value="{{.Q}}" placeholder="{{t "sites.files.search"}}" aria-label="{{t "sites.files.search"}}" maxlength="100"></form>
+{{- if .PeutDeposer}}<details class="conf" style="margin-left:auto"><summary class="btn">{{t "sites.files.upload"}}</summary><form class="inl" method="post" action="{{$base}}" enctype="multipart/form-data"><select class="sel" name="dossier" aria-label="{{t "sites.files.folder"}}"><option value="configs">{{t "sites.files.configs"}}</option><option value="results">{{t "sites.files.results"}}</option></select><input type="file" name="fichier" required aria-label="{{t "sites.files.upload"}}"><button class="btn sm pri" type="submit">{{t "sites.files.upload.go"}}</button></form></details>{{end}}</div>
+{{- if .Lignes}}
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "sites.files.col.file"}}</th><th class="hide-s">{{t "sites.files.folder"}}</th><th class="hide-s">{{t "sites.files.col.device"}}</th><th class="hide-s">{{t "sites.files.col.by"}}</th><th>{{t "sites.files.col.date"}}</th><th class="num hide-s">{{t "sites.files.col.size"}}</th><th><span class="sr">{{t "sites.files.col.actions"}}</span></th></tr></thead>
+<tbody>
+{{- range .Lignes}}
+<tr{{if .EnEvidence}} class="sel"{{end}} data-sel="{{.ID}}"><td class="n"><span class="fn"><svg aria-hidden="true"><use href="#{{if .Sensible}}i-lock{{else}}i-file{{end}}"/></svg>{{.Nom}}</span></td>
+<td class="hide-s">{{if .Dossier}}{{.Dossier}}{{else}}{{t "sites.files.results"}}{{end}}</td>
+<td class="hide-s">{{if .BoitierID}}<a href="/devices/{{.BoitierID}}/history">{{.Boitier}}</a>{{else}}—{{end}}</td>
+<td class="hide-s">{{or .Par "—"}}</td><td>{{date .Le}}</td><td class="num hide-s">{{taille .Taille}}</td>
+<td class="acts2">{{if .Sensible}}<form class="inl" style="display:inline-flex" method="get" action="/library/files/{{.ID}}/download" data-elevation><button class="btn sm" type="submit">{{t "sites.files.download"}}</button></form>{{else}}<a class="btn sm" href="/library/files/{{.ID}}/download">{{t "sites.files.download"}}</a>{{end}}
+{{- if $v.PeutDeposer}}<a class="btn sm" href="{{$base}}?side=send&amp;f={{.ID}}">{{t "sites.files.send"}}</a>{{end}}
+{{- with .Execution}}<a class="btn sm" href="/executions/{{.}}">{{t "sites.files.output"}}</a>{{end}}</td></tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sites.files.none"}}</div></div>{{end}}
+{{- if or .Precedente .Suivante}}<div class="side-acts">{{with .Precedente}}<a class="btn sm" href="{{.}}">{{t "sites.page.previous"}}</a>{{end}}{{with .Suivante}}<a class="btn sm" href="{{.}}">{{t "sites.page.next"}}</a>{{end}}</div>{{end}}
+{{end}}{{end}}
+{{define "panneau"}}{{with .Donnees.Envoi}}<aside class="drawer open" aria-labelledby="panneau-titre">
+<div class="dh"><div><h2 class="h2" id="panneau-titre" style="margin:0">{{t "sites.files.send"}}</h2><span class="muted">{{.Fichier.Nom}}</span></div>{{template "panneau-fermer" (print "/sites/" $.Donnees.Tete.ID "/files?f=" .Fichier.ID)}}</div>
+<div class="ds">{{if .Boitiers}}<form class="form" method="post" action="/sites/{{$.Donnees.Tete.ID}}/files/{{.Fichier.ID}}/send"{{if .Fichier.Sensible}} data-elevation{{end}}>
+<label for="e-boitier">{{t "sites.files.col.device"}}</label><select class="sel" id="e-boitier" name="boitier">{{range .Boitiers}}<option value="{{.ID}}">{{.Nom}}</option>{{end}}</select>
+<label for="e-duree">{{t "sites.files.send.window"}}</label><select class="sel" id="e-duree" name="duree">{{range .Durees}}<option value="{{.}}">{{t "sites.files.send.hours" .}}</option>{{end}}</select>
+<span></span><span><button class="btn pri" type="submit">{{t "sites.files.send.go"}}</button></span></form>{{else}}<div class="empty">{{t "sites.none"}}</div>{{end}}</div>
+</aside>{{end}}{{end}}
+{{template "contenu" .}}
