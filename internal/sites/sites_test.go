@@ -34,9 +34,6 @@ func preparer(t *testing.T) (*app.Deps, *http.ServeMux) {
 		`INSERT INTO boitiers (id, nom, site_id) VALUES (4, 'Relais-04', 1), (1, 'Relais-01', 2)`,
 		`INSERT INTO boitier_sites (boitier_id, site_id, du, au) VALUES
 			(1, 1, 1000, 2000), (1, 2, 2000, NULL), (4, 1, 3000, NULL)`,
-		`INSERT INTO equipements (serie, nom, modele, version, site_id) VALUES
-			('FOC2741X0AB', 'SW-CLINIQUE', 'C9200L-24P', 'IOS XE 17.9.4', 1),
-			('FGL1111', 'RTR-CABINET', 'ISR 4331', '17.9', 2)`,
 	} {
 		if _, err := d.DB.Exec(q); err != nil {
 			t.Fatal(err)
@@ -135,42 +132,22 @@ func TestFicheSite(t *testing.T) {
 		t.Fatalf("code %d", w.Code)
 	}
 	html := w.Body.String()
-	for _, m := range []string{"Clinique Nord", "12 rue des Lilas", "Relais-04", "depuis le", "SW-CLINIQUE", "C9200L-24P", "Baie au sous-sol", "Relais-01", "→"} {
+	for _, m := range []string{"Clinique Nord", "12 rue des Lilas", "Relais-04", "depuis le", "Baie au sous-sol", "Relais-01", "→"} {
 		if !strings.Contains(html, m) {
 			t.Errorf("fiche sans %q", m)
 		}
-	}
-	if strings.Contains(html, "RTR-CABINET") {
-		t.Error("équipement d'un autre site affiché")
 	}
 }
 
-// TestFicheEquipements (jalon 6) : chaque équipement lu mène à sa fiche,
-// avec sa série et ses connexions ; la carte mène à la liste du site
-// (candidats, ajout à la main) ; un équipement candidat n'y est pas.
-func TestFicheEquipements(t *testing.T) {
-	d, mux := preparer(t)
-	for _, q := range []string{
-		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, port_id, source, declaree)
-			SELECT id, 'console', 4, 'console1', 'console', 1 FROM equipements WHERE serie = 'FOC2741X0AB'`,
-		`INSERT INTO equipements (serie, nom, site_id, candidat) VALUES ('CAND-9', 'PAS-LU', 1, 1)`,
-	} {
-		if _, err := d.DB.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var id int64
-	if err := d.DB.QueryRow(`SELECT id FROM equipements WHERE serie = 'FOC2741X0AB'`).Scan(&id); err != nil {
-		t.Fatal(err)
-	}
+// TestFicheSansInventaire (refonte 0.7) : la fiche d'un site ne montre
+// plus d'équipements ni de lien vers l'ancienne liste de l'inventaire.
+func TestFicheSansInventaire(t *testing.T) {
+	_, mux := preparer(t)
 	html := faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String()
-	for _, m := range []string{`href="/equipment/` + strconv.FormatInt(id, 10) + `"`, "FOC2741X0AB", "console1", `href="/sites/1/equipment"`} {
-		if !strings.Contains(html, m) {
-			t.Errorf("fiche sans %q", m)
+	for _, m := range []string{"/equipment", "Équipements vus", "Aucun équipement"} {
+		if strings.Contains(html, m) {
+			t.Errorf("fiche avec %q", m)
 		}
-	}
-	if strings.Contains(html, "PAS-LU") {
-		t.Error("équipement candidat affiché")
 	}
 }
 
@@ -228,7 +205,7 @@ func ptr(v int64) *int64 { return &v }
 func TestFicheFichiers(t *testing.T) {
 	d, mux := preparer(t)
 	b := faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String()
-	if !strings.Contains(b, "<h4>Fichiers") || !strings.Contains(b, `href="/library?site=1"`) || !strings.Contains(b, "Aucun fichier") {
+	if !strings.Contains(b, "<h4>Fichiers") || !strings.Contains(b, `href="/sites/1/files"`) || !strings.Contains(b, "Aucun fichier") {
 		t.Errorf("section Fichiers absente :\n%s", b)
 	}
 	var n int

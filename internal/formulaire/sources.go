@@ -12,8 +12,9 @@ import (
 
 // Listes lues sur l'équipement (§7.1 bis) : source: interfaces (filtres
 // poe, acces, trunk, actifs, « vlan: N », cumulables par virgule) et
-// source: vlans. Le hub les tient par équipement (paquet equipements) ;
-// le boîtier, de la dernière exécution d'inventaire locale par connexion.
+// source: vlans. Le hub les tient en mémoire par connexion, le temps d'une
+// lecture (executions, refonte 0.7) ; le boîtier, de la dernière exécution
+// d'inventaire locale par connexion.
 const (
 	SourceInterfaces = "interfaces"
 	SourceVLANs      = "vlans"

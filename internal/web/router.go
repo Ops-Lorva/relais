@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Ops-Lorva/relais/internal/anciennes"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bastion"
@@ -14,7 +15,6 @@ import (
 	"github.com/Ops-Lorva/relais/internal/configs"
 	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/console"
-	"github.com/Ops-Lorva/relais/internal/equipements"
 	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/identifiants"
 	"github.com/Ops-Lorva/relais/internal/majagent"
@@ -30,7 +30,6 @@ import (
 	"github.com/Ops-Lorva/relais/internal/sessions"
 	"github.com/Ops-Lorva/relais/internal/sites"
 	"github.com/Ops-Lorva/relais/internal/sources"
-	"github.com/Ops-Lorva/relais/internal/stockagedistant"
 	"github.com/Ops-Lorva/relais/internal/tunnel"
 	"github.com/Ops-Lorva/relais/internal/ui"
 	"github.com/Ops-Lorva/relais/internal/utilisateurs"
@@ -71,9 +70,8 @@ func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 		publication.Register,
 		executions.Register,
 		majagent.Register,
-		equipements.Register,
 		configs.Register,
-		stockagedistant.Register,
+		anciennes.Register,
 		operations.Register,
 	} {
 		register(mux, d)

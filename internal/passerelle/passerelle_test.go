@@ -338,14 +338,6 @@ func TestBonjourMetAJour(t *testing.T) {
 		t.Fatalf("%d ports", ports)
 	}
 
-	var eqNom, eqPort, connexions string
-	var eqBoitier, eqSite int64
-	h.d.DB.QueryRow(`SELECT nom, boitier_id, port_id, site_id, connexions_json FROM equipements WHERE serie = 'FOC2741X0AB'`).
-		Scan(&eqNom, &eqBoitier, &eqPort, &eqSite, &connexions)
-	if eqNom != "SW-CLINIQUE" || eqBoitier != id || eqPort != "console1" || eqSite != 1 || !strings.Contains(connexions, "ssh:192.0.2.2") {
-		t.Fatalf("équipement nom=%q boitier=%d port=%q site=%d connexions=%s", eqNom, eqBoitier, eqPort, eqSite, connexions)
-	}
-
 	var journal int
 	h.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'gateway.audit.connected' AND boitier_id = ?`, id).Scan(&journal)
 	if journal != 1 {
@@ -360,20 +352,46 @@ func TestEtatPortAbsent(t *testing.T) {
 	a.saluer()
 	e := etatTest()
 	e.Ports = e.Ports[1:] // console1 n'est plus signalé
-	e.Equipements[0].Nom = "SW-CLINIQUE-2"
 	a.envoyer(agentproto.TEtat, e)
 	sousPeu(t, "console1 absent", func() bool {
 		var adaptateur, repond int
 		h.d.DB.QueryRow(`SELECT adaptateur, repond FROM ports_console WHERE boitier_id = ? AND port_id = 'console1'`, id).Scan(&adaptateur, &repond)
 		return adaptateur == 0 && repond == 0
 	})
-	var nom string
+}
+
+// TestEtatEquipementsIgnores (refonte 0.7) : un agent 0.6.1 envoie encore
+// ses équipements dans bonjour et etat ; le hub les ignore sans erreur :
+// rien n'est écrit dans l'inventaire archivé, la session reste ouverte et
+// le reste de l'état (ports, réseau) est enregistré.
+func TestEtatEquipementsIgnores(t *testing.T) {
+	h := hubAgents(t)
+	id, jeton := h.boitier(t, "Relais-06")
+	a := h.connecter(t, jeton)
+	a.saluer() // bonjour porte un équipement
+	e := etatTest()
+	e.Ports = e.Ports[1:]
+	e.Equipements = append(e.Equipements, agentproto.Equipement{Serie: "FOC0000Z999", Nom: "sw-autre", Connexions: []string{"console:console2"}})
+	a.envoyer(agentproto.TEtat, e)
+	sousPeu(t, "état reçu", func() bool {
+		var adaptateur int
+		h.d.DB.QueryRow(`SELECT adaptateur FROM ports_console WHERE boitier_id = ? AND port_id = 'console1'`, id).Scan(&adaptateur)
+		return adaptateur == 0
+	})
 	var n int
-	h.d.DB.QueryRow(`SELECT nom FROM equipements WHERE serie = 'FOC2741X0AB'`).Scan(&nom)
-	h.d.DB.QueryRow(`SELECT COUNT(*) FROM equipements`).Scan(&n)
-	if nom != "SW-CLINIQUE-2" || n != 1 {
-		t.Fatalf("équipement nom=%q, %d ligne(s)", nom, n)
+	if err := h.d.DB.QueryRow(`SELECT COUNT(*) FROM archive_equipements`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("équipements écrits : %d (%v)", n, err)
 	}
+	if !h.p.EnLigne(id) {
+		t.Fatal("session fermée par un état d'agent 0.6.1")
+	}
+	// La session répond encore : un nouvel état passe.
+	a.envoyer(agentproto.TEtat, etatTest())
+	sousPeu(t, "second état reçu", func() bool {
+		var adaptateur int
+		h.d.DB.QueryRow(`SELECT adaptateur FROM ports_console WHERE boitier_id = ? AND port_id = 'console1'`, id).Scan(&adaptateur)
+		return adaptateur == 1
+	})
 }
 
 // TestEtatHostname : le nom lu par un agent 0.7.0 (Port.Hostname) devient

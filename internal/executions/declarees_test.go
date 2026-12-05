@@ -23,11 +23,11 @@ func TestDeclareesNouvelleTable(t *testing.T) {
 			(3, 'ssh', '192.0.2.9', 1)`,
 		`INSERT INTO connexions_declarees (boitier_id, type, adresse, ajoutee_le, retiree_le) VALUES (1, 'ssh', '192.0.2.8', 1, 2)`,
 		// L'inventaire de 0.6.1 ne déclare plus.
-		`INSERT INTO equipements (serie, nom, adresse_gestion, boitier_id, site_id) VALUES ('FOC3', 'sw-etage', '192.0.2.3', 1, 1)`,
-		`INSERT INTO equipements (serie, nom, adresse_gestion, boitier_id, site_id) VALUES ('FOC4', 'sw-bas', '192.0.2.4', 1, 1)`,
-		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
-			SELECT id, 'ssh', 1, '192.0.2.4', 'manuel', 1 FROM equipements WHERE serie = 'FOC4'`,
-		`INSERT INTO candidats (site_id, boitier_id, adresse, source, ajoute_par) VALUES (1, NULL, '192.0.2.6', 'manuel', 1), (1, 1, '192.0.2.7', 'manuel', 1)`,
+		`INSERT INTO archive_equipements (serie, nom, adresse_gestion, boitier_id, site_id) VALUES ('FOC3', 'sw-etage', '192.0.2.3', 1, 1)`,
+		`INSERT INTO archive_equipements (serie, nom, adresse_gestion, boitier_id, site_id) VALUES ('FOC4', 'sw-bas', '192.0.2.4', 1, 1)`,
+		`INSERT INTO archive_equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
+			SELECT id, 'ssh', 1, '192.0.2.4', 'manuel', 1 FROM archive_equipements WHERE serie = 'FOC4'`,
+		`INSERT INTO archive_candidats (site_id, boitier_id, adresse, source, ajoute_par) VALUES (1, NULL, '192.0.2.6', 'manuel', 1), (1, 1, '192.0.2.7', 'manuel', 1)`,
 	} {
 		if _, err := b.d.DB.Exec(q); err != nil {
 			t.Fatal(err)

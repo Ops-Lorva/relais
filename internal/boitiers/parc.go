@@ -49,18 +49,16 @@ type boitier struct {
 // Pret dit si le boîtier est prêt à partir.
 func (b boitier) Pret() bool { return len(b.Manque) == 0 }
 
-// port est un port console du boîtier, avec l'équipement qui y est branché.
+// port est un port console du boîtier. NomConsole : nom choisi, sinon nom
+// lu par la sonde (nom d'hôte de l'appareil branché), vide sinon ; c'est
+// la seule trace de l'appareil que garde le hub (refonte 0.7).
 type port struct {
 	ID, Nom    string
 	Adaptateur bool
 	Repond     bool
 	Vitesse    int
 	Serie      string
-	Equipement equipement // vide si inconnu
-}
-
-type equipement struct {
-	Nom, Modele, Version string
+	NomConsole string
 }
 
 // Etat rend l'état du port pour ui.Unite et la fonction cable.
@@ -105,7 +103,7 @@ func (b boitier) CoteClient() string {
 	return strings.Join(parts, " · ")
 }
 
-// Consoles rend une ligne par port branché : « 1 · C9200L-24P »,
+// Consoles rend une ligne par port branché : « 1 · sw-accueil »,
 // « 2 · pas de réponse » ; vide sans port.
 func (b boitier) Consoles(langue string) []string {
 	var l []string
@@ -113,8 +111,8 @@ func (b boitier) Consoles(langue string) []string {
 		switch {
 		case !p.Repond:
 			l = append(l, p.Numero()+" · "+i18n.T(langue, "devices.consoles.no_response"))
-		case p.Equipement.Modele != "":
-			l = append(l, p.Numero()+" · "+p.Equipement.Modele)
+		case p.NomConsole != "":
+			l = append(l, p.Numero()+" · "+p.NomConsole)
 		default:
 			l = append(l, p.Numero()+" · "+i18n.T(langue, "devices.consoles.responds"))
 		}
@@ -169,9 +167,8 @@ func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, seul *int64) (
 	}
 
 	rows, err = d.DB.QueryContext(ctx, `SELECT p.boitier_id, p.port_id, IFNULL(p.nom, ''), IFNULL(p.adaptateur, 0), IFNULL(p.repond, 0),
-		IFNULL(p.vitesse, 0), IFNULL(p.serie, ''), IFNULL(e.nom, ''), IFNULL(e.modele, ''), IFNULL(e.version, '')
+		IFNULL(p.vitesse, 0), IFNULL(p.serie, ''), COALESCE(p.nom_choisi, p.nom_lu, '')
 		FROM ports_console p JOIN boitiers b ON b.id = p.boitier_id
-		LEFT JOIN equipements e ON e.serie = p.serie AND p.serie <> ''
 		WHERE `+filtre, args...)
 	if err != nil {
 		return nil, err
@@ -180,8 +177,7 @@ func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, seul *int64) (
 	for rows.Next() {
 		var id int64
 		var p port
-		if err := rows.Scan(&id, &p.ID, &p.Nom, &p.Adaptateur, &p.Repond, &p.Vitesse, &p.Serie,
-			&p.Equipement.Nom, &p.Equipement.Modele, &p.Equipement.Version); err != nil {
+		if err := rows.Scan(&id, &p.ID, &p.Nom, &p.Adaptateur, &p.Repond, &p.Vitesse, &p.Serie, &p.NomConsole); err != nil {
 			return nil, err
 		}
 		if i, ok := index[id]; ok {

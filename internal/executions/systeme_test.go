@@ -145,16 +145,16 @@ func TestLancerSystemeCoffre(t *testing.T) {
 	ctx := context.Background()
 	for _, q := range []string{
 		// Candidat posé sans lecture : jamais déclaré.
-		`INSERT INTO equipements (id, serie, nom, adresse_gestion, boitier_id, site_id, candidat) VALUES (20, 'CAND-1', 'inconnu', '203.0.113.9', 1, 1, 1)`,
-		`INSERT INTO candidats (site_id, boitier_id, adresse, source) VALUES (1, 1, '203.0.113.10', 'scan'), (1, 1, '203.0.113.11', 'cdp')`,
+		`INSERT INTO archive_equipements (id, serie, nom, adresse_gestion, boitier_id, site_id, candidat) VALUES (20, 'CAND-1', 'inconnu', '203.0.113.9', 1, 1, 1)`,
+		`INSERT INTO archive_candidats (site_id, boitier_id, adresse, source) VALUES (1, 1, '203.0.113.10', 'scan'), (1, 1, '203.0.113.11', 'cdp')`,
 		// Connexions de l'équipement lu FOC1 : l'une découverte, l'autre
 		// ajoutée à la main (déclarée).
-		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
-			SELECT id, 'ssh', 1, '203.0.113.20', 'scan', 0 FROM equipements WHERE serie = 'FOC1'`,
-		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
-			SELECT id, 'telnet', 1, '203.0.113.21', 'manuel', 1 FROM equipements WHERE serie = 'FOC1'`,
+		`INSERT INTO archive_equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
+			SELECT id, 'ssh', 1, '203.0.113.20', 'scan', 0 FROM archive_equipements WHERE serie = 'FOC1'`,
+		`INSERT INTO archive_equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
+			SELECT id, 'telnet', 1, '203.0.113.21', 'manuel', 1 FROM archive_equipements WHERE serie = 'FOC1'`,
 		// Connexion déclarée, mais d'un candidat : refusée.
-		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree) VALUES (20, 'ssh', 1, '203.0.113.22', 'manuel', 1)`,
+		`INSERT INTO archive_equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree) VALUES (20, 'ssh', 1, '203.0.113.22', 'manuel', 1)`,
 		// Refonte 0.7 : déclarée par connexions_declarees (l'inventaire ne
 		// déclare plus).
 		`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le) VALUES (1, 'telnet', '203.0.113.21', 23, 0)`,
@@ -260,7 +260,7 @@ func TestScriptDeRole(t *testing.T) {
 func TestCandidatNonDeclare(t *testing.T) {
 	b := nouveauBanc(t)
 	g := b.identifiant("admin-global", "global", nil, nil, nil, "admin-global", "MotDePasseDuCoffre")
-	if _, err := b.d.DB.Exec(`INSERT INTO equipements (serie, nom, adresse_gestion, boitier_id, site_id, candidat) VALUES ('CAND-1', 'x', '203.0.113.9', 1, 1, 1)`); err != nil {
+	if _, err := b.d.DB.Exec(`INSERT INTO archive_equipements (serie, nom, adresse_gestion, boitier_id, site_id, candidat) VALUES ('CAND-1', 'x', '203.0.113.9', 1, 1, 1)`); err != nil {
 		t.Fatal(err)
 	}
 	w := poster(b.hub(lea), "/devices/1/scripts/11", url.Values{"acces": {itoa(g)}, "_connexion": {"ssh:203.0.113.9"}})

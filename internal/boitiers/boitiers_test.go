@@ -29,8 +29,8 @@ var (
 )
 
 // parc prépare : Clinique Nord (1), Cabinet Est (2) ; Relais-04 sur
-// Clinique Nord avec deux ports (console1 répond sur SW-CLINIQUE, console2
-// muet), Relais-02 sur Cabinet Est sans port, Relais-03 sans site.
+// Clinique Nord avec deux ports (console1 répond, nom lu SW-CLINIQUE ;
+// console2 muet), Relais-02 sur Cabinet Est sans port, Relais-03 sans site.
 func parc(t *testing.T) (*app.Deps, *http.ServeMux) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -49,8 +49,7 @@ func parc(t *testing.T) (*app.Deps, *http.ServeMux) {
 		`INSERT INTO ports_console (boitier_id, port_id, nom, adaptateur, repond, vitesse, serie) VALUES
 			(4, 'console1', 'FTDI', 1, 1, 9600, 'FOC2741X0AB'),
 			(4, 'console2', 'Prolific', 1, 0, 9600, '')`,
-		`INSERT INTO equipements (serie, nom, modele, version, source, connexions_json, boitier_id, port_id, site_id) VALUES
-			('FOC2741X0AB', 'SW-CLINIQUE', 'C9200L-24P', 'IOS XE 17.9.4', 'console', '["console:console1"]', 4, 'console1', 1)`,
+		`UPDATE ports_console SET nom_lu = 'SW-CLINIQUE', nom_lu_le = 1 WHERE boitier_id = 4 AND port_id = 'console1'`,
 	} {
 		if _, err := d.DB.Exec(q); err != nil {
 			t.Fatal(err)
@@ -102,7 +101,7 @@ func TestParcColonnes(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 3)
 	html := faire(t, mux, admin, "GET", "/devices", nil).Body.String()
-	for _, m := range []string{"1 · C9200L-24P", "2 · pas de réponse", "192.0.2.3/24 · Siège", "Clinique Nord", `href="/devices/new"`} {
+	for _, m := range []string{"1 · SW-CLINIQUE", "2 · pas de réponse", "192.0.2.3/24 · Siège", "Clinique Nord", `href="/devices/new"`} {
 		if !strings.Contains(html, m) {
 			t.Errorf("parc sans %q", m)
 		}
@@ -145,7 +144,7 @@ func TestFicheAfficheTerminal(t *testing.T) {
 	for _, m := range []string{"data-terminal", `data-boitier="4"`, `data-port="console1"`, "data-etat",
 		`data-action="main"`, `data-action="rendre"`, `data-action="break"`,
 		"/static/vendor/xterm/xterm.css", "/static/vendor/xterm/xterm.js", "/static/vendor/xterm/addon-fit.js", "/static/js/terminal.js",
-		"Relais-04 · Clinique Nord", "10.77.0.14", "C9200L-24P · FOC2741X0AB · IOS XE 17.9.4 · 9600 bauds",
+		"Relais-04 · Clinique Nord", "10.77.0.14", "FOC2741X0AB · 9600 bauds",
 		"Console 1 · SW-CLINIQUE", `href="/sessions?device=4"`, `data-reconnect="Reconnecter"`, `data-closed="Session fermée"`} {
 		if !strings.Contains(html, m) {
 			t.Errorf("fiche sans %q", m)
@@ -164,9 +163,12 @@ func TestFicheAfficheTerminal(t *testing.T) {
 			t.Errorf("réseau sans %q", m)
 		}
 	}
-	// L'ancien onglet « Équipements » mène à la liste du jalon 6.
-	if w := faire(t, mux, lea, "GET", "/devices/4?tab=equipment", nil); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/equipment?device=4" {
+	// L'ancien onglet « Équipements » (0.6) mène à la fiche (refonte 0.7).
+	if w := faire(t, mux, lea, "GET", "/devices/4?tab=equipment", nil); w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/devices/4" {
 		t.Errorf("?tab=equipment : %d %q", w.Code, w.Header().Get("Location"))
+	}
+	if strings.Contains(html, "C9200L") || strings.Contains(html, "/equipment") {
+		t.Error("fiche avec un reste d'inventaire")
 	}
 }
 
@@ -312,13 +314,13 @@ func TestBaie(t *testing.T) {
 	if u3.Nom != "Relais-03" || u3.Presence != "off" || u3.Sous != "Sans site" || len(u3.Ports) != 0 {
 		t.Errorf("Relais-03 : %+v", u3)
 	}
-	// Un seul port avec équipement : le modèle ; l'unité de la fiche est sélectionnée.
+	// Un seul port, nom lu : ce nom ; l'unité de la fiche est sélectionnée.
 	d.DB.Exec(`UPDATE ports_console SET adaptateur = 0 WHERE port_id = 'console2'`)
 	ancienne := ui.Baie
 	ui.Baie = Baie(d)
 	t.Cleanup(func() { ui.Baie = ancienne })
 	html := faire(t, mux, marcNord, "GET", "/devices/4", nil).Body.String()
-	if !strings.Contains(html, "Clinique Nord · C9200L-24P") || !strings.Contains(html, `class="unit sel"`) {
+	if !strings.Contains(html, "Clinique Nord · SW-CLINIQUE") || !strings.Contains(html, `class="unit sel"`) {
 		t.Error("baie de la fiche : modèle ou sélection absent")
 	}
 	if strings.Contains(faire(t, mux, marcNord, "GET", "/devices", nil).Body.String(), `class="unit sel"`) {
@@ -355,8 +357,8 @@ func TestURLHubProtoDeConfiance(t *testing.T) {
 
 // TestOngletAnglais : l'onglet de la fiche se choisit par ?tab= (network
 // ou l'ID du port) ; les liens de la fiche l'utilisent ; l'ancien ?onglet=
-// n'est plus lu. L'onglet « Équipements » mène à la liste du jalon 6
-// (?tab=equipment y renvoie).
+// n'est plus lu. Plus d'onglet « Équipements » (refonte 0.7) ;
+// ?tab=equipment mène à la fiche (301).
 func TestOngletAnglais(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 4)
@@ -364,15 +366,15 @@ func TestOngletAnglais(t *testing.T) {
 	if strings.Contains(html, "data-terminal") || !strings.Contains(html, "SW-SIEGE-01") {
 		t.Error("?tab=network : onglet réseau absent")
 	}
-	for _, m := range []string{`href="/devices/4?tab=console1"`, `href="/devices/4?tab=network"`, `href="/equipment?device=4"`, `href="/sessions?device=4"`} {
+	for _, m := range []string{`href="/devices/4?tab=console1"`, `href="/devices/4?tab=network"`, `href="/sessions?device=4"`} {
 		if !strings.Contains(html, m) {
 			t.Errorf("fiche sans %q", m)
 		}
 	}
-	if strings.Contains(html, "onglet=") || strings.Contains(html, "tab=equipment") {
-		t.Error("lien en ?onglet= ou ?tab=equipment restant")
+	if strings.Contains(html, "onglet=") || strings.Contains(html, "tab=equipment") || strings.Contains(html, "/equipment") {
+		t.Error("lien en ?onglet=, ?tab=equipment ou /equipment restant")
 	}
-	if w := faire(t, mux, lea, "GET", "/devices/4?tab=equipment", nil); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/equipment?device=4" {
+	if w := faire(t, mux, lea, "GET", "/devices/4?tab=equipment", nil); w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/devices/4" {
 		t.Errorf("?tab=equipment : %d %q", w.Code, w.Header().Get("Location"))
 	}
 	html = faire(t, mux, lea, "GET", "/devices/4?tab=console2", nil).Body.String()
@@ -622,8 +624,8 @@ func TestFicheTransport(t *testing.T) {
 	}
 }
 
-// TestFicheLiensJalon6 : la fiche mène aux équipements et aux opérations
-// du boîtier ; « Préparer une opération » pour qui peut agir sur son site
+// TestFicheLiensJalon6 : la fiche mène aux opérations du boîtier, plus
+// aux équipements (refonte 0.7) ; « Préparer une opération » pour qui peut agir sur son site
 // seulement (boîtier sans site : admin seulement).
 func TestFicheLiensJalon6(t *testing.T) {
 	_, mux := parc(t)
@@ -635,7 +637,10 @@ func TestFicheLiensJalon6(t *testing.T) {
 		{marcNord, "4", true}, {marcNord, "3", false}, {admin, "3", true}, {lea, "2", true},
 	} {
 		html := faire(t, mux, c.u, "GET", "/devices/"+c.boitier, nil).Body.String()
-		for _, l := range []string{`href="/equipment?device=` + c.boitier + `"`, `href="/operations?device=` + c.boitier + `"`} {
+		if strings.Contains(html, "/equipment") {
+			t.Errorf("%s, boîtier %s : lien vers l'inventaire", c.u.Nom, c.boitier)
+		}
+		for _, l := range []string{`href="/operations?device=` + c.boitier + `"`} {
 			if strings.Count(html, l) != 1 {
 				t.Errorf("%s, boîtier %s : %s présent %d fois, une attendue", c.u.Nom, c.boitier, l, strings.Count(html, l))
 			}

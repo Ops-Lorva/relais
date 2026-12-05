@@ -24,7 +24,6 @@
   "devices.port.label": "Console {0}",
   "devices.port.baud": "{0} bauds",
   "devices.tab.network": "Réseau",
-  "devices.tab.equipment": "Équipements",
   "devices.tab.shell": "Shell",
   "devices.tab.tools": "Outils",
   "devices.tab.scripts": "Scripts",

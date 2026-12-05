@@ -52,6 +52,17 @@ func TestBoutEnBoutConnexions(t *testing.T) {
 			t.Errorf("%s sans session renvoie vers %q", p, r.Location)
 		}
 	}
+	// Anciennes adresses de l'inventaire (0.6.1), à travers le routeur
+	// complet : 301 vers une page qui existe, jamais 404 (refonte 0.7).
+	siteTxt := strconv.FormatInt(site, 10)
+	for p, cible := range map[string]string{
+		"/equipment": "/devices", "/equipment?device=99": "/devices", "/equipment/1": "/devices",
+		"/equipment/1/storage": "/devices", "/sites/" + siteTxt + "/equipment": "/sites/" + siteTxt,
+	} {
+		if r := exiger(t, p, lea.get(p), http.StatusMovedPermanently); r.Location != cible {
+			t.Errorf("%s renvoie vers %q, %q attendu", p, r.Location, cible)
+		}
+	}
 	exiger(t, "clé créée", admin.post("/settings/signing/create", url.Values{"elevation": {admin.elever()}}), http.StatusSeeOther)
 
 	b := lancerBoitierJ5(t, h, codeAppairage(t, admin, "Relais-J6", site),

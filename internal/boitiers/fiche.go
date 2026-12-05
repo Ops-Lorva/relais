@@ -41,14 +41,12 @@ type site struct {
 	Nom string
 }
 
-// Barre rend « C9200L-24P · FOC2741X0AB · IOS XE 17.9.4 · 9600 bauds »,
-// dans la langue donnée.
+// Barre rend « FOC2741X0AB · 9600 bauds » (série de l'adaptateur), dans
+// la langue donnée.
 func (p port) Barre(langue string) string {
 	var parts []string
-	for _, s := range []string{p.Equipement.Modele, p.Serie, p.Equipement.Version} {
-		if s != "" {
-			parts = append(parts, s)
-		}
+	if p.Serie != "" {
+		parts = append(parts, p.Serie)
 	}
 	if p.Vitesse > 0 {
 		parts = append(parts, i18n.T(langue, "devices.port.baud", p.Vitesse))
@@ -88,8 +86,8 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	if r.URL.Query().Get("tab") == "equipment" {
-		// Ancien onglet : les équipements du boîtier sont ceux du jalon 6.
-		http.Redirect(w, r, "/equipment?device="+strconv.FormatInt(b.ID, 10), http.StatusSeeOther)
+		// Ancien onglet des équipements (0.6), retiré avec l'inventaire.
+		http.Redirect(w, r, "/devices/"+strconv.FormatInt(b.ID, 10), http.StatusMovedPermanently)
 		return
 	}
 	f := fiche{boitier: b, Onglet: r.URL.Query().Get("tab"), PeutAgir: auth.PeutAgir(app.UtilisateurDe(r.Context()), b.SiteID)}

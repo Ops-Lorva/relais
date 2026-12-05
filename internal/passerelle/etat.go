@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/connexions"
@@ -54,8 +53,8 @@ func (p *Passerelle) majEtat(ctx context.Context, boitierID int64, e agentproto.
 
 // ecrireEtat reflète l'état du boîtier : réseau, ports (un port non signalé
 // passe sans adaptateur ni réponse, il garde son nom et son nom lu ; nom
-// lu par la sonde noté), équipements par
-// numéro de série, rattachés au site actuel du boîtier.
+// lu par la sonde noté). Les équipements qu'un agent 0.6.1 envoie encore
+// sont ignorés sans erreur.
 func ecrireEtat(ctx context.Context, tx *sql.Tx, boitierID int64, e agentproto.Etat, maintenant int64) error {
 	reseau, err := json.Marshal(e.Reseau)
 	if err != nil {
@@ -92,43 +91,7 @@ func ecrireEtat(ctx context.Context, tx *sql.Tx, boitierID int64, e agentproto.E
 		}
 	}
 
-	var siteID sql.NullInt64
-	if err := tx.QueryRowContext(ctx, `SELECT site_id FROM boitiers WHERE id = ?`, boitierID).Scan(&siteID); err != nil {
-		return err
-	}
-	for _, eq := range e.Equipements {
-		if eq.Serie == "" {
-			continue
-		}
-		connexions := eq.Connexions
-		if connexions == nil {
-			connexions = []string{}
-		}
-		cj, err := json.Marshal(connexions)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO equipements (serie, nom, modele, version, adresse_gestion, source, connexions_json, boitier_id, port_id, site_id, vu_le)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (serie) DO UPDATE SET
-				nom = excluded.nom, modele = excluded.modele, version = excluded.version,
-				adresse_gestion = excluded.adresse_gestion, source = excluded.source,
-				connexions_json = excluded.connexions_json, boitier_id = excluded.boitier_id,
-				port_id = excluded.port_id, site_id = excluded.site_id, vu_le = excluded.vu_le`,
-			eq.Serie, eq.Nom, eq.Modele, eq.Version, eq.AdresseGestion, eq.Source, string(cj),
-			boitierID, portConsole(eq.Connexions), siteID, maintenant); err != nil {
-			return err
-		}
-	}
+	// Équipements (agent 0.6.1, e.Equipements) : ignorés, le hub ne tient
+	// plus d'inventaire (refonte 0.7).
 	return nil
-}
-
-// portConsole rend le port de la première connexion "console:<port>", ou NULL.
-func portConsole(connexions []string) sql.NullString {
-	for _, c := range connexions {
-		if port, ok := strings.CutPrefix(c, "console:"); ok && port != "" {
-			return sql.NullString{String: port, Valid: true}
-		}
-	}
-	return sql.NullString{}
 }

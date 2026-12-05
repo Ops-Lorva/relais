@@ -37,7 +37,8 @@ func Baie(d *app.Deps) func(*http.Request) []ui.Unite {
 }
 
 // sous rend la ligne sous le nom : « Clinique Nord · 2 consoles »,
-// « Cabinet Est · ISR 4331 », « Clinique Nord » ou « Sans site ».
+// « Cabinet Est · rt-cabinet » (nom de l'unique console), « Clinique Nord »
+// ou « Sans site ».
 func sous(langue string, b boitier) string {
 	s := b.Site
 	if s == "" {
@@ -47,8 +48,8 @@ func sous(langue string, b boitier) string {
 	switch {
 	case len(ps) > 1:
 		return s + " · " + i18n.TN(langue, "devices.rack.consoles", len(ps))
-	case len(ps) == 1 && ps[0].Equipement.Modele != "":
-		return s + " · " + ps[0].Equipement.Modele
+	case len(ps) == 1 && ps[0].NomConsole != "":
+		return s + " · " + ps[0].NomConsole
 	}
 	return s
 }

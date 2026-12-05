@@ -14,7 +14,6 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
-	"github.com/Ops-Lorva/relais/internal/equipements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/profils"
@@ -153,11 +152,10 @@ func filtreSites(u *app.Utilisateur) (string, []any) {
 type fiche struct {
 	ID int64
 	Site
-	Boitiers    []boitierSite
-	Equipements []equipements.Ligne // équipements lus du site (jalon 6)
-	Historique  []passage
-	Modeles     []profils.Ligne      // modèles de profils réseau du site
-	Fichiers    bibliotheque.Contenu // premier niveau de l'arbre de fichiers du site
+	Boitiers   []boitierSite
+	Historique []passage
+	Modeles    []profils.Ligne      // modèles de profils réseau du site
+	Fichiers   bibliotheque.Contenu // premier niveau de l'arbre de fichiers du site
 }
 
 type boitierSite struct {
@@ -209,10 +207,6 @@ func voir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		f.Boitiers = append(f.Boitiers, b)
 		return nil
 	}); err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	if f.Equipements, err = equipements.DuSite(ctx, d, id); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}

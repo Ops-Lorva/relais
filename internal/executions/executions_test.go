@@ -125,12 +125,12 @@ func nouveauBanc(t *testing.T) *banc {
 			(2, 'marc@example.test', 'Marc', 'technicien', 'x', 0, 0, 'fr'), (3, 'bruno@example.test', 'Bruno', 'admin', 'x', 0, 1, 'fr')`,
 		`INSERT INTO utilisateur_sites (utilisateur_id, site_id) VALUES (1, 1), (2, 2)`,
 		`INSERT INTO ports_console (boitier_id, port_id, nom) VALUES (1, 'console1', 'sw-coeur'), (1, 'console2', '')`,
-		`INSERT INTO equipements (serie, nom, modele, adresse_gestion, boitier_id, site_id) VALUES ('FOC1', 'sw-coeur', 'C9200', '192.0.2.2', 1, 1),
+		`INSERT INTO archive_equipements (serie, nom, modele, adresse_gestion, boitier_id, site_id) VALUES ('FOC1', 'sw-coeur', 'C9200', '192.0.2.2', 1, 1),
 			('FOC2', 'sw-est', 'C9200', '198.51.100.2', 2, 2)`,
 		// Adresse de sw-coeur ajoutée à la main : déclarée (une adresse lue,
 		// même en console, ne l'est plus).
-		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
-			SELECT id, 'ssh', 1, '192.0.2.2', 'manuel', 1 FROM equipements WHERE serie = 'FOC1'`,
+		`INSERT INTO archive_equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
+			SELECT id, 'ssh', 1, '192.0.2.2', 'manuel', 1 FROM archive_equipements WHERE serie = 'FOC1'`,
 		// Refonte 0.7 : la règle du coffre lit connexions_declarees.
 		`INSERT INTO connexions_declarees (boitier_id, type, adresse, ajoutee_le) VALUES (1, 'ssh', '192.0.2.2', 0)`,
 	} {

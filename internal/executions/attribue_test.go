@@ -81,7 +81,7 @@ func TestLancerPourCoffre(t *testing.T) {
 	b.publierTous(scriptSauvegard)
 	g := b.identifiant("admin-nord", "site", 1, nil, nil, "admin-nord", "MotDePasseDuCoffre")
 	ctx := context.Background()
-	if _, err := b.d.DB.Exec(`INSERT INTO candidats (site_id, boitier_id, adresse, source) VALUES (1, 1, '203.0.113.10', 'scan')`); err != nil {
+	if _, err := b.d.DB.Exec(`INSERT INTO archive_candidats (site_id, boitier_id, adresse, source) VALUES (1, 1, '203.0.113.10', 'scan')`); err != nil {
 		t.Fatal(err)
 	}
 

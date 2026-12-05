@@ -39,7 +39,7 @@ func TestCataloguesComplets(t *testing.T) {
 
 // TestClesUtiliseesConnues : chaque clé littérale d'un gabarit ({{t "…"}},
 // {{tn "…"}}) ou d'un appel i18n.T, TN, TC dans internal/**/*.go (hors
-// tests et hors internal/agent) existe dans les catalogues.
+// tests, internal/agent et internal/_archive) existe dans les catalogues.
 func TestClesUtiliseesConnues(t *testing.T) {
 	if len(i18n.Utilisees()) == 0 {
 		t.Fatal("aucune clé relevée dans les gabarits")
@@ -51,7 +51,9 @@ func TestClesUtiliseesConnues(t *testing.T) {
 	}
 	// Les catalogues du boîtier ne sont pas chargés par le hub : ses clés
 	// sont vérifiées côté agent (internal/agent/web, TestClesCodeAgent).
-	cles := i18ntest.ClesDuCode(t, "..", "../agent")
+	// Le code archivé (internal/_archive) n'est plus compilé : ses clés
+	// ont pu partir avec lui.
+	cles := i18ntest.ClesDuCode(t, "..", "../agent", "../_archive")
 	for _, c := range cles {
 		if !i18n.Connue(c.Cle) {
 			t.Errorf("%s : clé %q inconnue", c.Position, c.Cle)
