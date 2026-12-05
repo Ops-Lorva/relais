@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"log"
+	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -80,6 +82,10 @@ type Fournisseur struct {
 	shells      int // shells ouverts, maxShells au plus
 
 	cibleTCP string // adresse jointe par un flux tcp : CibleSSH hors des tests
+	// Ouverture d'une connexion tcp et adresses interdites à un flux tcp :
+	// remplacées dans les tests.
+	composerTCP    func(ctx context.Context, adresse string) (net.Conn, error)
+	reseauxBoitier func() []netip.Prefix
 }
 
 // NouveauFournisseur détecte les ports et attribue leurs IDs. etat porte
@@ -91,7 +97,8 @@ func NouveauFournisseur(cfg Config, etat *agentclient.EtatLocal) *Fournisseur {
 	if cfg.Racine == "" {
 		cfg.Racine = "/"
 	}
-	f := &Fournisseur{cfg: cfg, etat: etat, ports: map[string]*port{}, salles: map[string]*Salle{}, cibleTCP: agentproto.CibleSSH}
+	f := &Fournisseur{cfg: cfg, etat: etat, ports: map[string]*port{}, salles: map[string]*Salle{}, cibleTCP: agentproto.CibleSSH,
+		composerTCP: composerTCP, reseauxBoitier: reseauxBoitier}
 	f.vitesses = &Vitesses{parCle: map[string]int{}}
 	if cfg.DossierEtat != "" {
 		v, err := ChargerVitesses(cfg.DossierEtat)
