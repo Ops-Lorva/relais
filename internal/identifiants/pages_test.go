@@ -233,6 +233,43 @@ func TestTechnicienAutreSite404(t *testing.T) {
 	}
 }
 
+// TestEcritureSiteInvisible404 : une écriture (ou la page « nouveau »)
+// sous un site inexistant ou que l'utilisateur ne voit pas répond 404,
+// comme la lecture, avant tout contrôle de rôle ou d'élévation ; rien
+// n'est écrit.
+func TestEcritureSiteInvisible404(t *testing.T) {
+	d, h, c := hub(t)
+	est := ajouter(t, d, Identifiant{Nom: "Switchs Est", Portee: PorteeSite, SiteID: 2}, complet())
+	cid := strconv.FormatInt(est, 10)
+	for _, cas := range []struct {
+		u               *app.Utilisateur
+		methode, chemin string
+	}{
+		{marcNord, "POST", "/sites/2/credentials/new"},
+		{marcNord, "POST", "/sites/2/credentials/" + cid},
+		{marcNord, "POST", "/sites/2/credentials/" + cid + "/retire"},
+		{marcNord, "POST", "/sites/2/credentials/" + cid + "/file"},
+		{marcNord, "GET", "/sites/2/credentials/new"},
+		{marcNord, "GET", "/sites/2/credentials/" + cid},
+		{marcNord, "POST", "/sites/9/credentials/new"},
+		{admin, "POST", "/sites/9/credentials/new"},
+		{admin, "POST", "/sites/9/credentials/" + cid},
+		{admin, "GET", "/sites/9/credentials/new"},
+	} {
+		w := envoyer(h, cas.methode, cas.chemin, url.Values{"nom": {"x"}, "mdp": {mdpEssai}}, c[cas.u.ID])
+		if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "Switchs Est") {
+			t.Errorf("%s %s %s : code %d", cas.u.Nom, cas.methode, cas.chemin, w.Code)
+		}
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM identifiants WHERE nom = 'x'`); n != 0 {
+		t.Fatalf("%d écriture(s)", n)
+	}
+	// Son propre site : la règle de rôle reste (403 pour un technicien).
+	if w := envoyer(h, "POST", "/sites/1/credentials/new", url.Values{"nom": {"x"}}, c[marcNord.ID]); w.Code != http.StatusForbidden {
+		t.Errorf("technicien, son site : code %d", w.Code)
+	}
+}
+
 // TestCredentialsFerme : /credentials ne liste plus rien, pour personne :
 // 301 vers /sites ; l'ancienne fiche mène à la fiche dans son site (pour
 // un ancien global : sa première copie dans un site visible), sinon à

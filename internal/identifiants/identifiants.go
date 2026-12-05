@@ -47,13 +47,25 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
 	}
+	// Un site inexistant ou invisible répond 404 avant tout contrôle de
+	// rôle ou d'élévation, comme la liste : rien n'en est dit.
+	siteVu := func(h http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if _, ok := lireSite(w, r, d); ok {
+				h(w, r)
+			}
+		}
+	}
+	admin := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
+		return siteVu(auth.Admin(avec(h)))
+	}
 	eleve := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
-		return auth.Admin(auth.ExigerElevation(d, avec(h)))
+		return siteVu(auth.Admin(auth.ExigerElevation(d, avec(h))))
 	}
 	mux.HandleFunc("GET /sites/{id}/credentials", avec(liste))
-	mux.HandleFunc("GET /sites/{id}/credentials/new", auth.Admin(avec(pageNouveau)))
+	mux.HandleFunc("GET /sites/{id}/credentials/new", admin(pageNouveau))
 	mux.HandleFunc("POST /sites/{id}/credentials/new", eleve(creerPage))
-	mux.HandleFunc("GET /sites/{id}/credentials/{cid}", auth.Admin(avec(pageModifier)))
+	mux.HandleFunc("GET /sites/{id}/credentials/{cid}", admin(pageModifier))
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}", eleve(enregistrer))
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/retire", eleve(retirerPage))
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/file", eleve(rangerPage))
