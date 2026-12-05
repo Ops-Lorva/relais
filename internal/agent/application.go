@@ -135,6 +135,9 @@ func LireEtatReglages(dossier string) *agentproto.EtatReglages {
 	if r, ok, err := systeme.LireResultat(dossier); err == nil && ok && r.Quand >= info.ModTime().Unix() {
 		e.Applique = r.OK && r.Version == d.Version
 		e.Erreur = r.Erreur
+		if r.OK && r.Erreur == systeme.ErreurNTPAbsent {
+			e.Erreur, e.Avertissement = "", agentproto.AvertissementNTPAbsent
+		}
 		return e
 	}
 	if time.Since(info.ModTime()) > delaiAide {

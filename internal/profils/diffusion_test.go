@@ -11,6 +11,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/reglages"
 )
 
 // envois rend les messages de type typ envoyés au boîtier.
@@ -301,6 +302,14 @@ func TestPretAPartir(t *testing.T) {
 	verifier("réglages en erreur", ManqueReglages)
 	d.DB.Exec(`UPDATE boitiers SET reglages_erreur = NULL WHERE id = ?`, boitier)
 	verifier("prêt")
+	// NTP absent (agent 0.7 : remonté comme erreur) : un avertissement, le
+	// boîtier reste prêt.
+	courants, _ := reglages.Courants(ctx, d)
+	if err := reglages.NoterEtat(ctx, d, boitier, agentproto.Etat{Reglages: &agentproto.EtatReglages{
+		Version: courants.Version, Applique: true, Erreur: "NTP : service absent"}}); err != nil {
+		t.Fatal(err)
+	}
+	verifier("NTP absent")
 	// Wi‑Fi de gestion coupé volontairement : aucun point d'accès actif,
 	// le boîtier reste prêt.
 	d.DB.Exec(`UPDATE boitiers SET wifi_gestion = 0, wifi_desactive = 1, wifi_ssid = NULL WHERE id = ?`, boitier)

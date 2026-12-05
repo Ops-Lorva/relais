@@ -55,6 +55,21 @@ func TestPageAgentAdminSeul(t *testing.T) {
 	}
 }
 
+// TestAvertissementReglages : NTP absent est un avertissement traduit à
+// côté des réglages appliqués, pas une erreur.
+func TestAvertissementReglages(t *testing.T) {
+	nouveauGitHub(t)
+	b := pret(t)
+	if _, err := b.d.DB.Exec(`UPDATE boitiers SET reglages_version = 1, reglages_appliques = 1, reglages_avertissement = 'ntp_absent' WHERE id = 13`); err != nil {
+		t.Fatal(err)
+	}
+	page := html.UnescapeString(b.envoyer(admin, "GET", "/settings/devices", nil, false).Body.String())
+	if !strings.Contains(page, "Service NTP absent du boîtier : heure non synchronisée") || strings.Contains(page, "ntp_absent") ||
+		!strings.Contains(page, `<span class="badge ok">v1</span>`) {
+		t.Fatalf("avertissement NTP :\n%s", page)
+	}
+}
+
 // TestAgentRedirige : l'ancienne page de l'agent mène à Réglages › Boîtiers.
 func TestAgentRedirige(t *testing.T) {
 	b := pret(t)

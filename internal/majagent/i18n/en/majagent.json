@@ -73,6 +73,7 @@
   "majagent.devices.settings": "Settings received",
   "majagent.devices.settings_error": "error",
   "majagent.devices.settings_pending": "pending",
+  "majagent.devices.warning.ntp_absent": "NTP service missing on the device: clock not synchronised",
   "majagent.devices.none": "No devices",
   "majagent.versions.page": "Agent versions",
   "majagent.deploy.version": "Deploy {0}",

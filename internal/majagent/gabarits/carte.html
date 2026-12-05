@@ -13,7 +13,7 @@
 <td><a class="rl" href="/devices/{{.ID}}">{{.Nom}}</a>{{if not .EnLigne}} <span class="muted">· {{t "majagent.devices.offline"}}</span>{{end}}</td>
 <td>{{if .Cible}}<span class="badge up">{{or .Version "—"}} → {{.Cible}}</span>{{else}}<span class="mono">{{or .Version "—"}}</span>{{end}}
 {{- if .Etat}} <span class="muted"{{if .Raison}} title="{{if .RaisonHub}}{{t (print "majagent.reason." .Raison)}}{{else}}{{.Raison}}{{end}}"{{end}}>· {{t (print "majagent.state." .Etat)}}</span>{{end}}</td>
-<td>{{if .Reglages.Erreur}}<span class="badge ko" title="{{.Reglages.Erreur}}">{{t "majagent.devices.settings_error"}}</span>{{else if .Reglages.Appliquee}}<span class="badge ok">v{{.Reglages.Recue}}</span>{{else}}<span class="badge">{{t "majagent.devices.settings_pending"}}</span>{{end}}</td>
+<td>{{if .Reglages.Erreur}}<span class="badge ko" title="{{.Reglages.Erreur}}">{{t "majagent.devices.settings_error"}}</span>{{else if .Reglages.Appliquee}}<span class="badge ok">v{{.Reglages.Recue}}</span>{{with .Reglages.Avertissement}} <span class="muted">· {{t (print "majagent.devices.warning." .)}}</span>{{end}}{{else}}<span class="badge">{{t "majagent.devices.settings_pending"}}</span>{{end}}</td>
 <td class="acts2">{{if and $dep (not $dep.FiniLe) .Relancable}}<form class="inl" method="post" action="/settings/agent/deployments/{{$dep.ID}}/devices/{{.ID}}/update" data-elevation><button class="btn sm" type="submit">{{t "majagent.devices.update"}}</button></form>{{end}}</td>
 </tr>{{end}}</tbody>
 </table></div>

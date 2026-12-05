@@ -565,11 +565,22 @@ type EtatWifi struct {
 }
 
 // EtatReglages dit si les réglages de cette version sont appliqués.
+// Avertissement (code, AvertissementNTPAbsent) ne bloque rien : les
+// réglages sont appliqués.
 type EtatReglages struct {
-	Version  int64  `json:"version"`
-	Applique bool   `json:"applique"`
-	Erreur   string `json:"erreur"`
+	Version       int64  `json:"version"`
+	Applique      bool   `json:"applique"`
+	Erreur        string `json:"erreur"`
+	Avertissement string `json:"avertissement,omitempty"`
 }
+
+// AvertissementNTPAbsent : systemd-timesyncd absent, l'heure n'est pas
+// réglée par le boîtier ; le reste des réglages est appliqué.
+const AvertissementNTPAbsent = "ntp_absent"
+
+// ErreurNTPAbsenteAncienne est la forme d'AvertissementNTPAbsent remontée
+// en erreur par les agents d'avant la 1.0.0.
+const ErreurNTPAbsenteAncienne = "NTP : service absent"
 
 // SessionLocale décrit une session de console ouverte sur le boîtier,
 // déposée par POST /agent/v1/sessions (partie "meta" ; l'enregistrement

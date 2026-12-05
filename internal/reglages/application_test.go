@@ -132,7 +132,7 @@ func TestEtatApplication(t *testing.T) {
 	for _, b := range []struct {
 		nom  string
 		recu int64
-	}{{"Relais-01", version}, {"Relais-02", version}, {"Relais-03", 0}} {
+	}{{"Relais-01", version}, {"Relais-02", version}, {"Relais-03", 0}, {"Relais-04", version}, {"Relais-05", version}} {
 		ajouterBoitier(t, d, b.nom, nil, b.recu)
 	}
 	ids := map[string]int64{}
@@ -150,8 +150,18 @@ func TestEtatApplication(t *testing.T) {
 		Wifi:     &agentproto.EtatWifi{SSID: "Relais", Source: "hub", Actif: true},
 	})
 	agents.RecevoirEtat(ids["Relais-02"], agentproto.Etat{Reglages: &agentproto.EtatReglages{Version: version, Erreur: "nft : règle refusée"}})
+	// NTP absent : un avertissement, les réglages sont appliqués. Relais-05
+	// est un agent 0.7, qui le remonte comme erreur.
+	agents.RecevoirEtat(ids["Relais-04"], agentproto.Etat{Reglages: &agentproto.EtatReglages{Version: version, Applique: true, Avertissement: agentproto.AvertissementNTPAbsent}})
+	agents.RecevoirEtat(ids["Relais-05"], agentproto.Etat{Reglages: &agentproto.EtatReglages{Version: version, Applique: true, Erreur: "NTP : service absent"}})
 	var appliques int64
-	var erreur *string
+	var erreur, avertissement *string
+	for _, nom := range []string{"Relais-04", "Relais-05"} {
+		d.DB.QueryRow(`SELECT reglages_appliques, reglages_erreur, reglages_avertissement FROM boitiers WHERE id = ?`, ids[nom]).Scan(&appliques, &erreur, &avertissement)
+		if appliques != version || erreur != nil || avertissement == nil || *avertissement != agentproto.AvertissementNTPAbsent {
+			t.Errorf("%s : %d %v %v", nom, appliques, erreur, avertissement)
+		}
+	}
 	d.DB.QueryRow(`SELECT reglages_appliques, reglages_erreur FROM boitiers WHERE id = ?`, ids["Relais-01"]).Scan(&appliques, &erreur)
 	if appliques != version || erreur != nil {
 		t.Errorf("Relais-01 : %d %v", appliques, erreur)
@@ -171,6 +181,10 @@ func TestEtatApplication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(l) != 5 || !l[3].Appliquee || l[3].Avertissement != agentproto.AvertissementNTPAbsent || l[0].Avertissement != "" {
+		t.Fatalf("lignes : %+v", l)
+	}
+	l = l[:3]
 	if len(l) != 3 || l[0].Nom != "Relais-01" || !l[0].Appliquee || l[0].Wifi != "Relais" ||
 		l[1].Appliquee || l[1].Erreur != "nft : règle refusée" || l[2].Appliquee || l[2].Recue != 0 {
 		t.Fatalf("lignes : %+v", l)
@@ -180,7 +194,8 @@ func TestEtatApplication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !m[ids["Relais-01"]].Appliquee || m[ids["Relais-02"]].Erreur != "nft : règle refusée" || m[ids["Relais-03"]].Recue != 0 || len(m) != 3 {
+	if !m[ids["Relais-01"]].Appliquee || m[ids["Relais-02"]].Erreur != "nft : règle refusée" || m[ids["Relais-03"]].Recue != 0 || len(m) != 5 ||
+		!m[ids["Relais-05"]].Appliquee || m[ids["Relais-05"]].Avertissement != agentproto.AvertissementNTPAbsent {
 		t.Fatalf("états : %+v", m)
 	}
 	_ = mux

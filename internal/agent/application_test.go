@@ -164,6 +164,11 @@ func TestResultatAttendu(t *testing.T) {
 	if e := LireEtatReglages(dossier); e == nil || *e != (agentproto.EtatReglages{Version: 7, Applique: true}) {
 		t.Fatalf("appliqué : %+v", e)
 	}
+	// NTP absent : appliqué, avertissement à part, pas d'erreur.
+	ecrireResultat(t, dossier, systeme.Resultat{Version: 7, OK: true, Erreur: systeme.ErreurNTPAbsent, Quand: time.Now().Unix()})
+	if e := LireEtatReglages(dossier); e == nil || *e != (agentproto.EtatReglages{Version: 7, Applique: true, Avertissement: agentproto.AvertissementNTPAbsent}) {
+		t.Fatalf("NTP absent : %+v", e)
+	}
 	ecrireResultat(t, dossier, systeme.Resultat{Version: 7, Erreur: "fuseau inconnu", Quand: time.Now().Unix()})
 	if e := LireEtatReglages(dossier); e == nil || *e != (agentproto.EtatReglages{Version: 7, Erreur: "fuseau inconnu"}) {
 		t.Fatalf("refusé : %+v", e)

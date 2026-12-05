@@ -73,6 +73,7 @@
   "majagent.devices.settings": "Ajustes recibidos",
   "majagent.devices.settings_error": "error",
   "majagent.devices.settings_pending": "pendiente",
+  "majagent.devices.warning.ntp_absent": "Servicio NTP ausente en el equipo: hora no sincronizada",
   "majagent.devices.none": "Ningún equipo",
   "majagent.versions.page": "Versiones del agente",
   "majagent.deploy.version": "Desplegar {0}",

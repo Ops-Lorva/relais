@@ -73,6 +73,7 @@
   "majagent.devices.settings": "Réglages reçus",
   "majagent.devices.settings_error": "erreur",
   "majagent.devices.settings_pending": "en attente",
+  "majagent.devices.warning.ntp_absent": "Service NTP absent du boîtier : heure non synchronisée",
   "majagent.devices.none": "Aucun boîtier",
   "majagent.versions.page": "Versions de l'agent",
   "majagent.deploy.version": "Déployer {0}",
