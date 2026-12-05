@@ -1,23 +1,21 @@
-{{define "contenu"}}{{with .Donnees}}<h3>{{t "devices.add.title"}}</h3>
-{{with $.Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
-<div class="cols even">
-<form class="stack" method="post" action="/devices/new">
-<div class="form" style="grid-template-columns:1fr">
-<label>{{t "devices.add.name"}}<input type="text" name="nom" value="{{.Nom}}" required autofocus></label>
-<label>{{t "devices.col.site"}}<select name="site_id"><option value="">{{t "devices.no_site"}}</option>
+{{define "contenu"}}{{with .Donnees}}<div class="crumb"><a href="/devices">{{t "ui.nav.devices"}}</a></div>
+<div class="ph"><h1>{{t "devices.add.title"}}</h1></div>
+{{- with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
+<div class="grid2">
+<form class="card" method="post" action="/devices/new"><div class="form1">
+<label>{{t "devices.add.name"}}<input class="in" type="text" name="nom" value="{{.Nom}}" required autofocus autocomplete="off" spellcheck="false"></label>
+<label>{{t "devices.col.site"}}<select class="sel" name="site_id"><option value="">{{t "devices.no_site"}}</option>
 {{- $courant := .SiteID}}{{range .Sites}}<option value="{{.ID}}"{{if eq .ID $courant}} selected{{end}}>{{.Nom}}</option>{{end -}}
 </select></label>
-</div>
-<button class="btn pri" type="submit" style="align-self:flex-start">{{t "devices.add.generate"}}</button>
-</form>
-<div class="card stack"><h4>{{t "devices.add.code"}}</h4>
-{{- if .Code}}
-<div class="code">{{.Code}}</div>
-<div class="term" style="min-height:0;font-size:12.5px;white-space:pre-wrap"><span class="pr">#</span> <span class="cm">{{.Commande}}</span></div>
-{{- end}}
-<ul class="list">
-{{- range .Codes}}<li><i class="dot {{if .BoitierID.Valid}}ok{{else}}off{{end}}"></i>{{.Nom}}{{with .Site}} · {{.}}{{end}}<span class="r">{{if .BoitierID.Valid}}<a href="/devices/{{.BoitierID.Int64}}">{{t "devices.add.paired"}}</a>{{else}}{{t "devices.add.pending" (date .Expire)}}{{end}}</span></li>{{end -}}
-</ul>
+</div><div class="side-acts"><button class="btn pri" type="submit">{{t "devices.add.generate"}}</button></div></form>
+<div class="card"><h2>{{t "devices.add.code"}}</h2>
+{{- if .Code}}<div class="code">{{.Code}}</div>
+<div class="term" style="min-height:0;margin-top:12px;padding:10px 12px;white-space:pre-wrap">{{.Commande}}</div>
+{{- else}}<div class="empty">—</div>{{end}}
+<h2 style="margin-top:16px">{{t "devices.add.issued"}}</h2>
+{{- if .Codes}}<div class="rows">
+{{- range .Codes}}<div><span><span class="dot {{if .BoitierID.Valid}}ok{{else}}off{{end}}"></span> {{.Nom}}{{with .Site}} · {{.}}{{end}}</span><span>{{if .BoitierID.Valid}}<a href="/devices/{{.BoitierID.Int64}}">{{t "devices.add.paired"}}</a>{{else}}{{t "devices.add.pending" (date .Expire)}}{{end}}</span></div>{{end -}}
+</div>{{else}}<div class="empty">—</div>{{end}}
 </div>
 </div>{{end}}{{end}}
 {{template "contenu" .}}

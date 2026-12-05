@@ -132,5 +132,6 @@
   "devices.history.tool.scan": "Escaneo",
   "devices.history.tool.capture": "Captura",
   "devices.history.tool_state.running": "en curso",
-  "devices.history.tool_state.failed": "fallo"
+  "devices.history.tool_state.failed": "fallo",
+  "devices.add.issued": "Códigos emitidos"
 }

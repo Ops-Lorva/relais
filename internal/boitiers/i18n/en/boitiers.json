@@ -132,5 +132,6 @@
   "devices.history.tool.scan": "Scan",
   "devices.history.tool.capture": "Capture",
   "devices.history.tool_state.running": "running",
-  "devices.history.tool_state.failed": "failed"
+  "devices.history.tool_state.failed": "failed",
+  "devices.add.issued": "Issued codes"
 }
