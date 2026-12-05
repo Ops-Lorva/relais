@@ -60,7 +60,6 @@
   "library.results.hint": "Les fichiers déposés par un script vers la bibliothèque arrivent dans ce dossier",
   "library.error.results_site": "Les résultats se rangent dans un dossier de la bibliothèque",
   "library.audit.results_folder": "Range les résultats des scripts dans le dossier",
-  "library.configs.folder": "Configurations",
   "library.sensitive": "Sensible",
   "library.audit.sensitive_download": "Télécharge le fichier sensible",
   "library.audit.sensitive_sent": "Envoie le fichier sensible"

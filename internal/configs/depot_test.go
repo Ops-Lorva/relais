@@ -3,10 +3,13 @@ package configs
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -14,36 +17,34 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// Banc : deux sites, un boîtier par site ; sw-etage2 (FOC1) sur la
-// console1 du boîtier 1, sw-est (FOC2) au site 2 joint en SSH ; Léa
-// technicienne du site 1, Marc du site 2, Bruno admin.
+// instantEssai est l'heure des dépôts de test : 08:30 UTC, 09:30 à Paris.
+var instantEssai = time.Date(2026, 12, 5, 8, 30, 0, 0, time.UTC)
+
+// Banc : deux sites, un boîtier par site et un boîtier sans site ;
+// executions sur la console1 du boîtier 1, sur une adresse déclarée du
+// boîtier 2 (nommée « coeur-est ») et sur le boîtier sans site ; fuseau
+// réglé : Europe/Paris ; horloge arrêtée à instantEssai.
 func preparer(t *testing.T) *app.Deps {
 	t.Helper()
 	d := apptest.Deps(t)
 	for _, q := range []string{
-		`INSERT INTO sites (id, nom) VALUES (1, 'Clinique Nord'), (2, 'Cabinet Est')`,
+		`INSERT INTO sites (id, nom) VALUES (1, 'Site Nord'), (2, 'Site Est')`,
 		`INSERT INTO boitiers (id, nom, site_id, jeton_hash) VALUES (1, 'Relais-01', 1, '` + store.HashJeton("jeton-1") + `'),
-			(2, 'Relais-02', 2, '` + store.HashJeton("jeton-2") + `')`,
-		`INSERT INTO utilisateurs (id, email, nom, role, mdp_hash, cree_le, tous_sites, langue) VALUES
-			(1, 'lea@example.test', 'Léa', 'technicien', 'x', 0, 0, 'fr'),
-			(2, 'marc@example.test', 'Marc', 'technicien', 'x', 0, 0, 'fr'),
-			(3, 'bruno@example.test', 'Bruno', 'admin', 'x', 0, 1, 'fr')`,
-		`INSERT INTO utilisateur_sites (utilisateur_id, site_id) VALUES (1, 1), (2, 2)`,
-		`INSERT INTO ports_console (boitier_id, port_id, nom) VALUES (1, 'console1', 'sw-etage2')`,
-		`INSERT INTO equipements (id, serie, nom, modele, adresse_gestion, boitier_id, site_id) VALUES
-			(10, 'FOC1', 'sw-etage2', 'C9200', '192.0.2.10', 1, 1),
-			(11, 'FOC2', 'sw-est', 'C9200', '198.51.100.2', 2, 2),
-			(12, 'FOC3', 'sw-accueil', 'C9200', '192.0.2.11', 1, 1)`,
-		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, port_id, source, declaree) VALUES (10, 'console', 1, 'console1', 'console', 1)`,
+			(2, 'Relais-02', 2, '` + store.HashJeton("jeton-2") + `'), (3, 'Relais-03', NULL, '` + store.HashJeton("jeton-3") + `')`,
+		`INSERT INTO ports_console (boitier_id, port_id, nom) VALUES (1, 'console1', 'usb-adaptateur'), (3, 'console1', 'usb-adaptateur')`,
+		`INSERT INTO connexions_declarees (boitier_id, type, adresse, nom_choisi, ajoutee_le) VALUES (2, 'ssh', '198.51.100.2', 'coeur-est', 0)`,
 		`INSERT INTO executions (id, boitier_id, site_id, slug, version, origine, connexion, etat, debut) VALUES
 			('h-0000000000000001', 1, 1, 'sauvegarde', '1.0.0', 'hub', 'console:console1', 'ok', 1),
 			('h-0000000000000002', 2, 2, 'sauvegarde', '1.0.0', 'hub', 'ssh:198.51.100.2', 'ok', 1),
-			('h-0000000000000003', 1, 1, 'sauvegarde', '1.0.0', 'hub', 'ssh:203.0.113.99', 'ok', 1)`,
+			('h-0000000000000003', 3, NULL, 'sauvegarde', '1.0.0', 'hub', 'console:console1', 'ok', 1)`,
+		`INSERT INTO reglages (cle, valeur, chiffre) VALUES ('fuseau', 'Europe/Paris', 0)`,
 	} {
 		if _, err := d.DB.Exec(q); err != nil {
 			t.Fatal(err)
 		}
 	}
+	maintenant = func() time.Time { return instantEssai }
+	t.Cleanup(func() { maintenant = time.Now })
 	return d
 }
 
@@ -65,123 +66,186 @@ func compter(t *testing.T, d *app.Deps, q string, args ...any) int {
 	return n
 }
 
-// TestDepotChiffreEtRattache : le dépôt d'une exécution sur console1 va à
-// sw-etage2, avec sa série et le site de l'époque ; gardé chiffré.
-func TestDepotChiffreEtRattache(t *testing.T) {
+// rangement décrit un fichier de la bibliothèque : nom, site de son
+// dossier (0 : bibliothèque), nom de son dossier, sensibilité du dossier.
+type rangement struct {
+	Nom      string
+	Site     int64
+	Dossier  string
+	Sensible bool
+}
+
+func ranger(t *testing.T, d *app.Deps, fichierID int64) rangement {
+	t.Helper()
+	var r rangement
+	if err := d.DB.QueryRow(`SELECT f.nom, IFNULL(o.site_id, 0), o.nom, o.sensible FROM fichiers f JOIN dossiers o ON o.id = f.dossier_id WHERE f.id = ?`,
+		fichierID).Scan(&r.Nom, &r.Site, &r.Dossier, &r.Sensible); err != nil {
+		t.Fatalf("fichier %d : %v", fichierID, err)
+	}
+	return r
+}
+
+// contenuFichier rend le clair d'un fichier de la bibliothèque.
+func contenuFichier(t *testing.T, d *app.Deps, fichierID int64) []byte {
+	t.Helper()
+	var chemin string
+	if err := d.DB.QueryRow(`SELECT chemin FROM fichiers WHERE id = ?`, fichierID).Scan(&chemin); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(filepath.Join(d.Cfg.Donnees, filepath.FromSlash(chemin)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	r, err := d.Cles.Lecteur(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func deposerEssai(t *testing.T, d *app.Deps, boitier int64, exec, nom, typ string, contenu []byte) int64 {
+	t.Helper()
+	id, err := Deposer(context.Background(), d, boitier, exec, nom, typ, bytes.NewReader(contenu))
+	if err != nil {
+		t.Fatalf("%s : %v", nom, err)
+	}
+	return id
+}
+
+// TestDepotConfigEnFichierDuSite : une configuration déposée par un script
+// devient <nom d'hôte>_<date>_<heure>.cfg (heure du fuseau réglé) dans le
+// dossier Configurations, sensible, du site de l'exécution ; même contenu,
+// chiffré au repos ; startup suffixé ; un doublon de nom prend -2 ; le nom
+// lu de la console est noté.
+func TestDepotConfigEnFichierDuSite(t *testing.T) {
 	d := preparer(t)
-	ctx := context.Background()
-	if err := Deposer(ctx, d, 1, "h-0000000000000001", "running.txt", agentproto.TypeDepotRunning, bytes.NewReader(configEssai(t))); err != nil {
-		t.Fatal(err)
+	c := configEssai(t)
+	id := deposerEssai(t, d, 1, "h-0000000000000001", "running.txt", agentproto.TypeDepotRunning, c)
+	if r := ranger(t, d, id); r != (rangement{"sw-etage2_2026-12-05_0930.cfg", 1, "Configurations", true}) {
+		t.Fatalf("rangement : %+v", r)
 	}
-	var eq, site int64
-	var serie, chemin, origine, hote string
-	var aClasser int
-	if err := d.DB.QueryRow(`SELECT equipement_id, serie, site_id, chemin, origine, a_classer, nom_hote FROM configs`).
-		Scan(&eq, &serie, &site, &chemin, &origine, &aClasser, &hote); err != nil {
-		t.Fatal(err)
+	if !bytes.Equal(contenuFichier(t, d, id), c) {
+		t.Fatal("contenu différent")
 	}
-	if eq != 10 || serie != "FOC1" || site != 1 || origine != "script" || aClasser != 0 || hote != "sw-etage2" {
-		t.Fatalf("rattachée à %d %s site %d %s à classer %d hôte %q", eq, serie, site, origine, aClasser, hote)
-	}
+	var chemin string
+	d.DB.QueryRow(`SELECT chemin FROM fichiers WHERE id = ?`, id).Scan(&chemin)
 	brut, err := os.ReadFile(filepath.Join(d.Cfg.Donnees, filepath.FromSlash(chemin)))
-	if err != nil || len(brut) == 0 || bytes.Contains(brut, []byte("hostname")) || bytes.Contains(brut, []byte("Bgp-Clair")) {
-		t.Fatalf("configuration absente ou en clair (%v)", err)
+	if err != nil || bytes.Contains(brut, []byte("hostname sw-etage2")) {
+		t.Fatalf("configuration en clair sur disque (%v)", err)
 	}
-	// SSH : l'adresse de gestion désigne l'équipement du site.
-	if err := Deposer(ctx, d, 2, "h-0000000000000002", "running.txt", agentproto.TypeDepotRunning, strings.NewReader("hostname autre-nom\n")); err != nil {
-		t.Fatal(err)
+	if n := compter(t, d, `SELECT COUNT(*) FROM ports_console WHERE boitier_id = 1 AND port_id = 'console1' AND nom_lu = 'sw-etage2'`); n != 1 {
+		t.Error("nom lu de la console non noté")
 	}
-	if n := compter(t, d, `SELECT COUNT(*) FROM configs WHERE equipement_id = 11 AND site_id = 2`); n != 1 {
-		t.Fatal("dépôt SSH non rattaché à sw-est")
+	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'configs.audit.received' AND boitier_id = 1 AND detail LIKE '%sw-etage2_2026-12-05_0930.cfg%'`); n != 1 {
+		t.Error("journal du dépôt absent")
 	}
-	// Exécution d'un autre boîtier : refusée.
-	if err := Deposer(ctx, d, 2, "h-0000000000000001", "x.txt", agentproto.TypeDepotRunning, strings.NewReader("hostname x\n")); err == nil {
-		t.Fatal("exécution d'un autre boîtier acceptée")
+
+	startup := deposerEssai(t, d, 1, "h-0000000000000001", "startup.txt", agentproto.TypeDepotStartup, c)
+	if r := ranger(t, d, startup); r.Nom != "sw-etage2_2026-12-05_0930-startup.cfg" || r.Site != 1 {
+		t.Errorf("startup : %+v", r)
 	}
-	if err := Deposer(ctx, d, 1, "h-0000000000000001", "x.txt", "brouillon", strings.NewReader("x")); err == nil {
-		t.Fatal("type inconnu accepté")
+	autre := deposerEssai(t, d, 1, "h-0000000000000001", "vlan.dat", agentproto.TypeDepotAutre, c)
+	if r := ranger(t, d, autre); r.Nom != "sw-etage2_2026-12-05_0930-autre.cfg" || r.Site != 1 {
+		t.Errorf("autre : %+v", r)
+	}
+	encore := deposerEssai(t, d, 1, "h-0000000000000001", "running.txt", agentproto.TypeDepotRunning, c)
+	if r := ranger(t, d, encore); r.Nom != "sw-etage2_2026-12-05_0930-2.cfg" {
+		t.Errorf("doublon : %+v", r)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM dossiers WHERE site_id = 1 AND nom = 'Configurations'`); n != 1 {
+		t.Errorf("%d dossiers Configurations au site 1", n)
+	}
+
+	// Sans hostname dans le fichier : le nom affiché de la connexion.
+	sansNom := []byte("version 15.2\n!\ninterface Vlan1\n no shutdown\n")
+	est := deposerEssai(t, d, 2, "h-0000000000000002", "running.txt", agentproto.TypeDepotRunning, sansNom)
+	if r := ranger(t, d, est); r != (rangement{"coeur-est_2026-12-05_0930.cfg", 2, "Configurations", true}) {
+		t.Errorf("site 2 : %+v", r)
+	}
+	// Ni hostname, ni nom de connexion utilisable : « config ».
+	d.DB.Exec(`UPDATE connexions_declarees SET nom_choisi = 'cœur est'`)
+	sans := deposerEssai(t, d, 2, "h-0000000000000002", "running.txt", agentproto.TypeDepotRunning, sansNom)
+	if r := ranger(t, d, sans); r.Nom != "config_2026-12-05_0930.cfg" {
+		t.Errorf("sans nom : %+v", r)
+	}
+
+	// Heure du fuseau : réglage illisible, UTC.
+	d.DB.Exec(`UPDATE reglages SET valeur = 'Mars/Olympus' WHERE cle = 'fuseau'`)
+	utc := deposerEssai(t, d, 1, "h-0000000000000001", "running.txt", agentproto.TypeDepotRunning, c)
+	if r := ranger(t, d, utc); r.Nom != "sw-etage2_2026-12-05_0830.cfg" {
+		t.Errorf("UTC : %+v", r)
 	}
 }
 
-// TestIdentiqueSansNouvelleVersion : même SHA-256 que la précédente du
-// même équipement et du même type : pas de version, revue_le avancé.
-func TestIdentiqueSansNouvelleVersion(t *testing.T) {
+// TestDepotSansSiteResteALExecution : la configuration d'un boîtier sans
+// site n'est rangée nulle part ; le dépôt reste attaché à l'exécution.
+func TestDepotSansSiteResteALExecution(t *testing.T) {
+	d := preparer(t)
+	if id := deposerEssai(t, d, 3, "h-0000000000000003", "running.txt", agentproto.TypeDepotRunning, configEssai(t)); id != 0 {
+		t.Fatalf("rangée : fichier %d", id)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers`) + compter(t, d, `SELECT COUNT(*) FROM dossiers`); n != 0 {
+		t.Errorf("%d fichiers ou dossiers créés", n)
+	}
+}
+
+// TestNomFichierConfigHostile : un hostname hostile (chemin, balise, trop
+// long) ne passe jamais dans le nom du fichier ni dans le nom lu.
+func TestNomFichierConfigHostile(t *testing.T) {
+	d := preparer(t)
+	for i, hote := range []string{"../../x<y>", `a"b`, strings.Repeat("a", 64), "sw\x00nul"} {
+		id := deposerEssai(t, d, 1, "h-0000000000000001", "running.txt", agentproto.TypeDepotRunning, []byte("hostname "+hote+"\n"))
+		r := ranger(t, d, id)
+		attendu := "config_2026-12-05_0930.cfg"
+		if i > 0 {
+			attendu = "config_2026-12-05_0930-" + string(rune('1'+i)) + ".cfg"
+		}
+		if r.Nom != attendu || r.Site != 1 || r.Dossier != "Configurations" {
+			t.Errorf("%q : %+v", hote, r)
+		}
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM ports_console WHERE nom_lu IS NOT NULL`); n != 0 {
+		t.Error("nom lu hostile noté")
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers WHERE nom LIKE '%/%' OR nom LIKE '%<%' OR nom LIKE '%"%' OR nom LIKE '%..%'`); n != 0 {
+		t.Errorf("%d nom(s) hostile(s)", n)
+	}
+}
+
+// TestDepotRefus : type inconnu, fichier trop gros, exécution d'un autre
+// boîtier.
+func TestDepotRefus(t *testing.T) {
 	d := preparer(t)
 	ctx := context.Background()
 	c := configEssai(t)
-	if err := Deposer(ctx, d, 1, "h-0000000000000001", "running.txt", agentproto.TypeDepotRunning, bytes.NewReader(c)); err != nil {
-		t.Fatal(err)
+	if _, err := Deposer(ctx, d, 1, "h-0000000000000001", "x", "vlan", bytes.NewReader(c)); !errors.Is(err, ErrType) {
+		t.Errorf("type : %v", err)
 	}
-	d.DB.Exec(`UPDATE configs SET recue_le = 100, revue_le = 100`)
-	if err := Deposer(ctx, d, 1, "h-0000000000000001", "running-2.txt", agentproto.TypeDepotRunning, bytes.NewReader(c)); err != nil {
-		t.Fatal(err)
+	if _, err := Deposer(ctx, d, 2, "h-0000000000000001", "x", agentproto.TypeDepotRunning, bytes.NewReader(c)); !errors.Is(err, ErrExecution) {
+		t.Errorf("autre boîtier : %v", err)
 	}
-	var n, revue int
-	d.DB.QueryRow(`SELECT COUNT(*), MAX(revue_le) FROM configs`).Scan(&n, &revue)
-	if n != 1 || revue <= 100 {
-		t.Fatalf("%d version(s), revue le %d", n, revue)
+	tailleMax = 8
+	defer func() { tailleMax = 8 << 20 }()
+	if _, err := Deposer(ctx, d, 1, "h-0000000000000001", "x", agentproto.TypeDepotRunning, bytes.NewReader(c)); !errors.Is(err, ErrTropGrosse) {
+		t.Errorf("trop gros : %v", err)
 	}
-	// Autre type (startup) : sa propre version.
-	if err := Deposer(ctx, d, 1, "h-0000000000000001", "startup.txt", agentproto.TypeDepotStartup, bytes.NewReader(c)); err != nil {
-		t.Fatal(err)
-	}
-	// Contenu changé : nouvelle version.
-	if err := Deposer(ctx, d, 1, "h-0000000000000001", "running-3.txt", agentproto.TypeDepotRunning, bytes.NewReader(append(c, "!\n"...))); err != nil {
-		t.Fatal(err)
-	}
-	if n := compter(t, d, `SELECT COUNT(*) FROM configs WHERE equipement_id = 10`); n != 3 {
-		t.Fatalf("%d versions, 3 attendues", n)
+	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers`); n != 0 {
+		t.Errorf("%d fichiers", n)
 	}
 }
 
-// TestDepotTFTPAClasser : un dépôt TFTP va à l'équipement dont le hostname
-// figure dans le fichier, du site du boîtier ; sinon « à classer ».
-func TestDepotTFTPAClasser(t *testing.T) {
-	d := preparer(t)
-	ctx := context.Background()
-	if err := Deposer(ctx, d, 1, "", "sw-etage2-confg", "", bytes.NewReader(configEssai(t))); err != nil {
-		t.Fatal(err)
-	}
-	if n := compter(t, d, `SELECT COUNT(*) FROM configs WHERE equipement_id = 10 AND origine = 'tftp' AND type = 'running' AND a_classer = 0`); n != 1 {
-		t.Fatal("dépôt TFTP non rattaché par le hostname")
-	}
-	// Hostname inconnu, ou d'un équipement d'un autre site : à classer.
-	for _, c := range []string{"hostname inconnu\n", "hostname sw-est\n", "pas de hostname\n"} {
-		if err := Deposer(ctx, d, 1, "", "routeur-confg", "", strings.NewReader(c)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if n := compter(t, d, `SELECT COUNT(*) FROM configs WHERE equipement_id IS NULL AND a_classer = 1 AND site_id = 1 AND boitier_id = 1`); n != 3 {
-		t.Fatalf("%d à classer, 3 attendues", n)
-	}
-	// Équipement d'un autre site resté rattaché au boîtier : pas par le
-	// hostname.
-	d.DB.Exec(`UPDATE equipements SET boitier_id = 1 WHERE id = 11`)
-	if err := Deposer(ctx, d, 1, "", "est-confg", "", strings.NewReader("hostname sw-est\n")); err != nil {
-		t.Fatal(err)
-	}
-	if n := compter(t, d, `SELECT COUNT(*) FROM configs WHERE equipement_id = 11`); n != 0 {
-		t.Fatal("rattachée par le hostname à l'équipement d'un autre site")
-	}
-	d.DB.Exec(`UPDATE equipements SET boitier_id = 2 WHERE id = 11`)
-	// Exécution sans équipement connu (adresse inconnue) : le hostname,
-	// sinon à classer.
-	if err := Deposer(ctx, d, 1, "h-0000000000000003", "r.txt", agentproto.TypeDepotRunning, strings.NewReader("hostname sw-accueil\n")); err != nil {
-		t.Fatal(err)
-	}
-	if n := compter(t, d, `SELECT COUNT(*) FROM configs WHERE equipement_id = 12 AND origine = 'script'`); n != 1 {
-		t.Fatal("dépôt de script non rattaché par le hostname")
-	}
-}
-
-// TestTypeDuNom : le type d'un dépôt TFTP se lit dans son nom.
 func TestTypeDuNom(t *testing.T) {
 	for nom, typ := range map[string]string{
 		"sw-etage2-confg": "running", "startup-config": "startup", "sw1-running-config.txt": "running",
 		"vlan.dat": "autre", "sw1.cfg": "running",
 	} {
 		if got := typeDuNom(nom); got != typ {
-			t.Errorf("typeDuNom(%q) = %q, %q attendu", nom, got, typ)
+			t.Errorf("%s : %s, %s attendu", nom, got, typ)
 		}
 	}
 }

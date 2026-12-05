@@ -1,6 +1,7 @@
 package configs
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"net/http"
@@ -26,9 +27,11 @@ func deposerTFTP(h http.Handler, jeton, nom, sha string, corps []byte) *httptest
 
 func somme(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
 
-// TestHandlerTFTP : codes du dépôt TFTP remonté, puis rangement par
-// Deposer (hostname, sinon à classer) ; un renvoi identique est un 201.
-func TestHandlerTFTP(t *testing.T) {
+// TestDepotTFTPNomDuFichier : codes du dépôt TFTP remonté ; le fichier
+// est rangé comme un dépôt de script, nommé d'après le hostname du
+// fichier (pas d'après le nom TFTP) ; un boîtier sans site le range dans
+// le dossier sensible des configurations sans site.
+func TestDepotTFTPNomDuFichier(t *testing.T) {
 	d := preparer(t)
 	h := HandlerTFTP(d)
 	c := configEssai(t)
@@ -41,15 +44,44 @@ func TestHandlerTFTP(t *testing.T) {
 		{"nom refusé", "jeton-1", "../x", somme(c), c, http.StatusBadRequest},
 		{"sans empreinte", "jeton-1", "sw-etage2-confg", "", c, http.StatusBadRequest},
 		{"empreinte fausse", "jeton-1", "sw-etage2-confg", somme([]byte("x")), c, http.StatusBadRequest},
-		{"gardé", "jeton-1", "sw-etage2-confg", somme(c), c, http.StatusCreated},
-		{"renvoyé", "jeton-1", "sw-etage2-confg", somme(c), c, http.StatusCreated},
+		{"gardé", "jeton-1", "router-confg", somme(c), c, http.StatusCreated},
+		{"renvoyé", "jeton-1", "router-confg", somme(c), c, http.StatusCreated},
+		{"sans site", "jeton-3", "router-confg", somme(c), c, http.StatusCreated},
 	} {
 		if w := deposerTFTP(h, cas.jeton, cas.fichier, cas.sha, cas.corps); w.Code != cas.code {
 			t.Errorf("%s : %d %s, attendu %d", cas.nom, w.Code, w.Body.String(), cas.code)
 		}
 	}
-	if n := compter(t, d, `SELECT COUNT(*) FROM configs WHERE equipement_id = 10 AND origine = 'tftp'`); n != 1 {
-		t.Fatalf("%d version(s) TFTP de sw-etage2, 1 attendue", n)
+	var ids []int64
+	rows, err := d.DB.Query(`SELECT id FROM fichiers ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id int64
+		rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if len(ids) != 3 {
+		t.Fatalf("%d fichiers, 3 attendus", len(ids))
+	}
+	for i, attendu := range []rangement{
+		{"sw-etage2_2026-12-05_0930.cfg", 1, "Configurations", true},
+		{"sw-etage2_2026-12-05_0930-2.cfg", 1, "Configurations", true},
+		{"sw-etage2_2026-12-05_0930.cfg", 0, "Configurations", true},
+	} {
+		if r := ranger(t, d, ids[i]); r != attendu {
+			t.Errorf("fichier %d : %+v, attendu %+v", i, r, attendu)
+		}
+		if !bytes.Equal(contenuFichier(t, d, ids[i]), c) {
+			t.Errorf("fichier %d : contenu différent", i)
+		}
+	}
+	// Le dossier des configurations sans site est sous celui des résultats.
+	if n := compter(t, d, `SELECT COUNT(*) FROM dossiers c JOIN dossiers r ON r.id = c.parent_id
+		WHERE c.site_id IS NULL AND c.nom = 'Configurations' AND r.parent_id IS NULL AND r.site_id IS NULL`); n != 1 {
+		t.Error("dossier des configurations sans site mal placé")
 	}
 	tailleMax = 8
 	defer func() { tailleMax = 8 << 20 }()

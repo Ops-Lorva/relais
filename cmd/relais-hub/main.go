@@ -38,6 +38,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/boitiers"
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
 	"github.com/Ops-Lorva/relais/internal/clesssh"
+	"github.com/Ops-Lorva/relais/internal/configs"
 	"github.com/Ops-Lorva/relais/internal/deuxfa"
 	"github.com/Ops-Lorva/relais/internal/equipements"
 	"github.com/Ops-Lorva/relais/internal/evenements"
@@ -284,6 +285,12 @@ func demarrer(ctx context.Context, cfg app.Config) (*app.Deps, error) {
 		return nil, err
 	} else if n > 0 {
 		log.Printf("%d session(s) de terminal interrompue(s) par l'arrêt précédent", n)
+	}
+	// Configurations de la 0.6 converties en fichiers des sites (refonte
+	// 0.7), avant le service. Un échec n'empêche pas de démarrer : ce qui
+	// reste se convertit au démarrage suivant, sans doublon.
+	if err := configs.Convertir(ctx, d); err != nil {
+		log.Printf("conversion des configurations interrompue, reprise au prochain démarrage : %v", err)
 	}
 	return d, nil
 }

@@ -51,7 +51,8 @@ const (
 // rattaché à l'exécution, puis une copie est rangée dans la bibliothèque
 // selon la destination, avec les droits de qui a lancé (exécution locale :
 // site ou bibliotheque seulement) ; un dépôt typé running ou startup n'y
-// est jamais copié (configs seulement). 201 gardé, ou déjà reçu avec la même
+// est jamais copié : configs.Deposer le range dans le dossier sensible
+// Configurations du site. 201 gardé, ou déjà reçu avec la même
 // empreinte ; 400 en-tête absent ou mal formé, empreinte fausse ; 401
 // jeton refusé ; 404 exécution d'un autre boîtier, ou du hub inconnue ;
 // 409 un autre fichier du même nom est déjà gardé ; 413 trop gros. Une
@@ -162,21 +163,28 @@ func HandlerDepots(d *app.Deps) http.Handler {
 		if destination != "" && connue {
 			ranger(ctx, d, boitierID, x, connue, id, nom, destination, chemin)
 		}
-		// Dépôt typé : en plus, une version de configuration (jalon 6).
+		// Dépôt typé : en plus, un fichier du dossier Configurations du
+		// site (refonte 0.7).
 		if typ != "" {
-			deposerConfig(ctx, d, boitierID, exec, nom, typ, chemin)
+			deposerConfig(ctx, d, boitierID, exec, nom, typ, chemin, id)
 		}
 		w.WriteHeader(http.StatusCreated)
 	})
 }
 
-// deposerConfig passe le dépôt gardé (relu déchiffré) à configs.Deposer ;
-// un échec est noté, le dépôt reste attaché à l'exécution.
-func deposerConfig(ctx context.Context, d *app.Deps, boitierID int64, exec, nom, typ, chemin string) {
+// deposerConfig passe le dépôt gardé (relu déchiffré) à configs.Deposer
+// et, s'il n'est pas déjà rangé ailleurs, lui rattache le fichier créé
+// (depots.fichier_id) ; un échec est noté, le dépôt reste attaché à
+// l'exécution.
+func deposerConfig(ctx context.Context, d *app.Deps, boitierID int64, exec, nom, typ, chemin string, depotID int64) {
 	src, err := ouvrirDepot(d, chemin)
+	var fichierID int64
 	if err == nil {
-		err = configs.Deposer(ctx, d, boitierID, exec, nom, typ, src)
+		fichierID, err = configs.Deposer(ctx, d, boitierID, exec, nom, typ, src)
 		src.Close()
+	}
+	if err == nil && fichierID != 0 {
+		_, err = d.DB.ExecContext(ctx, `UPDATE depots SET fichier_id = ? WHERE id = ? AND fichier_id IS NULL`, fichierID, depotID)
 	}
 	if err != nil {
 		log.Printf("executions: configuration %q de %s : %v", nom, exec, err)
@@ -514,7 +522,7 @@ func (h *hub) telechargerDepotEleve(w http.ResponseWriter, r *http.Request) {
 		if site.Valid {
 			siteID = &site.Int64
 		}
-		if err := configs.ClairDepot(ctx, h.d, u, x.BoitierID, siteID, x.ID, nom, typ, sha); errors.Is(err, configs.ErrInterdit) {
+		if err := configs.ClairDepot(ctx, h.d, u, x.BoitierID, siteID, x.ID, nom, typ); errors.Is(err, configs.ErrInterdit) {
 			ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
 			return
 		} else if err != nil {

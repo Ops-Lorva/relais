@@ -155,6 +155,7 @@ func TestBase061Ouvrable(t *testing.T) {
 		t.Errorf("migrations nouvelles hors ordre : %v", nouvelles)
 	}
 
+	// configs est devenue archive_configs (720), lignes inchangées.
 	for q, n := range map[string]int{
 		`SELECT COUNT(*) FROM sites`:                                                                                     3,
 		`SELECT COUNT(*) FROM utilisateurs`:                                                                              4,
@@ -172,11 +173,11 @@ func TestBase061Ouvrable(t *testing.T) {
 		`SELECT COUNT(*) FROM equipement_connexions WHERE declaree = 1 AND boitier_id IS NOT NULL AND type <> 'console'`: 3,
 		`SELECT COUNT(*) FROM equipement_connexions WHERE declaree = 1 AND boitier_id IS NULL`:                           1,
 		`SELECT COUNT(*) FROM candidats WHERE source = 'manuel' AND retire_le IS NULL`:                                   2,
-		`SELECT COUNT(*) FROM configs`:                                                                                   6,
-		`SELECT COUNT(*) FROM configs WHERE a_classer = 1`:                                                               1,
-		`SELECT COUNT(*) FROM configs WHERE site_id IS NULL`:                                                             1,
-		`SELECT COUNT(DISTINCT site_id) FROM configs`:                                                                    2,
-		`SELECT COUNT(*) FROM configs WHERE equipement_id = 1`:                                                           2,
+		`SELECT COUNT(*) FROM archive_configs`:                                                                           6,
+		`SELECT COUNT(*) FROM archive_configs WHERE a_classer = 1`:                                                       1,
+		`SELECT COUNT(*) FROM archive_configs WHERE site_id IS NULL`:                                                     1,
+		`SELECT COUNT(DISTINCT site_id) FROM archive_configs`:                                                            2,
+		`SELECT COUNT(*) FROM archive_configs WHERE equipement_id = 1`:                                                   2,
 		`SELECT COUNT(*) FROM identifiants`:                                                                              6,
 		`SELECT COUNT(DISTINCT portee) FROM identifiants`:                                                                4,
 		`SELECT COUNT(*) FROM identifiants WHERE portee = 'global'`:                                                      2,
@@ -225,7 +226,7 @@ func TestBase061Ouvrable(t *testing.T) {
 		t.Errorf("webhook 2 : %q %v", clair, err)
 	}
 
-	rows, err = db.Query(`SELECT id, chemin, sha256, taille FROM configs ORDER BY id`)
+	rows, err = db.Query(`SELECT id, chemin, sha256, taille FROM archive_configs ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}

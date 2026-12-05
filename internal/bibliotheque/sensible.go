@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
-	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 // Dossiers sensibles : le dossier « Configurations » d'un site (et celui
@@ -16,6 +15,30 @@ import (
 // soit, ne se télécharge ni ne s'envoie vers un boîtier sans élévation, et
 // chaque accès est journalisé. Le contenu reste chiffré au repos comme
 // tout fichier de la bibliothèque.
+
+// DossierConfigurations est le nom du dossier sensible des
+// configurations sauvegardées, sous la racine d'un site et sous le dossier
+// des résultats (configurations sans site). Un nom de donnée, le même dans
+// toutes les langues.
+const DossierConfigurations = "Configurations"
+
+// EstDoublon dit si err refuse un nom déjà pris dans le dossier.
+func EstDoublon(err error) bool { return errors.Is(err, errDoublon) }
+
+// Introuvable dit si err signale un dossier, un fichier ou un site
+// inconnu.
+func Introuvable(err error) bool { return errors.Is(err, errIntrouvable) }
+
+// FichierNomme rend l'identifiant et l'empreinte SHA-512 (hex) du fichier
+// nom du dossier ; errIntrouvable s'il n'y en a pas. Sert à reprendre une
+// écriture interrompue sans doublon.
+func FichierNomme(ctx context.Context, d *app.Deps, dossierID int64, nom string) (id int64, sha512 string, err error) {
+	err = d.DB.QueryRowContext(ctx, `SELECT id, sha512 FROM fichiers WHERE dossier_id = ? AND nom = ?`, dossierID, nom).Scan(&id, &sha512)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", errIntrouvable
+	}
+	return id, sha512, err
+}
 
 // DossierSensibleDuSite rend le dossier nom, marqué sensible, sous la
 // racine de l'arbre du site ; racine et dossier sont créés au premier
@@ -40,7 +63,7 @@ func DossierSensibleDuSite(ctx context.Context, d *app.Deps, siteID int64, nom s
 }
 
 // DossierResultatsSensible rend le dossier des configurations sans site :
-// « Configurations », marqué sensible, sous le dossier des résultats des
+// DossierConfigurations, marqué sensible, sous le dossier des résultats des
 // scripts (DossierResultats), créé au premier appel. Le dossier des
 // résultats lui-même reste ordinaire.
 func DossierResultatsSensible(ctx context.Context, d *app.Deps) (int64, error) {
@@ -48,7 +71,7 @@ func DossierResultatsSensible(ctx context.Context, d *app.Deps) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	nom := i18n.TC(ctx, "library.configs.folder")
+	nom := DossierConfigurations
 	// L'index unique dossiers_nom_bibliotheque rend l'insertion idempotente.
 	if _, err := d.DB.ExecContext(ctx, `INSERT OR IGNORE INTO dossiers (parent_id, nom, site_id, cree_le, sensible) VALUES (?, ?, NULL, ?, 1)`,
 		resultats, nom, time.Now().Unix()); err != nil {

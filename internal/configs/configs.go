@@ -1,12 +1,15 @@
-// Package configs garde l'historique des configurations de chaque
-// équipement (chiffré au repos), les compare et masque leurs secrets
-// (jalon 6, décision 3, tâche 2).
+// Package configs range les configurations sauvegardées en fichiers du
+// site (refonte 0.7) : <nom d'hôte>_<AAAA-MM-JJ>_<HHMM>.cfg dans le
+// dossier sensible « Configurations » du site, chiffré au repos comme tout
+// fichier de la bibliothèque ; téléchargement sous élévation, journalisé
+// (bibliotheque). Il convertit au démarrage les configurations de la 0.6
+// (archive_configs) et redirige leurs anciennes adresses.
 //
 // Une configuration vient d'un dépôt typé de relais_deposer (en-tête
 // agentproto.EnteteTypeDepot, reçu par executions.HandlerDepots) ou d'un
 // dépôt TFTP remonté par le boîtier (POST
-// /agent/v1/depots?origine=tftp, HandlerTFTP). configs n'importe ni
-// executions ni equipements : l'équipement se lit en base.
+// /agent/v1/depots?origine=tftp, HandlerTFTP). configs n'importe pas
+// executions.
 package configs
 
 import (
@@ -14,6 +17,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"embed"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -26,30 +30,46 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
-// Register monte les pages des configurations.
-func Register(mux *http.ServeMux, d *app.Deps) { monter(mux, d) }
+// Le catalogue garde les libellés du journal (configs.audit.*), y compris
+// ceux des lignes écrites par la 0.6.
+//
+//go:embed i18n
+var catalogues embed.FS
 
-// Deposer garde une configuration déposée par le boîtier : execID
-// l'exécution qui l'a produite ("" : dépôt TFTP remonté, origine tftp),
-// nom le nom du fichier, typ agentproto.TypeDepotRunning, TypeDepotStartup
-// ou TypeDepotAutre ("" pour un dépôt TFTP : déduit du nom). Rattachée à
-// l'équipement joint par l'exécution, sinon à celui du boîtier ou de son
-// site dont le hostname figure dans le fichier, sinon « à classer ».
-// Identique à la précédente de l'équipement et du type (SHA-256) : pas de
-// nouvelle version, revue_le avancé.
-func Deposer(ctx context.Context, d *app.Deps, boitierID int64, execID string, nom, typ string, r io.Reader) error {
+func init() { i18n.Enregistrer(catalogues, "i18n") }
+
+// Register monte les redirections des anciennes adresses /configs….
+func Register(mux *http.ServeMux, d *app.Deps) { monterRedirections(mux, d) }
+
+// Deposer range une configuration déposée par le boîtier et rend le
+// fichier de la bibliothèque créé (0 : rien de rangé). execID est
+// l'exécution qui l'a produite ("" : dépôt TFTP remonté), nom le nom du
+// dépôt, typ agentproto.TypeDepotRunning, TypeDepotStartup ou
+// TypeDepotAutre ("" pour un dépôt TFTP : déduit du nom).
+//
+// Nom du fichier : nom d'hôte de la ligne hostname du fichier
+// (invite.Propre), sinon nom affiché de la connexion de l'exécution, sinon
+// « config » ; date et heure dans le fuseau réglé (UTC à défaut) ; startup
+// suffixé « -startup », autre « -autre » ; un nom déjà pris prend « -2 », « -3 »…. Rangé
+// dans le dossier Configurations, sensible, du site de l'exécution (à
+// défaut du boîtier) ; boîtier sans site : rien de rangé pour une
+// exécution (le dépôt lui reste attaché), dossier des configurations sans
+// site pour un dépôt TFTP. Le nom d'hôte lu est noté sur la connexion de
+// l'exécution (nom lu, jamais nom choisi).
+func Deposer(ctx context.Context, d *app.Deps, boitierID int64, execID string, nom, typ string, r io.Reader) (int64, error) {
 	return deposer(ctx, d, boitierID, execID, nom, typ, r)
 }
 
 // HandlerTFTP sert POST /agent/v1/depots?origine=tftp : un fichier écrit
 // par un équipement en TFTP sur le boîtier (agentproto.FichierDepose
 // annoncé avant), en-têtes agentproto.EnteteNom et EnteteSHA256 (et
-// EnteteTypeDepot, facultatif), rangé par Deposer. 201 gardé (ou
-// identique au précédent) ; 400 en-tête absent ou mal formé, empreinte
-// fausse ; 401 jeton refusé ; 413 trop gros.
+// EnteteTypeDepot, facultatif), rangé par Deposer : chaque dépôt fait un
+// fichier. 201 gardé ; 400 en-tête absent ou mal formé, empreinte fausse ;
+// 401 jeton refusé ; 413 trop gros.
 func HandlerTFTP(d *app.Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		boitierID, _, ok := tunnel.BoitierDuJeton(w, r, d)
@@ -89,7 +109,7 @@ func HandlerTFTP(d *app.Deps) http.Handler {
 			http.Error(w, "empreinte fausse", http.StatusBadRequest)
 			return
 		}
-		if err := Deposer(r.Context(), d, boitierID, "", nom, typ, bytes.NewReader(contenu)); err != nil {
+		if _, err := Deposer(r.Context(), d, boitierID, "", nom, typ, bytes.NewReader(contenu)); err != nil {
 			if errors.Is(err, ErrTropGrosse) {
 				http.Error(w, "fichier trop gros", http.StatusRequestEntityTooLarge)
 				return

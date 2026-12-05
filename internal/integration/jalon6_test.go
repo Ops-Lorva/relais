@@ -15,7 +15,6 @@ import (
 
 	agentops "github.com/Ops-Lorva/relais/internal/agent/operations"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
-	"github.com/Ops-Lorva/relais/internal/configs"
 	"github.com/Ops-Lorva/relais/internal/equipements"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
@@ -137,39 +136,33 @@ ok 2 "$ios"`))
 		t.Errorf("/equipment?device= sans l'équipement\n%s", extrait(p))
 	}
 
-	// Configuration déposée → historique, masquée ; identique : pas de
-	// nouvelle version.
+	// Configuration déposée → fichier du dossier Configurations du site
+	// (refonte 0.7), sensible : téléchargement sous élévation seulement ;
+	// rangée vers le site au lancement, elle n'est pourtant pas copiée
+	// ailleurs, où elle se servirait sans élévation (red team J6).
 	lancerParLea(sauvegarde)
-	attendre(t, "configuration dans l'historique", func() bool {
-		return compter(t, h, `SELECT COUNT(*) FROM configs WHERE equipement_id = ? AND type = 'running' AND a_classer = 0`, eq) == 1
+	var fichierConfig int64
+	attendre(t, "configuration rangée en fichier du site", func() bool {
+		return h.D.DB.QueryRow(`SELECT f.id FROM fichiers f JOIN dossiers o ON o.id = f.dossier_id
+			WHERE o.nom = 'Configurations' AND o.sensible = 1 AND o.site_id IS NOT NULL AND f.nom LIKE 'SW-J6\_%.cfg' ESCAPE '\'`).Scan(&fichierConfig) == nil
 	})
-	var version int64
-	if err := h.D.DB.QueryRow(`SELECT id FROM configs WHERE equipement_id = ?`, eq).Scan(&version); err != nil {
-		t.Fatal(err)
+	if n := compter(t, h, `SELECT COUNT(*) FROM depots WHERE nom = 'running.cfg' AND fichier_id = ?`, fichierConfig); n != 1 {
+		t.Errorf("dépôt sans son fichier : %d", n)
 	}
-	if hist := exiger(t, "historique des configurations", lea.get(fmt.Sprintf("/configs?equipment=%d", eq)), http.StatusOK).Corps; !strings.Contains(hist, fmt.Sprintf("/configs/%d", version)) {
-		t.Errorf("historique sans la version %d\n%s", version, extrait(hist))
+	if n := compter(t, h, `SELECT COUNT(*) FROM fichiers f JOIN dossiers o ON o.id = f.dossier_id WHERE o.sensible = 0`); n != 0 {
+		t.Errorf("%d fichier(s) hors d'un dossier sensible après la sauvegarde", n)
 	}
-	// Rangée vers le site au lancement, la running-config n'est pourtant
-	// pas copiée dans la bibliothèque, qui la servirait en clair sans
-	// élévation (red team J6).
-	if n := compter(t, h, `SELECT COUNT(*) FROM depots WHERE nom = 'running.cfg' AND (fichier_id IS NOT NULL OR destination IS NOT NULL)`); n != 0 {
-		t.Errorf("running-config rangée dans la bibliothèque : %d", n)
+	telechargement := fmt.Sprintf("/library/files/%d/download", fichierConfig)
+	if r := lea.get(telechargement); r.Code != http.StatusForbidden || strings.Contains(r.Corps, communauteJ6) {
+		t.Errorf("configuration servie sans élévation : %d", r.Code)
 	}
-	if n := compter(t, h, `SELECT COUNT(*) FROM fichiers`); n != 0 {
-		t.Errorf("%d fichier(s) dans la bibliothèque après la sauvegarde", n)
-	}
-	page := exiger(t, "version masquée", lea.get(fmt.Sprintf("/configs/%d", version)), http.StatusOK).Corps
-	if strings.Contains(page, communauteJ6) || !strings.Contains(page, configs.Masque) || !strings.Contains(page, "hostname SW-J6") {
-		t.Errorf("version mal masquée\n%s", extrait(page))
+	if r := lea.get(telechargement + "?elevation=" + lea.elever()); r.Code != http.StatusOK || !strings.Contains(r.Corps, "hostname SW-J6") {
+		t.Errorf("configuration sous élévation : %d", r.Code)
 	}
 	lancerParLea(sauvegarde)
-	attendre(t, "second dépôt identique revu", func() bool {
-		return compter(t, h, `SELECT COUNT(*) FROM configs WHERE equipement_id = ? AND revue_le IS NOT NULL`, eq) == 1
+	attendre(t, "second dépôt rangé", func() bool {
+		return compter(t, h, `SELECT COUNT(*) FROM fichiers WHERE nom LIKE 'SW-J6\_%.cfg' ESCAPE '\'`) == 2
 	})
-	if n := compter(t, h, `SELECT COUNT(*) FROM configs WHERE equipement_id = ?`, eq); n != 1 {
-		t.Errorf("%d versions après un dépôt identique", n)
-	}
 
 	// Stockage relu (relecture automatique) → « ça rentre ».
 	x, err := equipements.Relire(ctx, h.D, eq, manifeste.RoleInventaireStockage, nil)

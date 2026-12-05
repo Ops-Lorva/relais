@@ -86,7 +86,8 @@ func Migrations(t testing.TB) []string {
 	return noms
 }
 
-// Limiter note appliquées, dans la base de chemin, les migrations
+// Limiter note appliquées, dans la base de chemin (base témoin, ou base
+// neuve : le fichier est créé), les migrations
 // postérieures à version : la prochaine ouverture par store.Ouvrir
 // n'applique que celles jusqu'à version comprise. Sert au test d'une
 // migration dont les suivantes changent les mêmes tables.
@@ -97,6 +98,14 @@ func Limiter(t testing.TB, chemin, version string) {
 		t.Fatal(err)
 	}
 	defer brute.Close()
+	// Base neuve : la table de suivi n'existe pas encore (même schéma que
+	// store.migrer).
+	if _, err := brute.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+		version     TEXT PRIMARY KEY,
+		appliquee_le INTEGER NOT NULL
+	)`); err != nil {
+		t.Fatal(err)
+	}
 	for _, v := range Migrations(t) {
 		if strings.Compare(v, version) > 0 {
 			if _, err := brute.Exec(`INSERT INTO schema_migrations (version, appliquee_le) VALUES (?, 0)`, v); err != nil {
@@ -106,14 +115,21 @@ func Limiter(t testing.TB, chemin, version string) {
 	}
 }
 
-// Cle rend le trousseau de la clé de test de la base témoin.
-func Cle(t testing.TB) *chiffrement.Trousseau {
+// CleBrute rend la clé maîtresse de test de la base témoin (pour
+// app.Config.Cle).
+func CleBrute(t testing.TB) []byte {
 	t.Helper()
 	cle, _, err := chiffrement.ChargerCle("", filepath.Join(Donnees061(), "cle-test.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr, err := chiffrement.NouveauTrousseau(cle)
+	return cle
+}
+
+// Cle rend le trousseau de la clé de test de la base témoin.
+func Cle(t testing.TB) *chiffrement.Trousseau {
+	t.Helper()
+	tr, err := chiffrement.NouveauTrousseau(CleBrute(t))
 	if err != nil {
 		t.Fatal(err)
 	}

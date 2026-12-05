@@ -1,7 +1,6 @@
 package store
 
 import (
-	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,12 +11,8 @@ import (
 // type de la configuration qu'ils ont créée, ou de celle du boîtier de
 // même contenu ; les autres restent sans type.
 func TestDepotsType(t *testing.T) {
-	ctx := context.Background()
-	db, err := Ouvrir(ctx, filepath.Join(t.TempDir(), "relais.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	// configs est renommée par 720 : la base s'arrête avant.
+	db := ouvrirJusqua(t, filepath.Join(t.TempDir(), "relais.db"), "635_depots_type.sql")
 	for _, q := range []string{
 		`INSERT INTO boitiers(id, nom) VALUES (4, 'Relais-04'), (5, 'Relais-05')`,
 		`INSERT INTO configs(boitier_id, type, nom, chemin, sha256, execution_id, origine, recue_le) VALUES

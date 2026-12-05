@@ -17,6 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
 	"github.com/Ops-Lorva/relais/internal/sauvegardes"
+	"github.com/Ops-Lorva/relais/internal/store/storetest"
 	"github.com/Ops-Lorva/relais/internal/web"
 )
 
@@ -68,6 +69,28 @@ func TestDemarrageCleIncorrecte(t *testing.T) {
 	defer d.DB.Close()
 	if !bytes.Equal(temoin(t, d), avant) {
 		t.Fatal("témoin modifié par le démarrage refusé")
+	}
+}
+
+// TestDemarrageConvertitLesConfigurations : au démarrage sur une base
+// 0.6.1, les configurations deviennent des fichiers des sites, avant le
+// service ; un second démarrage n'en crée pas d'autres.
+func TestDemarrageConvertitLesConfigurations(t *testing.T) {
+	ctx := context.Background()
+	_, dossier := storetest.Charger(t)
+	cfg := app.Config{Donnees: dossier, Cle: storetest.CleBrute(t), TailleMaxEnvoi: 1 << 30}
+	for range 2 {
+		d, err := demarrer(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var correspondances, fichiers int
+		d.DB.QueryRow(`SELECT COUNT(*) FROM configs_fichiers`).Scan(&correspondances)
+		d.DB.QueryRow(`SELECT COUNT(*) FROM fichiers WHERE nom LIKE '%.cfg'`).Scan(&fichiers)
+		d.DB.Close()
+		if correspondances != 6 || fichiers != 6 {
+			t.Fatalf("%d correspondances, %d fichiers ; 6 attendus", correspondances, fichiers)
+		}
 	}
 }
 

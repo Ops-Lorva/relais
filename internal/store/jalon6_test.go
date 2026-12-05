@@ -12,11 +12,8 @@ import (
 // gardent leurs colonnes.
 func TestSchemaJalon6(t *testing.T) {
 	ctx := context.Background()
-	db, err := Ouvrir(ctx, filepath.Join(t.TempDir(), "relais.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	// configs est renommée par 720 : la base s'arrête avant.
+	db := ouvrirJusqua(t, filepath.Join(t.TempDir(), "relais.db"), "630_operations.sql")
 	for _, q := range []string{
 		`INSERT INTO sites(id, nom) VALUES (1, 'Clinique Nord')`,
 		`INSERT INTO boitiers(id, nom, site_id) VALUES (4, 'Relais-04', 1)`,
