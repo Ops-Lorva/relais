@@ -18,22 +18,51 @@ import (
 
 // enregistrement écrit une session de terminal en asciicast v2, chiffré,
 // dans <Donnees>/sessions/<id>.cast.rlv, et tient sa ligne sessions_terminal.
-// Il n'est pas sûr en concurrence : la salle le protège par son verrou.
+// Ligne et fichier naissent au premier octet échangé (demarrer) : une
+// ouverture sans rien d'échangé (page rechargée) ne laisse aucune trace ;
+// les évènements d'avant (marqueurs, tailles) sont alors écrits à leur
+// instant. Il n'est pas sûr en concurrence : la salle le protège par son
+// verrou.
 type enregistrement struct {
-	d      *app.Deps
-	id     int64
-	debut  time.Time
-	f      *os.File
-	w      io.WriteCloser
-	octets int64
-	reste  []byte // fin de sortie coupée au milieu d'un caractère UTF-8
-	err    error
+	d            *app.Deps
+	cible        Cible
+	u            *app.Utilisateur
+	cols, lignes int
+	id           int64
+	debut        time.Time
+	demarre      bool
+	attente      [][]byte // évènements d'avant demarrer
+	f            *os.File
+	w            io.WriteCloser
+	octets       int64
+	reste        []byte // fin de sortie coupée au milieu d'un caractère UTF-8
+	err          error
+	errCreation  error
+	signale      bool // erreur de création déjà traitée par la salle
 }
 
-// nouvelEnregistrement crée la ligne sessions_terminal et le fichier chiffré,
-// puis écrit l'en-tête asciicast.
+// nouvelEnregistrement prépare l'enregistrement d'une session ouverte
+// maintenant ; rien n'est écrit avant demarrer.
 func nouvelEnregistrement(d *app.Deps, c Cible, u *app.Utilisateur, cols, lignes int) (*enregistrement, error) {
-	debut := time.Now()
+	return &enregistrement{d: d, cible: c, u: u, cols: cols, lignes: lignes, debut: time.Now()}, nil
+}
+
+// demarrer crée la ligne sessions_terminal et le fichier chiffré, écrit
+// l'en-tête asciicast et les évènements en attente ; sans effet ensuite.
+// Rend l'erreur de création (errCreation), gardée.
+func (e *enregistrement) demarrer() error {
+	if e.demarre {
+		return e.errCreation
+	}
+	e.demarre = true
+	if e.errCreation = e.creer(); e.errCreation != nil && e.err == nil {
+		e.err = e.errCreation
+	}
+	return e.errCreation
+}
+
+func (e *enregistrement) creer() error {
+	d, c, debut := e.d, e.cible, e.debut
 	titre := c.Boitier + " · " + c.nom()
 	typ, port := "console", sql.NullString{String: c.Port, Valid: true}
 	switch {
@@ -45,36 +74,28 @@ func nouvelEnregistrement(d *app.Deps, c Cible, u *app.Utilisateur, cols, lignes
 	ctx := context.Background()
 	res, err := d.DB.ExecContext(ctx,
 		`INSERT INTO sessions_terminal (boitier_id, port_id, type, ouverte_par, debut, octets, titre) VALUES (?, ?, ?, ?, ?, 0, ?)`,
-		c.BoitierID, port, typ, u.ID, debut.Unix(), titre)
+		c.BoitierID, port, typ, e.u.ID, debut.Unix(), titre)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return nil, err
+	if e.id, err = res.LastInsertId(); err != nil {
+		return err
 	}
-	chemin := filepath.Join("sessions", strconv.FormatInt(id, 10)+".cast.rlv")
+	chemin := filepath.Join("sessions", strconv.FormatInt(e.id, 10)+".cast.rlv")
 	complet := filepath.Join(d.Cfg.Donnees, chemin)
-	e := &enregistrement{d: d, id: id, debut: debut}
 	if err := os.MkdirAll(filepath.Dir(complet), 0o700); err != nil {
-		e.clore(ctx)
-		return nil, err
+		return err
 	}
 	f, err := os.OpenFile(complet, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		e.clore(ctx)
-		return nil, err
+		return err
 	}
 	e.f = f
 	if e.w, err = d.Cles.Ecrivain(f); err != nil {
-		f.Close()
-		e.f = nil
-		e.clore(ctx)
-		return nil, err
+		return err
 	}
-	if _, err := d.DB.ExecContext(ctx, `UPDATE sessions_terminal SET chemin = ? WHERE id = ?`, filepath.ToSlash(chemin), id); err != nil {
-		e.clore(ctx)
-		return nil, err
+	if _, err := d.DB.ExecContext(ctx, `UPDATE sessions_terminal SET chemin = ? WHERE id = ?`, filepath.ToSlash(chemin), e.id); err != nil {
+		return err
 	}
 	entete, _ := json.Marshal(struct {
 		Version   int    `json:"version"`
@@ -82,9 +103,13 @@ func nouvelEnregistrement(d *app.Deps, c Cible, u *app.Utilisateur, cols, lignes
 		Height    int    `json:"height"`
 		Timestamp int64  `json:"timestamp"`
 		Title     string `json:"title"`
-	}{2, cols, lignes, debut.Unix(), titre})
+	}{2, e.cols, e.lignes, debut.Unix(), titre})
 	e.ligne(entete)
-	return e, nil
+	for _, l := range e.attente {
+		e.ligne(l)
+	}
+	e.attente = nil
+	return e.err
 }
 
 func (e *enregistrement) ligne(b []byte) {
@@ -101,12 +126,21 @@ func (e *enregistrement) evenement(code, donnees string) {
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
 	enc.Encode([]any{json.Number(strconv.FormatFloat(time.Since(e.debut).Seconds(), 'f', 6, 64)), code, donnees})
-	e.ligne(bytes.TrimSuffix(b.Bytes(), []byte("\n")))
+	l := bytes.TrimSuffix(b.Bytes(), []byte("\n"))
+	if !e.demarre {
+		e.attente = append(e.attente, l)
+		return
+	}
+	e.ligne(l)
 }
 
 // sortie enregistre un morceau de sortie. Un caractère UTF-8 coupé entre
 // deux morceaux est gardé pour le suivant, afin de ne pas l'altérer.
 func (e *enregistrement) sortie(p []byte) {
+	if len(p) == 0 {
+		return
+	}
+	e.demarrer()
 	e.octets += int64(len(p))
 	b := append(e.reste, p...)
 	n := len(b)
@@ -136,8 +170,12 @@ func (e *enregistrement) redimension(cols, lignes int) {
 	e.evenement("r", fmt.Sprintf("%dx%d", cols, lignes))
 }
 
-// clore termine le fichier et renseigne fin et octets.
+// clore termine le fichier et renseigne fin et octets ; sans effet pour
+// une session restée vide (jamais démarrée).
 func (e *enregistrement) clore(ctx context.Context) error {
+	if !e.demarre {
+		return nil
+	}
 	if len(e.reste) > 0 {
 		e.evenement("o", string(e.reste))
 		e.reste = nil
@@ -152,6 +190,9 @@ func (e *enregistrement) clore(ctx context.Context) error {
 		if errf := e.f.Close(); err == nil {
 			err = errf
 		}
+	}
+	if e.id == 0 {
+		return err
 	}
 	if _, errdb := e.d.DB.ExecContext(ctx, `UPDATE sessions_terminal SET fin = ?, octets = ? WHERE id = ?`,
 		time.Now().Unix(), e.octets, e.id); err == nil {

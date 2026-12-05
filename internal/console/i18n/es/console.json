@@ -28,6 +28,7 @@
   "console.terminal.take": "Tomar el control",
   "console.terminal.release": "Ceder el control",
   "console.terminal.break": "Break",
+  "console.terminal.connect": "Conectar",
   "console.terminal.reconnect": "Reconectar",
   "console.terminal.closed": "Sesión cerrada",
   "console.ssh.credential": "Credencial",

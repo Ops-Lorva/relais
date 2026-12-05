@@ -142,6 +142,8 @@ func TestShellEnregistre(t *testing.T) {
 	if s2.Tape() != "" {
 		t.Fatal("frappe passée à l'autre shell")
 	}
+	s2.sortie.Write([]byte("$ "))
+	lireJusqua(t, n2, func(_ etatJSON, s string) bool { return strings.Contains(s, "$ ") })
 
 	n1.Close(websocket.StatusNormalClosure, "")
 	n2.Close(websocket.StatusNormalClosure, "")

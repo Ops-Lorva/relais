@@ -18,7 +18,7 @@ const vm = require('vm'), fs = require('fs');
 const src = fs.readFileSync(process.argv[1], 'utf8');
 const arg = JSON.parse(process.argv[2]);
 let gestionnaire = null, entrees = [], pret = null, ajustements = 0, ouvert = false, policeChargee = null;
-const ecouteurs = {}, observes = [], sockets = [], elements = {};
+const ecouteurs = {}, observes = [], sockets = [], elements = {}, crees = [], fenetreSockets = [];
 let haut = 107;
 class Terminal {
   constructor(o) { this.options = o; this.cols = 80; this.rows = 24; }
@@ -38,19 +38,27 @@ function noeud(apres) {
 const suivants = (arg.suivants || []).reduceRight((n, h) => Object.assign(noeud(n), { offsetHeight: h }), null);
 const el = noeud(suivants);
 el.parentNode = Object.assign(noeud(), { querySelector() { return null; }, padding: true });
+if (arg.ancetres) {
+  // .term dans .termmain (sans marge) dans .termwrap, dans main.page qui
+  // porte la marge basse : la mise en page réelle.
+  const page = Object.assign(noeud(), { padding: true, rowGap0: true });
+  const wrap = Object.assign(noeud(), { zero: true, parentNode: page });
+  el.parentNode = Object.assign(noeud(), { querySelector() { return null; }, zero: true, parentNode: wrap });
+}
 const document = {
   addEventListener(t, f) { if (t === 'DOMContentLoaded') pret = f; },
-  querySelectorAll() { return [el]; }, createElement: noeud, documentElement: {}
+  querySelectorAll() { return [el]; }, createElement: () => { const n = noeud(); crees.push(n); return n; }, documentElement: {}
 };
 if (arg.police) document.fonts = { load(f) { return new Promise(ok => { policeChargee = () => ok([f]); }); } };
 const fenetre = { innerHeight: 900, scrollY: 0, addEventListener(t, f) { (ecouteurs[t] = ecouteurs[t] || []).push(f); } };
 const ctx = vm.createContext({ document, window: fenetre, Terminal, FitAddon: { FitAddon: class { fit() { ajustements++; } } },
   TextEncoder, Promise, location: { protocol: 'https:', host: 'h' },
-  getComputedStyle: n => n && n.padding ? { getPropertyValue: () => '', paddingTop: '20px', paddingBottom: '40px', rowGap: '15px' }
+  getComputedStyle: n => n && n.zero ? { getPropertyValue: () => '', paddingTop: '0px', paddingBottom: '0px', rowGap: 'normal' }
+    : n && n.padding ? { getPropertyValue: () => '', paddingTop: '20px', paddingBottom: '40px', rowGap: '15px' }
     : { getPropertyValue: () => '', paddingTop: '12px', paddingBottom: '12px', rowGap: 'normal' },
   MutationObserver: class { observe() {} }, ResizeObserver: class { constructor(f) { this.f = f; } observe(n) { observes.push([n, this.f]); } },
   fetch: () => new Promise(() => {}), performance: { now: () => 0 },
-  WebSocket: class { constructor(u, p) { this.readyState = 0; sockets.push([u, p || null]); } send() {} close() {} } });
+  WebSocket: class { constructor(u, p) { this.readyState = 0; sockets.push([u, p || null]); fenetreSockets.push(this); } send() {} close() {} } });
 fenetre.ResizeObserver = ctx.ResizeObserver;
 vm.runInContext(src, ctx);
 if (pret) pret();
@@ -181,6 +189,17 @@ func TestTerminalPleineHauteur(t *testing.T) {
 	}
 }
 
+// TestTerminalMargeDesAncetres : la marge basse est portée plus haut que
+// le parent direct (main.page autour de .termwrap) : elle compte aussi,
+// la page ne défile pas.
+func TestTerminalMargeDesAncetres(t *testing.T) {
+	var r hauteurs
+	lancerBanc(t, "terminal.js", scenarioHauteur, map[string]any{"ancetres": true}, &r)
+	if r.Ouverture != "753px" || r.Reduite != "453px" {
+		t.Errorf("hauteurs %+v, attendu 753px puis 453px", r)
+	}
+}
+
 // TestRelecturePleineHauteur : la relecture descend jusqu'au bas de la
 // fenêtre en laissant la place de ce qui la suit (frise, boutons).
 func TestRelecturePleineHauteur(t *testing.T) {
@@ -251,5 +270,41 @@ setTimeout(() => {
 	}
 	if r.URL != "wss://h/ws/terminal?device=1&type=ssh&address=192.0.2.10&credential=7%26x%3D1&cols=80&rows=24" || !r.Fige || !r.Cache {
 		t.Errorf("au clic : %+v", r)
+	}
+}
+
+// TestTerminalJamaisOuvert : revalidation annulée avant toute ouverture :
+// pas de « Session fermée », un bouton « Se connecter » ; une session
+// ouverte puis finie montre « Session fermée » et « Reconnecter ».
+func TestTerminalJamaisOuvert(t *testing.T) {
+	var r struct {
+		Etat, Bouton       string
+		Visible            bool
+		EtatFin, BoutonFin string
+	}
+	lancerBanc(t, "terminal.js", `
+let refuser = true;
+fenetre.RelaisElevation = { obtenir: () => refuser ? Promise.reject(new Error('annule')) : Promise.resolve('j') };
+const etat = elements['[data-etat]'];
+setTimeout(() => {
+  const b = crees.find(n => n.className === 'btn');
+  const res = { Etat: etat.textContent || '', Bouton: b ? b.textContent : '', Visible: b ? !b.hidden : false };
+  refuser = false;
+  b.ecoute.click();
+  setTimeout(() => {
+    const s = sockets.length;
+    const ws = fenetreSockets[fenetreSockets.length - 1];
+    ws.onclose();
+    res.EtatFin = etat.textContent || '';
+    res.BoutonFin = b.textContent;
+    console.log(JSON.stringify(res));
+  }, 10);
+}, 10);`, map[string]any{"elements": []string{"[data-etat]"},
+		"dataset": map[string]string{"type": "shell", "reconnect": "Reconnecter", "closed": "Session fermée", "connect": "Se connecter"}}, &r)
+	if r.Etat != "" || r.Bouton != "Se connecter" || !r.Visible {
+		t.Errorf("jamais ouverte : %+v", r)
+	}
+	if r.EtatFin != "Session fermée" || r.BoutonFin != "Reconnecter" {
+		t.Errorf("après une session : %+v", r)
 	}
 }

@@ -263,6 +263,8 @@ func TestTerminalParametresAnglais(t *testing.T) {
 	defer srv.Close()
 	n := navigateur(t, srv, "/ws/terminal?device=1&port=console1&cols=120&rows=32")
 	lireJusqua(t, n, func(m etatJSON, _ string) bool { return m.T == "etat" && m.Moi })
+	b.flux.sortie.Write([]byte("Router>"))
+	lireJusqua(t, n, func(_ etatJSON, s string) bool { return strings.Contains(s, "Router>") })
 	n.Close(websocket.StatusNormalClosure, "")
 	attendreQue(t, b.flux.Ferme)
 	if l := lireEnregistrement(t, b)[0]; !strings.Contains(l, `"width":120,"height":32`) {

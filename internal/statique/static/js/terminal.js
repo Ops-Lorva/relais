@@ -1,7 +1,9 @@
 // Console série, shell du boîtier ou adresse SSH dans le navigateur. Pour
 // chaque [data-terminal] (attributs data-boitier, data-port, data-type="shell"
 // sans port, ou data-ssh="<adresse>", et les libellés traduits
-// data-reconnect et data-closed), ouvre /ws/terminal et y attache un xterm.
+// data-connect, data-reconnect et data-closed), ouvre /ws/terminal dès
+// l'arrivée et y attache un xterm. Revalidation annulée avant toute
+// session : « Se connecter », sans « Session fermée ».
 // Dans le .termbar voisin : [data-etat] reçoit l'état du clavier ou la
 // raison de fin, textes traduits par le hub, les boutons
 // [data-action="main|rendre|break"] pilotent la salle. Une adresse SSH ne
@@ -41,14 +43,18 @@
 
   // hauteurLibre rend la hauteur qui mène el jusqu'au bas de la fenêtre
   // (page en haut), moins ce qui le suit dans son parent : éléments
-  // visibles, écarts et marge basse. min-height de .term reste le plancher.
-  // Même calcul dans relecture.js.
+  // visibles, écarts et marge basse, et les marges basses des ancêtres.
+  // min-height de .term reste le plancher. Calcul voisin dans relecture.js.
   function hauteurLibre(el) {
     var s = getComputedStyle(el.parentNode);
     var ecart = parseFloat(s.rowGap) || 0;
     var apres = parseFloat(s.paddingBottom) || 0;
     for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
       if (n.offsetHeight) apres += n.offsetHeight + ecart;
+    }
+    // Marges basses des ancêtres (main.page autour de .termwrap).
+    for (var a = el.parentNode.parentNode; a && a.nodeType !== 9; a = a.parentNode) {
+      apres += parseFloat(getComputedStyle(a).paddingBottom) || 0;
     }
     var haut = el.getBoundingClientRect().top + (window.scrollY || 0);
     return Math.max(Math.floor(window.innerHeight - haut - apres), 0);
@@ -78,14 +84,18 @@
     var ssh = el.dataset.ssh || '';
     var identifiant = ssh ? barre.querySelector('[data-identifiant]') : null;
     var reconnecter = ssh ? barre.querySelector('[data-action="ouvrir"]') : null;
-    if (!reconnecter) {
+    var cree = !reconnecter;
+    if (cree) {
       reconnecter = document.createElement('button');
       reconnecter.type = 'button';
       reconnecter.className = 'btn';
-      reconnecter.textContent = el.dataset.reconnect || 'Reconnect';
+      reconnecter.textContent = el.dataset.connect || el.dataset.reconnect || 'Connect';
       montrer(reconnecter, false);
       (barre.querySelector('.hold') || barre).appendChild(reconnecter);
     }
+    // ouverte : une session a été ouverte sur cette page ; le bouton passe
+    // de « Se connecter » à « Reconnecter ».
+    var ouverte = false;
     function choisir(oui) {
       montrer(reconnecter, oui);
       if (identifiant) identifiant.disabled = !oui;
@@ -139,6 +149,7 @@
       term.options.disableStdin = true;
       etat.textContent = raison || el.dataset.closed || '';
       Object.keys(boutons).forEach(function (a) { montrer(boutons[a], false); });
+      if (cree && el.dataset.reconnect) reconnecter.textContent = el.dataset.reconnect;
       choisir(true);
     }
 
@@ -148,7 +159,7 @@
       term.reset();
       var elevation = window.RelaisElevation ? window.RelaisElevation.obtenir() : Promise.resolve('');
       elevation.then(ouvrir, function () {
-        etat.textContent = el.dataset.closed || '';
+        etat.textContent = ouverte ? (el.dataset.closed || '') : '';
         choisir(true);
       });
     }
@@ -168,6 +179,7 @@
         '&cols=' + term.cols + '&rows=' + term.rows;
       // Le jeton d'élévation part en sous-protocole, jamais dans l'adresse.
       var s = jeton ? new WebSocket(url, ['relais', 'relais.elevation.' + jeton]) : new WebSocket(url);
+      ouverte = true;
       s.binaryType = 'arraybuffer';
       ws = s;
       s.onmessage = function (ev) {

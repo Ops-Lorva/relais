@@ -593,3 +593,91 @@ func TestSalleDebit(t *testing.T) {
 		t.Fatalf("nom lu %q : plus d'une écriture dans la minute", nom)
 	}
 }
+
+// TestRattrapageApresRechargement : la sortie récente d'une console reste
+// servie à la prochaine ouverture (rechargement de la page, retour sur
+// l'onglet) quand la salle s'est fermée entre-temps ; l'enregistrement de
+// la nouvelle session ne la reprend pas. Un shell n'est jamais rejoué.
+func TestRattrapageApresRechargement(t *testing.T) {
+	b := nouveauBanc(t)
+	c1 := b.rejoindre(t, lea)
+	b.flux.sortie.Write([]byte("SW-CLINIQUE#"))
+	attendre(t, c1, sortieContient("SW-CLINIQUE#"))
+	c1.Quitter()
+
+	b.flux = nouveauFauxFlux()
+	c2 := b.rejoindre(t, marc)
+	defer c2.Quitter()
+	attendre(t, c2, sortieContient("SW-CLINIQUE#"))
+	c2.Quitter()
+	var n int
+	b.d.DB.QueryRow(`SELECT COUNT(*) FROM sessions_terminal`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("rattrapage enregistré comme une nouvelle session : %d sessions", n)
+	}
+
+	shell := Cible{BoitierID: 1, Boitier: "Relais-01", Type: "shell"}
+	s1, err := b.salles.Rejoindre(shell, lea, "fr", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _ := b.shell(0)
+	f.sortie.Write([]byte("root@relais:~#"))
+	attendre(t, s1, sortieContient("root@relais:~#"))
+	s1.Quitter()
+	s2, err := b.salles.Rejoindre(shell, lea, "fr", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Quitter()
+	attendre(t, s2, etat("Léa", true, 0))
+	select {
+	case e := <-s2.Sortie():
+		if e.Binaire {
+			t.Fatalf("shell rejoué : %q", e.Donnees)
+		}
+	default:
+	}
+}
+
+// TestSessionVideSansTrace : une ouverture sans aucun octet échangé
+// (rechargement de la page) ne laisse ni session ni fichier ; la session
+// naît au premier octet, sortie ou frappe, avec l'heure d'ouverture et
+// les marqueurs d'avant.
+func TestSessionVideSansTrace(t *testing.T) {
+	b := nouveauBanc(t)
+	compter := func() int {
+		var n int
+		b.d.DB.QueryRow(`SELECT COUNT(*) FROM sessions_terminal`).Scan(&n)
+		return n
+	}
+	for range 3 {
+		c := b.rejoindre(t, lea)
+		attendre(t, c, etat("Léa", true, 0))
+		c.Quitter()
+		b.flux = nouveauFauxFlux()
+	}
+	if n := compter(); n != 0 {
+		t.Fatalf("%d sessions vides enregistrées", n)
+	}
+	if l, _ := os.ReadDir(filepath.Join(b.d.Cfg.Donnees, "sessions")); len(l) != 0 {
+		t.Fatalf("%d fichiers de session vides", len(l))
+	}
+
+	c := b.rejoindre(t, lea)
+	attendre(t, c, etat("Léa", true, 0))
+	c.Taper([]byte("\r"))
+	sousPeu(t, "session à la frappe", func() bool { return compter() == 1 })
+	b.flux.sortie.Write([]byte("SW-CLINIQUE>"))
+	attendre(t, c, sortieContient("SW-CLINIQUE>"))
+	c.Quitter()
+	lignes := lireEnregistrement(t, b)
+	if !strings.Contains(strings.Join(lignes, "\n"), "main: Léa") || !strings.Contains(strings.Join(lignes, "\n"), "SW-CLINIQUE>") {
+		t.Fatalf("enregistrement : %q", lignes)
+	}
+	var fin, octets int64
+	b.d.DB.QueryRow(`SELECT fin, octets FROM sessions_terminal`).Scan(&fin, &octets)
+	if fin == 0 || octets != int64(len("SW-CLINIQUE>")) {
+		t.Fatalf("fin %d octets %d", fin, octets)
+	}
+}

@@ -13,7 +13,7 @@
 {{- .Barre}}
 {{- .Resultat}}
 {{- if .Terminal}}
-<div class="term" data-terminal data-boitier="{{$id}}" {{if $x.Shell}}data-type="shell"{{else if $x.SSH}}data-ssh="{{$x.Adresse}}"{{else}}data-port="{{$x.Port}}"{{end}} data-reconnect="{{t "console.terminal.reconnect"}}" data-closed="{{t "console.terminal.closed"}}"></div>
+<div class="term" data-terminal data-boitier="{{$id}}" {{if $x.Shell}}data-type="shell"{{else if $x.SSH}}data-ssh="{{$x.Adresse}}"{{else}}data-port="{{$x.Port}}"{{end}} data-connect="{{t "console.terminal.connect"}}" data-reconnect="{{t "console.terminal.reconnect"}}" data-closed="{{t "console.terminal.closed"}}"></div>
 {{- else}}
 <div class="term"><span class="badge{{if or .HorsLigne .Attention}} ko{{else}} up{{end}}">{{if .HorsLigne}}{{t "ui.device.offline" (depuis .Tete.VuLe)}}{{else}}{{.Badge}}{{end}}</span>
 {{- with .CleChangee}}

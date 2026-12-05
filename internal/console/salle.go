@@ -24,6 +24,9 @@ const (
 	fileClient = 256
 	// delaiOuverture borne l'ouverture du flux sur le boîtier.
 	delaiOuverture = 15 * time.Second
+	// dureeRattrapage : la sortie récente d'une console fermée reste servie
+	// à la prochaine ouverture pendant ce délai.
+	dureeRattrapage = time.Hour
 )
 
 // Cible désigne le terminal visé : la console d'un port, avec les noms
@@ -71,11 +74,45 @@ type Salles struct {
 	mu      sync.Mutex
 	salles  map[cleSalle]*salle
 	suivant uint64 // dernier numéro de shell
+
+	// derniers garde la sortie récente des consoles dont la salle s'est
+	// fermée (rechargement de la page, retour sur l'onglet), servie à la
+	// salle suivante ; jamais celle d'un shell ou d'une session SSH.
+	muDerniers sync.Mutex
+	derniers   map[cleSalle]sortieGardee
+}
+
+// sortieGardee est la sortie récente d'une console fermée.
+type sortieGardee struct {
+	octets []byte
+	quand  time.Time
 }
 
 // NouvellesSalles rend un registre de salles vide.
 func NouvellesSalles(d *app.Deps) *Salles {
-	return &Salles{d: d, salles: map[cleSalle]*salle{}}
+	return &Salles{d: d, salles: map[cleSalle]*salle{}, derniers: map[cleSalle]sortieGardee{}}
+}
+
+// garder retient la sortie récente de la console k.
+func (s *Salles) garder(k cleSalle, octets []byte) {
+	if len(octets) == 0 {
+		return
+	}
+	s.muDerniers.Lock()
+	defer s.muDerniers.Unlock()
+	s.derniers[k] = sortieGardee{append([]byte(nil), octets...), time.Now()}
+}
+
+// reprendre rend la sortie gardée de la console k, si elle est récente.
+func (s *Salles) reprendre(k cleSalle) []byte {
+	s.muDerniers.Lock()
+	defer s.muDerniers.Unlock()
+	g, ok := s.derniers[k]
+	if !ok || time.Since(g.quand) > dureeRattrapage {
+		delete(s.derniers, k)
+		return nil
+	}
+	return append([]byte(nil), g.octets...)
 }
 
 type salle struct {
@@ -137,6 +174,9 @@ func (s *Salles) Rejoindre(c Cible, u *app.Utilisateur, langue string, cols, lig
 		sl, existe := s.salles[k]
 		if !existe {
 			sl = &salle{s: s, cle: k, cible: c, pret: make(chan struct{}), clients: map[*Client]struct{}{}}
+			if !c.prive() {
+				sl.tampon = s.reprendre(k)
+			}
 			s.salles[k] = sl
 		}
 		s.mu.Unlock()
@@ -277,6 +317,16 @@ func (sl *salle) recevoir(p []byte) {
 		n := copy(sl.tampon, sl.tampon[len(sl.tampon)-tailleRattrapage:])
 		sl.tampon = sl.tampon[:n]
 	}
+	if err := sl.enr.demarrer(); err != nil {
+		// Session non enregistrable : elle s'arrête plutôt que de
+		// continuer sans trace.
+		if !sl.enr.signale {
+			sl.enr.signale = true
+			log.Printf("console: enregistrement de la session : %v", err)
+			go sl.terminer(motif{"console.end.error", []any{err.Error()}})
+		}
+		return
+	}
 	sl.enr.sortie(p)
 	for c := range sl.clients {
 		c.envoyer(Envoi{Binaire: true, Donnees: append([]byte(nil), p...)})
@@ -317,6 +367,9 @@ func (sl *salle) finir(raison motif) bool {
 		return false
 	}
 	sl.finie = true
+	if !sl.cible.prive() {
+		sl.s.garder(sl.cle, sl.tampon)
+	}
 	for c := range sl.clients {
 		fin, _ := json.Marshal(map[string]string{"t": "fin", "raison": raison.texte(c.langue)})
 		c.envoyer(Envoi{Donnees: fin})
@@ -447,9 +500,25 @@ func (c *Client) auClavier() agentproto.Flux {
 	return sl.flux
 }
 
-// Taper envoie une frappe au boîtier, si c a la main.
+// Taper envoie une frappe au boîtier, si c a la main ; la première
+// démarre l'enregistrement de la session.
 func (c *Client) Taper(p []byte) {
 	if f := c.auClavier(); f != nil {
+		if len(p) > 0 {
+			sl := c.salle
+			sl.mu.Lock()
+			err := sl.enr.demarrer()
+			signaler := err != nil && !sl.enr.signale
+			sl.enr.signale = sl.enr.signale || err != nil
+			sl.mu.Unlock()
+			if err != nil {
+				if signaler {
+					log.Printf("console: enregistrement de la session : %v", err)
+					sl.terminer(motif{"console.end.error", []any{err.Error()}})
+				}
+				return
+			}
+		}
 		if _, err := f.Write(p); err != nil {
 			log.Printf("console: frappe : %v", err)
 		}
