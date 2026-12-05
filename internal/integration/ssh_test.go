@@ -189,8 +189,11 @@ func TestBoutEnBoutSSH(t *testing.T) {
 	id := a.Rep.BoitierID
 	attendre(t, "boîtier en ligne", func() bool { return h.P.EnLigne(id) })
 
-	exiger(t, "adresse déclarée", lea.post(fmt.Sprintf("/devices/%d/connections/ssh", id), url.Values{"adresse": {adresseSSHJ7},
-		"elevation": {lea.elever()}}), http.StatusSeeOther)
+	// Déclarer une adresse SSH : admin seulement (M1 de l'audit v1).
+	exiger(t, "adresse déclarée par un technicien", lea.post(fmt.Sprintf("/devices/%d/connections/ssh", id), url.Values{"adresse": {adresseSSHJ7},
+		"elevation": {lea.elever()}}), http.StatusForbidden)
+	exiger(t, "adresse déclarée", admin.post(fmt.Sprintf("/devices/%d/connections/ssh", id), url.Values{"adresse": {adresseSSHJ7},
+		"elevation": {admin.elever()}}), http.StatusSeeOther)
 	exiger(t, "identifiant du coffre", admin.post(fmt.Sprintf("/sites/%d/credentials/new", site), url.Values{"nom": {"Accès équipement"},
 		"utilisateur": {userSSHJ7}, "mdp": {mdpSSHJ7}, "elevation": {admin.elever()}}), http.StatusSeeOther)
 	var coffre int64

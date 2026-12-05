@@ -107,8 +107,9 @@ func TestBureauDroits(t *testing.T) {
 		if acc := c.n.get(pageSite + "/access").Corps; !strings.Contains(acc, "Tous les techniciens") {
 			t.Errorf("%s : l'onglet Accès ne dit pas « tous les techniciens »", c.nom)
 		}
-		// Agir : connexions, console, dépôt d'un fichier au site.
-		if !strings.Contains(f, fiche+"/connections/ssh") {
+		// Agir : connexions (renommer ; déclarer une adresse SSH est réservé
+		// à l'admin), console, dépôt d'un fichier au site.
+		if !strings.Contains(f, fiche+"/connections/console:console1/name") || strings.Contains(f, fiche+"/connections/ssh\"") == c.tech {
 			t.Errorf("%s : ne peut pas agir sur le boîtier du Bureau", c.nom)
 		}
 		tm, _, err := c.n.ouvrirTerminal(a.Rep.BoitierID, "console1")
