@@ -185,3 +185,23 @@ func TestEvenementsInternes(t *testing.T) {
 		t.Errorf("%d envoi(s)", n)
 	}
 }
+
+// TestDestinatairesParGroupe : Marc (Cabinet Est) reçoit l'événement d'un
+// boîtier de la Clinique Nord quand un groupe lui ouvre ce site ; Léa,
+// qui l'a en direct et par groupe, n'est comptée qu'une fois ; le groupe
+// archivé, Marc ne reçoit plus rien.
+func TestDestinatairesParGroupe(t *testing.T) {
+	d := banc(t)
+	s := nouveauService(d)
+	b := int64(4)
+	e := evenements.Evenement{Type: evenements.BoitierTechnicien, BoitierID: &b}
+	g := apptest.AccorderGroupe(t, d.DB, 3, "Nord pour Marc", 1)
+	apptest.AccorderGroupe(t, d.DB, 2, "Nord pour Léa", 1, 2)
+	if ids := destinatairesDe(t, s, e); !slices.Equal(ids, []int64{1, 2, 3}) {
+		t.Fatalf("par groupe : %v", ids)
+	}
+	apptest.ArchiverGroupe(t, d.DB, g)
+	if ids := destinatairesDe(t, s, e); !slices.Equal(ids, []int64{1, 2}) {
+		t.Fatalf("groupe archivé : %v", ids)
+	}
+}

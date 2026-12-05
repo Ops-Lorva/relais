@@ -7,6 +7,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
@@ -94,5 +95,28 @@ func TestCleHoteStable(t *testing.T) {
 	valeur, chiffre, err := store.LireReglage(ctx, b.d.DB, cleReglage)
 	if err != nil || !chiffre || len(valeur) == 0 {
 		t.Fatalf("réglage %s : chiffré %v, %v", cleReglage, chiffre, err)
+	}
+}
+
+// TestRebondParGroupe : Marc (site 2) rebondit vers Relais-01 (site 1)
+// dès que le site 1 lui vient d'un groupe, et plus une fois le groupe
+// archivé ; les droits sont relus à chaque rebond.
+func TestRebondParGroupe(t *testing.T) {
+	b := nouveauBanc(t)
+	cl := b.client(t, "marc", b.marc)
+	if c, err := cl.Dial("tcp", "relais-01:22"); err == nil {
+		c.Close()
+		t.Fatal("rebond hors de ses sites")
+	}
+	g := apptest.AccorderGroupe(t, b.d.DB, 2, "Région Nord", 1)
+	c, err := cl.Dial("tcp", "relais-01:22")
+	if err != nil {
+		t.Fatalf("rebond par groupe : %v", err)
+	}
+	c.Close()
+	apptest.ArchiverGroupe(t, b.d.DB, g)
+	if c, err := cl.Dial("tcp", "relais-01:22"); err == nil {
+		c.Close()
+		t.Fatal("rebond après archivage du groupe")
 	}
 }

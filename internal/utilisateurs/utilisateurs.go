@@ -189,6 +189,8 @@ type requeteur interface {
 	QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error)
 }
 
+// sitesDe rend les droits directs du compte (fiche utilisateur) ; les
+// sites qui lui viennent d'un groupe se lisent dans la vue sites_ouverts.
 func sitesDe(ctx context.Context, db requeteur, utilisateurID int64) ([]int64, error) {
 	rows, err := db.QueryContext(ctx, `SELECT site_id FROM utilisateur_sites WHERE utilisateur_id = ? ORDER BY site_id`, utilisateurID)
 	if err != nil {
@@ -316,7 +318,7 @@ func rendreUtilisateurs(w http.ResponseWriter, r *http.Request, d *app.Deps, cod
 
 func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT u.id, u.nom, u.email, u.role, u.tous_sites, u.actif,
-			(SELECT COUNT(*) FROM utilisateur_sites s WHERE s.utilisateur_id = u.id),
+			(SELECT COUNT(DISTINCT s.site_id) FROM sites_ouverts s WHERE s.utilisateur_id = u.id),
 			(SELECT COUNT(*) FROM cles_ssh c WHERE c.utilisateur_id = u.id AND c.retiree_le IS NULL),
 			u.derniere_connexion, u.desactive_le,
 			(SELECT COUNT(*) FROM totp t WHERE t.utilisateur_id = u.id AND t.confirme_le IS NOT NULL AND t.retire_le IS NULL),

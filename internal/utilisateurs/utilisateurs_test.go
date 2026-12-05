@@ -601,3 +601,27 @@ func TestPublicationCleRetiree(t *testing.T) {
 		t.Fatalf("événement %+v", e)
 	}
 }
+
+// TestComptesSitesCouverts : la liste des comptes compte les sites
+// couverts, droits directs et groupes, chacun une fois ; la fiche garde
+// les seuls droits directs.
+func TestComptesSitesCouverts(t *testing.T) {
+	d, _ := hub(t)
+	sites(t, d)
+	ctx := context.Background()
+	lea, _, err := Creer(ctx, d, Nouveau{Nom: "Léa", Email: "lea@example.test", Role: "technicien", Sites: []int64{1}}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apptest.AccorderGroupe(t, d.DB, lea, "Est", 1, 2)
+	l, err := listerComptes(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l) != 1 || l[0].NbSites != 2 {
+		t.Fatalf("comptes : %+v", l)
+	}
+	if directs, err := sitesDe(ctx, d.DB, lea); err != nil || len(directs) != 1 || directs[0] != 1 {
+		t.Fatalf("droits directs : %v %v", directs, err)
+	}
+}

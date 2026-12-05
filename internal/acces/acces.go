@@ -224,7 +224,7 @@ func charger(ctx context.Context, db *sql.DB, id int64) (u *app.Utilisateur, nom
 	if !actif {
 		return nil, u.Nom, nil
 	}
-	rows, err := db.QueryContext(ctx, `SELECT site_id FROM utilisateur_sites WHERE utilisateur_id = ? ORDER BY site_id`, id)
+	rows, err := db.QueryContext(ctx, `SELECT DISTINCT site_id FROM sites_ouverts WHERE utilisateur_id = ? ORDER BY site_id`, id)
 	if err != nil {
 		return nil, "", err
 	}

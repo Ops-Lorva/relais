@@ -404,3 +404,20 @@ func TestAdminNonTouche(t *testing.T) {
 		t.Fatal("connexion SSH fermée")
 	}
 }
+
+// TestDroitParGroupe : Léa n'a plus le site 1 en direct mais par un
+// groupe : ses accès restent ouverts ; le groupe archivé, tout se ferme.
+func TestDroitParGroupe(t *testing.T) {
+	b := nouveauBanc(t)
+	g := apptest.AccorderGroupe(t, b.d.DB, 1, "Région Nord", 1)
+	if _, err := b.d.DB.Exec(`UPDATE utilisateur_sites_droits SET retire_le = 1 WHERE utilisateur_id = 1 AND site_id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	o := b.ouvrir(t, lea, "lea")
+	b.d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurDroits, SujetID: id(1), ActeurID: id(2), Acteur: "Bruno"})
+	time.Sleep(200 * time.Millisecond)
+	toujoursOuverts(t, o)
+	apptest.ArchiverGroupe(t, b.d.DB, g)
+	b.d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurDroits, SujetID: id(1), ActeurID: id(2), Acteur: "Bruno"})
+	tousFermes(t, o, time.Second)
+}

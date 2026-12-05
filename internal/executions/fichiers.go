@@ -329,7 +329,7 @@ func lanceur(ctx context.Context, d *app.Deps, id int64) (*app.Utilisateur, stri
 	if err != nil || !actif {
 		return nil, langue, err
 	}
-	rows, err := d.DB.QueryContext(ctx, `SELECT site_id FROM utilisateur_sites WHERE utilisateur_id = ? ORDER BY site_id`, id)
+	rows, err := d.DB.QueryContext(ctx, `SELECT DISTINCT site_id FROM sites_ouverts WHERE utilisateur_id = ? ORDER BY site_id`, id)
 	if err != nil {
 		return nil, "", err
 	}

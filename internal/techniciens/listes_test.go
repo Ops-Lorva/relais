@@ -158,3 +158,38 @@ func TestPasDEnvoiSiInchange(t *testing.T) {
 		t.Errorf("après changement de PIN : %+v", listes)
 	}
 }
+
+// TestListeParGroupe : Sam (site Sud) entre dans la liste d'un boîtier du
+// Nord quand un groupe lui ouvre le Nord, une seule fois ; il en sort
+// quand le groupe est archivé.
+func TestListeParGroupe(t *testing.T) {
+	ctx := context.Background()
+	d := apptest.Deps(t)
+	nord, sud := creerSite(t, d, "Nord"), creerSite(t, d, "Sud")
+	sam := creerUtilisateur(t, d, "sam@example.test", "Sam", "technicien", false, sud)
+	choisir(t, d, sam, "583923")
+	boitierNord := creerBoitier(t, d, "Relais-01", &nord)
+	liste := func() []string {
+		t.Helper()
+		l, err := Liste(ctx, d, boitierNord)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return identifiants(l)
+	}
+	if got := liste(); len(got) != 0 {
+		t.Fatalf("avant le groupe : %v", got)
+	}
+	g := apptest.AccorderGroupe(t, d.DB, sam.ID, "Tout", nord, sud)
+	apptest.AccorderGroupe(t, d.DB, sam.ID, "Nord encore", nord)
+	if got := liste(); !egales(got, []string{"sam"}) {
+		t.Fatalf("par groupe : %v", got)
+	}
+	apptest.ArchiverGroupe(t, d.DB, g)
+	if _, err := d.DB.Exec(`UPDATE groupes_sites SET retire_le = 3`); err != nil {
+		t.Fatal(err)
+	}
+	if got := liste(); len(got) != 0 {
+		t.Fatalf("groupes archivés : %v", got)
+	}
+}

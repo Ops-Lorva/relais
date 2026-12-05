@@ -160,7 +160,7 @@ func (s *service) destinataires(ctx context.Context, e evenements.Evenement) ([]
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	rows, err = d.DB.QueryContext(ctx, `SELECT utilisateur_id, site_id FROM utilisateur_sites`)
+	rows, err = d.DB.QueryContext(ctx, `SELECT DISTINCT utilisateur_id, site_id FROM sites_ouverts`)
 	if err != nil {
 		return nil, err
 	}

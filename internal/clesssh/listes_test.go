@@ -267,3 +267,41 @@ func TestPasDEnvoiSiInchange(t *testing.T) {
 		t.Errorf("après ajout d'une clé : %+v", listes)
 	}
 }
+
+// TestListeParGroupe : la clé de Sam (site Sud) part vers un boîtier du
+// Nord quand un groupe lui ouvre le Nord, une fois même s'il l'a aussi en
+// direct ; plus après l'archivage du groupe.
+func TestListeParGroupe(t *testing.T) {
+	ctx := context.Background()
+	d := apptest.Deps(t)
+	nord, sud := creerSite(t, d, "Nord"), creerSite(t, d, "Sud")
+	sam := creerUtilisateur(t, d, "sam@example.test", "Sam", "technicien", false, sud)
+	ajouterCle(t, d, sam)
+	boitierNord := creerBoitier(t, d, "Relais-01", &nord)
+	identifiantsNord := func() []string {
+		t.Helper()
+		cles, err := Liste(ctx, d, boitierNord)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return identifiants(cles)
+	}
+	if got := identifiantsNord(); len(got) != 0 {
+		t.Fatalf("avant le groupe : %v", got)
+	}
+	g := apptest.AccorderGroupe(t, d.DB, sam.ID, "Tout", nord, sud)
+	apptest.AccorderGroupe(t, d.DB, sam.ID, "Nord encore", nord)
+	if got := identifiantsNord(); !egales(got, []string{"sam"}) {
+		t.Fatalf("par groupe : %v", got)
+	}
+	apptest.ArchiverGroupe(t, d.DB, g)
+	if got := identifiantsNord(); !egales(got, []string{"sam"}) {
+		t.Fatalf("un groupe encore : %v", got)
+	}
+	if _, err := d.DB.Exec(`UPDATE groupes_sites SET retire_le = 3`); err != nil {
+		t.Fatal(err)
+	}
+	if got := identifiantsNord(); len(got) != 0 {
+		t.Fatalf("groupes archivés : %v", got)
+	}
+}

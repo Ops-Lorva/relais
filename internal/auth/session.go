@@ -177,7 +177,7 @@ func utilisateurSession(r *http.Request, d *app.Deps) (*app.Utilisateur, *sessio
 	if u.TousSites || u.EstAdmin() {
 		return u, s, langue, nil
 	}
-	rows, err := d.DB.QueryContext(ctx, `SELECT site_id FROM utilisateur_sites WHERE utilisateur_id = ? ORDER BY site_id`, u.ID)
+	rows, err := d.DB.QueryContext(ctx, `SELECT DISTINCT site_id FROM sites_ouverts WHERE utilisateur_id = ? ORDER BY site_id`, u.ID)
 	if err != nil {
 		return nil, nil, "", err
 	}
