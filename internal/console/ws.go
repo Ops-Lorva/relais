@@ -15,6 +15,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -33,10 +34,13 @@ type commande struct {
 }
 
 // terminal sert GET /ws/terminal?device=<id>&port=<port_id>[&cols=n&rows=n]
-// pour une console, ou GET /ws/terminal?device=<id>&type=shell[&cols=n&rows=n]
-// pour le shell du boîtier, sans port : cols et rows, facultatifs, servent
-// si le flux est ouvert par cette connexion. Un paramètre manquant, mal
-// formé, en trop ou sous son ancien nom (boitier, lignes) rend 400. La session doit être revalidée
+// pour une console, GET /ws/terminal?device=<id>&type=shell[&cols=n&rows=n]
+// pour le shell du boîtier, sans port, ou GET
+// /ws/terminal?device=<id>&type=ssh&address=<adresse>[&credential=<id>]
+// pour une adresse SSH déclarée (identifiant du coffre, sinon saisie dans
+// le terminal) : cols et rows, facultatifs, servent si le flux est ouvert
+// par cette connexion. Un paramètre manquant, mal formé, en trop ou sous
+// son ancien nom (boitier, lignes) rend 400. La session doit être revalidée
 // (auth.ExigerElevation, jeton en sous-protocole) ; chaque ouverture
 // publie terminal.ouvert.
 func terminal(s *Salles) http.HandlerFunc {
@@ -45,10 +49,14 @@ func terminal(s *Salles) http.HandlerFunc {
 		q := r.URL.Query()
 		id, err := strconv.ParseInt(q.Get("device"), 10, 64)
 		typ := q.Get("type")
-		portValide := q.Get("port") != ""
-		if typ == "shell" {
-			portValide = !q.Has("port")
-		} else if typ != "" && typ != "console" {
+		portValide := q.Get("port") != "" && !q.Has("address") && !q.Has("credential")
+		switch typ {
+		case "", "console":
+		case "shell":
+			portValide = !q.Has("port") && !q.Has("address") && !q.Has("credential")
+		case "ssh":
+			portValide = !q.Has("port") && q.Get("address") != ""
+		default:
 			portValide = false
 		}
 		if err != nil || !portValide || q.Has("boitier") || q.Has("lignes") {
@@ -56,12 +64,24 @@ func terminal(s *Salles) http.HandlerFunc {
 			return
 		}
 		u := app.UtilisateurDe(ctx)
-		cible, ok, err := chercherCible(r, s.d, u, id, q.Get("port"))
-		if typ == "shell" {
-			cible.Type = typ
+		var cible Cible
+		var ok bool
+		if typ == "ssh" {
+			var refus *erreurSSH
+			cible, refus, err = chercherSSH(r, s.d, u, id, q.Get("address"), q.Get("credential"))
+			if refus != nil {
+				ui.Erreur(w, r, refus.code, i18n.TC(ctx, refus.cle))
+				return
+			}
+			ok = true
+		} else {
+			cible, ok, err = chercherCible(r, s.d, u, id, q.Get("port"))
+			if typ == "shell" {
+				cible.Type = typ
+			}
 		}
 		if err != nil {
-			log.Printf("console: %s : %v", r.URL, err)
+			log.Printf("console: %s : %v", r.URL.Path, err)
 			ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(ctx, "ui.error.internal"))
 			return
 		}
@@ -85,10 +105,28 @@ func terminal(s *Salles) http.HandlerFunc {
 		defer ws.CloseNow()
 
 		// Un agent trop ancien ignore la demande de shell sans répondre :
-		// le motif est donné sans attendre le délai d'ouverture.
+		// le motif est donné sans attendre le délai d'ouverture. Un agent
+		// antérieur à la 0.7.0 refuserait l'adresse : rien n'est tenté.
 		if cible.shell() && cible.agentAncien {
 			finir(ctx, ws, i18n.T(langue, "console.error.agent_outdated"))
 			return
+		}
+		if cible.ssh != nil {
+			if cible.agentAncien {
+				finir(ctx, ws, i18n.T(langue, "console.terminal.agent_update"))
+				return
+			}
+			// Clé d'hôte changée : bloqué jusqu'à l'acceptation par un admin,
+			// sans rien ouvrir.
+			if a, err := connexions.AdresseDeclaree(ctx, s.d, cible.BoitierID, cible.Port); err != nil || a.CleVue != "" {
+				finir(ctx, ws, i18n.T(langue, "console.end.ssh_host_key", cible.ssh.adresse.Addr().String()))
+				return
+			}
+			if err := ouvrirSecrets(ctx, s.d, u, cible); err != nil {
+				log.Printf("console: %s : identifiant : %v", r.URL.Path, err)
+				finir(ctx, ws, i18n.T(langue, "console.error.not_found"))
+				return
+			}
 		}
 		c, err := s.Rejoindre(cible, u, langue, cols, lignes)
 		if err != nil {
@@ -101,8 +139,11 @@ func terminal(s *Salles) http.HandlerFunc {
 		}
 		defer c.Quitter()
 		detail := map[string]string{"port": cible.NomPort}
-		if cible.shell() {
+		switch {
+		case cible.shell():
 			detail = map[string]string{"type": "shell"}
+		case cible.ssh != nil:
+			detail = map[string]string{"type": "ssh", "adresse": cible.ssh.adresse.Addr().String()}
 		}
 		s.d.Evenements.Publier(evenements.Evenement{Type: evenements.TerminalOuvert, Quand: time.Now(), BoitierID: &cible.BoitierID,
 			ActeurID: &u.ID, Acteur: u.Nom, Detail: detail})

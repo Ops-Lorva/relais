@@ -9,5 +9,7 @@
   "connexions.audit.renamed": "Cambia el nombre de una conexión",
   "connexions.audit.name_reset": "Devuelve a una conexión su nombre leído",
   "connexions.audit.added": "Declara una dirección SSH",
-  "connexions.audit.retired": "Retira una dirección declarada"
+  "connexions.audit.retired": "Retira una dirección declarada",
+  "connexions.error.host_key_changed_again": "La clave de host ha vuelto a cambiar: recargar la página",
+  "connexions.audit.host_key_accepted": "Acepta la nueva clave de host de una dirección SSH"
 }

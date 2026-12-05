@@ -33,14 +33,20 @@ type Cible struct {
 	Boitier   string // nom du boîtier
 	Port      string // ID du port, « console1 »
 	NomPort   string // nom affiché, « Console 1 »
-	Type      string // "" ou "console" : console série ; "shell" : shell du boîtier
+	Type      string // "" ou "console" : console série ; "shell" : shell du boîtier ; "ssh" : adresse SSH (Port = « ssh:<adresse> »)
 	// agentAncien : l'agent précède agentproto.VersionAgentMin et ne sert
-	// pas le shell.
+	// pas le shell ; pour une adresse SSH, agentproto.VersionAgentConnexions.
 	agentAncien bool
+	// ssh : adresse et authentification d'une cible ssh (ssh.go).
+	ssh *paramSSH
 }
 
 // shell dit si la cible est le shell du boîtier.
 func (c Cible) shell() bool { return c.Type == "shell" }
+
+// prive dit si chaque ouverture a sa salle, jamais partagée : shell du
+// boîtier, ou session SSH authentifiée par celui qui l'ouvre.
+func (c Cible) prive() bool { return c.shell() || c.ssh != nil }
 
 // nom rend le nom affiché du terminal : « Console 1 » ou « Shell ».
 func (c Cible) nom() string {
@@ -58,8 +64,8 @@ type cleSalle struct {
 }
 
 // Salles tient une salle par (boîtier, port) : un flux partagé par tous les
-// navigateurs ouverts sur cette console. Un shell n'est pas partagé : chaque
-// ouverture a sa salle.
+// navigateurs ouverts sur cette console. Un shell ou une session SSH n'est
+// pas partagé : chaque ouverture a sa salle.
 type Salles struct {
 	d       *app.Deps
 	mu      sync.Mutex
@@ -81,9 +87,13 @@ type salle struct {
 	err  error         // refus d'ouverture, lu après pret
 
 	flux agentproto.Flux
-	// lecteur lit le nom d'hôte sur l'invite d'une console ; nil pour un
-	// shell. Appelé par lire seul, hors de mu.
+	// lecteur lit le nom d'hôte sur l'invite d'une console ou d'une
+	// session SSH ; nil pour un shell. Appelé par lire seul, hors de mu.
 	lecteur *connexions.Lecteur
+	// ouvreur a ouvert la salle ; langue, la sienne (journal d'une
+	// session SSH).
+	ouvreur *app.Utilisateur
+	langue  string
 
 	mu      sync.Mutex
 	clients map[*Client]struct{}
@@ -120,7 +130,7 @@ func (s *Salles) Rejoindre(c Cible, u *app.Utilisateur, langue string, cols, lig
 	k := cleSalle{boitier: c.BoitierID, port: c.Port}
 	for {
 		s.mu.Lock()
-		if c.shell() {
+		if c.prive() {
 			s.suivant++
 			k.n = s.suivant
 		}
@@ -131,7 +141,7 @@ func (s *Salles) Rejoindre(c Cible, u *app.Utilisateur, langue string, cols, lig
 		}
 		s.mu.Unlock()
 		if !existe {
-			sl.ouvrir(u, cols, lignes)
+			sl.ouvrir(u, langue, cols, lignes)
 		}
 		<-sl.pret
 		if sl.err != nil {
@@ -153,15 +163,24 @@ func (s *Salles) retirer(sl *salle) {
 	}
 }
 
-func (sl *salle) ouvrir(u *app.Utilisateur, cols, lignes int) {
+func (sl *salle) ouvrir(u *app.Utilisateur, langue string, cols, lignes int) {
 	defer close(sl.pret)
+	sl.ouvreur, sl.langue = u, langue
 	ctx, annuler := context.WithTimeout(context.Background(), delaiOuverture)
 	defer annuler()
-	o := agentproto.OuvrirFlux{Type: "console", Port: sl.cible.Port, Cols: cols, Lignes: lignes}
-	if sl.cible.shell() {
-		o.Type, o.Port = "shell", ""
+	var f agentproto.Flux
+	var err error
+	if sl.cible.ssh != nil {
+		// Établie en arrière-plan : les invites du hub et les refus passent
+		// par le terminal.
+		f = ouvrirSSH(sl.s.d, sl.cible, u, langue, cols, lignes)
+	} else {
+		o := agentproto.OuvrirFlux{Type: "console", Port: sl.cible.Port, Cols: cols, Lignes: lignes}
+		if sl.cible.shell() {
+			o.Type, o.Port = "shell", ""
+		}
+		f, err = sl.s.d.Agents.OuvrirFlux(ctx, sl.cible.BoitierID, o)
 	}
-	f, err := sl.s.d.Agents.OuvrirFlux(ctx, sl.cible.BoitierID, o)
 	if err == nil {
 		sl.enr, err = nouvelEnregistrement(sl.s.d, sl.cible, u, cols, lignes)
 		if err != nil {
@@ -175,7 +194,10 @@ func (sl *salle) ouvrir(u *app.Utilisateur, cols, lignes int) {
 		return
 	}
 	sl.flux = f
-	if !sl.cible.shell() {
+	switch {
+	case sl.cible.ssh != nil:
+		sl.lecteur = connexions.NouveauLecteur(sl.s.d, sl.cible.BoitierID, sl.cible.Port)
+	case !sl.cible.shell():
 		sl.lecteur = connexions.NouveauLecteur(sl.s.d, sl.cible.BoitierID, "console:"+sl.cible.Port)
 	}
 	go sl.lire()
@@ -198,7 +220,9 @@ func (sl *salle) entrer(u *app.Utilisateur, langue string) (*Client, bool) {
 		sl.donnerMain(c)
 	}
 	sl.diffuserEtat()
-	if sl.cible.shell() {
+	if sl.cible.ssh != nil {
+		sl.journaliserDetail(u, "console.audit.ssh_opened", detailSSH(sl.cible, langue))
+	} else if sl.cible.shell() {
 		sl.journaliser(u, "console.audit.shell_opened")
 	} else {
 		sl.journaliser(u, "console.audit.opened")
@@ -219,7 +243,10 @@ func (sl *salle) lire() {
 		}
 		if err != nil {
 			raison := motif{cle: "console.end.lost"}
-			if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrClosedPipe) {
+			var fin *finSSH
+			if errors.As(err, &fin) {
+				raison = fin.m
+			} else if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrClosedPipe) {
 				raison = motif{"console.end.error", []any{err.Error()}}
 			} else if sl.cible.shell() && raisonFlux(sl.flux) == agentproto.RaisonFinFlux {
 				raison = motif{cle: "console.end.shell_exited"}
@@ -297,6 +324,13 @@ func (sl *salle) finir(raison motif) bool {
 	}
 	clear(sl.clients)
 	sl.clavier = nil
+	if sl.cible.ssh != nil {
+		detail := sl.cible.ssh.adresse.String()
+		if t := raison.texte(sl.langue); t != "" {
+			detail += " · " + t
+		}
+		sl.journaliserDetail(sl.ouvreur, "console.audit.ssh_closed", detail)
+	}
 	if err := sl.enr.clore(context.Background()); err != nil {
 		log.Printf("console: enregistrement de la session %d : %v", sl.enr.id, err)
 	}
@@ -357,8 +391,8 @@ func (sl *salle) donnerMain(c *Client) {
 }
 
 // diffuserEtat envoie à chacun qui a la main et combien regardent, avec ce
-// texte dans sa langue (sans texte pour un shell, qui n'est pas partagé) ;
-// sous salle.mu.
+// texte dans sa langue (sans texte pour un shell ou une session SSH, qui
+// ne sont pas partagés) ; sous salle.mu.
 func (sl *salle) diffuserEtat() {
 	nom, spectateurs := "", len(sl.clients)
 	if sl.clavier != nil {
@@ -367,7 +401,7 @@ func (sl *salle) diffuserEtat() {
 	}
 	for c := range sl.clients {
 		texte := i18n.T(c.langue, "console.state.free")
-		if sl.cible.shell() {
+		if sl.cible.prive() {
 			texte = ""
 		} else if nom != "" {
 			texte = i18n.T(c.langue, "console.state.keyboard", nom)
@@ -392,8 +426,12 @@ func (sl *salle) diffuserEtat() {
 // journaliser écrit l'action (clé de traduction) au journal, avec le nom
 // du terminal pour détail.
 func (sl *salle) journaliser(u *app.Utilisateur, action string) {
+	sl.journaliserDetail(u, action, sl.cible.nom())
+}
+
+func (sl *salle) journaliserDetail(u *app.Utilisateur, action, detail string) {
 	id := sl.cible.BoitierID
-	if err := journal.Ecrire(context.Background(), sl.s.d.DB, &u.ID, u.Nom, &id, action, sl.cible.nom()); err != nil {
+	if err := journal.Ecrire(context.Background(), sl.s.d.DB, &u.ID, u.Nom, &id, action, detail); err != nil {
 		log.Printf("console: journal : %v", err)
 	}
 }
@@ -459,13 +497,13 @@ func (c *Client) Main() {
 	sl.journaliser(c.u, "console.audit.took_control")
 }
 
-// Rendre libère le clavier si c l'a ; sans effet sur un shell, qui n'a
-// qu'un client.
+// Rendre libère le clavier si c l'a ; sans effet sur un shell ou une
+// session SSH, qui n'ont qu'un client.
 func (c *Client) Rendre() {
 	sl := c.salle
 	sl.mu.Lock()
 	defer sl.mu.Unlock()
-	if sl.finie || sl.clavier != c || sl.cible.shell() {
+	if sl.finie || sl.clavier != c || sl.cible.prive() {
 		return
 	}
 	sl.clavier = nil

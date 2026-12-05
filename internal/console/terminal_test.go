@@ -136,10 +136,10 @@ func TestSSHAgentAncienBadge(t *testing.T) {
 	if !strings.Contains(corps, `href="/devices/1/terminal?c=ssh%3A192.0.2.10" aria-pressed="true"`) || !strings.Contains(corps, "Agent à mettre à jour") {
 		t.Error("badge ou segment absent")
 	}
-	// Agent 0.7.0 : pas encore de terminal SSH, sans badge de mise à jour.
+	// Agent 0.7.0 : le terminal SSH, sans badge de mise à jour.
 	b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.7.0' WHERE id = 1`)
-	if _, corps := b.page(t, "/devices/1/terminal?c=ssh%3A192.0.2.10"); strings.Contains(corps, "data-terminal") || strings.Contains(corps, "Agent à mettre à jour") {
-		t.Error("terminal SSH avant I6")
+	if _, corps := b.page(t, "/devices/1/terminal?c=ssh%3A192.0.2.10"); !strings.Contains(corps, `data-ssh="192.0.2.10"`) || strings.Contains(corps, "Agent à mettre à jour") {
+		t.Error("terminal SSH avec un agent 0.7.0")
 	}
 }
 

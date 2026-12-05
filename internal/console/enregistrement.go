@@ -36,8 +36,11 @@ func nouvelEnregistrement(d *app.Deps, c Cible, u *app.Utilisateur, cols, lignes
 	debut := time.Now()
 	titre := c.Boitier + " · " + c.nom()
 	typ, port := "console", sql.NullString{String: c.Port, Valid: true}
-	if c.shell() {
+	switch {
+	case c.shell():
 		typ, port = "shell", sql.NullString{}
+	case c.ssh != nil:
+		typ = "ssh" // port_id : « ssh:<adresse> », valeur de la connexion
 	}
 	ctx := context.Background()
 	res, err := d.DB.ExecContext(ctx,

@@ -9,13 +9,19 @@
 <details class="ren"><summary class="btn sm"><svg aria-hidden="true"><use href="#i-pen"/></svg>{{t "console.terminal.rename"}}</summary><form method="post" action="/devices/{{$id}}/connections/{{$x.Valeur}}/name"><input type="hidden" name="retour" value="terminal"><input class="in" name="nom" value="{{$x.Nom}}" maxlength="64" required aria-label="{{t "console.terminal.name"}}"><button class="btn sm pri" type="submit">{{t "console.terminal.save"}}</button></form>
 {{- if $x.NomChoisi}}<form method="post" action="/devices/{{$id}}/connections/{{$x.Valeur}}/name/reset"><input type="hidden" name="retour" value="terminal"><button class="btn sm" type="submit">{{t "console.terminal.reset"}}</button></form>{{end}}</details>{{end}}
 <div class="r hold">{{if .Muet}}<span class="badge">{{t "console.terminal.no_response"}}</span>{{end}}
-{{- if .Terminal}}<span data-etat></span><button class="btn sm" type="button" data-action="main">{{t "console.terminal.take"}}</button><button class="btn sm" type="button" data-action="rendre">{{t "console.terminal.release"}}</button>{{if $x.Console}}<button class="btn sm" type="button" data-action="break">{{t "console.terminal.break"}}</button>{{end}}{{end}}</div></div>
+{{- if .Terminal}}<span data-etat></span>{{if $x.SSH}}<select class="in sm" data-identifiant aria-label="{{t "console.ssh.credential"}}"><option value="">{{t "console.ssh.manual"}}</option>{{range .Identifiants}}<option value="{{.Valeur}}"{{if eq .Valeur $.Donnees.IdentifiantDefaut}} selected{{end}}>{{.Libelle}}</option>{{end}}</select><button class="btn sm pri" type="button" data-action="ouvrir">{{t "console.ssh.connect"}}</button>{{end}}<button class="btn sm" type="button" data-action="main">{{t "console.terminal.take"}}</button><button class="btn sm" type="button" data-action="rendre">{{t "console.terminal.release"}}</button>{{if $x.Console}}<button class="btn sm" type="button" data-action="break">{{t "console.terminal.break"}}</button>{{end}}{{end}}</div></div>
 {{- .Barre}}
 {{- .Resultat}}
 {{- if .Terminal}}
-<div class="term" data-terminal data-boitier="{{$id}}" {{if $x.Shell}}data-type="shell"{{else}}data-port="{{$x.Port}}"{{end}} data-reconnect="{{t "console.terminal.reconnect"}}" data-closed="{{t "console.terminal.closed"}}"></div>
+<div class="term" data-terminal data-boitier="{{$id}}" {{if $x.Shell}}data-type="shell"{{else if $x.SSH}}data-ssh="{{$x.Adresse}}"{{else}}data-port="{{$x.Port}}"{{end}} data-reconnect="{{t "console.terminal.reconnect"}}" data-closed="{{t "console.terminal.closed"}}"></div>
 {{- else}}
-<div class="term"><span class="badge{{if or .HorsLigne .Attention}} ko{{else}} up{{end}}">{{if .HorsLigne}}{{t "ui.device.offline" (depuis .Tete.VuLe)}}{{else}}{{.Badge}}{{end}}</span></div>
+<div class="term"><span class="badge{{if or .HorsLigne .Attention}} ko{{else}} up{{end}}">{{if .HorsLigne}}{{t "ui.device.offline" (depuis .Tete.VuLe)}}{{else}}{{.Badge}}{{end}}</span>
+{{- with .CleChangee}}
+
+{{t "console.ssh.host_key_known"}}  <span class="mono">{{.Retenue}}</span>
+{{t "console.ssh.host_key_seen"}}  <span class="mono">{{.Vue}}</span>
+{{if .Admin}}
+<form method="post" action="/devices/{{$id}}/connections/{{$x.Valeur}}/hostkey" data-elevation><input type="hidden" name="retour" value="terminal"><input type="hidden" name="empreinte" value="{{.Vue}}"><button class="btn sm warn" type="submit">{{t "console.ssh.host_key_accept"}}</button></form>{{end}}{{end}}</div>
 {{- end}}
 </div>{{.Panneau}}</div>
 {{end}}{{end}}

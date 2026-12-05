@@ -38,6 +38,13 @@ type agentTest struct {
 // à l'URL d'agent rendue par l'appairage, jusqu'à la fin du test.
 func lancerAgent(t *testing.T, urlHub, code string) *agentTest {
 	t.Helper()
+	return lancerAgentAvec(t, urlHub, code, nil)
+}
+
+// lancerAgentAvec fait de même ; envelopper, s'il est donné, enveloppe le
+// fournisseur de flux de l'agent (flux tcp mené à un équipement du test).
+func lancerAgentAvec(t *testing.T, urlHub, code string, envelopper func(*agent.Fournisseur) agentclient.Fournisseur) *agentTest {
+	t.Helper()
 	_, pub, err := agentclient.NouvelleCleWG()
 	if err != nil {
 		t.Fatal(err)
@@ -66,13 +73,17 @@ func lancerAgent(t *testing.T, urlHub, code string) *agentTest {
 	changements := make(chan struct{}, 1)
 	surveille := make(chan struct{})
 	go func() { defer close(surveille); f.Surveiller(ctx, changements) }()
+	var fournisseur agentclient.Fournisseur = f
+	if envelopper != nil {
+		fournisseur = envelopper(f)
+	}
 	c := &agentclient.Client{
 		URLAgent:    rep.URLAgent,
 		Jeton:       rep.JetonAgent,
 		Bonjour:     func() agentproto.Bonjour { return f.Bonjour("relais-06") },
 		Etat:        f.Etat,
 		Changements: changements,
-		Fournisseur: f,
+		Fournisseur: fournisseur,
 		SurReglages: func(r agentproto.Reglages) error {
 			if err := agent.StockerReglages(a.Dossier, r); err != nil {
 				return err

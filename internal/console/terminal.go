@@ -13,7 +13,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/fiche"
+	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/identifiants"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -34,6 +36,9 @@ func (c choix) Console() bool { return c.Type == "console" }
 
 // Shell dit si la connexion est le shell du boîtier.
 func (c choix) Shell() bool { return c.Type == cShell }
+
+// SSH dit si la connexion est une adresse SSH déclarée.
+func (c choix) SSH() bool { return c.Type == "ssh" }
 
 // Port rend l'identifiant du port d'une console (« console1 »).
 func (c choix) Port() string { return strings.TrimPrefix(c.Valeur, "console:") }
@@ -59,9 +64,22 @@ type vueTerminal struct {
 	Muet bool
 	// Renommer : l'utilisateur peut renommer la connexion choisie.
 	Renommer bool
+	// Adresse SSH : identifiants du coffre que l'utilisateur peut y porter
+	// (noms seulement, jamais une valeur), celui proposé, et la clé d'hôte
+	// changée qui bloque la connexion.
+	Identifiants      []formulaire.Option
+	IdentifiantDefaut string
+	CleChangee        *cleChangee
 	// Actions de maintenance (I5) : barre, panneau à droite et ligne de
 	// résultat au-dessus du terminal, rendus par executions.
 	executions.Actions
+}
+
+// cleChangee décrit une clé d'hôte changée : empreintes de la clé retenue
+// et de celle présentée ; Admin : l'utilisateur peut accepter la nouvelle.
+type cleChangee struct {
+	Retenue, Vue string
+	Admin        bool
 }
 
 // adresseTerminal rend /devices/{id}/terminal?c=… avec les paramètres
@@ -193,9 +211,28 @@ func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps) (vueTermi
 		v.Badge, v.Attention = i18n.TC(ctx, "console.error.agent_outdated"), true
 	case !x.Console() && !x.Shell() && agentproto.AgentSansConnexions(t.Version):
 		v.Badge = i18n.TC(ctx, "console.terminal.agent_update")
-	case !x.Console() && !x.Shell():
-		// Terminal SSH vers une adresse déclarée : tâche I6.
-		v.Badge = i18n.TC(ctx, "console.terminal.ssh_soon")
+	case !x.Console() && !x.Shell() && !x.SSH():
+		v.Badge = i18n.TC(ctx, "console.terminal.telnet")
+	case x.SSH() && !t.PeutAgir:
+		v.Badge = i18n.TC(ctx, "console.ssh.forbidden")
+	case x.SSH():
+		a, err := connexions.AdresseDeclaree(ctx, d, id, x.Valeur)
+		if err != nil {
+			log.Printf("console: %s : %v", r.URL.Path, err)
+			ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(ctx, "ui.error.internal"))
+			return v, false
+		}
+		if a.CleVue != "" {
+			v.Badge, v.Attention = i18n.TC(ctx, "console.ssh.host_key_changed"), true
+			v.CleChangee = &cleChangee{Retenue: connexions.Empreinte(a.CleHote), Vue: connexions.Empreinte(a.CleVue), Admin: u.EstAdmin()}
+			break
+		}
+		v.Terminal = true
+		var defaut int64
+		v.Identifiants, defaut = identifiants.Choisir(ctx, d, u, id, "")
+		if defaut != 0 {
+			v.IdentifiantDefaut = strconv.FormatInt(defaut, 10)
+		}
 	default:
 		v.Terminal = true
 		v.Muet = x.Console() && x.Etat == "idle"

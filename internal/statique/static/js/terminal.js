@@ -1,11 +1,15 @@
-// Console série ou shell du boîtier dans le navigateur. Pour chaque
-// [data-terminal] (attributs data-boitier, data-port, ou data-type="shell"
-// sans port, et les libellés traduits data-reconnect et data-closed), ouvre
-// /ws/terminal et y attache un xterm. Dans le .termbar voisin : [data-etat]
-// reçoit l'état du clavier ou la raison de fin, textes traduits par le hub,
-// les boutons [data-action="main|rendre|break"] pilotent la salle. Requiert
-// xterm.js et addon-fit.js chargés avant ce fichier. L'ouverture demande
-// d'abord un jeton d'élévation à elevation.js (revalidation de l'onglet).
+// Console série, shell du boîtier ou adresse SSH dans le navigateur. Pour
+// chaque [data-terminal] (attributs data-boitier, data-port, data-type="shell"
+// sans port, ou data-ssh="<adresse>", et les libellés traduits
+// data-reconnect et data-closed), ouvre /ws/terminal et y attache un xterm.
+// Dans le .termbar voisin : [data-etat] reçoit l'état du clavier ou la
+// raison de fin, textes traduits par le hub, les boutons
+// [data-action="main|rendre|break"] pilotent la salle. Une adresse SSH ne
+// s'ouvre qu'au clic sur [data-action="ouvrir"], avec l'identifiant choisi
+// dans [data-identifiant] (vide : saisie à la main dans le terminal) ; ce
+// bouton sert aussi à se reconnecter. Requiert xterm.js et addon-fit.js
+// chargés avant ce fichier. L'ouverture demande d'abord un jeton
+// d'élévation à elevation.js (revalidation de l'onglet).
 (function () {
   var encodeur = new TextEncoder();
 
@@ -71,12 +75,21 @@
     ['main', 'rendre', 'break'].forEach(function (a) {
       boutons[a] = barre.querySelector('[data-action="' + a + '"]');
     });
-    var reconnecter = document.createElement('button');
-    reconnecter.type = 'button';
-    reconnecter.className = 'btn';
-    reconnecter.textContent = el.dataset.reconnect || 'Reconnect';
-    montrer(reconnecter, false);
-    (barre.querySelector('.hold') || barre).appendChild(reconnecter);
+    var ssh = el.dataset.ssh || '';
+    var identifiant = ssh ? barre.querySelector('[data-identifiant]') : null;
+    var reconnecter = ssh ? barre.querySelector('[data-action="ouvrir"]') : null;
+    if (!reconnecter) {
+      reconnecter = document.createElement('button');
+      reconnecter.type = 'button';
+      reconnecter.className = 'btn';
+      reconnecter.textContent = el.dataset.reconnect || 'Reconnect';
+      montrer(reconnecter, false);
+      (barre.querySelector('.hold') || barre).appendChild(reconnecter);
+    }
+    function choisir(oui) {
+      montrer(reconnecter, oui);
+      if (identifiant) identifiant.disabled = !oui;
+    }
 
     // xterm vit dans un hôte de hauteur fixe en pixels : mesuré sur .term,
     // dont la hauteur suit son contenu, fit grandirait le terminal sans fin.
@@ -126,22 +139,30 @@
       term.options.disableStdin = true;
       etat.textContent = raison || el.dataset.closed || '';
       Object.keys(boutons).forEach(function (a) { montrer(boutons[a], false); });
-      montrer(reconnecter, true);
+      choisir(true);
     }
 
     function connecter() {
-      montrer(reconnecter, false);
+      choisir(false);
       etat.textContent = '';
       term.reset();
       var elevation = window.RelaisElevation ? window.RelaisElevation.obtenir() : Promise.resolve('');
       elevation.then(ouvrir, function () {
         etat.textContent = el.dataset.closed || '';
-        montrer(reconnecter, true);
+        choisir(true);
       });
     }
 
     function ouvrir(jeton) {
-      var cible = el.dataset.type === 'shell' ? '&type=shell' : '&port=' + encodeURIComponent(el.dataset.port);
+      var cible;
+      if (ssh) {
+        cible = '&type=ssh&address=' + encodeURIComponent(ssh);
+        if (identifiant && identifiant.value) cible += '&credential=' + encodeURIComponent(identifiant.value);
+      } else if (el.dataset.type === 'shell') {
+        cible = '&type=shell';
+      } else {
+        cible = '&port=' + encodeURIComponent(el.dataset.port);
+      }
       var url = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host +
         '/ws/terminal?device=' + encodeURIComponent(el.dataset.boitier) + cible +
         '&cols=' + term.cols + '&rows=' + term.rows;
@@ -225,7 +246,12 @@
     police.then(function () {
       term.open(hote);
       ajuster();
-      connecter();
+      // Une adresse SSH attend le choix de l'identifiant.
+      if (ssh) {
+        choisir(true);
+      } else {
+        connecter();
+      }
     });
   }
 

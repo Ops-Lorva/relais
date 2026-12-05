@@ -32,6 +32,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /devices/{id}/connections/{c}/name", avec(renommer))
 	mux.HandleFunc("POST /devices/{id}/connections/{c}/name/reset", avec(revenir))
 	mux.HandleFunc("POST /devices/{id}/connections/{c}/retire", auth.ExigerElevation(d, avec(retirer)))
+	mux.HandleFunc("POST /devices/{id}/connections/{c}/hostkey", auth.ExigerElevation(d, avec(accepterCle)))
 }
 
 func renommer(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
@@ -65,6 +66,13 @@ func ajouterSSH(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 	repondre(w, r, id, err)
 }
 
+// accepterCle accepte la clé d'hôte vue sur une adresse SSH, celle dont
+// l'admin a lu l'empreinte (champ empreinte).
+func accepterCle(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
+	ctx := r.Context()
+	repondre(w, r, id, AccepterCleHote(ctx, d, app.UtilisateurDe(ctx), id, r.PathValue("c"), r.PostFormValue("empreinte")))
+}
+
 func retirer(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 	ctx := r.Context()
 	repondre(w, r, id, Retirer(ctx, d, app.UtilisateurDe(ctx), id, r.PathValue("c")))
@@ -91,6 +99,8 @@ func repondre(w http.ResponseWriter, r *http.Request, id int64, err error) {
 		ui.Erreur(w, r, http.StatusUnprocessableEntity, i18n.TC(ctx, "connexions.error.address"))
 	case errors.Is(err, ErrDejaDeclaree):
 		ui.Erreur(w, r, http.StatusUnprocessableEntity, i18n.TC(ctx, "connexions.error.known"))
+	case errors.Is(err, ErrCleAutre):
+		ui.Erreur(w, r, http.StatusConflict, i18n.TC(ctx, "connexions.error.host_key_changed_again"))
 	default:
 		log.Printf("connexions: %s %s : %v", r.Method, r.URL.Path, err)
 		ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(ctx, "connexions.error.internal"))

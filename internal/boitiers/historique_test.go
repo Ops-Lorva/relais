@@ -93,6 +93,30 @@ func TestHistoriqueSessionDeScript(t *testing.T) {
 	}
 }
 
+// TestHistoriqueSessionSSH : une session du terminal SSH porte le nom de
+// l'adresse déclarée (nom lu), pas une console.
+func TestHistoriqueSessionSSH(t *testing.T) {
+	d, mux := parc(t)
+	historiqueDeTest(t, d)
+	for _, q := range []string{
+		`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, nom_lu, ajoutee_le) VALUES (4, 'ssh', '192.0.2.10', 22, 'rtr-wan-01', 1)`,
+		`INSERT INTO sessions_terminal (id, boitier_id, port_id, type, ouverte_par, debut, fin) VALUES (3, 4, 'ssh:192.0.2.10', 'ssh', 2, 1310, 1320)`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	html := faire(t, mux, lea, "GET", "/devices/4/history?k=session", nil).Body.String()
+	i := strings.Index(html, `<tr data-href="/sessions/3"`)
+	if i < 0 {
+		t.Fatal("session absente")
+	}
+	ligne := html[i : i+strings.Index(html[i:], "</tr>")]
+	if !strings.Contains(ligne, "rtr-wan-01") || strings.Contains(ligne, "console:") {
+		t.Fatalf("ligne %s", ligne)
+	}
+}
+
 // TestHistoriqueFiltre : ?k= ne garde qu'un genre ; une valeur inconnue
 // montre tout, sans ressortir.
 func TestHistoriqueFiltre(t *testing.T) {

@@ -199,6 +199,15 @@ Il tourne sous un compte à part, `relais-shell`, ni sous `tech` ni sous le comp
 
 Le shell ne reçoit rien de l'environnement du service (jetons, variables `RELAIS_*`).
 
+### Terminal SSH vers un équipement
+
+Fiche du boîtier, onglet Terminal, sur une adresse SSH déclarée du boîtier (agent 0.7.0 ; un agent plus ancien affiche « Agent à mettre à jour » et rien n'est tenté). Le client SSH tourne dans le hub ; ses octets passent par le boîtier, qui joint l'adresse. Réservé aux techniciens du site (et aux admins ; un boîtier sans site : admins seulement), avec un second facteur récent, comme le shell. Une adresse non déclarée ou le boîtier d'un autre site : rien ne s'ouvre.
+
+- **Identifiant** : un identifiant du site, choisi par son nom ; ses secrets restent dans le hub, jamais envoyés au navigateur. Ou « Saisie à la main » : le hub demande l'utilisateur, puis, une fois la clé d'hôte vérifiée, le mot de passe sans écho ; rien de saisi n'est gardé.
+- **Clé d'hôte** : retenue à la première connexion. Si l'équipement en présente une autre, la connexion est refusée avant toute authentification et l'onglet affiche les deux empreintes ; seul un admin, avec un second facteur récent, accepte la nouvelle (« Accepter la nouvelle clé »).
+- **Algorithmes anciens** : les vieux IOS n'offrent que `diffie-hellman-group14-sha1`, `ssh-rsa` et `aes128-cbc`. Le terminal SSH les accepte en dernier recours, après tous les algorithmes sûrs ; rien de plus ancien. Le bastion et les autres liaisons du produit ne les acceptent pas.
+- **Session** : à elle seule, jamais partagée ; enregistrée (sortie de l'équipement seulement : un mot de passe tapé à une invite qui ne l'affiche pas n'y figure pas), relue dans les sessions et l'historique du boîtier. Le journal garde qui, quel boîtier, quelle adresse, quel identifiant par son nom, l'ouverture et la fermeture, la clé retenue ou changée, et l'usage d'algorithmes anciens.
+
 ### Outils depuis la fiche
 
 L'onglet Outils de la fiche du boîtier lance les mêmes outils que la page Outils locale (voir ci-dessous), avec leurs limites. La sortie se suit en direct dans le navigateur.

@@ -18,7 +18,7 @@ const vm = require('vm'), fs = require('fs');
 const src = fs.readFileSync(process.argv[1], 'utf8');
 const arg = JSON.parse(process.argv[2]);
 let gestionnaire = null, entrees = [], pret = null, ajustements = 0, ouvert = false, policeChargee = null;
-const ecouteurs = {}, observes = [];
+const ecouteurs = {}, observes = [], sockets = [], elements = {};
 let haut = 107;
 class Terminal {
   constructor(o) { this.options = o; this.cols = 80; this.rows = 24; }
@@ -28,12 +28,13 @@ class Terminal {
   input(d, user) { entrees.push(d); }
 }
 function noeud(apres) {
-  return { dataset: { type: 'shell', boitier: '1' }, style: {}, hidden: false, offsetHeight: 0,
+  return { dataset: Object.assign({ type: 'shell', boitier: '1' }, arg.dataset || {}), style: {}, hidden: false, offsetHeight: 0,
     get clientHeight() { return parseFloat(this.style.height) || 230; },
-    classList: { contains: () => false }, appendChild() {}, querySelector() { return null; },
-    getAttribute() { return '/cast'; }, addEventListener() {}, nextElementSibling: apres || null,
+    classList: { contains: () => false }, appendChild() {}, querySelector(s) { return elements[s] || null; },
+    getAttribute() { return '/cast'; }, addEventListener(t, f) { (this.ecoute = this.ecoute || {})[t] = f; }, nextElementSibling: apres || null,
     getBoundingClientRect() { return { top: haut }; } };
 }
+(arg.elements || []).forEach(s => { elements[s] = Object.assign(noeud(), { value: arg.valeur || '' }); });
 const suivants = (arg.suivants || []).reduceRight((n, h) => Object.assign(noeud(n), { offsetHeight: h }), null);
 const el = noeud(suivants);
 el.parentNode = Object.assign(noeud(), { querySelector() { return null; }, padding: true });
@@ -49,7 +50,7 @@ const ctx = vm.createContext({ document, window: fenetre, Terminal, FitAddon: { 
     : { getPropertyValue: () => '', paddingTop: '12px', paddingBottom: '12px', rowGap: 'normal' },
   MutationObserver: class { observe() {} }, ResizeObserver: class { constructor(f) { this.f = f; } observe(n) { observes.push([n, this.f]); } },
   fetch: () => new Promise(() => {}), performance: { now: () => 0 },
-  WebSocket: class { constructor() { this.readyState = 0; } send() {} close() {} } });
+  WebSocket: class { constructor(u, p) { this.readyState = 0; sockets.push([u, p || null]); } send() {} close() {} } });
 fenetre.ResizeObserver = ctx.ResizeObserver;
 vm.runInContext(src, ctx);
 if (pret) pret();
@@ -223,5 +224,32 @@ console.log(JSON.stringify({ hauteur: el.style.height }));`, map[string]any{}, &
 	// 900 - 124 - 40
 	if r.Hauteur != "736px" {
 		t.Errorf("hauteur %q après la barre agrandie, 736px attendu", r.Hauteur)
+	}
+}
+
+// TestTerminalSSHAuClic : une adresse SSH ne s'ouvre qu'au clic sur
+// « Se connecter », avec l'identifiant choisi, adresse et identifiant
+// encodés ; pendant la session, le choix est figé et le bouton caché.
+func TestTerminalSSHAuClic(t *testing.T) {
+	var r struct {
+		Avant   int    `json:"avant"`
+		Visible bool   `json:"visible"`
+		URL     string `json:"url"`
+		Fige    bool   `json:"fige"`
+		Cache   bool   `json:"cache"`
+	}
+	lancerBanc(t, "terminal.js", `
+const ouvrir = elements['[data-action="ouvrir"]'], choix = elements['[data-identifiant]'];
+setTimeout(() => {
+  const avant = sockets.length, visible = !ouvrir.hidden;
+  ouvrir.ecoute.click();
+  setTimeout(() => console.log(JSON.stringify({ avant, visible, url: sockets.length ? sockets[0][0] : '', fige: !!choix.disabled, cache: ouvrir.hidden })), 10);
+}, 10);`, map[string]any{"dataset": map[string]string{"type": "", "ssh": "192.0.2.10"},
+		"elements": []string{"[data-identifiant]", `[data-action="ouvrir"]`}, "valeur": "7&x=1"}, &r)
+	if r.Avant != 0 || !r.Visible {
+		t.Errorf("ouvert sans clic : %+v", r)
+	}
+	if r.URL != "wss://h/ws/terminal?device=1&type=ssh&address=192.0.2.10&credential=7%26x%3D1&cols=80&rows=24" || !r.Fige || !r.Cache {
+		t.Errorf("au clic : %+v", r)
 	}
 }
