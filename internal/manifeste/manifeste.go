@@ -37,22 +37,39 @@ type Manifeste struct {
 	// Listes fermées (RolesConnus, FamillesConnues).
 	Roles    []string `yaml:"roles"`
 	Familles []string `yaml:"familles"`
+	// retires : rôles retirés (RolesRetires) trouvés à la lecture, ôtés
+	// de Roles.
+	retires []string
 }
 
 // Rôles d'un script : le hub lance de lui-même le script publié de plus
 // haute version qui porte le rôle pour la famille de l'équipement.
 const (
-	RoleInventaire         = "inventaire"          // @equipement, @interface, @vlan, @voisin
-	RoleInventaireStockage = "inventaire-stockage" // @stockage, @fichier ; paramètre supprimer
-	RoleSauvegardeConfig   = "sauvegarde-config"   // relais_deposer typé (running, startup)
+	RoleInventaire       = "inventaire"        // @equipement, @interface, @vlan, @voisin
+	RoleSauvegardeConfig = "sauvegarde-config" // relais_deposer typé (running, startup)
 )
 
 // RolesConnus et FamillesConnues : seules valeurs permises de roles et
 // familles.
 var (
-	RolesConnus     = []string{RoleInventaire, RoleInventaireStockage, RoleSauvegardeConfig}
+	RolesConnus     = []string{RoleInventaire, RoleSauvegardeConfig}
 	FamillesConnues = []string{"cisco-ios", "cisco-iosxe"}
 )
+
+// rolesRetires : rôles qu'aucun écran n'utilise plus. Un script déjà
+// enregistré (signé) qui en porte un se lit encore, sans lui ; l'import le
+// refuse (RolesRetires).
+var rolesRetires = []string{"inventaire-stockage"}
+
+// RolesRetires rend une erreur claire si le manifeste lu portait un rôle
+// retiré ; l'import d'un script ou d'un catalogue la refuse.
+func (m Manifeste) RolesRetires() error {
+	var errs []error
+	for _, r := range m.retires {
+		errs = append(errs, fmt.Errorf("roles : %q retiré en 1.0.0, aucun écran ne s'en sert : à ôter du manifeste", r))
+	}
+	return errors.Join(errs...)
+}
 
 // ARole dit si le script porte le rôle r.
 func (m Manifeste) ARole(r string) bool { return slices.Contains(m.Roles, r) }
@@ -225,6 +242,13 @@ func Lire(b []byte) (Manifeste, error) {
 			vus[v] = true
 		}
 	}
+	m.Roles = slices.DeleteFunc(m.Roles, func(r string) bool {
+		if slices.Contains(rolesRetires, r) {
+			m.retires = append(m.retires, r)
+			return true
+		}
+		return false
+	})
 	listeFermee("roles", m.Roles, RolesConnus)
 	listeFermee("familles", m.Familles, FamillesConnues)
 	if len(m.Roles) > 0 && len(m.Familles) == 0 {

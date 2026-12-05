@@ -92,7 +92,7 @@ cmd "show running-config" | sed -e '$d' -e '/^Building configuration/d' >running
 grep -q '^end$' running.cfg || fail "running-config incomplete"
 relais_deposer --type running running.cfg || fail "cannot send the configuration"
 ok 2`))
-	stockage := importerSource(t, admin, "stockage-j6", manifesteJ6("Stockage J6", "technicien", "roles: [inventaire-stockage]\nfamilles: [cisco-ios]\n"),
+	stockage := importerSource(t, admin, "stockage-j6", manifesteJ6("Stockage J6", "technicien", "familles: [cisco-ios]\n"),
 		scriptJ6(`cmd "terminal length 0" >/dev/null
 ok 1
 image=$(cmd "show version" | sed -n 's/^System image file is "[^:]*:\/*\([^"]*\)".*/\1/p' | head -n 1)

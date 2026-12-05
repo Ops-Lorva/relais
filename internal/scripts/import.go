@@ -89,6 +89,9 @@ func importerDe(ctx context.Context, d *app.Deps, archive io.ReaderAt, taille in
 		return 0, err
 	}
 	m, err := LireManifeste(brut)
+	if err == nil {
+		err = m.RolesRetires()
+	}
 	if err != nil {
 		return 0, &ErrArchive{err}
 	}

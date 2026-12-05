@@ -179,17 +179,39 @@ func TestComparerVersions(t *testing.T) {
 	}
 }
 
-// TestRolesValides : roles et familles sont des listes fermées
-// (jalon 6, décision 4) ; un rôle exige au moins une famille.
-func TestRolesValides(t *testing.T) {
-	m, err := Lire([]byte(exempleSpec + "roles: [inventaire, inventaire-stockage]\nfamilles: [cisco-ios, cisco-iosxe]\n"))
+// TestRoleRetire : inventaire-stockage, qu'aucun écran n'utilise, n'est
+// plus un rôle connu. Un script déjà enregistré (signé) qui le porte se
+// lit encore, sans ce rôle ; l'import le refuse avec un message clair.
+func TestRoleRetire(t *testing.T) {
+	if slices.Contains(RolesConnus, "inventaire-stockage") {
+		t.Fatal("rôle retiré encore connu")
+	}
+	m, err := Lire([]byte(exempleSpec + "roles: [inventaire, inventaire-stockage]\nfamilles: [cisco-ios]\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(m.Roles, []string{RoleInventaire, RoleInventaireStockage}) || !slices.Equal(m.Familles, []string{"cisco-ios", "cisco-iosxe"}) {
+	if !slices.Equal(m.Roles, []string{RoleInventaire}) {
+		t.Fatalf("roles %v", m.Roles)
+	}
+	if err := m.RolesRetires(); err == nil || !strings.Contains(err.Error(), `"inventaire-stockage" retiré`) {
+		t.Fatalf("import : %v", err)
+	}
+	if m, _ := Lire([]byte(exempleSpec + "roles: [inventaire]\nfamilles: [cisco-ios]\n")); m.RolesRetires() != nil {
+		t.Fatal("rôle connu refusé")
+	}
+}
+
+// TestRolesValides : roles et familles sont des listes fermées
+// (jalon 6, décision 4) ; un rôle exige au moins une famille.
+func TestRolesValides(t *testing.T) {
+	m, err := Lire([]byte(exempleSpec + "roles: [inventaire, sauvegarde-config]\nfamilles: [cisco-ios, cisco-iosxe]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(m.Roles, []string{RoleInventaire, RoleSauvegardeConfig}) || !slices.Equal(m.Familles, []string{"cisco-ios", "cisco-iosxe"}) {
 		t.Fatalf("roles %v, familles %v", m.Roles, m.Familles)
 	}
-	if !m.ARole(RoleInventaire) || m.ARole(RoleSauvegardeConfig) || !m.PourFamille("cisco-iosxe") || m.PourFamille("juniper") {
+	if !m.ARole(RoleInventaire) || m.ARole("inventaire-stockage") || !m.PourFamille("cisco-iosxe") || m.PourFamille("juniper") {
 		t.Error("ARole / PourFamille")
 	}
 	// Familles seules : permis (script destiné à une famille, sans rôle).

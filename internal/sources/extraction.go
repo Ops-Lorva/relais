@@ -347,6 +347,9 @@ func lireScript(dossier, rel string, slugs map[string]string) (lu, []error) {
 		return lu{}, fautes(ou, err)
 	}
 	m, err := scripts.LireManifeste(brut)
+	if err == nil {
+		err = m.RolesRetires()
+	}
 	if err != nil {
 		return lu{}, fautes(ou, err)
 	}

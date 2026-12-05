@@ -83,7 +83,7 @@ chmod +x run.sh && zip -r show-version.zip relais.yaml run.sh
 
 **Parameters**: `id` (`^[a-z][a-z0-9_]{0,31}$`, becomes `RELAIS_PARAM_<ID>`), `type`, `libelle` (label), `aide` (help), `requis` (required), `defaut`, `multiple`, `min`, `max`, `motif` (pattern), `options`, `source`, `filtre`, `visible_si`, `dossier`. Types: `texte` (text), `nombre` (number), `choix` (choice), `case` (checkbox), `ip`, `reseau` (network), `vlan`, `interface`, `mot_de_passe` (password), `identifiant` (credential), `fichier` (file), `port_console`. `source: interfaces` or `vlans` offers what an `inventaire` script read; `source: script` calls `run.sh --lister <id>` (no parameters or secrets, 10 s at most), which writes one JSON value per line: a string, or `{"valeur": "…", "libelle": "…", "groupe": "…"}`.
 
-**Roles**: `roles` among `sauvegarde-config` ("Save the configuration" button), `inventaire` ("Read" button of the forms), `inventaire-stockage`; with `familles` among `cisco-ios`, `cisco-iosxe`. The hub picks the script published to the box, with the highest version, that carries the role; it never runs a script on its own. "Update IOS" offers the scripts that have an `image` parameter of type `fichier`.
+**Roles**: `roles` among `sauvegarde-config` ("Save the configuration" button), `inventaire` ("Read" button of the forms); with `familles` among `cisco-ios`, `cisco-iosxe`. The hub picks the script published to the box, with the highest version, that carries the role; it never runs a script on its own. The former `inventaire-stockage` role, used by no screen, is refused at import (a script already on the hub still runs, without it). "Update IOS" offers the scripts that have an `image` parameter of type `fichier`.
 
 ## What the script receives
 

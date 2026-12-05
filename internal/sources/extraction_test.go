@@ -305,6 +305,14 @@ func TestVerifierDossier(t *testing.T) {
 		t.Error("manifeste invalide accepté")
 	}
 
+	// Rôle retiré en 1.0.0 : message clair.
+	racine = copier(t)
+	ecrire(t, filepath.Join(racine, "scripts/cisco/ios/stockage/relais.yaml"), "nom: Stockage\npublic: technicien\nexecutable: run.sh\nroles: [inventaire-stockage]\nfamilles: [cisco-ios]\n")
+	ecrire(t, filepath.Join(racine, "scripts/cisco/ios/stockage/run.sh"), "#!/bin/sh\n")
+	if errs := VerifierDossier(racine); len(errs) != 1 || !strings.Contains(errs[0].Error(), `"inventaire-stockage" retiré`) {
+		t.Errorf("rôle retiré : %v", errs)
+	}
+
 	racine = copier(t)
 	os.Rename(filepath.Join(racine, "relais-library.yaml"), filepath.Join(racine, "ancien.yaml"))
 	if errs := VerifierDossier(racine); len(errs) != 1 || !strings.Contains(errs[0].Error(), "relais-library.yaml") {
