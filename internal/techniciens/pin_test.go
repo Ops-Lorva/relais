@@ -121,7 +121,7 @@ func TestPINJamaisEnClair(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tire) != 6 || !pin.Valide(tire) || pin.Trivial(tire) {
+	if len(tire) != 8 || !pin.ValideNouveau(tire) || pin.Trivial(tire) {
 		t.Fatalf("PIN tiré %q", tire)
 	}
 	const choisi = "48151623"
@@ -156,8 +156,10 @@ func TestPINTrivialRefuse(t *testing.T) {
 	d := apptest.Deps(t)
 	lea := creerUtilisateur(t, d, "lea@example.test", "Léa", "admin", true)
 	for p, veut := range map[string]error{
-		"123456": ErrPINTrivial, "000000": ErrPINTrivial, "121212": ErrPINTrivial,
-		"12345": ErrPINFormat, "12a456": ErrPINFormat, "1234567890123": ErrPINFormat,
+		"12345678": ErrPINTrivial, "00000000": ErrPINTrivial, "12121212": ErrPINTrivial,
+		"12345": ErrPINFormat, "12a45678": ErrPINFormat, "1234567890123": ErrPINFormat,
+		// Moins de 8 chiffres : refusé pour un nouveau PIN (E1).
+		"583920": ErrPINFormat, "5839201": ErrPINFormat,
 	} {
 		if err := ChoisirPIN(ctx, d, lea, p); !errors.Is(err, veut) {
 			t.Errorf("%q : %v, %v attendue", p, err, veut)
@@ -173,7 +175,7 @@ func TestMemePINDeuxUtilisateurs(t *testing.T) {
 	d := apptest.Deps(t)
 	lea := creerUtilisateur(t, d, "lea@example.test", "Léa", "admin", true)
 	marc := creerUtilisateur(t, d, "marc@example.test", "Marc", "technicien", true)
-	const p = "583920"
+	const p = "58392047"
 	if err := ChoisirPIN(ctx, d, lea, p); err != nil {
 		t.Fatal(err)
 	}
@@ -277,4 +279,33 @@ func creerBoitier(t *testing.T, d *app.Deps, nom string, site *int64) int64 {
 	}
 	id, _ := res.LastInsertId()
 	return id
+}
+
+// TestPINAChanger : un PIN d'avant la règle des 8 chiffres est marqué à
+// changer (migration) ; un PIN tiré ou choisi depuis ne l'est pas.
+func TestPINAChanger(t *testing.T) {
+	ctx := context.Background()
+	d := apptest.Deps(t)
+	lea := creerUtilisateur(t, d, "lea@example.test", "Léa", "admin", true)
+	if court, err := PINAChanger(ctx, d, lea.ID); err != nil || court {
+		t.Fatalf("sans PIN : %v %v", court, err)
+	}
+	if err := ChoisirPIN(ctx, d, lea, "58392047"); err != nil {
+		t.Fatal(err)
+	}
+	if court, err := PINAChanger(ctx, d, lea.ID); err != nil || court {
+		t.Fatalf("PIN de 8 chiffres : %v %v", court, err)
+	}
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET pin_a_changer = 1 WHERE id = ?`, lea.ID); err != nil {
+		t.Fatal(err)
+	}
+	if court, _ := PINAChanger(ctx, d, lea.ID); !court {
+		t.Fatal("PIN ancien non signalé")
+	}
+	if _, err := TirerPIN(ctx, d, lea); err != nil {
+		t.Fatal(err)
+	}
+	if court, _ := PINAChanger(ctx, d, lea.ID); court {
+		t.Fatal("PIN tiré encore signalé")
+	}
 }

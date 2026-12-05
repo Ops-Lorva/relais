@@ -13,8 +13,8 @@ func TestGenererUniforme(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(p) != 6 || !Valide(p) {
-			t.Fatalf("PIN %q : 6 chiffres attendus", p)
+		if len(p) != 8 || !ValideNouveau(p) {
+			t.Fatalf("PIN %q : 8 chiffres attendus", p)
 		}
 		if Trivial(p) {
 			t.Fatalf("PIN tiré trivial : %q", p)
@@ -119,5 +119,23 @@ func BenchmarkEmpreinte(b *testing.B) {
 		if _, err := Empreinte("583920", p); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// TestValideNouveau : un nouveau PIN fait 8 à 12 chiffres (E1 de l'audit
+// v1) ; un PIN existant de 6 ou 7 chiffres reste vérifiable (Valide).
+func TestValideNouveau(t *testing.T) {
+	for _, p := range []string{"583920", "5839201", "", "5839201a", "1234567890123"} {
+		if ValideNouveau(p) {
+			t.Errorf("ValideNouveau(%q) = vrai", p)
+		}
+	}
+	for _, p := range []string{"58392017", "583920123456"} {
+		if !ValideNouveau(p) {
+			t.Errorf("ValideNouveau(%q) = faux", p)
+		}
+	}
+	if !Valide("583920") || !Valide("5839201") {
+		t.Error("un PIN existant de 6 ou 7 chiffres n'est plus vérifiable")
 	}
 }

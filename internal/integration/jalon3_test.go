@@ -496,7 +496,7 @@ func TestBoutEnBoutBoitier(t *testing.T) {
 	admin := installer(t, h)
 	atelier := creerSite(t, admin, "Atelier Sud")
 	lea := creerTechnicien(t, h, admin, "Léa", atelier)
-	const pinLea = "583920"
+	const pinLea = "58392040"
 	exiger(t, "PIN de Léa", lea.post("/profile/pin/choose", url.Values{
 		"pin": {pinLea}, "confirmation": {pinLea}, "elevation": {lea.elever()},
 	}), http.StatusOK)

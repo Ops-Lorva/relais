@@ -36,6 +36,7 @@ type vueProfil struct {
 	Identifiant string     // identifiant court du boîtier
 	PINLe       int64      // 0 : PIN non défini
 	PINTire     string     // PIN tout juste tiré, affiché cette seule fois
+	PINAChanger bool       // PIN d'avant la règle des 8 chiffres
 	Rebond      *vueRebond // nil : rebond SSH désactivé
 	// Fichier de config SSH : jeton en cours (nil : aucun), jeton tout
 	// juste tiré, affiché cette seule fois, et URL du hub pour curl.
@@ -113,6 +114,11 @@ func afficherProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code in
 		erreurInterne(w, r, err)
 		return
 	}
+	aChanger, err := techniciens.PINAChanger(r.Context(), d, u.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
 	rebond, err := rebondSSH(r.Context(), d)
 	if err != nil {
 		erreurInterne(w, r, err)
@@ -128,7 +134,7 @@ func afficherProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code in
 		urlHub = "https://" + r.Host
 	}
 	ui.Afficher(w, r, gabarits, "profil", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "ui.account.field"), Nav: "compte.terrain", Message: message,
-		Donnees: vueProfil{Nom: u.Nom, Cles: cles, Ko: ko, Identifiant: identifiant, PINLe: pinLe.Int64, PINTire: t.PIN, Rebond: rebond,
+		Donnees: vueProfil{Nom: u.Nom, Cles: cles, Ko: ko, Identifiant: identifiant, PINLe: pinLe.Int64, PINTire: t.PIN, PINAChanger: aChanger && t.PIN == "", Rebond: rebond,
 			Jeton: jeton, JetonTire: t.Jeton, URLHub: urlHub}})
 }
 

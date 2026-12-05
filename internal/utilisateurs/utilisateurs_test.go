@@ -687,3 +687,27 @@ func TestModifierCompteGardeSaLangue(t *testing.T) {
 		t.Fatalf("langue %q, es attendu", langue)
 	}
 }
+
+// TestPINAChangerSignale : un PIN d'avant la règle des 8 chiffres reste
+// accepté ; le compte voit une invitation à le changer dans Mon compte ›
+// Accès terrain, l'admin voit qui en a encore un dans la liste (E1).
+func TestPINAChangerSignale(t *testing.T) {
+	d, h := hub(t)
+	id, c := compte(t, d, "Bruno", "admin")
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET pin_empreinte = x'00', pin_le = 1, pin_a_changer = 1 WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	if b := requete(h, "GET", "/account/field", nil, c).Body.String(); !strings.Contains(b, "choisissez un PIN de 8 chiffres au moins") {
+		t.Errorf("invitation absente de Mon compte › Accès terrain : %.300s", b[strings.Index(b, "Code PIN"):])
+	}
+	if b := requete(h, "GET", "/settings/users", nil, c).Body.String(); !strings.Contains(b, "PIN court") {
+		t.Error("PIN court absent de la liste")
+	}
+	d.DB.Exec(`UPDATE utilisateurs SET pin_a_changer = 0 WHERE id = ?`, id)
+	if b := requete(h, "GET", "/account/field", nil, c).Body.String(); strings.Contains(b, "8 chiffres au moins") {
+		t.Error("invitation sans PIN court")
+	}
+	if b := requete(h, "GET", "/settings/users", nil, c).Body.String(); strings.Contains(b, "PIN court") {
+		t.Error("PIN court affiché à tort")
+	}
+}

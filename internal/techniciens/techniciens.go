@@ -13,7 +13,7 @@ import (
 
 // Erreurs rendues aux pages.
 var (
-	ErrPINFormat          = errors.New("techniciens: le PIN fait 6 à 12 chiffres")
+	ErrPINFormat          = errors.New("techniciens: le PIN fait 8 à 12 chiffres")
 	ErrPINTrivial         = errors.New("techniciens: PIN trop facile à deviner")
 	ErrIdentifiantPris    = errors.New("techniciens: identifiant déjà pris")
 	ErrIdentifiantFormat  = errors.New("techniciens: identifiant invalide")
@@ -45,4 +45,15 @@ func EtatPIN(ctx context.Context, d *app.Deps, utilisateurID int64) (defini bool
 		return false, 0, err
 	}
 	return quand.Valid, quand.Int64, nil
+}
+
+// PINAChanger dit si le PIN de l'utilisateur date d'avant la règle des 8
+// chiffres : accepté, mais à changer (E1 de l'audit v1).
+func PINAChanger(ctx context.Context, d *app.Deps, utilisateurID int64) (bool, error) {
+	var aChanger bool
+	err := d.DB.QueryRowContext(ctx, `SELECT pin_a_changer FROM utilisateurs WHERE id = ? AND pin_empreinte IS NOT NULL`, utilisateurID).Scan(&aChanger)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return aChanger, err
 }

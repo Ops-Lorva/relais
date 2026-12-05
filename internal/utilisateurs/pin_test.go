@@ -48,7 +48,7 @@ func TestPINSansElevation(t *testing.T) {
 	id, c := technicien(t, d, "Lea")
 	for chemin, form := range map[string]url.Values{
 		"/profile/pin":        {},
-		"/profile/pin/choose": {"pin": {"482915"}, "confirmation": {"482915"}},
+		"/profile/pin/choose": {"pin": {"48291537"}, "confirmation": {"48291537"}},
 	} {
 		if w := requete(h, "POST", chemin, form, c); w.Code != http.StatusForbidden {
 			t.Fatalf("%s : statut %d", chemin, w.Code)
@@ -70,7 +70,7 @@ func TestPINTireAfficheUneFois(t *testing.T) {
 		t.Fatalf("Cache-Control %q", w.Header().Get("Cache-Control"))
 	}
 	m := pinAffiche.FindStringSubmatch(w.Body.String())
-	if m == nil || len(m[1]) != 6 {
+	if m == nil || len(m[1]) != 8 {
 		t.Fatalf("PIN non affiché : %v", m)
 	}
 	if n := entier(t, d, `SELECT COUNT(*) FROM utilisateurs WHERE id = ? AND pin_empreinte IS NOT NULL`, id); n != 1 {
@@ -92,11 +92,11 @@ func TestPINChoisi(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "Non défini") {
 		t.Fatal("état initial absent")
 	}
-	w = requete(h, "POST", "/profile/pin/choose", url.Values{"pin": {"482915"}, "confirmation": {"482915"}, "elevation": {eleve(t, d, c)}}, c)
+	w = requete(h, "POST", "/profile/pin/choose", url.Values{"pin": {"48291537"}, "confirmation": {"48291537"}, "elevation": {eleve(t, d, c)}}, c)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "PIN enregistré") {
 		t.Fatalf("statut %d", w.Code)
 	}
-	if strings.Contains(w.Body.String(), "482915") {
+	if strings.Contains(w.Body.String(), "48291537") {
 		t.Fatal("PIN choisi réaffiché")
 	}
 	if n := entier(t, d, `SELECT COUNT(*) FROM utilisateurs WHERE id = ? AND pin_empreinte IS NOT NULL`, id); n != 1 {
@@ -109,10 +109,11 @@ func TestPINChoisiTrivial(t *testing.T) {
 	id, c := technicien(t, d, "Lea")
 	jeton := eleve(t, d, c)
 	for _, cas := range []struct{ pin, confirmation, message string }{
-		{"123456", "123456", "PIN trop simple"},
-		{"12345", "12345", "Le PIN fait 6 à 12 chiffres"},
-		{"48a915", "48a915", "Le PIN fait 6 à 12 chiffres"},
-		{"482915", "482916", "Les deux saisies diffèrent"},
+		{"12345678", "12345678", "PIN trop simple"},
+		{"12345", "12345", "Le PIN fait 8 à 12 chiffres"},
+		{"48a91537", "48a91537", "Le PIN fait 8 à 12 chiffres"},
+		{"482915", "482915", "Le PIN fait 8 à 12 chiffres"}, // ancien format (E1)
+		{"48291537", "48291538", "Les deux saisies diffèrent"},
 	} {
 		w := requete(h, "POST", "/profile/pin/choose", url.Values{"pin": {cas.pin}, "confirmation": {cas.confirmation}, "elevation": {jeton}}, c)
 		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), cas.message) {
@@ -128,8 +129,8 @@ func TestMemePINQuUnCollegue(t *testing.T) {
 	d, h := hub(t)
 	_, lea := technicien(t, d, "Lea")
 	_, marc := technicien(t, d, "Marc")
-	requete(h, "POST", "/profile/pin/choose", url.Values{"pin": {"482915"}, "confirmation": {"482915"}, "elevation": {eleve(t, d, lea)}}, lea)
-	w := requete(h, "POST", "/profile/pin/choose", url.Values{"pin": {"482915"}, "confirmation": {"482915"}, "elevation": {eleve(t, d, marc)}}, marc)
+	requete(h, "POST", "/profile/pin/choose", url.Values{"pin": {"48291537"}, "confirmation": {"48291537"}, "elevation": {eleve(t, d, lea)}}, lea)
+	w := requete(h, "POST", "/profile/pin/choose", url.Values{"pin": {"48291537"}, "confirmation": {"48291537"}, "elevation": {eleve(t, d, marc)}}, marc)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "PIN enregistré") {
 		t.Fatalf("statut %d", w.Code)
 	}

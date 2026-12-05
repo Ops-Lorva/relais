@@ -8,7 +8,7 @@
 <thead><tr><th>{{t "users.col.name"}}</th><th>{{t "users.col.identifier"}}</th><th>{{t "users.col.role"}}</th><th>{{t "users.col.sites"}}</th><th>{{t "users.col.keys"}}</th><th>{{t "users.col.2fa"}}</th><th>{{t "users.col.last_login"}}</th></tr></thead>
 <tbody>
 {{- range $v.Lignes}}
-<tr data-href="/settings/users/{{.ID}}" tabindex="0"><td><a class="rl" href="/settings/users/{{.ID}}">{{if .Actif}}{{.Nom}}{{else}}<span class="muted">{{.Nom}}</span>{{end}}</a></td><td class="mono">{{.Identifiant}}</td><td>{{template "role" .Role}}</td>
+<tr data-href="/settings/users/{{.ID}}" tabindex="0"><td><a class="rl" href="/settings/users/{{.ID}}">{{if .Actif}}{{.Nom}}{{else}}<span class="muted">{{.Nom}}</span>{{end}}</a></td><td class="mono">{{.Identifiant}}{{if .PINCourt}} <span class="badge">{{t "users.pin_short"}}</span>{{end}}</td><td>{{template "role" .Role}}</td>
 <td>{{if .AucunSite}}—{{else if .TousLesSites}}{{t "users.sites.all"}}{{else}}{{tn "users.sites.count" .NbSites}}{{if .NbGroupes}} ({{tn "users.groups.count" .NbGroupes}}{{with .NbDirects}}, {{tn "users.sites.direct" .}}{{end}}){{end}}{{end}}</td>
 <td>{{.NbCles}}</td><td>{{template "deuxfa" .}}</td>
 <td>{{if .Actif}}{{if .Invitation}}<span class="badge">{{template "deuxfa" .}}</span>{{else}}{{depuis .DerniereConnexion}}{{end}}{{else}}<span class="badge">{{t "users.disabled_on" (date .DesactiveLe)}}</span>{{end}}</td></tr>

@@ -78,7 +78,7 @@ func preparer(t *testing.T) (*app.Deps, *apptest.FauxAgents, int64, *app.Utilisa
 	agents := d.Agents.(*apptest.FauxAgents)
 	nord := creerSite(t, d, "Nord")
 	lea := creerUtilisateur(t, d, "lea@example.test", "Léa", "admin", true)
-	choisir(t, d, lea, "583920")
+	choisir(t, d, lea, "58392040")
 	boitier := creerBoitier(t, d, "Relais-04", &nord)
 	nouveauService(d).brancher()
 	agents.Connecter(boitier)
@@ -124,7 +124,7 @@ func TestTechnicienHorsListe(t *testing.T) {
 	d, agents, boitier, lea := preparer(t)
 	sud := creerSite(t, d, "Sud")
 	sam := creerUtilisateur(t, d, "sam@example.test", "Sam", "technicien", false, sud)
-	choisir(t, d, sam, "583921")
+	choisir(t, d, sam, "58392041")
 	evts := ecouter(d, evenements.BoitierTechnicien)
 	for _, mt := range []agentproto.ModeTechnicien{
 		{UtilisateurID: sam.ID, Identifiant: "sam", Action: "entree", Origine: "ssh"},   // autre site

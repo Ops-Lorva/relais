@@ -223,6 +223,7 @@ type ligne struct {
 	Identifiant       string // celui du boîtier
 	TOTP, Passkeys    int
 	Invitation        string // "" | "attente" | "expiree" : invitation non acceptée
+	PINCourt          bool   // PIN d'avant la règle des 8 chiffres
 }
 
 // AucunSite dit si la colonne Sites vaut « — » : compte désactivé, ou
@@ -378,7 +379,8 @@ func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
 			u.derniere_connexion, u.desactive_le,
 			(SELECT COUNT(*) FROM totp t WHERE t.utilisateur_id = u.id AND t.confirme_le IS NOT NULL AND t.retire_le IS NULL),
 			(SELECT COUNT(*) FROM passkeys p WHERE p.utilisateur_id = u.id AND p.retiree_le IS NULL),
-			(SELECT MAX(i.expire_le) FROM invitations i WHERE i.utilisateur_id = u.id AND i.utilise_le IS NULL AND i.annulee_le IS NULL)
+			(SELECT MAX(i.expire_le) FROM invitations i WHERE i.utilisateur_id = u.id AND i.utilise_le IS NULL AND i.annulee_le IS NULL),
+			u.pin_empreinte IS NOT NULL AND u.pin_a_changer = 1
 		FROM utilisateurs u ORDER BY u.actif DESC, u.nom COLLATE NOCASE, u.id`)
 	if err != nil {
 		return nil, err
@@ -390,7 +392,7 @@ func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
 		var x ligne
 		var invitation sql.NullInt64
 		if err := rows.Scan(&x.ID, &x.Nom, &x.Email, &x.Role, &x.TousSites, &x.Actif, &x.NbSites, &x.NbGroupes, &x.NbDirects, &x.NbCles,
-			&x.DerniereConnexion, &x.DesactiveLe, &x.TOTP, &x.Passkeys, &invitation); err != nil {
+			&x.DerniereConnexion, &x.DesactiveLe, &x.TOTP, &x.Passkeys, &invitation, &x.PINCourt); err != nil {
 			return nil, err
 		}
 		switch {

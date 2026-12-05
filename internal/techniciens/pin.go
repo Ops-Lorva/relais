@@ -49,7 +49,7 @@ func TirerPIN(ctx context.Context, d *app.Deps, u *app.Utilisateur) (string, err
 // ChoisirPIN enregistre le PIN choisi par u ; ErrPINFormat ou ErrPINTrivial
 // s'il est refusé. Deux utilisateurs peuvent avoir le même PIN.
 func ChoisirPIN(ctx context.Context, d *app.Deps, u *app.Utilisateur, p string) error {
-	if !pin.Valide(p) {
+	if !pin.ValideNouveau(p) {
 		return ErrPINFormat
 	}
 	if pin.Trivial(p) {
@@ -78,7 +78,7 @@ func enregistrerPIN(ctx context.Context, d *app.Deps, u *app.Utilisateur, p, act
 		return err
 	}
 	maintenant := time.Now()
-	res, err := d.DB.ExecContext(ctx, `UPDATE utilisateurs SET pin_empreinte = ?, pin_le = ? WHERE id = ?`,
+	res, err := d.DB.ExecContext(ctx, `UPDATE utilisateurs SET pin_empreinte = ?, pin_le = ?, pin_a_changer = 0 WHERE id = ?`,
 		scelle, maintenant.Unix(), u.ID)
 	if err != nil {
 		return err

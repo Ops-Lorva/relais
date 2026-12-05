@@ -23,8 +23,9 @@ const (
 	tailleSel    = 16
 	tailleSortie = 32
 
-	longueurTiree = 6
-	longueurMin   = 6
+	longueurTiree = 8
+	longueurMin   = 6 // PIN existant, d'avant la règle des 8 chiffres
+	longueurNeuf  = 8 // tout nouveau PIN (E1 de l'audit v1)
 	longueurMax   = 12
 )
 
@@ -50,9 +51,20 @@ func Nouveaux() (Parametres, error) {
 	return Parametres{Algo: AlgoArgon2id, Sel: sel, Memoire: memoire, Temps: temps, Parallele: parallele}, nil
 }
 
-// Valide dit si pin a 6 à 12 chiffres ASCII.
+// Valide dit si pin a 6 à 12 chiffres ASCII : la règle de vérification,
+// qui accepte encore un PIN choisi avant la règle des 8 chiffres.
 func Valide(pin string) bool {
-	if len(pin) < longueurMin || len(pin) > longueurMax {
+	return chiffres(pin, longueurMin)
+}
+
+// ValideNouveau dit si pin a 8 à 12 chiffres ASCII : la règle d'un PIN
+// tiré, choisi ou changé.
+func ValideNouveau(pin string) bool {
+	return chiffres(pin, longueurNeuf)
+}
+
+func chiffres(pin string, min int) bool {
+	if len(pin) < min || len(pin) > longueurMax {
 		return false
 	}
 	for i := 0; i < len(pin); i++ {
@@ -110,9 +122,9 @@ func suite(pin string, pas byte) bool {
 	return true
 }
 
-// Generer tire un PIN de 6 chiffres uniformes, jamais Trivial.
+// Generer tire un PIN de 8 chiffres uniformes, jamais Trivial.
 func Generer() (string, error) {
-	const n = 1000000
+	const n = 100000000
 	const plafond = (1 << 32) / n * n // rejet du biais modulo
 	var b [4]byte
 	for {

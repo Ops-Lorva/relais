@@ -52,7 +52,7 @@ func TestListeParSite(t *testing.T) {
 	duSud := creerUtilisateur(t, d, "sam@example.test", "Sam", "technicien", false, sud)
 	creerUtilisateur(t, d, "sanspin@example.test", "Sans PIN", "admin", true)
 	for i, u := range []*app.Utilisateur{admin, partout, duNord, duSud} {
-		choisir(t, d, u, []string{"583920", "583921", "583922", "583923"}[i])
+		choisir(t, d, u, []string{"58392040", "58392041", "58392042", "58392043"}[i])
 	}
 
 	boitierNord := creerBoitier(t, d, "Relais-01", &nord)
@@ -89,8 +89,8 @@ func TestDesactiveRetireDeLaListe(t *testing.T) {
 	agents := d.Agents.(*apptest.FauxAgents)
 	lea := creerUtilisateur(t, d, "lea@example.test", "Léa", "admin", true)
 	marc := creerUtilisateur(t, d, "marc@example.test", "Marc", "technicien", true)
-	choisir(t, d, lea, "583920")
-	choisir(t, d, marc, "583921")
+	choisir(t, d, lea, "58392040")
+	choisir(t, d, marc, "58392041")
 	nord := creerSite(t, d, "Nord")
 	boitier := creerBoitier(t, d, "Relais-01", &nord)
 
@@ -122,7 +122,7 @@ func TestPasDEnvoiSiInchange(t *testing.T) {
 	d := apptest.Deps(t)
 	agents := d.Agents.(*apptest.FauxAgents)
 	lea := creerUtilisateur(t, d, "lea@example.test", "Léa", "admin", true)
-	choisir(t, d, lea, "583920")
+	choisir(t, d, lea, "58392040")
 	boitier := creerBoitier(t, d, "Relais-01", nil)
 	horsLigne := creerBoitier(t, d, "Relais-02", nil)
 
@@ -151,7 +151,7 @@ func TestPasDEnvoiSiInchange(t *testing.T) {
 		t.Errorf("%d envois après reconnexion, 3 attendus", n)
 	}
 	// Un acquittement d'une autre version ne vaut pas.
-	choisir(t, d, lea, "583921")
+	choisir(t, d, lea, "58392041")
 	agents.Recevoir(boitier, m)
 	s.tour(ctx)
 	listes := listesEnvoyees(t, d, boitier)
@@ -168,7 +168,7 @@ func TestListeParGroupe(t *testing.T) {
 	d := apptest.Deps(t)
 	nord, sud := creerSite(t, d, "Nord"), creerSite(t, d, "Sud")
 	sam := creerUtilisateur(t, d, "sam@example.test", "Sam", "technicien", false, sud)
-	choisir(t, d, sam, "583923")
+	choisir(t, d, sam, "58392043")
 	boitierNord := creerBoitier(t, d, "Relais-01", &nord)
 	liste := func() []string {
 		t.Helper()

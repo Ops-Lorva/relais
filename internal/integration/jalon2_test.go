@@ -487,7 +487,7 @@ func TestBoutEnBoutJalon2(t *testing.T) {
 
 	// Invitation, inscription TOTP, puis PIN choisi (revalidation exigée).
 	lea := creerTechnicien(t, h, admin, "Léa", clinique)
-	const pinLea = "583920"
+	const pinLea = "58392040"
 	choix := url.Values{"pin": {pinLea}, "confirmation": {pinLea}}
 	exiger(t, "PIN sans revalidation", lea.post("/profile/pin/choose", choix), http.StatusForbidden)
 	choix.Set("elevation", lea.elever())
