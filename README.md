@@ -144,7 +144,7 @@ The hub reads its configuration from the environment (`.env` with Docker Compose
 | `RELAIS_WG_ENDPOINT` | empty | Public `host:port` UDP of the tunnel, as boxes reach it (direct DNS, no HTTP proxy or CDN). Empty: tunnel disabled, boxes use `RELAIS_AGENT_URL` |
 | `RELAIS_WG_PORT` | `51820` | UDP port of the tunnel inside the container |
 | `RELAIS_HOST_NETWORKS` | empty | Networks of the host (CIDR, comma-separated), so that the proposed tunnel network does not overlap them |
-| `RELAIS_AGENT_URL` | `http://relais-hub:8444/agent/v1` | Fallback URL given to the boxes, used when the tunnel does not come up; behind a proxy, `https://<hub>/agent/v1` |
+| `RELAIS_AGENT_URL` | `http://relais-hub:8444/agent/v1` | Fallback URL given to the boxes, used when the tunnel does not come up; behind a proxy, `https://<hub>/agent/v1`. Boxes never try an `http://` fallback URL unless paired with `--insecure-http` (test benches) |
 | `RELAIS_TRUSTED_PROXIES` | empty | CIDRs or addresses of trusted reverse proxies, comma-separated. `X-Forwarded-For` is only read from them, taking the rightmost address that is not a trusted proxy. Empty: the header is ignored |
 | `RELAIS_AGENT_APT_URL` | `https://ops-lorva.github.io/relais/apt` | HTTPS APT repository whose signed index (`InRelease`, then `Packages`) authenticates agent packages fetched from the GitHub Releases. Change it only to publish your own agent packages |
 | `RELAIS_AGENT_APT_KEY_FILE` | official key, built in | File holding the armored public key of that repository |

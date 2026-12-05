@@ -458,7 +458,7 @@ func lancerBoitierJ5(t *testing.T, h *hub, code string, options ...optionBoitier
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := agentclient.Appairer(context.Background(), h.URL, agentproto.DemandeAppairage{
+	rep, err := agentclient.Appairer(context.Background(), h.URL, true, agentproto.DemandeAppairage{
 		Code: code, NomHote: "relais-j5", CleWGPublique: pub, VersionAgent: "0.5.0", Arch: "amd64",
 	})
 	if err != nil {

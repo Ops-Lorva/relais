@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -122,7 +123,7 @@ func servir(ctx context.Context, dossier string) error {
 		Etat:    func() agentproto.Etat { return b.fournisseurCourant().Etat() },
 		Hub:     b.etatHub,
 		Appairer: func(ctx context.Context, url, code string) error {
-			return appairerHub(ctx, io.Discard, dossier, url, code, nomHote)
+			return appairerHub(ctx, io.Discard, dossier, url, code, nomHote, httpAutoriseEnv())
 		},
 		Reglages: func() agentproto.Reglages {
 			r, _ := agent.LireReglages(dossier)
@@ -203,6 +204,11 @@ func (b *boitier) connecter(ctx context.Context, e agentclient.EtatLocal) error 
 	ctx, fin := context.WithCancel(ctx)
 	defer fin()
 
+	// RELAIS_INSECURE_HTTP=1 vaut --insecure-http (gardé dans agent.json).
+	e.HTTPAutorise = e.HTTPAutorise || httpAutoriseEnv()
+	if u := cmp.Or(e.URLSecours, e.URLAgent); !agentclient.URLHubPermise(u, e.HTTPAutorise) {
+		log.Printf("URL de secours %s ignorée : https:// attendu (RELAIS_INSECURE_HTTP=1 ou appairage avec --insecure-http pour un banc d'essai)", u)
+	}
 	tun := agent.NouveauTunnel(b.dossier, nouveauLien(), &e)
 	if err := tun.Monter(); err != nil {
 		log.Printf("tunnel non monté, connexion par l'URL de secours : %v", err)

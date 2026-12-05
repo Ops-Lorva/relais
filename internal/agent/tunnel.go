@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/netip"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -218,18 +219,28 @@ func (t *Tunnel) Reacquitter(envoyer func(agentproto.Message) error) {
 }
 
 // URLs rend les URL du hub dans l'ordre d'essai : celle du tunnel s'il est
-// configuré, puis celle de secours.
+// configuré, puis celle de secours. Une URL en http:// n'est rendue
+// qu'avec l'option explicite (agentclient.URLHubPermise), sauf celle du
+// tunnel quand elle vise une adresse de son réseau : WireGuard la
+// chiffre.
 func (t *Tunnel) URLs() []string {
 	agentclient.VerrouEtat.Lock()
-	var tunnel string
+	var tunnel, reseau string
 	if t.e.Tunnel != nil {
-		tunnel = t.e.Tunnel.URLAgent
+		tunnel, reseau = t.e.Tunnel.URLAgent, t.e.Tunnel.Reseau
 	}
 	secours := t.e.URLSecours
 	if secours == "" {
 		secours = t.e.URLAgent
 	}
+	httpAutorise := t.e.HTTPAutorise
 	agentclient.VerrouEtat.Unlock()
+	if tunnel != "" && !agentclient.URLHubPermise(tunnel, httpAutorise || dansReseau(tunnel, reseau)) {
+		tunnel = ""
+	}
+	if secours != "" && !agentclient.URLHubPermise(secours, httpAutorise) {
+		secours = ""
+	}
 	t.mu.Lock()
 	pose := t.pose
 	t.mu.Unlock()
@@ -241,6 +252,20 @@ func (t *Tunnel) URLs() []string {
 		urls = append(urls, secours)
 	}
 	return urls
+}
+
+// dansReseau dit si l'hôte de u est une adresse IP de reseau.
+func dansReseau(u, reseau string) bool {
+	p, err := netip.ParsePrefix(reseau)
+	if err != nil {
+		return false
+	}
+	h, err := url.Parse(u)
+	if err != nil {
+		return false
+	}
+	a, err := netip.ParseAddr(h.Hostname())
+	return err == nil && p.Contains(a.Unmap())
 }
 
 // Etat rend l'état du tunnel pour etat.tunnel ; nil sans configuration.

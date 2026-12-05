@@ -33,7 +33,7 @@ func TestRevocationDeprovisionne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := agentclient.Appairer(context.Background(), h.URL, agentproto.DemandeAppairage{
+	rep, err := agentclient.Appairer(context.Background(), h.URL, true, agentproto.DemandeAppairage{
 		Code: codeAffiche(t, r.Corps), NomHote: "relais-06", CleWGPublique: pub, VersionAgent: "test", Arch: "amd64",
 	})
 	if err != nil {

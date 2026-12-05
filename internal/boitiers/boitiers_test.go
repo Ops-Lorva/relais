@@ -463,6 +463,16 @@ func TestCodeAppairage(t *testing.T) {
 	if strings.Contains(html, "install.sh") {
 		t.Error("ligne install.sh affichée")
 	}
+	// Hub joint en http:// (banc d'essai) : la commande porte l'option
+	// sans laquelle l'agent refuse (F3, audit v1).
+	r = httptest.NewRequest("POST", "/devices/new", strings.NewReader(url.Values{"nom": {"Relais-07"}, "site_id": {"1"}}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Host = "127.0.0.1:8470"
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, admin), "fr"))
+	if html := w.Body.String(); !strings.Contains(html, "relais-agent appairer --hub http://127.0.0.1:8470 --insecure-http --code ") {
+		t.Error("commande d'appairage en http:// sans --insecure-http")
+	}
 	var nom string
 	var site, expire int64
 	err := d.DB.QueryRow(`SELECT nom, site_id, expire_le FROM codes_appairage WHERE code_hash = ?`,

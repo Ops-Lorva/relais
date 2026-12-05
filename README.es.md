@@ -144,7 +144,7 @@ El hub lee su configuración del entorno (`.env` con Docker Compose).
 | `RELAIS_WG_ENDPOINT` | vacío | `host:puerto` UDP público del túnel, tal como lo alcanzan las cajas (DNS directo, sin proxy HTTP ni CDN). Vacío: túnel desactivado, las cajas usan `RELAIS_AGENT_URL` |
 | `RELAIS_WG_PORT` | `51820` | Puerto UDP del túnel dentro del contenedor |
 | `RELAIS_HOST_NETWORKS` | vacío | Redes del anfitrión (CIDR, separadas por comas), para que la red de túnel propuesta no se solape con ellas |
-| `RELAIS_AGENT_URL` | `http://relais-hub:8444/agent/v1` | URL de respaldo entregada a las cajas, cuando el túnel no se establece; detrás de un proxy, `https://<hub>/agent/v1` |
+| `RELAIS_AGENT_URL` | `http://relais-hub:8444/agent/v1` | URL de respaldo entregada a las cajas, cuando el túnel no se establece; detrás de un proxy, `https://<hub>/agent/v1`. Las cajas nunca prueban una URL de respaldo en `http://` salvo emparejadas con `--insecure-http` (bancos de pruebas) |
 | `RELAIS_TRUSTED_PROXIES` | vacío | CIDR o direcciones de los proxies inversos de confianza, separados por comas. `X-Forwarded-For` solo se lee si viene de ellos, tomando la dirección más a la derecha que no sea un proxy de confianza. Vacío: la cabecera se ignora |
 | `RELAIS_AGENT_APT_URL` | `https://ops-lorva.github.io/relais/apt` | Repositorio APT HTTPS cuyo índice firmado (`InRelease`, luego `Packages`) autentica los paquetes del agente obtenidos de las Releases de GitHub. Cambiarlo solo para publicar sus propios paquetes del agente |
 | `RELAIS_AGENT_APT_KEY_FILE` | clave oficial, integrada | Archivo con la clave pública armada de ese repositorio |

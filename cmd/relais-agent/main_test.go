@@ -175,7 +175,7 @@ func TestAppairerGardeLesPorts(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := lancer([]string{"appairer", "--hub", srv.URL, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"}, &out, dir); err != nil {
+	if err := lancer([]string{"appairer", "--insecure-http", "--hub", srv.URL, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"}, &out, dir); err != nil {
 		t.Fatal(err)
 	}
 	if recu.Code != "K7Q4-9MZT" || recu.NomHote != "relais-06" || recu.CleWGPublique == "" || recu.Arch == "" {
@@ -187,6 +187,43 @@ func TestAppairerGardeLesPorts(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Relais-06") {
 		t.Fatalf("%q", out.String())
+	}
+}
+
+// TestAppairerHTTP : sans --insecure-http ni RELAIS_INSECURE_HTTP=1, un
+// hub en http:// est refusé avant d'envoyer le code ; avec, l'option est
+// gardée dans agent.json pour les connexions suivantes.
+func TestAppairerHTTP(t *testing.T) {
+	t.Setenv("RELAIS_INSECURE_HTTP", "")
+	appels := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		appels++
+		json.NewEncoder(w).Encode(agentproto.ReponseAppairage{BoitierID: 6, Nom: "Relais-06", JetonAgent: "neuf", URLAgent: "http://hub.example.test/agent/v1"})
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	err := lancer([]string{"appairer", "--hub", srv.URL, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"}, &bytes.Buffer{}, dir)
+	if !errors.Is(err, agentclient.ErrHTTP) || appels != 0 {
+		t.Fatalf("hub http : %v, %d requêtes", err, appels)
+	}
+	if _, ok, _ := agentclient.LireEtat(filepath.Join(dir, "agent.json")); ok {
+		t.Fatal("agent.json écrit")
+	}
+	for _, c := range []struct {
+		args []string
+		env  string
+	}{
+		{[]string{"appairer", "--insecure-http", "--hub", srv.URL, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"}, ""},
+		{[]string{"appairer", "--hub", srv.URL, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"}, "1"},
+	} {
+		t.Setenv("RELAIS_INSECURE_HTTP", c.env)
+		dir := t.TempDir()
+		if err := lancer(c.args, &bytes.Buffer{}, dir); err != nil {
+			t.Fatal(err)
+		}
+		if e, ok, _ := agentclient.LireEtat(filepath.Join(dir, "agent.json")); !ok || !e.HTTPAutorise {
+			t.Fatalf("%v : %+v", c.args, e)
+		}
 	}
 }
 
@@ -233,7 +270,7 @@ func TestAppairerMonteLeTunnel(t *testing.T) {
 	remplacerLien(t, lien)
 	srv := hubAppairage(t, &agentproto.ConfigWG{ClePublique: "Y2xl", PointAcces: "hub.example.test", Port: 51820})
 	dir := t.TempDir()
-	if err := lancer([]string{"appairer", "--hub", srv.URL, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"}, &bytes.Buffer{}, dir); err != nil {
+	if err := lancer([]string{"appairer", "--insecure-http", "--hub", srv.URL, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"}, &bytes.Buffer{}, dir); err != nil {
 		t.Fatal(err)
 	}
 	if len(lien.configs) != 1 || lien.configs[0].Adresse.String() != "10.77.0.6/24" {
@@ -250,7 +287,7 @@ func TestAppairerTunnelEnEchec(t *testing.T) {
 	srv := hubAppairage(t, &agentproto.ConfigWG{ClePublique: "Y2xl", PointAcces: "hub.example.test", Port: 51820})
 	dir := t.TempDir()
 	var out bytes.Buffer
-	if err := lancer([]string{"appairer", "--hub", srv.URL, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"}, &out, dir); err != nil {
+	if err := lancer([]string{"appairer", "--insecure-http", "--hub", srv.URL, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"}, &out, dir); err != nil {
 		t.Fatalf("appairage refusé par un tunnel en échec : %v", err)
 	}
 	if !strings.Contains(out.String(), "secours") || !strings.Contains(out.String(), "Relais-06") {
@@ -475,7 +512,7 @@ func hubCode(t *testing.T) (*httptest.Server, *string) {
 func TestAppairerCodeParEnvironnement(t *testing.T) {
 	srv, recu := hubCode(t)
 	t.Setenv("RELAIS_PAIRING_CODE", "K7Q4-9MZT")
-	if err := lancer([]string{"appairer", "--hub", srv.URL, "--nom-hote", "relais-06"}, &bytes.Buffer{}, t.TempDir()); err != nil {
+	if err := lancer([]string{"appairer", "--insecure-http", "--hub", srv.URL, "--nom-hote", "relais-06"}, &bytes.Buffer{}, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	if *recu != "K7Q4-9MZT" {
@@ -497,7 +534,7 @@ func TestAppairerCodeParEntree(t *testing.T) {
 	entree = r
 	t.Cleanup(func() { entree = avant })
 	var out bytes.Buffer
-	if err := lancer([]string{"appairer", "--hub", srv.URL, "--code-stdin", "--nom-hote", "relais-06"}, &out, t.TempDir()); err != nil {
+	if err := lancer([]string{"appairer", "--insecure-http", "--hub", srv.URL, "--code-stdin", "--nom-hote", "relais-06"}, &out, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	if *recu != "K7Q4-9MZT" || strings.Contains(out.String(), "K7Q4") {
@@ -636,7 +673,7 @@ func TestAppairerEtatNonInscriptible(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { os.Chmod(dir, 0o700) })
-		err := lancer([]string{"appairer", "--hub", srv.URL, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"}, &bytes.Buffer{}, dir)
+		err := lancer([]string{"appairer", "--insecure-http", "--hub", srv.URL, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"}, &bytes.Buffer{}, dir)
 		if err == nil || !strings.Contains(err.Error(), dir) || !strings.Contains(err.Error(), "code n'a pas été utilisé") {
 			t.Fatalf("%o : erreur %v", mode, err)
 		}

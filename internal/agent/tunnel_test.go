@@ -271,7 +271,7 @@ func TestRenumerotationAgent(t *testing.T) {
 	ancien, nouveau := nouveauHubTest(t), nouveauHubTest(t)
 	dossier := t.TempDir()
 	lien := &lienFaux{}
-	e := &agentclient.EtatLocal{BoitierID: 4, Jeton: "j", CleWGPrivee: "k"}
+	e := &agentclient.EtatLocal{BoitierID: 4, Jeton: "j", CleWGPrivee: "k", HTTPAutorise: true}
 	tun := NouveauTunnel(dossier, lien, e)
 	if err := tun.Appliquer(messageTunnel("10.77.0.2", "10.77.0.0/24", ancien.url(), 1)); err != nil {
 		t.Fatal(err)
@@ -316,7 +316,7 @@ func TestAccuseTunnelApresCoupure(t *testing.T) {
 	ancien, nouveau := nouveauHubTest(t), nouveauHubTest(t)
 	dossier := t.TempDir()
 	lien := &lienFaux{}
-	e := &agentclient.EtatLocal{BoitierID: 4, Jeton: "j", CleWGPrivee: "k"}
+	e := &agentclient.EtatLocal{BoitierID: 4, Jeton: "j", CleWGPrivee: "k", HTTPAutorise: true}
 	tun := NouveauTunnel(dossier, lien, e)
 	if err := tun.Appliquer(messageTunnel("10.77.0.2", "10.77.0.0/24", ancien.url(), 1)); err != nil {
 		t.Fatal(err)
@@ -391,5 +391,43 @@ func TestEtatFournisseurTunnel(t *testing.T) {
 	tun.Appliquer(messageTunnel("10.77.0.2", "10.77.0.0/24", "http://10.77.0.1:8444/agent/v1", 1))
 	if et := f.Etat().Tunnel; et == nil || et.Cause != CauseNoyau {
 		t.Fatalf("état : %+v", et)
+	}
+}
+
+// TestURLsHTTP : une URL de secours en http:// n'est essayée qu'avec
+// l'option explicite (EtatLocal.HTTPAutorise, F3 de l'audit v1) ; l'URL du
+// tunnel, en http:// dans le réseau du tunnel, passe chiffrée par
+// WireGuard et reste admise, mais pas hors de ce réseau.
+func TestURLsHTTP(t *testing.T) {
+	const secoursHTTP = "http://relais.example.com:8444/agent/v1"
+	for _, c := range []struct {
+		nom          string
+		secours      string
+		tunnel       string
+		httpAutorise bool
+		veut         []string
+	}{
+		{"secours http refusé", secoursHTTP, "", false, nil},
+		{"secours http autorisé", secoursHTTP, "", true, []string{secoursHTTP}},
+		{"secours https", urlSecours, "", false, []string{urlSecours}},
+		{"tunnel http, secours http refusé", secoursHTTP, "http://10.77.0.1:8444/agent/v1", false, []string{"http://10.77.0.1:8444/agent/v1"}},
+		{"tunnel http hors du réseau du tunnel", urlSecours, "http://192.0.2.1:8444/agent/v1", false, []string{urlSecours}},
+		{"tunnel par nom en http", urlSecours, "http://hub.example.test:8444/agent/v1", false, []string{urlSecours}},
+	} {
+		t.Run(c.nom, func(t *testing.T) {
+			e := &agentclient.EtatLocal{BoitierID: 4, Jeton: "j", CleWGPrivee: "cle-privee", URLAgent: c.secours,
+				URLSecours: c.secours, HTTPAutorise: c.httpAutorise}
+			tun := NouveauTunnel(t.TempDir(), &lienFaux{}, e)
+			if c.tunnel != "" {
+				m := messageTunnel("10.77.0.2", "10.77.0.0/24", c.tunnel, 3)
+				m.URLSecours = c.secours
+				if err := tun.Appliquer(m); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := tun.URLs(); !reflect.DeepEqual(got, c.veut) {
+				t.Fatalf("URLs = %v, %v attendu", got, c.veut)
+			}
+		})
 	}
 }

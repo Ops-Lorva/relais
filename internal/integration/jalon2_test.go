@@ -228,13 +228,15 @@ func appairerBoitierTest(t *testing.T, h *hub, code, nomHote string) *boitierTun
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := agentclient.Appairer(context.Background(), h.URL, agentproto.DemandeAppairage{
+	rep, err := agentclient.Appairer(context.Background(), h.URL, true, agentproto.DemandeAppairage{
 		Code: code, NomHote: nomHote, CleWGPublique: publique, VersionAgent: "test", Arch: "amd64",
 	})
 	if err != nil {
 		t.Fatalf("appairage : %v", err)
 	}
 	b := &boitierTunnel{Etat: agentclient.EtatDepuisAppairage(rep, privee, nil), lien: &lienNetstack{}}
+	// Banc en http:// : comme « relais-agent appairer --insecure-http ».
+	b.Etat.HTTPAutorise = true
 	t.Cleanup(b.lien.fermer)
 
 	maitre, esclave := ouvrirPTY(t)

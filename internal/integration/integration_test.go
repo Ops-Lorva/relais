@@ -632,7 +632,7 @@ func appairerBoitier(t *testing.T, h *hub, admin *navigateur, nom string, siteID
 		"nom": {nom}, "site_id": {strconv.FormatInt(siteID, 10)},
 	}), http.StatusOK)
 	code := codeAffiche(t, r.Corps)
-	if !strings.Contains(r.Corps, "relais-agent appairer --hub "+h.URL+" --code "+code) {
+	if !strings.Contains(r.Corps, "relais-agent appairer --hub "+h.URL+" --insecure-http --code "+code) {
 		t.Fatalf("commande d'appairage absente de la page")
 	}
 	a := lancerAgent(t, h.URL, code)

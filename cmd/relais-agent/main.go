@@ -108,8 +108,9 @@ func appairer(args []string, sortie io.Writer, dossier string) error {
 	code := fs.String("code", "", "code d'appairage (XXXX-XXXX) ; visible dans ps, préférer --code-stdin ou "+envCode)
 	codeStdin := fs.Bool("code-stdin", false, "lire le code d'appairage sur la première ligne de l'entrée standard")
 	nomHote := fs.String("nom-hote", "", "nom d'hôte annoncé (par défaut celui du système)")
+	httpAutorise := fs.Bool("insecure-http", false, "accepter un hub en http:// (banc d'essai : code et jeton passent en clair)")
 	fs.Usage = func() {
-		fmt.Fprintf(fs.Output(), "Usage : relais-agent appairer --hub <url> [--code-stdin] [--nom-hote <nom>]\n\n"+
+		fmt.Fprintf(fs.Output(), "Usage : relais-agent appairer --hub <url> [--code-stdin] [--nom-hote <nom>] [--insecure-http]\n\n"+
 			"Le code d'appairage est lu, dans l'ordre, dans --code, la variable %s,\n"+
 			"ou l'entrée standard (--code-stdin). Attention : --code est visible de tous\n"+
 			"les utilisateurs du boîtier (ps, /proc) pendant l'appairage.\n\n", envCode)
@@ -140,13 +141,18 @@ func appairer(args []string, sortie io.Writer, dossier string) error {
 	}
 	ctx, fin := context.WithTimeout(context.Background(), 30*time.Second)
 	defer fin()
-	return appairerHub(ctx, sortie, dossier, *hub, *code, *nomHote)
+	return appairerHub(ctx, sortie, dossier, *hub, *code, *nomHote, *httpAutorise || httpAutoriseEnv())
 }
+
+// httpAutoriseEnv : RELAIS_INSECURE_HTTP=1 (environnement du service ou de
+// la commande) vaut --insecure-http.
+func httpAutoriseEnv() bool { return os.Getenv("RELAIS_INSECURE_HTTP") == "1" }
 
 // appairerHub appaire le boîtier au hub avec code, écrit agent.json et
 // monte le tunnel ; partagé par la ligne de commande et le service du
-// boîtier (page web, menu).
-func appairerHub(ctx context.Context, sortie io.Writer, dossier, hub, code, nomHote string) error {
+// boîtier (page web, menu). Un hub en http:// est refusé sans
+// httpAutorise, gardé dans agent.json.
+func appairerHub(ctx context.Context, sortie io.Writer, dossier, hub, code, nomHote string, httpAutorise bool) error {
 	// L'état doit pouvoir s'écrire avant de consommer le code : un code
 	// accepté par le hub mais perdu ici laisserait le boîtier à réappairer
 	// avec un nouveau code.
@@ -161,7 +167,8 @@ func appairerHub(ctx context.Context, sortie io.Writer, dossier, hub, code, nomH
 	if err != nil {
 		return err
 	}
-	rep, err := agentclient.Appairer(ctx, hub, agentproto.DemandeAppairage{
+	httpAutorise = httpAutorise || ancien.HTTPAutorise
+	rep, err := agentclient.Appairer(ctx, hub, httpAutorise, agentproto.DemandeAppairage{
 		Code: code, NomHote: nomHote, CleWGPublique: publique, VersionAgent: agent.Version, Arch: arch(),
 	})
 	if err != nil {
@@ -169,6 +176,7 @@ func appairerHub(ctx context.Context, sortie io.Writer, dossier, hub, code, nomH
 	}
 	// Les IDs de ports déjà donnés sont gardés d'un appairage à l'autre.
 	e := agentclient.EtatDepuisAppairage(rep, privee, ancien.Ports)
+	e.HTTPAutorise = httpAutorise
 	if err := agentclient.EcrireEtat(cheminEtat(dossier), e); err != nil {
 		return err
 	}

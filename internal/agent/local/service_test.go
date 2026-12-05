@@ -81,7 +81,7 @@ func nouveauReel(t *testing.T) (Service, string) {
 			if url != "https://relais.example.test" {
 				return errors.New("hub inattendu " + url)
 			}
-			rep, err := agentclient.Appairer(ctx, hub, agentproto.DemandeAppairage{Code: code, NomHote: "relais-04"})
+			rep, err := agentclient.Appairer(ctx, hub, true, agentproto.DemandeAppairage{Code: code, NomHote: "relais-04"})
 			if err != nil {
 				return err
 			}

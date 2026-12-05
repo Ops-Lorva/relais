@@ -6,9 +6,11 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"golang.org/x/crypto/curve25519"
@@ -16,9 +18,34 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Appairer présente le code d'appairage au hub (POST /api/v1/pairing).
-func Appairer(ctx context.Context, urlHub string, d agentproto.DemandeAppairage) (agentproto.ReponseAppairage, error) {
+// ErrHTTP : URL du hub refusée, ni https:// ni http:// autorisé.
+var ErrHTTP = errors.New("URL du hub refusée : https:// attendu (http:// seulement avec --insecure-http, pour un banc d'essai)")
+
+// URLHubPermise dit si u peut joindre le hub : https:// (ou wss://), ou
+// http:// (ou ws://) avec l'option explicite httpAutorise. Le code
+// d'appairage et le jeton du boîtier ne passent jamais en clair sinon.
+func URLHubPermise(u string, httpAutorise bool) bool {
+	p, err := url.Parse(u)
+	if err != nil || p.Host == "" {
+		return false
+	}
+	switch strings.ToLower(p.Scheme) {
+	case "https", "wss":
+		return true
+	case "http", "ws":
+		return httpAutorise
+	}
+	return false
+}
+
+// Appairer présente le code d'appairage au hub (POST /api/v1/pairing) ;
+// un hub en http:// est refusé sans httpAutorise (ErrHTTP), avant toute
+// requête.
+func Appairer(ctx context.Context, urlHub string, httpAutorise bool, d agentproto.DemandeAppairage) (agentproto.ReponseAppairage, error) {
 	var rep agentproto.ReponseAppairage
+	if !URLHubPermise(urlHub, httpAutorise) {
+		return rep, ErrHTTP
+	}
 	corps, err := json.Marshal(d)
 	if err != nil {
 		return rep, err

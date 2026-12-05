@@ -31,6 +31,10 @@ type EtatLocal struct {
 	// URLSecours est l'URL publique du hub, si le tunnel ne passe pas ;
 	// vide pour un boîtier appairé au jalon 1 (URLAgent en tient lieu).
 	URLSecours string `json:"url_secours"`
+	// HTTPAutorise : appairé avec --insecure-http (banc d'essai) ; sans
+	// lui, une URL du hub en http:// n'est jamais essayée, sauf celle du
+	// tunnel (URLHubPermise).
+	HTTPAutorise bool `json:"http_autorise,omitempty"`
 }
 
 // VerrouEtat protège un EtatLocal partagé entre goroutines (ports,

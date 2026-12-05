@@ -69,6 +69,8 @@ Appairage
                                défaut : variable d'environnement RELAIS_PAIRING_CODE
   --sans-appairage             n'appaire pas (à faire plus tard)
   --reappairer                 appaire même si le boîtier l'est déjà
+  --insecure-http              accepte un hub en http:// (banc d'essai : code et
+                               jeton passent en clair) ; ou RELAIS_INSECURE_HTTP=1
 
 Divers
   --non-interactif             aucune question : options, sinon valeurs gardées
@@ -102,6 +104,8 @@ WEB_CLIENT=
 TECHNICIEN=
 SANS_APPAIRAGE=0
 REAPPAIRER=0
+HTTP_AUTORISE=0
+[ "${RELAIS_INSECURE_HTTP:-}" = 1 ] && HTTP_AUTORISE=1
 SANS_SYSTEMD=0
 DESINSTALLER=0
 NON_INTERACTIF=0
@@ -135,6 +139,7 @@ lire_options() {
 		--technicien=*) TECHNICIEN=${1#*=} ;;
 		--sans-appairage) SANS_APPAIRAGE=1 ;;
 		--reappairer) REAPPAIRER=1 ;;
+		--insecure-http) HTTP_AUTORISE=1 ;;
 		--non-interactif) NON_INTERACTIF=1 ;;
 		--sans-systemd) SANS_SYSTEMD=1 ;;
 		--desinstaller) DESINSTALLER=1 ;;
@@ -165,6 +170,18 @@ valider_fuseau() {
 	fi
 }
 
+# valider_hub <url> : https://, ou http:// avec --insecure-http.
+valider_hub() {
+	case "$1" in
+	https://*) ;;
+	http://*)
+		[ "$HTTP_AUTORISE" = 1 ] ||
+			die "hub en http:// refusé : https:// attendu ($1) ; --insecure-http pour un banc d'essai, le code et le jeton passeraient en clair"
+		;;
+	*) die "l'URL du hub doit commencer par https:// : $1" ;;
+	esac
+}
+
 valider_options() {
 	[ -z "$VERSION" ] || correspond "$VERSION" '[0-9]+\.[0-9]+\.[0-9]+' || die "--version : X.Y.Z attendu ($VERSION)"
 	case "$SOURCE" in
@@ -181,12 +198,7 @@ valider_options() {
 	"" | technicien | non) ;;
 	*) die "--web-reseau-client : technicien ou non ($WEB_CLIENT)" ;;
 	esac
-	if [ -n "$HUB" ]; then
-		case "$HUB" in
-		https://* | http://*) ;;
-		*) die "--hub doit commencer par https:// : $HUB" ;;
-		esac
-	fi
+	[ -z "$HUB" ] || valider_hub "$HUB"
 	if [ -n "$DEB_LOCAL" ]; then
 		[ -f "$DEB_LOCAL" ] || die "--deb : $DEB_LOCAL introuvable"
 	fi
@@ -732,10 +744,7 @@ preparer_appairage() {
 		[ -n "$HUB" ] || demander HUB "  URL du hub (https://…) : "
 		[ -n "$CODE" ] || demander CODE "  Code d'appairage (masqué) : " secret
 		[ -n "$HUB" ] && [ -n "$CODE" ] || die "URL du hub ou code vide"
-		case "$HUB" in
-		https://* | http://*) ;;
-		*) die "l'URL du hub doit commencer par https:// : $HUB" ;;
-		esac
+		valider_hub "$HUB"
 	fi
 	A_APPAIRER=1
 }
@@ -757,6 +766,7 @@ appairer() {
 	fi
 	info "hub : $HUB"
 	set -- appairer --hub "$HUB" --code-stdin --nom-hote "$NOM_HOTE"
+	[ "$HTTP_AUTORISE" = 1 ] && set -- "$@" --insecure-http
 	# Le code passe à l'agent par son entrée standard (printf est interne au
 	# shell) : jamais en argument, donc jamais visible dans ps.
 	if ! printf '%s\n' "$CODE" | agent_relais "$@" >"$TMP/appairage.log" 2>&1; then

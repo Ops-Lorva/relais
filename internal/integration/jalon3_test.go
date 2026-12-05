@@ -245,7 +245,7 @@ func appairerJ3(ctx context.Context, dossier, urlHub, code string) error {
 	if err != nil {
 		return err
 	}
-	rep, err := agentclient.Appairer(ctx, urlHub, agentproto.DemandeAppairage{
+	rep, err := agentclient.Appairer(ctx, urlHub, true, agentproto.DemandeAppairage{
 		Code: code, NomHote: "relais-08", CleWGPublique: publique, VersionAgent: "test", Arch: "amd64",
 	})
 	if err != nil {

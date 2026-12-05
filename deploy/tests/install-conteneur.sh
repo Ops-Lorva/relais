@@ -374,6 +374,10 @@ ok "relais-agent technicien par sudo, sous relais, pour relais-tech seulement"
 # --- appairage -------------------------------------------------------------------
 
 if installer --deb "$deb" --non-interactif --hub http://127.0.0.1:9 --code SECR-ETXX --reappairer; then
+	ko "hub en http:// accepté sans --insecure-http"
+fi
+grep -q 'insecure-http' /tmp/sortie || ko "refus du hub en http:// non expliqué"
+if installer --deb "$deb" --non-interactif --insecure-http --hub http://127.0.0.1:9 --code SECR-ETXX --reappairer; then
 	ko "réappairage contre un hub injoignable accepté"
 fi
 grep -q 'SECR-ETXX' /tmp/sortie && ko "code d'appairage affiché"
@@ -395,12 +399,13 @@ version) echo "relais-agent 0.0.0-faux (amd64)" ;;
 appairer) printf '%s\n' "$*" >/tmp/appel-args; cat >/tmp/appel-entree ;;
 esac
 FIN
-installer --deb "$deb" --non-interactif --hub http://hub.example.test --code SECR-ETXX --reappairer ||
+installer --deb "$deb" --non-interactif --insecure-http --hub http://hub.example.test --code SECR-ETXX --reappairer ||
 	ko "appairage par le faux agent"
+grep -q -- '--insecure-http' /tmp/appel-args || ko "--insecure-http non passé à l'agent : $(cat /tmp/appel-args)"
 grep -q -- '--code-stdin' /tmp/appel-args || ko "agent appelé sans --code-stdin : $(cat /tmp/appel-args)"
 grep -q 'SECR-ETXX' /tmp/appel-args && ko "code passé en argument à l'agent"
 [[ "$(cat /tmp/appel-entree)" == SECR-ETXX ]] || ko "code non reçu sur l'entrée standard"
-RELAIS_PAIRING_CODE=ENVI-RONX installer --deb "$deb" --non-interactif --hub http://hub.example.test --reappairer ||
+RELAIS_INSECURE_HTTP=1 RELAIS_PAIRING_CODE=ENVI-RONX installer --deb "$deb" --non-interactif --hub http://hub.example.test --reappairer ||
 	ko "appairage avec RELAIS_PAIRING_CODE"
 grep -q 'ENVI-RONX' /tmp/appel-args && ko "code de l'environnement passé en argument à l'agent"
 grep -q 'ENVI-RONX' /tmp/sortie && ko "code de l'environnement affiché"

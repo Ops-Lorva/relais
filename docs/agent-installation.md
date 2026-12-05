@@ -75,6 +75,7 @@ Le script se relance sans risque : il met le paquet à jour, garde les secrets e
 | `--technicien <compte>` | ajoute un compte existant du boîtier au groupe `relais-tech` (mode technicien par `sudo -u relais relais-agent technicien`) |
 | `--sans-appairage` | installe sans appairer |
 | `--reappairer` | appaire de nouveau un boîtier déjà appairé (révoqué, jeton perdu) |
+| `--insecure-http` | accepte un hub en `http://` (banc d'essai, `localhost`) ; ou `RELAIS_INSECURE_HTTP=1`. Sans elle, une URL du hub en `http://` est refusée à l'appairage, et une URL de secours en `http://` n'est jamais essayée : le code d'appairage et le jeton du boîtier passeraient en clair. L'URL du tunnel, en `http://` dans le réseau du tunnel, reste admise (WireGuard la chiffre). L'option est gardée dans `agent.json` ; pour un boîtier déjà appairé, `RELAIS_INSECURE_HTTP=1` dans l'environnement de `relais-agent.service` en tient lieu |
 | `--non-interactif` | aucune question : options, sinon valeurs gardées ou par défaut |
 | `--sans-systemd` | ne touche pas aux services (conteneur, chroot) ; détecté tout seul si systemd est absent |
 | `--desinstaller` | retire le paquet ; garde `/var/lib/relais`, `/etc/relais`, `/srv/relais` et les comptes |

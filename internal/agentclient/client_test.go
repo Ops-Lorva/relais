@@ -232,14 +232,14 @@ func TestAppairer(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	rep, err := agentclient.Appairer(context.Background(), srv.URL+"/", agentproto.DemandeAppairage{Code: "K7Q4-9MZT", NomHote: "relais-04"})
+	rep, err := agentclient.Appairer(context.Background(), srv.URL+"/", true, agentproto.DemandeAppairage{Code: "K7Q4-9MZT", NomHote: "relais-04"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if rep.BoitierID != 4 || rep.JetonAgent != "jeton" || rep.URLAgent != "https://hub.example.test/agent/v1" || rep.WireGuard != nil {
 		t.Fatalf("%+v", rep)
 	}
-	_, err = agentclient.Appairer(context.Background(), srv.URL, agentproto.DemandeAppairage{Code: "AAAA-BBBB"})
+	_, err = agentclient.Appairer(context.Background(), srv.URL, true, agentproto.DemandeAppairage{Code: "AAAA-BBBB"})
 	if err == nil || !strings.Contains(err.Error(), "code refusé") {
 		t.Fatalf("refus : %v", err)
 	}
@@ -499,7 +499,7 @@ func TestAvecPasserelle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := agentclient.Appairer(context.Background(), srv.URL, agentproto.DemandeAppairage{
+	rep, err := agentclient.Appairer(context.Background(), srv.URL, true, agentproto.DemandeAppairage{
 		Code: "k7q4 9mzt", NomHote: "relais-06", CleWGPublique: pub, VersionAgent: "test", Arch: "amd64",
 	})
 	if err != nil {
@@ -890,5 +890,32 @@ func TestRevoquerSansEcraser(t *testing.T) {
 	l, _ := filepath.Glob(filepath.Join(dir, "agent.json.revoque-*"))
 	if len(l) != 2 {
 		t.Fatalf("%v", l)
+	}
+}
+
+// TestAppairerHTTP : un hub en http:// est refusé à l'appairage sans
+// l'option explicite, sans qu'aucune requête ne parte (le code ne passe
+// pas en clair) ; avec elle, l'appairage se fait.
+func TestAppairerHTTP(t *testing.T) {
+	var appels atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		appels.Add(1)
+		json.NewEncoder(w).Encode(agentproto.ReponseAppairage{BoitierID: 6, JetonAgent: "j", URLAgent: "https://hub.example.test/agent/v1"})
+	}))
+	defer srv.Close()
+	d := agentproto.DemandeAppairage{Code: "K7Q49MZT", NomHote: "relais-06"}
+	for _, u := range []string{srv.URL, strings.ToUpper(srv.URL[:4]) + srv.URL[4:], "ftp://hub.example.test", "hub.example.test"} {
+		if _, err := agentclient.Appairer(context.Background(), u, false, d); !errors.Is(err, agentclient.ErrHTTP) {
+			t.Fatalf("%s : %v", u, err)
+		}
+	}
+	if appels.Load() != 0 {
+		t.Fatalf("%d requêtes envoyées", appels.Load())
+	}
+	if _, err := agentclient.Appairer(context.Background(), srv.URL, true, d); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(agentclient.ErrHTTP.Error(), "--insecure-http") {
+		t.Fatalf("message : %v", agentclient.ErrHTTP)
 	}
 }

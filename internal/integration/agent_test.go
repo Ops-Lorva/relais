@@ -49,7 +49,7 @@ func lancerAgentAvec(t *testing.T, urlHub, code string, envelopper func(*agent.F
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := agentclient.Appairer(context.Background(), urlHub, agentproto.DemandeAppairage{
+	rep, err := agentclient.Appairer(context.Background(), urlHub, true, agentproto.DemandeAppairage{
 		Code: code, NomHote: "relais-06", CleWGPublique: pub, VersionAgent: "test", Arch: "amd64",
 	})
 	if err != nil {

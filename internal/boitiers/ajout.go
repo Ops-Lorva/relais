@@ -167,7 +167,13 @@ func ajouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	a.Commande = "relais-agent appairer --hub " + urlHub(r, d.Cfg.ProxiesFiables) + " --code " + a.Code
+	hub := urlHub(r, d.Cfg.ProxiesFiables)
+	a.Commande = "relais-agent appairer --hub " + hub
+	if strings.HasPrefix(hub, "http://") {
+		// Banc d'essai : sans l'option, l'agent refuse un hub en clair.
+		a.Commande += " --insecure-http"
+	}
+	a.Commande += " --code " + a.Code
 	a.Nom, a.SiteID = "", 0
 	afficherAjout(w, r, d, a, "")
 }
