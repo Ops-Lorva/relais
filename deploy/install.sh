@@ -543,7 +543,27 @@ installer_paquet() {
 		info "installé : $("$BINAIRE" version)"
 	fi
 	"$BINAIRE" version >/dev/null 2>&1 || die "l'agent ne se lance pas sur ce boîtier (architecture $ARCH ?)"
+	installer_timesyncd
 	charger_wireguard
+}
+
+# installer_timesyncd : l'aide système règle le NTP par systemd-timesyncd
+# (Recommends du paquet), absent d'une Debian minimale ou d'une installation
+# sans recommandations. Un autre démon NTP (time-daemon) déjà en place est
+# laissé : le hub affiche alors « NTP : service absent ».
+installer_timesyncd() {
+	dpkg-query -W -f='${Status}' systemd-timesyncd 2>/dev/null | grep -q 'install ok installed' && return 0
+	_autre=$(dpkg-query -W -f='${Package} ${Status} ${Provides}\n' 2>/dev/null |
+		awk '/install ok installed/ && /time-daemon/ { print $1; exit }')
+	if [ -n "$_autre" ]; then
+		avert "systemd-timesyncd absent, $_autre en place : serveurs NTP du hub non appliqués"
+		return 0
+	fi
+	info "installation de systemd-timesyncd (heure du boîtier)"
+	if ! apt_journal install --no-install-recommends systemd-timesyncd; then
+		tail -n 5 "$TMP/apt.log" >&2
+		avert "systemd-timesyncd non installé : serveurs NTP du hub non appliqués"
+	fi
 }
 
 # charger_wireguard charge le module wireguard (le paquet le déclare au

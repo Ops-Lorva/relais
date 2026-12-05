@@ -51,8 +51,20 @@ func demandeType() Demande {
 		NTP: []string{"ntp.example.test", "192.0.2.123"}}
 }
 
-// nouvelleRacine : un système de fichiers de test avec quelques fuseaux.
+// nouvelleRacine : un système de fichiers de test avec quelques fuseaux
+// et l'unité systemd-timesyncd.
 func nouvelleRacine(t *testing.T) string {
+	t.Helper()
+	racine := nouvelleRacineSansTimesyncd(t)
+	unite := filepath.Join(racine, "usr/lib/systemd/system/systemd-timesyncd.service")
+	os.MkdirAll(filepath.Dir(unite), 0o755)
+	os.WriteFile(unite, []byte("[Unit]\n"), 0o644)
+	return racine
+}
+
+// nouvelleRacineSansTimesyncd : comme nouvelleRacine, sans timesyncd
+// (Debian minimale).
+func nouvelleRacineSansTimesyncd(t *testing.T) string {
 	t.Helper()
 	racine := t.TempDir()
 	for _, f := range Fuseaux {
@@ -83,7 +95,8 @@ func deposerDemande(t *testing.T, d Demande) string {
 	return dossier
 }
 
-// fichiers liste les fichiers et liens de racine (hors zoneinfo), avec leur contenu.
+// fichiers liste les fichiers et liens de racine (hors /usr : fuseaux et
+// unités), avec leur contenu.
 func fichiers(t *testing.T, racine string) map[string]string {
 	t.Helper()
 	m := map[string]string{}
@@ -92,7 +105,7 @@ func fichiers(t *testing.T, racine string) map[string]string {
 			return err
 		}
 		rel, _ := filepath.Rel(racine, p)
-		if strings.HasPrefix(rel, "usr/share/zoneinfo") || info.IsDir() {
+		if strings.HasPrefix(rel, "usr/") || info.IsDir() {
 			return nil
 		}
 		if info.Mode()&os.ModeSymlink != 0 {

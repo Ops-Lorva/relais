@@ -44,24 +44,32 @@ func Appliquer(dossier string, x Executeur, racine string) (Resultat, error) {
 			annuler()
 		}
 	}
-	if err != nil {
+	switch {
+	case errors.Is(err, errNTPAbsent):
+		r.OK, r.Erreur = true, ErreurNTPAbsent
+	case err != nil:
 		r.Erreur = err.Error()
-	} else {
+	default:
 		r.OK = true
 	}
 	r.Quand = time.Now().Unix()
 	return r, ecrireResultat(dfd, r)
 }
 
+// appliquer enchaîne les étapes ; une erreur arrête la suite, sauf
+// errNTPAbsent, non bloquante, rendue à la fin.
 func appliquer(ctx context.Context, x Executeur, racine string, v validee) error {
+	var avertissement error
 	for _, etape := range []func(context.Context, Executeur, string, validee) error{
 		appliquerParefeu, appliquerSSH, appliquerTemps,
 	} {
-		if err := etape(ctx, x, racine, v); err != nil {
+		if err := etape(ctx, x, racine, v); errors.Is(err, errNTPAbsent) {
+			avertissement = err
+		} else if err != nil {
 			return err
 		}
 	}
-	return nil
+	return avertissement
 }
 
 // ecrireResultat écrit resultat.json dans le dossier ouvert : fichier

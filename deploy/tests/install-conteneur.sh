@@ -112,6 +112,7 @@ for d in network-manager nftables wireguard-tools tshark nmap iputils-ping trace
 	openssh-server sudo polkitd iw unattended-upgrades python3-minimal; do
 	grep -q "Depends:.*\b$d\b" /tmp/info || ko "dépendance $d absente"
 done
+grep -q 'Recommends:.*\bsystemd-timesyncd\b' /tmp/info || ko "systemd-timesyncd non recommandé"
 grep -q '^ Version: 0.9.0$' /tmp/info || ko "version du paquet"
 dpkg-deb --contents "$deb" >/tmp/contenu
 for f in ./usr/bin/relais-agent ./usr/lib/systemd/system/relais-agent.service \
@@ -336,6 +337,15 @@ for _ in $(seq 300); do [[ -e /tmp/verrou-tenu ]] && break; sleep 0.2; done
 installer --deb "$deb" --non-interactif || ko "installation pendant qu'un autre apt-get tient le verrou"
 wait "$tenant" || ko "apt-get qui tenait le verrou"
 ok "verrou de dpkg tenu par un autre : install.sh attend"
+
+# systemd-timesyncd (NTP du hub) retiré : install.sh le remet.
+paquet_installe() { [[ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)" == "install ok installed" ]]; }
+paquet_installe systemd-timesyncd || ko "systemd-timesyncd non installé avec le paquet"
+DEBIAN_FRONTEND=noninteractive apt-get remove -y -q systemd-timesyncd >/dev/null 2>&1 || ko "retrait de systemd-timesyncd"
+installer --deb "$deb" --non-interactif || ko "installation sans systemd-timesyncd"
+grep -q "installation de systemd-timesyncd" /tmp/sortie || ko "install.sh n'installe pas systemd-timesyncd"
+paquet_installe systemd-timesyncd || ko "systemd-timesyncd non réinstallé par install.sh"
+ok "systemd-timesyncd recommandé, remis par install.sh s'il manque"
 
 if installer --deb "$deb" --non-interactif --fuseau 'Europe/Paris;id'; then ko "fuseau invalide accepté"; fi
 if installer --deb "$deb" --non-interactif --ssh-mot-de-passe peut-etre; then ko "--ssh-mot-de-passe invalide accepté"; fi

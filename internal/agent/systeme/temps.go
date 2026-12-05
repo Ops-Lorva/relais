@@ -2,6 +2,7 @@ package systeme
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +15,20 @@ const (
 	fichierTimesyncd = "etc/systemd/timesyncd.conf.d/relais.conf"
 )
 
+// ErreurNTPAbsent est remontée au hub quand systemd-timesyncd n'est pas
+// installé : les autres réglages sont appliqués, le résultat reste OK.
+const ErreurNTPAbsent = "NTP : service absent"
+
+// errNTPAbsent : étape NTP sautée, non bloquante (voir appliquer).
+var errNTPAbsent = errors.New(ErreurNTPAbsent)
+
+// Emplacements de l'unité systemd-timesyncd, relatifs à la racine.
+var unitesTimesyncd = []string{
+	"etc/systemd/system/systemd-timesyncd.service",
+	"usr/lib/systemd/system/systemd-timesyncd.service",
+	"lib/systemd/system/systemd-timesyncd.service",
+}
+
 // contenuTimesyncd : sans serveur, ceux de Debian (pas de ligne NTP=).
 func contenuTimesyncd(ntp []string) string {
 	s := enTete + "[Time]\n"
@@ -25,6 +40,8 @@ func contenuTimesyncd(ntp []string) string {
 
 // appliquerTemps pose le fuseau (lien /etc/localtime, /etc/timezone) et les
 // serveurs NTP ; timesyncd n'est redémarré que si ses serveurs changent.
+// Sans timesyncd installé, le fichier est posé (il servira à son
+// installation) et errNTPAbsent est rendue à chaque passage.
 func appliquerTemps(ctx context.Context, x Executeur, racine string, v validee) error {
 	if err := poserFuseau(ctx, x, racine, v.Fuseau); err != nil {
 		return err
@@ -33,13 +50,29 @@ func appliquerTemps(ctx context.Context, x Executeur, racine string, v validee) 
 		return err
 	}
 	_, change, err := poser(racine, fichierTimesyncd, []byte(contenuTimesyncd(v.NTP)), 0o644)
-	if err != nil || !change {
+	if err != nil {
 		return err
+	}
+	if !timesyncdInstalle(racine) {
+		return errNTPAbsent
+	}
+	if !change {
+		return nil
 	}
 	if _, err := x.Lancer(ctx, "systemctl", "restart", "systemd-timesyncd"); err != nil {
 		return fmt.Errorf("redémarrage de timesyncd : %w", err)
 	}
 	return nil
+}
+
+// timesyncdInstalle dit si l'unité systemd-timesyncd existe sous racine.
+func timesyncdInstalle(racine string) bool {
+	for _, rel := range unitesTimesyncd {
+		if _, err := os.Stat(filepath.Join(racine, rel)); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // poserFuseau passe par timedatectl set-timezone, qui prévient timedated

@@ -109,3 +109,33 @@ func TestFuseauSansTimedatectl(t *testing.T) {
 		t.Fatalf("%v", f)
 	}
 }
+
+// TestTempsSansTimesyncd : sur une Debian minimale sans systemd-timesyncd,
+// l'étape NTP ne bloque rien : pare-feu, SSH et fuseau sont appliqués, le
+// résultat est OK et porte « NTP : service absent », à chaque passage.
+func TestTempsSansTimesyncd(t *testing.T) {
+	racine := nouvelleRacineSansTimesyncd(t)
+	x := &fauxExecuteur{echouer: map[string]error{"systemctl restart systemd-timesyncd": errors.New("Unit systemd-timesyncd.service not found.")}}
+	dossier := deposerDemande(t, demandeType())
+	r, err := Appliquer(dossier, x, racine)
+	if err != nil || !r.OK || r.Erreur != ErreurNTPAbsent {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if x.a("systemctl restart systemd-timesyncd") {
+		t.Fatalf("timesyncd relancé : %v", x.lances())
+	}
+	if !x.a("nft") {
+		t.Fatalf("pare-feu non appliqué : %v", x.lances())
+	}
+	if f := fichiers(t, racine); f["etc/localtime"] != "-> /usr/share/zoneinfo/Europe/Paris" {
+		t.Fatalf("fuseau non posé : %v", f)
+	}
+	if lu, ok, _ := LireResultat(dossier); !ok || !lu.OK || lu.Erreur != "NTP : service absent" {
+		t.Fatalf("%+v", lu)
+	}
+	// Deuxième passage, rien ne change : l'absence est toujours signalée.
+	r, _ = Appliquer(deposerDemande(t, demandeType()), &fauxExecuteur{}, racine)
+	if !r.OK || r.Erreur != ErreurNTPAbsent {
+		t.Fatalf("%+v", r)
+	}
+}
