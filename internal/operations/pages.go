@@ -10,6 +10,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/i18n"
@@ -167,7 +168,7 @@ func boitiersPreparables(ctx context.Context, d *app.Deps, u *app.Utilisateur) (
 // du site du boîtier (la compatibilité d'une image est contrôlée par le
 // script au lancement).
 func fichiersProposes(ctx context.Context, d *app.Deps, u *app.Utilisateur, b boitier) ([]option, error) {
-	filtre, args := auth.FiltreBoitiers(u, "d")
+	filtre, args := bibliotheque.FiltreDossiers(u, "d")
 	rows, err := d.DB.QueryContext(ctx, `SELECT f.id FROM fichiers f JOIN dossiers d ON d.id = f.dossier_id
 		WHERE (d.site_id IS NULL OR d.site_id = ?) AND `+filtre+` ORDER BY f.nom COLLATE NOCASE LIMIT 500`, append([]any{b.siteID}, args...)...)
 	if err != nil {

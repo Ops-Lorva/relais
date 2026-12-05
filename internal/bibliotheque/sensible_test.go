@@ -446,3 +446,58 @@ func TestDeplacementSensible(t *testing.T) {
 		t.Errorf("dossier ordinaire : %d", code)
 	}
 }
+
+// TestConfigurationsSansSiteAdmin : les configurations des boîtiers sans
+// site (Résultats › Configurations) sont réservées aux admins : un
+// technicien, même de tous les sites, ne les voit ni dans l'arbre ni par
+// adresse directe (404) ; l'admin les télécharge sous élévation, avec une
+// ligne de journal.
+func TestConfigurationsSansSiteAdmin(t *testing.T) {
+	d, mux, _ := preparerGarde(t)
+	ctx := context.Background()
+	conf, err := DossierResultatsSensible(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sous := dossier(t, d, &conf, "2025")
+	f, err := AjouterFichier(ctx, d, sous, "sw-orphelin_2026-12-05_0100.cfg", strings.NewReader(configEssai), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resultats, err := DossierResultats(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tous := &app.Utilisateur{ID: 3, Nom: "Lea", Role: "technicien", TousSites: true}
+	for _, u := range []*app.Utilisateur{lea3, tous} {
+		for _, chemin := range []string{"/library?folder=" + id(conf), "/library?folder=" + id(sous), "/library/files/" + id(f), "/library/files/" + id(f) + "/download"} {
+			if w := lire(mux, chemin, u); w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "sw-orphelin") {
+				t.Errorf("%s (tous sites : %v) : GET %s : %d", u.Nom, u.TousSites, chemin, w.Code)
+			}
+		}
+		w := lire(mux, "/library?folder="+id(resultats), u)
+		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "folder="+id(conf)+`"`) || strings.Contains(w.Body.String(), "sw-orphelin") {
+			t.Errorf("%s : le dossier des résultats montre les configurations sans site : %d", u.Nom, w.Code)
+		}
+		if err := FichierVisible(ctx, d, u, f); err == nil {
+			t.Errorf("%s : fichier visible", u.Nom)
+		}
+	}
+	if w := lire(mux, "/library?folder="+id(resultats), admin); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "folder="+id(conf)) {
+		t.Errorf("admin : dossier absent des résultats : %d", w.Code)
+	}
+	if w := lire(mux, "/library/files/"+id(f), admin); w.Code != http.StatusOK {
+		t.Errorf("admin : page du fichier : %d", w.Code)
+	}
+	h, c := sessionWeb(t, d, mux, admin)
+	dl := "/library/files/" + id(f) + "/download"
+	if w := requete(h, httptest.NewRequest("GET", dl, nil), c); w.Code != http.StatusForbidden {
+		t.Errorf("admin sans élévation : %d", w.Code)
+	}
+	if w := requete(h, httptest.NewRequest("GET", dl+"?elevation="+eleve(t, d, c), nil), c); w.Code != http.StatusOK || w.Body.String() != configEssai {
+		t.Errorf("admin élevé : %d", w.Code)
+	}
+	if j := journalSensible(t, d, "library.audit.sensitive_download"); len(j) != 1 || !strings.Contains(j[0], "sw-orphelin") {
+		t.Errorf("journal : %q", j)
+	}
+}

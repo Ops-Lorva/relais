@@ -14,7 +14,6 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
-	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
@@ -403,7 +402,7 @@ type fichierOption struct {
 // fichiersTypes rend les fichiers de la bibliothèque et des dossiers de
 // site que u voit (Groupe : leur dossier), avec leur type.
 func fichiersTypes(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]fichierOption, error) {
-	filtre, args := auth.FiltreBoitiers(u, "d")
+	filtre, args := bibliotheque.FiltreDossiers(u, "d")
 	rows, err := d.DB.QueryContext(ctx, `SELECT f.id, IFNULL(f.nom, ''), IFNULL(f.type, ''),
 		COALESCE(NULLIF(d.nom, ''), (SELECT nom FROM sites WHERE id = d.site_id), '') FROM fichiers f JOIN dossiers d ON d.id = f.dossier_id
 		WHERE `+filtre+` ORDER BY d.nom, f.nom LIMIT `+itoa(fichiersProposes), args...)

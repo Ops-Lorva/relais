@@ -231,9 +231,9 @@ func (n Noeud) Option() string { return strings.Repeat("   ", n.Profondeur) +
 // enfants triés par nom), avec le compte de fichiers cumulé : ceux de la
 // bibliothèque d'abord, puis l'arbre de chaque site, par nom de site.
 //
-// Seuls les dossiers visibles par u sont rendus (voir filtreDossiers).
+// Seuls les dossiers visibles par u sont rendus (voir FiltreDossiers).
 func arbre(ctx context.Context, d *app.Deps, u *app.Utilisateur, courant int64) ([]Noeud, error) {
-	filtre, args := filtreDossiers(u, "d")
+	filtre, args := FiltreDossiers(u, "d")
 	return arbreOu(ctx, d, filtre, args, courant)
 }
 

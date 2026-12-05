@@ -680,6 +680,27 @@ func TestFichierSensibleEleve(t *testing.T) {
 	}
 }
 
+// TestConfigSansSiteNonProposee : une configuration d'un boîtier sans site
+// (dossier sensible sans site) n'est proposée qu'aux admins.
+func TestConfigSansSiteNonProposee(t *testing.T) {
+	b := nouveauBanc(t)
+	for _, q := range []string{
+		`INSERT INTO dossiers (id, parent_id, nom, cree_le) VALUES (1, NULL, 'Résultats', 0)`,
+		`INSERT INTO dossiers (id, parent_id, nom, cree_le, sensible) VALUES (5, 1, 'Configurations', 0, 1)`,
+		`INSERT INTO fichiers (id, dossier_id, nom, taille, sha512, md5, type, chemin) VALUES (8, 5, 'sw-orphelin.cfg', 10, 'x', 'abc', 'ios', 'bibliotheque/8')`,
+	} {
+		if _, err := b.d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if corps := obtenir(b.hub(lea), "/devices/1/scripts/12").Body.String(); strings.Contains(corps, "sw-orphelin.cfg") {
+		t.Error("configuration sans site proposée à un technicien")
+	}
+	if corps := obtenir(b.hub(bruno), "/devices/1/scripts/12").Body.String(); !strings.Contains(corps, "sw-orphelin.cfg") {
+		t.Error("configuration sans site absente pour l'admin")
+	}
+}
+
 // TestSuiviDirect : étapes, lignes et fin relayées en SSE ; la sortie est
 // gardée chiffrée et relue sur la page.
 func TestSuiviDirect(t *testing.T) {
