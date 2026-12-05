@@ -12,47 +12,23 @@ import (
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
+	"github.com/Ops-Lorva/relais/internal/store/storetest"
 )
 
-// Base témoin 0.6.1 (scripts/base-061.sh) : schéma d'un hub 0.6.1 et
-// données neutres, sur lesquels chaque migration de la 0.7 est testée.
+// Base témoin 0.6.1 (scripts/base-061.sh) : voir storetest, qui la
+// charge pour ce paquet comme pour les autres.
 const (
-	sqlBase061     = "testdata/base-0.6.1.sql"
-	donneesBase061 = "testdata/donnees-0.6.1"
 	// derniereMigration061 est la dernière migration du hub 0.6.1.
-	derniereMigration061 = "635_depots_type.sql"
+	derniereMigration061 = storetest.DerniereMigration061
 	// dateMigrations061 est la date d'application écrite par le script.
-	dateMigrations061 = 1796083200
+	dateMigrations061 = storetest.DateMigrations061
 )
 
-// chargerBase061 écrit la base témoin dans t.TempDir(), sans appliquer de
-// migration, et y copie les fichiers de données (configs/<id>.rlv) ; rend
-// le chemin de la base et le dossier de données.
+// chargerBase061 écrit la base témoin dans t.TempDir() sans appliquer de
+// migration (storetest.Charger).
 func chargerBase061(t *testing.T) (chemin, dossier string) {
 	t.Helper()
-	dossier = t.TempDir()
-	chemin = filepath.Join(dossier, "relais.db")
-	script, err := os.ReadFile(sqlBase061)
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := sql.Open("sqlite3", "file:"+chemin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(string(script)); err != nil {
-		db.Close()
-		t.Fatalf("%s : %v", sqlBase061, err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	// La clé de test reste dans testdata : seules les configurations sont
-	// copiées.
-	if err := os.CopyFS(filepath.Join(dossier, "configs"), os.DirFS(filepath.Join(donneesBase061, "configs"))); err != nil {
-		t.Fatal(err)
-	}
-	return chemin, dossier
+	return storetest.Charger(t)
 }
 
 // ouvrirBase061 ouvre la base témoin par Ouvrir (migrations postérieures à
@@ -69,27 +45,10 @@ func ouvrirBase061(t *testing.T) (*sql.DB, string) {
 }
 
 // ouvrirJusqua ouvre la base de chemin par Ouvrir en n'appliquant que
-// les migrations jusqu'à version comprise : les suivantes sont notées
-// appliquées avant l'ouverture. Sert au test d'une migration dont les
-// suivantes changent les mêmes tables.
+// les migrations jusqu'à version comprise (storetest.Limiter).
 func ouvrirJusqua(t *testing.T, chemin, version string) *sql.DB {
 	t.Helper()
-	noms, err := fs.Glob(migrations, "migrations/*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	brute, err := sql.Open("sqlite3", "file:"+chemin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, nom := range noms {
-		if v := nom[len("migrations/"):]; v > version {
-			if _, err := brute.Exec(`INSERT INTO schema_migrations (version, appliquee_le) VALUES (?, 0)`, v); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	brute.Close()
+	storetest.Limiter(t, chemin, version)
 	db, err := Ouvrir(context.Background(), chemin)
 	if err != nil {
 		t.Fatal(err)
@@ -101,15 +60,7 @@ func ouvrirJusqua(t *testing.T, chemin, version string) *sql.DB {
 // cleBase061 rend le trousseau de la clé de test de la base témoin.
 func cleBase061(t *testing.T) *chiffrement.Trousseau {
 	t.Helper()
-	cle, _, err := chiffrement.ChargerCle("", filepath.Join(donneesBase061, "cle-test.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	tr, err := chiffrement.NouveauTrousseau(cle)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return tr
+	return storetest.Cle(t)
 }
 
 // compter rend le résultat d'une requête COUNT(*).
@@ -152,6 +103,10 @@ func TestBase061Ouvrable(t *testing.T) {
 	noms, err := fs.Glob(migrations, "migrations/*.sql")
 	if err != nil {
 		t.Fatal(err)
+	}
+	// storetest lit les mêmes migrations, depuis les sources.
+	if got := storetest.Migrations(t); len(got) != len(noms) {
+		t.Fatalf("storetest : %d migrations, embarquées : %d", len(got), len(noms))
 	}
 	var attendues []string
 	for _, n := range noms {
