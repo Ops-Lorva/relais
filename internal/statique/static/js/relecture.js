@@ -39,6 +39,10 @@
     for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
       if (n.offsetHeight) apres += n.offsetHeight + ecart;
     }
+    // Marges basses des ancêtres (main.page autour de la pile).
+    for (var a = el.parentNode.parentNode; a && a.nodeType !== 9; a = a.parentNode) {
+      apres += parseFloat(getComputedStyle(a).paddingBottom) || 0;
+    }
     var haut = el.getBoundingClientRect().top + (window.scrollY || 0);
     return Math.max(Math.floor(window.innerHeight - haut - apres), 0);
   }

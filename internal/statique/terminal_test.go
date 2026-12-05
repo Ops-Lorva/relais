@@ -211,6 +211,17 @@ func TestRelecturePleineHauteur(t *testing.T) {
 	}
 }
 
+// TestRelectureMargeDesAncetres : comme le terminal, la relecture compte
+// les marges basses des ancêtres (main.page) : la page ne défile pas.
+func TestRelectureMargeDesAncetres(t *testing.T) {
+	var r hauteurs
+	lancerBanc(t, "relecture.js", scenarioHauteur, map[string]any{"ancetres": true, "suivants": []int{28, 38}}, &r)
+	// 900 - 107 - 40 (marge de main.page) - 28 - 38
+	if r.Ouverture != "687px" || r.Reduite != "387px" {
+		t.Errorf("hauteurs %+v, attendu 687px puis 387px", r)
+	}
+}
+
 // TestTerminalAttendLaPolice : xterm s'ouvre, mesure ses cellules et
 // donne sa taille une fois JetBrains Mono chargée, pas sur la police de
 // secours.
