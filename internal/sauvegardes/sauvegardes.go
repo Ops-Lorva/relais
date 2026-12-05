@@ -48,7 +48,6 @@ import (
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
-	"github.com/Ops-Lorva/relais/internal/store"
 )
 
 //go:embed i18n
@@ -73,7 +72,6 @@ const (
 	cleIntervalle = "sauvegarde_intervalle_h"
 	clePlanif     = "sauvegarde_planif"
 	cleGarder     = "sauvegarde_garder"
-	cleFuseau     = "fuseau"
 )
 
 const (
@@ -331,20 +329,6 @@ func (p Planif) texte() string {
 		}
 	}
 	return strings.Join(l, " ")
-}
-
-// Fuseau rend le fuseau réglé (reglages.fuseau), celui des planifications ;
-// UTC à défaut ou s'il est illisible.
-func Fuseau(ctx context.Context, d *app.Deps) *time.Location {
-	v, chiffre, err := store.LireReglage(ctx, d.DB, cleFuseau)
-	if err != nil || chiffre || len(v) == 0 {
-		return time.UTC
-	}
-	loc, err := time.LoadLocation(string(v))
-	if err != nil {
-		return time.UTC
-	}
-	return loc
 }
 
 // EmpreinteCle identifie la clé maîtresse sans rien en révéler :

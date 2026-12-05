@@ -53,7 +53,7 @@ func Register(mux *http.ServeMux, d *app.Deps) { monterRedirections(mux, d) }
 //
 // Nom du fichier : nom d'hôte de la ligne hostname du fichier
 // (invite.Propre), sinon nom affiché de la connexion de l'exécution, sinon
-// « config » ; date et heure dans le fuseau réglé (UTC à défaut) ; startup
+// « config » ; date et heure dans le fuseau du hub (reglages.Fuseau) ; startup
 // suffixé « -startup », autre « -autre » ; un nom déjà pris prend « -2 », « -3 »…. Rangé
 // dans le dossier Configurations, sensible, du site de l'exécution (à
 // défaut du boîtier) ; boîtier sans site : rien de rangé pour une

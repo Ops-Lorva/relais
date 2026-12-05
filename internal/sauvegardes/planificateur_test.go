@@ -19,7 +19,8 @@ import (
 
 // TestPlanifieeSigneeSysteme : sans archive, le contrôle sauvegarde tout
 // de suite, au nom du système ; il ne recommence qu'à l'échéance de la
-// planification (chaque jour à 03:00 par défaut, fuseau UTC à défaut) ;
+// planification (chaque jour à 03:00 par défaut, dans le fuseau du hub :
+// Europe/Paris sans réglage, comme /settings et les boîtiers) ;
 // « Jamais » arrête tout.
 func TestPlanifieeSigneeSysteme(t *testing.T) {
 	d := nouveauHub(t)
@@ -45,13 +46,13 @@ func TestPlanifieeSigneeSysteme(t *testing.T) {
 		t.Fatalf("signée %q (%v)", acteur, acteurID)
 	}
 
-	a(t0.Add(16 * time.Hour))
-	p.verifier(ctx, t0.Add(16*time.Hour)) // 02:00 le lendemain
+	a(t0.Add(15 * time.Hour))
+	p.verifier(ctx, t0.Add(15*time.Hour)) // 02:00 à Paris le lendemain
 	if l, _ := Lister(d.Cfg.Sauvegardes); len(l) != 1 {
 		t.Fatalf("sauvegarde avant l'échéance : %d archives", len(l))
 	}
-	a(t0.Add(17 * time.Hour))
-	p.verifier(ctx, t0.Add(17*time.Hour)) // 03:00
+	a(t0.Add(16 * time.Hour))
+	p.verifier(ctx, t0.Add(16*time.Hour)) // 03:00 à Paris
 	if l, _ := Lister(d.Cfg.Sauvegardes); len(l) != 2 {
 		t.Fatalf("pas de sauvegarde à l'échéance : %d archives", len(l))
 	}

@@ -460,3 +460,26 @@ func TestValidationTraduite(t *testing.T) {
 		t.Error("page hors de l'espagnol")
 	}
 }
+
+// TestFuseauEffectif : une seule source pour le fuseau du hub ; sans
+// réglage, le défaut montré par /settings et poussé aux boîtiers ; un
+// réglage illisible retombe sur ce même défaut.
+func TestFuseauEffectif(t *testing.T) {
+	d, _ := hub(t)
+	ctx := context.Background()
+	if loc := Fuseau(ctx, d); loc.String() != courants(t, d).Fuseau || loc.String() != "Europe/Paris" {
+		t.Errorf("sans réglage : %s (boîtiers : %s)", loc, courants(t, d).Fuseau)
+	}
+	if _, err := d.DB.Exec(`INSERT INTO reglages (cle, valeur, chiffre) VALUES ('fuseau', 'America/Chicago', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if loc := Fuseau(ctx, d); loc.String() != "America/Chicago" {
+		t.Errorf("réglé : %s", loc)
+	}
+	if _, err := d.DB.Exec(`UPDATE reglages SET valeur = 'Mars/Olympus' WHERE cle = 'fuseau'`); err != nil {
+		t.Fatal(err)
+	}
+	if loc := Fuseau(ctx, d); loc.String() != "Europe/Paris" {
+		t.Errorf("illisible : %s", loc)
+	}
+}

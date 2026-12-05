@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/reglages"
 )
 
 // pas est l'intervalle des contrôles du planificateur : c'est la
@@ -61,7 +62,7 @@ func (p *planificateur) verifier(ctx context.Context, maintenant time.Time) {
 	}
 	l, err := Lister(p.d.Cfg.Sauvegardes)
 	if err == nil && len(l) > 0 {
-		echeance, ok := r.Planif.Prochaine(l[0].CreeLe, Fuseau(ctx, p.d))
+		echeance, ok := r.Planif.Prochaine(l[0].CreeLe, reglages.Fuseau(ctx, p.d))
 		if !ok || maintenant.Before(echeance) {
 			return
 		}

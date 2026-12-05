@@ -19,6 +19,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/reglages"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -93,7 +94,7 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, mes
 		v.Jours = append(v.Jours, choix{strconv.Itoa(j), i18n.T(langue, "backup.day."+strconv.Itoa(j)),
 			reg.Planif.Rythme == RythmeSemaine && j == reg.Planif.Jour})
 	}
-	loc := Fuseau(ctx, d)
+	loc := reglages.Fuseau(ctx, d)
 	v.Fuseau = loc.String()
 	v.Prochaine = apercu(langue, reg.Planif, time.Now(), loc)
 	if v.Derniere, err = derniere(ctx, d); err != nil {
@@ -183,7 +184,7 @@ func prochainePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	io.WriteString(w, apercu(i18n.LangueDe(ctx), planifPostee(r.URL.Query()), time.Now(), Fuseau(ctx, d)))
+	io.WriteString(w, apercu(i18n.LangueDe(ctx), planifPostee(r.URL.Query()), time.Now(), reglages.Fuseau(ctx, d)))
 }
 
 func sauvegarderPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {

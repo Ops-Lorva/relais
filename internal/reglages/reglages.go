@@ -18,6 +18,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/store"
 )
 
 // Clés de la table reglages.
@@ -39,6 +40,25 @@ const (
 // Fuseaux est la liste fixe des fuseaux proposés.
 var Fuseaux = []string{"Europe/Paris", "Europe/Brussels", "Europe/Zurich", "Europe/London",
 	"America/Montreal", "America/New_York", "America/Chicago", "America/Los_Angeles", "UTC"}
+
+// Fuseau rend le fuseau effectif du hub, seule source pour qui calcule une
+// heure « du hub » (planification des sauvegardes, nom des fichiers de
+// configuration) : la valeur enregistrée (reglages.fuseau), sinon le
+// défaut — celui que /settings affiche et que les boîtiers reçoivent ;
+// un réglage illisible retombe sur ce même défaut.
+func Fuseau(ctx context.Context, d *app.Deps) *time.Location {
+	nom := defauts[cleFuseau]
+	if v, chiffre, err := store.LireReglage(ctx, d.DB, cleFuseau); err == nil && !chiffre && len(v) > 0 {
+		nom = string(v)
+	}
+	if loc, err := time.LoadLocation(nom); err == nil {
+		return loc
+	}
+	if loc, err := time.LoadLocation(defauts[cleFuseau]); err == nil {
+		return loc
+	}
+	return time.UTC
+}
 
 var defauts = map[string]string{
 	cleWifiNom:   "Relais",

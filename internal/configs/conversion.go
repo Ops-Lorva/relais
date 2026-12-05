@@ -16,6 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/invite"
+	"github.com/Ops-Lorva/relais/internal/reglages"
 )
 
 // avantCorrespondance est appelée entre l'écriture du fichier converti et
@@ -56,7 +57,7 @@ func Convertir(ctx context.Context, d *app.Deps) error {
 		return err
 	}
 	log.Printf("configs: %d configuration(s) à convertir en fichiers", len(l))
-	loc := fuseau(ctx, d)
+	loc := reglages.Fuseau(ctx, d)
 	faites, illisibles := 0, 0
 	for _, c := range l {
 		if err := ctx.Err(); err != nil {

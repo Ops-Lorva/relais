@@ -174,11 +174,11 @@ func TestDepotConfigEnFichierDuSite(t *testing.T) {
 		t.Errorf("sans nom : %+v", r)
 	}
 
-	// Heure du fuseau : réglage illisible, UTC.
+	// Heure du fuseau : réglage illisible, le défaut du hub (Europe/Paris).
 	d.DB.Exec(`UPDATE reglages SET valeur = 'Mars/Olympus' WHERE cle = 'fuseau'`)
-	utc := deposerEssai(t, d, 1, "h-0000000000000001", "running.txt", agentproto.TypeDepotRunning, c)
-	if r := ranger(t, d, utc); r.Nom != "sw-etage2_2026-12-05_0830.cfg" {
-		t.Errorf("UTC : %+v", r)
+	illisible := deposerEssai(t, d, 1, "h-0000000000000001", "running.txt", agentproto.TypeDepotRunning, c)
+	if r := ranger(t, d, illisible); r.Nom != "sw-etage2_2026-12-05_0930-3.cfg" {
+		t.Errorf("fuseau illisible : %+v", r)
 	}
 }
 

@@ -162,10 +162,10 @@ func TestPageStockage(t *testing.T) {
 		}
 	}
 	// La planification enregistrée s'affiche, avec sa prochaine échéance
-	// et le fuseau.
+	// et le fuseau (sans réglage : celui que montre /settings).
 	envoyer(lea, "POST", "/settings/storage", url.Values{"rythme": {"cron"}, "cron": {"30 2 * * 1-5"}, "garder": {"7"}})
 	corps = envoyer(lea, "GET", "/settings/storage", nil).Body.String()
-	for _, veut := range []string{`value="30 2 * * 1-5"`, "Prochaine : ", "UTC", `<option value="cron" selected>`} {
+	for _, veut := range []string{`value="30 2 * * 1-5"`, "Prochaine : ", "Europe/Paris", `<option value="cron" selected>`} {
 		if !strings.Contains(corps, veut) {
 			t.Errorf("page sans %q", veut)
 		}

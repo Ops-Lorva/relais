@@ -18,7 +18,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/invite"
 	"github.com/Ops-Lorva/relais/internal/journal"
-	"github.com/Ops-Lorva/relais/internal/store"
+	"github.com/Ops-Lorva/relais/internal/reglages"
 )
 
 // tailleMax borne une configuration (une running-config IOS tient en
@@ -63,20 +63,6 @@ func typeDuNom(nom string) string {
 		return agentproto.TypeDepotRunning
 	}
 	return agentproto.TypeDepotAutre
-}
-
-// fuseau rend le fuseau réglé (reglages.fuseau), UTC à défaut ou s'il est
-// illisible.
-func fuseau(ctx context.Context, d *app.Deps) *time.Location {
-	v, chiffre, err := store.LireReglage(ctx, d.DB, "fuseau")
-	if err != nil || chiffre || len(v) == 0 {
-		return time.UTC
-	}
-	loc, err := time.LoadLocation(string(v))
-	if err != nil {
-		return time.UTC
-	}
-	return loc
 }
 
 // nomFichier rend « <hôte>_<AAAA-MM-JJ>_<HHMM><suffixe>.cfg » : startup
@@ -153,7 +139,7 @@ func deposer(ctx context.Context, d *app.Deps, boitierID int64, execID, nom, typ
 	if err != nil {
 		return 0, err
 	}
-	quand := maintenant().In(fuseau(ctx, d))
+	quand := maintenant().In(reglages.Fuseau(ctx, d))
 	var fichierID int64
 	var fichier string
 	for i := 1; i <= doublonsMax; i++ {

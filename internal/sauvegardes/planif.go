@@ -23,7 +23,7 @@ const (
 var Rythmes = []string{RythmeJamais, RythmeHeure, Rythme6h, Rythme12h, RythmeJour, RythmeSemaine, RythmeCron}
 
 // Planif est la planification des sauvegardes du hub (réglage
-// sauvegarde_planif, JSON), calculée dans le fuseau réglé. Seuls les
+// sauvegarde_planif, JSON), calculée dans le fuseau du hub (reglages.Fuseau). Seuls les
 // champs du rythme comptent : Heure « HH:MM » (6h, 12h, jour, semaine),
 // Jour 0 (dimanche) à 6 (semaine), Cron (cron).
 type Planif struct {

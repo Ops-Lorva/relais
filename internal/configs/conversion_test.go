@@ -46,9 +46,10 @@ func clairOrigine(t *testing.T, d *app.Deps, id int64) []byte {
 }
 
 // nomAttendu est le nom de fichier attendu d'une configuration de la base
-// témoin (aucun fuseau réglé : UTC).
+// témoin (aucun fuseau réglé : le défaut du hub, Europe/Paris).
 func nomAttendu(hote string, recue int64, suffixe string) string {
-	return hote + "_" + time.Unix(recue, 0).UTC().Format("2006-01-02_1504") + suffixe + ".cfg"
+	paris, _ := time.LoadLocation("Europe/Paris")
+	return hote + "_" + time.Unix(recue, 0).In(paris).Format("2006-01-02_1504") + suffixe + ".cfg"
 }
 
 // TestConversionSurBase061 : les 6 configurations de la base témoin
