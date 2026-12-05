@@ -41,12 +41,15 @@ const (
 	tftpIllegal     = 4
 	tftpExiste      = 6
 
-	blocDefaut      = 512
-	blocMax         = 8192 // au-delà, la fragmentation IP coûte plus qu'elle ne rapporte
-	delaiTFTP       = 3 * time.Second
-	essaisTFTP      = 5
-	TailleMaxDepot  = 64 << 20
-	tailleRequeteMx = 1024
+	blocDefaut     = 512
+	blocMax        = 8192 // au-delà, la fragmentation IP coûte plus qu'elle ne rapporte
+	delaiTFTP      = 3 * time.Second
+	essaisTFTP     = 5
+	TailleMaxDepot = 64 << 20
+	// TailleMaxSansAdresse borne un dépôt admis sans adresse connue
+	// (console) : la taille d'une configuration que le hub range.
+	TailleMaxSansAdresse = 8 << 20
+	tailleRequeteMx      = 1024
 )
 
 // Quotas des dépôts TFTP du boîtier (M2 de l'audit v1), variables pour
@@ -225,7 +228,7 @@ func purgerDepots(depots string, maintenant time.Time) {
 			}
 			envoyes = append(envoyes, envoye{nom, st.ModTime(), st.Size()})
 			octets += st.Size()
-		case strings.HasSuffix(nom, extRefuse), strings.HasSuffix(nom, extIncomplet):
+		case strings.HasSuffix(nom, extRefuse), strings.HasSuffix(nom, extIncomplet), strings.HasSuffix(nom, extRetenu):
 			if age >= gardeDepotRefuse {
 				retirer(nom)
 			}
@@ -293,6 +296,7 @@ func servirTFTP(ctx context.Context, c *net.UDPConn, f *Fichiers, depots string,
 	var transferts sync.WaitGroup
 	defer transferts.Wait()
 	q := &quotasDepots{depots: depots, fenetres: fen, sources: map[netip.Addr][]time.Time{}}
+	fen.SurRetenus(func(r fenetres.Retenu, garder bool) { conclureRetenu(f, depots, r, garder) })
 	b := make([]byte, tailleRequeteMx)
 	oob := make([]byte, unix.CmsgSpace(unix.SizeofInet4Pktinfo))
 	for {
@@ -511,7 +515,8 @@ func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.A
 		return
 	}
 	// Un dépôt n'est admis que pendant une action qui l'attend (M2).
-	exec, attendu := q.fenetres.Admettre(client.Addr().Unmap(), time.Now())
+	adm, attendu := q.fenetres.AdmettreDepot(client.Addr().Unmap(), time.Now())
+	exec := adm.ID
 	if !attendu {
 		q.refuser(client.Addr().Unmap(), r.nom, time.Now())
 		t.erreur(tftpAcces, "Access violation: no transfer expected")
@@ -528,13 +533,61 @@ func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.A
 		return
 	}
 	defer q.liberer()
-	nom, n, err := t.recevoir(ctx, r, q.depots, place)
+	// Sans adresse connue (console), n'importe quelle adresse du réseau
+	// a pu prendre l'unique place : le dépôt, borné, est retenu sous
+	// extRetenu jusqu'à la fin de l'exécution (fenetres.Conclure).
+	suffixe := ""
+	if adm.SansAdresse {
+		place, suffixe = min(place, TailleMaxSansAdresse), extRetenu
+	}
+	nom, n, err := t.recevoir(ctx, r, q.depots, place, suffixe)
 	if err != nil {
 		log.Printf("tftp %s : dépôt de %q : %v (%d octets)", client.Addr(), r.nom, err, n)
 		return
 	}
+	if adm.SansAdresse {
+		log.Printf("tftp %s : dépôt de %q dans %s, %d octets, retenu jusqu'à la fin de l'exécution %s", client.Addr(), r.nom, nom, n, exec)
+		q.fenetres.Retenir(exec, nom, client.Addr().Unmap())
+		return
+	}
 	log.Printf("tftp %s : dépôt de %q dans %s, %d octets", client.Addr(), r.nom, nom, n)
 	f.Depose(nom, client.Addr().Unmap().String(), exec)
+}
+
+// conclureRetenu remonte (garder) ou écarte un dépôt retenu à la fin de
+// son exécution : renommé sans extRetenu, ou avec extRefuse (gardé
+// gardeDepotRefuse pour le diagnostic, jamais remonté).
+func conclureRetenu(f *Fichiers, depots string, r fenetres.Retenu, garder bool) {
+	base := strings.TrimSuffix(r.Nom, extRetenu)
+	if !garder {
+		nom, err := renommerDepot(depots, r.Nom, base+extRefuse)
+		if err != nil {
+			log.Printf("tftp %s : dépôt %q écarté : %v", r.Source, r.Nom, err)
+			return
+		}
+		log.Printf("tftp %s : dépôt %s écarté (%s) : exécution %s en échec, ou d'une autre adresse que l'équipement", r.Source, base, nom, r.Execution)
+		return
+	}
+	nom, err := renommerDepot(depots, r.Nom, base)
+	if err != nil {
+		log.Printf("tftp %s : dépôt %q : %v", r.Source, r.Nom, err)
+		return
+	}
+	f.Depose(nom, r.Source.String(), r.Execution)
+}
+
+// renommerDepot renomme de en vers dans depots sans rien écraser
+// (vers-1, vers-2… si pris) ; rend le nom donné.
+func renommerDepot(depots, de, vers string) (string, error) {
+	essai := vers
+	for i := 1; i < 100; i++ {
+		err := unix.Renameat2(unix.AT_FDCWD, filepath.Join(depots, de), unix.AT_FDCWD, filepath.Join(depots, essai), unix.RENAME_NOREPLACE)
+		if !errors.Is(err, unix.EEXIST) {
+			return essai, err
+		}
+		essai = vers + "-" + strconv.Itoa(i)
+	}
+	return "", errors.New("trop de dépôts du même nom")
 }
 
 // envoyer sert un RRQ ; les numéros de bloc repartent de 0 après 65 535.
@@ -580,16 +633,17 @@ func (t *transfertTFTP) envoyer(ctx context.Context, r requeteTFTPLue, f *Fichie
 	}
 }
 
-// recevoir reçoit un WRQ dans depots, sous un nom assaini, sans jamais
-// écraser un dépôt existant, place octets au plus ; rend le nom donné.
-func (t *transfertTFTP) recevoir(ctx context.Context, r requeteTFTPLue, depots string, place int64) (string, int64, error) {
+// recevoir reçoit un WRQ dans depots, sous un nom assaini suivi de
+// suffixe, sans jamais écraser un dépôt existant, place octets au plus ;
+// rend le nom donné.
+func (t *transfertTFTP) recevoir(ctx context.Context, r requeteTFTPLue, depots string, place int64, suffixe string) (string, int64, error) {
 	if v, ok := r.options["tsize"]; ok {
 		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > place {
 			t.erreur(tftpPlein, "Disk full or allocation exceeded")
 			return "", 0, errors.New("trop gros")
 		}
 	}
-	fic, nom, err := creerDepot(depots, nomDepot(r.nom), time.Now())
+	fic, nom, err := creerDepot(depots, nomDepot(r.nom), suffixe, time.Now())
 	if err != nil {
 		t.erreur(tftpAcces, "Access violation")
 		return "", 0, err
@@ -665,9 +719,10 @@ func nomDepot(demande string) string {
 	return nom
 }
 
-// creerDepot crée depots/nom, ou nom-<horodatage>[-n] s'il existe déjà.
-func creerDepot(depots, nom string, maintenant time.Time) (*os.File, string, error) {
-	essai := nom
+// creerDepot crée depots/nom+suffixe, ou nom-<horodatage>[-n]+suffixe s'il
+// existe déjà.
+func creerDepot(depots, nom, suffixe string, maintenant time.Time) (*os.File, string, error) {
+	essai := nom + suffixe
 	for i := 0; i < 100; i++ {
 		f, err := os.OpenFile(filepath.Join(depots, essai), os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 		if err == nil {
@@ -680,6 +735,7 @@ func creerDepot(depots, nom string, maintenant time.Time) (*os.File, string, err
 		if i > 0 {
 			essai += "-" + strconv.Itoa(i)
 		}
+		essai += suffixe
 	}
 	return nil, "", errors.New("trop de dépôts du même nom")
 }

@@ -94,6 +94,7 @@ func bancSocket(t *testing.T) (*moteur, *systemdFaux, *serveur) {
 	m.conf.recevoir(k.annonce(nil), time.Unix(1, 0))
 	b := &banc{m: m, k: k}
 	b.publier(t, "etapes", archiveDe(t, "etapes", ""))
+	b.publier(t, "court", archive(t, map[string]string{"relais.yaml": "nom: Court\npublic: technicien\nexecutable: run.sh\n", "run.sh": "#!/bin/sh\nsleep 0.3\n"}))
 	b.publier(t, "reseau", archive(t, map[string]string{"relais.yaml": "nom: Réseau\npublic: technicien\nbesoin: [reseau]\nexecutable: run.sh\n", "run.sh": "#!/bin/sh\nexec sleep 30\n"}))
 	return m, sd, srv
 }

@@ -45,7 +45,7 @@ sw-acces-01_2026-12-05_1430-startup.cfg   startup-config
 
 This folder is **sensitive**: downloading, sending to a box, dropping or moving a file requires an identity confirmation, and every access is logged.
 
-A script can have the device write its configuration to the box over TFTP (`copy running-config tftp://…`). **TFTP is open for writing only during the action** waiting for it, and only to the targeted device (the connection's address, or the one the script gives). With no known address (console), the window lasts 5 minutes and admits one upload. A `copy … tftp://` typed by hand, outside an action, is refused. An upload handed to the hub is removed from the box one hour later.
+A script can have the device write its configuration to the box over TFTP (`copy running-config tftp://…`). **TFTP is open for writing only during the action** waiting for it, and only to the targeted device (the connection's address, or the one the script gives). With no known address (console), the window lasts 5 minutes and admits one upload, of 8 MiB at most, held on the box until the action ends: it is handed to the hub only if the action succeeds, and if it came from one of the addresses the script then announces; otherwise it is discarded and the action fails (any address on the network could have taken that place). A `copy … tftp://` typed by hand, outside an action, is refused. An upload handed to the hub is removed from the box one hour later.
 
 ## Update IOS
 

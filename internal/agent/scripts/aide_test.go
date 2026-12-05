@@ -193,3 +193,35 @@ func TestFenetreTFTPDeLExecution(t *testing.T) {
 		t.Fatal("fenêtre ouverte après la fin")
 	}
 }
+
+// TestDepotIntrusFaitEchouer (recette v1) : une exécution sur la console
+// dont le dépôt sans adresse connue vient d'une autre adresse que celle
+// que le script annonce ensuite échoue, avec un message qui le dit, même
+// si le script sort à 0.
+func TestDepotIntrusFaitEchouer(t *testing.T) {
+	m, _, srv := bancSocket(t)
+	fen := fenetres.Nouvelles()
+	srv.fenetres, m.fenetres = fen, fen
+	intrus, equipement := netip.MustParseAddr("192.0.2.66"), netip.MustParseAddr("192.0.2.10")
+	for _, c := range []struct {
+		usurpe bool
+		code   int
+	}{{true, agentproto.CodeDepotRefuse}, {false, 0}} {
+		id := lancer(t, m, Demande{ID: "x-" + map[bool]string{true: "u", false: "n"}[c.usurpe], Slug: "court", Version: "1.0.0",
+			Connexion: "console:console1", Origine: agentproto.OrigineHub, Technicien: true})
+		source := equipement
+		if c.usurpe {
+			source = intrus
+		}
+		a, ok := fen.AdmettreDepot(source, time.Now())
+		if !ok || !a.SansAdresse || a.ID != id {
+			t.Fatalf("admission : %+v %v", a, ok)
+		}
+		fen.Retenir(id, "sw-confg.retenu", source)
+		fen.Ajouter(id, equipement)
+		s := suivre(t, m, id)
+		if s.fin.Code != c.code || (c.usurpe && !strings.Contains(s.fin.DerniereErreur, "192.0.2.66")) {
+			t.Fatalf("usurpé %v : %+v", c.usurpe, s.fin)
+		}
+	}
+}

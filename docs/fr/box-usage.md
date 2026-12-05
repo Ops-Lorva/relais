@@ -45,7 +45,7 @@ sw-acces-01_2026-12-05_1430-startup.cfg   startup-config
 
 Ce dossier est **sensible** : télécharger, envoyer vers un boîtier, déposer ou déplacer un fichier demande une confirmation d'identité, et chaque accès est journalisé.
 
-Un script peut faire écrire la configuration en TFTP sur le boîtier (`copy running-config tftp://…`). **Le TFTP n'est ouvert en écriture que pendant l'action** qui l'attend, et seulement à l'équipement visé (adresse de la connexion, ou celle que le script donne). Sans adresse connue (console), la fenêtre dure 5 minutes et n'admet qu'un dépôt. Un `copy … tftp://` tapé à la main, hors action, est refusé. Un dépôt remis au hub est retiré du boîtier une heure plus tard.
+Un script peut faire écrire la configuration en TFTP sur le boîtier (`copy running-config tftp://…`). **Le TFTP n'est ouvert en écriture que pendant l'action** qui l'attend, et seulement à l'équipement visé (adresse de la connexion, ou celle que le script donne). Sans adresse connue (console), la fenêtre dure 5 minutes et n'admet qu'un dépôt, de 8 Mio au plus, retenu sur le boîtier jusqu'à la fin de l'action : il n'est remis au hub que si l'action réussit, et s'il vient d'une des adresses que le script annonce ensuite ; sinon il est écarté et l'action échoue (toute adresse du réseau a pu prendre cette place). Un `copy … tftp://` tapé à la main, hors action, est refusé. Un dépôt remis au hub est retiré du boîtier une heure plus tard.
 
 ## Mettre à jour l'IOS
 

@@ -120,6 +120,9 @@ const (
 	CodeDureeMax   = -2 // duree_max dépassée
 	CodeLancement  = -3 // script absent, signature refusée, connexion occupée…
 	CodeInterrompu = -4 // agent arrêté pendant l'exécution
+	// CodeDepotRefuse : un dépôt TFTP admis sans adresse connue venait
+	// d'une autre adresse que celles de l'équipement ; rien n'est rangé.
+	CodeDepotRefuse = -5
 )
 
 // ExecutionFin clôt une exécution.

@@ -596,3 +596,162 @@ func (j *journalVerrouille) String() string {
 	defer j.mu.Unlock()
 	return j.b.String()
 }
+
+// deposerDepuis écrit contenu (moins de 512 octets) en TFTP depuis
+// source ; sans *testing.T, pour une goroutine.
+func deposerDepuis(source netip.Addr, serveur netip.AddrPort, nom string, contenu []byte) error {
+	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: source.AsSlice()})
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	if _, err := c.WriteToUDPAddrPort(requeteTFTP(2, nom, "octet"), serveur); err != nil {
+		return err
+	}
+	p, de, err := lirePaquet(c, 2*time.Second)
+	if err != nil {
+		return err
+	}
+	if binary.BigEndian.Uint16(p) == 5 {
+		return &erreurTFTP{binary.BigEndian.Uint16(p[2:]), strings.TrimRight(string(p[4:]), "\x00")}
+	}
+	c.WriteToUDPAddrPort(append([]byte{0, 3, 0, 1}, contenu...), de)
+	if p, _, err = lirePaquet(c, 2*time.Second); err != nil {
+		return err
+	}
+	if binary.BigEndian.Uint16(p) != 4 {
+		return &erreurTFTP{binary.BigEndian.Uint16(p[2:]), strings.TrimRight(string(p[4:]), "\x00")}
+	}
+	return nil
+}
+
+// TestIntrusPendantSauvegarde (recette v1, M2) : une autre adresse du
+// réseau martèle le port pendant un backup-config sur la console. Le
+// dépôt sans adresse connue qu'elle prend avant que le script n'annonce
+// l'équipement est retenu, puis écarté : jamais remonté, l'exécution
+// échoue (intrus rendu par Conclure). Les dépôts de l'équipement annoncé
+// partent. Sans annonce, l'équipement trouve la place prise : sa copie
+// échoue, le script aussi, et rien n'est remonté.
+func TestIntrusPendantSauvegarde(t *testing.T) {
+	intrus, equipement := netip.MustParseAddr("127.0.0.66"), netip.MustParseAddr("127.0.0.10")
+	mal := bytes.Repeat([]byte("hostname pirate\n"), 25)[:400]
+	for _, annonce := range []bool{true, false} {
+		f, dir := fichiersVides(t)
+		var mu sync.Mutex
+		var annonces []agentproto.FichierDepose
+		f.Annoncer = func(m agentproto.Message) error {
+			var d agentproto.FichierDepose
+			m.Lire(&d)
+			mu.Lock()
+			annonces = append(annonces, d)
+			mu.Unlock()
+			return nil
+		}
+		depots := filepath.Join(dir, DossierDepots)
+		fen := fenetres.Nouvelles()
+		fen.Ouvrir("l-9", "console:console1", time.Now())
+		serveur := lancerTFTPAvec(t, f, depots, fen)
+
+		stop := make(chan struct{})
+		var pris atomic.Int32
+		var g sync.WaitGroup
+		g.Add(1)
+		go func() {
+			defer g.Done()
+			for i := 0; ; i++ {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				if deposerDepuis(intrus, serveur, "evil-"+strconv.Itoa(i)+".cfg", mal) == nil {
+					pris.Add(1)
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+		}()
+		for limite := time.Now().Add(5 * time.Second); pris.Load() == 0; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(limite) {
+				t.Fatal("l'intrus n'a jamais pris la place")
+			}
+		}
+		reussie := true
+		if annonce {
+			// relais_ip_vers : l'équipement annoncé dépose ses deux fichiers.
+			fen.Ajouter("l-9", equipement)
+			for _, nom := range []string{"sw-running.cfg", "sw-startup.cfg"} {
+				if err := deposerDepuis(equipement, serveur, nom, []byte("hostname sw\n")); err != nil {
+					t.Fatalf("%s : %v", nom, err)
+				}
+			}
+		} else if err := deposerDepuis(equipement, serveur, "sw-running.cfg", []byte("hostname sw\n")); codeTFTP(err) != tftpAcces {
+			t.Fatalf("sans annonce, place prise : %v", err)
+		} else {
+			reussie = false // copie refusée : le script échoue
+		}
+		time.Sleep(50 * time.Millisecond)
+		close(stop)
+		g.Wait()
+		fen.Fermer("l-9")
+		if got := fen.Conclure("l-9", reussie); annonce && got != intrus {
+			t.Fatalf("intrus rendu %v", got)
+		}
+		if n := pris.Load(); n != 1 {
+			t.Fatalf("annonce %v : %d dépôts de l'intrus admis", annonce, n)
+		}
+		f.RemonterDepots(context.Background())
+		mu.Lock()
+		for _, d := range annonces {
+			if strings.HasPrefix(d.Nom, "evil") || d.Origine == intrus.String() {
+				t.Errorf("annonce %v : dépôt de l'intrus remonté : %+v", annonce, d)
+			}
+		}
+		if annonce && len(annonces) != 2 {
+			t.Errorf("dépôts de l'équipement : %+v", annonces)
+		}
+		mu.Unlock()
+		l, _ := filepath.Glob(filepath.Join(depots, "evil-*"))
+		if len(l) != 1 || !strings.HasSuffix(l[0], extRefuse) {
+			t.Errorf("annonce %v : dépôts de l'intrus sur le boîtier %v", annonce, l)
+		}
+	}
+}
+
+// TestRetenuGardeSiReussie : le dépôt sans adresse connue de l'équipement
+// part à la fin d'une exécution réussie, sous son nom, avec son exécution.
+func TestRetenuGardeSiReussie(t *testing.T) {
+	f, dir := fichiersVides(t)
+	var annonces []agentproto.FichierDepose
+	f.Annoncer = func(m agentproto.Message) error {
+		var d agentproto.FichierDepose
+		m.Lire(&d)
+		annonces = append(annonces, d)
+		return nil
+	}
+	depots := filepath.Join(dir, DossierDepots)
+	fen := fenetres.Nouvelles()
+	fen.Ouvrir("l-10", "console:console1", time.Now())
+	serveur := lancerTFTPAvec(t, f, depots, fen)
+	if err := ecrireTFTP(t, serveur, "sw-confg", []byte("hostname sw\n")); err != nil {
+		t.Fatal(err)
+	}
+	f.RemonterDepots(context.Background())
+	if len(annonces) != 0 {
+		t.Fatalf("remonté avant la fin : %+v", annonces)
+	}
+	fen.Fermer("l-10")
+	if fen.Conclure("l-10", true).IsValid() {
+		t.Fatal("intrus")
+	}
+	if len(annonces) != 1 || annonces[0].Nom != "sw-confg" || annonces[0].Execution != "l-10" {
+		t.Fatalf("annonces %+v", annonces)
+	}
+	if b, err := os.ReadFile(filepath.Join(depots, "sw-confg")); err != nil || string(b) != "hostname sw\n" {
+		t.Fatalf("dépôt : %q %v", b, err)
+	}
+	// Taille bornée sans adresse connue.
+	fen.Ouvrir("l-11", "console:console1", time.Now())
+	if err := ecrireTFTP(t, serveur, "gros.bin", nil, "tsize", strconv.Itoa(TailleMaxSansAdresse+1)); codeTFTP(err) != tftpPlein {
+		t.Fatalf("dépôt sans adresse trop gros : %v", err)
+	}
+}

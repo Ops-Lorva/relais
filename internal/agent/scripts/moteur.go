@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent/aide"
+	"github.com/Ops-Lorva/relais/internal/agent/fenetres"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/lignes"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
@@ -71,11 +72,13 @@ type moteur struct {
 	mu          sync.Mutex
 	telecharger func(context.Context, agentproto.ScriptPublie) ([]byte, error)
 	aide        *aide.Service // dépôts des scripts ; nil en test
-	executions  map[string]*execution
-	finies      []string
-	connexions  map[string]string // connexion → id de l'exécution
-	enCours     sync.WaitGroup
-	listeMu     sync.Mutex // une liste reçue à la fois
+	// fenetres : dépôts TFTP retenus, conclus à la fin (Composants.Fenetres).
+	fenetres   *fenetres.Fenetres
+	executions map[string]*execution
+	finies     []string
+	connexions map[string]string // connexion → id de l'exécution
+	enCours    sync.WaitGroup
+	listeMu    sync.Mutex // une liste reçue à la fois
 }
 
 var _ Moteur = (*moteur)(nil)
@@ -103,7 +106,7 @@ func nouveauMoteur(ctx context.Context, c Composants, l lanceur) (*moteur, error
 	m := &moteur{
 		socket: socket, dossierAide: dossierAide,
 		ctx: ctx, dossier: c.Dossier, conf: conf, g: &magasin{dossier: c.Dossier, conf: conf}, hist: hist, lues: chargerLectures(c.Dossier), l: l,
-		envoyer: envoyer, maintenant: time.Now, delaiArret: delaiArret, delaiLister: delaiLister,
+		envoyer: envoyer, maintenant: time.Now, delaiArret: delaiArret, delaiLister: delaiLister, fenetres: c.Fenetres,
 		executions: map[string]*execution{}, connexions: map[string]string{},
 	}
 	go func() {
@@ -435,6 +438,13 @@ func (m *moteur) finir(x *execution, masque *masque, code int, err error) {
 	}
 	for _, t := range x.minuteurs {
 		t.Stop()
+	}
+	// Dépôts TFTP retenus : gardés si l'exécution réussit, sauf intrus
+	// (dépôt sans adresse connue venu d'une autre adresse que celles que
+	// le script a annoncées), qui la fait échouer.
+	if intrus := m.fenetres.Conclure(x.id, code == 0); intrus.IsValid() && code == 0 {
+		code = agentproto.CodeDepotRefuse
+		x.derniereErreur = fmt.Sprintf("TFTP upload from %s, which is not the device: nothing was filed", intrus)
 	}
 	fin := agentproto.ExecutionFin{ID: x.id, Code: code, DerniereErreur: x.derniereErreur, Debut: x.debut.Unix(), Fin: m.maintenant().Unix()}
 	params := map[string]string{}

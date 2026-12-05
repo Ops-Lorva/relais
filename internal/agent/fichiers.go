@@ -373,6 +373,9 @@ const (
 	extEnvoye         = ".envoye"
 	extRefuse         = ".refuse"
 	extIncomplet      = ".incomplet" // transfert TFTP interrompu (tftp.go)
+	// extRetenu : dépôt admis sans adresse connue, en attente de la fin
+	// de son exécution (tftp.go, fenetres.Conclure).
+	extRetenu = ".retenu"
 	// delaiDepotOublie : un dépôt jamais annoncé (agent arrêté entre
 	// l'écriture et l'annonce) est repris quand il n'a plus été écrit
 	// depuis ce délai, au-delà de tout transfert TFTP en cours.
@@ -463,7 +466,8 @@ func (f *Fichiers) RemonterDepots(ctx context.Context) {
 // depotARemonter : ni caché, ni déjà rangé, ni interrompu.
 func depotARemonter(nom string) bool {
 	return nomServiValide(nom) && !strings.HasPrefix(nom, ".") &&
-		!strings.HasSuffix(nom, extEnvoye) && !strings.HasSuffix(nom, extRefuse) && !strings.HasSuffix(nom, extIncomplet)
+		!strings.HasSuffix(nom, extEnvoye) && !strings.HasSuffix(nom, extRefuse) && !strings.HasSuffix(nom, extIncomplet) &&
+		!strings.HasSuffix(nom, extRetenu)
 }
 
 // annoncerDepot envoie fichier.depose pour nom et le note en attente ;
