@@ -251,7 +251,7 @@ func TestHubExistantPasDAssistant(t *testing.T) {
 
 // TestInstallationSiteParDefaut : un hub neuf n'a aucun site ; le premier
 // compte créé, le site par défaut naît, nommé dans la langue de la page
-// d'installation.
+// d'installation, langue que le compte garde.
 func TestInstallationSiteParDefaut(t *testing.T) {
 	for langue, attendu := range map[string]string{"fr": "Bureau", "en": "Office", "es": "Oficina"} {
 		t.Run(langue, func(t *testing.T) {
@@ -274,6 +274,11 @@ func TestInstallationSiteParDefaut(t *testing.T) {
 			var nom string
 			if err := d.DB.QueryRow(`SELECT nom FROM sites WHERE par_defaut = 1`).Scan(&nom); err != nil || nom != attendu {
 				t.Errorf("site par défaut %q, %v ; attendu %q", nom, err, attendu)
+			}
+			// Le compte garde la langue de l'installation.
+			var l string
+			if err := d.DB.QueryRow(`SELECT langue FROM utilisateurs WHERE email = 'bruno@example.test'`).Scan(&l); err != nil || l != langue {
+				t.Errorf("langue du compte %q, %v ; attendu %q", l, err, langue)
 			}
 		})
 	}

@@ -213,6 +213,7 @@ type navigateur struct {
 	client *http.Client
 	secret string // TOTP inscrit par ce navigateur (base32)
 	jeton  string // jeton d'élévation obtenu
+	langue string // Accept-Language envoyé, s'il est posé
 }
 
 func nouveauNavigateur(t *testing.T, base string) *navigateur {
@@ -236,6 +237,9 @@ type reponse struct {
 
 func (n *navigateur) faire(req *http.Request) reponse {
 	n.t.Helper()
+	if n.langue != "" {
+		req.Header.Set("Accept-Language", n.langue)
+	}
 	res, err := n.client.Do(req)
 	if err != nil {
 		n.t.Fatalf("%s %s : %v", req.Method, req.URL.Path, err)
@@ -439,6 +443,9 @@ func (tm *terminal) fermer() {
 func installer(t *testing.T, h *hub) *navigateur {
 	t.Helper()
 	admin := nouveauNavigateur(t, h.URL)
+	// L'installateur est francophone : le premier compte garde la langue
+	// de l'installation, et les autres comptes naissent en français.
+	admin.langue = "fr"
 	for _, p := range []string{"/", "/devices", "/login"} {
 		if r := exiger(t, p+" sans utilisateur", admin.get(p), http.StatusSeeOther); r.Location != "/setup" {
 			t.Fatalf("%s renvoie vers %q, /setup attendu", p, r.Location)

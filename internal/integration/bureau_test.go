@@ -42,8 +42,8 @@ func TestBureauDroits(t *testing.T) {
 	t.Cleanup(h.couper)
 	admin := installer(t, h)
 	var bureau int64
-	// Le navigateur de test n'envoie pas de langue : anglais.
-	if err := h.D.DB.QueryRow(`SELECT id FROM sites WHERE par_defaut = 1 AND nom = 'Office'`).Scan(&bureau); err != nil {
+	// Installation en français : le site par défaut s'appelle Bureau.
+	if err := h.D.DB.QueryRow(`SELECT id FROM sites WHERE par_defaut = 1 AND nom = 'Bureau'`).Scan(&bureau); err != nil {
 		t.Fatalf("site par défaut après l'installation : %v", err)
 	}
 	nord := creerSite(t, admin, "Clinique Nord")

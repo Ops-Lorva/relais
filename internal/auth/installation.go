@@ -146,9 +146,10 @@ func jetonInstallationValide(ctx context.Context, d *app.Deps, jeton string) boo
 	return subtle.ConstantTimeCompare([]byte(store.HashJeton(jeton)), attendu) == 1
 }
 
-// creerAdmin crée le premier admin et le site par défaut, nommé site, et
-// consomme le jeton d'installation, dans une même transaction ;
-// errDejaInstalle si un utilisateur existe.
+// creerAdmin crée le premier admin, dans la langue de la page
+// d'installation, et le site par défaut, nommé site, et consomme le jeton
+// d'installation, dans une même transaction ; errDejaInstalle si un
+// utilisateur existe.
 func creerAdmin(ctx context.Context, d *app.Deps, f formInstallation, hash, site string) (int64, error) {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -163,8 +164,8 @@ func creerAdmin(ctx context.Context, d *app.Deps, f formInstallation, hash, site
 		return 0, errDejaInstalle
 	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO utilisateurs (email, nom, role, tous_sites, mdp_hash, actif, cree_le) VALUES (?, ?, 'admin', 1, ?, 1, ?)`,
-		f.Email, f.Nom, hash, time.Now().Unix())
+		`INSERT INTO utilisateurs (email, nom, role, tous_sites, mdp_hash, actif, cree_le, langue) VALUES (?, ?, 'admin', 1, ?, 1, ?, ?)`,
+		f.Email, f.Nom, hash, time.Now().Unix(), i18n.LangueDe(ctx))
 	if err != nil {
 		return 0, err
 	}
