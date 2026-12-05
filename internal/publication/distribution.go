@@ -23,7 +23,8 @@ var ErrBoitierInconnu = errors.New("publication: boîtier inconnu")
 func logf(format string, args ...any) { log.Printf("publication: "+format, args...) }
 
 // Liste rend les scripts signés publiés vers le boîtier (publication en
-// cours qui le vise, script non retiré du catalogue), une version par
+// cours qui le vise, par lui, son site ou un groupe en cours de son site ;
+// script non retiré du catalogue), une version par
 // slug : celle de la dernière publication qui vise le boîtier ; triés par
 // slug.
 func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.ScriptPublie, error) {
@@ -36,8 +37,25 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.Scri
 		return nil, err
 	}
 	var siteID *int64
+	var groupes []int64 // groupes en cours du site
 	if site.Valid {
 		siteID = &site.Int64
+		rows, err := d.DB.QueryContext(ctx, `SELECT groupe_id FROM groupe_sites_en_cours WHERE site_id = ?`, site.Int64)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var g int64
+			if err := rows.Scan(&g); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			groupes = append(groupes, g)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
 	}
 	vises := map[int64]int64{} // script → dernière publication qui vise le boîtier
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, script_id, cible FROM publications WHERE retire_le IS NULL`)
@@ -51,7 +69,7 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.Scri
 			rows.Close()
 			return nil, err
 		}
-		if lireCible(cible).contient(boitierID, siteID) {
+		if lireCible(cible).contient(boitierID, siteID, groupes) {
 			vises[id] = max(vises[id], pub)
 		}
 	}

@@ -13,18 +13,22 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// ErrCible : sélection vide, ou site ou boîtier inconnu.
+// ErrCible : sélection vide, ou site, boîtier ou groupe inconnu (groupe
+// archivé compris).
 var ErrCible = errors.New("publication: cible invalide")
 
 // cibleTous est la cible « tout le parc ».
 const cibleTous = "tous"
 
-// Cible est la destination d'une publication : tout le parc, ou des sites
-// et des boîtiers choisis.
+// Cible est la destination d'une publication : tout le parc, ou des
+// sites, des boîtiers et des groupes de sites choisis. Un groupe se résout
+// à chaque calcul de liste : un site ajouté au groupe est couvert d'office.
+// Sans groupe, la colonne s'écrit comme en 0.6.
 type Cible struct {
 	Tous     bool    `json:"-"`
 	Sites    []int64 `json:"sites"`
 	Boitiers []int64 `json:"boitiers"`
+	Groupes  []int64 `json:"groupes,omitempty"`
 }
 
 // encoder rend la colonne publications.cible.
@@ -46,23 +50,25 @@ func lireCible(s string) Cible {
 	return c
 }
 
-// contient dit si la cible atteint le boîtier du site donné.
-func (c Cible) contient(boitierID int64, siteID *int64) bool {
-	return c.Tous || slices.Contains(c.Boitiers, boitierID) || siteID != nil && slices.Contains(c.Sites, *siteID)
+// contient dit si la cible atteint le boîtier du site donné, membre des
+// groupes en cours groupes.
+func (c Cible) contient(boitierID int64, siteID *int64, groupes []int64) bool {
+	return c.Tous || slices.Contains(c.Boitiers, boitierID) || siteID != nil && slices.Contains(c.Sites, *siteID) ||
+		slices.ContainsFunc(c.Groupes, func(g int64) bool { return slices.Contains(groupes, g) })
 }
 
-// verifierCible contrôle que la sélection n'est pas vide et que ses sites
-// et boîtiers (non révoqués) existent.
+// verifierCible contrôle que la sélection n'est pas vide et que ses sites,
+// boîtiers (non révoqués) et groupes (en cours) existent.
 func verifierCible(ctx context.Context, d *app.Deps, c *Cible) error {
 	if c.Tous {
-		c.Sites, c.Boitiers = nil, nil
+		c.Sites, c.Boitiers, c.Groupes = nil, nil, nil
 		return nil
 	}
-	slices.Sort(c.Sites)
-	c.Sites = slices.Compact(c.Sites)
-	slices.Sort(c.Boitiers)
-	c.Boitiers = slices.Compact(c.Boitiers)
-	if len(c.Sites)+len(c.Boitiers) == 0 {
+	for _, l := range []*[]int64{&c.Sites, &c.Boitiers, &c.Groupes} {
+		slices.Sort(*l)
+		*l = slices.Compact(*l)
+	}
+	if len(c.Sites)+len(c.Boitiers)+len(c.Groupes) == 0 {
 		return ErrCible
 	}
 	for _, v := range []struct {
@@ -71,6 +77,7 @@ func verifierCible(ctx context.Context, d *app.Deps, c *Cible) error {
 	}{
 		{`SELECT COUNT(*) FROM sites WHERE id = ?`, c.Sites},
 		{`SELECT COUNT(*) FROM boitiers WHERE id = ? AND revoque_le IS NULL`, c.Boitiers},
+		{`SELECT COUNT(*) FROM groupes_en_cours WHERE id = ?`, c.Groupes},
 	} {
 		for _, id := range v.ids {
 			var n int
@@ -160,7 +167,7 @@ func retirer(ctx context.Context, d *app.Deps, u *app.Utilisateur, id, pub int64
 type PublicationVue struct {
 	ID     int64
 	Tous   bool
-	Cibles []string // noms des sites et boîtiers choisis
+	Cibles []string // noms des sites, boîtiers et groupes choisis
 	Par    string
 	Le     int64
 }
@@ -187,7 +194,7 @@ func Etat(ctx context.Context, d *app.Deps, id int64) (EtatScript, error) {
 		return e, err
 	}
 	e.Signe = err == nil
-	noms := map[string]map[int64]string{"sites": {}, "boitiers": {}}
+	noms := map[string]map[int64]string{"sites": {}, "boitiers": {}, "groupes_sites": {}}
 	for table, m := range noms {
 		rows, err := d.DB.QueryContext(ctx, `SELECT id, IFNULL(nom, '') FROM `+table)
 		if err != nil {
@@ -222,6 +229,9 @@ func Etat(ctx context.Context, d *app.Deps, id int64) (EtatScript, error) {
 		}
 		for _, b := range c.Boitiers {
 			p.Cibles = append(p.Cibles, nomOuID(noms["boitiers"], b))
+		}
+		for _, g := range c.Groupes {
+			p.Cibles = append(p.Cibles, nomOuID(noms["groupes_sites"], g))
 		}
 		e.Publications = append(e.Publications, p)
 	}

@@ -1,0 +1,9 @@
+{
+  "journal.group_created": "Created site group",
+  "journal.group_renamed": "Renamed site group",
+  "journal.group_archived": "Deleted site group",
+  "journal.group_sites_added": "Added sites to group",
+  "journal.group_site_removed": "Removed site from group",
+  "journal.group_granted": "Granted site group",
+  "journal.group_revoked": "Revoked site group"
+}

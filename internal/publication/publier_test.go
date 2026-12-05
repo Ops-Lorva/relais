@@ -331,3 +331,101 @@ func TestUneVersionParSlug(t *testing.T) {
 		t.Fatalf("après retrait : %q", v)
 	}
 }
+
+// groupe crée par la base un groupe de sites en cours (internal/groupes
+// importe ce paquet : ses tests ne peuvent servir ici).
+func (b *banc) groupe(id int64, nom string, sites ...int64) {
+	b.t.Helper()
+	if _, err := b.d.DB.Exec(`INSERT INTO groupes_sites (id, nom, cree_le) VALUES (?, ?, 0)`, id, nom); err != nil {
+		b.t.Fatal(err)
+	}
+	for _, s := range sites {
+		if _, err := b.d.DB.Exec(`INSERT INTO groupe_sites (groupe_id, site_id, ajoute_le) VALUES (?, ?, 0)`, id, s); err != nil {
+			b.t.Fatal(err)
+		}
+	}
+}
+
+func slugs(l []agentproto.ScriptPublie) []string {
+	var s []string
+	for _, x := range l {
+		s = append(s, x.Slug)
+	}
+	return s
+}
+
+// TestPublicationVersGroupe : une publication peut viser un groupe de
+// sites en cours ({"groupes":[…]}) ; elle atteint les boîtiers de ses
+// sites et eux seuls ; un groupe inconnu ou archivé est refusé ; une
+// cible sans groupe s'écrit comme avant (agent et base 0.6.1).
+func TestPublicationVersGroupe(t *testing.T) {
+	b := nouveauBanc(t)
+	b.creerCleHub()
+	ctx := context.Background()
+	b.groupe(1, "Région Est", 2)
+	b.groupe(2, "Ancien")
+	if _, err := b.d.DB.Exec(`UPDATE groupes_sites SET retire_le = 1 WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range []int64{2, 9} {
+		if _, err := signerEtPublier(ctx, b.d, admin, 10, "", "", Cible{Groupes: []int64{g}}); !errors.Is(err, ErrCible) {
+			t.Errorf("groupe %d : %v", g, err)
+		}
+	}
+	if _, err := signerEtPublier(ctx, b.d, admin, 10, "", "", Cible{Groupes: []int64{1, 1}}); err != nil {
+		t.Fatal(err)
+	}
+	var cible string
+	b.d.DB.QueryRow(`SELECT cible FROM publications ORDER BY id DESC LIMIT 1`).Scan(&cible)
+	if cible != `{"sites":null,"boitiers":null,"groupes":[1]}` {
+		t.Errorf("cible : %s", cible)
+	}
+	if c := (Cible{Sites: []int64{2}}).encoder(); c != `{"sites":[2],"boitiers":null}` {
+		t.Errorf("cible sans groupe : %s", c)
+	}
+	for id, attendu := range map[int64]int{4: 0, 5: 1, 6: 0} {
+		if l, err := Liste(ctx, b.d, id); err != nil || len(l) != attendu {
+			t.Errorf("boîtier %d : %v %v", id, slugs(l), err)
+		}
+	}
+	e, err := Etat(ctx, b.d, 10)
+	if err != nil || len(e.Publications) != 1 || !slices.Equal(e.Publications[0].Cibles, []string{"Région Est"}) {
+		t.Errorf("Etat : %+v %v", e, err)
+	}
+}
+
+// TestPublicationSuitLeGroupe : la cible d'un groupe se résout à chaque
+// calcul de liste : un site ajouté au groupe est couvert d'office, un
+// site retiré ou un groupe archivé ne l'est plus.
+func TestPublicationSuitLeGroupe(t *testing.T) {
+	b := nouveauBanc(t)
+	b.creerCleHub()
+	ctx := context.Background()
+	b.groupe(1, "Région Est", 2)
+	if _, err := signerEtPublier(ctx, b.d, admin, 10, "", "", Cible{Groupes: []int64{1}}); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := Liste(ctx, b.d, 4); len(l) != 0 {
+		t.Fatalf("site 1 hors groupe : %v", slugs(l))
+	}
+	if _, err := b.d.DB.Exec(`INSERT INTO groupe_sites (groupe_id, site_id, ajoute_le) VALUES (1, 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{4, 5, 6} {
+		if l, _ := Liste(ctx, b.d, id); len(l) != 1 {
+			t.Errorf("boîtier %d après ajout du site 1 : %v", id, slugs(l))
+		}
+	}
+	if _, err := b.d.DB.Exec(`UPDATE groupe_sites SET retire_le = 2 WHERE groupe_id = 1 AND site_id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := Liste(ctx, b.d, 4); len(l) != 0 {
+		t.Errorf("site 1 retiré : %v", slugs(l))
+	}
+	if _, err := b.d.DB.Exec(`UPDATE groupes_sites SET retire_le = 3 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := Liste(ctx, b.d, 5); len(l) != 0 {
+		t.Errorf("groupe archivé : %v", slugs(l))
+	}
+}

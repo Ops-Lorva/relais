@@ -1,0 +1,9 @@
+{
+  "journal.group_created": "Crée le groupe de sites",
+  "journal.group_renamed": "Renomme le groupe de sites",
+  "journal.group_archived": "Supprime le groupe de sites",
+  "journal.group_sites_added": "Ajoute des sites au groupe",
+  "journal.group_site_removed": "Retire un site du groupe",
+  "journal.group_granted": "Accorde le groupe de sites",
+  "journal.group_revoked": "Retire le groupe de sites"
+}

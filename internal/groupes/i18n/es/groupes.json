@@ -1,0 +1,9 @@
+{
+  "journal.group_created": "Crea el grupo de sitios",
+  "journal.group_renamed": "Renombra el grupo de sitios",
+  "journal.group_archived": "Elimina el grupo de sitios",
+  "journal.group_sites_added": "Añade sitios al grupo",
+  "journal.group_site_removed": "Quita un sitio del grupo",
+  "journal.group_granted": "Concede el grupo de sitios",
+  "journal.group_revoked": "Retira el grupo de sitios"
+}
