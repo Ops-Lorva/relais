@@ -456,7 +456,7 @@ func TestPreparerSensible(t *testing.T) {
 		{"admin sans élévation", ctx, bruno, 4, cfg, transferts.ErrElevation},
 		{"boîtier d'un autre site", eleve, bruno, 2, cfg, transferts.ErrSensible},
 		{"boîtier sans site", eleve, bruno, 7, cfg, transferts.ErrSensible},
-		{"sans site, par un technicien", eleve, lea, 7, cfgSansSite, transferts.ErrSensible},
+		{"sans site, par un technicien", eleve, lea, 7, cfgSansSite, transferts.ErrIntrouvable}, // boîtier sans site : admin seulement (I2)
 		{"sans site, vers un boîtier de site", eleve, bruno, 4, cfgSansSite, transferts.ErrSensible},
 	}
 	for _, c := range refus {

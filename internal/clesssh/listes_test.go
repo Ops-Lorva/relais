@@ -141,7 +141,7 @@ func TestListeParSite(t *testing.T) {
 	boitierSansSite := creerBoitier(t, d, "Relais-02", nil)
 	for boitier, veut := range map[int64][]string{
 		boitierNord:     {"ada", "nina", "nina", "paul"},
-		boitierSansSite: {"ada", "nina", "nina", "paul", "sam"},
+		boitierSansSite: {"ada"}, // sans site : admins seulement (I2)
 	} {
 		cles, err := Liste(ctx, d, boitier)
 		if err != nil {

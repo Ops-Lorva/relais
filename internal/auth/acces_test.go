@@ -32,9 +32,12 @@ func TestPeutVoirSite(t *testing.T) {
 		{partout, site(3), true},
 		{limiteA2, site(2), true},
 		{limiteA2, site(3), false},
-		{limiteA2, nil, true},
 		{limiteRien, site(2), false},
 		{nil, nil, false},
+		// Boîtier sans site : admin seulement, comme PeutAgir (I2).
+		{admin, nil, true},
+		{partout, nil, false},
+		{limiteA2, nil, false},
 	}
 	for _, c := range cas {
 		if got := PeutVoirSite(c.u, c.site); got != c.voit {

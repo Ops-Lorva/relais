@@ -280,6 +280,31 @@ func TestRebondAutreSite(t *testing.T) {
 	conn.Close()
 }
 
+// TestRebondSansSite : un boîtier sans site n'est joignable que des
+// admins ; Léa, technicienne, perd le rebond (I2).
+func TestRebondSansSite(t *testing.T) {
+	b := nouveauBanc(t)
+	if _, err := b.d.DB.Exec(`UPDATE boitiers SET site_id = NULL WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	cl := b.client(t, "lea", b.lea)
+	if conn, err := cl.Dial("tcp", "relais-01:22"); err == nil {
+		conn.Close()
+		t.Fatal("rebond d'un technicien vers un boîtier sans site")
+	}
+	if n := b.nombreOuverts(); n != 0 {
+		t.Fatalf("%d flux ouverts", n)
+	}
+	if _, err := b.d.DB.Exec(`UPDATE utilisateurs SET role = 'admin' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := cl.Dial("tcp", "relais-01:22")
+	if err != nil {
+		t.Fatalf("admin : %v", err)
+	}
+	conn.Close()
+}
+
 func TestRebondBoitierHorsLigne(t *testing.T) {
 	b := nouveauBanc(t)
 	b.d.Agents.(*apptest.FauxAgents).Deconnecter(1)

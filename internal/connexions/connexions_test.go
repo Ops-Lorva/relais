@@ -348,12 +348,12 @@ func TestAutreSiteRefuse(t *testing.T) {
 	if n := b.texte(`SELECT COUNT(*) FROM journal`); n != "0" {
 		t.Fatalf("journal : %s", n)
 	}
-	// Un boîtier sans site : admin seulement.
+	// Un boîtier sans site : admin seulement, invisible des autres (I2).
 	b.d.DB.Exec(`UPDATE boitiers SET site_id = NULL WHERE id = 1`)
-	if err := Renommer(ctx, b.d, lea, 1, "console:console1", "x"); !errors.Is(err, ErrInterdit) {
+	if err := Renommer(ctx, b.d, lea, 1, "console:console1", "x"); !errors.Is(err, ErrInconnue) {
 		t.Fatalf("sans site, technicienne : %v", err)
 	}
-	if w := b.poster(lea.ID, false, "/devices/1/connections/console:console1/name", url.Values{"nom": {"x"}}); w.Code != http.StatusForbidden {
+	if w := b.poster(lea.ID, false, "/devices/1/connections/console:console1/name", url.Values{"nom": {"x"}}); w.Code != http.StatusNotFound {
 		t.Fatalf("sans site, page : %d", w.Code)
 	}
 	if err := Renommer(ctx, b.d, bruno, 1, "console:console1", "x"); err != nil {

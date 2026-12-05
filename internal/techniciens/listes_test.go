@@ -59,7 +59,7 @@ func TestListeParSite(t *testing.T) {
 	boitierSansSite := creerBoitier(t, d, "Relais-02", nil)
 	for boitier, veut := range map[int64][]string{
 		boitierNord:     {"ada", "nina", "paul"},
-		boitierSansSite: {"ada", "nina", "paul", "sam"},
+		boitierSansSite: {"ada"}, // sans site : admins seulement (I2)
 	} {
 		liste, err := Liste(ctx, d, boitier)
 		if err != nil {
@@ -91,7 +91,8 @@ func TestDesactiveRetireDeLaListe(t *testing.T) {
 	marc := creerUtilisateur(t, d, "marc@example.test", "Marc", "technicien", true)
 	choisir(t, d, lea, "583920")
 	choisir(t, d, marc, "583921")
-	boitier := creerBoitier(t, d, "Relais-01", nil)
+	nord := creerSite(t, d, "Nord")
+	boitier := creerBoitier(t, d, "Relais-01", &nord)
 
 	s := nouveauService(d)
 	s.brancher()

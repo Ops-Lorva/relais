@@ -85,7 +85,7 @@ Les identifiants (utilisateur, mot de passe, `enable`, clé SSH, communauté SNM
 
 ## Site par défaut
 
-L'installation crée un site par défaut (« Bureau » en français, « Office » en anglais, « Oficina » en espagnol) pour les boîtiers qui ne sont pas encore chez un client : un boîtier appairé sans site choisi y arrive. Tous les techniciens le voient et y agissent. Il se renomme, ne se supprime pas.
+L'installation crée un site par défaut (« Bureau » en français, « Office » en anglais, « Oficina » en espagnol) pour les boîtiers qui ne sont pas encore chez un client : un boîtier appairé sans site choisi y arrive. Tous les techniciens le voient et y agissent. Il se renomme, ne se supprime pas. Un boîtier resté sans aucun site (révoqué, ou d'avant le site par défaut) n'est ouvert qu'aux admins : console, shell, rebond SSH, clés SSH et liste des techniciens poussées au boîtier.
 
 ## Opérations préparées
 

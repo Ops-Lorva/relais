@@ -810,7 +810,7 @@ func TestSSHAdresseNonDeclareeRefusee(t *testing.T) {
 		{lea, "/ws/terminal?device=1&type=ssh&address=192.0.2.10&credential=3", http.StatusNotFound},
 		{lea, "/ws/terminal?device=1&type=ssh&address=192.0.2.10&credential=99", http.StatusNotFound},
 		{autreSite, "/ws/terminal?device=1&type=ssh&address=192.0.2.10", http.StatusNotFound},
-		{duSite, "/ws/terminal?device=2&type=ssh&address=192.0.2.30", http.StatusForbidden},
+		{duSite, "/ws/terminal?device=2&type=ssh&address=192.0.2.30", http.StatusNotFound}, // sans site : admin seulement (I2)
 	} {
 		w := httptest.NewRecorder()
 		b.hub(c.u).ServeHTTP(w, httptest.NewRequest("GET", c.url, nil))

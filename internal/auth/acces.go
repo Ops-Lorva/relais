@@ -22,14 +22,20 @@ func Admin(h http.HandlerFunc) http.HandlerFunc {
 }
 
 // PeutVoirSite dit si l'utilisateur voit les boîtiers du site ; siteID nil
-// désigne un boîtier sans site (révoqué, ou d'avant le site par défaut),
-// visible de tous les utilisateurs connectés. Le site par défaut est dans
-// u.Sites de tout compte limité (vue sites_visibles).
+// désigne un boîtier sans site (révoqué, ou d'avant le site par défaut) :
+// admin seulement, comme PeutAgir. La console, le shell, le rebond et les
+// clés SSH d'un tel boîtier suivent cette règle (I2 de l'audit v1). Le
+// site par défaut est dans u.Sites de tout compte limité (vue
+// sites_visibles).
 func PeutVoirSite(u *app.Utilisateur, siteID *int64) bool {
 	switch {
 	case u == nil:
 		return false
-	case u.EstAdmin() || u.TousSites || siteID == nil:
+	case u.EstAdmin():
+		return true
+	case siteID == nil:
+		return false
+	case u.TousSites:
 		return true
 	default:
 		return slices.Contains(u.Sites, *siteID)
@@ -57,7 +63,10 @@ func PeutAgir(u *app.Utilisateur, siteID *int64) bool {
 }
 
 // FiltreBoitiers rend le fragment SQL (et ses arguments) qui restreint une
-// requête sur boitiers, d'alias alias, aux boîtiers visibles par u.
+// requête sur boitiers, d'alias alias, aux boîtiers visibles par u. Il
+// sert aussi aux dossiers de la bibliothèque, où site_id NULL est la
+// bibliothèque commune : une ligne sans site y reste visible de tous ;
+// l'accès à un boîtier sans site passe par PeutVoirSite (admin seulement).
 func FiltreBoitiers(u *app.Utilisateur, alias string) (string, []any) {
 	col := "site_id"
 	if alias != "" {

@@ -110,6 +110,23 @@ func TestTerminalAutreSite(t *testing.T) {
 	}
 }
 
+// TestTerminalSansSite : la console d'un boîtier sans site est réservée
+// aux admins, même pour un technicien de tous les sites (I2).
+func TestTerminalSansSite(t *testing.T) {
+	b := nouveauBanc(t)
+	if _, err := b.d.DB.Exec(`UPDATE boitiers SET site_id = NULL WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	b.hub(lea).ServeHTTP(w, httptest.NewRequest("GET", "/ws/terminal?device=1&port=console1", nil))
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("technicien : %d", w.Code)
+	}
+	if b.ouvert != 0 {
+		t.Fatal("flux ouvert")
+	}
+}
+
 func TestTerminalHorsLigne(t *testing.T) {
 	b := nouveauBanc(t)
 	b.d.Agents.(*apptest.FauxAgents).Deconnecter(1)
