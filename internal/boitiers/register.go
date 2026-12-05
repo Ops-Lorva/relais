@@ -32,6 +32,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /devices/new", auth.Admin(avec(pageAjouter)))
 	mux.HandleFunc("POST /devices/new", auth.Admin(avec(ajouter)))
 	mux.HandleFunc("GET /devices/{id}", avec(pageFiche))
+	mux.HandleFunc("GET /devices/{id}/history", avec(pageHistorique))
 	mux.HandleFunc("POST /devices/{id}/site", auth.Admin(avec(deplacer)))
 	mux.HandleFunc("POST /devices/{id}/revoke", auth.Admin(avec(revoquer)))
 }

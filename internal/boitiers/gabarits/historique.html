@@ -1,0 +1,15 @@
+{{define "contenu"}}{{with .Donnees}}{{template "tete-boitier" .Tete}}
+<div class="filters">{{range .Puces}}<a class="chip" href="{{.URL}}" aria-pressed="{{.On}}">{{.Libelle}}</a>{{end}}</div>
+{{- if .Lignes}}
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "devices.history.col.when"}}</th><th>{{t "devices.history.col.connection"}}</th><th>{{t "devices.history.col.what"}}</th><th>{{t "devices.history.col.who"}}</th><th><span class="sr">{{t "devices.history.col.link"}}</span></th></tr></thead>
+<tbody>
+{{- range .Lignes}}
+<tr data-href="{{.URL}}" data-sel="{{.Genre}}-{{.Ref}}" tabindex="0"><td class="num">{{date .Temps}}</td><td>{{.Connexion}}</td><td>{{.Quoi}}</td><td>{{or .Qui "—"}}</td><td><a{{if eq .Genre "config"}} class="mono"{{end}} href="{{.LienURL}}">{{.Lien}}</a></td></tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}<div class="empty">{{t "devices.history.none"}}</div>{{end}}
+{{- if or .Avant .Apres}}<div class="side-acts">{{with .Avant}}<a class="btn sm" href="{{.}}">{{t "devices.history.newer"}}</a>{{end}}{{with .Apres}}<a class="btn sm" href="{{.}}">{{t "devices.history.older"}}</a>{{end}}</div>{{end}}
+{{end}}{{end}}
+{{define "scripts"}}{{end}}
+{{template "contenu" .}}
