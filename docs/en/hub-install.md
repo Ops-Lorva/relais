@@ -44,7 +44,7 @@ RELAIS_WG_ENDPOINT=relais.example.com:51820
 RELAIS_AGENT_URL=https://relais.example.com/agent/v1
 ```
 
-- `RELAIS_PUBLIC_URL`: the address browsers see. Invitation links, notifications and passkeys depend on it.
+- `RELAIS_PUBLIC_URL`: the address browsers see. Invitation links, notifications, passkeys and the pairing command shown for a new box depend on it (an `https://` address never gets `--insecure-http`).
 - `RELAIS_WG_ENDPOINT`: UDP `host:port` the boxes reach for the tunnel. Empty: no tunnel, everything goes through the fallback link.
 - `RELAIS_AGENT_URL`: the boxes' fallback link (WebSocket over HTTPS), for when UDP is blocked at the client.
 
@@ -62,7 +62,7 @@ All variables:
 |---|---|---|
 | `RELAIS_MASTER_KEY` | — | master key, 32 bytes in base64; required, unless `RELAIS_MASTER_KEY_FILE` |
 | `RELAIS_MASTER_KEY_FILE` | — | file holding the key (Docker secret); never both |
-| `RELAIS_PUBLIC_URL` | — | public address of the hub |
+| `RELAIS_PUBLIC_URL` | scheme and host of `RELAIS_AGENT_URL` if `https` | public address of the hub, used in links and in the pairing command; unset, the command takes the address of the browser |
 | `RELAIS_WEBAUTHN_RP_ID` | host of `RELAIS_PUBLIC_URL` | passkey identifier; changing it makes enrolled passkeys unusable |
 | `RELAIS_WG_ENDPOINT` | empty | public UDP `host:port` of the tunnel |
 | `RELAIS_WG_PORT` | `51820` | UDP port of the tunnel in the container; change it together with the compose `ports:` |

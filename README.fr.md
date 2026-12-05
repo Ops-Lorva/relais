@@ -139,7 +139,7 @@ Le hub lit sa configuration dans l'environnement (`.env` avec Docker Compose).
 |---|---|---|
 | `RELAIS_MASTER_KEY` | — | Clé maîtresse, 32 octets en base64. Obligatoire, sauf si `RELAIS_MASTER_KEY_FILE` est définie |
 | `RELAIS_MASTER_KEY_FILE` | — | Fichier contenant la clé maîtresse (secret Docker). Ne pas définir les deux |
-| `RELAIS_PUBLIC_URL` | schéma et hôte de `RELAIS_AGENT_URL` s'il est en `https` | URL publique du hub. Obligatoire derrière un proxy : les liens d'invitation et des notifications en dépendent |
+| `RELAIS_PUBLIC_URL` | schéma et hôte de `RELAIS_AGENT_URL` s'il est en `https` | URL publique du hub. Obligatoire derrière un proxy : les liens d'invitation et des notifications et la commande d'appairage des boîtiers en dépendent |
 | `RELAIS_WEBAUTHN_RP_ID` | hôte de `RELAIS_PUBLIC_URL` | Identifiant des passkeys (nom de domaine). Vide : passkeys désactivées |
 | `RELAIS_WG_ENDPOINT` | vide | `hôte:port` UDP public du tunnel, tel que les boîtiers le joignent (DNS direct, ni proxy HTTP ni CDN). Vide : tunnel désactivé, les boîtiers passent par `RELAIS_AGENT_URL` |
 | `RELAIS_WG_PORT` | `51820` | Port UDP du tunnel dans le conteneur |

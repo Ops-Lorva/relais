@@ -44,7 +44,7 @@ RELAIS_WG_ENDPOINT=relais.example.com:51820
 RELAIS_AGENT_URL=https://relais.example.com/agent/v1
 ```
 
-- `RELAIS_PUBLIC_URL` : l'adresse que voient les navigateurs. Les liens d'invitation, les notifications et les passkeys en dépendent.
+- `RELAIS_PUBLIC_URL` : l'adresse que voient les navigateurs. Les liens d'invitation, les notifications, les passkeys et la commande d'appairage affichée pour un nouveau boîtier en dépendent (une adresse en `https://` n'y reçoit jamais `--insecure-http`).
 - `RELAIS_WG_ENDPOINT` : `hôte:port` UDP que les boîtiers joignent pour le tunnel. Vide : pas de tunnel, tout passe par le lien de secours.
 - `RELAIS_AGENT_URL` : le lien de secours des boîtiers (WebSocket en HTTPS), quand l'UDP est bloqué chez le client.
 
@@ -62,7 +62,7 @@ Toutes les variables :
 |---|---|---|
 | `RELAIS_MASTER_KEY` | — | clé maîtresse, 32 octets en base64 ; obligatoire, sauf `RELAIS_MASTER_KEY_FILE` |
 | `RELAIS_MASTER_KEY_FILE` | — | fichier qui contient la clé (secret Docker) ; jamais les deux |
-| `RELAIS_PUBLIC_URL` | — | adresse publique du hub |
+| `RELAIS_PUBLIC_URL` | schéma et hôte de `RELAIS_AGENT_URL` s'il est en `https` | adresse publique du hub, reprise dans les liens et la commande d'appairage ; absente, la commande prend l'adresse du navigateur |
 | `RELAIS_WEBAUTHN_RP_ID` | hôte de `RELAIS_PUBLIC_URL` | identifiant des passkeys ; le changer rend les passkeys inscrites inutilisables |
 | `RELAIS_WG_ENDPOINT` | vide | `hôte:port` UDP public du tunnel |
 | `RELAIS_WG_PORT` | `51820` | port UDP du tunnel dans le conteneur ; à changer avec `ports:` du compose |

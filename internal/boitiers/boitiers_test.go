@@ -485,6 +485,19 @@ func TestCodeAppairage(t *testing.T) {
 	if html := w.Body.String(); !strings.Contains(html, "relais-agent appairer --hub http://127.0.0.1:8470 --insecure-http --code ") {
 		t.Error("commande d'appairage en http:// sans --insecure-http")
 	}
+	// RELAIS_PUBLIC_URL définie : la commande la reprend, quel que soit
+	// l'hôte de la requête, et jamais avec --insecure-http si elle est en https.
+	d.Cfg.URLPublique = "https://relais.example.com"
+	t.Cleanup(func() { d.Cfg.URLPublique = "" })
+	r = httptest.NewRequest("POST", "/devices/new", strings.NewReader(url.Values{"nom": {"Relais-08"}, "site_id": {"1"}}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Host = "127.0.0.1:8470"
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, admin), "fr"))
+	if html := w.Body.String(); !strings.Contains(html, "relais-agent appairer --hub https://relais.example.com --code ") ||
+		strings.Contains(html, "--insecure-http") {
+		t.Error("commande d'appairage hors RELAIS_PUBLIC_URL, ou avec --insecure-http")
+	}
 	var nom string
 	var site, expire int64
 	err := d.DB.QueryRow(`SELECT nom, site_id, expire_le FROM codes_appairage WHERE code_hash = ?`,

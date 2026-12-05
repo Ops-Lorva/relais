@@ -139,7 +139,7 @@ The hub reads its configuration from the environment (`.env` with Docker Compose
 |---|---|---|
 | `RELAIS_MASTER_KEY` | — | Master key, 32 bytes in base64. Required, unless `RELAIS_MASTER_KEY_FILE` is set |
 | `RELAIS_MASTER_KEY_FILE` | — | File holding the master key (Docker secret). Do not set both |
-| `RELAIS_PUBLIC_URL` | scheme and host of `RELAIS_AGENT_URL` if `https` | Public URL of the hub. Required behind a proxy: invitation and notification links are built on it |
+| `RELAIS_PUBLIC_URL` | scheme and host of `RELAIS_AGENT_URL` if `https` | Public URL of the hub. Required behind a proxy: invitation and notification links and the box pairing command are built on it |
 | `RELAIS_WEBAUTHN_RP_ID` | host of `RELAIS_PUBLIC_URL` | Passkey identifier (domain name). Empty: passkeys disabled |
 | `RELAIS_WG_ENDPOINT` | empty | Public `host:port` UDP of the tunnel, as boxes reach it (direct DNS, no HTTP proxy or CDN). Empty: tunnel disabled, boxes use `RELAIS_AGENT_URL` |
 | `RELAIS_WG_PORT` | `51820` | UDP port of the tunnel inside the container |

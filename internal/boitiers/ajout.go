@@ -167,7 +167,12 @@ func ajouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	hub := urlHub(r, d.Cfg.ProxiesFiables)
+	// L'adresse publique (RELAIS_PUBLIC_URL) d'abord : derrière un proxy,
+	// l'hôte de la requête peut être l'adresse interne du hub.
+	hub := d.Cfg.URLPublique
+	if hub == "" {
+		hub = urlHub(r, d.Cfg.ProxiesFiables)
+	}
 	a.Commande = "relais-agent appairer --hub " + hub
 	if strings.HasPrefix(hub, "http://") {
 		// Banc d'essai : sans l'option, l'agent refuse un hub en clair.
@@ -217,7 +222,7 @@ func afficherAjout(w http.ResponseWriter, r *http.Request, d *app.Deps, a ajout,
 }
 
 // urlHub rend l'URL du hub telle que vue par le navigateur, pour la
-// commande à taper sur le boîtier. X-Forwarded-Proto n'est lu que si la
+// commande à taper sur le boîtier quand RELAIS_PUBLIC_URL n'est pas définie. X-Forwarded-Proto n'est lu que si la
 // requête vient d'un proxy de fiables (RELAIS_TRUSTED_PROXIES).
 func urlHub(r *http.Request, fiables []netip.Prefix) string {
 	proto := "http"
