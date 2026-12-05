@@ -328,3 +328,121 @@ func TestDepotTechnicienAutreSiteRefuse(t *testing.T) {
 		t.Error("formulaire de dépôt proposé dans la bibliothèque")
 	}
 }
+
+// TestDeplacementSensible : la sensibilité ne se perd pas par un
+// déplacement. Un fichier ou un dossier ne sort pas d'un dossier sensible
+// vers un dossier qui ne l'est pas (ni vers un autre site), même sous
+// élévation ; tout déplacement ou renommage qui touche un dossier
+// sensible exige l'élévation ; tout déplacement est journalisé.
+func TestDeplacementSensible(t *testing.T) {
+	d, mux, g := preparerGarde(t)
+	dos, f := configSensible(t, d)
+	sous := dossier(t, d, &dos, "Anciennes")
+	divers := dossier(t, d, &g.racine1, "Divers")
+	outils := dossier(t, d, nil, "Outils")
+	h, c := sessionWeb(t, d, mux, admin)
+	poste := func(chemin string, v url.Values) int {
+		r := httptest.NewRequest("POST", chemin, strings.NewReader(v.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		return requete(h, r, c).Code
+	}
+	avec := func(v url.Values) url.Values {
+		v.Set("elevation", eleve(t, d, c))
+		return v
+	}
+	dans := func(fichier, dossier int64) bool {
+		return compter(t, d, `SELECT COUNT(*) FROM fichiers WHERE id = ? AND dossier_id = ?`, fichier, dossier) == 1
+	}
+	sous_ := func(dossier, parent int64) bool {
+		return compter(t, d, `SELECT COUNT(*) FROM dossiers WHERE id = ? AND parent_id = ?`, dossier, parent) == 1
+	}
+	fiMove := "/library/files/" + id(f) + "/move"
+
+	// Fichier sensible : sortie refusée, avec ou sans élévation, quelle que soit la route.
+	for _, cas := range []struct {
+		nom     string
+		chemin  string
+		v       url.Values
+		attendu int
+	}{
+		{"vers la bibliothèque, sans élévation", fiMove, url.Values{"dossier": {id(g.cisco)}}, http.StatusForbidden},
+		{"vers la bibliothèque, élevé", fiMove, avec(url.Values{"dossier": {id(g.cisco)}}), http.StatusConflict},
+		{"vers un dossier ordinaire du site, élevé", fiMove, avec(url.Values{"dossier": {id(divers)}}), http.StatusConflict},
+		{"glissé vers la bibliothèque, sans élévation", "/library/move", url.Values{"fichier": {id(f)}, "vers": {id(outils)}}, http.StatusForbidden},
+		{"glissé vers la bibliothèque, élevé", "/library/move", avec(url.Values{"fichier": {id(f)}, "vers": {id(outils)}}), http.StatusConflict},
+		{"vers le sous-dossier sensible, sans élévation", fiMove, url.Values{"dossier": {id(sous)}}, http.StatusForbidden},
+	} {
+		if code := poste(cas.chemin, cas.v); code != cas.attendu || !dans(f, dos) {
+			t.Errorf("%s : %d (attendu %d), toujours rangé : %v", cas.nom, code, cas.attendu, dans(f, dos))
+		}
+	}
+	// Vers un dossier sensible du même site, sous élévation : permis.
+	if code := poste(fiMove, avec(url.Values{"dossier": {id(sous)}})); code != http.StatusSeeOther || !dans(f, sous) {
+		t.Fatalf("vers le sous-dossier sensible, élevé : %d", code)
+	}
+	// Un fichier ordinaire qui entre dans un dossier sensible : élévation.
+	if code := poste("/library/files/"+id(g.fichier1)+"/move", url.Values{"dossier": {id(dos)}}); code != http.StatusForbidden || !dans(g.fichier1, g.racine1) {
+		t.Errorf("entrée sans élévation : %d", code)
+	}
+	// Entre dossiers ordinaires : sans élévation, journalisé.
+	if code := poste("/library/files/"+id(g.fichier1)+"/move", url.Values{"dossier": {id(divers)}}); code != http.StatusSeeOther || !dans(g.fichier1, divers) {
+		t.Errorf("entre dossiers ordinaires : %d", code)
+	}
+	if j := journalSensible(t, d, "library.audit.file_moved"); len(j) != 2 ||
+		!strings.Contains(j[0], "sw-acces-01_2026-12-05_0930.cfg") || !strings.Contains(j[1], "nord.md") {
+		t.Errorf("journal des déplacements de fichiers : %q", j)
+	}
+
+	// Dossier sous un dossier sensible : il ne remonte pas hors de lui.
+	for _, cas := range []struct {
+		nom     string
+		chemin  string
+		v       url.Values
+		attendu int
+	}{
+		{"sans élévation", "/library/folders/" + id(sous) + "/move", url.Values{"parent": {id(g.racine1)}}, http.StatusForbidden},
+		{"élevé", "/library/folders/" + id(sous) + "/move", avec(url.Values{"parent": {id(g.racine1)}}), http.StatusConflict},
+		{"glissé, élevé", "/library/move", avec(url.Values{"dossier": {id(sous)}, "vers": {id(divers)}}), http.StatusConflict},
+	} {
+		if code := poste(cas.chemin, cas.v); code != cas.attendu || !sous_(sous, dos) {
+			t.Errorf("dossier %s : %d (attendu %d)", cas.nom, code, cas.attendu)
+		}
+	}
+	if s, err := Sensible(context.Background(), d, f); err != nil || !s {
+		t.Fatalf("fichier plus sensible : %v %v", s, err)
+	}
+	// Un dossier ordinaire qui entre dans un dossier sensible : élévation ;
+	// son contenu devient sensible et n'en ressort plus.
+	if code := poste("/library/folders/"+id(divers)+"/move", url.Values{"parent": {id(dos)}}); code != http.StatusForbidden || !sous_(divers, g.racine1) {
+		t.Errorf("dossier ordinaire vers un sensible, sans élévation : %d", code)
+	}
+	if code := poste("/library/folders/"+id(divers)+"/move", avec(url.Values{"parent": {id(dos)}})); code != http.StatusSeeOther || !sous_(divers, dos) {
+		t.Fatalf("dossier ordinaire vers un sensible, élevé : %d", code)
+	}
+	if code := poste("/library/folders/"+id(divers)+"/move", avec(url.Values{"parent": {id(g.racine1)}})); code != http.StatusConflict || !sous_(divers, dos) {
+		t.Errorf("le dossier ressort du dossier sensible : %d", code)
+	}
+	// Le dossier sensible lui-même se déplace dans son site, sous élévation,
+	// et reste sensible.
+	ailleurs := dossier(t, d, &g.racine1, "Archives")
+	if code := poste("/library/folders/"+id(dos)+"/move", url.Values{"parent": {id(ailleurs)}}); code != http.StatusForbidden {
+		t.Errorf("dossier sensible déplacé sans élévation : %d", code)
+	}
+	if code := poste("/library/folders/"+id(dos)+"/move", avec(url.Values{"parent": {id(ailleurs)}})); code != http.StatusSeeOther {
+		t.Fatalf("dossier sensible déplacé, élevé : %d", code)
+	}
+	if s, err := Sensible(context.Background(), d, f); err != nil || !s {
+		t.Fatalf("fichier plus sensible après le déplacement du dossier : %v %v", s, err)
+	}
+	// Renommer un dossier sensible : élévation.
+	if code := poste("/library/folders/"+id(sous)+"/rename", url.Values{"nom": {"Vieilles"}}); code != http.StatusForbidden {
+		t.Errorf("renommage sans élévation : %d", code)
+	}
+	if code := poste("/library/folders/"+id(sous)+"/rename", avec(url.Values{"nom": {"Vieilles"}})); code != http.StatusSeeOther {
+		t.Errorf("renommage élevé : %d", code)
+	}
+	// Un dossier ordinaire se déplace sans élévation.
+	if code := poste("/library/folders/"+id(outils)+"/move", url.Values{"parent": {id(g.cisco)}}); code != http.StatusSeeOther {
+		t.Errorf("dossier ordinaire : %d", code)
+	}
+}

@@ -61,5 +61,7 @@
   "library.error.results_site": "Los resultados se guardan en una carpeta de la biblioteca",
   "library.audit.results_folder": "Guarda los resultados de los scripts en la carpeta",
   "library.sensitive": "Sensible",
-  "library.audit.sensitive_download": "Descarga el archivo sensible"
+  "library.audit.sensitive_download": "Descarga el archivo sensible",
+  "library.audit.file_moved": "Mueve el archivo",
+  "library.error.sensitive_move": "Un contenido sensible permanece en una carpeta sensible de su sitio"
 }

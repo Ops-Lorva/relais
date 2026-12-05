@@ -61,5 +61,7 @@
   "library.error.results_site": "Les résultats se rangent dans un dossier de la bibliothèque",
   "library.audit.results_folder": "Range les résultats des scripts dans le dossier",
   "library.sensitive": "Sensible",
-  "library.audit.sensitive_download": "Télécharge le fichier sensible"
+  "library.audit.sensitive_download": "Télécharge le fichier sensible",
+  "library.audit.file_moved": "Déplace le fichier",
+  "library.error.sensitive_move": "Un contenu sensible reste dans un dossier sensible de son site"
 }

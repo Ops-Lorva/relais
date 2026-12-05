@@ -151,6 +151,10 @@ func echec(ctx context.Context, err error) (int, string) {
 		return http.StatusConflict, i18n.TC(ctx, "library.error.results_site")
 	case errors.Is(err, errDeplacement):
 		return http.StatusConflict, i18n.TC(ctx, "library.error.move")
+	case errors.Is(err, errSortieSensible):
+		return http.StatusConflict, i18n.TC(ctx, "library.error.sensitive_move")
+	case errors.Is(err, errElevation):
+		return http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden")
 	case errors.Is(err, errNom):
 		return http.StatusBadRequest, i18n.TC(ctx, "library.error.name")
 	case errors.Is(err, errType):
@@ -348,6 +352,17 @@ func renommer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreur(w, r, err)
 		return
 	}
+	sensible, err := dossierSensible(ctx, d, id)
+	if err == nil {
+		err = exigerElevationSi(ctx, sensible)
+	}
+	if eleverPuisRejouer(w, r, d, err, func(w http.ResponseWriter, r *http.Request) { renommer(w, r, d) }) {
+		return
+	}
+	if err != nil {
+		erreur(w, r, err)
+		return
+	}
 	avant, apres, err := renommerDossier(ctx, d, id, r.PostFormValue("nom"))
 	if err != nil {
 		echecDossier(w, r, d, id, err)
@@ -371,18 +386,39 @@ func deplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		introuvable(w, r)
 		return
 	}
-	if err := deplacerJournalise(r.Context(), d, id, parent); err != nil {
+	err := deplacerJournalise(r.Context(), d, id, parent)
+	if eleverPuisRejouer(w, r, d, err, func(w http.ResponseWriter, r *http.Request) { deplacer(w, r, d) }) {
+		return
+	}
+	if err != nil {
 		echecDossier(w, r, d, id, err)
 		return
 	}
 	versDossier(w, r, id)
 }
 
+// eleverPuisRejouer rejoue h sous auth.ExigerElevation quand err demande
+// l'élévation (dossier sensible touché) et que la requête ne l'a pas déjà :
+// sans jeton valide, la revalidation est demandée (403) ; avec, h est
+// rejoué sous élévation. Dit si la requête a été servie.
+func eleverPuisRejouer(w http.ResponseWriter, r *http.Request, d *app.Deps, err error, h http.HandlerFunc) bool {
+	if !errors.Is(err, errElevation) || auth.Eleve(r.Context()) {
+		return false
+	}
+	auth.ExigerElevation(d, h)(w, r)
+	return true
+}
+
 // deplacerJournalise déplace le dossier id sous parent (nil = racine) et
 // l'inscrit au journal ; l'un ou l'autre invisible pour l'utilisateur de
-// ctx : errIntrouvable.
+// ctx : errIntrouvable ; un dossier sensible touché : errElevation sans
+// élévation ; un dossier qui sortirait des dossiers sensibles :
+// errSortieSensible.
 func deplacerJournalise(ctx context.Context, d *app.Deps, id int64, parent *int64) error {
 	if err := dossiersVisibles(ctx, d, app.UtilisateurDe(ctx), &id, parent); err != nil {
+		return err
+	}
+	if err := controlerDeplacementDossier(ctx, d, id, parent); err != nil {
 		return err
 	}
 	nom, vers, err := deplacerDossier(ctx, d, id, parent)
@@ -417,6 +453,9 @@ func deplacerGlisse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		err = errDeplacement
 	default:
 		err = deplacerFichierVisible(r.Context(), d, *fichier, *vers)
+	}
+	if eleverPuisRejouer(w, r, d, err, func(w http.ResponseWriter, r *http.Request) { deplacerGlisse(w, r, d) }) {
+		return
 	}
 	if err != nil {
 		echecDossier(w, r, d, retour, err)
@@ -652,7 +691,11 @@ func deplacerFi(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		introuvable(w, r)
 		return
 	}
-	if err := deplacerFichierVisible(r.Context(), d, id, *dossier); err != nil {
+	err := deplacerFichierVisible(r.Context(), d, id, *dossier)
+	if eleverPuisRejouer(w, r, d, err, func(w http.ResponseWriter, r *http.Request) { deplacerFi(w, r, d) }) {
+		return
+	}
+	if err != nil {
 		echecFichier(w, r, d, id, err)
 		return
 	}

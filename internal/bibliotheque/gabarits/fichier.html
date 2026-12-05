@@ -36,7 +36,7 @@
   <label class="plein">{{t "library.field.notes"}}<textarea name="notes">{{$f.Notes}}</textarea></label>
   <div class="plein row"><button class="btn pri" type="submit">{{t "library.save"}}</button></div>
 </form>
-<form class="card row" method="post" action="/library/files/{{$f.ID}}/move">
+<form class="card row" method="post" action="/library/files/{{$f.ID}}/move"{{if $v.Sensible}} data-elevation{{end}}>
   <select name="dossier" aria-label="{{t "library.folder"}}" style="flex:1;min-width:180px">
     {{- range $v.Dossiers}}<option value="{{.ID}}"{{if eq .ID $f.DossierID}} selected{{end}}>{{.Option}}</option>{{end}}
   </select>

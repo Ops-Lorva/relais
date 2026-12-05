@@ -12,6 +12,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
 // Types proposés pour un fichier de la bibliothèque. La valeur stockée
@@ -210,7 +211,10 @@ func deplacerFichier(ctx context.Context, d *app.Deps, id, dossierID int64) erro
 }
 
 // deplacerFichierVisible range le fichier id dans dossierID, si
-// l'utilisateur de ctx voit l'un et l'autre (errIntrouvable sinon).
+// l'utilisateur de ctx voit l'un et l'autre (errIntrouvable sinon), et
+// l'inscrit au journal. Un dossier sensible touché exige l'élévation
+// (errElevation) ; un fichier sensible ne quitte pas les dossiers
+// sensibles de son site (errSortieSensible).
 func deplacerFichierVisible(ctx context.Context, d *app.Deps, id, dossierID int64) error {
 	u := app.UtilisateurDe(ctx)
 	if err := FichierVisible(ctx, d, u, id); err != nil {
@@ -219,7 +223,25 @@ func deplacerFichierVisible(ctx context.Context, d *app.Deps, id, dossierID int6
 	if err := DossierVisible(ctx, d, u, dossierID); err != nil {
 		return err
 	}
-	return deplacerFichier(ctx, d, id, dossierID)
+	if err := controlerDeplacementFichier(ctx, d, id, dossierID); err != nil {
+		return err
+	}
+	f, err := lireFichier(ctx, d, id)
+	if err != nil {
+		return err
+	}
+	depuis, err := nomDossier(ctx, d, f.DossierID)
+	if err != nil {
+		return err
+	}
+	vers, err := nomDossier(ctx, d, dossierID)
+	if err != nil {
+		return err
+	}
+	if err := deplacerFichier(ctx, d, id, dossierID); err != nil {
+		return err
+	}
+	return journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "library.audit.file_moved", f.Nom+" : "+depuis+" → "+vers)
 }
 
 // ouvrir rend le contenu déchiffré du fichier, en flux.

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
 )
 
 // Dossiers sensibles : le dossier « Configurations » d'un site (et celui
@@ -15,6 +16,19 @@ import (
 // soit, ne se télécharge ni ne s'envoie vers un boîtier sans élévation, et
 // chaque accès est journalisé. Le contenu reste chiffré au repos comme
 // tout fichier de la bibliothèque.
+
+// La sensibilité ne se perd pas par un déplacement : un contenu sensible
+// reste dans un dossier sensible de son site. Déplacer (ou renommer) ce
+// qui touche un dossier sensible exige l'élévation ; tout déplacement est
+// journalisé.
+var (
+	// errElevation : l'opération touche un dossier sensible, la requête
+	// n'est pas sous élévation.
+	errElevation = errors.New("bibliotheque: dossier sensible, élévation requise")
+	// errSortieSensible : le déplacement ferait sortir un contenu sensible
+	// de tout dossier sensible de son site.
+	errSortieSensible = errors.New("bibliotheque: un contenu sensible reste dans un dossier sensible de son site")
+)
 
 // DossierConfigurations est le nom du dossier sensible des
 // configurations sauvegardées, sous la racine d'un site et sous le dossier
@@ -121,4 +135,86 @@ func dossierSensible(ctx context.Context, d *app.Deps, id int64) (bool, error) {
 		return false, errIntrouvable
 	}
 	return n.Int64 != 0, nil
+}
+
+// exigerElevationSi rend errElevation si sensible et que ctx n'est pas
+// sous élévation.
+func exigerElevationSi(ctx context.Context, sensible bool) error {
+	if sensible && !auth.Eleve(ctx) {
+		return errElevation
+	}
+	return nil
+}
+
+// controlerDeplacementFichier vérifie que le fichier id peut aller dans
+// dossierID : élévation si l'un ou l'autre dossier est sensible ; un
+// fichier sensible ne va que dans un dossier sensible de son site.
+func controlerDeplacementFichier(ctx context.Context, d *app.Deps, id, dossierID int64) error {
+	var depuis int64
+	if err := d.DB.QueryRowContext(ctx, `SELECT dossier_id FROM fichiers WHERE id = ?`, id).Scan(&depuis); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errIntrouvable
+		}
+		return err
+	}
+	avant, err := dossierSensible(ctx, d, depuis)
+	if err != nil {
+		return err
+	}
+	apres, err := dossierSensible(ctx, d, dossierID)
+	if err != nil {
+		return err
+	}
+	if err := exigerElevationSi(ctx, avant || apres); err != nil {
+		return err
+	}
+	if !avant {
+		return nil
+	}
+	siteAvant, _, err := portee(ctx, d, depuis)
+	if err != nil {
+		return err
+	}
+	siteApres, _, err := portee(ctx, d, dossierID)
+	if err != nil {
+		return err
+	}
+	if !apres || siteAvant != siteApres {
+		return errSortieSensible
+	}
+	return nil
+}
+
+// controlerDeplacementDossier vérifie que le dossier id peut aller sous
+// parentID (nil = racine) : élévation s'il est sensible, s'il contient un
+// dossier sensible ou si la destination l'est ; un dossier qui n'est
+// sensible que par un ascendant ne sort pas de tout dossier sensible (un
+// dossier ne change pas de site : deplacerDossier le refuse).
+func controlerDeplacementDossier(ctx context.Context, d *app.Deps, id int64, parentID *int64) error {
+	avant, err := dossierSensible(ctx, d, id)
+	if err != nil {
+		return err
+	}
+	apres := false
+	if parentID != nil {
+		if apres, err = dossierSensible(ctx, d, *parentID); err != nil {
+			return err
+		}
+	}
+	var propre, contenu bool
+	err = d.DB.QueryRowContext(ctx, `WITH RECURSIVE descendants (id, sensible) AS (
+			SELECT id, sensible FROM dossiers WHERE id = ?
+			UNION ALL
+			SELECT d.id, d.sensible FROM dossiers d JOIN descendants x ON d.parent_id = x.id
+		) SELECT (SELECT sensible FROM dossiers WHERE id = ?) = 1, IFNULL(MAX(sensible), 0) = 1 FROM descendants`, id, id).Scan(&propre, &contenu)
+	if err != nil {
+		return err
+	}
+	if err := exigerElevationSi(ctx, avant || apres || contenu); err != nil {
+		return err
+	}
+	if avant && !propre && !apres {
+		return errSortieSensible
+	}
+	return nil
 }
