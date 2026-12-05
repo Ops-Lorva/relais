@@ -160,3 +160,46 @@ func websocketEleve(h http.Handler, chemin string, c *http.Cookie, jeton string)
 	h.ServeHTTP(w, r)
 	return w
 }
+
+// lireEtatElevation lit GET /auth/elevate/state.
+func lireEtatElevation(t *testing.T, h http.Handler, c *http.Cookie) (int, map[string]bool) {
+	t.Helper()
+	r := httptest.NewRequest("GET", "/auth/elevate/state", nil)
+	r.RemoteAddr = "192.0.2.10:5000"
+	r.Header.Set("Accept", "application/json")
+	r.AddCookie(c)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	var j map[string]bool
+	json.Unmarshal(w.Body.Bytes(), &j)
+	return w.Code, j
+}
+
+// TestEtatElevationSansLimiteur : elevation.js lit si la session se passe
+// de code sans poster /auth/elevate ; ces lectures n'entament pas le
+// quota de saisie du code.
+func TestEtatElevationSansLimiteur(t *testing.T) {
+	d, h := hub(t)
+	_, secret, c := connecteTOTP(t, d, h, "lea@example.test")
+	for i := 0; i < essaisDeuxFA+10; i++ {
+		if code, j := lireEtatElevation(t, h, c); code != http.StatusOK || j["libre"] {
+			t.Fatalf("session TOTP : %d %v", code, j)
+		}
+	}
+	elever(t, h, c, secret) // le quota de saisie est intact
+
+	id := creerUtilisateur(t, d, "max@example.test", mdpTest, "technicien", true)
+	a := nouvelAuthentificateur(t, origineHub)
+	passkeyPour(t, d, id, a)
+	defi, options := defiPasskey(t, requeteJSON(h, "/login/passkey/options", nil, nil))
+	p := cookieSession(t, requeteJSON(h, "/login/passkey", map[string]any{"defi": defi, "reponse": json.RawMessage(a.signer(options))}, nil))
+	if code, j := lireEtatElevation(t, h, p); code != http.StatusOK || !j["libre"] {
+		t.Fatalf("session passkey : %d %v", code, j)
+	}
+	// Le jeton sans code d'une session passkey ne passe pas par le limiteur.
+	for i := 0; i < essaisDeuxFA+10; i++ {
+		if w := requeteJSON(h, "/auth/elevate", nil, nil, p); w.Code != http.StatusOK {
+			t.Fatalf("jeton passkey n° %d : %d", i+1, w.Code)
+		}
+	}
+}

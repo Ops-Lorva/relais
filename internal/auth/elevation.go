@@ -203,17 +203,32 @@ func repondreJSON(w http.ResponseWriter, code int, v any) {
 
 func (c *controle) monterElevation(mux *http.ServeMux) {
 	mux.HandleFunc("GET /auth/elevate", func(w http.ResponseWriter, r *http.Request) { pageElevation(w, r, c.d, false) })
-	mux.HandleFunc("POST /auth/elevate", c.lim.limiter(c.elever))
+	mux.HandleFunc("GET /auth/elevate/state", etatElevation)
+	mux.HandleFunc("POST /auth/elevate", c.elever)
 	mux.HandleFunc("POST /auth/elevate/passkey/options", c.lim.limiter(c.optionsPasskey("elevation")))
 	mux.HandleFunc("POST /auth/elevate/passkey", c.lim.limiter(c.eleverPasskey))
 }
 
+// etatElevation sert GET /auth/elevate/state, hors limiteur :
+// {"libre": true} quand la session passe sans jeton (ouverte par
+// passkey). elevation.js s'y fie avant d'ouvrir la boîte de revalidation,
+// sans poster /auth/elevate ni entamer le quota de saisie du code.
+func etatElevation(w http.ResponseWriter, r *http.Request) {
+	s := sessionDe(r.Context())
+	repondreJSON(w, http.StatusOK, map[string]bool{"libre": s != nil && s.etat == etatOK && s.facteur == "passkey"})
+}
+
 // elever sert POST /auth/elevate : sans code, un jeton pour une session
-// ouverte par passkey ; sinon contre un code TOTP.
+// ouverte par passkey, hors limiteur ; sinon contre un code TOTP, essais
+// limités.
 func (c *controle) elever(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u, s := app.UtilisateurDe(ctx), sessionDe(ctx)
 	if s.facteur != "passkey" {
+		if !c.lim.permettre(app.CleLimite(app.AdresseClient(r, c.lim.fiables)), time.Now()) {
+			ui.Erreur(w, r, http.StatusTooManyRequests, i18n.TC(ctx, "auth.error.too_many"))
+			return
+		}
 		if c.echecs.bloque(u.ID, horloge()) {
 			repondreJSON(w, http.StatusTooManyRequests, map[string]string{"elevation": "bloquee"})
 			return

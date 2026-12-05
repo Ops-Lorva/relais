@@ -1,8 +1,10 @@
 // Revalidation par onglet. window.RelaisElevation :
 //   jeton()   : jeton d'élévation valable de l'onglet, ou null ;
 //   obtenir() : promesse d'un jeton : celui de l'onglet, sinon un jeton
-//               demandé sans code (session ouverte par passkey), sinon
-//               après la boîte de revalidation (code ou passkey) ;
+//               demandé sans code si GET /auth/elevate/state le permet
+//               (session ouverte par passkey), sinon après la boîte de
+//               revalidation (code ou passkey). Jamais de POST sans code
+//               qui serait refusé : il entamerait le quota de saisie ;
 //   fetch(url, options) : fetch qui porte le jeton en X-Relais-Elevation
 //               et, sur 403 {"elevation":"requise"}, revalide et réessaie.
 // Le jeton est gardé en sessionStorage, donc propre à l'onglet. Les
@@ -121,12 +123,19 @@
       });
   }
 
+  // libre dit (promesse) si la session obtient un jeton sans code.
+  function libre() {
+    return window.fetch('/auth/elevate/state', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (j) { return !!j.libre; }, function () { return false; });
+  }
+
   var enCours = null;
   function obtenir() {
     var j = jeton();
     if (j) return Promise.resolve(j);
     if (!enCours) {
-      enCours = demander('').catch(boite);
+      enCours = libre().then(function (oui) { return oui ? demander('').catch(boite) : boite(); });
       enCours.then(function () { enCours = null; }, function () { enCours = null; });
     }
     return enCours;
