@@ -32,5 +32,6 @@
   "settings.network.ssh.fingerprint": "Huella de la clave de host",
   "settings.network.ssh.address": "Dirección publicada",
   "settings.network.ssh.port": "Puerto de escucha",
-  "settings.network.ssh.save": "Guardar"
+  "settings.network.ssh.save": "Guardar",
+  "settings.network.peers.none": "Ningún par"
 }

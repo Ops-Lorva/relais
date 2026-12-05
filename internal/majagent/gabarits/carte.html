@@ -1,0 +1,23 @@
+{{define "carte-agent"}}{{$dep := .Deploiement}}<div class="card"><h2>{{t "majagent.card.title"}}<span class="r"><form class="inl" method="post" action="/settings"><input type="hidden" name="carte" value="agent"><select class="sel" name="maj_agent" aria-label="{{t "majagent.deployment.policy"}}" data-soumettre>
+<option value="auto"{{if ne .Politique "manuel"}} selected{{end}}>{{t "majagent.policy.auto_label"}}</option>
+<option value="manuel"{{if eq .Politique "manuel"}} selected{{end}}>{{t "majagent.policy.manual_label"}}</option></select><noscript><button class="btn sm" type="submit">{{t "majagent.policy.save"}}</button></noscript></form></span></h2>
+{{- with $dep}}
+<div class="rows" style="margin-bottom:10px"><div><span>{{t "majagent.deployment.title" .Version}}</span><span class="row">{{if .FiniLe}}{{t "majagent.deployment.finished"}} · {{date .FiniLe}}{{else if .ArreteLe}}<span class="badge ko">{{t "majagent.deployment.stopped"}}</span> {{date .ArreteLe}}{{else}}<span class="badge up">{{t "majagent.deployment.running"}}</span> {{date .LanceLe}}{{with .LancePar}} · {{.}}{{end}}{{end}}
+{{- if not .FiniLe}}{{if .ArreteLe}}<form class="inl" method="post" action="/settings/agent/deployments/{{.ID}}/resume" data-elevation><button class="btn sm pri" type="submit">{{t "majagent.deployment.resume"}}</button></form>
+{{- else if eq .Politique "auto"}}<form class="inl" method="post" action="/settings/agent/deployments/{{.ID}}/stop" data-elevation><button class="btn sm" type="submit">{{t "majagent.deployment.stop"}}</button></form>{{end}}{{end}}</span></div></div>
+{{- end}}
+{{- if .Boitiers}}
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "majagent.devices.device"}}</th><th>{{t "majagent.devices.version"}}</th><th>{{t "majagent.devices.settings"}}</th><th><span class="sr">{{t "majagent.devices.state"}}</span></th></tr></thead>
+<tbody>{{range .Boitiers}}<tr class="nolink">
+<td><a class="rl" href="/devices/{{.ID}}">{{.Nom}}</a>{{if not .EnLigne}} <span class="muted">· {{t "majagent.devices.offline"}}</span>{{end}}</td>
+<td>{{if .Cible}}<span class="badge up">{{or .Version "—"}} → {{.Cible}}</span>{{else}}<span class="mono">{{or .Version "—"}}</span>{{end}}
+{{- if .Etat}} <span class="muted"{{if .Raison}} title="{{if .RaisonHub}}{{t (print "majagent.reason." .Raison)}}{{else}}{{.Raison}}{{end}}"{{end}}>· {{t (print "majagent.state." .Etat)}}</span>{{end}}</td>
+<td>{{if .Reglages.Erreur}}<span class="badge ko" title="{{.Reglages.Erreur}}">{{t "majagent.devices.settings_error"}}</span>{{else if .Reglages.Appliquee}}<span class="badge ok">v{{.Reglages.Recue}}</span>{{else}}<span class="badge">{{t "majagent.devices.settings_pending"}}</span>{{end}}</td>
+<td class="acts2">{{if and $dep (not $dep.FiniLe) .Relancable}}<form class="inl" method="post" action="/settings/agent/deployments/{{$dep.ID}}/devices/{{.ID}}/update" data-elevation><button class="btn sm" type="submit">{{t "majagent.devices.update"}}</button></form>{{end}}</td>
+</tr>{{end}}</tbody>
+</table></div>
+{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "majagent.devices.none"}}</div></div>{{end}}
+<div class="savebar" style="margin-top:10px"><a class="btn" href="/settings/devices/versions">{{t "majagent.versions.page"}}</a>
+{{- with .Cible}}{{if not (and $dep (eq $dep.Version .) (not $dep.FiniLe) (not $dep.ArreteLe))}}<form class="inl" method="post" action="/settings/agent/deploy" data-elevation><input type="hidden" name="version" value="{{.}}"><button class="btn pri" type="submit">{{t "majagent.deploy.version" .}}</button></form>{{end}}{{end}}</div>
+</div>{{end}}

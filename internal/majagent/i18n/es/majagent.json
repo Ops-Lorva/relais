@@ -78,5 +78,20 @@
   "majagent.audit.updated": "Agente actualizado",
   "majagent.audit.sent": "Solicita la actualización del agente",
   "majagent.audit.resumed": "Reanuda el despliegue del agente",
-  "majagent.audit.stopped": "Detiene el despliegue del agente"
+  "majagent.audit.stopped": "Detiene el despliegue del agente",
+  "majagent.card.title": "Agente",
+  "majagent.policy.auto_label": "Actualizaciones automáticas",
+  "majagent.policy.manual_label": "Actualizaciones manuales",
+  "majagent.policy.save": "Guardar",
+  "majagent.devices.settings": "Ajustes recibidos",
+  "majagent.devices.settings_error": "error",
+  "majagent.devices.settings_pending": "pendiente",
+  "majagent.devices.none": "Ningún equipo",
+  "majagent.versions.page": "Versiones del agente",
+  "majagent.deploy.version": "Desplegar {0}",
+  "majagent.versions.packages": "Paquetes",
+  "majagent.versions.signature": "Firma",
+  "majagent.versions.archs": "Arquitecturas",
+  "majagent.sign.title": "Firmar la versión {0}",
+  "majagent.sign.charge": "Carga ({0})"
 }

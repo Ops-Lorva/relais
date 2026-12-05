@@ -78,5 +78,20 @@
   "majagent.audit.updated": "Agent mis à jour",
   "majagent.audit.sent": "Demande la mise à jour de l'agent",
   "majagent.audit.resumed": "Reprend le déploiement de l'agent",
-  "majagent.audit.stopped": "Arrête le déploiement de l'agent"
+  "majagent.audit.stopped": "Arrête le déploiement de l'agent",
+  "majagent.card.title": "Agent",
+  "majagent.policy.auto_label": "Mises à jour automatiques",
+  "majagent.policy.manual_label": "Mises à jour manuelles",
+  "majagent.policy.save": "Enregistrer",
+  "majagent.devices.settings": "Réglages reçus",
+  "majagent.devices.settings_error": "erreur",
+  "majagent.devices.settings_pending": "en attente",
+  "majagent.devices.none": "Aucun boîtier",
+  "majagent.versions.page": "Versions de l'agent",
+  "majagent.deploy.version": "Déployer {0}",
+  "majagent.versions.packages": "Paquets",
+  "majagent.versions.signature": "Signature",
+  "majagent.versions.archs": "Architectures",
+  "majagent.sign.title": "Signer la version {0}",
+  "majagent.sign.charge": "Charge ({0})"
 }

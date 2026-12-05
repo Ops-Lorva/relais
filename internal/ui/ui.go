@@ -71,7 +71,7 @@ var sections = []struct {
 	{"scripts", "/scripts", "ui.nav.scripts", "i-scr", false, false},
 	{"library", "/library", "ui.nav.library", "i-lib", false, false},
 	{"activity", "/sessions", "ui.nav.activity", "i-act", false, false},
-	{"settings", "/settings", "ui.nav.settings", "i-set", true, true},
+	{"settings", "/settings/devices", "ui.nav.settings", "i-set", true, true},
 	{"account", "/profile", "ui.nav.account", "", false, true},
 }
 

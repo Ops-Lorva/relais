@@ -22,6 +22,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/reglages"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -116,7 +117,10 @@ func demarrer(d *app.Deps) *service {
 	return s
 }
 
-// Register monte /settings/agent (admin) et écoute maj.etat.
+func init() { reglages.CarteAgent = carte }
+
+// Register monte /settings/devices/versions et les actions de
+// /settings/agent (admin), et écoute maj.etat.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	s := demarrer(d)
 	avec := func(h func(http.ResponseWriter, *http.Request, *service)) http.HandlerFunc {
@@ -125,7 +129,10 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	eleve := func(h func(http.ResponseWriter, *http.Request, *service)) http.HandlerFunc {
 		return auth.Admin(auth.ExigerElevation(d, avec(h)))
 	}
-	mux.HandleFunc("GET /settings/agent", auth.Admin(avec(pageAgent)))
+	mux.HandleFunc("GET /settings/agent", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/settings/devices", http.StatusMovedPermanently)
+	}))
+	mux.HandleFunc("GET /settings/devices/versions", auth.Admin(avec(pageVersions)))
 	// Récupérer et téléverser ne rendent rien déployable sans signature :
 	// pas d'élévation (le formulaire multipart ne la porterait pas).
 	mux.HandleFunc("POST /settings/agent/fetch", auth.Admin(avec(recupererHTTP)))

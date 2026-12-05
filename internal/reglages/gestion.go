@@ -27,7 +27,7 @@ func changerWifiGestion(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/devices", http.StatusSeeOther)
 }
 
 // changerWifiBoitier sert POST /devices/{id}/wifi (admin, élévation) :

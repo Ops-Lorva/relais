@@ -103,7 +103,7 @@ func portDe(adresse string) string {
 }
 
 // TestCarteRebond : la carte montre l'écoute, l'empreinte, l'adresse
-// publiée et le port, avec la ligne ports: de docker-compose.
+// publiée et le port.
 func TestCarteRebond(t *testing.T) {
 	p := nouvellePageReseau(t, true)
 	pub, err := CleHote(context.Background(), p.d)
@@ -114,7 +114,7 @@ func TestCarteRebond(t *testing.T) {
 	corps := p.requete("GET", "/settings/network", nil, p.admin).Body.String()
 	for _, m := range []string{"Rebond SSH", "Tunnel WireGuard", ssh.FingerprintSHA256(pub), p.d.Rebond.Ecoute(),
 		`name="port" value="` + port + `"`, `name="adresse"`, `placeholder="relais.example.com"`,
-		`ports: - "` + port + `:` + port + `"`, `action="/settings/network/ssh"`, "data-elevation"} {
+		`action="/settings/network/ssh"`, "data-elevation"} {
 		if !strings.Contains(corps, strings.ReplaceAll(m, "+", "&#43;")) {
 			t.Errorf("carte sans %q", m)
 		}

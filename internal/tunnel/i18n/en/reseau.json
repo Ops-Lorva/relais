@@ -32,5 +32,6 @@
   "settings.network.ssh.fingerprint": "Host key fingerprint",
   "settings.network.ssh.address": "Published address",
   "settings.network.ssh.port": "Listening port",
-  "settings.network.ssh.save": "Save"
+  "settings.network.ssh.save": "Save",
+  "settings.network.peers.none": "No peers"
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/publication"
+	"github.com/Ops-Lorva/relais/internal/reglages"
 	"github.com/Ops-Lorva/relais/internal/signature"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
@@ -75,6 +76,7 @@ func nouveauBanc(t *testing.T) *banc {
 	b.s = demarrer(d)
 	b.s.maintenant = func() time.Time { return b.heure }
 	mux := http.NewServeMux()
+	reglages.Register(mux, d)
 	Register(mux, d)
 	b.h = auth.Middleware(d, mux)
 	for _, u := range []*app.Utilisateur{admin, lea} {

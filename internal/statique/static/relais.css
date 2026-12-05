@@ -244,6 +244,9 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .sw{width:34px;height:20px;border-radius:999px;background:var(--line);position:relative;display:inline-block;cursor:pointer;flex:0 0 auto;border:0;padding:0}
 .sw::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:var(--paper);top:3px;left:3px;transition:transform .15s}
 .sw.on,.sw[aria-checked=true]{background:var(--cable)}.sw.on::after,.sw[aria-checked=true]::after{transform:translateX(14px)}
+input.sw{appearance:none;-webkit-appearance:none;margin:0;background:radial-gradient(circle 7px at 10px 50%,var(--paper) 96%,transparent 100%) var(--line)}
+input.sw:checked{background:radial-gradient(circle 7px at 24px 50%,var(--paper) 96%,transparent 100%) var(--cable)}
+.sw:focus-visible{outline:2px solid var(--cable);outline-offset:2px}
 .prochaine{margin-top:6px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .prochaine.ko{color:var(--ko)}
 

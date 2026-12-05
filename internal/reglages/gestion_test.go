@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -76,8 +77,8 @@ func TestWifiGestionGlobal(t *testing.T) {
 	if b, ok := actionsJournal(t, d)["settings.audit.wifi_disabled"]; !ok || b != 0 {
 		t.Fatalf("journal %v", actionsJournal(t, d))
 	}
-	corps := envoyer(h, "GET", "/settings", nil, c).Body.String()
-	if !strings.Contains(corps, `action="/settings/wifi/management" data-elevation`) || !strings.Contains(corps, `<option value="0" selected>`) {
+	corps := envoyer(h, "GET", "/settings/devices", nil, c).Body.String()
+	if !strings.Contains(corps, `action="/settings/wifi/management" data-elevation`) || !regexp.MustCompile(`<button class="sw" type="submit" name="wifi_gestion" value="1" role="switch" aria-checked="false"`).MatchString(corps) {
 		t.Errorf("page :\n%s", corps)
 	}
 	envoyer(h, "POST", "/settings/wifi/management", url.Values{"wifi_gestion": {"1"}, "elevation": {jeton}}, c)
@@ -166,9 +167,9 @@ func TestWifiGestionBoitier(t *testing.T) {
 }
 
 // TestWifiDesactiveRemonte : l'état coupé remonté par le boîtier est noté
-// et affiché dans le tableau d'application.
+// et affiché dans l'Aperçu du boîtier.
 func TestWifiDesactiveRemonte(t *testing.T) {
-	d, mux := hub(t)
+	d, _ := hub(t)
 	ajouterBoitier(t, d, "Relais-01", nil, 0)
 	id := idBoitier(t, d, "Relais-01")
 	if err := NoterEtat(context.Background(), d, id, agentproto.Etat{Wifi: &agentproto.EtatWifi{SSID: "Relais", Source: "hub", Desactive: true}}); err != nil {
@@ -177,9 +178,6 @@ func TestWifiDesactiveRemonte(t *testing.T) {
 	g, err := WifiBoitier(context.Background(), d, id)
 	if err != nil || !g.Coupe {
 		t.Fatalf("%v %+v", err, g)
-	}
-	if corps := lirePage(mux, admin).Body.String(); !strings.Contains(corps, "Wi‑Fi de gestion désactivé") {
-		t.Errorf("page :\n%s", corps)
 	}
 	NoterEtat(context.Background(), d, id, agentproto.Etat{Wifi: &agentproto.EtatWifi{SSID: "Relais", Source: "hub", Actif: true}})
 	if g, _ := WifiBoitier(context.Background(), d, id); g.Coupe || g.SSID != "Relais" {

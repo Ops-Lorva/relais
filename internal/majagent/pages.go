@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"html/template"
 	"io"
 	"net/http"
 	"slices"
@@ -92,15 +93,28 @@ func (b boitierVue) Relancable() bool {
 	return b.EnLigne && (b.Etat == EtatAttente || echec(b.Etat))
 }
 
-// donneesAgent est la donnée de agent.html.
+// donneesAgent est la donnée de la page Versions (agent.html).
 type donneesAgent struct {
-	Politique    string
 	Cle          *publication.Cle
 	Releases     []releaseVue
 	ErreurGitHub bool
 	Versions     []versionVue
-	Deploiement  *deploiementVue
-	Boitiers     []boitierVue
+}
+
+// boitierCarte est une ligne de la carte Agent : le boîtier, sa version,
+// les réglages reçus.
+type boitierCarte struct {
+	boitierVue
+	Cible    string // version visée, si le boîtier est en retard
+	Reglages reglages.EtatReglages
+}
+
+// donneesCarte est la donnée de la carte Agent de Réglages › Boîtiers.
+type donneesCarte struct {
+	Politique   string
+	Cible       string // dernière version signée sur le hub
+	Deploiement *deploiementVue
+	Boitiers    []boitierCarte
 }
 
 func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {
@@ -108,11 +122,11 @@ func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {
 	ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(r.Context(), "ui.error.internal"))
 }
 
-func pageAgent(w http.ResponseWriter, r *http.Request, s *service) {
+func pageVersions(w http.ResponseWriter, r *http.Request, s *service) {
 	afficher(w, r, s, http.StatusOK, "")
 }
 
-// refus réaffiche la page avec l'erreur, sans rien de saisi.
+// refus réaffiche la page Versions avec l'erreur, sans rien de saisi.
 func refus(w http.ResponseWriter, r *http.Request, s *service, err error) {
 	code, cle, ok := codeErreur(err)
 	if !ok {
@@ -122,6 +136,17 @@ func refus(w http.ResponseWriter, r *http.Request, s *service, err error) {
 	afficher(w, r, s, code, i18n.TC(r.Context(), cle))
 }
 
+// refusBoitiers réaffiche Réglages › Boîtiers avec l'erreur : refus d'une
+// action de déploiement, lancée depuis la carte Agent.
+func refusBoitiers(w http.ResponseWriter, r *http.Request, s *service, err error) {
+	code, cle, ok := codeErreur(err)
+	if !ok {
+		erreurInterne(w, r, err)
+		return
+	}
+	reglages.AfficherBoitiers(w, r, s.d, code, i18n.TC(r.Context(), cle))
+}
+
 func afficher(w http.ResponseWriter, r *http.Request, s *service, code int, message string) {
 	ctx := r.Context()
 	f, err := s.donnees(ctx)
@@ -129,39 +154,30 @@ func afficher(w http.ResponseWriter, r *http.Request, s *service, code int, mess
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "agent", ui.Page{Code: code, Titre: i18n.TC(ctx, "majagent.title"), Nav: "reglages",
+	ui.Afficher(w, r, gabarits, "agent", ui.Page{Code: code, Titre: i18n.TC(ctx, "majagent.versions.page"), Nav: "reglages", Refaite: true,
 		Donnees: f, Message: message})
+}
+
+// carte rend la carte Agent de Réglages › Boîtiers (reglages.CarteAgent).
+func carte(r *http.Request, d *app.Deps) (template.HTML, error) {
+	f, err := demarrer(d).donneesCarte(r.Context())
+	if err != nil {
+		return "", err
+	}
+	return ui.Fragment(r, gabarits, "carte", "carte-agent", f)
 }
 
 func (s *service) donnees(ctx context.Context) (donneesAgent, error) {
 	var f donneesAgent
-	reg, err := reglages.Courants(ctx, s.d)
-	if err != nil {
-		return f, err
-	}
-	f.Politique = reg.MajAgent
 	if c, err := publication.CleActive(ctx, s.d); err == nil {
 		f.Cle = &c
 	} else if !errors.Is(err, publication.ErrPasDeCle) {
 		return f, err
 	}
-	ps, err := Paquets(ctx, s.d)
-	if err != nil {
+	var gardes map[string]bool
+	var err error
+	if f.Versions, gardes, err = versionsDuHub(ctx, s.d); err != nil {
 		return f, err
-	}
-	gardes := map[string]bool{}
-	for _, p := range ps {
-		gardes[p.Version+"_"+p.Arch] = true
-		if n := len(f.Versions); n == 0 || f.Versions[n-1].Version != p.Version {
-			f.Versions = append(f.Versions, versionVue{Version: p.Version})
-		}
-		v := &f.Versions[len(f.Versions)-1]
-		v.Paquets = append(v.Paquets, p)
-		if p.Signe() {
-			v.Signee = true
-		} else {
-			v.ASigner = append(v.ASigner, p)
-		}
 	}
 	releases, err := s.releasesEnCache(ctx)
 	f.ErreurGitHub = err != nil
@@ -171,6 +187,54 @@ func (s *service) donnees(ctx context.Context) (donneesAgent, error) {
 			v.Gardee = v.Gardee && gardes[rel.Version+"_"+a]
 		}
 		f.Releases = append(f.Releases, v)
+	}
+	return f, nil
+}
+
+// versionsDuHub rend les versions gardées par le hub, la plus récente
+// d'abord, et l'ensemble « version_arch » des paquets gardés.
+func versionsDuHub(ctx context.Context, d *app.Deps) ([]versionVue, map[string]bool, error) {
+	ps, err := Paquets(ctx, d)
+	if err != nil {
+		return nil, nil, err
+	}
+	var l []versionVue
+	gardes := map[string]bool{}
+	for _, p := range ps {
+		gardes[p.Version+"_"+p.Arch] = true
+		if n := len(l); n == 0 || l[n-1].Version != p.Version {
+			l = append(l, versionVue{Version: p.Version})
+		}
+		v := &l[len(l)-1]
+		v.Paquets = append(v.Paquets, p)
+		if p.Signe() {
+			v.Signee = true
+		} else {
+			v.ASigner = append(v.ASigner, p)
+		}
+	}
+	return l, gardes, nil
+}
+
+func (s *service) donneesCarte(ctx context.Context) (donneesCarte, error) {
+	var f donneesCarte
+	var err error
+	if f.Politique, err = reglages.Politique(ctx, s.d); err != nil {
+		return f, err
+	}
+	versions, _, err := versionsDuHub(ctx, s.d)
+	if err != nil {
+		return f, err
+	}
+	for _, v := range versions {
+		if v.Signee {
+			f.Cible = v.Version
+			break
+		}
+	}
+	etats, err := reglages.EtatsReglages(ctx, s.d)
+	if err != nil {
+		return f, err
 	}
 	var dep deploiementVue
 	err = s.d.DB.QueryRowContext(ctx, `SELECT d.id, d.version, d.politique, IFNULL(u.nom, ''), IFNULL(d.lance_le, 0), IFNULL(d.arrete_le, 0),
@@ -192,11 +256,15 @@ func (s *service) donnees(ctx context.Context) (donneesAgent, error) {
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var b boitierVue
+		var b boitierCarte
 		if err := rows.Scan(&b.ID, &b.Nom, &b.Site, &b.Version, &b.Arch, &b.Etat, &b.Raison, &b.MajLe); err != nil {
 			return f, err
 		}
 		b.EnLigne = s.d.Agents.EnLigne(b.ID)
+		if f.Cible != "" && b.Version != "" && comparerVersions(b.Version, f.Cible) < 0 {
+			b.Cible = f.Cible
+		}
+		b.Reglages = etats[b.ID]
 		f.Boitiers = append(f.Boitiers, b)
 	}
 	return f, rows.Err()
@@ -208,7 +276,7 @@ func recupererHTTP(w http.ResponseWriter, r *http.Request, s *service) {
 		refus(w, r, s, err)
 		return
 	}
-	http.Redirect(w, r, "/settings/agent", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/devices/versions", http.StatusSeeOther)
 }
 
 func televerserHTTP(w http.ResponseWriter, r *http.Request, s *service) {
@@ -254,7 +322,7 @@ func televerserHTTP(w http.ResponseWriter, r *http.Request, s *service) {
 		refus(w, r, s, err)
 		return
 	}
-	http.Redirect(w, r, "/settings/agent", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/devices/versions", http.StatusSeeOther)
 }
 
 func signerHTTP(w http.ResponseWriter, r *http.Request, s *service) {
@@ -269,16 +337,16 @@ func signerHTTP(w http.ResponseWriter, r *http.Request, s *service) {
 		refus(w, r, s, err)
 		return
 	}
-	http.Redirect(w, r, "/settings/agent", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/devices/versions", http.StatusSeeOther)
 }
 
 func lancerHTTP(w http.ResponseWriter, r *http.Request, s *service) {
 	ctx := r.Context()
 	if _, err := s.lancer(ctx, app.UtilisateurDe(ctx), r.PostFormValue("version")); err != nil {
-		refus(w, r, s, err)
+		refusBoitiers(w, r, s, err)
 		return
 	}
-	http.Redirect(w, r, "/settings/agent", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/devices", http.StatusSeeOther)
 }
 
 func idChemin(r *http.Request, nom string) (int64, bool) {
@@ -290,15 +358,15 @@ func idChemin(r *http.Request, nom string) (int64, bool) {
 func action(w http.ResponseWriter, r *http.Request, s *service, f func(ctx context.Context, u *app.Utilisateur, id int64) error) {
 	id, ok := idChemin(r, "id")
 	if !ok {
-		refus(w, r, s, ErrIntrouvable)
+		refusBoitiers(w, r, s, ErrIntrouvable)
 		return
 	}
 	ctx := r.Context()
 	if err := f(ctx, app.UtilisateurDe(ctx), id); err != nil {
-		refus(w, r, s, err)
+		refusBoitiers(w, r, s, err)
 		return
 	}
-	http.Redirect(w, r, "/settings/agent", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/devices", http.StatusSeeOther)
 }
 
 func reprendreHTTP(w http.ResponseWriter, r *http.Request, s *service) { action(w, r, s, s.reprendre) }
@@ -308,7 +376,7 @@ func arreterHTTP(w http.ResponseWriter, r *http.Request, s *service) { action(w,
 func mettreAJourHTTP(w http.ResponseWriter, r *http.Request, s *service) {
 	boitier, ok := idChemin(r, "boitier")
 	if !ok {
-		refus(w, r, s, ErrIntrouvable)
+		refusBoitiers(w, r, s, ErrIntrouvable)
 		return
 	}
 	action(w, r, s, func(ctx context.Context, u *app.Utilisateur, id int64) error {

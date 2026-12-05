@@ -3,9 +3,12 @@
 package reglages
 
 import (
+	"context"
 	"embed"
+	"html/template"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -32,12 +35,10 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 		abonnerEtat(d)
 	}
 	mux.HandleFunc("GET /settings", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
-		e, err := lire(r.Context(), d)
-		if err != nil {
-			erreurInterne(w, r, err)
-			return
-		}
-		afficher(w, r, d, e, http.StatusOK, "")
+		http.Redirect(w, r, "/settings/devices", http.StatusMovedPermanently)
+	}))
+	mux.HandleFunc("GET /settings/devices", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+		AfficherBoitiers(w, r, d, http.StatusOK, "")
 	}))
 	mux.HandleFunc("POST /settings", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
 	mux.HandleFunc("POST /settings/wifi/rotate", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { tournerWifi(w, r, d) })))
@@ -45,15 +46,33 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /devices/{id}/wifi", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { changerWifiBoitier(w, r, d) })))
 }
 
+// CarteAgent rend la carte « Agent » de la page Boîtiers des réglages.
+// Elle est posée par le paquet majagent, qui importe reglages ; nil, la
+// page n'a pas de carte.
+var CarteAgent func(r *http.Request, d *app.Deps) (template.HTML, error)
+
 // vuePage est la donnée de la page.
 type vuePage struct {
 	etat
 	Applique    int
+	Parc        int // boîtiers non révoqués
 	Retard      string
 	SourceCle   string
 	Fuseaux     []string
 	Application []ligneApplication
 	NouveauMdp  string // mot de passe Wi‑Fi tiré, affiché une fois
+	Agent       template.HTML
+}
+
+// AfficherBoitiers affiche /settings/devices avec un message d'erreur
+// (vide : aucun) ; le paquet majagent s'en sert pour ses refus.
+func AfficherBoitiers(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string) {
+	e, err := lire(r.Context(), d)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	afficher(w, r, d, e, code, message)
 }
 
 func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code int, message string) {
@@ -79,7 +98,14 @@ func afficherAvec(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, c
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, pages, "reglages", ui.Page{Code: code, Titre: i18n.TC(ctx, "settings.title"), Nav: "reglages", Donnees: v, Message: message})
+	v.Parc = len(v.Application)
+	if CarteAgent != nil {
+		if v.Agent, err = CarteAgent(r, d); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+	}
+	ui.Afficher(w, r, pages, "reglages", ui.Page{Code: code, Titre: i18n.TC(ctx, "ui.nav.settings"), Nav: "reglages", Refaite: true, Donnees: v, Message: message})
 }
 
 func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -93,7 +119,12 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	valeurs, saisi, errs := valider(ctx, r.PostForm, e)
+	f, ok := carte(r.PostForm, e)
+	if !ok {
+		ui.Erreur(w, r, http.StatusBadRequest, i18n.TC(ctx, "settings.error.form"))
+		return
+	}
+	valeurs, saisi, errs := valider(ctx, f, e)
 	if len(errs) > 0 {
 		afficher(w, r, d, saisi, http.StatusBadRequest, strings.Join(errs, " ; "))
 		return
@@ -102,7 +133,44 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/devices", http.StatusSeeOther)
+}
+
+// champsCartes sont les champs que chaque carte de /settings/devices
+// envoie (champ carte) ; sans carte, le formulaire porte tout.
+var champsCartes = map[string][]string{
+	"wifi":    {cleWifiNom, cleWifiMdp},
+	"systeme": {cleSSHMdp, cleWebReseau, cleFuseau, cleNTP, cleDNS},
+	"agent":   {cleMajAgent},
+}
+
+// carte complète le formulaire d'une carte par les valeurs en base des
+// champs qu'elle ne porte pas ; ok faux pour une carte inconnue.
+func carte(f url.Values, e etat) (url.Values, bool) {
+	nom := f.Get("carte")
+	if nom == "" {
+		return f, true
+	}
+	champs, ok := champsCartes[nom]
+	if !ok {
+		return nil, false
+	}
+	ssh := "0"
+	if e.SSHMdp {
+		ssh = "1"
+	}
+	c := url.Values{cleWifiNom: {e.WifiNom}, cleSSHMdp: {ssh}, cleWebReseau: {e.WebReseauClient}, cleMajAgent: {e.MajAgent},
+		cleFuseau: {e.Fuseau}, cleNTP: {e.NTP}, cleDNS: {e.DNSSecours}}
+	for _, k := range champs {
+		c[k] = f[k]
+	}
+	return c, true
+}
+
+// Politique rend la politique de mise à jour de l'agent (auto ou manuel).
+func Politique(ctx context.Context, d *app.Deps) (string, error) {
+	e, err := lire(ctx, d)
+	return e.MajAgent, err
 }
 
 func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {

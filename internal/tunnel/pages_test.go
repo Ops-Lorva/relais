@@ -165,3 +165,29 @@ func TestPageReseauRenumerotation(t *testing.T) {
 		t.Errorf("avancement non suivi")
 	}
 }
+
+// TestTunnelEtRebond : la page est rangée sous « Tunnel et rebond » ;
+// cartes Tunnel WireGuard et Rebond SSH côte à côte, puis les pairs.
+func TestTunnelEtRebond(t *testing.T) {
+	sansInterfaces(t)
+	pc := nouveauParc(t, 1)
+	ancien := Rebond
+	Rebond = func(context.Context, *app.Deps) (*VueRebond, error) {
+		return &VueRebond{Ecoute: "[::]:2222", Empreinte: "SHA256:abc", Adresse: "ssh.example.test:2222", Port: "2222"}, nil
+	}
+	t.Cleanup(func() { Rebond = ancien })
+	b := page(t, pc.d, pc.admin, "GET", "/settings/network", nil).Body.String()
+	for _, attendu := range []string{
+		"<h1>Réglages</h1>", `<nav class="sub"`, `class="on" href="/settings/network" aria-current="page">Tunnel et rebond</a>`,
+		`<div class="grid2">`, "<h2>Tunnel WireGuard", "<h2>Rebond SSH", "<h2>Pairs",
+		`action="/settings/network"`, `action="/settings/network/ssh" data-elevation`, `value="ssh.example.test:2222"`, "SHA256:abc",
+		"<title>Tunnel et rebond · Relais</title>",
+	} {
+		if !strings.Contains(b, attendu) {
+			t.Errorf("page sans %q", attendu)
+		}
+	}
+	if strings.Contains(b, "docker-compose") {
+		t.Error("texte explicatif encore affiché")
+	}
+}

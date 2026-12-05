@@ -93,7 +93,7 @@ func TestRotationWifi(t *testing.T) {
 		t.Errorf("diffusion : %+v", l)
 	}
 	// Affiché une fois : la page suivante ne le montre plus.
-	if strings.Contains(envoyer(h, "GET", "/settings", nil, c).Body.String(), r.WifiMotDePasse) {
+	if strings.Contains(envoyer(h, "GET", "/settings/devices", nil, c).Body.String(), r.WifiMotDePasse) {
 		t.Error("mot de passe encore affiché")
 	}
 	rows, err := d.DB.Query(`SELECT action, detail FROM journal`)
@@ -175,11 +175,13 @@ func TestEtatApplication(t *testing.T) {
 		l[1].Appliquee || l[1].Erreur != "nft : règle refusée" || l[2].Appliquee || l[2].Recue != 0 {
 		t.Fatalf("lignes : %+v", l)
 	}
-
-	corps := lirePage(mux, admin).Body.String()
-	for _, attendu := range []string{"Application", "Relais-01", "Relais-02", "nft : règle refusée", "Relais-03"} {
-		if !strings.Contains(corps, attendu) {
-			t.Errorf("page : %q absent", attendu)
-		}
+	// L'état par boîtier est affiché dans la carte Agent (paquet majagent).
+	m, err := EtatsReglages(context.Background(), d)
+	if err != nil {
+		t.Fatal(err)
 	}
+	if !m[ids["Relais-01"]].Appliquee || m[ids["Relais-02"]].Erreur != "nft : règle refusée" || m[ids["Relais-03"]].Recue != 0 || len(m) != 3 {
+		t.Fatalf("états : %+v", m)
+	}
+	_ = mux
 }

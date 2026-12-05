@@ -61,7 +61,7 @@ func poster(mux *http.ServeMux, chemin string, f url.Values, u *app.Utilisateur)
 
 func lirePage(mux *http.ServeMux, u *app.Utilisateur) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/settings", nil), u), "fr"))
+	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/settings/devices", nil), u), "fr"))
 	return w
 }
 
@@ -271,8 +271,8 @@ func TestReglagesSansCarteTunnel(t *testing.T) {
 	if strings.Contains(corps, `name="tunnel_reseau"`) || strings.Contains(corps, `name="tunnel_port"`) || strings.Contains(corps, "Réseau du tunnel") {
 		t.Error("carte du tunnel encore dans /settings")
 	}
-	if !strings.Contains(corps, `class="on" href="/settings"`) || !strings.Contains(corps, `href="/settings/network"`) {
-		t.Error("onglets des réglages absents")
+	if !strings.Contains(corps, `class="on" href="/settings/devices"`) || !strings.Contains(corps, `href="/settings/network"`) {
+		t.Error("sous-navigation des réglages absente")
 	}
 	f := formulaire()
 	f.Set("tunnel_reseau", "10.88.0.0/24")
@@ -312,7 +312,7 @@ func TestAppliqueSur(t *testing.T) {
 	ajouterBoitier(t, d, "Relais-03", nil, 0)
 	d.DB.Exec(`UPDATE boitiers SET revoque_le = 1 WHERE nom = 'Relais-03'`)
 	corps := lirePage(mux, admin).Body.String()
-	if !strings.Contains(corps, "Appliqué sur 1 boîtier<") || !strings.Contains(corps, "Relais-02") || strings.Contains(corps, "Relais-03") {
+	if !strings.Contains(corps, "1 sur 2 boîtiers<") || !strings.Contains(corps, "Relais-02") || strings.Contains(corps, "Relais-03") {
 		t.Errorf("page :\n%s", corps)
 	}
 }
@@ -456,7 +456,7 @@ func TestValidationTraduite(t *testing.T) {
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Servidor NTP: se espera un nombre de host o una dirección IP") {
 		t.Fatalf("code %d\n%s", w.Code, w.Body)
 	}
-	if !strings.Contains(w.Body.String(), "Ajustes del hub") {
+	if !strings.Contains(w.Body.String(), "<h1>Ajustes</h1>") {
 		t.Error("page hors de l'espagnol")
 	}
 }

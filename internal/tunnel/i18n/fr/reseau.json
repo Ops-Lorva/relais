@@ -32,5 +32,6 @@
   "settings.network.ssh.fingerprint": "Empreinte de la clé d'hôte",
   "settings.network.ssh.address": "Adresse publiée",
   "settings.network.ssh.port": "Port d'écoute",
-  "settings.network.ssh.save": "Enregistrer"
+  "settings.network.ssh.save": "Enregistrer",
+  "settings.network.peers.none": "Aucun pair"
 }

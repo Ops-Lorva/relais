@@ -737,7 +737,7 @@ func TestBoutEnBout(t *testing.T) {
 		"web_reseau_client": {"technicien"}, "maj_agent": {"auto"}, "fuseau": {"Europe/Paris"},
 		"ntp": {"pool.ntp.org"}, "dns_secours": {"9.9.9.9"},
 	}
-	exiger(t, "page des réglages", admin.get("/settings"), http.StatusOK)
+	exiger(t, "page des réglages", admin.get("/settings/devices"), http.StatusOK)
 	exiger(t, "réglages", admin.post("/settings", f), http.StatusSeeOther)
 	var version int64
 	if err := h.D.DB.QueryRow(`SELECT CAST(valeur AS INTEGER) FROM meta WHERE cle = 'reglages_version'`).Scan(&version); err != nil {
@@ -751,7 +751,7 @@ func TestBoutEnBout(t *testing.T) {
 		t.Fatalf("reglages.json : %s %v", stockes, err)
 	}
 	attendre(t, "Appliqué sur 1 boîtier", func() bool {
-		return strings.Contains(admin.get("/settings").Corps, "Appliqué sur 1 boîtier<")
+		return strings.Contains(admin.get("/settings/devices").Corps, "1 sur 1 boîtier<")
 	})
 
 	// Bibliothèque : envoi, puis téléchargement à l'identique.

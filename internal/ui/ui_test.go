@@ -101,7 +101,7 @@ func TestRailSections(t *testing.T) {
 	dansLOrdre(t, rail, `aria-label="Sections"`, ">Relais<",
 		`href="/devices"`, "#i-box", "Boîtiers<", `href="/sites"`, "#i-site", "Sites<", `href="/scripts"`, "#i-scr", "Scripts<",
 		`href="/library"`, "#i-lib", "Bibliothèque<", `href="/sessions"`, "#i-act", "Activité<",
-		`class="grow"`, `class="parc"`, `href="/settings"`, "#i-set", "Réglages<", `href="/profile"`, `class="av"`, ">AT<", `class="sr">Mon compte<`)
+		`class="grow"`, `class="parc"`, `href="/settings/devices"`, "#i-set", "Réglages<", `href="/profile"`, `class="av"`, ">AT<", `class="sr">Mon compte<`)
 	if strings.Count(rail, `class="on"`) != 1 || !strings.Contains(rail, `class="on" href="/devices" aria-current="page"`) {
 		t.Error("Boîtiers non marqué seul actif")
 	}
@@ -148,7 +148,7 @@ func TestNavAnciennesClesRangees(t *testing.T) {
 	for nav, url := range map[string]string{
 		"boitiers": "/devices", "sites": "/sites", "scripts": "/scripts", "operations": "/scripts", "executions": "/scripts",
 		"bibliotheque": "/library", "sessions": "/sessions", "journal": "/sessions",
-		"utilisateurs": "/settings", "reglages": "/settings", "profil": "/profile",
+		"utilisateurs": "/settings/devices", "reglages": "/settings/devices", "profil": "/profile",
 	} {
 		rail := entre(t, rendre(t, admin, "liste", Page{Nav: nav}), `<nav class="rail"`, "</nav>")
 		if strings.Count(rail, `class="on"`) != 1 || !strings.Contains(rail, `class="on" href="`+url+`" aria-current="page"`) {

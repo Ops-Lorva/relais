@@ -1,48 +1,33 @@
-{{define "titre"}}{{t "settings.title"}}{{end}}
-{{define "contenu"}}{{with .Donnees}}<h3>{{t "settings.title"}}</h3>
-{{template "onglets-reglages" "general"}}
-{{with $.Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
-{{with .NouveauMdp}}<div class="card"><h4>{{t "settings.wifi.new_password"}}</h4><p><code data-wifi-mdp>{{.}}</code></p><p>{{t "settings.wifi.new_password.once"}}</p></div>{{end}}
-<form method="post" action="/settings" class="cols even">
-  <div class="card stack"><h4>{{t "settings.wifi.title"}}</h4>
-    <div class="form" style="grid-template-columns:1fr">
-      <label>{{t "settings.wifi.name"}}<input type="text" name="wifi_nom" value="{{.WifiNom}}" maxlength="32" required></label>
-      <div class="field"><label for="wifi_mdp">{{t "settings.wifi.password"}}</label><span class="row"><input type="password" id="wifi_mdp" name="wifi_mdp" minlength="8" maxlength="63" autocomplete="new-password" placeholder="{{if .WifiMdpDefini}}••••••••••••••••{{else}}{{t "settings.wifi.unset"}}{{end}}" style="flex:1"><button class="btn" type="button" data-afficher="wifi_mdp" aria-controls="wifi_mdp" aria-pressed="false">{{t "settings.wifi.show"}}</button></span></div>
-    </div>
-    <ul class="list"><li><i class="dot{{if not .Retard}} ok{{end}}"></i>{{tn "settings.wifi.applied" .Applique}}{{with .Retard}}<span class="r">{{t "settings.wifi.pending" .}}</span>{{end}}</li></ul>
-    <div class="row"><button class="btn pri" type="submit">{{t "settings.save_push"}}</button></div>
-  </div>
-  <div class="stack">
-    <div class="card"><h4>{{t "settings.encryption.title"}}</h4><ul class="list">
-      <li><i class="dot ok"></i>{{t "settings.encryption.storage"}}<span class="r">{{t "settings.encryption.algo"}}</span></li>
-      <li>{{t "settings.encryption.master_key"}}<span class="r">{{if eq .SourceCle "fichier"}}{{t "settings.encryption.docker_secret"}}{{else}}{{t "settings.encryption.env"}}{{end}}</span></li>
-    </ul></div>
-    <div class="card"><h4>{{t "settings.common.title"}}</h4><ul class="list">
-      <li>{{t "settings.common.ssh_password"}}<span class="r"><input type="checkbox" name="ssh_mdp" value="1" aria-label="{{t "settings.common.ssh_password"}}"{{if .SSHMdp}} checked{{end}}></span></li>
-      <li>{{t "settings.common.web_access"}}<span class="r"><select name="web_reseau_client" aria-label="{{t "settings.common.web_access"}}">
-        <option value="non"{{if eq .WebReseauClient "non"}} selected{{end}}>{{t "settings.common.web_access.none"}}</option>
-        <option value="technicien"{{if eq .WebReseauClient "technicien"}} selected{{end}}>{{t "settings.common.web_access.technician"}}</option>
-        <option value="tous"{{if eq .WebReseauClient "tous"}} selected{{end}}>{{t "settings.common.web_access.all"}}</option>
-      </select></span></li>
-      <li>{{t "settings.common.agent_updates"}}<span class="r"><select name="maj_agent" aria-label="{{t "settings.common.agent_updates"}}">
-        <option value="auto"{{if eq .MajAgent "auto"}} selected{{end}}>{{t "settings.common.agent_updates.auto"}}</option>
-        <option value="manuel"{{if eq .MajAgent "manuel"}} selected{{end}}>{{t "settings.common.agent_updates.manual"}}</option>
-      </select></span></li>
-      <li>{{t "settings.common.timezone"}}<span class="r"><select name="fuseau" aria-label="{{t "settings.common.timezone"}}">
-        {{- $f := .Fuseau}}{{range .Fuseaux}}<option{{if eq . $f}} selected{{end}}>{{.}}</option>{{end -}}
-      </select></span></li>
-      <li>{{t "settings.common.ntp"}}<span class="r"><input type="text" name="ntp" value="{{.NTP}}" aria-label="{{t "settings.common.ntp"}}" required></span></li>
-      <li>{{t "settings.common.dns"}}<span class="r"><input type="text" name="dns_secours" value="{{.DNSSecours}}" aria-label="{{t "settings.common.dns"}}"></span></li>
-    </ul></div>
-  </div>
-</form>
-<div class="row"><details style="display:inline-block"><summary class="btn warnb" style="list-style:none">{{t "settings.wifi.change_everywhere"}}</summary><form method="post" action="/settings/wifi/rotate" data-elevation><input type="hidden" name="confirm" value="1"><button class="btn warnb" type="submit">{{t "settings.wifi.change_everywhere.confirm"}}</button></form></details></div>
-<div class="card"><h4>{{t "settings.wifi.management"}}</h4><form class="row" method="post" action="/settings/wifi/management" data-elevation><select name="wifi_gestion" aria-label="{{t "settings.wifi.management"}}"><option value="1"{{if .WifiGestion}} selected{{end}}>{{t "settings.wifi.management.on"}}</option><option value="0"{{if not .WifiGestion}} selected{{end}}>{{t "settings.wifi.management.off"}}</option></select><button class="btn" type="submit">{{t "settings.wifi.management.apply"}}</button></form><p>{{t "settings.wifi.management.hint"}}</p></div>
-<div class="card"><h4>{{t "settings.application.title"}}</h4><div class="tw"><table class="t">
-<thead><tr><th>{{t "settings.application.device"}}</th><th>{{t "settings.application.received"}}</th><th>{{t "settings.application.state"}}</th><th>{{t "settings.application.wifi"}}</th></tr></thead>
-<tbody>
-{{- range .Application}}
-<tr><td><b>{{.Nom}}</b></td><td>{{if .Recue}}v{{.Recue}}{{else}}—{{end}}</td><td>{{if .Erreur}}<span class="badge ko">{{t "settings.application.error"}}</span> {{.Erreur}}{{else if .Appliquee}}<span class="badge ok">{{t "settings.application.applied"}}</span>{{else}}<span class="badge">{{t "settings.application.pending"}}</span>{{end}}</td><td>{{if .Coupe}}{{t "settings.application.wifi_off"}}{{else}}{{or .Wifi "—"}}{{if eq .Source "local"}} · {{t "settings.application.wifi_local"}}{{end}}{{end}}</td></tr>
-{{- end}}
-</tbody></table></div></div>{{end}}{{end}}
-{{define "scripts"}}<script src="/static/js/afficher.js"></script><script src="/static/js/elevation.js"></script>{{end}}
+{{define "titre"}}{{t "ui.nav.settings"}}{{end}}
+{{define "contenu"}}{{with .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
+<div class="split">{{template "sousnav-reglages" "devices"}}<div class="stack">
+{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+{{with .NouveauMdp}}<div class="card"><h2>{{t "settings.wifi.new_password"}}</h2><div class="rows"><div><span><code data-wifi-mdp>{{.}}</code></span><span>{{t "settings.wifi.new_password.once"}}</span></div></div></div>{{end}}
+<div class="card"><h2>{{t "settings.wifi.management"}}<span class="r"><form method="post" action="/settings/wifi/management" data-elevation><button class="sw" type="submit" name="wifi_gestion" value="{{if .WifiGestion}}0{{else}}1{{end}}" role="switch" aria-checked="{{.WifiGestion}}" aria-label="{{t "settings.wifi.management"}}"></button></form></span></h2>
+<form method="post" action="/settings"><input type="hidden" name="carte" value="wifi"><div class="form">
+<label for="f-wifi_nom">{{t "settings.wifi.name"}}</label><input class="in" id="f-wifi_nom" name="wifi_nom" value="{{.WifiNom}}" maxlength="32" required>
+<label for="wifi_mdp">{{t "settings.wifi.password"}}</label><div class="inl"><input class="in" type="password" id="wifi_mdp" name="wifi_mdp" minlength="8" maxlength="63" autocomplete="new-password" placeholder="{{if .WifiMdpDefini}}••••••••••••{{else}}{{t "settings.wifi.unset"}}{{end}}"><button class="btn sm" type="button" data-afficher="wifi_mdp" aria-controls="wifi_mdp" aria-pressed="false">{{t "settings.wifi.show"}}</button></div>
+<label class="muted">{{t "settings.wifi.applied_label"}}</label><span class="st"{{with .Retard}} title="{{t "settings.wifi.pending" .}}"{{end}}><span class="dot {{if .Retard}}warn{{else}}ok{{end}}"></span>{{tn "settings.wifi.applied_of" .Parc .Applique}}</span>
+</div><div class="savebar formbar"><button class="btn sm pri" type="submit">{{t "settings.save_push"}}</button><button class="btn sm warn" type="submit" form="f-wifi-rotation">{{t "settings.wifi.change_everywhere"}}</button></div></form>
+<form id="f-wifi-rotation" method="post" action="/settings/wifi/rotate" data-elevation><input type="hidden" name="confirm" value="1"></form>
+</div>
+<div class="card"><h2>{{t "settings.system.title"}}</h2>
+<form method="post" action="/settings"><input type="hidden" name="carte" value="systeme"><div class="form">
+<label for="f-ssh_mdp">{{t "settings.common.ssh_password"}}</label><input class="sw" type="checkbox" role="switch" id="f-ssh_mdp" name="ssh_mdp" value="1"{{if .SSHMdp}} checked{{end}}>
+<label for="f-web_reseau_client">{{t "settings.common.web_access"}}</label><select class="sel" id="f-web_reseau_client" name="web_reseau_client">
+<option value="technicien"{{if eq .WebReseauClient "technicien"}} selected{{end}}>{{t "settings.common.web_access.technician"}}</option>
+<option value="tous"{{if eq .WebReseauClient "tous"}} selected{{end}}>{{t "settings.common.web_access.all"}}</option>
+<option value="non"{{if eq .WebReseauClient "non"}} selected{{end}}>{{t "settings.common.web_access.none"}}</option></select>
+<label for="f-fuseau">{{t "settings.common.timezone"}}</label><select class="sel" id="f-fuseau" name="fuseau">{{$f := .Fuseau}}{{range .Fuseaux}}<option{{if eq . $f}} selected{{end}}>{{.}}</option>{{end}}</select>
+<span class="grp">{{t "settings.common.backup"}}</span>
+<label for="f-ntp">{{t "settings.common.ntp"}}</label><input class="in" id="f-ntp" name="ntp" value="{{.NTP}}" required>
+<label for="f-dns_secours">{{t "settings.common.dns"}}</label><input class="in" id="f-dns_secours" name="dns_secours" value="{{.DNSSecours}}">
+</div><div class="savebar formbar"><button class="btn sm pri" type="submit">{{t "settings.save"}}</button></div></form>
+</div>
+<div class="card"><h2>{{t "settings.encryption.title"}}</h2><div class="rows">
+<div><span><span class="dot ok"></span> {{t "settings.encryption.storage"}}</span><span>{{t "settings.encryption.algo"}}</span></div>
+<div><span>{{t "settings.encryption.master_key"}}</span><span>{{if eq .SourceCle "fichier"}}{{t "settings.encryption.docker_secret"}}{{else}}{{t "settings.encryption.env"}}{{end}}</span></div>
+</div></div>
+{{.Agent}}
+</div></div>{{end}}{{end}}
+{{define "scripts"}}<script src="/static/js/afficher.js"></script>{{end}}

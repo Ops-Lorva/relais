@@ -66,6 +66,7 @@ func tournerWifi(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 
 // ligneApplication est l'état des réglages sur un boîtier.
 type ligneApplication struct {
+	ID        int64
 	Nom       string
 	Recue     int64 // version acquittée (reglages.ok)
 	Appliquee bool  // version courante appliquée sans erreur
@@ -78,7 +79,7 @@ type ligneApplication struct {
 // lignesApplication rend, boîtier par boîtier (non révoqués, par nom),
 // la version reçue, son application et le Wi‑Fi actif.
 func lignesApplication(ctx context.Context, d *app.Deps, version int64) ([]ligneApplication, error) {
-	rows, err := d.DB.QueryContext(ctx, `SELECT nom, reglages_version, reglages_appliques, IFNULL(reglages_erreur, ''),
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, IFNULL(nom, ''), reglages_version, reglages_appliques, IFNULL(reglages_erreur, ''),
 		IFNULL(wifi_ssid, ''), IFNULL(wifi_source, ''), wifi_desactive FROM boitiers WHERE revoque_le IS NULL ORDER BY nom COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
@@ -88,13 +89,38 @@ func lignesApplication(ctx context.Context, d *app.Deps, version int64) ([]ligne
 	for rows.Next() {
 		var a ligneApplication
 		var appliques int64
-		if err := rows.Scan(&a.Nom, &a.Recue, &appliques, &a.Erreur, &a.Wifi, &a.Source, &a.Coupe); err != nil {
+		if err := rows.Scan(&a.ID, &a.Nom, &a.Recue, &appliques, &a.Erreur, &a.Wifi, &a.Source, &a.Coupe); err != nil {
 			return nil, err
 		}
 		a.Appliquee = appliques >= version && a.Erreur == ""
 		l = append(l, a)
 	}
 	return l, rows.Err()
+}
+
+// EtatReglages est l'état des réglages sur un boîtier : version reçue,
+// version courante appliquée, erreur remontée.
+type EtatReglages struct {
+	Recue     int64
+	Appliquee bool
+	Erreur    string
+}
+
+// EtatsReglages rend l'état des réglages de chaque boîtier non révoqué.
+func EtatsReglages(ctx context.Context, d *app.Deps) (map[int64]EtatReglages, error) {
+	e, err := lire(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	l, err := lignesApplication(ctx, d, e.Version)
+	if err != nil {
+		return nil, err
+	}
+	m := make(map[int64]EtatReglages, len(l))
+	for _, a := range l {
+		m[a.ID] = EtatReglages{Recue: a.Recue, Appliquee: a.Appliquee, Erreur: a.Erreur}
+	}
+	return m, nil
 }
 
 // NoterEtat tient boitiers.reglages_appliques, reglages_erreur, wifi_ssid,

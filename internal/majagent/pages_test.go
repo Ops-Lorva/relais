@@ -2,6 +2,7 @@ package majagent
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -13,44 +14,97 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Ops-Lorva/relais/internal/reglages"
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// TestPageAgentAdminSeul : la page est à l'admin ; elle montre les
-// versions disponibles, les paquets du hub et la version de chaque boîtier.
+// TestPageAgentAdminSeul : les pages sont à l'admin ; Versions montre les
+// versions disponibles et les paquets du hub, la carte Agent de la page
+// Boîtiers la version de chaque boîtier.
 func TestPageAgentAdminSeul(t *testing.T) {
 	nouveauGitHub(t)
 	b := pret(t)
-	if w := b.envoyer(lea, "GET", "/settings/agent", nil, false); w.Code != http.StatusForbidden {
-		t.Fatalf("technicienne : %d", w.Code)
+	for _, p := range []string{"/settings/devices", "/settings/devices/versions"} {
+		if w := b.envoyer(lea, "GET", p, nil, false); w.Code != http.StatusForbidden {
+			t.Fatalf("technicienne %s : %d", p, w.Code)
+		}
 	}
-	w := b.envoyer(admin, "GET", "/settings/agent", nil, false)
+	w := b.envoyer(admin, "GET", "/settings/devices/versions", nil, false)
 	page := html.UnescapeString(w.Body.String())
 	if w.Code != http.StatusOK {
 		t.Fatalf("admin : %d\n%s", w.Code, page)
 	}
-	for _, attendu := range []string{"0.6.0-rc.1", "0.5.1", "armhf", "arm64", "Relais-13", "Relais-14", `href="/settings/agent"`} {
+	for _, attendu := range []string{"0.6.0-rc.1", "0.5.1", "armhf", "arm64", `href="/settings/devices"`, `class="on" href="/settings/devices"`,
+		`action="/settings/agent/upload"`, `enctype="multipart/form-data"`} {
 		if !strings.Contains(page, attendu) {
-			t.Errorf("page sans %q", attendu)
+			t.Errorf("versions sans %q", attendu)
+		}
+	}
+	if strings.Contains(page, "hub-0.5.1") {
+		t.Error("Release du hub proposée")
+	}
+	w = b.envoyer(admin, "GET", "/settings/devices", nil, false)
+	page = html.UnescapeString(w.Body.String())
+	for _, attendu := range []string{"<h2>Agent", "Relais-13", "Relais-14", `href="/devices/13"`, `href="/settings/devices/versions"`} {
+		if !strings.Contains(page, attendu) {
+			t.Errorf("carte Agent sans %q", attendu)
 		}
 	}
 	if strings.Contains(page, "Relais-15") {
 		t.Error("boîtier révoqué affiché")
 	}
-	if strings.Contains(page, "hub-0.5.1") {
-		t.Error("Release du hub proposée")
+}
+
+// TestAgentRedirige : l'ancienne page de l'agent mène à Réglages › Boîtiers.
+func TestAgentRedirige(t *testing.T) {
+	b := pret(t)
+	w := b.envoyer(admin, "GET", "/settings/agent", nil, false)
+	if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/settings/devices" {
+		t.Fatalf("%d %q", w.Code, w.Header().Get("Location"))
 	}
 }
 
-// TestPageGitHubInjoignable : sans GitHub, la page s'affiche quand même.
-func TestPageGitHubInjoignable(t *testing.T) {
+// TestPolitiqueUnSeulChamp : la politique de mise à jour n'a qu'un champ,
+// dans la carte Agent ; il s'enregistre seul. Déployer propose la dernière
+// version signée.
+func TestPolitiqueUnSeulChamp(t *testing.T) {
 	b := pret(t)
-	ancienne := apiGitHub
-	apiGitHub = "https://127.0.0.1:1"
-	t.Cleanup(func() { apiGitHub = ancienne })
-	w := b.envoyer(admin, "GET", "/settings/agent", nil, false)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "0.5.1") {
-		t.Fatalf("page : %d", w.Code)
+	page := b.envoyer(admin, "GET", "/settings/devices", nil, false).Body.String()
+	if n := strings.Count(page, `name="maj_agent"`); n != 1 {
+		t.Fatalf("%d champs de politique", n)
+	}
+	agent := page[strings.Index(page, "<h2>Agent"):]
+	for _, attendu := range []string{`name="maj_agent"`, `name="carte" value="agent"`, `<option value="auto" selected>`,
+		`action="/settings/agent/deploy" data-elevation`, `name="version" value="0.5.1"`, "Déployer 0.5.1"} {
+		if !strings.Contains(agent, attendu) {
+			t.Errorf("carte Agent sans %q", attendu)
+		}
+	}
+	if w := b.envoyer(admin, "POST", "/settings", url.Values{"carte": {"agent"}, "maj_agent": {"manuel"}}, false); w.Code != http.StatusSeeOther {
+		t.Fatalf("politique : %d\n%s", w.Code, w.Body)
+	}
+	if p, _ := reglages.Politique(context.Background(), b.d); p != "manuel" {
+		t.Errorf("politique %q", p)
+	}
+	page = b.envoyer(admin, "GET", "/settings/devices", nil, false).Body.String()
+	if !strings.Contains(page, `<option value="manuel" selected>`) {
+		t.Error("politique manuelle non affichée")
+	}
+}
+
+// TestVersionsAgent : la page Versions est rangée sous Boîtiers ; ses
+// refus s'y affichent.
+func TestVersionsAgent(t *testing.T) {
+	b := pret(t)
+	page := b.envoyer(admin, "GET", "/settings/devices/versions", nil, false).Body.String()
+	for _, attendu := range []string{`<a href="/settings/devices">`, "Versions de l&#39;agent", "Versions sur le hub", "Téléverser un paquet"} {
+		if !strings.Contains(page, attendu) {
+			t.Errorf("page sans %q", attendu)
+		}
+	}
+	w := b.envoyer(admin, "POST", "/settings/agent/fetch", url.Values{"version": {"9.9.9"}}, false)
+	if w.Code == http.StatusSeeOther || !strings.Contains(w.Body.String(), "Versions de l&#39;agent") {
+		t.Errorf("refus hors de la page Versions : %d", w.Code)
 	}
 }
 
@@ -60,7 +114,7 @@ func TestSignerVersion(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCle()
 	arm := b.paquet("0.5.2", "arm64")
-	page := b.envoyer(admin, "GET", "/settings/agent", nil, false).Body.String()
+	page := b.envoyer(admin, "GET", "/settings/devices/versions", nil, false).Body.String()
 	if !strings.Contains(page, `action="/settings/agent/sign"`) || strings.Contains(page, `type="password"`) {
 		t.Errorf("formulaire de signature :\n%s", page)
 	}
@@ -94,7 +148,7 @@ func TestSignerVersionClePhrase(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerClePhrase()
 	arm := b.paquet("0.5.2", "arm64")
-	if page := b.envoyer(admin, "GET", "/settings/agent", nil, false).Body.String(); !strings.Contains(page, `name="phrase"`) {
+	if page := b.envoyer(admin, "GET", "/settings/devices/versions", nil, false).Body.String(); !strings.Contains(page, `name="phrase"`) {
 		t.Errorf("phrase non demandée :\n%s", page)
 	}
 	if w := b.envoyer(admin, "POST", "/settings/agent/sign", url.Values{"version": {"0.5.2"}, "phrase": {"phrase de passe fausse"}}, true); w.Code != http.StatusForbidden {
@@ -119,7 +173,7 @@ func TestSignerVersionHorsLigne(t *testing.T) {
 	p := b.paquet("0.5.2", "armhf")
 	h := sha256.Sum256(fauxDeb("0.5.2", "armhf"))
 	charge := signature.ChargeAgent("0.5.2", "armhf", h[:])
-	page := html.UnescapeString(b.envoyer(admin, "GET", "/settings/agent", nil, false).Body.String())
+	page := html.UnescapeString(b.envoyer(admin, "GET", "/settings/devices/versions", nil, false).Body.String())
 	if !strings.Contains(page, string(charge)) {
 		t.Errorf("charge à signer absente :\n%s", page)
 	}

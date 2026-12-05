@@ -78,5 +78,20 @@
   "majagent.audit.updated": "Agent updated",
   "majagent.audit.sent": "Requests the agent update",
   "majagent.audit.resumed": "Resumes the agent rollout",
-  "majagent.audit.stopped": "Stops the agent rollout"
+  "majagent.audit.stopped": "Stops the agent rollout",
+  "majagent.card.title": "Agent",
+  "majagent.policy.auto_label": "Automatic updates",
+  "majagent.policy.manual_label": "Manual updates",
+  "majagent.policy.save": "Save",
+  "majagent.devices.settings": "Settings received",
+  "majagent.devices.settings_error": "error",
+  "majagent.devices.settings_pending": "pending",
+  "majagent.devices.none": "No devices",
+  "majagent.versions.page": "Agent versions",
+  "majagent.deploy.version": "Deploy {0}",
+  "majagent.versions.packages": "Packages",
+  "majagent.versions.signature": "Signature",
+  "majagent.versions.archs": "Architectures",
+  "majagent.sign.title": "Sign version {0}",
+  "majagent.sign.charge": "Payload ({0})"
 }

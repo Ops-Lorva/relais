@@ -229,7 +229,7 @@ func TestBoutEnBoutScripts(t *testing.T) {
 	})
 
 	// Mise à jour de l'agent : 0.5.1 saine.
-	exiger(t, "page de l'agent", admin.get("/settings/agent"), http.StatusOK)
+	exiger(t, "page de l'agent", admin.get("/settings/devices/versions"), http.StatusOK)
 	deployer(t, admin, "0.5.1")
 	attendre(t, "0.5.1 appliquée et saine", func() bool {
 		return compter(t, h, `SELECT COUNT(*) FROM deploiement_boitiers WHERE boitier_id = ? AND etat = 'ok'`, id) == 1
