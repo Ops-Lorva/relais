@@ -12,18 +12,18 @@
   <input type="hidden" name="device" value="{{$v.Boitier.ID}}">
   <span>{{$v.Boitier.Nom}}</span>
   <select name="connection" aria-label="{{t "operations.field.connection"}}" style="flex:1;min-width:180px">
-    {{- range $v.Connexions}}<option value="{{.}}"{{if eq . $v.Connexion}} selected{{end}}>{{.}}</option>{{end}}
+    {{- range $v.Connexions}}<option value="{{.Valeur}}"{{if eq .Valeur $v.Connexion}} selected{{end}}>{{.Nom}}</option>{{end}}
   </select>
   <button class="btn" type="submit">{{t "operations.next"}}</button>
 </form>
 {{- if not $v.Connexions}}<p style="color:var(--muted)">{{t "operations.no_connection"}}</p>{{end}}
 {{- if $v.Connexion}}
-<div class="meta"><span>{{t "operations.field.equipment"}} <b>{{with $v.Equipement}}{{.Nom}}{{with .Modele}} · {{.}}{{end}}{{else}}{{t "operations.unknown_equipment"}}{{end}}</b></span></div>
 <form class="card form" method="post" action="/operations" data-elevation>
   <input type="hidden" name="device" value="{{$v.Boitier.ID}}">
   <input type="hidden" name="connection" value="{{$v.Connexion}}">
   <label>{{t "operations.field.script"}}<select name="script">{{range $v.Scripts}}<option value="{{.ID}}"{{if eq .ID $dem.ScriptID}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></label>
   <label>{{t "operations.field.file"}}<select name="file"><option value="0">—</option>{{range $v.Fichiers}}<option value="{{.ID}}"{{if eq .ID $dem.FichierID}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></label>
+  <label>{{t "operations.field.models"}}<input type="text" name="models" value="{{$dem.Modeles}}" maxlength="512"></label>
   <label>{{t "operations.field.credential"}}<select name="credential"><option value="0">—</option>{{range $v.Identifiants}}<option value="{{.Valeur}}"{{if eq .Valeur (print $dem.IdentifiantID)}} selected{{end}}>{{.Libelle}} · {{.Groupe}}</option>{{end}}</select></label>
   <label>{{t "operations.field.duration"}}<select name="days">{{range $v.Durees}}<option value="{{.}}"{{if eq . $dem.Jours}} selected{{end}}>{{.}}</option>{{end}}</select></label>
   <label class="plein">{{t "operations.field.title"}}<input type="text" name="title" value="{{$dem.Titre}}" maxlength="120"></label>

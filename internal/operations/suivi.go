@@ -140,8 +140,8 @@ func conclure(ctx context.Context, d *app.Deps, id int64) error {
 type operation struct {
 	ID, BoitierID                                           int64
 	Boitier, Titre, Connexion, Script, Fichier, Identifiant string
-	Equipement, PrepareePar, ExecutionID, Resultat          string
-	EquipementID, FichierID                                 int64
+	PrepareePar, ExecutionID, Resultat                      string
+	FichierID                                               int64
 	LibererFlash                                            bool
 	PrepareeLe, Jusqua, EnvoyeeLe, LanceeLe, TermineeLe     int64
 	AnnuleeLe                                               int64
@@ -171,19 +171,19 @@ func (o operation) Etat(maintenant int64) string {
 
 const requeteOperation = `SELECT o.id, o.boitier_id, b.site_id, IFNULL(b.nom, ''), IFNULL(o.titre, ''), IFNULL(o.connexion, ''),
 	IFNULL(s.nom, '') || ' ' || IFNULL(s.version, ''), IFNULL(f.nom, ''), IFNULL(i.nom, ''),
-	IFNULL(o.equipement_id, 0), COALESCE(NULLIF(e.nom, ''), e.serie, ''), IFNULL(u.nom, ''), IFNULL(o.execution_id, ''), IFNULL(o.resultat, ''),
+	IFNULL(u.nom, ''), IFNULL(o.execution_id, ''), IFNULL(o.resultat, ''),
 	IFNULL(o.fichier_id, 0), o.liberer_flash, IFNULL(o.preparee_le, 0), o.jusqua, IFNULL(o.envoyee_le, 0), IFNULL(o.lancee_le, 0),
 	IFNULL(o.terminee_le, 0), IFNULL(o.annulee_le, 0), IFNULL(t.pret_le, 0), IFNULL(t.erreur, '')
 	FROM operations o JOIN boitiers b ON b.id = o.boitier_id JOIN scripts s ON s.id = o.script_id
 	LEFT JOIN fichiers f ON f.id = o.fichier_id LEFT JOIN identifiants i ON i.id = o.identifiant_id
-	LEFT JOIN equipements e ON e.id = o.equipement_id LEFT JOIN utilisateurs u ON u.id = o.preparee_par
+	LEFT JOIN utilisateurs u ON u.id = o.preparee_par
 	LEFT JOIN transferts t ON t.id = o.transfert_id`
 
 func scannerOperation(sc interface{ Scan(...any) error }) (operation, error) {
 	var o operation
 	var site sql.NullInt64
 	err := sc.Scan(&o.ID, &o.BoitierID, &site, &o.Boitier, &o.Titre, &o.Connexion, &o.Script, &o.Fichier, &o.Identifiant,
-		&o.EquipementID, &o.Equipement, &o.PrepareePar, &o.ExecutionID, &o.Resultat, &o.FichierID, &o.LibererFlash, &o.PrepareeLe,
+		&o.PrepareePar, &o.ExecutionID, &o.Resultat, &o.FichierID, &o.LibererFlash, &o.PrepareeLe,
 		&o.Jusqua, &o.EnvoyeeLe, &o.LanceeLe, &o.TermineeLe, &o.AnnuleeLe, &o.FichierPret, &o.FichierErreur)
 	if site.Valid {
 		o.siteID = &site.Int64

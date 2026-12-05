@@ -524,10 +524,10 @@ func TestRelire(t *testing.T) {
 	}
 }
 
-// TestEnvoyerVers : la page d'un fichier de la bibliothèque dit, pour
-// chaque boîtier visible en ligne, si le fichier rentre sur l'équipement
-// branché, sinon ce qu'il manque et les fichiers inactifs à supprimer.
-func TestEnvoyerVers(t *testing.T) {
+// TestEnvoyerVersSansPlace (refonte 0.7) : la page d'un fichier de la
+// bibliothèque ne dit plus si le fichier rentre sur un équipement, même
+// avec un stockage lu : la place se contrôle au lancement, par le script.
+func TestEnvoyerVersSansPlace(t *testing.T) {
 	b := nouveauBanc(t)
 	bibliotheque.Register(b.mux, b.d)
 	ctx := context.Background()
@@ -548,20 +548,10 @@ func TestEnvoyerVers(t *testing.T) {
 		t.Fatalf("page : %d", w.Code)
 	}
 	page := w.Body.String()
-	for _, veut := range []string{`href="/equipment/7/storage"`, "sw-accueil", "Manque", "flash:c2960x-universalk9-mz.152-4.E8.bin", "sw-est", "Stockage non lu"} {
-		if !strings.Contains(page, veut) {
-			t.Fatalf("%q absent :\n%s", veut, page)
+	for _, pas := range []string{"/equipment/", "sw-accueil", "Manque", "flash:c2960x-universalk9-mz.152-4.E8.bin", "Stockage non lu", "Rentre"} {
+		if strings.Contains(page, pas) {
+			t.Fatalf("%q présent :\n%s", pas, page)
 		}
-	}
-	if strings.Contains(page, "flash:c2960x-universalk9-mz.150-2.SE11.bin") || strings.Contains(page, "c2960x-universalk9-mz.152-7.E9.bin") {
-		t.Fatalf("fichier de trop proposé :\n%s", page)
-	}
-	if _, err := b.d.DB.Exec(`UPDATE fichiers SET taille = 1000 WHERE id = ?`, id); err != nil {
-		t.Fatal(err)
-	}
-	page = b.servir(httptest.NewRequest("GET", "/library/files/"+strconv.FormatInt(id, 10), nil), lea).Body.String()
-	if !strings.Contains(page, "Rentre") || strings.Contains(page, "sw-est") {
-		t.Fatalf("Léa :\n%s", page)
 	}
 }
 

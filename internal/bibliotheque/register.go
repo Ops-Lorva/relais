@@ -116,7 +116,6 @@ type vueFichier struct {
 	Presences []transferts.Presence // état du fichier sur les boîtiers visibles
 	Cibles    []cible               // boîtiers visibles en ligne
 	Durees    []int                 // fenêtres de service proposées, en heures
-	Places    []transferts.Place    // le fichier rentre-t-il sur l'équipement branché
 	Sensible  bool                  // téléchargement et envoi sous élévation
 }
 
@@ -606,10 +605,6 @@ func afficherFichier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int
 		return
 	}
 	if v.Cibles, err = cibles(ctx, d, u); err != nil {
-		erreur(w, r, err)
-		return
-	}
-	if v.Places, err = transferts.Places(ctx, d, u, id); err != nil {
 		erreur(w, r, err)
 		return
 	}

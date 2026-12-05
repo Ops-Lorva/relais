@@ -18,7 +18,6 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
-	"github.com/Ops-Lorva/relais/internal/transferts"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -86,16 +85,8 @@ type Fichier struct {
 func (f Fichier) Chemin() string { return strings.TrimSuffix(f.FS, ":") + ":" + f.Nom }
 
 // Register monte la page du stockage d'un équipement, sa relecture et la
-// suppression, et donne Rentre à « Envoyer vers » de la bibliothèque.
+// suppression.
 func Register(mux *http.ServeMux, d *app.Deps) {
-	transferts.DefinirPlace(d, func(ctx context.Context, d *app.Deps, equipementID, taille int64) (bool, int64, []string, error) {
-		ok, manque, l, err := Rentre(ctx, d, equipementID, taille)
-		var c []string
-		for _, f := range l {
-			c = append(c, f.Chemin())
-		}
-		return ok, manque, c, err
-	})
 	mux.HandleFunc("GET /equipment/{id}/storage", func(w http.ResponseWriter, r *http.Request) { page(w, r, d) })
 	mux.HandleFunc("POST /equipment/{id}/storage/read", func(w http.ResponseWriter, r *http.Request) { relire(w, r, d) })
 	// Suppression : action destructrice, session élevée exigée.

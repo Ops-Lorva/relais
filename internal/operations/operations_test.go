@@ -18,10 +18,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/executions"
-	"github.com/Ops-Lorva/relais/internal/lignes"
 	"github.com/Ops-Lorva/relais/internal/operations"
-	"github.com/Ops-Lorva/relais/internal/stockagedistant"
 	"github.com/Ops-Lorva/relais/internal/store"
+	"github.com/Ops-Lorva/relais/internal/store/storetest"
 )
 
 var (
@@ -34,9 +33,9 @@ var (
 const (
 	scriptMaj        = 40 // mise-a-jour-ios, public client
 	scriptTechnicien = 41 // public technicien
-	imageE10         = 50 // 30 Mo, liste de modèles : WS-C2960X-24PS-L
-	imageCat9k       = 51 // liste de modèles sans le C2960X
-	imageE11         = 52 // 10 Mo, sans liste : plateforme lue contre le nom
+	imageE10         = 50 // 30 Mo, liste de modèles : WS-C2960X-24PS-L, WS-C2960X-48FPD-L
+	imageCat9k       = 51 // liste de modèles : C9200L-24P-4G
+	imageE11         = 52 // 10 Mo, sans liste de modèles
 	imageSite2       = 53 // dossier du Cabinet Est
 	secret           = "s3cret-operation"
 )
@@ -53,6 +52,9 @@ parametres:
     type: case
   - id: acces
     type: identifiant
+  - id: modeles
+    type: texte
+    motif: "^([A-Za-z0-9/._-]+(, ?[A-Za-z0-9/._-]+)*)?$"
 etapes: ["Équipement détecté", "Image compatible", "Image copiée", "Redémarrage"]
 duree_max: 1h
 executable: run.sh
@@ -74,12 +76,12 @@ type banc struct {
 	evts  chan evenements.Evenement
 }
 
-// nouveauBanc : Relais-01 (Clinique Nord, en ligne) porte sw-accueil
-// (WS-C2960X-24PS-L, plateforme C2960X) sur console1, port déclaré ;
-// console2 est libre. Relais-02 (Cabinet Est) est en ligne. La mise à
-// jour IOS (public client) et un diagnostic (public technicien) sont
-// signés et publiés vers tous les boîtiers. Le flash de sw-accueil a
-// 20 Mo libres et 40 Mo de fichiers inactifs.
+// nouveauBanc : Relais-01 (Clinique Nord, en ligne) a deux consoles,
+// console1 où le nom sw-accueil a été lu, console2 sans nom, et une
+// adresse SSH déclarée 192.0.2.10 (nom lu rt-accueil) ; une adresse
+// 192.0.2.11 y a été retirée. Relais-02 (Cabinet Est) est en ligne. La
+// mise à jour IOS (public client) et un diagnostic (public technicien)
+// sont signés et publiés vers tous les boîtiers. Aucun inventaire.
 func nouveauBanc(t *testing.T) *banc {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -90,10 +92,10 @@ func nouveauBanc(t *testing.T) *banc {
 		`INSERT INTO utilisateurs (id, email, nom, role, mdp_hash, cree_le, tous_sites, langue) VALUES (1, 'lea@example.test', 'Léa', 'technicien', 'x', 0, 0, 'fr'),
 			(2, 'marc@example.test', 'Marc', 'technicien', 'x', 0, 0, 'fr'), (3, 'bruno@example.test', 'Bruno', 'admin', 'x', 0, 1, 'fr')`,
 		`INSERT INTO utilisateur_sites (utilisateur_id, site_id) VALUES (1, 1), (2, 2)`,
-		`INSERT INTO ports_console (boitier_id, port_id, nom) VALUES (1, 'console1', 'sw-accueil'), (1, 'console2', ''), (2, 'console1', '')`,
-		`INSERT INTO equipements (id, serie, nom, modele, plateforme, famille, boitier_id, port_id, site_id) VALUES
-			(7, 'FOC1', 'sw-accueil', 'WS-C2960X-24PS-L', 'C2960X', 'cisco-ios', 1, 'console1', 1)`,
-		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, port_id, source, declaree) VALUES (7, 'console', 1, 'console1', 'console', 1)`,
+		`INSERT INTO ports_console (boitier_id, port_id, nom, nom_lu) VALUES (1, 'console1', 'usb-FTDI-1', 'sw-accueil'), (1, 'console2', 'usb-FTDI-2', NULL),
+			(2, 'console1', '', NULL)`,
+		`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, nom_lu, ajoutee_le, retiree_le) VALUES
+			(1, 'ssh', '192.0.2.10', 22, 'rt-accueil', 1, NULL), (1, 'ssh', '192.0.2.11', 22, NULL, 1, 2)`,
 		`INSERT INTO scripts (id, slug, nom, version, public, besoin, manifeste, etat) VALUES
 			(40, 'mise-a-jour-ios', 'Mise à jour IOS', '1.0.0', 'client', 'console', '` + manifesteMaj + `', 'brouillon'),
 			(41, 'diagnostic', 'Diagnostic', '1.0.0', 'technicien', 'console', '` + manifesteTechnicien + `', 'brouillon')`,
@@ -116,32 +118,11 @@ func nouveauBanc(t *testing.T) *banc {
 	b := &banc{t: t, d: d, fa: d.Agents.(*apptest.FauxAgents), mux: http.NewServeMux(), evts: make(chan evenements.Evenement, 64)}
 	d.Evenements.Abonner(func(e evenements.Evenement) { b.evts <- e })
 	b.acces = b.identifiant("admin-switchs", "site", 1, "admin", secret)
-	if err := stockagedistant.Ingerer(context.Background(), d, 7, "lecture-1", lire(t,
-		`@stockage fs=flash: total=120000000 libre=20000000`,
-		`@fichier fs=flash: nom=c2960x-universalk9-mz.152-7.E9.bin taille=26000000 etat=en_service`,
-		`@fichier fs=flash: nom=c2960x-universalk9-mz.152-4.E8.bin taille=25000000 etat=inactif`,
-		`@fichier fs=flash: nom=c2960x-universalk9-mz.150-2.SE11.bin taille=15000000 etat=inactif`,
-	)); err != nil {
-		t.Fatal(err)
-	}
 	executions.Register(b.mux, d)
 	operations.Register(b.mux, d)
 	b.fa.Connecter(1)
 	b.fa.Connecter(2)
 	return b
-}
-
-func lire(t *testing.T, s ...string) []lignes.Ligne {
-	t.Helper()
-	var l []lignes.Ligne
-	for _, x := range s {
-		ligne, ok := lignes.Analyser(x)
-		if !ok {
-			t.Fatalf("ligne mal formée : %s", x)
-		}
-		l = append(l, ligne)
-	}
-	return l
 }
 
 // identifiant crée un identifiant scellé et rend son id.
@@ -158,8 +139,8 @@ func (b *banc) identifiant(nom, portee string, site any, user, mdp string) int64
 	return id
 }
 
-// demande : la mise à jour de sw-accueil par console1 avec l'image E11
-// (rentre sans rien libérer) et l'identifiant du site, pour 7 jours.
+// demande : la mise à jour par console1 avec l'image E11 et
+// l'identifiant du site, pour 7 jours.
 func (b *banc) demande() operations.Demande {
 	return operations.Demande{BoitierID: 1, Connexion: "console:console1", ScriptID: scriptMaj, FichierID: imageE11,
 		IdentifiantID: b.acces, Jours: 7}
@@ -233,13 +214,10 @@ func (b *banc) attendre(t evenements.Type) (evenements.Evenement, bool) {
 	}
 }
 
-// TestPreparerControles : les contrôles de la décision 7 que le hub peut
-// faire, et les droits. Image d'une autre liste de modèles, ou sans
-// liste et d'une autre plateforme : refusée ; place insuffisante sans la
-// case d'accord : refusée, acceptée avec ; script public technicien,
-// connexion non déclarée, identifiant hors portée, fichier d'un autre
-// site, durée hors liste : refusés ; un technicien d'un autre site ne
-// prépare rien. Rien n'est inscrit ni envoyé pour un refus.
+// TestPreparerControles : script public technicien, connexion non
+// déclarée ou retirée, identifiant hors portée, fichier d'un autre site,
+// sans image, durée hors liste : refusés ; un technicien d'un autre site
+// ne prépare rien. Rien n'est inscrit ni envoyé pour un refus.
 func TestPreparerControles(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := context.Background()
@@ -250,11 +228,10 @@ func TestPreparerControles(t *testing.T) {
 		modif   func(*operations.Demande)
 		attendu error
 	}{
-		{"image d'un autre modèle", lea, func(d *operations.Demande) { d.FichierID = imageCat9k }, operations.ErrIncompatible},
-		{"place insuffisante sans accord", lea, func(d *operations.Demande) { d.FichierID = imageE10 }, operations.ErrSansAccord},
 		{"script public technicien", lea, func(d *operations.Demande) { d.ScriptID = scriptTechnicien; d.FichierID = 0; d.IdentifiantID = 0 }, operations.ErrPublic},
 		{"connexion non déclarée", lea, func(d *operations.Demande) { d.Connexion = "ssh:192.0.2.50" }, operations.ErrConnexion},
-		{"port sans équipement connu", lea, func(d *operations.Demande) { d.Connexion = "console:console2" }, operations.ErrEquipement},
+		{"adresse retirée", lea, func(d *operations.Demande) { d.Connexion = "ssh:192.0.2.11" }, operations.ErrConnexion},
+		{"console absente", lea, func(d *operations.Demande) { d.Connexion = "console:console9" }, operations.ErrConnexion},
 		{"identifiant d'un autre site", lea, func(d *operations.Demande) { d.IdentifiantID = autreSite }, operations.ErrIdentifiant},
 		{"fichier d'un autre site", bruno, func(d *operations.Demande) { d.FichierID = imageSite2 }, operations.ErrFichier},
 		{"sans image", lea, func(d *operations.Demande) { d.FichierID = 0 }, operations.ErrFichier},
@@ -275,20 +252,111 @@ func TestPreparerControles(t *testing.T) {
 	if n != 0 || len(envois[agentproto.Operation](b, 1, agentproto.TOperation)) != 0 {
 		t.Fatalf("%d opérations inscrites après des refus", n)
 	}
+}
 
-	// Avec la case d'accord, l'image E10 passe : 25 Mo inactifs suffisent.
-	dem := b.demande()
-	dem.FichierID, dem.LibererFlash = imageE10, true
-	id := b.preparer(lea, dem)
-	var liberer int
-	var params string
-	b.d.DB.QueryRow(`SELECT liberer_flash, params FROM operations WHERE id = ?`, id).Scan(&liberer, &params)
-	if liberer != 1 || !strings.Contains(params, `"liberer_flash":"true"`) {
-		t.Fatalf("liberer_flash %d, params %s", liberer, params)
+// TestPreparerSurConnexion : une opération vise le boîtier et une de ses
+// connexions (console, adresse SSH déclarée), sans équipement : le hub ne
+// contrôle ni le modèle ni la place (le script le fait au lancement),
+// equipement_id reste vide, le titre par défaut nomme la connexion par
+// son nom affiché, et l'accord pour libérer la flash part tel quel.
+func TestPreparerSurConnexion(t *testing.T) {
+	b := nouveauBanc(t)
+	cas := []struct {
+		connexion string
+		fichier   int64
+		titre     string
+	}{
+		{"console:console1", imageE11, "Mise à jour IOS · sw-accueil"},
+		{"console:console2", imageCat9k, "Mise à jour IOS · Console 2"},
+		{"ssh:192.0.2.10", imageE10, "Mise à jour IOS · rt-accueil"},
 	}
-	// Sans liste de modèles, la plateforme lue (C2960X) contre le nom de
-	// l'image : E11 passe pour sw-accueil.
-	b.preparer(bruno, b.demande())
+	for _, c := range cas {
+		dem := b.demande()
+		dem.Connexion, dem.FichierID, dem.LibererFlash = c.connexion, c.fichier, true
+		id := b.preparer(lea, dem)
+		var equipement *int64
+		var connexion, titre, params string
+		if err := b.d.DB.QueryRow(`SELECT equipement_id, connexion, titre, params FROM operations WHERE id = ?`, id).
+			Scan(&equipement, &connexion, &titre, &params); err != nil {
+			t.Fatal(err)
+		}
+		if equipement != nil || connexion != c.connexion || titre != c.titre || !strings.Contains(params, `"liberer_flash":"true"`) {
+			t.Fatalf("%s : equipement_id %v, connexion %q, titre %q, params %s", c.connexion, equipement, connexion, titre, params)
+		}
+	}
+	if ops := envois[agentproto.Operation](b, 1, agentproto.TOperation); len(ops) != 3 || ops[2].Connexion != "ssh:192.0.2.10" {
+		t.Fatalf("operations envoyées %+v", ops)
+	}
+}
+
+// TestModelesPreremplis : le paramètre modeles laissé vide prend la
+// liste de compatibilité du fichier de la bibliothèque (contrôle de
+// modèle gardé par le script, sans inventaire) ; sans liste, il reste
+// absent.
+func TestModelesPreremplis(t *testing.T) {
+	b := nouveauBanc(t)
+	dem := b.demande()
+	dem.FichierID = imageE10
+	b.preparer(lea, dem)
+	b.preparer(lea, b.demande()) // E11 : sans liste
+	ops := envois[agentproto.Operation](b, 1, agentproto.TOperation)
+	if len(ops) != 2 {
+		t.Fatalf("%d opérations envoyées", len(ops))
+	}
+	if m := ops[0].Params["modeles"]; m != "WS-C2960X-24PS-L,WS-C2960X-48FPD-L" {
+		t.Fatalf("modeles %q", m)
+	}
+	if m, ok := ops[1].Params["modeles"]; ok {
+		t.Fatalf("modeles %q sans liste de compatibilité", m)
+	}
+}
+
+// TestModelesSaisisGardes : une liste saisie par le technicien est
+// gardée telle quelle, même si le fichier porte la sienne ; une saisie
+// hors du motif du manifeste est refusée.
+func TestModelesSaisisGardes(t *testing.T) {
+	b := nouveauBanc(t)
+	dem := b.demande()
+	dem.FichierID, dem.Modeles = imageE10, " WS-C2960X-24TS-L "
+	b.preparer(lea, dem)
+	if ops := envois[agentproto.Operation](b, 1, agentproto.TOperation); len(ops) != 1 || ops[0].Params["modeles"] != "WS-C2960X-24TS-L" {
+		t.Fatalf("operations %+v", ops)
+	}
+	dem.Modeles = "WS-C2960X;reload"
+	if _, err := operations.Preparer(context.Background(), b.d, lea, dem); !errors.Is(err, operations.ErrDemande) {
+		t.Fatalf("modèles hors motif : %v", err)
+	}
+	// Un script sans paramètre modeles ne reçoit rien.
+	dem = b.demande()
+	dem.ScriptID, dem.FichierID, dem.IdentifiantID, dem.Modeles = scriptTechnicien, 0, 0, "X"
+	if _, err := operations.Preparer(context.Background(), b.d, lea, dem); !errors.Is(err, operations.ErrPublic) {
+		t.Fatalf("script technicien : %v", err)
+	}
+}
+
+// TestPrefillDepuisTerminal : /operations/new?boitier=&connexion=&script=
+// (lien de l'onglet Terminal) ouvre le formulaire sur la connexion et le
+// script choisis ; la liste des connexions vient des connexions du
+// boîtier (nom affiché), sans l'adresse retirée ; les fichiers ne sont
+// plus filtrés par modèle.
+func TestPrefillDepuisTerminal(t *testing.T) {
+	b := nouveauBanc(t)
+	w := b.servir(httptest.NewRequest("GET", "/operations/new?boitier=1&connexion=ssh:192.0.2.10&script=40", nil), lea)
+	corps := w.Body.String()
+	for _, attendu := range []string{`value="ssh:192.0.2.10" selected`, `value="40" selected`, "rt-accueil", "sw-accueil", "Console 2",
+		"cat9k_iosxe", `name="models"`, `name="connection" value="ssh:192.0.2.10"`} {
+		if !strings.Contains(corps, attendu) {
+			t.Fatalf("formulaire %d sans %q : %s", w.Code, attendu, corps)
+		}
+	}
+	if strings.Contains(corps, "192.0.2.11") {
+		t.Fatal("adresse retirée proposée")
+	}
+	// Anciens noms de paramètres : toujours compris.
+	w = b.servir(httptest.NewRequest("GET", "/operations/new?device=1&connection=console:console1", nil), lea)
+	if !strings.Contains(w.Body.String(), `value="console:console1" selected`) {
+		t.Fatalf("ancien lien : %s", w.Body.String())
+	}
 }
 
 // TestSecretsAuLancementSeulement : le message operation ne porte aucun
@@ -603,14 +671,14 @@ func (b *banc) posterSession(chemin string, v url.Values, id int64, facteur stri
 	return w
 }
 
-// TestPages : le formulaire propose les images compatibles seulement ;
-// l'envoi exige l'élévation ; la liste et la fiche montrent l'opération ;
+// TestPages : le formulaire propose les fichiers et identifiants du
+// boîtier ; l'envoi exige l'élévation ; la liste et la fiche montrent l'opération ;
 // l'annulation passe par la fiche.
 func TestPages(t *testing.T) {
 	b := nouveauBanc(t)
 	w := b.servir(httptest.NewRequest("GET", "/operations/new?device=1&connection=console:console1", nil), lea)
 	corps := w.Body.String()
-	if w.Code != 200 || !strings.Contains(corps, "152-7.E11.bin") || strings.Contains(corps, "cat9k") || strings.Contains(corps, "Diagnostic") ||
+	if w.Code != 200 || !strings.Contains(corps, "152-7.E11.bin") || strings.Contains(corps, "152-7.E12.bin") || strings.Contains(corps, "Diagnostic") ||
 		!strings.Contains(corps, "admin-switchs") {
 		t.Fatalf("formulaire %d : %s", w.Code, corps)
 	}
@@ -629,7 +697,8 @@ func TestPages(t *testing.T) {
 	}
 	lien := w.Header().Get("Location")
 	w = b.servir(httptest.NewRequest("GET", lien, nil), lea)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "sw-accueil") || !strings.Contains(w.Body.String(), "152-7.E11.bin") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "sw-accueil") || !strings.Contains(w.Body.String(), "152-7.E11.bin") ||
+		strings.Contains(w.Body.String(), "/equipment/") {
 		t.Fatalf("fiche %d : %s", w.Code, w.Body.String())
 	}
 	if w := b.servir(httptest.NewRequest("GET", lien, nil), marc); w.Code != 404 {
@@ -676,5 +745,56 @@ func TestSuiviReprendLaFin(t *testing.T) {
 	}
 	if _, vu := b.attendre(evenements.OperationEchec); vu {
 		t.Fatal("operation.echec publié deux fois")
+	}
+}
+
+// TestOperation061EnAttente : une opération préparée en 0.6.1, en
+// attente, qui visait un équipement (equipement_id) par une adresse SSH
+// déclarée au site, garde sa connexion après les migrations, s'affiche
+// sans l'inventaire et se lance pareil, vers la même connexion.
+func TestOperation061EnAttente(t *testing.T) {
+	chemin, dossier := storetest.Charger(t)
+	db, err := store.Ouvrir(context.Background(), chemin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	fa := apptest.NouveauxFauxAgents()
+	d := &app.Deps{DB: db, Cles: storetest.Cle(t), Agents: fa, Evenements: evenements.NouveauBus(),
+		Cfg: app.Config{Donnees: dossier, TailleMaxEnvoi: 1 << 30}}
+	if _, err := db.Exec(`INSERT INTO signatures (type, objet_id, cle_id, charge_sha256, signature, hors_ligne, signe_le, sha256, taille)
+		VALUES ('script', 2, '0123456789abcdef', 'c', 'c2lnbmF0dXJl', 0, 1, '` + strings.Repeat("c", 64) + `', 100)`); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	executions.Register(mux, d)
+	operations.Register(mux, d)
+	fa.Connecter(2)
+
+	admin := &app.Utilisateur{ID: 1, Nom: "Admin", Role: "admin", TousSites: true}
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/operations/1", nil), admin), "fr"))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "ssh:198.51.100.21") {
+		t.Fatalf("fiche %d : %s", w.Code, w.Body.String())
+	}
+	if _, err := operations.Lancer(context.Background(), d, 2, 1); err != nil {
+		t.Fatalf("lancement : %v", err)
+	}
+	var l []agentproto.ExecutionLancer
+	for _, e := range fa.Envois() {
+		if e.BoitierID == 2 && e.Message.Type == agentproto.TExecutionLancer {
+			var x agentproto.ExecutionLancer
+			if err := e.Message.Lire(&x); err != nil {
+				t.Fatal(err)
+			}
+			l = append(l, x)
+		}
+	}
+	if len(l) != 1 || l[0].Connexion != "ssh:198.51.100.21" || l[0].Script.Slug != "ios-upgrade" {
+		t.Fatalf("lancements %+v", l)
+	}
+	var equipement int64
+	if err := db.QueryRow(`SELECT equipement_id FROM operations WHERE id = 1`).Scan(&equipement); err != nil || equipement != 3 {
+		t.Fatalf("equipement_id %d (%v) : la ligne d'origine doit rester", equipement, err)
 	}
 }

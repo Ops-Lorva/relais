@@ -5,8 +5,7 @@
 <div class="meta"><span>{{t "operations.col.state"}} <b>{{t (print "operations.state." ($o.Etat $v.Maintenant))}}</b></span><span>{{t "operations.col.until"}} <b>{{date $o.Jusqua}}</b></span></div>
 <div class="card"><ul class="list">
   <li>{{t "operations.field.device"}}<span class="r">{{$o.Boitier}}</span></li>
-  <li>{{t "operations.field.connection"}}<span class="r">{{$o.Connexion}}</span></li>
-  <li>{{t "operations.field.equipment"}}<span class="r">{{if $o.EquipementID}}<a href="/equipment/{{$o.EquipementID}}">{{$o.Equipement}}</a>{{else}}—{{end}}</span></li>
+  <li>{{t "operations.field.connection"}}<span class="r">{{with $v.NomConnexion}}{{.}} · {{end}}{{$o.Connexion}}</span></li>
   <li>{{t "operations.field.script"}}<span class="r">{{$o.Script}}</span></li>
   <li>{{t "operations.field.file"}}<span class="r">{{or $o.Fichier "—"}}{{if $o.FichierID}} · {{if $o.FichierErreur}}<span class="badge ko">{{$o.FichierErreur}}</span>{{else if $o.FichierPret}}<span class="badge ok">{{t "operations.file.ready"}}</span>{{else}}{{t "operations.file.pending"}}{{end}}{{end}}</span></li>
   <li>{{t "operations.field.credential"}}<span class="r">{{or $o.Identifiant "—"}}</span></li>

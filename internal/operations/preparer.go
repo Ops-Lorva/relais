@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,12 +17,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
-	"github.com/Ops-Lorva/relais/internal/executions"
+	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/identifiants"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 	"github.com/Ops-Lorva/relais/internal/publication"
-	"github.com/Ops-Lorva/relais/internal/stockagedistant"
 )
 
 // Durees : durées de validité proposées, en jours (décision 6 : 7 au
@@ -32,18 +32,24 @@ var Durees = []int{1, 3, 7}
 // libérer la flash (fichiers inactifs seulement, décision 7).
 const paramLibererFlash = "liberer_flash"
 
-// typeImage : type de la bibliothèque d'une image système.
-const typeImage = "Image système"
+// paramModeles : paramètre texte du script qui reçoit les modèles visés
+// par l'image ; vide, il prend la compatibilité du fichier (le script
+// contrôle le modèle au lancement, sans inventaire).
+const paramModeles = "modeles"
+
+// modelesMax borne la liste de modèles transmise.
+const modelesMax = 512
 
 // titreMax borne le titre montré au client.
 const titreMax = 120
 
-// Demande est ce qu'un technicien prépare. Connexion : « console:<port> »,
-// « ssh:<adresse> » ou « telnet:<adresse> », déclarée sur le boîtier.
-// FichierID remplit le premier paramètre fichier du script,
-// IdentifiantID son premier paramètre identifiant (lu au lancement
-// seulement). Jours : l'une des Durees. Titre vide : nom du script et de
-// l'équipement.
+// Demande est ce qu'un technicien prépare. Connexion : valeur d'une
+// connexion du boîtier (connexions.Liste : « console:<port> »,
+// « ssh:<adresse> »). FichierID remplit le premier paramètre fichier du
+// script, IdentifiantID son premier paramètre identifiant (lu au
+// lancement seulement). Jours : l'une des Durees. Titre vide : nom du
+// script et nom affiché de la connexion. Modeles remplit le paramètre
+// modeles du script ; vide, la compatibilité du fichier.
 type Demande struct {
 	BoitierID     int64
 	Connexion     string
@@ -53,6 +59,7 @@ type Demande struct {
 	LibererFlash  bool
 	Jours         int
 	Titre         string
+	Modeles       string
 }
 
 // boitier est ce que le paquet lit d'un boîtier.
@@ -81,42 +88,6 @@ func lireBoitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64)
 		return boitier{}, ErrIntrouvable
 	}
 	return b, nil
-}
-
-// equipement est un équipement lu (non candidat) joint par une connexion.
-type equipement struct {
-	ID                      int64
-	Nom, Modele, Plateforme string
-}
-
-// equipementSur rend l'équipement lu joint par la connexion du boîtier :
-// pour un port console, la connexion console la plus récente, à défaut
-// l'équipement inscrit sur ce port ; pour une adresse, une connexion de
-// cette adresse ou l'adresse de gestion d'un équipement du boîtier ou de
-// son site. Faux si aucun.
-func equipementSur(ctx context.Context, d *app.Deps, b boitier, connexion string) (equipement, bool, error) {
-	typ, cible, _ := strings.Cut(connexion, ":")
-	var e equipement
-	var err error
-	const colonnes = `e.id, COALESCE(NULLIF(e.nom, ''), e.serie), IFNULL(e.modele, ''), IFNULL(e.plateforme, '')`
-	if typ == "console" {
-		err = d.DB.QueryRowContext(ctx, `SELECT `+colonnes+` FROM equipement_connexions c JOIN equipements e ON e.id = c.equipement_id
-			WHERE c.boitier_id = ? AND c.type = 'console' AND c.port_id = ? AND e.candidat = 0 ORDER BY IFNULL(c.vu_le, 0) DESC LIMIT 1`, b.ID, cible).
-			Scan(&e.ID, &e.Nom, &e.Modele, &e.Plateforme)
-		if errors.Is(err, sql.ErrNoRows) {
-			err = d.DB.QueryRowContext(ctx, `SELECT `+colonnes+` FROM equipements e WHERE e.boitier_id = ? AND e.port_id = ? AND e.candidat = 0
-				ORDER BY IFNULL(e.vu_le, 0) DESC LIMIT 1`, b.ID, cible).Scan(&e.ID, &e.Nom, &e.Modele, &e.Plateforme)
-		}
-	} else {
-		err = d.DB.QueryRowContext(ctx, `SELECT `+colonnes+` FROM equipements e WHERE e.candidat = 0
-			AND (e.boitier_id = ? OR (e.site_id IS NOT NULL AND e.site_id = ?))
-			AND (e.adresse_gestion = ? OR EXISTS (SELECT 1 FROM equipement_connexions c WHERE c.equipement_id = e.id AND c.type = ? AND c.adresse = ?))
-			ORDER BY IFNULL(e.vu_le, 0) DESC LIMIT 1`, b.ID, b.siteID, cible, typ, cible).Scan(&e.ID, &e.Nom, &e.Modele, &e.Plateforme)
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return e, false, nil
-	}
-	return e, err == nil, err
 }
 
 // script est un script public client publié vers le boîtier.
@@ -200,12 +171,6 @@ type fichier struct {
 	siteID                         *int64
 }
 
-// image dit si le fichier est une image à vérifier contre l'équipement :
-// de type image système, ou portant une liste de compatibilité.
-func (f fichier) image() bool {
-	return strings.EqualFold(f.Type, typeImage) || strings.TrimSpace(f.Compat) != ""
-}
-
 // lireFichier rend le fichier s'il est visible par u, de la bibliothèque
 // ou du site du boîtier, et du type filtre (vide : tout type) ;
 // ErrFichier sinon.
@@ -236,47 +201,55 @@ func lireFichier(ctx context.Context, d *app.Deps, u *app.Utilisateur, b boitier
 	return f, nil
 }
 
-// compatible applique la décision 7 côté hub : l'image porte une liste de
-// modèles et le modèle lu est connu → il doit y figurer (une entrée
-// finissant par « * » vaut pour un préfixe) ; sinon la plateforme lue doit
-// commencer le nom de l'image. Sans l'un ni l'autre : doute, refus.
-func compatible(e equipement, f fichier) bool {
-	var liste []string
+// modelesDe rend la liste de compatibilité du fichier en « a,b,c » (le
+// format du paramètre modeles), "" sans liste.
+func modelesDe(f fichier) string {
+	var l []string
 	for _, x := range strings.FieldsFunc(f.Compat, func(r rune) bool { return r == ',' || r == ';' || r == '\n' }) {
 		if x = strings.TrimSpace(x); x != "" {
-			liste = append(liste, strings.ToUpper(x))
+			l = append(l, x)
 		}
 	}
-	modele := strings.ToUpper(strings.TrimSpace(e.Modele))
-	if len(liste) > 0 && modele != "" {
-		for _, x := range liste {
-			if p, ok := strings.CutSuffix(x, "*"); (ok && p != "" && strings.HasPrefix(modele, p)) || x == modele {
-				return true
-			}
-		}
-		return false
-	}
-	p := strings.ToLower(strings.TrimSpace(e.Plateforme))
-	return p != "" && strings.HasPrefix(strings.ToLower(f.Nom), p)
+	return strings.Join(l, ",")
 }
 
-// verifierPlace refuse une image qui ne rentre pas (dernière lecture du
-// stockage) : ErrPlace si même les fichiers inactifs ne suffisent pas,
-// ErrSansAccord s'il faut les libérer sans l'accord. Stockage jamais lu :
-// le script vérifie.
-func verifierPlace(ctx context.Context, d *app.Deps, e equipement, f fichier, accord bool) error {
-	ok, manque, aSupprimer, err := stockagedistant.Rentre(ctx, d, e.ID, f.Taille)
-	switch {
-	case err != nil:
-		return err
-	case ok || manque == 0:
-		return nil
-	case len(aSupprimer) == 0:
-		return ErrPlace
-	case !accord:
-		return ErrSansAccord
+// valeurModeles rend la valeur du paramètre modeles : la saisie, sinon
+// la compatibilité du fichier ; ErrDemande si elle sort du motif du
+// manifeste ou de modelesMax.
+func valeurModeles(p manifeste.Parametre, saisie string, f fichier) (string, error) {
+	v := strings.TrimSpace(saisie)
+	if v == "" {
+		v = modelesDe(f)
 	}
-	return nil
+	if v == "" {
+		return "", nil
+	}
+	if len(v) > modelesMax || strings.ContainsFunc(v, func(r rune) bool { return r < ' ' }) {
+		return "", fmt.Errorf("%w : modèles", ErrDemande)
+	}
+	if p.Motif != "" {
+		m, err := regexp.Compile(p.Motif)
+		if err != nil || !m.MatchString(v) {
+			return "", fmt.Errorf("%w : modèles hors motif", ErrDemande)
+		}
+	}
+	return v, nil
+}
+
+// connexionDe rend la connexion valeur du boîtier (connexions.Liste :
+// ses consoles et ses adresses déclarées non retirées) ; ErrConnexion
+// sinon.
+func connexionDe(ctx context.Context, d *app.Deps, boitierID int64, valeur string) (connexions.Connexion, error) {
+	l, err := connexions.Liste(ctx, d, boitierID)
+	if err != nil {
+		return connexions.Connexion{}, err
+	}
+	for _, c := range l {
+		if c.Valeur == valeur {
+			return c, nil
+		}
+	}
+	return connexions.Connexion{}, ErrConnexion
 }
 
 // portDe rend le port d'une connexion console, "" sinon.
@@ -311,11 +284,11 @@ func valeurDefaut(v any) string {
 // Preparer inscrit l'opération et l'envoie au boîtier s'il est en ligne
 // (sinon à sa connexion) ; rend son id. u doit être admin ou technicien du
 // site du boîtier ; l'élévation est exigée par la route. Contrôles :
-// connexion déclarée, script public client publié vers le boîtier, fichier
-// visible de la bibliothèque ou du site, image compatible avec
-// l'équipement lu sur la connexion et qui rentre (fichiers inactifs
-// libérés seulement avec l'accord), identifiant de la portée du boîtier.
-// Le fichier est servi au boîtier jusqu'à l'échéance de l'opération.
+// connexion du boîtier, script public client publié vers le boîtier,
+// fichier visible de la bibliothèque ou du site, identifiant de la portée
+// du boîtier. Le modèle et la place sont contrôlés au lancement par le
+// script (refus au moindre doute) : le hub ne tient aucun inventaire. Le
+// fichier est servi au boîtier jusqu'à l'échéance de l'opération.
 func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, dem Demande) (int64, error) {
 	b, err := lireBoitier(ctx, d, u, dem.BoitierID)
 	if err != nil {
@@ -332,22 +305,18 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, dem Demande)
 	if !slices.Contains(Durees, dem.Jours) {
 		return 0, fmt.Errorf("%w : durée %d", ErrDemande, dem.Jours)
 	}
-	if declaree, err := executions.ConnexionDeclaree(ctx, d, b.ID, dem.Connexion); err != nil {
-		return 0, err
-	} else if !declaree {
-		return 0, ErrConnexion
-	}
-	s, err := lireScript(ctx, d, b.ID, dem.ScriptID)
+	c, err := connexionDe(ctx, d, b.ID, dem.Connexion)
 	if err != nil {
 		return 0, err
 	}
-	e, connu, err := equipementSur(ctx, d, b, dem.Connexion)
+	s, err := lireScript(ctx, d, b.ID, dem.ScriptID)
 	if err != nil {
 		return 0, err
 	}
 	params := map[string]string{}
 	var f fichier
 	champFichier, champIdentifiant := false, false
+	var modeles *manifeste.Parametre
 	for _, p := range s.m.Parametres {
 		switch {
 		case p.Type == "fichier" && !champFichier:
@@ -357,17 +326,6 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, dem Demande)
 			}
 			if f, err = lireFichier(ctx, d, u, b, dem.FichierID, p.Filtre); err != nil {
 				return 0, err
-			}
-			if f.image() {
-				if !connu {
-					return 0, ErrEquipement
-				}
-				if !compatible(e, f) {
-					return 0, ErrIncompatible
-				}
-				if err := verifierPlace(ctx, d, e, f, dem.LibererFlash); err != nil {
-					return 0, err
-				}
 			}
 			params[p.ID] = f.Nom
 			params[p.ID+"_md5"] = f.MD5
@@ -385,6 +343,8 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, dem Demande)
 			}
 		case p.ID == paramLibererFlash && p.Type == "case":
 			params[p.ID] = strconv.FormatBool(dem.LibererFlash)
+		case p.ID == paramModeles && p.Type == "texte":
+			modeles = &p
 		case p.Defaut != nil && p.Type != "identifiant" && p.Type != "mot_de_passe" && p.Type != "fichier":
 			params[p.ID] = valeurDefaut(p.Defaut)
 		case p.Requis:
@@ -394,13 +354,20 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, dem Demande)
 	if (dem.FichierID != 0 && f.ID == 0) || (dem.IdentifiantID != 0 && !champIdentifiant) {
 		return 0, fmt.Errorf("%w : champ sans paramètre", ErrDemande)
 	}
+	// Après la boucle : le fichier est connu quel que soit l'ordre des
+	// paramètres du manifeste.
+	if modeles != nil {
+		v, err := valeurModeles(*modeles, dem.Modeles, f)
+		if err != nil {
+			return 0, err
+		}
+		if v != "" {
+			params[paramModeles] = v
+		}
+	}
 	titre := strings.TrimSpace(dem.Titre)
 	if titre == "" {
-		cible := dem.Connexion
-		if connu {
-			cible = e.Nom
-		}
-		titre = s.Nom + " · " + cible
+		titre = s.Nom + " · " + c.Nom
 	}
 	if r := []rune(titre); len(r) > titreMax {
 		titre = string(r[:titreMax])
@@ -411,10 +378,7 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, dem Demande)
 	}
 	maintenant := time.Now()
 	jusqua := maintenant.Add(time.Duration(dem.Jours) * 24 * time.Hour).Unix()
-	var equipementID, fichierID, identifiantID any
-	if connu {
-		equipementID = e.ID
-	}
+	var fichierID, identifiantID any
 	if f.ID != 0 {
 		fichierID = f.ID
 	}
@@ -426,9 +390,9 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, dem Demande)
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `INSERT INTO operations (boitier_id, site_id, equipement_id, connexion, script_id, params, identifiant_id,
-		liberer_flash, fichier_id, titre, preparee_par, preparee_le, jusqua) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		b.ID, b.siteID, equipementID, dem.Connexion, s.ID, string(brut), identifiantID, dem.LibererFlash, fichierID, titre, u.ID,
+	res, err := tx.ExecContext(ctx, `INSERT INTO operations (boitier_id, site_id, connexion, script_id, params, identifiant_id,
+		liberer_flash, fichier_id, titre, preparee_par, preparee_le, jusqua) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		b.ID, b.siteID, dem.Connexion, s.ID, string(brut), identifiantID, dem.LibererFlash, fichierID, titre, u.ID,
 		maintenant.Unix(), jusqua)
 	if err != nil {
 		return 0, err
