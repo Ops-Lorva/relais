@@ -42,7 +42,7 @@ The wire protocol between agent and hub is documented in [`docs/protocole-agent.
 
 ## Features
 
-What is shipped today (hub 0.7.0, agent 0.7.0). The hub is an access point for remote maintenance through a box: it keeps no inventory of the client's equipment. The interface has five sections (Devices, Sites, Scripts, Library, Activity), plus Settings and My account.
+What is shipped today (hub 1.0.0, agent 1.0.0). The hub is an access point for remote maintenance through a box: it keeps no inventory of the client's equipment. The interface has five sections (Devices, Sites, Scripts, Library, Activity), plus Settings and My account.
 
 ### Hub
 
@@ -51,7 +51,7 @@ What is shipped today (hub 0.7.0, agent 0.7.0). The hub is an access point for r
 | **Boxes** | List of boxes with online state, site, consoles, client side and agent version, filters (online, offline, to update) and site filter, side panel; per-box page with tabs Overview, Terminal, Scripts, Tools, Network and History, the tunnel state and a “ready to ship” check that lists what is missing; revocation of a box |
 | **Pairing** | One-time code created in the hub (valid 24 h); the box receives its tunnel address and WireGuard configuration |
 | **WireGuard tunnel** | Served inside the hub process (one published UDP port, no privilege, no kernel module on the host). Tunnel network proposed without overlapping the host's networks, changeable later with boxes renumbered one by one. If UDP is blocked, the box falls back to the public URL and retries the tunnel every 5 minutes |
-| **Terminal** | One terminal per box (xterm.js) on a serial console, the box shell or a declared SSH address. Stable port IDs (`console1`…) that follow the adapter, not the USB socket; speed detected by the box; host name read on the equipment prompt, renamable, never overwritten. SSH from the hub through the box (agent 0.7.0): host key trusted on first use, a changed key refused until an admin accepts it, older algorithms of old network equipment tolerated as a last resort and logged. From the terminal: Save the configuration, Update IOS, Run a script. Opening a terminal asks for a recent second factor. See [`docs/connexions-et-configurations.md`](docs/connexions-et-configurations.md) |
+| **Terminal** | One terminal per box (xterm.js) on a serial console, the box shell or a declared SSH address. Stable port IDs (`console1`…) that follow the adapter, not the USB socket; speed detected by the box; host name read on the equipment prompt, renamable, never overwritten. SSH from the hub through the box (agent 0.7.0): host key trusted on first use, a changed key refused until an admin accepts it, older algorithms of old network equipment tolerated as a last resort and logged. From the terminal: Save the configuration, Update IOS, Run a script. Opening a terminal asks for a recent second factor. See [`docs/en/box-usage.md`](docs/en/box-usage.md) |
 | **Remote work** | Box shell in the browser (dedicated `relais-shell` account), `ssh -J` jump through the hub (port 2222), tools started from the box page (ping, traceroute, DNS, scan, capture; captures kept encrypted). Everything also works over the HTTPS fallback link. Shell and jump are closed as soon as a right is lost |
 | **Session recording** | Every console session is recorded, encrypted, listed and replayable in the browser, including sessions opened on the box itself |
 | **Network profiles** | Site templates and per-box profiles: several addresses per interface, VLANs, routes, gateway, DNS, MTU, speed and duplex. Activated from the hub with automatic rollback; profile planned for arrival on site |
@@ -89,24 +89,24 @@ What is shipped today (hub 0.7.0, agent 0.7.0). The hub is an access point for r
 | **Shared console** | One console per port, shared between the hub, the web page and the menu, one keyboard holder at a time; local sessions recorded and uploaded to the hub |
 | **Local tools** | Capture (`dumpcap`), scan (`nmap`, three profiles), ping, traceroute, DNS, with bounded duration, size and targets; CDP/LLDP neighbours heard on eth0 |
 | **Files** | Exchange folder for technicians (web page, `scp`), TFTP uploads from the equipment, captures |
-| **Operations and TFTP uploads** | Operation prepared on the hub, started on site; while it runs, the box accepts no other action. Files written by the equipment over TFTP are uploaded to the hub, and kept while it is unreachable |
+| **Operations and TFTP uploads** | Operation prepared on the hub, started on site; while it runs, the box accepts no other action. Files the equipment writes over TFTP during an action that expects them are uploaded to the hub, and kept while it is unreachable; outside an action, TFTP writes are refused |
 | **Label** | Printable PDF: box name, Wi‑Fi name and password, Wi‑Fi QR code, address, certificate fingerprint |
 | **Revocation** | A revoked box renames its identity and hub data (nothing is deleted), goes back to its installation settings and can be paired again from the web page, the menu or the command line |
 | **Scripts** | Signed scripts checked against the box's trusted key (first key received, then a signed rotation or one accepted on site); run under the `relais-script` account, without root or direct access to the serial port; helper library in shell and Python (console, SSH, telnet, file upload); started from the web page or the SSH menu, offline included; unsigned local scripts for technicians |
 | **Agent updates** | Package received from the hub, signature checked again as root, installed, then automatic rollback to the previous version if the new one does not start |
 
-The box is described for technicians in [`docs/boitier.md`](docs/boitier.md) (French).
+Full documentation, in English and French: [`docs/en/index.md`](docs/en/index.md). Using a box on site: [`docs/en/box-usage.md`](docs/en/box-usage.md).
 
 ## Installation
 
 ### Hub (Docker)
 
-Requirements: Docker with Compose v2, a domain name served over HTTPS by a reverse proxy (Traefik, Caddy, nginx…) that reaches port 8470 of the container, and one UDP port (51820) open towards the host for the tunnel.
+Requirements: Docker with Compose v2, a domain name served over HTTPS by a reverse proxy that reaches port 8470 of the container, and one UDP port (51820) open towards the host for the tunnel.
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.7.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.7.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.0.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.0.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # edit .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -118,18 +118,18 @@ Then open `https://relais.example.com/setup`, paste the setup token and follow t
 
 **Back up the master key outside the server.** Without it, the library, the recordings, the scripts and the settings secrets can no longer be read.
 
-Full procedure, reverse proxy notes, updates, backups: [`INSTALL.md`](INSTALL.md) (French).
+Full procedure, reverse proxy, backups, restore, updates: [`docs/en/hub-install.md`](docs/en/hub-install.md).
 
 ### Agent (on the box)
 
 On a Debian 13 or Raspberry Pi OS 13 box, as root, with a pairing code created in the hub (Boxes, Add):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.7.0/deploy/install.sh \
-  | sudo sh -s -- --version 0.7.0 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.0.0/deploy/install.sh \
+  | sudo sh -s -- --version 1.0.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
-The script adds Relais's signed APT repository (`https://ops-lorva.github.io/relais/apt/`, suite `stable`; the signing key is checked against a fingerprint fixed in the script) and installs the `relais-agent` package from it with its dependencies (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). It asks for the host name, time zone, SSH password login and access to the web page from the client network, draws the management Wi‑Fi and the `tech` password, writes the certificate and the label (`/root/relais-etiquette.pdf`), pairs the box and starts the service. The Wi‑Fi and `tech` passwords are shown once, at the end: write them down. Run it again to update; an agent 0.2 installation is taken over without losing its pairing. To keep the code out of `ps`, pass it in `RELAIS_PAIRING_CODE` instead of `--code`. Non-interactive options, troubleshooting: [`docs/agent-installation.md`](docs/agent-installation.md) (French).
+The script adds Relais's signed APT repository (`https://ops-lorva.github.io/relais/apt/`, suite `stable`; the signing key is checked against a fingerprint fixed in the script) and installs the `relais-agent` package from it with its dependencies (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). It asks for the host name, time zone, SSH password login and access to the web page from the client network, draws the management Wi‑Fi and the `tech` password, writes the certificate and the label (`/root/relais-etiquette.pdf`), pairs the box and starts the service. The Wi‑Fi and `tech` passwords are shown once, at the end: write them down. Run it again to update; an agent 0.2 installation is taken over without losing its pairing. To keep the code out of `ps`, pass it in `RELAIS_PAIRING_CODE` instead of `--code`. Non-interactive options, workshop preparation, troubleshooting: [`docs/en/box-install.md`](docs/en/box-install.md).
 
 ## Configuration
 
@@ -152,7 +152,7 @@ The hub reads its configuration from the environment (`.env` with Docker Compose
 | `RELAIS_LISTEN` | `:8470` | Listen address of the web interface and the pairing API |
 | `RELAIS_AGENT_LISTEN` | `:8444` | Listen address of the agents, inside the tunnel; never published |
 | `RELAIS_DATA_DIR` | `/data` | Data directory (database, encrypted files) |
-| `RELAIS_BACKUP_DIR` | `/backup` | Backup archives (own volume); the master key is never in them. Restore with `relais-hub restore`, see [`INSTALL.md`](INSTALL.md) |
+| `RELAIS_BACKUP_DIR` | `/backup` | Backup archives (own volume); the master key is never in them. Restore with `relais-hub restore`, see [`docs/en/hub-install.md`](docs/en/hub-install.md) |
 | `RELAIS_MAX_UPLOAD` | `4294967296` | Largest library upload, in bytes |
 | `TZ` | `Europe/Paris` | Time zone of the container logs. Times shown in the interface follow the hub time zone, set in Settings › Devices (`Europe/Paris` by default) |
 
@@ -174,13 +174,13 @@ The version printed by `relais-hub version` and `relais-agent version` comes fro
 - All data stored by the hub (library, recordings, scripts, secrets of the settings) is encrypted with the master key.
 - Passwords are hashed with argon2id; concurrent password checks are capped to keep memory bounded.
 - Two-factor authentication is mandatory; opening a terminal, downloading a backup and other sensitive actions ask for a recent second factor. The identity confirmation token travels in a header or a form field, never in the address. Saved configurations are sensitive files: downloading, sending, uploading or moving them asks for that confirmation and is logged.
-- Technician PINs are never stored in clear: boxes only receive a per-user salted argon2id hash, and limit attempts per identifier and per box.
+- Technician PINs (8 to 12 digits) are never stored in clear: each box receives a verifier keyed for that box only, and limits attempts per identifier and per client.
 - Sign-in, setup and pairing are rate-limited per client address (per /64 in IPv6). Behind a reverse proxy, set `RELAIS_TRUSTED_PROXIES`, otherwise every client shares the proxy's counter.
 - On the box, the firewall accepts everything from the management Wi‑Fi, only SSH, TFTP, file HTTP and (if enabled) the web page from private addresses on the client network, nothing from public addresses, and never forwards between interfaces.
 - SSH logins on a box use the shared `tech` account and are reported to the hub anonymously, as “tech (SSH)”; only technician mode (identifier and PIN) names the person.
 - The box only makes outbound connections; agents authenticate with a per-box token issued at pairing, and through the tunnel the hub also checks that the source address is that box's. A revoked box loses its token and its WireGuard peer at once.
 
-To report a vulnerability, see [`SECURITY.md`](SECURITY.md). Please do not open a public issue.
+Whoever holds an admin account on the hub holds the boxes as root: the trust model, what each mechanism protects and what it does not, is in [`docs/en/security.md`](docs/en/security.md). To report a vulnerability, see [`SECURITY.md`](SECURITY.md). Please do not open a public issue.
 
 ## Development
 
@@ -198,10 +198,10 @@ make agent   # agent binaries and SHA256SUMS in bin/
 Milestones:
 
 1. **Remote work** (shipped in 0.4.0): box shell and local tools started from the hub, SSH jump through the hub to the box, terminals closed when a right is lost.
-2. **Script execution** (shipped in 0.5.0): signed scripts run on the box from the hub, the web page or the menu, generated forms, credential vault, choice of where the report goes (library or site folder), agent updates driven by the hub. Design: [`docs/scripts.md`](docs/scripts.md) and [`docs/signature.md`](docs/signature.md) (French).
+2. **Script execution** (shipped in 0.5.0): signed scripts run on the box from the hub, the web page or the menu, generated forms, credential vault, choice of where the report goes (library or site folder), agent updates driven by the hub. Documentation: [`docs/en/scripts.md`](docs/en/scripts.md) and [`docs/en/signing.md`](docs/en/signing.md).
 3. **Equipment and IOS** (shipped in 0.6.0): equipment tracked by serial number, configuration history and comparison, prepared operations, assisted IOS upgrade.
 4. **Back to access** (shipped in 0.7.0): no more inventory of the client's equipment, saved configurations as site files, maintenance actions from the terminal, SSH terminal to a declared address, credentials per site, site groups, scheduled hub backups, new navigation.
-5. **v1**: public documentation, security audit, published official catalogue, release `1.0.0`.
+5. **v1** (shipped in 1.0.0): public documentation, security audit, published official catalogue.
 
 ## License
 

@@ -42,7 +42,7 @@ Le protocole entre l'agent et le hub est décrit dans [`docs/protocole-agent.md`
 
 ## Fonctionnalités
 
-Ce qui est livré aujourd'hui (hub 0.7.0, agent 0.7.0). Le hub est un point d'accès pour la maintenance à distance à travers un boîtier : il ne tient aucun inventaire du matériel du client. L'interface compte cinq sections (Boîtiers, Sites, Scripts, Bibliothèque, Activité), plus Réglages et Mon compte.
+Ce qui est livré aujourd'hui (hub 1.0.0, agent 1.0.0). Le hub est un point d'accès pour la maintenance à distance à travers un boîtier : il ne tient aucun inventaire du matériel du client. L'interface compte cinq sections (Boîtiers, Sites, Scripts, Bibliothèque, Activité), plus Réglages et Mon compte.
 
 ### Hub
 
@@ -51,7 +51,7 @@ Ce qui est livré aujourd'hui (hub 0.7.0, agent 0.7.0). Le hub est un point d'ac
 | **Boîtiers** | Liste des boîtiers avec état en ligne, site, consoles, côté client et version de l'agent, puces de filtre (en ligne, hors ligne, à mettre à jour) et filtre par site, panneau latéral ; fiche par boîtier en onglets Aperçu, Terminal, Scripts, Outils, Réseau et Historique, avec l'état du tunnel et un contrôle « prêt à partir » qui liste ce qui manque ; révocation d'un boîtier |
 | **Appairage** | Code à usage unique créé dans le hub (valable 24 h) ; le boîtier reçoit son adresse de tunnel et sa configuration WireGuard |
 | **Tunnel WireGuard** | Servi dans le processus du hub (un port UDP publié, aucun privilège, aucun module noyau sur l'hôte). Réseau du tunnel proposé sans chevaucher ceux de l'hôte, modifiable ensuite avec renumérotation des boîtiers un par un. Si l'UDP est bloqué, le boîtier passe par l'URL publique et réessaie le tunnel toutes les 5 minutes |
-| **Terminal** | Un terminal par boîtier (xterm.js) sur une console série, le shell du boîtier ou une adresse SSH déclarée. Identifiants de port stables (`console1`…) qui suivent l'adaptateur, pas la prise USB ; vitesse détectée par le boîtier ; nom d'hôte lu sur l'invite de l'équipement, renommable, jamais écrasé. SSH depuis le hub à travers le boîtier (agent 0.7.0) : clé d'hôte retenue au premier usage, clé changée refusée tant qu'un admin ne l'accepte pas, algorithmes anciens des vieux équipements réseau tolérés en dernier recours et journalisés. Depuis le terminal : Sauvegarder la configuration, Mettre à jour l'IOS, Lancer un script. Ouvrir un terminal demande un second facteur récent. Voir [`docs/connexions-et-configurations.md`](docs/connexions-et-configurations.md) |
+| **Terminal** | Un terminal par boîtier (xterm.js) sur une console série, le shell du boîtier ou une adresse SSH déclarée. Identifiants de port stables (`console1`…) qui suivent l'adaptateur, pas la prise USB ; vitesse détectée par le boîtier ; nom d'hôte lu sur l'invite de l'équipement, renommable, jamais écrasé. SSH depuis le hub à travers le boîtier (agent 0.7.0) : clé d'hôte retenue au premier usage, clé changée refusée tant qu'un admin ne l'accepte pas, algorithmes anciens des vieux équipements réseau tolérés en dernier recours et journalisés. Depuis le terminal : Sauvegarder la configuration, Mettre à jour l'IOS, Lancer un script. Ouvrir un terminal demande un second facteur récent. Voir [`docs/fr/box-usage.md`](docs/fr/box-usage.md) |
 | **Travail à distance** | Shell du boîtier dans le navigateur (compte dédié `relais-shell`), rebond `ssh -J` par le hub (port 2222), outils lancés depuis la fiche du boîtier (ping, traceroute, DNS, scan, capture ; captures gardées chiffrées). Tout passe aussi par le lien de secours HTTPS. Shell et rebond fermés dès la perte d'un droit |
 | **Enregistrement des sessions** | Chaque session console est enregistrée, chiffrée, listée et relisible dans le navigateur, y compris les sessions ouvertes sur le boîtier lui-même |
 | **Profils réseau** | Modèles par site et profils propres à un boîtier : plusieurs adresses par interface, VLAN, routes, passerelle, DNS, MTU, vitesse et duplex. Activation depuis le hub avec retour automatique ; profil prévu pour l'arrivée sur site |
@@ -89,24 +89,24 @@ Ce qui est livré aujourd'hui (hub 0.7.0, agent 0.7.0). Le hub est un point d'ac
 | **Console partagée** | Une console par port, partagée entre le hub, la page web et le menu, un seul détenteur du clavier ; sessions locales enregistrées et remontées au hub |
 | **Outils locaux** | Capture (`dumpcap`), scan (`nmap`, trois profils), ping, traceroute, DNS, avec durée, taille et cibles bornées ; voisins CDP/LLDP entendus sur eth0 |
 | **Fichiers** | Dossier d'échange des techniciens (page web, `scp`), dépôts TFTP des équipements, captures |
-| **Opérations et dépôts TFTP** | Opération préparée sur le hub, démarrée sur place ; pendant qu'elle tourne, le boîtier n'accepte aucune autre action. Les fichiers que les équipements écrivent en TFTP montent au hub, et sont gardés tant qu'il est injoignable |
+| **Opérations et dépôts TFTP** | Opération préparée sur le hub, démarrée sur place ; pendant qu'elle tourne, le boîtier n'accepte aucune autre action. Les fichiers que les équipements écrivent en TFTP pendant une action qui les attend montent au hub, et sont gardés tant qu'il est injoignable ; hors action, l'écriture TFTP est refusée |
 | **Étiquette** | PDF imprimable : nom du boîtier, nom et mot de passe du Wi‑Fi, QR code du Wi‑Fi, adresse, empreinte du certificat |
 | **Révocation** | Un boîtier révoqué renomme son identité et les données du hub (rien n'est supprimé), revient à ses réglages d'installation et se réappaire depuis la page web, le menu ou la ligne de commande |
 | **Scripts** | Scripts signés vérifiés contre la clé de confiance du boîtier (première clé reçue, puis rotation signée ou acceptée sur place) ; exécutés sous le compte `relais-script`, sans root ni accès direct au port série ; bibliothèque d'aide shell et Python (console, SSH, telnet, dépôt de fichiers) ; lancement depuis la page web ou le menu SSH, hors ligne compris ; scripts locaux non signés pour les techniciens |
 | **Mise à jour de l'agent** | Paquet reçu du hub, signature revérifiée en root, installation, puis retour automatique à la version précédente si la nouvelle ne démarre pas |
 
-Le boîtier est décrit pour les techniciens dans [`docs/boitier.md`](docs/boitier.md).
+Documentation complète, en français et en anglais : [`docs/fr/index.md`](docs/fr/index.md). Le boîtier sur place : [`docs/fr/box-usage.md`](docs/fr/box-usage.md).
 
 ## Installation
 
 ### Hub (Docker)
 
-Prérequis : Docker avec Compose v2, un nom de domaine servi en HTTPS par un proxy inverse (Traefik, Caddy, nginx…) qui joint le port 8470 du conteneur, et un port UDP (51820) ouvert vers l'hôte pour le tunnel.
+Prérequis : Docker avec Compose v2, un nom de domaine servi en HTTPS par un proxy inverse qui joint le port 8470 du conteneur, et un port UDP (51820) ouvert vers l'hôte pour le tunnel.
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.7.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.7.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.0.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.0.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # éditer .env : RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -118,18 +118,18 @@ Ouvrir ensuite `https://relais.example.com/setup`, coller le jeton d'installatio
 
 **Sauvegarder la clé maîtresse hors du serveur.** Sans elle, la bibliothèque, les enregistrements, les scripts et les secrets des réglages ne se relisent plus.
 
-Procédure complète, proxy inverse, mises à jour, sauvegardes : [`INSTALL.md`](INSTALL.md).
+Procédure complète, proxy inverse, sauvegardes, restauration, mises à jour : [`docs/fr/hub-install.md`](docs/fr/hub-install.md).
 
 ### Agent (sur le boîtier)
 
 Sur un boîtier Debian 13 ou Raspberry Pi OS 13, en root, avec un code d'appairage créé dans le hub (Boîtiers, Ajouter) :
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.7.0/deploy/install.sh \
-  | sudo sh -s -- --version 0.7.0 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.0.0/deploy/install.sh \
+  | sudo sh -s -- --version 1.0.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
-Le script ajoute le dépôt APT signé de Relais (`https://ops-lorva.github.io/relais/apt/`, suite `stable` ; la clé de signature est vérifiée contre une empreinte figée dans le script) et en installe le paquet `relais-agent` avec ses dépendances (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). Il demande le nom d'hôte, le fuseau, le SSH par mot de passe et l'accès à la page web depuis le réseau client, tire le Wi‑Fi de gestion et le mot de passe de `tech`, écrit le certificat et l'étiquette (`/root/relais-etiquette.pdf`), appaire le boîtier et démarre le service. Les mots de passe du Wi‑Fi et de `tech` ne s'affichent qu'une fois, à la fin : les noter. Le relancer met à jour ; une installation de l'agent 0.2 est reprise sans perdre son appairage. Pour que le code n'apparaisse pas dans `ps`, le passer dans `RELAIS_PAIRING_CODE` plutôt que par `--code`. Options non interactives, dépannage : [`docs/agent-installation.md`](docs/agent-installation.md).
+Le script ajoute le dépôt APT signé de Relais (`https://ops-lorva.github.io/relais/apt/`, suite `stable` ; la clé de signature est vérifiée contre une empreinte figée dans le script) et en installe le paquet `relais-agent` avec ses dépendances (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). Il demande le nom d'hôte, le fuseau, le SSH par mot de passe et l'accès à la page web depuis le réseau client, tire le Wi‑Fi de gestion et le mot de passe de `tech`, écrit le certificat et l'étiquette (`/root/relais-etiquette.pdf`), appaire le boîtier et démarre le service. Les mots de passe du Wi‑Fi et de `tech` ne s'affichent qu'une fois, à la fin : les noter. Le relancer met à jour ; une installation de l'agent 0.2 est reprise sans perdre son appairage. Pour que le code n'apparaisse pas dans `ps`, le passer dans `RELAIS_PAIRING_CODE` plutôt que par `--code`. Options non interactives, dépannage : [`docs/fr/box-install.md`](docs/fr/box-install.md).
 
 ## Configuration
 
@@ -152,7 +152,7 @@ Le hub lit sa configuration dans l'environnement (`.env` avec Docker Compose).
 | `RELAIS_LISTEN` | `:8470` | Écoute de l'interface web et de l'API d'appairage |
 | `RELAIS_AGENT_LISTEN` | `:8444` | Écoute des agents, dans le tunnel ; jamais publiée |
 | `RELAIS_DATA_DIR` | `/data` | Dossier des données (base, fichiers chiffrés) |
-| `RELAIS_BACKUP_DIR` | `/backup` | Archives de sauvegarde (volume à part) ; la clé maîtresse n'y est jamais. Restauration par `relais-hub restore`, voir [`INSTALL.md`](INSTALL.md) |
+| `RELAIS_BACKUP_DIR` | `/backup` | Archives de sauvegarde (volume à part) ; la clé maîtresse n'y est jamais. Restauration par `relais-hub restore`, voir [`docs/fr/hub-install.md`](docs/fr/hub-install.md) |
 | `RELAIS_MAX_UPLOAD` | `4294967296` | Taille maximale d'un envoi dans la bibliothèque, en octets |
 | `TZ` | `Europe/Paris` | Fuseau des journaux du conteneur. Les heures affichées suivent le fuseau du hub, réglé dans Réglages › Boîtiers (`Europe/Paris` par défaut) |
 
@@ -174,13 +174,13 @@ La version affichée par `relais-hub version` et `relais-agent version` vient du
 - Toutes les données stockées par le hub (bibliothèque, enregistrements, scripts, secrets des réglages) sont chiffrées par la clé maîtresse.
 - Les mots de passe sont hachés en argon2id ; les vérifications simultanées sont plafonnées pour borner la mémoire.
 - La double authentification est obligatoire ; ouvrir un terminal, télécharger une sauvegarde et les autres actions sensibles demandent un second facteur récent. Le jeton de confirmation d'identité passe par un en-tête ou un champ de formulaire, jamais par l'adresse. Les configurations sauvegardées sont des fichiers sensibles : les télécharger, les envoyer, en déposer ou les déplacer demande cette confirmation et est journalisé.
-- Les PIN techniciens ne sont jamais stockés en clair : les boîtiers ne reçoivent qu'une empreinte argon2id salée par utilisateur, et limitent les essais par identifiant et par boîtier.
+- Les PIN techniciens (8 à 12 chiffres) ne sont jamais stockés en clair : chaque boîtier reçoit un vérificateur qui ne vaut que pour lui, et limite les essais par identifiant et par poste.
 - Connexion, installation et appairage sont limités en débit par adresse cliente (par /64 en IPv6). Derrière un proxy inverse, renseigner `RELAIS_TRUSTED_PROXIES`, sinon tous les clients partagent le compteur du proxy.
 - Sur le boîtier, le pare-feu accepte tout depuis le Wi‑Fi de gestion, seulement SSH, TFTP, le HTTP des fichiers et (si le réglage l'ouvre) la page web depuis les adresses privées du réseau client, rien depuis une adresse publique, et ne transfère jamais d'une interface à l'autre.
 - Les connexions SSH à un boîtier passent par le compte partagé `tech` et sont remontées au hub de façon anonyme, comme « tech (SSH) » ; seul le mode technicien (identifiant et PIN) nomme la personne.
 - Le boîtier n'ouvre que des connexions sortantes ; les agents s'authentifient par un jeton propre à chaque boîtier, délivré à l'appairage, et par le tunnel le hub vérifie en plus que l'adresse source est celle de ce boîtier. Un boîtier révoqué perd aussitôt son jeton et son pair WireGuard.
 
-Pour signaler une faille, voir [`SECURITY.md`](SECURITY.md). Merci de ne pas ouvrir de ticket public.
+Qui tient un compte admin du hub tient les boîtiers en root : le modèle de confiance, ce que protège chaque mécanisme et ce qu'il ne protège pas, est dans [`docs/fr/security.md`](docs/fr/security.md). Pour signaler une faille, voir [`SECURITY.md`](SECURITY.md). Merci de ne pas ouvrir de ticket public.
 
 ## Développement
 
@@ -198,10 +198,10 @@ make agent   # binaires de l'agent et SHA256SUMS dans bin/
 Jalons :
 
 1. **Travail à distance** (livré en 0.4.0) : shell du boîtier et outils locaux lancés depuis le hub, rebond SSH par le hub jusqu'au boîtier, terminaux fermés à la perte d'un droit.
-2. **Scripts exécutés** (livré en 0.5.0) : scripts signés lancés sur le boîtier depuis le hub, la page web ou le menu, formulaires générés, coffre d'identifiants, choix de la destination du rapport (bibliothèque ou dossier du site), mise à jour de l'agent pilotée par le hub. Conception : [`docs/scripts.md`](docs/scripts.md) et [`docs/signature.md`](docs/signature.md).
+2. **Scripts exécutés** (livré en 0.5.0) : scripts signés lancés sur le boîtier depuis le hub, la page web ou le menu, formulaires générés, coffre d'identifiants, choix de la destination du rapport (bibliothèque ou dossier du site), mise à jour de l'agent pilotée par le hub. Documentation : [`docs/fr/scripts.md`](docs/fr/scripts.md) et [`docs/fr/signing.md`](docs/fr/signing.md).
 3. **Équipements et IOS** (livré en 0.6.0) : équipements suivis par numéro de série, historique et comparaison des configurations, opérations préparées, mise à jour IOS assistée.
 4. **Retour à l'accès** (livré en 0.7.0) : plus d'inventaire du matériel du client, configurations sauvegardées en fichiers du site, actions de maintenance depuis le terminal, terminal SSH vers une adresse déclarée, identifiants par site, groupes de sites, sauvegardes du hub planifiées, nouvelle navigation.
-5. **v1** : documentation publique, audit de sécurité, catalogue officiel publié, release `1.0.0`.
+5. **v1** (livré en 1.0.0) : documentation publique, audit de sécurité, catalogue officiel publié.
 
 ## Licence
 

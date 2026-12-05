@@ -241,33 +241,36 @@ echo "scenario ok"
 	b.lancer(t, "sh", sc)
 }
 
-// TestContratDocsScripts : chaque fonction du tableau de docs/scripts.md
-// existe dans relais.sh, relais.py (même signature) et les commandes.
+// TestContratDocsScripts : chaque fonction du tableau de la page Scripts,
+// en français et en anglais, existe dans relais.sh, relais.py (même
+// signature) et les commandes.
 func TestContratDocsScripts(t *testing.T) {
-	doc, err := os.ReadFile("../../../docs/scripts.md")
-	if err != nil {
-		t.Fatal(err)
-	}
 	sh, err1 := os.ReadFile(racineAide + "/relais.sh")
 	py, err2 := os.ReadFile(racineAide + "/relais.py")
 	if err1 != nil || err2 != nil {
 		t.Fatal(err1, err2)
 	}
 	ligne := regexp.MustCompile("(?m)^\\| `(relais_[a-z_]+)[^`]*` \\| `([a-z_]+\\([^`]*\\))` \\| `([a-z-]+)[^`]*`")
-	vues := 0
-	for _, m := range ligne.FindAllStringSubmatch(string(doc), -1) {
-		vues++
-		if !strings.Contains(string(sh), "\n"+m[1]+"() {") {
-			t.Errorf("relais.sh sans %s", m[1])
+	for _, page := range []string{"../../../docs/fr/scripts.md", "../../../docs/en/scripts.md"} {
+		doc, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if !strings.Contains(string(py), "\ndef "+m[2]+":") {
-			t.Errorf("relais.py sans def %s", m[2])
+		vues := 0
+		for _, m := range ligne.FindAllStringSubmatch(string(doc), -1) {
+			vues++
+			if !strings.Contains(string(sh), "\n"+m[1]+"() {") {
+				t.Errorf("%s : relais.sh sans %s", page, m[1])
+			}
+			if !strings.Contains(string(py), "\ndef "+m[2]+":") {
+				t.Errorf("%s : relais.py sans def %s", page, m[2])
+			}
+			if !slices.Contains(Commandes, m[3]) {
+				t.Errorf("%s : commande %s absente", page, m[3])
+			}
 		}
-		if !slices.Contains(Commandes, m[3]) {
-			t.Errorf("commande %s absente", m[3])
+		if vues != len(Commandes) {
+			t.Fatalf("%d fonctions dans %s, %d commandes", vues, page, len(Commandes))
 		}
-	}
-	if vues != len(Commandes) {
-		t.Fatalf("%d fonctions dans docs/scripts.md, %d commandes", vues, len(Commandes))
 	}
 }

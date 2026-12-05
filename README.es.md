@@ -42,7 +42,7 @@ El protocolo entre el agente y el hub se describe en [`docs/protocole-agent.md`]
 
 ## Funcionalidades
 
-Lo que se entrega hoy (hub 0.7.0, agente 0.7.0). El hub es un punto de acceso para el mantenimiento a distancia a través de una caja: no guarda ningún inventario del material del cliente. La interfaz tiene cinco secciones (Equipos, Sitios, Scripts, Biblioteca, Actividad), más Ajustes y Mi cuenta.
+Lo que se entrega hoy (hub 1.0.0, agente 1.0.0). El hub es un punto de acceso para el mantenimiento a distancia a través de una caja: no guarda ningún inventario del material del cliente. La interfaz tiene cinco secciones (Equipos, Sitios, Scripts, Biblioteca, Actividad), más Ajustes y Mi cuenta.
 
 ### Hub
 
@@ -51,7 +51,7 @@ Lo que se entrega hoy (hub 0.7.0, agente 0.7.0). El hub es un punto de acceso pa
 | **Cajas** | Lista de cajas con estado en línea, sitio, consolas, lado cliente y versión del agente, filtros (en línea, fuera de línea, por actualizar) y filtro por sitio, panel lateral; ficha por caja en pestañas Resumen, Terminal, Scripts, Herramientas, Red e Historial, con el estado del túnel y una comprobación «lista para enviar» que indica lo que falta; revocación de una caja |
 | **Emparejamiento** | Código de un solo uso creado en el hub (válido 24 h); la caja recibe su dirección de túnel y su configuración WireGuard |
 | **Túnel WireGuard** | Servido dentro del proceso del hub (un puerto UDP publicado, sin privilegios, sin módulo del núcleo en el anfitrión). Red del túnel propuesta sin solaparse con las del anfitrión, modificable después con renumeración de las cajas una a una. Si el UDP está bloqueado, la caja pasa por la URL pública y reintenta el túnel cada 5 minutos |
-| **Terminal** | Un terminal por caja (xterm.js) sobre una consola serie, la shell de la caja o una dirección SSH declarada. Identificadores de puerto estables (`console1`…) que siguen al adaptador, no a la toma USB; velocidad detectada por la caja; nombre de host leído en el prompt del equipo, renombrable, nunca sobrescrito. SSH desde el hub a través de la caja (agente 0.7.0): clave de host retenida en el primer uso, clave cambiada rechazada hasta que un admin la acepte, algoritmos antiguos de equipos de red viejos tolerados como último recurso y registrados. Desde el terminal: Guardar la configuración, Actualizar el IOS, Ejecutar un script. Abrir un terminal pide un segundo factor reciente. Ver [`docs/connexions-et-configurations.md`](docs/connexions-et-configurations.md) |
+| **Terminal** | Un terminal por caja (xterm.js) sobre una consola serie, la shell de la caja o una dirección SSH declarada. Identificadores de puerto estables (`console1`…) que siguen al adaptador, no a la toma USB; velocidad detectada por la caja; nombre de host leído en el prompt del equipo, renombrable, nunca sobrescrito. SSH desde el hub a través de la caja (agente 0.7.0): clave de host retenida en el primer uso, clave cambiada rechazada hasta que un admin la acepte, algoritmos antiguos de equipos de red viejos tolerados como último recurso y registrados. Desde el terminal: Guardar la configuración, Actualizar el IOS, Ejecutar un script. Abrir un terminal pide un segundo factor reciente. Ver [`docs/en/box-usage.md`](docs/en/box-usage.md) |
 | **Trabajo a distancia** | Shell de la caja en el navegador (cuenta dedicada `relais-shell`), salto `ssh -J` a través del hub (puerto 2222), herramientas lanzadas desde la ficha de la caja (ping, traceroute, DNS, escaneo, captura; capturas guardadas cifradas). Todo funciona también por el enlace de respaldo HTTPS. Shell y salto se cierran en cuanto se pierde un permiso |
 | **Grabación de sesiones** | Cada sesión de consola se graba, se cifra, se lista y se puede reproducir en el navegador, incluidas las sesiones abiertas en la propia caja |
 | **Perfiles de red** | Plantillas por sitio y perfiles propios de una caja: varias direcciones por interfaz, VLAN, rutas, puerta de enlace, DNS, MTU, velocidad y dúplex. Activación desde el hub con vuelta atrás automática; perfil previsto para la llegada al sitio |
@@ -89,24 +89,24 @@ Lo que se entrega hoy (hub 0.7.0, agente 0.7.0). El hub es un punto de acceso pa
 | **Consola compartida** | Una consola por puerto, compartida entre el hub, la página web y el menú, con un solo titular del teclado; sesiones locales grabadas y enviadas al hub |
 | **Herramientas locales** | Captura (`dumpcap`), escaneo (`nmap`, tres perfiles), ping, traceroute, DNS, con duración, tamaño y destinos acotados; vecinos CDP/LLDP escuchados en eth0 |
 | **Archivos** | Carpeta de intercambio de los técnicos (página web, `scp`), depósitos TFTP de los equipos, capturas |
-| **Operaciones y depósitos TFTP** | Operación preparada en el hub, iniciada in situ; mientras dura, la caja no acepta ninguna otra acción. Los archivos que los equipos escriben por TFTP suben al hub, y se conservan mientras no esté accesible |
+| **Operaciones y depósitos TFTP** | Operación preparada en el hub, iniciada in situ; mientras dura, la caja no acepta ninguna otra acción. Los archivos que los equipos escriben por TFTP durante una acción que los espera suben al hub, y se conservan mientras no esté accesible; fuera de una acción, la escritura TFTP se rechaza |
 | **Etiqueta** | PDF imprimible: nombre de la caja, nombre y contraseña de la Wi‑Fi, código QR de la Wi‑Fi, dirección, huella del certificado |
 | **Revocación** | Una caja revocada renombra su identidad y los datos del hub (no se borra nada), vuelve a sus ajustes de instalación y se puede emparejar de nuevo desde la página web, el menú o la línea de comandos |
 | **Scripts** | Scripts firmados verificados con la clave de confianza de la caja (primera clave recibida, luego rotación firmada o aceptada in situ); ejecutados con la cuenta `relais-script`, sin root ni acceso directo al puerto serie; biblioteca de ayuda en shell y Python (consola, SSH, telnet, depósito de archivos); lanzamiento desde la página web o el menú SSH, también sin conexión; scripts locales sin firmar para los técnicos |
 | **Actualización del agente** | Paquete recibido del hub, firma verificada de nuevo como root, instalación y vuelta automática a la versión anterior si la nueva no arranca |
 
-La caja se describe para los técnicos en [`docs/boitier.md`](docs/boitier.md) (en francés).
+Documentación completa, en inglés y en francés: [`docs/en/index.md`](docs/en/index.md). La caja in situ: [`docs/en/box-usage.md`](docs/en/box-usage.md).
 
 ## Instalación
 
 ### Hub (Docker)
 
-Requisitos: Docker con Compose v2, un nombre de dominio servido por HTTPS mediante un proxy inverso (Traefik, Caddy, nginx…) que alcance el puerto 8470 del contenedor, y un puerto UDP (51820) abierto hacia el anfitrión para el túnel.
+Requisitos: Docker con Compose v2, un nombre de dominio servido por HTTPS mediante un proxy inverso que alcance el puerto 8470 del contenedor, y un puerto UDP (51820) abierto hacia el anfitrión para el túnel.
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.7.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.7.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.0.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.0.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # editar .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -118,18 +118,18 @@ Abra después `https://relais.example.com/setup`, pegue el token de instalación
 
 **Guarde la clave maestra fuera del servidor.** Sin ella, la biblioteca, las grabaciones, los scripts y los secretos de los ajustes ya no se pueden leer.
 
-Procedimiento completo, proxy inverso, actualizaciones, copias de seguridad: [`INSTALL.md`](INSTALL.md) (en francés).
+Procedimiento completo, proxy inverso, copias de seguridad, restauración, actualizaciones: [`docs/en/hub-install.md`](docs/en/hub-install.md) (en inglés).
 
 ### Agente (en la caja)
 
 En una caja Debian 13 o Raspberry Pi OS 13, como root, con un código de emparejamiento creado en el hub (Cajas, Añadir):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.7.0/deploy/install.sh \
-  | sudo sh -s -- --version 0.7.0 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.0.0/deploy/install.sh \
+  | sudo sh -s -- --version 1.0.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
-El script añade el repositorio APT firmado de Relais (`https://ops-lorva.github.io/relais/apt/`, suite `stable`; la clave de firma se comprueba con una huella fijada en el script) e instala desde él el paquete `relais-agent` con sus dependencias (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). Pregunta el nombre de host, la zona horaria, el SSH con contraseña y el acceso a la página web desde la red del cliente, genera la Wi‑Fi de gestión y la contraseña de `tech`, escribe el certificado y la etiqueta (`/root/relais-etiquette.pdf`), empareja la caja e inicia el servicio. Las contraseñas de la Wi‑Fi y de `tech` solo se muestran una vez, al final: anótelas. Volver a ejecutarlo actualiza; una instalación del agente 0.2 se retoma sin perder su emparejamiento. Para que el código no aparezca en `ps`, páselo en `RELAIS_PAIRING_CODE` en lugar de `--code`. Opciones no interactivas, resolución de problemas: [`docs/agent-installation.md`](docs/agent-installation.md) (en francés).
+El script añade el repositorio APT firmado de Relais (`https://ops-lorva.github.io/relais/apt/`, suite `stable`; la clave de firma se comprueba con una huella fijada en el script) e instala desde él el paquete `relais-agent` con sus dependencias (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). Pregunta el nombre de host, la zona horaria, el SSH con contraseña y el acceso a la página web desde la red del cliente, genera la Wi‑Fi de gestión y la contraseña de `tech`, escribe el certificado y la etiqueta (`/root/relais-etiquette.pdf`), empareja la caja e inicia el servicio. Las contraseñas de la Wi‑Fi y de `tech` solo se muestran una vez, al final: anótelas. Volver a ejecutarlo actualiza; una instalación del agente 0.2 se retoma sin perder su emparejamiento. Para que el código no aparezca en `ps`, páselo en `RELAIS_PAIRING_CODE` en lugar de `--code`. Opciones no interactivas, resolución de problemas: [`docs/en/box-install.md`](docs/en/box-install.md) (en inglés).
 
 ## Configuración
 
@@ -152,7 +152,7 @@ El hub lee su configuración del entorno (`.env` con Docker Compose).
 | `RELAIS_LISTEN` | `:8470` | Escucha de la interfaz web y de la API de emparejamiento |
 | `RELAIS_AGENT_LISTEN` | `:8444` | Escucha de los agentes, dentro del túnel; nunca se publica |
 | `RELAIS_DATA_DIR` | `/data` | Carpeta de datos (base de datos, archivos cifrados) |
-| `RELAIS_BACKUP_DIR` | `/backup` | Archivos de copia de seguridad (volumen propio); la clave maestra nunca está en ellos. Restauración con `relais-hub restore`, ver [`INSTALL.md`](INSTALL.md) |
+| `RELAIS_BACKUP_DIR` | `/backup` | Archivos de copia de seguridad (volumen propio); la clave maestra nunca está en ellos. Restauración con `relais-hub restore`, ver [`docs/en/hub-install.md`](docs/en/hub-install.md) |
 | `RELAIS_MAX_UPLOAD` | `4294967296` | Tamaño máximo de una subida a la biblioteca, en bytes |
 | `TZ` | `Europe/Paris` | Zona horaria de los registros del contenedor. Las horas mostradas siguen la zona horaria del hub, ajustada en Ajustes › Equipos (`Europe/Paris` por defecto) |
 
@@ -174,13 +174,13 @@ La versión que muestran `relais-hub version` y `relais-agent version` procede d
 - Todos los datos almacenados por el hub (biblioteca, grabaciones, scripts, secretos de los ajustes) se cifran con la clave maestra.
 - Las contraseñas se derivan con argon2id; las verificaciones simultáneas están limitadas para acotar la memoria.
 - La autenticación de dos factores es obligatoria; abrir un terminal, descargar una copia de seguridad y las demás acciones sensibles piden un segundo factor reciente. El token de confirmación de identidad viaja en una cabecera o un campo de formulario, nunca en la dirección. Las configuraciones guardadas son archivos sensibles: descargarlas, enviarlas, subirlas o moverlas pide esa confirmación y queda registrado.
-- Los PIN de técnico nunca se guardan en claro: las cajas solo reciben una huella argon2id con sal por usuario, y limitan los intentos por identificador y por caja.
+- Los PIN de técnico (8 a 12 cifras) nunca se guardan en claro: cada caja recibe un verificador que solo vale para ella, y limita los intentos por identificador y por puesto.
 - Inicio de sesión, instalación y emparejamiento tienen límite de frecuencia por dirección del cliente (por /64 en IPv6). Detrás de un proxy inverso, defina `RELAIS_TRUSTED_PROXIES`; si no, todos los clientes comparten el contador del proxy.
 - En la caja, el cortafuegos acepta todo desde la Wi‑Fi de gestión, solo SSH, TFTP, el HTTP de archivos y (si el ajuste lo abre) la página web desde las direcciones privadas de la red del cliente, nada desde una dirección pública, y nunca reenvía entre interfaces.
 - Las conexiones SSH a una caja usan la cuenta compartida `tech` y se notifican al hub de forma anónima, como «tech (SSH)»; solo el modo técnico (identificador y PIN) nombra a la persona.
 - La caja solo abre conexiones salientes; los agentes se autentican con un token propio de cada caja, emitido al emparejarse, y por el túnel el hub comprueba además que la dirección de origen es la de esa caja. Una caja revocada pierde al instante su token y su par WireGuard.
 
-Para informar de una vulnerabilidad, consulte [`SECURITY.md`](SECURITY.md). Por favor, no abra una incidencia pública.
+Quien tiene una cuenta de administrador del hub tiene las cajas como root: el modelo de confianza, lo que protege cada mecanismo y lo que no, está en [`docs/en/security.md`](docs/en/security.md) (en inglés). Para informar de una vulnerabilidad, consulte [`SECURITY.md`](SECURITY.md). Por favor, no abra una incidencia pública.
 
 ## Desarrollo
 
@@ -198,10 +198,10 @@ make agent   # binarios del agente y SHA256SUMS en bin/
 Hitos:
 
 1. **Trabajo a distancia** (entregado en 0.4.0): shell de la caja y herramientas locales lanzadas desde el hub, salto SSH a través del hub hasta la caja, terminales cerrados al perder un permiso.
-2. **Ejecución de scripts** (entregado en 0.5.0): scripts firmados ejecutados en la caja desde el hub, la página web o el menú, formularios generados, almacén de credenciales, elección del destino del informe (biblioteca o carpeta del sitio), actualización del agente dirigida por el hub. Diseño: [`docs/scripts.md`](docs/scripts.md) y [`docs/signature.md`](docs/signature.md) (en francés).
+2. **Ejecución de scripts** (entregado en 0.5.0): scripts firmados ejecutados en la caja desde el hub, la página web o el menú, formularios generados, almacén de credenciales, elección del destino del informe (biblioteca o carpeta del sitio), actualización del agente dirigida por el hub. Documentación: [`docs/en/scripts.md`](docs/en/scripts.md) y [`docs/en/signing.md`](docs/en/signing.md) (en inglés).
 3. **Equipos e IOS** (entregado en 0.6.0): equipos identificados por número de serie, historial y comparación de configuraciones, operaciones preparadas, actualización de IOS asistida.
 4. **Vuelta al acceso** (entregado en 0.7.0): sin inventario del material del cliente, configuraciones guardadas como archivos del sitio, acciones de mantenimiento desde el terminal, terminal SSH hacia una dirección declarada, credenciales por sitio, grupos de sitios, copias del hub programadas, nueva navegación.
-5. **v1**: documentación pública, auditoría de seguridad, catálogo oficial publicado, release `1.0.0`.
+5. **v1** (entregado en 1.0.0): documentación pública, auditoría de seguridad, catálogo oficial publicado.
 
 ## Licencia
 
