@@ -132,8 +132,12 @@ func (c *controle) commencerTOTP(w http.ResponseWriter, r *http.Request) {
 		erreurInterne(w, r, err)
 		return
 	}
-	c.afficherSecurite(w, r, "", 0, &totpEnAttente{ID: id, Secret: secret,
-		QR: template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(qr))})
+	c.afficherSecurite(w, r, "", 0, attenteTOTP(id, secret, qr))
+}
+
+// attenteTOTP présente le TOTP id à confirmer.
+func attenteTOTP(id int64, secret string, qr []byte) *totpEnAttente {
+	return &totpEnAttente{ID: id, Secret: secret, QR: template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(qr))}
 }
 
 // confirmerTOTP sert POST /profile/security/totp/{id}/confirm.
@@ -154,7 +158,18 @@ func (c *controle) confirmerTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	err = deuxfa.ConfirmerTOTP(ctx, c.d, u.ID, id, strings.TrimSpace(r.PostFormValue("code")))
 	if errors.Is(err, deuxfa.ErrCodeRefuse) || errors.Is(err, deuxfa.ErrFacteurInconnu) {
-		c.afficherSecurite(w, r, i18n.TC(ctx, "verify.error.refused"), 0, nil)
+		// Code refusé : l'inscription reste en cours, même secret ; les
+		// essais sont bornés par le limiteur de la route.
+		var attente *totpEnAttente
+		secret, _, qr, err := deuxfa.ReprendreTOTP(ctx, c.d, u, id)
+		switch {
+		case err == nil:
+			attente = attenteTOTP(id, secret, qr)
+		case !errors.Is(err, deuxfa.ErrFacteurInconnu):
+			erreurInterne(w, r, err)
+			return
+		}
+		c.afficherSecuriteKo(w, r, i18n.TC(ctx, "verify.error.refused"), 0, attente, true)
 		return
 	}
 	if err != nil {

@@ -73,8 +73,38 @@ func CommencerTOTP(ctx context.Context, d *app.Deps, u *app.Utilisateur, nom str
 	if id, err = res.LastInsertId(); err != nil {
 		return 0, "", "", nil, err
 	}
+	secret, uri, qrPNG, err = presenterTOTP(d.Cfg, u, brut)
+	if err != nil {
+		return 0, "", "", nil, err
+	}
+	return id, secret, uri, qrPNG, nil
+}
+
+// ReprendreTOTP rend de nouveau le secret, l'URI et le QR code du TOTP id
+// encore en attente de confirmation pour u (après un code refusé) ;
+// ErrFacteurInconnu s'il n'est plus en attente.
+func ReprendreTOTP(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (secret, uri string, qrPNG []byte, err error) {
+	var scelle []byte
+	err = d.DB.QueryRowContext(ctx, `SELECT secret FROM totp
+		WHERE id = ? AND utilisateur_id = ? AND confirme_le IS NULL AND retire_le IS NULL`, id, u.ID).Scan(&scelle)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil, ErrFacteurInconnu
+	}
+	if err != nil {
+		return "", "", nil, err
+	}
+	brut, err := d.Cles.Ouvrir(scelle)
+	if err != nil {
+		return "", "", nil, err
+	}
+	return presenterTOTP(d.Cfg, u, brut)
+}
+
+// presenterTOTP rend le secret brut en base32, son URI otpauth et le QR
+// code de l'URI en PNG.
+func presenterTOTP(cfg app.Config, u *app.Utilisateur, brut []byte) (secret, uri string, qrPNG []byte, err error) {
 	secret = base32SansBourrage.EncodeToString(brut)
-	em := emetteur(d.Cfg)
+	em := emetteur(cfg)
 	q := url.Values{}
 	q.Set("secret", secret)
 	q.Set("issuer", em)
@@ -83,9 +113,9 @@ func CommencerTOTP(ctx context.Context, d *app.Deps, u *app.Utilisateur, nom str
 	q.Set("period", fmt.Sprint(periodeTOTP))
 	uri = (&url.URL{Scheme: "otpauth", Host: "totp", Path: "/" + em + ":" + u.Email, RawQuery: q.Encode()}).String()
 	if qrPNG, err = QR(uri); err != nil {
-		return 0, "", "", nil, err
+		return "", "", nil, err
 	}
-	return id, secret, uri, qrPNG, nil
+	return secret, uri, qrPNG, nil
 }
 
 // ConfirmerTOTP termine l'inscription du TOTP id avec un code valide ;

@@ -183,3 +183,66 @@ func TestSecuriteOngletsProfil(t *testing.T) {
 		t.Fatalf("onglets pendant l'inscription :\n%s", b)
 	}
 }
+
+// TestCodeFauxGardeInscriptionTOTP : un code faux laisse l'inscription en
+// cours (même secret, même formulaire), en inscription forcée comme depuis
+// Mon compte ; le bon code la termine ensuite ; les essais sont bornés.
+func TestCodeFauxGardeInscriptionTOTP(t *testing.T) {
+	verifier := func(t *testing.T, h http.Handler, c *http.Cookie, f url.Values) (string, string) {
+		t.Helper()
+		b := requete(h, "POST", "/profile/security/totp", f, c).Body.String()
+		s, a := reSecret.FindStringSubmatch(b), reConfirme.FindStringSubmatch(b)
+		if s == nil || a == nil {
+			t.Fatalf("début d'inscription :\n%s", b)
+		}
+		faux := "000000"
+		if codeTOTP(t, s[1], time.Now()) == faux {
+			faux = "111111"
+		}
+		w := requete(h, "POST", a[1], url.Values{"code": {faux}}, c)
+		b = w.Body.String()
+		if s2, a2 := reSecret.FindStringSubmatch(b), reConfirme.FindStringSubmatch(b); s2 == nil || a2 == nil || s2[1] != s[1] || a2[1] != a[1] {
+			t.Fatalf("après un code faux, inscription perdue : %d\n%s", w.Code, b)
+		}
+		if !strings.Contains(b, `badge ko`) || !strings.Contains(b, `name="code"`) || !strings.Contains(b, `src="data:image/png;base64,`) {
+			t.Fatalf("erreur, QR ou champ absents :\n%s", b)
+		}
+		return s[1], a[1]
+	}
+	t.Run("inscription forcée", func(t *testing.T) {
+		d, h := hub(t)
+		creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)
+		_, c := connecterMdp(t, h, "lea@example.test")
+		s, a := verifier(t, h, c, url.Values{"nom": {"a"}})
+		w := requete(h, "POST", a, url.Values{"code": {codeTOTP(t, s, time.Now())}}, c)
+		suivre(c, w)
+		if e, _ := etatSession(t, d, c); e != "ok" {
+			t.Fatalf("bon code après un faux : état %q (%d)", e, w.Code)
+		}
+	})
+	t.Run("mon compte", func(t *testing.T) {
+		d, h := hub(t)
+		id, secret, c := connecteTOTP(t, d, h, "lea@example.test")
+		jeton := elever(t, h, c, secret)
+		s, a := verifier(t, h, c, url.Values{"nom": {"b"}, "elevation": {jeton}})
+		if w := requete(h, "POST", a, url.Values{"code": {codeTOTP(t, s, time.Now())}}, c); w.Code != http.StatusSeeOther {
+			t.Fatalf("bon code après un faux : %d", w.Code)
+		}
+		if f, _ := deuxfa.Lister(context.Background(), d, id); len(f.TOTP) != 2 {
+			t.Fatalf("%d TOTP", len(f.TOTP))
+		}
+	})
+	t.Run("essais bornés", func(t *testing.T) {
+		d, h := hub(t)
+		creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)
+		_, c := connecterMdp(t, h, "lea@example.test")
+		_, a := verifier(t, h, c, url.Values{"nom": {"a"}})
+		var dernier int
+		for i := 0; i < essaisDeuxFA+1; i++ {
+			dernier = requete(h, "POST", a, url.Values{"code": {"000001"}}, c).Code
+		}
+		if dernier != http.StatusTooManyRequests {
+			t.Fatalf("après %d essais : %d", essaisDeuxFA+1, dernier)
+		}
+	})
+}
