@@ -349,6 +349,11 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, dem Demande)
 				}
 				continue
 			}
+			if archive, err := identifiantArchive(ctx, d, dem.IdentifiantID); err != nil {
+				return 0, err
+			} else if archive {
+				return 0, ErrIdentifiantArchive
+			}
 			if !identifiantPermis(ctx, d, u, b, dem.Connexion, dem.IdentifiantID) {
 				return 0, ErrIdentifiant
 			}

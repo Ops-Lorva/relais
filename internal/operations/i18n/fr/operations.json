@@ -50,5 +50,7 @@
   "operations.error.cancelled": "Opération déjà annulée",
   "operations.error.started": "Opération déjà lancée",
   "operations.error.expired": "Opération expirée",
-  "operations.error.agent": "Agent du boîtier à mettre à jour en 0.6.0"
+  "operations.error.agent": "Agent du boîtier à mettre à jour en 0.6.0",
+  "operations.state.review": "À revoir",
+  "operations.error.credential_archived": "Identifiant archivé : préparez l'opération de nouveau avec un identifiant du site"
 }

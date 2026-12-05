@@ -50,5 +50,7 @@
   "operations.error.cancelled": "Operation already cancelled",
   "operations.error.started": "Operation already started",
   "operations.error.expired": "Operation expired",
-  "operations.error.agent": "Device agent to update to 0.6.0"
+  "operations.error.agent": "Device agent to update to 0.6.0",
+  "operations.state.review": "Needs review",
+  "operations.error.credential_archived": "Archived credential: prepare the operation again with a site credential"
 }

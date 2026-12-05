@@ -162,8 +162,25 @@ var refusDefinitif = []error{executions.ErrIntrouvable, executions.ErrDemande, e
 // refuser clôt l'opération id, pas encore close, en refus définitif :
 // operation.echec, puis operation.annuler au boîtier.
 func refuser(ctx context.Context, d *app.Deps, boitierID, id int64, cause error) error {
+	return clore(ctx, d, boitierID, id, ResultatRefus, cause)
+}
+
+// identifiantArchive dit si l'identifiant id est archivé (ancien global :
+// plus proposé nulle part, jamais réactivé ici).
+func identifiantArchive(ctx context.Context, d *app.Deps, id int64) (bool, error) {
+	var archive bool
+	err := d.DB.QueryRowContext(ctx, `SELECT archive_le IS NOT NULL FROM identifiants WHERE id = ?`, id).Scan(&archive)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return archive, err
+}
+
+// clore clôt l'opération id, pas encore close, avec le résultat donné :
+// operation.echec, puis operation.annuler au boîtier.
+func clore(ctx context.Context, d *app.Deps, boitierID, id int64, resultat string, cause error) error {
 	res, err := d.DB.ExecContext(ctx, `UPDATE operations SET terminee_le = ?, resultat = ? WHERE id = ? AND terminee_le IS NULL`,
-		time.Now().Unix(), ResultatRefus, id)
+		time.Now().Unix(), resultat, id)
 	if err != nil {
 		return err
 	}
@@ -204,6 +221,20 @@ func Lancer(ctx context.Context, d *app.Deps, boitierID, id int64) (string, erro
 		return "", ErrDejaLancee
 	case jusqua <= maintenant.Unix():
 		return "", ErrExpiree
+	}
+	// Identifiant archivé (ancien global sans site après la migration
+	// 730) : le lancement échouerait ; l'opération est close « à revoir ».
+	if identifiant.Valid {
+		archive, err := identifiantArchive(ctx, d, identifiant.Int64)
+		if err != nil {
+			return "", err
+		}
+		if archive {
+			if err := clore(ctx, d, boitierID, id, ResultatARevoir, ErrIdentifiantArchive); err != nil {
+				log.Printf("operations: %d : %v", id, err)
+			}
+			return "", ErrIdentifiantArchive
+		}
 	}
 	p := map[string]string{}
 	if err := json.Unmarshal([]byte(params), &p); err != nil {

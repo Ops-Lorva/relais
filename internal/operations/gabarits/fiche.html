@@ -1,6 +1,6 @@
 {{define "contenu"}}{{$v := .Donnees}}{{$o := $v.Op}}
 <div style="font-size:14px;color:var(--muted)"><a href="/operations?device={{$o.BoitierID}}" style="color:inherit">{{t "operations.title"}} · {{$o.Boitier}}</a></div>
-<div class="hrow"><h3>{{$o.Titre}}</h3>{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+<div class="hrow"><h3>{{$o.Titre}}</h3>{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}{{if $o.ARevoir}}<span class="badge ko">{{t "operations.error.credential_archived"}}</span>{{end}}
   {{- if $v.PeutAnnuler}}<form class="right" method="post" action="/operations/{{$o.ID}}/cancel"><button class="btn warnb" type="submit">{{t "operations.cancel"}}</button></form>{{end}}</div>
 <div class="meta"><span>{{t "operations.col.state"}} <b>{{t (print "operations.state." ($o.Etat $v.Maintenant))}}</b></span><span>{{t "operations.col.until"}} <b>{{date $o.Jusqua}}</b></span></div>
 <div class="card"><ul class="list">

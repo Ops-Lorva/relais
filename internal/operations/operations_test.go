@@ -2,9 +2,11 @@ package operations_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -18,6 +20,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/executions"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/operations"
 	"github.com/Ops-Lorva/relais/internal/store"
 	"github.com/Ops-Lorva/relais/internal/store/storetest"
@@ -759,6 +762,85 @@ func TestPages(t *testing.T) {
 	}
 	if a := envois[agentproto.OperationAnnuler](b, 1, agentproto.TOperationAnnuler); len(a) != 1 {
 		t.Fatalf("operation.annuler %+v", a)
+	}
+}
+
+// TestIdentifiantArchive : une opération en attente qui vise un
+// identifiant archivé (global laissé par la migration 730, faute de site)
+// n'échoue pas au lancement sans explication : le suivi la clôt « à
+// revoir » et la retire du boîtier ; un appui « Démarrer » arrivé avant
+// fait de même ; la fiche le dit dans la langue de l'utilisateur ; la
+// préparation refuse l'identifiant avec ce même message ; l'identifiant
+// reste archivé.
+func TestIdentifiantArchive(t *testing.T) {
+	b := nouveauBanc(t)
+	global := b.identifiant("ancien-global", "global", nil, "admin", "ancien")
+	if _, err := b.d.DB.Exec(`UPDATE identifiants SET archive_le = 1 WHERE id = ?`, global); err != nil {
+		t.Fatal(err)
+	}
+	jusqua := time.Now().Add(48 * time.Hour).Unix()
+	inserer := func() int64 {
+		res, err := b.d.DB.Exec(`INSERT INTO operations (boitier_id, site_id, connexion, script_id, params, identifiant_id, titre, preparee_par,
+			preparee_le, jusqua) VALUES (1, NULL, 'console:console1', ?, '{}', ?, 'Mise à jour 0.6.1', 3, 1, ?)`, scriptMaj, global, jusqua)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := res.LastInsertId()
+		return id
+	}
+	ctx := context.Background()
+
+	// Appui « Démarrer » : refus lisible, rien ne part, opération à revoir.
+	appui := inserer()
+	if _, err := operations.Lancer(ctx, b.d, 1, appui); !errors.Is(err, operations.ErrIdentifiantArchive) {
+		t.Fatalf("lancement : %v", err)
+	}
+	if l := envois[agentproto.ExecutionLancer](b, 1, agentproto.TExecutionLancer); len(l) != 0 {
+		t.Fatalf("execution.lancer envoyé : %+v", l)
+	}
+	if _, terminee, _, _, _, resultat := b.colonnes(appui); terminee == 0 || resultat != operations.ResultatARevoir {
+		t.Fatalf("après l'appui : terminee_le %d, resultat %q", terminee, resultat)
+	}
+	if _, vu := b.attendre(evenements.OperationEchec); !vu {
+		t.Error("operation.echec absent")
+	}
+
+	// Le suivi clôt celles qui attendent encore et les retire du boîtier.
+	attente := inserer()
+	if err := operations.Suivre(ctx, b.d, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, terminee, _, _, _, resultat := b.colonnes(attente); terminee == 0 || resultat != operations.ResultatARevoir {
+		t.Fatalf("après le suivi : terminee_le %d, resultat %q", terminee, resultat)
+	}
+	retirees := map[int64]bool{}
+	for _, a := range envois[agentproto.OperationAnnuler](b, 1, agentproto.TOperationAnnuler) {
+		retirees[a.ID] = true
+	}
+	if !retirees[appui] || !retirees[attente] {
+		t.Errorf("retraits du boîtier : %v", retirees)
+	}
+
+	// La fiche le dit, traduit.
+	for langue, attendu := range map[string]string{"fr": "À revoir", "en": "Needs review", "es": "A revisar"} {
+		r := apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", fmt.Sprintf("/operations/%d", attente), nil), bruno), langue)
+		w := httptest.NewRecorder()
+		b.mux.ServeHTTP(w, r)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), attendu) || !strings.Contains(w.Body.String(), html.EscapeString(i18n.T(langue, "operations.error.credential_archived"))) {
+			t.Errorf("fiche (%s) %d : %s", langue, w.Code, w.Body.String())
+		}
+	}
+
+	// La préparation refuse l'identifiant archivé, avec le même message.
+	dem := b.demande()
+	dem.IdentifiantID = global
+	if _, err := operations.Preparer(ctx, b.d, bruno, dem); !errors.Is(err, operations.ErrIdentifiantArchive) {
+		t.Errorf("préparation : %v", err)
+	}
+	var archive sql.NullInt64
+	b.d.DB.QueryRow(`SELECT archive_le FROM identifiants WHERE id = ?`, global).Scan(&archive)
+	if !archive.Valid {
+		t.Error("identifiant réactivé")
 	}
 }
 

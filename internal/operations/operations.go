@@ -70,6 +70,10 @@ var (
 	// ErrAgentAncien : l'agent du boîtier précède
 	// agentproto.VersionAgentOperations et ignorerait l'opération.
 	ErrAgentAncien = errors.New("operations: agent antérieur à 0.6.0")
+	// ErrIdentifiantArchive : l'identifiant visé est archivé (ancien
+	// global que la migration 730 n'a pu rattacher à aucun site) ;
+	// l'opération est à préparer de nouveau.
+	ErrIdentifiantArchive = errors.New("operations: identifiant archivé, opération à préparer de nouveau")
 )
 
 // peutPreparer dit si u peut préparer, annuler ou modifier une opération

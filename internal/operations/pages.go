@@ -239,6 +239,7 @@ func cleRefus(err error) string {
 		{ErrConnexion, "operations.error.connection"},
 		{ErrFichier, "operations.error.file"},
 		{ErrIdentifiant, "operations.error.credential"},
+		{ErrIdentifiantArchive, "operations.error.credential_archived"},
 		{ErrAnnulee, "operations.error.cancelled"},
 		{ErrDejaLancee, "operations.error.started"},
 		{ErrExpiree, "operations.error.expired"},

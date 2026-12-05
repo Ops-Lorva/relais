@@ -20,8 +20,9 @@ import (
 // Résultats posés par le hub (colonne resultat) ; sinon l'état final de
 // l'exécution liée (executions.EtatOK, EtatEchec…).
 const (
-	ResultatExpiree = "expiree" // jamais lancée avant jusqua
-	ResultatRefus   = "refus"   // lancement refusé définitivement
+	ResultatExpiree = "expiree"  // jamais lancée avant jusqua
+	ResultatRefus   = "refus"    // lancement refusé définitivement
+	ResultatARevoir = "a_revoir" // identifiant archivé : à préparer de nouveau
 )
 
 // pasSuivi : période du suivi (fins manquées, expirations).
@@ -52,9 +53,12 @@ func Demarrer(ctx context.Context, d *app.Deps) {
 
 // Suivre clôt les opérations dont l'exécution liée est finie (fin
 // manquée, exécution interrompue ou annulée sur le hub), celles dont le
-// lancement s'est perdu, et marque expirées celles jamais lancées avant
-// jusqua.
+// lancement s'est perdu, « à revoir » celles en attente dont l'identifiant
+// est archivé, et marque expirées celles jamais lancées avant jusqua.
 func Suivre(ctx context.Context, d *app.Deps, now time.Time) error {
+	if err := revoirArchivees(ctx, d, now); err != nil {
+		return err
+	}
 	l, err := ids(ctx, d, `SELECT id FROM operations WHERE execution_id IS NOT NULL AND terminee_le IS NULL`)
 	if err != nil {
 		return err
@@ -71,6 +75,37 @@ func Suivre(ctx context.Context, d *app.Deps, now time.Time) error {
 	_, err = d.DB.ExecContext(ctx, `UPDATE operations SET resultat = ? WHERE lancee_le IS NULL AND annulee_le IS NULL AND terminee_le IS NULL
 		AND resultat IS NULL AND jusqua <= ?`, ResultatExpiree, now.Unix())
 	return err
+}
+
+// revoirArchivees clôt « à revoir » les opérations en attente qui visent
+// un identifiant archivé (ancien global laissé par la migration 730, faute
+// de site) et les retire du boîtier : leur lancement échouerait.
+func revoirArchivees(ctx context.Context, d *app.Deps, now time.Time) error {
+	rows, err := d.DB.QueryContext(ctx, `SELECT o.id, o.boitier_id FROM operations o JOIN identifiants i ON i.id = o.identifiant_id
+		WHERE i.archive_le IS NOT NULL AND o.lancee_le IS NULL AND o.terminee_le IS NULL AND o.annulee_le IS NULL AND o.jusqua > ?`, now.Unix())
+	if err != nil {
+		return err
+	}
+	type cible struct{ id, boitier int64 }
+	var l []cible
+	for rows.Next() {
+		var c cible
+		if err := rows.Scan(&c.id, &c.boitier); err != nil {
+			rows.Close()
+			return err
+		}
+		l = append(l, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, c := range l {
+		if err := clore(ctx, d, c.boitier, c.id, ResultatARevoir, ErrIdentifiantArchive); err != nil {
+			log.Printf("operations: %d : %v", c.id, err)
+		}
+	}
+	return nil
 }
 
 // conclureExecution clôt l'opération liée à l'exécution du boîtier, s'il
@@ -150,11 +185,17 @@ type operation struct {
 	siteID                                                  *int64
 }
 
+// ARevoir dit si l'opération a été close faute d'identifiant utilisable
+// (identifiant archivé) : à préparer de nouveau.
+func (o operation) ARevoir() bool { return o.TermineeLe != 0 && o.Resultat == ResultatARevoir }
+
 // Etat rend la clé de l'état affiché.
 func (o operation) Etat(maintenant int64) string {
 	switch {
 	case o.AnnuleeLe != 0:
 		return "cancelled"
+	case o.ARevoir():
+		return "review"
 	case o.TermineeLe != 0 && o.Resultat == executions.EtatOK:
 		return "done"
 	case o.TermineeLe != 0:
