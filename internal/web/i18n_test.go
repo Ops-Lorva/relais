@@ -62,6 +62,34 @@ func TestClesUtiliseesConnues(t *testing.T) {
 	if len(cles) == 0 {
 		t.Error("aucun appel i18n.T, TN ou TC relevé")
 	}
+	// Clés tenues dans des tables Go (map, tranche, structure), traduites
+	// par une variable : « library.type.other » était partie ainsi. Seules
+	// comptent les chaînes d'un espace de noms déjà vu (« library. »…) :
+	// pas « pool.ntp.org ».
+	espaces := map[string]bool{}
+	for _, c := range append(i18n.Utilisees(), func() (l []string) {
+		for _, c := range cles {
+			l = append(l, c.Cle)
+		}
+		return l
+	}()...) {
+		e, _, _ := strings.Cut(c, ".")
+		espaces[e] = true
+	}
+	var tables []i18ntest.Cle
+	for _, c := range i18ntest.ClesDesTables(t, "..", "../agent", "../_archive") {
+		if e, _, _ := strings.Cut(c.Cle, "."); espaces[e] {
+			tables = append(tables, c)
+		}
+	}
+	for _, c := range tables {
+		if !i18n.Connue(c.Cle) {
+			t.Errorf("%s : clé %q d'une table inconnue", c.Position, c.Cle)
+		}
+	}
+	if len(tables) == 0 {
+		t.Error("aucune clé relevée dans les tables du code")
+	}
 }
 
 // TestLangueDuNavigateur : avant connexion, la langue vient
