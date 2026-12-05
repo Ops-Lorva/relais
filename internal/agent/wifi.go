@@ -26,6 +26,11 @@ var ErrGereParLeHub = errors.New("Wi‑Fi géré par le hub")
 // caractères, sans caractère de contrôle.
 var ErrWifiInvalide = errors.New("Wi‑Fi invalide")
 
+// ErrSansInterfaceWifi : NetworkManager ne voit pas d'interface Wi‑Fi
+// wlan0 (absente, ou autre chose qu'une carte Wi‑Fi) : le point d'accès
+// n'est pas monté.
+var ErrSansInterfaceWifi = errors.New("pas d'interface Wi‑Fi " + nm.InterfaceWifi + " : point d'accès non monté")
+
 // fichierWifiLocal garde le Wi‑Fi d'avant rattachement (0600).
 const fichierWifiLocal = "wifi_local.json"
 
@@ -167,11 +172,30 @@ func (w *Wifi) rattache() bool {
 	return err == nil
 }
 
-// monter pose et active le point d'accès.
+// interfacePresente dit si NetworkManager voit wlan0 comme interface
+// Wi‑Fi ; liste illisible : présumée là, nmcli dira la suite.
+func (w *Wifi) interfacePresente() bool {
+	liens, err := w.nm.Liens(w.ctx)
+	if err != nil {
+		return true
+	}
+	for _, l := range liens {
+		if l.Interface == nm.InterfaceWifi && l.Type == "wifi" {
+			return true
+		}
+	}
+	return false
+}
+
+// monter pose et active le point d'accès ; ErrSansInterfaceWifi sans
+// wlan0, sans appeler nmcli pour le poser.
 func (w *Wifi) monter(ssid, mdp, source string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.ssid, w.source, w.actif, w.coupe = ssid, source, false, false
+	if !w.interfacePresente() {
+		return ErrSansInterfaceWifi
+	}
 	if err := w.nm.Poser(w.ctx, nm.PointDAcces(ssid, mdp)); err != nil {
 		return err
 	}

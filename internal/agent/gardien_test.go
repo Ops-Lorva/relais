@@ -27,6 +27,7 @@ type fauxNM struct {
 	porteuse   map[string]bool // interface → câble
 	joignables map[string]bool // adresse → répond
 	clients    int
+	sansWifi   bool // pas d'interface Wi‑Fi wlan0
 	echecPoser error
 	avantPoser func(nm.Spec) // appelé avant chaque pose
 	journal    []string
@@ -158,7 +159,10 @@ func (f *fauxNM) Automatique(_ context.Context, nom string, auto bool) error {
 func (f *fauxNM) Liens(context.Context) ([]nm.Lien, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	l := []nm.Lien{{Interface: "wlan0", Type: "wifi", Porteuse: true}}
+	var l []nm.Lien
+	if !f.sansWifi {
+		l = append(l, nm.Lien{Interface: "wlan0", Type: "wifi", Porteuse: true})
+	}
 	for _, i := range []string{"eth0", "eth1"} {
 		l = append(l, nm.Lien{Interface: i, Type: "ethernet", Porteuse: f.porteuse[i]})
 	}

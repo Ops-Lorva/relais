@@ -333,3 +333,40 @@ func TestWifiDesactiveApresRevocation(t *testing.T) {
 		t.Fatalf("état %+v", e)
 	}
 }
+
+// TestWifiSansInterface : sans interface Wi‑Fi wlan0, le point d'accès
+// n'est ni posé ni activé (nmcli échouerait sur « No suitable device ») ;
+// une erreur claire le dit, au démarrage comme après révocation.
+func TestWifiSansInterface(t *testing.T) {
+	dossier, n := t.TempDir(), nouveauFauxNM()
+	n.sansWifi = true
+	ctx, fin := context.WithCancel(context.Background())
+	defer fin()
+	w := NouveauWifi(dossier, n)
+	w.pas = 10 * time.Millisecond
+	if err := w.Demarrer(ctx, instWifi); !errors.Is(err, ErrSansInterfaceWifi) {
+		t.Fatalf("démarrage : %v", err)
+	}
+	etat := filepath.Join(dossier, "agent.json")
+	os.WriteFile(etat, []byte(`{"jeton":"secret"}`), 0o600)
+	r := agentproto.Reglages{Version: 3, WifiNom: "Relais", WifiMotDePasse: "mot-de-passe-du-hub"}
+	if err := w.Appliquer(r); !errors.Is(err, ErrSansInterfaceWifi) {
+		t.Fatalf("réglages du hub : %v", err)
+	}
+	if err := agentclient.Revoquer(etat, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for limite := time.Now().Add(5 * time.Second); w.Etat().Source != "local"; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(limite) {
+			t.Fatalf("pas repassé au Wi‑Fi local : %+v", w.Etat())
+		}
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if len(n.specs) != 0 || len(n.actives) != 0 {
+		t.Fatalf("nmcli appelé sans interface : %v %v", n.specs, n.actives)
+	}
+	if e := w.Etat(); e.Actif {
+		t.Fatalf("état %+v", e)
+	}
+}
