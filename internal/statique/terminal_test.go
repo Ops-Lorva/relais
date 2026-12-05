@@ -319,3 +319,43 @@ setTimeout(() => {
 		t.Errorf("après une session : %+v", r)
 	}
 }
+
+// TestTerminalFocusApresElevation : la boîte « Confirmer votre identité »
+// garde le focus jusqu'à sa fermeture ; la session ouverte, le terminal le
+// reprend, sinon la frappe part dans la page et l'écran reste muet (SSH,
+// shell et console).
+func TestTerminalFocusApresElevation(t *testing.T) {
+	for _, c := range []struct {
+		nom     string
+		dataset map[string]string
+	}{
+		{"ssh", map[string]string{"type": "", "ssh": "192.0.2.10"}},
+		{"shell", map[string]string{"type": "shell"}},
+		{"console", map[string]string{"type": "", "port": "ttyUSB0"}},
+	} {
+		t.Run(c.nom, func(t *testing.T) {
+			var r struct {
+				Avant, Apres, Sockets int
+			}
+			lancerBanc(t, "terminal.js", `
+let focus = 0, valider = null;
+Terminal.prototype.focus = function () { focus++; };
+fenetre.RelaisElevation = { obtenir: () => new Promise(ok => { valider = ok; }) };
+setTimeout(() => {
+  const ouvrir = elements['[data-action="ouvrir"]'];
+  if (arg.dataset.ssh) ouvrir.ecoute.click();
+  setTimeout(() => {
+    const avant = focus;
+    valider('jeton');
+    setTimeout(() => console.log(JSON.stringify({ Avant: avant, Apres: focus, Sockets: sockets.length })), 10);
+  }, 10);
+}, 10);`, map[string]any{"dataset": c.dataset, "elements": []string{"[data-identifiant]", `[data-action="ouvrir"]`}}, &r)
+			if r.Sockets != 1 {
+				t.Fatalf("session non ouverte : %+v", r)
+			}
+			if r.Apres <= r.Avant {
+				t.Errorf("terminal sans focus après la revalidation : %+v", r)
+			}
+		})
+	}
+}

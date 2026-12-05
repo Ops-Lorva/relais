@@ -182,6 +182,9 @@
       ouverte = true;
       s.binaryType = 'arraybuffer';
       ws = s;
+      // La boîte de revalidation, fermée, rend le focus au bouton caché :
+      // sans cela la frappe part dans la page et le terminal reste muet.
+      term.focus();
       s.onmessage = function (ev) {
         if (s !== ws) return;
         if (typeof ev.data !== 'string') {
