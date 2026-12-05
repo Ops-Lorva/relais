@@ -207,3 +207,44 @@ func TestPlanifDepuisIntervalle(t *testing.T) {
 		}
 	}
 }
+
+// TestCronNomsEtAlias : noms de jours et de mois (trois lettres, casse
+// libre) et alias @hourly, @daily (@midnight), @weekly, @monthly, @yearly
+// (@annually), comme cron ; l'aperçu les calcule.
+func TestCronNomsEtAlias(t *testing.T) {
+	loc := paris(t)
+	depart := time.Date(2026, 12, 5, 2, 40, 0, 0, loc) // samedi
+	for expr, attendu := range map[string]time.Time{
+		"30 2 * * mon-fri":  time.Date(2026, 12, 7, 2, 30, 0, 0, loc),
+		"0 3 * * SUN":       time.Date(2026, 12, 6, 3, 0, 0, 0, loc),
+		"0 3 * * sat,sun":   time.Date(2026, 12, 5, 3, 0, 0, 0, loc),
+		"0 0 1 jan *":       time.Date(2027, 1, 1, 0, 0, 0, 0, loc),
+		"0 0 1 jan-mar/2 *": time.Date(2027, 1, 1, 0, 0, 0, 0, loc),
+		"0 0 15 Dec *":      time.Date(2026, 12, 15, 0, 0, 0, 0, loc),
+		"@hourly":           time.Date(2026, 12, 5, 3, 0, 0, 0, loc),
+		"@daily":            time.Date(2026, 12, 6, 0, 0, 0, 0, loc),
+		"@midnight":         time.Date(2026, 12, 6, 0, 0, 0, 0, loc),
+		"@weekly":           time.Date(2026, 12, 6, 0, 0, 0, 0, loc),
+		"@monthly":          time.Date(2027, 1, 1, 0, 0, 0, 0, loc),
+		"@yearly":           time.Date(2027, 1, 1, 0, 0, 0, 0, loc),
+		" @DAILY ":          time.Date(2026, 12, 6, 0, 0, 0, 0, loc),
+	} {
+		c, err := AnalyserCron(strings.TrimSpace(expr))
+		if err != nil {
+			t.Errorf("%q : %v", expr, err)
+			continue
+		}
+		if got, ok := c.prochaine(depart, loc); !ok || !got.Equal(attendu) {
+			t.Errorf("%q : %v, %v attendu", expr, got, attendu)
+		}
+	}
+	for _, expr := range []string{"0 3 * * lun", "0 3 jan * *", "0 3 * * monday", "0 3 * * fri-mon", "@reboot", "@daily 0", "0 3 * * */mon", "@"} {
+		if _, err := AnalyserCron(expr); err == nil {
+			t.Errorf("%q accepté", expr)
+		}
+	}
+	// Aperçu de la page (même calcul que le planificateur).
+	if s, ok := apercuValide("fr", Planif{Rythme: RythmeCron, Cron: "30 2 * * mon-fri"}, depart, loc); !ok || !strings.Contains(s, "07/12") {
+		t.Errorf("aperçu : %q %v", s, ok)
+	}
+}

@@ -3,6 +3,7 @@ package sauvegardes
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -151,7 +152,9 @@ func planifDepuisIntervalle(h int) Planif {
 // Chaque champ est une liste « , » d'éléments « * », « n », « a-b »,
 // « */p », « a-b/p » ou « n/p » (de n à la fin). Jour du mois et jour de la
 // semaine tous deux restreints (ne commençant pas par « * ») : l'un OU
-// l'autre suffit ; sinon les deux.
+// l'autre suffit ; sinon les deux. Mois et jours de la semaine s'écrivent
+// aussi par leur nom anglais à trois lettres (jan, mon…), casse libre ;
+// l'expression peut être un alias (aliasCron).
 
 // longueurCronMax borne l'expression analysée.
 const longueurCronMax = 100
@@ -165,11 +168,31 @@ type cron struct {
 // ErrCron : expression cron invalide.
 var ErrCron = errors.New("sauvegardes: expression cron invalide")
 
-// AnalyserCron analyse une expression cron à 5 champs.
+// aliasCron sont les alias de cron et leur expression.
+var aliasCron = map[string]string{
+	"@hourly":   "0 * * * *",
+	"@daily":    "0 0 * * *",
+	"@midnight": "0 0 * * *",
+	"@weekly":   "0 0 * * 0",
+	"@monthly":  "0 0 1 * *",
+	"@yearly":   "0 0 1 1 *",
+	"@annually": "0 0 1 1 *",
+}
+
+// Noms des mois (1 à 12) et des jours de la semaine (0 = dimanche).
+var (
+	nomsMois    = []string{"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"}
+	nomsSemaine = []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}
+)
+
+// AnalyserCron analyse une expression cron à 5 champs, ou un alias.
 func AnalyserCron(expr string) (cron, error) {
 	var c cron
 	if len(expr) > longueurCronMax {
 		return c, ErrCron
+	}
+	if a, ok := aliasCron[strings.ToLower(strings.TrimSpace(expr))]; ok {
+		expr = a
 	}
 	f := strings.Fields(expr)
 	if len(f) != 5 {
@@ -177,8 +200,11 @@ func AnalyserCron(expr string) (cron, error) {
 	}
 	bornes := [5][2]int{{0, 59}, {0, 23}, {1, 31}, {1, 12}, {0, 7}}
 	dest := [5]*uint64{&c.minutes, &c.heures, &c.jours, &c.mois, &c.joursSemaine}
+	// noms[i] : premier nom vaut premiere.
+	noms := [5][]string{3: nomsMois, 4: nomsSemaine}
+	premiere := [5]int{3: 1, 4: 0}
 	for i, champ := range f {
-		v, err := analyserChamp(champ, bornes[i][0], bornes[i][1])
+		v, err := analyserChamp(strings.ToLower(champ), bornes[i][0], bornes[i][1], noms[i], premiere[i])
 		if err != nil {
 			return c, err
 		}
@@ -191,8 +217,16 @@ func AnalyserCron(expr string) (cron, error) {
 	return c, nil
 }
 
-// analyserChamp rend les valeurs permises d'un champ, entre min et max.
-func analyserChamp(champ string, min, max int) (uint64, error) {
+// analyserChamp rend les valeurs permises d'un champ, entre min et max ;
+// noms (le premier valant premiere) s'écrivent à la place des nombres,
+// pas dans le pas.
+func analyserChamp(champ string, min, max int, noms []string, premiere int) (uint64, error) {
+	valeur := func(s string) (int, error) {
+		if i := slices.Index(noms, s); i >= 0 {
+			return premiere + i, nil
+		}
+		return nombre(s)
+	}
 	var v uint64
 	for _, el := range strings.Split(champ, ",") {
 		plage, pasTexte, avecPas := strings.Cut(el, "/")
@@ -209,14 +243,14 @@ func analyserChamp(champ string, min, max int) (uint64, error) {
 			a, b = min, max
 		case intervalle:
 			var e1, e2 error
-			a, e1 = nombre(debut)
-			b, e2 = nombre(fin)
+			a, e1 = valeur(debut)
+			b, e2 = valeur(fin)
 			if e1 != nil || e2 != nil {
 				return 0, ErrCron
 			}
 		default:
 			var err error
-			if a, err = nombre(plage); err != nil {
+			if a, err = valeur(plage); err != nil {
 				return 0, ErrCron
 			}
 			b = a
