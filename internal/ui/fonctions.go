@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	_ "time/tzdata" // fuseaux embarqués : l'image n'a pas forcément /usr/share/zoneinfo
 
@@ -15,11 +16,30 @@ import (
 )
 
 // Horloge et fuseau d'affichage, remplaçables par les tests. Les heures sont
-// stockées en secondes Unix UTC et affichées dans le fuseau du conteneur (TZ).
+// stockées en secondes Unix UTC et affichées dans le fuseau du hub
+// (FixerFuseau), à défaut dans celui du conteneur (TZ).
 var (
 	maintenant = time.Now
-	fuseau     = func() *time.Location { return time.Local }
+	fuseau     = FuseauAffiche
 )
+
+var fuseauHub atomic.Pointer[time.Location]
+
+// FixerFuseau fixe le fuseau d'affichage des heures : celui des réglages
+// du hub (reglages.Fuseau), qui date aussi les fichiers produits.
+func FixerFuseau(loc *time.Location) {
+	if loc != nil {
+		fuseauHub.Store(loc)
+	}
+}
+
+// FuseauAffiche rend le fuseau d'affichage des heures.
+func FuseauAffiche() *time.Location {
+	if loc := fuseauHub.Load(); loc != nil {
+		return loc
+	}
+	return time.Local
+}
 
 // fonctions rend les fonctions offertes à tous les gabarits, liées à la
 // langue : t et tn traduisent (voir i18n.T, i18n.TN), langue la rend.

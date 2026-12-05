@@ -19,6 +19,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
+	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
 // Clés de la table reglages.
@@ -321,6 +322,9 @@ func enregistrer(ctx context.Context, d *app.Deps, u *app.Utilisateur, valeurs m
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err
+	}
+	if _, ok := valeurs[cleFuseau]; ok {
+		ui.FixerFuseau(Fuseau(ctx, d))
 	}
 	return v, publier(ctx, d, u, nil, action, v)
 }

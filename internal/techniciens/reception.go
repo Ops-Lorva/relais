@@ -14,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/reglages"
 )
 
 //go:embed i18n
@@ -69,7 +70,7 @@ func (s *service) modeTechnicien(ctx context.Context, boitierID int64, mt agentp
 			break
 		}
 	}
-	detail := detailAnnonce(mt)
+	detail := detailAnnonce(mt, reglages.Fuseau(ctx, s.d))
 	if !connu {
 		boitier, err := nomBoitier(ctx, s.d.DB, boitierID)
 		if err != nil {
@@ -118,7 +119,7 @@ func (s *service) refuser(ctx context.Context, boitierID int64, mt agentproto.Mo
 		return err
 	}
 	if err := journal.Ecrire(ctx, s.d.DB, acteurID, acteur, &boitierID, "journal.technician_pin_refused",
-		fmt.Sprintf("%s · %s", mt.Identifiant, detailAnnonce(mt))); err != nil {
+		fmt.Sprintf("%s · %s", mt.Identifiant, detailAnnonce(mt, reglages.Fuseau(ctx, s.d)))); err != nil {
 		return err
 	}
 
@@ -139,12 +140,13 @@ func (s *service) refuser(ctx context.Context, boitierID int64, mt agentproto.Mo
 	return nil
 }
 
-// detailAnnonce rend l'origine et l'heure annoncées par le boîtier.
-func detailAnnonce(mt agentproto.ModeTechnicien) string {
+// detailAnnonce rend l'origine et l'heure annoncées par le boîtier, dans
+// le fuseau du hub.
+func detailAnnonce(mt agentproto.ModeTechnicien, loc *time.Location) string {
 	if mt.Quand == 0 {
 		return mt.Origine
 	}
-	return mt.Origine + " · " + time.Unix(mt.Quand, 0).UTC().Format("2006-01-02 15:04:05 UTC")
+	return mt.Origine + " · " + time.Unix(mt.Quand, 0).In(loc).Format("2006-01-02 15:04:05 MST")
 }
 
 func nomBoitier(ctx context.Context, db *sql.DB, boitierID int64) (string, error) {

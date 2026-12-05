@@ -22,6 +22,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/reglages"
 	"github.com/Ops-Lorva/relais/internal/tunnel"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -105,7 +106,7 @@ func HandlerCaptures(d *app.Deps) http.Handler {
 			return
 		}
 		avantEnregistrer()
-		nomFichier := nom + "-" + time.Unix(lance, 0).UTC().Format("20060102T150405Z") + "-" + outil + ".pcapng"
+		nomFichier := nom + "-" + time.Unix(lance, 0).In(reglages.Fuseau(ctx, d)).Format("20060102T150405") + "-" + outil + ".pcapng"
 		if err := enregistrer(ctx, d, boitierID, outil, nomFichier, taille, sha, temp); err != nil {
 			mettreDeCote(d, temp)
 			if estDoublon(err) {

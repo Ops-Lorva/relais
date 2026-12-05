@@ -1,6 +1,7 @@
 package reglages
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
 // TestReglagesRedirigent : /settings garde son POST, la page GET déménage.
@@ -95,5 +97,21 @@ func TestEnregistrerUneCarte(t *testing.T) {
 	}
 	if courants(t, d).NTP != "192.0.2.1" {
 		t.Error("NTP invalide enregistré")
+	}
+}
+
+// TestAffichageAuFuseauDuHub : l'interface affiche les heures dans le
+// fuseau réglé, celui qui date les fichiers de configuration, dès le
+// démarrage et après un changement.
+func TestAffichageAuFuseauDuHub(t *testing.T) {
+	d, mux := hub(t)
+	if loc := ui.FuseauAffiche(); loc.String() != "Europe/Paris" {
+		t.Fatalf("au démarrage : %s", loc)
+	}
+	if w := poster(mux, "/settings", url.Values{"carte": {"systeme"}, "web_reseau_client": {"tous"}, "fuseau": {"America/Chicago"}, "ntp": {"192.0.2.1"}, "dns_secours": {""}}, admin); w.Code != http.StatusSeeOther {
+		t.Fatalf("carte système : %d\n%s", w.Code, w.Body)
+	}
+	if loc := ui.FuseauAffiche(); loc.String() != "America/Chicago" || Fuseau(context.Background(), d).String() != "America/Chicago" {
+		t.Fatalf("après le changement : %s", loc)
 	}
 }

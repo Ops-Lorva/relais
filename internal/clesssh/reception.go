@@ -13,6 +13,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/reglages"
 )
 
 //go:embed i18n
@@ -63,7 +64,7 @@ func (s *service) connexion(ctx context.Context, boitierID int64, c agentproto.S
 		return err
 	}
 
-	detail := detailAnnonce(c)
+	detail := detailAnnonce(c, reglages.Fuseau(ctx, s.d))
 	action := "journal.ssh_login"
 	if c.Action == "sortie" {
 		action = "journal.ssh_logout"
@@ -102,12 +103,13 @@ func (s *service) connexion(ctx context.Context, boitierID int64, c agentproto.S
 	return nil
 }
 
-// detailAnnonce rend l'adresse source et l'heure annoncées par le boîtier.
-func detailAnnonce(c agentproto.SSHConnexion) string {
+// detailAnnonce rend l'adresse source et l'heure annoncées par le boîtier,
+// dans le fuseau du hub.
+func detailAnnonce(c agentproto.SSHConnexion, loc *time.Location) string {
 	if c.Quand == 0 {
 		return c.Origine
 	}
-	return c.Origine + " · " + time.Unix(c.Quand, 0).UTC().Format("2006-01-02 15:04:05 UTC")
+	return c.Origine + " · " + time.Unix(c.Quand, 0).In(loc).Format("2006-01-02 15:04:05 MST")
 }
 
 func nomBoitier(ctx context.Context, db *sql.DB, boitierID int64) (string, error) {

@@ -107,6 +107,13 @@ func TestCaptureDeposee(t *testing.T) {
 	if taille != int64(len(pcapFactice)) || sha != bonne || !strings.HasSuffix(nom, ".pcapng") || !strings.HasPrefix(nom, "Relais-01") {
 		t.Fatalf("capture : %d %s %s", taille, sha, nom)
 	}
+	// Nom daté dans le fuseau du hub (Europe/Paris par défaut), pas en UTC.
+	var lance int64
+	b.d.DB.QueryRow(`SELECT lance_le FROM outils_executions WHERE id = ?`, id).Scan(&lance)
+	paris, _ := time.LoadLocation("Europe/Paris")
+	if veut := "Relais-01-" + time.Unix(lance, 0).In(paris).Format("20060102T150405") + "-" + id + ".pcapng"; nom != veut {
+		t.Fatalf("nom %q, attendu %q", nom, veut)
+	}
 }
 
 // TestCaptureTropGrosse : un corps annoncé au-delà de 200 Mio est refusé

@@ -30,6 +30,7 @@ var pages = ui.Analyser(gabarits, "gabarits/*.html")
 // Register monte les routes du paquet et branche l'envoi des réglages à
 // la connexion des boîtiers.
 func Register(mux *http.ServeMux, d *app.Deps) {
+	ui.FixerFuseau(Fuseau(context.Background(), d))
 	if d.Agents != nil {
 		brancher(d)
 		abonnerEtat(d)

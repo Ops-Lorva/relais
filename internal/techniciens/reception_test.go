@@ -88,6 +88,9 @@ func preparer(t *testing.T) (*app.Deps, *apptest.FauxAgents, int64, *app.Utilisa
 func TestModeTechnicienJournal(t *testing.T) {
 	d, agents, boitier, lea := preparer(t)
 	evts := ecouter(d, evenements.BoitierTechnicien)
+	if _, err := d.DB.Exec(`INSERT INTO reglages (cle, valeur, chiffre) VALUES ('fuseau', 'America/Chicago', 0)`); err != nil {
+		t.Fatal(err)
+	}
 	quand := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC).Unix()
 	agents.Recevoir(boitier, message(t, agentproto.ModeTechnicien{
 		UtilisateurID: lea.ID, Identifiant: "lea", Nom: "Quelqu'un d'autre", Action: "entree", Origine: "ssh", Quand: quand,
@@ -108,7 +111,7 @@ func TestModeTechnicienJournal(t *testing.T) {
 			t.Errorf("clé %q absente des catalogues", action)
 		}
 	}
-	if !strings.Contains(lignes[0].detail, "ssh") || !strings.Contains(lignes[0].detail, "2026-12-03") {
+	if !strings.Contains(lignes[0].detail, "ssh") || !strings.Contains(lignes[0].detail, "2026-12-03 04:00:00 CST") {
 		t.Errorf("détail : %q", lignes[0].detail)
 	}
 	recus := evts()

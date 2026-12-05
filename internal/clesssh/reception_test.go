@@ -106,6 +106,9 @@ func TestConnexionJournalisee(t *testing.T) {
 	nouveauService(d).brancher()
 	agents.Connecter(boitier)
 	evts := ecouter(d, evenements.BoitierSSH)
+	if _, err := d.DB.Exec(`INSERT INTO reglages (cle, valeur, chiffre) VALUES ('fuseau', 'America/Chicago', 0)`); err != nil {
+		t.Fatal(err)
+	}
 
 	quand := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC).Unix()
 	for _, c := range []agentproto.SSHConnexion{
@@ -144,7 +147,7 @@ func TestConnexionJournalisee(t *testing.T) {
 		}
 	}
 	if l := journal[0]; l.acteurID.Int64 != lea.ID || l.acteur != "Léa" ||
-		!strings.Contains(l.detail, "192.0.2.40") || !strings.Contains(l.detail, "2026-12-03") {
+		!strings.Contains(l.detail, "192.0.2.40") || !strings.Contains(l.detail, "2026-12-03 04:00:00 CST") {
 		t.Errorf("entrée de Léa : %+v", l)
 	}
 	// Connexion anonyme : au nom du compte tech, sans utilisateur ni
