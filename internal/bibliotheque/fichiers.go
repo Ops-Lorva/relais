@@ -179,7 +179,7 @@ func lireFichier(ctx context.Context, d *app.Deps, id int64) (*Fichier, error) {
 }
 
 func fichiersDuDossier(ctx context.Context, d *app.Deps, dossierID int64) ([]Fichier, error) {
-	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, taille, sha512, type, compatibilite FROM fichiers WHERE dossier_id = ? ORDER BY nom`, dossierID)
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, taille, sha512, type, compatibilite, IFNULL(ajoute_le, 0) FROM fichiers WHERE dossier_id = ? ORDER BY nom`, dossierID)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +187,7 @@ func fichiersDuDossier(ctx context.Context, d *app.Deps, dossierID int64) ([]Fic
 	var l []Fichier
 	for rows.Next() {
 		f := Fichier{DossierID: dossierID}
-		if err := rows.Scan(&f.ID, &f.Nom, &f.Taille, &f.SHA512, &f.Type, &f.Compatibilite); err != nil {
+		if err := rows.Scan(&f.ID, &f.Nom, &f.Taille, &f.SHA512, &f.Type, &f.Compatibilite, &f.AjouteLe); err != nil {
 			return nil, err
 		}
 		l = append(l, f)

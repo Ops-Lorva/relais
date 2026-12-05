@@ -3,6 +3,7 @@ package bibliotheque
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"crypto/md5"
 	"crypto/rand"
 	"crypto/sha512"
@@ -387,7 +388,7 @@ func TestPageBibliotheque(t *testing.T) {
 		t.Fatalf("code %d", w.Code)
 	}
 	corps := w.Body.String()
-	for _, attendu := range []string{"Cisco", "Catalyst 9200", "cat9k.bin", "SHA-512 ✓", "Nouveau dossier", "Ajouter un fichier", "Stockage du hub", "utilisés sur"} {
+	for _, attendu := range []string{"Cisco", "Catalyst 9200", "cat9k.bin", "Nouveau dossier", "Ajouter un fichier", "Espace disque"} {
 		if !strings.Contains(corps, attendu) {
 			t.Errorf("page sans %q", attendu)
 		}
@@ -644,7 +645,7 @@ func TestBibliothequeAvecSources(t *testing.T) {
 			t.Errorf("page de l'élément : %q absent", m)
 		}
 	}
-	if !strings.Contains(corps, `<a href="/library" style="color:inherit">Bibliothèque</a> › <a href="/library?source=`+strconv.FormatInt(source, 10)+`"`) {
+	if !strings.Contains(corps, `<div class="crumb"><a href="/library">Bibliothèque</a> / <a href="/library?source=`+strconv.FormatInt(source, 10)+`"`) {
 		t.Error("fil d'Ariane sans la racine Bibliothèque")
 	}
 	if w.Code != 200 || strings.Contains(corps, page+"/copy") {
@@ -734,4 +735,56 @@ func TestCopieFichierTechnicien(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers`); n != 0 {
 		t.Errorf("%d fichiers copiés", n)
 	}
+}
+
+// TestPanneauFichier : ?sel= ouvre le panneau du fichier dans la liste du
+// dossier : empreintes, téléchargement, envoi vers un boîtier, déplacement
+// (admin) et lien vers sa fiche ; un id hors du dossier n'ouvre rien.
+func TestPanneauFichier(t *testing.T) {
+	d, mux := hub(t)
+	d.DB.Exec(`INSERT INTO boitiers (id, nom, cree_le) VALUES (4, 'Relais-04', 0)`)
+	d.Agents.(*apptest.FauxAgents).Connecter(4)
+	cisco := dossier(t, d, nil, "Cisco")
+	autre := dossier(t, d, nil, "Autre")
+	id, err := AjouterFichier(context.Background(), d, cisco, "c9200.bin", strings.NewReader("contenu"), admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _ := lireFichier(context.Background(), d, id)
+	chemin := fmt.Sprintf("/library?folder=%d&sel=%d", cisco, id)
+	corps := servir(mux, httptest.NewRequest("GET", chemin, nil), admin).Body.String()
+	for _, attendu := range []string{`<aside class="drawer open"`, f.SHA512, f.MD5, fmt.Sprintf(`action="/library/files/%d/send"`, id),
+		`<option value="4">Relais-04</option>`, fmt.Sprintf(`href="/library/files/%d/download"`, id), fmt.Sprintf(`action="/library/files/%d/move"`, id),
+		fmt.Sprintf(`href="/library/files/%d"`, id), fmt.Sprintf(`data-sel="%d"`, id), `class="sel"`} {
+		if !strings.Contains(corps, attendu) {
+			t.Errorf("panneau sans %q", attendu)
+		}
+	}
+	corps = servir(mux, httptest.NewRequest("GET", fmt.Sprintf("/library?folder=%d&sel=%d", autre, id), nil), admin).Body.String()
+	if strings.Contains(corps, "drawer open") {
+		t.Error("panneau d'un fichier hors du dossier")
+	}
+	if strings.Contains(servir(mux, httptest.NewRequest("GET", chemin, nil), technicien).Body.String(), "/move\"") {
+		t.Error("déplacement proposé au technicien")
+	}
+}
+
+// TestEspaceDisque : la jauge s'appelle « Espace disque » ; aucun dossier
+// de site dans l'arbre de la bibliothèque.
+func TestEspaceDisque(t *testing.T) {
+	d, mux := hub(t)
+	d.DB.Exec(`INSERT INTO sites (id, nom, cree_le) VALUES (1, 'Clinique Nord', 0)`)
+	racine, err := RacineSite(context.Background(), d, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sous := dossier(t, d, &racine, "Configs")
+	corps := servir(mux, apptest.EnLangue(httptest.NewRequest("GET", "/library", nil), "fr"), admin).Body.String()
+	if !strings.Contains(corps, "Espace disque") || strings.Contains(corps, "Stockage du hub") {
+		t.Error("jauge mal nommée")
+	}
+	if strings.Contains(corps, "Clinique Nord") || strings.Contains(corps, "Configs") {
+		t.Error("dossier de site dans la bibliothèque")
+	}
+	_ = sous
 }

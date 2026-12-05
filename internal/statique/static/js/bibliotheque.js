@@ -15,7 +15,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // envoyerUn envoie un fichier et rend la main à suite(ok).
     var envoyerUn = function (fichier, suite) {
-      var li = document.createElement('li');
+      var li = document.createElement('div');
       var nom = document.createElement('span');
       nom.textContent = suivi.getAttribute('data-texte').replace('{0}', fichier.name);
       nom.style.flex = '1';

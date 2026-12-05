@@ -105,6 +105,18 @@ type vueBibliotheque struct {
 	Disque    bool
 	Sources   []brancheSource // arbre des sources, en lecture seule
 	Source    *vueSource      // dossier de source ouvert
+	Sel       *panneauFichier // fichier ouvert par ?sel=
+}
+
+// panneauFichier est le panneau d'un fichier du dossier courant.
+type panneauFichier struct {
+	Fichier   Fichier
+	Fermer    string
+	Presences []transferts.Presence
+	Cibles    []cible
+	Durees    []int
+	Sensible  bool
+	Dossiers  []Noeud // destinations du déplacement (admin)
 }
 
 // vueFichier est la donnée de la page fichier.
@@ -266,8 +278,51 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 			erreur(w, r, err)
 			return
 		}
+		var memeArbre []Noeud // destinations d'un fichier : même arbre que le dossier
+		for _, n := range liste {
+			if n.SiteID == v.Courant.SiteID {
+				memeArbre = append(memeArbre, n)
+			}
+		}
+		if v.Sel, err = panneau(r, d, v, memeArbre); err != nil {
+			erreur(w, r, err)
+			return
+		}
 	}
-	ui.Afficher(w, r, gabarits, "bibliotheque", ui.Page{Code: code, Titre: i18n.TC(ctx, "library.title"), Nav: "bibliotheque", Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "bibliotheque", ui.Page{Code: code, Titre: i18n.TC(ctx, "library.title"), Nav: "bibliotheque", Refaite: true, Donnees: v, Message: message})
+}
+
+// panneau rend le panneau du fichier ?sel= s'il est dans le dossier
+// courant, nil sinon.
+func panneau(r *http.Request, d *app.Deps, v vueBibliotheque, dossiers []Noeud) (*panneauFichier, error) {
+	id, err := strconv.ParseInt(r.URL.Query().Get("sel"), 10, 64)
+	if err != nil {
+		return nil, nil
+	}
+	ctx := r.Context()
+	u := app.UtilisateurDe(ctx)
+	for _, f := range v.Fichiers {
+		if f.ID != id || v.Courant == nil {
+			continue
+		}
+		complet, err := lireFichier(ctx, d, id)
+		if err != nil {
+			return nil, err
+		}
+		p := &panneauFichier{Fichier: *complet, Durees: durees, Dossiers: dossiers}
+		p.Fermer, _ = ui.Avec(r.URL, "sel", "")
+		if p.Sensible, err = dossierSensible(ctx, d, f.DossierID); err != nil {
+			return nil, err
+		}
+		if p.Presences, err = transferts.Etat(ctx, d, id, u); err != nil {
+			return nil, err
+		}
+		if p.Cibles, err = cibles(ctx, d, u); err != nil {
+			return nil, err
+		}
+		return p, nil
+	}
+	return nil, nil
 }
 
 // versFichiersDuSite mène l'ancienne entrée d'un site dans la
@@ -647,7 +702,7 @@ func afficherFichier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int
 		erreur(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "fichier", ui.Page{Code: code, Titre: f.Nom, Nav: "bibliotheque", Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "fichier", ui.Page{Code: code, Titre: f.Nom, Nav: "bibliotheque", Refaite: true, Donnees: v, Message: message})
 }
 
 // echecFichier réaffiche la page du fichier avec le message de l'erreur.

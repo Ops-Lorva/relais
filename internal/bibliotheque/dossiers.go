@@ -224,6 +224,9 @@ type Noeud struct {
 // Retrait rend le décalage, en pixels, du dossier dans l'arborescence.
 func (n Noeud) Retrait() int { return 14 + 16*n.Profondeur }
 
+// Niveau rend le niveau du dossier dans l'arbre (1 à 3).
+func (n Noeud) Niveau() int { return min(n.Profondeur+1, 3) }
+
 // Option rend le libellé du dossier dans un <select>, décalé selon sa profondeur.
 func (n Noeud) Option() string { return strings.Repeat("   ", n.Profondeur) + n.Nom }
 

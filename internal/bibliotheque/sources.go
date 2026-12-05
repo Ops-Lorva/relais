@@ -31,6 +31,9 @@ type brancheSource struct {
 	Courant    bool
 }
 
+// Niveau rend le niveau de la branche dans l'arbre (1 à 3).
+func (b brancheSource) Niveau() int { return min(b.Profondeur+1, 3) }
+
 // Retrait rend le décalage, en pixels, de la branche dans l'arbre.
 func (b brancheSource) Retrait() int { return 14 + 16*b.Profondeur }
 
@@ -150,7 +153,12 @@ func afficherSource(w http.ResponseWriter, r *http.Request, d *app.Deps, source 
 		erreur(w, r, err)
 		return
 	}
-	v := vueBibliotheque{Arbre: liste, Types: choixTypes(), Sources: arbreSources(elements, source, dossier)}
+	v := vueBibliotheque{Types: choixTypes(), Sources: arbreSources(elements, source, dossier)}
+	for _, n := range liste {
+		if n.SiteID == 0 {
+			v.Arbre = append(v.Arbre, n)
+		}
+	}
 	v.Stockage, v.Disque = stockage(d)
 	for _, e := range elements {
 		if e.SourceID != source || dossier != "" && e.Dossier != dossier {
@@ -165,7 +173,7 @@ func afficherSource(w http.ResponseWriter, r *http.Request, d *app.Deps, source 
 		introuvable(w, r)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "bibliotheque", ui.Page{Titre: i18n.TC(ctx, "library.title"), Nav: "bibliotheque", Donnees: v})
+	ui.Afficher(w, r, gabarits, "bibliotheque", ui.Page{Titre: i18n.TC(ctx, "library.title"), Nav: "bibliotheque", Refaite: true, Donnees: v})
 }
 
 // elementActif rend la configuration id d'une source active.
@@ -198,7 +206,7 @@ func pageElement(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreur(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "source", ui.Page{Titre: e.Nom, Nav: "bibliotheque", Donnees: v})
+	ui.Afficher(w, r, gabarits, "source", ui.Page{Titre: e.Nom, Nav: "bibliotheque", Refaite: true, Donnees: v})
 }
 
 // nomLibre rend nom s'il est libre dans le dossier, sinon « nom (2).ext »,

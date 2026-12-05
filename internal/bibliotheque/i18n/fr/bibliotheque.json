@@ -19,7 +19,7 @@
   "library.checksums": "Empreintes",
   "library.meta.added": "Ajouté",
   "library.meta.by": "par",
-  "library.storage.title": "Stockage du hub",
+  "library.storage.title": "Espace disque",
   "library.storage.used": "{0} utilisés sur {1}",
   "library.type.system_image": "Image système",
   "library.type.firmware": "Firmware",
@@ -63,5 +63,10 @@
   "library.sensitive": "Sensible",
   "library.audit.sensitive_download": "Télécharge le fichier sensible",
   "library.audit.file_moved": "Déplace le fichier",
-  "library.error.sensitive_move": "Un contenu sensible reste dans un dossier sensible de son site"
+  "library.error.sensitive_move": "Un contenu sensible reste dans un dossier sensible de son site",
+  "library.col.added": "Ajouté",
+  "library.open": "Ouvrir la fiche",
+  "library.choose_folder": "Choisissez un dossier",
+  "library.delete.confirm": "Supprimer {0}",
+  "library.details": "Détails"
 }

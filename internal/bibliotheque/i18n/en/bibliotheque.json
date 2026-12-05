@@ -19,7 +19,7 @@
   "library.checksums": "Checksums",
   "library.meta.added": "Added",
   "library.meta.by": "by",
-  "library.storage.title": "Hub storage",
+  "library.storage.title": "Disk space",
   "library.storage.used": "{0} used of {1}",
   "library.type.system_image": "System image",
   "library.type.firmware": "Firmware",
@@ -63,5 +63,10 @@
   "library.sensitive": "Sensitive",
   "library.audit.sensitive_download": "Downloads the sensitive file",
   "library.audit.file_moved": "Moves the file",
-  "library.error.sensitive_move": "Sensitive content stays in a sensitive folder of its site"
+  "library.error.sensitive_move": "Sensitive content stays in a sensitive folder of its site",
+  "library.col.added": "Added",
+  "library.open": "Open details",
+  "library.choose_folder": "Choose a folder",
+  "library.delete.confirm": "Delete {0}",
+  "library.details": "Details"
 }

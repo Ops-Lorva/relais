@@ -1,52 +1,24 @@
 {{define "contenu"}}{{$v := .Donnees}}{{$f := $v.Fichier}}{{$admin := estAdmin .Utilisateur}}
-<div style="font-size:14px;color:var(--muted)"><a href="/library" style="color:inherit">{{t "library.title"}}</a>{{range $v.Fil}} › <a href="/library?folder={{.ID}}" style="color:inherit">{{.Nom}}</a>{{end}}</div>
-<div class="hrow"><h3 style="overflow-wrap:anywhere">{{$f.Nom}}</h3>{{if $v.Sensible}}<span class="badge" data-sensible title="{{t "library.sensitive"}}" aria-label="{{t "library.sensitive"}}">🔒</span>{{end}}{{with $f.Copie}}<span class="badge">{{t "library.sources.copied_from" .}}</span>{{end}}{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
-  <div class="right">{{if $v.Sensible}}<form method="get" action="/library/files/{{$f.ID}}/download" data-elevation><button class="btn pri" type="submit">{{t "library.download"}}</button></form>{{else}}<a class="btn pri" href="/library/files/{{$f.ID}}/download">{{t "library.download"}}</a>{{end}}</div></div>
-<div class="meta"><span>{{t "library.col.size"}} <b>{{taille $f.Taille}}</b></span><span>{{t "library.meta.added"}} <b>{{date $f.AjouteLe}}</b></span>{{with $f.AjoutePar}}<span>{{t "library.meta.by"}} <b>{{.}}</b></span>{{end}}</div>
-<div class="card"><h4>{{t "library.checksums"}}</h4>
-  <ul class="list">
-    <li><span style="flex:none;width:70px;color:var(--muted)">SHA-512</span><code style="font:13px/1.5 'JetBrains Mono',monospace;overflow-wrap:anywhere;min-width:0">{{$f.SHA512}}</code></li>
-    <li><span style="flex:none;width:70px;color:var(--muted)">MD5</span><code style="font:13px/1.5 'JetBrains Mono',monospace;overflow-wrap:anywhere;min-width:0">{{$f.MD5}}</code></li>
-  </ul>
-</div>
-<div class="card"><h4>{{t "library.send.devices"}}</h4>
-  {{- if $v.Presences}}
-  <ul class="list">
-{{- range $v.Presences}}
-    <li><i class="dot{{if eq .Etat "pret"}} ok{{end}}"></i>{{.Boitier}}<span class="r">{{if eq .Etat "pret"}}{{t "library.send.state.ready"}} · {{t "library.send.until" (date .Jusqua)}}{{else if eq .Etat "en_cours"}}{{t "library.send.state.pending"}}{{else if eq .Etat "erreur"}}<span class="badge ko">{{t "library.send.state.error" .Erreur}}</span>{{else}}{{t "library.send.state.expired"}}{{end}}</span></li>
-{{- end}}
-  </ul>
-  {{- end}}
-  {{- if $v.Cibles}}
-  <form class="row" method="post" action="/library/files/{{$f.ID}}/send" style="margin-top:10px"{{if $v.Sensible}} data-elevation{{end}}>
-    <select name="boitier" aria-label="{{t "library.send.device"}}" style="flex:1;min-width:180px">
-      {{- range $v.Cibles}}<option value="{{.ID}}">{{.Nom}}</option>{{end}}
-    </select>
-    <select name="duree" aria-label="{{t "library.send.duration"}}">
-      {{- range $v.Durees}}<option value="{{.}}">{{t "library.send.hours" .}}</option>{{end}}
-    </select>
-    <button class="btn pri" type="submit">{{t "library.send.submit"}}</button>
-  </form>
-  {{- end}}
+<div class="crumb"><a href="/library">{{t "library.title"}}</a>{{range $v.Fil}} / <a href="/library?folder={{.ID}}">{{.Nom}}</a>{{end}}</div>
+<div class="ph"><h1 style="overflow-wrap:anywhere">{{$f.Nom}}</h1>{{if $v.Sensible}}<span class="badge" data-sensible>{{t "library.sensitive"}}</span>{{end}}{{with $f.Copie}}<span class="badge">{{t "library.sources.copied_from" .}}</span>{{end}}
+<div class="r">{{if $v.Sensible}}<form method="get" action="/library/files/{{$f.ID}}/download" data-elevation><button class="btn pri" type="submit">{{t "library.download"}}</button></form>{{else}}<a class="btn pri" href="/library/files/{{$f.ID}}/download">{{t "library.download"}}</a>{{end}}</div></div>
+{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+<div class="grid2">
+<div class="card"><h2>{{t "library.checksums"}}</h2><dl class="kv"><dt>{{t "library.col.size"}}</dt><dd>{{taille $f.Taille}}</dd><dt>{{t "library.col.added"}}</dt><dd>{{date $f.AjouteLe}}{{with $f.AjoutePar}} · {{.}}{{end}}</dd><dt>SHA-512</dt><dd class="mono">{{$f.SHA512}}</dd><dt>MD5</dt><dd class="mono">{{$f.MD5}}</dd></dl></div>
+<div class="card"><h2>{{t "library.send.devices"}}</h2>
+{{- if $v.Presences}}<div class="rows">{{range $v.Presences}}<div><span><i class="dot{{if eq .Etat "pret"}} ok{{end}}"></i> {{.Boitier}}</span><span>{{if eq .Etat "pret"}}{{t "library.send.state.ready"}} · {{t "library.send.until" (date .Jusqua)}}{{else if eq .Etat "en_cours"}}{{t "library.send.state.pending"}}{{else if eq .Etat "erreur"}}<span class="badge ko">{{t "library.send.state.error" .Erreur}}</span>{{else}}{{t "library.send.state.expired"}}{{end}}</span></div>{{end}}</div>{{end}}
+{{- if $v.Cibles}}<form class="inl" method="post" action="/library/files/{{$f.ID}}/send" style="margin-top:10px"{{if $v.Sensible}} data-elevation{{end}}><select class="sel" name="boitier" aria-label="{{t "library.send.device"}}">{{range $v.Cibles}}<option value="{{.ID}}">{{.Nom}}</option>{{end}}</select><select class="sel" name="duree" aria-label="{{t "library.send.duration"}}">{{range $v.Durees}}<option value="{{.}}">{{t "library.send.hours" .}}</option>{{end}}</select><button class="btn sm pri" type="submit">{{t "library.send.submit"}}</button></form>
+{{- else if not $v.Presences}}<div class="empty">—</div>{{end}}
 </div>
 {{- if $admin}}
-<form class="card form" method="post" action="/library/files/{{$f.ID}}">
-  <label>{{t "library.field.type"}}<select name="type"><option value=""{{if eq "" $f.Type}} selected{{end}}>{{t "library.type.none"}}</option>{{range $v.Types}}<option value="{{.Valeur}}"{{if eq .Valeur $f.Type}} selected{{end}}>{{t .Cle}}</option>{{end}}</select></label>
-  <label>{{t "library.field.compatibility"}}<input type="text" name="compatibilite" value="{{$f.Compatibilite}}" maxlength="200"></label>
-  <label class="plein">{{t "library.field.notes"}}<textarea name="notes">{{$f.Notes}}</textarea></label>
-  <div class="plein row"><button class="btn pri" type="submit">{{t "library.save"}}</button></div>
-</form>
-<form class="card row" method="post" action="/library/files/{{$f.ID}}/move"{{if $v.Sensible}} data-elevation{{end}}>
-  <select name="dossier" aria-label="{{t "library.folder"}}" style="flex:1;min-width:180px">
-    {{- range $v.Dossiers}}<option value="{{.ID}}"{{if eq .ID $f.DossierID}} selected{{end}}>{{.Option}}</option>{{end}}
-  </select>
-  <button class="btn" type="submit">{{t "library.move"}}</button>
-</form>
+<form class="card" method="post" action="/library/files/{{$f.ID}}"><h2>{{t "library.details"}}</h2><div class="form1">
+<label>{{t "library.field.type"}}<select class="sel" name="type"><option value=""{{if eq "" $f.Type}} selected{{end}}>{{t "library.type.none"}}</option>{{range $v.Types}}<option value="{{.Valeur}}"{{if eq .Valeur $f.Type}} selected{{end}}>{{t .Cle}}</option>{{end}}</select></label>
+<label>{{t "library.field.compatibility"}}<input class="in" type="text" name="compatibilite" value="{{$f.Compatibilite}}" maxlength="200"></label>
+<label>{{t "library.field.notes"}}<textarea class="in" name="notes" rows="3">{{$f.Notes}}</textarea></label>
+</div><div class="side-acts"><button class="btn pri" type="submit">{{t "library.save"}}</button></div></form>
+<div class="card"><h2>{{t "library.move"}}</h2><form class="inl" method="post" action="/library/files/{{$f.ID}}/move"{{if $v.Sensible}} data-elevation{{end}}><select class="sel" name="dossier" aria-label="{{t "library.folder"}}">{{range $v.Dossiers}}<option value="{{.ID}}"{{if eq .ID $f.DossierID}} selected{{end}}>{{.Option}}</option>{{end}}</select><button class="btn sm" type="submit">{{t "library.move"}}</button></form></div>
 {{- else}}
-<div class="card form">
-  <label>{{t "library.field.type"}}<span style="color:var(--ink);font-size:15px">{{or ($f.TypeLibelle langue) "—"}}</span></label>
-  <label>{{t "library.field.compatibility"}}<span style="color:var(--ink);font-size:15px">{{or $f.Compatibilite "—"}}</span></label>
-  <label class="plein">{{t "library.field.notes"}}<span style="color:var(--ink);font-size:15px;white-space:pre-wrap">{{or $f.Notes "—"}}</span></label>
-</div>
+<div class="card"><h2>{{t "library.details"}}</h2><div class="rows"><div><span>{{t "library.field.type"}}</span><span>{{or ($f.TypeLibelle langue) "—"}}</span></div><div><span>{{t "library.field.compatibility"}}</span><span>{{or $f.Compatibilite "—"}}</span></div><div><span>{{t "library.field.notes"}}</span><span style="white-space:pre-wrap">{{or $f.Notes "—"}}</span></div></div></div>
 {{- end}}
+</div>
 {{end}}

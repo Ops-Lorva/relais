@@ -262,6 +262,9 @@ form.inl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0}
 form.inl .in{width:auto;flex:1 1 140px}
 form.inl .in.court{flex:0 0 70px;width:70px}
 details.ren,details.conf{display:inline-block;vertical-align:middle}
+details.menu{position:relative;display:inline-block}details.menu>summary{list-style:none}details.menu>summary::-webkit-details-marker{display:none}
+details.menu>.card{position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:min(320px,calc(100vw - 32px));box-shadow:0 6px 18px rgba(0,0,0,.18)}
+details.menu>.card form{display:flex;gap:6px;align-items:center;flex-wrap:wrap}details.menu>.card .in,details.menu>.card .sel{flex:1 1 140px;min-width:0}
 details.ren>summary,details.conf>summary{list-style:none;display:inline-flex}
 details.ren>summary::-webkit-details-marker,details.conf>summary::-webkit-details-marker{display:none}
 details.ren[open],details.conf[open]{display:block;margin-top:6px}
@@ -276,7 +279,7 @@ details.ren[open]>form .in{flex:1 1 140px;min-width:0}
 .tree a,.tree .tlab{padding:4px 8px;border-radius:5px;display:flex;justify-content:space-between;gap:8px;color:var(--ink);text-decoration:none;font-size:13.5px}
 .tree .tlab{color:var(--muted);font-size:12px;font-weight:600;padding-top:8px}
 .tree a:hover{background:var(--hover)}
-.tree a.on{background:var(--hover);font-weight:600;color:var(--cable)}
+.tree a.on,.tree a[aria-current]{background:var(--hover);font-weight:600;color:var(--cable)}
 .tree small{color:var(--muted);font-weight:400}
 .tree a.l1,.tree .tlab.l1{padding-left:22px}.tree a.l2{padding-left:36px}.tree a.l3{padding-left:50px}
 

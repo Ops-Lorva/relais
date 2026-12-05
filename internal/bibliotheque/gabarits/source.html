@@ -1,24 +1,12 @@
 {{define "contenu"}}{{$v := .Donnees}}{{$e := $v.Element}}
-<div style="font-size:14px;color:var(--muted)"><a href="/library" style="color:inherit">{{t "library.title"}}</a> › <a href="/library?source={{$e.SourceID}}" style="color:inherit">{{$e.Source}}</a>{{with $e.Dossier}} › <a href="/library?source={{$e.SourceID}}&amp;path={{.}}" style="color:inherit">{{.}}</a>{{end}}</div>
-<div class="hrow"><h3 style="overflow-wrap:anywhere">{{$e.Nom}}</h3><span class="badge">{{t "library.sources.read_only"}}</span></div>
-<div class="meta"><span>{{t "library.col.file"}} <b>{{$e.Fichier}}</b></span><span>{{t "library.col.size"}} <b>{{taille $e.Taille}}</b></span></div>
-<div class="card form">
-  <label>{{t "library.field.type"}}<span style="color:var(--ink);font-size:15px">{{$e.TypeLibelle langue}}</span></label>
-  <label>{{t "library.field.compatibility"}}<span style="color:var(--ink);font-size:15px">{{or $e.Compatibilite "—"}}</span></label>
-  <label class="plein">{{t "library.field.notes"}}<span style="color:var(--ink);font-size:15px;white-space:pre-wrap">{{or $e.Notes "—"}}</span></label>
-</div>
-<div class="card"><h4>{{t "library.checksums"}}</h4>
-  <ul class="list">
-    <li><span style="flex:none;width:70px;color:var(--muted)">SHA-512</span><code style="font:13px/1.5 'JetBrains Mono',monospace;overflow-wrap:anywhere;min-width:0">{{$e.SHA512}}</code></li>
-    <li><span style="flex:none;width:70px;color:var(--muted)">MD5</span><code style="font:13px/1.5 'JetBrains Mono',monospace;overflow-wrap:anywhere;min-width:0">{{$e.MD5}}</code></li>
-  </ul>
-</div>
-{{- if and (estAdmin .Utilisateur) $v.Dossiers}}
-<form class="card row" method="post" action="/library/sources/{{$e.ID}}/copy">
-  <select name="dossier" aria-label="{{t "library.folder"}}" style="flex:1;min-width:180px">
-    {{- range $v.Dossiers}}<option value="{{.ID}}">{{.Option}}</option>{{end}}
-  </select>
-  <button class="btn pri" type="submit">{{t "library.sources.copy"}}</button>
-</form>
+<div class="crumb"><a href="/library">{{t "library.title"}}</a> / <a href="/library?source={{$e.SourceID}}">{{$e.Source}}</a>{{with $e.Dossier}} / <a href="/library?source={{$e.SourceID}}&amp;path={{.}}">{{.}}</a>{{end}}</div>
+<div class="ph"><h1 style="overflow-wrap:anywhere">{{$e.Nom}}</h1><span class="badge">{{t "library.sources.read_only"}}</span></div>
+<div class="grid2">
+<div class="card"><h2>{{t "library.checksums"}}</h2><dl class="kv"><dt>{{t "library.col.file"}}</dt><dd class="mono">{{$e.Fichier}}</dd><dt>{{t "library.col.size"}}</dt><dd>{{taille $e.Taille}}</dd><dt>SHA-512</dt><dd class="mono">{{$e.SHA512}}</dd><dt>MD5</dt><dd class="mono">{{$e.MD5}}</dd></dl></div>
+<div class="card"><h2>{{t "library.details"}}</h2><div class="rows"><div><span>{{t "library.field.type"}}</span><span>{{$e.TypeLibelle langue}}</span></div><div><span>{{t "library.field.compatibility"}}</span><span>{{or $e.Compatibilite "—"}}</span></div><div><span>{{t "library.field.notes"}}</span><span style="white-space:pre-wrap">{{or $e.Notes "—"}}</span></div></div>
+{{- if and (estAdmin $.Utilisateur) $v.Dossiers}}
+<form class="inl" method="post" action="/library/sources/{{$e.ID}}/copy" style="margin-top:12px"><select class="sel" name="dossier" aria-label="{{t "library.folder"}}">{{range $v.Dossiers}}<option value="{{.ID}}">{{.Option}}</option>{{end}}</select><button class="btn sm pri" type="submit">{{t "library.sources.copy"}}</button></form>
 {{- end}}
+</div>
+</div>
 {{end}}
