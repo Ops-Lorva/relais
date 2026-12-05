@@ -104,7 +104,7 @@ Côté hub (raison rendue par `Raison()` du flux ; « fermé par le hub » et «
 
 Côté boîtier (champ `raison` de `flux.ferme`) :
 
-- refus : « canal déjà ouvert », « port inconnu », « port occupé », « adaptateur absent », « type de flux non servi » ; depuis le jalon 4, « cible refusée » (flux `tcp` vers autre chose que `127.0.0.1:22`), « trop de shells » (trois shells au plus à la fois), « shell indisponible » (le service `relais-shell` ne répond pas), « connexion refusée » (rien n'écoute sur la cible du flux `tcp`) ;
+- refus : « canal déjà ouvert », « port inconnu », « port occupé », « adaptateur absent », « type de flux non servi » ; depuis le jalon 4, « cible refusée » (flux `tcp` vers autre chose que `127.0.0.1:22` ; depuis l'agent 0.7.0, vers une cible que `agentproto.CibleValide` n'admet pas, § 18), « trop de shells » (trois shells au plus à la fois), « shell indisponible » (le service `relais-shell` ne répond pas), « connexion refusée » (rien n'écoute sur la cible du flux `tcp`) ;
 - fin : « adaptateur retiré » (adaptateur débranché en plein flux), « fin du flux » (fin de lecture), sinon le texte de l'erreur.
 
 ## 5. Messages
@@ -218,9 +218,13 @@ Champs ajoutés au jalon 3, tous facultatifs : un hub du jalon 2 les ignore, un 
 - `wifi` (`EtatWifi`) : `{ "ssid": "Relais-07", "source": "hub", "clients": 2, "actif": true }`. `source` vaut `local` avant le rattachement (Wi‑Fi d'`install.sh`), `hub` ensuite. `desactive` (facultatif, absent si faux) vaut `true` quand les réglages du hub coupent le Wi‑Fi de gestion : `actif` est alors faux, `ssid` reste celui du réglage.
 - `reglages` (`EtatReglages`) : `{ "version": 7, "applique": true, "erreur": "" }`. Dit si les réglages de cette version sont appliqués au système (pare-feu, SSH, fuseau, NTP, Wi‑Fi). `reglages.ok` ne fait qu'accuser leur réception.
 
+Champ ajouté à l'agent 0.7.0, facultatif : un hub 0.6.1 l'ignore, un hub 0.7.0 lit l'état d'un agent 0.6.1 sans lui (§ 18).
+
+- `ports[].hostname` : nom d'hôte lu sur l'invite de l'équipement branché (`sw-acces-01` pour `sw-acces-01>`), absent tant qu'aucun nom n'a été lu.
+
 `Bienvenue` : `{ "boitier_id": 4, "nom": "Relais-04", "heure": 1796227200 }`
 
-`OuvrirFlux` : `{ "canal": 3, "type": "console", "port": "console1", "cols": 120, "lignes": 32 }` — `type` vaut `console`, `shell` ou `tcp` (jalon 4, § 12) ; `cible` (absent hors `tcp`) vaut `127.0.0.1:22`. Un agent antérieur refuse `shell` et `tcp` avec « type de flux non servi ».
+`OuvrirFlux` : `{ "canal": 3, "type": "console", "port": "console1", "cols": 120, "lignes": 32 }` — `type` vaut `console`, `shell` ou `tcp` (jalon 4, § 12) ; `cible` (absent hors `tcp`) vaut `127.0.0.1:22`, ou depuis l'agent 0.7.0 l'adresse d'un équipement (§ 18). Un agent antérieur refuse `shell` et `tcp` avec « type de flux non servi ».
 
 `FluxTaille` : `{ "canal": 3, "cols": 132, "lignes": 40 }`
 
@@ -416,7 +420,7 @@ Deux types de flux s'ajoutent à `console` au jalon 4. Ils passent par le lien a
   { "canal": 8, "type": "shell", "port": "", "cols": 120, "lignes": 32 }
   ```
 
-- **`tcp`** : connexion TCP du boîtier vers `cible`, qui ne peut être que `127.0.0.1:22` (le `sshd` du boîtier) ; toute autre cible est refusée (« cible refusée »). Délai d'ouverture : 5 s. Les trames binaires portent les octets de la connexion, sans autre encodage ; `flux.taille` et `flux.break` sont ignorés. Le hub n'ouvre un flux `tcp` que pour un rebond SSH authentifié par une clé de profil et autorisé sur le site du boîtier ; le chiffrement SSH va de bout en bout du poste au boîtier.
+- **`tcp`** : connexion TCP du boîtier vers `cible`, qui ne peut être que `127.0.0.1:22` (le `sshd` du boîtier) ; toute autre cible est refusée (« cible refusée »). Depuis l'agent 0.7.0, `cible` peut aussi être l'adresse d'un équipement, pour le terminal SSH du hub (§ 18). Délai d'ouverture : 5 s. Les trames binaires portent les octets de la connexion, sans autre encodage ; `flux.taille` et `flux.break` sont ignorés. Le hub n'ouvre un flux `tcp` que pour un rebond SSH authentifié par une clé de profil et autorisé sur le site du boîtier ; le chiffrement SSH va de bout en bout du poste au boîtier.
 
   ```json
   { "canal": 9, "type": "tcp", "port": "", "cols": 0, "lignes": 0, "cible": "127.0.0.1:22" }
@@ -682,3 +686,14 @@ Un dépôt de script typé (`relais_deposer --type`) porte en plus `X-Relais-Typ
 Après le lancement, le hub reporte l'échéance de l'opération à la fin au plus tard de l'exécution (`duree_max` du script, plus une minute) : elle reste en cours jusque-là. Un lancement sans exécution liée depuis 5 min (hub arrêté pendant le lancement) est clos en échec.
 
 Le hub publie `operation.terminee` ou `operation.echec` à la fin de l'exécution liée, et `equipement.non_revenu` pour chaque ligne `@alerte` reçue (3 messages distincts au plus par partie, quel que soit `niveau`).
+
+## 18. Connexions d'un boîtier (0.7.0)
+
+Depuis l'agent 0.7.0 (`agentproto.VersionAgentConnexions`, `agentproto.AgentSansConnexions`, mêmes règles de version que les portes précédentes, `0.7.0~rc.1` la précède). Les deux ajouts sont facultatifs : `version_proto` reste 1.
+
+- **Nom lu par la sonde.** Pendant la sonde de vitesse d'une console libre, l'agent lit le nom d'hôte sur la dernière ligne reçue, si elle est une invite IOS (`sw-acces-01>`, `sw-acces-01#`, `sw(config-if)#` ; paquet `internal/invite`) et le renvoie dans `ports[].hostname`. Un nom lu fait au plus 63 caractères, dans `[A-Za-z0-9._-]`, premier caractère alphanumérique ; rien n'est lu sur `Username:`, `Password:`, une invite ROMMON ou un shell. Un agent 0.6.1 n'envoie pas le champ : le hub ne lit alors le nom que sur le flux d'une console ouverte depuis lui. Un nom lu ne déclare aucune connexion.
+- **Flux `tcp` vers un équipement.** `cible` vaut `agentproto.CibleSSH` ou l'adresse d'un équipement sous la forme de `agentproto.CibleAdresse` : `192.0.2.10:22`, `[2001:db8::10]:22`. `agentproto.CibleValide` n'admet qu'une adresse unicast hors boucle locale et lien local, sans zone, ni IPv4 mappée en IPv6, sous sa forme canonique, port 1 à 65535 ; jamais un nom (rien n'est résolu). Le hub n'en demande une que vers une adresse SSH déclarée du boîtier, et jamais à un agent antérieur : celui-ci répondrait « cible refusée ».
+
+```json
+{ "canal": 10, "type": "tcp", "port": "", "cols": 0, "lignes": 0, "cible": "192.0.2.10:22" }
+```

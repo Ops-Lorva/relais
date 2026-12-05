@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/netip"
 	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/lignes"
@@ -66,11 +67,35 @@ const (
 const (
 	TypeConsole = "console" // port console du boîtier
 	TypeShell   = "shell"   // pseudo-terminal sous le compte de l'agent
-	TypeTCP     = "tcp"     // connexion TCP vers Cible, CibleSSH seulement
+	TypeTCP     = "tcp"     // connexion TCP vers Cible (CibleValide)
 )
 
-// CibleSSH est la seule cible permise d'un flux tcp : le sshd du boîtier.
+// CibleSSH est la cible d'un flux tcp vers le sshd du boîtier (rebond SSH).
 const CibleSSH = "127.0.0.1:22"
+
+// CibleAdresse rend la cible d'un flux tcp vers un équipement, sous la
+// forme canonique que CibleValide accepte : « 192.0.2.10:22 »,
+// « [2001:db8::10]:22 » ; une adresse IPv4 mappée est rendue en IPv4.
+func CibleAdresse(a netip.Addr, port uint16) string {
+	return netip.AddrPortFrom(a.Unmap(), port).String()
+}
+
+// CibleValide dit si c peut être la cible d'un flux tcp : CibleSSH, ou
+// l'adresse d'un équipement (agent 0.7.0) sous la forme de CibleAdresse,
+// unicast hors boucle locale et lien local, sans zone, port 1 à 65535.
+// Aucun nom n'est admis : rien n'est résolu.
+func CibleValide(c string) bool {
+	if c == CibleSSH {
+		return true
+	}
+	ap, err := netip.ParseAddrPort(c)
+	if err != nil {
+		return false
+	}
+	a := ap.Addr()
+	// La forme canonique écarte zéros de tête, IPv4 mappée et blancs.
+	return a.Zone() == "" && !a.Is4In6() && a.IsGlobalUnicast() && ap.Port() != 0 && CibleAdresse(a, ap.Port()) == c
+}
 
 // Message est l'enveloppe de tout message texte.
 type Message struct {
@@ -204,6 +229,9 @@ type Port struct {
 	Serie      string `json:"serie"` // numéro de série de l'équipement branché
 	// VitesseAuto : Vitesse a été détectée, pas imposée.
 	VitesseAuto bool `json:"vitesse_auto,omitempty"`
+	// Hostname : nom d'hôte lu sur l'invite de l'équipement pendant la
+	// sonde (agent 0.7.0) ; absent tant qu'aucun nom n'a été lu.
+	Hostname string `json:"hostname,omitempty"`
 }
 
 // Reseau est le réseau du boîtier côté client.
@@ -266,7 +294,8 @@ type OuvrirFlux struct {
 	Port   string `json:"port"` // console seulement
 	Cols   int    `json:"cols"`
 	Lignes int    `json:"lignes"`
-	// Cible : flux tcp seulement, CibleSSH et rien d'autre.
+	// Cible : flux tcp seulement ; CibleSSH, ou depuis l'agent 0.7.0
+	// l'adresse d'un équipement (CibleAdresse, CibleValide).
 	Cible string `json:"cible,omitempty"`
 }
 

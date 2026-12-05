@@ -22,6 +22,12 @@ var VersionAgentScripts = [3]int{0, 5, 0}
 // les lignes @equipement… dans la sortie brute sans les remonter.
 var VersionAgentOperations = [3]int{0, 6, 0}
 
+// VersionAgentConnexions est la première version d'agent qui lit le nom
+// d'hôte sur l'invite d'une console libre (Port.Hostname) et ouvre un flux
+// tcp vers l'adresse d'un équipement (CibleAdresse) ; un agent plus ancien
+// n'envoie pas de nom et refuse cette cible (« cible refusée »).
+var VersionAgentConnexions = [3]int{0, 7, 0}
+
 // AgentTropAncien dit si la version annoncée par l'agent (« 0.3.1 »,
 // « 0.4.0-2-gabc1234 ») précède VersionAgentMin. Une version illisible
 // (« dev » d'un agent compilé sans -ldflags, vide) est tenue pour récente.
@@ -34,6 +40,10 @@ func AgentSansScripts(version string) bool { return avant(version, VersionAgentS
 // AgentSansOperations dit si la version annoncée par l'agent précède
 // VersionAgentOperations, avec les mêmes règles que AgentTropAncien.
 func AgentSansOperations(version string) bool { return avant(version, VersionAgentOperations) }
+
+// AgentSansConnexions dit si la version annoncée par l'agent précède
+// VersionAgentConnexions, avec les mêmes règles que AgentTropAncien.
+func AgentSansConnexions(version string) bool { return avant(version, VersionAgentConnexions) }
 
 // avant dit si version précède min ; une version illisible est tenue pour
 // récente. Le premier « - » ou « + » coupe un suffixe sans effet (git

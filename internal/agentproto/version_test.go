@@ -26,6 +26,24 @@ func TestAgentSansOperations(t *testing.T) {
 	}
 }
 
+// TestAgentSansConnexions : la porte de la 0.7.0 (nom lu par la sonde,
+// flux tcp vers une adresse d'équipement) suit les règles de avant.
+func TestAgentSansConnexions(t *testing.T) {
+	if VersionAgentConnexions != [3]int{0, 7, 0} {
+		t.Fatalf("VersionAgentConnexions = %v", VersionAgentConnexions)
+	}
+	for v, ancien := range map[string]bool{
+		"0.6.1": true, "0.6.0": true, "0.5.0": true, "v0.6.1": true, "0.6.9-2-gabc1234": true,
+		"0.7.0~rc.1": true, "0.7.0~": true,
+		"0.7.0": false, "v0.7.0": false, "0.7.0-rc1": false, "0.7.1": false, "0.8.0~rc.1": false, "1.0.0": false,
+		"dev": false, "": false, "0.7": false,
+	} {
+		if got := AgentSansConnexions(v); got != ancien {
+			t.Errorf("AgentSansConnexions(%q) = %v, attendu %v", v, got, ancien)
+		}
+	}
+}
+
 // TestAvant : « - » et « + » coupent un suffixe sans effet sur la
 // comparaison (git describe, métadonnées) ; « ~ » marque une préversion
 // au sens Debian, qui précède la version (0.6.0~rc.1 < 0.6.0) ; une

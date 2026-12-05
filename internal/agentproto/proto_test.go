@@ -3,6 +3,7 @@ package agentproto
 import (
 	"bytes"
 	"encoding/json"
+	"net/netip"
 	"reflect"
 	"strings"
 	"testing"
@@ -359,6 +360,97 @@ func TestFluxShellEtTCP(t *testing.T) {
 	contient(t, string(b), `"type":"shell"`)
 	if TypeConsole != "console" || CibleSSH != "127.0.0.1:22" {
 		t.Fatal("constantes des flux")
+	}
+}
+
+// TestPortHostnameOmis : le nom lu sur l'invite (agent 0.7.0) n'est
+// sérialisé que s'il est connu ; un hub 0.6.1, dont Port n'a pas le
+// champ, relit l'état d'un agent 0.7.0 sans erreur.
+func TestPortHostnameOmis(t *testing.T) {
+	b, _ := json.Marshal(Port{ID: "console1", Nom: "FTDI FT232R USB UART", Adaptateur: true})
+	if strings.Contains(string(b), "hostname") {
+		t.Fatalf("hostname sérialisé vide : %s", b)
+	}
+	p := Port{ID: "console1", Nom: "FTDI FT232R USB UART", Adaptateur: true, Repond: true, Vitesse: 9600, Hostname: "sw-acces-01"}
+	m, err := Nouveau(TEtat, Etat{Ports: []Port{p}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	contient(t, string(m.Data), `"hostname":"sw-acces-01"`)
+	var e Etat
+	if err := m.Lire(&e); err != nil || len(e.Ports) != 1 || e.Ports[0] != p {
+		t.Fatalf("relu %+v %v", e, err)
+	}
+	// Port tel que le hub 0.6.1 le déclare.
+	type port061 struct {
+		ID          string `json:"id"`
+		Nom         string `json:"nom"`
+		Adaptateur  bool   `json:"adaptateur"`
+		Repond      bool   `json:"repond"`
+		Vitesse     int    `json:"vitesse"`
+		Serie       string `json:"serie"`
+		VitesseAuto bool   `json:"vitesse_auto,omitempty"`
+	}
+	var ancien struct {
+		Ports []port061 `json:"ports"`
+	}
+	if err := m.Lire(&ancien); err != nil || len(ancien.Ports) != 1 || ancien.Ports[0].ID != "console1" || ancien.Ports[0].Vitesse != 9600 {
+		t.Fatalf("hub 0.6.1 : %+v %v", ancien, err)
+	}
+}
+
+// TestCibleValide : un flux tcp vise le sshd du boîtier (CibleSSH) ou
+// l'adresse d'un équipement, unicast, hors boucle locale, sous sa forme
+// canonique (CibleAdresse), port 1 à 65535 ; jamais un nom d'hôte, une
+// adresse IPv4 mappée en IPv6, une zone, une multidiffusion.
+func TestCibleValide(t *testing.T) {
+	if c := CibleAdresse(netip.MustParseAddr("192.0.2.10"), 22); c != "192.0.2.10:22" {
+		t.Fatalf("CibleAdresse = %q", c)
+	}
+	if c := CibleAdresse(netip.MustParseAddr("::ffff:192.0.2.10"), 2222); c != "192.0.2.10:2222" {
+		t.Fatalf("CibleAdresse mappée = %q", c)
+	}
+	if c := CibleAdresse(netip.MustParseAddr("2001:db8::10"), 22); c != "[2001:db8::10]:22" {
+		t.Fatalf("CibleAdresse IPv6 = %q", c)
+	}
+	for c, ok := range map[string]bool{
+		CibleSSH:            true,
+		"192.0.2.10:22":     true,
+		"198.51.100.21:22":  true,
+		"203.0.113.31:2222": true,
+		"10.0.0.1:22":       true,
+		"[2001:db8::10]:22": true,
+		"192.0.2.10:65535":  true,
+		"192.0.2.10:1":      true,
+
+		"":                       false,
+		"127.0.0.1:2222":         false,
+		"127.0.0.2:22":           false,
+		"[::1]:22":               false,
+		"0.0.0.0:22":             false,
+		"[::]:22":                false,
+		"192.0.2.10:0":           false,
+		"192.0.2.10:65536":       false,
+		"192.0.2.10":             false,
+		"192.0.2.10:":            false,
+		"192.0.2.10:ssh":         false,
+		"sw-acces-01:22":         false,
+		"localhost:22":           false,
+		"[::ffff:192.0.2.10]:22": false,
+		"[::ffff:127.0.0.1]:22":  false,
+		"[fe80::1%eth0]:22":      false,
+		"[fe80::1]:22":           false,
+		"169.254.0.1:22":         false,
+		"224.0.0.1:22":           false,
+		"[ff02::1]:22":           false,
+		"255.255.255.255:22":     false,
+		"192.0.2.010:22":         false,
+		" 192.0.2.10:22":         false,
+		"192.0.2.10:022":         false,
+	} {
+		if got := CibleValide(c); got != ok {
+			t.Errorf("CibleValide(%q) = %v, attendu %v", c, got, ok)
+		}
 	}
 }
 
