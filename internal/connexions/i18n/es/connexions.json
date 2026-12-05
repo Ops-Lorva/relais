@@ -1,0 +1,13 @@
+{
+  "connexions.console": "Consola {0}",
+  "connexions.error.not_found": "No encontrado",
+  "connexions.error.forbidden": "Reservado a los técnicos del sitio",
+  "connexions.error.name": "Nombre rechazado",
+  "connexions.error.address": "Solo dirección IPv4 privada, puerto 1 a 65535",
+  "connexions.error.known": "Dirección ya declarada",
+  "connexions.error.internal": "Error interno",
+  "connexions.audit.renamed": "Cambia el nombre de una conexión",
+  "connexions.audit.name_reset": "Devuelve a una conexión su nombre leído",
+  "connexions.audit.added": "Declara una dirección SSH",
+  "connexions.audit.retired": "Retira una dirección declarada"
+}

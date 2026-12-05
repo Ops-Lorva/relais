@@ -1,0 +1,13 @@
+{
+  "connexions.console": "Console {0}",
+  "connexions.error.not_found": "Not found",
+  "connexions.error.forbidden": "Reserved for the site's technicians",
+  "connexions.error.name": "Name refused",
+  "connexions.error.address": "Private IPv4 address only, port 1 to 65535",
+  "connexions.error.known": "Address already declared",
+  "connexions.error.internal": "Internal error",
+  "connexions.audit.renamed": "Renames a connection",
+  "connexions.audit.name_reset": "Restores a connection's read name",
+  "connexions.audit.added": "Declares an SSH address",
+  "connexions.audit.retired": "Removes a declared address"
+}

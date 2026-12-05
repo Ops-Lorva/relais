@@ -131,6 +131,8 @@ func nouveauBanc(t *testing.T) *banc {
 		// même en console, ne l'est plus).
 		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
 			SELECT id, 'ssh', 1, '192.0.2.2', 'manuel', 1 FROM equipements WHERE serie = 'FOC1'`,
+		// Refonte 0.7 : la règle du coffre lit connexions_declarees.
+		`INSERT INTO connexions_declarees (boitier_id, type, adresse, ajoutee_le) VALUES (1, 'ssh', '192.0.2.2', 0)`,
 	} {
 		if _, err := d.DB.Exec(q); err != nil {
 			t.Fatal(err)

@@ -68,6 +68,36 @@ func ouvrirBase061(t *testing.T) (*sql.DB, string) {
 	return db, dossier
 }
 
+// ouvrirJusqua ouvre la base de chemin par Ouvrir en n'appliquant que
+// les migrations jusqu'à version comprise : les suivantes sont notées
+// appliquées avant l'ouverture. Sert au test d'une migration dont les
+// suivantes changent les mêmes tables.
+func ouvrirJusqua(t *testing.T, chemin, version string) *sql.DB {
+	t.Helper()
+	noms, err := fs.Glob(migrations, "migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	brute, err := sql.Open("sqlite3", "file:"+chemin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, nom := range noms {
+		if v := nom[len("migrations/"):]; v > version {
+			if _, err := brute.Exec(`INSERT INTO schema_migrations (version, appliquee_le) VALUES (?, 0)`, v); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	brute.Close()
+	db, err := Ouvrir(context.Background(), chemin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
 // cleBase061 rend le trousseau de la clé de test de la base témoin.
 func cleBase061(t *testing.T) *chiffrement.Trousseau {
 	t.Helper()

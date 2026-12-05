@@ -1,0 +1,92 @@
+package connexions
+
+import (
+	"errors"
+	"log"
+	"net/http"
+	"net/netip"
+	"strconv"
+	"strings"
+
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/ui"
+)
+
+// Register monte les actions sur les connexions d'un boîtier. Déclarer ou
+// retirer une adresse change les cibles du coffre : session élevée.
+func Register(mux *http.ServeMux, d *app.Deps) {
+	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps, int64)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+			if err != nil {
+				ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "connexions.error.not_found"))
+				return
+			}
+			h(w, r, d, id)
+		}
+	}
+	mux.HandleFunc("POST /devices/{id}/connections/ssh", auth.ExigerElevation(d, avec(ajouterSSH)))
+	mux.HandleFunc("POST /devices/{id}/connections/{c}/name", avec(renommer))
+	mux.HandleFunc("POST /devices/{id}/connections/{c}/name/reset", avec(revenir))
+	mux.HandleFunc("POST /devices/{id}/connections/{c}/retire", auth.ExigerElevation(d, avec(retirer)))
+}
+
+func renommer(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
+	ctx := r.Context()
+	repondre(w, r, id, Renommer(ctx, d, app.UtilisateurDe(ctx), id, r.PathValue("c"), r.PostFormValue("nom")))
+}
+
+func revenir(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
+	ctx := r.Context()
+	repondre(w, r, id, RevenirAuNomLu(ctx, d, app.UtilisateurDe(ctx), id, r.PathValue("c")))
+}
+
+func ajouterSSH(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
+	ctx := r.Context()
+	a, err := netip.ParseAddr(strings.TrimSpace(r.PostFormValue("adresse")))
+	port := 22
+	if p := strings.TrimSpace(r.PostFormValue("port")); p != "" && err == nil {
+		port, err = strconv.Atoi(p)
+	}
+	if err != nil {
+		// Contrôle des droits d'abord : une saisie illisible ne révèle pas
+		// le boîtier.
+		if err := boitierPour(ctx, d, app.UtilisateurDe(ctx), id); err != nil {
+			repondre(w, r, id, err)
+			return
+		}
+		repondre(w, r, id, ErrAdresse)
+		return
+	}
+	_, err = AjouterSSH(ctx, d, app.UtilisateurDe(ctx), id, a, port)
+	repondre(w, r, id, err)
+}
+
+func retirer(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
+	ctx := r.Context()
+	repondre(w, r, id, Retirer(ctx, d, app.UtilisateurDe(ctx), id, r.PathValue("c")))
+}
+
+// repondre renvoie vers le boîtier, ou rend l'erreur.
+func repondre(w http.ResponseWriter, r *http.Request, id int64, err error) {
+	ctx := r.Context()
+	switch {
+	case err == nil:
+		http.Redirect(w, r, "/devices/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+	case errors.Is(err, ErrInconnue):
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "connexions.error.not_found"))
+	case errors.Is(err, ErrInterdit):
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "connexions.error.forbidden"))
+	case errors.Is(err, ErrNom):
+		ui.Erreur(w, r, http.StatusUnprocessableEntity, i18n.TC(ctx, "connexions.error.name"))
+	case errors.Is(err, ErrAdresse):
+		ui.Erreur(w, r, http.StatusUnprocessableEntity, i18n.TC(ctx, "connexions.error.address"))
+	case errors.Is(err, ErrDejaDeclaree):
+		ui.Erreur(w, r, http.StatusUnprocessableEntity, i18n.TC(ctx, "connexions.error.known"))
+	default:
+		log.Printf("connexions: %s %s : %v", r.Method, r.URL.Path, err)
+		ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(ctx, "connexions.error.internal"))
+	}
+}

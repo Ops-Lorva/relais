@@ -16,6 +16,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/identifiants"
 	"github.com/Ops-Lorva/relais/internal/journal"
@@ -417,36 +418,10 @@ func connexionDeclaree(ctx context.Context, d *app.Deps, b boitier, connexion st
 
 // declarees rend les connexions réseau (« ssh:<adresse> »,
 // « telnet:<adresse> ») déclarées sur le boîtier, seules cibles d'un
-// identifiant du coffre hors admin (décision du 04/12) : connexions
-// marquées declaree (ajoutées par un humain ; une adresse lue dans les
-// lignes @ d'un équipement ne l'est jamais) d'un équipement lu (non candidat) du
-// boîtier ou de son site, et adresses des candidats ajoutés à la main sur
-// le site ou le boîtier, non retirés, en ssh comme en telnet. L'adresse de
-// gestion seule ne déclare rien.
+// identifiant du coffre hors admin avec ses consoles (décision du 04/12,
+// refonte 0.7) : adresses de connexions_declarees non retirées, ajoutées
+// à la main sur ce boîtier (connexions.Declarees). Ni l'inventaire, ni un
+// nom lu, ni l'adresse de gestion ne déclarent rien.
 func declarees(ctx context.Context, d *app.Deps, b boitier) ([]string, error) {
-	rows, err := d.DB.QueryContext(ctx, `SELECT c.type, c.adresse FROM equipement_connexions c JOIN equipements e ON e.id = c.equipement_id
-		WHERE c.declaree = 1 AND e.candidat = 0 AND c.type IN ('ssh', 'telnet') AND c.adresse IS NOT NULL
-			AND (c.boitier_id = ? OR e.boitier_id = ? OR (e.site_id IS NOT NULL AND e.site_id = ?))
-		UNION ALL SELECT t.type, c.adresse FROM candidats c, (SELECT 'ssh' AS type UNION ALL SELECT 'telnet') t
-		WHERE c.source = 'manuel' AND c.retire_le IS NULL AND (c.boitier_id = ? OR (c.site_id IS NOT NULL AND c.site_id = ?))`,
-		b.ID, b.ID, b.siteID, b.ID, b.siteID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var l []string
-	for rows.Next() {
-		var typ, adresse string
-		if err := rows.Scan(&typ, &adresse); err != nil {
-			return nil, err
-		}
-		a, err := netip.ParseAddr(adresse)
-		if err != nil {
-			continue
-		}
-		if v := typ + ":" + a.String(); !slices.Contains(l, v) {
-			l = append(l, v)
-		}
-	}
-	return l, rows.Err()
+	return connexions.Declarees(ctx, d, b.ID)
 }

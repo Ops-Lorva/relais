@@ -12,6 +12,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/boitiers"
 	"github.com/Ops-Lorva/relais/internal/configs"
+	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/console"
 	"github.com/Ops-Lorva/relais/internal/equipements"
 	"github.com/Ops-Lorva/relais/internal/executions"
@@ -52,6 +53,7 @@ func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 	for _, register := range []func(*http.ServeMux, *app.Deps){
 		console.Register,
 		boitiers.Register,
+		connexions.Register,
 		sites.Register,
 		utilisateurs.Register,
 		bibliotheque.Register,

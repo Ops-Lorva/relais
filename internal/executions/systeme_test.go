@@ -157,6 +157,9 @@ func TestLancerSystemeCoffre(t *testing.T) {
 			SELECT id, 'telnet', 1, '203.0.113.21', 'manuel', 1 FROM equipements WHERE serie = 'FOC1'`,
 		// Connexion déclarée, mais d'un candidat : refusée.
 		`INSERT INTO equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree) VALUES (20, 'ssh', 1, '203.0.113.22', 'manuel', 1)`,
+		// Refonte 0.7 : déclarée par connexions_declarees (l'inventaire ne
+		// déclare plus).
+		`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le) VALUES (1, 'telnet', '203.0.113.21', 23, 0)`,
 	} {
 		if _, err := b.d.DB.Exec(q); err != nil {
 			t.Fatal(err)

@@ -82,11 +82,9 @@ func TestMigration700SurBase061(t *testing.T) {
 	avant, colonnes := instantane(t, brute)
 	brute.Close()
 
-	db, err := Ouvrir(ctx, chemin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	// Les migrations suivantes remplissent ces colonnes (710) : seule 700
+	// est appliquée ici.
+	db := ouvrirJusqua(t, chemin, "700_refonte.sql")
 	if n := compter(t, db, `SELECT COUNT(*) FROM schema_migrations WHERE version = '700_refonte.sql'`); n != 1 {
 		t.Fatalf("700 appliquée %d fois", n)
 	}
