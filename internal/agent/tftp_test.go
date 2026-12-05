@@ -345,3 +345,100 @@ func TestTFTPHorsFenetre(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// quotasTest remplace les quotas des dépôts TFTP le temps du test.
+func quotasTest(t *testing.T, enAttente int, octets int64, parMinute int) {
+	t.Helper()
+	a, o, p := depotsEnAttenteMax, octetsDepotsMax, wrqParMinute
+	depotsEnAttenteMax, octetsDepotsMax, wrqParMinute = enAttente, octets, parMinute
+	t.Cleanup(func() { depotsEnAttenteMax, octetsDepotsMax, wrqParMinute = a, o, p })
+}
+
+// codeTFTP rend le code d'erreur TFTP de err, -1 si ce n'en est pas une.
+func codeTFTP(err error) int {
+	var e *erreurTFTP
+	if errors.As(err, &e) {
+		return int(e.code)
+	}
+	return -1
+}
+
+// TestQuotaDepotsEnAttente : au-delà de depotsEnAttenteMax dépôts pas
+// encore remontés au hub, un WRQ est refusé (allocation dépassée) ; les
+// dépôts déjà envoyés, refusés ou interrompus ne comptent pas (M2).
+func TestQuotaDepotsEnAttente(t *testing.T) {
+	quotasTest(t, 3, 1<<20, 100)
+	f, dir := fichiersVides(t)
+	depots := filepath.Join(dir, DossierDepots)
+	for _, nom := range []string{"a-confg.envoye", "b-confg.refuse", "c-confg.incomplet", "d-confg", "e-confg"} {
+		os.WriteFile(filepath.Join(depots, nom), []byte("x"), 0o600)
+	}
+	serveur := lancerTFTP(t, f, depots)
+	if err := ecrireTFTP(t, serveur, "f-confg", []byte("hostname f\n")); err != nil {
+		t.Fatalf("troisième dépôt en attente : %v", err)
+	}
+	if err := ecrireTFTP(t, serveur, "g-confg", []byte("hostname g\n")); codeTFTP(err) != tftpPlein {
+		t.Fatalf("quatrième dépôt en attente : %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(depots, "g-confg")); err == nil {
+		t.Fatal("dépôt refusé écrit quand même")
+	}
+}
+
+// TestQuotaOctetsDepots : le dossier des dépôts ne dépasse pas
+// octetsDepotsMax ; un dépôt qui le ferait est arrêté et gardé à part
+// (.incomplet), un tsize trop grand est refusé d'emblée.
+func TestQuotaOctetsDepots(t *testing.T) {
+	quotasTest(t, 100, 10_000, 100)
+	f, dir := fichiersVides(t)
+	depots := filepath.Join(dir, DossierDepots)
+	os.WriteFile(filepath.Join(depots, "ancien.envoye"), bytes.Repeat([]byte("x"), 6000), 0o600)
+	serveur := lancerTFTP(t, f, depots)
+	if err := ecrireTFTP(t, serveur, "petit", bytes.Repeat([]byte("p"), 3000)); err != nil {
+		t.Fatalf("dans le quota : %v", err)
+	}
+	if err := ecrireTFTP(t, serveur, "annonce", nil, "tsize", "2000"); codeTFTP(err) != tftpPlein {
+		t.Fatalf("tsize au-delà du quota : %v", err)
+	}
+	if err := ecrireTFTP(t, serveur, "gros", bytes.Repeat([]byte("g"), 2000)); codeTFTP(err) != tftpPlein {
+		t.Fatalf("au-delà du quota : %v", err)
+	}
+	// Le serveur renomme après avoir répondu.
+	for i := 0; ; i++ {
+		if _, err := os.Stat(filepath.Join(depots, "gros.incomplet")); err == nil {
+			break
+		}
+		if i == 100 {
+			t.Fatal("dépôt au-delà du quota non gardé à part")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := os.Stat(filepath.Join(depots, "gros")); err == nil {
+		t.Fatal("dépôt au-delà du quota pris pour complet")
+	}
+}
+
+// TestDebitWRQParSource : une adresse ne fait pas plus de wrqParMinute
+// dépôts par minute ; au-delà, refus propre, sans fichier créé.
+func TestDebitWRQParSource(t *testing.T) {
+	quotasTest(t, 100, 1<<20, 2)
+	f, dir := fichiersVides(t)
+	depots := filepath.Join(dir, DossierDepots)
+	serveur := lancerTFTP(t, f, depots)
+	for i := range 2 {
+		if err := ecrireTFTP(t, serveur, "sw-"+strconv.Itoa(i), []byte("hostname sw\n")); err != nil {
+			t.Fatalf("dépôt %d : %v", i, err)
+		}
+	}
+	if err := ecrireTFTP(t, serveur, "sw-2", []byte("hostname sw\n")); codeTFTP(err) != tftpNonDefini {
+		t.Fatalf("troisième dépôt de la minute : %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(depots, "sw-2")); err == nil {
+		t.Fatal("dépôt refusé écrit quand même")
+	}
+	// La lecture n'est pas limitée par le débit des dépôts.
+	cacheDirect(t, f, "lu.cfg", []byte("x"), time.Now().Add(time.Hour))
+	if _, _, err := lireTFTP(t, serveur, "lu.cfg"); err != nil {
+		t.Fatalf("lecture : %v", err)
+	}
+}

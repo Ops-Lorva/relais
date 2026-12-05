@@ -641,7 +641,9 @@ X-Relais-Nom: <nom du fichier, UTF-8 encodé par url.PathEscape>
 X-Relais-SHA256: <empreinte SHA-256 du corps>
 ```
 
-Le hub 0.7.0 en fait un fichier de configuration du site du boîtier (Site › Fichiers › Configurations, `<nom d'hôte>_<AAAA-MM-JJ>_<HHMM>.cfg`, voir [`connexions-et-configurations.md`](connexions-et-configurations.md)) ; le type est déduit du nom. Réponses : 201 gardé (ou identique au précédent) ; 400 en-tête absent ou mal formé, empreinte fausse ; 401 jeton refusé ; 413 trop gros.
+Le hub 0.7.0 en fait un fichier de configuration du site du boîtier (Site › Fichiers › Configurations, `<nom d'hôte>_<AAAA-MM-JJ>_<HHMM>.cfg`, voir [`connexions-et-configurations.md`](connexions-et-configurations.md)) ; le type est déduit du nom. Depuis la correction M2 de l'audit v1, le fichier est marqué « déposé par le réseau » (`fichiers.depose_reseau`).
+
+Le boîtier refuse un WRQ, sans rien écrire, au-delà de 32 dépôts en attente (ni `.envoye`, ni `.refuse`, ni `.incomplet`), de 256 Mio dans le dossier des dépôts, de 6 WRQ par minute et par adresse source ou de 4 WRQ simultanés : erreur TFTP 3 (allocation dépassée) pour la place, 0 (« try later ») pour le débit. Un dépôt qui dépasserait la place restante est arrêté et gardé en `.incomplet`. Réponses : 201 gardé (ou identique au précédent) ; 400 en-tête absent ou mal formé, empreinte fausse ; 401 jeton refusé ; 413 trop gros.
 
 Côté boîtier, le dépôt est noté dans `depots-tftp.json` (état de l'agent) dès son annonce, puis téléversé à chaque nouveau dépôt et toutes les minutes, jusqu'à une réponse du hub. Le fichier n'est jamais supprimé ni écrasé ; il est renommé selon la réponse :
 

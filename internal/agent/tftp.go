@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,6 +33,7 @@ const (
 	tftpOACK  = 6
 
 	// Codes d'erreur.
+	tftpNonDefini   = 0
 	tftpIntrouvable = 1
 	tftpAcces       = 2
 	tftpPlein       = 3
@@ -45,6 +47,103 @@ const (
 	TailleMaxDepot  = 64 << 20
 	tailleRequeteMx = 1024
 )
+
+// Quotas des dépôts TFTP du boîtier (M2 de l'audit v1), variables pour
+// les tests : dépôts pas encore remontés au hub, octets du dossier des
+// dépôts (tout fichier, rien n'y étant supprimé), écritures par minute et
+// par adresse, écritures simultanées. Au-delà, le WRQ est refusé.
+var (
+	depotsEnAttenteMax       = 32
+	octetsDepotsMax    int64 = 256 << 20
+	wrqParMinute             = 6
+)
+
+const (
+	wrqSimultanes = 4
+	sourcesMax    = 256 // adresses suivies pour le débit
+)
+
+// quotasDepots tient le débit des WRQ par adresse et les écritures en
+// cours d'un serveur TFTP.
+type quotasDepots struct {
+	depots string
+
+	mu      sync.Mutex
+	actifs  int
+	sources map[netip.Addr][]time.Time // WRQ de la dernière minute
+}
+
+// errQuota : WRQ refusé par un quota (message envoyé à l'équipement).
+type errQuota struct {
+	code uint16
+	msg  string
+}
+
+func (e *errQuota) Error() string { return e.msg }
+
+// prendre réserve une écriture pour source et rend le nombre d'octets
+// qu'elle peut écrire, ou le refus ; liberer rend la réservation.
+func (q *quotasDepots) prendre(source netip.Addr, maintenant time.Time) (int64, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for a, l := range q.sources {
+		l = slices.DeleteFunc(l, func(t time.Time) bool { return maintenant.Sub(t) >= time.Minute })
+		if len(l) == 0 {
+			delete(q.sources, a)
+		} else {
+			q.sources[a] = l
+		}
+	}
+	// Table pleine : une adresse inconnue attend qu'une place se libère,
+	// sans qu'aucune adresse suivie ne soit oubliée.
+	l, connue := q.sources[source]
+	if len(l) >= wrqParMinute || (!connue && len(q.sources) >= sourcesMax) {
+		return 0, &errQuota{tftpNonDefini, "Too many requests, try later"}
+	}
+	if q.actifs >= wrqSimultanes {
+		return 0, &errQuota{tftpNonDefini, "Too many transfers, try later"}
+	}
+	attente, octets, err := occupationDepots(q.depots)
+	if err != nil {
+		return 0, &errQuota{tftpAcces, "Access violation"}
+	}
+	if attente >= depotsEnAttenteMax || octets >= octetsDepotsMax {
+		return 0, &errQuota{tftpPlein, "Disk full or allocation exceeded"}
+	}
+	q.sources[source] = append(l, maintenant)
+	q.actifs++
+	return min(TailleMaxDepot, octetsDepotsMax-octets), nil
+}
+
+func (q *quotasDepots) liberer() {
+	q.mu.Lock()
+	q.actifs--
+	q.mu.Unlock()
+}
+
+// occupationDepots rend le nombre de dépôts pas encore remontés au hub
+// (ni envoyés, ni refusés, ni interrompus) et les octets du dossier.
+func occupationDepots(depots string) (int, int64, error) {
+	l, err := os.ReadDir(depots)
+	if err != nil {
+		return 0, 0, err
+	}
+	attente, octets := 0, int64(0)
+	for _, e := range l {
+		if !e.Type().IsRegular() {
+			continue
+		}
+		st, err := e.Info()
+		if err != nil {
+			continue
+		}
+		octets += st.Size()
+		if depotARemonter(e.Name()) {
+			attente++
+		}
+	}
+	return attente, octets, nil
+}
 
 // ServirTFTP sert les fichiers de f en TFTP sur adresse (« :69 ») et reçoit
 // les dépôts des équipements dans depots, jusqu'à l'annulation de ctx. Les
@@ -95,6 +194,7 @@ func servirTFTP(ctx context.Context, c *net.UDPConn, f *Fichiers, depots string)
 
 	var transferts sync.WaitGroup
 	defer transferts.Wait()
+	q := &quotasDepots{depots: depots, sources: map[netip.Addr][]time.Time{}}
 	b := make([]byte, tailleRequeteMx)
 	oob := make([]byte, unix.CmsgSpace(unix.SizeofInet4Pktinfo))
 	for {
@@ -116,7 +216,7 @@ func servirTFTP(ctx context.Context, c *net.UDPConn, f *Fichiers, depots string)
 		transferts.Add(1)
 		go func() {
 			defer transferts.Done()
-			traiterTFTP(ctx, req, local, client, f, depots)
+			traiterTFTP(ctx, req, local, client, f, q)
 		}()
 	}
 }
@@ -279,7 +379,7 @@ func ackDe(bloc uint16) func([]byte) (bool, error) {
 }
 
 // traiterTFTP sert une requête reçue sur l'adresse locale local.
-func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.AddrPort, f *Fichiers, depots string) {
+func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.AddrPort, f *Fichiers, q *quotasDepots) {
 	lien := &net.UDPAddr{}
 	if local.IsValid() && !local.IsUnspecified() {
 		lien.IP = local.AsSlice()
@@ -312,7 +412,15 @@ func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.A
 		log.Printf("tftp %s : lecture de %q, %d octets", client.Addr(), r.nom, n)
 		return
 	}
-	nom, n, err := t.recevoir(ctx, r, depots)
+	place, err := q.prendre(client.Addr().Unmap(), time.Now())
+	var refus *errQuota
+	if errors.As(err, &refus) {
+		t.erreur(refus.code, refus.msg)
+		log.Printf("tftp %s : dépôt de %q refusé : %s", client.Addr(), r.nom, refus.msg)
+		return
+	}
+	defer q.liberer()
+	nom, n, err := t.recevoir(ctx, r, q.depots, place)
 	if err != nil {
 		log.Printf("tftp %s : dépôt de %q : %v (%d octets)", client.Addr(), r.nom, err, n)
 		return
@@ -365,10 +473,10 @@ func (t *transfertTFTP) envoyer(ctx context.Context, r requeteTFTPLue, f *Fichie
 }
 
 // recevoir reçoit un WRQ dans depots, sous un nom assaini, sans jamais
-// écraser un dépôt existant ; rend le nom donné.
-func (t *transfertTFTP) recevoir(ctx context.Context, r requeteTFTPLue, depots string) (string, int64, error) {
+// écraser un dépôt existant, place octets au plus ; rend le nom donné.
+func (t *transfertTFTP) recevoir(ctx context.Context, r requeteTFTPLue, depots string, place int64) (string, int64, error) {
 	if v, ok := r.options["tsize"]; ok {
-		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > TailleMaxDepot {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > place {
 			t.erreur(tftpPlein, "Disk full or allocation exceeded")
 			return "", 0, errors.New("trop gros")
 		}
@@ -378,7 +486,7 @@ func (t *transfertTFTP) recevoir(ctx context.Context, r requeteTFTPLue, depots s
 		t.erreur(tftpAcces, "Access violation")
 		return "", 0, err
 	}
-	n, err := t.recevoirDans(ctx, r, fic)
+	n, err := t.recevoirDans(ctx, r, fic, place)
 	if errF := fic.Close(); err == nil {
 		err = errF
 	}
@@ -390,7 +498,7 @@ func (t *transfertTFTP) recevoir(ctx context.Context, r requeteTFTPLue, depots s
 	return nom, n, nil
 }
 
-func (t *transfertTFTP) recevoirDans(ctx context.Context, r requeteTFTPLue, fic *os.File) (int64, error) {
+func (t *transfertTFTP) recevoirDans(ctx context.Context, r requeteTFTPLue, fic *os.File, place int64) (int64, error) {
 	reponse := t.options(r, -1)
 	if reponse == nil {
 		reponse = binary.BigEndian.AppendUint16([]byte{0, tftpACK}, 0)
@@ -404,7 +512,7 @@ func (t *transfertTFTP) recevoirDans(ctx context.Context, r requeteTFTPLue, fic 
 			return recu, err
 		}
 		d := p[4:]
-		if recu+int64(len(d)) > TailleMaxDepot {
+		if recu+int64(len(d)) > place {
 			t.erreur(tftpPlein, "Disk full or allocation exceeded")
 			return recu, errors.New("trop gros")
 		}

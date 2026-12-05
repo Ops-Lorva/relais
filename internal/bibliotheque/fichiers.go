@@ -58,6 +58,9 @@ type Fichier struct {
 	AjoutePar     string
 	AjouteLe      int64
 	Copie         string // nom de la source d'où le fichier a été copié, ou ""
+	// DeposeReseau : arrivé par TFTP sur un boîtier, hors de toute action
+	// du hub (AjouterDepotReseau).
+	DeposeReseau bool
 }
 
 // TypeLibelle rend le type du fichier dans la langue donnée ; un type
@@ -72,6 +75,7 @@ func (f Fichier) TypeLibelle(langue string) string {
 // meta sont les métadonnées saisies avec un fichier.
 type meta struct {
 	Type, Compatibilite, Notes string
+	reseau                     bool // depose_reseau, jamais saisi
 }
 
 func (m meta) valider() error {
@@ -79,6 +83,13 @@ func (m meta) valider() error {
 		return errType
 	}
 	return nil
+}
+
+// AjouterDepotReseau est AjouterFichier, par le hub lui-même, pour un
+// fichier arrivé par TFTP sur un boîtier hors de toute action du hub :
+// marqué « déposé par le réseau ».
+func AjouterDepotReseau(ctx context.Context, d *app.Deps, dossierID int64, nom string, r io.Reader) (int64, error) {
+	return ajouter(ctx, d, dossierID, nom, r, 0, meta{reseau: true})
 }
 
 // AjouterFichier chiffre r en flux dans la bibliothèque, sous le dossier
@@ -136,9 +147,9 @@ func enregistrer(ctx context.Context, d *app.Deps, t *temporaire, dossierID int6
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `INSERT INTO fichiers (dossier_id, nom, taille, sha512, md5, type, compatibilite, notes, ajoute_par, ajoute_le)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, 0), ?)`,
-		dossierID, nom, t.taille, t.sha512, t.md5, m.Type, m.Compatibilite, m.Notes, parID, time.Now().Unix())
+	res, err := tx.ExecContext(ctx, `INSERT INTO fichiers (dossier_id, nom, taille, sha512, md5, type, compatibilite, notes, ajoute_par, ajoute_le, depose_reseau)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, 0), ?, ?)`,
+		dossierID, nom, t.taille, t.sha512, t.md5, m.Type, m.Compatibilite, m.Notes, parID, time.Now().Unix(), m.reseau)
 	if estDoublon(err) {
 		return 0, errDoublon
 	}
@@ -166,12 +177,12 @@ func enregistrer(ctx context.Context, d *app.Deps, t *temporaire, dossierID int6
 func lireFichier(ctx context.Context, d *app.Deps, id int64) (*Fichier, error) {
 	f := &Fichier{}
 	err := d.DB.QueryRowContext(ctx, `SELECT f.id, f.dossier_id, f.nom, f.taille, f.sha512, f.md5, f.type, f.compatibilite, f.notes,
-			f.chemin, IFNULL(u.nom, ''), IFNULL(f.ajoute_le, 0), IFNULL(so.nom, '')
+			f.chemin, IFNULL(u.nom, ''), IFNULL(f.ajoute_le, 0), IFNULL(so.nom, ''), f.depose_reseau
 		FROM fichiers f LEFT JOIN utilisateurs u ON u.id = f.ajoute_par
 		LEFT JOIN source_elements e ON e.id = f.source_element_id
 		LEFT JOIN sources so ON so.id = e.source_id
 		WHERE f.id = ?`, id).
-		Scan(&f.ID, &f.DossierID, &f.Nom, &f.Taille, &f.SHA512, &f.MD5, &f.Type, &f.Compatibilite, &f.Notes, &f.Chemin, &f.AjoutePar, &f.AjouteLe, &f.Copie)
+		Scan(&f.ID, &f.DossierID, &f.Nom, &f.Taille, &f.SHA512, &f.MD5, &f.Type, &f.Compatibilite, &f.Notes, &f.Chemin, &f.AjoutePar, &f.AjouteLe, &f.Copie, &f.DeposeReseau)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errIntrouvable
 	}
@@ -179,7 +190,7 @@ func lireFichier(ctx context.Context, d *app.Deps, id int64) (*Fichier, error) {
 }
 
 func fichiersDuDossier(ctx context.Context, d *app.Deps, dossierID int64) ([]Fichier, error) {
-	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, taille, sha512, type, compatibilite, IFNULL(ajoute_le, 0) FROM fichiers WHERE dossier_id = ? ORDER BY nom`, dossierID)
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, taille, sha512, type, compatibilite, IFNULL(ajoute_le, 0), depose_reseau FROM fichiers WHERE dossier_id = ? ORDER BY nom`, dossierID)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +198,7 @@ func fichiersDuDossier(ctx context.Context, d *app.Deps, dossierID int64) ([]Fic
 	var l []Fichier
 	for rows.Next() {
 		f := Fichier{DossierID: dossierID}
-		if err := rows.Scan(&f.ID, &f.Nom, &f.Taille, &f.SHA512, &f.Type, &f.Compatibilite, &f.AjouteLe); err != nil {
+		if err := rows.Scan(&f.ID, &f.Nom, &f.Taille, &f.SHA512, &f.Type, &f.Compatibilite, &f.AjouteLe, &f.DeposeReseau); err != nil {
 			return nil, err
 		}
 		l = append(l, f)

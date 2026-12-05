@@ -307,11 +307,13 @@ Un nom de fichier est réduit à `[A-Za-z0-9._-]`, et un fichier existant n'est 
 
 Rien n'est supprimé ; un nom déjà pris devient `sw-etage2-confg.1.envoye`. Un transfert interrompu (`.incomplet`) n'est pas envoyé.
 
+**Limites des dépôts.** N'importe quel poste du réseau client peut écrire en TFTP : le boîtier refuse une écriture (erreur TFTP, rien n'est écrit) au-delà de 32 dépôts pas encore remontés au hub, de 256 Mio dans Dépôts (fichiers envoyés compris), de 6 écritures par minute depuis une même adresse ou de 4 écritures simultanées. Sur le hub, ces fichiers portent la puce « Déposé par le réseau » : aucune action du hub ne les a demandés.
+
 Les fichiers de la bibliothèque du hub se préparent sur un boîtier pour une durée choisie. Le boîtier les vérifie (SHA-512 et MD5) puis les sert aux équipements, sur le réseau client :
 
 | Port | Protocole | Usage |
 |---|---|---|
-| 69/udp | TFTP | lecture des fichiers préparés ; écriture dans les dépôts (64 Mio au plus) |
+| 69/udp | TFTP | lecture des fichiers préparés ; écriture dans les dépôts (64 Mio au plus par fichier, limites ci-dessus) |
 | 8069/tcp | HTTP | lecture seule, sans listing |
 
 Depuis la console de l'équipement (IOS, IOS-XE), avec l'adresse du boîtier sur le réseau de l'équipement :

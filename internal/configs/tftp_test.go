@@ -78,6 +78,10 @@ func TestDepotTFTPNomDuFichier(t *testing.T) {
 			t.Errorf("fichier %d : contenu différent", i)
 		}
 	}
+	// Arrivé par TFTP, hors de toute action du hub : marqué (M2).
+	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers WHERE depose_reseau = 1`); n != 3 {
+		t.Errorf("%d dépôts TFTP marqués « déposé par le réseau », 3 attendus", n)
+	}
 	// Le dossier des configurations sans site est sous celui des résultats.
 	if n := compter(t, d, `SELECT COUNT(*) FROM dossiers c JOIN dossiers r ON r.id = c.parent_id
 		WHERE c.site_id IS NULL AND c.nom = 'Configurations' AND r.parent_id IS NULL AND r.site_id IS NULL`); n != 1 {

@@ -148,7 +148,12 @@ func deposer(ctx context.Context, d *app.Deps, boitierID int64, execID, nom, typ
 			doublon = "-" + strconv.Itoa(i)
 		}
 		fichier = nomFichier(hote, quand, typ, doublon)
-		fichierID, err = bibliotheque.AjouterFichier(ctx, d, dossierID, fichier, bytes.NewReader(contenu), 0)
+		if execID == "" {
+			// Dépôt TFTP : aucune action du hub ne l'a demandé.
+			fichierID, err = bibliotheque.AjouterDepotReseau(ctx, d, dossierID, fichier, bytes.NewReader(contenu))
+		} else {
+			fichierID, err = bibliotheque.AjouterFichier(ctx, d, dossierID, fichier, bytes.NewReader(contenu), 0)
+		}
 		if !bibliotheque.EstDoublon(err) {
 			break
 		}
