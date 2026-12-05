@@ -70,5 +70,7 @@
   "publication.trust.refusee": "refusée, à accepter sur le boîtier",
   "publication.trust.autre": "pas encore reçue",
   "publication.trust.sans_cle": "aucune clé sur le hub",
-  "publication.rotate.open": "Remplacer la clé…"
+  "publication.rotate.open": "Remplacer la clé…",
+  "publication.signature.title": "Signature",
+  "publication.keys.none": "aucune"
 }

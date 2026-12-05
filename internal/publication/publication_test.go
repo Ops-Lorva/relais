@@ -69,6 +69,9 @@ func nouveauBanc(t *testing.T) *banc {
 	b.ajouterScript(10, "diagnostic", "1.2.0", b.zip)
 	mux := http.NewServeMux()
 	Register(mux, d)
+	// La page Sources et signature est servie par le paquet sources ; ici,
+	// la carte Signature seule.
+	mux.HandleFunc("GET /settings/sources", auth.Admin(func(w http.ResponseWriter, r *http.Request) { afficherCles(w, r, d, http.StatusOK, "", nil) }))
 	b.h = auth.Middleware(d, mux)
 	for _, u := range []*app.Utilisateur{admin, lea} {
 		jeton := "session-" + strconv.FormatInt(u.ID, 10)

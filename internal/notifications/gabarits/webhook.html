@@ -1,0 +1,24 @@
+{{define "titre"}}{{.Titre}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
+<div class="split">{{template "sousnav-reglages" "notifications"}}<div class="stack">
+<form method="post" action="/settings/notifications/webhooks{{with $v.ID}}/{{.}}{{end}}">
+<div class="ph"><h2 class="h2" style="margin:0"><a href="/settings/notifications">{{t "notifications.settings.title"}}</a> / {{if $v.ID}}{{$v.Ancien}}{{else}}{{t "notifications.webhook.new"}}{{end}}</h2>
+<div class="r">{{if $v.ID}}<button class="btn sm" type="submit" formaction="/settings/notifications/webhooks/{{$v.ID}}/test" formnovalidate>{{t "notifications.webhook.test"}}</button>
+{{- if $v.Actif}}<button class="btn sm" type="submit" formaction="/settings/notifications/webhooks/{{$v.ID}}/disable" formnovalidate>{{t "notifications.webhook.disable"}}</button>{{else}}<button class="btn sm" type="submit" formaction="/settings/notifications/webhooks/{{$v.ID}}/enable" formnovalidate>{{t "notifications.webhook.enable"}}</button>{{end}}{{end}}
+<a class="btn" href="/settings/notifications">{{t "notifications.cancel"}}</a><button class="btn pri" type="submit">{{t "notifications.save"}}</button></div></div>
+{{with $.Message}}<p><span class="badge{{if $v.Ko}} ko{{else}} ok{{end}}">{{.}}</span></p>{{end}}
+<div class="grid2">
+<div class="card"><h2>{{t "notifications.webhook.target"}}</h2><div class="form1">
+<label>{{t "notifications.webhook.name"}}<input class="in" name="nom" value="{{$v.Nom}}" maxlength="100" required></label>
+{{- if $v.ID}}<label>{{t "notifications.webhook.type"}}<input class="in" value="{{$v.Libelle}}" disabled></label>
+{{- else}}<label>{{t "notifications.webhook.type"}}<select class="sel" name="type">{{$ty := $v.Type}}{{range $v.Types}}<option value="{{.}}"{{if eq . $ty}} selected{{end}}>{{t (printf "notifications.webhook.type.%s" .)}}</option>{{end}}</select></label>{{end}}
+<label>{{t "notifications.webhook.url"}}<input class="in" type="url" name="url"{{if $v.ID}} placeholder="{{t "notifications.webhook.url.set"}}"{{else}} placeholder="https://…" required{{end}} autocomplete="off"></label>
+{{- if and $v.ID (eq $v.Type "json")}}<label>{{t "notifications.webhook.secret"}}<input class="in" type="password" name="secret" placeholder="{{t "notifications.webhook.url.set"}}" autocomplete="new-password"></label>{{end}}
+</div></div>
+<div class="card"><h2>{{t "notifications.webhook.events_title"}}</h2>
+{{- range $v.Groupes}}<span class="grp">{{.Titre}}</span><div class="chk col">
+{{- range .Evenements}}<label><input type="checkbox" name="evenements" value="{{.Type}}"{{if .Coche}} checked{{end}}> {{.Libelle}}</label>{{end}}</div>{{end}}
+</div>
+</div>
+</form>
+</div></div>{{end}}

@@ -57,7 +57,6 @@ type vuePage struct {
 	Applique    int
 	Parc        int // boîtiers non révoqués
 	Retard      string
-	SourceCle   string
 	Fuseaux     []string
 	Application []ligneApplication
 	NouveauMdp  string // mot de passe Wi‑Fi tiré, affiché une fois
@@ -81,7 +80,7 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code 
 
 func afficherAvec(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code int, message, nouveauMdp string) {
 	ctx := r.Context()
-	v := vuePage{etat: e, SourceCle: d.Cfg.SourceCle, Fuseaux: Fuseaux, NouveauMdp: nouveauMdp}
+	v := vuePage{etat: e, Fuseaux: Fuseaux, NouveauMdp: nouveauMdp}
 	// Le compteur suit la version en base, pas celle d'un formulaire refusé.
 	courante, err := lire(ctx, d)
 	if err != nil {

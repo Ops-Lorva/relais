@@ -57,5 +57,6 @@
   "backup.day.short.3": "mer.",
   "backup.day.short.4": "jeu.",
   "backup.day.short.5": "ven.",
-  "backup.day.short.6": "sam."
+  "backup.day.short.6": "sam.",
+  "backup.backups": "Sauvegardes"
 }

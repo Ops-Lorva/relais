@@ -1,0 +1,25 @@
+{{define "titre"}}{{t "sources.add.title"}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
+<div class="split">{{template "sousnav-reglages" "sources"}}<div class="stack">
+<form method="post" action="/settings/sources">
+<div class="ph"><h2 class="h2" style="margin:0"><a href="/settings/sources">{{t "ui.settings.sources"}}</a> / {{t "sources.add.title"}}</h2>
+<div class="r"><a class="btn" href="/settings/sources">{{t "sources.cancel"}}</a><button class="btn pri" type="submit">{{t "sources.add"}}</button></div></div>
+{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+{{- with $v.Saisie}}
+<div class="card" style="max-width:620px"><div class="form1">
+<label>{{t "sources.col.type"}}<select class="sel" name="type"><option value="github"{{if eq .Type "github"}} selected{{end}}>{{t "sources.type.github"}}</option><option value="archive"{{if eq .Type "archive"}} selected{{end}}>{{t "sources.type.archive"}}</option></select></label>
+<label>{{t "sources.col.name"}}<input class="in" name="nom" value="{{.Nom}}" maxlength="100" required></label>
+<span class="grp">{{t "sources.type.github"}}</span>
+<label>{{t "sources.field.repository"}}<input class="in mono" name="depot" value="{{.Depot}}" placeholder="owner/repository" spellcheck="false"></label>
+<label>{{t "sources.field.ref"}}<input class="in mono" name="ref" value="{{.Ref}}" spellcheck="false"></label>
+<label>{{t "sources.field.token"}}<input class="in" type="password" name="jeton" autocomplete="off" spellcheck="false"></label>
+<span class="grp">{{t "sources.type.archive"}}</span>
+<label>{{t "sources.field.url"}}<input class="in mono" type="url" name="url" value="{{.URL}}" placeholder="https://…/archive.tar.gz" spellcheck="false"></label>
+<label>{{t "sources.field.header_name"}}<input class="in mono" name="entete_nom" value="{{.EnteteNom}}" placeholder="PRIVATE-TOKEN" spellcheck="false"></label>
+<label>{{t "sources.field.header_value"}}<input class="in" type="password" name="entete_valeur" autocomplete="off" spellcheck="false"></label>
+<span class="grp"></span>
+<label>{{t "sources.field.interval"}}<select class="sel" name="intervalle">{{range $v.Intervalles}}<option value="{{.Secondes}}"{{if .Choisi}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></label>
+</div></div>
+{{- end}}
+</form>
+</div></div>{{end}}

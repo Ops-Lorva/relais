@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"html/template"
 	"log"
 	"net/http"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/publication"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -23,7 +25,15 @@ var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 //go:embed i18n
 var catalogues embed.FS
 
-func init() { i18n.Enregistrer(catalogues, "i18n") }
+func init() {
+	i18n.Enregistrer(catalogues, "i18n")
+	publication.PageSources = func(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, carte template.HTML) {
+		afficherAvec(w, r, d, code, message, carte)
+	}
+}
+
+// saisieVide est le formulaire d'une nouvelle source.
+var saisieVide = Source{Type: "github", Ref: "main", Intervalle: IntervalleDefaut}
 
 // intervalles sont les intervalles de synchronisation proposés.
 var intervalles = []time.Duration{IntervalleMin, time.Hour, IntervalleDefaut, 24 * time.Hour}
@@ -31,7 +41,10 @@ var intervalles = []time.Duration{IntervalleMin, time.Hour, IntervalleDefaut, 24
 // Register monte les pages des sources, réservées aux admins.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /settings/sources", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
-		afficher(w, r, d, http.StatusOK, "", Source{Type: "github", Ref: "main", Intervalle: IntervalleDefaut})
+		afficher(w, r, d, http.StatusOK, "")
+	}))
+	mux.HandleFunc("GET /settings/sources/new", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+		nouvelle(w, r, http.StatusOK, "", saisieVide)
 	}))
 	mux.HandleFunc("POST /settings/sources", auth.Admin(func(w http.ResponseWriter, r *http.Request) { ajouterPage(w, r, d) }))
 	mux.HandleFunc("POST /settings/sources/{id}/sync", auth.Admin(func(w http.ResponseWriter, r *http.Request) { synchroniserPage(w, r, d) }))
@@ -58,13 +71,28 @@ type choixIntervalle struct {
 }
 
 type vuePage struct {
-	Lignes      []ligne
-	Saisie      Source
-	Intervalles []choixIntervalle
-	Ko          bool
+	Lignes    []ligne
+	Signature template.HTML
+	Ko        bool
 }
 
-func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, saisie Source) {
+// vueNouvelle est la donnée de la page de création d'une source.
+type vueNouvelle struct {
+	Saisie      Source
+	Intervalles []choixIntervalle
+}
+
+func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string) {
+	carte, err := publication.CarteSignature(r, d)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	afficherAvec(w, r, d, code, message, carte)
+}
+
+// afficherAvec affiche la liste des sources et la carte Signature.
+func afficherAvec(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, carte template.HTML) {
 	ctx := r.Context()
 	sources, err := Lister(ctx, d)
 	if err != nil {
@@ -76,7 +104,7 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, mes
 		erreurInterne(w, r, err)
 		return
 	}
-	v := vuePage{Saisie: saisie, Ko: code != http.StatusOK}
+	v := vuePage{Signature: carte, Ko: code != http.StatusOK}
 	for _, s := range sources {
 		l := ligne{Source: s, Scripts: nombres[s.ID]["script"], Fichiers: nombres[s.ID]["fichier"]}
 		if s.Type == "github" {
@@ -86,10 +114,16 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, mes
 		}
 		v.Lignes = append(v.Lignes, l)
 	}
+	ui.Afficher(w, r, gabarits, "sources", ui.Page{Code: code, Titre: i18n.TC(ctx, "ui.settings.sources"), Nav: "reglages", Refaite: true, Donnees: v, Message: message})
+}
+
+// nouvelle affiche la page de création d'une source avec la saisie.
+func nouvelle(w http.ResponseWriter, r *http.Request, code int, message string, saisie Source) {
+	v := vueNouvelle{Saisie: saisie}
 	for _, i := range intervalles {
 		v.Intervalles = append(v.Intervalles, choixIntervalle{int64(i / time.Second), libelleIntervalle(r, i), i == saisie.Intervalle})
 	}
-	ui.Afficher(w, r, gabarits, "sources", ui.Page{Code: code, Titre: i18n.TC(ctx, "sources.title"), Nav: "reglages", Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "nouvelle", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "sources.add.title"), Nav: "reglages", Refaite: true, Donnees: v, Message: message})
 }
 
 func libelleIntervalle(r *http.Request, i time.Duration) string {
@@ -144,7 +178,7 @@ func ajouterPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			if s.Intervalle == 0 {
 				s.Intervalle = IntervalleDefaut
 			}
-			afficher(w, r, d, http.StatusBadRequest, i18n.TC(ctx, saisie.Cle), s)
+			nouvelle(w, r, http.StatusBadRequest, i18n.TC(ctx, saisie.Cle), s)
 			return
 		}
 		erreurInterne(w, r, err)
@@ -183,7 +217,7 @@ func synchroniserPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	// Un échec est noté dans la source, affichée par la liste.
 	if err := Synchroniser(ctx, d, s.ID); errors.Is(err, ErrEnCours) {
-		afficher(w, r, d, http.StatusConflict, i18n.TC(ctx, "sources.error.busy"), Source{Type: "github", Ref: "main", Intervalle: IntervalleDefaut})
+		afficher(w, r, d, http.StatusConflict, i18n.TC(ctx, "sources.error.busy"))
 		return
 	}
 	http.Redirect(w, r, "/settings/sources", http.StatusSeeOther)

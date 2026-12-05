@@ -24,10 +24,6 @@
 <label for="f-dns_secours">{{t "settings.common.dns"}}</label><input class="in" id="f-dns_secours" name="dns_secours" value="{{.DNSSecours}}">
 </div><div class="savebar formbar"><button class="btn sm pri" type="submit">{{t "settings.save"}}</button></div></form>
 </div>
-<div class="card"><h2>{{t "settings.encryption.title"}}</h2><div class="rows">
-<div><span><span class="dot ok"></span> {{t "settings.encryption.storage"}}</span><span>{{t "settings.encryption.algo"}}</span></div>
-<div><span>{{t "settings.encryption.master_key"}}</span><span>{{if eq .SourceCle "fichier"}}{{t "settings.encryption.docker_secret"}}{{else}}{{t "settings.encryption.env"}}{{end}}</span></div>
-</div></div>
 {{.Agent}}
 </div></div>{{end}}{{end}}
 {{define "scripts"}}<script src="/static/js/afficher.js"></script>{{end}}

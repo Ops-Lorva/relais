@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"html/template"
 	"net/http"
 	"strconv"
 	"strings"
@@ -58,15 +59,21 @@ type rotationVue struct {
 	ID, Publique, Charge string
 }
 
-func pageCles(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	afficherCles(w, r, d, http.StatusOK, "", nil)
+// PageSources affiche Réglages › Sources et signature avec un message et
+// la carte Signature donnée ; posée par le paquet sources, qui importe
+// publication. Nil (tests du paquet), la carte s'affiche seule.
+var PageSources func(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, carte template.HTML)
+
+// CarteSignature rend la carte Signature de Réglages › Sources et
+// signature.
+func CarteSignature(r *http.Request, d *app.Deps) (template.HTML, error) {
+	return carteSignature(r, d, nil)
 }
 
-func afficherCles(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, rot *rotationVue) {
+func carteSignature(r *http.Request, d *app.Deps, rot *rotationVue) (template.HTML, error) {
 	l, err := cles(r.Context(), d)
 	if err != nil {
-		erreurInterne(w, r, err)
-		return
+		return "", err
 	}
 	f := donneesCles{Rotation: rot}
 	for i := range l {
@@ -76,8 +83,21 @@ func afficherCles(w http.ResponseWriter, r *http.Request, d *app.Deps, code int,
 			f.Anciennes = append(f.Anciennes, l[i])
 		}
 	}
-	ui.Afficher(w, r, gabarits, "cles", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "publication.keys.title"), Nav: "reglages",
-		Donnees: f, Message: message})
+	return ui.Fragment(r, gabarits, "cles", "carte-signature", f)
+}
+
+func afficherCles(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, rot *rotationVue) {
+	carte, err := carteSignature(r, d, rot)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if PageSources != nil {
+		PageSources(w, r, d, code, message, carte)
+		return
+	}
+	ui.Afficher(w, r, gabarits, "cles", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "ui.settings.sources"), Nav: "reglages", Refaite: true,
+		Donnees: carte, Message: message})
 }
 
 // refusCles réaffiche la page des clés avec l'erreur, sans rien de saisi.
@@ -96,7 +116,7 @@ func creerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		refusCles(w, r, d, err)
 		return
 	}
-	http.Redirect(w, r, "/settings/signing", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/sources", http.StatusSeeOther)
 }
 
 func declarerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -104,7 +124,7 @@ func declarerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		refusCles(w, r, d, err)
 		return
 	}
-	http.Redirect(w, r, "/settings/signing", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/sources", http.StatusSeeOther)
 }
 
 func tournerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -130,7 +150,7 @@ func tournerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		refusCles(w, r, d, err)
 		return
 	}
-	http.Redirect(w, r, "/settings/signing", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/sources", http.StatusSeeOther)
 }
 
 // choix est une case de la cible.

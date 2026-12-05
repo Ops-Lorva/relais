@@ -241,6 +241,7 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .form1 label{display:flex;flex-direction:column;gap:5px}
 .form1 .sel,.form1 .in{width:100%}
 .form1 .ck{flex-direction:row;align-items:center;gap:8px}
+.form1 .grp{font:600 12px Barlow;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding-top:10px;border-top:1px solid var(--line)}
 .sw{width:34px;height:20px;border-radius:999px;background:var(--line);position:relative;display:inline-block;cursor:pointer;flex:0 0 auto;border:0;padding:0}
 .sw::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:var(--paper);top:3px;left:3px;transition:transform .15s}
 .sw.on,.sw[aria-checked=true]{background:var(--cable)}.sw.on::after,.sw[aria-checked=true]::after{transform:translateX(14px)}
@@ -249,6 +250,8 @@ input.sw:checked{background:radial-gradient(circle 7px at 24px 50%,var(--paper) 
 .sw:focus-visible{outline:2px solid var(--cable);outline-offset:2px}
 .prochaine{margin-top:6px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .prochaine.ko{color:var(--ko)}
+.form>.pl{display:contents}
+.form>.pl[hidden],.pl [hidden]{display:none}
 
 /* ---------- formulaires en ligne (sans JS : details / summary) ---------- */
 form.inl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0}
@@ -285,6 +288,10 @@ details.ren[open]>form .in{flex:1 1 140px;min-width:0}
 .steps{margin:0;padding-left:18px;font-size:13.5px;line-height:1.9}
 .steps li.ok::marker{color:var(--ok)}
 .chk{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13.5px}
+.chk.col{flex-direction:column;flex-wrap:nowrap}
+.chk label{display:flex;gap:8px;align-items:center}
+.card>.grp{display:block;font:600 12px Barlow;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 6px}
+.card>h2+.grp{margin-top:0}
 /* sélecteur de sites et de groupes */
 .picker{display:flex;flex-direction:column;gap:10px;max-width:600px}
 .acces{display:flex;flex-direction:column;gap:12px}

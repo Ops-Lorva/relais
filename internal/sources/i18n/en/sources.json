@@ -51,5 +51,7 @@
   "journal.source_enabled": "Enabled a source",
   "journal.source_sync_requested": "Requested a source sync",
   "journal.source_synced": "Synced a source",
-  "journal.source_sync_failed": "Source sync failed"
+  "journal.source_sync_failed": "Source sync failed",
+  "sources.col.actions": "Actions",
+  "sources.cancel": "Cancel"
 }

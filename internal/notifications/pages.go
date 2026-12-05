@@ -31,6 +31,20 @@ func monterPages(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /settings/notifications", admin(func(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		pageReglages(w, r, d, http.StatusOK, "", false, "")
 	}))
+	mux.HandleFunc("GET /settings/notifications/new", admin(func(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+		pageWebhook(w, r, d, Webhook{Type: typesWebhook[0]}, http.StatusOK, "", false)
+	}))
+	mux.HandleFunc("GET /settings/notifications/{id}", admin(func(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+		c, err := lireCible(r.Context(), d, idChemin(r))
+		if refusWebhook(w, r, d, err, Webhook{}) {
+			return
+		}
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		pageWebhook(w, r, d, c.Webhook, http.StatusOK, "", false)
+	}))
 	mux.HandleFunc("POST /settings/notifications", admin(enregistrerSMTP))
 	mux.HandleFunc("POST /settings/notifications/test-mail", admin(testerMail))
 	mux.HandleFunc("POST /settings/notifications/webhooks", admin(ajouterWebhook))
@@ -107,15 +121,47 @@ type vueWebhook struct {
 	Groupes []groupe
 }
 
+// vueFiche est la donnée de la fiche d'une cible (ID 0 : nouvelle).
+type vueFiche struct {
+	vueWebhook
+	Ancien string // nom enregistré, pour le titre
+	Types  []string
+	Ko     bool
+}
+
 type vueReglages struct {
 	SMTP      ConfigSMTP
 	MdpDefini bool
 	Securites []string
-	Types     []string
-	Groupes   []groupe // formulaire d'ajout
 	Webhooks  []vueWebhook
 	Secret    string // secret d'une cible json créée, affiché une fois
 	Ko        bool
+}
+
+// pageWebhook affiche la fiche de la cible wh (nouvelle si wh.ID vaut 0),
+// avec ce qui a été saisi et un message (ko : erreur).
+func pageWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps, wh Webhook, code int, message string, ko bool) {
+	ctx := r.Context()
+	v := vueFiche{Types: typesWebhook, Ko: ko}
+	if wh.ID != 0 {
+		c, err := lireCible(ctx, d, wh.ID)
+		if refusWebhook(w, r, d, err, Webhook{}) {
+			return
+		}
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		v.Ancien, wh.Type, wh.Actif = c.Nom, c.Type, c.Actif
+	}
+	v.Webhook, v.Libelle = wh, i18n.TC(ctx, "notifications.webhook.type."+wh.Type)
+	v.Groupes = groupes(ctx, func(evenements.Definition) bool { return true },
+		func(def evenements.Definition) bool { return slices.Contains(wh.Evenements, def.Type) })
+	titre := v.Ancien
+	if wh.ID == 0 {
+		titre = i18n.TC(ctx, "notifications.webhook.new")
+	}
+	ui.Afficher(w, r, gabarits, "webhook", ui.Page{Code: code, Titre: titre, Nav: "reglages", Refaite: true, Donnees: v, Message: message})
 }
 
 // pageReglages affiche /settings/notifications avec un message (ko :
@@ -132,19 +178,16 @@ func pageReglages(w http.ResponseWriter, r *http.Request, d *app.Deps, code int,
 		erreurInterne(w, r, err)
 		return
 	}
-	v := vueReglages{MdpDefini: c.MotDePasse != "", Securites: securites, Types: typesWebhook, Secret: secret, Ko: ko}
+	v := vueReglages{MdpDefini: c.MotDePasse != "", Securites: securites, Secret: secret, Ko: ko}
 	c.MotDePasse = ""
 	v.SMTP = c
-	tous := func(evenements.Definition) bool { return true }
-	v.Groupes = groupes(ctx, tous, func(evenements.Definition) bool { return false })
 	for _, wh := range ws {
-		v.Webhooks = append(v.Webhooks, vueWebhook{Webhook: wh, Libelle: i18n.TC(ctx, "notifications.webhook.type."+wh.Type),
-			Groupes: groupes(ctx, tous, func(def evenements.Definition) bool { return slices.Contains(wh.Evenements, def.Type) })})
+		v.Webhooks = append(v.Webhooks, vueWebhook{Webhook: wh, Libelle: i18n.TC(ctx, "notifications.webhook.type."+wh.Type)})
 	}
 	if secret != "" {
 		w.Header().Set("Cache-Control", "no-store")
 	}
-	ui.Afficher(w, r, gabarits, "reglages", ui.Page{Code: code, Titre: i18n.TC(ctx, "notifications.settings.title"), Nav: "reglages", Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "reglages", ui.Page{Code: code, Titre: i18n.TC(ctx, "notifications.settings.title"), Nav: "reglages", Refaite: true, Donnees: v, Message: message})
 }
 
 func enregistrerSMTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -179,16 +222,17 @@ func testerMail(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	pageReglages(w, r, d, http.StatusOK, i18n.TC(ctx, "notifications.settings.test_mail_sent", u.Email), false, "")
 }
 
-// refusWebhook affiche une cible refusée ; faux si err n'en est pas une.
-func refusWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps, err error) bool {
+// refusWebhook affiche une cible refusée, sa fiche réaffichée avec ce qui
+// a été saisi ; faux si err n'en est pas une.
+func refusWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps, err error, saisi Webhook) bool {
 	ctx := r.Context()
 	switch {
 	case errors.Is(err, ErrWebhookInconnu):
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "notifications.webhook.unknown"))
 	case errors.Is(err, ErrURLWebhook):
-		pageReglages(w, r, d, http.StatusBadRequest, i18n.TC(ctx, "notifications.webhook.url_refused"), true, "")
+		pageWebhook(w, r, d, saisi, http.StatusBadRequest, i18n.TC(ctx, "notifications.webhook.url_refused"), true)
 	case errors.Is(err, ErrWebhook):
-		pageReglages(w, r, d, http.StatusBadRequest, i18n.TC(ctx, "notifications.webhook.invalid"), true, "")
+		pageWebhook(w, r, d, saisi, http.StatusBadRequest, i18n.TC(ctx, "notifications.webhook.invalid"), true)
 	default:
 		return false
 	}
@@ -203,7 +247,10 @@ func ajouterWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	wh := Webhook{Nom: r.PostFormValue("nom"), Type: r.PostFormValue("type"), Langue: i18n.LangueDe(ctx), Evenements: evenementsDu(r), Actif: true}
 	_, secret, err := AjouterWebhook(ctx, d, app.UtilisateurDe(ctx), wh, strings.TrimSpace(r.PostFormValue("url")), r.PostFormValue("secret"))
-	if refusWebhook(w, r, d, err) {
+	if !slices.Contains(typesWebhook, wh.Type) {
+		wh.Type = typesWebhook[0]
+	}
+	if refusWebhook(w, r, d, err, wh) {
 		return
 	}
 	if err != nil {
@@ -226,7 +273,7 @@ func modifierWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	wh := Webhook{ID: id, Nom: r.PostFormValue("nom"), Evenements: evenementsDu(r)}
 	err := ModifierWebhook(ctx, d, app.UtilisateurDe(ctx), wh, strings.TrimSpace(r.PostFormValue("url")), r.PostFormValue("secret"))
-	if refusWebhook(w, r, d, err) {
+	if refusWebhook(w, r, d, err, wh) {
 		return
 	}
 	if err != nil {
@@ -238,25 +285,30 @@ func modifierWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 
 func changerEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, f func(context.Context, *app.Deps, *app.Utilisateur, int64) error) {
 	ctx := r.Context()
-	err := f(ctx, d, app.UtilisateurDe(ctx), idChemin(r))
-	if refusWebhook(w, r, d, err) {
+	id := idChemin(r)
+	err := f(ctx, d, app.UtilisateurDe(ctx), id)
+	if refusWebhook(w, r, d, err, Webhook{ID: id}) {
 		return
 	}
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/settings/notifications", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/notifications/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
 // testerWebhook envoie un message de test à la cible et affiche le
 // résultat.
 func testerWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
-	err := TesterWebhook(ctx, d, idChemin(r))
+	id := idChemin(r)
+	c, err := lireCible(ctx, d, id)
+	if err == nil {
+		err = TesterWebhook(ctx, d, id)
+	}
 	switch {
 	case errors.Is(err, ErrWebhookInconnu):
-		refusWebhook(w, r, d, err)
+		refusWebhook(w, r, d, err, Webhook{})
 	case err != nil:
 		// L'erreur d'un client HTTP cite l'URL, qui porte souvent un jeton :
 		// seule la cause est affichée.
@@ -265,9 +317,9 @@ func testerWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			err = ue.Err
 		}
 		log.Printf("notifications: webhook de test : %v", err)
-		pageReglages(w, r, d, http.StatusBadGateway, i18n.TC(ctx, "notifications.settings.test_failed", err.Error()), true, "")
+		pageWebhook(w, r, d, c.Webhook, http.StatusBadGateway, i18n.TC(ctx, "notifications.settings.test_failed", err.Error()), true)
 	default:
-		pageReglages(w, r, d, http.StatusOK, i18n.TC(ctx, "notifications.webhook.test_sent"), false, "")
+		pageWebhook(w, r, d, c.Webhook, http.StatusOK, i18n.TC(ctx, "notifications.webhook.test_sent"), false)
 	}
 }
 

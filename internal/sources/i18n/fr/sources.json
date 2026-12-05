@@ -51,5 +51,7 @@
   "journal.source_enabled": "Réactive une source",
   "journal.source_sync_requested": "Demande la synchronisation d'une source",
   "journal.source_synced": "Synchronise une source",
-  "journal.source_sync_failed": "Échec de synchronisation d'une source"
+  "journal.source_sync_failed": "Échec de synchronisation d'une source",
+  "sources.col.actions": "Actions",
+  "sources.cancel": "Annuler"
 }

@@ -317,14 +317,12 @@ func TestAppliqueSur(t *testing.T) {
 	}
 }
 
-func TestChiffrementSourceCle(t *testing.T) {
-	d, mux := hub(t)
-	if !strings.Contains(lirePage(mux, admin).Body.String(), "variable d&#39;environnement") {
-		t.Error("source env absente")
-	}
-	d.Cfg.SourceCle = "fichier"
-	if !strings.Contains(lirePage(mux, admin).Body.String(), "secret Docker") {
-		t.Error("source fichier absente")
+// TestChiffrementDansDonnees : la carte Chiffrement est dans Réglages ›
+// Données (paquet sauvegardes), plus dans Boîtiers.
+func TestChiffrementDansDonnees(t *testing.T) {
+	_, mux := hub(t)
+	if strings.Contains(lirePage(mux, admin).Body.String(), "<h2>Chiffrement") {
+		t.Error("carte Chiffrement encore dans Boîtiers")
 	}
 }
 

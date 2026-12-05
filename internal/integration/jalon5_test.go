@@ -95,7 +95,7 @@ func TestBoutEnBoutScripts(t *testing.T) {
 	exiger(t, "/agent/v1/scripts sans jeton", anonyme.get("/agent/v1/scripts/x/y"), http.StatusUnauthorized)
 
 	// Clé de publication du hub.
-	exiger(t, "page des clés", admin.get("/settings/signing"), http.StatusOK)
+	exiger(t, "page des clés", admin.get("/settings/sources"), http.StatusOK)
 	exiger(t, "clé créée", admin.post("/settings/signing/create", url.Values{"elevation": {admin.elever()}}), http.StatusSeeOther)
 	cle1, err := publication.CleActive(context.Background(), h.D)
 	if err != nil {

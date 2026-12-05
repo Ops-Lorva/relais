@@ -351,3 +351,66 @@ func TestWebhookExistantGardeSaLangue(t *testing.T) {
 		t.Fatalf("cible : %+v, %v", c.Webhook, err)
 	}
 }
+
+// TestWebhookFiche : les webhooks sont un tableau ; chaque cible a sa
+// fiche (cible, événements) et la création a sa page.
+func TestWebhookFiche(t *testing.T) {
+	d, mux := pages(t)
+	const cible = "https://hooks.example.test/relais/jeton-secret"
+	id := strconv.FormatInt(webhook(t, d, "Supervision", "json", cible, evenements.BoitierAppaire), 10)
+	b := requete(mux, "GET", "/settings/notifications", nil, bruno).Body.String()
+	for _, m := range []string{"<h1>Réglages</h1>", `class="on" href="/settings/notifications"`, "<h2>Serveur de mail", "<h2>Webhooks",
+		`<a class="rl" href="/settings/notifications/` + id + `">Supervision</a>`, `href="/settings/notifications/new"`, `<span class="lab2">Port</span>`,
+		`<span class="grp">Authentification</span>`, `formaction="/settings/notifications/test-mail"`} {
+		if !strings.Contains(b, m) {
+			t.Errorf("liste sans %q", m)
+		}
+	}
+	if strings.Contains(b, `name="evenements"`) {
+		t.Error("formulaires des webhooks encore dans la liste")
+	}
+	b = requete(mux, "GET", "/settings/notifications/"+id, nil, bruno).Body.String()
+	for _, m := range []string{`<a href="/settings/notifications">Notifications</a> / Supervision`, "<h2>Cible", "<h2>Événements",
+		`action="/settings/notifications/webhooks/` + id + `"`, `value="Supervision"`, `name="secret"`,
+		`value="boitier.appaire" checked`, `formaction="/settings/notifications/webhooks/` + id + `/test"`,
+		`formaction="/settings/notifications/webhooks/` + id + `/disable"`} {
+		if !strings.Contains(b, m) {
+			t.Errorf("fiche sans %q", m)
+		}
+	}
+	if strings.Contains(b, cible) {
+		t.Error("URL de la cible affichée")
+	}
+	b = requete(mux, "GET", "/settings/notifications/new", nil, bruno).Body.String()
+	for _, m := range []string{"Nouveau webhook", `action="/settings/notifications/webhooks"`, `name="type"`, `name="url"`, `name="evenements"`} {
+		if !strings.Contains(b, m) {
+			t.Errorf("création sans %q", m)
+		}
+	}
+	for _, p := range []string{"/settings/notifications/999", "/settings/notifications/x"} {
+		if w := requete(mux, "GET", p, nil, bruno); w.Code != http.StatusNotFound {
+			t.Errorf("%s : %d", p, w.Code)
+		}
+	}
+	for _, p := range []string{"/settings/notifications/new", "/settings/notifications/" + id} {
+		if w := requete(mux, "GET", p, nil, lea); w.Code != http.StatusForbidden {
+			t.Errorf("technicienne %s : %d", p, w.Code)
+		}
+	}
+	// Un refus réaffiche la fiche, avec ce qui a été saisi.
+	w := requete(mux, "POST", "/settings/notifications/webhooks", url.Values{"nom": {"Autre"}, "type": {"json"}, "url": {"http://x.example.test/"}}, bruno)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Nouveau webhook") || !strings.Contains(w.Body.String(), `value="Autre"`) {
+		t.Errorf("refus : %d", w.Code)
+	}
+}
+
+// TestWebhookSansLangue : ni la création ni la fiche ne proposent de langue.
+func TestWebhookSansLangue(t *testing.T) {
+	d, mux := pages(t)
+	id := strconv.FormatInt(webhook(t, d, "Chat", "discord", "https://discord.example.test/api/webhooks/1/x", evenements.BoitierAppaire), 10)
+	for _, p := range []string{"/settings/notifications", "/settings/notifications/new", "/settings/notifications/" + id} {
+		if b := requete(mux, "GET", p, nil, bruno).Body.String(); strings.Contains(b, `name="langue"`) {
+			t.Errorf("%s : champ langue", p)
+		}
+	}
+}

@@ -243,3 +243,38 @@ func TestBoutonSynchroniser(t *testing.T) {
 		t.Errorf("%d extractions rangées, %d en travail", len(extraits), len(travail))
 	}
 }
+
+// TestSourcesEtSignature : une page Sources et signature ; la création
+// d'une source a sa page ; la carte Signature vient de publication.
+func TestSourcesEtSignature(t *testing.T) {
+	d := apptest.Deps(t)
+	envoyer := page(t, d)
+	a := admin(t, d)
+	officielle(t, d)
+	b := envoyer(a, "GET", "/settings/sources", nil).Body.String()
+	for _, m := range []string{"<h1>Réglages</h1>", `class="on" href="/settings/sources" aria-current="page">Sources et signature</a>`,
+		"<h2>Sources", `href="/settings/sources/new"`, "<h2>Signature", `action="/settings/signing/create" data-elevation`,
+		`action="/settings/signing/declare" data-elevation`} {
+		if !strings.Contains(b, m) {
+			t.Errorf("page sans %q", m)
+		}
+	}
+	if strings.Contains(b, `name="depot"`) {
+		t.Error("formulaire d'ajout encore dans la liste")
+	}
+	b = envoyer(a, "GET", "/settings/sources/new", nil).Body.String()
+	for _, m := range []string{`<a href="/settings/sources">Sources et signature</a> / Nouvelle source`, `action="/settings/sources"`,
+		`name="type"`, `name="nom"`, `name="depot"`, `name="ref" value="main"`, `name="jeton"`, `name="url"`, `name="intervalle"`} {
+		if !strings.Contains(b, m) {
+			t.Errorf("création sans %q", m)
+		}
+	}
+	if w := envoyer(technicien, "GET", "/settings/sources/new", nil); w.Code != http.StatusForbidden {
+		t.Errorf("technicien : %d", w.Code)
+	}
+	// Un refus réaffiche la page de création avec la saisie.
+	w := envoyer(a, "POST", "/settings/sources", url.Values{"type": {"archive"}, "nom": {"Forge"}, "url": {"http://forge.example.test/a.tar.gz"}})
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Nouvelle source") || !strings.Contains(w.Body.String(), `value="Forge"`) {
+		t.Errorf("refus : %d", w.Code)
+	}
+}

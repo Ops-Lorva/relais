@@ -57,5 +57,15 @@
   "notifications.events.connexion.echecs": "Échecs de connexion",
   "notifications.events.compte.securite": "Sécurité du compte",
   "notifications.events.reglages.modifies": "Réglages modifiés",
-  "notifications.events.tunnel.renumerote": "Tunnel renuméroté"
+  "notifications.events.tunnel.renumerote": "Tunnel renuméroté",
+  "notifications.smtp.server": "Serveur",
+  "notifications.smtp.auth": "Authentification",
+  "notifications.webhook.state": "État",
+  "notifications.webhook.active": "actif",
+  "notifications.webhook.disabled": "désactivé",
+  "notifications.webhooks.none": "Aucun webhook",
+  "notifications.cancel": "Annuler",
+  "notifications.webhook.target": "Cible",
+  "notifications.webhook.events_title": "Événements",
+  "notifications.webhook.events_col": "Événements"
 }

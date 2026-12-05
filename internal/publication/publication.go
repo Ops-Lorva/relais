@@ -35,7 +35,8 @@ var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 // ErrNonSigne : le script n'a pas de signature.
 var ErrNonSigne = errors.New("publication: script non signé")
 
-// Register monte /settings/signing et les actions de signature et de
+// Register monte les actions de /settings/signing (la carte Signature est
+// dans Réglages › Sources et signature) et les actions de signature et de
 // publication d'un script (/scripts/{id}/publications/new, retrait) ; envoie
 // cle_publication puis la liste des scripts à chaque connexion d'un agent
 // 0.5.0 ou plus, et écoute scripts.ok et confiance.etat.
@@ -47,7 +48,9 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	eleve := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
 		return auth.Admin(auth.ExigerElevation(d, avec(h)))
 	}
-	mux.HandleFunc("GET /settings/signing", auth.Admin(avec(pageCles)))
+	mux.HandleFunc("GET /settings/signing", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/settings/sources", http.StatusMovedPermanently)
+	}))
 	mux.HandleFunc("POST /settings/signing/create", eleve(creerHTTP))
 	mux.HandleFunc("POST /settings/signing/declare", eleve(declarerHTTP))
 	mux.HandleFunc("POST /settings/signing/rotate", eleve(tournerHTTP))

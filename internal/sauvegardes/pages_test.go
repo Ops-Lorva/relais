@@ -89,7 +89,7 @@ func TestTelechargementExigeElevation(t *testing.T) {
 	if a := derniereAction(t, d); a == "journal.backup_downloaded" {
 		t.Error("téléchargement journalisé sans élévation")
 	}
-	if w := envoyer(lea, "GET", "/settings/storage", nil); w.Code != http.StatusOK {
+	if w := envoyer(lea, "GET", "/settings/data", nil); w.Code != http.StatusOK {
 		t.Errorf("onglet Stockage sans élévation : %d", w.Code)
 	}
 }
@@ -100,7 +100,7 @@ func TestPagesAdminSeulement(t *testing.T) {
 	nom := filepath.Base(archive)
 	form := url.Values{"rythme": {"heure"}, "garder": {"1"}, "mot_de_passe": {"un mot de passe"}, "confirmation": {"un mot de passe"}}
 	for _, c := range []struct{ methode, chemin string }{
-		{"GET", "/settings/storage"},
+		{"GET", "/settings/data"},
 		{"POST", "/settings/storage"},
 		{"GET", "/settings/data/next?rythme=jour&heure=03:00"},
 		{"POST", "/settings/storage/backup"},
@@ -122,7 +122,7 @@ func TestPagesAdminSeulement(t *testing.T) {
 func TestPageStockage(t *testing.T) {
 	d, archive := sauvegarder(t)
 	envoyer := page(t, d)
-	w := envoyer(lea, "GET", "/settings/storage", nil)
+	w := envoyer(lea, "GET", "/settings/data", nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("code %d", w.Code)
 	}
@@ -164,7 +164,7 @@ func TestPageStockage(t *testing.T) {
 	// La planification enregistrée s'affiche, avec sa prochaine échéance
 	// et le fuseau (sans réglage : celui que montre /settings).
 	envoyer(lea, "POST", "/settings/storage", url.Values{"rythme": {"cron"}, "cron": {"30 2 * * 1-5"}, "garder": {"7"}})
-	corps = envoyer(lea, "GET", "/settings/storage", nil).Body.String()
+	corps = envoyer(lea, "GET", "/settings/data", nil).Body.String()
 	for _, veut := range []string{`value="30 2 * * 1-5"`, "Prochaine : ", "Europe/Paris", `<option value="cron" selected>`} {
 		if !strings.Contains(corps, veut) {
 			t.Errorf("page sans %q", veut)
@@ -333,6 +333,87 @@ func TestApercuFormat(t *testing.T) {
 	} {
 		if got := apercu(langue, p, depart, loc); got != attendu {
 			t.Errorf("%s : %q, %q attendu", langue, got, attendu)
+		}
+	}
+}
+
+// TestRedirectionsReglages : l'ancienne page Stockage mène à Données.
+func TestRedirectionsReglages(t *testing.T) {
+	d, _ := sauvegarder(t)
+	w := page(t, d)(lea, "GET", "/settings/storage", nil)
+	if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/settings/data" {
+		t.Fatalf("%d %q", w.Code, w.Header().Get("Location"))
+	}
+}
+
+// TestDonneesPlanif : la page Données porte Chiffrement, Sauvegardes et
+// Archives ; le rythme choisi montre ses seuls champs, l'expression cron
+// a sa prochaine exécution juste dessous ; 7 archives gardées par défaut.
+func TestDonneesPlanif(t *testing.T) {
+	d, archive := sauvegarder(t)
+	envoyer := page(t, d)
+	corps := envoyer(lea, "GET", "/settings/data", nil).Body.String()
+	for _, veut := range []string{"<h1>Réglages</h1>", `class="on" href="/settings/data" aria-current="page">Données</a>`,
+		"<h2>Chiffrement", "<h2>Sauvegardes", "<h2>Archives", `data-planif`, `name="rythme"`, `<option value="jour" selected>`,
+		`name="garder" value="7"`, `formaction="/settings/storage/backup"`, "Sauvegarder maintenant", `<script src="/static/js/planif.js"></script>`,
+		`<div class="pl" data-r="6h 12h jour semaine">`, `<div class="pl" data-r="cron" hidden>`, `id="cron-p"`, "variable d&#39;environnement",
+		filepath.Base(archive)} {
+		if !strings.Contains(corps, veut) {
+			t.Errorf("page sans %q", veut)
+		}
+	}
+	// ?r= montre un autre rythme sans rien enregistrer.
+	corps = envoyer(lea, "GET", "/settings/data?r=cron", nil).Body.String()
+	for _, veut := range []string{`<option value="cron" selected>`, `<div class="pl" data-r="cron">`, `<div class="pl" data-r="6h 12h jour semaine" hidden>`} {
+		if !strings.Contains(corps, veut) {
+			t.Errorf("?r=cron : page sans %q", veut)
+		}
+	}
+	if r, _ := LireReglages(context.Background(), d); r.Planif.Rythme != RythmeJour {
+		t.Errorf("rythme enregistré : %+v", r.Planif)
+	}
+	// Un ?r= inconnu ou hostile est ignoré.
+	corps = envoyer(lea, "GET", "/settings/data?r="+url.QueryEscape(`"><img src=x>`), nil).Body.String()
+	if strings.Contains(corps, "<img src=x>") || !strings.Contains(corps, `<option value="jour" selected>`) {
+		t.Error("?r= hostile")
+	}
+	d.Cfg.SourceCle = "fichier"
+	if !strings.Contains(envoyer(lea, "GET", "/settings/data", nil).Body.String(), "secret Docker") {
+		t.Error("source de la clé maîtresse absente")
+	}
+}
+
+// TestApercuCronServeur : l'aperçu dit aussi, par un en-tête, si
+// l'expression est valide (planif.js colore la ligne).
+func TestApercuCronServeur(t *testing.T) {
+	d, _ := sauvegarder(t)
+	envoyer := page(t, d)
+	w := envoyer(lea, "GET", "/settings/data/next?rythme=cron&cron="+url.QueryEscape("0 25 * * *"), nil)
+	if w.Body.String() != "Expression invalide" || w.Header().Get("X-Relais-Planif") != "invalide" {
+		t.Errorf("invalide : %q %q", w.Body.String(), w.Header().Get("X-Relais-Planif"))
+	}
+	w = envoyer(lea, "GET", "/settings/data/next?rythme=cron&cron="+url.QueryEscape("30 2 * * 1-5"), nil)
+	if !strings.HasPrefix(w.Body.String(), "Prochaine : ") || w.Header().Get("X-Relais-Planif") != "" {
+		t.Errorf("valide : %q %q", w.Body.String(), w.Header().Get("X-Relais-Planif"))
+	}
+}
+
+// TestPlanifJSTextContent : planif.js n'écrit que du texte et encode ce
+// qu'il met dans l'adresse.
+func TestPlanifJSTextContent(t *testing.T) {
+	b, err := os.ReadFile("../statique/static/js/planif.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	for _, veut := range []string{"textContent", "encodeURIComponent", "/settings/data/next?"} {
+		if !strings.Contains(s, veut) {
+			t.Errorf("planif.js sans %q", veut)
+		}
+	}
+	for _, interdit := range []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("} {
+		if strings.Contains(s, interdit) {
+			t.Errorf("planif.js emploie %q", interdit)
 		}
 	}
 }

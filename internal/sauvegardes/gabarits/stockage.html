@@ -1,38 +1,36 @@
-{{define "titre"}}{{t "backup.title"}}{{end}}
-{{define "contenu"}}{{$v := .Donnees}}<h3>{{t "settings.title"}}</h3>
-{{template "onglets-reglages" "storage"}}
-{{with .Message}}<span class="badge{{if $v.Ko}} ko{{end}}" style="align-self:flex-start">{{.}}</span>{{end}}
-<div class="cols even">
-  <form method="post" action="/settings/storage" class="card stack"><h4>{{t "backup.title"}}</h4>
-    <ul class="list">
-      <li>{{t "backup.schedule"}}<span class="r"><select name="rythme" aria-label="{{t "backup.schedule"}}">{{range $v.Rythmes}}<option value="{{.Valeur}}"{{if .Choisi}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></span></li>
-      <li>{{t "backup.time"}}<span class="r"><input type="time" name="heure" value="{{or $v.Planif.Heure "03:00"}}" aria-label="{{t "backup.time"}}"></span></li>
-      <li>{{t "backup.day"}}<span class="r"><select name="jour" aria-label="{{t "backup.day"}}">{{range $v.Jours}}<option value="{{.Valeur}}"{{if .Choisi}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></span></li>
-      <li>{{t "backup.cron"}}<span class="r"><input class="mono" name="cron" value="{{$v.Planif.Cron}}" maxlength="100" spellcheck="false" aria-label="{{t "backup.cron"}}"></span></li>
-      <li>{{t "backup.timezone"}}<span class="r">{{$v.Fuseau}}</span></li>
-      <li><span class="r">{{$v.Prochaine}}</span></li>
-      <li>{{t "backup.keep"}}<span class="r"><input type="number" name="garder" value="{{$v.Garder}}" min="0" max="1000" aria-label="{{t "backup.keep"}}" style="width:6em"></span></li>
-      <li>{{t "backup.folder"}}<span class="r mono">{{$v.Dossier}}</span></li>
-      <li>{{t "backup.free"}}<span class="r">{{if ge $v.Libre 0}}{{taille $v.Libre}}{{else}}—{{end}}</span></li>
-      <li>{{t "backup.last"}}<span class="r">{{with $v.Derniere}}<i class="dot{{if .Ok}} ok{{end}}"></i> {{depuis .Quand}}{{if not .Ok}} · {{.Detail}}{{end}}{{else}}{{t "backup.never"}}{{end}}</span></li>
-    </ul>
-    <div class="row"><button class="btn pri" type="submit">{{t "backup.save"}}</button><button class="btn" type="submit" formaction="/settings/storage/backup" formnovalidate>{{t "backup.now"}}</button></div>
-  </form>
-  <div class="card stack"><h4>{{t "backup.sealed.title"}}</h4>
-    <ul class="list">
-      <li>{{t "backup.sealed.tools"}}</li>
-      <li>{{t "backup.key_absent"}}</li>
-    </ul>
-  </div>
+{{define "titre"}}{{t "ui.settings.data"}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
+<div class="split">{{template "sousnav-reglages" "data"}}<div class="stack">
+{{with .Message}}<p><span class="badge{{if $v.Ko}} ko{{end}}">{{.}}</span></p>{{end}}
+<div class="grid2">
+<div class="card"><h2>{{t "settings.encryption.title"}}</h2><div class="rows">
+<div><span><span class="dot ok"></span> {{t "settings.encryption.storage"}}</span><span>{{t "settings.encryption.algo"}}</span></div>
+<div><span>{{t "settings.encryption.master_key"}}</span><span title="{{t "backup.key_absent"}}">{{if eq $v.SourceCle "fichier"}}{{t "settings.encryption.docker_secret"}}{{else}}{{t "settings.encryption.env"}}{{end}}</span></div>
+</div></div>
+<div class="card"><h2>{{t "backup.backups"}}</h2>
+<form method="post" action="/settings/storage" data-planif><div class="form">
+<label for="f-rythme">{{t "backup.schedule"}}</label><select class="sel" id="f-rythme" name="rythme">{{range $v.Rythmes}}<option value="{{.Valeur}}"{{if .Choisi}} selected{{end}}>{{.Libelle}}</option>{{end}}</select>
+<div class="pl" data-r="6h 12h jour semaine"{{if not $v.AvecHeure}} hidden{{end}}><label for="f-heure">{{t "backup.time"}}</label><div><div class="inl"><span data-r="semaine"{{if ne $v.Rythme "semaine"}} hidden{{end}}><select class="sel" name="jour" aria-label="{{t "backup.day"}}">{{range $v.Jours}}<option value="{{.Valeur}}"{{if .Choisi}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></span><input class="in court" type="time" id="f-heure" name="heure" value="{{or $v.Planif.Heure "03:00"}}"></div><div class="prochaine" data-prochaine>{{$v.Prochaine}}</div></div></div>
+<div class="pl" data-r="cron"{{if ne $v.Rythme "cron"}} hidden{{end}}><label for="f-cron">{{t "backup.cron"}}</label><div><input class="in mono" id="f-cron" name="cron" value="{{$v.Planif.Cron}}" maxlength="100" spellcheck="false" placeholder="0 3 * * 0" aria-describedby="cron-p"><div class="prochaine{{if $v.ProchaineKo}} ko{{end}}" id="cron-p" data-prochaine aria-live="polite">{{$v.Prochaine}}</div></div></div>
+<label for="f-garder">{{t "backup.keep"}}</label><input class="in court" type="number" id="f-garder" name="garder" value="{{$v.Garder}}" min="0" max="1000">
+<label class="muted">{{t "backup.timezone"}}</label><span>{{$v.Fuseau}}</span>
+<label class="muted">{{t "backup.folder"}}</label><span class="mono" style="overflow-wrap:anywhere">{{$v.Dossier}}</span>
+<label class="muted">{{t "backup.free"}}</label><span>{{if ge $v.Libre 0}}{{taille $v.Libre}}{{else}}—{{end}}</span>
+<label class="muted">{{t "backup.last"}}</label><span class="st">{{with $v.Derniere}}<span class="dot {{if .Ok}}ok{{else}}ko{{end}}"></span>{{depuis .Quand}}{{if not .Ok}} · {{.Detail}}{{end}}{{else}}{{t "backup.never"}}{{end}}</span>
+</div><div class="savebar formbar"><button class="btn sm pri" type="submit">{{t "backup.save"}}</button><button class="btn sm" type="submit" formaction="/settings/storage/backup" formnovalidate>{{t "backup.now"}}</button></div></form>
 </div>
+</div>
+<div class="card"><h2>{{t "backup.sealed.title"}}</h2>
+{{- if $v.Archives}}
 <div class="tw"><table class="t">
-  <thead><tr><th>{{t "backup.col.name"}}</th><th>{{t "backup.col.date"}}</th><th>{{t "backup.col.size"}}</th><th>{{t "backup.col.version"}}</th><th></th></tr></thead>
-  <tbody>
+<thead><tr><th>{{t "backup.col.name"}}</th><th>{{t "backup.col.date"}}</th><th class="num">{{t "backup.col.size"}}</th><th>{{t "backup.col.version"}}</th><th><span class="sr">{{t "backup.download"}}</span></th></tr></thead>
+<tbody>
 {{- range $v.Archives}}
-    <tr><td class="mono" style="overflow-wrap:anywhere">{{.Nom}}</td><td>{{date .CreeLe}}</td><td>{{taille .Taille}}</td><td class="mono">{{.VersionHub}}</td>
-      <td><div class="row"><form method="get" action="/settings/storage/archives/{{.Nom}}" data-elevation><button class="btn" type="submit">{{t "backup.download"}}</button></form>
-        <form method="post" action="/settings/storage/archives/{{.Nom}}/sealed" class="row" data-elevation><input type="password" name="mot_de_passe" minlength="8" autocomplete="new-password" aria-label="{{t "backup.password"}}" placeholder="{{t "backup.password"}}" required><input type="password" name="confirmation" minlength="8" autocomplete="new-password" aria-label="{{t "backup.password_confirm"}}" placeholder="{{t "backup.password_confirm"}}" required><button class="btn" type="submit">{{t "backup.download_sealed"}}</button></form></div></td></tr>
-{{- else}}
-    <tr><td colspan="5">{{t "backup.none"}}</td></tr>
+<tr class="nolink"><td class="mono" style="overflow-wrap:anywhere">{{.Nom}}</td><td>{{date .CreeLe}}</td><td class="num">{{taille .Taille}}</td><td class="mono">{{.VersionHub}}</td>
+<td class="acts2"><form class="inl" method="get" action="/settings/storage/archives/{{.Nom}}" data-elevation><button class="btn sm" type="submit">{{t "backup.download"}}</button></form><details class="conf"><summary class="btn sm" title="{{t "backup.sealed.tools"}}">{{t "backup.download_sealed"}}</summary><form method="post" action="/settings/storage/archives/{{.Nom}}/sealed" data-elevation><input class="in" type="password" name="mot_de_passe" minlength="8" autocomplete="new-password" aria-label="{{t "backup.password"}}" placeholder="{{t "backup.password"}}" required><input class="in" type="password" name="confirmation" minlength="8" autocomplete="new-password" aria-label="{{t "backup.password_confirm"}}" placeholder="{{t "backup.password_confirm"}}" required><button class="btn sm pri" type="submit">{{t "backup.download"}}</button></form></details></td></tr>
 {{- end}}
-  </tbody></table></div>{{end}}
+</tbody></table></div>
+{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "backup.none"}}</div></div>{{end}}
+</div>
+</div></div>{{end}}
+{{define "scripts"}}<script src="/static/js/planif.js"></script>{{end}}

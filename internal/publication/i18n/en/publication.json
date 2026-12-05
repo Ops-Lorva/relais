@@ -70,5 +70,7 @@
   "publication.trust.refusee": "refused, to accept on the device",
   "publication.trust.autre": "not received yet",
   "publication.trust.sans_cle": "no key on the hub",
-  "publication.rotate.open": "Replace the key…"
+  "publication.rotate.open": "Replace the key…",
+  "publication.signature.title": "Signature",
+  "publication.keys.none": "none"
 }

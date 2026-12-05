@@ -57,5 +57,15 @@
   "notifications.events.connexion.echecs": "Sign-in failures",
   "notifications.events.compte.securite": "Account security",
   "notifications.events.reglages.modifies": "Settings changed",
-  "notifications.events.tunnel.renumerote": "Tunnel renumbered"
+  "notifications.events.tunnel.renumerote": "Tunnel renumbered",
+  "notifications.smtp.server": "Server",
+  "notifications.smtp.auth": "Authentication",
+  "notifications.webhook.state": "State",
+  "notifications.webhook.active": "active",
+  "notifications.webhook.disabled": "disabled",
+  "notifications.webhooks.none": "No webhooks",
+  "notifications.cancel": "Cancel",
+  "notifications.webhook.target": "Target",
+  "notifications.webhook.events_title": "Events",
+  "notifications.webhook.events_col": "Events"
 }

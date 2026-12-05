@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 
@@ -36,9 +37,13 @@ var joursSemaine = []int{1, 2, 3, 4, 5, 6, 0}
 // scellement.
 const longueurMinMotDePasse = 8
 
-// Register monte l'onglet « Stockage » des réglages, réservé aux admins.
+// Register monte la page Données des réglages (/settings/data), réservée
+// aux admins ; ses actions gardent leur chemin /settings/storage/….
 func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /settings/storage", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/settings/data", http.StatusMovedPermanently)
+	}))
+	mux.HandleFunc("GET /settings/data", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
 		afficher(w, r, d, http.StatusOK, "", false)
 	}))
 	mux.HandleFunc("POST /settings/storage", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
@@ -64,8 +69,12 @@ type resultat struct {
 
 type vuePage struct {
 	Reglages
+	Rythme         string // rythme affiché : ?r= sinon celui enregistré
+	SourceCle      string // env | fichier
 	Rythmes, Jours []choix
 	Prochaine      string // « Prochaine : … », « Jamais »
+	ProchaineKo    bool   // planification invalide
+	AvecHeure      bool   // le rythme affiché se règle à l'heure
 	Fuseau         string
 	Dossier        string
 	Libre          int64 // octets, -1 si inconnu
@@ -85,10 +94,15 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, mes
 	if err != nil {
 		log.Printf("sauvegardes: liste : %v", err)
 	}
-	v := vuePage{Reglages: reg, Dossier: d.Cfg.Sauvegardes, Libre: placeLibre(d.Cfg.Sauvegardes), Archives: archives, Ko: ko}
+	v := vuePage{Reglages: reg, Rythme: reg.Planif.Rythme, SourceCle: d.Cfg.SourceCle, Dossier: d.Cfg.Sauvegardes,
+		Libre: placeLibre(d.Cfg.Sauvegardes), Archives: archives, Ko: ko}
+	// ?r= montre les champs d'un autre rythme, sans rien enregistrer.
+	if q := r.URL.Query().Get("r"); slices.Contains(Rythmes, q) {
+		v.Rythme = q
+	}
 	langue := i18n.LangueDe(ctx)
 	for _, x := range Rythmes {
-		v.Rythmes = append(v.Rythmes, choix{x, i18n.T(langue, "backup.rythme."+x), x == reg.Planif.Rythme})
+		v.Rythmes = append(v.Rythmes, choix{x, i18n.T(langue, "backup.rythme."+x), x == v.Rythme})
 	}
 	for _, j := range joursSemaine {
 		v.Jours = append(v.Jours, choix{strconv.Itoa(j), i18n.T(langue, "backup.day."+strconv.Itoa(j)),
@@ -96,12 +110,20 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, mes
 	}
 	loc := reglages.Fuseau(ctx, d)
 	v.Fuseau = loc.String()
-	v.Prochaine = apercu(langue, reg.Planif, time.Now(), loc)
+	p := reg.Planif
+	p.Rythme = v.Rythme
+	if p.Heure == "" {
+		p.Heure = PlanifDefaut.Heure
+	}
+	var ok bool
+	v.Prochaine, ok = apercuValide(langue, p, time.Now(), loc)
+	v.ProchaineKo = !ok
+	v.AvecHeure = slices.Contains([]string{Rythme6h, Rythme12h, RythmeJour, RythmeSemaine}, v.Rythme)
 	if v.Derniere, err = derniere(ctx, d); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "stockage", ui.Page{Code: code, Titre: i18n.TC(ctx, "backup.title"), Nav: "reglages", Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "stockage", ui.Page{Code: code, Titre: i18n.TC(ctx, "ui.settings.data"), Nav: "reglages", Refaite: true, Donnees: v, Message: message})
 }
 
 // placeLibre rend la place disponible dans dossier, -1 si inconnue.
@@ -149,7 +171,7 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/settings/storage", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/data", http.StatusSeeOther)
 }
 
 // planifPostee lit rythme, heure, jour et cron (formulaire ou adresse).
@@ -163,28 +185,40 @@ func planifPostee(f url.Values) Planif {
 // maintenant, dans loc), « Jamais », ou « Expression invalide ». Il ne
 // reprend jamais la saisie.
 func apercu(langue string, p Planif, maintenant time.Time, loc *time.Location) string {
+	s, _ := apercuValide(langue, p, maintenant, loc)
+	return s
+}
+
+// apercuValide est apercu, et dit si la planification est valide.
+func apercuValide(langue string, p Planif, maintenant time.Time, loc *time.Location) (string, bool) {
 	p = p.nettoyer()
 	if p.Rythme == RythmeJamais {
-		return i18n.T(langue, "backup.rythme.jamais")
+		return i18n.T(langue, "backup.rythme.jamais"), true
 	}
 	if p.Valider() != nil {
-		return i18n.T(langue, "backup.invalid")
+		return i18n.T(langue, "backup.invalid"), false
 	}
 	t, ok := p.Prochaine(maintenant, loc)
 	if !ok {
-		return i18n.T(langue, "backup.invalid")
+		return i18n.T(langue, "backup.invalid"), false
 	}
 	t = t.In(loc)
-	return i18n.T(langue, "backup.next", i18n.T(langue, "backup.day.short."+strconv.Itoa(int(t.Weekday()))), t.Format("02/01"), t.Format("15:04"))
+	return i18n.T(langue, "backup.next", i18n.T(langue, "backup.day.short."+strconv.Itoa(int(t.Weekday()))), t.Format("02/01"), t.Format("15:04")), true
 }
 
 // prochainePage : GET /settings/data/next?rythme=&heure=&jour=&cron=,
-// texte de l'aperçu (même calcul que le planificateur), en text/plain.
+// texte de l'aperçu (même calcul que le planificateur), en text/plain ;
+// l'en-tête X-Relais-Planif vaut « invalide » pour une planification
+// refusée.
 func prochainePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	io.WriteString(w, apercu(i18n.LangueDe(ctx), planifPostee(r.URL.Query()), time.Now(), reglages.Fuseau(ctx, d)))
+	s, ok := apercuValide(i18n.LangueDe(ctx), planifPostee(r.URL.Query()), time.Now(), reglages.Fuseau(ctx, d))
+	if !ok {
+		w.Header().Set("X-Relais-Planif", "invalide")
+	}
+	io.WriteString(w, s)
 }
 
 func sauvegarderPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -197,7 +231,7 @@ func sauvegarderPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		// Journalisé et notifié par Creer ; la page affiche le résultat.
 		afficher(w, r, d, http.StatusInternalServerError, i18n.TC(ctx, "backup.error.failed"), true)
 	default:
-		http.Redirect(w, r, "/settings/storage", http.StatusSeeOther)
+		http.Redirect(w, r, "/settings/data", http.StatusSeeOther)
 	}
 }
 

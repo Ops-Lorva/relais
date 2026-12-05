@@ -57,5 +57,6 @@
   "backup.day.short.3": "Wed",
   "backup.day.short.4": "Thu",
   "backup.day.short.5": "Fri",
-  "backup.day.short.6": "Sat"
+  "backup.day.short.6": "Sat",
+  "backup.backups": "Backups"
 }

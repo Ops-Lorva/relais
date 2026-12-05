@@ -38,7 +38,7 @@ func TestClePriveeJamaisEnClair(t *testing.T) {
 	if signature.ID(priv.Public().(ed25519.PublicKey)) != c.ID {
 		t.Error("id sans rapport avec la clé")
 	}
-	page := html.UnescapeString(b.envoyer(admin, "GET", "/settings/signing", nil).Body.String())
+	page := html.UnescapeString(b.envoyer(admin, "GET", "/settings/sources", nil).Body.String())
 	secret := base64.StdEncoding.EncodeToString(priv.Seed())
 	if strings.Contains(page, secret) || strings.Contains(logs.String(), secret) || b.compter(`SELECT COUNT(*) FROM journal WHERE detail LIKE ?`, "%"+secret+"%") > 0 {
 		t.Error("graine affichée ou journalisée")
@@ -58,7 +58,7 @@ func TestClePriveeJamaisEnClair(t *testing.T) {
 // bouton, sans aucune phrase à saisir.
 func TestCreationSansPhrase(t *testing.T) {
 	b := nouveauBanc(t)
-	page := b.envoyer(admin, "GET", "/settings/signing", nil)
+	page := b.envoyer(admin, "GET", "/settings/sources", nil)
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `action="/settings/signing/create"`) {
 		t.Fatalf("page (%d) sans création :\n%s", page.Code, page.Body)
 	}
@@ -204,7 +204,7 @@ func TestRotationClePhrase(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := context.Background()
 	ancienne, _ := b.creerClePhrase()
-	page := b.envoyer(admin, "GET", "/settings/signing", nil).Body.String()
+	page := b.envoyer(admin, "GET", "/settings/sources", nil).Body.String()
 	if !strings.Contains(page, `name="ancienne_phrase"`) {
 		t.Errorf("phrase de la clé en service non demandée :\n%s", page)
 	}
@@ -251,5 +251,23 @@ func TestSansCle(t *testing.T) {
 	b := nouveauBanc(t)
 	if _, err := CleActive(context.Background(), b.d); !errors.Is(err, ErrPasDeCle) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// TestSigningRedirige : l'ancienne page des clés mène à Sources et
+// signature ; un refus s'y affiche aussi.
+func TestSigningRedirige(t *testing.T) {
+	b := nouveauBanc(t)
+	w := b.envoyer(admin, "GET", "/settings/signing", nil)
+	if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/settings/sources" {
+		t.Fatalf("%d %q", w.Code, w.Header().Get("Location"))
+	}
+	w = b.envoyer(admin, "POST", "/settings/signing/declare", url.Values{"publique": {"pas une clé"}})
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "<h2>Signature") || !strings.Contains(w.Body.String(), `class="on" href="/settings/sources"`) {
+		t.Errorf("refus : %d", w.Code)
+	}
+	b.creerCleHub()
+	if w := b.envoyer(admin, "POST", "/settings/signing/rotate", url.Values{"nouvelle": {"hub"}}); w.Header().Get("Location") != "/settings/sources" {
+		t.Errorf("après rotation : %q", w.Header().Get("Location"))
 	}
 }

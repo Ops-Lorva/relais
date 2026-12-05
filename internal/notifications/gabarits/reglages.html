@@ -1,58 +1,24 @@
 {{define "titre"}}{{t "notifications.settings.title"}}{{end}}
-{{define "evenements"}}{{range .}}<div class="field"><b>{{.Titre}}</b><ul class="list">
-{{- range .Evenements}}
-  <li><label class="field case"><input type="checkbox" name="evenements" value="{{.Type}}"{{if .Coche}} checked{{end}}> {{.Libelle}}</label></li>
-{{- end}}
-</ul></div>{{end}}{{end}}
-{{define "contenu"}}{{$v := .Donnees}}{{template "onglets-reglages" "notifications"}}
-<h3>{{t "notifications.settings.title"}}</h3>
-{{with .Message}}<span class="badge{{if $v.Ko}} ko{{end}}" style="align-self:flex-start">{{.}}</span>{{end}}
-{{with $v.Secret}}<div class="card stack"><h4>{{t "notifications.webhook.secret"}}</h4><div class="code" data-secret>{{.}}</div></div>{{end}}
-<div class="cols even">
-  <div class="card stack"><h4>{{t "notifications.smtp.title"}}</h4>
-    <form class="stack" method="post" action="/settings/notifications">
-      <div class="form" style="grid-template-columns:2fr 1fr">
-        <label>{{t "notifications.smtp.host"}}<input name="hote" value="{{$v.SMTP.Hote}}"></label>
-        <label>{{t "notifications.smtp.port"}}<input type="number" name="port" value="{{$v.SMTP.Port}}" min="1" max="65535" required></label>
-        <label>{{t "notifications.smtp.security"}}<select name="securite">{{$s := $v.SMTP.Securite}}{{range $v.Securites}}<option value="{{.}}"{{if eq . $s}} selected{{end}}>{{t (printf "notifications.smtp.security.%s" .)}}</option>{{end}}</select></label>
-        <label>{{t "notifications.smtp.sender"}}<input type="email" name="expediteur" value="{{$v.SMTP.Expediteur}}"></label>
-        <label>{{t "notifications.smtp.username"}}<input name="identifiant" value="{{$v.SMTP.Identifiant}}" autocomplete="off"></label>
-        <label>{{t "notifications.smtp.password"}}<input type="password" name="mot_de_passe" autocomplete="new-password" placeholder="{{if $v.MdpDefini}}{{t "notifications.smtp.password.set"}}{{else}}{{t "notifications.smtp.password.unset"}}{{end}}"></label>
-      </div>
-      <div class="row"><button class="btn pri" type="submit">{{t "notifications.save"}}</button><button class="btn" type="submit" formaction="/settings/notifications/test-mail" formnovalidate>{{t "notifications.smtp.test"}}</button></div>
-    </form>
-  </div>
-  <div class="stack">
-    <div class="card"><h4>{{t "notifications.webhooks.title"}}</h4>
-      {{if $v.Webhooks}}<ul class="list">
-{{- range $v.Webhooks}}
-        <li><i class="dot{{if .Actif}} ok{{end}}"></i>{{.Nom}}<span class="r">{{.Libelle}} · {{tn "notifications.webhook.events" (len .Evenements)}}</span></li>
-{{- end}}
-      </ul>{{end}}
-    </div>
-{{- range $v.Webhooks}}
-    <div class="card stack"><h4>{{.Nom}}</h4>
-      <form class="stack" method="post" action="/settings/notifications/webhooks/{{.ID}}">
-        <div class="form" style="grid-template-columns:1fr 1fr">
-          <label>{{t "notifications.webhook.name"}}<input name="nom" value="{{.Nom}}" maxlength="100" required></label>
-          <label>{{t "notifications.webhook.url"}}<input type="url" name="url" placeholder="{{t "notifications.webhook.url.set"}}" autocomplete="off"></label>
-          {{if eq .Type "json"}}<label>{{t "notifications.webhook.secret"}}<input type="password" name="secret" placeholder="{{t "notifications.webhook.url.set"}}" autocomplete="new-password"></label>{{end}}
-        </div>
-        {{template "evenements" .Groupes}}
-        <div class="row"><button class="btn pri" type="submit">{{t "notifications.save"}}</button><button class="btn" type="submit" formaction="/settings/notifications/webhooks/{{.ID}}/test" formnovalidate>{{t "notifications.webhook.test"}}</button>{{if .Actif}}<button class="btn" type="submit" formaction="/settings/notifications/webhooks/{{.ID}}/disable" formnovalidate>{{t "notifications.webhook.disable"}}</button>{{else}}<button class="btn" type="submit" formaction="/settings/notifications/webhooks/{{.ID}}/enable" formnovalidate>{{t "notifications.webhook.enable"}}</button>{{end}}</div>
-      </form>
-    </div>
-{{- end}}
-    <div class="card stack"><h4>{{t "notifications.webhook.new"}}</h4>
-      <form class="stack" method="post" action="/settings/notifications/webhooks">
-        <div class="form" style="grid-template-columns:1fr 1fr">
-          <label>{{t "notifications.webhook.name"}}<input name="nom" maxlength="100" required></label>
-          <label>{{t "notifications.webhook.type"}}<select name="type">{{range $v.Types}}<option value="{{.}}">{{t (printf "notifications.webhook.type.%s" .)}}</option>{{end}}</select></label>
-          <label>{{t "notifications.webhook.url"}}<input type="url" name="url" required autocomplete="off"></label>
-        </div>
-        {{template "evenements" $v.Groupes}}
-        <div class="row"><button class="btn pri" type="submit">{{t "notifications.webhook.add"}}</button></div>
-      </form>
-    </div>
-  </div>
-</div>{{end}}
+{{define "contenu"}}{{$v := .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
+<div class="split">{{template "sousnav-reglages" "notifications"}}<div class="stack">
+{{with .Message}}<p><span class="badge{{if $v.Ko}} ko{{else}} ok{{end}}">{{.}}</span></p>{{end}}
+{{with $v.Secret}}<div class="card"><h2>{{t "notifications.webhook.secret"}}</h2><div class="mono" style="font-size:13px;overflow-wrap:anywhere" data-secret>{{.}}</div></div>{{end}}
+<div class="card"><h2>{{t "notifications.smtp.title"}}</h2>
+<form method="post" action="/settings/notifications"><div class="form">
+<label for="f-hote">{{t "notifications.smtp.server"}}</label><div class="inl"><input class="in" id="f-hote" name="hote" value="{{$v.SMTP.Hote}}" placeholder="smtp.example.com" autocapitalize="none" spellcheck="false"><span class="lab2">{{t "notifications.smtp.port"}}</span><input class="in court" type="number" name="port" value="{{$v.SMTP.Port}}" min="1" max="65535" required aria-label="{{t "notifications.smtp.port"}}"></div>
+<label for="f-securite">{{t "notifications.smtp.security"}}</label><select class="sel" id="f-securite" name="securite">{{$s := $v.SMTP.Securite}}{{range $v.Securites}}<option value="{{.}}"{{if eq . $s}} selected{{end}}>{{t (printf "notifications.smtp.security.%s" .)}}</option>{{end}}</select>
+<label for="f-expediteur">{{t "notifications.smtp.sender"}}</label><input class="in" type="email" id="f-expediteur" name="expediteur" value="{{$v.SMTP.Expediteur}}" placeholder="relais@example.com">
+<span class="grp">{{t "notifications.smtp.auth"}}</span>
+<label for="f-identifiant">{{t "notifications.smtp.username"}}</label><input class="in" id="f-identifiant" name="identifiant" value="{{$v.SMTP.Identifiant}}" autocomplete="off">
+<label for="f-mot_de_passe">{{t "notifications.smtp.password"}}</label><input class="in" type="password" id="f-mot_de_passe" name="mot_de_passe" autocomplete="new-password" placeholder="{{if $v.MdpDefini}}{{t "notifications.smtp.password.set"}}{{else}}{{t "notifications.smtp.password.unset"}}{{end}}">
+</div><div class="savebar formbar"><button class="btn sm pri" type="submit">{{t "notifications.save"}}</button><button class="btn sm" type="submit" formaction="/settings/notifications/test-mail" formnovalidate>{{t "notifications.smtp.test"}}</button></div></form>
+</div>
+<div class="card"><h2>{{t "notifications.webhooks.title"}}<span class="r"><a class="btn sm pri" href="/settings/notifications/new">{{t "notifications.webhook.new"}}</a></span></h2>
+{{- if $v.Webhooks}}
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "notifications.webhook.name"}}</th><th>{{t "notifications.webhook.type"}}</th><th>{{t "notifications.webhook.events_col"}}</th><th>{{t "notifications.webhook.state"}}</th></tr></thead>
+<tbody>{{range $v.Webhooks}}<tr data-href="/settings/notifications/{{.ID}}" tabindex="0"><td><a class="rl" href="/settings/notifications/{{.ID}}">{{.Nom}}</a></td><td>{{.Libelle}}</td><td>{{tn "notifications.webhook.events" (len .Evenements)}}</td><td>{{if .Actif}}<span class="badge ok">{{t "notifications.webhook.active"}}</span>{{else}}<span class="badge">{{t "notifications.webhook.disabled"}}</span>{{end}}</td></tr>{{end}}</tbody>
+</table></div>
+{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "notifications.webhooks.none"}}</div></div>{{end}}
+</div>
+</div></div>{{end}}

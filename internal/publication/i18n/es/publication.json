@@ -70,5 +70,7 @@
   "publication.trust.refusee": "rechazada, por aceptar en el equipo",
   "publication.trust.autre": "aún no recibida",
   "publication.trust.sans_cle": "no hay clave en el hub",
-  "publication.rotate.open": "Sustituir la clave…"
+  "publication.rotate.open": "Sustituir la clave…",
+  "publication.signature.title": "Firma",
+  "publication.keys.none": "ninguna"
 }
