@@ -1,0 +1,139 @@
+// Package fiche lit les en-têtes communs des fiches boîtier et site :
+// identité, état, réseau, agent, signature et compteurs des onglets. Il
+// interroge la base directement et n'importe aucun paquet de
+// fonctionnalité, pour que chacun puisse l'utiliser sans cycle.
+package fiche
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"slices"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
+)
+
+// ErrIntrouvable : la fiche n'existe pas, est révoquée ou n'est pas
+// visible par le compte ; la page répond 404 dans les trois cas.
+var ErrIntrouvable = errors.New("fiche: introuvable")
+
+// TeteBoitier est l'en-tête de la fiche d'un boîtier (gabarit
+// tete-boitier). Onglet est posé par la page : apercu, terminal, scripts,
+// tools, network ou history.
+type TeteBoitier struct {
+	ID        int64
+	Nom       string
+	SiteID    *int64
+	Site      string // "" = sans site
+	EnLigne   bool
+	ViaTunnel bool
+	VuLe      int64
+	IPTunnel  string
+	// CoteClient est la première adresse annoncée par l'agent.
+	CoteClient, Passerelle, Profil string
+	Version                        string
+	// AMettreAJour : l'agent précède agentproto.VersionAgentConnexions.
+	AMettreAJour bool
+	// Signature est la clé i18n de l'état de confiance envers la clé de
+	// publication active (ui.device.trust.*).
+	Signature string
+	PeutAgir  bool
+	Onglet    string
+}
+
+// Boitier lit l'en-tête du boîtier id pour u.
+func Boitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (TeteBoitier, error) {
+	filtre, args := auth.FiltreBoitiers(u, "b")
+	var t TeteBoitier
+	var site sql.NullInt64
+	var reseau, confiance string
+	err := d.DB.QueryRowContext(ctx, `SELECT b.id, b.nom, b.site_id, IFNULL(s.nom, ''), IFNULL(b.ip_tunnel, ''), IFNULL(b.reseau_json, ''),
+		IFNULL(b.version_agent, ''), IFNULL(b.profil_actif, ''), IFNULL(b.confiance, ''), IFNULL(b.vu_le, 0)
+		FROM boitiers b LEFT JOIN sites s ON s.id = b.site_id
+		WHERE b.id = ? AND b.revoque_le IS NULL AND `+filtre, append([]any{id}, args...)...).
+		Scan(&t.ID, &t.Nom, &site, &t.Site, &t.IPTunnel, &reseau, &t.Version, &t.Profil, &confiance, &t.VuLe)
+	if errors.Is(err, sql.ErrNoRows) {
+		return TeteBoitier{}, ErrIntrouvable
+	}
+	if err != nil {
+		return TeteBoitier{}, err
+	}
+	if site.Valid {
+		t.SiteID = &site.Int64
+	}
+	var r agentproto.Reseau
+	if reseau != "" {
+		json.Unmarshal([]byte(reseau), &r) // un réseau illisible s'affiche vide
+	}
+	if len(r.Adresses) > 0 {
+		t.CoteClient = r.Adresses[0]
+	}
+	t.Passerelle = r.Passerelle
+	if t.Profil == "" {
+		t.Profil = r.Profil
+	}
+	t.EnLigne = d.Agents.EnLigne(t.ID)
+	t.ViaTunnel = t.EnLigne && d.Agents.ViaTunnel(t.ID)
+	t.AMettreAJour = agentproto.AgentSansConnexions(t.Version)
+	t.PeutAgir = auth.PeutAgir(u, t.SiteID)
+	if t.Signature, err = signature(ctx, d, t.Version, confiance); err != nil {
+		return TeteBoitier{}, err
+	}
+	return t, nil
+}
+
+// signature rend la clé i18n de l'état de confiance remonté par l'agent
+// envers la clé de publication active.
+func signature(ctx context.Context, d *app.Deps, version, brut string) (string, error) {
+	var e agentproto.ConfianceEtat
+	if agentproto.AgentSansScripts(version) || brut == "" || json.Unmarshal([]byte(brut), &e) != nil {
+		return "ui.device.trust.unknown", nil
+	}
+	if e.Refusee != "" {
+		return "ui.device.trust.refusee", nil
+	}
+	var active string
+	err := d.DB.QueryRowContext(ctx, `SELECT id FROM cles_publication WHERE retiree_le IS NULL ORDER BY cree_le DESC, rowid DESC LIMIT 1`).Scan(&active)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "ui.device.trust.sans_cle", nil
+	case err != nil:
+		return "", err
+	case slices.Contains(e.Cles, active):
+		return "ui.device.trust.reconnue", nil
+	}
+	return "ui.device.trust.autre", nil
+}
+
+// TeteSite est l'en-tête de la fiche d'un site (gabarit tete-site), avec
+// les compteurs de ses onglets. Onglet est posé par la page : apercu,
+// files, profiles, credentials ou access.
+type TeteSite struct {
+	ID                                      int64
+	Nom                                     string
+	Boitiers, Fichiers, Identifiants, Acces int
+	Admin                                   bool
+	Onglet                                  string
+}
+
+// Site lit l'en-tête du site id pour u.
+func Site(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (TeteSite, error) {
+	if !auth.PeutVoirSite(u, &id) {
+		return TeteSite{}, ErrIntrouvable
+	}
+	t := TeteSite{ID: id, Admin: u.EstAdmin()}
+	err := d.DB.QueryRowContext(ctx, `SELECT nom,
+		(SELECT COUNT(*) FROM boitiers WHERE site_id = s.id AND revoque_le IS NULL),
+		(SELECT COUNT(*) FROM fichiers f JOIN dossiers o ON o.id = f.dossier_id WHERE o.site_id = s.id),
+		(SELECT COUNT(*) FROM identifiants WHERE portee = 'site' AND site_id = s.id AND archive_le IS NULL),
+		(SELECT COUNT(*) FROM utilisateurs u WHERE u.actif = 1 AND (u.role = 'admin' OR u.tous_sites = 1
+			OR EXISTS (SELECT 1 FROM sites_ouverts o WHERE o.utilisateur_id = u.id AND o.site_id = s.id)))
+		FROM sites s WHERE s.id = ?`, id).Scan(&t.Nom, &t.Boitiers, &t.Fichiers, &t.Identifiants, &t.Acces)
+	if errors.Is(err, sql.ErrNoRows) {
+		return TeteSite{}, ErrIntrouvable
+	}
+	return t, err
+}

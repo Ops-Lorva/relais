@@ -2,7 +2,9 @@ package ui
 
 import (
 	"database/sql"
+	"fmt"
 	"html/template"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -31,7 +33,59 @@ func fonctions(langue string) template.FuncMap {
 		"taille":   func(v any) string { return taille(langue, v) },
 		"cable":    cable,
 		"estAdmin": estAdmin,
+		"avec":     avec,
 	}
+}
+
+// parametres sont les seuls paramètres d'adresse que avec garde ou pose ;
+// tout autre paramètre de l'adresse courante est laissé de côté.
+var parametres = map[string]bool{
+	"a": true, "b": true, "c": true, "code": true, "cron": true, "d": true, "device": true,
+	"done": true, "e": true, "exec": true, "f": true, "k": true, "o": true, "p": true,
+	"page": true, "q": true, "r": true, "run": true, "s": true, "sel": true, "side": true,
+	"site": true, "t": true, "v": true,
+}
+
+// avec rend l'adresse u (chemin et paramètres connus) où chaque paire
+// nom, valeur est posée ; une valeur vide ou nil retire le paramètre. Les
+// valeurs sont encodées ; un chemin qui ne commence pas par un seul « / »
+// devient « / ».
+func avec(u *url.URL, paires ...any) (string, error) {
+	if len(paires)%2 != 0 {
+		return "", fmt.Errorf("avec : paire incomplète")
+	}
+	q := url.Values{}
+	chemin := "/"
+	if u != nil {
+		for k, v := range u.Query() {
+			if parametres[k] && len(v) > 0 {
+				q.Set(k, v[0])
+			}
+		}
+		if p := u.Path; strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "//") && !strings.Contains(p, `\`) {
+			chemin = p
+		}
+	}
+	for i := 0; i < len(paires); i += 2 {
+		nom, ok := paires[i].(string)
+		if !ok || !parametres[nom] {
+			return "", fmt.Errorf("avec : paramètre %v hors liste", paires[i])
+		}
+		v := ""
+		if paires[i+1] != nil {
+			v = fmt.Sprint(paires[i+1])
+		}
+		if v == "" {
+			q.Del(nom)
+		} else {
+			q.Set(nom, v)
+		}
+	}
+	s := (&url.URL{Path: chemin}).EscapedPath()
+	if e := q.Encode(); e != "" {
+		s += "?" + e
+	}
+	return s, nil
 }
 
 // instant convertit une heure venue de la base ou du code ; 0, nil et

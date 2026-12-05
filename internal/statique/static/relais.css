@@ -97,6 +97,9 @@ code{font:13px "JetBrains Mono",monospace}
 .chip{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:4px 11px;font-size:13px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
 .chip[aria-pressed=true]{border-color:var(--cable);color:var(--cable);font-weight:600}
 .chip i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.chip i.ok{background:var(--ok)}
+.chip i.off{border:1.5px solid var(--muted)}
+.chip i.warn{background:var(--warn)}
 a.chip{text-decoration:none;color:var(--ink)}
 a.chip[aria-pressed=true]{color:var(--cable)}
 .sel{border:1px solid var(--line);background:var(--paper);border-radius:6px;padding:5px 8px;font-size:13px}
@@ -147,7 +150,9 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .ic svg{width:13px;height:13px}.ic:hover{color:var(--cable)}
 
 /* ---------- panneau latéral ---------- */
-.drawer{width:420px;flex:0 0 420px;background:var(--paper);border-left:1px solid var(--line);position:sticky;top:0;height:100vh;overflow:auto}
+.drawer{width:420px;flex:0 0 420px;background:var(--paper);border-left:1px solid var(--line);position:sticky;top:0;height:100vh;overflow:auto;display:none}
+.drawer.open{display:block}
+.drawer:focus{outline:none}
 .dh{padding:16px 18px 12px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
 .tape{display:inline-block;background:var(--tape);color:var(--tape-ink);font:700 18px/1.15 "Barlow Semi Condensed";padding:3px 9px 2px;transform:rotate(-1.2deg);box-shadow:0 1px 0 rgba(0,0,0,.15)}
 .dh .x{margin-left:auto;border:0;background:transparent;cursor:pointer;color:var(--muted);font-size:20px;line-height:1;text-decoration:none}

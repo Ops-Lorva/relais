@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 	"text/template/parse"
@@ -50,6 +51,8 @@ type vue struct {
 	Parc        *Parc  // compteur du parc ; nil sans parc branché
 	TitreDoc    string // contenu du bloc "titre", ou Titre
 	Version     string
+	// Adresse est l'adresse de la requête, pour la fonction avec.
+	Adresse *url.URL
 }
 
 type entree struct {
@@ -240,7 +243,7 @@ func Afficher(w http.ResponseWriter, r *http.Request, g *Gabarits, page string, 
 // executer exécute la page dans la mise en page voulue, en mémoire pour
 // qu'une erreur de gabarit ne laisse pas une page à moitié envoyée.
 func executer(t *template.Template, r *http.Request, p Page) ([]byte, error) {
-	v := vue{Page: p, Utilisateur: app.UtilisateurDe(r.Context()), Version: app.Version}
+	v := vue{Page: p, Utilisateur: app.UtilisateurDe(r.Context()), Version: app.Version, Adresse: r.URL}
 	var titre bytes.Buffer
 	if err := t.ExecuteTemplate(&titre, "titre", v); err != nil {
 		return nil, err

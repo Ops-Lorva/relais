@@ -2,6 +2,9 @@ package ui
 
 import (
 	"database/sql"
+	"html/template"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -150,5 +153,79 @@ func TestEstAdmin(t *testing.T) {
 	}
 	if estAdmin(&app.Utilisateur{Role: "technicien"}) || estAdmin(nil) {
 		t.Error("technicien ou anonyme vu admin")
+	}
+}
+
+func TestAvecEncode(t *testing.T) {
+	base, _ := url.Parse("/devices?f=on&site=2")
+	charges := []string{
+		`"><img src=x onerror=alert(1)>`,
+		`'><svg onload=alert(1)>`,
+		`javascript:alert(1)`,
+	}
+	for _, c := range charges {
+		got, err := avec(base, "sel", c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(got, "/devices?") {
+			t.Errorf("avec(%q) = %q : chemin perdu", c, got)
+		}
+		if strings.ContainsAny(got, `"'<> `) || strings.Contains(got, "javascript:") {
+			t.Errorf("avec(%q) = %q : valeur non encodée", c, got)
+		}
+		u, _ := url.Parse(got)
+		if u.Query().Get("sel") != c || u.Query().Get("f") != "on" || u.Query().Get("site") != "2" {
+			t.Errorf("avec(%q) = %q : paramètres perdus", c, got)
+		}
+	}
+	// Rendue dans un gabarit, l'adresse reste un attribut sûr.
+	g := template.Must(template.New("").Funcs(fonctions("fr")).Parse(`<a href="{{avec .U "sel" .V}}">x</a>`))
+	var b strings.Builder
+	if err := g.Execute(&b, map[string]any{"U": base, "V": charges[0]}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(b.String(), "<img") || strings.Count(b.String(), `"`) != 2 {
+		t.Errorf("rendu = %s", b.String())
+	}
+}
+
+func TestAvecRetireEtChemin(t *testing.T) {
+	base, _ := url.Parse("/devices?f=on&sel=3")
+	if got, _ := avec(base, "sel", ""); got != "/devices?f=on" {
+		t.Errorf("valeur vide = %q, veut /devices?f=on", got)
+	}
+	if got, _ := avec(base, "sel", nil, "f", nil); got != "/devices" {
+		t.Errorf("tout retiré = %q, veut /devices", got)
+	}
+	if got, _ := avec(base, "site", int64(4)); got != "/devices?f=on&sel=3&site=4" {
+		t.Errorf("entier = %q", got)
+	}
+	// Un chemin qui sortirait du hub (//hôte, \hôte) retombe sur /.
+	for _, p := range []string{"//exemple.test/x", `/\exemple.test`, "exemple.test"} {
+		u := &url.URL{Path: p}
+		if got, _ := avec(u, "f", "on"); got != "/?f=on" {
+			t.Errorf("chemin %q = %q, veut /?f=on", p, got)
+		}
+	}
+	if got, _ := avec(nil, "f", "on"); got != "/?f=on" {
+		t.Errorf("sans adresse = %q", got)
+	}
+}
+
+func TestAvecListeBlanche(t *testing.T) {
+	base, _ := url.Parse("/devices?f=on&inconnu=1&redirect=//exemple.test")
+	got, err := avec(base, "sel", "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "/devices?f=on&sel=2" {
+		t.Errorf("paramètres hors liste gardés : %q", got)
+	}
+	if _, err := avec(base, "redirect", "x"); err == nil {
+		t.Error("nom hors liste accepté")
+	}
+	if _, err := avec(base, "sel"); err == nil {
+		t.Error("paire incomplète acceptée")
 	}
 }

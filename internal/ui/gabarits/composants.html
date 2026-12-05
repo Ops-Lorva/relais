@@ -1,0 +1,23 @@
+{{define "onglets"}}<nav class="tabs" aria-label="{{t "ui.tabs.label"}}">
+{{- range .}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"{{if .On}} aria-current="page"{{end}}>{{.Libelle}}{{with .Compte}} <span class="badge">{{.}}</span>{{end}}</a>{{end -}}
+</nav>{{end}}
+
+{{define "puces"}}
+{{- range .}}<a class="chip" href="{{.URL}}" aria-pressed="{{.On}}">{{with .Voyant}}<i class="{{.}}"></i>{{end}}{{.Libelle}} <b>{{.Compte}}</b></a>{{end -}}
+{{end}}
+
+{{define "panneau-fermer"}}<a class="x" href="{{.}}" aria-label="{{t "ui.panel.close"}}" data-panneau-fermer>×</a>{{end}}
+
+{{define "sousnav-reglages"}}<nav class="sub" aria-label="{{t "ui.nav.settings"}}"><span class="g">{{t "ui.settings.group.fleet"}}</span>
+<a{{if eq . "devices"}} class="on"{{end}} href="/settings/devices"{{if eq . "devices"}} aria-current="page"{{end}}>{{t "ui.settings.devices"}}</a><a{{if eq . "network"}} class="on"{{end}} href="/settings/network"{{if eq . "network"}} aria-current="page"{{end}}>{{t "ui.settings.network"}}</a><span class="g">{{t "ui.settings.group.hub"}}</span>
+<a{{if eq . "users"}} class="on"{{end}} href="/settings/users"{{if eq . "users"}} aria-current="page"{{end}}>{{t "ui.settings.users"}}</a><a{{if eq . "notifications"}} class="on"{{end}} href="/settings/notifications"{{if eq . "notifications"}} aria-current="page"{{end}}>{{t "ui.settings.notifications"}}</a><a{{if eq . "sources"}} class="on"{{end}} href="/settings/sources"{{if eq . "sources"}} aria-current="page"{{end}}>{{t "ui.settings.sources"}}</a><a{{if eq . "data"}} class="on"{{end}} href="/settings/data"{{if eq . "data"}} aria-current="page"{{end}}>{{t "ui.settings.data"}}</a></nav>{{end}}
+
+{{define "formulaire-reglages"}}<form method="post" action="{{.Action}}"{{if .Elevation}} data-elevation{{end}}><div class="form">
+{{- range .Champs}}{{if eq .Type "groupe"}}<span class="grp">{{.Libelle}}</span>{{else}}<label for="f-{{.Nom}}">{{.Libelle}}</label>
+{{- if eq .Type "select"}}<select class="sel" id="f-{{.Nom}}" name="{{.Nom}}"{{if .Requis}} required{{end}}>{{range .Options}}<option value="{{.Valeur}}"{{if .Choisi}} selected{{end}}>{{.Libelle}}</option>{{end}}</select>
+{{- else if eq .Type "textarea"}}<textarea class="in" id="f-{{.Nom}}" name="{{.Nom}}" rows="3"{{with .Indice}} placeholder="{{.}}"{{end}}{{if .Requis}} required{{end}}>{{.Valeur}}</textarea>
+{{- else if eq .Type "case"}}<span><input id="f-{{.Nom}}" name="{{.Nom}}" type="checkbox" value="{{.Valeur}}"{{if .Coche}} checked{{end}}></span>
+{{- else}}<input class="in{{if .Court}} court{{end}}" id="f-{{.Nom}}" name="{{.Nom}}" type="{{or .Type "text"}}" value="{{.Valeur}}"{{with .Indice}} placeholder="{{.}}"{{end}}{{if .Requis}} required{{end}}>{{end}}{{end}}{{end -}}
+</div><div class="savebar formbar">
+{{- range .Boutons}}<button class="btn sm{{if .Principal}} pri{{end}}{{if .Attention}} warn{{end}}" type="submit"{{with .Nom}} name="{{.}}"{{end}}{{with .Valeur}} value="{{.}}"{{end}}>{{.Libelle}}</button>{{end -}}
+</div></form>{{end}}

@@ -1,0 +1,22 @@
+{{define "tete-boitier"}}<div class="crumb"><a href="/devices">{{t "ui.nav.devices"}}</a> / {{if .SiteID}}<a href="/sites/{{.SiteID}}">{{.Site}}</a>{{else}}{{t "ui.device.no_site"}}{{end}}</div>
+<div class="ph"><span class="tape">{{.Nom}}</span>{{if .EnLigne}}<span class="st"><span class="dot ok"></span>{{t "ui.device.online"}} · {{if .ViaTunnel}}{{t "ui.device.via_tunnel"}}{{else}}{{t "ui.device.via_fallback"}}{{end}}</span>{{else}}<span class="st"><span class="dot off"></span>{{t "ui.device.offline" (depuis .VuLe)}}</span>{{end}}
+{{- if .PeutAgir}}<div class="r"><a class="btn" href="/operations/new?device={{.ID}}">{{t "ui.device.prepare"}}</a></div>{{end}}</div>
+<div class="strip"><span>{{t "ui.device.tunnel"}} <b class="mono">{{or .IPTunnel "—"}}</b></span><span>{{t "ui.device.client_side"}} <b class="mono">{{or .CoteClient "—"}}</b></span><span>{{t "ui.device.profile"}} <b>{{or .Profil "—"}}</b></span><span>{{t "ui.device.agent"}} <b>{{or .Version "—"}}{{if .AMettreAJour}} <span class="badge up">{{t "ui.device.update"}}</span>{{end}}</b></span><span>{{t "ui.device.signature"}} <b>{{t .Signature}}</b></span></div>
+<nav class="tabs" aria-label="{{t "ui.tabs.label"}}">{{$o := .Onglet}}
+<a{{if eq $o "apercu"}} class="on"{{end}} href="/devices/{{.ID}}"{{if eq $o "apercu"}} aria-current="page"{{end}}>{{t "ui.device.tab.apercu"}}</a>
+<a{{if eq $o "terminal"}} class="on"{{end}} href="/devices/{{.ID}}/terminal"{{if eq $o "terminal"}} aria-current="page"{{end}}>{{t "ui.device.tab.terminal"}}</a>
+<a{{if eq $o "scripts"}} class="on"{{end}} href="/devices/{{.ID}}/scripts"{{if eq $o "scripts"}} aria-current="page"{{end}}>{{t "ui.device.tab.scripts"}}</a>
+<a{{if eq $o "tools"}} class="on"{{end}} href="/devices/{{.ID}}/tools"{{if eq $o "tools"}} aria-current="page"{{end}}>{{t "ui.device.tab.tools"}}</a>
+<a{{if eq $o "network"}} class="on"{{end}} href="/devices/{{.ID}}/network"{{if eq $o "network"}} aria-current="page"{{end}}>{{t "ui.device.tab.network"}}</a>
+<a{{if eq $o "history"}} class="on"{{end}} href="/devices/{{.ID}}/history"{{if eq $o "history"}} aria-current="page"{{end}}>{{t "ui.device.tab.history"}}</a>
+</nav>{{end}}
+
+{{define "tete-site"}}<div class="crumb"><a href="/sites">{{t "ui.nav.sites"}}</a></div>
+<div class="ph"><h1>{{.Nom}}</h1><span class="muted">{{tn "ui.site.devices" .Boitiers}}</span>{{if .Admin}}<div class="r"><a class="btn" href="/sites/{{.ID}}/edit">{{t "ui.site.edit"}}</a></div>{{end}}</div>
+<nav class="tabs" aria-label="{{t "ui.tabs.label"}}">{{$o := .Onglet}}
+<a{{if eq $o "apercu"}} class="on"{{end}} href="/sites/{{.ID}}"{{if eq $o "apercu"}} aria-current="page"{{end}}>{{t "ui.site.tab.apercu"}}</a>
+<a{{if eq $o "files"}} class="on"{{end}} href="/sites/{{.ID}}/files"{{if eq $o "files"}} aria-current="page"{{end}}>{{t "ui.site.tab.files"}}{{with .Fichiers}} <span class="badge">{{.}}</span>{{end}}</a>
+<a{{if eq $o "profiles"}} class="on"{{end}} href="/sites/{{.ID}}/profiles"{{if eq $o "profiles"}} aria-current="page"{{end}}>{{t "ui.site.tab.profiles"}}</a>
+<a{{if eq $o "credentials"}} class="on"{{end}} href="/sites/{{.ID}}/credentials"{{if eq $o "credentials"}} aria-current="page"{{end}}>{{t "ui.site.tab.credentials"}}{{with .Identifiants}} <span class="badge">{{.}}</span>{{end}}</a>
+<a{{if eq $o "access"}} class="on"{{end}} href="/sites/{{.ID}}/access"{{if eq $o "access"}} aria-current="page"{{end}}>{{t "ui.site.tab.access"}}{{with .Acces}} <span class="badge">{{.}}</span>{{end}}</a>
+</nav>{{end}}
