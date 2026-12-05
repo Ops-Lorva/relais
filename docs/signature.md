@@ -4,6 +4,14 @@ Un boîtier n'exécute un script, et n'installe une version de l'agent, que s'il
 
 > **État.** Livré en 0.5.0 : la signature (Ed25519), `relais-sign`, la confiance du boîtier (`confiance.json`, rotation, acceptation locale par la page web et le menu), et sur le hub la création de la clé, sa rotation, la signature, la publication et le lancement des scripts signés, ainsi que la mise à jour signée de l'agent. Depuis, la clé du hub est chiffrée par la clé maîtresse du hub, sans phrase de passe.
 
+## Modèle de confiance
+
+**Qui tient un compte admin du hub tient les boîtiers en root.** C'est le modèle, pas un défaut : le hub pousse les clés SSH de ses utilisateurs sur les boîtiers, ouvre le rebond vers eux, et le compte `tech` d'un boîtier est root par `sudo`. Un technicien est root sur les boîtiers des sites qui lui sont ouverts (sa clé SSH y est poussée). Prendre le hub, ou un compte admin du hub, c'est prendre le parc.
+
+La signature hors ligne protège **les scripts et les paquets de l'agent** : avec une clé de publication hors ligne, un hub compromis ne fait ni exécuter un script de sa main, ni installer une version de l'agent qu'il aurait fabriquée. Elle ne protège pas ce que le hub fait par conception : clés SSH, rebond, lancement de scripts déjà signés avec ses paramètres, proposition d'une version déjà signée plus récente (détail plus bas, « Ce que protège la confiance »). Avec la clé tenue par le hub (le mode par défaut), qui tient le hub et sa clé maîtresse signe ce qu'il veut.
+
+Le hub se protège donc comme le parc entier : second facteur pour tous les comptes et élévation pour les actions sensibles, peu de comptes admin, hub derrière un proxy TLS avec `RELAIS_TRUSTED_PROXIES` renseigné, sauvegardes hors du serveur, clé maîtresse hors du serveur et hors des sauvegardes (voir [`INSTALL.md`](../INSTALL.md)), et une clé de publication hors ligne si le parc doit résister à un hub compromis pour ses scripts et paquets.
+
 ## Principe
 
 - Algorithme : Ed25519 seul. Une signature par version de script, et par architecture pour un paquet de l'agent.
