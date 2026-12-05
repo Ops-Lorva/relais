@@ -453,3 +453,5 @@ body.nu{background:var(--bg)}
 @media (max-width:640px){.form1.ligne label{flex:1 1 100%}}
 .ligne-prevu{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:13.5px}
 .ligne-prevu .sel{flex:0 1 220px;min-width:0}
+.pk-res.pk-statique{position:static;box-shadow:none;margin-top:6px}
+.pk-add noscript .btn{margin-top:6px}

@@ -14,6 +14,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
 	}
 	mux.HandleFunc("GET /sites", avec(liste))
+	mux.HandleFunc("GET /sites/search", auth.Admin(avec(rechercher)))
 	mux.HandleFunc("GET /sites/new", auth.Admin(avec(pageNouveau)))
 	mux.HandleFunc("POST /sites/new", auth.Admin(avec(creer)))
 	mux.HandleFunc("GET /sites/{id}", avec(voir))

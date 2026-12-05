@@ -81,5 +81,21 @@
   "ui.device.update.connections": "To 0.7.0: SSH addresses unavailable",
   "ui.device.profile_state.essai": "on trial",
   "ui.device.profile_state.retour": "rolled back",
-  "ui.device.profile_state.echec": "failed"
+  "ui.device.profile_state.echec": "failed",
+  "ui.picker.add_gs": "Add a site or a group",
+  "ui.picker.add_g": "Add to a group",
+  "ui.picker.add_s": "Add a site",
+  "ui.picker.search": "Search",
+  "ui.picker.covered.one": "site covered",
+  "ui.picker.covered.other": "sites covered",
+  "ui.picker.groups.one": "{0} group",
+  "ui.picker.groups.other": "{0} groups",
+  "ui.picker.sites.one": "{0} site",
+  "ui.picker.sites.other": "{0} sites",
+  "ui.picker.h.groups": "Groups",
+  "ui.picker.h.sites": "Sites",
+  "ui.picker.remove": "Remove {0}",
+  "ui.picker.none": "None",
+  "ui.picker.via": "via {0}",
+  "ui.picker.no_result": "No results"
 }

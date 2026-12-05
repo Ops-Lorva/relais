@@ -1,0 +1,28 @@
+{{define "selecteur"}}<div class="picker" data-pick="{{.Nom}}" data-types="{{.Types}}">{{template "selecteur-corps" .}}</div>{{end}}
+
+{{define "selecteur-defaut"}}<button class="sr" type="submit" name="pk" value="{{.Nom}}:?" tabindex="-1" aria-hidden="true"></button>{{end}}
+
+{{define "selecteur-corps"}}{{$s := .}}
+{{- range .Groupes}}<input type="hidden" name="{{$s.Nom}}.g" value="{{.ID}}">{{end}}
+{{- range .Sites}}<input type="hidden" name="{{$s.Nom}}.s" value="{{.ID}}">{{end}}
+{{- $ph := t "ui.picker.add_gs"}}{{if eq .Types "g"}}{{$ph = t "ui.picker.add_g"}}{{else if eq .Types "s"}}{{$ph = t "ui.picker.add_s"}}{{end}}
+<div class="pk-add"><label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input name="{{.Nom}}.q" value="{{.Q}}" data-pick-q placeholder="{{$ph}}" aria-label="{{$ph}}" autocomplete="off" role="combobox" aria-expanded="{{.Ouvert}}" aria-controls="pk-{{.Nom}}-res" maxlength="100"></label>
+<noscript><button class="btn sm pk-go" type="submit" name="pk" value="{{.Nom}}:?" formnovalidate>{{t "ui.picker.search"}}</button></noscript>
+<ul class="pk-res{{if .Ouvert}} pk-statique{{end}}" id="pk-{{.Nom}}-res" role="listbox" aria-label="{{$ph}}"{{if not .Ouvert}} hidden{{end}}>{{if .Ouvert}}{{template "selecteur-resultats" .}}{{end}}</ul></div>
+<div class="pk-tot" aria-live="polite">{{if eq .Types "g"}}{{tn "ui.picker.groups" (len .Groupes)}}{{else}}<b>{{.Couverts}}</b> {{tn "ui.picker.covered" .Couverts}}{{with .Groupes}} · {{tn "ui.picker.groups" (len .)}}{{end}}{{end}}</div>
+{{- with .Groupes}}
+<div class="pk-h">{{t "ui.picker.h.groups"}}</div><ul class="pk-list">{{range .}}<li><svg aria-hidden="true"><use href="#i-dir"/></svg><a href="/sites/groups/{{.ID}}">{{.Nom}}</a><span class="muted">{{tn "ui.picker.sites" .Sites}}</span><button class="ic" type="submit" name="pk" value="{{$s.Nom}}:-g{{.ID}}" formnovalidate data-pick-act aria-label="{{t "ui.picker.remove" .Nom}}">×</button></li>{{end}}</ul>
+{{- end}}
+{{- with .Sites}}
+<div class="pk-h">{{t "ui.picker.h.sites"}}</div><ul class="pk-list">{{range .}}<li><svg aria-hidden="true"><use href="#i-site"/></svg><a href="/sites/{{.ID}}">{{.Nom}}</a><button class="ic" type="submit" name="pk" value="{{$s.Nom}}:-s{{.ID}}" formnovalidate data-pick-act aria-label="{{t "ui.picker.remove" .Nom}}">×</button></li>{{end}}</ul>
+{{- end}}
+{{- if not (or .Groupes .Sites)}}<div class="empty">{{t "ui.picker.none"}}</div>{{end}}
+{{end}}
+
+{{define "selecteur-resultats"}}{{$s := .}}
+{{- range .Resultats}}<li>{{if .Via}}<span class="pk-via"><svg aria-hidden="true"><use href="#i-site"/></svg>{{.Nom}}<span class="muted">{{t "ui.picker.via" .Via}}</span></span>
+{{- else}}<button type="submit" name="pk" value="{{$s.Nom}}:+{{if .Groupe}}g{{else}}s{{end}}{{.ID}}" formnovalidate data-pick-act role="option"><svg aria-hidden="true"><use href="#{{if .Groupe}}i-dir{{else}}i-site{{end}}"/></svg>{{.Nom}}{{if .Groupe}}<span class="muted">{{tn "ui.picker.sites" .Sites}}</span>{{end}}</button>{{end}}</li>
+{{- end}}
+{{- if .Reste}}<li class="pk-more">+ {{.Reste}}</li>{{end}}
+{{- if not (or .Resultats .Reste)}}<li class="pk-more">{{t "ui.picker.no_result"}}</li>{{end}}
+{{- end}}
