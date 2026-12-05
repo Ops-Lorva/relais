@@ -250,7 +250,7 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 form.inl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0}
 form.inl .in{width:auto;flex:1 1 140px}
 form.inl .in.court{flex:0 0 70px;width:70px}
-details.ren,details.conf{display:inline}
+details.ren,details.conf{display:inline-block;vertical-align:middle}
 details.ren>summary,details.conf>summary{list-style:none;display:inline-flex}
 details.ren>summary::-webkit-details-marker,details.conf>summary::-webkit-details-marker{display:none}
 details.ren[open],details.conf[open]{display:block;margin-top:6px}

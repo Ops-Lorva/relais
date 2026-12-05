@@ -203,7 +203,7 @@ func TestPanneauSel(t *testing.T) {
 	html := faire(t, mux, admin, "GET", "/devices?f=on&sel=4", nil).Body.String()
 	panneau := html[strings.Index(html, `<aside class="drawer open"`):]
 	for _, m := range []string{
-		`<span class="tape" id="panneau-titre">Relais-04</span>`, "En ligne", "Clinique Nord",
+		`<span class="tape" id="panneau-titre">Relais-04</span>`, "En ligne · secours HTTPS", "Clinique Nord",
 		`<a class="x" href="/devices?f=on" aria-label="Fermer" data-panneau-fermer>×</a>`,
 		"SW-CLINIQUE", `<a class="btn sm r pri" href="/devices/4/terminal?c=console1">Ouvrir</a>`,
 		"Console 2", `href="/devices/4/terminal?c=console2"`, "192.0.2.10", `href="/devices/4/terminal?c=ssh%3a192.0.2.10"`,
@@ -662,13 +662,15 @@ func TestFicheProfilEtPretAPartir(t *testing.T) {
 	corps := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
 	for _, attendu := range []string{
 		`Profil réseau <b>DHCP <span class="badge ko">revenu au précédent</span></b>`,
-		`Prêt à partir<span class="r"><span class="badge ko">non</span>`, "Tunnel inactif", "Aucun profil réseau", "Aucun profil prévu",
+		`Prêt à partir<span class="r"><span class="badge ko">non</span>`, "<div><span>Tunnel</span><span>inactif</span></div>",
+		"<div><span>Profils réseau</span><span>aucun</span></div>", "<div><span>Profil prévu à l&#39;arrivée</span><span>aucun</span></div>",
+		"<div><span>Réglages du hub</span>",
 	} {
 		if !strings.Contains(corps, attendu) {
 			t.Errorf("fiche : %q absent", attendu)
 		}
 	}
-	if strings.Contains(corps, "Aucun site choisi") {
+	if strings.Contains(corps, "<div><span>Site</span><span>aucun</span></div>") {
 		t.Error("site signalé manquant sur un boîtier qui en a un")
 	}
 }

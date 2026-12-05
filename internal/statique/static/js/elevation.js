@@ -8,7 +8,8 @@
 // Le jeton est gardé en sessionStorage, donc propre à l'onglet. Les
 // formulaires [data-elevation] reçoivent le jeton dans un champ
 // « elevation » avant d'être envoyés. Une page [data-elevation-requise]
-// ouvre la revalidation puis revient en arrière.
+// (jeton refusé par le serveur) ouvre la revalidation puis rejoue
+// l'envoi qui l'a amenée, sinon revient en arrière.
 (function () {
   var CLE = 'relais.elevation';
 
@@ -165,20 +166,69 @@
     c.value = j;
   }
 
+  // L'envoi d'un formulaire sous élévation est gardé (adresse, méthode,
+  // champs) le temps d'une revalidation, pour être rejoué si le serveur
+  // refuse le jeton. Jamais un formulaire qui porte un mot de passe ou un
+  // fichier : celui-là est à renvoyer à la main.
+  var REJEU = 'relais.elevation.envoi';
+  function garderEnvoi(form, bouton) {
+    try {
+      sessionStorage.removeItem(REJEU);
+      if (form.querySelector('input[type="password"],input[type="file"]')) return;
+      var champs = [];
+      new FormData(form, bouton || undefined).forEach(function (v, k) {
+        if (k !== 'elevation' && typeof v === 'string') champs.push([k, v]);
+      });
+      var methode = (form.getAttribute('method') || 'get').toLowerCase() === 'post' ? 'post' : 'get';
+      sessionStorage.setItem(REJEU, JSON.stringify({
+        adresse: new URL(form.action, location.href).pathname, methode: methode, champs: champs, quand: Date.now()
+      }));
+    } catch (err) {}
+  }
+  // rejouer renvoie l'envoi gardé s'il visait la page courante, depuis
+  // moins de deux minutes ; rend faux sinon.
+  function rejouer(j) {
+    var e = null;
+    try {
+      e = JSON.parse(sessionStorage.getItem(REJEU) || 'null');
+      sessionStorage.removeItem(REJEU);
+    } catch (err) {}
+    if (!e || e.adresse !== location.pathname || Date.now() - e.quand > 120000 || !Array.isArray(e.champs)) return false;
+    var f = document.createElement('form');
+    f.method = e.methode === 'post' ? 'post' : 'get';
+    f.action = e.adresse;
+    f.hidden = true;
+    e.champs.forEach(function (c) {
+      var i = document.createElement('input');
+      i.type = 'hidden';
+      i.name = String(c[0]);
+      i.value = String(c[1]);
+      f.appendChild(i);
+    });
+    remplir(f, j);
+    document.body.appendChild(f);
+    f.submit();
+    return true;
+  }
+
   window.RelaisElevation = { jeton: jeton, obtenir: obtenir, fetch: fetchEleve };
 
   document.addEventListener('submit', function (ev) {
     var form = ev.target;
     if (!form.matches || !form.matches('form[data-elevation]')) return;
+    var bouton = ev.submitter || null;
     var j = jeton();
-    if (j) { remplir(form, j); return; }
+    if (j) { remplir(form, j); garderEnvoi(form, bouton); return; }
     ev.preventDefault();
-    obtenir().then(function (j) { remplir(form, j); form.submit(); }, function () {});
+    obtenir().then(function (j) { remplir(form, j); garderEnvoi(form, bouton); form.submit(); }, function () {});
   }, true);
 
   document.addEventListener('DOMContentLoaded', function () {
     var b = document.querySelector('[data-elevation-requise]');
     if (!b) return;
-    brancher(b).then(function () { history.back(); }, function () { history.back(); });
+    brancher(b).then(function (j) { if (!rejouer(j)) history.back(); }, function () {
+      try { sessionStorage.removeItem(REJEU); } catch (err) {}
+      history.back();
+    });
   });
 })();

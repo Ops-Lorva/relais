@@ -216,6 +216,7 @@ type vueParc struct {
 // panneau est le détail d'un boîtier dans le panneau latéral (?sel=).
 type panneau struct {
 	boitier
+	ViaTunnel  bool
 	Connexions []connexion
 	Activite   []activite
 }
@@ -344,7 +345,7 @@ func pageParc(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 // lirePanneau lit les connexions et les deux dernières exécutions du
 // boîtier.
 func lirePanneau(ctx context.Context, d *app.Deps, b boitier) (*panneau, error) {
-	p := &panneau{boitier: b}
+	p := &panneau{boitier: b, ViaTunnel: b.EnLigne && d.Agents.ViaTunnel(b.ID)}
 	var err error
 	if p.Connexions, err = lireConnexions(ctx, d, b.ID); err != nil {
 		return nil, err

@@ -8,5 +8,11 @@
   "devices.ready.yes": "oui",
   "devices.ready.no": "non",
   "devices.ready.planned": "Profil prévu à l'arrivée",
-  "devices.ready.none": "aucun"
+  "devices.ready.none": "aucun",
+  "devices.ready.tunnel_on": "actif",
+  "devices.ready.tunnel_off": "inactif",
+  "devices.ready.profiles": "Profils réseau",
+  "devices.ready.settings": "Réglages du hub",
+  "devices.ready.settings_on": "appliqués",
+  "devices.ready.settings_off": "pas appliqués ou en erreur"
 }

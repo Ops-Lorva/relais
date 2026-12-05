@@ -12,10 +12,13 @@
 {{- else}}<div class="empty">{{t "devices.panel.no_connection"}}</div>{{end -}}
 </div>
 {{- if $peut}}
-<details class="conf" style="margin-top:10px"><summary class="btn sm">{{t "devices.conn.add_ssh"}}</summary><form class="inl" method="post" action="/devices/{{$id}}/connections/ssh" data-elevation><input class="in" name="adresse" placeholder="192.0.2.10" required aria-label="{{t "devices.conn.address"}}"><input class="in court" name="port" value="22" inputmode="numeric" aria-label="{{t "devices.conn.port"}}"><button class="btn sm pri" type="submit">{{t "devices.conn.add"}}</button></form></details>{{end}}</div>
+<details class="conf" style="margin-top:10px"><summary class="btn sm">{{t "devices.conn.add_ssh"}}</summary><form class="inl" method="post" action="/devices/{{$id}}/connections/ssh" data-elevation><input class="in" name="adresse" placeholder="10.1.10.2" required aria-label="{{t "devices.conn.address"}}"><input class="in court" name="port" value="22" inputmode="numeric" aria-label="{{t "devices.conn.port"}}"><button class="btn sm pri" type="submit">{{t "devices.conn.add"}}</button></form></details>{{end}}</div>
 <div class="card"><h2>{{t "devices.ready.title"}}<span class="r">{{if .Pret}}<span class="badge ok">{{t "devices.ready.yes"}}</span>{{else}}<span class="badge ko">{{t "devices.ready.no"}}</span>{{end}}</span></h2><div class="rows">
-{{- range .Manque}}<div><span>{{t .}}</span><span><span class="dot off"></span></span></div>{{end}}
-<div><span>{{t "devices.ready.planned"}}</span><span>{{or .Prevu (t "devices.ready.none")}}</span></div></div></div>
+<div><span>{{t "ui.device.tunnel"}}</span><span>{{if .Manquant "tunnel"}}{{t "devices.ready.tunnel_off"}}{{else}}{{t "devices.ready.tunnel_on"}}{{end}}</span></div>
+{{- if .Manquant "site"}}<div><span>{{t "devices.col.site"}}</span><span>{{t "devices.ready.none"}}</span></div>{{end}}
+{{- if .Manquant "profile"}}<div><span>{{t "devices.ready.profiles"}}</span><span>{{t "devices.ready.none"}}</span></div>{{end}}
+<div><span>{{t "devices.ready.planned"}}</span><span>{{or .Prevu (t "devices.ready.none")}}</span></div>
+<div><span>{{t "devices.ready.settings"}}</span><span>{{if .Manquant "settings"}}{{t "devices.ready.settings_off"}}{{else}}{{t "devices.ready.settings_on"}}{{end}}</span></div></div></div>
 <div class="card"><h2>{{t "devices.admin.title"}}</h2><div class="rows">
 <div><span>{{t "devices.col.site"}}</span><span>{{if .Admin}}<form class="inl" method="post" action="/devices/{{$id}}/site"><select class="sel" name="site_id" aria-label="{{t "devices.col.site"}}"><option value="">{{t "devices.no_site"}}</option>
 {{- $courant := .SiteCourant}}{{range .Sites}}<option value="{{.ID}}"{{if eq .ID $courant}} selected{{end}}>{{.Nom}}</option>{{end -}}

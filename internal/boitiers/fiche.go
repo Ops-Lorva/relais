@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 
@@ -36,6 +37,12 @@ type apercu struct {
 
 // Pret dit si le boîtier est prêt à partir.
 func (a apercu) Pret() bool { return len(a.Manque) == 0 }
+
+// Manquant dit si le point quoi (tunnel, site, profile, planned,
+// settings) manque pour partir.
+func (a apercu) Manquant(quoi string) bool {
+	return slices.Contains(a.Manque, "profiles.ready.missing."+quoi)
+}
 
 type site struct {
 	ID  int64
