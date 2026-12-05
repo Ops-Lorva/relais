@@ -5,13 +5,16 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/connexions"
+	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/identifiants"
@@ -20,10 +23,21 @@ import (
 
 // vueListe est la donnée de /operations.
 type vueListe struct {
-	Operations   []operation
+	Onglets      []ui.Onglet
+	Puces        []ui.Puce
+	Lignes       []ligneListe
+	Boitiers     []option // filtre ?device=
+	BoitierID    int64
+	Etat         string // filtre ?state=
 	Maintenant   int64
-	BoitierID    int64 // filtre ?device=
 	PeutPreparer bool
+}
+
+// ligneListe est une opération de la liste, avec le nom affiché de sa
+// connexion.
+type ligneListe struct {
+	operation
+	NomConnexion string
 }
 
 // option est un choix d'une liste du formulaire.
@@ -59,15 +73,71 @@ type vueFiche struct {
 func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
-	v := vueListe{Maintenant: time.Now().Unix(), PeutPreparer: u.EstAdmin() || u.Role == "technicien"}
-	v.BoitierID, _ = strconv.ParseInt(r.URL.Query().Get("device"), 10, 64)
-	var err error
-	if v.Operations, err = listerOperations(ctx, d, u, v.BoitierID); err != nil {
+	q := r.URL.Query()
+	v := vueListe{Maintenant: time.Now().Unix(), PeutPreparer: u.EstAdmin() || u.Role == "technicien", Etat: q.Get("state")}
+	v.BoitierID, _ = strconv.ParseInt(q.Get("device"), 10, 64)
+	tous, err := listerOperations(ctx, d, u, 0)
+	if err != nil {
 		erreur(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "operations.title"), Nav: "operations", Donnees: v})
+	// Filtre par boîtier : les boîtiers des opérations visibles.
+	vus := map[int64]bool{}
+	var duBoitier []operation
+	for _, o := range tous {
+		if !vus[o.BoitierID] {
+			vus[o.BoitierID] = true
+			v.Boitiers = append(v.Boitiers, option{o.BoitierID, o.Boitier})
+		}
+		if v.BoitierID <= 0 || o.BoitierID == v.BoitierID {
+			duBoitier = append(duBoitier, o)
+		}
+	}
+	slices.SortFunc(v.Boitiers, func(a, b option) int { return strings.Compare(strings.ToLower(a.Libelle), strings.ToLower(b.Libelle)) })
+	// Puces : toutes, puis chaque état présent, comptés pour le boîtier.
+	comptes := map[string]int{}
+	for _, o := range duBoitier {
+		comptes[o.Etat(v.Maintenant)]++
+	}
+	if _, ok := comptes[v.Etat]; !ok {
+		v.Etat = ""
+	}
+	tout, _ := ui.Avec(r.URL, "state", "")
+	v.Puces = []ui.Puce{{Libelle: i18n.TC(ctx, "operations.filter.all"), URL: tout, Compte: len(duBoitier), On: v.Etat == ""}}
+	for _, e := range etatsOperation {
+		if comptes[e] > 0 {
+			lien, _ := ui.Avec(r.URL, "state", e)
+			v.Puces = append(v.Puces, ui.Puce{Libelle: i18n.TC(ctx, "operations.state."+e), URL: lien, Compte: comptes[e], On: v.Etat == e})
+		}
+	}
+	noms := map[int64]map[string]string{}
+	for _, o := range duBoitier {
+		if v.Etat != "" && o.Etat(v.Maintenant) != v.Etat {
+			continue
+		}
+		if noms[o.BoitierID] == nil {
+			noms[o.BoitierID] = map[string]string{}
+			if cs, err := connexions.Liste(ctx, d, o.BoitierID); err == nil {
+				for _, c := range cs {
+					noms[o.BoitierID][c.Valeur] = c.Nom
+				}
+			}
+		}
+		l := ligneListe{operation: o, NomConnexion: noms[o.BoitierID][o.Connexion]}
+		if l.NomConnexion == "" {
+			l.NomConnexion = o.Connexion
+		}
+		v.Lignes = append(v.Lignes, l)
+	}
+	if v.Onglets, err = fiche.OngletsScripts(ctx, d, u, fiche.OngletOperations); err != nil {
+		erreur(w, r, err)
+		return
+	}
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "operations.title"), Nav: "operations", Refaite: true, Donnees: v})
 }
+
+// etatsOperation est l'ordre des puces d'état.
+var etatsOperation = []string{"prepared", "sent", "running", "done", "failed", "review", "expired", "cancelled"}
 
 // pagePreparer rend le formulaire, prérempli par ?boitier=&connexion=
 // &script= (lien de l'onglet Terminal) ou par les anciens ?device=
@@ -94,13 +164,13 @@ func afficherPreparer(w http.ResponseWriter, r *http.Request, d *app.Deps, dem D
 	u := app.UtilisateurDe(ctx)
 	v := vuePreparer{Durees: Durees, Demande: dem}
 	titre := i18n.TC(ctx, "operations.prepare.title")
+	var err error
+	if v.Boitiers, err = boitiersPreparables(ctx, d, u); err != nil {
+		erreur(w, r, err)
+		return
+	}
 	if dem.BoitierID <= 0 {
-		var err error
-		if v.Boitiers, err = boitiersPreparables(ctx, d, u); err != nil {
-			erreur(w, r, err)
-			return
-		}
-		ui.Afficher(w, r, gabarits, "preparer", ui.Page{Code: code, Titre: titre, Nav: "operations", Donnees: v, Message: message})
+		ui.Afficher(w, r, gabarits, "preparer", ui.Page{Code: code, Titre: titre, Nav: "operations", Refaite: true, Donnees: v, Message: message})
 		return
 	}
 	b, err := lireBoitier(ctx, d, u, dem.BoitierID)
@@ -123,7 +193,7 @@ func afficherPreparer(w http.ResponseWriter, r *http.Request, d *app.Deps, dem D
 		}
 	}
 	if v.Connexion == "" {
-		ui.Afficher(w, r, gabarits, "preparer", ui.Page{Code: code, Titre: titre, Nav: "operations", Donnees: v, Message: message})
+		ui.Afficher(w, r, gabarits, "preparer", ui.Page{Code: code, Titre: titre, Nav: "operations", Refaite: true, Donnees: v, Message: message})
 		return
 	}
 	scripts, err := scriptsClient(ctx, d, b.ID)
@@ -139,7 +209,7 @@ func afficherPreparer(w http.ResponseWriter, r *http.Request, d *app.Deps, dem D
 		return
 	}
 	v.Identifiants, _ = identifiants.Choisir(ctx, d, u, b.ID, portDe(v.Connexion))
-	ui.Afficher(w, r, gabarits, "preparer", ui.Page{Code: code, Titre: titre, Nav: "operations", Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "preparer", ui.Page{Code: code, Titre: titre, Nav: "operations", Refaite: true, Donnees: v, Message: message})
 }
 
 // boitiersPreparables rend les boîtiers où u peut préparer, par nom.
@@ -282,7 +352,7 @@ func afficherFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64
 		v.NomConnexion = c.Nom
 	}
 	v.PeutAnnuler = peutPreparer(u, o.siteID) && o.AnnuleeLe == 0 && o.LanceeLe == 0 && o.TermineeLe == 0
-	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Code: code, Titre: o.Titre, Nav: "operations", Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Code: code, Titre: o.Titre, Nav: "operations", Refaite: true, Donnees: v, Message: message})
 }
 
 func annuler(w http.ResponseWriter, r *http.Request, d *app.Deps) {

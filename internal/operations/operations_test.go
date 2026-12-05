@@ -922,3 +922,50 @@ func TestOperation061EnAttente(t *testing.T) {
 		t.Fatalf("equipement_id %d (%v) : la ligne d'origine doit rester", equipement, err)
 	}
 }
+
+// TestOperationsOngletScripts : la liste des opérations est l'onglet
+// Opérations de la section Scripts ; puces d'état et filtre par boîtier.
+func TestOperationsOngletScripts(t *testing.T) {
+	b := nouveauBanc(t)
+	id := b.preparer(lea, b.demande())
+	b.preparer(bruno, b.demande())
+	if err := operations.Annuler(context.Background(), b.d, bruno, id); err != nil {
+		t.Fatal(err)
+	}
+	corps := b.servir(apptest.EnLangue(httptest.NewRequest("GET", "/operations", nil), "fr"), lea).Body.String()
+	for _, attendu := range []string{`href="/scripts"`, `href="/operations" aria-current="page"`, `href="/executions"`, `class="chip"`,
+		`name="device"`, "Mise à jour IOS", "sw-accueil"} {
+		if !strings.Contains(corps, attendu) {
+			t.Errorf("liste sans %q", attendu)
+		}
+	}
+	corps = b.servir(httptest.NewRequest("GET", "/operations?state=cancelled", nil), lea).Body.String()
+	if strings.Count(corps, `<a class="rl" href="/operations/`) != 1 || !strings.Contains(corps, fmt.Sprintf(`href="/operations/%d"`, id)) {
+		t.Errorf("filtre annulée :\n%s", corps)
+	}
+	if strings.Contains(b.servir(httptest.NewRequest("GET", "/operations?device=2", nil), lea).Body.String(), `href="/operations/`+fmt.Sprint(id)) {
+		t.Error("filtre boîtier ignoré")
+	}
+	corps = b.servir(apptest.EnLangue(httptest.NewRequest("GET", fmt.Sprintf("/operations/%d", id), nil), "fr"), lea).Body.String()
+	if !strings.Contains(corps, `href="/operations"`) || !strings.Contains(corps, `href="/devices/1/terminal?c=console1"`) {
+		t.Errorf("fiche :\n%s", corps)
+	}
+}
+
+// TestPreparerConnexion : la préparation choisit boîtier et connexion par
+// des listes (envoi au changement), puis le reste dans un seul formulaire.
+func TestPreparerConnexion(t *testing.T) {
+	b := nouveauBanc(t)
+	corps := b.servir(httptest.NewRequest("GET", "/operations/new?boitier=1&connexion=console:console1", nil), lea).Body.String()
+	for _, attendu := range []string{`<select class="sel" name="device"`, `value="1" selected`, `<select class="sel" name="connection"`,
+		`value="console:console1" selected`, `data-soumettre`, `name="script"`, `name="file"`, `name="credential"`, `name="days"`, `name="title"`,
+		`<input type="hidden" name="device" value="1">`, `<input type="hidden" name="connection" value="console:console1">`} {
+		if !strings.Contains(corps, attendu) {
+			t.Errorf("formulaire sans %q", attendu)
+		}
+	}
+	corps = b.servir(httptest.NewRequest("GET", "/operations/new", nil), lea).Body.String()
+	if !strings.Contains(corps, `name="device"`) || strings.Contains(corps, `name="script"`) {
+		t.Errorf("sans boîtier :\n%s", corps)
+	}
+}

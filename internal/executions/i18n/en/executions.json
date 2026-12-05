@@ -143,5 +143,9 @@
   "executions.operation.prepared": "prepared",
   "executions.operation.sent": "on the device",
   "executions.operation.running": "running",
-  "executions.operation.until": "until {0}"
+  "executions.operation.until": "until {0}",
+  "executions.filter.devices": "All devices",
+  "executions.filter.scripts": "All scripts",
+  "executions.filter.users": "Everyone",
+  "executions.card.run": "Run"
 }

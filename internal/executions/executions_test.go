@@ -1130,3 +1130,28 @@ func TestFiltreIOSImageSysteme(t *testing.T) {
 		t.Fatalf("fichiers proposés : %s", corps)
 	}
 }
+
+// TestExecutionsFiltres : /executions est l'onglet Exécutions de la
+// section Scripts : puces d'état comptées, listes boîtier, script et
+// lancé par envoyées au changement ; la fiche revient à la liste.
+func TestExecutionsFiltres(t *testing.T) {
+	b := nouveauBanc(t)
+	a := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
+	b.recevoir(1, agentproto.TExecutionFin, agentproto.ExecutionFin{ID: a, Code: 0})
+	b.lancer(bruno, 1, scriptPorts, url.Values{"ports": {"Gi1/0/1"}})
+	corps := obtenir(b.hub(bruno), "/executions").Body.String()
+	for _, attendu := range []string{`href="/scripts"`, `href="/executions" aria-current="page"`, `href="/operations"`,
+		`href="/executions?state=ok" aria-pressed="false">Réussi <b>1</b>`, `name="device"`, `name="script"`, `name="user"`, "data-soumettre"} {
+		if !strings.Contains(corps, attendu) {
+			t.Errorf("liste sans %q", attendu)
+		}
+	}
+	corps = obtenir(b.hub(bruno), "/executions?state=ok&device=1").Body.String()
+	if !strings.Contains(corps, `href="/executions?device=1&amp;state=ok" aria-pressed="true"`) || !strings.Contains(corps, `<option value="1" selected>`) {
+		t.Errorf("filtres non repris :\n%s", corps)
+	}
+	corps = obtenir(b.hub(lea), "/executions/"+a).Body.String()
+	if !strings.Contains(corps, `<div class="crumb"><a href="/executions">`) || !strings.Contains(corps, `id="etapes"`) {
+		t.Errorf("fiche :\n%s", corps)
+	}
+}

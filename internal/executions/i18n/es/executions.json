@@ -70,7 +70,7 @@
   "executions.history.recent": "Últimas ejecuciones",
   "executions.history.all": "Todo el historial",
   "executions.history.none": "Ninguna ejecución",
-  "executions.filter.all": "Todos",
+  "executions.filter.all": "Todas",
   "executions.filter.apply": "Filtrar",
   "executions.choose.title": "Ejecutar {0}",
   "executions.choose.none": "Ningún equipo visible",
@@ -143,5 +143,9 @@
   "executions.operation.prepared": "preparada",
   "executions.operation.sent": "en el equipo",
   "executions.operation.running": "en curso",
-  "executions.operation.until": "hasta el {0}"
+  "executions.operation.until": "hasta el {0}",
+  "executions.filter.devices": "Todos los equipos",
+  "executions.filter.scripts": "Todos los scripts",
+  "executions.filter.users": "Todas las personas",
+  "executions.card.run": "Ejecución"
 }

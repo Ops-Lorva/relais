@@ -1,6 +1,6 @@
 {
-  "operations.title": "Prepared operations",
-  "operations.prepare": "Prepare",
+  "operations.title": "Operations",
+  "operations.prepare": "Prepare an operation",
   "operations.prepare.title": "Prepare an operation",
   "operations.none": "No operations",
   "operations.next": "Continue",
@@ -20,7 +20,7 @@
   "operations.field.duration": "Validity (days)",
   "operations.field.title": "Title shown to the customer",
   "operations.field.free": "Free up flash if needed (inactive files only)",
-  "operations.no_connection": "No declared connection on this device",
+  "operations.no_connection": "No connection",
   "operations.file.ready": "ready on the device",
   "operations.file.pending": "being prepared",
   "operations.yes": "Yes",
@@ -52,5 +52,16 @@
   "operations.error.expired": "Operation expired",
   "operations.error.agent": "Device agent to update to 0.6.0",
   "operations.state.review": "Needs review",
-  "operations.error.credential_archived": "Archived credential: prepare the operation again with a site credential"
+  "operations.error.credential_archived": "Archived credential: prepare the operation again with a site credential",
+  "operations.col.script": "Script",
+  "operations.filter.all": "All",
+  "operations.filter.devices": "All devices",
+  "operations.filter.apply": "Filter",
+  "operations.card.prepared": "Prepared",
+  "operations.card.follow": "Follow-up",
+  "operations.card.where": "Where",
+  "operations.card.what": "What",
+  "operations.card.client": "For the client",
+  "operations.cancel.confirm": "Confirm cancellation",
+  "operations.cancel.back": "Cancel"
 }

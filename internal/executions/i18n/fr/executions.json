@@ -70,7 +70,7 @@
   "executions.history.recent": "Dernières exécutions",
   "executions.history.all": "Tout l'historique",
   "executions.history.none": "Aucune exécution",
-  "executions.filter.all": "Tous",
+  "executions.filter.all": "Toutes",
   "executions.filter.apply": "Filtrer",
   "executions.choose.title": "Lancer {0}",
   "executions.choose.none": "Aucun boîtier visible",
@@ -143,5 +143,9 @@
   "executions.operation.prepared": "préparée",
   "executions.operation.sent": "sur le boîtier",
   "executions.operation.running": "en cours",
-  "executions.operation.until": "jusqu'au {0}"
+  "executions.operation.until": "jusqu'au {0}",
+  "executions.filter.devices": "Tous les boîtiers",
+  "executions.filter.scripts": "Tous les scripts",
+  "executions.filter.users": "Toutes les personnes",
+  "executions.card.run": "Exécution"
 }

@@ -1,35 +1,30 @@
 {{define "contenu"}}{{$v := .Donnees}}{{$dem := $v.Demande}}
-<div class="hrow"><h3>{{t "operations.prepare.title"}}</h3>{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}</div>
-{{- if not $v.Boitier}}
-<form class="card row" method="get" action="/operations/new">
-  <select name="device" aria-label="{{t "operations.field.device"}}" style="flex:1;min-width:180px">
-    {{- range $v.Boitiers}}<option value="{{.ID}}">{{.Libelle}}</option>{{end}}
-  </select>
-  <button class="btn" type="submit">{{t "operations.next"}}</button>
-</form>
-{{- else}}
-<form class="card row" method="get" action="/operations/new">
-  <input type="hidden" name="device" value="{{$v.Boitier.ID}}">
-  <span>{{$v.Boitier.Nom}}</span>
-  <select name="connection" aria-label="{{t "operations.field.connection"}}" style="flex:1;min-width:180px">
-    {{- range $v.Connexions}}<option value="{{.Valeur}}"{{if eq .Valeur $v.Connexion}} selected{{end}}>{{.Nom}}</option>{{end}}
-  </select>
-  <button class="btn" type="submit">{{t "operations.next"}}</button>
-</form>
-{{- if not $v.Connexions}}<p style="color:var(--muted)">{{t "operations.no_connection"}}</p>{{end}}
+<div class="crumb"><a href="/operations">{{t "ui.scripts.operations"}}</a></div>
+<div class="ph"><h1>{{t "operations.prepare.title"}}</h1></div>
+{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+<div class="grid2">
+<form class="card" method="get" action="/operations/new"><h2>{{t "operations.card.where"}}</h2><div class="form1">
+<label>{{t "operations.field.device"}}<select class="sel" name="device" required data-soumettre>{{if not $v.Boitier}}<option value="">—</option>{{end}}{{range $v.Boitiers}}<option value="{{.ID}}"{{if and $v.Boitier (eq .ID $v.Boitier.ID)}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></label>
+{{- if $v.Boitier}}
+<label>{{t "operations.field.connection"}}{{if $v.Connexions}}<select class="sel" name="connection" required data-soumettre>{{if not $v.Connexion}}<option value="">—</option>{{end}}{{range $v.Connexions}}<option value="{{.Valeur}}"{{if eq .Valeur $v.Connexion}} selected{{end}}>{{.Nom}}</option>{{end}}</select>{{else}}<span class="muted">{{t "operations.no_connection"}}</span>{{end}}</label>
+{{- end}}
+</div><noscript><div class="side-acts"><button class="btn sm" type="submit">{{t "operations.next"}}</button></div></noscript></form>
 {{- if $v.Connexion}}
-<form class="card form" method="post" action="/operations" data-elevation>
-  <input type="hidden" name="device" value="{{$v.Boitier.ID}}">
-  <input type="hidden" name="connection" value="{{$v.Connexion}}">
-  <label>{{t "operations.field.script"}}<select name="script">{{range $v.Scripts}}<option value="{{.ID}}"{{if eq .ID $dem.ScriptID}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></label>
-  <label>{{t "operations.field.file"}}<select name="file"><option value="0">—</option>{{range $v.Fichiers}}<option value="{{.ID}}"{{if eq .ID $dem.FichierID}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></label>
-  <label>{{t "operations.field.models"}}<input type="text" name="models" value="{{$dem.Modeles}}" maxlength="512"></label>
-  <label>{{t "operations.field.credential"}}<select name="credential"><option value="0">—</option>{{range $v.Identifiants}}<option value="{{.Valeur}}"{{if eq .Valeur (print $dem.IdentifiantID)}} selected{{end}}>{{.Libelle}} · {{.Groupe}}</option>{{end}}</select></label>
-  <label>{{t "operations.field.duration"}}<select name="days">{{range $v.Durees}}<option value="{{.}}"{{if eq . $dem.Jours}} selected{{end}}>{{.}}</option>{{end}}</select></label>
-  <label class="plein">{{t "operations.field.title"}}<input type="text" name="title" value="{{$dem.Titre}}" maxlength="120"></label>
-  <label class="plein"><span><input type="checkbox" name="free" value="1"{{if $dem.LibererFlash}} checked{{end}}> {{t "operations.field.free"}}</span></label>
-  <div class="plein row"><button class="btn pri" type="submit">{{t "operations.submit"}}</button></div>
+<form class="card" id="preparer" method="post" action="/operations" data-elevation><h2>{{t "operations.card.what"}}</h2>
+<input type="hidden" name="device" value="{{$v.Boitier.ID}}">
+<input type="hidden" name="connection" value="{{$v.Connexion}}">
+<div class="form1">
+<label>{{t "operations.field.script"}}<select class="sel" name="script">{{range $v.Scripts}}<option value="{{.ID}}"{{if eq .ID $dem.ScriptID}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></label>
+<label>{{t "operations.field.file"}}<select class="sel" name="file"><option value="0">—</option>{{range $v.Fichiers}}<option value="{{.ID}}"{{if eq .ID $dem.FichierID}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></label>
+<label class="ck"><input type="checkbox" name="free" value="1"{{if $dem.LibererFlash}} checked{{end}}> {{t "operations.field.free"}}</label>
+<label>{{t "operations.field.models"}}<input class="in" type="text" name="models" value="{{$dem.Modeles}}" maxlength="512"></label>
+<label>{{t "operations.field.credential"}}<select class="sel" name="credential"><option value="0">—</option>{{range $v.Identifiants}}<option value="{{.Valeur}}"{{if eq .Valeur (print $dem.IdentifiantID)}} selected{{end}}>{{.Libelle}} · {{.Groupe}}</option>{{end}}</select></label>
+<span class="grp">{{t "operations.card.client"}}</span>
+<label>{{t "operations.field.title"}}<input class="in" type="text" name="title" value="{{$dem.Titre}}" maxlength="120"></label>
+<label>{{t "operations.field.duration"}}<select class="sel" name="days">{{range $v.Durees}}<option value="{{.}}"{{if eq . $dem.Jours}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+</div>
+<div class="side-acts"><button class="btn pri" type="submit">{{t "operations.submit"}}</button><a class="btn" href="/operations">{{t "operations.cancel.back"}}</a></div>
 </form>
 {{- end}}
-{{- end}}
+</div>
 {{end}}

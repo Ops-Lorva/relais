@@ -1,29 +1,35 @@
-{{define "etat"}}{{if eq .Etat "ok"}}<span class="badge">{{t "executions.state.ok"}}</span>{{else if or (eq .Etat "encours") (eq .Etat "preparation")}}<span class="badge sig">{{t (print "executions.state." .Etat)}}</span>{{else}}<span class="badge ko">{{t (print "executions.state." .Etat)}}</span>{{end}}{{end}}
+{{define "etat"}}{{if eq .Etat "ok"}}<span class="badge ok">{{t "executions.state.ok"}}</span>{{else if or (eq .Etat "encours") (eq .Etat "preparation")}}<span class="badge up">{{t (print "executions.state." .Etat)}}</span>{{else}}<span class="badge ko">{{t (print "executions.state." .Etat)}}</span>{{end}}{{end}}
 {{define "voyant"}}{{if eq . "ok"}}ok{{else if eq . "ko"}}ko{{else if eq . "encours"}}warn{{else}}off{{end}}{{end}}
-{{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{.Nom}} · {{.Boitier}}{{with .Site}} · {{.}}{{end}}</h3><div class="right row"><span id="etat-execution">{{template "etat" .}}</span><a class="btn" href="/devices/{{.BoitierID}}/scripts">{{t "executions.scripts.title"}}</a></div></div>
-<div class="meta"><span>{{t "executions.col.version"}} <b>{{or .Version "—"}}</b></span>{{if .Local}}<span><b>{{t "executions.local"}}</b></span>{{end}}<span>{{t "executions.col.by"}} <b>{{or .Par "—"}}</b>{{if ne .Origine "hub"}} · {{t (print "executions.origin." .Origine)}}{{end}}</span><span>{{t "executions.col.started"}} <b>{{date .Debut}}</b></span>{{if .Fin}}<span>{{t "executions.col.ended"}} <b>{{date .Fin}}</b></span>{{end}}{{with .Connexion}}<span>{{t "executions.field.connection"}} <b>{{.}}</b></span>{{end}}{{with .Identifiant}}<span>{{t "executions.credential"}} <b>{{.}}</b></span>{{end}}</div>
-{{- with .Motif}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
-<div class="cols">
-<div class="card"><h4>{{t "executions.steps"}}</h4>
-<ul class="list" id="etapes">{{range .Etapes}}<li data-etape="{{.N}}"><span class="dot {{template "voyant" .Statut}}"></span>{{.Libelle}}<span class="r">{{.Message}}</span></li>{{else}}<li>—</li>{{end}}</ul>
-</div>
-<div class="card"><h4>{{t "executions.parameters"}}</h4>
-<ul class="list">{{range .Parametres}}<li>{{.Nom}}<span class="r">{{.Valeur}}</span></li>{{else}}<li>—</li>{{end}}</ul>
-</div>
+{{define "contenu"}}{{with .Donnees}}<div class="crumb"><a href="/executions">{{t "ui.scripts.executions"}}</a></div>
+<div class="ph"><h1>{{.Nom}}</h1><span class="muted">{{or .Version "—"}}</span><span id="etat-execution">{{template "etat" .}}</span>{{if .Local}} <span class="badge">{{t "executions.local"}}</span>{{end}}
+{{- if .EnCours}}<div class="r"><form method="post" action="/executions/{{.ID}}/cancel"><button class="btn warn" type="submit">{{t "executions.cancel"}}</button></form></div>{{end}}</div>
+{{- with .Motif}}<span class="badge ko">{{.}}</span>{{end}}
+<div class="grid2">
+<div class="card"><h2>{{t "executions.card.run"}}</h2><div class="rows">
+<div><span>{{t "executions.col.device"}}</span><span><a href="/devices/{{.BoitierID}}">{{.Boitier}}</a>{{with .Site}} <span class="muted">· {{.}}</span>{{end}}</span></div>
+{{- with .Connexion}}<div><span>{{t "executions.field.connection"}}</span><span>{{if $.Donnees.C}}<a href="/devices/{{$.Donnees.BoitierID}}/terminal?c={{$.Donnees.C}}">{{$.Donnees.NomConnexion}}</a> <span class="muted mono">{{.}}</span>{{else}}{{.}}{{end}}</span></div>{{end}}
+<div><span>{{t "executions.col.by"}}</span><span>{{or .Par "—"}}{{if ne .Origine "hub"}} · {{t (print "executions.origin." .Origine)}}{{end}}</span></div>
+<div><span>{{t "executions.col.started"}}</span><span>{{date .Debut}}</span></div>
+{{- if .Fin}}<div><span>{{t "executions.col.ended"}}</span><span>{{date .Fin}}</span></div>{{end}}
+{{- with .Identifiant}}<div><span>{{t "executions.credential"}}</span><span>{{.}}</span></div>{{end}}
+{{- if .ScriptID}}<div><span>{{t "executions.col.script"}}</span><span><a href="/scripts/{{.ScriptID}}">{{.Nom}}</a></span></div>{{end}}
+</div></div>
+<div class="card"><h2>{{t "executions.steps"}}</h2><div class="rows" id="etapes">{{range .Etapes}}<div data-etape="{{.N}}"><span><span class="dot {{template "voyant" .Statut}}"></span> {{.Libelle}}</span><span class="r">{{.Message}}</span></div>{{else}}<div><span>—</span></div>{{end}}</div></div>
+<div class="card"><h2>{{t "executions.parameters"}}</h2><div class="rows">{{range .Parametres}}<div><span>{{.Nom}}</span><span class="mono">{{.Valeur}}</span></div>{{else}}<div><span>—</span></div>{{end}}</div></div>
+{{- if .Depots}}
+<div class="card"><h2>{{t "executions.files"}}</h2><div class="rows">
+{{- range .Depots}}
+<div><span>{{.Nom}}</span><span>{{taille .Taille}}{{if .FichierID}} <span class="badge ok">{{t "executions.files.stored"}}</span>{{else if .Erreur}} <span class="badge ko">{{t .Erreur}}</span>{{end}} <form class="inl" style="display:inline-flex" method="get" action="/executions/{{$.Donnees.ID}}/files/{{.ID}}" data-elevation><button class="btn sm" type="submit">{{t "executions.download"}}</button></form></span></div>
+{{- end}}
+</div></div>
+{{- end}}
 </div>
 {{- if .EnCours}}
-<div class="termbar"><span class="badge sig" id="etat-direct">{{t (print "executions.state." .Etat)}}</span><span class="hold"><form method="post" action="/executions/{{.ID}}/cancel"><button class="btn warnb" type="submit">{{t "executions.cancel"}}</button></form></span></div>
+<div class="termbar" style="margin-top:14px"><span class="badge up" id="etat-direct">{{t (print "executions.state." .Etat)}}</span></div>
 <pre class="term" data-flux="/executions/{{.ID}}/events" data-erreur="{{t "executions.flux.lost"}}" data-encours="{{t "executions.state.encours"}}"></pre>
 {{- else if .Lignes}}
-<pre class="term">{{range .Lignes}}{{.}}
+<pre class="term" style="margin-top:14px">{{range .Lignes}}{{.}}
 {{end}}</pre>
-{{- end}}
-{{- if .Depots}}
-<div class="card"><h4>{{t "executions.files"}}</h4><ul class="list">
-{{- range .Depots}}
-<li>{{.Nom}}<span class="r row">{{taille .Taille}}{{if .FichierID}} · <span class="badge">{{t "executions.files.stored"}}</span>{{else if .Erreur}} · <span class="badge ko">{{t .Erreur}}</span>{{end}}<form method="get" action="/executions/{{$.Donnees.ID}}/files/{{.ID}}" data-elevation><button class="btn" type="submit">{{t "executions.download"}}</button></form></span></li>
-{{- end}}
-</ul></div>
 {{- end}}
 {{end}}{{end}}
 {{define "scripts"}}{{if .Donnees.EnCours}}<script src="/executions/execution.js"></script>{{end}}{{end}}

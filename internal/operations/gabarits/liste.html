@@ -1,13 +1,20 @@
+{{define "etat-op"}}{{if eq . "done"}}<span class="badge ok">{{t (print "operations.state." .)}}</span>{{else if or (eq . "failed") (eq . "review")}}<span class="badge ko">{{t (print "operations.state." .)}}</span>{{else if or (eq . "prepared") (eq . "sent") (eq . "running")}}<span class="badge up">{{t (print "operations.state." .)}}</span>{{else}}<span class="badge">{{t (print "operations.state." .)}}</span>{{end}}{{end}}
 {{define "contenu"}}{{$v := .Donnees}}
-<div class="hrow"><h3>{{t "operations.title"}}</h3>
-  {{- if $v.PeutPreparer}}<div class="right"><a class="btn pri" href="/operations/new{{if $v.BoitierID}}?device={{$v.BoitierID}}{{end}}">{{t "operations.prepare"}}</a></div>{{end}}</div>
+{{template "entete-scripts" .}}
+<form class="filters" method="get" action="/operations">
+{{- with $v.Etat}}<input type="hidden" name="state" value="{{.}}">{{end}}
+{{template "puces" $v.Puces}}
+<select class="sel" name="device" aria-label="{{t "operations.col.device"}}" data-soumettre><option value="">{{t "operations.filter.devices"}}</option>{{range $v.Boitiers}}<option value="{{.ID}}"{{if eq .ID $v.BoitierID}} selected{{end}}>{{.Libelle}}</option>{{end}}</select>
+<noscript><button class="btn sm" type="submit">{{t "operations.filter.apply"}}</button></noscript>
+{{- if $v.PeutPreparer}}<a class="btn pri" style="margin-left:auto" href="/operations/new{{if $v.BoitierID}}?boitier={{$v.BoitierID}}{{end}}">{{t "operations.prepare"}}</a>{{end}}
+</form>
+{{- if $v.Lignes}}
 <div class="tw"><table class="t">
-<thead><tr><th>{{t "operations.col.title"}}</th><th>{{t "operations.col.device"}}</th><th>{{t "operations.col.connection"}}</th><th>{{t "operations.col.state"}}</th><th>{{t "operations.col.until"}}</th></tr></thead>
+<thead><tr><th>{{t "operations.col.title"}}</th><th>{{t "operations.col.device"}}</th><th class="hide-s">{{t "operations.col.connection"}}</th><th class="hide-s">{{t "operations.col.script"}}</th><th>{{t "operations.col.state"}}</th><th class="hide-s">{{t "operations.col.until"}}</th></tr></thead>
 <tbody>
-{{- range $v.Operations}}
-<tr><td><a href="/operations/{{.ID}}"><b>{{.Titre}}</b></a></td><td>{{.Boitier}}</td><td>{{.Connexion}}</td><td>{{t (print "operations.state." (.Etat $v.Maintenant))}}</td><td>{{date .Jusqua}}</td></tr>
-{{- else}}
-<tr><td colspan="5" style="color:var(--muted)">{{t "operations.none"}}</td></tr>
+{{- range $v.Lignes}}
+<tr data-href="/operations/{{.ID}}" tabindex="0"><td><a class="rl" href="/operations/{{.ID}}">{{or .Titre .Script}}</a></td><td><a href="/devices/{{.BoitierID}}">{{.Boitier}}</a></td><td class="hide-s">{{.NomConnexion}}</td><td class="hide-s">{{.Script}}</td><td>{{template "etat-op" (.Etat $v.Maintenant)}}</td><td class="hide-s">{{date .Jusqua}}</td></tr>
 {{- end}}
 </tbody></table></div>
+{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "operations.none"}}</div></div>{{end}}
 {{end}}

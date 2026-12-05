@@ -173,7 +173,7 @@ func conclure(ctx context.Context, d *app.Deps, id int64) error {
 
 // operation est une opération lue pour ses pages et son annulation.
 type operation struct {
-	ID, BoitierID                                           int64
+	ID, BoitierID, ScriptID                                 int64
 	Boitier, Titre, Connexion, Script, Fichier, Identifiant string
 	PrepareePar, ExecutionID, Resultat                      string
 	FichierID                                               int64
@@ -184,6 +184,9 @@ type operation struct {
 	FichierErreur                                           string // erreur de la préparation sur le boîtier
 	siteID                                                  *int64
 }
+
+// C rend la connexion sous la forme du paramètre c du terminal.
+func (o operation) C() string { return strings.TrimPrefix(o.Connexion, "console:") }
 
 // ARevoir dit si l'opération a été close faute d'identifiant utilisable
 // (identifiant archivé) : à préparer de nouveau.
@@ -210,7 +213,7 @@ func (o operation) Etat(maintenant int64) string {
 	return "prepared"
 }
 
-const requeteOperation = `SELECT o.id, o.boitier_id, b.site_id, IFNULL(b.nom, ''), IFNULL(o.titre, ''), IFNULL(o.connexion, ''),
+const requeteOperation = `SELECT o.id, o.boitier_id, o.script_id, b.site_id, IFNULL(b.nom, ''), IFNULL(o.titre, ''), IFNULL(o.connexion, ''),
 	IFNULL(s.nom, '') || ' ' || IFNULL(s.version, ''), IFNULL(f.nom, ''), IFNULL(i.nom, ''),
 	IFNULL(u.nom, ''), IFNULL(o.execution_id, ''), IFNULL(o.resultat, ''),
 	IFNULL(o.fichier_id, 0), o.liberer_flash, IFNULL(o.preparee_le, 0), o.jusqua, IFNULL(o.envoyee_le, 0), IFNULL(o.lancee_le, 0),
@@ -223,7 +226,7 @@ const requeteOperation = `SELECT o.id, o.boitier_id, b.site_id, IFNULL(b.nom, ''
 func scannerOperation(sc interface{ Scan(...any) error }) (operation, error) {
 	var o operation
 	var site sql.NullInt64
-	err := sc.Scan(&o.ID, &o.BoitierID, &site, &o.Boitier, &o.Titre, &o.Connexion, &o.Script, &o.Fichier, &o.Identifiant,
+	err := sc.Scan(&o.ID, &o.BoitierID, &o.ScriptID, &site, &o.Boitier, &o.Titre, &o.Connexion, &o.Script, &o.Fichier, &o.Identifiant,
 		&o.PrepareePar, &o.ExecutionID, &o.Resultat, &o.FichierID, &o.LibererFlash, &o.PrepareeLe,
 		&o.Jusqua, &o.EnvoyeeLe, &o.LanceeLe, &o.TermineeLe, &o.AnnuleeLe, &o.FichierPret, &o.FichierErreur)
 	if site.Valid {

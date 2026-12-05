@@ -1,6 +1,6 @@
 {
-  "operations.title": "Opérations préparées",
-  "operations.prepare": "Préparer",
+  "operations.title": "Opérations",
+  "operations.prepare": "Préparer une opération",
   "operations.prepare.title": "Préparer une opération",
   "operations.none": "Aucune opération",
   "operations.next": "Continuer",
@@ -20,7 +20,7 @@
   "operations.field.duration": "Validité (jours)",
   "operations.field.title": "Titre affiché au client",
   "operations.field.free": "Libérer la flash si besoin (fichiers inactifs seulement)",
-  "operations.no_connection": "Aucune connexion déclarée sur ce boîtier",
+  "operations.no_connection": "Aucune connexion",
   "operations.file.ready": "prêt sur le boîtier",
   "operations.file.pending": "en préparation",
   "operations.yes": "Oui",
@@ -52,5 +52,16 @@
   "operations.error.expired": "Opération expirée",
   "operations.error.agent": "Agent du boîtier à mettre à jour en 0.6.0",
   "operations.state.review": "À revoir",
-  "operations.error.credential_archived": "Identifiant archivé : préparez l'opération de nouveau avec un identifiant du site"
+  "operations.error.credential_archived": "Identifiant archivé : préparez l'opération de nouveau avec un identifiant du site",
+  "operations.col.script": "Script",
+  "operations.filter.all": "Toutes",
+  "operations.filter.devices": "Tous les boîtiers",
+  "operations.filter.apply": "Filtrer",
+  "operations.card.prepared": "Préparée",
+  "operations.card.follow": "Suivi",
+  "operations.card.where": "Où",
+  "operations.card.what": "Quoi",
+  "operations.card.client": "Pour le client",
+  "operations.cancel.confirm": "Confirmer l'annulation",
+  "operations.cancel.back": "Annuler"
 }

@@ -1,6 +1,6 @@
 {
-  "operations.title": "Operaciones preparadas",
-  "operations.prepare": "Preparar",
+  "operations.title": "Operaciones",
+  "operations.prepare": "Preparar una operación",
   "operations.prepare.title": "Preparar una operación",
   "operations.none": "Ninguna operación",
   "operations.next": "Continuar",
@@ -20,7 +20,7 @@
   "operations.field.duration": "Validez (días)",
   "operations.field.title": "Título mostrado al cliente",
   "operations.field.free": "Liberar la flash si hace falta (solo archivos inactivos)",
-  "operations.no_connection": "Ninguna conexión declarada en este equipo",
+  "operations.no_connection": "Ninguna conexión",
   "operations.file.ready": "listo en el equipo",
   "operations.file.pending": "en preparación",
   "operations.yes": "Sí",
@@ -52,5 +52,16 @@
   "operations.error.expired": "Operación caducada",
   "operations.error.agent": "Agente del equipo por actualizar a 0.6.0",
   "operations.state.review": "A revisar",
-  "operations.error.credential_archived": "Credencial archivada: prepare la operación de nuevo con una credencial del sitio"
+  "operations.error.credential_archived": "Credencial archivada: prepare la operación de nuevo con una credencial del sitio",
+  "operations.col.script": "Script",
+  "operations.filter.all": "Todas",
+  "operations.filter.devices": "Todos los equipos",
+  "operations.filter.apply": "Filtrar",
+  "operations.card.prepared": "Preparada",
+  "operations.card.follow": "Seguimiento",
+  "operations.card.where": "Dónde",
+  "operations.card.what": "Qué",
+  "operations.card.client": "Para el cliente",
+  "operations.cancel.confirm": "Confirmar la cancelación",
+  "operations.cancel.back": "Cancelar"
 }

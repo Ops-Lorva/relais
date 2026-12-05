@@ -14,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -133,6 +134,9 @@ type vueExecution struct {
 	Motif       string // erreur traduite si elle vient du hub
 	Parametres  []paramVue
 	Identifiant string
+	// NomConnexion : nom affiché de la connexion visée ; C, sa valeur
+	// pour le terminal (vides si elle n'est plus au boîtier).
+	NomConnexion, C string
 }
 
 type paramVue struct{ Nom, Valeur string }
@@ -223,8 +227,11 @@ func (h *hub) pageExecution(w http.ResponseWriter, r *http.Request) {
 		erreurInterne(w, r, err)
 		return
 	}
+	if c, ok, err := cibleDe(ctx, h.d, x.BoitierID, strings.TrimPrefix(x.Connexion, "console:")); err == nil && ok {
+		v.NomConnexion, v.C = c.Nom, c.C
+	}
 	titre := x.Nom + " · " + x.Boitier
-	ui.Afficher(w, r, gabarits, "execution", ui.Page{Titre: titre, Nav: "boitiers", Donnees: v})
+	ui.Afficher(w, r, gabarits, "execution", ui.Page{Titre: titre, Nav: "executions", Refaite: true, Donnees: v})
 }
 
 // depotsDe rend les fichiers déposés par l'exécution.
@@ -276,11 +283,12 @@ type choixFiltre struct {
 
 // vueHistorique est la donnée du gabarit historique.
 type vueHistorique struct {
+	Onglets      []ui.Onglet
+	Puces        []ui.Puce
 	Filtres      filtres
 	Boitiers     []choixFiltre
 	Scripts      []choixFiltre
 	Utilisateurs []choixFiltre
-	Etats        []string
 	Lignes       []ligneExecution
 }
 
@@ -301,7 +309,7 @@ func (h *hub) pageHistorique(w http.ResponseWriter, r *http.Request) {
 	if !contient(etats, f.Etat) {
 		f.Etat = ""
 	}
-	v := vueHistorique{Filtres: f, Etats: etats}
+	v := vueHistorique{Filtres: f}
 	filtre, args := auth.FiltreBoitiers(u, "b")
 	where := ` WHERE ` + filtre
 	if f.Boitier != 0 {
@@ -315,6 +323,33 @@ func (h *hub) pageHistorique(w http.ResponseWriter, r *http.Request) {
 	if f.Utilisateur != 0 {
 		where += ` AND x.lance_par = ?`
 		args = append(args, f.Utilisateur)
+	}
+	// Puces d'état : comptées avec les autres filtres.
+	comptes := map[string]int{}
+	total := 0
+	rowsE, err := h.d.DB.QueryContext(ctx, `SELECT x.etat, COUNT(*) FROM executions x JOIN boitiers b ON b.id = x.boitier_id`+where+` GROUP BY x.etat`, args...)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	for rowsE.Next() {
+		var e string
+		var n int
+		if err := rowsE.Scan(&e, &n); err != nil {
+			rowsE.Close()
+			erreurInterne(w, r, err)
+			return
+		}
+		comptes[e], total = n, total+n
+	}
+	rowsE.Close()
+	tout, _ := ui.Avec(r.URL, "state", "")
+	v.Puces = []ui.Puce{{Libelle: i18n.TC(ctx, "executions.filter.all"), URL: tout, Compte: total, On: f.Etat == ""}}
+	for _, e := range etats {
+		if comptes[e] > 0 || e == f.Etat {
+			lien, _ := ui.Avec(r.URL, "state", e)
+			v.Puces = append(v.Puces, ui.Puce{Libelle: i18n.TC(ctx, "executions.state."+e), URL: lien, Compte: comptes[e], On: e == f.Etat})
+		}
 	}
 	if f.Etat != "" {
 		where += ` AND x.etat = ?`
@@ -354,7 +389,11 @@ func (h *hub) pageHistorique(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ui.Afficher(w, r, gabarits, "historique", ui.Page{Titre: i18n.TC(ctx, "executions.history.title"), Nav: "executions", Donnees: v})
+	if v.Onglets, err = fiche.OngletsScripts(ctx, h.d, u, fiche.OngletExecutions); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	ui.Afficher(w, r, gabarits, "historique", ui.Page{Titre: i18n.TC(ctx, "executions.history.title"), Nav: "executions", Refaite: true, Donnees: v})
 }
 
 func choixDe(ctx context.Context, d *app.Deps, q string, args []any) ([]choixFiltre, error) {
