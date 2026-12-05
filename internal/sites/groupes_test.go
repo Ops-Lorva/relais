@@ -235,9 +235,12 @@ func TestListeSitesPages(t *testing.T) {
 }
 
 func TestPanneauSite(t *testing.T) {
-	_, mux := preparer(t)
+	d, mux := preparer(t)
+	if _, err := d.DB.Exec(`INSERT INTO ports_console (boitier_id, port_id, adaptateur, repond, nom_lu) VALUES (4, 'console1', 1, 1, 'sw-nord')`); err != nil {
+		t.Fatal(err)
+	}
 	b := faire(t, mux, admin, "GET", "/sites?sel=1", nil).Body.String()
-	for _, m := range []string{`class="drawer open"`, "Relais-04", `href="/sites/1"`, `href="/sites/1/files"`, `tr class="sel"`} {
+	for _, m := range []string{`class="drawer open"`, "Relais-04", `href="/sites/1"`, `href="/sites/1/files"`, `tr class="sel"`, `<span class="cn none">`, "sw-nord"} {
 		if !strings.Contains(b, m) {
 			t.Errorf("panneau : %q absent", m)
 		}

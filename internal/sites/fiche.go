@@ -66,6 +66,23 @@ type boitierApercu struct {
 	Consoles []console
 }
 
+// consolesDe rend les pastilles de console du boîtier b : off pour un
+// boîtier hors ligne dont la console a un adaptateur.
+func consolesDe(ctx context.Context, d *app.Deps, b boitierSite) ([]console, error) {
+	l, err := connexions.Liste(ctx, d, b.ID)
+	var cs []console
+	for _, c := range l {
+		if c.Type == "console" {
+			etat := c.Etat
+			if !b.EnLigne && etat != "none" {
+				etat = "off"
+			}
+			cs = append(cs, console{C: strings.TrimPrefix(c.Valeur, "console:"), Nom: c.Nom, Etat: etat})
+		}
+	}
+	return cs, err
+}
+
 // apercu est la donnée du gabarit fiche (onglet Aperçu).
 type apercu struct {
 	Tete fiche.TeteSite
@@ -100,20 +117,11 @@ func voir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
+	var err error
 	for i := range v.Boitiers {
-		l, err := connexions.Liste(ctx, d, v.Boitiers[i].ID)
-		if err != nil {
+		if v.Boitiers[i].Consoles, err = consolesDe(ctx, d, v.Boitiers[i].boitierSite); err != nil {
 			erreurInterne(w, r, err)
 			return
-		}
-		for _, c := range l {
-			if c.Type == "console" {
-				etat := c.Etat
-				if !v.Boitiers[i].EnLigne && etat != "none" {
-					etat = "off"
-				}
-				v.Boitiers[i].Consoles = append(v.Boitiers[i].Consoles, console{C: strings.TrimPrefix(c.Valeur, "console:"), Nom: c.Nom, Etat: etat})
-			}
 		}
 	}
 	gs, err := groupes.GroupesDeSite(ctx, d, t.ID)

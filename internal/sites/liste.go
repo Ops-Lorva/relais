@@ -50,7 +50,7 @@ type vueListe struct {
 type panneauSite struct {
 	ID       int64
 	Nom      string
-	Boitiers []boitierSite
+	Boitiers []boitierApercu
 	Fichiers []fichierRecent
 }
 
@@ -210,7 +210,7 @@ func pageListe(q string, n int) string {
 func lirePanneau(ctx context.Context, d *app.Deps, l ligneListe) (*panneauSite, error) {
 	p := &panneauSite{ID: l.ID, Nom: l.Nom}
 	if err := parcourir(ctx, d, `SELECT id, nom FROM boitiers WHERE site_id = ? AND revoque_le IS NULL ORDER BY nom`, []any{l.ID}, func(rows *sql.Rows) error {
-		var b boitierSite
+		var b boitierApercu
 		if err := rows.Scan(&b.ID, &b.Nom); err != nil {
 			return err
 		}
@@ -219,6 +219,12 @@ func lirePanneau(ctx context.Context, d *app.Deps, l ligneListe) (*panneauSite, 
 		return nil
 	}); err != nil {
 		return nil, err
+	}
+	for i := range p.Boitiers {
+		var err error
+		if p.Boitiers[i].Consoles, err = consolesDe(ctx, d, p.Boitiers[i].boitierSite); err != nil {
+			return nil, err
+		}
 	}
 	err := parcourir(ctx, d, `SELECT f.nom, IFNULL(f.ajoute_le, 0) FROM fichiers f JOIN dossiers o ON o.id = f.dossier_id
 		WHERE o.site_id = ? ORDER BY f.ajoute_le DESC, f.id DESC LIMIT 3`, []any{l.ID}, func(rows *sql.Rows) error {

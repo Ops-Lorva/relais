@@ -7,7 +7,7 @@
 <tbody>
 {{- range .Liste}}{{$i := .}}
 <tr{{if $admin}} data-href="{{$site.Chemin}}/{{.ID}}" tabindex="0"{{end}}><td>{{if $admin}}<a class="rl" href="{{$site.Chemin}}/{{.ID}}">{{.Nom}}</a>{{else}}<span style="color:var(--ink);font-weight:600">{{.Nom}}</span>{{end}}{{if ne .Portee "site"}} <span class="muted">{{t (print "credentials.scope." .Portee)}} · {{.Cible}}</span>{{end}}</td>
-<td>{{$n := 0}}{{range $champs}}{{if index $i.Definis .}}{{if $n}} · {{end}}{{t (print "credentials.field." .)}}{{$n = 1}}{{end}}{{end}}{{if not $n}}—{{end}}</td></tr>
+<td style="white-space:normal">{{$n := 0}}{{range $champs}}{{if index $i.Definis .}}{{if $n}} · {{end}}{{t (print "credentials.field." .)}}{{$n = 1}}{{end}}{{end}}{{if not $n}}—{{end}}</td></tr>
 {{- end}}
 </tbody></table></div>
 {{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "credentials.list.none"}}</div></div>{{end}}

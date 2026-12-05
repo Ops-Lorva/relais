@@ -27,7 +27,11 @@
 {{define "panneau"}}{{with .Donnees.Sel}}<aside class="drawer open" aria-labelledby="panneau-titre">
 <div class="dh"><div><h2 class="h2" id="panneau-titre" style="margin:0">{{.Nom}}</h2></div>{{template "panneau-fermer" (avec $.Adresse "sel" "")}}</div>
 <div class="ds"><h3>{{t "sites.card.devices"}}</h3><div class="plist">
-{{- range .Boitiers}}<div class="prow"><span class="dot {{if .EnLigne}}ok{{else}}off{{end}}"></span><span class="pn"><a href="/devices/{{.ID}}">{{.Nom}}</a></span><span class="r muted">{{if .EnLigne}}{{t "ui.device.online"}}{{else}}{{t "sites.offline"}}{{end}}</span></div>
+{{- range .Boitiers}}{{$b := .}}<div class="prow"><span class="dot {{if .EnLigne}}ok{{else}}off{{end}}"></span><span><span class="pn"><a href="/devices/{{.ID}}">{{.Nom}}</a></span><br><span class="cons">
+{{- range .Consoles}}{{if or (eq .Etat "none") (eq .Etat "off")}}<span class="cn none"><svg aria-hidden="true"><use href="#{{if eq .Etat "none"}}c-none{{else}}c-on{{end}}"/></svg>{{.Nom}}</span>
+{{- else}}<a class="cn {{.Etat}}" href="/devices/{{$b.ID}}/terminal?c={{.C}}"><svg aria-hidden="true"><use href="#c-on"/></svg>{{.Nom}}</a>{{end}}
+{{- else}}<span class="cn none"><svg aria-hidden="true"><use href="#c-none"/></svg>{{t "sites.consoles.none"}}</span>{{end -}}
+</span></span></div>
 {{- else}}<div class="empty">{{t "sites.none"}}</div>{{end -}}
 </div></div>
 <div class="ds"><h3>{{t "sites.panel.files"}}</h3><dl class="kv">{{range .Fichiers}}<dt>{{date .AjouteLe}}</dt><dd>{{.Nom}}</dd>{{else}}<dt>—</dt><dd></dd>{{end}}</dl></div>

@@ -22,9 +22,9 @@
 {{end}}{{end}}
 {{define "panneau"}}{{with .Donnees.Envoi}}<aside class="drawer open" aria-labelledby="panneau-titre">
 <div class="dh"><div><h2 class="h2" id="panneau-titre" style="margin:0">{{t "sites.files.send"}}</h2><span class="muted">{{.Fichier.Nom}}</span></div>{{template "panneau-fermer" (print "/sites/" $.Donnees.Tete.ID "/files?f=" .Fichier.ID)}}</div>
-<div class="ds">{{if .Boitiers}}<form class="form" method="post" action="/sites/{{$.Donnees.Tete.ID}}/files/{{.Fichier.ID}}/send"{{if .Fichier.Sensible}} data-elevation{{end}}>
+<div class="ds">{{if .Boitiers}}<form method="post" action="/sites/{{$.Donnees.Tete.ID}}/files/{{.Fichier.ID}}/send"{{if .Fichier.Sensible}} data-elevation{{end}}><div class="form">
 <label for="e-boitier">{{t "sites.files.col.device"}}</label><select class="sel" id="e-boitier" name="boitier">{{range .Boitiers}}<option value="{{.ID}}">{{.Nom}}</option>{{end}}</select>
 <label for="e-duree">{{t "sites.files.send.window"}}</label><select class="sel" id="e-duree" name="duree">{{range .Durees}}<option value="{{.}}">{{t "sites.files.send.hours" .}}</option>{{end}}</select>
-<span></span><span><button class="btn pri" type="submit">{{t "sites.files.send.go"}}</button></span></form>{{else}}<div class="empty">{{t "sites.none"}}</div>{{end}}</div>
+</div><div class="acts" style="margin-top:12px"><button class="btn pri" type="submit">{{t "sites.files.send.go"}}</button></div></form>{{else}}<div class="empty">{{t "sites.none"}}</div>{{end}}</div>
 </aside>{{end}}{{end}}
 {{template "contenu" .}}
