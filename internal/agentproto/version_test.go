@@ -25,3 +25,32 @@ func TestAgentSansOperations(t *testing.T) {
 		}
 	}
 }
+
+// TestAvant : « - » et « + » coupent un suffixe sans effet sur la
+// comparaison (git describe, métadonnées) ; « ~ » marque une préversion
+// au sens Debian, qui précède la version (0.6.0~rc.1 < 0.6.0) ; une
+// version vide ou illisible est tenue pour récente.
+func TestAvant(t *testing.T) {
+	min := [3]int{0, 6, 0}
+	for _, c := range []struct {
+		v     string
+		avant bool
+	}{
+		// Versions nues, égales comprises.
+		{"0.6.0", false}, {"v0.6.0", false}, {"0.5.9", true}, {"0.6.1", false}, {"1.0.0", false}, {"0.10.0", false},
+		// « - » : suffixe coupé, sans effet.
+		{"0.6.0-rc1", false}, {"0.6.0-2-gabc1234", false}, {"0.5.9-2-gabc1234", true}, {"0.6.1-dirty", false},
+		// « + » : suffixe coupé, sans effet.
+		{"0.6.0+build.1", false}, {"0.5.9+build.1", true}, {"0.6.0+git~1", false},
+		// « ~ » : préversion Debian, avant la version.
+		{"0.6.0~rc.1", true}, {"v0.6.0~rc.1", true}, {"0.6.0~", true}, {"0.6.0~rc.1-1", true}, {"0.5.1~rc.1", true},
+		{"0.6.1~rc.1", false}, {"0.7.0~rc.1", false}, {"1.0.0~beta", false},
+		// Vide ou illisible : récente.
+		{"", false}, {"dev", false}, {"test", false}, {"0.6", false}, {"a.b.c", false}, {"0.5.x~rc.1", false},
+		{"~rc.1", false}, {"0.5.-1", false}, {"0.5.1.2", false},
+	} {
+		if got := avant(c.v, min); got != c.avant {
+			t.Errorf("avant(%q, 0.6.0) = %v, attendu %v", c.v, got, c.avant)
+		}
+	}
+}

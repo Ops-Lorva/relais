@@ -36,11 +36,15 @@ func AgentSansScripts(version string) bool { return avant(version, VersionAgentS
 func AgentSansOperations(version string) bool { return avant(version, VersionAgentOperations) }
 
 // avant dit si version précède min ; une version illisible est tenue pour
-// récente.
+// récente. Le premier « - » ou « + » coupe un suffixe sans effet (git
+// describe, métadonnées) ; un premier « ~ » marque une préversion au sens
+// Debian (paquet « 0.6.0~rc.1 »), qui précède la version : 0.6.0~rc.1
+// précède 0.6.0.
 func avant(version string, min [3]int) bool {
 	v := strings.TrimPrefix(version, "v")
-	if i := strings.IndexAny(v, "-+"); i >= 0 {
-		v = v[:i]
+	pre := false
+	if i := strings.IndexAny(v, "-+~"); i >= 0 {
+		v, pre = v[:i], v[i] == '~'
 	}
 	parts := strings.Split(v, ".")
 	if len(parts) != 3 {
@@ -59,5 +63,5 @@ func avant(version string, min [3]int) bool {
 			return n[i] < min[i]
 		}
 	}
-	return false
+	return pre
 }
