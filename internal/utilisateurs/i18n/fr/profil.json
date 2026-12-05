@@ -27,5 +27,12 @@
   "profile.display.title": "Affichage",
   "profile.display.system": "Système",
   "profile.display.light": "Clair",
-  "profile.display.dark": "Sombre"
+  "profile.display.dark": "Sombre",
+  "profile.devices.title": "Sur les boîtiers",
+  "profile.identifier.short": "Identifiant",
+  "profile.keys.none": "Aucune clé",
+  "profile.ssh.fingerprint_short": "Empreinte du hub",
+  "profile.ssh.details": "Configuration",
+  "profile.ssh_config.token": "Jeton de mise à jour",
+  "profile.display.theme": "Thème"
 }

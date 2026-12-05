@@ -216,5 +216,5 @@ func revoquerJetonConfig(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/profile", http.StatusSeeOther)
+	http.Redirect(w, r, "/account/field", http.StatusSeeOther)
 }

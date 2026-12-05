@@ -29,5 +29,14 @@
   "journal.2fa_totp_removed": "Retire une application d'authentification",
   "journal.2fa_passkey_added": "Ajoute une passkey",
   "journal.2fa_passkey_removed": "Retire une passkey",
-  "journal.2fa_codes_renewed": "Renouvelle ses codes de secours"
+  "journal.2fa_codes_renewed": "Renouvelle ses codes de secours",
+  "security.password.title": "Mot de passe",
+  "security.password.current": "Actuel",
+  "security.password.new": "Nouveau",
+  "security.password.confirmation": "Confirmation",
+  "security.password.submit": "Changer le mot de passe",
+  "security.2fa.title": "Double authentification",
+  "security.totp.kind": "application",
+  "security.passkey.kind": "passkey",
+  "security.totp.add_app": "Ajouter une application"
 }

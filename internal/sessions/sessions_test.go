@@ -469,3 +469,30 @@ func TestSessionShell(t *testing.T) {
 		}
 	}
 }
+
+// TestActiviteOnglets : Sessions est l'onglet d'Activité ; le Journal
+// n'y paraît que pour un admin ; filtres par boîtier et par personne.
+func TestActiviteOnglets(t *testing.T) {
+	d, mux := banc(t)
+	enregistrer(t, d, 1, 100, true, []byte("x"), true)
+	page := func(u *app.Utilisateur, q string) string {
+		r := httptest.NewRequest("GET", "/sessions"+q, nil)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, u), "fr"))
+		return w.Body.String()
+	}
+	admin := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: true}
+	tech := &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", TousSites: true}
+	b := page(admin, "")
+	for _, m := range []string{"<h1>Activité</h1>", `<nav class="tabs"`, `class="on" href="/sessions"`, `href="/audit"`, `class="filters"`, `name="device"`, `name="user"`} {
+		if !strings.Contains(b, m) {
+			t.Errorf("sessions sans %q", m)
+		}
+	}
+	if strings.Contains(page(tech, ""), `href="/audit"`) {
+		t.Error("onglet Journal pour un technicien")
+	}
+	if strings.Contains(page(admin, "?user=999"), `href="/sessions/`) {
+		t.Error("filtre par personne sans effet")
+	}
+}

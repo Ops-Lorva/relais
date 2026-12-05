@@ -18,5 +18,7 @@
   "sessions.replay.download": "Télécharger",
   "sessions.error.not_found": "Introuvable",
   "sessions.error.live": "Session en cours",
-  "sessions.audit.downloaded": "Télécharge la session"
+  "sessions.audit.downloaded": "Télécharge la session",
+  "sessions.filter.all_users": "Toutes les personnes",
+  "sessions.none": "Aucune session"
 }

@@ -157,7 +157,7 @@ func TestInstallationJetonUnique(t *testing.T) {
 	}
 	c := cookieSession(t, w)
 	// L'admin n'a aucun second facteur : il doit en inscrire un.
-	if w := requete(h, "GET", "/devices", nil, c); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/profile/security" {
+	if w := requete(h, "GET", "/devices", nil, c); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/account/security" {
 		t.Fatalf("GET /devices après installation : %d %q", w.Code, w.Header().Get("Location"))
 	}
 	var role string
@@ -201,14 +201,14 @@ func TestConnexion(t *testing.T) {
 	creerUtilisateur(t, d, "marc@example.test", "un mot de passe long", "technicien", false)
 
 	w := requete(h, "POST", "/login", url.Values{"email": {"Lea@example.test "}, "mot_de_passe": {"un mot de passe long"}})
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/profile/security" {
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/account/security" {
 		t.Fatalf("bon couple : %d %q", w.Code, w.Header().Get("Location"))
 	}
 	c := cookieSession(t, w)
 	if !c.HttpOnly || c.SameSite != http.SameSiteStrictMode {
 		t.Fatalf("cookie %+v", c)
 	}
-	if w := requete(h, "GET", "/profile/security", nil, c); w.Code != http.StatusOK {
+	if w := requete(h, "GET", "/account/security", nil, c); w.Code != http.StatusOK {
 		t.Fatalf("GET /profile/security connecté : %d", w.Code)
 	}
 	var derniere *int64
@@ -242,7 +242,7 @@ func TestConnexion(t *testing.T) {
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login" {
 		t.Fatalf("déconnexion : %d %q", w.Code, w.Header().Get("Location"))
 	}
-	if w := requete(h, "GET", "/profile/security", nil, c); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login" {
+	if w := requete(h, "GET", "/account/security", nil, c); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login" {
 		t.Fatalf("session encore valide après déconnexion : %d", w.Code)
 	}
 }

@@ -456,7 +456,7 @@ func installer(t *testing.T, h *hub) *navigateur {
 		t.Fatalf("installation renvoie vers %q", r.Location)
 	}
 	// Sans second facteur, l'admin doit en inscrire un.
-	if r := exiger(t, "parc avant la double authentification", admin.get("/devices"), http.StatusSeeOther); r.Location != "/profile/security" {
+	if r := exiger(t, "parc avant la double authentification", admin.get("/devices"), http.StatusSeeOther); r.Location != "/account/security" {
 		t.Fatalf("parc avant la double authentification renvoie vers %q", r.Location)
 	}
 	admin.inscrireTOTP("bruno@exemple.test")
@@ -483,7 +483,7 @@ func connecter(t *testing.T, h *hub, email, mdp string) *navigateur {
 	exiger(t, "page de connexion", n.get("/login"), http.StatusOK)
 	r := exiger(t, "connexion de "+email, n.post("/login", url.Values{"email": {email}, "mot_de_passe": {mdp}}), http.StatusSeeOther)
 	switch r.Location {
-	case "/profile/security":
+	case "/account/security":
 		n.inscrireTOTP(email)
 	case "/login/verify":
 		r = exiger(t, "code de secours de "+email, n.post("/login/verify", url.Values{"code": {codeDeSecours(t, n.base, email)}}), http.StatusSeeOther)
@@ -609,7 +609,7 @@ func creerTechnicien(t *testing.T, h *hub, admin *navigateur, nom string, sites 
 	exiger(t, "invitation de "+nom, n.get(lien[i:]), http.StatusOK)
 	mdp := "mot-de-passe-de-" + strings.ToLower(nom)
 	r = exiger(t, "acceptation de "+nom, n.post(lien[i:], url.Values{"mot_de_passe": {mdp}, "confirmation": {mdp}}), http.StatusSeeOther)
-	if r.Location != "/profile/security" {
+	if r.Location != "/account/security" {
 		t.Fatalf("acceptation de %s renvoie vers %q", nom, r.Location)
 	}
 	n.inscrireTOTP(email)

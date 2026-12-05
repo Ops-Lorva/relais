@@ -23,6 +23,15 @@ func pages(t *testing.T) (*app.Deps, *http.ServeMux) {
 	d := banc(t)
 	mux := http.NewServeMux()
 	Register(mux, d)
+	// La carte « Mes notifications par mail » vit dans Mon compte ›
+	// Préférences (paquet utilisateurs) ; ici, seule.
+	mux.HandleFunc("GET /test/preferences", func(w http.ResponseWriter, r *http.Request) {
+		c, err := CarteAbonnements(r, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Write([]byte(c))
+	})
 	return d, mux
 }
 
@@ -215,7 +224,7 @@ func TestTesterWebhookPage(t *testing.T) {
 // événements de son audience.
 func TestAbonnementsTechnicien(t *testing.T) {
 	d, mux := pages(t)
-	b := requete(mux, "GET", "/profile/notifications", nil, lea).Body.String()
+	b := requete(mux, "GET", "/test/preferences", nil, lea).Body.String()
 	if !strings.Contains(b, `value="boitier.hors_ligne"`) {
 		t.Errorf("événement de site absent :\n%s", b)
 	}
@@ -238,7 +247,7 @@ func TestAbonnementsTechnicien(t *testing.T) {
 			t.Errorf("%s : actif %v", a.Type, a.Actif)
 		}
 	}
-	if b := requete(mux, "GET", "/profile/notifications", nil, bruno).Body.String(); !strings.Contains(b, `value="boitier.appaire"`) {
+	if b := requete(mux, "GET", "/test/preferences", nil, bruno).Body.String(); !strings.Contains(b, `value="boitier.appaire"`) {
 		t.Error("événement d'admin absent pour un admin")
 	}
 }
@@ -247,7 +256,7 @@ func TestAbonnementsTechnicien(t *testing.T) {
 // grisé, et reste actif même absent du formulaire.
 func TestObligatoireNonDecochable(t *testing.T) {
 	d, mux := pages(t)
-	b := requete(mux, "GET", "/profile/notifications", nil, lea).Body.String()
+	b := requete(mux, "GET", "/test/preferences", nil, lea).Body.String()
 	if !regexp.MustCompile(`value="compte\.securite"[^>]*\bchecked\b[^>]*\bdisabled\b`).MatchString(b) {
 		t.Errorf("compte.securite ni coché ni grisé :\n%s", b)
 	}
@@ -412,5 +421,19 @@ func TestWebhookSansLangue(t *testing.T) {
 		if b := requete(mux, "GET", p, nil, bruno).Body.String(); strings.Contains(b, `name="langue"`) {
 			t.Errorf("%s : champ langue", p)
 		}
+	}
+}
+
+// TestProfilNotificationsRedirige : l'ancienne page mène aux Préférences ;
+// enregistrer y ramène.
+func TestProfilNotificationsRedirige(t *testing.T) {
+	_, mux := pages(t)
+	w := requete(mux, "GET", "/profile/notifications", nil, lea)
+	if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/account/preferences" {
+		t.Fatalf("%d %q", w.Code, w.Header().Get("Location"))
+	}
+	w = requete(mux, "POST", "/profile/notifications", url.Values{"evenements": {"boitier.hors_ligne"}}, lea)
+	if w.Header().Get("Location") != "/account/preferences" {
+		t.Errorf("après enregistrement : %q", w.Header().Get("Location"))
 	}
 }

@@ -134,8 +134,8 @@ func TestChangerMotDePasse(t *testing.T) {
 func TestProfilTheme(t *testing.T) {
 	d, h := hub(t)
 	_, c := compte(t, d, "Bruno", "technicien")
-	corps := requete(h, "GET", "/profile", nil, c).Body.String()
-	for _, m := range []string{"Mon profil · Bruno", `data-t="system"`, `data-t="light"`, `data-t="dark"`, "Système", "Clair", "Sombre"} {
+	corps := requete(h, "GET", "/account/preferences", nil, c).Body.String()
+	for _, m := range []string{"Bruno · technicien", `data-t="system"`, `data-t="light"`, `data-t="dark"`, "Système", "Clair", "Sombre"} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("profil sans %q", m)
 		}

@@ -33,7 +33,7 @@ var cheminsPublics = []string{"/static/", "/health", "/login", "/login/passkey",
 // session qui attend son second facteur, ou qui doit en inscrire un.
 var (
 	cheminsDeuxFA      = []string{"/login/verify", "/login/verify/", "/logout"}
-	cheminsInscription = []string{"/profile/security", "/profile/security/", "/logout"}
+	cheminsInscription = []string{"/account/security", "/profile/security", "/profile/security/", "/logout"}
 )
 
 func dans(chemin string, liste []string) bool {
@@ -144,7 +144,7 @@ func cibleIncomplete(etat, chemin string) string {
 	case etat == etatDeuxFA && !dans(chemin, cheminsDeuxFA):
 		return "/login/verify"
 	case etat == etatInscription && !dans(chemin, cheminsInscription):
-		return "/profile/security"
+		return "/account/security"
 	case etat != etatDeuxFA && etat != etatInscription:
 		return "/login"
 	}

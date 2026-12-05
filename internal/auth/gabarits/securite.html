@@ -1,51 +1,57 @@
 {{define "titre"}}{{t "security.title"}}{{end}}
-{{define "contenu"}}{{$v := .Donnees}}{{if not $v.Inscription}}{{template "onglets-profil" "security"}}{{end}}
+{{define "totp-attente"}}<div class="stack" style="margin-top:10px" data-secret="{{.Secret}}">
+<img src="{{.QR}}" alt="QR" width="180" height="180" style="image-rendering:pixelated;background:#fff;padding:6px;border-radius:6px">
+<code class="mono" style="word-break:break-all">{{.Secret}}</code>
+<form class="inl" method="post" action="/profile/security/totp/{{.ID}}/confirm"><input class="in court" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus aria-label="{{t "verify.code"}}" placeholder="{{t "verify.code"}}"><button class="btn sm pri" type="submit">{{t "security.totp.confirm"}}</button></form>
+</div>{{end}}
+{{define "contenu"}}{{$v := .Donnees}}
+{{- if $v.Inscription}}
 <h3>{{t "security.title"}}</h3>
 {{with .Message}}<span class="badge{{if $v.Ko}} ko{{end}}" style="align-self:flex-start">{{.}}</span>{{end}}
 <span class="badge ko" style="align-self:flex-start" data-passkey-erreur hidden></span>
 <div class="cols">
   <div class="card"><h4>{{t "security.totp.title"}}</h4>
-    {{if $v.TOTP}}<ul class="list">
-{{- range $v.TOTP}}
-      <li>{{.Nom}}<span class="r">{{t "security.added_on" (date .CreeLe)}}</span>
-        <form method="post" action="/profile/security/totp/{{.ID}}/remove" data-elevation><button class="btn" type="submit">{{t "security.remove"}}</button></form></li>
-{{- end}}
-    </ul>{{end}}
-    {{with $v.EnAttente}}<div class="stack" style="margin-top:10px" data-secret="{{.Secret}}">
-      <img src="{{.QR}}" alt="QR" width="180" height="180" style="image-rendering:pixelated;background:#fff;padding:6px;border-radius:6px">
-      <code style="word-break:break-all">{{.Secret}}</code>
-      <form class="row" method="post" action="/profile/security/totp/{{.ID}}/confirm">
-        <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus aria-label="{{t "verify.code"}}" placeholder="{{t "verify.code"}}">
-        <button class="btn pri" type="submit">{{t "security.totp.confirm"}}</button>
-      </form>
-    </div>{{else}}
-    <form class="row" method="post" action="/profile/security/totp" style="margin-top:10px"{{if not $v.Inscription}} data-elevation{{end}}>
+    {{with $v.EnAttente}}{{template "totp-attente" .}}{{else}}
+    <form class="row" method="post" action="/profile/security/totp" style="margin-top:10px">
       <input name="nom" maxlength="100" aria-label="{{t "security.name"}}" placeholder="{{t "security.name"}}">
       <button class="btn pri" type="submit">{{t "security.totp.add"}}</button>
     </form>{{end}}
   </div>
   <div class="stack">
     {{if $v.Passkeys}}<div class="card"><h4>{{t "security.passkeys.title"}}</h4>
-      {{if $v.Facteurs.Passkeys}}<ul class="list">
-{{- range $v.Facteurs.Passkeys}}
-        <li>{{.Nom}}<span class="r">{{t "security.added_on" (date .CreeLe)}}{{if .UtiliseeLe}} · {{t "security.used_on" (date .UtiliseeLe)}}{{end}}</span>
-          <form method="post" action="/profile/security/passkeys/{{.ID}}/remove" data-elevation><button class="btn" type="submit">{{t "security.remove"}}</button></form></li>
-{{- end}}
-      </ul>{{end}}
       <form class="row" style="margin-top:10px" data-passkey="inscription" data-options="/profile/security/passkeys/options" data-url="/profile/security/passkeys" data-erreur="{{t "verify.error.passkey"}}">
         <input name="nom" maxlength="100" aria-label="{{t "security.name"}}" placeholder="{{t "security.name"}}">
         <button class="btn pri" type="submit">{{t "security.passkeys.add"}}</button>
       </form>
     </div>{{end}}
-    {{if not $v.Inscription}}<div class="card"><h4>{{t "security.codes.title"}}</h4>
-      <form class="row" method="post" action="/profile/security/recovery-codes" data-elevation>
-        <span>{{tn "security.codes.remaining" $v.SecoursRestants}}</span>
-        <button class="btn" type="submit">{{t "security.codes.renew"}}</button>
-      </form>
-    </div>{{else}}
-    <form method="post" action="/logout"><button class="btn" type="submit">{{t "ui.nav.logout"}}</button></form>{{end}}
+    <form method="post" action="/logout"><button class="btn" type="submit">{{t "ui.nav.logout"}}</button></form>
   </div>
 </div>
+{{- else}}
+{{template "entete-compte" $}}
+{{with .Message}}<p><span class="badge{{if $v.Ko}} ko{{else}} ok{{end}}">{{.}}</span></p>{{end}}
+<span class="badge ko" style="align-self:flex-start" data-passkey-erreur hidden></span>
+<div class="grid2">
+<div class="card"><h2>{{t "security.password.title"}}</h2>
+<form method="post" action="/profile/password"><div class="form1">
+<label>{{t "security.password.current"}}<input class="in" type="password" name="ancien" autocomplete="current-password" required></label>
+<label>{{t "security.password.new"}}<input class="in" type="password" name="nouveau" autocomplete="new-password" minlength="12" required></label>
+<label>{{t "security.password.confirmation"}}<input class="in" type="password" name="confirmation" autocomplete="new-password" minlength="12" required></label>
+</div><div class="side-acts"><button class="btn sm pri" type="submit">{{t "security.password.submit"}}</button></div></form>
+</div>
+<div class="card"><h2>{{t "security.2fa.title"}}</h2>
+<div class="rows">
+{{- range $v.TOTP}}<div><span>{{.Nom}} <span class="muted">· {{t "security.totp.kind"}} · {{t "security.added_on" (date .CreeLe)}}</span></span><span><form class="inl" method="post" action="/profile/security/totp/{{.ID}}/remove" data-elevation><button class="btn sm" type="submit">{{t "security.remove"}}</button></form></span></div>{{end}}
+{{- range $v.Facteurs.Passkeys}}<div><span>{{.Nom}} <span class="muted">· {{t "security.passkey.kind"}} · {{t "security.added_on" (date .CreeLe)}}{{if .UtiliseeLe}} · {{t "security.used_on" (date .UtiliseeLe)}}{{end}}</span></span><span><form class="inl" method="post" action="/profile/security/passkeys/{{.ID}}/remove" data-elevation><button class="btn sm" type="submit">{{t "security.remove"}}</button></form></span></div>{{end}}
+<div><span>{{t "security.codes.title"}}</span><span class="row">{{tn "security.codes.remaining" $v.SecoursRestants}}<form class="inl" method="post" action="/profile/security/recovery-codes" data-elevation><button class="btn sm" type="submit">{{t "security.codes.renew"}}</button></form></span></div>
+</div>
+{{- with $v.EnAttente}}{{template "totp-attente" .}}{{else}}
+<div class="side-acts"><form class="inl" method="post" action="/profile/security/totp" data-elevation><input class="in" name="nom" maxlength="100" aria-label="{{t "security.name"}}" placeholder="{{t "security.name"}}"><button class="btn sm" type="submit">{{t "security.totp.add_app"}}</button></form>
+{{- if $v.Passkeys}}<form class="inl" data-passkey="inscription" data-options="/profile/security/passkeys/options" data-url="/profile/security/passkeys" data-erreur="{{t "verify.error.passkey"}}"><input type="hidden" name="nom" value=""><button class="btn sm" type="submit">{{t "security.passkeys.add"}}</button></form>{{end}}</div>
+{{- end}}
+</div>
+</div>
+{{- end}}
 <form method="post" action="/profile/security/recovery-codes" data-passkey-codes hidden></form>
 {{end}}
 {{define "scripts"}}{{if .Donnees.Passkeys}}<script src="/static/js/webauthn.js"></script>{{end}}{{end}}

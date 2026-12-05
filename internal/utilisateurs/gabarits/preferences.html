@@ -1,0 +1,10 @@
+{{define "titre"}}{{t "ui.account.preferences"}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}{{template "entete-compte" $}}
+{{with .Message}}<p><span class="badge{{if $v.Ko}} ko{{else}} ok{{end}}">{{.}}</span></p>{{end}}
+<div class="grid2">
+<div class="card"><h2>{{t "profile.display.title"}}</h2><div class="form">
+<label for="f-langue">{{t "profile.language.title"}}</label><form class="inl" method="post" action="/profile/language"><select class="sel" id="f-langue" name="langue" data-soumettre>{{range $v.Langues}}<option value="{{.Code}}" lang="{{.Code}}"{{if .Choisie}} selected{{end}}>{{.Nom}}</option>{{end}}</select><noscript><button class="btn sm" type="submit">{{t "profile.language.submit"}}</button></noscript></form>
+<label>{{t "profile.display.theme"}}</label><div class="seg" role="group" aria-label="{{t "profile.display.theme"}}"><button type="button" data-t="system">{{t "profile.display.system"}}</button><button type="button" data-t="light">{{t "profile.display.light"}}</button><button type="button" data-t="dark">{{t "profile.display.dark"}}</button></div>
+</div></div>
+{{$v.Abonnements}}
+</div>{{end}}

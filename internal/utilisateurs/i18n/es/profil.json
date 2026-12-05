@@ -27,5 +27,12 @@
   "profile.display.title": "Apariencia",
   "profile.display.system": "Sistema",
   "profile.display.light": "Claro",
-  "profile.display.dark": "Oscuro"
+  "profile.display.dark": "Oscuro",
+  "profile.devices.title": "En los equipos",
+  "profile.identifier.short": "Identificador",
+  "profile.keys.none": "Ninguna clave",
+  "profile.ssh.fingerprint_short": "Huella del hub",
+  "profile.ssh.details": "Configuración",
+  "profile.ssh_config.token": "Token de actualización",
+  "profile.display.theme": "Tema"
 }

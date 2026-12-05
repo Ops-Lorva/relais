@@ -72,7 +72,7 @@ var sections = []struct {
 	{"library", "/library", "ui.nav.library", "i-lib", false, false},
 	{"activity", "/sessions", "ui.nav.activity", "i-act", false, false},
 	{"settings", "/settings/devices", "ui.nav.settings", "i-set", true, true},
-	{"account", "/profile", "ui.nav.account", "", false, true},
+	{"account", "/account/field", "ui.nav.account", "", false, true},
 }
 
 // rangement range la clé Page.Nav de chaque page dans sa section ; une clé
@@ -83,7 +83,7 @@ var rangement = map[string]string{
 	"bibliotheque": "library",
 	"sessions":     "activity", "journal": "activity",
 	"utilisateurs": "settings", "reglages": "settings",
-	"profil": "account",
+	"profil": "account", "compte.securite": "account", "compte.terrain": "account", "compte.preferences": "account",
 }
 
 // section rend la section du rail qui range la page nav.

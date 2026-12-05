@@ -22,8 +22,8 @@ var pagesTest = fstest.MapFS{
 	"gabarits/console.html": {Data: []byte(`{{define "contenu"}}<div class="term"></div>{{end}}` +
 		`{{define "scripts"}}<script src="/static/js/terminal.js"></script>{{end}}`)},
 	"gabarits/connexion.html": {Data: []byte(`{{define "contenu"}}<form class="box">{{.Message}}</form>{{end}}`)},
-	"gabarits/reglages.html":  {Data: []byte(`{{define "contenu"}}{{template "onglets-reglages" "network"}}{{end}}`)},
-	"gabarits/profil.html":    {Data: []byte(`{{define "contenu"}}{{template "onglets-profil" "security"}}{{end}}`)},
+	"gabarits/compte.html":    {Data: []byte(`{{define "contenu"}}{{template "entete-compte" $}}{{end}}`)},
+	"gabarits/activite.html":  {Data: []byte(`{{define "contenu"}}{{template "onglets-activite" $}}{{end}}`)},
 }
 
 // rendre rend la page en français, langue des tests du jalon 1.
@@ -101,7 +101,7 @@ func TestRailSections(t *testing.T) {
 	dansLOrdre(t, rail, `aria-label="Sections"`, ">Relais<",
 		`href="/devices"`, "#i-box", "Boîtiers<", `href="/sites"`, "#i-site", "Sites<", `href="/scripts"`, "#i-scr", "Scripts<",
 		`href="/library"`, "#i-lib", "Bibliothèque<", `href="/sessions"`, "#i-act", "Activité<",
-		`class="grow"`, `class="parc"`, `href="/settings/devices"`, "#i-set", "Réglages<", `href="/profile"`, `class="av"`, ">AT<", `class="sr">Mon compte<`)
+		`class="grow"`, `class="parc"`, `href="/settings/devices"`, "#i-set", "Réglages<", `href="/account/field"`, `class="av"`, ">AT<", `class="sr">Mon compte<`)
 	if strings.Count(rail, `class="on"`) != 1 || !strings.Contains(rail, `class="on" href="/devices" aria-current="page"`) {
 		t.Error("Boîtiers non marqué seul actif")
 	}
@@ -137,7 +137,7 @@ func TestRailReglagesAdminSeulement(t *testing.T) {
 	if strings.Contains(rail, "/settings") || strings.Contains(rail, "Réglages") {
 		t.Error("technicien : Réglages dans le rail")
 	}
-	dansLOrdre(t, rail, "Boîtiers", "Sites", "Scripts", "Bibliothèque", "Activité", `href="/profile"`, ">LM<")
+	dansLOrdre(t, rail, "Boîtiers", "Sites", "Scripts", "Bibliothèque", "Activité", `href="/account/field"`, ">LM<")
 }
 
 // TestNavAnciennesClesRangees : la clé Nav de chaque page existante
@@ -148,7 +148,8 @@ func TestNavAnciennesClesRangees(t *testing.T) {
 	for nav, url := range map[string]string{
 		"boitiers": "/devices", "sites": "/sites", "scripts": "/scripts", "operations": "/scripts", "executions": "/scripts",
 		"bibliotheque": "/library", "sessions": "/sessions", "journal": "/sessions",
-		"utilisateurs": "/settings/devices", "reglages": "/settings/devices", "profil": "/profile",
+		"utilisateurs": "/settings/devices", "reglages": "/settings/devices", "profil": "/account/field",
+		"compte.securite": "/account/field", "compte.terrain": "/account/field", "compte.preferences": "/account/field",
 	} {
 		rail := entre(t, rendre(t, admin, "liste", Page{Nav: nav}), `<nav class="rail"`, "</nav>")
 		if strings.Count(rail, `class="on"`) != 1 || !strings.Contains(rail, `class="on" href="`+url+`" aria-current="page"`) {
@@ -210,27 +211,20 @@ func TestPageNueTraduite(t *testing.T) {
 	}
 }
 
-func TestOnglets(t *testing.T) {
+// TestOngletsCompteEtActivite : Mon compte en trois onglets ; Activité
+// montre le Journal aux seuls admins.
+func TestOngletsCompteEtActivite(t *testing.T) {
 	avecParc(t, nil)
-	admin := &app.Utilisateur{Role: "admin"}
-	html := rendre(t, admin, "reglages", Page{Nav: "reglages"})
-	onglets := html[strings.Index(html, `class="subtabs"`):]
-	dansLOrdre(t, onglets, `href="/settings">Général`, `class="on" href="/settings/network">Réseau`,
-		`href="/settings/notifications">Notifications`, `href="/settings/sources">Sources`, `href="/settings/storage">Stockage`,
-		`href="/settings/signing">Signature`)
-	// Identifiants : dans la fiche du site depuis la 0.7, plus un réglage.
-	if strings.Contains(onglets[:strings.Index(onglets, "</div>")], "/credentials") {
-		t.Error("onglet Identifiants dans les réglages")
+	admin := &app.Utilisateur{Nom: "Bruno", Role: "admin"}
+	html := rendreEn(t, "en", admin, "compte", Page{Nav: "compte.terrain"})
+	dansLOrdre(t, html, "<h1>My account</h1>", "Bruno · admin", `action="/logout"`, "Sign out", `<nav class="tabs"`,
+		`href="/account/security">Security`, `class="on" href="/account/field" aria-current="page">Field access`, `href="/account/preferences">Preferences`)
+	html = rendre(t, admin, "activite", Page{Nav: "journal"})
+	dansLOrdre(t, html, "<h1>Activité</h1>", `href="/sessions">Sessions`, `class="on" href="/audit" aria-current="page">Journal`)
+	tech := &app.Utilisateur{Nom: "Léa", Role: "technicien"}
+	if html = rendre(t, tech, "activite", Page{Nav: "sessions"}); strings.Contains(html, "/audit") {
+		t.Error("Journal pour un technicien")
 	}
-	if strings.Count(onglets, `class="on"`) != 1 {
-		t.Error("un seul onglet actif attendu")
-	}
-	html = rendreEn(t, "en", admin, "profil", Page{Nav: "profil"})
-	onglets = html[strings.Index(html, `class="subtabs"`):]
-	dansLOrdre(t, onglets, `href="/profile">Profile`, `class="on" href="/profile/security">Security`,
-		`href="/profile/notifications">Notifications`, `action="/logout"`, "Sign out")
-	html = rendreEn(t, "es", admin, "reglages", Page{})
-	dansLOrdre(t, html, "General", "Red", "Notificaciones", "Fuentes", "Firma")
 }
 
 func TestTitreParDefautEtScripts(t *testing.T) {

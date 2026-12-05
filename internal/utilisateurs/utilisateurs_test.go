@@ -154,7 +154,7 @@ func TestDesactiverCoupeSessions(t *testing.T) {
 	d, h := hub(t)
 	_, admin := compte(t, d, "Bruno", "admin")
 	lea, cLea := compte(t, d, "Léa", "technicien")
-	if w := requete(h, "GET", "/profile", nil, cLea); w.Code != http.StatusOK {
+	if w := requete(h, "GET", "/account/field", nil, cLea); w.Code != http.StatusOK {
 		t.Fatalf("profil avant : %d", w.Code)
 	}
 	if w := requete(h, "POST", "/users/"+itoa(lea)+"/disable", url.Values{}, admin); w.Code != http.StatusOK {
@@ -163,7 +163,7 @@ func TestDesactiverCoupeSessions(t *testing.T) {
 	if n := entier(t, d, `SELECT COUNT(*) FROM sessions_web WHERE utilisateur_id = ? AND expire_le > ?`, lea, time.Now().Unix()); n != 0 {
 		t.Fatalf("%d sessions encore ouvertes", n)
 	}
-	w := requete(h, "GET", "/profile", nil, cLea)
+	w := requete(h, "GET", "/account/field", nil, cLea)
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login" {
 		t.Fatalf("profil après : %d %q", w.Code, w.Header().Get("Location"))
 	}
@@ -349,8 +349,8 @@ func TestJournalPageSuivante(t *testing.T) {
 		}
 	}
 	c := requete(h, "GET", "/audit", nil, admin).Body.String()
-	if strings.Count(c, "<tr>") != 201 { // en-tête + 200 lignes
-		t.Fatalf("%d lignes", strings.Count(c, "<tr>")-1)
+	if strings.Count(c, `<tr class="nolink">`) != 200 {
+		t.Fatalf("%d lignes", strings.Count(c, `<tr class="nolink">`))
 	}
 	if !strings.Contains(c, "before=") {
 		t.Fatal("pas de lien vers la suite")
@@ -401,21 +401,21 @@ func TestParametresAnglais(t *testing.T) {
 	}
 }
 
-// TestChoixLangue : la langue choisie dans /profile vaut pour les pages
-// suivantes et s'écrit au journal.
+// TestChoixLangue : la langue choisie dans Mon compte › Préférences vaut
+// pour les pages suivantes et s'écrit au journal.
 func TestChoixLangue(t *testing.T) {
 	d, h := hub(t)
 	id, c := compte(t, d, "Bruno", "technicien")
-	corps := requete(h, "GET", "/profile", nil, c).Body.String()
+	corps := requete(h, "GET", "/account/preferences", nil, c).Body.String()
 	for _, m := range []string{`action="/profile/language"`, "Français", "English", "Español"} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("profil sans %q", m)
 		}
 	}
-	if w := requete(h, "POST", "/profile/language", url.Values{"langue": {"es"}}, c); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/profile" {
+	if w := requete(h, "POST", "/profile/language", url.Values{"langue": {"es"}}, c); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/account/preferences" {
 		t.Fatalf("choix : %d %q", w.Code, w.Header().Get("Location"))
 	}
-	if c := requete(h, "GET", "/profile", nil, c).Body.String(); !strings.Contains(c, `<html lang="es">`) || !strings.Contains(c, "Mi perfil · Bruno") {
+	if c := requete(h, "GET", "/account/field", nil, c).Body.String(); !strings.Contains(c, `<html lang="es">`) || !strings.Contains(c, "<h1>Mi cuenta</h1>") {
 		t.Errorf("profil hors de l'espagnol :\n%s", c)
 	}
 	if n := entier(t, d, `SELECT COUNT(*) FROM journal WHERE acteur_id = ? AND action = 'journal.language_changed' AND detail = 'es'`, id); n != 1 {

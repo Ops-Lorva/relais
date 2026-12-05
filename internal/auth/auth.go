@@ -169,7 +169,7 @@ func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool
 		erreurInterne(w, r, err)
 		return
 	}
-	etat, cible := etatInscription, "/profile/security"
+	etat, cible := etatInscription, "/account/security"
 	if a {
 		etat, cible = etatDeuxFA, "/login/verify"
 	}

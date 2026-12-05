@@ -27,5 +27,12 @@
   "profile.display.title": "Appearance",
   "profile.display.system": "System",
   "profile.display.light": "Light",
-  "profile.display.dark": "Dark"
+  "profile.display.dark": "Dark",
+  "profile.devices.title": "On devices",
+  "profile.identifier.short": "Identifier",
+  "profile.keys.none": "No key",
+  "profile.ssh.fingerprint_short": "Hub fingerprint",
+  "profile.ssh.details": "Configuration",
+  "profile.ssh_config.token": "Update token",
+  "profile.display.theme": "Theme"
 }

@@ -44,7 +44,11 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /users/{id}/reset-2fa", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { reinitialiserDeuxFA(w, r, d) })))
 	mux.HandleFunc("GET /invite/{jeton}", func(w http.ResponseWriter, r *http.Request) { servirInvitation(w, r, d) })
 	mux.HandleFunc("POST /invite/{jeton}", func(w http.ResponseWriter, r *http.Request) { servirInvitation(w, r, d) })
-	mux.HandleFunc("GET /profile", func(w http.ResponseWriter, r *http.Request) { pageProfil(w, r, d, http.StatusOK, "", false) })
+	mux.HandleFunc("GET /profile", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/account/field", http.StatusMovedPermanently)
+	})
+	mux.HandleFunc("GET /account/field", func(w http.ResponseWriter, r *http.Request) { pageProfil(w, r, d, http.StatusOK, "", false) })
+	mux.HandleFunc("GET /account/preferences", func(w http.ResponseWriter, r *http.Request) { pagePreferences(w, r, d, http.StatusOK, "", false) })
 	mux.HandleFunc("POST /profile/keys", func(w http.ResponseWriter, r *http.Request) { ajouterCle(w, r, d) })
 	mux.HandleFunc("POST /profile/keys/{id}/remove", func(w http.ResponseWriter, r *http.Request) { retirerCle(w, r, d) })
 	mux.HandleFunc("POST /profile/language", func(w http.ResponseWriter, r *http.Request) { changerLangue(w, r, d) })

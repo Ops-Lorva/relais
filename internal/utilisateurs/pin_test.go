@@ -41,7 +41,7 @@ func eleve(t *testing.T, d *app.Deps, c *http.Cookie) string {
 	return jeton
 }
 
-var pinAffiche = regexp.MustCompile(`<div class="code" data-pin>(\d+)</div>`)
+var pinAffiche = regexp.MustCompile(`<code class="mono" data-pin>(\d+)</code>`)
 
 func TestPINSansElevation(t *testing.T) {
 	d, h := hub(t)
@@ -76,7 +76,7 @@ func TestPINTireAfficheUneFois(t *testing.T) {
 	if n := entier(t, d, `SELECT COUNT(*) FROM utilisateurs WHERE id = ? AND pin_empreinte IS NOT NULL`, id); n != 1 {
 		t.Fatal("PIN non enregistré")
 	}
-	w = requete(h, "GET", "/profile", nil, c)
+	w = requete(h, "GET", "/account/field", nil, c)
 	if corps := w.Body.String(); strings.Contains(corps, m[1]) || strings.Contains(corps, "data-pin") {
 		t.Fatal("PIN réaffiché")
 	}
@@ -88,7 +88,7 @@ func TestPINTireAfficheUneFois(t *testing.T) {
 func TestPINChoisi(t *testing.T) {
 	d, h := hub(t)
 	id, c := technicien(t, d, "Lea")
-	w := requete(h, "GET", "/profile", nil, c)
+	w := requete(h, "GET", "/account/field", nil, c)
 	if !strings.Contains(w.Body.String(), "Non défini") {
 		t.Fatal("état initial absent")
 	}
@@ -145,7 +145,7 @@ func TestIdentifiantPris(t *testing.T) {
 	d, h := hub(t)
 	_, lea := technicien(t, d, "Lea")
 	idMarc, marc := technicien(t, d, "Marc")
-	w := requete(h, "GET", "/profile", nil, lea)
+	w := requete(h, "GET", "/account/field", nil, lea)
 	if !strings.Contains(w.Body.String(), `value="lea"`) {
 		t.Fatal("identifiant par défaut absent")
 	}

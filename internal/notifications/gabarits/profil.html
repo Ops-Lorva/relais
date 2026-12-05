@@ -1,13 +1,10 @@
-{{define "titre"}}{{t "notifications.profile.title"}}{{end}}
-{{define "contenu"}}{{template "onglets-profil" "notifications"}}
-<h3>{{t "notifications.profile.title"}}</h3>
-<form class="card stack" method="post" action="/profile/notifications">
-{{- range .Donnees.Groupes}}
-  <div class="field"><b>{{.Titre}}</b><ul class="list">
+{{define "carte-abonnements"}}<div class="card"><h2>{{t "notifications.profile.title"}}</h2>
+<form method="post" action="/profile/notifications"><div class="rows">
+{{- range .Groupes}}
+<span class="grp">{{.Titre}}</span>
 {{- range .Evenements}}
-    <li><label class="field case"><input type="checkbox" name="evenements" value="{{.Type}}"{{if .Coche}} checked{{end}}{{if .Obligatoire}} disabled{{end}}> {{.Libelle}}</label></li>
+<div><label for="ab-{{.Type}}">{{.Libelle}}</label><span><input class="sw" type="checkbox" role="switch" id="ab-{{.Type}}" name="evenements" value="{{.Type}}"{{if .Coche}} checked{{end}}{{if .Obligatoire}} disabled{{end}}></span></div>
 {{- end}}
-  </ul></div>
 {{- end}}
-  <div class="row"><button class="btn pri" type="submit">{{t "notifications.save"}}</button></div>
-</form>{{end}}
+</div><div class="side-acts"><button class="btn sm pri" type="submit">{{t "notifications.save"}}</button></div></form>
+</div>{{end}}

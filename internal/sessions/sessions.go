@@ -116,21 +116,24 @@ type choix struct {
 }
 
 type vueListe struct {
-	Sessions []session
-	Boitiers []choix
-	Boitier  int64 // filtre en cours, 0 = tous
-	Suite    int64 // ?before= de la page suivante, 0 s'il n'y en a pas
+	Sessions  []session
+	Boitiers  []choix
+	Personnes []choix
+	Boitier   int64 // filtre en cours, 0 = tous
+	Personne  int64 // filtre « ouverte par » en cours, 0 = tous
+	Suite     int64 // ?before= de la page suivante, 0 s'il n'y en a pas
 }
 
 // pageListe liste les sessions des boîtiers visibles, de la plus récente à
-// la plus ancienne ; ?device=<id> filtre, ?before=<id> donne la page suivante.
+// la plus ancienne ; ?device=<id> et ?user=<id> filtrent, ?before=<id>
+// donne la page suivante.
 func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	entier := func(cle string) int64 {
 		n, _ := strconv.ParseInt(r.URL.Query().Get(cle), 10, 64)
 		return max(n, 0)
 	}
-	v := vueListe{Boitier: entier("device")}
+	v := vueListe{Boitier: entier("device"), Personne: entier("user")}
 	avant := entier("before")
 	filtre, fargs := auth.FiltreBoitiers(app.UtilisateurDe(ctx), "b")
 
@@ -140,6 +143,10 @@ func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		if v.Boitier != 0 {
 			requete += ` AND s.boitier_id = ?`
 			args = append(args, v.Boitier)
+		}
+		if v.Personne != 0 {
+			requete += ` AND s.ouverte_par = ?`
+			args = append(args, v.Personne)
 		}
 		if avant != 0 {
 			requete += ` AND s.id < ?`
@@ -178,6 +185,25 @@ func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			c.Choisi = c.ID == v.Boitier
 			v.Boitiers = append(v.Boitiers, c)
 		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		rows.Close()
+
+		rows, err = d.DB.QueryContext(ctx, `SELECT DISTINCT u.id, u.nom FROM utilisateurs u JOIN sessions_terminal s ON s.ouverte_par = u.id
+			JOIN boitiers b ON b.id = s.boitier_id WHERE `+filtre+` ORDER BY u.nom COLLATE NOCASE`, fargs...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var c choix
+			if err := rows.Scan(&c.ID, &c.Nom); err != nil {
+				return err
+			}
+			c.Choisi = c.ID == v.Personne
+			v.Personnes = append(v.Personnes, c)
+		}
 		return rows.Err()
 	}()
 	if err != nil {
@@ -188,7 +214,7 @@ func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		v.Sessions = v.Sessions[:lignesListe]
 		v.Suite = v.Sessions[lignesListe-1].ID
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "sessions.list.title"), Nav: "sessions", Donnees: v})
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "sessions.list.title"), Nav: "sessions", Refaite: true, Donnees: v})
 }
 
 // pageRelecture affiche une session ; le lecteur charge /cast, sauf pour

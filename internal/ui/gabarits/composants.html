@@ -21,3 +21,10 @@
 </div><div class="savebar formbar">
 {{- range .Boutons}}<button class="btn sm{{if .Principal}} pri{{end}}{{if .Attention}} warn{{end}}" type="submit"{{with .Nom}} name="{{.}}"{{end}}{{with .Valeur}} value="{{.}}"{{end}}>{{.Libelle}}</button>{{end -}}
 </div></form>{{end}}
+
+{{define "entete-compte"}}<div class="ph"><h1>{{t "ui.nav.account"}}</h1><span class="muted">{{.Utilisateur.Nom}} · {{if estAdmin .Utilisateur}}{{t "ui.role.admin"}}{{else}}{{t "ui.role.technician"}}{{end}}</span>
+<div class="r"><form method="post" action="/logout"><button class="btn" type="submit">{{t "ui.nav.logout"}}</button></form></div></div>
+<nav class="tabs" aria-label="{{t "ui.tabs.label"}}"><a{{if eq .Nav "compte.securite"}} class="on"{{end}} href="/account/security"{{if eq .Nav "compte.securite"}} aria-current="page"{{end}}>{{t "ui.account.security"}}</a><a{{if eq .Nav "compte.terrain"}} class="on"{{end}} href="/account/field"{{if eq .Nav "compte.terrain"}} aria-current="page"{{end}}>{{t "ui.account.field"}}</a><a{{if eq .Nav "compte.preferences"}} class="on"{{end}} href="/account/preferences"{{if eq .Nav "compte.preferences"}} aria-current="page"{{end}}>{{t "ui.account.preferences"}}</a></nav>{{end}}
+
+{{define "onglets-activite"}}<div class="ph"><h1>{{t "ui.nav.activity"}}</h1></div>
+<nav class="tabs" aria-label="{{t "ui.tabs.label"}}"><a{{if eq .Nav "sessions"}} class="on"{{end}} href="/sessions"{{if eq .Nav "sessions"}} aria-current="page"{{end}}>{{t "ui.activity.sessions"}}</a>{{if estAdmin .Utilisateur}}<a{{if eq .Nav "journal"}} class="on"{{end}} href="/audit"{{if eq .Nav "journal"}} aria-current="page"{{end}}>{{t "ui.activity.journal"}}</a>{{end}}</nav>{{end}}

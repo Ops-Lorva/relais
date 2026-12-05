@@ -101,7 +101,7 @@ func pageJournal(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		v.Lignes = v.Lignes[:lignesJournal]
 		v.Suite = v.Lignes[lignesJournal-1].ID
 	}
-	ui.Afficher(w, r, gabarits, "journal", ui.Page{Titre: i18n.TC(ctx, "audit.title"), Nav: "journal", Donnees: v})
+	ui.Afficher(w, r, gabarits, "journal", ui.Page{Titre: i18n.TC(ctx, "audit.title"), Nav: "journal", Refaite: true, Donnees: v})
 }
 
 func choixDe(ctx context.Context, d *app.Deps, requete string, choisi int64) ([]choix, error) {

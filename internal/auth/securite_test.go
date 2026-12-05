@@ -47,7 +47,7 @@ func TestPlusieursTOTPEtPasskeys(t *testing.T) {
 		t.Fatalf("passkey sans élévation : %d", w.Code)
 	}
 	jeton := elever(t, h, c, secret)
-	if w, _ := inscrireTOTP(t, h, c, jeton); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/profile/security" {
+	if w, _ := inscrireTOTP(t, h, c, jeton); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/account/security" {
 		t.Fatalf("second TOTP : %d %q", w.Code, w.Header().Get("Location"))
 	}
 	a := nouvelAuthentificateur(t, origineHub)
@@ -61,7 +61,7 @@ func TestPlusieursTOTPEtPasskeys(t *testing.T) {
 	if len(f.TOTP) != 2 || len(f.Passkeys) != 1 || f.Passkeys[0].Nom != "clé USB" {
 		t.Fatalf("facteurs %+v", f)
 	}
-	b := requete(h, "GET", "/profile/security", nil, c).Body.String()
+	b := requete(h, "GET", "/account/security", nil, c).Body.String()
 	if !strings.Contains(b, "tablette") && !strings.Contains(b, "téléphone") || !strings.Contains(b, "clé USB") {
 		t.Fatalf("page sécurité :\n%s", b)
 	}
@@ -133,7 +133,7 @@ func TestReinitialiserDeuxFA(t *testing.T) {
 	if w := requete(h, "GET", "/devices", nil, c); w.Header().Get("Location") != "/login" {
 		t.Fatalf("session encore ouverte : %d %q", w.Code, w.Header().Get("Location"))
 	}
-	if loc, _ := connecterMdp(t, h, "lea@example.test"); loc != "/profile/security" {
+	if loc, _ := connecterMdp(t, h, "lea@example.test"); loc != "/account/security" {
 		t.Fatalf("reconnexion : %q", loc)
 	}
 	var n int
@@ -161,17 +161,25 @@ func TestReinitialiserDeuxFA(t *testing.T) {
 	}
 }
 
-// La page sécurité porte les onglets du profil, sauf pendant
-// l'inscription forcée, où ils ne mèneraient nulle part.
+// La page sécurité est l'onglet Sécurité de Mon compte (mot de passe,
+// double authentification), sauf pendant l'inscription forcée, où les
+// onglets ne mèneraient nulle part ; /profile/security y mène.
 func TestSecuriteOngletsProfil(t *testing.T) {
 	d, h := hub(t)
 	_, _, c := connecteTOTP(t, d, h, "lea@example.test")
-	if b := requete(h, "GET", "/profile/security", nil, c).Body.String(); !strings.Contains(b, `class="subtabs"`) || !strings.Contains(b, `href="/profile/notifications"`) {
-		t.Fatalf("onglets absents :\n%s", b)
+	b := requete(h, "GET", "/account/security", nil, c).Body.String()
+	for _, m := range []string{`<nav class="tabs"`, `class="on" href="/account/security"`, `href="/account/field"`, `href="/account/preferences"`,
+		`action="/logout"`, `action="/profile/password"`, `name="ancien"`, `action="/profile/security/totp" data-elevation`, `action="/profile/security/recovery-codes" data-elevation`} {
+		if !strings.Contains(b, m) {
+			t.Errorf("page sans %q", m)
+		}
+	}
+	if w := requete(h, "GET", "/profile/security", nil, c); w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/account/security" {
+		t.Errorf("/profile/security : %d %q", w.Code, w.Header().Get("Location"))
 	}
 	creerUtilisateur(t, d, "marc@example.test", mdpTest, "technicien", true)
 	_, c = connecterMdp(t, h, "marc@example.test")
-	if b := requete(h, "GET", "/profile/security", nil, c).Body.String(); strings.Contains(b, `class="subtabs"`) {
+	if b := requete(h, "GET", "/account/security", nil, c).Body.String(); strings.Contains(b, `class="tabs"`) || strings.Contains(b, `action="/profile/password"`) {
 		t.Fatalf("onglets pendant l'inscription :\n%s", b)
 	}
 }

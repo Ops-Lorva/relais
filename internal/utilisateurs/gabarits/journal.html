@@ -1,17 +1,17 @@
 {{define "titre"}}{{t "audit.title"}}{{end}}
-{{define "contenu"}}{{$v := .Donnees}}
-<form class="hrow" method="get" action="/audit"><h3>{{t "audit.title"}}</h3><div class="right">
-  <select name="device" aria-label="{{t "audit.device"}}"><option value="">{{t "audit.all_devices"}}</option>{{range $v.Boitiers}}<option value="{{.ID}}"{{if .Choisi}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
-  <select name="user" aria-label="{{t "audit.user"}}"><option value="">{{t "audit.all_users"}}</option>{{range $v.Personnes}}<option value="{{.ID}}"{{if .Choisi}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
-  <button class="btn" type="submit">{{t "audit.filter"}}</button>
-</div></form>
-{{with .Message}}<span class="badge" style="align-self:flex-start">{{.}}</span>{{end}}
+{{define "contenu"}}{{$v := .Donnees}}{{template "onglets-activite" $}}
+<form class="filters" method="get" action="/audit">
+<select class="sel" name="device" aria-label="{{t "audit.device"}}" data-soumettre><option value="">{{t "audit.all_devices"}}</option>{{range $v.Boitiers}}<option value="{{.ID}}"{{if .Choisi}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
+<select class="sel" name="user" aria-label="{{t "audit.user"}}" data-soumettre><option value="">{{t "audit.all_users"}}</option>{{range $v.Personnes}}<option value="{{.ID}}"{{if .Choisi}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
+<noscript><button class="btn sm" type="submit">{{t "audit.filter"}}</button></noscript>
+</form>
+{{with .Message}}<p><span class="badge">{{.}}</span></p>{{end}}
 <div class="tw"><table class="t">
-  <thead><tr><th>{{t "audit.when"}}</th><th>{{t "audit.who"}}</th><th>{{t "audit.device"}}</th><th>{{t "audit.what"}}</th></tr></thead>
-  <tbody>
+<thead><tr><th>{{t "audit.when"}}</th><th>{{t "audit.who"}}</th><th>{{t "audit.device"}}</th><th>{{t "audit.what"}}</th></tr></thead>
+<tbody>
 {{- range $v.Lignes}}
-    <tr><td>{{date .Quand}}</td><td>{{.Acteur}}</td><td>{{if .Boitier.Valid}}{{.Boitier.String}}{{else}}—{{end}}</td><td>{{.Action}}{{with .Detail}} <span style="color:var(--muted)">· {{.}}</span>{{end}}</td></tr>
+<tr class="nolink"><td style="white-space:nowrap">{{date .Quand}}</td><td>{{.Acteur}}</td><td>{{if .Boitier.Valid}}{{.Boitier.String}}{{else}}—{{end}}</td><td>{{.Action}}{{with .Detail}} <span class="muted">· {{.}}</span>{{end}}</td></tr>
 {{- end}}
-  </tbody></table></div>
-{{with $v.Suite}}<div class="row"><a class="btn" href="/audit?device={{$v.Boitier}}&amp;user={{$v.Personne}}&amp;before={{.}}">{{t "audit.older"}}</a></div>{{end}}
+</tbody></table></div>
+{{with $v.Suite}}<div class="savebar"><a class="btn" href="/audit?device={{$v.Boitier}}&amp;user={{$v.Personne}}&amp;before={{.}}">{{t "audit.older"}}</a></div>{{end}}
 {{end}}

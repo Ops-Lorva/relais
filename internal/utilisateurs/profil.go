@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"html/template"
 	"net"
 	"net/http"
 	"slices"
@@ -16,14 +17,21 @@ import (
 	"github.com/Ops-Lorva/relais/internal/bastion"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/notifications"
 	"github.com/Ops-Lorva/relais/internal/techniciens"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
+// vuePreferences est Mon compte › Préférences.
+type vuePreferences struct {
+	Langues     []choixLangue
+	Abonnements template.HTML // carte du paquet notifications
+	Ko          bool
+}
+
 type vueProfil struct {
 	Nom         string
 	Cles        []Cle
-	Langues     []choixLangue
 	Ko          bool
 	Identifiant string     // identifiant court du boîtier
 	PINLe       int64      // 0 : PIN non défini
@@ -119,14 +127,26 @@ func afficherProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code in
 	if urlHub == "" {
 		urlHub = "https://" + r.Host
 	}
-	courante := i18n.LangueDe(r.Context())
-	var langues []choixLangue
-	for _, l := range i18n.Langues {
-		langues = append(langues, choixLangue{Code: l, Nom: i18n.T(l, "profile.language.name"), Choisie: l == courante})
-	}
-	ui.Afficher(w, r, gabarits, "profil", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "profile.title"), Nav: "profil", Message: message,
-		Donnees: vueProfil{Nom: u.Nom, Cles: cles, Langues: langues, Ko: ko, Identifiant: identifiant, PINLe: pinLe.Int64, PINTire: t.PIN, Rebond: rebond,
+	ui.Afficher(w, r, gabarits, "profil", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "ui.account.field"), Nav: "compte.terrain", Refaite: true, Message: message,
+		Donnees: vueProfil{Nom: u.Nom, Cles: cles, Ko: ko, Identifiant: identifiant, PINLe: pinLe.Int64, PINTire: t.PIN, Rebond: rebond,
 			Jeton: jeton, JetonTire: t.Jeton, URLHub: urlHub}})
+}
+
+// pagePreferences affiche Mon compte › Préférences : langue (seul endroit
+// où elle se choisit), thème, notifications par mail.
+func pagePreferences(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool) {
+	courante := i18n.LangueDe(r.Context())
+	v := vuePreferences{Ko: ko}
+	for _, l := range i18n.Langues {
+		v.Langues = append(v.Langues, choixLangue{Code: l, Nom: i18n.T(l, "profile.language.name"), Choisie: l == courante})
+	}
+	var err error
+	if v.Abonnements, err = notifications.CarteAbonnements(r, d); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	ui.Afficher(w, r, gabarits, "preferences", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "ui.account.preferences"), Nav: "compte.preferences", Refaite: true,
+		Message: message, Donnees: v})
 }
 
 func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -148,7 +168,7 @@ func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		message = i18n.TC(ctx, "profile.password.mismatch")
 	}
 	if message != "" {
-		pageProfil(w, r, d, http.StatusBadRequest, message, true)
+		auth.AfficherSecurite(w, r, message, http.StatusBadRequest)
 		return
 	}
 	hash, err := auth.HacherMotDePasse(nouveau)
@@ -162,7 +182,7 @@ func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	pageProfil(w, r, d, http.StatusOK, i18n.TC(ctx, "profile.password.changed"), false)
+	auth.AfficherSecurite(w, r, i18n.TC(ctx, "profile.password.changed"), http.StatusOK)
 }
 
 // changerLangue enregistre la langue de l'utilisateur connecté.
@@ -171,7 +191,7 @@ func changerLangue(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	u := app.UtilisateurDe(ctx)
 	langue := r.PostFormValue("langue")
 	if !slices.Contains(i18n.Langues, langue) {
-		pageProfil(w, r, d, http.StatusBadRequest, i18n.TC(ctx, "profile.language.unknown"), true)
+		pagePreferences(w, r, d, http.StatusBadRequest, i18n.TC(ctx, "profile.language.unknown"), true)
 		return
 	}
 	_, err := d.DB.ExecContext(ctx, `UPDATE utilisateurs SET langue = ? WHERE id = ?`, langue, u.ID)
@@ -182,5 +202,5 @@ func changerLangue(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/profile", http.StatusSeeOther)
+	http.Redirect(w, r, "/account/preferences", http.StatusSeeOther)
 }

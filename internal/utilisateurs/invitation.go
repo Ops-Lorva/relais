@@ -275,5 +275,5 @@ func accepterInvitation(w http.ResponseWriter, r *http.Request, d *app.Deps, v i
 		erreurInvitation(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/profile/security", http.StatusSeeOther)
+	http.Redirect(w, r, "/account/security", http.StatusSeeOther)
 }

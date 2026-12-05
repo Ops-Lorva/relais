@@ -29,5 +29,14 @@
   "journal.2fa_totp_removed": "Removes an authenticator app",
   "journal.2fa_passkey_added": "Adds a passkey",
   "journal.2fa_passkey_removed": "Removes a passkey",
-  "journal.2fa_codes_renewed": "Renews their recovery codes"
+  "journal.2fa_codes_renewed": "Renews their recovery codes",
+  "security.password.title": "Password",
+  "security.password.current": "Current",
+  "security.password.new": "New",
+  "security.password.confirmation": "Confirmation",
+  "security.password.submit": "Change password",
+  "security.2fa.title": "Two-factor authentication",
+  "security.totp.kind": "app",
+  "security.passkey.kind": "passkey",
+  "security.totp.add_app": "Add an app"
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"html/template"
 	"log"
 	"net/http"
 	"net/url"
@@ -56,7 +57,9 @@ func monterPages(mux *http.ServeMux, d *app.Deps) {
 		changerEtat(w, r, d, ReactiverWebhook)
 	}))
 	mux.HandleFunc("POST /settings/notifications/webhooks/{id}/test", admin(testerWebhook))
-	mux.HandleFunc("GET /profile/notifications", func(w http.ResponseWriter, r *http.Request) { pageProfil(w, r, d) })
+	mux.HandleFunc("GET /profile/notifications", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/account/preferences", http.StatusMovedPermanently)
+	})
 	mux.HandleFunc("POST /profile/notifications", func(w http.ResponseWriter, r *http.Request) { enregistrerAbonnements(w, r, d) })
 }
 
@@ -327,15 +330,15 @@ type vueProfil struct {
 	Groupes []groupe
 }
 
-// pageProfil affiche les événements que l'utilisateur connecté peut
+// CarteAbonnements rend la carte « Mes notifications par mail » de Mon
+// compte › Préférences : les événements que l'utilisateur connecté peut
 // recevoir par mail, cochés selon son choix.
-func pageProfil(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+func CarteAbonnements(r *http.Request, d *app.Deps) (template.HTML, error) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
 	ab, err := Abonnements(ctx, d, u)
 	if err != nil {
-		erreurInterne(w, r, err)
-		return
+		return "", err
 	}
 	etat := map[evenements.Type]bool{}
 	for _, a := range ab {
@@ -349,7 +352,7 @@ func pageProfil(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			g.Evenements[i].Obligatoire = def.Obligatoire
 		}
 	}
-	ui.Afficher(w, r, gabarits, "profil", ui.Page{Titre: i18n.TC(ctx, "notifications.profile.title"), Nav: "profil", Donnees: vueProfil{Groupes: gs}})
+	return ui.Fragment(r, gabarits, "profil", "carte-abonnements", vueProfil{Groupes: gs})
 }
 
 func enregistrerAbonnements(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -362,7 +365,7 @@ func enregistrerAbonnements(w http.ResponseWriter, r *http.Request, d *app.Deps)
 		erreurInterne(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/profile/notifications", http.StatusSeeOther)
+	http.Redirect(w, r, "/account/preferences", http.StatusSeeOther)
 }
 
 // idChemin lit l'identifiant {id} du chemin ; 0 s'il est invalide.

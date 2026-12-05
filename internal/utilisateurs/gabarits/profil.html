@@ -1,29 +1,33 @@
-{{define "titre"}}{{t "profile.title"}}{{end}}
-{{define "contenu"}}{{$v := .Donnees}}{{template "onglets-profil" "profile"}}
-<h3>{{t "profile.heading" $v.Nom}}</h3>
-{{with .Message}}<span class="badge{{if $v.Ko}} ko{{end}}" style="align-self:flex-start">{{.}}</span>{{end}}
-<div class="cols">
-  <div class="card"><h4>{{t "profile.keys.title"}}</h4>
-    {{if $v.Cles}}<ul class="list">
-{{- range $v.Cles}}
-      <li>{{.Nom}}<span class="r">{{.Type}} · <span style="font-family:'JetBrains Mono',monospace">{{.Empreinte}}</span> · {{t "profile.keys.added_on" (date .AjouteeLe)}}</span>
-        <form method="post" action="/profile/keys/{{.ID}}/remove"><button class="btn" type="submit">{{t "profile.keys.remove"}}</button></form></li>
-{{- end}}
-    </ul>{{end}}
-    <form class="stack" method="post" action="/profile/keys" style="margin-top:10px">
-      <div class="form" style="grid-template-columns:1fr">
-        <label>{{t "profile.keys.public_key"}}<textarea class="mono" name="cle" required spellcheck="false" placeholder="ssh-ed25519 AAAA…"></textarea></label>
-        <label>{{t "profile.keys.name"}}<input name="nom"></label>
-      </div>
-      <div class="row"><button class="btn pri" type="submit">{{t "profile.keys.add"}}</button></div>
-    </form>
-  </div>
-  {{with $v.Rebond}}<div class="card"><h4>{{t "profile.ssh.title"}}</h4>
-    <p>{{t "profile.ssh.fingerprint"}} <span class="mono">{{.Empreinte}}</span></p>
-    {{if .KnownHosts}}<p>{{t "profile.ssh.known_hosts"}}</p>
-    <pre class="code">{{.KnownHosts}}</pre>
-    <p>{{t "profile.ssh.config"}}</p>
-    <pre class="code">Host relais-hub
+{{define "titre"}}{{t "ui.account.field"}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}{{template "entete-compte" $}}
+{{with .Message}}<p><span class="badge{{if $v.Ko}} ko{{else}} ok{{end}}">{{.}}</span></p>{{end}}
+<div class="grid2">
+<div class="card"><h2>{{t "profile.devices.title"}}</h2>
+{{- with $v.PINTire}}<div class="rows"><div><span><code class="mono" data-pin>{{.}}</code></span><span>{{t "profile.pin.once"}}</span></div></div>{{end}}
+<div class="rows">
+<div><span>{{t "profile.identifier.short"}}</span><span class="row"><span class="mono">{{$v.Identifiant}}</span><details class="conf"><summary class="btn sm">{{t "profile.identifier.submit"}}</summary><form method="post" action="/profile/identifier"><input class="in mono" name="identifiant" value="{{$v.Identifiant}}" required minlength="2" maxlength="32" pattern="[a-z0-9._\-]+" autocapitalize="none" spellcheck="false" aria-label="{{t "profile.identifier.label"}}"><button class="btn sm pri" type="submit">{{t "profile.identifier.submit"}}</button></form></details></span></div>
+<div><span>{{t "profile.pin.title"}}</span><span>{{if $v.PINLe}}{{t "profile.pin.set_on" (date $v.PINLe)}}{{else}}{{t "profile.pin.unset"}}{{end}}</span></div>
+</div>
+<div class="side-acts"><form class="inl" method="post" action="/profile/pin" data-elevation><button class="btn sm" type="submit">{{t "profile.pin.draw"}}</button></form>
+<details class="conf"><summary class="btn sm">{{t "profile.pin.choose"}}</summary><form method="post" action="/profile/pin/choose" data-elevation><input class="in" type="password" name="pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" minlength="6" maxlength="12" required aria-label="{{t "profile.pin.choose"}}" placeholder="PIN"><input class="in" type="password" name="confirmation" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" minlength="6" maxlength="12" required aria-label="{{t "profile.pin.confirmation"}}" placeholder="{{t "profile.pin.confirmation"}}"><button class="btn sm pri" type="submit">{{t "profile.pin.choose_submit"}}</button></form></details></div>
+</div>
+<div class="card"><h2>{{t "profile.keys.title"}}</h2>
+{{- if $v.Cles}}<div class="rows">
+{{- range $v.Cles}}<div><span>{{.Nom}}</span><span class="row"><span class="mono" style="overflow-wrap:anywhere">{{.Type}} · {{.Empreinte}}</span><span class="muted">{{t "profile.keys.added_on" (date .AjouteeLe)}}</span><form class="inl" method="post" action="/profile/keys/{{.ID}}/remove"><button class="btn sm" type="submit">{{t "profile.keys.remove"}}</button></form></span></div>{{end}}
+</div>{{else}}<div class="empty">{{t "profile.keys.none"}}</div>{{end}}
+<div class="side-acts"><details class="conf"><summary class="btn sm pri">{{t "profile.keys.add"}}</summary><form method="post" action="/profile/keys"><textarea class="in mono" name="cle" rows="2" required spellcheck="false" placeholder="ssh-ed25519 AAAA…" aria-label="{{t "profile.keys.public_key"}}"></textarea><input class="in" name="nom" aria-label="{{t "profile.keys.name"}}" placeholder="{{t "profile.keys.name"}}"><button class="btn sm pri" type="submit">{{t "profile.keys.add"}}</button></form></details></div>
+</div>
+{{- with $v.Rebond}}
+<div class="card"><h2>{{t "profile.ssh.title"}}</h2>
+{{- if .Saut}}<div class="term" style="min-height:0;padding:10px 12px">ssh -J {{$v.Identifiant}}@{{.Saut}} tech@{{t "profile.ssh.box_pattern"}}</div>{{end}}
+<div class="rows" style="margin-top:10px"><div><span>{{t "profile.ssh.fingerprint_short"}}</span><span class="mono" style="overflow-wrap:anywhere">{{.Empreinte}}</span></div>
+{{- with $v.Jeton}}<div><span>{{t "profile.ssh_config.token"}}</span><span class="row">{{t "profile.ssh_config.token_since" (date .CreeLe)}}{{if .UtiliseLe.Valid}} · {{t "profile.ssh_config.token_used" (date .UtiliseLe.Int64)}}{{end}}<form class="inl" method="post" action="/profile/ssh-config/token/revoke"><button class="btn sm" type="submit">{{t "profile.ssh_config.token_revoke"}}</button></form></span></div>{{end}}
+</div>
+{{- with $v.JetonTire}}<div class="rows"><div><span><code class="mono" data-jeton style="overflow-wrap:anywhere">{{.}}</code></span><span>{{t "profile.ssh_config.token_once"}}</span></div></div>{{end}}
+{{- if .KnownHosts}}
+<details class="more" style="margin-top:10px"><summary>{{t "profile.ssh.details"}}</summary>
+<p class="muted">{{t "profile.ssh.known_hosts"}}</p><pre class="mono pre">{{.KnownHosts}}</pre>
+<p class="muted">{{t "profile.ssh.config"}}</p><pre class="mono pre">Host relais-hub
     HostName {{.Hote}}
     Port {{.Port}}
     User {{$v.Identifiant}}
@@ -31,55 +35,11 @@
 Host {{t "profile.ssh.box_pattern"}}
     ProxyJump relais-hub
     User tech</pre>
-    <p>{{t "profile.ssh.usage"}} <span class="mono">ssh -J {{$v.Identifiant}}@{{.Saut}} tech@{{t "profile.ssh.box_pattern"}}</span></p>
-    <div class="row"><a class="btn pri" href="/profile/ssh-config" download="relais.conf">{{t "profile.ssh_config.download"}}</a></div>
-    <p>{{t "profile.ssh_config.include"}}</p>
-    <pre class="code">Include ~/.ssh/relais.conf</pre>
-    <p>{{t "profile.ssh_config.curl"}}</p>
-    <pre class="code">curl -fsH "Authorization: Bearer {{or $v.JetonTire (t "profile.ssh_config.token_placeholder")}}" {{$v.URLHub}}/ssh-config -o ~/.ssh/relais.conf</pre>
-    {{- with $v.JetonTire}}
-    <div class="stack"><div class="code" data-jeton>{{.}}</div><p style="color:var(--muted)">{{t "profile.ssh_config.token_once"}}</p></div>
-    {{- end}}
-    <div class="row">
-      {{- with $v.Jeton}}<span>{{t "profile.ssh_config.token_since" (date .CreeLe)}}{{if .UtiliseLe.Valid}} · {{t "profile.ssh_config.token_used" (date .UtiliseLe.Int64)}}{{end}}</span>
-      <form method="post" action="/profile/ssh-config/token/revoke"><button class="btn" type="submit">{{t "profile.ssh_config.token_revoke"}}</button></form>{{end}}
-      <form method="post" action="/profile/ssh-config/token"><button class="btn" type="submit">{{if $v.Jeton}}{{t "profile.ssh_config.token_renew"}}{{else}}{{t "profile.ssh_config.token_create"}}{{end}}</button></form>
-    </div>{{end}}
-  </div>{{end}}
-  <div class="stack">
-    <div class="card"><h4>{{t "profile.pin.title"}}</h4>
-      {{with $v.PINTire}}<div class="stack"><div class="code" data-pin>{{.}}</div><p style="color:var(--muted)">{{t "profile.pin.once"}}</p></div>{{end}}
-      <form class="row" method="post" action="/profile/identifier">
-        <label>{{t "profile.identifier.label"}}<input class="mono" name="identifiant" value="{{$v.Identifiant}}" required minlength="2" maxlength="32" pattern="[a-z0-9._\-]+" autocapitalize="none" spellcheck="false"></label>
-        <button class="btn" type="submit">{{t "profile.identifier.submit"}}</button>
-      </form>
-      <p>{{if $v.PINLe}}{{t "profile.pin.set_on" (date $v.PINLe)}}{{else}}{{t "profile.pin.unset"}}{{end}}</p>
-      <form method="post" action="/profile/pin" data-elevation><button class="btn pri" type="submit">{{t "profile.pin.draw"}}</button></form>
-      <form class="stack" method="post" action="/profile/pin/choose" data-elevation style="margin-top:10px">
-        <div class="form" style="grid-template-columns:1fr 1fr">
-          <label>{{t "profile.pin.choose"}}<input type="password" name="pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" minlength="6" maxlength="12" required></label>
-          <label>{{t "profile.pin.confirmation"}}<input type="password" name="confirmation" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" minlength="6" maxlength="12" required></label>
-        </div>
-        <div class="row"><button class="btn" type="submit">{{t "profile.pin.choose_submit"}}</button></div>
-      </form>
-    </div>
-    <div class="card"><h4>{{t "profile.password.title"}}</h4>
-      <form class="stack" method="post" action="/profile/password">
-        <div class="form" style="grid-template-columns:1fr">
-          <label>{{t "profile.password.current"}}<input type="password" name="ancien" autocomplete="current-password" required></label>
-          <label>{{t "profile.password.new"}}<input type="password" name="nouveau" autocomplete="new-password" minlength="12" required></label>
-          <label>{{t "profile.password.confirmation"}}<input type="password" name="confirmation" autocomplete="new-password" minlength="12" required></label>
-        </div>
-        <div class="row"><button class="btn pri" type="submit">{{t "profile.password.submit"}}</button></div>
-      </form>
-    </div>
-    <div class="card"><h4>{{t "profile.language.title"}}</h4>
-      <form class="row" method="post" action="/profile/language">
-        <select name="langue" aria-label="{{t "profile.language.title"}}">{{range $v.Langues}}<option value="{{.Code}}" lang="{{.Code}}"{{if .Choisie}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
-        <button class="btn pri" type="submit">{{t "profile.language.submit"}}</button>
-      </form>
-    </div>
-    <div class="card"><h4>{{t "profile.display.title"}}</h4><div class="seg"><button type="button" data-t="system">{{t "profile.display.system"}}</button><button type="button" data-t="light">{{t "profile.display.light"}}</button><button type="button" data-t="dark">{{t "profile.display.dark"}}</button></div></div>
-  </div>
+<p class="muted">{{t "profile.ssh_config.include"}}</p><pre class="mono pre">Include ~/.ssh/relais.conf</pre>
+<p class="muted">{{t "profile.ssh_config.curl"}}</p><pre class="mono pre">curl -fsH "Authorization: Bearer {{or $v.JetonTire (t "profile.ssh_config.token_placeholder")}}" {{$v.URLHub}}/ssh-config -o ~/.ssh/relais.conf</pre>
+</details>
+<div class="side-acts"><a class="btn sm" href="/profile/ssh-config" download="relais.conf">{{t "profile.ssh_config.download"}}</a><form class="inl" method="post" action="/profile/ssh-config/token"><button class="btn sm" type="submit">{{if $v.Jeton}}{{t "profile.ssh_config.token_renew"}}{{else}}{{t "profile.ssh_config.token_create"}}{{end}}</button></form></div>
+{{- end}}
 </div>
-{{end}}
+{{- end}}
+</div>{{end}}

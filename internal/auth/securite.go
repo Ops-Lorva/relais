@@ -40,7 +40,13 @@ type totpEnAttente struct {
 }
 
 func (c *controle) monterSecurite(mux *http.ServeMux) {
-	mux.HandleFunc("GET /profile/security", func(w http.ResponseWriter, r *http.Request) { c.afficherSecurite(w, r, "", 0, nil) })
+	mux.HandleFunc("GET /account/security", func(w http.ResponseWriter, r *http.Request) { c.afficherSecurite(w, r, "", 0, nil) })
+	mux.HandleFunc("GET /profile/security", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/account/security", http.StatusMovedPermanently)
+	})
+	afficherSecurite = func(w http.ResponseWriter, r *http.Request, message string, code int) {
+		c.afficherSecuriteKo(w, r, message, code, nil, code >= 400)
+	}
 	mux.HandleFunc("POST /profile/security/totp", c.siFacteur(c.commencerTOTP))
 	mux.HandleFunc("POST /profile/security/totp/{id}/confirm", c.lim.limiter(c.confirmerTOTP))
 	mux.HandleFunc("POST /profile/security/totp/{id}/remove", ExigerElevation(c.d, c.retirer(deuxfa.RetirerTOTP, "journal.2fa_totp_removed")))
@@ -63,7 +69,27 @@ func (c *controle) siFacteur(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// afficherSecurite est posée par monterSecurite : voir AfficherSecurite.
+var afficherSecurite func(w http.ResponseWriter, r *http.Request, message string, code int)
+
+// AfficherSecurite affiche Mon compte › Sécurité avec un message (code ≥
+// 400 : erreur) ; le changement de mot de passe (paquet utilisateurs)
+// s'y affiche.
+func AfficherSecurite(w http.ResponseWriter, r *http.Request, message string, code int) {
+	if afficherSecurite == nil {
+		// Sans les routes de ce paquet (tests d'un autre paquet) : le
+		// message seul.
+		ui.Erreur(w, r, code, message)
+		return
+	}
+	afficherSecurite(w, r, message, code)
+}
+
 func (c *controle) afficherSecurite(w http.ResponseWriter, r *http.Request, message string, code int, attente *totpEnAttente) {
+	c.afficherSecuriteKo(w, r, message, code, attente, code >= 400 || (message != "" && attente == nil))
+}
+
+func (c *controle) afficherSecuriteKo(w http.ResponseWriter, r *http.Request, message string, code int, attente *totpEnAttente, ko bool) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
 	f, err := deuxfa.Lister(ctx, c.d, u.ID)
@@ -72,9 +98,9 @@ func (c *controle) afficherSecurite(w http.ResponseWriter, r *http.Request, mess
 		return
 	}
 	inscription := sessionDe(ctx).etat == etatInscription
-	ui.Afficher(w, r, gabarits, "securite", ui.Page{Titre: i18n.TC(ctx, "security.title"), Nav: "profil", Nu: inscription,
+	ui.Afficher(w, r, gabarits, "securite", ui.Page{Titre: i18n.TC(ctx, "security.title"), Nav: "compte.securite", Nu: inscription, Refaite: !inscription,
 		Message: message, Code: code,
-		Donnees: pageSecurite{Facteurs: f, Inscription: inscription, Passkeys: c.wa != nil, Ko: code >= 400 || (message != "" && attente == nil), EnAttente: attente}})
+		Donnees: pageSecurite{Facteurs: f, Inscription: inscription, Passkeys: c.wa != nil, Ko: ko, EnAttente: attente}})
 }
 
 // changement note au journal un changement de facteur de u et publie
@@ -147,7 +173,7 @@ func (c *controle) facteurInscrit(w http.ResponseWriter, r *http.Request, facteu
 	ctx := r.Context()
 	s := sessionDe(ctx)
 	if s.etat != etatInscription {
-		http.Redirect(w, r, "/profile/security", http.StatusSeeOther)
+		http.Redirect(w, r, "/account/security", http.StatusSeeOther)
 		return
 	}
 	if err := fermerAutresIncompletes(r, c.d); err != nil {
@@ -217,7 +243,7 @@ func (c *controle) regenererCodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		http.Redirect(w, r, "/profile/security", http.StatusSeeOther)
+		http.Redirect(w, r, "/account/security", http.StatusSeeOther)
 		return
 	}
 	c.changement(r, u, "journal.2fa_codes_renewed")
@@ -244,7 +270,7 @@ func (c *controle) retirer(f func(ctx context.Context, d *app.Deps, utilisateurI
 			erreurInterne(w, r, err)
 		default:
 			c.changement(r, u, action)
-			http.Redirect(w, r, "/profile/security", http.StatusSeeOther)
+			http.Redirect(w, r, "/account/security", http.StatusSeeOther)
 		}
 	}
 }
@@ -296,7 +322,7 @@ func (c *controle) inscrirePasskey(w http.ResponseWriter, r *http.Request) {
 	}
 	c.changement(r, u, "journal.2fa_passkey_added")
 	if s.etat != etatInscription {
-		repondreJSON(w, http.StatusOK, map[string]string{"redirection": "/profile/security"})
+		repondreJSON(w, http.StatusOK, map[string]string{"redirection": "/account/security"})
 		return
 	}
 	if err := fermerAutresIncompletes(r, c.d); err != nil {

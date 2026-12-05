@@ -12,7 +12,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-var jetonAffiche = regexp.MustCompile(`<div class="code" data-jeton>([A-Za-z0-9_-]+)</div>`)
+var jetonAffiche = regexp.MustCompile(`data-jeton style="overflow-wrap:anywhere">([A-Za-z0-9_-]+)</code>`)
 
 // parcConfig prépare le rebond, deux sites et trois boîtiers ; Léa
 // (technicienne) ne voit que le site 1.
@@ -50,7 +50,7 @@ func TestConfigSSHProfil(t *testing.T) {
 	id, c := compte(t, d, "Lea", "technicien")
 	parcConfig(t, d, id)
 
-	corps := requete(h, "GET", "/profile", nil, c).Body.String()
+	corps := requete(h, "GET", "/account/field", nil, c).Body.String()
 	for _, m := range []string{`href="/profile/ssh-config"`, "Include ~/.ssh/relais.conf", `curl -fsH "Authorization: Bearer `, `https://relais.example.com/ssh-config -o ~/.ssh/relais.conf`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("profil sans %q", m)
@@ -69,7 +69,7 @@ func TestConfigSSHProfil(t *testing.T) {
 
 	// Rebond coupé : ni lien, ni fichier.
 	d.Cfg.SSHListen = ""
-	if corps := requete(h, "GET", "/profile", nil, c).Body.String(); strings.Contains(corps, "/profile/ssh-config") {
+	if corps := requete(h, "GET", "/account/field", nil, c).Body.String(); strings.Contains(corps, "/profile/ssh-config") {
 		t.Error("lien affiché, rebond coupé")
 	}
 	if w := requete(h, "GET", "/profile/ssh-config", nil, c); w.Code != http.StatusConflict {
@@ -103,12 +103,12 @@ func TestConfigSSHJeton(t *testing.T) {
 	if n := entier(t, d, `SELECT COUNT(*) FROM jetons_config_ssh WHERE utilisateur_id = ? AND hash = ? AND revoque_le IS NULL`, id, store.HashJeton(jeton)); n != 1 {
 		t.Fatal("jeton non stocké haché")
 	}
-	if corps := requete(h, "GET", "/profile", nil, c).Body.String(); strings.Contains(corps, jeton) || strings.Contains(corps, "data-jeton") {
+	if corps := requete(h, "GET", "/account/field", nil, c).Body.String(); strings.Contains(corps, jeton) || strings.Contains(corps, "data-jeton") {
 		t.Fatal("jeton réaffiché")
 	}
 
 	// Le jeton ne vaut pas session.
-	r := httptest.NewRequest("GET", "/profile", nil)
+	r := httptest.NewRequest("GET", "/account/field", nil)
 	r.Header.Set("Authorization", "Bearer "+jeton)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, r)

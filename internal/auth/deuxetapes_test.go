@@ -258,8 +258,8 @@ func TestSessionIncompleteBloquee(t *testing.T) {
 		cookie  *http.Cookie
 		cible   string
 		permise string
-	}{{"deuxfa", deux, "/login/verify", "/login/verify"}, {"inscription", insc, "/profile/security", "/profile/security"}} {
-		for _, chemin := range []string{"/devices", "/settings", "/profile/security", "/login/verify", "/auth/elevate"} {
+	}{{"deuxfa", deux, "/login/verify", "/login/verify"}, {"inscription", insc, "/account/security", "/account/security"}} {
+		for _, chemin := range []string{"/devices", "/settings", "/account/security", "/login/verify", "/auth/elevate"} {
 			if chemin == c.permise {
 				continue
 			}
@@ -323,13 +323,13 @@ func TestInscriptionForcee(t *testing.T) {
 	d, h := hub(t)
 	creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)
 	loc, c := connecterMdp(t, h, "lea@example.test")
-	if loc != "/profile/security" {
+	if loc != "/account/security" {
 		t.Fatalf("après le mot de passe : %q", loc)
 	}
 	if e, _ := etatSession(t, d, c); e != "inscription" {
 		t.Fatalf("état %q", e)
 	}
-	if w := requete(h, "GET", "/devices", nil, c); w.Header().Get("Location") != "/profile/security" {
+	if w := requete(h, "GET", "/devices", nil, c); w.Header().Get("Location") != "/account/security" {
 		t.Fatalf("GET /devices en inscription : %d %q", w.Code, w.Header().Get("Location"))
 	}
 	w, _ := inscrireTOTP(t, h, c, "")
@@ -356,7 +356,7 @@ func TestCodesAffichesUneFois(t *testing.T) {
 	if len(codes) != 10 {
 		t.Fatalf("%d codes", len(codes))
 	}
-	b := requete(h, "GET", "/profile/security", nil, c).Body.String()
+	b := requete(h, "GET", "/account/security", nil, c).Body.String()
 	for _, code := range codes {
 		if strings.Contains(b, code) {
 			t.Fatalf("code %s réaffiché", code)

@@ -106,7 +106,7 @@ func TestInvitationUsageUnique(t *testing.T) {
 		t.Fatalf("mot de passe court : %d", r.StatusCode)
 	}
 	r := accepter(h, jeton, "un mot de passe assez long", "un mot de passe assez long")
-	if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/profile/security" {
+	if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/account/security" {
 		t.Fatalf("acceptation : %d %q", r.StatusCode, r.Header.Get("Location"))
 	}
 	var hash string
@@ -194,8 +194,8 @@ func TestInviteDoitInscrire2FA(t *testing.T) {
 	if etat != "inscription" {
 		t.Fatalf("état %q", etat)
 	}
-	for _, chemin := range []string{"/profile", "/users", "/audit"} {
-		if w := requete(h, "GET", chemin, nil, session); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/profile/security" {
+	for _, chemin := range []string{"/account/field", "/settings/users", "/audit"} {
+		if w := requete(h, "GET", chemin, nil, session); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/account/security" {
 			t.Fatalf("%s : %d %q", chemin, w.Code, w.Header().Get("Location"))
 		}
 	}

@@ -29,5 +29,14 @@
   "journal.2fa_totp_removed": "Quita una aplicación de autenticación",
   "journal.2fa_passkey_added": "Añade una llave de acceso",
   "journal.2fa_passkey_removed": "Quita una llave de acceso",
-  "journal.2fa_codes_renewed": "Renueva sus códigos de recuperación"
+  "journal.2fa_codes_renewed": "Renueva sus códigos de recuperación",
+  "security.password.title": "Contraseña",
+  "security.password.current": "Actual",
+  "security.password.new": "Nueva",
+  "security.password.confirmation": "Confirmación",
+  "security.password.submit": "Cambiar la contraseña",
+  "security.2fa.title": "Autenticación de dos factores",
+  "security.totp.kind": "aplicación",
+  "security.passkey.kind": "passkey",
+  "security.totp.add_app": "Añadir una aplicación"
 }

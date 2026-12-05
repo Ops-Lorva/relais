@@ -1,15 +1,17 @@
 {{define "titre"}}{{t "sessions.list.title"}}{{end}}
-{{define "contenu"}}{{$v := .Donnees}}
-<form class="hrow" method="get" action="/sessions"><h3>{{t "sessions.list.title"}}</h3><div class="right">
-  <select name="device" aria-label="{{t "sessions.col.device"}}"><option value="">{{t "sessions.filter.all_devices"}}</option>{{range $v.Boitiers}}<option value="{{.ID}}"{{if .Choisi}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
-  <button class="btn" type="submit">{{t "sessions.filter.submit"}}</button>
-</div></form>
-<div class="tw"><table class="t">
-  <thead><tr><th>{{t "sessions.col.device"}}</th><th>{{t "sessions.col.port"}}</th><th>{{t "sessions.col.opened_by"}}</th><th>{{t "sessions.col.start"}}</th><th>{{t "sessions.col.duration"}}</th><th>{{t "sessions.col.size"}}</th><th></th></tr></thead>
-  <tbody>
+{{define "contenu"}}{{$v := .Donnees}}{{template "onglets-activite" $}}
+<form class="filters" method="get" action="/sessions">
+<select class="sel" name="device" aria-label="{{t "sessions.col.device"}}" data-soumettre><option value="">{{t "sessions.filter.all_devices"}}</option>{{range $v.Boitiers}}<option value="{{.ID}}"{{if .Choisi}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
+<select class="sel" name="user" aria-label="{{t "sessions.col.opened_by"}}" data-soumettre><option value="">{{t "sessions.filter.all_users"}}</option>{{range $v.Personnes}}<option value="{{.ID}}"{{if .Choisi}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
+<noscript><button class="btn sm" type="submit">{{t "sessions.filter.submit"}}</button></noscript>
+</form>
+<div class="tw">{{if $v.Sessions}}<table class="t">
+<thead><tr><th>{{t "sessions.col.start"}}</th><th>{{t "sessions.col.device"}}</th><th>{{t "sessions.col.port"}}</th><th>{{t "sessions.col.opened_by"}}</th><th class="num">{{t "sessions.col.duration"}}</th><th class="num">{{t "sessions.col.size"}}</th><th><span class="sr">{{t "sessions.replay.play"}}</span></th></tr></thead>
+<tbody>
 {{- range $v.Sessions}}
-    <tr><td>{{if .EnCours}}<b>{{.Boitier}}</b>{{else}}<a href="/sessions/{{.ID}}"><b>{{.Boitier}}</b></a>{{end}}</td><td>{{if .Shell}}{{t "sessions.port.shell"}}{{else}}{{or .Port "—"}}{{end}}</td><td>{{or .Personne "—"}}{{if .DuBoitier}} <span class="badge">{{t "sessions.badge.device"}}</span>{{end}}</td><td>{{date .Debut}}</td><td>{{.Duree}}</td><td>{{if .Interrompue}}—{{else}}{{taille .Octets}}{{end}}</td><td>{{if .EnCours}}<span class="badge sig">{{t "sessions.badge.live"}}</span>{{else if .Interrompue}}<span class="badge ko">{{t "sessions.badge.incomplete"}}</span>{{end}}</td></tr>
+<tr{{if not .EnCours}} data-href="/sessions/{{.ID}}" tabindex="0"{{else}} class="nolink"{{end}}><td>{{date .Debut}}</td><td><a class="rl" href="/devices/{{.BoitierID}}">{{.Boitier}}</a></td><td>{{if .Shell}}{{t "sessions.port.shell"}}{{else}}{{or .Port "—"}}{{end}}</td><td>{{or .Personne "—"}}{{if .DuBoitier}} <span class="badge">{{t "sessions.badge.device"}}</span>{{end}}</td><td class="num">{{.Duree}}</td><td class="num">{{if .Interrompue}}—{{else}}{{taille .Octets}}{{end}}</td>
+<td class="acts2">{{if .EnCours}}<span class="badge up">{{t "sessions.badge.live"}}</span>{{else}}{{if .Interrompue}}<span class="badge ko">{{t "sessions.badge.incomplete"}}</span> {{end}}<a class="btn sm" href="/sessions/{{.ID}}">{{t "sessions.replay.play"}}</a>{{end}}</td></tr>
 {{- end}}
-  </tbody></table></div>
-{{with $v.Suite}}<div class="row"><a class="btn" href="/sessions?device={{$v.Boitier}}&amp;before={{.}}">{{t "sessions.list.older"}}</a></div>{{end}}
+</tbody></table>{{else}}<div class="empty" style="padding:14px">{{t "sessions.none"}}</div>{{end}}</div>
+{{with $v.Suite}}<div class="savebar"><a class="btn" href="/sessions?device={{$v.Boitier}}&amp;user={{$v.Personne}}&amp;before={{.}}">{{t "sessions.list.older"}}</a></div>{{end}}
 {{end}}

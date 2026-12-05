@@ -18,5 +18,7 @@
   "sessions.replay.download": "Download",
   "sessions.error.not_found": "Not found",
   "sessions.error.live": "Session in progress",
-  "sessions.audit.downloaded": "Downloads the session"
+  "sessions.audit.downloaded": "Downloads the session",
+  "sessions.filter.all_users": "Everyone",
+  "sessions.none": "No session"
 }

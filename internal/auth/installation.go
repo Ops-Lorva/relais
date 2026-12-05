@@ -197,7 +197,7 @@ const (
 // ordreEtapes donne l'ordre des étapes et la page de chacune.
 var ordreEtapes = []struct{ etape, page, cle string }{
 	{etapeCompte, "/setup", "setup.step.account"},
-	{etapeDeuxFA, "/profile/security", "setup.step.2fa"},
+	{etapeDeuxFA, "/account/security", "setup.step.2fa"},
 	{etapeReseau, "/setup/network", "setup.step.network"},
 	{etapeWifi, "/setup/wifi", "setup.step.wifi"},
 }
