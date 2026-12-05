@@ -113,7 +113,7 @@ func demarrerHub(t *testing.T, donnees string, cle []byte, adresse string) (*hub
 	}
 	p := passerelle.New(d)
 	d.Agents = p
-	ui.Baie = boitiers.Baie(d)
+	ui.CompterBoitiers = boitiers.Compteur(d)
 
 	h := &hub{D: d, P: p, URL: base, ecouteur: e}
 	if h.Jeton, err = preparerInstallation(ctx, d); err != nil {

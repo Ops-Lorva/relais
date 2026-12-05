@@ -46,7 +46,7 @@
 <a{{if .On}} class="on"{{end}} href="{{.URL}}"{{if .On}} aria-current="page"{{end}}><svg aria-hidden="true"><use href="#{{.Icone}}"/></svg>{{.Libelle}}</a>
 {{- end}}
 <span class="grow"></span>
-{{- with .Parc}}
+{{- with .Compteur}}
 <a class="parc" href="/devices?f=off" title="{{t "ui.fleet.title"}}" aria-label="{{t "ui.fleet.label" .EnLigne .HorsLigne}}"><span><i class="ok"></i>{{.EnLigne}}</span><span><i class="off"></i>{{.HorsLigne}}</span></a>
 {{- end}}
 {{- range .Bas}}

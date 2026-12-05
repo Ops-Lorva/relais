@@ -494,19 +494,19 @@ func TestCompteurParc(t *testing.T) {
 	requete := func(u *app.Utilisateur) *http.Request {
 		return apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/devices", nil), u), "fr")
 	}
-	if p := Baie(d)(requete(marcNord)); p != (ui.Parc{EnLigne: 1, HorsLigne: 1}) {
+	if p := Compteur(d)(requete(marcNord)); p != (ui.CompteBoitiers{EnLigne: 1, HorsLigne: 1}) {
 		t.Errorf("Marc (Clinique Nord) : %+v", p)
 	}
-	if p := Baie(d)(requete(admin)); p != (ui.Parc{EnLigne: 1, HorsLigne: 2}) {
+	if p := Compteur(d)(requete(admin)); p != (ui.CompteBoitiers{EnLigne: 1, HorsLigne: 2}) {
 		t.Errorf("admin : %+v", p)
 	}
 	d.DB.Exec(`UPDATE boitiers SET revoque_le = 1 WHERE id = 3`)
-	if p := Baie(d)(requete(admin)); p != (ui.Parc{EnLigne: 1, HorsLigne: 1}) {
+	if p := Compteur(d)(requete(admin)); p != (ui.CompteBoitiers{EnLigne: 1, HorsLigne: 1}) {
 		t.Errorf("admin, Relais-03 révoqué : %+v", p)
 	}
-	ancienne := ui.Baie
-	ui.Baie = Baie(d)
-	t.Cleanup(func() { ui.Baie = ancienne })
+	ancienne := ui.CompterBoitiers
+	ui.CompterBoitiers = Compteur(d)
+	t.Cleanup(func() { ui.CompterBoitiers = ancienne })
 	html := faire(t, mux, marcNord, "GET", "/devices/4", nil).Body.String()
 	if !strings.Contains(html, `<a class="parc" href="/devices?f=off"`) || strings.Contains(html, `class="unit`) {
 		t.Error("fiche : compteur du parc absent ou baie rendue")

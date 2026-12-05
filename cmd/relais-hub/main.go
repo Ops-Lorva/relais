@@ -340,7 +340,7 @@ func servir() error {
 		return err
 	}
 	d.Tunnel = tun
-	ui.Baie = boitiers.Baie(d)
+	ui.CompterBoitiers = boitiers.Compteur(d)
 	if err := auth.PreparerInstallation(ctx, d); err != nil {
 		return err
 	}

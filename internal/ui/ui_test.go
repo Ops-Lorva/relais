@@ -53,15 +53,15 @@ func rendreEn(t *testing.T, langue string, u *app.Utilisateur, page string, p Pa
 	return w.Body.String()
 }
 
-func avecParc(t *testing.T, p *Parc) {
+func avecCompteur(t *testing.T, p *CompteBoitiers) {
 	t.Helper()
-	ancienne := Baie
+	ancienne := CompterBoitiers
 	if p == nil {
-		Baie = nil
+		CompterBoitiers = nil
 	} else {
-		Baie = func(*http.Request) Parc { return *p }
+		CompterBoitiers = func(*http.Request) CompteBoitiers { return *p }
 	}
-	t.Cleanup(func() { Baie = ancienne })
+	t.Cleanup(func() { CompterBoitiers = ancienne })
 }
 
 // entre rend le morceau de html entre debut (compris) et la première fin
@@ -94,7 +94,7 @@ func dansLOrdre(t *testing.T, html string, mots ...string) {
 // TestRailSections : le rail porte les 5 sections, Réglages et le
 // compte, à la place de la baie et du menu de 13 entrées.
 func TestRailSections(t *testing.T) {
-	avecParc(t, &Parc{EnLigne: 5, HorsLigne: 1})
+	avecCompteur(t, &CompteBoitiers{EnLigne: 5, HorsLigne: 1})
 	admin := &app.Utilisateur{ID: 1, Nom: "Admin Test", Role: "admin"}
 	html := rendre(t, admin, "liste", Page{Nav: "boitiers", Donnees: "x<y", Message: "Enregistré <ok>"})
 	rail := entre(t, html, `<nav class="rail"`, "</nav>")
@@ -131,7 +131,7 @@ func TestRailSections(t *testing.T) {
 
 // TestRailReglagesAdminSeulement : Réglages n'est offert qu'aux admins.
 func TestRailReglagesAdminSeulement(t *testing.T) {
-	avecParc(t, nil)
+	avecCompteur(t, nil)
 	tech := &app.Utilisateur{ID: 2, Nom: "Léa Martin", Role: "technicien"}
 	rail := entre(t, rendre(t, tech, "liste", Page{Nav: "boitiers"}), `<nav class="rail"`, "</nav>")
 	if strings.Contains(rail, "/settings") || strings.Contains(rail, "Réglages") {
@@ -143,7 +143,7 @@ func TestRailReglagesAdminSeulement(t *testing.T) {
 // TestNavAnciennesClesRangees : la clé Nav de chaque page existante
 // allume sa section.
 func TestNavAnciennesClesRangees(t *testing.T) {
-	avecParc(t, nil)
+	avecCompteur(t, nil)
 	admin := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
 	for nav, url := range map[string]string{
 		"boitiers": "/devices", "sites": "/sites", "scripts": "/scripts", "operations": "/scripts", "executions": "/scripts",
@@ -165,13 +165,13 @@ func TestNavAnciennesClesRangees(t *testing.T) {
 // TestCompteurParc : le compteur du parc remplace la baie, en ligne et
 // hors ligne, vers la liste des boîtiers hors ligne.
 func TestCompteurParc(t *testing.T) {
-	avecParc(t, &Parc{EnLigne: 12, HorsLigne: 3})
+	avecCompteur(t, &CompteBoitiers{EnLigne: 12, HorsLigne: 3})
 	admin := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
 	for langue, titre := range map[string]string{"fr": "En ligne / hors ligne", "en": "Online / offline", "es": "En línea / fuera de línea"} {
 		parc := entre(t, rendreEn(t, langue, admin, "liste", Page{}), `<a class="parc"`, "</a>")
 		dansLOrdre(t, parc, `href="/devices?f=off"`, `title="`+titre+`"`, `class="ok"`, ">12<", `class="off"`, ">3<")
 	}
-	avecParc(t, nil)
+	avecCompteur(t, nil)
 	if strings.Contains(rendre(t, admin, "liste", Page{}), `class="parc"`) {
 		t.Error("compteur sans parc")
 	}
@@ -179,7 +179,7 @@ func TestCompteurParc(t *testing.T) {
 
 // TestPageRefaite : une page refaite n'hérite plus des styles de la 0.6.
 func TestPageRefaite(t *testing.T) {
-	avecParc(t, nil)
+	avecCompteur(t, nil)
 	html := rendre(t, &app.Utilisateur{Role: "admin"}, "liste", Page{Refaite: true})
 	if !strings.Contains(html, `<main class="page">`) {
 		t.Error("page refaite encore marquée v06")
@@ -187,7 +187,7 @@ func TestPageRefaite(t *testing.T) {
 }
 
 func TestBaseEnAnglaisEtEspagnol(t *testing.T) {
-	avecParc(t, &Parc{EnLigne: 1})
+	avecCompteur(t, &CompteBoitiers{EnLigne: 1})
 	admin := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
 	cas := []struct {
 		langue string
@@ -214,7 +214,7 @@ func TestPageNueTraduite(t *testing.T) {
 // TestOngletsCompteEtActivite : Mon compte en trois onglets ; Activité
 // montre le Journal aux seuls admins.
 func TestOngletsCompteEtActivite(t *testing.T) {
-	avecParc(t, nil)
+	avecCompteur(t, nil)
 	admin := &app.Utilisateur{Nom: "Bruno", Role: "admin"}
 	html := rendreEn(t, "en", admin, "compte", Page{Nav: "compte.terrain"})
 	dansLOrdre(t, html, "<h1>My account</h1>", "Bruno · admin", `action="/logout"`, "Sign out", `<nav class="tabs"`,
@@ -228,7 +228,7 @@ func TestOngletsCompteEtActivite(t *testing.T) {
 }
 
 func TestTitreParDefautEtScripts(t *testing.T) {
-	avecParc(t, nil)
+	avecCompteur(t, nil)
 	html := rendre(t, &app.Utilisateur{Role: "admin"}, "console", Page{Titre: "Relais-04"})
 	for _, m := range []string{"<title>Relais-04 · Relais</title>", `<script src="/static/js/terminal.js"></script>`} {
 		if !strings.Contains(html, m) {
@@ -241,7 +241,7 @@ func TestTitreParDefautEtScripts(t *testing.T) {
 }
 
 func TestPageNue(t *testing.T) {
-	avecParc(t, &Parc{EnLigne: 4})
+	avecCompteur(t, &CompteBoitiers{EnLigne: 4})
 	html := rendre(t, nil, "connexion", Page{Nu: true, Titre: "Connexion", Message: "Identifiants refusés"})
 	if strings.Contains(html, `class="rail"`) || strings.Contains(html, `class="parc"`) {
 		t.Error("page nue avec rail")

@@ -9,12 +9,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Baie rend la fonction qui compte les boîtiers visibles, en ligne et hors
-// ligne, pour le compteur du rail (branchée sur ui.Baie au démarrage). Une
+// Compteur rend la fonction qui compte les boîtiers visibles, en ligne et
+// hors ligne, pour le compteur du rail (branchée sur ui.CompterBoitiers
+// au démarrage). Une
 // seule requête légère : elle passe à chaque page.
-func Baie(d *app.Deps) func(*http.Request) ui.Parc {
-	return func(r *http.Request) ui.Parc {
-		var p ui.Parc
+func Compteur(d *app.Deps) func(*http.Request) ui.CompteBoitiers {
+	return func(r *http.Request) ui.CompteBoitiers {
+		var p ui.CompteBoitiers
 		filtre, args := auth.FiltreBoitiers(app.UtilisateurDe(r.Context()), "b")
 		rows, err := d.DB.QueryContext(r.Context(), `SELECT b.id FROM boitiers b WHERE `+filtre+` AND b.revoque_le IS NULL`, args...)
 		if err != nil {
@@ -26,7 +27,7 @@ func Baie(d *app.Deps) func(*http.Request) ui.Parc {
 			var id int64
 			if err := rows.Scan(&id); err != nil {
 				log.Printf("boitiers: compteur du parc : %v", err)
-				return ui.Parc{}
+				return ui.CompteBoitiers{}
 			}
 			if d.Agents.EnLigne(id) {
 				p.EnLigne++

@@ -48,7 +48,7 @@ type vue struct {
 	Bas         []entree // Réglages, en bas du rail
 	Compte      *entree
 	Initiales   string // avatar du compte
-	Parc        *Parc  // compteur du parc ; nil sans parc branché
+	Compteur    *CompteBoitiers // compteur des boîtiers ; nil sans compteur branché
 	TitreDoc    string // contenu du bloc "titre", ou Titre
 	Version     string
 	// Adresse est l'adresse de la requête, pour la fonction avec.
@@ -267,9 +267,9 @@ func executer(t *template.Template, r *http.Request, p Page) ([]byte, error) {
 	mise := "nu"
 	if !p.Nu {
 		mise = "base"
-		if Baie != nil {
-			parc := Baie(r)
-			v.Parc = &parc
+		if CompterBoitiers != nil {
+			c := CompterBoitiers(r)
+			v.Compteur = &c
 		}
 		actif := section(p.Nav)
 		for _, s := range sections {
