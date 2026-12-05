@@ -118,3 +118,17 @@ func (f *Fenetres) Admettre(source netip.Addr, maintenant time.Time) (string, bo
 	}
 	return "", false
 }
+
+// Rendre rend à la fenêtre de l'exécution id le dépôt sans adresse connue
+// qu'Admettre lui a compté, quand l'écriture est ensuite refusée (quota) :
+// la fenêtre garde son unique dépôt.
+func (f *Fenetres) Rendre(id string) {
+	if f == nil {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if w := f.ouvertes[id]; w != nil && w.depots > 0 {
+		w.depots--
+	}
+}

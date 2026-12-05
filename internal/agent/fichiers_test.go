@@ -534,3 +534,19 @@ func TestDepotTFTPRemonte(t *testing.T) {
 		t.Fatalf("refus non rangé : %v", err)
 	}
 }
+
+// TestRemonteePurge : chaque passe de remontée purge les dépôts que la
+// garde ne retient plus, même hub injoignable.
+func TestRemonteePurge(t *testing.T) {
+	f, dir := fichiersVides(t)
+	p := filepath.Join(dir, DossierDepots, "sw-confg.envoye")
+	if err := os.WriteFile(p, []byte("hostname sw\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	vieux := time.Now().Add(-gardeDepotEnvoye - time.Minute)
+	os.Chtimes(p, vieux, vieux)
+	f.RemonterDepots(context.Background())
+	if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dépôt remis non purgé : %v", err)
+	}
+}

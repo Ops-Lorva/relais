@@ -84,6 +84,28 @@ func TestConsoleSansAdresse(t *testing.T) {
 	}
 }
 
+// TestRendre : un dépôt sans adresse connue refusé ensuite (quota) est
+// rendu à sa fenêtre, qui en admet un autre, un seul.
+func TestRendre(t *testing.T) {
+	f := Nouvelles()
+	f.Ouvrir("l-6", "console:console1", t0)
+	id, ok := f.Admettre(switch1, t0.Add(time.Minute))
+	if !ok {
+		t.Fatal("premier dépôt refusé")
+	}
+	f.Rendre(id)
+	f.Rendre(id)
+	f.Rendre("inconnue")
+	if _, ok := f.Admettre(switch1, t0.Add(2*time.Minute)); !ok {
+		t.Fatal("dépôt rendu non repris")
+	}
+	if _, ok := f.Admettre(switch1, t0.Add(3*time.Minute)); ok {
+		t.Fatal("second dépôt admis sans adresse connue")
+	}
+	var nul *Fenetres
+	nul.Rendre("l-6")
+}
+
 // TestBorne : les adresses ajoutées par une exécution sont bornées.
 func TestBorne(t *testing.T) {
 	f := Nouvelles()

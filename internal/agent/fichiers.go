@@ -365,8 +365,9 @@ func (f *Fichiers) Gerer(ctx context.Context, m agentproto.Message, envoyer func
 // équipement dans DossierDepots est annoncé une fois (fichier.depose, par
 // Annoncer), noté dans fichierDepotsTFTP, puis téléversé par POST
 // <urlBase>/depots?origine=tftp jusqu'à une réponse du hub : renommé en
-// extEnvoye après un 201, en extRefuse après un refus définitif. Rien
-// n'est jamais supprimé ni écrasé.
+// extEnvoye après un 201, en extRefuse après un refus définitif, puis
+// retiré après sa garde (purgerDepots, tftp.go). Rien n'est jamais
+// écrasé ; un dépôt en attente n'est jamais retiré.
 const (
 	fichierDepotsTFTP = "depots-tftp.json" // annoncés, pas encore téléversés
 	extEnvoye         = ".envoye"
@@ -415,11 +416,13 @@ func (f *Fichiers) SurveillerDepots(ctx context.Context) {
 	}
 }
 
-// RemonterDepots annonce les dépôts oubliés puis téléverse ceux en
+// RemonterDepots purge les dépôts que la garde ne retient plus
+// (purgerDepots), annonce les dépôts oubliés puis téléverse ceux en
 // attente ; s'arrête au premier hub injoignable.
 func (f *Fichiers) RemonterDepots(ctx context.Context) {
 	f.remontee.Lock()
 	defer f.remontee.Unlock()
+	purgerDepots(filepath.Join(f.dossier, DossierDepots), time.Now())
 	attente, err := f.depotsEnAttente()
 	if err != nil {
 		log.Printf("dépôts TFTP : %v", err)

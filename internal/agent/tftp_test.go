@@ -396,14 +396,16 @@ func TestQuotaDepotsEnAttente(t *testing.T) {
 	}
 }
 
-// TestQuotaOctetsDepots : le dossier des dépôts ne dépasse pas
-// octetsDepotsMax ; un dépôt qui le ferait est arrêté et gardé à part
-// (.incomplet), un tsize trop grand est refusé d'emblée.
+// TestQuotaOctetsDepots : les dépôts pas encore acquittés par le hub ne
+// dépassent pas octetsDepotsMax ; un dépôt qui le ferait est arrêté et
+// gardé à part (.incomplet), un tsize trop grand est refusé d'emblée. Un
+// dépôt remis au hub (.envoye) ne compte plus.
 func TestQuotaOctetsDepots(t *testing.T) {
 	quotasTest(t, 100, 10_000, 100)
 	f, dir := fichiersVides(t)
 	depots := filepath.Join(dir, DossierDepots)
-	os.WriteFile(filepath.Join(depots, "ancien.envoye"), bytes.Repeat([]byte("x"), 6000), 0o600)
+	os.WriteFile(filepath.Join(depots, "ancien.envoye"), bytes.Repeat([]byte("x"), 50_000), 0o600)
+	os.WriteFile(filepath.Join(depots, "attend"), bytes.Repeat([]byte("x"), 6000), 0o600)
 	serveur := lancerTFTP(t, f, depots)
 	if err := ecrireTFTP(t, serveur, "petit", bytes.Repeat([]byte("p"), 3000)); err != nil {
 		t.Fatalf("dans le quota : %v", err)
@@ -426,6 +428,83 @@ func TestQuotaOctetsDepots(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(depots, "gros")); err == nil {
 		t.Fatal("dépôt au-delà du quota pris pour complet")
+	}
+}
+
+// TestQuotaLibereParLeHub : un dépôt acquitté par le hub libère sa place
+// tout de suite ; le boîtier ne finit pas par tout refuser.
+func TestQuotaLibereParLeHub(t *testing.T) {
+	quotasTest(t, 100, 10_000, 100)
+	f, dir := fichiersVides(t)
+	depots := filepath.Join(dir, DossierDepots)
+	serveur := lancerTFTP(t, f, depots)
+	for i := range 5 {
+		nom := "sw-" + strconv.Itoa(i)
+		if err := ecrireTFTP(t, serveur, nom, bytes.Repeat([]byte("c"), 6000)); err != nil {
+			t.Fatalf("dépôt %d : %v", i, err)
+		}
+		// Ce que fait televerser après le 201 du hub.
+		if err := renommerLibre(filepath.Join(depots, nom), extEnvoye); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestConsoleSansAdresseQuota : une fenêtre sans adresse connue ne perd
+// pas son unique dépôt quand un quota refuse l'écriture.
+func TestConsoleSansAdresseQuota(t *testing.T) {
+	quotasTest(t, 1, 1<<20, 100)
+	f, dir := fichiersVides(t)
+	depots := filepath.Join(dir, DossierDepots)
+	os.WriteFile(filepath.Join(depots, "attend-confg"), []byte("x"), 0o600)
+	fen := fenetres.Nouvelles()
+	fen.Ouvrir("l-1", "console:console1", time.Now())
+	serveur := lancerTFTPAvec(t, f, depots, fen)
+	if err := ecrireTFTP(t, serveur, "sw-confg", []byte("hostname sw\n")); codeTFTP(err) != tftpPlein {
+		t.Fatalf("dépôt au-delà du quota : %v", err)
+	}
+	os.Rename(filepath.Join(depots, "attend-confg"), filepath.Join(depots, "attend-confg"+extEnvoye))
+	if err := ecrireTFTP(t, serveur, "sw-confg", []byte("hostname sw\n")); err != nil {
+		t.Fatalf("dépôt de la fenêtre après le refus : %v", err)
+	}
+	if err := ecrireTFTP(t, serveur, "sw2-confg", []byte("hostname sw\n")); codeTFTP(err) != tftpAcces {
+		t.Fatalf("second dépôt sans adresse : %v", err)
+	}
+}
+
+// TestPurgeDepots : les dépôts remis au hub sont retirés après
+// gardeDepotEnvoye (plus tôt, les plus anciens d'abord, au-delà de
+// octetsDepotsMax), les refusés et interrompus après gardeDepotRefuse ;
+// un dépôt en attente n'est jamais retiré.
+func TestPurgeDepots(t *testing.T) {
+	quotasTest(t, 100, 10_000, 100)
+	dir := t.TempDir()
+	maintenant := time.Now()
+	ecrire := func(nom string, taille int, age time.Duration) {
+		t.Helper()
+		p := filepath.Join(dir, nom)
+		if err := os.WriteFile(p, bytes.Repeat([]byte("x"), taille), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		os.Chtimes(p, maintenant.Add(-age), maintenant.Add(-age))
+	}
+	ecrire("vieux.envoye", 10, gardeDepotEnvoye+time.Minute)
+	ecrire("recent.envoye", 10, time.Minute)
+	ecrire("gros-ancien.1.envoye", 6000, 30*time.Minute)
+	ecrire("gros-recent.envoye", 6000, 10*time.Minute)
+	ecrire("refuse-vieux.refuse", 10, gardeDepotRefuse+time.Minute)
+	ecrire("refuse-recent.refuse", 10, gardeDepotEnvoye+time.Minute)
+	ecrire("coupe.incomplet", 10, gardeDepotRefuse+time.Minute)
+	ecrire("attend-confg", 10, 1000*time.Hour)
+	purgerDepots(dir, maintenant)
+	var restent []string
+	l, _ := os.ReadDir(dir)
+	for _, e := range l {
+		restent = append(restent, e.Name())
+	}
+	attendus := []string{"attend-confg", "gros-recent.envoye", "recent.envoye", "refuse-recent.refuse"}
+	if strings.Join(restent, " ") != strings.Join(attendus, " ") {
+		t.Fatalf("restent %v, attendus %v", restent, attendus)
 	}
 }
 

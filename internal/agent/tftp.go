@@ -50,9 +50,10 @@ const (
 )
 
 // Quotas des dépôts TFTP du boîtier (M2 de l'audit v1), variables pour
-// les tests : dépôts pas encore remontés au hub, octets du dossier des
-// dépôts (tout fichier, rien n'y étant supprimé), écritures par minute et
-// par adresse, écritures simultanées. Au-delà, le WRQ est refusé.
+// les tests : dépôts pas encore remontés au hub, octets des dépôts pas
+// encore acquittés par le hub (en attente, refusés, interrompus : un
+// .envoye ne compte plus), écritures par minute et par adresse,
+// écritures simultanées. Au-delà, le WRQ est refusé.
 var (
 	depotsEnAttenteMax       = 32
 	octetsDepotsMax    int64 = 256 << 20
@@ -148,7 +149,8 @@ func (q *quotasDepots) liberer() {
 }
 
 // occupationDepots rend le nombre de dépôts pas encore remontés au hub
-// (ni envoyés, ni refusés, ni interrompus) et les octets du dossier.
+// (ni envoyés, ni refusés, ni interrompus) et les octets des dépôts que
+// le hub n'a pas acquittés (tout sauf .envoye).
 func occupationDepots(depots string) (int, int64, error) {
 	l, err := os.ReadDir(depots)
 	if err != nil {
@@ -163,12 +165,80 @@ func occupationDepots(depots string) (int, int64, error) {
 		if err != nil {
 			continue
 		}
-		octets += st.Size()
+		if !strings.HasSuffix(e.Name(), extEnvoye) {
+			octets += st.Size()
+		}
 		if depotARemonter(e.Name()) {
 			attente++
 		}
 	}
 	return attente, octets, nil
+}
+
+// Garde des dépôts sur le boîtier, comptée depuis la dernière écriture
+// (le renommage ne la change pas). Un dépôt remis au hub (.envoye) y est
+// gardé gardeDepotEnvoye : la page locale (Fichiers › dépôts) montre au
+// technicien sur place ce que l'équipement vient d'envoyer, sans passer
+// par le hub ; au-delà de octetsDepotsMax, les plus anciens partent plus
+// tôt. Un dépôt refusé par le hub ou interrompu est gardé
+// gardeDepotRefuse, pour le diagnostic. Un dépôt en attente n'est jamais
+// retiré.
+const (
+	gardeDepotEnvoye = time.Hour
+	gardeDepotRefuse = 24 * time.Hour
+)
+
+// purgerDepots retire du dossier des dépôts ce que la garde n'y retient
+// plus ; une erreur est notée au journal.
+func purgerDepots(depots string, maintenant time.Time) {
+	l, err := os.ReadDir(depots)
+	if err != nil {
+		log.Printf("dépôts TFTP : purge : %v", err)
+		return
+	}
+	type envoye struct {
+		nom    string
+		quand  time.Time
+		taille int64
+	}
+	var envoyes []envoye
+	var octets int64
+	retirer := func(nom string) {
+		if err := os.Remove(filepath.Join(depots, nom)); err != nil {
+			log.Printf("dépôts TFTP : purge de %q : %v", nom, err)
+		}
+	}
+	for _, e := range l {
+		if !e.Type().IsRegular() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		st, err := e.Info()
+		if err != nil {
+			continue
+		}
+		age := maintenant.Sub(st.ModTime())
+		switch nom := e.Name(); {
+		case strings.HasSuffix(nom, extEnvoye):
+			if age >= gardeDepotEnvoye {
+				retirer(nom)
+				continue
+			}
+			envoyes = append(envoyes, envoye{nom, st.ModTime(), st.Size()})
+			octets += st.Size()
+		case strings.HasSuffix(nom, extRefuse), strings.HasSuffix(nom, extIncomplet):
+			if age >= gardeDepotRefuse {
+				retirer(nom)
+			}
+		}
+	}
+	slices.SortFunc(envoyes, func(a, b envoye) int { return a.quand.Compare(b.quand) })
+	for _, e := range envoyes {
+		if octets <= octetsDepotsMax {
+			break
+		}
+		retirer(e.nom)
+		octets -= e.taille
+	}
 }
 
 // ServirTFTP sert les fichiers de f en TFTP sur adresse (« :69 ») et reçoit
@@ -450,6 +520,9 @@ func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.A
 	place, err := q.prendre(client.Addr().Unmap(), time.Now())
 	var refus *errQuota
 	if errors.As(err, &refus) {
+		// Un refus de quota ne consomme pas l'unique dépôt d'une
+		// fenêtre sans adresse connue.
+		q.fenetres.Rendre(exec)
 		t.erreur(refus.code, refus.msg)
 		log.Printf("tftp %s : dépôt de %q refusé : %s", client.Addr(), r.nom, refus.msg)
 		return
