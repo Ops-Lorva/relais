@@ -49,7 +49,7 @@ func TestLienAfficheSansSMTP(t *testing.T) {
 	if err := d.DB.QueryRow(`SELECT mdp_hash, langue FROM utilisateurs WHERE id = ?`, id).Scan(&hash, &langue); err != nil {
 		t.Fatal(err)
 	}
-	if hash != "!" || langue != "es" {
+	if hash != "!" || langue != "fr" { // celle de l'admin, pas le champ envoyé
 		t.Fatalf("mdp_hash %q langue %q", hash, langue)
 	}
 	expire := entier(t, d, `SELECT expire_le FROM invitations WHERE jeton_hash = ? AND utilisateur_id = ?`, store.HashJeton(jeton), id)

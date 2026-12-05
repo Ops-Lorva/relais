@@ -1,7 +1,6 @@
 {
   "users.col.identifier": "Identifiant",
   "users.col.2fa": "2FA",
-  "users.language": "Langue",
   "users.2fa.totp": "TOTP ×{0}",
   "users.2fa.passkey": "passkey ×{0}",
   "users.2fa.to_enrol": "à inscrire",

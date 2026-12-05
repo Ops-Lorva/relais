@@ -625,3 +625,62 @@ func TestComptesSitesCouverts(t *testing.T) {
 		t.Fatalf("droits directs : %v %v", directs, err)
 	}
 }
+
+// TestCompteCreeLangueDeLAdmin : la fiche ne propose plus de langue ; le
+// compte créé prend celle de l'admin, un champ « langue » envoyé est
+// ignoré.
+func TestCompteCreeLangueDeLAdmin(t *testing.T) {
+	d, h := hub(t)
+	adminID, admin := compte(t, d, "Bruno", "admin")
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'en' WHERE id = ?`, adminID); err != nil {
+		t.Fatal(err)
+	}
+	if corps := requete(h, "GET", "/users", nil, admin).Body.String(); strings.Contains(corps, `name="langue"`) {
+		t.Error("formulaire de création avec une langue")
+	}
+	w := requete(h, "POST", "/users", url.Values{"nom": {"Léa"}, "email": {"lea@exemple.fr"}, "role": {"technicien"}, "acces": {"tous"}, "langue": {"es"}}, admin)
+	if w.Code != http.StatusOK {
+		t.Fatalf("statut %d", w.Code)
+	}
+	var langue string
+	d.DB.QueryRow(`SELECT langue FROM utilisateurs WHERE email = 'lea@exemple.fr'`).Scan(&langue)
+	if langue != "en" {
+		t.Fatalf("langue %q, en attendu", langue)
+	}
+}
+
+// TestInvitationLangueDeLAdmin : la page d'invitation s'affiche dans la
+// langue de l'admin qui a créé le compte.
+func TestInvitationLangueDeLAdmin(t *testing.T) {
+	d, h := hub(t)
+	adminID, admin := compte(t, d, "Bruno", "admin")
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'en' WHERE id = ?`, adminID); err != nil {
+		t.Fatal(err)
+	}
+	_, jeton := inviter(t, d, h, admin) // envoie langue=es
+	if corps := requete(h, "GET", "/invite/"+jeton, nil, nil).Body.String(); !strings.Contains(corps, `<html lang="en">`) {
+		t.Fatal("invitation hors de la langue de l'admin")
+	}
+}
+
+// TestModifierCompteGardeSaLangue : modifier un compte ne change jamais
+// sa langue, même si le champ est envoyé.
+func TestModifierCompteGardeSaLangue(t *testing.T) {
+	d, h := hub(t)
+	_, admin := compte(t, d, "Bruno", "admin")
+	lea, _ := compte(t, d, "Léa", "technicien")
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'es' WHERE id = ?`, lea); err != nil {
+		t.Fatal(err)
+	}
+	if w := requete(h, "POST", "/users/"+itoa(lea), url.Values{"role": {"technicien"}, "acces": {"tous"}, "langue": {"fr"}}, admin); w.Code != http.StatusOK {
+		t.Fatalf("statut %d", w.Code)
+	}
+	if corps := requete(h, "GET", "/users?edit="+itoa(lea), nil, admin).Body.String(); strings.Contains(corps, `name="langue"`) {
+		t.Error("panneau Modifier avec une langue")
+	}
+	var langue string
+	d.DB.QueryRow(`SELECT langue FROM utilisateurs WHERE id = ?`, lea).Scan(&langue)
+	if langue != "es" {
+		t.Fatalf("langue %q, es attendu", langue)
+	}
+}

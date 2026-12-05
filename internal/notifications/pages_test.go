@@ -37,6 +37,11 @@ func avecEmail(u *app.Utilisateur) *app.Utilisateur {
 }
 
 func requete(mux *http.ServeMux, methode, chemin string, f url.Values, u *app.Utilisateur) *httptest.ResponseRecorder {
+	return requeteEn(mux, methode, chemin, f, u, "fr")
+}
+
+// requeteEn : requete pour un utilisateur dont le compte est en langue.
+func requeteEn(mux *http.ServeMux, methode, chemin string, f url.Values, u *app.Utilisateur, langue string) *httptest.ResponseRecorder {
 	var r *http.Request
 	if f != nil {
 		r = httptest.NewRequest(methode, chemin, strings.NewReader(f.Encode()))
@@ -45,7 +50,7 @@ func requete(mux *http.ServeMux, methode, chemin string, f url.Values, u *app.Ut
 		r = httptest.NewRequest(methode, chemin, nil)
 	}
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, avecEmail(u)), "fr"))
+	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, avecEmail(u)), langue))
 	return w
 }
 
@@ -304,5 +309,45 @@ func TestEvenementsTraduits(t *testing.T) {
 				t.Errorf("clé %q inconnue", cle)
 			}
 		}
+	}
+}
+
+// TestWebhookLangueDuCreateur : le formulaire ne propose plus de langue ;
+// la cible prend celle de son créateur, figée à la création.
+func TestWebhookLangueDuCreateur(t *testing.T) {
+	d, mux := pages(t)
+	if corps := requete(mux, "GET", "/settings/notifications", nil, bruno).Body.String(); strings.Contains(corps, `name="langue"`) {
+		t.Error("formulaire avec une langue")
+	}
+	f := url.Values{"nom": {"Chat"}, "type": {"discord"}, "langue": {"fr"}, "url": {"https://discord.example.test/api/webhooks/1/x"},
+		"evenements": {string(evenements.BoitierHorsLigne)}}
+	if w := requeteEn(mux, "POST", "/settings/notifications/webhooks", f, bruno, "es"); w.Code != http.StatusSeeOther {
+		t.Fatalf("création : %d\n%s", w.Code, w.Body)
+	}
+	ws, err := ListerWebhooks(context.Background(), d)
+	if err != nil || len(ws) != 1 || ws[0].Langue != "es" {
+		t.Fatalf("webhooks : %+v, %v", ws, err)
+	}
+}
+
+// TestWebhookExistantGardeSaLangue : modifier une cible garde sa langue,
+// quelle que soit celle de l'admin ou le champ envoyé.
+func TestWebhookExistantGardeSaLangue(t *testing.T) {
+	d, mux := pages(t)
+	id, _, err := AjouterWebhook(context.Background(), d, bruno, Webhook{Nom: "Chat", Type: "discord", Langue: "en", Actif: true}, "https://discord.example.test/api/webhooks/1/x", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if corps := requete(mux, "GET", "/settings/notifications", nil, bruno).Body.String(); strings.Contains(corps, `name="langue"`) {
+		t.Error("cible avec une langue modifiable")
+	}
+	w := requeteEn(mux, "POST", "/settings/notifications/webhooks/"+strconv.FormatInt(id, 10),
+		url.Values{"nom": {"Chat 2"}, "langue": {"fr"}, "evenements": {string(evenements.BoitierRevoque)}}, bruno, "es")
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("modification : %d\n%s", w.Code, w.Body)
+	}
+	c, err := lireCible(context.Background(), d, id)
+	if err != nil || c.Nom != "Chat 2" || c.Langue != "en" {
+		t.Fatalf("cible : %+v, %v", c.Webhook, err)
 	}
 }

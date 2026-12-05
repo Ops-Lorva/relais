@@ -45,7 +45,6 @@
           <label>{{t "users.col.name"}}<input name="nom" value="{{$v.Saisie.Nom}}" required></label>
           <label>{{t "users.email"}}<input type="email" name="email" value="{{$v.Saisie.Email}}" required></label>
           <label>{{t "users.col.role"}}<select name="role"><option value="technicien"{{if ne $v.Saisie.Role "admin"}} selected{{end}}>{{t "users.role.technician"}}</option><option value="admin"{{if eq $v.Saisie.Role "admin"}} selected{{end}}>{{t "users.role.admin"}}</option></select></label>
-          <label>{{t "users.language"}}<select name="langue">{{range $v.Langues}}<option value="{{.Code}}"{{if .Choisie}} selected{{end}}>{{.Nom}}</option>{{end}}</select></label>
         </div>
         {{template "acces" $v.Acces}}
         <div class="row"><button class="btn pri" type="submit">{{t "users.create"}}</button></div>

@@ -238,9 +238,9 @@ type caseSite struct {
 
 // saisie garde le formulaire de création pour le réafficher après une erreur.
 type saisie struct {
-	Nom, Email, Role, Langue string
-	TousSites                bool
-	Sites                    []int64
+	Nom, Email, Role string
+	TousSites        bool
+	Sites            []int64
 }
 
 // cree est l'invitation qui vient de partir : par mail, ou par le lien à
@@ -257,14 +257,13 @@ type vueUtilisateurs struct {
 	Modifier *ligne
 	Acces    acces // du panneau Modifier, ou du formulaire de création
 	Saisie   saisie
-	Langues  []choixLangue // du formulaire de création
 	Cree     *cree
 	Ko       bool
 }
 
 // nouvelleSaisie est le formulaire de création vide.
 func nouvelleSaisie(ctx context.Context) saisie {
-	return saisie{Role: "technicien", TousSites: true, Langue: i18n.LangueDe(ctx)}
+	return saisie{Role: "technicien", TousSites: true}
 }
 
 func pageUtilisateurs(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -309,9 +308,6 @@ func rendreUtilisateurs(w http.ResponseWriter, r *http.Request, d *app.Deps, cod
 	if v.Acces.Sites, err = listerSites(ctx, d, coches); err != nil {
 		erreurInterne(w, r, err)
 		return
-	}
-	for _, l := range i18n.Langues {
-		v.Langues = append(v.Langues, choixLangue{Code: l, Nom: i18n.T(l, "profile.language.name"), Choisie: l == v.Saisie.Langue})
 	}
 	ui.Afficher(w, r, gabarits, "liste", ui.Page{Code: code, Titre: i18n.TC(ctx, "users.title"), Nav: "utilisateurs", Donnees: v, Message: message})
 }
@@ -402,10 +398,10 @@ func lireDroits(r *http.Request) (role string, tous bool, sites []int64, err err
 func creer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	u := app.UtilisateurDe(r.Context())
 	role, tous, sites, err := lireDroits(r)
-	s := saisie{Nom: r.PostForm.Get("nom"), Email: r.PostForm.Get("email"), Role: role, Langue: r.PostForm.Get("langue"), TousSites: tous, Sites: sites}
+	s := saisie{Nom: r.PostForm.Get("nom"), Email: r.PostForm.Get("email"), Role: role, TousSites: tous, Sites: sites}
 	if err == nil {
 		var id int64
-		id, _, err = Creer(r.Context(), d, Nouveau{Nom: s.Nom, Email: s.Email, Role: role, TousSites: tous, Sites: sites, Langue: s.Langue}, u.ID)
+		id, _, err = Creer(r.Context(), d, Nouveau{Nom: s.Nom, Email: s.Email, Role: role, TousSites: tous, Sites: sites, Langue: i18n.LangueDe(r.Context())}, u.ID)
 		if err == nil {
 			c, err := inviterCompte(r, d, id, u)
 			if err != nil {

@@ -101,26 +101,10 @@ func evenementsDu(r *http.Request) []evenements.Type {
 	return ts
 }
 
-// choixLangue est une langue de la liste, nommée dans sa propre langue.
-type choixLangue struct {
-	Code, Nom string
-	Choisie   bool
-}
-
-// langues rend la liste des langues, choisie cochée.
-func langues(choisie string) []choixLangue {
-	var l []choixLangue
-	for _, c := range i18n.Langues {
-		l = append(l, choixLangue{c, i18n.T(c, "notifications.language.name"), c == choisie})
-	}
-	return l
-}
-
 type vueWebhook struct {
 	Webhook
 	Libelle string // type affiché
 	Groupes []groupe
-	Langues []choixLangue
 }
 
 type vueReglages struct {
@@ -128,7 +112,6 @@ type vueReglages struct {
 	MdpDefini bool
 	Securites []string
 	Types     []string
-	Langues   []choixLangue
 	Groupes   []groupe // formulaire d'ajout
 	Webhooks  []vueWebhook
 	Secret    string // secret d'une cible json créée, affiché une fois
@@ -152,12 +135,10 @@ func pageReglages(w http.ResponseWriter, r *http.Request, d *app.Deps, code int,
 	v := vueReglages{MdpDefini: c.MotDePasse != "", Securites: securites, Types: typesWebhook, Secret: secret, Ko: ko}
 	c.MotDePasse = ""
 	v.SMTP = c
-	// Les webhooks partent en anglais par défaut.
-	v.Langues = langues("en")
 	tous := func(evenements.Definition) bool { return true }
 	v.Groupes = groupes(ctx, tous, func(evenements.Definition) bool { return false })
 	for _, wh := range ws {
-		v.Webhooks = append(v.Webhooks, vueWebhook{Webhook: wh, Libelle: i18n.TC(ctx, "notifications.webhook.type."+wh.Type), Langues: langues(wh.Langue),
+		v.Webhooks = append(v.Webhooks, vueWebhook{Webhook: wh, Libelle: i18n.TC(ctx, "notifications.webhook.type."+wh.Type),
 			Groupes: groupes(ctx, tous, func(def evenements.Definition) bool { return slices.Contains(wh.Evenements, def.Type) })})
 	}
 	if secret != "" {
@@ -220,7 +201,7 @@ func ajouterWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ui.Erreur(w, r, http.StatusBadRequest, i18n.TC(ctx, "notifications.webhook.invalid"))
 		return
 	}
-	wh := Webhook{Nom: r.PostFormValue("nom"), Type: r.PostFormValue("type"), Langue: r.PostFormValue("langue"), Evenements: evenementsDu(r), Actif: true}
+	wh := Webhook{Nom: r.PostFormValue("nom"), Type: r.PostFormValue("type"), Langue: i18n.LangueDe(ctx), Evenements: evenementsDu(r), Actif: true}
 	_, secret, err := AjouterWebhook(ctx, d, app.UtilisateurDe(ctx), wh, strings.TrimSpace(r.PostFormValue("url")), r.PostFormValue("secret"))
 	if refusWebhook(w, r, d, err) {
 		return
@@ -243,7 +224,7 @@ func modifierWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "notifications.webhook.unknown"))
 		return
 	}
-	wh := Webhook{ID: id, Nom: r.PostFormValue("nom"), Langue: r.PostFormValue("langue"), Evenements: evenementsDu(r)}
+	wh := Webhook{ID: id, Nom: r.PostFormValue("nom"), Evenements: evenementsDu(r)}
 	err := ModifierWebhook(ctx, d, app.UtilisateurDe(ctx), wh, strings.TrimSpace(r.PostFormValue("url")), r.PostFormValue("secret"))
 	if refusWebhook(w, r, d, err) {
 		return

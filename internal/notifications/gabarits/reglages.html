@@ -4,7 +4,6 @@
   <li><label class="field case"><input type="checkbox" name="evenements" value="{{.Type}}"{{if .Coche}} checked{{end}}> {{.Libelle}}</label></li>
 {{- end}}
 </ul></div>{{end}}{{end}}
-{{define "langues"}}<select name="langue">{{range .}}<option value="{{.Code}}" lang="{{.Code}}"{{if .Choisie}} selected{{end}}>{{.Nom}}</option>{{end}}</select>{{end}}
 {{define "contenu"}}{{$v := .Donnees}}{{template "onglets-reglages" "notifications"}}
 <h3>{{t "notifications.settings.title"}}</h3>
 {{with .Message}}<span class="badge{{if $v.Ko}} ko{{end}}" style="align-self:flex-start">{{.}}</span>{{end}}
@@ -36,7 +35,6 @@
       <form class="stack" method="post" action="/settings/notifications/webhooks/{{.ID}}">
         <div class="form" style="grid-template-columns:1fr 1fr">
           <label>{{t "notifications.webhook.name"}}<input name="nom" value="{{.Nom}}" maxlength="100" required></label>
-          <label>{{t "notifications.webhook.language"}}{{template "langues" .Langues}}</label>
           <label>{{t "notifications.webhook.url"}}<input type="url" name="url" placeholder="{{t "notifications.webhook.url.set"}}" autocomplete="off"></label>
           {{if eq .Type "json"}}<label>{{t "notifications.webhook.secret"}}<input type="password" name="secret" placeholder="{{t "notifications.webhook.url.set"}}" autocomplete="new-password"></label>{{end}}
         </div>
@@ -51,7 +49,6 @@
           <label>{{t "notifications.webhook.name"}}<input name="nom" maxlength="100" required></label>
           <label>{{t "notifications.webhook.type"}}<select name="type">{{range $v.Types}}<option value="{{.}}">{{t (printf "notifications.webhook.type.%s" .)}}</option>{{end}}</select></label>
           <label>{{t "notifications.webhook.url"}}<input type="url" name="url" required autocomplete="off"></label>
-          <label>{{t "notifications.webhook.language"}}{{template "langues" $v.Langues}}</label>
         </div>
         {{template "evenements" $v.Groupes}}
         <div class="row"><button class="btn pri" type="submit">{{t "notifications.webhook.add"}}</button></div>

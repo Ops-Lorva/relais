@@ -181,11 +181,12 @@ func AjouterWebhook(ctx context.Context, d *app.Deps, u *app.Utilisateur, w Webh
 	return id, secret, nil
 }
 
-// ModifierWebhook change le nom, la langue et les événements d'une cible ;
-// une URL ou un secret vide reste inchangé. Le type ne change pas.
+// ModifierWebhook change le nom et les événements d'une cible ; une URL ou
+// un secret vide reste inchangé. Le type et la langue (celle du créateur,
+// figée à la création) ne changent pas : w.Langue est ignoré.
 func ModifierWebhook(ctx context.Context, d *app.Deps, u *app.Utilisateur, w Webhook, urlCible, secret string) error {
 	var typ string
-	err := d.DB.QueryRowContext(ctx, `SELECT type FROM webhooks WHERE id = ?`, w.ID).Scan(&typ)
+	err := d.DB.QueryRowContext(ctx, `SELECT type, langue FROM webhooks WHERE id = ?`, w.ID).Scan(&typ, &w.Langue)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrWebhookInconnu
 	}
@@ -201,8 +202,8 @@ func ModifierWebhook(ctx context.Context, d *app.Deps, u *app.Utilisateur, w Web
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE webhooks SET nom = ?, langue = ?, evenements = ? WHERE id = ?`,
-		w.Nom, w.Langue, joindre(w.Evenements), w.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE webhooks SET nom = ?, evenements = ? WHERE id = ?`,
+		w.Nom, joindre(w.Evenements), w.ID); err != nil {
 		return err
 	}
 	if urlCible != "" {
