@@ -614,3 +614,34 @@ func TestServiceRevoqueRevientAuxReglagesInstallation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestAppairerEtatNonInscriptible : sans droit d'écrire l'état, le code
+// d'appairage n'est pas consommé (aucune demande au hub) et l'erreur dit
+// quel dossier est en cause.
+func TestAppairerEtatNonInscriptible(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root écrit partout")
+	}
+	demandes := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		demandes++
+		json.NewEncoder(w).Encode(agentproto.ReponseAppairage{BoitierID: 6, Nom: "Relais-06", JetonAgent: "neuf"})
+	}))
+	defer srv.Close()
+	// Lecture seule (0500), ou rien du tout (0000, dossier de root vu
+	// d'un autre compte).
+	for _, mode := range []os.FileMode{0o500, 0o000} {
+		dir := t.TempDir()
+		if err := os.Chmod(dir, mode); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.Chmod(dir, 0o700) })
+		err := lancer([]string{"appairer", "--hub", srv.URL, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"}, &bytes.Buffer{}, dir)
+		if err == nil || !strings.Contains(err.Error(), dir) || !strings.Contains(err.Error(), "code n'a pas été utilisé") {
+			t.Fatalf("%o : erreur %v", mode, err)
+		}
+	}
+	if demandes != 0 {
+		t.Fatalf("%d demande(s) d'appairage : code consommé", demandes)
+	}
+}

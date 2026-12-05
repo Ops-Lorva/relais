@@ -112,6 +112,18 @@ func creerTemporaire(chemin string) (*os.File, error) {
 	return nil, errors.New("agentclient: fichier temporaire impossible à créer")
 }
 
+// VerifierEcriture dit si l'état peut s'écrire dans dossier : un fichier
+// temporaire y est créé puis retiré. À faire avant ce qui ne se rejoue
+// pas (consommer un code d'appairage).
+func VerifierEcriture(dossier string) error {
+	f, err := creerTemporaire(filepath.Join(dossier, "agent.json"))
+	if err != nil {
+		return err
+	}
+	f.Close()
+	return os.Remove(f.Name())
+}
+
 // EcrireFichier remplace chemin par b de façon atomique, en 0600. Un lien
 // symbolique à la place de chemin est remplacé, jamais suivi.
 func EcrireFichier(chemin string, b []byte) error {

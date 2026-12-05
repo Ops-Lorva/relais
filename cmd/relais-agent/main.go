@@ -147,6 +147,12 @@ func appairer(args []string, sortie io.Writer, dossier string) error {
 // monte le tunnel ; partagé par la ligne de commande et le service du
 // boîtier (page web, menu).
 func appairerHub(ctx context.Context, sortie io.Writer, dossier, hub, code, nomHote string) error {
+	// L'état doit pouvoir s'écrire avant de consommer le code : un code
+	// accepté par le hub mais perdu ici laisserait le boîtier à réappairer
+	// avec un nouveau code.
+	if err := agentclient.VerifierEcriture(dossier); err != nil {
+		return fmt.Errorf("appairer : impossible d'écrire l'état dans %s (%v) ; lancer en root ou corriger les droits du dossier, le code n'a pas été utilisé", dossier, err)
+	}
 	ancien, _, err := agentclient.LireEtat(cheminEtat(dossier))
 	if err != nil {
 		return err
