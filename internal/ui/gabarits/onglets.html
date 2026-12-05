@@ -2,6 +2,7 @@
 <a{{if eq . "profile"}} class="on"{{end}} href="/profile">{{t "ui.tabs.profile.profile"}}</a>
 <a{{if eq . "security"}} class="on"{{end}} href="/profile/security">{{t "ui.tabs.profile.security"}}</a>
 <a{{if eq . "notifications"}} class="on"{{end}} href="/profile/notifications">{{t "ui.tabs.profile.notifications"}}</a>
+<form method="post" action="/logout" style="margin:0 0 4px auto"><button class="btn" type="submit">{{t "ui.nav.logout"}}</button></form>
 </div>{{end}}
 
 {{define "onglets-reglages"}}<div class="subtabs">

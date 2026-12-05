@@ -298,33 +298,30 @@ func TestCodeAppairageNomPris(t *testing.T) {
 	}
 }
 
-func TestBaie(t *testing.T) {
+// TestCompteurParc : le compteur du rail compte les boîtiers visibles,
+// non révoqués, en ligne et hors ligne.
+func TestCompteurParc(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 4)
-	r := apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/devices", nil), marcNord), "fr")
-	unites := Baie(d)(r)
-	if len(unites) != 2 {
-		t.Fatalf("%d unités : %+v", len(unites), unites)
+	requete := func(u *app.Utilisateur) *http.Request {
+		return apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/devices", nil), u), "fr")
 	}
-	u4, u3 := unites[0], unites[1]
-	if u4.Nom != "Relais-04" || u4.Presence != "ok" || u4.Sous != "Clinique Nord · 2 consoles" ||
-		len(u4.Ports) != 2 || u4.Ports[0] != "repond" || u4.Ports[1] != "muet" || u4.Selection {
-		t.Errorf("Relais-04 : %+v", u4)
+	if p := Baie(d)(requete(marcNord)); p != (ui.Parc{EnLigne: 1, HorsLigne: 1}) {
+		t.Errorf("Marc (Clinique Nord) : %+v", p)
 	}
-	if u3.Nom != "Relais-03" || u3.Presence != "off" || u3.Sous != "Sans site" || len(u3.Ports) != 0 {
-		t.Errorf("Relais-03 : %+v", u3)
+	if p := Baie(d)(requete(admin)); p != (ui.Parc{EnLigne: 1, HorsLigne: 2}) {
+		t.Errorf("admin : %+v", p)
 	}
-	// Un seul port, nom lu : ce nom ; l'unité de la fiche est sélectionnée.
-	d.DB.Exec(`UPDATE ports_console SET adaptateur = 0 WHERE port_id = 'console2'`)
+	d.DB.Exec(`UPDATE boitiers SET revoque_le = 1 WHERE id = 3`)
+	if p := Baie(d)(requete(admin)); p != (ui.Parc{EnLigne: 1, HorsLigne: 1}) {
+		t.Errorf("admin, Relais-03 révoqué : %+v", p)
+	}
 	ancienne := ui.Baie
 	ui.Baie = Baie(d)
 	t.Cleanup(func() { ui.Baie = ancienne })
 	html := faire(t, mux, marcNord, "GET", "/devices/4", nil).Body.String()
-	if !strings.Contains(html, "Clinique Nord · SW-CLINIQUE") || !strings.Contains(html, `class="unit sel"`) {
-		t.Error("baie de la fiche : modèle ou sélection absent")
-	}
-	if strings.Contains(faire(t, mux, marcNord, "GET", "/devices", nil).Body.String(), `class="unit sel"`) {
-		t.Error("parc : une unité sélectionnée")
+	if !strings.Contains(html, `<a class="parc" href="/devices?f=off"`) || strings.Contains(html, `class="unit`) {
+		t.Error("fiche : compteur du parc absent ou baie rendue")
 	}
 }
 

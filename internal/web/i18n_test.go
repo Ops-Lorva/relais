@@ -90,13 +90,13 @@ func TestLangueDeLUtilisateur(t *testing.T) {
 		r.AddCookie(c)
 		return servir(h, r).Body.String()
 	}
-	if b := page(); !strings.Contains(b, `<html lang="fr">`) || !strings.Contains(b, "Mon profil") {
+	if b := page(); !strings.Contains(b, `<html lang="fr">`) || !strings.Contains(b, "Mon compte") {
 		t.Errorf("compte par défaut hors du français :\n%s", b)
 	}
 	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'es'`); err != nil {
 		t.Fatal(err)
 	}
-	if b := page(); !strings.Contains(b, `<html lang="es">`) || !strings.Contains(b, "Mi perfil") || !strings.Contains(b, "Cerrar sesión") {
+	if b := page(); !strings.Contains(b, `<html lang="es">`) || !strings.Contains(b, "Mi cuenta") || !strings.Contains(b, "Actividad") {
 		t.Errorf("navigation hors de l'espagnol :\n%s", b)
 	}
 	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'de'`); err == nil {

@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -55,11 +53,30 @@ func rendreEn(t *testing.T, langue string, u *app.Utilisateur, page string, p Pa
 	return w.Body.String()
 }
 
-func avecBaie(t *testing.T, unites []Unite) {
+func avecParc(t *testing.T, p *Parc) {
 	t.Helper()
 	ancienne := Baie
-	Baie = func(*http.Request) []Unite { return unites }
+	if p == nil {
+		Baie = nil
+	} else {
+		Baie = func(*http.Request) Parc { return *p }
+	}
 	t.Cleanup(func() { Baie = ancienne })
+}
+
+// entre rend le morceau de html entre debut (compris) et la première fin
+// qui suit.
+func entre(t *testing.T, html, debut, fin string) string {
+	t.Helper()
+	i := strings.Index(html, debut)
+	if i < 0 {
+		t.Fatalf("%q absent", debut)
+	}
+	j := strings.Index(html[i:], fin)
+	if j < 0 {
+		t.Fatalf("%q sans %q", debut, fin)
+	}
+	return html[i : i+j+len(fin)]
 }
 
 func dansLOrdre(t *testing.T, html string, mots ...string) {
@@ -74,72 +91,115 @@ func dansLOrdre(t *testing.T, html string, mots ...string) {
 	}
 }
 
-var libellesNav = []string{"Boîtiers", "Sites", "Opérations", "Bibliothèque", "Scripts", "Exécutions", "Sessions", "Journal", "Utilisateurs", "Réglages", "Mon profil"}
-
-func TestBaseAfficheBaieEtNav(t *testing.T) {
-	avecBaie(t, []Unite{
-		{ID: 4, Nom: "Relais-04", Sous: "Clinique Nord", Ports: []string{"repond", "muet"}, Presence: "ok", Selection: true},
-		{ID: 3, Nom: "Relais-03", Presence: "off"},
-	})
-	admin := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
+// TestRailSections : le rail porte les 5 sections, Réglages et le
+// compte, à la place de la baie et du menu de 13 entrées.
+func TestRailSections(t *testing.T) {
+	avecParc(t, &Parc{EnLigne: 5, HorsLigne: 1})
+	admin := &app.Utilisateur{ID: 1, Nom: "Admin Test", Role: "admin"}
 	html := rendre(t, admin, "liste", Page{Nav: "boitiers", Donnees: "x<y", Message: "Enregistré <ok>"})
-
-	for _, m := range []string{"Relais-04", "Clinique Nord", `class="cab on"`, `class="cab idle"`,
-		`class="cab none"`, `href="/devices/4"`, `class="unit sel"`, `class="dot ok"`, `class="dot off"`,
-		`id="c-on"`, `id="c-none"`, "2 boîtiers", "<title>Boîtiers · Relais</title>",
+	rail := entre(t, html, `<nav class="rail"`, "</nav>")
+	dansLOrdre(t, rail, `aria-label="Sections"`, ">Relais<",
+		`href="/devices"`, "#i-box", "Boîtiers<", `href="/sites"`, "#i-site", "Sites<", `href="/scripts"`, "#i-scr", "Scripts<",
+		`href="/library"`, "#i-lib", "Bibliothèque<", `href="/sessions"`, "#i-act", "Activité<",
+		`class="grow"`, `class="parc"`, `href="/settings"`, "#i-set", "Réglages<", `href="/profile"`, `class="av"`, ">AT<", `class="sr">Mon compte<`)
+	if strings.Count(rail, `class="on"`) != 1 || !strings.Contains(rail, `class="on" href="/devices" aria-current="page"`) {
+		t.Error("Boîtiers non marqué seul actif")
+	}
+	for _, m := range []string{"/operations", "/executions", "/audit", "/users", "/equipment", "/configs", "Mon profil", "Parc"} {
+		if strings.Contains(rail, m) {
+			t.Errorf("rail avec %q", m)
+		}
+	}
+	for _, m := range []string{"rackcol", `class="unit`, `class="baie"`} {
+		if strings.Contains(html, m) {
+			t.Errorf("baie encore rendue : %q", m)
+		}
+	}
+	for _, m := range []string{`<div class="app">`, `<div class="main">`, `<main class="page v06">`, "<title>Boîtiers · Relais</title>",
 		`<p id="d">x&lt;y</p>`, `<p id="m">Enregistré &lt;ok&gt;</p>`, `href="/static/relais.css"`, `src="/static/js/theme.js"`} {
 		if !strings.Contains(html, m) {
 			t.Errorf("page sans %q", m)
 		}
 	}
-	nav := html[strings.Index(html, `class="nav"`):]
-	dansLOrdre(t, nav, libellesNav...)
-	if !strings.Contains(nav, `<a class="on" href="/devices"`) {
-		t.Error("entrée active non marquée")
-	}
-	// Refonte 0.7 : plus d'inventaire ni de configurations dans le menu.
-	for _, m := range []string{`href="/equipment"`, `href="/configs"`, "Équipements", "Configurations"} {
-		if strings.Contains(nav, m) {
-			t.Errorf("menu avec %q", m)
+	for _, id := range []string{"i-box", "i-site", "i-scr", "i-lib", "i-act", "i-set", "c-on", "c-none", "i-term", "i-play",
+		"i-save", "i-up", "i-pen", "i-file", "i-dir", "i-lock", "i-search"} {
+		if !strings.Contains(html, `<symbol id="`+id+`"`) {
+			t.Errorf("sprite sans %s", id)
 		}
 	}
-	dansLOrdre(t, nav, `href="/devices"`, `href="/sites"`, `href="/operations"`, `href="/library"`, `href="/scripts"`, `href="/executions"`, `href="/sessions"`,
-		`href="/audit"`, `href="/users"`, `href="/settings"`, `href="/profile"`)
+}
 
-	tech := &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien"}
-	html = rendre(t, tech, "liste", Page{Nav: "boitiers"})
-	nav = html[strings.Index(html, `class="nav"`):]
-	for _, m := range []string{"Journal", "Utilisateurs", "Réglages"} {
-		if strings.Contains(nav, m) {
-			t.Errorf("technicien voit %q", m)
+// TestRailReglagesAdminSeulement : Réglages n'est offert qu'aux admins.
+func TestRailReglagesAdminSeulement(t *testing.T) {
+	avecParc(t, nil)
+	tech := &app.Utilisateur{ID: 2, Nom: "Léa Martin", Role: "technicien"}
+	rail := entre(t, rendre(t, tech, "liste", Page{Nav: "boitiers"}), `<nav class="rail"`, "</nav>")
+	if strings.Contains(rail, "/settings") || strings.Contains(rail, "Réglages") {
+		t.Error("technicien : Réglages dans le rail")
+	}
+	dansLOrdre(t, rail, "Boîtiers", "Sites", "Scripts", "Bibliothèque", "Activité", `href="/profile"`, ">LM<")
+}
+
+// TestNavAnciennesClesRangees : la clé Nav de chaque page existante
+// allume sa section.
+func TestNavAnciennesClesRangees(t *testing.T) {
+	avecParc(t, nil)
+	admin := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
+	for nav, url := range map[string]string{
+		"boitiers": "/devices", "sites": "/sites", "scripts": "/scripts", "operations": "/scripts", "executions": "/scripts",
+		"bibliotheque": "/library", "sessions": "/sessions", "journal": "/sessions",
+		"utilisateurs": "/settings", "reglages": "/settings", "profil": "/profile",
+	} {
+		rail := entre(t, rendre(t, admin, "liste", Page{Nav: nav}), `<nav class="rail"`, "</nav>")
+		if strings.Count(rail, `class="on"`) != 1 || !strings.Contains(rail, `class="on" href="`+url+`" aria-current="page"`) {
+			t.Errorf("Nav %q : %s non actif seul", nav, url)
 		}
 	}
-	dansLOrdre(t, nav, "Boîtiers", "Sites", "Opérations", "Bibliothèque", "Scripts", "Exécutions", "Sessions", "Mon profil")
+	rail := entre(t, rendre(t, admin, "liste", Page{}), `<nav class="rail"`, "</nav>")
+	if strings.Contains(rail, `class="on"`) {
+		t.Error("sans Nav : une section active")
+	}
+}
+
+// TestCompteurParc : le compteur du parc remplace la baie, en ligne et
+// hors ligne, vers la liste des boîtiers hors ligne.
+func TestCompteurParc(t *testing.T) {
+	avecParc(t, &Parc{EnLigne: 12, HorsLigne: 3})
+	admin := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
+	for langue, titre := range map[string]string{"fr": "En ligne / hors ligne", "en": "Online / offline", "es": "En línea / fuera de línea"} {
+		parc := entre(t, rendreEn(t, langue, admin, "liste", Page{}), `<a class="parc"`, "</a>")
+		dansLOrdre(t, parc, `href="/devices?f=off"`, `title="`+titre+`"`, `class="ok"`, ">12<", `class="off"`, ">3<")
+	}
+	avecParc(t, nil)
+	if strings.Contains(rendre(t, admin, "liste", Page{}), `class="parc"`) {
+		t.Error("compteur sans parc")
+	}
+}
+
+// TestPageRefaite : une page refaite n'hérite plus des styles de la 0.6.
+func TestPageRefaite(t *testing.T) {
+	avecParc(t, nil)
+	html := rendre(t, &app.Utilisateur{Role: "admin"}, "liste", Page{Refaite: true})
+	if !strings.Contains(html, `<main class="page">`) {
+		t.Error("page refaite encore marquée v06")
+	}
 }
 
 func TestBaseEnAnglaisEtEspagnol(t *testing.T) {
-	avecBaie(t, []Unite{{ID: 4, Nom: "Relais-04"}, {ID: 3, Nom: "Relais-03"}})
+	avecParc(t, &Parc{EnLigne: 1})
 	admin := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
 	cas := []struct {
 		langue string
 		mots   []string
 	}{
-		{"en", []string{`<html lang="en">`, "Fleet", "2 devices", "Devices", "Sites", "Operations", "Library", "Scripts", "Runs", "Sessions",
-			"Audit log", "Users", "Settings", "My profile", "Sign out"}},
-		{"es", []string{`<html lang="es">`, "Parque", "2 equipos", "Equipos", "Sitios", "Operaciones", "Biblioteca", "Scripts", "Ejecuciones", "Sesiones",
-			"Registro", "Usuarios", "Ajustes", "Mi perfil", "Cerrar sesión"}},
-		{"fr", []string{`<html lang="fr">`, "Parc", "2 boîtiers", "Boîtiers", "Mon profil", "Se déconnecter"}},
+		{"en", []string{`<html lang="en">`, "Devices", "Sites", "Scripts", "Library", "Activity", "Settings", "My account"}},
+		{"es", []string{`<html lang="es">`, "Equipos", "Sitios", "Scripts", "Biblioteca", "Actividad", "Ajustes", "Mi cuenta"}},
+		{"fr", []string{`<html lang="fr">`, "Boîtiers", "Activité", "Réglages", "Mon compte"}},
 		// Sans langue dans le contexte : l'anglais.
-		{"", []string{`<html lang="en">`, "2 devices", "My profile"}},
+		{"", []string{`<html lang="en">`, "Devices", "My account"}},
 	}
 	for _, c := range cas {
 		dansLOrdre(t, rendreEn(t, c.langue, admin, "liste", Page{Nav: "boitiers"}), c.mots...)
-	}
-	avecBaie(t, []Unite{{ID: 4, Nom: "Relais-04"}})
-	for langue, veut := range map[string]string{"fr": "1 boîtier<", "en": "1 device<", "es": "1 equipo<"} {
-		if html := rendreEn(t, langue, admin, "liste", Page{}); !strings.Contains(html, veut) {
-			t.Errorf("%s : baie sans %q", langue, veut)
-		}
 	}
 }
 
@@ -151,7 +211,7 @@ func TestPageNueTraduite(t *testing.T) {
 }
 
 func TestOnglets(t *testing.T) {
-	avecBaie(t, nil)
+	avecParc(t, nil)
 	admin := &app.Utilisateur{Role: "admin"}
 	html := rendre(t, admin, "reglages", Page{Nav: "reglages"})
 	onglets := html[strings.Index(html, `class="subtabs"`):]
@@ -168,23 +228,13 @@ func TestOnglets(t *testing.T) {
 	html = rendreEn(t, "en", admin, "profil", Page{Nav: "profil"})
 	onglets = html[strings.Index(html, `class="subtabs"`):]
 	dansLOrdre(t, onglets, `href="/profile">Profile`, `class="on" href="/profile/security">Security`,
-		`href="/profile/notifications">Notifications`)
+		`href="/profile/notifications">Notifications`, `action="/logout"`, "Sign out")
 	html = rendreEn(t, "es", admin, "reglages", Page{})
 	dansLOrdre(t, html, "General", "Red", "Notificaciones", "Fuentes", "Firma")
 }
 
-func TestBaieVide(t *testing.T) {
-	avecBaie(t, nil)
-	html := rendre(t, &app.Utilisateur{Role: "admin"}, "liste", Page{})
-	if !strings.Contains(html, "0 boîtier") || strings.Contains(html, `class="unit`) {
-		t.Error("baie vide mal rendue")
-	}
-	Baie = nil
-	rendre(t, &app.Utilisateur{Role: "admin"}, "liste", Page{})
-}
-
 func TestTitreParDefautEtScripts(t *testing.T) {
-	avecBaie(t, nil)
+	avecParc(t, nil)
 	html := rendre(t, &app.Utilisateur{Role: "admin"}, "console", Page{Titre: "Relais-04"})
 	for _, m := range []string{"<title>Relais-04 · Relais</title>", `<script src="/static/js/terminal.js"></script>`} {
 		if !strings.Contains(html, m) {
@@ -197,10 +247,10 @@ func TestTitreParDefautEtScripts(t *testing.T) {
 }
 
 func TestPageNue(t *testing.T) {
-	avecBaie(t, []Unite{{ID: 4, Nom: "Relais-04"}})
+	avecParc(t, &Parc{EnLigne: 4})
 	html := rendre(t, nil, "connexion", Page{Nu: true, Titre: "Connexion", Message: "Identifiants refusés"})
-	if strings.Contains(html, "rackcol") || strings.Contains(html, "Relais-04") {
-		t.Error("page nue avec baie")
+	if strings.Contains(html, `class="rail"`) || strings.Contains(html, `class="parc"`) {
+		t.Error("page nue avec rail")
 	}
 	for _, m := range []string{`class="login"`, `<form class="box">`, "Identifiants refusés", "<title>Connexion · Relais</title>"} {
 		if !strings.Contains(html, m) {
@@ -288,19 +338,6 @@ func TestStatiqueSansListe(t *testing.T) {
 			strings.Contains(w.Body.String(), ".woff2") || strings.Contains(w.Body.String(), "xterm.js") {
 			t.Errorf("%s : liste des fichiers affichée", chemin)
 		}
-	}
-}
-
-// TestStatiqueInchange : la feuille de style servie après son passage
-// dans internal/statique est octet pour octet celle d'avant.
-func TestStatiqueInchange(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.Handle("/static/", Statique())
-	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, httptest.NewRequest("GET", "/static/relais.css", nil))
-	somme := sha256.Sum256(w.Body.Bytes())
-	if w.Code != http.StatusOK || hex.EncodeToString(somme[:]) != "97383c96d69a2af0177938b650ae4fa7b0e6eff01e388fedea5f551b79bdbd76" {
-		t.Fatalf("code %d, empreinte %x", w.Code, somme)
 	}
 }
 

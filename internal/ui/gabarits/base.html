@@ -2,6 +2,7 @@
 {{define "tete"}}{{end}}
 {{define "contenu"}}{{end}}
 {{define "scripts"}}{{end}}
+{{define "panneau"}}{{end}}
 
 {{define "entete"}}<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -12,8 +13,23 @@
 {{template "tete" .}}{{end}}
 
 {{define "sprite"}}<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-box" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M6.5 10h0M6.5 14h0M10 12h7"/><path d="M8 18v2M16 18v2"/></g></symbol>
+<symbol id="i-site" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></g></symbol>
+<symbol id="i-scr" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></g></symbol>
+<symbol id="i-lib" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4v16H5zM10 4h4v16h-4z"/><path d="M15.5 5.2l3.7-1 3.3 15.6-3.7.9z"/></g></symbol>
+<symbol id="i-act" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></g></symbol>
+<symbol id="i-set" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></g></symbol>
 <symbol id="c-on" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5" y="2" width="6" height="7" rx="1"/><path d="M8 9v5M6.5 4.5h3"/></g></symbol>
 <symbol id="c-none" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5" y="2" width="6" height="7" rx="1"/><path d="M8 9v5M6.5 4.5h3M2 14L14 2"/></g></symbol>
+<symbol id="i-term" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4l4 4-4 4M8.5 12H13"/></g></symbol>
+<symbol id="i-play" viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z" fill="currentColor"/></symbol>
+<symbol id="i-save" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 2.5h8l2 2v9H3z"/><path d="M5.5 2.5v3.5h5V2.5M5 13.5V9h6v4.5"/></g></symbol>
+<symbol id="i-up" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M4 7l4-4 4 4"/></g></symbol>
+<symbol id="i-pen" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3 13l.6-2.6L10.5 3.5l2 2-6.9 6.9z"/></g></symbol>
+<symbol id="i-file" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 1.8h5l3 3v9.4H4z"/><path d="M9 1.8v3h3"/></g></symbol>
+<symbol id="i-dir" viewBox="0 0 16 16"><path d="M1.8 4.2a1 1 0 0 1 1-1h3.4l1.4 1.4h5.6a1 1 0 0 1 1 1v6.6a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+<symbol id="i-lock" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></g></symbol>
+<symbol id="i-search" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></g></symbol>
 </svg>{{end}}
 
 {{define "base"}}<!doctype html>
@@ -23,24 +39,29 @@
 </head>
 <body>
 {{template "sprite"}}
-<div class="hub">
-<aside class="rackcol">
-<div class="hd">{{t "ui.rack.title"}} <small>{{tn "ui.rack.devices" (len .Baie)}}</small></div>
-<div class="baie">
-{{- range .Baie}}
-<a class="unit{{if .Selection}} sel{{end}}" href="/devices/{{.ID}}"{{if .Selection}} aria-current="page"{{end}}><span><span class="n">{{.Nom}}</span>{{if .Sous}}<span class="s">{{.Sous}}</span>{{end}}</span><span class="st"><span class="ports">
-{{- range .Ports}}<svg class="cab {{cable .}}"><use href="#c-{{if eq . "absent"}}none{{else}}on{{end}}"/></svg>{{else}}<svg class="cab none"><use href="#c-none"/></svg>{{end -}}
-</span><i class="dot {{.Presence}}"></i></span></a>
+<div class="app">
+<nav class="rail" aria-label="{{t "ui.nav.sections"}}">
+<div class="logo"><span>Relais</span></div>
+{{- range .Rail}}
+<a{{if .On}} class="on"{{end}} href="{{.URL}}"{{if .On}} aria-current="page"{{end}}><svg aria-hidden="true"><use href="#{{.Icone}}"/></svg>{{.Libelle}}</a>
 {{- end}}
-</div>
-<nav class="nav">
-{{- range .Navigation}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Libelle}}</a>{{end -}}
-<form method="post" action="/logout"><button type="submit">{{t "ui.nav.logout"}}</button></form>
+<span class="grow"></span>
+{{- with .Parc}}
+<a class="parc" href="/devices?f=off" title="{{t "ui.fleet.title"}}" aria-label="{{t "ui.fleet.label" .EnLigne .HorsLigne}}"><span><i class="ok"></i>{{.EnLigne}}</span><span><i class="off"></i>{{.HorsLigne}}</span></a>
+{{- end}}
+{{- range .Bas}}
+<a{{if .On}} class="on"{{end}} href="{{.URL}}"{{if .On}} aria-current="page"{{end}}><svg aria-hidden="true"><use href="#{{.Icone}}"/></svg>{{.Libelle}}</a>
+{{- end}}
+{{- with .Compte}}
+<a{{if .On}} class="on"{{end}} href="{{.URL}}"{{if .On}} aria-current="page"{{end}} title="{{.Libelle}}"><span class="av" aria-hidden="true">{{$.Initiales}}</span><span class="sr">{{.Libelle}}</span></a>
+{{- end}}
 </nav>
-</aside>
-<main class="main">
+<div class="main">
+<main class="page{{if not .Refaite}} v06{{end}}">
 {{template "contenu" .}}
 </main>
+{{- template "panneau" .}}
+</div>
 </div>
 <script src="/static/js/elevation.js"></script>
 {{template "scripts" .}}

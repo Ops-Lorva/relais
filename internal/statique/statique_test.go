@@ -27,3 +27,64 @@ func TestHandlerSansListe(t *testing.T) {
 		}
 	}
 }
+
+// jetons rend les variables CSS de chaque bloc de thème de css : clair
+// (:root), sombre par préférence du système, sombre choisi.
+func jetons(t *testing.T, css string) [3]map[string]string {
+	t.Helper()
+	var blocs [3]map[string]string
+	for i, debut := range []string{":root{", `:root:not([data-theme="light"]){`, `:root[data-theme="dark"]{`} {
+		j := strings.Index(css, debut)
+		if j < 0 {
+			t.Fatalf("bloc %q absent", debut)
+		}
+		corps := css[j+len(debut):]
+		corps = corps[:strings.Index(corps, "}")]
+		blocs[i] = map[string]string{}
+		for _, decl := range strings.Split(corps, ";") {
+			nom, val, ok := strings.Cut(strings.TrimSpace(decl), ":")
+			if ok && strings.HasPrefix(nom, "--") {
+				blocs[i][nom] = strings.TrimSpace(val)
+			}
+		}
+	}
+	return blocs
+}
+
+// TestJetonsInchanges : la refonte reprend les jetons de la 0.6.1 sans en
+// changer une valeur (on peut en ajouter).
+func TestJetonsInchanges(t *testing.T) {
+	sombre := `--bg:#12181D; --paper:#1C252C; --sunk:#151C22; --ink:#E6ECEF; --muted:#93A3AE; --line:#2E3A43;
+  --rack:#0E1418; --rack-2:#18222A; --rack-line:#26323B; --rack-ink:#DCE4E9; --rack-muted:#8394A0;
+  --cable:#4CA8E0; --cable-ink:#06131C; --ok:#35BF6E; --warn:#F0B33A; --ko:#E86262; --tape:#E9C935; --tape-ink:#111;
+  --term:#0A0F12; --term-ink:#C9D6DF;
+  --ko-bg:#3A1F22; --sig-bg:#173826; --sig-ink:#8EE0B0; --loc-bg:#3A2F14; --loc-ink:#F2CF7C;
+  --add:#173826; --del:#3A1F22;}`
+	reference := `:root{
+  --bg:#EEF1F2; --paper:#FFFFFF; --sunk:#EEF1F2; --ink:#1A2228; --muted:#5E6B75; --line:#D5DBDF;
+  --rack:#26313A; --rack-2:#303D48; --rack-line:#3E4C58; --rack-ink:#E3E9ED; --rack-muted:#9FB0BC;
+  --cable:#2F8FCC; --cable-ink:#FFFFFF; --ok:#23A55A; --warn:#E3A21A; --ko:#D24545; --tape:#F4D23C; --tape-ink:#111;
+  --term:#0F1418; --term-ink:#C9D6DF;
+  --ko-bg:#FCEDED; --sig-bg:#E2F3E9; --sig-ink:#17663A; --loc-bg:#FBF0D6; --loc-ink:#7A5500;
+  --add:#E3F4E8; --del:#FBE6E6;}
+:root:not([data-theme="light"]){` + sombre + `
+:root[data-theme="dark"]{` + sombre
+	css, err := FS.ReadFile("static/relais.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	veut, a := jetons(t, reference), jetons(t, string(css))
+	for i := range veut {
+		if len(veut[i]) < 27 {
+			t.Fatalf("référence %d : %d jetons", i, len(veut[i]))
+		}
+		for nom, val := range veut[i] {
+			if a[i][nom] != val {
+				t.Errorf("bloc %d : %s = %q, attendu %q", i, nom, a[i][nom], val)
+			}
+		}
+	}
+	if a[0]["--hover"] == "" || a[1]["--hover"] == "" || a[2]["--hover"] == "" {
+		t.Error("jeton --hover de la refonte absent")
+	}
+}

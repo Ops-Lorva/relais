@@ -1,5 +1,6 @@
-// Package ui rend les pages du hub : gabarit de base (baie, navigation,
-// thèmes), page d'erreur, fonctions de gabarit et fichiers statiques.
+// Package ui rend les pages du hub : gabarit de base (rail des sections,
+// compteur du parc, thèmes), page d'erreur, fonctions de gabarit et
+// fichiers statiques.
 package ui
 
 import (
@@ -22,9 +23,12 @@ import (
 
 // Page est ce qu'un gestionnaire passe à Afficher.
 type Page struct {
-	Titre   string
-	Nav     string // entrée de navigation active : voir navigation
-	Nu      bool   // page sans baie ni navigation (connexion, installation)
+	Titre string
+	Nav   string // page courante, rangée dans sa section du rail : voir rangement
+	Nu    bool   // page sans rail (connexion, installation)
+	// Refaite : page à l'aspect de la refonte 0.7 ; les autres gardent les
+	// styles de la 0.6 (main.page.v06) jusqu'à leur refonte.
+	Refaite bool
 	Donnees any
 	Message string
 	Code    int // code HTTP de la réponse ; 0 vaut 200
@@ -39,34 +43,71 @@ type Gabarits struct {
 type vue struct {
 	Page
 	Utilisateur *app.Utilisateur
-	Baie        []Unite
-	Navigation  []entree
+	Rail        []entree // sections, en haut du rail
+	Bas         []entree // Réglages, en bas du rail
+	Compte      *entree
+	Initiales   string // avatar du compte
+	Parc        *Parc  // compteur du parc ; nil sans parc branché
 	TitreDoc    string // contenu du bloc "titre", ou Titre
 	Version     string
 }
 
 type entree struct {
-	Libelle, URL string
-	On           bool
+	Libelle, URL, Icone string
+	On                  bool
 }
 
-// navigation est le menu de la baie ; Page.Nav vaut la clé de l'entrée
-// active, Libelle la clé de traduction.
-var navigation = []struct {
-	Cle, URL, Libelle string
-	Admin             bool
+// sections est le rail : cinq sections, puis Réglages (admin) en bas et le
+// compte. Libelle est une clé de traduction, Icone un symbole du sprite.
+var sections = []struct {
+	Cle, URL, Libelle, Icone string
+	Admin, Bas               bool
 }{
-	{"boitiers", "/devices", "ui.nav.devices", false},
-	{"sites", "/sites", "ui.nav.sites", false},
-	{"operations", "/operations", "ui.nav.operations", false},
-	{"bibliotheque", "/library", "ui.nav.library", false},
-	{"scripts", "/scripts", "ui.nav.scripts", false},
-	{"executions", "/executions", "ui.nav.executions", false},
-	{"sessions", "/sessions", "ui.nav.sessions", false},
-	{"journal", "/audit", "ui.nav.audit", true},
-	{"utilisateurs", "/users", "ui.nav.users", true},
-	{"reglages", "/settings", "ui.nav.settings", true},
-	{"profil", "/profile", "ui.nav.profile", false},
+	{"devices", "/devices", "ui.nav.devices", "i-box", false, false},
+	{"sites", "/sites", "ui.nav.sites", "i-site", false, false},
+	{"scripts", "/scripts", "ui.nav.scripts", "i-scr", false, false},
+	{"library", "/library", "ui.nav.library", "i-lib", false, false},
+	{"activity", "/sessions", "ui.nav.activity", "i-act", false, false},
+	{"settings", "/settings", "ui.nav.settings", "i-set", true, true},
+	{"account", "/profile", "ui.nav.account", "", false, true},
+}
+
+// rangement range la clé Page.Nav de chaque page dans sa section ; une clé
+// absente vaut elle-même (une page peut nommer sa section).
+var rangement = map[string]string{
+	"boitiers": "devices", "sites": "sites",
+	"scripts": "scripts", "operations": "scripts", "executions": "scripts",
+	"bibliotheque": "library",
+	"sessions":     "activity", "journal": "activity",
+	"utilisateurs": "settings", "reglages": "settings",
+	"profil": "account",
+}
+
+// section rend la section du rail qui range la page nav.
+func section(nav string) string {
+	if s, ok := rangement[nav]; ok {
+		return s
+	}
+	return nav
+}
+
+// initiales rend l'avatar d'un nom : premières lettres des deux premiers
+// mots, ou deux premières lettres d'un mot seul, en capitales.
+func initiales(nom string) string {
+	mots := strings.Fields(nom)
+	var r []rune
+	switch {
+	case len(mots) == 0:
+		return "?"
+	case len(mots) == 1:
+		r = []rune(mots[0])
+		if len(r) > 2 {
+			r = r[:2]
+		}
+	default:
+		r = []rune{[]rune(mots[0])[0], []rune(mots[1])[0]}
+	}
+	return strings.ToUpper(string(r))
 }
 
 //go:embed gabarits
@@ -209,13 +250,26 @@ func executer(t *template.Template, r *http.Request, p Page) ([]byte, error) {
 	if !p.Nu {
 		mise = "base"
 		if Baie != nil {
-			v.Baie = Baie(r)
+			parc := Baie(r)
+			v.Parc = &parc
 		}
-		for _, n := range navigation {
-			if n.Admin && !v.Utilisateur.EstAdmin() {
+		actif := section(p.Nav)
+		for _, s := range sections {
+			if s.Admin && !v.Utilisateur.EstAdmin() {
 				continue
 			}
-			v.Navigation = append(v.Navigation, entree{i18n.TC(r.Context(), n.Libelle), n.URL, n.Cle == p.Nav})
+			e := entree{i18n.TC(r.Context(), s.Libelle), s.URL, s.Icone, s.Cle == actif}
+			switch {
+			case s.Cle == "account":
+				v.Compte = &e
+			case s.Bas:
+				v.Bas = append(v.Bas, e)
+			default:
+				v.Rail = append(v.Rail, e)
+			}
+		}
+		if v.Utilisateur != nil {
+			v.Initiales = initiales(v.Utilisateur.Nom)
 		}
 	}
 	var b bytes.Buffer
