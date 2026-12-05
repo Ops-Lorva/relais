@@ -798,3 +798,22 @@ func TestLibellesDesTypes(t *testing.T) {
 		}
 	}
 }
+
+// TestRechercheDansLeDossier : ?q= ne garde que les fichiers du dossier
+// dont le nom contient le texte (casse ignorée) ; le champ le reprend.
+func TestRechercheDansLeDossier(t *testing.T) {
+	d, mux := hub(t)
+	cisco := dossier(t, d, nil, "Cisco")
+	for _, nom := range []string{"c9200-universalk9.bin", "ir1101-rommon.pkg"} {
+		if _, err := AjouterFichier(context.Background(), d, cisco, nom, strings.NewReader("x"), admin.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	corps := servir(mux, httptest.NewRequest("GET", fmt.Sprintf("/library?folder=%d&q=C92", cisco), nil), admin).Body.String()
+	if !strings.Contains(corps, "c9200-universalk9.bin") || strings.Contains(corps, "ir1101-rommon.pkg") {
+		t.Error("filtre par nom non appliqué")
+	}
+	if !strings.Contains(corps, `type="search" name="q" value="C92"`) || !strings.Contains(corps, fmt.Sprintf(`<input type="hidden" name="folder" value="%d">`, cisco)) {
+		t.Error("champ de recherche absent ou non repris")
+	}
+}

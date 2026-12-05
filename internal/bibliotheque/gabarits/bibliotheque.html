@@ -29,6 +29,7 @@
 {{- else}}{{with $v.Courant}}
 <div class="filters">
 <nav class="muted" aria-label="{{t "library.folder"}}">{{range $i, $n := $v.Fil}}{{if $i}} › {{end}}{{if eq $n.ID $v.Courant.ID}}<b aria-current="page">{{$n.Nom}}</b>{{else}}<a href="/library?folder={{$n.ID}}">{{$n.Nom}}</a>{{end}}{{end}}{{if $v.Resultats}} <span class="badge">{{t "library.results.badge"}}</span>{{end}}</nav>
+<form method="get" action="/library" role="search"><input type="hidden" name="folder" value="{{.ID}}"><label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" name="q" value="{{$v.Q}}" placeholder="{{t "library.search"}}" aria-label="{{t "library.search"}}" maxlength="100"></label></form>
 <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
 {{- if $v.Deposer}}
 <form class="inl" method="post" action="/library/files" enctype="multipart/form-data" data-envoi{{if $v.Sensible}} data-elevation-envoi{{end}}>

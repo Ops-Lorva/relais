@@ -110,6 +110,7 @@ type vueBibliotheque struct {
 	Source    *vueSource      // dossier de source ouvert
 	Sel       *panneauFichier // fichier ouvert par ?sel=
 	Sensible  bool            // dossier courant sensible : dépôt et suppression sous élévation
+	Q         string          // recherche par nom dans le dossier courant
 }
 
 // panneauFichier est le panneau d'un fichier du dossier courant.
@@ -285,6 +286,11 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 		if v.Fichiers, err = fichiersDuDossier(ctx, d, courant); err != nil {
 			erreur(w, r, err)
 			return
+		}
+		if v.Q = strings.TrimSpace(r.URL.Query().Get("q")); v.Q != "" {
+			v.Fichiers = slices.DeleteFunc(v.Fichiers, func(f Fichier) bool {
+				return !strings.Contains(strings.ToLower(f.Nom), strings.ToLower(v.Q))
+			})
 		}
 		var memeArbre []Noeud // destinations d'un fichier : même arbre que le dossier
 		for _, n := range liste {

@@ -64,5 +64,6 @@
   "library.delete.confirm": "Supprimer {0}",
   "library.details": "Détails",
   "library.audit.sensitive_added": "Dépose le fichier sensible",
-  "library.type.other": "Autre"
+  "library.type.other": "Autre",
+  "library.search": "Nom de fichier"
 }
