@@ -411,3 +411,37 @@ func TestRenommerDepuisLeTerminal(t *testing.T) {
 		t.Fatalf("retour inconnu : %q", w.Header().Get("Location"))
 	}
 }
+
+// TestAdresseRefuseeReaffichee : une adresse SSH refusée réaffiche la fiche
+// du boîtier (AfficherFiche, posée par le paquet boitiers) avec la saisie
+// et l'erreur, au lieu d'une page d'erreur nue.
+func TestAdresseRefuseeReaffichee(t *testing.T) {
+	b := nouveauBanc(t)
+	type appel struct {
+		id      int64
+		code    int
+		message string
+		saisie  map[string]string
+	}
+	var vus []appel
+	avant := AfficherFiche
+	AfficherFiche = func(w http.ResponseWriter, r *http.Request, id int64, code int, message string, saisie map[string]string) {
+		vus = append(vus, appel{id, code, message, saisie})
+		w.WriteHeader(code)
+	}
+	t.Cleanup(func() { AfficherFiche = avant })
+	for _, f := range []url.Values{{"adresse": {"sw-acces-01"}, "port": {"22"}}, {"adresse": {"10.0.0.5"}, "port": {"ssh"}}, {"adresse": {"8.8.8.8"}, "port": {"22"}}} {
+		if w := b.poster(lea.ID, true, "/devices/1/connections/ssh", f); w.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%v : %d", f, w.Code)
+		}
+	}
+	if len(vus) != 3 {
+		t.Fatalf("%d réaffichages", len(vus))
+	}
+	if a := vus[0]; a.id != 1 || a.saisie["adresse"] != "sw-acces-01" || a.saisie["port"] != "22" || a.message == "" {
+		t.Fatalf("réaffichage : %+v", a)
+	}
+	if a := vus[1]; a.saisie["port"] != "ssh" {
+		t.Fatalf("port saisi : %+v", a)
+	}
+}

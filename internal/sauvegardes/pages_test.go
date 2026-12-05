@@ -417,3 +417,25 @@ func TestPlanifJSTextContent(t *testing.T) {
 		}
 	}
 }
+
+// TestPlanifInvalideGardeLaSaisie : une expression refusée réaffiche le
+// formulaire avec la saisie (rythme, expression, archives gardées), l'erreur
+// et le champ marqué ; rien n'est enregistré.
+func TestPlanifInvalideGardeLaSaisie(t *testing.T) {
+	d, _ := sauvegarder(t)
+	envoyer := page(t, d)
+	avant, _ := LireReglages(context.Background(), d)
+	w := envoyer(lea, "POST", "/settings/storage", url.Values{"rythme": {"cron"}, "cron": {"61 * * * *"}, "garder": {"9"}})
+	corps := w.Body.String()
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("code %d", w.Code)
+	}
+	for _, veut := range []string{`<option value="cron" selected>`, `value="61 * * * *"`, `aria-invalid="true"`, `class="prochaine ko"`, `value="9"`, `class="badge ko"`, `data-planif`} {
+		if !strings.Contains(corps, veut) {
+			t.Errorf("page sans %q", veut)
+		}
+	}
+	if r, _ := LireReglages(context.Background(), d); r != avant {
+		t.Fatalf("réglages modifiés : %+v", r)
+	}
+}

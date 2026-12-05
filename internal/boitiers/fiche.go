@@ -33,6 +33,8 @@ type apercu struct {
 	Sites       []site // admin seulement, pour Déplacer
 	SiteCourant int64
 	Wifi        reglages.WifiGestion
+	// Saisie : formulaire d'ajout d'une adresse SSH refusé (adresse, port).
+	Saisie map[string]string
 }
 
 // Pret dit si le boîtier est prêt à partir.
@@ -74,16 +76,7 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "devices.error.not_found"))
 		return
 	}
-	t, err := fiche.Boitier(ctx, d, u, id)
-	if errors.Is(err, fiche.ErrIntrouvable) {
-		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "devices.error.not_found"))
-		return
-	}
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	base := "/devices/" + strconv.FormatInt(t.ID, 10)
+	base := "/devices/" + strconv.FormatInt(id, 10)
 	if r.URL.Query().Has("tab") {
 		// Onglets de la 0.6 : console, réseau ; tout autre, dont l'ancien
 		// onglet des équipements, mène à l'Aperçu.
@@ -94,7 +87,32 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		case ancienOnglet.MatchString(tab):
 			cible = base + "/terminal?c=" + tab
 		}
+		if _, err := fiche.Boitier(ctx, d, u, id); errors.Is(err, fiche.ErrIntrouvable) {
+			ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "devices.error.not_found"))
+			return
+		} else if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
 		http.Redirect(w, r, cible, http.StatusMovedPermanently)
+		return
+	}
+	afficherFiche(w, r, d, id, http.StatusOK, "", nil)
+}
+
+// afficherFiche affiche l'Aperçu du boîtier id ; message (erreur) et
+// saisie (formulaire d'ajout d'une adresse SSH refusé : adresse, port)
+// sont réaffichés.
+func afficherFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, code int, message string, saisie map[string]string) {
+	ctx := r.Context()
+	u := app.UtilisateurDe(ctx)
+	t, err := fiche.Boitier(ctx, d, u, id)
+	if errors.Is(err, fiche.ErrIntrouvable) {
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "devices.error.not_found"))
+		return
+	}
+	if err != nil {
+		erreurInterne(w, r, err)
 		return
 	}
 	t.Onglet = "apercu"
@@ -127,7 +145,8 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			return
 		}
 	}
-	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Titre: t.Nom, Nav: "boitiers", Donnees: a})
+	a.Saisie = saisie
+	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Titre: t.Nom, Nav: "boitiers", Donnees: a, Code: code, Message: message})
 }
 
 func listerSites(r *http.Request, d *app.Deps) ([]site, error) {

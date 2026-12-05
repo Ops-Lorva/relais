@@ -45,11 +45,18 @@ func revenir(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 	repondre(w, r, id, RevenirAuNomLu(ctx, d, app.UtilisateurDe(ctx), id, r.PathValue("c")))
 }
 
+// AfficherFiche réaffiche la fiche du boîtier id avec message (erreur) et
+// la saisie refusée du formulaire d'ajout (adresse, port), comme les
+// autres formulaires ; posée par le paquet boitiers. nil : la page
+// d'erreur seule.
+var AfficherFiche func(w http.ResponseWriter, r *http.Request, id int64, code int, message string, saisie map[string]string)
+
 func ajouterSSH(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 	ctx := r.Context()
-	a, err := netip.ParseAddr(strings.TrimSpace(r.PostFormValue("adresse")))
+	saisie := map[string]string{"adresse": r.PostFormValue("adresse"), "port": r.PostFormValue("port")}
+	a, err := netip.ParseAddr(strings.TrimSpace(saisie["adresse"]))
 	port := 22
-	if p := strings.TrimSpace(r.PostFormValue("port")); p != "" && err == nil {
+	if p := strings.TrimSpace(saisie["port"]); p != "" && err == nil {
 		port, err = strconv.Atoi(p)
 	}
 	if err != nil {
@@ -59,10 +66,23 @@ func ajouterSSH(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 			repondre(w, r, id, err)
 			return
 		}
-		repondre(w, r, id, ErrAdresse)
-		return
+		err = ErrAdresse
+	} else {
+		_, err = AjouterSSH(ctx, d, app.UtilisateurDe(ctx), id, a, port)
 	}
-	_, err = AjouterSSH(ctx, d, app.UtilisateurDe(ctx), id, a, port)
+	if AfficherFiche != nil {
+		var cle string
+		switch {
+		case errors.Is(err, ErrAdresse):
+			cle = "connexions.error.address"
+		case errors.Is(err, ErrDejaDeclaree):
+			cle = "connexions.error.known"
+		}
+		if cle != "" {
+			AfficherFiche(w, r, id, http.StatusUnprocessableEntity, i18n.TC(ctx, cle), saisie)
+			return
+		}
+	}
 	repondre(w, r, id, err)
 }
 

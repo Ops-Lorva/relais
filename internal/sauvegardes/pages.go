@@ -82,14 +82,25 @@ type vuePage struct {
 	Derniere       *resultat
 	Archives       []Archive
 	Ko             bool
+	Saisie         bool   // saisie refusée réaffichée
+	GarderSaisi    string // archives gardées, telles que saisies
 }
 
 func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool) {
+	afficherSaisie(w, r, d, code, message, ko, nil)
+}
+
+// afficherSaisie affiche la page ; saisie, si elle est donnée, remplace les
+// réglages enregistrés dans le formulaire (saisie refusée, champ marqué).
+func afficherSaisie(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool, saisie *Reglages) {
 	ctx := r.Context()
 	reg, err := LireReglages(ctx, d)
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
+	}
+	if saisie != nil {
+		reg = *saisie
 	}
 	archives, err := Lister(d.Cfg.Sauvegardes)
 	if err != nil {
@@ -119,6 +130,9 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, mes
 	var ok bool
 	v.Prochaine, ok = apercuValide(langue, p, time.Now(), loc)
 	v.ProchaineKo = !ok
+	if v.Saisie = saisie != nil; v.Saisie {
+		v.GarderSaisi = r.PostForm.Get("garder")
+	}
 	v.AvecHeure = slices.Contains([]string{Rythme6h, Rythme12h, RythmeJour, RythmeSemaine}, v.Rythme)
 	if v.Derniere, err = derniere(ctx, d); err != nil {
 		erreurInterne(w, r, err)
@@ -158,14 +172,17 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		afficher(w, r, d, http.StatusBadRequest, i18n.TC(ctx, "backup.error.settings"), true)
 		return
 	}
+	saisie := Reglages{Planif: planifPostee(r.Form)}
 	garder, err := strconv.Atoi(r.PostForm.Get("garder"))
 	if err != nil {
-		afficher(w, r, d, http.StatusBadRequest, i18n.TC(ctx, "backup.error.settings"), true)
+		saisie.Garder = -1
+		afficherSaisie(w, r, d, http.StatusBadRequest, i18n.TC(ctx, "backup.error.settings"), true, &saisie)
 		return
 	}
-	err = EcrireReglages(ctx, d, app.UtilisateurDe(ctx), Reglages{Planif: planifPostee(r.Form), Garder: garder})
+	saisie.Garder = garder
+	err = EcrireReglages(ctx, d, app.UtilisateurDe(ctx), saisie)
 	if errors.Is(err, ErrReglages) {
-		afficher(w, r, d, http.StatusBadRequest, i18n.TC(ctx, "backup.error.settings"), true)
+		afficherSaisie(w, r, d, http.StatusBadRequest, i18n.TC(ctx, "backup.error.settings"), true, &saisie)
 		return
 	}
 	if err != nil {

@@ -106,6 +106,7 @@ a.chip[aria-pressed=true]{color:var(--cable)}
 .in{border:1px solid var(--line);background:var(--sunk);color:var(--ink);border-radius:6px;padding:6px 9px;min-width:0;max-width:100%}
 input[type=file].in{padding:4px}
 textarea.in{width:100%;font:inherit}
+:is(input,select,textarea)[aria-invalid="true"]{border-color:var(--ko);box-shadow:0 0 0 1px var(--ko)}
 
 /* ---------- tableau dense ---------- */
 .tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--paper)}

@@ -16,6 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
 	"github.com/Ops-Lorva/relais/internal/store"
@@ -814,6 +815,29 @@ func TestFicheLiensJalon6(t *testing.T) {
 		}
 		if got := strings.Contains(html, `href="/operations/new?device=`+c.boitier+`"`); got != c.preparer {
 			t.Errorf("%s, boîtier %s : Préparer %v, attendu %v", c.u.Nom, c.boitier, got, c.preparer)
+		}
+	}
+}
+
+// TestFicheReafficheAdresseRefusee : la fiche réaffichée après une adresse
+// SSH refusée (connexions.AfficherFiche) garde la saisie, formulaire
+// ouvert, champ marqué, avec l'erreur.
+func TestFicheReafficheAdresseRefusee(t *testing.T) {
+	_, _ = parc(t)
+	if connexions.AfficherFiche == nil {
+		t.Fatal("AfficherFiche non posée par Register")
+	}
+	r := apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("POST", "/devices/4/connections/ssh", nil), lea), "fr")
+	w := httptest.NewRecorder()
+	connexions.AfficherFiche(w, r, 4, http.StatusUnprocessableEntity, "Adresse refusée", map[string]string{"adresse": "sw-acces-01", "port": "2222"})
+	html := w.Body.String()
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("code %d", w.Code)
+	}
+	for _, m := range []string{`<details class="conf" style="margin-top:10px" open>`, `value="sw-acces-01" aria-invalid="true"`,
+		`name="port" value="2222"`, `<span class="badge ko">Adresse refusée</span>`, `<span class="pn">SW-CLINIQUE</span>`} {
+		if !strings.Contains(html, m) {
+			t.Errorf("fiche sans %q", m)
 		}
 	}
 }
