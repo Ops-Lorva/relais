@@ -379,8 +379,12 @@ type vueChoix struct {
 	Boitiers []boitier
 }
 
+// Terminal rend l'adresse du panneau du script dans le terminal de b.
+func (v vueChoix) Terminal(b boitier) string { return lienTerminal(b.ID, v.Script.ID) }
+
 // pageChoixBoitier sert GET /scripts/{id}/runs/new : les boîtiers visibles
-// sur lesquels lancer le script.
+// sur lesquels lancer le script. Avec ?boitier= (« Lancer sur » du
+// catalogue), mène au panneau du script dans le terminal de ce boîtier.
 func (h *hub) pageChoixBoitier(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	s, ok := h.scriptDemande(w, r, r.PathValue("id"))
@@ -392,7 +396,22 @@ func (h *hub) pageChoixBoitier(w http.ResponseWriter, r *http.Request) {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "choix", ui.Page{Titre: i18n.TC(ctx, "executions.choose.title", s.Nom), Nav: "scripts", Donnees: vueChoix{Script: s, Boitiers: l}})
+	if v := r.URL.Query().Get("boitier"); v != "" {
+		for _, b := range l {
+			if itoa(b.ID) == v {
+				http.Redirect(w, r, lienTerminal(b.ID, s.ID), http.StatusSeeOther)
+				return
+			}
+		}
+	}
+	ui.Afficher(w, r, gabarits, "choix", ui.Page{Titre: i18n.TC(ctx, "executions.choose.title", s.Nom), Nav: "scripts", Refaite: true,
+		Donnees: vueChoix{Script: s, Boitiers: l}})
+}
+
+// lienTerminal rend l'adresse du panneau du script dans le terminal du
+// boîtier (connexion par défaut).
+func lienTerminal(boitierID, scriptID int64) string {
+	return adresse(boitierID, "", "side", coteForm, "s", itoa(scriptID))
 }
 
 // boitiersVisibles rend les boîtiers non révoqués que u voit, par nom.

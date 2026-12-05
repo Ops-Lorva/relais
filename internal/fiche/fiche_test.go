@@ -124,3 +124,53 @@ func TestTeteSite(t *testing.T) {
 		t.Errorf("Marc sur son site : %+v, %v", ts, err)
 	}
 }
+
+// TestOngletsScripts : Catalogue compte les scripts non retirés et ceux
+// des sources actives ; Opérations, celles en attente du client sur les
+// boîtiers visibles.
+func TestOngletsScripts(t *testing.T) {
+	d := donnees(t)
+	for _, q := range []string{
+		`INSERT INTO scripts (id, slug, nom, version, public, etat, importe_le, retire_le)
+			VALUES (10, 'a', 'A', '1.0.0', 'client', 'publie', 0, NULL), (11, 'b', 'B', '1.0.0', 'client', 'brouillon', 0, 5)`,
+		`INSERT INTO sources (id, nom, type, url, active) VALUES (101, 'S', 'archive', 'https://x.example.test', 1), (102, 'T', 'archive', 'https://y.example.test', 0)`,
+		`INSERT INTO source_elements (source_id, type, chemin, revision) VALUES (101, 'script', 'a', 'r'), (102, 'script', 'b', 'r'), (101, 'fichier', 'c', 'r')`,
+		`INSERT INTO operations (boitier_id, script_id, jusqua, annulee_le, lancee_le) VALUES
+			(4, 10, 9999999999, NULL, NULL), (2, 10, 9999999999, NULL, NULL), (4, 10, 9999999999, 5, NULL),
+			(4, 10, 9999999999, NULL, 5), (4, 10, 1, NULL, NULL)`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o, err := OngletsScripts(context.Background(), d, admin, OngletOperations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(o) != 3 || o[0].Compte != "2" || o[1].Compte != "2" || o[2].Compte != "" || !o[1].On || o[0].URL != "/scripts" || o[1].URL != "/operations" || o[2].URL != "/executions" {
+		t.Errorf("admin : %+v", o)
+	}
+	if o, _ = OngletsScripts(context.Background(), d, marcNord, OngletCatalogue); o[1].Compte != "1" || !o[0].On {
+		t.Errorf("Marc : %+v", o)
+	}
+}
+
+// TestBoitiersLancables : boîtiers visibles, non révoqués, en ligne, dont
+// l'agent sert les scripts.
+func TestBoitiersLancables(t *testing.T) {
+	d := donnees(t)
+	for _, id := range []int64{2, 3, 4, 5} {
+		d.Agents.(*apptest.FauxAgents).Connecter(id)
+	}
+	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.3.0' WHERE id = 3`)
+	l, err := BoitiersLancables(context.Background(), d, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l) != 2 || l[0].Nom != "Relais-02" || l[1].Nom != "Relais-04" || l[1].Site != "Clinique Nord" {
+		t.Errorf("admin : %+v", l)
+	}
+	if l, _ = BoitiersLancables(context.Background(), d, marcNord); len(l) != 1 || l[0].ID != 4 {
+		t.Errorf("Marc : %+v", l)
+	}
+}

@@ -1,44 +1,47 @@
-{{define "contenu"}}{{with .Donnees}}<nav style="font-size:14px;color:var(--muted)" aria-label="{{t "scripts.breadcrumb"}}">{{range $i, $m := .Fil}}{{if $i}} › {{end}}<a href="{{$m.Lien}}" style="color:inherit">{{$m.Nom}}</a>{{end}}</nav>
-<div class="hrow"><h3 style="overflow-wrap:anywhere">{{.Script.Nom}}</h3><div class="right row">{{with .Source}}<span class="badge">{{.Source}}</span>{{if estAdmin $.Utilisateur}}<form method="post" action="/scripts/sources/{{.ID}}/copy"><button class="btn pri" type="submit">{{t "scripts.sources.copy"}}</button></form>{{end}}{{else}}{{with .Script.Copie}}<span class="badge">{{t "scripts.sources.copied_from" .}}</span>{{end}}<span class="badge">{{.Script.EtatLibelle langue}}</span>{{if and .Publication .Publication.Signe (not .Script.Retire)}}<a class="btn pri" href="/scripts/{{.Script.ID}}/runs/new">{{t "scripts.run"}}</a>{{end}}{{if .Script.Retire}}<span class="badge">{{t "scripts.sources.retired"}}</span>{{else if estAdmin $.Utilisateur}}<form method="post" action="/scripts/{{.Script.ID}}/retire"><button class="btn" type="submit">{{t "scripts.sources.retire"}}</button></form>{{end}}{{end}}</div></div>
-{{with $.Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
-<div class="cols">
-  <div class="card stack">
-    {{with .Manifeste.Description}}<p>{{.}}</p>{{end}}
-    <ul class="list">
-      <li>{{t "scripts.field.version"}}<span class="r">{{.Script.Version}}</span></li>
-      <li>{{t "scripts.field.audience"}}<span class="r">{{.Script.PublicLibelle langue}}</span></li>
-      <li>{{t "scripts.field.needs"}}<span class="r">{{.Script.Besoin}}</span></li>
-      {{with .Manifeste.DureeMax}}<li>{{t "scripts.field.max_duration"}}<span class="r">{{.}}</span></li>{{end}}
-      <li>{{t "scripts.field.executable"}}<span class="r"><code>{{.Manifeste.Executable}}</code></span></li>
-      {{with .Manifeste.Compatibilite}}<li>{{t "scripts.sources.compatibility"}}<span class="r">{{.String}}</span></li>{{end}}
-      {{with .Script.Dossier}}<li>{{t "scripts.sources.folder"}}<span class="r">{{.}}</span></li>{{end}}
-      {{with .Source}}<li>{{t "scripts.sources.revision"}}<span class="r"><code>{{.Revision}}</code></span></li>{{end}}
-    </ul>
-    {{with .Manifeste.Notes}}<p>{{.}}</p>{{end}}
-  </div>
-  <div class="card"><h4>{{t "scripts.steps"}}</h4>
-    <ol>{{range .Manifeste.Etapes}}<li>{{.}}</li>{{else}}<li>—</li>{{end}}</ol>
-  </div>
+{{define "contenu"}}{{with .Donnees}}{{$admin := estAdmin $.Utilisateur}}
+<div class="crumb"><a href="/scripts">{{t "scripts.title"}}</a> / <a href="{{.Retour}}">{{.Origine}}</a></div>
+<div class="ph"><h1 style="overflow-wrap:anywhere">{{.Script.Nom}}</h1><span class="muted">{{.Script.Version}} · {{.Script.PublicLibelle langue}}</span>
+{{- if .Source}} <span class="badge">{{t "scripts.sources.read_only"}}</span>
+{{- else}}{{with .Script.Copie}} <span class="badge">{{t "scripts.sources.copied_from" .}}</span>{{end}}{{if .Script.Retire}} <span class="badge">{{t "scripts.sources.retired"}}</span>{{else if eq .Script.Etat "publie"}} <span class="badge ok">{{.Script.EtatLibelle langue}}</span>{{else}} <span class="badge up">{{.Script.EtatLibelle langue}}</span>{{end}}{{end}}
+<div class="r">
+{{- if .Source}}{{if $admin}}<form method="post" action="/scripts/sources/{{.Source.ID}}/copy"><button class="btn" type="submit">{{t "scripts.sources.copy"}}</button></form>{{end}}
+{{- else if and $admin (not .Script.Retire)}}<a class="btn pri" href="/scripts/{{.Script.ID}}/publications/new">{{t "scripts.publication.publish"}}</a><details class="conf"><summary class="btn warn">{{t "scripts.sources.retire"}}</summary><form method="post" action="/scripts/{{.Script.ID}}/retire"><button class="btn sm warn" type="submit">{{t "scripts.retire.confirm" .Script.Nom}}</button></form></details>{{end -}}
+</div></div>
+{{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
+<div class="grid2">
+<div class="card"><h2>{{t "scripts.parameters"}}</h2>{{with .Manifeste.Parametres}}<div class="tw"><table class="t">
+<thead><tr><th>{{t "scripts.param.field"}}</th><th>{{t "scripts.param.type"}}</th><th>{{t "scripts.param.required"}}</th></tr></thead>
+<tbody>{{range .}}<tr class="nolink"><td>{{or .Libelle .ID}} <span class="muted mono">{{.ID}}</span></td><td>{{.Type}}{{with .Source}} · {{.}}{{end}}</td><td>{{if .Requis}}{{t "scripts.yes"}}{{else}}{{t "scripts.no"}}{{end}}</td></tr>{{end}}</tbody>
+</table></div>{{else}}<div class="empty">{{t "scripts.no_parameters"}}</div>{{end}}</div>
+<div class="card"><h2>{{t "scripts.steps"}}</h2><ol class="steps">{{range .Manifeste.Etapes}}<li>{{.}}</li>{{else}}<li>—</li>{{end}}</ol></div>
+{{- with .Publication}}
+<div class="card"><h2>{{t "scripts.publication.title"}}</h2><div class="rows">
+<div><span>{{t "scripts.publication.signature"}}</span><span>{{if .Signe}}<span class="mono">{{.CleID}}</span>{{if .HorsLigne}} · {{t "scripts.publication.offline"}}{{end}} · {{date .SigneLe}}{{with .SignePar}} · {{.}}{{end}}{{else}}—{{end}}</span></div>
+{{- range .Publications}}
+<div><span>{{t "scripts.publication.target"}}</span><span>{{if .Tous}}{{t "scripts.publication.all"}}{{else}}{{range $i, $c := .Cibles}}{{if $i}}, {{end}}{{$c}}{{end}}{{end}} · {{date .Le}}{{if $admin}} <form class="inl" style="display:inline-flex" method="post" action="/scripts/{{$.Donnees.Script.ID}}/publications/{{.ID}}/withdraw" data-elevation><button class="btn sm" type="submit">{{t "scripts.publication.withdraw"}}</button></form>{{end}}</span></div>
+{{- else}}
+<div><span>{{t "scripts.publication.target"}}</span><span>—</span></div>
+{{- end}}
+{{- with .Refuse}}<div><span>{{t "scripts.publication.refused"}}</span><span>{{range $i, $n := .}}{{if $i}}, {{end}}<span class="badge ko">{{$n}}</span>{{end}}</span></div>{{end}}
+</div>{{if $admin}}<div class="side-acts"><a class="btn sm" href="/settings/sources">{{t "scripts.publication.key"}}</a></div>{{end}}</div>
+{{- end}}
+{{- with .Lancer}}<div class="card"><h2>{{t "scripts.run"}}</h2>{{template "lancer-sur" .}}</div>{{end}}
+<div class="card"><h2>{{t "scripts.details"}}</h2><div class="rows">
+{{- with .Manifeste.Description}}<div><span>{{t "scripts.col.description"}}</span><span>{{.}}</span></div>{{end}}
+<div><span>{{t "scripts.field.needs"}}</span><span>{{or .Script.Besoin "—"}}</span></div>
+{{- with .Manifeste.DureeMax}}<div><span>{{t "scripts.field.max_duration"}}</span><span>{{.}}</span></div>{{end}}
+<div><span>{{t "scripts.field.executable"}}</span><span><code>{{.Manifeste.Executable}}</code></span></div>
+{{- with .Manifeste.Compatibilite}}<div><span>{{t "scripts.sources.compatibility"}}</span><span>{{.String}}</span></div>{{end}}
+{{- with .Source}}<div><span>{{t "scripts.sources.revision"}}</span><span><code>{{.Revision}}</code></span></div>{{end}}
+{{- with .Manifeste.Notes}}<div><span>{{t "scripts.notes"}}</span><span>{{.}}</span></div>{{end}}
+</div></div>
 </div>
-{{with .Publication}}<div class="card stack"><div class="hrow"><h4>{{t "scripts.publication.title"}}</h4>{{if and (estAdmin $.Utilisateur) (not $.Donnees.Script.Retire)}}<div class="right row"><a class="btn" href="/settings/signing">{{t "scripts.publication.key"}}</a><a class="btn pri" href="/scripts/{{$.Donnees.Script.ID}}/publications/new">{{t "scripts.publication.publish"}}</a></div>{{end}}</div>
-  <ul class="list">
-    <li>{{t "scripts.publication.signature"}}<span class="r">{{if .Signe}}<span class="mono">{{.CleID}}</span>{{if .HorsLigne}} · {{t "scripts.publication.offline"}}{{end}} · {{date .SigneLe}}{{with .SignePar}} · {{.}}{{end}}{{else}}<span class="badge">{{t "scripts.publication.unsigned"}}</span>{{end}}</span></li>
-    {{- range .Publications}}
-    <li>{{if .Tous}}{{t "scripts.publication.all"}}{{else}}{{range $i, $c := .Cibles}}{{if $i}}, {{end}}{{$c}}{{end}}{{end}}<span class="r row">{{date .Le}}{{with .Par}} · {{.}}{{end}}{{if estAdmin $.Utilisateur}}<form method="post" action="/scripts/{{$.Donnees.Script.ID}}/publications/{{.ID}}/withdraw" data-elevation><button class="btn" type="submit">{{t "scripts.publication.withdraw"}}</button></form>{{end}}</span></li>
-    {{- else}}
-    <li>{{t "scripts.publication.none"}}</li>
-    {{- end}}
-    {{- with .Refuse}}<li>{{t "scripts.publication.refused"}}<span class="r">{{range $i, $n := .}}{{if $i}}, {{end}}<span class="badge ko">{{$n}}</span>{{end}}</span></li>{{end}}
-  </ul>
-</div>{{end}}
-<h4>{{t "scripts.parameters"}}</h4>
-<div class="tw"><table class="t">
-  <thead><tr><th>{{t "scripts.param.id"}}</th><th>{{t "scripts.param.type"}}</th><th>{{t "scripts.param.label"}}</th><th>{{t "scripts.param.required"}}</th></tr></thead>
-  <tbody>
-  {{- range .Manifeste.Parametres}}
-    <tr><td><code>{{.ID}}</code></td><td>{{.Type}}{{with .Source}} · {{.}}{{end}}</td><td>{{.Libelle}}</td><td>{{if .Requis}}{{t "scripts.yes"}}{{else}}{{t "scripts.no"}}{{end}}</td></tr>
-  {{- else}}
-    <tr><td colspan="4">{{t "scripts.no_parameters"}}</td></tr>
-  {{- end}}
-  </tbody>
-</table></div>{{end}}{{end}}
+{{- if not .Source}}
+<h2 class="h2">{{t "scripts.executions"}}</h2>
+{{- if .Executions}}<div class="tw"><table class="t">
+<thead><tr><th>{{t "scripts.col.device"}}</th><th class="hide-s">{{t "scripts.col.connection"}}</th><th class="hide-s">{{t "scripts.col.by"}}</th><th>{{t "scripts.col.started"}}</th><th>{{t "scripts.col.state"}}</th></tr></thead>
+<tbody>{{range .Executions}}<tr data-href="/executions/{{.ID}}" tabindex="0"><td><a class="rl" href="/executions/{{.ID}}">{{.Boitier}}</a></td><td class="hide-s">{{or .Connexion "—"}}</td><td class="hide-s">{{or .Par "—"}}</td><td>{{date .Debut}}</td><td>{{if eq .Etat "ok"}}<span class="badge ok">{{t "executions.state.ok"}}</span>{{else if or (eq .Etat "encours") (eq .Etat "preparation")}}<span class="badge up">{{t (print "executions.state." .Etat)}}</span>{{else}}<span class="badge ko">{{t (print "executions.state." .Etat)}}</span>{{end}}</td></tr>{{end}}</tbody>
+</table></div>
+{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "scripts.executions.none"}}</div></div>{{end}}
+{{- end}}
+{{end}}{{end}}

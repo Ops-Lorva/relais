@@ -147,29 +147,63 @@ func importerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/scripts/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
-// fiche est la donnée de la page détail. Source n'est rempli que pour un
-// élément de source.
-type fiche struct {
+// vueDetail est la donnée de la page détail. Source n'est rempli que pour
+// un élément de source.
+type vueDetail struct {
 	Script    ligne
 	Manifeste Manifeste
 	Source    *element
-	Fil       []miette // retour vers la liste, à l'emplacement du script
+	// Retour : la liste, au dossier du script ; Origine, son libellé.
+	Retour, Origine string
 	// Publication : signature et publications d'un script du hub (nil pour
 	// un élément de source).
 	Publication *publication.EtatScript
+	// Lancer : nil si le script ne se lance pas (non signé, retiré).
+	Lancer     *lancerSur
+	Executions []execution
 }
 
-// filFiche rend le fil d'Ariane d'une fiche : la liste, l'onglet, puis
-// l'emplacement du script, avec l'état de la liste d'où l'on vient.
-func filFiche(r *http.Request, f fiche) []miette {
-	e := lireEtat(r)
-	racine := miette{i18n.TC(r.Context(), "scripts.title"), "/scripts"}
-	if f.Source == nil {
-		return append([]miette{racine, {i18n.TC(r.Context(), "scripts.sources.mine"), lienListe(ongletMes, 0, "", e)}},
-			fil(ongletMes, 0, "", f.Script.Dossier, e)...)
+// execution est une exécution récente du script, sur un boîtier visible.
+type execution struct {
+	ID, Boitier, Connexion, Par, Etat string
+	BoitierID, Debut                 int64
+}
+
+// executionsMax borne les exécutions listées sur la fiche d'un script.
+const executionsMax = 20
+
+// executionsDe rend les dernières exécutions du script id sur les
+// boîtiers visibles par u.
+func executionsDe(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) ([]execution, error) {
+	filtre, args := auth.FiltreBoitiers(u, "b")
+	rows, err := d.DB.QueryContext(ctx, `SELECT x.id, x.boitier_id, IFNULL(b.nom, ''), IFNULL(x.connexion, ''),
+		IFNULL(u.nom, IFNULL(x.technicien, '')), x.etat, IFNULL(x.debut, 0)
+		FROM executions x JOIN boitiers b ON b.id = x.boitier_id LEFT JOIN utilisateurs u ON u.id = x.lance_par
+		WHERE x.script_id = ? AND `+filtre+` ORDER BY IFNULL(x.debut, 0) DESC, x.rowid DESC LIMIT `+strconv.Itoa(executionsMax),
+		append([]any{id}, args...)...)
+	if err != nil {
+		return nil, err
 	}
-	return append([]miette{racine, {i18n.TC(r.Context(), "scripts.tab.sources"), lienListe(ongletSources, 0, "", e)}},
-		fil(ongletSources, f.Source.SourceID, f.Source.Source, f.Source.Dossier, e)...)
+	defer rows.Close()
+	var l []execution
+	for rows.Next() {
+		var e execution
+		if err := rows.Scan(&e.ID, &e.BoitierID, &e.Boitier, &e.Connexion, &e.Par, &e.Etat, &e.Debut); err != nil {
+			return nil, err
+		}
+		if _, nom, ok := strings.Cut(e.Connexion, ":"); ok {
+			e.Connexion = nom
+		}
+		l = append(l, e)
+	}
+	return l, rows.Err()
+}
+
+// retourDe rend l'adresse de la liste au dossier du script et le libellé
+// de son emplacement.
+func retourDe(r *http.Request, f vueDetail) (string, string) {
+	e := emplacement{Racine: racineDe(f.Script), Chemin: f.Script.Dossier}
+	return e.lien(false), f.Script.Origine(i18n.LangueDe(r.Context()))
 }
 
 func detail(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -178,9 +212,10 @@ func detail(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "scripts.error.not_found"))
 		return
 	}
-	var f fiche
+	ctx := r.Context()
+	var f vueDetail
 	var manifeste string
-	err = d.DB.QueryRowContext(r.Context(),
+	err = d.DB.QueryRowContext(ctx,
 		`SELECT s.id, s.nom, s.public, s.besoin, s.version, s.etat, s.manifeste, s.dossier, IFNULL(so.nom, ''), s.retire_le IS NOT NULL
 		 FROM scripts s
 		 LEFT JOIN source_elements e ON e.id = s.source_element_id
@@ -189,7 +224,7 @@ func detail(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		Scan(&f.Script.ID, &f.Script.Nom, &f.Script.Public, &f.Script.Besoin, &f.Script.Version, &f.Script.Etat, &manifeste,
 			&f.Script.Dossier, &f.Script.Copie, &f.Script.Retire)
 	if errors.Is(err, sql.ErrNoRows) {
-		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "scripts.error.not_found"))
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "scripts.error.not_found"))
 		return
 	}
 	if err != nil {
@@ -201,14 +236,26 @@ func detail(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	etat, err := publication.Etat(r.Context(), d, id)
+	etat, err := publication.Etat(ctx, d, id)
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
 	f.Publication = &etat
-	f.Fil = filFiche(r, f)
-	ui.Afficher(w, r, pages, "detail", ui.Page{Titre: f.Script.Nom, Nav: "scripts", Donnees: f})
+	u := app.UtilisateurDe(ctx)
+	if etat.Signe && !f.Script.Retire {
+		f.Lancer = &lancerSur{ID: id}
+		if f.Lancer.Boitiers, err = boitiersEnLigne(ctx, d, u); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+	}
+	if f.Executions, err = executionsDe(ctx, d, u, id); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	f.Retour, f.Origine = retourDe(r, f)
+	ui.Afficher(w, r, pages, "detail", ui.Page{Titre: f.Script.Nom, Nav: "scripts", Refaite: true, Donnees: f})
 }
 
 // detailSource rend la fiche d'un script d'une source active.
@@ -231,15 +278,15 @@ func afficherSource(w http.ResponseWriter, r *http.Request, d *app.Deps, id int6
 		erreurInterne(w, r, err)
 		return
 	}
-	f := fiche{Source: &e}
+	f := vueDetail{Source: &e}
 	if f.Manifeste, err = LireManifeste([]byte(e.Manifeste)); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
 	f.Script = ligne{ID: e.ID, Nom: f.Manifeste.Nom, Public: f.Manifeste.Public, Besoin: strings.Join(f.Manifeste.Besoin, ", "),
-		Version: e.Version, Dossier: e.Dossier, Element: true}
-	f.Fil = filFiche(r, f)
-	ui.Afficher(w, r, pages, "detail", ui.Page{Code: code, Titre: f.Script.Nom, Nav: "scripts", Donnees: f, Message: message})
+		Version: e.Version, Dossier: e.Dossier, Element: true, SourceID: e.SourceID, Source: e.Source}
+	f.Retour, f.Origine = retourDe(r, f)
+	ui.Afficher(w, r, pages, "detail", ui.Page{Code: code, Titre: f.Script.Nom, Nav: "scripts", Refaite: true, Donnees: f, Message: message})
 }
 
 // copierHTTP copie un script de source dans les scripts du hub.

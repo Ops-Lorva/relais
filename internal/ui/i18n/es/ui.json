@@ -94,5 +94,14 @@
   "ui.activity.sessions": "Sesiones",
   "ui.activity.journal": "Registro",
   "ui.role.admin": "admin",
-  "ui.role.technician": "técnico"
+  "ui.role.technician": "técnico",
+  "ui.scripts.catalogue": "Catálogo",
+  "ui.scripts.operations": "Operaciones",
+  "ui.scripts.executions": "Ejecuciones",
+  "ui.scripts.import": "Importar una carpeta",
+  "ui.scripts.import.submit": "Importar",
+  "ui.scripts.run_on": "Ejecutar en",
+  "ui.scripts.run.choose": "Elegir un equipo",
+  "ui.scripts.run.none": "Ningún equipo en línea",
+  "ui.scripts.run": "Abrir"
 }

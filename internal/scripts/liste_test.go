@@ -24,7 +24,7 @@ func arborescence(t *testing.T) (d *app.Deps, admin, tech *app.Utilisateur, atel
 		strings.Replace(manifesteDiagnostic, "nom: Diagnostic", "nom: Récupérer la config", 1), archiveDiagnostic(t, "1.0.0"))
 	elementScript(t, d, atelier, "scripts/network/ping",
 		strings.NewReplacer("nom: Diagnostic", "nom: Ping étendu", "Relevé en lecture seule.", "Teste la joignabilité d'une cible.",
-			"compatibilite: [IOS 15.2, IOS-XE]", "compatibilite: tous").Replace(manifesteDiagnostic), archiveDiagnostic(t, "1.0.0"))
+			"compatibilite: [IOS 15.2, IOS-XE]", "compatibilite: tous", "public: technicien", "public: client").Replace(manifesteDiagnostic), archiveDiagnostic(t, "1.0.0"))
 	relais = source(t, d, "Relais", true)
 	elementScript(t, d, relais, "scripts/cisco/ios/vlan",
 		strings.Replace(manifesteDiagnostic, "nom: Diagnostic", "nom: Créer un VLAN", 1), archiveDiagnostic(t, "1.0.0"))
@@ -34,12 +34,15 @@ func arborescence(t *testing.T) (d *app.Deps, admin, tech *app.Utilisateur, atel
 	return
 }
 
-var reLigne = regexp.MustCompile(`<tr data-o="[^"]*" data-s="[^"]*" data-d="[^"]*" data-t="[^"]*">\s*<td><a href="[^"]*">([^<]*)</a>`)
+var reLigne = regexp.MustCompile(`<tr data-sel="[^"]*" data-href="[^"]*" data-t="[^"]*" tabindex="0"[^>]*>\s*<td><a class="rl" href="[^"]*">([^<]*)</a>`)
 
 // visibles rend les noms des scripts affichés (lignes sans hidden).
 func visibles(corps string) []string {
 	var noms []string
 	for _, m := range reLigne.FindAllStringSubmatch(corps, -1) {
+		if strings.Contains(m[0], " hidden") {
+			continue
+		}
 		noms = append(noms, html.UnescapeString(m[1]))
 	}
 	slices.Sort(noms)
@@ -49,7 +52,7 @@ func visibles(corps string) []string {
 // compte rend le nombre affiché à côté du lien de l'arbre, -1 s'il manque.
 func compte(corps, lien string) int {
 	m := regexp.MustCompile(`href="` + regexp.QuoteMeta(strings.ReplaceAll(lien, "&", "&amp;")) +
-		`"[^>]*>[^<]*(?:</a>)?\s*<small class="badge">(\d+)</small>`).FindStringSubmatch(corps)
+		`"[^>]*>[^<]*<small>(\d+)</small>`).FindStringSubmatch(corps)
 	if m == nil {
 		return -1
 	}
@@ -57,20 +60,24 @@ func compte(corps, lien string) int {
 	return n
 }
 
-func TestArbreComptes(t *testing.T) {
+// TestCatalogueArbreUnique : un seul arbre, Tout, Mes scripts et chaque
+// source active avec ses dossiers, comptes compris ; par défaut, tout.
+func TestCatalogueArbreUnique(t *testing.T) {
 	d, _, tech, atelier, relais := arborescence(t)
 	a, r := strconv.FormatInt(atelier, 10), strconv.FormatInt(relais, 10)
-	corps := obtenir(d, "/scripts?tab=sources", tech).Body.String()
+	corps := obtenir(d, "/scripts", tech).Body.String()
 	for lien, n := range map[string]int{
-		"/scripts?tab=mine":                                        2,
-		"/scripts?tab=sources":                                     4,
-		"/scripts?tab=sources&source=" + a:                         3,
-		"/scripts?tab=sources&source=" + a + "&path=cisco":         2,
-		"/scripts?tab=sources&source=" + a + "&path=cisco%2Fios":   1,
-		"/scripts?tab=sources&source=" + a + "&path=cisco%2Fiosxe": 1,
-		"/scripts?tab=sources&source=" + a + "&path=network":       1,
-		"/scripts?tab=sources&source=" + r:                         1,
-		"/scripts?tab=sources&source=" + r + "&path=cisco":         1,
+		"/scripts":                                 6,
+		"/scripts?o=mine":                          2,
+		"/scripts?o=mine&path=cisco":               1,
+		"/scripts?o=mine&path=cisco%2Fios":         1,
+		"/scripts?o=" + a:                          3,
+		"/scripts?o=" + a + "&path=cisco":          2,
+		"/scripts?o=" + a + "&path=cisco%2Fios":    1,
+		"/scripts?o=" + a + "&path=cisco%2Fiosxe":  1,
+		"/scripts?o=" + a + "&path=network":        1,
+		"/scripts?o=" + r:                          1,
+		"/scripts?o=" + r + "&path=cisco":          1,
 	} {
 		if c := compte(corps, lien); c != n {
 			t.Errorf("%s : compte %d, %d attendu", lien, c, n)
@@ -79,113 +86,118 @@ func TestArbreComptes(t *testing.T) {
 	if strings.Contains(corps, "Ancien dépôt") {
 		t.Error("source désactivée dans l'arbre")
 	}
-	corps = obtenir(d, "/scripts?tab=mine", tech).Body.String()
-	for lien, n := range map[string]int{"/scripts?tab=mine": 2, "/scripts?tab=mine&path=cisco": 1, "/scripts?tab=mine&path=cisco%2Fios": 1} {
-		if c := compte(corps, lien); c != n {
-			t.Errorf("%s : compte %d, %d attendu", lien, c, n)
-		}
+	if strings.Count(corps, `class="card tree"`) != 1 {
+		t.Error("plus d'un arbre")
 	}
-	if strings.Contains(corps, "path=network") {
-		t.Error("dossier d'une source dans l'arbre de « Mes scripts »")
+	if v := visibles(corps); len(v) != 6 {
+		t.Errorf("Tout : %q", v)
 	}
-}
-
-func TestSelectionNoeud(t *testing.T) {
-	d, _, tech, atelier, _ := arborescence(t)
-	a := strconv.FormatInt(atelier, 10)
-	// Par défaut : « Mes scripts », qui en contient.
-	if v := visibles(obtenir(d, "/scripts", tech).Body.String()); !slices.Equal(v, []string{"Diagnostic", "Reset ports PoE"}) {
-		t.Errorf("défaut : %q", v)
+	if !strings.Contains(corps, `href="/scripts" aria-current="page"`) {
+		t.Error("Tout non marqué par défaut")
 	}
-	corps := obtenir(d, "/scripts?tab=sources&source="+a+"&path=cisco", tech).Body.String()
+	corps = obtenir(d, "/scripts?o="+a+"&path=cisco", tech).Body.String()
 	if v := visibles(corps); !slices.Equal(v, []string{"Diagnostic", "Récupérer la config"}) {
 		t.Errorf("Atelier › cisco : %q", v)
 	}
-	if !strings.Contains(corps, `href="/scripts?tab=sources&amp;source=`+a+`&amp;path=cisco" aria-current="page"`) {
+	if !strings.Contains(corps, `href="/scripts?o=`+a+`&amp;path=cisco" aria-current="page"`) {
 		t.Error("nœud courant non marqué")
 	}
-	// Onglet Sources sans source : la première.
-	if v := visibles(obtenir(d, "/scripts?tab=sources", tech).Body.String()); !slices.Equal(v, []string{"Diagnostic", "Ping étendu", "Récupérer la config"}) {
-		t.Errorf("Sources : %q", v)
+	if !strings.Contains(corps, "Atelier › cisco/iosxe") || !strings.Contains(corps, "lecture seule") {
+		t.Error("origine ou état d'un script de source absent")
 	}
-	if v := visibles(obtenir(d, "/scripts?tab=mine&path=cisco", tech).Body.String()); !slices.Equal(v, []string{"Diagnostic"}) {
+	if v := visibles(obtenir(d, "/scripts?o=mine&path=cisco", tech).Body.String()); !slices.Equal(v, []string{"Diagnostic"}) {
 		t.Errorf("Mes scripts › cisco : %q", v)
 	}
-}
-
-func TestSourcesParDefautSansMesScripts(t *testing.T) {
-	d, admin, _, _, _ := catalogue(t)
-	if _, err := d.DB.Exec(`DELETE FROM scripts`); err != nil {
-		t.Fatal(err)
-	}
-	corps := obtenir(d, "/scripts", admin).Body.String()
-	if v := visibles(corps); !slices.Equal(v, []string{"Diagnostic"}) {
-		t.Errorf("défaut sans « Mes scripts » : %q", v)
-	}
-	if !strings.Contains(corps, `class="on" href="/scripts?tab=sources"`) {
-		t.Error("onglet Sources non sélectionné")
+	// Un nœud inconnu revient à Tout.
+	if v := visibles(obtenir(d, "/scripts?o=999", tech).Body.String()); len(v) != 6 {
+		t.Errorf("nœud inconnu : %q", v)
 	}
 }
 
-func TestRechercheSansAccent(t *testing.T) {
-	d, _, tech, _, _ := arborescence(t)
-	corps := obtenir(d, "/scripts?tab=sources&q=RECUPERER", tech).Body.String()
+// TestCatalogueRecherche : la recherche ignore accents et casse, porte sur
+// le nom, le slug, la description et la compatibilité, dans le nœud ;
+// les puces filtrent le public.
+func TestCatalogueRecherche(t *testing.T) {
+	d, _, tech, atelier, _ := arborescence(t)
+	a := strconv.FormatInt(atelier, 10)
+	corps := obtenir(d, "/scripts?q=RECUPERER", tech).Body.String()
 	if v := visibles(corps); !slices.Equal(v, []string{"Récupérer la config"}) {
 		t.Errorf("recuperer : %q", v)
-	}
-	if !strings.Contains(corps, "Atelier › cisco/iosxe") {
-		t.Error("source et dossier du résultat absents")
 	}
 	if !strings.Contains(corps, `name="q" value="RECUPERER"`) {
 		t.Error("recherche non reprise dans le champ")
 	}
-	// Description, slug et compatibilité.
 	for q, veut := range map[string][]string{
 		"joignabilite": {"Ping étendu"},
 		"sauvegarde":   {"Récupérer la config"},
-		"ios-xe":       {"Créer un VLAN", "Diagnostic", "Récupérer la config"},
+		"ios-xe":       {"Créer un VLAN", "Diagnostic", "Diagnostic", "Récupérer la config"},
 	} {
-		if v := visibles(obtenir(d, "/scripts?tab=sources&q="+q, tech).Body.String()); !slices.Equal(v, veut) {
+		if v := visibles(obtenir(d, "/scripts?q="+q, tech).Body.String()); !slices.Equal(v, veut) {
 			t.Errorf("%s : %q, %q attendu", q, v, veut)
 		}
 	}
+	if v := visibles(obtenir(d, "/scripts?o=mine&q=diagnostic", tech).Body.String()); !slices.Equal(v, []string{"Diagnostic"}) {
+		t.Errorf("Mes scripts : %q", v)
+	}
+	if v := visibles(obtenir(d, "/scripts?o="+a+"&path=network&q=diagnostic", tech).Body.String()); len(v) != 0 {
+		t.Errorf("hors du dossier courant : %q", v)
+	}
+	if v := visibles(obtenir(d, "/scripts?p=client", tech).Body.String()); !slices.Equal(v, []string{"Ping étendu"}) {
+		t.Errorf("public client : %q", v)
+	}
+	if v := visibles(obtenir(d, "/scripts?p=publies", tech).Body.String()); len(v) != 0 {
+		t.Errorf("publiés : %q", v)
+	}
+	// Une recherche hostile ressort échappée.
+	corps = obtenir(d, `/scripts?q=%22%3E%3Cimg+src%3Dx%3E`, tech).Body.String()
+	if strings.Contains(corps, `"><img src=x>`) {
+		t.Error("recherche non échappée")
+	}
 }
 
-func TestRechercheLimiteeALOnglet(t *testing.T) {
-	d, _, tech, atelier, _ := arborescence(t)
-	a := strconv.FormatInt(atelier, 10)
-	corps := obtenir(d, "/scripts?tab=mine&q=diagnostic", tech).Body.String()
-	if v := visibles(corps); !slices.Equal(v, []string{"Diagnostic"}) || !strings.Contains(corps, "Mes scripts › cisco/ios") {
-		t.Errorf("onglet Mes scripts : %q", v)
+// TestPanneauScript : ?sel= ouvre le panneau du script ; « Lancer sur »
+// n'est proposé que pour un script signé du hub ; une valeur inconnue
+// n'ouvre rien.
+func TestPanneauScript(t *testing.T) {
+	d, admin, tech, _, _ := arborescence(t)
+	var id int64
+	d.DB.QueryRow(`SELECT id FROM scripts WHERE slug = 'reset-poe'`).Scan(&id)
+	if id == 0 {
+		d.DB.QueryRow(`SELECT id FROM scripts WHERE nom = 'Reset ports PoE'`).Scan(&id)
 	}
-	corps = obtenir(d, "/scripts?tab=mine&q=diagnostic&all=1", tech).Body.String()
-	if v := visibles(corps); !slices.Equal(v, []string{"Diagnostic", "Diagnostic"}) || !strings.Contains(corps, "Atelier › cisco/ios") {
-		t.Errorf("partout : %q", v)
+	sel := "m" + strconv.FormatInt(id, 10)
+	corps := obtenir(d, "/scripts?sel="+sel, tech).Body.String()
+	if !strings.Contains(corps, `class="drawer open"`) || !strings.Contains(corps, "Coupe puis rallume") || !strings.Contains(corps, "Ports") {
+		t.Fatalf("panneau absent ou incomplet\n%s", corps)
 	}
-	if !strings.Contains(corps, `name="all" value="1" checked`) {
-		t.Error("case « partout » non reprise")
+	if !strings.Contains(corps, `href="/scripts/`+strconv.FormatInt(id, 10)+`"`) {
+		t.Error("« Ouvrir le script » absent")
 	}
-	// Le lien vers la fiche porte l'état de retour.
-	if !strings.Contains(corps, `href="/scripts/sources/`) || !strings.Contains(corps, `?q=diagnostic&amp;all=1"`) {
-		t.Error("paramètres de retour absents des liens")
+	if strings.Contains(corps, `action="/scripts/`+strconv.FormatInt(id, 10)+`/runs/new"`) {
+		t.Error("« Lancer sur » pour un script non signé")
 	}
-	if v := visibles(obtenir(d, "/scripts?tab=sources&source="+a+"&path=network&q=diagnostic", tech).Body.String()); !slices.Equal(v, []string{"Diagnostic"}) {
-		t.Errorf("onglet Sources hors du dossier courant : %q", v)
+	signerEtPublierEnBase(t, d, id)
+	d.DB.Exec(`INSERT INTO boitiers (id, nom, version_agent) VALUES (7, 'Relais-07', '0.7.0')`)
+	d.Agents.(interface{ Connecter(int64) }).Connecter(7)
+	corps = obtenir(d, "/scripts?sel="+sel, admin).Body.String()
+	if !strings.Contains(corps, `action="/scripts/`+strconv.FormatInt(id, 10)+`/runs/new"`) || !strings.Contains(corps, "Relais-07") {
+		t.Error("« Lancer sur » absent pour un script signé")
 	}
-	if v := visibles(obtenir(d, "/scripts?tab=sources&q=introuvable", tech).Body.String()); len(v) != 0 {
-		t.Errorf("recherche vide : %q", v)
+	if strings.Contains(obtenir(d, "/scripts?sel=m999", tech).Body.String(), `class="drawer open"`) {
+		t.Error("panneau ouvert pour un script inconnu")
+	}
+	if strings.Contains(obtenir(d, `/scripts?sel=%22%3E%3Cb%3E`, tech).Body.String(), `"><b>`) {
+		t.Error("sel non échappé")
 	}
 }
 
 func TestListeDroits(t *testing.T) {
 	d, admin, tech, _, _ := arborescence(t)
-	for _, onglet := range []string{"mine", "sources"} {
-		if strings.Contains(obtenir(d, "/scripts?tab="+onglet, tech).Body.String(), `name="archive"`) {
-			t.Errorf("%s : import proposé au technicien", onglet)
-		}
-		if !strings.Contains(obtenir(d, "/scripts?tab="+onglet, admin).Body.String(), `name="archive"`) {
-			t.Errorf("%s : import absent pour l'admin", onglet)
-		}
+	if strings.Contains(obtenir(d, "/scripts", tech).Body.String(), `name="archive"`) {
+		t.Error("import proposé au technicien")
+	}
+	if !strings.Contains(obtenir(d, "/scripts", admin).Body.String(), `name="archive"`) {
+		t.Error("import absent pour l'admin")
 	}
 }
 
@@ -196,30 +208,21 @@ func TestFilDAriane(t *testing.T) {
 	d.DB.QueryRow(`SELECT id FROM source_elements WHERE chemin = 'scripts/cisco/ios/diagnostic'`).Scan(&element)
 	d.DB.QueryRow(`SELECT id FROM scripts WHERE dossier = 'cisco/ios'`).Scan(&copie)
 
-	corps := obtenir(d, "/scripts/sources/"+strconv.FormatInt(element, 10)+"?q=diag&all=1", admin).Body.String()
-	for _, lien := range []string{
-		`href="/scripts"`,
-		`href="/scripts?tab=sources&amp;q=diag&amp;all=1"`,
-		`href="/scripts?tab=sources&amp;source=` + a + `&amp;q=diag&amp;all=1"`,
-		`href="/scripts?tab=sources&amp;source=` + a + `&amp;path=cisco&amp;q=diag&amp;all=1"`,
-		`href="/scripts?tab=sources&amp;source=` + a + `&amp;path=cisco%2Fios&amp;q=diag&amp;all=1"`,
-	} {
+	corps := obtenir(d, "/scripts/sources/"+strconv.FormatInt(element, 10), admin).Body.String()
+	for _, lien := range []string{`href="/scripts"`, `href="/scripts?o=` + a + `&amp;path=cisco%2Fios"`} {
 		if !strings.Contains(corps, lien) {
 			t.Errorf("fiche de source : %s absent", lien)
 		}
 	}
-	if strings.Contains(corps, `class="btn" href="/scripts"`) || !strings.Contains(corps, "Copier dans ma bibliothèque") {
-		t.Error("bouton « Scripts » isolé présent, ou copie absente")
+	if !strings.Contains(corps, "Copier dans mes scripts") {
+		t.Error("copie absente")
 	}
-
 	corps = obtenir(d, "/scripts/"+strconv.FormatInt(copie, 10), admin).Body.String()
-	for _, lien := range []string{`href="/scripts?tab=mine"`, `href="/scripts?tab=mine&amp;path=cisco"`, `href="/scripts?tab=mine&amp;path=cisco%2Fios"`} {
-		if !strings.Contains(corps, lien) {
-			t.Errorf("fiche : %s absent", lien)
-		}
+	if !strings.Contains(corps, `href="/scripts?o=mine&amp;path=cisco%2Fios"`) {
+		t.Error("fiche : retour au dossier absent")
 	}
-	if strings.Contains(corps, `class="btn" href="/scripts"`) || !strings.Contains(corps, "copié de Atelier") || !strings.Contains(corps, "Retirer") {
-		t.Error("bouton isolé présent, ou badge / retrait absent")
+	if !strings.Contains(corps, "copié de Atelier") || !strings.Contains(corps, "Retirer") {
+		t.Error("badge de copie ou retrait absent")
 	}
 }
 
@@ -233,12 +236,12 @@ func TestArbreCatalogueParConstructeur(t *testing.T) {
 	elementScript(t, d, s, "network/ping",
 		strings.Replace(manifesteDiagnostic, "nom: Diagnostic", "nom: Ping", 1), archiveDiagnostic(t, "1.0.0"))
 	id := strconv.FormatInt(s, 10)
-	corps := obtenir(d, "/scripts?tab=sources&source="+id, admin).Body.String()
+	corps := obtenir(d, "/scripts?o="+id, admin).Body.String()
 	for lien, n := range map[string]int{
-		"/scripts?tab=sources&source=" + id:                       3,
-		"/scripts?tab=sources&source=" + id + "&path=cisco":       1,
-		"/scripts?tab=sources&source=" + id + "&path=cisco%2Fios": 1,
-		"/scripts?tab=sources&source=" + id + "&path=network":     2,
+		"/scripts?o=" + id:                       3,
+		"/scripts?o=" + id + "&path=cisco":       1,
+		"/scripts?o=" + id + "&path=cisco%2Fios": 1,
+		"/scripts?o=" + id + "&path=network":     2,
 	} {
 		if c := compte(corps, lien); c != n {
 			t.Errorf("%s : compte %d, %d attendu", lien, c, n)

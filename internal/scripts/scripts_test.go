@@ -542,9 +542,8 @@ func TestCatalogueAvecSources(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(corps, "Mes scripts") || !strings.Contains(corps, "Reset ports PoE") {
 		t.Fatalf("liste : %d\n%s", w.Code, corps)
 	}
-	corps = obtenir(d, "/scripts?tab=sources", tech).Body.String()
 	lien := `href="/scripts/sources/` + strconv.FormatInt(element, 10) + `"`
-	if v := visibles(corps); len(v) != 1 || v[0] != "Diagnostic" || !strings.Contains(corps, lien) || !strings.Contains(corps, "Atelier › cisco/ios") {
+	if v := visibles(corps); len(v) != 2 || v[0] != "Diagnostic" || !strings.Contains(corps, lien) || !strings.Contains(corps, "Atelier › cisco/ios") {
 		t.Errorf("script de la source absent : %q\n%s", v, corps)
 	}
 
@@ -560,7 +559,7 @@ func TestCatalogueAvecSources(t *testing.T) {
 		t.Errorf("détail technicien : %d, copie proposée : %v", w.Code, strings.Contains(corps, chemin+"/copy"))
 	}
 	corps = obtenir(d, chemin, admin).Body.String()
-	if !strings.Contains(corps, `action="`+chemin+`/copy"`) || !strings.Contains(corps, "Copier dans ma bibliothèque") {
+	if !strings.Contains(corps, `action="`+chemin+`/copy"`) || !strings.Contains(corps, "Copier dans mes scripts") {
 		t.Error("copie non proposée à l'admin")
 	}
 	if w := obtenir(d, "/scripts/sources/999", tech); w.Code != http.StatusNotFound {
@@ -625,7 +624,7 @@ func TestCopieScriptModifiable(t *testing.T) {
 		t.Errorf("seconde copie : %d, 409 attendu", w.Code)
 	}
 
-	corps := obtenir(d, "/scripts?tab=mine", tech).Body.String()
+	corps := obtenir(d, "/scripts?o=mine", tech).Body.String()
 	if !strings.Contains(corps, "copié de Atelier") || !strings.Contains(corps, "Mes scripts › cisco/ios") {
 		t.Errorf("badge de copie ou dossier absent de « Mes scripts »\n%s", corps)
 	}
@@ -663,11 +662,11 @@ func TestRetirerScript(t *testing.T) {
 	if retire == 0 || nombreScripts(t, d) != 1 {
 		t.Fatalf("retire_le %d, %d scripts", retire, nombreScripts(t, d))
 	}
-	corps := obtenir(d, "/scripts?tab=mine", tech).Body.String()
-	if strings.Contains(corps, "Reset ports PoE") || !strings.Contains(corps, `href="/scripts?tab=mine&amp;retired=1"`) {
+	corps := obtenir(d, "/scripts?o=mine", tech).Body.String()
+	if strings.Contains(corps, "Reset ports PoE") || !strings.Contains(corps, `href="/scripts?o=mine&amp;retired=1"`) {
 		t.Error("script retiré affiché par défaut, ou lien des retirés absent")
 	}
-	corps = obtenir(d, "/scripts?tab=mine&retired=1", tech).Body.String()
+	corps = obtenir(d, "/scripts?o=mine&retired=1", tech).Body.String()
 	if v := visibles(corps); len(v) != 1 || v[0] != "Reset ports PoE" || !strings.Contains(corps, "retiré") {
 		t.Error("script retiré absent de « Afficher les retirés »")
 	}
@@ -714,7 +713,7 @@ func TestDetailPublication(t *testing.T) {
 	}
 	chemin := "/scripts/" + strconv.FormatInt(id, 10)
 	corps := obtenir(d, chemin, admin).Body.String()
-	for _, m := range []string{"Non signé", `href="` + chemin + `/publications/new"`, "Signer et publier", `href="/settings/signing"`} {
+	for _, m := range []string{`href="` + chemin + `/publications/new"`, "Signer et publier", `href="/settings/sources"`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("admin, non signé : %q absent", m)
 		}

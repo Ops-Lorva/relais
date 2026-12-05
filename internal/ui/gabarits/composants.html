@@ -28,3 +28,12 @@
 
 {{define "onglets-activite"}}<div class="ph"><h1>{{t "ui.nav.activity"}}</h1></div>
 <nav class="tabs" aria-label="{{t "ui.tabs.label"}}"><a{{if eq .Nav "sessions"}} class="on"{{end}} href="/sessions"{{if eq .Nav "sessions"}} aria-current="page"{{end}}>{{t "ui.activity.sessions"}}</a>{{if estAdmin .Utilisateur}}<a{{if eq .Nav "journal"}} class="on"{{end}} href="/audit"{{if eq .Nav "journal"}} aria-current="page"{{end}}>{{t "ui.activity.journal"}}</a>{{end}}</nav>{{end}}
+
+{{define "entete-scripts"}}<div class="ph"><h1>{{t "ui.nav.scripts"}}</h1>{{if estAdmin .Utilisateur}}<div class="r"><details class="ren import"><summary class="btn">{{t "ui.scripts.import"}}</summary>
+<form method="post" action="/scripts" enctype="multipart/form-data"><input class="in" type="file" name="archive" accept=".zip,application/zip" required aria-label="{{t "ui.scripts.import"}}"><button class="btn sm pri" type="submit">{{t "ui.scripts.import.submit"}}</button></form></details></div>{{end}}</div>
+{{template "onglets" .Donnees.Onglets}}{{end}}
+
+{{define "lancer-sur"}}<form class="inl" method="get" action="/scripts/{{.ID}}/runs/new"><select class="sel" name="boitier" aria-label="{{t "ui.scripts.run_on"}}" required data-soumettre>
+<option value="">{{if .Boitiers}}{{t "ui.scripts.run.choose"}}{{else}}{{t "ui.scripts.run.none"}}{{end}}</option>
+{{- range .Boitiers}}<option value="{{.ID}}">{{.Nom}}{{with .Site}} · {{.}}{{end}}</option>{{end -}}
+</select><noscript><button class="btn sm" type="submit">{{t "ui.scripts.run"}}</button></noscript></form>{{end}}

@@ -12,6 +12,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/selecteur"
 	"github.com/Ops-Lorva/relais/internal/signature"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -160,17 +161,24 @@ type choix struct {
 	Ancien bool // agent sans scripts : ne recevra rien
 }
 
-// donneesPublier est la donnée de publier.html.
+// donneesPublier est la donnée de publier.html. Selection : la cible
+// choisie (tous ou selection) ; Sel : sites et groupes retenus par le
+// sélecteur ; Coches : boîtiers cochés.
 type donneesPublier struct {
 	ScriptID      int64
 	Nom           string
 	Slug, Version string
 	Cle           *Cle
 	Charge        string
-	Sites         []choix
+	Selection     bool
+	Sel           selecteur.Selecteur
 	Boitiers      []choix
+	Coches        map[int64]bool
 	Anciens       int // boîtiers dont l'agent ne sert pas les scripts
 }
+
+// champCible préfixe les champs du sélecteur de la cible.
+const champCible = "dest"
 
 func idScript(r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -183,10 +191,20 @@ func pagePublier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "publication.error.not_found"))
 		return
 	}
-	afficherPublier(w, r, d, id, http.StatusOK, "")
+	afficherPublier(w, r, d, id, saisie{}, http.StatusOK, "")
 }
 
-func afficherPublier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, code int, message string) {
+// saisie est ce que la page réaffiche d'un envoi : choix de la cible,
+// sites et groupes retenus, boîtiers cochés, recherche du sélecteur.
+type saisie struct {
+	Selection bool
+	Sel       selecteur.Selection
+	Boitiers  []int64
+	Q         string
+	Ouvrir    bool
+}
+
+func afficherPublier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, sa saisie, code int, message string) {
 	ctx := r.Context()
 	s, err := lireScript(ctx, d, id)
 	if errors.Is(err, ErrIntrouvable) {
@@ -197,7 +215,20 @@ func afficherPublier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int
 		erreurInterne(w, r, err)
 		return
 	}
-	f := donneesPublier{ScriptID: id, Nom: s.Nom, Slug: s.Slug, Version: s.Version}
+	f := donneesPublier{ScriptID: id, Nom: s.Nom, Slug: s.Slug, Version: s.Version, Selection: sa.Selection, Coches: map[int64]bool{}}
+	for _, b := range sa.Boitiers {
+		f.Coches[b] = true
+	}
+	if f.Sel, err = selecteur.Construire(ctx, d, champCible, "gs", sa.Sel); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if sa.Ouvrir {
+		if err := f.Sel.Ouvrir(ctx, d, sa.Q); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+	}
 	if c, err := CleActive(ctx, d); err == nil {
 		f.Cle = &c
 	} else if !errors.Is(err, ErrPasDeCle) {
@@ -221,25 +252,12 @@ func afficherPublier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int
 		return
 	}
 	ui.Afficher(w, r, gabarits, "publier", ui.Page{Code: code, Titre: i18n.TC(ctx, "publication.publish.title", s.Nom), Nav: "scripts",
-		Donnees: f, Message: message})
+		Refaite: true, Donnees: f, Message: message})
 }
 
-// lireChoix lit les sites et les boîtiers non révoqués proposés en cible.
+// lireChoix lit les boîtiers non révoqués proposés en cible.
 func lireChoix(ctx context.Context, d *app.Deps, f *donneesPublier) error {
-	rows, err := d.DB.QueryContext(ctx, `SELECT id, IFNULL(nom, '') FROM sites ORDER BY nom, id`)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var c choix
-		if err := rows.Scan(&c.ID, &c.Nom); err != nil {
-			rows.Close()
-			return err
-		}
-		f.Sites = append(f.Sites, c)
-	}
-	rows.Close()
-	rows, err = d.DB.QueryContext(ctx, `SELECT b.id, IFNULL(b.nom, ''), IFNULL(s.nom, ''), IFNULL(b.version_agent, '')
+	rows, err := d.DB.QueryContext(ctx, `SELECT b.id, IFNULL(b.nom, ''), IFNULL(s.nom, ''), IFNULL(b.version_agent, '')
 		FROM boitiers b LEFT JOIN sites s ON s.id = b.site_id WHERE b.revoque_le IS NULL ORDER BY b.nom, b.id`)
 	if err != nil {
 		return err
@@ -286,14 +304,27 @@ func publierHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "publication.error.not_found"))
 		return
 	}
-	r.ParseForm()
-	c := Cible{Tous: r.PostForm.Get("cible") == cibleTous}
-	sites, ok1 := lireIDs(r.PostForm["site"])
-	boitiers, ok2 := lireIDs(r.PostForm["boitier"])
-	if !c.Tous {
-		c.Sites, c.Boitiers = sites, boitiers
-	}
 	ctx := r.Context()
+	sel, action, q := selecteur.Lire(r, champCible)
+	c := Cible{Tous: r.PostForm.Get("cible") == cibleTous}
+	sites, ok1 := lireIDs(r.PostForm["site"]) // ancien formulaire
+	boitiers, ok2 := lireIDs(r.PostForm["boitier"])
+	sa := saisie{Selection: !c.Tous, Boitiers: boitiers, Q: q}
+	if action != "" {
+		// Action du sélecteur : la page se réaffiche, rien n'est publié.
+		var err error
+		if sa.Sel, err = selecteur.Appliquer(ctx, d, sel, action); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		sa.Ouvrir = action == "?"
+		afficherPublier(w, r, d, id, sa, http.StatusOK, "")
+		return
+	}
+	sa.Sel = sel
+	if !c.Tous {
+		c.Sites, c.Boitiers, c.Groupes = append(sel.Sites, sites...), boitiers, sel.Groupes
+	}
 	var err error
 	if !ok1 || !ok2 {
 		err = ErrCible
@@ -310,7 +341,7 @@ func publierHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			ui.Erreur(w, r, code, i18n.TC(ctx, cle))
 			return
 		}
-		afficherPublier(w, r, d, id, code, i18n.TC(ctx, cle))
+		afficherPublier(w, r, d, id, sa, code, i18n.TC(ctx, cle))
 		return
 	}
 	http.Redirect(w, r, "/scripts/"+strconv.FormatInt(id, 10), http.StatusSeeOther)

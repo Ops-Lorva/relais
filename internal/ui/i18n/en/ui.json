@@ -94,5 +94,14 @@
   "ui.activity.sessions": "Sessions",
   "ui.activity.journal": "Audit log",
   "ui.role.admin": "admin",
-  "ui.role.technician": "technician"
+  "ui.role.technician": "technician",
+  "ui.scripts.catalogue": "Catalog",
+  "ui.scripts.operations": "Operations",
+  "ui.scripts.executions": "Runs",
+  "ui.scripts.import": "Import a folder",
+  "ui.scripts.import.submit": "Import",
+  "ui.scripts.run_on": "Run on",
+  "ui.scripts.run.choose": "Choose a device",
+  "ui.scripts.run.none": "No device online",
+  "ui.scripts.run": "Open"
 }

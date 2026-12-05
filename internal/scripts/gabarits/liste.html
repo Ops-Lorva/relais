@@ -1,57 +1,45 @@
 {{define "titre"}}{{t "scripts.title"}}{{end}}
-{{define "tete"}}<style>
-.scr{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr);gap:16px;align-items:start}
-.scr-arbre ul{list-style:none;margin:0;padding:0 0 0 16px;font-size:14px}
-.scr-arbre>ul{padding:0}
-.scr-arbre li{padding:3px 0}
-.scr-arbre li.f{padding-left:16px}
-.scr-arbre summary{cursor:pointer}
-.scr-arbre a{color:inherit;text-decoration:none;overflow-wrap:anywhere}
-.scr-arbre a:hover{text-decoration:underline}
-.scr-arbre a[aria-current]{font-weight:600;color:var(--cable)}
-.scr-arbre .badge{margin-left:6px;font-weight:500;color:var(--muted)}
-.subtabs .badge{font-weight:500}
-@media (max-width:760px){.scr{grid-template-columns:minmax(0,1fr)}}
-</style>{{end}}
-{{define "noeud"}}{{if .Enfants}}<li><details{{if .Ouvert}} open{{end}}><summary>{{template "entree" .}}</summary><ul>
-{{- range .Enfants}}{{template "noeud" .}}{{end}}</ul></details></li>{{else}}<li class="f">{{template "entree" .}}</li>{{end}}{{end}}
-{{define "entree"}}<a href="{{.Lien}}"{{if .Courant}} aria-current="page"{{end}}>{{.Nom}}</a><small class="badge">{{.Compte}}</small>{{end}}
-{{define "contenu"}}{{$v := .Donnees}}<div class="hrow"><h3>{{t "scripts.title"}}</h3>{{if estAdmin .Utilisateur}}<form class="right row" method="post" action="/scripts" enctype="multipart/form-data">
-  <input type="file" name="archive" accept=".zip,application/zip" required aria-label="{{t "scripts.import"}}">
-  <button class="btn" type="submit">{{t "scripts.import"}}</button>
-</form>{{end}}</div>
-{{with .Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
-<div class="subtabs">
-<a{{if eq $v.Onglet "mine"}} class="on"{{end}} href="{{$v.LienMes}}">{{t "scripts.sources.mine"}} <small class="badge">{{$v.CompteMes}}</small></a>
-<a{{if eq $v.Onglet "sources"}} class="on"{{end}} href="{{$v.LienSources}}">{{t "scripts.tab.sources"}} <small class="badge">{{$v.CompteSources}}</small></a>
+{{define "contenu"}}{{$v := .Donnees}}
+{{template "entete-scripts" .}}
+
+{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+<div class="cols">
+<nav class="card tree" aria-label="{{t "scripts.tree"}}">
+{{- range $v.Arbre}}<a{{if .Niveau}} class="l{{.Niveau}}"{{end}} href="{{.Lien}}"{{if .Courant}} aria-current="page"{{end}}>{{.Nom}} <small>{{.Compte}}</small></a>{{end -}}
+</nav>
+<div>
+<form class="filters" method="get" action="/scripts" role="search" data-recherche-scripts>
+{{- with $v.Ici.Racine}}<input type="hidden" name="o" value="{{.}}">{{end}}
+{{- with $v.Ici.Chemin}}<input type="hidden" name="path" value="{{.}}">{{end}}
+{{- with $v.Public}}<input type="hidden" name="p" value="{{.}}">{{end}}
+{{- if $v.Retires}}<input type="hidden" name="retired" value="1">{{end}}
+<label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" name="q" value="{{$v.Q}}" placeholder="{{t "scripts.search.placeholder"}}" aria-label="{{t "scripts.search.label"}}" maxlength="100"></label>
+<noscript><button class="btn sm" type="submit">{{t "scripts.search.submit"}}</button></noscript>
+{{template "puces" $v.Puces}}
+{{- with $v.LienRetires}}<a class="chip" href="{{.}}" aria-pressed="{{$v.Retires}}">{{t "scripts.sources.show_retired"}}</a>{{end}}
+</form>
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "scripts.col.script"}}</th><th class="hide-s">{{t "scripts.col.origin"}}</th><th>{{t "scripts.field.version"}}</th><th class="hide-s">{{t "scripts.field.audience"}}</th><th>{{t "scripts.col.state"}}</th></tr></thead>
+<tbody>
+{{- range $v.Lignes}}
+<tr data-sel="{{.Sel}}" data-href="{{avec $.Adresse "sel" .Sel}}" data-t="{{.Texte}}" tabindex="0"{{if and $v.Sel (eq .Sel $v.Sel.Script.Sel)}} class="sel"{{end}}{{if .Cache}} hidden{{end}}>
+<td><a class="rl" href="{{.Lien}}">{{.Nom}}</a>{{with .Copie}} <span class="badge">{{t "scripts.sources.copied_from" .}}</span>{{end}}</td>
+<td class="hide-s">{{.Origine langue}}</td><td>{{.Version}}</td><td class="hide-s">{{.PublicLibelle langue}}</td>
+<td>{{template "etat-script" .}}</td></tr>
+{{- end}}
+<tr class="nolink" data-vide{{if $v.Visibles}} hidden{{end}}><td colspan="5" class="empty">{{t "scripts.none"}}</td></tr>
+</tbody></table></div>
 </div>
-<div class="scr">
-  <nav class="card scr-arbre" aria-label="{{t "scripts.tree"}}"><ul>
-  {{- range $v.Arbre}}{{template "noeud" .}}{{else}}<li class="f" style="color:var(--muted)">{{t "scripts.none"}}</li>{{end}}</ul></nav>
-  <div class="stack">
-    <form class="row" method="get" action="/scripts" role="search" data-recherche-scripts>
-      <input type="hidden" name="tab" value="{{$v.Onglet}}">
-      {{- with $v.SourceID}}<input type="hidden" name="source" value="{{.}}">{{end}}
-      {{- with $v.Chemin}}<input type="hidden" name="path" value="{{.}}">{{end}}
-      {{- if $v.Etat.Retires}}<input type="hidden" name="retired" value="1">{{end}}
-      <label class="row" style="flex:1;min-width:220px">{{t "scripts.search.label"}} <input type="search" name="q" value="{{$v.Etat.Q}}" style="flex:1;min-width:140px"></label>
-      <label class="row"><input type="checkbox" name="all" value="1"{{if $v.Etat.Partout}} checked{{end}}> {{t "scripts.search.all"}}</label>
-      <button class="btn" type="submit">{{t "scripts.search.submit"}}</button>
-    </form>
-    <div class="hrow"><div style="font-size:14px;color:var(--muted)">{{range $i, $m := $v.Fil}}{{if $i}} › {{end}}<a href="{{$m.Lien}}" style="color:inherit">{{$m.Nom}}</a>{{end}}</div>
-    {{- if eq $v.Onglet "mine"}}{{if $v.Etat.Retires}}<a class="btn right" href="{{$v.LienRetires}}">{{t "scripts.sources.hide_retired"}}</a>{{else if $v.ARetirer}}<a class="btn right" href="{{$v.LienRetires}}">{{t "scripts.sources.show_retired"}}</a>{{end}}
-    {{- else}}<span class="badge right">{{t "scripts.sources.read_only"}}</span>{{end}}</div>
-    <div class="tw"><table class="t">
-      <thead><tr><th>{{t "scripts.col.script"}}</th><th>{{t "scripts.col.description"}}</th><th>{{t "scripts.field.version"}}</th><th>{{t "scripts.col.origin"}}</th></tr></thead>
-      <tbody>
-      {{- range $v.Lignes}}
-        <tr data-o="{{.Onglet}}" data-s="{{if .Element}}{{.SourceID}}{{end}}" data-d="{{.Dossier}}" data-t="{{.Texte}}"{{if .Cache}} hidden{{end}}>
-          <td><a href="{{.Lien}}">{{.Nom}}</a>{{with .Copie}} <span class="badge">{{t "scripts.sources.copied_from" .}}</span>{{end}}{{if not .Element}} <span class="badge">{{.EtatLibelle langue}}</span>{{if .Retire}} <span class="badge">{{t "scripts.sources.retired"}}</span>{{end}}{{end}}</td>
-          <td{{with .Description}} title="{{.}}"{{end}}>{{or .Resume "—"}}</td><td>{{.Version}}</td><td>{{if .Element}}{{.Source}}{{else}}{{t "scripts.sources.mine"}}{{end}}{{with .Dossier}} › {{.}}{{end}}</td></tr>
-      {{- end}}
-        <tr data-vide{{if $v.Visibles}} hidden{{end}}><td colspan="4" style="color:var(--muted)">{{t "scripts.none"}}</td></tr>
-      </tbody>
-    </table></div>
-  </div>
-</div>{{end}}
+</div>
+{{end}}
+{{define "etat-script"}}{{if .Element}}<span class="badge">{{t "scripts.sources.read_only"}}</span>{{else if .Retire}}<span class="badge">{{t "scripts.sources.retired"}}</span>{{else if eq .Etat "publie"}}<span class="badge ok">{{.EtatLibelle langue}}</span>{{else}}<span class="badge up">{{.EtatLibelle langue}}</span>{{end}}{{end}}
+{{define "panneau"}}{{with .Donnees.Sel}}{{$s := .Script}}<aside class="drawer open" aria-labelledby="panneau-titre">
+<div class="dh"><div><h2 class="h2" id="panneau-titre" style="margin:0;font:700 20px 'Barlow Semi Condensed'">{{$s.Nom}}</h2><div class="muted" style="margin-top:4px;font-size:13px">{{$s.Origine langue}} · {{$s.Version}}</div></div>{{template "panneau-fermer" .Fermer}}</div>
+{{- with $s.Description}}<div class="ds">{{.}}</div>{{end}}
+<div class="ds"><h3>{{t "scripts.parameters"}}</h3>{{with $s.Manifeste.Parametres}}<dl class="kv">{{range .}}<dt>{{or .Libelle .ID}}</dt><dd>{{.Type}}</dd>{{end}}</dl>{{else}}<div class="empty" style="padding:0">{{t "scripts.no_parameters"}}</div>{{end}}</div>
+{{- with .Lancer}}
+<div class="ds"><h3>{{t "ui.scripts.run_on"}}</h3>{{template "lancer-sur" .}}</div>
+{{- end}}
+<div class="ds"><div class="acts"><a class="btn" href="{{$s.Lien}}">{{t "scripts.open"}}</a></div></div>
+</aside>{{end}}{{end}}
 {{define "scripts"}}<script src="/static/js/scripts-liste.js"></script>{{end}}

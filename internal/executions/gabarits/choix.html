@@ -1,17 +1,16 @@
-{{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{$.Titre}}</h3><div class="right"><a class="btn" href="/scripts/{{.Script.ID}}">{{t "executions.script"}}</a></div></div>
-{{with .Script.Description}}<p style="color:var(--muted)">{{.}}</p>{{end}}
+{{define "contenu"}}{{with .Donnees}}{{$v := .}}<div class="crumb"><a href="/scripts">{{t "ui.nav.scripts"}}</a> / <a href="/scripts/{{.Script.ID}}">{{.Script.Nom}}</a></div>
+<div class="ph"><h1>{{$.Titre}}</h1></div>
 {{- if .Boitiers}}
 <div class="tw"><table class="t">
-<thead><tr><th>{{t "executions.col.device"}}</th><th>{{t "executions.col.site"}}</th><th>{{t "executions.col.state"}}</th><th></th></tr></thead>
+<thead><tr><th>{{t "executions.col.device"}}</th><th class="hide-s">{{t "executions.col.site"}}</th><th>{{t "executions.col.state"}}</th><th></th></tr></thead>
 <tbody>
 {{- range .Boitiers}}
-<tr><td><b>{{.Nom}}</b></td><td>{{or .Site "—"}}</td>
-<td>{{if .SansScripts}}<span class="badge ko">{{t "executions.device.outdated"}}</span>{{else if .EnLigne}}<span class="row"><span class="dot ok"></span>{{t "executions.device.online"}}</span>{{else}}<span class="row"><span class="dot off"></span>{{t "executions.device.offline"}}</span>{{end}}</td>
-<td class="num">{{if and .EnLigne (not .SansScripts)}}<a class="btn pri" href="/devices/{{.ID}}/scripts/{{$.Donnees.Script.ID}}">{{t "executions.run"}}</a>{{end}}</td></tr>
+<tr class="nolink"><td class="n">{{.Nom}}</td><td class="hide-s">{{or .Site "—"}}</td>
+<td>{{if .SansScripts}}<span class="badge ko">{{t "executions.device.outdated"}}</span>{{else if .EnLigne}}<span class="st"><span class="dot ok"></span>{{t "executions.device.online"}}</span>{{else}}<span class="st"><span class="dot off"></span>{{t "executions.device.offline"}}</span>{{end}}</td>
+<td class="acts2">{{if and .EnLigne (not .SansScripts)}}<a class="btn sm pri" href="{{$v.Terminal .}}">{{t "executions.run"}}</a>{{end}}</td></tr>
 {{- end}}
 </tbody></table></div>
 {{- else}}
-<p style="color:var(--muted)">{{t "executions.choose.none"}}</p>
+<div class="tw"><div class="empty" style="padding:14px">{{t "executions.choose.none"}}</div></div>
 {{- end}}
 {{end}}{{end}}
-{{define "scripts"}}{{end}}

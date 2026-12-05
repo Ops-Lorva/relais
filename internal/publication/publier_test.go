@@ -194,7 +194,7 @@ func TestPublicationCiblee(t *testing.T) {
 		t.Errorf("agent 0.4.0 : %d message(s)", n)
 	}
 
-	pub := b.publier(url.Values{"cible": {"selection"}, "site": {"2"}})
+	pub := b.publier(url.Values{"cible": {"selection"}, "dest.s": {"2"}})
 	if s, _ := b.liste(5); len(s.Liste) != 1 || s.Liste[0].Slug != "diagnostic" || s.Liste[0].Signature == "" {
 		t.Errorf("boîtier 5 : %+v", s)
 	}
@@ -427,5 +427,39 @@ func TestPublicationSuitLeGroupe(t *testing.T) {
 	}
 	if l, _ := Liste(ctx, b.d, 5); len(l) != 0 {
 		t.Errorf("groupe archivé : %v", slugs(l))
+	}
+}
+
+// TestPublierVersGroupe : la page de publication choisit sites et groupes
+// par le sélecteur ; une action du sélecteur réaffiche sans rien publier,
+// l'envoi publie vers le groupe retenu.
+func TestPublierVersGroupe(t *testing.T) {
+	b := nouveauBanc(t)
+	b.creerCleHub()
+	b.groupe(1, "Région Est", 2)
+	page := b.envoyer(admin, "GET", "/scripts/10/publications/new", nil).Body.String()
+	if !strings.Contains(page, `data-pick="dest"`) || !strings.Contains(page, `name="boitier"`) {
+		t.Fatalf("sélecteur ou boîtiers absents :\n%s", page)
+	}
+	w := b.envoyer(admin, "POST", "/scripts/10/publications/new", url.Values{"cible": {"selection"}, "pk": {"dest:+g1"}})
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="dest.g" value="1"`) || !strings.Contains(w.Body.String(), "Région Est") {
+		t.Fatalf("ajout du groupe : %d\n%s", w.Code, w.Body)
+	}
+	if !strings.Contains(w.Body.String(), `value="selection" checked`) {
+		t.Error("choix de la cible perdu")
+	}
+	if n := b.compter(`SELECT COUNT(*) FROM publications`); n != 0 {
+		t.Fatalf("%d publication(s) sur une action du sélecteur", n)
+	}
+	b.publier(url.Values{"cible": {"selection"}, "dest.g": {"1"}})
+	var cible string
+	b.d.DB.QueryRow(`SELECT cible FROM publications ORDER BY id DESC LIMIT 1`).Scan(&cible)
+	if cible != `{"sites":null,"boitiers":null,"groupes":[1]}` {
+		t.Errorf("cible : %s", cible)
+	}
+	b.publier(url.Values{"cible": {"selection"}, "dest.s": {"2"}, "boitier": {"4"}})
+	b.d.DB.QueryRow(`SELECT cible FROM publications ORDER BY id DESC LIMIT 1`).Scan(&cible)
+	if cible != `{"sites":[2],"boitiers":[4]}` {
+		t.Errorf("cible sites et boîtier : %s", cible)
 	}
 }

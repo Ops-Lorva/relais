@@ -42,9 +42,12 @@ func fonctions(langue string) template.FuncMap {
 var parametres = map[string]bool{
 	"a": true, "b": true, "c": true, "code": true, "cron": true, "d": true, "device": true,
 	"done": true, "e": true, "exec": true, "f": true, "k": true, "o": true, "p": true,
-	"page": true, "q": true, "r": true, "run": true, "s": true, "sel": true, "side": true,
-	"site": true, "t": true, "v": true,
+	"page": true, "path": true, "q": true, "r": true, "retired": true, "run": true, "s": true,
+	"script": true, "sel": true, "side": true, "site": true, "state": true, "t": true, "user": true, "v": true,
 }
+
+// Avec est la fonction de gabarit avec, pour le code d'une page.
+func Avec(u *url.URL, paires ...any) (string, error) { return avec(u, paires...) }
 
 // avec rend l'adresse u (chemin et paramètres connus) où chaque paire
 // nom, valeur est posée ; une valeur vide ou nil retire le paramètre. Les

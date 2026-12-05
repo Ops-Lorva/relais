@@ -1,0 +1,85 @@
+package fiche
+
+import (
+	"context"
+	"strconv"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/ui"
+)
+
+// Onglets de la section Scripts.
+const (
+	OngletCatalogue  = "catalogue"
+	OngletOperations = "operations"
+	OngletExecutions = "executions"
+)
+
+// OngletsScripts rend les onglets de la section Scripts pour u, actif
+// marqué : Catalogue (scripts non retirés et scripts des sources
+// actives), Opérations (en attente du client sur les boîtiers visibles)
+// et Exécutions.
+func OngletsScripts(ctx context.Context, d *app.Deps, u *app.Utilisateur, actif string) ([]ui.Onglet, error) {
+	var catalogue, operations int
+	err := d.DB.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM scripts WHERE retire_le IS NULL) +
+		(SELECT COUNT(*) FROM source_elements e JOIN sources s ON s.id = e.source_id
+			WHERE s.active = 1 AND e.disparu_le IS NULL AND e.type = 'script')`).Scan(&catalogue)
+	if err != nil {
+		return nil, err
+	}
+	filtre, args := auth.FiltreBoitiers(u, "b")
+	err = d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM operations o JOIN boitiers b ON b.id = o.boitier_id
+		WHERE o.annulee_le IS NULL AND o.lancee_le IS NULL AND o.terminee_le IS NULL AND o.jusqua > ? AND `+filtre,
+		append([]any{time.Now().Unix()}, args...)...).Scan(&operations)
+	if err != nil {
+		return nil, err
+	}
+	compte := func(n int) string {
+		if n == 0 {
+			return ""
+		}
+		return strconv.Itoa(n)
+	}
+	langue := i18n.LangueDe(ctx)
+	return []ui.Onglet{
+		{Libelle: i18n.T(langue, "ui.scripts.catalogue"), URL: "/scripts", Compte: compte(catalogue), On: actif == OngletCatalogue},
+		{Libelle: i18n.T(langue, "ui.scripts.operations"), URL: "/operations", Compte: compte(operations), On: actif == OngletOperations},
+		{Libelle: i18n.T(langue, "ui.scripts.executions"), URL: "/executions", On: actif == OngletExecutions},
+	}, nil
+}
+
+// BoitierLancable est un boîtier où lancer un script maintenant.
+type BoitierLancable struct {
+	ID        int64
+	Nom, Site string
+}
+
+// BoitiersLancables rend, par nom, les boîtiers visibles par u, non
+// révoqués, en ligne, dont l'agent sert les scripts.
+func BoitiersLancables(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]BoitierLancable, error) {
+	filtre, args := auth.FiltreBoitiers(u, "b")
+	rows, err := d.DB.QueryContext(ctx, `SELECT b.id, IFNULL(b.nom, ''), IFNULL(s.nom, ''), IFNULL(b.version_agent, '')
+		FROM boitiers b LEFT JOIN sites s ON s.id = b.site_id
+		WHERE b.revoque_le IS NULL AND `+filtre+` ORDER BY b.nom COLLATE NOCASE, b.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var l []BoitierLancable
+	for rows.Next() {
+		var b BoitierLancable
+		var version string
+		if err := rows.Scan(&b.ID, &b.Nom, &b.Site, &version); err != nil {
+			return nil, err
+		}
+		if d.Agents.EnLigne(b.ID) && !agentproto.AgentSansScripts(version) {
+			l = append(l, b)
+		}
+	}
+	return l, rows.Err()
+}

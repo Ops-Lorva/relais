@@ -9,8 +9,8 @@ import (
 )
 
 // TestBoutonLancer : la fiche d'un script signé du catalogue propose
-// « Lancer » vers le choix du boîtier, à l'admin comme au technicien ;
-// pas avant la signature, ni pour un script retiré.
+// « Lancer sur » (choix du boîtier, puis son terminal), à l'admin comme au
+// technicien ; pas avant la signature, ni pour un script retiré.
 func TestBoutonLancer(t *testing.T) {
 	d := apptest.Deps(t)
 	admin := ajouterUtilisateur(t, d, "Bruno", "admin")
@@ -20,7 +20,7 @@ func TestBoutonLancer(t *testing.T) {
 		t.Fatal(err)
 	}
 	chemin := "/scripts/" + strconv.FormatInt(id, 10)
-	lien := `href="` + chemin + `/runs/new"`
+	lien := `action="` + chemin + `/runs/new"`
 	if strings.Contains(obtenir(d, chemin, admin).Body.String(), lien) {
 		t.Error("« Lancer » sur un script non signé")
 	}
@@ -31,7 +31,7 @@ func TestBoutonLancer(t *testing.T) {
 			qui = tech
 		}
 		corps := obtenir(d, chemin, qui).Body.String()
-		if !strings.Contains(corps, lien) || !strings.Contains(corps, ">Lancer<") {
+		if !strings.Contains(corps, lien) || !strings.Contains(corps, `name="boitier"`) {
 			t.Errorf("%s : « Lancer » absent", u)
 		}
 	}
