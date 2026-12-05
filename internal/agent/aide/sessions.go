@@ -35,7 +35,7 @@ var (
 	delaiLogin = 30 * time.Second
 )
 
-// ErrIdentifiantRefuse : l'équipement refuse l'identifiant (docs/scripts.md).
+// ErrIdentifiantRefuse : l'équipement refuse l'identifiant (docs/en/scripts.md).
 var ErrIdentifiantRefuse = errors.New("identifiant refusé par l'équipement")
 
 // Execution est l'exécution d'où vient une opération, retrouvée par

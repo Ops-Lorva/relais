@@ -209,7 +209,7 @@ func TestEmpreintePropreAuBoitier(t *testing.T) {
 	lea := creerUtilisateur(t, d, "lea@example.test", "Léa", "admin", true)
 	choisir(t, d, lea, "58392040")
 	a, b, ancien := creerBoitier(t, d, "Relais-01", &nord), creerBoitier(t, d, "Relais-02", &nord), creerBoitier(t, d, "Relais-03", &nord)
-	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.8.0' WHERE id = ?`, a)
+	d.DB.Exec(`UPDATE boitiers SET version_agent = '1.0.1' WHERE id = ?`, a)
 	d.DB.Exec(`UPDATE boitiers SET version_agent = '1.0.0' WHERE id = ?`, b)
 	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.7.0' WHERE id = ?`, ancien)
 

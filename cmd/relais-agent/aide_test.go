@@ -6,7 +6,7 @@ import (
 )
 
 // TestCommandeAideCodes : « relais-agent aide » sort avec le code de
-// docs/scripts.md : 2 usage, 3 hors d'une exécution.
+// docs/en/scripts.md : 2 usage, 3 hors d'une exécution.
 func TestCommandeAideCodes(t *testing.T) {
 	defer func(s func(int)) { sortir = s }(sortir)
 	t.Setenv("RELAIS_SOCKET", "")

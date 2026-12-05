@@ -88,7 +88,7 @@ func lancer(args []string, t terminal) error {
 	return errUsage
 }
 
-var errUsage = errors.New("usage : relais-sign keygen|sign|verify|charge|version (voir docs/signature.md)")
+var errUsage = errors.New("usage : relais-sign keygen|sign|verify|charge|version (voir docs/en/signing.md)")
 
 func options(nom string, t terminal) *flag.FlagSet {
 	fs := flag.NewFlagSet("relais-sign "+nom, flag.ContinueOnError)

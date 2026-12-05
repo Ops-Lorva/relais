@@ -10,7 +10,7 @@ import (
 
 // Scripts, exécutions, confiance et mise à jour de l'agent (jalon 5).
 // Référence : docs/protocole-agent.md, § « Scripts et exécutions »,
-// « Confiance » et « Mise à jour » ; contrat des scripts : docs/scripts.md.
+// « Confiance » et « Mise à jour » ; contrat des scripts : docs/en/scripts.md.
 const (
 	// hub → boîtier
 	TScripts          = "scripts"

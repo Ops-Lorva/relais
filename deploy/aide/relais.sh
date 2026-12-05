@@ -1,4 +1,4 @@
-# Bibliothèque d'aide des scripts Relais, en shell (docs/scripts.md) :
+# Bibliothèque d'aide des scripts Relais, en shell (docs/en/scripts.md) :
 #
 #	. "$RELAIS_AIDE"
 #

@@ -18,7 +18,7 @@ func deposerTFTP(h http.Handler, jeton, nom, sha string, corps []byte) *httptest
 }
 
 // deposerTFTPPour est deposerTFTP avec l'exécution qui attendait le dépôt
-// (agent 0.8.0 et suivants).
+// (agent 1.0.0 et suivants).
 func deposerTFTPPour(h http.Handler, jeton, execution, nom, sha string, corps []byte) *httptest.ResponseRecorder {
 	cible := "/agent/v1/depots?origine=tftp"
 	if execution != "" {
@@ -105,7 +105,7 @@ func TestDepotTFTPNomDuFichier(t *testing.T) {
 }
 
 // TestDepotTFTPAttenduParUneExecution : un dépôt TFTP admis dans la
-// fenêtre d'une exécution (agent 0.8.0) est rangé avec le site de
+// fenêtre d'une exécution (agent 1.0.0) est rangé avec le site de
 // l'exécution, sans la puce « Déposé par le réseau » ; un boîtier sans
 // site le range comme avant ; l'exécution d'un autre boîtier est refusée,
 // une exécution du hub inconnue aussi (comme HandlerDepots), un

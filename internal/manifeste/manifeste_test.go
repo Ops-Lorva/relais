@@ -124,7 +124,7 @@ func TestManifesteErreurs(t *testing.T) {
 }
 
 // TestManifesteExecutableParDefaut : sans « executable », run.sh
-// (docs/scripts.md) ; sa présence est vérifiée par qui lit l'archive.
+// (docs/en/scripts.md) ; sa présence est vérifiée par qui lit l'archive.
 func TestManifesteExecutableParDefaut(t *testing.T) {
 	m, err := Lire([]byte(strings.Replace(exempleSpec, "executable: run.sh", "", 1)))
 	if err != nil {

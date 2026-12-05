@@ -44,6 +44,25 @@ func TestAgentSansConnexions(t *testing.T) {
 	}
 }
 
+// TestAgentSansPINBoitier : la porte du PIN propre au boîtier est la
+// 1.0.0, première version publiée qui le vérifie ; une préversion
+// 1.0.0~rc la précède, une version illisible (dev) est récente.
+func TestAgentSansPINBoitier(t *testing.T) {
+	if VersionAgentPINBoitier != [3]int{1, 0, 0} {
+		t.Fatalf("VersionAgentPINBoitier = %v", VersionAgentPINBoitier)
+	}
+	for v, ancien := range map[string]bool{
+		"0.7.0": true, "v0.7.0": true, "0.7.9-2-gabc1234": true, "0.6.0": true, "0.9.9": true,
+		"1.0.0~rc.1": true, "1.0.0~": true,
+		"1.0.0": false, "v1.0.0": false, "1.0.0-3-gabc1234": false, "1.0.1": false, "1.1.0~rc.1": false, "2.0.0": false,
+		"dev": false, "": false, "1.0": false,
+	} {
+		if got := AgentSansPINBoitier(v); got != ancien {
+			t.Errorf("AgentSansPINBoitier(%q) = %v, attendu %v", v, got, ancien)
+		}
+	}
+}
+
 // TestAvant : « - » et « + » coupent un suffixe sans effet sur la
 // comparaison (git describe, métadonnées) ; « ~ » marque une préversion
 // au sens Debian, qui précède la version (0.6.0~rc.1 < 0.6.0) ; une

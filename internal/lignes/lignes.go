@@ -3,8 +3,8 @@
 // valeur entre guillemets si elle contient des espaces, « \" » et « \\ »
 // pour échapper. L'agent les retire de la sortie lisible et les transmet
 // au hub (execution.donnees). Paquet pur, partagé par le hub et l'agent :
-// il n'importe rien du projet. Référence : docs/scripts.md, § « Lignes
-// structurées ».
+// il n'importe rien du projet. Référence : docs/en/scripts.md, « What the
+// script returns ».
 package lignes
 
 import (

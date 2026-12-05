@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -236,6 +237,19 @@ func TestUsage(t *testing.T) {
 	term, sortie := faux("")
 	if err := lancer([]string{"version"}, term); err != nil || !strings.HasPrefix(sortie.String(), "relais-sign ") {
 		t.Errorf("version : %q, %v", sortie, err)
+	}
+}
+
+// TestUsageRenvoieAUnePageVivante : la page citée par l'usage existe et
+// n'est pas un simple renvoi.
+func TestUsageRenvoieAUnePageVivante(t *testing.T) {
+	m := regexp.MustCompile(`voir (docs/\S+\.md)`).FindStringSubmatch(errUsage.Error())
+	if m == nil {
+		t.Fatalf("usage sans page : %q", errUsage)
+	}
+	b, err := os.ReadFile("../../" + m[1])
+	if err != nil || bytes.Contains(b, []byte("déménagé")) {
+		t.Errorf("%s : page absente ou renvoi (%v)", m[1], err)
 	}
 }
 

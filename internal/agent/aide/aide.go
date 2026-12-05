@@ -1,7 +1,7 @@
 // Package aide est la bibliothèque d'aide des scripts, côté agent :
 // sessions vers l'équipement (console par la salle du port, SSH, telnet),
 // une par exécution, dépôt des fichiers produits, et « relais-agent aide
-// <commande> » appelée par relais.sh et relais.py (docs/scripts.md).
+// <commande> » appelée par relais.sh et relais.py (docs/en/scripts.md).
 //
 // Fichiers : aide.go (commande « relais-agent aide », côté script),
 // sessions.go (service de l'agent, opérations aide.*), invite.go (lecture
@@ -35,10 +35,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Commandes de « relais-agent aide » (docs/scripts.md).
+// Commandes de « relais-agent aide » (docs/en/scripts.md).
 var Commandes = []string{"connect", "envoyer", "envoyer-secret", "attendre-invite", "console-login", "break", "deposer", "ip-vers", "fin"}
 
-// Codes de sortie de « relais-agent aide » (docs/scripts.md).
+// Codes de sortie de « relais-agent aide » (docs/en/scripts.md).
 const (
 	CodeOK      = 0
 	CodeEchec   = 1 // délai dépassé, identifiant refusé, connexion impossible
@@ -130,7 +130,7 @@ func usage(sortie io.Writer, format string, a ...any) int {
 // Commande exécute « relais-agent aide <args> » pour le script en cours :
 // joint l'agent par $RELAIS_SOCKET avec $RELAIS_JETON, écrit sur sortie
 // ce que l'agent rend et sur erreurs ses messages. Rend le code de sortie
-// de docs/scripts.md.
+// de docs/en/scripts.md.
 func Commande(args []string, entree io.Reader, sortie, erreurs io.Writer) int {
 	if len(args) == 0 {
 		return usage(erreurs, "commande attendue (%s)", strings.Join(Commandes, ", "))

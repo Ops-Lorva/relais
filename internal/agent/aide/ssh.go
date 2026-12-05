@@ -75,7 +75,7 @@ func algorithmesHote(cles []ssh.PublicKey) []string {
 }
 
 // verifierCleHote : clé notée au premier contact (known_hosts du
-// boîtier), puis comparée ; une clé changée est refusée (docs/scripts.md).
+// boîtier), puis comparée ; une clé changée est refusée (docs/en/scripts.md).
 func verifierCleHote(known, hote string) ssh.HostKeyCallback {
 	return func(_ string, _ net.Addr, cle ssh.PublicKey) error {
 		verrouKnown.Lock()

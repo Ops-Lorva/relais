@@ -17,7 +17,7 @@ import (
 // confiance.json, qui appartient au compte relais. Elle est dans un
 // dossier à root (0755) que relais ne peut pas écrire, au même format
 // (confiance.json, 0644), et ne change que par une transition prouvée
-// (docs/signature.md, « Mise à jour de l'agent ») :
+// (docs/en/signing.md, « Box trust ») :
 //
 //   - copie vide : les clés de confiance.json sont prises telles quelles
 //     (confiance au premier passage de root) ;

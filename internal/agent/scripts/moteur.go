@@ -272,7 +272,7 @@ func (m *moteur) trouver(ctx context.Context, d Demande) (entree, error) {
 	return e, err
 }
 
-// environnement rend l'environnement du script (docs/scripts.md) et les
+// environnement rend l'environnement du script (docs/en/scripts.md) et les
 // valeurs à masquer.
 func (m *moteur) environnement(d Demande, jeton string) ([]string, []string) {
 	env := map[string]string{}

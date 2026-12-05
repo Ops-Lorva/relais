@@ -3,7 +3,7 @@ Description=Copie root des clés de confiance de l'agent Relais
 # Lancée par relais-maj-confiance.path quand confiance.json change. La copie
 # de root (/var/lib/relais-maj, seule lue par « maj appliquer ») prend la
 # première clé dès qu'elle apparaît, puis seulement une rotation signée par
-# une clé qu'elle a déjà (docs/signature.md). Root lit confiance.json
+# une clé qu'elle a déjà (docs/en/signing.md). Root lit confiance.json
 # (compte relais, 0600) : CAP_DAC_READ_SEARCH seule, rien d'autre.
 ConditionPathExists=/var/lib/relais/confiance.json
 

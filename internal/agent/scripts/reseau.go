@@ -13,7 +13,7 @@ import (
 // (RestrictNetworkInterfaces=~relais0), que systemd ignore sans rien dire
 // si le noyau n'a pas le BPF de cgroup qu'il demande (cgroup v2, noyau 5.7
 // au moins). L'agent le vérifie au démarrage : il le journalise et le
-// signale au hub, sans rien bloquer (red team J5, docs/scripts.md).
+// signale au hub, sans rien bloquer (red team J5, docs/en/scripts.md).
 var (
 	cheminControleurs  = "/sys/fs/cgroup/cgroup.controllers"
 	cheminVersionNoyau = "/proc/sys/kernel/osrelease"

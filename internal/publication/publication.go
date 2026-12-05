@@ -8,7 +8,7 @@
 // élévation récente, et effacée dès la signature faite. Une clé plus
 // ancienne, chiffrée par phrase de passe, s'ouvre encore par sa phrase. Une
 // clé ne se remplace que par une rotation signée par la précédente
-// (docs/signature.md).
+// (docs/en/signing.md).
 package publication
 
 import (

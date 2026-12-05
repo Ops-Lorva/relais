@@ -75,7 +75,7 @@ func Choisir(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int
 // inventaire), ou toute connexion pour un admin. Vers une adresse saisie
 // librement, un technicien saisit l'identifiant à la main : un
 // identifiant du coffre ne part pas vers un hôte de son
-// choix (red team J5, docs/scripts.md).
+// choix (red team J5, docs/en/scripts.md).
 func CoffrePermis(u *app.Utilisateur, declaree bool) bool {
 	return u != nil && (declaree || u.EstAdmin())
 }

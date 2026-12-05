@@ -32,7 +32,7 @@ PrivateDevices=yes
 # démarre quand même ; repli si une version de systemd refusait l'unité :
 # drop-in /etc/systemd/system/relais-script@.service.d/tunnel.conf avec
 # « [Service] » puis « RestrictNetworkInterfaces= » (vide : remise à zéro).
-# Voir docs/scripts.md.
+# Voir docs/en/scripts.md.
 RestrictNetworkInterfaces=~relais0
 # Aucune capacité.
 CapabilityBoundingSet=

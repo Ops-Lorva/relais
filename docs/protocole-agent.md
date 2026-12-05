@@ -293,7 +293,7 @@ Le boîtier configure son interface WireGuard, répond `tunnel.ok` (`{ "version"
 
 La liste contient les seuls utilisateurs actifs qui ont accès au site du boîtier et un PIN défini ; elle remplace la précédente. Le boîtier répond `techniciens.ok` (`{ "version": 2 }`).
 
-**Empreinte propre au boîtier** (agent 0.8.0 et suivants, `agentproto.VersionAgentPINBoitier`). Le hub ajoute `"enveloppe": true` et `"cle": "<32 octets, base64>"`, clé propre au boîtier (colonne `boitiers.cle_pin`, scellée par la clé maîtresse, tirée au premier envoi) ; chaque `empreinte` vaut alors HMAC-SHA256(clé, empreinte argon2) (`pin.Envelopper`). L'agent garde la clé dans `pin_cle.bin` (0600), à part, et écrit `techniciens.json` avec `enveloppe` mais sans `cle` ; sans `pin_cle.bin`, aucun PIN n'est accepté. Un agent plus ancien reçoit l'empreinte argon2 commune, sans ces champs (une version illisible compte comme récente, comme pour les autres seuils). La version vient de `bonjour`, enregistrée avant l'envoi de la liste ; l'empreinte de la liste change avec la clé, donc un agent mis à jour reçoit la liste enveloppée à sa reconnexion.
+**Empreinte propre au boîtier** (agent 1.0.0 et suivants, `agentproto.VersionAgentPINBoitier` ; une préversion `1.0.0~rc` la précède). Le hub ajoute `"enveloppe": true` et `"cle": "<32 octets, base64>"`, clé propre au boîtier (colonne `boitiers.cle_pin`, scellée par la clé maîtresse, tirée au premier envoi) ; chaque `empreinte` vaut alors HMAC-SHA256(clé, empreinte argon2) (`pin.Envelopper`). L'agent garde la clé dans `pin_cle.bin` (0600), à part, et écrit `techniciens.json` avec `enveloppe` mais sans `cle` ; sans `pin_cle.bin`, aucun PIN n'est accepté. Un agent plus ancien reçoit l'empreinte argon2 commune, sans ces champs (une version illisible compte comme récente, comme pour les autres seuils). La version vient de `bonjour`, enregistrée avant l'envoi de la liste ; l'empreinte de la liste change avec la clé, donc un agent mis à jour reçoit la liste enveloppée à sa reconnexion.
 
 Sur le boîtier, le technicien donne son identifiant puis son PIN ; l'agent calcule l'empreinte avec le `kdf` de cet identifiant (`internal/pin`), l'enveloppe par sa clé si la liste l'est, et la compare en temps constant. Un identifiant inconnu coûte un calcul factice et reçoit le même refus qu'un mauvais PIN.
 
@@ -490,7 +490,7 @@ Le corps est le fichier pcapng, 200 Mio au plus. Le hub vérifie l'empreinte, ch
 
 ## 14. Scripts et exécutions
 
-Depuis l'agent 0.5.0 (`agentproto.VersionAgentScripts`) ; un agent plus ancien ignore ces messages sans répondre, et le hub ne lui propose ni scripts ni mise à jour (`agentproto.AgentSansScripts`). Le contrat du script lui-même (variables, socket, aide, codes de retour) est dans `docs/scripts.md`.
+Depuis l'agent 0.5.0 (`agentproto.VersionAgentScripts`) ; un agent plus ancien ignore ces messages sans répondre, et le hub ne lui propose ni scripts ni mise à jour (`agentproto.AgentSansScripts`). Le contrat du script lui-même (variables, socket, aide, codes de retour) est dans [`fr/scripts.md`](fr/scripts.md).
 
 ### Charges signées
 
@@ -555,7 +555,7 @@ Le boîtier télécharge chaque archive absente (`GET /agent/v1/scripts/{slug}/{
 
 ### Dépôt d'un fichier produit par un script
 
-`relais_deposer` (docs/scripts.md) envoie un fichier de l'exécution au hub :
+`relais_deposer` ([`fr/scripts.md`](fr/scripts.md)) envoie un fichier de l'exécution au hub :
 
 ```
 POST <base de url_agent>/depots      (soit /agent/v1/depots)
@@ -643,9 +643,9 @@ X-Relais-Nom: <nom du fichier, UTF-8 encodé par url.PathEscape>
 X-Relais-SHA256: <empreinte SHA-256 du corps>
 ```
 
-**Fenêtre** (agent 0.8.0, `internal/agent/fenetres`, M2 de l'audit v1). Le boîtier n'admet un WRQ que pendant une exécution en cours, ouverte au lancement de son unité et fermée à sa fin : de l'adresse de sa connexion (`ssh:`, `telnet:`), ou de celle que le script passe à `relais_ip_vers` ; sans adresse connue, 5 minutes au plus et un seul dépôt. Hors fenêtre : erreur TFTP 2 (« Access violation: no transfer expected »), rien n'est écrit, une ligne de journal par minute au plus. `execution` (annonce et paramètre) est l'exécution dont la fenêtre a admis le dépôt ; absent pour un agent 0.7 et pour un dépôt repris après un arrêt de l'agent.
+**Fenêtre** (agent 1.0.0, `internal/agent/fenetres`, M2 de l'audit v1). Le boîtier n'admet un WRQ que pendant une exécution en cours, ouverte au lancement de son unité et fermée à sa fin : de l'adresse de sa connexion (`ssh:`, `telnet:`), ou de celle que le script passe à `relais_ip_vers` ; sans adresse connue, 5 minutes au plus et un seul dépôt. Hors fenêtre : erreur TFTP 2 (« Access violation: no transfer expected »), rien n'est écrit, une ligne de journal par minute au plus. `execution` (annonce et paramètre) est l'exécution dont la fenêtre a admis le dépôt ; absent pour un agent 0.7 et pour un dépôt repris après un arrêt de l'agent.
 
-Le hub en fait un fichier de configuration (Site › Fichiers › Configurations, `<nom d'hôte>_<AAAA-MM-JJ>_<HHMM>.cfg`, voir [`connexions-et-configurations.md`](connexions-et-configurations.md)) ; le type est déduit du nom. Avec `execution`, du site de l'exécution (à défaut du boîtier ; sans site, le dossier des configurations sans site) ; sans `execution`, du site du boîtier, marqué « déposé par le réseau » (`fichiers.depose_reseau`). Un hub 0.7.0 ignore `execution` et range tout dépôt TFTP comme un dépôt sans exécution.
+Le hub en fait un fichier de configuration (Site › Fichiers › Configurations, `<nom d'hôte>_<AAAA-MM-JJ>_<HHMM>.cfg`, voir [`fr/box-usage.md`](fr/box-usage.md)) ; le type est déduit du nom. Avec `execution`, du site de l'exécution (à défaut du boîtier ; sans site, le dossier des configurations sans site) ; sans `execution`, du site du boîtier, marqué « déposé par le réseau » (`fichiers.depose_reseau`). Un hub 0.7.0 ignore `execution` et range tout dépôt TFTP comme un dépôt sans exécution.
 
 Dans la fenêtre, le boîtier refuse un WRQ, sans rien écrire, au-delà de 32 dépôts en attente (ni `.envoye`, ni `.refuse`, ni `.incomplet`), de 256 Mio dans le dossier des dépôts, de 6 WRQ par minute et par adresse source ou de 4 WRQ simultanés : erreur TFTP 3 (allocation dépassée) pour la place, 0 (« try later ») pour le débit. Un dépôt qui dépasserait la place restante est arrêté et gardé en `.incomplet`. Réponses : 201 gardé (ou identique au précédent) ; 400 en-tête ou exécution mal formés, empreinte fausse ; 401 jeton refusé ; 404 exécution d'un autre boîtier ; 413 trop gros.
 

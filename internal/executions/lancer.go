@@ -26,7 +26,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// dureeMaxPlafond : duree_max d'un script, 4 h au plus (docs/scripts.md).
+// dureeMaxPlafond : duree_max d'un script, 4 h au plus (docs/en/scripts.md).
 const dureeMaxPlafond = 4 * time.Hour
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }

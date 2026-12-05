@@ -30,9 +30,10 @@ var VersionAgentConnexions = [3]int{0, 7, 0}
 
 // VersionAgentPINBoitier est la première version d'agent qui vérifie un
 // PIN par des empreintes enveloppées par sa clé propre
-// (Techniciens.Enveloppe) ; un agent plus ancien reçoit l'empreinte
-// commune.
-var VersionAgentPINBoitier = [3]int{0, 8, 0}
+// (Techniciens.Enveloppe) : la 1.0.0, première publiée après la 0.7.0 ;
+// un agent plus ancien, préversions 1.0.0~rc comprises, reçoit
+// l'empreinte commune.
+var VersionAgentPINBoitier = [3]int{1, 0, 0}
 
 // AgentTropAncien dit si la version annoncée par l'agent (« 0.3.1 »,
 // « 0.4.0-2-gabc1234 ») précède VersionAgentMin. Une version illisible

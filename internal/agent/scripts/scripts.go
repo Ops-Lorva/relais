@@ -3,7 +3,7 @@
 // confiance) et des scripts locaux (déposés par un technicien), exécution
 // sous le compte relais-script par relais-script@<id>.service, étapes
 // (@etape), masquage des secrets, historique local. Contrat :
-// docs/scripts.md et docs/protocole-agent.md.
+// docs/en/scripts.md et docs/protocole-agent.md.
 //
 // Fichiers : magasin.go (archives signées et locales), confiance.go
 // (confiance.json), moteur.go (lancement, suivi, arrêt), lanceur.go
@@ -30,7 +30,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
-// Chemins sur le boîtier (docs/scripts.md).
+// Chemins sur le boîtier (docs/en/scripts.md).
 const (
 	// CheminSocket est la socket où l'exécuteur (relais-agent executer) et
 	// la bibliothèque d'aide (relais-agent aide) joignent l'agent, avec le
