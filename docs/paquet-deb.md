@@ -7,6 +7,8 @@ L'agent du boîtier est livré en paquet Debian `relais-agent` (amd64, arm64, ar
 
 `deploy/install.sh` installe le paquet depuis le dépôt APT, signé par la clé d'empreinte `C1E6F249803D71AE53EF48984CD4905480CADF3A` (ed25519, valable 3 ans, expire le 2029-12-02). `--source release` prend à la place le `.deb` de la Release `agent-*` demandée (ou la dernière, jamais une `hub-*`) et vérifie sa somme ; si l'empreinte `EMPREINTE_APT` du script était vide, ce serait le comportement par défaut et `--source apt` serait refusé.
 
+Le dépôt APT est aussi ce qui authentifie un paquet hors d'`apt` : le hub n'importe un paquet d'une Release `agent-*` (Réglages › Boîtiers › Versions) que s'il a l'empreinte que donne `Packages`, lui-même authentifié par `InRelease`, signé par la clé figée dans le binaire (`internal/depotapt`) ; l'aide root de mise à jour fait de même pour le paquet de la version courante qu'elle garde pour un retour arrière. `SHA256SUMS`, non signé, n'est plus lu par le hub ni par l'agent. Une version doit donc être dans le dépôt APT (`agent.sh --apt`) avant d'être récupérée par un hub. Un auto-hébergeur qui publie ses paquets dans son propre dépôt APT signé donne `RELAIS_AGENT_APT_URL` et `RELAIS_AGENT_APT_KEY_FILE` au hub et, par un complément de `relais-maj.service`, au boîtier.
+
 ## Contenu du paquet
 
 | Fichier | Rôle |

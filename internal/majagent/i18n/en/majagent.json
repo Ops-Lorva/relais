@@ -44,7 +44,7 @@
   "majagent.upload.title": "Upload a package",
   "majagent.upload.file": "Package",
   "majagent.upload.submit": "Upload",
-  "majagent.error.sums": "Checksum differs from SHA256SUMS: nothing was kept.",
+  "majagent.error.sums": "Package missing from the signed APT repository, or different: nothing was kept.",
   "majagent.error.package": "Package refused: unexpected name or content.",
   "majagent.error.exists": "Another package of this version and architecture is already on the hub.",
   "majagent.error.unsigned": "This version is not signed.",

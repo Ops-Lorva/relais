@@ -11,16 +11,21 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
+
+	"github.com/Ops-Lorva/relais/internal/depotapt"
 )
 
 // fauxGitHub sert l'API des Releases du dépôt public et les fichiers
-// joints, en HTTPS local. sommes remplace SHA256SUMS ; jetons note les
+// joints, et le dépôt APT signé (/apt/) des paquets publiés à la
+// création, en HTTPS local. sommes remplace SHA256SUMS ; jetons note les
 // en-têtes Authorization reçus.
 type fauxGitHub struct {
 	srv    *httptest.Server
 	debs   map[string][]byte // nom → contenu
+	apt    *depotapt.Faux
 	sommes string
 	mu     sync.Mutex
 	jetons []string
@@ -29,9 +34,10 @@ type fauxGitHub struct {
 
 func nouveauGitHub(t *testing.T) *fauxGitHub {
 	t.Helper()
-	g := &fauxGitHub{debs: map[string][]byte{}}
+	g := &fauxGitHub{debs: map[string][]byte{}, apt: depotapt.NouveauFaux(t)}
 	for _, a := range []string{"amd64", "arm64", "armhf"} {
 		g.debs["relais-agent_0.5.1_"+a+".deb"] = fauxDeb("0.5.1", a)
+		g.apt.Ajouter("relais-agent", "0.5.1", a, g.debs["relais-agent_0.5.1_"+a+".deb"])
 	}
 	for nom, b := range g.debs {
 		h := sha256.Sum256(b)
@@ -54,6 +60,17 @@ func nouveauGitHub(t *testing.T) *fauxGitHub {
 			{"tag_name": "agent-0.5.1", "published_at": "2026-12-02T10:00:00Z", "assets": assets},
 			{"tag_name": "agent-0.5.0", "published_at": "2026-11-20T10:00:00Z", "assets": []any{}},
 		})
+	})
+	mux.HandleFunc("GET /apt/", func(w http.ResponseWriter, r *http.Request) {
+		g.noter(r)
+		g.mu.Lock()
+		b, ok := g.apt.Fichiers()[strings.TrimPrefix(r.URL.Path, "/apt/")]
+		g.mu.Unlock()
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write(b)
 	})
 	mux.HandleFunc("GET /dl/{nom}", func(w http.ResponseWriter, r *http.Request) {
 		g.noter(r)
@@ -78,6 +95,23 @@ func nouveauGitHub(t *testing.T) *fauxGitHub {
 	return g
 }
 
+// brancher donne au hub de b le dépôt APT du faux et sa clé.
+func (g *fauxGitHub) brancher(b *banc) {
+	b.d.Cfg.DepotAgent = g.srv.URL + "/apt"
+	b.d.Cfg.ClesDepotAgent = g.apt.Cle()
+}
+
+// sommesCoherentes refait SHA256SUMS sur les paquets servis.
+func (g *fauxGitHub) sommesCoherentes() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.sommes = ""
+	for nom, b := range g.debs {
+		h := sha256.Sum256(b)
+		g.sommes += hex.EncodeToString(h[:]) + "  " + nom + "\n"
+	}
+}
+
 func (g *fauxGitHub) noter(r *http.Request) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -89,10 +123,12 @@ func (g *fauxGitHub) noter(r *http.Request) {
 
 // TestVersionsGitHub : seules les Releases agent-* publiées sont
 // proposées, la plus récente d'abord, sans jeton ; une version récupérée
-// est vérifiée par SHA256SUMS et gardée chiffrée, une par architecture.
+// est vérifiée par l'index signé du dépôt APT et gardée chiffrée, une par
+// architecture.
 func TestVersionsGitHub(t *testing.T) {
 	g := nouveauGitHub(t)
 	b := nouveauBanc(t)
+	g.brancher(b)
 	ctx := context.Background()
 	l, err := Releases(ctx)
 	if err != nil {
@@ -145,27 +181,58 @@ func TestVersionsGitHub(t *testing.T) {
 	}
 }
 
-// TestSommesFausses : une empreinte différente de SHA256SUMS, ou absente,
-// ne garde rien de la version.
-func TestSommesFausses(t *testing.T) {
-	g := nouveauGitHub(t)
-	b := nouveauBanc(t)
+// TestPaquetNonAuthentifie : un paquet absent de l'index signé du dépôt
+// APT, ou différent, ne garde rien de la version, même avec un SHA256SUMS
+// cohérent ; un index signé par une autre clé est refusé.
+func TestPaquetNonAuthentifie(t *testing.T) {
 	ctx := context.Background()
-	g.debs["relais-agent_0.5.1_armhf.deb"] = append(g.debs["relais-agent_0.5.1_armhf.deb"], 'x')
-	if _, err := importerRelease(ctx, b.d, admin, "0.5.1"); !errors.Is(err, ErrSommes) {
-		t.Fatalf("paquet altéré : %v", err)
+	rien := func(b *banc) {
+		t.Helper()
+		if n := b.compter(`SELECT COUNT(*) FROM majs_agent`); n != 0 {
+			t.Errorf("%d paquets gardés", n)
+		}
 	}
-	if n := b.compter(`SELECT COUNT(*) FROM majs_agent`); n != 0 {
-		t.Errorf("%d paquets gardés", n)
-	}
-	g.debs["relais-agent_0.5.1_armhf.deb"] = fauxDeb("0.5.1", "armhf")
-	g.mu.Lock()
-	g.sommes = "0000  autre-fichier\n"
-	g.mu.Unlock()
-	if _, err := importerRelease(ctx, b.d, admin, "0.5.1"); !errors.Is(err, ErrSommes) {
-		t.Fatalf("sans somme : %v", err)
-	}
-	if n := b.compter(`SELECT COUNT(*) FROM majs_agent`); n != 0 {
-		t.Errorf("%d paquets gardés", n)
-	}
+	t.Run("paquet altéré, SHA256SUMS cohérent", func(t *testing.T) {
+		g := nouveauGitHub(t)
+		b := nouveauBanc(t)
+		g.brancher(b)
+		g.debs["relais-agent_0.5.1_armhf.deb"] = append(fauxDeb("0.5.1", "armhf"), 'x')
+		g.sommesCoherentes()
+		if _, err := importerRelease(ctx, b.d, admin, "0.5.1"); !errors.Is(err, ErrSommes) {
+			t.Fatalf("paquet altéré : %v", err)
+		}
+		rien(b)
+	})
+	t.Run("index signé par une autre clé", func(t *testing.T) {
+		g := nouveauGitHub(t)
+		b := nouveauBanc(t)
+		g.brancher(b)
+		b.d.Cfg.ClesDepotAgent = depotapt.NouveauFaux(t).Cle()
+		if _, err := importerRelease(ctx, b.d, admin, "0.5.1"); !errors.Is(err, ErrSommes) {
+			t.Fatalf("autre clé : %v", err)
+		}
+		rien(b)
+	})
+	t.Run("clé officielle par défaut", func(t *testing.T) {
+		g := nouveauGitHub(t)
+		b := nouveauBanc(t)
+		g.brancher(b)
+		b.d.Cfg.ClesDepotAgent = nil
+		if _, err := importerRelease(ctx, b.d, admin, "0.5.1"); !errors.Is(err, ErrSommes) {
+			t.Fatalf("clé officielle : %v", err)
+		}
+		rien(b)
+	})
+	t.Run("version absente du dépôt", func(t *testing.T) {
+		g := nouveauGitHub(t)
+		b := nouveauBanc(t)
+		g.mu.Lock()
+		g.apt = depotapt.NouveauFaux(t) // dépôt signé, sans 0.5.1
+		g.mu.Unlock()
+		g.brancher(b)
+		if _, err := importerRelease(ctx, b.d, admin, "0.5.1"); !errors.Is(err, ErrSommes) {
+			t.Fatalf("version absente : %v", err)
+		}
+		rien(b)
+	})
 }

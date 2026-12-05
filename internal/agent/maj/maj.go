@@ -18,6 +18,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent"
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/depotapt"
 )
 
 // Chemins (docs/protocole-agent.md, « Mise à jour »).
@@ -56,9 +57,12 @@ var (
 	periodeSain = time.Second
 	// cacheAPT : paquets téléchargés par apt, où trouver le paquet courant.
 	cacheAPT = "/var/cache/apt/archives"
-	// urlReleases : sinon, le paquet courant est pris dans sa Release
-	// (agent-<version>/relais-agent_<version>_<arch>.deb et SHA256SUMS).
-	urlReleases = "https://github.com/Ops-Lorva/relais/releases/download"
+	// urlDepot, clesDepot : sinon, le paquet courant est pris dans le
+	// dépôt APT et authentifié par son index signé (internal/depotapt) ;
+	// RELAIS_AGENT_APT_URL et RELAIS_AGENT_APT_KEY_FILE (environnement de
+	// relais-maj.service) les remplacent pour un dépôt auto-hébergé.
+	urlDepot  = depotapt.URLOfficielle
+	clesDepot = depotapt.CleOfficielle
 	// versionCourante est la version qui tourne (et, pour l'aide root,
 	// celle du paquet installé).
 	versionCourante = agent.Version

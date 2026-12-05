@@ -39,8 +39,9 @@ var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 var (
 	// ErrIntrouvable : version, paquet, déploiement ou boîtier inconnu.
 	ErrIntrouvable = errors.New("majagent: introuvable")
-	// ErrSommes : empreinte du paquet absente de SHA256SUMS ou différente.
-	ErrSommes = errors.New("majagent: empreinte différente de SHA256SUMS")
+	// ErrSommes : paquet absent de l'index signé du dépôt APT, ou
+	// différent (internal/depotapt).
+	ErrSommes = errors.New("majagent: paquet non authentifié par le dépôt APT signé")
 	// ErrPaquet : nom (relais-agent_<version>_<arch>.deb), version,
 	// architecture ou contenu refusés.
 	ErrPaquet = errors.New("majagent: paquet refusé")

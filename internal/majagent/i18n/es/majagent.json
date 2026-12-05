@@ -44,7 +44,7 @@
   "majagent.upload.title": "Subir un paquete",
   "majagent.upload.file": "Paquete",
   "majagent.upload.submit": "Subir",
-  "majagent.error.sums": "Huella distinta de SHA256SUMS: no se ha guardado nada.",
+  "majagent.error.sums": "Paquete ausente del repositorio APT firmado, o distinto: no se ha guardado nada.",
   "majagent.error.package": "Paquete rechazado: nombre o contenido inesperado.",
   "majagent.error.exists": "Ya hay en el hub otro paquete de esta versión y arquitectura.",
   "majagent.error.unsigned": "Esta versión no está firmada.",

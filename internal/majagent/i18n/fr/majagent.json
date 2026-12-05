@@ -44,7 +44,7 @@
   "majagent.upload.title": "Téléverser un paquet",
   "majagent.upload.file": "Paquet",
   "majagent.upload.submit": "Téléverser",
-  "majagent.error.sums": "Empreinte différente de SHA256SUMS : rien n'a été gardé.",
+  "majagent.error.sums": "Paquet absent du dépôt APT signé, ou différent : rien n'a été gardé.",
   "majagent.error.package": "Paquet refusé : nom ou contenu inattendu.",
   "majagent.error.exists": "Un autre paquet de cette version et de cette architecture est déjà sur le hub.",
   "majagent.error.unsigned": "Cette version n'est pas signée.",

@@ -55,6 +55,13 @@ type Config struct {
 	// l'environnement ; jamais repris dans une sauvegarde.
 	FichierCle string
 	Cle        []byte // clé maîtresse, 32 octets
+	// DepotAgent : RELAIS_AGENT_APT_URL, dépôt APT dont l'index signé
+	// authentifie les paquets de l'agent récupérés ; vide, le dépôt
+	// officiel (depotapt.URLOfficielle).
+	DepotAgent string
+	// ClesDepotAgent : contenu de RELAIS_AGENT_APT_KEY_FILE, clé publique
+	// armurée de ce dépôt ; vide, la clé officielle figée dans le binaire.
+	ClesDepotAgent []byte
 }
 
 // Deps regroupe ce dont les paquets de fonctionnalité ont besoin.

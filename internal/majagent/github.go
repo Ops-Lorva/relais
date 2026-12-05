@@ -1,12 +1,8 @@
 package majagent
 
 import (
-	"bufio"
-	"bytes"
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/depotapt"
 )
 
 // Dépôt public des Releases de l'agent, lu sans jeton. Variables pour les
@@ -30,7 +27,7 @@ var (
 
 const depotPublic = "Ops-Lorva/relais"
 
-// tailleMaxListe borne la réponse de l'API et SHA256SUMS.
+// tailleMaxListe borne la réponse de l'API.
 const tailleMaxListe = 4 << 20
 
 // nouveauClient rend un client HTTPS sans proxy implicite ni jeton, qui
@@ -60,13 +57,12 @@ func nouveauClient() *http.Client {
 }
 
 // Release est une Release agent-* du dépôt public. Debs : URL du paquet
-// par architecture ; Sommes : URL de SHA256SUMS.
+// par architecture.
 type Release struct {
 	Version    string
 	Preversion bool
 	Publiee    int64
 	Debs       map[string]string
-	Sommes     string
 }
 
 // Archs rend les architectures de la Release, triées.
@@ -137,10 +133,6 @@ func Releases(ctx context.Context) ([]Release, error) {
 		}
 		r := Release{Version: v, Preversion: x.Prerelease, Publiee: x.Publiee.Unix(), Debs: map[string]string{}}
 		for _, a := range x.Assets {
-			if a.Nom == "SHA256SUMS" {
-				r.Sommes = a.URL
-				continue
-			}
 			if version, arch, err := lireNom(a.Nom); err == nil && version == v {
 				r.Debs[arch] = a.URL
 			}
@@ -151,22 +143,27 @@ func Releases(ctx context.Context) ([]Release, error) {
 	return l, nil
 }
 
-// lireSommes lit un fichier SHA256SUMS (« <hex>  <nom> ») : nom → hex.
-func lireSommes(b []byte) map[string]string {
-	m := map[string]string{}
-	sc := bufio.NewScanner(bytes.NewReader(b))
-	for sc.Scan() {
-		f := strings.Fields(sc.Text())
-		if len(f) == 2 && len(f[0]) == 64 {
-			m[strings.TrimPrefix(f[1], "*")] = strings.ToLower(f[0])
-		}
+// depot rend le dépôt APT dont l'index signé authentifie les paquets
+// récupérés : celui de la configuration, sinon l'officiel, avec sa clé.
+func depot(d *app.Deps) (depotapt.Depot, error) {
+	dp := depotapt.Depot{URL: depotapt.URLOfficielle, Lire: lire}
+	if d.Cfg.DepotAgent != "" {
+		dp.URL = d.Cfg.DepotAgent
 	}
-	return m
+	cle := depotapt.CleOfficielle
+	if len(d.Cfg.ClesDepotAgent) > 0 {
+		cle = d.Cfg.ClesDepotAgent
+	}
+	var err error
+	dp.Cles, err = depotapt.Cles(cle)
+	return dp, err
 }
 
 // importerRelease télécharge les paquets de la Release agent-<version>,
-// les vérifie contre son SHA256SUMS et les garde, chiffrés. Tout ou rien :
-// une empreinte absente ou différente ne garde aucun paquet (ErrSommes).
+// les authentifie par l'index signé du dépôt APT (le SHA256SUMS de la
+// Release, non signé, n'est pas lu) et les garde, chiffrés. Tout ou rien :
+// un paquet absent de l'index ou différent ne garde aucun paquet
+// (ErrSommes).
 func importerRelease(ctx context.Context, d *app.Deps, u *app.Utilisateur, version string) ([]Paquet, error) {
 	l, err := Releases(ctx)
 	if err != nil {
@@ -177,28 +174,25 @@ func importerRelease(ctx context.Context, d *app.Deps, u *app.Utilisateur, versi
 		return nil, ErrIntrouvable
 	}
 	r := l[i]
-	if r.Sommes == "" {
-		return nil, ErrSommes
-	}
-	brut, err := lire(ctx, r.Sommes, tailleMaxListe)
+	dp, err := depot(d)
 	if err != nil {
 		return nil, err
 	}
-	sommes := lireSommes(brut)
 	debs := map[string][]byte{}
 	for _, arch := range r.Archs() {
 		nom := "relais-agent_" + version + "_" + arch + ".deb"
-		attendue, ok := sommes[nom]
-		if !ok {
-			return nil, fmt.Errorf("%w : %s", ErrSommes, nom)
+		e, err := dp.Paquet(ctx, "relais-agent", version, arch)
+		if errors.Is(err, depotapt.ErrIndex) || errors.Is(err, depotapt.ErrAbsent) {
+			return nil, fmt.Errorf("%w : %s : %v", ErrSommes, nom, err)
+		} else if err != nil {
+			return nil, err
 		}
 		deb, err := lire(ctx, r.Debs[arch], tailleMaxPaquet)
 		if err != nil {
 			return nil, err
 		}
-		h := sha256.Sum256(deb)
-		if hex.EncodeToString(h[:]) != attendue {
-			return nil, fmt.Errorf("%w : %s", ErrSommes, nom)
+		if err := e.Verifier(deb); err != nil {
+			return nil, fmt.Errorf("%w : %v", ErrSommes, err)
 		}
 		debs[arch] = deb
 	}

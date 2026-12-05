@@ -1,8 +1,8 @@
 package maj
 
 import (
-	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -22,6 +22,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/depotapt"
 )
 
 // Appliquer est « relais-agent maj appliquer », en root
@@ -188,8 +189,9 @@ func verifierNouveau(dossier, racine, attente string, m agentproto.MajAgent) (st
 }
 
 // garderCourant s'assure que le paquet de la version qui tourne est gardé
-// (déjà gardé, sinon copié depuis le cache APT ou téléchargé depuis sa
-// Release) et en rend une copie dans attente, pour un retour.
+// (déjà gardé, sinon copié depuis le cache APT ou téléchargé depuis le
+// dépôt APT et authentifié par son index signé) et en rend une copie dans
+// attente, pour un retour.
 func garderCourant(paquets *os.Root, attente, version, arch string) (string, error) {
 	nom := nomPaquet(version, arch)
 	if _, err := paquets.Lstat(nom); errors.Is(err, fs.ErrNotExist) {
@@ -197,8 +199,8 @@ func garderCourant(paquets *os.Root, attente, version, arch string) (string, err
 			return "", fmt.Errorf("version %q sans paquet", version)
 		}
 		if err := garderDepuisAPT(paquets, nom); err != nil {
-			log.Printf("maj : %s absent du cache APT (%v), pris dans la Release", nom, err)
-			if err := garderDepuisRelease(paquets, version, nom); err != nil {
+			log.Printf("maj : %s absent du cache APT (%v), pris dans le dépôt APT", nom, err)
+			if err := garderDepuisDepot(paquets, version, arch, nom); err != nil {
 				return "", err
 			}
 		}
@@ -231,31 +233,59 @@ func garderDepuisAPT(paquets *os.Root, nom string) error {
 	return garder(paquets, nom, f, "")
 }
 
-// garderDepuisRelease télécharge le paquet de la Release agent-<version>
-// et le vérifie contre son SHA256SUMS.
-func garderDepuisRelease(paquets *os.Root, version, nom string) error {
-	base := strings.TrimRight(urlReleases, "/") + "/agent-" + version + "/"
-	sommes, err := lireURL(base+"SHA256SUMS", 1<<20)
-	if err != nil {
-		return err
-	}
-	defer sommes.Close()
-	attendu := ""
-	sc := bufio.NewScanner(sommes)
-	for sc.Scan() {
-		if c := strings.Fields(sc.Text()); len(c) == 2 && strings.TrimPrefix(c[1], "*") == nom {
-			attendu = strings.ToLower(c[0])
+// depotAgent rend le dépôt APT du paquet courant et ses clés : ceux de
+// RELAIS_AGENT_APT_URL et RELAIS_AGENT_APT_KEY_FILE, sinon l'officiel.
+func depotAgent() (depotapt.Depot, error) {
+	d := depotapt.Depot{URL: urlDepot, Lire: func(_ context.Context, u string, max int64) ([]byte, error) {
+		corps, err := lireURL(u, max+1)
+		if err != nil {
+			return nil, err
 		}
+		defer corps.Close()
+		b, err := io.ReadAll(corps)
+		if err == nil && int64(len(b)) > max {
+			err = fmt.Errorf("%s : plus de %d octets", u, max)
+		}
+		return b, err
+	}}
+	if v := os.Getenv("RELAIS_AGENT_APT_URL"); v != "" {
+		d.URL = v
 	}
-	if attendu == "" {
-		return fmt.Errorf("%s absent de SHA256SUMS", nom)
+	cle := clesDepot
+	if v := os.Getenv("RELAIS_AGENT_APT_KEY_FILE"); v != "" {
+		b, err := os.ReadFile(v)
+		if err != nil {
+			return d, fmt.Errorf("RELAIS_AGENT_APT_KEY_FILE : %w", err)
+		}
+		cle = b
 	}
-	corps, err := lireURL(base+nom, tailleMaxPaquet)
+	var err error
+	d.Cles, err = depotapt.Cles(cle)
+	return d, err
+}
+
+// garderDepuisDepot télécharge le paquet de version et d'architecture
+// données dans le dépôt APT et ne le garde que s'il a l'empreinte de
+// l'index signé (InRelease, Packages).
+func garderDepuisDepot(paquets *os.Root, version, arch, nom string) error {
+	d, err := depotAgent()
 	if err != nil {
 		return err
 	}
-	defer corps.Close()
-	return garder(paquets, nom, corps, attendu)
+	ctx, annuler := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer annuler()
+	e, err := d.Paquet(ctx, "relais-agent", version, arch)
+	if err != nil {
+		return err
+	}
+	deb, err := d.Lire(ctx, strings.TrimRight(d.URL, "/")+"/"+e.Fichier, tailleMaxPaquet)
+	if err != nil {
+		return err
+	}
+	if err := e.Verifier(deb); err != nil {
+		return err
+	}
+	return garder(paquets, nom, bytes.NewReader(deb), e.SHA256)
 }
 
 // lireURL rend le corps de u, borné à max octets.

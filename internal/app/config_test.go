@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/Ops-Lorva/relais/internal/depotapt"
 )
 
 var cleB64 = base64.StdEncoding.EncodeToString([]byte("relais-cle-de-test-32-octets-ok!"))
@@ -248,6 +250,37 @@ func TestConfigSSHHost(t *testing.T) {
 		_, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64, "RELAIS_SSH_HOST": v}, nil))
 		if err == nil || !strings.Contains(err.Error(), "RELAIS_SSH_HOST") {
 			t.Errorf("%q : erreur %v", v, err)
+		}
+	}
+}
+
+// TestConfigDepotAgent : RELAIS_AGENT_APT_URL (https) et
+// RELAIS_AGENT_APT_KEY_FILE (clé armurée lisible) remplacent le dépôt APT
+// officiel qui authentifie les paquets de l'agent ; vides par défaut.
+func TestConfigDepotAgent(t *testing.T) {
+	cfg, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64}, nil))
+	if err != nil || cfg.DepotAgent != "" || cfg.ClesDepotAgent != nil {
+		t.Fatalf("défaut : %q %d, %v", cfg.DepotAgent, len(cfg.ClesDepotAgent), err)
+	}
+	cle := depotapt.NouveauFaux(t).Cle()
+	chemin := filepath.Join(t.TempDir(), "depot.asc")
+	if err := os.WriteFile(chemin, cle, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64,
+		"RELAIS_AGENT_APT_URL": "https://apt.example.test/relais/", "RELAIS_AGENT_APT_KEY_FILE": chemin}, nil))
+	if err != nil || cfg.DepotAgent != "https://apt.example.test/relais" || string(cfg.ClesDepotAgent) != string(cle) {
+		t.Fatalf("dépôt : %q, %v", cfg.DepotAgent, err)
+	}
+	illisible := filepath.Join(t.TempDir(), "x.asc")
+	os.WriteFile(illisible, []byte("pas une clé"), 0o644)
+	for k, v := range map[string]string{
+		"RELAIS_AGENT_APT_URL":      "http://apt.example.test",
+		"RELAIS_AGENT_APT_KEY_FILE": illisible,
+	} {
+		_, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64, k: v}, nil))
+		if err == nil || !strings.Contains(err.Error(), k) {
+			t.Errorf("%s=%q : erreur %v", k, v, err)
 		}
 	}
 }

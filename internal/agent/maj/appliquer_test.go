@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/depotapt"
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
@@ -201,26 +201,33 @@ func TestSainAttendu(t *testing.T) {
 	})
 }
 
-// releases sert une fausse Release agent-0.5.0 : le paquet et SHA256SUMS
-// (sommes fausses si sommes est vide).
-func releases(t *testing.T, contenu []byte, sommes string) {
+// depot sert le dépôt APT f en local et le donne à l'aide root ; pool
+// remplace, s'il est donné, le contenu servi du paquet 0.5.0 arm64.
+func depot(t *testing.T, f *depotapt.Faux, pool []byte) {
 	t.Helper()
-	nom := nomPaquet("0.5.0", "arm64")
-	if sommes == "" {
-		sommes = empreinte(contenu) + "  " + nom + "\n"
-	}
+	fichiers := f.Fichiers()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/download/agent-0.5.0/" + nom:
-			w.Write(contenu)
-		case "/download/agent-0.5.0/SHA256SUMS":
-			fmt.Fprint(w, sommes)
-		default:
+		chemin := strings.TrimPrefix(r.URL.Path, "/apt/")
+		b, ok := fichiers[chemin]
+		if !ok {
 			http.NotFound(w, r)
+			return
 		}
+		if pool != nil && strings.HasSuffix(chemin, nomPaquet("0.5.0", "arm64")) {
+			b = pool
+		}
+		w.Write(b)
 	}))
 	t.Cleanup(srv.Close)
-	remplacer(t, &urlReleases, srv.URL+"/download")
+	remplacer(t, &urlDepot, srv.URL+"/apt")
+	remplacer(t, &clesDepot, f.Cle())
+}
+
+// fauxDepot rend un dépôt signé qui publie contenu comme 0.5.0 arm64.
+func fauxDepot(t *testing.T, contenu []byte) *depotapt.Faux {
+	f := depotapt.NouveauFaux(t)
+	f.Ajouter("relais-agent", "0.5.0", "arm64", contenu)
+	return f
 }
 
 func TestPaquetsGardes(t *testing.T) {
@@ -256,10 +263,10 @@ func TestPaquetsGardes(t *testing.T) {
 			t.Errorf("retour par %q, attendu %q", a[len(a)-1], b.appel("0.5.1", c1))
 		}
 	})
-	t.Run("depuis la Release", func(t *testing.T) {
+	t.Run("depuis le dépôt APT signé", func(t *testing.T) {
 		b := nouveauBanc(t)
-		courant := contenuPaquet("0.5.0 release")
-		releases(t, courant, "")
+		courant := contenuPaquet("0.5.0 depot")
+		depot(t, fauxDepot(t, courant), nil)
 		t.Setenv("FAUX_DPKG_SAIN_VERSION", "0.5.1")
 		c := contenuPaquet("0.5.1")
 		b.deposer(b.maj(9, "0.5.1", c), c)
@@ -270,9 +277,41 @@ func TestPaquetsGardes(t *testing.T) {
 			t.Errorf("0.5.0 gardé = %q", b.garde("0.5.0"))
 		}
 	})
-	t.Run("Release aux sommes fausses : rien d'installé", func(t *testing.T) {
+	t.Run("clé du dépôt donnée par RELAIS_AGENT_APT_KEY_FILE", func(t *testing.T) {
 		b := nouveauBanc(t)
-		releases(t, contenuPaquet("0.5.0 release"), empreinte([]byte("autre"))+"  "+nomPaquet("0.5.0", "arm64")+"\n")
+		courant := contenuPaquet("0.5.0 depot")
+		f := fauxDepot(t, courant)
+		depot(t, f, nil)
+		cle := filepath.Join(b.racine, "depot.asc")
+		os.WriteFile(cle, f.Cle(), 0o644)
+		remplacer(t, &clesDepot, depotapt.CleOfficielle)
+		t.Setenv("RELAIS_AGENT_APT_KEY_FILE", cle)
+		t.Setenv("FAUX_DPKG_SAIN_VERSION", "0.5.1")
+		c := contenuPaquet("0.5.1")
+		b.deposer(b.maj(9, "0.5.1", c), c)
+		if err := Appliquer(b.dossier); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("paquet du dépôt altéré : rien d'installé", func(t *testing.T) {
+		b := nouveauBanc(t)
+		depot(t, fauxDepot(t, contenuPaquet("0.5.0 depot")), contenuPaquet("0.5.0 piégé"))
+		c := contenuPaquet("0.5.1")
+		b.deposer(b.maj(9, "0.5.1", c), c)
+		b.refuse("0.5.0")
+	})
+	t.Run("index signé par une autre clé : rien d'installé", func(t *testing.T) {
+		b := nouveauBanc(t)
+		depot(t, fauxDepot(t, contenuPaquet("0.5.0 depot")), nil)
+		remplacer(t, &clesDepot, depotapt.NouveauFaux(t).Cle())
+		c := contenuPaquet("0.5.1")
+		b.deposer(b.maj(9, "0.5.1", c), c)
+		b.refuse("0.5.0")
+	})
+	t.Run("clé officielle par défaut : dépôt d'une autre clé refusé", func(t *testing.T) {
+		b := nouveauBanc(t)
+		depot(t, fauxDepot(t, contenuPaquet("0.5.0 depot")), nil)
+		remplacer(t, &clesDepot, depotapt.CleOfficielle)
 		c := contenuPaquet("0.5.1")
 		b.deposer(b.maj(9, "0.5.1", c), c)
 		b.refuse("0.5.0")

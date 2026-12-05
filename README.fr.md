@@ -146,6 +146,8 @@ Le hub lit sa configuration dans l'environnement (`.env` avec Docker Compose).
 | `RELAIS_HOST_NETWORKS` | vide | Réseaux de l'hôte (CIDR, séparés par des virgules), pour que le réseau de tunnel proposé ne les chevauche pas |
 | `RELAIS_AGENT_URL` | `http://relais-hub:8444/agent/v1` | URL de secours donnée aux boîtiers, quand le tunnel ne monte pas ; derrière un proxy, `https://<hub>/agent/v1` |
 | `RELAIS_TRUSTED_PROXIES` | vide | CIDR ou adresses des proxies inverses de confiance, séparés par des virgules. `X-Forwarded-For` n'est lu que venant d'eux, en retenant l'adresse la plus à droite qui n'est pas un proxy de confiance. Vide : l'en-tête est ignoré |
+| `RELAIS_AGENT_APT_URL` | `https://ops-lorva.github.io/relais/apt` | Dépôt APT HTTPS dont l'index signé (`InRelease`, puis `Packages`) authentifie les paquets de l'agent récupérés dans les Releases GitHub. À changer seulement pour publier ses propres paquets de l'agent |
+| `RELAIS_AGENT_APT_KEY_FILE` | clé officielle, intégrée | Fichier de la clé publique armurée de ce dépôt |
 | `RELAIS_COOKIE_SECURE` | `true` | Cookies de session réservés à HTTPS. `false` seulement pour un essai en HTTP |
 | `RELAIS_LISTEN` | `:8470` | Écoute de l'interface web et de l'API d'appairage |
 | `RELAIS_AGENT_LISTEN` | `:8444` | Écoute des agents, dans le tunnel ; jamais publiée |

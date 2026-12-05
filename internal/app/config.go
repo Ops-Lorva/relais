@@ -6,10 +6,12 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
+	"github.com/Ops-Lorva/relais/internal/depotapt"
 )
 
 // ChargerConfig lit la configuration du hub dans l'environnement (env est
@@ -56,6 +58,23 @@ func ChargerConfig(env func(string) string) (Config, error) {
 	}
 	if err := configJ2(env, &cfg); err != nil {
 		return Config{}, err
+	}
+	if v := env("RELAIS_AGENT_APT_URL"); v != "" {
+		u, err := url.Parse(v)
+		if err != nil || u.Scheme != "https" || u.Host == "" {
+			return Config{}, fmt.Errorf("RELAIS_AGENT_APT_URL=%q : URL https du dépôt APT attendue", v)
+		}
+		cfg.DepotAgent = strings.TrimRight(v, "/")
+	}
+	if v := env("RELAIS_AGENT_APT_KEY_FILE"); v != "" {
+		b, err := os.ReadFile(v)
+		if err == nil {
+			_, err = depotapt.Cles(b)
+		}
+		if err != nil {
+			return Config{}, fmt.Errorf("RELAIS_AGENT_APT_KEY_FILE=%q : %v", v, err)
+		}
+		cfg.ClesDepotAgent = b
 	}
 	switch v := env("RELAIS_SSH_LISTEN"); v {
 	case "":
