@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -458,8 +459,8 @@ func TestDebitWRQParSource(t *testing.T) {
 // par période ; dans la fenêtre d'une exécution, il est admis et annoncé
 // avec elle (M2 de l'audit v1).
 func TestWRQHorsFenetre(t *testing.T) {
-	var journal bytes.Buffer
-	log.SetOutput(&journal)
+	journal := &journalVerrouille{}
+	log.SetOutput(journal)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	f, dir := fichiersVides(t)
 	depots := filepath.Join(dir, DossierDepots)
@@ -497,4 +498,22 @@ func TestWRQHorsFenetre(t *testing.T) {
 	if err != nil || len(l) != 1 || l[0].Nom != "sw-b" || l[0].Execution != "h-9" {
 		t.Fatalf("annonce : %+v %v", l, err)
 	}
+}
+
+// journalVerrouille est un journal lisible pendant que le serveur écrit.
+type journalVerrouille struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (j *journalVerrouille) Write(p []byte) (int, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.b.Write(p)
+}
+
+func (j *journalVerrouille) String() string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.b.String()
 }

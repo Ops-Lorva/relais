@@ -443,8 +443,8 @@ func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.A
 	// Un dépôt n'est admis que pendant une action qui l'attend (M2).
 	exec, attendu := q.fenetres.Admettre(client.Addr().Unmap(), time.Now())
 	if !attendu {
-		t.erreur(tftpAcces, "Access violation: no transfer expected")
 		q.refuser(client.Addr().Unmap(), r.nom, time.Now())
+		t.erreur(tftpAcces, "Access violation: no transfer expected")
 		return
 	}
 	place, err := q.prendre(client.Addr().Unmap(), time.Now())
