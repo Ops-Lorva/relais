@@ -29,8 +29,8 @@ DEPOT_GITHUB=Ops-Lorva/relais
 DEPOT="${RELAIS_INSTALL_DEPOT:-https://github.com/$DEPOT_GITHUB/releases/download}"
 RELEASES="${RELAIS_INSTALL_RELEASES:-https://api.github.com/repos/$DEPOT_GITHUB/releases?per_page=100}"
 APT="${RELAIS_INSTALL_APT:-https://ops-lorva.github.io/relais/apt}"
-# Empreinte de la clé de signature du dépôt APT (deploy/apt/relais.asc).
-# Vide tant que le dépôt n'est pas ouvert : le paquet vient alors de la Release.
+# Empreinte de la clé de signature du dépôt APT (deploy/apt/relais.asc). Elle
+# authentifie aussi un paquet pris dans une Release (--source release).
 EMPREINTE_APT=C1E6F249803D71AE53EF48984CD4905480CADF3A
 CLE_APT=/etc/apt/keyrings/relais.asc
 SOURCES_APT=/etc/apt/sources.list.d/relais.sources
@@ -50,7 +50,8 @@ Usage : install.sh [options]
 
 Paquet
   --deb <fichier>              installe ce paquet local (hors ligne, essais)
-  --source apt|release         dépôt APT (défaut) ou paquet de la Release GitHub
+  --source apt|release         dépôt APT (défaut) ou paquet de la Release GitHub,
+                               authentifié par l'index signé du dépôt APT
   --version <X.Y.Z>            version de l'agent (défaut : la dernière agent-*)
 
 Boîtier (première installation : questions si un terminal est là)
@@ -390,21 +391,20 @@ verifier_systeme() {
 	if [ -n "$DEB_LOCAL" ]; then
 		SOURCE=deb
 	elif [ -z "$SOURCE" ]; then
-		if [ -n "$EMPREINTE_APT" ]; then
-			SOURCE=apt
-		else
-			SOURCE=release
-		fi
+		SOURCE=apt
 	fi
-	if [ "$SOURCE" = apt ] && [ -z "$EMPREINTE_APT" ]; then
-		die "dépôt APT pas encore ouvert : --source release, ou --deb <fichier>"
+	if [ "$SOURCE" != deb ] && [ -z "$EMPREINTE_APT" ]; then
+		die "empreinte du dépôt APT absente : --deb <fichier>"
 	fi
 }
 
 installer_outils() {
 	etape 2/8 "Outils de l'installation"
 	_outils="ca-certificates curl"
-	[ "$SOURCE" = apt ] && _outils="$_outils gpg"
+	case "$SOURCE" in
+	apt) _outils="$_outils gpg" ;;
+	release) _outils="$_outils gpg gpgv" ;;
+	esac
 	_manque=
 	for _p in $_outils; do
 		dpkg-query -W -f='${Status}' "$_p" 2>/dev/null | grep -q 'install ok installed' || _manque="$_manque $_p"
@@ -419,8 +419,9 @@ installer_outils() {
 	apt_journal install --no-install-recommends $_manque || echec_apt "apt-get n'a pas pu installer$_manque"
 }
 
-# configurer_depot : clé (empreinte vérifiée) et source deb822 du dépôt APT.
-configurer_depot() {
+# cle_depot : télécharge la clé du dépôt APT dans $TMP/relais.asc et vérifie
+# qu'elle porte l'empreinte figée EMPREINTE_APT, et elle seule.
+cle_depot() {
 	telecharger "$APT/relais.asc" "$TMP/relais.asc" || die "clé du dépôt APT injoignable : $APT/relais.asc"
 	mkdir -m 0700 "$TMP/gnupg"
 	GNUPGHOME="$TMP/gnupg" gpg --batch --show-keys --with-colons "$TMP/relais.asc" >"$TMP/cle.txt" 2>/dev/null ||
@@ -431,6 +432,11 @@ configurer_depot() {
 		die "clé du dépôt APT inattendue (empreinte ${_fpr:-?}, $EMPREINTE_APT attendue) : rien n'est installé"
 	fi
 	info "clé du dépôt : empreinte $_fpr vérifiée"
+}
+
+# configurer_depot : clé (empreinte vérifiée) et source deb822 du dépôt APT.
+configurer_depot() {
+	cle_depot
 	install -d -m 0755 /etc/apt/keyrings
 	if installer_si_change "$TMP/relais.asc" "$CLE_APT" 0644 root:root; then
 		info "clé posée : $CLE_APT"
@@ -447,7 +453,35 @@ FIN
 	fi
 }
 
-# paquet_release : télécharge le .deb de la Release et vérifie sa somme.
+# empreinte_index <version> : met dans ATTENDU « <sha256> <taille> » du paquet
+# relais-agent de cette version pour $ARCH, lus dans l'index signé du dépôt
+# APT (InRelease vérifié par la clé d'empreinte EMPREINTE_APT, puis Packages
+# vérifié par InRelease) ; vide si le paquet n'y est pas.
+empreinte_index() {
+	cle_depot
+	GNUPGHOME="$TMP/gnupg" gpg --batch --yes --dearmor -o "$TMP/relais.gpg" "$TMP/relais.asc" 2>/dev/null ||
+		die "clé du dépôt APT illisible"
+	telecharger "$APT/dists/stable/InRelease" "$TMP/InRelease" || die "index du dépôt APT injoignable : $APT/dists/stable/InRelease"
+	# gpgv ne rend que le texte signé : seul lui est lu ensuite.
+	gpgv --keyring "$TMP/relais.gpg" --output "$TMP/Release" "$TMP/InRelease" >"$TMP/gpgv.log" 2>&1 ||
+		die "index du dépôt APT : signature refusée ($APT/dists/stable/InRelease) : rien n'est installé"
+	_index=main/binary-$ARCH/Packages
+	_ligne=$(awk -v f="$_index" '/^SHA256:/ { s = 1; next } /^[^ ]/ { s = 0 } s && $3 == f { print $1, $2; exit }' "$TMP/Release")
+	[ -n "$_ligne" ] || die "$_index absent de l'index signé du dépôt APT"
+	telecharger "$APT/dists/stable/$_index" "$TMP/Packages" || die "index du dépôt APT injoignable : $APT/dists/stable/$_index"
+	_obtenu="$(sha256sum "$TMP/Packages" | cut -d ' ' -f 1) $(wc -c <"$TMP/Packages" | tr -d ' ')"
+	[ "$_obtenu" = "$_ligne" ] || die "$_index différent de l'index signé : rien n'est installé"
+	ATTENDU=$(awk -v v="$1" -v a="$ARCH" '
+		/^Package:/ { p = $2 } /^Version:/ { ve = $2 } /^Architecture:/ { ar = $2 }
+		/^SHA256:/ { h = $2 } /^Size:/ { t = $2 }
+		/^[ \t\r]*$/ { if (p == "relais-agent" && ve == v && ar == a) { print h, t; exit } p = ve = ar = h = t = "" }
+		END { if (p == "relais-agent" && ve == v && ar == a) print h, t }
+	' "$TMP/Packages" | head -n 1)
+}
+
+# paquet_release : télécharge le .deb de la Release et l'authentifie par
+# l'index signé du dépôt APT (empreinte_index) : SHA256SUMS, non signé,
+# n'est pas lu.
 paquet_release() {
 	if [ -z "$VERSION" ]; then
 		VERSION=$(derniere_version)
@@ -456,13 +490,14 @@ paquet_release() {
 	_fichier=relais-agent_${VERSION}_$ARCH.deb
 	_base="$DEPOT/agent-$VERSION"
 	info "version : agent-$VERSION"
+	empreinte_index "$VERSION"
+	_attendu=$ATTENDU
+	[ -n "$_attendu" ] || die "$_fichier absent de l'index signé du dépôt APT : rien n'est installé"
 	telecharger "$_base/$_fichier" "$TMP/$_fichier" || die "téléchargement de $_base/$_fichier impossible"
-	telecharger "$_base/SHA256SUMS" "$TMP/SHA256SUMS" || die "téléchargement de $_base/SHA256SUMS impossible"
-	_attendu=$(awk -v f="$_fichier" '$2 == f || $2 == "*" f { print $1; exit }' "$TMP/SHA256SUMS")
-	[ -n "$_attendu" ] || die "$_fichier absent de SHA256SUMS"
-	_obtenu=$(sha256sum "$TMP/$_fichier" | cut -d ' ' -f 1)
-	[ "$_attendu" = "$_obtenu" ] || die "somme SHA-256 de $_fichier fausse (attendue $_attendu, obtenue $_obtenu) : rien n'est installé"
-	info "somme vérifiée : $_obtenu"
+	_obtenu="$(sha256sum "$TMP/$_fichier" | cut -d ' ' -f 1) $(wc -c <"$TMP/$_fichier" | tr -d ' ')"
+	[ "$_attendu" = "$_obtenu" ] ||
+		die "$_fichier différent de l'index signé du dépôt APT (attendu $_attendu, obtenu $_obtenu) : rien n'est installé"
+	info "paquet vérifié par l'index signé du dépôt APT : ${_obtenu% *}"
 	CIBLE="$TMP/$_fichier"
 }
 

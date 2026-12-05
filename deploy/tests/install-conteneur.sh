@@ -12,7 +12,8 @@
 #   - deuxième passage sans aucun changement ;
 #   - code d'appairage jamais affiché, passé à l'agent par l'entrée standard
 #     (--code ou RELAIS_PAIRING_CODE) ;
-#   - paquet téléchargé depuis une Release (somme vérifiée, tags hub-* ignorés) ;
+#   - paquet téléchargé depuis une Release, authentifié par l'index signé du
+#     dépôt APT (tags hub-* ignorés, SHA256SUMS seul refusé) ;
 #   - dépôt APT signé par une clé de test, servi en local : signature acceptée,
 #     empreinte fausse ou dépôt altéré refusés ;
 #   - garde du Wi‑Fi de gestion (table inet relais-garde) : chargée seule,
@@ -413,30 +414,6 @@ grep -q 'ENVI-RONX' /tmp/sortie && ko "code de l'environnement affiché"
 install -m 0755 /tmp/vrai-agent /usr/bin/relais-agent
 ok "code passé à l'agent par l'entrée standard, ou lu dans RELAIS_PAIRING_CODE"
 
-# --- Release : téléchargement, somme, tags hub-* ignorés -------------------------
-
-mkdir -p /srv/rel/agent-0.9.0 /srv/api
-cp "$deb" /srv/rel/agent-0.9.0/
-(cd /srv/rel/agent-0.9.0 && sha256sum relais-agent_0.9.0_amd64.deb >SHA256SUMS)
-cat >/srv/api/releases.json <<'FIN'
-[{"tag_name": "hub-9.9.9", "name": "Hub"}, {"tag_name": "agent-0.9.0", "name": "Agent"},
- {"tag_name": "agent-0.1.0", "name": "Agent"}]
-FIN
-RELAIS_INSTALL_DEPOT=file:///srv/rel RELAIS_INSTALL_RELEASES=file:///srv/api/releases.json \
-	installer --source release --non-interactif || ko "installation depuis la dernière Release"
-grep -q 'agent-0.9.0' /tmp/sortie || ko "dernière Release agent-* non choisie"
-grep -q 'somme vérifiée' /tmp/sortie || ko "somme non annoncée"
-mkdir -p /srv/rel/agent-0.9.2
-cp "$deb" /srv/rel/agent-0.9.2/relais-agent_0.9.2_amd64.deb
-(cd /srv/rel/agent-0.9.2 && sha256sum relais-agent_0.9.2_amd64.deb >SHA256SUMS)
-printf 'faux' >>/srv/rel/agent-0.9.2/relais-agent_0.9.2_amd64.deb
-if RELAIS_INSTALL_DEPOT=file:///srv/rel installer --source release --version 0.9.2 --non-interactif; then
-	ko "paquet à la somme fausse accepté"
-fi
-grep -qi 'somme' /tmp/sortie || ko "somme fausse non expliquée"
-[[ "$(version_installee)" == 0.9.0 ]] || ko "paquet remplacé malgré la somme fausse"
-ok "Release : dernière agent-*, somme vérifiée"
-
 # --- dépôt APT signé ----------------------------------------------------------------
 
 export GNUPGHOME=/tmp/gpg-essai
@@ -489,6 +466,59 @@ SCRIPT=/tmp/install-essai.sh RELAIS_INSTALL_APT=http://127.0.0.1:8080/apt instal
 	ko "deuxième passage depuis le dépôt"
 [[ "$(instantane)" == "$avant" ]] || ko "deuxième passage depuis le dépôt : changement"
 ok "dépôt APT : signature acceptée, empreinte et altération refusées"
+
+# --- Release : paquet authentifié par l'index signé du dépôt APT -------------------
+
+# Le .deb vient de la Release, son empreinte de l'index signé (InRelease,
+# clé figée dans install.sh) ; SHA256SUMS, non signé, n'est plus lu.
+export GNUPGHOME=/tmp/gpg-essai
+APT_GPG_KEY=$(gpg --batch --armor --export-secret-keys "$fpr")
+export APT_GPG_KEY
+unset GNUPGHOME
+for v in 0.9.2 0.9.3; do
+	/src/scripts/paquet.sh "$v" amd64 "$bin" /tmp/paquets >/tmp/sortie 2>&1 || ko "paquet $v"
+done
+APT_EMPREINTE_ATTENDUE=$fpr /src/scripts/depot-apt.sh /srv/www/apt \
+	/tmp/paquets/relais-agent_0.9.2_amd64.deb /tmp/paquets/relais-agent_0.9.3_amd64.deb >/tmp/sortie 2>&1 ||
+	ko "depot-apt.sh 0.9.2 0.9.3"
+unset APT_GPG_KEY
+cp /srv/www/apt/dists/stable/InRelease /srv/www/apt-altere/dists/stable/InRelease
+sed -i 's/^\( [0-9a-f]\{8\}\)[0-9a-f]/\1z/' /srv/www/apt-altere/dists/stable/InRelease
+mkdir -p /srv/api
+for v in 0.9.2 0.9.3 0.9.4; do
+	mkdir -p "/srv/rel/agent-$v"
+	cp "/tmp/paquets/relais-agent_0.9.3_amd64.deb" "/srv/rel/agent-$v/relais-agent_${v}_amd64.deb"
+done
+cp /tmp/paquets/relais-agent_0.9.2_amd64.deb /srv/rel/agent-0.9.2/
+# Une somme non signée qui dirait vrai ne suffit plus.
+(cd /srv/rel/agent-0.9.4 && sha256sum relais-agent_0.9.4_amd64.deb >SHA256SUMS)
+printf 'faux' >>/srv/rel/agent-0.9.3/relais-agent_0.9.3_amd64.deb
+(cd /srv/rel/agent-0.9.3 && sha256sum relais-agent_0.9.3_amd64.deb >SHA256SUMS)
+cat >/srv/api/releases.json <<'FIN'
+[{"tag_name": "hub-9.9.9", "name": "Hub"}, {"tag_name": "agent-0.9.2", "name": "Agent"},
+ {"tag_name": "agent-0.1.0", "name": "Agent"}]
+FIN
+# release <args…> : install.sh d'essai, paquet de la Release, index du dépôt servi.
+release() {
+	SCRIPT=/tmp/install-essai.sh RELAIS_INSTALL_DEPOT=file:///srv/rel RELAIS_INSTALL_RELEASES=file:///srv/api/releases.json \
+		RELAIS_INSTALL_APT="${APT_ESSAI:-http://127.0.0.1:8080/apt}" installer --source release --non-interactif "$@"
+}
+if release --version 0.9.3; then ko "paquet différent de l'index signé accepté"; fi
+grep -q "index signé" /tmp/sortie || ko "paquet différent de l'index non expliqué"
+if release --version 0.9.4; then ko "paquet absent de l'index signé accepté (SHA256SUMS seul)"; fi
+grep -q "absent de l'index signé" /tmp/sortie || ko "paquet absent de l'index non expliqué"
+if APT_ESSAI=http://127.0.0.1:8080/apt-altere release --version 0.9.2; then ko "index altéré accepté"; fi
+grep -q "signature" /tmp/sortie || ko "index altéré non expliqué"
+if SCRIPT=/tmp/install-faux.sh RELAIS_INSTALL_DEPOT=file:///srv/rel RELAIS_INSTALL_APT=http://127.0.0.1:8080/apt \
+	installer --source release --version 0.9.2 --non-interactif; then
+	ko "Release vérifiée par une clé à l'empreinte inattendue"
+fi
+[[ "$(version_installee)" == 0.9.1 ]] || ko "paquet remplacé malgré un refus : $(version_installee)"
+release || ko "installation depuis la dernière Release"
+grep -q 'agent-0.9.2' /tmp/sortie || ko "dernière Release agent-* non choisie"
+grep -q 'index signé du dépôt APT' /tmp/sortie || ko "vérification par l'index signé non annoncée"
+[[ "$(version_installee)" == 0.9.2 ]] || ko "relais-agent 0.9.2 non installé depuis la Release"
+ok "Release : dernière agent-*, paquet authentifié par l'index signé du dépôt APT"
 
 # --- désinstallation -------------------------------------------------------------------
 
