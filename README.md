@@ -2,7 +2,7 @@
 
 # Relais
 
-**A self-hosted hub and a small agent for a Raspberry Pi box, letting a remote technician reach the equipment at a client site (serial console, SSH/Telnet, network) through a box installed on site.**
+**A self-hosted hub and a small agent for a Debian box, letting a remote technician reach the equipment at a client site (serial console, SSH/Telnet, network) through a box installed on site.**
 
 A Relais box is installed on site, by anyone, plugged into the client's network and into the serial console ports of their switches and routers. It calls home to your hub. From a browser, your technicians work remotely: they open those consoles, keeps a record of every session, and shares the files and scripts they need — without a VPN into the client's network and without opening any inbound port there.
 
@@ -34,7 +34,7 @@ Relais comes in two pieces:
           │  WebSocket over the public URL as a fallback
   ┌───────┴──────────┐   client site
   │   relais-agent   │──── USB serial ──► switch / router console ports
-  │  (Raspberry Pi)  │──── Ethernet  ──► client network
+  │  (Debian box)    │──── Ethernet  ──► client network
   └──────────────────┘
 ```
 
@@ -51,7 +51,7 @@ What is shipped today (hub 1.0.0, agent 1.0.0). The hub is an access point for r
 | **Boxes** | List of boxes with online state, site, consoles, client side and agent version, filters (online, offline, to update) and site filter, side panel; per-box page with tabs Overview, Terminal, Scripts, Tools, Network and History, the tunnel state and a “ready to ship” check that lists what is missing; revocation of a box |
 | **Pairing** | One-time code created in the hub (valid 24 h); the box receives its tunnel address and WireGuard configuration |
 | **WireGuard tunnel** | Served inside the hub process (one published UDP port, no privilege, no kernel module on the host). Tunnel network proposed without overlapping the host's networks, changeable later with boxes renumbered one by one. If UDP is blocked, the box falls back to the public URL and retries the tunnel every 5 minutes |
-| **Terminal** | One terminal per box (xterm.js) on a serial console, the box shell or a declared SSH address. Stable port IDs (`console1`…) that follow the adapter, not the USB socket; speed detected by the box; host name read on the equipment prompt, renamable, never overwritten. SSH from the hub through the box (agent 0.7.0): host key trusted on first use, a changed key refused until an admin accepts it, older algorithms of old network equipment tolerated as a last resort and logged. From the terminal: Save the configuration, Update IOS, Run a script. Opening a terminal asks for a recent second factor. See [`docs/en/box-usage.md`](docs/en/box-usage.md) |
+| **Terminal** | One terminal per box, in the browser, on a serial console, the box shell or a declared SSH address. Stable port IDs (`console1`…) that follow the adapter, not the USB socket; speed detected by the box; host name read on the equipment prompt, renamable, never overwritten. SSH from the hub through the box (agent 0.7.0): host key trusted on first use, a changed key refused until an admin accepts it, older algorithms of old network equipment tolerated as a last resort and logged. From the terminal: Save the configuration, Update IOS, Run a script. Opening a terminal asks for a recent second factor. See [`docs/en/box-usage.md`](docs/en/box-usage.md) |
 | **Remote work** | Box shell in the browser (dedicated `relais-shell` account), `ssh -J` jump through the hub (port 2222), tools started from the box page (ping, traceroute, DNS, scan, capture; captures kept encrypted). Everything also works over the HTTPS fallback link. Shell and jump are closed as soon as a right is lost |
 | **Session recording** | Every console session is recorded, encrypted, listed and replayable in the browser, including sessions opened on the box itself |
 | **Network profiles** | Site templates and per-box profiles: several addresses per interface, VLANs, routes, gateway, DNS, MTU, speed and duplex. Activated from the hub with automatic rollback; profile planned for arrival on site |
@@ -60,15 +60,15 @@ What is shipped today (hub 1.0.0, agent 1.0.0). The hub is an access point for r
 | **Accounts and invitations** | `admin` and `technicien` roles; new users invited by a single-use link (72 h), sent by e-mail, in the language of the admin who invites them; each user picks their language in My account |
 | **SSH keys** | Public keys in My account, distributed to the boxes of the sites the user can see; removed within a minute when the user loses access |
 | **Sites and access** | Boxes grouped by client site; site page with tabs Overview, Files, Network profiles, Credentials and Access. A default site, created at installation, holds the boxes not yet at a client: renamable, never deleted. Technician accounts restricted to some sites, directly or through site groups, or open to all; a lost right closes terminals and jumps at once |
-| **Technician identifier and PIN** | Each technician has a short identifier and a personal PIN (drawn at random, or chosen); boxes receive the list of technicians allowed on their site |
-| **Notifications** | SMTP e-mail and webhooks (Discord, Slack, HMAC-signed JSON), with a test button, a persistent queue and retries; each user picks their events, including a profile rollback and an SSH login on a box |
+| **Technician identifier and PIN** | Each technician has a short identifier and a personal PIN of 8 to 12 digits (drawn at random with 8, or chosen); boxes receive the list of technicians allowed on their site |
+| **Notifications** | SMTP e-mail and webhooks (two chat formats, or HMAC-signed JSON), with a test button, a persistent queue and retries; each user picks their events, including a profile rollback and an SSH login on a box |
 | **File library** | Folders and files (firmware, images…), encrypted at rest, streamed on upload, drag and drop. Each site's files live in its site page (Files tab), walled off from other sites: the library shows no site folder, and a site file only goes to a box of that site |
-| **Files to the equipment** | A library file is prepared on a box for a chosen window; the box downloads it through the tunnel, checks SHA-512 and MD5, and serves it to the equipment over TFTP (port 69, with an upload folder) and HTTP (port 8069, read-only) |
+| **Files to the equipment** | A library file is prepared on a box for a chosen window; the box downloads it through the tunnel, checks SHA-512 and MD5, and serves it to the equipment over TFTP (port 69; uploads from the equipment only during an action that expects them) and HTTP (port 8069, read-only) |
 | **Script and configuration sources** | Public or private GitHub repositories (read-only token) and HTTPS `tar.gz` archives, synced on demand and periodically; shown read-only in the script catalogue and the library, with “copy to my library”. The official Relais source is declared by default |
 | **Script catalogue** | Import of scripts with a manifest, versioned and stored encrypted; signed with Ed25519 by a publishing key (created by the hub and encrypted by its master key, publication by an admin after 2FA confirmation, or offline with `relais-sign`), then published to the whole fleet or a selection of boxes |
 | **Executions** | A script is started on a box through a form generated from its manifest; live progress by steps, output kept with secrets masked, cancellation, history; results stored in the library or the site folder |
 | **Credential vault** | Equipment credentials, per site only, managed in the site page by admins; encrypted, picked at launch, sent to the box in memory only, never displayed. A vault credential only goes to a declared connection |
-| **Connections** | Consoles of a box and SSH addresses declared by hand (private IPv4), with the host name read on the prompt and a chosen name; the only targets of a vault credential |
+| **Connections** | Consoles of a box and SSH addresses declared by an admin (private IPv4 only), with the host name read on the prompt and a chosen name; the only targets of a vault credential |
 | **Saved configurations** | Files named after the host name and the date (`sw-01_2026-12-05_1430.cfg`, running and startup) in the site's Files, “Configurations” folder; sensitive: download, sending to a box, upload and move ask for an identity confirmation and are logged |
 | **Prepared operations** | Assisted IOS upgrade on a connection, prepared by a technician and started by the client with one button on the box, credentials leaving the hub only at start; compatibility and space checked by the script on the equipment at start. They need agent 0.6.0: an older agent is flagged “to update” |
 | **Agent updates** | Version picked from the published Releases, or an uploaded package, checked then signed; staged rollout (`auto`) or box by box (`manuel`). An agent older than 0.5.0 is left out and flagged on its page |
