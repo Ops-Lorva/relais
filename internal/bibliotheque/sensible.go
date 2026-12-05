@@ -147,7 +147,8 @@ func exigerElevationSi(ctx context.Context, sensible bool) error {
 }
 
 // controlerDeplacementFichier vérifie que le fichier id peut aller dans
-// dossierID : élévation si l'un ou l'autre dossier est sensible ; un
+// dossierID : élévation si l'un ou l'autre dossier est sensible ou si le
+// fichier change d'arbre (site, bibliothèque) ; un
 // fichier sensible ne va que dans un dossier sensible de son site.
 func controlerDeplacementFichier(ctx context.Context, d *app.Deps, id, dossierID int64) error {
 	var depuis int64
@@ -165,12 +166,6 @@ func controlerDeplacementFichier(ctx context.Context, d *app.Deps, id, dossierID
 	if err != nil {
 		return err
 	}
-	if err := exigerElevationSi(ctx, avant || apres); err != nil {
-		return err
-	}
-	if !avant {
-		return nil
-	}
 	siteAvant, _, err := portee(ctx, d, depuis)
 	if err != nil {
 		return err
@@ -178,6 +173,14 @@ func controlerDeplacementFichier(ctx context.Context, d *app.Deps, id, dossierID
 	siteApres, _, err := portee(ctx, d, dossierID)
 	if err != nil {
 		return err
+	}
+	// Changer d'arbre (site ↔ bibliothèque, ou d'un site à l'autre)
+	// exige aussi l'élévation.
+	if err := exigerElevationSi(ctx, avant || apres || siteAvant != siteApres); err != nil {
+		return err
+	}
+	if !avant {
+		return nil
 	}
 	if !apres || siteAvant != siteApres {
 		return errSortieSensible

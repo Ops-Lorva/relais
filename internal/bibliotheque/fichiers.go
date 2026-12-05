@@ -230,11 +230,11 @@ func deplacerFichierVisible(ctx context.Context, d *app.Deps, id, dossierID int6
 	if err != nil {
 		return err
 	}
-	depuis, err := nomDossier(ctx, d, f.DossierID)
+	depuis, err := libelleDossier(ctx, d, f.DossierID)
 	if err != nil {
 		return err
 	}
-	vers, err := nomDossier(ctx, d, dossierID)
+	vers, err := libelleDossier(ctx, d, dossierID)
 	if err != nil {
 		return err
 	}
@@ -242,6 +242,24 @@ func deplacerFichierVisible(ctx context.Context, d *app.Deps, id, dossierID int6
 		return err
 	}
 	return journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "library.audit.file_moved", f.Nom+" : "+depuis+" → "+vers)
+}
+
+// libelleDossier rend le nom du dossier pour le journal, préfixé du nom
+// de son site (« Clinique Nord › Configurations ») ; la racine d'un site
+// rend le nom du site.
+func libelleDossier(ctx context.Context, d *app.Deps, id int64) (string, error) {
+	var nom, site string
+	err := d.DB.QueryRowContext(ctx, `SELECT o.nom, IFNULL(s.nom, '') FROM dossiers o LEFT JOIN sites s ON s.id = o.site_id WHERE o.id = ?`, id).Scan(&nom, &site)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", errIntrouvable
+	}
+	switch {
+	case site == "":
+		return nom, err
+	case nom == "":
+		return site, err
+	}
+	return site + " › " + nom, err
 }
 
 // ouvrir rend le contenu déchiffré du fichier, en flux.

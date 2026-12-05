@@ -582,3 +582,38 @@ func postForm(chemin string, v url.Values) *http.Request {
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	return r
 }
+
+// TestChangementDArbre : un fichier ordinaire ne passe d'un site à la
+// bibliothèque (ou à un autre site), ni l'inverse, sans élévation ; le
+// passage élevé est journalisé.
+func TestChangementDArbre(t *testing.T) {
+	d, mux, g := preparerGarde(t)
+	h, c := sessionWeb(t, d, mux, admin)
+	poste := func(chemin string, v url.Values) int { return requete(h, postForm(chemin, v), c).Code }
+	dans := func(f, dos int64) bool {
+		return compter(t, d, `SELECT COUNT(*) FROM fichiers WHERE id = ? AND dossier_id = ?`, f, dos) == 1
+	}
+	fi := "/library/files/" + id(g.fichier1) + "/move"
+	for _, cas := range []struct {
+		nom    string
+		chemin string
+		v      url.Values
+	}{
+		{"site → bibliothèque", fi, url.Values{"dossier": {id(g.cisco)}}},
+		{"site → autre site", fi, url.Values{"dossier": {id(g.racine2)}}},
+		{"glissé site → bibliothèque", "/library/move", url.Values{"fichier": {id(g.fichier1)}, "vers": {id(g.cisco)}}},
+	} {
+		if code := poste(cas.chemin, cas.v); code != http.StatusForbidden || !dans(g.fichier1, g.racine1) {
+			t.Errorf("%s sans élévation : %d", cas.nom, code)
+		}
+	}
+	if code := poste(fi, url.Values{"dossier": {id(g.cisco)}, "elevation": {eleve(t, d, c)}}); code != http.StatusSeeOther || !dans(g.fichier1, g.cisco) {
+		t.Fatalf("site → bibliothèque, élevé : %d", code)
+	}
+	if code := poste(fi, url.Values{"dossier": {id(g.racine1)}}); code != http.StatusForbidden || !dans(g.fichier1, g.cisco) {
+		t.Errorf("bibliothèque → site sans élévation : %d", code)
+	}
+	if j := journalSensible(t, d, "library.audit.file_moved"); len(j) != 1 || !strings.Contains(j[0], "nord.md") {
+		t.Errorf("journal : %q", j)
+	}
+}
