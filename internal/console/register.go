@@ -20,7 +20,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	s := NouvellesSalles(d)
 	acces.Enregistrer(s)
 	mux.HandleFunc("GET /ws/terminal", terminal(s))
-	mux.HandleFunc("GET /devices/{id}/shell", pageShell(d))
+	mux.HandleFunc("GET /devices/{id}/terminal", pageTerminal(d))
+	mux.HandleFunc("GET /devices/{id}/shell", redirigerShell)
 }
 
 //go:embed gabarits

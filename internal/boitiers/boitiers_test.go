@@ -227,6 +227,30 @@ func TestPanneauSel(t *testing.T) {
 	}
 }
 
+// TestPanneauAgentAncien : Shell et Outils demandent un agent 0.4.0,
+// Scripts un agent 0.5.0 ; avant, le bouton cède la place au badge « à
+// mettre à jour ».
+func TestPanneauAgentAncien(t *testing.T) {
+	d, mux := parc(t)
+	enLigne(d, 4)
+	for _, c := range []struct {
+		version        string
+		shell, scripts bool
+	}{{"0.3.1", false, false}, {"0.4.2", true, false}, {"0.6.1", true, true}} {
+		d.DB.Exec(`UPDATE boitiers SET version_agent = ? WHERE id = 4`, c.version)
+		html := faire(t, mux, admin, "GET", "/devices?sel=4", nil).Body.String()
+		panneau := html[strings.Index(html, `<aside class="drawer open"`):]
+		for lien, attendu := range map[string]bool{`href="/devices/4/terminal?c=shell"`: c.shell, `href="/devices/4/tools"`: c.shell, `href="/devices/4/scripts"`: c.scripts} {
+			if strings.Contains(panneau, lien) != attendu {
+				t.Errorf("%s : %s présent = %v", c.version, lien, !attendu)
+			}
+		}
+		if bloque := !c.shell || !c.scripts; strings.Contains(panneau, `class="badge up"`) != bloque {
+			t.Errorf("%s : badge", c.version)
+		}
+	}
+}
+
 // TestPanneauSelInconnu : un sel inconnu, illisible ou hors droits est
 // ignoré, sans rien révéler.
 func TestPanneauSelInconnu(t *testing.T) {

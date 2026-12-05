@@ -31,7 +31,12 @@
 {{- if .Ouvrable $b.EnLigne}}<a class="btn sm r{{if eq .Etat "on"}} pri{{end}}" href="/devices/{{$b.ID}}/terminal?c={{.C}}">{{t "devices.panel.open"}}</a>{{end}}</div>
 {{- else}}<div class="empty">{{t "devices.panel.no_connection"}}</div>{{end -}}
 </div></div>
-<div class="ds"><div class="acts"><a class="btn" href="/devices/{{.ID}}/terminal?c=shell"><svg aria-hidden="true"><use href="#i-term"/></svg>{{t "devices.panel.shell"}}</a><a class="btn" href="/devices/{{.ID}}/tools">{{t "ui.device.tab.tools"}}</a><a class="btn" href="/devices/{{.ID}}/scripts"><svg aria-hidden="true"><use href="#i-play"/></svg>{{t "ui.device.tab.scripts"}}</a><a class="btn" href="/devices/{{.ID}}/history">{{t "ui.device.tab.history"}}</a></div></div>
+<div class="ds"><div class="acts">
+{{- if .AgentAncien}}<span class="btn" aria-disabled="true" title="{{t "ui.device.update.tools"}}"><svg aria-hidden="true"><use href="#i-term"/></svg>{{t "devices.panel.shell"}} <span class="badge up">{{t "ui.device.update"}}</span></span><span class="btn" aria-disabled="true" title="{{t "ui.device.update.tools"}}">{{t "ui.device.tab.tools"}} <span class="badge up">{{t "ui.device.update"}}</span></span>
+{{- else}}<a class="btn" href="/devices/{{.ID}}/terminal?c=shell"><svg aria-hidden="true"><use href="#i-term"/></svg>{{t "devices.panel.shell"}}</a><a class="btn" href="/devices/{{.ID}}/tools">{{t "ui.device.tab.tools"}}</a>{{end}}
+{{- if .AgentSansScripts}}<span class="btn" aria-disabled="true" title="{{t "ui.device.update.scripts"}}"><svg aria-hidden="true"><use href="#i-play"/></svg>{{t "ui.device.tab.scripts"}} <span class="badge up">{{t "ui.device.update"}}</span></span>
+{{- else}}<a class="btn" href="/devices/{{.ID}}/scripts"><svg aria-hidden="true"><use href="#i-play"/></svg>{{t "ui.device.tab.scripts"}}</a>{{end -}}
+<a class="btn" href="/devices/{{.ID}}/history">{{t "ui.device.tab.history"}}</a></div></div>
 <div class="ds"><h3>{{t "ui.device.tab.network"}}</h3><dl class="kv"><dt>{{t "devices.col.client_side"}}</dt><dd class="mono">{{or .Adresse "—"}}</dd><dt>{{t "devices.network.gateway"}}</dt><dd class="mono">{{or .Reseau.Passerelle "—"}}</dd><dt>{{t "ui.device.profile"}}</dt><dd>{{or .ProfilActif .Reseau.Profil "—"}}</dd><dt>{{t "ui.device.tunnel"}}</dt><dd class="mono">{{or .IPTunnel "—"}}</dd></dl></div>
 {{- with .Activite}}
 <div class="ds"><h3>{{t "devices.panel.activity"}}</h3><dl class="kv">{{range .}}<dt>{{date .Debut}}</dt><dd>{{.Script}}{{with .Connexion}} · {{.}}{{end}}</dd>{{end}}</dl></div>{{end}}

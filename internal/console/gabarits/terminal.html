@@ -1,0 +1,26 @@
+{{define "tete"}}{{if .Donnees.Terminal}}<link rel="stylesheet" href="/static/vendor/xterm/xterm.css">{{end}}{{end}}
+{{define "contenu"}}{{with .Donnees}}{{$x := .Choisie}}{{$id := .Tete.ID}}{{template "tete-boitier" .Tete}}
+{{- with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
+<div class="termwrap{{if .Panneau}} has-side{{end}}"><div class="termmain">
+<div class="termbar"><div class="seg" role="group" aria-label="{{t "ui.device.tab.terminal"}}">
+{{- range .Segments}}<a href="{{.URL}}" aria-pressed="{{.On}}"><svg aria-hidden="true"><use href="#{{.Icone}}"/></svg>{{.Libelle}}</a>{{end -}}
+</div>
+{{- if .Renommer}}
+<details class="ren"><summary class="btn sm"><svg aria-hidden="true"><use href="#i-pen"/></svg>{{t "console.terminal.rename"}}</summary><form method="post" action="/devices/{{$id}}/connections/{{$x.Valeur}}/name"><input type="hidden" name="retour" value="terminal"><input class="in" name="nom" value="{{$x.Nom}}" maxlength="64" required aria-label="{{t "console.terminal.name"}}"><button class="btn sm pri" type="submit">{{t "console.terminal.save"}}</button></form>
+{{- if $x.NomChoisi}}<form method="post" action="/devices/{{$id}}/connections/{{$x.Valeur}}/name/reset"><input type="hidden" name="retour" value="terminal"><button class="btn sm" type="submit">{{t "console.terminal.reset"}}</button></form>{{end}}</details>{{end}}
+<div class="r hold">{{if .Muet}}<span class="badge">{{t "console.terminal.no_response"}}</span>{{end}}
+{{- if .Terminal}}<span data-etat></span><button class="btn sm" type="button" data-action="main">{{t "console.terminal.take"}}</button><button class="btn sm" type="button" data-action="rendre">{{t "console.terminal.release"}}</button>{{if $x.Console}}<button class="btn sm" type="button" data-action="break">{{t "console.terminal.break"}}</button>{{end}}{{end}}</div></div>
+{{- with .Actions}}
+<div class="actbar" role="toolbar" aria-label="{{t "console.terminal.actions" $x.Nom}}">{{range .}}<a class="btn sm" href="{{.URL}}"><svg aria-hidden="true"><use href="#{{.Icone}}"/></svg>{{.Libelle}}</a>{{end}}</div>{{end}}
+{{- .Resultat}}
+{{- if .Terminal}}
+<div class="term" data-terminal data-boitier="{{$id}}" {{if $x.Shell}}data-type="shell"{{else}}data-port="{{$x.Port}}"{{end}} data-reconnect="{{t "console.terminal.reconnect"}}" data-closed="{{t "console.terminal.closed"}}"></div>
+{{- else}}
+<div class="term"><span class="badge{{if or .HorsLigne .Attention}} ko{{else}} up{{end}}">{{if .HorsLigne}}{{t "ui.device.offline" (depuis .Tete.VuLe)}}{{else}}{{.Badge}}{{end}}</span></div>
+{{- end}}
+</div>{{.Panneau}}</div>
+{{end}}{{end}}
+{{define "scripts"}}{{if .Donnees.Terminal}}<script src="/static/vendor/xterm/xterm.js"></script>
+<script src="/static/vendor/xterm/addon-fit.js"></script>
+<script src="/static/js/terminal.js"></script>{{end}}{{end}}
+{{template "contenu" .}}

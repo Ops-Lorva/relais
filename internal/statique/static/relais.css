@@ -85,8 +85,8 @@ code{font:13px "JetBrains Mono",monospace}
 .btn.warn{border-color:var(--warn)}
 .btn.sm{padding:3px 9px;font-size:12px}
 .btn svg{width:15px;height:15px}
-.btn:disabled{opacity:.5;cursor:default}
-.btn:focus-visible,.tabs a:focus-visible,.sub a:focus-visible,tr:focus-visible{outline:2px solid var(--cable);outline-offset:2px}
+.btn:disabled,.btn[aria-disabled=true]{opacity:.5;cursor:default}
+.btn:focus-visible,.tabs a:focus-visible,.sub a:focus-visible,.seg a:focus-visible,tr:focus-visible{outline:2px solid var(--cable);outline-offset:2px}
 
 /* ---------- filtres ---------- */
 .filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}

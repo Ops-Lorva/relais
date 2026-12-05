@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -69,12 +70,17 @@ func retirer(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 	repondre(w, r, id, Retirer(ctx, d, app.UtilisateurDe(ctx), id, r.PathValue("c")))
 }
 
-// repondre renvoie vers le boîtier, ou rend l'erreur.
+// repondre renvoie vers le boîtier, ou vers son onglet Terminal sur la
+// même connexion (retour=terminal), ou rend l'erreur.
 func repondre(w http.ResponseWriter, r *http.Request, id int64, err error) {
 	ctx := r.Context()
 	switch {
 	case err == nil:
-		http.Redirect(w, r, "/devices/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+		cible := "/devices/" + strconv.FormatInt(id, 10)
+		if c := r.PathValue("c"); c != "" && r.PostFormValue("retour") == "terminal" {
+			cible += "/terminal?" + url.Values{"c": {strings.TrimPrefix(c, "console:")}}.Encode()
+		}
+		http.Redirect(w, r, cible, http.StatusSeeOther)
 	case errors.Is(err, ErrInconnue):
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "connexions.error.not_found"))
 	case errors.Is(err, ErrInterdit):

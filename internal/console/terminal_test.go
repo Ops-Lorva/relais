@@ -1,0 +1,162 @@
+package console
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/Ops-Lorva/relais/internal/app/apptest"
+)
+
+// page rend le code et le corps de GET url pour lea, en français.
+func (b *banc) page(t *testing.T, url string) (int, string) {
+	t.Helper()
+	w := httptest.NewRecorder()
+	b.hub(lea).ServeHTTP(w, apptest.EnLangue(httptest.NewRequest("GET", url, nil), "fr"))
+	return w.Code, w.Body.String()
+}
+
+// connexionsDeTest : console1 branchée sans réponse, console2 qui
+// répond (nommée sw-acces-01 par l'invite), une adresse SSH déclarée.
+func connexionsDeTest(t *testing.T, b *banc) {
+	t.Helper()
+	for _, q := range []string{
+		`UPDATE ports_console SET adaptateur = 1, repond = 0 WHERE boitier_id = 1 AND port_id = 'console1'`,
+		`INSERT INTO ports_console (boitier_id, port_id, nom, adaptateur, repond, nom_lu) VALUES (1, 'console2', 'Console 2', 1, 1, 'sw-acces-01')`,
+		`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le) VALUES (1, 'ssh', '192.0.2.10', 22, 0)`,
+		`UPDATE boitiers SET version_agent = '0.7.0' WHERE id = 1`,
+	} {
+		if _, err := b.d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestTerminalConnexionParDefaut : sans c, la première console qui répond
+// est ouverte ; le sélecteur montre consoles, adresse SSH et shell.
+func TestTerminalConnexionParDefaut(t *testing.T) {
+	b := nouveauBanc(t)
+	connexionsDeTest(t, b)
+	code, corps := b.page(t, "/devices/1/terminal")
+	if code != http.StatusOK {
+		t.Fatalf("%d", code)
+	}
+	for _, m := range []string{`data-terminal`, `data-port="console2"`, `data-boitier="1"`,
+		`href="/devices/1/terminal?c=console1"`, `href="/devices/1/terminal?c=console2" aria-pressed="true"`,
+		`href="/devices/1/terminal?c=ssh%3A192.0.2.10"`, `href="/devices/1/terminal?c=shell"`,
+		"sw-acces-01", "Shell du boîtier", `class="tabs"`, `aria-current="page">Terminal`,
+		`data-action="main"`, `data-action="rendre"`, `data-action="break"`, "/static/js/terminal.js"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("manque %q", m)
+		}
+	}
+}
+
+// TestTerminalCInconnuIgnore : une connexion inconnue, retirée ou non
+// déclarée mène à la connexion par défaut.
+func TestTerminalCInconnuIgnore(t *testing.T) {
+	b := nouveauBanc(t)
+	connexionsDeTest(t, b)
+	for _, c := range []string{"console9", "ssh:203.0.113.9", "telnet:192.0.2.10", "console", "", "shell2"} {
+		code, corps := b.page(t, "/devices/1/terminal?c="+url.QueryEscape(c))
+		if code != http.StatusOK || !strings.Contains(corps, `data-port="console2"`) {
+			t.Errorf("c=%q : %d", c, code)
+		}
+	}
+	// Une console choisie est ouverte, même muette.
+	if _, corps := b.page(t, "/devices/1/terminal?c=console1"); !strings.Contains(corps, `data-port="console1"`) || !strings.Contains(corps, "pas de réponse") {
+		t.Error("console1 non ouverte")
+	}
+}
+
+// TestTerminalCInjection : une valeur hostile de c ou de side ne ressort
+// jamais, ni brute ni échappée.
+func TestTerminalCInjection(t *testing.T) {
+	b := nouveauBanc(t)
+	connexionsDeTest(t, b)
+	for _, charge := range []string{`"><img src=x onerror=alert(1)>`, `'><svg onload=alert(1)>`, `javascript:alert(1)`} {
+		for _, p := range []string{"c", "side", "s", "exec"} {
+			code, corps := b.page(t, "/devices/1/terminal?"+p+"="+url.QueryEscape(charge))
+			if code != http.StatusOK {
+				t.Fatalf("%s : %d", p, code)
+			}
+			for _, x := range []string{"onerror", "onload", "javascript:", "&lt;img", "&lt;svg"} {
+				if strings.Contains(corps, x) {
+					t.Errorf("%s=%q : %q ressort", p, charge, x)
+				}
+			}
+		}
+	}
+}
+
+// TestShellExigeElevation : le shell s'ouvre dans l'onglet Terminal ; le
+// flux reste sous élévation (TestShellElevation) et la page n'ouvre rien.
+func TestShellExigeElevation(t *testing.T) {
+	b := nouveauBanc(t)
+	code, corps := b.page(t, "/devices/1/terminal?c=shell")
+	if code != http.StatusOK || !strings.Contains(corps, `data-type="shell"`) || strings.Contains(corps, `data-port=`) {
+		t.Fatalf("%d", code)
+	}
+	if !strings.Contains(corps, `href="/devices/1/terminal?c=shell" aria-pressed="true"`) {
+		t.Error("segment shell non choisi")
+	}
+	if b.ouvert != 0 {
+		t.Fatal("flux ouvert par la page")
+	}
+	w := httptest.NewRecorder()
+	b.hubSession(lea, b.session(lea.ID, "totp")).ServeHTTP(w, httptest.NewRequest("GET", "/ws/terminal?device=1&type=shell", nil))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("flux sans élévation : %d", w.Code)
+	}
+}
+
+// TestShellRedirige : l'ancienne page du shell mène à l'onglet Terminal.
+func TestShellRedirige(t *testing.T) {
+	b := nouveauBanc(t)
+	w := httptest.NewRecorder()
+	b.hub(lea).ServeHTTP(w, httptest.NewRequest("GET", "/devices/1/shell", nil))
+	if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/devices/1/terminal?c=shell" {
+		t.Fatalf("%d %q", w.Code, w.Header().Get("Location"))
+	}
+}
+
+// TestSSHAgentAncienBadge : une adresse SSH reste dans le sélecteur ; avec
+// un agent 0.6.1, le terminal laisse place au badge « à mettre à jour ».
+func TestSSHAgentAncienBadge(t *testing.T) {
+	b := nouveauBanc(t)
+	connexionsDeTest(t, b)
+	b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.6.1' WHERE id = 1`)
+	code, corps := b.page(t, "/devices/1/terminal?c=ssh%3A192.0.2.10")
+	if code != http.StatusOK || strings.Contains(corps, "data-terminal") {
+		t.Fatalf("%d", code)
+	}
+	if !strings.Contains(corps, `href="/devices/1/terminal?c=ssh%3A192.0.2.10" aria-pressed="true"`) || !strings.Contains(corps, "Agent à mettre à jour") {
+		t.Error("badge ou segment absent")
+	}
+	// Agent 0.7.0 : pas encore de terminal SSH, sans badge de mise à jour.
+	b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.7.0' WHERE id = 1`)
+	if _, corps := b.page(t, "/devices/1/terminal?c=ssh%3A192.0.2.10"); strings.Contains(corps, "data-terminal") || strings.Contains(corps, "Agent à mettre à jour") {
+		t.Error("terminal SSH avant I6")
+	}
+}
+
+// TestTerminalEtats : hors ligne, sans adaptateur, boîtier invisible.
+func TestTerminalEtats(t *testing.T) {
+	b := nouveauBanc(t)
+	connexionsDeTest(t, b)
+	b.d.DB.Exec(`UPDATE ports_console SET adaptateur = 0 WHERE port_id = 'console1'`)
+	if _, corps := b.page(t, "/devices/1/terminal?c=console1"); strings.Contains(corps, "data-terminal") || !strings.Contains(corps, "Pas d&#39;adaptateur sur la console 1") {
+		t.Error("sans adaptateur")
+	}
+	b.d.Agents.(*apptest.FauxAgents).Deconnecter(1)
+	if _, corps := b.page(t, "/devices/1/terminal"); strings.Contains(corps, "data-terminal") || !strings.Contains(corps, "Hors ligne") {
+		t.Error("hors ligne")
+	}
+	for _, u := range []string{"/devices/99/terminal", "/devices/x/terminal"} {
+		if code, _ := b.page(t, u); code != http.StatusNotFound {
+			t.Errorf("%s : %d", u, code)
+		}
+	}
+}

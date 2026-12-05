@@ -15,5 +15,20 @@
   "console.audit.took_control": "Prend la main sur la console",
   "console.end.access": "Accès au boîtier retiré",
   "console.end.shell_open_failed": "Shell impossible à ouvrir : {0}",
-  "console.audit.shell_opened": "Ouvre le shell"
+  "console.audit.shell_opened": "Ouvre le shell",
+  "console.terminal.shell": "Shell du boîtier",
+  "console.terminal.no_adapter": "Pas d'adaptateur sur la console {0}",
+  "console.terminal.agent_update": "Agent à mettre à jour",
+  "console.terminal.ssh_soon": "Terminal SSH pas encore disponible",
+  "console.terminal.rename": "Renommer",
+  "console.terminal.name": "Nom",
+  "console.terminal.save": "Enregistrer",
+  "console.terminal.reset": "Revenir au nom lu",
+  "console.terminal.no_response": "pas de réponse",
+  "console.terminal.take": "Prendre la main",
+  "console.terminal.release": "Rendre la main",
+  "console.terminal.break": "Break",
+  "console.terminal.actions": "Actions sur {0}",
+  "console.terminal.reconnect": "Reconnecter",
+  "console.terminal.closed": "Session fermée"
 }

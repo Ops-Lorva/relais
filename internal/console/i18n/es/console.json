@@ -15,5 +15,20 @@
   "console.audit.took_control": "Toma el control de la consola",
   "console.end.access": "Acceso al equipo retirado",
   "console.end.shell_open_failed": "No se puede abrir el shell: {0}",
-  "console.audit.shell_opened": "Abre el shell"
+  "console.audit.shell_opened": "Abre el shell",
+  "console.terminal.shell": "Shell del equipo",
+  "console.terminal.no_adapter": "Sin adaptador en la consola {0}",
+  "console.terminal.agent_update": "Agente por actualizar",
+  "console.terminal.ssh_soon": "Terminal SSH aún no disponible",
+  "console.terminal.rename": "Renombrar",
+  "console.terminal.name": "Nombre",
+  "console.terminal.save": "Guardar",
+  "console.terminal.reset": "Volver al nombre leído",
+  "console.terminal.no_response": "sin respuesta",
+  "console.terminal.take": "Tomar el control",
+  "console.terminal.release": "Ceder el control",
+  "console.terminal.break": "Break",
+  "console.terminal.actions": "Acciones en {0}",
+  "console.terminal.reconnect": "Reconectar",
+  "console.terminal.closed": "Sesión cerrada"
 }

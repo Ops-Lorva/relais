@@ -60,7 +60,7 @@ func TestShellElevation(t *testing.T) {
 func TestShellAutreSite(t *testing.T) {
 	b := nouveauBanc(t)
 	limite := &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Sites: []int64{2}}
-	for _, url := range []string{"/devices/1/shell", "/devices/99/shell", "/devices/x/shell",
+	for _, url := range []string{"/devices/1/terminal?c=shell", "/devices/99/terminal?c=shell", "/devices/x/shell",
 		"/ws/terminal?device=1&type=shell", "/ws/terminal?device=99&type=shell"} {
 		w := httptest.NewRecorder()
 		b.hub(limite).ServeHTTP(w, httptest.NewRequest("GET", url, nil))
@@ -86,17 +86,17 @@ func TestShellParametres(t *testing.T) {
 	}
 }
 
-// TestShellPage : la page du shell porte le terminal du boîtier, ou dit
-// qu'il est hors ligne.
+// TestShellPage : l'onglet Terminal, shell choisi, porte le terminal du
+// boîtier, ou dit qu'il est hors ligne.
 func TestShellPage(t *testing.T) {
 	b := nouveauBanc(t)
 	w := httptest.NewRecorder()
-	b.hub(lea).ServeHTTP(w, httptest.NewRequest("GET", "/devices/1/shell", nil))
+	b.hub(lea).ServeHTTP(w, httptest.NewRequest("GET", "/devices/1/terminal?c=shell", nil))
 	corps := w.Body.String()
 	if w.Code != http.StatusOK {
 		t.Fatalf("%d", w.Code)
 	}
-	for _, m := range []string{`data-terminal`, `data-type="shell"`, `data-boitier="1"`, "Shell · relais-shell@Relais-01", "Relais-01 · Clinique Nord", `href="/devices/1"`, "/static/js/terminal.js"} {
+	for _, m := range []string{`data-terminal`, `data-type="shell"`, `data-boitier="1"`, "Relais-01", "Clinique Nord", `href="/devices/1"`, "/static/js/terminal.js"} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("manque %q", m)
 		}
@@ -104,8 +104,8 @@ func TestShellPage(t *testing.T) {
 	b.d.Agents.(*apptest.FauxAgents).Deconnecter(1)
 	w = httptest.NewRecorder()
 	h := b.hub(lea)
-	h.ServeHTTP(w, apptest.EnLangue(httptest.NewRequest("GET", "/devices/1/shell", nil), "en"))
-	if corps := w.Body.String(); w.Code != http.StatusOK || strings.Contains(corps, "data-terminal") || !strings.Contains(corps, "Device offline") {
+	h.ServeHTTP(w, apptest.EnLangue(httptest.NewRequest("GET", "/devices/1/terminal?c=shell", nil), "en"))
+	if corps := w.Body.String(); w.Code != http.StatusOK || strings.Contains(corps, "data-terminal") || !strings.Contains(corps, "Offline") {
 		t.Fatalf("hors ligne : %d", w.Code)
 	}
 }
@@ -178,7 +178,7 @@ func TestShellAgentTropAncien(t *testing.T) {
 	b := nouveauBanc(t)
 	b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.3.1' WHERE id = 1`)
 	w := httptest.NewRecorder()
-	b.hub(lea).ServeHTTP(w, httptest.NewRequest("GET", "/devices/1/shell", nil))
+	b.hub(lea).ServeHTTP(w, httptest.NewRequest("GET", "/devices/1/terminal?c=shell", nil))
 	if corps := w.Body.String(); w.Code != http.StatusOK || strings.Contains(corps, "data-terminal") || !strings.Contains(corps, "0.4.0") {
 		t.Fatalf("page : %d", w.Code)
 	}

@@ -15,5 +15,20 @@
   "console.audit.took_control": "Takes control of the console",
   "console.end.access": "Access to the device withdrawn",
   "console.end.shell_open_failed": "Unable to open the shell: {0}",
-  "console.audit.shell_opened": "Opens the shell"
+  "console.audit.shell_opened": "Opens the shell",
+  "console.terminal.shell": "Device shell",
+  "console.terminal.no_adapter": "No adapter on console {0}",
+  "console.terminal.agent_update": "Agent needs an update",
+  "console.terminal.ssh_soon": "SSH terminal not available yet",
+  "console.terminal.rename": "Rename",
+  "console.terminal.name": "Name",
+  "console.terminal.save": "Save",
+  "console.terminal.reset": "Back to the read name",
+  "console.terminal.no_response": "no response",
+  "console.terminal.take": "Take control",
+  "console.terminal.release": "Release control",
+  "console.terminal.break": "Break",
+  "console.terminal.actions": "Actions on {0}",
+  "console.terminal.reconnect": "Reconnect",
+  "console.terminal.closed": "Session closed"
 }

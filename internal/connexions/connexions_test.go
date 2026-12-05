@@ -392,3 +392,22 @@ func TestRenommerPage(t *testing.T) {
 		t.Fatalf("inconnue : %d", w.Code)
 	}
 }
+
+// TestRenommerDepuisLeTerminal : renommé depuis l'onglet Terminal
+// (retour=terminal), on revient sur la même connexion ; toute autre valeur
+// de retour mène à la fiche.
+func TestRenommerDepuisLeTerminal(t *testing.T) {
+	b := nouveauBanc(t)
+	w := b.poster(lea.ID, false, "/devices/1/connections/console:console2/name", url.Values{"nom": {"sw-2"}, "retour": {"terminal"}})
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/devices/1/terminal?c=console2" {
+		t.Fatalf("%d %q", w.Code, w.Header().Get("Location"))
+	}
+	w = b.poster(lea.ID, false, "/devices/1/connections/console:console2/name/reset", url.Values{"retour": {"terminal"}})
+	if w.Header().Get("Location") != "/devices/1/terminal?c=console2" {
+		t.Fatalf("revenir : %q", w.Header().Get("Location"))
+	}
+	w = b.poster(lea.ID, false, "/devices/1/connections/console:console2/name", url.Values{"nom": {"sw-2"}, "retour": {"//exemple.test"}})
+	if w.Header().Get("Location") != "/devices/1" {
+		t.Fatalf("retour inconnu : %q", w.Header().Get("Location"))
+	}
+}
