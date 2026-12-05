@@ -14,8 +14,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/groupes"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/selecteur"
 	"github.com/Ops-Lorva/relais/internal/techniciens"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -214,6 +216,7 @@ type ligne struct {
 	Nom, Email, Role  string
 	TousSites, Actif  bool
 	NbSites, NbCles   int
+	NbGroupes         int
 	DerniereConnexion sql.NullInt64
 	DesactiveLe       sql.NullInt64
 	Identifiant       string // celui du boîtier
@@ -230,35 +233,31 @@ func (l ligne) AucunSite() bool {
 // TousLesSites dit si la colonne Sites vaut « tous ».
 func (l ligne) TousLesSites() bool { return l.TousSites || l.Role == "admin" }
 
-type caseSite struct {
-	ID    int64
-	Nom   string
-	Coche bool
-}
+// champAcces est le nom du sélecteur de la fiche (champs acces.g, acces.s).
+const champAcces = "acces"
 
-// saisie garde le formulaire de création pour le réafficher après une erreur.
+// saisie garde le formulaire de la fiche pour le réafficher.
 type saisie struct {
 	Nom, Email, Role string
 	TousSites        bool
-	Sites            []int64
 }
 
 // cree est l'invitation qui vient de partir : par mail, ou par le lien à
 // copier, affiché cette seule fois.
 type cree struct{ Nom, Lien string }
 
-type acces struct {
-	Tous  bool
-	Sites []caseSite
+type vueListe struct {
+	Lignes []ligne
 }
 
-type vueUtilisateurs struct {
-	Lignes   []ligne
-	Modifier *ligne
-	Acces    acces // du panneau Modifier, ou du formulaire de création
-	Saisie   saisie
-	Cree     *cree
-	Ko       bool
+// vueFiche est la fiche d'un compte (Compte nil : création).
+type vueFiche struct {
+	Compte  *ligne
+	Saisie  saisie
+	Sel     selecteur.Selecteur
+	NbSites int // sites du hub
+	Cree    *cree
+	Ko      bool
 }
 
 // nouvelleSaisie est le formulaire de création vide.
@@ -266,55 +265,113 @@ func nouvelleSaisie(ctx context.Context) saisie {
 	return saisie{Role: "technicien", TousSites: true}
 }
 
-func pageUtilisateurs(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	var id int64
-	if s := r.URL.Query().Get("edit"); s != "" {
-		id, _ = strconv.ParseInt(s, 10, 64)
-		if id <= 0 {
-			ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "users.error.not_found"))
-			return
-		}
+// pageUtilisateursAncienne sert GET /users : 301 vers la liste, ou vers la
+// fiche de ?edit=N.
+func pageUtilisateursAncienne(w http.ResponseWriter, r *http.Request) {
+	cible := "/settings/users"
+	if id, err := strconv.ParseInt(r.URL.Query().Get("edit"), 10, 64); err == nil && id > 0 {
+		cible += "/" + strconv.FormatInt(id, 10)
 	}
-	rendreUtilisateurs(w, r, d, http.StatusOK, id, "", &vueUtilisateurs{Saisie: nouvelleSaisie(r.Context())})
+	http.Redirect(w, r, cible, http.StatusMovedPermanently)
 }
 
-// rendreUtilisateurs affiche la liste, avec le panneau Modifier du compte
-// modifierID s'il n'est pas nul, sinon le formulaire de création.
-func rendreUtilisateurs(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, modifierID int64, message string, v *vueUtilisateurs) {
+func pageUtilisateurs(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
-	var err error
-	if v.Lignes, err = listerComptes(ctx, d); err != nil {
+	l, err := listerComptes(ctx, d)
+	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	coches := v.Saisie.Sites
-	v.Acces.Tous = v.Saisie.TousSites
-	if modifierID != 0 {
-		for i := range v.Lignes {
-			if v.Lignes[i].ID == modifierID {
-				v.Modifier = &v.Lignes[i]
-			}
-		}
-		if v.Modifier == nil {
-			ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "users.error.not_found"))
-			return
-		}
-		v.Acces.Tous = v.Modifier.TousSites
-		if coches, err = sitesDe(ctx, d.DB, modifierID); err != nil {
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "users.title"), Nav: "reglages", Refaite: true, Donnees: vueListe{Lignes: l}})
+}
+
+// pageFiche sert GET /settings/users/{id} et /settings/users/new (id 0).
+func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
+	if id == 0 {
+		rendreFiche(w, r, d, http.StatusOK, 0, "", vueFiche{Saisie: nouvelleSaisie(r.Context())}, selecteur.Selection{}, "", false)
+		return
+	}
+	ficheEnregistree(w, r, d, http.StatusOK, id, "", false, nil)
+}
+
+// ficheEnregistree affiche la fiche du compte id telle qu'en base.
+func ficheEnregistree(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, id int64, message string, ko bool, c *cree) {
+	ctx := r.Context()
+	var sel selecteur.Selection
+	var err error
+	if sel.Sites, err = sitesDe(ctx, d.DB, id); err == nil {
+		sel.Groupes, err = groupesDe(ctx, d, id)
+	}
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	rendreFiche(w, r, d, code, id, message, vueFiche{Cree: c, Ko: ko}, sel, "", false)
+}
+
+// rendreFiche affiche la fiche du compte id (0 : création) avec la
+// sélection sel ; v.Saisie vide prend les valeurs du compte.
+func rendreFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, id int64, message string, v vueFiche, sel selecteur.Selection, q string, ouvrir bool) {
+	ctx := r.Context()
+	if id != 0 {
+		l, err := listerComptes(ctx, d)
+		if err != nil {
 			erreurInterne(w, r, err)
 			return
 		}
+		for i := range l {
+			if l[i].ID == id {
+				v.Compte = &l[i]
+			}
+		}
+		if v.Compte == nil {
+			ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "users.error.not_found"))
+			return
+		}
+		if v.Saisie == (saisie{}) {
+			v.Saisie = saisie{Nom: v.Compte.Nom, Email: v.Compte.Email, Role: v.Compte.Role, TousSites: v.Compte.TousSites}
+		}
 	}
-	if v.Acces.Sites, err = listerSites(ctx, d, coches); err != nil {
+	var err error
+	if v.Sel, err = selecteur.Construire(ctx, d, champAcces, "gs", sel); err == nil && ouvrir {
+		err = v.Sel.Ouvrir(ctx, d, q)
+	}
+	if err == nil {
+		err = d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sites`).Scan(&v.NbSites)
+	}
+	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Code: code, Titre: i18n.TC(ctx, "users.title"), Nav: "utilisateurs", Donnees: v, Message: message})
+	titre := i18n.TC(ctx, "users.new")
+	if v.Compte != nil {
+		titre = v.Compte.Nom
+	}
+	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Code: code, Titre: titre, Nav: "reglages", Refaite: true, Donnees: v, Message: message})
+}
+
+// groupesDe rend les groupes en cours accordés au compte.
+func groupesDe(ctx context.Context, d *app.Deps, utilisateurID int64) ([]int64, error) {
+	rows, err := d.DB.QueryContext(ctx, `SELECT groupe_id FROM utilisateur_groupes_en_cours WHERE utilisateur_id = ? ORDER BY groupe_id`, utilisateurID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var g []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		g = append(g, id)
+	}
+	return g, rows.Err()
 }
 
 func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT u.id, u.nom, u.email, u.role, u.tous_sites, u.actif,
 			(SELECT COUNT(DISTINCT s.site_id) FROM sites_ouverts s WHERE s.utilisateur_id = u.id),
+			(SELECT COUNT(*) FROM utilisateur_groupes_en_cours g WHERE g.utilisateur_id = u.id),
 			(SELECT COUNT(*) FROM cles_ssh c WHERE c.utilisateur_id = u.id AND c.retiree_le IS NULL),
 			u.derniere_connexion, u.desactive_le,
 			(SELECT COUNT(*) FROM totp t WHERE t.utilisateur_id = u.id AND t.confirme_le IS NOT NULL AND t.retire_le IS NULL),
@@ -330,7 +387,7 @@ func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
 	for rows.Next() {
 		var x ligne
 		var invitation sql.NullInt64
-		if err := rows.Scan(&x.ID, &x.Nom, &x.Email, &x.Role, &x.TousSites, &x.Actif, &x.NbSites, &x.NbCles,
+		if err := rows.Scan(&x.ID, &x.Nom, &x.Email, &x.Role, &x.TousSites, &x.Actif, &x.NbSites, &x.NbGroupes, &x.NbCles,
 			&x.DerniereConnexion, &x.DesactiveLe, &x.TOTP, &x.Passkeys, &invitation); err != nil {
 			return nil, err
 		}
@@ -355,60 +412,99 @@ func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
 	return l, nil
 }
 
-func listerSites(ctx context.Context, d *app.Deps, coches []int64) ([]caseSite, error) {
-	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom FROM sites ORDER BY nom COLLATE NOCASE`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var s []caseSite
-	for rows.Next() {
-		var c caseSite
-		if err := rows.Scan(&c.ID, &c.Nom); err != nil {
-			return nil, err
-		}
-		c.Coche = slices.Contains(coches, c.ID)
-		s = append(s, c)
-	}
-	return s, rows.Err()
+// droits est ce que poste la fiche : rôle, accès, sélection du sélecteur
+// (et son action, sans rien enregistrer si elle n'est pas vide).
+type droits struct {
+	Role   string
+	Tous   bool
+	Sel    selecteur.Selection
+	Action string
+	Q      string
 }
 
-// lireDroits lit rôle, accès et sites cochés d'un formulaire.
-func lireDroits(r *http.Request) (role string, tous bool, sites []int64, err error) {
+// lireDroits lit rôle, accès et sélection d'un formulaire ; les cases
+// « sites » d'un ancien formulaire comptent comme sites directs.
+func lireDroits(r *http.Request) (droits, error) {
 	if err := r.ParseForm(); err != nil {
-		return "", false, nil, err
+		return droits{}, err
 	}
-	role = r.PostForm.Get("role")
-	if role != "admin" && role != "technicien" {
-		return "", false, nil, errRole
-	}
-	tous = r.PostForm.Get("acces") != "certains"
+	var x droits
+	x.Sel, x.Action, x.Q = selecteur.Lire(r, champAcces)
+	x.Role = r.PostForm.Get("role")
+	x.Tous = r.PostForm.Get("acces") != "certains"
 	for _, s := range r.PostForm["sites"] {
 		id, err := strconv.ParseInt(s, 10, 64)
 		if err != nil || id <= 0 {
-			return "", false, nil, ErrSiteInconnu
+			return x, ErrSiteInconnu
 		}
-		if !slices.Contains(sites, id) {
-			sites = append(sites, id)
+		if !slices.Contains(x.Sel.Sites, id) {
+			x.Sel.Sites = append(x.Sel.Sites, id)
 		}
 	}
-	return role, tous, sites, nil
+	if x.Role != "admin" && x.Role != "technicien" {
+		return x, errRole
+	}
+	return x, nil
+}
+
+// saisieDe rend la saisie postée (nom, adresse, rôle, accès).
+func saisieDe(r *http.Request, x droits) saisie {
+	return saisie{Nom: r.PostForm.Get("nom"), Email: r.PostForm.Get("email"), Role: x.Role, TousSites: x.Tous}
+}
+
+// accorderGroupes fait des groupes donnés les seuls accordés au compte.
+func accorderGroupes(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, voulus []int64) error {
+	actuels, err := groupesDe(ctx, d, id)
+	if err != nil {
+		return err
+	}
+	for _, g := range voulus {
+		if !slices.Contains(actuels, g) {
+			if err := groupes.Accorder(ctx, d, u, id, g); err != nil {
+				return err
+			}
+		}
+	}
+	for _, g := range actuels {
+		if !slices.Contains(voulus, g) {
+			if err := groupes.RetirerAccord(ctx, d, u, id, g); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func creer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	u := app.UtilisateurDe(r.Context())
-	role, tous, sites, err := lireDroits(r)
-	s := saisie{Nom: r.PostForm.Get("nom"), Email: r.PostForm.Get("email"), Role: role, TousSites: tous, Sites: sites}
+	ctx := r.Context()
+	u := app.UtilisateurDe(ctx)
+	x, err := lireDroits(r)
+	s := saisieDe(r, x)
+	if err == nil && x.Action != "" {
+		sel, err := selecteur.Appliquer(ctx, d, x.Sel, x.Action)
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		rendreFiche(w, r, d, http.StatusOK, 0, "", vueFiche{Saisie: s}, sel, x.Q, x.Action == "?")
+		return
+	}
 	if err == nil {
 		var id int64
-		id, _, err = Creer(r.Context(), d, Nouveau{Nom: s.Nom, Email: s.Email, Role: role, TousSites: tous, Sites: sites, Langue: i18n.LangueDe(r.Context())}, u.ID)
+		id, _, err = Creer(ctx, d, Nouveau{Nom: s.Nom, Email: s.Email, Role: x.Role, TousSites: x.Tous, Sites: x.Sel.Sites, Langue: i18n.LangueDe(ctx)}, u.ID)
 		if err == nil {
+			if !x.Tous {
+				if err := accorderGroupes(ctx, d, u, id, x.Sel.Groupes); err != nil && !errors.Is(err, groupes.ErrIntrouvable) {
+					erreurInterne(w, r, err)
+					return
+				}
+			}
 			c, err := inviterCompte(r, d, id, u)
 			if err != nil {
 				erreurInterne(w, r, err)
 				return
 			}
-			rendreUtilisateurs(w, r, d, http.StatusOK, 0, messageInvitation(r.Context(), c), &vueUtilisateurs{Cree: c, Saisie: nouvelleSaisie(r.Context())})
+			ficheEnregistree(w, r, d, http.StatusOK, id, messageInvitation(ctx, c), false, c)
 			return
 		}
 	}
@@ -417,7 +513,7 @@ func creer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	rendreUtilisateurs(w, r, d, code, 0, messageErreur(r.Context(), err), &vueUtilisateurs{Saisie: s, Ko: true})
+	rendreFiche(w, r, d, code, 0, messageErreur(ctx, err), vueFiche{Saisie: s, Ko: true}, x.Sel, "", false)
 }
 
 // codeSaisie rend le code HTTP d'une erreur de saisie ; faux pour une
@@ -454,7 +550,21 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
 	id := idChemin(r)
-	role, tous, sites, err := lireDroits(r)
+	x, err := lireDroits(r)
+	s := saisieDe(r, x)
+	if err == nil && x.Action != "" {
+		sel, err := selecteur.Appliquer(ctx, d, x.Sel, x.Action)
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		rendreFiche(w, r, d, http.StatusOK, id, "", vueFiche{Saisie: s}, sel, x.Q, x.Action == "?")
+		return
+	}
+	// Nom et adresse ne changent que s'ils sont postés.
+	_, avecNom := r.PostForm["nom"]
+	_, avecEmail := r.PostForm["email"]
+	var ancienNom, ancienEmail string
 	if err == nil {
 		err = func() error {
 			tx, err := d.DB.BeginTx(ctx, nil)
@@ -462,25 +572,39 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 				return err
 			}
 			defer tx.Rollback()
-			_, ancien, actif, ok, err := lireCompte(ctx, tx, id)
+			nom, ancien, actif, ok, err := lireCompte(ctx, tx, id)
 			if err != nil || !ok {
 				return errIntrouvable(err)
 			}
-			if ancien == "admin" && actif && role != "admin" {
+			ancienNom = nom
+			if err := tx.QueryRowContext(ctx, `SELECT email FROM utilisateurs WHERE id = ?`, id).Scan(&ancienEmail); err != nil {
+				return err
+			}
+			if ancien == "admin" && actif && x.Role != "admin" {
 				if autre, err := autreAdminActif(ctx, tx, id); err != nil || !autre {
 					return ouSinon(err, ErrDernierAdmin)
 				}
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE utilisateurs SET role = ?, tous_sites = ? WHERE id = ?`, role, tous, id); err != nil {
+			if avecNom || avecEmail {
+				if err := ecrireIdentite(ctx, tx, id, s, avecNom, avecEmail); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE utilisateurs SET role = ?, tous_sites = ? WHERE id = ?`, x.Role, x.Tous, id); err != nil {
 				return err
 			}
-			if !tous {
-				if err := ecrireSites(ctx, tx, id, sites); err != nil {
+			if !x.Tous {
+				if err := ecrireSites(ctx, tx, id, x.Sel.Sites); err != nil {
 					return err
 				}
 			}
 			return tx.Commit()
 		}()
+	}
+	if err == nil && !x.Tous {
+		if err = accorderGroupes(ctx, d, u, id, x.Sel.Groupes); errors.Is(err, groupes.ErrIntrouvable) {
+			err = nil
+		}
 	}
 	if errors.Is(err, errIntrouvableUtilisateur) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "users.error.not_found"))
@@ -492,12 +616,17 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			erreurInterne(w, r, err)
 			return
 		}
-		rendreUtilisateurs(w, r, d, code, id, messageErreur(ctx, err), &vueUtilisateurs{Ko: true})
+		rendreFiche(w, r, d, code, id, messageErreur(ctx, err), vueFiche{Saisie: s, Ko: true}, x.Sel, "", false)
 		return
 	}
 	nom, _, _, _, err := lireCompte(ctx, d.DB, id)
+	if err == nil && (nom != ancienNom || (avecEmail && strings.ToLower(strings.TrimSpace(s.Email)) != ancienEmail)) {
+		var email string
+		d.DB.QueryRowContext(ctx, `SELECT email FROM utilisateurs WHERE id = ?`, id).Scan(&email)
+		err = journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.user_updated", ancienNom+" · "+ancienEmail+" → "+nom+" · "+email)
+	}
 	if err == nil {
-		err = journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.user_rights_changed", nom+" · "+resumeDroits(ctx, d, role, tous, sites))
+		err = journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.user_rights_changed", nom+" · "+resumeDroits(ctx, d, x.Role, x.Tous, x.Sel.Sites))
 	}
 	if err != nil {
 		erreurInterne(w, r, err)
@@ -506,7 +635,37 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	// Interne : internal/acces ferme ce que le compte ne voit plus.
 	d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurDroits, Quand: time.Now(), SujetID: &id, ActeurID: &u.ID,
 		Acteur: u.Nom, Detail: map[string]string{"nom": nom}})
-	rendreUtilisateurs(w, r, d, http.StatusOK, id, i18n.TC(ctx, "users.saved"), &vueUtilisateurs{})
+	ficheEnregistree(w, r, d, http.StatusOK, id, i18n.TC(ctx, "users.saved"), false, nil)
+}
+
+// ecrireIdentite change le nom et l'adresse postés du compte id.
+func ecrireIdentite(ctx context.Context, tx *sql.Tx, id int64, s saisie, avecNom, avecEmail bool) error {
+	if avecNom {
+		nom := strings.TrimSpace(s.Nom)
+		if nom == "" {
+			return errNom
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE utilisateurs SET nom = ? WHERE id = ?`, nom, id); err != nil {
+			return err
+		}
+	}
+	if avecEmail {
+		email := strings.ToLower(strings.TrimSpace(s.Email))
+		if !strings.Contains(email, "@") || strings.ContainsAny(email, " \t\r\n") {
+			return errEmail
+		}
+		var pris bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM utilisateurs WHERE email = ? AND id != ?)`, email, id).Scan(&pris); err != nil {
+			return err
+		}
+		if pris {
+			return ErrEmailPris
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE utilisateurs SET email = ? WHERE id = ?`, email, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 var errIntrouvableUtilisateur = errors.New("utilisateur introuvable")
@@ -602,7 +761,7 @@ func changerEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, actif bool
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "users.error.not_found"))
 		return
 	case errors.Is(err, ErrDernierAdmin):
-		rendreUtilisateurs(w, r, d, http.StatusConflict, id, messageErreur(ctx, err), &vueUtilisateurs{Ko: true})
+		ficheEnregistree(w, r, d, http.StatusConflict, id, messageErreur(ctx, err), true, nil)
 		return
 	case err != nil:
 		erreurInterne(w, r, err)
@@ -622,5 +781,5 @@ func changerEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, actif bool
 				Acteur: u.Nom, Detail: map[string]string{"nom": nom}})
 		}
 	}
-	rendreUtilisateurs(w, r, d, http.StatusOK, id, message, &vueUtilisateurs{})
+	ficheEnregistree(w, r, d, http.StatusOK, id, message, false, nil)
 }

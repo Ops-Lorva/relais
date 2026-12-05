@@ -19,5 +19,6 @@
   "journal.language_changed": "Change sa langue",
   "journal.ssh_config_downloaded": "Télécharge sa config SSH par jeton",
   "journal.ssh_config_token_created": "Crée un jeton de config SSH",
-  "journal.ssh_config_token_revoked": "Révoque son jeton de config SSH"
+  "journal.ssh_config_token_revoked": "Révoque son jeton de config SSH",
+  "journal.user_updated": "Modifie le nom ou l'adresse d'un compte"
 }

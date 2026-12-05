@@ -1,6 +1,6 @@
 {
   "users.col.identifier": "Identifier",
-  "users.col.2fa": "2FA",
+  "users.col.2fa": "Two-factor",
   "users.2fa.totp": "TOTP ×{0}",
   "users.2fa.passkey": "passkey ×{0}",
   "users.2fa.to_enrol": "to enrol",

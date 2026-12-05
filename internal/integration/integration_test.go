@@ -319,6 +319,18 @@ func idDans(t *testing.T, s, prefixe string) int64 {
 
 var reCode = regexp.MustCompile(`<div class="code">([^<]+)</div>`)
 
+var reLien = regexp.MustCompile(`data-lien>([^<]+)</div>`)
+
+// lienAffiche rend le lien d'invitation affiché sur la fiche du compte.
+func lienAffiche(t *testing.T, corps string) string {
+	t.Helper()
+	m := reLien.FindStringSubmatch(corps)
+	if m == nil {
+		t.Fatalf("aucun lien d'invitation dans la page\n%s", extrait(corps))
+	}
+	return html.UnescapeString(m[1])
+}
+
 // codeAffiche rend le contenu du premier bloc .code de la page.
 func codeAffiche(t *testing.T, corps string) string {
 	t.Helper()
@@ -588,7 +600,7 @@ func creerTechnicien(t *testing.T, h *hub, admin *navigateur, nom string, sites 
 		f.Add("sites", strconv.FormatInt(s, 10))
 	}
 	r := exiger(t, "création de "+nom, admin.post("/users", f), http.StatusOK)
-	lien := codeAffiche(t, r.Corps)
+	lien := lienAffiche(t, r.Corps)
 	i := strings.Index(lien, "/invite/")
 	if i < 0 {
 		t.Fatalf("lien d'invitation %q", lien)

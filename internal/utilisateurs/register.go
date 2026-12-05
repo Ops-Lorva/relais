@@ -25,7 +25,17 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 // Register monte les routes du paquet.
 func Register(mux *http.ServeMux, d *app.Deps) {
-	mux.HandleFunc("GET /users", auth.Admin(func(w http.ResponseWriter, r *http.Request) { pageUtilisateurs(w, r, d) }))
+	mux.HandleFunc("GET /users", auth.Admin(pageUtilisateursAncienne))
+	mux.HandleFunc("GET /settings/users", auth.Admin(func(w http.ResponseWriter, r *http.Request) { pageUtilisateurs(w, r, d) }))
+	mux.HandleFunc("GET /settings/users/new", auth.Admin(func(w http.ResponseWriter, r *http.Request) { pageFiche(w, r, d, 0) }))
+	mux.HandleFunc("GET /settings/users/{id}", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+		id := idChemin(r)
+		if id == 0 {
+			ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "users.error.not_found"))
+			return
+		}
+		pageFiche(w, r, d, id)
+	}))
 	mux.HandleFunc("POST /users", auth.Admin(func(w http.ResponseWriter, r *http.Request) { creer(w, r, d) }))
 	mux.HandleFunc("POST /users/{id}", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
 	mux.HandleFunc("POST /users/{id}/disable", auth.Admin(func(w http.ResponseWriter, r *http.Request) { desactiver(w, r, d) }))

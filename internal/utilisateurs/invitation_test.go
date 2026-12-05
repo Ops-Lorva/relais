@@ -66,7 +66,7 @@ func TestLienAfficheSansSMTP(t *testing.T) {
 		t.Fatalf("%d envois sans SMTP", n)
 	}
 	// Une seule fois : la liste ne le montre plus.
-	if w := requete(h, "GET", "/users", nil, admin); strings.Contains(w.Body.String(), jeton) {
+	if w := requete(h, "GET", "/settings/users", nil, admin); strings.Contains(w.Body.String(), jeton) {
 		t.Fatal("lien réaffiché")
 	}
 }

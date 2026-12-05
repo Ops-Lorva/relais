@@ -12,7 +12,7 @@
   "users.access": "Acceso a los sitios",
   "users.access.all": "Todos los sitios",
   "users.access.some": "Algunos sitios",
-  "users.sites.all": "todos",
+  "users.sites.all": "Todos",
   "users.sites.count.one": "{0} sitio",
   "users.sites.count.other": "{0} sitios",
   "users.disabled_on": "desactivado el {0}",
@@ -33,5 +33,16 @@
   "users.error.name_required": "Nombre obligatorio",
   "users.error.email_invalid": "Correo electrónico no válido",
   "users.error.role_invalid": "Rol no válido",
-  "users.error.password_short": "Al menos {0} caracteres"
+  "users.error.password_short": "Al menos {0} caracteres",
+  "users.groups.count.one": "{0} grupo",
+  "users.groups.count.other": "{0} grupos",
+  "users.account": "Cuenta",
+  "users.security": "Seguridad",
+  "users.identifier": "Identificador en los equipos",
+  "users.access.admin": "sitios · rol admin",
+  "users.access.all_hint": "sitios, y los que se añadan",
+  "users.disable": "Desactivar",
+  "users.disable.confirm": "Desactivar {0}",
+  "users.cancel": "Cancelar",
+  "users.create_invite": "Crear e invitar"
 }

@@ -296,6 +296,12 @@ details.ren[open]>form .in{flex:1 1 140px;min-width:0}
 .picker{display:flex;flex-direction:column;gap:10px;max-width:600px}
 .acces{display:flex;flex-direction:column;gap:12px}
 .acces>.seg{align-self:flex-start}
+.acces .seg label{position:relative;padding:6px 12px;cursor:pointer;font-weight:600;font-size:13px;color:var(--muted);white-space:nowrap}
+.acces .seg label+label{border-left:1px solid var(--line)}
+.acces .seg label:has(input:checked){background:var(--cable);color:var(--cable-ink)}
+.acces .seg label:has(input:focus-visible){outline:2px solid var(--cable);outline-offset:-2px}
+.acces .seg input{position:absolute;opacity:0;pointer-events:none}
+.acces:has(input[value=tous]:checked) .acces-certains,.acces:has(input[value=certains]:checked) .acces-tous{display:none}
 .pk-add{position:relative}
 .pk-add .search{width:100%;height:34px}
 .pk-add .search input{flex:1;min-width:0}

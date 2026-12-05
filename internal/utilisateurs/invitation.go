@@ -135,11 +135,11 @@ func renvoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	case errors.Is(err, errIntrouvableUtilisateur):
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "users.error.not_found"))
 	case errors.Is(err, ErrDejaAcceptee):
-		rendreUtilisateurs(w, r, d, http.StatusConflict, id, messageErreur(ctx, err), &vueUtilisateurs{Ko: true})
+		ficheEnregistree(w, r, d, http.StatusConflict, id, messageErreur(ctx, err), true, nil)
 	case err != nil:
 		erreurInterne(w, r, err)
 	default:
-		rendreUtilisateurs(w, r, d, http.StatusOK, 0, messageInvitation(ctx, c), &vueUtilisateurs{Cree: c, Saisie: nouvelleSaisie(ctx)})
+		ficheEnregistree(w, r, d, http.StatusOK, id, messageInvitation(ctx, c), false, c)
 	}
 }
 
@@ -159,7 +159,7 @@ func reinitialiserDeuxFA(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	case err != nil:
 		erreurInterne(w, r, err)
 	default:
-		rendreUtilisateurs(w, r, d, http.StatusOK, id, i18n.TC(ctx, "users.2fa.reset.done"), &vueUtilisateurs{})
+		ficheEnregistree(w, r, d, http.StatusOK, id, i18n.TC(ctx, "users.2fa.reset.done"), false, nil)
 	}
 }
 

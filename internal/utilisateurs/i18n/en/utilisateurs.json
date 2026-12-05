@@ -12,7 +12,7 @@
   "users.access": "Site access",
   "users.access.all": "All sites",
   "users.access.some": "Some sites",
-  "users.sites.all": "all",
+  "users.sites.all": "All",
   "users.sites.count.one": "{0} site",
   "users.sites.count.other": "{0} sites",
   "users.disabled_on": "disabled on {0}",
@@ -33,5 +33,16 @@
   "users.error.name_required": "Name required",
   "users.error.email_invalid": "Invalid email address",
   "users.error.role_invalid": "Invalid role",
-  "users.error.password_short": "At least {0} characters"
+  "users.error.password_short": "At least {0} characters",
+  "users.groups.count.one": "{0} group",
+  "users.groups.count.other": "{0} groups",
+  "users.account": "Account",
+  "users.security": "Security",
+  "users.identifier": "Identifier on devices",
+  "users.access.admin": "sites · admin role",
+  "users.access.all_hint": "sites, and any added later",
+  "users.disable": "Disable",
+  "users.disable.confirm": "Disable {0}",
+  "users.cancel": "Cancel",
+  "users.create_invite": "Create and invite"
 }

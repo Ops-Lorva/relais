@@ -103,15 +103,15 @@ func TestCreerParFormulaire(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("statut %d", w.Code)
 	}
-	if !strings.Contains(w.Body.String(), `class="code"`) {
+	if !strings.Contains(w.Body.String(), `data-lien>`) {
 		t.Fatal("lien d'invitation non affiché")
 	}
 	if n := entier(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.user_created' AND detail LIKE 'Léa (technicien)%'`); n != 1 {
 		t.Fatalf("journal : %d", n)
 	}
 	// Une seule fois : la liste ne le montre plus.
-	w = requete(h, "GET", "/users", nil, admin)
-	if strings.Contains(w.Body.String(), `class="code"`) || !strings.Contains(w.Body.String(), "Léa") {
+	w = requete(h, "GET", "/settings/users", nil, admin)
+	if strings.Contains(w.Body.String(), `data-lien>`) || !strings.Contains(w.Body.String(), "Léa") {
 		t.Fatal("liste incorrecte")
 	}
 }
@@ -207,7 +207,7 @@ func TestDroitsSites(t *testing.T) {
 		t.Fatalf("certains {1,3} : %q", actifs())
 	}
 	// Le middleware voit les droits : la page des utilisateurs montre « 2 sites ».
-	if !strings.Contains(requete(h, "GET", "/users", nil, admin).Body.String(), "2 sites") {
+	if !strings.Contains(requete(h, "GET", "/settings/users", nil, admin).Body.String(), "2 sites") {
 		t.Fatal("colonne Sites")
 	}
 
@@ -246,6 +246,9 @@ func TestTechnicienNePeutPasGerer(t *testing.T) {
 	_, cLea := compte(t, d, "Léa", "technicien")
 	for _, c := range []struct{ methode, chemin string }{
 		{"GET", "/users"},
+		{"GET", "/settings/users"},
+		{"GET", "/settings/users/new"},
+		{"GET", "/settings/users/" + itoa(admin)},
 		{"POST", "/users"},
 		{"POST", "/users/" + itoa(admin)},
 		{"POST", "/users/" + itoa(admin) + "/disable"},
@@ -273,14 +276,14 @@ func TestPanneauModifier(t *testing.T) {
 	_, admin := compte(t, d, "Bruno", "admin")
 	lea, _ := compte(t, d, "Léa", "technicien")
 	requete(h, "POST", "/users/"+itoa(lea), url.Values{"role": {"technicien"}, "acces": {"certains"}, "sites": {"2"}}, admin)
-	corps := requete(h, "GET", "/users?edit="+itoa(lea), nil, admin).Body.String()
-	for _, m := range []string{"Modifier · Léa", "Tous les sites", "Certains sites", `value="certains" checked`,
-		`value="2" checked`, "Cabinet Est", "Désactiver le compte", "Enregistrer"} {
+	corps := requete(h, "GET", "/settings/users/"+itoa(lea), nil, admin).Body.String()
+	for _, m := range []string{"/ Léa</h2>", "Tous les sites", "Certains sites", `value="certains" checked`,
+		`name="acces.s" value="2"`, "Cabinet Est", "Désactiver", "Enregistrer"} {
 		if !strings.Contains(corps, m) {
-			t.Errorf("panneau sans %q", m)
+			t.Errorf("fiche sans %q", m)
 		}
 	}
-	if w := requete(h, "GET", "/users?edit=999", nil, admin); w.Code != http.StatusNotFound {
+	if w := requete(h, "GET", "/settings/users/999", nil, admin); w.Code != http.StatusNotFound {
 		t.Fatalf("inconnu : %d", w.Code)
 	}
 }
@@ -360,11 +363,11 @@ func TestParametresAnglais(t *testing.T) {
 	d, h := hub(t)
 	bruno, admin := compte(t, d, "Bruno", "admin")
 	lea, _ := compte(t, d, "Léa", "technicien")
-	if c := requete(h, "GET", "/users?edit="+itoa(lea), nil, admin).Body.String(); !strings.Contains(c, "Modifier · Léa") {
-		t.Error("?edit= n'ouvre pas la fiche")
+	if w := requete(h, "GET", "/users?edit="+itoa(lea), nil, admin); w.Header().Get("Location") != "/settings/users/"+itoa(lea) {
+		t.Error("?edit= ne mène pas à la fiche")
 	}
-	if c := requete(h, "GET", "/users", nil, admin).Body.String(); !strings.Contains(c, `href="/users?edit=`+itoa(lea)+`"`) {
-		t.Error("lien Modifier sans ?edit=")
+	if c := requete(h, "GET", "/settings/users", nil, admin).Body.String(); !strings.Contains(c, `href="/settings/users/`+itoa(lea)+`"`) {
+		t.Error("lien vers la fiche absent")
 	}
 	if _, err := d.DB.Exec(`INSERT INTO boitiers (id, nom) VALUES (4, 'Relais-04'), (2, 'Relais-02')`); err != nil {
 		t.Fatal(err)
@@ -483,15 +486,15 @@ func TestColonneDeuxFA(t *testing.T) {
 	d.DB.Exec(`INSERT INTO totp (utilisateur_id, nom, secret, cree_le) VALUES (?, 'n', x'00', 1)`, marc)
 	requete(h, "POST", "/users", url.Values{"nom": {"Zoé"}, "email": {"zoe@exemple.fr"}, "role": {"technicien"}, "acces": {"tous"}}, admin)
 
-	corps := requete(h, "GET", "/users", nil, admin).Body.String()
-	for _, m := range []string{"Identifiant", "2FA", ">bruno<", ">marc<", "TOTP ×2", "TOTP ×1 · passkey ×1", "passkey ×1", "à inscrire", "invitation en attente"} {
+	corps := requete(h, "GET", "/settings/users", nil, admin).Body.String()
+	for _, m := range []string{"Identifiant", "Double auth.", ">bruno<", ">marc<", "TOTP ×2", "TOTP ×1 · passkey ×1", "passkey ×1", "à inscrire", "invitation en attente"} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("liste sans %q", m)
 		}
 	}
 	// Invitation expirée.
 	d.DB.Exec(`UPDATE invitations SET expire_le = 1`)
-	if corps := requete(h, "GET", "/users", nil, admin).Body.String(); !strings.Contains(corps, "invitation expirée") {
+	if corps := requete(h, "GET", "/settings/users", nil, admin).Body.String(); !strings.Contains(corps, "invitation expirée") {
 		t.Error("invitation expirée non signalée")
 	}
 }
@@ -635,7 +638,7 @@ func TestCompteCreeLangueDeLAdmin(t *testing.T) {
 	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'en' WHERE id = ?`, adminID); err != nil {
 		t.Fatal(err)
 	}
-	if corps := requete(h, "GET", "/users", nil, admin).Body.String(); strings.Contains(corps, `name="langue"`) {
+	if corps := requete(h, "GET", "/settings/users/new", nil, admin).Body.String(); strings.Contains(corps, `name="langue"`) {
 		t.Error("formulaire de création avec une langue")
 	}
 	w := requete(h, "POST", "/users", url.Values{"nom": {"Léa"}, "email": {"lea@exemple.fr"}, "role": {"technicien"}, "acces": {"tous"}, "langue": {"es"}}, admin)
@@ -675,7 +678,7 @@ func TestModifierCompteGardeSaLangue(t *testing.T) {
 	if w := requete(h, "POST", "/users/"+itoa(lea), url.Values{"role": {"technicien"}, "acces": {"tous"}, "langue": {"fr"}}, admin); w.Code != http.StatusOK {
 		t.Fatalf("statut %d", w.Code)
 	}
-	if corps := requete(h, "GET", "/users?edit="+itoa(lea), nil, admin).Body.String(); strings.Contains(corps, `name="langue"`) {
+	if corps := requete(h, "GET", "/settings/users/"+itoa(lea), nil, admin).Body.String(); strings.Contains(corps, `name="langue"`) {
 		t.Error("panneau Modifier avec une langue")
 	}
 	var langue string
