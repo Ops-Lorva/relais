@@ -12,6 +12,10 @@ You will get an acknowledgement, and a fix or a decision will be published in a 
 
 Only the latest `hub-X.Y.Z` and `agent-X.Y.Z` releases receive security fixes.
 
+## Behind a reverse proxy
+
+Set `RELAIS_TRUSTED_PROXIES` to the network of the reverse proxy (see `INSTALL.md`, section 5). Without it, every request seems to come from the proxy: the rate limits on sign-in, second factor, elevation and pairing are shared by all clients (one client, or an attacker, locks everyone out), and the audit log and notifications record the proxy address instead of the client's. Only list proxies you control: `X-Forwarded-For` is trusted from them.
+
 ## Scope
 
 In scope: the hub (`relais-hub`, image `ghcr.io/ops-lorva/relais-hub`), the agent (`relais-agent`), the pairing and agent protocol, and the configuration files shipped in this repository (`docker-compose.yml`, `.env.example`, `deploy/`).

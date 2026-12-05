@@ -89,6 +89,8 @@ RELAIS_TRUSTED_PROXIES=172.18.0.0/16
 
 (pour Traefik dans Docker : le réseau Docker qu'il partage avec le hub, lu par `docker network inspect`). Le hub ne lit `X-Forwarded-For` que pour une connexion venue de ces réseaux, et retient l'adresse la plus à droite qui n'est pas un proxy de confiance. Vide par défaut : l'en-tête est ignoré. N'y mettre que des proxies que l'on contrôle, sinon n'importe qui choisit l'adresse comptée.
 
+Sans ce réglage derrière un proxy, deux effets : les limiteurs (connexion, second facteur, élévation, appairage, téléchargement de la configuration SSH) sont partagés par tous les clients, si bien qu'un seul poste qui se trompe ou qu'un attaquant bloque la connexion de tout le monde ; et le journal comme les notifications notent l'adresse du proxy au lieu de celle du poste (échecs de second facteur, par exemple), ce qui rend toute enquête impossible. Vérifier après la mise en place : un échec de connexion volontaire doit apparaître au journal avec l'adresse du poste.
+
 Si un proxy authentifiant (Authelia…) protège le hub, laisser passer **sans lui** `/api/v1/pairing` et `/agent/v1` : les boîtiers les appellent sans navigateur et s'authentifient eux-mêmes (code d'appairage, jeton d'agent).
 
 ## 6. Assistant d'installation
