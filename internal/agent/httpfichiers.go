@@ -21,6 +21,12 @@ func ServirHTTP(ctx context.Context, adresse string, f *Fichiers) error {
 	return servirHTTP(ctx, l, f)
 }
 
+// ServirHTTPSur est ServirHTTP sur un écouteur déjà ouvert (port choisi
+// par le système), qu'il ferme à la fin.
+func ServirHTTPSur(ctx context.Context, l net.Listener, f *Fichiers) error {
+	return servirHTTP(ctx, l, f)
+}
+
 // connexionParLeTunnel dit si c est arrivée par le tunnel ; remplacé en test.
 var connexionParLeTunnel = func(c net.Conn) bool {
 	local, ok := c.LocalAddr().(*net.TCPAddr)

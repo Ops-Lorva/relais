@@ -37,25 +37,18 @@ import (
 
 // --- Hub avec tunnel ---
 
-// portLibre rend un port local libre pour le réseau donné (« tcp », « udp »).
-func portLibre(t *testing.T, reseau string) int {
+// portUDPLibre rend un port UDP local libre. Tiré puis relâché : un autre
+// test peut le prendre avant l'écoute. Il ne sert plus qu'au port
+// WireGuard du hub, que tunnel.Demarrer ouvre lui-même d'après la
+// configuration (le port choisi n'est pas relu).
+func portUDPLibre(t *testing.T) int {
 	t.Helper()
-	switch reseau {
-	case "udp":
-		c, err := net.ListenPacket("udp4", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer c.Close()
-		return c.LocalAddr().(*net.UDPAddr).Port
-	default:
-		l, err := net.Listen("tcp4", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer l.Close()
-		return l.Addr().(*net.TCPAddr).Port
+	c, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer c.Close()
+	return c.LocalAddr().(*net.UDPAddr).Port
 }
 
 // demarrerTunnel monte, comme relais-hub serve, le tunnel WireGuard du hub
@@ -64,7 +57,7 @@ func portLibre(t *testing.T, reseau string) int {
 // requête.
 func (h *hub) demarrerTunnel(t *testing.T) *tunnel.Tunnel {
 	t.Helper()
-	port := portLibre(t, "udp")
+	port := portUDPLibre(t)
 	h.D.Cfg.WGPort = port
 	h.D.Cfg.WGEndpoint = fmt.Sprintf("127.0.0.1:%d", port)
 	h.D.Cfg.Sauvegardes = t.TempDir()
@@ -201,7 +194,7 @@ type boitierTunnel struct {
 	Fichiers    *agent.Fichiers
 	File        *agent.Spool
 	Client      *agentclient.Client
-	TFTP, HTTP  string // adresses où les fichiers préparés sont servis
+	TFTP, HTTP  string // adresses où les fichiers préparés sont servis, choisies par lancer
 	Arreter     func() // arrête l'agent lancé par lancer
 	lien        *lienNetstack
 	racine      string
@@ -276,7 +269,6 @@ func appairerBoitierTest(t *testing.T, h *hub, code, nomHote string) *boitierTun
 	if b.Fichiers, err = agent.OuvrirFichiers(dossier, b.http, urlFichiers, b.Etat.Jeton); err != nil {
 		t.Fatal(err)
 	}
-	b.HTTP = fmt.Sprintf("127.0.0.1:%d", portLibre(t, "tcp"))
 	return b
 }
 
@@ -311,9 +303,19 @@ func (b *boitierTunnel) lancer(t *testing.T) (arreter func()) {
 			t.Errorf("TFTP : %v", err)
 		}
 	}()
+	// HTTP : même règle que TFTP.
+	adresseHTTP := b.HTTP
+	if adresseHTTP == "" {
+		adresseHTTP = "127.0.0.1:0"
+	}
+	ecouteHTTP, err := net.Listen("tcp4", adresseHTTP)
+	if err != nil {
+		t.Fatalf("HTTP : %v", err)
+	}
+	b.HTTP = ecouteHTTP.Addr().String()
 	go func() {
 		defer services.Done()
-		if err := agent.ServirHTTP(ctx, b.HTTP, b.Fichiers); err != nil {
+		if err := agent.ServirHTTPSur(ctx, ecouteHTTP, b.Fichiers); err != nil {
 			t.Errorf("HTTP : %v", err)
 		}
 	}()

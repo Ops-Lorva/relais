@@ -21,7 +21,7 @@ func lancerHTTP(t *testing.T, f *Fichiers) string {
 	}
 	ctx, fin := context.WithCancel(context.Background())
 	fini := make(chan error, 1)
-	go func() { fini <- servirHTTP(ctx, l, f) }()
+	go func() { fini <- ServirHTTPSur(ctx, l, f) }()
 	t.Cleanup(func() {
 		fin()
 		if err := <-fini; err != nil {
