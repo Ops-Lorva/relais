@@ -26,7 +26,7 @@
   "backup.error.busy": "Une sauvegarde est déjà en cours",
   "backup.error.failed": "La sauvegarde a échoué",
   "backup.error.not_found": "Archive introuvable",
-  "backup.error.password": "Mots de passe différents ou de moins de 8 caractères",
+  "backup.error.password": "Phrases de passe différentes ou de moins de 12 caractères",
   "backup.schedule": "Rythme",
   "backup.rythme.jamais": "Jamais",
   "backup.rythme.heure": "Toutes les heures",

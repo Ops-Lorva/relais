@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -202,5 +203,30 @@ func TestArchiveDe7ZipRelue(t *testing.T) {
 	}
 	if _, err := Inspecter(dest, "autre"); !errors.Is(err, ErrMauvaisMotDePasse) {
 		t.Fatalf("mauvais mot de passe : %v", err)
+	}
+}
+
+// TestPhraseDePasseCourte : Sceller refuse une phrase de moins de
+// LongueurMinPhrase caractères (I3 de l'audit v1 : WinZip AES impose
+// PBKDF2-SHA1 à 1 000 tours, seule la longueur protège) ; une archive
+// scellée avant, d'une phrase plus courte, reste lisible.
+func TestPhraseDePasseCourte(t *testing.T) {
+	_, archive := sauvegarder(t)
+	if err := Sceller(archive, io.Discard, "abcdéfghijk"); !errors.Is(err, ErrPhraseCourte) {
+		t.Fatalf("11 caractères : %v", err)
+	}
+	sceller(t, archive, "abcdéfghijkl") // 12 caractères, 13 octets
+
+	ancienne := filepath.Join(t.TempDir(), "ancienne.zip")
+	f, err := os.Create(ancienne)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ecrireScellee(archive, f, "abcdefgh"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if _, err := Inspecter(ancienne, "abcdefgh"); err != nil {
+		t.Fatalf("archive d'une phrase de 8 caractères : %v", err)
 	}
 }

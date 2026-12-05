@@ -26,7 +26,7 @@
   "backup.error.busy": "Ya hay una copia en curso",
   "backup.error.failed": "La copia ha fallado",
   "backup.error.not_found": "Archivo no encontrado",
-  "backup.error.password": "Contraseñas distintas o de menos de 8 caracteres",
+  "backup.error.password": "Frases de contraseña distintas o de menos de 12 caracteres",
   "backup.schedule": "Frecuencia",
   "backup.rythme.jamais": "Nunca",
   "backup.rythme.heure": "Cada hora",

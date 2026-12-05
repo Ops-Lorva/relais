@@ -83,7 +83,7 @@ func TestTelechargementExigeElevation(t *testing.T) {
 	if w := envoyer(lea, "GET", "/settings/storage/archives/"+nom, nil); w.Code != http.StatusForbidden {
 		t.Errorf("téléchargement sans élévation : %d", w.Code)
 	}
-	if w := envoyer(lea, "POST", "/settings/storage/archives/"+nom+"/sealed", url.Values{"mot_de_passe": {"abcdefgh"}, "confirmation": {"abcdefgh"}}); w.Code != http.StatusForbidden {
+	if w := envoyer(lea, "POST", "/settings/storage/archives/"+nom+"/sealed", url.Values{"mot_de_passe": {"abcdefghijkl"}, "confirmation": {"abcdefghijkl"}}); w.Code != http.StatusForbidden {
 		t.Errorf("téléchargement scellé sans élévation : %d", w.Code)
 	}
 	if a := derniereAction(t, d); a == "journal.backup_downloaded" {
@@ -221,7 +221,7 @@ func TestTelechargementNomHostile(t *testing.T) {
 		if w.Code != http.StatusNotFound {
 			t.Errorf("%s : code %d, 404 attendu", nom, w.Code)
 		}
-		w = envoyer(lea, "POST", "/settings/storage/archives/"+nom+"/sealed", url.Values{"mot_de_passe": {"abcdefgh"}, "confirmation": {"abcdefgh"}})
+		w = envoyer(lea, "POST", "/settings/storage/archives/"+nom+"/sealed", url.Values{"mot_de_passe": {"abcdefghijkl"}, "confirmation": {"abcdefghijkl"}})
 		if w.Code != http.StatusNotFound {
 			t.Errorf("%s scellée : code %d, 404 attendu", nom, w.Code)
 		}
@@ -242,6 +242,11 @@ func TestTelechargementScelle(t *testing.T) {
 	}
 	if w := envoyer(lea, "POST", chemin, url.Values{"mot_de_passe": {""}, "confirmation": {""}}); w.Code != http.StatusBadRequest {
 		t.Fatalf("mot de passe vide : code %d", w.Code)
+	}
+	// Moins de 12 caractères : refus traduit (I3 de l'audit v1).
+	if w := envoyer(lea, "POST", chemin, url.Values{"mot_de_passe": {"abcdefghijk"}, "confirmation": {"abcdefghijk"}}); w.Code != http.StatusBadRequest ||
+		!strings.Contains(w.Body.String(), "12 caractères") {
+		t.Fatalf("11 caractères : code %d", w.Code)
 	}
 	w := envoyer(lea, "POST", chemin, url.Values{"mot_de_passe": {motDePasseTest}, "confirmation": {motDePasseTest}})
 	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment") {

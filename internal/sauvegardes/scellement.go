@@ -31,6 +31,7 @@ import (
 	"hash"
 	"io"
 	"os"
+	"unicode/utf8"
 )
 
 const (
@@ -130,11 +131,31 @@ func lireExtraAES(extra []byte) (force byte, methode uint16, ok bool) {
 	return 0, 0, false
 }
 
+// LongueurMinPhrase est la longueur minimale, en caractères, d'une phrase
+// de passe de scellement (I3 de l'audit v1). Le format WinZip AES fixe la
+// dérivation (PBKDF2-HMAC-SHA1, 1000 tours) : la renforcer rendrait
+// l'archive illisible par 7-Zip, Keka ou bsdtar ; seule la longueur de la
+// phrase protège. Une archive scellée avant, d'une phrase plus courte, se
+// relit toujours.
+const LongueurMinPhrase = 12
+
+// ErrPhraseCourte : phrase de passe de moins de LongueurMinPhrase caractères.
+var ErrPhraseCourte = errors.New("phrase de passe trop courte")
+
 // Sceller réécrit l'archive source dans dest en chiffrant toutes ses
-// entrées, manifeste compris, en AES-256 avec motDePasse. L'archive
-// source n'est pas modifiée ; les données déjà compressées sont reprises
-// telles quelles, chiffrées en flux. Le mot de passe n'est gardé nulle part.
+// entrées, manifeste compris, en AES-256 avec motDePasse, d'au moins
+// LongueurMinPhrase caractères. L'archive source n'est pas modifiée ; les
+// données déjà compressées sont reprises telles quelles, chiffrées en
+// flux. Le mot de passe n'est gardé nulle part.
 func Sceller(source string, dest io.Writer, motDePasse string) error {
+	if utf8.RuneCountInString(motDePasse) < LongueurMinPhrase {
+		return ErrPhraseCourte
+	}
+	return ecrireScellee(source, dest, motDePasse)
+}
+
+// ecrireScellee scelle sans contrôler la longueur de la phrase.
+func ecrireScellee(source string, dest io.Writer, motDePasse string) error {
 	if motDePasse == "" {
 		return errors.New("mot de passe vide")
 	}

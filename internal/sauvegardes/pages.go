@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 
@@ -32,10 +33,6 @@ var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 // joursSemaine sont les jours proposés pour le rythme « semaine », lundi
 // d'abord (0 = dimanche, comme cron).
 var joursSemaine = []int{1, 2, 3, 4, 5, 6, 0}
-
-// longueurMinMotDePasse est la longueur minimale d'un mot de passe de
-// scellement.
-const longueurMinMotDePasse = 8
 
 // Register monte la page Données des réglages (/settings/data), réservée
 // aux admins ; ses actions gardent leur chemin /settings/storage/….
@@ -303,7 +300,7 @@ func telechargerScellee(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	mdp := r.PostForm.Get("mot_de_passe")
-	if len([]rune(mdp)) < longueurMinMotDePasse || mdp != r.PostForm.Get("confirmation") {
+	if utf8.RuneCountInString(mdp) < LongueurMinPhrase || mdp != r.PostForm.Get("confirmation") {
 		afficher(w, r, d, http.StatusBadRequest, i18n.TC(ctx, "backup.error.password"), true)
 		return
 	}
