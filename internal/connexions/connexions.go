@@ -20,6 +20,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
@@ -297,14 +298,15 @@ func RevenirAuNomLu(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitie
 
 // AjouterSSH déclare l'adresse SSH a:port sur le boîtier : un secret du
 // coffre peut désormais y partir. Admin ou technicien du site ;
-// l'élévation est exigée par la route. Adresse IPv4 privée seulement, comme
+// l'élévation est exigée par la route. Adresse IPv4 privée seulement
+// (agentproto.AdressePrivee, la règle que l'agent applique), comme
 // l'ajout à la main de la 0.6 (ErrAdresse) ; une adresse par type et par
 // boîtier (ErrDejaDeclaree). Journalisé.
 func AjouterSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, a netip.Addr, port int) (int64, error) {
 	if err := boitierPour(ctx, d, u, boitierID); err != nil {
 		return 0, err
 	}
-	if !a.Is4() || !a.IsPrivate() || port < 1 || port > 65535 {
+	if !a.Is4() || !agentproto.AdressePrivee(a) || port < 1 || port > 65535 {
 		return 0, ErrAdresse
 	}
 	adresse := a.String()

@@ -137,12 +137,12 @@ func fournisseurTCP(t *testing.T, ecoute net.Listener, boitier ...string) (*Four
 }
 
 // TestTCPAdresseEquipement : depuis l'agent 0.7.0, un flux tcp joint
-// l'adresse d'un équipement (IPv4 ou IPv6, port 22 ou autre), telle
-// quelle, et relaie ses octets.
+// l'adresse privée d'un équipement (IPv4 RFC 1918 ou IPv6 ULA, port 22 ou
+// autre), telle quelle, et relaie ses octets.
 func TestTCPAdresseEquipement(t *testing.T) {
 	ecoute := ecouteEcho(t)
-	f, c := fournisseurTCP(t, ecoute, "192.0.2.2/32", "10.99.0.0/24")
-	for i, cible := range []string{"192.0.2.10:22", "198.51.100.21:2222", "[2001:db8::10]:22"} {
+	f, c := fournisseurTCP(t, ecoute, "192.168.1.2/32", "10.99.0.0/24")
+	for i, cible := range []string{"192.168.1.10:22", "172.16.4.21:2222", "10.0.0.5:22", "[fd12:3456::10]:22"} {
 		fl, err := f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: uint32(20 + i), Type: agentproto.TypeTCP, Cible: cible})
 		if err != nil {
 			t.Fatalf("%s : %v", cible, err)
@@ -166,11 +166,12 @@ func TestTCPAdresseEquipement(t *testing.T) {
 // tunnel du boîtier ; rien n'est composé.
 func TestTCPRefuseBoucleEtTunnel(t *testing.T) {
 	ecoute := ecouteEcho(t)
-	f, c := fournisseurTCP(t, ecoute, "192.0.2.2/32", "2001:db8::2/128", "10.99.0.0/24")
+	f, c := fournisseurTCP(t, ecoute, "192.168.1.2/32", "fd00:1::2/128", "10.99.0.0/24")
+	f.etat.Tunnel = &agentproto.Tunnel{IP: "10.200.0.7", Reseau: "10.200.0.0/24"}
 	for _, cible := range []string{
 		"127.0.0.1:2222", "127.0.0.2:22", "[::1]:22",
-		"100.64.0.1:22", "100.64.0.7:22", "100.64.0.200:2222",
-		"192.0.2.2:22", "[2001:db8::2]:22", "10.99.0.3:22",
+		"10.200.0.1:22", "10.200.0.7:22", "10.200.0.200:2222",
+		"192.168.1.2:22", "[fd00:1::2]:22", "10.99.0.3:22",
 	} {
 		_, err := f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 9, Type: agentproto.TypeTCP, Cible: cible})
 		if !errors.Is(err, ErrCibleRefusee) {
@@ -187,6 +188,27 @@ func TestTCPRefuseBoucleEtTunnel(t *testing.T) {
 	}
 	if !boucle {
 		t.Fatalf("127.0.0.1 absente de %v", reseauxBoitier())
+	}
+}
+
+// TestTCPRefuseInternet : un boîtier ne relaie jamais vers une adresse
+// publique, même valide et hors de ses réseaux (C1, audit v1) ; rien
+// n'est composé.
+func TestTCPRefuseInternet(t *testing.T) {
+	ecoute := ecouteEcho(t)
+	f, c := fournisseurTCP(t, ecoute, "192.168.1.2/32")
+	for _, cible := range []string{
+		"8.8.8.8:53", "1.1.1.1:443", "192.0.2.10:22", "198.51.100.21:2222", "203.0.113.31:22",
+		"100.64.0.1:22", "172.32.0.1:22", "[2001:db8::10]:22", "[2606:4700::1111]:443",
+		"169.254.10.1:22", "[fe80::1]:22",
+	} {
+		_, err := f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 9, Type: agentproto.TypeTCP, Cible: cible})
+		if !errors.Is(err, ErrCibleRefusee) {
+			t.Errorf("cible %q : %v", cible, err)
+		}
+	}
+	if len(c.composees) != 0 {
+		t.Fatalf("composé : %v", c.composees)
 	}
 }
 

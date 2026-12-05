@@ -400,9 +400,10 @@ func TestPortHostnameOmis(t *testing.T) {
 }
 
 // TestCibleValide : un flux tcp vise le sshd du boîtier (CibleSSH) ou
-// l'adresse d'un équipement, unicast, hors boucle locale, sous sa forme
-// canonique (CibleAdresse), port 1 à 65535 ; jamais un nom d'hôte, une
-// adresse IPv4 mappée en IPv6, une zone, une multidiffusion.
+// l'adresse privée d'un équipement (RFC 1918, ULA en IPv6), sous sa forme
+// canonique (CibleAdresse), port 1 à 65535 ; jamais Internet, un nom
+// d'hôte, une adresse IPv4 mappée en IPv6, une zone, une boucle locale,
+// un lien local, une multidiffusion.
 func TestCibleValide(t *testing.T) {
 	if c := CibleAdresse(netip.MustParseAddr("192.0.2.10"), 22); c != "192.0.2.10:22" {
 		t.Fatalf("CibleAdresse = %q", c)
@@ -414,42 +415,73 @@ func TestCibleValide(t *testing.T) {
 		t.Fatalf("CibleAdresse IPv6 = %q", c)
 	}
 	for c, ok := range map[string]bool{
-		CibleSSH:            true,
-		"192.0.2.10:22":     true,
-		"198.51.100.21:22":  true,
-		"203.0.113.31:2222": true,
-		"10.0.0.1:22":       true,
-		"[2001:db8::10]:22": true,
-		"192.0.2.10:65535":  true,
-		"192.0.2.10:1":      true,
+		CibleSSH:             true,
+		"10.0.0.1:22":        true,
+		"10.255.255.254:22":  true,
+		"172.16.0.1:22":      true,
+		"172.31.255.1:2222":  true,
+		"192.168.1.10:22":    true,
+		"192.168.1.10:65535": true,
+		"192.168.1.10:1":     true,
+		"[fd12:3456::10]:22": true,
+		"[fc00::1]:22":       true,
 
-		"":                       false,
-		"127.0.0.1:2222":         false,
-		"127.0.0.2:22":           false,
-		"[::1]:22":               false,
-		"0.0.0.0:22":             false,
-		"[::]:22":                false,
-		"192.0.2.10:0":           false,
-		"192.0.2.10:65536":       false,
-		"192.0.2.10":             false,
-		"192.0.2.10:":            false,
-		"192.0.2.10:ssh":         false,
-		"sw-acces-01:22":         false,
-		"localhost:22":           false,
-		"[::ffff:192.0.2.10]:22": false,
-		"[::ffff:127.0.0.1]:22":  false,
-		"[fe80::1%eth0]:22":      false,
-		"[fe80::1]:22":           false,
-		"169.254.0.1:22":         false,
-		"224.0.0.1:22":           false,
-		"[ff02::1]:22":           false,
-		"255.255.255.255:22":     false,
-		"192.0.2.010:22":         false,
-		" 192.0.2.10:22":         false,
-		"192.0.2.10:022":         false,
+		// Internet et réseaux réservés hors RFC 1918.
+		"192.0.2.10:22":         false,
+		"198.51.100.21:22":      false,
+		"203.0.113.31:2222":     false,
+		"8.8.8.8:53":            false,
+		"1.1.1.1:443":           false,
+		"172.15.255.1:22":       false,
+		"172.32.0.1:22":         false,
+		"192.169.0.1:22":        false,
+		"11.0.0.1:22":           false,
+		"100.64.0.1:22":         false,
+		"[2001:db8::10]:22":     false,
+		"[2606:4700::1111]:443": false,
+		"[fe00::1]:22":          false,
+
+		"":                      false,
+		"127.0.0.1:2222":        false,
+		"127.0.0.2:22":          false,
+		"[::1]:22":              false,
+		"0.0.0.0:22":            false,
+		"[::]:22":               false,
+		"10.0.0.1:0":            false,
+		"10.0.0.1:65536":        false,
+		"10.0.0.1":              false,
+		"10.0.0.1:":             false,
+		"10.0.0.1:ssh":          false,
+		"sw-acces-01:22":        false,
+		"localhost:22":          false,
+		"[::ffff:10.0.0.1]:22":  false,
+		"[::ffff:127.0.0.1]:22": false,
+		"[fe80::1%eth0]:22":     false,
+		"[fd00::1%eth0]:22":     false,
+		"[fe80::1]:22":          false,
+		"169.254.0.1:22":        false,
+		"224.0.0.1:22":          false,
+		"[ff02::1]:22":          false,
+		"255.255.255.255:22":    false,
+		"010.0.0.1:22":          false,
+		" 10.0.0.1:22":          false,
+		"10.0.0.1:022":          false,
 	} {
 		if got := CibleValide(c); got != ok {
 			t.Errorf("CibleValide(%q) = %v, attendu %v", c, got, ok)
+		}
+	}
+}
+
+// TestAdressePrivee : la règle de CibleValide, partagée avec le hub.
+func TestAdressePrivee(t *testing.T) {
+	for a, ok := range map[string]bool{
+		"10.1.2.3": true, "172.20.0.1": true, "192.168.0.1": true, "fd00::1": true,
+		"192.0.2.1": false, "100.64.0.1": false, "127.0.0.1": false, "169.254.1.1": false,
+		"::ffff:10.1.2.3": false, "fe80::1": false, "2001:db8::1": false, "0.0.0.0": false,
+	} {
+		if got := AdressePrivee(netip.MustParseAddr(a)); got != ok {
+			t.Errorf("AdressePrivee(%s) = %v, attendu %v", a, got, ok)
 		}
 	}
 }

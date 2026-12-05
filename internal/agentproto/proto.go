@@ -80,10 +80,19 @@ func CibleAdresse(a netip.Addr, port uint16) string {
 	return netip.AddrPortFrom(a.Unmap(), port).String()
 }
 
+// AdressePrivee dit si a peut être l'adresse d'un équipement joint par
+// un boîtier : privée (RFC 1918 en IPv4, ULA fc00::/7 en IPv6), sans zone,
+// jamais une IPv4 mappée. Internet, boucle locale, lien local et
+// multidiffusion sont exclus : un boîtier ne relaie que vers le réseau du
+// client. Règle unique du hub (déclaration) et de l'agent (CibleValide).
+func AdressePrivee(a netip.Addr) bool {
+	return a.Zone() == "" && !a.Is4In6() && a.IsPrivate()
+}
+
 // CibleValide dit si c peut être la cible d'un flux tcp : CibleSSH, ou
 // l'adresse d'un équipement (agent 0.7.0) sous la forme de CibleAdresse,
-// unicast hors boucle locale et lien local, sans zone, port 1 à 65535.
-// Aucun nom n'est admis : rien n'est résolu.
+// AdressePrivee, port 1 à 65535. Aucun nom n'est admis : rien n'est
+// résolu.
 func CibleValide(c string) bool {
 	if c == CibleSSH {
 		return true
@@ -94,7 +103,7 @@ func CibleValide(c string) bool {
 	}
 	a := ap.Addr()
 	// La forme canonique écarte zéros de tête, IPv4 mappée et blancs.
-	return a.Zone() == "" && !a.Is4In6() && a.IsGlobalUnicast() && ap.Port() != 0 && CibleAdresse(a, ap.Port()) == c
+	return AdressePrivee(a) && ap.Port() != 0 && CibleAdresse(a, ap.Port()) == c
 }
 
 // Message est l'enveloppe de tout message texte.

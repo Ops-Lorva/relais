@@ -16,10 +16,10 @@ import (
 const delaiTCP = 5 * time.Second
 
 // ouvrirTCP relie un flux tcp au sshd du boîtier (CibleSSH, comparée telle
-// quelle) ou à l'adresse d'un équipement (agentproto.CibleValide : forme
-// canonique, aucun nom résolu), hors adresses du boîtier et réseaux de ses
-// tunnels. Le hub seul juge de ce qui est déclaré : il peut déjà ouvrir un
-// shell sur le boîtier, ce flux ne lui donne aucun droit de plus.
+// quelle) ou à l'adresse privée d'un équipement (agentproto.CibleValide :
+// RFC 1918 ou ULA, forme canonique, aucun nom résolu), hors adresses du
+// boîtier et réseaux de ses tunnels : un hub pris ne fait pas du boîtier
+// un relais vers Internet. Le hub juge de ce qui est déclaré.
 func (f *Fournisseur) ouvrirTCP(ctx context.Context, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
 	adresse := f.cibleTCP
 	if o.Cible != agentproto.CibleSSH {
