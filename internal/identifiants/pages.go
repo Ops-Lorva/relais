@@ -10,6 +10,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -29,6 +30,14 @@ type formulaireDonnees struct {
 	Identifiant
 	Site   site
 	Champs []string // colonnes, dans l'ordre
+	Tete   fiche.TeteSite
+}
+
+// tete lit l'en-tête de la fiche du site s, onglet Identifiants.
+func tete(r *http.Request, d *app.Deps, s site) (fiche.TeteSite, error) {
+	t, err := fiche.Site(r.Context(), d, app.UtilisateurDe(r.Context()), s.ID)
+	t.Onglet = "credentials"
+	return t, err
 }
 
 // lireSite rend le site de l'URL s'il existe et que l'utilisateur le voit ;
@@ -68,13 +77,19 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			return
 		}
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: s.Nom, Nav: "sites",
+	t, err := tete(r, d, s)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: s.Nom, Nav: "sites", Refaite: true,
 		Donnees: struct {
+			Tete    fiche.TeteSite
 			Site    site
 			Liste   []Identifiant
 			Champs  []string
 			ARanger []Identifiant
-		}{s, l, colonnes(), aRanger}})
+		}{t, s, l, colonnes(), aRanger}})
 }
 
 func colonnes() []string {
@@ -86,13 +101,18 @@ func colonnes() []string {
 }
 
 // afficherFormulaire rend le formulaire (code 400 et message sur erreur).
-func afficherFormulaire(w http.ResponseWriter, r *http.Request, f formulaireDonnees, erreur error) {
+func afficherFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, f formulaireDonnees, erreur error) {
 	f.Champs = colonnes()
+	var err error
+	if f.Tete, err = tete(r, d, f.Site); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
 	titre := i18n.TC(r.Context(), "credentials.new.title")
 	if f.ID != 0 {
 		titre = f.Nom
 	}
-	p := ui.Page{Titre: titre, Nav: "sites", Donnees: f}
+	p := ui.Page{Titre: titre, Nav: "sites", Donnees: f, Refaite: true}
 	if erreur != nil {
 		p.Code = http.StatusBadRequest
 		p.Message = i18n.TC(r.Context(), "credentials.error.name_required")
@@ -120,7 +140,7 @@ func lireValeurs(r *http.Request) (map[string]string, []string) {
 
 func pageNouveau(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if s, ok := lireSite(w, r, d); ok {
-		afficherFormulaire(w, r, formulaireDonnees{Identifiant: Identifiant{Portee: PorteeSite, SiteID: s.ID}, Site: s}, nil)
+		afficherFormulaire(w, r, d, formulaireDonnees{Identifiant: Identifiant{Portee: PorteeSite, SiteID: s.ID}, Site: s}, nil)
 	}
 }
 
@@ -133,7 +153,7 @@ func creerPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	v, _ := lireValeurs(r)
 	_, err := creer(r.Context(), d, app.UtilisateurDe(r.Context()), i, v)
 	if errors.Is(err, ErrNomVide) {
-		afficherFormulaire(w, r, formulaireDonnees{Identifiant: i, Site: s}, err)
+		afficherFormulaire(w, r, d, formulaireDonnees{Identifiant: i, Site: s}, err)
 		return
 	}
 	if err != nil {
@@ -172,7 +192,7 @@ func lireID(w http.ResponseWriter, r *http.Request, d *app.Deps) (site, Identifi
 
 func pageModifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if s, i, ok := lireID(w, r, d); ok {
-		afficherFormulaire(w, r, formulaireDonnees{Identifiant: i, Site: s}, nil)
+		afficherFormulaire(w, r, d, formulaireDonnees{Identifiant: i, Site: s}, nil)
 	}
 }
 
@@ -187,7 +207,7 @@ func enregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	v, effacer := lireValeurs(r)
 	err := modifier(r.Context(), d, app.UtilisateurDe(r.Context()), ancien.ID, i, v, effacer)
 	if errors.Is(err, ErrNomVide) {
-		afficherFormulaire(w, r, formulaireDonnees{Identifiant: i, Site: s}, err)
+		afficherFormulaire(w, r, d, formulaireDonnees{Identifiant: i, Site: s}, err)
 		return
 	}
 	if err != nil {

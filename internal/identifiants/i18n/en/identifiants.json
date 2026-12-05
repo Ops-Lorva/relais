@@ -31,5 +31,6 @@
   "journal.credential_used": "Used credential",
   "credentials.to_file.title": "To file",
   "credentials.to_file.action": "File here",
-  "journal.credential_filed": "Filed credential"
+  "journal.credential_filed": "Filed credential",
+  "credentials.retire.confirm": "Remove {0}"
 }

@@ -84,5 +84,15 @@
   "sites.files.send.offline": "Device offline",
   "sites.files.error": "Upload failed",
   "sites.files.error.taken": "A file with this name already exists in this folder",
-  "sites.audit.file_added": "File uploaded"
+  "sites.audit.file_added": "File uploaded",
+  "sites.access.user": "User",
+  "sites.access.role": "Role",
+  "sites.access.by": "Access through",
+  "sites.access.state": "State",
+  "sites.access.all": "All sites",
+  "sites.access.group": "Group {0}",
+  "sites.access.direct": "Direct access",
+  "sites.access.none": "Nobody",
+  "sites.role.admin": "admin",
+  "sites.role.technicien": "technician"
 }

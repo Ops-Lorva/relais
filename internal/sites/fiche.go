@@ -49,6 +49,8 @@ func ongletSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	switch r.PathValue("x") {
 	case "files":
 		pageFichiers(w, r, d)
+	case "access":
+		pageAcces(w, r, d)
 	default:
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "sites.error.not_found"))
 	}

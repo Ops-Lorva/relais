@@ -31,5 +31,6 @@
   "journal.credential_used": "Usa la credencial",
   "credentials.to_file.title": "Por ordenar",
   "credentials.to_file.action": "Ordenar aquí",
-  "journal.credential_filed": "Ordena la credencial"
+  "journal.credential_filed": "Ordena la credencial",
+  "credentials.retire.confirm": "Retirar {0}"
 }

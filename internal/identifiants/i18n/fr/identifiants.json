@@ -31,5 +31,6 @@
   "journal.credential_used": "Utilise l'identifiant",
   "credentials.to_file.title": "À ranger",
   "credentials.to_file.action": "Ranger ici",
-  "journal.credential_filed": "Range l'identifiant"
+  "journal.credential_filed": "Range l'identifiant",
+  "credentials.retire.confirm": "Retirer {0}"
 }

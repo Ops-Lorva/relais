@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
@@ -136,8 +137,8 @@ func TestJamaisReaffiche(t *testing.T) {
 		if strings.Contains(corps, mdpEssai) || strings.Contains(corps, enableEssai) {
 			t.Errorf("%s : secret réaffiché", chemin)
 		}
-		if !strings.Contains(corps, "défini") {
-			t.Errorf("%s : « défini » absent", chemin)
+		if !strings.Contains(corps, "Mot de passe enable") {
+			t.Errorf("%s : types de valeurs absents", chemin)
 		}
 	}
 	// Une erreur de saisie ne renvoie pas non plus les secrets tapés.
@@ -175,7 +176,7 @@ func TestTechnicienSansSecrets(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("code %d", w.Code)
 	}
-	for _, nom := range []string{"Switchs Nord", "Relais Nord", "Cœur Nord", "Mot de passe", "défini"} {
+	for _, nom := range []string{"Switchs Nord", "Relais Nord", "Cœur Nord", "Utilisateur · Mot de passe · Mot de passe enable"} {
 		if !strings.Contains(corps, nom) {
 			t.Errorf("%s absent", nom)
 		}
@@ -362,5 +363,53 @@ func TestNavigationSites(t *testing.T) {
 		if w.Code != http.StatusOK || !strings.Contains(corps, `class="on" href="/sites"`) {
 			t.Errorf("%s : %d, navigation", chemin, w.Code)
 		}
+	}
+}
+
+// TestOngletIdentifiantsTechnicien : l'onglet Identifiants de la fiche du
+// site montre au technicien le nom et les types de valeurs, sans lien vers
+// une fiche, sans bouton d'écriture.
+func TestOngletIdentifiantsTechnicien(t *testing.T) {
+	d, h, c := hub(t)
+	ajouter(t, d, Identifiant{Nom: "Switchs Nord", Portee: PorteeSite, SiteID: 1}, map[string]string{agentproto.ChampUser: "admin", agentproto.ChampPass: mdpEssai})
+	corps := envoyer(h, "GET", "/sites/1/credentials", nil, c[marcNord.ID]).Body.String()
+	for _, m := range []string{`<h1>Clinique Nord</h1>`, `aria-current="page">Identifiants`, "<th>Valeurs</th>", "Utilisateur · Mot de passe"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("%q absent", m)
+		}
+	}
+	for _, m := range []string{"Nouvel identifiant", "/sites/1/credentials/new", `href="/sites/1/credentials/`, "data-elevation", mdpEssai, ">admin<"} {
+		if strings.Contains(corps, m) {
+			t.Errorf("%q montré au technicien", m)
+		}
+	}
+}
+
+// TestOngletIdentifiantsAdmin : l'admin crée et ouvre la fiche d'un
+// identifiant dans la fiche du site ; Retirer et Enregistrer passent par
+// l'élévation ; les valeurs définies sont masquées.
+func TestOngletIdentifiantsAdmin(t *testing.T) {
+	d, h, c := hub(t)
+	id := ajouter(t, d, Identifiant{Nom: "Switchs Nord", Portee: PorteeSite, SiteID: 1}, complet())
+	fiche := "/sites/1/credentials/" + strconv.FormatInt(id, 10)
+	corps := envoyer(h, "GET", "/sites/1/credentials", nil, c[admin.ID]).Body.String()
+	for _, m := range []string{`aria-current="page">Identifiants`, `href="/sites/1/credentials/new"`, `href="` + fiche + `"`, `data-href="` + fiche + `"`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("liste : %q absent", m)
+		}
+	}
+	corps = envoyer(h, "GET", fiche, nil, c[admin.ID]).Body.String()
+	for _, m := range []string{`<h1>Clinique Nord</h1>`, `aria-current="page">Identifiants`, `href="/sites/1/credentials">Identifiants</a> / Switchs Nord`,
+		`action="` + fiche + `/retire" data-elevation`, `action="` + fiche + `" data-elevation`, `placeholder="●●●●"`, "Annuler"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("fiche : %q absent", m)
+		}
+	}
+	if strings.Contains(corps, mdpEssai) || strings.Contains(corps, enableEssai) {
+		t.Error("secret affiché")
+	}
+	corps = envoyer(h, "GET", "/sites/1/credentials/new", nil, c[admin.ID]).Body.String()
+	if !strings.Contains(corps, "Nouvel identifiant") || strings.Contains(corps, "/retire") || !strings.Contains(corps, `aria-current="page">Identifiants`) {
+		t.Errorf("nouveau :\n%s", corps)
 	}
 }

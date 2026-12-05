@@ -84,5 +84,15 @@
   "sites.files.send.offline": "Equipo desconectado",
   "sites.files.error": "No se pudo subir",
   "sites.files.error.taken": "Ya existe un archivo con este nombre en esta carpeta",
-  "sites.audit.file_added": "Archivo subido"
+  "sites.audit.file_added": "Archivo subido",
+  "sites.access.user": "Usuario",
+  "sites.access.role": "Rol",
+  "sites.access.by": "Acceso por",
+  "sites.access.state": "Estado",
+  "sites.access.all": "Todos los sitios",
+  "sites.access.group": "Grupo {0}",
+  "sites.access.direct": "Acceso directo",
+  "sites.access.none": "Nadie",
+  "sites.role.admin": "admin",
+  "sites.role.technicien": "técnico"
 }

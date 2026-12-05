@@ -1,16 +1,16 @@
-{{define "contenu"}}{{with .Donnees}}{{$f := .}}<div class="hrow"><h3><a href="/sites/{{.Site.ID}}">{{.Site.Nom}}</a></h3></div>
-<h4><a href="{{.Site.Chemin}}">{{t "credentials.list.title"}}</a> / {{if .ID}}{{$.Titre}}{{else}}{{t "credentials.new.title"}}{{end}}</h4>
-{{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
-<form class="form" method="post" action="{{if .ID}}{{.Site.Chemin}}/{{.ID}}{{else}}{{.Site.Chemin}}/new{{end}}" data-elevation autocomplete="off">
-<label class="plein">{{t "credentials.field.name"}}<input type="text" name="nom" value="{{.Nom}}" required autofocus></label>
-{{- if and .ID (ne .Portee "site")}}<label class="plein">{{t (print "credentials.scope." .Portee)}}<span>{{.Cible}}</span></label>{{end}}
-{{- range .Champs}}
-<label{{if eq . "cle_ssh"}} class="plein"{{end}}>{{t (print "credentials.field." .)}}{{if index $f.Definis .}} <span class="badge">{{t "credentials.defined"}}</span>{{end}}
-{{- if eq . "cle_ssh"}}<textarea name="{{.}}" rows="4" spellcheck="false"{{if index $f.Definis .}} placeholder="{{t "credentials.keep"}}"{{end}}></textarea>
-{{- else if eq . "utilisateur"}}<input type="text" name="{{.}}" autocomplete="off"{{if index $f.Definis .}} placeholder="{{t "credentials.keep"}}"{{end}}>
-{{- else}}<input type="password" name="{{.}}" autocomplete="new-password"{{if index $f.Definis .}} placeholder="{{t "credentials.keep"}}"{{end}}>{{end}}
-{{- if index $f.Definis .}}<span class="row"><input type="checkbox" name="effacer_{{.}}" value="1"> {{t "credentials.clear"}}</span>{{end}}</label>
+{{define "contenu"}}{{with .Donnees}}{{$f := .}}{{$action := .Site.Chemin}}{{if .ID}}{{$action = print .Site.Chemin "/" .ID}}{{else}}{{$action = print .Site.Chemin "/new"}}{{end}}{{template "tete-site" .Tete}}
+<div class="ph"><h2 class="h2" style="margin:0"><a href="{{.Site.Chemin}}">{{t "ui.site.tab.credentials"}}</a> / {{if .ID}}{{$.Titre}}{{else}}{{t "credentials.new.title"}}{{end}}</h2>
+<div class="r">{{if .ID}}<details class="conf"><summary class="btn warn">{{t "credentials.retire"}}</summary><form method="post" action="{{$action}}/retire" data-elevation><button class="btn sm warn" type="submit">{{t "credentials.retire.confirm" $.Titre}}</button></form></details>{{end}}<a class="btn" href="{{.Site.Chemin}}">{{t "credentials.form.cancel"}}</a><button class="btn pri" type="submit" form="f-identifiant">{{if .ID}}{{t "credentials.form.save"}}{{else}}{{t "credentials.form.create"}}{{end}}</button></div></div>
+{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+<div class="card" style="max-width:620px"><form id="f-identifiant" class="form1" method="post" action="{{$action}}" data-elevation autocomplete="off">
+<label>{{t "credentials.field.name"}}<input class="in" type="text" name="nom" value="{{.Nom}}" required autofocus></label>
+{{- if and .ID (ne .Portee "site")}}<label>{{t (print "credentials.scope." .Portee)}}<span>{{.Cible}}</span></label>{{end}}
+{{- range .Champs}}{{$def := index $f.Definis .}}
+<label>{{t (print "credentials.field." .)}}
+{{- if eq . "cle_ssh"}}<textarea class="in" name="{{.}}" rows="2" spellcheck="false"{{if $def}} placeholder="●●●●"{{end}}></textarea>
+{{- else if eq . "utilisateur"}}<input class="in" type="text" name="{{.}}" autocomplete="off"{{if $def}} placeholder="●●●●"{{end}}>
+{{- else}}<input class="in" type="password" name="{{.}}" autocomplete="new-password"{{if $def}} placeholder="●●●●"{{end}}>{{end}}
+{{- if $def}}<span class="muted" style="font-weight:400"><input type="checkbox" name="effacer_{{.}}" value="1"> {{t "credentials.clear"}}</span>{{end}}</label>
 {{- end}}
-<div class="row plein"><button class="btn pri" type="submit">{{if .ID}}{{t "credentials.form.save"}}{{else}}{{t "credentials.form.create"}}{{end}}</button><a class="btn" href="{{.Site.Chemin}}">{{t "credentials.form.cancel"}}</a></div>
-</form>{{end}}{{end}}
+</form></div>{{end}}{{end}}
 {{template "contenu" .}}
