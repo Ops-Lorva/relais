@@ -119,6 +119,21 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]Connexion, erro
 	return l, rows.Err()
 }
 
+// NomDe rend le nom affiché de la connexion port (« console1 »,
+// « ssh:192.0.2.10 ») d'après ses noms choisi et lu, comme Liste : nom
+// choisi, sinon lu, sinon « Console N » ou l'adresse.
+func NomDe(ctx context.Context, port, choisi, lu string) string {
+	defaut := port
+	if n, ok := strings.CutPrefix(port, "console"); ok {
+		if numero, err := strconv.Atoi(n); err == nil {
+			defaut = i18n.TC(ctx, "connexions.console", numero)
+		}
+	} else if _, adresse, ok := strings.Cut(port, ":"); ok {
+		defaut = adresse
+	}
+	return nomAffiche(choisi, lu, defaut)
+}
+
 func nomAffiche(choisi, lu, defaut string) string {
 	switch {
 	case choisi != "":

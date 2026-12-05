@@ -16,6 +16,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -29,7 +30,7 @@ type session struct {
 	ID          int64
 	BoitierID   int64
 	Boitier     string
-	Port        string
+	Port        string // nom de la connexion (connexions.NomDe)
 	Type        string // console | shell
 	Personne    string
 	Debut       int64
@@ -73,18 +74,27 @@ func (s session) Plage() string {
 // Jour rend « 01/12 ».
 func (s session) Jour() string { return time.Unix(s.Debut, 0).In(time.Local).Format("02/01") }
 
-const selectSession = `SELECT s.id, s.boitier_id, b.nom, IFNULL(p.nom, IFNULL(s.port_id, '')), IFNULL(s.type, 'console'), IFNULL(u.nom, ''),
+// selectSession lit une session et les noms choisi et lu de sa connexion :
+// console du boîtier, ou dernière adresse déclarée (même retirée depuis).
+const selectSession = `SELECT s.id, s.boitier_id, b.nom, IFNULL(s.port_id, ''), IFNULL(p.nom_choisi, IFNULL(c.nom_choisi, '')),
+	IFNULL(p.nom_lu, IFNULL(c.nom_lu, '')), IFNULL(s.type, 'console'), IFNULL(u.nom, ''),
 	s.debut, s.fin, IFNULL(s.octets, 0), s.chemin, s.interrompue, b.site_id
 	FROM sessions_terminal s JOIN boitiers b ON b.id = s.boitier_id
 	LEFT JOIN ports_console p ON p.boitier_id = s.boitier_id AND p.port_id = s.port_id
+	LEFT JOIN connexions_declarees c ON c.id = (SELECT MAX(id) FROM connexions_declarees
+		WHERE boitier_id = s.boitier_id AND type || ':' || adresse = s.port_id)
 	LEFT JOIN utilisateurs u ON u.id = s.ouverte_par`
 
-func scanner(sc interface{ Scan(...any) error }) (session, error) {
+func scanner(ctx context.Context, sc interface{ Scan(...any) error }) (session, error) {
 	var s session
+	var port, choisi, lu string
 	var site sql.NullInt64
-	err := sc.Scan(&s.ID, &s.BoitierID, &s.Boitier, &s.Port, &s.Type, &s.Personne, &s.Debut, &s.Fin, &s.Octets, &s.Chemin, &s.Interrompue, &site)
+	err := sc.Scan(&s.ID, &s.BoitierID, &s.Boitier, &port, &choisi, &lu, &s.Type, &s.Personne, &s.Debut, &s.Fin, &s.Octets, &s.Chemin, &s.Interrompue, &site)
 	if site.Valid {
 		s.SiteID = &site.Int64
+	}
+	if port != "" {
+		s.Port = connexions.NomDe(ctx, port, choisi, lu)
 	}
 	return s, err
 }
@@ -96,7 +106,7 @@ func chercher(r *http.Request, d *app.Deps) (session, bool, error) {
 	if err != nil {
 		return session{}, false, nil
 	}
-	s, err := scanner(d.DB.QueryRowContext(r.Context(), selectSession+` WHERE s.id = ?`, id))
+	s, err := scanner(r.Context(), d.DB.QueryRowContext(r.Context(), selectSession+` WHERE s.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return session{}, false, nil
 	}
@@ -160,7 +170,7 @@ func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 		defer rows.Close()
 		for rows.Next() {
-			s, err := scanner(rows)
+			s, err := scanner(ctx, rows)
 			if err != nil {
 				return err
 			}

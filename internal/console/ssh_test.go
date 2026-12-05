@@ -1067,7 +1067,8 @@ func TestSSHPrive(t *testing.T) {
 
 // TestSSHPage : avec un agent 0.7.0, l'onglet porte le terminal de
 // l'adresse, le choix de l'identifiant (ceux du site, saisie à la main) et
-// le bouton de connexion ; jamais un secret.
+// le bouton de connexion ; jamais un secret. La session est privée : ni
+// « Rendre la main » ni Break.
 func TestSSHPage(t *testing.T) {
 	b, _ := bancSSH(t)
 	code, corps := b.page(t, "/devices/1/terminal?c=ssh%3A192.0.2.10")
@@ -1080,7 +1081,7 @@ func TestSSHPage(t *testing.T) {
 			t.Errorf("manque %q", m)
 		}
 	}
-	for _, x := range []string{"Autre site", mdpSSH, utilisateurSSH + "<", "PRIVATE", `data-port=`} {
+	for _, x := range []string{"Autre site", mdpSSH, utilisateurSSH + "<", "PRIVATE", `data-port=`, `data-action="rendre"`, `data-action="break"`} {
 		if strings.Contains(corps, x) {
 			t.Errorf("%q ressort", x)
 		}

@@ -496,3 +496,50 @@ func TestActiviteOnglets(t *testing.T) {
 		t.Error("filtre par personne sans effet")
 	}
 }
+
+// TestNomDeLaConnexion : la liste et la relecture nomment la connexion
+// comme l'onglet Terminal : nom choisi, sinon lu, sinon « Console N » ou
+// l'adresse ; jamais « ssh:<adresse> » ni le nom de l'adaptateur USB.
+func TestNomDeLaConnexion(t *testing.T) {
+	d, mux := banc(t)
+	for _, q := range []string{
+		`INSERT INTO ports_console (boitier_id, port_id, nom, nom_lu, nom_choisi) VALUES
+			(1, 'console2', 'FT232R USB UART', 'SW-CORE', NULL), (1, 'console3', 'FT232R USB UART', 'SW-LU', 'Baie A'),
+			(1, 'console4', 'FT232R USB UART', NULL, NULL)`,
+		`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, nom_lu, nom_choisi) VALUES
+			(1, 'ssh', '192.0.2.10', 22, 'rtr-wan-01', NULL), (1, 'ssh', '192.0.2.11', 22, NULL, NULL)`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	attendus := map[string]string{"console2": "SW-CORE", "console3": "Baie A", "console4": "Console 4",
+		"ssh:192.0.2.10": "rtr-wan-01", "ssh:192.0.2.11": "192.0.2.11"}
+	ids := map[string]int64{}
+	for port := range attendus {
+		id := enregistrer(t, d, 1, 1764600000, true, []byte(castOrigine), true)
+		typ := "console"
+		if strings.HasPrefix(port, "ssh:") {
+			typ = "ssh"
+		}
+		if _, err := d.DB.Exec(`UPDATE sessions_terminal SET port_id = ?, type = ? WHERE id = ?`, port, typ, id); err != nil {
+			t.Fatal(err)
+		}
+		ids[port] = id
+	}
+	liste := get(mux, bruno, "/sessions?device=1").Body.String()
+	for port, nom := range attendus {
+		if !strings.Contains(liste, "<td>"+nom+"</td>") {
+			t.Errorf("liste : %s sans %q", port, nom)
+		}
+		r := get(mux, bruno, fmt.Sprintf("/sessions/%d", ids[port])).Body.String()
+		if !strings.Contains(r, "<span>"+nom+"</span>") {
+			t.Errorf("relecture de %s sans %q", port, nom)
+		}
+	}
+	for _, x := range []string{"ssh:192.0.2", "FT232R"} {
+		if strings.Contains(liste, x) {
+			t.Errorf("liste : %q ressort", x)
+		}
+	}
+}
