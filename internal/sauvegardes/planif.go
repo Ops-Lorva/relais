@@ -121,23 +121,29 @@ func (p Planif) Prochaine(apres time.Time, loc *time.Location) (time.Time, bool)
 }
 
 // planifDepuisIntervalle traduit l'intervalle en heures de la 0.6 comme
-// la migration 750 (hub dont la base n'a pas de sauvegarde_planif).
+// la migration 750 (hub dont la base n'a pas de sauvegarde_planif) : un
+// diviseur de 24 garde son rythme exact, un multiple de 24 devient « tous
+// les k jours » à 03:00, toute autre valeur le rythme pris en charge le
+// plus proche qui n'espace jamais davantage (table dans la migration).
 func planifDepuisIntervalle(h int) Planif {
 	switch {
 	case h <= 0:
 		return Planif{Rythme: RythmeJamais}
-	case h == 1:
-		return Planif{Rythme: RythmeHeure}
-	case h == 6:
-		return Planif{Rythme: Rythme6h, Heure: "03:00"}
-	case h == 12:
-		return Planif{Rythme: Rythme12h, Heure: "03:00"}
-	case h == 24:
-		return Planif{Rythme: RythmeJour, Heure: "03:00"}
-	case h%24 == 0:
+	case h >= 48:
 		return Planif{Rythme: RythmeCron, Cron: fmt.Sprintf("0 3 */%d * *", h/24)}
+	case h >= 24:
+		return Planif{Rythme: RythmeJour, Heure: "03:00"}
+	case h >= 12:
+		return Planif{Rythme: Rythme12h, Heure: "03:00"}
+	case h >= 8:
+		return Planif{Rythme: RythmeCron, Cron: "0 */8 * * *"}
+	case h >= 6:
+		return Planif{Rythme: Rythme6h, Heure: "03:00"}
+	case h >= 2:
+		// 2, 3 et 4 divisent 24 ; 5 prend 4.
+		return Planif{Rythme: RythmeCron, Cron: fmt.Sprintf("0 */%d * * *", min(h, 4))}
 	}
-	return Planif{Rythme: RythmeCron, Cron: fmt.Sprintf("0 */%d * * *", h)}
+	return Planif{Rythme: RythmeHeure}
 }
 
 // Expression cron à 5 champs : minute (0–59), heure (0–23), jour du mois

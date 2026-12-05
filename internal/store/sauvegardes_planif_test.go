@@ -6,23 +6,31 @@ import (
 )
 
 // TestMigration750 : la migration 750 traduit sauvegarde_intervalle_h
-// (gardé tel quel) en sauvegarde_planif ; 24 → chaque jour à 03:00,
-// 12 et 6 → à partir de 03:00, 1 → toutes les heures, 0 → jamais,
-// k jours → cron « 0 3 */k * * », autre valeur → cron « 0 */N * * * » ;
-// sans valeur lisible, rien n'est écrit (le défaut vaut chaque jour à
-// 03:00, comme l'ancien défaut de 24 h). Rien d'autre ne change.
+// (gardé tel quel) en sauvegarde_planif, comme planifDepuisIntervalle
+// (internal/sauvegardes) : diviseur de 24 → rythme exact ; multiple de 24
+// → tous les k jours ; autre valeur → le rythme le plus proche qui
+// n'espace jamais davantage ; sans valeur lisible, rien n'est écrit (le
+// défaut vaut chaque jour à 03:00, comme l'ancien défaut de 24 h). Rien
+// d'autre ne change.
 func TestMigration750(t *testing.T) {
 	for valeur, attendu := range map[string]string{
-		"0":  `{"rythme":"jamais"}`,
-		"1":  `{"rythme":"heure"}`,
-		"6":  `{"rythme":"6h","heure":"03:00"}`,
-		"12": `{"rythme":"12h","heure":"03:00"}`,
-		"24": `{"rythme":"jour","heure":"03:00"}`,
-		"48": `{"rythme":"cron","cron":"0 3 */2 * *"}`,
-		"8":  `{"rythme":"cron","cron":"0 */8 * * *"}`,
-		"5":  `{"rythme":"cron","cron":"0 */5 * * *"}`,
-		"x":  "",
-		"-3": "",
+		"0":   `{"rythme":"jamais"}`,
+		"1":   `{"rythme":"heure"}`,
+		"5":   `{"rythme":"cron","cron":"0 */4 * * *"}`,
+		"6":   `{"rythme":"6h","heure":"03:00"}`,
+		"8":   `{"rythme":"cron","cron":"0 */8 * * *"}`,
+		"12":  `{"rythme":"12h","heure":"03:00"}`,
+		"24":  `{"rythme":"jour","heure":"03:00"}`,
+		"25":  `{"rythme":"jour","heure":"03:00"}`,
+		"36":  `{"rythme":"jour","heure":"03:00"}`,
+		"48":  `{"rythme":"cron","cron":"0 3 */2 * *"}`,
+		"72":  `{"rythme":"cron","cron":"0 3 */3 * *"}`,
+		"168": `{"rythme":"cron","cron":"0 3 */7 * *"}`,
+		"7":   `{"rythme":"6h","heure":"03:00"}`,
+		"13":  `{"rythme":"12h","heure":"03:00"}`,
+		"50":  `{"rythme":"cron","cron":"0 3 */2 * *"}`,
+		"x":   "",
+		"-3":  "",
 	} {
 		chemin, _ := chargerBase061(t)
 		brute, err := sql.Open("sqlite3", "file:"+chemin)

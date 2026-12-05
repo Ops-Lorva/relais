@@ -161,23 +161,49 @@ func TestChangementDHeure(t *testing.T) {
 
 // TestPlanifDepuisIntervalle : sans réglage de planification (hub d'avant
 // la 0.7 dont la migration n'a rien écrit), l'intervalle se lit comme la
-// migration 750 le traduit.
+// migration 750 le traduit : rythme exact pour un diviseur de 24 ou un
+// multiple de 24, sinon le rythme le plus proche qui n'espace jamais
+// davantage que l'intervalle d'origine.
 func TestPlanifDepuisIntervalle(t *testing.T) {
 	for h, attendu := range map[int]Planif{
-		0:  {Rythme: RythmeJamais},
-		1:  {Rythme: RythmeHeure},
-		6:  {Rythme: Rythme6h, Heure: "03:00"},
-		12: {Rythme: Rythme12h, Heure: "03:00"},
-		24: {Rythme: RythmeJour, Heure: "03:00"},
-		48: {Rythme: RythmeCron, Cron: "0 3 */2 * *"},
-		8:  {Rythme: RythmeCron, Cron: "0 */8 * * *"},
-		5:  {Rythme: RythmeCron, Cron: "0 */5 * * *"},
+		0:   {Rythme: RythmeJamais},
+		1:   {Rythme: RythmeHeure},
+		5:   {Rythme: RythmeCron, Cron: "0 */4 * * *"},
+		6:   {Rythme: Rythme6h, Heure: "03:00"},
+		8:   {Rythme: RythmeCron, Cron: "0 */8 * * *"},
+		12:  {Rythme: Rythme12h, Heure: "03:00"},
+		24:  {Rythme: RythmeJour, Heure: "03:00"},
+		25:  {Rythme: RythmeJour, Heure: "03:00"},
+		36:  {Rythme: RythmeJour, Heure: "03:00"},
+		48:  {Rythme: RythmeCron, Cron: "0 3 */2 * *"},
+		72:  {Rythme: RythmeCron, Cron: "0 3 */3 * *"},
+		168: {Rythme: RythmeCron, Cron: "0 3 */7 * *"},
 	} {
 		if got := planifDepuisIntervalle(h); got != attendu {
 			t.Errorf("%d h : %+v, %+v attendu", h, got, attendu)
 		}
 		if err := planifDepuisIntervalle(h).Valider(); err != nil {
 			t.Errorf("%d h : %v", h, err)
+		}
+	}
+	// Jamais plus espacé que l'intervalle d'origine, quel qu'il soit (sur
+	// une année, en UTC pour ne pas compter les changements d'heure).
+	debut := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	for h := 1; h <= 24*40; h++ {
+		p := planifDepuisIntervalle(h)
+		if err := p.Valider(); err != nil {
+			t.Fatalf("%d h : %+v : %v", h, p, err)
+		}
+		avant, ok := p.Prochaine(debut, time.UTC)
+		for ok && avant.Before(debut.AddDate(1, 0, 0)) {
+			suivante, encore := p.Prochaine(avant, time.UTC)
+			if !encore {
+				t.Fatalf("%d h : plus d'échéance après %v", h, avant)
+			}
+			if ecart := suivante.Sub(avant); ecart > time.Duration(h)*time.Hour {
+				t.Fatalf("%d h : %+v : %v entre %v et %v", h, p, ecart, avant, suivante)
+			}
+			avant, ok = suivante, encore
 		}
 	}
 }
