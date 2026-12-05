@@ -74,6 +74,25 @@ func TestHistoriqueUnion(t *testing.T) {
 	}
 }
 
+// TestHistoriqueSessionDeScript : une session ouverte par un script
+// porte le nom du script, pas l'identifiant de son exécution.
+func TestHistoriqueSessionDeScript(t *testing.T) {
+	d, mux := parc(t)
+	historiqueDeTest(t, d)
+	if _, err := d.DB.Exec(`INSERT INTO sessions_terminal (id, boitier_id, port_id, type, debut, fin, technicien) VALUES (3, 4, 'console1', 'console', 1310, 1320, 'script:ex-c')`); err != nil {
+		t.Fatal(err)
+	}
+	html := faire(t, mux, lea, "GET", "/devices/4/history?k=session", nil).Body.String()
+	i := strings.Index(html, `<tr data-href="/sessions/3"`)
+	if i < 0 {
+		t.Fatal("session absente")
+	}
+	ligne := html[i : i+strings.Index(html[i:], "</tr>")]
+	if !strings.Contains(ligne, "<td>Sauvegarde</td>") || strings.Contains(ligne, "ex-c") {
+		t.Fatalf("ligne %s", ligne)
+	}
+}
+
 // TestHistoriqueFiltre : ?k= ne garde qu'un genre ; une valeur inconnue
 // montre tout, sans ressortir.
 func TestHistoriqueFiltre(t *testing.T) {
@@ -143,7 +162,7 @@ func TestHistoriqueAutreSite404(t *testing.T) {
 // vingtième se lisent en moins de 50 ms (le coût d'une page croît avec son
 // rang : décalage, pas de curseur).
 func TestHistoriqueRapide(t *testing.T) {
-	if testing.Short() {
+	if testing.Short() || sousRace {
 		t.Skip("banc")
 	}
 	d, _ := parc(t)

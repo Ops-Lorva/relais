@@ -195,6 +195,13 @@ func scriptsLancer(ctx context.Context, d *app.Deps, x cible, q string) ([]scrip
 		if q != "" && !strings.Contains(strings.ToLower(s.Nom), q) && !strings.Contains(strings.ToLower(s.Slug), q) {
 			continue
 		}
+		// Une ligne par script : sa plus haute version signée.
+		if i := slices.IndexFunc(l, func(x script) bool { return x.Slug == s.Slug }); i >= 0 {
+			if manifeste.ComparerVersions(s.Version, l[i].Version) > 0 {
+				l[i] = s
+			}
+			continue
+		}
 		l = append(l, s)
 	}
 	return l, nil

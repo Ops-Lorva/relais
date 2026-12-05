@@ -1,6 +1,7 @@
 {
   "console.state.free": "Libre",
   "console.state.keyboard": "Au clavier : {0}",
+  "console.state.mine": "Vous avez la main",
   "console.state.viewers.one": "{0} spectateur",
   "console.state.viewers.other": "{0} spectateurs",
   "console.end.lost": "Connexion au boîtier perdue",

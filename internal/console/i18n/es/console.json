@@ -1,6 +1,7 @@
 {
   "console.state.free": "Libre",
   "console.state.keyboard": "Al teclado: {0}",
+  "console.state.mine": "Tienes el teclado",
   "console.state.viewers.one": "{0} espectador",
   "console.state.viewers.other": "{0} espectadores",
   "console.end.lost": "Conexión con el equipo perdida",

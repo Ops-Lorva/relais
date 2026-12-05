@@ -1,6 +1,7 @@
 {
   "console.state.free": "Free",
   "console.state.keyboard": "At the keyboard: {0}",
+  "console.state.mine": "You have the keyboard",
   "console.state.viewers.one": "{0} viewer",
   "console.state.viewers.other": "{0} viewers",
   "console.end.lost": "Connection to the device lost",

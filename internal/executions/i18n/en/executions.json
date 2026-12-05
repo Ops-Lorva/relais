@@ -126,6 +126,7 @@
   "executions.terminal.search": "Search a script",
   "executions.terminal.no_script": "No script",
   "executions.terminal.more": "More options",
+  "executions.terminal.manual": "Enter by hand",
   "executions.terminal.close": "Close",
   "executions.terminal.result.config": "Configuration of",
   "executions.terminal.result.saved": "saved",

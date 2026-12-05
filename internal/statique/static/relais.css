@@ -184,7 +184,8 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .rows>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px}
 .rows>div:last-child{border-bottom:0}
 .rows>div>span:first-child{color:var(--muted)}
-.h2{font:600 15px Barlow;margin:18px 0 8px}
+.h2{font:600 15px Barlow;margin:18px 0 8px;display:flex;align-items:center;gap:8px}
+.h2 .r{margin-left:auto}
 
 /* ---------- terminal ---------- */
 .seg{display:inline-flex;flex-wrap:wrap;max-width:100%;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--paper)}
@@ -448,6 +449,7 @@ body.nu{background:var(--bg)}
   .v06 .hrow .right{margin-left:0}
 }
 .form1.ligne{flex-direction:row;flex-wrap:wrap;align-items:flex-end}
-.form1.ligne label{flex:1 1 180px;min-width:0}
+.form1.ligne label{flex:0 1 240px;min-width:0}
+@media (max-width:640px){.form1.ligne label{flex:1 1 100%}}
 .ligne-prevu{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:13.5px}
 .ligne-prevu .sel{flex:0 1 220px;min-width:0}

@@ -253,7 +253,8 @@ func TestTerminalParametresAnglais(t *testing.T) {
 }
 
 // TestTerminalMessagesTraduits : l'état et la fin envoyés au navigateur
-// portent un texte dans la langue de chacun.
+// portent un texte dans la langue de chacun ; qui a la main le lit à la
+// deuxième personne.
 func TestTerminalMessagesTraduits(t *testing.T) {
 	b := nouveauBanc(t)
 	enLangue := func(u *app.Utilisateur, langue string) http.Handler {
@@ -270,7 +271,9 @@ func TestTerminalMessagesTraduits(t *testing.T) {
 	lireJusqua(t, n2, func(m etatJSON, _ string) bool {
 		return m.T == "etat" && m.Texte == "Au clavier : Léa · 1 spectateur"
 	})
-	lireJusqua(t, n1, func(m etatJSON, _ string) bool { return m.T == "etat" && m.Texte == "Al teclado: Léa · 1 espectador" })
+	lireJusqua(t, n1, func(m etatJSON, _ string) bool {
+		return m.T == "etat" && m.Texte == "Tienes el teclado · 1 espectador"
+	})
 	b.flux.sortie.CloseWithError(io.EOF)
 	lireJusqua(t, n1, func(m etatJSON, _ string) bool { return m.T == "fin" && m.Raison == "Conexión con el equipo perdida" })
 	lireJusqua(t, n2, func(m etatJSON, _ string) bool { return m.T == "fin" && m.Raison == "Connexion au boîtier perdue" })

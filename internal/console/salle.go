@@ -371,6 +371,9 @@ func (sl *salle) diffuserEtat() {
 			texte = ""
 		} else if nom != "" {
 			texte = i18n.T(c.langue, "console.state.keyboard", nom)
+			if c == sl.clavier {
+				texte = i18n.T(c.langue, "console.state.mine")
+			}
 			if spectateurs > 0 {
 				texte += " · " + i18n.TN(c.langue, "console.state.viewers", spectateurs)
 			}

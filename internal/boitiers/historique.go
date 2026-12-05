@@ -56,7 +56,8 @@ func historique(ctx context.Context, d *app.Deps, boitierID int64, k string, pag
 	}
 	if k == "" || k == "session" {
 		ajouter(`SELECT 'session' AS g, s.debut AS t, CASE WHEN s.type = 'shell' THEN 'shell' ELSE 'console:' || IFNULL(s.port_id, '') END AS c,
-			'' AS quoi, '' AS detail, IFNULL(u.nom, IFNULL(s.technicien, '')) AS qui, CAST(s.id AS TEXT) AS ref, '' AS etat,
+			'' AS quoi, '' AS detail, COALESCE(u.nom, CASE WHEN s.technicien LIKE 'script:%' THEN (SELECT COALESCE(sc.nom, x.slug) FROM executions x
+				LEFT JOIN scripts sc ON sc.id = x.script_id WHERE x.id = substr(s.technicien, 8) AND x.boitier_id = s.boitier_id) END, s.technicien, '') AS qui, CAST(s.id AS TEXT) AS ref, '' AS etat,
 			CASE WHEN s.fin IS NULL THEN -1 ELSE s.fin - s.debut END AS duree, 0 AS f, '' AS fn, 0 AS fs
 			FROM sessions_terminal s LEFT JOIN utilisateurs u ON u.id = s.ouverte_par
 			WHERE s.boitier_id = ? ORDER BY s.debut DESC LIMIT ?`, boitierID, n)

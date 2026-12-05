@@ -5,7 +5,7 @@
 <thead><tr><th>{{t "devices.history.col.when"}}</th><th>{{t "devices.history.col.connection"}}</th><th>{{t "devices.history.col.what"}}</th><th>{{t "devices.history.col.who"}}</th><th><span class="sr">{{t "devices.history.col.link"}}</span></th></tr></thead>
 <tbody>
 {{- range .Lignes}}
-<tr data-href="{{.URL}}" data-sel="{{.Genre}}-{{.Ref}}" tabindex="0"><td class="num">{{date .Temps}}</td><td>{{.Connexion}}</td><td>{{.Quoi}}</td><td>{{or .Qui "—"}}</td><td><a{{if eq .Genre "config"}} class="mono"{{end}} href="{{.LienURL}}">{{.Lien}}</a></td></tr>
+<tr data-href="{{.URL}}" data-sel="{{.Genre}}-{{.Ref}}" tabindex="0"><td>{{date .Temps}}</td><td>{{.Connexion}}</td><td>{{.Quoi}}</td><td>{{or .Qui "—"}}</td><td><a{{if eq .Genre "config"}} class="mono"{{end}} href="{{.LienURL}}">{{.Lien}}</a></td></tr>
 {{- end}}
 </tbody></table></div>
 {{- else}}<div class="empty">{{t "devices.history.none"}}</div>{{end}}

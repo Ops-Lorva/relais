@@ -14,9 +14,9 @@
 {{- else if .EstListe}}<label>{{.Libelle}}{{if .Requis}} *{{end}}<select class="sel" name="{{.ID}}"{{if .Multiple}} multiple size="5"{{end}}>{{if or (and (not .Requis) (not .Multiple)) (and (eq .Type "identifiant") (not .Valeurs))}}<option value="">—</option>{{end}}
 {{- range .Groupes}}{{if .Nom}}<optgroup label="{{.Nom}}">{{end}}{{range .Options}}<option value="{{.Valeur}}"{{if $.Choisi .Valeur}} selected{{end}}>{{.Libelle}}</option>{{end}}{{if .Nom}}</optgroup>{{end}}{{end}}</select></label>
 {{- if .Libre}}<label>{{t "executions.field.typed"}}<input class="in" type="text" name="{{.ID}}__libre" value="{{.Saisie}}" autocomplete="off" spellcheck="false"></label>{{end}}
-{{- if .Manuel}}<label>{{t "executions.credential.user"}}<input class="in" type="text" name="{{.ID}}__user" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+{{- if .Manuel}}<details class="plus"><summary class="btn sm">{{t "executions.terminal.manual"}}</summary><div class="form1" style="margin-top:12px"><label>{{t "executions.credential.user"}}<input class="in" type="text" name="{{.ID}}__user" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
 <label>{{t "executions.credential.password"}}<input class="in" type="password" name="{{.ID}}__pass" autocomplete="new-password"></label>
-<label>{{t "executions.credential.enable"}}<input class="in" type="password" name="{{.ID}}__enable" autocomplete="new-password"></label>{{end}}
+<label>{{t "executions.credential.enable"}}<input class="in" type="password" name="{{.ID}}__enable" autocomplete="new-password"></label></div></details>{{end}}
 {{- with .ListeErr}}<span class="badge ko">{{t "executions.list.error" .}}</span>{{end}}
 {{- else}}<label>{{.Libelle}}{{if .Requis}} *{{end}}<input class="in" type="{{.TypeSaisie}}" name="{{.ID}}"{{if ne .Type "mot_de_passe"}} value="{{.Valeur}}"{{end}}{{if .Requis}} required{{end}} autocomplete="{{if eq .Type "mot_de_passe"}}new-password{{else}}off{{end}}" spellcheck="false"{{with .Motif}} pattern="{{.}}"{{end}}{{if eq .Type "nombre"}}{{with .Min}} min="{{.}}"{{end}}{{with .Max}} max="{{.}}"{{end}} step="any"{{end}}></label>{{end}}
 {{- with .Erreur}}<span class="badge ko">{{.}}</span>{{end}}

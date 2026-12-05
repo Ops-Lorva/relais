@@ -122,6 +122,19 @@ func TestIOSCaseLibererFlash(t *testing.T) {
 	}
 }
 
+// TestSaisieManuellePliee : dans le panneau, l'identifiant se choisit ; la
+// saisie à la main reste repliée sous « Saisir à la main ».
+func TestSaisieManuellePliee(t *testing.T) {
+	b := nouveauBanc(t)
+	b.publierTous(scriptSauvegard)
+	b.identifiant("admin-nord", "site", 1, nil, nil, "admin", "secret")
+	p := string(b.actions(lea, "/devices/1/terminal?c=console1&side=save").Panneau)
+	i, j := strings.Index(p, "<details class=\"plus\"><summary class=\"btn sm\">Saisir à la main</summary>"), strings.Index(p, `name="acces__user"`)
+	if i < 0 || j < i || !strings.Contains(p[j:], "</details>") || strings.Index(p, `name="acces"`) > i {
+		t.Fatalf("panneau : %s", p)
+	}
+}
+
 // TestLancerFormulaireSurConnexion : « Lancer un script » liste les
 // scripts de la connexion, puis le formulaire du script, connexion fixée
 // par le terminal.
@@ -156,6 +169,25 @@ func TestLancerFormulaireSurConnexion(t *testing.T) {
 	// Identifiant hors du coffre du boîtier : refusé, sans lancement.
 	if w := poster(b.hub(lea), "/devices/1/terminal/run?c=console2&s=11", url.Values{"acces": {"999999"}}); w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("incomplet : %d", w.Code)
+	}
+}
+
+// TestLancerUneLigneParScript : deux versions signées d'un script, une
+// seule ligne, la plus haute version.
+func TestLancerUneLigneParScript(t *testing.T) {
+	b := nouveauBanc(t)
+	for id, v := range map[int64]string{30: "10.0.0", 31: "3.0.0"} {
+		if _, err := b.d.DB.Exec(`INSERT INTO scripts (id, slug, nom, version, public, besoin, manifeste, etat) SELECT ?, slug, nom, ?, public, besoin, manifeste, etat FROM scripts WHERE id = ?`, id, v, scriptSauvegard); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.d.DB.Exec(`INSERT INTO signatures (type, objet_id, cle_id, charge_sha256, signature, hors_ligne, signe_le, sha256, taille)
+			SELECT type, ?, cle_id, charge_sha256, signature, hors_ligne, signe_le, sha256, taille FROM signatures WHERE type = 'script' AND objet_id = ?`, id, scriptSauvegard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := string(b.actions(lea, "/devices/1/terminal?c=console2&side=run").Panneau)
+	if n := strings.Count(p, ">Sauvegarde<"); n != 1 || !strings.Contains(p, "s=30&amp;side=form") {
+		t.Fatalf("%d lignes : %s", n, p)
 	}
 }
 
