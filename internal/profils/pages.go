@@ -654,11 +654,12 @@ func afficherEditeur(w http.ResponseWriter, r *http.Request, d *app.Deps, e edit
 		erreurInterne(w, r, err)
 		return
 	}
+	// Toujours ouvert depuis un boîtier (Tete) ou un site (TeteSite).
 	nav := "boitiers"
 	if e.TeteSite != nil {
 		nav = "sites"
 	}
-	ui.Afficher(w, r, gabarits, "editeur", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "profiles.editor.title"), Nav: nav, Donnees: e, Message: message, Refaite: e.Tete != nil || e.TeteSite != nil})
+	ui.Afficher(w, r, gabarits, "editeur", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "profiles.editor.title"), Nav: nav, Donnees: e, Message: message, Refaite: true})
 }
 
 func enregistrerBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
