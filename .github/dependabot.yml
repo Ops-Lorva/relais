@@ -1,0 +1,14 @@
+# Actions GitHub épinglées par SHA (commentaire de version) : Dependabot
+# propose chaque semaine leurs nouvelles versions, en une seule demande.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "ci"
