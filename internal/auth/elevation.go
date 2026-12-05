@@ -44,6 +44,28 @@ func ExigerElevation(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// ElevationSiJeton passe par ExigerElevation une requête qui présente un
+// jeton en en-tête ou en paramètre (un envoi multipart ne le porte pas dans
+// son corps) ; sans jeton, la requête va telle quelle à h, qui exige
+// l'élévation (Eleve, RefuserSansElevation) s'il touche un contenu
+// sensible.
+func ElevationSiJeton(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
+	eleve := ExigerElevation(d, h)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(enteteElevation) != "" || r.URL.Query().Get("elevation") != "" {
+			eleve(w, r)
+			return
+		}
+		h(w, r)
+	}
+}
+
+// RefuserSansElevation répond comme ExigerElevation à une requête sans
+// jeton : 403 {"elevation":"requise"} en JSON, ou la page de revalidation.
+func RefuserSansElevation(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	refuserElevation(w, r, d)
+}
+
 // cleEleve marque le contexte d'une requête passée par ExigerElevation.
 type cleEleve struct{}
 

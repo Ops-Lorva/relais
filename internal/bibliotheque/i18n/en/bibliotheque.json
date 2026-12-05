@@ -68,5 +68,6 @@
   "library.open": "Open details",
   "library.choose_folder": "Choose a folder",
   "library.delete.confirm": "Delete {0}",
-  "library.details": "Details"
+  "library.details": "Details",
+  "library.audit.sensitive_added": "Uploads the sensitive file"
 }

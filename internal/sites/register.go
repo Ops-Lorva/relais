@@ -23,7 +23,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /sites/{id}", avec(voir))
 	mux.HandleFunc("GET /sites/{id}/edit", auth.Admin(avec(pageModifier)))
 	mux.HandleFunc("POST /sites/{id}/edit", auth.Admin(avec(enregistrer)))
-	mux.HandleFunc("POST /sites/{id}/files", avec(deposer))
+	mux.HandleFunc("POST /sites/{id}/files", auth.ElevationSiJeton(d, avec(deposer)))
 	mux.HandleFunc("POST /sites/{id}/files/{fid}/send", envoyerVers(d))
 	// /sites/groups/{gid}, /sites/groups/new, /sites/groups/{gid}/retire et
 	// les onglets du site : voir routesSites.

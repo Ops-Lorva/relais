@@ -14,6 +14,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 )
 
@@ -165,6 +166,12 @@ func TestLienExecutionDOrigine(t *testing.T) {
 // poserFichier poste un fichier vers /sites/{site}/files.
 func poserFichier(t *testing.T, mux http.Handler, u *app.Utilisateur, site, dossier, nom, contenu string) *httptest.ResponseRecorder {
 	t.Helper()
+	return poserFichierEleve(t, mux, u, site, dossier, nom, contenu, true)
+}
+
+// poserFichierEleve poste un fichier, sous élévation ou non.
+func poserFichierEleve(t *testing.T, mux http.Handler, u *app.Utilisateur, site, dossier, nom, contenu string, eleve bool) *httptest.ResponseRecorder {
+	t.Helper()
 	var corps bytes.Buffer
 	m := multipart.NewWriter(&corps)
 	m.WriteField("dossier", dossier)
@@ -174,13 +181,25 @@ func poserFichier(t *testing.T, mux http.Handler, u *app.Utilisateur, site, doss
 	r := httptest.NewRequest("POST", "/sites/"+site+"/files", &corps)
 	r.Header.Set("Content-Type", m.FormDataContentType())
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, u), "fr"))
+	r = apptest.EnLangue(apptest.ConnecterComme(r, u), "fr")
+	if eleve {
+		r = r.WithContext(auth.MarquerEleve(r.Context()))
+	}
+	r.Header.Set("Accept", "text/html")
+	mux.ServeHTTP(w, r)
 	return w
 }
 
 func TestDeposerFichier(t *testing.T) {
 	d, mux := preparer(t)
 	preparerGroupes(t, d) // compte de Marc, auteur des dépôts
+	// Dossier sensible des configurations : élévation exigée.
+	if w := poserFichierEleve(t, mux, marcNord, "1", "configs", "sw-nord.cfg", "hostname sw-nord", false); w.Code != http.StatusForbidden {
+		t.Errorf("configuration sans élévation : %d", w.Code)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers WHERE nom = 'sw-nord.cfg'`); n != 0 {
+		t.Fatalf("configuration rangée sans élévation")
+	}
 	if w := poserFichier(t, mux, marcNord, "2", "results", "x.txt", "x"); w.Code != 404 {
 		t.Errorf("autre site : %d", w.Code)
 	}

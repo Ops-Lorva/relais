@@ -37,6 +37,7 @@ document.addEventListener('DOMContentLoaded', function () {
       donnees.append('fichier', fichier);
       var xhr = new XMLHttpRequest();
       xhr.open('POST', form.action);
+      if (jeton) xhr.setRequestHeader('X-Relais-Elevation', jeton);
       xhr.upload.addEventListener('progress', function (e) {
         if (e.lengthComputable) barre.value = e.loaded / e.total;
       });
@@ -77,8 +78,15 @@ document.addEventListener('DOMContentLoaded', function () {
     // envoyer envoie les fichiers l'un après l'autre, puis recharge la
     // page si tous sont passés ; sinon les erreurs restent affichées et
     // seule la liste des fichiers est mise à jour.
+    // Un dossier sensible (data-elevation-envoi) : le jeton d'élévation
+    // part en en-tête de chaque envoi.
+    var jeton = null;
     var envoyer = function (fichiers) {
       if (!fichiers.length) return;
+      if (form.hasAttribute('data-elevation-envoi') && !jeton && window.RelaisElevation) {
+        window.RelaisElevation.obtenir().then(function (j) { jeton = j; envoyer(fichiers); }, function () { champ.value = ''; });
+        return;
+      }
       if (!suivi || !window.FormData) {
         bouton.disabled = true;
         form.setAttribute('aria-busy', 'true');

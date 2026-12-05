@@ -293,12 +293,18 @@ func TestLibrarySiteRedirige(t *testing.T) {
 }
 
 // TestDepotTechnicienDuSite : Léa, technicienne du site 1, dépose dans
-// la racine et dans les dossiers du site 1, y compris le dossier sensible.
+// la racine et dans les dossiers du site 1, y compris le dossier sensible
+// (sous élévation).
 func TestDepotTechnicienDuSite(t *testing.T) {
 	d, mux, g := preparerGarde(t)
 	configs, _ := configSensible(t, d)
+	h, c := sessionWeb(t, d, mux, lea3)
 	for _, dos := range []int64{g.racine1, configs} {
-		if w := servir(mux, requeteEnvoi(t, dos, "releve.txt", []byte("relevé")), lea3); w.Code != http.StatusSeeOther {
+		r := requeteEnvoi(t, dos, "releve.txt", []byte("relevé"))
+		if dos == configs {
+			r.Header.Set("X-Relais-Elevation", eleve(t, d, c))
+		}
+		if w := requete(h, r, c); w.Code != http.StatusSeeOther {
 			t.Fatalf("dépôt dans %d : %d %s", dos, w.Code, w.Body)
 		}
 		if n := compter(t, d, `SELECT COUNT(*) FROM fichiers WHERE dossier_id = ? AND nom = 'releve.txt' AND ajoute_par = 3`, dos); n != 1 {
@@ -499,5 +505,49 @@ func TestConfigurationsSansSiteAdmin(t *testing.T) {
 	}
 	if j := journalSensible(t, d, "library.audit.sensitive_download"); len(j) != 1 || !strings.Contains(j[0], "sw-orphelin") {
 		t.Errorf("journal : %q", j)
+	}
+}
+
+// TestDepotEtSuppressionSensibles : déposer un fichier dans un dossier
+// sensible et supprimer un dossier sensible vide exigent l'élévation et
+// sont journalisés.
+func TestDepotEtSuppressionSensibles(t *testing.T) {
+	d, mux, _ := preparerGarde(t)
+	dos, _ := configSensible(t, d)
+	vide := dossier(t, d, &dos, "Anciennes")
+	h, c := sessionWeb(t, d, mux, admin)
+	compte := func() int { return compter(t, d, `SELECT COUNT(*) FROM fichiers WHERE dossier_id = ?`, dos) }
+
+	// Dépôt sans élévation : refusé, rien n'est rangé.
+	r := requeteEnvoi(t, dos, "rt-01.cfg", []byte("hostname rt-01\n"))
+	r.Header.Set("X-Requested-With", "XMLHttpRequest")
+	if w := requete(h, r, c); w.Code != http.StatusForbidden || compte() != 1 {
+		t.Fatalf("dépôt sans élévation : %d, %d fichier(s)", w.Code, compte())
+	}
+	// Avec le jeton en en-tête : rangé et journalisé.
+	r = requeteEnvoi(t, dos, "rt-01.cfg", []byte("hostname rt-01\n"))
+	r.Header.Set("X-Relais-Elevation", eleve(t, d, c))
+	if w := requete(h, r, c); w.Code != http.StatusSeeOther || compte() != 2 {
+		t.Fatalf("dépôt élevé : %d, %d fichier(s)", w.Code, compte())
+	}
+	if j := journalSensible(t, d, "library.audit.sensitive_added"); len(j) != 1 || !strings.Contains(j[0], "rt-01.cfg") {
+		t.Errorf("journal du dépôt : %q", j)
+	}
+
+	// Suppression d'un dossier sensible vide (sous Configurations).
+	poste := func(v url.Values) int {
+		r := httptest.NewRequest("POST", "/library/folders/"+id(vide)+"/delete", strings.NewReader(v.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		return requete(h, r, c).Code
+	}
+	existe := func() bool { return compter(t, d, `SELECT COUNT(*) FROM dossiers WHERE id = ?`, vide) == 1 }
+	if code := poste(url.Values{}); code != http.StatusForbidden || !existe() {
+		t.Fatalf("suppression sans élévation : %d", code)
+	}
+	if code := poste(url.Values{"elevation": {eleve(t, d, c)}}); code != http.StatusSeeOther || existe() {
+		t.Fatalf("suppression élevée : %d", code)
+	}
+	if j := journalSensible(t, d, "library.audit.folder_deleted"); len(j) != 1 || !strings.Contains(j[0], "Anciennes") {
+		t.Errorf("journal de la suppression : %q", j)
 	}
 }

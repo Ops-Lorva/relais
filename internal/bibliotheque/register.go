@@ -53,7 +53,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /library/move", auth.Admin(func(w http.ResponseWriter, r *http.Request) { deplacerGlisse(w, r, d) }))
 	mux.HandleFunc("POST /library/folders/{id}/results", auth.Admin(func(w http.ResponseWriter, r *http.Request) { reglerResultatsIci(w, r, d) }))
 	mux.HandleFunc("POST /library/folders/{id}/delete", auth.Admin(func(w http.ResponseWriter, r *http.Request) { supprimer(w, r, d) }))
-	mux.HandleFunc("POST /library/files", func(w http.ResponseWriter, r *http.Request) { envoyer(w, r, d) })
+	mux.HandleFunc("POST /library/files", auth.ElevationSiJeton(d, func(w http.ResponseWriter, r *http.Request) { envoyer(w, r, d) }))
 	mux.HandleFunc("GET /library/files/{id}", func(w http.ResponseWriter, r *http.Request) { pageFichier(w, r, d) })
 	mux.HandleFunc("POST /library/files/{id}", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifierFichier(w, r, d) }))
 	mux.HandleFunc("POST /library/files/{id}/move", auth.Admin(func(w http.ResponseWriter, r *http.Request) { deplacerFi(w, r, d) }))
@@ -106,6 +106,7 @@ type vueBibliotheque struct {
 	Sources   []brancheSource // arbre des sources, en lecture seule
 	Source    *vueSource      // dossier de source ouvert
 	Sel       *panneauFichier // fichier ouvert par ?sel=
+	Sensible  bool            // dossier courant sensible : dépôt et suppression sous élévation
 }
 
 // panneauFichier est le panneau d'un fichier du dossier courant.
@@ -274,6 +275,10 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 		}
 		v.Resultats = resultats == courant
 		v.Deposer = peutDeposer(app.UtilisateurDe(ctx), v.Courant.SiteID)
+		if v.Sensible, err = dossierSensible(ctx, d, courant); err != nil {
+			erreur(w, r, err)
+			return
+		}
 		if v.Fichiers, err = fichiersDuDossier(ctx, d, courant); err != nil {
 			erreur(w, r, err)
 			return
@@ -566,6 +571,17 @@ func supprimer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreur(w, r, err)
 		return
 	}
+	sensible, err := dossierSensible(ctx, d, id)
+	if err == nil {
+		err = exigerElevationSi(ctx, sensible)
+	}
+	if eleverPuisRejouer(w, r, d, err, func(w http.ResponseWriter, r *http.Request) { supprimer(w, r, d) }) {
+		return
+	}
+	if err != nil {
+		erreur(w, r, err)
+		return
+	}
 	nom, parent, err := supprimerDossier(ctx, d, id)
 	if err != nil {
 		echecDossier(w, r, d, id, err)
@@ -617,6 +633,15 @@ func envoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 				ui.Erreur(w, r, http.StatusForbidden, i18n.TC(r.Context(), "auth.error.forbidden"))
 				return
 			}
+			sensible, err := dossierSensible(r.Context(), d, dossierID)
+			if err != nil {
+				erreur(w, r, err)
+				return
+			}
+			if sensible && !auth.Eleve(r.Context()) {
+				auth.RefuserSansElevation(w, r, d)
+				return
+			}
 			mf := m
 			var contenu io.Reader = part
 			if mf.Type == "" {
@@ -624,9 +649,20 @@ func envoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 				tete, contenu = lireTete(part)
 				mf.Type = detecterType(part.FileName(), tete)
 			}
-			if _, err := ajouter(r.Context(), d, dossierID, part.FileName(), contenu, u.ID, mf); err != nil {
+			fid, err := ajouter(r.Context(), d, dossierID, part.FileName(), contenu, u.ID, mf)
+			if err != nil {
 				echecDossier(w, r, d, dossierID, err)
 				return
+			}
+			if sensible {
+				nom := part.FileName()
+				if f, err := lireFichier(r.Context(), d, fid); err == nil {
+					nom = f.Nom
+				}
+				if err := journal.Ecrire(r.Context(), d.DB, &u.ID, u.Nom, nil, "library.audit.sensitive_added", nom); err != nil {
+					erreur(w, r, err)
+					return
+				}
 			}
 			envoyes++
 			continue

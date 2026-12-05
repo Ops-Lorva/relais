@@ -422,6 +422,11 @@ func deposer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 		var dossierID int64
 		if dossier == dossierConfigs {
+			if !auth.Eleve(ctx) {
+				// Dossier sensible : le jeton vient en paramètre ou en en-tête.
+				auth.RefuserSansElevation(w, r, d)
+				return
+			}
 			dossierID, err = bibliotheque.DossierSensibleDuSite(ctx, d, id, bibliotheque.DossierConfigurations)
 		} else {
 			dossierID, err = bibliotheque.RacineSite(ctx, d, id)

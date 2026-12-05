@@ -156,6 +156,14 @@
   }
 
   function remplir(form, j) {
+    // Un envoi multipart ne porte pas le jeton dans son corps : il part
+    // dans l'adresse.
+    if ((form.getAttribute('enctype') || '').toLowerCase() === 'multipart/form-data') {
+      var u = new URL(form.action, location.href);
+      u.searchParams.set('elevation', j);
+      form.action = u.pathname + u.search;
+      return;
+    }
     var c = form.querySelector('input[name="elevation"]');
     if (!c) {
       c = document.createElement('input');
@@ -215,7 +223,13 @@
 
   document.addEventListener('submit', function (ev) {
     var form = ev.target;
-    if (!form.matches || !form.matches('form[data-elevation]')) return;
+    if (!form.matches || !form.matches('form[data-elevation],form[data-elevation-si]')) return;
+    // data-elevation-si="champ=valeur" : élévation seulement pour ce choix.
+    var si = form.getAttribute('data-elevation-si');
+    if (si && !form.hasAttribute('data-elevation')) {
+      var p = si.split('='), c = form.elements[p[0]];
+      if (!c || c.value !== p[1]) return;
+    }
     var bouton = ev.submitter || null;
     var j = jeton();
     if (j) { remplir(form, j); garderEnvoi(form, bouton); return; }

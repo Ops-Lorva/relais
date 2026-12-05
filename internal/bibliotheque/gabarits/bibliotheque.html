@@ -31,7 +31,7 @@
 <nav class="muted" aria-label="{{t "library.folder"}}">{{range $i, $n := $v.Fil}}{{if $i}} › {{end}}{{if eq $n.ID $v.Courant.ID}}<b aria-current="page">{{$n.Nom}}</b>{{else}}<a href="/library?folder={{$n.ID}}">{{$n.Nom}}</a>{{end}}{{end}}{{if $v.Resultats}} <span class="badge">{{t "library.results.badge"}}</span>{{end}}</nav>
 <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
 {{- if $v.Deposer}}
-<form class="inl" method="post" action="/library/files" enctype="multipart/form-data" data-envoi>
+<form class="inl" method="post" action="/library/files" enctype="multipart/form-data" data-envoi{{if $v.Sensible}} data-elevation-envoi{{end}}>
 <input type="hidden" name="dossier" value="{{.ID}}">
 <select class="sel" name="type" aria-label="{{t "library.field.type"}}"><option value="">{{t "library.upload.auto"}}</option>{{range $v.Types}}<option value="{{.Valeur}}">{{t .Cle}}</option>{{end}}</select>
 <span data-choix><input class="in" type="file" name="fichier" multiple required aria-label="{{t "library.col.file"}}"></span>
@@ -41,10 +41,10 @@
 {{- if and $admin (not .Racine)}}
 <details class="menu" data-menu><summary class="btn" aria-label="{{t "library.folder.actions"}}" title="{{t "library.folder.actions"}}">…</summary>
 <div class="card stack">
-<form class="inl" method="post" action="/library/folders/{{.ID}}/rename"><input class="in" type="text" name="nom" value="{{.Nom}}" maxlength="200" required title="{{t "library.folder_name"}}" placeholder="{{t "library.folder_name"}}"><button class="btn sm" type="submit">{{t "library.rename"}}</button></form>
-<form class="inl" method="post" action="/library/folders/{{.ID}}/move"><select class="sel" name="parent" aria-label="{{t "library.parent_folder"}}">{{if not .SiteID}}<option value=""{{if eq .Parent 0}} selected{{end}}>{{t "library.title"}}</option>{{end}}{{$parent := .Parent}}{{range $v.Parents}}<option value="{{.ID}}"{{if eq .ID $parent}} selected{{end}}>{{.Option}}</option>{{end}}</select><button class="btn sm" type="submit">{{t "library.move"}}</button></form>
+<form class="inl" method="post" action="/library/folders/{{.ID}}/rename"{{if $v.Sensible}} data-elevation{{end}}><input class="in" type="text" name="nom" value="{{.Nom}}" maxlength="200" required title="{{t "library.folder_name"}}" placeholder="{{t "library.folder_name"}}"><button class="btn sm" type="submit">{{t "library.rename"}}</button></form>
+<form class="inl" method="post" action="/library/folders/{{.ID}}/move"{{if $v.Sensible}} data-elevation{{end}}><select class="sel" name="parent" aria-label="{{t "library.parent_folder"}}">{{if not .SiteID}}<option value=""{{if eq .Parent 0}} selected{{end}}>{{t "library.title"}}</option>{{end}}{{$parent := .Parent}}{{range $v.Parents}}<option value="{{.ID}}"{{if eq .ID $parent}} selected{{end}}>{{.Option}}</option>{{end}}</select><button class="btn sm" type="submit">{{t "library.move"}}</button></form>
 {{- if not $v.Resultats}}<form method="post" action="/library/folders/{{.ID}}/results"><button class="btn sm" type="submit">{{t "library.results.set"}}</button></form>{{end}}
-<details class="conf"><summary class="btn sm warn">{{t "library.delete"}}</summary><form method="post" action="/library/folders/{{.ID}}/delete"><button class="btn sm warn" type="submit">{{t "library.delete.confirm" .Nom}}</button></form></details>
+<details class="conf"><summary class="btn sm warn">{{t "library.delete"}}</summary><form method="post" action="/library/folders/{{.ID}}/delete"{{if $v.Sensible}} data-elevation{{end}}><button class="btn sm warn" type="submit">{{t "library.delete.confirm" .Nom}}</button></form></details>
 </div></details>
 {{- end}}
 </div>
