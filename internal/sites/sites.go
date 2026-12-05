@@ -96,41 +96,6 @@ func lireFormulaire(r *http.Request) Site {
 		Contact: r.PostFormValue("contact"), Notes: r.PostFormValue("notes")}
 }
 
-// ligneListe est une ligne de la liste des sites.
-type ligneListe struct {
-	ID       int64
-	Nom      string
-	Adresse  string
-	Boitiers int
-}
-
-func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	u := app.UtilisateurDe(r.Context())
-	filtre, args := filtreSites(u)
-	rows, err := d.DB.QueryContext(r.Context(), `SELECT s.id, s.nom, IFNULL(s.adresse, ''),
-		(SELECT COUNT(*) FROM boitiers b WHERE b.site_id = s.id AND b.revoque_le IS NULL)
-		FROM sites s WHERE `+filtre+` ORDER BY s.nom`, args...)
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	defer rows.Close()
-	var lignes []ligneListe
-	for rows.Next() {
-		var l ligneListe
-		if err := rows.Scan(&l.ID, &l.Nom, &l.Adresse, &l.Boitiers); err != nil {
-			erreurInterne(w, r, err)
-			return
-		}
-		lignes = append(lignes, l)
-	}
-	if err := rows.Err(); err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(r.Context(), "sites.list.title"), Nav: "sites", Donnees: lignes})
-}
-
 // filtreSites restreint une requête sur sites (alias s) aux sites visibles.
 func filtreSites(u *app.Utilisateur) (string, []any) {
 	switch {
@@ -245,68 +210,6 @@ func parcourir(ctx context.Context, d *app.Deps, q string, args []any, f func(*s
 		}
 	}
 	return rows.Err()
-}
-
-// formulaire est la donnée du gabarit formulaire : ID nul pour un nouveau site.
-type formulaire struct {
-	ID int64
-	Site
-}
-
-func pageNouveau(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: i18n.TC(r.Context(), "sites.new.title"), Nav: "sites", Donnees: formulaire{}})
-}
-
-func creer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	s := lireFormulaire(r)
-	id, err := Creer(r.Context(), d, s)
-	if errors.Is(err, ErrNomPris) || errors.Is(err, ErrNomVide) {
-		ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: i18n.TC(r.Context(), "sites.new.title"), Nav: "sites", Donnees: formulaire{Site: s}, Message: messageErreur(r.Context(), err)})
-		return
-	}
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	ecrireJournal(r, d, "sites.audit.created", strings.TrimSpace(s.Nom))
-	http.Redirect(w, r, "/sites/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
-}
-
-func pageModifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	id, s, ok, err := lireSite(r, d)
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	if !ok {
-		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "sites.error.not_found"))
-		return
-	}
-	ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: s.Nom, Nav: "sites", Donnees: formulaire{ID: id, Site: s}})
-}
-
-func enregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	id, ancien, ok, err := lireSite(r, d)
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	if !ok {
-		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "sites.error.not_found"))
-		return
-	}
-	s := lireFormulaire(r)
-	err = modifier(r.Context(), d, id, s)
-	if errors.Is(err, ErrNomPris) || errors.Is(err, ErrNomVide) {
-		ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: ancien.Nom, Nav: "sites", Donnees: formulaire{ID: id, Site: s}, Message: messageErreur(r.Context(), err)})
-		return
-	}
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	ecrireJournal(r, d, "sites.audit.updated", strings.TrimSpace(s.Nom))
-	http.Redirect(w, r, "/sites/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
 func ecrireJournal(r *http.Request, d *app.Deps, action, detail string) {

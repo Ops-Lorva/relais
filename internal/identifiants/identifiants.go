@@ -69,6 +69,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}", eleve(enregistrer))
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/retire", eleve(retirerPage))
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/file", eleve(rangerPage))
+	mux.HandleFunc("POST /sites/credentials/file", auth.Admin(auth.ExigerElevation(d, avec(rangerListe))))
 
 	mux.HandleFunc("GET /credentials", versSites)
 	mux.HandleFunc("GET /credentials/new", versSites)

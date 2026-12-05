@@ -1,0 +1,17 @@
+{{define "contenu"}}{{with .Donnees}}{{$g := .}}
+<form id="f-groupe" method="post" action="{{if .ID}}/sites/groups/{{.ID}}{{else}}/sites/groups{{end}}">{{template "selecteur-defaut" .Selecteur}}
+<div class="crumb"><a href="/sites">{{t "sites.list.title"}}</a> / <a href="/sites/groups">{{t "sites.groups.title"}}</a></div>
+<div class="ph"><h1>{{if .ID}}{{.Ancien}}{{else}}{{t "sites.groups.new"}}{{end}}</h1>{{if .ID}}<span class="muted">{{tn "ui.picker.sites" .Sites}}</span>{{end}}
+<div class="r">{{if .ID}}<details class="conf"><summary class="btn warn">{{t "sites.groups.archive"}}</summary><button class="btn sm warn" type="submit" form="f-retire">{{t "sites.groups.archive.confirm" .Ancien}}</button></details>{{end}}<a class="btn" href="{{if .ID}}/sites/groups/{{.ID}}{{else}}/sites/groups{{end}}">{{t "sites.form.cancel"}}</a><button class="btn pri" type="submit">{{if .ID}}{{t "sites.form.save"}}{{else}}{{t "sites.groups.create"}}{{end}}</button></div></div>
+{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+<div class="colw">
+<div class="card"><h2>{{t "sites.groups.card"}}</h2><div class="form"><label for="f-nom">{{t "sites.field.name"}}</label><input class="in" id="f-nom" name="nom" value="{{.Nom}}" maxlength="80" required placeholder="{{t "sites.groups.name.hint"}}"></div></div>
+<div class="card"><h2>{{t "sites.groups.sites"}}</h2>{{template "selecteur" .Selecteur}}</div>
+{{- if .ID}}
+<div class="card"><h2>{{t "sites.groups.users"}}</h2>{{if .Comptes}}<div class="rows">{{range .Comptes}}<div><span style="color:var(--ink)"><a href="/users?edit={{.ID}}">{{.Nom}}</a>{{if not .Actif}} <span class="badge">{{t "sites.access.disabled"}}</span>{{end}}</span><span>{{.Role}}</span></div>{{end}}</div>{{else}}<div class="empty">{{t "sites.none"}}</div>{{end}}</div>
+{{- end}}
+</div>
+</form>
+{{- if .ID}}<form id="f-retire" method="post" action="/sites/groups/{{.ID}}/retire"></form>{{end}}
+{{end}}{{end}}
+{{template "contenu" .}}

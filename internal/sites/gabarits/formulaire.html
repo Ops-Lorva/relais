@@ -1,10 +1,16 @@
-{{define "contenu"}}{{with .Donnees}}<h3>{{if .ID}}{{$.Titre}}{{else}}{{t "sites.new.title"}}{{end}}</h3>
-{{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
-<form class="form" method="post" action="{{if .ID}}/sites/{{.ID}}/edit{{else}}/sites/new{{end}}">
-<label class="plein">{{t "sites.field.name"}}<input type="text" name="nom" value="{{.Nom}}" required autofocus></label>
-<label>{{t "sites.field.address"}}<input type="text" name="adresse" value="{{.Adresse}}"></label>
-<label>{{t "sites.field.contact"}}<input type="text" name="contact" value="{{.Contact}}"></label>
-<label class="plein">{{t "sites.field.notes"}}<textarea name="notes" rows="4">{{.Notes}}</textarea></label>
-<div class="row plein"><button class="btn pri" type="submit">{{if .ID}}{{t "sites.form.save"}}{{else}}{{t "sites.form.create"}}{{end}}</button><a class="btn" href="{{if .ID}}/sites/{{.ID}}{{else}}/sites{{end}}">{{t "sites.form.cancel"}}</a></div>
+{{define "contenu"}}{{with .Donnees}}
+<form method="post" action="{{if .ID}}/sites/{{.ID}}/edit{{else}}/sites/new{{end}}">{{template "selecteur-defaut" .Groupes}}
+<div class="crumb"><a href="/sites">{{t "sites.list.title"}}</a></div>
+<div class="ph"><h1>{{$.Titre}}</h1><div class="r"><a class="btn" href="{{if .ID}}/sites/{{.ID}}{{else}}/sites{{end}}">{{t "sites.form.cancel"}}</a><button class="btn pri" type="submit">{{if .ID}}{{t "sites.form.save"}}{{else}}{{t "sites.form.create"}}{{end}}</button></div></div>
+{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+<div class="colw">
+<div class="card"><h2>{{t "sites.card.site"}}</h2><div class="form">
+<label for="f-nom">{{t "sites.field.name"}}</label><input class="in" id="f-nom" name="nom" value="{{.Nom}}" required>
+<label for="f-adresse">{{t "sites.field.address"}}</label><input class="in" id="f-adresse" name="adresse" value="{{.Adresse}}">
+<label for="f-contact">{{t "sites.field.contact"}}</label><input class="in" id="f-contact" name="contact" value="{{.Contact}}">
+<label for="f-notes">{{t "sites.field.notes"}}</label><textarea class="in" id="f-notes" name="notes" rows="3">{{.Notes}}</textarea>
+</div></div>
+<div class="card"><h2>{{t "sites.card.groups"}}</h2>{{template "selecteur" .Groupes}}</div>
+</div>
 </form>{{end}}{{end}}
 {{template "contenu" .}}

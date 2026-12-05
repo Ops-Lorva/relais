@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -102,5 +103,36 @@ func rangerPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 	default:
 		http.Redirect(w, r, s.Chemin(), http.StatusSeeOther)
+	}
+}
+
+// rangerListe : POST /sites/credentials/file (admin, élévation), carte
+// « À ranger » de la liste des sites : range l'ancien global cid dans le
+// site nommé site (casse ignorée), puis mène à ses identifiants.
+func rangerListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	var siteID int64
+	err := d.DB.QueryRowContext(r.Context(), `SELECT id FROM sites WHERE nom = ? COLLATE NOCASE ORDER BY id LIMIT 1`,
+		strings.TrimSpace(r.PostFormValue("site"))).Scan(&siteID)
+	if errors.Is(err, sql.ErrNoRows) {
+		introuvable(w, r)
+		return
+	}
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	id, err := strconv.ParseInt(r.PostFormValue("cid"), 10, 64)
+	if err == nil {
+		_, err = ranger(r.Context(), d, app.UtilisateurDe(r.Context()), id, siteID)
+	} else {
+		err = ErrIntrouvable
+	}
+	switch {
+	case errors.Is(err, ErrIntrouvable) || errors.Is(err, ErrPortee):
+		introuvable(w, r)
+	case err != nil:
+		erreurInterne(w, r, err)
+	default:
+		http.Redirect(w, r, (site{ID: siteID}).Chemin(), http.StatusSeeOther)
 	}
 }

@@ -1,0 +1,14 @@
+{{define "contenu"}}{{$v := .Donnees}}
+<div class="ph"><h1>{{t "sites.list.title"}}</h1><div class="r"><a class="btn pri" href="/sites/groups/new">{{t "sites.groups.new"}}</a></div></div>
+{{template "onglets" $v.Onglets}}
+{{- if $v.Lignes}}
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "sites.col.group"}}</th><th class="num">{{t "sites.list.title"}}</th><th>{{t "sites.col.users"}}</th></tr></thead>
+<tbody>
+{{- range $v.Lignes}}
+<tr data-href="/sites/groups/{{.ID}}" tabindex="0"><td><a class="rl" href="/sites/groups/{{.ID}}">{{.Nom}}</a></td><td class="num">{{.Sites}}</td><td>{{range $i, $c := .Comptes}}{{if $i}}, {{end}}{{$c}}{{else}}—{{end}}</td></tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sites.groups.none"}}</div></div>{{end}}
+{{end}}
+{{template "contenu" .}}

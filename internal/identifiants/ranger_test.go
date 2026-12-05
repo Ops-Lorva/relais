@@ -122,3 +122,35 @@ func TestRangerUnArchive(t *testing.T) {
 		t.Errorf("copie non proposée au site : %+v", opts)
 	}
 }
+
+// TestRangerDepuisLaListe : la carte « À ranger » de la liste des sites
+// range un ancien global dans le site choisi par son nom (admin,
+// élévation), puis mène à l'onglet Identifiants de ce site.
+func TestRangerDepuisLaListe(t *testing.T) {
+	d, h, c := hub(t)
+	g := globalArchive(t, d, "Accès global")
+	f := func(site string, jeton string) url.Values {
+		v := url.Values{"cid": {strconv.FormatInt(g, 10)}, "site": {site}}
+		if jeton != "" {
+			v.Set("elevation", jeton)
+		}
+		return v
+	}
+	if w := envoyer(h, "POST", "/sites/credentials/file", f("Clinique Nord", ""), c[admin.ID]); w.Code != http.StatusForbidden {
+		t.Errorf("sans élévation : code %d", w.Code)
+	}
+	if w := envoyer(h, "POST", "/sites/credentials/file", f("Clinique Nord", eleve(t, d, c[marcNord.ID])), c[marcNord.ID]); w.Code != http.StatusForbidden {
+		t.Errorf("technicien : code %d", w.Code)
+	}
+	j := eleve(t, d, c[admin.ID])
+	if w := envoyer(h, "POST", "/sites/credentials/file", f("Site inconnu", j), c[admin.ID]); w.Code != http.StatusNotFound {
+		t.Errorf("site inconnu : code %d", w.Code)
+	}
+	w := envoyer(h, "POST", "/sites/credentials/file", f(" clinique nord ", j), c[admin.ID])
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/sites/1/credentials" {
+		t.Fatalf("ranger : %d %q", w.Code, w.Header().Get("Location"))
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM identifiants WHERE copie_de = ? AND portee = 'site' AND site_id = 1`, g); n != 1 {
+		t.Errorf("%d copie(s)", n)
+	}
+}
