@@ -13,6 +13,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/invite"
 )
 
 // Version est remplacée à la compilation par -ldflags "-X …/internal/agent.Version=…".
@@ -57,7 +58,14 @@ type port struct {
 	det                     PortDetecte
 	present, repond, ouvert bool
 	verrou                  sync.Mutex // tenu pendant une sonde
+	// nomLu est le nom lu sur l'invite par la dernière sonde ; hostname,
+	// remonté au hub, le dernier nom lu par deux sondes de suite. En
+	// mémoire seulement, oubliés au retrait de l'adaptateur.
+	nomLu, hostname string
 }
+
+// oublierNom oublie le nom lu d'un port ; f.mu est tenu.
+func (p *port) oublierNom() { p.nomLu, p.hostname = "", "" }
 
 // Fournisseur sert les ports série du boîtier au client.
 type Fournisseur struct {
@@ -134,6 +142,7 @@ func (f *Fournisseur) detecter() bool {
 			p.present = present
 			if !present {
 				p.repond = false
+				p.oublierNom()
 			}
 		}
 	}
@@ -182,6 +191,7 @@ func (f *Fournisseur) Etat() agentproto.Etat {
 		vitesse, auto := f.vitesse(p)
 		ports = append(ports, agentproto.Port{
 			ID: p.id, Nom: p.det.Nom, Adaptateur: p.present, Repond: p.repond, Vitesse: vitesse, VitesseAuto: auto,
+			Hostname: p.hostname,
 		})
 	}
 	f.mu.Unlock()
@@ -355,6 +365,7 @@ func (fp *fluxPort) retire() {
 	fp.f.mu.Lock()
 	fp.p.present = false
 	fp.p.repond = false
+	fp.p.oublierNom()
 	fp.f.mu.Unlock()
 	fp.f.signaler()
 }
@@ -424,9 +435,13 @@ func (s serieSondee) Close() error {
 }
 
 // sonder cherche la vitesse de chaque port présent et libre (TrouverVitesse,
-// la vitesse gardée d'abord) et garde celle trouvée ; rend vrai si une
-// réponse ou une vitesse a changé. La fin de ctx arrête la recherche, et
-// une vitesse trouvée après n'est pas gardée.
+// la vitesse gardée d'abord) et garde celle trouvée, puis lit le nom d'hôte
+// sur l'invite reçue (invite.Lire) ; rend vrai si une réponse, une vitesse
+// ou le nom remonté a changé. Un nom n'est remonté qu'une fois lu par deux
+// sondes de suite : une invite qui défile pendant un redémarrage ne donne
+// pas de nom passager. Sans nom lisible (mot de passe demandé, rien de
+// reçu), le nom remonté reste. La fin de ctx arrête la recherche, et une
+// vitesse trouvée après n'est pas gardée.
 func (f *Fournisseur) sonder(ctx context.Context) bool {
 	f.mu.Lock()
 	ids := make([]string, 0, len(f.ports))
@@ -467,7 +482,7 @@ func (f *Fournisseur) sonder(ctx context.Context) bool {
 			return p.present && !p.ouvert
 		}
 		connue := f.vitesses.Vitesse(cle)
-		vitesse, repond := TrouverVitesse(ouvrir, libre, connue)
+		vitesse, recu, repond := trouverVitesse(ouvrir, libre, connue)
 		if ctx.Err() != nil {
 			p.verrou.Unlock()
 			return change
@@ -480,10 +495,18 @@ func (f *Fournisseur) sonder(ctx context.Context) bool {
 		}
 		p.verrou.Unlock()
 
+		nom, _ := invite.Lire(recu)
 		f.mu.Lock()
-		if p.present && !p.ouvert && p.repond != repond {
-			p.repond = repond
-			change = true
+		if p.present && !p.ouvert {
+			if p.repond != repond {
+				p.repond = repond
+				change = true
+			}
+			if nom != "" && nom == p.nomLu && nom != p.hostname {
+				p.hostname = nom
+				change = true
+			}
+			p.nomLu = nom
 		}
 		f.mu.Unlock()
 	}

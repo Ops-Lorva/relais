@@ -17,6 +17,13 @@ var attenteVitesse = 1500 * time.Millisecond
 // une vitesse ; libre est consulté avant chaque essai et arrête tout dès
 // que quelqu'un est en session. Rend faux si rien n'a répondu lisiblement.
 func TrouverVitesse(ouvrir func(vitesse int) (io.ReadWriteCloser, error), libre func() bool, connue int) (int, bool) {
+	v, _, ok := trouverVitesse(ouvrir, libre, connue)
+	return v, ok
+}
+
+// trouverVitesse est TrouverVitesse, qui rend aussi le texte reçu à la
+// vitesse retenue (4 Kio au plus) : la sonde y lit l'invite.
+func trouverVitesse(ouvrir func(vitesse int) (io.ReadWriteCloser, error), libre func() bool, connue int) (int, []byte, bool) {
 	ordre := vitessesEssayees
 	if connue != 0 {
 		ordre = []int{connue}
@@ -28,19 +35,19 @@ func TrouverVitesse(ouvrir func(vitesse int) (io.ReadWriteCloser, error), libre 
 	}
 	for _, v := range ordre {
 		if !libre() {
-			return 0, false
+			return 0, nil, false
 		}
 		rw, err := ouvrir(v)
 		if err != nil {
-			return 0, false
+			return 0, nil, false
 		}
-		ok := Imprimable(ecouter(rw, attenteVitesse))
+		recu := ecouter(rw, attenteVitesse)
 		rw.Close()
-		if ok {
-			return v, true
+		if Imprimable(recu) {
+			return v, recu, true
 		}
 	}
-	return 0, false
+	return 0, nil, false
 }
 
 // ecouter écrit "\r" et rend ce qui revient pendant attente (4 Kio au plus).

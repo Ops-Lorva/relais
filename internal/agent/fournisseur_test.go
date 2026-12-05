@@ -311,6 +311,98 @@ func remplacerAttente(t *testing.T) {
 	t.Cleanup(func() { attenteVitesse = avant })
 }
 
+// sonderDeuxFois sonde deux fois : un nom n'est remonté qu'une fois lu par
+// deux sondes de suite.
+func sonderDeuxFois(f *Fournisseur) {
+	f.sonder(context.Background())
+	f.sonder(context.Background())
+}
+
+// TestEtatPortHostname : le nom lu par la sonde part dans l'état
+// (ports[].hostname) ; absent tant qu'aucun nom n'est lu.
+func TestEtatPortHostname(t *testing.T) {
+	remplacerAttente(t)
+	f, maitre, _ := banc(t)
+	m, err := agentproto.Nouveau(agentproto.TEtat, f.Etat())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(m.Data, []byte("hostname")) {
+		t.Fatalf("hostname avant toute lecture : %s", m.Data)
+	}
+	repondreTexte(t, maitre, "\r\nsw-acces-01#")
+	sonderDeuxFois(f)
+	if m, err = agentproto.Nouveau(agentproto.TEtat, f.Etat()); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(m.Data, []byte(`"hostname":"sw-acces-01"`)) {
+		t.Fatalf("état sans le nom lu : %s", m.Data)
+	}
+}
+
+// TestNomOublieQuandAdaptateurRetire : l'adaptateur débranché, le nom lu
+// est oublié ; rebranché, il faut le relire.
+func TestNomOublieQuandAdaptateurRetire(t *testing.T) {
+	remplacerAttente(t)
+	f, maitre, _ := banc(t)
+	repondreTexte(t, maitre, "\r\nsw-acces-01>")
+	sonderDeuxFois(f)
+	if p := portDe(t, f.Etat(), "console1"); p.Hostname != "sw-acces-01" {
+		t.Fatalf("port %+v", p)
+	}
+	lien := filepath.Join(f.cfg.Racine, "dev", "ttyUSB0")
+	if err := os.Rename(lien, lien+".debranche"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.detecter() {
+		t.Fatal("retrait non vu")
+	}
+	if p := portDe(t, f.Etat(), "console1"); p.Adaptateur || p.Hostname != "" {
+		t.Fatalf("nom gardé après retrait : %+v", p)
+	}
+	if err := os.Rename(lien+".debranche", lien); err != nil {
+		t.Fatal(err)
+	}
+	f.detecter()
+	f.sonder(context.Background())
+	if p := portDe(t, f.Etat(), "console1"); !p.Adaptateur || p.Hostname != "" {
+		t.Fatalf("nom revenu sans deux lectures : %+v", p)
+	}
+}
+
+// TestPasDeSondePendantSession : une console ouverte n'est pas sondée :
+// rien n'est écrit sur la ligne, aucun nom n'est lu.
+func TestPasDeSondePendantSession(t *testing.T) {
+	remplacerAttente(t)
+	f, maitre, _ := banc(t)
+	fl, err := f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 1, Type: "console", Port: "console1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fl.Close()
+	ecrit := make(chan []byte, 16)
+	go func() {
+		buf := make([]byte, 64)
+		for {
+			n, err := maitre.Read(buf)
+			if err != nil {
+				return
+			}
+			ecrit <- append([]byte(nil), buf[:n]...)
+			maitre.Write([]byte("\r\nsw-acces-01>"))
+		}
+	}()
+	sonderDeuxFois(f)
+	select {
+	case b := <-ecrit:
+		t.Fatalf("sonde pendant la session : %q", b)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if p := portDe(t, f.Etat(), "console1"); p.Hostname != "" {
+		t.Fatalf("nom lu pendant la session : %+v", p)
+	}
+}
+
 // TestSondeArreteeParContexte : contexte annulé pendant la sonde, Surveiller
 // rend la main sans attendre la fin de l'écoute et sans garder la vitesse
 // trouvée : rien n'est plus écrit dans le dossier d'état après l'arrêt.
