@@ -490,3 +490,28 @@ func TestPreparerSensible(t *testing.T) {
 		t.Errorf("journal des envois sensibles : %q", j)
 	}
 }
+
+// TestPreparerFichierDeSite : un fichier ordinaire rangé dans l'arbre d'un
+// site ne part que vers un boîtier de ce site, même pour un admin ; un
+// fichier de la bibliothèque part vers tout boîtier visible.
+func TestPreparerFichierDeSite(t *testing.T) {
+	d, fa, _ := banc(t)
+	ctx := context.Background()
+	racine, err := bibliotheque.RacineSite(ctx, d, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rapport, err := bibliotheque.AjouterFichier(ctx, d, racine, "rapport-nord.md", strings.NewReader("relevé"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := transferts.Preparer(ctx, d, bruno, 2, rapport, 2*time.Hour); !errors.Is(err, transferts.ErrAutreSite) {
+		t.Errorf("vers un boîtier d'un autre site : %v", err)
+	}
+	if len(fa.Envois()) != 0 {
+		t.Fatalf("envois : %v", fa.Envois())
+	}
+	preparer(t, d, bruno, 4, rapport)
+	commun := fichier(t, d, "c9200.bin", bytes.NewReader(aleatoire(t, 10)))
+	preparer(t, d, bruno, 2, commun)
+}

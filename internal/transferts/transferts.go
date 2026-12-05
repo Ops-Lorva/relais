@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"fmt"
 	"errors"
 	"log"
 	"time"
@@ -40,6 +41,9 @@ var (
 	// ErrSensible : fichier sensible refusé pour ce boîtier ou cet
 	// utilisateur (autre site, ou droit d'agir manquant sur son site).
 	ErrSensible = errors.New("transferts: fichier sensible refusé")
+	// ErrAutreSite : le fichier est rangé dans l'arbre d'un site, le
+	// boîtier n'est pas de ce site ; vu comme introuvable par les pages.
+	ErrAutreSite = fmt.Errorf("transferts: fichier d'un autre site : %w", ErrIntrouvable)
 )
 
 // fichier est ce que le hub dit au boîtier d'un fichier à préparer.
@@ -131,6 +135,16 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, f
 	sensible, err := ControlerSensible(ctx, d.DB, u, siteID, fichierID)
 	if err != nil {
 		return 0, err
+	}
+	// Un fichier de l'arbre d'un site ne part que vers un boîtier de ce
+	// site, quel que soit le rôle.
+	var siteFichier sql.NullInt64
+	if err := d.DB.QueryRowContext(ctx, `SELECT o.site_id FROM fichiers f JOIN dossiers o ON o.id = f.dossier_id WHERE f.id = ?`,
+		fichierID).Scan(&siteFichier); err != nil {
+		return 0, err
+	}
+	if siteFichier.Valid && (siteID == nil || *siteID != siteFichier.Int64) {
+		return 0, ErrAutreSite
 	}
 	if d.Agents == nil || !d.Agents.EnLigne(boitierID) {
 		return 0, ErrHorsLigne
