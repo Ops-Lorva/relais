@@ -28,6 +28,12 @@ var VersionAgentOperations = [3]int{0, 6, 0}
 // n'envoie pas de nom et refuse cette cible (« cible refusée »).
 var VersionAgentConnexions = [3]int{0, 7, 0}
 
+// VersionAgentPINBoitier est la première version d'agent qui vérifie un
+// PIN par des empreintes enveloppées par sa clé propre
+// (Techniciens.Enveloppe) ; un agent plus ancien reçoit l'empreinte
+// commune.
+var VersionAgentPINBoitier = [3]int{0, 8, 0}
+
 // AgentTropAncien dit si la version annoncée par l'agent (« 0.3.1 »,
 // « 0.4.0-2-gabc1234 ») précède VersionAgentMin. Une version illisible
 // (« dev » d'un agent compilé sans -ldflags, vide) est tenue pour récente.
@@ -75,3 +81,7 @@ func avant(version string, min [3]int) bool {
 	}
 	return pre
 }
+
+// AgentSansPINBoitier dit si la version annoncée par l'agent précède
+// VersionAgentPINBoitier, avec les mêmes règles que AgentTropAncien.
+func AgentSansPINBoitier(version string) bool { return avant(version, VersionAgentPINBoitier) }

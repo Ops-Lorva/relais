@@ -2,6 +2,7 @@ package techniciens
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
@@ -17,6 +18,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/pin"
 )
 
 // ErrBoitierInconnu : le boîtier n'existe pas ou est révoqué.
@@ -96,6 +98,65 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.Tech
 		return strings.Compare(a.Identifiant, b.Identifiant)
 	})
 	return liste, nil
+}
+
+// ListePour rend la liste à envoyer au boîtier, sans version : pour un
+// agent qui sait les vérifier (agentproto.AgentSansPINBoitier faux), des
+// empreintes enveloppées par la clé propre au boîtier, clé jointe ; pour
+// un agent plus ancien, l'empreinte commune, comme avant (E1 de l'audit
+// v1).
+func ListePour(ctx context.Context, d *app.Deps, boitierID int64) (agentproto.Techniciens, error) {
+	liste, err := Liste(ctx, d, boitierID)
+	if err != nil {
+		return agentproto.Techniciens{}, err
+	}
+	var version string
+	if err := d.DB.QueryRowContext(ctx, `SELECT IFNULL(version_agent, '') FROM boitiers WHERE id = ?`, boitierID).Scan(&version); err != nil {
+		return agentproto.Techniciens{}, err
+	}
+	if agentproto.AgentSansPINBoitier(version) {
+		return agentproto.Techniciens{Liste: liste}, nil
+	}
+	cle, err := cleBoitier(ctx, d, boitierID)
+	if err != nil {
+		return agentproto.Techniciens{}, err
+	}
+	for i := range liste {
+		e, err := base64.StdEncoding.DecodeString(liste[i].Empreinte)
+		if err != nil {
+			return agentproto.Techniciens{}, err
+		}
+		liste[i].Empreinte = base64.StdEncoding.EncodeToString(pin.Envelopper(cle, e))
+	}
+	return agentproto.Techniciens{Liste: liste, Enveloppe: true, Cle: base64.StdEncoding.EncodeToString(cle)}, nil
+}
+
+// cleBoitier rend la clé propre au boîtier, tirée et scellée au premier
+// besoin.
+func cleBoitier(ctx context.Context, d *app.Deps, boitierID int64) ([]byte, error) {
+	var scellee []byte
+	if err := d.DB.QueryRowContext(ctx, `SELECT cle_pin FROM boitiers WHERE id = ?`, boitierID).Scan(&scellee); err != nil {
+		return nil, err
+	}
+	if len(scellee) > 0 {
+		return d.Cles.Ouvrir(scellee)
+	}
+	cle := make([]byte, pin.TailleCleBoitier)
+	if _, err := rand.Read(cle); err != nil {
+		return nil, err
+	}
+	scellee, err := d.Cles.Sceller(cle)
+	if err != nil {
+		return nil, err
+	}
+	// Deux envois simultanés : la première clé posée gagne.
+	if _, err := d.DB.ExecContext(ctx, `UPDATE boitiers SET cle_pin = ? WHERE id = ? AND cle_pin IS NULL`, scellee, boitierID); err != nil {
+		return nil, err
+	}
+	if err := d.DB.QueryRowContext(ctx, `SELECT cle_pin FROM boitiers WHERE id = ?`, boitierID).Scan(&scellee); err != nil {
+		return nil, err
+	}
+	return d.Cles.Ouvrir(scellee)
 }
 
 // sitesDe rend les sites autorisés d'un utilisateur limité.
@@ -188,14 +249,14 @@ func (s *service) tour(ctx context.Context) {
 // envoyer recalcule la liste du boîtier, passe à la version suivante si
 // son empreinte a changé, et l'envoie sauf si cette version est acquittée.
 func (s *service) envoyer(ctx context.Context, boitierID int64) error {
-	liste, err := Liste(ctx, s.d, boitierID)
+	l, err := ListePour(ctx, s.d, boitierID)
 	if errors.Is(err, ErrBoitierInconnu) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	brut, err := json.Marshal(liste)
+	brut, err := json.Marshal(l)
 	if err != nil {
 		return err
 	}
@@ -215,7 +276,8 @@ func (s *service) envoyer(ctx context.Context, boitierID int64) error {
 	if acquittee {
 		return nil
 	}
-	m, err := agentproto.Nouveau(agentproto.TTechniciens, agentproto.Techniciens{Version: version, Liste: liste})
+	l.Version = version
+	m, err := agentproto.Nouveau(agentproto.TTechniciens, l)
 	if err != nil {
 		return err
 	}

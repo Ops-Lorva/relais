@@ -24,6 +24,7 @@ import (
 // Fichiers des techniciens, dans le dossier d'état (0600).
 const (
 	fichierTechniciens = "techniciens.json"
+	fichierClePIN      = "pin_cle.bin" // clé du boîtier des empreintes enveloppées
 	fichierEssais      = "pin_essais.json"
 	fichierVerrouPIN   = "pin_essais.lock"
 )
@@ -100,8 +101,19 @@ func lireTechniciens(dossier string) (agentproto.Techniciens, error) {
 	return l, err
 }
 
-// Stocker remplace la liste par m.
+// Stocker remplace la liste par m. La clé du boîtier d'une liste
+// enveloppée est gardée à part (fichierClePIN), jamais dans la liste.
 func (t *Techniciens) Stocker(m agentproto.Techniciens) error {
+	if m.Cle != "" {
+		cle, err := base64.StdEncoding.DecodeString(m.Cle)
+		if err != nil || len(cle) != pin.TailleCleBoitier {
+			return errors.New("clé du boîtier illisible")
+		}
+		if err := agentclient.EcrireFichier(filepath.Join(t.dossier, fichierClePIN), cle); err != nil {
+			return err
+		}
+		m.Cle, m.Enveloppe = "", true
+	}
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
@@ -231,7 +243,7 @@ func EntrerTechnicien(dossier, identifiant, p, origine, source string, maintenan
 		return agentproto.ModeTechnicien{}, ErrTropDEssais
 	}
 
-	tech, ok := verifier(liste, cle, p)
+	tech, ok := verifier(liste, lireClePIN(dossier, liste), cle, p)
 	if ok {
 		// Un succès n'efface que les échecs du couple : ceux de l'adresse
 		// et de l'identifiant restent, un compte connu ne rend pas
@@ -261,9 +273,23 @@ func EntrerTechnicien(dossier, identifiant, p, origine, source string, maintenan
 // empreintePIN est pin.Empreinte, remplaçable par les tests.
 var empreintePIN = pin.Empreinte
 
+// lireClePIN rend la clé du boîtier d'une liste enveloppée, nil sinon ou
+// si elle manque (aucun PIN n'est alors accepté).
+func lireClePIN(dossier string, liste agentproto.Techniciens) []byte {
+	if !liste.Enveloppe {
+		return nil
+	}
+	b, err := agentclient.LireFichier(filepath.Join(dossier, fichierClePIN))
+	if err != nil || len(b) != pin.TailleCleBoitier {
+		return nil
+	}
+	return b
+}
+
 // verifier calcule une seule empreinte : celle de l'identifiant, ou une
-// factice de même coût s'il est inconnu.
-func verifier(liste agentproto.Techniciens, cle, p string) (agentproto.Technicien, bool) {
+// factice de même coût s'il est inconnu. Une liste enveloppée se compare
+// avec la clé du boîtier cleBoitier ; sans elle, rien n'est accepté.
+func verifier(liste agentproto.Techniciens, cleBoitier []byte, cle, p string) (agentproto.Technicien, bool) {
 	var tech *agentproto.Technicien
 	for i := range liste.Liste {
 		if strings.ToLower(liste.Liste[i].Identifiant) == cle {
@@ -286,7 +312,12 @@ func verifier(liste agentproto.Techniciens, cle, p string) (agentproto.Technicie
 	if err != nil {
 		calculee = nil
 	}
-	ok := pin.Egal(calculee, attendue) && valide && tech != nil && err == nil
+	sansCle := false
+	if liste.Enveloppe {
+		sansCle = cleBoitier == nil
+		calculee = pin.Envelopper(cleBoitier, calculee)
+	}
+	ok := pin.Egal(calculee, attendue) && valide && tech != nil && err == nil && !sansCle
 	if !ok {
 		return agentproto.Technicien{}, false
 	}

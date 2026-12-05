@@ -382,6 +382,12 @@ type TunnelOK struct {
 type Techniciens struct {
 	Version int64        `json:"version"`
 	Liste   []Technicien `json:"liste"`
+	// Enveloppe : chaque Empreinte est pin.Envelopper(clé du boîtier,
+	// empreinte argon2) ; Cle porte cette clé (base64), que le boîtier
+	// garde hors de la liste (E1 de l'audit v1). Absents : empreintes
+	// communes, comme un hub 0.7.
+	Enveloppe bool   `json:"enveloppe,omitempty"`
+	Cle       string `json:"cle,omitempty"`
 }
 
 // Technicien est un utilisateur autorisé sur le boîtier, avec l'empreinte

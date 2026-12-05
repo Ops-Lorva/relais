@@ -139,3 +139,16 @@ func TestValideNouveau(t *testing.T) {
 		t.Error("un PIN existant de 6 ou 7 chiffres n'est plus vérifiable")
 	}
 }
+
+// TestEnvelopper : l'empreinte enveloppée dépend de la clé du boîtier ;
+// sans la clé, rien ne se compare (E1 de l'audit v1).
+func TestEnvelopper(t *testing.T) {
+	e := bytes.Repeat([]byte{7}, 32)
+	a, b := bytes.Repeat([]byte{1}, TailleCleBoitier), bytes.Repeat([]byte{2}, TailleCleBoitier)
+	if len(Envelopper(a, e)) != 32 || bytes.Equal(Envelopper(a, e), Envelopper(b, e)) || bytes.Equal(Envelopper(a, e), e) {
+		t.Fatal("enveloppe indépendante de la clé")
+	}
+	if !bytes.Equal(Envelopper(a, e), Envelopper(a, append([]byte(nil), e...))) {
+		t.Fatal("enveloppe instable")
+	}
+}

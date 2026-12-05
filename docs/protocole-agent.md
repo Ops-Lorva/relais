@@ -293,7 +293,9 @@ Le boîtier configure son interface WireGuard, répond `tunnel.ok` (`{ "version"
 
 La liste contient les seuls utilisateurs actifs qui ont accès au site du boîtier et un PIN défini ; elle remplace la précédente. Le boîtier répond `techniciens.ok` (`{ "version": 2 }`).
 
-Sur le boîtier, le technicien donne son identifiant puis son PIN ; l'agent calcule l'empreinte avec le `kdf` de cet identifiant (`internal/pin`) et la compare en temps constant. Un identifiant inconnu coûte un calcul factice et reçoit le même refus qu'un mauvais PIN.
+**Empreinte propre au boîtier** (agent 0.8.0 et suivants, `agentproto.VersionAgentPINBoitier`). Le hub ajoute `"enveloppe": true` et `"cle": "<32 octets, base64>"`, clé propre au boîtier (colonne `boitiers.cle_pin`, scellée par la clé maîtresse, tirée au premier envoi) ; chaque `empreinte` vaut alors HMAC-SHA256(clé, empreinte argon2) (`pin.Envelopper`). L'agent garde la clé dans `pin_cle.bin` (0600), à part, et écrit `techniciens.json` avec `enveloppe` mais sans `cle` ; sans `pin_cle.bin`, aucun PIN n'est accepté. Un agent plus ancien reçoit l'empreinte argon2 commune, sans ces champs (une version illisible compte comme récente, comme pour les autres seuils). La version vient de `bonjour`, enregistrée avant l'envoi de la liste ; l'empreinte de la liste change avec la clé, donc un agent mis à jour reçoit la liste enveloppée à sa reconnexion.
+
+Sur le boîtier, le technicien donne son identifiant puis son PIN ; l'agent calcule l'empreinte avec le `kdf` de cet identifiant (`internal/pin`), l'enveloppe par sa clé si la liste l'est, et la compare en temps constant. Un identifiant inconnu coûte un calcul factice et reçoit le même refus qu'un mauvais PIN.
 
 `ModeTechnicien`, envoyé par le boîtier (gardé en file locale tant que le hub est injoignable) :
 

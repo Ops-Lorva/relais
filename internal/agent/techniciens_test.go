@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -480,4 +481,72 @@ func remplacerEmpreinte(t *testing.T) {
 		return vrais[cle], nil
 	}
 	t.Cleanup(func() { empreintePIN = avant })
+}
+
+// listeEnveloppee rend listeTest enveloppée par cle, comme l'envoie un hub
+// qui donne à chaque boîtier sa propre empreinte (E1 de l'audit v1).
+func listeEnveloppee(t *testing.T, cle []byte) agentproto.Techniciens {
+	t.Helper()
+	l := listeTest(t)
+	for i := range l.Liste {
+		e, _ := base64.StdEncoding.DecodeString(l.Liste[i].Empreinte)
+		l.Liste[i].Empreinte = base64.StdEncoding.EncodeToString(pin.Envelopper(cle, e))
+	}
+	l.Cle = base64.StdEncoding.EncodeToString(cle)
+	return l
+}
+
+// TestPINEnveloppe : la clé du boîtier est gardée à part (pin_cle.bin,
+// 0600), jamais dans techniciens.json ; le bon PIN entre. Copié sur un
+// autre boîtier (autre clé) ou sans sa clé, techniciens.json ne fait
+// entrer personne.
+func TestPINEnveloppe(t *testing.T) {
+	remplacerEmpreinte(t)
+	cleA, cleB := bytes.Repeat([]byte{1}, pin.TailleCleBoitier), bytes.Repeat([]byte{2}, pin.TailleCleBoitier)
+	stocker := func(l agentproto.Techniciens) string {
+		dossier := t.TempDir()
+		tt, err := ChargerTechniciens(dossier)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Stocker(l); err != nil {
+			t.Fatal(err)
+		}
+		return dossier
+	}
+	a := stocker(listeEnveloppee(t, cleA))
+	st, err := os.Stat(filepath.Join(a, "pin_cle.bin"))
+	if err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("pin_cle.bin : %v %v", st, err)
+	}
+	brut, _ := os.ReadFile(filepath.Join(a, "techniciens.json"))
+	if strings.Contains(string(brut), base64.StdEncoding.EncodeToString(cleA)) || !strings.Contains(string(brut), `"enveloppe": true`) {
+		t.Fatalf("techniciens.json :\n%s", brut)
+	}
+	if mt, err := essayer(a, "lea", pinLea, "10.0.0.1", t0); err != nil || mt.Action != "entree" {
+		t.Fatalf("bon PIN : %+v %v", mt, err)
+	}
+	if mt, _ := essayer(a, "lea", pinMarc, "10.0.0.1", t0.Add(time.Second)); mt.Action != "refus" {
+		t.Fatalf("mauvais PIN : %+v", mt)
+	}
+	// Le fichier de A copié sur B, qui a sa propre clé.
+	b := stocker(listeEnveloppee(t, cleB))
+	if err := os.WriteFile(filepath.Join(b, "techniciens.json"), brut, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if mt, _ := essayer(b, "lea", pinLea, "10.0.0.1", t0); mt.Action != "refus" {
+		t.Fatalf("liste copiée sur un autre boîtier : %+v", mt)
+	}
+	// Sans clé : refus.
+	if err := os.Rename(filepath.Join(a, "pin_cle.bin"), filepath.Join(a, "pin_cle.bin.mis-de-cote")); err != nil {
+		t.Fatal(err)
+	}
+	if mt, _ := essayer(a, "lea", pinLea, "10.0.0.2", t0.Add(time.Hour)); mt.Action != "refus" {
+		t.Fatalf("sans clé : %+v", mt)
+	}
+	// Liste d'un hub 0.7 (sans clé) : vérifiée comme avant.
+	c := stocker(listeTest(t))
+	if mt, err := essayer(c, "lea", pinLea, "10.0.0.1", t0); err != nil || mt.Action != "entree" {
+		t.Fatalf("liste sans enveloppe : %+v %v", mt, err)
+	}
 }

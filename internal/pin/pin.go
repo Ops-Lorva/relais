@@ -4,7 +4,9 @@
 package pin
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/binary"
 	"errors"
@@ -159,4 +161,18 @@ func Empreinte(pin string, p Parametres) ([]byte, error) {
 // Egal compare deux empreintes en temps constant.
 func Egal(a, b []byte) bool {
 	return subtle.ConstantTimeCompare(a, b) == 1
+}
+
+// TailleCleBoitier est la taille de la clé propre à un boîtier.
+const TailleCleBoitier = 32
+
+// Envelopper rend l'empreinte e liée à la clé cle d'un boîtier
+// (HMAC-SHA256) : le hub envoie à chaque boîtier ses propres empreintes,
+// et le boîtier ne vérifie un PIN qu'avec sa clé, gardée à part (E1 de
+// l'audit v1). Sans la clé, l'empreinte enveloppée ne permet aucune
+// recherche du PIN ; copiée sur un autre boîtier, elle n'y vaut rien.
+func Envelopper(cle, e []byte) []byte {
+	h := hmac.New(sha256.New, cle)
+	h.Write(e)
+	return h.Sum(nil)
 }

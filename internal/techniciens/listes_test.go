@@ -1,12 +1,15 @@
 package techniciens
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/pin"
 )
 
 // identifiants rend les identifiants d'une liste.
@@ -192,5 +195,52 @@ func TestListeParGroupe(t *testing.T) {
 	}
 	if got := liste(); len(got) != 0 {
 		t.Fatalf("groupes archivés : %v", got)
+	}
+}
+
+// TestEmpreintePropreAuBoitier : un agent qui sait vérifier une empreinte
+// enveloppée reçoit, avec sa clé propre, des empreintes qu'aucun autre
+// boîtier ne partage ; la clé est stable et scellée en base. Un agent 0.7
+// reçoit l'empreinte commune, comme avant (E1 de l'audit v1).
+func TestEmpreintePropreAuBoitier(t *testing.T) {
+	ctx := context.Background()
+	d := apptest.Deps(t)
+	nord := creerSite(t, d, "Nord")
+	lea := creerUtilisateur(t, d, "lea@example.test", "Léa", "admin", true)
+	choisir(t, d, lea, "58392040")
+	a, b, ancien := creerBoitier(t, d, "Relais-01", &nord), creerBoitier(t, d, "Relais-02", &nord), creerBoitier(t, d, "Relais-03", &nord)
+	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.8.0' WHERE id = ?`, a)
+	d.DB.Exec(`UPDATE boitiers SET version_agent = '1.0.0' WHERE id = ?`, b)
+	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.7.0' WHERE id = ?`, ancien)
+
+	brute, err := Liste(ctx, d, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commune, _ := base64.StdEncoding.DecodeString(brute[0].Empreinte)
+	la, err := ListePour(ctx, d, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lb, _ := ListePour(ctx, d, b)
+	cleA, _ := base64.StdEncoding.DecodeString(la.Cle)
+	if len(cleA) != pin.TailleCleBoitier || !la.Enveloppe || la.Cle == lb.Cle {
+		t.Fatalf("clés : %q %q", la.Cle, lb.Cle)
+	}
+	if la.Liste[0].Empreinte == lb.Liste[0].Empreinte || la.Liste[0].Empreinte == brute[0].Empreinte ||
+		la.Liste[0].Empreinte != base64.StdEncoding.EncodeToString(pin.Envelopper(cleA, commune)) {
+		t.Fatal("empreinte non propre au boîtier")
+	}
+	if encore, _ := ListePour(ctx, d, a); encore.Cle != la.Cle || encore.Liste[0].Empreinte != la.Liste[0].Empreinte {
+		t.Fatal("clé du boîtier instable")
+	}
+	var scellee []byte
+	d.DB.QueryRow(`SELECT cle_pin FROM boitiers WHERE id = ?`, a).Scan(&scellee)
+	if len(scellee) == 0 || bytes.Contains(scellee, cleA) {
+		t.Fatal("clé du boîtier absente ou en clair en base")
+	}
+	lc, _ := ListePour(ctx, d, ancien)
+	if lc.Cle != "" || lc.Enveloppe || lc.Liste[0].Empreinte != brute[0].Empreinte {
+		t.Fatalf("agent 0.7 : %+v", lc)
 	}
 }
