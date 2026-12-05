@@ -42,7 +42,7 @@ The wire protocol between agent and hub is documented in [`docs/protocole-agent.
 
 ## Features
 
-What is shipped today (hub 0.6.0, agent 0.6.0):
+What is shipped today (hub 0.6.1, agent 0.6.1):
 
 ### Hub
 
@@ -68,7 +68,9 @@ What is shipped today (hub 0.6.0, agent 0.6.0):
 | **Script catalogue** | Import of scripts with a manifest, versioned and stored encrypted; signed with Ed25519 by a publishing key (created by the hub and encrypted by its master key, publication by an admin after 2FA confirmation, or offline with `relais-sign`), then published to the whole fleet or a selection of boxes |
 | **Executions** | A script is started on a box through a form generated from its manifest; live progress by steps, output kept with secrets masked, cancellation, history; results stored in the library or the site folder |
 | **Credential vault** | Equipment credentials, global or per site, encrypted, picked at launch; sent to the box in memory only, never displayed |
-| **Equipment and assisted IOS upgrade** | Cisco IOS and IOS-XE equipment known by serial number, read by scripts (interfaces, VLANs, neighbours, storage); configuration history, encrypted, compared with secrets masked, shown in clear after re-authentication; operation prepared by a technician (image checked as compatible and fitting) that the client starts with one button on the box, credentials leaving the hub only at start. See [`docs/equipements.md`](docs/equipements.md) |
+| **Equipment** | Cisco IOS and IOS-XE equipment behind the consoles and on the site network, known by serial number; read by scripts (interfaces, VLANs, neighbours, storage), read again on demand or automatically; discovered hosts listed as “to identify”, manual addition restricted to the admin and the site's technician, after re-authentication. See [`docs/equipements.md`](docs/equipements.md) |
+| **Configurations** | Collected by a script or uploaded over TFTP by the equipment, attached to the equipment, versioned and encrypted; compared with secrets masked, shown in clear after re-authentication, with the display logged |
+| **Prepared operations** | Assisted IOS upgrade, prepared by a technician (image checked as compatible and fitting) and started by the client with one button on the box, credentials leaving the hub only at start; storage inventory of a piece of equipment, with removal of inactive files. They need agent 0.6.0: an older agent is flagged “to update” |
 | **Agent updates** | Version picked from the published Releases, or an uploaded package, checked then signed; staged rollout (`auto`) or box by box (`manuel`). An agent older than 0.5.0 is left out and flagged on its page |
 | **Backup and restore** | Complete, self-contained ZIP archive of the hub (database, library, recordings, sources), scheduled with retention, downloadable (optionally AES-256 sealed), `relais-hub backup`, `backups` and `restore`; the master key is never in it |
 | **Languages** | Interface in French, English and Spanish, chosen on the profile; before sign-in, the browser's language |
@@ -87,6 +89,7 @@ What is shipped today (hub 0.6.0, agent 0.6.0):
 | **Shared console** | One console per port, shared between the hub, the web page and the menu, one keyboard holder at a time; local sessions recorded and uploaded to the hub |
 | **Local tools** | Capture (`dumpcap`), scan (`nmap`, three profiles), ping, traceroute, DNS, with bounded duration, size and targets; CDP/LLDP neighbours heard on eth0 |
 | **Files** | Exchange folder for technicians (web page, `scp`), TFTP uploads from the equipment, captures |
+| **Operations and TFTP uploads** | Operation prepared on the hub, started on site; while it runs, the box accepts no other action. Files written by the equipment over TFTP are uploaded to the hub, and kept while it is unreachable |
 | **Label** | Printable PDF: box name, Wi‑Fi name and password, Wi‑Fi QR code, address, certificate fingerprint |
 | **Revocation** | A revoked box renames its identity and hub data (nothing is deleted), goes back to its installation settings and can be paired again from the web page, the menu or the command line |
 | **Scripts** | Signed scripts checked against the box's trusted key (first key received, then a signed rotation or one accepted on site); run under the `relais-script` account, without root or direct access to the serial port; helper library in shell and Python (console, SSH, telnet, file upload); started from the web page or the SSH menu, offline included; unsigned local scripts for technicians |
@@ -102,8 +105,8 @@ Requirements: Docker with Compose v2, a domain name served over HTTPS by a rever
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.1/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.1/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # edit .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -122,8 +125,8 @@ Full procedure, reverse proxy notes, updates, backups: [`INSTALL.md`](INSTALL.md
 On a Debian 13 or Raspberry Pi OS 13 box, as root, with a pairing code created in the hub (Boxes, Add):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.6.0/deploy/install.sh \
-  | sudo sh -s -- --version 0.6.0 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.6.1/deploy/install.sh \
+  | sudo sh -s -- --version 0.6.1 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 The script adds Relais's signed APT repository (`https://ops-lorva.github.io/relais/apt/`, suite `stable`; the signing key is checked against a fingerprint fixed in the script) and installs the `relais-agent` package from it with its dependencies (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). It asks for the host name, time zone, SSH password login and access to the web page from the client network, draws the management Wi‑Fi and the `tech` password, writes the certificate and the label (`/root/relais-etiquette.pdf`), pairs the box and starts the service. The Wi‑Fi and `tech` passwords are shown once, at the end: write them down. Run it again to update; an agent 0.2 installation is taken over without losing its pairing. To keep the code out of `ps`, pass it in `RELAIS_PAIRING_CODE` instead of `--code`. Non-interactive options, troubleshooting: [`docs/agent-installation.md`](docs/agent-installation.md) (French).

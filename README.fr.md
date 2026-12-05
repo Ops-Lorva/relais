@@ -42,7 +42,7 @@ Le protocole entre l'agent et le hub est décrit dans [`docs/protocole-agent.md`
 
 ## Fonctionnalités
 
-Ce qui est livré aujourd'hui (hub 0.6.0, agent 0.6.0) :
+Ce qui est livré aujourd'hui (hub 0.6.1, agent 0.6.1) :
 
 ### Hub
 
@@ -68,7 +68,9 @@ Ce qui est livré aujourd'hui (hub 0.6.0, agent 0.6.0) :
 | **Catalogue de scripts** | Import de scripts avec manifeste, versionnés et stockés chiffrés ; signés en Ed25519 par une clé de publication (créée par le hub et chiffrée par sa clé maîtresse, publication par un admin après confirmation 2FA, ou hors ligne avec `relais-sign`), puis publiés vers tout le parc ou une sélection de boîtiers |
 | **Exécutions** | Lancement d'un script sur un boîtier par un formulaire généré depuis son manifeste ; suivi en direct par étapes, sortie gardée avec les secrets masqués, annulation, historique ; résultats rangés dans la bibliothèque ou le dossier du site |
 | **Coffre d'identifiants** | Identifiants des équipements, globaux ou par site, chiffrés, choisis au lancement ; transmis au boîtier en mémoire seulement, jamais affichés |
-| **Équipements et mise à jour IOS assistée** | Équipements Cisco IOS et IOS-XE connus par leur numéro de série, lus par des scripts (interfaces, VLAN, voisins, stockage) ; historique des configurations, chiffrées, comparées secrets masqués, affichées en clair sous revalidation ; opération préparée par un technicien (image vérifiée compatible et qui rentre) que le client lance d'un bouton sur le boîtier, les identifiants ne partant qu'au lancement. Voir [`docs/equipements.md`](docs/equipements.md) |
+| **Équipements** | Équipements Cisco IOS et IOS-XE derrière les consoles et sur le réseau du site, connus par leur numéro de série ; lus par des scripts (interfaces, VLAN, voisins, stockage), relus à la demande ou automatiquement ; hôtes découverts listés « à identifier », ajout à la main réservé à l'admin et au technicien du site, sous revalidation. Voir [`docs/equipements.md`](docs/equipements.md) |
+| **Configurations** | Relevées par un script ou déposées en TFTP par l'équipement, rattachées à l'équipement, versionnées et chiffrées ; comparées secrets masqués, affichées en clair sous revalidation, affichage journalisé |
+| **Opérations préparées** | Mise à jour IOS assistée, préparée par un technicien (image vérifiée compatible et qui rentre) et lancée par le client d'un bouton sur le boîtier, les identifiants ne partant qu'au lancement ; inventaire du stockage d'un équipement, avec suppression des fichiers inactifs. Demandent un agent 0.6.0 : un agent plus ancien est signalé « à mettre à jour » |
 | **Mise à jour de l'agent** | Version choisie parmi les Releases publiées, ou paquet téléversé, vérifiée puis signée ; déploiement progressif (`auto`) ou boîtier par boîtier (`manuel`). Un agent antérieur à 0.5.0 est écarté et signalé sur sa fiche |
 | **Sauvegarde et restauration** | Archive ZIP complète et autonome du hub (base, bibliothèque, enregistrements, sources), planifiée avec rétention, téléchargeable (scellée en AES-256 au choix), `relais-hub backup`, `backups` et `restore` ; la clé maîtresse n'y est jamais |
 | **Langues** | Interface en français, anglais et espagnol, choisie sur le profil ; avant connexion, la langue du navigateur |
@@ -87,6 +89,7 @@ Ce qui est livré aujourd'hui (hub 0.6.0, agent 0.6.0) :
 | **Console partagée** | Une console par port, partagée entre le hub, la page web et le menu, un seul détenteur du clavier ; sessions locales enregistrées et remontées au hub |
 | **Outils locaux** | Capture (`dumpcap`), scan (`nmap`, trois profils), ping, traceroute, DNS, avec durée, taille et cibles bornées ; voisins CDP/LLDP entendus sur eth0 |
 | **Fichiers** | Dossier d'échange des techniciens (page web, `scp`), dépôts TFTP des équipements, captures |
+| **Opérations et dépôts TFTP** | Opération préparée sur le hub, démarrée sur place ; pendant qu'elle tourne, le boîtier n'accepte aucune autre action. Les fichiers que les équipements écrivent en TFTP montent au hub, et sont gardés tant qu'il est injoignable |
 | **Étiquette** | PDF imprimable : nom du boîtier, nom et mot de passe du Wi‑Fi, QR code du Wi‑Fi, adresse, empreinte du certificat |
 | **Révocation** | Un boîtier révoqué renomme son identité et les données du hub (rien n'est supprimé), revient à ses réglages d'installation et se réappaire depuis la page web, le menu ou la ligne de commande |
 | **Scripts** | Scripts signés vérifiés contre la clé de confiance du boîtier (première clé reçue, puis rotation signée ou acceptée sur place) ; exécutés sous le compte `relais-script`, sans root ni accès direct au port série ; bibliothèque d'aide shell et Python (console, SSH, telnet, dépôt de fichiers) ; lancement depuis la page web ou le menu SSH, hors ligne compris ; scripts locaux non signés pour les techniciens |
@@ -102,8 +105,8 @@ Prérequis : Docker avec Compose v2, un nom de domaine servi en HTTPS par un pro
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.1/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.1/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # éditer .env : RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -122,8 +125,8 @@ Procédure complète, proxy inverse, mises à jour, sauvegardes : [`INSTALL.md`]
 Sur un boîtier Debian 13 ou Raspberry Pi OS 13, en root, avec un code d'appairage créé dans le hub (Boîtiers, Ajouter) :
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.6.0/deploy/install.sh \
-  | sudo sh -s -- --version 0.6.0 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.6.1/deploy/install.sh \
+  | sudo sh -s -- --version 0.6.1 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 Le script ajoute le dépôt APT signé de Relais (`https://ops-lorva.github.io/relais/apt/`, suite `stable` ; la clé de signature est vérifiée contre une empreinte figée dans le script) et en installe le paquet `relais-agent` avec ses dépendances (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). Il demande le nom d'hôte, le fuseau, le SSH par mot de passe et l'accès à la page web depuis le réseau client, tire le Wi‑Fi de gestion et le mot de passe de `tech`, écrit le certificat et l'étiquette (`/root/relais-etiquette.pdf`), appaire le boîtier et démarre le service. Les mots de passe du Wi‑Fi et de `tech` ne s'affichent qu'une fois, à la fin : les noter. Le relancer met à jour ; une installation de l'agent 0.2 est reprise sans perdre son appairage. Pour que le code n'apparaisse pas dans `ps`, le passer dans `RELAIS_PAIRING_CODE` plutôt que par `--code`. Options non interactives, dépannage : [`docs/agent-installation.md`](docs/agent-installation.md).
