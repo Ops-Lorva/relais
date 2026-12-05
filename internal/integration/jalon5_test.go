@@ -192,7 +192,7 @@ func TestBoutEnBoutScripts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	attendre(t, "exécution locale finie", func() bool {
+	attendreAu(t, delaiScript, "exécution locale finie", func() bool {
 		for _, e := range b.moteur.Historique() {
 			if e.ID == xl {
 				return e.Fin != 0
@@ -281,10 +281,15 @@ func TestBoutEnBoutScripts(t *testing.T) {
 	}
 }
 
+// delaiScript borne l'attente d'une exécution de script : ici, chaque
+// appel à la bibliothèque d'aide (relais-agent aide) lance le binaire de
+// test, bien plus lent à démarrer sous -race (facteurRace).
+const delaiScript = delaiEtape * facteurRace
+
 // executionFinie attend l'exécution x à l'état etat et rend sa page.
 func executionFinie(t *testing.T, h *hub, n *navigateur, x, etat string) string {
 	t.Helper()
-	attendre(t, "exécution "+x+" "+etat, func() bool {
+	attendreAu(t, delaiScript, "exécution "+x+" "+etat, func() bool {
 		return compter(t, h, `SELECT COUNT(*) FROM executions WHERE id = ? AND etat NOT IN ('preparation', 'encours')`, x) == 1
 	})
 	var e, erreur string
