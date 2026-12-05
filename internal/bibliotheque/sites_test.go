@@ -37,40 +37,17 @@ func TestRacineSiteAuPremierBesoin(t *testing.T) {
 	}
 }
 
-func TestNoeudSites(t *testing.T) {
-	d, mux, g := preparerGarde(t)
-	if _, err := d.DB.Exec(`INSERT INTO sites (id, nom, cree_le) VALUES (3, 'Atelier Sud', 0)`); err != nil {
-		t.Fatal(err)
-	}
-	b := lire(mux, "/library", admin).Body.String()
-	for _, attendu := range []string{">Sites<", `href="/library?folder=` + id(g.racine1) + `"`, "Clinique Nord", "Cabinet Est",
-		`href="/library?site=3"`, "Atelier Sud"} {
-		if !strings.Contains(b, attendu) {
-			t.Errorf("%q absent :\n%s", attendu, b)
-		}
-	}
-	b = lire(mux, "/library", lea3).Body.String()
-	if !strings.Contains(b, "Clinique Nord") || strings.Contains(b, "Cabinet Est") || strings.Contains(b, "Atelier Sud") {
-		t.Errorf("sites vus par Léa :\n%s", b)
-	}
-
-	// Ouvrir un site sans arbre le crée, puis mène à sa racine.
-	w := lire(mux, "/library?site=3", admin)
-	racine := compter(t, d, `SELECT IFNULL(MAX(id), 0) FROM dossiers WHERE site_id = 3 AND parent_id IS NULL`)
-	if w.Code != http.StatusSeeOther || racine == 0 || w.Header().Get("Location") != "/library?folder="+id(int64(racine)) {
-		t.Fatalf("ouverture : %d %q (racine %d)", w.Code, w.Header().Get("Location"), racine)
-	}
-	b = lire(mux, "/library?folder="+id(int64(racine)), admin).Body.String()
-	if !strings.Contains(b, `aria-current="page">Atelier Sud<`) {
+// TestFilDossierDeSite : un dossier de site s'ouvre encore par son
+// adresse, son fil d'Ariane porte le nom du site ; un site invisible ne
+// s'ouvre pas.
+func TestFilDossierDeSite(t *testing.T) {
+	_, mux, g := preparerGarde(t)
+	b := lire(mux, "/library?folder="+id(g.racine1), admin).Body.String()
+	if !strings.Contains(b, `aria-current="page">Clinique Nord<`) {
 		t.Errorf("fil d'Ariane :\n%s", b)
 	}
-
-	// Un site invisible ne s'ouvre pas, et rien n'est créé.
-	if w := lire(mux, "/library?site=3", lea3); w.Code != http.StatusNotFound {
+	if w := lire(mux, "/library?folder="+id(g.racine2), lea3); w.Code != http.StatusNotFound {
 		t.Errorf("site invisible : %d", w.Code)
-	}
-	if w := lire(mux, "/library?site=99", admin); w.Code != http.StatusNotFound {
-		t.Errorf("site inconnu : %d", w.Code)
 	}
 }
 

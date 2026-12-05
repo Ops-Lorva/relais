@@ -79,8 +79,8 @@ func TestGardeArbre(t *testing.T) {
 			t.Errorf("GET %s : arbre du site 2 visible :\n%s", chemin, b)
 		}
 	}
-	if b := lire(mux, "/library", admin).Body.String(); !strings.Contains(b, "Rapports") {
-		t.Error("l'admin ne voit pas l'arbre du site 2")
+	if w := lire(mux, "/library?folder="+id(g.rapports), admin); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "est-secret.md") {
+		t.Errorf("l'admin n'ouvre pas le dossier du site 2 : %d", w.Code)
 	}
 }
 

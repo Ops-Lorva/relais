@@ -53,24 +53,52 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /library/move", auth.Admin(func(w http.ResponseWriter, r *http.Request) { deplacerGlisse(w, r, d) }))
 	mux.HandleFunc("POST /library/folders/{id}/results", auth.Admin(func(w http.ResponseWriter, r *http.Request) { reglerResultatsIci(w, r, d) }))
 	mux.HandleFunc("POST /library/folders/{id}/delete", auth.Admin(func(w http.ResponseWriter, r *http.Request) { supprimer(w, r, d) }))
-	mux.HandleFunc("POST /library/files", auth.Admin(func(w http.ResponseWriter, r *http.Request) { envoyer(w, r, d) }))
+	mux.HandleFunc("POST /library/files", func(w http.ResponseWriter, r *http.Request) { envoyer(w, r, d) })
 	mux.HandleFunc("GET /library/files/{id}", func(w http.ResponseWriter, r *http.Request) { pageFichier(w, r, d) })
 	mux.HandleFunc("POST /library/files/{id}", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifierFichier(w, r, d) }))
 	mux.HandleFunc("POST /library/files/{id}/move", auth.Admin(func(w http.ResponseWriter, r *http.Request) { deplacerFi(w, r, d) }))
-	mux.HandleFunc("GET /library/files/{id}/download", func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) })
-	mux.HandleFunc("POST /library/files/{id}/send", func(w http.ResponseWriter, r *http.Request) { envoyerVers(w, r, d) })
+	mux.HandleFunc("GET /library/files/{id}/download", siSensible(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) }))
+	mux.HandleFunc("POST /library/files/{id}/send", siSensible(d, func(w http.ResponseWriter, r *http.Request) { envoyerVers(w, r, d) }))
 	mux.HandleFunc("GET /library/sources/{id}", func(w http.ResponseWriter, r *http.Request) { pageElement(w, r, d) })
 	mux.HandleFunc("POST /library/sources/{id}/copy", auth.Admin(func(w http.ResponseWriter, r *http.Request) { copierElement(w, r, d) }))
+}
+
+// siSensible passe h sous auth.ExigerElevation quand le fichier {id} est
+// rangé dans un dossier sensible ; un fichier invisible ou inconnu suit
+// le chemin ordinaire (404 rendu par h).
+func siSensible(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
+	eleve := auth.ExigerElevation(d, h)
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := parametre(r.PathValue("id"))
+		if !ok || id == nil {
+			h(w, r)
+			return
+		}
+		ctx := r.Context()
+		if FichierVisible(ctx, d, app.UtilisateurDe(ctx), *id) != nil {
+			h(w, r)
+			return
+		}
+		sensible, err := Sensible(ctx, d, *id)
+		switch {
+		case err != nil:
+			erreur(w, r, err)
+		case sensible:
+			eleve(w, r)
+		default:
+			h(w, r)
+		}
+	}
 }
 
 // vueBibliotheque est la donnée de la page bibliotheque.
 type vueBibliotheque struct {
 	Arbre     []Noeud // dossiers de la bibliothèque
-	Sites     []Noeud // section « Sites » (voir noeudsSites)
 	Fil       []Noeud
 	Courant   *Noeud
 	Parents   []Noeud // destinations possibles du dossier courant
 	Resultats bool    // le dossier courant reçoit les dépôts « bibliotheque » des scripts
+	Deposer   bool    // l'utilisateur peut déposer dans le dossier courant
 	Fichiers  []Fichier
 	Types     []choixType
 	Stockage  Stockage
@@ -89,6 +117,7 @@ type vueFichier struct {
 	Cibles    []cible               // boîtiers visibles en ligne
 	Durees    []int                 // fenêtres de service proposées, en heures
 	Places    []transferts.Place    // le fichier rentre-t-il sur l'équipement branché
+	Sensible  bool                  // téléchargement et envoi sous élévation
 }
 
 // cible est un boîtier vers lequel envoyer un fichier.
@@ -173,7 +202,7 @@ func pageBibliotheque(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	if v := r.URL.Query().Get("site"); v != "" {
-		ouvrirSite(w, r, d, v)
+		versFichiersDuSite(w, r, v)
 		return
 	}
 	id, ok := parametre(r.URL.Query().Get("folder"))
@@ -203,10 +232,6 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 			v.Arbre = append(v.Arbre, n)
 		}
 	}
-	if v.Sites, err = noeudsSites(ctx, d, app.UtilisateurDe(ctx), liste); err != nil {
-		erreur(w, r, err)
-		return
-	}
 	v.Stockage, v.Disque = stockage(d)
 	elements, err := elementsFichiers(ctx, d)
 	if err != nil {
@@ -233,6 +258,7 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 			return
 		}
 		v.Resultats = resultats == courant
+		v.Deposer = peutDeposer(app.UtilisateurDe(ctx), v.Courant.SiteID)
 		if v.Fichiers, err = fichiersDuDossier(ctx, d, courant); err != nil {
 			erreur(w, r, err)
 			return
@@ -241,19 +267,26 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 	ui.Afficher(w, r, gabarits, "bibliotheque", ui.Page{Code: code, Titre: i18n.TC(ctx, "library.title"), Nav: "bibliotheque", Donnees: v, Message: message})
 }
 
-// ouvrirSite mène à la racine de l'arbre du site, créée au premier besoin.
-func ouvrirSite(w http.ResponseWriter, r *http.Request, d *app.Deps, v string) {
+// versFichiersDuSite mène l'ancienne entrée d'un site dans la
+// bibliothèque (/library?site=N) à l'onglet Fichiers du site, qui vérifie
+// les droits ; rien n'est créé.
+func versFichiersDuSite(w http.ResponseWriter, r *http.Request, v string) {
 	site, ok := parametre(v)
-	if !ok || site == nil || !auth.PeutVoirSite(app.UtilisateurDe(r.Context()), site) {
+	if !ok || site == nil {
 		introuvable(w, r)
 		return
 	}
-	racine, err := RacineSite(r.Context(), d, *site)
-	if err != nil {
-		erreur(w, r, err)
-		return
+	http.Redirect(w, r, "/sites/"+strconv.FormatInt(*site, 10)+"/files", http.StatusMovedPermanently)
+}
+
+// peutDeposer dit si u dépose dans un dossier du site site (0 =
+// bibliothèque) : la bibliothèque reste à l'admin, un dossier de site est
+// ouvert à qui peut agir sur le site (auth.PeutAgir).
+func peutDeposer(u *app.Utilisateur, site int64) bool {
+	if site == 0 {
+		return u.EstAdmin()
 	}
-	versDossier(w, r, racine)
+	return auth.PeutAgir(u, &site)
 }
 
 func erreur(w http.ResponseWriter, r *http.Request, err error) {
@@ -482,6 +515,15 @@ func envoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 				introuvable(w, r)
 				return
 			}
+			site, _, err := portee(r.Context(), d, dossierID)
+			if err != nil {
+				erreur(w, r, err)
+				return
+			}
+			if !peutDeposer(u, site) {
+				ui.Erreur(w, r, http.StatusForbidden, i18n.TC(r.Context(), "auth.error.forbidden"))
+				return
+			}
 			mf := m
 			var contenu io.Reader = part
 			if mf.Type == "" {
@@ -555,6 +597,10 @@ func afficherFichier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int
 		return
 	}
 	v := vueFichier{Fichier: f, Fil: fil(liste, f.DossierID), Dossiers: liste, Types: choixTypes(), Durees: durees}
+	if v.Sensible, err = dossierSensible(ctx, d, f.DossierID); err != nil {
+		erreur(w, r, err)
+		return
+	}
 	if v.Presences, err = transferts.Etat(ctx, d, id, u); err != nil {
 		erreur(w, r, err)
 		return
@@ -640,8 +686,17 @@ func telecharger(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	defer src.Close()
+	sensible, err := dossierSensible(ctx, d, f.DossierID)
+	if err != nil {
+		erreur(w, r, err)
+		return
+	}
+	action := "library.audit.downloaded"
+	if sensible {
+		action = "library.audit.sensitive_download"
+	}
 	u := app.UtilisateurDe(ctx)
-	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "library.audit.downloaded", f.Nom); err != nil {
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, action, f.Nom); err != nil {
 		erreur(w, r, err)
 		return
 	}
@@ -700,7 +755,15 @@ func envoyerVers(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		afficherFichier(w, r, d, id, http.StatusBadRequest, i18n.TC(ctx, "library.send.error.duration"))
 		return
 	}
+	sensible, err := Sensible(ctx, d, id)
+	if err != nil {
+		erreur(w, r, err)
+		return
+	}
 	_, err = transferts.Preparer(ctx, d, app.UtilisateurDe(ctx), *boitier, id, time.Duration(heures)*time.Hour)
+	if err == nil && sensible {
+		err = journaliserEnvoiSensible(ctx, d, *boitier, id)
+	}
 	switch {
 	case errors.Is(err, transferts.ErrIntrouvable):
 		introuvable(w, r)
@@ -711,4 +774,15 @@ func envoyerVers(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	default:
 		http.Redirect(w, r, "/library/files/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 	}
+}
+
+// journaliserEnvoiSensible inscrit au journal l'envoi du fichier sensible
+// id vers le boîtier.
+func journaliserEnvoiSensible(ctx context.Context, d *app.Deps, boitierID, id int64) error {
+	f, err := lireFichier(ctx, d, id)
+	if err != nil {
+		return err
+	}
+	u := app.UtilisateurDe(ctx)
+	return journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, &boitierID, "library.audit.sensitive_sent", f.Nom)
 }

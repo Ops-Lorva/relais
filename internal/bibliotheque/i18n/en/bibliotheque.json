@@ -59,5 +59,9 @@
   "library.results.set": "Store script results here",
   "library.results.hint": "Files a script sends to the library land in this folder",
   "library.error.results_site": "Results go to a library folder",
-  "library.audit.results_folder": "Stores script results in folder"
+  "library.audit.results_folder": "Stores script results in folder",
+  "library.configs.folder": "Configurations",
+  "library.sensitive": "Sensitive",
+  "library.audit.sensitive_download": "Downloads the sensitive file",
+  "library.audit.sensitive_sent": "Sends the sensitive file"
 }

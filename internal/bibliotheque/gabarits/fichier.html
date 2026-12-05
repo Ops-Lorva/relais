@@ -1,7 +1,7 @@
 {{define "contenu"}}{{$v := .Donnees}}{{$f := $v.Fichier}}{{$admin := estAdmin .Utilisateur}}
 <div style="font-size:14px;color:var(--muted)"><a href="/library" style="color:inherit">{{t "library.title"}}</a>{{range $v.Fil}} › <a href="/library?folder={{.ID}}" style="color:inherit">{{.Nom}}</a>{{end}}</div>
-<div class="hrow"><h3 style="overflow-wrap:anywhere">{{$f.Nom}}</h3>{{with $f.Copie}}<span class="badge">{{t "library.sources.copied_from" .}}</span>{{end}}{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
-  <div class="right"><a class="btn pri" href="/library/files/{{$f.ID}}/download">{{t "library.download"}}</a></div></div>
+<div class="hrow"><h3 style="overflow-wrap:anywhere">{{$f.Nom}}</h3>{{if $v.Sensible}}<span class="badge" data-sensible title="{{t "library.sensitive"}}" aria-label="{{t "library.sensitive"}}">🔒</span>{{end}}{{with $f.Copie}}<span class="badge">{{t "library.sources.copied_from" .}}</span>{{end}}{{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+  <div class="right">{{if $v.Sensible}}<form method="get" action="/library/files/{{$f.ID}}/download" data-elevation><button class="btn pri" type="submit">{{t "library.download"}}</button></form>{{else}}<a class="btn pri" href="/library/files/{{$f.ID}}/download">{{t "library.download"}}</a>{{end}}</div></div>
 <div class="meta"><span>{{t "library.col.size"}} <b>{{taille $f.Taille}}</b></span><span>{{t "library.meta.added"}} <b>{{date $f.AjouteLe}}</b></span>{{with $f.AjoutePar}}<span>{{t "library.meta.by"}} <b>{{.}}</b></span>{{end}}</div>
 <div class="card"><h4>{{t "library.checksums"}}</h4>
   <ul class="list">
@@ -25,7 +25,7 @@
   </ul>
   {{- end}}
   {{- if $v.Cibles}}
-  <form class="row" method="post" action="/library/files/{{$f.ID}}/send" style="margin-top:10px">
+  <form class="row" method="post" action="/library/files/{{$f.ID}}/send" style="margin-top:10px"{{if $v.Sensible}} data-elevation{{end}}>
     <select name="boitier" aria-label="{{t "library.send.device"}}" style="flex:1;min-width:180px">
       {{- range $v.Cibles}}<option value="{{.ID}}">{{.Nom}}</option>{{end}}
     </select>

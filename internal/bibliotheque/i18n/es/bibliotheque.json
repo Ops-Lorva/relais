@@ -59,5 +59,9 @@
   "library.results.set": "Guardar aquí los resultados de los scripts",
   "library.results.hint": "Los archivos que un script envía a la biblioteca llegan a esta carpeta",
   "library.error.results_site": "Los resultados se guardan en una carpeta de la biblioteca",
-  "library.audit.results_folder": "Guarda los resultados de los scripts en la carpeta"
+  "library.audit.results_folder": "Guarda los resultados de los scripts en la carpeta",
+  "library.configs.folder": "Configuraciones",
+  "library.sensitive": "Sensible",
+  "library.audit.sensitive_download": "Descarga el archivo sensible",
+  "library.audit.sensitive_sent": "Envía el archivo sensible"
 }

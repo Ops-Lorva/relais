@@ -4,13 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"slices"
-	"sort"
-	"strings"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
-	"github.com/Ops-Lorva/relais/internal/auth"
 )
 
 // Dossiers par site : l'arbre d'un site est fait des mêmes dossiers que la
@@ -96,43 +92,4 @@ func ContenuSite(ctx context.Context, d *app.Deps, siteID int64) (Contenu, error
 	}
 	c.Fichiers, err = fichiersDuDossier(ctx, d, c.Racine)
 	return c, err
-}
-
-// noeudsSites rend la section « Sites » de l'arbre : l'arbre de chaque site
-// (nœuds de liste dont SiteID est non nul), plus, pour chaque site visible
-// par u sans arbre encore, un nœud d'ID nul qui mène à /library?site=. Les
-// sites sont triés par nom.
-func noeudsSites(ctx context.Context, d *app.Deps, u *app.Utilisateur, liste []Noeud) ([]Noeud, error) {
-	var groupes [][]Noeud
-	for _, n := range liste {
-		switch {
-		case n.SiteID == 0:
-		case n.Racine:
-			groupes = append(groupes, []Noeud{n})
-		case len(groupes) > 0:
-			groupes[len(groupes)-1] = append(groupes[len(groupes)-1], n)
-		}
-	}
-	rows, err := d.DB.QueryContext(ctx, `SELECT s.id, s.nom FROM sites s
-		WHERE NOT EXISTS (SELECT 1 FROM dossiers d WHERE d.site_id = s.id AND d.parent_id IS NULL)`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		n := Noeud{Racine: true}
-		if err := rows.Scan(&n.SiteID, &n.Nom); err != nil {
-			return nil, err
-		}
-		if auth.PeutVoirSite(u, &n.SiteID) {
-			groupes = append(groupes, []Noeud{n})
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	sort.SliceStable(groupes, func(i, j int) bool {
-		return strings.ToLower(groupes[i][0].Nom) < strings.ToLower(groupes[j][0].Nom)
-	})
-	return slices.Concat(groupes...), nil
 }
