@@ -108,7 +108,8 @@ func TestDepotTFTPNomDuFichier(t *testing.T) {
 // fenêtre d'une exécution (agent 0.8.0) est rangé avec le site de
 // l'exécution, sans la puce « Déposé par le réseau » ; un boîtier sans
 // site le range comme avant ; l'exécution d'un autre boîtier est refusée,
-// un identifiant mal formé aussi (M2 de l'audit v1).
+// une exécution du hub inconnue aussi (comme HandlerDepots), un
+// identifiant mal formé aussi (M2 de l'audit v1).
 func TestDepotTFTPAttenduParUneExecution(t *testing.T) {
 	d := preparer(t)
 	h := HandlerTFTP(d)
@@ -121,6 +122,7 @@ func TestDepotTFTPAttenduParUneExecution(t *testing.T) {
 		{"exécution locale pas encore connue", "jeton-1", "l-0000000000000009", http.StatusCreated},
 		{"boîtier sans site", "jeton-3", "h-0000000000000003", http.StatusCreated},
 		{"exécution d'un autre boîtier", "jeton-1", "h-0000000000000002", http.StatusNotFound},
+		{"exécution du hub inconnue", "jeton-1", "h-00000000000000ff", http.StatusNotFound},
 		{"identifiant mal formé", "jeton-1", "../x", http.StatusBadRequest},
 	} {
 		if w := deposerTFTPPour(h, cas.jeton, cas.exec, "router-confg", somme(c), c); w.Code != cas.code {

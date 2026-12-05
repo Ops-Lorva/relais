@@ -29,7 +29,7 @@ var tailleMax int64 = 8 << 20
 var (
 	ErrType       = errors.New("configs: type de dépôt inconnu")
 	ErrTropGrosse = errors.New("configs: configuration trop grosse")
-	ErrExecution  = errors.New("configs: exécution d'un autre boîtier")
+	ErrExecution  = errors.New("configs: exécution d'un autre boîtier ou inconnue du hub")
 )
 
 // maintenant donne l'heure d'un dépôt ; remplacée par les tests.
@@ -106,6 +106,10 @@ func deposer(ctx context.Context, d *app.Deps, boitierID int64, execID, nom, typ
 		err := d.DB.QueryRowContext(ctx, `SELECT boitier_id, site_id, IFNULL(connexion, '') FROM executions WHERE id = ?`, execID).
 			Scan(&boitier, &siteExec, &connexion)
 		switch {
+		case errors.Is(err, sql.ErrNoRows) && strings.HasPrefix(execID, "h-"):
+			// Une exécution du hub est connue dès son lancement : refusée
+			// comme dans executions.HandlerDepots.
+			return 0, ErrExecution
 		case errors.Is(err, sql.ErrNoRows): // exécution locale pas encore connue : site du boîtier
 		case err != nil:
 			return 0, err

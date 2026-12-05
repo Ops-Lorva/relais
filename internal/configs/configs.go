@@ -73,7 +73,7 @@ func Deposer(ctx context.Context, d *app.Deps, boitierID int64, execID string, n
 // sans la marque « déposé par le réseau », que garde un dépôt sans
 // exécution (agent plus ancien). 201 gardé ; 400 en-tête ou exécution mal
 // formés, empreinte fausse ; 401 jeton refusé ; 404 exécution d'un autre
-// boîtier ; 413 trop gros.
+// boîtier, ou du hub inconnue ; 413 trop gros.
 func HandlerTFTP(d *app.Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		boitierID, _, ok := tunnel.BoitierDuJeton(w, r, d)
