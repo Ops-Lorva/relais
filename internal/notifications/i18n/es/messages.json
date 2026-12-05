@@ -53,7 +53,7 @@
   "notifications.events.maj_agent.echec": "Fallo de una actualización del agente",
   "notifications.event.maj_agent.echec.subject": "Actualización del agente fallida en {0}",
   "notifications.event.maj_agent.echec.text": "La actualización del agente ha fallado en {0}; la caja ha vuelto a su versión anterior o espera una reanudación.",
-  "notifications.events.cle.non_reconnue": "Clave de publicación no reconocida",
+  "notifications.events.cle.non_reconnue": "Clave de firma no reconocida",
   "notifications.event.cle.non_reconnue.subject": "{0} rechaza la clave de publicación",
   "notifications.event.cle.non_reconnue.text": "{0} no reconoce la clave de publicación del hub. Un técnico debe aceptarla en la caja (página web o menú) tras comparar su huella.",
   "notifications.events.scripts.isolement_reseau": "Aislamiento de red de los scripts no garantizado",

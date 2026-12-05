@@ -1,10 +1,8 @@
 {
   "profile.ssh.title": "SSH jump",
-  "profile.ssh.fingerprint": "Hub key fingerprint:",
   "profile.ssh.known_hosts": "Line to add to ~/.ssh/known_hosts:",
   "profile.ssh.config": "Example for ~/.ssh/config:",
   "profile.ssh.box_pattern": "box-name",
-  "profile.ssh.usage": "Or, without configuration:",
   "profile.ssh_config.download": "SSH config",
   "profile.ssh_config.include": "At the top of ~/.ssh/config:",
   "profile.ssh_config.curl": "Update with curl:",

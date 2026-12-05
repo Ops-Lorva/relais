@@ -1,8 +1,5 @@
 {
   "executions.scripts.title": "Scripts",
-  "executions.scripts.none": "Aucun script signé dans le catalogue",
-  "executions.device": "Fiche du boîtier",
-  "executions.script": "Fiche du script",
   "executions.run": "Lancer",
   "executions.cancel": "Annuler",
   "executions.download": "Télécharger",
@@ -33,8 +30,6 @@
   "executions.list.timeout": "pas de réponse du boîtier en 10 s",
   "executions.list.offline": "boîtier hors ligne",
   "executions.col.script": "Script",
-  "executions.col.version": "Version",
-  "executions.col.audience": "Public",
   "executions.col.device": "Boîtier",
   "executions.col.site": "Site",
   "executions.col.by": "Lancé par",

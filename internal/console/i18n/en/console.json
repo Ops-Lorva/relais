@@ -29,7 +29,6 @@
   "console.terminal.take": "Take control",
   "console.terminal.release": "Release control",
   "console.terminal.break": "Break",
-  "console.terminal.actions": "Actions on {0}",
   "console.terminal.reconnect": "Reconnect",
   "console.terminal.closed": "Session closed"
 }

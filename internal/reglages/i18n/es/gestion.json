@@ -1,10 +1,5 @@
 {
   "settings.wifi.management": "Wi‑Fi de gestión",
-  "settings.wifi.management.on": "activado",
-  "settings.wifi.management.off": "desactivado",
-  "settings.wifi.management.apply": "Aplicar",
-  "settings.wifi.management.hint": "Desactivado, un equipo ya no levanta su punto de acceso, ni siquiera al reiniciar. La ficha de un equipo puede imponerlo solo para él. Un equipo revocado lo vuelve a encender.",
-  "settings.application.wifi_off": "Wi‑Fi de gestión desactivado",
   "settings.error.wifi_management": "Wi‑Fi de gestión: opción desconocida",
   "settings.error.device": "Equipo no encontrado",
   "settings.audit.wifi_enabled": "Activa el Wi‑Fi de gestión",

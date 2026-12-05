@@ -29,7 +29,6 @@
   "console.terminal.take": "Prendre la main",
   "console.terminal.release": "Rendre la main",
   "console.terminal.break": "Break",
-  "console.terminal.actions": "Actions sur {0}",
   "console.terminal.reconnect": "Reconnecter",
   "console.terminal.closed": "Session fermée"
 }

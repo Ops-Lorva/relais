@@ -5,7 +5,7 @@
   "scripts.publication.all": "Tout le parc",
   "scripts.publication.withdraw": "Retirer",
   "scripts.publication.publish": "Signer et publier",
-  "scripts.publication.key": "Clé de publication",
+  "scripts.publication.key": "Clé de signature",
   "scripts.publication.refused": "Refusé par",
   "scripts.publication.target": "Cible"
 }

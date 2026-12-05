@@ -1,15 +1,5 @@
 {
   "settings.error.confirm": "Confirmation required",
-  "settings.wifi.change_everywhere.confirm": "Draw a new password for every device",
   "settings.wifi.new_password": "New management Wi‑Fi password",
-  "settings.wifi.new_password.once": "Shown only once. Online devices receive it now; reprint their labels.",
-  "settings.application.title": "Application",
-  "settings.application.device": "Device",
-  "settings.application.received": "Version received",
-  "settings.application.state": "State",
-  "settings.application.wifi": "Active Wi‑Fi",
-  "settings.application.applied": "applied",
-  "settings.application.pending": "pending",
-  "settings.application.error": "error",
-  "settings.application.wifi_local": "device's own Wi‑Fi"
+  "settings.wifi.new_password.once": "Shown only once. Online devices receive it now; reprint their labels."
 }

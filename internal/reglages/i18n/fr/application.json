@@ -1,15 +1,5 @@
 {
   "settings.error.confirm": "Confirmation attendue",
-  "settings.wifi.change_everywhere.confirm": "Tirer un nouveau mot de passe pour tous les boîtiers",
   "settings.wifi.new_password": "Nouveau mot de passe du Wi‑Fi de gestion",
-  "settings.wifi.new_password.once": "Affiché une seule fois. Les boîtiers en ligne le reçoivent maintenant ; réimprimez leurs étiquettes.",
-  "settings.application.title": "Application",
-  "settings.application.device": "Boîtier",
-  "settings.application.received": "Version reçue",
-  "settings.application.state": "État",
-  "settings.application.wifi": "Wi‑Fi actif",
-  "settings.application.applied": "appliqué",
-  "settings.application.pending": "en attente",
-  "settings.application.error": "erreur",
-  "settings.application.wifi_local": "Wi‑Fi propre au boîtier"
+  "settings.wifi.new_password.once": "Affiché une seule fois. Les boîtiers en ligne le reçoivent maintenant ; réimprimez leurs étiquettes."
 }

@@ -7,7 +7,6 @@
   "users.2fa.invitation_pending": "invitation en attente",
   "users.2fa.invitation_expired": "invitation expirée",
   "users.2fa.reset": "Réinitialiser la double authentification",
-  "users.2fa.reset.confirm": "Confirmer la réinitialisation",
   "users.2fa.reset.done": "Double authentification réinitialisée",
   "users.2fa.reset.unconfirmed": "Réinitialisation non confirmée",
   "users.invite.link": "Lien d'invitation · {0}",

@@ -1,5 +1,4 @@
 {
-  "settings.network.title": "Red del túnel",
   "settings.network.tunnel": "Túnel WireGuard",
   "settings.network.state": "Estado",
   "settings.network.active": "activo",

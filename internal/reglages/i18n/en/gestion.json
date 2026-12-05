@@ -1,10 +1,5 @@
 {
   "settings.wifi.management": "Management Wi‑Fi",
-  "settings.wifi.management.on": "enabled",
-  "settings.wifi.management.off": "disabled",
-  "settings.wifi.management.apply": "Apply",
-  "settings.wifi.management.hint": "When disabled, a device no longer brings up its access point, even after a reboot. A device's page can override this for that device alone. A revoked device turns it back on.",
-  "settings.application.wifi_off": "Management Wi‑Fi disabled",
   "settings.error.wifi_management": "Management Wi‑Fi: unknown choice",
   "settings.error.device": "Device not found",
   "settings.audit.wifi_enabled": "Enabled the management Wi‑Fi",

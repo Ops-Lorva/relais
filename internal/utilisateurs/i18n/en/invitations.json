@@ -7,7 +7,6 @@
   "users.2fa.invitation_pending": "invitation pending",
   "users.2fa.invitation_expired": "invitation expired",
   "users.2fa.reset": "Reset two-factor authentication",
-  "users.2fa.reset.confirm": "Confirm reset",
   "users.2fa.reset.done": "Two-factor authentication reset",
   "users.2fa.reset.unconfirmed": "Reset not confirmed",
   "users.invite.link": "Invitation link · {0}",

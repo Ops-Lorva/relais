@@ -53,7 +53,7 @@
   "notifications.events.maj_agent.echec": "Échec d'une mise à jour de l'agent",
   "notifications.event.maj_agent.echec.subject": "Mise à jour de l'agent en échec sur {0}",
   "notifications.event.maj_agent.echec.text": "La mise à jour de l'agent a échoué sur {0} ; le boîtier est revenu à sa version précédente ou attend une reprise.",
-  "notifications.events.cle.non_reconnue": "Clé de publication non reconnue",
+  "notifications.events.cle.non_reconnue": "Clé de signature non reconnue",
   "notifications.event.cle.non_reconnue.subject": "{0} refuse la clé de publication",
   "notifications.event.cle.non_reconnue.text": "{0} ne reconnaît pas la clé de publication du hub. Un technicien doit l'accepter sur le boîtier (page web ou menu) après avoir comparé son empreinte.",
   "notifications.events.scripts.isolement_reseau": "Isolement réseau des scripts non garanti",

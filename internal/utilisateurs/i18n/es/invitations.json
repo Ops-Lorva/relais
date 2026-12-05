@@ -7,7 +7,6 @@
   "users.2fa.invitation_pending": "invitación pendiente",
   "users.2fa.invitation_expired": "invitación caducada",
   "users.2fa.reset": "Restablecer la autenticación de dos factores",
-  "users.2fa.reset.confirm": "Confirmar el restablecimiento",
   "users.2fa.reset.done": "Autenticación de dos factores restablecida",
   "users.2fa.reset.unconfirmed": "Restablecimiento no confirmado",
   "users.invite.link": "Enlace de invitación · {0}",

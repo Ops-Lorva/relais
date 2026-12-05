@@ -3,7 +3,6 @@
   "sources.col.name": "Nombre",
   "sources.col.type": "Tipo",
   "sources.col.location": "Repositorio o URL",
-  "sources.col.revision": "Revisión",
   "sources.col.synced": "Sincronización",
   "sources.col.content": "Contenido",
   "sources.official": "Oficial",

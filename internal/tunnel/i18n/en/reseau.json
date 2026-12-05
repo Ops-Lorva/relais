@@ -1,5 +1,4 @@
 {
-  "settings.network.title": "Tunnel network",
   "settings.network.tunnel": "WireGuard tunnel",
   "settings.network.state": "State",
   "settings.network.active": "active",

@@ -1,6 +1,5 @@
 {
   "library.upload.progress": "Envoi de {0}",
   "library.upload.done": "Envoyé",
-  "library.upload.failed": "Échec",
-  "library.drag.hint": "Glissez sur un dossier pour l'y déplacer"
+  "library.upload.failed": "Échec"
 }

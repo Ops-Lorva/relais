@@ -1,15 +1,5 @@
 {
   "settings.error.confirm": "Se requiere confirmación",
-  "settings.wifi.change_everywhere.confirm": "Generar una nueva contraseña para todos los equipos",
   "settings.wifi.new_password": "Nueva contraseña del Wi‑Fi de gestión",
-  "settings.wifi.new_password.once": "Se muestra una sola vez. Los equipos en línea la reciben ahora; vuelva a imprimir sus etiquetas.",
-  "settings.application.title": "Aplicación",
-  "settings.application.device": "Equipo",
-  "settings.application.received": "Versión recibida",
-  "settings.application.state": "Estado",
-  "settings.application.wifi": "Wi‑Fi activo",
-  "settings.application.applied": "aplicado",
-  "settings.application.pending": "pendiente",
-  "settings.application.error": "error",
-  "settings.application.wifi_local": "Wi‑Fi propio del equipo"
+  "settings.wifi.new_password.once": "Se muestra una sola vez. Los equipos en línea la reciben ahora; vuelva a imprimir sus etiquetas."
 }

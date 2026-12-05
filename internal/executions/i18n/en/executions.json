@@ -1,8 +1,5 @@
 {
   "executions.scripts.title": "Scripts",
-  "executions.scripts.none": "No signed script in the catalogue",
-  "executions.device": "Device page",
-  "executions.script": "Script page",
   "executions.run": "Run",
   "executions.cancel": "Cancel",
   "executions.download": "Download",
@@ -33,8 +30,6 @@
   "executions.list.timeout": "no answer from the device within 10 s",
   "executions.list.offline": "device offline",
   "executions.col.script": "Script",
-  "executions.col.version": "Version",
-  "executions.col.audience": "Audience",
   "executions.col.device": "Device",
   "executions.col.site": "Site",
   "executions.col.by": "Started by",

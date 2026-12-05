@@ -1,10 +1,8 @@
 {
   "profile.ssh.title": "Salto SSH",
-  "profile.ssh.fingerprint": "Huella de la clave del hub:",
   "profile.ssh.known_hosts": "Línea para añadir a ~/.ssh/known_hosts:",
   "profile.ssh.config": "Ejemplo para ~/.ssh/config:",
   "profile.ssh.box_pattern": "nombre-del-equipo",
-  "profile.ssh.usage": "O, sin configuración:",
   "profile.ssh_config.download": "Config SSH",
   "profile.ssh_config.include": "Al principio de ~/.ssh/config:",
   "profile.ssh_config.curl": "Actualización con curl:",

@@ -1,6 +1,4 @@
 {
-  "profile.title": "Mi perfil",
-  "profile.heading": "Mi perfil · {0}",
   "profile.keys.title": "Claves SSH",
   "profile.keys.added_on": "añadida el {0}",
   "profile.keys.remove": "Retirar",
@@ -12,11 +10,8 @@
   "profile.keys.not_found": "Clave no encontrada",
   "profile.keys.invalid": "Clave SSH no válida",
   "profile.keys.known": "Clave ya registrada",
-  "profile.password.title": "Contraseña",
-  "profile.password.current": "Contraseña actual",
   "profile.password.new": "Nueva contraseña",
   "profile.password.confirmation": "Confirmación",
-  "profile.password.submit": "Cambiar la contraseña",
   "profile.password.wrong": "Contraseña actual incorrecta",
   "profile.password.mismatch": "Las dos contraseñas no coinciden",
   "profile.password.changed": "Contraseña cambiada",

@@ -1,8 +1,5 @@
 {
   "executions.scripts.title": "Scripts",
-  "executions.scripts.none": "Ningún script firmado en el catálogo",
-  "executions.device": "Ficha del equipo",
-  "executions.script": "Ficha del script",
   "executions.run": "Ejecutar",
   "executions.cancel": "Cancelar",
   "executions.download": "Descargar",
@@ -33,8 +30,6 @@
   "executions.list.timeout": "sin respuesta del equipo en 10 s",
   "executions.list.offline": "equipo desconectado",
   "executions.col.script": "Script",
-  "executions.col.version": "Versión",
-  "executions.col.audience": "Público",
   "executions.col.device": "Equipo",
   "executions.col.site": "Sitio",
   "executions.col.by": "Lanzado por",
