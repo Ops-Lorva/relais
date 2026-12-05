@@ -557,38 +557,38 @@ func TestSalleShellIgnoree(t *testing.T) {
 }
 
 // TestSalleDebit : 10 000 invites d'affilée (un nom différent à chaque
-// fois) ne donnent qu'une écriture dans la minute : la première.
+// fois) ne donnent qu'une écriture dans la minute : la première. La fin
+// de la lecture se voit à la fin de la salle (flux fermé), pas sur la
+// sortie d'un client : un client qui ne suit pas est coupé (fileClient),
+// voulu, et le test ne doit pas dépendre de sa vitesse.
 func TestSalleDebit(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.rejoindre(t, lea)
 	defer c.Quitter()
-	vu := make(chan struct{})
 	go func() {
-		for e := range c.Sortie() {
-			if e.Binaire && strings.HasSuffix(string(e.Donnees), "sw-09999#") {
-				close(vu)
-				for range c.Sortie() {
-				}
-				return
-			}
+		for range c.Sortie() {
 		}
 	}()
+	b.salles.mu.Lock()
+	var sl *salle
+	for _, s := range b.salles.salles {
+		sl = s
+	}
+	b.salles.mu.Unlock()
+	if sl == nil || sl.lecteur == nil {
+		t.Fatal("salle sans lecteur d'invite")
+	}
 	for i := range 10000 {
 		fmt.Fprintf(b.flux.sortie, "\r\nsw-%05d#", i)
 	}
-	select {
-	case <-vu:
-	case <-time.After(echeance(t)):
-		t.Fatal("délai dépassé")
-	}
-	sousPeu(t, "nom lu", func() bool { return b.nomLu() != "" })
-	b.salles.mu.Lock()
-	for _, sl := range b.salles.salles {
-		if sl.lecteur != nil {
-			sl.lecteur.Attendre()
-		}
-	}
-	b.salles.mu.Unlock()
+	// Fermé, le flux est lu jusqu'au bout avant que la salle finisse.
+	b.flux.sortie.Close()
+	sousPeu(t, "flux lu jusqu'au bout", func() bool {
+		sl.mu.Lock()
+		defer sl.mu.Unlock()
+		return sl.finie
+	})
+	sl.lecteur.Attendre()
 	if nom := b.nomLu(); nom != "sw-00000" {
 		t.Fatalf("nom lu %q : plus d'une écriture dans la minute", nom)
 	}
