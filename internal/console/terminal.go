@@ -2,7 +2,6 @@ package console
 
 import (
 	"errors"
-	"html/template"
 	"log"
 	"net/http"
 	"net/url"
@@ -12,6 +11,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/connexions"
+	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -44,11 +44,6 @@ type segment struct {
 	On                  bool
 }
 
-// lien est un bouton de la barre d'actions.
-type lien struct {
-	URL, Libelle, Icone string
-}
-
 // vueTerminal est la donnée du gabarit terminal.
 type vueTerminal struct {
 	Tete     fiche.TeteBoitier
@@ -64,11 +59,9 @@ type vueTerminal struct {
 	Muet bool
 	// Renommer : l'utilisateur peut renommer la connexion choisie.
 	Renommer bool
-	// Actions de maintenance (I5), panneau à droite et ligne de résultat
-	// au-dessus du terminal, rendus par executions.
-	Actions  []lien
-	Panneau  template.HTML
-	Resultat template.HTML
+	// Actions de maintenance (I5) : barre, panneau à droite et ligne de
+	// résultat au-dessus du terminal, rendus par executions.
+	executions.Actions
 }
 
 // adresseTerminal rend /devices/{id}/terminal?c=… avec les paramètres
@@ -186,6 +179,11 @@ func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps) (vueTermi
 	}
 	x := v.Choisie
 	v.Renommer = t.PeutAgir && !x.Shell()
+	if v.Actions, err = executions.ActionsDuTerminal(r, d, id, x.C); err != nil {
+		log.Printf("console: %s : %v", r.URL.Path, err)
+		ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(ctx, "ui.error.internal"))
+		return v, false
+	}
 	switch {
 	case !t.EnLigne:
 		v.HorsLigne = true
@@ -209,4 +207,17 @@ func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps) (vueTermi
 func afficherTerminal(w http.ResponseWriter, r *http.Request, v vueTerminal, code int, message string) {
 	ui.Afficher(w, r, gabarits, "terminal", ui.Page{Titre: v.Tete.Nom + " · " + v.Choisie.Nom, Nav: "boitiers", Donnees: v,
 		Refaite: true, Code: code, Message: message})
+}
+
+// brancher donne à executions la page qui remontre l'onglet Terminal
+// après un lancement refusé, avec son panneau et ses erreurs.
+func brancher(d *app.Deps) {
+	executions.BrancherTerminal(d, func(w http.ResponseWriter, r *http.Request, a executions.Actions, code int, message string) {
+		v, ok := lireTerminal(w, r, d)
+		if !ok {
+			return
+		}
+		v.Actions = a
+		afficherTerminal(w, r, v, code, message)
+	})
 }

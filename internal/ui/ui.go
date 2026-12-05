@@ -240,6 +240,21 @@ func Afficher(w http.ResponseWriter, r *http.Request, g *Gabarits, page string, 
 	w.Write(b)
 }
 
+// Fragment rend le gabarit nom de la page de g, dans la langue de la
+// requête, avec donnees pour seule donnée : un morceau de page qu'un
+// autre paquet insère dans la sienne (template.HTML, déjà échappé).
+func Fragment(r *http.Request, g *Gabarits, page, nom string, donnees any) (template.HTML, error) {
+	t, ok := g.pages[i18n.LangueDe(r.Context())][page]
+	if !ok {
+		return "", fmt.Errorf("ui: page %q inconnue", page)
+	}
+	var b bytes.Buffer
+	if err := t.ExecuteTemplate(&b, nom, donnees); err != nil {
+		return "", err
+	}
+	return template.HTML(b.String()), nil
+}
+
 // executer exécute la page dans la mise en page voulue, en mémoire pour
 // qu'une erreur de gabarit ne laisse pas une page à moitié envoyée.
 func executer(t *template.Template, r *http.Request, p Page) ([]byte, error) {

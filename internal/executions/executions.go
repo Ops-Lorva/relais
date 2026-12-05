@@ -64,6 +64,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /devices/{id}/scripts/{script}", h.pageFormulaire)
 	mux.HandleFunc("POST /devices/{id}/scripts/{script}", h.lancer)
 	mux.HandleFunc("POST /devices/{id}/scripts/{script}/reread", h.relireEquipement)
+	mux.HandleFunc("POST /devices/{id}/terminal/{action}", h.actionTerminal)
 	mux.HandleFunc("GET /scripts/{id}/runs/new", h.pageChoixBoitier)
 	mux.HandleFunc("GET /executions", h.pageHistorique)
 	mux.HandleFunc("GET /executions/{exec}", h.pageExecution)

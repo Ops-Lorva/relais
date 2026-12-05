@@ -206,40 +206,7 @@ func (h *hub) afficherFormulaire(w http.ResponseWriter, r *http.Request, b boiti
 			v.RelireEquipement = true
 		}
 	}
-	for _, c := range champs {
-		cv := champVue{Champ: c, Libelle: c.Libelle, Valeurs: reaff[c.ID], ListeErr: errListes[c.ID]}
-		switch c.ID {
-		case formulaire.ChampConnexion:
-			cv.Libelle = i18n.TC(ctx, "executions.field.connection")
-		case formulaire.ChampDestination:
-			cv.Libelle = i18n.TC(ctx, "executions.field.destination")
-		}
-		if cv.ListeErr != "" || (c.Source == "script" && len(c.Options) == 0) {
-			v.Relire = true
-		}
-		if len(cv.Valeurs) == 0 && c.Defaut != nil {
-			if d, ok := c.Defaut.(string); ok && d != "" {
-				cv.Valeurs = []string{d}
-			}
-		}
-		if cv.EstListe() && len(cv.Valeurs) == 1 && c.Libre && !slices.ContainsFunc(c.Options, func(o formulaire.Option) bool { return o.Valeur == cv.Valeurs[0] }) {
-			cv.Saisie = cv.Valeurs[0]
-		}
-		if k := rf.champs[c.ID]; k != "" {
-			cv.Erreur = i18n.TC(ctx, k)
-		}
-		if c.VisibleSi != nil {
-			cv.Visible = fmt.Sprintf("%s|%s|%s", c.VisibleSi.Champ, c.VisibleSi.Operateur, c.VisibleSi.Valeur)
-		}
-		for _, o := range c.Options {
-			if n := len(cv.Groupes); n > 0 && cv.Groupes[n-1].Nom == o.Groupe {
-				cv.Groupes[n-1].Options = append(cv.Groupes[n-1].Options, o)
-				continue
-			}
-			cv.Groupes = append(cv.Groupes, groupeVue{Nom: o.Groupe, Options: []formulaire.Option{o}})
-		}
-		v.Champs = append(v.Champs, cv)
-	}
+	v.Champs, v.Relire = habiller(ctx, champs, reaff, errListes, rf)
 	ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: s.Nom + " · " + b.Nom, Nav: "boitiers", Donnees: v, Message: rf.message, Code: rf.code})
 }
 
@@ -339,4 +306,47 @@ func boitiersVisibles(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]b
 		l = append(l, b)
 	}
 	return l, rows.Err()
+}
+
+// habiller rend les champs prêts à rendre : valeurs réaffichées ou par
+// défaut, saisie libre, erreurs du refus, groupes d'options ; relire dit
+// qu'une liste source: script est à relire.
+func habiller(ctx context.Context, champs []formulaire.Champ, reaff map[string][]string, errListes map[string]string, rf refus) ([]champVue, bool) {
+	var l []champVue
+	relire := false
+	for _, c := range champs {
+		cv := champVue{Champ: c, Libelle: c.Libelle, Valeurs: reaff[c.ID], ListeErr: errListes[c.ID]}
+		switch c.ID {
+		case formulaire.ChampConnexion:
+			cv.Libelle = i18n.TC(ctx, "executions.field.connection")
+		case formulaire.ChampDestination:
+			cv.Libelle = i18n.TC(ctx, "executions.field.destination")
+		}
+		if cv.ListeErr != "" || (c.Source == "script" && len(c.Options) == 0) {
+			relire = true
+		}
+		if len(cv.Valeurs) == 0 && c.Defaut != nil {
+			if d, ok := c.Defaut.(string); ok && d != "" {
+				cv.Valeurs = []string{d}
+			}
+		}
+		if cv.EstListe() && len(cv.Valeurs) == 1 && c.Libre && !slices.ContainsFunc(c.Options, func(o formulaire.Option) bool { return o.Valeur == cv.Valeurs[0] }) {
+			cv.Saisie = cv.Valeurs[0]
+		}
+		if k := rf.champs[c.ID]; k != "" {
+			cv.Erreur = i18n.TC(ctx, k)
+		}
+		if c.VisibleSi != nil {
+			cv.Visible = fmt.Sprintf("%s|%s|%s", c.VisibleSi.Champ, c.VisibleSi.Operateur, c.VisibleSi.Valeur)
+		}
+		for _, o := range c.Options {
+			if n := len(cv.Groupes); n > 0 && cv.Groupes[n-1].Nom == o.Groupe {
+				cv.Groupes[n-1].Options = append(cv.Groupes[n-1].Options, o)
+				continue
+			}
+			cv.Groupes = append(cv.Groupes, groupeVue{Nom: o.Groupe, Options: []formulaire.Option{o}})
+		}
+		l = append(l, cv)
+	}
+	return l, relire
 }

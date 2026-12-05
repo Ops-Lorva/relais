@@ -249,26 +249,39 @@ type refus struct {
 
 func (h *hub) lancerScript(w http.ResponseWriter, r *http.Request, b boitier, s script) {
 	ctx := r.Context()
-	u := app.UtilisateurDe(ctx)
 	if err := r.ParseForm(); err != nil {
 		h.afficherFormulaire(w, r, b, s, false, nil, refus{code: http.StatusBadRequest, message: i18n.TC(ctx, "executions.error.form")})
 		return
 	}
 	valeurs := valeursPostees(r)
+	id, rf, err := h.executerLancement(r, b, s, valeurs)
+	switch {
+	case err != nil:
+		erreurInterne(w, r, err)
+	case rf != nil:
+		h.afficherFormulaire(w, r, b, s, false, valeurs, *rf)
+	default:
+		http.Redirect(w, r, "/executions/"+id, http.StatusSeeOther)
+	}
+}
+
+// executerLancement valide les valeurs postées (formulaire analysé),
+// prépare et lance le script s sur b au nom de l'utilisateur ; rend l'id
+// de l'exécution, ou le refus à montrer.
+func (h *hub) executerLancement(r *http.Request, b boitier, s script, valeurs map[string][]string) (string, *refus, error) {
+	ctx := r.Context()
+	u := app.UtilisateurDe(ctx)
 	if b.SansScripts {
-		h.afficherFormulaire(w, r, b, s, false, valeurs, refus{code: http.StatusConflict, message: i18n.TC(ctx, "executions.error.agent_outdated")})
-		return
+		return "", &refus{code: http.StatusConflict, message: i18n.TC(ctx, "executions.error.agent_outdated")}, nil
 	}
 	if !b.EnLigne {
-		h.afficherFormulaire(w, r, b, s, false, valeurs, refus{code: http.StatusConflict, message: i18n.TC(ctx, "executions.error.offline")})
-		return
+		return "", &refus{code: http.StatusConflict, message: i18n.TC(ctx, "executions.error.offline")}, nil
 	}
 	listes, _ := h.lireListes(ctx, b.ID, s.Slug, s.Version, s.m, false)
 	// Les listes lues sur l'équipement sont celles de la connexion postée.
 	champs, _, err := h.champs(ctx, u, b, s.m, listes, premiere(valeurs[formulaire.ChampConnexion]))
 	if err != nil {
-		erreurInterne(w, r, err)
-		return
+		return "", nil, err
 	}
 	manuels := identifiantsManuels(r, champs)
 	defer func() {
@@ -278,24 +291,20 @@ func (h *hub) lancerScript(w http.ResponseWriter, r *http.Request, b boitier, s 
 	}()
 	ok, errs := formulaire.Valider(aValider(champs, manuels, valeurs), valeurs)
 	if len(errs) > 0 {
-		h.afficherFormulaire(w, r, b, s, false, valeurs, refus{code: http.StatusUnprocessableEntity, message: i18n.TC(ctx, "executions.error.form"), champs: errs})
-		return
+		return "", &refus{code: http.StatusUnprocessableEntity, message: i18n.TC(ctx, "executions.error.form"), champs: errs}, nil
 	}
 	p, rf := h.preparer(ctx, u, b, s, champs, ok, manuels)
 	if rf != nil {
-		h.afficherFormulaire(w, r, b, s, false, valeurs, *rf)
-		return
+		return "", rf, nil
 	}
 	if err := h.demarrerExecution(ctx, u, b, s, p); err != nil {
 		var rf refus
 		if errors.As(err, &rf) {
-			h.afficherFormulaire(w, r, b, s, false, valeurs, rf)
-			return
+			return "", &rf, nil
 		}
-		erreurInterne(w, r, err)
-		return
+		return "", nil, err
 	}
-	http.Redirect(w, r, "/executions/"+p.lancer.ID, http.StatusSeeOther)
+	return p.lancer.ID, nil, nil
 }
 
 func (r refus) Error() string { return r.message }

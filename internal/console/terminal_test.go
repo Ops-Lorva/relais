@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/executions"
 )
 
 // page rend le code et le corps de GET url pour lea, en français.
@@ -158,5 +159,36 @@ func TestTerminalEtats(t *testing.T) {
 		if code, _ := b.page(t, u); code != http.StatusNotFound {
 			t.Errorf("%s : %d", u, code)
 		}
+	}
+}
+
+// TestTerminalActionsDeMaintenance : avec les exécutions montées, l'onglet
+// porte la barre d'actions de la connexion choisie et le panneau demandé
+// par side ; sans elles, aucune barre.
+func TestTerminalActionsDeMaintenance(t *testing.T) {
+	b := nouveauBanc(t)
+	connexionsDeTest(t, b)
+	if _, corps := b.page(t, "/devices/1/terminal?c=console2"); strings.Contains(corps, "actbar") {
+		t.Fatal("barre sans exécutions")
+	}
+	b.mux = http.NewServeMux()
+	Register(b.mux, b.d)
+	executions.Register(b.mux, b.d)
+	_, corps := b.page(t, "/devices/1/terminal?c=console2")
+	for _, m := range []string{`class="actbar"`, `href="/devices/1/terminal?c=console2&amp;side=run"`, "Lancer un script", "Sauvegarder la configuration", `data-port="console2"`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("manque %q", m)
+		}
+	}
+	_, corps = b.page(t, "/devices/1/terminal?c=console2&side=run")
+	for _, m := range []string{`termwrap has-side`, `class="side"`, `name="q"`, `data-port="console2"`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("panneau : manque %q", m)
+		}
+	}
+	// Shell : Lancer un script et Outils, ni sauvegarde ni IOS.
+	_, corps = b.page(t, "/devices/1/terminal?c=shell")
+	if !strings.Contains(corps, `href="/devices/1/tools"`) || strings.Contains(corps, "Sauvegarder la configuration") {
+		t.Error("barre du shell")
 	}
 }

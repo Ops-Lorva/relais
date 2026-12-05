@@ -1,0 +1,55 @@
+{{define "terminal-barre"}}<div class="actbar" role="toolbar">
+{{- if not .Shell}}
+{{- if .Sauver}}<a class="btn sm" href="{{.Sauver}}"><svg aria-hidden="true"><use href="#i-save"/></svg>{{t "executions.terminal.save"}}</a>
+{{- else}}<span class="btn sm" aria-disabled="true" title="{{if .SansScripts}}{{t "ui.device.update.scripts"}}{{else}}{{t "executions.terminal.no_role"}}{{end}}"><svg aria-hidden="true"><use href="#i-save"/></svg>{{t "executions.terminal.save"}}</span>{{end}}
+{{- if .IOS}}<a class="btn sm" href="{{.IOS}}"><svg aria-hidden="true"><use href="#i-up"/></svg>{{t "executions.terminal.ios"}}</a>
+{{- else}}<span class="btn sm" aria-disabled="true" title="{{if .SansScripts}}{{t "ui.device.update.scripts"}}{{else}}{{t "executions.terminal.no_ios"}}{{end}}"><svg aria-hidden="true"><use href="#i-up"/></svg>{{t "executions.terminal.ios"}}</span>{{end}}{{end}}
+{{- if .SansScripts}}<span class="btn sm" aria-disabled="true" title="{{t "ui.device.update.scripts"}}"><svg aria-hidden="true"><use href="#i-play"/></svg>{{t "executions.terminal.run"}}</span><span class="badge up">{{t "ui.device.update"}}</span>
+{{- else}}<a class="btn sm" href="{{.Lancer}}"><svg aria-hidden="true"><use href="#i-play"/></svg>{{t "executions.terminal.run"}}</a>{{end}}
+{{- with .Outils}}<a class="btn sm" href="{{.}}">{{t "executions.terminal.tools"}}</a>{{end -}}
+</div>{{end}}
+
+{{define "terminal-champ"}}<div{{with .Visible}} data-visible-si="{{.}}"{{end}} data-champ="{{.ID}}">
+{{- if eq .Type "case"}}<label class="ck"><input type="checkbox" name="{{.ID}}" value="true"{{if .Coche}} checked{{end}}> {{.Libelle}}</label>
+{{- else if .EstListe}}<label>{{.Libelle}}{{if .Requis}} *{{end}}<select class="sel" name="{{.ID}}"{{if .Multiple}} multiple size="5"{{end}}>{{if or (and (not .Requis) (not .Multiple)) (and (eq .Type "identifiant") (not .Valeurs))}}<option value="">—</option>{{end}}
+{{- range .Groupes}}{{if .Nom}}<optgroup label="{{.Nom}}">{{end}}{{range .Options}}<option value="{{.Valeur}}"{{if $.Choisi .Valeur}} selected{{end}}>{{.Libelle}}</option>{{end}}{{if .Nom}}</optgroup>{{end}}{{end}}</select></label>
+{{- if .Libre}}<label>{{t "executions.field.typed"}}<input class="in" type="text" name="{{.ID}}__libre" value="{{.Saisie}}" autocomplete="off" spellcheck="false"></label>{{end}}
+{{- if .Manuel}}<label>{{t "executions.credential.user"}}<input class="in" type="text" name="{{.ID}}__user" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+<label>{{t "executions.credential.password"}}<input class="in" type="password" name="{{.ID}}__pass" autocomplete="new-password"></label>
+<label>{{t "executions.credential.enable"}}<input class="in" type="password" name="{{.ID}}__enable" autocomplete="new-password"></label>{{end}}
+{{- with .ListeErr}}<span class="badge ko">{{t "executions.list.error" .}}</span>{{end}}
+{{- else}}<label>{{.Libelle}}{{if .Requis}} *{{end}}<input class="in" type="{{.TypeSaisie}}" name="{{.ID}}"{{if ne .Type "mot_de_passe"}} value="{{.Valeur}}"{{end}}{{if .Requis}} required{{end}} autocomplete="{{if eq .Type "mot_de_passe"}}new-password{{else}}off{{end}}" spellcheck="false"{{with .Motif}} pattern="{{.}}"{{end}}{{if eq .Type "nombre"}}{{with .Min}} min="{{.}}"{{end}}{{with .Max}} max="{{.}}"{{end}} step="any"{{end}}></label>{{end}}
+{{- with .Erreur}}<span class="badge ko">{{.}}</span>{{end}}
+</div>{{end}}
+
+{{define "terminal-cote"}}<aside class="side" aria-labelledby="cote-titre"><div class="sideh"><b id="cote-titre">{{.Titre}}</b><a class="x" href="{{.Fermer}}" aria-label="{{t "executions.terminal.close"}}" data-panneau-fermer>×</a></div>
+{{- with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+{{- if and .Scripts (not .Action)}}
+<form method="get" action="{{.Choix}}" role="search"><input type="hidden" name="c" value="{{.C}}"><input type="hidden" name="side" value="run"><label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input name="q" value="{{.Q}}" maxlength="100" placeholder="{{t "executions.terminal.script"}}" aria-label="{{t "executions.terminal.search"}}"></label></form>
+<div class="rows" style="margin-top:8px">{{range .Scripts}}<div><span style="color:var(--ink)">{{.Nom}}</span><a class="btn sm" href="{{.URL}}">{{t "executions.terminal.choose"}}</a></div>{{end}}</div>
+{{- else if not .Action}}
+<form method="get" action="{{.Choix}}" role="search"><input type="hidden" name="c" value="{{.C}}"><input type="hidden" name="side" value="run"><label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input name="q" value="{{.Q}}" maxlength="100" placeholder="{{t "executions.terminal.script"}}" aria-label="{{t "executions.terminal.search"}}"></label></form>
+<div class="empty" style="margin-top:8px">{{t "executions.terminal.no_script"}}</div>
+{{- else}}
+{{- if .Scripts}}<form class="form1" method="get" action="{{.Choix}}"><input type="hidden" name="c" value="{{.C}}"><input type="hidden" name="side" value="ios"><label>{{t "executions.terminal.script"}}<select class="sel" name="s" data-soumettre>{{range .Scripts}}<option value="{{.ID}}"{{if .On}} selected{{end}}>{{.Nom}}</option>{{end}}</select></label><noscript><button class="btn sm" type="submit">{{t "executions.terminal.choose"}}</button></noscript></form>{{end}}
+<form method="post" action="{{.Action}}"{{if .Elevation}} data-elevation{{end}} autocomplete="off"{{if .Scripts}} style="margin-top:12px"{{end}}><div class="form1">
+{{- range .Caches}}<input type="hidden" name="{{.ID}}" value="{{.Valeur}}">{{end}}
+{{- range .Principaux}}{{template "terminal-champ" .}}{{end}}
+{{- if eq .Cote "save"}}<label>{{t "executions.terminal.filed_in"}}<span class="muted">{{if .SansSite}}{{t "executions.terminal.no_site"}}{{else}}{{.Rangement}}{{end}}</span></label>{{end}}
+{{- with .Autres}}<details class="plus"><summary class="btn sm">{{t "executions.terminal.more"}}</summary><div class="form1" style="margin-top:12px">{{range .}}{{template "terminal-champ" .}}{{end}}</div></details>{{end}}
+</div><div class="side-acts">
+{{- if eq .Cote "save"}}<button class="btn pri" type="submit">{{t "executions.terminal.save_button"}}</button><a class="btn" href="{{.Fermer}}">{{t "executions.terminal.cancel"}}</a>
+{{- else if eq .Cote "ios"}}<button class="btn pri" type="submit">{{t "executions.terminal.launch_now"}}</button>{{with .Preparer}}<a class="btn" href="{{.}}">{{t "executions.terminal.prepare"}}</a>{{end}}
+{{- else}}<button class="btn pri" type="submit">{{t "executions.terminal.launch"}}</button>{{with .Preparer}}<a class="btn" href="{{.}}">{{t "executions.terminal.prepare"}}</a>{{end}}<a class="btn" href="{{.Retour}}">{{t "executions.terminal.back"}}</a>{{end -}}
+</div></form>{{end}}
+</aside>{{end}}
+
+{{define "terminal-resultat"}}<div class="result"{{if .EnCours}} data-suivi="{{.Flux}}"{{end}}><span class="dot {{if eq .Etat "ok"}}ok{{else if .EnCours}}warn{{else}}ko{{end}}"></span>
+{{- if .Sauvegarde}}<span>{{t "executions.terminal.result.config"}} <b>{{.Connexion}}</b>{{if eq .Etat "ok"}} {{t "executions.terminal.result.saved"}}{{range .Fichiers}} · <span class="mono">{{.Nom}}</span>{{end}}{{else}} · {{t (print "executions.state." .Etat)}}{{end}}</span>
+{{- else}}<span><b>{{.Script}}</b> {{t "executions.terminal.result.on"}} <b>{{.Connexion}}</b> · {{t (print "executions.state." .Etat)}}</span>{{end}}
+<span class="r">
+{{- $f := .Premier}}{{if and .Sauvegarde (eq .Etat "ok") $f}}
+{{- if and .SiteID $f.FichierID}}<a href="/sites/{{.SiteID}}/files?f={{$f.FichierID}}">{{t "executions.terminal.files_of" .Site}}</a><form method="get" action="/library/files/{{$f.FichierID}}/download" data-elevation><button class="btn sm" type="submit">{{t "executions.terminal.download"}}</button></form>
+{{- else}}<span class="muted">{{t "executions.terminal.no_site_short"}}</span><form method="get" action="/executions/{{.ID}}/files/{{$f.DepotID}}" data-elevation><button class="btn sm" type="submit">{{t "executions.terminal.download"}}</button></form>{{end}}
+{{- else}}<a class="btn sm" href="{{.Suivre}}">{{t "executions.terminal.follow"}}</a>{{end}}
+<a class="ic" href="{{.Fermer}}" aria-label="{{t "executions.terminal.close"}}">×</a></span></div>{{end}}

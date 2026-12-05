@@ -402,3 +402,18 @@ func TestHiddenGagne(t *testing.T) {
 		t.Error("terminal.js contourne encore hidden par style.display")
 	}
 }
+
+// TestFragment : un gabarit nommé d'une page, rendu seul dans la langue de
+// la requête, ses valeurs échappées.
+func TestFragment(t *testing.T) {
+	g := Analyser(fstest.MapFS{"g/p.html": {Data: []byte(`{{define "morceau"}}<b>{{.}}</b> {{t "ui.nav.devices"}}{{end}}`)}}, "g/*.html")
+	r := httptest.NewRequest("GET", "/", nil)
+	r = r.WithContext(i18n.AvecLangue(r.Context(), "fr"))
+	h, err := Fragment(r, g, "p", "morceau", `<img src=x>`)
+	if err != nil || string(h) != `<b>&lt;img src=x&gt;</b> Boîtiers` {
+		t.Fatalf("%q %v", h, err)
+	}
+	if _, err := Fragment(r, g, "absente", "morceau", nil); err == nil {
+		t.Fatal("page absente")
+	}
+}
