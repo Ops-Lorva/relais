@@ -186,6 +186,39 @@ func TestEntetes(t *testing.T) {
 	if w := c.get("/connexion"); w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("Cache-Control %q", w.Header().Get("Cache-Control"))
 	}
+	// Servie en http sur une IP, la page n'a pas Sec-Fetch-Site : il faut
+	// que le navigateur y envoie l'Origin de ses propres formulaires, ce que
+	// no-referrer empêche (Origin: null).
+	if rp := w.Header().Get("Referrer-Policy"); rp != "same-origin" {
+		t.Fatalf("Referrer-Policy %q", rp)
+	}
+}
+
+// TestPOSTOrigine : sur http://10.42.0.1, sans Sec-Fetch-Site, l'Origin
+// de la page passe ; null (cadre en bac à sable, page tierce sans
+// référent) et un autre port sont refusés.
+func TestPOSTOrigine(t *testing.T) {
+	cas := []struct {
+		origine string
+		code    int
+	}{
+		{"http://10.42.0.1", http.StatusSeeOther},
+		{"null", http.StatusForbidden},
+		{"http://10.42.0.1:8080", http.StatusForbidden},
+		{"http://10.42.0.2", http.StatusForbidden},
+	}
+	for _, c := range cas {
+		f := fauxTest()
+		h := Nouveau(f, t.TempDir())
+		r := httptest.NewRequest("POST", "http://10.42.0.1/profil/activer", strings.NewReader("nom=Clinique+Nord"))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", c.origine)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != c.code {
+			t.Errorf("Origin %q : %d, attendu %d", c.origine, w.Code, c.code)
+		}
+	}
 }
 
 func TestPOSTAutreOrigine(t *testing.T) {

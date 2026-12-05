@@ -171,7 +171,10 @@ func (a *appli) entetes(h http.Handler) http.Handler {
 		en.Set("Content-Security-Policy", csp)
 		en.Set("X-Frame-Options", "DENY")
 		en.Set("X-Content-Type-Options", "nosniff")
-		en.Set("Referrer-Policy", "no-referrer")
+		// same-origin, pas no-referrer : servie en http sur une IP, la page
+		// n'a pas Sec-Fetch-Site et no-referrer ferait envoyer Origin: null
+		// à ses propres formulaires. Rien ne part vers l'extérieur.
+		en.Set("Referrer-Policy", "same-origin")
 		if !strings.HasPrefix(r.URL.Path, "/static/") {
 			en.Set("Cache-Control", "no-store")
 		}
@@ -184,7 +187,8 @@ func (a *appli) entetes(h http.Handler) http.Handler {
 }
 
 // memeOrigine dit si une requête qui modifie vient de la page elle-même :
-// Sec-Fetch-Site, sinon Origin, comparé à l'hôte demandé.
+// Sec-Fetch-Site, sinon Origin, comparé à l'hôte demandé. Origin: null
+// (cadre en bac à sable, redirection depuis ailleurs) est refusé.
 func memeOrigine(r *http.Request) bool {
 	if s := r.Header.Get("Sec-Fetch-Site"); s != "" {
 		return s == "same-origin" || s == "none"

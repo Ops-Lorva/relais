@@ -3,6 +3,7 @@ package utilisateurs
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -256,4 +257,32 @@ func hubAvecConnexion(t *testing.T) banc {
 	auth.Monter(mux, d)
 	Register(mux, d)
 	return banc{d, auth.Middleware(d, mux)}
+}
+
+// TestInvitationEnHTTPSurIP : hub servi en http sur une IP, sans
+// Sec-Fetch-Site ; la page doit laisser le navigateur envoyer son Origin
+// (no-referrer le remplace par null, refusé), et null reste refusé.
+func TestInvitationEnHTTPSurIP(t *testing.T) {
+	d, h := hub(t)
+	_, admin := compte(t, d, "Bruno", "admin")
+	_, jeton := inviter(t, d, h, admin)
+
+	if rp := requete(h, "GET", "/invite/"+jeton, nil, nil).Header().Get("Referrer-Policy"); rp != "same-origin" {
+		t.Fatalf("Referrer-Policy %q", rp)
+	}
+	poster := func(origine string) int {
+		form := url.Values{"mot_de_passe": {"un mot de passe assez long"}, "confirmation": {"un mot de passe assez long"}}
+		r := httptest.NewRequest("POST", "http://10.42.0.5/invite/"+jeton, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", origine)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if c := poster("null"); c != http.StatusForbidden {
+		t.Fatalf("Origin null : %d", c)
+	}
+	if c := poster("http://10.42.0.5"); c != http.StatusSeeOther {
+		t.Fatalf("même origine : %d", c)
+	}
 }

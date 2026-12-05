@@ -195,7 +195,10 @@ func erreurInvitation(w http.ResponseWriter, r *http.Request, err error) {
 // choisit son mot de passe, puis doit inscrire un second facteur.
 func servirInvitation(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	// Le jeton est dans le chemin : il ne sort pas du hub. same-origin et
+	// non no-referrer, qui ferait envoyer Origin: null au formulaire (refusé)
+	// sur un hub servi en http.
+	w.Header().Set("Referrer-Policy", "same-origin")
 	v, ok, err := lireInvitation(r.Context(), d, r.PathValue("jeton"))
 	if err != nil {
 		erreurInvitation(w, r, err)
