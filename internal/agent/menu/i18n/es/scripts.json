@@ -20,7 +20,7 @@
   "menu.scripts.help.local": "Un script local (archivo .zip, sin firmar) se queda en esta caja, solo para técnicos.",
   "menu.scripts.help.scp": "1. Desde su equipo, copie el archivo:",
   "menu.scripts.help.deposit": "2. Luego «Subir un script local» aquí, o en el Shell:",
-  "menu.scripts.help.keys": "Una nueva clave de publicación no firmada por la anterior espera a un técnico: «Claves pendientes».",
+  "menu.scripts.help.keys": "Una nueva clave de firma no firmada por la anterior espera a un técnico: «Claves pendientes».",
   "menu.scripts.destination.site": "Carpeta del sitio",
   "menu.scripts.destination.library": "Biblioteca",
   "menu.scripts.destination.none": "Solo la ejecución",

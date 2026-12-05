@@ -20,7 +20,7 @@
   "menu.scripts.help.local": "Un script local (archive .zip, non signée) reste sur ce boîtier, réservé aux techniciens.",
   "menu.scripts.help.scp": "1. Depuis votre poste, copiez l'archive :",
   "menu.scripts.help.deposit": "2. Puis « Déposer un script local » ici, ou dans le Shell :",
-  "menu.scripts.help.keys": "Une nouvelle clé de publication non signée par l'ancienne attend un technicien : « Clés en attente ».",
+  "menu.scripts.help.keys": "Une nouvelle clé de signature non signée par l'ancienne attend un technicien : « Clés en attente ».",
   "menu.scripts.destination.site": "Dossier du site",
   "menu.scripts.destination.library": "Bibliothèque",
   "menu.scripts.destination.none": "Exécution seulement",

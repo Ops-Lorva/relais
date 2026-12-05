@@ -66,7 +66,7 @@ func TestAucunParagrapheDAide(t *testing.T) {
 // lexiqueRetire sont les termes que la 0.7 a remplacés (note de
 // conception, § 3.6). « Parc » reste le nom du groupe de réglages qui part
 // vers les boîtiers (ui.settings.group.fleet), comme au prototype.
-var lexiqueRetire = regexp.MustCompile(`\bParc\b|Mon profil|Clé de publication|Stockage du hub`)
+var lexiqueRetire = regexp.MustCompile(`\bParc\b|Mon profil|(?i:clés? de publication)|Stockage du hub`)
 
 // TestLexique : les catalogues français n'emploient plus l'ancien lexique.
 func TestLexique(t *testing.T) {

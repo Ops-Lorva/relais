@@ -15,7 +15,7 @@
   "box.scripts.deposit.refused": "Script rechazado: {0}",
   "box.scripts.keys.pending.one": "{0} clave pendiente",
   "box.scripts.keys.pending.other": "{0} claves pendientes",
-  "box.scripts.keys.title": "Claves de publicación pendientes",
+  "box.scripts.keys.title": "Claves de firma pendientes",
   "box.scripts.keys.help": "Compare la huella con la que muestra el hub antes de aceptar.",
   "box.scripts.keys.fingerprint": "Huella",
   "box.scripts.keys.id": "ID",

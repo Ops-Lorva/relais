@@ -15,7 +15,7 @@
   "box.scripts.deposit.refused": "Script refusé : {0}",
   "box.scripts.keys.pending.one": "{0} clé en attente",
   "box.scripts.keys.pending.other": "{0} clés en attente",
-  "box.scripts.keys.title": "Clés de publication en attente",
+  "box.scripts.keys.title": "Clés de signature en attente",
   "box.scripts.keys.help": "Comparez l'empreinte avec celle affichée sur le hub avant d'accepter.",
   "box.scripts.keys.fingerprint": "Empreinte",
   "box.scripts.keys.id": "Identifiant",
