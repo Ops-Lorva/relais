@@ -11,10 +11,10 @@
 </form>
 {{- if $v.Lignes}}
 <div class="tw"><table class="t">
-<thead><tr><th>{{t "executions.col.script"}}</th><th>{{t "executions.col.device"}}</th><th class="hide-s">{{t "executions.col.by"}}</th><th class="hide-s">{{t "executions.col.started"}}</th><th>{{t "executions.col.state"}}</th></tr></thead>
+<thead><tr><th>{{t "executions.col.script"}}</th><th>{{t "executions.col.device"}}</th><th class="hide-s">{{t "executions.field.connection"}}</th><th class="hide-s">{{t "executions.col.by"}}</th><th class="hide-s">{{t "executions.col.started"}}</th><th>{{t "executions.col.state"}}</th></tr></thead>
 <tbody>
 {{- range $v.Lignes}}
-<tr data-href="/executions/{{.ID}}" tabindex="0"><td><a class="rl" href="/executions/{{.ID}}">{{.Nom}}</a> <span class="muted">{{.Version}}</span>{{if .Local}} <span class="badge">{{t "executions.local"}}</span>{{end}}</td><td><a href="/devices/{{.BoitierID}}">{{.Boitier}}</a>{{with .Site}} <span class="muted">· {{.}}</span>{{end}}</td><td class="hide-s">{{or .Par "—"}}{{if ne .Origine "hub"}} · {{t (print "executions.origin." .Origine)}}{{end}}</td><td class="hide-s">{{date .Debut}}</td><td>{{template "etat" .}}</td></tr>
+<tr data-href="/executions/{{.ID}}" tabindex="0"><td><a class="rl" href="/executions/{{.ID}}">{{.Nom}}</a> <span class="muted">{{.Version}}</span>{{if .Local}} <span class="badge">{{t "executions.local"}}</span>{{end}}</td><td><a href="/devices/{{.BoitierID}}">{{.Boitier}}</a>{{with .Site}} <span class="muted">· {{.}}</span>{{end}}</td><td class="hide-s">{{or .NomConnexion "—"}}</td><td class="hide-s">{{or .Par "—"}}{{if ne .Origine "hub"}} · {{t (print "executions.origin." .Origine)}}{{end}}</td><td class="hide-s">{{date .Debut}}</td><td>{{template "etat" .}}</td></tr>
 {{- end}}
 </tbody></table></div>
 {{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "executions.history.none"}}</div></div>{{end}}

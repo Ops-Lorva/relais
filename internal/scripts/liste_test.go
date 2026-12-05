@@ -127,6 +127,11 @@ func TestCatalogueRecherche(t *testing.T) {
 	if !strings.Contains(corps, `name="q" value="RECUPERER"`) {
 		t.Error("recherche non reprise dans le champ")
 	}
+	for _, puce := range []string{">Client <b>", ">Technicien <b>", ">Publiés <b>"} {
+		if !strings.Contains(corps, puce) {
+			t.Errorf("puce %q absente", puce)
+		}
+	}
 	for q, veut := range map[string][]string{
 		"joignabilite": {"Ping étendu"},
 		"sauvegarde":   {"Récupérer la config"},

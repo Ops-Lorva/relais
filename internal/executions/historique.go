@@ -14,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
@@ -22,28 +23,30 @@ import (
 
 // ligneExecution est une exécution lue en base.
 type ligneExecution struct {
-	ID          string
-	BoitierID   int64
-	Boitier     string
-	Site        string
-	ScriptID    int64 // 0 : script local
-	Slug        string
-	Version     string
-	Nom         string // nom du script au catalogue, sinon le slug
-	Local       bool
-	Par         string // utilisateur du hub, ou technicien saisi sur le boîtier
-	Origine     string
-	Params      map[string]string
-	Connexion   string
-	Destination string
-	Etat        string
-	Etapes      []agentproto.ExecutionEtat
-	Debut, Fin  int64
-	Code        *int64
-	Erreur      string
-	sortie      string
-	lanceParID  int64
-	identifiant int64
+	ID        string
+	BoitierID int64
+	Boitier   string
+	Site      string
+	ScriptID  int64 // 0 : script local
+	Slug      string
+	Version   string
+	Nom       string // nom du script au catalogue, sinon le slug
+	Local     bool
+	Par       string // utilisateur du hub, ou technicien saisi sur le boîtier
+	Origine   string
+	Params    map[string]string
+	Connexion string
+	// NomConnexion : nom affiché de la connexion (liste des exécutions).
+	NomConnexion string
+	Destination  string
+	Etat         string
+	Etapes       []agentproto.ExecutionEtat
+	Debut, Fin   int64
+	Code         *int64
+	Erreur       string
+	sortie       string
+	lanceParID   int64
+	identifiant  int64
 }
 
 // EnCours dit si l'exécution n'est pas finie.
@@ -373,6 +376,11 @@ func (h *hub) pageHistorique(w http.ResponseWriter, r *http.Request) {
 		erreurInterne(w, r, err)
 		return
 	}
+	rows.Close()
+	if err := nommerConnexions(ctx, h.d, v.Lignes); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
 	filtreB, argsB := auth.FiltreBoitiers(u, "b")
 	for _, c := range []struct {
 		dest *[]choixFiltre
@@ -493,4 +501,36 @@ func (h *hub) recevoirLocale(boitierID int64, m agentproto.Message) {
 		}
 		h.signalerEchec(boitierID, l.ID, l.Slug+" "+l.Version, u, l.DerniereErreur)
 	}
+}
+
+// nommerConnexions donne à chaque ligne le nom de sa connexion, la liste
+// des connexions de chaque boîtier n'étant lue qu'une fois.
+func nommerConnexions(ctx context.Context, d *app.Deps, l []ligneExecution) error {
+	parBoitier := map[int64][]connexions.Connexion{}
+	for i := range l {
+		c := strings.TrimPrefix(l[i].Connexion, "console:")
+		switch {
+		case c == "":
+			continue
+		case c == cShell:
+			l[i].NomConnexion = i18n.TC(ctx, "executions.terminal.shell")
+			continue
+		}
+		cs, ok := parBoitier[l[i].BoitierID]
+		if !ok {
+			var err error
+			if cs, err = connexions.Liste(ctx, d, l[i].BoitierID); err != nil {
+				return err
+			}
+			parBoitier[l[i].BoitierID] = cs
+		}
+		l[i].NomConnexion = c
+		for _, x := range cs {
+			if strings.TrimPrefix(x.Valeur, "console:") == c {
+				l[i].NomConnexion = x.Nom
+				break
+			}
+		}
+	}
+	return nil
 }

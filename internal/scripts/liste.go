@@ -312,7 +312,7 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, messag
 		}
 	}
 	for _, p := range []struct{ valeur, cle string }{
-		{"", "scripts.filter.all"}, {filtreClient, "scripts.audience.client"}, {filtreTechnicien, "scripts.audience.technician"}, {filtrePublies, "scripts.filter.published"},
+		{"", "scripts.filter.all"}, {filtreClient, "scripts.filter.client"}, {filtreTechnicien, "scripts.filter.technician"}, {filtrePublies, "scripts.filter.published"},
 	} {
 		n := 0
 		for _, l := range dansNoeud {

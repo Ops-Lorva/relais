@@ -1139,7 +1139,11 @@ func TestExecutionsFiltres(t *testing.T) {
 	a := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
 	b.recevoir(1, agentproto.TExecutionFin, agentproto.ExecutionFin{ID: a, Code: 0})
 	b.lancer(bruno, 1, scriptPorts, url.Values{"ports": {"Gi1/0/1"}})
+	b.d.DB.Exec(`UPDATE executions SET connexion = 'shell' WHERE id = ?`, a)
 	corps := obtenir(b.hub(bruno), "/executions").Body.String()
+	if !strings.Contains(corps, `<th class="hide-s">Connexion</th>`) || !strings.Contains(corps, `<td class="hide-s">Shell du boîtier</td>`) {
+		t.Error("liste sans la colonne Connexion")
+	}
 	for _, attendu := range []string{`href="/scripts"`, `href="/executions" aria-current="page"`, `href="/operations"`,
 		`href="/executions?state=ok" aria-pressed="false">Réussi <b>1</b>`, `name="device"`, `name="script"`, `name="user"`, "data-soumettre"} {
 		if !strings.Contains(corps, attendu) {

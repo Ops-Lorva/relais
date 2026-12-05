@@ -45,5 +45,7 @@
   "scripts.col.connection": "Connexion",
   "scripts.col.by": "Par",
   "scripts.col.started": "Début",
-  "scripts.retire.confirm": "Retirer {0}"
+  "scripts.retire.confirm": "Retirer {0}",
+  "scripts.filter.client": "Client",
+  "scripts.filter.technician": "Technicien"
 }
