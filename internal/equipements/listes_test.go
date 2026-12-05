@@ -8,7 +8,6 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
-	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 )
 
@@ -145,8 +144,7 @@ func TestInterfacesFiltres(t *testing.T) {
 // TestEquipementDeConnexion : la connexion choisie dans un formulaire
 // désigne l'équipement dont les listes sont lues : celui vu sur ce port
 // console, ou à cette adresse sur le boîtier ou son site ; rien pour un
-// autre site, une connexion inconnue ou illisible. La source des
-// formulaires porte cette résolution et la relecture au nom de u.
+// autre site, une connexion inconnue ou illisible.
 func TestEquipementDeConnexion(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := context.Background()
@@ -171,12 +169,5 @@ func TestEquipementDeConnexion(t *testing.T) {
 		if x, err := EquipementDe(ctx, b.d, c.u, 1, c.connexion); err != nil || x != c.attendu {
 			t.Errorf("%s %q : %d %v, %d attendu", c.u.Nom, c.connexion, x, err, c.attendu)
 		}
-	}
-	src := executions.SourceDe(b.d)
-	if src.Equipement == nil || src.Relire == nil {
-		t.Fatal("source des formulaires incomplète")
-	}
-	if x, _ := src.Equipement(ctx, b.d, lea, 1, "console:console1"); x != id {
-		t.Errorf("source : %d", x)
 	}
 }

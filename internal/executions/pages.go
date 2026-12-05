@@ -3,6 +3,7 @@ package executions
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/manifeste"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -135,11 +137,12 @@ type vueFormulaire struct {
 	Elevation bool
 	// Relire : un champ source: script a une liste à relire.
 	Relire bool
-	// Lecture : le formulaire a des listes lues sur l'équipement
-	// (data-lecture : changer de connexion recharge la page) ;
-	// Connexion : celle qui désigne l'équipement lu ; RelireEquipement :
-	// une liste est absente ou trop ancienne et u peut relire ;
-	// Relecture : exécution de la relecture lancée.
+	// Lecture : le formulaire a des listes lues en direct sur la
+	// connexion (data-lecture : changer de connexion recharge la page) ;
+	// Connexion : la connexion lue ; RelireEquipement : « Lire » est
+	// proposé (connexion choisie, script d'inventaire publié vers le
+	// boîtier, u admin ou technicien du site) ; Relecture : exécution de
+	// la lecture lancée.
 	Lecture          bool
 	Connexion        string
 	RelireEquipement bool
@@ -198,10 +201,12 @@ func (h *hub) afficherFormulaire(w http.ResponseWriter, r *http.Request, b boiti
 	if v.Lecture && len(reaff[formulaire.ChampConnexion]) == 0 && lu.connexion != "" {
 		reaff[formulaire.ChampConnexion] = []string{lu.connexion}
 	}
-	for _, c := range champs {
-		if c.Relire && lu.equipementID != 0 && peutLancerPour(u, b.siteID) && SourceDe(h.d).Relire != nil {
+	if v.Lecture && lu.connexion != "" && peutLancerPour(u, b.siteID) {
+		if _, err := ScriptDeRole(ctx, h.d, b.ID, manifeste.RoleInventaire, ""); err == nil {
 			v.RelireEquipement = true
 		}
+	}
+	for _, c := range champs {
 		cv := champVue{Champ: c, Libelle: c.Libelle, Valeurs: reaff[c.ID], ListeErr: errListes[c.ID]}
 		switch c.ID {
 		case formulaire.ChampConnexion:
@@ -238,10 +243,12 @@ func (h *hub) afficherFormulaire(w http.ResponseWriter, r *http.Request, b boiti
 	ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: s.Nom + " · " + b.Nom, Nav: "boitiers", Donnees: v, Message: rf.message, Code: rf.code})
 }
 
-// relireEquipement sert POST /devices/{id}/scripts/{script}/reread :
-// relit (inventaire) l'équipement que désigne la connexion postée, au nom
-// de l'utilisateur (admin ou technicien du site, SourceDe(d).Relire :
-// executions.LancerPour), puis revient au formulaire.
+// relireEquipement sert POST /devices/{id}/scripts/{script}/reread
+// (« Lire ») : lance au nom de l'utilisateur (admin ou technicien du site,
+// LancerPour) le script de rôle inventaire publié vers le boîtier, toutes
+// familles, sur la connexion postée ; ses @interface et @vlan rempliront
+// le formulaire pour cette connexion (lectures). Puis revient au
+// formulaire.
 func (h *hub) relireEquipement(w http.ResponseWriter, r *http.Request) {
 	b, ok := h.boitierVisible(w, r)
 	if !ok {
@@ -258,29 +265,29 @@ func (h *hub) relireEquipement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	connexion := r.PostFormValue("connexion")
-	src := SourceDe(h.d)
 	impossible := func() {
 		h.afficherFormulaire(w, r, b, s, false, nil, refus{code: http.StatusConflict, message: i18n.TC(ctx, "executions.error.reread")})
 	}
-	if src.Equipement == nil || src.Relire == nil || connexion == "" {
+	if !motifConnexion.MatchString(connexion) {
 		impossible()
 		return
 	}
-	eq, err := src.Equipement(ctx, h.d, u, b.ID, connexion)
+	inventaire, err := ScriptDeRole(ctx, h.d, b.ID, manifeste.RoleInventaire, "")
+	if errors.Is(err, ErrAucunScript) {
+		impossible()
+		return
+	}
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	if eq == 0 {
-		impossible()
-		return
-	}
-	id, err := src.Relire(ctx, h.d, u, eq)
+	id, err := LancerPour(ctx, h.d, u, b.ID, inventaire, nil, connexion)
 	if err != nil {
-		log.Printf("executions: relecture de l'équipement %d par %s : %v", eq, u.Nom, err)
+		log.Printf("executions: lecture de %s sur le boîtier %d par %s : %v", connexion, b.ID, u.Nom, err)
 		impossible()
 		return
 	}
+	h.lect.attendre(id, b.ID, connexion)
 	q := url.Values{"connexion": {connexion}, "relecture": {id}}
 	http.Redirect(w, r, "/devices/"+itoa(b.ID)+"/scripts/"+itoa(s.ID)+"?"+q.Encode(), http.StatusSeeOther)
 }

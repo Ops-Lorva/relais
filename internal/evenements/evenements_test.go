@@ -58,7 +58,7 @@ func TestCatalogueComplet(t *testing.T) {
 		BoitierTechnicien, BoitierPINRefuse, TerminalOuvert, UtilisateurCree, UtilisateurDesactive,
 		ConnexionEchecs, CompteSecurite, ReglagesModifies, TunnelRenumerote, HubSauvegardeEchec,
 		BoitierProfilRetour, BoitierSSH, ExecutionEchec, MajAgentEchec, CleNonReconnue, IsolementReseau,
-		OperationTerminee, OperationEchec, EquipementNonRevenu, EquipementNouveau}
+		OperationTerminee, OperationEchec, EquipementNonRevenu}
 	vus := map[Type]int{}
 	for _, d := range Catalogue {
 		vus[d.Type]++
@@ -95,10 +95,25 @@ func TestCatalogueComplet(t *testing.T) {
 		}
 	}
 	// Jalon 6, décision 8.
-	for ty, defaut := range map[Type]bool{"operation.terminee": true, "operation.echec": true, "equipement.non_revenu": true, "equipement.nouveau": false} {
+	for ty, defaut := range map[Type]bool{"operation.terminee": true, "operation.echec": true, "equipement.non_revenu": true} {
 		if d, ok := Definir(ty); !ok || d.Audience != AudienceSite || d.ParDefaut != defaut || d.Obligatoire {
 			t.Errorf("%s : %+v", ty, d)
 		}
+	}
+}
+
+// TestAbonnementEquipementNouveauAbsent (refonte 0.7) : sans inventaire,
+// equipement.nouveau n'est plus proposé aux abonnements ; la constante
+// reste (valeur stockée dans d'anciens abonnements et webhooks).
+func TestAbonnementEquipementNouveauAbsent(t *testing.T) {
+	if _, ok := Definir(EquipementNouveau); ok {
+		t.Fatal("equipement.nouveau encore au catalogue")
+	}
+	if EquipementNouveau != "equipement.nouveau" {
+		t.Fatalf("constante %q", EquipementNouveau)
+	}
+	if _, ok := Definir(EquipementNonRevenu); !ok {
+		t.Fatal("equipement.non_revenu retiré du catalogue")
 	}
 }
 

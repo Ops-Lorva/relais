@@ -16,18 +16,12 @@
 package equipements
 
 import (
-	"context"
 	"embed"
 	"errors"
-	"log"
 	"net/http"
 
-	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
-	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/i18n"
-	"github.com/Ops-Lorva/relais/internal/lignes"
-	"github.com/Ops-Lorva/relais/internal/manifeste"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -54,24 +48,11 @@ var ErrAgentAncien = errors.New("equipements: agent antérieur à 0.6.0")
 // technicien de son site.
 var ErrInterdit = errors.New("equipements: action réservée aux techniciens du site")
 
-// Register écoute execution.donnees (Ingerer, partie par partie), pose
-// les listes des formulaires et la relecture au nom d'un utilisateur
-// (executions.DefinirSource) et monte les pages :
-// /equipment/{id} (fiche, lien des notifications), /sites/{id}/equipment
-// (liste du site, candidats, ajout manuel).
+// Register monte les pages : /equipment/{id} (fiche, lien des
+// notifications), /sites/{id}/equipment (liste du site, candidats, ajout
+// manuel). Refonte 0.7 : execution.donnees est écouté par executions
+// (donnees.go), qui n'ingère plus rien ; les listes des formulaires sont
+// lues en direct (executions/lectures.go). Le paquet sort en F10.
 func Register(mux *http.ServeMux, d *app.Deps) {
-	executions.DefinirSource(d, executions.SourceEquipements{Connexions: Connexions, Interfaces: Interfaces, VLANs: VLANs, Equipement: EquipementDe,
-		Relire: func(ctx context.Context, d *app.Deps, u *app.Utilisateur, equipementID int64) (string, error) {
-			return RelirePour(ctx, d, u, equipementID, manifeste.RoleInventaire)
-		}})
-	d.Agents.SurMessage(agentproto.TExecutionDonnees, func(boitierID int64, m agentproto.Message) {
-		var x agentproto.ExecutionDonnees
-		if err := m.Lire(&x); err != nil || !agentproto.IDExecutionValide(x.ID) || len(x.Lignes) > lignes.ParExecutionMax {
-			return
-		}
-		if err := Ingerer(context.Background(), d, boitierID, x.ID, x.Lignes); err != nil {
-			log.Printf("equipements: données de %s : %v", x.ID, err)
-		}
-	})
 	monterPages(mux, d)
 }

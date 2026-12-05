@@ -17,7 +17,6 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/connexions"
-	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/identifiants"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
@@ -28,7 +27,7 @@ import (
 // (colonne executions.declencheur ; origine reste « hub »).
 const (
 	DeclencheurClient  = "client"  // opération préparée lancée par le client
-	DeclencheurSysteme = "systeme" // relecture automatique (script de rôle)
+	DeclencheurSysteme = "systeme" // lancement automatique (script de rôle)
 )
 
 // Refus de LancerSysteme.
@@ -47,44 +46,11 @@ var (
 
 var motifConnexion = regexp.MustCompile(`^(console:[A-Za-z0-9._-]{1,64}|(ssh|telnet):[A-Za-z0-9.:%\[\]_-]{1,253})$`)
 
-// hubs : le hub monté par Register pour chaque Deps ; sources : les
-// listes posées par equipements.
+// hubs : le hub monté par Register pour chaque Deps.
 var (
-	hubsMu  sync.Mutex
-	hubs    = map[*app.Deps]*hub{}
-	sources = map[*app.Deps]SourceEquipements{}
+	hubsMu sync.Mutex
+	hubs   = map[*app.Deps]*hub{}
 )
-
-// SourceEquipements porte ce que le paquet equipements fournit aux
-// formulaires de lancement : connexions (ports console, équipements du
-// site, candidats « à identifier »), interfaces et VLAN lus sur un
-// équipement, avec l'heure de la lecture. executions n'importe pas
-// equipements, qui lance ses relectures par LancerSysteme :
-// equipements.Register pose ses fonctions par DefinirSource. Un champ nil :
-// pas de liste. Equipement rend l'équipement joint par la connexion du
-// boîtier, vu par u (0 : aucun) ; Relire relit l'équipement au nom de u
-// (admin ou technicien du site, exécution attribuée à u).
-type SourceEquipements struct {
-	Connexions func(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64) ([]formulaire.Option, error)
-	Interfaces func(ctx context.Context, d *app.Deps, equipementID int64, filtre string) ([]formulaire.Option, time.Time, error)
-	VLANs      func(ctx context.Context, d *app.Deps, equipementID int64) ([]formulaire.Option, time.Time, error)
-	Equipement func(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, connexion string) (int64, error)
-	Relire     func(ctx context.Context, d *app.Deps, u *app.Utilisateur, equipementID int64) (string, error)
-}
-
-// DefinirSource pose les listes d'equipements pour d.
-func DefinirSource(d *app.Deps, s SourceEquipements) {
-	hubsMu.Lock()
-	defer hubsMu.Unlock()
-	sources[d] = s
-}
-
-// SourceDe rend les listes posées pour d (zéro : aucune).
-func SourceDe(d *app.Deps) SourceEquipements {
-	hubsMu.Lock()
-	defer hubsMu.Unlock()
-	return sources[d]
-}
 
 func monter(d *app.Deps, h *hub) {
 	hubsMu.Lock()
@@ -326,7 +292,8 @@ func IdentifiantPour(ctx context.Context, d *app.Deps, boitierID, scriptID int64
 var ErrAucunScript = errors.New("executions: aucun script de ce rôle pour cette famille")
 
 // ScriptDeRole rend l'id du script signé, publié vers le boîtier, qui
-// porte le rôle (manifeste.RoleInventaire…) pour la famille d'équipement,
+// porte le rôle (manifeste.RoleInventaire…) pour la famille d'équipement
+// (vide : toute famille, la famille n'étant plus connue sans inventaire),
 // de plus haute version (décision 4) ; ErrAucunScript sinon. Jamais un
 // script non publié vers ce boîtier.
 func ScriptDeRole(ctx context.Context, d *app.Deps, boitierID int64, role, famille string) (int64, error) {
@@ -347,7 +314,7 @@ func ScriptDeRole(ctx context.Context, d *app.Deps, boitierID int64, role, famil
 			log.Printf("executions: script %s@%s : %v", p.Slug, p.Version, err)
 			continue
 		}
-		if !s.m.ARole(role) || !s.m.PourFamille(famille) {
+		if !s.m.ARole(role) || (famille != "" && !s.m.PourFamille(famille)) {
 			continue
 		}
 		if choisi.ID == 0 || manifeste.ComparerVersions(s.Version, choisi.Version) > 0 {
@@ -376,8 +343,7 @@ func publieVers(ctx context.Context, d *app.Deps, boitierID int64, sp agentproto
 
 // ConnexionDeclaree dit si la connexion est déclarée sur le boîtier
 // boitierID (règle du coffre, voir connexionDeclaree) ; faux pour un
-// boîtier inconnu ou révoqué. equipements s'en sert pour garder déclarée
-// la connexion d'une exécution qui l'était déjà, jamais une adresse lue.
+// boîtier inconnu ou révoqué.
 func ConnexionDeclaree(ctx context.Context, d *app.Deps, boitierID int64, connexion string) (bool, error) {
 	var b boitier
 	var site sql.NullInt64

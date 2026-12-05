@@ -47,9 +47,13 @@ const (
 	// ["execution"], ["erreur"] pour un échec.
 	OperationTerminee Type = "operation.terminee"
 	OperationEchec    Type = "operation.echec"
-	// EquipementNonRevenu : équipement non revenu après un redémarrage
-	// (@alerte), EquipementNouveau : série jamais vue ; Detail["equipement"]
-	// (id), ["serie"], ["nom"], ["message"] pour une alerte.
+	// EquipementNonRevenu : console sans réponse après un redémarrage
+	// (@alerte d'un script) ; Detail["connexion"] (console:consoleN,
+	// ssh:<adresse>), ["nom"] (nom affiché), ["message"], ["execution"].
+	// La valeur reste : elle est stockée dans les abonnements et les
+	// webhooks. EquipementNouveau : plus publié depuis la 0.7 (aucun
+	// inventaire), hors catalogue ; la constante reste pour les anciennes
+	// valeurs stockées.
 	EquipementNonRevenu Type = "equipement.non_revenu"
 	EquipementNouveau   Type = "equipement.nouveau"
 )
@@ -110,7 +114,6 @@ var Catalogue = []Definition{
 	{OperationTerminee, AudienceSite, true, false},
 	{OperationEchec, AudienceSite, true, false},
 	{EquipementNonRevenu, AudienceSite, true, false},
-	{EquipementNouveau, AudienceSite, false, false},
 }
 
 // Definir rend la définition de t ; faux si t n'est pas au catalogue.

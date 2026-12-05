@@ -65,9 +65,9 @@
   "notifications.events.operation.echec": "Échec d'une opération préparée",
   "notifications.event.operation.echec.subject": "Opération en échec sur {0}",
   "notifications.event.operation.echec.text": "L'opération préparée lancée par le client a échoué sur {0}.",
-  "notifications.events.equipement.non_revenu": "Équipement non revenu",
-  "notifications.event.equipement.non_revenu.subject": "Équipement non revenu sur {0}",
-  "notifications.event.equipement.non_revenu.text": "Un équipement branché sur {0} n'est pas revenu dans le délai après son redémarrage.",
+  "notifications.events.equipement.non_revenu": "Console sans réponse après redémarrage",
+  "notifications.event.equipement.non_revenu.subject": "Console sans réponse sur {0}",
+  "notifications.event.equipement.non_revenu.text": "Une connexion de {0} n'a pas répondu dans le délai après le redémarrage de l'appareil.",
   "notifications.events.equipement.nouveau": "Nouvel équipement",
   "notifications.event.equipement.nouveau.subject": "Nouvel équipement sur {0}",
   "notifications.event.equipement.nouveau.text": "Un équipement jamais vu a été lu depuis {0}."

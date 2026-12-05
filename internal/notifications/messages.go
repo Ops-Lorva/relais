@@ -1,6 +1,8 @@
 package notifications
 
 import (
+	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,15 +65,33 @@ func lien(e evenements.Evenement) string {
 		if id, err := strconv.ParseInt(e.Detail["operation"], 10, 64); err == nil && id > 0 {
 			return "/operations/" + strconv.FormatInt(id, 10)
 		}
-	case evenements.EquipementNonRevenu, evenements.EquipementNouveau:
-		if id, err := strconv.ParseInt(e.Detail["equipement"], 10, 64); err == nil && id > 0 {
-			return "/equipment/" + strconv.FormatInt(id, 10)
+	case evenements.EquipementNonRevenu:
+		if c := paramTerminal(e.Detail["connexion"]); c != "" && e.BoitierID != nil {
+			return "/devices/" + strconv.FormatInt(*e.BoitierID, 10) + "/terminal?c=" + url.QueryEscape(c)
 		}
 	}
 	if e.BoitierID != nil {
 		return "/devices/" + strconv.FormatInt(*e.BoitierID, 10)
 	}
 	return "/"
+}
+
+// paramTerminal rend le paramètre c du terminal d'une connexion :
+// consoleN pour « console:consoleN », « ssh:<adresse> » pour une adresse ;
+// "" pour une valeur illisible.
+func paramTerminal(connexion string) string {
+	typ, reste, _ := strings.Cut(connexion, ":")
+	switch typ {
+	case "console":
+		if n, err := strconv.Atoi(strings.TrimPrefix(reste, "console")); err == nil && n > 0 && reste == "console"+strconv.Itoa(n) {
+			return reste
+		}
+	case "ssh", "telnet":
+		if a, err := netip.ParseAddr(reste); err == nil && a.Zone() == "" {
+			return typ + ":" + a.String()
+		}
+	}
+	return ""
 }
 
 // pied rend la fin d'un mail : le lien vers la page (si l'URL publique est

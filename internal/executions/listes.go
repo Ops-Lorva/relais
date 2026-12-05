@@ -16,6 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
+	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/identifiants"
@@ -162,17 +163,17 @@ func optionsListe(valeurs []json.RawMessage) []formulaire.Option {
 	return l
 }
 
-// lectureEquipement : l'équipement dont les listes source interfaces et
-// vlans ont été lues, et la connexion qui l'a désigné (0, "" : aucun).
+// lectureEquipement : la connexion choisie dont les listes source
+// interfaces et vlans viennent (lectures), et si une lecture y est gardée.
 type lectureEquipement struct {
-	connexion    string
-	equipementID int64
+	connexion string
+	lue       bool
 }
 
 // champs rend le formulaire de m sur le boîtier b pour u : contexte de
 // formulaire.Construire (ports, connexions, fichiers, identifiants,
-// destinations si m.Depose, listes déjà lues, listes lues sur l'équipement
-// de la connexion choisie, sinon de la seule proposée), puis les fichiers
+// destinations si m.Depose, listes déjà lues, listes lues en direct sur
+// la connexion choisie, sinon sur la seule proposée), puis les fichiers
 // d'un champ filtré (filtre: <type>) réduits à ce type.
 func (h *hub) champs(ctx context.Context, u *app.Utilisateur, b boitier, m manifeste.Manifeste, listes map[string][]formulaire.Option, connexion string) ([]formulaire.Champ, lectureEquipement, error) {
 	var lu lectureEquipement
@@ -206,9 +207,7 @@ func (h *hub) champs(ctx context.Context, u *app.Utilisateur, b boitier, m manif
 	}
 	champs := formulaire.Construire(m, c)
 	if formulaire.LuesSurEquipement(m) {
-		if lu, err = h.listesEquipement(ctx, u, b, m, &c, formulaire.ConnexionChoisie(champs, connexion)); err != nil {
-			return nil, lu, err
-		}
+		lu = h.listesEquipement(b, m, &c, formulaire.ConnexionChoisie(champs, connexion))
 		champs = formulaire.Construire(m, c)
 	}
 	for i, ch := range champs {
@@ -227,77 +226,74 @@ func (h *hub) champs(ctx context.Context, u *app.Utilisateur, b boitier, m manif
 }
 
 // listesEquipement remplit, dans c, les listes des champs source
-// interfaces et vlans de m et l'heure de leur lecture, lues sur
-// l'équipement que désigne la connexion (equipements, par SourceDe).
-// Appels l'un après l'autre : la base n'a qu'une connexion.
-func (h *hub) listesEquipement(ctx context.Context, u *app.Utilisateur, b boitier, m manifeste.Manifeste, c *formulaire.Contexte, connexion string) (lectureEquipement, error) {
+// interfaces et vlans de m et l'heure de leur lecture, lues en direct sur
+// la connexion (« Lire », gardées en mémoire 15 min) ; sans lecture, ces
+// champs restent des saisies libres validées.
+func (h *hub) listesEquipement(b boitier, m manifeste.Manifeste, c *formulaire.Contexte, connexion string) lectureEquipement {
 	lu := lectureEquipement{connexion: connexion}
-	src := SourceDe(h.d)
-	if connexion == "" || src.Equipement == nil {
-		return lu, nil
+	if connexion == "" {
+		return lu
 	}
-	var err error
-	if lu.equipementID, err = src.Equipement(ctx, h.d, u, b.ID, connexion); err != nil || lu.equipementID == 0 {
-		return lu, err
+	l, ok := h.lect.lue(b.ID, connexion)
+	if !ok {
+		return lu
 	}
+	lu.lue = true
 	c.Lectures = map[string]time.Time{}
 	for _, p := range m.Parametres {
-		var opts []formulaire.Option
-		var le time.Time
-		switch {
-		case p.Source == formulaire.SourceInterfaces && src.Interfaces != nil:
-			opts, le, err = src.Interfaces(ctx, h.d, lu.equipementID, p.Filtre)
-		case p.Source == formulaire.SourceVLANs && src.VLANs != nil:
-			opts, le, err = src.VLANs(ctx, h.d, lu.equipementID)
+		switch p.Source {
+		case formulaire.SourceInterfaces:
+			c.Listes[p.ID] = formulaire.OptionsInterfaces(l.interfaces, p.Filtre)
+		case formulaire.SourceVLANs:
+			c.Listes[p.ID] = formulaire.OptionsVLANs(l.vlans)
 		default:
 			continue
 		}
-		if err != nil {
-			return lu, err
-		}
-		c.Listes[p.ID] = opts
-		if !le.IsZero() {
-			c.Lectures[p.ID] = le
-		}
+		c.Lectures[p.ID] = l.le
 	}
-	return lu, nil
+	return lu
 }
 
-// ports rend les ports console du boîtier.
+// ports rend les ports console du boîtier, avec leur nom affiché
+// (connexions.Liste : nom choisi, sinon nom lu).
 func ports(ctx context.Context, d *app.Deps, boitierID int64) ([]formulaire.Option, error) {
-	rows, err := d.DB.QueryContext(ctx, `SELECT port_id, IFNULL(nom, '') FROM ports_console WHERE boitier_id = ? ORDER BY port_id`, boitierID)
+	l, err := connexions.Liste(ctx, d, boitierID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	groupe := i18n.TC(ctx, "executions.group.ports")
-	var l []formulaire.Option
-	for rows.Next() {
-		var id, nom string
-		if err := rows.Scan(&id, &nom); err != nil {
-			return nil, err
+	var opts []formulaire.Option
+	for _, c := range l {
+		if c.Type != "console" {
+			continue
 		}
+		id := strings.TrimPrefix(c.Valeur, "console:")
 		libelle := id
-		if nom != "" && nom != id {
+		if nom := nomPropre(c); nom != "" {
 			libelle += " · " + nom
 		}
-		l = append(l, formulaire.Option{Valeur: id, Libelle: libelle, Groupe: groupe})
+		opts = append(opts, formulaire.Option{Valeur: id, Libelle: libelle, Groupe: groupe})
 	}
-	return l, rows.Err()
+	return opts, nil
+}
+
+// nomPropre rend le nom choisi ou lu de la connexion, "" sans nom.
+func nomPropre(c connexions.Connexion) string {
+	if c.NomChoisi != "" {
+		return c.NomChoisi
+	}
+	return c.NomLu
 }
 
 // adressesRecentes : connexions réseau saisies récemment proposées.
 const adressesRecentes = 5
 
-// connexions rend les équipements joignables par le réseau : ceux
-// d'equipements (SourceDe : équipements du site joignables en SSH ou
-// telnet, candidats « à identifier » ; ses ports console sont déjà dans
-// Ports), sinon équipements du boîtier ou de son site (adresse de
-// gestion) et hôtes du dernier scan avec SSH ou telnet ouvert ; puis les
-// connexions déclarées et les connexions récentes de u sur ce boîtier ; et
-// les valeurs déclarées sur le boîtier (declarees, décision du 04/12 :
-// l'adresse de gestion seule n'en est pas une), seules cibles d'un
-// identifiant du coffre hors admin.
+// connexions rend les connexions réseau proposées : les adresses
+// déclarées sur le boîtier (connexions.Liste, avec leur nom ; ses consoles
+// sont déjà dans Ports), puis les hôtes du dernier scan avec SSH ou telnet
+// ouvert et les connexions récentes de u sur ce boîtier ; et les valeurs
+// déclarées (declarees), seules cibles d'un identifiant du coffre hors
+// admin. Aucun inventaire.
 func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]formulaire.Option, []string, error) {
 	var l []formulaire.Option
 	decl, err := declarees(ctx, h.d, b)
@@ -309,50 +305,20 @@ func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]
 			l = append(l, formulaire.Option{Valeur: valeur, Libelle: libelle, Groupe: groupe})
 		}
 	}
-	if src := SourceDe(h.d).Connexions; src != nil {
-		vues, err := src(ctx, h.d, u, b.ID)
-		if err != nil {
-			return nil, nil, err
-		}
-		for _, o := range vues {
-			if !strings.HasPrefix(o.Valeur, "console:") {
-				ajouter(o.Valeur, o.Libelle, o.Groupe)
-			}
-		}
-		groupe := i18n.TC(ctx, "executions.group.equipment")
-		for _, v := range decl {
-			_, adresse, _ := strings.Cut(v, ":")
-			ajouter(v, adresse, groupe)
-		}
-		return h.recentes(ctx, u, b, l, decl)
-	}
-	rows, err := h.d.DB.QueryContext(ctx, `SELECT adresse_gestion, IFNULL(nom, ''), IFNULL(modele, '') FROM equipements
-		WHERE adresse_gestion != '' AND candidat = 0 AND (boitier_id = ? OR (site_id IS NOT NULL AND site_id = ?)) ORDER BY nom, id`, b.ID, b.siteID)
+	liste, err := connexions.Liste(ctx, h.d, b.ID)
 	if err != nil {
 		return nil, nil, err
 	}
 	groupe := i18n.TC(ctx, "executions.group.equipment")
-	for rows.Next() {
-		var adresse, nom, modele string
-		if err := rows.Scan(&adresse, &nom, &modele); err != nil {
-			rows.Close()
-			return nil, nil, err
-		}
-		a, err := netip.ParseAddr(adresse)
-		if err != nil {
+	for _, c := range liste {
+		if c.Type == "console" {
 			continue
 		}
-		libelle := a.String()
-		for _, s := range []string{nom, modele} {
-			if s != "" {
-				libelle += " · " + s
-			}
+		libelle := c.Adresse
+		if nom := nomPropre(c); nom != "" {
+			libelle += " · " + nom
 		}
-		ajouter("ssh:"+a.String(), libelle, groupe)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, nil, err
+		ajouter(c.Valeur, libelle, groupe)
 	}
 	for _, v := range decl {
 		_, adresse, _ := strings.Cut(v, ":")

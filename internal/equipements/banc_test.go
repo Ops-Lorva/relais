@@ -1,6 +1,7 @@
 package equipements
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -104,15 +105,18 @@ func (b *banc) donnees(boitier int64, id string, partie int, derniere bool, text
 	b.brut(boitier, agentproto.ExecutionDonnees{ID: id, Partie: partie, Derniere: derniere, Lignes: l})
 }
 
-// brut fait recevoir les lignes telles quelles (non revalidées côté
-// agent : boîtier hostile).
+// brut range les lignes telles quelles (non revalidées côté agent :
+// boîtier hostile), avec les contrôles de l'ancien abonnement à
+// execution.donnees (refonte 0.7 : le hub n'ingère plus rien, ce paquet
+// sort en F10).
 func (b *banc) brut(boitier int64, x agentproto.ExecutionDonnees) {
 	b.t.Helper()
-	m, err := agentproto.Nouveau(agentproto.TExecutionDonnees, x)
-	if err != nil {
+	if !agentproto.IDExecutionValide(x.ID) || len(x.Lignes) > lignes.ParExecutionMax {
+		return
+	}
+	if err := Ingerer(context.Background(), b.d, boitier, x.ID, x.Lignes); err != nil {
 		b.t.Fatal(err)
 	}
-	b.fa.Recevoir(boitier, m)
 }
 
 func (b *banc) entier(q string, args ...any) int64 {

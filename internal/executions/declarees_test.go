@@ -53,8 +53,15 @@ func TestDeclareesNouvelleTable(t *testing.T) {
 			t.Errorf("%s déclarée : %v", v, declarees)
 		}
 	}
-	if !slices.ContainsFunc(options, func(o formulaire.Option) bool { return o.Valeur == "ssh:192.0.2.3" }) {
-		t.Errorf("équipement à adresse de gestion non proposé : %+v", options)
+	// Sans inventaire, l'adresse de gestion d'un équipement n'est plus
+	// proposée (F9) ; les adresses déclarées le sont, avec leur nom.
+	for _, v := range []string{"ssh:192.0.2.3", "ssh:192.0.2.4", "ssh:198.51.100.2"} {
+		if slices.ContainsFunc(options, func(o formulaire.Option) bool { return o.Valeur == v }) {
+			t.Errorf("%s proposée depuis l'inventaire : %+v", v, options)
+		}
+	}
+	if !slices.ContainsFunc(options, func(o formulaire.Option) bool { return o.Valeur == "ssh:192.0.2.5" }) {
+		t.Errorf("adresse déclarée non proposée : %+v", options)
 	}
 
 	for _, c := range []struct {

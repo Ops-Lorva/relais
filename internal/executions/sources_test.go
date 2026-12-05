@@ -1,19 +1,15 @@
 package executions
 
 import (
-	"context"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
-	"github.com/Ops-Lorva/relais/internal/formulaire"
+	"github.com/Ops-Lorva/relais/internal/lignes"
 )
 
 // scriptPoE : interfaces PoE et VLAN lus sur l'équipement (§7.1 bis).
@@ -36,154 +32,141 @@ parametres:
 executable: run.sh
 `
 
-// sourceBanc est la source d'equipements vue par le banc : sw-coeur
-// (équipement 7) en console1 et à 192.0.2.2, lu à lu ; relectures notées.
-type sourceBanc struct {
-	mu      sync.Mutex
-	lu      time.Time
-	filtres []string
-	relues  []string // « utilisateur équipement »
-}
+// scriptInventaire : script de rôle inventaire publié vers tous les
+// boîtiers, lancé par « Lire ».
+const scriptInventaire = 15
 
-func (s *sourceBanc) poser(b *banc) {
+// poserPoE inscrit le script PoE (listes interfaces et VLAN lues sur la
+// connexion) et, si inventaire, le script de rôle inventaire publié.
+func poserPoE(b *banc, inventaire bool) {
 	b.t.Helper()
 	if _, err := b.d.DB.Exec(`INSERT INTO scripts (id, slug, nom, version, public, besoin, manifeste, etat) VALUES (?, 'poe', 'PoE', '1.0.0', 'technicien', '', ?, 'brouillon')`,
 		scriptPoE, manifestePoE); err != nil {
 		b.t.Fatal(err)
 	}
-	if _, err := b.d.DB.Exec(`INSERT INTO signatures (type, objet_id, cle_id, charge_sha256, signature, hors_ligne, signe_le, sha256, taille)
-		VALUES ('script', ?, '0123456789abcdef', 'c', 'c2lnbmF0dXJl', 0, 1, ?, 100)`, scriptPoE, strings.Repeat("a", 64)); err != nil {
-		b.t.Fatal(err)
+	ids := []int64{scriptPoE}
+	if inventaire {
+		m := "nom: Inventaire\nversion: \"1.0.0\"\npublic: technicien\nbesoin: [equipement]\nexecutable: run.sh\nroles: [inventaire]\nfamilles: [cisco-iosxe]\n"
+		if _, err := b.d.DB.Exec(`INSERT INTO scripts (id, slug, nom, version, public, besoin, manifeste, etat) VALUES (?, 'inventaire', 'Inventaire', '1.0.0', 'technicien', '', ?, 'brouillon')`,
+			scriptInventaire, m); err != nil {
+			b.t.Fatal(err)
+		}
+		ids = append(ids, scriptInventaire)
+		if _, err := b.d.DB.Exec(`INSERT INTO publications (script_id, cible, publie_le) VALUES (?, 'tous', 1)`, scriptInventaire); err != nil {
+			b.t.Fatal(err)
+		}
 	}
-	DefinirSource(b.d, SourceEquipements{
-		Connexions: func(context.Context, *app.Deps, *app.Utilisateur, int64) ([]formulaire.Option, error) {
-			return []formulaire.Option{{Valeur: "console:console1", Libelle: "console1 · sw-coeur", Groupe: "Ports"},
-				{Valeur: "ssh:192.0.2.2", Libelle: "192.0.2.2 · sw-coeur", Groupe: "Équipements"},
-				{Valeur: "ssh:192.0.2.77", Libelle: "192.0.2.77 · à identifier", Groupe: "À identifier"}}, nil
-		},
-		Equipement: func(_ context.Context, _ *app.Deps, _ *app.Utilisateur, boitierID int64, connexion string) (int64, error) {
-			if boitierID == 1 && (connexion == "console:console1" || connexion == "ssh:192.0.2.2") {
-				return 7, nil
-			}
-			return 0, nil
-		},
-		Interfaces: func(_ context.Context, _ *app.Deps, equipementID int64, filtre string) ([]formulaire.Option, time.Time, error) {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			s.filtres = append(s.filtres, filtre)
-			if equipementID != 7 {
-				return nil, time.Time{}, nil
-			}
-			return formulaire.OptionsInterfaces([]formulaire.Interface{{Nom: "Gi1/0/1", Etat: "connected", PoE: "on", Description: "Caméra hall"}}, filtre), s.lu, nil
-		},
-		VLANs: func(_ context.Context, _ *app.Deps, equipementID int64) ([]formulaire.Option, time.Time, error) {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			if equipementID != 7 {
-				return nil, time.Time{}, nil
-			}
-			return formulaire.OptionsVLANs([]formulaire.VLAN{{ID: 30, Nom: "Caméras"}}), s.lu, nil
-		},
-		Relire: func(_ context.Context, _ *app.Deps, u *app.Utilisateur, equipementID int64) (string, error) {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			s.relues = append(s.relues, fmt.Sprintf("%s %d", u.Nom, equipementID))
-			return "rel-" + itoa(equipementID), nil
-		},
-	})
+	for _, id := range ids {
+		if _, err := b.d.DB.Exec(`INSERT INTO signatures (type, objet_id, cle_id, charge_sha256, signature, hors_ligne, signe_le, sha256, taille)
+			VALUES ('script', ?, '0123456789abcdef', 'c', 'c2lnbmF0dXJl', 0, 1, ?, 100)`, id, strings.Repeat("a", 64)); err != nil {
+			b.t.Fatal(err)
+		}
+	}
 }
 
-// TestListesEquipement : un champ source interfaces ou vlans propose ce
-// qui a été lu sur l'équipement de la connexion choisie (filtre du
-// manifeste) ; la connexion vient d'equipements, sans doublon de port ;
-// une lecture récente ne propose pas « Relire ».
-func TestListesEquipement(t *testing.T) {
+// TestFormulaireSansLectureChampLibre : sans lecture, un champ source
+// interfaces ou vlans est une saisie libre, validée (format d'interface,
+// VLAN 1–4094) ; les connexions proposées sont celles du boîtier, avec
+// leur nom affiché, sans aucun inventaire.
+func TestFormulaireSansLectureChampLibre(t *testing.T) {
 	b := nouveauBanc(t)
-	s := &sourceBanc{lu: time.Now().Add(-2 * time.Minute)}
-	s.poser(b)
+	poserPoE(b, true)
+	if _, err := b.d.DB.Exec(`UPDATE ports_console SET nom_lu = 'sw-coeur' WHERE boitier_id = 1 AND port_id = 'console1'`); err != nil {
+		t.Fatal(err)
+	}
 	corps := obtenir(b.hub(lea), "/devices/1/scripts/14?connexion=console:console1").Body.String()
-	for _, attendu := range []string{`<option value="Gi1/0/1">Gi1/0/1 · Caméra hall · connected</option>`, `<option value="30">30 · Caméras</option>`,
-		`<option value="console:console1" selected>`, `value="ssh:192.0.2.77"`, `name="ports__libre"`, `data-lecture`} {
+	for _, attendu := range []string{`name="ports__libre"`, `<option value="console:console1" selected>`, "sw-coeur", `value="ssh:192.0.2.2"`,
+		`action="/devices/1/scripts/14/reread"`} {
 		if !strings.Contains(corps, attendu) {
 			t.Errorf("formulaire sans %q", attendu)
 		}
 	}
-	if n := strings.Count(corps, `value="console:console1"`); n != 1 {
-		t.Errorf("console1 proposée %d fois", n)
+	if strings.Contains(corps, "Caméra hall") || strings.Contains(corps, "C9200") {
+		t.Error("liste ou inventaire proposé sans lecture")
 	}
-	if strings.Contains(corps, "/devices/1/scripts/14/reread") {
-		t.Error("« Relire » pour une lecture de 2 min")
-	}
-	if len(s.filtres) == 0 || s.filtres[0] != "poe" {
-		t.Errorf("filtres %v", s.filtres)
-	}
-	// Lancement avec un port et un VLAN lus.
-	id := b.lancer(lea, 1, scriptPoE, url.Values{"_connexion": {"console:console1"}, "ports": {"Gi1/0/1"}, "vlan": {"30"}})
+	// Saisie libre valide : lancée telle quelle.
+	id := b.lancer(lea, 1, scriptPoE, url.Values{"_connexion": {"console:console1"}, "ports__libre": {"Gi1/0/7"}, "vlan__libre": {"30"}})
 	x := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)
-	if len(x) != 1 || x[0].ID != id || x[0].Params["ports"] != "Gi1/0/1" || x[0].Params["vlan"] != "30" {
+	if len(x) != 1 || x[0].ID != id || x[0].Params["ports"] != "Gi1/0/7" || x[0].Params["vlan"] != "30" {
 		t.Fatalf("lancement %+v", x)
 	}
-	// Plusieurs connexions, aucune choisie : rien n'est lu.
-	corps = obtenir(b.hub(lea), "/devices/1/scripts/14").Body.String()
-	if strings.Contains(corps, "Caméra hall") {
-		t.Error("liste lue sans connexion choisie")
+	// Saisie hors format : refusée.
+	for _, v := range []url.Values{
+		{"_connexion": {"console:console1"}, "ports__libre": {"Gi1/0/7; reload"}},
+		{"_connexion": {"console:console1"}, "ports__libre": {"Gi1/0/7"}, "vlan__libre": {"5000"}},
+	} {
+		if w := poster(b.hub(lea), "/devices/1/scripts/14", v); w.Code == http.StatusSeeOther {
+			t.Errorf("saisie %v acceptée", v)
+		}
 	}
 }
 
-// TestLectureAncienneRelire : une lecture de plus de 15 min, ou aucune,
-// propose « Relire » ; Relire lance l'inventaire au nom de l'utilisateur
-// (admin ou technicien du site) et revient au formulaire.
-func TestLectureAncienneRelire(t *testing.T) {
+// TestFormulaireApresLecture : « Lire » lance le script de rôle
+// inventaire sur la connexion, au nom de l'utilisateur ; les @interface et
+// @vlan de cette exécution remplissent le formulaire pour cette
+// connexion seulement (filtre du manifeste), sans rien écrire en base.
+// Sans script d'inventaire publié, pas de bouton et 409.
+func TestFormulaireApresLecture(t *testing.T) {
 	b := nouveauBanc(t)
-	s := &sourceBanc{lu: time.Now().Add(-20 * time.Minute)}
-	s.poser(b)
-	corps := obtenir(b.hub(lea), "/devices/1/scripts/14?connexion=console:console1").Body.String()
-	for _, attendu := range []string{`action="/devices/1/scripts/14/reread"`, `name="connexion" value="console:console1"`} {
+	poserPoE(b, true)
+	w := poster(b.hub(lea), "/devices/1/scripts/14/reread", url.Values{"connexion": {"console:console1"}})
+	loc := w.Header().Get("Location")
+	if w.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/devices/1/scripts/14?") || !strings.Contains(loc, "connexion=console%3Aconsole1") {
+		t.Fatalf("lire : %d %q %s", w.Code, loc, w.Body.String())
+	}
+	l := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)
+	if len(l) != 1 || l[0].Script.Slug != "inventaire" || l[0].Connexion != "console:console1" || l[0].UtilisateurID != lea.ID {
+		t.Fatalf("lancement %+v", l)
+	}
+	if !strings.Contains(loc, "relecture="+l[0].ID) {
+		t.Errorf("retour %q", loc)
+	}
+	avant := b.comptes()
+	b.recevoir(1, agentproto.TExecutionDonnees, agentproto.ExecutionDonnees{ID: l[0].ID, Partie: 1, Derniere: true, Lignes: []lignes.Ligne{
+		ligne(t, `@interface nom=Gi1/0/1 etat=connected poe=on description="Caméra hall"`),
+		ligne(t, `@interface nom=Gi1/0/2 etat=notconnect poe=off`),
+		ligne(t, `@vlan id=30 nom=Caméras`),
+	}})
+	for n, x := range avant {
+		if c := b.comptes()[n]; c != x {
+			t.Errorf("table %s : %d lignes, %d avant", n, c, x)
+		}
+	}
+	corps := obtenir(b.hub(lea), loc).Body.String()
+	for _, attendu := range []string{`<option value="Gi1/0/1">Gi1/0/1 · Caméra hall · connected</option>`, `<option value="30">30 · Caméras</option>`,
+		`href="/executions/` + l[0].ID + `"`, `data-lecture`} {
 		if !strings.Contains(corps, attendu) {
 			t.Errorf("formulaire sans %q", attendu)
 		}
 	}
-	w := poster(b.hub(lea), "/devices/1/scripts/14/reread", url.Values{"connexion": {"console:console1"}})
-	loc := w.Header().Get("Location")
-	if w.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/devices/1/scripts/14?") {
-		t.Fatalf("relire : %d %q", w.Code, loc)
+	if strings.Contains(corps, `value="Gi1/0/2"`) {
+		t.Error("interface hors filtre poe proposée")
 	}
-	if !strings.Contains(loc, "connexion=console%3Aconsole1") || !strings.Contains(loc, "relecture=rel-7") {
-		t.Errorf("retour %q", loc)
+	// Une autre connexion n'a rien lu.
+	if corps := obtenir(b.hub(lea), "/devices/1/scripts/14?connexion=ssh:192.0.2.2").Body.String(); strings.Contains(corps, "Caméra hall") {
+		t.Error("lecture servie pour une autre connexion")
 	}
-	if !strings.Contains(obtenir(b.hub(lea), loc).Body.String(), `href="/executions/rel-7"`) {
-		t.Error("formulaire sans lien vers la relecture")
+	// Sans script d'inventaire : ni bouton, ni lecture.
+	b2 := nouveauBanc(t)
+	poserPoE(b2, false)
+	if corps := obtenir(b2.hub(lea), "/devices/1/scripts/14?connexion=console:console1").Body.String(); strings.Contains(corps, "/reread") {
+		t.Error("« Lire » sans script d'inventaire")
 	}
-	if len(s.relues) != 1 || s.relues[0] != "Léa 7" {
-		t.Fatalf("relectures %v", s.relues)
-	}
-	// Connexion sans équipement connu : rien à relire.
-	if w := poster(b.hub(lea), "/devices/1/scripts/14/reread", url.Values{"connexion": {"ssh:192.0.2.77"}}); w.Code != http.StatusConflict {
-		t.Errorf("sans équipement : %d", w.Code)
-	}
-	// Jamais lue : « Relire » aussi.
-	s.mu.Lock()
-	s.lu = time.Time{}
-	s.mu.Unlock()
-	if corps := obtenir(b.hub(lea), "/devices/1/scripts/14?connexion=console:console1").Body.String(); !strings.Contains(corps, `action="/devices/1/scripts/14/reread"`) {
-		t.Error("pas de « Relire » sans lecture")
+	if w := poster(b2.hub(lea), "/devices/1/scripts/14/reread", url.Values{"connexion": {"console:console1"}}); w.Code != http.StatusConflict {
+		t.Errorf("sans script d'inventaire : %d", w.Code)
 	}
 	// Autre site : introuvable.
 	if w := poster(b.hub(marc), "/devices/1/scripts/14/reread", url.Values{"connexion": {"console:console1"}}); w.Code != http.StatusNotFound {
 		t.Errorf("autre site : %d", w.Code)
 	}
-	if len(s.relues) != 1 {
-		t.Fatalf("relectures %v", s.relues)
-	}
 }
 
 // TestRelireReserve : un compte qui voit le boîtier sans être admin ni
-// technicien du site (client, lecture seule) n'a ni bouton « Relire » ni
-// relecture.
+// technicien du site (client, lecture seule) n'a ni bouton « Lire » ni
+// lecture.
 func TestRelireReserve(t *testing.T) {
 	b := nouveauBanc(t)
-	s := &sourceBanc{lu: time.Now().Add(-20 * time.Minute)}
-	s.poser(b)
+	poserPoE(b, true)
 	client := &app.Utilisateur{ID: 9, Nom: "Client", Role: "client", TousSites: true}
 	lecteur := &app.Utilisateur{ID: 10, Nom: "Lecteur", Role: "lecture", Sites: []int64{1}}
 	for _, u := range []*app.Utilisateur{client, lecteur} {
@@ -194,10 +177,10 @@ func TestRelireReserve(t *testing.T) {
 			t.Errorf("%s : %d", u.Nom, w.Code)
 		}
 		if corps := obtenir(h, "/devices/1/scripts/14?connexion=console:console1").Body.String(); strings.Contains(corps, "/reread") {
-			t.Errorf("bouton « Relire » pour %s", u.Nom)
+			t.Errorf("bouton « Lire » pour %s", u.Nom)
 		}
 	}
-	if len(s.relues) != 0 {
-		t.Fatalf("relectures %v", s.relues)
+	if l := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer); len(l) != 0 {
+		t.Fatalf("lancements %+v", l)
 	}
 }

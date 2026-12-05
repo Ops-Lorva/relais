@@ -72,6 +72,7 @@ type hub struct {
 	enCours map[string]*execution
 	listes  map[string]chan agentproto.Liste // lister en attente, par id
 	lues    map[cleListe]listeLue            // listes lues, par boîtier, script et champ
+	lect    *lectures                        // interfaces et VLAN lus par « Lire »
 }
 
 // execution est une exécution du hub en cours sur un boîtier.
@@ -98,7 +99,8 @@ type execution struct {
 }
 
 func nouveauHub(d *app.Deps) *hub {
-	return &hub{d: d, enCours: map[string]*execution{}, listes: map[string]chan agentproto.Liste{}, lues: map[cleListe]listeLue{}}
+	return &hub{d: d, enCours: map[string]*execution{}, listes: map[string]chan agentproto.Liste{}, lues: map[cleListe]listeLue{},
+		lect: nouvellesLectures(time.Now)}
 }
 
 // nouvelID rend un identifiant d'exécution du hub (IDExecutionValide).

@@ -37,11 +37,12 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
-// Register monte /devices/{id}/scripts (et la relecture de l'équipement
-// d'un formulaire, …/reread), /scripts/{id}/runs/new,
-// /executions et /executions/{id} ; écoute execution.*, liste,
-// execution.locale, fichier.pret et fichier.erreur ; clôt les exécutions
-// qu'un hub arrêté a laissées en cours.
+// Register monte /devices/{id}/scripts (et la lecture des interfaces et
+// VLAN d'une connexion, …/reread), /scripts/{id}/runs/new,
+// /executions et /executions/{id} ; écoute execution.* (dont
+// execution.donnees : alertes et lectures), liste, execution.locale,
+// fichier.pret et fichier.erreur ; clôt les exécutions qu'un hub arrêté a
+// laissées en cours.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	h := nouveauHub(d)
 	monter(d, h)
@@ -52,6 +53,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	d.Agents.SurMessage(agentproto.TExecutionSortie, h.recevoirSortie)
 	d.Agents.SurMessage(agentproto.TExecutionFin, h.recevoirFin)
 	d.Agents.SurMessage(agentproto.TExecutionLocale, h.recevoirLocale)
+	d.Agents.SurMessage(agentproto.TExecutionDonnees, h.recevoirDonnees)
 	d.Agents.SurMessage(agentproto.TListe, h.recevoirListe)
 	d.Agents.SurMessage(agentproto.TFichierPret, h.recevoirFichierPret)
 	d.Agents.SurMessage(agentproto.TFichierErreur, h.recevoirFichierErreur)

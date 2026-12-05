@@ -8,9 +8,7 @@ import (
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
-	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/evenements"
-	"github.com/Ops-Lorva/relais/internal/formulaire"
 )
 
 // publierTous publie les scripts vers tous les boîtiers ; la sauvegarde
@@ -274,22 +272,34 @@ func TestCandidatNonDeclare(t *testing.T) {
 	}
 }
 
-// TestSourceEquipements : equipements pose ses listes pour les
-// formulaires, par Deps (executions n'importe pas equipements).
-func TestSourceEquipements(t *testing.T) {
+// TestScriptDeRoleToutesFamilles : famille vide, le script du rôle de
+// plus haute version publié vers le boîtier, quelle que soit sa famille
+// (« Lire » : la famille de l'équipement n'est pas connue).
+func TestScriptDeRoleToutesFamilles(t *testing.T) {
 	b := nouveauBanc(t)
-	if s := SourceDe(b.d); s.Connexions != nil || s.Interfaces != nil || s.VLANs != nil {
-		t.Fatal("source posée sans equipements")
+	for _, x := range []struct {
+		id       int64
+		slug, v  string
+		familles string
+	}{{24, "inventaire-ios", "1.0.0", "cisco-ios"}, {25, "inventaire-xe", "1.3.0", "cisco-iosxe"}} {
+		m := "nom: Inventaire\nversion: \"" + x.v + "\"\npublic: technicien\nbesoin: [equipement]\nexecutable: run.sh\nroles: [inventaire]\nfamilles: [" + x.familles + "]\n"
+		if _, err := b.d.DB.Exec(`INSERT INTO scripts (id, slug, nom, version, public, besoin, manifeste, etat) VALUES (?, ?, 'Inventaire', ?, 'technicien', '', ?, 'brouillon')`,
+			x.id, x.slug, x.v, m); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.d.DB.Exec(`INSERT INTO signatures (type, objet_id, cle_id, charge_sha256, signature, hors_ligne, signe_le, sha256, taille)
+			VALUES ('script', ?, '0123456789abcdef', 'c', 'c2ln', 0, 1, ?, 100)`, x.id, strings.Repeat("b", 64)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.d.DB.Exec(`INSERT INTO publications (script_id, cible, publie_le) VALUES (?, '{"boitiers":[1]}', 1)`, x.id); err != nil {
+			t.Fatal(err)
+		}
 	}
-	DefinirSource(b.d, SourceEquipements{
-		Connexions: func(context.Context, *app.Deps, *app.Utilisateur, int64) ([]formulaire.Option, error) {
-			return []formulaire.Option{{Valeur: "console:console1"}}, nil
-		},
-	})
-	if l, err := SourceDe(b.d).Connexions(context.Background(), b.d, lea, 1); err != nil || len(l) != 1 {
-		t.Fatalf("connexions %v %v", l, err)
+	ctx := context.Background()
+	if id, err := ScriptDeRole(ctx, b.d, 1, "inventaire", ""); err != nil || id != 25 {
+		t.Fatalf("toutes familles : %d %v, 25 attendu", id, err)
 	}
-	if s := SourceDe(nouveauBanc(t).d); s.Connexions != nil {
-		t.Fatal("source partagée entre deux Deps")
+	if id, err := ScriptDeRole(ctx, b.d, 2, "inventaire", ""); !errors.Is(err, ErrAucunScript) {
+		t.Fatalf("boîtier sans publication : %d %v", id, err)
 	}
 }
