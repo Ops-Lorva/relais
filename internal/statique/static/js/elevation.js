@@ -97,11 +97,14 @@
       }
       var annuler = boite.querySelector('[data-elevation-annuler]');
       if (annuler) annuler.addEventListener('click', function () { ko(new Error('annule')); });
+      // Échap sur la fenêtre modale : comme « Annuler ».
+      boite.addEventListener('cancel', function (ev) { ev.preventDefault(); ko(new Error('annule')); });
     });
   }
 
   // boite charge la boîte de revalidation traduite (GET /auth/elevate) et
-  // l'ouvre dans une fenêtre modale.
+  // l'ouvre dans une fenêtre modale (dialog.elevation : fond du thème,
+  // voile derrière), le focus dans le champ du code.
   function boite() {
     return window.fetch('/auth/elevate', { credentials: 'same-origin', headers: { 'Accept': 'text/html' } })
       .then(function (r) { return r.text(); })
@@ -109,14 +112,13 @@
         var b = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-elevation-boite]');
         if (!b) throw new Error('boite');
         var d = document.createElement('dialog');
-        d.style.border = '0';
-        d.style.padding = '0';
-        d.style.background = 'transparent';
+        d.classList.add('elevation');
         d.appendChild(document.importNode(b, true));
         document.body.appendChild(d);
         d.showModal();
+        var champ = d.querySelector('input[name="code"]');
+        if (champ) champ.focus();
         var p = brancher(d);
-        d.addEventListener('cancel', function (ev) { ev.preventDefault(); });
         function fermer() { d.close(); d.remove(); }
         p.then(fermer, fermer);
         return p;

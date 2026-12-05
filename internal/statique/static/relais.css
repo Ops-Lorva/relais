@@ -444,6 +444,10 @@ body.nu{background:var(--bg)}
 :is(.nu,dialog:not(.dlg)) .login .box{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:26px;width:min(380px,100%);display:flex;flex-direction:column;gap:14px}
 :is(.nu,dialog:not(.dlg)) .login .box.large{width:min(460px,100%)}
 :is(.nu,dialog:not(.dlg)) .login .btn{padding:11px}
+/* Boîte de revalidation (elevation.js) : fond du thème, lisible posée sur le terminal. */
+dialog.elevation{border:0;padding:0;background:transparent;color:var(--ink);max-width:calc(100vw - 32px)}
+dialog.elevation::backdrop{background:rgba(0,0,0,.55)}
+dialog.elevation .box{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:26px;width:min(380px,calc(100vw - 32px));display:flex;flex-direction:column;gap:14px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
 
 @media (prefers-reduced-motion:no-preference){:is(.nu,dialog:not(.dlg)) .dot.warn{animation:blink 1.2s steps(2,start) infinite}@keyframes blink{to{opacity:.35}}}
 

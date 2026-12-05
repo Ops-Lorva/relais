@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -104,5 +105,95 @@ func TestElevationPasskeySansBoite(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("%d POST /auth/elevate : %v", n, r.Requetes)
+	}
+}
+
+// bancBoite ouvre la boîte de revalidation (session TOTP sans jeton) avec
+// un DOM réduit : le dialog reçoit la classe « elevation » (fond opaque du
+// thème, voile), le champ du code prend le focus, Échap ferme et rejette.
+const bancBoite = `
+const vm = require('vm'), fs = require('fs');
+const src = fs.readFileSync(process.argv[1], 'utf8');
+const res = { focus: false, classe: '', styleFond: '', ferme: false, rejete: false, modal: false };
+function el(tag) {
+  const e = { tag, ecoute: {}, enfants: [], style: {}, classList: { add(c) { res.classe += c + ' '; } }, className: '',
+    addEventListener(t, f) { (this.ecoute[t] = this.ecoute[t] || []).push(f); },
+    appendChild(n) { this.enfants.push(n); return n; }, querySelector(s) { return this.trouver(s); },
+    trouver(s) { for (const n of this.enfants) { if (n.sel === s) return n; const r = n.trouver && n.trouver(s); if (r) return r; } return null; },
+    showModal() { res.modal = true; }, close() { res.ferme = true; }, remove() {} };
+  return e;
+}
+const champ = Object.assign(el('input'), { sel: 'input[name="code"]', focus() { res.focus = true; } });
+const form = Object.assign(el('form'), { sel: 'form[data-elevation-code]' });
+form.enfants.push(champ);
+const boite = Object.assign(el('div'), { sel: '[data-elevation-boite]' });
+boite.enfants.push(form);
+let dialogue = null;
+const ctx = vm.createContext({
+  window: { fetch(u, o) {
+    if (u === '/auth/elevate/state') return Promise.resolve({ ok: true, json: () => Promise.resolve({ libre: false }) });
+    return Promise.resolve({ ok: true, text: () => Promise.resolve('<html>') });
+  } },
+  document: { addEventListener() {}, createElement(t) { const d = el(t); if (t === 'dialog') dialogue = d; return d; },
+    importNode: n => n, body: { appendChild() {} } },
+  sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+  DOMParser: class { parseFromString() { return { querySelector: () => boite }; } },
+  Promise, JSON, Date, Object, Headers: class {}, URLSearchParams
+});
+vm.runInContext(src, ctx);
+ctx.window.RelaisElevation.obtenir().then(() => {}, () => { res.rejete = true; });
+setTimeout(() => {
+  res.styleFond = dialogue && dialogue.style.background || '';
+  const ev = { key: 'Escape', defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  (dialogue.ecoute.cancel || []).forEach(f => f(ev));
+  setTimeout(() => console.log(JSON.stringify(res)), 10);
+}, 20);
+`
+
+// TestBoiteElevationLisible : la boîte prend le fond opaque du thème (pas
+// de fond transparent posé en ligne), le focus va au champ du code, Échap
+// ferme la boîte et annule.
+func TestBoiteElevationLisible(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node absent")
+	}
+	js, _ := FS.ReadFile("static/js/elevation.js")
+	f := filepath.Join(t.TempDir(), "elevation.js")
+	if err := os.WriteFile(f, js, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sortie, err := exec.Command(node, "-e", bancBoite, "--", f).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node : %v\n%s", err, sortie)
+	}
+	var r struct {
+		Focus, Ferme, Rejete, Modal bool
+		Classe, StyleFond           string
+	}
+	if err := json.Unmarshal(sortie, &r); err != nil {
+		t.Fatalf("%v : %s", err, sortie)
+	}
+	if !r.Modal || r.StyleFond != "" || !strings.Contains(r.Classe+" ", "elevation ") {
+		t.Fatalf("dialog : %+v", r)
+	}
+	if !r.Focus {
+		t.Fatal("champ du code sans focus")
+	}
+	if !r.Ferme || !r.Rejete {
+		t.Fatalf("Échap : %+v", r)
+	}
+	css, _ := FS.ReadFile("static/relais.css")
+	for _, regle := range []string{"dialog.elevation::backdrop{", "dialog.elevation .box{"} {
+		i := strings.Index(string(css), regle)
+		if i < 0 {
+			t.Fatalf("règle %q absente", regle)
+		}
+		if corps := string(css[i:]); !strings.Contains(corps[:strings.Index(corps, "}")], "background:") {
+			t.Fatalf("règle %q sans fond", regle)
+		}
+	}
+	if i := strings.Index(string(css), "dialog.elevation .box{"); !strings.Contains(string(css[i:i+200]), "var(--paper)") {
+		t.Fatal("boîte sans fond du thème")
 	}
 }
