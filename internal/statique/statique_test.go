@@ -129,3 +129,19 @@ func TestForm1SelecteurEtCases(t *testing.T) {
 		}
 	}
 }
+
+// TestOngletsSansDefilementVertical : la rangée d'onglets défile en
+// largeur quand elle déborde, jamais en hauteur (hauteurs fractionnaires
+// des onglets : un pixel de trop donnait une barre verticale à 1440).
+func TestOngletsSansDefilementVertical(t *testing.T) {
+	css, _ := FS.ReadFile("static/relais.css")
+	s := string(css)
+	i := strings.Index(s, "\n.tabs{")
+	if i < 0 {
+		t.Fatal("règle .tabs absente")
+	}
+	corps := s[i : i+strings.Index(s[i:], "}")]
+	if !strings.Contains(corps, "overflow-x:auto") || !strings.Contains(corps, "overflow-y:hidden") {
+		t.Fatalf("règle .tabs : %s", corps)
+	}
+}

@@ -172,7 +172,7 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .acts .btn{justify-content:center}
 
 /* ---------- onglets ---------- */
-.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:4px 0 16px;overflow-x:auto}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:4px 0 16px;overflow-x:auto;overflow-y:hidden}
 .tabs a{padding:8px 12px;color:var(--muted);text-decoration:none;font-weight:600;font-size:14px;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
 .tabs a.on{color:var(--ink);border-bottom-color:var(--cable)}
 .tabs a .badge{font-weight:500}
