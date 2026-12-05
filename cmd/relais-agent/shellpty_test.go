@@ -48,7 +48,9 @@ func directives(t *testing.T, chemin, nom string) []string {
 }
 
 // TestUnitesShell : le shell du navigateur tourne sous relais-shell, sans
-// groupe de l'agent ni des techniciens, avec le bac à sable de l'agent ;
+// groupe de l'agent ni des techniciens, avec le bac à sable de l'agent,
+// sans CAP_NET_ADMIN (ni pare-feu, ni interfaces, ni routes du boîtier :
+// la garde du Wi-Fi tient, F1 de l'audit v1) ;
 // seul le groupe relais (l'agent) joint son socket ; le paquet crée le
 // compte sans l'ajouter à relais ni à relais-tech.
 func TestUnitesShell(t *testing.T) {
@@ -66,8 +68,9 @@ func TestUnitesShell(t *testing.T) {
 	for nom, attendu := range map[string]string{
 		"User": "relais-shell", "Group": "relais-shell", "ExecStart": "/usr/bin/relais-agent shell-pty",
 		"NoNewPrivileges": "yes", "ProtectSystem": "strict", "ProtectHome": "yes", "PrivateTmp": "yes",
-		"AmbientCapabilities": "CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW",
-		"StateDirectory":      "relais-shell", "StateDirectoryMode": "0700",
+		"AmbientCapabilities":   "CAP_NET_BIND_SERVICE CAP_NET_RAW",
+		"CapabilityBoundingSet": "CAP_NET_BIND_SERVICE CAP_NET_RAW",
+		"StateDirectory":        "relais-shell", "StateDirectoryMode": "0700",
 	} {
 		if v := directives(t, service, nom); len(v) != 1 || v[0] != attendu {
 			t.Errorf("service %s = %q, %q attendu", nom, v, attendu)

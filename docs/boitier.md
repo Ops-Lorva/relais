@@ -195,7 +195,7 @@ Il tourne sous un compte à part, `relais-shell`, ni sous `tech` ni sous le comp
 - **aucun accès à l'état de l'agent** : `relais-shell` n'est ni du groupe `relais` ni de `relais-tech` ; `/var/lib/relais` (jeton du boîtier, réglages, empreintes des PIN) et `/run/relais` lui sont inaccessibles, de même que le dossier d'échange `/srv/relais/echange` et les captures du boîtier (`/var/lib/relais/captures`) : les récupérer par Fichiers ou par le hub ;
 - **pas de `sudo`** (`NoNewPrivileges`) : pour administrer le boîtier en root, passer par le rebond SSH en `tech` ;
 - **bac à sable systemd** : le système est en lecture seule, `/home` inaccessible ; l'écriture n'est possible que dans `/var/lib/relais-shell` (dossier de départ) et un `/tmp` privé à chaque shell ;
-- **capacités réseau** `CAP_NET_RAW`, `CAP_NET_ADMIN` et `CAP_NET_BIND_SERVICE`, héritées par les commandes lancées : `ping`, `nmap`, `tshark`/`dumpcap`, `ssh` et `telnet` vers les équipements du client.
+- **capacités réseau** `CAP_NET_RAW` et `CAP_NET_BIND_SERVICE`, héritées par les commandes lancées : `ping`, `traceroute`, `nmap`, `tshark`/`dumpcap`, `ssh` et `telnet` vers les équipements du client ; jamais `CAP_NET_ADMIN` : ni pare-feu (garde du Wi-Fi comprise), ni interfaces, ni routes du boîtier (`nft`, `ip link set` échouent).
 
 Le shell ne reçoit rien de l'environnement du service (jetons, variables `RELAIS_*`).
 

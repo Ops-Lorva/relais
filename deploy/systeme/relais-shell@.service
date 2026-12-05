@@ -9,10 +9,12 @@ CollectMode=inactive-or-failed
 [Service]
 User=relais-shell
 Group=relais-shell
-# ping, nmap, tshark/dumpcap vers le réseau du client, sans être root : les
-# commandes du shell héritent des capacités ambiantes.
-AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
+# ping, traceroute, nmap, tshark/dumpcap vers le réseau du client, sans être
+# root : les commandes du shell héritent des capacités ambiantes. Pas de
+# CAP_NET_ADMIN : ni pare-feu (garde du Wi-Fi comprise), ni interfaces, ni
+# routes du boîtier.
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_RAW
 ExecStart=/usr/bin/relais-agent shell-pty
 # Dossier de départ (HOME), seul endroit inscriptible avec un /tmp privé.
 StateDirectory=relais-shell
