@@ -1088,3 +1088,25 @@ func TestDepots(t *testing.T) {
 		t.Fatalf("journal %q", j)
 	}
 }
+
+// TestFiltreIOSImageSysteme : filtre: ios propose les fichiers enregistrés
+// au type « Image système » de la bibliothèque (même correspondance que
+// les sources), pas un fichier d'un autre type.
+func TestFiltreIOSImageSysteme(t *testing.T) {
+	b := nouveauBanc(t)
+	for _, q := range []string{
+		`INSERT INTO dossiers (id, parent_id, nom, cree_le) VALUES (1, NULL, 'Cisco', 0)`,
+		`INSERT INTO fichiers (id, dossier_id, nom, taille, sha512, md5, type, chemin) VALUES
+			(5, 1, 'c9200-universalk9.bin', 900, 'x', 'abc', 'Image système', 'bibliotheque/5'),
+			(6, 1, 'notes.txt', 10, 'x', 'def', 'Autre', 'bibliotheque/6'),
+			(7, 1, 'base.cfg', 10, 'x', 'ghi', 'Configuration', 'bibliotheque/7')`,
+	} {
+		if _, err := b.d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	corps := obtenir(b.hub(lea), "/devices/1/scripts/12").Body.String()
+	if !strings.Contains(corps, "c9200-universalk9.bin") || strings.Contains(corps, "notes.txt") || strings.Contains(corps, "base.cfg") {
+		t.Fatalf("fichiers proposés : %s", corps)
+	}
+}

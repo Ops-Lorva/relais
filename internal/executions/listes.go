@@ -213,9 +213,12 @@ func (h *hub) champs(ctx context.Context, u *app.Utilisateur, b boitier, m manif
 		if ch.Type != "fichier" || ch.Filtre == "" {
 			continue
 		}
+		// Le filtre du manifeste est un type libre (« ios ») ; le fichier
+		// porte le type de la bibliothèque (« Image système »).
+		cible := bibliotheque.TypeBibliotheque(ch.Filtre)
 		var garde []formulaire.Option
 		for _, o := range ch.Options {
-			if strings.EqualFold(types[o.Valeur], ch.Filtre) {
+			if strings.EqualFold(types[o.Valeur], ch.Filtre) || (cible != "Autre" && types[o.Valeur] == cible) {
 				garde = append(garde, o)
 			}
 		}

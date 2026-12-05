@@ -70,6 +70,11 @@ type manifesteFichier struct {
 	Notes         string         `yaml:"notes"`
 }
 
+// TypeBibliotheque rend le type de la bibliothèque qui correspond à un
+// type libre (fichier.yaml, filtre d'un paramètre fichier) : « ios » →
+// « Image système » ; « Autre » pour un type inconnu.
+func TypeBibliotheque(t string) string { return typeBibliotheque(t) }
+
 // typeBibliotheque rend le type de la bibliothèque qui correspond au type
 // libre d'un fichier.yaml.
 func typeBibliotheque(t string) string {
