@@ -122,7 +122,7 @@ func terminal(s *Salles) http.HandlerFunc {
 				finir(ctx, ws, i18n.T(langue, "console.end.ssh_host_key", cible.ssh.adresse.Addr().String()))
 				return
 			}
-			if err := ouvrirSecrets(ctx, s.d, u, cible); err != nil {
+			if err := ouvrirApercu(ctx, s.d, cible); err != nil {
 				log.Printf("console: %s : identifiant : %v", r.URL.Path, err)
 				finir(ctx, ws, i18n.T(langue, "console.error.not_found"))
 				return

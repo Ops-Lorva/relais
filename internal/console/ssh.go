@@ -104,12 +104,15 @@ func algosPourCle(cle string) []string {
 	return []string{p.Type()}
 }
 
-// paramSSH accompagne une Cible de type ssh. secrets est vidé dès
-// l'authentification faite ; nil pour une saisie à la main.
+// paramSSH accompagne une Cible de type ssh. apercu (utilisateur, secrets
+// présents) est lu à l'ouverture ; secrets n'est descellé qu'après la clé
+// d'hôte vérifiée et vidé dès l'authentification faite ; nil pour une
+// saisie à la main.
 type paramSSH struct {
 	adresse       netip.AddrPort
 	identifiant   string // nom de l'identifiant du coffre ; "" : saisie à la main
 	idIdentifiant int64
+	apercu        identifiants.Apercu
 	secrets       map[string]string
 }
 
@@ -124,6 +127,8 @@ var (
 	errSaisieAnnule = errors.New("console: saisie annulée")
 	errSaisieDelai  = errors.New("console: délai de saisie dépassé")
 	errFluxFerme    = errors.New("console: flux fermé")
+	errCoffre       = errors.New("console: identifiant du coffre illisible")
+	errCleIllisible = errors.New("console: clé illisible") // jamais l'erreur de lecture : elle pourrait citer la clé
 )
 
 // actifsSSH compte les flux SSH dont la goroutine tourne encore.
@@ -150,6 +155,8 @@ type fluxSSH struct {
 
 	cleVerifiee atomic.Bool // clé d'hôte acceptée (retenue ou connue)
 	cleChangee  atomic.Bool
+	coffreKO    atomic.Bool  // identifiant du coffre illisible ou retiré
+	cleKO       atomic.Bool  // clé privée du coffre illisible
 	expire      atomic.Bool  // délai de poignée de main dépassé
 	saisie      atomic.Value // erreur d'une saisie (errSaisie…)
 
@@ -258,7 +265,7 @@ func (f *fluxSSH) terminer(cle string, args ...any) {
 // executer établit la session puis relaie jusqu'à sa fin.
 func (f *fluxSSH) executer() {
 	p := f.cible.ssh
-	defer clear(p.secrets)
+	defer func() { clear(p.secrets) }()
 	defer f.fermerConnexion()
 	adresse := p.adresse.Addr().String()
 
@@ -278,7 +285,7 @@ func (f *fluxSSH) executer() {
 	}
 
 	manuel := p.identifiant == ""
-	user := p.secrets[agentproto.ChampUser]
+	user := p.apercu.Utilisateur
 	if manuel {
 		s, err := f.demander(f.t("console.ssh.user"), true)
 		if err != nil {
@@ -291,11 +298,7 @@ func (f *fluxSSH) executer() {
 		f.terminer("console.end.ssh_no_user")
 		return
 	}
-	methodes, err := f.methodes(manuel, user, p.secrets)
-	if err != nil {
-		f.terminer("console.end.ssh_key_unreadable")
-		return
-	}
+	methodes := f.methodes(manuel, user)
 
 	f.ecrire(f.t("console.ssh.connecting", adresse) + "\r\n")
 	ctx, annuler = context.WithTimeout(context.Background(), delaiOuverture)
@@ -463,6 +466,10 @@ func (f *fluxSSH) classer(err error, conn *connFlux) (string, []any) {
 	switch {
 	case f.cleChangee.Load():
 		return "console.end.ssh_host_key", []any{adresse}
+	case f.coffreKO.Load():
+		return "console.error.not_found", nil
+	case f.cleKO.Load():
+		return "console.end.ssh_key_unreadable", nil
 	case f.saisie.Load() != nil:
 		if f.saisie.Load().(error) == errSaisieAnnule {
 			return "console.end.ssh_cancelled", nil
@@ -527,7 +534,9 @@ func (f *fluxSSH) fermerConnexion() {
 
 // methodes rend les méthodes d'authentification : clé puis mot de passe
 // du coffre, ou mot de passe demandé dans le terminal (trois essais).
-func (f *fluxSSH) methodes(manuel bool, user string, secrets map[string]string) ([]ssh.AuthMethod, error) {
+// Celles du coffre lisent les secrets au moment de s'authentifier, donc
+// après la clé d'hôte vérifiée (verifierCle).
+func (f *fluxSSH) methodes(manuel bool, user string) []ssh.AuthMethod {
 	if manuel {
 		essais := 0
 		mdp := ssh.PasswordCallback(func() (string, error) {
@@ -555,18 +564,22 @@ func (f *fluxSSH) methodes(manuel bool, user string, secrets map[string]string) 
 			}
 			return reponses, nil
 		})
-		return []ssh.AuthMethod{ssh.RetryableAuthMethod(mdp, 3), clavier}, nil
+		return []ssh.AuthMethod{ssh.RetryableAuthMethod(mdp, 3), clavier}
 	}
+	p := f.cible.ssh
 	var l []ssh.AuthMethod
-	if cle := secrets[agentproto.ChampCleSSH]; cle != "" {
-		s, err := ssh.ParsePrivateKey([]byte(cle))
-		if err != nil {
-			return nil, errors.New("console: clé illisible") // jamais l'erreur : elle pourrait citer la clé
-		}
-		l = append(l, ssh.PublicKeys(s))
+	if p.apercu.Cle {
+		l = append(l, ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
+			s, err := ssh.ParsePrivateKey([]byte(p.secrets[agentproto.ChampCleSSH]))
+			if err != nil {
+				f.cleKO.Store(true)
+				return nil, errCleIllisible
+			}
+			return []ssh.Signer{s}, nil
+		}))
 	}
-	if mdp := secrets[agentproto.ChampPass]; mdp != "" {
-		l = append(l, ssh.Password(mdp))
+	if p.apercu.MotDePasse {
+		l = append(l, ssh.PasswordCallback(func() (string, error) { return p.secrets[agentproto.ChampPass], nil }))
 		tours := 0
 		l = append(l, ssh.KeyboardInteractive(func(nom, instruction string, questions []string, echos []bool) ([]string, error) {
 			if tours++; tours > toursClavier {
@@ -574,7 +587,7 @@ func (f *fluxSSH) methodes(manuel bool, user string, secrets map[string]string) 
 			}
 			reponses := make([]string, len(questions))
 			for i := range questions {
-				reponses[i] = mdp
+				reponses[i] = p.secrets[agentproto.ChampPass]
 				if echos[i] {
 					reponses[i] = user
 				}
@@ -582,13 +595,14 @@ func (f *fluxSSH) methodes(manuel bool, user string, secrets map[string]string) 
 			return reponses, nil
 		}))
 	}
-	return l, nil
+	return l
 }
 
 // verifierCle rend le contrôle de la clé d'hôte : la première présentée
 // est retenue (confiance au premier usage) ; une autre que la retenue
 // bloque la connexion avant toute authentification, et est notée pour
-// qu'un admin l'accepte.
+// qu'un admin l'accepte. La clé acceptée, l'identifiant du coffre est
+// descellé (journal.credential_used) : jamais pour un hôte refusé.
 func (f *fluxSSH) verifierCle(a connexions.AdresseSSH) ssh.HostKeyCallback {
 	return func(_ string, _ net.Addr, k ssh.PublicKey) error {
 		texte := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(k)))
@@ -604,7 +618,7 @@ func (f *fluxSSH) verifierCle(a connexions.AdresseSSH) ssh.HostKeyCallback {
 				f.journaliser("console.audit.ssh_host_key_trusted", cible+" · "+ssh.FingerprintSHA256(k))
 			}
 			f.cleVerifiee.Store(true)
-			return nil
+			return f.ouvrirSecrets(ctx)
 		}
 		f.cleChangee.Store(true)
 		if err := connexions.NoterCleVue(ctx, f.d, a.ID, texte); err != nil {
@@ -812,17 +826,36 @@ func chercherSSH(r *http.Request, d *app.Deps, u *app.Utilisateur, id int64, adr
 	return c, nil, nil
 }
 
-// ouvrirSecrets descelle l'identifiant choisi pour la cible ssh (journal
-// journal.credential_used, sans valeur) ; sans identifiant, rien.
-func ouvrirSecrets(ctx context.Context, d *app.Deps, u *app.Utilisateur, c Cible) error {
+// ouvrirApercu lit l'utilisateur de l'identifiant choisi pour la cible
+// ssh et les secrets qu'il porte, sans les desceller ni journaliser ; sans
+// identifiant, rien.
+func ouvrirApercu(ctx context.Context, d *app.Deps, c Cible) error {
 	if c.ssh.idIdentifiant == 0 {
 		return nil
 	}
-	s, err := identifiants.SecretsPour(ctx, d, u, c.BoitierID, "", c.ssh.idIdentifiant, c.Port)
+	a, err := identifiants.ApercuPour(ctx, d, c.BoitierID, "", c.ssh.idIdentifiant)
 	if err != nil {
 		return err
 	}
-	c.ssh.secrets = s
+	c.ssh.apercu = a
+	return nil
+}
+
+// ouvrirSecrets descelle l'identifiant choisi (journal
+// journal.credential_used, sans valeur), clé d'hôte vérifiée ; sans
+// identifiant, rien.
+func (f *fluxSSH) ouvrirSecrets(ctx context.Context) error {
+	p := f.cible.ssh
+	if p.idIdentifiant == 0 {
+		return nil
+	}
+	s, err := identifiants.SecretsPour(ctx, f.d, f.ouvreur, f.cible.BoitierID, "", p.idIdentifiant, f.cible.Port)
+	if err != nil {
+		log.Printf("console: ssh %s (boîtier %d) : identifiant : %v", p.adresse, f.cible.BoitierID, err)
+		f.coffreKO.Store(true)
+		return errCoffre
+	}
+	p.secrets = s
 	return nil
 }
 

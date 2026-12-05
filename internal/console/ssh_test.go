@@ -611,6 +611,13 @@ func TestSSHIdentifiantDuCoffre(t *testing.T) {
 			t.Errorf("%s : %q %d %q", action, acteur, boitier, d)
 		}
 	}
+	// Le secret n'est descellé qu'après la clé d'hôte vérifiée.
+	var cle, usage int64
+	b.d.DB.QueryRow(`SELECT id FROM journal WHERE action = 'console.audit.ssh_host_key_trusted'`).Scan(&cle)
+	b.d.DB.QueryRow(`SELECT id FROM journal WHERE action = 'journal.credential_used'`).Scan(&usage)
+	if cle == 0 || usage < cle {
+		t.Errorf("identifiant journalisé (%d) avant la clé d'hôte retenue (%d)", usage, cle)
+	}
 	aucunSecret(t, b, n, journaux)
 }
 
@@ -628,6 +635,26 @@ func TestSSHCleDuCoffre(t *testing.T) {
 	n.ws.Close(websocket.StatusNormalClosure, "")
 	fermeturesPropres(t, b, s)
 	aucunSecret(t, b, n, journaux)
+}
+
+// TestSSHCleDuCoffreIllisible : une clé privée du coffre illisible
+// arrête la session au moment de s'authentifier, sans rien envoyer et sans
+// citer la clé.
+func TestSSHCleDuCoffreIllisible(t *testing.T) {
+	b, s := bancSSH(t)
+	c, err := b.d.Cles.Sceller([]byte("pas une clé"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.d.DB.Exec(`UPDATE identifiants SET cle_ssh = ? WHERE id = 2`, c)
+	n := ouvrirNavSSH(t, serveur(t, b, lea), cheminSSH+"&credential=2")
+	if r := n.fin(); r != "Clé SSH de l'identifiant illisible" {
+		t.Fatalf("raison %q", r)
+	}
+	if mdps, cles, _, _, _, _ := s.etat(); len(mdps) != 0 || cles != 0 {
+		t.Fatalf("mots de passe %d, clés %d", len(mdps), cles)
+	}
+	fermeturesPropres(t, b, s)
 }
 
 // TestSSHSaisieALaMain : sans identifiant, le hub demande l'utilisateur
@@ -717,6 +744,10 @@ func TestSSHCleChangeeRefusee(t *testing.T) {
 	}
 	if mdps, cles, _, _, _, _ := s.etat(); len(mdps) != 0 || cles != 0 {
 		t.Fatal("authentification tentée malgré la clé changée")
+	}
+	// Le secret n'est pas descellé : aucun usage du coffre au journal.
+	if n := compter(t, b, `SELECT COUNT(*) FROM journal WHERE action = 'journal.credential_used'`); n != 0 {
+		t.Fatalf("identifiant du coffre journalisé malgré la clé changée : %d", n)
 	}
 	fermeturesPropres(t, b, s)
 	a, _ := connexions.AdresseDeclaree(context.Background(), b.d, 1, "ssh:192.0.2.10")
