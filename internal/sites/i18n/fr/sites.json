@@ -84,6 +84,7 @@
   "sites.access.by": "Accès par",
   "sites.access.state": "État",
   "sites.access.all": "Tous les sites",
+  "sites.access.technicians": "Tous les techniciens",
   "sites.access.group": "Groupe {0}",
   "sites.access.direct": "Accès direct",
   "sites.access.none": "Personne",

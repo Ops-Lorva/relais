@@ -19,12 +19,21 @@ import (
 const champGroupes = "groupes"
 
 // formulaire est la donnée du gabarit formulaire : ID nul pour un nouveau
-// site ; Groupes, le sélecteur des groupes du site.
+// site ; Groupes, le sélecteur des groupes du site ; ParDefaut : le site
+// par défaut, sans groupes (il est ouvert à tous les techniciens).
 type formulaire struct {
 	ID     int64
 	Ancien string // nom enregistré, pour le titre
 	Site
-	Groupes selecteur.Selecteur
+	Groupes   selecteur.Selecteur
+	ParDefaut bool
+}
+
+// parDefaut dit si le site id est le site par défaut.
+func parDefaut(ctx context.Context, d *app.Deps, id int64) (bool, error) {
+	var p bool
+	err := d.DB.QueryRowContext(ctx, `SELECT par_defaut FROM sites WHERE id = ?`, id).Scan(&p)
+	return p, err
 }
 
 // groupesDuSite rend les groupes en cours du site (0 : aucun).
@@ -78,7 +87,12 @@ func pageModifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	afficherFormulaire(w, r, d, formulaire{ID: id, Ancien: s.Nom, Site: s}, selecteur.Selection{Groupes: g}, "", false, 0, "")
+	defaut, err := parDefaut(r.Context(), d, id)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	afficherFormulaire(w, r, d, formulaire{ID: id, Ancien: s.Nom, Site: s, ParDefaut: defaut}, selecteur.Selection{Groupes: g}, "", false, 0, "")
 }
 
 // actionSelecteur traite une action du sélecteur (sans JS) : la page se
@@ -132,6 +146,10 @@ func enregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	f := formulaire{ID: id, Ancien: ancien.Nom, Site: lireFormulaire(r)}
+	if f.ParDefaut, err = parDefaut(r.Context(), d, id); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
 	sel, fait := actionSelecteur(w, r, d, f)
 	if fait {
 		return
@@ -146,6 +164,10 @@ func enregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	ecrireJournal(r, d, "sites.audit.updated", strings.TrimSpace(f.Nom))
+	if f.ParDefaut {
+		http.Redirect(w, r, "/sites/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+		return
+	}
 	if err := appliquerGroupes(r.Context(), d, app.UtilisateurDe(r.Context()), id, sel.Groupes); err != nil {
 		erreurInterne(w, r, err)
 		return

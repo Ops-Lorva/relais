@@ -7,7 +7,7 @@
 {{- template "puces" $v.Puces}}
 <select class="sel" name="site" aria-label="{{t "devices.col.site"}}" data-soumettre><option value="">{{t "devices.filter.all_sites"}}</option>
 {{- range $v.Sites}}<option value="{{.ID}}"{{if eq (print .ID) $v.Site}} selected{{end}}>{{.Nom}}</option>{{end -}}
-<option value="aucun"{{if eq $v.Site "aucun"}} selected{{end}}>{{t "devices.no_site"}}</option></select>
+</select>
 <noscript><button class="btn sm" type="submit">{{t "devices.filter.apply"}}</button></noscript>
 </form>
 {{- if $v.Boitiers}}

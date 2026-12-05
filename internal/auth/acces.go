@@ -22,7 +22,9 @@ func Admin(h http.HandlerFunc) http.HandlerFunc {
 }
 
 // PeutVoirSite dit si l'utilisateur voit les boîtiers du site ; siteID nil
-// désigne un boîtier sans site, visible de tous les utilisateurs connectés.
+// désigne un boîtier sans site (révoqué, ou d'avant le site par défaut),
+// visible de tous les utilisateurs connectés. Le site par défaut est dans
+// u.Sites de tout compte limité (vue sites_visibles).
 func PeutVoirSite(u *app.Utilisateur, siteID *int64) bool {
 	switch {
 	case u == nil:
@@ -36,19 +38,21 @@ func PeutVoirSite(u *app.Utilisateur, siteID *int64) bool {
 
 // PeutAgir dit si u peut agir sur l'équipement branché à un boîtier du
 // site siteID (préparer une opération, relire…) : admin, ou technicien de
-// tous les sites ou de ce site nommément ; siteID nil : admin seulement.
+// tous les sites ou de ce site (le site par défaut l'est de tout
+// technicien) ; siteID nil (boîtier sans site, fichier rangé hors de tout
+// site) : admin seulement.
 func PeutAgir(u *app.Utilisateur, siteID *int64) bool {
 	switch {
 	case u == nil:
 		return false
 	case u.EstAdmin():
 		return true
-	case u.Role != "technicien":
+	case u.Role != "technicien" || siteID == nil:
 		return false
 	case u.TousSites:
 		return true
 	default:
-		return siteID != nil && slices.Contains(u.Sites, *siteID)
+		return slices.Contains(u.Sites, *siteID)
 	}
 }
 

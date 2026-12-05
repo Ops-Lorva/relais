@@ -12,12 +12,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store/storetest"
 )
 
+// Comptes tels que les charge la session (sites_visibles) : tout
+// technicien limité voit le site par défaut de la base témoin (4, créé
+// par la migration 800).
 var (
 	admin     = &app.Utilisateur{ID: 1, Nom: "Admin", Role: "admin", TousSites: true}
-	techNord  = &app.Utilisateur{ID: 3, Nom: "Tech Nord", Role: "technicien", Sites: []int64{1}}
-	techSud   = &app.Utilisateur{ID: 4, Nom: "Tech Sud", Role: "technicien", Sites: []int64{2}}
+	techNord  = &app.Utilisateur{ID: 3, Nom: "Tech Nord", Role: "technicien", Sites: []int64{1, 4}}
+	techSud   = &app.Utilisateur{ID: 4, Nom: "Tech Sud", Role: "technicien", Sites: []int64{2, 4}}
 	techTous  = &app.Utilisateur{ID: 2, Nom: "Tech", Role: "technicien", TousSites: true}
-	sansSites = &app.Utilisateur{ID: 5, Nom: "Sans site", Role: "technicien"}
+	sansSites = &app.Utilisateur{ID: 5, Nom: "Sans site", Role: "technicien", Sites: []int64{4}}
 )
 
 // base061 ouvre la base témoin 0.6.1 avec toutes les migrations :
@@ -64,8 +67,8 @@ func TestRedirectionsInventaire(t *testing.T) {
 		{"/equipment/3", techNord, "/devices"},
 		// sw-sud-02 : adresse vue au scan, non déclarée : le terminal.
 		{"/equipment/4", techSud, "/devices/2/terminal"},
-		// sw-libre-01 : boîtier sans site, visible de tous
-		// (auth.FiltreBoitiers, comme la liste des boîtiers).
+		// sw-libre-01 : boîtier sans site en 0.6.1, rangé au site par
+		// défaut (800), visible de tout technicien.
 		{"/equipment/5", admin, "/devices/3/terminal?c=ssh%3A203.0.113.31"},
 		{"/equipment/5", sansSites, "/devices/3/terminal?c=ssh%3A203.0.113.31"},
 		{"/equipment/3", sansSites, "/devices"},

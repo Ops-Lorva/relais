@@ -515,3 +515,56 @@ func TestPreparerFichierDeSite(t *testing.T) {
 	commun := fichier(t, d, "c9200.bin", bytes.NewReader(aleatoire(t, 10)))
 	preparer(t, d, bruno, 2, commun)
 }
+
+// TestPreparerSensibleBureau : une configuration rangée hors de tout site
+// (Résultats › Configurations, d'avant le site par défaut) part, par un
+// admin élevé, vers un boîtier du site par défaut, successeur des boîtiers
+// sans site ; jamais par un technicien, ni vers un boîtier client. Une
+// configuration du site par défaut part vers ses boîtiers par tout
+// technicien élevé.
+func TestPreparerSensibleBureau(t *testing.T) {
+	d, fa, _ := banc(t)
+	ctx := context.Background()
+	apptest.SiteParDefaut(t, d.DB, 9, "Bureau")
+	if _, err := d.DB.Exec(`INSERT INTO boitiers (id, nom, site_id, jeton_hash, cree_le) VALUES (8, 'Relais-08', 9, 'h8', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	fa.Connecter(8)
+	sansSite, err := bibliotheque.DossierResultatsSensible(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfgSansSite, err := bibliotheque.AjouterFichier(ctx, d, sansSite, "sw-08_2026-12-05_0100.cfg", strings.NewReader("hostname sw-08\n"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dos, err := bibliotheque.DossierSensibleDuSite(ctx, d, 9, bibliotheque.DossierConfigurations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfgBureau, err := bibliotheque.AjouterFichier(ctx, d, dos, "sw-08_2026-12-05_0200.cfg", strings.NewReader("hostname sw-08\n"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marc := &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Sites: []int64{9}}
+	eleve := auth.MarquerEleve(ctx)
+	for _, c := range []struct {
+		nom       string
+		u         *app.Utilisateur
+		boitier   int64
+		fichierID int64
+	}{
+		{"sans site, par un technicien", marc, 8, cfgSansSite},
+		{"Bureau vers un boîtier client", bruno, 4, cfgBureau},
+	} {
+		if _, err := transferts.Preparer(eleve, d, c.u, c.boitier, c.fichierID, 2*time.Hour); !errors.Is(err, transferts.ErrSensible) && !errors.Is(err, transferts.ErrAutreSite) {
+			t.Errorf("%s : %v", c.nom, err)
+		}
+	}
+	if _, err := transferts.Preparer(eleve, d, bruno, 8, cfgSansSite, 2*time.Hour); err != nil {
+		t.Errorf("admin, sans site vers le Bureau : %v", err)
+	}
+	if _, err := transferts.Preparer(eleve, d, marc, 8, cfgBureau, 2*time.Hour); err != nil {
+		t.Errorf("technicien, configuration du Bureau : %v", err)
+	}
+}

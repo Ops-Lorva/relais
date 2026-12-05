@@ -1,4 +1,5 @@
 {
+  "setup.default_site": "Bureau",
   "setup.title": "Installation",
   "setup.heading": "Installation du hub",
   "setup.token": "Jeton d'installation",

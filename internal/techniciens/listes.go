@@ -100,7 +100,7 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.Tech
 
 // sitesDe rend les sites autorisés d'un utilisateur limité.
 func sitesDe(ctx context.Context, db *sql.DB, utilisateurID int64) ([]int64, error) {
-	rows, err := db.QueryContext(ctx, `SELECT DISTINCT site_id FROM sites_ouverts WHERE utilisateur_id = ? ORDER BY site_id`, utilisateurID)
+	rows, err := db.QueryContext(ctx, `SELECT DISTINCT site_id FROM sites_visibles WHERE utilisateur_id = ? ORDER BY site_id`, utilisateurID)
 	if err != nil {
 		return nil, err
 	}

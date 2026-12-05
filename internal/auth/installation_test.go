@@ -248,3 +248,33 @@ func TestHubExistantPasDAssistant(t *testing.T) {
 		t.Fatalf("parc, étape fini : %d %q", w.Code, w.Header().Get("Location"))
 	}
 }
+
+// TestInstallationSiteParDefaut : un hub neuf n'a aucun site ; le premier
+// compte créé, le site par défaut naît, nommé dans la langue de la page
+// d'installation.
+func TestInstallationSiteParDefaut(t *testing.T) {
+	for langue, attendu := range map[string]string{"fr": "Bureau", "en": "Office", "es": "Oficina"} {
+		t.Run(langue, func(t *testing.T) {
+			d, h := hub(t)
+			jeton := jetonInstallation(t, d)
+			var n int
+			if err := d.DB.QueryRow(`SELECT COUNT(*) FROM sites`).Scan(&n); err != nil || n != 0 {
+				t.Fatalf("sites avant l'installation : %d, %v", n, err)
+			}
+			form := url.Values{"jeton": {jeton}, "email": {"bruno@example.test"}, "mot_de_passe": {mdpTest}, "confirmation": {mdpTest}}
+			r := httptest.NewRequest("POST", "/setup", strings.NewReader(form.Encode()))
+			r.RemoteAddr = "192.0.2.10:5000"
+			r.Header.Set("Accept-Language", langue)
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != http.StatusSeeOther {
+				t.Fatalf("installation : %d", w.Code)
+			}
+			var nom string
+			if err := d.DB.QueryRow(`SELECT nom FROM sites WHERE par_defaut = 1`).Scan(&nom); err != nil || nom != attendu {
+				t.Errorf("site par défaut %q, %v ; attendu %q", nom, err, attendu)
+			}
+		})
+	}
+}

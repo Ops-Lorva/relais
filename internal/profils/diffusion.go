@@ -356,13 +356,16 @@ const (
 )
 
 // PretAPartir rend ce qui manque au boîtier pour partir chez le client,
-// une clé par point ; vide : prêt. Tunnel actif, site choisi, au moins un
-// profil, profil prévu choisi, réglages appliqués sans erreur.
+// une clé par point ; vide : prêt. Tunnel actif, site client choisi, au
+// moins un profil, profil prévu choisi, réglages appliqués sans erreur.
 func PretAPartir(ctx context.Context, d *app.Deps, boitierID int64) ([]string, error) {
 	var site sql.NullInt64
 	var appliques int64
 	var erreur sql.NullString
-	if err := d.DB.QueryRowContext(ctx, `SELECT site_id, reglages_appliques, reglages_erreur FROM boitiers WHERE id = ?`, boitierID).
+	// Le site par défaut (Bureau) n'est pas un site client : le site
+	// manque encore.
+	if err := d.DB.QueryRowContext(ctx, `SELECT s.id, b.reglages_appliques, b.reglages_erreur FROM boitiers b
+		LEFT JOIN sites s ON s.id = b.site_id AND s.par_defaut = 0 WHERE b.id = ?`, boitierID).
 		Scan(&site, &appliques, &erreur); err != nil {
 		return nil, err
 	}

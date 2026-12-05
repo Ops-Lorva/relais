@@ -45,8 +45,9 @@ func (a apercu) Manquant(quoi string) bool {
 }
 
 type site struct {
-	ID  int64
-	Nom string
+	ID        int64
+	Nom       string
+	ParDefaut bool
 }
 
 // boitierVisible lit le boîtier {id} de la requête s'il est visible.
@@ -130,7 +131,7 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 }
 
 func listerSites(r *http.Request, d *app.Deps) ([]site, error) {
-	rows, err := d.DB.QueryContext(r.Context(), `SELECT id, nom FROM sites ORDER BY nom`)
+	rows, err := d.DB.QueryContext(r.Context(), `SELECT id, nom, par_defaut FROM sites ORDER BY nom`)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +139,7 @@ func listerSites(r *http.Request, d *app.Deps) ([]site, error) {
 	var ss []site
 	for rows.Next() {
 		var s site
-		if err := rows.Scan(&s.ID, &s.Nom); err != nil {
+		if err := rows.Scan(&s.ID, &s.Nom, &s.ParDefaut); err != nil {
 			return nil, err
 		}
 		ss = append(ss, s)
@@ -146,14 +147,10 @@ func listerSites(r *http.Request, d *app.Deps) ([]site, error) {
 	return ss, rows.Err()
 }
 
-// lireSite rend le site choisi dans le champ site_id : "" = sans site.
-// ok est faux si le site n'existe pas.
+// lireSite rend le site choisi dans le champ site_id ; ok est faux si le
+// site n'existe pas (ou n'est pas choisi : plus de boîtier sans site).
 func lireSite(r *http.Request, d *app.Deps) (id *int64, nom string, ok bool, err error) {
-	v := r.PostFormValue("site_id")
-	if v == "" {
-		return nil, "", true, nil
-	}
-	n, err := strconv.ParseInt(v, 10, 64)
+	n, err := strconv.ParseInt(r.PostFormValue("site_id"), 10, 64)
 	if err != nil {
 		return nil, "", false, nil
 	}
@@ -188,7 +185,7 @@ func deplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	retour := "/devices/" + strconv.FormatInt(b.ID, 10)
-	if (siteID == nil && b.SiteID == nil) || (siteID != nil && b.SiteID != nil && *siteID == *b.SiteID) {
+	if b.SiteID != nil && *siteID == *b.SiteID {
 		http.Redirect(w, r, retour, http.StatusSeeOther)
 		return
 	}
@@ -217,12 +214,8 @@ func deplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	action := "devices.audit.moved"
-	if siteID == nil {
-		action = "devices.audit.unassigned"
-	}
 	u := app.UtilisateurDe(ctx)
-	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, &b.ID, action, nomSite); err != nil {
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, &b.ID, "devices.audit.moved", nomSite); err != nil {
 		log.Printf("boitiers: journal : %v", err)
 	}
 	d.Evenements.Publier(evenements.Evenement{

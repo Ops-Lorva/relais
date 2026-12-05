@@ -10,7 +10,8 @@
 <label for="f-contact">{{t "sites.field.contact"}}</label><input class="in" id="f-contact" name="contact" value="{{.Contact}}">
 <label for="f-notes">{{t "sites.field.notes"}}</label><textarea class="in" id="f-notes" name="notes" rows="3">{{.Notes}}</textarea>
 </div></div>
-<div class="card"><h2>{{t "sites.card.groups"}}</h2>{{template "selecteur" .Groupes}}</div>
+{{- if not .ParDefaut}}
+<div class="card"><h2>{{t "sites.card.groups"}}</h2>{{template "selecteur" .Groupes}}</div>{{end}}
 </div>
 </form>{{end}}{{end}}
 {{template "contenu" .}}

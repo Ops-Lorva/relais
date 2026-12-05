@@ -173,7 +173,7 @@ func (s *Serveur) utilisateur(ctx context.Context, id int64) (*app.Utilisateur, 
 	if u.TousSites || u.EstAdmin() {
 		return u, langue, nil
 	}
-	rows, err := s.d.DB.QueryContext(ctx, `SELECT DISTINCT site_id FROM sites_ouverts WHERE utilisateur_id = ? ORDER BY site_id`, id)
+	rows, err := s.d.DB.QueryContext(ctx, `SELECT DISTINCT site_id FROM sites_visibles WHERE utilisateur_id = ? ORDER BY site_id`, id)
 	if err != nil {
 		return nil, "", err
 	}

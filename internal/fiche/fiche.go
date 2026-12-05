@@ -139,6 +139,8 @@ type TeteSite struct {
 	Boitiers, Fichiers, Identifiants, Acces int
 	Admin                                   bool
 	Onglet                                  string
+	// ParDefaut : site par défaut (Bureau), ouvert à tout technicien.
+	ParDefaut bool
 }
 
 // Site lit l'en-tête du site id pour u.
@@ -147,13 +149,13 @@ func Site(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (TeteS
 		return TeteSite{}, ErrIntrouvable
 	}
 	t := TeteSite{ID: id, Admin: u.EstAdmin()}
-	err := d.DB.QueryRowContext(ctx, `SELECT nom,
+	err := d.DB.QueryRowContext(ctx, `SELECT nom, par_defaut,
 		(SELECT COUNT(*) FROM boitiers WHERE site_id = s.id AND revoque_le IS NULL),
 		(SELECT COUNT(*) FROM fichiers f JOIN dossiers o ON o.id = f.dossier_id WHERE o.site_id = s.id),
 		(SELECT COUNT(*) FROM identifiants WHERE portee = 'site' AND site_id = s.id AND archive_le IS NULL),
 		(SELECT COUNT(*) FROM utilisateurs u WHERE u.actif = 1 AND (u.role = 'admin' OR u.tous_sites = 1
-			OR EXISTS (SELECT 1 FROM sites_ouverts o WHERE o.utilisateur_id = u.id AND o.site_id = s.id)))
-		FROM sites s WHERE s.id = ?`, id).Scan(&t.Nom, &t.Boitiers, &t.Fichiers, &t.Identifiants, &t.Acces)
+			OR EXISTS (SELECT 1 FROM sites_visibles o WHERE o.utilisateur_id = u.id AND o.site_id = s.id)))
+		FROM sites s WHERE s.id = ?`, id).Scan(&t.Nom, &t.ParDefaut, &t.Boitiers, &t.Fichiers, &t.Identifiants, &t.Acces)
 	if errors.Is(err, sql.ErrNoRows) {
 		return TeteSite{}, ErrIntrouvable
 	}

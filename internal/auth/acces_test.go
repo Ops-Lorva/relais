@@ -173,3 +173,41 @@ func TestAdminEtTousSitesInchanges(t *testing.T) {
 		}
 	}
 }
+
+// TestPeutAgirSansSite : un boîtier sans site (donnée d'avant le site par
+// défaut, boîtier révoqué) : admin seulement, pas un technicien « tous
+// sites ».
+func TestPeutAgirSansSite(t *testing.T) {
+	for _, c := range []struct {
+		u    *app.Utilisateur
+		peut bool
+	}{{admin, true}, {partout, false}, {limiteA2, false}, {nil, false}} {
+		if got := PeutAgir(c.u, nil); got != c.peut {
+			t.Errorf("%+v : %v", c.u, got)
+		}
+	}
+	if !PeutAgir(partout, site(3)) || !PeutAgir(limiteA2, site(2)) || PeutAgir(limiteA2, site(3)) {
+		t.Error("sites nommés")
+	}
+}
+
+// TestSessionSiteParDefaut : la session de tout technicien limité porte
+// le site par défaut, en plus de ses sites ouverts, même sans aucun droit.
+func TestSessionSiteParDefaut(t *testing.T) {
+	d, _ := preparerGroupes(t)
+	apptest.SiteParDefaut(t, d.DB, 9, "Bureau")
+	if _, err := d.DB.Exec(`INSERT INTO utilisateurs (id, email, nom, role, tous_sites, mdp_hash, cree_le) VALUES
+		(4, 'd@example.test', 'D', 'technicien', 0, 'x', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if sites, _ := sitesDeSession(t, d, 3); !slices.Equal(sites, []int64{1, 2, 9}) {
+		t.Errorf("technicien limité : %v", sites)
+	}
+	if sites, _ := sitesDeSession(t, d, 4); !slices.Equal(sites, []int64{9}) {
+		t.Errorf("technicien sans droit : %v", sites)
+	}
+	u := &app.Utilisateur{ID: 4, Role: "technicien", Sites: []int64{9}}
+	if !PeutVoirSite(u, site(9)) || !PeutAgir(u, site(9)) || PeutAgir(u, site(1)) {
+		t.Error("site par défaut : voir et agir")
+	}
+}

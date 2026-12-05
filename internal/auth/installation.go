@@ -111,7 +111,7 @@ func installer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	id, err := creerAdmin(ctx, d, f, hash)
+	id, err := creerAdmin(ctx, d, f, hash, i18n.TC(ctx, "setup.default_site"))
 	if errors.Is(err, errDejaInstalle) {
 		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "setup.error.token"))
 		return
@@ -146,9 +146,10 @@ func jetonInstallationValide(ctx context.Context, d *app.Deps, jeton string) boo
 	return subtle.ConstantTimeCompare([]byte(store.HashJeton(jeton)), attendu) == 1
 }
 
-// creerAdmin crée le premier admin et consomme le jeton d'installation,
-// dans une même transaction ; errDejaInstalle si un utilisateur existe.
-func creerAdmin(ctx context.Context, d *app.Deps, f formInstallation, hash string) (int64, error) {
+// creerAdmin crée le premier admin et le site par défaut, nommé site, et
+// consomme le jeton d'installation, dans une même transaction ;
+// errDejaInstalle si un utilisateur existe.
+func creerAdmin(ctx context.Context, d *app.Deps, f formInstallation, hash, site string) (int64, error) {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -169,6 +170,9 @@ func creerAdmin(ctx context.Context, d *app.Deps, f formInstallation, hash strin
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
+		return 0, err
+	}
+	if _, err := store.CreerSiteParDefaut(ctx, tx, site); err != nil {
 		return 0, err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE meta SET valeur = NULL WHERE cle = 'jeton_installation'`); err != nil && !errors.Is(err, sql.ErrNoRows) {

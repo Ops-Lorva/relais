@@ -169,8 +169,9 @@ func Types(t string) string {
 
 // Appliquer applique l'action a à sel : « +gN » ajoute un groupe en cours
 // et retire de la liste directe les sites qu'il couvre ; « +sN » ajoute
-// un site existant qu'aucun groupe retenu ne couvre ; « -gN », « -sN »
-// retirent. Toute autre action laisse sel tel quel.
+// un site existant qu'aucun groupe retenu ne couvre (jamais le site par
+// défaut, ouvert à tous) ; « -gN », « -sN » retirent. Toute autre action
+// laisse sel tel quel.
 func Appliquer(ctx context.Context, d *app.Deps, sel Selection, a string) (Selection, error) {
 	if len(a) < 3 || (a[0] != '+' && a[0] != '-') {
 		return sel, nil
@@ -198,7 +199,7 @@ func Appliquer(ctx context.Context, d *app.Deps, sel Selection, a string) (Selec
 		sel.Sites = slices.DeleteFunc(sel.Sites, func(s int64) bool { return couverts[s] })
 	case "+s":
 		var n int
-		if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sites WHERE id = ?`, id).Scan(&n); err != nil || n == 0 {
+		if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sites WHERE id = ? AND par_defaut = 0`, id).Scan(&n); err != nil || n == 0 {
 			return sel, err
 		}
 		couverts, err := sitesDesGroupes(ctx, d, sel.Groupes)
@@ -262,8 +263,8 @@ func Couverts(ctx context.Context, d *app.Deps, sel Selection) (int, error) {
 func plier(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
 // Chercher rend les propositions pour q selon les types : groupes en
-// cours puis sites dont le nom contient q, Limite de chaque au plus, hors
-// sélection ; reste est le nombre de propositions au-delà. Un site couvert
+// cours puis sites dont le nom contient q (hors site par défaut), Limite
+// de chaque au plus, hors sélection ; reste est le nombre de propositions au-delà. Un site couvert
 // par un groupe retenu porte Via.
 func Chercher(ctx context.Context, d *app.Deps, types, q string, sel Selection) (l []Resultat, reste int, err error) {
 	types, q = Types(types), plier(q)
@@ -308,7 +309,7 @@ func Chercher(ctx context.Context, d *app.Deps, types, q string, sel Selection) 
 			return nil, 0, err
 		}
 	}
-	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom FROM sites WHERE id NOT IN (SELECT value FROM json_each(?))
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom FROM sites WHERE par_defaut = 0 AND id NOT IN (SELECT value FROM json_each(?))
 		ORDER BY nom COLLATE NOCASE, id`, jsonIDs(sel.Sites))
 	if err != nil {
 		return nil, 0, err

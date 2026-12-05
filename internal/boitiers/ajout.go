@@ -49,8 +49,8 @@ func messageErreur(ctx context.Context, err error) string {
 }
 
 // CreerCodeAppairage enregistre un code d'appairage pour un futur boîtier
-// nommé nom, rattaché à siteID (nil = sans site), et rend le code en clair
-// (XXXX-XXXX) et son expiration. Seul son hash est conservé.
+// nommé nom, rattaché à siteID (nil : le site par défaut), et rend le code
+// en clair (XXXX-XXXX) et son expiration. Seul son hash est conservé.
 func CreerCodeAppairage(ctx context.Context, d *app.Deps, nom string, siteID *int64, parID int64) (clair string, expire time.Time, err error) {
 	nom = strings.TrimSpace(nom)
 	if nom == "" {
@@ -73,7 +73,13 @@ func CreerCodeAppairage(ctx context.Context, d *app.Deps, nom string, siteID *in
 	if pris {
 		return "", time.Time{}, ErrNomPris
 	}
-	if siteID != nil {
+	if siteID == nil {
+		if id, err := store.SiteParDefaut(ctx, tx); err == nil {
+			siteID = &id
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return "", time.Time{}, err
+		}
+	} else {
 		var existe bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sites WHERE id = ?)`, *siteID).Scan(&existe); err != nil {
 			return "", time.Time{}, err
@@ -114,7 +120,7 @@ func genererCode() string {
 // ajout est la donnée du gabarit ajouter.
 type ajout struct {
 	Nom      string
-	SiteID   int64 // 0 = sans site
+	SiteID   int64 // présélectionné : le site par défaut
 	Sites    []site
 	Code     string // affiché une seule fois, juste après la génération
 	Expire   time.Time
@@ -134,19 +140,24 @@ func pageAjouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 
 func ajouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	a := ajout{Nom: strings.TrimSpace(r.PostFormValue("nom"))}
-	siteID, _, ok, err := lireSite(r, d)
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	if !ok {
-		afficherAjout(w, r, d, a, messageErreur(r.Context(), ErrSiteInconnu))
-		return
-	}
-	if siteID != nil {
+	// Sans site choisi : le site par défaut (CreerCodeAppairage).
+	var siteID *int64
+	if r.PostFormValue("site_id") != "" {
+		var ok bool
+		var err error
+		siteID, _, ok, err = lireSite(r, d)
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		if !ok {
+			afficherAjout(w, r, d, a, messageErreur(r.Context(), ErrSiteInconnu))
+			return
+		}
 		a.SiteID = *siteID
 	}
 	u := app.UtilisateurDe(r.Context())
+	var err error
 	a.Code, a.Expire, err = CreerCodeAppairage(r.Context(), d, a.Nom, siteID, u.ID)
 	if errors.Is(err, ErrNomPris) || errors.Is(err, ErrNomVide) || errors.Is(err, ErrSiteInconnu) {
 		afficherAjout(w, r, d, a, messageErreur(r.Context(), err))
@@ -166,6 +177,13 @@ func afficherAjout(w http.ResponseWriter, r *http.Request, d *app.Deps, a ajout,
 	if a.Sites, err = listerSites(r, d); err != nil {
 		erreurInterne(w, r, err)
 		return
+	}
+	if a.SiteID == 0 {
+		for _, s := range a.Sites {
+			if s.ParDefaut {
+				a.SiteID = s.ID
+			}
+		}
 	}
 	maintenant := time.Now().Unix()
 	rows, err := d.DB.QueryContext(r.Context(), `SELECT c.nom, IFNULL(s.nom, ''), c.expire_le, c.boitier_id

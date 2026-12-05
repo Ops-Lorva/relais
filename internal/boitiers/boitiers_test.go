@@ -23,14 +23,17 @@ import (
 )
 
 var (
-	admin    = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
-	lea      = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", TousSites: true}
-	marcNord = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Sites: []int64{1}}
+	admin = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
+	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", TousSites: true}
+	// Marc : Clinique Nord, et le site par défaut comme tout technicien
+	// (sites_visibles).
+	marcNord = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Sites: []int64{1, 9}}
 )
 
-// parc prépare : Clinique Nord (1), Cabinet Est (2) ; Relais-04 sur
-// Clinique Nord avec deux ports (console1 répond, nom lu SW-CLINIQUE ;
-// console2 muet), Relais-02 sur Cabinet Est sans port, Relais-03 sans site.
+// parc prépare : Clinique Nord (1), Cabinet Est (2), Bureau (9, site par
+// défaut) ; Relais-04 sur Clinique Nord avec deux ports (console1 répond,
+// nom lu SW-CLINIQUE ; console2 muet), Relais-02 sur Cabinet Est sans
+// port, Relais-03 au Bureau.
 func parc(t *testing.T) (*app.Deps, *http.ServeMux) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -41,11 +44,12 @@ func parc(t *testing.T) (*app.Deps, *http.ServeMux) {
 			(2, 'lea@exemple.fr', 'Léa', 'technicien', 1, 'x', 0),
 			(3, 'marc@exemple.fr', 'Marc', 'technicien', 0, 'x', 0)`,
 		`INSERT INTO sites (id, nom, cree_le) VALUES (1, 'Clinique Nord', 0), (2, 'Cabinet Est', 0)`,
+		`INSERT INTO sites (id, nom, cree_le, par_defaut) VALUES (9, 'Bureau', 0, 1)`,
 		`INSERT INTO boitiers (id, nom, site_id, ip_tunnel, reseau_json, vu_le, cree_le) VALUES
 			(4, 'Relais-04', 1, '10.77.0.14', '{"profil":"Siège","adresses":["192.0.2.3/24","198.51.100.3/24"],"passerelle":"192.0.2.1","voisin":{"nom":"SW-SIEGE-01","port":"Gi1/0/12","protocole":"cdp"}}', ` + strconv.FormatInt(maintenant, 10) + `, 0),
 			(2, 'Relais-02', 2, '10.77.0.3', NULL, 0, 0),
-			(3, 'Relais-03', NULL, '10.77.0.4', NULL, 0, 0)`,
-		`INSERT INTO boitier_sites (boitier_id, site_id, du) VALUES (4, 1, 100), (2, 2, 100), (3, NULL, 100)`,
+			(3, 'Relais-03', 9, '10.77.0.4', NULL, 0, 0)`,
+		`INSERT INTO boitier_sites (boitier_id, site_id, du) VALUES (4, 1, 100), (2, 2, 100), (3, 9, 100)`,
 		`INSERT INTO ports_console (boitier_id, port_id, nom, adaptateur, repond, vitesse, serie) VALUES
 			(4, 'console1', 'FTDI', 1, 1, 9600, 'FOC2741X0AB'),
 			(4, 'console2', 'Prolific', 1, 0, 9600, '')`,
@@ -144,7 +148,10 @@ func TestListeFiltres(t *testing.T) {
 		"/devices?f=off":             {"Relais-02", "Relais-03"},
 		"/devices?f=maj":             {"Relais-04"},
 		"/devices?site=2":            {"Relais-02"},
-		"/devices?site=aucun":        {"Relais-03"},
+		"/devices?site=9":            {"Relais-03"},
+		"/devices?f=bureau":          {"Relais-03"},
+		"/devices?f=bureau&site=1":   nil,
+		"/devices?site=aucun":        tous,
 		"/devices?f=off&site=1":      nil,
 		"/devices?q=sw-clin":         {"Relais-04"},
 		"/devices?q=198.51.100":      {"Relais-04"},
@@ -161,12 +168,16 @@ func TestListeFiltres(t *testing.T) {
 		`<a class="chip" href="/devices?f=on&amp;q=x&amp;site=2" aria-pressed="false"><i class="ok"></i>En ligne <b>1</b></a>`,
 		`<a class="chip" href="/devices?f=off&amp;q=x&amp;site=2" aria-pressed="false"><i class="off"></i>Hors ligne <b>2</b></a>`,
 		`<a class="chip" href="/devices?f=maj&amp;q=x&amp;site=2" aria-pressed="false"><i class="warn"></i>À mettre à jour <b>1</b></a>`,
-		`<option value="2" selected>Cabinet Est</option>`, `<option value="aucun">Sans site</option>`,
+		`<a class="chip" href="/devices?f=bureau&amp;q=x&amp;site=2" aria-pressed="false">Bureau <b>1</b></a>`,
+		`<option value="">Tous les sites</option>`, `<option value="2" selected>Cabinet Est</option>`, `<option value="9">Bureau</option>`,
 		`<input name="q" value="x"`, `data-soumettre`,
 	} {
 		if !strings.Contains(html, m) {
 			t.Errorf("filtres sans %q", m)
 		}
+	}
+	if strings.Contains(html, `value="aucun"`) {
+		t.Error("filtre « Sans site » encore proposé")
 	}
 	if html := faire(t, mux, admin, "GET", "/devices?q=%22%3E%3Cimg+src%3Dx%3E", nil).Body.String(); strings.Contains(html, "<img") {
 		t.Error("recherche réinjectée sans échappement")
@@ -333,9 +344,9 @@ func TestApercuConnexionsNomAffiche(t *testing.T) {
 	if !strings.Contains(html, `<span class="pn">Coeur</span>`) || !strings.Contains(html, `action="/devices/4/connections/console:console1/name/reset"`) || strings.Contains(html, "console 1 · nom lu") {
 		t.Errorf("nom choisi :\n%s", html)
 	}
-	// Marc voit Relais-03 (sans site) sans pouvoir y agir.
+	// Marc voit Relais-03 (Bureau, site par défaut) et y agit.
 	html = faire(t, mux, marcNord, "GET", "/devices/3", nil).Body.String()
-	if strings.Contains(html, "/connections/") || !strings.Contains(html, "Aucune connexion") {
+	if !strings.Contains(html, `action="/devices/3/connections/ssh"`) || !strings.Contains(html, "Aucune connexion") {
 		t.Errorf("Marc, Relais-03 :\n%s", html)
 	}
 }
@@ -394,16 +405,24 @@ func TestDeplacerBoitier(t *testing.T) {
 	if n != 1 {
 		t.Errorf("journal : %d ligne(s)", n)
 	}
-	// Vers « Sans site ».
-	faire(t, mux, admin, "POST", "/devices/4/site", url.Values{"site_id": {""}})
-	var nul bool
-	d.DB.QueryRow(`SELECT site_id IS NULL FROM boitiers WHERE id = 4`).Scan(&nul)
-	if !nul {
-		t.Error("sans site : site_id non nul")
+	// Plus de « Sans site » : refusé, comme un site inconnu ; rien ne
+	// change.
+	for _, v := range []string{"", "99", "x"} {
+		if w := faire(t, mux, admin, "POST", "/devices/4/site", url.Values{"site_id": {v}}); w.Code != 400 {
+			t.Errorf("site %q : code %d", v, w.Code)
+		}
 	}
-	// Site inconnu : rien ne change.
-	if w := faire(t, mux, admin, "POST", "/devices/4/site", url.Values{"site_id": {"99"}}); w.Code != 400 {
-		t.Errorf("site inconnu : code %d", w.Code)
+	d.DB.QueryRow(`SELECT site_id FROM boitiers WHERE id = 4`).Scan(&site)
+	if site != 2 {
+		t.Errorf("après refus : site_id = %d", site)
+	}
+	// Du Bureau vers un client.
+	if w := faire(t, mux, admin, "POST", "/devices/3/site", url.Values{"site_id": {"1"}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("Bureau → Clinique Nord : %d", w.Code)
+	}
+	d.DB.QueryRow(`SELECT COUNT(*) FROM boitier_sites WHERE boitier_id = 3 AND ((site_id = 9 AND au IS NOT NULL) OR (site_id = 1 AND au IS NULL))`).Scan(&n)
+	if n != 2 {
+		t.Errorf("historique Bureau → Clinique Nord : %d", n)
 	}
 }
 
@@ -545,9 +564,9 @@ func TestParcLangues(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 3)
 	for langue, attendus := range map[string][]string{
-		"en": {"Devices", "Add a device", "Console 2", "No site", "Overview"},
-		"es": {"Equipos", "Añadir un equipo", "Consola 2", "Sin sitio", "Resumen"},
-		"fr": {"Boîtiers", "Ajouter un boîtier", "Console 2", "Sans site", "Aperçu"},
+		"en": {"Devices", "Add a device", "Console 2", "All sites", "Overview"},
+		"es": {"Equipos", "Añadir un equipo", "Consola 2", "Todos los sitios", "Resumen"},
+		"fr": {"Boîtiers", "Ajouter un boîtier", "Console 2", "Tous les sites", "Aperçu"},
 	} {
 		r := apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/devices", nil), admin), langue)
 		w := httptest.NewRecorder()
@@ -779,7 +798,7 @@ func TestFicheTransport(t *testing.T) {
 
 // TestFicheLiensJalon6 : plus de lien vers les équipements (refonte
 // 0.7) ; « Préparer une opération » pour qui peut agir sur son site
-// seulement (boîtier sans site : admin seulement).
+// seulement (site par défaut : tout technicien).
 func TestFicheLiensJalon6(t *testing.T) {
 	_, mux := parc(t)
 	for _, c := range []struct {
@@ -787,7 +806,7 @@ func TestFicheLiensJalon6(t *testing.T) {
 		boitier  string
 		preparer bool
 	}{
-		{marcNord, "4", true}, {marcNord, "3", false}, {admin, "3", true}, {lea, "2", true},
+		{marcNord, "4", true}, {marcNord, "3", true}, {admin, "3", true}, {lea, "2", true},
 	} {
 		html := faire(t, mux, c.u, "GET", "/devices/"+c.boitier, nil).Body.String()
 		if strings.Contains(html, "/equipment") {

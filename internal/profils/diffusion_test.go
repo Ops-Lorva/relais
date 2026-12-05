@@ -281,6 +281,10 @@ func TestPretAPartir(t *testing.T) {
 	verifier("handshake ancien", ManqueTunnel, ManqueSite, ManqueProfil, ManquePrevu, ManqueReglages)
 	handshakes[boitier] = time.Now().Add(-time.Minute)
 	verifier("tunnel actif", ManqueSite, ManqueProfil, ManquePrevu, ManqueReglages)
+	// Au Bureau (site par défaut) : pas encore de site client.
+	apptest.SiteParDefaut(t, d.DB, 90, "Bureau")
+	d.DB.Exec(`UPDATE boitiers SET site_id = 90 WHERE id = ?`, boitier)
+	verifier("au Bureau", ManqueSite, ManqueProfil, ManquePrevu, ManqueReglages)
 	nord := creerSite(t, d, "Nord")
 	d.DB.Exec(`UPDATE boitiers SET site_id = ? WHERE id = ?`, nord, boitier)
 	verifier("site choisi", ManqueProfil, ManquePrevu, ManqueReglages)

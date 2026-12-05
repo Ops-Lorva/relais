@@ -207,7 +207,7 @@ type vueParc struct {
 	Total    int
 	Puces    []ui.Puce
 	Sites    []site
-	F, Site  string // filtres retenus : f (on, off, maj), site (ID ou aucun)
+	F, Site  string // filtres retenus : f (on, off, maj, bureau), site (ID)
 	Q        string
 	Sel      *panneau
 	Admin    bool
@@ -255,8 +255,9 @@ func lireConnexions(ctx context.Context, d *app.Deps, id int64) ([]connexion, er
 	return cs, err
 }
 
-// garder dit si le boîtier passe le filtre f.
-func garder(b boitier, f string) bool {
+// garder dit si le boîtier passe le filtre f ; bureau : le boîtier est au
+// site par défaut, d'identifiant bureau.
+func garder(b boitier, f string, bureau int64) bool {
 	switch f {
 	case "on":
 		return b.EnLigne
@@ -264,6 +265,8 @@ func garder(b boitier, f string) bool {
 		return !b.EnLigne
 	case "maj":
 		return b.AMettreAJour
+	case "bureau":
+		return b.SiteID != nil && *b.SiteID == bureau
 	}
 	return true
 }
@@ -297,16 +300,20 @@ func pageParc(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	v := vueParc{Total: len(bs), Admin: u.EstAdmin()}
+	var bureau site
 	for _, s := range ss {
 		if auth.PeutVoirSite(u, &s.ID) {
 			v.Sites = append(v.Sites, s)
 		}
+		if s.ParDefaut {
+			bureau = s
+		}
 	}
 	q := r.URL.Query()
-	if f := q.Get("f"); f == "on" || f == "off" || f == "maj" {
+	if f := q.Get("f"); f == "on" || f == "off" || f == "maj" || f == "bureau" && bureau.ID != 0 {
 		v.F = f
 	}
-	if s := q.Get("site"); s == "aucun" || slices.ContainsFunc(v.Sites, func(x site) bool { return strconv.FormatInt(x.ID, 10) == s }) {
+	if s := q.Get("site"); slices.ContainsFunc(v.Sites, func(x site) bool { return strconv.FormatInt(x.ID, 10) == s }) {
 		v.Site = s
 	}
 	if q := strings.TrimSpace(q.Get("q")); utf8.RuneCountInString(q) <= 100 {
@@ -315,14 +322,14 @@ func pageParc(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	recherche := strings.ToLower(v.Q)
 	compte := map[string]int{}
 	for _, b := range bs {
-		for _, f := range []string{"", "on", "off", "maj"} {
-			if garder(b, f) {
+		for _, f := range []string{"", "on", "off", "maj", "bureau"} {
+			if garder(b, f, bureau.ID) {
 				compte[f]++
 			}
 		}
 		switch {
-		case !garder(b, v.F), v.Site == "aucun" && b.SiteID != nil,
-			v.Site != "" && v.Site != "aucun" && (b.SiteID == nil || strconv.FormatInt(*b.SiteID, 10) != v.Site),
+		case !garder(b, v.F, bureau.ID),
+			v.Site != "" && (b.SiteID == nil || strconv.FormatInt(*b.SiteID, 10) != v.Site),
 			recherche != "" && !b.correspond(recherche):
 			continue
 		}
@@ -330,6 +337,9 @@ func pageParc(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	for _, p := range []struct{ f, cle, voyant string }{{"", "devices.filter.all", ""}, {"on", "devices.filter.online", "ok"}, {"off", "devices.filter.offline", "off"}, {"maj", "devices.filter.update", "warn"}} {
 		v.Puces = append(v.Puces, ui.Puce{Libelle: i18n.TC(ctx, p.cle), URL: adresseParc(p.f, v.Q, v.Site), Compte: compte[p.f], Voyant: p.voyant, On: p.f == v.F})
+	}
+	if bureau.ID != 0 {
+		v.Puces = append(v.Puces, ui.Puce{Libelle: bureau.Nom, URL: adresseParc("bureau", v.Q, v.Site), Compte: compte["bureau"], On: v.F == "bureau"})
 	}
 	if id, err := strconv.ParseInt(q.Get("sel"), 10, 64); err == nil {
 		if i := slices.IndexFunc(bs, func(b boitier) bool { return b.ID == id }); i >= 0 {

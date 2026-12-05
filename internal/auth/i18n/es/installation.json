@@ -1,4 +1,5 @@
 {
+  "setup.default_site": "Oficina",
   "setup.title": "Instalación",
   "setup.heading": "Instalación del hub",
   "setup.token": "Token de instalación",

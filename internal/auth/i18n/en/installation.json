@@ -1,4 +1,5 @@
 {
+  "setup.default_site": "Office",
   "setup.title": "Setup",
   "setup.heading": "Hub setup",
   "setup.token": "Setup token",

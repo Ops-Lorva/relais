@@ -18,6 +18,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/store"
 )
 
 //go:embed i18n
@@ -66,8 +67,10 @@ func lireFichier(ctx context.Context, db *sql.DB, id int64) (fichier, error) {
 // (ou sous l'un d'eux) et, s'il l'est, vérifie qu'il peut partir vers un
 // boîtier du site boitierSite (nil : sans site) : requête sous élévation
 // (ErrElevation sinon), u peut agir sur le site du fichier et le boîtier
-// est de ce même site (ErrSensible sinon ; un fichier sans site : admin,
-// vers un boîtier sans site). ErrIntrouvable si le fichier n'existe pas.
+// est de ce même site (ErrSensible sinon ; un fichier rangé hors de tout
+// site, configuration d'avant le site par défaut : admin, vers un boîtier
+// sans site ou du site par défaut, qui leur succède). ErrIntrouvable si le
+// fichier n'existe pas.
 // Tout chemin qui fait partir un fichier vers un boîtier passe par ici :
 // Preparer, et les opérations qui inscrivent leur transfert elles-mêmes.
 func ControlerSensible(ctx context.Context, db *sql.DB, u *app.Utilisateur, boitierSite *int64, fichierID int64) (bool, error) {
@@ -95,8 +98,17 @@ func ControlerSensible(ctx context.Context, db *sql.DB, u *app.Utilisateur, boit
 	if site.Valid {
 		siteFichier = &site.Int64
 	}
-	memeSite := (siteFichier == nil && boitierSite == nil) ||
-		(siteFichier != nil && boitierSite != nil && *siteFichier == *boitierSite)
+	memeSite := siteFichier != nil && boitierSite != nil && *siteFichier == *boitierSite
+	if siteFichier == nil {
+		memeSite = boitierSite == nil
+		if !memeSite {
+			bureau, err := store.SiteParDefaut(ctx, db)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return true, err
+			}
+			memeSite = err == nil && *boitierSite == bureau
+		}
+	}
 	if !memeSite || !auth.PeutAgir(u, siteFichier) {
 		return true, ErrSensible
 	}

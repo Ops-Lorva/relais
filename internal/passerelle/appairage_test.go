@@ -406,3 +406,29 @@ func TestAppairageSansTunnel(t *testing.T) {
 		t.Fatal("pair déclaré sans tunnel")
 	}
 }
+
+// TestAppairageAuBureau : un code sans site (émis avant le site par
+// défaut, ou sans choix) fait arriver le boîtier au site par défaut,
+// historique compris.
+func TestAppairageAuBureau(t *testing.T) {
+	d, srv := hubAppairage(t)
+	apptest.SiteParDefaut(t, d.DB, 7, "Bureau")
+	if _, err := d.DB.Exec(`UPDATE codes_appairage SET site_id = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	code, corps := appairer(t, srv, "K7Q4-9MZT")
+	if code != http.StatusOK {
+		t.Fatalf("code %d : %s", code, corps)
+	}
+	var r agentproto.ReponseAppairage
+	if err := json.Unmarshal(corps, &r); err != nil {
+		t.Fatal(err)
+	}
+	var site sql.NullInt64
+	d.DB.QueryRow(`SELECT site_id FROM boitiers WHERE id = ?`, r.BoitierID).Scan(&site)
+	var historique int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM boitier_sites WHERE boitier_id = ? AND site_id = 7 AND au IS NULL`, r.BoitierID).Scan(&historique)
+	if site.Int64 != 7 || historique != 1 {
+		t.Errorf("site %v, historique %d", site, historique)
+	}
+}

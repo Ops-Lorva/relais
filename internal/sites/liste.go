@@ -95,7 +95,8 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	filtre, args := filtreSites(u)
 	var tous []ligneListe
 	index := map[int64]int{}
-	if err := parcourir(ctx, d, `SELECT s.id, s.nom FROM sites s WHERE `+filtre+` ORDER BY s.nom COLLATE NOCASE, s.id`, args, func(rows *sql.Rows) error {
+	// Le site par défaut en tête, puis par nom.
+	if err := parcourir(ctx, d, `SELECT s.id, s.nom FROM sites s WHERE `+filtre+` ORDER BY s.par_defaut DESC, s.nom COLLATE NOCASE, s.id`, args, func(rows *sql.Rows) error {
 		var l ligneListe
 		if err := rows.Scan(&l.ID, &l.Nom); err != nil {
 			return err

@@ -108,7 +108,7 @@ func Limiter(t testing.TB, chemin, version string) {
 	}
 	for _, v := range Migrations(t) {
 		if strings.Compare(v, version) > 0 {
-			if _, err := brute.Exec(`INSERT INTO schema_migrations (version, appliquee_le) VALUES (?, 0)`, v); err != nil {
+			if _, err := brute.Exec(`INSERT OR IGNORE INTO schema_migrations (version, appliquee_le) VALUES (?, 0)`, v); err != nil {
 				t.Fatal(err)
 			}
 		}

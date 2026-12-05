@@ -98,6 +98,48 @@ func HashJeton(s string) string {
 	return hex.EncodeToString(h[:])
 }
 
+// requeteur est une base ou une transaction.
+type requeteur interface {
+	ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error)
+	QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row
+}
+
+// SiteParDefaut rend l'identifiant du site par défaut (migration 800) ;
+// sql.ErrNoRows si le hub n'est pas encore installé.
+func SiteParDefaut(ctx context.Context, q requeteur) (int64, error) {
+	var id int64
+	err := q.QueryRowContext(ctx, `SELECT id FROM sites WHERE par_defaut = 1`).Scan(&id)
+	return id, err
+}
+
+// CreerSiteParDefaut crée le site par défaut, nommé nom (« nom 2 »… si un
+// site porte déjà ce nom), s'il n'existe pas ; rend son identifiant.
+func CreerSiteParDefaut(ctx context.Context, q requeteur, nom string) (int64, error) {
+	if id, err := SiteParDefaut(ctx, q); !errors.Is(err, sql.ErrNoRows) {
+		return id, err
+	}
+	for i := 1; i <= 1000; i++ {
+		candidat := nom
+		if i > 1 {
+			candidat = fmt.Sprintf("%s %d", nom, i)
+		}
+		var pris bool
+		if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sites WHERE nom = ? COLLATE NOCASE)`, candidat).Scan(&pris); err != nil {
+			return 0, err
+		}
+		if pris {
+			continue
+		}
+		res, err := q.ExecContext(ctx, `INSERT INTO sites (nom, adresse, contact, notes, cree_le, par_defaut) VALUES (?, '', '', '', ?, 1)`,
+			candidat, time.Now().Unix())
+		if err != nil {
+			return 0, err
+		}
+		return res.LastInsertId()
+	}
+	return 0, fmt.Errorf("store: aucun nom libre pour le site par défaut %q", nom)
+}
+
 // LireReglage lit une ligne de la table reglages. Une clé absente rend
 // nil, false, nil. Une valeur chiffrée est rendue scellée, telle quelle.
 func LireReglage(ctx context.Context, db *sql.DB, cle string) (valeur []byte, chiffre bool, err error) {

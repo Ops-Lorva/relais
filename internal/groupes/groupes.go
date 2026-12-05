@@ -296,11 +296,12 @@ func retrait(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, ecr
 	return nil
 }
 
-// ouverts rend les sites ouverts à chaque compte (sites_ouverts).
+// ouverts rend les sites que voit chaque compte (sites_visibles : sites
+// ouverts et site par défaut).
 func ouverts(ctx context.Context, d *app.Deps, comptes []int64) (map[int64][]int64, error) {
 	m := map[int64][]int64{}
 	for _, c := range comptes {
-		l, err := ids(ctx, d, `SELECT DISTINCT site_id FROM sites_ouverts WHERE utilisateur_id = ? ORDER BY site_id`, c)
+		l, err := ids(ctx, d, `SELECT DISTINCT site_id FROM sites_visibles WHERE utilisateur_id = ? ORDER BY site_id`, c)
 		if err != nil {
 			return nil, err
 		}

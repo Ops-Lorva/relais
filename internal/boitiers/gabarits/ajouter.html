@@ -4,7 +4,7 @@
 <div class="grid2">
 <form class="card" method="post" action="/devices/new"><div class="form1">
 <label>{{t "devices.add.name"}}<input class="in" type="text" name="nom" value="{{.Nom}}" required autofocus autocomplete="off" spellcheck="false"></label>
-<label>{{t "devices.col.site"}}<select class="sel" name="site_id"><option value="">{{t "devices.no_site"}}</option>
+<label>{{t "devices.col.site"}}<select class="sel" name="site_id">
 {{- $courant := .SiteID}}{{range .Sites}}<option value="{{.ID}}"{{if eq .ID $courant}} selected{{end}}>{{.Nom}}</option>{{end -}}
 </select></label>
 </div><div class="side-acts"><button class="btn pri" type="submit">{{t "devices.add.generate"}}</button></div></form>

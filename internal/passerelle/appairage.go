@@ -120,6 +120,14 @@ func (p *Passerelle) appairer(ctx context.Context, dem agentproto.DemandeAppaira
 	if n, _ := res.RowsAffected(); n != 1 {
 		return rep, errCodeRefuse
 	}
+	// Code sans site : le boîtier arrive au site par défaut.
+	if !siteID.Valid {
+		if id, err := store.SiteParDefaut(ctx, tx); err == nil {
+			siteID = sql.NullInt64{Int64: id, Valid: true}
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return rep, err
+		}
+	}
 
 	// Tunnel actif : il attribue l'adresse ; sinon, comportement du J1.
 	actif := p.d.Tunnel != nil && p.d.Tunnel.Actif()

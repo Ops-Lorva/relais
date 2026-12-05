@@ -156,16 +156,18 @@ func TestBase061Ouvrable(t *testing.T) {
 	}
 
 	// configs est devenue archive_configs (720), l'inventaire archive_*
-	// (790), lignes inchangées.
+	// (790), lignes inchangées ; le site par défaut s'ajoute et reçoit le
+	// boîtier en service sans site (800).
 	for q, n := range map[string]int{
-		`SELECT COUNT(*) FROM sites`:                                                             3,
+		`SELECT COUNT(*) FROM sites`:                                                             4,
+		`SELECT COUNT(*) FROM sites WHERE par_defaut = 1`:                                        1,
 		`SELECT COUNT(*) FROM utilisateurs`:                                                      4,
 		`SELECT COUNT(*) FROM utilisateurs WHERE role = 'admin'`:                                 1,
 		`SELECT COUNT(*) FROM utilisateurs WHERE actif = 0`:                                      1,
 		`SELECT COUNT(*) FROM utilisateurs WHERE tous_sites = 0`:                                 1,
 		`SELECT COUNT(*) FROM utilisateur_sites`:                                                 2,
 		`SELECT COUNT(*) FROM boitiers`:                                                          4,
-		`SELECT COUNT(*) FROM boitiers WHERE site_id IS NULL`:                                    1,
+		`SELECT COUNT(*) FROM boitiers WHERE site_id IS NULL`:                                    0,
 		`SELECT COUNT(*) FROM boitiers WHERE revoque_le IS NOT NULL`:                             1,
 		`SELECT COUNT(*) FROM ports_console`:                                                     5,
 		`SELECT COUNT(*) FROM ports_console WHERE nom = ''`:                                      0,
