@@ -42,7 +42,14 @@ const (
 //     ralentiIdentifiant, jamais blocageMax ;
 //   - plafond global : au-delà de echecsGlobal échecs dans la fenêtre,
 //     un essai, de toute adresse, attend ralentiGlobal après le dernier
-//     échec ; le boîtier ralentit, il ne se verrouille jamais.
+//     échec ; le boîtier ralentit, il ne se verrouille jamais ;
+//   - couple connu (recette v1) : une adresse qui a réussi une entrée avec
+//     cet identifiant dans les oubliConnue n'est retenue que par son
+//     couple et son adresse, pas par l'identifiant ni le plafond global :
+//     sous attaque, le technicien y entre sans attendre. Ses échecs
+//     comptent comme les autres (identifiant, global) : aucun budget
+//     n'est rendu, sauf à qui partage l'adresse (même NAT), qui a celui du
+//     couple et de l'adresse.
 //
 // Un compteur ne part qu'expiré (oubliIdentifiant sans échec, blocage
 // fini) : table pleine, une adresse ou un couple sans compteur est
@@ -56,7 +63,8 @@ const (
 	echecsGlobal       = 20          // toutes adresses, sur fenetreGlobale
 	fenetreGlobale     = time.Hour
 	ralentiGlobal      = 30 * time.Second
-	oubliIdentifiant   = 24 * time.Hour // compteur sans essai
+	oubliIdentifiant   = 24 * time.Hour      // compteur sans essai
+	oubliConnue        = 30 * 24 * time.Hour // couple connu sans entrée
 	// maxEntrees borne les compteurs gardés par couple et par adresse.
 	maxEntrees = 256
 	// seauxInconnus : les identifiants inconnus partagent ces compteurs,
@@ -170,6 +178,9 @@ type essais struct {
 	// seau n des identifiants inconnus (cleIdentifiant).
 	ParIdentifiant map[string]*compteur `json:"par_identifiant"`
 	Sel            []byte               `json:"sel"`
+	// Connues : couples (« id source ») qui ont réussi une entrée, heure
+	// de la dernière, au plus maxEntrees.
+	Connues map[string]int64 `json:"connues"`
 }
 
 // compteur : échecs consécutifs, fin du blocage et dernier échec (s Unix).
@@ -249,6 +260,7 @@ func EntrerTechnicien(dossier, identifiant, p, origine, source string, maintenan
 		// et de l'identifiant restent, un compte connu ne rend pas
 		// d'essais contre les autres.
 		delete(e.Paires, paire)
+		e.connaitre(paire, maintenant)
 		mt.Action, mt.UtilisateurID, mt.Nom = "entree", tech.UtilisateurID, tech.Nom
 	} else {
 		e.echec(paire, src, ident, maintenant)
@@ -346,6 +358,17 @@ func factice(liste agentproto.Techniciens) (pin.Parametres, []byte) {
 // table pleine, et dernier échec du boîtier trop récent.
 func (e *essais) retenu(paire, src, ident string, maintenant time.Time) bool {
 	n := maintenant.Unix()
+	// Couple connu, qui a un compteur ou de la place pour en avoir un :
+	// ses seuls compteurs (sans compteur possible, il serait sans limite).
+	if q, ok := e.Connues[paire]; ok && n-q <= int64(oubliConnue/time.Second) &&
+		(e.Paires[paire] != nil || len(e.Paires) < maxEntrees) && (e.Sources[src] != nil || len(e.Sources) < maxEntrees) {
+		for _, c := range []*compteur{e.Paires[paire], e.Sources[src]} {
+			if c != nil && c.Jusqua > n {
+				return true
+			}
+		}
+		return false
+	}
 	for _, c := range []*compteur{e.Paires[paire], e.Sources[src], e.ParIdentifiant[ident]} {
 		if c != nil && c.Jusqua > n {
 			return true
@@ -357,6 +380,22 @@ func (e *essais) retenu(paire, src, ident string, maintenant time.Time) bool {
 		return false
 	}
 	return len(e.Global) > 0 && n-e.Global[len(e.Global)-1] < int64(ralentiGlobal/time.Second)
+}
+
+// connaitre note l'entrée réussie du couple ; table pleine, le couple
+// connu le plus ancien est oublié (il perd son budget propre, n'en gagne
+// aucun).
+func (e *essais) connaitre(paire string, maintenant time.Time) {
+	if _, ok := e.Connues[paire]; !ok && len(e.Connues) >= maxEntrees {
+		ancien, q := "", int64(0)
+		for c, v := range e.Connues {
+			if ancien == "" || v < q {
+				ancien, q = c, v
+			}
+		}
+		delete(e.Connues, ancien)
+	}
+	e.Connues[paire] = maintenant.Unix()
 }
 
 // recents compte les échecs globaux de la fenêtre.
@@ -421,6 +460,9 @@ func lireEssais(dossier string) (*essais, error) {
 	if e.ParIdentifiant == nil {
 		e.ParIdentifiant = map[string]*compteur{}
 	}
+	if e.Connues == nil {
+		e.Connues = map[string]int64{}
+	}
 	if len(e.Sel) == 0 {
 		e.Sel = make([]byte, 16)
 		rand.Read(e.Sel)
@@ -438,6 +480,11 @@ func ecrireEssais(dossier string, e *essais, maintenant time.Time) error {
 			if c.Jusqua <= n && n-c.Dernier > int64(oubliIdentifiant/time.Second) {
 				delete(m, cle)
 			}
+		}
+	}
+	for c, q := range e.Connues {
+		if n-q > int64(oubliConnue/time.Second) {
+			delete(e.Connues, c)
 		}
 	}
 	recents := e.Global[:0]

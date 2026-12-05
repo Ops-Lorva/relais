@@ -550,3 +550,66 @@ func TestPINEnveloppe(t *testing.T) {
 		t.Fatalf("liste sans enveloppe : %+v %v", mt, err)
 	}
 }
+
+// TestAdresseConnueSousAttaque (recette v1 : 597 essais en 10 min depuis
+// 41 adresses) : une adresse qui a déjà réussi une entrée avec cet
+// identifiant garde son propre budget hors du compteur par identifiant et
+// du plafond global ; Léa y entre pendant l'attaque. Ses échecs comptent
+// toujours contre l'identifiant (pas de budget rendu), et le couple reste
+// bloqué après echecsAvantBlocage échecs. L'attaquant ne mène pas plus
+// d'essais qu'avant.
+func TestAdresseConnueSousAttaque(t *testing.T) {
+	dossier := dossierTechniciens(t)
+	remplacerEmpreinte(t)
+	const connue = "192.168.9.9"
+	if mt, err := essayer(dossier, "lea", pinLea, connue, t0); err != nil || mt.Action != "entree" {
+		t.Fatalf("première entrée : %+v %v", mt, err)
+	}
+	attaque := func(debut time.Time) int {
+		menes := 0
+		for i := range 597 {
+			quand := debut.Add(time.Duration(i) * 1005 * time.Millisecond)
+			if _, err := essayer(dossier, "lea", "000111", fmt.Sprintf("10.0.0.%d", 1+i%41), quand); err == nil {
+				menes++
+			}
+		}
+		return menes
+	}
+	debut := t0.Add(time.Hour)
+	if menes := attaque(debut); menes > echecsAvantBlocage+10 {
+		t.Fatalf("%d essais menés par l'attaquant en 10 min", menes)
+	}
+	pendant := debut.Add(10 * time.Minute)
+	if _, err := essayer(dossier, "lea", "000111", "10.0.0.1", pendant); !errors.Is(err, ErrTropDEssais) {
+		t.Fatalf("attaquant non ralenti : %v", err)
+	}
+	if mt, err := essayer(dossier, "lea", pinLea, connue, pendant); err != nil || mt.Action != "entree" {
+		t.Fatalf("adresse connue sous attaque : %+v %v", mt, err)
+	}
+	// Adresse jamais vue : ralentie comme avant.
+	if _, err := essayer(dossier, "lea", pinLea, "192.168.9.10", pendant); !errors.Is(err, ErrTropDEssais) {
+		t.Fatalf("adresse nouvelle sous attaque : %v", err)
+	}
+	// Connue pour Léa, pas pour Marc.
+	if _, err := essayer(dossier, "marc", "000111", connue, pendant); err != nil {
+		t.Fatalf("marc : %v", err)
+	}
+	// Depuis l'adresse connue, un attaquant (même NAT) n'a que le budget
+	// du couple, et ses échecs comptent contre l'identifiant.
+	e0, _ := lireEssais(dossier)
+	avant := e0.ParIdentifiant["lea"].Echecs
+	quand := pendant
+	for range echecsAvantBlocage {
+		quand = quand.Add(time.Second)
+		if _, err := essayer(dossier, "lea", "000111", connue, quand); err != nil {
+			t.Fatalf("échec connu : %v", err)
+		}
+	}
+	if _, err := essayer(dossier, "lea", pinLea, connue, quand.Add(time.Second)); !errors.Is(err, ErrTropDEssais) {
+		t.Fatalf("couple connu non bloqué : %v", err)
+	}
+	e1, _ := lireEssais(dossier)
+	if e1.ParIdentifiant["lea"].Echecs != avant+echecsAvantBlocage {
+		t.Fatalf("échecs de l'adresse connue hors compteur : %d → %d", avant, e1.ParIdentifiant["lea"].Echecs)
+	}
+}
