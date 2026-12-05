@@ -157,7 +157,7 @@ func (h *hub) resultat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	titre := b.Nom + " · " + i18n.TC(ctx, "tools."+e.Type)
-	ui.Afficher(w, r, gabarits, "resultat", ui.Page{Titre: titre, Nav: "boitiers", Donnees: v, Refaite: true})
+	ui.Afficher(w, r, gabarits, "resultat", ui.Page{Titre: titre, Nav: "boitiers", Donnees: v})
 }
 
 // flux sert GET /devices/{id}/tools/runs/{run}/events en text/event-stream :

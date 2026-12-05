@@ -231,7 +231,7 @@ func TestPageRelecture(t *testing.T) {
 	}
 	corps := w.Body.String()
 	for _, n := range []string{
-		"Relais-01", `class="meta"`, "<b>Bruno</b>", "Console 1",
+		`<div class="crumb"><a href="/sessions?device=1">`, `<div class="ph">`, `href="/devices/1">Relais-01</a>`, "Bruno", "Console 1", `class="termbar"`,
 		`data-cast="/sessions/1/cast"`, `class="timeline"`, `data-action="lire"`, `data-action="vitesse"`,
 		`href="/sessions/1/cast?download=1"`,
 		"/static/vendor/xterm/xterm.js", "/static/js/relecture.js", "/static/vendor/xterm/xterm.css",

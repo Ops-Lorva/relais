@@ -138,7 +138,7 @@ func afficherReseau(w http.ResponseWriter, r *http.Request, d *app.Deps, v vueRe
 			return
 		}
 	}
-	ui.Afficher(w, r, pages, "reseau", ui.Page{Code: code, Titre: i18n.TC(ctx, "ui.settings.network"), Nav: "reglages", Refaite: true, Donnees: v, Message: message})
+	ui.Afficher(w, r, pages, "reseau", ui.Page{Code: code, Titre: i18n.TC(ctx, "ui.settings.network"), Nav: "reglages", Donnees: v, Message: message})
 }
 
 // listerPairs rend les boîtiers non révoqués qui ont une adresse de

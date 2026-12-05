@@ -378,7 +378,7 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, messag
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, pages, "liste", ui.Page{Code: code, Titre: i18n.TC(ctx, "scripts.title"), Nav: "scripts", Refaite: true, Donnees: v, Message: message})
+	ui.Afficher(w, r, pages, "liste", ui.Page{Code: code, Titre: i18n.TC(ctx, "scripts.title"), Nav: "scripts", Donnees: v, Message: message})
 }
 
 // boitiersEnLigne rend les boîtiers visibles par u, en ligne, dont

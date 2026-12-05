@@ -173,7 +173,7 @@ func afficherSource(w http.ResponseWriter, r *http.Request, d *app.Deps, source 
 		introuvable(w, r)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "bibliotheque", ui.Page{Titre: i18n.TC(ctx, "library.title"), Nav: "bibliotheque", Refaite: true, Donnees: v})
+	ui.Afficher(w, r, gabarits, "bibliotheque", ui.Page{Titre: i18n.TC(ctx, "library.title"), Nav: "bibliotheque", Donnees: v})
 }
 
 // elementActif rend la configuration id d'une source active.
@@ -206,7 +206,7 @@ func pageElement(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreur(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "source", ui.Page{Titre: e.Nom, Nav: "bibliotheque", Refaite: true, Donnees: v})
+	ui.Afficher(w, r, gabarits, "source", ui.Page{Titre: e.Nom, Nav: "bibliotheque", Donnees: v})
 }
 
 // nomLibre rend nom s'il est libre dans le dossier, sinon « nom (2).ext »,

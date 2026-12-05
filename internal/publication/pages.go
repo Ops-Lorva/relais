@@ -97,7 +97,7 @@ func afficherCles(w http.ResponseWriter, r *http.Request, d *app.Deps, code int,
 		PageSources(w, r, d, code, message, carte)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "cles", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "ui.settings.sources"), Nav: "reglages", Refaite: true,
+	ui.Afficher(w, r, gabarits, "cles", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "ui.settings.sources"), Nav: "reglages",
 		Donnees: carte, Message: message})
 }
 
@@ -251,8 +251,7 @@ func afficherPublier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "publier", ui.Page{Code: code, Titre: i18n.TC(ctx, "publication.publish.title", s.Nom), Nav: "scripts",
-		Refaite: true, Donnees: f, Message: message})
+	ui.Afficher(w, r, gabarits, "publier", ui.Page{Code: code, Titre: i18n.TC(ctx, "publication.publish.title", s.Nom), Nav: "scripts", Donnees: f, Message: message})
 }
 
 // lireChoix lit les boîtiers non révoqués proposés en cible.

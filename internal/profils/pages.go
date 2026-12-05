@@ -237,7 +237,7 @@ func afficherListe(w http.ResponseWriter, r *http.Request, d *app.Deps, code int
 	for _, l := range ls {
 		v.Lignes = append(v.Lignes, ligneVue{Ligne: l, Prevu: l.Profil.Nom == prevu})
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Code: code, Titre: b.Nom + " · " + i18n.TC(ctx, "profiles.title"), Nav: "boitiers", Donnees: v, Message: message, Refaite: true})
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Code: code, Titre: b.Nom + " · " + i18n.TC(ctx, "profiles.title"), Nav: "boitiers", Donnees: v, Message: message})
 }
 
 // activer sert POST /devices/{id}/profiles/activate.
@@ -659,7 +659,7 @@ func afficherEditeur(w http.ResponseWriter, r *http.Request, d *app.Deps, e edit
 	if e.TeteSite != nil {
 		nav = "sites"
 	}
-	ui.Afficher(w, r, gabarits, "editeur", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "profiles.editor.title"), Nav: nav, Donnees: e, Message: message, Refaite: true})
+	ui.Afficher(w, r, gabarits, "editeur", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "profiles.editor.title"), Nav: nav, Donnees: e, Message: message})
 }
 
 func enregistrerBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -775,5 +775,5 @@ func pageModelesSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "modeles", ui.Page{Titre: t.Nom + " · " + i18n.TC(r.Context(), "profiles.title"), Nav: "sites", Donnees: modelesSite{Tete: t, Modeles: ls}, Refaite: true})
+	ui.Afficher(w, r, gabarits, "modeles", ui.Page{Titre: t.Nom + " · " + i18n.TC(r.Context(), "profiles.title"), Nav: "sites", Donnees: modelesSite{Tete: t, Modeles: ls}})
 }

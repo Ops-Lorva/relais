@@ -189,7 +189,7 @@ func afficherAjout(w http.ResponseWriter, r *http.Request, d *app.Deps, a ajout,
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "ajouter", ui.Page{Titre: i18n.TC(r.Context(), "devices.add.title"), Nav: "boitiers", Donnees: a, Message: message, Refaite: true})
+	ui.Afficher(w, r, gabarits, "ajouter", ui.Page{Titre: i18n.TC(r.Context(), "devices.add.title"), Nav: "boitiers", Donnees: a, Message: message})
 }
 
 // urlHub rend l'URL du hub telle que vue par le navigateur, pour la

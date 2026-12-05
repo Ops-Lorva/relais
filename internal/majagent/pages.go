@@ -154,7 +154,7 @@ func afficher(w http.ResponseWriter, r *http.Request, s *service, code int, mess
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "agent", ui.Page{Code: code, Titre: i18n.TC(ctx, "majagent.versions.page"), Nav: "reglages", Refaite: true,
+	ui.Afficher(w, r, gabarits, "agent", ui.Page{Code: code, Titre: i18n.TC(ctx, "majagent.versions.page"), Nav: "reglages",
 		Donnees: f, Message: message})
 }
 

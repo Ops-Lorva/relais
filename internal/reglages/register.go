@@ -104,7 +104,7 @@ func afficherAvec(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, c
 			return
 		}
 	}
-	ui.Afficher(w, r, pages, "reglages", ui.Page{Code: code, Titre: i18n.TC(ctx, "ui.nav.settings"), Nav: "reglages", Refaite: true, Donnees: v, Message: message})
+	ui.Afficher(w, r, pages, "reglages", ui.Page{Code: code, Titre: i18n.TC(ctx, "ui.nav.settings"), Nav: "reglages", Donnees: v, Message: message})
 }
 
 func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {

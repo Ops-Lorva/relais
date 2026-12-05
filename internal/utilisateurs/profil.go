@@ -127,7 +127,7 @@ func afficherProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code in
 	if urlHub == "" {
 		urlHub = "https://" + r.Host
 	}
-	ui.Afficher(w, r, gabarits, "profil", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "ui.account.field"), Nav: "compte.terrain", Refaite: true, Message: message,
+	ui.Afficher(w, r, gabarits, "profil", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "ui.account.field"), Nav: "compte.terrain", Message: message,
 		Donnees: vueProfil{Nom: u.Nom, Cles: cles, Ko: ko, Identifiant: identifiant, PINLe: pinLe.Int64, PINTire: t.PIN, Rebond: rebond,
 			Jeton: jeton, JetonTire: t.Jeton, URLHub: urlHub}})
 }
@@ -145,7 +145,7 @@ func pagePreferences(w http.ResponseWriter, r *http.Request, d *app.Deps, code i
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "preferences", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "ui.account.preferences"), Nav: "compte.preferences", Refaite: true,
+	ui.Afficher(w, r, gabarits, "preferences", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "ui.account.preferences"), Nav: "compte.preferences",
 		Message: message, Donnees: v})
 }
 

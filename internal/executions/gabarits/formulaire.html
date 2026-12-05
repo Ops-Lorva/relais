@@ -1,45 +1,35 @@
 {{define "options"}}{{range .Groupes}}{{if .Nom}}<optgroup label="{{.Nom}}">{{end}}{{range .Options}}<option value="{{.Valeur}}"{{if $.Choisi .Valeur}} selected{{end}}>{{.Libelle}}</option>{{end}}{{if .Nom}}</optgroup>{{end}}{{end}}{{end}}
-{{define "champ"}}<div class="{{if or (eq .Type "case") (eq .Type "connexion") (eq .Type "destination") .Multiple}}plein{{end}}"{{with .Visible}} data-visible-si="{{.}}"{{end}} data-champ="{{.ID}}">
+{{define "champ"}}<div{{with .Visible}} data-visible-si="{{.}}"{{end}} data-champ="{{.ID}}">
 {{- if eq .Type "case"}}
-<label class="case"><input type="checkbox" name="{{.ID}}" value="true"{{if .Coche}} checked{{end}}>{{.Libelle}}</label>
+<label class="ck"><input type="checkbox" name="{{.ID}}" value="true"{{if .Coche}} checked{{end}}> {{.Libelle}}</label>
 {{- else if .EstListe}}
-<label>{{.Libelle}}{{if .Requis}} *{{end}}<select name="{{.ID}}"{{if .Multiple}} multiple size="6"{{end}}>{{if or (and (not .Requis) (not .Multiple)) (and (eq .Type "identifiant") (not .Valeurs))}}<option value="">—</option>{{end}}{{template "options" .}}</select></label>
-{{- if .Libre}}<label>{{t "executions.field.typed"}}<input type="text" name="{{.ID}}__libre" value="{{.Saisie}}" autocomplete="off" spellcheck="false"{{if eq .Type "connexion"}} placeholder="ssh:192.0.2.1"{{end}}></label>{{end}}
-{{- if .Manuel}}<label>{{t "executions.credential.user"}}<input type="text" name="{{.ID}}__user" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
-<label>{{t "executions.credential.password"}}<input type="password" name="{{.ID}}__pass" autocomplete="new-password"></label>
-<label>{{t "executions.credential.enable"}}<input type="password" name="{{.ID}}__enable" autocomplete="new-password"></label>{{end}}
-{{- with .ListeErr}}<span class="badge ko" style="align-self:flex-start">{{t "executions.list.error" .}}</span>{{end}}
-{{- if not .LuLe.IsZero}}<span style="color:var(--muted);font-size:12px">{{t "executions.list.read_at" (depuis .LuLe)}}</span>{{end}}
+<label>{{.Libelle}}{{if .Requis}} *{{end}}<select class="sel" name="{{.ID}}"{{if .Multiple}} multiple size="6"{{end}}>{{if or (and (not .Requis) (not .Multiple)) (and (eq .Type "identifiant") (not .Valeurs))}}<option value="">—</option>{{end}}{{template "options" .}}</select></label>
+{{- if .Libre}}<label>{{t "executions.field.typed"}}<input class="in" type="text" name="{{.ID}}__libre" value="{{.Saisie}}" autocomplete="off" spellcheck="false"{{if eq .Type "connexion"}} placeholder="ssh:192.0.2.1"{{end}}></label>{{end}}
+{{- if .Manuel}}<label>{{t "executions.credential.user"}}<input class="in" type="text" name="{{.ID}}__user" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+<label>{{t "executions.credential.password"}}<input class="in" type="password" name="{{.ID}}__pass" autocomplete="new-password"></label>
+<label>{{t "executions.credential.enable"}}<input class="in" type="password" name="{{.ID}}__enable" autocomplete="new-password"></label>{{end}}
+{{- with .ListeErr}}<span class="badge ko">{{t "executions.list.error" .}}</span>{{end}}
+{{- if not .LuLe.IsZero}}<span class="muted" style="font-size:12px">{{t "executions.list.read_at" (depuis .LuLe)}}</span>{{end}}
 {{- else}}
-<label>{{.Libelle}}{{if .Requis}} *{{end}}<input type="{{.TypeSaisie}}" name="{{.ID}}"{{if ne .Type "mot_de_passe"}} value="{{.Valeur}}"{{end}}{{if .Requis}} required{{end}} autocomplete="{{if eq .Type "mot_de_passe"}}new-password{{else}}off{{end}}" spellcheck="false"{{with .Motif}} pattern="{{.}}"{{end}}{{if eq .Type "nombre"}}{{with .Min}} min="{{.}}"{{end}}{{with .Max}} max="{{.}}"{{end}} step="any"{{end}}></label>
+<label>{{.Libelle}}{{if .Requis}} *{{end}}<input class="in" type="{{.TypeSaisie}}" name="{{.ID}}"{{if ne .Type "mot_de_passe"}} value="{{.Valeur}}"{{end}}{{if .Requis}} required{{end}} autocomplete="{{if eq .Type "mot_de_passe"}}new-password{{else}}off{{end}}" spellcheck="false"{{with .Motif}} pattern="{{.}}"{{end}}{{if eq .Type "nombre"}}{{with .Min}} min="{{.}}"{{end}}{{with .Max}} max="{{.}}"{{end}} step="any"{{end}}></label>
 {{- end}}
-{{- with .Aide}}<span style="color:var(--muted);font-size:12px">{{.}}</span>{{end}}
-{{- with .Erreur}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
+{{- with .Aide}}<span class="muted" style="font-size:12px">{{.}}</span>{{end}}
+{{- with .Erreur}}<span class="badge ko">{{.}}</span>{{end}}
 </div>{{end}}
-{{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{.Script.Nom}} · {{.Boitier.Titre}}</h3><div class="right row"><a class="btn" href="/devices/{{.Boitier.ID}}/scripts">{{t "executions.scripts.title"}}</a></div></div>
-{{with .Script.Description}}<p style="color:var(--muted)">{{.}}</p>{{end}}
-{{with $.Message}}<span class="badge ko" style="align-self:flex-start">{{.}}</span>{{end}}
-{{- if .Boitier.SansScripts}}
-<span class="badge ko" style="align-self:flex-start">{{t "executions.error.agent_outdated"}}</span>
-{{- else if not .Boitier.EnLigne}}
-<span class="badge ko" style="align-self:flex-start">{{t "executions.error.offline"}}</span>
-{{- end}}
-<div class="cols">
-<div class="card">
-{{- if or .RelireEquipement .Relecture}}<div class="row">
-{{- if .RelireEquipement}}<form method="post" action="/devices/{{.Boitier.ID}}/scripts/{{.Script.ID}}/reread"><input type="hidden" name="connexion" value="{{.Connexion}}"><button class="btn" type="submit">{{t "executions.list.reload"}}</button></form>{{end}}
-{{- with .Relecture}}<a class="badge" href="/executions/{{.}}">{{t "executions.list.rereading"}}</a>{{end}}
-</div>{{end}}
-<form class="form" method="post" action="/devices/{{.Boitier.ID}}/scripts/{{.Script.ID}}"{{if .Elevation}} data-elevation{{end}} autocomplete="off" id="lancement"{{if .Lecture}} data-lecture{{end}}>
+{{define "contenu"}}{{with .Donnees}}<div class="crumb"><a href="/devices/{{.Boitier.ID}}/scripts">{{.Boitier.Titre}}</a></div>
+<div class="ph"><h1>{{.Script.Nom}}</h1><span class="muted">{{.Script.Version}} · {{t (print "executions.audience." .Script.Public)}}</span>
+{{- if .Boitier.SansScripts}}<span class="badge ko">{{t "executions.error.agent_outdated"}}</span>{{else if not .Boitier.EnLigne}}<span class="badge ko">{{t "executions.error.offline"}}</span>{{end}}
+{{- with .Relecture}}<a class="badge up" href="/executions/{{.}}">{{t "executions.list.rereading"}}</a>{{end}}</div>
+{{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
+<div class="grid2">
+<div class="card"><h2>{{t "executions.parameters"}}{{if .RelireEquipement}}<span class="r"><form method="post" action="/devices/{{.Boitier.ID}}/scripts/{{.Script.ID}}/reread"><input type="hidden" name="connexion" value="{{.Connexion}}"><button class="btn sm" type="submit">{{t "executions.list.reload"}}</button></form></span>{{end}}</h2>
+<form method="post" action="/devices/{{.Boitier.ID}}/scripts/{{.Script.ID}}"{{if .Elevation}} data-elevation{{end}} autocomplete="off" id="lancement"{{if .Lecture}} data-lecture{{end}}><div class="form1">
 {{- range .Champs}}{{template "champ" .}}{{end}}
-{{- if not .Champs}}<p class="plein" style="color:var(--muted)">{{t "executions.form.no_parameter"}}</p>{{end}}
-<div class="row plein"><button class="btn pri" type="submit"{{if or .Boitier.SansScripts (not .Boitier.EnLigne)}} disabled{{end}}>{{t "executions.run"}}</button>{{if .Relire}}<a class="btn" href="/devices/{{.Boitier.ID}}/scripts/{{.Script.ID}}?reload=1">{{t "executions.list.reload"}}</a>{{end}}</div>
+{{- if not .Champs}}<div class="empty">{{t "executions.form.no_parameter"}}</div>{{end}}
+</div><div class="side-acts"><button class="btn pri" type="submit"{{if or .Boitier.SansScripts (not .Boitier.EnLigne)}} disabled{{end}}>{{t "executions.run"}}</button>{{if .Relire}}<a class="btn" href="/devices/{{.Boitier.ID}}/scripts/{{.Script.ID}}?reload=1">{{t "executions.list.reload"}}</a>{{end}}</div>
 </form>
 </div>
-<div class="card">{{with .Script.Etapes}}<h4>{{t "executions.steps"}}</h4>
-<ol>{{range .}}<li>{{.}}</li>{{end}}</ol>{{end}}
-<ul class="list"><li>{{t "executions.col.version"}}<span class="r">{{.Script.Version}}</span></li><li>{{t "executions.col.audience"}}<span class="r">{{t (print "executions.audience." .Script.Public)}}</span></li></ul>
-</div>
+<div class="card"><h2>{{t "executions.steps"}}</h2><ol class="steps">{{range .Script.Etapes}}<li>{{.}}</li>{{else}}<li>—</li>{{end}}</ol>{{with .Script.Description}}<p class="muted" style="margin:10px 0 0">{{.}}</p>{{end}}</div>
 </div>
 {{end}}{{end}}
 {{define "scripts"}}<script src="/executions/execution.js"></script>{{end}}

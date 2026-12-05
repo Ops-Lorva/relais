@@ -211,6 +211,7 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .sideh b{font-size:15px}
 .sideh .x,.dlg .x{margin-left:auto;border:0;background:transparent;cursor:pointer;color:var(--muted);font-size:20px;line-height:1;text-decoration:none}
 .side-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.timeline{flex:1 1 200px;min-width:120px;height:8px;border-radius:4px;background:var(--line);position:relative;overflow:hidden}.timeline i{position:absolute;top:0;bottom:0;background:var(--cable);opacity:.45}.timeline b{position:absolute;top:0;bottom:0;width:3px;background:var(--cable)}
 
 /* ---------- réglages ---------- */
 .split{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;align-items:start}
@@ -361,118 +362,116 @@ details.ren[open]>form .in{flex:1 1 140px;min-width:0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* ==========================================================================
-   Pages de la 0.6 pas encore refaites (main.page.v06), pages nues et boîte
-   de revalidation : leurs styles d'origine, cantonnés, jusqu'à leur refonte.
+   Pages nues (connexion, installation, page locale du boîtier) et boîte de
+   revalidation : leurs styles d'origine, cantonnés.
    Les règles « remises » annulent ce que les composants ci-dessus
    ajouteraient à une même classe.
    ========================================================================== */
 body.nu{background:var(--bg)}
-.page.v06{background:var(--paper);display:flex;flex-direction:column;gap:15px;padding:20px 24px 40px}
-:is(.v06,.nu,dialog:not(.dlg)){font-size:16px;line-height:1.5}
-:is(.v06,.nu,dialog:not(.dlg)) h3{font:700 26px/1.1 "Barlow Semi Condensed";margin:0}
-:is(.v06,.nu,dialog:not(.dlg)) h4{margin:0 0 8px;font:600 16px Barlow}
-:is(.v06,.nu,dialog:not(.dlg)) .mono{font-size:inherit}
+:is(.nu,dialog:not(.dlg)){font-size:16px;line-height:1.5}
+:is(.nu,dialog:not(.dlg)) h3{font:700 26px/1.1 "Barlow Semi Condensed";margin:0}
+:is(.nu,dialog:not(.dlg)) h4{margin:0 0 8px;font:600 16px Barlow}
+:is(.nu,dialog:not(.dlg)) .mono{font-size:inherit}
 /* Champs : un seul style pour input, select et textarea (remplace les span.v des maquettes). */
-:is(.v06,.nu,dialog:not(.dlg)) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),select,textarea){
+:is(.nu,dialog:not(.dlg)) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),select,textarea){
   width:100%;min-width:0;border:1px solid var(--line);border-radius:7px;padding:8px 11px;
   background:var(--paper);color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif}
-:is(.v06,.nu,dialog:not(.dlg)) textarea{min-height:90px;resize:vertical}
-:is(.v06,.nu,dialog:not(.dlg)) textarea.mono,:is(.v06,.nu,dialog:not(.dlg)) input.mono{font:13.5px/1.5 "JetBrains Mono",monospace}
-:is(.v06,.nu,dialog:not(.dlg)) input:disabled,:is(.v06,.nu,dialog:not(.dlg)) select:disabled,:is(.v06,.nu,dialog:not(.dlg)) textarea:disabled,:is(.v06,.nu,dialog:not(.dlg)) input[readonly]{background:var(--sunk)}
-:is(.v06,.nu,dialog:not(.dlg)) input[type=checkbox],:is(.v06,.nu,dialog:not(.dlg)) input[type=radio]{accent-color:var(--cable);width:16px;height:16px;margin:0}
-:is(.v06,.nu,dialog:not(.dlg)) input[type=file]{font:14px Barlow;color:var(--muted)}
-:is(.v06,.nu,dialog:not(.dlg)) input::file-selector-button{border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:6px 12px;font:600 14px Barlow;color:var(--ink);margin-right:10px;cursor:pointer}
+:is(.nu,dialog:not(.dlg)) textarea{min-height:90px;resize:vertical}
+:is(.nu,dialog:not(.dlg)) textarea.mono,:is(.nu,dialog:not(.dlg)) input.mono{font:13.5px/1.5 "JetBrains Mono",monospace}
+:is(.nu,dialog:not(.dlg)) input:disabled,:is(.nu,dialog:not(.dlg)) select:disabled,:is(.nu,dialog:not(.dlg)) textarea:disabled,:is(.nu,dialog:not(.dlg)) input[readonly]{background:var(--sunk)}
+:is(.nu,dialog:not(.dlg)) input[type=checkbox],:is(.nu,dialog:not(.dlg)) input[type=radio]{accent-color:var(--cable);width:16px;height:16px;margin:0}
+:is(.nu,dialog:not(.dlg)) input[type=file]{font:14px Barlow;color:var(--muted)}
+:is(.nu,dialog:not(.dlg)) input::file-selector-button{border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:6px 12px;font:600 14px Barlow;color:var(--ink);margin-right:10px;cursor:pointer}
 
-:is(.v06,.nu,dialog:not(.dlg)) .dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
-:is(.v06,.nu,dialog:not(.dlg)) .dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}:is(.v06,.nu,dialog:not(.dlg)) .dot.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}
-:is(.v06,.nu,dialog:not(.dlg)) .dot.ko{background:var(--ko);box-shadow:0 0 8px var(--ko)}:is(.v06,.nu,dialog:not(.dlg)) .dot.off{background:var(--line);box-shadow:inset 0 0 0 1px var(--muted)}
+:is(.nu,dialog:not(.dlg)) .dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
+:is(.nu,dialog:not(.dlg)) .dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}:is(.nu,dialog:not(.dlg)) .dot.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+:is(.nu,dialog:not(.dlg)) .dot.ko{background:var(--ko);box-shadow:0 0 8px var(--ko)}:is(.nu,dialog:not(.dlg)) .dot.off{background:var(--line);box-shadow:inset 0 0 0 1px var(--muted)}
 
-:is(.v06,.nu,dialog:not(.dlg)) .tape{display:inline-block;background:var(--tape);color:var(--tape-ink);font:600 15px/1 "Barlow Semi Condensed";padding:7px 14px 6px;clip-path:polygon(0 0,100% 0,calc(100% - 5px) 50%,100% 100%,0 100%,5px 50%)}
-:is(.v06,.nu,dialog:not(.dlg)) .hrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-:is(.v06,.nu,dialog:not(.dlg)) .hrow .right{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
-:is(.v06,.nu,dialog:not(.dlg)) .meta{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;color:var(--muted)}
-:is(.v06,.nu,dialog:not(.dlg)) .meta b{color:var(--ink);font-weight:600}
-:is(.v06,.nu,dialog:not(.dlg)) .subtabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto}
-:is(.v06,.nu,dialog:not(.dlg)) .subtabs a,:is(.v06,.nu,dialog:not(.dlg)) .subtabs span{padding:7px 12px;font-size:14.5px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;display:flex;align-items:center;gap:6px;text-decoration:none}
-:is(.v06,.nu,dialog:not(.dlg)) .subtabs .on{color:var(--ink);border-color:var(--cable)}
-:is(.v06,.nu,dialog:not(.dlg)) .subtabs .cab{width:14px;height:14px}
-:is(.v06,.nu,dialog:not(.dlg)) .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-:is(.v06,.nu,dialog:not(.dlg)) .btn{display:inline-block;border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:7px 13px;font:600 14px Barlow;color:var(--ink);cursor:pointer;white-space:nowrap;text-decoration:none;line-height:1.5}
-:is(.v06,.nu,dialog:not(.dlg)) .btn:hover{border-color:var(--muted)}
-:is(.v06,.nu,dialog:not(.dlg)) .btn.pri{background:var(--cable);border-color:var(--cable);color:var(--cable-ink)}
-:is(.v06,.nu,dialog:not(.dlg)) .btn.warnb{border-color:var(--warn)}
-:is(.v06,.nu,dialog:not(.dlg)) .btn:disabled{opacity:.5;cursor:default}
-:is(.v06,.nu,dialog:not(.dlg)) .seg{display:inline-flex;background:var(--sunk);border:1px solid var(--line);border-radius:9px;padding:3px}
-:is(.v06,.nu,dialog:not(.dlg)) .seg b,:is(.v06,.nu,dialog:not(.dlg)) .seg button,:is(.v06,.nu,dialog:not(.dlg)) .seg label{flex:1;text-align:center;padding:6px 12px;border-radius:7px;font-size:14px;font-weight:600;color:var(--muted);border:0;background:none;cursor:pointer;white-space:nowrap}
-:is(.v06,.nu,dialog:not(.dlg)) .seg .on,:is(.v06,.nu,dialog:not(.dlg)) .seg button[aria-pressed="true"],:is(.v06,.nu,dialog:not(.dlg)) .seg label:has(input:checked){background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.2)}
-:is(.v06,.nu,dialog:not(.dlg)) .seg label input{position:absolute;opacity:0;pointer-events:none}
+:is(.nu,dialog:not(.dlg)) .tape{display:inline-block;background:var(--tape);color:var(--tape-ink);font:600 15px/1 "Barlow Semi Condensed";padding:7px 14px 6px;clip-path:polygon(0 0,100% 0,calc(100% - 5px) 50%,100% 100%,0 100%,5px 50%)}
+:is(.nu,dialog:not(.dlg)) .hrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+:is(.nu,dialog:not(.dlg)) .hrow .right{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+:is(.nu,dialog:not(.dlg)) .meta{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;color:var(--muted)}
+:is(.nu,dialog:not(.dlg)) .meta b{color:var(--ink);font-weight:600}
+:is(.nu,dialog:not(.dlg)) .subtabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto}
+:is(.nu,dialog:not(.dlg)) .subtabs a,:is(.nu,dialog:not(.dlg)) .subtabs span{padding:7px 12px;font-size:14.5px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;display:flex;align-items:center;gap:6px;text-decoration:none}
+:is(.nu,dialog:not(.dlg)) .subtabs .on{color:var(--ink);border-color:var(--cable)}
+:is(.nu,dialog:not(.dlg)) .subtabs .cab{width:14px;height:14px}
+:is(.nu,dialog:not(.dlg)) .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+:is(.nu,dialog:not(.dlg)) .btn{display:inline-block;border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:7px 13px;font:600 14px Barlow;color:var(--ink);cursor:pointer;white-space:nowrap;text-decoration:none;line-height:1.5}
+:is(.nu,dialog:not(.dlg)) .btn:hover{border-color:var(--muted)}
+:is(.nu,dialog:not(.dlg)) .btn.pri{background:var(--cable);border-color:var(--cable);color:var(--cable-ink)}
+:is(.nu,dialog:not(.dlg)) .btn.warnb{border-color:var(--warn)}
+:is(.nu,dialog:not(.dlg)) .btn:disabled{opacity:.5;cursor:default}
+:is(.nu,dialog:not(.dlg)) .seg{display:inline-flex;background:var(--sunk);border:1px solid var(--line);border-radius:9px;padding:3px}
+:is(.nu,dialog:not(.dlg)) .seg b,:is(.nu,dialog:not(.dlg)) .seg button,:is(.nu,dialog:not(.dlg)) .seg label{flex:1;text-align:center;padding:6px 12px;border-radius:7px;font-size:14px;font-weight:600;color:var(--muted);border:0;background:none;cursor:pointer;white-space:nowrap}
+:is(.nu,dialog:not(.dlg)) .seg .on,:is(.nu,dialog:not(.dlg)) .seg button[aria-pressed="true"],:is(.nu,dialog:not(.dlg)) .seg label:has(input:checked){background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.2)}
+:is(.nu,dialog:not(.dlg)) .seg label input{position:absolute;opacity:0;pointer-events:none}
 
-:is(.v06,.nu,dialog:not(.dlg)) .term{background:var(--term);color:var(--term-ink);border-radius:8px;font:13px/1.55 "JetBrains Mono",monospace;padding:12px 14px;min-height:230px;white-space:pre;overflow:auto}
-:is(.v06,.nu,dialog:not(.dlg)) .termbar{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);flex-wrap:wrap}
-:is(.v06,.nu,dialog:not(.dlg)) .termbar .hold{margin-left:auto;display:flex;gap:8px;align-items:center}
-:is(.v06,.nu,dialog:not(.dlg)) .cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
-:is(.v06,.nu,dialog:not(.dlg)) .cols.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-:is(.v06,.nu,dialog:not(.dlg)) .stack{display:flex;flex-direction:column;gap:14px}
-:is(.v06,.nu,dialog:not(.dlg)) .card{border:1px solid var(--line);border-radius:8px;padding:12px 14px;min-width:0}
-:is(.v06,.nu,dialog:not(.dlg)) .card h4{margin:0 0 8px;font:600 16px Barlow}
-:is(.v06,.nu,dialog:not(.dlg)) .list{list-style:none;margin:0;padding:0;font-size:14px}
-:is(.v06,.nu,dialog:not(.dlg)) .list li{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);align-items:center}
-:is(.v06,.nu,dialog:not(.dlg)) .list li:last-child{border:0}
-:is(.v06,.nu,dialog:not(.dlg)) .list li .r{margin-left:auto;color:var(--muted);font-size:13px;text-align:right}
-:is(.v06,.nu,dialog:not(.dlg)) .list.card{padding:4px 14px}
-:is(.v06,.nu,dialog:not(.dlg)) .badge{font-size:12px;font-weight:600;padding:2px 7px;border-radius:4px;background:var(--sunk);white-space:nowrap}
-:is(.v06,.nu,dialog:not(.dlg)) .badge.sig{background:var(--sig-bg);color:var(--sig-ink)}:is(.v06,.nu,dialog:not(.dlg)) .badge.loc{background:var(--loc-bg);color:var(--loc-ink)}:is(.v06,.nu,dialog:not(.dlg)) .badge.ko{background:var(--ko-bg);color:var(--ko)}
-:is(.v06,.nu,dialog:not(.dlg)) table.t{width:100%;border-collapse:collapse;font-size:14px}
-:is(.v06,.nu,dialog:not(.dlg)) table.t th{text-align:left;font-weight:600;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
-:is(.v06,.nu,dialog:not(.dlg)) table.t td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
-:is(.v06,.nu,dialog:not(.dlg)) table.t td.num{font-variant-numeric:tabular-nums}
-:is(.v06,.nu,dialog:not(.dlg)) table.t a{color:inherit}
-:is(.v06,.nu,dialog:not(.dlg)) .tw{overflow-x:auto}
-:is(.v06,.nu,dialog:not(.dlg)) .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
-:is(.v06,.nu,dialog:not(.dlg)) .form label,:is(.v06,.nu,dialog:not(.dlg)) .field{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted)}
-:is(.v06,.nu,dialog:not(.dlg)) .form label.case,:is(.v06,.nu,dialog:not(.dlg)) .field.case{flex-direction:row;align-items:center;gap:8px;font-size:15px;color:var(--ink)}
-:is(.v06,.nu,dialog:not(.dlg)) .form .plein{grid-column:1/-1}
-:is(.v06,.nu,dialog:not(.dlg)) .gauge{height:10px;background:var(--sunk);border-radius:5px;overflow:hidden;display:flex;margin:4px 0 8px}:is(.v06,.nu,dialog:not(.dlg)) .gauge i{display:block;height:100%}
-:is(.v06,.nu,dialog:not(.dlg)) .code{font:600 30px/1 "JetBrains Mono",monospace;letter-spacing:4px;background:var(--sunk);border-radius:8px;padding:16px;text-align:center}
-:is(.v06,.nu,dialog:not(.dlg)) .timeline{height:28px;background:var(--sunk);border-radius:6px;position:relative;overflow:hidden}
-:is(.v06,.nu,dialog:not(.dlg)) .timeline i{position:absolute;top:0;bottom:0;background:var(--cable);opacity:.35}
-:is(.v06,.nu,dialog:not(.dlg)) .timeline b{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--cable)}
+:is(.nu,dialog:not(.dlg)) .term{background:var(--term);color:var(--term-ink);border-radius:8px;font:13px/1.55 "JetBrains Mono",monospace;padding:12px 14px;min-height:230px;white-space:pre;overflow:auto}
+:is(.nu,dialog:not(.dlg)) .termbar{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+:is(.nu,dialog:not(.dlg)) .termbar .hold{margin-left:auto;display:flex;gap:8px;align-items:center}
+:is(.nu,dialog:not(.dlg)) .cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+:is(.nu,dialog:not(.dlg)) .cols.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+:is(.nu,dialog:not(.dlg)) .stack{display:flex;flex-direction:column;gap:14px}
+:is(.nu,dialog:not(.dlg)) .card{border:1px solid var(--line);border-radius:8px;padding:12px 14px;min-width:0}
+:is(.nu,dialog:not(.dlg)) .card h4{margin:0 0 8px;font:600 16px Barlow}
+:is(.nu,dialog:not(.dlg)) .list{list-style:none;margin:0;padding:0;font-size:14px}
+:is(.nu,dialog:not(.dlg)) .list li{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);align-items:center}
+:is(.nu,dialog:not(.dlg)) .list li:last-child{border:0}
+:is(.nu,dialog:not(.dlg)) .list li .r{margin-left:auto;color:var(--muted);font-size:13px;text-align:right}
+:is(.nu,dialog:not(.dlg)) .list.card{padding:4px 14px}
+:is(.nu,dialog:not(.dlg)) .badge{font-size:12px;font-weight:600;padding:2px 7px;border-radius:4px;background:var(--sunk);white-space:nowrap}
+:is(.nu,dialog:not(.dlg)) .badge.sig{background:var(--sig-bg);color:var(--sig-ink)}:is(.nu,dialog:not(.dlg)) .badge.loc{background:var(--loc-bg);color:var(--loc-ink)}:is(.nu,dialog:not(.dlg)) .badge.ko{background:var(--ko-bg);color:var(--ko)}
+:is(.nu,dialog:not(.dlg)) table.t{width:100%;border-collapse:collapse;font-size:14px}
+:is(.nu,dialog:not(.dlg)) table.t th{text-align:left;font-weight:600;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+:is(.nu,dialog:not(.dlg)) table.t td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+:is(.nu,dialog:not(.dlg)) table.t td.num{font-variant-numeric:tabular-nums}
+:is(.nu,dialog:not(.dlg)) table.t a{color:inherit}
+:is(.nu,dialog:not(.dlg)) .tw{overflow-x:auto}
+:is(.nu,dialog:not(.dlg)) .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+:is(.nu,dialog:not(.dlg)) .form label,:is(.nu,dialog:not(.dlg)) .field{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted)}
+:is(.nu,dialog:not(.dlg)) .form label.case,:is(.nu,dialog:not(.dlg)) .field.case{flex-direction:row;align-items:center;gap:8px;font-size:15px;color:var(--ink)}
+:is(.nu,dialog:not(.dlg)) .form .plein{grid-column:1/-1}
+:is(.nu,dialog:not(.dlg)) .gauge{height:10px;background:var(--sunk);border-radius:5px;overflow:hidden;display:flex;margin:4px 0 8px}:is(.nu,dialog:not(.dlg)) .gauge i{display:block;height:100%}
+:is(.nu,dialog:not(.dlg)) .code{font:600 30px/1 "JetBrains Mono",monospace;letter-spacing:4px;background:var(--sunk);border-radius:8px;padding:16px;text-align:center}
+:is(.nu,dialog:not(.dlg)) .timeline{height:28px;background:var(--sunk);border-radius:6px;position:relative;overflow:hidden}
+:is(.nu,dialog:not(.dlg)) .timeline i{position:absolute;top:0;bottom:0;background:var(--cable);opacity:.35}
+:is(.nu,dialog:not(.dlg)) .timeline b{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--cable)}
 
 /* Pages nues : connexion, installation, erreur. */
-:is(.v06,.nu,dialog:not(.dlg)) .login{display:grid;place-items:center;background:var(--bg);min-height:100vh;padding:16px}
-:is(.v06,.nu,dialog:not(.dlg)) .login .box{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:26px;width:min(380px,100%);display:flex;flex-direction:column;gap:14px}
-:is(.v06,.nu,dialog:not(.dlg)) .login .box.large{width:min(460px,100%)}
-:is(.v06,.nu,dialog:not(.dlg)) .login .btn{padding:11px}
+:is(.nu,dialog:not(.dlg)) .login{display:grid;place-items:center;background:var(--bg);min-height:100vh;padding:16px}
+:is(.nu,dialog:not(.dlg)) .login .box{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:26px;width:min(380px,100%);display:flex;flex-direction:column;gap:14px}
+:is(.nu,dialog:not(.dlg)) .login .box.large{width:min(460px,100%)}
+:is(.nu,dialog:not(.dlg)) .login .btn{padding:11px}
 
-@media (prefers-reduced-motion:no-preference){:is(.v06,.nu,dialog:not(.dlg)) .dot.warn{animation:blink 1.2s steps(2,start) infinite}@keyframes blink{to{opacity:.35}}}
+@media (prefers-reduced-motion:no-preference){:is(.nu,dialog:not(.dlg)) .dot.warn{animation:blink 1.2s steps(2,start) infinite}@keyframes blink{to{opacity:.35}}}
 
 /* remises : ce que les composants de la refonte ajoutent aux classes communes */
-:is(.v06,.nu,dialog:not(.dlg)) .btn{align-items:normal;gap:0}
-:is(.v06,.nu,dialog:not(.dlg)) .card{background:none}
-:is(.v06,.nu,dialog:not(.dlg)) .tw{border:0;border-radius:0;background:none}
-:is(.v06,.nu,dialog:not(.dlg)) table.t th{font-size:inherit;background:none;position:static}
-:is(.v06,.nu,dialog:not(.dlg)) table.t td{height:auto;white-space:normal}
-:is(.v06,.nu,dialog:not(.dlg)) table.t td.num{text-align:inherit}
-:is(.v06,.nu,dialog:not(.dlg)) table.t tbody tr{cursor:auto}
-:is(.v06,.nu,dialog:not(.dlg)) table.t tbody tr:hover{background:none}
-:is(.v06,.nu,dialog:not(.dlg)) .dot.off{border:0}
-:is(.v06,.nu,dialog:not(.dlg)) .tape{transform:none;box-shadow:none}
-:is(.v06,.nu,dialog:not(.dlg)) .badge{color:inherit;border:0;display:inline;line-height:inherit}
-:is(.v06,.nu,dialog:not(.dlg)) .seg{overflow:visible;flex-wrap:nowrap}
-:is(.v06,.nu,dialog:not(.dlg)) .seg button+button{border-left:0}
-:is(.v06,.nu,dialog:not(.dlg)) .term{overflow-wrap:normal}
-:is(.v06,.nu,dialog:not(.dlg)) .termbar{margin-bottom:0}
-:is(.v06,.nu,dialog:not(.dlg)) .cols{align-items:stretch}
-:is(.v06,.nu,dialog:not(.dlg)) .form{align-items:stretch;font-size:inherit;max-width:none}
-:is(.v06,.nu,dialog:not(.dlg)) .form>label{line-height:inherit;font-weight:inherit;margin-top:0}
-:is(.v06,.nu,dialog:not(.dlg)) .form>span:not(.grp){line-height:inherit;justify-self:auto}
-:is(.v06,.nu,dialog:not(.dlg)) .code{border:0;display:block}
-:is(.v06,.nu,dialog:not(.dlg)) .gauge{width:auto;border-radius:5px;background:var(--sunk)}
-:is(.v06,.nu,dialog:not(.dlg)) .gauge i{background:none}
+:is(.nu,dialog:not(.dlg)) .btn{align-items:normal;gap:0}
+:is(.nu,dialog:not(.dlg)) .card{background:none}
+:is(.nu,dialog:not(.dlg)) .tw{border:0;border-radius:0;background:none}
+:is(.nu,dialog:not(.dlg)) table.t th{font-size:inherit;background:none;position:static}
+:is(.nu,dialog:not(.dlg)) table.t td{height:auto;white-space:normal}
+:is(.nu,dialog:not(.dlg)) table.t td.num{text-align:inherit}
+:is(.nu,dialog:not(.dlg)) table.t tbody tr{cursor:auto}
+:is(.nu,dialog:not(.dlg)) table.t tbody tr:hover{background:none}
+:is(.nu,dialog:not(.dlg)) .dot.off{border:0}
+:is(.nu,dialog:not(.dlg)) .tape{transform:none;box-shadow:none}
+:is(.nu,dialog:not(.dlg)) .badge{color:inherit;border:0;display:inline;line-height:inherit}
+:is(.nu,dialog:not(.dlg)) .seg{overflow:visible;flex-wrap:nowrap}
+:is(.nu,dialog:not(.dlg)) .seg button+button{border-left:0}
+:is(.nu,dialog:not(.dlg)) .term{overflow-wrap:normal}
+:is(.nu,dialog:not(.dlg)) .termbar{margin-bottom:0}
+:is(.nu,dialog:not(.dlg)) .cols{align-items:stretch}
+:is(.nu,dialog:not(.dlg)) .form{align-items:stretch;font-size:inherit;max-width:none}
+:is(.nu,dialog:not(.dlg)) .form>label{line-height:inherit;font-weight:inherit;margin-top:0}
+:is(.nu,dialog:not(.dlg)) .form>span:not(.grp){line-height:inherit;justify-self:auto}
+:is(.nu,dialog:not(.dlg)) .code{border:0;display:block}
+:is(.nu,dialog:not(.dlg)) .gauge{width:auto;border-radius:5px;background:var(--sunk)}
+:is(.nu,dialog:not(.dlg)) .gauge i{background:none}
 @media (max-width:820px){
-  .page.v06{padding:14px 14px 80px}
-  .v06 .cols,.v06 .cols.even,.v06 .form{grid-template-columns:minmax(0,1fr)}
-  .v06 .hrow .right{margin-left:0}
+  .nu .cols,.nu .cols.even,.nu .form{grid-template-columns:minmax(0,1fr)}
+  .nu .hrow .right{margin-left:0}
 }
 .form1.ligne{flex-direction:row;flex-wrap:wrap;align-items:flex-end}
 .form1.ligne label{flex:0 1 240px;min-width:0}

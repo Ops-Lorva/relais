@@ -194,7 +194,7 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			}
 		}
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "sites.list.title"), Nav: "sites", Donnees: v, Refaite: true})
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "sites.list.title"), Nav: "sites", Donnees: v})
 }
 
 // pageListe rend l'adresse de la page n de la liste pour la recherche q.

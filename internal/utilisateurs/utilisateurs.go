@@ -282,7 +282,7 @@ func pageUtilisateurs(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "users.title"), Nav: "reglages", Refaite: true, Donnees: vueListe{Lignes: l}})
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "users.title"), Nav: "reglages", Donnees: vueListe{Lignes: l}})
 }
 
 // pageFiche sert GET /settings/users/{id} et /settings/users/new (id 0).
@@ -347,7 +347,7 @@ func rendreFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, 
 	if v.Compte != nil {
 		titre = v.Compte.Nom
 	}
-	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Code: code, Titre: titre, Nav: "reglages", Refaite: true, Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Code: code, Titre: titre, Nav: "reglages", Donnees: v, Message: message})
 }
 
 // groupesDe rend les groupes en cours accordés au compte.

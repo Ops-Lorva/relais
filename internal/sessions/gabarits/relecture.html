@@ -1,12 +1,14 @@
 {{define "titre"}}{{.Titre}}{{end}}
 {{define "tete"}}{{if not .Donnees.EnCours}}<link rel="stylesheet" href="/static/vendor/xterm/xterm.css">{{end}}{{end}}
-{{define "contenu"}}{{with .Donnees}}<div class="hrow"><h3>{{$.Titre}}</h3><div class="right"><a class="btn" href="/sessions?device={{.BoitierID}}">{{t "sessions.list.title"}}</a></div></div>
-<div class="meta"><span><b>{{or .Personne "—"}}</b> · {{.Plage}}</span><span>{{if .Shell}}{{t "sessions.port.shell"}}{{else}}{{or .Port "—"}}{{end}}</span><span data-marque></span>{{if .EnCours}}<span class="badge sig">{{t "sessions.badge.live"}}</span>{{else if .Interrompue}}<span class="badge ko">{{t "sessions.replay.incomplete"}}</span>{{end}}</div>
+{{define "contenu"}}{{with .Donnees}}<div class="crumb"><a href="/sessions?device={{.BoitierID}}">{{t "sessions.list.title"}}</a></div>
+<div class="ph"><h1><span>{{if .Shell}}{{t "sessions.port.shell"}}{{else}}{{or .Port "—"}}{{end}}</span> · {{.Jour}}</h1><span class="muted"><a href="/devices/{{.BoitierID}}">{{.Boitier}}</a> · {{or .Personne "—"}} · {{.Plage}}</span>
+{{- if .EnCours}}<span class="badge up">{{t "sessions.badge.live"}}</span>{{else if .Interrompue}}<span class="badge ko">{{t "sessions.replay.incomplete"}}</span>{{end}}
+{{- if not .EnCours}}<div class="r"><a class="btn" href="/sessions/{{.ID}}/cast?download=1">{{t "sessions.replay.download"}}</a></div>{{end}}</div>
 {{- if not .EnCours}}
+<div class="stack" style="gap:10px">
+<div class="termbar"><button class="btn sm" type="button" data-action="lire">▶ {{t "sessions.replay.play"}}</button><button class="btn sm" type="button" data-action="vitesse">×1</button><div class="timeline" data-timeline><i style="left:0;width:0"></i><b style="left:0"></b></div><span class="muted mono" data-marque></span></div>
 <div class="term" data-cast="/sessions/{{.ID}}/cast"></div>
-<div class="timeline" data-timeline><i style="left:0;width:0"></i><b style="left:0"></b></div>
-<div class="row"><button class="btn" type="button" data-action="lire">▶ {{t "sessions.replay.play"}}</button><button class="btn" type="button" data-action="vitesse">×1</button><a class="btn" href="/sessions/{{.ID}}/cast?download=1">{{t "sessions.replay.download"}}</a></div>
+</div>
 {{- end}}{{end}}{{end}}
 {{define "scripts"}}{{if not .Donnees.EnCours}}<script src="/static/vendor/xterm/xterm.js"></script>
 <script src="/static/js/relecture.js"></script>{{end}}{{end}}
-{{template "contenu" .}}

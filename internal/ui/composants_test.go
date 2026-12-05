@@ -55,7 +55,7 @@ func composant(t *testing.T, page, adresse string, donnees any) string {
 	r = apptest.EnLangue(r, "fr")
 	r = r.WithContext(app.AvecUtilisateur(r.Context(), &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}))
 	w := httptest.NewRecorder()
-	Afficher(w, r, g, page, Page{Donnees: donnees, Refaite: true})
+	Afficher(w, r, g, page, Page{Donnees: donnees})
 	if w.Code != 200 {
 		t.Fatalf("code %d", w.Code)
 	}

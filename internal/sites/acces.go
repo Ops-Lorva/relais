@@ -53,5 +53,5 @@ func pageAcces(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "acces", ui.Page{Titre: t.Nom, Nav: "sites", Donnees: v, Refaite: true})
+	ui.Afficher(w, r, gabarits, "acces", ui.Page{Titre: t.Nom, Nav: "sites", Donnees: v})
 }

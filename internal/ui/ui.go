@@ -24,12 +24,9 @@ import (
 
 // Page est ce qu'un gestionnaire passe à Afficher.
 type Page struct {
-	Titre string
-	Nav   string // page courante, rangée dans sa section du rail : voir rangement
-	Nu    bool   // page sans rail (connexion, installation)
-	// Refaite : page à l'aspect de la refonte 0.7 ; les autres gardent les
-	// styles de la 0.6 (main.page.v06) jusqu'à leur refonte.
-	Refaite bool
+	Titre   string
+	Nav     string // page courante, rangée dans sa section du rail : voir rangement
+	Nu      bool   // page sans rail (connexion, installation)
 	Donnees any
 	Message string
 	Code    int // code HTTP de la réponse ; 0 vaut 200
@@ -47,9 +44,9 @@ type vue struct {
 	Rail        []entree // sections, en haut du rail
 	Bas         []entree // Réglages, en bas du rail
 	Compte      *entree
-	Initiales   string // avatar du compte
+	Initiales   string          // avatar du compte
 	Compteur    *CompteBoitiers // compteur des boîtiers ; nil sans compteur branché
-	TitreDoc    string // contenu du bloc "titre", ou Titre
+	TitreDoc    string          // contenu du bloc "titre", ou Titre
 	Version     string
 	// Adresse est l'adresse de la requête, pour la fonction avec.
 	Adresse *url.URL

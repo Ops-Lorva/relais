@@ -144,7 +144,7 @@ func voir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Titre: t.Nom, Nav: "sites", Donnees: v, Refaite: true})
+	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Titre: t.Nom, Nav: "sites", Donnees: v})
 }
 
 // Fichiers du site.
@@ -311,7 +311,7 @@ func afficherFichiers(w http.ResponseWriter, r *http.Request, d *app.Deps, code 
 		}
 		v.Envoi = e
 	}
-	ui.Afficher(w, r, gabarits, "fichiers", ui.Page{Titre: t.Nom, Nav: "sites", Donnees: v, Message: message, Code: code, Refaite: true})
+	ui.Afficher(w, r, gabarits, "fichiers", ui.Page{Titre: t.Nom, Nav: "sites", Donnees: v, Message: message, Code: code})
 }
 
 // fichierDuSite rend le fichier {fid} s'il appartient à l'arbre du site

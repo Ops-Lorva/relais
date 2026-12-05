@@ -134,7 +134,7 @@ func (h *hub) afficherPage(w http.ResponseWriter, r *http.Request, b boitier, co
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "outils", ui.Page{Titre: b.Nom + " · " + i18n.TC(ctx, "tools.title"), Nav: "boitiers", Donnees: v, Message: message, Code: code, Refaite: true})
+	ui.Afficher(w, r, gabarits, "outils", ui.Page{Titre: b.Nom + " · " + i18n.TC(ctx, "tools.title"), Nav: "boitiers", Donnees: v, Message: message, Code: code})
 }
 
 // reseaux rend les réseaux IPv4 du boîtier qu'un scan peut viser.

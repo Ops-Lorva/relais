@@ -114,7 +114,7 @@ func afficherAvec(w http.ResponseWriter, r *http.Request, d *app.Deps, code int,
 		}
 		v.Lignes = append(v.Lignes, l)
 	}
-	ui.Afficher(w, r, gabarits, "sources", ui.Page{Code: code, Titre: i18n.TC(ctx, "ui.settings.sources"), Nav: "reglages", Refaite: true, Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "sources", ui.Page{Code: code, Titre: i18n.TC(ctx, "ui.settings.sources"), Nav: "reglages", Donnees: v, Message: message})
 }
 
 // nouvelle affiche la page de création d'une source avec la saisie.
@@ -123,7 +123,7 @@ func nouvelle(w http.ResponseWriter, r *http.Request, code int, message string, 
 	for _, i := range intervalles {
 		v.Intervalles = append(v.Intervalles, choixIntervalle{int64(i / time.Second), libelleIntervalle(r, i), i == saisie.Intervalle})
 	}
-	ui.Afficher(w, r, gabarits, "nouvelle", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "sources.add.title"), Nav: "reglages", Refaite: true, Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "nouvelle", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "sources.add.title"), Nav: "reglages", Donnees: v, Message: message})
 }
 
 func libelleIntervalle(r *http.Request, i time.Duration) string {

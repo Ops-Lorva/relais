@@ -264,5 +264,5 @@ func pageHistorique(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 		v.Lignes = append(v.Lignes, x)
 	}
-	ui.Afficher(w, r, gabarits, "historique", ui.Page{Titre: t.Nom + " · " + i18n.TC(ctx, "devices.history.title"), Nav: "boitiers", Donnees: v, Refaite: true})
+	ui.Afficher(w, r, gabarits, "historique", ui.Page{Titre: t.Nom + " · " + i18n.TC(ctx, "devices.history.title"), Nav: "boitiers", Donnees: v})
 }

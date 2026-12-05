@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -115,7 +116,7 @@ func TestRailSections(t *testing.T) {
 			t.Errorf("baie encore rendue : %q", m)
 		}
 	}
-	for _, m := range []string{`<div class="app">`, `<div class="main">`, `<main class="page v06">`, "<title>Boîtiers · Relais</title>",
+	for _, m := range []string{`<div class="app">`, `<div class="main">`, `<main class="page">`, "<title>Boîtiers · Relais</title>",
 		`<p id="d">x&lt;y</p>`, `<p id="m">Enregistré &lt;ok&gt;</p>`, `href="/static/relais.css"`, `src="/static/js/theme.js"`} {
 		if !strings.Contains(html, m) {
 			t.Errorf("page sans %q", m)
@@ -177,12 +178,20 @@ func TestCompteurParc(t *testing.T) {
 	}
 }
 
-// TestPageRefaite : une page refaite n'hérite plus des styles de la 0.6.
-func TestPageRefaite(t *testing.T) {
+// TestPlusDeStyle06 : toute page a l'aspect de la 0.7 ; la feuille de
+// styles ne garde plus de règle de la 0.6 (main.page.v06).
+func TestPlusDeStyle06(t *testing.T) {
 	avecCompteur(t, nil)
-	html := rendre(t, &app.Utilisateur{Role: "admin"}, "liste", Page{Refaite: true})
+	html := rendre(t, &app.Utilisateur{Role: "admin"}, "liste", Page{})
 	if !strings.Contains(html, `<main class="page">`) {
-		t.Error("page refaite encore marquée v06")
+		t.Error("page encore marquée v06")
+	}
+	css, err := os.ReadFile("../statique/static/relais.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(css), ".v06") {
+		t.Error("règle .v06 dans relais.css")
 	}
 }
 

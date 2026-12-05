@@ -231,7 +231,7 @@ func (h *hub) pageExecution(w http.ResponseWriter, r *http.Request) {
 		v.NomConnexion, v.C = c.Nom, c.C
 	}
 	titre := x.Nom + " · " + x.Boitier
-	ui.Afficher(w, r, gabarits, "execution", ui.Page{Titre: titre, Nav: "executions", Refaite: true, Donnees: v})
+	ui.Afficher(w, r, gabarits, "execution", ui.Page{Titre: titre, Nav: "executions", Donnees: v})
 }
 
 // depotsDe rend les fichiers déposés par l'exécution.
@@ -393,7 +393,7 @@ func (h *hub) pageHistorique(w http.ResponseWriter, r *http.Request) {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "historique", ui.Page{Titre: i18n.TC(ctx, "executions.history.title"), Nav: "executions", Refaite: true, Donnees: v})
+	ui.Afficher(w, r, gabarits, "historique", ui.Page{Titre: i18n.TC(ctx, "executions.history.title"), Nav: "executions", Donnees: v})
 }
 
 func choixDe(ctx context.Context, d *app.Deps, q string, args []any) ([]choixFiltre, error) {

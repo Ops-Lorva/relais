@@ -124,7 +124,7 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, mes
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "stockage", ui.Page{Code: code, Titre: i18n.TC(ctx, "ui.settings.data"), Nav: "reglages", Refaite: true, Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "stockage", ui.Page{Code: code, Titre: i18n.TC(ctx, "ui.settings.data"), Nav: "reglages", Donnees: v, Message: message})
 }
 
 // placeLibre rend la place disponible dans dossier, -1 si inconnue.

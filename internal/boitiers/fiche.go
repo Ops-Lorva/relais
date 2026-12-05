@@ -126,7 +126,7 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			return
 		}
 	}
-	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Titre: t.Nom, Nav: "boitiers", Donnees: a, Refaite: true})
+	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Titre: t.Nom, Nav: "boitiers", Donnees: a})
 }
 
 func listerSites(r *http.Request, d *app.Deps) ([]site, error) {

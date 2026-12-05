@@ -205,8 +205,7 @@ func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps) (vueTermi
 
 // afficherTerminal rend l'onglet Terminal.
 func afficherTerminal(w http.ResponseWriter, r *http.Request, v vueTerminal, code int, message string) {
-	ui.Afficher(w, r, gabarits, "terminal", ui.Page{Titre: v.Tete.Nom + " · " + v.Choisie.Nom, Nav: "boitiers", Donnees: v,
-		Refaite: true, Code: code, Message: message})
+	ui.Afficher(w, r, gabarits, "terminal", ui.Page{Titre: v.Tete.Nom + " · " + v.Choisie.Nom, Nav: "boitiers", Donnees: v, Code: code, Message: message})
 }
 
 // brancher donne à executions la page qui remontre l'onglet Terminal

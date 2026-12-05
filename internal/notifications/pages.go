@@ -164,7 +164,7 @@ func pageWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps, wh Webhook
 	if wh.ID == 0 {
 		titre = i18n.TC(ctx, "notifications.webhook.new")
 	}
-	ui.Afficher(w, r, gabarits, "webhook", ui.Page{Code: code, Titre: titre, Nav: "reglages", Refaite: true, Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "webhook", ui.Page{Code: code, Titre: titre, Nav: "reglages", Donnees: v, Message: message})
 }
 
 // pageReglages affiche /settings/notifications avec un message (ko :
@@ -190,7 +190,7 @@ func pageReglages(w http.ResponseWriter, r *http.Request, d *app.Deps, code int,
 	if secret != "" {
 		w.Header().Set("Cache-Control", "no-store")
 	}
-	ui.Afficher(w, r, gabarits, "reglages", ui.Page{Code: code, Titre: i18n.TC(ctx, "notifications.settings.title"), Nav: "reglages", Refaite: true, Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "reglages", ui.Page{Code: code, Titre: i18n.TC(ctx, "notifications.settings.title"), Nav: "reglages", Donnees: v, Message: message})
 }
 
 func enregistrerSMTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {

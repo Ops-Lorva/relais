@@ -297,7 +297,7 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 			return
 		}
 	}
-	ui.Afficher(w, r, gabarits, "bibliotheque", ui.Page{Code: code, Titre: i18n.TC(ctx, "library.title"), Nav: "bibliotheque", Refaite: true, Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "bibliotheque", ui.Page{Code: code, Titre: i18n.TC(ctx, "library.title"), Nav: "bibliotheque", Donnees: v, Message: message})
 }
 
 // panneau rend le panneau du fichier ?sel= s'il est dans le dossier
@@ -747,7 +747,7 @@ func afficherFichier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int
 		erreur(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "fichier", ui.Page{Code: code, Titre: f.Nom, Nav: "bibliotheque", Refaite: true, Donnees: v, Message: message})
+	ui.Afficher(w, r, gabarits, "fichier", ui.Page{Code: code, Titre: f.Nom, Nav: "bibliotheque", Donnees: v, Message: message})
 }
 
 // echecFichier réaffiche la page du fichier avec le message de l'erreur.

@@ -131,7 +131,7 @@ func listeGroupes(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "groupes", ui.Page{Titre: i18n.TC(ctx, "sites.groups.title"), Nav: "sites", Donnees: v, Refaite: true})
+	ui.Afficher(w, r, gabarits, "groupes", ui.Page{Titre: i18n.TC(ctx, "sites.groups.title"), Nav: "sites", Donnees: v})
 }
 
 // lireGroupe rend le nom et les sites du groupe en cours gid.
@@ -175,7 +175,7 @@ func afficherGroupe(w http.ResponseWriter, r *http.Request, d *app.Deps, v vueGr
 	if v.ID != 0 {
 		titre = v.Ancien
 	}
-	ui.Afficher(w, r, gabarits, "groupe", ui.Page{Titre: titre, Nav: "sites", Donnees: v, Message: message, Code: code, Refaite: true})
+	ui.Afficher(w, r, gabarits, "groupe", ui.Page{Titre: titre, Nav: "sites", Donnees: v, Message: message, Code: code})
 }
 
 func pageGroupe(w http.ResponseWriter, r *http.Request, d *app.Deps, gid int64) {

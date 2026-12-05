@@ -214,7 +214,7 @@ func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		v.Sessions = v.Sessions[:lignesListe]
 		v.Suite = v.Sessions[lignesListe-1].ID
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "sessions.list.title"), Nav: "sessions", Refaite: true, Donnees: v})
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "sessions.list.title"), Nav: "sessions", Donnees: v})
 }
 
 // pageRelecture affiche une session ; le lecteur charge /cast, sauf pour

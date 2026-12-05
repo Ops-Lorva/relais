@@ -56,7 +56,7 @@ func afficherFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, f f
 	if f.ID != 0 {
 		titre = i18n.TC(ctx, "sites.edit.title", f.Ancien)
 	}
-	ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: titre, Nav: "sites", Donnees: f, Message: message, Code: code, Refaite: true})
+	ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: titre, Nav: "sites", Donnees: f, Message: message, Code: code})
 }
 
 func pageNouveau(w http.ResponseWriter, r *http.Request, d *app.Deps) {

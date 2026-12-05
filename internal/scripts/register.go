@@ -255,7 +255,7 @@ func detail(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	f.Retour, f.Origine = retourDe(r, f)
-	ui.Afficher(w, r, pages, "detail", ui.Page{Titre: f.Script.Nom, Nav: "scripts", Refaite: true, Donnees: f})
+	ui.Afficher(w, r, pages, "detail", ui.Page{Titre: f.Script.Nom, Nav: "scripts", Donnees: f})
 }
 
 // detailSource rend la fiche d'un script d'une source active.
@@ -286,7 +286,7 @@ func afficherSource(w http.ResponseWriter, r *http.Request, d *app.Deps, id int6
 	f.Script = ligne{ID: e.ID, Nom: f.Manifeste.Nom, Public: f.Manifeste.Public, Besoin: strings.Join(f.Manifeste.Besoin, ", "),
 		Version: e.Version, Dossier: e.Dossier, Element: true, SourceID: e.SourceID, Source: e.Source}
 	f.Retour, f.Origine = retourDe(r, f)
-	ui.Afficher(w, r, pages, "detail", ui.Page{Code: code, Titre: f.Script.Nom, Nav: "scripts", Refaite: true, Donnees: f, Message: message})
+	ui.Afficher(w, r, pages, "detail", ui.Page{Code: code, Titre: f.Script.Nom, Nav: "scripts", Donnees: f, Message: message})
 }
 
 // copierHTTP copie un script de source dans les scripts du hub.

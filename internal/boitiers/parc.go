@@ -339,7 +339,7 @@ func pageParc(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			}
 		}
 	}
-	ui.Afficher(w, r, gabarits, "parc", ui.Page{Titre: i18n.TC(ctx, "devices.list.title"), Nav: "boitiers", Donnees: v, Refaite: true})
+	ui.Afficher(w, r, gabarits, "parc", ui.Page{Titre: i18n.TC(ctx, "devices.list.title"), Nav: "boitiers", Donnees: v})
 }
 
 // lirePanneau lit les connexions et les deux dernières exécutions du

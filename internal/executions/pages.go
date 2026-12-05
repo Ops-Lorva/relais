@@ -144,7 +144,7 @@ func (h *hub) pageScripts(w http.ResponseWriter, r *http.Request) {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "scripts", ui.Page{Titre: b.Nom + " · " + i18n.TC(ctx, "executions.scripts.title"), Nav: "boitiers", Donnees: v, Refaite: true})
+	ui.Afficher(w, r, gabarits, "scripts", ui.Page{Titre: b.Nom + " · " + i18n.TC(ctx, "executions.scripts.title"), Nav: "boitiers", Donnees: v})
 }
 
 // operationsEnAttente rend les opérations préparées du boîtier ni
@@ -404,7 +404,7 @@ func (h *hub) pageChoixBoitier(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	ui.Afficher(w, r, gabarits, "choix", ui.Page{Titre: i18n.TC(ctx, "executions.choose.title", s.Nom), Nav: "scripts", Refaite: true,
+	ui.Afficher(w, r, gabarits, "choix", ui.Page{Titre: i18n.TC(ctx, "executions.choose.title", s.Nom), Nav: "scripts",
 		Donnees: vueChoix{Script: s, Boitiers: l}})
 }
 

@@ -98,7 +98,7 @@ func (c *controle) afficherSecuriteKo(w http.ResponseWriter, r *http.Request, me
 		return
 	}
 	inscription := sessionDe(ctx).etat == etatInscription
-	ui.Afficher(w, r, gabarits, "securite", ui.Page{Titre: i18n.TC(ctx, "security.title"), Nav: "compte.securite", Nu: inscription, Refaite: !inscription,
+	ui.Afficher(w, r, gabarits, "securite", ui.Page{Titre: i18n.TC(ctx, "security.title"), Nav: "compte.securite", Nu: inscription,
 		Message: message, Code: code,
 		Donnees: pageSecurite{Facteurs: f, Inscription: inscription, Passkeys: c.wa != nil, Ko: ko, EnAttente: attente}})
 }
