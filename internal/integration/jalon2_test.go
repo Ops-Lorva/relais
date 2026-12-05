@@ -541,10 +541,10 @@ func TestBoutEnBoutJalon2(t *testing.T) {
 		return false
 	})
 	quand := time.Now()
-	if mt, err := agent.EntrerTechnicien(b.Dossier, identifiant, "111222", "ssh", quand); err != nil || mt.Action != "refus" {
+	if mt, err := agent.EntrerTechnicien(b.Dossier, identifiant, "111222", "ssh", "", quand); err != nil || mt.Action != "refus" {
 		t.Fatalf("mauvais PIN : %+v %v", mt, err)
 	}
-	mt, err := agent.EntrerTechnicien(b.Dossier, identifiant, pinLea, "ssh", quand.Add(time.Second))
+	mt, err := agent.EntrerTechnicien(b.Dossier, identifiant, pinLea, "ssh", "", quand.Add(time.Second))
 	if err != nil || mt.Action != "entree" || mt.Nom != "Léa" {
 		t.Fatalf("bon PIN : %+v %v", mt, err)
 	}
