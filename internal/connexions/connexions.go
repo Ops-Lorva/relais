@@ -231,6 +231,19 @@ func boitierPour(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID
 	return nil
 }
 
+// adressesPour contrôle que u peut déclarer ou retirer une adresse SSH du
+// boîtier : admin seulement (M1 de l'audit v1 : une adresse déclarée
+// reçoit des secrets du coffre), ErrInterdit pour un technicien du site.
+func adressesPour(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64) error {
+	if err := boitierPour(ctx, d, u, boitierID); err != nil {
+		return err
+	}
+	if !u.EstAdmin() {
+		return ErrInterdit
+	}
+	return nil
+}
+
 // nommer pose nom_choisi (nil : efface) sur la connexion active ; faux si
 // aucune ligne ne correspond.
 func nommer(ctx context.Context, d *app.Deps, boitierID int64, c cible, nom any) (bool, error) {
@@ -297,13 +310,13 @@ func RevenirAuNomLu(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitie
 }
 
 // AjouterSSH déclare l'adresse SSH a:port sur le boîtier : un secret du
-// coffre peut désormais y partir. Admin ou technicien du site ;
+// coffre peut désormais y partir. Admin seulement (adressesPour) ;
 // l'élévation est exigée par la route. Adresse IPv4 privée seulement
 // (agentproto.AdressePrivee, la règle que l'agent applique), comme
 // l'ajout à la main de la 0.6 (ErrAdresse) ; une adresse par type et par
 // boîtier (ErrDejaDeclaree). Journalisé.
 func AjouterSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, a netip.Addr, port int) (int64, error) {
-	if err := boitierPour(ctx, d, u, boitierID); err != nil {
+	if err := adressesPour(ctx, d, u, boitierID); err != nil {
 		return 0, err
 	}
 	if !a.Is4() || !agentproto.AdressePrivee(a) || port < 1 || port > 65535 {
@@ -336,7 +349,7 @@ func AjouterSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID 
 // (ErrInconnue). Mêmes droits qu'AjouterSSH, élévation exigée par la
 // route. Journalisé.
 func Retirer(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, valeur string) error {
-	if err := boitierPour(ctx, d, u, boitierID); err != nil {
+	if err := adressesPour(ctx, d, u, boitierID); err != nil {
 		return err
 	}
 	c, ok := lireValeur(valeur)

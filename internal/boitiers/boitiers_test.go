@@ -329,12 +329,23 @@ func TestApercuConnexionsNomAffiche(t *testing.T) {
 		`<span class="pn">SW-CLINIQUE</span>`, "console 1 · nom lu sur l&#39;invite", `<span class="pn">Console 2</span>`, "console 2 · pas de réponse",
 		`<span class="pn">192.0.2.10</span>`, `<span class="mono">ssh 192.0.2.10:2222</span>`,
 		`action="/devices/4/connections/console:console1/name"`, `name="nom" value="SW-CLINIQUE"`,
-		`action="/devices/4/connections/ssh:192.0.2.10/retire" data-elevation`,
-		`action="/devices/4/connections/ssh" data-elevation`, "Ajouter une adresse SSH",
 		`href="/devices/4/terminal?c=console1">Ouvrir</a>`,
 	} {
 		if !strings.Contains(html, m) {
 			t.Errorf("aperçu sans %q", m)
+		}
+	}
+	// Déclarer ou retirer une adresse SSH : admin seulement (M1).
+	for _, m := range []string{"/connections/ssh:192.0.2.10/retire", `action="/devices/4/connections/ssh"`, "Ajouter une adresse SSH"} {
+		if strings.Contains(html, m) {
+			t.Errorf("technicienne : %q proposé", m)
+		}
+	}
+	html = faire(t, mux, admin, "GET", "/devices/4", nil).Body.String()
+	for _, m := range []string{`action="/devices/4/connections/ssh:192.0.2.10/retire" data-elevation`,
+		`action="/devices/4/connections/ssh" data-elevation`, "Ajouter une adresse SSH"} {
+		if !strings.Contains(html, m) {
+			t.Errorf("admin, aperçu sans %q", m)
 		}
 	}
 	if strings.Contains(html, "/name/reset") {
@@ -345,9 +356,10 @@ func TestApercuConnexionsNomAffiche(t *testing.T) {
 	if !strings.Contains(html, `<span class="pn">Coeur</span>`) || !strings.Contains(html, `action="/devices/4/connections/console:console1/name/reset"`) || strings.Contains(html, "console 1 · nom lu") {
 		t.Errorf("nom choisi :\n%s", html)
 	}
-	// Marc voit Relais-03 (Bureau, site par défaut) et y agit.
+	// Marc voit Relais-03 (Bureau, site par défaut) et y agit (renommer),
+	// sans déclarer d'adresse.
 	html = faire(t, mux, marcNord, "GET", "/devices/3", nil).Body.String()
-	if !strings.Contains(html, `action="/devices/3/connections/ssh"`) || !strings.Contains(html, "Aucune connexion") {
+	if strings.Contains(html, `action="/devices/3/connections/ssh"`) || !strings.Contains(html, "Aucune connexion") {
 		t.Errorf("Marc, Relais-03 :\n%s", html)
 	}
 }
@@ -837,7 +849,7 @@ func TestFicheReafficheAdresseRefusee(t *testing.T) {
 	if connexions.AfficherFiche == nil {
 		t.Fatal("AfficherFiche non posée par Register")
 	}
-	r := apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("POST", "/devices/4/connections/ssh", nil), lea), "fr")
+	r := apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("POST", "/devices/4/connections/ssh", nil), admin), "fr")
 	w := httptest.NewRecorder()
 	connexions.AfficherFiche(w, r, 4, http.StatusUnprocessableEntity, "Adresse refusée", map[string]string{"adresse": "sw-acces-01", "port": "2222"})
 	html := w.Body.String()

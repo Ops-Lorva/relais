@@ -62,7 +62,7 @@ func ajouterSSH(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 	if err != nil {
 		// Contrôle des droits d'abord : une saisie illisible ne révèle pas
 		// le boîtier.
-		if err := boitierPour(ctx, d, app.UtilisateurDe(ctx), id); err != nil {
+		if err := adressesPour(ctx, d, app.UtilisateurDe(ctx), id); err != nil {
 			repondre(w, r, id, err)
 			return
 		}

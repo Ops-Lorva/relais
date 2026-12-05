@@ -10,7 +10,7 @@ Droits, en résumé :
 |---|---|
 | Voir les connexions d'un boîtier, ouvrir une console | quiconque voit le site du boîtier |
 | Renommer une connexion, revenir au nom lu | admin, ou technicien du site ; journalisé |
-| Déclarer ou retirer une adresse SSH | admin, ou technicien du site ; sous élévation, journalisé |
+| Déclarer ou retirer une adresse SSH | admin seulement, sous élévation, journalisé (un secret du coffre peut partir vers une adresse déclarée) ; le technicien utilise les adresses déclarées |
 | Ouvrir le shell du boîtier ou un terminal SSH | admin, ou technicien du site ; sous élévation, journalisé |
 | Accepter une nouvelle clé d'hôte SSH | admin seulement ; sous élévation, journalisé |
 | Télécharger une configuration, l'envoyer vers un boîtier | admin, ou technicien du site ; sous élévation, journalisé |
@@ -24,7 +24,7 @@ Droits, en résumé :
 Fiche du boîtier, onglet **Aperçu**, carte « Connexions » :
 
 - **les consoles** : un port par adaptateur série USB (`console1`, `console2`…), avec son état (l'équipement répond, adaptateur branché mais muet, sans adaptateur) ;
-- **les adresses SSH déclarées** : ajoutées à la main par « Ajouter une adresse SSH ». Adresse IPv4 privée seulement (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), port 22 par défaut ou au choix ; ni nom d'hôte (un nom se résout là où le veut celui qui tient le DNS), ni adresse publique, de boucle locale ou IPv6. « Retirer » la retire de la liste et du coffre ; la ligne est gardée.
+- **les adresses SSH déclarées** : ajoutées à la main par un admin, « Ajouter une adresse SSH » (le technicien ne voit pas ce formulaire). Adresse IPv4 privée seulement (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), port 22 par défaut ou au choix ; ni nom d'hôte (un nom se résout là où le veut celui qui tient le DNS), ni adresse publique, de boucle locale ou IPv6. « Retirer » la retire de la liste et du coffre ; la ligne est gardée.
 
 **Nom lu.** Le hub lit le nom d'hôte sur l'invite de l'équipement (`sw-acces-01` pour `sw-acces-01>` ou `sw-acces-01#`) : sur le flux d'une console ou d'un terminal SSH ouvert depuis le hub, et, avec un agent 0.7.0, pendant la sonde de vitesse d'une console libre. Un nom lu fait 63 caractères au plus, dans `[A-Za-z0-9._-]` ; rien n'est lu sur `Username:`, `Password:`, une invite ROMMON ou un shell. Il est affiché échappé et sert au nom des fichiers de configuration.
 

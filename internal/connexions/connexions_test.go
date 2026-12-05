@@ -227,32 +227,39 @@ func TestNomLuNeDeclarePas(t *testing.T) {
 	}
 }
 
-// TestAjouterSSHEleve : déclarer une adresse SSH exige une session élevée
-// (le coffre peut y envoyer un secret) ; adresse IPv4 privée seulement,
-// port 1 à 65535, une fois ; journalisé.
+// TestAjouterSSHEleve : déclarer une adresse SSH est réservé à l'admin,
+// sous session élevée (le coffre peut y envoyer un secret, M1 de l'audit
+// v1) ; adresse IPv4 privée seulement, port 1 à 65535, une fois ;
+// journalisé. Un technicien du site est refusé, même élevé.
 func TestAjouterSSHEleve(t *testing.T) {
 	b := nouveauBanc(t)
 	form := url.Values{"adresse": {" 10.20.30.40 "}, "port": {"2222"}}
-	if w := b.poster(lea.ID, false, "/devices/1/connections/ssh", form); w.Code != http.StatusForbidden {
+	if w := b.poster(bruno.ID, false, "/devices/1/connections/ssh", form); w.Code != http.StatusForbidden {
 		t.Fatalf("sans élévation : %d", w.Code)
+	}
+	if w := b.poster(lea.ID, true, "/devices/1/connections/ssh", form); w.Code != http.StatusForbidden {
+		t.Fatalf("technicienne élevée : %d", w.Code)
+	}
+	if _, err := AjouterSSH(fr(), b.d, lea, 1, netip.MustParseAddr("10.20.30.40"), 22); !errors.Is(err, ErrInterdit) {
+		t.Fatalf("technicienne : %v", err)
 	}
 	if n := b.texte(`SELECT COUNT(*) FROM connexions_declarees WHERE adresse = '10.20.30.40'`); n != "0" {
 		t.Fatalf("déclarée sans élévation : %s", n)
 	}
-	w := b.poster(lea.ID, true, "/devices/1/connections/ssh", form)
+	w := b.poster(bruno.ID, true, "/devices/1/connections/ssh", form)
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/devices/1" {
 		t.Fatalf("élevée : %d %q %s", w.Code, w.Header().Get("Location"), w.Body)
 	}
-	if s := b.texte(`SELECT type || '|' || port || '|' || ajoutee_par || '|' || (ajoutee_le > 0) FROM connexions_declarees WHERE adresse = '10.20.30.40'`); s != "ssh|2222|2|1" {
+	if s := b.texte(`SELECT type || '|' || port || '|' || ajoutee_par || '|' || (ajoutee_le > 0) FROM connexions_declarees WHERE adresse = '10.20.30.40'`); s != "ssh|2222|1|1" {
 		t.Fatalf("ligne : %q", s)
 	}
-	if s := b.texte(`SELECT acteur || '|' || boitier_id || '|' || detail FROM journal WHERE action = 'connexions.audit.added'`); s != "Léa|1|ssh:10.20.30.40 2222" {
+	if s := b.texte(`SELECT acteur || '|' || boitier_id || '|' || detail FROM journal WHERE action = 'connexions.audit.added'`); s != "Bruno|1|ssh:10.20.30.40 2222" {
 		t.Fatalf("journal : %q", s)
 	}
 	if d, _ := Declarees(fr(), b.d, 1); !slices.Contains(d, "ssh:10.20.30.40") {
 		t.Fatalf("non déclarée : %v", d)
 	}
-	if w := b.poster(lea.ID, true, "/devices/1/connections/ssh", url.Values{"adresse": {"10.20.30.41"}}); w.Code != http.StatusSeeOther {
+	if w := b.poster(bruno.ID, true, "/devices/1/connections/ssh", url.Values{"adresse": {"10.20.30.41"}}); w.Code != http.StatusSeeOther {
 		t.Fatalf("port par défaut : %d", w.Code)
 	}
 	if p := b.texte(`SELECT port FROM connexions_declarees WHERE adresse = '10.20.30.41'`); p != "22" {
@@ -260,21 +267,21 @@ func TestAjouterSSHEleve(t *testing.T) {
 	}
 
 	ctx := fr()
-	if _, err := AjouterSSH(ctx, b.d, lea, 1, netip.MustParseAddr("10.20.30.40"), 2222); !errors.Is(err, ErrDejaDeclaree) {
+	if _, err := AjouterSSH(ctx, b.d, bruno, 1, netip.MustParseAddr("10.20.30.40"), 2222); !errors.Is(err, ErrDejaDeclaree) {
 		t.Fatalf("doublon : %v", err)
 	}
 	for _, a := range []string{"127.0.0.1", "0.0.0.0", "224.0.0.1", "169.254.10.1", "100.64.0.1", "198.51.100.10", "fd00::1", "2001:db8::1", "::ffff:10.0.0.1", "::1"} {
-		if _, err := AjouterSSH(ctx, b.d, lea, 1, netip.MustParseAddr(a), 22); !errors.Is(err, ErrAdresse) {
+		if _, err := AjouterSSH(ctx, b.d, bruno, 1, netip.MustParseAddr(a), 22); !errors.Is(err, ErrAdresse) {
 			t.Errorf("adresse %s : %v", a, err)
 		}
 	}
 	for _, p := range []int{0, -1, 65536} {
-		if _, err := AjouterSSH(ctx, b.d, lea, 1, netip.MustParseAddr("10.0.0.5"), p); !errors.Is(err, ErrAdresse) {
+		if _, err := AjouterSSH(ctx, b.d, bruno, 1, netip.MustParseAddr("10.0.0.5"), p); !errors.Is(err, ErrAdresse) {
 			t.Errorf("port %d : %v", p, err)
 		}
 	}
 	for _, f := range []url.Values{{"adresse": {"sw-acces-01"}}, {"adresse": {"10.0.0.5"}, "port": {"ssh"}}, {"adresse": {"8.8.8.8"}}} {
-		if w := b.poster(lea.ID, true, "/devices/1/connections/ssh", f); w.Code != http.StatusUnprocessableEntity {
+		if w := b.poster(bruno.ID, true, "/devices/1/connections/ssh", f); w.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%v : %d", f, w.Code)
 		}
 	}
@@ -285,10 +292,14 @@ func TestAjouterSSHEleve(t *testing.T) {
 // peut être redéclarée. Une console ne se retire pas.
 func TestRetirerGardeLaLigne(t *testing.T) {
 	b := nouveauBanc(t)
-	if w := b.poster(lea.ID, false, "/devices/1/connections/ssh:192.0.2.10/retire", url.Values{}); w.Code != http.StatusForbidden {
+	if w := b.poster(bruno.ID, false, "/devices/1/connections/ssh:192.0.2.10/retire", url.Values{}); w.Code != http.StatusForbidden {
 		t.Fatalf("sans élévation : %d", w.Code)
 	}
-	if w := b.poster(lea.ID, true, "/devices/1/connections/ssh:192.0.2.10/retire", url.Values{}); w.Code != http.StatusSeeOther {
+	// Retirer est réservé à l'admin (M1).
+	if w := b.poster(lea.ID, true, "/devices/1/connections/ssh:192.0.2.10/retire", url.Values{}); w.Code != http.StatusForbidden {
+		t.Fatalf("technicienne élevée : %d", w.Code)
+	}
+	if w := b.poster(bruno.ID, true, "/devices/1/connections/ssh:192.0.2.10/retire", url.Values{}); w.Code != http.StatusSeeOther {
 		t.Fatalf("élevée : %d %s", w.Code, w.Body)
 	}
 	if s := b.texte(`SELECT COUNT(*) || '|' || (MAX(retiree_le) > 0) || '|' || nom_lu FROM connexions_declarees WHERE adresse = '192.0.2.10'`); s != "1|1|sw-acces-01" {
@@ -302,10 +313,10 @@ func TestRetirerGardeLaLigne(t *testing.T) {
 	if d, _ := Declarees(ctx, b.d, 1); slices.Contains(d, "ssh:192.0.2.10") {
 		t.Fatalf("retirée déclarée : %v", d)
 	}
-	if s := b.texte(`SELECT acteur || '|' || detail FROM journal WHERE action = 'connexions.audit.retired'`); s != "Léa|ssh:192.0.2.10" {
+	if s := b.texte(`SELECT acteur || '|' || detail FROM journal WHERE action = 'connexions.audit.retired'`); s != "Bruno|ssh:192.0.2.10" {
 		t.Fatalf("journal : %q", s)
 	}
-	if err := Retirer(ctx, b.d, lea, 1, "ssh:192.0.2.10"); !errors.Is(err, ErrInconnue) {
+	if err := Retirer(ctx, b.d, bruno, 1, "ssh:192.0.2.10"); !errors.Is(err, ErrInconnue) {
 		t.Fatalf("deux fois : %v", err)
 	}
 	if err := Retirer(ctx, b.d, bruno, 1, "console:console1"); !errors.Is(err, ErrInconnue) {
@@ -431,9 +442,13 @@ func TestAdresseRefuseeReaffichee(t *testing.T) {
 	}
 	t.Cleanup(func() { AfficherFiche = avant })
 	for _, f := range []url.Values{{"adresse": {"sw-acces-01"}, "port": {"22"}}, {"adresse": {"10.0.0.5"}, "port": {"ssh"}}, {"adresse": {"8.8.8.8"}, "port": {"22"}}} {
-		if w := b.poster(lea.ID, true, "/devices/1/connections/ssh", f); w.Code != http.StatusUnprocessableEntity {
+		if w := b.poster(bruno.ID, true, "/devices/1/connections/ssh", f); w.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%v : %d", f, w.Code)
 		}
+	}
+	// Un technicien reçoit le refus de droit, pas l'erreur de saisie (M1).
+	if w := b.poster(lea.ID, true, "/devices/1/connections/ssh", url.Values{"adresse": {"sw-acces-01"}}); w.Code != http.StatusForbidden {
+		t.Errorf("technicienne, saisie illisible : %d", w.Code)
 	}
 	if len(vus) != 3 {
 		t.Fatalf("%d réaffichages", len(vus))
