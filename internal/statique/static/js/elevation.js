@@ -156,20 +156,15 @@
   }
 
   function remplir(form, j) {
-    // Un envoi multipart ne porte pas le jeton dans son corps : il part
-    // dans l'adresse.
-    if ((form.getAttribute('enctype') || '').toLowerCase() === 'multipart/form-data') {
-      var u = new URL(form.action, location.href);
-      u.searchParams.set('elevation', j);
-      form.action = u.pathname + u.search;
-      return;
-    }
+    // Jamais dans l'adresse (journaux, historique, Referer) : un champ du
+    // corps, en tête du formulaire pour qu'un envoi multipart le livre
+    // avant ses fichiers.
     var c = form.querySelector('input[name="elevation"]');
     if (!c) {
       c = document.createElement('input');
       c.type = 'hidden';
       c.name = 'elevation';
-      form.appendChild(c);
+      form.insertBefore(c, form.firstChild);
     }
     c.value = j;
   }

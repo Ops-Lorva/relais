@@ -51,6 +51,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /settings/data/next", auth.Admin(func(w http.ResponseWriter, r *http.Request) { prochainePage(w, r, d) }))
 	// Une archive porte toute la base : la télécharger exige la revalidation.
 	mux.HandleFunc("GET /settings/storage/archives/{nom}", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) })))
+	mux.HandleFunc("POST /settings/storage/archives/{nom}", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) }))) // jeton dans le corps
 	mux.HandleFunc("POST /settings/storage/archives/{nom}/sealed", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telechargerScellee(w, r, d) })))
 }
 

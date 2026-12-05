@@ -77,6 +77,6 @@
 {{- if estAdmin $.Utilisateur}}
 <div class="ds"><h3>{{t "library.move"}}</h3><form class="inl" method="post" action="/library/files/{{$f.ID}}/move"{{if .Sensible}} data-elevation{{end}}><select class="sel" name="dossier" aria-label="{{t "library.folder"}}">{{range .Dossiers}}<option value="{{.ID}}"{{if eq .ID $f.DossierID}} selected{{end}}>{{.Option}}</option>{{end}}</select><button class="btn sm" type="submit">{{t "library.move"}}</button></form></div>
 {{- end}}
-<div class="ds"><div class="acts">{{if .Sensible}}<form method="get" action="/library/files/{{$f.ID}}/download" data-elevation><button class="btn" type="submit" style="width:100%">{{t "library.download"}}</button></form>{{else}}<a class="btn" href="/library/files/{{$f.ID}}/download">{{t "library.download"}}</a>{{end}}<a class="btn" href="/library/files/{{$f.ID}}">{{t "library.open"}}</a></div></div>
+<div class="ds"><div class="acts">{{if .Sensible}}<form method="post" action="/library/files/{{$f.ID}}/download" data-elevation><button class="btn" type="submit" style="width:100%">{{t "library.download"}}</button></form>{{else}}<a class="btn" href="/library/files/{{$f.ID}}/download">{{t "library.download"}}</a>{{end}}<a class="btn" href="/library/files/{{$f.ID}}">{{t "library.open"}}</a></div></div>
 </aside>{{end}}{{end}}
 {{define "scripts"}}{{if and (or (estAdmin .Utilisateur) .Donnees.Deposer) (not .Donnees.Source)}}<script src="/static/js/bibliotheque.js"></script>{{end}}{{end}}

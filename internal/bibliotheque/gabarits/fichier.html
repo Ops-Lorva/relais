@@ -1,7 +1,7 @@
 {{define "contenu"}}{{$v := .Donnees}}{{$f := $v.Fichier}}{{$admin := estAdmin .Utilisateur}}
 <div class="crumb"><a href="/library">{{t "library.title"}}</a>{{range $v.Fil}} / <a href="/library?folder={{.ID}}">{{.Nom}}</a>{{end}}</div>
 <div class="ph"><h1 style="overflow-wrap:anywhere">{{$f.Nom}}</h1>{{if $v.Sensible}}<span class="badge" data-sensible>{{t "library.sensitive"}}</span>{{end}}{{with $f.Copie}}<span class="badge">{{t "library.sources.copied_from" .}}</span>{{end}}
-<div class="r">{{if $v.Sensible}}<form method="get" action="/library/files/{{$f.ID}}/download" data-elevation><button class="btn pri" type="submit">{{t "library.download"}}</button></form>{{else}}<a class="btn pri" href="/library/files/{{$f.ID}}/download">{{t "library.download"}}</a>{{end}}</div></div>
+<div class="r">{{if $v.Sensible}}<form method="post" action="/library/files/{{$f.ID}}/download" data-elevation><button class="btn pri" type="submit">{{t "library.download"}}</button></form>{{else}}<a class="btn pri" href="/library/files/{{$f.ID}}/download">{{t "library.download"}}</a>{{end}}</div></div>
 {{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
 <div class="grid2">
 <div class="card"><h2>{{t "library.checksums"}}</h2><dl class="kv"><dt>{{t "library.col.size"}}</dt><dd>{{taille $f.Taille}}</dd><dt>{{t "library.col.added"}}</dt><dd>{{date $f.AjouteLe}}{{with $f.AjoutePar}} · {{.}}{{end}}</dd><dt>SHA-512</dt><dd class="mono">{{$f.SHA512}}</dd><dt>MD5</dt><dd class="mono">{{$f.MD5}}</dd></dl></div>

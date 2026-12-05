@@ -363,10 +363,10 @@ type etatSalle struct {
 }
 
 func (n *navigateur) ouvrirTerminal(boitierID int64, port string) (*terminal, *http.Response, error) {
-	u := "ws" + strings.TrimPrefix(n.base, "http") + fmt.Sprintf("/ws/terminal?device=%d&port=%s&cols=80&rows=24&elevation=%s", boitierID, port, n.elever())
+	u := "ws" + strings.TrimPrefix(n.base, "http") + fmt.Sprintf("/ws/terminal?device=%d&port=%s&cols=80&rows=24", boitierID, port)
 	ctx, annuler := context.WithTimeout(context.Background(), time.Minute)
 	defer annuler()
-	ws, res, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPClient: n.client})
+	ws, res, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPClient: n.client, Subprotocols: []string{"relais", "relais.elevation." + n.elever()}})
 	if err != nil {
 		return nil, res, err
 	}
@@ -774,7 +774,7 @@ func TestBoutEnBout(t *testing.T) {
 		[][2]string{{"dossier", strconv.FormatInt(dossier, 10)}, {"type", "Image système"}},
 		"fichier", "c2960-lanbasek9.bin", contenu), http.StatusSeeOther)
 	page := exiger(t, "dossier après envoi", admin.get(r.Location), http.StatusOK).Corps
-	fichier := idDans(t, page, "/library/files/")
+	fichier := idDans(t, page, `data-sel="`)
 	exiger(t, "fiche du fichier", admin.get(fmt.Sprintf("/library/files/%d", fichier)), http.StatusOK)
 	r = exiger(t, "téléchargement", admin.get(fmt.Sprintf("/library/files/%d/download", fichier)), http.StatusOK)
 	if !bytes.Equal([]byte(r.Corps), contenu) {

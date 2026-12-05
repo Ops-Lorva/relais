@@ -49,7 +49,7 @@
 {{- else}}<span><b>{{.Script}}</b> {{t "executions.terminal.result.on"}} <b>{{.Connexion}}</b> · {{t (print "executions.state." .Etat)}}</span>{{end}}
 <span class="r">
 {{- $f := .Premier}}{{if and .Sauvegarde (eq .Etat "ok") $f}}
-{{- if and .SiteID $f.FichierID}}<a href="/sites/{{.SiteID}}/files?f={{$f.FichierID}}">{{t "executions.terminal.files_of" .Site}}</a><form method="get" action="/library/files/{{$f.FichierID}}/download" data-elevation><button class="btn sm" type="submit">{{t "executions.terminal.download"}}</button></form>
-{{- else}}<span class="muted">{{t "executions.terminal.no_site_short"}}</span><form method="get" action="/executions/{{.ID}}/files/{{$f.DepotID}}" data-elevation><button class="btn sm" type="submit">{{t "executions.terminal.download"}}</button></form>{{end}}
+{{- if and .SiteID $f.FichierID}}<a href="/sites/{{.SiteID}}/files?f={{$f.FichierID}}">{{t "executions.terminal.files_of" .Site}}</a><form method="post" action="/library/files/{{$f.FichierID}}/download" data-elevation><button class="btn sm" type="submit">{{t "executions.terminal.download"}}</button></form>
+{{- else}}<span class="muted">{{t "executions.terminal.no_site_short"}}</span><form method="post" action="/executions/{{.ID}}/files/{{$f.DepotID}}" data-elevation><button class="btn sm" type="submit">{{t "executions.terminal.download"}}</button></form>{{end}}
 {{- else}}<a class="btn sm" href="{{.Suivre}}">{{t "executions.terminal.follow"}}</a>{{end}}
 <a class="ic" href="{{.Fermer}}" aria-label="{{t "executions.terminal.close"}}">×</a></span></div>{{end}}

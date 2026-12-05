@@ -71,6 +71,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /executions/{exec}/events", h.flux)
 	mux.HandleFunc("POST /executions/{exec}/cancel", h.annuler)
 	mux.HandleFunc("GET /executions/{exec}/files/{depot}", h.telechargerDepot)
+	mux.HandleFunc("POST /executions/{exec}/files/{depot}", h.telechargerDepot) // jeton d'élévation dans le corps
 }
 
 func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {

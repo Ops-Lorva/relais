@@ -83,7 +83,7 @@ func TestTerminalElevationExigee(t *testing.T) {
 	}
 	srv := httptest.NewServer(h)
 	defer srv.Close()
-	n := navigateur(t, srv, "/ws/terminal?device=1&port=console1&elevation=jeton-eleve")
+	n := navigateurEleve(t, srv, "/ws/terminal?device=1&port=console1", "jeton-eleve")
 	lireJusqua(t, n, func(m etatJSON, _ string) bool { return m.T == "etat" && m.Moi })
 	select {
 	case e := <-recus:
@@ -139,6 +139,24 @@ func navigateur(t *testing.T, srv *httptest.Server, chemin string) *websocket.Co
 	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+chemin, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.CloseNow() })
+	return c
+}
+
+// navigateurEleve ouvre le WebSocket comme terminal.js : le jeton
+// d'élévation offert en sous-protocole, à côté de « relais ».
+func navigateurEleve(t *testing.T, srv *httptest.Server, chemin, jeton string) *websocket.Conn {
+	t.Helper()
+	ctx, annuler := context.WithTimeout(context.Background(), echeance(t))
+	defer annuler()
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+chemin,
+		&websocket.DialOptions{Subprotocols: []string{"relais", "relais.elevation." + jeton}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Subprotocol() != "relais" {
+		t.Fatalf("sous-protocole retenu : %q", c.Subprotocol())
 	}
 	t.Cleanup(func() { c.CloseNow() })
 	return c

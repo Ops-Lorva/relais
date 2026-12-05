@@ -41,7 +41,14 @@ func TestShellElevation(t *testing.T) {
 	}
 	srv := httptest.NewServer(h)
 	defer srv.Close()
-	n := navigateur(t, srv, "/ws/terminal?device=1&type=shell&cols=132&rows=40&elevation=jeton-eleve")
+	// Le jeton dans l'adresse est refusé.
+	ctx, annuler := context.WithTimeout(context.Background(), echeance(t))
+	defer annuler()
+	if c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws/terminal?device=1&type=shell&elevation=jeton-eleve", nil); err == nil {
+		c.CloseNow()
+		t.Fatal("jeton dans l'adresse accepté")
+	}
+	n := navigateurEleve(t, srv, "/ws/terminal?device=1&type=shell&cols=132&rows=40", "jeton-eleve")
 	lireJusqua(t, n, func(m etatJSON, _ string) bool { return m.T == "etat" && m.Moi })
 	if _, o := b.shell(0); o.Type != "shell" || o.Port != "" || o.Cols != 132 || o.Lignes != 40 {
 		t.Fatalf("demande %+v", o)

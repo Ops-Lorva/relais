@@ -233,18 +233,18 @@ type panneau struct {
 
 // vueListe est la donnée de la page liste.
 type vueListe struct {
-	Onglets   []ui.Onglet
-	Arbre     []noeud
-	Puces     []ui.Puce
-	Lignes    []ligne
-	Visibles  int
-	Q         string
-	Ici       emplacement
-	Public    string
-	Retires   bool
-	ARetirer  bool   // il existe des scripts retirés
+	Onglets     []ui.Onglet
+	Arbre       []noeud
+	Puces       []ui.Puce
+	Lignes      []ligne
+	Visibles    int
+	Q           string
+	Ici         emplacement
+	Public      string
+	Retires     bool
+	ARetirer    bool   // il existe des scripts retirés
 	LienRetires string // bascule de l'affichage des retirés
-	Sel       *panneau
+	Sel         *panneau
 }
 
 func liste(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string) {

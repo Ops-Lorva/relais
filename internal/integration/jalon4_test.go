@@ -295,12 +295,13 @@ func (r *rebondJ4) ferme() bool {
 // vide : sans jeton d'élévation.
 func (n *navigateur) ouvrirShell(boitierID int64, elevation string) (*terminal, *http.Response, error) {
 	u := "ws" + strings.TrimPrefix(n.base, "http") + fmt.Sprintf("/ws/terminal?device=%d&type=shell&cols=80&rows=24", boitierID)
+	o := &websocket.DialOptions{HTTPClient: n.client}
 	if elevation != "" {
-		u += "&elevation=" + url.QueryEscape(elevation)
+		o.Subprotocols = []string{"relais", "relais.elevation." + elevation}
 	}
 	ctx, annuler := context.WithTimeout(context.Background(), delaiEtape)
 	defer annuler()
-	ws, res, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPClient: n.client})
+	ws, res, err := websocket.Dial(ctx, u, o)
 	if err != nil {
 		return nil, res, err
 	}
@@ -461,7 +462,7 @@ func TestToutParLeSecours(t *testing.T) {
 	if r := lea.get(fmt.Sprintf("/devices/%d/tools/runs/%s/capture", id, run)); r.Code != http.StatusForbidden {
 		t.Fatalf("téléchargement sans élévation : %d", r.Code)
 	}
-	r = exiger(t, "téléchargement", lea.get(fmt.Sprintf("/devices/%d/tools/runs/%s/capture?elevation=%s", id, run, url.QueryEscape(lea.elever()))), http.StatusOK)
+	r = exiger(t, "téléchargement", lea.post(fmt.Sprintf("/devices/%d/tools/runs/%s/capture", id, run), url.Values{"elevation": {lea.elever()}}), http.StatusOK)
 	if r.Corps != string(pcapFactice) {
 		t.Fatalf("capture téléchargée : %q", r.Corps)
 	}

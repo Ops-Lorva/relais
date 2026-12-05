@@ -19,7 +19,7 @@
 {{- if .Depots}}
 <div class="card"><h2>{{t "executions.files"}}</h2><div class="rows">
 {{- range .Depots}}
-<div><span>{{.Nom}}</span><span>{{taille .Taille}}{{if .FichierID}} <span class="badge ok">{{t "executions.files.stored"}}</span>{{else if .Erreur}} <span class="badge ko">{{t .Erreur}}</span>{{end}} <form class="inl" style="display:inline-flex" method="get" action="/executions/{{$.Donnees.ID}}/files/{{.ID}}" data-elevation><button class="btn sm" type="submit">{{t "executions.download"}}</button></form></span></div>
+<div><span>{{.Nom}}</span><span>{{taille .Taille}}{{if .FichierID}} <span class="badge ok">{{t "executions.files.stored"}}</span>{{else if .Erreur}} <span class="badge ko">{{t .Erreur}}</span>{{end}} <form class="inl" style="display:inline-flex" method="post" action="/executions/{{$.Donnees.ID}}/files/{{.ID}}" data-elevation><button class="btn sm" type="submit">{{t "executions.download"}}</button></form></span></div>
 {{- end}}
 </div></div>
 {{- end}}

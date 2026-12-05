@@ -166,7 +166,7 @@ type vueDetail struct {
 // execution est une exécution récente du script, sur un boîtier visible.
 type execution struct {
 	ID, Boitier, Connexion, Par, Etat string
-	BoitierID, Debut                 int64
+	BoitierID, Debut                  int64
 }
 
 // executionsMax borne les exécutions listées sur la fiche d'un script.

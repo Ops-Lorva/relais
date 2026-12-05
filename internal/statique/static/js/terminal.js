@@ -144,9 +144,9 @@
       var cible = el.dataset.type === 'shell' ? '&type=shell' : '&port=' + encodeURIComponent(el.dataset.port);
       var url = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host +
         '/ws/terminal?device=' + encodeURIComponent(el.dataset.boitier) + cible +
-        '&cols=' + term.cols + '&rows=' + term.rows +
-        (jeton ? '&elevation=' + encodeURIComponent(jeton) : '');
-      var s = new WebSocket(url);
+        '&cols=' + term.cols + '&rows=' + term.rows;
+      // Le jeton d'élévation part en sous-protocole, jamais dans l'adresse.
+      var s = jeton ? new WebSocket(url, ['relais', 'relais.elevation.' + jeton]) : new WebSocket(url);
       s.binaryType = 'arraybuffer';
       ws = s;
       s.onmessage = function (ev) {

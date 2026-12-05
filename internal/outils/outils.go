@@ -56,6 +56,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /devices/{id}/tools/runs/{run}/events", h.flux)
 	mux.HandleFunc("POST /devices/{id}/tools/runs/{run}/stop", h.arreter)
 	mux.HandleFunc("GET /devices/{id}/tools/runs/{run}/capture", auth.ExigerElevation(d, h.telecharger))
+	mux.HandleFunc("POST /devices/{id}/tools/runs/{run}/capture", auth.ExigerElevation(d, h.telecharger)) // jeton dans le corps
 }
 
 // Erreurs posées par le hub sur une exécution (colonne erreur) : clés de

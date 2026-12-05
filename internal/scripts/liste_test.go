@@ -67,17 +67,17 @@ func TestCatalogueArbreUnique(t *testing.T) {
 	a, r := strconv.FormatInt(atelier, 10), strconv.FormatInt(relais, 10)
 	corps := obtenir(d, "/scripts", tech).Body.String()
 	for lien, n := range map[string]int{
-		"/scripts":                                 6,
-		"/scripts?o=mine":                          2,
-		"/scripts?o=mine&path=cisco":               1,
-		"/scripts?o=mine&path=cisco%2Fios":         1,
-		"/scripts?o=" + a:                          3,
-		"/scripts?o=" + a + "&path=cisco":          2,
-		"/scripts?o=" + a + "&path=cisco%2Fios":    1,
-		"/scripts?o=" + a + "&path=cisco%2Fiosxe":  1,
-		"/scripts?o=" + a + "&path=network":        1,
-		"/scripts?o=" + r:                          1,
-		"/scripts?o=" + r + "&path=cisco":          1,
+		"/scripts":                                6,
+		"/scripts?o=mine":                         2,
+		"/scripts?o=mine&path=cisco":              1,
+		"/scripts?o=mine&path=cisco%2Fios":        1,
+		"/scripts?o=" + a:                         3,
+		"/scripts?o=" + a + "&path=cisco":         2,
+		"/scripts?o=" + a + "&path=cisco%2Fios":   1,
+		"/scripts?o=" + a + "&path=cisco%2Fiosxe": 1,
+		"/scripts?o=" + a + "&path=network":       1,
+		"/scripts?o=" + r:                         1,
+		"/scripts?o=" + r + "&path=cisco":         1,
 	} {
 		if c := compte(corps, lien); c != n {
 			t.Errorf("%s : compte %d, %d attendu", lien, c, n)

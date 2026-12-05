@@ -1,7 +1,9 @@
 package bibliotheque
 
 import (
+	"bytes"
 	"context"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -187,7 +189,11 @@ func TestDossierSensibleExigeElevation(t *testing.T) {
 	if j := journalSensible(t, d, "library.audit.sensitive_download"); len(j) != 0 {
 		t.Fatalf("journal sans téléchargement : %q", j)
 	}
-	w = requete(h, httptest.NewRequest("GET", cible+"?elevation="+eleve(t, d, c), nil), c)
+	// Jeton dans l'adresse : refusé.
+	if w := requete(h, httptest.NewRequest("GET", cible+"?elevation="+eleve(t, d, c), nil), c); w.Code != http.StatusForbidden {
+		t.Fatalf("jeton dans l'adresse : %d", w.Code)
+	}
+	w = requete(h, postForm(cible, url.Values{"elevation": {eleve(t, d, c)}}), c)
 	if w.Code != http.StatusOK || w.Body.String() != configEssai {
 		t.Fatalf("avec élévation : %d %q", w.Code, w.Body.String())
 	}
@@ -500,7 +506,7 @@ func TestConfigurationsSansSiteAdmin(t *testing.T) {
 	if w := requete(h, httptest.NewRequest("GET", dl, nil), c); w.Code != http.StatusForbidden {
 		t.Errorf("admin sans élévation : %d", w.Code)
 	}
-	if w := requete(h, httptest.NewRequest("GET", dl+"?elevation="+eleve(t, d, c), nil), c); w.Code != http.StatusOK || w.Body.String() != configEssai {
+	if w := requete(h, postForm(dl, url.Values{"elevation": {eleve(t, d, c)}}), c); w.Code != http.StatusOK || w.Body.String() != configEssai {
 		t.Errorf("admin élevé : %d", w.Code)
 	}
 	if j := journalSensible(t, d, "library.audit.sensitive_download"); len(j) != 1 || !strings.Contains(j[0], "sw-orphelin") {
@@ -530,7 +536,25 @@ func TestDepotEtSuppressionSensibles(t *testing.T) {
 	if w := requete(h, r, c); w.Code != http.StatusSeeOther || compte() != 2 {
 		t.Fatalf("dépôt élevé : %d, %d fichier(s)", w.Code, compte())
 	}
-	if j := journalSensible(t, d, "library.audit.sensitive_added"); len(j) != 1 || !strings.Contains(j[0], "rt-01.cfg") {
+	// Jeton dans l'adresse : refusé ; en premier champ du formulaire : accepté.
+	r = requeteEnvoi(t, dos, "rt-02.cfg", []byte("hostname rt-02\n"))
+	r.URL.RawQuery = "elevation=" + eleve(t, d, c)
+	if w := requete(h, r, c); w.Code != http.StatusForbidden || compte() != 2 {
+		t.Fatalf("jeton dans l'adresse : %d, %d fichier(s)", w.Code, compte())
+	}
+	var corps bytes.Buffer
+	mw := multipart.NewWriter(&corps)
+	mw.WriteField("elevation", eleve(t, d, c))
+	mw.WriteField("dossier", id(dos))
+	fw, _ := mw.CreateFormFile("fichier", "rt-03.cfg")
+	fw.Write([]byte("hostname rt-03\n"))
+	mw.Close()
+	r = httptest.NewRequest("POST", "/library/files", &corps)
+	r.Header.Set("Content-Type", mw.FormDataContentType())
+	if w := requete(h, r, c); w.Code != http.StatusSeeOther || compte() != 3 {
+		t.Fatalf("jeton en champ : %d, %d fichier(s)", w.Code, compte())
+	}
+	if j := journalSensible(t, d, "library.audit.sensitive_added"); len(j) != 2 || !strings.Contains(j[0], "rt-01.cfg") {
 		t.Errorf("journal du dépôt : %q", j)
 	}
 
@@ -550,4 +574,11 @@ func TestDepotEtSuppressionSensibles(t *testing.T) {
 	if j := journalSensible(t, d, "library.audit.folder_deleted"); len(j) != 1 || !strings.Contains(j[0], "Anciennes") {
 		t.Errorf("journal de la suppression : %q", j)
 	}
+}
+
+// postForm rend un POST de formulaire vers chemin.
+func postForm(chemin string, v url.Values) *http.Request {
+	r := httptest.NewRequest("POST", chemin, strings.NewReader(v.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return r
 }

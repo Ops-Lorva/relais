@@ -58,6 +58,9 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /library/files/{id}", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifierFichier(w, r, d) }))
 	mux.HandleFunc("POST /library/files/{id}/move", auth.Admin(func(w http.ResponseWriter, r *http.Request) { deplacerFi(w, r, d) }))
 	mux.HandleFunc("GET /library/files/{id}/download", siSensible(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) }))
+	// Un fichier sensible se télécharge par un formulaire POST, qui porte
+	// le jeton d'élévation dans son corps.
+	mux.HandleFunc("POST /library/files/{id}/download", siSensible(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) }))
 	mux.HandleFunc("POST /library/files/{id}/send", siSensible(d, func(w http.ResponseWriter, r *http.Request) { envoyerVers(w, r, d) }))
 	mux.HandleFunc("GET /library/sources/{id}", func(w http.ResponseWriter, r *http.Request) { pageElement(w, r, d) })
 	mux.HandleFunc("POST /library/sources/{id}/copy", auth.Admin(func(w http.ResponseWriter, r *http.Request) { copierElement(w, r, d) }))
@@ -673,6 +676,12 @@ func envoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			return
 		}
 		switch part.FormName() {
+		case "elevation":
+			// Jeton d'élévation d'un formulaire, livré avant les fichiers.
+			if r, _, err = auth.ElevationDuChamp(r, d, valeur); err != nil {
+				erreur(w, r, err)
+				return
+			}
 		case "dossier":
 			dossierID = dossierRetour(valeur)
 		case "type":

@@ -225,7 +225,12 @@ func TestTelechargementElevation(t *testing.T) {
 		store.HashJeton("jeton-eleve"), store.HashJeton(c.Value), time.Now().Unix(), time.Now().Add(time.Minute).Unix()); err != nil {
 		t.Fatal(err)
 	}
-	if w := servir(h, httptest.NewRequest("GET", cible+"?elevation=jeton-eleve", nil)); w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), pcapFactice) {
+	if w := servir(h, httptest.NewRequest("GET", cible+"?elevation=jeton-eleve", nil)); w.Code != http.StatusForbidden {
+		t.Fatalf("jeton dans l'adresse : %d", w.Code)
+	}
+	r := httptest.NewRequest("POST", cible, strings.NewReader("elevation=jeton-eleve"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if w := servir(h, r); w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), pcapFactice) {
 		t.Fatalf("avec élévation : %d", w.Code)
 	}
 	page := servir(h, httptest.NewRequest("GET", "/devices/1/tools/runs/"+id, nil)).Body.String()

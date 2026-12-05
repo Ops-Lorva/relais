@@ -412,6 +412,15 @@ func deposer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			return
 		}
 		switch part.FormName() {
+		case "elevation":
+			// Jeton d'élévation du formulaire, livré avant le fichier.
+			b, _ := io.ReadAll(io.LimitReader(part, 256))
+			if r, _, err = auth.ElevationDuChamp(r, d, strings.TrimSpace(string(b))); err != nil {
+				ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(ctx, "sites.files.error"))
+				return
+			}
+			ctx = r.Context()
+			continue
 		case "dossier":
 			b, _ := io.ReadAll(io.LimitReader(part, 32))
 			dossier = strings.TrimSpace(string(b))

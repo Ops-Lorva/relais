@@ -12,7 +12,7 @@
 <td class="hide-s">{{if .Dossier}}{{.Dossier}}{{else}}{{t "sites.files.results"}}{{end}}</td>
 <td class="hide-s">{{if .BoitierID}}<a href="/devices/{{.BoitierID}}/history">{{.Boitier}}</a>{{else}}—{{end}}</td>
 <td class="hide-s">{{or .Par "—"}}</td><td>{{date .Le}}</td><td class="num hide-s">{{taille .Taille}}</td>
-<td class="acts2">{{if .Sensible}}<form class="inl" style="display:inline-flex" method="get" action="/library/files/{{.ID}}/download" data-elevation><button class="btn sm" type="submit">{{t "sites.files.download"}}</button></form>{{else}}<a class="btn sm" href="/library/files/{{.ID}}/download">{{t "sites.files.download"}}</a>{{end}}
+<td class="acts2">{{if .Sensible}}<form class="inl" style="display:inline-flex" method="post" action="/library/files/{{.ID}}/download" data-elevation><button class="btn sm" type="submit">{{t "sites.files.download"}}</button></form>{{else}}<a class="btn sm" href="/library/files/{{.ID}}/download">{{t "sites.files.download"}}</a>{{end}}
 {{- if $v.PeutDeposer}}<a class="btn sm" href="{{$base}}?side=send&amp;f={{.ID}}">{{t "sites.files.send"}}</a>{{end}}
 {{- with .Execution}}<a class="btn sm" href="/executions/{{.}}">{{t "sites.files.output"}}</a>{{end}}</td></tr>
 {{- end}}

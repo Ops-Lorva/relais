@@ -558,7 +558,7 @@ func TestBoutEnBoutJalon2(t *testing.T) {
 	const nom = "c2960-test.bin"
 	r = exiger(t, "envoi", admin.envoyer("/library/files",
 		[][2]string{{"dossier", strconv.FormatInt(dossier, 10)}, {"type", "Image système"}}, "fichier", nom, contenu), http.StatusSeeOther)
-	fichier := idDans(t, exiger(t, "dossier après envoi", admin.get(r.Location), http.StatusOK).Corps, "/library/files/")
+	fichier := idDans(t, exiger(t, "dossier après envoi", admin.get(r.Location), http.StatusOK).Corps, `data-sel="`)
 	exiger(t, "préparation sur le boîtier", admin.post(fmt.Sprintf("/library/files/%d/send", fichier), url.Values{
 		"boitier": {strconv.FormatInt(id, 10)}, "duree": {"2"},
 	}), http.StatusSeeOther)
@@ -577,7 +577,7 @@ func TestBoutEnBoutJalon2(t *testing.T) {
 		t.Fatalf("HTTP : %d, %d octets, %v", res.StatusCode, len(lu), err)
 	}
 	attendreAu(t, delaiEtape, "fichier prêt dans la page du hub", func() bool {
-		return strings.Contains(admin.get(fmt.Sprintf("/library/files/%d", fichier)).Corps, `<i class="dot ok"></i>Relais-07`)
+		return strings.Contains(admin.get(fmt.Sprintf("/library/files/%d", fichier)).Corps, `<i class="dot ok"></i> Relais-07`)
 	})
 
 	// Sauvegarde (relais-hub backup), téléchargée après revalidation,
@@ -587,7 +587,7 @@ func TestBoutEnBoutJalon2(t *testing.T) {
 		t.Fatal(err)
 	}
 	exiger(t, "archive sans revalidation", admin.get("/settings/storage/archives/"+a.Nom), http.StatusForbidden)
-	r = exiger(t, "archive", admin.get("/settings/storage/archives/"+a.Nom+"?elevation="+url.QueryEscape(admin.elever())), http.StatusOK)
+	r = exiger(t, "archive", admin.post("/settings/storage/archives/"+a.Nom, url.Values{"elevation": {admin.elever()}}), http.StatusOK)
 	telechargee := filepath.Join(t.TempDir(), a.Nom)
 	if err := os.WriteFile(telechargee, []byte(r.Corps), 0o600); err != nil {
 		t.Fatal(err)

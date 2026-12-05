@@ -3,11 +3,11 @@ package bibliotheque
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"crypto/md5"
 	"crypto/rand"
 	"crypto/sha512"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"

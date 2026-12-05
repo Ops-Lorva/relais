@@ -21,13 +21,24 @@ import (
 const dureeElevation = 15 * time.Minute
 
 // enteteElevation porte le jeton d'élévation d'un fetch ; un formulaire
-// le passe dans le champ « elevation », un WebSocket en paramètre.
+// le passe dans le champ « elevation », un WebSocket dans son
+// sous-protocole (ProtocoleElevation). Jamais dans l'adresse : elle finit
+// dans les journaux, l'historique et l'en-tête Referer.
 const enteteElevation = "X-Relais-Elevation"
+
+// ProtocoleElevation préfixe le jeton offert en sous-protocole WebSocket
+// (Sec-WebSocket-Protocol), à côté de ProtocoleRelais, seul retenu.
+const ProtocoleElevation = "relais.elevation."
+
+// ProtocoleRelais est le sous-protocole que le hub accepte d'un
+// WebSocket qui offre son jeton d'élévation.
+const ProtocoleRelais = "relais"
 
 // ExigerElevation réserve h aux sessions revalidées depuis moins de
 // 15 min : une session ouverte par passkey passe toujours ; sinon il faut
 // un jeton d'élévation de cette session, non expiré, en en-tête
-// X-Relais-Elevation, champ ou paramètre « elevation ». À défaut : 403
+// X-Relais-Elevation, champ « elevation » ou sous-protocole WebSocket ;
+// un jeton dans l'adresse est ignoré. À défaut : 403
 // {"elevation":"requise"} en JSON, ou une page de revalidation.
 func ExigerElevation(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -45,14 +56,14 @@ func ExigerElevation(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
 }
 
 // ElevationSiJeton passe par ExigerElevation une requête qui présente un
-// jeton en en-tête ou en paramètre (un envoi multipart ne le porte pas dans
-// son corps) ; sans jeton, la requête va telle quelle à h, qui exige
-// l'élévation (Eleve, RefuserSansElevation) s'il touche un contenu
-// sensible.
+// jeton en en-tête ; sans, la requête va telle quelle à h (un envoi
+// multipart porte son jeton dans son premier champ : ElevationDuChamp),
+// qui exige l'élévation (Eleve, RefuserSansElevation) s'il touche un
+// contenu sensible.
 func ElevationSiJeton(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
 	eleve := ExigerElevation(d, h)
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get(enteteElevation) != "" || r.URL.Query().Get("elevation") != "" {
+		if r.Header.Get(enteteElevation) != "" {
 			eleve(w, r)
 			return
 		}
@@ -90,8 +101,10 @@ func jetonElevation(r *http.Request) string {
 	if j := r.Header.Get(enteteElevation); j != "" {
 		return j
 	}
-	if j := r.URL.Query().Get("elevation"); j != "" {
-		return j
+	for _, p := range websocketProtocoles(r) {
+		if j, ok := strings.CutPrefix(p, ProtocoleElevation); ok && j != "" {
+			return j
+		}
 	}
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") {
 		return r.PostFormValue("elevation")
@@ -99,7 +112,37 @@ func jetonElevation(r *http.Request) string {
 	return ""
 }
 
+// websocketProtocoles rend les sous-protocoles offerts par la requête.
+func websocketProtocoles(r *http.Request) []string {
+	var l []string
+	for _, v := range r.Header.Values("Sec-WebSocket-Protocol") {
+		for _, p := range strings.Split(v, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				l = append(l, p)
+			}
+		}
+	}
+	return l
+}
+
+// ElevationDuChamp rend r marqué « sous élévation » si jeton, lu dans le
+// premier champ d'un envoi multipart, est un jeton valide de la session ;
+// ok est faux sinon.
+func ElevationDuChamp(r *http.Request, d *app.Deps, jeton string) (*http.Request, bool, error) {
+	ok, err := jetonValide(r, d, jeton)
+	if err != nil || !ok {
+		return r, false, err
+	}
+	return r.WithContext(MarquerEleve(r.Context())), true, nil
+}
+
 func elevationValide(r *http.Request, d *app.Deps) (bool, error) {
+	return jetonValide(r, d, jetonElevation(r))
+}
+
+// jetonValide dit si la session de r est ouverte par passkey ou si jeton
+// est un jeton d'élévation non expiré de cette session.
+func jetonValide(r *http.Request, d *app.Deps, jeton string) (bool, error) {
 	s := sessionDe(r.Context())
 	if s == nil || s.etat != etatOK {
 		return false, nil
@@ -107,7 +150,6 @@ func elevationValide(r *http.Request, d *app.Deps) (bool, error) {
 	if s.facteur == "passkey" {
 		return true, nil
 	}
-	jeton := jetonElevation(r)
 	if jeton == "" {
 		return false, nil
 	}

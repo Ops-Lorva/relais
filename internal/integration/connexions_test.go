@@ -157,7 +157,7 @@ ok 2 "$ios"`))
 	if r := lea.get(telechargement); r.Code != http.StatusForbidden || strings.Contains(r.Corps, communauteJ6) {
 		t.Errorf("configuration servie sans élévation : %d", r.Code)
 	}
-	if r := lea.get(telechargement + "?elevation=" + lea.elever()); r.Code != http.StatusOK || !strings.Contains(r.Corps, "hostname SW-J6") {
+	if r := lea.post(telechargement, url.Values{"elevation": {lea.elever()}}); r.Code != http.StatusOK || !strings.Contains(r.Corps, "hostname SW-J6") {
 		t.Errorf("configuration sous élévation : %d", r.Code)
 	}
 	lancerParLea(sauvegarde)

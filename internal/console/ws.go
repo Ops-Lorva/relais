@@ -37,7 +37,7 @@ type commande struct {
 // pour le shell du boîtier, sans port : cols et rows, facultatifs, servent
 // si le flux est ouvert par cette connexion. Un paramètre manquant, mal
 // formé, en trop ou sous son ancien nom (boitier, lignes) rend 400. La session doit être revalidée
-// (auth.ExigerElevation, jeton en paramètre elevation) ; chaque ouverture
+// (auth.ExigerElevation, jeton en sous-protocole) ; chaque ouverture
 // publie terminal.ouvert.
 func terminal(s *Salles) http.HandlerFunc {
 	return auth.ExigerElevation(s.d, func(w http.ResponseWriter, r *http.Request) {
@@ -76,7 +76,9 @@ func terminal(s *Salles) http.HandlerFunc {
 		cols, lignes := dimension(r, "cols", 80), dimension(r, "rows", 24)
 		langue := i18n.LangueDe(ctx)
 
-		ws, err := websocket.Accept(w, r, nil)
+		// terminal.js offre « relais » et son jeton d'élévation en
+		// sous-protocoles ; seul « relais » est retenu.
+		ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{auth.ProtocoleRelais}})
 		if err != nil {
 			return
 		}

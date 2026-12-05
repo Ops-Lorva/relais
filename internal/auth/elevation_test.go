@@ -55,8 +55,16 @@ func TestElevationExigee(t *testing.T) {
 		t.Fatalf("mauvais code : %d", w.Code)
 	}
 	jeton := elever(t, h, c, secret)
-	if w := websocket(h, "/ws/terminal?device=1&port=console1&elevation="+jeton, c); w.Code != http.StatusOK || w.Body.String() != "terminal" {
-		t.Fatalf("paramètre : %d %s", w.Code, w.Body.String())
+	// Jamais par l'adresse : journaux, historique, Referer.
+	if w := websocket(h, "/ws/terminal?device=1&port=console1&elevation="+jeton, c); w.Code != http.StatusForbidden {
+		t.Fatalf("jeton dans l'adresse accepté : %d", w.Code)
+	}
+	if w := websocketEleve(h, "/ws/terminal?device=1&port=console1", c, jeton); w.Code != http.StatusOK || w.Body.String() != "terminal" {
+		t.Fatalf("sous-protocole : %d %s", w.Code, w.Body.String())
+	}
+	// Champ d'un formulaire : accepté.
+	if w := requete(h, "POST", "/profile/security/recovery-codes", url.Values{"elevation": {jeton}}, c); w.Code == http.StatusForbidden {
+		t.Fatalf("champ de formulaire : %d", w.Code)
 	}
 	r = httptest.NewRequest("GET", "/ws/terminal?device=1&port=console1", nil)
 	r.Header.Set("X-Relais-Elevation", jeton)
@@ -79,11 +87,11 @@ func TestElevationExpiree(t *testing.T) {
 	_, secret, c := connecteTOTP(t, d, h, "lea@example.test")
 	jeton := elever(t, h, c, secret)
 	avancer(t, 15*time.Minute-time.Second)
-	if w := websocket(h, "/ws/terminal?device=1&port=console1&elevation="+jeton, c); w.Code != http.StatusOK {
+	if w := websocketEleve(h, "/ws/terminal?device=1&port=console1", c, jeton); w.Code != http.StatusOK {
 		t.Fatalf("avant l'échéance : %d", w.Code)
 	}
 	avancer(t, 2*time.Second) // 15 min 1 s
-	if w := websocket(h, "/ws/terminal?device=1&port=console1&elevation="+jeton, c); w.Code != http.StatusForbidden {
+	if w := websocketEleve(h, "/ws/terminal?device=1&port=console1", c, jeton); w.Code != http.StatusForbidden {
 		t.Fatalf("après l'échéance : %d", w.Code)
 	}
 }
@@ -101,7 +109,7 @@ func TestElevationAutreSession(t *testing.T) {
 	suivre(b, w)
 
 	jeton := elever(t, h, a, secret)
-	if w := websocket(h, "/ws/terminal?device=1&port=console1&elevation="+jeton, b); w.Code != http.StatusForbidden {
+	if w := websocketEleve(h, "/ws/terminal?device=1&port=console1", b, jeton); w.Code != http.StatusForbidden {
 		t.Fatalf("jeton d'une autre session : %d", w.Code)
 	}
 
@@ -118,7 +126,7 @@ func TestElevationAutreSession(t *testing.T) {
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &j) != nil || j.Jeton == "" {
 		t.Fatalf("élévation par passkey : %d %s", w.Code, w.Body.String())
 	}
-	if w := websocket(h, "/ws/terminal?device=1&port=console1&elevation="+j.Jeton, a); w.Code != http.StatusOK {
+	if w := websocketEleve(h, "/ws/terminal?device=1&port=console1", a, j.Jeton); w.Code != http.StatusOK {
 		t.Fatalf("jeton passkey : %d", w.Code)
 	}
 }
@@ -137,4 +145,18 @@ func TestPasskeyDispense(t *testing.T) {
 	if w := requeteJSON(h, "/auth/elevate", nil, nil, c); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"jeton"`) {
 		t.Fatalf("élévation sans code : %d %s", w.Code, w.Body.String())
 	}
+}
+
+// websocketEleve ouvre /ws/terminal en présentant le jeton d'élévation
+// dans le sous-protocole, comme terminal.js.
+func websocketEleve(h http.Handler, chemin string, c *http.Cookie, jeton string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("GET", chemin, nil)
+	r.RemoteAddr = "192.0.2.10:5000"
+	r.Header.Set("Connection", "Upgrade")
+	r.Header.Set("Upgrade", "websocket")
+	r.Header.Set("Sec-WebSocket-Protocol", "relais, "+ProtocoleElevation+jeton)
+	r.AddCookie(c)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
 }
