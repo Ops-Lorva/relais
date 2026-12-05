@@ -2,7 +2,7 @@
 
 # Mise à jour vers la 1.0.0
 
-Depuis un hub 0.6.x ou 0.7.0. Le hub se met à jour d'abord, les boîtiers ensuite : un agent 0.6.1 ou 0.7.0 reste utilisable avec un hub 1.0.0.
+Depuis un hub 0.6.x ou 0.7.0 ; depuis une version plus ancienne, voir aussi [Avant la 0.6](#depuis-une-version-antérieure-à-la-06). Le hub se met à jour d'abord, les boîtiers ensuite : un agent 0.6.1 ou 0.7.0 reste utilisable avec un hub 1.0.0.
 
 ## 1. Sauvegarder
 
@@ -55,6 +55,16 @@ sudo sh install.sh --version 1.0.0
 ```
 
 Un boîtier non mis à jour garde la console, le shell, les scripts, les outils, le tunnel et le rebond ; ce qui demande un agent plus récent affiche « Agent à mettre à jour ».
+
+## Depuis une version antérieure à la 0.6
+
+Un hub 0.1 à 0.5 passe directement en 1.0.0 : les migrations s'appliquent dans l'ordre au démarrage, celles décrites plus haut comprises. Sauvegardez d'abord (depuis la 0.1, copiez le volume `relais_data` : `relais-hub backup` n'existe pas encore), puis, en plus de l'étape 2 :
+
+1. Reprenez le `docker-compose.yml` et le `.env.example` du tag `hub-1.0.0` : ils publient `51820/udp` (tunnel) et `2222/tcp` (rebond) et ajoutent le volume `relais_backup`. Ouvrez ces deux ports.
+2. Depuis la 0.1, ajoutez à `.env` `RELAIS_PUBLIC_URL`, `RELAIS_WG_ENDPOINT` et `RELAIS_HOST_NETWORKS` ([Installer un hub](hub-install.md#2-configuration)) ; `RELAIS_AGENT_URL` devient la liaison de secours, en `https://`.
+3. Depuis la 0.1, chaque compte inscrit un second facteur à sa prochaine connexion, et le PIN technicien commun laisse place à un PIN par utilisateur (Mon compte › Accès terrain) ; un admin choisit ensuite le réseau du tunnel dans Réglages › Tunnel et rebond.
+
+Boîtiers : un agent antérieur à la 0.5.0 n'est pas mis à jour par le hub. Mettez-le à jour sur le boîtier avec `install.sh` (étape 3) ; un agent 0.2 installé à la main (`/usr/local/bin/relais-agent`) est repris par le paquet, ses fichiers renommés `.avant-paquet`, son appairage gardé. Avant la 0.4.0, le hub ne propose ni shell ni outils sur ce boîtier tant qu'il n'est pas mis à jour.
 
 ## Changements de comportement
 

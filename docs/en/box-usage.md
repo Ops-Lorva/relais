@@ -79,7 +79,19 @@ The box reaches the hub through the WireGuard tunnel (UDP). If UDP is blocked at
 
 ## SSH and jump host
 
-All technicians log in as `tech`, with the SSH public key set in My account › Field access; the hub pushes it to the boxes of their sites and removes it within a minute when access is lost. `tech` is an administrator through `sudo`. The connection lands in a menu (Network, Console, Files, Capture, Scan, Hub, Shell); `ssh tech@… command`, `scp` and `sftp` skip the menu. No SSH forwarding (`-L`, `-R`, `-D`) is allowed.
+All technicians log in as `tech`, with the SSH public key set in My account › Field access; the hub pushes it to the boxes of their sites and removes it within a minute when access is lost. `tech` is an administrator through `sudo`. The connection lands in a menu (arrows then Enter, or the number); `ssh tech@… command`, `scp` and `sftp` skip the menu. No SSH forwarding (`-L`, `-R`, `-D`) is allowed.
+
+| Entry | Content |
+|---|---|
+| Network | addresses, gateway, CDP/LLDP neighbour; profiles: new, activate on trial (the previous one returns after 90 s without confirmation), confirm |
+| Console | serial ports and their speed; shared console: `~m` takes the keyboard, `~b` sends a Break, `~.` quits |
+| Files | Exchange, Uploads (TFTP) and Captures folders; the `scp` command to drop or fetch a file |
+| Capture, Scan | interface, duration and filter; scan profile and target (a /22 at most) |
+| Hub | attachment and link state with its cause; attach to a hub (address and pairing code) |
+| Shell | a `bash` shell; `exit` returns to the menu |
+| Scripts | scripts of the box, run on the spot (hub unreachable included) |
+
+A terminal too small for the menu (or the agent unreachable) gets the shell directly.
 
 Remotely, through the hub's jump host:
 
@@ -88,6 +100,14 @@ ssh -J lea@relais.example.com:2222 tech@relais-07
 ```
 
 My account › Field access gives the jump host's fingerprint, and "SSH config" downloads a `relais.conf` with one block per visible box (`Include ~/.ssh/relais.conf` at the top of `~/.ssh/config`, then `ssh relais-07`).
+
+**Jump host key.** The hub draws its Ed25519 host key at first start and keeps it, sealed by the master key, in its database: it survives an update and a restore. On the first `ssh -J`, compare the `SHA256:…` fingerprint ssh shows with the one of the "SSH jump" card (My account › Field access), or beforehand:
+
+```sh
+ssh-keyscan -p 2222 -t ed25519 relais.example.com 2>/dev/null | ssh-keygen -lf -
+```
+
+`relais.conf` carries the key itself (`StrictHostKeyChecking yes`): no question, and a different key is refused. A key that changes without a reinstall of the hub is an alarm, not a formality: do not accept it before checking the card. After a hub reinstalled without restore, download `relais.conf` again (and `ssh-keygen -R '[relais.example.com]:2222'` for a plain `ssh -J`).
 
 ## Files to devices
 

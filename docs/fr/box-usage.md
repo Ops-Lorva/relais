@@ -79,7 +79,19 @@ Le boîtier joint le hub par le tunnel WireGuard (UDP). Si l'UDP est bloqué che
 
 ## SSH et rebond
 
-Tous les techniciens entrent sous le compte `tech`, avec la clé SSH publique déposée dans Mon compte › Accès terrain ; le hub la pousse aux boîtiers de leurs sites et la retire en moins d'une minute quand l'accès se perd. `tech` est administrateur par `sudo`. La connexion arrive dans un menu (Réseau, Console, Fichiers, Capture, Scan, Hub, Shell) ; `ssh tech@… commande`, `scp` et `sftp` passent sans menu. Aucun transfert SSH (`-L`, `-R`, `-D`) n'est permis.
+Tous les techniciens entrent sous le compte `tech`, avec la clé SSH publique déposée dans Mon compte › Accès terrain ; le hub la pousse aux boîtiers de leurs sites et la retire en moins d'une minute quand l'accès se perd. `tech` est administrateur par `sudo`. La connexion arrive dans un menu (flèches puis Entrée, ou le numéro) ; `ssh tech@… commande`, `scp` et `sftp` passent sans menu. Aucun transfert SSH (`-L`, `-R`, `-D`) n'est permis.
+
+| Entrée | Contenu |
+|---|---|
+| Réseau | adresses, passerelle, voisin CDP/LLDP ; profils : nouveau, activer à l'essai (le précédent revient au bout de 90 s sans confirmation), confirmer |
+| Console | ports série et leur vitesse ; console partagée : `~m` prend le clavier, `~b` envoie un Break, `~.` quitte |
+| Fichiers | dossiers Échange, Dépôts (TFTP) et Captures ; la commande `scp` pour déposer ou reprendre un fichier |
+| Capture, Scan | interface, durée et filtre ; type de scan et cible (un /22 au plus) |
+| Hub | rattachement et état du lien avec sa cause ; rattacher à un hub (adresse et code d'appairage) |
+| Shell | un shell `bash` ; `exit` revient au menu |
+| Scripts | scripts du boîtier, lancés sur place (hub injoignable compris) |
+
+Un terminal trop petit pour le menu (ou l'agent injoignable) reçoit directement le shell.
 
 À distance, par le rebond du hub :
 
@@ -88,6 +100,14 @@ ssh -J lea@relais.example.com:2222 tech@relais-07
 ```
 
 Mon compte › Accès terrain donne l'empreinte du rebond, et « Config SSH » télécharge un `relais.conf` avec un bloc par boîtier visible (`Include ~/.ssh/relais.conf` en tête de `~/.ssh/config`, puis `ssh relais-07`).
+
+**Clé du rebond.** Le hub tire sa clé d'hôte Ed25519 au premier démarrage et la garde, scellée par la clé maîtresse, dans sa base : elle survit à une mise à jour et à une restauration. Au premier `ssh -J`, comparez l'empreinte `SHA256:…` qu'affiche ssh avec celle de la carte « Rebond SSH » (Mon compte › Accès terrain), ou avant :
+
+```sh
+ssh-keyscan -p 2222 -t ed25519 relais.example.com 2>/dev/null | ssh-keygen -lf -
+```
+
+`relais.conf` porte la clé elle-même (`StrictHostKeyChecking yes`) : aucune question, et une autre clé est refusée. Une clé qui change sans réinstallation du hub est une alerte, pas une formalité : ne l'acceptez pas avant d'avoir vérifié la carte. Après un hub réinstallé sans restauration, retéléchargez `relais.conf` (et `ssh-keygen -R '[relais.example.com]:2222'` pour un `ssh -J` simple).
 
 ## Fichiers vers les équipements
 

@@ -2,7 +2,7 @@
 
 # Upgrade to 1.0.0
 
-From a 0.6.x or 0.7.0 hub. The hub is upgraded first, the boxes afterwards: a 0.6.1 or 0.7.0 agent remains usable with a 1.0.0 hub.
+From a 0.6.x or 0.7.0 hub; from an earlier version, see [Before 0.6](#from-a-version-before-06) too. The hub is upgraded first, the boxes afterwards: a 0.6.1 or 0.7.0 agent remains usable with a 1.0.0 hub.
 
 ## 1. Back up
 
@@ -55,6 +55,16 @@ sudo sh install.sh --version 1.0.0
 ```
 
 A box not yet upgraded keeps the console, shell, scripts, tools, tunnel and jump; what needs a newer agent shows "Agent needs an update".
+
+## From a version before 0.6
+
+A 0.1 to 0.5 hub goes straight to 1.0.0: migrations run in order at startup, those listed above included. Back up first (from 0.1, copy the `relais_data` volume, `relais-hub backup` does not exist yet), then, on top of step 2:
+
+1. Take the `docker-compose.yml` and `.env.example` of the `hub-1.0.0` tag: they publish `51820/udp` (tunnel) and `2222/tcp` (jump host) and add the `relais_backup` volume. Open both ports.
+2. From 0.1, add to `.env` `RELAIS_PUBLIC_URL`, `RELAIS_WG_ENDPOINT` and `RELAIS_HOST_NETWORKS` ([Install a hub](hub-install.md#2-configuration)); `RELAIS_AGENT_URL` becomes the fallback link, in `https://`.
+3. From 0.1, every account enrolls a second factor at its next sign-in, and the shared technician PIN gives way to one PIN per user (My account › Field access); an admin then picks the tunnel network in Settings › Tunnel and jump host.
+
+Boxes: an agent older than 0.5.0 is not updated by the hub. Update it on the box with `install.sh` (step 3); an agent 0.2 installed by hand (`/usr/local/bin/relais-agent`) is taken over by the package, its files renamed `.avant-paquet`, its pairing kept. Below 0.4.0, the hub offers neither shell nor tools on that box until it is updated.
 
 ## Behaviour changes
 
