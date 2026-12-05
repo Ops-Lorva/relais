@@ -118,8 +118,8 @@ func TestAutreSite(t *testing.T) {
 
 // TestAjoutManuel : un technicien du site ajoute un équipement à la main,
 // session élevée (adresse IPv4 privée, nom libre) ; il apparaît dans la
-// liste du site, est déclaré pour le coffre et se retire sans être
-// supprimé.
+// liste du site, est déclaré pour le coffre et se retire (même droits,
+// session élevée) sans être supprimé.
 func TestAjoutManuel(t *testing.T) {
 	b := nouveauBanc(t)
 	w := b.eleve(lea.ID, "/sites/1/equipment", url.Values{"adresse": {" 10.20.30.40 "}, "nom": {"Switch <b>bureau</b>"}})
@@ -140,10 +140,10 @@ func TestAjoutManuel(t *testing.T) {
 		t.Fatalf("connexion proposée : %v %v", valeurs(l), err)
 	}
 	cid := b.entier(`SELECT id FROM candidats WHERE adresse = '10.20.30.40'`)
-	if w := b.faire(marc, http.MethodPost, fmt.Sprintf("/sites/1/equipment/candidates/%d/retire", cid), url.Values{}); w.Code != http.StatusNotFound {
+	if w := b.eleve(marc.ID, fmt.Sprintf("/sites/1/equipment/candidates/%d/retire", cid), url.Values{}); w.Code != http.StatusNotFound {
 		t.Errorf("retrait par un autre site : %d", w.Code)
 	}
-	if w := b.faire(lea, http.MethodPost, fmt.Sprintf("/sites/1/equipment/candidates/%d/retire", cid), url.Values{}); w.Code != http.StatusSeeOther {
+	if w := b.eleve(lea.ID, fmt.Sprintf("/sites/1/equipment/candidates/%d/retire", cid), url.Values{}); w.Code != http.StatusSeeOther {
 		t.Fatalf("retrait : %d", w.Code)
 	}
 	if n := b.entier(`SELECT COUNT(*) FROM candidats WHERE adresse = '10.20.30.40' AND retire_le IS NOT NULL`); n != 1 {
@@ -214,6 +214,47 @@ func TestAjoutManuelDroits(t *testing.T) {
 	// Admin, élevé : accepté.
 	if w := b.eleve(bruno.ID, "/sites/1/equipment", url.Values{"adresse": {"10.0.0.5"}}); w.Code != http.StatusSeeOther {
 		t.Fatalf("admin : %d", w.Code)
+	}
+}
+
+// TestRetraitCandidatDroits : retirer un candidat obéit au même contrôle
+// que l'ajout à la main (admin ou technicien du site, sous élévation) ;
+// le bouton n'est montré qu'à eux, et le retrait est journalisé.
+func TestRetraitCandidatDroits(t *testing.T) {
+	b := nouveauBanc(t)
+	if w := b.eleve(lea.ID, "/sites/1/equipment", url.Values{"adresse": {"10.0.0.5"}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("ajout : %d", w.Code)
+	}
+	cid := b.entier(`SELECT id FROM candidats WHERE adresse = '10.0.0.5'`)
+	chemin := fmt.Sprintf("/sites/1/equipment/candidates/%d/retire", cid)
+	// Sans élévation : refus, rien n'est retiré.
+	if w := b.faire(lea, http.MethodPost, chemin, url.Values{}); w.Code != http.StatusForbidden {
+		t.Errorf("sans élévation : %d", w.Code)
+	}
+	// Un compte qui voit le site sans être technicien ni admin.
+	lecteur := &app.Utilisateur{ID: 9, Nom: "Lecteur", Role: "lecteur", Sites: []int64{1}}
+	if _, err := retirer(context.Background(), b.d, lecteur, 1, cid); !errors.Is(err, ErrInterdit) {
+		t.Errorf("lecteur : %v", err)
+	}
+	if n := b.entier(`SELECT COUNT(*) FROM candidats WHERE retire_le IS NOT NULL`); n != 0 {
+		t.Fatalf("%d retraits refusés inscrits", n)
+	}
+	if corps := b.faire(lecteur, http.MethodGet, "/sites/1/equipment", nil).Body.String(); strings.Contains(corps, "/retire") {
+		t.Error("bouton Retirer montré au lecteur")
+	}
+	corps := b.faire(lea, http.MethodGet, "/sites/1/equipment", nil).Body.String()
+	if !strings.Contains(corps, fmt.Sprintf(`<form method="post" action="%s" data-elevation>`, chemin)) {
+		t.Error("bouton Retirer absent ou sans élévation pour Léa")
+	}
+	// Technicien du site, élevé : accepté et journalisé.
+	if w := b.eleve(lea.ID, chemin, url.Values{}); w.Code != http.StatusSeeOther {
+		t.Fatalf("technicien élevé : %d", w.Code)
+	}
+	if n := b.entier(`SELECT COUNT(*) FROM candidats WHERE id = ? AND retire_le IS NOT NULL`, cid); n != 1 {
+		t.Fatal("candidat non retiré")
+	}
+	if s := b.texte(`SELECT acteur || ' ' || detail FROM journal WHERE action = 'equipements.audit.removed'`); s != "Léa 10.0.0.5" {
+		t.Fatalf("journal du retrait : %q", s)
 	}
 }
 

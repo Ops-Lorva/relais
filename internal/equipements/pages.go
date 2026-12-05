@@ -28,7 +28,7 @@ func monterPages(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /sites/{id}/equipment", avec(pageListe))
 	// Ajout à la main : déclare une adresse pour le coffre, session élevée.
 	mux.HandleFunc("POST /sites/{id}/equipment", auth.ExigerElevation(d, avec(ajouter)))
-	mux.HandleFunc("POST /sites/{id}/equipment/candidates/{candidat}/retire", avec(retirerCandidat))
+	mux.HandleFunc("POST /sites/{id}/equipment/candidates/{candidat}/retire", auth.ExigerElevation(d, avec(retirerCandidat)))
 }
 
 // Equipement est un équipement tel que la fiche le montre.
@@ -285,7 +285,7 @@ type liste struct {
 	Equipements  []Ligne
 	Candidats    []candidat
 	Adresse, Nom string // saisie refusée, rendue au formulaire
-	PeutAjouter  bool   // admin ou technicien du site
+	PeutAjouter  bool   // admin ou technicien du site : ajouter, retirer
 }
 
 // lireSite rend le nom du site id s'il est visible par u.
@@ -374,6 +374,8 @@ func ajouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 }
 
+// retirerCandidat retire un candidat du site (admin ou technicien du
+// site, session élevée).
 func retirerCandidat(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	id, _, ok, err := lireSite(r, d)
@@ -386,7 +388,12 @@ func retirerCandidat(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		introuvable(w, r)
 		return
 	}
-	if ok, err = retirer(ctx, d, app.UtilisateurDe(ctx), id, cid); err != nil {
+	ok, err = retirer(ctx, d, app.UtilisateurDe(ctx), id, cid)
+	if errors.Is(err, ErrInterdit) {
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "equipements.error.forbidden"))
+		return
+	}
+	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}

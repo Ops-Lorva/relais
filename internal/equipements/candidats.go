@@ -199,15 +199,21 @@ func ajouterManuel(ctx context.Context, d *app.Deps, u *app.Utilisateur, siteID 
 	return nil
 }
 
-// PeutAjouter dit si u peut ajouter un équipement à la main sur le site :
-// admin, ou technicien de ce site.
+// PeutAjouter dit si u peut ajouter un équipement à la main sur le site,
+// ou y retirer un candidat : admin, ou technicien de ce site.
 func PeutAjouter(u *app.Utilisateur, siteID int64) bool {
 	return auth.PeutAgir(u, &siteID)
 }
 
 // retirer retire un candidat du site (retire_le) : il n'est plus proposé
-// ni, s'il était manuel, déclaré. Faux s'il n'existe pas sur ce site.
+// ni, s'il était manuel, déclaré. Même contrôle que l'ajout à la main :
+// admin ou technicien du site (PeutAjouter, ErrInterdit ; l'élévation
+// est exigée par la route). Faux s'il n'existe pas sur ce site.
+// Journalisé.
 func retirer(ctx context.Context, d *app.Deps, u *app.Utilisateur, siteID, id int64) (bool, error) {
+	if !PeutAjouter(u, siteID) {
+		return false, ErrInterdit
+	}
 	var a string
 	err := d.DB.QueryRowContext(ctx, `SELECT adresse FROM candidats WHERE id = ? AND site_id = ? AND retire_le IS NULL`, id, siteID).Scan(&a)
 	if errors.Is(err, sql.ErrNoRows) {

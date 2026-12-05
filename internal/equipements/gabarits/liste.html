@@ -1,4 +1,4 @@
-{{define "contenu"}}{{with .Donnees}}{{$site := .SiteID}}<div class="hrow"><h3>{{t "equipements.list.title" .Site}}</h3><div class="right"><a class="btn" href="/sites/{{.SiteID}}">{{.Site}}</a></div></div>
+{{define "contenu"}}{{with .Donnees}}{{$site := .SiteID}}{{$peut := .PeutAjouter}}<div class="hrow"><h3>{{t "equipements.list.title" .Site}}</h3><div class="right"><a class="btn" href="/sites/{{.SiteID}}">{{.Site}}</a></div></div>
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
 {{- if .Equipements}}
 <div class="tw"><table class="t">
@@ -18,7 +18,7 @@
 <tbody>
 {{- range .Candidats}}
 <tr><td>{{.Adresse}}</td><td>{{.Nom}}</td><td>{{.Fabricant}}{{with .Banniere}} <span style="color:var(--muted)">{{.}}</span>{{end}}</td><td>{{t (print "equipements.source." .Source)}}</td><td class="num">{{if .VuLe.Valid}}{{depuis .VuLe}}{{end}}</td>
-<td><form method="post" action="/sites/{{$site}}/equipment/candidates/{{.ID}}/retire"><button class="btn warnb" type="submit">{{t "equipements.candidates.retire"}}</button></form></td></tr>
+<td>{{if $peut}}<form method="post" action="/sites/{{$site}}/equipment/candidates/{{.ID}}/retire" data-elevation><button class="btn warnb" type="submit">{{t "equipements.candidates.retire"}}</button></form>{{end}}</td></tr>
 {{- end}}
 </tbody></table></div>
 {{- else}}

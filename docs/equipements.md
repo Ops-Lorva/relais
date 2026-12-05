@@ -7,8 +7,7 @@ Droits, en résumé :
 | Action | Qui |
 |---|---|
 | Voir les équipements, configurations masquées, stockage, opérations | quiconque voit le site |
-| Retirer un candidat | quiconque voit le site |
-| Ajouter un équipement à la main | admin, ou technicien du site ; sous élévation, journalisé |
+| Ajouter un équipement à la main, retirer un candidat | admin, ou technicien du site ; sous élévation, journalisé |
 | « Relire » l'inventaire | admin, ou technicien du site ; journalisé |
 | Afficher les secrets, télécharger en clair | admin, ou technicien du site ; sous élévation, journalisé |
 | Classer une configuration | admin, ou technicien du site ; journalisé |
@@ -26,7 +25,7 @@ Un équipement est connu par son **numéro de série** : une série, une entrée
 **Liste du site** (fiche du site, « Équipements », `/sites/<id>/equipment`) :
 
 - les équipements lus : nom, modèle, version, série, connexions, dernière lecture ;
-- **À identifier** : les hôtes découverts mais pas encore lus. Hôtes du dernier scan du boîtier avec SSH ou telnet ouvert (fabricant par l'adresse MAC, bannière), voisins CDP/LLDP, et ajouts à la main. « Retirer » les enlève de la liste ;
+- **À identifier** : les hôtes découverts mais pas encore lus. Hôtes du dernier scan du boîtier avec SSH ou telnet ouvert (fabricant par l'adresse MAC, bannière), voisins CDP/LLDP, et ajouts à la main. « Retirer » les enlève de la liste (et retire la déclaration d'un ajout à la main) : mêmes droits que l'ajout, admin ou technicien du site, sous revalidation, journalisé ; le bouton n'apparaît qu'à eux ;
 - **Ajouter** : une adresse IPv4 privée (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) et un nom libre. L'adresse est alors **déclarée** (voir plus bas) jusqu'à son retrait : un identifiant du coffre peut partir vers elle. Réservé à l'admin et aux techniciens du site, sous revalidation (second facteur), journalisé ; le formulaire n'apparaît qu'à eux. Tout le reste est refusé : adresse publique, loopback, link-local, multicast, non spécifiée, IPv6, et nom d'hôte (un nom se résout là où le veut celui qui tient le DNS).
 
 **Fiche d'un équipement** (`/equipment/<id>`) :
