@@ -18,7 +18,7 @@ func TestLiensJalon5(t *testing.T) {
 	}{
 		{evenements.Evenement{Type: evenements.ExecutionEchec, BoitierID: &b, Detail: map[string]string{"execution": "x-1"}}, "/executions/x-1"},
 		{evenements.Evenement{Type: evenements.ExecutionEchec, BoitierID: &b}, "/devices/4"},
-		{evenements.Evenement{Type: evenements.MajAgentEchec, BoitierID: &b}, "/settings/agent"},
+		{evenements.Evenement{Type: evenements.MajAgentEchec, BoitierID: &b}, "/settings/devices"},
 		{evenements.Evenement{Type: evenements.CleNonReconnue, BoitierID: &b}, "/devices/4"},
 	} {
 		if got := lien(c.e); got != c.lien {

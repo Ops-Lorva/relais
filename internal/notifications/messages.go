@@ -43,20 +43,20 @@ func message(langue string, e evenements.Evenement, boitier, site, utilisateur s
 func lien(e evenements.Evenement) string {
 	switch e.Type {
 	case evenements.CompteSecurite, evenements.ConnexionEchecs:
-		return "/profile/security"
+		return "/account/security"
 	case evenements.UtilisateurCree, evenements.UtilisateurDesactive:
 		if e.SujetID != nil {
-			return "/users?edit=" + strconv.FormatInt(*e.SujetID, 10)
+			return "/settings/users/" + strconv.FormatInt(*e.SujetID, 10)
 		}
-		return "/users"
+		return "/settings/users"
 	case evenements.ReglagesModifies:
-		return "/settings"
+		return "/settings/devices"
 	case evenements.TunnelRenumerote:
 		return "/settings/network"
 	case evenements.HubSauvegardeEchec:
-		return "/settings/storage"
+		return "/settings/data"
 	case evenements.MajAgentEchec:
-		return "/settings/agent"
+		return "/settings/devices"
 	case evenements.ExecutionEchec:
 		if id := e.Detail["execution"]; id != "" {
 			return "/executions/" + id

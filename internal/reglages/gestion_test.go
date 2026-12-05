@@ -116,7 +116,7 @@ func TestWifiGestionBoitier(t *testing.T) {
 		t.Fatalf("boîtier révoqué : %d", w.Code)
 	}
 	w := envoyer(h, "POST", chemin, url.Values{"wifi_gestion": {"0"}, "elevation": {jeton}}, c)
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/devices/"+strconv.FormatInt(un, 10)+"?tab=network" {
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/devices/"+strconv.FormatInt(un, 10)+"/network" {
 		t.Fatalf("surcharge : %d %q", w.Code, w.Header().Get("Location"))
 	}
 	version := courants(t, d).Version

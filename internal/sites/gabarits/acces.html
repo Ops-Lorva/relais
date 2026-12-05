@@ -4,7 +4,7 @@
 <thead><tr><th>{{t "sites.access.user"}}</th><th>{{t "sites.access.role"}}</th><th>{{t "sites.access.by"}}</th><th><span class="sr">{{t "sites.access.state"}}</span></th></tr></thead>
 <tbody>
 {{- range .Lignes}}
-<tr{{if $admin}} data-href="/users?edit={{.ID}}" tabindex="0"{{end}}><td>{{if $admin}}<a class="rl" href="/users?edit={{.ID}}">{{.Nom}}</a>{{else}}<span class="rl">{{.Nom}}</span>{{end}}</td><td>{{t (print "sites.role." .Role)}}</td>
+<tr{{if $admin}} data-href="/settings/users/{{.ID}}" tabindex="0"{{end}}><td>{{if $admin}}<a class="rl" href="/settings/users/{{.ID}}">{{.Nom}}</a>{{else}}<span class="rl">{{.Nom}}</span>{{end}}</td><td>{{t (print "sites.role." .Role)}}</td>
 <td>{{if .Tous}}{{t "sites.access.all"}}{{else if .GroupeID}}{{if $admin}}<a href="/sites/groups/{{.GroupeID}}">{{t "sites.access.group" .Groupe}}</a>{{else}}{{t "sites.access.group" .Groupe}}{{end}}{{else}}{{t "sites.access.direct"}}{{end}}</td>
 <td>{{if not .Actif}}<span class="badge">{{t "sites.access.disabled"}}</span>{{end}}</td></tr>
 {{- end}}

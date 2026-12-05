@@ -8,7 +8,7 @@
 <div class="card"><h2>{{t "sites.groups.card"}}</h2><div class="form"><label for="f-nom">{{t "sites.field.name"}}</label><input class="in" id="f-nom" name="nom" value="{{.Nom}}" maxlength="80" required placeholder="{{t "sites.groups.name.hint"}}"></div></div>
 <div class="card"><h2>{{t "sites.groups.sites"}}</h2>{{template "selecteur" .Selecteur}}</div>
 {{- if .ID}}
-<div class="card"><h2>{{t "sites.groups.users"}}</h2>{{if .Comptes}}<div class="rows">{{range .Comptes}}<div><span style="color:var(--ink)"><a href="/users?edit={{.ID}}">{{.Nom}}</a>{{if not .Actif}} <span class="badge">{{t "sites.access.disabled"}}</span>{{end}}</span><span>{{.Role}}</span></div>{{end}}</div>{{else}}<div class="empty">{{t "sites.none"}}</div>{{end}}</div>
+<div class="card"><h2>{{t "sites.groups.users"}}</h2>{{if .Comptes}}<div class="rows">{{range .Comptes}}<div><span style="color:var(--ink)"><a href="/settings/users/{{.ID}}">{{.Nom}}</a>{{if not .Actif}} <span class="badge">{{t "sites.access.disabled"}}</span>{{end}}</span><span>{{.Role}}</span></div>{{end}}</div>{{else}}<div class="empty">{{t "sites.none"}}</div>{{end}}</div>
 {{- end}}
 </div>
 </form>

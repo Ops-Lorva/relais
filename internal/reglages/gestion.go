@@ -79,7 +79,7 @@ func changerWifiBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/devices/"+strconv.FormatInt(id, 10)+"?tab=network", http.StatusSeeOther)
+	http.Redirect(w, r, "/devices/"+strconv.FormatInt(id, 10)+"/network", http.StatusSeeOther)
 }
 
 // WifiGestion est le Wi‑Fi de gestion d'un boîtier, pour sa fiche.
