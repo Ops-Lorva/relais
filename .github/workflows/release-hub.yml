@@ -2,7 +2,8 @@ name: Release (hub)
 
 # Tag hub-X.Y.Z -> image ghcr.io/ops-lorva/relais-hub:X.Y.Z (amd64 + arm64).
 # Pas de tag `latest` : seule la version est publiée.
-# Les versions sont construites hors GitHub Actions : ce workflow ne part plus au tag.
+# Ce workflow ne part plus au tag : il est lancé à la main sur le tag hub-X.Y.Z,
+# et c'est lui qui pousse l'image (le registre n'accepte pas nos jetons en écriture).
 on:
   workflow_dispatch:
 
