@@ -307,13 +307,17 @@ Un nom de fichier est réduit à `[A-Za-z0-9._-]`, et un fichier existant n'est 
 
 Rien n'est supprimé ; un nom déjà pris devient `sw-etage2-confg.1.envoye`. Un transfert interrompu (`.incomplet`) n'est pas envoyé.
 
-**Limites des dépôts.** N'importe quel poste du réseau client peut écrire en TFTP : le boîtier refuse une écriture (erreur TFTP, rien n'est écrit) au-delà de 32 dépôts pas encore remontés au hub, de 256 Mio dans Dépôts (fichiers envoyés compris), de 6 écritures par minute depuis une même adresse ou de 4 écritures simultanées. Sur le hub, ces fichiers portent la puce « Déposé par le réseau » : aucune action du hub ne les a demandés.
+**Fenêtre des dépôts.** Le boîtier n'accepte une écriture TFTP que pendant une exécution en cours : script lancé du hub, sauvegarde de configuration, opération préparée lancée de la page locale. La fenêtre s'ouvre au lancement et se ferme à la fin de l'exécution. Elle n'admet que l'équipement visé quand son adresse est connue : celle de la connexion SSH ou telnet, ou celle que le script passe à `relais_ip_vers` (une sauvegarde par la console lit l'adresse de l'équipement et la donne ainsi). Sans adresse connue, la fenêtre dure 5 minutes au plus et n'admet qu'un dépôt. Hors fenêtre, l'écriture est refusée (erreur TFTP 2, accès interdit), rien n'est écrit, et le journal de l'agent en garde une ligne par minute au plus. Un `copy running-config tftp://…` tapé à la main sur un équipement, sans exécution en cours, est donc refusé.
+
+**Limites des dépôts.** Dans une fenêtre, le boîtier refuse encore une écriture (erreur TFTP, rien n'est écrit) au-delà de 32 dépôts pas encore remontés au hub, de 256 Mio dans Dépôts (fichiers envoyés compris), de 6 écritures par minute depuis une même adresse ou de 4 écritures simultanées. Le dépôt est rangé sur le hub avec l'exécution qui l'attendait. Un dépôt d'un agent 0.7, qui accepte toute écriture, porte sur le hub la puce « Déposé par le réseau » : aucune action ne l'a demandé.
+
+Les lectures TFTP suivent déjà la même règle : un fichier n'est servi que s'il a été préparé depuis le hub, sous son nom, jusqu'à la fin de la durée choisie.
 
 Les fichiers de la bibliothèque du hub se préparent sur un boîtier pour une durée choisie. Le boîtier les vérifie (SHA-512 et MD5) puis les sert aux équipements, sur le réseau client :
 
 | Port | Protocole | Usage |
 |---|---|---|
-| 69/udp | TFTP | lecture des fichiers préparés ; écriture dans les dépôts (64 Mio au plus par fichier, limites ci-dessus) |
+| 69/udp | TFTP | lecture des fichiers préparés ; écriture dans les dépôts pendant une exécution qui l'attend (64 Mio au plus par fichier, limites ci-dessus) |
 | 8069/tcp | HTTP | lecture seule, sans listing |
 
 Depuis la console de l'équipement (IOS, IOS-XE), avec l'adresse du boîtier sur le réseau de l'équipement :

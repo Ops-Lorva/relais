@@ -700,15 +700,20 @@ type FichierDepose struct {
 	SHA256  string `json:"sha256"`
 	Origine string `json:"origine"`
 	Quand   int64  `json:"quand"`
+	// Execution : celle dont la fenêtre a admis le dépôt (agent 0.8.0 et
+	// suivants) ; vide : dépôt d'un agent plus ancien, que rien n'attendait.
+	Execution string `json:"execution,omitempty"`
 }
 
 // Dépôts typés (POST /agent/v1/depots) : relais_deposer --type pose
 // EnteteTypeDepot ; un dépôt TFTP remonté porte ParamOrigineDepot=
-// OrigineDepotTFTP et aucune exécution.
+// OrigineDepotTFTP et, depuis l'agent 0.8.0, ParamExecutionDepot :
+// l'exécution qui l'attendait.
 const (
-	EnteteTypeDepot   = "X-Relais-Type"
-	ParamOrigineDepot = "origine"
-	OrigineDepotTFTP  = "tftp"
+	EnteteTypeDepot     = "X-Relais-Type"
+	ParamOrigineDepot   = "origine"
+	OrigineDepotTFTP    = "tftp"
+	ParamExecutionDepot = "execution"
 
 	TypeDepotRunning = "running"
 	TypeDepotStartup = "startup"

@@ -14,7 +14,17 @@ import (
 )
 
 func deposerTFTP(h http.Handler, jeton, nom, sha string, corps []byte) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(http.MethodPost, "/agent/v1/depots?origine=tftp", strings.NewReader(string(corps)))
+	return deposerTFTPPour(h, jeton, "", nom, sha, corps)
+}
+
+// deposerTFTPPour est deposerTFTP avec l'exécution qui attendait le dépôt
+// (agent 0.8.0 et suivants).
+func deposerTFTPPour(h http.Handler, jeton, execution, nom, sha string, corps []byte) *httptest.ResponseRecorder {
+	cible := "/agent/v1/depots?origine=tftp"
+	if execution != "" {
+		cible += "&execution=" + url.QueryEscape(execution)
+	}
+	r := httptest.NewRequest(http.MethodPost, cible, strings.NewReader(string(corps)))
 	if jeton != "" {
 		r.Header.Set("Authorization", "Bearer "+jeton)
 	}
@@ -91,5 +101,36 @@ func TestDepotTFTPNomDuFichier(t *testing.T) {
 	defer func() { tailleMax = 8 << 20 }()
 	if w := deposerTFTP(h, "jeton-1", "gros-confg", somme(c), c); w.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("trop gros : %d", w.Code)
+	}
+}
+
+// TestDepotTFTPAttenduParUneExecution : un dépôt TFTP admis dans la
+// fenêtre d'une exécution (agent 0.8.0) est rangé avec le site de
+// l'exécution, sans la puce « Déposé par le réseau » ; un boîtier sans
+// site le range comme avant ; l'exécution d'un autre boîtier est refusée,
+// un identifiant mal formé aussi (M2 de l'audit v1).
+func TestDepotTFTPAttenduParUneExecution(t *testing.T) {
+	d := preparer(t)
+	h := HandlerTFTP(d)
+	c := configEssai(t)
+	for _, cas := range []struct {
+		nom, jeton, exec string
+		code             int
+	}{
+		{"exécution du boîtier", "jeton-1", "h-0000000000000001", http.StatusCreated},
+		{"exécution locale pas encore connue", "jeton-1", "l-0000000000000009", http.StatusCreated},
+		{"boîtier sans site", "jeton-3", "h-0000000000000003", http.StatusCreated},
+		{"exécution d'un autre boîtier", "jeton-1", "h-0000000000000002", http.StatusNotFound},
+		{"identifiant mal formé", "jeton-1", "../x", http.StatusBadRequest},
+	} {
+		if w := deposerTFTPPour(h, cas.jeton, cas.exec, "router-confg", somme(c), c); w.Code != cas.code {
+			t.Errorf("%s : %d %s, attendu %d", cas.nom, w.Code, w.Body.String(), cas.code)
+		}
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers`); n != 3 {
+		t.Fatalf("%d fichiers, 3 attendus", n)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers WHERE depose_reseau = 1`); n != 0 {
+		t.Errorf("%d dépôts attendus marqués « déposé par le réseau »", n)
 	}
 }

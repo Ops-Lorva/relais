@@ -61,15 +61,19 @@ func Register(mux *http.ServeMux, d *app.Deps) { monterRedirections(mux, d) }
 // site pour un dépôt TFTP. Le nom d'hôte lu est noté sur la connexion de
 // l'exécution (nom lu, jamais nom choisi).
 func Deposer(ctx context.Context, d *app.Deps, boitierID int64, execID string, nom, typ string, r io.Reader) (int64, error) {
-	return deposer(ctx, d, boitierID, execID, nom, typ, r)
+	return deposer(ctx, d, boitierID, execID, nom, typ, r, false)
 }
 
 // HandlerTFTP sert POST /agent/v1/depots?origine=tftp : un fichier écrit
 // par un équipement en TFTP sur le boîtier (agentproto.FichierDepose
 // annoncé avant), en-têtes agentproto.EnteteNom et EnteteSHA256 (et
 // EnteteTypeDepot, facultatif), rangé par Deposer : chaque dépôt fait un
-// fichier. 201 gardé ; 400 en-tête absent ou mal formé, empreinte fausse ;
-// 401 jeton refusé ; 413 trop gros.
+// fichier. Depuis l'agent 0.8.0, le paramètre agentproto.ParamExecutionDepot
+// donne l'exécution dont la fenêtre a admis le dépôt : rangé avec son site,
+// sans la marque « déposé par le réseau », que garde un dépôt sans
+// exécution (agent plus ancien). 201 gardé ; 400 en-tête ou exécution mal
+// formés, empreinte fausse ; 401 jeton refusé ; 404 exécution d'un autre
+// boîtier ; 413 trop gros.
 func HandlerTFTP(d *app.Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		boitierID, _, ok := tunnel.BoitierDuJeton(w, r, d)
@@ -79,6 +83,11 @@ func HandlerTFTP(d *app.Deps) http.Handler {
 		nom, ok := nomDepot(r.Header.Get(agentproto.EnteteNom))
 		if !ok {
 			http.Error(w, "nom absent ou refusé", http.StatusBadRequest)
+			return
+		}
+		exec := r.URL.Query().Get(agentproto.ParamExecutionDepot)
+		if exec != "" && !agentproto.IDExecutionValide(exec) {
+			http.Error(w, "exécution mal formée", http.StatusBadRequest)
 			return
 		}
 		typ := r.Header.Get(agentproto.EnteteTypeDepot)
@@ -109,9 +118,13 @@ func HandlerTFTP(d *app.Deps) http.Handler {
 			http.Error(w, "empreinte fausse", http.StatusBadRequest)
 			return
 		}
-		if _, err := Deposer(r.Context(), d, boitierID, "", nom, typ, bytes.NewReader(contenu)); err != nil {
+		if _, err := deposer(r.Context(), d, boitierID, exec, nom, typ, bytes.NewReader(contenu), true); err != nil {
 			if errors.Is(err, ErrTropGrosse) {
 				http.Error(w, "fichier trop gros", http.StatusRequestEntityTooLarge)
+				return
+			}
+			if errors.Is(err, ErrExecution) {
+				http.Error(w, "exécution inconnue", http.StatusNotFound)
 				return
 			}
 			log.Printf("configs: dépôt TFTP %q du boîtier %d : %v", nom, boitierID, err)

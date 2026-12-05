@@ -9,12 +9,15 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Ops-Lorva/relais/internal/agent/fenetres"
 )
 
 // Masque remplace un secret dans ce que l'agent rend au script (même
@@ -58,6 +61,9 @@ type Composants struct {
 	// Console fait entrer l'exécution dans la salle du port (session
 	// locale enregistrée) ; nil : pas de console.
 	Console func(port string, utilisateurID int64, identifiant string) (Console, error)
+	// Fenetres reçoit l'adresse que relais_ip_vers donne : celle de
+	// l'équipement, dont un dépôt TFTP est alors attendu ; nil : rien.
+	Fenetres *fenetres.Fenetres
 }
 
 // Service tient les sessions des scripts vers les équipements, une par
@@ -137,10 +143,11 @@ func (s *Service) traiter(x Execution, cmd string, q Requete, r *bufio.Reader, s
 	case "deposer":
 		return s.deposer(x, arg(0), q.Type, q.Taille, r)
 	case "ip-vers":
-		ip, err := ipVers(arg(0))
+		ip, equipement, err := ipVers(arg(0))
 		if err != nil {
 			return "", err
 		}
+		s.c.Fenetres.Ajouter(x.ID, equipement)
 		sortie(ip + "\n")
 		return "", nil
 	case "fin":
@@ -259,21 +266,25 @@ func (s *Service) knownHosts() string { return filepath.Join(s.c.Dossier, "known
 
 // ipVers rend l'adresse locale par laquelle le boîtier joint adresse
 // (aucun paquet n'est envoyé).
-func ipVers(adresse string) (string, error) {
+func ipVers(adresse string) (string, netip.Addr, error) {
 	hote := strings.Trim(adresse, "[]")
 	if hote == "" || strings.ContainsAny(hote, " /\t") {
-		return "", echecf(CodeUsage, "ip-vers : adresse %q invalide", adresse)
+		return "", netip.Addr{}, echecf(CodeUsage, "ip-vers : adresse %q invalide", adresse)
 	}
 	c, err := net.Dial("udp", net.JoinHostPort(hote, "69"))
 	if err != nil {
-		return "", fmt.Errorf("ip-vers %s : %w", adresse, err)
+		return "", netip.Addr{}, fmt.Errorf("ip-vers %s : %w", adresse, err)
 	}
 	defer c.Close()
 	a, ok := c.LocalAddr().(*net.UDPAddr)
 	if !ok {
-		return "", fmt.Errorf("ip-vers %s : adresse locale inconnue", adresse)
+		return "", netip.Addr{}, fmt.Errorf("ip-vers %s : adresse locale inconnue", adresse)
 	}
-	return a.IP.String(), nil
+	var equipement netip.Addr
+	if r, ok := c.RemoteAddr().(*net.UDPAddr); ok {
+		equipement = r.AddrPort().Addr().Unmap()
+	}
+	return a.IP.String(), equipement, nil
 }
 
 // journaliser note une erreur du service sans secret.

@@ -17,6 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent"
 	"github.com/Ops-Lorva/relais/internal/agent/aide"
 	"github.com/Ops-Lorva/relais/internal/agent/distant"
+	"github.com/Ops-Lorva/relais/internal/agent/fenetres"
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/agent/maj"
 	"github.com/Ops-Lorva/relais/internal/agent/nm"
@@ -66,6 +67,7 @@ type boitier struct {
 	outils           outils.Outils
 	scripts          scripts.Moteur
 	operations       *operations.Service
+	fenetres         *fenetres.Fenetres // dépôts TFTP attendus par les exécutions
 	changements      chan struct{}
 	reglages         *appliqueur // réglages du hub, un à la fois
 	application      sync.Mutex  // une application des réglages à la fois
@@ -86,7 +88,7 @@ func servir(ctx context.Context, dossier string) error {
 	if err != nil {
 		return err
 	}
-	b := &boitier{dossier: dossier, nomHote: nomHote, changements: make(chan struct{}, 1)}
+	b := &boitier{dossier: dossier, nomHote: nomHote, changements: make(chan struct{}, 1), fenetres: fenetres.Nouvelles()}
 	b.reglages = nouvelAppliqueur(b.appliquerReglages)
 	b.inst, err = agent.LireInstallation(cheminInstallation)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -106,7 +108,7 @@ func servir(ctx context.Context, dossier string) error {
 	b.wifi = agent.NouveauWifi(dossier, reseau)
 	b.outils = outils.Nouveau(dossier, executeur)
 	b.scripts = scripts.Nouveau(ctx, scripts.Composants{Dossier: dossier, Socket: cheminSocketScripts,
-		Executions: dossierExecutions, Envoyer: b.envoyerOuGarder, Console: b.consoleScript})
+		Executions: dossierExecutions, Envoyer: b.envoyerOuGarder, Console: b.consoleScript, Fenetres: b.fenetres})
 	b.operations = operations.Nouveau(operations.Composants{Dossier: dossier, Moteur: b.scripts})
 	b.fournisseur = b.nouveauFournisseur(&agentclient.EtatLocal{}, "", nil, nil)
 
@@ -229,7 +231,7 @@ func (b *boitier) connecter(ctx context.Context, e agentclient.EtatLocal) error 
 	// Fichiers préparés, servis aux équipements hors du tunnel. Un port
 	// pris ou refusé n'arrête pas l'agent.
 	go func() {
-		if err := agent.ServirTFTP(ctx, adresseTFTP, fichiers, filepath.Join(b.dossier, agent.DossierDepots)); err != nil {
+		if err := agent.ServirTFTP(ctx, adresseTFTP, fichiers, filepath.Join(b.dossier, agent.DossierDepots), b.fenetres); err != nil {
 			log.Printf("TFTP %s : %v", adresseTFTP, err)
 		}
 	}()

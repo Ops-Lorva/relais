@@ -631,28 +631,30 @@ Depuis l'agent 0.6.0 (`agentproto.VersionAgentOperations`) ; un agent plus ancie
 Un fichier écrit par un équipement dans les dépôts TFTP du boîtier (§ 8) est annoncé par `FichierDepose` (boîtier → hub) :
 
 ```json
-{ "nom": "sw-etage2-confg", "taille": 4321, "sha256": "…", "origine": "192.0.2.12", "quand": 1796227200 }
+{ "nom": "sw-etage2-confg", "taille": 4321, "sha256": "…", "origine": "192.0.2.12", "quand": 1796227200, "execution": "h-0000000000000042" }
 ```
 
-puis téléversé comme un dépôt de script, sans exécution :
+puis téléversé :
 
 ```
-POST <base de url_agent>/depots?origine=tftp
+POST <base de url_agent>/depots?origine=tftp&execution=<id>
 Authorization: Bearer <jeton_agent>
 X-Relais-Nom: <nom du fichier, UTF-8 encodé par url.PathEscape>
 X-Relais-SHA256: <empreinte SHA-256 du corps>
 ```
 
-Le hub 0.7.0 en fait un fichier de configuration du site du boîtier (Site › Fichiers › Configurations, `<nom d'hôte>_<AAAA-MM-JJ>_<HHMM>.cfg`, voir [`connexions-et-configurations.md`](connexions-et-configurations.md)) ; le type est déduit du nom. Depuis la correction M2 de l'audit v1, le fichier est marqué « déposé par le réseau » (`fichiers.depose_reseau`).
+**Fenêtre** (agent 0.8.0, `internal/agent/fenetres`, M2 de l'audit v1). Le boîtier n'admet un WRQ que pendant une exécution en cours, ouverte au lancement de son unité et fermée à sa fin : de l'adresse de sa connexion (`ssh:`, `telnet:`), ou de celle que le script passe à `relais_ip_vers` ; sans adresse connue, 5 minutes au plus et un seul dépôt. Hors fenêtre : erreur TFTP 2 (« Access violation: no transfer expected »), rien n'est écrit, une ligne de journal par minute au plus. `execution` (annonce et paramètre) est l'exécution dont la fenêtre a admis le dépôt ; absent pour un agent 0.7 et pour un dépôt repris après un arrêt de l'agent.
 
-Le boîtier refuse un WRQ, sans rien écrire, au-delà de 32 dépôts en attente (ni `.envoye`, ni `.refuse`, ni `.incomplet`), de 256 Mio dans le dossier des dépôts, de 6 WRQ par minute et par adresse source ou de 4 WRQ simultanés : erreur TFTP 3 (allocation dépassée) pour la place, 0 (« try later ») pour le débit. Un dépôt qui dépasserait la place restante est arrêté et gardé en `.incomplet`. Réponses : 201 gardé (ou identique au précédent) ; 400 en-tête absent ou mal formé, empreinte fausse ; 401 jeton refusé ; 413 trop gros.
+Le hub en fait un fichier de configuration (Site › Fichiers › Configurations, `<nom d'hôte>_<AAAA-MM-JJ>_<HHMM>.cfg`, voir [`connexions-et-configurations.md`](connexions-et-configurations.md)) ; le type est déduit du nom. Avec `execution`, du site de l'exécution (à défaut du boîtier ; sans site, le dossier des configurations sans site) ; sans `execution`, du site du boîtier, marqué « déposé par le réseau » (`fichiers.depose_reseau`). Un hub 0.7.0 ignore `execution` et range tout dépôt TFTP comme un dépôt sans exécution.
+
+Dans la fenêtre, le boîtier refuse un WRQ, sans rien écrire, au-delà de 32 dépôts en attente (ni `.envoye`, ni `.refuse`, ni `.incomplet`), de 256 Mio dans le dossier des dépôts, de 6 WRQ par minute et par adresse source ou de 4 WRQ simultanés : erreur TFTP 3 (allocation dépassée) pour la place, 0 (« try later ») pour le débit. Un dépôt qui dépasserait la place restante est arrêté et gardé en `.incomplet`. Réponses : 201 gardé (ou identique au précédent) ; 400 en-tête ou exécution mal formés, empreinte fausse ; 401 jeton refusé ; 404 exécution d'un autre boîtier ; 413 trop gros.
 
 Côté boîtier, le dépôt est noté dans `depots-tftp.json` (état de l'agent) dès son annonce, puis téléversé à chaque nouveau dépôt et toutes les minutes, jusqu'à une réponse du hub. Le fichier n'est jamais supprimé ni écrasé ; il est renommé selon la réponse :
 
 | Réponse | Fichier |
 |---|---|
 | 201 | renommé `<nom>.envoye` |
-| 400, 401 (hors révocation), 413 | refus définitif : renommé `<nom>.refuse` |
+| 400, 401 (hors révocation), 404, 413 | refus définitif : renommé `<nom>.refuse` |
 | 5xx, hub injoignable | gardé tel quel, réessayé |
 
 Si le nom pris existe déjà, le fichier devient `<nom>.1.envoye` (ou `.refuse`), et ainsi de suite. Un fichier `.envoye`, `.refuse`, `.incomplet` (transfert TFTP interrompu) ou caché n'est jamais remonté. Un dépôt écrit sans être annoncé (agent arrêté entre les deux) est repris quand il n'a plus changé depuis 30 min, sans `origine`.

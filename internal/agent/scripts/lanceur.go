@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent/aide"
+	"github.com/Ops-Lorva/relais/internal/agent/fenetres"
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"golang.org/x/sys/unix"
 )
@@ -207,6 +208,9 @@ type serveur struct {
 	// pair dit si le processus pid est dans l'unité de l'exécution id ;
 	// nil : non vérifié (lanceur des tests).
 	pair func(pid int, id string) bool
+	// fenetres : une exécution ouvre la fenêtre de dépôt TFTP de son
+	// équipement de son lancement à sa fin ; nil : aucune.
+	fenetres *fenetres.Fenetres
 
 	mu       sync.Mutex
 	attentes map[string]*attente // par id
@@ -415,6 +419,7 @@ func (s *serveur) attendre(d description, jeton string, sortie func(int, []byte)
 	s.mu.Lock()
 	s.attentes[d.ID] = a
 	s.mu.Unlock()
+	s.fenetres.Ouvrir(d.ID, d.Connexion, time.Now())
 	return a
 }
 
@@ -424,6 +429,7 @@ func (s *serveur) oublier(id string) {
 	s.mu.Lock()
 	delete(s.attentes, id)
 	s.mu.Unlock()
+	s.fenetres.Fermer(id)
 	if s.aide != nil {
 		s.aide.Fermer(id)
 	}

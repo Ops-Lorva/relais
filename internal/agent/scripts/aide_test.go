@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent/aide"
+	"github.com/Ops-Lorva/relais/internal/agent/fenetres"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
@@ -141,5 +143,53 @@ func TestDansUnite(t *testing.T) {
 	}
 	if dansUniteDe(filepath.Join(dir, "absent"), "x-1") {
 		t.Error("cgroup illisible admis")
+	}
+}
+
+// TestFenetreTFTPDeLExecution : une exécution ouvre la fenêtre de dépôt
+// TFTP de sa cible (connexion SSH) dès son lancement ; relais_ip_vers y
+// ajoute l'adresse donnée ; la fin de l'exécution la ferme (M2 de l'audit
+// v1).
+func TestFenetreTFTPDeLExecution(t *testing.T) {
+	m, sd, srv := bancSocket(t)
+	fen := fenetres.Nouvelles()
+	srv.fenetres = fen
+	srv.aide = aide.Nouveau(aide.Composants{Dossier: t.TempDir(), Fenetres: fen})
+	cible, local := netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("127.0.0.1")
+	if _, ok := fen.Admettre(cible, time.Now()); ok {
+		t.Fatal("fenêtre ouverte avant toute exécution")
+	}
+	id := lancer(t, m, Demande{ID: "x-1", Slug: "reseau", Version: "1.0.0", Connexion: "ssh:192.0.2.1", Origine: agentproto.OrigineHub, Technicien: true})
+	if x, ok := fen.Admettre(cible, time.Now()); !ok || x != id {
+		t.Fatalf("cible de l'exécution : %q %v", x, ok)
+	}
+	if _, ok := fen.Admettre(local, time.Now()); ok {
+		t.Fatal("autre adresse admise")
+	}
+	var jeton string
+	for limite := time.Now().Add(5 * time.Second); jeton == ""; time.Sleep(20 * time.Millisecond) {
+		b, _ := os.ReadFile(filepath.Join(sd.jetons, id+".jeton"))
+		jeton = string(b)
+		if time.Now().After(limite) {
+			t.Fatal("jeton jamais déposé")
+		}
+	}
+	for limite := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, f := demanderAide(t, sd.socket, trameSocket{Op: "aide.ip-vers", ID: id, Jeton: jeton, Aide: &aide.Requete{Args: []string{"127.0.0.1"}}}); f != nil && f.Code == 0 {
+			break
+		}
+		if time.Now().After(limite) {
+			t.Fatal("ip-vers refusé")
+		}
+	}
+	if x, ok := fen.Admettre(local, time.Now()); !ok || x != id {
+		t.Fatalf("adresse de relais_ip_vers : %q %v", x, ok)
+	}
+	if err := m.Annuler(id); err != nil {
+		t.Fatal(err)
+	}
+	suivre(t, m, id)
+	if _, ok := fen.Admettre(cible, time.Now()); ok {
+		t.Fatal("fenêtre ouverte après la fin")
 	}
 }

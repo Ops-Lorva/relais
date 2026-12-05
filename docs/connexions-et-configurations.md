@@ -66,7 +66,7 @@ sw-acces-01_2026-12-05_1430-2.cfg         même minute, nom déjà pris
 
 - Le nom d'hôte vient de la ligne `hostname` de la configuration, sinon du nom affiché de la connexion, sinon `config`. L'heure est celle du fuseau du hub.
 - Une sauvegarde lancée par « Sauvegarder la configuration » dépose en général deux fichiers : la running-config et la startup-config.
-- Un équipement peut aussi écrire sa configuration en TFTP sur le boîtier (`copy running-config tftp://…`) : le boîtier la remonte au hub, qui la range de la même façon, le type déduit du nom du fichier. Ce fichier porte la puce « Déposé par le réseau » : tout poste du réseau du client peut écrire en TFTP sur le boîtier, aucune action du hub ne l'a demandé.
+- Un script peut faire écrire la configuration de l'équipement en TFTP sur le boîtier (`copy running-config tftp://…`, script `backup-config`) : le boîtier ne l'accepte que pendant l'exécution, de l'équipement visé (voir [`boitier.md`](boitier.md), « Fenêtre des dépôts »), et la remonte au hub, qui la range de la même façon, le type déduit du nom du fichier, avec le site de l'exécution. Un dépôt TFTP d'un agent 0.7, qui accepte toute écriture, porte la puce « Déposé par le réseau » : aucune action ne l'a demandé.
 - Rien n'est comparé ni versionné par le hub : chaque sauvegarde est un fichier de plus.
 
 Le dossier « Configurations » est **sensible** : télécharger un de ses fichiers, l'envoyer vers un boîtier, y déposer un fichier ou en déplacer un demandent une confirmation d'identité (second facteur récent), et chaque accès est inscrit au journal. Le cadenas le signale dans la liste des fichiers. Les fichiers sont chiffrés au repos, comme toute la Bibliothèque.

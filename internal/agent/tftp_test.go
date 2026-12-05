@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"log"
 	"net"
 	"net/netip"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agent/fenetres"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
@@ -50,13 +52,21 @@ func fichiersVides(t *testing.T) (*Fichiers, string) {
 // lancerTFTP sert f en TFTP sur 127.0.0.1 et rend l'adresse d'écoute.
 func lancerTFTP(t *testing.T, f *Fichiers, depots string) netip.AddrPort {
 	t.Helper()
+	fen := fenetres.Nouvelles()
+	fen.Ouvrir("h-test", "ssh:127.0.0.1", time.Now())
+	return lancerTFTPAvec(t, f, depots, fen)
+}
+
+// lancerTFTPAvec est lancerTFTP avec un registre de fenêtres donné.
+func lancerTFTPAvec(t *testing.T, f *Fichiers, depots string, fen *fenetres.Fenetres) netip.AddrPort {
+	t.Helper()
 	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, fin := context.WithCancel(context.Background())
 	fini := make(chan error, 1)
-	go func() { fini <- ServirTFTPSur(ctx, c, f, depots) }()
+	go func() { fini <- ServirTFTPSur(ctx, c, f, depots, fen) }()
 	t.Cleanup(func() {
 		fin()
 		if err := <-fini; err != nil {
@@ -440,5 +450,51 @@ func TestDebitWRQParSource(t *testing.T) {
 	cacheDirect(t, f, "lu.cfg", []byte("x"), time.Now().Add(time.Hour))
 	if _, _, err := lireTFTP(t, serveur, "lu.cfg"); err != nil {
 		t.Fatalf("lecture : %v", err)
+	}
+}
+
+// TestWRQHorsFenetre : sans exécution en cours qui l'attende, un dépôt est
+// refusé (accès interdit), rien n'est écrit, une ligne de journal au plus
+// par période ; dans la fenêtre d'une exécution, il est admis et annoncé
+// avec elle (M2 de l'audit v1).
+func TestWRQHorsFenetre(t *testing.T) {
+	var journal bytes.Buffer
+	log.SetOutput(&journal)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	f, dir := fichiersVides(t)
+	depots := filepath.Join(dir, DossierDepots)
+	fen := fenetres.Nouvelles()
+	serveur := lancerTFTPAvec(t, f, depots, fen)
+	for i := range 5 {
+		if err := ecrireTFTP(t, serveur, "sw-"+strconv.Itoa(i), []byte("hostname sw\n")); codeTFTP(err) != tftpAcces {
+			t.Fatalf("dépôt hors fenêtre : %v", err)
+		}
+	}
+	if l, _ := os.ReadDir(depots); len(l) != 0 {
+		t.Fatalf("dépôt refusé écrit : %v", l)
+	}
+	if n := strings.Count(journal.String(), "hors fenêtre"); n != 1 {
+		t.Fatalf("%d lignes de refus au journal :\n%s", n, journal.String())
+	}
+	// Une autre adresse que la cible : refusé aussi.
+	fen.Ouvrir("h-9", "ssh:192.0.2.10", time.Now())
+	if err := ecrireTFTP(t, serveur, "sw-a", []byte("x\n")); codeTFTP(err) != tftpAcces {
+		t.Fatalf("dépôt d'une autre adresse : %v", err)
+	}
+	fen.Ajouter("h-9", netip.MustParseAddr("127.0.0.1"))
+	if err := ecrireTFTP(t, serveur, "sw-b", []byte("x\n")); err != nil {
+		t.Fatalf("dépôt dans la fenêtre : %v", err)
+	}
+	// L'annonce suit le dernier ACK : l'attendre.
+	var l []agentproto.FichierDepose
+	var err error
+	for i := 0; i < 200 && len(l) == 0; i++ {
+		time.Sleep(10 * time.Millisecond)
+		f.remontee.Lock()
+		l, err = f.depotsEnAttente()
+		f.remontee.Unlock()
+	}
+	if err != nil || len(l) != 1 || l[0].Nom != "sw-b" || l[0].Execution != "h-9" {
+		t.Fatalf("annonce : %+v %v", l, err)
 	}
 }

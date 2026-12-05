@@ -25,6 +25,7 @@ import (
 	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/agent/aide"
+	"github.com/Ops-Lorva/relais/internal/agent/fenetres"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
@@ -148,6 +149,9 @@ type Composants struct {
 	// bibliothèque d'aide (relais_connect sur une console) ; nil : pas de
 	// console.
 	Console func(port string, utilisateurID int64, identifiant string) (aide.Console, error)
+	// Fenetres sont les fenêtres de dépôt TFTP que les exécutions ouvrent
+	// (M2 de l'audit v1) ; nil : aucune, aucun dépôt admis.
+	Fenetres *fenetres.Fenetres
 }
 
 // Nouveau rend le moteur du boîtier ; il sert Socket jusqu'à la fin de
@@ -175,8 +179,9 @@ func NouveauAvecSystemd(ctx context.Context, c Composants, systemctl func(args .
 
 func nouveauAvec(ctx context.Context, c Composants, uid int, pair func(pid int, id string) bool, systemctl func(args ...string) error) Moteur {
 	srv := nouveauServeur(uid)
-	srv.aide = aide.Nouveau(aide.Composants{Dossier: c.Dossier, Console: c.Console})
+	srv.aide = aide.Nouveau(aide.Composants{Dossier: c.Dossier, Console: c.Console, Fenetres: c.Fenetres})
 	srv.pair = pair
+	srv.fenetres = c.Fenetres
 	m, err := nouveauMoteur(ctx, c, &lanceurSystemd{jetons: filepath.Join(c.Dossier, DossierJetons), srv: srv, systemctl: systemctl})
 	if err != nil {
 		log.Printf("scripts : moteur non disponible : %v", err)

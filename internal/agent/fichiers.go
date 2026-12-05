@@ -383,11 +383,12 @@ const (
 var errDepotHorsLigne = errors.New("hub injoignable")
 
 // Depose annonce le dépôt TFTP nom (dans DossierDepots), reçu de
-// l'adresse origine, puis réveille la remontée. Appelée par le serveur
-// TFTP à la fin d'une écriture complète.
-func (f *Fichiers) Depose(nom, origine string) {
+// l'adresse origine et attendu par l'exécution execution, puis réveille
+// la remontée. Appelée par le serveur TFTP à la fin d'une écriture
+// complète.
+func (f *Fichiers) Depose(nom, origine, execution string) {
 	f.remontee.Lock()
-	err := f.annoncerDepot(nom, origine, time.Now())
+	err := f.annoncerDepot(nom, origine, execution, time.Now())
 	f.remontee.Unlock()
 	if err != nil {
 		log.Printf("dépôt TFTP %q : annonce : %v", nom, err)
@@ -437,7 +438,7 @@ func (f *Fichiers) RemonterDepots(ctx context.Context) {
 		if st, err := e.Info(); err != nil || maintenant.Sub(st.ModTime()) < delaiDepotOublie {
 			continue
 		}
-		if err := f.annoncerDepot(e.Name(), "", maintenant); err != nil {
+		if err := f.annoncerDepot(e.Name(), "", "", maintenant); err != nil {
 			log.Printf("dépôt TFTP %q : annonce : %v", e.Name(), err)
 		}
 	}
@@ -464,7 +465,7 @@ func depotARemonter(nom string) bool {
 
 // annoncerDepot envoie fichier.depose pour nom et le note en attente ;
 // rien pour un dépôt déjà noté. f.remontee tenu.
-func (f *Fichiers) annoncerDepot(nom, origine string, maintenant time.Time) error {
+func (f *Fichiers) annoncerDepot(nom, origine, execution string, maintenant time.Time) error {
 	if !depotARemonter(nom) {
 		return ErrNomInvalide
 	}
@@ -487,7 +488,7 @@ func (f *Fichiers) annoncerDepot(nom, origine string, maintenant time.Time) erro
 	if err != nil {
 		return err
 	}
-	d := agentproto.FichierDepose{Nom: nom, Taille: n, SHA256: hex.EncodeToString(somme.Sum(nil)), Origine: origine, Quand: maintenant.Unix()}
+	d := agentproto.FichierDepose{Nom: nom, Taille: n, SHA256: hex.EncodeToString(somme.Sum(nil)), Origine: origine, Quand: maintenant.Unix(), Execution: execution}
 	if f.Annoncer != nil {
 		m, err := agentproto.Nouveau(agentproto.TFichierDepose, d)
 		if err == nil {
@@ -562,8 +563,11 @@ func (f *Fichiers) televerser(ctx context.Context, d agentproto.FichierDepose) e
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/depots?"+
-		agentproto.ParamOrigineDepot+"="+agentproto.OrigineDepotTFTP, io.NopCloser(fic))
+	q := url.Values{agentproto.ParamOrigineDepot: {agentproto.OrigineDepotTFTP}}
+	if d.Execution != "" {
+		q.Set(agentproto.ParamExecutionDepot, d.Execution)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/depots?"+q.Encode(), io.NopCloser(fic))
 	if err != nil {
 		return err
 	}

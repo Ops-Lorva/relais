@@ -76,9 +76,11 @@ func nomFichier(hote string, quand time.Time, typ, doublon string) string {
 	return hote + "_" + quand.Format("2006-01-02_1504") + suffixe + doublon + ".cfg"
 }
 
-// deposer garde la configuration en fichier du site (voir Deposer).
-func deposer(ctx context.Context, d *app.Deps, boitierID int64, execID, nom, typ string, r io.Reader) (int64, error) {
-	if execID == "" && typ == "" {
+// deposer garde la configuration en fichier du site (voir Deposer) ;
+// tftp : arrivée par TFTP (HandlerTFTP), execID étant alors l'exécution
+// qui l'attendait, ou "" (agent plus ancien).
+func deposer(ctx context.Context, d *app.Deps, boitierID int64, execID, nom, typ string, r io.Reader, tftp bool) (int64, error) {
+	if (execID == "" || tftp) && typ == "" {
 		typ = typeDuNom(nom)
 	}
 	if !agentproto.TypeDepotValide(typ) {
@@ -131,7 +133,7 @@ func deposer(ctx context.Context, d *app.Deps, boitierID int64, execID, nom, typ
 	switch {
 	case site.Valid:
 		dossierID, err = bibliotheque.DossierSensibleDuSite(ctx, d, site.Int64, bibliotheque.DossierConfigurations)
-	case execID != "":
+	case execID != "" && !tftp:
 		return 0, nil
 	default:
 		dossierID, err = bibliotheque.DossierResultatsSensible(ctx, d)
@@ -148,8 +150,8 @@ func deposer(ctx context.Context, d *app.Deps, boitierID int64, execID, nom, typ
 			doublon = "-" + strconv.Itoa(i)
 		}
 		fichier = nomFichier(hote, quand, typ, doublon)
-		if execID == "" {
-			// Dépôt TFTP : aucune action du hub ne l'a demandé.
+		if tftp && execID == "" {
+			// Dépôt TFTP d'un agent sans fenêtres : rien ne l'attendait.
 			fichierID, err = bibliotheque.AjouterDepotReseau(ctx, d, dossierID, fichier, bytes.NewReader(contenu))
 		} else {
 			fichierID, err = bibliotheque.AjouterFichier(ctx, d, dossierID, fichier, bytes.NewReader(contenu), 0)

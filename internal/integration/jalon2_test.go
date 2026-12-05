@@ -27,6 +27,7 @@ import (
 	"golang.zx2c4.com/wireguard/tun/netstack"
 
 	"github.com/Ops-Lorva/relais/internal/agent"
+	"github.com/Ops-Lorva/relais/internal/agent/fenetres"
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -192,6 +193,7 @@ type boitierTunnel struct {
 	Tunnel      *agent.Tunnel
 	Techniciens *agent.Techniciens
 	Fichiers    *agent.Fichiers
+	Fenetres    *fenetres.Fenetres // dépôts TFTP attendus ; nil : aucun
 	File        *agent.Spool
 	Client      *agentclient.Client
 	TFTP, HTTP  string // adresses où les fichiers préparés sont servis, choisies par lancer
@@ -301,7 +303,7 @@ func (b *boitierTunnel) lancer(t *testing.T) (arreter func()) {
 	b.TFTP = tftp.LocalAddr().String()
 	go func() {
 		defer services.Done()
-		if err := agent.ServirTFTPSur(ctx, tftp, b.Fichiers, filepath.Join(dossier, agent.DossierDepots)); err != nil {
+		if err := agent.ServirTFTPSur(ctx, tftp, b.Fichiers, filepath.Join(dossier, agent.DossierDepots), b.Fenetres); err != nil {
 			t.Errorf("TFTP : %v", err)
 		}
 	}()

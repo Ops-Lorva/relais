@@ -337,8 +337,8 @@ type fauxHubDepots struct {
 }
 
 type depotRecu struct {
-	nom, sha256, origine, jeton string
-	corps                       []byte
+	nom, sha256, origine, jeton, execution string
+	corps                                  []byte
 }
 
 func nouveauHubDepots(t *testing.T) *fauxHubDepots {
@@ -353,7 +353,8 @@ func nouveauHubDepots(t *testing.T) *fauxHubDepots {
 		nom, _ := url.PathUnescape(r.Header.Get(agentproto.EnteteNom))
 		h.mu.Lock()
 		h.recus = append(h.recus, depotRecu{nom: nom, sha256: r.Header.Get(agentproto.EnteteSHA256),
-			origine: r.URL.Query().Get(agentproto.ParamOrigineDepot), jeton: r.Header.Get("Authorization"), corps: b})
+			origine: r.URL.Query().Get(agentproto.ParamOrigineDepot), jeton: r.Header.Get("Authorization"), corps: b,
+			execution: r.URL.Query().Get(agentproto.ParamExecutionDepot)})
 		code := h.code
 		h.mu.Unlock()
 		w.WriteHeader(code)
@@ -437,7 +438,7 @@ func TestDepotTFTPRemonte(t *testing.T) {
 	}
 	l := a.lues()
 	if len(l) != 1 || l[0].Nom != "sw-etage2-confg" || l[0].Taille != int64(len(config)) || l[0].SHA256 != attendu ||
-		l[0].Origine != "127.0.0.1" || l[0].Quand == 0 {
+		l[0].Origine != "127.0.0.1" || l[0].Quand == 0 || l[0].Execution != "h-test" {
 		t.Fatalf("annonces %+v", l)
 	}
 
@@ -467,7 +468,7 @@ func TestDepotTFTPRemonte(t *testing.T) {
 	f2.RemonterDepots(context.Background())
 	r := h.lus()
 	if len(r) != 1 || r[0].nom != "sw-etage2-confg" || r[0].sha256 != attendu || r[0].origine != agentproto.OrigineDepotTFTP ||
-		r[0].jeton != "Bearer jeton-04" || !bytes.Equal(r[0].corps, config) {
+		r[0].jeton != "Bearer jeton-04" || !bytes.Equal(r[0].corps, config) || r[0].execution != "h-test" {
 		t.Fatalf("reçus %+v", r)
 	}
 	if b, err := os.ReadFile(filepath.Join(depots, "sw-etage2-confg.envoye")); err != nil || !bytes.Equal(b, config) {
@@ -486,7 +487,7 @@ func TestDepotTFTPRemonte(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(depots, "sw-etage2-confg"), []byte("v2\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	f2.Depose("sw-etage2-confg", "192.0.2.12")
+	f2.Depose("sw-etage2-confg", "192.0.2.12", "h-test")
 	f2.RemonterDepots(context.Background())
 	if b, _ := os.ReadFile(filepath.Join(depots, "sw-etage2-confg.envoye")); !bytes.Equal(b, config) {
 		t.Fatal("ancien .envoye écrasé")
@@ -511,7 +512,7 @@ func TestDepotTFTPRemonte(t *testing.T) {
 	h.regler(http.StatusCreated)
 	f2.RemonterDepots(context.Background())
 	r = h.lus()
-	if len(r) != 1 || r[0].nom != "vieux-confg" {
+	if len(r) != 1 || r[0].nom != "vieux-confg" || r[0].execution != "" {
 		t.Fatalf("reçus %+v", r)
 	}
 	if l := a.lues(); l[len(l)-1].Nom != "vieux-confg" || l[len(l)-1].Origine != "" {
@@ -523,7 +524,7 @@ func TestDepotTFTPRemonte(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(depots, "refuse-confg"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	f2.Depose("refuse-confg", "192.0.2.12")
+	f2.Depose("refuse-confg", "192.0.2.12", "h-test")
 	f2.RemonterDepots(context.Background())
 	f2.RemonterDepots(context.Background())
 	if len(h.lus()) != 1 {

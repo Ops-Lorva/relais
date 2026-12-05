@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/Ops-Lorva/relais/internal/agent/fenetres"
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 )
 
@@ -63,14 +64,39 @@ const (
 	sourcesMax    = 256 // adresses suivies pour le débit
 )
 
-// quotasDepots tient le débit des WRQ par adresse et les écritures en
-// cours d'un serveur TFTP.
+// journalRefus : au plus une ligne de journal par période pour les dépôts
+// refusés hors fenêtre.
+const journalRefus = time.Minute
+
+// quotasDepots tient les fenêtres, le débit des WRQ par adresse et les
+// écritures en cours d'un serveur TFTP.
 type quotasDepots struct {
-	depots string
+	depots   string
+	fenetres *fenetres.Fenetres // nil : aucun dépôt admis
 
 	mu      sync.Mutex
 	actifs  int
 	sources map[netip.Addr][]time.Time // WRQ de la dernière minute
+	// Refus hors fenêtre : dernière ligne de journal, refus tus depuis.
+	refusNote time.Time
+	refusTus  int
+}
+
+// refuser note au journal un dépôt hors fenêtre, une ligne par
+// journalRefus au plus.
+func (q *quotasDepots) refuser(source netip.Addr, nom string, maintenant time.Time) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if !q.refusNote.IsZero() && maintenant.Sub(q.refusNote) < journalRefus {
+		q.refusTus++
+		return
+	}
+	tus := ""
+	if q.refusTus > 0 {
+		tus = fmt.Sprintf(" (et %d autres refus depuis la dernière ligne)", q.refusTus)
+	}
+	log.Printf("tftp %s : dépôt de %q refusé : hors fenêtre, aucune action ne l'attend%s", source, nom, tus)
+	q.refusNote, q.refusTus = maintenant, 0
 }
 
 // errQuota : WRQ refusé par un quota (message envoyé à l'équipement).
@@ -146,9 +172,11 @@ func occupationDepots(depots string) (int, int64, error) {
 }
 
 // ServirTFTP sert les fichiers de f en TFTP sur adresse (« :69 ») et reçoit
-// les dépôts des équipements dans depots, jusqu'à l'annulation de ctx. Les
-// requêtes arrivées par le tunnel (relais0) sont ignorées.
-func ServirTFTP(ctx context.Context, adresse string, f *Fichiers, depots string) error {
+// les dépôts des équipements dans depots, jusqu'à l'annulation de ctx. Un
+// dépôt n'est admis que dans une fenêtre de fen (exécution en cours,
+// adresse de l'équipement visé) ; nil : aucun. Les requêtes arrivées par
+// le tunnel (relais0) sont ignorées.
+func ServirTFTP(ctx context.Context, adresse string, f *Fichiers, depots string, fen *fenetres.Fenetres) error {
 	a, err := net.ResolveUDPAddr("udp4", adresse)
 	if err != nil {
 		return err
@@ -157,13 +185,13 @@ func ServirTFTP(ctx context.Context, adresse string, f *Fichiers, depots string)
 	if err != nil {
 		return err
 	}
-	return servirTFTP(ctx, c, f, depots)
+	return servirTFTP(ctx, c, f, depots, fen)
 }
 
 // ServirTFTPSur est ServirTFTP sur une socket déjà ouverte (port choisi
 // par le système), qu'il ferme à la fin.
-func ServirTFTPSur(ctx context.Context, c *net.UDPConn, f *Fichiers, depots string) error {
-	return servirTFTP(ctx, c, f, depots)
+func ServirTFTPSur(ctx context.Context, c *net.UDPConn, f *Fichiers, depots string, fen *fenetres.Fenetres) error {
+	return servirTFTP(ctx, c, f, depots, fen)
 }
 
 // surLeTunnel dit si un paquet reçu sur l'interface ifindex, à l'adresse
@@ -174,7 +202,7 @@ var surLeTunnel = func(ifindex int, local netip.Addr) bool {
 }
 
 // servirTFTP sert sur c, qu'il ferme à la fin.
-func servirTFTP(ctx context.Context, c *net.UDPConn, f *Fichiers, depots string) error {
+func servirTFTP(ctx context.Context, c *net.UDPConn, f *Fichiers, depots string, fen *fenetres.Fenetres) error {
 	defer c.Close()
 	rc, err := c.SyscallConn()
 	if err != nil {
@@ -194,7 +222,7 @@ func servirTFTP(ctx context.Context, c *net.UDPConn, f *Fichiers, depots string)
 
 	var transferts sync.WaitGroup
 	defer transferts.Wait()
-	q := &quotasDepots{depots: depots, sources: map[netip.Addr][]time.Time{}}
+	q := &quotasDepots{depots: depots, fenetres: fen, sources: map[netip.Addr][]time.Time{}}
 	b := make([]byte, tailleRequeteMx)
 	oob := make([]byte, unix.CmsgSpace(unix.SizeofInet4Pktinfo))
 	for {
@@ -412,6 +440,13 @@ func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.A
 		log.Printf("tftp %s : lecture de %q, %d octets", client.Addr(), r.nom, n)
 		return
 	}
+	// Un dépôt n'est admis que pendant une action qui l'attend (M2).
+	exec, attendu := q.fenetres.Admettre(client.Addr().Unmap(), time.Now())
+	if !attendu {
+		t.erreur(tftpAcces, "Access violation: no transfer expected")
+		q.refuser(client.Addr().Unmap(), r.nom, time.Now())
+		return
+	}
 	place, err := q.prendre(client.Addr().Unmap(), time.Now())
 	var refus *errQuota
 	if errors.As(err, &refus) {
@@ -426,7 +461,7 @@ func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.A
 		return
 	}
 	log.Printf("tftp %s : dépôt de %q dans %s, %d octets", client.Addr(), r.nom, nom, n)
-	f.Depose(nom, client.Addr().Unmap().String())
+	f.Depose(nom, client.Addr().Unmap().String(), exec)
 }
 
 // envoyer sert un RRQ ; les numéros de bloc repartent de 0 après 65 535.
