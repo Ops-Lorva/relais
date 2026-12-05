@@ -9,7 +9,7 @@
 </div></div>
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
 <div class="grid2">
-<div class="card"><h2>{{t "scripts.parameters"}}</h2>{{with .Manifeste.Parametres}}<div class="tw"><table class="t">
+<div class="card"><h2>{{t "scripts.parameters"}}</h2>{{with .Manifeste.Parametres}}<div class="tw"><table class="t souple">
 <thead><tr><th>{{t "scripts.param.field"}}</th><th>{{t "scripts.param.type"}}</th><th>{{t "scripts.param.required"}}</th></tr></thead>
 <tbody>{{range .}}<tr class="nolink"><td>{{or .Libelle .ID}} <span class="muted mono">{{.ID}}</span></td><td>{{.Type}}{{with .Source}} · {{.}}{{end}}</td><td>{{if .Requis}}{{t "scripts.yes"}}{{else}}{{t "scripts.no"}}{{end}}</td></tr>{{end}}</tbody>
 </table></div>{{else}}<div class="empty">{{t "scripts.no_parameters"}}</div>{{end}}</div>

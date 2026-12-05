@@ -706,7 +706,7 @@ func TestFicheProfilEtPretAPartir(t *testing.T) {
 	for _, attendu := range []string{
 		`Profil réseau <b>DHCP <span class="badge ko">revenu au précédent</span></b>`,
 		`Prêt à partir<span class="r"><span class="badge ko">non</span>`, "<div><span>Tunnel</span><span>inactif</span></div>",
-		"<div><span>Profils réseau</span><span>aucun</span></div>", "<div><span>Profil prévu à l&#39;arrivée</span><span>aucun</span></div>",
+		"<div><span>Profils réseau</span><span>aucun</span></div>", "<div><span>Prévu à l&#39;arrivée</span><span>aucun</span></div>",
 		"<div><span>Réglages du hub</span>",
 	} {
 		if !strings.Contains(corps, attendu) {

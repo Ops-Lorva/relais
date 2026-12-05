@@ -417,6 +417,11 @@ func TestListeEtDetail(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(corps, "Ports rallumés") || !strings.Contains(corps, "interfaces") && !strings.Contains(corps, "choix") {
 		t.Fatalf("détail : %d\n%s", w.Code, corps)
 	}
+	// Paramètres : le tableau tient dans sa carte, les libellés passent à
+	// la ligne (relais.css, table.t.souple).
+	if !strings.Contains(corps, `<table class="t souple">`) {
+		t.Error("tableau des paramètres sans retour à la ligne")
+	}
 	w = servir(d, apptest.ConnecterComme(httptest.NewRequest("GET", "/scripts/999", nil), tech))
 	if w.Code != http.StatusNotFound {
 		t.Errorf("script inconnu : %d", w.Code)
