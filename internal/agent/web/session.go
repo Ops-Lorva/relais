@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -194,7 +195,8 @@ func (a *appli) pageConnexion(w http.ResponseWriter, r *http.Request) {
 // saisie.
 func (a *appli) entrer(w http.ResponseWriter, r *http.Request) {
 	suite := suiteSure(r.PostFormValue("suite"))
-	id, err := a.s.EntrerTechnicien(r.PostFormValue("identifiant"), r.PostFormValue("pin"), "web")
+	source, _, _ := net.SplitHostPort(r.RemoteAddr)
+	id, err := a.s.EntrerTechnicien(r.PostFormValue("identifiant"), r.PostFormValue("pin"), "web", source)
 	if err == nil {
 		if err := a.sessions.ouvrir(w, r, id); err != nil {
 			log.Printf("page web : session : %v", err)

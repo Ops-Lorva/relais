@@ -69,9 +69,11 @@ type Service interface {
 	Appairer(ctx context.Context, url, code string) error
 	// Techniciens rend les techniciens du site, sans sel ni empreinte.
 	Techniciens() []agentproto.Technicien
-	// EntrerTechnicien vérifie identifiant et PIN (limites du jalon 2) ;
-	// ErrRefuse sinon. L'entrée ou le refus part au hub.
-	EntrerTechnicien(identifiant, pin, origine string) (Identite, error)
+	// EntrerTechnicien vérifie identifiant et PIN (limites d'essais par
+	// identifiant et adresse source, par adresse, plafond global) ;
+	// ErrRefuse sinon. source : adresse du poste (page web), vide sinon.
+	// L'entrée ou le refus part au hub.
+	EntrerTechnicien(identifiant, pin, origine, source string) (Identite, error)
 	// Reglages rend les réglages globaux, en lecture seule.
 	Reglages() agentproto.Reglages
 	Profils() (agentproto.Profils, agentproto.ProfilEtat)
@@ -208,8 +210,8 @@ func (s *service) Techniciens() []agentproto.Technicien {
 
 // EntrerTechnicien passe par agent.EntrerTechnicien (limites d'essais,
 // entrée ou refus en file pour le hub). Bloqué, agent.ErrTropDEssais.
-func (s *service) EntrerTechnicien(identifiant, pin, origine string) (Identite, error) {
-	mt, err := agent.EntrerTechnicien(s.c.Dossier, identifiant, pin, origine, time.Now())
+func (s *service) EntrerTechnicien(identifiant, pin, origine, source string) (Identite, error) {
+	mt, err := agent.EntrerTechnicien(s.c.Dossier, identifiant, pin, origine, source, time.Now())
 	if err != nil {
 		return Identite{}, err
 	}

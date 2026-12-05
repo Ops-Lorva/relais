@@ -465,10 +465,11 @@ func TestCommandeTechnicienListe(t *testing.T) {
 }
 
 func TestCommandeTechnicienBloque(t *testing.T) {
+	t.Setenv("SSH_CONNECTION", "")
 	dir := t.TempDir()
 	preparerTechniciens(t, dir)
 	for range 5 {
-		agent.EntrerTechnicien(dir, "lea", "000111", "local", time.Now())
+		agent.EntrerTechnicien(dir, "lea", "000111", "local", "", time.Now())
 	}
 	_, err := technicienParPTY(t, dir, "lea", "583920")
 	if !errors.Is(err, agent.ErrTropDEssais) {

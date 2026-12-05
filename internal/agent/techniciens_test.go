@@ -112,14 +112,14 @@ func mustMessage(t *testing.T, typ string, v any) agentproto.Message {
 
 func TestEntrerTechnicien(t *testing.T) {
 	dossier := dossierTechniciens(t)
-	mt, err := EntrerTechnicien(dossier, "Lea", pinLea, "ssh", t0)
+	mt, err := EntrerTechnicien(dossier, "Lea", pinLea, "ssh", "127.0.0.1", t0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if mt.Action != "entree" || mt.UtilisateurID != 7 || mt.Nom != "Léa" || mt.Origine != "ssh" || mt.Quand != t0.Unix() {
 		t.Fatalf("entrée : %+v", mt)
 	}
-	mt, err = EntrerTechnicien(dossier, "lea", pinMarc, "local", t0.Add(time.Second))
+	mt, err = EntrerTechnicien(dossier, "lea", pinMarc, "local", "local", t0.Add(time.Second))
 	if err != nil || mt.Action != "refus" || mt.UtilisateurID != 0 || mt.Nom != "" {
 		t.Fatalf("PIN d'un autre : %+v %v", mt, err)
 	}
@@ -127,7 +127,7 @@ func TestEntrerTechnicien(t *testing.T) {
 	if len(file) != 2 || file[0].Action != "entree" || file[1].Action != "refus" || file[1].Identifiant != "lea" {
 		t.Fatalf("file : %+v", file)
 	}
-	if mt, err := EntrerTechnicien(dossier, "marc", "12a", "ssh", t0.Add(2*time.Second)); err != nil || mt.Action != "refus" {
+	if mt, err := EntrerTechnicien(dossier, "marc", "12a", "ssh", "127.0.0.1", t0.Add(2*time.Second)); err != nil || mt.Action != "refus" {
 		t.Fatalf("PIN mal formé : %+v %v", mt, err)
 	}
 }
@@ -149,10 +149,12 @@ func TestIdentifiantInconnuIndiscernable(t *testing.T) {
 		return avant(p, kdf)
 	}
 	t.Cleanup(func() { empreintePIN = avant })
+	// Une adresse par tour : les limites d'essais n'entrent pas en jeu.
+	source := ""
 	essai := func(identifiant, p string, quand time.Time) (agentproto.ModeTechnicien, cout) {
 		t.Helper()
 		calculs = nil
-		mt, err := EntrerTechnicien(dossier, identifiant, p, "ssh", quand)
+		mt, err := EntrerTechnicien(dossier, identifiant, p, "web", source, quand)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -165,6 +167,7 @@ func TestIdentifiantInconnuIndiscernable(t *testing.T) {
 	quand := t0
 	for i := range 4 {
 		quand = quand.Add(time.Minute)
+		source = fmt.Sprintf("192.168.1.%d", i+1)
 		a, ca := essai("lea", "000111", quand)
 		b, cb := essai(fmt.Sprintf("zoe%d", i), "000111", quand)
 		_, cc := essai(fmt.Sprintf("zoe%d", i), "12", quand)
@@ -178,78 +181,147 @@ func TestIdentifiantInconnuIndiscernable(t *testing.T) {
 	}
 }
 
-func TestLimiteParUtilisateur(t *testing.T) {
+// TestLimiteParIdentifiantEtSource : cinq échecs pour un identifiant
+// depuis une adresse le bloquent depuis cette adresse seulement, avec un
+// délai doublé à chaque nouvel échec ; le même technicien depuis une
+// autre adresse, ou un autre technicien, n'est pas bloqué (F5, audit v1).
+func TestLimiteParIdentifiantEtSource(t *testing.T) {
 	dossier := dossierTechniciens(t)
+	const a, b = "192.168.1.50", "192.168.1.60"
 	quand := t0
 	for range 5 {
 		quand = quand.Add(time.Second)
-		if mt, err := EntrerTechnicien(dossier, "lea", "000111", "ssh", quand); err != nil || mt.Action != "refus" {
+		if mt, err := EntrerTechnicien(dossier, "lea", "000111", "web", a, quand); err != nil || mt.Action != "refus" {
 			t.Fatalf("%+v %v", mt, err)
 		}
 	}
-	// Léa est bloquée, même avec son PIN ; Marc ne l'est pas.
-	if _, err := EntrerTechnicien(dossier, "lea", pinLea, "ssh", quand.Add(time.Second)); !errors.Is(err, ErrTropDEssais) {
-		t.Fatalf("Léa non bloquée : %v", err)
+	// Léa est bloquée depuis a, même avec son PIN ; pas depuis b.
+	if _, err := EntrerTechnicien(dossier, "lea", pinLea, "web", a, quand.Add(time.Second)); !errors.Is(err, ErrTropDEssais) {
+		t.Fatalf("Léa non bloquée depuis a : %v", err)
 	}
-	if mt, err := EntrerTechnicien(dossier, "marc", pinMarc, "ssh", quand.Add(time.Second)); err != nil || mt.Action != "entree" {
-		t.Fatalf("Marc : %+v %v", mt, err)
+	if mt, err := EntrerTechnicien(dossier, "lea", pinLea, "web", b, quand.Add(time.Second)); err != nil || mt.Action != "entree" {
+		t.Fatalf("Léa depuis b : %+v %v", mt, err)
+	}
+	if mt, err := EntrerTechnicien(dossier, "marc", pinMarc, "web", a, quand.Add(time.Second)); err != nil || mt.Action != "entree" {
+		t.Fatalf("Marc depuis a : %+v %v", mt, err)
 	}
 	// 30 s de blocage, puis doublé à chaque nouvel échec.
 	quand = quand.Add(31 * time.Second)
-	if mt, err := EntrerTechnicien(dossier, "lea", "000111", "ssh", quand); err != nil || mt.Action != "refus" {
+	if mt, err := EntrerTechnicien(dossier, "lea", "000111", "web", a, quand); err != nil || mt.Action != "refus" {
 		t.Fatalf("après 30 s : %+v %v", mt, err)
 	}
-	if _, err := EntrerTechnicien(dossier, "lea", pinLea, "ssh", quand.Add(45*time.Second)); !errors.Is(err, ErrTropDEssais) {
+	if _, err := EntrerTechnicien(dossier, "lea", pinLea, "web", a, quand.Add(45*time.Second)); !errors.Is(err, ErrTropDEssais) {
 		t.Fatalf("blocage non doublé : %v", err)
 	}
 	quand = quand.Add(61 * time.Second)
-	if mt, err := EntrerTechnicien(dossier, "lea", pinLea, "ssh", quand); err != nil || mt.Action != "entree" {
+	if mt, err := EntrerTechnicien(dossier, "lea", pinLea, "web", a, quand); err != nil || mt.Action != "entree" {
 		t.Fatalf("après 60 s : %+v %v", mt, err)
 	}
-	// Le succès a remis le compte à zéro.
+	// Le succès a remis à zéro les comptes de la paire et de l'adresse.
 	for range 4 {
 		quand = quand.Add(time.Second)
-		EntrerTechnicien(dossier, "lea", "000111", "ssh", quand)
+		EntrerTechnicien(dossier, "lea", "000111", "web", a, quand)
 	}
-	if mt, err := EntrerTechnicien(dossier, "lea", pinLea, "ssh", quand.Add(time.Second)); err != nil || mt.Action != "entree" {
+	if mt, err := EntrerTechnicien(dossier, "lea", pinLea, "web", a, quand.Add(time.Second)); err != nil || mt.Action != "entree" {
 		t.Fatalf("compte non remis à zéro : %+v %v", mt, err)
 	}
 	// Le blocage d'un identifiant inconnu est le même : pas d'oracle.
 	for range 5 {
-		EntrerTechnicien(dossier, "zoe", "000111", "ssh", quand)
+		EntrerTechnicien(dossier, "zoe", "000111", "web", b, quand)
 	}
-	if _, err := EntrerTechnicien(dossier, "zoe", "000111", "ssh", quand); !errors.Is(err, ErrTropDEssais) {
+	if _, err := EntrerTechnicien(dossier, "zoe", "000111", "web", b, quand); !errors.Is(err, ErrTropDEssais) {
 		t.Fatalf("identifiant inconnu non bloqué : %v", err)
 	}
 }
 
-func TestLimiteParBoitier(t *testing.T) {
+// TestLimiteParSource : une adresse qui essaie de nombreux identifiants
+// est bloquée, délai croissant, sans gêner une autre adresse.
+func TestLimiteParSource(t *testing.T) {
 	dossier := dossierTechniciens(t)
+	const a, b = "192.168.1.50", "192.168.1.60"
 	quand := t0
-	for i := range 20 {
-		quand = quand.Add(time.Minute)
-		if _, err := EntrerTechnicien(dossier, fmt.Sprintf("x%d", i%5), "000111", "ssh", quand); err != nil {
+	for i := range echecsSource {
+		quand = quand.Add(time.Second)
+		if _, err := EntrerTechnicien(dossier, fmt.Sprintf("x%d", i), "000111", "web", a, quand); err != nil {
 			t.Fatalf("essai %d : %v", i, err)
 		}
 	}
-	// Un autre processus voit le même blocage.
-	if sortie := entrerDansUnAutreProcessus(t, dossier, "marc", pinMarc, quand.Add(time.Minute)); !strings.Contains(sortie, ErrTropDEssais.Error()) {
+	if _, err := EntrerTechnicien(dossier, "marc", pinMarc, "web", a, quand.Add(time.Second)); !errors.Is(err, ErrTropDEssais) {
+		t.Fatalf("source non bloquée : %v", err)
+	}
+	if mt, err := EntrerTechnicien(dossier, "marc", pinMarc, "web", b, quand.Add(time.Second)); err != nil || mt.Action != "entree" {
+		t.Fatalf("autre source : %+v %v", mt, err)
+	}
+	quand = quand.Add(blocageInitial + time.Second)
+	if mt, err := EntrerTechnicien(dossier, "y", "000111", "web", a, quand); err != nil || mt.Action != "refus" {
+		t.Fatalf("après le premier blocage : %+v %v", mt, err)
+	}
+	if _, err := EntrerTechnicien(dossier, "marc", pinMarc, "web", a, quand.Add(blocageInitial+time.Second)); !errors.Is(err, ErrTropDEssais) {
+		t.Fatalf("blocage de la source non doublé : %v", err)
+	}
+	// Une adresse IPv6 compte par /64.
+	for i := range echecsSource {
+		EntrerTechnicien(dossier, fmt.Sprintf("v%d", i), "000111", "web", fmt.Sprintf("fd00::%x", i+1), quand)
+	}
+	if _, err := EntrerTechnicien(dossier, "marc", pinMarc, "web", "fd00::ffff", quand); !errors.Is(err, ErrTropDEssais) {
+		t.Fatalf("/64 non bloqué : %v", err)
+	}
+}
+
+// TestPlafondGlobal : beaucoup d'échecs, de toutes adresses, ralentissent
+// les adresses qui ont échoué, sans jamais verrouiller le boîtier : un
+// technicien venu d'une adresse sans échec entre aussitôt. Un autre
+// processus voit le même état.
+func TestPlafondGlobal(t *testing.T) {
+	dossier := dossierTechniciens(t)
+	quand := t0
+	for i := range echecsGlobal {
+		quand = quand.Add(time.Second)
+		if _, err := EntrerTechnicien(dossier, "lea", "000111", "web", fmt.Sprintf("10.0.0.%d", i+1), quand); err != nil {
+			t.Fatalf("essai %d : %v", i, err)
+		}
+	}
+	// 10.0.0.1 n'a qu'un échec, mais le plafond est atteint : ralentie.
+	if sortie := entrerDansUnAutreProcessus(t, dossier, "lea", pinLea, "10.0.0.1", quand.Add(time.Second)); !strings.Contains(sortie, ErrTropDEssais.Error()) {
 		t.Fatalf("autre processus : %q", sortie)
 	}
-	if _, err := EntrerTechnicien(dossier, "marc", pinMarc, "ssh", quand.Add(14*time.Minute)); !errors.Is(err, ErrTropDEssais) {
-		t.Fatalf("boîtier non bloqué : %v", err)
+	if mt, err := EntrerTechnicien(dossier, "lea", pinLea, "web", "10.0.0.1", quand.Add(ralentissement+time.Second)); err != nil || mt.Action != "entree" {
+		t.Fatalf("après le ralentissement : %+v %v", mt, err)
 	}
-	if mt, err := EntrerTechnicien(dossier, "marc", pinMarc, "ssh", quand.Add(16*time.Minute)); err != nil || mt.Action != "entree" {
-		t.Fatalf("après 15 min : %+v %v", mt, err)
+	// Une adresse sans échec n'est jamais retenue.
+	if mt, err := EntrerTechnicien(dossier, "marc", pinMarc, "web", "10.0.1.1", quand.Add(2*time.Second)); err != nil || mt.Action != "entree" {
+		t.Fatalf("technicien d'une autre adresse : %+v %v", mt, err)
+	}
+	if mt, err := EntrerTechnicien(dossier, "lea", pinLea, "local", "local", quand.Add(2*time.Second)); err != nil || mt.Action != "entree" {
+		t.Fatalf("console locale : %+v %v", mt, err)
+	}
+}
+
+// TestEssaisBornes : des milliers d'identifiants et d'adresses ne font
+// pas grossir pin_essais.json sans fin.
+func TestEssaisBornes(t *testing.T) {
+	dossier := dossierTechniciens(t)
+	remplacerEmpreinte(t)
+	quand := t0
+	for i := range 3000 {
+		quand = quand.Add(time.Second)
+		EntrerTechnicien(dossier, fmt.Sprintf("id%d", i), "000111", "web", fmt.Sprintf("10.%d.%d.%d", i>>16&255, i>>8&255, i&255), quand)
+	}
+	e, err := lireEssais(dossier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(e.Paires) > maxEntrees || len(e.Sources) > maxEntrees || len(e.Global) > echecsGlobal*4 {
+		t.Fatalf("%d paires, %d sources, %d échecs globaux", len(e.Paires), len(e.Sources), len(e.Global))
 	}
 }
 
 // entrerDansUnAutreProcessus relance le binaire de test sur
 // TestAideAutreProcessus et rend sa sortie.
-func entrerDansUnAutreProcessus(t *testing.T, dossier, identifiant, p string, quand time.Time) string {
+func entrerDansUnAutreProcessus(t *testing.T, dossier, identifiant, p, source string, quand time.Time) string {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestAideAutreProcessus$")
-	cmd.Env = append(os.Environ(), "RELAIS_AIDE_DOSSIER="+dossier, "RELAIS_AIDE_ID="+identifiant,
+	cmd.Env = append(os.Environ(), "RELAIS_AIDE_DOSSIER="+dossier, "RELAIS_AIDE_ID="+identifiant, "RELAIS_AIDE_SOURCE="+source,
 		"RELAIS_AIDE_PIN="+p, "RELAIS_AIDE_QUAND="+strconv.FormatInt(quand.Unix(), 10))
 	sortie, _ := cmd.CombinedOutput()
 	return string(sortie)
@@ -261,7 +333,7 @@ func TestAideAutreProcessus(t *testing.T) {
 		t.Skip("lancé seulement par entrerDansUnAutreProcessus")
 	}
 	quand, _ := strconv.ParseInt(os.Getenv("RELAIS_AIDE_QUAND"), 10, 64)
-	mt, err := EntrerTechnicien(dossier, os.Getenv("RELAIS_AIDE_ID"), os.Getenv("RELAIS_AIDE_PIN"), "ssh", time.Unix(quand, 0))
+	mt, err := EntrerTechnicien(dossier, os.Getenv("RELAIS_AIDE_ID"), os.Getenv("RELAIS_AIDE_PIN"), "web", os.Getenv("RELAIS_AIDE_SOURCE"), time.Unix(quand, 0))
 	fmt.Printf("résultat : %+v %v\n", mt, err)
 }
 
@@ -276,8 +348,18 @@ func BenchmarkVerification(b *testing.B) {
 	quand := t0
 	for b.Loop() {
 		quand = quand.Add(time.Hour) // hors des limites d'essais
-		if _, err := EntrerTechnicien(dossier, "lea", pinLea, "local", quand); err != nil {
+		if _, err := EntrerTechnicien(dossier, "lea", pinLea, "local", "local", quand); err != nil {
 			b.Fatal(err)
 		}
 	}
+}
+
+// remplacerEmpreinte remplace le calcul argon2id par un calcul rapide.
+func remplacerEmpreinte(t *testing.T) {
+	t.Helper()
+	avant := empreintePIN
+	empreintePIN = func(p string, _ pin.Parametres) ([]byte, error) {
+		return []byte(p), nil
+	}
+	t.Cleanup(func() { empreintePIN = avant })
 }

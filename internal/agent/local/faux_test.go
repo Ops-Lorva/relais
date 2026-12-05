@@ -18,12 +18,12 @@ func TestFauxTechnicien(t *testing.T) {
 	if l := f.Techniciens(); len(l) != 1 || l[0].Empreinte != "" {
 		t.Fatalf("liste %+v", l)
 	}
-	id, err := f.EntrerTechnicien("jdupont", "4821", "web")
+	id, err := f.EntrerTechnicien("jdupont", "4821", "web", "")
 	if err != nil || id.UtilisateurID != 7 || id.Nom != "Jeanne Dupont" || id.Origine != "web" {
 		t.Fatalf("%+v %v", id, err)
 	}
-	_, e1 := f.EntrerTechnicien("jdupont", "0000", "web")
-	_, e2 := f.EntrerTechnicien("inconnu", "4821", "web")
+	_, e1 := f.EntrerTechnicien("jdupont", "0000", "web", "")
+	_, e2 := f.EntrerTechnicien("inconnu", "4821", "web", "")
 	if !errors.Is(e1, ErrRefuse) || !errors.Is(e2, ErrRefuse) || e1.Error() != e2.Error() {
 		t.Fatalf("refus discernables : %v / %v", e1, e2)
 	}

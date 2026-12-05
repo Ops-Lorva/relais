@@ -74,7 +74,7 @@ Une opération finie reste affichée 24 h. Le démarrage est noté au journal du
 
 Chaque technicien a un identifiant court et un PIN personnel, définis sur le hub dans Mon compte › Accès terrain. Le boîtier reçoit la liste des techniciens qui ont accès à son site et vérifie le PIN sur place, même sans hub.
 
-**Sur la page web** : Connexion, choisir son nom, taper son PIN. Un identifiant inconnu et un mauvais PIN reçoivent le même refus ; après cinq échecs, l'identifiant est bloqué quelques minutes (compte à rebours affiché), puis le boîtier entier si les échecs continuent. La session dure 30 minutes après la dernière action et ne vaut que sur l'interface où elle a été ouverte.
+**Sur la page web** : Connexion, choisir son nom, taper son PIN. Un identifiant inconnu et un mauvais PIN reçoivent le même refus ; après cinq échecs, l'identifiant est bloqué depuis ce poste quelques minutes (compte à rebours affiché, délai doublé à chaque nouvel échec), et un poste qui essaie de nombreux identifiants l'est aussi. Le même technicien depuis un autre poste n'est pas bloqué. Si les échecs se multiplient sur le boîtier, toutes adresses confondues, chaque poste qui s'est trompé attend une minute entre deux essais ; un poste sans échec entre toujours aussitôt : le boîtier n'est jamais verrouillé pour tous. La session dure 30 minutes après la dernière action et ne vaut que sur l'interface où elle a été ouverte.
 
 Pages du mode technicien :
 

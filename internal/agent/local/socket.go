@@ -315,7 +315,9 @@ func (x *connexion) traiter(q requete) error {
 		if a.Origine != "local" {
 			a.Origine = "ssh"
 		}
-		id, err := s.EntrerTechnicien(a.Identifiant, a.PIN, a.Origine)
+		// Aucune adresse n'est crue d'un client de la socket : les essais
+		// comptent sous son origine.
+		id, err := s.EntrerTechnicien(a.Identifiant, a.PIN, a.Origine, "")
 		return x.repondre(id, err)
 	case "reglages":
 		return x.repondre(s.Reglages(), nil)
@@ -667,7 +669,7 @@ func (c *client) Techniciens() []agentproto.Technicien {
 	return lire[[]agentproto.Technicien](c, "techniciens")
 }
 
-func (c *client) EntrerTechnicien(identifiant, pin, origine string) (Identite, error) {
+func (c *client) EntrerTechnicien(identifiant, pin, origine, _ string) (Identite, error) {
 	var id Identite
 	err := c.appeler(context.Background(), "entrer", argsEntrer{identifiant, pin, origine}, &id)
 	return id, err

@@ -233,7 +233,9 @@ func technicien(args []string, sortie io.Writer, dossier string) error {
 	if os.Getenv("SSH_CONNECTION") != "" {
 		origine = "ssh"
 	}
-	mt, err := agent.EntrerTechnicien(dossier, strings.TrimSpace(identifiant), p, origine, time.Now())
+	// Aucune adresse : SSH_CONNECTION vient de l'appelant, les essais
+	// comptent sous l'origine.
+	mt, err := agent.EntrerTechnicien(dossier, strings.TrimSpace(identifiant), p, origine, "", time.Now())
 	if err != nil {
 		return err
 	}

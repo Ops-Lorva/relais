@@ -72,7 +72,7 @@ func (f *Faux) Techniciens() []agentproto.Technicien {
 	return l
 }
 
-func (f *Faux) EntrerTechnicien(identifiant, pin, origine string) (Identite, error) {
+func (f *Faux) EntrerTechnicien(identifiant, pin, origine, _ string) (Identite, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, t := range f.ListeTechniciens {

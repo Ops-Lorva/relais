@@ -58,7 +58,7 @@ func TestRefusIndiscernable(t *testing.T) {
 // bloque refuse toute entrée : trop d'essais.
 type bloque struct{ *local.Faux }
 
-func (bloque) EntrerTechnicien(string, string, string) (local.Identite, error) {
+func (bloque) EntrerTechnicien(string, string, string, string) (local.Identite, error) {
 	return local.Identite{}, agent.ErrTropDEssais
 }
 

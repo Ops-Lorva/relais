@@ -107,12 +107,12 @@ func contrat(t *testing.T, s Service) {
 		if len(l) != 1 || l[0].Identifiant != identTest || l[0].Nom != nomTest || l[0].Empreinte != "" || len(l[0].KDF.Sel) != 0 {
 			t.Fatalf("liste %+v", l)
 		}
-		id, err := s.EntrerTechnicien(identTest, pinTest, "ssh")
+		id, err := s.EntrerTechnicien(identTest, pinTest, "ssh", "")
 		if err != nil || id.UtilisateurID != 7 || id.Identifiant != identTest || id.Nom != nomTest || id.Origine != "ssh" {
 			t.Fatalf("%+v %v", id, err)
 		}
-		_, e1 := s.EntrerTechnicien(identTest, "000000", "ssh")
-		_, e2 := s.EntrerTechnicien("inconnu", pinTest, "ssh")
+		_, e1 := s.EntrerTechnicien(identTest, "000000", "ssh", "")
+		_, e2 := s.EntrerTechnicien("inconnu", pinTest, "ssh", "")
 		if !errors.Is(e1, ErrRefuse) || !errors.Is(e2, ErrRefuse) || e1.Error() != e2.Error() {
 			t.Fatalf("refus discernables : %v / %v", e1, e2)
 		}
@@ -203,7 +203,7 @@ func TestRevocationNonProvisionne(t *testing.T) {
 	if s.Hub().Provisionne || len(s.Techniciens()) != 0 {
 		t.Fatalf("%+v %+v", s.Hub(), s.Techniciens())
 	}
-	if _, err := s.EntrerTechnicien(identTest, pinTest, "web"); !errors.Is(err, ErrRefuse) {
+	if _, err := s.EntrerTechnicien(identTest, pinTest, "web", ""); !errors.Is(err, ErrRefuse) {
 		t.Fatalf("technicien d'un boîtier révoqué : %v", err)
 	}
 	if _, err := s.DeposerFichier(Identite{}, "note.txt", strings.NewReader("x")); err != nil {

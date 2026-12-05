@@ -45,11 +45,11 @@ func TestLiensSymboliquesRefuses(t *testing.T) {
 		}},
 		{fichierTechniciens, "{}\n", func(dir string) error { _, err := ChargerTechniciens(dir); return err }},
 		{fichierEssais, "{}\n", func(dir string) error {
-			_, err := EntrerTechnicien(dir, "lea", "583920", "local", time.Now())
+			_, err := EntrerTechnicien(dir, "lea", "583920", "local", "local", time.Now())
 			return err
 		}},
 		{fichierVerrouPIN, "", func(dir string) error {
-			_, err := EntrerTechnicien(dir, "lea", "583920", "local", time.Now())
+			_, err := EntrerTechnicien(dir, "lea", "583920", "local", "local", time.Now())
 			return err
 		}},
 		{fichierIndex, "[]\n", func(dir string) error {
