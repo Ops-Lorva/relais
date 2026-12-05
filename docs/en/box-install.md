@@ -94,7 +94,7 @@ sudo -u relais relais-agent etiquette --pdf - > label.pdf
 ## Update, re-pair, remove
 
 - **Update**: from the hub (Settings › Devices, "Agent" card), or by running `install.sh --version X.Y.Z` again without `--hub`.
-- **Re-pair** (revoked box, lost token): new code in the hub, then `sudo sh install.sh --reappairer --hub https://relais.example.com --code XXXX-XXXX`, or from the local web page (Hub) or the SSH menu.
+- **Re-pair** (revoked box, lost token): new code in the hub, then `RELAIS_PAIRING_CODE=XXXX-XXXX sudo --preserve-env=RELAIS_PAIRING_CODE sh install.sh --reappairer --hub https://relais.example.com` (a code given with `--code` is visible in `ps` while pairing), or from the local web page (Hub) or the SSH menu.
 - **Remove**: `sudo sh install.sh --desinstaller` removes the package and keeps `/var/lib/relais` (identity, pairing), `/etc/relais`, `/srv/relais` and the accounts.
 
 ## Troubleshooting

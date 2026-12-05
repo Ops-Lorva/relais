@@ -41,7 +41,7 @@ relais-sign sign --key cle.relais --charge charge.txt
 | `charge script <zip> <slug> <version>` | charge d'un script |
 | `charge agent <deb> <version> <arch>` | charge d'un paquet de l'agent (`arm64`, `armhf`, `amd64`) |
 | `sign --key <fichier> --charge <fichier ou ->` | signe, écrit la signature (base64) |
-| `verify (--key <fichier> \| --pub <clé>) --charge … --sig …` | vérifie une signature |
+| `verify (--key <fichier> \| --pub <clé>) --charge <fichier ou -> --sig <signature>` | vérifie une signature (`--sig` prend la valeur base64, pas un fichier) |
 | `version` | version de l'outil |
 
 Les charges sont du texte, une valeur par ligne : `relais-script-v1`, slug, version, SHA-256 de l'archive ; ou `relais-agent-v1`, version, architecture, SHA-256 du `.deb` ; ou `relais-cle-v1`, id et clé publique d'une nouvelle clé. Le type est signé avec le reste : une signature de script ne vaut jamais pour un paquet.

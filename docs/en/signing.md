@@ -41,7 +41,7 @@ relais-sign sign --key key.relais --charge payload.txt
 | `charge script <zip> <slug> <version>` | payload of a script |
 | `charge agent <deb> <version> <arch>` | payload of an agent package (`arm64`, `armhf`, `amd64`) |
 | `sign --key <file> --charge <file or ->` | signs, writes the signature (base64) |
-| `verify (--key <file> \| --pub <key>) --charge … --sig …` | verifies a signature |
+| `verify (--key <file> \| --pub <key>) --charge <file or -> --sig <signature>` | verifies a signature (`--sig` takes the base64 value, not a file) |
 | `version` | tool version |
 
 Payloads are text, one value per line: `relais-script-v1`, slug, version, SHA-256 of the archive; or `relais-agent-v1`, version, architecture, SHA-256 of the `.deb`; or `relais-cle-v1`, id and public key of a new key. The type is signed with the rest: a script signature never counts for a package.

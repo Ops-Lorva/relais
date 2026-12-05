@@ -94,7 +94,7 @@ sudo -u relais relais-agent etiquette --pdf - > etiquette.pdf
 ## Mettre à jour, réappairer, retirer
 
 - **Mise à jour** : depuis le hub (Réglages › Boîtiers, carte « Agent »), ou en relançant `install.sh --version X.Y.Z` sans `--hub`.
-- **Réappairer** (boîtier révoqué, jeton perdu) : nouveau code dans le hub, puis `sudo sh install.sh --reappairer --hub https://relais.example.com --code XXXX-XXXX`, ou depuis la page web locale (Hub) ou le menu SSH.
+- **Réappairer** (boîtier révoqué, jeton perdu) : nouveau code dans le hub, puis `RELAIS_PAIRING_CODE=XXXX-XXXX sudo --preserve-env=RELAIS_PAIRING_CODE sh install.sh --reappairer --hub https://relais.example.com` (un code passé par `--code` est visible dans `ps` pendant l'appairage), ou depuis la page web locale (Hub) ou le menu SSH.
 - **Retirer** : `sudo sh install.sh --desinstaller` retire le paquet et garde `/var/lib/relais` (identité, appairage), `/etc/relais`, `/srv/relais` et les comptes.
 
 ## Dépannage
