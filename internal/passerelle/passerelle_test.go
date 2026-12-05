@@ -376,6 +376,69 @@ func TestEtatPortAbsent(t *testing.T) {
 	}
 }
 
+// TestEtatHostname : le nom lu par un agent 0.7.0 (Port.Hostname) devient
+// le nom lu de la console, à côté du nom de l'adaptateur ; un nom choisi
+// reste ; un nom qui n'est pas un nom d'hôte propre est ignoré sans
+// perdre le reste de l'état.
+func TestEtatHostname(t *testing.T) {
+	h := hubAgents(t)
+	id, jeton := h.boitier(t, "Relais-06")
+	a := h.connecter(t, jeton)
+	a.saluer()
+	h.d.DB.Exec(`UPDATE ports_console SET nom_choisi = 'Cœur' WHERE boitier_id = ? AND port_id = 'console2'`, id)
+	e := etatTest()
+	e.Ports[0].Hostname = "sw-acces-01"
+	e.Ports[1].Hostname = "sw-etage-02"
+	a.envoyer(agentproto.TEtat, e)
+	lu := func(port string) (nom, lu, choisi string) {
+		h.d.DB.QueryRow(`SELECT nom, IFNULL(nom_lu, ''), IFNULL(nom_choisi, '') FROM ports_console WHERE boitier_id = ? AND port_id = ?`, id, port).
+			Scan(&nom, &lu, &choisi)
+		return
+	}
+	sousPeu(t, "nom lu", func() bool { _, l, _ := lu("console2"); return l == "sw-etage-02" })
+	if nom, l, c := lu("console1"); nom != "FTDI FT232R" || l != "sw-acces-01" || c != "" {
+		t.Fatalf("console1 : %q %q %q", nom, l, c)
+	}
+	if _, l, c := lu("console2"); l != "sw-etage-02" || c != "Cœur" {
+		t.Fatalf("console2 : %q %q", l, c)
+	}
+	e.Ports[0].Hostname = "<img src=x>"
+	e.Ports[1].Vitesse = 115200
+	a.envoyer(agentproto.TEtat, e)
+	sousPeu(t, "vitesse", func() bool {
+		var v int
+		h.d.DB.QueryRow(`SELECT vitesse FROM ports_console WHERE boitier_id = ? AND port_id = 'console2'`, id).Scan(&v)
+		return v == 115200
+	})
+	if _, l, _ := lu("console1"); l != "sw-acces-01" {
+		t.Fatalf("nom hostile écrit : %q", l)
+	}
+}
+
+// TestEtatSansHostnameGardeLeNom : un agent 0.6.1 n'envoie pas de nom ;
+// le nom lu (sur la console, ou par un agent 0.7.0 auparavant) reste.
+func TestEtatSansHostnameGardeLeNom(t *testing.T) {
+	h := hubAgents(t)
+	id, jeton := h.boitier(t, "Relais-06")
+	a := h.connecter(t, jeton)
+	a.saluer()
+	h.d.DB.Exec(`UPDATE ports_console SET nom_lu = 'sw-acces-01', nom_lu_le = 5 WHERE boitier_id = ? AND port_id = 'console1'`, id)
+	e := etatTest()
+	e.Ports[0].Repond = false
+	a.envoyer(agentproto.TEtat, e)
+	sousPeu(t, "état", func() bool {
+		var r int
+		h.d.DB.QueryRow(`SELECT repond FROM ports_console WHERE boitier_id = ? AND port_id = 'console1'`, id).Scan(&r)
+		return r == 0
+	})
+	var lu string
+	var le int64
+	h.d.DB.QueryRow(`SELECT IFNULL(nom_lu, ''), IFNULL(nom_lu_le, 0) FROM ports_console WHERE boitier_id = ? AND port_id = 'console1'`, id).Scan(&lu, &le)
+	if lu != "sw-acces-01" || le != 5 {
+		t.Fatalf("nom lu %q le %d", lu, le)
+	}
+}
+
 func TestSansBonjour(t *testing.T) {
 	h := hubAgents(t, func(p *Passerelle) { p.delaiBonjour = 50 * time.Millisecond })
 	id, jeton := h.boitier(t, "Relais-06")

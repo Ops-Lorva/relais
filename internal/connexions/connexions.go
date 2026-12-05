@@ -23,7 +23,6 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
-	"github.com/Ops-Lorva/relais/internal/invite"
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
@@ -343,29 +342,9 @@ func Retirer(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int
 }
 
 // NoterNomLu note le nom d'hôte lu sur l'invite de la connexion (agent
-// 0.7.0, flux d'une console ou d'une session SSH) : nom_lu seulement,
-// jamais nom_choisi. Un nom qui n'est pas un nom d'hôte propre est refusé
-// (ErrNom). Une connexion inconnue, retirée ou non déclarée n'est pas
-// créée : rien n'est écrit.
+// 0.7.0, flux d'une console ou d'une session SSH) : voir NoterNomLuDans.
 func NoterNomLu(ctx context.Context, d *app.Deps, boitierID int64, valeur, nom string) error {
-	nom, ok := invite.Propre(nom)
-	if !ok {
-		return ErrNom
-	}
-	c, ok := lireValeur(valeur)
-	if !ok {
-		return ErrInconnue
-	}
-	maintenant := time.Now().Unix()
-	var err error
-	if c.console {
-		_, err = d.DB.ExecContext(ctx, `UPDATE ports_console SET nom_lu = ?, nom_lu_le = ? WHERE boitier_id = ? AND port_id = ?`,
-			nom, maintenant, boitierID, c.port)
-	} else {
-		_, err = d.DB.ExecContext(ctx, `UPDATE connexions_declarees SET nom_lu = ?, nom_lu_le = ?
-			WHERE boitier_id = ? AND type = ? AND adresse = ? AND retiree_le IS NULL`, nom, maintenant, boitierID, c.typ, c.adresse)
-	}
-	return err
+	return NoterNomLuDans(ctx, d.DB, boitierID, valeur, nom)
 }
 
 func journaliser(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, action, detail string) {

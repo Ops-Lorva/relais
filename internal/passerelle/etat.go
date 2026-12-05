@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/connexions"
 )
 
 // archPaquets : architectures des paquets de l'agent (scripts/paquet.sh).
@@ -51,7 +53,8 @@ func (p *Passerelle) majEtat(ctx context.Context, boitierID int64, e agentproto.
 }
 
 // ecrireEtat reflète l'état du boîtier : réseau, ports (un port non signalé
-// passe sans adaptateur ni réponse, il garde son nom), équipements par
+// passe sans adaptateur ni réponse, il garde son nom et son nom lu ; nom
+// lu par la sonde noté), équipements par
 // numéro de série, rattachés au site actuel du boîtier.
 func ecrireEtat(ctx context.Context, tx *sql.Tx, boitierID int64, e agentproto.Etat, maintenant int64) error {
 	reseau, err := json.Marshal(e.Reseau)
@@ -77,6 +80,15 @@ func ecrireEtat(ctx context.Context, tx *sql.Tx, boitierID int64, e agentproto.E
 				vitesse = excluded.vitesse, serie = excluded.serie, maj_le = excluded.maj_le`,
 			boitierID, port.ID, port.Nom, port.Adaptateur, port.Repond, port.Vitesse, port.Serie, maintenant); err != nil {
 			return err
+		}
+		// Nom lu par la sonde (agent 0.7.0) ; absent (agent 0.6.1, rien de
+		// lu), le nom lu reste. Un nom qui n'est pas un nom d'hôte propre
+		// est ignoré.
+		if port.Hostname != "" {
+			err := connexions.NoterNomLuDans(ctx, tx, boitierID, "console:"+port.ID, port.Hostname)
+			if err != nil && !errors.Is(err, connexions.ErrNom) && !errors.Is(err, connexions.ErrInconnue) {
+				return err
+			}
 		}
 	}
 

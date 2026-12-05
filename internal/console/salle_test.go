@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -485,4 +486,110 @@ func TestDeconnexionAgentFermeSalle(t *testing.T) {
 	}
 	c1.Quitter()
 	c2.Quitter()
+}
+
+// nomLu rend le nom lu de console1 du boîtier 1.
+func (b *banc) nomLu() string {
+	var nom string
+	b.d.DB.QueryRow(`SELECT IFNULL(nom_lu, '') FROM ports_console WHERE boitier_id = 1 AND port_id = 'console1'`).Scan(&nom)
+	return nom
+}
+
+// sousPeu attend que cond devienne vraie, au plus jusqu'à l'échéance du test.
+func sousPeu(t *testing.T, quoi string, cond func() bool) {
+	t.Helper()
+	limite := time.Now().Add(echeance(t))
+	for !cond() {
+		if time.Now().After(limite) {
+			t.Fatalf("délai dépassé : %s", quoi)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TestSalleLitLInvite : le nom d'hôte lu sur l'invite d'une console ouverte
+// depuis le hub (tout agent, 0.6.1 compris) devient le nom lu de la
+// console ; ni le nom de l'adaptateur ni un nom choisi ne changent.
+func TestSalleLitLInvite(t *testing.T) {
+	b := nouveauBanc(t)
+	b.d.DB.Exec(`UPDATE ports_console SET nom_choisi = 'Cœur' WHERE boitier_id = 1 AND port_id = 'console1'`)
+	c := b.rejoindre(t, lea)
+	defer c.Quitter()
+	b.flux.sortie.Write([]byte("\r\nPassword: "))
+	b.flux.sortie.Write([]byte("\r\nsw-acces-01>"))
+	sousPeu(t, "nom lu", func() bool { return b.nomLu() == "sw-acces-01" })
+	var nom, choisi string
+	b.d.DB.QueryRow(`SELECT nom, nom_choisi FROM ports_console WHERE boitier_id = 1 AND port_id = 'console1'`).Scan(&nom, &choisi)
+	if nom != "Console 1" || choisi != "Cœur" {
+		t.Fatalf("nom %q, choisi %q", nom, choisi)
+	}
+}
+
+// TestSalleShellIgnoree : rien n'est lu sur le shell du boîtier.
+func TestSalleShellIgnoree(t *testing.T) {
+	b := nouveauBanc(t)
+	sh, err := b.salles.Rejoindre(Cible{BoitierID: 1, Boitier: "Relais-01", Type: "shell"}, lea, "fr", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sh.Quitter()
+	b.salles.mu.Lock()
+	for k, sl := range b.salles.salles {
+		if sl.cible.shell() && sl.lecteur != nil {
+			t.Errorf("salle shell %v avec un lecteur d'invite", k)
+		}
+	}
+	b.salles.mu.Unlock()
+	f, _ := b.shell(0)
+	f.sortie.Write([]byte("\r\nsw-shell-01#"))
+	attendre(t, sh, func(e Envoi) bool { return e.Binaire && strings.Contains(string(e.Donnees), "sw-shell-01#") })
+	// La console, elle, est lue : une fois son nom noté, celui du shell ne
+	// l'a été nulle part.
+	c := b.rejoindre(t, lea)
+	defer c.Quitter()
+	b.flux.sortie.Write([]byte("\r\nsw-console-01#"))
+	sousPeu(t, "nom lu", func() bool { return b.nomLu() == "sw-console-01" })
+	var n int
+	b.d.DB.QueryRow(`SELECT COUNT(*) FROM ports_console WHERE nom_lu = 'sw-shell-01'`).Scan(&n)
+	if n != 0 {
+		t.Fatalf("nom lu sur le shell noté")
+	}
+}
+
+// TestSalleDebit : 10 000 invites d'affilée (un nom différent à chaque
+// fois) ne donnent qu'une écriture dans la minute : la première.
+func TestSalleDebit(t *testing.T) {
+	b := nouveauBanc(t)
+	c := b.rejoindre(t, lea)
+	defer c.Quitter()
+	vu := make(chan struct{})
+	go func() {
+		for e := range c.Sortie() {
+			if e.Binaire && strings.HasSuffix(string(e.Donnees), "sw-09999#") {
+				close(vu)
+				for range c.Sortie() {
+				}
+				return
+			}
+		}
+	}()
+	for i := range 10000 {
+		fmt.Fprintf(b.flux.sortie, "\r\nsw-%05d#", i)
+	}
+	select {
+	case <-vu:
+	case <-time.After(echeance(t)):
+		t.Fatal("délai dépassé")
+	}
+	sousPeu(t, "nom lu", func() bool { return b.nomLu() != "" })
+	b.salles.mu.Lock()
+	for _, sl := range b.salles.salles {
+		if sl.lecteur != nil {
+			sl.lecteur.Attendre()
+		}
+	}
+	b.salles.mu.Unlock()
+	if nom := b.nomLu(); nom != "sw-00000" {
+		t.Fatalf("nom lu %q : plus d'une écriture dans la minute", nom)
+	}
 }

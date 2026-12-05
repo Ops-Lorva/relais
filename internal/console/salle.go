@@ -11,6 +11,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
@@ -80,6 +81,9 @@ type salle struct {
 	err  error         // refus d'ouverture, lu après pret
 
 	flux agentproto.Flux
+	// lecteur lit le nom d'hôte sur l'invite d'une console ; nil pour un
+	// shell. Appelé par lire seul, hors de mu.
+	lecteur *connexions.Lecteur
 
 	mu      sync.Mutex
 	clients map[*Client]struct{}
@@ -171,6 +175,9 @@ func (sl *salle) ouvrir(u *app.Utilisateur, cols, lignes int) {
 		return
 	}
 	sl.flux = f
+	if !sl.cible.shell() {
+		sl.lecteur = connexions.NouveauLecteur(sl.s.d, sl.cible.BoitierID, "console:"+sl.cible.Port)
+	}
 	go sl.lire()
 }
 
@@ -206,6 +213,9 @@ func (sl *salle) lire() {
 		n, err := sl.flux.Read(b)
 		if n > 0 {
 			sl.recevoir(b[:n])
+			if sl.lecteur != nil {
+				sl.lecteur.Lire(b[:n])
+			}
 		}
 		if err != nil {
 			raison := motif{cle: "console.end.lost"}
