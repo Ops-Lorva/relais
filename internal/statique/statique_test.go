@@ -88,3 +88,19 @@ func TestJetonsInchanges(t *testing.T) {
 		t.Error("jeton --hover de la refonte absent")
 	}
 }
+
+// TestFavicon : l'icône est un SVG simple, servi comme tel, sans script
+// ni ressource externe.
+func TestFavicon(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.Handle("/static/", Handler())
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/static/favicon.svg", nil))
+	if w.Code != 200 || w.Header().Get("Content-Type") != "image/svg+xml" {
+		t.Fatalf("code %d, type %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	svg := w.Body.String()
+	if !strings.HasPrefix(svg, "<svg ") || strings.Contains(svg, "<script") || strings.Contains(svg, "href") || len(svg) > 1024 {
+		t.Fatalf("icône :\n%s", svg)
+	}
+}

@@ -420,3 +420,12 @@ func TestFragment(t *testing.T) {
 		t.Fatal("page absente")
 	}
 }
+
+// TestFavicon : toute page déclare l'icône servie par le hub (même
+// origine, permise par la CSP).
+func TestFavicon(t *testing.T) {
+	html := rendre(t, nil, "connexion", Page{})
+	if !strings.Contains(html, `<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">`) {
+		t.Fatal("icône non déclarée")
+	}
+}
