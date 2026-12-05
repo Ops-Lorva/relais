@@ -6,6 +6,7 @@
 </div>{{end}}
 {{define "contenu"}}{{$v := .Donnees}}
 {{- if $v.Inscription}}
+<div class="inscription">
 <h3>{{t "security.title"}}</h3>
 {{with .Message}}<span class="badge{{if $v.Ko}} ko{{end}}" style="align-self:flex-start">{{.}}</span>{{end}}
 <span class="badge ko" style="align-self:flex-start" data-passkey-erreur hidden></span>
@@ -26,6 +27,7 @@
     </div>{{end}}
     <form method="post" action="/logout"><button class="btn" type="submit">{{t "ui.nav.logout"}}</button></form>
   </div>
+</div>
 </div>
 {{- else}}
 {{template "entete-compte" $}}

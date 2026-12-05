@@ -246,3 +246,26 @@ func TestCodeFauxGardeInscriptionTOTP(t *testing.T) {
 		}
 	})
 }
+
+// TestInscriptionEnUnBloc : en inscription forcée, la page nue ne porte
+// qu'un bloc (titre, messages et cartes ensemble) : main.login le centre
+// sans répartir la hauteur de la fenêtre entre le titre et les cartes.
+func TestInscriptionEnUnBloc(t *testing.T) {
+	d, h := hub(t)
+	creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)
+	_, c := connecterMdp(t, h, "lea@example.test")
+	b := requete(h, "GET", "/account/security", nil, c).Body.String()
+	i, j := strings.Index(b, `<main class="login">`), strings.Index(b, "</main>")
+	if i < 0 || j < i {
+		t.Fatalf("page nue attendue :\n%s", b)
+	}
+	// Le formulaire caché des codes de secours (webauthn.js) n'occupe aucune place.
+	corps := strings.TrimSpace(strings.Replace(b[i+len(`<main class="login">`):j],
+		`<form method="post" action="/profile/security/recovery-codes" data-passkey-codes hidden></form>`, "", 1))
+	if !strings.HasPrefix(corps, `<div class="inscription">`) || !strings.HasSuffix(corps, "</div>") || strings.Count(corps, `class="inscription"`) != 1 {
+		t.Fatalf("contenu de main.login en plusieurs blocs :\n%s", corps)
+	}
+	if k := strings.Index(corps, "</h3>"); k < 0 || k > strings.Index(corps, `class="cols"`) {
+		t.Fatalf("titre hors du bloc ou après les cartes :\n%s", corps)
+	}
+}
