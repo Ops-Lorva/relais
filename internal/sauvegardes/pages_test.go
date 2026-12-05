@@ -98,10 +98,11 @@ func TestPagesAdminSeulement(t *testing.T) {
 	d, archive := sauvegarder(t)
 	envoyer := page(t, d)
 	nom := filepath.Base(archive)
-	form := url.Values{"intervalle": {"1"}, "garder": {"1"}, "mot_de_passe": {"un mot de passe"}, "confirmation": {"un mot de passe"}}
+	form := url.Values{"rythme": {"heure"}, "garder": {"1"}, "mot_de_passe": {"un mot de passe"}, "confirmation": {"un mot de passe"}}
 	for _, c := range []struct{ methode, chemin string }{
 		{"GET", "/settings/storage"},
 		{"POST", "/settings/storage"},
+		{"GET", "/settings/data/next?rythme=jour&heure=03:00"},
 		{"POST", "/settings/storage/backup"},
 		{"GET", "/settings/storage/archives/" + nom},
 		{"POST", "/settings/storage/archives/" + nom + "/sealed"},
@@ -113,7 +114,7 @@ func TestPagesAdminSeulement(t *testing.T) {
 	if l, _ := Lister(d.Cfg.Sauvegardes); len(l) != 1 {
 		t.Fatalf("%d archives après les refus", len(l))
 	}
-	if r, _ := LireReglages(context.Background(), d); r.IntervalleH != IntervalleDefaut {
+	if r, _ := LireReglages(context.Background(), d); r.Planif != PlanifDefaut {
 		t.Fatalf("réglages modifiés par un technicien : %+v", r)
 	}
 }
@@ -132,15 +133,42 @@ func TestPageStockage(t *testing.T) {
 		}
 	}
 
-	w = envoyer(lea, "POST", "/settings/storage", url.Values{"intervalle": {"6"}, "garder": {"0"}})
-	if w.Code != http.StatusSeeOther {
-		t.Fatalf("réglages : code %d", w.Code)
+	for _, c := range []struct {
+		form    url.Values
+		attendu Planif
+	}{
+		{url.Values{"rythme": {"6h"}, "heure": {"05:30"}, "jour": {"3"}, "cron": {"x"}}, Planif{Rythme: Rythme6h, Heure: "05:30"}},
+		{url.Values{"rythme": {"semaine"}, "heure": {"22:15"}, "jour": {"1"}}, Planif{Rythme: RythmeSemaine, Heure: "22:15", Jour: 1}},
+		{url.Values{"rythme": {"cron"}, "cron": {" 30 2 * * 1-5 "}}, Planif{Rythme: RythmeCron, Cron: "30 2 * * 1-5"}},
+		{url.Values{"rythme": {"jamais"}, "heure": {"03:00"}}, Planif{Rythme: RythmeJamais}},
+	} {
+		c.form.Set("garder", "0")
+		w = envoyer(lea, "POST", "/settings/storage", c.form)
+		if w.Code != http.StatusSeeOther {
+			t.Fatalf("réglages %v : code %d", c.form, w.Code)
+		}
+		if r, _ := LireReglages(context.Background(), d); r != (Reglages{Planif: c.attendu, Garder: 0}) {
+			t.Fatalf("réglages %+v, %+v attendu", r, c.attendu)
+		}
 	}
-	if r, _ := LireReglages(context.Background(), d); r != (Reglages{IntervalleH: 6, Garder: 0}) {
-		t.Fatalf("réglages %+v", r)
+	for _, f := range []url.Values{
+		{"rythme": {"jour"}, "heure": {"03:00"}, "garder": {"-1"}},
+		{"rythme": {"cron"}, "cron": {"0 25 * * *"}, "garder": {"7"}},
+		{"rythme": {"jour"}, "heure": {"25:00"}, "garder": {"7"}},
+		{"rythme": {"toujours"}, "garder": {"7"}},
+	} {
+		if w := envoyer(lea, "POST", "/settings/storage", f); w.Code != http.StatusBadRequest {
+			t.Fatalf("%v : code %d", f, w.Code)
+		}
 	}
-	if w := envoyer(lea, "POST", "/settings/storage", url.Values{"intervalle": {"6"}, "garder": {"-1"}}); w.Code != http.StatusBadRequest {
-		t.Fatalf("garder -1 : code %d", w.Code)
+	// La planification enregistrée s'affiche, avec sa prochaine échéance
+	// et le fuseau.
+	envoyer(lea, "POST", "/settings/storage", url.Values{"rythme": {"cron"}, "cron": {"30 2 * * 1-5"}, "garder": {"7"}})
+	corps = envoyer(lea, "GET", "/settings/storage", nil).Body.String()
+	for _, veut := range []string{`value="30 2 * * 1-5"`, "Prochaine : ", "UTC", `<option value="cron" selected>`} {
+		if !strings.Contains(corps, veut) {
+			t.Errorf("page sans %q", veut)
+		}
 	}
 
 	w = envoyer(lea, "POST", "/settings/storage/backup", nil)
@@ -259,5 +287,52 @@ func TestMotDePasseJamaisJournalise(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), motDePasseTest) {
 		t.Fatal("mot de passe dans les logs")
+	}
+}
+
+// TestApercuEchappe : l'aperçu de la prochaine exécution est un texte
+// calculé par le serveur ; une expression hostile ou invalide rend
+// « Expression invalide » sans jamais renvoyer ce qui a été saisi.
+func TestApercuEchappe(t *testing.T) {
+	d, _ := sauvegarder(t)
+	envoyer := page(t, d)
+	for _, q := range []string{
+		"rythme=cron&cron=" + url.QueryEscape("<script>alert(1)</script>"),
+		"rythme=cron&cron=" + url.QueryEscape(`0 3 * * "><img src=x onerror=alert(1)>`),
+		"rythme=cron&cron=" + url.QueryEscape("0 25 * * *"),
+		"rythme=" + url.QueryEscape("<b>x</b>"),
+		"rythme=jour&heure=" + url.QueryEscape("<i>"),
+	} {
+		w := envoyer(lea, "GET", "/settings/data/next?"+q, nil)
+		if w.Code != http.StatusOK || w.Body.String() != "Expression invalide" {
+			t.Errorf("%s : %d %q", q, w.Code, w.Body.String())
+		}
+		if !strings.HasPrefix(w.Header().Get("Content-Type"), "text/plain") {
+			t.Errorf("%s : Content-Type %q", q, w.Header().Get("Content-Type"))
+		}
+	}
+	w := envoyer(lea, "GET", "/settings/data/next?rythme=cron&cron="+url.QueryEscape("30 2 * * 1-5"), nil)
+	if !strings.HasPrefix(w.Body.String(), "Prochaine : ") || !strings.HasSuffix(w.Body.String(), " à 02:30") {
+		t.Errorf("aperçu %q", w.Body.String())
+	}
+	if w := envoyer(lea, "GET", "/settings/data/next?rythme=jamais", nil); w.Body.String() != "Jamais" {
+		t.Errorf("jamais : %q", w.Body.String())
+	}
+}
+
+// TestApercuFormat : « Prochaine : lun. 07/12 à 02:30 », dans la langue
+// de l'utilisateur et le fuseau donné.
+func TestApercuFormat(t *testing.T) {
+	loc := paris(t)
+	depart := time.Date(2026, 12, 5, 2, 40, 0, 0, loc)
+	p := Planif{Rythme: RythmeCron, Cron: "30 2 * * 1-5"}
+	for langue, attendu := range map[string]string{
+		"fr": "Prochaine : lun. 07/12 à 02:30",
+		"en": "Next: Mon 07/12 at 02:30",
+		"es": "Próxima: lun. 07/12 a las 02:30",
+	} {
+		if got := apercu(langue, p, depart, loc); got != attendu {
+			t.Errorf("%s : %q, %q attendu", langue, got, attendu)
+		}
 	}
 }

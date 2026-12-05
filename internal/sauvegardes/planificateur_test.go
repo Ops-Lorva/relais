@@ -18,13 +18,20 @@ import (
 )
 
 // TestPlanifieeSigneeSysteme : sans archive, le contrôle sauvegarde tout
-// de suite, au nom du système ; il ne recommence qu'à l'échéance.
+// de suite, au nom du système ; il ne recommence qu'à l'échéance de la
+// planification (chaque jour à 03:00 par défaut, fuseau UTC à défaut) ;
+// « Jamais » arrête tout.
 func TestPlanifieeSigneeSysteme(t *testing.T) {
 	d := nouveauHub(t)
 	peupler(t, d)
 	p := &planificateur{d: d}
 	ctx := context.Background()
-	p.verifier(ctx, time.Now())
+	t0 := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	avant := horloge
+	t.Cleanup(func() { horloge = avant })
+	a := func(q time.Time) { horloge = func() time.Time { return q } }
+	a(t0)
+	p.verifier(ctx, t0)
 	l, err := Lister(d.Cfg.Sauvegardes)
 	if err != nil || len(l) != 1 {
 		t.Fatalf("archives : %v, %v", l, err)
@@ -38,25 +45,62 @@ func TestPlanifieeSigneeSysteme(t *testing.T) {
 		t.Fatalf("signée %q (%v)", acteur, acteurID)
 	}
 
-	p.verifier(ctx, time.Now().Add(23*time.Hour))
+	a(t0.Add(16 * time.Hour))
+	p.verifier(ctx, t0.Add(16*time.Hour)) // 02:00 le lendemain
 	if l, _ := Lister(d.Cfg.Sauvegardes); len(l) != 1 {
 		t.Fatalf("sauvegarde avant l'échéance : %d archives", len(l))
 	}
-	avant := horloge
-	t.Cleanup(func() { horloge = avant })
-	horloge = func() time.Time { return time.Now().Add(25 * time.Hour) }
-	p.verifier(ctx, time.Now().Add(25*time.Hour))
+	a(t0.Add(17 * time.Hour))
+	p.verifier(ctx, t0.Add(17*time.Hour)) // 03:00
 	if l, _ := Lister(d.Cfg.Sauvegardes); len(l) != 2 {
 		t.Fatalf("pas de sauvegarde à l'échéance : %d archives", len(l))
 	}
 
-	if err := EcrireReglages(ctx, d, nil, Reglages{IntervalleH: 0, Garder: 7}); err != nil {
+	if err := EcrireReglages(ctx, d, nil, Reglages{Planif: Planif{Rythme: RythmeJamais}, Garder: 7}); err != nil {
 		t.Fatal(err)
 	}
-	horloge = func() time.Time { return time.Now().Add(100 * time.Hour) }
-	p.verifier(ctx, time.Now().Add(100*time.Hour))
+	a(t0.Add(100 * time.Hour))
+	p.verifier(ctx, t0.Add(100*time.Hour))
 	if l, _ := Lister(d.Cfg.Sauvegardes); len(l) != 2 {
-		t.Fatalf("sauvegarde planifiée malgré l'intervalle 0 : %d archives", len(l))
+		t.Fatalf("sauvegarde planifiée malgré « Jamais » : %d archives", len(l))
+	}
+}
+
+// TestRattrapageUnique : un hub arrêté pendant plusieurs échéances
+// sauvegarde une seule fois au redémarrage, puis reprend le rythme, dans
+// le fuseau réglé.
+func TestRattrapageUnique(t *testing.T) {
+	d := nouveauHub(t)
+	peupler(t, d)
+	ctx := context.Background()
+	loc := paris(t)
+	if _, err := d.DB.Exec(`INSERT INTO reglages (cle, valeur, chiffre) VALUES ('fuseau', 'Europe/Paris', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := EcrireReglages(ctx, d, nil, Reglages{Planif: Planif{Rythme: RythmeJour, Heure: "03:00"}, Garder: 7}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d.Cfg.Sauvegardes, nomArchive("0.6.1", time.Date(2026, 12, 1, 3, 0, 0, 0, loc))), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	avant := horloge
+	t.Cleanup(func() { horloge = avant })
+	p := &planificateur{d: d}
+	for _, c := range []struct {
+		quand    time.Time
+		archives int
+	}{
+		{time.Date(2026, 12, 4, 10, 0, 0, 0, loc), 2}, // trois échéances manquées : une sauvegarde
+		{time.Date(2026, 12, 4, 10, 1, 0, 0, loc), 2},
+		{time.Date(2026, 12, 5, 2, 59, 0, 0, loc), 2},
+		{time.Date(2026, 12, 5, 3, 0, 0, 0, loc), 3},
+		{time.Date(2026, 12, 5, 3, 1, 0, 0, loc), 3},
+	} {
+		horloge = func() time.Time { return c.quand }
+		p.verifier(ctx, c.quand)
+		if l, _ := Lister(d.Cfg.Sauvegardes); len(l) != c.archives {
+			t.Fatalf("%v : %d archives, %d attendues", c.quand, len(l), c.archives)
+		}
 	}
 }
 
@@ -199,7 +243,7 @@ func TestRetentionApresSauvegarde(t *testing.T) {
 	d := nouveauHub(t)
 	peupler(t, d)
 	ctx := context.Background()
-	if err := EcrireReglages(ctx, d, nil, Reglages{IntervalleH: 24, Garder: 2}); err != nil {
+	if err := EcrireReglages(ctx, d, nil, Reglages{Planif: Planif{Rythme: RythmeJour, Heure: "03:00"}, Garder: 2}); err != nil {
 		t.Fatal(err)
 	}
 	debut := time.Now().Add(-72 * time.Hour)

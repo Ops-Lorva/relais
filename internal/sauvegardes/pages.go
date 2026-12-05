@@ -9,8 +9,10 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -25,8 +27,9 @@ var gabaritsFS embed.FS
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
-// intervalles sont les intervalles proposés, en heures (0 = arrêt).
-var intervalles = []int{0, 1, 6, 12, 24, 48, 168}
+// joursSemaine sont les jours proposés pour le rythme « semaine », lundi
+// d'abord (0 = dimanche, comme cron).
+var joursSemaine = []int{1, 2, 3, 4, 5, 6, 0}
 
 // longueurMinMotDePasse est la longueur minimale d'un mot de passe de
 // scellement.
@@ -39,15 +42,16 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	}))
 	mux.HandleFunc("POST /settings/storage", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
 	mux.HandleFunc("POST /settings/storage/backup", auth.Admin(func(w http.ResponseWriter, r *http.Request) { sauvegarderPage(w, r, d) }))
+	mux.HandleFunc("GET /settings/data/next", auth.Admin(func(w http.ResponseWriter, r *http.Request) { prochainePage(w, r, d) }))
 	// Une archive porte toute la base : la télécharger exige la revalidation.
 	mux.HandleFunc("GET /settings/storage/archives/{nom}", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) })))
 	mux.HandleFunc("POST /settings/storage/archives/{nom}/sealed", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telechargerScellee(w, r, d) })))
 }
 
-type choixIntervalle struct {
-	Heures  int
-	Libelle string
-	Choisi  bool
+// choix est une option d'une liste du formulaire.
+type choix struct {
+	Valeur, Libelle string
+	Choisi          bool
 }
 
 // resultat est la dernière sauvegarde inscrite au journal.
@@ -59,12 +63,14 @@ type resultat struct {
 
 type vuePage struct {
 	Reglages
-	Intervalles []choixIntervalle
-	Dossier     string
-	Libre       int64 // octets, -1 si inconnu
-	Derniere    *resultat
-	Archives    []Archive
-	Ko          bool
+	Rythmes, Jours []choix
+	Prochaine      string // « Prochaine : … », « Jamais »
+	Fuseau         string
+	Dossier        string
+	Libre          int64 // octets, -1 si inconnu
+	Derniere       *resultat
+	Archives       []Archive
+	Ko             bool
 }
 
 func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool) {
@@ -80,13 +86,16 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, mes
 	}
 	v := vuePage{Reglages: reg, Dossier: d.Cfg.Sauvegardes, Libre: placeLibre(d.Cfg.Sauvegardes), Archives: archives, Ko: ko}
 	langue := i18n.LangueDe(ctx)
-	for _, h := range intervalles {
-		libelle := i18n.T(langue, "backup.interval.off")
-		if h > 0 {
-			libelle = i18n.TN(langue, "backup.interval.hours", h, h)
-		}
-		v.Intervalles = append(v.Intervalles, choixIntervalle{h, libelle, h == reg.IntervalleH})
+	for _, x := range Rythmes {
+		v.Rythmes = append(v.Rythmes, choix{x, i18n.T(langue, "backup.rythme."+x), x == reg.Planif.Rythme})
 	}
+	for _, j := range joursSemaine {
+		v.Jours = append(v.Jours, choix{strconv.Itoa(j), i18n.T(langue, "backup.day."+strconv.Itoa(j)),
+			reg.Planif.Rythme == RythmeSemaine && j == reg.Planif.Jour})
+	}
+	loc := Fuseau(ctx, d)
+	v.Fuseau = loc.String()
+	v.Prochaine = apercu(langue, reg.Planif, time.Now(), loc)
 	if v.Derniere, err = derniere(ctx, d); err != nil {
 		erreurInterne(w, r, err)
 		return
@@ -125,13 +134,12 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		afficher(w, r, d, http.StatusBadRequest, i18n.TC(ctx, "backup.error.settings"), true)
 		return
 	}
-	intervalle, err1 := strconv.Atoi(r.PostForm.Get("intervalle"))
-	garder, err2 := strconv.Atoi(r.PostForm.Get("garder"))
-	if err1 != nil || err2 != nil {
+	garder, err := strconv.Atoi(r.PostForm.Get("garder"))
+	if err != nil {
 		afficher(w, r, d, http.StatusBadRequest, i18n.TC(ctx, "backup.error.settings"), true)
 		return
 	}
-	err := EcrireReglages(ctx, d, app.UtilisateurDe(ctx), Reglages{IntervalleH: intervalle, Garder: garder})
+	err = EcrireReglages(ctx, d, app.UtilisateurDe(ctx), Reglages{Planif: planifPostee(r.Form), Garder: garder})
 	if errors.Is(err, ErrReglages) {
 		afficher(w, r, d, http.StatusBadRequest, i18n.TC(ctx, "backup.error.settings"), true)
 		return
@@ -141,6 +149,41 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	http.Redirect(w, r, "/settings/storage", http.StatusSeeOther)
+}
+
+// planifPostee lit rythme, heure, jour et cron (formulaire ou adresse).
+func planifPostee(f url.Values) Planif {
+	p := Planif{Rythme: f.Get("rythme"), Heure: f.Get("heure"), Cron: f.Get("cron")}
+	p.Jour, _ = strconv.Atoi(f.Get("jour"))
+	return p.nettoyer()
+}
+
+// apercu rend « Prochaine : lun. 07/12 à 02:30 » (échéance qui suit
+// maintenant, dans loc), « Jamais », ou « Expression invalide ». Il ne
+// reprend jamais la saisie.
+func apercu(langue string, p Planif, maintenant time.Time, loc *time.Location) string {
+	p = p.nettoyer()
+	if p.Rythme == RythmeJamais {
+		return i18n.T(langue, "backup.rythme.jamais")
+	}
+	if p.Valider() != nil {
+		return i18n.T(langue, "backup.invalid")
+	}
+	t, ok := p.Prochaine(maintenant, loc)
+	if !ok {
+		return i18n.T(langue, "backup.invalid")
+	}
+	t = t.In(loc)
+	return i18n.T(langue, "backup.next", i18n.T(langue, "backup.day.short."+strconv.Itoa(int(t.Weekday()))), t.Format("02/01"), t.Format("15:04"))
+}
+
+// prochainePage : GET /settings/data/next?rythme=&heure=&jour=&cron=,
+// texte de l'aperçu (même calcul que le planificateur), en text/plain.
+func prochainePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	ctx := r.Context()
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	io.WriteString(w, apercu(i18n.LangueDe(ctx), planifPostee(r.URL.Query()), time.Now(), Fuseau(ctx, d)))
 }
 
 func sauvegarderPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {

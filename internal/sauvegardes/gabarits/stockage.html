@@ -5,7 +5,12 @@
 <div class="cols even">
   <form method="post" action="/settings/storage" class="card stack"><h4>{{t "backup.title"}}</h4>
     <ul class="list">
-      <li>{{t "backup.interval"}}<span class="r"><select name="intervalle" aria-label="{{t "backup.interval"}}">{{range $v.Intervalles}}<option value="{{.Heures}}"{{if .Choisi}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></span></li>
+      <li>{{t "backup.schedule"}}<span class="r"><select name="rythme" aria-label="{{t "backup.schedule"}}">{{range $v.Rythmes}}<option value="{{.Valeur}}"{{if .Choisi}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></span></li>
+      <li>{{t "backup.time"}}<span class="r"><input type="time" name="heure" value="{{or $v.Planif.Heure "03:00"}}" aria-label="{{t "backup.time"}}"></span></li>
+      <li>{{t "backup.day"}}<span class="r"><select name="jour" aria-label="{{t "backup.day"}}">{{range $v.Jours}}<option value="{{.Valeur}}"{{if .Choisi}} selected{{end}}>{{.Libelle}}</option>{{end}}</select></span></li>
+      <li>{{t "backup.cron"}}<span class="r"><input class="mono" name="cron" value="{{$v.Planif.Cron}}" maxlength="100" spellcheck="false" aria-label="{{t "backup.cron"}}"></span></li>
+      <li>{{t "backup.timezone"}}<span class="r">{{$v.Fuseau}}</span></li>
+      <li><span class="r">{{$v.Prochaine}}</span></li>
       <li>{{t "backup.keep"}}<span class="r"><input type="number" name="garder" value="{{$v.Garder}}" min="0" max="1000" aria-label="{{t "backup.keep"}}" style="width:6em"></span></li>
       <li>{{t "backup.folder"}}<span class="r mono">{{$v.Dossier}}</span></li>
       <li>{{t "backup.free"}}<span class="r">{{if ge $v.Libre 0}}{{taille $v.Libre}}{{else}}—{{end}}</span></li>

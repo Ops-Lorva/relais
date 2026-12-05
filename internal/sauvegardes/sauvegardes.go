@@ -1,6 +1,7 @@
 // Package sauvegardes sauvegarde et restaure le hub, sur le modèle du hub
 // LanProbe : une archive ZIP complète et autonome par sauvegarde, dans le
-// dossier RELAIS_BACKUP_DIR, à intervalle réglable, téléchargeable,
+// dossier RELAIS_BACKUP_DIR, planifiée (rythme, heure, jour ou expression
+// cron, planif.go), téléchargeable,
 // scellable par mot de passe (AES-256) et restaurable par la ligne de
 // commande.
 //
@@ -30,6 +31,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -46,6 +48,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/store"
 )
 
 //go:embed i18n
@@ -60,16 +63,17 @@ const Marqueur = "relais-hub-backup"
 // de la version du hub et du schéma.
 const FormatVersion = 1
 
-// Valeurs par défaut des réglages : une sauvegarde par jour, sept gardées.
-const (
-	IntervalleDefaut = 24 // heures ; 0 = pas de sauvegarde planifiée
-	GarderDefaut     = 7  // archives ; 0 = tout garder
-)
+// Valeur par défaut de la rétention : sept archives gardées (la
+// planification par défaut est PlanifDefaut).
+const GarderDefaut = 7 // archives ; 0 = tout garder
 
-// Clés de la table reglages.
+// Clés de la table reglages. sauvegarde_intervalle_h (0.6, en heures) est
+// gardé : lu seulement si sauvegarde_planif manque (migration 750).
 const (
 	cleIntervalle = "sauvegarde_intervalle_h"
+	clePlanif     = "sauvegarde_planif"
 	cleGarder     = "sauvegarde_garder"
+	cleFuseau     = "fuseau"
 )
 
 const (
@@ -237,70 +241,110 @@ func retenir(dossier string, garder int) ([]string, error) {
 
 // Reglages sont les réglages des sauvegardes.
 type Reglages struct {
-	IntervalleH int // 0 = pas de sauvegarde planifiée
-	Garder      int // 0 = tout garder
+	Planif Planif
+	Garder int // 0 = tout garder
 }
 
-// LireReglages rend les réglages, valeurs par défaut pour ceux qui manquent.
+// LireReglages rend les réglages, valeurs par défaut pour ceux qui manquent
+// ou sont illisibles ; sans planification, l'intervalle de la 0.6 traduit.
 func LireReglages(ctx context.Context, d *app.Deps) (Reglages, error) {
-	r := Reglages{IntervalleH: IntervalleDefaut, Garder: GarderDefaut}
-	rows, err := d.DB.QueryContext(ctx, `SELECT cle, valeur FROM reglages WHERE cle IN (?, ?)`, cleIntervalle, cleGarder)
+	r := Reglages{Planif: PlanifDefaut, Garder: GarderDefaut}
+	rows, err := d.DB.QueryContext(ctx, `SELECT cle, valeur FROM reglages WHERE cle IN (?, ?, ?)`, cleIntervalle, clePlanif, cleGarder)
 	if err != nil {
 		return r, err
 	}
 	defer rows.Close()
+	valeurs := map[string][]byte{}
 	for rows.Next() {
 		var cle string
 		var valeur []byte
 		if err := rows.Scan(&cle, &valeur); err != nil {
 			return r, err
 		}
-		n, err := strconv.Atoi(string(valeur))
-		if err != nil || n < 0 {
-			continue
-		}
-		if cle == cleIntervalle {
-			r.IntervalleH = n
-		} else {
-			r.Garder = n
-		}
+		valeurs[cle] = valeur
 	}
-	return r, rows.Err()
+	if err := rows.Err(); err != nil {
+		return r, err
+	}
+	if n, err := strconv.Atoi(string(valeurs[cleGarder])); err == nil && n >= 0 {
+		r.Garder = n
+	}
+	var p Planif
+	if v, ok := valeurs[clePlanif]; ok {
+		if json.Unmarshal(v, &p) == nil && p.Valider() == nil {
+			r.Planif = p.nettoyer()
+		}
+	} else if n, err := strconv.Atoi(string(valeurs[cleIntervalle])); err == nil && n >= 0 {
+		r.Planif = planifDepuisIntervalle(n)
+	}
+	return r, nil
 }
 
 // Bornes des réglages.
-const (
-	maxIntervalleH = 24 * 31
-	maxGarder      = 1000
-)
+const maxGarder = 1000
 
 // ErrReglages : réglages hors bornes.
 var ErrReglages = errors.New("réglages de sauvegarde invalides")
 
 // EcrireReglages enregistre les réglages, hors de la version des réglages
-// des boîtiers, et l'inscrit au journal.
+// des boîtiers, et l'inscrit au journal. L'intervalle de la 0.6 n'est plus
+// écrit.
 func EcrireReglages(ctx context.Context, d *app.Deps, u *app.Utilisateur, r Reglages) error {
-	if r.IntervalleH < 0 || r.IntervalleH > maxIntervalleH || r.Garder < 0 || r.Garder > maxGarder {
+	r.Planif = r.Planif.nettoyer()
+	if r.Garder < 0 || r.Garder > maxGarder || r.Planif.Valider() != nil {
 		return ErrReglages
+	}
+	planif, err := json.Marshal(r.Planif)
+	if err != nil {
+		return err
 	}
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	for cle, v := range map[string]int{cleIntervalle: r.IntervalleH, cleGarder: r.Garder} {
+	for cle, v := range map[string]string{clePlanif: string(planif), cleGarder: strconv.Itoa(r.Garder)} {
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO reglages (cle, valeur, chiffre) VALUES (?, ?, 0)
 			 ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur, chiffre = 0`,
-			cle, strconv.Itoa(v)); err != nil {
+			cle, v); err != nil {
 			return err
 		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	ActeurDe(u).ecrire(ctx, d, "journal.backup_settings", fmt.Sprintf("%d h · %d", r.IntervalleH, r.Garder))
+	ActeurDe(u).ecrire(ctx, d, "journal.backup_settings", fmt.Sprintf("%s · %d", r.Planif.texte(), r.Garder))
 	return nil
+}
+
+// texte décrit la planification pour le journal : « jour 03:00 »,
+// « semaine 1 22:15 », « cron 30 2 * * 1-5 ».
+func (p Planif) texte() string {
+	l := []string{p.Rythme}
+	if p.Rythme == RythmeSemaine {
+		l = append(l, strconv.Itoa(p.Jour))
+	}
+	for _, x := range []string{p.Heure, p.Cron} {
+		if x != "" {
+			l = append(l, x)
+		}
+	}
+	return strings.Join(l, " ")
+}
+
+// Fuseau rend le fuseau réglé (reglages.fuseau), celui des planifications ;
+// UTC à défaut ou s'il est illisible.
+func Fuseau(ctx context.Context, d *app.Deps) *time.Location {
+	v, chiffre, err := store.LireReglage(ctx, d.DB, cleFuseau)
+	if err != nil || chiffre || len(v) == 0 {
+		return time.UTC
+	}
+	loc, err := time.LoadLocation(string(v))
+	if err != nil {
+		return time.UTC
+	}
+	return loc
 }
 
 // EmpreinteCle identifie la clé maîtresse sans rien en révéler :
