@@ -34,6 +34,7 @@ func codeErreur(err error) (int, string, bool) {
 		{ErrAgentAncien, http.StatusConflict, "majagent.error.agent_ancien"},
 		{ErrArchInconnue, http.StatusConflict, "majagent.error.arch_inconnue"},
 		{ErrSansPaquet, http.StatusConflict, "majagent.error.sans_paquet"},
+		{ErrPlusRecent, http.StatusConflict, "majagent.error.plus_recent"},
 		{ErrIntrouvable, http.StatusNotFound, "majagent.error.not_found"},
 		{ErrGitHub, http.StatusBadGateway, "majagent.error.github"},
 		{publication.ErrPhrase, http.StatusForbidden, "majagent.error.passphrase"},
@@ -85,7 +86,7 @@ type boitierVue struct {
 
 // RaisonHub dit si la raison est un code du hub, à traduire.
 func (b boitierVue) RaisonHub() bool {
-	return slices.Contains([]string{RaisonAgentAncien, RaisonArchInconnue, RaisonSansPaquet, RaisonSansReponse}, b.Raison)
+	return slices.Contains([]string{RaisonAgentAncien, RaisonArchInconnue, RaisonSansPaquet, RaisonSansReponse, RaisonPlusRecent, RaisonRetrogradation}, b.Raison)
 }
 
 // Relancable dit si l'admin peut envoyer la mise à jour à ce boîtier.

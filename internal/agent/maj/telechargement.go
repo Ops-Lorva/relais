@@ -30,7 +30,7 @@ var (
 	ErrDemande   = errors.New("maj : demande invalide")
 	ErrEmpreinte = errors.New("maj : empreinte du paquet différente")
 	// ErrRetrogradation : version inférieure ou égale à celle qui tourne.
-	ErrRetrogradation = errors.New("maj : version inférieure ou égale à celle installée")
+	ErrRetrogradation = errors.New(agentproto.RaisonMajRetrogradation)
 )
 
 // enCours : une application plus ancienne est tenue pour abandonnée

@@ -574,6 +574,10 @@ type EtatReglages struct {
 	Avertissement string `json:"avertissement,omitempty"`
 }
 
+// RaisonMajRetrogradation commence la raison d'un maj.etat refusé par
+// l'anti-retour de l'agent ; le hub la traduit.
+const RaisonMajRetrogradation = "maj : version inférieure ou égale à celle installée"
+
 // AvertissementNTPAbsent : systemd-timesyncd absent, l'heure n'est pas
 // réglée par le boîtier ; le reste des réglages est appliqué.
 const AvertissementNTPAbsent = "ntp_absent"

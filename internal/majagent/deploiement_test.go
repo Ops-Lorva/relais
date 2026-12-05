@@ -3,6 +3,7 @@ package majagent
 import (
 	"context"
 	"encoding/hex"
+	"html"
 	"net/http"
 	"net/url"
 	"slices"
@@ -322,5 +323,41 @@ func TestArchitectureDuBoitier(t *testing.T) {
 	dep := b.lancer("0.5.1")
 	if e := b.etatDe(dep, 12); e != EtatIgnore {
 		t.Errorf("architecture inconnue : %s", e)
+	}
+}
+
+// TestRetrogradationRefusee : un boîtier qui tourne une version plus
+// récente est écarté, avec une raison traduite ; un refus d'anti-retour
+// remonté par le boîtier s'affiche traduit, pas en texte brut.
+func TestRetrogradationRefusee(t *testing.T) {
+	b := pret(t)
+	b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.6.0' WHERE id = 5`)
+	b.connecter(ids(4, 13)...)
+	dep := b.lancer("0.5.1")
+	raison := func(id int64) string {
+		var r string
+		b.d.DB.QueryRow(`SELECT IFNULL(raison, '') FROM deploiement_boitiers WHERE deploiement_id = ? AND boitier_id = ?`, dep, id).Scan(&r)
+		return r
+	}
+	if e, r := b.etatDe(dep, 5), raison(5); e != EtatIgnore || r != RaisonPlusRecent {
+		t.Fatalf("boîtier plus récent : %s %q", e, r)
+	}
+	w := b.envoyer(admin, "POST", "/settings/agent/deployments/"+strconv.FormatInt(dep, 10)+"/devices/5/update", url.Values{}, true)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "version plus récente") {
+		t.Errorf("relance : %d\n%s", w.Code, w.Body)
+	}
+	// Boîtier 4 mis à jour sur place entre-temps : il refuse.
+	b.etat(4, agentproto.MajErreur, "0.6.0", "maj : version inférieure ou égale à celle installée : 0.5.1, 0.6.0 tourne")
+	if r := raison(4); r != RaisonRetrogradation {
+		t.Fatalf("refus du boîtier : %q", r)
+	}
+	page := b.envoyer(admin, "GET", "/settings/devices", nil, false).Body.String()
+	for _, attendu := range []string{"version plus ancienne que celle installée, refusée par le boîtier", "version installée plus récente"} {
+		if !strings.Contains(html.UnescapeString(page), attendu) {
+			t.Errorf("carte sans %q", attendu)
+		}
+	}
+	if slices.Contains(b.servis(), 5) {
+		t.Error("paquet plus ancien envoyé")
 	}
 }

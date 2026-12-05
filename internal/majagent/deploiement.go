@@ -29,6 +29,10 @@ const (
 	RaisonArchInconnue = "arch_inconnue" // architecture du boîtier inconnue
 	RaisonSansPaquet   = "sans_paquet"   // pas de paquet signé pour son architecture
 	RaisonSansReponse  = "sans_reponse"  // rien remonté en DelaiSansReponse
+	RaisonPlusRecent   = "plus_recent"   // le boîtier tourne une version plus récente
+	// RaisonRetrogradation : refus d'anti-retour remonté par le boîtier
+	// (agentproto.RaisonMajRetrogradation).
+	RaisonRetrogradation = "retrogradation"
 )
 
 // Politiques (réglage maj_agent).
@@ -166,6 +170,8 @@ func (s *service) lancer(ctx context.Context, u *app.Utilisateur, version string
 			return 0, err
 		case agentproto.AgentSansScripts(b.version):
 			c.etat, c.raison = EtatIgnore, RaisonAgentAncien
+		case plusRecent(b.version, version):
+			c.etat, c.raison = EtatIgnore, RaisonPlusRecent
 		case arch == "":
 			c.etat, c.raison = EtatIgnore, RaisonArchInconnue
 		case signes[arch].ID == 0:
@@ -451,7 +457,11 @@ func (s *service) recevoirEtat(boitierID int64, m agentproto.Message) {
 		return // état déjà noté (renvoyé à la reconnexion)
 	}
 	if echec(e.Etat) {
-		if err := s.echouer(ctx, dep, boitierID, e.Etat, raisonCourte(e.Raison)); err != nil {
+		raison := raisonCourte(e.Raison)
+		if strings.HasPrefix(raison, agentproto.RaisonMajRetrogradation) {
+			raison = RaisonRetrogradation
+		}
+		if err := s.echouer(ctx, dep, boitierID, e.Etat, raison); err != nil {
 			logf("boîtier %d : %v", boitierID, err)
 		}
 		return
@@ -464,6 +474,12 @@ func (s *service) recevoirEtat(boitierID int64, m agentproto.Message) {
 	if e.Etat == agentproto.MajOK {
 		journaliser(ctx, s.d, nil, &boitierID, "majagent.audit.updated", e.Version)
 	}
+}
+
+// plusRecent dit si la version de l'agent (« v » toléré) est plus récente
+// que cible : le boîtier refuserait d'y revenir (anti-retour).
+func plusRecent(agent, cible string) bool {
+	return agent != "" && comparerVersions(strings.TrimPrefix(agent, "v"), cible) > 0
 }
 
 // raisonCourte borne la raison remontée par le boîtier.
@@ -561,6 +577,9 @@ func (s *service) ecarte(ctx context.Context, dep deploiement, boitierID int64) 
 	}
 	if agentproto.AgentSansScripts(version) {
 		return ErrAgentAncien
+	}
+	if plusRecent(version, dep.version) {
+		return ErrPlusRecent
 	}
 	arch, err := archBoitier(ctx, s.d, boitierID)
 	if err != nil {

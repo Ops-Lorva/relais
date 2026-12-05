@@ -60,6 +60,9 @@ var (
 	ErrAgentAncien  = errors.New("majagent: agent antérieur à 0.5.0")
 	ErrArchInconnue = errors.New("majagent: architecture du boîtier inconnue")
 	ErrSansPaquet   = errors.New("majagent: pas de paquet signé pour l'architecture du boîtier")
+	// ErrPlusRecent : le boîtier tourne une version plus récente que celle
+	// du déploiement (RaisonPlusRecent) ; il refuserait d'y revenir.
+	ErrPlusRecent = errors.New("majagent: le boîtier tourne une version plus récente")
 )
 
 // Délais du déploiement progressif (décision 7).
