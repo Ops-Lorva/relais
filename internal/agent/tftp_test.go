@@ -56,7 +56,7 @@ func lancerTFTP(t *testing.T, f *Fichiers, depots string) netip.AddrPort {
 	}
 	ctx, fin := context.WithCancel(context.Background())
 	fini := make(chan error, 1)
-	go func() { fini <- servirTFTP(ctx, c, f, depots) }()
+	go func() { fini <- ServirTFTPSur(ctx, c, f, depots) }()
 	t.Cleanup(func() {
 		fin()
 		if err := <-fini; err != nil {

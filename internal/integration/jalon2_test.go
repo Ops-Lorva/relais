@@ -276,7 +276,6 @@ func appairerBoitierTest(t *testing.T, h *hub, code, nomHote string) *boitierTun
 	if b.Fichiers, err = agent.OuvrirFichiers(dossier, b.http, urlFichiers, b.Etat.Jeton); err != nil {
 		t.Fatal(err)
 	}
-	b.TFTP = fmt.Sprintf("127.0.0.1:%d", portLibre(t, "udp"))
 	b.HTTP = fmt.Sprintf("127.0.0.1:%d", portLibre(t, "tcp"))
 	return b
 }
@@ -291,9 +290,24 @@ func (b *boitierTunnel) lancer(t *testing.T) (arreter func()) {
 	ctx, annuler := context.WithCancel(context.Background())
 	var services sync.WaitGroup
 	services.Add(3)
+	// TFTP : port choisi par le système à la première ouverture, repris
+	// tel quel quand le boîtier est relancé. Un port tiré puis relâché
+	// avant l'écoute pouvait être pris entre-temps par un autre test.
+	adresseTFTP := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)}
+	if b.TFTP != "" {
+		var err error
+		if adresseTFTP, err = net.ResolveUDPAddr("udp4", b.TFTP); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tftp, err := net.ListenUDP("udp4", adresseTFTP)
+	if err != nil {
+		t.Fatalf("TFTP : %v", err)
+	}
+	b.TFTP = tftp.LocalAddr().String()
 	go func() {
 		defer services.Done()
-		if err := agent.ServirTFTP(ctx, b.TFTP, b.Fichiers, filepath.Join(dossier, agent.DossierDepots)); err != nil {
+		if err := agent.ServirTFTPSur(ctx, tftp, b.Fichiers, filepath.Join(dossier, agent.DossierDepots)); err != nil {
 			t.Errorf("TFTP : %v", err)
 		}
 	}()

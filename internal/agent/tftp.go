@@ -61,6 +61,12 @@ func ServirTFTP(ctx context.Context, adresse string, f *Fichiers, depots string)
 	return servirTFTP(ctx, c, f, depots)
 }
 
+// ServirTFTPSur est ServirTFTP sur une socket déjà ouverte (port choisi
+// par le système), qu'il ferme à la fin.
+func ServirTFTPSur(ctx context.Context, c *net.UDPConn, f *Fichiers, depots string) error {
+	return servirTFTP(ctx, c, f, depots)
+}
+
 // surLeTunnel dit si un paquet reçu sur l'interface ifindex, à l'adresse
 // local, est arrivé par le tunnel ; remplacé en test.
 var surLeTunnel = func(ifindex int, local netip.Addr) bool {
