@@ -643,6 +643,43 @@ func TestFichierPrepareAvant(t *testing.T) {
 	}
 }
 
+// TestFichierSensibleEleve : un fichier d'un dossier sensible passé en
+// paramètre exige l'élévation, même pour un script qui n'en demande pas ;
+// il ne part que vers un boîtier de son site, et l'envoi est journalisé.
+func TestFichierSensibleEleve(t *testing.T) {
+	b := nouveauBanc(t)
+	for _, q := range []string{
+		`INSERT INTO dossiers (id, parent_id, nom, site_id, cree_le) VALUES (3, NULL, '', 1, 0), (2, NULL, '', 2, 0)`,
+		`INSERT INTO dossiers (id, parent_id, nom, site_id, cree_le, sensible) VALUES (4, 3, 'Configurations', 1, 0, 1), (6, 2, 'Configurations', 2, 0, 1)`,
+		`INSERT INTO fichiers (id, dossier_id, nom, taille, sha512, md5, type, chemin) VALUES (8, 4, 'sw-coeur.cfg', 10, 'x', 'abc', 'ios', 'bibliotheque/8'),
+			(9, 6, 'sw-est.cfg', 10, 'x', 'def', 'ios', 'bibliotheque/9')`,
+	} {
+		if _, err := b.d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	totp := b.hubSession(b.session(lea.ID, "totp"))
+	if w := poster(totp, "/devices/1/scripts/12", url.Values{"image": {"8"}}); w.Code != http.StatusForbidden {
+		t.Fatalf("sans élévation : %d", w.Code)
+	}
+	if n := len(envois[agentproto.FichierPreparer](b, agentproto.TFichierPreparer)); n != 0 {
+		t.Fatalf("%d préparation(s) sans élévation", n)
+	}
+	if w := poster(b.hub(bruno), "/devices/1/scripts/12", url.Values{"image": {"9"}}); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("fichier sensible d'un autre site : %d", w.Code)
+	}
+	if n := len(envois[agentproto.FichierPreparer](b, agentproto.TFichierPreparer)); n != 0 {
+		t.Fatalf("%d préparation(s) vers un autre site", n)
+	}
+	b.lancer(lea, 1, scriptMaj, url.Values{"image": {"8"}})
+	if p := envois[agentproto.FichierPreparer](b, agentproto.TFichierPreparer); len(p) != 1 || p[0].ID != 8 {
+		t.Fatalf("préparations %+v", p)
+	}
+	if j := b.journal("library.audit.sensitive_sent"); len(j) != 1 {
+		t.Fatalf("journal : %q", j)
+	}
+}
+
 // TestSuiviDirect : étapes, lignes et fin relayées en SSE ; la sortie est
 // gardée chiffrée et relue sur la page.
 func TestSuiviDirect(t *testing.T) {

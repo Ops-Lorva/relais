@@ -35,6 +35,11 @@ var (
 	ErrHorsLigne = errors.New("transferts: boîtier hors ligne")
 	// ErrDuree : fenêtre de service hors de ]0, DureeMax].
 	ErrDuree = errors.New("transferts: durée refusée")
+	// ErrElevation : fichier sensible, requête sans élévation.
+	ErrElevation = errors.New("transferts: fichier sensible, élévation requise")
+	// ErrSensible : fichier sensible refusé pour ce boîtier ou cet
+	// utilisateur (autre site, ou droit d'agir manquant sur son site).
+	ErrSensible = errors.New("transferts: fichier sensible refusé")
 )
 
 // fichier est ce que le hub dit au boîtier d'un fichier à préparer.
@@ -51,6 +56,47 @@ func lireFichier(ctx context.Context, db *sql.DB, id int64) (fichier, error) {
 		return f, ErrIntrouvable
 	}
 	return f, err
+}
+
+// ControlerSensible dit si le fichier est rangé dans un dossier sensible
+// (ou sous l'un d'eux) et, s'il l'est, vérifie qu'il peut partir vers un
+// boîtier du site boitierSite (nil : sans site) : requête sous élévation
+// (ErrElevation sinon), u peut agir sur le site du fichier et le boîtier
+// est de ce même site (ErrSensible sinon ; un fichier sans site : admin,
+// vers un boîtier sans site). ErrIntrouvable si le fichier n'existe pas.
+// Tout chemin qui fait partir un fichier vers un boîtier passe par ici :
+// Preparer, et les opérations qui inscrivent leur transfert elles-mêmes.
+func ControlerSensible(ctx context.Context, db *sql.DB, u *app.Utilisateur, boitierSite *int64, fichierID int64) (bool, error) {
+	var site sql.NullInt64
+	var sensible sql.NullInt64
+	err := db.QueryRowContext(ctx, `WITH RECURSIVE ascendants (id, parent_id, sensible) AS (
+			SELECT d.id, d.parent_id, d.sensible FROM dossiers d JOIN fichiers f ON f.dossier_id = d.id WHERE f.id = ?
+			UNION ALL
+			SELECT d.id, d.parent_id, d.sensible FROM dossiers d JOIN ascendants a ON d.id = a.parent_id
+		) SELECT (SELECT d.site_id FROM dossiers d JOIN fichiers f ON f.dossier_id = d.id WHERE f.id = ?), MAX(sensible) FROM ascendants`,
+		fichierID, fichierID).Scan(&site, &sensible)
+	if err != nil {
+		return false, err
+	}
+	if !sensible.Valid {
+		return false, ErrIntrouvable
+	}
+	if sensible.Int64 == 0 {
+		return false, nil
+	}
+	if !auth.Eleve(ctx) {
+		return true, ErrElevation
+	}
+	var siteFichier *int64
+	if site.Valid {
+		siteFichier = &site.Int64
+	}
+	memeSite := (siteFichier == nil && boitierSite == nil) ||
+		(siteFichier != nil && boitierSite != nil && *siteFichier == *boitierSite)
+	if !memeSite || !auth.PeutAgir(u, siteFichier) {
+		return true, ErrSensible
+	}
+	return true, nil
 }
 
 // Preparer demande au boîtier de télécharger le fichier et de le servir
@@ -79,6 +125,10 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, f
 		return 0, ErrIntrouvable
 	}
 	f, err := lireFichier(ctx, d.DB, fichierID)
+	if err != nil {
+		return 0, err
+	}
+	sensible, err := ControlerSensible(ctx, d.DB, u, siteID, fichierID)
 	if err != nil {
 		return 0, err
 	}
@@ -126,7 +176,18 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, f
 	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, &boitierID, action, f.nom); err != nil {
 		log.Printf("transferts: journal : %v", err)
 	}
+	if sensible {
+		if err := JournaliserSensible(ctx, d.DB, u, boitierID, f.nom); err != nil {
+			log.Printf("transferts: journal : %v", err)
+		}
+	}
 	return id, nil
+}
+
+// JournaliserSensible inscrit au journal l'envoi du fichier sensible nom
+// vers le boîtier, comme son téléchargement.
+func JournaliserSensible(ctx context.Context, db *sql.DB, u *app.Utilisateur, boitierID int64, nom string) error {
+	return journal.Ecrire(ctx, db, &u.ID, u.Nom, &boitierID, "library.audit.sensitive_sent", nom)
 }
 
 // Brancher abonne les transferts aux réponses des boîtiers : fichier.pret

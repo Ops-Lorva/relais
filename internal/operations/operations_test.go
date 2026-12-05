@@ -254,6 +254,48 @@ func TestPreparerControles(t *testing.T) {
 	}
 }
 
+// TestPreparerFichierSensible : une configuration (dossier sensible) ne
+// part vers le boîtier que sous élévation, depuis le dossier du site du
+// boîtier ; une configuration sans site ne part pas vers un boîtier de
+// site. L'envoi accepté est journalisé comme un envoi sensible.
+func TestPreparerFichierSensible(t *testing.T) {
+	b := nouveauBanc(t)
+	for _, q := range []string{
+		`INSERT INTO dossiers (id, parent_id, nom, site_id) VALUES (3, NULL, '', 1)`,
+		`INSERT INTO dossiers (id, parent_id, nom, site_id, sensible) VALUES (4, 3, 'Configurations', 1, 1), (5, 1, 'Configurations', NULL, 1)`,
+		`INSERT INTO fichiers (id, dossier_id, nom, taille, sha512, md5, type, compatibilite, chemin) VALUES
+			(60, 4, 'sw-accueil_2026-12-05_0100.cfg', 10, 'sha-c1', 'md5-c1', '', '', 'f/60'),
+			(61, 5, 'sw-x_2026-12-05_0100.cfg', 10, 'sha-c2', 'md5-c2', '', '', 'f/61')`,
+	} {
+		if _, err := b.d.DB.Exec(q); err != nil {
+			t.Fatalf("%s : %v", q, err)
+		}
+	}
+	eleve := auth.MarquerEleve(context.Background())
+	dem := b.demande()
+	dem.FichierID = 60
+	if _, err := operations.Preparer(context.Background(), b.d, lea, dem); !errors.Is(err, operations.ErrFichier) {
+		t.Errorf("sans élévation : %v", err)
+	}
+	dem.FichierID = 61
+	if _, err := operations.Preparer(eleve, b.d, bruno, dem); !errors.Is(err, operations.ErrFichier) {
+		t.Errorf("configuration sans site vers un boîtier de site : %v", err)
+	}
+	var n int
+	b.d.DB.QueryRow(`SELECT COUNT(*) FROM operations`).Scan(&n)
+	if n != 0 {
+		t.Fatalf("%d opérations inscrites après des refus", n)
+	}
+	dem.FichierID = 60
+	if _, err := operations.Preparer(eleve, b.d, lea, dem); err != nil {
+		t.Fatalf("élevé, configuration du site : %v", err)
+	}
+	b.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'library.audit.sensitive_sent' AND detail = 'sw-accueil_2026-12-05_0100.cfg'`).Scan(&n)
+	if n != 1 {
+		t.Errorf("%d ligne(s) de journal sensible", n)
+	}
+}
+
 // TestPreparerSurConnexion : une opération vise le boîtier et une de ses
 // connexions (console, adresse SSH déclarée), sans équipement : le hub ne
 // contrôle ni le modèle ni la place (le script le fait au lancement),

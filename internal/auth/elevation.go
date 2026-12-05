@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -39,8 +40,26 @@ func ExigerElevation(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
 			refuserElevation(w, r, d)
 			return
 		}
-		h(w, r)
+		h(w, r.WithContext(MarquerEleve(r.Context())))
 	}
+}
+
+// cleEleve marque le contexte d'une requête passée par ExigerElevation.
+type cleEleve struct{}
+
+// MarquerEleve rend ctx marqué « sous élévation ». Réservé à
+// ExigerElevation (et aux tests) : un contexte ne se marque qu'après une
+// revalidation.
+func MarquerEleve(ctx context.Context) context.Context {
+	return context.WithValue(ctx, cleEleve{}, true)
+}
+
+// Eleve dit si ctx est celui d'une requête passée par ExigerElevation :
+// les contrôles au plus près d'une action sensible (préparer un fichier
+// sensible sur un boîtier…) s'y fient, quel que soit le chemin suivi.
+func Eleve(ctx context.Context) bool {
+	v, _ := ctx.Value(cleEleve{}).(bool)
+	return v
 }
 
 // jetonElevation lit le jeton présenté par la requête, sans lire un corps

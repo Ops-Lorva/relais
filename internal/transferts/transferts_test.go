@@ -19,6 +19,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/store"
 	"github.com/Ops-Lorva/relais/internal/transferts"
@@ -410,5 +411,82 @@ func TestSourceTunnelUsurpee(t *testing.T) {
 	}
 	if c := demander("203.0.113.7:40000", false); c != http.StatusOK {
 		t.Errorf("URL publique : %d", c)
+	}
+}
+
+// TestPreparerSensible : un fichier d'un dossier sensible ne part vers un
+// boîtier que sous élévation, si l'utilisateur peut agir sur le site du
+// fichier et que le boîtier est de ce site ; chaque envoi est journalisé
+// comme un envoi sensible. Sinon rien n'est préparé ni envoyé. Une
+// configuration sans site (Résultats › Configurations) ne part que par un
+// admin, vers un boîtier sans site.
+func TestPreparerSensible(t *testing.T) {
+	d, fa, _ := banc(t)
+	ctx := context.Background()
+	if _, err := d.DB.Exec(`INSERT INTO boitiers (id, nom, site_id, jeton_hash, cree_le) VALUES (7, 'Relais-07', NULL, 'h7', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	fa.Connecter(7)
+	dos, err := bibliotheque.DossierSensibleDuSite(ctx, d, 1, bibliotheque.DossierConfigurations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := bibliotheque.AjouterFichier(ctx, d, dos, "sw-01_2026-12-05_0100.cfg", strings.NewReader("hostname sw-01\n"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sansSite, err := bibliotheque.DossierResultatsSensible(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfgSansSite, err := bibliotheque.AjouterFichier(ctx, d, sansSite, "sw-07_2026-12-05_0100.cfg", strings.NewReader("hostname sw-07\n"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eleve := auth.MarquerEleve(ctx)
+	refus := []struct {
+		nom       string
+		ctx       context.Context
+		u         *app.Utilisateur
+		boitier   int64
+		fichierID int64
+		attendu   error
+	}{
+		{"technicien du site sans élévation", ctx, lea, 4, cfg, transferts.ErrElevation},
+		{"admin sans élévation", ctx, bruno, 4, cfg, transferts.ErrElevation},
+		{"boîtier d'un autre site", eleve, bruno, 2, cfg, transferts.ErrSensible},
+		{"boîtier sans site", eleve, bruno, 7, cfg, transferts.ErrSensible},
+		{"sans site, par un technicien", eleve, lea, 7, cfgSansSite, transferts.ErrSensible},
+		{"sans site, vers un boîtier de site", eleve, bruno, 4, cfgSansSite, transferts.ErrSensible},
+	}
+	for _, c := range refus {
+		if _, err := transferts.Preparer(c.ctx, d, c.u, c.boitier, c.fichierID, 2*time.Hour); !errors.Is(err, c.attendu) {
+			t.Errorf("%s : %v, %v attendu", c.nom, err, c.attendu)
+		}
+	}
+	var n int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM transferts`).Scan(&n)
+	if n != 0 || len(fa.Envois()) != 0 {
+		t.Fatalf("après des refus : %d transferts, %d envois", n, len(fa.Envois()))
+	}
+	if _, err := transferts.Preparer(eleve, d, lea, 4, cfg, 2*time.Hour); err != nil {
+		t.Fatalf("technicien du site, élevé, boîtier du site : %v", err)
+	}
+	if _, err := transferts.Preparer(eleve, d, bruno, 7, cfgSansSite, 2*time.Hour); err != nil {
+		t.Fatalf("admin, élevé, sans site : %v", err)
+	}
+	rows, err := d.DB.Query(`SELECT detail FROM journal WHERE action = 'library.audit.sensitive_sent' ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var j []string
+	for rows.Next() {
+		var s string
+		rows.Scan(&s)
+		j = append(j, s)
+	}
+	if len(j) != 2 || j[0] != "sw-01_2026-12-05_0100.cfg" || j[1] != "sw-07_2026-12-05_0100.cfg" {
+		t.Errorf("journal des envois sensibles : %q", j)
 	}
 }

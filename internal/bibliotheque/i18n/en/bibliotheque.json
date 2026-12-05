@@ -61,6 +61,5 @@
   "library.error.results_site": "Results go to a library folder",
   "library.audit.results_folder": "Stores script results in folder",
   "library.sensitive": "Sensitive",
-  "library.audit.sensitive_download": "Downloads the sensitive file",
-  "library.audit.sensitive_sent": "Sends the sensitive file"
+  "library.audit.sensitive_download": "Downloads the sensitive file"
 }

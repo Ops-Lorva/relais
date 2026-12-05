@@ -198,7 +198,8 @@ func dureeMax(m manifeste.Manifeste) time.Duration {
 
 // lancer sert POST /devices/{id}/scripts/{script} : valide le formulaire,
 // prépare les fichiers, lit les secrets et envoie execution.lancer. Un
-// script sensible (Sensible) exige l'élévation.
+// script sensible (Sensible), ou un fichier d'un dossier sensible passé en
+// paramètre, exige l'élévation.
 func (h *hub) lancer(w http.ResponseWriter, r *http.Request) {
 	b, ok := h.boitierVisible(w, r)
 	if !ok {
@@ -208,11 +209,34 @@ func (h *hub) lancer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.Sensible() {
+	if s.Sensible() || h.fichierSensiblePoste(r, s) {
 		auth.ExigerElevation(h.d, func(w http.ResponseWriter, r *http.Request) { h.lancerScript(w, r, b, s) })(w, r)
 		return
 	}
 	h.lancerScript(w, r, b, s)
+}
+
+// fichierSensiblePoste dit si l'un des fichiers postés dans un paramètre
+// fichier du script est rangé dans un dossier sensible. Un fichier
+// invisible ou inconnu n'en est pas un ici : la validation le refuse.
+func (h *hub) fichierSensiblePoste(r *http.Request, s script) bool {
+	ctx := r.Context()
+	u := app.UtilisateurDe(ctx)
+	for _, p := range s.m.Parametres {
+		if p.Type != "fichier" {
+			continue
+		}
+		for _, x := range strings.Fields(r.PostFormValue(p.ID)) {
+			id, err := strconv.ParseInt(x, 10, 64)
+			if err != nil || bibliotheque.FichierVisible(ctx, h.d, u, id) != nil {
+				continue
+			}
+			if sensible, err := bibliotheque.Sensible(ctx, h.d, id); err != nil || sensible {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // refus est un lancement refusé : code HTTP, message général, erreurs par
@@ -421,6 +445,10 @@ func (h *hub) preparer(ctx context.Context, u *app.Utilisateur, b boitier, s scr
 			for _, x := range strings.Fields(v) {
 				id, err := strconv.ParseInt(x, 10, 64)
 				if err != nil || bibliotheque.FichierVisible(ctx, h.d, u, id) != nil {
+					return nil, invalide(c.ID, "executions.error.file")
+				}
+				// Fichier sensible : élévation, site du boîtier, droit d'agir.
+				if _, err := transferts.ControlerSensible(ctx, h.d.DB, u, b.siteID, id); err != nil {
 					return nil, invalide(c.ID, "executions.error.file")
 				}
 				var nom, md5 string

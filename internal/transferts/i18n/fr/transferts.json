@@ -2,5 +2,6 @@
   "transfers.audit.prepared": "Prépare un fichier sur le boîtier",
   "transfers.audit.extended": "Prolonge un fichier sur le boîtier",
   "transfers.audit.ready": "Fichier prêt sur le boîtier",
-  "transfers.audit.failed": "Échec de la préparation d'un fichier"
+  "transfers.audit.failed": "Échec de la préparation d'un fichier",
+  "library.audit.sensitive_sent": "Envoie le fichier sensible"
 }

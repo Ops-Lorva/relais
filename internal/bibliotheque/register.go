@@ -750,18 +750,14 @@ func envoyerVers(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		afficherFichier(w, r, d, id, http.StatusBadRequest, i18n.TC(ctx, "library.send.error.duration"))
 		return
 	}
-	sensible, err := Sensible(ctx, d, id)
-	if err != nil {
-		erreur(w, r, err)
-		return
-	}
+	// Un fichier sensible : élévation (siSensible), droit d'agir sur son
+	// site, boîtier du même site et journal, contrôlés par Preparer.
 	_, err = transferts.Preparer(ctx, d, app.UtilisateurDe(ctx), *boitier, id, time.Duration(heures)*time.Hour)
-	if err == nil && sensible {
-		err = journaliserEnvoiSensible(ctx, d, *boitier, id)
-	}
 	switch {
 	case errors.Is(err, transferts.ErrIntrouvable):
 		introuvable(w, r)
+	case errors.Is(err, transferts.ErrElevation), errors.Is(err, transferts.ErrSensible):
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
 	case errors.Is(err, transferts.ErrHorsLigne):
 		afficherFichier(w, r, d, id, http.StatusConflict, i18n.TC(ctx, "library.send.error.offline"))
 	case err != nil:
@@ -769,15 +765,4 @@ func envoyerVers(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	default:
 		http.Redirect(w, r, "/library/files/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 	}
-}
-
-// journaliserEnvoiSensible inscrit au journal l'envoi du fichier sensible
-// id vers le boîtier.
-func journaliserEnvoiSensible(ctx context.Context, d *app.Deps, boitierID, id int64) error {
-	f, err := lireFichier(ctx, d, id)
-	if err != nil {
-		return err
-	}
-	u := app.UtilisateurDe(ctx)
-	return journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, &boitierID, "library.audit.sensitive_sent", f.Nom)
 }

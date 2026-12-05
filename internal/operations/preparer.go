@@ -22,6 +22,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 	"github.com/Ops-Lorva/relais/internal/publication"
+	"github.com/Ops-Lorva/relais/internal/transferts"
 )
 
 // Durees : durées de validité proposées, en jours (décision 6 : 7 au
@@ -169,6 +170,7 @@ type fichier struct {
 	Nom, Type, Compat, SHA512, MD5 string
 	Taille                         int64
 	siteID                         *int64
+	sensible                       bool // rangé dans un dossier sensible
 }
 
 // lireFichier rend le fichier s'il est visible par u, de la bibliothèque
@@ -198,6 +200,15 @@ func lireFichier(ctx context.Context, d *app.Deps, u *app.Utilisateur, b boitier
 	if filtre != "" && !strings.EqualFold(f.Type, filtre) {
 		return f, ErrFichier
 	}
+	// Fichier sensible : élévation, boîtier de son site, droit d'agir.
+	sensible, err := transferts.ControlerSensible(ctx, d.DB, u, b.siteID, id)
+	switch {
+	case errors.Is(err, transferts.ErrElevation), errors.Is(err, transferts.ErrSensible), errors.Is(err, transferts.ErrIntrouvable):
+		return f, ErrFichier
+	case err != nil:
+		return f, err
+	}
+	f.sensible = sensible
 	return f, nil
 }
 
@@ -420,6 +431,11 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, dem Demande)
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err
+	}
+	if f.sensible {
+		if err := transferts.JournaliserSensible(ctx, d.DB, u, b.ID, f.Nom); err != nil {
+			log.Printf("operations: journal : %v", err)
+		}
 	}
 	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, &b.ID, "operations.audit.prepared", fmt.Sprintf("%d %s (%s %s)", id, titre, s.sp.Slug, s.sp.Version)); err != nil {
 		log.Printf("operations: journal : %v", err)

@@ -2,5 +2,6 @@
   "transfers.audit.prepared": "Prepares a file on the device",
   "transfers.audit.extended": "Extends a file on the device",
   "transfers.audit.ready": "File ready on the device",
-  "transfers.audit.failed": "File preparation failed"
+  "transfers.audit.failed": "File preparation failed",
+  "library.audit.sensitive_sent": "Sends the sensitive file"
 }
