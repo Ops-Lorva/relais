@@ -244,3 +244,34 @@ func TestConstruire(t *testing.T) {
 		t.Errorf("Selection : %+v", got)
 	}
 }
+
+// TestSiteParDefautSelonLeSelecteur : le site par défaut (Bureau) n'est
+// jamais proposé ni ajouté dans l'accès des utilisateurs (« gs », ouvert à
+// tous) ; une cible de publication (« gsd ») le propose et le retient.
+func TestSiteParDefautSelonLeSelecteur(t *testing.T) {
+	d := preparer(t)
+	ctx := context.Background()
+	apptest.SiteParDefaut(t, d.DB, 30, "Bureau")
+	for _, c := range []struct {
+		types string
+		oui   bool
+	}{{"gs", false}, {"s", false}, {"gsd", true}} {
+		l, _, err := Chercher(ctx, d, c.types, "bur", Selection{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if propose := len(l) == 1 && l[0].ID == 30; propose != c.oui {
+			t.Errorf("%s : propositions %+v", c.types, l)
+		}
+		sel, err := AppliquerTypes(ctx, d, c.types, Selection{}, "+s30")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if retenu := slices.Contains(sel.Sites, 30); retenu != c.oui {
+			t.Errorf("%s : sélection %+v", c.types, sel)
+		}
+	}
+	if s, _ := Construire(ctx, d, "cible", "gsd", Selection{}); s.Types != "gsd" || !s.AvecSites() || !s.AvecGroupes() {
+		t.Errorf("types %q", s.Types)
+	}
+}

@@ -219,7 +219,7 @@ func afficherPublier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int
 	for _, b := range sa.Boitiers {
 		f.Coches[b] = true
 	}
-	if f.Sel, err = selecteur.Construire(ctx, d, champCible, "gs", sa.Sel); err != nil {
+	if f.Sel, err = selecteur.Construire(ctx, d, champCible, "gsd", sa.Sel); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
@@ -312,7 +312,7 @@ func publierHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if action != "" {
 		// Action du sélecteur : la page se réaffiche, rien n'est publié.
 		var err error
-		if sa.Sel, err = selecteur.Appliquer(ctx, d, sel, action); err != nil {
+		if sa.Sel, err = selecteur.AppliquerTypes(ctx, d, "gsd", sel, action); err != nil {
 			erreurInterne(w, r, err)
 			return
 		}

@@ -52,7 +52,9 @@ type Resultat struct {
 
 // Selecteur est la donnée du gabarit selecteur.
 type Selecteur struct {
-	// Nom préfixe les champs du formulaire ; Types : « gs », « g » ou « s ».
+	// Nom préfixe les champs du formulaire ; Types : « gs », « g » ou
+	// « s », et « gsd » qui propose aussi le site par défaut (cible de
+	// publication ; jamais dans un accès, il est ouvert à tous).
 	Nom, Types string
 	Groupes    []Element
 	Sites      []Element
@@ -161,10 +163,22 @@ func Lire(r *http.Request, nom string) (sel Selection, action, q string) {
 // Types rend les types proposés, « gs » si t n'est pas reconnu.
 func Types(t string) string {
 	switch t {
-	case "g", "s":
+	case "g", "s", "gsd":
 		return t
 	}
 	return "gs"
+}
+
+// avecDefaut dit si les types proposent le site par défaut.
+func avecDefaut(types string) bool { return strings.Contains(types, "d") }
+
+// filtreDefaut rend la condition SQL sur sites qui écarte le site par
+// défaut, sauf si les types le proposent.
+func filtreDefaut(types string) string {
+	if avecDefaut(types) {
+		return "1"
+	}
+	return "par_defaut = 0"
 }
 
 // Appliquer applique l'action a à sel : « +gN » ajoute un groupe en cours
@@ -173,6 +187,12 @@ func Types(t string) string {
 // défaut, ouvert à tous) ; « -gN », « -sN » retirent. Toute autre action
 // laisse sel tel quel.
 func Appliquer(ctx context.Context, d *app.Deps, sel Selection, a string) (Selection, error) {
+	return AppliquerTypes(ctx, d, "gs", sel, a)
+}
+
+// AppliquerTypes est Appliquer pour un sélecteur de types donnés : avec
+// « gsd », « +sN » accepte aussi le site par défaut.
+func AppliquerTypes(ctx context.Context, d *app.Deps, types string, sel Selection, a string) (Selection, error) {
 	if len(a) < 3 || (a[0] != '+' && a[0] != '-') {
 		return sel, nil
 	}
@@ -199,7 +219,7 @@ func Appliquer(ctx context.Context, d *app.Deps, sel Selection, a string) (Selec
 		sel.Sites = slices.DeleteFunc(sel.Sites, func(s int64) bool { return couverts[s] })
 	case "+s":
 		var n int
-		if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sites WHERE id = ? AND par_defaut = 0`, id).Scan(&n); err != nil || n == 0 {
+		if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sites WHERE id = ? AND `+filtreDefaut(Types(types)), id).Scan(&n); err != nil || n == 0 {
 			return sel, err
 		}
 		couverts, err := sitesDesGroupes(ctx, d, sel.Groupes)
@@ -263,7 +283,8 @@ func Couverts(ctx context.Context, d *app.Deps, sel Selection) (int, error) {
 func plier(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
 // Chercher rend les propositions pour q selon les types : groupes en
-// cours puis sites dont le nom contient q (hors site par défaut), Limite
+// cours puis sites dont le nom contient q (hors site par défaut, sauf
+// types « gsd »), Limite
 // de chaque au plus, hors sélection ; reste est le nombre de propositions au-delà. Un site couvert
 // par un groupe retenu porte Via.
 func Chercher(ctx context.Context, d *app.Deps, types, q string, sel Selection) (l []Resultat, reste int, err error) {
@@ -309,7 +330,7 @@ func Chercher(ctx context.Context, d *app.Deps, types, q string, sel Selection) 
 			return nil, 0, err
 		}
 	}
-	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom FROM sites WHERE par_defaut = 0 AND id NOT IN (SELECT value FROM json_each(?))
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom FROM sites WHERE `+filtreDefaut(types)+` AND id NOT IN (SELECT value FROM json_each(?))
 		ORDER BY nom COLLATE NOCASE, id`, jsonIDs(sel.Sites))
 	if err != nil {
 		return nil, 0, err

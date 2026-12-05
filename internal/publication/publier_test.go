@@ -463,3 +463,19 @@ func TestPublierVersGroupe(t *testing.T) {
 		t.Errorf("cible sites et boîtier : %s", cible)
 	}
 }
+
+// TestPublierVersBureau : le site par défaut se choisit comme cible de
+// publication (le sélecteur le propose et le retient).
+func TestPublierVersBureau(t *testing.T) {
+	b := nouveauBanc(t)
+	b.creerCleHub()
+	apptest.SiteParDefaut(t, b.d.DB, 40, "Bureau")
+	page := b.envoyer(admin, "GET", "/scripts/10/publications/new", nil).Body.String()
+	if !strings.Contains(page, `data-types="gsd"`) {
+		t.Fatalf("sélecteur sans le site par défaut :\n%s", page)
+	}
+	w := b.envoyer(admin, "POST", "/scripts/10/publications/new", url.Values{"cible": {"selection"}, "pk": {"dest:+s40"}})
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="dest.s" value="40"`) {
+		t.Fatalf("ajout du Bureau : %d\n%s", w.Code, w.Body)
+	}
+}

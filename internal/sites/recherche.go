@@ -32,7 +32,7 @@ func rechercher(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if p.Get("vue") == "corps" {
 		gabarit = "selecteur-corps"
 		var err error
-		if sel, err = selecteur.Appliquer(ctx, d, sel, p.Get("a")); err != nil {
+		if sel, err = selecteur.AppliquerTypes(ctx, d, p.Get("types"), sel, p.Get("a")); err != nil {
 			erreurInterne(w, r, err)
 			return
 		}
