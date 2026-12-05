@@ -6,10 +6,9 @@ name: Release (agent)
 # SHA256SUMS dans la Release, puis dépôt APT signé publié sur GitHub Pages (branche gh-pages,
 # dossier apt/). Sans le secret APT_GPG_KEY, la Release est publiée et le
 # dépôt APT laissé tel quel (avertissement).
+# Les versions sont construites hors GitHub Actions : ce workflow ne part plus au tag.
 on:
-  push:
-    tags:
-      - 'agent-*.*.*'
+  workflow_dispatch:
 
 jobs:
   build:

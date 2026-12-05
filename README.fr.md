@@ -42,7 +42,7 @@ Le protocole entre l'agent et le hub est décrit dans [`docs/protocole-agent.md`
 
 ## Fonctionnalités
 
-Ce qui est livré aujourd'hui (hub 0.5.0, agent 0.5.0) :
+Ce qui est livré aujourd'hui (hub 0.6.0, agent 0.6.0) :
 
 ### Hub
 
@@ -102,8 +102,8 @@ Prérequis : Docker avec Compose v2, un nom de domaine servi en HTTPS par un pro
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.5.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.5.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # éditer .env : RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -122,8 +122,8 @@ Procédure complète, proxy inverse, mises à jour, sauvegardes : [`INSTALL.md`]
 Sur un boîtier Debian 13 ou Raspberry Pi OS 13, en root, avec un code d'appairage créé dans le hub (Boîtiers, Ajouter) :
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.5.0/deploy/install.sh \
-  | sudo sh -s -- --version 0.5.0 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.6.0/deploy/install.sh \
+  | sudo sh -s -- --version 0.6.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 Le script ajoute le dépôt APT signé de Relais (`https://ops-lorva.github.io/relais/apt/`, suite `stable` ; la clé de signature est vérifiée contre une empreinte figée dans le script) et en installe le paquet `relais-agent` avec ses dépendances (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). Il demande le nom d'hôte, le fuseau, le SSH par mot de passe et l'accès à la page web depuis le réseau client, tire le Wi‑Fi de gestion et le mot de passe de `tech`, écrit le certificat et l'étiquette (`/root/relais-etiquette.pdf`), appaire le boîtier et démarre le service. Les mots de passe du Wi‑Fi et de `tech` ne s'affichent qu'une fois, à la fin : les noter. Le relancer met à jour ; une installation de l'agent 0.2 est reprise sans perdre son appairage. Pour que le code n'apparaisse pas dans `ps`, le passer dans `RELAIS_PAIRING_CODE` plutôt que par `--code`. Options non interactives, dépannage : [`docs/agent-installation.md`](docs/agent-installation.md).
@@ -194,7 +194,7 @@ Jalons :
 
 1. **Travail à distance** (livré en 0.4.0) : shell du boîtier et outils locaux lancés depuis le hub, rebond SSH par le hub jusqu'au boîtier, terminaux fermés à la perte d'un droit.
 2. **Scripts exécutés** (livré en 0.5.0) : scripts signés lancés sur le boîtier depuis le hub, la page web ou le menu, formulaires générés, coffre d'identifiants, choix de la destination du rapport (bibliothèque ou dossier du site), mise à jour de l'agent pilotée par le hub. Conception : [`docs/scripts.md`](docs/scripts.md) et [`docs/signature.md`](docs/signature.md).
-3. **Équipements et IOS** : équipements suivis par numéro de série, historique et comparaison des configurations, opérations préparées, mise à jour IOS assistée.
+3. **Équipements et IOS** (livré en 0.6.0) : équipements suivis par numéro de série, historique et comparaison des configurations, opérations préparées, mise à jour IOS assistée.
 4. **v1** : documentation publique, audit de sécurité, catalogue officiel publié, release `1.0.0`.
 
 ## Licence

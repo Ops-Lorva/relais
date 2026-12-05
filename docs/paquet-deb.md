@@ -53,9 +53,9 @@ APT_GPG_KEY="$(gpg --armor --export-secret-keys <empreinte>)" scripts/depot-apt.
 
 Le dossier garde les versions déjà publiées ; une version publiée ne change jamais (`depot-apt.sh` refuse un même nom de paquet au contenu différent).
 
-## Publication (CI)
+## Publication
 
-`.github/workflows/release-agent.yml`, au tag `agent-X.Y.Z` :
+Les versions sont construites hors GitHub Actions, avec les étapes de `.github/workflows/release-agent.yml` (gardé, lançable à la main), pour chaque tag `agent-X.Y.Z` :
 
 1. `build` : trois binaires, trois `.deb`, `SHA256SUMS`, Release GitHub ;
 2. `apt` : récupère la branche `gh-pages` (créée vide à la première fois), ajoute les paquets sous `apt/pool/`, refait et signe les index (`scripts/depot-apt.sh`), pousse sur `gh-pages`.

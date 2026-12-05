@@ -42,7 +42,7 @@ The wire protocol between agent and hub is documented in [`docs/protocole-agent.
 
 ## Features
 
-What is shipped today (hub 0.5.0, agent 0.5.0):
+What is shipped today (hub 0.6.0, agent 0.6.0):
 
 ### Hub
 
@@ -102,8 +102,8 @@ Requirements: Docker with Compose v2, a domain name served over HTTPS by a rever
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.5.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.5.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # edit .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -122,8 +122,8 @@ Full procedure, reverse proxy notes, updates, backups: [`INSTALL.md`](INSTALL.md
 On a Debian 13 or Raspberry Pi OS 13 box, as root, with a pairing code created in the hub (Boxes, Add):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.5.0/deploy/install.sh \
-  | sudo sh -s -- --version 0.5.0 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.6.0/deploy/install.sh \
+  | sudo sh -s -- --version 0.6.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 The script adds Relais's signed APT repository (`https://ops-lorva.github.io/relais/apt/`, suite `stable`; the signing key is checked against a fingerprint fixed in the script) and installs the `relais-agent` package from it with its dependencies (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). It asks for the host name, time zone, SSH password login and access to the web page from the client network, draws the management Wi‑Fi and the `tech` password, writes the certificate and the label (`/root/relais-etiquette.pdf`), pairs the box and starts the service. The Wi‑Fi and `tech` passwords are shown once, at the end: write them down. Run it again to update; an agent 0.2 installation is taken over without losing its pairing. To keep the code out of `ps`, pass it in `RELAIS_PAIRING_CODE` instead of `--code`. Non-interactive options, troubleshooting: [`docs/agent-installation.md`](docs/agent-installation.md) (French).
@@ -194,7 +194,7 @@ Milestones:
 
 1. **Remote work** (shipped in 0.4.0): box shell and local tools started from the hub, SSH jump through the hub to the box, terminals closed when a right is lost.
 2. **Script execution** (shipped in 0.5.0): signed scripts run on the box from the hub, the web page or the menu, generated forms, credential vault, choice of where the report goes (library or site folder), agent updates driven by the hub. Design: [`docs/scripts.md`](docs/scripts.md) and [`docs/signature.md`](docs/signature.md) (French).
-3. **Equipment and IOS**: equipment tracked by serial number, configuration history and comparison, prepared operations, assisted IOS upgrade.
+3. **Equipment and IOS** (shipped in 0.6.0): equipment tracked by serial number, configuration history and comparison, prepared operations, assisted IOS upgrade.
 4. **v1**: public documentation, security audit, published official catalogue, release `1.0.0`.
 
 ## License
