@@ -58,5 +58,7 @@
   "backup.day.short.4": "Thu",
   "backup.day.short.5": "Fri",
   "backup.day.short.6": "Sat",
-  "backup.backups": "Backups"
+  "backup.backups": "Backups",
+  "backup.keep_short": "Archives kept",
+  "backup.keep_hint": "0 = all"
 }

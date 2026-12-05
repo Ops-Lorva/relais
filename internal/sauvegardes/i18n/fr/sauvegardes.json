@@ -58,5 +58,7 @@
   "backup.day.short.4": "jeu.",
   "backup.day.short.5": "ven.",
   "backup.day.short.6": "sam.",
-  "backup.backups": "Sauvegardes"
+  "backup.backups": "Sauvegardes",
+  "backup.keep_short": "Archives gardées",
+  "backup.keep_hint": "0 = toutes"
 }

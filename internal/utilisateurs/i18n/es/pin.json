@@ -1,5 +1,5 @@
 {
-  "profile.pin.title": "PIN de técnico",
+  "profile.pin.title": "Código PIN",
   "profile.pin.set_on": "Definido el {0}",
   "profile.pin.unset": "No definido",
   "profile.pin.draw": "Generar un nuevo PIN",

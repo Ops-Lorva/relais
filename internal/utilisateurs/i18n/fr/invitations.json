@@ -6,7 +6,7 @@
   "users.2fa.to_enrol": "à inscrire",
   "users.2fa.invitation_pending": "invitation en attente",
   "users.2fa.invitation_expired": "invitation expirée",
-  "users.2fa.reset": "Réinitialiser la 2FA",
+  "users.2fa.reset": "Réinitialiser la double authentification",
   "users.2fa.reset.confirm": "Confirmer la réinitialisation",
   "users.2fa.reset.done": "Double authentification réinitialisée",
   "users.2fa.reset.unconfirmed": "Réinitialisation non confirmée",
@@ -18,5 +18,6 @@
   "invite.submit": "Activer le compte",
   "invite.error.invalid": "Lien d'invitation invalide ou expiré",
   "journal.invitation_sent": "Envoie une invitation",
-  "journal.invitation_accepted": "Accepte son invitation"
+  "journal.invitation_accepted": "Accepte son invitation",
+  "users.2fa.label": "Double authentification"
 }

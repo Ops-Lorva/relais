@@ -6,7 +6,7 @@
   "users.2fa.to_enrol": "por registrar",
   "users.2fa.invitation_pending": "invitación pendiente",
   "users.2fa.invitation_expired": "invitación caducada",
-  "users.2fa.reset": "Restablecer la 2FA",
+  "users.2fa.reset": "Restablecer la autenticación de dos factores",
   "users.2fa.reset.confirm": "Confirmar el restablecimiento",
   "users.2fa.reset.done": "Autenticación de dos factores restablecida",
   "users.2fa.reset.unconfirmed": "Restablecimiento no confirmado",
@@ -18,5 +18,6 @@
   "invite.submit": "Activar la cuenta",
   "invite.error.invalid": "Enlace de invitación no válido o caducado",
   "journal.invitation_sent": "Envía una invitación",
-  "journal.invitation_accepted": "Acepta su invitación"
+  "journal.invitation_accepted": "Acepta su invitación",
+  "users.2fa.label": "Autenticación de dos factores"
 }

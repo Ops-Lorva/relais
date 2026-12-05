@@ -17,9 +17,9 @@
 <form method="post" action="/settings/signing/rotate" data-elevation autocomplete="off" style="margin-top:12px"><input type="hidden" name="nouvelle" value="hors_ligne"><input type="hidden" name="publique" value="{{.Publique}}"><div class="form1">
 <label>{{t "publication.rotate.title"}}<pre class="mono" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:0"><code>{{.Charge}}</code></pre></label>
 <label>{{t "publication.field.signature"}}<textarea class="in" name="signature" rows="2" spellcheck="false" required></textarea></label>
-</div><div class="side-acts"><button class="btn sm pri" type="submit">{{t "publication.rotate.submit"}}</button><a class="btn sm" href="/settings/sources">{{t "publication.cancel"}}</a></div></form>
+</div><div class="savebar" style="margin-top:12px"><button class="btn sm pri" type="submit">{{t "publication.rotate.submit"}}</button><a class="btn sm" href="/settings/sources">{{t "publication.cancel"}}</a></div></form>
 {{- else}}
-<div class="side-acts"><details class="conf"><summary class="btn sm">{{t "publication.rotate.offline"}}</summary><form method="post" action="/settings/signing/rotate" data-elevation autocomplete="off"><input type="hidden" name="nouvelle" value="hors_ligne">
+<div class="savebar" style="margin-top:12px"><details class="conf"><summary class="btn sm">{{t "publication.rotate.offline"}}</summary><form method="post" action="/settings/signing/rotate" data-elevation autocomplete="off"><input type="hidden" name="nouvelle" value="hors_ligne">
 <textarea class="in" name="publique" rows="2" spellcheck="false" required aria-label="{{t "publication.field.public_key"}}" placeholder="{{t "publication.field.public_key"}}"></textarea>
 {{- if $v.Active.HorsLigne}}<input type="hidden" name="etape" value="charge"><button class="btn sm pri" type="submit">{{t "publication.rotate.next"}}</button>
 {{- else}}{{if $v.Active.Phrase}}<input class="in" type="password" name="ancienne_phrase" autocomplete="off" required aria-label="{{t "publication.field.old_passphrase"}}" placeholder="{{t "publication.field.old_passphrase"}}">{{end}}<button class="btn sm pri" type="submit">{{t "publication.rotate.submit"}}</button>{{end}}</form></details>
@@ -28,7 +28,7 @@
 {{- end}}
 {{- else}}
 <div class="rows"><div><span>{{t "publication.keys.title"}}</span><span>{{t "publication.keys.none"}}</span></div></div>
-<div class="side-acts"><form method="post" action="/settings/signing/create" data-elevation><button class="btn sm pri" type="submit">{{t "publication.create.submit"}}</button></form>
+<div class="savebar" style="margin-top:12px"><form method="post" action="/settings/signing/create" data-elevation><button class="btn sm pri" type="submit">{{t "publication.create.submit"}}</button></form>
 <details class="conf"><summary class="btn sm">{{t "publication.declare.title"}}</summary><form method="post" action="/settings/signing/declare" data-elevation autocomplete="off"><textarea class="in" name="publique" rows="2" spellcheck="false" required aria-label="{{t "publication.field.public_key"}}" placeholder="{{t "publication.field.public_key"}}"></textarea><button class="btn sm pri" type="submit">{{t "publication.declare.submit"}}</button></form></details></div>
 {{- end}}
 {{- with $v.Anciennes}}

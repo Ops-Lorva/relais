@@ -58,5 +58,7 @@
   "backup.day.short.4": "jue.",
   "backup.day.short.5": "vie.",
   "backup.day.short.6": "sáb.",
-  "backup.backups": "Copias de seguridad"
+  "backup.backups": "Copias de seguridad",
+  "backup.keep_short": "Archivos conservados",
+  "backup.keep_hint": "0 = todos"
 }
