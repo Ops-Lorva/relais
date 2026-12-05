@@ -206,6 +206,7 @@ Côté boîtier (champ `raison` de `flux.ferme`) :
 - `reseau.voisin` : `null` si aucun voisin CDP/LLDP.
 - `equipements[].source` : `console`, `cdp`, `lldp` ou `scan`.
 - `equipements[].connexions` : moyens de joindre l'équipement, `console:<port>` ou `ssh:<adresse>`.
+- Un hub 0.7.0, qui ne tient aucun inventaire, ignore `equipements` et `ports[].serie` sans erreur (§ 18).
 - `tunnel` (`EtatTunnel`, absent tant que le boîtier n'a pas de configuration) : `{ "actif": true, "handshake": 1796227200, "cause": "" }`. `handshake` est l'heure du dernier handshake (0 si aucun) ; `cause` dit pourquoi le tunnel n'est pas actif : `udp_bloque`, `noyau` (module WireGuard absent), `config`.
 - `fichiers` (`FichierLocal`, absent si le cache est vide) : `[{ "id": 12, "nom": "c9200.bin", "taille": 1073741824, "sha512": "…", "jusqua": 1796234400 }]`, fichiers en cache, servis tant que `jusqua` n'est pas passé.
 
@@ -568,7 +569,7 @@ X-Relais-SHA256: <empreinte SHA-256 du corps>
 | Destination | Rangement |
 |---|---|
 | `""` | aucun : le fichier reste attaché à l'exécution seulement |
-| `site` | racine du dossier du site du boîtier (créée au besoin) |
+| `site` | racine du dossier du site du boîtier, Site › Fichiers (créée au besoin) |
 | `bibliotheque` | dossier par défaut de la bibliothèque |
 | `dossier:<id>` | ce dossier, de la bibliothèque ou du site du boîtier |
 
@@ -576,7 +577,7 @@ Les droits sont vérifiés au dépôt, avec ceux de l'utilisateur qui a lancé l
 
 ### Dossiers par site
 
-Les dossiers d'un site sont des dossiers de la bibliothèque (table `dossiers`) marqués de son `site_id`, à tous les niveaux de l'arbre ; la racine d'un site est son unique dossier sans parent, au nom vide (le nom affiché est celui du site). Ils se voient depuis la fiche du site et dans la bibliothèque sous « Sites », avec les droits du site : un technicien ne voit, ne lit et ne remplit que les dossiers de ses sites. Un dossier ne passe jamais d'un arbre à l'autre.
+Les dossiers d'un site sont des dossiers de la bibliothèque (table `dossiers`) marqués de son `site_id`, à tous les niveaux de l'arbre ; la racine d'un site est son unique dossier sans parent, au nom vide (le nom affiché est celui du site). Depuis la 0.7.0, ils ne se voient que depuis la fiche du site (onglet Fichiers), plus dans la Bibliothèque, avec les droits du site : un technicien ne voit, ne lit et ne remplit que les dossiers de ses sites. Un dossier ne passe jamais d'un arbre à l'autre, et un fichier d'un site ne part que vers un boîtier de ce site. Un dossier marqué `sensible` (le dossier « Configurations » d'un site) n'est lu, envoyé, rempli ou déplacé que sous élévation, chaque accès journalisé.
 
 ## 15. Confiance
 
@@ -604,9 +605,9 @@ Le boîtier télécharge le paquet (`GET /agent/v1/updates/{id}`, jeton d'agent 
 
 `etat` : `telecharge`, `applique`, `ok`, `retour` (revenu à la version précédente) ou `erreur` ; `version` est celle qui tourne après l'étape. Le hub publie `maj_agent.echec` sur `retour` et `erreur`.
 
-## 17. Équipements et opérations préparées
+## 17. Lignes structurées, dépôts TFTP et opérations préparées
 
-Depuis l'agent 0.6.0 (`agentproto.VersionAgentOperations`) ; un agent plus ancien ignore `operation` sans répondre et laisse les lignes structurées dans la sortie brute. Le hub refuse alors de préparer une opération (409, « agent à mettre à jour en 0.6.0 »), clôt en refus définitif celles déjà préparées quand le boîtier se connecte, et ne lance vers lui aucune relecture d'équipement, automatique ou demandée (`agentproto.AgentSansOperations`).
+Depuis l'agent 0.6.0 (`agentproto.VersionAgentOperations`) ; un agent plus ancien ignore `operation` sans répondre et laisse les lignes structurées dans la sortie brute. Le hub refuse alors de préparer une opération (409, « agent à mettre à jour en 0.6.0 »), clôt en refus définitif celles déjà préparées quand le boîtier se connecte, et, jusqu'en 0.6.1, ne lançait vers lui aucune relecture d'équipement (`agentproto.AgentSansOperations`). Le hub 0.7.0 ne lance plus aucune relecture de lui-même.
 
 ### Lignes structurées
 
@@ -620,8 +621,8 @@ Depuis l'agent 0.6.0 (`agentproto.VersionAgentOperations`) ; un agent plus ancie
 
 - Envoyé à la fin de l'exécution, par la file du boîtier (donc aussi après une période hors ligne), **avant** `execution.fin` (exécution du hub) ou `execution.locale` (exécution locale) : le hub a les données quand il apprend la fin.
 - Découpé en parties, numérotées à partir de 1 et envoyées dans l'ordre. Une partie se ferme avant qu'une ligne la fasse passer au-delà de 192 Kio de JSON de lignes (`agentproto.DonneesOctetsMax`, sous la taille maximale d'un message reçu par le hub) ; une ligne seule tient toujours dans sa partie (une valeur fait 1 Kio au plus). `derniere` marque la dernière, qui porte `ignorees` (lignes mal formées, ou au-delà de 10 000). Une exécution sans aucune ligne structurée, ni bien ni mal formée, n'envoie rien ; une exécution dont toutes les lignes sont ignorées envoie une seule partie, `lignes` vide.
-- Le hub range chaque partie à son arrivée : la première qui désigne l'équipement (série d'un `@equipement`, sinon connexion de l'exécution) le lie à l'exécution, les suivantes s'y ajoutent. Un message de plus de 10 000 lignes est écarté.
-- Les valeurs viennent du script, donc de l'équipement : le hub les revalide et les échappe. Elles ne déclarent jamais une connexion : l'adresse d'un `@equipement`, même lue en console, n'est qu'une information (voir [`scripts.md`](scripts.md), « Où part un identifiant du coffre »).
+- Le hub 0.7.0 n'écrit rien en base : `@interface` et `@vlan` d'une lecture lancée par « Lire » sont gardées en mémoire pour le formulaire de lancement, `@alerte` publie `equipement.non_revenu`, `@equipement`, `@voisin`, `@stockage` et `@fichier` sont ignorées sans erreur. Un message de plus de 10 000 lignes est écarté.
+- Les valeurs viennent du script, donc de l'équipement : le hub les revalide et les échappe. Elles ne déclarent jamais une connexion (voir [`scripts.md`](scripts.md), « Où part un identifiant du coffre »).
 
 ### Dépôts TFTP remontés
 
@@ -640,7 +641,7 @@ X-Relais-Nom: <nom du fichier, UTF-8 encodé par url.PathEscape>
 X-Relais-SHA256: <empreinte SHA-256 du corps>
 ```
 
-Le hub en fait une configuration, rattachée à l'unique équipement du site du boîtier dont le nom d'hôte figure dans le fichier, sinon « à classer » ; le type est déduit du nom. Réponses : 201 gardé (ou identique au précédent) ; 400 en-tête absent ou mal formé, empreinte fausse ; 401 jeton refusé ; 413 trop gros.
+Le hub 0.7.0 en fait un fichier de configuration du site du boîtier (Site › Fichiers › Configurations, `<nom d'hôte>_<AAAA-MM-JJ>_<HHMM>.cfg`, voir [`connexions-et-configurations.md`](connexions-et-configurations.md)) ; le type est déduit du nom. Réponses : 201 gardé (ou identique au précédent) ; 400 en-tête absent ou mal formé, empreinte fausse ; 401 jeton refusé ; 413 trop gros.
 
 Côté boîtier, le dépôt est noté dans `depots-tftp.json` (état de l'agent) dès son annonce, puis téléversé à chaque nouveau dépôt et toutes les minutes, jusqu'à une réponse du hub. Le fichier n'est jamais supprimé ni écrasé ; il est renommé selon la réponse :
 
@@ -652,7 +653,7 @@ Côté boîtier, le dépôt est noté dans `depots-tftp.json` (état de l'agent)
 
 Si le nom pris existe déjà, le fichier devient `<nom>.1.envoye` (ou `.refuse`), et ainsi de suite. Un fichier `.envoye`, `.refuse`, `.incomplet` (transfert TFTP interrompu) ou caché n'est jamais remonté. Un dépôt écrit sans être annoncé (agent arrêté entre les deux) est repris quand il n'a plus changé depuis 30 min, sans `origine`.
 
-Un dépôt de script typé (`relais_deposer --type`) porte en plus `X-Relais-Type: running|startup|autre` : le hub en garde une version de configuration de l'équipement de l'exécution. Typé `running` ou `startup`, il n'est jamais rangé dans la bibliothèque, quelle que soit la destination ; `autre` l'est comme un dépôt sans type.
+Un dépôt de script typé (`relais_deposer --type`) porte en plus `X-Relais-Type: running|startup|autre` : le hub 0.7.0 le range en fichier de configuration du site du boîtier, dans le dossier sensible « Configurations », quelle que soit la destination (voir [`scripts.md`](scripts.md), « Dépôt typé »).
 
 ### Opérations préparées
 

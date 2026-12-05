@@ -14,7 +14,7 @@ Un boîtier n'exécute un script, et n'installe une version de l'agent, que s'il
 
 Une seule clé signe ce que le hub publie. Elle existe sous deux formes.
 
-**Sur le hub.** Le hub tire la clé (Réglages → Signature, « Créer la clé ») et chiffre sa partie privée par sa clé maîtresse (`RELAIS_MASTER_KEY`) ; elle n'est jamais en clair, ni en base, ni sur disque, ni dans les journaux. Aucune phrase n'est demandée : créer ou remplacer la clé, signer un script ou une version de l'agent exige un administrateur avec élévation récente (second facteur de moins de 15 minutes, ou session ouverte par passkey). La clé déchiffrée est effacée de la mémoire dès la signature faite. Qui tient le hub et sa clé maîtresse tient donc la clé : le verrou est l'accès administrateur.
+**Sur le hub.** Le hub tire la clé (Réglages › Sources et signature, « Créer la clé ») et chiffre sa partie privée par sa clé maîtresse (`RELAIS_MASTER_KEY`) ; elle n'est jamais en clair, ni en base, ni sur disque, ni dans les journaux. Aucune phrase n'est demandée : créer ou remplacer la clé, signer un script ou une version de l'agent exige un administrateur avec élévation récente (second facteur de moins de 15 minutes, ou session ouverte par passkey). La clé déchiffrée est effacée de la mémoire dès la signature faite. Qui tient le hub et sa clé maîtresse tient donc la clé : le verrou est l'accès administrateur.
 
 Une clé créée avant ce changement, chiffrée par une phrase de passe (argon2id, puis AES-256-GCM), reste utilisable : sa phrase est demandée à chaque signature et à sa rotation, qui la remplace par une clé chiffrée par la clé maîtresse.
 

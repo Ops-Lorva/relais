@@ -67,14 +67,12 @@ Rien d'autre : l'environnement est reconstruit par l'agent, sans rien du service
 
 Les valeurs d'un `mot_de_passe` et d'un `identifiant` passent du hub au boîtier par le lien de l'agent, restent en mémoire et ne sont données qu'au script ; elles sont effacées à la fin et n'apparaissent ni dans le journal, ni dans l'historique, ni dans les paramètres gardés.
 
-**Où part un identifiant du coffre.** Hors admin, un identifiant du coffre (même de portée `global`) ne s'utilise que vers une **connexion déclarée** sur le boîtier :
+**Où part un identifiant du coffre.** Les identifiants appartiennent à un site (Site › Identifiants ; plus d'identifiant global depuis la 0.7.0). Hors admin, un identifiant du coffre ne s'utilise que vers une **connexion déclarée** du boîtier :
 
 - un de ses ports console ;
-- une adresse SSH ou telnet déclarée d'un équipement du boîtier ou de son site. Une adresse n'est déclarée que d'une façon : ajoutée à la main sur la page des équipements du site (déclarée jusqu'à son retrait). Une exécution sur une connexion déclarée ne déclare que cette connexion elle-même : la ligne `@equipement … adresse=192.0.2.10` lue en console devient l'adresse de gestion de l'équipement, pour information, sans déclarer `ssh:192.0.2.10`. L'équipement écrit ses lignes `@` lui-même : s'il suffisait qu'il annonce une adresse pour la déclarer, un équipement compromis branché sur une console attirerait le coffre vers une adresse de l'attaquant.
+- une adresse SSH déclarée à la main sur le boîtier (fiche du boîtier, Aperçu, « Ajouter une adresse SSH »), jusqu'à son retrait.
 
-La découverte ne déclare rien : un hôte du scan, un voisin CDP/LLDP, une adresse lue par une exécution, même en console, un candidat « à identifier », l'adresse de gestion seule. Vers une telle adresse, ou une adresse saisie librement, le technicien saisit l'identifiant **à la main** (utilisateur, mot de passe, enable) ; un choix du coffre y est refusé, par le formulaire puis par le hub au lancement. De même pour un script qui prend un identifiant sans champ « Connexion » (besoin `aucun` ou `reseau`) : il choisit seul où l'envoyer, l'identifiant se saisit donc à la main. L'admin garde la saisie libre avec le coffre. Sans cette règle, un technicien pointerait un script vers un hôte à lui, qui présente `Username:` / `Password:`, et repartirait avec un identifiant qu'il n'a pas le droit de lire.
-
-**Identifiant `global`.** Il reste proposé dans le formulaire de lancement, mais n'est jamais présélectionné : la liste commence par « — », ou par l'identifiant le plus proche de portée port, boîtier ou site. Un global ne part donc que choisi par un humain, au lancement (sous revalidation, comme tout script qui prend un identifiant) ou à la préparation d'une opération ; jamais pour une relecture.
+Rien d'autre ne déclare : un hôte du scan, un voisin CDP/LLDP, une adresse écrite par un script, même en console, le nom d'hôte lu sur l'invite. L'équipement écrit lui-même ce qu'un script lit : s'il suffisait qu'il annonce une adresse pour la déclarer, un équipement compromis branché sur une console attirerait le coffre vers une adresse de l'attaquant. Vers une adresse non déclarée, ou une adresse saisie librement, le technicien saisit l'identifiant **à la main** (utilisateur, mot de passe, enable) ; un choix du coffre y est refusé, par le formulaire puis par le hub au lancement. De même pour un script qui prend un identifiant sans champ « Connexion » (besoin `aucun` ou `reseau`) : il choisit seul où l'envoyer, l'identifiant se saisit donc à la main. L'admin garde la saisie libre avec le coffre. Sans cette règle, un technicien pointerait un script vers un hôte à lui, qui présente `Username:` / `Password:`, et repartirait avec un identifiant qu'il n'a pas le droit de lire. Voir [`connexions-et-configurations.md`](connexions-et-configurations.md).
 
 Un script `besoin: [reseau]` ou `[aucun]` tourne sur le boîtier lui-même et peut aussi être lancé à la main avec des options ; il doit fonctionner sans `RELAIS_AIDE`.
 
@@ -83,14 +81,14 @@ Un script `besoin: [reseau]` ou `[aucun]` tourne sur le boîtier lui-même et pe
 - **Étapes** : une ligne `@etape N ok|ko message` sur la sortie standard (le catalogue écrit sur le descripteur 3 après `exec 3>&1`) ; `N` est le rang dans `etapes`. Une étape non annoncée reste « en attente » ; une ligne `@etape` mal formée est une ligne de sortie ordinaire.
 - **Sortie** : sortie standard et sortie d'erreur, ligne à ligne, montrées en direct au technicien (jamais en mode client) et gardées chiffrées sur le hub.
 - **Code de retour** : 0 réussite ; tout autre code est un échec, et la dernière ligne de la sortie d'erreur dit pourquoi (`derniere_erreur`). L'agent pose ses propres codes, négatifs : `-1` annulée, `-2` `duree_max` dépassée, `-3` lancement impossible, `-4` agent arrêté.
-- **Lignes structurées** : des lignes `@equipement`, `@interface`, `@vlan`, `@voisin`, `@stockage`, `@fichier`, `@alerte` sur la sortie standard décrivent l'équipement au hub ; elles quittent la sortie lisible (section suivante).
+- **Lignes structurées** : des lignes `@interface`, `@vlan` et `@alerte` sur la sortie standard renseignent le hub ; elles quittent la sortie lisible, comme `@equipement`, `@voisin`, `@stockage` et `@fichier`, que le hub 0.7.0 ignore (section suivante).
 - **Masquage** : avant de quitter l'agent, toute occurrence d'une valeur secrète (et de ses formes échappées courantes), même coupée entre deux lectures, devient `●●●●`. Un script n'écrit jamais un secret.
 
 **Le masquage est un filet de sécurité, pas une garantie.** Il rattrape l'erreur d'un script honnête (un `set -x`, un écho de la commande de connexion), jamais un script qui veut faire sortir un secret : **un script signé peut toujours faire sortir un secret qu'on lui confie.** Ne passent pas le masquage, entre autres : le secret encodé (base64, hexadécimal, caractères espacés, inversé, casse changée) et le secret coupé par un saut de ligne que le script émet lui-même (`S3cr3` puis `t!Pa55` sur la ligne suivante). Ce dernier cas n'est pas fermé : il faudrait retenir chaque ligne jusqu'à la suivante, ce qui fige la sortie en direct (une invite reste cachée tant que l'équipement ne répond pas), et le script le contourne de toute façon en glissant un caractère entre les deux moitiés. À l'inverse, un secret court (`cisco`) masque aussi le texte ordinaire qui le contient. La protection d'un secret tient donc à qui le reçoit : un script signé par l'admin, lancé par une personne autorisée, vers une connexion déclarée (voir « Où part un identifiant du coffre »).
 
-## Lignes structurées (jalon 6)
+## Lignes structurées
 
-Un script décrit l'équipement au hub par des lignes de la sortie standard :
+Un script renseigne le hub par des lignes de la sortie standard :
 
 ```
 @<type> clé=valeur clé="valeur avec espaces" …
@@ -110,6 +108,12 @@ Un script décrit l'équipement au hub par des lignes de la sortie standard :
 | `fichier` | `fs`, `nom`, `taille` (octets), `etat` (`en_service`, `inactif` ou `autre`) |
 | `alerte` | `niveau`, `message` |
 
+Ce qu'en fait le hub 0.7.0, qui ne tient aucun inventaire :
+
+- `@interface` et `@vlan` d'une lecture lancée par « Lire » (rôle `inventaire`, ci-dessous) remplissent les listes du formulaire de lancement, pour cette connexion, gardées en mémoire 15 min, jamais en base ;
+- `@alerte` publie l'événement « Console sans réponse après redémarrage » (`equipement.non_revenu`) ;
+- `@equipement`, `@voisin`, `@stockage` et `@fichier` sont reçues et ignorées, sans erreur : un script écrit pour la 0.6 reste valable.
+
 Exemples :
 
 ```
@@ -122,66 +126,27 @@ Exemples :
 
 L'agent retire de la sortie lisible (suivi en direct, sortie gardée, historique du boîtier) toute ligne qui commence par `@` suivi d'un de ces types, bien formée ou non. Une ligne mal formée (guillemet non fermé, échappement inconnu, clé en double, valeur hors liste ou non numérique, bornes dépassées) est ignorée et comptée, comme les lignes au-delà de 10 000. Une ligne qui commence par `@` sans type connu (`@ 10:00`) reste une ligne lisible, et `@etape` garde son rôle. Les lignes passent le masquage comme le reste de la sortie, puis partent au hub à la fin de l'exécution (`execution.donnees`, protocole § 17), avant sa fin. Seule la sortie standard est lue : une ligne `@` sur la sortie d'erreur reste lisible. Les valeurs sont du texte : le hub les échappe à l'affichage.
 
-## Rôles (jalon 6)
+## Rôles
 
-`roles` désigne les usages automatiques d'un script ; `familles` les familles d'équipements visées. Deux listes fermées :
+`roles` désigne ce que le hub demande à un script ; `familles` les familles d'équipements visées. Deux listes fermées, validées aussi par l'agent (un rôle inconnu rendrait le script invalide sur un boîtier en 0.6.1) :
 
-- `roles` : `inventaire` (lignes `@equipement`, `@interface`, `@vlan`, `@voisin`), `inventaire-stockage` (`@stockage`, `@fichier` ; paramètre `supprimer` : fichiers inactifs à supprimer, sur accord explicite), `sauvegarde-config` (`relais_deposer --type running|startup`) ;
+- `roles` : `inventaire`, `inventaire-stockage`, `sauvegarde-config` ;
 - `familles` : `cisco-ios`, `cisco-iosxe` (exigée dès qu'il y a un rôle).
 
 ```yaml
-roles: [inventaire]
+roles: [sauvegarde-config]
 familles: [cisco-ios, cisco-iosxe]
 ```
 
-La famille d'un équipement est déduite de `@equipement` : `IOS XE` dans `plateforme` ou `version`, `mode=install`, ou une version 16 ou 17 donnent `cisco-iosxe` ; `IOS` ou une version 12 ou 15, `cisco-ios`.
+Le hub prend le script **publié vers ce boîtier** de plus haute version qui porte le rôle : jamais un script non publié. Il ne lance jamais un script de lui-même : chaque lancement part d'un humain.
 
-Exemples tirés des tests :
+| Rôle | Usage depuis la 0.7.0 |
+|---|---|
+| `sauvegarde-config` | « Sauvegarder la configuration » de l'onglet Terminal : le script dépose la running-config et la startup-config (`relais_deposer --type running|startup`), rangées en fichiers du site (« Dépôt typé », plus bas) |
+| `inventaire` | « Lire » d'un formulaire de lancement : le script lit les interfaces et les VLAN de la connexion choisie (`@interface`, `@vlan`) pour proposer des listes ; sans lecture, le champ reste libre et validé (format d'interface, VLAN 1 à 4094). Bouton masqué sans script de ce rôle publié vers le boîtier |
+| `inventaire-stockage` | gardé dans la liste fermée ; le hub ne s'en sert plus. Pour libérer la flash, publier un script de nettoyage et le lancer comme un autre |
 
-```yaml
-# Inventaire : lit l'équipement, ses interfaces, VLAN et voisins
-roles: [inventaire]
-familles: [cisco-ios, cisco-iosxe]
-parametres:
-  - id: acces
-    type: identifiant
-```
-
-```
-@equipement serie=FOC2741X0AB nom=SW-CLINIQUE modele=C9200L-24P version=17.9.4 adresse=192.0.2.10
-@interface nom=Gi1/0/48 etat=up mode=trunk
-@vlan id=10 nom=Voix
-@voisin nom=sw-etage2 modele="cisco WS-C2960X-48FPD-L" adresse=192.0.2.12 port_local=Gi1/0/48 port_distant=Gi1/0/1 protocole=cdp
-```
-
-```yaml
-# Inventaire du stockage : lit la flash, supprime sur demande
-roles: [inventaire-stockage]
-familles: [cisco-ios]
-parametres:
-  - id: supprimer
-    type: texte
-```
-
-```
-@stockage fs=flash: total=120000000 libre=20000000
-@fichier fs=flash: nom=c2960x-universalk9-mz.152-7.E9.bin taille=26000000 etat=en_service
-@fichier fs=flash: nom=c2960x-universalk9-mz.152-4.E8.bin taille=25000000 etat=inactif
-@fichier fs=flash: nom=vlan.dat taille=3000 etat=autre
-```
-
-**Paramètre `supprimer` (`inventaire-stockage`).** Les chemins `<fs>:<nom>` des fichiers à supprimer, séparés par une espace (`RELAIS_PARAM_SUPPRIMER`, par exemple `flash:c2960x-universalk9-mz.152-4.E8.bin flash:c2960x-universalk9-mz.150-2.SE11.bin`). Il n'est rempli que par « Supprimer » de la page Stockage du hub : case d'accord cochée, et seulement des fichiers `inactif` de la dernière lecture (sans blanc dans le nom). Vide ou absent, le script ne supprime rien. Il supprime puis relit le stockage, dans la même exécution.
-
-**Relectures automatiques.** Le hub lance de lui-même les rôles `inventaire` et `inventaire-stockage`, avec le script **publié vers ce boîtier** de plus haute version qui porte le rôle pour la famille de l'équipement : jamais un script non publié. `sauvegarde-config` n'est jamais lancé par le hub : il désigne le script, à lancer comme un autre. Une relecture part :
-
-- à la première réponse d'une console sans équipement connu (inventaire seul) ;
-- après chaque exécution sur l'équipement, hors relectures ;
-- toutes les 15 min sur une console libre ;
-- par « Relire » sur la fiche de l'équipement (inventaire).
-
-Une à la fois par boîtier, jamais pendant une exécution ou une session ouverte au clavier sur ce port, ni pendant une opération préparée lancée sur le boîtier (une opération seulement préparée, qui attend l'appui du client, ne les bloque pas).
-
-Une relecture automatique emporte un identifiant du coffre aux mêmes conditions qu'un technicien, sans exception d'administrateur : vers une connexion déclarée seulement (voir « Où part un identifiant du coffre »), le dernier utilisé sur cette connexion du boîtier, à défaut le plus proche (port, boîtier, site). **Jamais un identifiant `global`**, même s'il est le dernier utilisé sur la connexion : un appareil branché sur un port console le récolterait à chaque relecture. Sans identifiant de portée port, boîtier ou site, ou vers une connexion non déclarée, elle part sans identifiant. Pour que les relectures se connectent, créez donc un identifiant de portée site (ou boîtier, ou port). Une relecture ou une suppression demandée par un humain (« Relire » de la fiche, « Relire » et « Supprimer » de la page Stockage) suit la même règle et emporte le même identifiant ; elle reste attribuée à son demandeur, et le journal note l'identifiant utilisé à son nom, jamais sa valeur.
+**« Mettre à jour l'IOS ».** Cette action du terminal ne passe pas par un rôle : elle propose les scripts publiés vers le boîtier qui ont un paramètre `image` de type `fichier` (`ios-upgrade` présélectionné s'il y est). Le panneau montre le formulaire du script, sur la connexion ouverte ; l'image se choisit dans la Bibliothèque. Les contrôles (plateforme et modèle de l'image, ROMMON, place sur la flash) sont faits par le script, au lancement : le hub n'en fait aucun. Pour une opération préparée, un paramètre `modeles` laissé vide est prérempli avec la liste de compatibilité du fichier de la Bibliothèque.
 
 ## `--lister` (source: script)
 
@@ -215,14 +180,14 @@ SSH : mot de passe ou clé de l'identifiant ; clé d'hôte notée au premier con
 
 `relais_deposer FICHIER [NOM]` envoie au hub un fichier écrit dans le dossier de l'exécution (rapport `.md`, capture, configuration sauvegardée), 64 Mio au plus, sous `NOM` (défaut : le nom du fichier). Le hub le garde chiffré, rattaché à l'exécution, téléchargeable depuis sa page, puis en range une copie selon la destination choisie au lancement (« Ranger le résultat dans », `RELAIS_DESTINATION`) :
 
-- `site` : dossier du site du boîtier ;
+- `site` : dossier du site du boîtier (Site › Fichiers) ;
 - `bibliotheque` : dossier par défaut de la bibliothèque ;
 - `dossier:<id>` : un dossier choisi, de la bibliothèque ou du site ;
 - vide : nulle part ailleurs que l'exécution.
 
 Une exécution lancée depuis le hub choisit parmi ces quatre destinations, dans la limite de ses droits : `site` exige que le boîtier ait un site ; `dossier:<id>` vise un dossier de l'arbre du site du boîtier ou le dossier des résultats, et, pour un administrateur seulement, tout autre dossier de la bibliothèque. Une exécution **locale** (page web ou menu du boîtier, sans compte du hub) ne peut choisir que `site` ou `bibliotheque`, ou aucune : `dossier:<id>` est refusé. `bibliotheque` range dans le dossier du réglage `dossier_resultats`, ou, à défaut, dans un dossier « Résultats » créé au premier usage à la racine de la bibliothèque.
 
-**Dépôt typé (jalon 6).** `relais_deposer --type running|startup|autre FICHIER [NOM]` (Python : `deposer(chemin, nom=None, type=None)`) marque le fichier comme une configuration de l'équipement de l'exécution (en-tête `X-Relais-Type`) : le hub en garde en plus une version dans l'historique des configurations de cet équipement. Un dépôt `running` ou `startup` n'est jamais copié dans la bibliothèque, quelle que soit la destination : la bibliothèque le servirait en clair, sans élévation ; il se lit masqué dans l'historique des configurations, en clair sous élévation et avec le droit dédié. Le téléchargement depuis la page de l'exécution est un téléchargement en clair comme un autre : il exige l'élévation, le même droit (admin, ou technicien du site de l'exécution) et est inscrit au journal comme « Télécharger en clair ». Un dépôt `autre` est rangé comme un dépôt sans type. Une version identique à la précédente du même équipement et du même type (même SHA-256) n'en crée pas de nouvelle : seule la date « revue » avance. Sans `--type`, rien ne change. Un autre type est une erreur d'usage (code 2). Le type suit le fichier gardé hors ligne et part à la reprise.
+**Dépôt typé.** `relais_deposer --type running|startup|autre FICHIER [NOM]` (Python : `deposer(chemin, nom=None, type=None)`) marque le fichier comme une configuration (en-tête `X-Relais-Type`) : le hub la range, en plus de l'exécution, dans **Site › Fichiers › Configurations** du site du boîtier, sous `<nom d'hôte>_<AAAA-MM-JJ>_<HHMM>.cfg` (startup suffixé `-startup`, autre `-autre`, doublon `-2`, `-3`…), quelle que soit la destination choisie. Le nom d'hôte vient de la ligne `hostname` du fichier, sinon du nom affiché de la connexion, sinon `config` ; l'heure est celle du fuseau du hub. Ce dossier est sensible : téléchargement, envoi vers un boîtier, dépôt et déplacement sous confirmation d'identité, chaque accès journalisé. Le téléchargement depuis la page de l'exécution suit la même règle. Un boîtier sans site garde la configuration attachée à l'exécution seulement. Sans `--type`, rien ne change. Un autre type est une erreur d'usage (code 2). Le type suit le fichier gardé hors ligne et part à la reprise.
 
 ```sh
 relais_deposer --type running cfg.txt running.txt
@@ -232,7 +197,7 @@ relais_deposer --type running cfg.txt running.txt
 relais.deposer("cfg.txt", "startup.txt", type="startup")
 ```
 
-La configuration est rattachée à l'équipement joint par la connexion de l'exécution ; à défaut, à l'unique équipement du site du boîtier dont le `hostname` figure dans le fichier ; sinon elle reste « à classer ». Les dépôts TFTP des équipements sur le boîtier remontent au hub de la même façon, sans exécution, le type déduit du nom (`startup` ; `run`, `confg`, `config` ou `.cfg` pour running ; sinon autre) (protocole § 17).
+Les dépôts TFTP des équipements sur le boîtier remontent au hub de la même façon, sans exécution, le type déduit du nom (`startup` ; `run`, `confg`, `config` ou `.cfg` pour running ; sinon autre) (protocole § 17). Voir [`connexions-et-configurations.md`](connexions-et-configurations.md).
 
 Le formulaire de lancement (hub, page locale, menu SSH) propose le dossier du site s'il existe, sinon la bibliothèque. Le rangement suit les droits de qui a lancé ; refusé, le fichier reste attaché à l'exécution. Hors ligne (hub injoignable), l'agent garde le fichier dans son état et le dépose à la reprise, sans perte ; un dépôt refusé par le hub est mis de côté, jamais supprimé. Le script ne choisit pas la destination : il dépose, Relais range.
 
@@ -240,13 +205,14 @@ Le formulaire de lancement (hub, page locale, menu SSH) propose le dossier du si
 
 En mode client (sans technicien), seuls les scripts `public: client` sans paramètre de type `fichier`, `identifiant` ou `mot_de_passe` sont proposés et lançables. Le client voit les étapes en voyants, jamais la sortie brute.
 
-Une **opération préparée** (jalon 6) va plus loin : un technicien choisit sur le hub le script `public: client`, sa connexion, son fichier et son identifiant ; le boîtier la garde (sans aucun secret) jusqu'à son échéance, et le client la lance d'un bouton. Les identifiants partent du hub au lancement seulement : le hub doit alors être joignable. L'exécution part du hub, d'origine `client` (protocole § 17).
+Une **opération préparée** va plus loin : un technicien choisit sur le hub le script `public: client`, sa connexion, son fichier et son identifiant ; le boîtier la garde (sans aucun secret) jusqu'à son échéance, et le client la lance d'un bouton. Les identifiants partent du hub au lancement seulement : le hub doit alors être joignable. L'exécution part du hub, d'origine `client` (protocole § 17).
 
 Ce que le script reçoit d'une opération préparée :
 
 - le fichier choisi dans son premier paramètre `fichier` (nom, `_MD5`, `_TAILLE`, comme au lancement depuis le hub) ;
 - l'identifiant choisi dans son premier paramètre `identifiant` ;
 - l'accord pour libérer la flash dans le paramètre `liberer_flash` de type `case`, s'il en a un (`true` ou `false`) ;
+- la liste des modèles visés dans le paramètre `modeles`, s'il en a un : la saisie du technicien, sinon la liste de compatibilité du fichier ;
 - la valeur `defaut` du manifeste pour tout autre paramètre. Un paramètre `requis` sans défaut empêche de préparer l'opération.
 
 ## Scripts locaux

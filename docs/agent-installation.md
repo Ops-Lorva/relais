@@ -7,8 +7,8 @@ Boîtiers pris en charge : Debian 13 ou Raspberry Pi OS 13, en arm64 (Pi 4/5, OS
 En root, avec un code d'appairage créé dans le hub (Boîtiers → Ajouter ; valable 24 h, une seule fois) :
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.6.1/deploy/install.sh \
-  | sudo sh -s -- --version 0.6.1 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.7.0/deploy/install.sh \
+  | sudo sh -s -- --version 0.7.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 Au premier passage, le script pose quatre questions au terminal (Entrée garde la valeur proposée) :
@@ -33,9 +33,9 @@ Les noter avant de fermer le terminal. Le code d'appairage, lui, n'est jamais af
 `--code` reste visible dans `ps` le temps de l'installation. Pour l'éviter, passer le code par la variable `RELAIS_PAIRING_CODE` :
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.6.1/deploy/install.sh
+curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.7.0/deploy/install.sh
 RELAIS_PAIRING_CODE=XXXX-XXXX sudo --preserve-env=RELAIS_PAIRING_CODE \
-  sh install.sh --version 0.6.1 --hub https://relais.example.com
+  sh install.sh --version 0.7.0 --hub https://relais.example.com
 ```
 
 Le script le transmet à l'agent par son entrée standard (`relais-agent appairer --code-stdin`), jamais en argument.
@@ -82,7 +82,7 @@ Le script se relance sans risque : il met le paquet à jour, garde les secrets e
 Installation sans question, pour préparer des boîtiers à la chaîne :
 
 ```sh
-sudo sh install.sh --version 0.6.1 --non-interactif \
+sudo sh install.sh --version 0.7.0 --non-interactif \
   --nom-hote relais-07 --fuseau Europe/Paris --ssh-mot-de-passe non --web-reseau-client technicien \
   --hub https://relais.example.com --code XXXX-XXXX
 ```
@@ -90,7 +90,7 @@ sudo sh install.sh --version 0.6.1 --non-interactif \
 Hors ligne, avec le paquet copié sur le boîtier :
 
 ```sh
-sudo sh install.sh --deb relais-agent_0.6.1_arm64.deb --sans-appairage
+sudo sh install.sh --deb relais-agent_0.7.0_arm64.deb --sans-appairage
 ```
 
 Un paquet donné par `--deb` n'est pas vérifié par une somme : vérifier soi-même `SHA256SUMS` avant de le copier.
@@ -100,9 +100,11 @@ Un paquet donné par `--deb` n'est pas vérifié par une somme : vérifier soi-m
 Relancer la commande avec la nouvelle version, sans `--hub` ni `--code` :
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.6.1/deploy/install.sh \
-  | sudo sh -s -- --version 0.6.1
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.7.0/deploy/install.sh \
+  | sudo sh -s -- --version 0.7.0
 ```
+
+Depuis la 0.5.0, la mise à jour part aussi du hub (Réglages › Boîtiers, carte « Agent »). Un boîtier resté en 0.6.1 reste utilisable avec un hub 0.7.0 (console, shell, scripts, outils, tunnel, rebond, opérations) ; ce qui demande l'agent 0.7.0 (terminal SSH vers une adresse déclarée, nom d'hôte lu au repos) affiche « Agent à mettre à jour » sur le hub.
 
 ## Reprise d'une installation de l'agent 0.2
 

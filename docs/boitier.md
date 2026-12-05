@@ -1,6 +1,6 @@
 # Le boîtier sur le terrain
 
-Guide du technicien, à partir de l'agent 0.3.0 ; l'accès à distance (shell dans le navigateur, rebond SSH, outils depuis la fiche du boîtier) demande l'agent 0.4.0. Installation : [`agent-installation.md`](agent-installation.md).
+Guide du technicien, à partir de l'agent 0.3.0 ; l'accès à distance (shell dans le navigateur, rebond SSH, outils depuis la fiche du boîtier) demande l'agent 0.4.0, le terminal SSH vers un équipement et le nom lu au repos l'agent 0.7.0. Installation : [`agent-installation.md`](agent-installation.md). Connexions, configurations sauvegardées et opérations préparées côté hub : [`connexions-et-configurations.md`](connexions-et-configurations.md).
 
 Le boîtier se joint de trois façons :
 
@@ -15,11 +15,11 @@ Le boîtier se joint de trois façons :
 Le boîtier tient un point d'accès WPA2 sur `wlan0`. Il est à l'adresse `10.42.0.1` et donne une adresse aux clients par DHCP (`10.42.0.0/24`).
 
 - **Avant rattachement au hub** : le Wi‑Fi tiré par `install.sh` (`Relais-XXXX`), imprimé sur l'étiquette. Un technicien peut le changer depuis la page Réseau.
-- **Une fois rattaché** : le Wi‑Fi des réglages du hub, le même pour tout le parc. Il est alors en lecture seule sur le boîtier (page web, menu et API locale le refusent). Un administrateur en tire un nouveau mot de passe en un clic sur le hub (Réglages).
+- **Une fois rattaché** : le Wi‑Fi des réglages du hub, le même pour tout le parc. Il est alors en lecture seule sur le boîtier (page web, menu et API locale le refusent). Un administrateur en tire un nouveau mot de passe en un clic sur le hub (Réglages › Boîtiers).
 
 Depuis le Wi‑Fi, tout le boîtier est joignable, mais rien n'est transféré vers le réseau client : un téléphone branché au Wi‑Fi ne voit que le boîtier.
 
-**Désactiver le Wi‑Fi de gestion.** Sur le hub, un administrateur le coupe pour tout le parc (Réglages, « Wi‑Fi de gestion ») ou pour un seul boîtier (fiche du boîtier, onglet Réseau : réglage global, activé ou désactivé). Les deux demandent la revalidation (second facteur) et sont inscrits au journal. Par défaut, il est activé. Coupé, le boîtier :
+**Désactiver le Wi‑Fi de gestion.** Sur le hub, un administrateur le coupe pour tout le parc (Réglages › Boîtiers, carte « Wi‑Fi de gestion ») ou pour un seul boîtier (fiche du boîtier, onglet Aperçu, carte « Administration » : réglage global, activé ou désactivé). Les deux demandent la revalidation (second facteur) et sont inscrits au journal. Par défaut, il est activé. Coupé, le boîtier :
 
 - ne monte plus le point d'accès ; la connexion `relais-wifi` passe en `autoconnect no` et descend, sans être supprimée (son nom et son mot de passe restent) ;
 - éteint la radio Wi‑Fi (`nmcli radio wifi off`), sauf si une autre connexion Wi‑Fi, posée hors de l'agent, est active : la radio vaut pour toutes les interfaces Wi‑Fi ;
@@ -57,7 +57,7 @@ Elle tient sur un téléphone. Le thème (clair, sombre, auto) et la langue se c
 
 ## Opération préparée
 
-Une opération préparée permet au client de lancer lui-même, d'un bouton, un script qu'un technicien a tout réglé sur le hub (une mise à jour IOS par exemple). Le technicien choisit le boîtier, la connexion, le script, l'image, l'identifiant et la durée de validité (voir [`equipements.md`](equipements.md)) ; le boîtier reçoit l'opération et prépare l'image.
+Une opération préparée permet au client de lancer lui-même, d'un bouton, un script qu'un technicien a tout réglé sur le hub (une mise à jour IOS par exemple). Le technicien choisit le boîtier, la connexion, le script, l'image, l'identifiant et la durée de validité (voir [`connexions-et-configurations.md`](connexions-et-configurations.md)) ; le boîtier reçoit l'opération et prépare l'image.
 
 Sur la page web locale, en mode client, le client voit le titre de l'opération et « Démarrer ». Il ne choisit rien et ne voit aucun paramètre : il démarre l'opération telle qu'elle a été préparée, puis suit les étapes en voyants jusqu'à la ligne finale (« Terminé. » ou « Échec : contactez votre technicien. »). La page se recharge seule pendant l'exécution.
 
@@ -72,7 +72,7 @@ Une opération finie reste affichée 24 h. Le démarrage est noté au journal du
 
 ## Mode technicien
 
-Chaque technicien a un identifiant court et un PIN personnel, définis dans son profil sur le hub. Le boîtier reçoit la liste des techniciens qui ont accès à son site et vérifie le PIN sur place, même sans hub.
+Chaque technicien a un identifiant court et un PIN personnel, définis sur le hub dans Mon compte › Accès terrain. Le boîtier reçoit la liste des techniciens qui ont accès à son site et vérifie le PIN sur place, même sans hub.
 
 **Sur la page web** : Connexion, choisir son nom, taper son PIN. Un identifiant inconnu et un mauvais PIN reçoivent le même refus ; après cinq échecs, l'identifiant est bloqué quelques minutes (compte à rebours affiché), puis le boîtier entier si les échecs continuent. La session dure 30 minutes après la dernière action et ne vaut que sur l'interface où elle a été ouverte.
 
@@ -97,7 +97,7 @@ Chaque entrée, sortie et refus du mode technicien est remonté au hub (gardé e
 ssh tech@10.42.0.1
 ```
 
-Tous les techniciens se connectent avec le compte `tech`, par la clé SSH publique de leur profil sur le hub. Le hub distribue aux boîtiers les clés des utilisateurs actifs qui voient le site ; une clé retirée, ou un utilisateur désactivé ou retiré du site, perd l'accès en moins d'une minute quand le boîtier est en ligne. Hors ligne, les dernières clés reçues restent valables. Le mot de passe de `tech` (affiché par `install.sh`) ne sert que si le SSH par mot de passe est autorisé (réglage du hub, ou option d'installation avant rattachement). `tech` est administrateur par `sudo`, sans mot de passe.
+Tous les techniciens se connectent avec le compte `tech`, par la clé SSH publique déposée sur le hub (Mon compte › Accès terrain). Le hub distribue aux boîtiers les clés des utilisateurs actifs qui voient le site ; une clé retirée, ou un utilisateur désactivé ou retiré du site, perd l'accès en moins d'une minute quand le boîtier est en ligne. Hors ligne, les dernières clés reçues restent valables. Le mot de passe de `tech` (affiché par `install.sh`) ne sert que si le SSH par mot de passe est autorisé (réglage du hub, ou option d'installation avant rattachement). `tech` est administrateur par `sudo`, sans mot de passe.
 
 **L'identité SSH est anonyme.** Le boîtier ne peut pas savoir, de façon fiable, quelle clé a ouvert la session : la connexion est remontée au hub comme « tech (SSH) », avec l'adresse d'origine. Seul le mode technicien (identifiant et PIN) nomme la personne.
 
@@ -149,7 +149,7 @@ Dans le menu, en début de ligne : `~.` quitte la console, `~b` envoie un Break,
 
 La vitesse de chaque console est détectée seule (9600, puis 115200, 19200, 38400, 57600 bauds) quand personne n'y est connecté, et gardée pour ce port.
 
-Une session ouverte sur le boîtier est enregistrée sur place, puis remontée au hub dès que le lien est là. Elle apparaît dans les sessions du boîtier, avec l'origine « boîtier » et l'identifiant du technicien (`tech` pour une session du menu SSH).
+Une session ouverte sur le boîtier est enregistrée sur place, puis remontée au hub dès que le lien est là. Elle apparaît dans Activité › Sessions et dans l'historique du boîtier, avec l'origine « boîtier » et l'identifiant du technicien (`tech` pour une session du menu SSH).
 
 ## Accès à distance
 
@@ -159,26 +159,26 @@ Depuis le hub, un technicien qui a le droit sur le site du boîtier peut l'attei
 
 Le hub écoute en TCP sur le port 2222 (`RELAIS_SSH_LISTEN`, voir [`INSTALL.md`](../INSTALL.md)) ; on le joint par le nom de l'URL publique du hub, ou par celui de `RELAIS_SSH_HOST` quand l'URL publique passe par un proxy HTTP ou un CDN, qui ne transporte pas SSH. Il ne donne ni shell ni commande : il relaie seulement une connexion vers le SSH du boîtier (port 22), qu'il désigne par son nom (sans tenir compte de la casse) ou par son adresse de tunnel. Le chiffrement reste de bout en bout entre le poste et le boîtier.
 
-La carte « Rebond SSH » du profil (`/profile`) donne l'empreinte de la clé du hub, la ligne `known_hosts` à copier et un exemple de `~/.ssh/config`, avec le nom et le port à utiliser (ceux de `RELAIS_SSH_HOST` s'il est défini). Sans configuration :
+La carte « Rebond SSH » de Mon compte › Accès terrain (`/account/field`) donne l'empreinte de la clé du hub, la ligne `known_hosts` à copier et un exemple de `~/.ssh/config`, avec le nom et le port à utiliser (ceux de `RELAIS_SSH_HOST` s'il est défini). Sans configuration :
 
 ```sh
 ssh -J lea@relais.example.com:2222 tech@nom-du-boitier
 scp -J lea@relais.example.com:2222 config.txt tech@nom-du-boitier:echange/
 ```
 
-- Le nom d'utilisateur du rebond est l'identifiant court du profil, ou l'adresse e-mail ; la clé est l'une des clés actives du profil. Le second facteur n'est pas redemandé : la clé est le facteur.
+- Le nom d'utilisateur du rebond est l'identifiant court du compte, ou l'adresse e-mail ; la clé est l'une des clés actives du compte. Le second facteur n'est pas redemandé : la clé est le facteur.
 - Il faut un compte actif, un droit sur le site où se trouve le boîtier, et un boîtier en ligne.
 - Le hub journalise l'ouverture, la fermeture et le volume échangé, jamais le contenu.
 - Au-delà du rebond, c'est le boîtier qui décide : compte `tech`, clés distribuées par le hub, menu SSH, `sudo` pour l'administration (voir plus haut).
 - Un technicien qui perd l'accès (boîtier déplacé vers un autre site, droit retiré, compte désactivé, clé retirée) voit ses rebonds ouverts fermés aussitôt.
 
-**Fichier de config SSH.** Le lien « Config SSH » du profil télécharge `relais.conf` : un bloc `relais-hub` (adresse publiée, port, identifiant) et un bloc par boîtier visible (`Host <nom>`, compte `tech`, `ProxyJump relais-hub`). Il suffit ensuite de `ssh <nom-du-boitier>`. Le fichier sert aussi de `known_hosts` pour le hub (sa dernière ligne porte la clé du hub) : aucune question à la première connexion, et une clé du hub qui changerait est refusée. Il doit donc être enregistré sous `~/.ssh/relais.conf`, et inclus en tête de `~/.ssh/config` :
+**Fichier de config SSH.** Le lien « Config SSH » de Mon compte › Accès terrain télécharge `relais.conf` : un bloc `relais-hub` (adresse publiée, port, identifiant) et un bloc par boîtier visible (`Host <nom>`, compte `tech`, `ProxyJump relais-hub`). Il suffit ensuite de `ssh <nom-du-boitier>`. Le fichier sert aussi de `known_hosts` pour le hub (sa dernière ligne porte la clé du hub) : aucune question à la première connexion, et une clé du hub qui changerait est refusée. Il doit donc être enregistré sous `~/.ssh/relais.conf`, et inclus en tête de `~/.ssh/config` :
 
 ```
 Include ~/.ssh/relais.conf
 ```
 
-Un boîtier dont le nom contient un caractère que `ssh_config` n'accepte pas (espace, `*`, `?`, `!`…) y figure sous un nom nettoyé, joint par son adresse de tunnel. Pour le tenir à jour sans navigateur, créer un jeton dans le profil (affiché une seule fois, révocable, il ne sert qu'à lire ce fichier) :
+Un boîtier dont le nom contient un caractère que `ssh_config` n'accepte pas (espace, `*`, `?`, `!`…) y figure sous un nom nettoyé, joint par son adresse de tunnel. Pour le tenir à jour sans navigateur, créer un jeton dans Mon compte › Accès terrain (affiché une seule fois, révocable, il ne sert qu'à lire ce fichier) :
 
 ```sh
 curl -fsH "Authorization: Bearer <jeton>" https://relais.example.com/ssh-config -o ~/.ssh/relais.conf
@@ -188,7 +188,7 @@ Le fichier suit les droits du moment : un boîtier ajouté apparaît au téléch
 
 ### Shell dans le navigateur
 
-Fiche du boîtier, onglet Shell : un terminal sur le boîtier, sans SSH ni clé. Il demande un second facteur récent ; la session est enregistrée et relue dans les sessions du boîtier, comme une console. Trois shells à la fois au plus par boîtier.
+Fiche du boîtier, onglet Terminal, choix « Shell » : un terminal sur le boîtier, sans SSH ni clé. Il demande un second facteur récent ; la session est enregistrée et relue dans Activité › Sessions, comme une console. Trois shells à la fois au plus par boîtier.
 
 Il tourne sous un compte à part, `relais-shell`, ni sous `tech` ni sous le compte de l'agent (`relais`) : l'agent se connecte au socket `/run/relais-shell/shell.sock` (réservé au groupe `relais`), et systemd lance pour chaque shell une instance de `relais-shell@.service`.
 
@@ -218,7 +218,7 @@ L'onglet Outils de la fiche du boîtier lance les mêmes outils que la page Outi
 
 ## Outils
 
-Depuis la page Outils (et Capture, Scan dans le menu ; depuis le hub, la fiche du boîtier avec les mêmes limites) (et Capture, Scan dans le menu) :
+Depuis la page Outils (et Capture, Scan dans le menu ; depuis le hub, l'onglet Outils de la fiche du boîtier, avec les mêmes limites) :
 
 | Outil | Limites |
 |---|---|
@@ -298,7 +298,7 @@ scp tech@10.42.0.1:echange/config.txt .
 
 Un nom de fichier est réduit à `[A-Za-z0-9._-]`, et un fichier existant n'est jamais écrasé.
 
-**Dépôts remontés au hub (jalon 6).** Un fichier écrit en TFTP par un équipement (`copy running-config tftp://192.0.2.3/sw-etage2-confg`) est envoyé au hub dès la fin du transfert, ou à la reprise si le hub est injoignable. Le hub en fait une configuration de l'équipement du site dont le `hostname` figure dans le fichier, sinon une configuration « à classer » (voir [`equipements.md`](equipements.md)). Sur le boîtier, le fichier reste dans Dépôts, renommé :
+**Dépôts remontés au hub.** Un fichier écrit en TFTP par un équipement (`copy running-config tftp://192.0.2.3/sw-etage2-confg`) est envoyé au hub dès la fin du transfert, ou à la reprise si le hub est injoignable. Le hub le range en configuration sauvegardée, dans Site › Fichiers › Configurations du site du boîtier, nommée d'après le `hostname` du fichier et la date (voir [`connexions-et-configurations.md`](connexions-et-configurations.md)). Sur le boîtier, le fichier reste dans Dépôts, renommé :
 
 - `sw-etage2-confg.envoye` : reçu par le hub ;
 - `sw-etage2-confg.refuse` : refusé par le hub (trop gros, empreinte fausse) ; il n'est pas renvoyé.

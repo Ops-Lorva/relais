@@ -42,39 +42,39 @@ El protocolo entre el agente y el hub se describe en [`docs/protocole-agent.md`]
 
 ## Funcionalidades
 
-Lo que se entrega hoy (hub 0.6.1, agente 0.6.1):
+Lo que se entrega hoy (hub 0.7.0, agente 0.7.0). El hub es un punto de acceso para el mantenimiento a distancia a través de una caja: no guarda ningún inventario del material del cliente. La interfaz tiene cinco secciones (Equipos, Sitios, Scripts, Biblioteca, Actividad), más Ajustes y Mi cuenta.
 
 ### Hub
 
 | Ámbito | Descripción |
 |---|---|
-| **Parque** | Lista de cajas con estado en línea, sitio, perfil de red activo, direcciones detectadas y puerta de enlace; ficha por caja con el estado del túnel y una comprobación «lista para salir» que enumera lo que falta; revocación de una caja |
+| **Cajas** | Lista de cajas con estado en línea, sitio, consolas, lado cliente y versión del agente, filtros (en línea, fuera de línea, por actualizar) y filtro por sitio, panel lateral; ficha por caja en pestañas Resumen, Terminal, Scripts, Herramientas, Red e Historial, con el estado del túnel y una comprobación «lista para enviar» que indica lo que falta; revocación de una caja |
 | **Emparejamiento** | Código de un solo uso creado en el hub (válido 24 h); la caja recibe su dirección de túnel y su configuración WireGuard |
 | **Túnel WireGuard** | Servido dentro del proceso del hub (un puerto UDP publicado, sin privilegios, sin módulo del núcleo en el anfitrión). Red del túnel propuesta sin solaparse con las del anfitrión, modificable después con renumeración de las cajas una a una. Si el UDP está bloqueado, la caja pasa por la URL pública y reintenta el túnel cada 5 minutos |
-| **Consolas serie en el navegador** | Terminal (xterm.js) en cualquier adaptador serie USB de una caja; identificadores de puerto estables (`console1`…) que siguen al adaptador, no a la toma USB; velocidad detectada por la caja. Abrir un terminal pide un segundo factor reciente |
+| **Terminal** | Un terminal por caja (xterm.js) sobre una consola serie, la shell de la caja o una dirección SSH declarada. Identificadores de puerto estables (`console1`…) que siguen al adaptador, no a la toma USB; velocidad detectada por la caja; nombre de host leído en el prompt del equipo, renombrable, nunca sobrescrito. SSH desde el hub a través de la caja (agente 0.7.0): clave de host retenida en el primer uso, clave cambiada rechazada hasta que un admin la acepte, algoritmos antiguos de equipos de red viejos tolerados como último recurso y registrados. Desde el terminal: Guardar la configuración, Actualizar el IOS, Ejecutar un script. Abrir un terminal pide un segundo factor reciente. Ver [`docs/connexions-et-configurations.md`](docs/connexions-et-configurations.md) |
 | **Trabajo a distancia** | Shell de la caja en el navegador (cuenta dedicada `relais-shell`), salto `ssh -J` a través del hub (puerto 2222), herramientas lanzadas desde la ficha de la caja (ping, traceroute, DNS, escaneo, captura; capturas guardadas cifradas). Todo funciona también por el enlace de respaldo HTTPS. Shell y salto se cierran en cuanto se pierde un permiso |
 | **Grabación de sesiones** | Cada sesión de consola se graba, se cifra, se lista y se puede reproducir en el navegador, incluidas las sesiones abiertas en la propia caja |
 | **Perfiles de red** | Plantillas por sitio y perfiles propios de una caja: varias direcciones por interfaz, VLAN, rutas, puerta de enlace, DNS, MTU, velocidad y dúplex. Activación desde el hub con vuelta atrás automática; perfil previsto para la llegada al sitio |
 | **Ajustes de las cajas** | Zona horaria, NTP, DNS de respaldo, Wi‑Fi de gestión, SSH con contraseña y acceso a la página web local desde la red del cliente; enviados a las cajas y aplicados en ellas, con el estado de aplicación por caja. Nueva contraseña Wi‑Fi para todo el parque con un clic |
 | **Autenticación de dos factores** | Obligatoria para todas las cuentas: aplicaciones TOTP y passkeys (varias por cuenta), códigos de respaldo, inicio de sesión solo con passkey. Revalidación cada 15 minutos, por pestaña, antes de un terminal y de las acciones sensibles. Restablecimiento por un admin o con `relais-hub reset-2fa` |
-| **Cuentas e invitaciones** | Roles `admin` y `technicien`; nuevos usuarios invitados con un enlace de un solo uso (72 h), enviado por correo; idioma en el perfil |
-| **Claves SSH** | Claves públicas en el perfil, distribuidas a las cajas de los sitios que ve el usuario; retiradas en menos de un minuto cuando pierde el acceso |
-| **Sitios y permisos** | Cajas agrupadas por sitio del cliente; cuentas de técnico limitadas a algunos sitios, o a todos |
+| **Cuentas e invitaciones** | Roles `admin` y `technicien`; nuevos usuarios invitados mediante un enlace de un solo uso (72 h), enviado por correo en el idioma del admin que invita; cada uno elige su idioma en Mi cuenta |
+| **Claves SSH** | Claves públicas en Mi cuenta, distribuidas a las cajas de los sitios que el usuario ve; retiradas en menos de un minuto cuando pierde el acceso |
+| **Sitios y permisos** | Cajas agrupadas por sitio del cliente; ficha del sitio en pestañas Resumen, Archivos, Perfiles de red, Credenciales y Acceso. Un sitio por defecto, creado en la instalación, recibe las cajas que aún no están en un cliente: renombrable, nunca eliminado. Cuentas de técnico limitadas a algunos sitios, directamente o mediante grupos de sitios, o abiertas a todos; un permiso perdido cierra al instante terminales y saltos |
 | **Identificador y PIN de los técnicos** | Cada técnico tiene un identificador corto y un PIN personal (sorteado al azar, o elegido); las cajas reciben la lista de técnicos autorizados en su sitio |
 | **Notificaciones** | Correo SMTP y webhooks (Discord, Slack, JSON firmado con HMAC), con botón de prueba, cola persistente y reintentos; cada usuario elige sus eventos, entre ellos la vuelta atrás de un perfil de red y una conexión SSH a una caja |
-| **Biblioteca de archivos** | Carpetas y archivos (firmwares, configuraciones…), cifrados en reposo, procesados en flujo al subir, arrastrar y soltar; una carpeta por sitio, accesible desde la ficha del sitio, con los permisos del sitio |
+| **Biblioteca de archivos** | Carpetas y archivos (firmwares, imágenes…), cifrados en reposo, procesados en flujo al subirlos, arrastrar y soltar. Los archivos de cada sitio viven en su ficha (pestaña Archivos), aislados: la biblioteca no muestra ninguna carpeta de sitio, y un archivo de un sitio solo va a una caja de ese sitio |
 | **Archivos hacia los equipos** | Un archivo de la biblioteca se prepara en una caja durante un tiempo elegido; la caja lo descarga por el túnel, verifica SHA-512 y MD5, y lo sirve a los equipos por TFTP (puerto 69, con una carpeta de depósito) y HTTP (puerto 8069, solo lectura) |
 | **Fuentes de scripts y configuraciones** | Repositorios GitHub públicos o privados (token de solo lectura) y archivos `tar.gz` por HTTPS, sincronizados a petición y periódicamente; mostrados en solo lectura en el catálogo de scripts y la biblioteca, con «Copiar a mi biblioteca». La fuente oficial de Relais está declarada por defecto |
 | **Catálogo de scripts** | Importación de scripts con manifiesto, versionados y almacenados cifrados; firmados en Ed25519 por una clave de publicación (cifrada en el hub, frase de contraseña en cada publicación, o sin conexión con `relais-sign`), y luego publicados en todo el parque o en una selección de cajas |
 | **Ejecuciones** | Lanzamiento de un script en una caja mediante un formulario generado a partir de su manifiesto; seguimiento en directo por etapas, salida guardada con los secretos enmascarados, cancelación, historial; resultados guardados en la biblioteca o en la carpeta del sitio |
-| **Almacén de credenciales** | Credenciales de los equipos, globales o por sitio, cifradas, elegidas al lanzar; enviadas a la caja solo en memoria, nunca mostradas |
-| **Equipos** | Equipos Cisco IOS e IOS-XE detrás de las consolas y en la red del sitio, identificados por su número de serie; leídos por scripts (interfaces, VLAN, vecinos, almacenamiento), releídos a petición o automáticamente; hosts descubiertos listados «por identificar», alta manual reservada al admin y al técnico del sitio, tras revalidación. Ver [`docs/equipements.md`](docs/equipements.md) |
-| **Configuraciones** | Recogidas por un script o depositadas por TFTP por el equipo, asociadas al equipo, versionadas y cifradas; comparadas con los secretos enmascarados, mostradas en claro tras revalidación, con registro de la consulta |
-| **Operaciones preparadas** | Actualización de IOS asistida, preparada por un técnico (imagen verificada compatible y con espacio suficiente) y lanzada por el cliente con un botón en la caja, las credenciales solo salen al lanzar; inventario del almacenamiento de un equipo, con eliminación de los archivos inactivos. Requieren un agente 0.6.0: un agente anterior queda señalado «por actualizar» |
+| **Almacén de credenciales** | Credenciales de los equipos, solo por sitio, gestionadas por los admins en la ficha del sitio; cifradas, elegidas al lanzar, enviadas a la caja solo en memoria, nunca mostradas. Una credencial del almacén solo va hacia una conexión declarada |
+| **Conexiones** | Consolas de una caja y direcciones SSH declaradas a mano (IPv4 privada), con el nombre de host leído en el prompt y un nombre elegido; únicos destinos de una credencial del almacén |
+| **Configuraciones guardadas** | Archivos con el nombre de host y la fecha (`sw-01_2026-12-05_1430.cfg`, running y startup) en los Archivos del sitio, carpeta «Configurations»; sensibles: descarga, envío a una caja, subida y traslado piden una confirmación de identidad y quedan registrados |
+| **Operaciones preparadas** | Actualización de IOS asistida sobre una conexión, preparada por un técnico y lanzada por el cliente con un botón en la caja, las credenciales solo salen al lanzarla; compatibilidad y espacio comprobados por el script en el equipo al lanzarla. Requieren el agente 0.6.0: un agente más antiguo se marca «por actualizar» |
 | **Actualización del agente** | Versión elegida entre las Releases publicadas, o paquete subido, verificada y luego firmada; despliegue progresivo (`auto`) o caja por caja (`manuel`). Un agente anterior a 0.5.0 queda excluido y señalado en su ficha |
-| **Copia de seguridad y restauración** | Archivo ZIP completo y autónomo del hub (base de datos, biblioteca, grabaciones, fuentes), programado con retención, descargable (sellado con AES-256 si se desea), `relais-hub backup`, `backups` y `restore`; la clave maestra nunca está en él |
-| **Idiomas** | Interfaz en francés, inglés y español, elegida en el perfil; antes de iniciar sesión, el idioma del navegador |
-| **Registro de auditoría** | Inicios de sesión, emparejamientos, modo técnico, conexiones SSH a las cajas, cambios de perfiles y de ajustes, acciones de administración |
+| **Copia de seguridad y restauración** | Archivo ZIP completo y autónomo del hub (base, biblioteca, grabaciones, fuentes), programado por ritmo, hora, día o expresión cron (nombres y alias admitidos) en la zona horaria del hub, 7 archivos conservados por defecto, nombres de archivo en UTC; descargable (sellado con AES-256 opcional), `relais-hub backup`, `backups` y `restore`; la clave maestra nunca está dentro |
+| **Idiomas** | Interfaz en francés, inglés y español, elegida en Mi cuenta; antes de iniciar sesión, el idioma del navegador |
+| **Registro de auditoría** | En Actividad, con las grabaciones de sesiones: inicios de sesión, emparejamientos, modo técnico, conexiones SSH a las cajas, descargas de archivos sensibles, cambios de perfiles y de ajustes, acciones de administración |
 
 ### Caja
 
@@ -105,8 +105,8 @@ Requisitos: Docker con Compose v2, un nombre de dominio servido por HTTPS median
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.1/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.1/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.7.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.7.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # editar .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -125,8 +125,8 @@ Procedimiento completo, proxy inverso, actualizaciones, copias de seguridad: [`I
 En una caja Debian 13 o Raspberry Pi OS 13, como root, con un código de emparejamiento creado en el hub (Cajas, Añadir):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.6.1/deploy/install.sh \
-  | sudo sh -s -- --version 0.6.1 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-0.7.0/deploy/install.sh \
+  | sudo sh -s -- --version 0.7.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 El script añade el repositorio APT firmado de Relais (`https://ops-lorva.github.io/relais/apt/`, suite `stable`; la clave de firma se comprueba con una huella fijada en el script) e instala desde él el paquete `relais-agent` con sus dependencias (NetworkManager, nftables, wireguard-tools, tshark, nmap, OpenSSH…). Pregunta el nombre de host, la zona horaria, el SSH con contraseña y el acceso a la página web desde la red del cliente, genera la Wi‑Fi de gestión y la contraseña de `tech`, escribe el certificado y la etiqueta (`/root/relais-etiquette.pdf`), empareja la caja e inicia el servicio. Las contraseñas de la Wi‑Fi y de `tech` solo se muestran una vez, al final: anótelas. Volver a ejecutarlo actualiza; una instalación del agente 0.2 se retoma sin perder su emparejamiento. Para que el código no aparezca en `ps`, páselo en `RELAIS_PAIRING_CODE` en lugar de `--code`. Opciones no interactivas, resolución de problemas: [`docs/agent-installation.md`](docs/agent-installation.md) (en francés).
@@ -152,7 +152,7 @@ El hub lee su configuración del entorno (`.env` con Docker Compose).
 | `RELAIS_DATA_DIR` | `/data` | Carpeta de datos (base de datos, archivos cifrados) |
 | `RELAIS_BACKUP_DIR` | `/backup` | Archivos de copia de seguridad (volumen propio); la clave maestra nunca está en ellos. Restauración con `relais-hub restore`, ver [`INSTALL.md`](INSTALL.md) |
 | `RELAIS_MAX_UPLOAD` | `4294967296` | Tamaño máximo de una subida a la biblioteca, en bytes |
-| `TZ` | `Europe/Paris` | Zona horaria para mostrar las horas |
+| `TZ` | `Europe/Paris` | Zona horaria de los registros del contenedor. Las horas mostradas siguen la zona horaria del hub, ajustada en Ajustes › Equipos (`Europe/Paris` por defecto) |
 
 En la caja, el agente lee `RELAIS_AGENT_STATE_DIR` (la unidad systemd fija `/var/lib/relais`): donde guarda su identidad, la configuración del túnel, la lista de técnicos, las claves SSH, los perfiles, los archivos preparados y los ajustes recibidos. Los valores fijados por `install.sh` antes de la vinculación están en `/etc/relais/installation.json`.
 
@@ -171,7 +171,7 @@ La versión que muestran `relais-hub version` y `relais-agent version` procede d
 
 - Todos los datos almacenados por el hub (biblioteca, grabaciones, scripts, secretos de los ajustes) se cifran con la clave maestra.
 - Las contraseñas se derivan con argon2id; las verificaciones simultáneas están limitadas para acotar la memoria.
-- La autenticación de dos factores es obligatoria; abrir un terminal, descargar una copia de seguridad y las demás acciones sensibles piden un segundo factor reciente.
+- La autenticación de dos factores es obligatoria; abrir un terminal, descargar una copia de seguridad y las demás acciones sensibles piden un segundo factor reciente. El token de confirmación de identidad viaja en una cabecera o un campo de formulario, nunca en la dirección. Las configuraciones guardadas son archivos sensibles: descargarlas, enviarlas, subirlas o moverlas pide esa confirmación y queda registrado.
 - Los PIN de técnico nunca se guardan en claro: las cajas solo reciben una huella argon2id con sal por usuario, y limitan los intentos por identificador y por caja.
 - Inicio de sesión, instalación y emparejamiento tienen límite de frecuencia por dirección del cliente (por /64 en IPv6). Detrás de un proxy inverso, defina `RELAIS_TRUSTED_PROXIES`; si no, todos los clientes comparten el contador del proxy.
 - En la caja, el cortafuegos acepta todo desde la Wi‑Fi de gestión, solo SSH, TFTP, el HTTP de archivos y (si el ajuste lo abre) la página web desde las direcciones privadas de la red del cliente, nada desde una dirección pública, y nunca reenvía entre interfaces.
@@ -198,7 +198,8 @@ Hitos:
 1. **Trabajo a distancia** (entregado en 0.4.0): shell de la caja y herramientas locales lanzadas desde el hub, salto SSH a través del hub hasta la caja, terminales cerrados al perder un permiso.
 2. **Ejecución de scripts** (entregado en 0.5.0): scripts firmados ejecutados en la caja desde el hub, la página web o el menú, formularios generados, almacén de credenciales, elección del destino del informe (biblioteca o carpeta del sitio), actualización del agente dirigida por el hub. Diseño: [`docs/scripts.md`](docs/scripts.md) y [`docs/signature.md`](docs/signature.md) (en francés).
 3. **Equipos e IOS** (entregado en 0.6.0): equipos identificados por número de serie, historial y comparación de configuraciones, operaciones preparadas, actualización de IOS asistida.
-4. **v1**: documentación pública, auditoría de seguridad, catálogo oficial publicado, release `1.0.0`.
+4. **Vuelta al acceso** (entregado en 0.7.0): sin inventario del material del cliente, configuraciones guardadas como archivos del sitio, acciones de mantenimiento desde el terminal, terminal SSH hacia una dirección declarada, credenciales por sitio, grupos de sitios, copias del hub programadas, nueva navegación.
+5. **v1**: documentación pública, auditoría de seguridad, catálogo oficial publicado, release `1.0.0`.
 
 ## Licencia
 

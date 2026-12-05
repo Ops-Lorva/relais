@@ -6,12 +6,12 @@ Docker et Docker Compose v2, et un nom de domaine servi en HTTPS par un proxy (T
 
 ## 1. Fichiers
 
-Dans un dossier dédié (`relais/`), placer `docker-compose.yml` et `.env.example` de la version voulue (ici le tag `hub-0.6.1`) :
+Dans un dossier dédié (`relais/`), placer `docker-compose.yml` et `.env.example` de la version voulue (ici le tag `hub-0.7.0`) :
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.1/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.6.1/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.7.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-0.7.0/.env.example
 ```
 
 ## 2. Configuration
@@ -22,7 +22,7 @@ chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 ```
 
-Sans `openssl`, remplacer `$(openssl rand -base64 32)` par `$(docker run --rm ghcr.io/ops-lorva/relais-hub:0.6.1 relais-hub genkey)`.
+Sans `openssl`, remplacer `$(openssl rand -base64 32)` par `$(docker run --rm ghcr.io/ops-lorva/relais-hub:0.7.0 relais-hub genkey)`.
 
 Éditer `.env` :
 
@@ -36,9 +36,9 @@ Pour que l'assistant propose un réseau de tunnel qui ne chevauche pas ceux de l
 echo "RELAIS_HOST_NETWORKS=$(ip -4 -o addr show scope global | awk '{print $4}' | python3 -c 'import sys,ipaddress;print(",".join(str(ipaddress.ip_interface(l.strip()).network) for l in sys.stdin if l.strip()))')" >> .env
 ```
 
-`RELAIS_SSH_LISTEN` (écoute du rebond SSH) vaut `:2222` par défaut, qu'elle soit absente ou vide ; `off` désactive le rebond. Si on la change, changer aussi le port publié de `docker-compose.yml`. `RELAIS_SSH_HOST`, facultatif, est le nom (ou l'adresse) public du rebond, avec un port public facultatif, par exemple `ssh.relais.example.com:2522` ; c'est lui que `/profile` met dans l'exemple `ssh -J`, la ligne `known_hosts` et le fichier de config SSH. Par défaut : l'hôte de `RELAIS_PUBLIC_URL` et le port de `RELAIS_SSH_LISTEN`.
+`RELAIS_SSH_LISTEN` (écoute du rebond SSH) vaut `:2222` par défaut, qu'elle soit absente ou vide ; `off` désactive le rebond. Si on la change, changer aussi le port publié de `docker-compose.yml`. `RELAIS_SSH_HOST`, facultatif, est le nom (ou l'adresse) public du rebond, avec un port public facultatif, par exemple `ssh.relais.example.com:2522` ; c'est lui que Mon compte › Accès terrain met dans l'exemple `ssh -J`, la ligne `known_hosts` et le fichier de config SSH. Par défaut : l'hôte de `RELAIS_PUBLIC_URL` et le port de `RELAIS_SSH_LISTEN`.
 
-Ces deux variables ne sont que des valeurs par défaut : un administrateur change l'adresse publiée et le port d'écoute dans **Réglages → Réseau**, carte « Rebond SSH » (élévation demandée, changement journalisé). La valeur enregistrée passe devant la variable. Un nouveau port est ouvert à chaud avant la fermeture de l'ancien, sans couper les rebonds en cours ; s'il ne s'ouvre pas (port pris), l'ancien reste. Au démarrage, si le port enregistré ne s'ouvre pas, le hub écoute sur celui de `RELAIS_SSH_LISTEN`. `RELAIS_SSH_LISTEN=off` désactive toujours le rebond, quoi qu'il y ait en base.
+Ces deux variables ne sont que des valeurs par défaut : un administrateur change l'adresse publiée et le port d'écoute dans **Réglages › Tunnel et rebond**, carte « Rebond SSH » (élévation demandée, changement journalisé). La valeur enregistrée passe devant la variable. Un nouveau port est ouvert à chaud avant la fermeture de l'ancien, sans couper les rebonds en cours ; s'il ne s'ouvre pas (port pris), l'ancien reste. Au démarrage, si le port enregistré ne s'ouvre pas, le hub écoute sur celui de `RELAIS_SSH_LISTEN`. `RELAIS_SSH_LISTEN=off` désactive toujours le rebond, quoi qu'il y ait en base.
 
 Le conteneur publie ses ports par `docker-compose.yml` : garder le même numéro des deux côtés, pour qu'un port changé dans les réglages se reporte tel quel. Pour passer à 2522 :
 
@@ -47,7 +47,7 @@ Le conteneur publie ses ports par `docker-compose.yml` : garder le même numéro
       - "2522:2522"
 ```
 
-puis `docker compose up -d`, et choisir 2522 dans Réglages → Réseau. Avec `network_mode: host` (à la place de `ports:`), le hub écoute directement sur l'hôte : un port changé dans les réglages est joignable aussitôt, sans toucher au compose ; il faut seulement l'ouvrir sur le pare-feu.
+puis `docker compose up -d`, et choisir 2522 dans Réglages › Tunnel et rebond. Avec `network_mode: host` (à la place de `ports:`), le hub écoute directement sur l'hôte : un port changé dans les réglages est joignable aussitôt, sans toucher au compose ; il faut seulement l'ouvrir sur le pare-feu.
 
 > **Rebond SSH derrière un proxy.** Un proxy HTTP ou un CDN (Cloudflare…) ne transporte pas SSH : si le nom de `RELAIS_PUBLIC_URL` passe par l'un d'eux, définir `RELAIS_SSH_HOST` avec un nom DNS direct vers l'IP publique du hub (ou cette IP). Si le port 2222 de l'hôte est déjà pris (par exemple par le SSH d'un GitLab), changer `RELAIS_SSH_LISTEN` et le mappage `ports:` de `docker-compose.yml` ensemble, et donner le port publié dans `RELAIS_SSH_HOST` s'il diffère de celui d'écoute. `RELAIS_WEBAUTHN_RP_ID` (identifiant des passkeys) vaut par défaut l'hôte de `RELAIS_PUBLIC_URL` ; `RELAIS_WG_PORT` (port d'écoute dans le conteneur, 51820) ne se change qu'avec le port publié de `docker-compose.yml`.
 
@@ -71,6 +71,8 @@ docker compose logs relais-hub | grep "jeton d'installation" | tail -n 1
 
 Le jeton change à chaque redémarrage tant qu'aucun administrateur n'existe : prendre la dernière ligne.
 
+Aucune variable ne règle le fuseau de l'interface : les heures affichées et les noms des fichiers de configuration suivent le fuseau du hub, choisi dans Réglages › Boîtiers (`Europe/Paris` par défaut), le même que celui poussé aux boîtiers. `TZ` ne touche que les journaux du conteneur.
+
 ## 5. Proxy
 
 Vérifier que `RELAIS_PUBLIC_URL` (point 2) est l'adresse vue des navigateurs, en `https` : c'est elle qui forme les liens d'invitation.
@@ -93,22 +95,24 @@ Si un proxy authentifiant (Authelia…) protège le hub, laisser passer **sans l
 
 Ouvrir `https://relais.example.com/setup`, saisir le jeton du point 4, puis suivre les étapes :
 
-1. compte administrateur : adresse e-mail et mot de passe de 12 caractères au moins ;
+1. compte administrateur : adresse e-mail et mot de passe de 12 caractères au moins ; la langue de la page d'installation devient celle du compte (elle se change ensuite dans Mon compte › Préférences) ;
 2. double authentification : inscrire une application TOTP ou une passkey, et conserver les codes de secours ;
 3. réseau du tunnel : accepter le réseau proposé ou en choisir un autre ;
 4. Wi-Fi de gestion des boîtiers.
 
+L'installation crée aussi le **site par défaut** (« Bureau » en français), où arrivent les boîtiers appairés sans site, ceux qui ne sont pas encore chez un client. Il se renomme, ne se supprime pas.
+
 ## 7. Empreinte du rebond SSH
 
-Au premier démarrage, le hub tire sa clé d'hôte SSH (ed25519) et la garde chiffrée en base ; elle survit aux redémarrages et aux mises à jour. Son empreinte (`SHA256:…`) s'affiche dans le profil de chaque utilisateur (`/profile`, carte « Rebond SSH »), avec la ligne `known_hosts` à copier et un exemple de `~/.ssh/config`. Vérifier cette empreinte au premier `ssh -J` ; elle ne doit plus changer. Mode d'emploi pour les techniciens : [`docs/boitier.md`](docs/boitier.md).
+Au premier démarrage, le hub tire sa clé d'hôte SSH (ed25519) et la garde chiffrée en base ; elle survit aux redémarrages et aux mises à jour. Son empreinte (`SHA256:…`) s'affiche dans Mon compte › Accès terrain de chaque utilisateur (`/account/field`, carte « Rebond SSH »), avec la ligne `known_hosts` à copier et un exemple de `~/.ssh/config`. Vérifier cette empreinte au premier `ssh -J` ; elle ne doit plus changer. Mode d'emploi pour les techniciens : [`docs/boitier.md`](docs/boitier.md).
 
 ## 8. Rattacher un boîtier
 
-Dans le hub : Boîtiers, Ajouter, puis suivre `docs/agent-installation.md`.
+Dans le hub : Boîtiers, Ajouter (choisir le site, ou laisser le site par défaut), puis suivre [`docs/agent-installation.md`](docs/agent-installation.md).
 
 ## Double authentification perdue
 
-Un administrateur peut réinitialiser la double authentification d'un utilisateur depuis le hub. Si c'est l'unique administrateur qui a perdu ses facteurs et ses codes de secours :
+Un administrateur peut réinitialiser la double authentification d'un utilisateur depuis le hub (Réglages › Utilisateurs, fiche du compte). Si c'est l'unique administrateur qui a perdu ses facteurs et ses codes de secours :
 
 ```sh
 docker compose exec relais-hub relais-hub reset-2fa <email>
@@ -120,7 +124,9 @@ Au prochain accès, le compte doit inscrire un nouveau facteur.
 
 **La clé maîtresse n'est jamais dans une archive.** Sans elle, une archive est inutilisable : ni la base ni les fichiers ne se déchiffrent. La garder à part, hors de la machine et hors du volume de sauvegarde (coffre de mots de passe).
 
-Le hub se sauvegarde lui-même dans le volume `relais_backup` (`/backup` dans le conteneur, `RELAIS_BACKUP_DIR`) : une archive ZIP complète par sauvegarde (base copiée à chaud, bibliothèque, enregistrements, scripts, éléments des sources), nommée `relais_backup_v<version>_<date UTC>.zip`. Par défaut, une sauvegarde par jour et les 7 dernières archives gardées ; les plus anciennes sont retirées et chaque retrait est inscrit au journal (`0` : tout garder). Ces réglages, la liste des archives et le téléchargement, en clair ou scellé par mot de passe (AES-256, à ouvrir avec 7-Zip, Keka ou bsdtar), sont dans Réglages, Stockage. Un échec est notifié aux administrateurs.
+Le hub se sauvegarde lui-même dans le volume `relais_backup` (`/backup` dans le conteneur, `RELAIS_BACKUP_DIR`) : une archive ZIP complète par sauvegarde (base copiée à chaud, bibliothèque, enregistrements, scripts, éléments des sources), nommée `relais_backup_v<version>_<date>.zip`, la date en UTC quel que soit le fuseau du hub. Les archives gardées : les 7 dernières par défaut ; les plus anciennes sont retirées et chaque retrait est inscrit au journal (`0` : tout garder). Un échec est notifié aux administrateurs.
+
+La planification se règle dans **Réglages › Données**, carte « Sauvegardes », dans le fuseau du hub : jamais, toutes les heures, toutes les 6 h ou 12 h (à partir d'une heure), chaque jour à une heure, chaque semaine un jour à une heure, ou « Personnalisé » avec une expression cron à cinq champs (minute, heure, jour du mois, mois, jour de la semaine ; `*`, listes, intervalles et pas ; noms anglais des mois et des jours, `jan`, `mon`… ; alias `@hourly`, `@daily`, `@midnight`, `@weekly`, `@monthly`, `@yearly`). La prochaine exécution s'affiche sous le champ. Par défaut : chaque jour à 03:00. Un hub arrêté pendant une échéance sauvegarde une fois à son redémarrage. La même page liste les archives et les télécharge, en clair ou scellées par mot de passe (AES-256, à ouvrir avec 7-Zip, Keka ou bsdtar).
 
 En ligne de commande, hub en marche (pour un cron de l'hôte) :
 
@@ -139,7 +145,7 @@ La restauration se fait **hub arrêté**, avec la **même clé maîtresse** dans
 
 ```sh
 docker compose stop relais-hub
-docker compose run --rm relais-hub restore /backup/relais_backup_v0.2.0_2026.12.03_02.00.00.zip --force
+docker compose run --rm relais-hub restore /backup/relais_backup_v0.7.0_2026.12.03_02.00.00.zip --force
 docker compose start relais-hub
 ```
 
@@ -153,15 +159,17 @@ docker compose start relais-hub
 
 `--force` n'est nécessaire que si le volume contient déjà des données : sans lui, rien n'est touché. **Rien n'est supprimé** : l'état en place est déplacé dans `avant-restauration-<date>` du volume `relais_data`. Avant de toucher au volume, la restauration vérifie l'archive (marqueur, clé, sommes de chaque fichier, intégrité de la base). Une archive d'un hub plus récent est refusée : installer au moins la version indiquée. Une archive d'un hub plus ancien est acceptée ; ses données migrent au démarrage.
 
-## Scripts : ce qui change pour l'administrateur
+## Scripts, fichiers et identifiants
 
 > Depuis la 0.5.0, le hub signe, publie et lance les scripts, garde l'historique des exécutions et met à jour l'agent (accès sortant à `api.github.com` pour lister les versions). Voir [`docs/signature.md`](docs/signature.md) et [`docs/scripts.md`](docs/scripts.md).
 
-**Dossiers par site.** Chaque site a son propre arbre de dossiers, créé au premier besoin : il s'ouvre depuis le bloc « Fichiers » de la fiche du site et apparaît dans la bibliothèque sous « Sites ». Les droits sont ceux du site : un technicien ne voit, ne lit et ne remplit que les dossiers de ses sites, l'écriture reste réservée aux administrateurs. La racine d'un site ne se renomme, ne se déplace ni ne se supprime, et un dossier ne passe jamais de la bibliothèque à un site, ni d'un site à un autre.
+**Fichiers d'un site.** Chaque site a son propre arbre de dossiers, créé au premier besoin, qui s'ouvre depuis l'onglet Fichiers de la fiche du site ; la Bibliothèque ne montre aucun dossier de site. Les droits sont ceux du site : un technicien ne voit, ne lit et ne remplit que les dossiers de ses sites, et un fichier d'un site ne part que vers un boîtier de ce site. Les configurations sauvegardées y sont rangées en fichiers (dossier sensible « Configurations ») : voir [`docs/connexions-et-configurations.md`](docs/connexions-et-configurations.md).
 
-**Dossier des résultats.** Les fichiers qu'un script dépose avec la destination « bibliothèque » arrivent dans un dossier de la bibliothèque (pas d'un site). Par défaut, c'est un dossier « Résultats » à la racine, créé au premier usage. Pour en choisir un autre, un administrateur ouvre le dossier voulu dans la bibliothèque et utilise « Ranger ici les résultats des scripts » (réglage `dossier_resultats`). La destination « site » range à la racine du dossier du site du boîtier.
+**Dossier des résultats.** Les fichiers qu'un script dépose avec la destination « bibliothèque » arrivent dans un dossier de la Bibliothèque. Par défaut, c'est un dossier « Résultats » à la racine, créé au premier usage. Pour en choisir un autre, un administrateur ouvre le dossier voulu dans la Bibliothèque et utilise « Ranger ici les résultats des scripts » (réglage `dossier_resultats`). La destination « site » range à la racine des fichiers du site du boîtier.
 
-**Coffre d'identifiants.** `/credentials` garde les identifiants que les scripts utilisent pour se connecter aux équipements : utilisateur, mot de passe, mot de passe `enable`, clé SSH, communauté SNMP, avec une portée globale, de site, de boîtier ou de port console. Les valeurs sont chiffrées avec la clé maîtresse et ne sont jamais réaffichées. Seul un administrateur crée, modifie ou retire un identifiant, et chacune de ces actions demande l'élévation (second facteur récent). Un technicien ne voit que les noms des identifiants globaux et de ses sites, pour les choisir au lancement d'un script. Ils sont inclus dans les sauvegardes, chiffrés ; la clé maîtresse n'y est toujours pas.
+**Identifiants.** Les identifiants que les scripts utilisent pour se connecter aux équipements (utilisateur, mot de passe, mot de passe `enable`, clé SSH, communauté SNMP) appartiennent à un site et se gèrent dans l'onglet Identifiants de la fiche du site ; il n'y a plus d'identifiant global. Les valeurs sont chiffrées avec la clé maîtresse et ne sont jamais réaffichées. Seul un administrateur crée, modifie ou retire un identifiant, et chacune de ces actions demande l'élévation (second facteur récent). Un technicien ne voit que les noms des identifiants de ses sites, pour les choisir au lancement d'un script. Ils sont inclus dans les sauvegardes, chiffrés ; la clé maîtresse n'y est toujours pas.
+
+**Accès.** Un compte `technicien` a accès à tous les sites, ou à certains : sites choisis un à un, ou groupes de sites (Sites › Groupes). Un site ajouté à un groupe est ouvert d'office aux comptes qui ont ce groupe ; un accès retiré ferme aussitôt les terminaux et les rebonds concernés. L'onglet Accès de la fiche d'un site dit qui y a accès, et par où.
 
 ## Mise à jour
 
@@ -172,6 +180,23 @@ docker compose up -d
 ```
 
 La clé maîtresse et le volume `relais_data` ne changent pas.
+
+### Montée vers la 0.7.0
+
+**Sauvegarder avant** : `docker exec relais-hub relais-hub backup`, et garder l'archive. Pour revenir en arrière, restaurer cette archive avec l'image 0.6.1 : une archive faite par un hub 0.7.0 y est refusée.
+
+Au premier démarrage, les migrations s'appliquent seules et **rien n'est supprimé** :
+
+- l'inventaire du matériel du client (équipements, candidats, stockage, versions de configurations) est retiré de l'interface ; ses tables sont gardées, renommées `archive_*` ;
+- chaque configuration gardée est convertie en fichier du site de l'époque, dans le dossier « Configurations » (les configurations « à classer » ou sans site vont dans le dossier des résultats, visibles des seuls administrateurs) ; la conversion reprend où elle s'était arrêtée si le hub est coupé ;
+- chaque adresse déclarée sur un équipement ou un site devient une adresse déclarée de chaque boîtier concerné (boîtier de l'équipement, ou chaque boîtier du site) : aucun identifiant ne cesse de pouvoir partir ;
+- chaque identifiant global employé est copié dans les sites qui l'ont employé ; les autres attendent dans la carte « À ranger » de la liste des sites (administrateurs) ;
+- le site par défaut est créé, et les boîtiers sans site y sont rangés ;
+- l'ancien intervalle de sauvegarde devient une planification équivalente.
+
+Les anciennes adresses (`/equipment…`, `/configs…`, `/credentials`, `/profile`, `/users`, `/settings/storage`…) redirigent vers leur nouvelle place ; une configuration n'est jamais servie par une redirection. Les boîtiers en agent 0.6.1 restent utilisables ; ce qui demande l'agent 0.7.0 affiche « Agent à mettre à jour ».
+
+### Rebond SSH
 
 À partir de la version qui apporte le rebond SSH, le `docker-compose.yml` publie aussi `2222:2222` : reprendre cette ligne du fichier du tag, puis ouvrir `2222/tcp` sur le pare-feu (ou mettre `RELAIS_SSH_LISTEN=off` pour ne pas l'utiliser).
 
