@@ -74,5 +74,12 @@
   "ui.site.tab.files": "Fichiers",
   "ui.site.tab.profiles": "Profils réseau",
   "ui.site.tab.credentials": "Identifiants",
-  "ui.site.tab.access": "Accès"
+  "ui.site.tab.access": "Accès",
+  "ui.device.update.tools": "En 0.4.0 : shell et outils indisponibles",
+  "ui.device.update.scripts": "En 0.5.0 : scripts indisponibles",
+  "ui.device.update.operations": "En 0.6.0 : opérations et relectures indisponibles",
+  "ui.device.update.connections": "En 0.7.0 : adresses SSH indisponibles",
+  "ui.device.profile_state.essai": "à l'essai",
+  "ui.device.profile_state.retour": "revenu au précédent",
+  "ui.device.profile_state.echec": "échec"
 }

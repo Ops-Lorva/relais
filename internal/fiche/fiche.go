@@ -34,14 +34,26 @@ type TeteBoitier struct {
 	IPTunnel  string
 	// CoteClient est la première adresse annoncée par l'agent.
 	CoteClient, Passerelle, Profil string
-	Version                        string
-	// AMettreAJour : l'agent précède agentproto.VersionAgentConnexions.
+	// ProfilEtat : état du profil actif (actif, essai, retour, echec).
+	ProfilEtat string
+	Version    string
+	// AMettreAJour : l'agent précède agentproto.VersionAgentConnexions ;
+	// AgentIndice est alors la clé i18n de ce qui lui manque.
 	AMettreAJour bool
+	AgentIndice  string
 	// Signature est la clé i18n de l'état de confiance envers la clé de
-	// publication active (ui.device.trust.*).
-	Signature string
-	PeutAgir  bool
-	Onglet    string
+	// publication active (ui.device.trust.*) ; SignatureCle, la clé
+	// refusée par le boîtier.
+	Signature, SignatureCle string
+	PeutAgir                bool
+	// Alertes s'affichent dans la bande d'état ; posées par la page.
+	Alertes []Alerte
+	Onglet  string
+}
+
+// Alerte est un badge d'alerte de la bande d'état, avec son détail.
+type Alerte struct {
+	Libelle, Detail string
 }
 
 // Boitier lit l'en-tête du boîtier id pour u.
@@ -51,10 +63,10 @@ func Boitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (Te
 	var site sql.NullInt64
 	var reseau, confiance string
 	err := d.DB.QueryRowContext(ctx, `SELECT b.id, b.nom, b.site_id, IFNULL(s.nom, ''), IFNULL(b.ip_tunnel, ''), IFNULL(b.reseau_json, ''),
-		IFNULL(b.version_agent, ''), IFNULL(b.profil_actif, ''), IFNULL(b.confiance, ''), IFNULL(b.vu_le, 0)
+		IFNULL(b.version_agent, ''), IFNULL(b.profil_actif, ''), IFNULL(b.profil_etat, ''), IFNULL(b.confiance, ''), IFNULL(b.vu_le, 0)
 		FROM boitiers b LEFT JOIN sites s ON s.id = b.site_id
 		WHERE b.id = ? AND b.revoque_le IS NULL AND `+filtre, append([]any{id}, args...)...).
-		Scan(&t.ID, &t.Nom, &site, &t.Site, &t.IPTunnel, &reseau, &t.Version, &t.Profil, &confiance, &t.VuLe)
+		Scan(&t.ID, &t.Nom, &site, &t.Site, &t.IPTunnel, &reseau, &t.Version, &t.Profil, &t.ProfilEtat, &confiance, &t.VuLe)
 	if errors.Is(err, sql.ErrNoRows) {
 		return TeteBoitier{}, ErrIntrouvable
 	}
@@ -78,34 +90,44 @@ func Boitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (Te
 	t.EnLigne = d.Agents.EnLigne(t.ID)
 	t.ViaTunnel = t.EnLigne && d.Agents.ViaTunnel(t.ID)
 	t.AMettreAJour = agentproto.AgentSansConnexions(t.Version)
+	switch {
+	case agentproto.AgentTropAncien(t.Version):
+		t.AgentIndice = "ui.device.update.tools"
+	case agentproto.AgentSansScripts(t.Version):
+		t.AgentIndice = "ui.device.update.scripts"
+	case agentproto.AgentSansOperations(t.Version):
+		t.AgentIndice = "ui.device.update.operations"
+	case t.AMettreAJour:
+		t.AgentIndice = "ui.device.update.connections"
+	}
 	t.PeutAgir = auth.PeutAgir(u, t.SiteID)
-	if t.Signature, err = signature(ctx, d, t.Version, confiance); err != nil {
+	if t.Signature, t.SignatureCle, err = signature(ctx, d, t.Version, confiance); err != nil {
 		return TeteBoitier{}, err
 	}
 	return t, nil
 }
 
 // signature rend la clé i18n de l'état de confiance remonté par l'agent
-// envers la clé de publication active.
-func signature(ctx context.Context, d *app.Deps, version, brut string) (string, error) {
+// envers la clé de publication active, et la clé refusée s'il y en a une.
+func signature(ctx context.Context, d *app.Deps, version, brut string) (etat, refusee string, err error) {
 	var e agentproto.ConfianceEtat
 	if agentproto.AgentSansScripts(version) || brut == "" || json.Unmarshal([]byte(brut), &e) != nil {
-		return "ui.device.trust.unknown", nil
+		return "ui.device.trust.unknown", "", nil
 	}
 	if e.Refusee != "" {
-		return "ui.device.trust.refusee", nil
+		return "ui.device.trust.refusee", e.Refusee, nil
 	}
 	var active string
-	err := d.DB.QueryRowContext(ctx, `SELECT id FROM cles_publication WHERE retiree_le IS NULL ORDER BY cree_le DESC, rowid DESC LIMIT 1`).Scan(&active)
+	err = d.DB.QueryRowContext(ctx, `SELECT id FROM cles_publication WHERE retiree_le IS NULL ORDER BY cree_le DESC, rowid DESC LIMIT 1`).Scan(&active)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		return "ui.device.trust.sans_cle", nil
+		return "ui.device.trust.sans_cle", "", nil
 	case err != nil:
-		return "", err
+		return "", "", err
 	case slices.Contains(e.Cles, active):
-		return "ui.device.trust.reconnue", nil
+		return "ui.device.trust.reconnue", "", nil
 	}
-	return "ui.device.trust.autre", nil
+	return "ui.device.trust.autre", "", nil
 }
 
 // TeteSite est l'en-tête de la fiche d'un site (gabarit tete-site), avec

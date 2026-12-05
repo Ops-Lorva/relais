@@ -1,10 +1,40 @@
-{{define "contenu"}}<div class="hrow"><h3>{{t "devices.list.title"}}</h3>{{if estAdmin .Utilisateur}}<div class="right"><a class="btn pri" href="/devices/new">{{t "devices.add.title"}}</a></div>{{end}}</div>
+{{define "contenu"}}{{$v := .Donnees}}{{$sel := 0}}{{with $v.Sel}}{{$sel = .ID}}{{end}}
+<div class="ph"><h1>{{t "devices.list.title"}}</h1><span class="count">{{$v.Total}}</span>{{if $v.Admin}}<div class="r"><a class="btn pri" href="/devices/new">{{t "devices.add.title"}}</a></div>{{end}}</div>
 {{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+<form class="filters" method="get" action="/devices" role="search">
+<label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input name="q" value="{{$v.Q}}" placeholder="{{t "devices.search"}}" aria-label="{{t "devices.search.label"}}" maxlength="100"></label>
+{{- with $v.F}}<input type="hidden" name="f" value="{{.}}">{{end}}
+{{- template "puces" $v.Puces}}
+<select class="sel" name="site" aria-label="{{t "devices.col.site"}}" data-soumettre><option value="">{{t "devices.filter.all_sites"}}</option>
+{{- range $v.Sites}}<option value="{{.ID}}"{{if eq (print .ID) $v.Site}} selected{{end}}>{{.Nom}}</option>{{end -}}
+<option value="aucun"{{if eq $v.Site "aucun"}} selected{{end}}>{{t "devices.no_site"}}</option></select>
+<noscript><button class="btn sm" type="submit">{{t "devices.filter.apply"}}</button></noscript>
+</form>
+{{- if $v.Boitiers}}
 <div class="tw"><table class="t">
-<thead><tr><th></th><th>{{t "devices.col.device"}}</th><th>{{t "devices.col.site"}}</th><th>{{t "devices.col.consoles"}}</th><th>{{t "devices.col.client_side"}}</th><th>{{t "devices.col.profile"}}</th><th>{{t "devices.col.seen"}}</th></tr></thead>
+<thead><tr><th><span class="sr">{{t "devices.col.state"}}</span></th><th>{{t "devices.col.device"}}</th><th>{{t "devices.col.site"}}</th><th>{{t "devices.col.consoles"}}</th><th class="hide-s">{{t "devices.col.client_side"}}</th><th class="hide-s">{{t "devices.col.agent"}}</th><th>{{t "devices.col.seen"}}</th></tr></thead>
 <tbody>
-{{- range .Donnees}}
-<tr><td><i class="dot {{if .EnLigne}}ok{{else}}off{{end}}"></i></td><td><a href="/devices/{{.ID}}"><b>{{.Nom}}</b></a></td><td>{{if .Site}}{{.Site}}{{else}}—{{end}}</td><td>{{range $i, $c := .Consoles langue}}{{if $i}}<br>{{end}}{{$c}}{{else}}—{{end}}</td><td>{{.CoteClient}}</td><td>{{or .ProfilActif "—"}}{{if eq .ProfilEtat "essai" "retour" "echec"}} <span class="badge{{if ne .ProfilEtat "essai"}} ko{{end}}">{{if eq .ProfilEtat "essai"}}{{t "profiles.state.essai"}}{{else if eq .ProfilEtat "retour"}}{{t "profiles.state.retour"}}{{else}}{{t "profiles.state.echec"}}{{end}}</span>{{end}}{{if .Pret}} <span class="badge ok">{{t "devices.ready"}}</span>{{end}}</td><td>{{depuis .VuLe}}</td></tr>
+{{- range $v.Boitiers}}{{$b := .}}
+<tr{{if eq .ID $sel}} class="sel"{{end}} data-href="{{avec $.Adresse "sel" .ID}}" data-sel="{{.ID}}" tabindex="0"><td><span class="dot {{if .EnLigne}}ok{{else}}off{{end}}" title="{{if .EnLigne}}{{t "devices.filter.online"}}{{else}}{{t "devices.filter.offline"}}{{end}}"></span></td><td><a class="rl" href="/devices/{{.ID}}">{{.Nom}}</a></td><td{{if not .Site}} class="muted"{{end}}>{{or .Site (t "devices.no_site")}}</td><td><span class="cons">
+{{- range .Ports}}{{if or (not .Adaptateur) (not $b.EnLigne)}}<span class="cn none" title="{{if not .Adaptateur}}{{t "devices.console.no_adapter"}}{{else}}{{t "devices.console.offline"}}{{end}}"><svg aria-hidden="true"><use href="#{{if .Adaptateur}}c-on{{else}}c-none{{end}}"/></svg>{{.Libelle langue}}</span>
+{{- else}}<a class="cn {{if .Repond}}on{{else}}idle{{end}}" href="/devices/{{$b.ID}}/terminal?c={{.ID}}" title="{{if .Repond}}{{t "devices.console.open"}}{{else}}{{t "devices.consoles.no_response"}}{{end}}"><svg aria-hidden="true"><use href="#c-on"/></svg>{{.Libelle langue}}</a>{{end}}
+{{- else}}<span class="cn none"><svg aria-hidden="true"><use href="#c-none"/></svg>{{t "devices.consoles.none"}}</span>{{end -}}
+</span></td><td class="hide-s"><span class="mono">{{or .Adresse "—"}}</span></td><td class="hide-s">{{if .AMettreAJour}}<span class="badge up" title="{{t "ui.device.update"}}">{{or .Version "—"}}</span>{{else}}{{or .Version "—"}}{{end}}</td><td>{{depuis .VuLe}}</td></tr>
 {{- end}}
-</tbody></table></div>{{end}}
+</tbody></table></div>
+{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "devices.list.empty"}}</div></div>{{end}}
+{{end}}
+{{define "panneau"}}{{with .Donnees.Sel}}{{$b := .}}<aside class="drawer open" aria-labelledby="panneau-titre">
+<div class="dh"><div><span class="tape" id="panneau-titre">{{.Nom}}</span><div class="muted" style="margin-top:8px;font-size:13px">{{if .EnLigne}}<span class="st"><span class="dot ok"></span>{{t "ui.device.online"}}</span>{{else}}<span class="st"><span class="dot off"></span>{{t "ui.device.offline" (depuis .VuLe)}}</span>{{end}} · {{or .Site (t "devices.no_site")}}</div></div>{{template "panneau-fermer" (avec $.Adresse "sel" "")}}</div>
+<div class="ds"><h3>{{t "devices.panel.connections"}}</h3><div class="plist">
+{{- range .Connexions}}<div class="prow"><span class="port {{if eq .Type "console"}}{{.Etat}}{{else}}on{{end}}"><svg aria-hidden="true"><use href="#{{if ne .Type "console"}}i-term{{else if eq .Etat "none"}}c-none{{else}}c-on{{end}}"/></svg></span><span><span class="pn">{{.Nom}}</span><br><span class="muted{{if ne .Type "console"}} mono{{end}}">{{if eq .Type "console"}}{{t "devices.conn.console" .Numero}}{{if eq .Etat "idle"}} · {{t "devices.consoles.no_response"}}{{else if eq .Etat "none"}} · {{t "devices.console.no_adapter"}}{{end}}{{else}}{{.Type}} {{.Adresse}}{{end}}</span></span>
+{{- if .Ouvrable $b.EnLigne}}<a class="btn sm r{{if eq .Etat "on"}} pri{{end}}" href="/devices/{{$b.ID}}/terminal?c={{.C}}">{{t "devices.panel.open"}}</a>{{end}}</div>
+{{- else}}<div class="empty">{{t "devices.panel.no_connection"}}</div>{{end -}}
+</div></div>
+<div class="ds"><div class="acts"><a class="btn" href="/devices/{{.ID}}/terminal?c=shell"><svg aria-hidden="true"><use href="#i-term"/></svg>{{t "devices.panel.shell"}}</a><a class="btn" href="/devices/{{.ID}}/tools">{{t "ui.device.tab.tools"}}</a><a class="btn" href="/devices/{{.ID}}/scripts"><svg aria-hidden="true"><use href="#i-play"/></svg>{{t "ui.device.tab.scripts"}}</a><a class="btn" href="/devices/{{.ID}}/history">{{t "ui.device.tab.history"}}</a></div></div>
+<div class="ds"><h3>{{t "ui.device.tab.network"}}</h3><dl class="kv"><dt>{{t "devices.col.client_side"}}</dt><dd class="mono">{{or .Adresse "—"}}</dd><dt>{{t "devices.network.gateway"}}</dt><dd class="mono">{{or .Reseau.Passerelle "—"}}</dd><dt>{{t "ui.device.profile"}}</dt><dd>{{or .ProfilActif .Reseau.Profil "—"}}</dd><dt>{{t "ui.device.tunnel"}}</dt><dd class="mono">{{or .IPTunnel "—"}}</dd></dl></div>
+{{- with .Activite}}
+<div class="ds"><h3>{{t "devices.panel.activity"}}</h3><dl class="kv">{{range .}}<dt>{{date .Debut}}</dt><dd>{{.Script}}{{with .Connexion}} · {{.}}{{end}}</dd>{{end}}</dl></div>{{end}}
+<div class="ds"><a class="btn" href="/devices/{{.ID}}">{{t "devices.panel.sheet"}}</a></div>
+</aside>{{end}}{{end}}
 {{template "contenu" .}}

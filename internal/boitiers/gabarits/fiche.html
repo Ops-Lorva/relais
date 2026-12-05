@@ -1,40 +1,31 @@
-{{define "tete"}}{{if .Donnees.Terminal}}<link rel="stylesheet" href="/static/vendor/xterm/xterm.css">{{end}}{{end}}
-{{define "contenu"}}{{$admin := estAdmin .Utilisateur}}{{with .Donnees}}<div class="hrow"><h3>{{.Titre}}</h3>
-<div class="right"><a class="btn" href="/operations?device={{.ID}}">{{t "devices.link.operations"}}</a>{{if .PeutAgir}}<a class="btn" href="/operations/new?device={{.ID}}">{{t "devices.link.prepare"}}</a>{{end}}
-{{- if $admin}}<form class="row" method="post" action="/devices/{{.ID}}/site"><select name="site_id" aria-label="{{t "devices.col.site"}}"><option value="">{{t "devices.no_site"}}</option>
-{{- $courant := .SiteCourant}}{{range .Sites}}<option value="{{.ID}}"{{if eq .ID $courant}} selected{{end}}>{{.Nom}}</option>{{end -}}
-</select><button class="btn" type="submit">{{t "devices.move"}}</button></form>
-<details style="display:inline-block"><summary class="btn warnb" style="list-style:none">{{t "devices.revoke"}}</summary><form method="post" action="/devices/{{.ID}}/revoke"><input type="hidden" name="confirm" value="1"><button class="btn warnb" type="submit">{{t "devices.revoke.confirm"}}</button></form></details>{{end}}</div></div>
+{{define "contenu"}}{{with .Donnees}}{{$a := .}}{{$id := .Tete.ID}}{{$peut := .Tete.PeutAgir}}{{template "tete-boitier" .Tete}}
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
-<div class="meta"><span>{{t "devices.meta.tunnel"}} <b>{{or .IPTunnel "—"}}</b></span><span>{{t "devices.col.client_side"}} <b>{{.CoteClient}}</b></span><span>{{t "devices.col.seen"}} <b>{{depuis .VuLe}}</b></span>{{if .EnLigne}}<span>{{t "devices.meta.link"}} <b>{{if .ViaTunnel}}{{t "devices.link.tunnel"}}{{else}}{{t "devices.link.fallback"}}{{end}}</b></span>{{end}}{{if not .AgentSansScripts}}<span>{{t "publication.trust.title"}} <b{{if eq .Confiance.Etat "refusee"}} class="badge ko"{{end}}>{{t .Confiance.Libelle}}{{with .Confiance.Cle}} · <span class="mono">{{.}}</span>{{end}}</b></span>{{end}}{{if .AgentAncien}}<span class="badge ko">{{t "devices.agent_outdated"}}</span>{{else if .AgentSansScripts}}<span class="badge" title="{{t "devices.agent_no_scripts_hint"}}">{{t "devices.agent_no_scripts"}}</span>{{else if .AgentSansOperations}}<span class="badge" title="{{t "devices.agent_no_operations_hint"}}">{{t "devices.agent_no_scripts"}}</span>{{end}}{{with .IsolementReseau}}<span class="badge ko" title="{{.}}">{{t "publication.network_isolation"}}</span>{{end}}</div>
-<div class="subtabs">
-{{- $onglet := .Onglet}}{{$id := .ID}}
-{{- range .Ports}}<a{{if eq .ID $onglet}} class="on"{{end}} href="/devices/{{$id}}?tab={{.ID}}"><svg class="cab {{cable .Etat}}"><use href="#c-{{if eq .Etat "absent"}}none{{else}}on{{end}}"/></svg>{{t "devices.port.label" .Numero}}{{with .NomConsole}} · {{.}}{{end}}</a>{{end -}}
-<a{{if eq .Onglet "network"}} class="on"{{end}} href="/devices/{{.ID}}?tab=network">{{t "devices.tab.network"}}</a>{{if not .AgentAncien}}<a href="/devices/{{.ID}}/shell">{{t "devices.tab.shell"}}</a><a href="/devices/{{.ID}}/tools">{{t "devices.tab.tools"}}</a>{{end}}{{if not .AgentSansScripts}}<a href="/devices/{{.ID}}/scripts">{{t "devices.tab.scripts"}}</a>{{end}}<a href="/sessions?device={{.ID}}">{{t "devices.tab.sessions"}}</a></div>
-{{- if .Port}}{{with .Port}}
-<div class="termbar">{{.Barre langue}}{{if $.Donnees.Terminal}}<span class="hold"><span data-etat></span><button class="btn" type="button" data-action="main">{{t "devices.terminal.take"}}</button><button class="btn" type="button" data-action="rendre">{{t "devices.terminal.release"}}</button><button class="btn" type="button" data-action="break">{{t "devices.terminal.break"}}</button></span>{{end}}</div>
-{{- if $.Donnees.Terminal}}
-<div class="term" data-terminal data-boitier="{{$.Donnees.ID}}" data-port="{{.ID}}" data-reconnect="{{t "devices.terminal.reconnect"}}" data-closed="{{t "devices.terminal.closed"}}"></div>
-{{- else if not $.Donnees.EnLigne}}
-<span class="badge ko" style="align-self:flex-start">{{t "devices.offline"}}</span>
-{{- else}}
-<span class="badge ko" style="align-self:flex-start">{{t "devices.no_adapter"}}</span>
-{{- end}}{{end}}
-{{- else if eq .Onglet "network"}}{{with .Reseau}}
-<div class="card"><h4>{{if .Profil}}{{t "devices.network.profile" .Profil}}{{else}}{{t "devices.tab.network"}}{{end}}</h4><ul class="list">
-<li>{{t "devices.network.active_profile"}}<span class="r">{{or $.Donnees.ProfilActif "—"}}{{with $.Donnees.Etat.CleEtat}} <span class="badge{{if ne $.Donnees.ProfilEtat "actif"}} ko{{end}}">{{t .}}</span>{{end}}{{with $.Donnees.Etat.Raison}} · {{.}}{{end}} · <a href="/devices/{{$.Donnees.ID}}/profiles">{{t "devices.profiles"}}</a></span></li>
-<li>{{t "devices.network.addresses"}}<span class="r">{{range $i, $a := .Adresses}}{{if $i}}<br>{{end}}{{$a}}{{else}}—{{end}}</span></li>
-<li>{{t "devices.network.gateway"}}<span class="r">{{or .Passerelle "—"}}</span></li>
-<li>{{t "devices.network.neighbor"}}<span class="r">{{with .Voisin}}{{.Nom}}{{with .Port}} · {{.}}{{end}}{{with .Protocole}} · {{.}}{{end}}{{else}}—{{end}}</span></li>
-</ul></div>{{end}}
-<div class="card"><h4>{{if .Pret}}<span class="badge ok">{{t "devices.ready"}}</span>{{else}}{{t "devices.ready.not_yet"}}{{end}}</h4>{{if not .Pret}}<ul class="list">{{range .Manque}}<li>{{t .}}</li>{{end}}</ul>{{end}}</div>
-{{with .Wifi}}<div class="card"><h4>{{t "devices.wifi.title"}}</h4><ul class="list">
-<li>{{t "devices.wifi.state"}}<span class="r">{{if .Coupe}}{{t "devices.wifi.off"}}{{else}}{{or .SSID "—"}}{{end}}</span></li>
-<li>{{t "devices.wifi.wanted"}}<span class="r">{{if eq .Surcharge "0"}}{{t "devices.wifi.override"}}{{else if eq .Surcharge "1"}}{{t "devices.wifi.override_on"}}{{else}}{{t "devices.wifi.global" (t (print "devices.wifi." (or (and .GlobalActif "on") "off")))}}{{end}}</span></li></ul>
-{{- if $admin}}
-<form class="row" method="post" action="/devices/{{$.Donnees.ID}}/wifi" data-elevation><select name="wifi_gestion" aria-label="{{t "devices.wifi.title"}}"><option value=""{{if eq .Surcharge ""}} selected{{end}}>{{t "devices.wifi.global" (t (print "devices.wifi." (or (and .GlobalActif "on") "off")))}}</option><option value="1"{{if eq .Surcharge "1"}} selected{{end}}>{{t "devices.wifi.on"}}</option><option value="0"{{if eq .Surcharge "0"}} selected{{end}}>{{t "devices.wifi.off"}}</option></select><button class="btn" type="submit">{{t "devices.wifi.apply"}}</button></form>{{end}}</div>{{end}}
-{{- end}}{{end}}{{end}}
-{{define "scripts"}}{{if .Donnees.Terminal}}<script src="/static/vendor/xterm/xterm.js"></script>
-<script src="/static/vendor/xterm/addon-fit.js"></script>
-<script src="/static/js/terminal.js"></script>{{end}}{{end}}
+<div class="grid2">
+<div class="card"><h2>{{t "devices.panel.connections"}}</h2><div class="plist">
+{{- range .Connexions}}<div class="prow"><span class="port {{if eq .Type "console"}}{{.Etat}}{{else}}on{{end}}"><svg aria-hidden="true"><use href="#{{if ne .Type "console"}}i-term{{else if eq .Etat "none"}}c-none{{else}}c-on{{end}}"/></svg></span>
+<span><span class="pn">{{.Nom}}</span>
+{{- if $peut}} <details class="ren"><summary class="ic" title="{{t "devices.conn.rename"}}" aria-label="{{t "devices.conn.rename"}} {{.Nom}}"><svg aria-hidden="true"><use href="#i-pen"/></svg></summary><form method="post" action="/devices/{{$id}}/connections/{{.Valeur}}/name"><input class="in" name="nom" value="{{.Nom}}" maxlength="64" required aria-label="{{t "devices.conn.name"}}"><button class="btn sm pri" type="submit">{{t "devices.conn.save"}}</button></form>
+{{- if .NomChoisi}}<form method="post" action="/devices/{{$id}}/connections/{{.Valeur}}/name/reset"><button class="btn sm" type="submit">{{t "devices.conn.reset"}}</button></form>{{end}}</details>{{end}}<br>
+<span class="muted">{{if eq .Type "console"}}{{t "devices.conn.console" .Numero}}{{if eq .Etat "idle"}} · {{t "devices.consoles.no_response"}}{{else if eq .Etat "none"}} · {{t "devices.console.no_adapter"}}{{end}}{{else}}<span class="mono">{{.Type}} {{.Adresse}}{{if ne .Port 22}}:{{.Port}}{{end}}</span>{{end}}{{if and .NomLu (not .NomChoisi)}} · {{t "devices.conn.read"}}{{end}}</span></span>
+<span class="r" style="display:flex;gap:6px">{{if .Ouvrable $a.Tete.EnLigne}}<a class="btn sm" href="/devices/{{$id}}/terminal?c={{.C}}">{{t "devices.panel.open"}}</a>{{end}}
+{{- if and $peut (ne .Type "console")}}<details class="conf"><summary class="btn sm">{{t "devices.conn.retire"}}</summary><form method="post" action="/devices/{{$id}}/connections/{{.Valeur}}/retire" data-elevation><button class="btn sm warn" type="submit">{{t "devices.conn.retire.confirm" .Nom}}</button></form></details>{{end}}</span></div>
+{{- else}}<div class="empty">{{t "devices.panel.no_connection"}}</div>{{end -}}
+</div>
+{{- if $peut}}
+<details class="conf" style="margin-top:10px"><summary class="btn sm">{{t "devices.conn.add_ssh"}}</summary><form class="inl" method="post" action="/devices/{{$id}}/connections/ssh" data-elevation><input class="in" name="adresse" placeholder="192.0.2.10" required aria-label="{{t "devices.conn.address"}}"><input class="in court" name="port" value="22" inputmode="numeric" aria-label="{{t "devices.conn.port"}}"><button class="btn sm pri" type="submit">{{t "devices.conn.add"}}</button></form></details>{{end}}</div>
+<div class="card"><h2>{{t "devices.ready.title"}}<span class="r">{{if .Pret}}<span class="badge ok">{{t "devices.ready.yes"}}</span>{{else}}<span class="badge ko">{{t "devices.ready.no"}}</span>{{end}}</span></h2><div class="rows">
+{{- range .Manque}}<div><span>{{t .}}</span><span><span class="dot off"></span></span></div>{{end}}
+<div><span>{{t "devices.ready.planned"}}</span><span>{{or .Prevu (t "devices.ready.none")}}</span></div></div></div>
+<div class="card"><h2>{{t "devices.admin.title"}}</h2><div class="rows">
+<div><span>{{t "devices.col.site"}}</span><span>{{if .Admin}}<form class="inl" method="post" action="/devices/{{$id}}/site"><select class="sel" name="site_id" aria-label="{{t "devices.col.site"}}"><option value="">{{t "devices.no_site"}}</option>
+{{- $courant := .SiteCourant}}{{range .Sites}}<option value="{{.ID}}"{{if eq .ID $courant}} selected{{end}}>{{.Nom}}</option>{{end -}}
+</select><button class="btn sm" type="submit">{{t "devices.move"}}</button></form>{{else}}{{or .Tete.Site (t "devices.no_site")}}{{end}}</span></div>
+{{- with .Wifi}}
+<div><span>{{t "devices.wifi.title"}}</span><span>{{if $a.Admin}}<form class="inl" method="post" action="/devices/{{$id}}/wifi" data-elevation><select class="sel" name="wifi_gestion" aria-label="{{t "devices.wifi.title"}}"><option value=""{{if eq .Surcharge ""}} selected{{end}}>{{t "devices.wifi.global" (t (print "devices.wifi." (or (and .GlobalActif "on") "off")))}}</option><option value="1"{{if eq .Surcharge "1"}} selected{{end}}>{{t "devices.wifi.override_on"}}</option><option value="0"{{if eq .Surcharge "0"}} selected{{end}}>{{t "devices.wifi.override"}}</option></select><button class="btn sm" type="submit">{{t "devices.wifi.apply"}}</button></form>
+{{- else}}{{if eq .Surcharge "0"}}{{t "devices.wifi.override"}}{{else if eq .Surcharge "1"}}{{t "devices.wifi.override_on"}}{{else}}{{t "devices.wifi.global" (t (print "devices.wifi." (or (and .GlobalActif "on") "off")))}}{{end}}{{end}}</span></div>
+<div><span>{{t "devices.wifi.state"}}</span><span>{{if .Coupe}}{{t "devices.wifi.off"}}{{else}}{{or .SSID "—"}}{{end}}</span></div>{{end}}
+{{- if .Admin}}
+<div><span></span><span><details class="conf"><summary class="btn sm warn">{{t "devices.revoke"}}</summary><form method="post" action="/devices/{{$id}}/revoke"><input type="hidden" name="confirm" value="1"><button class="btn sm warn" type="submit">{{t "devices.revoke.confirm"}}</button></form></details></span></div>{{end}}
+</div></div>
+</div>{{end}}{{end}}
 {{template "contenu" .}}

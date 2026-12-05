@@ -101,7 +101,8 @@ func TestParcColonnes(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 3)
 	html := faire(t, mux, admin, "GET", "/devices", nil).Body.String()
-	for _, m := range []string{"1 · SW-CLINIQUE", "2 · pas de réponse", "192.0.2.3/24 · Siège", "Clinique Nord", `href="/devices/new"`} {
+	for _, m := range []string{"SW-CLINIQUE", "Console 2", `<span class="mono">192.0.2.3/24</span>`, "Clinique Nord", `href="/devices/new"`,
+		`<th class="hide-s">Côté client</th><th class="hide-s">Agent</th>`} {
 		if !strings.Contains(html, m) {
 			t.Errorf("parc sans %q", m)
 		}
@@ -116,6 +117,220 @@ func TestParcColonnes(t *testing.T) {
 	}
 }
 
+// noms rend les boîtiers listés par la page, dans l'ordre.
+func noms(t *testing.T, mux http.Handler, u *app.Utilisateur, chemin string) []string {
+	t.Helper()
+	html := faire(t, mux, u, "GET", chemin, nil).Body.String()
+	var l []string
+	for _, m := range regexp.MustCompile(`<a class="rl" href="/devices/\d+">([^<]+)</a>`).FindAllStringSubmatch(html, -1) {
+		l = append(l, m[1])
+	}
+	return l
+}
+
+// TestListeFiltres : puces Tous, En ligne, Hors ligne, À mettre à jour
+// (agent antérieur à 0.7.0) avec leurs comptes, filtre par site (ou sans
+// site), recherche sur le nom, le site, les consoles et les adresses ;
+// une valeur inconnue est ignorée.
+func TestListeFiltres(t *testing.T) {
+	d, mux := parc(t)
+	enLigne(d, 4)
+	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.6.1' WHERE id = 4`)
+	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.7.0' WHERE id IN (2, 3)`)
+	tous := []string{"Relais-04", "Relais-02", "Relais-03"}
+	for chemin, veut := range map[string][]string{
+		"/devices":                   tous,
+		"/devices?f=on":              {"Relais-04"},
+		"/devices?f=off":             {"Relais-02", "Relais-03"},
+		"/devices?f=maj":             {"Relais-04"},
+		"/devices?site=2":            {"Relais-02"},
+		"/devices?site=aucun":        {"Relais-03"},
+		"/devices?f=off&site=1":      nil,
+		"/devices?q=sw-clin":         {"Relais-04"},
+		"/devices?q=198.51.100":      {"Relais-04"},
+		"/devices?q=CABINET":         {"Relais-02"},
+		"/devices?f=zzz&site=abc&q=": tous,
+	} {
+		if got := noms(t, mux, admin, chemin); strings.Join(got, ",") != strings.Join(veut, ",") {
+			t.Errorf("%s : %v, veut %v", chemin, got, veut)
+		}
+	}
+	html := faire(t, mux, admin, "GET", "/devices?site=2&q=x", nil).Body.String()
+	for _, m := range []string{
+		`<a class="chip" href="/devices?q=x&amp;site=2" aria-pressed="true">Tous <b>3</b></a>`,
+		`<a class="chip" href="/devices?f=on&amp;q=x&amp;site=2" aria-pressed="false"><i class="ok"></i>En ligne <b>1</b></a>`,
+		`<a class="chip" href="/devices?f=off&amp;q=x&amp;site=2" aria-pressed="false"><i class="off"></i>Hors ligne <b>2</b></a>`,
+		`<a class="chip" href="/devices?f=maj&amp;q=x&amp;site=2" aria-pressed="false"><i class="warn"></i>À mettre à jour <b>1</b></a>`,
+		`<option value="2" selected>Cabinet Est</option>`, `<option value="aucun">Sans site</option>`,
+		`<input name="q" value="x"`, `data-soumettre`,
+	} {
+		if !strings.Contains(html, m) {
+			t.Errorf("filtres sans %q", m)
+		}
+	}
+	if html := faire(t, mux, admin, "GET", "/devices?q=%22%3E%3Cimg+src%3Dx%3E", nil).Body.String(); strings.Contains(html, "<img") {
+		t.Error("recherche réinjectée sans échappement")
+	}
+	// Marc ne voit ni le boîtier ni le site de Cabinet Est.
+	if got := noms(t, mux, marcNord, "/devices?site=2"); strings.Join(got, ",") != "Relais-04,Relais-03" {
+		t.Errorf("Marc, site 2 : %v", got)
+	}
+	if html := faire(t, mux, marcNord, "GET", "/devices", nil).Body.String(); strings.Contains(html, "Cabinet Est") {
+		t.Error("Marc : site d'un autre dans le filtre")
+	}
+	// Chaque ligne ouvre son panneau ; son nom mène à la fiche, sans JS.
+	html = faire(t, mux, admin, "GET", "/devices?f=on", nil).Body.String()
+	if !strings.Contains(html, `<tr data-href="/devices?f=on&amp;sel=4" data-sel="4" tabindex="0">`) || !strings.Contains(html, `<a class="rl" href="/devices/4">Relais-04</a>`) {
+		t.Errorf("ligne :\n%s", html)
+	}
+}
+
+// TestPanneauSel : ?sel= ouvre le panneau du boîtier : connexions avec
+// « Ouvrir », Shell, Outils, Scripts, Historique, réseau, dernière
+// activité, lien vers la fiche ; la croix garde les filtres.
+func TestPanneauSel(t *testing.T) {
+	d, mux := parc(t)
+	enLigne(d, 4)
+	for _, q := range []string{
+		`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le) VALUES (4, 'ssh', '192.0.2.10', 22, 1)`,
+		`INSERT INTO scripts (id, slug, nom) VALUES (1, 'sauvegarder', 'Sauvegarder la configuration')`,
+		`INSERT INTO executions (id, boitier_id, script_id, slug, origine, etat, debut, connexion) VALUES ('e1', 4, 1, 'sauvegarder', 'hub', 'ok', 100, 'console:console1')`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	html := faire(t, mux, admin, "GET", "/devices?f=on&sel=4", nil).Body.String()
+	panneau := html[strings.Index(html, `<aside class="drawer open"`):]
+	for _, m := range []string{
+		`<span class="tape" id="panneau-titre">Relais-04</span>`, "En ligne", "Clinique Nord",
+		`<a class="x" href="/devices?f=on" aria-label="Fermer" data-panneau-fermer>×</a>`,
+		"SW-CLINIQUE", `<a class="btn sm r pri" href="/devices/4/terminal?c=console1">Ouvrir</a>`,
+		"Console 2", `href="/devices/4/terminal?c=console2"`, "192.0.2.10", `href="/devices/4/terminal?c=ssh%3a192.0.2.10"`,
+		`href="/devices/4/terminal?c=shell"`, `href="/devices/4/tools"`, `href="/devices/4/scripts"`, `href="/devices/4/history"`,
+		"192.0.2.3/24", "192.0.2.1", "Siège", "10.77.0.14",
+		"Dernière activité", "Sauvegarder la configuration · SW-CLINIQUE",
+		`<a class="btn" href="/devices/4">Ouvrir la fiche</a>`,
+	} {
+		if !strings.Contains(panneau, m) {
+			t.Errorf("panneau sans %q", m)
+		}
+	}
+	if !strings.Contains(html, `<tr class="sel" data-href=`) {
+		t.Error("ligne choisie non marquée")
+	}
+	// Hors ligne : pas de « Ouvrir ».
+	d.Agents.(*apptest.FauxAgents).Deconnecter(4)
+	html = faire(t, mux, admin, "GET", "/devices?sel=4", nil).Body.String()
+	if strings.Contains(html[strings.Index(html, `<aside`):], ">Ouvrir</a>") {
+		t.Error("hors ligne : Ouvrir proposé")
+	}
+}
+
+// TestPanneauSelInconnu : un sel inconnu, illisible ou hors droits est
+// ignoré, sans rien révéler.
+func TestPanneauSelInconnu(t *testing.T) {
+	_, mux := parc(t)
+	for _, chemin := range []string{"/devices?sel=2", "/devices?sel=99", "/devices?sel=abc", "/devices?sel=%22%3E%3Cimg%3E"} {
+		w := faire(t, mux, marcNord, "GET", chemin, nil)
+		html := w.Body.String()
+		if w.Code != 200 || strings.Contains(html, "drawer open") || strings.Contains(html, "Relais-02") || strings.Contains(html, "<img") {
+			t.Errorf("%s : code %d, panneau ou fuite", chemin, w.Code)
+		}
+	}
+}
+
+// TestOngletsRestentDansLaFiche : les onglets de la fiche mènent tous à
+// des pages de la fiche, plus à ?tab= ; Aperçu est l'onglet actif.
+func TestOngletsRestentDansLaFiche(t *testing.T) {
+	d, mux := parc(t)
+	enLigne(d, 4)
+	html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
+	onglets := html[strings.Index(html, `<nav class="tabs"`):]
+	onglets = onglets[:strings.Index(onglets, "</nav>")]
+	for _, m := range []string{`<a class="on" href="/devices/4" aria-current="page">Aperçu</a>`, `href="/devices/4/terminal">Terminal</a>`,
+		`href="/devices/4/scripts">Scripts</a>`, `href="/devices/4/tools">Outils</a>`, `href="/devices/4/network">Réseau</a>`, `href="/devices/4/history">Historique</a>`} {
+		if !strings.Contains(onglets, m) {
+			t.Errorf("onglets sans %q", m)
+		}
+	}
+	if strings.Count(onglets, "<a") != 6 || strings.Contains(html, "?tab=") || strings.Contains(html, "/devices/4/shell") || strings.Contains(html, "/equipment") {
+		t.Errorf("onglets :\n%s", onglets)
+	}
+}
+
+// TestAncienOngletRedirige : ?tab= (0.6) répond 301 vers la page de la
+// fiche ; une valeur inconnue mène à l'Aperçu ; les droits d'abord.
+func TestAncienOngletRedirige(t *testing.T) {
+	_, mux := parc(t)
+	for tab, veut := range map[string]string{
+		"console2":         "/devices/4/terminal?c=console2",
+		"network":          "/devices/4/network",
+		"equipment":        "/devices/4",
+		"%22%3E%3Cx%3E":    "/devices/4",
+		"console1%2F..%2F": "/devices/4",
+	} {
+		w := faire(t, mux, lea, "GET", "/devices/4?tab="+tab, nil)
+		if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != veut {
+			t.Errorf("?tab=%s : %d %q, veut %q", tab, w.Code, w.Header().Get("Location"), veut)
+		}
+	}
+	if w := faire(t, mux, marcNord, "GET", "/devices/2?tab=network", nil); w.Code != 404 {
+		t.Errorf("autre site : %d", w.Code)
+	}
+}
+
+// TestApercuConnexionsNomAffiche : l'Aperçu montre le nom affiché de
+// chaque connexion (choisi, sinon lu, sinon « Console N ») et, pour qui
+// peut agir, renommer, revenir au nom lu, retirer une adresse et en
+// ajouter une (sous élévation).
+func TestApercuConnexionsNomAffiche(t *testing.T) {
+	d, mux := parc(t)
+	enLigne(d, 4)
+	d.DB.Exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le) VALUES (4, 'ssh', '192.0.2.10', 2222, 1)`)
+	html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
+	for _, m := range []string{
+		`<span class="pn">SW-CLINIQUE</span>`, "console 1 · nom lu sur l&#39;invite", `<span class="pn">Console 2</span>`, "console 2 · pas de réponse",
+		`<span class="pn">192.0.2.10</span>`, `<span class="mono">ssh 192.0.2.10:2222</span>`,
+		`action="/devices/4/connections/console:console1/name"`, `name="nom" value="SW-CLINIQUE"`,
+		`action="/devices/4/connections/ssh:192.0.2.10/retire" data-elevation`,
+		`action="/devices/4/connections/ssh" data-elevation`, "Ajouter une adresse SSH",
+		`href="/devices/4/terminal?c=console1">Ouvrir</a>`,
+	} {
+		if !strings.Contains(html, m) {
+			t.Errorf("aperçu sans %q", m)
+		}
+	}
+	if strings.Contains(html, "/name/reset") {
+		t.Error("revenir au nom lu sans nom choisi")
+	}
+	d.DB.Exec(`UPDATE ports_console SET nom_choisi = 'Coeur' WHERE boitier_id = 4 AND port_id = 'console1'`)
+	html = faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
+	if !strings.Contains(html, `<span class="pn">Coeur</span>`) || !strings.Contains(html, `action="/devices/4/connections/console:console1/name/reset"`) || strings.Contains(html, "console 1 · nom lu") {
+		t.Errorf("nom choisi :\n%s", html)
+	}
+	// Marc voit Relais-03 (sans site) sans pouvoir y agir.
+	html = faire(t, mux, marcNord, "GET", "/devices/3", nil).Body.String()
+	if strings.Contains(html, "/connections/") || !strings.Contains(html, "Aucune connexion") {
+		t.Errorf("Marc, Relais-03 :\n%s", html)
+	}
+}
+
+// TestAjouterBoitierInchange : la page d'ajout reste celle de la 0.6,
+// réservée à l'admin.
+func TestAjouterBoitierInchange(t *testing.T) {
+	_, mux := parc(t)
+	html := faire(t, mux, admin, "GET", "/devices/new", nil).Body.String()
+	for _, m := range []string{`action="/devices/new"`, `name="nom"`, `name="site_id"`, "Générer le code d&#39;appairage"} {
+		if !strings.Contains(html, m) {
+			t.Errorf("ajout sans %q", m)
+		}
+	}
+	if w := faire(t, mux, lea, "GET", "/devices/new", nil); w.Code != 403 {
+		t.Errorf("technicien : %d", w.Code)
+	}
+}
+
 func TestFicheBoitierAutreSite(t *testing.T) {
 	_, mux := parc(t)
 	for _, chemin := range []string{"/devices/2", "/devices/2?tab=network", "/devices/99", "/devices/abc"} {
@@ -127,57 +342,6 @@ func TestFicheBoitierAutreSite(t *testing.T) {
 	}
 	if w := faire(t, mux, marcNord, "GET", "/devices/4", nil); w.Code != 200 {
 		t.Errorf("Relais-04 : code %d", w.Code)
-	}
-}
-
-func TestFicheAfficheTerminal(t *testing.T) {
-	d, mux := parc(t)
-	html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
-	if strings.Contains(html, "data-terminal") {
-		t.Error("hors ligne : terminal affiché")
-	}
-	if !strings.Contains(html, "hors ligne") {
-		t.Error("hors ligne : badge absent")
-	}
-	enLigne(d, 4)
-	html = faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
-	for _, m := range []string{"data-terminal", `data-boitier="4"`, `data-port="console1"`, "data-etat",
-		`data-action="main"`, `data-action="rendre"`, `data-action="break"`,
-		"/static/vendor/xterm/xterm.css", "/static/vendor/xterm/xterm.js", "/static/vendor/xterm/addon-fit.js", "/static/js/terminal.js",
-		"Relais-04 · Clinique Nord", "10.77.0.14", "FOC2741X0AB · 9600 bauds",
-		"Console 1 · SW-CLINIQUE", `href="/sessions?device=4"`, `data-reconnect="Reconnecter"`, `data-closed="Session fermée"`} {
-		if !strings.Contains(html, m) {
-			t.Errorf("fiche sans %q", m)
-		}
-	}
-	html = faire(t, mux, lea, "GET", "/devices/4?tab=console2", nil).Body.String()
-	if !strings.Contains(html, `data-port="console2"`) {
-		t.Error("onglet console2 : mauvais port")
-	}
-	html = faire(t, mux, lea, "GET", "/devices/4?tab=network", nil).Body.String()
-	if strings.Contains(html, "data-terminal") {
-		t.Error("onglet réseau : terminal affiché")
-	}
-	for _, m := range []string{"Siège", "198.51.100.3/24", "192.0.2.1", "SW-SIEGE-01"} {
-		if !strings.Contains(html, m) {
-			t.Errorf("réseau sans %q", m)
-		}
-	}
-	// L'ancien onglet « Équipements » (0.6) mène à la fiche (refonte 0.7).
-	if w := faire(t, mux, lea, "GET", "/devices/4?tab=equipment", nil); w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/devices/4" {
-		t.Errorf("?tab=equipment : %d %q", w.Code, w.Header().Get("Location"))
-	}
-	if strings.Contains(html, "C9200L") || strings.Contains(html, "/equipment") {
-		t.Error("fiche avec un reste d'inventaire")
-	}
-}
-
-func TestCablePortMuet(t *testing.T) {
-	_, mux := parc(t)
-	html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
-	sub := html[strings.Index(html, `class="subtabs"`):]
-	if !strings.Contains(sub, `class="cab on"`) || !strings.Contains(sub, `class="cab idle"`) {
-		t.Errorf("onglets sans les câbles attendus : %.400s", sub)
 	}
 }
 
@@ -352,46 +516,14 @@ func TestURLHubProtoDeConfiance(t *testing.T) {
 	}
 }
 
-// TestOngletAnglais : l'onglet de la fiche se choisit par ?tab= (network
-// ou l'ID du port) ; les liens de la fiche l'utilisent ; l'ancien ?onglet=
-// n'est plus lu. Plus d'onglet « Équipements » (refonte 0.7) ;
-// ?tab=equipment mène à la fiche (301).
-func TestOngletAnglais(t *testing.T) {
-	d, mux := parc(t)
-	enLigne(d, 4)
-	html := faire(t, mux, lea, "GET", "/devices/4?tab=network", nil).Body.String()
-	if strings.Contains(html, "data-terminal") || !strings.Contains(html, "SW-SIEGE-01") {
-		t.Error("?tab=network : onglet réseau absent")
-	}
-	for _, m := range []string{`href="/devices/4?tab=console1"`, `href="/devices/4?tab=network"`, `href="/sessions?device=4"`} {
-		if !strings.Contains(html, m) {
-			t.Errorf("fiche sans %q", m)
-		}
-	}
-	if strings.Contains(html, "onglet=") || strings.Contains(html, "tab=equipment") || strings.Contains(html, "/equipment") {
-		t.Error("lien en ?onglet=, ?tab=equipment ou /equipment restant")
-	}
-	if w := faire(t, mux, lea, "GET", "/devices/4?tab=equipment", nil); w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/devices/4" {
-		t.Errorf("?tab=equipment : %d %q", w.Code, w.Header().Get("Location"))
-	}
-	html = faire(t, mux, lea, "GET", "/devices/4?tab=console2", nil).Body.String()
-	if !strings.Contains(html, `data-port="console2"`) {
-		t.Error("?tab=console2 : mauvais port")
-	}
-	html = faire(t, mux, lea, "GET", "/devices/4?onglet=reseau", nil).Body.String()
-	if !strings.Contains(html, `data-port="console1"`) {
-		t.Error("?onglet= encore lu")
-	}
-}
-
 // TestParcLangues : le parc et la fiche suivent la langue de la requête.
 func TestParcLangues(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 3)
 	for langue, attendus := range map[string][]string{
-		"en": {"Devices", "Add a device", "2 · no response", "No site"},
-		"es": {"Equipos", "Añadir un equipo", "2 · sin respuesta", "Sin sitio"},
-		"fr": {"Boîtiers", "Ajouter un boîtier", "2 · pas de réponse", "Sans site"},
+		"en": {"Devices", "Add a device", "Console 2", "No site", "Overview"},
+		"es": {"Equipos", "Añadir un equipo", "Consola 2", "Sin sitio", "Resumen"},
+		"fr": {"Boîtiers", "Ajouter un boîtier", "Console 2", "Sans site", "Aperçu"},
 	} {
 		r := apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/devices", nil), admin), langue)
 		w := httptest.NewRecorder()
@@ -520,15 +652,17 @@ func TestDeplacementPublie(t *testing.T) {
 	}
 }
 
+// TestFicheProfilEtPretAPartir : la bande d'état dit le profil actif et
+// son état ; la carte « Prêt à partir » dit ce qui manque.
 func TestFicheProfilEtPretAPartir(t *testing.T) {
 	d, mux := parc(t)
 	if _, err := d.DB.Exec(`UPDATE boitiers SET profil_actif = 'DHCP', profil_etat = 'retour', profil_etat_le = 1 WHERE id = 4`); err != nil {
 		t.Fatal(err)
 	}
-	corps := faire(t, mux, lea, "GET", "/devices/4?tab=network", nil).Body.String()
+	corps := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
 	for _, attendu := range []string{
-		"Profil actif", "DHCP", "revenu au précédent", `href="/devices/4/profiles"`,
-		"Pas encore prêt à partir", "Tunnel inactif", "Aucun profil réseau", "Aucun profil prévu",
+		`Profil réseau <b>DHCP <span class="badge ko">revenu au précédent</span></b>`,
+		`Prêt à partir<span class="r"><span class="badge ko">non</span>`, "Tunnel inactif", "Aucun profil réseau", "Aucun profil prévu",
 	} {
 		if !strings.Contains(corps, attendu) {
 			t.Errorf("fiche : %q absent", attendu)
@@ -537,17 +671,13 @@ func TestFicheProfilEtPretAPartir(t *testing.T) {
 	if strings.Contains(corps, "Aucun site choisi") {
 		t.Error("site signalé manquant sur un boîtier qui en a un")
 	}
-	corps = faire(t, mux, lea, "GET", "/devices", nil).Body.String()
-	if !strings.Contains(corps, "<th>Profil</th>") || !strings.Contains(corps, "revenu au précédent") || strings.Contains(corps, "prêt à partir</span>") {
-		t.Errorf("parc :\n%s", corps)
-	}
 }
 
-// TestFicheWifiGestion : la fiche montre le Wi‑Fi de gestion remonté et
-// voulu ; l'admin choisit la surcharge du boîtier (élévation).
+// TestFicheWifiGestion : l'Aperçu montre le Wi‑Fi de gestion voulu ;
+// l'admin choisit la surcharge du boîtier (élévation).
 func TestFicheWifiGestion(t *testing.T) {
 	d, mux := parc(t)
-	corps := faire(t, mux, admin, "GET", "/devices/4?tab=network", nil).Body.String()
+	corps := faire(t, mux, admin, "GET", "/devices/4", nil).Body.String()
 	for _, attendu := range []string{"Wi‑Fi de gestion", `action="/devices/4/wifi" data-elevation`, `<option value="" selected>Réglage global (activé)</option>`} {
 		if !strings.Contains(corps, attendu) {
 			t.Errorf("fiche admin : %q absent", attendu)
@@ -556,73 +686,73 @@ func TestFicheWifiGestion(t *testing.T) {
 	if _, err := d.DB.Exec(`UPDATE boitiers SET wifi_gestion = 0, wifi_desactive = 1 WHERE id = 4`); err != nil {
 		t.Fatal(err)
 	}
-	corps = faire(t, mux, lea, "GET", "/devices/4?tab=network", nil).Body.String()
+	corps = faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
 	if !strings.Contains(corps, "désactivé sur ce boîtier") || strings.Contains(corps, `action="/devices/4/wifi"`) {
 		t.Errorf("fiche technicien :\n%s", corps)
 	}
-	corps = faire(t, mux, admin, "GET", "/devices/4?tab=network", nil).Body.String()
+	corps = faire(t, mux, admin, "GET", "/devices/4", nil).Body.String()
 	if !strings.Contains(corps, `<option value="0" selected>`) {
 		t.Errorf("surcharge non choisie :\n%s", corps)
 	}
 }
 
-// TestFicheOngletsShellOutils : la fiche mène au shell et aux outils du
-// boîtier, pages servies par leurs paquets, pour qui voit son site ; le
-// technicien d'un autre site n'a pas la fiche.
+// TestFicheOngletsShellOutils : la fiche mène au terminal et aux outils
+// du boîtier pour qui voit son site ; le technicien d'un autre site n'a
+// pas la fiche.
 func TestFicheOngletsShellOutils(t *testing.T) {
 	_, mux := parc(t)
 	for _, u := range []*app.Utilisateur{admin, lea, marcNord} {
 		html := faire(t, mux, u, "GET", "/devices/4", nil).Body.String()
-		for _, m := range []string{`href="/devices/4/shell"`, `href="/devices/4/tools"`, ">Shell<", ">Outils<"} {
+		for _, m := range []string{`href="/devices/4/terminal"`, `href="/devices/4/tools"`, ">Terminal<", ">Outils<"} {
 			if !strings.Contains(html, m) {
 				t.Errorf("%s : fiche sans %q", u.Nom, m)
 			}
 		}
 	}
-	if w := faire(t, mux, marcNord, "GET", "/devices/2", nil); w.Code != 404 || strings.Contains(w.Body.String(), "/devices/2/shell") {
+	if w := faire(t, mux, marcNord, "GET", "/devices/2", nil); w.Code != 404 || strings.Contains(w.Body.String(), "/devices/2/terminal") {
 		t.Errorf("autre site : %d", w.Code)
 	}
 }
 
-// TestFicheAgentTropAncien : un agent 0.3.1 ne sert ni le shell ni les
-// outils ; la fiche ne les propose pas et dit de mettre l'agent à jour.
-// Un agent « dev » (compilé sans -ldflags) est tenu pour récent.
+// TestFicheAgentTropAncien : un agent 0.3.1 porte le badge « à mettre à
+// jour » qui dit ce qui lui manque. Un agent « dev » (compilé sans
+// -ldflags) est tenu pour récent.
 func TestFicheAgentTropAncien(t *testing.T) {
 	d, mux := parc(t)
 	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.3.1' WHERE id = 4`)
 	html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
-	if strings.Contains(html, `href="/devices/4/shell"`) || strings.Contains(html, `href="/devices/4/tools"`) || !strings.Contains(html, "mettre à jour en 0.4.0") {
+	if !strings.Contains(html, `Agent <b>0.3.1 <span class="badge up" title="En 0.4.0 : shell et outils indisponibles">à mettre à jour</span></b>`) {
 		t.Errorf("fiche, agent 0.3.1 :\n%s", html)
 	}
 	d.DB.Exec(`UPDATE boitiers SET version_agent = 'dev' WHERE id = 4`)
 	html = faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
-	if !strings.Contains(html, `href="/devices/4/shell"`) || strings.Contains(html, "0.4.0") {
+	if strings.Contains(html, "à mettre à jour") {
 		t.Errorf("fiche, agent dev :\n%s", html)
 	}
 }
 
 // TestFicheTransport : en ligne, la fiche dit par où passe l'agent, le
-// tunnel ou le secours HTTPS ; hors ligne, rien.
+// tunnel ou le secours HTTPS ; hors ligne, depuis quand.
 func TestFicheTransport(t *testing.T) {
 	d, mux := parc(t)
-	if html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String(); strings.Contains(html, "secours HTTPS") || strings.Contains(html, "Liaison") {
+	if html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String(); strings.Contains(html, "secours HTTPS") || !strings.Contains(html, `<span class="dot off"></span>Hors ligne · vu `) {
 		t.Error("hors ligne : liaison affichée")
 	}
 	enLigne(d, 4)
 	html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
-	if !strings.Contains(html, "Liaison <b>secours HTTPS</b>") {
+	if !strings.Contains(html, `<span class="dot ok"></span>En ligne · secours HTTPS`) {
 		t.Errorf("secours : liaison absente\n%s", html)
 	}
 	fa := d.Agents.(*apptest.FauxAgents)
 	fa.ParTunnel[4] = true
 	html = faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
-	if !strings.Contains(html, "Liaison <b>tunnel</b>") || strings.Contains(html, "secours HTTPS") {
+	if !strings.Contains(html, "En ligne · tunnel") || strings.Contains(html, "secours HTTPS") {
 		t.Errorf("tunnel : liaison absente\n%s", html)
 	}
 }
 
-// TestFicheLiensJalon6 : la fiche mène aux opérations du boîtier, plus
-// aux équipements (refonte 0.7) ; « Préparer une opération » pour qui peut agir sur son site
+// TestFicheLiensJalon6 : plus de lien vers les équipements (refonte
+// 0.7) ; « Préparer une opération » pour qui peut agir sur son site
 // seulement (boîtier sans site : admin seulement).
 func TestFicheLiensJalon6(t *testing.T) {
 	_, mux := parc(t)
@@ -636,11 +766,6 @@ func TestFicheLiensJalon6(t *testing.T) {
 		html := faire(t, mux, c.u, "GET", "/devices/"+c.boitier, nil).Body.String()
 		if strings.Contains(html, "/equipment") {
 			t.Errorf("%s, boîtier %s : lien vers l'inventaire", c.u.Nom, c.boitier)
-		}
-		for _, l := range []string{`href="/operations?device=` + c.boitier + `"`} {
-			if strings.Count(html, l) != 1 {
-				t.Errorf("%s, boîtier %s : %s présent %d fois, une attendue", c.u.Nom, c.boitier, l, strings.Count(html, l))
-			}
 		}
 		if got := strings.Contains(html, `href="/operations/new?device=`+c.boitier+`"`); got != c.preparer {
 			t.Errorf("%s, boîtier %s : Préparer %v, attendu %v", c.u.Nom, c.boitier, got, c.preparer)

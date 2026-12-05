@@ -12,8 +12,8 @@ import (
 )
 
 // TestFicheOngletScripts : la fiche mène aux scripts du boîtier (page
-// servie par internal/executions) pour qui voit son site ; un agent
-// antérieur à 0.5.0 ne sert pas les scripts, l'onglet n'est pas proposé.
+// servie par internal/executions) pour qui voit son site, quel que soit
+// l'agent (la page dit elle-même si l'agent sert les scripts).
 func TestFicheOngletScripts(t *testing.T) {
 	d, mux := parc(t)
 	for _, u := range []*app.Utilisateur{admin, lea, marcNord} {
@@ -26,26 +26,23 @@ func TestFicheOngletScripts(t *testing.T) {
 	}
 	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.4.0' WHERE id = 4`)
 	html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
-	if strings.Contains(html, `href="/devices/4/scripts"`) || !strings.Contains(html, `href="/devices/4/tools"`) {
+	if !strings.Contains(html, `href="/devices/4/scripts"`) || !strings.Contains(html, `href="/devices/4/tools"`) {
 		t.Errorf("fiche, agent 0.4.0 :\n%s", html)
 	}
 }
 
-// TestFicheAgentSansScripts (QA 0.5.0) : un agent antérieur à 0.5.0 porte
-// sur la fiche un badge discret « Agent à mettre à jour » ; un agent
-// antérieur à 0.4.0 garde le seul badge du jalon 4.
+// TestFicheAgentSansScripts (QA 0.5.0) : le badge « à mettre à jour »
+// d'un agent antérieur à 0.5.0 dit que les scripts manquent ; avant
+// 0.4.0, que le shell et les outils manquent.
 func TestFicheAgentSansScripts(t *testing.T) {
 	d, mux := parc(t)
-	badge := `<span class="badge" title="En 0.5.0 : scripts indisponibles">Agent à mettre à jour</span>`
-	if html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String(); strings.Contains(html, "Agent à mettre à jour") {
-		t.Error("agent 0.5.0 : badge affiché")
-	}
+	badge := `<span class="badge up" title="En 0.5.0 : scripts indisponibles">à mettre à jour</span>`
 	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.4.0' WHERE id = 4`)
 	if html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String(); !strings.Contains(html, badge) {
 		t.Errorf("agent 0.4.0 : badge absent\n%s", html)
 	}
 	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.3.1' WHERE id = 4`)
-	if html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String(); strings.Contains(html, badge) || !strings.Contains(html, "mettre à jour en 0.4.0") {
+	if html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String(); strings.Contains(html, badge) || !strings.Contains(html, "En 0.4.0") {
 		t.Errorf("agent 0.3.1 : badges\n%s", html)
 	}
 }
@@ -54,17 +51,17 @@ func TestFicheAgentSansScripts(t *testing.T) {
 // publication du hub, ou l'a refusée (à accepter sur place).
 func TestFicheConfiance(t *testing.T) {
 	d, mux := parc(t)
-	if html := faire(t, mux, admin, "GET", "/devices/4", nil).Body.String(); !strings.Contains(html, "Clé de publication") {
-		t.Errorf("fiche sans colonne confiance :\n%s", html)
+	if html := faire(t, mux, admin, "GET", "/devices/4", nil).Body.String(); !strings.Contains(html, "Signature <b>—</b>") {
+		t.Errorf("fiche sans signature :\n%s", html)
 	}
 	d.DB.Exec(`INSERT INTO cles_publication (id, publique, cree_le) VALUES ('fedcba9876543210', 'AAAA', 1)`)
-	d.DB.Exec(`UPDATE boitiers SET confiance = '{"cles":["0123456789abcdef"],"refusee":"fedcba9876543210"}' WHERE id = 4`)
+	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.6.1', confiance = '{"cles":["0123456789abcdef"],"refusee":"fedcba9876543210"}' WHERE id = 4`)
 	html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
-	if !strings.Contains(html, "refusée, à accepter sur le boîtier") || !strings.Contains(html, "fedcba9876543210") {
+	if !strings.Contains(html, `Signature <b class="ko">refusée · <span class="mono">fedcba9876543210</span></b>`) {
 		t.Errorf("refus absent :\n%s", html)
 	}
 	d.DB.Exec(`UPDATE boitiers SET confiance = '{"cles":["fedcba9876543210"],"refusee":""}' WHERE id = 4`)
-	if html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String(); !strings.Contains(html, "reconnue") {
+	if html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String(); !strings.Contains(html, "Signature <b>reconnue</b>") {
 		t.Errorf("clé reconnue absente :\n%s", html)
 	}
 }

@@ -74,5 +74,12 @@
   "ui.site.tab.files": "Archivos",
   "ui.site.tab.profiles": "Perfiles de red",
   "ui.site.tab.credentials": "Credenciales",
-  "ui.site.tab.access": "Acceso"
+  "ui.site.tab.access": "Acceso",
+  "ui.device.update.tools": "A 0.4.0: shell y herramientas no disponibles",
+  "ui.device.update.scripts": "A 0.5.0: scripts no disponibles",
+  "ui.device.update.operations": "A 0.6.0: operaciones y lecturas de dispositivos no disponibles",
+  "ui.device.update.connections": "A 0.7.0: direcciones SSH no disponibles",
+  "ui.device.profile_state.essai": "en prueba",
+  "ui.device.profile_state.retour": "vuelto al anterior",
+  "ui.device.profile_state.echec": "fallo"
 }

@@ -22,6 +22,8 @@ type teteBoitier struct {
 	IPTunnel, CoteClient, Passerelle, Profil string
 	Version                                  string
 	AMettreAJour                             bool
+	ProfilEtat, AgentIndice, SignatureCle    string
+	Alertes                                  []struct{ Libelle, Detail string }
 	Signature                                string
 	PeutAgir                                 bool
 	Onglet                                   string

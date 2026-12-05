@@ -74,5 +74,12 @@
   "ui.site.tab.files": "Files",
   "ui.site.tab.profiles": "Network profiles",
   "ui.site.tab.credentials": "Credentials",
-  "ui.site.tab.access": "Access"
+  "ui.site.tab.access": "Access",
+  "ui.device.update.tools": "To 0.4.0: shell and tools unavailable",
+  "ui.device.update.scripts": "To 0.5.0: scripts unavailable",
+  "ui.device.update.operations": "To 0.6.0: operations and equipment reads unavailable",
+  "ui.device.update.connections": "To 0.7.0: SSH addresses unavailable",
+  "ui.device.profile_state.essai": "on trial",
+  "ui.device.profile_state.retour": "rolled back",
+  "ui.device.profile_state.echec": "failed"
 }

@@ -3,5 +3,10 @@
   "devices.ready": "prêt à partir",
   "devices.ready.not_yet": "Pas encore prêt à partir",
   "devices.network.active_profile": "Profil actif",
-  "devices.profiles": "Profils"
+  "devices.profiles": "Profils",
+  "devices.ready.title": "Prêt à partir",
+  "devices.ready.yes": "oui",
+  "devices.ready.no": "non",
+  "devices.ready.planned": "Profil prévu à l'arrivée",
+  "devices.ready.none": "aucun"
 }

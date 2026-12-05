@@ -3,5 +3,10 @@
   "devices.ready": "ready to ship",
   "devices.ready.not_yet": "Not ready to ship yet",
   "devices.network.active_profile": "Active profile",
-  "devices.profiles": "Profiles"
+  "devices.profiles": "Profiles",
+  "devices.ready.title": "Ready to ship",
+  "devices.ready.yes": "yes",
+  "devices.ready.no": "no",
+  "devices.ready.planned": "Planned profile on arrival",
+  "devices.ready.none": "none"
 }

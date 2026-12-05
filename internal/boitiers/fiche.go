@@ -5,13 +5,13 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
-	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/profils"
@@ -20,46 +20,26 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// fiche est la donnée du gabarit fiche.
-type fiche struct {
-	boitier
-	Onglet    string // port_id ou "network"
-	Port      *port  // port de l'onglet courant, nil hors console
-	Sites     []site // admin seulement, pour Déplacer
-	PeutAgir  bool   // préparer une opération : admin ou technicien du site
-	Etat      profils.EtatProfil
-	Wifi      reglages.WifiGestion
-	ViaTunnel bool // en ligne par le tunnel ; faux en secours HTTPS
-	Confiance publication.EtatConfiance
-	// IsolementReseau : pourquoi le tunnel n'est pas fermé aux scripts,
-	// annoncé par l'agent en ligne ; "" s'il l'est.
-	IsolementReseau string
+// apercu est la donnée du gabarit fiche (onglet Aperçu).
+type apercu struct {
+	Tete       fiche.TeteBoitier
+	Connexions []connexion
+	// Manque liste ce qui manque pour partir chez le client (clés de
+	// catalogue) ; vide : prêt à partir. Prevu : profil prévu à l'arrivée.
+	Manque      []string
+	Prevu       string
+	Admin       bool
+	Sites       []site // admin seulement, pour Déplacer
+	SiteCourant int64
+	Wifi        reglages.WifiGestion
 }
+
+// Pret dit si le boîtier est prêt à partir.
+func (a apercu) Pret() bool { return len(a.Manque) == 0 }
 
 type site struct {
 	ID  int64
 	Nom string
-}
-
-// Barre rend « FOC2741X0AB · 9600 bauds » (série de l'adaptateur), dans
-// la langue donnée.
-func (p port) Barre(langue string) string {
-	var parts []string
-	if p.Serie != "" {
-		parts = append(parts, p.Serie)
-	}
-	if p.Vitesse > 0 {
-		parts = append(parts, i18n.T(langue, "devices.port.baud", p.Vitesse))
-	}
-	return strings.Join(parts, " · ")
-}
-
-// Titre rend « Relais-04 · Clinique Nord » ou « Relais-04 ».
-func (b boitier) Titre() string {
-	if b.Site == "" {
-		return b.Nom
-	}
-	return b.Nom + " · " + b.Site
 }
 
 // boitierVisible lit le boîtier {id} de la requête s'il est visible.
@@ -75,55 +55,71 @@ func boitierVisible(r *http.Request, d *app.Deps) (boitier, bool, error) {
 	return bs[0], true, nil
 }
 
+// ancienOnglet est un onglet console de la 0.6 (?tab=console1).
+var ancienOnglet = regexp.MustCompile(`^console[0-9]{1,3}$`)
+
 func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	b, ok, err := boitierVisible(r, d)
+	ctx := r.Context()
+	u := app.UtilisateurDe(ctx)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "devices.error.not_found"))
+		return
+	}
+	t, err := fiche.Boitier(ctx, d, u, id)
+	if errors.Is(err, fiche.ErrIntrouvable) {
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "devices.error.not_found"))
+		return
+	}
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	if !ok {
-		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "devices.error.not_found"))
-		return
-	}
-	if r.URL.Query().Get("tab") == "equipment" {
-		// Ancien onglet des équipements (0.6), retiré avec l'inventaire.
-		http.Redirect(w, r, "/devices/"+strconv.FormatInt(b.ID, 10), http.StatusMovedPermanently)
-		return
-	}
-	f := fiche{boitier: b, Onglet: r.URL.Query().Get("tab"), PeutAgir: auth.PeutAgir(app.UtilisateurDe(r.Context()), b.SiteID)}
-	for i := range b.Ports {
-		if b.Ports[i].ID == f.Onglet {
-			f.Port = &b.Ports[i]
+	base := "/devices/" + strconv.FormatInt(t.ID, 10)
+	if r.URL.Query().Has("tab") {
+		// Onglets de la 0.6 : console, réseau ; tout autre, dont l'ancien
+		// onglet des équipements, mène à l'Aperçu.
+		cible := base
+		switch tab := r.URL.Query().Get("tab"); {
+		case tab == "network":
+			cible = base + "/network"
+		case ancienOnglet.MatchString(tab):
+			cible = base + "/terminal?c=" + tab
 		}
+		http.Redirect(w, r, cible, http.StatusMovedPermanently)
+		return
 	}
-	if f.Port == nil && f.Onglet != "network" {
-		f.Onglet = "network"
-		if len(b.Ports) > 0 {
-			f.Port, f.Onglet = &b.Ports[0], b.Ports[0].ID
-		}
+	t.Onglet = "apercu"
+	if iso := publication.IsolementReseau(d, t.ID); iso != "" {
+		t.Alertes = append(t.Alertes, fiche.Alerte{Libelle: i18n.TC(ctx, "publication.network_isolation"), Detail: iso})
 	}
-	f.ViaTunnel = d.Agents.ViaTunnel(b.ID)
-	ctx := r.Context()
-	if f.Etat, err = profils.LireEtat(ctx, d, b.ID); err != nil {
+	a := apercu{Tete: t, Admin: u.EstAdmin()}
+	if t.SiteID != nil {
+		a.SiteCourant = *t.SiteID
+	}
+	if a.Connexions, err = lireConnexions(ctx, d, t.ID); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	if f.Wifi, err = reglages.WifiBoitier(ctx, d, b.ID); err != nil {
+	if a.Manque, err = profils.PretAPartir(ctx, d, t.ID); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	f.IsolementReseau = publication.IsolementReseau(d, b.ID)
-	if f.Confiance, err = publication.Confiance(ctx, d, b.ID); err != nil {
+	if err := d.DB.QueryRowContext(ctx, `SELECT IFNULL(profil_prevu, '') FROM boitiers WHERE id = ?`, t.ID).Scan(&a.Prevu); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	if app.UtilisateurDe(ctx).EstAdmin() {
-		if f.Sites, err = listerSites(r, d); err != nil {
+	if a.Wifi, err = reglages.WifiBoitier(ctx, d, t.ID); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if a.Admin {
+		if a.Sites, err = listerSites(r, d); err != nil {
 			erreurInterne(w, r, err)
 			return
 		}
 	}
-	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Titre: b.Nom, Nav: "boitiers", Donnees: f})
+	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Titre: t.Nom, Nav: "boitiers", Donnees: a, Refaite: true})
 }
 
 func listerSites(r *http.Request, d *app.Deps) ([]site, error) {
@@ -227,17 +223,4 @@ func deplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ActeurID: &u.ID, Acteur: u.Nom, Detail: map[string]string{"nom": b.Nom, "site": nomSite},
 	})
 	http.Redirect(w, r, retour, http.StatusSeeOther)
-}
-
-// Terminal dit si l'onglet courant affiche la console du port.
-func (f fiche) Terminal() bool {
-	return f.Port != nil && f.Port.Adaptateur && f.EnLigne
-}
-
-// SiteCourant rend l'identifiant du site du boîtier, 0 sans site.
-func (b boitier) SiteCourant() int64 {
-	if b.SiteID == nil {
-		return 0
-	}
-	return *b.SiteID
 }

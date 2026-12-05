@@ -57,7 +57,7 @@ func TestTeteBoitier(t *testing.T) {
 	if !tb.EnLigne || tb.IPTunnel != "10.77.0.14" || tb.CoteClient != "192.0.2.3/24" || tb.Profil != "Siège" || tb.Passerelle != "192.0.2.1" {
 		t.Errorf("état et réseau : %+v", tb)
 	}
-	if tb.Version != "0.6.1" || !tb.AMettreAJour {
+	if tb.Version != "0.6.1" || !tb.AMettreAJour || tb.AgentIndice != "ui.device.update.connections" {
 		t.Errorf("agent : %q, à mettre à jour %v", tb.Version, tb.AMettreAJour)
 	}
 	if tb.Signature != "ui.device.trust.reconnue" {

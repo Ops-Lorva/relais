@@ -674,7 +674,7 @@ func TestBoutEnBout(t *testing.T) {
 	a := appairerBoitier(t, h, admin, "Relais-06", clinique)
 
 	parc := exiger(t, "parc", admin.get("/devices"), http.StatusOK).Corps
-	if !regexp.MustCompile(`<i class="dot ok"></i></td><td><a href="/devices/` + strconv.FormatInt(a.Rep.BoitierID, 10) + `"><b>Relais-06</b>`).MatchString(parc) {
+	if !regexp.MustCompile(`<span class="dot ok" title="En ligne"></span></td><td><a class="rl" href="/devices/` + strconv.FormatInt(a.Rep.BoitierID, 10) + `">Relais-06</a>`).MatchString(parc) {
 		t.Fatalf("Relais-06 pas en ligne dans le parc\n%s", extrait(parc))
 	}
 	exiger(t, "fiche", admin.get(fmt.Sprintf("/devices/%d", a.Rep.BoitierID)), http.StatusOK)
@@ -879,7 +879,7 @@ func TestRedemarrage(t *testing.T) {
 
 	// La session web de l'admin a survécu, l'état aussi.
 	parc := exiger(t, "parc après redémarrage", admin.get("/devices"), http.StatusOK).Corps
-	if !strings.Contains(parc, `<i class="dot ok"></i></td><td><a href="/devices/`+strconv.FormatInt(a.Rep.BoitierID, 10)+`"><b>Relais-06</b>`) {
+	if !strings.Contains(parc, `<span class="dot ok" title="En ligne"></span></td><td><a class="rl" href="/devices/`+strconv.FormatInt(a.Rep.BoitierID, 10)+`">Relais-06</a>`) {
 		t.Fatalf("Relais-06 pas en ligne après redémarrage\n%s", extrait(parc))
 	}
 	if !strings.Contains(exiger(t, "sites", admin.get("/sites"), http.StatusOK).Corps, "Clinique Nord") {
