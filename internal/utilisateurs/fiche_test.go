@@ -29,7 +29,7 @@ func TestUsersRedirige(t *testing.T) {
 }
 
 // TestListeUtilisateursResumeAcces : la liste résume l'accès de chaque
-// compte (« Tous », « N sites · G groupes ») et mène à sa fiche.
+// compte (« Tous », « N sites (G groupes, D directs) ») et mène à sa fiche.
 func TestListeUtilisateursResumeAcces(t *testing.T) {
 	d, h := hub(t)
 	sites(t, d)
@@ -40,7 +40,7 @@ func TestListeUtilisateursResumeAcces(t *testing.T) {
 	apptest.AccorderGroupe(t, d.DB, lea, "Est", 1, 2)
 	corps := requete(h, "GET", "/settings/users", nil, admin).Body.String()
 	for _, m := range []string{"<h1>Réglages</h1>", `class="on" href="/settings/users" aria-current="page"`, `href="/settings/users/new"`,
-		`href="/settings/users/` + itoa(lea) + `"`, "3 sites · 1 groupe", ">Tous<", "Double auth.", "Dernière connexion"} {
+		`href="/settings/users/` + itoa(lea) + `"`, "3 sites (1 groupe, 1 direct)", ">Tous<", "Double auth.", "Dernière connexion"} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("liste sans %q", m)
 		}

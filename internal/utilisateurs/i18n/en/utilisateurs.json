@@ -39,5 +39,11 @@
   "users.disable": "Disable",
   "users.disable.confirm": "Disable {0}",
   "users.cancel": "Cancel",
-  "users.create_invite": "Create and invite"
+  "users.create_invite": "Create and invite",
+  "users.2fa.totp.one": "app",
+  "users.2fa.totp.other": "{0} apps",
+  "users.2fa.passkey.one": "passkey",
+  "users.2fa.passkey.other": "{0} passkeys",
+  "users.sites.direct.one": "{0} direct",
+  "users.sites.direct.other": "{0} direct"
 }

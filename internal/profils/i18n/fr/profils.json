@@ -1,7 +1,7 @@
 {
   "profiles.title": "Profils réseau",
   "profiles.new": "Nouveau profil",
-  "profiles.planned": "Profil prévu à l'arrivée",
+  "profiles.planned": "Prévu à l'arrivée",
   "profiles.planned.none": "Aucun",
   "profiles.planned.choose": "Choisir",
   "profiles.col.addresses": "Adresses",

@@ -217,6 +217,7 @@ type ligne struct {
 	TousSites, Actif  bool
 	NbSites, NbCles   int
 	NbGroupes         int
+	NbDirects         int // sites accordés hors groupe
 	DerniereConnexion sql.NullInt64
 	DesactiveLe       sql.NullInt64
 	Identifiant       string // celui du boîtier
@@ -372,6 +373,7 @@ func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT u.id, u.nom, u.email, u.role, u.tous_sites, u.actif,
 			(SELECT COUNT(DISTINCT s.site_id) FROM sites_ouverts s WHERE s.utilisateur_id = u.id),
 			(SELECT COUNT(*) FROM utilisateur_groupes_en_cours g WHERE g.utilisateur_id = u.id),
+			(SELECT COUNT(DISTINCT s.site_id) FROM sites_ouverts s WHERE s.utilisateur_id = u.id AND s.groupe_id IS NULL),
 			(SELECT COUNT(*) FROM cles_ssh c WHERE c.utilisateur_id = u.id AND c.retiree_le IS NULL),
 			u.derniere_connexion, u.desactive_le,
 			(SELECT COUNT(*) FROM totp t WHERE t.utilisateur_id = u.id AND t.confirme_le IS NOT NULL AND t.retire_le IS NULL),
@@ -387,7 +389,7 @@ func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
 	for rows.Next() {
 		var x ligne
 		var invitation sql.NullInt64
-		if err := rows.Scan(&x.ID, &x.Nom, &x.Email, &x.Role, &x.TousSites, &x.Actif, &x.NbSites, &x.NbGroupes, &x.NbCles,
+		if err := rows.Scan(&x.ID, &x.Nom, &x.Email, &x.Role, &x.TousSites, &x.Actif, &x.NbSites, &x.NbGroupes, &x.NbDirects, &x.NbCles,
 			&x.DerniereConnexion, &x.DesactiveLe, &x.TOTP, &x.Passkeys, &invitation); err != nil {
 			return nil, err
 		}

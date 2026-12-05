@@ -15,7 +15,7 @@
 <thead><tr><th>{{t "executions.col.script"}}</th><th>{{t "executions.field.connection"}}</th><th>{{t "executions.col.by"}}</th><th>{{t "executions.col.started"}}</th><th>{{t "executions.col.state"}}</th></tr></thead>
 <tbody>
 {{- range .Historique}}
-<tr data-href="/executions/{{.ID}}" data-sel="{{.ID}}" tabindex="0"><td><a class="rl" href="/executions/{{.ID}}">{{.Nom}}</a>{{if .Local}} <span class="badge">{{t "executions.local"}}</span>{{end}}</td><td>{{$.Donnees.NomConnexion .Connexion}}</td><td>{{or .Par "—"}}{{if ne .Origine "hub"}} · {{t (print "executions.origin." .Origine)}}{{end}}</td><td class="num">{{date .Debut}}</td><td>{{template "etat" .}}</td></tr>
+<tr data-href="/executions/{{.ID}}" data-sel="{{.ID}}" tabindex="0"><td><a class="rl" href="/executions/{{.ID}}">{{.Nom}}</a>{{if .Local}} <span class="badge">{{t "executions.local"}}</span>{{end}}</td><td>{{$.Donnees.NomConnexion .Connexion}}</td><td>{{or .Par "—"}}{{if ne .Origine "hub"}} · {{t (print "executions.origin." .Origine)}}{{end}}</td><td>{{date .Debut}}</td><td>{{template "etat" .}}</td></tr>
 {{- end}}
 </tbody></table></div>
 {{- else}}<div class="empty">{{t "executions.tab.no_execution"}}</div>{{end}}

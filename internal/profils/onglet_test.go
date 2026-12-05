@@ -31,7 +31,7 @@ func TestOngletReseau(t *testing.T) {
 	for _, m := range []string{`class="tabs"`, `aria-current="page">Réseau`, `class="tape">Relais-01`,
 		"<b>Atelier</b>", "192.0.2.10/24", "192.0.2.1", "sw-coeur", "Gi1/0/12",
 		`href="` + base + `/network/profiles/` + strconv.FormatInt(modeles[0].ID, 10) + `"`,
-		`href="` + base + `/network/profiles/new"`, `action="` + base + `/profiles/planned"`, `data-soumettre`} {
+		`href="` + base + `/network/profiles/new"`, `action="` + base + `/profiles/planned"`, `data-soumettre`, `for="profil-prevu">Prévu à l&#39;arrivée<`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("manque %q", m)
 		}

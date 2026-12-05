@@ -487,7 +487,7 @@ func TestColonneDeuxFA(t *testing.T) {
 	requete(h, "POST", "/users", url.Values{"nom": {"Zoé"}, "email": {"zoe@exemple.fr"}, "role": {"technicien"}, "acces": {"tous"}}, admin)
 
 	corps := requete(h, "GET", "/settings/users", nil, admin).Body.String()
-	for _, m := range []string{"Identifiant", "Double auth.", ">bruno<", ">marc<", "TOTP ×2", "TOTP ×1 · passkey ×1", "passkey ×1", "à inscrire", "invitation en attente"} {
+	for _, m := range []string{"Identifiant", "Double auth.", ">bruno<", ">marc<", ">2 applications<", ">application + passkey<", ">passkey<", "à inscrire", "invitation en attente"} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("liste sans %q", m)
 		}

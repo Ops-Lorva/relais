@@ -1,6 +1,6 @@
 {{define "titre"}}{{t "users.title"}}{{end}}
 {{define "role"}}{{if eq . "admin"}}{{t "users.role.admin"}}{{else}}{{t "users.role.technician"}}{{end}}{{end}}
-{{define "deuxfa"}}{{if eq .Invitation "attente"}}{{t "users.2fa.invitation_pending"}}{{else if eq .Invitation "expiree"}}{{t "users.2fa.invitation_expired"}}{{else if or .TOTP .Passkeys}}{{if .TOTP}}{{t "users.2fa.totp" .TOTP}}{{end}}{{if and .TOTP .Passkeys}} · {{end}}{{if .Passkeys}}{{t "users.2fa.passkey" .Passkeys}}{{end}}{{else}}{{t "users.2fa.to_enrol"}}{{end}}{{end}}
+{{define "deuxfa"}}{{if eq .Invitation "attente"}}{{t "users.2fa.invitation_pending"}}{{else if eq .Invitation "expiree"}}{{t "users.2fa.invitation_expired"}}{{else if or .TOTP .Passkeys}}{{if .TOTP}}{{tn "users.2fa.totp" .TOTP}}{{end}}{{if and .TOTP .Passkeys}} + {{end}}{{if .Passkeys}}{{tn "users.2fa.passkey" .Passkeys}}{{end}}{{else}}{{t "users.2fa.to_enrol"}}{{end}}{{end}}
 {{define "contenu"}}{{$v := .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
 <div class="split">{{template "sousnav-reglages" "users"}}<div class="stack">
 <div class="ph"><span></span><div class="r"><a class="btn pri" href="/settings/users/new">{{t "users.new"}}</a></div></div>
@@ -9,7 +9,7 @@
 <tbody>
 {{- range $v.Lignes}}
 <tr data-href="/settings/users/{{.ID}}" tabindex="0"><td><a class="rl" href="/settings/users/{{.ID}}">{{if .Actif}}{{.Nom}}{{else}}<span class="muted">{{.Nom}}</span>{{end}}</a></td><td class="mono">{{.Identifiant}}</td><td>{{template "role" .Role}}</td>
-<td>{{if .AucunSite}}—{{else if .TousLesSites}}{{t "users.sites.all"}}{{else}}{{tn "users.sites.count" .NbSites}}{{if .NbGroupes}} · {{tn "users.groups.count" .NbGroupes}}{{end}}{{end}}</td>
+<td>{{if .AucunSite}}—{{else if .TousLesSites}}{{t "users.sites.all"}}{{else}}{{tn "users.sites.count" .NbSites}}{{if .NbGroupes}} ({{tn "users.groups.count" .NbGroupes}}{{with .NbDirects}}, {{tn "users.sites.direct" .}}{{end}}){{end}}{{end}}</td>
 <td>{{.NbCles}}</td><td>{{template "deuxfa" .}}</td>
 <td>{{if .Actif}}{{if .Invitation}}<span class="badge">{{template "deuxfa" .}}</span>{{else}}{{depuis .DerniereConnexion}}{{end}}{{else}}<span class="badge">{{t "users.disabled_on" (date .DesactiveLe)}}</span>{{end}}</td></tr>
 {{- end}}
