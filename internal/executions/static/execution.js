@@ -2,8 +2,10 @@
 // Formulaire : un champ [data-visible-si="champ|op|valeur"] n'est montré
 // que si la condition tient (le hub revérifie au lancement).
 // Exécution : pour chaque pre[data-flux], suit le flux SSE : voyants des
-// étapes, lignes de sortie, état ; recharge la page à la fin pour afficher
-// ce qui est gardé ; data-erreur est ajouté si le flux se coupe.
+// étapes, lignes de sortie, état ; chaque étape finie s'écrit aussi dans
+// la sortie, à son tour (un script qui n'écrit qu'à la fin montre ainsi
+// sa progression) ; recharge la page à la fin pour afficher ce qui est
+// gardé ; data-erreur est ajouté si le flux se coupe.
 // Un formulaire [data-lecture] (listes lues sur l'équipement) se recharge
 // avec ?connexion= quand la connexion change.
 (function () {
@@ -41,10 +43,25 @@
     return { ok: 'ok', ko: 'ko', encours: 'warn' }[statut] || 'off';
   }
 
+  function ecrire(pre, texte, classe) {
+    var bas = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
+    if (classe) {
+      var s = document.createElement('span');
+      s.className = classe;
+      s.textContent = texte;
+      pre.appendChild(s);
+      pre.appendChild(document.createTextNode('\n'));
+    } else {
+      pre.appendChild(document.createTextNode(texte + '\n'));
+    }
+    if (bas) pre.scrollTop = pre.scrollHeight;
+  }
+
   function suivre(pre) {
     var source = new EventSource(pre.dataset.flux);
     var etapes = document.getElementById('etapes');
-    source.onopen = function () { pre.textContent = ''; };
+    var ecrites = {};
+    source.onopen = function () { pre.textContent = ''; ecrites = {}; };
     source.addEventListener('etape', function (ev) {
       var e = JSON.parse(ev.data);
       var li = etapes && etapes.querySelector('[data-etape="' + e.etape + '"]');
@@ -52,23 +69,24 @@
       li.querySelector('.dot').className = 'dot ' + voyant(e.statut);
       var r = li.querySelector('.r');
       if (r) r.textContent = e.message || '';
+      if ((e.statut === 'ok' || e.statut === 'ko') && !ecrites[e.etape]) {
+        ecrites[e.etape] = true;
+        var l = (e.statut === 'ok' ? '✓ ' : '✗ ') + (li.dataset.libelle || e.etape);
+        ecrire(pre, e.message ? l + ' · ' + e.message : l, 'p');
+      }
     });
     source.addEventListener('etat', function (ev) {
       var b = document.getElementById('etat-direct');
       if (b && ev.data === 'encours') b.textContent = pre.dataset.encours;
     });
-    source.addEventListener('ligne', function (ev) {
-      var bas = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
-      pre.textContent += ev.data + '\n';
-      if (bas) pre.scrollTop = pre.scrollHeight;
-    });
+    source.addEventListener('ligne', function (ev) { ecrire(pre, ev.data); });
     source.addEventListener('fin', function () {
       source.close();
       window.location.reload();
     });
     source.onerror = function () {
       if (source.readyState === EventSource.CLOSED) {
-        pre.textContent += '\n' + (pre.dataset.erreur || '');
+        pre.appendChild(document.createTextNode('\n' + (pre.dataset.erreur || '')));
       }
     };
   }

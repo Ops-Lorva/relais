@@ -202,6 +202,7 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .termbar .btn{flex:none}
 .term{background:var(--term);color:var(--term-ink);border-radius:8px;padding:14px 16px;font:13px/1.55 "JetBrains Mono",monospace;min-height:360px;white-space:pre-wrap;overflow-wrap:anywhere}
 .term .p{color:#7cc6f2}
+.term[data-flux]:empty{display:none}
 .term .badge{font-family:Barlow}
 .actbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .result{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:13.5px}

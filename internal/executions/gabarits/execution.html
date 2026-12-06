@@ -14,7 +14,7 @@
 {{- with .Identifiant}}<div><span>{{t "executions.credential"}}</span><span>{{.}}</span></div>{{end}}
 {{- if .ScriptID}}<div><span>{{t "executions.col.script"}}</span><span><a href="/scripts/{{.ScriptID}}">{{.Nom}}</a></span></div>{{end}}
 </div></div>
-<div class="card"><h2>{{t "executions.steps"}}</h2><div class="rows" id="etapes">{{range .Etapes}}<div data-etape="{{.N}}"><span><span class="dot {{template "voyant" .Statut}}"></span> {{.Libelle}}</span><span class="r">{{.Message}}</span></div>{{else}}<div><span>—</span></div>{{end}}</div></div>
+<div class="card"><h2>{{t "executions.steps"}}</h2><div class="rows" id="etapes">{{range .Etapes}}<div data-etape="{{.N}}" data-libelle="{{.Libelle}}"><span><span class="dot {{template "voyant" .Statut}}"></span> {{.Libelle}}</span><span class="r">{{.Message}}</span></div>{{else}}<div><span>—</span></div>{{end}}</div></div>
 <div class="card"><h2>{{t "executions.parameters"}}</h2><div class="rows">{{range .Parametres}}<div><span>{{.Nom}}</span><span class="mono">{{.Valeur}}</span></div>{{else}}<div><span>—</span></div>{{end}}</div></div>
 {{- if .Depots}}
 <div class="card"><h2>{{t "executions.files"}}</h2><div class="rows">
