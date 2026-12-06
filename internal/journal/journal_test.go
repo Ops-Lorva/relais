@@ -68,3 +68,15 @@ func TestJournalNonModifiable(t *testing.T) {
 		t.Fatalf("DELETE : %v", err)
 	}
 }
+
+// TestDetailTraduit : le détail d'une action enregistrée passe par sa
+// traduction ; celui des autres actions reste tel quel.
+func TestDetailTraduit(t *testing.T) {
+	TraduireDetail("test.action", func(langue, detail string) string { return langue + ":" + detail })
+	if g := Detail("en", "test.action", "x"); g != "en:x" {
+		t.Errorf("détail : %q", g)
+	}
+	if g := Detail("en", "test.autre", "x"); g != "x" {
+		t.Errorf("autre action : %q", g)
+	}
+}

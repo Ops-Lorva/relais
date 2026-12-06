@@ -13,6 +13,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
@@ -454,6 +455,24 @@ func TestJournalClesEtTexte(t *testing.T) {
 	}
 	if c := requete(h, "GET", "/audit", nil, admin).Body.String(); !strings.Contains(c, "Created an account") || !strings.Contains(c, "Boîtier connecté") {
 		t.Errorf("journal en anglais :\n%s", c)
+	}
+}
+
+// TestJournalDetailTraduit : le détail d'une action qui a enregistré sa
+// traduction (journal.TraduireDetail) s'affiche dans la langue de qui
+// regarde.
+func TestJournalDetailTraduit(t *testing.T) {
+	journal.TraduireDetail("test.detail_traduit", func(langue, detail string) string { return detail + " [" + langue + "]" })
+	d, h := hub(t)
+	_, admin := compte(t, d, "Bruno", "admin")
+	if _, err := d.DB.Exec(`INSERT INTO journal (quand, acteur, action, detail) VALUES (?, 'système', 'test.detail_traduit', 'échec')`, time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'en'`); err != nil {
+		t.Fatal(err)
+	}
+	if c := requete(h, "GET", "/audit", nil, admin).Body.String(); !strings.Contains(c, "échec [en]") {
+		t.Errorf("détail non traduit :\n%s", c)
 	}
 }
 

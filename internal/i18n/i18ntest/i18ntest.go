@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -140,4 +141,49 @@ func ClesDesTables(t *testing.T, racine string, exclus ...string) []Cle {
 		t.Fatal(err)
 	}
 	return cles
+}
+
+// FormatsDErreur rend les formats littéraux (premier argument chaîne) des
+// appels errors.New, fmt.Errorf, fmt.Sprintf et des fonctions locales
+// nommées dans les fichiers donnés : les messages d'erreur qu'ils
+// produisent, à comparer à une table de traduction (i18n.Erreur).
+func FormatsDErreur(t *testing.T, fichiers []string, locales ...string) []Cle {
+	t.Helper()
+	var formats []Cle
+	fset := token.NewFileSet()
+	for _, chemin := range fichiers {
+		f, err := parser.ParseFile(fset, chemin, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(noeud ast.Node) bool {
+			appel, ok := noeud.(*ast.CallExpr)
+			if !ok || len(appel.Args) == 0 {
+				return true
+			}
+			nom := ""
+			switch fn := appel.Fun.(type) {
+			case *ast.SelectorExpr:
+				if x, ok := fn.X.(*ast.Ident); ok {
+					nom = x.Name + "." + fn.Sel.Name
+				}
+			case *ast.Ident:
+				if slices.Contains(locales, fn.Name) {
+					nom = fn.Name
+				}
+			}
+			if nom != "errors.New" && nom != "fmt.Errorf" && nom != "fmt.Sprintf" && !slices.Contains(locales, nom) {
+				return true
+			}
+			lit, ok := appel.Args[0].(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			if s, err := strconv.Unquote(lit.Value); err == nil {
+				formats = append(formats, Cle{Position: fset.Position(lit.Pos()).String(), Cle: s})
+			}
+			return true
+		})
+	}
+	return formats
 }

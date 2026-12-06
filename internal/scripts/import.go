@@ -51,7 +51,8 @@ const versionDefaut = "0.1.0"
 // ErrExiste signale un script déjà importé dans la même version.
 var ErrExiste = errors.New("ce script existe déjà dans cette version")
 
-// ErrArchive signale une archive refusée ; son message s'affiche tel quel.
+// ErrArchive signale une archive refusée ; son message, en français, est
+// traduit à l'affichage (Erreurs).
 type ErrArchive struct{ Err error }
 
 func (e *ErrArchive) Error() string { return e.Err.Error() }
@@ -78,7 +79,7 @@ type provenance struct {
 
 func importerDe(ctx context.Context, d *app.Deps, archive io.ReaderAt, taille int64, parID int64, p provenance) (int64, error) {
 	if taille > TailleMaxArchive {
-		return 0, refus("archive de plus de 20 Mio")
+		return 0, refus("archive de plus de %d Mio", TailleMaxArchive>>20)
 	}
 	z, err := zip.NewReader(archive, taille)
 	if err != nil {

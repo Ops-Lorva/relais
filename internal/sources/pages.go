@@ -7,9 +7,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
-	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -118,39 +116,6 @@ func afficherAvec(w http.ResponseWriter, r *http.Request, d *app.Deps, code int,
 		v.Lignes = append(v.Lignes, l)
 	}
 	ui.Afficher(w, r, gabarits, "sources", ui.Page{Code: code, Titre: i18n.TC(ctx, "ui.settings.sources"), Nav: "reglages", Donnees: v, Message: message})
-}
-
-// erreursTraduites : erreurs gardées en français dans la colonne erreur,
-// reconnues ligne à ligne (après le chemin qui les préfixe) et traduites à
-// l'affichage ; les groupes du motif sont les arguments de la clé.
-var erreursTraduites = []struct {
-	motif *regexp.Regexp
-	cle   string
-}{
-	{regexp.MustCompile(`^` + regexp.QuoteMeta(errRevisionGitHub.Error()) + `$`), "sources.error.github_revision"},
-	// manifeste.RolesRetires
-	{regexp.MustCompile(`roles : ("[^"]*") retiré en 1\.0\.0, aucun écran ne s'en sert : à ôter du manifeste$`), "sources.error.role_removed"},
-}
-
-// traduireErreur rend erreur (colonne erreur, une faute par ligne) dans
-// langue ; les lignes non reconnues passent telles quelles.
-func traduireErreur(langue, erreur string) string {
-	lignes := strings.Split(erreur, "\n")
-	for i, l := range lignes {
-		for _, e := range erreursTraduites {
-			m := e.motif.FindStringSubmatchIndex(l)
-			if m == nil {
-				continue
-			}
-			var args []any
-			for j := 2; j < len(m); j += 2 {
-				args = append(args, l[m[j]:m[j+1]])
-			}
-			lignes[i] = l[:m[0]] + i18n.T(langue, e.cle, args...) + l[m[1]:]
-			break
-		}
-	}
-	return strings.Join(lignes, "\n")
 }
 
 // nouvelle affiche la page de création d'une source avec la saisie.

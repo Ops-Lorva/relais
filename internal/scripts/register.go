@@ -136,7 +136,7 @@ func importerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		liste(w, r, d, http.StatusConflict, i18n.TC(r.Context(), "scripts.error.exists"))
 		return
 	case errors.As(err, &ea):
-		liste(w, r, d, http.StatusBadRequest, i18n.TC(r.Context(), "scripts.error.refused", strings.ReplaceAll(ea.Error(), "\n", " ; ")))
+		liste(w, r, d, http.StatusBadRequest, i18n.TC(r.Context(), "scripts.error.refused", strings.ReplaceAll(Erreurs.Traduire(i18n.LangueDe(r.Context()), ea.Error()), "\n", " ; ")))
 		return
 	case err != nil && id == 0:
 		erreurInterne(w, r, err)
@@ -306,7 +306,7 @@ func copierHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		afficherSource(w, r, d, id, http.StatusConflict, i18n.TC(r.Context(), "scripts.error.exists"))
 		return
 	case errors.As(err, &ea):
-		afficherSource(w, r, d, id, http.StatusBadRequest, i18n.TC(r.Context(), "scripts.error.refused", strings.ReplaceAll(ea.Error(), "\n", " ; ")))
+		afficherSource(w, r, d, id, http.StatusBadRequest, i18n.TC(r.Context(), "scripts.error.refused", strings.ReplaceAll(Erreurs.Traduire(i18n.LangueDe(r.Context()), ea.Error()), "\n", " ; ")))
 		return
 	case err != nil && nouveau == 0:
 		erreurInterne(w, r, err)

@@ -66,7 +66,7 @@ var rolesRetires = []string{"inventaire-stockage"}
 func (m Manifeste) RolesRetires() error {
 	var errs []error
 	for _, r := range m.retires {
-		errs = append(errs, fmt.Errorf("roles : %q retiré en 1.0.0, aucun écran ne s'en sert : à ôter du manifeste", r))
+		errs = append(errs, fmt.Errorf(FauteRoleRetire, r))
 	}
 	return errors.Join(errs...)
 }
@@ -173,36 +173,60 @@ var (
 	motifID = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 )
 
+// Formats des fautes de Lire et de RolesRetires, en français, une par
+// champ fautif. Le hub garde le texte et le reconnaît à l'affichage pour le
+// traduire (scripts.Erreurs) : un format changé ici change ce qui est
+// reconnu, les messages déjà gardés gardent l'ancien.
+const (
+	FauteIllisible       = "relais.yaml illisible : %v"
+	FauteNom             = "nom : absent"
+	FautePublic          = "public : %q, client ou technicien attendu"
+	FauteBesoin          = "besoin : %q inconnu"
+	FauteExecutable      = "executable : chemin %q refusé"
+	FauteDureeMax        = "duree_max : %q n'est pas une durée"
+	FauteParamIDAbsent   = "paramètre %s : id absent"
+	FauteParamIDDouble   = "paramètre %s : id en double"
+	FauteParamIDInvalide = "paramètre %s : id invalide (minuscules, chiffres et _, une lettre d'abord, 32 au plus)"
+	FauteParamType       = "paramètre %s : type inconnu %q"
+	FauteParamSource     = "paramètre %s : source %q inconnue"
+	FauteParamChoix      = "paramètre %s : choix sans options ni source"
+	FauteParamMinMax     = "paramètre %s : min supérieur à max"
+	FauteListeInconnu    = "%s : %q inconnu"   // roles, familles
+	FauteListeDouble     = "%s : %q en double" // roles, familles
+	FauteFamilles        = "familles : absentes, exigées par roles"
+	FauteRoleRetire      = "roles : %q retiré en 1.0.0, aucun écran ne s'en sert : à ôter du manifeste"
+)
+
 // Lire lit et valide un relais.yaml. Les erreurs sont en
 // français, une par champ fautif, jointes.
 func Lire(b []byte) (Manifeste, error) {
 	var m Manifeste
 	if err := yaml.Unmarshal(b, &m); err != nil {
-		return Manifeste{}, fmt.Errorf("relais.yaml illisible : %v", err)
+		return Manifeste{}, fmt.Errorf(FauteIllisible, err)
 	}
 	var errs []error
 	faute := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
 
 	if strings.TrimSpace(m.Nom) == "" {
-		faute("nom : absent")
+		faute(FauteNom)
 	}
 	if !slices.Contains(publics, m.Public) {
-		faute("public : %q, client ou technicien attendu", m.Public)
+		faute(FautePublic, m.Public)
 	}
 	for _, b := range m.Besoin {
 		if !slices.Contains(besoins, b) {
-			faute("besoin : %q inconnu", b)
+			faute(FauteBesoin, b)
 		}
 	}
 	if m.Executable == "" {
 		m.Executable = ExecutableDefaut
 	}
 	if !CheminSur(m.Executable) {
-		faute("executable : chemin %q refusé", m.Executable)
+		faute(FauteExecutable, m.Executable)
 	}
 	if m.DureeMax != "" {
 		if d, err := time.ParseDuration(m.DureeMax); err != nil || d <= 0 {
-			faute("duree_max : %q n'est pas une durée", m.DureeMax)
+			faute(FauteDureeMax, m.DureeMax)
 		}
 	}
 	vus := map[string]bool{}
@@ -211,33 +235,33 @@ func Lire(b []byte) (Manifeste, error) {
 		switch {
 		case p.ID == "":
 			nom = fmt.Sprintf("n°%d", i+1)
-			faute("paramètre %s : id absent", nom)
+			faute(FauteParamIDAbsent, nom)
 		case vus[p.ID]:
-			faute("paramètre %s : id en double", nom)
+			faute(FauteParamIDDouble, nom)
 		case !motifID.MatchString(p.ID):
-			faute("paramètre %s : id invalide (minuscules, chiffres et _, une lettre d'abord, 32 au plus)", nom)
+			faute(FauteParamIDInvalide, nom)
 		}
 		vus[p.ID] = true
 		if !slices.Contains(types, p.Type) {
-			faute("paramètre %s : type inconnu %q", nom, p.Type)
+			faute(FauteParamType, nom, p.Type)
 		}
 		if p.Source != "" && !slices.Contains(sources, p.Source) {
-			faute("paramètre %s : source %q inconnue", nom, p.Source)
+			faute(FauteParamSource, nom, p.Source)
 		}
 		if p.Type == "choix" && len(p.Options) == 0 && p.Source == "" {
-			faute("paramètre %s : choix sans options ni source", nom)
+			faute(FauteParamChoix, nom)
 		}
 		if p.Min != nil && p.Max != nil && *p.Min > *p.Max {
-			faute("paramètre %s : min supérieur à max", nom)
+			faute(FauteParamMinMax, nom)
 		}
 	}
 	listeFermee := func(nom string, l, connus []string) {
 		vus := map[string]bool{}
 		for _, v := range l {
 			if !slices.Contains(connus, v) {
-				faute("%s : %q inconnu", nom, v)
+				faute(FauteListeInconnu, nom, v)
 			} else if vus[v] {
-				faute("%s : %q en double", nom, v)
+				faute(FauteListeDouble, nom, v)
 			}
 			vus[v] = true
 		}
@@ -252,7 +276,7 @@ func Lire(b []byte) (Manifeste, error) {
 	listeFermee("roles", m.Roles, RolesConnus)
 	listeFermee("familles", m.Familles, FamillesConnues)
 	if len(m.Roles) > 0 && len(m.Familles) == 0 {
-		faute("familles : absentes, exigées par roles")
+		faute(FauteFamilles)
 	}
 	if err := errors.Join(errs...); err != nil {
 		return Manifeste{}, err

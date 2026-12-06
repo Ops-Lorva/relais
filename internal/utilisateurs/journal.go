@@ -8,6 +8,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -40,7 +41,8 @@ type vueJournal struct {
 // pageJournal affiche le journal, du plus récent au plus ancien, filtré
 // par boîtier (?device=) et par personne (?user=) ; ?before=<id> donne la
 // page suivante. Une action qui est une clé connue est traduite ; les
-// lignes plus anciennes, en texte, s'affichent telles quelles.
+// lignes plus anciennes, en texte, s'affichent telles quelles. Le détail
+// passe par la traduction de son action (journal.Detail).
 func pageJournal(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	q := r.URL.Query()
@@ -80,6 +82,7 @@ func pageJournal(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			if err := rows.Scan(&e.ID, &e.Quand, &e.Acteur, &e.Boitier, &e.Action, &e.Detail); err != nil {
 				return err
 			}
+			e.Detail = journal.Detail(i18n.LangueDe(ctx), e.Action, e.Detail)
 			if i18n.Connue(e.Action) {
 				e.Action = i18n.TC(ctx, e.Action)
 			}
