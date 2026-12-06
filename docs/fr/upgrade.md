@@ -1,34 +1,81 @@
 [English](../en/upgrade.md) · **Français**
 
-# Mise à jour vers la 1.0.0
+# Mise à jour
 
-Depuis un hub 0.6.x ou 0.7.0 ; depuis une version plus ancienne, voir aussi [Avant la 0.6](#depuis-une-version-antérieure-à-la-06). Le hub se met à jour d'abord, les boîtiers ensuite : un agent 0.6.1 ou 0.7.0 reste utilisable avec un hub 1.0.0.
+Le hub se met à jour d'abord, les boîtiers ensuite. Un hub accepte les agents plus anciens que lui : un boîtier pas encore mis à jour reste utilisable.
 
-## 1. Sauvegarder
+- [De la 1.0.0 à la 1.0.1](#de-la-100-à-la-101)
+- [Depuis une 0.6.x ou une 0.7.0](#depuis-une-06x-ou-une-070)
+- [Depuis une version antérieure à la 0.6](#depuis-une-version-antérieure-à-la-06)
+- [Changements de comportement de la 1.0](#changements-de-comportement-de-la-10)
+
+## De la 1.0.0 à la 1.0.1
+
+Rien de particulier à faire : aucune migration, aucune variable nouvelle, aucun port nouveau.
+
+1. Sauvegardez le hub :
+
+   ```sh
+   docker compose exec relais-hub relais-hub backup
+   ```
+
+2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.1`, puis :
+
+   ```sh
+   docker compose pull && docker compose up -d
+   ```
+
+3. Mettez à jour les boîtiers : Réglages › Boîtiers, carte « Agent », version 1.0.1 (voir [Boîtiers](#3-boîtiers)). Ou, sur un boîtier :
+
+   ```sh
+   curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.0.1/deploy/install.sh
+   sudo sh install.sh --version 1.0.1
+   ```
+
+Ce qui change avec le hub 1.0.1 :
+
+- Les fichiers livrés par les sources passent dans Scripts › Fichiers. La Bibliothèque ne garde que vos documents. Les anciennes adresses redirigent ; rien n'est déplacé ni supprimé.
+- Tout lancement d'un script mène à sa page de suivi. La sortie et les étapes y arrivent au fil de l'eau.
+- Un script arrêté par sa `duree_max` finit avec le motif « Durée maximale dépassée (30 min) », quel que soit l'agent.
+- « Voir » affiche les valeurs d'un identifiant du site, sous élévation, pour tout compte qui voit le site. Chaque affichage est journalisé. Voir [Sécurité](security.md#modèle-de-confiance).
+- Les empreintes SSH s'affichent abrégées dans les cartes, entières au survol et à la copie.
+- Les erreurs des sources s'affichent dans la langue de l'interface.
+
+Ce qui change avec l'agent 1.0.1 :
+
+- Le boîtier revient de lui-même au tunnel après une coupure d'Internet sur le site. Un agent 1.0.0 pouvait rester en secours HTTPS jusqu'à son redémarrage.
+- Nouveau menu SSH : entrées groupées et réordonnées, lignes d'état, couleurs, suivi de la taille du terminal. Voir [Menu SSH](box-usage.md#menu-ssh).
+- Le paramètre `boitier: true` d'un script devient une liste des interfaces du boîtier sur la page locale et le menu SSH. Voir [Scripts](scripts.md#interface-du-boîtier).
+
+## Depuis une 0.6.x ou une 0.7.0
+
+Un agent 0.6.1 ou 0.7.0 reste utilisable avec un hub 1.0.1.
+
+### 1. Sauvegarder
 
 ```sh
 docker compose exec relais-hub relais-hub backup
 docker compose exec relais-hub relais-hub backups
 ```
 
-Copiez l'archive hors du serveur. Pour revenir en arrière, on restaure cette archive avec l'ancienne image : un hub plus ancien refuse une archive faite par un hub 1.0.0.
+Copiez l'archive hors du serveur. Pour revenir en arrière, restaurez cette archive avec l'ancienne image : un hub plus ancien refuse une archive faite par un hub 1.0.
 
-## 2. Hub
+### 2. Hub
 
-Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.0`, puis :
+Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.1`, puis :
 
 ```sh
 docker compose pull && docker compose up -d
 docker compose logs -f relais-hub
 ```
 
-Depuis une 0.6.x, reprenez aussi le `docker-compose.yml` du tag `hub-1.0.0` si le vôtre ne publie pas `2222:2222` (rebond SSH), et ouvrez ce port.
+Depuis une 0.6.x, reprenez aussi le `docker-compose.yml` du tag `hub-1.0.1` si le vôtre ne publie pas `2222:2222` (rebond SSH), et ouvrez ce port.
 
 Les migrations s'appliquent au démarrage. **Rien n'est supprimé.**
 
 Depuis la 0.7.0 :
 
-- chaque PIN existant est marqué « à changer » (règle des 8 chiffres, ci-dessous) ;
+- chaque PIN existant est marqué « à changer » (règle des 8 chiffres, plus bas) ;
 - chaque boîtier reçoit une clé propre pour ses empreintes de PIN, tirée au premier envoi ;
 - les fichiers gagnent la marque « Déposé par le réseau ».
 
@@ -41,39 +88,74 @@ Depuis une 0.6.x, s'y ajoutent celles de la 0.7.0 :
 - le site par défaut est créé, et les boîtiers sans site y sont rangés ;
 - l'ancien intervalle de sauvegarde devient une planification.
 
-Les anciennes adresses (`/equipment…`, `/configs…`, `/credentials`, `/profile`, `/users`, `/settings/storage`…) redirigent vers leur nouvelle place ; une configuration n'est jamais servie par une redirection.
+Les anciennes adresses (`/equipment…`, `/configs…`, `/credentials`, `/profile`, `/users`, `/settings/storage`…) redirigent vers leur nouvelle place. Une configuration n'est jamais servie par une redirection.
 
-## 3. Boîtiers
+### 3. Boîtiers
 
-Réglages › Boîtiers, carte « Agent » : récupérez la version 1.0.0 dans « Versions publiées », signez-la (clé du hub, ou charges à signer avec `relais-sign`, voir [Signature](signing.md)), puis déployez-la par étapes ou boîtier par boîtier. Chaque boîtier vérifie la signature, s'installe, et revient seul à sa version précédente si la nouvelle ne démarre pas sainement.
+Réglages › Boîtiers, carte « Agent » :
+
+1. Récupérez la version 1.0.1 dans « Versions publiées ».
+2. Signez-la : clé du hub, ou charges à signer avec `relais-sign` (voir [Signature](signing.md)).
+3. Déployez-la par étapes, ou boîtier par boîtier.
+
+Chaque boîtier vérifie la signature et s'installe. Il revient seul à sa version précédente si la nouvelle ne démarre pas sainement.
 
 Ou, sur le boîtier :
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.0.0/deploy/install.sh
-sudo sh install.sh --version 1.0.0
+curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.0.1/deploy/install.sh
+sudo sh install.sh --version 1.0.1
 ```
 
-Un boîtier non mis à jour garde la console, le shell, les scripts, les outils, le tunnel et le rebond ; ce qui demande un agent plus récent affiche « Agent à mettre à jour ».
+Un boîtier non mis à jour garde la console, le shell, les scripts, les outils, le tunnel et le rebond. Ce qui demande un agent plus récent affiche « Agent à mettre à jour ».
 
 ## Depuis une version antérieure à la 0.6
 
-Un hub 0.1 à 0.5 passe directement en 1.0.0 : les migrations s'appliquent dans l'ordre au démarrage, celles décrites plus haut comprises. Sauvegardez d'abord (depuis la 0.1, copiez le volume `relais_data` : `relais-hub backup` n'existe pas encore), puis, en plus de l'étape 2 :
+Un hub 0.1 à 0.5 passe directement en 1.0.1. Les migrations s'appliquent dans l'ordre au démarrage, celles décrites plus haut comprises.
 
-1. Reprenez le `docker-compose.yml` et le `.env.example` du tag `hub-1.0.0` : ils publient `51820/udp` (tunnel) et `2222/tcp` (rebond) et ajoutent le volume `relais_backup`. Ouvrez ces deux ports.
-2. Depuis la 0.1, ajoutez à `.env` `RELAIS_PUBLIC_URL`, `RELAIS_WG_ENDPOINT` et `RELAIS_HOST_NETWORKS` ([Installer un hub](hub-install.md#2-configuration)) ; `RELAIS_AGENT_URL` devient la liaison de secours, en `https://`.
-3. Depuis la 0.1, chaque compte inscrit un second facteur à sa prochaine connexion, et le PIN technicien commun laisse place à un PIN par utilisateur (Mon compte › Accès terrain) ; un admin choisit ensuite le réseau du tunnel dans Réglages › Tunnel et rebond.
+Sauvegardez d'abord. Depuis la 0.1, copiez le volume `relais_data` : `relais-hub backup` n'existe pas encore. Puis, en plus de l'[étape 2](#2-hub) :
 
-Boîtiers : un agent antérieur à la 0.5.0 n'est pas mis à jour par le hub. Mettez-le à jour sur le boîtier avec `install.sh` (étape 3) ; un agent 0.2 installé à la main (`/usr/local/bin/relais-agent`) est repris par le paquet, ses fichiers renommés `.avant-paquet`, son appairage gardé. Avant la 0.4.0, le hub ne propose ni shell ni outils sur ce boîtier tant qu'il n'est pas mis à jour.
+1. Reprenez le `docker-compose.yml` et le `.env.example` du tag `hub-1.0.1`. Ils publient `51820/udp` (tunnel) et `2222/tcp` (rebond), et ajoutent le volume `relais_backup`. Ouvrez ces deux ports.
+2. Depuis la 0.1, ajoutez à `.env` `RELAIS_PUBLIC_URL`, `RELAIS_WG_ENDPOINT` et `RELAIS_HOST_NETWORKS` ([Installer le hub](hub-install.md#2-configuration)). `RELAIS_AGENT_URL` devient le lien de secours, en `https://`.
+3. Depuis la 0.1, chaque compte inscrit un second facteur à sa prochaine connexion. Le PIN technicien commun laisse place à un PIN par utilisateur (Mon compte › Accès terrain). Un admin choisit ensuite le réseau du tunnel dans Réglages › Tunnel et rebond.
 
-## Changements de comportement
+Boîtiers :
 
-| Changement | Effet |
-|---|---|
-| **Dépôt TFTP à la main refusé hors action** (agent 1.0.0) | le boîtier n'accepte une écriture TFTP que pendant une action qui l'attend (sauvegarde, script, opération), de l'équipement visé ; un `copy running-config tftp://…` tapé à la main est refusé. Un agent 0.7 accepte encore tout : le hub marque ses dépôts « Déposé par le réseau ». Un dépôt qui cite une exécution inconnue du hub est refusé |
-| **PIN de 8 chiffres** | un nouveau PIN fait 8 à 12 chiffres. Un PIN plus court marche encore, mais le compte est invité à le changer et l'admin le voit dans la liste des utilisateurs (« PIN court »). Un agent 1.0.0 reçoit un vérificateur propre au boîtier, et non plus l'empreinte commune au parc |
-| **Adresses SSH déclarées par un admin** | un technicien ne déclare ni ne retire plus d'adresse SSH ; il utilise celles qu'un admin a déclarées (IPv4 privées seulement) |
-| **Hub en https à l'appairage** | un boîtier refuse d'appairer un hub en `http://` et n'essaie jamais un lien de secours en `http://`, sauf `--insecure-http` (banc d'essai). Vérifiez `RELAIS_PUBLIC_URL` et `RELAIS_AGENT_URL` |
-| **Paquets d'agent vérifiés par signature** | le hub n'importe une version d'une Release, l'aide root ne garde un paquet pour le retour arrière, et `install.sh --source release` n'installe un `.deb`, que s'il figure dans l'index signé du dépôt APT. Pour vos propres paquets : `RELAIS_AGENT_APT_URL` et `RELAIS_AGENT_APT_KEY_FILE` |
+- Un agent antérieur à la 0.5.0 n'est pas mis à jour par le hub. Mettez-le à jour sur le boîtier avec `install.sh` ([étape 3](#3-boîtiers)).
+- Un agent 0.2 installé à la main (`/usr/local/bin/relais-agent`) est repris par le paquet. Ses fichiers sont renommés `.avant-paquet`, son appairage est gardé.
+- Avant la 0.4.0, le hub ne propose ni shell ni outils sur ce boîtier tant qu'il n'est pas mis à jour.
 
-Aussi : un boîtier sans site n'est ouvert qu'aux admins ; le shell du navigateur ne peut plus toucher au pare-feu ni aux interfaces ; le compte `tech` n'a plus de transfert SSH ; un agent 1.0.0 ne relaie un flux TCP que vers une adresse privée ; une archive scellée demande une phrase de 12 caractères au moins.
+## Changements de comportement de la 1.0
+
+**Dépôt TFTP à la main refusé hors action** (agent 1.0.0).
+
+- Le boîtier n'accepte une écriture TFTP que pendant une action qui l'attend (sauvegarde, script, opération), de l'équipement visé.
+- Un `copy running-config tftp://…` tapé à la main est refusé.
+- Un agent 0.7 accepte encore tout : le hub marque ses dépôts « Déposé par le réseau ».
+- Un dépôt qui cite une exécution inconnue du hub est refusé.
+
+**PIN de 8 chiffres.**
+
+- Un nouveau PIN fait 8 à 12 chiffres.
+- Un PIN plus court marche encore. Le compte est invité à le changer, et l'admin le voit dans la liste des utilisateurs (« PIN court »).
+- Un agent 1.0 reçoit un vérificateur propre au boîtier, et non plus l'empreinte commune au parc.
+
+**Adresses SSH déclarées par un admin.** Un technicien ne déclare ni ne retire plus d'adresse SSH. Il utilise celles qu'un admin a déclarées (IPv4 privées seulement).
+
+**Hub en https à l'appairage.** Un boîtier refuse d'appairer un hub en `http://` et n'essaie jamais un lien de secours en `http://`, sauf `--insecure-http` (banc d'essai). Vérifiez `RELAIS_PUBLIC_URL` et `RELAIS_AGENT_URL`.
+
+**Paquets d'agent vérifiés par signature.** Un paquet doit figurer dans l'index signé du dépôt APT pour que :
+
+- le hub importe une version depuis une Release ;
+- l'aide root le garde pour le retour arrière ;
+- `install.sh --source release` l'installe.
+
+Pour vos propres paquets : `RELAIS_AGENT_APT_URL` et `RELAIS_AGENT_APT_KEY_FILE`.
+
+**Aussi :**
+
+- un boîtier sans site n'est ouvert qu'aux admins ;
+- le shell du navigateur ne peut plus toucher au pare-feu ni aux interfaces ;
+- le compte `tech` n'a plus de transfert SSH ;
+- un agent 1.0 ne relaie un flux TCP que vers une adresse privée ;
+- une archive scellée demande une phrase de 12 caractères au moins.

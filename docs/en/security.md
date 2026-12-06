@@ -4,23 +4,95 @@
 
 ## Trust model
 
-**Whoever holds an admin account on the hub holds the boxes as root.** This is the model, not a flaw: the hub pushes its users' SSH keys to the boxes, opens the jump to them, and a box's `tech` account is root through `sudo`. Taking the hub, or an admin account, means taking the fleet.
+**A technician who has an account is a trusted person.** They read the credentials of their sites ("Show" button), and they are root on the boxes of those sites: their SSH key is pushed there. Every credential read is written to the audit log, never the value.
 
-A **technician** is root on the boxes of the sites open to them: their SSH key is pushed there. The **default site** is open to every technician: a box left there is within reach of each of them. Move every box to its client's site before shipping.
+**The person you do not trust has no account.** They plug the box in, or use the client mode of the local page. No credential shows there: a prepared operation receives its own from the hub when it starts, and the client only sees the steps.
 
-So protect the hub like the whole fleet: second factor for every account (enforced), few admin accounts, hub behind a TLS proxy with `RELAIS_TRUSTED_PROXIES`, host system kept up to date, backups and master key off the server.
+**Whoever holds an admin account on the hub holds the boxes as root.** This is the model, not a flaw:
+
+- the hub pushes its users' SSH keys to the boxes;
+- it opens the jump to them;
+- a box's `tech` account is root through `sudo`.
+
+Taking the hub, or an admin account, means taking the fleet.
+
+The **default site** is open to every technician: a box left there is within reach of each of them. Move every box to its client's site before shipping.
+
+So protect the hub like the whole fleet:
+
+- second factor for every account (enforced);
+- few admin accounts;
+- hub behind a TLS proxy, with `RELAIS_TRUSTED_PROXIES`;
+- host system kept up to date;
+- backups and master key off the server.
+
+## What the box keeps
+
+The box keeps **no device password** on its card. Vault credentials reach it when a script starts, stay in memory and in the script's environment for the duration of the run, and are never written. A credential typed by hand in the SSH menu or on the local page takes the same path. The local run history keeps the parameters without secrets and the masked output.
+
+What it actually keeps, in `/var/lib/relais` (0700 folder of the `relais` account):
+
+- its **token** for the hub and its **WireGuard private key** (`agent.json`);
+- the technicians' **PIN verifiers**, specific to the box, and the key that makes them specific (`techniciens.json`, `pin_cle.bin`);
+- the **management Wi‑Fi password**, common to the fleet (`reglages.json`), and the installation Wi‑Fi password (`wifi_local.json`);
+- the **certificate private key** of the local page (`web/cle.pem`);
+- the trusted publishing keys and the technicians' SSH public keys;
+- files staged by the hub, and TFTP uploads for one hour after they are handed over;
+- what `inventaire` scripts read (interfaces, VLANs).
+
+The `tech` account's password is only kept as a hash, in `/etc/shadow`.
+
+The **run folders** (`/var/lib/relais-script/executions`) stay on the card after the script ends. They keep what the script wrote there, for example a configuration it read. A configuration holds what it holds: SNMP communities, password hashes, pre-shared keys.
 
 ## What each mechanism protects
 
-| Mechanism | Protects | Does not protect |
-|---|---|---|
-| **Master key** (`RELAIS_MASTER_KEY`) | data at rest: database (secrets, credentials, the hub's signing key), library, recordings, scripts, backup archives. A stolen volume or archive cannot be read without the key | a running hub or a compromised host: the key is in the container's environment |
-| **Offline signing** (`relais-sign`) | a compromised hub cannot make boxes run a script of its own, nor install an agent version it made | what the hub does by design: push an SSH key and jump to the box as `tech`, run an already signed script with its parameters, offer a newer already signed version. With the key on the hub (default), whoever holds the hub signs what they want |
-| **Box trust** | a new publishing key only gets in signed by the previous one, or accepted on site; the root update helper keeps its own copy of the keys, which a compromised `relais` account cannot change; no lower version is installed | the first key is trusted on first use |
-| **Per-box PIN verifier** | the hub only sends the box an HMAC verifier specific to it; a copied `techniciens.json` alone allows no search, and one box's verifiers are worthless on another | a **box stolen with its SD card** also yields its key: the PIN can be searched offline at the cost of argon2id (19 MiB, 2 passes, about a second per try on a Raspberry Pi; 8 digits: 10⁸ tries), and a PIN found opens technician mode on every box of that technician's sites. A 0.7 agent still receives the fleet-wide hash until it is updated |
-| **PIN attempt limits** (box) | online guessing: per identifier and address, blocked after 5 failures (delay doubled up to 15 min); per address, after 10; per identifier from all addresses, slowed (1 min at most between counted tries, about 65 tries an hour); box-wide, slowed beyond 20 failures an hour. An address that already entered with this identifier in the last 30 days keeps its own budget: under a targeted attack from many addresses, the technician enters from there without waiting | a technician on a new address waits up to about a minute after the attack stops, and cannot enter while it lasts. Whoever shares that known address (same NAT) gets its budget (5 failures, then blocks up to 15 min), and these failures still count against the identifier. An attacker who rotates addresses still makes about 65 tries an hour against one identifier: a 6-digit PIN holds months, not years |
-| **Management Wi‑Fi** | WPA2; no forwarding to the client's network: only the box is reachable, in client mode; technician mode requires a PIN, SSH a key | it is **common to the fleet**: whoever reads the passphrase on a stolen box joins the management Wi‑Fi of every box |
-| **Secret masking** | catches the mistake of an honest script | a signed script that wants to leak a secret |
+### Master key (`RELAIS_MASTER_KEY`)
+
+- Protects data at rest: database (secrets, credentials, the hub's signing key), library, recordings, scripts, backup archives. A stolen volume or archive cannot be read without the key.
+- Does not protect a running hub, nor a compromised host: the key is in the container's environment.
+
+### Offline signing (`relais-sign`)
+
+- Protects: a compromised hub can neither make boxes run a script of its own, nor install an agent version it made.
+- Does not protect what the hub does by design: push an SSH key and jump to the box as `tech`, run an already signed script with its parameters, offer a newer already signed version.
+- With the key on the hub (default), whoever holds the hub signs what they want. See [Signing](signing.md).
+
+### Box trust
+
+- Protects: a new publishing key only gets in signed by the previous one, or accepted on site. The root update helper keeps its own copy of the keys, which a compromised `relais` account cannot change. No lower version is installed.
+- Does not protect the first key: it is trusted on first use.
+
+### Per-box PIN verifier
+
+- Protects: the hub only sends the box an HMAC verifier specific to it. A copied `techniciens.json` alone allows no search. One box's verifiers are worthless on another.
+- Does not protect a **box stolen with its SD card**: the card also yields the key. The PIN can then be searched offline, at the cost of argon2id: 19 MiB, 2 passes, about a second per try on a Raspberry Pi. 8 digits make 10⁸ tries. A PIN found opens technician mode on every box of that technician's sites.
+- A 0.7 agent still receives the fleet-wide hash until it is updated.
+
+### PIN attempt limits (box)
+
+They slow down online guessing:
+
+- per identifier and address: blocked after 5 failures, delay doubled up to 15 min;
+- per address, all identifiers: blocked after 10 failures;
+- per identifier, all addresses: slowed, 1 min at most between counted tries, about 65 tries an hour;
+- box-wide: slowed beyond 20 failures an hour;
+- an address that already entered with this identifier in the last 30 days keeps its own budget. Under a targeted attack from many addresses, the technician enters from there without waiting.
+
+What they do not do:
+
+- a technician on a new address cannot enter while the attack lasts, and waits up to about a minute after it stops;
+- whoever shares the known address (same NAT) shares its budget: 5 failures, then blocks up to 15 min. These failures still count against the identifier;
+- an attacker who rotates addresses still makes about 65 tries an hour against one identifier. A 6-digit PIN holds months, not years.
+
+### Management Wi‑Fi
+
+- Protects: WPA2, and no forwarding to the client's network. Only the box is reachable, in client mode. Technician mode requires a PIN, SSH a key.
+- Does not protect against a stolen box: the Wi‑Fi is **common to the fleet**. Whoever reads its passphrase on the card joins the management Wi‑Fi of every box.
+
+### Secret masking
+
+- Catches the mistake of an honest script.
+- Does not stop a signed script that wants to leak a secret.
 
 ## Exposed ports
 
@@ -30,11 +102,11 @@ So protect the hub like the whole fleet: second factor for every account (enforc
 |---|---|---|
 | `443/tcp` (proxy) | Internet | web interface, `/api/v1/pairing`, fallback link `/agent/v1` |
 | `51820/udp` | Internet | WireGuard tunnel, served by the hub process |
-| `2222/tcp` | Internet | SSH jump host: it only relays to the SSH of a visible box, nothing else |
+| `2222/tcp` | Internet | SSH jump host: it only relays to the SSH of a visible box |
 | `8470/tcp` | the proxy only | web interface of the container |
 | `8444/tcp` | never published | agents, inside the tunnel; the hub checks that the source address is the box's |
 
-**Box** (firewall `inet relais`, `drop` policy, **no forwarding** between interfaces):
+**Box**: firewall `inet relais`, `drop` policy, **no forwarding** between interfaces.
 
 | Incoming | Open |
 |---|---|
@@ -43,21 +115,25 @@ So protect the hub like the whole fleet: second factor for every account (enforc
 | client network, from a public address | nothing |
 | tunnel (`relais0`) | SSH (22) only |
 
-The box **goes out** to the hub (tunnel UDP, fallback HTTPS), the APT repositories (Debian security updates, applied automatically; `relais-agent` package), DNS and NTP.
+The box **goes out** to:
+
+- the hub: tunnel UDP, fallback HTTPS;
+- the APT repositories: Debian security updates, applied automatically, and the `relais-agent` package;
+- DNS and NTP.
 
 ## What the agent relays at the client
 
 - the **serial consoles** plugged into it;
-- TCP streams requested by the hub, to a **private address** only (RFC 1918, `fc00::/7`), never the Internet: its own SSH for the jump, and the SSH addresses declared by an admin for the SSH terminal;
+- TCP streams requested by the hub, to a **private address** only (RFC 1918, `fc00::/7`), never the Internet: its own SSH for the jump, and the SSH addresses declared by an admin;
 - signed **scripts**, which reach the client's network from the box;
 - the **tools** (ping, traceroute, DNS, scan of a /22 at most, capture), bounded in time and size, on the box's networks;
-- **files** staged by the hub, served read-only over TFTP and HTTP; TFTP only accepts a write during an action waiting for it, from the targeted device.
+- **files** staged by the hub, served read-only over TFTP and HTTP. TFTP only accepts a write during an action waiting for it, from the targeted device.
 
 It never opens the client's network to the outside: no routing, no SSH forwarding (`-L`, `-R`, `-D`) for `tech`, nothing from the Wi‑Fi to `eth0`.
 
 ## Secrets to keep off the server
 
-- the **master key** (password manager): without it, nothing can be read or restored;
+- the **master key**, in a password manager: without it, nothing can be read or restored;
 - the **backup archives**, copied elsewhere;
 - the admins' second-factor **recovery codes**;
 - the **offline key** `key.relais` and its passphrase, if you use one;
@@ -68,15 +144,24 @@ It never opens the client's network to the outside: no routing, no SSH forwardin
 1. Revoke it: device page, Administration card, "Revoke". Its token and WireGuard peer are dropped at once.
 2. Have the technicians of the sites it served change their PIN (My account › Field access).
 3. Generate a new management Wi‑Fi password (Settings › Devices) and reprint the labels.
-4. Consider what its card held as read: staged files and configurations received over TFTP less than an hour ago. Vault credentials are never written there (they stay in memory for the duration of a script).
+4. Consider what its card kept as read ([What the box keeps](#what-the-box-keeps)). In particular the configurations read by scripts: change the SNMP communities and the secrets they hold.
 
 ## A compromised account
 
-1. Disable it (Settings › Users, "Disable"): its sessions, terminals and jumps close, its SSH key leaves the boxes within a minute.
+1. Disable it (Settings › Users, "Disable"). Its sessions, terminals and jumps close; its SSH key leaves the boxes within a minute.
 2. Reset its second factor and password before enabling it again.
-3. Review Activity › Audit log and Sessions. Any account that sees a site can, under elevation, display the values of its credentials ("Show" button); each display is written to the audit log ("Revealed credential", with the credential and the site, never the value): change the values of those this account revealed.
-4. A compromised **admin** account is a compromised hub: check SSH keys, declared SSH addresses, published scripts and the publishing key; change the exposed vault credentials; if the host itself may have been read, the master key and therefore all data are too.
+3. Review Activity › Audit log and Sessions. Every display of a credential is written there ("Revealed credential", with the credential and the site). Change the values of those this account revealed.
+4. A compromised **admin** account is a compromised hub:
+   - check SSH keys, declared SSH addresses, published scripts and the publishing key;
+   - change the exposed vault credentials;
+   - if the host itself may have been read, so has the master key, and therefore all data.
 
 ## Reporting a vulnerability
 
-No public issue: use the **Security** tab of the GitHub repository, "Report a vulnerability", with the component (hub or agent), the version (`relais-hub version`, `relais-agent version`), the steps and the observed effect. See [`SECURITY.md`](../../SECURITY.md). Only the latest `hub-X.Y.Z` and `agent-X.Y.Z` versions receive fixes.
+No public issue. Use the **Security** tab of the GitHub repository, "Report a vulnerability", with:
+
+- the component: hub or agent;
+- the version: `relais-hub version`, `relais-agent version`;
+- the steps and the observed effect.
+
+See [`SECURITY.md`](../../SECURITY.md). Only the latest `hub-X.Y.Z` and `agent-X.Y.Z` versions receive fixes.

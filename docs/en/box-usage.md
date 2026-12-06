@@ -14,104 +14,210 @@ A box can be reached three ways:
 
 Devices › a device. Tabs:
 
-| Tab | Content |
-|---|---|
-| Overview | state, tunnel, site, **Connections** card (consoles and declared SSH addresses), Ready to ship, Administration (site, Wi‑Fi, revocation) |
-| Terminal | console, box shell, or SSH to a declared address |
-| Scripts | scripts published to this box, runs |
-| Tools | ping, traceroute, DNS, scan, capture, run by the box |
-| Network | the box's network profiles, activation |
-| History | sessions, runs, box log |
+- **Overview**: state, tunnel, site. **Connections** card (consoles and declared SSH addresses), Ready to ship card, Administration card (site, Wi‑Fi, revocation).
+- **Terminal**: console, box shell, or SSH to a declared address.
+- **Scripts**: scripts published to this box, runs.
+- **Tools**: ping, traceroute, DNS, scan, capture, run by the box.
+- **Network**: the box's network profiles, activation.
+- **History**: sessions, runs, box log.
 
 A technician only sees the boxes of their sites. Opening a terminal and sensitive actions require a recent second factor (less than 15 minutes).
 
 ## Terminal
 
-- **Console**: one port per serial adapter (`console1`…), with the host name read from the prompt. The terminal is shared: one person has the keyboard, the others watch and can "Take control". The speed is detected automatically.
-- **Shell**: a shell on the box, under a separate account (`relais-shell`): no `sudo`, no access to the agent's state, read-only system; `ping`, `traceroute`, `nmap`, `ssh`, `telnet` towards the client's network.
-- **SSH to a device**: to a **declared address** of the box. Only an admin declares it (Overview, Connections, "Add an SSH address", with elevation): a private IPv4 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), never a name or a public address. The SSH client runs in the hub, its bytes go through the box. Credential: one of the site's credentials (its secrets never leave the hub), or typed by hand.
-- **Host key**: remembered on first connection. A changed key is refused before any authentication, both fingerprints are shown, and only an admin accepts the new one. Old algorithms of old IOS versions are accepted as a last resort, and logged.
+- **Console**: one port per serial adapter (`console1`…), with the host name read from the prompt. The speed is detected automatically. The terminal is shared: one person has the keyboard, the others watch and can "Take control".
+- **Shell**: a shell on the box, under a separate account (`relais-shell`). No `sudo`, no access to the agent's state, read-only system. `ping`, `traceroute`, `nmap`, `ssh`, `telnet` towards the client's network.
+- **SSH to a device**: to a **declared address** of the box. The SSH client runs in the hub; its bytes go through the box. Credential: one of the site's credentials (its secrets never leave the hub), or typed by hand.
+- **Host key**: remembered on first connection. A changed key is refused before any authentication. Both fingerprints are shown, and only an admin accepts the new one. Old algorithms of old IOS versions are accepted as a last resort, and logged.
+
+Only an admin declares an SSH address: Overview, Connections, "Add an SSH address", with elevation. It is a private IPv4 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), never a name or a public address.
 
 Every session is recorded and can be replayed in Activity › Sessions.
 
+## Site credentials
+
+Site › Credentials lists the site's credentials. Their values show as ●●●●.
+
+- **Show** displays the values (user, password, enable, SNMP, private SSH key if stored), each with a Copy button. Open to any account that sees the site, with elevation.
+- **Hide**, or 30 seconds, puts the ●●●● back and removes the values from the page.
+- Every display is written to the audit log: who, the credential, the site. Never the value.
+- Creating, editing and removing a credential remain admin-only.
+
+Why it is open: see [Security](security.md#trust-model).
+
+## Run a script
+
+From the terminal (Run a script), the device's Scripts tab, the Scripts section or a script's page. After "Run", the hub opens the run's **tracking page** (`/executions/{id}`):
+
+- steps turn green one by one;
+- output arrives as it is written. Each finished step is written into it in turn: `✓ label · message`, or `✗` on failure;
+- a script stopped by its maximum duration fails with the reason "Maximum duration exceeded (30 min)".
+
+Writing a script: [Scripts](scripts.md).
+
 ## Save a configuration
 
-From the open console or SSH, **Save the configuration** runs the script published to this box with the `sauvegarde-config` role (the official catalogue's, see [Scripts](scripts.md)). It drops the running-config and the startup-config, stored in **Site › Files › Configurations**:
+From the open console or SSH, **Save the configuration** runs the script published to this box with the `sauvegarde-config` role (the official catalogue's). It drops the running-config and the startup-config into **Site › Files › Configurations**:
 
 ```
 sw-acces-01_2026-12-05_1430.cfg           running-config
 sw-acces-01_2026-12-05_1430-startup.cfg   startup-config
 ```
 
-This folder is **sensitive**: downloading, sending to a box, dropping or moving a file requires an identity confirmation, and every access is logged.
+This folder is **sensitive**. Downloading, sending to a box, dropping or moving a file requires an identity confirmation. Every access is logged.
 
-A script can have the device write its configuration to the box over TFTP (`copy running-config tftp://…`). **TFTP is open for writing only during the action** waiting for it, and only to the targeted device (the connection's address, or the one the script gives). With no known address (console), the window lasts 5 minutes and admits one upload, of 8 MiB at most, held on the box until the action ends: it is handed to the hub only if the action succeeds, and if it came from one of the addresses the script then announces; otherwise it is discarded and the action fails (any address on the network could have taken that place). A `copy … tftp://` typed by hand, outside an action, is refused. An upload handed to the hub is removed from the box one hour later.
+A script can have the device write its configuration to the box over TFTP (`copy running-config tftp://…`). **TFTP is open for writing only during the action** waiting for it:
+
+- only for the targeted device: the connection's address, or the one the script gives;
+- with no known address (console), the window lasts 5 minutes and admits one upload of 8 MiB at most. The box holds it until the action ends. It hands it to the hub only if the action succeeds and the upload came from an address the script then announces. Otherwise it discards it and the action fails: any address on the network could have taken that place;
+- a `copy … tftp://` typed by hand, outside an action, is refused;
+- an upload handed to the hub is removed from the box one hour later.
 
 ## Update IOS
 
-Relais ships **no IOS image**: everyone brings their own, with the rights that come with them. Upload the image to the Library (or the site's Files), then, from the open console or SSH, **Update IOS**: the hub offers the scripts published to the box that take an image (the catalogue's `ios-upgrade`). The box downloads the image, checks its hashes and serves it to the device over HTTP (`8069`) or TFTP. Platform, model, ROMMON and flash space are checked by the script, on the device, at launch.
+Relais ships **no IOS image**. Everyone brings their own, with the rights that come with them.
 
-To let the client start it themselves: a prepared operation (below).
+1. Upload the image to the Library, or to the site's Files.
+2. From the open console or SSH, **Update IOS**. The hub offers the scripts published to the box that take an image (the catalogue's `ios-upgrade`).
+3. The box downloads the image, checks its hashes and serves it to the device over HTTP (`8069`) or TFTP.
+
+The script checks at launch, on the device: platform, model, ROMMON, flash space.
+
+To let the client start it themselves: a [prepared operation](#prepared-operations).
 
 ## Local page and PIN
 
-**On the management Wi‑Fi**, `http://10.42.0.1` opens **client mode**: status lights (power, network, hub, console cable), prepared network profiles, prepared operation with its "Start" button, read-only settings.
+**On the management Wi‑Fi**, `http://10.42.0.1` opens **client mode**:
 
-**Technician mode**: Sign in, your name, your **PIN**. Each technician sets their PIN in My account › Field access: 8 to 12 digits (a shorter PIN from before 1.0 still works but is flagged for change). The box checks it locally, even without the hub; after five failures, the identifier is blocked for a few minutes from that client. Technician mode opens Network, Console, Files, Tools, Hub and Settings; every sign-in is reported to the hub, in the technician's name.
+- status lights: power, network, hub, console cable;
+- prepared network profiles;
+- prepared operation, with its "Start" button;
+- read-only settings.
 
-**On the client's network**, the page is HTTPS only, technician mode only, and only if the "Web page on the customer network" setting opens it. The certificate is self-signed: compare its fingerprint with the one on the label before typing your PIN.
+**Technician mode**: Sign in, your name, your **PIN**. It opens Network, Console, Files, Tools, Hub and Settings.
+
+- Each technician sets their PIN in My account › Field access: 8 to 12 digits. A shorter PIN from before 1.0 still works but is flagged for change.
+- The box checks it locally, even without the hub.
+- After five failures, the identifier is blocked for a few minutes from that client.
+- Every sign-in is reported to the hub, in the technician's name.
+
+**On the client's network**, the page only exists if the "Web page on the customer network" setting opens it. It is HTTPS only, technician mode only. The certificate is self-signed: compare its fingerprint with the one on the label before typing your PIN.
 
 ## Prepared operations
 
-A prepared operation lets the client start, with one button, a fully set-up script, typically an IOS update. Scripts › Operations, "Prepare an operation" (or "Prepare for the client" from the terminal): box, connection, `public: client` script, image, site credential, validity (1, 3 or 7 days), title shown to the client.
+A prepared operation lets the client start, with one button, a fully set-up script, typically an IOS update.
 
-The box receives the operation without any secret and prepares the image. The client presses "Start" on the local page; credentials leave the hub only at that moment, so **the hub must be reachable**. The client only sees the steps, never the output. A technician can cancel an operation until it has started.
+1. Scripts › Operations, "Prepare an operation" (or "Prepare for the client" from the terminal).
+2. Choose: box, connection, `public: client` script, image, site credential, validity (1, 3 or 7 days), title shown to the client.
+3. The box receives the operation without any secret and prepares the image.
+4. The client presses "Start" on the local page. Credentials leave the hub only at that moment: **the hub must be reachable**.
+
+The client only sees the steps, never the output. A technician can cancel an operation until it has started.
 
 ## Management Wi‑Fi
 
-The box runs a WPA2 access point on `wlan0` (`10.42.0.1`, DHCP for clients). Before it is attached, it is the Wi‑Fi generated at installation; afterwards, the hub's, **the same for the whole fleet** (Settings › Devices). Nothing is forwarded from the Wi‑Fi to the client's network: a phone only sees the box.
+The box runs a WPA2 access point on `wlan0` (`10.42.0.1`, DHCP for clients).
 
-An admin generates a new password in one click, and turns the Wi‑Fi off for the whole fleet or for one box (Administration card). A revoked box turns its installation Wi‑Fi back on, the only local access to attach it again.
+- Before it is attached, it is the Wi‑Fi generated at installation.
+- Afterwards, it is the hub's, **the same for the whole fleet** (Settings › Devices).
+- Nothing is forwarded from the Wi‑Fi to the client's network: a phone only sees the box.
+
+An admin generates a new password in one click. They turn the Wi‑Fi off for the whole fleet, or for one box (Administration card). A revoked box turns its installation Wi‑Fi back on: it is the only local access to attach it again.
 
 ## Fallback link
 
-The box reaches the hub through the WireGuard tunnel (UDP). If UDP is blocked at the client, it uses the fallback link, a WebSocket over HTTPS to `RELAIS_AGENT_URL`, and retries the tunnel every 5 minutes. Everything works over both (consoles, shell, jump, scripts, files), more slowly on the fallback. The device page and the box's Hub page say which way it goes, and why.
+The box reaches the hub through the WireGuard tunnel (UDP). If UDP is blocked at the client, it uses the fallback link: a WebSocket over HTTPS to `RELAIS_AGENT_URL`.
+
+- On the fallback, it retries the tunnel every 5 minutes.
+- After an Internet outage at the site, it goes back to the tunnel by itself as soon as the network returns.
+- Everything works over both paths (consoles, shell, jump, scripts, files), more slowly on the fallback.
+- The device page and the box's Hub page say which way it goes, and why.
 
 ## SSH and jump host
 
-All technicians log in as `tech`, with the SSH public key set in My account › Field access; the hub pushes it to the boxes of their sites and removes it within a minute when access is lost. `tech` is an administrator through `sudo`. The connection lands in a menu (arrows then Enter, or the number); `ssh tech@… command`, `scp` and `sftp` skip the menu. No SSH forwarding (`-L`, `-R`, `-D`) is allowed.
+All technicians log in as `tech`, with the SSH public key set in My account › Field access.
 
-| Entry | Content |
-|---|---|
-| Network | addresses, gateway, CDP/LLDP neighbour; profiles: new, activate on trial (the previous one returns after 90 s without confirmation), confirm |
-| Console | serial ports and their speed; shared console: `~m` takes the keyboard, `~b` sends a Break, `~.` quits |
-| Files | Exchange, Uploads (TFTP) and Captures folders; the `scp` command to drop or fetch a file |
-| Capture, Scan | interface, duration and filter; scan profile and target (a /22 at most) |
-| Hub | attachment and link state with its cause; attach to a hub (address and pairing code) |
-| Shell | a `bash` shell; `exit` returns to the menu |
-| Scripts | scripts of the box, run on the spot (hub unreachable included) |
+- The hub pushes that key to the boxes of their sites. It removes it within a minute when access is lost.
+- `tech` is an administrator through `sudo`.
+- `ssh tech@… command`, `scp` and `sftp` skip the menu.
+- No SSH forwarding (`-L`, `-R`, `-D`) is allowed.
 
-A terminal too small for the menu (or the agent unreachable) gets the shell directly.
+Key fingerprints are shown shortened, for example `SHA256:RMIffPnaTdv…Zc4MQ`. The full fingerprint appears on hover and is copied in full.
 
-Remotely, through the hub's jump host:
+### SSH menu
+
+An interactive connection lands in a menu. Choose with the arrows then Enter, or with the number. `q` goes back or quits.
+
+```
+ relais-07                                                        v1.0.1
+
+ ● Hub      online · tunnel
+ ● Network  workshop 192.0.2.20
+ ● Console  console1 SW-J5
+
+ Equipment
+ ▌1 Console       1 port
+  2 Scripts            2
+  3 Files
+
+ Network
+  4 Profiles    workshop
+  5 Scan
+  6 Capture
+
+ Box
+  7 Hub
+  8 Shell
+
+ ↑↓ Enter · 1-8 · q quit
+```
+
+At the top, three status lines: hub, network, console. The dot is green when all is well, orange for a profile on trial, red for an offline hub, a network without an address or a silent device.
+
+The entries:
+
+- **Console**: serial ports and their speed. Shared console: `~m` takes the keyboard, `~b` sends a Break, `~.` quits.
+- **Scripts**: scripts of the box, run on the spot, hub unreachable included. Also: recent runs, upload of a local script, pending keys.
+- **Files**: Exchange, Uploads (TFTP) and Captures folders. The `scp` command to drop or fetch a file.
+- **Profiles**: addresses, gateway, CDP/LLDP neighbour. New profile; activate on trial (the previous one returns after 90 s without confirmation); confirm.
+- **Scan**: scan profile and target (a /22 at most).
+- **Capture**: interface, duration and filter.
+- **Hub**: attachment and link state, with its cause. Attach to a hub (address and pairing code).
+- **Shell**: a `bash` shell. `exit` returns to the menu.
+
+The menu follows the terminal size and redraws when it changes. It stays readable without colour (`NO_COLOR`, `TERM=dumb`) and in ASCII outside a UTF-8 locale. A terminal too small for the menu, or an unreachable agent, gets the shell directly.
+
+### Jump through the hub
+
+Remotely:
 
 ```sh
 ssh -J lea@relais.example.com:2222 tech@relais-07
 ```
 
-My account › Field access gives the jump host's fingerprint, and "SSH config" downloads a `relais.conf` with one block per visible box (`Include ~/.ssh/relais.conf` at the top of `~/.ssh/config`, then `ssh relais-07`).
+My account › Field access gives the jump host's fingerprint. "SSH config" there downloads a `relais.conf`, with one block per visible box:
 
-**Jump host key.** The hub draws its Ed25519 host key at first start and keeps it, sealed by the master key, in its database: it survives an update and a restore. On the first `ssh -J`, compare the `SHA256:…` fingerprint ssh shows with the one of the "SSH jump" card (My account › Field access), or beforehand:
+1. Add `Include ~/.ssh/relais.conf` at the top of `~/.ssh/config`.
+2. Then `ssh relais-07`.
+
+**Jump host key.** The hub draws its Ed25519 host key at first start. It keeps it in its database, sealed by the master key: it survives an update and a restore.
+
+On the first `ssh -J`, compare the `SHA256:…` fingerprint ssh shows with the one of the "SSH jump" card (My account › Field access). Or, beforehand:
 
 ```sh
 ssh-keyscan -p 2222 -t ed25519 relais.example.com 2>/dev/null | ssh-keygen -lf -
 ```
 
-`relais.conf` carries the key itself (`StrictHostKeyChecking yes`): no question, and a different key is refused. A key that changes without a reinstall of the hub is an alarm, not a formality: do not accept it before checking the card. After a hub reinstalled without restore, download `relais.conf` again (and `ssh-keygen -R '[relais.example.com]:2222'` for a plain `ssh -J`).
+`relais.conf` carries the key itself (`StrictHostKeyChecking yes`): no question, and a different key is refused.
+
+A key that changes without a reinstall of the hub is an alarm, not a formality. Do not accept it before checking the card. After a hub reinstalled without restore:
+
+- download `relais.conf` again;
+- for a plain `ssh -J`: `ssh-keygen -R '[relais.example.com]:2222'`.
 
 ## Files to devices
 
-A Library file is **staged** on a box for a chosen duration; the box checks it (SHA-512, MD5) then serves it, read-only, under its name:
+A Library file is **staged** on a box, for a chosen duration. The box checks it (SHA-512, MD5), then serves it read-only, under its name:
 
 ```
 copy http://192.168.1.3:8069/c9200.bin flash:
@@ -119,8 +225,15 @@ copy tftp://192.168.1.3/startup.cfg flash:
 verify /md5 flash:c9200.bin
 ```
 
-Prefer HTTP for an image: TFTP stops at 32 MiB with 512-byte blocks. On the box, the exchange folder `/srv/relais/echange` (`~tech/echange`) is for technicians (`scp`, local page).
+Prefer HTTP for an image: TFTP stops at 32 MiB with 512-byte blocks.
+
+On the box, the exchange folder `/srv/relais/echange` (`~tech/echange`) is for technicians (`scp`, local page).
 
 ## Revoked box
 
-Revoked from the hub (Administration card), the box loses its tunnel and token, sets aside its identity and what it had received (deleting nothing), goes back to its installation settings and waits for a new pairing ([Install a box](box-install.md)).
+Revoked from the hub (Administration card), the box:
+
+- loses its tunnel and token;
+- sets aside its identity and what it had received, deleting nothing;
+- goes back to its installation settings;
+- waits for a new pairing ([Install a box](box-install.md#update-re-pair-remove)).

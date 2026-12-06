@@ -2,10 +2,12 @@
 
 # Relais 1.0 documentation
 
-Relais gives a technician, from a browser, access to the network equipment of a client site (serial console, SSH, network) through a small box installed on site. Two pieces:
+Relais gives a technician, from a browser, access to the network equipment of a client site (serial console, SSH, network). It goes through a small box installed on site. Two pieces:
 
-- the **hub** (`relais-hub`), a Docker container on a server you control: web interface, accounts, sites, file library, scripts, recordings;
-- the **agent** (`relais-agent`), a Debian package installed on the box (Raspberry Pi): it calls the hub, never the other way round, and relays the USB consoles plugged into it.
+- the **hub** (`relais-hub`): a Docker container on a server you control. Web interface, accounts, sites, file library, scripts, recordings.
+- the **agent** (`relais-agent`): a Debian package installed on the box (Raspberry Pi). It calls the hub, never the other way round, and relays the USB consoles plugged into it.
+
+<p align="center"><img src="../img/schema-en.svg" alt="Diagram: the technician reaches the hub over HTTPS; the box, on the client site, opens an outbound tunnel to the hub and reaches the client's consoles and network." width="900"></p>
 
 ## Where to start
 
@@ -16,9 +18,10 @@ Relais gives a technician, from a browser, access to the network equipment of a 
 | work on a site through a box | [Use a box](box-usage.md) |
 | write and publish my own scripts | [Scripts](scripts.md), then [Signing](signing.md) |
 | know what Relais protects, and what it does not | [Security](security.md) |
-| go from 0.6 or 0.7 to 1.0 | [Upgrade](upgrade.md) |
+| go to 1.0.1, or from a 0.x to 1.0 | [Upgrade](upgrade.md) |
+| know what was checked before 1.0.0 | [1.0.0 acceptance tests](../fr/recette-v1.md) (French) |
 
-Suggested order for a first deployment: hub, then one box at the workshop, then a script.
+For a first deployment: the hub, then one box at the workshop, then a script.
 
 ## References for contributors
 
@@ -27,4 +30,10 @@ Suggested order for a first deployment: hub, then one box at the workshop, then 
 
 ## Conventions
 
-Examples use `relais.example.com` for the hub, `192.0.2.0/24` and `198.51.100.0/24` (documentation addresses) for public addresses, and `192.168.1.0/24` for a client network. Replace them with yours.
+In the examples:
+
+- `relais.example.com` is the hub;
+- `192.0.2.0/24` and `198.51.100.0/24` (documentation addresses) are public addresses;
+- `192.168.1.0/24` is a client network.
+
+Replace them with yours.

@@ -1,28 +1,75 @@
 **English** · [Français](../fr/upgrade.md)
 
-# Upgrade to 1.0.0
+# Upgrade
 
-From a 0.6.x or 0.7.0 hub; from an earlier version, see [Before 0.6](#from-a-version-before-06) too. The hub is upgraded first, the boxes afterwards: a 0.6.1 or 0.7.0 agent remains usable with a 1.0.0 hub.
+The hub is upgraded first, the boxes afterwards. A hub accepts agents older than itself: a box not yet upgraded remains usable.
 
-## 1. Back up
+- [From 1.0.0 to 1.0.1](#from-100-to-101)
+- [From a 0.6.x or a 0.7.0](#from-a-06x-or-a-070)
+- [From a version before 0.6](#from-a-version-before-06)
+- [Behaviour changes in 1.0](#behaviour-changes-in-10)
+
+## From 1.0.0 to 1.0.1
+
+Nothing special to do: no migration, no new variable, no new port.
+
+1. Back up the hub:
+
+   ```sh
+   docker compose exec relais-hub relais-hub backup
+   ```
+
+2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.1`, then:
+
+   ```sh
+   docker compose pull && docker compose up -d
+   ```
+
+3. Upgrade the boxes: Settings › Devices, "Agent" card, version 1.0.1 (see [Boxes](#3-boxes)). Or, on a box:
+
+   ```sh
+   curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.0.1/deploy/install.sh
+   sudo sh install.sh --version 1.0.1
+   ```
+
+What changes with hub 1.0.1:
+
+- Files delivered by sources move to Scripts › Files. The Library only keeps your documents. Old addresses redirect; nothing is moved or deleted.
+- Every script launch leads to its tracking page. Output and steps arrive there as they are written.
+- A script stopped by its `duree_max` ends with the reason "Maximum duration exceeded (30 min)", whatever the agent.
+- "Show" displays the values of a site credential, with elevation, for any account that sees the site. Every display is logged. See [Security](security.md#trust-model).
+- SSH fingerprints are shown shortened in cards, in full on hover and when copied.
+- Source errors are shown in the interface language.
+
+What changes with agent 1.0.1:
+
+- The box goes back to the tunnel by itself after an Internet outage at the site. A 1.0.0 agent could stay on the HTTPS fallback until it restarted.
+- New SSH menu: entries grouped and reordered, status lines, colours, follows the terminal size. See [SSH menu](box-usage.md#ssh-menu).
+- A script's `boitier: true` parameter becomes a list of the box's interfaces on the local page and in the SSH menu. See [Scripts](scripts.md#box-interface).
+
+## From a 0.6.x or a 0.7.0
+
+A 0.6.1 or 0.7.0 agent remains usable with a 1.0.1 hub.
+
+### 1. Back up
 
 ```sh
 docker compose exec relais-hub relais-hub backup
 docker compose exec relais-hub relais-hub backups
 ```
 
-Copy the archive off the server. To roll back, restore that archive with the old image: an older hub refuses an archive made by a 1.0.0 hub.
+Copy the archive off the server. To roll back, restore that archive with the old image: an older hub refuses an archive made by a 1.0 hub.
 
-## 2. Hub
+### 2. Hub
 
-In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.0`, then:
+In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.1`, then:
 
 ```sh
 docker compose pull && docker compose up -d
 docker compose logs -f relais-hub
 ```
 
-From a 0.6.x, also take the `docker-compose.yml` of the `hub-1.0.0` tag if yours does not publish `2222:2222` (SSH jump host), and open that port.
+From a 0.6.x, also take the `docker-compose.yml` of the `hub-1.0.1` tag if yours does not publish `2222:2222` (SSH jump host), and open that port.
 
 Migrations run at startup. **Nothing is deleted.**
 
@@ -41,39 +88,74 @@ From a 0.6.x, those of 0.7.0 come on top:
 - the default site is created, and boxes without a site are put in it;
 - the old backup interval becomes a schedule.
 
-Old addresses (`/equipment…`, `/configs…`, `/credentials`, `/profile`, `/users`, `/settings/storage`…) redirect to their new place; a configuration is never served through a redirect.
+Old addresses (`/equipment…`, `/configs…`, `/credentials`, `/profile`, `/users`, `/settings/storage`…) redirect to their new place. A configuration is never served through a redirect.
 
-## 3. Boxes
+### 3. Boxes
 
-Settings › Devices, "Agent" card: fetch version 1.0.0 in "Published versions", sign it (hub key, or payloads to sign with `relais-sign`, see [Signing](signing.md)), then deploy it in stages or box by box. Each box checks the signature, installs, and rolls back by itself to its previous version if the new one does not start healthily.
+Settings › Devices, "Agent" card:
+
+1. Fetch version 1.0.1 in "Published versions".
+2. Sign it: hub key, or payloads to sign with `relais-sign` (see [Signing](signing.md)).
+3. Deploy it in stages, or box by box.
+
+Each box checks the signature and installs. It rolls back by itself to its previous version if the new one does not start healthily.
 
 Or, on the box:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.0.0/deploy/install.sh
-sudo sh install.sh --version 1.0.0
+curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.0.1/deploy/install.sh
+sudo sh install.sh --version 1.0.1
 ```
 
-A box not yet upgraded keeps the console, shell, scripts, tools, tunnel and jump; what needs a newer agent shows "Agent needs an update".
+A box not yet upgraded keeps the console, shell, scripts, tools, tunnel and jump. What needs a newer agent shows "Agent needs an update".
 
 ## From a version before 0.6
 
-A 0.1 to 0.5 hub goes straight to 1.0.0: migrations run in order at startup, those listed above included. Back up first (from 0.1, copy the `relais_data` volume, `relais-hub backup` does not exist yet), then, on top of step 2:
+A 0.1 to 0.5 hub goes straight to 1.0.1. Migrations run in order at startup, those listed above included.
 
-1. Take the `docker-compose.yml` and `.env.example` of the `hub-1.0.0` tag: they publish `51820/udp` (tunnel) and `2222/tcp` (jump host) and add the `relais_backup` volume. Open both ports.
-2. From 0.1, add to `.env` `RELAIS_PUBLIC_URL`, `RELAIS_WG_ENDPOINT` and `RELAIS_HOST_NETWORKS` ([Install a hub](hub-install.md#2-configuration)); `RELAIS_AGENT_URL` becomes the fallback link, in `https://`.
-3. From 0.1, every account enrolls a second factor at its next sign-in, and the shared technician PIN gives way to one PIN per user (My account › Field access); an admin then picks the tunnel network in Settings › Tunnel and jump host.
+Back up first. From 0.1, copy the `relais_data` volume: `relais-hub backup` does not exist yet. Then, on top of [step 2](#2-hub):
 
-Boxes: an agent older than 0.5.0 is not updated by the hub. Update it on the box with `install.sh` (step 3); an agent 0.2 installed by hand (`/usr/local/bin/relais-agent`) is taken over by the package, its files renamed `.avant-paquet`, its pairing kept. Below 0.4.0, the hub offers neither shell nor tools on that box until it is updated.
+1. Take the `docker-compose.yml` and `.env.example` of the `hub-1.0.1` tag. They publish `51820/udp` (tunnel) and `2222/tcp` (jump host), and add the `relais_backup` volume. Open both ports.
+2. From 0.1, add to `.env` `RELAIS_PUBLIC_URL`, `RELAIS_WG_ENDPOINT` and `RELAIS_HOST_NETWORKS` ([Install the hub](hub-install.md#2-configuration)). `RELAIS_AGENT_URL` becomes the fallback link, in `https://`.
+3. From 0.1, every account enrolls a second factor at its next sign-in. The shared technician PIN gives way to one PIN per user (My account › Field access). An admin then picks the tunnel network in Settings › Tunnel and jump host.
 
-## Behaviour changes
+Boxes:
 
-| Change | Effect |
-|---|---|
-| **Manual TFTP upload refused outside an action** (agent 1.0.0) | the box only accepts a TFTP write during an action waiting for it (backup, script, operation), from the targeted device; a `copy running-config tftp://…` typed by hand is refused. A 0.7 agent still accepts everything: the hub marks its uploads "Dropped over the network". An upload citing a run unknown to the hub is refused |
-| **8-digit PIN** | a new PIN has 8 to 12 digits. A shorter PIN still works, but the account is asked to change it and the admin sees it in the user list ("Short PIN"). A 1.0.0 agent receives a per-box verifier, no longer the fleet-wide hash |
-| **SSH addresses declared by an admin** | a technician no longer declares or removes SSH addresses; they use those an admin declared (private IPv4 only) |
-| **Hub on https at pairing** | a box refuses to pair with an `http://` hub and never tries an `http://` fallback link, unless `--insecure-http` (test bench). Check `RELAIS_PUBLIC_URL` and `RELAIS_AGENT_URL` |
-| **Agent packages verified by signature** | the hub only imports a version from a Release, the root helper only keeps a package for rollback, and `install.sh --source release` only installs a `.deb`, if it is listed in the signed index of the APT repository. For your own packages: `RELAIS_AGENT_APT_URL` and `RELAIS_AGENT_APT_KEY_FILE` |
+- An agent older than 0.5.0 is not updated by the hub. Update it on the box with `install.sh` ([step 3](#3-boxes)).
+- An agent 0.2 installed by hand (`/usr/local/bin/relais-agent`) is taken over by the package. Its files are renamed `.avant-paquet`, its pairing is kept.
+- Below 0.4.0, the hub offers neither shell nor tools on that box until it is updated.
 
-Also: a box without a site is open to admins only; the browser shell can no longer touch the firewall or interfaces; the `tech` account has no SSH forwarding any more; a 1.0.0 agent only relays a TCP stream to a private address; a sealed archive requires a passphrase of at least 12 characters.
+## Behaviour changes in 1.0
+
+**Manual TFTP upload refused outside an action** (agent 1.0.0).
+
+- The box only accepts a TFTP write during an action waiting for it (backup, script, operation), from the targeted device.
+- A `copy running-config tftp://…` typed by hand is refused.
+- A 0.7 agent still accepts everything: the hub marks its uploads "Dropped over the network".
+- An upload citing a run unknown to the hub is refused.
+
+**8-digit PIN.**
+
+- A new PIN has 8 to 12 digits.
+- A shorter PIN still works. The account is asked to change it, and the admin sees it in the user list ("Short PIN").
+- A 1.0 agent receives a per-box verifier, no longer the fleet-wide hash.
+
+**SSH addresses declared by an admin.** A technician no longer declares or removes SSH addresses. They use those an admin declared (private IPv4 only).
+
+**Hub on https at pairing.** A box refuses to pair with an `http://` hub and never tries an `http://` fallback link, unless `--insecure-http` (test bench). Check `RELAIS_PUBLIC_URL` and `RELAIS_AGENT_URL`.
+
+**Agent packages verified by signature.** A package must be listed in the signed index of the APT repository for:
+
+- the hub to import a version from a Release;
+- the root helper to keep it for rollback;
+- `install.sh --source release` to install it.
+
+For your own packages: `RELAIS_AGENT_APT_URL` and `RELAIS_AGENT_APT_KEY_FILE`.
+
+**Also:**
+
+- a box without a site is open to admins only;
+- the browser shell can no longer touch the firewall or interfaces;
+- the `tech` account has no SSH forwarding any more;
+- a 1.0 agent only relays a TCP stream to a private address;
+- a sealed archive requires a passphrase of at least 12 characters.
