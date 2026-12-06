@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -399,6 +400,23 @@ func TestAccepterParRoot(t *testing.T) {
 	ecrireJSON(t, filepath.Join(b.dossier, Dossier, FichierDemande), demande{MajAgent: m})
 	if err := Appliquer(b.dossier); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestAccepterEmpreinteInconnue : une empreinte qui ne correspond à
+// aucune clé reçue du hub est refusée avec un message propre à la mise à
+// jour, pas celui des scripts.
+func TestAccepterEmpreinteInconnue(t *testing.T) {
+	b := nouveauBanc(t)
+	pub, _, _ := signature.Generer()
+	b.ecrireConfiance(pub)
+	autre, _, _ := signature.Generer()
+	_, err := Accepter(b.dossier, scripts.Empreinte(base64.StdEncoding.EncodeToString(autre)), "tech")
+	if !errors.Is(err, ErrEmpreinteInconnue) {
+		t.Fatalf("err = %v", err)
+	}
+	if !strings.Contains(err.Error(), "aucune mise à jour en attente avec cette empreinte") || strings.Contains(err.Error(), "script") {
+		t.Fatalf("message %q", err)
 	}
 }
 

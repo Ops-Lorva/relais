@@ -443,5 +443,12 @@ func Confiance(dossier string) error {
 // ou en attente) d'empreinte SHA256 donnée, comparée avec celle du hub ;
 // par est le compte qui l'a lancée. Rend l'id de la clé.
 func Accepter(dossier, empreinte, par string) (string, error) {
-	return scripts.AccepterRacine(dossier, racineConfiance, empreinte, par)
+	id, err := scripts.AccepterRacine(dossier, racineConfiance, empreinte, par)
+	if errors.Is(err, scripts.ErrInconnu) {
+		return "", ErrEmpreinteInconnue
+	}
+	return id, err
 }
+
+// ErrEmpreinteInconnue : aucune clé reçue du hub n'a l'empreinte tapée.
+var ErrEmpreinteInconnue = errors.New("maj : aucune mise à jour en attente avec cette empreinte")
