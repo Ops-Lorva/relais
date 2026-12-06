@@ -919,3 +919,54 @@ func TestAppairerHTTP(t *testing.T) {
 		t.Fatalf("message : %v", agentclient.ErrHTTP)
 	}
 }
+
+// TestArretAttendGestionnaire : Executer ne rend la main qu'une fois fini
+// le gestionnaire en cours ; rien n'écrit plus dans l'état du boîtier
+// après l'arrêt de l'agent ou la révocation (Revoquer renomme ces fichiers).
+func TestArretAttendGestionnaire(t *testing.T) {
+	h := nouveauHub(t, "jeton")
+	c := nouveauClient(h, "jeton")
+	entre, libere := make(chan struct{}), make(chan struct{})
+	c.Gestionnaires = map[string]func(agentproto.Message) error{
+		agentproto.TClesSSH: func(agentproto.Message) error {
+			close(entre)
+			<-libere
+			return nil
+		},
+	}
+	ctx, annuler := context.WithCancel(context.Background())
+	fini := make(chan error, 1)
+	go func() { fini <- c.Executer(ctx) }()
+	ws := h.connexion()
+	attendre(t, ws, agentproto.TBonjour)
+	envoyer(t, ws, agentproto.TClesSSH, agentproto.ClesSSH{Version: 1})
+	select {
+	case <-entre:
+	case <-time.After(echeance(t)):
+		t.Fatal("gestionnaire non appelé")
+	}
+	// Le hub lit : la fermeture de la connexion aboutit aussitôt.
+	go func() {
+		for {
+			if _, _, err := ws.Read(context.Background()); err != nil {
+				return
+			}
+		}
+	}()
+	annuler()
+	select {
+	case err := <-fini:
+		close(libere)
+		t.Fatalf("Executer rend %v, gestionnaire encore en cours", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(libere)
+	select {
+	case err := <-fini:
+		if err != nil {
+			t.Fatalf("Executer rend %v", err)
+		}
+	case <-time.After(echeance(t)):
+		t.Fatal("Executer ne rend pas après le gestionnaire")
+	}
+}

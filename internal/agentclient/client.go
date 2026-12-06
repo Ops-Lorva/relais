@@ -281,6 +281,18 @@ func (c *Client) session(ctx context.Context, ws *websocket.Conn, preferees []st
 	}
 	finLecture := make(chan error, 1)
 	go func() { finLecture <- s.lire() }()
+	// La lecture finit avant que session ne rende la main : aucun
+	// gestionnaire n'écrit plus dans l'état du boîtier après l'arrêt ou
+	// la révocation (Revoquer renomme alors ces fichiers).
+	lue := false
+	defer func() {
+		if !lue {
+			annuler()
+			s.fermerTout()
+			ws.CloseNow()
+			<-finLecture
+		}
+	}()
 
 	ping := time.NewTicker(periodePing)
 	defer ping.Stop()
@@ -306,6 +318,7 @@ func (c *Client) session(ctx context.Context, ws *websocket.Conn, preferees []st
 			ws.CloseNow()
 			return ErrRevoque
 		case err := <-finLecture:
+			lue = true
 			return err
 		case <-retour:
 			for _, u := range preferees {
