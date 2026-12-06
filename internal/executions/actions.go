@@ -474,8 +474,8 @@ func (h *hub) panneauFormulaire(r *http.Request, b boitier, x cible, action stri
 
 // actionTerminal sert POST /devices/{id}/terminal/{save|ios|run}?c=&s= :
 // lance le script de l'action sur la connexion c du terminal (jamais une
-// connexion postée), sous élévation si le script est sensible, puis
-// revient au terminal avec la ligne de résultat (?exec=). Une connexion
+// connexion postée), sous élévation si le script est sensible, puis mène
+// à la page de suivi de l'exécution. Une connexion
 // ou un script hors de l'onglet rend 404 ; sans script de sauvegarde
 // publié, 409.
 func (h *hub) actionTerminal(w http.ResponseWriter, r *http.Request) {
@@ -534,7 +534,7 @@ func (h *hub) lancerDepuisTerminal(w http.ResponseWriter, r *http.Request, b boi
 	case rf != nil:
 		h.refuserTerminal(w, r, b, x, action, s, valeurs, *rf)
 	default:
-		http.Redirect(w, r, adresse(b.ID, "", "c", x.C, "exec", id), http.StatusSeeOther)
+		http.Redirect(w, r, "/executions/"+id, http.StatusSeeOther)
 	}
 }
 

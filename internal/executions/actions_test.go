@@ -40,7 +40,7 @@ func (b *banc) libererFlash() {
 
 // TestSauvegarderLanceLeRole : « Sauvegarder la configuration » lance le
 // script de rôle sauvegarde-config sur la connexion du terminal, sous
-// élévation, et revient au terminal avec la ligne de résultat.
+// élévation, et mène à la page de suivi de l'exécution.
 func TestSauvegarderLanceLeRole(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
@@ -66,12 +66,12 @@ func TestSauvegarderLanceLeRole(t *testing.T) {
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	loc, _ := url.Parse(w.Header().Get("Location"))
-	if loc.Path != "/devices/1/terminal" || loc.Query().Get("c") != "console1" || !agentproto.IDExecutionValide(loc.Query().Get("exec")) {
+	id, ok := strings.CutPrefix(w.Header().Get("Location"), "/executions/")
+	if !ok || !agentproto.IDExecutionValide(id) {
 		t.Fatalf("retour %q", w.Header().Get("Location"))
 	}
 	l := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)
-	if len(l) != 1 || l[0].Script.Slug != "sauvegarde" || l[0].Connexion != "console:console1" || l[0].ID != loc.Query().Get("exec") {
+	if len(l) != 1 || l[0].Script.Slug != "sauvegarde" || l[0].Connexion != "console:console1" || l[0].ID != id {
 		t.Fatalf("lancement %+v", l)
 	}
 }
@@ -163,7 +163,7 @@ func TestLancerFormulaireSurConnexion(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	l := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)
-	if len(l) != 1 || l[0].Connexion != "console:console2" {
+	if len(l) != 1 || l[0].Connexion != "console:console2" || w.Header().Get("Location") != "/executions/"+l[0].ID {
 		t.Fatalf("lancement %+v", l)
 	}
 	// Identifiant hors du coffre du boîtier : refusé, sans lancement.
