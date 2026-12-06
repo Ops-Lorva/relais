@@ -21,12 +21,13 @@ ExecStart=/usr/bin/relais-agent executer %i
 LoadCredential=jeton:/var/lib/relais/executions/%i.jeton
 # Dossier de l'exécution, créé par systemd en 0700 relais-script (une
 # exécution ne lit pas celui d'une autre par le groupe ; l'agent n'y
-# entre pas), seul endroit inscriptible avec un /tmp privé. Jamais
-# supprimé à la fin.
+# entre pas), seul endroit inscriptible avec un /tmp privé. Retiré à la
+# fin, en root, comme pour relais-script@.
 StateDirectory=relais-script/executions/%i
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/relais-script/executions/%i
 ReadWritePaths=/var/lib/relais-script/executions/%i
+ExecStopPost=+/usr/bin/relais-agent executions purger %i
 # Ni l'état de l'agent (jeton du boîtier, techniciens, clés), ni sa socket
 # locale, ni l'échange des techniciens, ni les ports série, ni le tunnel.
 InaccessiblePaths=-/var/lib/relais -/run/relais -/srv/relais -/etc/relais

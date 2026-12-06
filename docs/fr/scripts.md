@@ -211,7 +211,7 @@ Sous le compte `relais-script`, dans une unité systemd par exécution :
 - système en lecture seule, un `/tmp` privé ;
 - aucun périphérique : le port série passe par l'agent ;
 - ni l'état de l'agent, ni le tunnel vers le hub ;
-- seul le dossier de l'exécution est inscriptible.
+- seul le dossier de l'exécution est inscriptible ; il est supprimé à la fin de l'exécution.
 
 ## Vérifier un catalogue
 

@@ -5,7 +5,7 @@ set -e
 
 ETAT=/var/lib/relais
 ECHANGE=/srv/relais/echange
-UNITES="relais-garde.service relais-parefeu.service relais-shell.socket relais-agent.service relais-systeme.path relais-maj.path relais-maj-confiance.path"
+UNITES="relais-garde.service relais-parefeu.service relais-shell.socket relais-agent.service relais-systeme.path relais-maj.path relais-maj-confiance.path relais-executions-purge.timer"
 
 # avant_paquet <chemin> : renomme un fichier de l'installation manuelle en
 # <chemin>.avant-paquet (suffixé de l'heure si ce nom est déjà pris).
@@ -138,6 +138,7 @@ unites() {
 		deb-systemd-invoke start relais-systeme.path >/dev/null || true
 		deb-systemd-invoke start relais-maj.path >/dev/null || true
 		deb-systemd-invoke start relais-maj-confiance.path >/dev/null || true
+		deb-systemd-invoke start relais-executions-purge.timer >/dev/null || true
 		deb-systemd-invoke reload ssh.service >/dev/null 2>&1 || true
 	fi
 }

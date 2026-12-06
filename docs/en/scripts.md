@@ -213,7 +213,7 @@ Under the `relais-script` account, in one systemd unit per run:
 - read-only system, a private `/tmp`;
 - no devices: the serial port goes through the agent;
 - neither the agent's state nor the tunnel to the hub;
-- only the run folder is writable.
+- only the run folder is writable; it is deleted when the run ends.
 
 ## Check a catalogue
 

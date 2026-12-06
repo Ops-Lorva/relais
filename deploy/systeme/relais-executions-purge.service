@@ -1,0 +1,18 @@
+[Unit]
+Description=Purge des dossiers de travail orphelins des scripts Relais (aide root)
+# Lancée par relais-executions-purge.timer : retire de
+# /var/lib/relais-script/executions les dossiers d'exécution inchangés
+# depuis 24 h dont l'unité ne tourne plus, sans suivre aucun lien.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/relais-agent executions purger
+# Root sans autre capacité que de passer les droits des dossiers 0700
+# de relais-script.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/relais-script/executions
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes

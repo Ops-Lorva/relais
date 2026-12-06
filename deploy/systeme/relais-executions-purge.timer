@@ -1,0 +1,12 @@
+[Unit]
+Description=Purge des dossiers de travail orphelins des scripts Relais
+
+[Timer]
+# Chaque exécution retire son dossier à sa fin (ExecStopPost de
+# relais-script@.service) ; restent ceux d'un boîtier ou d'un agent coupé
+# en cours de route, et ceux d'avant la purge.
+OnBootSec=5min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

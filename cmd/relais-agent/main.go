@@ -10,6 +10,7 @@
 //	relais-agent cles-ssh <utilisateur>   (AuthorizedKeysCommand de sshd)
 //	relais-agent shell-pty [--dossier <home>]   (relais-shell@.service)
 //	relais-agent executer <id>   (relais-script@<id>.service, sous relais-script)
+//	relais-agent executions purger [<id>]   (aide root : dossiers de travail des scripts)
 //	relais-agent aide <commande> …   (bibliothèque d'aide d'un script)
 //	relais-agent maj appliquer   (aide root, relais-maj.service)
 //	relais-agent script deposer <zip>   (script local, par la socket)
@@ -76,6 +77,8 @@ func lancer(args []string, sortie io.Writer, dossier string) error {
 		return shellPTY(args[1:], sortie, dossier)
 	case "executer":
 		return executer(args[1:], sortie, dossier)
+	case "executions":
+		return commandeExecutions(args[1:], sortie, dossier)
 	case "aide":
 		return commandeAide(args[1:], sortie, dossier)
 	case "maj":
@@ -86,7 +89,7 @@ func lancer(args []string, sortie io.Writer, dossier string) error {
 		fmt.Fprintf(sortie, "relais-agent %s (%s)\n", agent.Version, arch())
 		return nil
 	}
-	return fmt.Errorf("commande inconnue %q (aide, appairer, cles-ssh, etiquette, executer, maj, menu, ports, script, shell-pty, systeme, technicien, version)", args[0])
+	return fmt.Errorf("commande inconnue %q (aide, appairer, cles-ssh, etiquette, executer, executions, maj, menu, ports, script, shell-pty, systeme, technicien, version)", args[0])
 }
 
 // nouveauLien rend l'accès à l'interface WireGuard ; remplacé en test.

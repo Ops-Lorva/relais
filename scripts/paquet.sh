@@ -62,6 +62,8 @@ copier "$DEPLOY/systeme/relais-shell.socket" "$UNITES/relais-shell.socket" 0644
 copier "$DEPLOY/systeme/relais-shell@.service" "$UNITES/relais-shell@.service" 0644
 copier "$DEPLOY/systeme/relais-script@.service" "$UNITES/relais-script@.service" 0644
 copier "$DEPLOY/systeme/relais-script-reseau@.service" "$UNITES/relais-script-reseau@.service" 0644
+copier "$DEPLOY/systeme/relais-executions-purge.service" "$UNITES/relais-executions-purge.service" 0644
+copier "$DEPLOY/systeme/relais-executions-purge.timer" "$UNITES/relais-executions-purge.timer" 0644
 copier "$DEPLOY/systeme/relais-maj.path" "$UNITES/relais-maj.path" 0644
 copier "$DEPLOY/systeme/relais-maj.service" "$UNITES/relais-maj.service" 0644
 copier "$DEPLOY/systeme/relais-maj-confiance.path" "$UNITES/relais-maj-confiance.path" 0644

@@ -42,7 +42,7 @@ Ce qu'il garde réellement, dans `/var/lib/relais` (dossier en 0700 du compte `r
 
 Le mot de passe du compte `tech` n'est gardé que sous forme d'empreinte, dans `/etc/shadow`.
 
-Les **dossiers d'exécution** (`/var/lib/relais-script/executions`) restent sur la carte après la fin du script. Ils gardent ce que le script y a écrit, par exemple une configuration lue. Une configuration contient ce qu'elle contient : communautés SNMP, empreintes de mots de passe, clés pré-partagées.
+Les **dossiers d'exécution** (`/var/lib/relais-script/executions`) sont supprimés dès la fin du script, avec ce qu'il y a écrit, par exemple une configuration lue (communautés SNMP, empreintes de mots de passe, clés pré-partagées). Rien n'y attend le hub : un fichier déposé est copié par l'agent avant que le script reprenne la main. Un dossier resté après une coupure en cours d'exécution est supprimé après 24 heures.
 
 ## Ce que protège chaque mécanisme
 

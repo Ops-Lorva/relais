@@ -26,14 +26,14 @@ fi
 
 if [ "$1" = remove ]; then
 	if command -v deb-systemd-helper >/dev/null; then
-		deb-systemd-helper mask relais-agent.service relais-systeme.path relais-maj.path relais-maj-confiance.path relais-garde.service relais-parefeu.service relais-shell.socket >/dev/null || true
+		deb-systemd-helper mask relais-agent.service relais-systeme.path relais-maj.path relais-maj-confiance.path relais-executions-purge.timer relais-garde.service relais-parefeu.service relais-shell.socket >/dev/null || true
 	fi
 fi
 
 if [ "$1" = purge ]; then
 	if command -v deb-systemd-helper >/dev/null; then
-		deb-systemd-helper purge relais-agent.service relais-systeme.path relais-maj.path relais-maj-confiance.path relais-garde.service relais-parefeu.service relais-shell.socket >/dev/null || true
-		deb-systemd-helper unmask relais-agent.service relais-systeme.path relais-maj.path relais-maj-confiance.path relais-garde.service relais-parefeu.service relais-shell.socket >/dev/null || true
+		deb-systemd-helper purge relais-agent.service relais-systeme.path relais-maj.path relais-maj-confiance.path relais-executions-purge.timer relais-garde.service relais-parefeu.service relais-shell.socket >/dev/null || true
+		deb-systemd-helper unmask relais-agent.service relais-systeme.path relais-maj.path relais-maj-confiance.path relais-executions-purge.timer relais-garde.service relais-parefeu.service relais-shell.socket >/dev/null || true
 	fi
 fi
 

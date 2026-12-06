@@ -41,6 +41,10 @@ func TestCommandesDuJalon5(t *testing.T) {
 		{[]string{"executer", "../etat"}, "identifiant"},
 		{[]string{"executer", "x-1", "en-trop"}, "executer <id>"},
 		{[]string{"aide"}, "aide"},
+		{[]string{"executions"}, "executions purger [<id>]"},
+		{[]string{"executions", "vider"}, "executions purger [<id>]"},
+		{[]string{"executions", "purger", "x-1", "en-trop"}, "executions purger [<id>]"},
+		{[]string{"executions", "purger", "../etat"}, "invalide"},
 	} {
 		if err := lancer(c.args, &bytes.Buffer{}, t.TempDir()); err == nil || !strings.Contains(err.Error(), c.attendu) {
 			t.Errorf("%v : %v, %q attendu", c.args, err, c.attendu)
@@ -72,6 +76,9 @@ func TestUniteScript(t *testing.T) {
 		"RestrictNetworkInterfaces": "~relais0", "KillMode": "control-group", "KillSignal": "SIGTERM", "TimeoutStopSec": "10s",
 		"Environment": "PATH=/usr/lib/relais/aide:/usr/bin:/bin", "UMask": "0007",
 		"StateDirectory": "relais-script/executions/%i", "StateDirectoryMode": "0700",
+		// Dossier de travail retiré à la fin, en root (« + ») : le script
+		// a pu y laisser des configurations et des secrets.
+		"ExecStopPost": "+/usr/bin/relais-agent executions purger %i",
 	} {
 		if v := directives(t, service, nom); len(v) != 1 || v[0] != attendu {
 			t.Errorf("relais-script@ %s = %q, %q attendu", nom, v, attendu)
@@ -122,7 +129,7 @@ func TestUniteScriptReseau(t *testing.T) {
 	for _, nom := range []string{"User", "Group", "ExecStart", "LoadCredential", "StateDirectory", "StateDirectoryMode", "WorkingDirectory",
 		"ReadWritePaths", "InaccessiblePaths", "PrivateDevices", "RestrictNetworkInterfaces", "NoNewPrivileges", "ProtectSystem",
 		"ProtectHome", "PrivateTmp", "RuntimeMaxSec", "KillMode", "KillSignal", "TimeoutStopSec", "UMask", "SupplementaryGroups",
-		"PrivatePIDs", "ProtectProc", "ProcSubset", "Type"} {
+		"PrivatePIDs", "ProtectProc", "ProcSubset", "Type", "ExecStopPost"} {
 		if a, b := directives(t, base, nom), directives(t, reseau, nom); strings.Join(a, "|") != strings.Join(b, "|") {
 			t.Errorf("%s : %q, %q dans relais-script@", nom, b, a)
 		}
@@ -180,6 +187,54 @@ func TestUnitesMajConfiance(t *testing.T) {
 	}
 	if v := directives(t, service, "User"); len(v) != 0 {
 		t.Errorf("relais-maj-confiance.service hors root : %q", v)
+	}
+}
+
+// TestUnitesPurgeExecutions : relais-executions-purge.timer fait purger
+// en root, au démarrage puis toutes les heures, les dossiers d'exécution
+// orphelins ; le service n'écrit que dans le dossier des exécutions.
+func TestUnitesPurgeExecutions(t *testing.T) {
+	timer := filepath.Join("../../deploy", "systeme/relais-executions-purge.timer")
+	for nom, attendu := range map[string]string{"OnBootSec": "5min", "OnUnitActiveSec": "1h", "WantedBy": "timers.target"} {
+		if v := directives(t, timer, nom); len(v) != 1 || v[0] != attendu {
+			t.Errorf("relais-executions-purge.timer %s = %q, %q attendu", nom, v, attendu)
+		}
+	}
+	service := filepath.Join("../../deploy", "systeme/relais-executions-purge.service")
+	for nom, attendu := range map[string]string{"Type": "oneshot", "ExecStart": "/usr/bin/relais-agent executions purger",
+		"ReadWritePaths": "/var/lib/relais-script/executions", "ProtectSystem": "strict", "PrivateNetwork": "yes",
+		"NoNewPrivileges": "yes", "CapabilityBoundingSet": "CAP_DAC_OVERRIDE"} {
+		if v := directives(t, service, nom); len(v) != 1 || v[0] != attendu {
+			t.Errorf("relais-executions-purge.service %s = %q, %q attendu", nom, v, attendu)
+		}
+	}
+	if v := directives(t, service, "User"); len(v) != 0 {
+		t.Errorf("relais-executions-purge.service hors root : %q", v)
+	}
+	paquet, err := os.ReadFile("../../scripts/paquet.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []string{"relais-executions-purge.timer", "relais-executions-purge.service"} {
+		if m := `"$DEPLOY/systeme/` + u + `" "$UNITES/` + u + `" 0644`; !strings.Contains(string(paquet), m) {
+			t.Errorf("paquet.sh sans %s", m)
+		}
+		if !regexp.MustCompile(`deb-systemd-invoke stop [^\n]*\b` + regexp.QuoteMeta(u) + `\b`).MatchString(lireDeploy(t, "debian/prerm")) {
+			t.Errorf("prerm : %s non arrêté", u)
+		}
+	}
+	postinst := lireDeploy(t, "debian/postinst")
+	if !regexp.MustCompile(`(?m)^UNITES="[^"]*\brelais-executions-purge\.timer\b`).MatchString(postinst) {
+		t.Error("postinst : relais-executions-purge.timer hors de UNITES")
+	}
+	if !strings.Contains(postinst, "deb-systemd-invoke start relais-executions-purge.timer") {
+		t.Error("postinst : relais-executions-purge.timer non démarré")
+	}
+	postrm := lireDeploy(t, "debian/postrm")
+	for _, v := range []string{"mask", "purge", "unmask"} {
+		if !regexp.MustCompile(`deb-systemd-helper ` + v + ` [^\n]*\brelais-executions-purge\.timer\b`).MatchString(postrm) {
+			t.Errorf("postrm : %s sans relais-executions-purge.timer", v)
+		}
 	}
 }
 

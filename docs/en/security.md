@@ -42,7 +42,7 @@ What it actually keeps, in `/var/lib/relais` (0700 folder of the `relais` accoun
 
 The `tech` account's password is only kept as a hash, in `/etc/shadow`.
 
-The **run folders** (`/var/lib/relais-script/executions`) stay on the card after the script ends. They keep what the script wrote there, for example a configuration it read. A configuration holds what it holds: SNMP communities, password hashes, pre-shared keys.
+The **run folders** (`/var/lib/relais-script/executions`) are deleted as soon as the script ends, along with what it wrote there, for example a configuration it read (SNMP communities, password hashes, pre-shared keys). Nothing in them waits for the hub: the agent copies an uploaded file before the script carries on. A folder left behind by a power cut during a run is deleted after 24 hours.
 
 ## What each mechanism protects
 

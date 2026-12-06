@@ -39,7 +39,7 @@ const (
 	CheminSocket = "/run/relais-script/agent.sock"
 	// DossierExecutions porte un dossier par exécution (2770
 	// relais:relais-script, hérité du dossier 2750), seul endroit
-	// inscriptible du script.
+	// inscriptible du script, retiré à sa fin (PurgerExecution).
 	DossierExecutions = "/var/lib/relais-script/executions"
 	// DossierJetons (dans l'état de l'agent, 0700 relais) porte <id>.jeton,
 	// passé à l'unité par LoadCredential=jeton.
