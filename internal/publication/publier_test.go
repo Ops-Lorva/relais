@@ -7,6 +7,9 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -172,6 +175,38 @@ func TestSignatureHorsLigne(t *testing.T) {
 	if b.compter(`SELECT COUNT(*) FROM journal WHERE action = 'publication.audit.signed'`) != 1 ||
 		b.compter(`SELECT COUNT(*) FROM journal WHERE action = 'publication.audit.published'`) != 1 {
 		t.Error("signature ou publication non journalisée")
+	}
+}
+
+// TestSignatureHorsLigneCommeLaDoc : la commande de signature hors ligne
+// affichée par la page nomme le même fichier de clé que docs/en et docs/fr
+// (signing.md), quelle que soit la langue.
+func TestSignatureHorsLigneCommeLaDoc(t *testing.T) {
+	b := nouveauBanc(t)
+	_, pub, _ := cleHorsLigne(t)
+	if w := b.envoyer(admin, "POST", "/settings/signing/declare", url.Values{"publique": {pub}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("déclaration : %d", w.Code)
+	}
+	cle := regexp.MustCompile(`relais-sign sign --key (\S+)`)
+	var noms []string
+	for _, langue := range []string{"en", "fr"} {
+		doc, err := os.ReadFile(filepath.Join("..", "..", "docs", langue, "signing.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := cle.FindSubmatch(doc)
+		if m == nil {
+			t.Fatalf("docs/%s/signing.md sans « relais-sign sign --key »", langue)
+		}
+		noms = append(noms, string(m[1]))
+	}
+	if noms[0] != noms[1] {
+		t.Fatalf("docs/en : %s, docs/fr : %s", noms[0], noms[1])
+	}
+	page := b.envoyer(admin, "GET", "/scripts/10/publications/new", nil)
+	m := cle.FindStringSubmatch(page.Body.String())
+	if page.Code != http.StatusOK || m == nil || m[1] != noms[0] {
+		t.Fatalf("page (%d) : %v, docs : %s", page.Code, m, noms[0])
 	}
 }
 

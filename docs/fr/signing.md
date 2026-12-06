@@ -21,16 +21,16 @@ Réglages › Sources et signature, « Créer la clé » (admin, second facteur 
 `relais-sign` est un binaire autonome, publié avec chaque Release `agent-*` pour Linux, macOS et Windows (`relais-sign-<système>-<architecture>`).
 
 ```sh
-relais-sign keygen --out cle.relais
+relais-sign keygen --out key.relais
 ```
 
-La phrase de passe est demandée deux fois, au terminal seulement (jamais par l'entrée standard, l'environnement ou un argument). La commande affiche l'identifiant et la clé publique. Gardez `cle.relais` et sa phrase en plusieurs exemplaires, hors du hub : sans eux, plus rien ne se signe avec cette clé.
+La phrase de passe est demandée deux fois, au terminal seulement (jamais par l'entrée standard, l'environnement ou un argument). La commande affiche l'identifiant et la clé publique. Gardez `key.relais` et sa phrase en plusieurs exemplaires, hors du hub : sans eux, plus rien ne se signe avec cette clé.
 
 Dans le hub : Réglages › Sources et signature, « Déclarer une clé hors ligne », collez la clé publique. Puis, à chaque publication, le hub affiche la **charge** à signer :
 
 ```sh
 relais-sign charge script show-version.zip show-version 1.0.0 > charge.txt
-relais-sign sign --key cle.relais --charge charge.txt
+relais-sign sign --key key.relais --charge charge.txt
 ```
 
 `charge` recalcule l'empreinte de l'archive : comparez sa sortie à la charge affichée par le hub, puis collez la signature dans le hub. Pour une version de l'agent : `relais-sign charge agent relais-agent_1.0.0_arm64.deb 1.0.0 arm64`, une signature par architecture.

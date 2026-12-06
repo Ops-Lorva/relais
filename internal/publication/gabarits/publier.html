@@ -20,7 +20,7 @@
 <div class="form1" style="margin-top:10px">
 {{- if .Cle.HorsLigne}}
 <pre class="pre"><code>{{.Charge}}</code></pre>
-<pre class="pre"><code>relais-sign sign --key cle.relais --charge -</code></pre>
+<pre class="pre"><code>relais-sign sign --key key.relais --charge -</code></pre>
 <label>{{t "publication.field.signature"}}<textarea class="in mono" name="signature" rows="2" spellcheck="false" required></textarea></label>
 {{- else if .Cle.Phrase}}
 <label>{{t "publication.field.passphrase"}}<input class="in" type="password" name="phrase" autocomplete="off" required></label>
