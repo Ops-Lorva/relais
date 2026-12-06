@@ -13,7 +13,7 @@ import (
 )
 
 // menu est le shell de connexion du compte tech (ForceCommand de sshd) :
-// Réseau, Console, Fichiers, Capture, Scan, Hub, Shell, par la socket
+// Console, Scripts, Fichiers, Profils, Scan, Capture, Hub, Shell, par la socket
 // locale. Une commande passée à ssh (scp, sftp, rsync) est exécutée telle
 // quelle, avec son code de sortie.
 func menu(args []string, sortie io.Writer, dossier string) error {

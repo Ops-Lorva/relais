@@ -59,22 +59,30 @@ func (m *menu) console() {
 		m.message(titre, i18n.T(m.langue, "menu.console.none"))
 		return
 	}
-	noms := make([]string, len(ports))
-	for i, p := range ports {
-		etat := i18n.T(m.langue, "menu.console.absent")
-		if p.Adaptateur {
-			etat = i18n.T(m.langue, "menu.console.speed", p.Vitesse)
+	var rangs [][]string
+	for _, p := range ports {
+		nom := p.Hostname
+		if nom == "" {
+			nom = p.Nom
 		}
-		noms[i] = fmt.Sprintf("%s · %s · %s", p.ID, p.Nom, etat)
+		rangs = append(rangs, []string{p.ID, nom})
 	}
-	i, ok := m.choisir(titre, nil, noms, i18n.T(m.langue, "menu.back"))
+	entrees := make([]entree, len(ports))
+	for i, l := range tableau(rangs, 0) {
+		etat := fragment{i18n.T(m.langue, "menu.console.absent"), tonAttenue}
+		if ports[i].Adaptateur {
+			etat.texte = i18n.T(m.langue, "menu.console.speed", ports[i].Vitesse)
+		}
+		entrees[i] = entree{nom: l, repere: []fragment{etat}}
+	}
+	i, ok := m.choisirVue(vue{titre: titre, groupes: []groupe{{entrees: entrees}}, retour: i18n.T(m.langue, "menu.back")})
 	if !ok {
 		return
 	}
 	cols, lignes := m.taille()
 	term, err := m.svc.Console(m.id, ports[i].ID, cols, lignes)
 	if err != nil {
-		m.message(titre, i18n.T(m.langue, "menu.error", err))
+		m.echec(titre, err)
 		return
 	}
 	m.e.ecrire(ansiEcranNormal)
@@ -114,6 +122,10 @@ func (m *menu) relier(term local.Terminal) {
 				return
 			case x := <-m.l.demander():
 				m.l.recevoir(x)
+				continue
+			case <-m.l.redim:
+				// Terminal redimensionné : la console suit.
+				term.Taille(m.taille())
 				continue
 			}
 		}

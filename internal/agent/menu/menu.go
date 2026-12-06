@@ -1,6 +1,7 @@
 // Package menu est le menu SSH du compte tech (relais-agent menu, lancé
-// par le ForceCommand de sshd) : Réseau, Console, Fichiers, Capture, Scan,
-// Hub et Shell, servis par l'API locale du boîtier. Interface texte en
+// par le ForceCommand de sshd) : Console, Scripts, Fichiers, Profils,
+// Scan, Capture, Hub et Shell, servis par l'API locale du boîtier, à la
+// charte du hub (style.go, vue.go). Interface texte en
 // mode brut, sans bibliothèque : ANSI et termios. Le menu n'enferme
 // jamais : « q » le quitte, Shell ouvre bash, une commande passée à ssh
 // (scp, sftp, rsync) est exécutée telle quelle, et un terminal absent ou
@@ -12,10 +13,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/Ops-Lorva/relais/internal/agent"
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/i18n"
@@ -79,6 +84,12 @@ func Principal(e Environnement) (int, error) {
 		return e.Lancer(Shell[0], Shell[1:]...)
 	}
 	m := nouveauMenu(svc, e.Entree, e.Sortie, lang)
+	m.st = styleDepuis(e.Env)
+	m.e.st = m.st
+	redim := make(chan os.Signal, 1)
+	signal.Notify(redim, unix.SIGWINCH)
+	defer signal.Stop(redim)
+	m.l.redim = redim
 	if e.Dossier != "" {
 		m.dossier = e.Dossier
 	}
@@ -129,7 +140,9 @@ type menu struct {
 	svc     local.Service
 	l       *lecteur
 	e       ecran
+	st      style
 	langue  string
+	version string         // de l'agent, dans l'en-tête
 	dossier string         // état de l'agent
 	id      local.Identite // ignorée par la socket, qui identifie elle-même
 	taille  func() (cols, lignes int)
@@ -137,11 +150,14 @@ type menu struct {
 }
 
 func nouveauMenu(svc local.Service, entree io.Reader, sortie io.Writer, langue string) *menu {
+	st := style{utf8: true}
 	return &menu{
 		svc:     svc,
 		l:       nouveauLecteur(entree),
-		e:       ecran{w: sortie},
+		e:       ecran{w: sortie, st: st},
+		st:      st,
 		langue:  langue,
+		version: agent.Version,
 		dossier: DossierEtat,
 		id:      local.Identite{Identifiant: local.CompteTech, Origine: "ssh"},
 		taille:  func() (int, int) { return 80, 24 },
@@ -150,51 +166,132 @@ func nouveauMenu(svc local.Service, entree io.Reader, sortie io.Writer, langue s
 
 // boucle est le menu principal, jusqu'à « q » ou la fin de l'entrée.
 func (m *menu) boucle() error {
-	entrees := []struct {
-		cle    string
-		action func()
-	}{
-		{"menu.network", m.reseau},
-		{"menu.console", m.console},
-		{"menu.files", m.fichiers},
-		{"menu.capture", m.capture},
-		{"menu.scan", m.scan},
-		{"menu.hub", m.hub},
-		{"menu.shell", m.shell},
-		{"menu.scripts", m.scripts},
-	}
-	noms := make([]string, len(entrees))
-	for i, x := range entrees {
-		noms[i] = i18n.T(m.langue, x.cle)
-	}
 	for {
-		i, ok := m.choisir(i18n.T(m.langue, "menu.title"), m.resume(), noms, i18n.T(m.langue, "menu.quit"))
+		v, actions := m.accueil()
+		i, ok := m.choisirVue(v)
 		if !ok {
 			m.e.ecrire(ansiEffacer)
 			return nil
 		}
-		entrees[i].action()
+		actions[i]()
 		if m.l.fin && len(m.l.reste) == 0 {
 			return nil
 		}
 	}
 }
 
-// resume rend l'état en tête du menu principal.
-func (m *menu) resume() []string {
-	h := m.svc.Hub()
-	etat := i18n.T(m.langue, "menu.hub.not_provisioned")
-	if h.Provisionne {
-		etat = i18n.T(m.langue, "menu.hub.offline")
-		if h.EnLigne {
-			etat = i18n.T(m.langue, "menu.hub.online", h.Chemin)
+// accueil rend le menu principal : état du hub, du réseau et des
+// consoles, puis les entrées par groupe, avec leurs repères.
+func (m *menu) accueil() (vue, []func()) {
+	e := m.svc.Etat()
+	_, pe := m.svc.Profils()
+	mt := m.svc.Scripts()
+	ports := 0
+	for _, p := range e.Ports {
+		if p.Adaptateur {
+			ports++
 		}
 	}
-	r := m.svc.Etat().Reseau
-	return []string{
-		i18n.T(m.langue, "menu.hub") + " : " + etat,
-		i18n.T(m.langue, "menu.network.profile") + " : " + valeur(r.Profil, i18n.T(m.langue, "menu.none")) + " · " + valeur(strings.Join(r.Adresses, " "), i18n.T(m.langue, "menu.none")),
+	var console, scripts, profils []fragment
+	if ports > 0 {
+		console = []fragment{{texte: i18n.TN(m.langue, "menu.mark.ports", ports)}}
 	}
+	if n := len(mt.Lister(true)); n > 0 {
+		scripts = []fragment{{texte: fmt.Sprint(n)}}
+	}
+	if n := len(mt.ClesEnAttente()); n > 0 {
+		if len(scripts) > 0 {
+			scripts = append(scripts, fragment{texte: " · "})
+		}
+		scripts = append(scripts, fragment{i18n.TN(m.langue, "menu.mark.keys", n), tonAttention})
+	}
+	switch {
+	case pe.Etat == "essai" && pe.Nom != "":
+		profils = []fragment{{pe.Nom, tonAttention}}
+	case e.Reseau.Profil != "":
+		profils = []fragment{{texte: e.Reseau.Profil}}
+	}
+	t := func(c string) string { return i18n.T(m.langue, c) }
+	v := vue{
+		etats: m.etats(e, pe),
+		groupes: []groupe{
+			{t("menu.group.equipment"), []entree{{t("menu.console"), console}, {t("menu.scripts"), scripts}, {nom: t("menu.files")}}},
+			{t("menu.group.network"), []entree{{t("menu.profiles"), profils}, {nom: t("menu.scan")}, {nom: t("menu.capture")}}},
+			{t("menu.group.box"), []entree{{nom: t("menu.hub")}, {nom: t("menu.shell")}}},
+		},
+		retour: t("menu.quit"),
+	}
+	return v, []func(){m.console, m.scripts, m.fichiers, m.reseau, m.scan, m.capture, m.hub, m.shell}
+}
+
+// etats rend les lignes Hub, Réseau et Console, avec les mots et les
+// seuils de la page d'état du boîtier.
+func (m *menu) etats(e agentproto.Etat, pe agentproto.ProfilEtat) []etat {
+	t := func(c string) string { return i18n.T(m.langue, c) }
+	hub := m.etatHub(m.svc.Hub())
+
+	adresse := ""
+	if len(e.Reseau.Adresses) > 0 {
+		adresse, _, _ = strings.Cut(e.Reseau.Adresses[0], "/")
+	}
+	joindre := func(l ...string) string {
+		var r []string
+		for _, x := range l {
+			if x != "" {
+				r = append(r, x)
+			}
+		}
+		return strings.Join(r, " ")
+	}
+	res := etat{nom: t("menu.network"), detail: joindre(e.Reseau.Profil, adresse)}
+	switch {
+	case pe.Etat == "essai":
+		res.ton, res.detail = tonAttention, joindre(pe.Nom, adresse)+" · "+t("menu.status.trial")
+	case adresse != "":
+		res.ton = tonOK
+	default:
+		res.ton, res.detail = tonErreur, valeur(e.Reseau.Profil, t("menu.status.no_address"))
+	}
+
+	con := etat{nom: t("menu.console"), ton: tonOK}
+	var ports []string
+	for _, p := range e.Ports {
+		if !p.Adaptateur {
+			continue
+		}
+		switch {
+		case !p.Repond:
+			con.ton = tonErreur
+			ports = append(ports, p.ID+" "+t("menu.status.silent"))
+		case p.Hostname != "":
+			ports = append(ports, p.ID+" "+p.Hostname)
+		default:
+			ports = append(ports, p.ID)
+		}
+	}
+	con.detail = strings.Join(ports, " · ")
+	if len(ports) == 0 {
+		con.ton, con.detail = tonEteint, t("menu.status.no_adapter")
+	}
+	return []etat{hub, res, con}
+}
+
+// etatHub rend la ligne d'état du hub.
+func (m *menu) etatHub(h local.EtatHub) etat {
+	t := func(c string) string { return i18n.T(m.langue, c) }
+	e := etat{nom: t("menu.hub")}
+	switch {
+	case !h.Provisionne:
+		e.ton, e.detail = tonEteint, t("menu.status.unpaired")
+	case h.EnLigne:
+		e.ton, e.detail = tonOK, t("menu.status.online")
+		if h.Chemin != "" {
+			e.detail += " · " + t("menu.status.via."+h.Chemin)
+		}
+	default:
+		e.ton, e.detail = tonErreur, t("menu.status.offline")
+	}
+	return e
 }
 
 func valeur(s, defaut string) string {
@@ -204,7 +301,7 @@ func valeur(s, defaut string) string {
 	return s
 }
 
-// nom rend le nom du boîtier pour la barre de titre.
+// nom rend le nom du boîtier pour l'en-tête.
 func (m *menu) nom() string {
 	if n := m.svc.Hub().Nom; n != "" {
 		return n
@@ -213,67 +310,46 @@ func (m *menu) nom() string {
 	return n
 }
 
-// page efface l'écran et écrit la barre de titre et les lignes.
+// page efface l'écran et écrit l'en-tête et les lignes.
 func (m *menu) page(titre string, lignes []string) {
 	m.e.ecrire(ansiEffacer)
-	m.e.ligne(ansiInverse + " Relais · " + m.nom() + " · " + titre + " " + ansiNormal)
+	m.e.ligne(m.entete(titre))
 	m.e.ligne("")
 	for _, l := range lignes {
 		m.e.ligne(l)
 	}
 }
 
-// choisir affiche une liste numérotée ; flèches et Entrée, ou chiffre.
-// Rend faux pour « q », Ctrl-C, Échap ou la fin de l'entrée.
-func (m *menu) choisir(titre string, info, options []string, retour string) (int, bool) {
-	sel := 0
-	for {
-		m.page(titre, info)
-		if len(info) > 0 {
-			m.e.ligne("")
-		}
-		_, lignes := m.taille()
-		place := max(lignes-len(info)-8, 3)
-		debut := max(0, min(sel-place/2, len(options)-place))
-		for i := debut; i < len(options) && i < debut+place; i++ {
-			s := fmt.Sprintf("%d %s", i+1, options[i])
-			if i == sel {
-				m.e.ligne(" " + ansiInverse + " " + s + " " + ansiNormal)
-			} else {
-				m.e.ligne("  " + s)
-			}
-		}
-		m.e.ligne("")
-		m.e.ligne("  q " + retour)
-		m.e.ligne("")
-		m.e.ligne(i18n.T(m.langue, "menu.hint"))
-		t := m.l.touche()
-		switch t.Code {
-		case toucheHaut:
-			sel = (sel + len(options) - 1) % max(len(options), 1)
-		case toucheBas:
-			sel = (sel + 1) % max(len(options), 1)
-		case toucheEntree:
-			if len(options) > 0 {
-				return sel, true
-			}
-		case toucheAnnuler, toucheFin:
-			return -1, false
-		case toucheCaractere:
-			if t.Rune == 'q' || t.Rune == 'Q' {
-				return -1, false
-			}
-			if n := int(t.Rune - '0'); n >= 1 && n <= len(options) && n <= 9 {
-				return n - 1, true
-			}
-		}
-	}
-}
-
 // saisir lit une ligne ; faux si abandonnée (Ctrl-C, Échap, fin).
-func (m *menu) saisir(invite string) (string, bool) {
+func (m *menu) saisir(invite string) (string, bool) { return m.lire(invite, false) }
+
+// saisirMasque lit une ligne sans l'afficher : un point par caractère.
+func (m *menu) saisirMasque(invite string) (string, bool) { return m.lire(invite, true) }
+
+// lire lit une ligne derrière son invite. Une invite trop longue pour
+// l'écran passe au-dessus, sur ses lignes ; la saisie garde sa fin
+// visible.
+func (m *menu) lire(invite string, masquer bool) (string, bool) {
 	var b []rune
-	dessiner := func() { m.e.ecrire(ansiLigne + invite + " : " + string(b)) }
+	defer clear(b)
+	prefixe := invite + " : "
+	if n := m.utile() - 1; visible(prefixe)+8 > n {
+		for _, l := range plier(invite, n) {
+			m.e.ecrire(ansiLigne + l + "\r\n")
+		}
+		prefixe = "› "
+	}
+	dessiner := func() {
+		t := string(b)
+		if masquer {
+			t = strings.Repeat("•", len(b))
+		}
+		if place := m.utile() - 1 - visible(prefixe); largeur(t) > place {
+			r := []rune(t)
+			t = "…" + string(r[len(r)-place+1:])
+		}
+		m.e.ecrire(ansiLigne + prefixe + t)
+	}
 	dessiner()
 	for {
 		t := m.l.touche()
@@ -312,27 +388,44 @@ func (m *menu) saisirValide(invite string, verifier func(string) bool) (string, 
 // d'autre (la molette envoie des flèches). Plusieurs : elles restent
 // jusqu'à « exit », comme le résultat d'un outil, avec la pagination.
 func (m *menu) message(titre string, lignes ...string) {
-	m.page(titre, lignes)
-	m.e.ligne("")
-	if len(lignes) > 1 {
+	long := len(lignes) > 1
+	lignes = m.plierTout(lignes)
+	if long {
+		m.page(titre, lignes)
+		m.e.ligne("")
 		m.attendreSortie(titre, lignes)
 		return
 	}
-	m.e.ligne(i18n.T(m.langue, "menu.press_enter"))
 	for {
-		if t := m.l.touche(); t.Code == toucheEntree || t.Code == toucheFin {
-			return
+		m.page(titre, lignes)
+		m.e.ligne("")
+		m.e.ecrire(m.pied(i18n.T(m.langue, "menu.press_enter")))
+		for t := m.l.touche(); t.Code != toucheTaille; t = m.l.touche() {
+			if t.Code == toucheEntree || t.Code == toucheFin {
+				m.e.ecrire("\r\n")
+				return
+			}
 		}
 	}
+}
+
+// signaler affiche un compte rendu précédé de sa pastille.
+func (m *menu) signaler(titre string, t ton, texte string) {
+	m.message(titre, m.st.pastille(t)+" "+texte)
+}
+
+// echec affiche une erreur, pastille rouge.
+func (m *menu) echec(titre string, err any) {
+	m.signaler(titre, tonErreur, i18n.T(m.langue, "menu.error", err))
 }
 
 // resultat affiche le succès ou l'erreur d'une action.
 func (m *menu) resultat(titre string, err error, succes string) {
 	if err != nil {
-		m.message(titre, i18n.T(m.langue, "menu.error", err))
+		m.echec(titre, err)
 		return
 	}
-	m.message(titre, succes)
+	m.signaler(titre, tonOK, succes)
 }
 
 // shell ouvre bash ; exit ramène au menu.

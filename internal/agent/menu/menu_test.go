@@ -61,7 +61,7 @@ func faux() *local.Faux {
 
 func TestMenuPrincipal(t *testing.T) {
 	ecran, l := essai(t, faux(), "q")
-	for _, s := range []string{"relais-04", "1 Réseau", "2 Console", "3 Fichiers", "4 Capture", "5 Scan", "6 Hub", "7 Shell", "q Quitter"} {
+	for _, s := range []string{"relais-04", "1 Console", "2 Scripts", "3 Fichiers", "4 Profils", "5 Scan", "6 Capture", "7 Hub", "8 Shell", "q quitter"} {
 		if !strings.Contains(ecran, s) {
 			t.Errorf("%q absent de l'écran :\n%s", s, ecran)
 		}
@@ -69,8 +69,8 @@ func TestMenuPrincipal(t *testing.T) {
 	if len(l.appels) != 0 {
 		t.Fatalf("%v", l.appels)
 	}
-	// Flèches puis Entrée : la sixième entrée (Hub), puis retour et sortie.
-	ecran, _ = essai(t, faux(), "\x1b[B\x1b[B\x1b[B\x1b[B\x1b[B\rqq")
+	// Flèches puis Entrée : la septième entrée (Hub), puis retour et sortie.
+	ecran, _ = essai(t, faux(), "\x1b[B\x1b[B\x1b[B\x1b[B\x1b[B\x1b[B\rqq")
 	if !strings.Contains(ecran, "https://hub.example") {
 		t.Fatalf("Hub non ouvert :\n%s", ecran)
 	}
@@ -85,12 +85,12 @@ func TestQuitterToujoursPossible(t *testing.T) {
 }
 
 func TestShellPuisRetour(t *testing.T) {
-	ecran, l := essai(t, faux(), "7q")
+	ecran, l := essai(t, faux(), "8q")
 	if len(l.appels) != 1 || strings.Join(l.appels[0], " ") != "/bin/bash -l" {
 		t.Fatalf("%v", l.appels)
 	}
 	// Le menu est redessiné après le shell.
-	if strings.Count(ecran, "7 Shell") < 2 {
+	if strings.Count(ecran, "8 Shell") < 2 {
 		t.Fatalf("menu non redessiné :\n%s", ecran)
 	}
 }
@@ -227,7 +227,7 @@ func TestCaptureSuivieEtArretee(t *testing.T) {
 	o := &outilsFaux{arrete: make(chan struct{})}
 	f.LesOutils = o
 	// Capture, eth0, 5 minutes, filtre, puis q pour arrêter, exit, q.
-	ecran, _ := essai(t, f, "412port 22\rqexit\rq")
+	ecran, _ := essai(t, f, "612port 22\rqexit\rq")
 	if o.capture != (outils.Capture{Interface: "eth0", Filtre: "port 22", Duree: 5 * time.Minute}) {
 		t.Fatalf("%+v", o.capture)
 	}
@@ -301,7 +301,7 @@ func TestOutilAttendExit(t *testing.T) {
 		o := &outilFini{lignes: []string{"Capturing on 'eth0'", "12 packets captured"}, fini: make(chan struct{}),
 			resultat: outils.Resultat{Type: "capture", Fichier: "20261203-150405-eth0.pcapng", Fin: 1}}
 		f.LesOutils = o
-		ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "412\r", apres: " x\r\x03\r" + sortie + "\rq", fini: o.fini})
+		ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "612\r", apres: " x\r\x03\r" + sortie + "\rq", fini: o.fini})
 		fin := strings.Index(ecran, "Capture enregistrée")
 		if fin < 0 {
 			t.Fatalf("%s : résultat absent :\n%s", sortie, ecran)
@@ -328,7 +328,7 @@ func TestOutilAttendExit(t *testing.T) {
 	// Fin de l'entrée (session coupée) : le menu se termine.
 	f := faux()
 	f.LesOutils = &outilFini{fini: make(chan struct{}), resultat: outils.Resultat{Type: "capture", Fin: 1}}
-	essai(t, f, "412\r")
+	essai(t, f, "612\r")
 }
 
 // TestOutilPagination : un résultat plus haut que l'écran se parcourt
@@ -347,7 +347,7 @@ func TestOutilPagination(t *testing.T) {
 	// Scan, découverte, cible ; puis p, Espace, ↑, q (pagination), exit, q.
 	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "51192.0.2.0/24\r", apres: "p\r \x1b[Aqexit\rq", fini: o.fini})
 	for _, s := range []string{
-		"p puis Entrée pour parcourir le résultat",
+		"parcourir le résultat",
 		"/var/lib/relais/scans/20261203-150405.xml",
 		"Lignes 1 à 20 sur 43", "Lignes 21 à 40 sur 43", "Lignes 20 à 39 sur 43",
 		"hote-40",
@@ -364,7 +364,7 @@ func TestOutilPagination(t *testing.T) {
 	// Court : pas de pagination proposée.
 	o = &outilFini{fini: make(chan struct{}), resultat: outils.Resultat{Type: "capture", Fichier: "a.pcapng", Fin: 1}}
 	f.LesOutils = o
-	if ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "412\r", apres: "exit\rq", fini: o.fini}); strings.Contains(ecran, "parcourir") || !strings.Contains(ecran, "Tapez exit") {
+	if ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "612\r", apres: "exit\rq", fini: o.fini}); strings.Contains(ecran, "parcourir") || !strings.Contains(ecran, "Tapez exit") {
 		t.Errorf("pagination proposée pour un résultat court :\n%s", ecran)
 	}
 }
@@ -392,7 +392,7 @@ func TestScanSansDoublon(t *testing.T) {
 // ramènent pas au menu.
 func TestMessageCourtEntree(t *testing.T) {
 	f := faux() // sans outils : Capture répond par un message d'erreur
-	ecran, _ := essai(t, f, "4 x\x1b[A\x1b[Bq\rq")
+	ecran, _ := essai(t, f, "6 x\x1b[A\x1b[Bq\rq")
 	consigne := "Entrée pour continuer"
 	i := strings.Index(ecran, consigne)
 	if i < 0 {
@@ -419,7 +419,8 @@ func TestFichiersAttendExit(t *testing.T) {
 		t.Fatalf("liste absente :\n%s", ecran)
 	}
 	apres := ecran[debut:]
-	consigne := "Tapez exit puis Entrée pour revenir au menu, p puis Entrée pour parcourir le résultat"
+	// Plus longue que l'écran, la consigne passe sur ses propres lignes.
+	consigne := "Tapez exit puis Entrée pour revenir au menu, p puis"
 	if n := strings.Count(apres, "\r\n"+ansiLigne+consigne); n < 2 {
 		t.Errorf("consigne rappelée %d fois :\n%q", n, apres)
 	}
@@ -442,7 +443,7 @@ func TestFichiersAttendExit(t *testing.T) {
 func TestHubAttendExit(t *testing.T) {
 	f := faux()
 	f.EtatHub = local.EtatHub{Provisionne: true, URL: "https://hub.example.test"}
-	ecran, _ := essai(t, f, "6 \rexit\rq")
+	ecran, _ := essai(t, f, "7 \rexit\rq")
 	i := strings.Index(ecran, "hub.example.test")
 	if i < 0 || strings.Count(ecran[i:], "Tapez exit puis Entrée pour revenir au menu") < 2 {
 		t.Fatalf("écran :\n%q", ecran)

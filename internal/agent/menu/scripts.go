@@ -40,15 +40,20 @@ func (m *menu) scripts() {
 		mt := m.svc.Scripts()
 		liste := mt.Lister(true)
 		cles := mt.ClesEnAttente()
-		var info, options []string
+		var info []string
 		if len(liste) == 0 {
 			info = append(info, i18n.T(m.langue, "menu.scripts.none"))
 		}
 		if len(cles) > 0 {
-			info = append(info, i18n.TN(m.langue, "menu.scripts.keys.pending", len(cles)))
+			info = append(info, m.st.pastille(tonAttention)+" "+i18n.TN(m.langue, "menu.scripts.keys.pending", len(cles)))
 		}
+		var lances []entree
 		for _, s := range liste {
-			options = append(options, m.nomScript(s))
+			n := s.Nom
+			if s.Local {
+				n += " · " + i18n.T(m.langue, "menu.scripts.local")
+			}
+			lances = append(lances, entree{nom: n, repere: []fragment{{texte: s.Version}}})
 		}
 		type action struct {
 			cle string
@@ -59,10 +64,15 @@ func (m *menu) scripts() {
 			actions = append(actions, action{"menu.scripts.keys", m.clesEnAttente})
 		}
 		actions = append(actions, action{"menu.scripts.help", m.aideScripts})
+		var autres []entree
 		for _, a := range actions {
-			options = append(options, i18n.T(m.langue, a.cle))
+			e := entree{nom: i18n.T(m.langue, a.cle)}
+			if a.cle == "menu.scripts.keys" {
+				e.repere = []fragment{{fmt.Sprint(len(cles)), tonAttention}}
+			}
+			autres = append(autres, e)
 		}
-		i, ok := m.choisir(titre, info, options, i18n.T(m.langue, "menu.back"))
+		i, ok := m.choisirVue(vue{titre: titre, info: info, groupes: []groupe{{entrees: lances}, {entrees: autres}}, retour: i18n.T(m.langue, "menu.back")})
 		if !ok {
 			return
 		}
@@ -75,15 +85,6 @@ func (m *menu) scripts() {
 			return
 		}
 	}
-}
-
-// nomScript : nom, badge d'un script local, version.
-func (m *menu) nomScript(s scripts.Script) string {
-	n := s.Nom
-	if s.Local {
-		n += " · " + i18n.T(m.langue, "menu.scripts.local")
-	}
-	return n + " · " + s.Version
 }
 
 // contexte : ports et interfaces réseau du boîtier, équipements vus (voisins, passerelle,
@@ -209,7 +210,7 @@ func (m *menu) erreurChamp(c formulaire.Champ, vals []string) string {
 // confirmer, lance et suit l'exécution. Les secrets (mot_de_passe,
 // identifiant) ne vivent que le temps du lancement.
 func (m *menu) lancerScript(s scripts.Script) {
-	titre := s.Nom
+	titre := i18n.T(m.langue, "menu.scripts") + " › " + s.Nom
 	cf := m.contexte(s)
 	champs := formulaire.Construire(s.Manifeste, cf)
 	valeurs := map[string][]string{}
@@ -250,7 +251,7 @@ func (m *menu) lancerScript(s scripts.Script) {
 	}
 	d := scripts.Demande{Slug: s.Slug, Version: s.Version, Local: s.Local, Params: map[string]string{}, Secrets: secrets,
 		Origine: agentproto.OrigineSSH, Technicien: true, UtilisateurID: m.id.UtilisateurID, Identifiant: m.id.Identifiant}
-	var resume []string
+	var resume [][]string
 	visibles := formulaire.Visibles(champs, valeurs)
 	for _, c := range champs {
 		v, present := ok[c.ID]
@@ -259,12 +260,12 @@ func (m *menu) lancerScript(s scripts.Script) {
 			continue
 		case c.Type == "identifiant":
 			if u := secrets[agentproto.VariableIdentifiant(c.ID, "USER")]; u != "" {
-				resume = append(resume, m.libelle(c)+" : "+u+" / "+masque)
+				resume = append(resume, []string{m.libelle(c), u + " / " + masque})
 			}
 			continue
 		case c.Type == "mot_de_passe":
 			if secrets[agentproto.VariableParam(c.ID)] != "" {
-				resume = append(resume, m.libelle(c)+" : "+masque)
+				resume = append(resume, []string{m.libelle(c), masque})
 			}
 			continue
 		case !present:
@@ -278,19 +279,19 @@ func (m *menu) lancerScript(s scripts.Script) {
 		default:
 			d.Params[c.ID] = v
 		}
-		resume = append(resume, m.libelle(c)+" : "+m.libelleValeur(c, v))
+		resume = append(resume, []string{m.libelle(c), m.libelleValeur(c, v)})
 	}
-	if _, ok := m.choisir(titre, resume, []string{i18n.T(m.langue, "menu.scripts.run")}, i18n.T(m.langue, "menu.back")); !ok {
+	if _, ok := m.choisir(titre, tableau(resume, 0), []string{i18n.T(m.langue, "menu.scripts.run")}, i18n.T(m.langue, "menu.back")); !ok {
 		return
 	}
 	id, err := m.svc.Scripts().Lancer(context.Background(), d)
 	clear(secrets)
 	if err != nil {
 		if errors.Is(err, scripts.ErrOccupe) {
-			m.message(titre, i18n.T(m.langue, "menu.scripts.busy"))
+			m.signaler(titre, tonErreur, i18n.T(m.langue, "menu.scripts.busy"))
 			return
 		}
-		m.message(titre, i18n.T(m.langue, "menu.error", err))
+		m.echec(titre, err)
 		return
 	}
 	m.svc.Journal(m.id, "scripts.lancer", s.Slug+" "+s.Version)
@@ -478,47 +479,24 @@ func (m *menu) demanderListe(titre string, c formulaire.Champ, info []string, va
 	}
 }
 
-// saisirMasque lit une ligne sans l'afficher : un point par caractère.
-func (m *menu) saisirMasque(invite string) (string, bool) {
-	var b []rune
-	dessiner := func() { m.e.ecrire(ansiLigne + invite + " : " + strings.Repeat("•", len(b))) }
-	dessiner()
-	for {
-		t := m.l.touche()
-		switch t.Code {
-		case toucheEntree:
-			m.e.ecrire("\r\n")
-			s := string(b)
-			clear(b)
-			return s, true
-		case toucheEffacer:
-			if len(b) > 0 {
-				b = b[:len(b)-1]
-			}
-		case toucheAnnuler, toucheFin:
-			clear(b)
-			m.e.ecrire("\r\n")
-			return "", false
-		case toucheCaractere:
-			if len(b) < 256 {
-				b = append(b, t.Rune)
-			}
-		}
-		dessiner()
-	}
-}
-
-// ligneEtape rend une étape : libellé du manifeste, état, message.
+// ligneEtape rend une étape comme la page de suivi du hub : ✓ faite,
+// pastille orange en cours, ✗ en échec, ○ à venir ; puis son message.
 func (m *menu) ligneEtape(s scripts.Script, e agentproto.ExecutionEtat) string {
 	lib := i18n.T(m.langue, "menu.scripts.step", e.Etape)
 	if e.Etape >= 1 && e.Etape <= len(s.Manifeste.Etapes) {
 		lib = s.Manifeste.Etapes[e.Etape-1]
 	}
-	l := fmt.Sprintf("▸ %d. %s : %s", e.Etape, lib, i18n.T(m.langue, "menu.scripts.status."+statut(e.Statut)))
+	st := statut(e.Statut)
+	signe := map[string]string{agentproto.StatutOK: m.st.teinte(tonOK, "✓"), agentproto.StatutKO: m.st.teinte(tonErreur, "✗"),
+		agentproto.StatutEnCours: m.st.teinte(tonAttention, "●"), "attente": m.st.teinte(tonAttenue, "○")}[st]
+	l := fmt.Sprintf("%s %d. %s", signe, e.Etape, lib)
+	if st != agentproto.StatutOK {
+		l += " · " + i18n.T(m.langue, "menu.scripts.status."+st)
+	}
 	if e.Message != "" {
 		l += " · " + e.Message
 	}
-	return ansiGras + l + ansiNormal
+	return l
 }
 
 // statut rend un statut connu, "attente" sinon.
@@ -528,6 +506,17 @@ func statut(s string) string {
 		return s
 	}
 	return "attente"
+}
+
+// tonFin rend le ton du bilan d'une exécution.
+func tonFin(code int) ton {
+	switch code {
+	case 0:
+		return tonOK
+	case agentproto.CodeAnnulee:
+		return tonAttention
+	}
+	return tonErreur
 }
 
 // lignesFin rend le bilan d'une exécution.
@@ -554,10 +543,10 @@ func (m *menu) lignesFin(code int, derniereErreur string) []string {
 func (m *menu) suivreScript(titre string, s scripts.Script, id string) {
 	etapes, lignes, fin, err := m.svc.Scripts().Suivre(id)
 	if err != nil {
-		m.message(titre, i18n.T(m.langue, "menu.error", err))
+		m.echec(titre, err)
 		return
 	}
-	m.page(titre, []string{i18n.T(m.langue, "menu.scripts.stop"), ""})
+	m.page(titre, []string{m.st.teinte(tonAttenue, i18n.T(m.langue, "menu.scripts.stop")), ""})
 	var vus []string
 	annule := false
 	annuler := func() {
@@ -600,6 +589,7 @@ func (m *menu) suivreScript(titre string, s scripts.Script, id string) {
 	}
 	f := fin()
 	bilan := append([]string{""}, m.lignesFin(f.Code, f.DerniereErreur)...)
+	bilan[1] = m.st.pastille(tonFin(f.Code)) + " " + bilan[1]
 	for _, l := range bilan {
 		m.e.ligne(l)
 	}
@@ -620,20 +610,19 @@ func (m *menu) historiqueScripts() {
 	for _, s := range m.svc.Scripts().Lister(true) {
 		noms[s.Slug+"\x00"+s.Version] = s
 	}
-	var options []string
+	var rangs [][]string
 	for _, e := range h {
 		nom := e.Slug
 		if s, ok := noms[e.Slug+"\x00"+e.Version]; ok {
 			nom = s.Nom
 		}
-		etat := m.lignesFin(e.Code, "")[0]
-		l := nom + " · " + time.Unix(e.Debut, 0).Format("2006-01-02 15:04")
-		if e.Technicien != "" {
-			l += " · " + e.Technicien
-		}
-		options = append(options, l+" · "+etat)
+		rangs = append(rangs, []string{nom, time.Unix(e.Debut, 0).Format("2006-01-02 15:04"), e.Technicien})
 	}
-	i, ok := m.choisir(titre, nil, options, i18n.T(m.langue, "menu.back"))
+	var entrees []entree
+	for j, l := range tableau(rangs, 0) {
+		entrees = append(entrees, entree{nom: l, repere: []fragment{{m.lignesFin(h[j].Code, "")[0], tonFin(h[j].Code)}}})
+	}
+	i, ok := m.choisirVue(vue{titre: titre, groupes: []groupe{{entrees: entrees}}, retour: i18n.T(m.langue, "menu.back")})
 	if !ok {
 		return
 	}
@@ -646,10 +635,13 @@ func (m *menu) historiqueScripts() {
 	l = append(l, "")
 	l = append(l, e.Lignes...)
 	l = append(l, "")
-	l = append(l, m.lignesFin(e.Code, e.DerniereErreur)...)
-	m.page(options[i], l)
+	fin := m.lignesFin(e.Code, e.DerniereErreur)
+	fin[0] = m.st.pastille(tonFin(e.Code)) + " " + fin[0]
+	l = append(l, fin...)
+	sous := titre + " › " + rangs[i][0]
+	m.page(sous, m.plierTout(l))
 	m.e.ligne("")
-	m.attendreSortie(options[i], l)
+	m.attendreSortie(sous, l)
 }
 
 // deposerScript dépose comme script local une archive .zip copiée par
@@ -658,7 +650,7 @@ func (m *menu) deposerScript() {
 	titre := i18n.T(m.langue, "menu.scripts.deposit")
 	fs, err := m.svc.Fichiers("echange")
 	if err != nil {
-		m.message(titre, i18n.T(m.langue, "menu.error", err))
+		m.echec(titre, err)
 		return
 	}
 	var zips []string
@@ -677,17 +669,17 @@ func (m *menu) deposerScript() {
 	}
 	rc, _, err := m.svc.OuvrirFichier("echange", zips[i])
 	if err != nil {
-		m.message(titre, i18n.T(m.langue, "menu.error", err))
+		m.echec(titre, err)
 		return
 	}
 	defer rc.Close()
 	s, err := m.svc.Scripts().DeposerLocal(m.id.Identifiant, rc)
 	if err != nil {
-		m.message(titre, i18n.T(m.langue, "menu.error", err))
+		m.echec(titre, err)
 		return
 	}
 	m.svc.Journal(m.id, "scripts.deposer", s.Slug+" "+s.Version)
-	m.message(titre, i18n.T(m.langue, "menu.scripts.deposit.done", s.Slug, s.Version))
+	m.signaler(titre, tonOK, i18n.T(m.langue, "menu.scripts.deposit.done", s.Slug, s.Version))
 }
 
 // commandeSCP rend la commande qui copie un script dans echange/.
@@ -745,5 +737,9 @@ func (m *menu) clesEnAttente() {
 	if err == nil {
 		m.svc.Journal(m.id, "scripts.accepter_cle", c.Empreinte)
 	}
-	m.resultat(titre, err, i18n.T(m.langue, "menu.scripts.keys.accepted", c.Empreinte))
+	if err != nil {
+		m.echec(titre, err)
+		return
+	}
+	m.message(titre, m.st.pastille(tonOK)+" "+i18n.T(m.langue, "menu.scripts.keys.accepted"), "  sudo relais-agent maj accepter "+c.Empreinte)
 }

@@ -145,7 +145,7 @@ func TestFormulaireTexte(t *testing.T) {
 	m.fin = agentproto.ExecutionFin{ID: "l-1", Code: 0}
 	// Scripts, VLAN 5000 refusé puis 20, nom vide, mode trunk, connexion
 	// saisie, lancer ; après la fin : exit, retour, quitter.
-	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "815000\r20\r\r24192.0.2.9\r1", apres: "exit\rqq", fini: m.fini})
+	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "215000\r20\r\r24192.0.2.9\r1", apres: "exit\rqq", fini: m.fini})
 	for _, s := range []string{"1 Ajouter un VLAN", "3 Script maison · local, non signé", "VLAN entre 1 et 4094",
 		"1 access", "2 trunk", "1 console1", "SSH 192.0.2.2 · sw-coeur", "Saisir une adresse",
 		"sw1(config)#vlan 20", "sw1(config-vlan)#name clients", "Créer le VLAN", "VLAN 20 créé", "Terminé",
@@ -176,7 +176,7 @@ func TestSecretMasque(t *testing.T) {
 	m.fin = agentproto.ExecutionFin{ID: "l-1", Code: 1, DerniereErreur: "identifiant refusé par l'équipement"}
 	// Scripts, Récupérer la config : utilisateur, mot de passe, enable,
 	// clé ; console unique choisie seule ; « exécution seulement » ; lancer.
-	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "82admin-sw\rPa55-tres-secret\rEn4ble-secret\rMdp-cle\r31",
+	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "22admin-sw\rPa55-tres-secret\rEn4ble-secret\rMdp-cle\r31",
 		apres: "q\rqq", fini: m.fini})
 	for _, s := range []string{"admin-sw", "••••", "Utilisateur", "Mot de passe", "Ranger le résultat dans",
 		"1 Dossier du site", "2 Bibliothèque", "3 Exécution seulement", "identifiant refusé par l'équipement", "Échec"} {
@@ -210,7 +210,7 @@ func TestDepotParSCP(t *testing.T) {
 	f, m := fauxScripts()
 	f.Contenus = map[string]map[string][]byte{"echange": {"maison.zip": []byte("PK-zip"), "notes.txt": []byte("x")}}
 	// Scripts, Aide (exit), Déposer, maison.zip, Entrée, retour, quitter.
-	ecran, _ := essai(t, f, "86exit\r51\rqq")
+	ecran, _ := essai(t, f, "26exit\r51\rqq")
 	for _, s := range []string{"scp script.zip tech@192.0.2.3:echange/", "relais-agent script deposer echange/script.zip",
 		"1 maison.zip", "Script local déposé : maison 0.2"} {
 		if !strings.Contains(ecran, s) {
@@ -233,8 +233,8 @@ func TestDepotParSCP(t *testing.T) {
 func TestAccepterCleMenu(t *testing.T) {
 	f, m := fauxScripts()
 	m.cles = []scripts.Cle{{ID: "a1b2c3d4e5f60718", Empreinte: "SHA256:q1w2e3r4t5y6u7i8o9p0", Recue: 1796227000}}
-	// Scripts, Clés en attente, la clé, Accepter, Entrée, retour, quitter.
-	ecran, _ := essai(t, f, "8611\rqq")
+	// Scripts, Clés en attente, la clé, Accepter, exit, retour, quitter.
+	ecran, _ := essai(t, f, "2611exit\rqq")
 	for _, s := range []string{"1 clé en attente", "6 Clés en attente", "SHA256:q1w2e3r4t5y6u7i8o9p0", "a1b2c3d4e5f60718", "Clé acceptée",
 		"sudo relais-agent maj accepter SHA256:q1w2e3r4t5y6u7i8o9p0"} {
 		if !strings.Contains(ecran, s) {
@@ -252,7 +252,7 @@ func TestHistoriqueMenu(t *testing.T) {
 	f, m := fauxScripts()
 	m.hist = []agentproto.ExecutionLocale{{ID: "l-7", Slug: "vlan-ajout", Version: "1.0", Technicien: "jdupont", Code: 1, Debut: 1796227000,
 		Etapes: []agentproto.ExecutionEtat{{Etape: 1, Statut: "ko", Message: "refusé"}}, Lignes: []string{"% Invalid input"}}}
-	ecran, _ := essai(t, f, "841exit\rqq")
+	ecran, _ := essai(t, f, "241exit\rqq")
 	for _, s := range []string{"Dernières exécutions", "Ajouter un VLAN", "jdupont", "% Invalid input", "refusé", "Échec"} {
 		if !strings.Contains(ecran, s) {
 			t.Errorf("%q absent de l'écran :\n%s", s, ecran)
@@ -287,7 +287,7 @@ func TestHorsLigneDerniereLectureMenu(t *testing.T) {
 	f.LesScripts = m
 	// Scripts, Couper le PoE, connexion console1, port Gi1/0/1, VLAN 30,
 	// lancer ; après la fin : exit, retour, quitter.
-	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "811121", apres: "exit\rqq", fini: fm.fini})
+	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "211121", apres: "exit\rqq", fini: fm.fini})
 	for _, s := range []string{"Gi1/0/1 · Caméra hall · connected", "30 · Caméras", "04/12 09:30"} {
 		if !strings.Contains(ecran, s) {
 			t.Errorf("%q absent de l'écran :\n%s", s, ecran)
@@ -312,7 +312,7 @@ func TestInterfaceDuBoitierMenu(t *testing.T) {
 		Manifeste: manifeste.Manifeste{Nom: "Découverte", Public: "technicien", Besoin: []string{"reseau"},
 			Parametres: []manifeste.Parametre{{ID: "iface", Type: "interface", Boitier: true, Libelle: "Interfaces"}}}}}
 	m.fin = agentproto.ExecutionFin{ID: "l-1", Code: 0}
-	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "8121", apres: "exit\rqq", fini: m.fini})
+	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "2121", apres: "exit\rqq", fini: m.fini})
 	for _, s := range []string{"1 Toutes", "2 eth0 — 192.0.2.10/24"} {
 		if !strings.Contains(ecran, s) {
 			t.Errorf("%q absent de l'écran :\n%s", s, ecran)

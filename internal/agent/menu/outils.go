@@ -24,7 +24,7 @@ func (m *menu) capture() {
 	titre := i18n.T(m.langue, "menu.capture")
 	o := m.svc.Outils()
 	if o == nil {
-		m.message(titre, i18n.T(m.langue, "menu.error", errSansOutils))
+		m.echec(titre, errSansOutils)
 		return
 	}
 	interfaces := m.svc.Interfaces()
@@ -51,7 +51,7 @@ func (m *menu) capture() {
 	}
 	id, err := o.Capturer(context.Background(), outils.Capture{Interface: interfaces[i], Filtre: filtre, Duree: dureesCapture[j]})
 	if err != nil {
-		m.message(titre, i18n.T(m.langue, "menu.error", err))
+		m.echec(titre, err)
 		return
 	}
 	m.suivre(titre, o, id)
@@ -65,7 +65,7 @@ func (m *menu) scan() {
 	titre := i18n.T(m.langue, "menu.scan")
 	o := m.svc.Outils()
 	if o == nil {
-		m.message(titre, i18n.T(m.langue, "menu.error", errSansOutils))
+		m.echec(titre, errSansOutils)
 		return
 	}
 	libelles := make([]string, len(profilsScan))
@@ -83,7 +83,7 @@ func (m *menu) scan() {
 	}
 	id, err := o.Scanner(context.Background(), outils.Scan{Profil: profilsScan[i], Cible: cible})
 	if err != nil {
-		m.message(titre, i18n.T(m.langue, "menu.error", err))
+		m.echec(titre, err)
 		return
 	}
 	m.suivre(titre, o, id)
@@ -94,10 +94,10 @@ func (m *menu) scan() {
 func (m *menu) suivre(titre string, o outils.Outils, id string) {
 	lignes, resultat, err := o.Suivre(id)
 	if err != nil {
-		m.message(titre, i18n.T(m.langue, "menu.error", err))
+		m.echec(titre, err)
 		return
 	}
-	m.page(titre, []string{i18n.T(m.langue, "menu.tool.stop"), ""})
+	m.page(titre, []string{m.st.teinte(tonAttenue, i18n.T(m.langue, "menu.tool.stop")), ""})
 	var vus []string // lignes affichées, pour la pagination
 	arrete := false
 	arreter := func() {
@@ -135,15 +135,15 @@ func (m *menu) suivre(titre string, o outils.Outils, id string) {
 	fin := []string{""}
 	switch {
 	case r.Erreur != "":
-		fin = append(fin, i18n.T(m.langue, "menu.error", r.Erreur))
+		fin = append(fin, m.st.pastille(tonErreur)+" "+i18n.T(m.langue, "menu.error", r.Erreur))
 	case r.Type == "scan":
 		// Les hôtes sont déjà passés dans le flux : le nombre suffit.
-		fin = append(fin, i18n.TN(m.langue, "menu.scan.hosts", len(r.Hotes)))
+		fin = append(fin, m.st.pastille(tonOK)+" "+i18n.TN(m.langue, "menu.scan.hosts", len(r.Hotes)))
 		if r.Fichier != "" {
-			fin = append(fin, i18n.T(m.langue, "menu.scan.done", filepath.Join(m.dossier, outils.DossierScans, r.Fichier)))
+			fin = append(fin, "  "+i18n.T(m.langue, "menu.scan.done", filepath.Join(m.dossier, outils.DossierScans, r.Fichier)))
 		}
 	case r.Fichier != "":
-		fin = append(fin, i18n.T(m.langue, "menu.capture.done", filepath.Join(m.dossier, outils.DossierCaptures, r.Fichier)))
+		fin = append(fin, m.st.pastille(tonOK)+" "+i18n.T(m.langue, "menu.capture.done", filepath.Join(m.dossier, outils.DossierCaptures, r.Fichier)))
 	}
 	for _, l := range fin {
 		m.e.ligne(l)
@@ -177,22 +177,26 @@ func (m *menu) attendreSortie(titre string, lignes []string) {
 			return
 		case long && s == "p":
 			m.paginer(titre, lignes)
-			m.page(titre, lignes[max(0, len(lignes)-(haut-3)):])
+			fin := m.plierTout(lignes)
+			m.page(titre, fin[max(0, len(fin)-(haut-3)):])
 		}
 	}
 }
 
 // paginer montre lignes page par page : ↑ ↓ une ligne, Espace la page
 // suivante, b la précédente ; q, Échap ou Ctrl-C ferment.
-func (m *menu) paginer(titre string, lignes []string) {
+func (m *menu) paginer(titre string, brutes []string) {
 	debut := 0
 	for {
+		// Lignes pliées à la largeur du moment : une page tient à l'écran.
+		lignes := m.plierTout(brutes)
 		_, haut := m.taille()
 		place := max(haut-4, 3)
 		debut = max(0, min(debut, len(lignes)-place))
 		fin := min(debut+place, len(lignes))
 		m.page(titre, lignes[debut:fin])
-		m.e.ligne(ansiInverse + " " + i18n.T(m.langue, "menu.pager", debut+1, fin, len(lignes)) + " " + ansiNormal)
+		m.e.ligne("")
+		m.e.ecrire(m.pied(i18n.T(m.langue, "menu.pager", debut+1, fin, len(lignes))))
 		t := m.l.touche()
 		switch {
 		case t.Code == toucheHaut:

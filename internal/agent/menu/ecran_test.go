@@ -94,7 +94,7 @@ func TestMenuSurPseudoTerminal(t *testing.T) {
 			}
 		}
 	}
-	attendre("q Salir")
+	attendre("q salir")
 	io.WriteString(maitre, "q")
 	select {
 	case err := <-fini:
@@ -125,5 +125,29 @@ func TestEcranTropPetit(t *testing.T) {
 	})
 	if err != nil || len(l.appels) != 1 || l.appels[0][0] != "/bin/bash" {
 		t.Fatalf("%v %v", err, l.appels)
+	}
+}
+
+// TestEchapSeul : Échap seul, sans suite, vaut Annuler sans attendre la
+// touche suivante.
+func TestEchapSeul(t *testing.T) {
+	lecture, ecriture := io.Pipe()
+	defer ecriture.Close()
+	l := nouveauLecteur(lecture)
+	go io.WriteString(ecriture, "\x1b")
+	fini := make(chan Touche)
+	go func() { fini <- l.touche() }()
+	select {
+	case got := <-fini:
+		if got.Code != toucheAnnuler {
+			t.Fatalf("%+v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Échap seul attend une autre touche")
+	}
+	// Une flèche arrivée d'un bloc reste une flèche.
+	go io.WriteString(ecriture, "\x1b[A")
+	if got := l.touche(); got.Code != toucheHaut {
+		t.Fatalf("%+v", got)
 	}
 }

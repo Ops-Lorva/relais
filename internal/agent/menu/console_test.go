@@ -2,6 +2,7 @@ package menu
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ type terminalFaux struct {
 	clavier bool
 	lu      chan []byte
 	ferme   bool
+	taille  []string
 }
 
 func nouveauTerminalFaux() *terminalFaux {
@@ -49,7 +51,18 @@ func (t *terminalFaux) Close() error {
 	}
 	return nil
 }
-func (t *terminalFaux) Taille(int, int) error { return nil }
+func (t *terminalFaux) Taille(c, l int) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.taille = append(t.taille, fmt.Sprintf("%dx%d", c, l))
+	return nil
+}
+
+func (t *terminalFaux) tailles() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return strings.Join(t.taille, " ")
+}
 func (t *terminalFaux) PrendreLaMain() error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -113,7 +126,7 @@ func TestConsoleDansLeMenu(t *testing.T) {
 		}
 		return term, nil
 	}
-	ecran, _ := essai(t, f, "21show run\rx~b\r~.q")
+	ecran, _ := essai(t, f, "11show run\rx~b\r~.q")
 	if !strings.Contains(ecran, "sw-atelier#") || !strings.Contains(ecran, "~.") {
 		t.Fatalf("%s", ecran)
 	}

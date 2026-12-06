@@ -6,10 +6,10 @@ import (
 )
 
 // TestMenuEntreeScripts : le menu principal propose les scripts en
-// huitième entrée, sans décaler les sept premières.
+// deuxième entrée, sous la console.
 func TestMenuEntreeScripts(t *testing.T) {
-	ecran, l := essai(t, faux(), "8qq")
-	for _, s := range []string{"7 Shell", "8 Scripts"} {
+	ecran, l := essai(t, faux(), "2qq")
+	for _, s := range []string{"1 Console", "2 Scripts", "8 Shell"} {
 		if !strings.Contains(ecran, s) {
 			t.Errorf("%q absent de l'écran :\n%s", s, ecran)
 		}

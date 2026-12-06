@@ -2,7 +2,9 @@ package menu
 
 import (
 	"io"
+	"os"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
@@ -20,6 +22,7 @@ const (
 	toucheEffacer
 	toucheAnnuler // Ctrl-C, Échap
 	toucheFin     // Ctrl-D, fin de l'entrée
+	toucheTaille  // terminal redimensionné (SIGWINCH) : redessiner
 )
 
 // Touche est une touche lue au clavier.
@@ -43,6 +46,8 @@ type lecteur struct {
 	enAttente bool
 	reste     []byte
 	fin       bool
+	// redim signale un terminal redimensionné ; nil sans signal.
+	redim <-chan os.Signal
 }
 
 func nouveauLecteur(r io.Reader) *lecteur {
@@ -108,15 +113,33 @@ func (l *lecteur) disponible() (Touche, bool) {
 	return Touche{}, false
 }
 
-// touche attend la prochaine touche.
+// touche attend la prochaine touche ; toucheTaille si le terminal change
+// de taille entre-temps.
 func (l *lecteur) touche() Touche {
 	for {
 		if t, ok := l.disponible(); ok {
 			return t
 		}
-		l.recevoir(<-l.demander())
+		// Début de séquence sans suite (Échap seul) : Annuler après un
+		// court délai plutôt qu'à la touche suivante.
+		var delai <-chan time.Time
+		if len(l.reste) > 0 && l.reste[0] == 0x1b {
+			delai = time.After(delaiEchap)
+		}
+		select {
+		case x := <-l.demander():
+			l.recevoir(x)
+		case <-l.redim:
+			return Touche{Code: toucheTaille}
+		case <-delai:
+			l.reste = nil // la séquence incomplète entière
+			return Touche{Code: toucheAnnuler}
+		}
 	}
 }
+
+// delaiEchap sépare Échap seul du début d'une séquence (flèche).
+const delaiEchap = 100 * time.Millisecond
 
 // decoder lit une touche au début de b ; n = 0 s'il faut plus d'octets.
 func decoder(b []byte, fin bool) (Touche, int) {
@@ -187,12 +210,13 @@ const (
 )
 
 // ecran écrit sur le terminal, en mode brut : chaque fin de ligne est
-// \r\n.
+// \r\n ; hors locale UTF-8, les symboles passent en ASCII.
 type ecran struct {
-	w io.Writer
+	w  io.Writer
+	st style
 }
 
-func (e *ecran) ecrire(s string) { io.WriteString(e.w, s) }
+func (e *ecran) ecrire(s string) { io.WriteString(e.w, e.st.texte(s)) }
 
 func (e *ecran) ligne(s string) {
 	e.ecrire(strings.ReplaceAll(s, "\n", "\r\n") + "\r\n")

@@ -12,16 +12,23 @@ import (
 func (m *menu) fichiers() {
 	var l []string
 	for _, d := range []string{"echange", "depots", "captures"} {
-		l = append(l, ansiGras+i18n.T(m.langue, "menu.files."+d)+ansiNormal)
+		l = append(l, m.st.teinte(tonAttenue, i18n.T(m.langue, "menu.files."+d)))
 		fs, err := m.svc.Fichiers(d)
 		switch {
 		case err != nil:
-			l = append(l, "  "+i18n.T(m.langue, "menu.error", err))
+			l = append(l, "  "+m.st.pastille(tonErreur)+" "+i18n.T(m.langue, "menu.error", err))
 		case len(fs) == 0:
-			l = append(l, "  "+i18n.T(m.langue, "menu.files.empty"))
+			l = append(l, "  "+m.st.teinte(tonAttenue, i18n.T(m.langue, "menu.files.empty")))
 		}
+		// Nom à gauche, taille alignée à droite.
+		nom, tl := 0, 0
 		for _, f := range fs {
-			l = append(l, fmt.Sprintf("  %-40s %s", f.Nom, taille(f.Taille)))
+			nom, tl = max(nom, largeur(f.Nom)), max(tl, largeur(taille(f.Taille)))
+		}
+		nom = min(nom, m.utile()-tl-5)
+		for _, f := range fs {
+			t := taille(f.Taille)
+			l = append(l, "  "+completer(tronquer(f.Nom, nom), nom+2)+strings.Repeat(" ", tl-largeur(t))+t)
 		}
 		l = append(l, "")
 	}
@@ -29,7 +36,7 @@ func (m *menu) fichiers() {
 	if a := m.svc.Etat().Reseau.Adresses; len(a) > 0 {
 		adresse, _, _ = strings.Cut(a[0], "/")
 	}
-	l = append(l, i18n.T(m.langue, "menu.files.scp", "tech@"+adresse+":echange/"))
+	l = append(l, i18n.T(m.langue, "menu.files.scp"), "  scp … tech@"+adresse+":echange/")
 	m.message(i18n.T(m.langue, "menu.files"), l...)
 }
 

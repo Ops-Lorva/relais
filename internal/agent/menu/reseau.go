@@ -13,7 +13,7 @@ import (
 func (m *menu) reseau() {
 	actions := []string{i18n.T(m.langue, "menu.network.activate"), i18n.T(m.langue, "menu.network.confirm"), i18n.T(m.langue, "menu.network.new")}
 	for {
-		i, ok := m.choisir(i18n.T(m.langue, "menu.network"), m.etatReseau(), actions, i18n.T(m.langue, "menu.back"))
+		i, ok := m.choisir(i18n.T(m.langue, "menu.profiles"), m.etatReseau(), actions, i18n.T(m.langue, "menu.back"))
 		if !ok {
 			return
 		}
@@ -22,7 +22,7 @@ func (m *menu) reseau() {
 			m.activerProfil()
 		case 1:
 			err := m.svc.ConfirmerProfil(m.id)
-			m.resultat(i18n.T(m.langue, "menu.network"), err, i18n.T(m.langue, "menu.network.confirmed"))
+			m.resultat(i18n.T(m.langue, "menu.profiles"), err, i18n.T(m.langue, "menu.network.confirmed"))
 		case 2:
 			m.nouveauProfil()
 		}
@@ -33,34 +33,36 @@ func (m *menu) etatReseau() []string {
 	r := m.svc.Etat().Reseau
 	profils, etat := m.svc.Profils()
 	aucun := i18n.T(m.langue, "menu.none")
-	l := []string{
-		i18n.T(m.langue, "menu.network.addresses") + " : " + valeur(strings.Join(r.Adresses, " "), aucun),
-		i18n.T(m.langue, "menu.network.gateway") + " : " + valeur(r.Passerelle, aucun),
+	t := func(c string) string { return i18n.T(m.langue, c) }
+	l := [][]string{
+		{t("menu.network.addresses"), valeur(strings.Join(r.Adresses, " "), aucun)},
+		{t("menu.network.gateway"), valeur(r.Passerelle, aucun)},
 	}
 	profil := valeur(r.Profil, aucun)
 	if etat.Nom != "" {
-		profil = etat.Nom + " (" + i18n.T(m.langue, "menu.network.state."+etat.Etat) + ")"
+		profil = etat.Nom + " · " + t("menu.network.state."+etat.Etat)
 	}
-	l = append(l, i18n.T(m.langue, "menu.network.profile")+" : "+profil)
+	l = append(l, []string{t("menu.network.profile"), profil})
 	voisins := r.Voisins
 	if len(voisins) == 0 && r.Voisin != nil {
 		voisins = []agentproto.Voisin{*r.Voisin}
 	}
 	if len(voisins) == 0 {
-		l = append(l, i18n.T(m.langue, "menu.network.neighbors")+" : "+aucun)
+		l = append(l, []string{t("menu.network.neighbors"), aucun})
 	}
 	for _, v := range voisins {
-		l = append(l, i18n.T(m.langue, "menu.network.neighbors")+" : "+v.Nom+" "+v.Port+" ("+v.Protocole+")")
+		l = append(l, []string{t("menu.network.neighbors"), v.Nom + " " + v.Port + " (" + v.Protocole + ")"})
 	}
 	noms := make([]string, len(profils.Liste))
 	for i, p := range profils.Liste {
 		noms[i] = p.Nom
 	}
-	l = append(l, i18n.T(m.langue, "menu.network.profiles")+" : "+valeur(strings.Join(noms, ", "), aucun))
+	l = append(l, []string{t("menu.network.profiles"), valeur(strings.Join(noms, ", "), aucun)})
+	lignes := tableau(l, 0)
 	if m.svc.Wifi().Desactive {
-		l = append(l, i18n.T(m.langue, "menu.network.wifi_off"))
+		lignes = append(lignes, t("menu.network.wifi_off"))
 	}
-	return l
+	return lignes
 }
 
 func (m *menu) activerProfil() {
