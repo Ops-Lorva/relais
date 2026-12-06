@@ -1,0 +1,21 @@
+{{define "titre"}}{{with .Donnees.Groupe}}{{.Nom}}{{else}}{{t "rights.new"}}{{end}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}{{$g := $v.Groupe}}{{$fige := and $g $g.Systeme}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
+<div class="split">{{template "sousnav-reglages" (sousnav $.Utilisateur "users")}}<div class="stack">
+<form id="f-groupe" method="post" action="/settings/rights{{with $g}}/{{.ID}}{{end}}" data-elevation>
+<div class="ph"><h2 class="h2" style="margin:0"><a href="/settings/users">{{t "users.title"}}</a> / <a href="/settings/rights">{{t "rights.title"}}</a> / {{with $g}}{{.Nom}}{{else}}{{t "rights.new"}}{{end}}</h2>
+<div class="r">
+{{- if and $g $g.Archivable}}<details class="conf"><summary class="btn sm warn">{{t "rights.archive"}}</summary><button class="btn sm warn" type="submit" form="f-archive">{{t "rights.archive.confirm" $g.Nom}}</button></details>{{end}}
+<a class="btn" href="/settings/rights">{{t "rights.cancel"}}</a>{{if not $fige}}<button class="btn pri" type="submit">{{if $g}}{{t "rights.save"}}{{else}}{{t "rights.create"}}{{end}}</button>{{end}}</div></div>
+{{with $.Message}}<p><span class="badge{{if $v.Ko}} ko{{else}} ok{{end}}">{{.}}</span></p>{{end}}
+<div class="colw">
+<div class="card"><h2>{{t "rights.group"}}</h2><div class="form">
+<label for="f-nom">{{t "rights.col.name"}}</label><input class="in" id="f-nom" name="nom" value="{{$v.Nom}}" maxlength="60" required{{if $fige}} disabled{{end}}>
+</div></div>
+{{- range $v.Sections}}
+<div class="card"><h2>{{.Titre}}</h2><div class="droits">
+{{- range .Droits}}<label class="case"><input type="checkbox" name="droits" value="{{.Code}}"{{if .Coche}} checked{{end}}{{if $fige}} disabled{{end}}>{{.Libelle}}</label>{{end}}
+</div></div>
+{{- end}}
+</div></form>
+{{- if and $g $g.Archivable}}<form id="f-archive" method="post" action="/settings/rights/{{$g.ID}}/archive" data-elevation></form>{{end}}
+</div></div>{{end}}

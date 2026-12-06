@@ -16,12 +16,13 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
 var (
 	lea        = &app.Utilisateur{ID: 1, Nom: "Léa", Role: "admin", TousSites: true}
-	technicien = &app.Utilisateur{ID: 99, Nom: "Tom", Role: "technicien", TousSites: true}
+	technicien = &app.Utilisateur{ID: 99, Nom: "Tom", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
 )
 
 // page monte le paquet derrière auth.Middleware et rend une fonction qui

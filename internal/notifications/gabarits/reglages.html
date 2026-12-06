@@ -1,6 +1,6 @@
 {{define "titre"}}{{t "notifications.settings.title"}}{{end}}
 {{define "contenu"}}{{$v := .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
-<div class="split">{{template "sousnav-reglages" "notifications"}}<div class="stack">
+<div class="split">{{template "sousnav-reglages" (sousnav $.Utilisateur "notifications")}}<div class="stack">
 {{with .Message}}<p><span class="badge{{if $v.Ko}} ko{{else}} ok{{end}}">{{.}}</span></p>{{end}}
 {{with $v.Secret}}<div class="card"><h2>{{t "notifications.webhook.secret"}}</h2><div class="mono" style="font-size:13px;overflow-wrap:anywhere" data-secret>{{.}}</div></div>{{end}}
 <div class="card"><h2>{{t "notifications.smtp.title"}}</h2>

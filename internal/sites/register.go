@@ -15,14 +15,14 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
 	}
 	mux.HandleFunc("GET /sites", avec(liste))
-	mux.HandleFunc("GET /sites/search", auth.Admin(avec(rechercher)))
-	mux.HandleFunc("GET /sites/new", auth.Admin(avec(pageNouveau)))
-	mux.HandleFunc("POST /sites/new", auth.Admin(avec(creer)))
-	mux.HandleFunc("GET /sites/groups", auth.Admin(avec(listeGroupes)))
-	mux.HandleFunc("POST /sites/groups", auth.Admin(avec(creerGroupe)))
+	mux.HandleFunc("GET /sites/search", gerer(avec(rechercher)))
+	mux.HandleFunc("GET /sites/new", gerer(avec(pageNouveau)))
+	mux.HandleFunc("POST /sites/new", gerer(avec(creer)))
+	mux.HandleFunc("GET /sites/groups", gerer(avec(listeGroupes)))
+	mux.HandleFunc("POST /sites/groups", gerer(avec(creerGroupe)))
 	mux.HandleFunc("GET /sites/{id}", avec(voir))
-	mux.HandleFunc("GET /sites/{id}/edit", auth.Admin(avec(pageModifier)))
-	mux.HandleFunc("POST /sites/{id}/edit", auth.Admin(avec(enregistrer)))
+	mux.HandleFunc("GET /sites/{id}/edit", gerer(avec(pageModifier)))
+	mux.HandleFunc("POST /sites/{id}/edit", gerer(avec(enregistrer)))
 	mux.HandleFunc("POST /sites/{id}/files", auth.ElevationSiJeton(d, avec(deposer)))
 	mux.HandleFunc("POST /sites/{id}/files/{fid}/send", envoyerVers(d))
 	// /sites/groups/{gid}, /sites/groups/new, /sites/groups/{gid}/retire et

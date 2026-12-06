@@ -17,6 +17,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 // lignesPermises sont les seules lignes d'un fichier généré : commentaire,
@@ -52,7 +53,7 @@ func hubConfig(t *testing.T) *app.Deps {
 	return d
 }
 
-var lea = &app.Utilisateur{ID: 1, Nom: "Léa", Role: "technicien", Sites: []int64{1}}
+var lea = &app.Utilisateur{ID: 1, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
 
 // TestConfigSSH : un bloc du hub avec sa clé, un bloc par boîtier visible,
 // rien pour un boîtier d'un autre site ou révoqué ; l'admin voit tout.
@@ -269,7 +270,7 @@ func TestConfigSSHAvecOpenSSH(t *testing.T) {
 	b.d.Cfg.SSHListen, b.d.Cfg.SSHHote, b.d.Cfg.SSHPort = ":"+port, hote, port
 	dossier := t.TempDir()
 	chemin := filepath.Join(dossier, "relais.conf")
-	f, err := ConfigSSH(context.Background(), b.d, &app.Utilisateur{ID: 1, Role: "technicien", Sites: []int64{1}}, "lea", chemin, "fr")
+	f, err := ConfigSSH(context.Background(), b.d, &app.Utilisateur{ID: 1, Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}, "lea", chemin, "fr")
 	if err != nil {
 		t.Fatal(err)
 	}

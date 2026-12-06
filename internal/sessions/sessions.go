@@ -17,6 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/connexions"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -99,8 +100,9 @@ func scanner(ctx context.Context, sc interface{ Scan(...any) error }) (session, 
 	return s, err
 }
 
-// chercher rend la session id si u voit son boîtier ; ok faux sinon, sans
-// distinguer l'absente de l'invisible.
+// chercher rend la session id si u voit son boîtier et peut la relire
+// (sessions.toutes, ou sessions.siennes pour une session qu'il a
+// ouverte) ; ok faux sinon, sans distinguer l'absente de l'invisible.
 func chercher(r *http.Request, d *app.Deps) (session, bool, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -113,8 +115,20 @@ func chercher(r *http.Request, d *app.Deps) (session, bool, error) {
 	if err != nil {
 		return session{}, false, err
 	}
-	if !auth.PeutVoirSite(app.UtilisateurDe(r.Context()), s.SiteID) {
+	u := app.UtilisateurDe(r.Context())
+	if !auth.PeutVoirSite(u, s.SiteID) {
 		return session{}, false, nil
+	}
+	if !u.Peut(droits.SessionsToutes) {
+		// Sans sessions.toutes : les siennes seulement, avec sessions.siennes.
+		var sienne bool
+		err := d.DB.QueryRowContext(r.Context(), `SELECT IFNULL(ouverte_par = ?, 0) FROM sessions_terminal WHERE id = ?`, u.ID, id).Scan(&sienne)
+		if err != nil {
+			return session{}, false, err
+		}
+		if !sienne || !u.Peut(droits.SessionsSiennes) {
+			return session{}, false, nil
+		}
 	}
 	return s, true, nil
 }
@@ -145,7 +159,16 @@ func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	v := vueListe{Boitier: entier("device"), Personne: entier("user")}
 	avant := entier("before")
-	filtre, fargs := auth.FiltreBoitiers(app.UtilisateurDe(ctx), "b")
+	u := app.UtilisateurDe(ctx)
+	filtre, fargs := auth.FiltreBoitiers(u, "b")
+	switch {
+	case u.Peut(droits.SessionsToutes):
+	case u.Peut(droits.SessionsSiennes):
+		v.Personne = u.ID
+	default:
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
+		return
+	}
 
 	err := func() error {
 		requete := selectSession + ` WHERE ` + filtre

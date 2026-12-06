@@ -1,4 +1,4 @@
-{{define "contenu"}}{{with .Donnees}}{{$admin := .Tete.Admin}}{{template "tete-site" .Tete}}
+{{define "contenu"}}{{with .Donnees}}{{$admin := peut $.Utilisateur "utilisateurs.gerer"}}{{template "tete-site" .Tete}}
 {{- if .Lignes}}
 <div class="tw"><table class="t">
 <thead><tr><th>{{t "sites.access.user"}}</th><th>{{t "sites.access.role"}}</th><th>{{t "sites.access.by"}}</th><th><span class="sr">{{t "sites.access.state"}}</span></th></tr></thead>

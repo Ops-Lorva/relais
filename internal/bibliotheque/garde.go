@@ -7,6 +7,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 // Garde des dossiers de site : un dossier (et ce qu'il contient) d'un site
@@ -32,7 +33,7 @@ const reservesAdmin = `SELECT id FROM (WITH RECURSIVE reserves (id) AS (
 // la bibliothèque (paramètres de scripts, opérations) le reprend.
 func FiltreDossiers(u *app.Utilisateur, alias string) (string, []any) {
 	filtre, args := auth.FiltreBoitiers(u, alias)
-	if u != nil && u.EstAdmin() {
+	if u != nil && u.Peut(droits.BibliothequeGerer) {
 		return filtre, args
 	}
 	col := "id"

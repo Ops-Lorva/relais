@@ -10,6 +10,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 // ErrCleAutre : la clé vue n'a plus l'empreinte que l'admin a lue (elle a
@@ -87,7 +88,7 @@ func AccepterCleHote(ctx context.Context, d *app.Deps, u *app.Utilisateur, boiti
 	if err := boitierPour(ctx, d, u, boitierID); err != nil {
 		return err
 	}
-	if !u.EstAdmin() {
+	if !u.Peut(droits.AdressesGerer) {
 		return ErrInterdit
 	}
 	a, err := AdresseDeclaree(ctx, d, boitierID, valeur)

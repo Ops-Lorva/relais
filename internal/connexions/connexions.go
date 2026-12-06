@@ -23,6 +23,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
@@ -231,14 +232,16 @@ func boitierPour(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID
 	return nil
 }
 
-// adressesPour contrôle que u peut déclarer ou retirer une adresse SSH du
-// boîtier : admin seulement (M1 de l'audit v1 : une adresse déclarée
-// reçoit des secrets du coffre), ErrInterdit pour un technicien du site.
-func adressesPour(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64) error {
+// adressesPour contrôle que u voit le boîtier et a l'un des droits
+// donnés (M1 de l'audit v1 : une adresse déclarée reçoit des secrets du
+// coffre), ErrInterdit sinon. Déclarer une adresse SSH : adresses.gerer
+// ou ssh.libre ; la retirer, accepter une clé d'hôte changée :
+// adresses.gerer.
+func adressesPour(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, codes ...string) error {
 	if err := boitierPour(ctx, d, u, boitierID); err != nil {
 		return err
 	}
-	if !u.EstAdmin() {
+	if !u.PeutUn(codes...) {
 		return ErrInterdit
 	}
 	return nil
@@ -310,13 +313,13 @@ func RevenirAuNomLu(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitie
 }
 
 // AjouterSSH déclare l'adresse SSH a:port sur le boîtier : un secret du
-// coffre peut désormais y partir. Admin seulement (adressesPour) ;
+// coffre peut désormais y partir. Droit adresses.gerer ou ssh.libre ;
 // l'élévation est exigée par la route. Adresse IPv4 privée seulement
 // (agentproto.AdressePrivee, la règle que l'agent applique), comme
 // l'ajout à la main de la 0.6 (ErrAdresse) ; une adresse par type et par
 // boîtier (ErrDejaDeclaree). Journalisé.
 func AjouterSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, a netip.Addr, port int) (int64, error) {
-	if err := adressesPour(ctx, d, u, boitierID); err != nil {
+	if err := adressesPour(ctx, d, u, boitierID, droits.AdressesGerer, droits.SSHLibre); err != nil {
 		return 0, err
 	}
 	if !a.Is4() || !agentproto.AdressePrivee(a) || port < 1 || port > 65535 {
@@ -346,10 +349,10 @@ func AjouterSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID 
 
 // Retirer retire une adresse déclarée (retiree_le) : la ligne reste, mais
 // l'adresse n'est plus listée ni déclarée. Une console ne se retire pas
-// (ErrInconnue). Mêmes droits qu'AjouterSSH, élévation exigée par la
+// (ErrInconnue). Droit adresses.gerer, élévation exigée par la
 // route. Journalisé.
 func Retirer(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, valeur string) error {
-	if err := adressesPour(ctx, d, u, boitierID); err != nil {
+	if err := adressesPour(ctx, d, u, boitierID, droits.AdressesGerer); err != nil {
 		return err
 	}
 	c, ok := lireValeur(valeur)

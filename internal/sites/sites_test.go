@@ -9,12 +9,13 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 var (
 	admin    = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
-	lea      = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", TousSites: true}
-	marcNord = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Sites: []int64{1}}
+	lea      = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
+	marcNord = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
 )
 
 func preparer(t *testing.T) (*app.Deps, *http.ServeMux) {

@@ -1,6 +1,6 @@
 {{define "titre"}}{{.Titre}}{{end}}
 {{define "contenu"}}{{$v := .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
-<div class="split">{{template "sousnav-reglages" "notifications"}}<div class="stack">
+<div class="split">{{template "sousnav-reglages" (sousnav $.Utilisateur "notifications")}}<div class="stack">
 <form method="post" action="/settings/notifications/webhooks{{with $v.ID}}/{{.}}{{end}}">
 <div class="ph"><h2 class="h2" style="margin:0"><a href="/settings/notifications">{{t "notifications.settings.title"}}</a> / {{if $v.ID}}{{$v.Ancien}}{{else}}{{t "notifications.webhook.new"}}{{end}}</h2>
 <div class="r">{{if $v.ID}}<button class="btn sm" type="submit" formaction="/settings/notifications/webhooks/{{$v.ID}}/test" formnovalidate>{{t "notifications.webhook.test"}}</button>

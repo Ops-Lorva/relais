@@ -7,11 +7,12 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 var (
 	admin    = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
-	marcNord = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Sites: []int64{1}}
+	marcNord = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
 )
 
 // donnees prépare : Clinique Nord (1), Cabinet Est (2) ; Relais-04 sur

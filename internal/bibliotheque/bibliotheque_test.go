@@ -25,11 +25,12 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 var (
 	admin      = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: true}
-	technicien = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", TousSites: true}
+	technicien = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
 )
 
 // hub rend des dépendances de test, avec Bruno (admin) et Léa
@@ -504,7 +505,7 @@ func TestBibliothequeLangues(t *testing.T) {
 // « Boîtiers ». Un technicien ne voit ni ne vise un boîtier d'un autre site.
 func TestEnvoiVersBoitier(t *testing.T) {
 	d, mux := hub(t)
-	lea := &app.Utilisateur{ID: 3, Nom: "Lea", Role: "technicien", Sites: []int64{1}}
+	lea := &app.Utilisateur{ID: 3, Nom: "Lea", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
 	for _, q := range []string{
 		`INSERT INTO utilisateurs (id, email, nom, role, mdp_hash, cree_le) VALUES (3, 'lea3@example.test', 'Lea', 'technicien', 'x', 0)`,
 		`INSERT INTO sites (id, nom, cree_le) VALUES (1, 'Clinique Nord', 0), (2, 'Cabinet Est', 0)`,

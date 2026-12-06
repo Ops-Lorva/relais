@@ -6,6 +6,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 // ErrRefuse : l'utilisateur n'est ni admin ni technicien du site du
@@ -15,9 +16,10 @@ var ErrRefuse = errors.New("executions: utilisateur sans droit d'agir sur ce bo�
 // peutLancerPour dit si u peut lancer, sur un boîtier du site siteID, un
 // script qui agit sur l'équipement : admin, ou technicien du site (tous
 // sites, ou ce site nommément ; un boîtier sans site : admin seulement).
-// Tout autre rôle est refusé : auth.PeutAgir.
+// Tout autre rôle est refusé : auth.PeutAgir. Il faut aussi le droit
+// scripts.lancer.
 func peutLancerPour(u *app.Utilisateur, siteID *int64) bool {
-	return auth.PeutAgir(u, siteID)
+	return auth.PeutAgir(u, siteID) && u.Peut(droits.ScriptsLancer)
 }
 
 // LancerPour lance, à la demande de u, le script de rôle scriptID sur le

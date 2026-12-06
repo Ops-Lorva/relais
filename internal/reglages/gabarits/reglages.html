@@ -1,6 +1,6 @@
 {{define "titre"}}{{t "ui.nav.settings"}}{{end}}
 {{define "contenu"}}{{with .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
-<div class="split">{{template "sousnav-reglages" "devices"}}<div class="stack">
+<div class="split">{{template "sousnav-reglages" (sousnav $.Utilisateur "devices")}}<div class="stack">
 {{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
 {{with .NouveauMdp}}<div class="card"><h2>{{t "settings.wifi.new_password"}}</h2><div class="rows"><div><span><code data-wifi-mdp>{{.}}</code></span><span>{{t "settings.wifi.new_password.once"}}</span></div></div></div>{{end}}
 <div class="card"><h2>{{t "settings.wifi.management"}}<span class="r"><form method="post" action="/settings/wifi/management" data-elevation><button class="sw" type="submit" name="wifi_gestion" value="{{if .WifiGestion}}0{{else}}1{{end}}" role="switch" aria-checked="{{.WifiGestion}}" aria-label="{{t "settings.wifi.management"}}"></button></form></span></h2>

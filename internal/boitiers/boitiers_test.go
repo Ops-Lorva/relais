@@ -17,6 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/connexions"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
 	"github.com/Ops-Lorva/relais/internal/store"
@@ -25,10 +26,10 @@ import (
 
 var (
 	admin = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
-	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", TousSites: true}
+	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
 	// Marc : Clinique Nord, et le site par défaut comme tout technicien
 	// (sites_visibles).
-	marcNord = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Sites: []int64{1, 9}}
+	marcNord = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1, 9}}
 )
 
 // parc prépare : Clinique Nord (1), Cabinet Est (2), Bureau (9, site par
@@ -335,11 +336,19 @@ func TestApercuConnexionsNomAffiche(t *testing.T) {
 			t.Errorf("aperçu sans %q", m)
 		}
 	}
-	// Déclarer ou retirer une adresse SSH : admin seulement (M1).
-	for _, m := range []string{"/connections/ssh:192.0.2.10/retire", `action="/devices/4/connections/ssh"`, "Ajouter une adresse SSH"} {
-		if strings.Contains(html, m) {
-			t.Errorf("technicienne : %q proposé", m)
-		}
+	// Retirer une adresse SSH : droit adresses.gerer (M1) ; la déclarer :
+	// adresses.gerer ou ssh.libre, que le groupe Technicien livré a.
+	if m := "/connections/ssh:192.0.2.10/retire"; strings.Contains(html, m) {
+		t.Errorf("technicienne : %q proposé", m)
+	}
+	if !strings.Contains(html, `action="/devices/4/connections/ssh" data-elevation`) {
+		t.Error("technicienne : déclaration d'une adresse SSH absente")
+	}
+	sans := *lea
+	sans.Droits = droits.Technicien()
+	delete(sans.Droits, droits.SSHLibre)
+	if h := faire(t, mux, &sans, "GET", "/devices/4", nil).Body.String(); strings.Contains(h, `action="/devices/4/connections/ssh"`) {
+		t.Error("sans ssh.libre : déclaration d'une adresse SSH proposée")
 	}
 	html = faire(t, mux, admin, "GET", "/devices/4", nil).Body.String()
 	for _, m := range []string{`action="/devices/4/connections/ssh:192.0.2.10/retire" data-elevation`,
@@ -356,10 +365,9 @@ func TestApercuConnexionsNomAffiche(t *testing.T) {
 	if !strings.Contains(html, `<span class="pn">Coeur</span>`) || !strings.Contains(html, `action="/devices/4/connections/console:console1/name/reset"`) || strings.Contains(html, "console 1 · nom lu") {
 		t.Errorf("nom choisi :\n%s", html)
 	}
-	// Marc voit Relais-03 (Bureau, site par défaut) et y agit (renommer),
-	// sans déclarer d'adresse.
+	// Marc voit Relais-03 (Bureau, site par défaut) et y agit.
 	html = faire(t, mux, marcNord, "GET", "/devices/3", nil).Body.String()
-	if strings.Contains(html, `action="/devices/3/connections/ssh"`) || !strings.Contains(html, "Aucune connexion") {
+	if !strings.Contains(html, `action="/devices/3/connections/ssh"`) || !strings.Contains(html, "Aucune connexion") {
 		t.Errorf("Marc, Relais-03 :\n%s", html)
 	}
 }

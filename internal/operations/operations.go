@@ -25,6 +25,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -78,9 +79,10 @@ var (
 
 // peutPreparer dit si u peut préparer, annuler ou modifier une opération
 // sur un boîtier du site siteID : admin, ou technicien de tous les sites ou
-// de ce site nommément (boîtier sans site : admin seulement) : auth.PeutAgir.
+// de ce site nommément (boîtier sans site : admin seulement) : auth.PeutAgir,
+// avec le droit scripts.lancer.
 func peutPreparer(u *app.Utilisateur, siteID *int64) bool {
-	return auth.PeutAgir(u, siteID)
+	return auth.PeutAgir(u, siteID) && u.Peut(droits.ScriptsLancer)
 }
 
 // Register monte /operations, /operations/new, /operations/{id} (lien des

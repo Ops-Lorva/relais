@@ -36,11 +36,11 @@ var pages = ui.Analyser(gabarits, "gabarits/*.html")
 // Register monte les routes du paquet.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /scripts", func(w http.ResponseWriter, r *http.Request) { liste(w, r, d, http.StatusOK, "") })
-	mux.HandleFunc("POST /scripts", auth.Admin(func(w http.ResponseWriter, r *http.Request) { importerHTTP(w, r, d) }))
+	mux.HandleFunc("POST /scripts", gerer(func(w http.ResponseWriter, r *http.Request) { importerHTTP(w, r, d) }))
 	mux.HandleFunc("GET /scripts/{id}", func(w http.ResponseWriter, r *http.Request) { detail(w, r, d) })
-	mux.HandleFunc("POST /scripts/{id}/retire", auth.Admin(func(w http.ResponseWriter, r *http.Request) { retirerHTTP(w, r, d) }))
+	mux.HandleFunc("POST /scripts/{id}/retire", gerer(func(w http.ResponseWriter, r *http.Request) { retirerHTTP(w, r, d) }))
 	mux.HandleFunc("GET /scripts/sources/{id}", func(w http.ResponseWriter, r *http.Request) { detailSource(w, r, d) })
-	mux.HandleFunc("POST /scripts/sources/{id}/copy", auth.Admin(func(w http.ResponseWriter, r *http.Request) { copierHTTP(w, r, d) }))
+	mux.HandleFunc("POST /scripts/sources/{id}/copy", gerer(func(w http.ResponseWriter, r *http.Request) { copierHTTP(w, r, d) }))
 }
 
 // Clés de traduction des valeurs stockées de l'état et du public.

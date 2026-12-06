@@ -10,6 +10,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/identifiants"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -67,7 +68,7 @@ func ongletsSites(ctx context.Context, d *app.Deps, u *app.Utilisateur, actif st
 		return nil, err
 	}
 	o := []ui.Onglet{{Libelle: i18n.TC(ctx, "sites.list.title"), URL: "/sites", Compte: strconv.Itoa(n), On: actif == "sites"}}
-	if u.EstAdmin() {
+	if u.Peut(droits.SitesGerer) {
 		var g int
 		if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM groupes_en_cours`).Scan(&g); err != nil {
 			return nil, err
@@ -83,7 +84,7 @@ func plier(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
-	v := vueListe{Admin: u.EstAdmin(), Q: strings.TrimSpace(r.URL.Query().Get("q"))}
+	v := vueListe{Admin: u.Peut(droits.SitesGerer), Q: strings.TrimSpace(r.URL.Query().Get("q"))}
 	if len(v.Q) > 100 {
 		v.Q = v.Q[:100]
 	}

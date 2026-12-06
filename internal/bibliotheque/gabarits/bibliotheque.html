@@ -1,4 +1,4 @@
-{{define "contenu"}}{{$v := .Donnees}}{{$admin := estAdmin .Utilisateur}}{{$glisser := $admin}}
+{{define "contenu"}}{{$v := .Donnees}}{{$admin := peut .Utilisateur "bibliotheque.gerer"}}{{$glisser := $admin}}
 <div class="ph"><h1>{{t "library.title"}}</h1>
 {{- if $v.Disque}}<span class="gauge" title="{{t "library.storage.title"}}" aria-hidden="true"><i style="width:{{$v.Stockage.Pourcent}}%"></i></span><span class="muted">{{t "library.storage.title"}} {{t "library.storage.short" (taille $v.Stockage.Utilise) (taille $v.Stockage.Total)}}</span>{{end}}
 {{- if $glisser}}<div class="r"><details class="ren"><summary class="btn">{{t "library.new_folder"}}</summary>
@@ -63,9 +63,9 @@
 {{- with .Cibles}}<form class="inl" method="post" action="/library/files/{{$f.ID}}/send" style="margin-top:8px"{{if $p.Sensible}} data-elevation{{end}}><select class="sel" name="boitier" aria-label="{{t "library.send.device"}}">{{range .}}<option value="{{.ID}}">{{.Nom}}</option>{{end}}</select><select class="sel" name="duree" aria-label="{{t "library.send.duration"}}">{{range $p.Durees}}<option value="{{.}}">{{t "library.send.hours" .}}</option>{{end}}</select><button class="btn sm pri" type="submit">{{t "library.send.submit"}}</button></form>{{end}}
 </div>
 {{- end}}
-{{- if estAdmin $.Utilisateur}}
+{{- if peut $.Utilisateur "bibliotheque.gerer"}}
 <div class="ds"><h3>{{t "library.move"}}</h3><form class="inl" method="post" action="/library/files/{{$f.ID}}/move"{{if .Sensible}} data-elevation{{end}}><select class="sel" name="dossier" aria-label="{{t "library.folder"}}">{{range .Dossiers}}<option value="{{.ID}}"{{if eq .ID $f.DossierID}} selected{{end}}>{{.Option}}</option>{{end}}</select><button class="btn sm" type="submit">{{t "library.move"}}</button></form></div>
 {{- end}}
 <div class="ds"><div class="acts">{{if .Sensible}}<form method="post" action="/library/files/{{$f.ID}}/download" data-elevation><button class="btn" type="submit" style="width:100%">{{t "library.download"}}</button></form>{{else}}<a class="btn" href="/library/files/{{$f.ID}}/download">{{t "library.download"}}</a>{{end}}<a class="btn" href="/library/files/{{$f.ID}}">{{t "library.open"}}</a></div></div>
 </aside>{{end}}{{end}}
-{{define "scripts"}}{{if or (estAdmin .Utilisateur) .Donnees.Deposer}}<script src="/static/js/bibliotheque.js"></script>{{end}}{{end}}
+{{define "scripts"}}{{if or (peut .Utilisateur "bibliotheque.gerer") .Donnees.Deposer}}<script src="/static/js/bibliotheque.js"></script>{{end}}{{end}}

@@ -19,6 +19,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
@@ -55,7 +56,8 @@ var raisons = map[string]string{
 // flux RFB de l'écran d'un navigateur du boîtier ouvert sur l'adresse,
 // en messages binaires dans les deux sens. La session doit être
 // revalidée (auth.ExigerElevation, jeton en sous-protocole) ; le compte
-// doit voir le site du boîtier. Une fin anormale ferme le websocket avec
+// doit voir le site du boîtier et avoir le droit web.ouvrir ; sans
+// web.libre, l'hôte doit être une adresse déclarée du boîtier. Une fin anormale ferme le websocket avec
 // le code 4000 et sa raison traduite. Chaque ouverture est écrite au
 // journal (journal.web_opened, hôte visé) et publie terminal.ouvert.
 func (e *ecrans) servir() http.HandlerFunc {
@@ -79,6 +81,10 @@ func (e *ecrans) servir() http.HandlerFunc {
 		if err != nil {
 			log.Printf("ecranweb: %s : %v", r.URL.Path, err)
 			ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(ctx, "ui.error.internal"))
+			return
+		}
+		if !u.Peut(droits.WebOuvrir) || !u.Peut(droits.WebLibre) && !declaree(ctx, e.d, id, cible) {
+			ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
 			return
 		}
 		if !e.d.Agents.EnLigne(id) {

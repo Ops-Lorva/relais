@@ -14,6 +14,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 // page monte le paquet et rend une fonction qui envoie une requête au nom
@@ -37,7 +38,7 @@ func page(t *testing.T, d *app.Deps) func(u *app.Utilisateur, methode, chemin st
 	}
 }
 
-var technicien = &app.Utilisateur{ID: 99, Nom: "Tom", Role: "technicien", TousSites: true}
+var technicien = &app.Utilisateur{ID: 99, Nom: "Tom", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
 
 func TestPagesAdminSeulement(t *testing.T) {
 	d := apptest.Deps(t)

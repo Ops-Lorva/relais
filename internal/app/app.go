@@ -5,10 +5,13 @@ package app
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"net/netip"
+	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
@@ -140,12 +143,64 @@ type Utilisateur struct {
 	ID        int64
 	Nom       string
 	Email     string
-	Role      string // "admin" | "technicien"
+	Role      string // "admin" (groupe Administrateur) | "technicien" (tout autre groupe)
 	TousSites bool
 	Sites     []int64 // sites autorisés quand TousSites est faux
+	Droits    Droits  // droits du groupe du compte (internal/droits)
 }
 
-// EstAdmin dit si l'utilisateur a le rôle admin.
+// EstAdmin dit si l'utilisateur est du groupe Administrateur : tous les
+// droits, tous les sites.
 func (u *Utilisateur) EstAdmin() bool {
 	return u != nil && u.Role == "admin"
+}
+
+// Peut dit si l'utilisateur a le droit (code d'internal/droits).
+func (u *Utilisateur) Peut(droit string) bool {
+	switch {
+	case u == nil:
+		return false
+	case u.Role == "admin":
+		return true
+	case !u.Droits[droit]:
+		return false
+	}
+	// Gestion et administration portent sur tout le hub : un compte limité
+	// à certains sites n'en garde que les droits de terrain.
+	return u.TousSites || droits.Terrain(droit)
+}
+
+// PeutUn dit si l'utilisateur a au moins un des droits.
+func (u *Utilisateur) PeutUn(droits ...string) bool {
+	for _, d := range droits {
+		if u.Peut(d) {
+			return true
+		}
+	}
+	return false
+}
+
+// Droits est l'ensemble des droits d'un compte. Il se lit de la colonne
+// droits de la vue utilisateur_droits (« a,b,c »).
+type Droits map[string]bool
+
+// Scan lit la liste « a,b,c ».
+func (d *Droits) Scan(v any) error {
+	var s string
+	switch x := v.(type) {
+	case nil:
+	case string:
+		s = x
+	case []byte:
+		s = string(x)
+	default:
+		return fmt.Errorf("droits : type %T inattendu", v)
+	}
+	*d = Droits{}
+	for _, c := range strings.Split(s, ",") {
+		if c != "" {
+			(*d)[c] = true
+		}
+	}
+	return nil
 }

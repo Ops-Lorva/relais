@@ -9,6 +9,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -25,10 +26,10 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 // Register monte les routes du paquet.
 func Register(mux *http.ServeMux, d *app.Deps) {
-	mux.HandleFunc("GET /users", auth.Admin(pageUtilisateursAncienne))
-	mux.HandleFunc("GET /settings/users", auth.Admin(func(w http.ResponseWriter, r *http.Request) { pageUtilisateurs(w, r, d) }))
-	mux.HandleFunc("GET /settings/users/new", auth.Admin(func(w http.ResponseWriter, r *http.Request) { pageFiche(w, r, d, 0) }))
-	mux.HandleFunc("GET /settings/users/{id}", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /users", gerer(pageUtilisateursAncienne))
+	mux.HandleFunc("GET /settings/users", gerer(func(w http.ResponseWriter, r *http.Request) { pageUtilisateurs(w, r, d) }))
+	mux.HandleFunc("GET /settings/users/new", gerer(func(w http.ResponseWriter, r *http.Request) { pageFiche(w, r, d, 0) }))
+	mux.HandleFunc("GET /settings/users/{id}", gerer(func(w http.ResponseWriter, r *http.Request) {
 		id := idChemin(r)
 		if id == 0 {
 			ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "users.error.not_found"))
@@ -36,12 +37,12 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 		}
 		pageFiche(w, r, d, id)
 	}))
-	mux.HandleFunc("POST /users", auth.Admin(func(w http.ResponseWriter, r *http.Request) { creer(w, r, d) }))
-	mux.HandleFunc("POST /users/{id}", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
-	mux.HandleFunc("POST /users/{id}/disable", auth.Admin(func(w http.ResponseWriter, r *http.Request) { desactiver(w, r, d) }))
-	mux.HandleFunc("POST /users/{id}/enable", auth.Admin(func(w http.ResponseWriter, r *http.Request) { reactiver(w, r, d) }))
-	mux.HandleFunc("POST /users/{id}/invite", auth.Admin(func(w http.ResponseWriter, r *http.Request) { renvoyer(w, r, d) }))
-	mux.HandleFunc("POST /users/{id}/reset-2fa", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { reinitialiserDeuxFA(w, r, d) })))
+	mux.HandleFunc("POST /users", gerer(func(w http.ResponseWriter, r *http.Request) { creer(w, r, d) }))
+	mux.HandleFunc("POST /users/{id}", gerer(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
+	mux.HandleFunc("POST /users/{id}/disable", gerer(func(w http.ResponseWriter, r *http.Request) { desactiver(w, r, d) }))
+	mux.HandleFunc("POST /users/{id}/enable", gerer(func(w http.ResponseWriter, r *http.Request) { reactiver(w, r, d) }))
+	mux.HandleFunc("POST /users/{id}/invite", gerer(func(w http.ResponseWriter, r *http.Request) { renvoyer(w, r, d) }))
+	mux.HandleFunc("POST /users/{id}/reset-2fa", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { reinitialiserDeuxFA(w, r, d) })))
 	mux.HandleFunc("GET /invite/{jeton}", func(w http.ResponseWriter, r *http.Request) { servirInvitation(w, r, d) })
 	mux.HandleFunc("POST /invite/{jeton}", func(w http.ResponseWriter, r *http.Request) { servirInvitation(w, r, d) })
 	mux.HandleFunc("GET /profile", func(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +62,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /profile/ssh-config/token/revoke", func(w http.ResponseWriter, r *http.Request) { revoquerJetonConfig(w, r, d) })
 	lectures := &limiteurLectures{}
 	mux.HandleFunc("GET /ssh-config", func(w http.ResponseWriter, r *http.Request) { lireParJeton(w, r, d, lectures) })
-	mux.HandleFunc("GET /audit", auth.Admin(func(w http.ResponseWriter, r *http.Request) { pageJournal(w, r, d) }))
+	monterGroupesDroits(mux, d)
+	mux.HandleFunc("GET /audit", auth.Droit(func(w http.ResponseWriter, r *http.Request) { pageJournal(w, r, d) }, droits.JournalVoir))
 }
 
 // idChemin lit l'identifiant {id} du chemin ; 0 s'il est invalide.

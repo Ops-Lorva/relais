@@ -189,7 +189,11 @@ func TestBoutEnBoutSSH(t *testing.T) {
 	id := a.Rep.BoitierID
 	attendre(t, "boîtier en ligne", func() bool { return h.P.EnLigne(id) })
 
-	// Déclarer une adresse SSH : admin seulement (M1 de l'audit v1).
+	// Déclarer une adresse SSH : droit adresses.gerer ou ssh.libre (M1 de
+	// l'audit v1). Le groupe Technicien de ce test n'a pas ssh.libre.
+	if _, err := h.D.DB.Exec(`UPDATE groupe_droits SET retire_le = 1 WHERE groupe_id = 2 AND droit = 'ssh.libre'`); err != nil {
+		t.Fatal(err)
+	}
 	exiger(t, "adresse déclarée par un technicien", lea.post(fmt.Sprintf("/devices/%d/connections/ssh", id), url.Values{"adresse": {adresseSSHJ7},
 		"elevation": {lea.elever()}}), http.StatusForbidden)
 	exiger(t, "adresse déclarée", admin.post(fmt.Sprintf("/devices/%d/connections/ssh", id), url.Values{"adresse": {adresseSSHJ7},

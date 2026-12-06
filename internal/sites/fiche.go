@@ -17,6 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/connexions"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/groupes"
 	"github.com/Ops-Lorva/relais/internal/i18n"
@@ -302,7 +303,7 @@ func afficherFichiers(w http.ResponseWriter, r *http.Request, d *app.Deps, code 
 		v.Suivante = adresseFichiers(t.ID, v.D, v.Q, page+1)
 	}
 	u := app.UtilisateurDe(ctx)
-	v.PeutDeposer = auth.PeutAgir(u, &t.ID)
+	v.PeutDeposer = auth.PeutAgir(u, &t.ID) && u.Peut(droits.FichiersSite)
 	if p.Get("side") == "send" && f != 0 && v.PeutDeposer {
 		e := &envoi{Durees: durees}
 		e.Fichier = tous[slices.IndexFunc(tous, func(x fichierSite) bool { return x.ID == f })]
@@ -400,7 +401,7 @@ func deposer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "sites.error.not_found"))
 		return
 	}
-	if !auth.PeutAgir(u, &id) {
+	if !auth.PeutAgir(u, &id) || !u.Peut(droits.FichiersSite) {
 		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
 		return
 	}

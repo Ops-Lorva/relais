@@ -14,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
@@ -480,7 +481,7 @@ func TestConfigurationsSansSiteAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tous := &app.Utilisateur{ID: 3, Nom: "Lea", Role: "technicien", TousSites: true}
+	tous := &app.Utilisateur{ID: 3, Nom: "Lea", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
 	for _, u := range []*app.Utilisateur{lea3, tous} {
 		for _, chemin := range []string{"/library?folder=" + id(conf), "/library?folder=" + id(sous), "/library/files/" + id(f), "/library/files/" + id(f) + "/download"} {
 			if w := lire(mux, chemin, u); w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "sw-orphelin") {

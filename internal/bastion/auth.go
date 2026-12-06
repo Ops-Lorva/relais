@@ -162,8 +162,8 @@ func (s *Serveur) cleActive(ctx context.Context, utilisateurID int64, empreinte 
 func (s *Serveur) utilisateur(ctx context.Context, id int64) (*app.Utilisateur, string, error) {
 	u := &app.Utilisateur{ID: id}
 	var langue string
-	err := s.d.DB.QueryRowContext(ctx, `SELECT nom, email, role, tous_sites, langue FROM utilisateurs WHERE id = ? AND actif = 1`, id).
-		Scan(&u.Nom, &u.Email, &u.Role, &u.TousSites, &langue)
+	err := s.d.DB.QueryRowContext(ctx, `SELECT nom, email, role, (SELECT droits FROM utilisateur_droits WHERE utilisateur_id = utilisateurs.id), tous_sites, langue FROM utilisateurs WHERE id = ? AND actif = 1`, id).
+		Scan(&u.Nom, &u.Email, &u.Role, &u.Droits, &u.TousSites, &langue)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, "", nil
 	}

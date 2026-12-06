@@ -24,6 +24,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
@@ -69,9 +70,9 @@ func nettoyerNom(nom string) (string, error) {
 	return nom, nil
 }
 
-// admin refuse tout compte qui n'est pas admin.
+// admin refuse tout compte sans le droit sites.gerer.
 func admin(u *app.Utilisateur) error {
-	if !u.EstAdmin() {
+	if !u.Peut(droits.SitesGerer) {
 		return ErrRefuse
 	}
 	return nil

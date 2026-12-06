@@ -14,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
@@ -66,7 +67,7 @@ func TestShellElevation(t *testing.T) {
 // TestShellAutreSite : ni la page ni le shell d'un boîtier invisible.
 func TestShellAutreSite(t *testing.T) {
 	b := nouveauBanc(t)
-	limite := &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Sites: []int64{2}}
+	limite := &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{2}}
 	for _, url := range []string{"/devices/1/terminal?c=shell", "/devices/99/terminal?c=shell", "/devices/x/shell",
 		"/ws/terminal?device=1&type=shell", "/ws/terminal?device=99&type=shell"} {
 		w := httptest.NewRecorder()

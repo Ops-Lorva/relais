@@ -14,6 +14,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
@@ -136,7 +137,7 @@ func (s *Serveur) canal(ctx context.Context, sc *ssh.ServerConn, utilisateurID i
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		log.Printf("bastion: boîtier %q : %v", dt.Hote, err)
 	}
-	if err != nil || !auth.PeutVoirSite(u, site) {
+	if err != nil || !auth.PeutVoirSite(u, site) || !u.Peut(droits.ConsoleOuvrir) {
 		refus(nch, ssh.Prohibited, langue, "bastion.refus.cible")
 		return
 	}
@@ -232,7 +233,7 @@ func (s *Serveur) toujoursPermis(ctx context.Context, utilisateurID int64, empre
 	if err != nil {
 		return false, err
 	}
-	return auth.PeutVoirSite(u, site), nil
+	return auth.PeutVoirSite(u, site) && u.Peut(droits.ConsoleOuvrir), nil
 }
 
 // relayer copie les octets dans les deux sens jusqu'à la fin de l'un

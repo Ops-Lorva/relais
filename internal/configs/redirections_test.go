@@ -10,11 +10,12 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 var (
 	adminEssai = &app.Utilisateur{ID: 1, Nom: "Admin", Role: "admin", TousSites: true}
-	sudEssai   = &app.Utilisateur{ID: 3, Nom: "Tech Sud", Role: "technicien", Sites: []int64{2}}
+	sudEssai   = &app.Utilisateur{ID: 3, Nom: "Tech Sud", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{2}}
 )
 
 func rediriger(mux http.Handler, chemin string, u *app.Utilisateur) *httptest.ResponseRecorder {

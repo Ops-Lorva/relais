@@ -8,13 +8,14 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 // nina : technicienne sans aucun droit ; sa session porte le site par
 // défaut (sites_visibles), comme celle de Marc.
 var (
-	ninaBureau = &app.Utilisateur{ID: 5, Nom: "Nina", Role: "technicien", Sites: []int64{9}}
-	marcBureau = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Sites: []int64{1, 9}}
+	ninaBureau = &app.Utilisateur{ID: 5, Nom: "Nina", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{9}}
+	marcBureau = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1, 9}}
 )
 
 // preparerBureau ajoute au jeu de preparer le site par défaut « Bureau »

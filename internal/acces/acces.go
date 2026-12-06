@@ -213,8 +213,8 @@ func revoir(ctx context.Context, d *app.Deps, e evenements.Evenement, utilisateu
 func charger(ctx context.Context, db *sql.DB, id int64) (u *app.Utilisateur, nom string, err error) {
 	var actif bool
 	u = &app.Utilisateur{ID: id}
-	err = db.QueryRowContext(ctx, `SELECT nom, email, role, tous_sites, actif FROM utilisateurs WHERE id = ?`, id).
-		Scan(&u.Nom, &u.Email, &u.Role, &u.TousSites, &actif)
+	err = db.QueryRowContext(ctx, `SELECT nom, email, role, (SELECT droits FROM utilisateur_droits WHERE utilisateur_id = utilisateurs.id), tous_sites, actif FROM utilisateurs WHERE id = ?`, id).
+		Scan(&u.Nom, &u.Email, &u.Role, &u.Droits, &u.TousSites, &actif)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, "", nil
 	}

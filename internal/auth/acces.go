@@ -10,7 +10,21 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Admin réserve un gestionnaire aux admins : 403 pour les autres.
+// Droit réserve un gestionnaire aux comptes qui ont le droit (code
+// d'internal/droits) ou, s'il y en a plusieurs, l'un d'eux : 403 pour
+// les autres.
+func Droit(h http.HandlerFunc, droits ...string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !app.UtilisateurDe(r.Context()).PeutUn(droits...) {
+			ui.Erreur(w, r, http.StatusForbidden, i18n.TC(r.Context(), "auth.error.forbidden"))
+			return
+		}
+		h(w, r)
+	}
+}
+
+// Admin réserve un gestionnaire au groupe Administrateur : 403 pour les
+// autres.
 func Admin(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !app.UtilisateurDe(r.Context()).EstAdmin() {

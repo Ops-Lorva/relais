@@ -12,13 +12,14 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
 var (
 	bruno = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: true}
-	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Sites: []int64{1}}
-	marc  = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Sites: []int64{2}}
+	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
+	marc  = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{2}}
 )
 
 // banc prépare un hub : Bruno (admin, fr), Léa (technicienne du site 1,

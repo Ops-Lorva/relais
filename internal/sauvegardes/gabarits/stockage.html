@@ -1,6 +1,6 @@
 {{define "titre"}}{{t "ui.settings.data"}}{{end}}
 {{define "contenu"}}{{$v := .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
-<div class="split">{{template "sousnav-reglages" "data"}}<div class="stack">
+<div class="split">{{template "sousnav-reglages" (sousnav $.Utilisateur "data")}}<div class="stack">
 {{with .Message}}<p><span class="badge{{if $v.Ko}} ko{{end}}">{{.}}</span></p>{{end}}
 <div class="grid2">
 <div class="card"><h2>{{t "settings.encryption.title"}}</h2><div class="rows">

@@ -16,6 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/store"
@@ -97,7 +98,7 @@ func TestTerminalElevationExigee(t *testing.T) {
 
 func TestTerminalAutreSite(t *testing.T) {
 	b := nouveauBanc(t)
-	limite := &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Sites: []int64{2}}
+	limite := &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{2}}
 	for _, url := range []string{"/ws/terminal?device=1&port=console1", "/ws/terminal?device=99&port=console1"} {
 		w := httptest.NewRecorder()
 		b.hub(limite).ServeHTTP(w, httptest.NewRequest("GET", url, nil))

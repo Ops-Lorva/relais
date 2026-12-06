@@ -16,6 +16,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -59,10 +60,10 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 		}
 	}
 	admin := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
-		return siteVu(auth.Admin(avec(h)))
+		return siteVu(gerer(avec(h)))
 	}
 	eleve := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
-		return siteVu(auth.Admin(auth.ExigerElevation(d, avec(h))))
+		return siteVu(gerer(auth.ExigerElevation(d, avec(h))))
 	}
 	mux.HandleFunc("GET /sites/{id}/credentials", avec(liste))
 	mux.HandleFunc("GET /sites/{id}/credentials/new", admin(pageNouveau))
@@ -72,8 +73,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/retire", eleve(retirerPage))
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/file", eleve(rangerPage))
 	// Révéler : tout utilisateur qui voit le site, sous élévation.
-	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/reveal", siteVu(auth.ExigerElevation(d, avec(revelerPage))))
-	mux.HandleFunc("POST /sites/credentials/file", auth.Admin(auth.ExigerElevation(d, avec(rangerListe))))
+	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/reveal", auth.Droit(siteVu(auth.ExigerElevation(d, avec(revelerPage))), droits.IdentifiantsVoir))
+	mux.HandleFunc("POST /sites/credentials/file", gerer(auth.ExigerElevation(d, avec(rangerListe))))
 
 	mux.HandleFunc("GET /credentials", versSites)
 	mux.HandleFunc("GET /credentials/new", versSites)

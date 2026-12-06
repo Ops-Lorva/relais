@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 )
 
@@ -87,7 +88,7 @@ func egal(a, b []string) bool {
 // TestCoffrePermis : hors admin, le coffre ne vaut que vers une connexion
 // déclarée sur le boîtier.
 func TestCoffrePermis(t *testing.T) {
-	tech := &app.Utilisateur{ID: 2, Role: "technicien"}
+	tech := &app.Utilisateur{ID: 2, Role: "technicien", Droits: droits.Technicien()}
 	for _, c := range []struct {
 		u        *app.Utilisateur
 		declaree bool

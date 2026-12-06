@@ -12,6 +12,7 @@ import (
 	_ "time/tzdata" // fuseaux embarqués : l'image n'a pas forcément /usr/share/zoneinfo
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/statique"
 )
@@ -55,6 +56,8 @@ func fonctions(langue string) template.FuncMap {
 		"taille":   func(v any) string { return taille(langue, v) },
 		"cable":    cable,
 		"estAdmin": estAdmin,
+		"peut":     peut,
+		"sousnav":  sousnavReglages,
 		"avec":     avec,
 		// empreinteCourte : gabarit « empreinte » (composants.html).
 		"empreinteCourte": empreinteCourte,
@@ -245,3 +248,49 @@ func cable(etat string) string {
 }
 
 func estAdmin(u *app.Utilisateur) bool { return u.EstAdmin() }
+
+// peut dit si u a l'un des droits (codes d'internal/droits).
+func peut(u *app.Utilisateur, codes ...string) bool { return u.PeutUn(codes...) }
+
+// pagesReglages donne, dans l'ordre de la sous-navigation, le droit que
+// demande chaque page des Réglages.
+var pagesReglages = []struct{ Cle, URL, Droit string }{
+	{"devices", "/settings/devices", droits.ReglagesGerer},
+	{"network", "/settings/network", droits.ReglagesGerer},
+	{"users", "/settings/users", droits.UtilisateursGerer},
+	{"notifications", "/settings/notifications", droits.ReglagesGerer},
+	{"sources", "/settings/sources", droits.ScriptsGerer},
+	{"data", "/settings/data", droits.ReglagesGerer},
+}
+
+// SousnavReglages est ce que reçoit le gabarit « sousnav-reglages » : la
+// page courante et les pages ouvertes au compte.
+type SousnavReglages struct {
+	Cle   string
+	Pages map[string]bool
+}
+
+// Flotte, Hub disent si un groupe de la sous-navigation a une page.
+func (s SousnavReglages) Flotte() bool { return s.Pages["devices"] || s.Pages["network"] }
+func (s SousnavReglages) Hub() bool {
+	return s.Pages["users"] || s.Pages["notifications"] || s.Pages["sources"] || s.Pages["data"]
+}
+
+func sousnavReglages(u *app.Utilisateur, cle string) SousnavReglages {
+	s := SousnavReglages{Cle: cle, Pages: map[string]bool{}}
+	for _, p := range pagesReglages {
+		s.Pages[p.Cle] = u.Peut(p.Droit)
+	}
+	return s
+}
+
+// entreeReglages rend la première page des Réglages ouverte à u, vide
+// s'il n'en a aucune.
+func entreeReglages(u *app.Utilisateur) string {
+	for _, p := range pagesReglages {
+		if u.Peut(p.Droit) {
+			return p.URL
+		}
+	}
+	return ""
+}

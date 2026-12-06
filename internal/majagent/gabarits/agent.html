@@ -1,6 +1,6 @@
 {{define "titre"}}{{t "majagent.versions.page"}}{{end}}
 {{define "contenu"}}{{$v := .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
-<div class="split">{{template "sousnav-reglages" "devices"}}<div class="stack">
+<div class="split">{{template "sousnav-reglages" (sousnav $.Utilisateur "devices")}}<div class="stack">
 <div class="ph"><h2 class="h2" style="margin:0"><a href="/settings/devices">{{t "ui.settings.devices"}}</a> / {{t "majagent.versions.page"}}</h2></div>
 {{with .Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
 <div class="card"><h2>{{t "majagent.versions.title"}}</h2>

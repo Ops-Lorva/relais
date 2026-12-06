@@ -131,16 +131,16 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, s) }
 	}
 	eleve := func(h func(http.ResponseWriter, *http.Request, *service)) http.HandlerFunc {
-		return auth.Admin(auth.ExigerElevation(d, avec(h)))
+		return gerer(auth.ExigerElevation(d, avec(h)))
 	}
-	mux.HandleFunc("GET /settings/agent", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /settings/agent", gerer(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/settings/devices", http.StatusMovedPermanently)
 	}))
-	mux.HandleFunc("GET /settings/devices/versions", auth.Admin(avec(pageVersions)))
+	mux.HandleFunc("GET /settings/devices/versions", gerer(avec(pageVersions)))
 	// Récupérer et téléverser ne rendent rien déployable sans signature :
 	// pas d'élévation (le formulaire multipart ne la porterait pas).
-	mux.HandleFunc("POST /settings/agent/fetch", auth.Admin(avec(recupererHTTP)))
-	mux.HandleFunc("POST /settings/agent/upload", auth.Admin(avec(televerserHTTP)))
+	mux.HandleFunc("POST /settings/agent/fetch", gerer(avec(recupererHTTP)))
+	mux.HandleFunc("POST /settings/agent/upload", gerer(avec(televerserHTTP)))
 	mux.HandleFunc("POST /settings/agent/sign", eleve(signerHTTP))
 	mux.HandleFunc("POST /settings/agent/deploy", eleve(lancerHTTP))
 	mux.HandleFunc("POST /settings/agent/deployments/{id}/resume", eleve(reprendreHTTP))

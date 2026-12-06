@@ -26,6 +26,56 @@ So protect the hub like the whole fleet:
 - host system kept up to date;
 - backups and master key off the server.
 
+## Rights groups
+
+What an account may do depends on its **rights group** (Settings › Users › Rights groups). An account has one group. The sites it sees are set separately, on its page.
+
+Two groups are shipped:
+
+- **Administrator**: every right, every site. It cannot be changed. One active account always stays in this group.
+- **Technician**: the field rights. It can be changed.
+
+Create your own by ticking the rights you want.
+
+| Field | What the right opens |
+|---|---|
+| Serial console and box shell | Terminal tab (console, shell), SSH jump |
+| SSH to a declared address | SSH from the Terminal tab |
+| Declare an SSH address | add an SSH address to a box, under second factor |
+| Web to a declared address | Web tab, to the declared addresses of the box |
+| Web to a typed address | Web tab, to any private address of the site |
+| Run a script, prepare an operation | Scripts tab, operations |
+| Network tools and captures | Tools tab |
+| Box network profile | create, activate, retire a profile of the box |
+| Site files | upload and send the files of the site |
+| View passwords | "View" button of a credential |
+| Replay own sessions | Activity › Sessions, their own |
+
+| Management | What the right opens |
+|---|---|
+| Replay everyone's sessions | Activity › Sessions, on the account's sites |
+| Sites and site groups | create and edit sites and site groups |
+| Credentials | create, edit, file, retire credentials |
+| Declared addresses and profile templates | retire an address, accept a changed host key, profile templates of a site |
+| Boxes | add, move, revoke a box, its management Wi‑Fi |
+| Scripts | import, publish, retire; sources and publication key |
+| Library | folders and documents |
+| Audit log | Activity › Audit log |
+
+| Administration | What the right opens |
+|---|---|
+| Users and rights groups | accounts, invitations, rights groups |
+| Hub settings | settings, tunnel, notifications, box updates, backups |
+
+Good to know:
+
+- Management and administration rights apply to the whole hub. They require an account open to **all sites**; the account page refuses the other case. "Replay everyone's sessions" is the exception: it follows the account's sites.
+- The "Users and rights groups" right lets its holder grant themselves every other right. Keep it for few people.
+- A removed right applies from the next request. A terminal already open stays open until it is closed.
+- Rights govern what the hub accepts. An account stays known to the boxes of its sites (SSH key, PIN of the local page), whatever its group.
+- The second factor asked again before a sensitive action does not depend on rights.
+- Every creation or change of a group is written to the audit log, with its rights.
+
 ## What the box keeps
 
 The box keeps **no device password** on its card. Vault credentials reach it when a script starts, stay in memory and in the script's environment for the duration of the run, and are never written. A credential typed by hand in the SSH menu or on the local page takes the same path. The local run history keeps the parameters without secrets and the last output lines, masked.

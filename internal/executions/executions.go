@@ -20,6 +20,8 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -62,9 +64,9 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.Handle("GET /executions/execution.js", http.StripPrefix("/executions/", http.FileServerFS(sous)))
 	mux.HandleFunc("GET /devices/{id}/scripts", h.pageScripts)
 	mux.HandleFunc("GET /devices/{id}/scripts/{script}", h.pageFormulaire)
-	mux.HandleFunc("POST /devices/{id}/scripts/{script}", h.lancer)
-	mux.HandleFunc("POST /devices/{id}/scripts/{script}/reread", h.relireEquipement)
-	mux.HandleFunc("POST /devices/{id}/terminal/{action}", h.actionTerminal)
+	mux.HandleFunc("POST /devices/{id}/scripts/{script}", auth.Droit(h.lancer, droits.ScriptsLancer))
+	mux.HandleFunc("POST /devices/{id}/scripts/{script}/reread", auth.Droit(h.relireEquipement, droits.ScriptsLancer))
+	mux.HandleFunc("POST /devices/{id}/terminal/{action}", auth.Droit(h.actionTerminal, droits.ScriptsLancer))
 	mux.HandleFunc("GET /scripts/{id}/runs/new", h.pageChoixBoitier)
 	mux.HandleFunc("GET /executions", h.pageHistorique)
 	mux.HandleFunc("GET /executions/{exec}", h.pageExecution)

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
-	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/publication"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -40,18 +39,18 @@ var intervalles = []time.Duration{IntervalleMin, time.Hour, IntervalleDefaut, 24
 
 // Register monte les pages des sources, réservées aux admins.
 func Register(mux *http.ServeMux, d *app.Deps) {
-	mux.HandleFunc("GET /settings/sources", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /settings/sources", gerer(func(w http.ResponseWriter, r *http.Request) {
 		afficher(w, r, d, http.StatusOK, "")
 	}))
-	mux.HandleFunc("GET /settings/sources/new", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /settings/sources/new", gerer(func(w http.ResponseWriter, r *http.Request) {
 		nouvelle(w, r, http.StatusOK, "", saisieVide)
 	}))
-	mux.HandleFunc("POST /settings/sources", auth.Admin(func(w http.ResponseWriter, r *http.Request) { ajouterPage(w, r, d) }))
-	mux.HandleFunc("POST /settings/sources/{id}/sync", auth.Admin(func(w http.ResponseWriter, r *http.Request) { synchroniserPage(w, r, d) }))
-	mux.HandleFunc("POST /settings/sources/{id}/disable", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /settings/sources", gerer(func(w http.ResponseWriter, r *http.Request) { ajouterPage(w, r, d) }))
+	mux.HandleFunc("POST /settings/sources/{id}/sync", gerer(func(w http.ResponseWriter, r *http.Request) { synchroniserPage(w, r, d) }))
+	mux.HandleFunc("POST /settings/sources/{id}/disable", gerer(func(w http.ResponseWriter, r *http.Request) {
 		activerPage(w, r, d, Desactiver)
 	}))
-	mux.HandleFunc("POST /settings/sources/{id}/enable", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /settings/sources/{id}/enable", gerer(func(w http.ResponseWriter, r *http.Request) {
 		activerPage(w, r, d, Reactiver)
 	}))
 }

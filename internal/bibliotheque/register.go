@@ -19,6 +19,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/transferts"
@@ -47,16 +48,16 @@ const champMax = 4096
 func Register(mux *http.ServeMux, d *app.Deps) {
 	transferts.Brancher(d)
 	mux.HandleFunc("GET /library", func(w http.ResponseWriter, r *http.Request) { pageBibliotheque(w, r, d) })
-	mux.HandleFunc("POST /library/folders", auth.Admin(func(w http.ResponseWriter, r *http.Request) { creerDossier(w, r, d) }))
-	mux.HandleFunc("POST /library/folders/{id}/rename", auth.Admin(func(w http.ResponseWriter, r *http.Request) { renommer(w, r, d) }))
-	mux.HandleFunc("POST /library/folders/{id}/move", auth.Admin(func(w http.ResponseWriter, r *http.Request) { deplacer(w, r, d) }))
-	mux.HandleFunc("POST /library/move", auth.Admin(func(w http.ResponseWriter, r *http.Request) { deplacerGlisse(w, r, d) }))
-	mux.HandleFunc("POST /library/folders/{id}/results", auth.Admin(func(w http.ResponseWriter, r *http.Request) { reglerResultatsIci(w, r, d) }))
-	mux.HandleFunc("POST /library/folders/{id}/delete", auth.Admin(func(w http.ResponseWriter, r *http.Request) { supprimer(w, r, d) }))
+	mux.HandleFunc("POST /library/folders", gerer(func(w http.ResponseWriter, r *http.Request) { creerDossier(w, r, d) }))
+	mux.HandleFunc("POST /library/folders/{id}/rename", gerer(func(w http.ResponseWriter, r *http.Request) { renommer(w, r, d) }))
+	mux.HandleFunc("POST /library/folders/{id}/move", gerer(func(w http.ResponseWriter, r *http.Request) { deplacer(w, r, d) }))
+	mux.HandleFunc("POST /library/move", gerer(func(w http.ResponseWriter, r *http.Request) { deplacerGlisse(w, r, d) }))
+	mux.HandleFunc("POST /library/folders/{id}/results", gerer(func(w http.ResponseWriter, r *http.Request) { reglerResultatsIci(w, r, d) }))
+	mux.HandleFunc("POST /library/folders/{id}/delete", gerer(func(w http.ResponseWriter, r *http.Request) { supprimer(w, r, d) }))
 	mux.HandleFunc("POST /library/files", auth.ElevationSiJeton(d, func(w http.ResponseWriter, r *http.Request) { envoyer(w, r, d) }))
 	mux.HandleFunc("GET /library/files/{id}", func(w http.ResponseWriter, r *http.Request) { pageFichier(w, r, d) })
-	mux.HandleFunc("POST /library/files/{id}", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifierFichier(w, r, d) }))
-	mux.HandleFunc("POST /library/files/{id}/move", auth.Admin(func(w http.ResponseWriter, r *http.Request) { deplacerFi(w, r, d) }))
+	mux.HandleFunc("POST /library/files/{id}", gerer(func(w http.ResponseWriter, r *http.Request) { modifierFichier(w, r, d) }))
+	mux.HandleFunc("POST /library/files/{id}/move", gerer(func(w http.ResponseWriter, r *http.Request) { deplacerFi(w, r, d) }))
 	mux.HandleFunc("GET /library/files/{id}/download", siSensible(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) }))
 	// Un fichier sensible se télécharge par un formulaire POST, qui porte
 	// le jeton d'élévation dans son corps.
@@ -67,7 +68,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /scripts/files", func(w http.ResponseWriter, r *http.Request) { pageFichiersSources(w, r, d) })
 	mux.HandleFunc("GET /scripts/files/{id}", func(w http.ResponseWriter, r *http.Request) { pageElement(w, r, d) })
 	mux.HandleFunc("GET /scripts/files/{id}/download", func(w http.ResponseWriter, r *http.Request) { telechargerElement(w, r, d) })
-	mux.HandleFunc("POST /scripts/files/{id}/copy", auth.Admin(func(w http.ResponseWriter, r *http.Request) { copierElement(w, r, d) }))
+	mux.HandleFunc("POST /scripts/files/{id}/copy", auth.Droit(func(w http.ResponseWriter, r *http.Request) { copierElement(w, r, d) }, droits.ScriptsGerer))
 	mux.HandleFunc("GET /library/sources/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if id, ok := idChemin(w, r); ok {
 			http.Redirect(w, r, "/scripts/files/"+strconv.FormatInt(id, 10), http.StatusMovedPermanently)
@@ -353,13 +354,13 @@ func versFichiersDuSite(w http.ResponseWriter, r *http.Request, v string) {
 }
 
 // peutDeposer dit si u dépose dans un dossier du site site (0 =
-// bibliothèque) : la bibliothèque reste à l'admin, un dossier de site est
-// ouvert à qui peut agir sur le site (auth.PeutAgir).
+// bibliothèque) : la bibliothèque demande bibliotheque.gerer, un dossier
+// de site fichiers.site sur un site où u peut agir (auth.PeutAgir).
 func peutDeposer(u *app.Utilisateur, site int64) bool {
 	if site == 0 {
-		return u.EstAdmin()
+		return u.Peut(droits.BibliothequeGerer)
 	}
-	return auth.PeutAgir(u, &site)
+	return auth.PeutAgir(u, &site) && u.Peut(droits.FichiersSite)
 }
 
 func erreur(w http.ResponseWriter, r *http.Request, err error) {

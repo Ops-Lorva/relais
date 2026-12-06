@@ -26,7 +26,7 @@ func init() { tunnel.Rebond = carte }
 
 // Register monte POST /settings/network/ssh (admin, élévation).
 func Register(mux *http.ServeMux, d *app.Deps) {
-	mux.HandleFunc("POST /settings/network/ssh", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { changer(w, r, d) })))
+	mux.HandleFunc("POST /settings/network/ssh", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { changer(w, r, d) })))
 }
 
 // carte rend la carte « Rebond SSH ».

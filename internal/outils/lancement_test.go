@@ -16,13 +16,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
 // Utilisateurs du banc : Léa voit le site 1, Marc le site 2, Bruno est admin.
 var (
-	lea   = &app.Utilisateur{ID: 1, Nom: "Léa", Role: "technicien", Sites: []int64{1}}
-	marc  = &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Sites: []int64{2}}
+	lea   = &app.Utilisateur{ID: 1, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
+	marc  = &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{2}}
 	bruno = &app.Utilisateur{ID: 3, Nom: "Bruno", Role: "admin"}
 )
 

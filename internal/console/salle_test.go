@@ -17,6 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 // fauxFlux est un flux en mémoire : le test écrit la sortie de l'équipement
@@ -109,8 +110,8 @@ type banc struct {
 }
 
 var (
-	lea  = &app.Utilisateur{ID: 1, Nom: "Léa", Role: "technicien", TousSites: true}
-	marc = &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", TousSites: true}
+	lea  = &app.Utilisateur{ID: 1, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
+	marc = &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
 )
 
 func nouveauBanc(t *testing.T) *banc {

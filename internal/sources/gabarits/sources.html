@@ -1,6 +1,6 @@
 {{define "titre"}}{{t "ui.settings.sources"}}{{end}}
 {{define "contenu"}}{{$v := .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
-<div class="split">{{template "sousnav-reglages" "sources"}}<div class="stack">
+<div class="split">{{template "sousnav-reglages" (sousnav $.Utilisateur "sources")}}<div class="stack">
 {{with .Message}}<p><span class="badge{{if $v.Ko}} ko{{end}}">{{.}}</span></p>{{end}}
 <div class="card"><h2>{{t "sources.title"}}<span class="r"><a class="btn sm pri" href="/settings/sources/new">{{t "sources.add.title"}}</a></span></h2>
 <div class="tw"><table class="t">

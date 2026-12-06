@@ -37,19 +37,19 @@ var joursSemaine = []int{1, 2, 3, 4, 5, 6, 0}
 // Register monte la page Données des réglages (/settings/data), réservée
 // aux admins ; ses actions gardent leur chemin /settings/storage/….
 func Register(mux *http.ServeMux, d *app.Deps) {
-	mux.HandleFunc("GET /settings/storage", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /settings/storage", gerer(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/settings/data", http.StatusMovedPermanently)
 	}))
-	mux.HandleFunc("GET /settings/data", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /settings/data", gerer(func(w http.ResponseWriter, r *http.Request) {
 		afficher(w, r, d, http.StatusOK, "", false)
 	}))
-	mux.HandleFunc("POST /settings/storage", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
-	mux.HandleFunc("POST /settings/storage/backup", auth.Admin(func(w http.ResponseWriter, r *http.Request) { sauvegarderPage(w, r, d) }))
-	mux.HandleFunc("GET /settings/data/next", auth.Admin(func(w http.ResponseWriter, r *http.Request) { prochainePage(w, r, d) }))
+	mux.HandleFunc("POST /settings/storage", gerer(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
+	mux.HandleFunc("POST /settings/storage/backup", gerer(func(w http.ResponseWriter, r *http.Request) { sauvegarderPage(w, r, d) }))
+	mux.HandleFunc("GET /settings/data/next", gerer(func(w http.ResponseWriter, r *http.Request) { prochainePage(w, r, d) }))
 	// Une archive porte toute la base : la télécharger exige la revalidation.
-	mux.HandleFunc("GET /settings/storage/archives/{nom}", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) })))
-	mux.HandleFunc("POST /settings/storage/archives/{nom}", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) }))) // jeton dans le corps
-	mux.HandleFunc("POST /settings/storage/archives/{nom}/sealed", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telechargerScellee(w, r, d) })))
+	mux.HandleFunc("GET /settings/storage/archives/{nom}", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) })))
+	mux.HandleFunc("POST /settings/storage/archives/{nom}", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) }))) // jeton dans le corps
+	mux.HandleFunc("POST /settings/storage/archives/{nom}/sealed", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telechargerScellee(w, r, d) })))
 }
 
 // choix est une option d'une liste du formulaire.

@@ -1,7 +1,7 @@
 {{define "titre"}}{{with .Donnees.Compte}}{{.Nom}}{{else}}{{t "users.new"}}{{end}}{{end}}
 {{define "deuxfa"}}{{if eq .Invitation "attente"}}{{t "users.2fa.invitation_pending"}}{{else if eq .Invitation "expiree"}}{{t "users.2fa.invitation_expired"}}{{else if or .TOTP .Passkeys}}{{if .TOTP}}{{tn "users.2fa.totp" .TOTP}}{{end}}{{if and .TOTP .Passkeys}} + {{end}}{{if .Passkeys}}{{tn "users.2fa.passkey" .Passkeys}}{{end}}{{else}}{{t "users.2fa.to_enrol"}}{{end}}{{end}}
 {{define "contenu"}}{{$v := .Donnees}}{{$c := $v.Compte}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
-<div class="split">{{template "sousnav-reglages" "users"}}<div class="stack">
+<div class="split">{{template "sousnav-reglages" (sousnav $.Utilisateur "users")}}<div class="stack">
 <form id="f-compte" method="post" action="{{with $c}}/users/{{.ID}}{{else}}/users{{end}}">{{template "selecteur-defaut" $v.Sel}}
 <div class="ph"><h2 class="h2" style="margin:0"><a href="/settings/users">{{t "users.title"}}</a> / {{with $c}}{{.Nom}}{{else}}{{t "users.new"}}{{end}}</h2>
 <div class="r">
@@ -15,7 +15,7 @@
 <div class="card"><h2>{{t "users.account"}}</h2><div class="form">
 <label for="f-nom">{{t "users.col.name"}}</label><input class="in" id="f-nom" name="nom" value="{{$v.Saisie.Nom}}" maxlength="100" required>
 <label for="f-email">{{t "users.email"}}</label><input class="in" type="email" id="f-email" name="email" value="{{$v.Saisie.Email}}" required>
-<label for="f-role">{{t "users.col.role"}}</label><select class="sel" id="f-role" name="role"><option value="technicien"{{if ne $v.Saisie.Role "admin"}} selected{{end}}>{{t "users.role.technician"}}</option><option value="admin"{{if eq $v.Saisie.Role "admin"}} selected{{end}}>{{t "users.role.admin"}}</option></select>
+<label for="f-groupe">{{t "users.col.role"}}</label><select class="sel" id="f-groupe" name="groupe">{{range $v.Groupes}}<option value="{{.ID}}"{{if eq .ID $v.Saisie.Groupe}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
 </div></div>
 <div class="card"><h2>{{t "users.access"}}</h2><div class="acces">
 {{- if and $c (eq $c.Role "admin")}}<input type="hidden" name="acces" value="tous"><div class="pk-tot"><b>{{$v.NbSites}}</b> {{t "users.access.admin"}}</div>

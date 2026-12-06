@@ -10,6 +10,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -71,7 +72,7 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	var aRanger []Identifiant
-	if u.EstAdmin() {
+	if u.Peut(droits.IdentifiantsGerer) {
 		if aRanger, err = ARanger(r.Context(), d); err != nil {
 			erreurInterne(w, r, err)
 			return

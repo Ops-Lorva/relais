@@ -10,6 +10,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
@@ -184,7 +185,7 @@ func dossierPermis(ctx context.Context, d *app.Deps, u *app.Utilisateur, siteBoi
 			return ErrDestination
 		}
 		return nil
-	case u.EstAdmin():
+	case u.Peut(droits.BibliothequeGerer):
 		return nil
 	}
 	resultats, err := resultatsRegle(ctx, d)
@@ -241,7 +242,7 @@ func Destinations(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierI
 	groupe := i18n.TC(ctx, "library.title")
 	nom := i18n.TC(ctx, "library.results.folder")
 	var autres []formulaire.Option
-	if resultats != 0 || u.EstAdmin() {
+	if resultats != 0 || u.Peut(droits.BibliothequeGerer) {
 		noeuds, err := arbreOu(ctx, d, "d.site_id IS NULL", nil, 0)
 		if err != nil {
 			return nil, "", err
@@ -250,7 +251,7 @@ func Destinations(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierI
 			switch {
 			case n.ID == resultats:
 				nom = n.Nom
-			case u.EstAdmin():
+			case u.Peut(droits.BibliothequeGerer):
 				autres = append(autres, formulaire.Option{Valeur: agentproto.DestinationDossier(n.ID), Libelle: n.Option(), Groupe: groupe})
 			}
 		}

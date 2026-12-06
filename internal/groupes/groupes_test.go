@@ -15,13 +15,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/publication"
 )
 
 var (
 	bruno = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: true}
-	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Sites: []int64{1}}
+	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
 )
 
 // preparer : sites 1 (Clinique Nord), 2 (Cabinet Est), 3 (Agence Sud) ;

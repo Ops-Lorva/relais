@@ -8,6 +8,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 // tete imite fiche.TeteBoitier et fiche.TeteSite (le paquet ui ne les
@@ -26,6 +27,7 @@ type teteBoitier struct {
 	Alertes                                  []struct{ Libelle, Detail string }
 	Signature                                string
 	PeutAgir                                 bool
+	Terminal, Web, Outils                    bool
 	Onglet                                   string
 }
 
@@ -89,13 +91,22 @@ func TestPucesComposant(t *testing.T) {
 }
 
 func TestSousNavGroupes(t *testing.T) {
-	html := entre(t, composant(t, "sousnav", "/", "users"), `<main class="page">`, `</main>`)
+	html := entre(t, composant(t, "sousnav", "/", sousnavReglages(&app.Utilisateur{Role: "admin"}, "users")), `<main class="page">`, `</main>`)
 	dansLOrdre(t, html, `<nav class="sub" aria-label="Réglages">`,
 		`<span class="g">Parc</span>`, `href="/settings/devices">Boîtiers</a>`, `href="/settings/network">Tunnel et rebond</a>`,
 		`<span class="g">Hub</span>`, `<a class="on" href="/settings/users" aria-current="page">Utilisateurs</a>`,
 		`href="/settings/notifications">Notifications</a>`, `href="/settings/sources">Sources et signature</a>`, `href="/settings/data">Données</a>`)
 	if strings.Count(html, `class="on"`) != 1 {
 		t.Errorf("une seule entrée active attendue :\n%s", html)
+	}
+	// Un compte ne voit que les pages que ses droits ouvrent.
+	scripts := &app.Utilisateur{Role: "technicien", TousSites: true, Droits: app.Droits{droits.ScriptsGerer: true}}
+	html = entre(t, composant(t, "sousnav", "/", sousnavReglages(scripts, "sources")), `<main class="page">`, `</main>`)
+	if strings.Count(html, "<a") != 1 || !strings.Contains(html, `href="/settings/sources"`) || strings.Contains(html, "Parc") {
+		t.Errorf("sous-navigation d'un compte qui ne gère que les scripts :\n%s", html)
+	}
+	if entreeReglages(scripts) != "/settings/sources" || entreeReglages(&app.Utilisateur{Role: "technicien"}) != "" {
+		t.Error("entrée des Réglages")
 	}
 }
 
@@ -134,7 +145,7 @@ func TestTeteBoitierComposant(t *testing.T) {
 	site := int64(1)
 	tb := teteBoitier{ID: 4, Nom: "Relais-04", SiteID: &site, Site: "Clinique Nord", EnLigne: true, ViaTunnel: true,
 		IPTunnel: "10.77.0.14", CoteClient: "192.0.2.3/24", Profil: "Siège", Version: "0.6.1", AMettreAJour: true,
-		Signature: "ui.device.trust.reconnue", PeutAgir: true, Onglet: "tools"}
+		Signature: "ui.device.trust.reconnue", PeutAgir: true, Terminal: true, Web: true, Outils: true, Onglet: "tools"}
 	html := composant(t, "boitier", "/", tb)
 	dansLOrdre(t, html, `<div class="crumb"><a href="/devices">Boîtiers</a> / <a href="/sites/1">Clinique Nord</a></div>`,
 		`<span class="tape">Relais-04</span>`, `<span class="dot ok"></span>En ligne · tunnel`,

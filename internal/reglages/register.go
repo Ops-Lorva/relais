@@ -35,16 +35,16 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 		brancher(d)
 		abonnerEtat(d)
 	}
-	mux.HandleFunc("GET /settings", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /settings", gerer(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/settings/devices", http.StatusMovedPermanently)
 	}))
-	mux.HandleFunc("GET /settings/devices", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /settings/devices", gerer(func(w http.ResponseWriter, r *http.Request) {
 		AfficherBoitiers(w, r, d, http.StatusOK, "")
 	}))
-	mux.HandleFunc("POST /settings", auth.Admin(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
-	mux.HandleFunc("POST /settings/wifi/rotate", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { tournerWifi(w, r, d) })))
-	mux.HandleFunc("POST /settings/wifi/management", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { changerWifiGestion(w, r, d) })))
-	mux.HandleFunc("POST /devices/{id}/wifi", auth.Admin(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { changerWifiBoitier(w, r, d) })))
+	mux.HandleFunc("POST /settings", gerer(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
+	mux.HandleFunc("POST /settings/wifi/rotate", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { tournerWifi(w, r, d) })))
+	mux.HandleFunc("POST /settings/wifi/management", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { changerWifiGestion(w, r, d) })))
+	mux.HandleFunc("POST /devices/{id}/wifi", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { changerWifiBoitier(w, r, d) })))
 }
 
 // CarteAgent rend la carte « Agent » de la page Boîtiers des réglages.

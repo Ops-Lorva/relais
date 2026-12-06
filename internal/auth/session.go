@@ -163,10 +163,10 @@ func utilisateurSession(r *http.Request, d *app.Deps) (*app.Utilisateur, *sessio
 	s := &session{hash: store.HashJeton(c.Value)}
 	var langue string
 	var facteur sql.NullString
-	err = d.DB.QueryRowContext(ctx, `SELECT u.id, u.nom, u.email, u.role, u.tous_sites, u.langue, s.etat, s.facteur
+	err = d.DB.QueryRowContext(ctx, `SELECT u.id, u.nom, u.email, u.role, (SELECT droits FROM utilisateur_droits WHERE utilisateur_id = u.id), u.tous_sites, u.langue, s.etat, s.facteur
 		FROM sessions_web s JOIN utilisateurs u ON u.id = s.utilisateur_id
 		WHERE s.jeton_hash = ? AND s.expire_le > ? AND u.actif = 1`,
-		s.hash, time.Now().Unix()).Scan(&u.ID, &u.Nom, &u.Email, &u.Role, &u.TousSites, &langue, &s.etat, &facteur)
+		s.hash, time.Now().Unix()).Scan(&u.ID, &u.Nom, &u.Email, &u.Role, &u.Droits, &u.TousSites, &langue, &s.etat, &facteur)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil, "", nil

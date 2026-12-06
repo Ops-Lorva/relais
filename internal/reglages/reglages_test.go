@@ -15,12 +15,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
 var (
 	admin = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: true}
-	tech  = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", TousSites: true}
+	tech  = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
 )
 
 // hub rend des dépendances de test, avec les deux utilisateurs en base et

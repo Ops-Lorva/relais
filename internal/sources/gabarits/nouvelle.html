@@ -1,6 +1,6 @@
 {{define "titre"}}{{t "sources.add.title"}}{{end}}
 {{define "contenu"}}{{$v := .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
-<div class="split">{{template "sousnav-reglages" "sources"}}<div class="stack">
+<div class="split">{{template "sousnav-reglages" (sousnav $.Utilisateur "sources")}}<div class="stack">
 <form method="post" action="/settings/sources">
 <div class="ph"><h2 class="h2" style="margin:0"><a href="/settings/sources">{{t "ui.settings.sources"}}</a> / {{t "sources.add.title"}}</h2>
 <div class="r"><a class="btn" href="/settings/sources">{{t "sources.cancel"}}</a><button class="btn pri" type="submit">{{t "sources.add"}}</button></div></div>

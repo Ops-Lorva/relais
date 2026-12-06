@@ -1,4 +1,4 @@
-{{define "contenu"}}{{with .Donnees}}{{$admin := .Tete.Admin}}{{$site := .Site}}{{$champs := .Champs}}{{template "tete-site" .Tete}}
+{{define "contenu"}}{{with .Donnees}}{{$admin := peut $.Utilisateur "identifiants.gerer"}}{{$site := .Site}}{{$champs := .Champs}}{{template "tete-site" .Tete}}
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
 {{- if $admin}}<div class="ph"><div class="r"><a class="btn pri" href="{{$site.Chemin}}/new">{{t "credentials.new.title"}}</a></div></div>{{end}}
 {{- if .Liste}}

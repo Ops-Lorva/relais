@@ -1,7 +1,7 @@
 {{define "contenu"}}{{with .Donnees}}{{template "tete-boitier" .Tete}}
 <div class="webmain">
 <form class="termbar" data-web-barre>
-<input class="in" name="url" value="{{.Adresse}}" placeholder="192.168.1.1" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2048" required list="web-adresses" aria-label="{{t "web.address"}}"{{if not .Pret}} disabled{{end}}>
+<input class="in" name="url" value="{{.Adresse}}" placeholder="192.168.1.1" inputmode="url" autocomplete="off" data-bwignore="true" data-1p-ignore data-lpignore="true" data-form-type="other" spellcheck="false" maxlength="2048" required list="web-adresses" aria-label="{{t "web.address"}}"{{if not .Pret}} disabled{{end}}>
 <datalist id="web-adresses">{{range .Propositions}}<option value="{{.}}">{{end}}</datalist>
 <button class="btn pri" type="submit"{{if not .Pret}} disabled{{end}}>{{t "web.open"}}</button>
 <div class="r hold"><span data-etat></span>

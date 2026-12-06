@@ -134,10 +134,10 @@ func lireParJeton(w http.ResponseWriter, r *http.Request, d *app.Deps, lim *limi
 	var jetonID int64
 	var langue string
 	u := &app.Utilisateur{}
-	err := d.DB.QueryRowContext(ctx, `SELECT j.id, u.id, u.nom, u.email, u.role, u.tous_sites, u.langue
+	err := d.DB.QueryRowContext(ctx, `SELECT j.id, u.id, u.nom, u.email, u.role, (SELECT droits FROM utilisateur_droits WHERE utilisateur_id = u.id), u.tous_sites, u.langue
 		FROM jetons_config_ssh j JOIN utilisateurs u ON u.id = j.utilisateur_id
 		WHERE j.hash = ? AND j.revoque_le IS NULL AND u.actif = 1`, store.HashJeton(jeton)).
-		Scan(&jetonID, &u.ID, &u.Nom, &u.Email, &u.Role, &u.TousSites, &langue)
+		Scan(&jetonID, &u.ID, &u.Nom, &u.Email, &u.Role, &u.Droits, &u.TousSites, &langue)
 	if errors.Is(err, sql.ErrNoRows) {
 		refus()
 		return

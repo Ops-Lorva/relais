@@ -329,8 +329,8 @@ func lanceur(ctx context.Context, d *app.Deps, id int64) (*app.Utilisateur, stri
 	u := &app.Utilisateur{ID: id}
 	var langue string
 	var actif bool
-	err := d.DB.QueryRowContext(ctx, `SELECT nom, email, role, tous_sites, actif, langue FROM utilisateurs WHERE id = ?`, id).
-		Scan(&u.Nom, &u.Email, &u.Role, &u.TousSites, &actif, &langue)
+	err := d.DB.QueryRowContext(ctx, `SELECT nom, email, role, (SELECT droits FROM utilisateur_droits WHERE utilisateur_id = utilisateurs.id), tous_sites, actif, langue FROM utilisateurs WHERE id = ?`, id).
+		Scan(&u.Nom, &u.Email, &u.Role, &u.Droits, &u.TousSites, &actif, &langue)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, "", nil
 	}

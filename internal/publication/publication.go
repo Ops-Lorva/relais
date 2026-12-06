@@ -46,15 +46,15 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
 	}
 	eleve := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
-		return auth.Admin(auth.ExigerElevation(d, avec(h)))
+		return gerer(auth.ExigerElevation(d, avec(h)))
 	}
-	mux.HandleFunc("GET /settings/signing", auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /settings/signing", gerer(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/settings/sources", http.StatusMovedPermanently)
 	}))
 	mux.HandleFunc("POST /settings/signing/create", eleve(creerHTTP))
 	mux.HandleFunc("POST /settings/signing/declare", eleve(declarerHTTP))
 	mux.HandleFunc("POST /settings/signing/rotate", eleve(tournerHTTP))
-	mux.HandleFunc("GET /scripts/{id}/publications/new", auth.Admin(avec(pagePublier)))
+	mux.HandleFunc("GET /scripts/{id}/publications/new", gerer(avec(pagePublier)))
 	mux.HandleFunc("POST /scripts/{id}/publications/new", eleve(publierHTTP))
 	mux.HandleFunc("POST /scripts/{id}/publications/{pub}/withdraw", eleve(retirerHTTP))
 }

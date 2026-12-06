@@ -13,6 +13,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/groupes"
 	"github.com/Ops-Lorva/relais/internal/i18n"
@@ -25,6 +26,7 @@ import (
 // Nouveau décrit un compte à créer.
 type Nouveau struct {
 	Nom, Email, Role string
+	Groupe           int64 // groupe de droits ; 0 : celui du rôle (Administrateur ou Technicien)
 	TousSites        bool
 	Sites            []int64
 	Langue           string // "" = fr
@@ -39,6 +41,8 @@ var (
 	errNom          = errors.New("nom requis")
 	errEmail        = errors.New("adresse e-mail invalide")
 	errRole         = errors.New("rôle invalide")
+	errGroupe       = errors.New("groupe de droits inconnu")
+	errGroupeSites  = errors.New("groupe de gestion sans tous les sites")
 	errCourt        = errors.New("mot de passe trop court")
 	errLangue       = errors.New("langue inconnue")
 )
@@ -57,6 +61,10 @@ func messageErreur(ctx context.Context, err error) string {
 		return i18n.TC(ctx, "users.error.name_required")
 	case errors.Is(err, errEmail):
 		return i18n.TC(ctx, "users.error.email_invalid")
+	case errors.Is(err, errGroupe):
+		return i18n.TC(ctx, "users.error.rights_group")
+	case errors.Is(err, errGroupeSites):
+		return i18n.TC(ctx, "users.error.rights_all_sites")
 	case errors.Is(err, errRole):
 		return i18n.TC(ctx, "users.error.role_invalid")
 	case errors.Is(err, errCourt):
@@ -121,8 +129,11 @@ func Creer(ctx context.Context, d *app.Deps, n Nouveau, parID int64) (id int64, 
 	if pris {
 		return 0, "", ErrEmailPris
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO utilisateurs (email, nom, role, tous_sites, mdp_hash, langue, actif, cree_le) VALUES (?, ?, ?, ?, ?, ?, 1, ?)`,
-		n.Email, n.Nom, n.Role, n.TousSites, hash, n.Langue, time.Now().Unix())
+	if err := groupePermis(ctx, tx, n.Groupe, n.TousSites || n.Role == "admin"); err != nil {
+		return 0, "", err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO utilisateurs (email, nom, role, groupe_droits_id, tous_sites, mdp_hash, langue, actif, cree_le) VALUES (?, ?, ?, NULLIF(?, 0), ?, ?, ?, 1, ?)`,
+		n.Email, n.Nom, n.Role, n.Groupe, n.TousSites, hash, n.Langue, time.Now().Unix())
 	if err != nil {
 		return 0, "", err
 	}
@@ -214,6 +225,8 @@ func sitesDe(ctx context.Context, db requeteur, utilisateurID int64) ([]int64, e
 type ligne struct {
 	ID                int64
 	Nom, Email, Role  string
+	GroupeID          int64  // groupe de droits
+	Groupe            string // son nom
 	TousSites, Actif  bool
 	NbSites, NbCles   int
 	NbGroupes         int
@@ -241,6 +254,7 @@ const champAcces = "acces"
 // saisie garde le formulaire de la fiche pour le réafficher.
 type saisie struct {
 	Nom, Email, Role string
+	Groupe           int64
 	TousSites        bool
 }
 
@@ -255,6 +269,7 @@ type vueListe struct {
 // vueFiche est la fiche d'un compte (Compte nil : création).
 type vueFiche struct {
 	Compte  *ligne
+	Groupes []groupeDroits // groupes de droits en cours
 	Saisie  saisie
 	Sel     selecteur.Selecteur
 	NbSites int // sites du hub
@@ -264,7 +279,7 @@ type vueFiche struct {
 
 // nouvelleSaisie est le formulaire de création vide.
 func nouvelleSaisie(ctx context.Context) saisie {
-	return saisie{Role: "technicien", TousSites: true}
+	return saisie{Role: "technicien", Groupe: droits.GroupeTechnicien, TousSites: true}
 }
 
 // pageUtilisateursAncienne sert GET /users : 301 vers la liste, ou vers la
@@ -331,10 +346,25 @@ func rendreFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, 
 			return
 		}
 		if v.Saisie == (saisie{}) {
-			v.Saisie = saisie{Nom: v.Compte.Nom, Email: v.Compte.Email, Role: v.Compte.Role, TousSites: v.Compte.TousSites}
+			v.Saisie = saisie{Nom: v.Compte.Nom, Email: v.Compte.Email, Role: v.Compte.Role, Groupe: v.Compte.GroupeID, TousSites: v.Compte.TousSites}
 		}
 	}
 	var err error
+	if v.Groupes, err = listerGroupes(ctx, d.DB); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if v.Saisie.Groupe == 0 {
+		// Formulaire qui n'a posté que le rôle : le groupe du rôle, ou celui
+		// du compte s'il lui convient.
+		v.Saisie.Groupe = droits.GroupeTechnicien
+		switch {
+		case v.Saisie.Role == "admin":
+			v.Saisie.Groupe = droits.GroupeAdministrateur
+		case v.Compte != nil && v.Compte.GroupeID > droits.GroupeAdministrateur:
+			v.Saisie.Groupe = v.Compte.GroupeID
+		}
+	}
 	if v.Sel, err = selecteur.Construire(ctx, d, champAcces, "gs", sel); err == nil && ouvrir {
 		err = v.Sel.Ouvrir(ctx, d, q)
 	}
@@ -371,7 +401,7 @@ func groupesDe(ctx context.Context, d *app.Deps, utilisateurID int64) ([]int64, 
 }
 
 func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
-	rows, err := d.DB.QueryContext(ctx, `SELECT u.id, u.nom, u.email, u.role, u.tous_sites, u.actif,
+	rows, err := d.DB.QueryContext(ctx, `SELECT u.id, u.nom, u.email, u.role, IFNULL(u.groupe_droits_id, 0), IFNULL((SELECT g.nom FROM groupes_droits g WHERE g.id = u.groupe_droits_id), ''), u.tous_sites, u.actif,
 			(SELECT COUNT(DISTINCT s.site_id) FROM sites_ouverts s WHERE s.utilisateur_id = u.id),
 			(SELECT COUNT(*) FROM utilisateur_groupes_en_cours g WHERE g.utilisateur_id = u.id),
 			(SELECT COUNT(DISTINCT s.site_id) FROM sites_ouverts s WHERE s.utilisateur_id = u.id AND s.groupe_id IS NULL),
@@ -391,7 +421,7 @@ func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
 	for rows.Next() {
 		var x ligne
 		var invitation sql.NullInt64
-		if err := rows.Scan(&x.ID, &x.Nom, &x.Email, &x.Role, &x.TousSites, &x.Actif, &x.NbSites, &x.NbGroupes, &x.NbDirects, &x.NbCles,
+		if err := rows.Scan(&x.ID, &x.Nom, &x.Email, &x.Role, &x.GroupeID, &x.Groupe, &x.TousSites, &x.Actif, &x.NbSites, &x.NbGroupes, &x.NbDirects, &x.NbCles,
 			&x.DerniereConnexion, &x.DesactiveLe, &x.TOTP, &x.Passkeys, &invitation, &x.PINCourt); err != nil {
 			return nil, err
 		}
@@ -416,10 +446,11 @@ func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
 	return l, nil
 }
 
-// droits est ce que poste la fiche : rôle, accès, sélection du sélecteur
+// postDroits est ce que poste la fiche : rôle, accès, sélection du sélecteur
 // (et son action, sans rien enregistrer si elle n'est pas vide).
-type droits struct {
+type postDroits struct {
 	Role   string
+	Groupe int64 // 0 : le formulaire n'a posté que le rôle
 	Tous   bool
 	Sel    selecteur.Selection
 	Action string
@@ -428,13 +459,23 @@ type droits struct {
 
 // lireDroits lit rôle, accès et sélection d'un formulaire ; les cases
 // « sites » d'un ancien formulaire comptent comme sites directs.
-func lireDroits(r *http.Request) (droits, error) {
+func lireDroits(r *http.Request) (postDroits, error) {
 	if err := r.ParseForm(); err != nil {
-		return droits{}, err
+		return postDroits{}, err
 	}
-	var x droits
+	var x postDroits
 	x.Sel, x.Action, x.Q = selecteur.Lire(r, champAcces)
 	x.Role = r.PostForm.Get("role")
+	if g := r.PostForm.Get("groupe"); g != "" {
+		id, err := strconv.ParseInt(g, 10, 64)
+		if err != nil || id <= 0 {
+			return x, errGroupe
+		}
+		x.Groupe, x.Role = id, "technicien"
+		if id == droits.GroupeAdministrateur {
+			x.Role = "admin"
+		}
+	}
 	x.Tous = r.PostForm.Get("acces") != "certains"
 	for _, s := range r.PostForm["sites"] {
 		id, err := strconv.ParseInt(s, 10, 64)
@@ -452,8 +493,8 @@ func lireDroits(r *http.Request) (droits, error) {
 }
 
 // saisieDe rend la saisie postée (nom, adresse, rôle, accès).
-func saisieDe(r *http.Request, x droits) saisie {
-	return saisie{Nom: r.PostForm.Get("nom"), Email: r.PostForm.Get("email"), Role: x.Role, TousSites: x.Tous}
+func saisieDe(r *http.Request, x postDroits) saisie {
+	return saisie{Nom: r.PostForm.Get("nom"), Email: r.PostForm.Get("email"), Role: x.Role, Groupe: x.Groupe, TousSites: x.Tous}
 }
 
 // accorderGroupes fait des groupes donnés les seuls accordés au compte.
@@ -495,7 +536,7 @@ func creer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	if err == nil {
 		var id int64
-		id, _, err = Creer(ctx, d, Nouveau{Nom: s.Nom, Email: s.Email, Role: x.Role, TousSites: x.Tous, Sites: x.Sel.Sites, Langue: i18n.LangueDe(ctx)}, u.ID)
+		id, _, err = Creer(ctx, d, Nouveau{Nom: s.Nom, Email: s.Email, Role: x.Role, Groupe: x.Groupe, TousSites: x.Tous, Sites: x.Sel.Sites, Langue: i18n.LangueDe(ctx)}, u.ID)
 		if err == nil {
 			if !x.Tous {
 				if err := accorderGroupes(ctx, d, u, id, x.Sel.Groupes); err != nil && !errors.Is(err, groupes.ErrIntrouvable) {
@@ -526,7 +567,7 @@ func codeSaisie(err error) (int, bool) {
 	switch err {
 	case ErrEmailPris, ErrDernierAdmin:
 		return http.StatusConflict, true
-	case errNom, errEmail, errRole, errCourt, errLangue, ErrSiteInconnu:
+	case errNom, errEmail, errRole, errGroupe, errGroupeSites, errCourt, errLangue, ErrSiteInconnu:
 		return http.StatusBadRequest, true
 	}
 	return 0, false
@@ -594,7 +635,14 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 					return err
 				}
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE utilisateurs SET role = ?, tous_sites = ? WHERE id = ?`, x.Role, x.Tous, id); err != nil {
+			if err := groupePermis(ctx, tx, x.Groupe, x.Tous || x.Role == "admin"); err != nil {
+				return err
+			}
+			// Sans groupe posté : celui du rôle, ou le groupe en place s'il
+			// convient au rôle.
+			if _, err := tx.ExecContext(ctx, `UPDATE utilisateurs SET role = ?, tous_sites = ?,
+				groupe_droits_id = CASE WHEN ? <> 0 THEN ? WHEN ? = 'admin' THEN 1 WHEN IFNULL(groupe_droits_id, 1) = 1 THEN 2 ELSE groupe_droits_id END
+				WHERE id = ?`, x.Role, x.Tous, x.Groupe, x.Groupe, x.Role, id); err != nil {
 				return err
 			}
 			if !x.Tous {

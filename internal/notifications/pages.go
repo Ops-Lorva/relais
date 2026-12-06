@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/app"
-	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -27,7 +26,7 @@ var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 // monterPages monte /settings/notifications et /profile/notifications.
 func monterPages(mux *http.ServeMux, d *app.Deps) {
 	admin := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
-		return auth.Admin(func(w http.ResponseWriter, r *http.Request) { h(w, r, d) })
+		return gerer(func(w http.ResponseWriter, r *http.Request) { h(w, r, d) })
 	}
 	mux.HandleFunc("GET /settings/notifications", admin(func(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		pageReglages(w, r, d, http.StatusOK, "", false, "")

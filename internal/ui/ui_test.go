@@ -12,6 +12,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/statique"
 )
@@ -143,7 +144,7 @@ func TestRailSections(t *testing.T) {
 // TestRailReglagesAdminSeulement : Réglages n'est offert qu'aux admins.
 func TestRailReglagesAdminSeulement(t *testing.T) {
 	avecCompteur(t, nil)
-	tech := &app.Utilisateur{ID: 2, Nom: "Léa Martin", Role: "technicien"}
+	tech := &app.Utilisateur{ID: 2, Nom: "Léa Martin", Role: "technicien", Droits: droits.Technicien()}
 	rail := entre(t, rendre(t, tech, "liste", Page{Nav: "boitiers"}), `<nav class="rail"`, "</nav>")
 	if strings.Contains(rail, "/settings") || strings.Contains(rail, "Réglages") {
 		t.Error("technicien : Réglages dans le rail")
@@ -240,7 +241,7 @@ func TestOngletsCompteEtActivite(t *testing.T) {
 		`href="/account/security">Security`, `class="on" href="/account/field" aria-current="page">Field access`, `href="/account/preferences">Preferences`)
 	html = rendre(t, admin, "activite", Page{Nav: "journal"})
 	dansLOrdre(t, html, "<h1>Activité</h1>", `href="/sessions">Sessions`, `class="on" href="/audit" aria-current="page">Journal`)
-	tech := &app.Utilisateur{Nom: "Léa", Role: "technicien"}
+	tech := &app.Utilisateur{Nom: "Léa", Role: "technicien", Droits: droits.Technicien()}
 	if html = rendre(t, tech, "activite", Page{Nav: "sessions"}); strings.Contains(html, "/audit") {
 		t.Error("Journal pour un technicien")
 	}

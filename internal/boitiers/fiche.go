@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
@@ -29,7 +30,9 @@ type apercu struct {
 	// catalogue) ; vide : prêt à partir. Prevu : profil prévu à l'arrivée.
 	Manque      []string
 	Prevu       string
-	Admin       bool
+	Admin       bool   // droit boitiers.gerer
+	Adresses    bool   // droit adresses.gerer
+	Declarer    bool   // adresses.gerer ou ssh.libre : déclarer une adresse SSH
 	Sites       []site // admin seulement, pour Déplacer
 	SiteCourant int64
 	Wifi        reglages.WifiGestion
@@ -119,7 +122,7 @@ func afficherFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64
 	if iso := publication.IsolementReseau(d, t.ID); iso != "" {
 		t.Alertes = append(t.Alertes, fiche.Alerte{Libelle: i18n.TC(ctx, "publication.network_isolation"), Detail: iso})
 	}
-	a := apercu{Tete: t, Admin: u.EstAdmin()}
+	a := apercu{Tete: t, Admin: u.Peut(droits.BoitiersGerer), Adresses: u.Peut(droits.AdressesGerer), Declarer: u.PeutUn(droits.AdressesGerer, droits.SSHLibre)}
 	if t.SiteID != nil {
 		a.SiteCourant = *t.SiteID
 	}

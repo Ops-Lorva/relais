@@ -61,7 +61,7 @@ func TestFicheCertainsSites(t *testing.T) {
 	chemin := "/settings/users/" + itoa(lea)
 	corps := requete(h, "GET", chemin, nil, admin).Body.String()
 	for _, m := range []string{`<a href="/settings/users">Utilisateurs</a> / Léa`, `class="colw"`, "<h2>Compte", `name="nom" value="Léa"`,
-		`name="email" value="léa@exemple.fr"`, `name="role"`, "<h2>Accès aux sites", `value="certains" checked`, `data-pick="acces"`,
+		`name="email" value="léa@exemple.fr"`, `name="groupe"`, "<h2>Accès aux sites", `value="certains" checked`, `data-pick="acces"`,
 		"<h2>Sécurité", `action="/users/` + itoa(lea) + `"`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("fiche sans %q", m)
@@ -136,7 +136,7 @@ func TestAdminTousSites(t *testing.T) {
 	sites(t, d)
 	bruno, admin := compte(t, d, "Bruno", "admin")
 	corps := requete(h, "GET", "/settings/users/"+itoa(bruno), nil, admin).Body.String()
-	if !strings.Contains(corps, `<div class="pk-tot"><b>3</b> sites · rôle admin</div>`) || strings.Contains(corps, `data-pick="acces"`) {
+	if !strings.Contains(corps, `<div class="pk-tot"><b>3</b> sites · groupe Administrateur</div>`) || strings.Contains(corps, `data-pick="acces"`) {
 		t.Error("fiche admin")
 	}
 }

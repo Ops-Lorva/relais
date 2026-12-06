@@ -10,13 +10,14 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 // Garde des dossiers de site : Léa (technicienne du site 1 seulement) ne
 // voit rien du site 2, ni par la page, ni par une route d'action.
 
 // lea3 ne voit que le site 1.
-var lea3 = &app.Utilisateur{ID: 3, Nom: "Lea", Role: "technicien", Sites: []int64{1}}
+var lea3 = &app.Utilisateur{ID: 3, Nom: "Lea", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
 
 // gardeSites prépare deux sites, Léa sur le site 1, un boîtier en ligne au
 // site 1, l'arbre de chaque site (racine, « Rapports ») avec un fichier,

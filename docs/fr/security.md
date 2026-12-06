@@ -26,6 +26,56 @@ Protégez donc le hub comme le parc entier :
 - système de l'hôte tenu à jour ;
 - sauvegardes et clé maîtresse hors du serveur.
 
+## Groupes de droits
+
+Ce qu'un compte peut faire tient à son **groupe de droits** (Réglages › Utilisateurs › Groupes de droits). Un compte a un seul groupe. Les sites qu'il voit se règlent à part, sur sa fiche.
+
+Deux groupes sont livrés :
+
+- **Administrateur** : tous les droits, tous les sites. Il ne se modifie pas. Il reste toujours un compte actif dans ce groupe.
+- **Technicien** : les droits de terrain. Il se modifie.
+
+Créez les vôtres en cochant les droits voulus.
+
+| Terrain | Ce que le droit ouvre |
+|---|---|
+| Console série et shell du boîtier | onglet Terminal (console, shell), rebond SSH |
+| SSH vers une adresse déclarée | SSH depuis l'onglet Terminal |
+| Déclarer une adresse SSH | ajouter une adresse SSH à un boîtier, sous second facteur |
+| Web vers une adresse déclarée | onglet Web, vers les adresses déclarées du boîtier |
+| Web vers une adresse saisie | onglet Web, vers toute adresse privée du site |
+| Lancer un script, préparer une opération | onglet Scripts, opérations |
+| Outils réseau et captures | onglet Outils |
+| Profil réseau du boîtier | créer, activer, retirer un profil du boîtier |
+| Fichiers du site | déposer et envoyer les fichiers du site |
+| Voir les mots de passe | bouton « Voir » d'un identifiant |
+| Relire ses sessions | Activité › Sessions, les siennes |
+
+| Gestion | Ce que le droit ouvre |
+|---|---|
+| Relire les sessions de tous | Activité › Sessions, sur les sites du compte |
+| Sites et groupes de sites | créer et modifier les sites, les groupes de sites |
+| Identifiants | créer, modifier, ranger, retirer les identifiants |
+| Adresses déclarées et modèles de profil | retirer une adresse, accepter une clé d'hôte changée, modèles de profil d'un site |
+| Boîtiers | ajouter, déplacer, révoquer un boîtier, son Wi‑Fi de gestion |
+| Scripts | importer, publier, retirer ; sources et clé de publication |
+| Bibliothèque | dossiers et documents |
+| Journal d'audit | Activité › Journal |
+
+| Administration | Ce que le droit ouvre |
+|---|---|
+| Utilisateurs et groupes de droits | comptes, invitations, groupes de droits |
+| Réglages du hub | réglages, tunnel, notifications, mises à jour des boîtiers, sauvegardes |
+
+À savoir :
+
+- Les droits de gestion et d'administration portent sur tout le hub. Ils demandent un compte ouvert à **tous les sites** ; la fiche refuse l'autre cas. « Relire les sessions de tous » fait exception : il suit les sites du compte.
+- Le droit « Utilisateurs et groupes de droits » permet de se donner tous les autres. Réservez-le.
+- Un droit retiré vaut dès la requête suivante. Un terminal déjà ouvert reste ouvert jusqu'à sa fermeture.
+- Les droits règlent ce que le hub accepte. Un compte reste connu des boîtiers de ses sites (clé SSH, PIN de la page locale), quel que soit son groupe.
+- Le second facteur redemandé avant une action sensible ne dépend pas des droits.
+- Chaque création ou modification d'un groupe est écrite au journal, avec ses droits.
+
 ## Ce que garde le boîtier
 
 Le boîtier ne garde **aucun mot de passe d'équipement** sur sa carte. Les identifiants du coffre lui arrivent au lancement d'un script, restent en mémoire et dans l'environnement du script le temps de l'exécution, et ne sont jamais écrits. Un identifiant saisi à la main dans le menu SSH ou la page locale suit le même chemin. L'historique local des exécutions garde les paramètres sans secret et les dernières lignes de sortie, masquées.

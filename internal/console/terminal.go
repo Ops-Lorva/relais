@@ -11,6 +11,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/connexions"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
@@ -225,7 +226,7 @@ func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps, s *Salles
 		v.Badge = i18n.TC(ctx, "console.terminal.agent_update")
 	case !x.Console() && !x.Shell() && !x.SSH():
 		v.Badge = i18n.TC(ctx, "console.terminal.telnet")
-	case x.SSH() && !t.PeutAgir:
+	case x.SSH() && (!t.PeutAgir || !u.Peut(droits.SSHDeclare)):
 		v.Badge = i18n.TC(ctx, "console.ssh.forbidden")
 	case x.SSH():
 		a, err := connexions.AdresseDeclaree(ctx, d, id, x.Valeur)
@@ -236,7 +237,7 @@ func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps, s *Salles
 		}
 		if a.CleVue != "" {
 			v.Badge, v.Attention = i18n.TC(ctx, "console.ssh.host_key_changed"), true
-			v.CleChangee = &cleChangee{Retenue: connexions.Empreinte(a.CleHote), Vue: connexions.Empreinte(a.CleVue), Admin: u.EstAdmin()}
+			v.CleChangee = &cleChangee{Retenue: connexions.Empreinte(a.CleHote), Vue: connexions.Empreinte(a.CleVue), Admin: u.Peut(droits.AdressesGerer)}
 			break
 		}
 		v.Terminal = true

@@ -24,6 +24,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/connexions"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/identifiants"
@@ -801,7 +802,7 @@ func chercherSSH(r *http.Request, d *app.Deps, u *app.Utilisateur, id int64, adr
 	if !auth.PeutVoirSite(u, site) {
 		return Cible{}, introuvable, nil
 	}
-	if !auth.PeutAgir(u, site) {
+	if !auth.PeutAgir(u, site) || !u.Peut(droits.SSHDeclare) {
 		return Cible{}, &erreurSSH{http.StatusForbidden, "console.ssh.forbidden"}, nil
 	}
 	ad, err := connexions.AdresseDeclaree(ctx, d, id, c.Port)

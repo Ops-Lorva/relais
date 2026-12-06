@@ -57,7 +57,8 @@ type entree struct {
 	On                  bool
 }
 
-// sections est le rail : cinq sections, puis Réglages (admin) en bas et le
+// sections est le rail : cinq sections, puis Réglages (comptes qui en
+// ont une page, voir pagesReglages) en bas et le
 // compte. Libelle est une clé de traduction, Icone un symbole du sprite.
 var sections = []struct {
 	Cle, URL, Libelle, Icone string
@@ -270,10 +271,14 @@ func executer(t *template.Template, r *http.Request, p Page) ([]byte, error) {
 		}
 		actif := section(p.Nav)
 		for _, s := range sections {
-			if s.Admin && !v.Utilisateur.EstAdmin() {
-				continue
+			adresse := s.URL
+			if s.Admin {
+				// Réglages : la première page ouverte au compte.
+				if adresse = entreeReglages(v.Utilisateur); adresse == "" {
+					continue
+				}
 			}
-			e := entree{i18n.TC(r.Context(), s.Libelle), s.URL, s.Icone, s.Cle == actif}
+			e := entree{i18n.TC(r.Context(), s.Libelle), adresse, s.Icone, s.Cle == actif}
 			switch {
 			case s.Cle == "account":
 				v.Compte = &e

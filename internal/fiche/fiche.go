@@ -14,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 // ErrIntrouvable : la fiche n'existe pas, est révoquée ou n'est pas
@@ -46,6 +47,8 @@ type TeteBoitier struct {
 	// refusée par le boîtier.
 	Signature, SignatureCle string
 	PeutAgir                bool
+	// Terminal, Web, Outils : onglets que les droits du compte ouvrent.
+	Terminal, Web, Outils bool
 	// Alertes s'affichent dans la bande d'état ; posées par la page.
 	Alertes []Alerte
 	Onglet  string
@@ -101,6 +104,9 @@ func Boitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (Te
 		t.AgentIndice = "ui.device.update.connections"
 	}
 	t.PeutAgir = auth.PeutAgir(u, t.SiteID)
+	t.Terminal = u.PeutUn(droits.ConsoleOuvrir, droits.SSHDeclare)
+	t.Web = u.Peut(droits.WebOuvrir)
+	t.Outils = u.Peut(droits.OutilsLancer)
 	if t.Signature, t.SignatureCle, err = signature(ctx, d, t.Version, confiance); err != nil {
 		return TeteBoitier{}, err
 	}
@@ -148,7 +154,7 @@ func Site(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (TeteS
 	if !auth.PeutVoirSite(u, &id) {
 		return TeteSite{}, ErrIntrouvable
 	}
-	t := TeteSite{ID: id, Admin: u.EstAdmin()}
+	t := TeteSite{ID: id, Admin: u.Peut(droits.SitesGerer)}
 	err := d.DB.QueryRowContext(ctx, `SELECT nom, par_defaut,
 		(SELECT COUNT(*) FROM boitiers WHERE site_id = s.id AND revoque_le IS NULL),
 		(SELECT COUNT(*) FROM fichiers f JOIN dossiers o ON o.id = f.dossier_id WHERE o.site_id = s.id),

@@ -1,0 +1,12 @@
+{{define "titre"}}{{t "rights.title"}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
+<div class="split">{{template "sousnav-reglages" (sousnav $.Utilisateur "users")}}<div class="stack">
+<div class="ph"><h2 class="h2" style="margin:0"><a href="/settings/users">{{t "users.title"}}</a> / {{t "rights.title"}}</h2><div class="r"><a class="btn pri" href="/settings/rights/new">{{t "rights.new"}}</a></div></div>
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "rights.col.name"}}</th><th>{{t "rights.col.rights"}}</th><th>{{t "rights.col.accounts"}}</th></tr></thead>
+<tbody>
+{{- range $v.Groupes}}
+<tr data-href="/settings/rights/{{.ID}}" tabindex="0"><td><a class="rl" href="/settings/rights/{{.ID}}">{{.Nom}}</a></td><td>{{if .Systeme}}{{t "rights.all"}}{{else}}{{.NbDroits}}{{end}}</td><td>{{.Comptes}}</td></tr>
+{{- end}}
+</tbody></table></div>
+</div></div>{{end}}

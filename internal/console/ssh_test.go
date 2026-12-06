@@ -29,6 +29,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/connexions"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 // Secrets des tests : aucun ne doit ressortir ailleurs que vers le faux
@@ -795,8 +796,8 @@ func TestSSHAdresseNonDeclareeRefusee(t *testing.T) {
 	b.d.DB.Exec(`INSERT INTO boitiers (id, nom, version_agent) VALUES (2, 'Relais-02', '0.7.0')`)
 	b.d.DB.Exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le) VALUES (2, 'ssh', '192.0.2.30', 22, 0)`)
 	b.d.Agents.(*apptest.FauxAgents).Connecter(2)
-	autreSite := &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Sites: []int64{2}}
-	duSite := &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Sites: []int64{1}}
+	autreSite := &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{2}}
+	duSite := &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
 	for _, c := range []struct {
 		u    *app.Utilisateur
 		url  string

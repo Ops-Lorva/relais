@@ -16,6 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
@@ -109,7 +110,7 @@ func ControlerSensible(ctx context.Context, db *sql.DB, u *app.Utilisateur, boit
 			memeSite = err == nil && *boitierSite == bureau
 		}
 	}
-	if !memeSite || !auth.PeutAgir(u, siteFichier) {
+	if !memeSite || !auth.PeutAgir(u, siteFichier) || !u.Peut(droits.FichiersSite) {
 		return true, ErrSensible
 	}
 	return true, nil

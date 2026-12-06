@@ -10,6 +10,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
@@ -17,9 +18,9 @@ func site(id int64) *int64 { return &id }
 
 var (
 	admin      = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: false}
-	partout    = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", TousSites: true}
-	limiteA2   = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Sites: []int64{2}}
-	limiteRien = &app.Utilisateur{ID: 4, Nom: "Marc", Role: "technicien"}
+	partout    = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
+	limiteA2   = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{2}}
+	limiteRien = &app.Utilisateur{ID: 4, Nom: "Marc", Role: "technicien", Droits: droits.Technicien()}
 )
 
 func TestPeutVoirSite(t *testing.T) {
@@ -209,7 +210,7 @@ func TestSessionSiteParDefaut(t *testing.T) {
 	if sites, _ := sitesDeSession(t, d, 4); !slices.Equal(sites, []int64{9}) {
 		t.Errorf("technicien sans droit : %v", sites)
 	}
-	u := &app.Utilisateur{ID: 4, Role: "technicien", Sites: []int64{9}}
+	u := &app.Utilisateur{ID: 4, Role: "technicien", Droits: droits.Technicien(), Sites: []int64{9}}
 	if !PeutVoirSite(u, site(9)) || !PeutAgir(u, site(9)) || PeutAgir(u, site(1)) {
 		t.Error("site par défaut : voir et agir")
 	}

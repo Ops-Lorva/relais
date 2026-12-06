@@ -16,11 +16,12 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 var (
 	bruno = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: true}
-	marc  = &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Sites: []int64{1}}
+	marc  = &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Droits: toutesLesSessions(), Sites: []int64{1}}
 )
 
 const castOrigine = `{"version":2,"width":80,"height":24,"timestamp":1764600000,"title":"Relais-01 · Console 1"}
@@ -482,7 +483,7 @@ func TestActiviteOnglets(t *testing.T) {
 		return w.Body.String()
 	}
 	admin := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: true}
-	tech := &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", TousSites: true}
+	tech := &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: toutesLesSessions(), TousSites: true}
 	b := page(admin, "")
 	for _, m := range []string{"<h1>Activité</h1>", `<nav class="tabs"`, `class="on" href="/sessions"`, `href="/audit"`, `class="filters"`, `name="device"`, `name="user"`} {
 		if !strings.Contains(b, m) {
@@ -541,5 +542,50 @@ func TestNomDeLaConnexion(t *testing.T) {
 		if strings.Contains(liste, x) {
 			t.Errorf("liste : %q ressort", x)
 		}
+	}
+}
+
+// toutesLesSessions : droits du technicien livré, plus la relecture des
+// sessions des autres.
+func toutesLesSessions() map[string]bool {
+	m := droits.Technicien()
+	m[droits.SessionsToutes] = true
+	return m
+}
+
+// Sans sessions.toutes, un compte ne relit que ses sessions ; sans
+// sessions.siennes non plus, aucune.
+func TestSessionsSiennesSeulement(t *testing.T) {
+	d, mux := banc(t)
+	if _, err := d.DB.Exec(`UPDATE sessions_terminal SET ouverte_par = 2 WHERE boitier_id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	var sienne, autre int64
+	d.DB.QueryRow(`SELECT id FROM sessions_terminal WHERE boitier_id = 1`).Scan(&sienne)
+	d.DB.QueryRow(`SELECT id FROM sessions_terminal WHERE boitier_id = 2`).Scan(&autre)
+	tech := &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
+	voir := func(u *app.Utilisateur, chemin string) int {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", chemin, nil), u), "fr"))
+		return w.Code
+	}
+	if c := voir(tech, fmt.Sprintf("/sessions/%d", sienne)); c != http.StatusOK {
+		t.Errorf("sa session : %d", c)
+	}
+	if c := voir(tech, fmt.Sprintf("/sessions/%d", autre)); c != http.StatusNotFound {
+		t.Errorf("session d'un autre : %d", c)
+	}
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", "/sessions", nil), tech), "fr"))
+	corps := w.Body.String()
+	if w.Code != http.StatusOK || !strings.Contains(corps, fmt.Sprintf(`"/sessions/%d"`, sienne)) || strings.Contains(corps, fmt.Sprintf(`"/sessions/%d"`, autre)) {
+		t.Errorf("liste : %d, sa session seule attendue", w.Code)
+	}
+	sans := &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Droits: app.Droits{droits.ConsoleOuvrir: true}, TousSites: true}
+	if c := voir(sans, "/sessions"); c != http.StatusForbidden {
+		t.Errorf("liste sans le droit : %d", c)
+	}
+	if c := voir(sans, fmt.Sprintf("/sessions/%d", sienne)); c != http.StatusNotFound {
+		t.Errorf("sa session sans le droit : %d", c)
 	}
 }

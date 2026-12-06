@@ -9,6 +9,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/connexions"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -45,13 +46,17 @@ func (e *ecrans) page(w http.ResponseWriter, r *http.Request) {
 		ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(ctx, "ui.error.internal"))
 		return
 	}
+	if !u.Peut(droits.WebOuvrir) {
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
+		return
+	}
 	t.Onglet = "web"
 	v := vuePage{Tete: t, HorsLigne: !t.EnLigne, AgentAncien: agentproto.AgentSansWeb(t.Version)}
 	v.Pret = !v.HorsLigne && !v.AgentAncien
 	if c, ok := agentproto.CibleWeb(r.URL.Query().Get("url")); ok {
 		v.Adresse = c
 	}
-	if t.Passerelle != "" {
+	if t.Passerelle != "" && u.Peut(droits.WebLibre) {
 		v.Propositions = append(v.Propositions, t.Passerelle)
 	}
 	if l, err := connexions.Liste(ctx, e.d, id); err == nil {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 // deps rend des dépendances de test avec une URL publique.
@@ -33,7 +34,7 @@ func utilisateur(t *testing.T, d *app.Deps, nom string) *app.Utilisateur {
 		t.Fatal(err)
 	}
 	id, _ := res.LastInsertId()
-	return &app.Utilisateur{ID: id, Nom: nom, Email: email, Role: "technicien"}
+	return &app.Utilisateur{ID: id, Nom: nom, Email: email, Role: "technicien", Droits: droits.Technicien()}
 }
 
 // totpConfirme inscrit et confirme un TOTP ; rend son id et son secret.

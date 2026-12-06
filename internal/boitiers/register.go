@@ -8,7 +8,6 @@ import (
 	"net/http"
 
 	"github.com/Ops-Lorva/relais/internal/app"
-	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -30,15 +29,15 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
 	}
 	mux.HandleFunc("GET /devices", avec(pageParc))
-	mux.HandleFunc("GET /devices/new", auth.Admin(avec(pageAjouter)))
-	mux.HandleFunc("POST /devices/new", auth.Admin(avec(ajouter)))
+	mux.HandleFunc("GET /devices/new", gerer(avec(pageAjouter)))
+	mux.HandleFunc("POST /devices/new", gerer(avec(ajouter)))
 	mux.HandleFunc("GET /devices/{id}", avec(pageFiche))
 	connexions.AfficherFiche = func(w http.ResponseWriter, r *http.Request, id int64, code int, message string, saisie map[string]string) {
 		afficherFiche(w, r, d, id, code, message, saisie)
 	}
 	mux.HandleFunc("GET /devices/{id}/history", avec(pageHistorique))
-	mux.HandleFunc("POST /devices/{id}/site", auth.Admin(avec(deplacer)))
-	mux.HandleFunc("POST /devices/{id}/revoke", auth.Admin(avec(revoquer)))
+	mux.HandleFunc("POST /devices/{id}/site", gerer(avec(deplacer)))
+	mux.HandleFunc("POST /devices/{id}/revoke", gerer(avec(revoquer)))
 }
 
 func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {

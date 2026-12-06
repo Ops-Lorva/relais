@@ -21,6 +21,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/store"
 	"github.com/Ops-Lorva/relais/internal/transferts"
 	"github.com/Ops-Lorva/relais/internal/tunnel"
@@ -28,7 +29,7 @@ import (
 
 var (
 	bruno = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: true}
-	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Sites: []int64{1}}
+	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
 )
 
 const (
@@ -546,7 +547,7 @@ func TestPreparerSensibleBureau(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	marc := &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Sites: []int64{9}}
+	marc := &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{9}}
 	eleve := auth.MarquerEleve(ctx)
 	for _, c := range []struct {
 		nom       string

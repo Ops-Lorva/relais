@@ -8,6 +8,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/store"
 	"github.com/Ops-Lorva/relais/internal/store/storetest"
 )
@@ -17,10 +18,10 @@ import (
 // par la migration 800).
 var (
 	admin     = &app.Utilisateur{ID: 1, Nom: "Admin", Role: "admin", TousSites: true}
-	techNord  = &app.Utilisateur{ID: 3, Nom: "Tech Nord", Role: "technicien", Sites: []int64{1, 4}}
-	techSud   = &app.Utilisateur{ID: 4, Nom: "Tech Sud", Role: "technicien", Sites: []int64{2, 4}}
-	techTous  = &app.Utilisateur{ID: 2, Nom: "Tech", Role: "technicien", TousSites: true}
-	sansSites = &app.Utilisateur{ID: 5, Nom: "Sans site", Role: "technicien", Sites: []int64{4}}
+	techNord  = &app.Utilisateur{ID: 3, Nom: "Tech Nord", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1, 4}}
+	techSud   = &app.Utilisateur{ID: 4, Nom: "Tech Sud", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{2, 4}}
+	techTous  = &app.Utilisateur{ID: 2, Nom: "Tech", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
+	sansSites = &app.Utilisateur{ID: 5, Nom: "Sans site", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{4}}
 )
 
 // base061 ouvre la base témoin 0.6.1 avec toutes les migrations :

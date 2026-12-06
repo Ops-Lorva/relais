@@ -29,9 +29,9 @@ A technician only sees the boxes of their sites. Opening a terminal and sensitiv
 - **Console**: one port per serial adapter (`console1`…), with the host name read from the prompt. The speed is detected automatically. The terminal is shared: one person has the keyboard, the others watch and can "Take control".
 - **Shell**: a shell on the box, under a separate account (`relais-shell`). No `sudo`, no access to the agent's state, read-only system. `ping`, `traceroute`, `nmap`, `ssh`, `telnet` towards the client's network.
 - **SSH to a device**: to a **declared address** of the box. The SSH client runs in the hub; its bytes go through the box. Credential: one of the site's credentials (its secrets never leave the hub), or typed by hand.
-- **Host key**: remembered on first connection. A changed key is refused before any authentication. Both fingerprints are shown, and only an admin accepts the new one. Old algorithms of old IOS versions are accepted as a last resort, and logged.
+- **Host key**: remembered on first connection. A changed key is refused before any authentication. Both fingerprints are shown, and accepting the new one takes the "Declared addresses" right. Old algorithms of old IOS versions are accepted as a last resort, and logged.
 
-Only an admin declares an SSH address: Overview, Connections, "Add an SSH address", with elevation. It is a private IPv4 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), never a name or a public address.
+Declaring an SSH address takes the "Declare an SSH address" right (the shipped Technician group has it): Overview, Connections, "Add an SSH address", with elevation. It is a private IPv4 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), never a name or a public address.
 
 ## Web
 
@@ -56,7 +56,7 @@ Site › Credentials lists the site's credentials. Their values show as ●●�
 - **Show** displays the values (user, password, enable, SNMP, private SSH key if stored), each with a Copy button. Open to any account that sees the site, with elevation.
 - **Hide**, or 30 seconds, puts the ●●●● back and removes the values from the page.
 - Every display is written to the audit log: who, the credential, the site. Never the value.
-- Creating, editing and removing a credential remain admin-only.
+- Creating, editing and removing a credential require the "Credentials" right. See [Rights groups](security.md#rights-groups).
 
 Why it is open: see [Security](security.md#trust-model).
 

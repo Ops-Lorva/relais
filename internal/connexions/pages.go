@@ -11,6 +11,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -62,7 +63,7 @@ func ajouterSSH(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 	if err != nil {
 		// Contrôle des droits d'abord : une saisie illisible ne révèle pas
 		// le boîtier.
-		if err := adressesPour(ctx, d, app.UtilisateurDe(ctx), id); err != nil {
+		if err := adressesPour(ctx, d, app.UtilisateurDe(ctx), id, droits.AdressesGerer, droits.SSHLibre); err != nil {
 			repondre(w, r, id, err)
 			return
 		}

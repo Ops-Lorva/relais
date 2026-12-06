@@ -1,0 +1,163 @@
+package utilisateurs
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/droits"
+)
+
+func droitsDe(t *testing.T, d *app.Deps, id int64) app.Droits {
+	t.Helper()
+	var x app.Droits
+	if err := d.DB.QueryRow(`SELECT droits FROM utilisateur_droits WHERE utilisateur_id = ?`, id).Scan(&x); err != nil {
+		t.Fatal(err)
+	}
+	return x
+}
+
+func TestGroupesLivres(t *testing.T) {
+	d, _ := hub(t)
+	admin, _ := compte(t, d, "Ada", "admin")
+	tech, _ := compte(t, d, "Tom", "technicien")
+	if g := entier(t, d, `SELECT groupe_droits_id FROM utilisateurs WHERE id = ?`, admin); g != droits.GroupeAdministrateur {
+		t.Fatalf("groupe de l'admin : %d", g)
+	}
+	if g := entier(t, d, `SELECT groupe_droits_id FROM utilisateurs WHERE id = ?`, tech); g != droits.GroupeTechnicien {
+		t.Fatalf("groupe du technicien : %d", g)
+	}
+	x := droitsDe(t, d, tech)
+	for _, c := range droits.Sections[0].Droits {
+		if !x[c] {
+			t.Errorf("le groupe Technicien livré n'a pas %s", c)
+		}
+	}
+	if len(x) != len(droits.Sections[0].Droits) {
+		t.Errorf("droits du technicien : %v", x)
+	}
+	// Le rôle et le groupe se suivent, dans les deux sens.
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET role = 'admin' WHERE id = ?`, tech); err != nil {
+		t.Fatal(err)
+	}
+	if g := entier(t, d, `SELECT groupe_droits_id FROM utilisateurs WHERE id = ?`, tech); g != droits.GroupeAdministrateur {
+		t.Errorf("rôle admin : groupe %d", g)
+	}
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET groupe_droits_id = 2 WHERE id = ?`, tech); err != nil {
+		t.Fatal(err)
+	}
+	var role string
+	d.DB.QueryRow(`SELECT role FROM utilisateurs WHERE id = ?`, tech).Scan(&role)
+	if role != "technicien" {
+		t.Errorf("groupe Technicien : rôle %q", role)
+	}
+}
+
+func TestPeut(t *testing.T) {
+	admin := &app.Utilisateur{Role: "admin"}
+	tous := &app.Utilisateur{Role: "technicien", TousSites: true, Droits: app.Droits{droits.JournalVoir: true, droits.ConsoleOuvrir: true}}
+	limite := &app.Utilisateur{Role: "technicien", Droits: app.Droits{droits.JournalVoir: true, droits.ConsoleOuvrir: true}}
+	var personne *app.Utilisateur
+	for _, c := range []struct {
+		nom   string
+		u     *app.Utilisateur
+		droit string
+		veut  bool
+	}{
+		{"admin, tout", admin, droits.ReglagesGerer, true},
+		{"droit accordé", tous, droits.JournalVoir, true},
+		{"droit absent", tous, droits.ReglagesGerer, false},
+		{"terrain, compte limité", limite, droits.ConsoleOuvrir, true},
+		{"gestion, compte limité", limite, droits.JournalVoir, false},
+		{"personne", personne, droits.ConsoleOuvrir, false},
+	} {
+		if got := c.u.Peut(c.droit); got != c.veut {
+			t.Errorf("%s : Peut(%s) = %v", c.nom, c.droit, got)
+		}
+	}
+}
+
+func TestGroupeDeDroits(t *testing.T) {
+	d, h := hub(t)
+	ctx := context.Background()
+	adminID, admin := compte(t, d, "Ada", "admin")
+	chefID, chef := compte(t, d, "Chef", "technicien")
+	_, tom := compte(t, d, "Tom", "technicien")
+	u := &app.Utilisateur{ID: adminID, Nom: "Ada", Role: "admin"}
+
+	if w := requete(h, "GET", "/audit", nil, chef); w.Code != http.StatusForbidden {
+		t.Fatalf("journal sans le droit : %d", w.Code)
+	}
+	gid, err := EcrireGroupeDroits(ctx, d, u, 0, " Chef d'équipe ", []string{droits.JournalVoir, droits.ConsoleOuvrir, "inconnu"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := entier(t, d, `SELECT COUNT(*) FROM groupe_droits_en_cours WHERE groupe_id = ?`, gid); n != 2 {
+		t.Fatalf("droits écrits : %d (un code inconnu ne s'écrit pas)", n)
+	}
+	if _, err := EcrireGroupeDroits(ctx, d, u, 0, "chef d'équipe", nil); !errors.Is(err, errGroupeNomPris) {
+		t.Errorf("nom en double : %v", err)
+	}
+	if _, err := EcrireGroupeDroits(ctx, d, u, droits.GroupeAdministrateur, "Autre", nil); !errors.Is(err, errGroupeSysteme) {
+		t.Errorf("groupe Administrateur modifié : %v", err)
+	}
+
+	// La fiche du compte pose le groupe.
+	w := requete(h, "POST", "/users/"+strconv.FormatInt(chefID, 10), url.Values{"groupe": {strconv.FormatInt(gid, 10)}, "acces": {"tous"}}, admin)
+	if g := entier(t, d, `SELECT groupe_droits_id FROM utilisateurs WHERE id = ?`, chefID); w.Code != http.StatusOK || g != gid {
+		t.Fatalf("pose du groupe : %d, groupe %d", w.Code, g)
+	}
+	if w := requete(h, "GET", "/audit", nil, chef); w.Code != http.StatusOK {
+		t.Errorf("journal avec le droit : %d", w.Code)
+	}
+	if w := requete(h, "GET", "/audit", nil, tom); w.Code != http.StatusForbidden {
+		t.Errorf("journal, autre technicien : %d", w.Code)
+	}
+	if w := requete(h, "GET", "/settings/users", nil, chef); w.Code != http.StatusForbidden {
+		t.Errorf("utilisateurs sans le droit : %d", w.Code)
+	}
+	// Un groupe de gestion demande tous les sites.
+	w = requete(h, "POST", "/users/"+strconv.FormatInt(chefID, 10), url.Values{"groupe": {strconv.FormatInt(gid, 10)}, "acces": {"certains"}}, admin)
+	if w.Code != http.StatusUnprocessableEntity && w.Code != http.StatusBadRequest {
+		t.Errorf("groupe de gestion, sites choisis : %d", w.Code)
+	}
+	if entier(t, d, `SELECT tous_sites FROM utilisateurs WHERE id = ?`, chefID) != 1 {
+		t.Error("le compte a perdu « tous les sites »")
+	}
+
+	// Droit retiré : la ligne reste, le compte perd le droit à la requête suivante.
+	if _, err := EcrireGroupeDroits(ctx, d, u, gid, "Chef d'équipe", []string{droits.ConsoleOuvrir}); err != nil {
+		t.Fatal(err)
+	}
+	if w := requete(h, "GET", "/audit", nil, chef); w.Code != http.StatusForbidden {
+		t.Errorf("journal après retrait du droit : %d", w.Code)
+	}
+	if n := entier(t, d, `SELECT COUNT(*) FROM groupe_droits WHERE groupe_id = ? AND droit = ? AND retire_le IS NOT NULL`, gid, droits.JournalVoir); n != 1 {
+		t.Errorf("ligne du droit retiré : %d", n)
+	}
+	if n := entier(t, d, `SELECT COUNT(*) FROM journal WHERE action LIKE 'journal.rights_group_%'`); n != 2 {
+		t.Errorf("écritures au journal : %d", n)
+	}
+
+	// Écrans, et écriture refusée sans élévation.
+	for _, p := range []string{"/settings/rights", "/settings/rights/new", "/settings/rights/1", "/settings/rights/" + strconv.FormatInt(gid, 10)} {
+		if w := requete(h, "GET", p, nil, admin); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "rights.") {
+			t.Errorf("GET %s : %d", p, w.Code)
+		}
+		if w := requete(h, "GET", p, nil, tom); w.Code != http.StatusForbidden {
+			t.Errorf("GET %s par un technicien : %d", p, w.Code)
+		}
+	}
+	w = requete(h, "POST", "/settings/rights", url.Values{"nom": {"Sans élévation"}}, admin)
+	if w.Code == http.StatusSeeOther && w.Header().Get("Location") == "/settings/rights" {
+		t.Error("groupe créé sans élévation")
+	}
+	if n := entier(t, d, `SELECT COUNT(*) FROM groupes_droits WHERE nom = 'Sans élévation'`); n != 0 {
+		t.Error("groupe écrit sans élévation")
+	}
+}

@@ -1,6 +1,6 @@
 {{define "titre"}}{{t "ui.settings.network"}}{{end}}
 {{define "contenu"}}{{with .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
-<div class="split">{{template "sousnav-reglages" "network"}}<div class="stack">
+<div class="split">{{template "sousnav-reglages" (sousnav $.Utilisateur "network")}}<div class="stack">
 {{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
 <div class="grid2">
 <div class="card"><h2>{{t "settings.network.tunnel"}}</h2><div class="rows">

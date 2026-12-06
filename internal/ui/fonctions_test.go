@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 // horlogeFixe fige l'heure au 02/12/2026 18:00:00 à Paris le temps du test.
@@ -153,7 +154,7 @@ func TestEstAdmin(t *testing.T) {
 	if !estAdmin(&app.Utilisateur{Role: "admin"}) {
 		t.Error("admin non reconnu")
 	}
-	if estAdmin(&app.Utilisateur{Role: "technicien"}) || estAdmin(nil) {
+	if estAdmin(&app.Utilisateur{Role: "technicien", Droits: droits.Technicien()}) || estAdmin(nil) {
 		t.Error("technicien ou anonyme vu admin")
 	}
 }

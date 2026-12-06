@@ -16,6 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/connexions"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -220,7 +221,8 @@ func ecrire(ctx context.Context, ws *websocket.Conn, typ websocket.MessageType, 
 }
 
 // chercherCible lit le boîtier id et son port ; ok est faux si le boîtier
-// n'existe pas, est révoqué ou n'est pas visible par u.
+// n'existe pas, est révoqué, n'est pas visible par u, ou si u n'a pas le
+// droit console.ouvrir.
 func chercherCible(r *http.Request, d *app.Deps, u *app.Utilisateur, id int64, port string) (Cible, bool, error) {
 	c := Cible{BoitierID: id, Port: port}
 	var site *int64
@@ -235,7 +237,7 @@ func chercherCible(r *http.Request, d *app.Deps, u *app.Utilisateur, id int64, p
 	if err != nil {
 		return Cible{}, false, err
 	}
-	if !auth.PeutVoirSite(u, site) {
+	if !auth.PeutVoirSite(u, site) || !u.Peut(droits.ConsoleOuvrir) {
 		return Cible{}, false, nil
 	}
 	c.agentAncien = agentproto.AgentTropAncien(version)

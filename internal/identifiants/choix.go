@@ -8,6 +8,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
@@ -72,10 +73,11 @@ func Choisir(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int
 
 // CoffrePermis dit si u peut porter un identifiant du coffre vers une
 // connexion : déclarée sur le boîtier (ses ports, les équipements de son
-// inventaire), ou toute connexion pour un admin. Vers une adresse saisie
+// inventaire), ou toute connexion pour qui gère les adresses déclarées
+// (droit adresses.gerer). Vers une adresse saisie
 // librement, un technicien saisit l'identifiant à la main : un
 // identifiant du coffre ne part pas vers un hôte de son
 // choix (red team J5, docs/en/scripts.md).
 func CoffrePermis(u *app.Utilisateur, declaree bool) bool {
-	return u != nil && (declaree || u.EstAdmin())
+	return u != nil && (declaree || u.Peut(droits.AdressesGerer))
 }

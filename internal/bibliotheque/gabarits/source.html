@@ -4,7 +4,7 @@
 <div class="grid2">
 <div class="card"><h2>{{t "library.checksums"}}</h2><dl class="kv"><dt>{{t "library.col.file"}}</dt><dd class="mono">{{$e.Fichier}}</dd><dt>{{t "library.col.size"}}</dt><dd>{{taille $e.Taille}}</dd><dt>SHA-512</dt><dd class="mono">{{$e.SHA512}}</dd><dt>MD5</dt><dd class="mono">{{$e.MD5}}</dd></dl></div>
 <div class="card"><h2>{{t "library.details"}}</h2><div class="rows"><div><span>{{t "library.field.type"}}</span><span>{{$e.TypeLibelle langue}}</span></div><div><span>{{t "library.field.compatibility"}}</span><span>{{or $e.Compatibilite "—"}}</span></div><div><span>{{t "library.field.notes"}}</span><span style="white-space:pre-wrap">{{or $e.Notes "—"}}</span></div></div>
-{{- if and (estAdmin $.Utilisateur) $v.Dossiers}}
+{{- if and (peut $.Utilisateur "scripts.gerer") $v.Dossiers}}
 <form class="inl" method="post" action="/scripts/files/{{$e.ID}}/copy" style="margin-top:12px"><select class="sel" name="dossier" aria-label="{{t "library.folder"}}">{{range $v.Dossiers}}<option value="{{.ID}}">{{.Option}}</option>{{end}}</select><button class="btn sm pri" type="submit">{{t "library.sources.copy"}}</button></form>
 {{- end}}
 </div>

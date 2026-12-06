@@ -14,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/connexions"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/i18n"
@@ -74,7 +75,7 @@ func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
 	q := r.URL.Query()
-	v := vueListe{Maintenant: time.Now().Unix(), PeutPreparer: u.EstAdmin() || u.Role == "technicien", Etat: q.Get("state")}
+	v := vueListe{Maintenant: time.Now().Unix(), PeutPreparer: u.Peut(droits.ScriptsLancer), Etat: q.Get("state")}
 	v.BoitierID, _ = strconv.ParseInt(q.Get("device"), 10, 64)
 	tous, err := listerOperations(ctx, d, u, 0)
 	if err != nil {

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
@@ -42,7 +43,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 
 func admin(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !app.UtilisateurDe(r.Context()).EstAdmin() {
+		if !app.UtilisateurDe(r.Context()).Peut(droits.ReglagesGerer) {
 			ui.Erreur(w, r, http.StatusForbidden, i18n.TC(r.Context(), "auth.error.forbidden"))
 			return
 		}

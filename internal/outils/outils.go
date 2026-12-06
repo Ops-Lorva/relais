@@ -20,6 +20,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -50,13 +51,13 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 
 	sous, _ := fs.Sub(statiqueFS, "static")
 	mux.Handle("GET /tools/outils.js", http.StripPrefix("/tools/", http.FileServerFS(sous)))
-	mux.HandleFunc("GET /devices/{id}/tools", h.page)
-	mux.HandleFunc("POST /devices/{id}/tools/{outil}", h.lancer)
-	mux.HandleFunc("GET /devices/{id}/tools/runs/{run}", h.resultat)
-	mux.HandleFunc("GET /devices/{id}/tools/runs/{run}/events", h.flux)
-	mux.HandleFunc("POST /devices/{id}/tools/runs/{run}/stop", h.arreter)
-	mux.HandleFunc("GET /devices/{id}/tools/runs/{run}/capture", auth.ExigerElevation(d, h.telecharger))
-	mux.HandleFunc("POST /devices/{id}/tools/runs/{run}/capture", auth.ExigerElevation(d, h.telecharger)) // jeton dans le corps
+	mux.HandleFunc("GET /devices/{id}/tools", auth.Droit(h.page, droits.OutilsLancer))
+	mux.HandleFunc("POST /devices/{id}/tools/{outil}", auth.Droit(h.lancer, droits.OutilsLancer))
+	mux.HandleFunc("GET /devices/{id}/tools/runs/{run}", auth.Droit(h.resultat, droits.OutilsLancer))
+	mux.HandleFunc("GET /devices/{id}/tools/runs/{run}/events", auth.Droit(h.flux, droits.OutilsLancer))
+	mux.HandleFunc("POST /devices/{id}/tools/runs/{run}/stop", auth.Droit(h.arreter, droits.OutilsLancer))
+	mux.HandleFunc("GET /devices/{id}/tools/runs/{run}/capture", auth.Droit(auth.ExigerElevation(d, h.telecharger), droits.OutilsLancer))
+	mux.HandleFunc("POST /devices/{id}/tools/runs/{run}/capture", auth.Droit(auth.ExigerElevation(d, h.telecharger), droits.OutilsLancer)) // jeton dans le corps
 }
 
 // Erreurs posées par le hub sur une exécution (colonne erreur) : clés de

@@ -29,9 +29,9 @@ Un technicien ne voit que les boîtiers de ses sites. Ouvrir un terminal et les 
 - **Console** : un port par adaptateur série (`console1`…), avec le nom d'hôte lu sur l'invite. La vitesse est détectée seule. Le terminal est partagé : une seule personne a le clavier, les autres regardent et peuvent « prendre la main ».
 - **Shell** : un shell sur le boîtier, sous un compte à part (`relais-shell`). Pas de `sudo`, pas d'accès à l'état de l'agent, système en lecture seule. `ping`, `traceroute`, `nmap`, `ssh`, `telnet` vers le réseau du client.
 - **SSH vers un équipement** : vers une **adresse déclarée** du boîtier. Le client SSH tourne dans le hub ; ses octets passent par le boîtier. Identifiant : un identifiant du site (ses secrets ne quittent pas le hub), ou saisi à la main.
-- **Clé d'hôte** : retenue à la première connexion. Une clé changée est refusée avant toute authentification. Les deux empreintes s'affichent, et seul un admin accepte la nouvelle. Les algorithmes anciens des vieux IOS sont acceptés en dernier recours, et notés au journal.
+- **Clé d'hôte** : retenue à la première connexion. Une clé changée est refusée avant toute authentification. Les deux empreintes s'affichent, et il faut le droit « Adresses déclarées » pour accepter la nouvelle. Les algorithmes anciens des vieux IOS sont acceptés en dernier recours, et notés au journal.
 
-Seul un admin déclare une adresse SSH : Aperçu, Connexions, « Ajouter une adresse SSH », sous élévation. C'est une IPv4 privée (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), jamais un nom ni une adresse publique.
+Déclarer une adresse SSH demande le droit « Déclarer une adresse SSH » (le groupe Technicien livré l'a) : Aperçu, Connexions, « Ajouter une adresse SSH », sous élévation. C'est une IPv4 privée (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), jamais un nom ni une adresse publique.
 
 ## Web
 
@@ -56,7 +56,7 @@ Site › Identifiants liste les identifiants du site. Leurs valeurs s'affichent 
 - **Voir** affiche les valeurs (utilisateur, mot de passe, enable, SNMP, clé SSH privée si elle est gardée), chacune avec un bouton Copier. Ouvert à tout compte qui voit le site, sous élévation.
 - **Masquer**, ou 30 secondes, remet les ●●●● et retire les valeurs de la page.
 - Chaque affichage est noté au journal : qui, l'identifiant, le site. Jamais la valeur.
-- Créer, modifier et retirer un identifiant restent réservés aux admins.
+- Créer, modifier et retirer un identifiant demandent le droit « Identifiants ». Voir [Groupes de droits](security.md#groupes-de-droits).
 
 Pourquoi c'est ouvert : voir [Sécurité](security.md#modèle-de-confiance).
 

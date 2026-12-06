@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/app"
-	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/groupes"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/selecteur"
@@ -55,7 +54,7 @@ type vueGroupe struct {
 // access) sont servis par fiche.go.
 func routesSites(d *app.Deps) (get, post, retire http.HandlerFunc) {
 	admin := func(h func(http.ResponseWriter, *http.Request, *app.Deps, int64)) http.HandlerFunc {
-		return auth.Admin(func(w http.ResponseWriter, r *http.Request) {
+		return gerer(func(w http.ResponseWriter, r *http.Request) {
 			x := r.PathValue("x")
 			if x == "new" && r.Method == http.MethodGet {
 				h(w, r, d, 0)

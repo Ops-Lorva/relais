@@ -16,14 +16,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
 var (
 	bruno = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: true}
-	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Sites: []int64{1}}
-	marc  = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Sites: []int64{2}}
+	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: sansSSHLibre(), Sites: []int64{1}}
+	marc  = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Droits: sansSSHLibre(), Sites: []int64{2}}
 )
 
 type banc struct {
@@ -39,6 +40,11 @@ type banc struct {
 func nouveauBanc(t *testing.T) *banc {
 	t.Helper()
 	d := apptest.Deps(t)
+	// Le groupe Technicien de ces tests ne déclare pas d'adresse (voir
+	// TestAjouterSSHAvecLeDroit pour le droit ssh.libre).
+	if _, err := d.DB.Exec(`UPDATE groupe_droits SET retire_le = 1 WHERE groupe_id = 2 AND droit = 'ssh.libre'`); err != nil {
+		t.Fatal(err)
+	}
 	for _, q := range []string{
 		`INSERT INTO sites (id, nom) VALUES (1, 'Site Nord'), (2, 'Site Sud')`,
 		`INSERT INTO boitiers (id, nom, site_id, version_agent) VALUES (1, 'relais-nord', 1, '0.7.0'), (2, 'relais-sud', 2, '0.6.1')`,
@@ -458,5 +464,37 @@ func TestAdresseRefuseeReaffichee(t *testing.T) {
 	}
 	if a := vus[1]; a.saisie["port"] != "ssh" {
 		t.Fatalf("port saisi : %+v", a)
+	}
+}
+
+// sansSSHLibre : droits du technicien livré, moins la déclaration d'une
+// adresse SSH.
+func sansSSHLibre() map[string]bool {
+	m := droits.Technicien()
+	delete(m, droits.SSHLibre)
+	return m
+}
+
+// Le droit ssh.libre ouvre la déclaration d'une adresse SSH à un
+// technicien du site, sous élévation ; la retirer et accepter une clé
+// d'hôte changée demandent adresses.gerer.
+func TestAjouterSSHAvecLeDroit(t *testing.T) {
+	b := nouveauBanc(t)
+	if _, err := b.d.DB.Exec(`INSERT INTO groupe_droits (groupe_id, droit, accorde_le) VALUES (2, 'ssh.libre', 2)`); err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"adresse": {"10.20.30.41"}, "port": {"22"}}
+	if w := b.poster(lea.ID, false, "/devices/1/connections/ssh", form); w.Code != http.StatusForbidden {
+		t.Fatalf("sans élévation : %d", w.Code)
+	}
+	if w := b.poster(lea.ID, true, "/devices/1/connections/ssh", form); w.Code != http.StatusSeeOther {
+		t.Fatalf("technicienne élevée, avec le droit : %d", w.Code)
+	}
+	if w := b.poster(lea.ID, true, "/devices/2/connections/ssh", form); w.Code == http.StatusSeeOther {
+		t.Fatalf("boîtier d'un autre site : %d", w.Code)
+	}
+	libre := &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
+	if err := Retirer(fr(), b.d, libre, 1, "ssh:10.20.30.41"); !errors.Is(err, ErrInterdit) {
+		t.Fatalf("retrait sans adresses.gerer : %v", err)
 	}
 }

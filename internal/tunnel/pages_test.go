@@ -13,6 +13,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
@@ -36,7 +37,7 @@ func page(t *testing.T, d *app.Deps, u *app.Utilisateur, methode, chemin string,
 
 func TestPageReseauTechnicien(t *testing.T) {
 	pc := nouveauParc(t, 0)
-	tech := &app.Utilisateur{ID: 99, Nom: "Marc", Role: "technicien", TousSites: true}
+	tech := &app.Utilisateur{ID: 99, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
 	if w := page(t, pc.d, tech, "GET", "/settings/network", nil); w.Code != http.StatusForbidden {
 		t.Fatalf("GET : code %d", w.Code)
 	}

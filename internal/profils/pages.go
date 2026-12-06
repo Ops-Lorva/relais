@@ -16,6 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -52,15 +53,15 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /devices/{id}/profiles", avec(rediriger("")))
 	mux.HandleFunc("GET /devices/{id}/profiles/new", avec(rediriger("/profiles/new")))
 	mux.HandleFunc("GET /devices/{id}/profiles/{pid}/edit", avec(rediriger("/profiles/{pid}")))
-	mux.HandleFunc("POST /devices/{id}/profiles", avec(enregistrerBoitier))
-	mux.HandleFunc("POST /devices/{id}/profiles/{pid}/retire", avec(retirerBoitier))
-	mux.HandleFunc("POST /devices/{id}/profiles/activate", avec(activer))
-	mux.HandleFunc("POST /devices/{id}/profiles/planned", avec(choisirPrevu))
+	mux.HandleFunc("POST /devices/{id}/profiles", auth.Droit(avec(enregistrerBoitier), droits.ReseauProfil))
+	mux.HandleFunc("POST /devices/{id}/profiles/{pid}/retire", auth.Droit(avec(retirerBoitier), droits.ReseauProfil))
+	mux.HandleFunc("POST /devices/{id}/profiles/activate", auth.Droit(avec(activer), droits.ReseauProfil))
+	mux.HandleFunc("POST /devices/{id}/profiles/planned", auth.Droit(avec(choisirPrevu), droits.ReseauProfil))
 	mux.HandleFunc("GET /sites/{id}/profiles", avec(pageModelesSite))
-	mux.HandleFunc("GET /sites/{id}/profiles/new", auth.Admin(avec(pageEditeurSite)))
-	mux.HandleFunc("GET /sites/{id}/profiles/{pid}/edit", auth.Admin(avec(pageEditeurSite)))
-	mux.HandleFunc("POST /sites/{id}/profiles", auth.Admin(avec(enregistrerSite)))
-	mux.HandleFunc("POST /sites/{id}/profiles/{pid}/retire", auth.Admin(avec(retirerSite)))
+	mux.HandleFunc("GET /sites/{id}/profiles/new", gerer(avec(pageEditeurSite)))
+	mux.HandleFunc("GET /sites/{id}/profiles/{pid}/edit", gerer(avec(pageEditeurSite)))
+	mux.HandleFunc("POST /sites/{id}/profiles", gerer(avec(enregistrerSite)))
+	mux.HandleFunc("POST /sites/{id}/profiles/{pid}/retire", gerer(avec(retirerSite)))
 }
 
 // rediriger rend la redirection permanente d'une ancienne page des

@@ -1,4 +1,4 @@
-{{define "contenu"}}{{with .Donnees}}{{$admin := estAdmin $.Utilisateur}}
+{{define "contenu"}}{{with .Donnees}}{{$admin := peut $.Utilisateur "scripts.gerer"}}
 <div class="crumb"><a href="/scripts">{{t "scripts.title"}}</a> / <a href="{{.Retour}}">{{.Origine}}</a></div>
 <div class="ph"><h1 style="overflow-wrap:anywhere">{{.Script.Nom}}</h1><span class="muted">{{.Script.Version}} · {{.Script.PublicLibelle langue}}</span>
 {{- if .Source}} <span class="badge">{{t "scripts.sources.read_only"}}</span>

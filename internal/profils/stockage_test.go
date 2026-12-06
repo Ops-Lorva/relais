@@ -9,6 +9,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 // creerUtilisateur ajoute un utilisateur actif et le rend.
@@ -29,7 +30,7 @@ func creerUtilisateur(t *testing.T, d *app.Deps, email, nom, role string, tousSi
 			t.Fatal(err)
 		}
 	}
-	return &app.Utilisateur{ID: id, Nom: nom, Email: email, Role: role, TousSites: tousSites, Sites: sites}
+	return &app.Utilisateur{ID: id, Nom: nom, Email: email, Role: role, Droits: droits.Technicien(), TousSites: tousSites, Sites: sites}
 }
 
 // creerSite ajoute un site et rend son ID.

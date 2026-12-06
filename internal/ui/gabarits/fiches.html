@@ -8,10 +8,10 @@
 {{- range .Alertes}}<span class="badge ko" title="{{.Detail}}">{{.Libelle}}</span>{{end}}</div>
 <nav class="tabs" aria-label="{{t "ui.tabs.label"}}">{{$o := .Onglet}}
 <a{{if eq $o "apercu"}} class="on"{{end}} href="/devices/{{.ID}}"{{if eq $o "apercu"}} aria-current="page"{{end}}>{{t "ui.device.tab.apercu"}}</a>
-<a{{if eq $o "terminal"}} class="on"{{end}} href="/devices/{{.ID}}/terminal"{{if eq $o "terminal"}} aria-current="page"{{end}}>{{t "ui.device.tab.terminal"}}</a>
-<a{{if eq $o "web"}} class="on"{{end}} href="/devices/{{.ID}}/web"{{if eq $o "web"}} aria-current="page"{{end}}>{{t "ui.device.tab.web"}}</a>
+{{if .Terminal}}<a{{if eq $o "terminal"}} class="on"{{end}} href="/devices/{{.ID}}/terminal"{{if eq $o "terminal"}} aria-current="page"{{end}}>{{t "ui.device.tab.terminal"}}</a>{{end}}
+{{if .Web}}<a{{if eq $o "web"}} class="on"{{end}} href="/devices/{{.ID}}/web"{{if eq $o "web"}} aria-current="page"{{end}}>{{t "ui.device.tab.web"}}</a>{{end}}
 <a{{if eq $o "scripts"}} class="on"{{end}} href="/devices/{{.ID}}/scripts"{{if eq $o "scripts"}} aria-current="page"{{end}}>{{t "ui.device.tab.scripts"}}</a>
-<a{{if eq $o "tools"}} class="on"{{end}} href="/devices/{{.ID}}/tools"{{if eq $o "tools"}} aria-current="page"{{end}}>{{t "ui.device.tab.tools"}}</a>
+{{if .Outils}}<a{{if eq $o "tools"}} class="on"{{end}} href="/devices/{{.ID}}/tools"{{if eq $o "tools"}} aria-current="page"{{end}}>{{t "ui.device.tab.tools"}}</a>{{end}}
 <a{{if eq $o "network"}} class="on"{{end}} href="/devices/{{.ID}}/network"{{if eq $o "network"}} aria-current="page"{{end}}>{{t "ui.device.tab.network"}}</a>
 <a{{if eq $o "history"}} class="on"{{end}} href="/devices/{{.ID}}/history"{{if eq $o "history"}} aria-current="page"{{end}}>{{t "ui.device.tab.history"}}</a>
 </nav>{{end}}

@@ -748,7 +748,9 @@ func TestBoutEnBout(t *testing.T) {
 	if !strings.Contains(cast, "SW#") || !strings.HasPrefix(cast, "{") {
 		t.Fatalf("cast sans SW# :\n%s", extrait(cast))
 	}
-	exiger(t, "cast pour Léa", lea.get(fmt.Sprintf("/sessions/%d/cast", sessionID)), http.StatusOK)
+	// Léa n'a pas ouvert cette session : sans le droit sessions.toutes,
+	// elle ne relit que les siennes.
+	exiger(t, "cast pour Léa", lea.get(fmt.Sprintf("/sessions/%d/cast", sessionID)), http.StatusNotFound)
 
 	// Réglages : envoyés au boîtier, acquittés, comptés.
 	f := url.Values{

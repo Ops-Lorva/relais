@@ -16,6 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/connexions"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -299,7 +300,7 @@ func pageParc(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	v := vueParc{Total: len(bs), Admin: u.EstAdmin()}
+	v := vueParc{Total: len(bs), Admin: u.Peut(droits.BoitiersGerer)}
 	var bureau site
 	for _, s := range ss {
 		if auth.PeutVoirSite(u, &s.ID) {
