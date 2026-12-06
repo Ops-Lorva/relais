@@ -71,6 +71,7 @@ type boitier struct {
 	changements      chan struct{}
 	reglages         *appliqueur // réglages du hub, un à la fois
 	application      sync.Mutex  // une application des réglages à la fois
+	wifiSansCarte    bool        // dernier Wi‑Fi du hub sans interface (sous application)
 
 	mu          sync.Mutex
 	fournisseur *agent.Fournisseur
@@ -351,7 +352,14 @@ func (b *boitier) appliquerReglages(r agentproto.Reglages) {
 	_, err := agent.AppliquerReglages(b.dossier, r, b.inst)
 	b.journaliser("réglages", err)
 	if r.Version > 0 {
-		b.journaliser("Wi‑Fi du hub", b.wifi.Appliquer(r))
+		// Sans interface Wi‑Fi, la ligne n'est écrite qu'au passage dans cet
+		// état, pas à chaque envoi de réglages.
+		err := b.wifi.Appliquer(r)
+		sansCarte := errors.Is(err, agent.ErrSansInterfaceWifi)
+		if !sansCarte || !b.wifiSansCarte {
+			b.journaliser("Wi‑Fi du hub", err)
+		}
+		b.wifiSansCarte = sansCarte
 	}
 	signaler(b.changements)
 }
