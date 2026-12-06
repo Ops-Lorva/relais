@@ -34,6 +34,7 @@ C'est toujours le boîtier qui appelle le hub, jamais l'inverse.
 **Sécurité**
 
 - Second facteur obligatoire (TOTP, passkeys).
+- Groupes de droits : vous réglez ce que chaque compte peut faire, droit par droit.
 - Données du hub chiffrées par une clé maîtresse que vous gardez.
 - Scripts et mises à jour de l'agent vérifiés par signature.
 - Le boîtier ne garde aucun mot de passe d'équipement.
@@ -48,8 +49,8 @@ Il faut Docker avec Compose v2, un nom de domaine servi en HTTPS par un proxy in
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.1.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.1.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.2.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.2.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # éditer .env : RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL

@@ -4,14 +4,15 @@
 
 Le hub se met à jour d'abord, les boîtiers ensuite. Un hub accepte les agents plus anciens que lui : un boîtier pas encore mis à jour reste utilisable.
 
-- [De la 1.0.x à la 1.1.0](#de-la-10x-à-la-110)
+- [De la 1.1.0 à la 1.2.0](#de-la-110-à-la-120)
+- [Depuis une 1.0.x](#depuis-une-10x)
 - [Depuis une 0.6.x ou une 0.7.0](#depuis-une-06x-ou-une-070)
 - [Depuis une version antérieure à la 0.6](#depuis-une-version-antérieure-à-la-06)
 - [Changements de comportement de la 1.0](#changements-de-comportement-de-la-10)
 
-## De la 1.0.x à la 1.1.0
+## De la 1.1.0 à la 1.2.0
 
-Rien de particulier à faire : aucune migration, aucune variable nouvelle, aucun port nouveau.
+Seul le hub change. Les boîtiers restent en agent 1.1.0. Aucune variable nouvelle, aucun port nouveau.
 
 1. Sauvegardez le hub :
 
@@ -19,7 +20,31 @@ Rien de particulier à faire : aucune migration, aucune variable nouvelle, aucun
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.1.0`, puis :
+2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.2.0`, puis :
+
+   ```sh
+   docker compose pull && docker compose up -d
+   ```
+
+Ce qui change avec la 1.2.0 :
+
+- Ce qu'un compte peut faire tient à son **groupe de droits** (Réglages › Utilisateurs › Groupes de droits). Voir [Groupes de droits](security.md#groupes-de-droits).
+- Une migration range chaque compte dans le groupe de son rôle : les admins dans « Administrateur », les techniciens dans « Technicien ». Personne ne perd un accès.
+- Le groupe « Technicien » livré peut déclarer une adresse SSH et ouvrir l'onglet Web vers une adresse saisie. Décochez ces droits si vous ne les voulez pas.
+- Vous créez vos propres groupes. Les droits de gestion et d'administration demandent un compte ouvert à tous les sites.
+- Fiche d'un identifiant : « Voir » pose les valeurs dans les champs. Les valeurs remplacées restent dans « Anciennes valeurs », avec la date et l'auteur. Voir [Identifiants du site](box-usage.md#identifiants-du-site).
+
+## Depuis une 1.0.x
+
+Rien de particulier à faire : aucune variable nouvelle, aucun port nouveau. Lisez aussi [De la 1.1.0 à la 1.2.0](#de-la-110-à-la-120).
+
+1. Sauvegardez le hub :
+
+   ```sh
+   docker compose exec relais-hub relais-hub backup
+   ```
+
+2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.2.0`, puis :
 
    ```sh
    docker compose pull && docker compose up -d
@@ -60,7 +85,7 @@ Ce qui change avec l'agent 1.0.1 :
 
 ## Depuis une 0.6.x ou une 0.7.0
 
-Un agent 0.6.1 ou 0.7.0 reste utilisable avec un hub 1.1.0.
+Un agent 0.6.1 ou 0.7.0 reste utilisable avec un hub 1.2.0.
 
 ### 1. Sauvegarder
 
@@ -73,14 +98,14 @@ Copiez l'archive hors du serveur. Pour revenir en arrière, restaurez cette arch
 
 ### 2. Hub
 
-Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.1.0`, puis :
+Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.2.0`, puis :
 
 ```sh
 docker compose pull && docker compose up -d
 docker compose logs -f relais-hub
 ```
 
-Depuis une 0.6.x, reprenez aussi le `docker-compose.yml` du tag `hub-1.1.0` si le vôtre ne publie pas `2222:2222` (rebond SSH), et ouvrez ce port.
+Depuis une 0.6.x, reprenez aussi le `docker-compose.yml` du tag `hub-1.2.0` si le vôtre ne publie pas `2222:2222` (rebond SSH), et ouvrez ce port.
 
 Les migrations s'appliquent au démarrage. **Rien n'est supprimé.**
 
@@ -122,11 +147,11 @@ Un boîtier non mis à jour garde la console, le shell, les scripts, les outils,
 
 ## Depuis une version antérieure à la 0.6
 
-Un hub 0.1 à 0.5 passe directement en 1.1.0. Les migrations s'appliquent dans l'ordre au démarrage, celles décrites plus haut comprises.
+Un hub 0.1 à 0.5 passe directement en 1.2.0. Les migrations s'appliquent dans l'ordre au démarrage, celles décrites plus haut comprises.
 
 Sauvegardez d'abord. Depuis la 0.1, copiez le volume `relais_data` : `relais-hub backup` n'existe pas encore. Puis, en plus de l'[étape 2](#2-hub) :
 
-1. Reprenez le `docker-compose.yml` et le `.env.example` du tag `hub-1.1.0`. Ils publient `51820/udp` (tunnel) et `2222/tcp` (rebond), et ajoutent le volume `relais_backup`. Ouvrez ces deux ports.
+1. Reprenez le `docker-compose.yml` et le `.env.example` du tag `hub-1.2.0`. Ils publient `51820/udp` (tunnel) et `2222/tcp` (rebond), et ajoutent le volume `relais_backup`. Ouvrez ces deux ports.
 2. Depuis la 0.1, ajoutez à `.env` `RELAIS_PUBLIC_URL`, `RELAIS_WG_ENDPOINT` et `RELAIS_HOST_NETWORKS` ([Installer le hub](hub-install.md#2-configuration)). `RELAIS_AGENT_URL` devient le lien de secours, en `https://`.
 3. Depuis la 0.1, chaque compte inscrit un second facteur à sa prochaine connexion. Le PIN technicien commun laisse place à un PIN par utilisateur (Mon compte › Accès terrain). Un admin choisit ensuite le réseau du tunnel dans Réglages › Tunnel et rebond.
 

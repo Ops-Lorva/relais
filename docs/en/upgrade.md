@@ -4,14 +4,15 @@
 
 The hub is upgraded first, the boxes afterwards. A hub accepts agents older than itself: a box not yet upgraded remains usable.
 
-- [From 1.0.x to 1.1.0](#from-10x-to-110)
+- [From 1.1.0 to 1.2.0](#from-110-to-120)
+- [From a 1.0.x](#from-a-10x)
 - [From a 0.6.x or a 0.7.0](#from-a-06x-or-a-070)
 - [From a version before 0.6](#from-a-version-before-06)
 - [Behaviour changes in 1.0](#behaviour-changes-in-10)
 
-## From 1.0.x to 1.1.0
+## From 1.1.0 to 1.2.0
 
-Nothing special to do: no migration, no new variable, no new port.
+Only the hub changes. Boxes stay on agent 1.1.0. No new variable, no new port.
 
 1. Back up the hub:
 
@@ -19,7 +20,31 @@ Nothing special to do: no migration, no new variable, no new port.
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.1.0`, then:
+2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.2.0`, then:
+
+   ```sh
+   docker compose pull && docker compose up -d
+   ```
+
+What changes with 1.2.0:
+
+- What an account may do depends on its **rights group** (Settings › Users › Rights groups). See [Rights groups](security.md#rights-groups).
+- A migration puts each account in the group matching its role: admins in "Administrator", technicians in "Technician". Nobody loses access.
+- The built-in "Technician" group may declare an SSH address and open the Web tab to a typed address. Untick these rights if you do not want them.
+- You create your own groups. Management and administration rights require an account open to all sites.
+- A credential's page: "Show" puts the values in the fields. Replaced values stay in "Previous values", with the date and the author. See [Site credentials](box-usage.md#site-credentials).
+
+## From a 1.0.x
+
+Nothing special to do: no new variable, no new port. Also read [From 1.1.0 to 1.2.0](#from-110-to-120).
+
+1. Back up the hub:
+
+   ```sh
+   docker compose exec relais-hub relais-hub backup
+   ```
+
+2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.2.0`, then:
 
    ```sh
    docker compose pull && docker compose up -d
@@ -60,7 +85,7 @@ What changes with agent 1.0.1:
 
 ## From a 0.6.x or a 0.7.0
 
-A 0.6.1 or 0.7.0 agent remains usable with a 1.1.0 hub.
+A 0.6.1 or 0.7.0 agent remains usable with a 1.2.0 hub.
 
 ### 1. Back up
 
@@ -73,14 +98,14 @@ Copy the archive off the server. To roll back, restore that archive with the old
 
 ### 2. Hub
 
-In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.1.0`, then:
+In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.2.0`, then:
 
 ```sh
 docker compose pull && docker compose up -d
 docker compose logs -f relais-hub
 ```
 
-From a 0.6.x, also take the `docker-compose.yml` of the `hub-1.1.0` tag if yours does not publish `2222:2222` (SSH jump host), and open that port.
+From a 0.6.x, also take the `docker-compose.yml` of the `hub-1.2.0` tag if yours does not publish `2222:2222` (SSH jump host), and open that port.
 
 Migrations run at startup. **Nothing is deleted.**
 
@@ -122,11 +147,11 @@ A box not yet upgraded keeps the console, shell, scripts, tools, tunnel and jump
 
 ## From a version before 0.6
 
-A 0.1 to 0.5 hub goes straight to 1.1.0. Migrations run in order at startup, those listed above included.
+A 0.1 to 0.5 hub goes straight to 1.2.0. Migrations run in order at startup, those listed above included.
 
 Back up first. From 0.1, copy the `relais_data` volume: `relais-hub backup` does not exist yet. Then, on top of [step 2](#2-hub):
 
-1. Take the `docker-compose.yml` and `.env.example` of the `hub-1.1.0` tag. They publish `51820/udp` (tunnel) and `2222/tcp` (jump host), and add the `relais_backup` volume. Open both ports.
+1. Take the `docker-compose.yml` and `.env.example` of the `hub-1.2.0` tag. They publish `51820/udp` (tunnel) and `2222/tcp` (jump host), and add the `relais_backup` volume. Open both ports.
 2. From 0.1, add to `.env` `RELAIS_PUBLIC_URL`, `RELAIS_WG_ENDPOINT` and `RELAIS_HOST_NETWORKS` ([Install the hub](hub-install.md#2-configuration)). `RELAIS_AGENT_URL` becomes the fallback link, in `https://`.
 3. From 0.1, every account enrolls a second factor at its next sign-in. The shared technician PIN gives way to one PIN per user (My account › Field access). An admin then picks the tunnel network in Settings › Tunnel and jump host.
 

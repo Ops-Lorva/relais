@@ -34,6 +34,7 @@ Siempre es la caja la que llama al hub, nunca al revés.
 **Seguridad**
 
 - Segundo factor obligatorio (TOTP, passkeys).
+- Grupos de derechos: usted decide lo que puede hacer cada cuenta, derecho por derecho.
 - Datos del hub cifrados con una clave maestra que usted guarda.
 - Scripts y actualizaciones del agente verificados por firma.
 - La caja no guarda ninguna contraseña de equipo.
@@ -48,8 +49,8 @@ Hace falta Docker con Compose v2, un nombre de dominio servido en HTTPS por un p
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.1.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.1.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.2.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.2.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # editar .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
