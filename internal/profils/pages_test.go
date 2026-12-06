@@ -202,3 +202,46 @@ func TestEditeurInterfacesDuBoitier(t *testing.T) {
 		t.Error("interface d'un modèle existant non proposée")
 	}
 }
+
+// TestEditeurMiseEnPage : l'éditeur est une seule colonne plafonnée de
+// sections dans l'ordre Nom, Interface, VLAN, Passerelle, Routes, DNS ;
+// les éléments répétés portent des libellés distincts ; les champs qui
+// dépendent de l'adressage sont marqués pour profil.js ; les noms des
+// champs reçus par le serveur ne changent pas.
+func TestEditeurMiseEnPage(t *testing.T) {
+	_, mux, _, _, boitier, _, nina := bancPages(t)
+	w := requete(mux, nina, "GET", "/devices/"+strconv.FormatInt(boitier, 10)+"/network/profiles/new", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("%d", w.Code)
+	}
+	corps := w.Body.String()
+	if strings.Contains(corps, `class="grid2"`) || !strings.Contains(corps, `<div class="colw">`) {
+		t.Error("l'éditeur n'est pas une colonne plafonnée")
+	}
+	pos := -1
+	for _, s := range []string{"<h2>Nom</h2>", "<h2>Interface eth0</h2>", "<h2>VLAN</h2>", "<h2>Passerelle</h2>", "<h2>Routes</h2>", "<h2>DNS</h2>"} {
+		i := strings.Index(corps, s)
+		if i <= pos {
+			t.Errorf("section %q absente ou hors d'ordre", s)
+		}
+		pos = i
+	}
+	for _, m := range []string{
+		">Adresse 1<", ">Adresse 2<", ">DNS 1<", ">DNS 2<", `aria-label="VLAN 2"`, `aria-label="Route 1"`,
+		`<div class="card" data-adressage>`, `name="if_0_mode" data-mode`, `name="vlan_0_mode" data-mode`,
+		`data-si="adresse"`, `data-si="reglage"`, `/static/`, `profil.js"></script>`,
+	} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("manque %q", m)
+		}
+	}
+	for nom, n := range map[string]int{`name="if_0_adr"`: 2, `name="vlan_0_adr"`: 2, `name="vlan_1_adr"`: 2, `name="vlan_1_id"`: 1, `name="route_0_reseau"`: 1, `name="dns"`: 2, `name="gw"`: 1} {
+		if got := strings.Count(corps, nom); got != n {
+			t.Errorf("%s : %d champs, %d attendus", nom, got, n)
+		}
+	}
+	// Annuler puis Enregistrer, en tête et en pied, comme les autres formulaires.
+	if strings.Count(corps, `>Annuler</a><button class="btn pri" type="submit">Enregistrer</button>`) != 2 {
+		t.Error("boutons Annuler / Enregistrer")
+	}
+}

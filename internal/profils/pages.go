@@ -366,6 +366,9 @@ func (editeur) Modes() []string    { return []string{"dhcp", "fixe", "aucun"} }
 func (editeur) Vitesses() []int    { return []int{0, 10, 100, 1000, 2500, 5000, 10000} }
 func (editeur) Duplexes() []string { return []string{"", "full", "half"} }
 
+// Rang rend le numéro affiché de l'élément d'indice i (« Adresse 1 »…).
+func (editeur) Rang(i int) int { return i + 1 }
+
 // nouvelEditeur prépare le formulaire de p ; interfaces : celles proposées.
 func nouvelEditeur(p agentproto.Profil, interfaces []string) editeur {
 	e := editeur{Nom: p.Nom, DNS: append(slices.Clone(p.DNS), make([]string, dnsEnPlus)...)}

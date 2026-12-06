@@ -517,6 +517,24 @@ dialog.elevation .box{background:var(--paper);color:var(--ink);border:1px solid 
 .form1.ligne{flex-direction:row;flex-wrap:wrap;align-items:flex-end}
 .form1.ligne label{flex:0 1 240px;min-width:0}
 @media (max-width:640px){.form1.ligne label{flex:1 1 100%}}
+/* éditeur de profil réseau : une grille de champs commune à toutes les
+   sections (4 colonnes, une sur téléphone) ; les routes ne gardent les
+   libellés visibles qu'en tête de liste ; les champs sans objet selon
+   l'adressage sont cachés d'emblée quand profil.js les désactive. */
+.champs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px;font-size:13.5px}
+.champs>label{display:flex;flex-direction:column;gap:5px;min-width:0}
+.champs .in,.champs .sel{box-sizing:border-box;width:100%;height:34px;padding:0 10px;font-size:13.5px;background:var(--sunk);color:var(--ink)}
+.champs>.l2{grid-column:span 2}
+.card>.champs+.champs{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.card>.champs.rep+.champs.rep{margin-top:8px;padding-top:0;border-top:0}
+.js [data-adressage]:has([data-mode] option[value=""]:checked) [data-si],
+.js [data-adressage]:has([data-mode] option[value="aucun"]:checked) [data-si="adresse"]{display:none}
+@media (min-width:641px){.champs.rep~.champs.rep .lib{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+@media (max-width:640px){
+ .champs{grid-template-columns:minmax(0,1fr)}
+ .champs>.l2{grid-column:auto}
+ .card>.champs.rep+.champs.rep{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+}
 .ligne-prevu{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:13.5px}
 .ligne-prevu .sel{flex:0 1 220px;min-width:0}
 .pk-res.pk-statique{position:static;box-shadow:none;margin-top:6px}
