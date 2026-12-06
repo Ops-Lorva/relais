@@ -2,17 +2,20 @@
    composants du prototype de la refonte 0.7 (05/12/2026), repris classe
    par classe. */
 
-@font-face{font-family:Barlow;font-style:normal;font-weight:400;font-display:swap;src:url(fonts/barlow-latin-400-normal.woff2) format("woff2")}
-@font-face{font-family:Barlow;font-style:normal;font-weight:500;font-display:swap;src:url(fonts/barlow-latin-500-normal.woff2) format("woff2")}
-@font-face{font-family:Barlow;font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlow-latin-600-normal.woff2) format("woff2")}
-@font-face{font-family:Barlow;font-style:normal;font-weight:700;font-display:swap;src:url(fonts/barlow-latin-700-normal.woff2) format("woff2")}
-@font-face{font-family:"Barlow Semi Condensed";font-style:normal;font-weight:500;font-display:swap;src:url(fonts/barlow-semi-condensed-latin-500-normal.woff2) format("woff2")}
-@font-face{font-family:"Barlow Semi Condensed";font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlow-semi-condensed-latin-600-normal.woff2) format("woff2")}
-@font-face{font-family:"Barlow Semi Condensed";font-style:normal;font-weight:700;font-display:swap;src:url(fonts/barlow-semi-condensed-latin-700-normal.woff2) format("woff2")}
-@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/jetbrains-mono-latin-400-normal.woff2) format("woff2")}
-@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:600;font-display:swap;src:url(fonts/jetbrains-mono-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-style:normal;font-weight:400;font-display:block;src:url(fonts/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-style:normal;font-weight:500;font-display:block;src:url(fonts/barlow-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-style:normal;font-weight:600;font-display:block;src:url(fonts/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-style:normal;font-weight:700;font-display:block;src:url(fonts/barlow-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-style:normal;font-weight:500;font-display:block;src:url(fonts/barlow-semi-condensed-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-style:normal;font-weight:600;font-display:block;src:url(fonts/barlow-semi-condensed-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-style:normal;font-weight:700;font-display:block;src:url(fonts/barlow-semi-condensed-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:400;font-display:block;src:url(fonts/jetbrains-mono-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:600;font-display:block;src:url(fonts/jetbrains-mono-latin-600-normal.woff2) format("woff2")}
 
 :root{
+  /* Polices de secours sans empattements, si Barlow ne se charge pas
+     dans les 3 s de font-display:block. */
+  --sans:Barlow,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; --cond:"Barlow Semi Condensed",var(--sans);
   --bg:#EEF1F2; --paper:#FFFFFF; --sunk:#EEF1F2; --ink:#1A2228; --muted:#5E6B75; --line:#D5DBDF;
   --rack:#26313A; --rack-2:#303D48; --rack-line:#3E4C58; --rack-ink:#E3E9ED; --rack-muted:#9FB0BC;
   --cable:#2F8FCC; --cable-ink:#FFFFFF; --ok:#23A55A; --warn:#E3A21A; --ko:#D24545; --tape:#F4D23C; --tape-ink:#111;
@@ -41,7 +44,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;overflow-x:clip}
-body{font:400 14px/1.45 Barlow,system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+body{font:400 14px/1.45 var(--sans);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--cable)}
 :focus-visible{outline:2px solid var(--cable);outline-offset:2px}
@@ -54,7 +57,7 @@ code{font:13px "JetBrains Mono",monospace}
 .app{display:grid;grid-template-columns:72px minmax(0,1fr);min-height:100vh}
 .rail{background:var(--rack);color:var(--rack-muted);display:flex;flex-direction:column;align-items:stretch;padding:10px 0;gap:2px;position:sticky;top:0;height:100vh;border-right:1px solid var(--rack-line);overflow-y:auto}
 .rail .logo{display:grid;place-items:center;height:40px;margin-bottom:8px}
-.rail .logo span{background:var(--tape);color:var(--tape-ink);font:700 12px "Barlow Semi Condensed";padding:2px 5px;transform:rotate(-3deg)}
+.rail .logo span{background:var(--tape);color:var(--tape-ink);font:700 12px var(--cond);padding:2px 5px;transform:rotate(-3deg)}
 .rail a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px 7px;color:inherit;text-decoration:none;font-size:11px;font-weight:500;position:relative;cursor:pointer;text-align:center}
 .rail a svg{width:22px;height:22px}
 .rail a:hover{color:var(--rack-ink);background:var(--rack-2)}
@@ -72,7 +75,7 @@ code{font:13px "JetBrains Mono",monospace}
 
 /* ---------- en-tête de page ---------- */
 .ph{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-.ph h1{font:700 26px/1.1 "Barlow Semi Condensed";margin:0;letter-spacing:.005em;text-wrap:balance}
+.ph h1{font:700 26px/1.1 var(--cond);margin:0;letter-spacing:.005em;text-wrap:balance}
 .ph .count{color:var(--muted);font-weight:500;font-size:14px}
 .ph .r{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
 .crumb{font-size:13px;color:var(--muted);margin-bottom:6px}
@@ -158,10 +161,10 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .drawer.open{display:block}
 .drawer:focus{outline:none}
 .dh{padding:16px 18px 12px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
-.tape{display:inline-block;background:var(--tape);color:var(--tape-ink);font:700 18px/1.15 "Barlow Semi Condensed";padding:3px 9px 2px;transform:rotate(-1.2deg);box-shadow:0 1px 0 rgba(0,0,0,.15)}
+.tape{display:inline-block;background:var(--tape);color:var(--tape-ink);font:700 18px/1.15 var(--cond);padding:3px 9px 2px;transform:rotate(-1.2deg);box-shadow:0 1px 0 rgba(0,0,0,.15)}
 .dh .x{margin-left:auto;border:0;background:transparent;cursor:pointer;color:var(--muted);font-size:20px;line-height:1;text-decoration:none}
 .ds{padding:14px 18px;border-bottom:1px solid var(--line)}
-.ds h3{font:600 12px Barlow;color:var(--muted);margin:0 0 8px}
+.ds h3{font:600 12px var(--sans);color:var(--muted);margin:0 0 8px}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13.5px;margin:0}
 .kv dt{color:var(--muted)}.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .plist{display:flex;flex-direction:column;gap:6px}
@@ -181,14 +184,14 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .strip b.ko{color:var(--ko)}
 
 .card{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 16px;min-width:0}
-.card h2{font:600 15px Barlow;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.card h2{font:600 15px var(--sans);margin:0 0 10px;display:flex;align-items:center;gap:8px}
 .card h2 .r{margin-left:auto}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;align-items:start}
 .rows{display:flex;flex-direction:column}
 .rows>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px}
 .rows>div:last-child{border-bottom:0}
 .rows>div>span:first-child{color:var(--muted)}
-.h2{font:600 15px Barlow;margin:18px 0 8px;display:flex;align-items:center;gap:8px}
+.h2{font:600 15px var(--sans);margin:18px 0 8px;display:flex;align-items:center;gap:8px}
 .h2 .r{margin-left:auto}
 
 /* ---------- terminal ---------- */
@@ -203,7 +206,7 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .term{background:var(--term);color:var(--term-ink);border-radius:8px;padding:14px 16px;font:13px/1.55 "JetBrains Mono",monospace;min-height:360px;white-space:pre-wrap;overflow-wrap:anywhere}
 .term .p{color:#7cc6f2}
 .term[data-flux]:empty{display:none}
-.term .badge{font-family:Barlow}
+.term .badge{font-family:var(--sans)}
 .actbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .result{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:13.5px}
 .result .r{margin-left:auto;display:flex;gap:8px;align-items:center}
@@ -240,7 +243,7 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .form .inl .in:not(.court){flex:1 1 auto;min-width:0}
 .form .inl .btn{height:34px}
 .form .lab2{color:var(--muted);font-weight:500;flex:none}
-.form .grp{grid-column:1/-1;margin-top:6px;padding-top:10px;border-top:1px solid var(--line);font:600 12px Barlow;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.form .grp{grid-column:1/-1;margin-top:6px;padding-top:10px;border-top:1px solid var(--line);font:600 12px var(--sans);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .savebar.formbar{justify-content:flex-start;margin-top:14px;padding-left:164px;max-width:600px}
 .stack>.card:has(.form):not(:has(table)){max-width:760px}
 .form1{display:flex;flex-direction:column;gap:12px;font-size:13.5px}
@@ -250,7 +253,7 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 /* la colonne ne vaut pas pour la recherche du sélecteur ni pour les cases d'une liste */
 .form1 label.search{flex-direction:row;align-items:center;gap:6px}
 .form1 .chk label{flex-direction:row;align-items:center;gap:8px}
-.form1 .grp{font:600 12px Barlow;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding-top:10px;border-top:1px solid var(--line)}
+.form1 .grp{font:600 12px var(--sans);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding-top:10px;border-top:1px solid var(--line)}
 .sw{width:34px;height:20px;border-radius:999px;background:var(--line);position:relative;display:inline-block;cursor:pointer;flex:0 0 auto;border:0;padding:0}
 .sw::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:var(--paper);top:3px;left:3px;transition:transform .15s}
 .sw.on,.sw[aria-checked=true]{background:var(--cable)}.sw.on::after,.sw[aria-checked=true]::after{transform:translateX(14px)}
@@ -298,15 +301,15 @@ details.ren[open]>form .in{flex:1 1 140px;min-width:0}
 .code{font:700 28px "JetBrains Mono",monospace;letter-spacing:.08em;background:var(--sunk);border:1px dashed var(--line);border-radius:8px;padding:10px 16px;display:inline-block}
 .dlg{border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);padding:16px 18px;width:min(420px,92vw)}
 .dlg::backdrop{background:rgba(0,0,0,.45)}
-.dlg h3{font:600 16px Barlow;margin:0}
+.dlg h3{font:600 16px var(--sans);margin:0}
 .steps{margin:0;padding-left:18px;font-size:13.5px;line-height:1.9}
 .steps li.ok::marker{color:var(--ok)}
 .chk{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13.5px}
 .chk.col{flex-direction:column;flex-wrap:nowrap}
 .chk label{display:flex;gap:8px;align-items:center}
-.card>.grp{display:block;font:600 12px Barlow;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 6px}
+.card>.grp{display:block;font:600 12px var(--sans);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 6px}
 .card>h2+.grp{margin-top:0}
-.rows>.grp{display:block;font:600 12px Barlow;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:12px 0 4px}
+.rows>.grp{display:block;font:600 12px var(--sans);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:12px 0 4px}
 .rows>.grp:first-child{padding-top:0}
 .form>.seg{justify-self:start}
 /* sélecteur de sites et de groupes */
@@ -330,7 +333,7 @@ details.ren[open]>form .in{flex:1 1 140px;min-width:0}
 .pk-res svg,.pk-list svg{width:14px;height:14px;flex:none;color:var(--muted)}
 .pk-more{padding:6px 8px;color:var(--muted);font-size:12.5px}
 .pk-tot{font-size:13.5px;color:var(--muted)}.pk-tot b{color:var(--ink);font-variant-numeric:tabular-nums}
-.pk-h{font:600 12px Barlow;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-top:4px}
+.pk-h{font:600 12px var(--sans);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-top:4px}
 .pk-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:8px;max-height:280px;overflow:auto}
 .pk-list li{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 10px;font-size:13.5px}
 .pk-list li+li{border-top:1px solid var(--line)}
@@ -375,25 +378,25 @@ details.ren[open]>form .in{flex:1 1 140px;min-width:0}
    ========================================================================== */
 body.nu{background:var(--bg)}
 :is(.nu,dialog:not(.dlg)){font-size:16px;line-height:1.5}
-:is(.nu,dialog:not(.dlg)) h3{font:700 26px/1.1 "Barlow Semi Condensed";margin:0}
-:is(.nu,dialog:not(.dlg)) h4{margin:0 0 8px;font:600 16px Barlow}
+:is(.nu,dialog:not(.dlg)) h3{font:700 26px/1.1 var(--cond);margin:0}
+:is(.nu,dialog:not(.dlg)) h4{margin:0 0 8px;font:600 16px var(--sans)}
 :is(.nu,dialog:not(.dlg)) .mono{font-size:inherit}
 /* Champs : un seul style pour input, select et textarea (remplace les span.v des maquettes). */
 :is(.nu,dialog:not(.dlg)) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),select,textarea){
   width:100%;min-width:0;border:1px solid var(--line);border-radius:7px;padding:8px 11px;
-  background:var(--paper);color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif}
+  background:var(--paper);color:var(--ink);font:15px/1.4 var(--sans)}
 :is(.nu,dialog:not(.dlg)) textarea{min-height:90px;resize:vertical}
 :is(.nu,dialog:not(.dlg)) textarea.mono,:is(.nu,dialog:not(.dlg)) input.mono{font:13.5px/1.5 "JetBrains Mono",monospace}
 :is(.nu,dialog:not(.dlg)) input:disabled,:is(.nu,dialog:not(.dlg)) select:disabled,:is(.nu,dialog:not(.dlg)) textarea:disabled,:is(.nu,dialog:not(.dlg)) input[readonly]{background:var(--sunk)}
 :is(.nu,dialog:not(.dlg)) input[type=checkbox],:is(.nu,dialog:not(.dlg)) input[type=radio]{accent-color:var(--cable);width:16px;height:16px;margin:0}
-:is(.nu,dialog:not(.dlg)) input[type=file]{font:14px Barlow;color:var(--muted)}
-:is(.nu,dialog:not(.dlg)) input::file-selector-button{border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:6px 12px;font:600 14px Barlow;color:var(--ink);margin-right:10px;cursor:pointer}
+:is(.nu,dialog:not(.dlg)) input[type=file]{font:14px var(--sans);color:var(--muted)}
+:is(.nu,dialog:not(.dlg)) input::file-selector-button{border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:6px 12px;font:600 14px var(--sans);color:var(--ink);margin-right:10px;cursor:pointer}
 
 :is(.nu,dialog:not(.dlg)) .dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
 :is(.nu,dialog:not(.dlg)) .dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}:is(.nu,dialog:not(.dlg)) .dot.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}
 :is(.nu,dialog:not(.dlg)) .dot.ko{background:var(--ko);box-shadow:0 0 8px var(--ko)}:is(.nu,dialog:not(.dlg)) .dot.off{background:var(--line);box-shadow:inset 0 0 0 1px var(--muted)}
 
-:is(.nu,dialog:not(.dlg)) .tape{display:inline-block;background:var(--tape);color:var(--tape-ink);font:600 15px/1 "Barlow Semi Condensed";padding:7px 14px 6px;clip-path:polygon(0 0,100% 0,calc(100% - 5px) 50%,100% 100%,0 100%,5px 50%)}
+:is(.nu,dialog:not(.dlg)) .tape{display:inline-block;background:var(--tape);color:var(--tape-ink);font:600 15px/1 var(--cond);padding:7px 14px 6px;clip-path:polygon(0 0,100% 0,calc(100% - 5px) 50%,100% 100%,0 100%,5px 50%)}
 :is(.nu,dialog:not(.dlg)) .hrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 :is(.nu,dialog:not(.dlg)) .hrow .right{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 :is(.nu,dialog:not(.dlg)) .meta{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;color:var(--muted)}
@@ -403,7 +406,7 @@ body.nu{background:var(--bg)}
 :is(.nu,dialog:not(.dlg)) .subtabs .on{color:var(--ink);border-color:var(--cable)}
 :is(.nu,dialog:not(.dlg)) .subtabs .cab{width:14px;height:14px}
 :is(.nu,dialog:not(.dlg)) .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-:is(.nu,dialog:not(.dlg)) .btn{display:inline-block;border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:7px 13px;font:600 14px Barlow;color:var(--ink);cursor:pointer;white-space:nowrap;text-decoration:none;line-height:1.5}
+:is(.nu,dialog:not(.dlg)) .btn{display:inline-block;border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:7px 13px;font:600 14px var(--sans);color:var(--ink);cursor:pointer;white-space:nowrap;text-decoration:none;line-height:1.5}
 :is(.nu,dialog:not(.dlg)) .btn:hover{border-color:var(--muted)}
 :is(.nu,dialog:not(.dlg)) .btn.pri{background:var(--cable);border-color:var(--cable);color:var(--cable-ink)}
 :is(.nu,dialog:not(.dlg)) .btn.warnb{border-color:var(--warn)}
@@ -420,7 +423,7 @@ body.nu{background:var(--bg)}
 :is(.nu,dialog:not(.dlg)) .cols.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 :is(.nu,dialog:not(.dlg)) .stack{display:flex;flex-direction:column;gap:14px}
 :is(.nu,dialog:not(.dlg)) .card{border:1px solid var(--line);border-radius:8px;padding:12px 14px;min-width:0}
-:is(.nu,dialog:not(.dlg)) .card h4{margin:0 0 8px;font:600 16px Barlow}
+:is(.nu,dialog:not(.dlg)) .card h4{margin:0 0 8px;font:600 16px var(--sans)}
 :is(.nu,dialog:not(.dlg)) .list{list-style:none;margin:0;padding:0;font-size:14px}
 :is(.nu,dialog:not(.dlg)) .list li{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);align-items:center}
 :is(.nu,dialog:not(.dlg)) .list li:last-child{border:0}

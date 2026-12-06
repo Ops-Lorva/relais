@@ -1,8 +1,12 @@
 package statique
 
 import (
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -173,5 +177,111 @@ func TestSousOngletsSansDefilementVertical(t *testing.T) {
 	}
 	if corps := s[i : i+strings.Index(s[i:], "}")]; !strings.Contains(corps, "overflow-x:auto") || !strings.Contains(corps, "overflow-y:hidden") {
 		t.Fatalf("règle .subtabs : %s", corps)
+	}
+}
+
+// servir rend la réponse du Handler monté sur /static/ à une requête GET,
+// avec ses en-têtes.
+func servir(t *testing.T, chemin string, entetes map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.Handle("/static/", Handler())
+	r := httptest.NewRequest("GET", chemin, nil)
+	for k, v := range entetes {
+		r.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	return w
+}
+
+// TestAdresseVersionnee : Adresse rend une adresse qui porte l'empreinte
+// des fichiers statiques ; servie en cache long et immuable. Les polices
+// de la feuille, en url() relatives, héritent de cette adresse. Une
+// empreinte qui n'est pas la courante (hub mis à jour) est servie sans
+// cache long.
+func TestAdresseVersionnee(t *testing.T) {
+	a := Adresse("relais.css")
+	if !strings.HasPrefix(a, "/static/v/"+Version()+"/") || !strings.HasSuffix(a, "/relais.css") || len(Version()) < 12 {
+		t.Fatalf("adresse %q, version %q", a, Version())
+	}
+	for _, chemin := range []string{a, Adresse("fonts/barlow-latin-400-normal.woff2")} {
+		w := servir(t, chemin, nil)
+		if w.Code != 200 || w.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" {
+			t.Errorf("%s : %d %q", chemin, w.Code, w.Header().Get("Cache-Control"))
+		}
+	}
+	if ct := servir(t, Adresse("fonts/barlow-latin-400-normal.woff2"), nil).Header().Get("Content-Type"); ct != "font/woff2" {
+		t.Errorf("type de la police : %q", ct)
+	}
+	w := servir(t, "/static/v/000000000000/relais.css", nil)
+	if w.Code != 200 || strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+		t.Errorf("ancienne empreinte : %d %q", w.Code, w.Header().Get("Cache-Control"))
+	}
+	for _, chemin := range []string{"/static/v/" + Version() + "/", "/static/v/" + Version() + "/js/", "/static/v/", "/static/v/x/../relais.css"} {
+		if w := servir(t, chemin, nil); w.Code == 200 {
+			t.Errorf("%s : 200", chemin)
+		}
+	}
+}
+
+// TestRevalidation : sans empreinte dans l'adresse, un fichier se
+// revalide à chaque requête (no-cache) et répond 304 tant qu'il n'a pas
+// changé (ETag) : jamais un ancien fichier après une mise à jour.
+func TestRevalidation(t *testing.T) {
+	w := servir(t, "/static/js/theme.js", nil)
+	etag := w.Header().Get("ETag")
+	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-cache" || !strings.HasPrefix(etag, `"`) {
+		t.Fatalf("%d %q %q", w.Code, w.Header().Get("Cache-Control"), etag)
+	}
+	if w := servir(t, "/static/js/theme.js", map[string]string{"If-None-Match": etag}); w.Code != http.StatusNotModified {
+		t.Errorf("revalidation : %d", w.Code)
+	}
+}
+
+// TestPolicesSansClignotement : les polices de l'interface attendent leur
+// chargement (font-display: block) au lieu d'afficher une police de
+// secours puis de sauter ; chaque pile qui nomme Barlow finit par une
+// police sans empattements, dans la feuille comme dans les gabarits.
+func TestPolicesSansClignotement(t *testing.T) {
+	css, _ := FS.ReadFile("static/relais.css")
+	for _, l := range strings.Split(string(css), "\n") {
+		if strings.HasPrefix(l, "@font-face") && strings.Contains(l, "Barlow") && !strings.Contains(l, "font-display:block") {
+			t.Errorf("@font-face sans font-display:block : %s", l)
+		}
+	}
+	if !strings.Contains(string(css), `--sans:Barlow,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;`) ||
+		!strings.Contains(string(css), `body{font:400 14px/1.45 var(--sans);`) {
+		t.Error("pile --sans absente ou inutilisée")
+	}
+	pile := regexp.MustCompile(`font(?:-family)?:[^;}<>]*?Barlow[^;}<>]*`)
+	err := filepath.WalkDir("..", func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() && strings.HasPrefix(e.Name(), "_") {
+			if err == nil {
+				return filepath.SkipDir
+			}
+			return err
+		}
+		if e.IsDir() || !(strings.HasSuffix(p, ".css") || strings.HasSuffix(p, ".html")) {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		for _, l := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(l, "@font-face") {
+				continue
+			}
+			for _, m := range pile.FindAllString(l, -1) {
+				if !strings.HasSuffix(strings.TrimRight(m, ` "'`), "sans-serif") {
+					t.Errorf("%s : pile sans repli sans empattements : %s", p, m)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

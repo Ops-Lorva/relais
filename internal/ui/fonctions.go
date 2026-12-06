@@ -13,6 +13,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/statique"
 )
 
 // Horloge et fuseau d'affichage, remplaçables par les tests. Les heures sont
@@ -48,6 +49,7 @@ func fonctions(langue string) template.FuncMap {
 		"t":        func(cle string, args ...any) string { return i18n.T(langue, cle, args...) },
 		"tn":       func(cle string, n int, args ...any) string { return i18n.TN(langue, cle, n, args...) },
 		"langue":   func() string { return langue },
+		"statique": statique.Adresse,
 		"depuis":   func(v any) string { return depuis(langue, v) },
 		"date":     date,
 		"taille":   func(v any) string { return taille(langue, v) },

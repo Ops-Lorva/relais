@@ -55,7 +55,7 @@
 </div>
 {{end}}
 {{define "panneau"}}{{with .Donnees.Sel}}{{$f := .Fichier}}{{$p := .}}<aside class="drawer open" aria-labelledby="panneau-titre">
-<div class="dh"><div><h2 id="panneau-titre" style="font:600 15px Barlow;margin:0;overflow-wrap:anywhere">{{$f.Nom}}</h2>{{if .Sensible}} <span class="badge" title="{{t "library.sensitive"}}">{{t "library.sensitive"}}</span>{{end}}{{if $f.DeposeReseau}} <span class="badge">{{t "library.dropped_network"}}</span>{{end}}</div>{{template "panneau-fermer" .Fermer}}</div>
+<div class="dh"><div><h2 id="panneau-titre" style="font:600 15px var(--sans);margin:0;overflow-wrap:anywhere">{{$f.Nom}}</h2>{{if .Sensible}} <span class="badge" title="{{t "library.sensitive"}}">{{t "library.sensitive"}}</span>{{end}}{{if $f.DeposeReseau}} <span class="badge">{{t "library.dropped_network"}}</span>{{end}}</div>{{template "panneau-fermer" .Fermer}}</div>
 <div class="ds"><dl class="kv"><dt>{{t "library.col.size"}}</dt><dd>{{taille $f.Taille}}</dd><dt>{{t "library.col.added"}}</dt><dd>{{date $f.AjouteLe}}{{with $f.AjoutePar}} · {{.}}{{end}}</dd><dt>{{t "library.field.type"}}</dt><dd>{{or ($f.TypeLibelle langue) "—"}}</dd><dt>{{t "library.field.compatibility"}}</dt><dd>{{or $f.Compatibilite "—"}}</dd><dt>SHA-512</dt><dd class="mono">{{$f.SHA512}}</dd><dt>MD5</dt><dd class="mono">{{$f.MD5}}</dd></dl></div>
 {{- if or .Presences .Cibles}}
 <div class="ds"><h3>{{t "library.send.devices"}}</h3>

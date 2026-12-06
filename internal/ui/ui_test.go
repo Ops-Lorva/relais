@@ -117,7 +117,9 @@ func TestRailSections(t *testing.T) {
 		}
 	}
 	for _, m := range []string{`<div class="app">`, `<div class="main">`, `<main class="page">`, "<title>Boîtiers · Relais</title>",
-		`<p id="d">x&lt;y</p>`, `<p id="m">Enregistré &lt;ok&gt;</p>`, `href="/static/relais.css"`, `src="/static/js/theme.js"`} {
+		`<p id="d">x&lt;y</p>`, `<p id="m">Enregistré &lt;ok&gt;</p>`, `href="` + statique.Adresse("relais.css") + `"`, `src="/static/js/theme.js"`,
+		`<link rel="preload" href="` + statique.Adresse("fonts/barlow-latin-400-normal.woff2") + `" as="font" type="font/woff2" crossorigin>`,
+		`<link rel="preload" href="` + statique.Adresse("fonts/barlow-semi-condensed-latin-700-normal.woff2") + `" as="font" type="font/woff2" crossorigin>`} {
 		if !strings.Contains(html, m) {
 			t.Errorf("page sans %q", m)
 		}

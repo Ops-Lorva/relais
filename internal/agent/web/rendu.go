@@ -13,6 +13,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/statique"
 )
 
 //go:embed gabarits
@@ -107,6 +108,8 @@ func fonctions(langue string) template.FuncMap {
 		"t":      func(cle string, args ...any) string { return i18n.T(langue, cle, args...) },
 		"tn":     func(cle string, n int, args ...any) string { return i18n.TN(langue, cle, n, args...) },
 		"langue": func() string { return langue },
+		// statique : adresse versionnée d'un fichier statique (cache immuable).
+		"statique": statique.Adresse,
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/agent/local"
+	"github.com/Ops-Lorva/relais/internal/statique"
 )
 
 // TestStatiqueDuHub : la page du boîtier sert la feuille de style du hub.
@@ -30,4 +31,24 @@ func TestIconeDuHub(t *testing.T) {
 	}
 	c := nouveauClient(t, Nouveau(fauxTest(), t.TempDir()), "wifi")
 	contient(t, c.get("/").Body.String(), `<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">`)
+}
+
+// TestPolicesPrechargees : la page locale charge sa feuille et ses polices
+// principales à l'adresse versionnée, comme le hub.
+func TestPolicesPrechargees(t *testing.T) {
+	h := Nouveau(&local.Faux{}, t.TempDir())
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/connexion", nil))
+	corps := w.Body.String()
+	for _, m := range []string{`<link rel="stylesheet" href="` + statique.Adresse("relais.css") + `">`,
+		`<link rel="preload" href="` + statique.Adresse("fonts/barlow-latin-400-normal.woff2") + `" as="font" type="font/woff2" crossorigin>`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("page locale sans %q", m)
+		}
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", statique.Adresse("fonts/barlow-latin-400-normal.woff2"), nil))
+	if w.Code != 200 || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+		t.Errorf("police versionnée : %d %q", w.Code, w.Header().Get("Cache-Control"))
+	}
 }

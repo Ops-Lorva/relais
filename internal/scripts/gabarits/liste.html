@@ -34,7 +34,7 @@
 {{end}}
 {{define "etat-script"}}{{if .Element}}<span class="badge">{{t "scripts.sources.read_only"}}</span>{{else if .Retire}}<span class="badge">{{t "scripts.sources.retired"}}</span>{{else if eq .Etat "publie"}}<span class="badge ok">{{.EtatLibelle langue}}</span>{{else}}<span class="badge up">{{.EtatLibelle langue}}</span>{{end}}{{end}}
 {{define "panneau"}}{{with .Donnees.Sel}}{{$s := .Script}}<aside class="drawer open" aria-labelledby="panneau-titre">
-<div class="dh"><div><h2 class="h2" id="panneau-titre" style="margin:0;font:700 20px 'Barlow Semi Condensed'">{{$s.Nom}}</h2><div class="muted" style="margin-top:4px;font-size:13px">{{$s.Origine langue}} · {{$s.Version}}</div></div>{{template "panneau-fermer" .Fermer}}</div>
+<div class="dh"><div><h2 class="h2" id="panneau-titre" style="margin:0;font:700 20px var(--cond)">{{$s.Nom}}</h2><div class="muted" style="margin-top:4px;font-size:13px">{{$s.Origine langue}} · {{$s.Version}}</div></div>{{template "panneau-fermer" .Fermer}}</div>
 {{- with $s.Description}}<div class="ds">{{.}}</div>{{end}}
 <div class="ds"><h3>{{t "scripts.parameters"}}</h3>{{with $s.Manifeste.Parametres}}<dl class="kv">{{range .}}<dt>{{or .Libelle .ID}}</dt><dd>{{.Type}}</dd>{{end}}</dl>{{else}}<div class="empty" style="padding:0">{{t "scripts.no_parameters"}}</div>{{end}}</div>
 {{- with .Lancer}}
