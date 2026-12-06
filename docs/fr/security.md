@@ -28,7 +28,7 @@ Protégez donc le hub comme le parc entier :
 
 ## Ce que garde le boîtier
 
-Le boîtier ne garde **aucun mot de passe d'équipement** sur sa carte. Les identifiants du coffre lui arrivent au lancement d'un script, restent en mémoire et dans l'environnement du script le temps de l'exécution, et ne sont jamais écrits. Un identifiant saisi à la main dans le menu SSH ou la page locale suit le même chemin. L'historique local des exécutions garde les paramètres sans secret et la sortie masquée.
+Le boîtier ne garde **aucun mot de passe d'équipement** sur sa carte. Les identifiants du coffre lui arrivent au lancement d'un script, restent en mémoire et dans l'environnement du script le temps de l'exécution, et ne sont jamais écrits. Un identifiant saisi à la main dans le menu SSH ou la page locale suit le même chemin. L'historique local des exécutions garde les paramètres sans secret et les dernières lignes de sortie, masquées.
 
 Ce qu'il garde réellement, dans `/var/lib/relais` (dossier en 0700 du compte `relais`) :
 
@@ -38,11 +38,14 @@ Ce qu'il garde réellement, dans `/var/lib/relais` (dossier en 0700 du compte `r
 - la **clé privée du certificat** de la page locale (`web/cle.pem`) ;
 - les clés de publication de confiance et les clés SSH publiques des techniciens ;
 - les fichiers préparés par le hub, et les dépôts TFTP pendant une heure après leur remise ;
-- ce que les scripts de rôle `inventaire` ont lu (interfaces, VLAN).
+- ce que les scripts de rôle `inventaire` ont lu (interfaces, VLAN) ;
+- l'**historique local** des 50 dernières exécutions : paramètres sans secret et 200 dernières lignes de sortie (`scripts-historique.json`). Le masquage n'y remplace que les secrets connus du hub, ceux transmis au script (coffre, ou saisie à la main) : une communauté SNMP ou une empreinte de mot de passe que le script affiche en lisant l'équipement y reste en clair.
 
 Le mot de passe du compte `tech` n'est gardé que sous forme d'empreinte, dans `/etc/shadow`.
 
 Les **dossiers d'exécution** (`/var/lib/relais-script/executions`) sont supprimés dès la fin du script, avec ce qu'il y a écrit, par exemple une configuration lue (communautés SNMP, empreintes de mots de passe, clés pré-partagées). Rien n'y attend le hub : un fichier déposé est copié par l'agent avant que le script reprenne la main. Un dossier resté après une coupure en cours d'exécution est supprimé après 24 heures.
+
+Les **fichiers déposés** par les scripts (`relais_deposer`, dans `/var/lib/relais/depots-executions`) sont supprimés dès que le hub les a acceptés. Hub injoignable, ils restent jusqu'à leur remontée, sans limite d'âge : une sauvegarde non remontée n'est jamais perdue. Refusés par le hub, ils restent 24 heures pour le diagnostic sur place. L'agent les purge au démarrage, puis toutes les heures. Les dépôts TFTP des équipements restent une heure au plus après leur remise au hub, 24 heures s'il les a refusés.
 
 ## Ce que protège chaque mécanisme
 

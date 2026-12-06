@@ -21,12 +21,20 @@ import (
 
 // Dépôts des fichiers produits par les scripts (relais_deposer) : reçus
 // par la socket, gardés dans l'état de l'agent
-// (DossierDepots/<exécution>/<nom>), déposés au hub (POST
-// /agent/v1/depots), puis rangés dans .envoyes/ (ou .refuses/). Hors
-// ligne, gardés et déposés à la reprise. Rien n'est jamais supprimé.
+// (DossierDepots/<exécution>/<nom>) le temps de les déposer au hub (POST
+// /agent/v1/depots). Ce sont souvent des configurations d'équipement
+// (empreintes de mots de passe, communautés SNMP) : accepté par le hub,
+// un dépôt est supprimé aussitôt ; refusé, il est rangé dans .refuses/
+// pour le diagnostic sur place et supprimé après GardeDepotRefuse. Hors
+// ligne, il est gardé sans limite d'âge et déposé à la reprise : une
+// sauvegarde non remontée n'est jamais perdue. Personne ne relit ces
+// fichiers sur le boîtier (ni page locale ni menu, qui montrent les
+// dépôts TFTP) ; le hub, qui écarte lui-même un doublon (même nom, autre
+// contenu : 409), en est la seule trace. purger retire aussi les
+// .envoyes/ des versions précédentes et les dossiers d'exécution vides.
 const (
 	DossierDepots      = "depots-executions"
-	dossierEnvoyes     = ".envoyes"
+	dossierEnvoyes     = ".envoyes" // versions précédentes, purgé
 	dossierRefuses     = ".refuses"
 	fichierDestination = ".destination"
 	prefixeRecu        = ".recu-"
@@ -39,6 +47,14 @@ var TailleMax int64 = agentproto.TailleMaxDepot
 
 // periodeReprise : intervalle des tentatives de dépôt en attente.
 var periodeReprise = time.Minute
+
+// periodePurge : intervalle des purges (purger), lancées aussi au
+// démarrage.
+var periodePurge = time.Hour
+
+// GardeDepotRefuse : durée de garde d'un dépôt refusé par le hub, ou d'une
+// réception interrompue, comptée depuis le refus.
+const GardeDepotRefuse = 24 * time.Hour
 
 // errHorsLigne : hub injoignable ou en erreur, dépôt à reprendre.
 var errHorsLigne = errors.New("hub injoignable")
@@ -75,16 +91,22 @@ func (s *Service) Brancher(client *http.Client, url func() string, jeton string)
 	go s.reprendre()
 }
 
-// Surveiller reprend les dépôts en attente jusqu'à la fin de ctx.
+// Surveiller reprend les dépôts en attente et purge ce qui ne doit plus
+// rester (purger), dès le démarrage, jusqu'à la fin de ctx.
 func (s *Service) Surveiller(ctx context.Context) {
+	s.purger(time.Now())
 	t := time.NewTicker(periodeReprise)
 	defer t.Stop()
+	p := time.NewTicker(periodePurge)
+	defer p.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 			s.reprendre()
+		case <-p.C:
+			s.purger(time.Now())
 		}
 	}
 }
@@ -104,22 +126,8 @@ func (s *Service) deposer(x Execution, nom, typ string, taille int64, r *bufio.R
 		return "", fmt.Errorf("deposer : %s dépasse %d octets", nom, TailleMax)
 	}
 	dir := filepath.Join(s.c.Dossier, DossierDepots, x.ID)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	dest := filepath.Join(dir, fichierDestination)
-	if _, err := os.Stat(dest); errors.Is(err, os.ErrNotExist) {
-		if err := os.WriteFile(dest, []byte(x.Destination), 0o600); err != nil {
-			return "", err
-		}
-	}
-	for _, d := range []string{"", dossierEnvoyes, dossierRefuses} {
-		if _, err := os.Lstat(filepath.Join(dir, d, nom)); err == nil {
-			return "", fmt.Errorf("deposer : %s déjà déposé pour cette exécution", nom)
-		}
-	}
 	recu := filepath.Join(dir, prefixeRecu+nom)
-	f, err := os.OpenFile(recu, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	f, err := s.preparer(dir, nom, x.Destination, recu)
 	if err != nil {
 		return "", err
 	}
@@ -134,6 +142,9 @@ func (s *Service) deposer(x Execution, nom, typ string, taille int64, r *bufio.R
 		err = os.WriteFile(filepath.Join(dir, prefixeType+nom), []byte(typ), 0o600)
 	}
 	if err != nil {
+		// Rien de reçu à moitié ne reste sur la carte.
+		os.Remove(recu)
+		os.Remove(filepath.Join(dir, prefixeType+nom))
 		return "", fmt.Errorf("deposer %s : %w", nom, err)
 	}
 	// Renommé sous le verrou : une reprise ne le dépose pas en même temps.
@@ -150,6 +161,29 @@ func (s *Service) deposer(x Execution, nom, typ string, taille int64, r *bufio.R
 	}
 	journaliser("dépôt %s/%s en attente : %v", x.ID, nom, err)
 	return fmt.Sprintf("relais-agent aide : deposer : hub injoignable, %s gardé sur le boîtier et déposé à la reprise", nom), nil
+}
+
+// preparer crée le dossier de l'exécution, sa destination et le fichier
+// de réception recu, sous s.depots : une purge ne retire pas le dossier
+// entre-temps.
+func (s *Service) preparer(dir, nom, destination, recu string) (*os.File, error) {
+	s.depots.Lock()
+	defer s.depots.Unlock()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	dest := filepath.Join(dir, fichierDestination)
+	if _, err := os.Stat(dest); errors.Is(err, os.ErrNotExist) {
+		if err := os.WriteFile(dest, []byte(destination), 0o600); err != nil {
+			return nil, err
+		}
+	}
+	for _, d := range []string{"", dossierRefuses} {
+		if _, err := os.Lstat(filepath.Join(dir, d, nom)); err == nil {
+			return nil, fmt.Errorf("deposer : %s déjà déposé pour cette exécution", nom)
+		}
+	}
+	return os.OpenFile(recu, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 }
 
 // recevoir copie les blocs de r dans w jusqu'à la fin, TailleMax au plus.
@@ -258,26 +292,34 @@ func (s *Service) envoyerDepot(id, nom string) error {
 	}
 	io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
 	res.Body.Close()
-	ranger := func(d string) {
-		err := os.MkdirAll(filepath.Join(dir, d), 0o700)
-		if err == nil {
-			err = os.Rename(chemin, filepath.Join(dir, d, nom))
-		}
-		if err == nil && len(typ) > 0 {
-			err = os.Rename(filepath.Join(dir, prefixeType+nom), filepath.Join(dir, d, prefixeType+nom))
-		}
-		if err != nil {
-			journaliser("dépôt %s/%s : %v", id, nom, err)
-		}
-	}
 	switch {
 	case res.StatusCode == http.StatusCreated:
-		ranger(dossierEnvoyes)
+		// Au hub : plus rien à garder sur le boîtier.
+		for _, p := range []string{chemin, filepath.Join(dir, prefixeType+nom)} {
+			if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+				journaliser("dépôt %s/%s : %v", id, nom, err)
+			}
+		}
+		s.purgerTenu(time.Now(), id)
 		return nil
 	case res.StatusCode >= 500:
 		return fmt.Errorf("%w : réponse %d", errHorsLigne, res.StatusCode)
 	}
-	// 400, 401, 404, 409, 413 : définitif.
-	ranger(dossierRefuses)
+	// 400, 401, 404, 409, 413 : définitif. Gardé GardeDepotRefuse depuis
+	// le refus, pour le diagnostic sur place.
+	err = os.MkdirAll(filepath.Join(dir, dossierRefuses), 0o700)
+	if err == nil {
+		err = os.Rename(chemin, filepath.Join(dir, dossierRefuses, nom))
+	}
+	if err == nil {
+		maintenant := time.Now()
+		err = os.Chtimes(filepath.Join(dir, dossierRefuses, nom), maintenant, maintenant)
+	}
+	if err == nil && len(typ) > 0 {
+		err = os.Rename(filepath.Join(dir, prefixeType+nom), filepath.Join(dir, dossierRefuses, prefixeType+nom))
+	}
+	if err != nil {
+		journaliser("dépôt %s/%s : %v", id, nom, err)
+	}
 	return fmt.Errorf("%w (réponse %d)", errRefus, res.StatusCode)
 }

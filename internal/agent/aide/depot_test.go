@@ -75,8 +75,8 @@ func (h *fauxHub) nombre() int {
 }
 
 // TestDepot : le contenu passe par la socket, l'agent le dépose au hub
-// avec l'exécution, le nom, la destination et l'empreinte ; gardé sur
-// disque, marqué envoyé, jamais supprimé.
+// avec l'exécution, le nom, la destination et l'empreinte ; accepté, il
+// quitte le boîtier (TestDepotSupprimeApresRemontee).
 func TestDepot(t *testing.T) {
 	h := &fauxHub{code: http.StatusCreated}
 	srv := httptest.NewServer(h)
@@ -105,10 +105,14 @@ func TestDepot(t *testing.T) {
 	if !bytes.Equal(corps, contenu) {
 		t.Fatal("corps différent")
 	}
-	if b, err := os.ReadFile(filepath.Join(dossier, DossierDepots, "x-1", dossierEnvoyes, "rapport final.md")); err != nil || !bytes.Equal(b, contenu) {
-		t.Fatalf("fichier gardé : %v", err)
+	if _, err := os.Stat(filepath.Join(dossier, DossierDepots, "x-1", "rapport final.md")); !os.IsNotExist(err) {
+		t.Fatalf("fichier resté : %v", err)
 	}
-	// Même nom une seconde fois : refusé.
+	// Même nom une seconde fois, autre contenu : le hub, qui garde le
+	// premier, refuse (409).
+	h.mu.Lock()
+	h.code = http.StatusConflict
+	h.mu.Unlock()
 	if _, code, _ := appeler(svc, x, "deposer", Requete{Args: []string{"rapport final.md"}, Taille: 1}, []byte("x")); code != CodeEchec {
 		t.Fatalf("doublon : code %d", code)
 	}

@@ -28,7 +28,7 @@ So protect the hub like the whole fleet:
 
 ## What the box keeps
 
-The box keeps **no device password** on its card. Vault credentials reach it when a script starts, stay in memory and in the script's environment for the duration of the run, and are never written. A credential typed by hand in the SSH menu or on the local page takes the same path. The local run history keeps the parameters without secrets and the masked output.
+The box keeps **no device password** on its card. Vault credentials reach it when a script starts, stay in memory and in the script's environment for the duration of the run, and are never written. A credential typed by hand in the SSH menu or on the local page takes the same path. The local run history keeps the parameters without secrets and the last output lines, masked.
 
 What it actually keeps, in `/var/lib/relais` (0700 folder of the `relais` account):
 
@@ -38,11 +38,14 @@ What it actually keeps, in `/var/lib/relais` (0700 folder of the `relais` accoun
 - the **certificate private key** of the local page (`web/cle.pem`);
 - the trusted publishing keys and the technicians' SSH public keys;
 - files staged by the hub, and TFTP uploads for one hour after they are handed over;
-- what `inventaire` scripts read (interfaces, VLANs).
+- what `inventaire` scripts read (interfaces, VLANs);
+- the **local history** of the last 50 runs: parameters without secrets and the last 200 output lines (`scripts-historique.json`). Masking there only replaces the secrets known to the hub, those passed to the script (vault, or typed by hand): an SNMP community or a password hash that the script prints while reading the device stays in clear.
 
 The `tech` account's password is only kept as a hash, in `/etc/shadow`.
 
 The **run folders** (`/var/lib/relais-script/executions`) are deleted as soon as the script ends, along with what it wrote there, for example a configuration it read (SNMP communities, password hashes, pre-shared keys). Nothing in them waits for the hub: the agent copies an uploaded file before the script carries on. A folder left behind by a power cut during a run is deleted after 24 hours.
+
+**Files uploaded** by scripts (`relais_deposer`, in `/var/lib/relais/depots-executions`) are deleted as soon as the hub has accepted them. Hub unreachable, they stay until they get through, with no age limit: a backup not yet sent is never lost. Refused by the hub, they stay 24 hours for on-site diagnosis. The agent purges them at startup, then every hour. TFTP uploads from devices stay one hour at most after they are handed over to the hub, 24 hours if it refused them.
 
 ## What each mechanism protects
 

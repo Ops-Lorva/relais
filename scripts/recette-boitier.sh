@@ -98,6 +98,12 @@ for u in relais-script@.service relais-script-reseau@.service relais-maj.path re
 done
 verifier "relais-maj.path actif" systemctl is-active --quiet relais-maj.path
 verifier "relais-maj-confiance.path actif" systemctl is-active --quiet relais-maj-confiance.path
+# Purge des dossiers d'exécution : à partir de la 1.0.1, absente avant.
+if [[ -n $(systemctl list-unit-files --no-legend relais-executions-purge.timer 2>/dev/null) ]]; then
+	verifier "relais-executions-purge.timer actif" systemctl is-active --quiet relais-executions-purge.timer
+else
+	saute "relais-executions-purge.timer : absent (boîtier d'avant la 1.0.1)"
+fi
 # Analyse du fichier d'unité seul : aucune instance n'est démarrée.
 if expo=$(systemd-analyze security --no-pager relais-script@recette.service 2>/dev/null | tail -n1) && [[ -n $expo ]]; then
 	ok "relais-script@ : ${expo#→ }"
