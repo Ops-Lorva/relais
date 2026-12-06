@@ -6,21 +6,7 @@
 
 Relais es autoalojado y se compone de dos piezas: un **hub**, que usted instala en su servidor, y un **agente**, instalado en una caja (Raspberry Pi) conectada en casa del cliente. Cualquiera puede conectar la caja; ella llama a su hub, y sus técnicos trabajan desde el navegador. Sin VPN hacia la red del cliente, nada que abrir en su lado.
 
-```
-   Técnico (navegador)
-          │  HTTPS
-          ▼
-  ┌──────────────────┐
-  │    relais-hub    │   su servidor (Docker)
-  └──────────────────┘
-          ▲
-          │  túnel WireGuard abierto por la caja, solo saliente
-          │  (respaldo por HTTPS si el UDP está bloqueado)
-  ┌───────┴──────────┐   sitio del cliente
-  │   relais-agent   │──── serie USB ──► puertos de consola de switches y routers
-  │      (caja)      │──── Ethernet  ──► red del cliente
-  └──────────────────┘
-```
+<p align="center"><img src="docs/img/schema-es.svg" alt="Esquema: el técnico llega al hub por HTTPS; la caja, en el sitio del cliente, abre un túnel saliente hacia el hub y alcanza las consolas y la red del cliente." width="900"></p>
 
 Siempre es la caja la que llama al hub, nunca al revés.
 

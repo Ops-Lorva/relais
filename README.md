@@ -6,21 +6,7 @@
 
 Relais is self-hosted and made of two parts: a **hub**, which you install on your server, and an **agent**, installed on a box (Raspberry Pi) plugged in at the client's. Anyone can plug the box in; it calls your hub, and your technicians work from their browser. No VPN into the client network, nothing to open on their side.
 
-```
-   Technician (browser)
-          │  HTTPS
-          ▼
-  ┌──────────────────┐
-  │    relais-hub    │   your server (Docker)
-  └──────────────────┘
-          ▲
-          │  WireGuard tunnel opened by the box, outbound only
-          │  (HTTPS fallback when UDP is blocked)
-  ┌───────┴──────────┐   client site
-  │   relais-agent   │──── USB serial ──► console ports of switches and routers
-  │      (box)       │──── Ethernet   ──► client network
-  └──────────────────┘
-```
+<p align="center"><img src="docs/img/schema-en.svg" alt="Diagram: the technician reaches the hub over HTTPS; the box, on the client site, opens an outbound tunnel to the hub and reaches the consoles and the client network." width="900"></p>
 
 The box always calls the hub, never the other way round.
 

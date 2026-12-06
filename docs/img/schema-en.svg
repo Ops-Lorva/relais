@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 340" width="1040" height="340" role="img" aria-label="Diagram: the technician reaches the hub over HTTPS; the box, on the client site, opens an outbound tunnel to the hub and reaches the consoles and the client network." font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#93A3AE"/></marker>
+<marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4CA8E0"/></marker>
+</defs>
+<rect width="1040" height="340" rx="14" fill="#12181D"/>
+<rect x="580" y="34" width="436" height="272" rx="12" fill="none" stroke="#2E3A43" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="598" y="60" fill="#93A3AE" font-size="13" font-weight="600">Client site</text>
+
+<rect x="28" y="130" width="150" height="80" rx="10" fill="#1C252C" stroke="#2E3A43"/>
+<text x="103" y="165" text-anchor="middle" fill="#E6ECEF" font-size="16" font-weight="600">Technician</text>
+<text x="103" y="186" text-anchor="middle" fill="#93A3AE" font-size="13">browser</text>
+
+<line x1="180" y1="170" x2="248" y2="170" stroke="#93A3AE" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="214" y="160" text-anchor="middle" fill="#93A3AE" font-size="12">HTTPS</text>
+
+<rect x="252" y="118" width="150" height="104" rx="10" fill="#1C252C" stroke="#4CA8E0" stroke-width="1.5"/>
+<path d="M290 138h74l-5 12 5 12h-74l5-12z" fill="#F4D23C"/>
+<text x="327" y="155" text-anchor="middle" fill="#111" font-size="14" font-weight="700">Relais</text>
+<text x="327" y="186" text-anchor="middle" fill="#E6ECEF" font-size="16" font-weight="600">Hub</text>
+<text x="327" y="206" text-anchor="middle" fill="#93A3AE" font-size="13">your server</text>
+
+<line x1="618" y1="170" x2="408" y2="170" stroke="#4CA8E0" stroke-width="2.5" marker-end="url(#b)"/>
+<text x="513" y="150" text-anchor="middle" fill="#E6ECEF" font-size="13" font-weight="600">WireGuard tunnel</text>
+<text x="513" y="134" text-anchor="middle" fill="#93A3AE" font-size="12">opened by the box, outbound</text>
+<text x="513" y="192" text-anchor="middle" fill="#93A3AE" font-size="12">HTTPS fallback</text>
+
+<rect x="620" y="118" width="140" height="104" rx="10" fill="#1C252C" stroke="#4CA8E0" stroke-width="1.5"/>
+<text x="690" y="166" text-anchor="middle" fill="#E6ECEF" font-size="16" font-weight="600">Box</text>
+<text x="690" y="187" text-anchor="middle" fill="#93A3AE" font-size="13">Raspberry Pi</text>
+
+<path d="M760 150C795 150 795 108 828 108" fill="none" stroke="#93A3AE" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="796" y="100" text-anchor="middle" fill="#93A3AE" font-size="12">USB serial</text>
+<rect x="832" y="76" width="176" height="64" rx="10" fill="#1C252C" stroke="#2E3A43"/>
+<text x="920" y="103" text-anchor="middle" fill="#E6ECEF" font-size="14" font-weight="600">Console ports</text>
+<text x="920" y="123" text-anchor="middle" fill="#93A3AE" font-size="12">switches, routers</text>
+
+<path d="M760 190C795 190 795 232 828 232" fill="none" stroke="#93A3AE" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="796" y="250" text-anchor="middle" fill="#93A3AE" font-size="12">Ethernet</text>
+<rect x="832" y="200" width="176" height="64" rx="10" fill="#1C252C" stroke="#2E3A43"/>
+<text x="920" y="227" text-anchor="middle" fill="#E6ECEF" font-size="14" font-weight="600">Client network</text>
+<text x="920" y="247" text-anchor="middle" fill="#93A3AE" font-size="12">SSH, network tools</text>
+</svg>

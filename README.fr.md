@@ -6,21 +6,7 @@
 
 Relais est auto-hébergé et se compose de deux pièces : un **hub**, que vous installez sur votre serveur, et un **agent**, installé sur un boîtier (Raspberry Pi) branché chez le client. N'importe qui peut brancher le boîtier ; il appelle votre hub, et vos techniciens travaillent depuis leur navigateur. Pas de VPN vers le réseau du client, rien à ouvrir chez lui.
 
-```
-   Technicien (navigateur)
-          │  HTTPS
-          ▼
-  ┌──────────────────┐
-  │    relais-hub    │   votre serveur (Docker)
-  └──────────────────┘
-          ▲
-          │  tunnel WireGuard ouvert par le boîtier, sortant uniquement
-          │  (secours en HTTPS si l'UDP est bloqué)
-  ┌───────┴──────────┐   site client
-  │   relais-agent   │──── série USB ──► ports console des commutateurs et routeurs
-  │    (boîtier)     │──── Ethernet  ──► réseau du client
-  └──────────────────┘
-```
+<p align="center"><img src="docs/img/schema-fr.svg" alt="Schéma : le technicien joint le hub en HTTPS ; le boîtier, sur le site client, ouvre un tunnel sortant vers le hub et atteint les consoles et le réseau du client." width="900"></p>
 
 C'est toujours le boîtier qui appelle le hub, jamais l'inverse.
 
