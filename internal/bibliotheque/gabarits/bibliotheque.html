@@ -1,4 +1,4 @@
-{{define "contenu"}}{{$v := .Donnees}}{{$admin := estAdmin .Utilisateur}}{{$glisser := and $admin (not $v.Source)}}
+{{define "contenu"}}{{$v := .Donnees}}{{$admin := estAdmin .Utilisateur}}{{$glisser := $admin}}
 <div class="ph"><h1>{{t "library.title"}}</h1>
 {{- if $v.Disque}}<span class="gauge" title="{{t "library.storage.title"}}" aria-hidden="true"><i style="width:{{$v.Stockage.Pourcent}}%"></i></span><span class="muted">{{t "library.storage.title"}} {{t "library.storage.short" (taille $v.Stockage.Utilise) (taille $v.Stockage.Total)}}</span>{{end}}
 {{- if $glisser}}<div class="r"><details class="ren"><summary class="btn">{{t "library.new_folder"}}</summary>
@@ -7,26 +7,14 @@
 {{with .Message}}<span class="badge ko" role="alert">{{.}}</span>{{end}}
 <div class="cols">
 <nav class="card tree" aria-label="{{t "library.title"}}">
-<a href="/library"{{if $glisser}} data-cible=""{{end}}{{if not (or $v.Courant $v.Source)}} aria-current="page"{{end}}>{{t "library.title"}}</a>
+<a href="/library"{{if $glisser}} data-cible=""{{end}}{{if not $v.Courant}} aria-current="page"{{end}}>{{t "library.title"}}</a>
 {{- range $v.Arbre}}<a class="l{{.Niveau}}" href="/library?folder={{.ID}}"{{if $glisser}} data-cible="{{.ID}}" data-glisse="dossier:{{.ID}}" draggable="true"{{end}}{{if .Courant}} aria-current="page"{{end}}>{{.Nom}} <small>{{.Compte}}</small></a>{{end}}
-{{- with $v.Sources}}<span class="tlab">{{t "library.sources.title"}}</span>
-{{- range .}}<a class="l{{.Niveau}}" href="/library?source={{.SourceID}}{{with .Dossier}}&amp;path={{.}}{{end}}"{{if .Courant}} aria-current="page"{{end}}>{{.Nom}} <small>{{.Compte}}</small></a>{{end}}
-{{- end}}
 </nav>
 {{- if $glisser}}
 <form method="post" action="/library/move" data-glisser hidden><input type="hidden" name="fichier"><input type="hidden" name="dossier"><input type="hidden" name="vers"><input type="hidden" name="retour" value="{{with $v.Courant}}{{.ID}}{{end}}"></form>
 {{- end}}
 <div>
-{{- with $v.Source}}
-<div class="filters"><span class="muted">{{if .Dossier}}<a href="/library?source={{.ID}}">{{.Nom}}</a> › {{.Dossier}}{{else}}{{.Nom}}{{end}}</span> <span class="badge">{{t "library.sources.read_only"}}</span></div>
-<div class="tw"><table class="t">
-<thead><tr><th>{{t "library.col.file"}}</th><th class="hide-s">{{t "library.field.type"}}</th><th class="hide-s">{{t "library.field.compatibility"}}</th><th class="num">{{t "library.col.size"}}</th></tr></thead>
-<tbody>
-{{- range .Elements}}
-<tr data-href="/library/sources/{{.ID}}" tabindex="0"><td><a class="rl fn" href="/library/sources/{{.ID}}"><svg aria-hidden="true"><use href="#i-file"/></svg>{{.Nom}}</a></td><td class="hide-s">{{.TypeLibelle langue}}</td><td class="hide-s">{{or .Compatibilite "—"}}</td><td class="num">{{taille .Taille}}</td></tr>
-{{- end}}
-</tbody></table></div>
-{{- else}}{{with $v.Courant}}
+{{- with $v.Courant}}
 <div class="filters">
 <nav class="muted" aria-label="{{t "library.folder"}}">{{range $i, $n := $v.Fil}}{{if $i}} › {{end}}{{if eq $n.ID $v.Courant.ID}}<b aria-current="page">{{$n.Nom}}</b>{{else}}<a href="/library?folder={{$n.ID}}">{{$n.Nom}}</a>{{end}}{{end}}{{if $v.Resultats}} <span class="badge">{{t "library.results.badge"}}</span>{{end}}</nav>
 <form method="get" action="/library" role="search"><input type="hidden" name="folder" value="{{.ID}}"><label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" name="q" value="{{$v.Q}}" placeholder="{{t "library.search"}}" aria-label="{{t "library.search"}}" maxlength="100"></label></form>
@@ -62,7 +50,7 @@
 </tbody></table></div>
 {{- else}}
 <div class="tw"><div class="empty" style="padding:14px">{{t "library.choose_folder"}}</div></div>
-{{- end}}{{end}}
+{{- end}}
 </div>
 </div>
 {{end}}
@@ -80,4 +68,4 @@
 {{- end}}
 <div class="ds"><div class="acts">{{if .Sensible}}<form method="post" action="/library/files/{{$f.ID}}/download" data-elevation><button class="btn" type="submit" style="width:100%">{{t "library.download"}}</button></form>{{else}}<a class="btn" href="/library/files/{{$f.ID}}/download">{{t "library.download"}}</a>{{end}}<a class="btn" href="/library/files/{{$f.ID}}">{{t "library.open"}}</a></div></div>
 </aside>{{end}}{{end}}
-{{define "scripts"}}{{if and (or (estAdmin .Utilisateur) .Donnees.Deposer) (not .Donnees.Source)}}<script src="/static/js/bibliotheque.js"></script>{{end}}{{end}}
+{{define "scripts"}}{{if or (estAdmin .Utilisateur) .Donnees.Deposer}}<script src="/static/js/bibliotheque.js"></script>{{end}}{{end}}

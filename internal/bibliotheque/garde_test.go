@@ -206,7 +206,7 @@ func TestGardeEnvoiFichier(t *testing.T) {
 func TestGardeCopieSource(t *testing.T) {
 	d, mux, g := preparerGarde(t)
 	el := elementFichier(t, d, "Modèles", true)
-	if w := poster(mux, "/library/sources/"+id(el)+"/copy", url.Values{"dossier": {id(g.rapports)}}, lea3); w.Code != http.StatusForbidden && w.Code != http.StatusNotFound {
+	if w := poster(mux, "/scripts/files/"+id(el)+"/copy", url.Values{"dossier": {id(g.rapports)}}, lea3); w.Code != http.StatusForbidden && w.Code != http.StatusNotFound {
 		t.Errorf("copie : %d", w.Code)
 	}
 	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers`); n != 2 {

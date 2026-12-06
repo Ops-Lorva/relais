@@ -613,41 +613,86 @@ func elementFichier(t *testing.T, d *app.Deps, nom string, active bool) int64 {
 	return id
 }
 
-func TestBibliothequeAvecSources(t *testing.T) {
+// TestBibliothequeSansSources : la bibliothèque ne montre que les
+// dossiers de l'utilisateur, jamais les fichiers d'une source.
+func TestBibliothequeSansSources(t *testing.T) {
+	d, mux := hub(t)
+	dossier(t, d, nil, "Cisco")
+	elementFichier(t, d, "Atelier", true)
+	corps := servir(mux, httptest.NewRequest("GET", "/library", nil), technicien).Body.String()
+	if !strings.Contains(corps, "Cisco") {
+		t.Fatalf("dossier de l'utilisateur absent\n%s", corps)
+	}
+	for _, m := range []string{"Atelier", "cisco/ios", "?source=", "/library/sources/", "/scripts/files"} {
+		if strings.Contains(corps, m) {
+			t.Errorf("bibliothèque : %q présent", m)
+		}
+	}
+}
+
+// TestAnciennesAdressesSources : les adresses d'une source dans la
+// bibliothèque mènent à sa place dans Scripts › Fichiers.
+func TestAnciennesAdressesSources(t *testing.T) {
+	d, mux := hub(t)
+	element := elementFichier(t, d, "Atelier", true)
+	var source int64
+	d.DB.QueryRow(`SELECT source_id FROM source_elements WHERE id = ?`, element).Scan(&source)
+	for ancienne, cible := range map[string]string{
+		"/library?source=" + id(source):                       "/scripts/files?o=" + id(source),
+		"/library?source=" + id(source) + "&path=cisco%2Fios": "/scripts/files?o=" + id(source) + "&path=cisco%2Fios",
+		"/library/sources/" + id(element):                     "/scripts/files/" + id(element),
+	} {
+		w := servir(mux, httptest.NewRequest("GET", ancienne, nil), technicien)
+		if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != cible {
+			t.Errorf("%s : %d %q, %q attendu", ancienne, w.Code, w.Header().Get("Location"), cible)
+		}
+	}
+	w := poster(mux, "/library/sources/"+id(element)+"/copy", url.Values{"dossier": {"1"}}, admin)
+	if w.Code != http.StatusPermanentRedirect || w.Header().Get("Location") != "/scripts/files/"+id(element)+"/copy" {
+		t.Errorf("copie : %d %q", w.Code, w.Header().Get("Location"))
+	}
+	if w := servir(mux, httptest.NewRequest("GET", "/library?source=x", nil), technicien); w.Code != http.StatusNotFound {
+		t.Errorf("source illisible : %d", w.Code)
+	}
+}
+
+// TestFichiersDesSources : Scripts › Fichiers montre les fichiers des
+// sources actives en lecture seule, par source et dossier ; chacun se
+// télécharge et se copie (admin) dans la bibliothèque.
+func TestFichiersDesSources(t *testing.T) {
 	d, mux := hub(t)
 	dossier(t, d, nil, "Cisco")
 	element := elementFichier(t, d, "Atelier", true)
-
-	corps := servir(mux, httptest.NewRequest("GET", "/library", nil), technicien).Body.String()
-	cisco, atelier := strings.Index(corps, "Cisco"), strings.Index(corps, "Atelier")
-	if cisco < 0 || atelier < cisco || !strings.Contains(corps, "Sources") || !strings.Contains(corps, "cisco/ios") {
-		t.Fatalf("arbre des sources absent ou avant celui de l'utilisateur\n%s", corps)
-	}
 	var source int64
 	d.DB.QueryRow(`SELECT source_id FROM source_elements WHERE id = ?`, element).Scan(&source)
-	vue := "/library?source=" + strconv.FormatInt(source, 10) + "&path=cisco%2Fios"
-	if !strings.Contains(corps, `href="/library?source=`+strconv.FormatInt(source, 10)+`&amp;path=cisco%2fios"`) {
-		t.Errorf("lien du dossier de source absent\n%s", corps)
-	}
-	w := servir(mux, httptest.NewRequest("GET", vue, nil), technicien)
-	corps = w.Body.String()
-	if w.Code != 200 || !strings.Contains(corps, `href="/library/sources/`+strconv.FormatInt(element, 10)+`"`) || !strings.Contains(corps, "Switch d&#39;accès") {
-		t.Fatalf("dossier de source : %d\n%s", w.Code, corps)
+
+	w := servir(mux, httptest.NewRequest("GET", "/scripts/files", nil), technicien)
+	corps := w.Body.String()
+	if w.Code != 200 || !strings.Contains(corps, `href="/scripts/files?o=`+id(source)+`&amp;path=cisco%2Fios"`) ||
+		!strings.Contains(corps, `href="/scripts/files/`+id(element)+`"`) || !strings.Contains(corps, `aria-current="page">Fichiers`) {
+		t.Fatalf("liste : %d\n%s", w.Code, corps)
 	}
 	if strings.Contains(corps, `action="/library/files"`) {
 		t.Error("envoi proposé dans une source")
 	}
+	w = servir(mux, httptest.NewRequest("GET", "/scripts/files?o="+id(source)+"&path=cisco%2Fios", nil), technicien)
+	if corps = w.Body.String(); w.Code != 200 || !strings.Contains(corps, "Switch d&#39;accès") {
+		t.Fatalf("dossier de source : %d\n%s", w.Code, corps)
+	}
+	if w := servir(mux, httptest.NewRequest("GET", "/scripts/files?o=999", nil), technicien); w.Code != http.StatusNotFound {
+		t.Errorf("source inconnue : %d", w.Code)
+	}
 
-	page := "/library/sources/" + strconv.FormatInt(element, 10)
+	page := "/scripts/files/" + id(element)
 	w = servir(mux, httptest.NewRequest("GET", page, nil), technicien)
 	corps = w.Body.String()
-	for _, m := range []string{"Switch d&#39;accès", "switch-acces.cfg", "Atelier", "Catalyst 2960-X", "À adapter avant envoi."} {
+	for _, m := range []string{"Switch d&#39;accès", "switch-acces.cfg", "Atelier", "Catalyst 2960-X", "À adapter avant envoi.", `href="` + page + `/download"`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("page de l'élément : %q absent", m)
 		}
 	}
-	if !strings.Contains(corps, `<div class="crumb"><a href="/library">Bibliothèque</a> / <a href="/library?source=`+strconv.FormatInt(source, 10)+`"`) {
-		t.Error("fil d'Ariane sans la racine Bibliothèque")
+	if !strings.Contains(corps, `<div class="crumb"><a href="/scripts">Scripts</a> / <a href="/scripts/files">Fichiers</a> / <a href="/scripts/files?o=`+id(source)+`"`) {
+		t.Errorf("fil d'Ariane\n%s", corps)
 	}
 	if w.Code != 200 || strings.Contains(corps, page+"/copy") {
 		t.Errorf("page technicien : %d, copie proposée : %v", w.Code, strings.Contains(corps, page+"/copy"))
@@ -656,13 +701,17 @@ func TestBibliothequeAvecSources(t *testing.T) {
 	if !strings.Contains(corps, `action="`+page+`/copy"`) || !strings.Contains(corps, "Copier dans ma bibliothèque") || !strings.Contains(corps, ">Cisco</option>") {
 		t.Errorf("copie non proposée à l'admin\n%s", corps)
 	}
+	w = servir(mux, httptest.NewRequest("GET", page+"/download", nil), technicien)
+	if w.Code != 200 || w.Body.String() != configAcces || !strings.Contains(w.Header().Get("Content-Disposition"), "switch-acces.cfg") {
+		t.Errorf("téléchargement : %d %q %q", w.Code, w.Body.String(), w.Header().Get("Content-Disposition"))
+	}
 }
 
 func TestCopieFichierDansDossier(t *testing.T) {
 	d, mux := hub(t)
 	cisco := dossier(t, d, nil, "Cisco")
 	element := elementFichier(t, d, "Atelier", true)
-	copie := "/library/sources/" + strconv.FormatInt(element, 10) + "/copy"
+	copie := "/scripts/files/" + strconv.FormatInt(element, 10) + "/copy"
 
 	w := poster(mux, copie, url.Values{"dossier": {strconv.FormatInt(cisco, 10)}}, admin)
 	if w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), "/library/files/") {
@@ -710,15 +759,18 @@ func TestBibliothequeSourceDesactivee(t *testing.T) {
 	d, mux := hub(t)
 	cisco := dossier(t, d, nil, "Cisco")
 	element := elementFichier(t, d, "Ancien dépôt", false)
-	if corps := servir(mux, httptest.NewRequest("GET", "/library", nil), admin).Body.String(); strings.Contains(corps, "Ancien dépôt") {
+	if corps := servir(mux, httptest.NewRequest("GET", "/scripts/files", nil), admin).Body.String(); strings.Contains(corps, "Ancien dépôt") {
 		t.Error("source désactivée affichée")
 	}
-	page := "/library/sources/" + strconv.FormatInt(element, 10)
+	page := "/scripts/files/" + strconv.FormatInt(element, 10)
 	if w := servir(mux, httptest.NewRequest("GET", page, nil), admin); w.Code != http.StatusNotFound {
 		t.Errorf("page d'un élément désactivé : %d", w.Code)
 	}
 	if w := poster(mux, page+"/copy", url.Values{"dossier": {strconv.FormatInt(cisco, 10)}}, admin); w.Code != http.StatusNotFound {
 		t.Errorf("copie d'un élément désactivé : %d", w.Code)
+	}
+	if w := servir(mux, httptest.NewRequest("GET", page+"/download", nil), admin); w.Code != http.StatusNotFound {
+		t.Errorf("téléchargement d'un élément désactivé : %d", w.Code)
 	}
 	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers`); n != 0 {
 		t.Errorf("%d fichiers copiés", n)
@@ -729,7 +781,7 @@ func TestCopieFichierTechnicien(t *testing.T) {
 	d, mux := hub(t)
 	cisco := dossier(t, d, nil, "Cisco")
 	element := elementFichier(t, d, "Atelier", true)
-	w := poster(mux, "/library/sources/"+strconv.FormatInt(element, 10)+"/copy", url.Values{"dossier": {strconv.FormatInt(cisco, 10)}}, technicien)
+	w := poster(mux, "/scripts/files/"+strconv.FormatInt(element, 10)+"/copy", url.Values{"dossier": {strconv.FormatInt(cisco, 10)}}, technicien)
 	if w.Code != http.StatusForbidden {
 		t.Errorf("copie par un technicien : %d, 403 attendu", w.Code)
 	}

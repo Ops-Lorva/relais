@@ -98,6 +98,7 @@
   "ui.scripts.catalogue": "Catalogue",
   "ui.scripts.operations": "Opérations",
   "ui.scripts.executions": "Exécutions",
+  "ui.scripts.files": "Fichiers",
   "ui.scripts.import": "Importer un dossier",
   "ui.scripts.import.submit": "Importer",
   "ui.scripts.run_on": "Lancer sur",

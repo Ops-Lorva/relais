@@ -127,7 +127,8 @@ func TestTeteSite(t *testing.T) {
 
 // TestOngletsScripts : Catalogue compte les scripts non retirés et ceux
 // des sources actives ; Opérations, celles en attente du client sur les
-// boîtiers visibles.
+// boîtiers visibles ; Fichiers, ceux des sources actives, n'apparaît que
+// s'il y en a.
 func TestOngletsScripts(t *testing.T) {
 	d := donnees(t)
 	for _, q := range []string{
@@ -147,11 +148,16 @@ func TestOngletsScripts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(o) != 3 || o[0].Compte != "2" || o[1].Compte != "2" || o[2].Compte != "" || !o[1].On || o[0].URL != "/scripts" || o[1].URL != "/operations" || o[2].URL != "/executions" {
+	if len(o) != 4 || o[0].Compte != "2" || o[1].Compte != "2" || o[2].Compte != "" || !o[1].On || o[0].URL != "/scripts" || o[1].URL != "/operations" || o[2].URL != "/executions" ||
+		o[3].URL != "/scripts/files" || o[3].Compte != "1" || o[3].Libelle != "Files" || o[3].On {
 		t.Errorf("admin : %+v", o)
 	}
-	if o, _ = OngletsScripts(context.Background(), d, marcNord, OngletCatalogue); o[1].Compte != "1" || !o[0].On {
+	if o, _ = OngletsScripts(context.Background(), d, marcNord, OngletFichiers); o[1].Compte != "1" || o[0].On || !o[3].On {
 		t.Errorf("Marc : %+v", o)
+	}
+	d.DB.Exec(`UPDATE source_elements SET disparu_le = 1 WHERE type = 'fichier'`)
+	if o, _ = OngletsScripts(context.Background(), d, admin, OngletCatalogue); len(o) != 3 {
+		t.Errorf("sans fichier de source : %+v", o)
 	}
 }
 

@@ -1,0 +1,19 @@
+{{define "titre"}}{{t "ui.scripts.files"}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}
+{{template "entete-scripts" .}}
+
+<div class="cols">
+<nav class="card tree" aria-label="{{t "ui.scripts.files"}}">
+{{- range $v.Arbre}}<a{{if .Niveau}} class="l{{.Niveau}}"{{end}} href="{{.Lien}}"{{if .Courant}} aria-current="page"{{end}}>{{.Nom}} <small>{{.Compte}}</small></a>{{end -}}
+</nav>
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "library.col.file"}}</th><th class="hide-s">{{t "library.sources.title"}}</th><th class="hide-s">{{t "library.field.type"}}</th><th class="hide-s">{{t "library.field.compatibility"}}</th><th class="num">{{t "library.col.size"}}</th></tr></thead>
+<tbody>
+{{- range $v.Elements}}
+<tr data-href="/scripts/files/{{.ID}}" tabindex="0"><td><a class="rl fn" href="/scripts/files/{{.ID}}"><svg aria-hidden="true"><use href="#i-file"/></svg>{{.Nom}}</a></td><td class="hide-s">{{.Source}}{{with .Dossier}} › {{.}}{{end}}</td><td class="hide-s">{{.TypeLibelle langue}}</td><td class="hide-s">{{or .Compatibilite "—"}}</td><td class="num">{{taille .Taille}}</td></tr>
+{{- else}}
+<tr class="nolink"><td colspan="5" class="empty">{{t "library.no_files"}}</td></tr>
+{{- end}}
+</tbody></table></div>
+</div>
+{{end}}

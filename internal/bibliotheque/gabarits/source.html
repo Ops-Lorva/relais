@@ -1,11 +1,11 @@
 {{define "contenu"}}{{$v := .Donnees}}{{$e := $v.Element}}
-<div class="crumb"><a href="/library">{{t "library.title"}}</a> / <a href="/library?source={{$e.SourceID}}">{{$e.Source}}</a>{{with $e.Dossier}} / <a href="/library?source={{$e.SourceID}}&amp;path={{.}}">{{.}}</a>{{end}}</div>
-<div class="ph"><h1 style="overflow-wrap:anywhere">{{$e.Nom}}</h1><span class="badge">{{t "library.sources.read_only"}}</span></div>
+<div class="crumb"><a href="/scripts">{{t "ui.nav.scripts"}}</a> / <a href="/scripts/files">{{t "ui.scripts.files"}}</a> / <a href="{{$v.LienSource}}">{{$e.Source}}</a>{{with $e.Dossier}} / <a href="{{$v.LienDossier}}">{{.}}</a>{{end}}</div>
+<div class="ph"><h1 style="overflow-wrap:anywhere">{{$e.Nom}}</h1><span class="badge">{{t "library.sources.read_only"}}</span><div class="r"><a class="btn" href="/scripts/files/{{$e.ID}}/download" download>{{t "library.download"}}</a></div></div>
 <div class="grid2">
 <div class="card"><h2>{{t "library.checksums"}}</h2><dl class="kv"><dt>{{t "library.col.file"}}</dt><dd class="mono">{{$e.Fichier}}</dd><dt>{{t "library.col.size"}}</dt><dd>{{taille $e.Taille}}</dd><dt>SHA-512</dt><dd class="mono">{{$e.SHA512}}</dd><dt>MD5</dt><dd class="mono">{{$e.MD5}}</dd></dl></div>
 <div class="card"><h2>{{t "library.details"}}</h2><div class="rows"><div><span>{{t "library.field.type"}}</span><span>{{$e.TypeLibelle langue}}</span></div><div><span>{{t "library.field.compatibility"}}</span><span>{{or $e.Compatibilite "—"}}</span></div><div><span>{{t "library.field.notes"}}</span><span style="white-space:pre-wrap">{{or $e.Notes "—"}}</span></div></div>
 {{- if and (estAdmin $.Utilisateur) $v.Dossiers}}
-<form class="inl" method="post" action="/library/sources/{{$e.ID}}/copy" style="margin-top:12px"><select class="sel" name="dossier" aria-label="{{t "library.folder"}}">{{range $v.Dossiers}}<option value="{{.ID}}">{{.Option}}</option>{{end}}</select><button class="btn sm pri" type="submit">{{t "library.sources.copy"}}</button></form>
+<form class="inl" method="post" action="/scripts/files/{{$e.ID}}/copy" style="margin-top:12px"><select class="sel" name="dossier" aria-label="{{t "library.folder"}}">{{range $v.Dossiers}}<option value="{{.ID}}">{{.Option}}</option>{{end}}</select><button class="btn sm pri" type="submit">{{t "library.sources.copy"}}</button></form>
 {{- end}}
 </div>
 </div>

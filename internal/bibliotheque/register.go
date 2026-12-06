@@ -62,8 +62,22 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	// le jeton d'élévation dans son corps.
 	mux.HandleFunc("POST /library/files/{id}/download", siSensible(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) }))
 	mux.HandleFunc("POST /library/files/{id}/send", siSensible(d, func(w http.ResponseWriter, r *http.Request) { envoyerVers(w, r, d) }))
-	mux.HandleFunc("GET /library/sources/{id}", func(w http.ResponseWriter, r *http.Request) { pageElement(w, r, d) })
-	mux.HandleFunc("POST /library/sources/{id}/copy", auth.Admin(func(w http.ResponseWriter, r *http.Request) { copierElement(w, r, d) }))
+	// Les fichiers des sources se voient dans Scripts › Fichiers ; leurs
+	// anciennes adresses dans la bibliothèque y mènent.
+	mux.HandleFunc("GET /scripts/files", func(w http.ResponseWriter, r *http.Request) { pageFichiersSources(w, r, d) })
+	mux.HandleFunc("GET /scripts/files/{id}", func(w http.ResponseWriter, r *http.Request) { pageElement(w, r, d) })
+	mux.HandleFunc("GET /scripts/files/{id}/download", func(w http.ResponseWriter, r *http.Request) { telechargerElement(w, r, d) })
+	mux.HandleFunc("POST /scripts/files/{id}/copy", auth.Admin(func(w http.ResponseWriter, r *http.Request) { copierElement(w, r, d) }))
+	mux.HandleFunc("GET /library/sources/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if id, ok := idChemin(w, r); ok {
+			http.Redirect(w, r, "/scripts/files/"+strconv.FormatInt(id, 10), http.StatusMovedPermanently)
+		}
+	})
+	mux.HandleFunc("POST /library/sources/{id}/copy", func(w http.ResponseWriter, r *http.Request) {
+		if id, ok := idChemin(w, r); ok {
+			http.Redirect(w, r, "/scripts/files/"+strconv.FormatInt(id, 10)+"/copy", http.StatusPermanentRedirect)
+		}
+	})
 }
 
 // siSensible passe h sous auth.ExigerElevation quand le fichier {id} est
@@ -106,8 +120,6 @@ type vueBibliotheque struct {
 	Types     []choixType
 	Stockage  Stockage
 	Disque    bool
-	Sources   []brancheSource // arbre des sources, en lecture seule
-	Source    *vueSource      // dossier de source ouvert
 	Sel       *panneauFichier // fichier ouvert par ?sel=
 	Sensible  bool            // dossier courant sensible : dépôt et suppression sous élévation
 	Q         string          // recherche par nom dans le dossier courant
@@ -213,12 +225,7 @@ func idChemin(w http.ResponseWriter, r *http.Request) (int64, bool) {
 
 func pageBibliotheque(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if v := r.URL.Query().Get("source"); v != "" {
-		source, ok := parametre(v)
-		if !ok {
-			introuvable(w, r)
-			return
-		}
-		afficherSource(w, r, d, *source, r.URL.Query().Get("path"))
+		versFichiersSources(w, r, v)
 		return
 	}
 	if v := r.URL.Query().Get("site"); v != "" {
@@ -253,12 +260,6 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 		}
 	}
 	v.Stockage, v.Disque = stockage(d)
-	elements, err := elementsFichiers(ctx, d)
-	if err != nil {
-		erreur(w, r, err)
-		return
-	}
-	v.Sources = arbreSources(elements, 0, "")
 	if courant != 0 {
 		v.Fil = fil(liste, courant)
 		if len(v.Fil) == 0 {

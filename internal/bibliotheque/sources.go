@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
+	"mime"
 	"net/http"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -13,6 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/scripts"
@@ -20,8 +24,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// brancheSource est une source, ou un de ses dossiers, dans l'arbre
-// « Sources » affiché sous celui de l'utilisateur.
+// brancheSource est une source, ou un de ses dossiers, dans l'arbre de
+// Scripts › Fichiers.
 type brancheSource struct {
 	SourceID   int64
 	Nom        string
@@ -31,11 +35,28 @@ type brancheSource struct {
 	Courant    bool
 }
 
-// Niveau rend le niveau de la branche dans l'arbre (1 à 3).
-func (b brancheSource) Niveau() int { return min(b.Profondeur+1, 3) }
+// Niveau rend le niveau de la branche dans l'arbre (0 pour une source,
+// 1 pour un dossier).
+func (b brancheSource) Niveau() int { return b.Profondeur }
 
-// Retrait rend le décalage, en pixels, de la branche dans l'arbre.
-func (b brancheSource) Retrait() int { return 14 + 16*b.Profondeur }
+// Lien rend l'adresse de la liste ouverte sur la branche.
+func (b brancheSource) Lien() string { return lienFichiersSource(b.SourceID, b.Dossier) }
+
+// lienFichiersSource rend l'adresse de Scripts › Fichiers ouverte sur un
+// dossier d'une source (0 : toutes les sources).
+func lienFichiersSource(source int64, dossier string) string {
+	v := url.Values{}
+	if source != 0 {
+		v.Set("o", strconv.FormatInt(source, 10))
+	}
+	if dossier != "" {
+		v.Set("path", dossier)
+	}
+	if q := v.Encode(); q != "" {
+		return "/scripts/files?" + q
+	}
+	return "/scripts/files"
+}
 
 // ElementFichier est une configuration d'une source, en lecture seule.
 type ElementFichier struct {
@@ -52,11 +73,11 @@ func (e ElementFichier) TypeLibelle(langue string) string {
 	return Fichier{Type: e.Type}.TypeLibelle(langue)
 }
 
-// vueSource est un dossier d'une source affiché dans la bibliothèque.
-type vueSource struct {
-	ID       int64
-	Nom      string
-	Dossier  string
+// vueFichiersSources est la donnée de la page Scripts › Fichiers.
+type vueFichiersSources struct {
+	Onglets  []ui.Onglet
+	Arbre    []brancheSource
+	Tout     bool // aucune source choisie : tous les fichiers
 	Elements []ElementFichier
 }
 
@@ -64,6 +85,14 @@ type vueSource struct {
 type vueElement struct {
 	Element  ElementFichier
 	Dossiers []Noeud // destinations d'une copie
+}
+
+// LienSource rend l'adresse de la liste ouverte sur la source de l'élément.
+func (v vueElement) LienSource() string { return lienFichiersSource(v.Element.SourceID, "") }
+
+// LienDossier rend l'adresse de la liste ouverte sur son dossier.
+func (v vueElement) LienDossier() string {
+	return lienFichiersSource(v.Element.SourceID, v.Element.Dossier)
 }
 
 // manifesteFichier est la part du fichier.yaml reprise dans une copie.
@@ -139,41 +168,52 @@ func arbreSources(l []ElementFichier, source int64, dossier string) []brancheSou
 	return a
 }
 
-// afficherSource rend la bibliothèque ouverte sur un dossier d'une source
-// (dossier vide : toute la source).
-func afficherSource(w http.ResponseWriter, r *http.Request, d *app.Deps, source int64, dossier string) {
+// pageFichiersSources rend Scripts › Fichiers : les fichiers des sources
+// actives, en lecture seule, ouverts sur ?o=<source>&path=<dossier>.
+func pageFichiersSources(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
-	liste, err := arbre(ctx, d, app.UtilisateurDe(ctx), 0)
-	if err != nil {
-		erreur(w, r, err)
-		return
+	q := r.URL.Query()
+	var source int64
+	if v := q.Get("o"); v != "" {
+		id, ok := parametre(v)
+		if !ok || id == nil {
+			introuvable(w, r)
+			return
+		}
+		source = *id
 	}
+	dossier := strings.Trim(q.Get("path"), "/")
 	elements, err := elementsFichiers(ctx, d)
 	if err != nil {
 		erreur(w, r, err)
 		return
 	}
-	v := vueBibliotheque{Types: choixTypes(), Sources: arbreSources(elements, source, dossier)}
-	for _, n := range liste {
-		if n.SiteID == 0 {
-			v.Arbre = append(v.Arbre, n)
-		}
-	}
-	v.Stockage, v.Disque = stockage(d)
+	v := vueFichiersSources{Arbre: arbreSources(elements, source, dossier), Tout: source == 0}
 	for _, e := range elements {
-		if e.SourceID != source || dossier != "" && e.Dossier != dossier {
-			continue
+		if source == 0 || e.SourceID == source && (dossier == "" || e.Dossier == dossier) {
+			v.Elements = append(v.Elements, e)
 		}
-		if v.Source == nil {
-			v.Source = &vueSource{ID: source, Nom: e.Source, Dossier: dossier}
-		}
-		v.Source.Elements = append(v.Source.Elements, e)
 	}
-	if v.Source == nil {
+	if source != 0 && len(v.Elements) == 0 {
 		introuvable(w, r)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "bibliotheque", ui.Page{Titre: i18n.TC(ctx, "library.title"), Nav: "bibliotheque", Donnees: v})
+	if v.Onglets, err = fiche.OngletsScripts(ctx, d, app.UtilisateurDe(ctx), fiche.OngletFichiers); err != nil {
+		erreur(w, r, err)
+		return
+	}
+	ui.Afficher(w, r, gabarits, "fichiers-sources", ui.Page{Titre: i18n.TC(ctx, "ui.scripts.files"), Nav: "scripts", Donnees: v})
+}
+
+// versFichiersSources mène les anciennes adresses d'une source dans la
+// bibliothèque (/library?source=N&path=…) à Scripts › Fichiers.
+func versFichiersSources(w http.ResponseWriter, r *http.Request, v string) {
+	source, ok := parametre(v)
+	if !ok || source == nil {
+		introuvable(w, r)
+		return
+	}
+	http.Redirect(w, r, lienFichiersSource(*source, strings.Trim(r.URL.Query().Get("path"), "/")), http.StatusMovedPermanently)
 }
 
 // elementActif rend la configuration id d'une source active.
@@ -206,7 +246,41 @@ func pageElement(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreur(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "source", ui.Page{Titre: e.Nom, Nav: "bibliotheque", Donnees: v})
+	ui.Afficher(w, r, gabarits, "source", ui.Page{Titre: e.Nom, Nav: "scripts", Donnees: v})
+}
+
+// telechargerElement rend le contenu d'un fichier d'une source active.
+func telechargerElement(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	id, ok := idChemin(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	e, err := elementActif(ctx, d, id)
+	if err != nil {
+		erreur(w, r, err)
+		return
+	}
+	src, _, err := sources.Ouvrir(ctx, d, e.ID)
+	if errors.Is(err, sources.ErrIntrouvable) {
+		err = errIntrouvable
+	}
+	if err != nil {
+		erreur(w, r, err)
+		return
+	}
+	defer src.Close()
+	u := app.UtilisateurDe(ctx)
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "library.audit.downloaded", e.Source+" · "+e.Fichier); err != nil {
+		erreur(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": e.Fichier}))
+	w.Header().Set("Content-Length", strconv.FormatInt(e.Taille, 10))
+	if _, err := io.Copy(w, src); err != nil {
+		log.Printf("bibliotheque: téléchargement de l'élément %d : %v", e.ID, err)
+	}
 }
 
 // nomLibre rend nom s'il est libre dans le dossier, sinon « nom (2).ext »,

@@ -17,18 +17,21 @@ const (
 	OngletCatalogue  = "catalogue"
 	OngletOperations = "operations"
 	OngletExecutions = "executions"
+	OngletFichiers   = "fichiers"
 )
 
 // OngletsScripts rend les onglets de la section Scripts pour u, actif
 // marqué : Catalogue (scripts non retirés et scripts des sources
 // actives), Opérations (en attente du client sur les boîtiers visibles)
-// et Exécutions.
+// Exécutions et, s'il y en a, Fichiers (ceux des sources actives).
 func OngletsScripts(ctx context.Context, d *app.Deps, u *app.Utilisateur, actif string) ([]ui.Onglet, error) {
-	var catalogue, operations int
+	var catalogue, operations, fichiers int
 	err := d.DB.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM scripts WHERE retire_le IS NULL) +
 		(SELECT COUNT(*) FROM source_elements e JOIN sources s ON s.id = e.source_id
-			WHERE s.active = 1 AND e.disparu_le IS NULL AND e.type = 'script')`).Scan(&catalogue)
+			WHERE s.active = 1 AND e.disparu_le IS NULL AND e.type = 'script'),
+		(SELECT COUNT(*) FROM source_elements e JOIN sources s ON s.id = e.source_id
+			WHERE s.active = 1 AND e.disparu_le IS NULL AND e.type = 'fichier')`).Scan(&catalogue, &fichiers)
 	if err != nil {
 		return nil, err
 	}
@@ -46,11 +49,15 @@ func OngletsScripts(ctx context.Context, d *app.Deps, u *app.Utilisateur, actif 
 		return strconv.Itoa(n)
 	}
 	langue := i18n.LangueDe(ctx)
-	return []ui.Onglet{
+	o := []ui.Onglet{
 		{Libelle: i18n.T(langue, "ui.scripts.catalogue"), URL: "/scripts", Compte: compte(catalogue), On: actif == OngletCatalogue},
 		{Libelle: i18n.T(langue, "ui.scripts.operations"), URL: "/operations", Compte: compte(operations), On: actif == OngletOperations},
 		{Libelle: i18n.T(langue, "ui.scripts.executions"), URL: "/executions", On: actif == OngletExecutions},
-	}, nil
+	}
+	if fichiers > 0 || actif == OngletFichiers {
+		o = append(o, ui.Onglet{Libelle: i18n.T(langue, "ui.scripts.files"), URL: "/scripts/files", Compte: compte(fichiers), On: actif == OngletFichiers})
+	}
+	return o, nil
 }
 
 // BoitierLancable est un boîtier où lancer un script maintenant.
