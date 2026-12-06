@@ -74,7 +74,7 @@ Il n'ouvre jamais le réseau du client vers l'extérieur : pas de routage, pas d
 
 1. Désactivez-le (Réglages › Utilisateurs, « Désactiver ») : ses sessions, terminaux et rebonds se ferment, sa clé SSH quitte les boîtiers en moins d'une minute.
 2. Réinitialisez son second facteur et son mot de passe avant de le réactiver.
-3. Relisez Activité › Journal et Sessions.
+3. Relisez Activité › Journal et Sessions. Tout compte qui voit un site peut, sous élévation, afficher les valeurs de ses identifiants (bouton « Voir ») ; chaque affichage est noté au journal (« Révèle l'identifiant », avec l'identifiant et le site, jamais la valeur) : changez les valeurs de ceux que ce compte a révélés.
 4. Un compte **admin** compromis vaut un hub compromis : vérifiez les clés SSH, les adresses SSH déclarées, les scripts publiés et la clé de publication ; changez les identifiants du coffre exposés ; si l'hôte lui-même a pu être lu, la clé maîtresse et donc toutes les données le sont aussi.
 
 ## Signaler une faille

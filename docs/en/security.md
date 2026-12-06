@@ -74,7 +74,7 @@ It never opens the client's network to the outside: no routing, no SSH forwardin
 
 1. Disable it (Settings › Users, "Disable"): its sessions, terminals and jumps close, its SSH key leaves the boxes within a minute.
 2. Reset its second factor and password before enabling it again.
-3. Review Activity › Audit log and Sessions.
+3. Review Activity › Audit log and Sessions. Any account that sees a site can, under elevation, display the values of its credentials ("Show" button); each display is written to the audit log ("Revealed credential", with the credential and the site, never the value): change the values of those this account revealed.
 4. A compromised **admin** account is a compromised hub: check SSH keys, declared SSH addresses, published scripts and the publishing key; change the exposed vault credentials; if the host itself may have been read, the master key and therefore all data are too.
 
 ## Reporting a vulnerability

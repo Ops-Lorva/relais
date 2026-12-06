@@ -53,6 +53,10 @@ code{font:13px "JetBrains Mono",monospace}
 .empr{background:none;border:0;padding:0;color:inherit;cursor:copy;white-space:nowrap;text-align:left}
 .empr:hover{text-decoration:underline dotted}
 .empr.copie{color:var(--ok)}
+.valeurs{display:grid;gap:4px}
+.valeurs>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;min-width:0}
+.valeurs [data-valeur]{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.btn.copie{color:var(--ok);border-color:var(--ok)}
 .rows>div>span.row{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 10px}
 .muted{color:var(--muted)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

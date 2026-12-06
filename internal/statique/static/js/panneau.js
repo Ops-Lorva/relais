@@ -25,7 +25,7 @@
   document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var tr = e.target.closest && e.target.closest('tr[data-href]');
-    if (!tr || e.target.closest('a,button,input,select,textarea,label,summary,form')) return;
+    if (!tr || e.target.closest('a,button,input,select,textarea,label,summary,form,.valeurs')) return;
     ouvrir(tr);
   });
 

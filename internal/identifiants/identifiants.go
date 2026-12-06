@@ -1,8 +1,9 @@
 // Package identifiants est le coffre d'identifiants des équipements :
-// valeurs scellées (chiffrement.Trousseau), jamais réaffichées, rattachées
-// à un site (et, d'avant la 0.7, à un boîtier ou un port console ; table
-// identifiants). Les droits sont ceux du site : un technicien voit les
-// noms des identifiants de ses sites et les utilise, jamais leurs valeurs ;
+// valeurs scellées (chiffrement.Trousseau), jamais dans une page,
+// rattachées à un site (et, d'avant la 0.7, à un boîtier ou un port
+// console ; table identifiants). Les droits sont ceux du site : quiconque
+// voit le site voit les noms de ses identifiants, les utilise et révèle
+// leurs valeurs à la demande (POST sous élévation, journalisé, reveler.go) ;
 // seul l'admin les crée, les modifie, les retire et range les anciens
 // globaux, après élévation. Les pages vivent sous /sites/{id}/credentials ;
 // /credentials ne fait plus que rediriger.
@@ -40,8 +41,9 @@ var (
 	ErrPortee = errors.New("identifiants: portée ou cible invalide")
 )
 
-// Register monte /sites/{id}/credentials (liste : technicien du site ;
-// fiche et écritures : admin, élévation) et les redirections de
+// Register monte /sites/{id}/credentials (liste et révélation :
+// technicien du site, révélation sous élévation ; fiche et écritures :
+// admin, élévation) et les redirections de
 // /credentials.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
@@ -69,6 +71,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}", eleve(enregistrer))
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/retire", eleve(retirerPage))
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/file", eleve(rangerPage))
+	// Révéler : tout utilisateur qui voit le site, sous élévation.
+	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/reveal", siteVu(auth.ExigerElevation(d, avec(revelerPage))))
 	mux.HandleFunc("POST /sites/credentials/file", auth.Admin(auth.ExigerElevation(d, avec(rangerListe))))
 
 	mux.HandleFunc("GET /credentials", versSites)

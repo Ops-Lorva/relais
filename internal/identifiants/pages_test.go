@@ -176,7 +176,8 @@ func TestTechnicienSansSecrets(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("code %d", w.Code)
 	}
-	for _, nom := range []string{"Switchs Nord", "Relais Nord", "Cœur Nord", "Utilisateur · Mot de passe · Mot de passe enable"} {
+	for _, nom := range []string{"Switchs Nord", "Relais Nord", "Cœur Nord", `<span class="muted">Utilisateur</span><span class="mono" data-valeur="utilisateur">●●●●</span>`,
+		`<span class="muted">Mot de passe enable</span><span class="mono" data-valeur="enable">●●●●</span>`} {
 		if !strings.Contains(corps, nom) {
 			t.Errorf("%s absent", nom)
 		}
@@ -367,13 +368,13 @@ func TestNavigationSites(t *testing.T) {
 }
 
 // TestOngletIdentifiantsTechnicien : l'onglet Identifiants de la fiche du
-// site montre au technicien le nom et les types de valeurs, sans lien vers
-// une fiche, sans bouton d'écriture.
+// site montre au technicien le nom et les valeurs masquées (révélables,
+// TestRevelerValeurs), sans lien vers une fiche, sans bouton d'écriture.
 func TestOngletIdentifiantsTechnicien(t *testing.T) {
 	d, h, c := hub(t)
 	ajouter(t, d, Identifiant{Nom: "Switchs Nord", Portee: PorteeSite, SiteID: 1}, map[string]string{agentproto.ChampUser: "admin", agentproto.ChampPass: mdpEssai})
 	corps := envoyer(h, "GET", "/sites/1/credentials", nil, c[marcNord.ID]).Body.String()
-	for _, m := range []string{`<h1>Clinique Nord</h1>`, `aria-current="page">Identifiants`, "<th>Valeurs</th>", "Utilisateur · Mot de passe"} {
+	for _, m := range []string{`<h1>Clinique Nord</h1>`, `aria-current="page">Identifiants`, "<th>Valeurs</th>", `<span class="muted">Mot de passe</span><span class="mono" data-valeur="mdp">●●●●</span>`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("%q absent", m)
 		}

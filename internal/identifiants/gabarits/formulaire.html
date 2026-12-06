@@ -12,5 +12,13 @@
 {{- else}}<input class="in" type="password" name="{{.}}" autocomplete="new-password"{{if $def}} placeholder="●●●●"{{end}}>{{end}}
 {{- if $def}}<span class="muted" style="font-weight:400"><input type="checkbox" name="effacer_{{.}}" value="1"> {{t "credentials.clear"}}</span>{{end}}</label>
 {{- end}}
-</form></div>{{end}}{{end}}
+</form></div>
+{{- if .ID}}{{with .Valeurs .Site}}{{if .Champs}}<div class="card" style="max-width:620px;margin-top:14px"><h2>{{t "credentials.col.values"}}</h2>{{template "valeurs" .}}</div>{{end}}{{end}}{{end}}{{end}}{{end}}
+{{- /* valeurs : valeurs d'un identifiant, masquées ; « Voir » les
+     révèle (POST sous élévation, reveler.js), « Masquer » ou 30 s les
+     retirent de la page. Partagé par liste.html et formulaire.html. */}}
+{{define "valeurs"}}<div class="valeurs" data-reveler="{{.Adresse}}" data-libelle-voir="{{t "credentials.reveal.show"}}" data-libelle-masquer="{{t "credentials.reveal.hide"}}" data-copier-libelle="{{t "credentials.reveal.copy"}}">
+{{- range .Champs}}<div><span class="muted">{{t (print "credentials.field." .)}}</span><span class="mono" data-valeur="{{.}}">●●●●</span></div>{{end}}
+<div><button type="button" class="btn sm" data-voir>{{t "credentials.reveal.show"}}</button></div></div>{{end}}
+{{define "scripts"}}<script src="/static/js/reveler.js"></script>{{end}}
 {{template "contenu" .}}
