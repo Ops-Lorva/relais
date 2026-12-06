@@ -2,7 +2,7 @@
 {{- with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
 <div class="grid2">
 <div class="card"><h2>{{t "profiles.card.active"}}</h2><div class="rows">
-<div><span>{{t "profiles.title.one"}}</span><span><b>{{or .Etat.Actif "—"}}</b>{{with .Etat.CleEtat}} <span class="badge{{if or (eq $.Donnees.Etat.Etat "retour") (eq $.Donnees.Etat.Etat "echec")}} ko{{else if eq $.Donnees.Etat.Etat "essai"}} sig{{else}} ok{{end}}">{{t .}}</span>{{end}}{{with .Etat.Raison}}<br><span class="muted">{{.}}{{if $.Donnees.Etat.Depuis}} · {{depuis $.Donnees.Etat.Depuis}}{{end}}</span>{{end}}</span></div>
+<div><span>{{t "profiles.title.one"}}</span><span><b>{{or .Etat.Actif .Reseau.Profil "—"}}</b>{{if and (not .Etat.Actif) .Reseau.Profil}} <span class="muted">{{t "profiles.foreign"}}</span>{{end}}{{with .Etat.CleEtat}} <span class="badge{{if or (eq $.Donnees.Etat.Etat "retour") (eq $.Donnees.Etat.Etat "echec")}} ko{{else if eq $.Donnees.Etat.Etat "essai"}} sig{{else}} ok{{end}}">{{t .}}</span>{{end}}{{with .Etat.Raison}}<br><span class="muted">{{.}}{{if $.Donnees.Etat.Depuis}} · {{depuis $.Donnees.Etat.Depuis}}{{end}}</span>{{end}}</span></div>
 <div><span>{{t "profiles.col.addresses"}}</span><span class="mono">{{range $i, $a := .Reseau.Adresses}}{{if $i}}<br>{{end}}{{$a}}{{else}}—{{end}}</span></div>
 <div><span>{{t "profiles.field.gateway"}}</span><span class="mono">{{or .Reseau.Passerelle "—"}}</span></div>
 <div><span>{{t "profiles.neighbor"}}</span><span>{{range $i, $v := .Reseau.Voisins}}{{if $i}}<br>{{end}}{{$v.Nom}}{{with $v.Port}} · {{.}}{{end}}{{with $v.Protocole}} · <span style="text-transform:uppercase">{{.}}</span>{{end}}{{else}}—{{end}}</span></div>

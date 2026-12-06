@@ -86,6 +86,7 @@
   "profiles.error.dns": "DNS {0} no válido",
   "profiles.card.active": "Activo",
   "profiles.title.one": "Perfil de red",
+  "profiles.foreign": "fuera de Relais",
   "profiles.neighbor": "Vecino",
   "profiles.none": "Ningún perfil",
   "profiles.editor.new": "Nuevo perfil de red",
