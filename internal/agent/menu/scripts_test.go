@@ -322,3 +322,12 @@ func TestInterfaceDuBoitierMenu(t *testing.T) {
 		t.Fatalf("lancés : %+v", l)
 	}
 }
+
+// TestFinParDureeMaxMenu : un arrêt par duree_max se dit, sans la
+// dernière ligne du script tué (« Terminated »).
+func TestFinParDureeMaxMenu(t *testing.T) {
+	m := &menu{langue: "fr"}
+	if l := m.lignesFin(agentproto.CodeDureeMax, "Terminated"); len(l) != 1 || l[0] != "Durée maximale dépassée." {
+		t.Fatalf("bilan : %q", l)
+	}
+}

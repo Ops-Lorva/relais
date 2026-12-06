@@ -49,6 +49,8 @@
   "executions.state.annulee": "Cancelado",
   "executions.state.interrompue": "Interrumpido",
   "executions.end.timeout": "No se recibió el final del equipo a tiempo",
+  "executions.end.max_duration": "Duración máxima superada ({0})",
+  "executions.end.max_duration_unknown": "Duración máxima superada",
   "executions.end.interrupted": "Interrumpida por un reinicio del hub",
   "executions.end.offline": "Equipo desconectado al lanzar",
   "executions.end.file": "Archivo no preparado en el equipo",

@@ -27,6 +27,7 @@
   "box.scripts.step": "Paso {0}",
   "box.scripts.group.ports": "Puertos de consola",
   "box.scripts.all_interfaces": "Todas",
+  "box.scripts.max_duration": "Duración máxima superada",
   "box.scripts.group.hosts": "Equipos vistos",
   "box.scripts.destination.site": "Carpeta del sitio",
   "box.scripts.destination.library": "Biblioteca",

@@ -49,6 +49,8 @@
   "executions.state.annulee": "Cancelled",
   "executions.state.interrompue": "Interrupted",
   "executions.end.timeout": "No end received from the device in time",
+  "executions.end.max_duration": "Maximum duration exceeded ({0})",
+  "executions.end.max_duration_unknown": "Maximum duration exceeded",
   "executions.end.interrupted": "Interrupted by a hub restart",
   "executions.end.offline": "Device offline at launch",
   "executions.end.file": "File not prepared on the device",

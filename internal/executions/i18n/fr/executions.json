@@ -49,6 +49,8 @@
   "executions.state.annulee": "Annulé",
   "executions.state.interrompue": "Interrompu",
   "executions.end.timeout": "Aucune fin reçue du boîtier dans le délai",
+  "executions.end.max_duration": "Durée maximale dépassée ({0})",
+  "executions.end.max_duration_unknown": "Durée maximale dépassée",
   "executions.end.interrupted": "Interrompue par un redémarrage du hub",
   "executions.end.offline": "Boîtier hors ligne au lancement",
   "executions.end.file": "Fichier non préparé sur le boîtier",

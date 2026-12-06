@@ -325,6 +325,11 @@ func (p *pageScripts) execution(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	// Arrêtée par duree_max : la dernière ligne du script tué
+	// (« Terminated ») n'est pas un motif ; elle reste dans la sortie.
+	if d.Code == agentproto.CodeDureeMax {
+		d.DerniereErreur = i18n.T(langue, "box.scripts.max_duration")
+	}
 	// Finie, la sortie gardée vient de l'historique (technicien).
 	if tech && !d.EnCours {
 		if hist == nil {

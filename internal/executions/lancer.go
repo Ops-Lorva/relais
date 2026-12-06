@@ -521,6 +521,7 @@ func (h *hub) demarrerExecution(ctx context.Context, u *app.Utilisateur, b boiti
 	e := &execution{id: l.ID, boitierID: b.ID, script: sp.Slug + " " + sp.Version, lanceur: u, envoi: &l, etat: etat,
 		attente: map[int64]bool{}, etapes: map[int]agentproto.ExecutionEtat{}, signal: make(chan struct{})}
 	duree := dureeMax(s.m)
+	e.duree = duree
 	if len(p.fichiers) == 0 {
 		h.inscrire(e)
 		h.demarrer(e, duree)
@@ -529,7 +530,6 @@ func (h *hub) demarrerExecution(ctx context.Context, u *app.Utilisateur, b boiti
 	for _, f := range p.fichiers {
 		e.attente[f] = true
 	}
-	e.duree = duree
 	e.minuteur = time.AfterFunc(delaiPreparation, func() {
 		h.finir(b.ID, l.ID, agentproto.ExecutionFin{ID: l.ID}, EtatEchec, erreurFichier)
 	})

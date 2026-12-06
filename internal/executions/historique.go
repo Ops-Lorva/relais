@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -164,9 +165,13 @@ var erreursBoitier = []struct{ texte, cle string }{
 	{"scripts : dépôt TFTP d'une autre adresse que l'équipement, écarté", "executions.end.agent_tftp_intruder"},
 }
 
-// traduireErreur rend erreur (colonne derniere_erreur) dans langue.
+// traduireErreur rend erreur (colonne derniere_erreur) dans langue ; une
+// clé executions.end. peut porter un argument après « | ».
 func traduireErreur(langue, erreur string) string {
 	if strings.HasPrefix(erreur, "executions.end.") {
+		if cle, arg, ok := strings.Cut(erreur, "|"); ok {
+			return i18n.T(langue, cle, arg)
+		}
 		return i18n.T(langue, erreur)
 	}
 	for _, e := range erreursBoitier {
@@ -476,11 +481,19 @@ func (h *hub) recevoirLocale(boitierID int64, m agentproto.Message) {
 		etat = EtatInterrompue
 	}
 	var scriptID any
+	var duree time.Duration
 	if !l.Local {
 		var id int64
-		if err := h.d.DB.QueryRowContext(ctx, `SELECT id FROM scripts WHERE slug = ? AND version = ?`, l.Slug, l.Version).Scan(&id); err == nil {
+		var brut string
+		if err := h.d.DB.QueryRowContext(ctx, `SELECT id, IFNULL(manifeste, '') FROM scripts WHERE slug = ? AND version = ?`, l.Slug, l.Version).Scan(&id, &brut); err == nil {
 			scriptID = id
+			if m, err := manifeste.Lire([]byte(brut)); err == nil {
+				duree = dureeMax(m)
+			}
 		}
+	}
+	if l.Code == agentproto.CodeDureeMax {
+		l.DerniereErreur = erreurDureeMax(duree)
 	}
 	var lancePar any
 	if l.UtilisateurID > 0 {

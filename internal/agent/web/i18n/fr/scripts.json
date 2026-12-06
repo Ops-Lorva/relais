@@ -27,6 +27,7 @@
   "box.scripts.step": "Étape {0}",
   "box.scripts.group.ports": "Ports console",
   "box.scripts.all_interfaces": "Toutes",
+  "box.scripts.max_duration": "Durée maximale dépassée",
   "box.scripts.group.hosts": "Équipements vus",
   "box.scripts.destination.site": "Dossier du site",
   "box.scripts.destination.library": "Bibliothèque",

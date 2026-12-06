@@ -47,6 +47,7 @@
   "menu.scripts.state.ok": "Terminado.",
   "menu.scripts.state.cancelled": "Cancelada.",
   "menu.scripts.state.failed": "Fallo (código {0}).",
+  "menu.scripts.state.max_duration": "Duración máxima superada.",
   "menu.scripts.stop": "q: cancelar la ejecución",
   "menu.scripts.form.error.required": "Obligatorio.",
   "menu.scripts.form.error.single": "Un solo valor.",

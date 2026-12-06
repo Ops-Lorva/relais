@@ -47,6 +47,7 @@
   "menu.scripts.state.ok": "Done.",
   "menu.scripts.state.cancelled": "Cancelled.",
   "menu.scripts.state.failed": "Failed (code {0}).",
+  "menu.scripts.state.max_duration": "Maximum duration exceeded.",
   "menu.scripts.stop": "q: cancel the run",
   "menu.scripts.form.error.required": "Required.",
   "menu.scripts.form.error.single": "Single value only.",

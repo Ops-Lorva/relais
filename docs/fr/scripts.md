@@ -73,7 +73,7 @@ chmod +x run.sh && zip -r show-version.zip relais.yaml run.sh
 | `besoin` | liste parmi `equipement` (console, SSH ou telnet : le formulaire demande la connexion), `console`, `reseau` (sockets brutes), `aucun` |
 | `parametres` | champs du formulaire (ci-dessous) |
 | `etapes` | libellés des étapes, dans l'ordre |
-| `duree_max` | durée Go (`15m`), 4 h au plus ; le script est arrêté au-delà |
+| `duree_max` | durée Go (`15m`), 4 h au plus ; le script est arrêté au-delà (SIGTERM puis SIGKILL), l'exécution finit en échec avec le motif « Durée maximale dépassée (30 min) » |
 | `executable` | `run.sh` par défaut |
 | `depose` | `true` si le script dépose des fichiers : le formulaire demande où les ranger |
 | `compatibilite`, `notes` | texte libre affiché |

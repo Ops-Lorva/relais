@@ -75,7 +75,7 @@ chmod +x run.sh && zip -r show-version.zip relais.yaml run.sh
 | `besoin` (needs) | list among `equipement` (console, SSH or telnet: the form asks for the connection), `console`, `reseau` (raw sockets), `aucun` (none) |
 | `parametres` | form fields (below) |
 | `etapes` | step labels, in order |
-| `duree_max` | Go duration (`15m`), 4 h at most; the script is stopped beyond |
+| `duree_max` | Go duration (`15m`), 4 h at most; the script is stopped beyond (SIGTERM then SIGKILL) and the run fails with the reason "Maximum duration exceeded (30 min)" |
 | `executable` | `run.sh` by default |
 | `depose` | `true` if the script drops files: the form asks where to store them |
 | `compatibilite`, `notes` | free text shown (compatibility, notes) |

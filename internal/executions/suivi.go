@@ -260,8 +260,43 @@ func (h *hub) recevoirFin(boitierID int64, m agentproto.Message) {
 		etat = EtatAnnulee
 	case agentproto.CodeInterrompu:
 		etat = EtatInterrompue
+	case agentproto.CodeDureeMax:
+		// La dernière ligne du script tué (« Terminated » de sh) n'est
+		// pas un motif ; elle reste dans la sortie.
+		var duree time.Duration
+		if e := h.execution(boitierID, f.ID); e != nil {
+			e.mu.Lock()
+			duree = e.duree
+			e.mu.Unlock()
+		}
+		f.DerniereErreur = erreurDureeMax(duree)
 	}
 	h.finir(boitierID, f.ID, f, etat, f.DerniereErreur)
+}
+
+// erreurDureeMax rend le motif d'un arrêt par duree_max (colonne
+// derniere_erreur), avec la durée si elle est connue.
+func erreurDureeMax(duree time.Duration) string {
+	if duree <= 0 {
+		return "executions.end.max_duration_unknown"
+	}
+	return "executions.end.max_duration|" + dureeLisible(duree)
+}
+
+// dureeLisible rend d comme on la dit : « 30 min », « 1 h 30 min », « 45 s ».
+func dureeLisible(d time.Duration) string {
+	h, m, s := int(d/time.Hour), int(d%time.Hour/time.Minute), int(d%time.Minute/time.Second)
+	var l []string
+	if h > 0 {
+		l = append(l, fmt.Sprintf("%d h", h))
+	}
+	if m > 0 {
+		l = append(l, fmt.Sprintf("%d min", m))
+	}
+	if s > 0 || len(l) == 0 {
+		l = append(l, fmt.Sprintf("%d s", s))
+	}
+	return strings.Join(l, " ")
 }
 
 // finir clôt l'exécution en cours id du boîtier : sortie chiffrée, état,

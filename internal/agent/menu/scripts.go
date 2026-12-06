@@ -537,6 +537,9 @@ func (m *menu) lignesFin(code int, derniereErreur string) []string {
 		return []string{i18n.T(m.langue, "menu.scripts.state.ok")}
 	case agentproto.CodeAnnulee:
 		return []string{i18n.T(m.langue, "menu.scripts.state.cancelled")}
+	case agentproto.CodeDureeMax:
+		// La dernière ligne du script tué (« Terminated ») n'est pas un motif.
+		return []string{i18n.T(m.langue, "menu.scripts.state.max_duration")}
 	}
 	l := []string{i18n.T(m.langue, "menu.scripts.state.failed", code)}
 	if derniereErreur != "" {

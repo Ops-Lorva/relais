@@ -300,6 +300,14 @@ func TestExecutionLocale(t *testing.T) {
 		DerniereErreur: "% Invalid input", Debut: 1796227000, Fin: 1796227005}}
 	contient(t, demander(t, h, "GET", "/scripts", nil, "").Body.String(), `href="/scripts/execution/l-7"`)
 	contient(t, demander(t, h, "GET", "/scripts/execution/l-7", nil, "").Body.String(), "% Invalid input", `class="dot ko"`, "refusé")
+	// Arrêtée par duree_max : le motif, pas « Terminated » une seconde fois.
+	m.hist = append(m.hist, agentproto.ExecutionLocale{ID: "l-8", Slug: "vlan-ajout", Version: "1.0", Technicien: "alice", Origine: "ssh",
+		Lignes: []string{"Terminated"}, Code: agentproto.CodeDureeMax, DerniereErreur: "Terminated", Debut: 1796227000, Fin: 1796228800})
+	corps = demander(t, h, "GET", "/scripts/execution/l-8", nil, "").Body.String()
+	contient(t, corps, `<span class="badge ko">Durée maximale dépassée</span>`)
+	if strings.Count(corps, "Terminated") != 1 {
+		t.Errorf("« Terminated » en double :\n%s", corps)
+	}
 }
 
 // TestDepotScriptLocal : un technicien dépose un script (.zip) ; sans

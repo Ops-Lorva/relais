@@ -47,6 +47,7 @@
   "menu.scripts.state.ok": "Terminé.",
   "menu.scripts.state.cancelled": "Annulée.",
   "menu.scripts.state.failed": "Échec (code {0}).",
+  "menu.scripts.state.max_duration": "Durée maximale dépassée.",
   "menu.scripts.stop": "q : annuler l'exécution",
   "menu.scripts.form.error.required": "Champ obligatoire.",
   "menu.scripts.form.error.single": "Une seule valeur.",
