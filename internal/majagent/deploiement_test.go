@@ -14,6 +14,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
@@ -356,6 +357,10 @@ func TestRetrogradationRefusee(t *testing.T) {
 		if !strings.Contains(html.UnescapeString(page), attendu) {
 			t.Errorf("carte sans %q", attendu)
 		}
+	}
+	// Lisible sans survol (écran tactile) : en clair, pas seulement en infobulle.
+	if !strings.Contains(page, ">"+i18n.T("fr", "majagent.reason.plus_recent")+"<") {
+		t.Error("raison de l'écart en infobulle seulement")
 	}
 	if slices.Contains(b.servis(), 5) {
 		t.Error("paquet plus ancien envoyé")
