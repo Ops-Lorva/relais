@@ -8,6 +8,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
+// causes : cause d'un tunnel inactif → clé de traduction, aux libellés
+// de la page locale (web, box.hub.cause.*).
+var causes = map[string]string{
+	"udp_bloque": "menu.hub.cause.udp",
+	"noyau":      "menu.hub.cause.kernel",
+	"config":     "menu.hub.cause.config",
+}
+
 // hub montre le lien au hub ; un boîtier non rattaché s'y appaire.
 func (m *menu) hub() {
 	titre := i18n.T(m.langue, "menu.hub")
@@ -16,7 +24,11 @@ func (m *menu) hub() {
 		e := m.etatHub(h)
 		l := []string{m.st.pastille(e.ton) + " " + e.detail, i18n.T(m.langue, "menu.hub.provisioned", h.URL)}
 		if !h.EnLigne && h.Cause != "" {
-			l = append(l, i18n.T(m.langue, "menu.hub.cause", h.Cause))
+			cause := h.Cause
+			if c, ok := causes[cause]; ok {
+				cause = i18n.T(m.langue, c)
+			}
+			l = append(l, i18n.T(m.langue, "menu.hub.cause", cause))
 		}
 		m.message(titre, l...)
 		return

@@ -449,3 +449,33 @@ func TestHubAttendExit(t *testing.T) {
 		t.Fatalf("écran :\n%q", ecran)
 	}
 }
+
+// TestHubCauseTraduite : la cause d'un tunnel inactif s'affiche sous le
+// libellé de la page locale du boîtier, jamais en code brut ; une cause
+// inconnue reste lisible telle quelle.
+func TestHubCauseTraduite(t *testing.T) {
+	for _, c := range []struct{ langue, cause, attendu string }{
+		{"fr", "udp_bloque", "Cause : UDP bloqué par le réseau"},
+		{"en", "udp_bloque", "Cause: UDP blocked by the network"},
+		{"es", "udp_bloque", "Causa: UDP bloqueado por la red"},
+		{"fr", "noyau", "Cause : WireGuard absent du système"},
+		{"en", "noyau", "Cause: WireGuard missing from the system"},
+		{"es", "noyau", "Causa: WireGuard ausente del sistema"},
+		{"fr", "config", "Cause : configuration refusée"},
+		{"en", "config", "Cause: configuration rejected"},
+		{"es", "config", "Causa: configuración rechazada"},
+		{"fr", "inedite", "Cause : inedite"},
+	} {
+		f := faux()
+		f.EtatHub = local.EtatHub{Provisionne: true, URL: "https://hub.example.test", Cause: c.cause}
+		var sortie bytes.Buffer
+		m := nouveauMenu(f, strings.NewReader("7 \rexit\rq"), &sortie, c.langue)
+		m.lancer = (&lancements{}).lancer
+		if err := m.boucle(); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(sortie.String(), c.attendu) {
+			t.Errorf("%s %s : %q absent de l'écran :\n%q", c.langue, c.cause, c.attendu, sortie.String())
+		}
+	}
+}
