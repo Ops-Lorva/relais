@@ -237,52 +237,16 @@ func TestIdentifiantConnexionNonDeclareeRefuse(t *testing.T) {
 	}
 }
 
-// TestResultatFichierDuSite : la ligne de résultat d'une sauvegarde dit le
-// fichier rangé dans le site et y mène ; Télécharger passe par
-// l'élévation.
-func TestResultatFichierDuSite(t *testing.T) {
-	b := nouveauBanc(t)
-	b.publierTous(scriptSauvegard)
-	for _, q := range []string{
-		`INSERT INTO dossiers (id, nom, site_id, sensible) VALUES (40, 'Configurations', 1, 1)`,
-		`INSERT INTO fichiers (id, dossier_id, nom, taille) VALUES (41, 40, 'sw-coeur_2026-12-05_0212.cfg', 10)`,
-		`INSERT INTO executions (id, boitier_id, site_id, script_id, slug, version, origine, etat, debut, fin, connexion, lance_par)
-			VALUES ('ex-1', 1, 1, 11, 'sauvegarde', '2.0.0', 'hub', 'ok', 100, 110, 'console:console1', 1)`,
-		`INSERT INTO depots (execution_id, boitier_id, nom, type, fichier_id, recu_le) VALUES ('ex-1', 1, 'running.cfg', 'running', 41, 105)`,
-	} {
-		if _, err := b.d.DB.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	r := string(b.actions(lea, "/devices/1/terminal?c=console1&exec=ex-1").Resultat)
-	for _, m := range []string{"sw-coeur_2026-12-05_0212.cfg", `href="/sites/1/files?f=41"`, "Fichiers de Clinique Nord", `action="/library/files/41/download"`, "data-elevation", `href="/devices/1/terminal?c=console1"`} {
-		if !strings.Contains(r, m) {
-			t.Errorf("résultat sans %q : %s", m, r)
-		}
-	}
-	// Exécution d'un autre boîtier ou inconnue : pas de ligne.
-	b.d.DB.Exec(`UPDATE executions SET boitier_id = 2 WHERE id = 'ex-1'`)
-	if r := b.actions(lea, "/devices/1/terminal?c=console1&exec=ex-1").Resultat; r != "" {
-		t.Fatalf("autre boîtier : %s", r)
-	}
-	// En cours : suivie par le flux, Suivre.
-	b.d.DB.Exec(`UPDATE executions SET boitier_id = 1, etat = 'encours', fin = NULL WHERE id = 'ex-1'`)
-	r = string(b.actions(lea, "/devices/1/terminal?c=console1&exec=ex-1").Resultat)
-	if !strings.Contains(r, `data-suivi="/executions/ex-1/events"`) || !strings.Contains(r, `href="/executions/ex-1"`) {
-		t.Fatalf("en cours : %s", r)
-	}
-}
-
-// TestParametresSideSInjection : side, s, exec et c hostiles ne
+// TestParametresSideSInjection : side, s et c hostiles ne
 // ressortent jamais ; la recherche q ressort seulement échappée, dans son
 // champ.
 func TestParametresSideSInjection(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
 	for _, charge := range []string{`"><img src=x onerror=alert(1)>`, `'><svg onload=alert(1)>`, `javascript:alert(1)`} {
-		for _, p := range []string{"side", "s", "q", "exec", "c"} {
+		for _, p := range []string{"side", "s", "q", "c"} {
 			a := b.actions(lea, "/devices/1/terminal?side=run&c=console1&"+p+"="+url.QueryEscape(charge))
-			tout := string(a.Barre) + string(a.Panneau) + string(a.Resultat)
+			tout := string(a.Barre) + string(a.Panneau)
 			interdits := []string{"onerror", "onload", "javascript:", "&lt;img", "&lt;svg"}
 			if p == "q" {
 				interdits = []string{"<img", "<svg onload", "alert(1)>", `href="javascript`}

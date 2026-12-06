@@ -76,7 +76,7 @@ func empreinteCourte(e string) string {
 // tout autre paramètre de l'adresse courante est laissé de côté.
 var parametres = map[string]bool{
 	"a": true, "b": true, "c": true, "code": true, "cron": true, "d": true, "device": true,
-	"done": true, "e": true, "exec": true, "f": true, "k": true, "o": true, "p": true,
+	"done": true, "e": true, "f": true, "k": true, "o": true, "p": true,
 	"page": true, "path": true, "q": true, "r": true, "retired": true, "run": true, "s": true,
 	"script": true, "sel": true, "side": true, "site": true, "state": true, "t": true, "user": true, "v": true,
 }

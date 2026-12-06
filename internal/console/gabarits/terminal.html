@@ -11,7 +11,6 @@
 <div class="r hold">{{if .Muet}}<span class="badge">{{t "console.terminal.no_response"}}</span>{{end}}
 {{- if .Terminal}}<span data-etat></span>{{if $x.SSH}}<select class="in sm" data-identifiant aria-label="{{t "console.ssh.credential"}}"><option value="">{{t "console.ssh.manual"}}</option>{{range .Identifiants}}<option value="{{.Valeur}}"{{if eq .Valeur $.Donnees.IdentifiantDefaut}} selected{{end}}>{{.Libelle}}</option>{{end}}</select><button class="btn sm pri" type="button" data-action="ouvrir">{{t "console.ssh.connect"}}</button>{{end}}<button class="btn sm" type="button" data-action="main">{{t "console.terminal.take"}}</button>{{if not $x.SSH}}<button class="btn sm" type="button" data-action="rendre">{{t "console.terminal.release"}}</button>{{end}}{{if $x.Console}}<button class="btn sm" type="button" data-action="break">{{t "console.terminal.break"}}</button>{{end}}{{end}}</div></div>
 {{- .Barre}}
-{{- .Resultat}}
 {{- if .Terminal}}
 <div class="term" data-terminal data-boitier="{{$id}}" {{if $x.Shell}}data-type="shell"{{else if $x.SSH}}data-ssh="{{$x.Adresse}}"{{else}}data-port="{{$x.Port}}"{{end}} data-connect="{{t "console.terminal.connect"}}" data-reconnect="{{t "console.terminal.reconnect"}}" data-closed="{{t "console.terminal.closed"}}"></div>
 {{- else}}
@@ -28,6 +27,5 @@
 {{define "scripts"}}{{if .Donnees.Terminal}}<script src="/static/vendor/xterm/xterm.js"></script>
 <script src="/static/vendor/xterm/addon-fit.js"></script>
 <script src="/static/js/terminal.js"></script>{{end}}
-{{- if .Donnees.Formulaire}}<script src="/executions/execution.js"></script>{{end}}
-{{- if .Donnees.Resultat}}<script src="/static/js/terminal-actions.js"></script>{{end}}{{end}}
+{{- if .Donnees.Formulaire}}<script src="/executions/execution.js"></script>{{end}}{{end}}
 {{template "contenu" .}}

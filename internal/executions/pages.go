@@ -380,7 +380,7 @@ type vueChoix struct {
 }
 
 // Terminal rend l'adresse du panneau du script dans le terminal de b.
-func (v vueChoix) Terminal(b boitier) string { return lienTerminal(b.ID, v.Script.ID) }
+func (v vueChoix) Terminal(b boitier) string { return lienTerminal(b.ID, v.Script) }
 
 // pageChoixBoitier sert GET /scripts/{id}/runs/new : les boîtiers visibles
 // sur lesquels lancer le script. Avec ?boitier= (« Lancer sur » du
@@ -399,7 +399,7 @@ func (h *hub) pageChoixBoitier(w http.ResponseWriter, r *http.Request) {
 	if v := r.URL.Query().Get("boitier"); v != "" {
 		for _, b := range l {
 			if itoa(b.ID) == v {
-				http.Redirect(w, r, lienTerminal(b.ID, s.ID), http.StatusSeeOther)
+				http.Redirect(w, r, lienTerminal(b.ID, s), http.StatusSeeOther)
 				return
 			}
 		}
@@ -409,9 +409,14 @@ func (h *hub) pageChoixBoitier(w http.ResponseWriter, r *http.Request) {
 }
 
 // lienTerminal rend l'adresse du panneau du script dans le terminal du
-// boîtier (connexion par défaut).
-func lienTerminal(boitierID, scriptID int64) string {
-	return adresse(boitierID, "", "side", coteForm, "s", itoa(scriptID))
+// boîtier (connexion par défaut) ; pour un script qui ne vise pas
+// d'équipement, celle de son formulaire de lancement : la console par
+// défaut ne le propose pas.
+func lienTerminal(boitierID int64, s script) string {
+	if !besoinConnexion(s.m) {
+		return "/devices/" + itoa(boitierID) + "/scripts/" + itoa(s.ID)
+	}
+	return adresse(boitierID, "", "side", coteForm, "s", itoa(s.ID))
 }
 
 // boitiersVisibles rend les boîtiers non révoqués que u voit, par nom.

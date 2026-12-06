@@ -410,19 +410,28 @@ func TestFormulaireRendu(t *testing.T) {
 		t.Errorf("page des scripts : %s", corps)
 	}
 	corps = obtenir(b.hub(lea), "/scripts/10/runs/new").Body.String()
-	if !strings.Contains(corps, `href="/devices/1/terminal?s=10&amp;side=form"`) || strings.Contains(corps, "Relais-02") {
+	if !strings.Contains(corps, `href="/devices/1/scripts/10"`) || strings.Contains(corps, "Relais-02") {
 		t.Errorf("choix du boîtier : %s", corps)
+	}
+	corps = obtenir(b.hub(lea), "/scripts/11/runs/new").Body.String()
+	if !strings.Contains(corps, `href="/devices/1/terminal?s=11&amp;side=form"`) {
+		t.Errorf("choix du boîtier, script d'équipement : %s", corps)
 	}
 }
 
 // TestLancerSurVersTerminal : « Lancer sur » (choix du boîtier) mène au
-// panneau du script dans le terminal du boîtier ; un boîtier invisible ou
-// illisible ne mène nulle part.
+// panneau du script dans le terminal du boîtier, ou à son formulaire de
+// lancement s'il ne vise pas d'équipement (aucune console à ouvrir) ; un
+// boîtier invisible ou illisible ne mène nulle part.
 func TestLancerSurVersTerminal(t *testing.T) {
 	b := nouveauBanc(t)
-	w := obtenir(b.hub(lea), "/scripts/10/runs/new?boitier=1")
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/devices/1/terminal?s=10&side=form" {
+	w := obtenir(b.hub(lea), "/scripts/11/runs/new?boitier=1")
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/devices/1/terminal?s=11&side=form" {
 		t.Fatalf("boîtier visible : %d %q", w.Code, w.Header().Get("Location"))
+	}
+	w = obtenir(b.hub(lea), "/scripts/10/runs/new?boitier=1")
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/devices/1/scripts/10" {
+		t.Fatalf("script sans équipement : %d %q", w.Code, w.Header().Get("Location"))
 	}
 	for _, v := range []string{"2", "x", "999", "%22%3E"} {
 		w = obtenir(b.hub(lea), "/scripts/10/runs/new?boitier="+v)

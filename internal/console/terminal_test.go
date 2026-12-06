@@ -78,7 +78,7 @@ func TestTerminalCInjection(t *testing.T) {
 	b := nouveauBanc(t)
 	connexionsDeTest(t, b)
 	for _, charge := range []string{`"><img src=x onerror=alert(1)>`, `'><svg onload=alert(1)>`, `javascript:alert(1)`} {
-		for _, p := range []string{"c", "side", "s", "exec"} {
+		for _, p := range []string{"c", "side", "s"} {
 			code, corps := b.page(t, "/devices/1/terminal?"+p+"="+url.QueryEscape(charge))
 			if code != http.StatusOK {
 				t.Fatalf("%s : %d", p, code)

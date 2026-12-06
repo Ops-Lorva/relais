@@ -216,8 +216,6 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .term[data-flux]:empty{display:none}
 .term .badge{font-family:var(--sans)}
 .actbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-.result{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:13.5px}
-.result .r{margin-left:auto;display:flex;gap:8px;align-items:center}
 .termwrap{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
 .termwrap.has-side{grid-template-columns:minmax(0,1fr) 340px}
 .side{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 16px}

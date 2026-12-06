@@ -14,7 +14,6 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/connexions"
@@ -30,14 +29,14 @@ import (
 // à jour l'IOS (scripts publiés vers le boîtier qui ont un paramètre image
 // de type fichier, décision 13) et Lancer un script, sur la connexion
 // ouverte dans le terminal. Panneau à droite (?side=save|ios|run|form&s=),
-// ligne de résultat au-dessus du terminal (?exec=). Mêmes règles que le
+// lancement mené à la page de suivi de l'exécution. Mêmes règles que le
 // lancement depuis la page des scripts : élévation pour un script
 // sensible, secret du coffre vers une connexion déclarée seulement.
 
-// Actions est ce que l'onglet Terminal insère : barre d'actions, panneau
-// et ligne de résultat, déjà rendus.
+// Actions est ce que l'onglet Terminal insère : barre d'actions et
+// panneau, déjà rendus.
 type Actions struct {
-	Barre, Panneau, Resultat template.HTML
+	Barre, Panneau template.HTML
 	// Formulaire : le panneau porte un formulaire généré (execution.js).
 	Formulaire bool
 }
@@ -280,7 +279,7 @@ type scriptChoix struct {
 
 // ActionsDuTerminal rend les actions de l'onglet Terminal du boîtier
 // boitierID pour la connexion c (déjà choisie par l'onglet), selon les
-// paramètres side, s, q et exec de la requête. Rien hors ligne, ni sans
+// paramètres side, s et q de la requête. Rien hors ligne, ni sans
 // hub monté, ni pour une connexion inconnue.
 func ActionsDuTerminal(r *http.Request, d *app.Deps, boitierID int64, c string) (Actions, error) {
 	h := hubDe(d)
@@ -301,9 +300,6 @@ func ActionsDuTerminal(r *http.Request, d *app.Deps, boitierID int64, c string) 
 	}
 	q := r.URL.Query()
 	var a Actions
-	if a.Resultat, err = h.resultat(r, b, x, q.Get("exec")); err != nil {
-		return a, err
-	}
 	if !b.EnLigne {
 		return a, nil
 	}
@@ -571,84 +567,4 @@ func (h *hub) refuserTerminal(w http.ResponseWriter, r *http.Request, b boitier,
 		return
 	}
 	page(w, r, a, rf.code, rf.message)
-}
-
-// vueResultat est la donnée de terminal-resultat.
-type vueResultat struct {
-	ID, Etat, Script, Connexion string
-	Sauvegarde                  bool
-	Fichiers                    []fichierRange
-	SiteID                      int64
-	Site                        string
-	Fermer, Suivre, Flux        string
-}
-
-// fichierRange est une configuration déposée par l'exécution : rangée
-// dans le site (FichierID), ou restée attachée à l'exécution (boîtier sans
-// site : téléchargement par le dépôt).
-type fichierRange struct {
-	Nom                string
-	FichierID, DepotID int64
-}
-
-// EnCours dit si l'exécution n'est pas finie.
-func (v vueResultat) EnCours() bool { return v.Etat == EtatEnCours || v.Etat == EtatPreparation }
-
-// Premier rend la première configuration déposée, nil sans dépôt.
-func (v vueResultat) Premier() *fichierRange {
-	if len(v.Fichiers) == 0 {
-		return nil
-	}
-	return &v.Fichiers[0]
-}
-
-// resultat rend la ligne de résultat de l'exécution exec du boîtier, ""
-// si elle n'en est pas une.
-func (h *hub) resultat(r *http.Request, b boitier, x cible, exec string) (template.HTML, error) {
-	if !agentproto.IDExecutionValide(exec) {
-		return "", nil
-	}
-	ctx := r.Context()
-	v := vueResultat{ID: exec, Fermer: adresse(b.ID, "", "c", x.C), Suivre: "/executions/" + exec, Flux: "/executions/" + exec + "/events"}
-	var brut, connexion string
-	var site sql.NullInt64
-	err := h.d.DB.QueryRowContext(ctx, `SELECT x.etat, COALESCE(s.nom, x.slug, ''), IFNULL(x.connexion, ''), IFNULL(s.manifeste, ''), x.site_id, IFNULL(t.nom, '')
-		FROM executions x LEFT JOIN scripts s ON s.id = x.script_id LEFT JOIN sites t ON t.id = x.site_id
-		WHERE x.id = ? AND x.boitier_id = ?`, exec, b.ID).Scan(&v.Etat, &v.Script, &connexion, &brut, &site, &v.Site)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	v.Connexion = x.Nom
-	if connexion != x.Valeur {
-		v.Connexion = connexion
-		if connexion == "" {
-			v.Connexion = i18n.TC(ctx, "executions.terminal.shell")
-		}
-	}
-	if m, err := manifeste.Lire([]byte(brut)); err == nil && m.ARole(manifeste.RoleSauvegardeConfig) {
-		v.Sauvegarde = true
-	}
-	if site.Valid {
-		v.SiteID = site.Int64
-	}
-	rows, err := h.d.DB.QueryContext(ctx, `SELECT d.id, IFNULL(d.fichier_id, 0), COALESCE(f.nom, d.nom) FROM depots d LEFT JOIN fichiers f ON f.id = d.fichier_id
-		WHERE d.execution_id = ? AND d.boitier_id = ? AND d.type IN ('running', 'startup') ORDER BY d.type = 'startup', d.id`, exec, b.ID)
-	if err != nil {
-		return "", err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var f fichierRange
-		if err := rows.Scan(&f.DepotID, &f.FichierID, &f.Nom); err != nil {
-			return "", err
-		}
-		v.Fichiers = append(v.Fichiers, f)
-	}
-	if err := rows.Err(); err != nil {
-		return "", err
-	}
-	return ui.Fragment(r, gabarits, "panneau", "terminal-resultat", v)
 }
