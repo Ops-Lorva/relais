@@ -17,6 +17,7 @@ Relais donne à un technicien, depuis son navigateur, l'accès à l'équipement 
 | écrire et publier mes propres scripts | [Scripts](scripts.md), puis [Signature](signing.md) |
 | savoir ce que Relais protège, et ce qu'il ne protège pas | [Sécurité](security.md) |
 | passer d'une 0.6 ou d'une 0.7 à la 1.0 | [Mise à jour](upgrade.md) |
+| savoir ce qui a été vérifié avant la 1.0.0 | [Recette de la 1.0.0](recette-v1.md) |
 
 Ordre conseillé pour un premier déploiement : hub, puis un boîtier à l'atelier, puis un script.
 
