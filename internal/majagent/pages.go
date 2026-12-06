@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/publication"
@@ -75,7 +77,7 @@ type deploiementVue struct {
 func (d deploiementVue) EnCours() bool { return d.FiniLe == 0 && d.ArreteLe == 0 }
 
 // boitierVue est un boîtier du parc et son état dans le dernier
-// déploiement (Etat vide : non visé).
+// déploiement (Etat vide : non visé, ou issue périmée : issuePerimee).
 type boitierVue struct {
 	ID                       int64
 	Nom, Site, Version, Arch string
@@ -262,6 +264,9 @@ func (s *service) donneesCarte(ctx context.Context) (donneesCarte, error) {
 			return f, err
 		}
 		b.EnLigne = s.d.Agents.EnLigne(b.ID)
+		if issuePerimee(b.Etat, b.Raison, b.Version, dep.Version) {
+			b.Etat, b.Raison = "", ""
+		}
 		if f.Cible != "" && b.Version != "" && comparerVersions(b.Version, f.Cible) < 0 {
 			b.Cible = f.Cible
 		}
@@ -269,6 +274,26 @@ func (s *service) donneesCarte(ctx context.Context) (donneesCarte, error) {
 		f.Boitiers = append(f.Boitiers, b)
 	}
 	return f, rows.Err()
+}
+
+// issuePerimee dit si l'issue d'un boîtier dans le déploiement vers
+// version ne décrit plus le boîtier, qui rapporte agent : un succès quand
+// il tourne une version plus récente, un échec ou un écart quand il tourne
+// la version visée ou plus récente (mis à jour hors déploiement, par APT).
+// Un écart ou un refus qui dit justement « plus récent » reste vrai ; un
+// envoi en cours est suivi par le déploiement.
+func issuePerimee(etat, raison, agent, version string) bool {
+	if agent == "" || raison == RaisonPlusRecent || raison == RaisonRetrogradation {
+		return false
+	}
+	c := comparerVersions(strings.TrimPrefix(agent, "v"), version)
+	switch {
+	case etat == agentproto.MajOK:
+		return c > 0
+	case echec(etat) || etat == EtatIgnore:
+		return c >= 0
+	}
+	return false
 }
 
 func recupererHTTP(w http.ResponseWriter, r *http.Request, s *service) {

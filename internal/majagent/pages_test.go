@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/reglages"
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
@@ -257,5 +258,65 @@ func TestLancerParLaPage(t *testing.T) {
 	}
 	if got := b.servis(); len(got) != 1 {
 		t.Errorf("envois : %v", got)
+	}
+}
+
+// TestCarteIssueAncienne : l'issue d'un déploiement ne reste pas l'état
+// d'un boîtier qui rapporte ensuite la version visée ou plus récente (mis
+// à jour par APT, hors déploiement) ; elle reste pour qui n'a pas bougé,
+// et un écart « plus récent » reste vrai.
+func TestCarteIssueAncienne(t *testing.T) {
+	nouveauGitHub(t)
+	b := pret(t)
+	b.connecter(4, 5, 6)
+	dep := b.lancer("0.5.1")
+	b.etat(4, agentproto.MajRetour, "0.5.0", "pas sain en 120 s")
+	if b.etatDe(dep, 4) != agentproto.MajRetour {
+		t.Fatal("retour non noté")
+	}
+	if _, err := b.d.DB.Exec(`UPDATE deploiement_boitiers SET etat = ?, raison = ? WHERE deploiement_id = ? AND boitier_id = 5`,
+		agentproto.MajRetour, "pas sain en 120 s", dep); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.d.DB.Exec(`UPDATE deploiement_boitiers SET etat = ?, raison = ? WHERE deploiement_id = ? AND boitier_id = 6`,
+		EtatIgnore, RaisonPlusRecent, dep); err != nil {
+		t.Fatal(err)
+	}
+	// Relais-4 passe à 0.5.2 par APT, Relais-6 tournait déjà plus récent.
+	if _, err := b.d.DB.Exec(`UPDATE boitiers SET version_agent = CASE id WHEN 4 THEN '0.5.2' ELSE '0.6.0' END WHERE id IN (4, 6)`); err != nil {
+		t.Fatal(err)
+	}
+	f, err := b.s.donneesCarte(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	etats := map[int64][2]string{}
+	for _, x := range f.Boitiers {
+		etats[x.ID] = [2]string{x.Etat, x.Raison}
+	}
+	if e := etats[4]; e != [2]string{} {
+		t.Errorf("Relais-4 en 0.5.2 : issue du déploiement 0.5.1 gardée : %v", e)
+	}
+	if e := etats[5]; e[0] != agentproto.MajRetour {
+		t.Errorf("Relais-5 resté en 0.5.0 : %v", e)
+	}
+	if e := etats[6]; e != [2]string{EtatIgnore, RaisonPlusRecent} {
+		t.Errorf("Relais-6 plus récent : %v", e)
+	}
+	// Même version que celle visée : l'échec ne vaut plus.
+	if _, err := b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.5.1' WHERE id = 4`); err != nil {
+		t.Fatal(err)
+	}
+	if f, err = b.s.donneesCarte(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range f.Boitiers {
+		if x.ID == 4 && x.Etat != "" {
+			t.Errorf("Relais-4 en 0.5.1 : %q", x.Etat)
+		}
+	}
+	page := html.UnescapeString(b.envoyer(admin, "GET", "/settings/devices", nil, false).Body.String())
+	if n := strings.Count(page, "Revenu à la version précédente"); n != 1 {
+		t.Errorf("%d « Revenu à la version précédente », 1 attendu (Relais-5)", n)
 	}
 }
