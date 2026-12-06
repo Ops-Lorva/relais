@@ -124,6 +124,14 @@ func TestRailSections(t *testing.T) {
 			t.Errorf("page sans %q", m)
 		}
 	}
+	// Toutes les graisses dessinées au premier rendu des pages du hub sont
+	// préchargées : une police arrivée après coup recoupe le texte et
+	// déplace ce qui suit.
+	for _, f := range []string{"barlow-latin-500", "barlow-latin-600", "barlow-latin-700", "jetbrains-mono-latin-400", "jetbrains-mono-latin-600"} {
+		if !strings.Contains(html, `<link rel="preload" href="`+statique.Adresse("fonts/"+f+"-normal.woff2")+`" as="font"`) {
+			t.Errorf("police %s non préchargée", f)
+		}
+	}
 	for _, id := range []string{"i-box", "i-site", "i-scr", "i-lib", "i-act", "i-set", "c-on", "c-none", "i-term", "i-play",
 		"i-save", "i-up", "i-pen", "i-file", "i-dir", "i-lock", "i-search"} {
 		if !strings.Contains(html, `<symbol id="`+id+`"`) {

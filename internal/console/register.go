@@ -19,10 +19,15 @@ import (
 func Register(mux *http.ServeMux, d *app.Deps) {
 	s := NouvellesSalles(d)
 	acces.Enregistrer(s)
+	monter(mux, d, s)
+}
+
+// monter monte les routes sur les salles s.
+func monter(mux *http.ServeMux, d *app.Deps, s *Salles) {
 	mux.HandleFunc("GET /ws/terminal", terminal(s))
-	mux.HandleFunc("GET /devices/{id}/terminal", pageTerminal(d))
+	mux.HandleFunc("GET /devices/{id}/terminal", pageTerminal(d, s))
 	mux.HandleFunc("GET /devices/{id}/shell", redirigerShell)
-	brancher(d)
+	brancher(d, s)
 }
 
 //go:embed gabarits

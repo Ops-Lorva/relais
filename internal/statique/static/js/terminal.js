@@ -6,7 +6,9 @@
 // session : « Se connecter », sans « Session fermée ».
 // Dans le .termbar voisin : [data-etat] reçoit l'état du clavier ou la
 // raison de fin, textes traduits par le hub, les boutons
-// [data-action="main|rendre|break"] pilotent la salle. Une adresse SSH ne
+// [data-action="main|rendre|break"] pilotent la salle ; ils arrivent dans
+// l'état attendu de la salle (attribut hidden posé par le hub) et ne sont
+// changés que par l'état reçu. Une adresse SSH ne
 // s'ouvre qu'au clic sur [data-action="ouvrir"], avec l'identifiant choisi
 // dans [data-identifiant] (vide : saisie à la main dans le terminal) ; ce
 // bouton sert aussi à se reconnecter. Requiert xterm.js et addon-fit.js
@@ -39,25 +41,6 @@
       return '';
     }
     return String.fromCharCode(k.toUpperCase().charCodeAt(0) & 31);
-  }
-
-  // hauteurLibre rend la hauteur qui mène el jusqu'au bas de la fenêtre
-  // (page en haut), moins ce qui le suit dans son parent : éléments
-  // visibles, écarts et marge basse, et les marges basses des ancêtres.
-  // min-height de .term reste le plancher. Calcul voisin dans relecture.js.
-  function hauteurLibre(el) {
-    var s = getComputedStyle(el.parentNode);
-    var ecart = parseFloat(s.rowGap) || 0;
-    var apres = parseFloat(s.paddingBottom) || 0;
-    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
-      if (n.offsetHeight) apres += n.offsetHeight + ecart;
-    }
-    // Marges basses des ancêtres (main.page autour de .termwrap).
-    for (var a = el.parentNode.parentNode; a && a.nodeType !== 9; a = a.parentNode) {
-      apres += parseFloat(getComputedStyle(a).paddingBottom) || 0;
-    }
-    var haut = el.getBoundingClientRect().top + (window.scrollY || 0);
-    return Math.max(Math.floor(window.innerHeight - haut - apres), 0);
   }
 
   function montrer(b, oui) {
@@ -101,21 +84,14 @@
       if (identifiant) identifiant.disabled = !oui;
     }
 
-    // xterm vit dans un hôte de hauteur fixe en pixels : mesuré sur .term,
-    // dont la hauteur suit son contenu, fit grandirait le terminal sans fin.
-    // .term prend la hauteur libre jusqu'au bas de la fenêtre, tirée de la
-    // fenêtre et non du contenu.
+    // xterm vit dans un hôte posé par la feuille de style sur la zone de
+    // contenu de .term, qui prend la hauteur libre jusqu'au bas de la
+    // fenêtre dès le premier rendu (relais.css) : rien à dimensionner ici,
+    // et l'hôte ne pèse pas sur la taille de .term (fit sans boucle).
     el.textContent = '';
     var hote = document.createElement('div');
     hote.style.overflow = 'hidden';
     el.appendChild(hote);
-    function dimensionner() {
-      el.style.height = hauteurLibre(el) + 'px';
-      var s = getComputedStyle(el);
-      var h = el.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom);
-      hote.style.height = Math.max(h, 0) + 'px';
-    }
-    dimensionner();
     var term = new Terminal({
       fontFamily: '"JetBrains Mono", monospace',
       fontSize: 13,
@@ -153,13 +129,16 @@
       choisir(true);
     }
 
+    // La barre arrive du hub dans l'état attendu de la salle : la première
+    // ouverture n'y touche pas, l'état reçu la confirme.
     function connecter() {
       choisir(false);
-      etat.textContent = '';
+      if (ouverte) etat.textContent = '';
       term.reset();
       var elevation = window.RelaisElevation ? window.RelaisElevation.obtenir() : Promise.resolve('');
       elevation.then(ouvrir, function () {
         etat.textContent = ouverte ? (el.dataset.closed || '') : '';
+        Object.keys(boutons).forEach(function (a) { montrer(boutons[a], false); });
         choisir(true);
       });
     }
@@ -224,12 +203,10 @@
     term.onResize(envoyerTaille);
 
     function ajuster() {
-      dimensionner();
       try { fit.fit(); } catch (e) {}
     }
-    // La fenêtre donne la hauteur, la page la largeur ; le parent suit ce
-    // qui précède le terminal (boutons de la barre affichés à la prise de
-    // main). La hauteur ne dépend pas du contenu : pas de boucle.
+    // .term suit la fenêtre et ce qui le précède (boutons de la barre) :
+    // nouveau fit, qui donne la taille au pty.
     window.addEventListener('resize', ajuster);
     if (window.ResizeObserver) {
       var ro = new ResizeObserver(ajuster);
@@ -245,7 +222,6 @@
 
     Object.keys(boutons).forEach(function (a) {
       if (!boutons[a]) return;
-      montrer(boutons[a], false);
       boutons[a].addEventListener('click', function () {
         envoyer({ t: a });
         term.focus();

@@ -62,6 +62,12 @@ type vueTerminal struct {
 	Attention bool
 	// Muet : console branchée qui ne répond pas (sa sonde).
 	Muet bool
+	// Clavier : état de la barre attendu à la connexion, rendu tel quel
+	// pour que terminal.js n'ait rien à déplacer : ClavierMoi (seul, la
+	// main est à soi), ClavierAutre (quelqu'un est dans la salle), vide
+	// (adresse SSH, rien avant « Se connecter »). EtatClavier : son texte.
+	Clavier     string
+	EtatClavier string
 	// Renommer : l'utilisateur peut renommer la connexion choisie.
 	Renommer bool
 	// Adresse SSH : identifiants du coffre que l'utilisateur peut y porter
@@ -74,6 +80,12 @@ type vueTerminal struct {
 	// résultat au-dessus du terminal, rendus par executions.
 	executions.Actions
 }
+
+// États de la barre du terminal (vueTerminal.Clavier).
+const (
+	ClavierMoi   = "moi"
+	ClavierAutre = "autre"
+)
 
 // cleChangee décrit une clé d'hôte changée : empreintes de la clé retenue
 // et de celle présentée ; Admin : l'utilisateur peut accepter la nouvelle.
@@ -146,9 +158,9 @@ func choisir(cs []choix, c string) choix {
 // la fiche, une connexion à la fois choisie dans le sélecteur. Le flux
 // s'ouvre par terminal.js sur /ws/terminal (élévation demandée là). Un
 // boîtier absent, révoqué ou invisible rend 404.
-func pageTerminal(d *app.Deps) http.HandlerFunc {
+func pageTerminal(d *app.Deps, s *Salles) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		v, ok := lireTerminal(w, r, d)
+		v, ok := lireTerminal(w, r, d, s)
 		if !ok {
 			return
 		}
@@ -158,7 +170,7 @@ func pageTerminal(d *app.Deps) http.HandlerFunc {
 
 // lireTerminal lit la tête du boîtier et la connexion choisie ; 404 ou
 // 500 déjà écrits si ok est faux.
-func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps) (vueTerminal, bool) {
+func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps, s *Salles) (vueTerminal, bool) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
 	var v vueTerminal
@@ -236,6 +248,13 @@ func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps) (vueTermi
 	default:
 		v.Terminal = true
 		v.Muet = x.Console() && x.Etat == "idle"
+		v.Clavier = ClavierMoi
+		if x.Console() && !s.MainLibre(id, x.Port(), u) {
+			v.Clavier = ClavierAutre
+		}
+		if x.Console() && v.Clavier == ClavierMoi {
+			v.EtatClavier = i18n.TC(ctx, "console.state.mine")
+		}
 	}
 	return v, true
 }
@@ -247,9 +266,9 @@ func afficherTerminal(w http.ResponseWriter, r *http.Request, v vueTerminal, cod
 
 // brancher donne à executions la page qui remontre l'onglet Terminal
 // après un lancement refusé, avec son panneau et ses erreurs.
-func brancher(d *app.Deps) {
+func brancher(d *app.Deps, s *Salles) {
 	executions.BrancherTerminal(d, func(w http.ResponseWriter, r *http.Request, a executions.Actions, code int, message string) {
-		v, ok := lireTerminal(w, r, d)
+		v, ok := lireTerminal(w, r, d, s)
 		if !ok {
 			return
 		}

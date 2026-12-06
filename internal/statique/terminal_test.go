@@ -176,49 +176,35 @@ fenetre.innerHeight = 600;
 (ecouteurs.resize || []).forEach(f => f());
 console.log(JSON.stringify({ ouverture: h0, reduite: el.style.height, fits: ajustements - f0 }));`
 
-// TestTerminalPleineHauteur : le terminal (shell, console série) descend
-// jusqu'au bas de la fenêtre, marge basse du parent gardée, et suit le
-// redimensionnement de la fenêtre par un nouveau fit (qui envoie la taille
-// au pty). La hauteur vient de la fenêtre, jamais du contenu.
-func TestTerminalPleineHauteur(t *testing.T) {
-	var r hauteurs
-	lancerBanc(t, "terminal.js", scenarioHauteur, map[string]any{}, &r)
-	// 900 - 107 (haut de .term) - 40 (marge basse de .main)
-	if r.Ouverture != "753px" || r.Reduite != "453px" || r.Fits < 1 {
-		t.Errorf("hauteurs %+v, attendu 753px puis 453px avec un fit", r)
+// TestTerminalTailleParLaFeuille : la hauteur du terminal vient de la
+// feuille de style dès le premier rendu (relais.css), jamais de
+// terminal.js, qui la changerait après coup ; un redimensionnement de la
+// fenêtre ou de .term donne un nouveau fit (taille envoyée au pty).
+func TestTerminalTailleParLaFeuille(t *testing.T) {
+	var r struct {
+		Hauteur        string `json:"hauteur"`
+		Fenetre, Cadre int
+	}
+	lancerBanc(t, "terminal.js", `
+const f0 = ajustements;
+fenetre.innerHeight = 600;
+(ecouteurs.resize || []).forEach(f => f());
+const f1 = ajustements;
+observes.filter(o => o[0] === el).forEach(o => o[1]());
+console.log(JSON.stringify({ hauteur: el.style.height || '', Fenetre: f1 - f0, Cadre: ajustements - f1 }));`, map[string]any{}, &r)
+	if r.Hauteur != "" || r.Fenetre < 1 || r.Cadre < 1 {
+		t.Errorf("%+v : attendu aucune hauteur posée, un fit par redimensionnement", r)
 	}
 }
 
-// TestTerminalMargeDesAncetres : la marge basse est portée plus haut que
-// le parent direct (main.page autour de .termwrap) : elle compte aussi,
-// la page ne défile pas.
-func TestTerminalMargeDesAncetres(t *testing.T) {
-	var r hauteurs
-	lancerBanc(t, "terminal.js", scenarioHauteur, map[string]any{"ancetres": true}, &r)
-	if r.Ouverture != "753px" || r.Reduite != "453px" {
-		t.Errorf("hauteurs %+v, attendu 753px puis 453px", r)
-	}
-}
-
-// TestRelecturePleineHauteur : la relecture descend jusqu'au bas de la
-// fenêtre en laissant la place de ce qui la suit (frise, boutons).
-func TestRelecturePleineHauteur(t *testing.T) {
+// TestRelectureTailleParLaFeuille : comme le terminal, la hauteur de la
+// relecture vient de la feuille de style dès le premier rendu, jamais de
+// relecture.js (le cadre ne grandit plus après coup).
+func TestRelectureTailleParLaFeuille(t *testing.T) {
 	var r hauteurs
 	lancerBanc(t, "relecture.js", scenarioHauteur, map[string]any{"suivants": []int{28, 38}}, &r)
-	// 900 - 107 - 40 - (28 + 15) - (38 + 15)
-	if r.Ouverture != "657px" || r.Reduite != "357px" {
-		t.Errorf("hauteurs %+v, attendu 657px puis 357px", r)
-	}
-}
-
-// TestRelectureMargeDesAncetres : comme le terminal, la relecture compte
-// les marges basses des ancêtres (main.page) : la page ne défile pas.
-func TestRelectureMargeDesAncetres(t *testing.T) {
-	var r hauteurs
-	lancerBanc(t, "relecture.js", scenarioHauteur, map[string]any{"ancetres": true, "suivants": []int{28, 38}}, &r)
-	// 900 - 107 - 40 (marge de main.page) - 28 - 38
-	if r.Ouverture != "687px" || r.Reduite != "387px" {
-		t.Errorf("hauteurs %+v, attendu 687px puis 387px", r)
+	if r.Ouverture != "" || r.Reduite != "" {
+		t.Errorf("hauteurs %+v, aucune attendue", r)
 	}
 }
 
@@ -237,23 +223,6 @@ policeChargee();
 setTimeout(() => console.log(JSON.stringify({ avant, apres: ouvert, fits: ajustements - f0 })), 10);`, map[string]any{"police": true}, &r)
 	if r.Avant || !r.Apres || r.Fits < 1 {
 		t.Errorf("ouverture %+v : attendu fermé avant la police, ouvert et ajusté après", r)
-	}
-}
-
-// TestTerminalSuitLaPage : ce qui précède le terminal grandit (boutons de
-// la barre affichés à la prise de main) : le terminal raccourcit d'autant,
-// sans attendre un redimensionnement de la fenêtre.
-func TestTerminalSuitLaPage(t *testing.T) {
-	var r struct {
-		Hauteur string `json:"hauteur"`
-	}
-	lancerBanc(t, "terminal.js", `
-haut = 124;
-observes.filter(o => o[0] === el.parentNode).forEach(o => o[1]());
-console.log(JSON.stringify({ hauteur: el.style.height }));`, map[string]any{}, &r)
-	// 900 - 124 - 40
-	if r.Hauteur != "736px" {
-		t.Errorf("hauteur %q après la barre agrandie, 736px attendu", r.Hauteur)
 	}
 }
 
@@ -357,5 +326,50 @@ setTimeout(() => {
 				t.Errorf("terminal sans focus après la revalidation : %+v", r)
 			}
 		})
+	}
+}
+
+// TestTerminalBarreRendueParLeHub : la barre arrive du hub dans l'état que
+// la connexion donnera (Rendre et Break, « Vous avez la main ») ; terminal.js
+// n'y touche pas avant l'état de la salle, qui la confirme sans rien
+// déplacer. Revalidation refusée : plus de boutons de session.
+func TestTerminalBarreRendueParLeHub(t *testing.T) {
+	var r struct {
+		Depart, Connecte, Refus []bool
+		EtatDepart, Etat        string
+	}
+	lancerBanc(t, "terminal.js", `
+let refuser = false;
+fenetre.RelaisElevation = { obtenir: () => refuser ? Promise.reject(new Error('annule')) : Promise.resolve('j') };
+const b = ['[data-action="main"]', '[data-action="rendre"]', '[data-action="break"]'].map(s => elements[s]);
+const etat = elements['[data-etat]'];
+const vus = () => b.map(x => !x.hidden);
+setTimeout(() => {
+  const res = { Depart: vus(), EtatDepart: etat.textContent };
+  const ws = fenetreSockets[0];
+  ws.onmessage({ data: JSON.stringify({ t: 'etat', moi: true, texte: 'Vous avez la main' }) });
+  res.Connecte = vus(); res.Etat = etat.textContent;
+  ws.onclose();
+  refuser = true;
+  crees.find(n => n.className === 'btn').ecoute.click();
+  setTimeout(() => { res.Refus = vus(); console.log(JSON.stringify(res)); }, 10);
+}, 10);
+b[0].hidden = true; etat.textContent = 'Vous avez la main';`, map[string]any{
+		"elements": []string{"[data-etat]", `[data-action="main"]`, `[data-action="rendre"]`, `[data-action="break"]`},
+		"dataset":  map[string]string{"type": "", "port": "console1"}}, &r)
+	attendu := []bool{false, true, true}
+	for _, c := range []struct {
+		nom string
+		v   []bool
+	}{{"au départ", r.Depart}, {"connecté", r.Connecte}} {
+		if len(c.v) != 3 || c.v[0] != attendu[0] || c.v[1] != attendu[1] || c.v[2] != attendu[2] {
+			t.Errorf("%s : %v, %v attendu", c.nom, c.v, attendu)
+		}
+	}
+	if r.EtatDepart != "Vous avez la main" || r.Etat != "Vous avez la main" {
+		t.Errorf("état %q puis %q", r.EtatDepart, r.Etat)
+	}
+	if len(r.Refus) != 3 || r.Refus[0] || r.Refus[1] || r.Refus[2] {
+		t.Errorf("revalidation refusée : %v", r.Refus)
 	}
 }

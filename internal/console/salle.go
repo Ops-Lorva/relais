@@ -194,6 +194,31 @@ func (s *Salles) Rejoindre(c Cible, u *app.Utilisateur, langue string, cols, lig
 	}
 }
 
+// MainLibre dit si u, rejoignant maintenant la console port du boîtier, y
+// aura la main : personne d'autre que lui dans sa salle (Rejoindre la
+// donne au premier). Ses propres onglets n'y comptent pas : une page
+// rechargée arrive avant que l'ancienne ait quitté la salle, et la main
+// lui revient à ce départ.
+func (s *Salles) MainLibre(boitierID int64, port string, u *app.Utilisateur) bool {
+	s.mu.Lock()
+	sl, existe := s.salles[cleSalle{boitier: boitierID, port: port}]
+	s.mu.Unlock()
+	if !existe {
+		return true
+	}
+	sl.mu.Lock()
+	defer sl.mu.Unlock()
+	if sl.finie {
+		return true
+	}
+	for c := range sl.clients {
+		if c.u == nil || u == nil || c.u.ID != u.ID {
+			return false
+		}
+	}
+	return true
+}
+
 // retirer ôte la salle du registre si elle y est encore.
 func (s *Salles) retirer(sl *salle) {
 	s.mu.Lock()

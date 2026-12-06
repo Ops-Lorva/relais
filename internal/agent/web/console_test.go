@@ -210,6 +210,9 @@ func TestPageConsole(t *testing.T) {
 	// Un seul port : choisi d'office.
 	corps := demander(t, h, "GET", "/console", nil, "").Body.String()
 	contient(t, corps, `data-terminal`, `data-port="console1"`, `/static/js/terminal.js`, `/static/vendor/xterm/xterm.js`, `data-action="main"`, `data-action="break"`)
+	// La barre arrive dans l'état du cas courant, seul à la console : la
+	// main est à soi ; terminal.js n'y touche qu'à l'état reçu.
+	contient(t, corps, `<span data-etat>Vous avez la main</span>`, `data-action="main" hidden>`, `data-action="rendre">`, `data-action="break">`)
 	// Plusieurs : on choisit.
 	f.EtatBoitier.Ports = append(f.EtatBoitier.Ports, agentproto.Port{ID: "console2", Nom: "RTR", Adaptateur: true})
 	corps = demander(t, h, "GET", "/console", nil, "").Body.String()

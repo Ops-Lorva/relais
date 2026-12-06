@@ -46,6 +46,11 @@ func TestPolicesPrechargees(t *testing.T) {
 			t.Errorf("page locale sans %q", m)
 		}
 	}
+	for _, f := range []string{"barlow-latin-500", "barlow-latin-600", "barlow-latin-700", "barlow-semi-condensed-latin-600", "barlow-semi-condensed-latin-700", "jetbrains-mono-latin-400", "jetbrains-mono-latin-600"} {
+		if !strings.Contains(corps, `<link rel="preload" href="`+statique.Adresse("fonts/"+f+"-normal.woff2")+`" as="font"`) {
+			t.Errorf("police %s non préchargée", f)
+		}
+	}
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", statique.Adresse("fonts/barlow-latin-400-normal.woff2"), nil))
 	if w.Code != 200 || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {

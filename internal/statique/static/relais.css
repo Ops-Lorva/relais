@@ -43,6 +43,8 @@
 
 *{box-sizing:border-box}
 [hidden]{display:none!important}
+/* Remplacé par un bouton dès que bibliotheque.js est là : caché d'emblée. */
+.js [data-choix]{display:none}
 html,body{margin:0;overflow-x:clip}
 body{font:400 14px/1.45 var(--sans);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -218,6 +220,21 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .actbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .termwrap{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
 .termwrap.has-side{grid-template-columns:minmax(0,1fr) 340px}
+/* Terminal de l'onglet : jusqu'au bas de la fenêtre dès le premier rendu,
+   par la mise en page et non par terminal.js (le cadre ne grandit plus
+   après coup). La page passe en colonne ; .tabs sans marge haute garde
+   l'écart de 6px que la fusion des marges donnait après .strip. xterm vit
+   dans un hôte posé sur la zone de contenu : il ne pèse pas sur la taille. */
+.page:has(>.termwrap>.termmain>[data-terminal]){display:flex;flex-direction:column}
+.page:has(>.termwrap>.termmain>[data-terminal])>.tabs{margin-top:0}
+.page:has(>.termwrap>.termmain>[data-terminal])>.termwrap{flex:1 0 auto}
+.termmain:has(>[data-terminal]){align-self:stretch;display:flex;flex-direction:column}
+.term[data-terminal]{flex:1 1 0;position:relative}
+.term[data-terminal]>div{position:absolute;inset:14px 16px}
+/* Relecture d'une session : de même jusqu'au bas de la fenêtre. */
+.page:has(>.stack>[data-cast]){display:flex;flex-direction:column}
+.page:has(>.stack>[data-cast])>.stack{flex:1 0 auto}
+.term[data-cast]{flex:1 1 0}
 .side{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
 .sideh{display:flex;align-items:flex-start;gap:8px;margin-bottom:12px}
 .sideh b{font-size:15px}
@@ -457,6 +474,9 @@ body.nu{background:var(--bg)}
 :is(.nu,dialog:not(.dlg)) .login{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;background:var(--bg);min-height:100vh;padding:16px}
 :is(.nu,dialog:not(.dlg)) .login .box{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:26px;width:min(380px,100%);display:flex;flex-direction:column;gap:14px}
 :is(.nu,dialog:not(.dlg)) .login .box.large{width:min(460px,100%)}
+/* Console de la page locale : la carte descend au bas de la fenêtre, le
+   terminal y prend la hauteur libre (voir .term[data-terminal]). */
+:is(.nu,dialog:not(.dlg)) .login .box:has(>[data-terminal]){align-self:stretch}
 :is(.nu,dialog:not(.dlg)) .login .btn{padding:11px}
 /* inscription forcée à la double authentification : un seul bloc centré */
 .login .inscription{display:flex;flex-direction:column;gap:14px;width:min(640px,100%)}

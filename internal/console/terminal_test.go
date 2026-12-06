@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/executions"
@@ -190,5 +191,83 @@ func TestTerminalActionsDeMaintenance(t *testing.T) {
 	_, corps = b.page(t, "/devices/1/terminal?c=shell")
 	if !strings.Contains(corps, `href="/devices/1/tools"`) || strings.Contains(corps, "Sauvegarder la configuration") {
 		t.Error("barre du shell")
+	}
+}
+
+// TestTerminalBoutonsDansLEtatAttendu : la barre arrive dans l'état que la
+// connexion donnera, sans attendre terminal.js : seul sur la console, la
+// main est à soi (Rendre, Break, « Vous avez la main ») ; quelqu'un
+// d'autre dans la salle, Prendre la main ; le shell, Rendre ; une adresse
+// SSH, rien avant « Se connecter ».
+func TestTerminalBoutonsDansLEtatAttendu(t *testing.T) {
+	b := nouveauBanc(t)
+	connexionsDeTest(t, b)
+	b.mux = http.NewServeMux()
+	monter(b.mux, b.d, b.salles)
+	visibles := func(corps string) (main, rendre, brk bool, etat string) {
+		t.Helper()
+		for _, a := range []struct {
+			nom string
+			v   *bool
+		}{{"main", &main}, {"rendre", &rendre}, {"break", &brk}} {
+			i := strings.Index(corps, `data-action="`+a.nom+`"`)
+			if i < 0 {
+				continue
+			}
+			fin := strings.Index(corps[i:], ">")
+			*a.v = !strings.Contains(corps[i:i+fin], "hidden")
+		}
+		if i := strings.Index(corps, "<span data-etat>"); i >= 0 {
+			etat = corps[i+len("<span data-etat>") : i+strings.Index(corps[i:], "</span>")]
+		}
+		return
+	}
+	_, corps := b.page(t, "/devices/1/terminal?c=console2")
+	if m, r, k, e := visibles(corps); m || !r || !k || e != "Vous avez la main" {
+		t.Errorf("seul : main %v, rendre %v, break %v, état %q", m, r, k, e)
+	}
+	c, err := b.salles.Rejoindre(Cible{BoitierID: 1, Boitier: "Relais-01", Port: "console2", NomPort: "sw-acces-01"}, marc, "fr", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, corps = b.page(t, "/devices/1/terminal?c=console2")
+	if m, r, k, e := visibles(corps); !m || r || k || e != "" {
+		t.Errorf("salle occupée : main %v, rendre %v, break %v, état %q", m, r, k, e)
+	}
+	c.Quitter()
+	// La salle vidée se ferme ; attendre qu'elle soit retirée.
+	for i := 0; ; i++ {
+		b.salles.mu.Lock()
+		_, reste := b.salles.salles[cleSalle{boitier: 1, port: "console2"}]
+		b.salles.mu.Unlock()
+		if !reste {
+			break
+		}
+		if i == 200 {
+			t.Fatal("salle jamais fermée")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	// Page rechargée : l'onglet d'avant, à soi, n'a pas encore quitté la
+	// salle ; il la quitte en partant et la main revient à la nouvelle page.
+	b.mu.Lock()
+	b.flux = nouveauFauxFlux()
+	b.mu.Unlock()
+	c, err = b.salles.Rejoindre(Cible{BoitierID: 1, Boitier: "Relais-01", Port: "console2", NomPort: "sw-acces-01"}, lea, "fr", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, corps = b.page(t, "/devices/1/terminal?c=console2")
+	if m, r, k, e := visibles(corps); m || !r || !k || e != "Vous avez la main" {
+		t.Errorf("page rechargée : main %v, rendre %v, break %v, état %q", m, r, k, e)
+	}
+	c.Quitter()
+	_, corps = b.page(t, "/devices/1/terminal?c=shell")
+	if m, r, _, e := visibles(corps); m || !r || e != "" {
+		t.Errorf("shell : main %v, rendre %v, état %q", m, r, e)
+	}
+	_, corps = b.page(t, "/devices/1/terminal?c=ssh%3A192.0.2.10")
+	if m, r, _, _ := visibles(corps); m || r {
+		t.Errorf("SSH : main %v, rendre %v", m, r)
 	}
 }
