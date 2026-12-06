@@ -1,0 +1,23 @@
+{
+  "web.title": "Web",
+  "web.address": "Dirección del dispositivo",
+  "web.open": "Abrir",
+  "web.back": "Atrás",
+  "web.reload": "Recargar",
+  "web.close": "Cerrar",
+  "web.opening": "Abriendo…",
+  "web.error.not_found": "No encontrado",
+  "web.error.bad_address": "Dirección rechazada: se espera una dirección IP privada del sitio",
+  "web.error.offline": "Equipo fuera de línea",
+  "web.end.closed": "Pantalla cerrada",
+  "web.end.lost": "Conexión con el equipo perdida",
+  "web.end.idle": "Pantalla cerrada tras 30 minutos sin actividad",
+  "web.end.max": "Pantalla cerrada: duración máxima alcanzada",
+  "web.end.access": "Acceso al equipo retirado",
+  "web.end.no_browser": "Chromium no está instalado en este equipo",
+  "web.end.refused": "Dirección rechazada por el equipo",
+  "web.end.busy": "Ya hay una pantalla web abierta en este equipo",
+  "web.end.unavailable": "Pantalla web no disponible en este equipo",
+  "web.end.agent_outdated": "Agente por actualizar (1.1.0 o posterior)",
+  "journal.web_opened": "Abre la página web de un dispositivo a través del equipo"
+}

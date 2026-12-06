@@ -17,6 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent"
 	"github.com/Ops-Lorva/relais/internal/agent/aide"
 	"github.com/Ops-Lorva/relais/internal/agent/distant"
+	"github.com/Ops-Lorva/relais/internal/agent/ecran"
 	"github.com/Ops-Lorva/relais/internal/agent/fenetres"
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/agent/maj"
@@ -309,6 +310,7 @@ func (b *boitier) nouveauFournisseur(e *agentclient.EtatLocal, dossierEtat strin
 	return agent.NouveauFournisseur(agent.Config{
 		Racine: "/", DossierEtat: dossierEtat, Vitesse: 9600, Tunnel: tun, Fichiers: fichiers,
 		SocketShell:  agent.SocketShell,
+		SocketWeb:    ecran.Socket,
 		EtatProfil:   b.profils.Etat,
 		EtatWifi:     b.wifi.Etat,
 		EtatReglages: func() *agentproto.EtatReglages { return agent.LireEtatReglages(b.dossier) },

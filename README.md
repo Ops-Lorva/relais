@@ -15,6 +15,7 @@ The box always calls the hub, never the other way round.
 **From the hub, remotely**
 
 - **Terminal in the browser**: serial console, box shell, SSH to an address of the site. Console sessions are recorded and can be replayed.
+- **Device web interfaces**: the page of a switch or firewall on the site, opened by the box and shown in the hub. No VPN, and nothing kept on the box.
 - **Maintenance from the terminal**: save the configuration, update IOS, run a script.
 - **Signed scripts**: an official catalogue ([`relais-library`](https://github.com/Ops-Lorva/relais-library)) and your own, run on the box with a generated form and live progress.
 - **Network tools**: ping, traceroute, DNS, scan, capture, started from the box page.

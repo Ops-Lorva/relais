@@ -128,6 +128,7 @@ The box **goes out** to:
 
 - the **serial consoles** plugged into it;
 - TCP streams requested by the hub, to a **private address** only (RFC 1918, `fc00::/7`), never the Internet: its own SSH for the jump, and the SSH addresses declared by an admin;
+- the **web screen**: a Chromium on the box opened on a device's page, at a **private address** typed by an account that sees the site. It runs under a separate account (`relais-web`), without access to the agent's state or the tunnel, and only reaches private addresses of the site: a local filter refuses the Internet, names, the box itself and its tunnels. Its profile is discarded on close: no typed password stays on the card. Only its screen goes up to the hub; your browser loads nothing from the device;
 - signed **scripts**, which reach the client's network from the box;
 - the **tools** (ping, traceroute, DNS, scan of a /22 at most, capture), bounded in time and size, on the box's networks;
 - **files** staged by the hub, served read-only over TFTP and HTTP. TFTP only accepts a write during an action waiting for it, from the targeted device.

@@ -544,7 +544,24 @@ installer_paquet() {
 	fi
 	"$BINAIRE" version >/dev/null 2>&1 || die "l'agent ne se lance pas sur ce boîtier (architecture $ARCH ?)"
 	installer_timesyncd
+	installer_ecran_web
 	charger_wireguard
+}
+
+# installer_ecran_web : l'onglet Web du hub affiche l'écran d'un Chromium
+# du boîtier, dans un serveur X virtuel (Recommends du paquet). Sans eux,
+# l'agent marche et l'onglet répond « navigateur absent ».
+installer_ecran_web() {
+	_manque=""
+	command -v chromium >/dev/null 2>&1 || command -v chromium-browser >/dev/null 2>&1 || _manque=" chromium"
+	command -v Xtigervnc >/dev/null 2>&1 || command -v Xvnc >/dev/null 2>&1 || _manque="$_manque tigervnc-standalone-server"
+	[ -n "$_manque" ] || return 0
+	info "installation de$_manque (onglet Web du hub)"
+	# shellcheck disable=SC2086 # liste de paquets voulue
+	if ! apt_journal install --no-install-recommends $_manque; then
+		tail -n 5 "$TMP/apt.log" >&2
+		avert "$_manque non installé : onglet Web du hub indisponible sur ce boîtier"
+	fi
 }
 
 # installer_timesyncd : l'aide système règle le NTP par systemd-timesyncd

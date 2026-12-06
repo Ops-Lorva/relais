@@ -21,7 +21,7 @@ import (
 var ErrIntrouvable = errors.New("fiche: introuvable")
 
 // TeteBoitier est l'en-tête de la fiche d'un boîtier (gabarit
-// tete-boitier). Onglet est posé par la page : apercu, terminal, scripts,
+// tete-boitier). Onglet est posé par la page : apercu, terminal, web, scripts,
 // tools, network ou history.
 type TeteBoitier struct {
 	ID        int64

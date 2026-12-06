@@ -429,6 +429,12 @@ Deux types de flux s'ajoutent à `console` au jalon 4. Ils passent par le lien a
   { "canal": 9, "type": "tcp", "port": "", "cols": 0, "lignes": 0, "cible": "127.0.0.1:22" }
   ```
 
+- **`web`** (agent 1.1.0) : écran d'un Chromium du boîtier ouvert sur `cible`, l'adresse d'une page d'équipement sous forme canonique (`http://192.0.2.10/`, `https://10.0.0.1:8443/x` : `http` ou `https`, adresse littérale privée, sans identifiants, aucun nom résolu), hors adresses du boîtier et réseaux de ses tunnels (« cible refusée »). `cols` et `lignes` donnent la taille de l'écran en pixels (640×480 à 1920×1200, 1280×800 par défaut). L'agent se connecte au socket `/run/relais-web/web.sock` de `relais-web.socket` ; `relais-web@.service` lance sous le compte `relais-web`, qui ne lit pas l'état de l'agent, un serveur X virtuel (RFB sur un socket Unix, sans écoute TCP) et Chromium en plein écran sur un profil neuf dans le `/tmp` privé de l'instance, jeté à la fin. Toutes les requêtes du navigateur passent par un filtre local qui ne relaie que vers une adresse littérale privée, hors boîtier et tunnels. Les trames binaires portent le flux RFB tel quel ; `flux.taille` et `flux.break` sont ignorés. Un écran à la fois : au-delà, « écran web occupé ». Autres refus : « navigateur absent », « écran virtuel absent », « écran web indisponible ».
+
+  ```json
+  { "canal": 10, "type": "web", "port": "", "cols": 1280, "lignes": 800, "cible": "https://192.0.2.10/" }
+  ```
+
 Pas de demi-fermeture dans la version 1 : la fin de lecture d'un côté ferme tout le flux (`flux.ferme` par le boîtier, `flux.fermer` par le hub). Une trame binaire de charge vide ne signifie rien et est ignorée.
 
 ## 13. Outils lancés depuis le hub

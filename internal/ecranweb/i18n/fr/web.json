@@ -1,0 +1,23 @@
+{
+  "web.title": "Web",
+  "web.address": "Adresse de l'équipement",
+  "web.open": "Ouvrir",
+  "web.back": "Précédent",
+  "web.reload": "Recharger",
+  "web.close": "Fermer",
+  "web.opening": "Ouverture…",
+  "web.error.not_found": "Introuvable",
+  "web.error.bad_address": "Adresse refusée : adresse IP privée du site attendue",
+  "web.error.offline": "Boîtier hors ligne",
+  "web.end.closed": "Écran fermé",
+  "web.end.lost": "Connexion au boîtier perdue",
+  "web.end.idle": "Écran fermé après 30 minutes sans activité",
+  "web.end.max": "Écran fermé : durée maximale atteinte",
+  "web.end.access": "Accès au boîtier retiré",
+  "web.end.no_browser": "Chromium n'est pas installé sur ce boîtier",
+  "web.end.refused": "Adresse refusée par le boîtier",
+  "web.end.busy": "Un écran web est déjà ouvert sur ce boîtier",
+  "web.end.unavailable": "Écran web indisponible sur ce boîtier",
+  "web.end.agent_outdated": "Agent à mettre à jour (1.1.0 ou plus)",
+  "journal.web_opened": "Ouvre la page web d'un équipement par le boîtier"
+}

@@ -4,10 +4,26 @@
 
 Le hub se met à jour d'abord, les boîtiers ensuite. Un hub accepte les agents plus anciens que lui : un boîtier pas encore mis à jour reste utilisable.
 
+- [De la 1.0.x à la 1.1.0](#de-la-10x-à-la-110)
 - [De la 1.0.0 à la 1.0.1](#de-la-100-à-la-101)
 - [Depuis une 0.6.x ou une 0.7.0](#depuis-une-06x-ou-une-070)
 - [Depuis une version antérieure à la 0.6](#depuis-une-version-antérieure-à-la-06)
 - [Changements de comportement de la 1.0](#changements-de-comportement-de-la-10)
+
+## De la 1.0.x à la 1.1.0
+
+Aucune migration, aucune variable nouvelle, aucun port nouveau. Les étapes sont celles de la section suivante, avec la version 1.1.0.
+
+Ce qui change :
+
+- Nouvel onglet **Web** sur la fiche d'un boîtier : la page web d'un équipement du site, ouverte par un Chromium du boîtier dont le hub affiche l'écran. Il demande un hub et un agent 1.1.0. Voir [Web](box-usage.md#web).
+- Le paquet de l'agent recommande `chromium` et `tigervnc-standalone-server`. `install.sh` les installe. Une mise à jour lancée depuis le hub ne les installe pas : sur un boîtier déjà en place, relancez `install.sh`, ou :
+
+  ```sh
+  sudo apt update && sudo apt install --no-install-recommends chromium tigervnc-standalone-server
+  ```
+
+  Sans eux, tout le reste marche et l'onglet Web répond « Chromium n'est pas installé sur ce boîtier ».
 
 ## De la 1.0.0 à la 1.0.1
 

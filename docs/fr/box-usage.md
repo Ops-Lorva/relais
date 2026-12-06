@@ -16,6 +16,7 @@ Boîtiers › un boîtier. Onglets :
 
 - **Aperçu** : état, tunnel, site. Carte **Connexions** (consoles et adresses SSH déclarées), carte Prêt à partir, carte Administration (site, Wi‑Fi, révocation).
 - **Terminal** : console, shell du boîtier, ou SSH vers une adresse déclarée.
+- **Web** : la page web d'un équipement du site, ouverte par le boîtier.
 - **Scripts** : scripts publiés vers ce boîtier, exécutions.
 - **Outils** : ping, traceroute, DNS, scan, capture, lancés par le boîtier.
 - **Réseau** : profils réseau du boîtier, activation.
@@ -31,6 +32,20 @@ Un technicien ne voit que les boîtiers de ses sites. Ouvrir un terminal et les 
 - **Clé d'hôte** : retenue à la première connexion. Une clé changée est refusée avant toute authentification. Les deux empreintes s'affichent, et seul un admin accepte la nouvelle. Les algorithmes anciens des vieux IOS sont acceptés en dernier recours, et notés au journal.
 
 Seul un admin déclare une adresse SSH : Aperçu, Connexions, « Ajouter une adresse SSH », sous élévation. C'est une IPv4 privée (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), jamais un nom ni une adresse publique.
+
+## Web
+
+L'onglet Web ouvre l'interface web d'un équipement du site (switch, pare-feu, point d'accès) sans VPN ni redirection de port. Saisissez son adresse (`192.168.1.1`, `https://10.0.0.2:8443/`), puis « Ouvrir ».
+
+La page ne se charge pas dans votre navigateur. Un Chromium tourne sur le boîtier, et le hub affiche son écran : vous cliquez et tapez comme sur place. « Précédent » et « Recharger » agissent sur ce navigateur.
+
+- **Adresses** : une adresse IP privée du site, en `http` ou `https`. Pas de nom, pas d'adresse publique. Le navigateur du boîtier ne joint rien d'autre, même si une page redirige ailleurs : ni Internet, ni le boîtier, ni le tunnel vers le hub.
+- **Certificats** : les certificats auto-signés des équipements sont acceptés sans avertissement.
+- **Rien n'est gardé** : le navigateur démarre sur un profil vide, jeté à la fermeture avec les mots de passe saisis, les cookies et les téléchargements.
+- **Un écran à la fois** par boîtier. Il se ferme après 30 minutes sans clavier ni souris, et au plus tard après 8 heures.
+- **Journal** : chaque ouverture est écrite au journal du boîtier, avec l'adresse visée. L'écran n'est pas enregistré.
+
+Ouvrir un écran demande un second facteur récent, comme un terminal. Le boîtier doit avoir Chromium et `tigervnc-standalone-server` : le script d'installation les pose. Sur un petit boîtier (1 Go de mémoire), les interfaces lourdes sont lentes ; le navigateur est plafonné à 512 Mo pour ne jamais gêner l'agent.
 
 Chaque session est enregistrée et se relit dans Activité › Sessions.
 

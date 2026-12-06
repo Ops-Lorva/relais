@@ -285,12 +285,12 @@ func TestOngletsRestentDansLaFiche(t *testing.T) {
 	onglets := html[strings.Index(html, `<nav class="tabs"`):]
 	onglets = onglets[:strings.Index(onglets, "</nav>")]
 	for _, m := range []string{`<a class="on" href="/devices/4" aria-current="page">Aperçu</a>`, `href="/devices/4/terminal">Terminal</a>`,
-		`href="/devices/4/scripts">Scripts</a>`, `href="/devices/4/tools">Outils</a>`, `href="/devices/4/network">Réseau</a>`, `href="/devices/4/history">Historique</a>`} {
+		`href="/devices/4/web">Web</a>`, `href="/devices/4/scripts">Scripts</a>`, `href="/devices/4/tools">Outils</a>`, `href="/devices/4/network">Réseau</a>`, `href="/devices/4/history">Historique</a>`} {
 		if !strings.Contains(onglets, m) {
 			t.Errorf("onglets sans %q", m)
 		}
 	}
-	if strings.Count(onglets, "<a") != 6 || strings.Contains(html, "?tab=") || strings.Contains(html, "/devices/4/shell") || strings.Contains(html, "/equipment") {
+	if strings.Count(onglets, "<a") != 7 || strings.Contains(html, "?tab=") || strings.Contains(html, "/devices/4/shell") || strings.Contains(html, "/equipment") {
 		t.Errorf("onglets :\n%s", onglets)
 	}
 }

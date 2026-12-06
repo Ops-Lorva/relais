@@ -68,6 +68,9 @@ const (
 	TypeConsole = "console" // port console du boîtier
 	TypeShell   = "shell"   // pseudo-terminal sous le compte de l'agent
 	TypeTCP     = "tcp"     // connexion TCP vers Cible (CibleValide)
+	// TypeWeb : écran d'un navigateur du boîtier ouvert sur Cible
+	// (CibleWeb), en RFB ; Cols et Lignes en donnent la taille en pixels.
+	TypeWeb = "web"
 )
 
 // CibleSSH est la cible d'un flux tcp vers le sshd du boîtier (rebond SSH).
@@ -299,12 +302,13 @@ type Bienvenue struct {
 // OuvrirFlux demande l'ouverture d'un flux sur un canal choisi par le hub.
 type OuvrirFlux struct {
 	Canal  uint32 `json:"canal"`
-	Type   string `json:"type"` // TypeConsole | TypeShell | TypeTCP
+	Type   string `json:"type"` // TypeConsole | TypeShell | TypeTCP | TypeWeb
 	Port   string `json:"port"` // console seulement
 	Cols   int    `json:"cols"`
 	Lignes int    `json:"lignes"`
 	// Cible : flux tcp seulement ; CibleSSH, ou depuis l'agent 0.7.0
-	// l'adresse d'un équipement (CibleAdresse, CibleValide).
+	// l'adresse d'un équipement (CibleAdresse, CibleValide). Flux web
+	// (agent 1.1.0) : l'adresse de la page (CibleWeb).
 	Cible string `json:"cible,omitempty"`
 }
 

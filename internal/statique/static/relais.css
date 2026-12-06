@@ -235,6 +235,14 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .page:has(>.stack>[data-cast]){display:flex;flex-direction:column}
 .page:has(>.stack>[data-cast])>.stack{flex:1 0 auto}
 .term[data-cast]{flex:1 1 0}
+/* Onglet Web : l'écran du navigateur du boîtier, jusqu'au bas de la fenêtre. */
+.page:has(>.webmain){display:flex;flex-direction:column}
+.page:has(>.webmain)>.tabs{margin-top:0}
+.webmain{flex:1 0 auto;display:flex;flex-direction:column}
+.webmain .termbar .in{flex:0 1 340px;min-width:0}
+.webecran{flex:1 1 0;min-height:420px;position:relative;background:var(--term);border-radius:8px;overflow:hidden;padding:14px 16px}
+.webecran[data-web]{padding:0}
+.webecran[data-web]>div{position:absolute;inset:0}
 .side{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
 .sideh{display:flex;align-items:flex-start;gap:8px;margin-bottom:12px}
 .sideh b{font-size:15px}

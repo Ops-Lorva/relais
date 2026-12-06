@@ -1,0 +1,47 @@
+[Unit]
+Description=Écran web (agent Relais)
+# Lancé par relais-web.socket, une instance par écran ; la connexion de
+# l'agent arrive en descripteur 3. relais-agent ecran-web lance un serveur
+# X virtuel et Chromium sur la page d'un équipement du site, et refuse de
+# tourner sous un compte qui lit /var/lib/relais.
+# Une instance finie en erreur ne reste pas listée.
+CollectMode=inactive-or-failed
+
+[Service]
+User=relais-web
+Group=relais-web
+ExecStart=/usr/bin/relais-agent ecran-web
+# Rien n'est gardé : profil, cache, mots de passe saisis et téléchargements
+# vivent dans le /tmp privé de l'instance, jeté à sa fin.
+PrivateTmp=yes
+# En plus des droits (0700 relais) : l'état et le socket local de l'agent,
+# l'échange des techniciens et les dossiers des scripts n'existent pas
+# pour le navigateur.
+InaccessiblePaths=-/var/lib/relais -/run/relais -/srv/relais -/etc/relais -/var/lib/relais-script -/var/lib/relais-shell
+# Tunnel fermé par un programme BPF du cgroup (même repli que
+# relais-script@.service) ; le filtre de relais-agent ecran-web refuse
+# déjà tout ce qui n'est pas une adresse privée du site.
+RestrictNetworkInterfaces=~relais0
+# Aucune capacité. Pas de RestrictNamespaces : le bac à sable de Chromium
+# a besoin des espaces de noms d'utilisateur.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+UMask=0077
+# Le navigateur ne prend jamais la mémoire de l'agent : plafond, et
+# première victime si le boîtier en manque.
+MemoryHigh=384M
+MemoryMax=512M
+OOMScoreAdjust=900
+Nice=5
+# Un écran oublié ne reste pas ouvert ; le hub ferme avant.
+RuntimeMaxSec=8h
+KillMode=control-group
+KillSignal=SIGTERM
+TimeoutStopSec=5s

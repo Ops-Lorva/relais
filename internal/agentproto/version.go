@@ -86,3 +86,12 @@ func avant(version string, min [3]int) bool {
 // AgentSansPINBoitier dit si la version annoncée par l'agent précède
 // VersionAgentPINBoitier, avec les mêmes règles que AgentTropAncien.
 func AgentSansPINBoitier(version string) bool { return avant(version, VersionAgentPINBoitier) }
+
+// VersionAgentWeb est la première version d'agent qui sert le flux web
+// (écran d'un navigateur du boîtier) ; un agent plus ancien le refuse
+// (« type de flux non servi »).
+var VersionAgentWeb = [3]int{1, 1, 0}
+
+// AgentSansWeb dit si la version annoncée par l'agent précède
+// VersionAgentWeb, avec les mêmes règles que AgentTropAncien.
+func AgentSansWeb(version string) bool { return avant(version, VersionAgentWeb) }

@@ -4,10 +4,26 @@
 
 The hub is upgraded first, the boxes afterwards. A hub accepts agents older than itself: a box not yet upgraded remains usable.
 
+- [From 1.0.x to 1.1.0](#from-10x-to-110)
 - [From 1.0.0 to 1.0.1](#from-100-to-101)
 - [From a 0.6.x or a 0.7.0](#from-a-06x-or-a-070)
 - [From a version before 0.6](#from-a-version-before-06)
 - [Behaviour changes in 1.0](#behaviour-changes-in-10)
+
+## From 1.0.x to 1.1.0
+
+No migration, no new variable, no new port. The steps are those of the next section, with version 1.1.0.
+
+What changes:
+
+- New **Web** tab on a box's page: the web page of a device on the site, opened by a Chromium on the box whose screen the hub shows. It needs a 1.1.0 hub and agent. See [Web](box-usage.md#web).
+- The agent package recommends `chromium` and `tigervnc-standalone-server`. `install.sh` installs them. An upgrade started from the hub does not: on a box already in place, run `install.sh` again, or:
+
+  ```sh
+  sudo apt update && sudo apt install --no-install-recommends chromium tigervnc-standalone-server
+  ```
+
+  Without them, everything else works and the Web tab answers "Chromium is not installed on this box".
 
 ## From 1.0.0 to 1.0.1
 

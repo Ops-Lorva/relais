@@ -3,7 +3,7 @@
 set -e
 
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
-	deb-systemd-invoke stop relais-agent.service relais-systeme.path relais-systeme.service relais-maj.path relais-maj.service relais-maj-confiance.path relais-maj-confiance.service relais-executions-purge.timer relais-executions-purge.service relais-shell.socket >/dev/null || true
+	deb-systemd-invoke stop relais-agent.service relais-systeme.path relais-systeme.service relais-maj.path relais-maj.service relais-maj-confiance.path relais-maj-confiance.service relais-executions-purge.timer relais-executions-purge.service relais-shell.socket relais-web.socket >/dev/null || true
 fi
 
 exit 0

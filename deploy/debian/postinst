@@ -5,7 +5,7 @@ set -e
 
 ETAT=/var/lib/relais
 ECHANGE=/srv/relais/echange
-UNITES="relais-garde.service relais-parefeu.service relais-shell.socket relais-agent.service relais-systeme.path relais-maj.path relais-maj-confiance.path relais-executions-purge.timer"
+UNITES="relais-garde.service relais-parefeu.service relais-shell.socket relais-web.socket relais-agent.service relais-systeme.path relais-maj.path relais-maj-confiance.path relais-executions-purge.timer"
 
 # avant_paquet <chemin> : renomme un fichier de l'installation manuelle en
 # <chemin>.avant-paquet (suffixé de l'heure si ce nom est déjà pris).
@@ -48,6 +48,13 @@ comptes() {
 			echo "relais-agent : relais-shell retiré du groupe $_g"
 		fi
 	done
+	# Écran web (relais-web@.service) : ni du groupe relais ni de
+	# relais-tech, il ne lit pas l'état de l'agent ; rien ne lui appartient
+	# sur le disque (profil du navigateur dans le /tmp privé de l'instance).
+	if ! getent passwd relais-web >/dev/null; then
+		useradd --system --user-group --home-dir /nonexistent --no-create-home \
+			--shell /usr/sbin/nologin relais-web
+	fi
 	# Mot de passe verrouillé : install.sh en tire un.
 	if ! getent passwd tech >/dev/null; then
 		useradd --create-home --shell /bin/bash --user-group tech
@@ -133,6 +140,7 @@ unites() {
 		deb-systemd-invoke restart relais-parefeu.service >/dev/null || true
 		# Le socket du shell avant l'agent, qui s'y connecte.
 		deb-systemd-invoke restart relais-shell.socket >/dev/null || true
+		deb-systemd-invoke restart relais-web.socket >/dev/null || true
 		# Non appairé, l'agent démarre aussi : page web, menu, Wi‑Fi de gestion.
 		deb-systemd-invoke restart relais-agent.service >/dev/null || true
 		deb-systemd-invoke start relais-systeme.path >/dev/null || true

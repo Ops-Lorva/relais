@@ -1,0 +1,23 @@
+{
+  "web.title": "Web",
+  "web.address": "Device address",
+  "web.open": "Open",
+  "web.back": "Back",
+  "web.reload": "Reload",
+  "web.close": "Close",
+  "web.opening": "Opening…",
+  "web.error.not_found": "Not found",
+  "web.error.bad_address": "Address refused: a private IP address of the site is expected",
+  "web.error.offline": "Box offline",
+  "web.end.closed": "Screen closed",
+  "web.end.lost": "Connection to the box lost",
+  "web.end.idle": "Screen closed after 30 minutes without activity",
+  "web.end.max": "Screen closed: maximum duration reached",
+  "web.end.access": "Access to the box removed",
+  "web.end.no_browser": "Chromium is not installed on this box",
+  "web.end.refused": "Address refused by the box",
+  "web.end.busy": "A web screen is already open on this box",
+  "web.end.unavailable": "Web screen unavailable on this box",
+  "web.end.agent_outdated": "Agent needs an update (1.1.0 or later)",
+  "journal.web_opened": "Opens a device web page through the box"
+}

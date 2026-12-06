@@ -15,6 +15,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/configs"
 	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/console"
+	"github.com/Ops-Lorva/relais/internal/ecranweb"
 	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/identifiants"
 	"github.com/Ops-Lorva/relais/internal/majagent"
@@ -51,6 +52,7 @@ func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 	p.Register(mux)
 	for _, register := range []func(*http.ServeMux, *app.Deps){
 		console.Register,
+		ecranweb.Register,
 		boitiers.Register,
 		connexions.Register,
 		sites.Register,

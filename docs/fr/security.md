@@ -128,6 +128,7 @@ Le boîtier **sort** vers :
 
 - les **consoles série** branchées sur lui ;
 - des flux TCP demandés par le hub, vers une **adresse privée** seulement (RFC 1918, `fc00::/7`), jamais Internet : son propre SSH pour le rebond, et les adresses SSH déclarées par un admin ;
+- l'**écran web** : un Chromium du boîtier ouvert sur la page d'un équipement, à une **adresse privée** saisie par un compte qui voit le site. Il tourne sous un compte à part (`relais-web`), sans accès à l'état de l'agent ni au tunnel, et ne joint que des adresses privées du site : un filtre local refuse Internet, les noms, le boîtier lui-même et ses tunnels. Son profil est jeté à la fermeture : aucun mot de passe saisi ne reste sur la carte. Seul son écran remonte au hub ; votre navigateur ne charge rien de l'équipement ;
 - les **scripts** signés, qui joignent le réseau du client depuis le boîtier ;
 - les **outils** (ping, traceroute, DNS, scan d'un /22 au plus, capture), bornés en durée et en taille, sur les réseaux du boîtier ;
 - les **fichiers** préparés par le hub, servis en lecture en TFTP et HTTP. Le TFTP n'accepte une écriture que pendant une action qui l'attend, de l'équipement visé.

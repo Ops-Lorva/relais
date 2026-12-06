@@ -60,6 +60,8 @@ copier "$DEPLOY/systeme/garde.nft" /usr/lib/relais/garde.nft 0644
 copier "$DEPLOY/systeme/relais-parefeu.service" "$UNITES/relais-parefeu.service" 0644
 copier "$DEPLOY/systeme/relais-shell.socket" "$UNITES/relais-shell.socket" 0644
 copier "$DEPLOY/systeme/relais-shell@.service" "$UNITES/relais-shell@.service" 0644
+copier "$DEPLOY/systeme/relais-web.socket" "$UNITES/relais-web.socket" 0644
+copier "$DEPLOY/systeme/relais-web@.service" "$UNITES/relais-web@.service" 0644
 copier "$DEPLOY/systeme/relais-script@.service" "$UNITES/relais-script@.service" 0644
 copier "$DEPLOY/systeme/relais-script-reseau@.service" "$UNITES/relais-script-reseau@.service" 0644
 copier "$DEPLOY/systeme/relais-executions-purge.service" "$UNITES/relais-executions-purge.service" 0644

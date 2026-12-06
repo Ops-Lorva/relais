@@ -15,6 +15,7 @@ C'est toujours le boîtier qui appelle le hub, jamais l'inverse.
 **Depuis le hub, à distance**
 
 - **Terminal dans le navigateur** : console série, shell du boîtier, SSH vers une adresse du site. Les sessions console sont enregistrées et relisibles.
+- **Interface web des équipements** : la page d'un switch ou d'un pare-feu du site, ouverte par le boîtier et affichée dans le hub. Sans VPN, et sans rien garder sur le boîtier.
 - **Maintenance depuis le terminal** : sauvegarder la configuration, mettre à jour l'IOS, lancer un script.
 - **Scripts signés** : un catalogue officiel ([`relais-library`](https://github.com/Ops-Lorva/relais-library)) et les vôtres, lancés sur le boîtier avec un formulaire généré et un suivi en direct.
 - **Outils réseau** : ping, traceroute, DNS, scan, capture, lancés depuis la fiche du boîtier.

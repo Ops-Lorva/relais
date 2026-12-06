@@ -15,6 +15,7 @@ Siempre es la caja la que llama al hub, nunca al revés.
 **Desde el hub, a distancia**
 
 - **Terminal en el navegador**: consola serie, shell de la caja, SSH hacia una dirección del sitio. Las sesiones de consola se graban y se pueden reproducir.
+- **Interfaz web de los equipos**: la página de un switch o cortafuegos del sitio, abierta por la caja y mostrada en el hub. Sin VPN, y sin guardar nada en la caja.
 - **Mantenimiento desde el terminal**: guardar la configuración, actualizar el IOS, ejecutar un script.
 - **Scripts firmados**: un catálogo oficial ([`relais-library`](https://github.com/Ops-Lorva/relais-library)) y los suyos, ejecutados en la caja con un formulario generado y seguimiento en directo.
 - **Herramientas de red**: ping, traceroute, DNS, escaneo, captura, lanzadas desde la ficha de la caja.

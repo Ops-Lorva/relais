@@ -53,6 +53,7 @@
   "ui.device.trust.sans_cle": "ninguna clave",
   "ui.device.tab.apercu": "Resumen",
   "ui.device.tab.terminal": "Terminal",
+  "ui.device.tab.web": "Web",
   "ui.device.tab.scripts": "Scripts",
   "ui.device.tab.tools": "Herramientas",
   "ui.device.tab.network": "Red",

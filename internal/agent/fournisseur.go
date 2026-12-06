@@ -25,6 +25,7 @@ var Version = "dev"
 type Config struct {
 	Racine, DossierEtat string
 	SocketShell         string    // socket de relais-shell ; vide : shell non servi
+	SocketWeb           string    // socket de relais-web ; vide : écran web non servi
 	Vitesse             int       // vitesse d'un port dont la vitesse n'est pas trouvée
 	Tunnel              *Tunnel   // nil : pas d'état de tunnel remonté
 	Fichiers            *Fichiers // nil : pas de fichiers remontés
@@ -79,7 +80,8 @@ type Fournisseur struct {
 	ports       map[string]*port  // par ID
 	salles      map[string]*Salle // par ID, créées à la première console
 	changements chan<- struct{}
-	shells      int // shells ouverts, maxShells au plus
+	shells      int  // shells ouverts, maxShells au plus
+	web         bool // un écran web est ouvert
 
 	cibleTCP string // adresse jointe par un flux tcp : CibleSSH hors des tests
 	// Ouverture d'une connexion tcp et adresses interdites à un flux tcp :
@@ -233,7 +235,7 @@ func (f *Fournisseur) Etat() agentproto.Etat {
 
 // Ouvrir ouvre un flux du hub : console (le hub entre dans la salle d'un
 // port ; un seul flux du hub par port, la page web locale pouvant y être
-// aussi), shell ou tcp (docs/protocole-agent.md § 12).
+// aussi), shell, tcp ou web (docs/protocole-agent.md § 12).
 func (f *Fournisseur) Ouvrir(ctx context.Context, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
 	switch o.Type {
 	case agentproto.TypeConsole:
@@ -241,6 +243,8 @@ func (f *Fournisseur) Ouvrir(ctx context.Context, o agentproto.OuvrirFlux) (agen
 		return f.ouvrirShell(o)
 	case agentproto.TypeTCP:
 		return f.ouvrirTCP(ctx, o)
+	case agentproto.TypeWeb:
+		return f.ouvrirWeb(o)
 	default:
 		return nil, ErrTypeNonServi
 	}

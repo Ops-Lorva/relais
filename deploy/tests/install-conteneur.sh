@@ -113,6 +113,7 @@ for d in network-manager nftables wireguard-tools tshark nmap iputils-ping trace
 	grep -q "Depends:.*\b$d\b" /tmp/info || ko "dépendance $d absente"
 done
 grep -q 'Recommends:.*\bsystemd-timesyncd\b' /tmp/info || ko "systemd-timesyncd non recommandé"
+grep -q 'Recommends:.*\bchromium\b.*\btigervnc-standalone-server\b' /tmp/info || ko "chromium et tigervnc-standalone-server non recommandés"
 grep -q '^ Version: 0.9.0$' /tmp/info || ko "version du paquet"
 dpkg-deb --contents "$deb" >/tmp/contenu
 for f in ./usr/bin/relais-agent ./usr/lib/systemd/system/relais-agent.service \
@@ -120,6 +121,7 @@ for f in ./usr/bin/relais-agent ./usr/lib/systemd/system/relais-agent.service \
 	./usr/lib/systemd/system/relais-garde.service ./usr/lib/relais/garde.nft \
 	./usr/lib/systemd/system/relais-parefeu.service \
 	./usr/lib/systemd/system/relais-shell.socket ./usr/lib/systemd/system/relais-shell@.service \
+	./usr/lib/systemd/system/relais-web.socket ./usr/lib/systemd/system/relais-web@.service \
 	./usr/lib/systemd/system/relais-script@.service ./usr/lib/systemd/system/relais-maj.path \
 	./usr/lib/systemd/system/relais-maj.service \
 	./usr/share/polkit-1/rules.d/50-relais.rules ./usr/lib/udev/rules.d/70-relais-console.rules \
@@ -253,6 +255,7 @@ lien=/etc/systemd/system/multi-user.target.wants/relais-agent.service
 [[ -e /etc/systemd/system/sysinit.target.wants/relais-garde.service ]] || ko "relais-garde.service non activé"
 [[ -e /etc/systemd/system/multi-user.target.wants/relais-parefeu.service ]] || ko "relais-parefeu.service non activé"
 [[ -e /etc/systemd/system/sockets.target.wants/relais-shell.socket ]] || ko "relais-shell.socket non activé"
+[[ -e /etc/systemd/system/sockets.target.wants/relais-web.socket ]] || ko "relais-web.socket non activé"
 grep -q '"jeton": "x"' /var/lib/relais/agent.json || ko "agent.json modifié"
 [[ "$(cat /var/lib/relais/temoin)" == garde ]] || ko "état /var/lib/relais touché"
 [[ "$(droits /var/lib/relais)" == "relais:relais 700" ]] || ko "droits de /var/lib/relais : $(droits /var/lib/relais)"
@@ -274,6 +277,10 @@ ok "reprise d'une installation manuelle, état gardé"
 [[ "$(droits /var/lib/relais-shell)" == "relais-shell:relais-shell 700" ]] || ko "droits de /var/lib/relais-shell"
 su -s /bin/sh relais-shell -c 'cat /var/lib/relais/agent.json' >/dev/null 2>&1 && ko "relais-shell lit agent.json"
 su -s /bin/sh relais-shell -c 'relais-agent shell-pty' 2>/dev/null && ko "shell-pty sans socket"
+[[ "$(getent passwd relais-web | cut -d: -f7)" == /usr/sbin/nologin ]] || ko "shell de relais-web"
+[[ " $(id -nG relais-web) " == " relais-web " ]] || ko "groupes de relais-web : $(id -nG relais-web)"
+su -s /bin/sh relais-web -c 'cat /var/lib/relais/agent.json' >/dev/null 2>&1 && ko "relais-web lit agent.json"
+su -s /bin/sh relais-web -c 'relais-agent ecran-web' 2>/dev/null && ko "ecran-web sans socket"
 grep -q "état de l'agent" <<<"$(su -s /bin/sh relais -c 'relais-agent shell-pty' 2>&1)" || ko "shell-pty accepté sous relais"
 [[ "$(droits /srv/relais/echange)" == "relais:relais-tech 2770" ]] || ko "droits de l'échange : $(droits /srv/relais/echange)"
 [[ "$(readlink "$(getent passwd tech | cut -d: -f6)/echange")" == /srv/relais/echange ]] || ko "lien ~tech/echange"

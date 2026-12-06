@@ -1,0 +1,20 @@
+{{define "contenu"}}{{with .Donnees}}{{template "tete-boitier" .Tete}}
+<div class="webmain">
+<form class="termbar" data-web-barre>
+<input class="in" name="url" value="{{.Adresse}}" placeholder="192.168.1.1" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2048" required list="web-adresses" aria-label="{{t "web.address"}}"{{if not .Pret}} disabled{{end}}>
+<datalist id="web-adresses">{{range .Propositions}}<option value="{{.}}">{{end}}</datalist>
+<button class="btn pri" type="submit"{{if not .Pret}} disabled{{end}}>{{t "web.open"}}</button>
+<div class="r hold"><span data-etat></span>
+<button class="btn sm" type="button" data-action="retour" hidden>{{t "web.back"}}</button>
+<button class="btn sm" type="button" data-action="recharger" hidden>{{t "web.reload"}}</button>
+<button class="btn sm" type="button" data-action="fermer" hidden>{{t "web.close"}}</button></div>
+</form>
+{{- if .Pret}}
+<div class="webecran" data-web data-boitier="{{.Tete.ID}}" data-opening="{{t "web.opening"}}" data-closed="{{t "web.end.closed"}}" data-failed="{{t "web.end.unavailable"}}"></div>
+{{- else}}
+<div class="webecran"><span class="badge ko">{{if .HorsLigne}}{{t "ui.device.offline" (depuis .Tete.VuLe)}}{{else}}{{t "web.end.agent_outdated"}}{{end}}</span></div>
+{{- end}}
+</div>
+{{end}}{{end}}
+{{define "scripts"}}{{if .Donnees.Pret}}<script type="module" src="/static/js/web.js"></script>{{end}}{{end}}
+{{template "contenu" .}}

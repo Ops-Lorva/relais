@@ -16,6 +16,7 @@ Devices › a device. Tabs:
 
 - **Overview**: state, tunnel, site. **Connections** card (consoles and declared SSH addresses), Ready to ship card, Administration card (site, Wi‑Fi, revocation).
 - **Terminal**: console, box shell, or SSH to a declared address.
+- **Web**: the web page of a device on the site, opened by the box.
 - **Scripts**: scripts published to this box, runs.
 - **Tools**: ping, traceroute, DNS, scan, capture, run by the box.
 - **Network**: the box's network profiles, activation.
@@ -31,6 +32,20 @@ A technician only sees the boxes of their sites. Opening a terminal and sensitiv
 - **Host key**: remembered on first connection. A changed key is refused before any authentication. Both fingerprints are shown, and only an admin accepts the new one. Old algorithms of old IOS versions are accepted as a last resort, and logged.
 
 Only an admin declares an SSH address: Overview, Connections, "Add an SSH address", with elevation. It is a private IPv4 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), never a name or a public address.
+
+## Web
+
+The Web tab opens the web interface of a device on the site (switch, firewall, access point) without a VPN or port forwarding. Type its address (`192.168.1.1`, `https://10.0.0.2:8443/`), then "Open".
+
+The page is not loaded in your browser. A Chromium runs on the box, and the hub shows its screen: you click and type as if you were on site. "Back" and "Reload" act on that browser.
+
+- **Addresses**: a private IP address of the site, over `http` or `https`. No name, no public address. The box's browser reaches nothing else, even if a page redirects elsewhere: not the Internet, not the box, not the tunnel to the hub.
+- **Certificates**: self-signed device certificates are accepted without a warning.
+- **Nothing is kept**: the browser starts on an empty profile, discarded on close along with typed passwords, cookies and downloads.
+- **One screen at a time** per box. It closes after 30 minutes without keyboard or mouse, and after 8 hours at the latest.
+- **Log**: each opening is written to the box log, with the target address. The screen is not recorded.
+
+Opening a screen requires a recent second factor, like a terminal. The box needs Chromium and `tigervnc-standalone-server`: the install script sets them up. On a small box (1 GB of memory), heavy interfaces are slow; the browser is capped at 512 MB so it never disturbs the agent.
 
 Every session is recorded and can be replayed in Activity › Sessions.
 
