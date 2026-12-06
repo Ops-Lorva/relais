@@ -2,9 +2,9 @@
 // de l'agent, sans hub ni agent (binaire autonome de la Release, Linux,
 // macOS et Windows).
 //
-//	relais-sign keygen --out cle.relais
-//	relais-sign sign --key cle.relais --charge <fichier ou ->
-//	relais-sign verify (--pub <clé publique> | --key cle.relais) --charge <fichier ou -> --sig <signature>
+//	relais-sign keygen --out key.relais
+//	relais-sign sign --key key.relais --charge <fichier ou ->
+//	relais-sign verify (--pub <clé publique> | --key key.relais) --charge <fichier ou -> --sig <signature>
 //	relais-sign charge script <zip> <slug> <version>
 //	relais-sign charge agent <deb> <version> <arch>
 //	relais-sign version
@@ -50,7 +50,7 @@ type terminal struct {
 	phrase           func(invite string) ([]byte, error)
 }
 
-// fichierCle est le contenu de cle.relais : la clé privée n'y est que
+// fichierCle est le contenu de key.relais : la clé privée n'y est que
 // chiffrée (signature.Chiffrer).
 type fichierCle struct {
 	Format   string `json:"format"`
@@ -103,7 +103,7 @@ func keygen(args []string, t terminal) error {
 		return err
 	}
 	if *out == "" || fs.NArg() != 0 {
-		return errors.New("usage : relais-sign keygen --out cle.relais")
+		return errors.New("usage : relais-sign keygen --out key.relais")
 	}
 	if _, err := os.Lstat(*out); err == nil {
 		return fmt.Errorf("%s existe déjà : jamais écrasé", *out)
@@ -176,7 +176,7 @@ func signer(args []string, t terminal) error {
 		return err
 	}
 	if *cle == "" || *source == "" || fs.NArg() != 0 {
-		return errors.New("usage : relais-sign sign --key cle.relais --charge <fichier ou ->")
+		return errors.New("usage : relais-sign sign --key key.relais --charge <fichier ou ->")
 	}
 	f, err := lireFichierCle(*cle)
 	if err != nil {
@@ -214,7 +214,7 @@ func verifier(args []string, t terminal) error {
 		return err
 	}
 	if (*pub == "") == (*cle == "") || *source == "" || *sig == "" || fs.NArg() != 0 {
-		return errors.New("usage : relais-sign verify (--pub <clé> | --key cle.relais) --charge <fichier ou -> --sig <signature>")
+		return errors.New("usage : relais-sign verify (--pub <clé> | --key key.relais) --charge <fichier ou -> --sig <signature>")
 	}
 	if *cle != "" {
 		f, err := lireFichierCle(*cle)

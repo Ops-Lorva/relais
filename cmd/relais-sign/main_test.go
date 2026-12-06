@@ -37,7 +37,7 @@ func faux(entree string, phrases ...string) (terminal, *bytes.Buffer) {
 
 func creerCle(t *testing.T, dossier string) (chemin, pub string) {
 	t.Helper()
-	chemin = filepath.Join(dossier, "cle.relais")
+	chemin = filepath.Join(dossier, "key.relais")
 	term, sortie := faux("", phraseTest, phraseTest)
 	if err := lancer([]string{"keygen", "--out", chemin}, term); err != nil {
 		t.Fatal(err)

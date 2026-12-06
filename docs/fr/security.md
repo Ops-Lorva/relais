@@ -60,7 +60,7 @@ Il n'ouvre jamais le réseau du client vers l'extérieur : pas de routage, pas d
 - la **clé maîtresse** (coffre de mots de passe) : sans elle, rien ne se relit ni ne se restaure ;
 - les **archives de sauvegarde**, copiées ailleurs ;
 - les **codes de secours** du second facteur des admins ;
-- la **clé hors ligne** `cle.relais` et sa phrase, si vous l'utilisez ;
+- la **clé hors ligne** `key.relais` et sa phrase, si vous l'utilisez ;
 - le mot de passe de `tech` et le Wi‑Fi d'installation, affichés une fois par `install.sh`.
 
 ## Un boîtier volé

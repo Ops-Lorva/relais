@@ -164,7 +164,7 @@ func appairerHub(ctx context.Context, sortie io.Writer, dossier, hub, code, nomH
 	// accepté par le hub mais perdu ici laisserait le boîtier à réappairer
 	// avec un nouveau code.
 	if err := agentclient.VerifierEcriture(dossier); err != nil {
-		return fmt.Errorf("appairer : impossible d'écrire l'état dans %s (%v) ; lancer en root ou corriger les droits du dossier, le code n'a pas été utilisé", dossier, err)
+		return fmt.Errorf("appairer : impossible d'écrire l'état dans %s (%v) ; lancer avec sudo, ou corriger le propriétaire et les droits du dossier, le code n'a pas été utilisé", dossier, err)
 	}
 	ancien, _, err := agentclient.LireEtat(cheminEtat(dossier))
 	if err != nil {
