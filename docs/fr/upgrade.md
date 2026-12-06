@@ -5,27 +5,11 @@
 Le hub se met à jour d'abord, les boîtiers ensuite. Un hub accepte les agents plus anciens que lui : un boîtier pas encore mis à jour reste utilisable.
 
 - [De la 1.0.x à la 1.1.0](#de-la-10x-à-la-110)
-- [De la 1.0.0 à la 1.0.1](#de-la-100-à-la-101)
 - [Depuis une 0.6.x ou une 0.7.0](#depuis-une-06x-ou-une-070)
 - [Depuis une version antérieure à la 0.6](#depuis-une-version-antérieure-à-la-06)
 - [Changements de comportement de la 1.0](#changements-de-comportement-de-la-10)
 
 ## De la 1.0.x à la 1.1.0
-
-Aucune migration, aucune variable nouvelle, aucun port nouveau. Les étapes sont celles de la section suivante, avec la version 1.1.0.
-
-Ce qui change :
-
-- Nouvel onglet **Web** sur la fiche d'un boîtier : la page web d'un équipement du site, ouverte par un Chromium du boîtier dont le hub affiche l'écran. Il demande un hub et un agent 1.1.0. Voir [Web](box-usage.md#web).
-- Le paquet de l'agent recommande `chromium` et `tigervnc-standalone-server`. `install.sh` les installe. Une mise à jour lancée depuis le hub ne les installe pas : sur un boîtier déjà en place, relancez `install.sh`, ou :
-
-  ```sh
-  sudo apt update && sudo apt install --no-install-recommends chromium tigervnc-standalone-server
-  ```
-
-  Sans eux, tout le reste marche et l'onglet Web répond « Chromium n'est pas installé sur ce boîtier ».
-
-## De la 1.0.0 à la 1.0.1
 
 Rien de particulier à faire : aucune migration, aucune variable nouvelle, aucun port nouveau.
 
@@ -35,18 +19,29 @@ Rien de particulier à faire : aucune migration, aucune variable nouvelle, aucun
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.2`, puis :
+2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.1.0`, puis :
 
    ```sh
    docker compose pull && docker compose up -d
    ```
 
-3. Mettez à jour les boîtiers : Réglages › Boîtiers, carte « Agent », version 1.0.1 (voir [Boîtiers](#3-boîtiers)). Ou, sur un boîtier :
+3. Mettez à jour les boîtiers : Réglages › Boîtiers, carte « Agent », version 1.1.0 (voir [Boîtiers](#3-boîtiers)). Ou, sur un boîtier :
 
    ```sh
-   curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.0.1/deploy/install.sh
-   sudo sh install.sh --version 1.0.1
+   curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.1.0/deploy/install.sh
+   sudo sh install.sh --version 1.1.0
    ```
+
+Ce qui change avec la 1.1.0 :
+
+- Nouvel onglet **Web** sur la fiche d'un boîtier : la page web d'un équipement du site, ouverte par un Chromium du boîtier dont le hub affiche l'écran. Il demande un hub et un agent 1.1.0. Voir [Web](box-usage.md#web).
+- Le paquet de l'agent recommande `chromium` et `tigervnc-standalone-server`. `install.sh` les installe. Une mise à jour lancée depuis le hub ne les installe pas : sur un boîtier déjà en place, relancez `install.sh`, ou :
+
+  ```sh
+  sudo apt update && sudo apt install --no-install-recommends chromium tigervnc-standalone-server
+  ```
+
+  Sans eux, tout le reste marche et l'onglet Web répond « Chromium n'est pas installé sur ce boîtier ».
 
 Ce qui change avec le hub 1.0.1 :
 
@@ -65,7 +60,7 @@ Ce qui change avec l'agent 1.0.1 :
 
 ## Depuis une 0.6.x ou une 0.7.0
 
-Un agent 0.6.1 ou 0.7.0 reste utilisable avec un hub 1.0.1.
+Un agent 0.6.1 ou 0.7.0 reste utilisable avec un hub 1.1.0.
 
 ### 1. Sauvegarder
 
@@ -78,14 +73,14 @@ Copiez l'archive hors du serveur. Pour revenir en arrière, restaurez cette arch
 
 ### 2. Hub
 
-Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.2`, puis :
+Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.1.0`, puis :
 
 ```sh
 docker compose pull && docker compose up -d
 docker compose logs -f relais-hub
 ```
 
-Depuis une 0.6.x, reprenez aussi le `docker-compose.yml` du tag `hub-1.0.2` si le vôtre ne publie pas `2222:2222` (rebond SSH), et ouvrez ce port.
+Depuis une 0.6.x, reprenez aussi le `docker-compose.yml` du tag `hub-1.1.0` si le vôtre ne publie pas `2222:2222` (rebond SSH), et ouvrez ce port.
 
 Les migrations s'appliquent au démarrage. **Rien n'est supprimé.**
 
@@ -110,7 +105,7 @@ Les anciennes adresses (`/equipment…`, `/configs…`, `/credentials`, `/profil
 
 Réglages › Boîtiers, carte « Agent » :
 
-1. Récupérez la version 1.0.1 dans « Versions publiées ».
+1. Récupérez la version 1.1.0 dans « Versions publiées ».
 2. Signez-la : clé du hub, ou charges à signer avec `relais-sign` (voir [Signature](signing.md)).
 3. Déployez-la par étapes, ou boîtier par boîtier.
 
@@ -119,19 +114,19 @@ Chaque boîtier vérifie la signature et s'installe. Il revient seul à sa versi
 Ou, sur le boîtier :
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.0.1/deploy/install.sh
-sudo sh install.sh --version 1.0.1
+curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.1.0/deploy/install.sh
+sudo sh install.sh --version 1.1.0
 ```
 
 Un boîtier non mis à jour garde la console, le shell, les scripts, les outils, le tunnel et le rebond. Ce qui demande un agent plus récent affiche « Agent à mettre à jour ».
 
 ## Depuis une version antérieure à la 0.6
 
-Un hub 0.1 à 0.5 passe directement en 1.0.1. Les migrations s'appliquent dans l'ordre au démarrage, celles décrites plus haut comprises.
+Un hub 0.1 à 0.5 passe directement en 1.1.0. Les migrations s'appliquent dans l'ordre au démarrage, celles décrites plus haut comprises.
 
 Sauvegardez d'abord. Depuis la 0.1, copiez le volume `relais_data` : `relais-hub backup` n'existe pas encore. Puis, en plus de l'[étape 2](#2-hub) :
 
-1. Reprenez le `docker-compose.yml` et le `.env.example` du tag `hub-1.0.2`. Ils publient `51820/udp` (tunnel) et `2222/tcp` (rebond), et ajoutent le volume `relais_backup`. Ouvrez ces deux ports.
+1. Reprenez le `docker-compose.yml` et le `.env.example` du tag `hub-1.1.0`. Ils publient `51820/udp` (tunnel) et `2222/tcp` (rebond), et ajoutent le volume `relais_backup`. Ouvrez ces deux ports.
 2. Depuis la 0.1, ajoutez à `.env` `RELAIS_PUBLIC_URL`, `RELAIS_WG_ENDPOINT` et `RELAIS_HOST_NETWORKS` ([Installer le hub](hub-install.md#2-configuration)). `RELAIS_AGENT_URL` devient le lien de secours, en `https://`.
 3. Depuis la 0.1, chaque compte inscrit un second facteur à sa prochaine connexion. Le PIN technicien commun laisse place à un PIN par utilisateur (Mon compte › Accès terrain). Un admin choisit ensuite le réseau du tunnel dans Réglages › Tunnel et rebond.
 

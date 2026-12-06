@@ -5,27 +5,11 @@
 The hub is upgraded first, the boxes afterwards. A hub accepts agents older than itself: a box not yet upgraded remains usable.
 
 - [From 1.0.x to 1.1.0](#from-10x-to-110)
-- [From 1.0.0 to 1.0.1](#from-100-to-101)
 - [From a 0.6.x or a 0.7.0](#from-a-06x-or-a-070)
 - [From a version before 0.6](#from-a-version-before-06)
 - [Behaviour changes in 1.0](#behaviour-changes-in-10)
 
 ## From 1.0.x to 1.1.0
-
-No migration, no new variable, no new port. The steps are those of the next section, with version 1.1.0.
-
-What changes:
-
-- New **Web** tab on a box's page: the web page of a device on the site, opened by a Chromium on the box whose screen the hub shows. It needs a 1.1.0 hub and agent. See [Web](box-usage.md#web).
-- The agent package recommends `chromium` and `tigervnc-standalone-server`. `install.sh` installs them. An upgrade started from the hub does not: on a box already in place, run `install.sh` again, or:
-
-  ```sh
-  sudo apt update && sudo apt install --no-install-recommends chromium tigervnc-standalone-server
-  ```
-
-  Without them, everything else works and the Web tab answers "Chromium is not installed on this box".
-
-## From 1.0.0 to 1.0.1
 
 Nothing special to do: no migration, no new variable, no new port.
 
@@ -35,18 +19,29 @@ Nothing special to do: no migration, no new variable, no new port.
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.2`, then:
+2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.1.0`, then:
 
    ```sh
    docker compose pull && docker compose up -d
    ```
 
-3. Upgrade the boxes: Settings › Devices, "Agent" card, version 1.0.1 (see [Boxes](#3-boxes)). Or, on a box:
+3. Upgrade the boxes: Settings › Devices, "Agent" card, version 1.1.0 (see [Boxes](#3-boxes)). Or, on a box:
 
    ```sh
-   curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.0.1/deploy/install.sh
-   sudo sh install.sh --version 1.0.1
+   curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.1.0/deploy/install.sh
+   sudo sh install.sh --version 1.1.0
    ```
+
+What changes with 1.1.0:
+
+- New **Web** tab on a box's page: the web page of a device on the site, opened by a Chromium on the box whose screen the hub shows. It needs a 1.1.0 hub and agent. See [Web](box-usage.md#web).
+- The agent package recommends `chromium` and `tigervnc-standalone-server`. `install.sh` installs them. An upgrade started from the hub does not: on a box already in place, run `install.sh` again, or:
+
+  ```sh
+  sudo apt update && sudo apt install --no-install-recommends chromium tigervnc-standalone-server
+  ```
+
+  Without them, everything else works and the Web tab answers "Chromium is not installed on this box".
 
 What changes with hub 1.0.1:
 
@@ -65,7 +60,7 @@ What changes with agent 1.0.1:
 
 ## From a 0.6.x or a 0.7.0
 
-A 0.6.1 or 0.7.0 agent remains usable with a 1.0.1 hub.
+A 0.6.1 or 0.7.0 agent remains usable with a 1.1.0 hub.
 
 ### 1. Back up
 
@@ -78,14 +73,14 @@ Copy the archive off the server. To roll back, restore that archive with the old
 
 ### 2. Hub
 
-In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.2`, then:
+In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.1.0`, then:
 
 ```sh
 docker compose pull && docker compose up -d
 docker compose logs -f relais-hub
 ```
 
-From a 0.6.x, also take the `docker-compose.yml` of the `hub-1.0.2` tag if yours does not publish `2222:2222` (SSH jump host), and open that port.
+From a 0.6.x, also take the `docker-compose.yml` of the `hub-1.1.0` tag if yours does not publish `2222:2222` (SSH jump host), and open that port.
 
 Migrations run at startup. **Nothing is deleted.**
 
@@ -110,7 +105,7 @@ Old addresses (`/equipment…`, `/configs…`, `/credentials`, `/profile`, `/use
 
 Settings › Devices, "Agent" card:
 
-1. Fetch version 1.0.1 in "Published versions".
+1. Fetch version 1.1.0 in "Published versions".
 2. Sign it: hub key, or payloads to sign with `relais-sign` (see [Signing](signing.md)).
 3. Deploy it in stages, or box by box.
 
@@ -119,19 +114,19 @@ Each box checks the signature and installs. It rolls back by itself to its previ
 Or, on the box:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.0.1/deploy/install.sh
-sudo sh install.sh --version 1.0.1
+curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.1.0/deploy/install.sh
+sudo sh install.sh --version 1.1.0
 ```
 
 A box not yet upgraded keeps the console, shell, scripts, tools, tunnel and jump. What needs a newer agent shows "Agent needs an update".
 
 ## From a version before 0.6
 
-A 0.1 to 0.5 hub goes straight to 1.0.1. Migrations run in order at startup, those listed above included.
+A 0.1 to 0.5 hub goes straight to 1.1.0. Migrations run in order at startup, those listed above included.
 
 Back up first. From 0.1, copy the `relais_data` volume: `relais-hub backup` does not exist yet. Then, on top of [step 2](#2-hub):
 
-1. Take the `docker-compose.yml` and `.env.example` of the `hub-1.0.2` tag. They publish `51820/udp` (tunnel) and `2222/tcp` (jump host), and add the `relais_backup` volume. Open both ports.
+1. Take the `docker-compose.yml` and `.env.example` of the `hub-1.1.0` tag. They publish `51820/udp` (tunnel) and `2222/tcp` (jump host), and add the `relais_backup` volume. Open both ports.
 2. From 0.1, add to `.env` `RELAIS_PUBLIC_URL`, `RELAIS_WG_ENDPOINT` and `RELAIS_HOST_NETWORKS` ([Install the hub](hub-install.md#2-configuration)). `RELAIS_AGENT_URL` becomes the fallback link, in `https://`.
 3. From 0.1, every account enrolls a second factor at its next sign-in. The shared technician PIN gives way to one PIN per user (My account › Field access). An admin then picks the tunnel network in Settings › Tunnel and jump host.
 
