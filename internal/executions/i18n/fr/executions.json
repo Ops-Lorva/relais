@@ -57,6 +57,7 @@
   "executions.end.agent_busy": "Une exécution utilise déjà cette connexion",
   "executions.end.agent_signature": "Archive ou signature refusée par le boîtier",
   "executions.end.agent_archive": "Archive de script invalide",
+  "executions.end.agent_tftp_intruder": "Dépôt TFTP d'une autre adresse que l'équipement, écarté",
   "executions.error.not_found": "Exécution introuvable",
   "executions.error.device_not_found": "Boîtier introuvable",
   "executions.error.script_not_found": "Script introuvable ou non signé",

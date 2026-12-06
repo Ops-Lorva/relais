@@ -220,7 +220,7 @@ func TestDepotIntrusFaitEchouer(t *testing.T) {
 		fen.Retenir(id, "sw-confg.retenu", source)
 		fen.Ajouter(id, equipement)
 		s := suivre(t, m, id)
-		if s.fin.Code != c.code || (c.usurpe && !strings.Contains(s.fin.DerniereErreur, "192.0.2.66")) {
+		if s.fin.Code != c.code || (c.usurpe && s.fin.DerniereErreur != ErrDepotIntrus.Error()+" : 192.0.2.66") {
 			t.Fatalf("usurpé %v : %+v", c.usurpe, s.fin)
 		}
 	}

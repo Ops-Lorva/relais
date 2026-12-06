@@ -161,6 +161,7 @@ var erreursBoitier = []struct{ texte, cle string }{
 	{"scripts : une exécution utilise déjà cette connexion", "executions.end.agent_busy"},
 	{"scripts : archive ou signature refusée", "executions.end.agent_signature"},
 	{"scripts : archive de script invalide", "executions.end.agent_archive"},
+	{"scripts : dépôt TFTP d'une autre adresse que l'équipement, écarté", "executions.end.agent_tftp_intruder"},
 }
 
 // traduireErreur rend erreur (colonne derniere_erreur) dans langue.

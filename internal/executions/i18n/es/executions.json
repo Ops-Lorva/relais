@@ -57,6 +57,7 @@
   "executions.end.agent_busy": "Otra ejecución ya usa esta conexión",
   "executions.end.agent_signature": "Archivo o firma rechazados por el equipo",
   "executions.end.agent_archive": "Archivo de script no válido",
+  "executions.end.agent_tftp_intruder": "Depósito TFTP desde una dirección distinta de la del equipo, descartado",
   "executions.error.not_found": "Ejecución no encontrada",
   "executions.error.device_not_found": "Equipo no encontrado",
   "executions.error.script_not_found": "Script no encontrado o sin firmar",

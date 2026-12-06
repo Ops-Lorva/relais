@@ -69,6 +69,9 @@ var (
 	ErrOccupe       = errors.New("scripts : une exécution utilise déjà cette connexion")
 	ErrSignature    = errors.New("scripts : archive ou signature refusée")
 	ErrArchive      = errors.New("scripts : archive de script invalide")
+	// ErrDepotIntrus : dépôt TFTP sans adresse connue venu d'une autre
+	// adresse que l'équipement, écarté ; suivi de l'adresse.
+	ErrDepotIntrus = errors.New("scripts : dépôt TFTP d'une autre adresse que l'équipement, écarté")
 )
 
 // Script est un script présent sur le boîtier.

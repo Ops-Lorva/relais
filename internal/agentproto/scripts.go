@@ -121,7 +121,7 @@ const (
 	CodeLancement  = -3 // script absent, signature refusée, connexion occupée…
 	CodeInterrompu = -4 // agent arrêté pendant l'exécution
 	// CodeDepotRefuse : un dépôt TFTP admis sans adresse connue venait
-	// d'une autre adresse que celles de l'équipement ; rien n'est rangé.
+	// d'une autre adresse que celles de l'équipement ; ce dépôt est écarté.
 	CodeDepotRefuse = -5
 )
 

@@ -444,7 +444,7 @@ func (m *moteur) finir(x *execution, masque *masque, code int, err error) {
 	// le script a annoncées), qui la fait échouer.
 	if intrus := m.fenetres.Conclure(x.id, code == 0); intrus.IsValid() && code == 0 {
 		code = agentproto.CodeDepotRefuse
-		x.derniereErreur = fmt.Sprintf("TFTP upload from %s, which is not the device: nothing was filed", intrus)
+		x.derniereErreur = fmt.Sprintf("%v : %s", ErrDepotIntrus, intrus)
 	}
 	fin := agentproto.ExecutionFin{ID: x.id, Code: code, DerniereErreur: x.derniereErreur, Debut: x.debut.Unix(), Fin: m.maintenant().Unix()}
 	params := map[string]string{}

@@ -57,6 +57,7 @@
   "executions.end.agent_busy": "Another run is already using this connection",
   "executions.end.agent_signature": "Archive or signature refused by the device",
   "executions.end.agent_archive": "Invalid script archive",
+  "executions.end.agent_tftp_intruder": "TFTP upload from an address other than the device's, discarded",
   "executions.error.not_found": "Run not found",
   "executions.error.device_not_found": "Device not found",
   "executions.error.script_not_found": "Script not found or unsigned",
