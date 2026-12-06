@@ -90,4 +90,9 @@ type Contexte struct {
 	// lue) ; Maintenant : l'heure de référence (zéro : time.Now).
 	Lectures   map[string]time.Time
 	Maintenant time.Time
+	// InterfacesBoitier : interfaces réseau du boîtier (OptionInterface),
+	// proposées aux paramètres « interface du boîtier » ; nil quand elles
+	// ne sont pas connues (boîtier hors ligne, agent qui ne les remonte
+	// pas) : ces paramètres restent une saisie libre.
+	InterfacesBoitier []Option
 }

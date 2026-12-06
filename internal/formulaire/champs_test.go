@@ -197,3 +197,39 @@ func TestListeVide(t *testing.T) {
 		t.Errorf("saisie libre en mode technicien : %v %v", v, errs)
 	}
 }
+
+// TestInterfaceDuBoitier : un paramètre « interface du boîtier » devient
+// une liste des interfaces lues sur le boîtier (nom — adresses), validée
+// contre elle ; vide permis s'il n'est pas requis. Interfaces inconnues
+// (boîtier hors ligne, agent ancien) : la saisie libre d'avant.
+func TestInterfaceDuBoitier(t *testing.T) {
+	m := lire(t, `parametres:
+  - id: iface
+    type: interface
+    boitier: true
+    multiple: true
+`)
+	l := []Option{OptionInterface("eth0", []string{"192.168.1.20/24", "10.0.0.2/8"}), OptionInterface("wlan0", nil)}
+	if l[0] != (Option{Valeur: "eth0", Libelle: "eth0 — 192.168.1.20/24, 10.0.0.2/8"}) || l[1] != (Option{Valeur: "wlan0", Libelle: "wlan0"}) {
+		t.Fatalf("options : %+v", l)
+	}
+	champs := Construire(m, Contexte{InterfacesBoitier: l})
+	c := champ(t, champs, "iface")
+	if c.Source != SourceBoitier || len(c.Options) != 2 || !c.Multiple || c.Libre {
+		t.Fatalf("champ : %+v", c)
+	}
+	if ok, errs := Valider(champs, map[string][]string{"iface": {"eth0", "wlan0"}}); len(errs) > 0 || ok["iface"] != "eth0 wlan0" {
+		t.Errorf("deux interfaces : %v %v", ok, errs)
+	}
+	if _, errs := Valider(champs, map[string][]string{"iface": {"eth9"}}); errs["iface"] != ErreurChoix {
+		t.Errorf("interface inconnue : %v", errs)
+	}
+	if ok, errs := Valider(champs, map[string][]string{}); len(errs) > 0 || ok["iface"] != "" {
+		t.Errorf("vide : %v %v", ok, errs)
+	}
+	// Interfaces inconnues : champ texte validé comme avant.
+	c = champ(t, Construire(m, Contexte{}), "iface")
+	if c.Source != "" || c.Options != nil || c.Type != "interface" {
+		t.Errorf("repli : %+v", c)
+	}
+}

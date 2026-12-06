@@ -21,6 +21,7 @@ var ErreursManifeste = []i18n.Erreur{
 	{Format: manifeste.FauteParamIDInvalide, Cle: "scripts.manifest.param_id_invalid"},
 	{Format: manifeste.FauteParamType, Cle: "scripts.manifest.param_type"},
 	{Format: manifeste.FauteParamSource, Cle: "scripts.manifest.param_source"},
+	{Format: manifeste.FauteParamBoitier, Cle: "scripts.manifest.param_box"},
 	{Format: manifeste.FauteParamChoix, Cle: "scripts.manifest.param_choice"},
 	{Format: manifeste.FauteParamMinMax, Cle: "scripts.manifest.param_min_max"},
 	{Format: manifeste.FauteFamilles, Cle: "scripts.manifest.families"},

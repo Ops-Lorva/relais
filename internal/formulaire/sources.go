@@ -20,6 +20,22 @@ const (
 	SourceVLANs      = "vlans"
 )
 
+// SourceBoitier est la source posée sur le champ d'un paramètre
+// « interface du boîtier » (manifeste, boitier: true) quand les
+// interfaces du boîtier sont connues : le champ devient une liste,
+// validée contre elles.
+const SourceBoitier = "boitier"
+
+// OptionInterface rend l'option d'une interface du boîtier : son nom, et
+// ses adresses à la suite (« eth0 — 192.168.1.20/24 »).
+func OptionInterface(nom string, adresses []string) Option {
+	o := Option{Valeur: nom, Libelle: nom}
+	if len(adresses) > 0 {
+		o.Libelle += " — " + strings.Join(adresses, ", ")
+	}
+	return o
+}
+
 // FraicheurLecture : au-delà, ou sans lecture, le formulaire propose
 // « Relire ».
 const FraicheurLecture = 15 * time.Minute

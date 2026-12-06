@@ -17,6 +17,7 @@
   "executions.field.connection": "Connexion",
   "executions.field.destination": "Ranger le résultat dans",
   "executions.field.typed": "Ou saisir",
+  "executions.field.all_interfaces": "Toutes",
   "executions.group.ports": "Ports console",
   "executions.group.equipment": "Adresses déclarées",
   "executions.group.scan": "Hôtes du dernier scan",

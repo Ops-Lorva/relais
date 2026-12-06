@@ -156,7 +156,15 @@ type Parametre struct {
 	Min       *float64 `yaml:"min"`
 	Max       *float64 `yaml:"max"`
 	Options   []string `yaml:"options"`
+	// Boitier (type interface) : une interface réseau du boîtier, choisie
+	// dans celles qu'il remonte. Un hub ou un agent qui ne connaît pas la
+	// clé l'ignore et garde la saisie libre d'un type interface.
+	Boitier bool `yaml:"boitier"`
 }
+
+// InterfaceDuBoitier dit si le paramètre demande une interface réseau du
+// boîtier.
+func (p Parametre) InterfaceDuBoitier() bool { return p.Boitier && p.Type == "interface" }
 
 // ExecutableDefaut est l'exécutable d'un manifeste sans « executable » ;
 // qui lit l'archive vérifie qu'il y est.
@@ -189,6 +197,7 @@ const (
 	FauteParamIDInvalide = "paramètre %s : id invalide (minuscules, chiffres et _, une lettre d'abord, 32 au plus)"
 	FauteParamType       = "paramètre %s : type inconnu %q"
 	FauteParamSource     = "paramètre %s : source %q inconnue"
+	FauteParamBoitier    = "paramètre %s : boitier n'est permis que sur le type interface"
 	FauteParamChoix      = "paramètre %s : choix sans options ni source"
 	FauteParamMinMax     = "paramètre %s : min supérieur à max"
 	FauteListeInconnu    = "%s : %q inconnu"   // roles, familles
@@ -247,6 +256,9 @@ func Lire(b []byte) (Manifeste, error) {
 		}
 		if p.Source != "" && !slices.Contains(sources, p.Source) {
 			faute(FauteParamSource, nom, p.Source)
+		}
+		if p.Boitier && p.Type != "interface" {
+			faute(FauteParamBoitier, nom)
 		}
 		if p.Type == "choix" && len(p.Options) == 0 && p.Source == "" {
 			faute(FauteParamChoix, nom)

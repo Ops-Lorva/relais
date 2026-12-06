@@ -10,6 +10,7 @@
   "scripts.manifest.param_id_invalid": "parameter {0}: invalid id (lowercase letters, digits and _, a letter first, 32 at most)",
   "scripts.manifest.param_type": "parameter {0}: unknown type {1}",
   "scripts.manifest.param_source": "parameter {0}: unknown source {1}",
+  "scripts.manifest.param_box": "parameter {0}: boitier is only allowed on the interface type",
   "scripts.manifest.param_choice": "parameter {0}: choix without options or source",
   "scripts.manifest.param_min_max": "parameter {0}: min greater than max",
   "scripts.manifest.families": "familles: missing, required by roles",

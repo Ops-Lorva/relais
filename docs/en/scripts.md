@@ -81,7 +81,18 @@ chmod +x run.sh && zip -r show-version.zip relais.yaml run.sh
 | `compatibilite`, `notes` | free text shown (compatibility, notes) |
 | `roles`, `familles` | what the hub may ask of the script (below) |
 
-**Parameters**: `id` (`^[a-z][a-z0-9_]{0,31}$`, becomes `RELAIS_PARAM_<ID>`), `type`, `libelle` (label), `aide` (help), `requis` (required), `defaut`, `multiple`, `min`, `max`, `motif` (pattern), `options`, `source`, `filtre`, `visible_si`, `dossier`. Types: `texte` (text), `nombre` (number), `choix` (choice), `case` (checkbox), `ip`, `reseau` (network), `vlan`, `interface`, `mot_de_passe` (password), `identifiant` (credential), `fichier` (file), `port_console`. `source: interfaces` or `vlans` offers what an `inventaire` script read; `source: script` calls `run.sh --lister <id>` (no parameters or secrets, 10 s at most), which writes one JSON value per line: a string, or `{"valeur": "…", "libelle": "…", "groupe": "…"}`.
+**Parameters**: `id` (`^[a-z][a-z0-9_]{0,31}$`, becomes `RELAIS_PARAM_<ID>`), `type`, `libelle` (label), `aide` (help), `requis` (required), `defaut`, `multiple`, `min`, `max`, `motif` (pattern), `options`, `source`, `filtre`, `visible_si`, `dossier`, `boitier` (box). Types: `texte` (text), `nombre` (number), `choix` (choice), `case` (checkbox), `ip`, `reseau` (network), `vlan`, `interface`, `mot_de_passe` (password), `identifiant` (credential), `fichier` (file), `port_console`. `source: interfaces` or `vlans` offers what an `inventaire` script read; `source: script` calls `run.sh --lister <id>` (no parameters or secrets, 10 s at most), which writes one JSON value per line: a string, or `{"valeur": "…", "libelle": "…", "groupe": "…"}`.
+
+**Box interface**: `type: interface` with `boitier: true` is picked from a list of the network interfaces of the target box, as the box reports them (name and addresses, `eth0 — 192.168.1.20/24`), on the hub, the local page and the SSH menu. When optional, the field offers "All" (empty value); with `multiple: true`, several interfaces are sent separated by a space. The value is checked against the known interfaces. Box offline, or agent older than 0.3.0 that does not report its interfaces: the field stays the free input of a `type: interface` (one name, checked by its form). A hub or an agent older than 1.0.1 ignores `boitier` and keeps that free input: the manifest is not refused. `boitier` on another type is refused.
+
+```yaml
+parametres:
+  - id: interfaces
+    type: interface
+    boitier: true
+    multiple: true
+    libelle: Interfaces
+```
 
 **Roles**: `roles` among `sauvegarde-config` ("Save the configuration" button), `inventaire` ("Read" button of the forms); with `familles` among `cisco-ios`, `cisco-iosxe`. The hub picks the script published to the box, with the highest version, that carries the role; it never runs a script on its own. The former `inventaire-stockage` role, used by no screen, is refused at import (a script already on the hub still runs, without it). "Update IOS" offers the scripts that have an `image` parameter of type `fichier`.
 

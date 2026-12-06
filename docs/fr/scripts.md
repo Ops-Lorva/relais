@@ -79,7 +79,18 @@ chmod +x run.sh && zip -r show-version.zip relais.yaml run.sh
 | `compatibilite`, `notes` | texte libre affiché |
 | `roles`, `familles` | ce que le hub peut demander au script (ci-dessous) |
 
-**Paramètres** : `id` (`^[a-z][a-z0-9_]{0,31}$`, devient `RELAIS_PARAM_<ID>`), `type`, `libelle`, `aide`, `requis`, `defaut`, `multiple`, `min`, `max`, `motif`, `options`, `source`, `filtre`, `visible_si`, `dossier`. Types : `texte`, `nombre`, `choix`, `case`, `ip`, `reseau`, `vlan`, `interface`, `mot_de_passe`, `identifiant`, `fichier`, `port_console`. `source: interfaces` ou `vlans` propose ce qu'a lu un script de rôle `inventaire` ; `source: script` appelle `run.sh --lister <id>` (sans paramètres ni secrets, 10 s au plus), qui écrit une valeur JSON par ligne : une chaîne, ou `{"valeur": "…", "libelle": "…", "groupe": "…"}`.
+**Paramètres** : `id` (`^[a-z][a-z0-9_]{0,31}$`, devient `RELAIS_PARAM_<ID>`), `type`, `libelle`, `aide`, `requis`, `defaut`, `multiple`, `min`, `max`, `motif`, `options`, `source`, `filtre`, `visible_si`, `dossier`, `boitier`. Types : `texte`, `nombre`, `choix`, `case`, `ip`, `reseau`, `vlan`, `interface`, `mot_de_passe`, `identifiant`, `fichier`, `port_console`. `source: interfaces` ou `vlans` propose ce qu'a lu un script de rôle `inventaire` ; `source: script` appelle `run.sh --lister <id>` (sans paramètres ni secrets, 10 s au plus), qui écrit une valeur JSON par ligne : une chaîne, ou `{"valeur": "…", "libelle": "…", "groupe": "…"}`.
+
+**Interface du boîtier** : `type: interface` avec `boitier: true` se choisit dans une liste des interfaces réseau du boîtier visé, telles qu'il les remonte (nom et adresses, `eth0 — 192.168.1.20/24`), sur le hub, la page locale et le menu SSH. Facultatif, le champ propose « Toutes » (valeur vide) ; avec `multiple: true`, plusieurs interfaces partent séparées par une espace. La valeur est vérifiée contre les interfaces connues. Boîtier hors ligne, ou agent antérieur à la 0.3.0 qui ne remonte pas ses interfaces : le champ reste la saisie libre d'un `type: interface` (un nom, validé par sa forme). Un hub ou un agent antérieur à la 1.0.1 ignore `boitier` et garde cette saisie libre : le manifeste n'est pas refusé. `boitier` sur un autre type est refusé.
+
+```yaml
+parametres:
+  - id: interfaces
+    type: interface
+    boitier: true
+    multiple: true
+    libelle: Interfaces
+```
 
 **Rôles** : `roles` parmi `sauvegarde-config` (bouton « Sauvegarder la configuration »), `inventaire` (bouton « Lire » des formulaires) ; avec `familles` parmi `cisco-ios`, `cisco-iosxe`. Le hub prend le script publié vers le boîtier, de plus haute version, qui porte le rôle ; il ne lance jamais un script de lui-même. L'ancien rôle `inventaire-stockage`, qu'aucun écran n'utilise, est refusé à l'import (un script déjà sur le hub tourne encore, sans lui). « Mettre à jour l'IOS » propose les scripts qui ont un paramètre `image` de type `fichier`.
 

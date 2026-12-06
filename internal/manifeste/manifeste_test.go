@@ -238,3 +238,21 @@ func TestRolesValides(t *testing.T) {
 		})
 	}
 }
+
+// TestParametreInterfaceDuBoitier : « boitier: true » sur un paramètre de
+// type interface demande une interface réseau du boîtier ; sur un autre
+// type, il est refusé.
+func TestParametreInterfaceDuBoitier(t *testing.T) {
+	y := strings.Replace(exempleSpec, "    type: fichier", "    type: interface\n    boitier: true\n    multiple: true", 1)
+	m, err := Lire([]byte(y))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := m.Parametres[0]; !p.Boitier || !p.InterfaceDuBoitier() {
+		t.Errorf("paramètre : %+v", p)
+	}
+	_, err = Lire([]byte(strings.Replace(exempleSpec, "    type: fichier", "    type: texte\n    boitier: true", 1)))
+	if err == nil || !strings.Contains(err.Error(), "boitier") {
+		t.Errorf("boitier sur un texte : %v", err)
+	}
+}

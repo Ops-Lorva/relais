@@ -26,6 +26,7 @@
   "box.scripts.keys.error": "This key is no longer pending.",
   "box.scripts.step": "Step {0}",
   "box.scripts.group.ports": "Console ports",
+  "box.scripts.all_interfaces": "All",
   "box.scripts.group.hosts": "Seen devices",
   "box.scripts.destination.site": "Site folder",
   "box.scripts.destination.library": "Library",

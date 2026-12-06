@@ -505,3 +505,31 @@ func TestHorsLigneDerniereLecture(t *testing.T) {
 	absent(t, corps, "Caméra hall")
 	contient(t, corps, `name="connexion" value="ssh:192.0.2.9"`)
 }
+
+// TestInterfaceDuBoitierPageLocale : un paramètre « interface du boîtier »
+// se choisit dans les interfaces du boîtier (« Toutes » pour vide), validé
+// contre elles ; sans interface connue, la saisie libre d'avant.
+func TestInterfaceDuBoitierPageLocale(t *testing.T) {
+	f, m := fauxAvecScripts()
+	m.liste = append(m.liste, scripts.Script{Slug: "decouverte", Version: "1.0", Nom: "Découverte", Public: "technicien",
+		Manifeste: manifeste.Manifeste{Nom: "Découverte", Public: "technicien", Besoin: []string{"reseau"},
+			Parametres: []manifeste.Parametre{{ID: "iface", Type: "interface", Boitier: true, Multiple: true, Libelle: "Interfaces"}}}})
+	f.EtatBoitier.Reseau.Interfaces = []agentproto.InterfaceReseau{{Nom: "eth0", Type: "ethernet", Etat: "up", Adresses: []string{"192.0.2.10/24"}}}
+	h := Nouveau(f, t.TempDir())
+	corps := demander(t, h, "GET", "/scripts/lancer/decouverte/1.0", nil, "").Body.String()
+	contient(t, corps, `<select name="iface" multiple`, `<option value="">Toutes</option>`, `<option value="eth0">eth0 — 192.0.2.10/24</option>`)
+	if w := poster(t, h, "/scripts/lancer/decouverte/1.0", url.Values{"iface": {"eth9"}}); w.Code != http.StatusUnprocessableEntity || len(m.lances()) != 0 {
+		t.Fatalf("interface inconnue : %d %v", w.Code, m.lances())
+	}
+	if w := poster(t, h, "/scripts/lancer/decouverte/1.0", url.Values{"iface": {"eth0"}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("lancement : %d %s", w.Code, w.Body.String())
+	}
+	if l := m.lances(); len(l) != 1 || l[0].Params["iface"] != "eth0" {
+		t.Fatalf("demande : %+v", l)
+	}
+	f.EtatBoitier.Reseau.Interfaces = nil
+	contient(t, demander(t, h, "GET", "/scripts/lancer/decouverte/1.0", nil, "").Body.String(), `name="iface"`)
+	if strings.Contains(demander(t, h, "GET", "/scripts/lancer/decouverte/1.0", nil, "").Body.String(), "<select name=\"iface\"") {
+		t.Error("liste sans interface connue")
+	}
+}

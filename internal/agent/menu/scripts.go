@@ -86,12 +86,15 @@ func (m *menu) nomScript(s scripts.Script) string {
 	return n + " · " + s.Version
 }
 
-// contexte : ports du boîtier, équipements vus (voisins, passerelle,
+// contexte : ports et interfaces réseau du boîtier, équipements vus (voisins, passerelle,
 // hôtes du dernier scan) en SSH, listes lues sur le script, destinations
 // hors ligne. Aucun identifiant : pas de coffre sur le boîtier.
 func (m *menu) contexte(s scripts.Script) formulaire.Contexte {
 	e := m.svc.Etat()
 	c := formulaire.Contexte{ModeTechnicien: true, Listes: map[string][]formulaire.Option{}}
+	for _, i := range e.Reseau.Interfaces {
+		c.InterfacesBoitier = append(c.InterfacesBoitier, formulaire.OptionInterface(i.Nom, i.Adresses))
+	}
 	for _, p := range e.Ports {
 		lib := p.ID
 		if p.Nom != "" {
@@ -404,7 +407,8 @@ func (m *menu) demanderChamp(titre string, c formulaire.Champ, valeurs map[strin
 	}
 }
 
-// demanderListe : liste numérotée, « — » pour un champ facultatif, et
+// demanderListe : liste numérotée, « — » pour un champ facultatif
+// (« Toutes » pour une interface du boîtier), et
 // une saisie libre si le champ la permet. Une seule option imposée est
 // prise sans rien demander (port console unique).
 func (m *menu) demanderListe(titre string, c formulaire.Champ, info []string, valeurs map[string][]string) bool {
@@ -414,7 +418,11 @@ func (m *menu) demanderListe(titre string, c formulaire.Champ, info []string, va
 	}
 	var noms, vals []string
 	if !c.Requis {
-		noms, vals = append(noms, "—"), append(vals, "")
+		vide := "—"
+		if c.Source == formulaire.SourceBoitier {
+			vide = i18n.T(m.langue, "menu.scripts.all_interfaces")
+		}
+		noms, vals = append(noms, vide), append(vals, "")
 	}
 	for _, o := range c.Options {
 		lib := o.Libelle

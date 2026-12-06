@@ -67,6 +67,8 @@ func champDe(p manifeste.Parametre, c Contexte) Champ {
 			ch.LuLe = c.Lectures[p.ID]
 			ch.Relire = ARelire(ch.LuLe, now)
 		}
+	case p.InterfaceDuBoitier() && c.InterfacesBoitier != nil:
+		ch.Source, ch.Options = SourceBoitier, c.InterfacesBoitier
 	case p.Type == "choix":
 		for _, o := range p.Options {
 			ch.Options = append(ch.Options, Option{Valeur: o, Libelle: o})

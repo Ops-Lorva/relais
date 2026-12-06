@@ -26,6 +26,7 @@
   "box.scripts.keys.error": "Esta clave ya no está pendiente.",
   "box.scripts.step": "Paso {0}",
   "box.scripts.group.ports": "Puertos de consola",
+  "box.scripts.all_interfaces": "Todas",
   "box.scripts.group.hosts": "Equipos vistos",
   "box.scripts.destination.site": "Carpeta del sitio",
   "box.scripts.destination.library": "Biblioteca",

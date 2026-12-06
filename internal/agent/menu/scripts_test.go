@@ -301,3 +301,24 @@ func TestHorsLigneDerniereLectureMenu(t *testing.T) {
 		t.Fatalf("demande %+v", l)
 	}
 }
+
+// TestInterfaceDuBoitierMenu : un paramètre « interface du boîtier » se
+// choisit dans la liste numérotée des interfaces du boîtier, « Toutes »
+// pour vide.
+func TestInterfaceDuBoitierMenu(t *testing.T) {
+	f, m := fauxScripts()
+	f.EtatBoitier.Reseau.Interfaces = []agentproto.InterfaceReseau{{Nom: "eth0", Type: "ethernet", Etat: "up", Adresses: []string{"192.0.2.10/24"}}}
+	m.liste = []scripts.Script{{Slug: "decouverte", Version: "1.0", Nom: "Découverte", Public: "technicien",
+		Manifeste: manifeste.Manifeste{Nom: "Découverte", Public: "technicien", Besoin: []string{"reseau"},
+			Parametres: []manifeste.Parametre{{ID: "iface", Type: "interface", Boitier: true, Libelle: "Interfaces"}}}}}
+	m.fin = agentproto.ExecutionFin{ID: "l-1", Code: 0}
+	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "8121", apres: "exit\rqq", fini: m.fini})
+	for _, s := range []string{"1 Toutes", "2 eth0 — 192.0.2.10/24"} {
+		if !strings.Contains(ecran, s) {
+			t.Errorf("%q absent de l'écran :\n%s", s, ecran)
+		}
+	}
+	if l := m.lances(); len(l) != 1 || l[0].Params["iface"] != "eth0" {
+		t.Fatalf("lancés : %+v", l)
+	}
+}

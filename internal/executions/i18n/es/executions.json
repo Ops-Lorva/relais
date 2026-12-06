@@ -17,6 +17,7 @@
   "executions.field.connection": "Conexión",
   "executions.field.destination": "Guardar el resultado en",
   "executions.field.typed": "O escribir",
+  "executions.field.all_interfaces": "Todas",
   "executions.group.ports": "Puertos de consola",
   "executions.group.equipment": "Direcciones declaradas",
   "executions.group.scan": "Hosts del último escaneo",

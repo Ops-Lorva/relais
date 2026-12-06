@@ -198,6 +198,9 @@ func (h *hub) champs(ctx context.Context, u *app.Utilisateur, b boitier, m manif
 		types[f.Valeur] = f.typ
 	}
 	c.Identifiants = identifiantsDe(ctx, h.d, u, b.ID, c.Ports)
+	if c.InterfacesBoitier, err = interfacesBoitier(ctx, h.d, b); err != nil {
+		return nil, lu, err
+	}
 	if m.Depose {
 		c.Destinations, c.DestinationDefaut, err = bibliotheque.Destinations(ctx, h.d, u, b.ID)
 		if err != nil {
@@ -254,6 +257,29 @@ func (h *hub) listesEquipement(b boitier, m manifeste.Manifeste, c *formulaire.C
 		c.Lectures[p.ID] = l.le
 	}
 	return lu
+}
+
+// interfacesBoitier rend les interfaces réseau que le boîtier en ligne a
+// remontées dans son état (formulaire.OptionInterface) ; nil hors ligne
+// ou d'un agent qui ne les remonte pas : les paramètres « interface du
+// boîtier » restent une saisie libre.
+func interfacesBoitier(ctx context.Context, d *app.Deps, b boitier) ([]formulaire.Option, error) {
+	if !b.EnLigne {
+		return nil, nil
+	}
+	var brut string
+	if err := d.DB.QueryRowContext(ctx, `SELECT IFNULL(reseau_json, '') FROM boitiers WHERE id = ?`, b.ID).Scan(&brut); err != nil {
+		return nil, err
+	}
+	var r agentproto.Reseau
+	if json.Unmarshal([]byte(brut), &r) != nil || len(r.Interfaces) == 0 {
+		return nil, nil
+	}
+	l := make([]formulaire.Option, 0, len(r.Interfaces))
+	for _, i := range r.Interfaces {
+		l = append(l, formulaire.OptionInterface(i.Nom, i.Adresses))
+	}
+	return l, nil
 }
 
 // ports rend les ports console du boîtier, avec leur nom affiché

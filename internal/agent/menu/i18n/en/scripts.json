@@ -27,6 +27,7 @@
   "menu.scripts.field.connection": "Connection",
   "menu.scripts.field.destination": "Store the result in",
   "menu.scripts.field.typed": "Type a value",
+  "menu.scripts.all_interfaces": "All",
   "menu.scripts.list.read_at": "Read on the device on {0}",
   "menu.scripts.list.never_read": "Never read on the device: run the inventory",
   "menu.scripts.field.address": "Type an address",

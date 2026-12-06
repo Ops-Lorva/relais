@@ -11,7 +11,7 @@
 
 {{define "terminal-champ"}}<div{{with .Visible}} data-visible-si="{{.}}"{{end}} data-champ="{{.ID}}">
 {{- if eq .Type "case"}}<label class="ck"><input type="checkbox" name="{{.ID}}" value="true"{{if .Coche}} checked{{end}}> {{.Libelle}}</label>
-{{- else if .EstListe}}<label>{{.Libelle}}{{if .Requis}} *{{end}}<select class="sel" name="{{.ID}}"{{if .Multiple}} multiple size="5"{{end}}>{{if or (and (not .Requis) (not .Multiple)) (and (eq .Type "identifiant") (not .Valeurs))}}<option value="">—</option>{{end}}
+{{- else if .EstListe}}<label>{{.Libelle}}{{if .Requis}} *{{end}}<select class="sel" name="{{.ID}}"{{if .Multiple}} multiple size="5"{{end}}>{{if and (eq .Source "boitier") (not .Requis)}}<option value="">{{t "executions.field.all_interfaces"}}</option>{{else if or (and (not .Requis) (not .Multiple)) (and (eq .Type "identifiant") (not .Valeurs))}}<option value="">—</option>{{end}}
 {{- range .Groupes}}{{if .Nom}}<optgroup label="{{.Nom}}">{{end}}{{range .Options}}<option value="{{.Valeur}}"{{if $.Choisi .Valeur}} selected{{end}}>{{.Libelle}}</option>{{end}}{{if .Nom}}</optgroup>{{end}}{{end}}</select></label>
 {{- if .Libre}}<label>{{t "executions.field.typed"}}<input class="in" type="text" name="{{.ID}}__libre" value="{{.Saisie}}" autocomplete="off" spellcheck="false"></label>{{end}}
 {{- if .Manuel}}<details class="plus"><summary class="btn sm">{{t "executions.terminal.manual"}}</summary><div class="form1" style="margin-top:12px"><label>{{t "executions.credential.user"}}<input class="in" type="text" name="{{.ID}}__user" autocomplete="off" spellcheck="false" autocapitalize="off"></label>

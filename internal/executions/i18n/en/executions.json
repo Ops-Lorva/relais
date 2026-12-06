@@ -17,6 +17,7 @@
   "executions.field.connection": "Connection",
   "executions.field.destination": "Store the result in",
   "executions.field.typed": "Or type",
+  "executions.field.all_interfaces": "All",
   "executions.group.ports": "Console ports",
   "executions.group.equipment": "Declared addresses",
   "executions.group.scan": "Hosts from the last scan",

@@ -152,14 +152,18 @@ func (p *pageScripts) champs(r *http.Request, s scripts.Script, technicien bool)
 	return formulaire.Construire(s.Manifeste, p.contexte(r, s, technicien))
 }
 
-// contexte : ports du boîtier, équipements vus (voisins, passerelle,
-// hôtes du dernier scan) joignables en SSH, listes lues sur le script ;
+// contexte : ports et interfaces réseau du boîtier, équipements vus
+// (voisins, passerelle, hôtes du dernier scan) joignables en SSH, listes
+// lues sur le script ;
 // destinations hors ligne (site, bibliothèque, exécution seulement) en
 // technicien. Aucun identifiant : pas de coffre sur le boîtier.
 func (p *pageScripts) contexte(r *http.Request, s scripts.Script, technicien bool) formulaire.Contexte {
 	langue := langueDe(r)
 	e := p.a.s.Etat()
 	c := formulaire.Contexte{ModeTechnicien: technicien, Listes: map[string][]formulaire.Option{}}
+	for _, i := range e.Reseau.Interfaces {
+		c.InterfacesBoitier = append(c.InterfacesBoitier, formulaire.OptionInterface(i.Nom, i.Adresses))
+	}
 	for _, port := range e.Ports {
 		lib := port.ID
 		if port.Nom != "" {
