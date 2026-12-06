@@ -19,7 +19,7 @@ Rien de particulier à faire : aucune migration, aucune variable nouvelle, aucun
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.1`, puis :
+2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.2`, puis :
 
    ```sh
    docker compose pull && docker compose up -d
@@ -62,14 +62,14 @@ Copiez l'archive hors du serveur. Pour revenir en arrière, restaurez cette arch
 
 ### 2. Hub
 
-Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.1`, puis :
+Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.2`, puis :
 
 ```sh
 docker compose pull && docker compose up -d
 docker compose logs -f relais-hub
 ```
 
-Depuis une 0.6.x, reprenez aussi le `docker-compose.yml` du tag `hub-1.0.1` si le vôtre ne publie pas `2222:2222` (rebond SSH), et ouvrez ce port.
+Depuis une 0.6.x, reprenez aussi le `docker-compose.yml` du tag `hub-1.0.2` si le vôtre ne publie pas `2222:2222` (rebond SSH), et ouvrez ce port.
 
 Les migrations s'appliquent au démarrage. **Rien n'est supprimé.**
 
@@ -115,7 +115,7 @@ Un hub 0.1 à 0.5 passe directement en 1.0.1. Les migrations s'appliquent dans l
 
 Sauvegardez d'abord. Depuis la 0.1, copiez le volume `relais_data` : `relais-hub backup` n'existe pas encore. Puis, en plus de l'[étape 2](#2-hub) :
 
-1. Reprenez le `docker-compose.yml` et le `.env.example` du tag `hub-1.0.1`. Ils publient `51820/udp` (tunnel) et `2222/tcp` (rebond), et ajoutent le volume `relais_backup`. Ouvrez ces deux ports.
+1. Reprenez le `docker-compose.yml` et le `.env.example` du tag `hub-1.0.2`. Ils publient `51820/udp` (tunnel) et `2222/tcp` (rebond), et ajoutent le volume `relais_backup`. Ouvrez ces deux ports.
 2. Depuis la 0.1, ajoutez à `.env` `RELAIS_PUBLIC_URL`, `RELAIS_WG_ENDPOINT` et `RELAIS_HOST_NETWORKS` ([Installer le hub](hub-install.md#2-configuration)). `RELAIS_AGENT_URL` devient le lien de secours, en `https://`.
 3. Depuis la 0.1, chaque compte inscrit un second facteur à sa prochaine connexion. Le PIN technicien commun laisse place à un PIN par utilisateur (Mon compte › Accès terrain). Un admin choisit ensuite le réseau du tunnel dans Réglages › Tunnel et rebond.
 

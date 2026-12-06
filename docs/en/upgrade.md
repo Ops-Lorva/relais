@@ -19,7 +19,7 @@ Nothing special to do: no migration, no new variable, no new port.
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.1`, then:
+2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.2`, then:
 
    ```sh
    docker compose pull && docker compose up -d
@@ -62,14 +62,14 @@ Copy the archive off the server. To roll back, restore that archive with the old
 
 ### 2. Hub
 
-In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.1`, then:
+In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.0.2`, then:
 
 ```sh
 docker compose pull && docker compose up -d
 docker compose logs -f relais-hub
 ```
 
-From a 0.6.x, also take the `docker-compose.yml` of the `hub-1.0.1` tag if yours does not publish `2222:2222` (SSH jump host), and open that port.
+From a 0.6.x, also take the `docker-compose.yml` of the `hub-1.0.2` tag if yours does not publish `2222:2222` (SSH jump host), and open that port.
 
 Migrations run at startup. **Nothing is deleted.**
 
@@ -115,7 +115,7 @@ A 0.1 to 0.5 hub goes straight to 1.0.1. Migrations run in order at startup, tho
 
 Back up first. From 0.1, copy the `relais_data` volume: `relais-hub backup` does not exist yet. Then, on top of [step 2](#2-hub):
 
-1. Take the `docker-compose.yml` and `.env.example` of the `hub-1.0.1` tag. They publish `51820/udp` (tunnel) and `2222/tcp` (jump host), and add the `relais_backup` volume. Open both ports.
+1. Take the `docker-compose.yml` and `.env.example` of the `hub-1.0.2` tag. They publish `51820/udp` (tunnel) and `2222/tcp` (jump host), and add the `relais_backup` volume. Open both ports.
 2. From 0.1, add to `.env` `RELAIS_PUBLIC_URL`, `RELAIS_WG_ENDPOINT` and `RELAIS_HOST_NETWORKS` ([Install the hub](hub-install.md#2-configuration)). `RELAIS_AGENT_URL` becomes the fallback link, in `https://`.
 3. From 0.1, every account enrolls a second factor at its next sign-in. The shared technician PIN gives way to one PIN per user (My account › Field access). An admin then picks the tunnel network in Settings › Tunnel and jump host.
 
