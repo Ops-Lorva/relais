@@ -44,6 +44,8 @@
   "sources.error.header": "Nom d'en-tête invalide",
   "sources.error.type": "Type de source inconnu",
   "sources.error.secret": "Secret invalide",
+  "sources.error.github_revision": "Révision GitHub illisible",
+  "sources.error.role_removed": "roles : {0} retiré en 1.0.0, aucun écran ne s'en sert : à ôter du manifeste",
   "journal.source_added": "Ajoute une source",
   "journal.source_changed": "Modifie une source",
   "journal.source_disabled": "Désactive une source",

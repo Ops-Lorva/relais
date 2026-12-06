@@ -44,6 +44,8 @@
   "sources.error.header": "Invalid header name",
   "sources.error.type": "Unknown source type",
   "sources.error.secret": "Invalid secret",
+  "sources.error.github_revision": "Unreadable GitHub revision",
+  "sources.error.role_removed": "roles: {0} removed in 1.0.0, no screen uses it: remove it from the manifest",
   "journal.source_added": "Added a source",
   "journal.source_changed": "Changed a source",
   "journal.source_disabled": "Disabled a source",

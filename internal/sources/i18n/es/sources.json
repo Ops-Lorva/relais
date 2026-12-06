@@ -44,6 +44,8 @@
   "sources.error.header": "Nombre de encabezado no válido",
   "sources.error.type": "Tipo de fuente desconocido",
   "sources.error.secret": "Secreto no válido",
+  "sources.error.github_revision": "Revisión de GitHub ilegible",
+  "sources.error.role_removed": "roles: {0} retirado en 1.0.0, ninguna pantalla lo usa: quítelo del manifiesto",
   "journal.source_added": "Añade una fuente",
   "journal.source_changed": "Modifica una fuente",
   "journal.source_disabled": "Desactiva una fuente",

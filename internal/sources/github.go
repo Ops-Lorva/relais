@@ -142,6 +142,9 @@ func echapperRef(ref string) string {
 // Conflict (« Git Repository is empty. ») sur commits/{ref}.
 var errDepotVide = errors.New("dépôt vide")
 
+// errRevisionGitHub : GitHub a répondu sans SHA lisible.
+var errRevisionGitHub = errors.New("révision GitHub illisible")
+
 // revisionGitHub rend le SHA du dernier commit de la branche, errDepotVide
 // si le dépôt n'a aucun commit.
 func revisionGitHub(ctx context.Context, s Source, jeton string) (string, error) {
@@ -163,7 +166,7 @@ func revisionGitHub(ctx context.Context, s Source, jeton string) (string, error)
 	if rev == "" || strings.ContainsFunc(rev, func(r rune) bool {
 		return !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f')
 	}) {
-		return "", errors.New("révision GitHub illisible")
+		return "", errRevisionGitHub
 	}
 	return rev, nil
 }
