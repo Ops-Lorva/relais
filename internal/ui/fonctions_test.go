@@ -3,9 +3,11 @@ package ui
 import (
 	"database/sql"
 	"html/template"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -227,5 +229,34 @@ func TestAvecListeBlanche(t *testing.T) {
 	}
 	if _, err := avec(base, "sel"); err == nil {
 		t.Error("paire incomplète acceptée")
+	}
+}
+
+// TestEmpreinteCourte : début, « … », cinq derniers caractères ; une
+// empreinte courte reste entière.
+func TestEmpreinteCourte(t *testing.T) {
+	for e, attendu := range map[string]string{
+		"SHA256:RMIffPnaTdvXq0Lk2s9Hh3uYvB1wPz8aE4fJcZc4MQ": "SHA256:RMIffPnaTdv…Zc4MQ",
+		"SHA256:court": "SHA256:court",
+		"":             "",
+	} {
+		if v := empreinteCourte(e); v != attendu {
+			t.Errorf("%q : %q, attendu %q", e, v, attendu)
+		}
+	}
+}
+
+// TestGabaritEmpreinte : l'empreinte courte à l'écran, entière dans title
+// et copiée au clic ; base charge copier.js.
+func TestGabaritEmpreinte(t *testing.T) {
+	g := Analyser(fstest.MapFS{"gabarits/e.html": {Data: []byte(`{{define "contenu"}}{{template "empreinte" .Donnees}}{{end}}`)}}, "gabarits/*.html")
+	w := httptest.NewRecorder()
+	Afficher(w, httptest.NewRequest("GET", "/", nil), g, "e", Page{Donnees: "SHA256:RMIffPnaTdvXq0Lk2s9Hh3uYvB1wPz8aE4fJcZc4MQ"})
+	corps := w.Body.String()
+	for _, m := range []string{`<button type="button" class="empr mono" title="SHA256:RMIffPnaTdvXq0Lk2s9Hh3uYvB1wPz8aE4fJcZc4MQ" data-copier="SHA256:RMIffPnaTdvXq0Lk2s9Hh3uYvB1wPz8aE4fJcZc4MQ">SHA256:RMIffPnaTdv…Zc4MQ</button>`,
+		`<script src="/static/js/copier.js"></script>`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("sans %q :\n%s", m, corps)
+		}
 	}
 }

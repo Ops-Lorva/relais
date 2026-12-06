@@ -18,8 +18,8 @@
 <div class="term"><span class="badge{{if or .HorsLigne .Attention}} ko{{else}} up{{end}}">{{if .HorsLigne}}{{t "ui.device.offline" (depuis .Tete.VuLe)}}{{else}}{{.Badge}}{{end}}</span>
 {{- with .CleChangee}}
 
-{{t "console.ssh.host_key_known"}}  <span class="mono">{{.Retenue}}</span>
-{{t "console.ssh.host_key_seen"}}  <span class="mono">{{.Vue}}</span>
+{{t "console.ssh.host_key_known"}}  {{template "empreinte" .Retenue}}
+{{t "console.ssh.host_key_seen"}}  {{template "empreinte" .Vue}}
 {{if .Admin}}
 <form method="post" action="/devices/{{$id}}/connections/{{$x.Valeur}}/hostkey" data-elevation><input type="hidden" name="retour" value="terminal"><input type="hidden" name="empreinte" value="{{.Vue}}"><button class="btn sm warn" type="submit">{{t "console.ssh.host_key_accept"}}</button></form>{{end}}{{end}}</div>
 {{- end}}

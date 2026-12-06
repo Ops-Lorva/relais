@@ -46,6 +46,12 @@ func TestAjouterCle(t *testing.T) {
 	if !strings.HasPrefix(empreinte, "SHA256:") || !strings.Contains(w.Body.String(), html(empreinte)) || !strings.Contains(w.Body.String(), "portable") {
 		t.Fatal("clé absente du profil")
 	}
+	// Carte étroite : empreinte tronquée au milieu, entière dans title et
+	// copiée au clic.
+	court := empreinte[:18] + "…" + empreinte[len(empreinte)-5:]
+	if !strings.Contains(w.Body.String(), `title="`+html(empreinte)+`" data-copier="`+html(empreinte)+`">`+html(court)+`</button>`) {
+		t.Errorf("empreinte non tronquée :\n%s", w.Body.String())
+	}
 	var typ, enBase string
 	if err := d.DB.QueryRow(`SELECT type, empreinte FROM cles_ssh WHERE utilisateur_id = ?`, id).Scan(&typ, &enBase); err != nil {
 		t.Fatal(err)

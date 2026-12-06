@@ -768,7 +768,9 @@ func TestSSHCleChangeeRefusee(t *testing.T) {
 	b.hub(admin).ServeHTTP(w, apptest.EnLangue(httptest.NewRequest("GET", "/devices/1/terminal?c=ssh%3A192.0.2.10", nil), "fr"))
 	// html/template écrit « + » &#43; ; le navigateur le relit « + ».
 	corps = strings.ReplaceAll(w.Body.String(), "&#43;", "+")
-	for _, m := range []string{`action="/devices/1/connections/ssh:192.0.2.10/hostkey"`, `data-elevation`, `name="empreinte" value="` + connexions.Empreinte(a.CleVue) + `"`, connexions.Empreinte(ancienne)} {
+	courte := func(e string) string { return e[:18] + "…" + e[len(e)-5:] }
+	for _, m := range []string{`action="/devices/1/connections/ssh:192.0.2.10/hostkey"`, `data-elevation`, `name="empreinte" value="` + connexions.Empreinte(a.CleVue) + `"`,
+		`title="` + connexions.Empreinte(ancienne) + `"`, `>` + courte(connexions.Empreinte(ancienne)) + `</button>`, `>` + courte(connexions.Empreinte(a.CleVue)) + `</button>`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("page admin : manque %q", m)
 		}

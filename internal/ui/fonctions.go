@@ -56,7 +56,20 @@ func fonctions(langue string) template.FuncMap {
 		"cable":    cable,
 		"estAdmin": estAdmin,
 		"avec":     avec,
+		// empreinteCourte : gabarit « empreinte » (composants.html).
+		"empreinteCourte": empreinteCourte,
 	}
+}
+
+// empreinteCourte tronque une empreinte SSH au milieu pour un tableau ou
+// une carte étroite : 18 premiers caractères (« SHA256: » et 11 de plus),
+// « … », 5 derniers.
+func empreinteCourte(e string) string {
+	r := []rune(e)
+	if len(r) <= 18+1+5 {
+		return e
+	}
+	return string(r[:18]) + "…" + string(r[len(r)-5:])
 }
 
 // parametres sont les seuls paramètres d'adresse que avec garde ou pose ;
