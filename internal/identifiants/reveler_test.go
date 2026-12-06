@@ -116,9 +116,10 @@ func TestRevelerValeurs(t *testing.T) {
 			}
 		}
 	}
-	// Fiche de l'admin : même bloc, toujours sans valeur.
+	// Fiche de l'admin : « Voir » pose les valeurs dans les champs,
+	// toujours sans valeur dans la page servie.
 	corps := envoyer(h, "GET", fiche, nil, c[admin.ID]).Body.String()
-	if !strings.Contains(corps, `data-reveler="`+chemin+`"`) || strings.Contains(corps, mdpEssai) || strings.Contains(corps, "PRIVATE KEY") {
+	if !strings.Contains(corps, `data-voir-champs="`+chemin+`"`) || !strings.Contains(corps, `src="/static/js/reveler-champs.js"`) || strings.Contains(corps, mdpEssai) || strings.Contains(corps, "PRIVATE KEY") {
 		t.Errorf("fiche :\n%s", corps)
 	}
 	// Création, modification, retrait : toujours admin.

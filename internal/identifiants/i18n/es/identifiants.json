@@ -28,6 +28,8 @@
   "journal.credential_retired": "Retira la credencial",
   "journal.credential_used": "Usa la credencial",
   "journal.credential_revealed": "Revela la credencial",
+  "journal.credential_history_revealed": "Revela los valores anteriores de la credencial",
+  "credentials.history": "Valores anteriores",
   "credentials.to_file.title": "Por ordenar",
   "credentials.to_file.action": "Ordenar aquí",
   "journal.credential_filed": "Ordena la credencial",

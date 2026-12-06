@@ -28,6 +28,8 @@
   "journal.credential_retired": "Retire l'identifiant",
   "journal.credential_used": "Utilise l'identifiant",
   "journal.credential_revealed": "Révèle l'identifiant",
+  "journal.credential_history_revealed": "Révèle les anciennes valeurs de l'identifiant",
+  "credentials.history": "Anciennes valeurs",
   "credentials.to_file.title": "À ranger",
   "credentials.to_file.action": "Ranger ici",
   "journal.credential_filed": "Range l'identifiant",

@@ -28,6 +28,8 @@
   "journal.credential_retired": "Retired credential",
   "journal.credential_used": "Used credential",
   "journal.credential_revealed": "Revealed credential",
+  "journal.credential_history_revealed": "Revealed previous values of credential",
+  "credentials.history": "Previous values",
   "credentials.to_file.title": "To file",
   "credentials.to_file.action": "File here",
   "journal.credential_filed": "Filed credential",

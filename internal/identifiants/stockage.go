@@ -144,7 +144,9 @@ func inserer(ctx context.Context, d *app.Deps, u *app.Utilisateur, i Identifiant
 }
 
 // modifier change nom, portée et cible ; une valeur vide de v garde la
-// valeur scellée, une clé de effacer la retire.
+// valeur scellée, une clé de effacer la retire. Une valeur remplacée ou
+// effacée passe dans identifiants_historique, scellée, avec la date et
+// l'auteur ; une valeur postée égale à l'ancienne ne change rien.
 func modifier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, i Identifiant, v map[string]string, effacer []string) error {
 	if _, err := lire(ctx, d, id); err != nil {
 		return err
@@ -152,23 +154,61 @@ func modifier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, i 
 	if err := i.nettoyer(ctx, d); err != nil {
 		return err
 	}
+	cols := make([]string, len(champs))
+	anciens := make([][]byte, len(champs))
+	dest := make([]any, len(champs))
+	for k, c := range champs {
+		cols[k], dest[k] = c.Colonne, &anciens[k]
+	}
+	tx, err := d.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := tx.QueryRowContext(ctx, `SELECT `+strings.Join(cols, ", ")+` FROM identifiants WHERE id = ?`, id).Scan(dest...); err != nil {
+		return err
+	}
 	site, boitier, port := i.cibles()
+	maintenant := time.Now().Unix()
 	sets := []string{"nom = ?", "portee = ?", "site_id = ?", "boitier_id = ?", "port_id = ?", "modifie_le = ?"}
-	args := []any{i.Nom, i.Portee, site, boitier, port, time.Now().Unix()}
-	for _, c := range champs {
+	args := []any{i.Nom, i.Portee, site, boitier, port, maintenant}
+	for k, c := range champs {
 		switch {
 		case v[c.Cle] != "":
+			if len(anciens[k]) > 0 {
+				clair, err := d.Cles.Ouvrir(anciens[k])
+				if err != nil {
+					return fmt.Errorf("identifiants: %d, %s illisible", id, c.Colonne) // jamais la valeur
+				}
+				pareil := string(clair) == v[c.Cle]
+				clear(clair)
+				if pareil {
+					continue
+				}
+			}
 			b, err := d.Cles.Sceller([]byte(v[c.Cle]))
 			if err != nil {
 				return err
 			}
 			sets, args = append(sets, c.Colonne+" = ?"), append(args, b)
-		case slices.Contains(effacer, c.Cle):
+		case slices.Contains(effacer, c.Cle) && len(anciens[k]) > 0:
 			sets = append(sets, c.Colonne+" = NULL")
+		default:
+			continue
+		}
+		if len(anciens[k]) == 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO identifiants_historique (identifiant_id, champ, valeur, remplace_le, remplace_par, remplace_par_nom)
+			VALUES (?, ?, ?, ?, ?, ?)`, id, c.Colonne, anciens[k], maintenant, u.ID, u.Nom); err != nil {
+			return err
 		}
 	}
 	args = append(args, id)
-	if _, err := d.DB.ExecContext(ctx, `UPDATE identifiants SET `+strings.Join(sets, ", ")+` WHERE id = ? AND retire_le IS NULL`, args...); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE identifiants SET `+strings.Join(sets, ", ")+` WHERE id = ? AND retire_le IS NULL`, args...); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	ecrireJournal(ctx, d, u, i, "journal.credential_updated")

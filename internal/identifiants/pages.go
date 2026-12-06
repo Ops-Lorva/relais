@@ -32,6 +32,11 @@ type formulaireDonnees struct {
 	Site   site
 	Champs []string // colonnes, dans l'ordre
 	Tete   fiche.TeteSite
+	// Reveler : POST qui rend les valeurs à poser dans les champs, vide
+	// sans le droit de voir les mots de passe ; Historique : anciennes
+	// valeurs.
+	Reveler    string
+	Historique vueHistorique
 }
 
 // tete lit l'en-tête de la fiche du site s, onglet Identifiants.
@@ -112,6 +117,14 @@ func afficherFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, f f
 	titre := i18n.TC(r.Context(), "credentials.new.title")
 	if f.ID != 0 {
 		titre = f.Nom
+		if f.Historique.Anciennes, err = anciennes(r.Context(), d, f.ID); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		if app.UtilisateurDe(r.Context()).Peut(droits.IdentifiantsVoir) {
+			base := f.Site.Chemin() + "/" + strconv.FormatInt(f.ID, 10)
+			f.Reveler, f.Historique.Adresse = base+"/reveal", base+"/history/reveal"
+		}
 	}
 	p := ui.Page{Titre: titre, Nav: "sites", Donnees: f}
 	if erreur != nil {
@@ -123,16 +136,18 @@ func afficherFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, f f
 
 // lireValeurs lit les valeurs postées et les champs à effacer. Les
 // valeurs ne repartent jamais vers un gabarit ; portée et cible postées
-// sont ignorées : elles viennent de l'adresse.
+// sont ignorées : elles viennent de l'adresse. Avec « revele » (valeurs
+// posées dans les champs par « Voir »), un champ vidé est effacé.
 func lireValeurs(r *http.Request) (map[string]string, []string) {
 	v := map[string]string{}
 	var effacer []string
+	revele := r.PostFormValue("revele") != ""
 	for _, c := range champs {
 		v[c.Cle] = r.PostFormValue(c.Colonne)
 		if c.Colonne != "cle_ssh" {
 			v[c.Cle] = strings.TrimSpace(v[c.Cle])
 		}
-		if r.PostFormValue("effacer_"+c.Colonne) != "" {
+		if r.PostFormValue("effacer_"+c.Colonne) != "" || revele && v[c.Cle] == "" {
 			effacer = append(effacer, c.Cle)
 		}
 	}

@@ -58,6 +58,12 @@ Site › Identifiants liste les identifiants du site. Leurs valeurs s'affichent 
 - Chaque affichage est noté au journal : qui, l'identifiant, le site. Jamais la valeur.
 - Créer, modifier et retirer un identifiant demandent le droit « Identifiants ». Voir [Groupes de droits](security.md#groupes-de-droits).
 
+Sur la fiche d'un identifiant :
+
+- **Voir** pose les valeurs dans les champs, en clair, sous élévation. **Masquer** les remet en points. Une fois les valeurs posées, un champ vidé est effacé à l'enregistrement.
+- Sans « Voir », un champ laissé vide garde sa valeur ; la case « Effacer » la retire.
+- **Anciennes valeurs** : chaque valeur remplacée ou effacée y reste, avec la date et l'auteur du changement. « Voir » les affiche, sous élévation ; c'est noté au journal.
+
 Pourquoi c'est ouvert : voir [Sécurité](security.md#modèle-de-confiance).
 
 ## Lancer un script

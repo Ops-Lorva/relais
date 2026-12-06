@@ -73,6 +73,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/retire", eleve(retirerPage))
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/file", eleve(rangerPage))
 	// Révéler : tout utilisateur qui voit le site, sous élévation.
+	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/history/reveal", siteVu(gerer(auth.Droit(auth.ExigerElevation(d, avec(revelerHistorique)), droits.IdentifiantsVoir))))
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/reveal", auth.Droit(siteVu(auth.ExigerElevation(d, avec(revelerPage))), droits.IdentifiantsVoir))
 	mux.HandleFunc("POST /sites/credentials/file", gerer(auth.ExigerElevation(d, avec(rangerListe))))
 

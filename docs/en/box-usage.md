@@ -58,6 +58,12 @@ Site › Credentials lists the site's credentials. Their values show as ●●�
 - Every display is written to the audit log: who, the credential, the site. Never the value.
 - Creating, editing and removing a credential require the "Credentials" right. See [Rights groups](security.md#rights-groups).
 
+On a credential's page:
+
+- **Show** puts the values in the fields, in clear, with elevation. **Hide** turns them back into dots. Once the values are in the fields, an emptied field is cleared on save.
+- Without "Show", a field left empty keeps its value; the "Clear" box removes it.
+- **Previous values**: every replaced or cleared value stays there, with the date and the author of the change. "Show" displays them, with elevation; it is written to the audit log.
+
 Why it is open: see [Security](security.md#trust-model).
 
 ## Run a script
