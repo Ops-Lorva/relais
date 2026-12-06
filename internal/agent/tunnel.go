@@ -41,6 +41,10 @@ const (
 // ErrNoyau : le noyau n'a pas WireGuard (module absent).
 var ErrNoyau = errors.New("agent: WireGuard absent du noyau")
 
+// ErrPointAcces : le point d'accès du hub ne se résout pas (DNS du site
+// muet) ; rien n'a été touché sur l'interface.
+var ErrPointAcces = errors.New("point d'accès")
+
 // ConfigInterface est la configuration complète de l'interface WireGuard.
 type ConfigInterface struct {
 	Nom       string
@@ -356,11 +360,16 @@ func (t *Tunnel) verifier() bool {
 		t.mu.Unlock()
 	case depuis > delaiHandshake:
 		// Le point d'accès a pu changer d'adresse : on le résout de nouveau.
-		if err := t.Monter(); err != nil {
+		// S'il ne se résout pas, l'interface garde sa configuration et
+		// reste posée : son URL reste essayée, le tunnel revient avec le
+		// réseau du site.
+		err := t.Monter()
+		if err != nil {
 			log.Printf("tunnel : %v", err)
-		} else {
+		}
+		if err == nil || errors.Is(err, ErrPointAcces) {
 			t.mu.Lock()
-			t.cause = CauseUDPBloque
+			t.pose, t.cause = true, CauseUDPBloque
 			t.mu.Unlock()
 		}
 	}

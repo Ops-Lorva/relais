@@ -198,7 +198,7 @@ func (c *Client) essayer(ctx context.Context) (connecte bool, err error) {
 			erreurs = append(erreurs, err)
 			continue
 		}
-		return true, c.session(ctx, ws, urls[:i])
+		return true, c.session(ctx, ws, u)
 	}
 	return false, errors.Join(erreurs...)
 }
@@ -261,10 +261,12 @@ func (c *Client) repond(ctx context.Context, url string) bool {
 	return true
 }
 
-// session tient une connexion ouverte. preferees sont les URL à essayer
-// de nouveau toutes les c.Retour : dès que l'une répond, la session se
-// termine par ErrReconnecter pour y retourner.
-func (c *Client) session(ctx context.Context, ws *websocket.Conn, preferees []string) error {
+// session tient une connexion ouverte par url. Toutes les c.Retour, les
+// URL que c.URLs place avant elle sont essayées de nouveau : dès que l'une
+// répond, la session se termine par ErrReconnecter pour y retourner. La
+// liste est relue à chaque fois : le tunnel peut y entrer après la
+// connexion (monté de nouveau au retour du DNS).
+func (c *Client) session(ctx context.Context, ws *websocket.Conn, url string) error {
 	defer ws.CloseNow()
 	// Même limite que le hub (512 Kio par message).
 	ws.SetReadLimit(512 << 10)
@@ -298,16 +300,12 @@ func (c *Client) session(ctx context.Context, ws *websocket.Conn, preferees []st
 	defer ping.Stop()
 	etat := time.NewTicker(periodeEtat)
 	defer etat.Stop()
-	var retour <-chan time.Time
-	if len(preferees) > 0 {
-		periode := c.Retour
-		if periode <= 0 {
-			periode = retourDefaut
-		}
-		t := time.NewTicker(periode)
-		defer t.Stop()
-		retour = t.C
+	periode := c.Retour
+	if periode <= 0 {
+		periode = retourDefaut
 	}
+	retour := time.NewTicker(periode)
+	defer retour.Stop()
 	revocation := c.canalRevocation()
 	for {
 		select {
@@ -320,8 +318,8 @@ func (c *Client) session(ctx context.Context, ws *websocket.Conn, preferees []st
 		case err := <-finLecture:
 			lue = true
 			return err
-		case <-retour:
-			for _, u := range preferees {
+		case <-retour.C:
+			for _, u := range c.preferees(url) {
 				if c.repond(ctx, u) {
 					ws.Close(websocket.StatusGoingAway, "retour au tunnel")
 					return ErrReconnecter
@@ -345,6 +343,17 @@ func (c *Client) session(ctx context.Context, ws *websocket.Conn, preferees []st
 			}
 		}
 	}
+}
+
+// preferees rend les URL que c.URLs place avant url.
+func (c *Client) preferees(url string) []string {
+	urls := c.urls()
+	for i, u := range urls {
+		if u == url {
+			return urls[:i]
+		}
+	}
+	return urls
 }
 
 type session struct {

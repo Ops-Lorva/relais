@@ -44,7 +44,7 @@ func (l *LienNoyau) Configurer(cfg ConfigInterface) error {
 	}
 	pointAcces, err := net.ResolveUDPAddr("udp", cfg.Pair.PointAcces)
 	if err != nil {
-		return fmt.Errorf("point d'accès %s : %w", cfg.Pair.PointAcces, err)
+		return fmt.Errorf("%w %s : %w", ErrPointAcces, cfg.Pair.PointAcces, err)
 	}
 
 	conn, err := rtnetlink.Dial(nil)

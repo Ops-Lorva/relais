@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -11,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -431,3 +434,176 @@ func TestURLsHTTP(t *testing.T) {
 		})
 	}
 }
+
+// hubCoupable est un faux hub qui, coupé, laisse pendre toute requête
+// sans réponse (Internet ou UDP du site perdus).
+type hubCoupable struct {
+	srv     *httptest.Server
+	conns   chan *websocket.Conn
+	coupe   atomic.Bool
+	accepte atomic.Int32
+}
+
+func nouveauHubCoupable(t *testing.T) *hubCoupable {
+	h := &hubCoupable{conns: make(chan *websocket.Conn, 8)}
+	h.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h.coupe.Load() {
+			<-r.Context().Done()
+			return
+		}
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		h.accepte.Add(1)
+		h.conns <- c
+		<-r.Context().Done()
+	}))
+	t.Cleanup(h.srv.Close)
+	return h
+}
+
+func (h *hubCoupable) url() string { return h.srv.URL + "/agent/v1" }
+
+func (h *hubCoupable) connexion(t *testing.T, delai time.Duration) *websocket.Conn {
+	t.Helper()
+	select {
+	case c := <-h.conns:
+		t.Cleanup(func() { c.CloseNow() })
+		return c
+	case <-time.After(delai):
+		t.Fatalf("aucune connexion en %v", delai)
+		return nil
+	}
+}
+
+// TestRetourAuTunnelApresCoupure reproduit la coupure Internet du
+// boîtier de production : tunnel et URL publique injoignables, puis la
+// nouvelle résolution du point d'accès échoue (DNS du site muet) ; le
+// secours revient le premier. Quand tout revient, l'agent retourne au
+// tunnel en moins d'une période de retour.
+func TestRetourAuTunnelApresCoupure(t *testing.T) {
+	tunnel, secours := nouveauHubCoupable(t), nouveauHubCoupable(t)
+	lien := &lienFaux{}
+	e := &agentclient.EtatLocal{BoitierID: 4, Jeton: "j", CleWGPrivee: "k", HTTPAutorise: true}
+	tun := NouveauTunnel(t.TempDir(), lien, e)
+	horloge := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	var hmu sync.Mutex
+	tun.maintenant = func() time.Time { hmu.Lock(); defer hmu.Unlock(); return horloge }
+	avancer := func(d time.Duration) { hmu.Lock(); horloge = horloge.Add(d); hmu.Unlock() }
+	m := messageTunnel("127.0.0.2", "127.0.0.0/8", tunnel.url(), 1)
+	m.URLSecours = secours.url()
+	if err := tun.Appliquer(m); err != nil {
+		t.Fatal(err)
+	}
+	const retour = 300 * time.Millisecond
+	c := &agentclient.Client{
+		Jeton:   "j",
+		URLs:    tun.URLs,
+		Retour:  retour,
+		Bonjour: func() agentproto.Bonjour { return agentproto.Bonjour{VersionProto: agentproto.VersionProto} },
+		Etat:    func() agentproto.Etat { return agentproto.Etat{} },
+	}
+	ctx, annuler := context.WithCancel(context.Background())
+	fini := make(chan struct{})
+	go func() { c.Executer(ctx); close(fini) }()
+	t.Cleanup(func() { annuler(); <-fini })
+	ws := tunnel.connexion(t, 10*time.Second)
+	lireJusqua(t, ws, agentproto.TBonjour)
+
+	// Coupure : plus rien ne répond, la connexion tombe.
+	tunnel.coupe.Store(true)
+	secours.coupe.Store(true)
+	ws.CloseNow()
+	// Plus de handshake depuis 3 min : le point d'accès ne se résout pas.
+	lien.mu.Lock()
+	lien.err = fmt.Errorf("%w relais-wg.example:51820 : lookup relais-wg.example on 8.8.4.4:53: i/o timeout", ErrPointAcces)
+	lien.mu.Unlock()
+	avancer(4 * time.Minute)
+	tun.verifier()
+
+	// L'URL publique revient la première : l'agent s'y connecte.
+	secours.coupe.Store(false)
+	ws2 := secours.connexion(t, time.Minute)
+	lireJusqua(t, ws2, agentproto.TBonjour)
+	// Le hub lit la connexion (fermeture négociée au retour au tunnel).
+	go func() {
+		for {
+			if _, _, err := ws2.Read(context.Background()); err != nil {
+				return
+			}
+		}
+	}()
+
+	// Tout revient (l'interface, intacte, refait sa poignée de main).
+	lien.mu.Lock()
+	lien.err = nil
+	lien.etat = agentproto.EtatTunnel{Actif: true, Handshake: horloge.Unix()}
+	lien.mu.Unlock()
+	tunnel.coupe.Store(false)
+	ws3 := tunnel.connexion(t, retour+delaiRetourTest)
+	lireJusqua(t, ws3, agentproto.TBonjour)
+}
+
+// delaiRetourTest : marge de l'essai du tunnel et de la reconnexion.
+const delaiRetourTest = 5 * time.Second
+
+// TestUDPBloqueDurablement : le tunnel ne monte jamais ; l'agent reste
+// sur le secours sans se reconnecter en boucle ni remplir le journal.
+func TestUDPBloqueDurablement(t *testing.T) {
+	tunnel, secours := nouveauHubCoupable(t), nouveauHubCoupable(t)
+	tunnel.coupe.Store(true)
+	lien := &lienFaux{}
+	e := &agentclient.EtatLocal{BoitierID: 4, Jeton: "j", CleWGPrivee: "k", HTTPAutorise: true}
+	tun := NouveauTunnel(t.TempDir(), lien, e)
+	m := messageTunnel("127.0.0.2", "127.0.0.0/8", tunnel.url(), 1)
+	m.URLSecours = secours.url()
+	if err := tun.Appliquer(m); err != nil {
+		t.Fatal(err)
+	}
+	journal := &journalTest{}
+	c := &agentclient.Client{
+		Jeton:   "j",
+		URLs:    tun.URLs,
+		Retour:  100 * time.Millisecond,
+		Log:     log.New(journal, "", 0),
+		Bonjour: func() agentproto.Bonjour { return agentproto.Bonjour{VersionProto: agentproto.VersionProto} },
+		Etat:    func() agentproto.Etat { return agentproto.Etat{} },
+	}
+	ctx, annuler := context.WithCancel(context.Background())
+	fini := make(chan struct{})
+	go func() { c.Executer(ctx); close(fini) }()
+	t.Cleanup(func() { annuler(); <-fini })
+	ws := secours.connexion(t, 10*time.Second)
+	lireJusqua(t, ws, agentproto.TBonjour)
+
+	// Plusieurs périodes de retour : chaque essai du tunnel échoue.
+	time.Sleep(8 * delaiEssaiTunnel)
+	if n := secours.accepte.Load(); n != 1 {
+		t.Fatalf("%d connexions au secours, 1 attendue", n)
+	}
+	if tunnel.accepte.Load() != 0 {
+		t.Fatal("connexion par le tunnel bloqué")
+	}
+	if j := journal.String(); j != "" {
+		t.Fatalf("journal : %q", j)
+	}
+}
+
+// delaiEssaiTunnel : durée d'un essai du tunnel sans réponse
+// (agentclient.delaiPrefere).
+const delaiEssaiTunnel = 3 * time.Second
+
+type journalTest struct {
+	mu sync.Mutex
+	b  []byte
+}
+
+func (j *journalTest) Write(p []byte) (int, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.b = append(j.b, p...)
+	return len(p), nil
+}
+
+func (j *journalTest) String() string { j.mu.Lock(); defer j.mu.Unlock(); return string(j.b) }

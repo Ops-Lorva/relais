@@ -611,6 +611,31 @@ func TestBasculeSecours(t *testing.T) {
 	}
 }
 
+// TestRetourVersUneURLApparue : connecté au secours alors que le tunnel
+// n'était pas monté (URL absente de la liste), l'agent y retourne dès que
+// le tunnel apparaît dans URLs, sans attendre une autre coupure.
+func TestRetourVersUneURLApparue(t *testing.T) {
+	tunnel := nouveauHub(t, "jeton")
+	secours := nouveauHub(t, "jeton")
+	c := nouveauClient(secours, "jeton")
+	c.URLAgent = ""
+	var monte atomic.Bool
+	c.URLs = func() []string {
+		if monte.Load() {
+			return []string{tunnel.url(), secours.url()}
+		}
+		return []string{secours.url()}
+	}
+	c.Retour = 200 * time.Millisecond
+	lancer(t, c)
+	ws := secours.connexion()
+	attendre(t, ws, agentproto.TBonjour)
+
+	monte.Store(true)
+	ws2 := tunnel.connexion()
+	attendre(t, ws2, agentproto.TBonjour)
+}
+
 func TestGestionnaires(t *testing.T) {
 	h := nouveauHub(t, "jeton")
 	c := nouveauClient(h, "jeton")
