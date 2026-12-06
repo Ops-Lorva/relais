@@ -145,3 +145,33 @@ func TestOngletsSansDefilementVertical(t *testing.T) {
 		t.Fatalf("règle .tabs : %s", corps)
 	}
 }
+
+// TestLoginColonneBornee : la colonne de la grille .login ne s'élargit pas
+// au contenu sans retour à la ligne de sa boîte (rangée .subtabs de la page
+// locale du boîtier) ; sinon la page déborde du téléphone et le bouton de
+// déconnexion sort de l'écran.
+func TestLoginColonneBornee(t *testing.T) {
+	css, _ := FS.ReadFile("static/relais.css")
+	s := string(css)
+	i := strings.Index(s, ":is(.nu,dialog:not(.dlg)) .login{")
+	if i < 0 {
+		t.Fatal("règle .login absente")
+	}
+	if corps := s[i : i+strings.Index(s[i:], "}")]; !strings.Contains(corps, "grid-template-columns:minmax(0,1fr)") {
+		t.Fatalf("règle .login : %s", corps)
+	}
+}
+
+// TestSousOngletsSansDefilementVertical : comme .tabs, la rangée .subtabs
+// défile en largeur sur téléphone, jamais d'un pixel en hauteur.
+func TestSousOngletsSansDefilementVertical(t *testing.T) {
+	css, _ := FS.ReadFile("static/relais.css")
+	s := string(css)
+	i := strings.Index(s, ":is(.nu,dialog:not(.dlg)) .subtabs{")
+	if i < 0 {
+		t.Fatal("règle .subtabs absente")
+	}
+	if corps := s[i : i+strings.Index(s[i:], "}")]; !strings.Contains(corps, "overflow-x:auto") || !strings.Contains(corps, "overflow-y:hidden") {
+		t.Fatalf("règle .subtabs : %s", corps)
+	}
+}

@@ -397,7 +397,7 @@ body.nu{background:var(--bg)}
 :is(.nu,dialog:not(.dlg)) .hrow .right{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
 :is(.nu,dialog:not(.dlg)) .meta{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;color:var(--muted)}
 :is(.nu,dialog:not(.dlg)) .meta b{color:var(--ink);font-weight:600}
-:is(.nu,dialog:not(.dlg)) .subtabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto}
+:is(.nu,dialog:not(.dlg)) .subtabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden}
 :is(.nu,dialog:not(.dlg)) .subtabs a,:is(.nu,dialog:not(.dlg)) .subtabs span{padding:7px 12px;font-size:14.5px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;display:flex;align-items:center;gap:6px;text-decoration:none}
 :is(.nu,dialog:not(.dlg)) .subtabs .on{color:var(--ink);border-color:var(--cable)}
 :is(.nu,dialog:not(.dlg)) .subtabs .cab{width:14px;height:14px}
@@ -444,7 +444,7 @@ body.nu{background:var(--bg)}
 :is(.nu,dialog:not(.dlg)) .timeline b{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--cable)}
 
 /* Pages nues : connexion, installation, erreur. */
-:is(.nu,dialog:not(.dlg)) .login{display:grid;place-items:center;background:var(--bg);min-height:100vh;padding:16px}
+:is(.nu,dialog:not(.dlg)) .login{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;background:var(--bg);min-height:100vh;padding:16px}
 :is(.nu,dialog:not(.dlg)) .login .box{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:26px;width:min(380px,100%);display:flex;flex-direction:column;gap:14px}
 :is(.nu,dialog:not(.dlg)) .login .box.large{width:min(460px,100%)}
 :is(.nu,dialog:not(.dlg)) .login .btn{padding:11px}
