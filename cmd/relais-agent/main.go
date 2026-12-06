@@ -139,6 +139,13 @@ func appairer(args []string, sortie io.Writer, dossier string) error {
 		}
 		*nomHote = h
 	}
+	// En root, l'état s'écrit sous l'identité du propriétaire du dossier
+	// (relais) : agent.json reste lisible par le service, quel que soit
+	// l'appelant. Le tunnel est alors monté par le service, qui a
+	// CAP_NET_ADMIN, comme après install.sh --reappairer.
+	if err := abandonnerPrivileges(dossier); err != nil {
+		return err
+	}
 	ctx, fin := context.WithTimeout(context.Background(), 30*time.Second)
 	defer fin()
 	return appairerHub(ctx, sortie, dossier, *hub, *code, *nomHote, *httpAutorise || httpAutoriseEnv())

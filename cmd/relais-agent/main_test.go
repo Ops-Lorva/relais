@@ -608,6 +608,52 @@ func TestAbandonPrivilegesEnRoot(t *testing.T) {
 	}
 }
 
+// TestAppairerEnRootDonneLEtatAuService : « relais-agent appairer » lancé
+// en root laisse agent.json au propriétaire du dossier d'état (relais pour
+// le service), en 0600, comme install.sh --reappairer : sinon le service
+// s'arrête sur « permission denied ».
+func TestAppairerEnRootDonneLEtatAuService(t *testing.T) {
+	if hub := os.Getenv("RELAIS_TEST_APPAIRER_HUB"); hub != "" {
+		err := lancer([]string{"appairer", "--insecure-http", "--hub", hub, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"},
+			&bytes.Buffer{}, os.Getenv("RELAIS_TEST_APPAIRER_DOSSIER"))
+		if err != nil {
+			fmt.Println("erreur", err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	if os.Geteuid() != 0 {
+		t.Skip("demande root")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(agentproto.ReponseAppairage{BoitierID: 6, Nom: "Relais-06", JetonAgent: "neuf", URLAgent: "wss://hub.example.test/agent/v1"})
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	// Le parent de t.TempDir est en 0700 : nobody doit pouvoir le traverser.
+	if err := os.Chmod(filepath.Dir(dir), 0o711); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(dir, 65534, 65534); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestAppairerEnRootDonneLEtatAuService$")
+	cmd.Env = append(os.Environ(), "RELAIS_TEST_APPAIRER_HUB="+srv.URL, "RELAIS_TEST_APPAIRER_DOSSIER="+dir)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%s %v", out, err)
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(filepath.Join(dir, "agent.json"), &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.Uid != 65534 || st.Gid != 65534 || st.Mode&0o7777 != 0o600 {
+		t.Fatalf("agent.json %d:%d %o, attendu 65534:65534 600", st.Uid, st.Gid, st.Mode&0o7777)
+	}
+}
+
 // TestServiceRevoqueRevientAuxReglagesInstallation : révoqué, le boîtier
 // renomme reglages.json et redemande au système les valeurs
 // d'installation, sans attendre un redémarrage.
