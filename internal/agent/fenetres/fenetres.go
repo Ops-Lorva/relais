@@ -35,7 +35,10 @@ type Fenetres struct {
 	ouvertes map[string]*fenetre
 	// fermees : fermées (Fermer), pas encore conclues (Conclure), dans
 	// l'ordre de fermeture.
-	fermees   []fermee
+	fermees []fermee
+	// conclues : conclues (Conclure) pendant le transfert d'un dépôt
+	// admis sans adresse connue, jusqu'à la fin de ce transfert.
+	conclues  map[string]*fenetre
 	surRetenu func(Retenu, bool)
 }
 
@@ -50,6 +53,11 @@ type fenetre struct {
 	depots  int        // admis sans adresse connue
 	anonyme netip.Addr // source du dépôt admis sans adresse connue
 	retenus []Retenu
+	// enCours : dépôts admis sans adresse connue dont le transfert n'est
+	// pas fini (ni Retenir, ni Abandonner, ni Rendre).
+	enCours int
+	// garder : verdict de Conclure, pour un transfert qui finit après.
+	garder bool
 }
 
 // Retenu est un dépôt admis sans adresse connue, gardé hors du dossier des
@@ -68,7 +76,7 @@ type Admission struct {
 
 // Nouvelles rend un registre vide.
 func Nouvelles() *Fenetres {
-	return &Fenetres{ouvertes: map[string]*fenetre{}}
+	return &Fenetres{ouvertes: map[string]*fenetre{}, conclues: map[string]*fenetre{}}
 }
 
 // SurRetenus pose ce qui reçoit chaque dépôt retenu à la conclusion de son
@@ -151,27 +159,70 @@ func (f *Fenetres) Fermer(id string) {
 	}
 }
 
+// trouver rend la fenêtre de l'exécution id, ouverte, fermée ou conclue
+// pendant un transfert ; f.mu tenu.
+func (f *Fenetres) trouver(id string) *fenetre {
+	if w := f.ouvertes[id]; w != nil {
+		return w
+	}
+	for _, x := range f.fermees {
+		if x.id == id {
+			return x.w
+		}
+	}
+	return f.conclues[id]
+}
+
+// finTransfert note la fin d'un transfert admis sans adresse connue pour
+// id ; rend vrai si l'exécution était déjà conclue, et son verdict.
+// f.mu tenu.
+func (f *Fenetres) finTransfert(id string, w *fenetre) (conclue, garder bool) {
+	if w.enCours > 0 {
+		w.enCours--
+	}
+	if f.conclues[id] != w {
+		return false, false
+	}
+	if w.enCours == 0 {
+		delete(f.conclues, id)
+	}
+	return true, w.garder
+}
+
 // Retenir note le dépôt nom, reçu de source sans adresse connue, pour
-// l'exécution id ; il attend Conclure.
+// l'exécution id ; il attend Conclure. L'exécution déjà conclue (le
+// script a rendu la main avant la fin du transfert), il est gardé ou
+// écarté tout de suite selon son verdict.
 func (f *Fenetres) Retenir(id, nom string, source netip.Addr) {
+	if f == nil {
+		return
+	}
+	r := Retenu{Execution: id, Nom: nom, Source: source.Unmap()}
+	f.mu.Lock()
+	w := f.trouver(id)
+	garder, maintenant := false, w == nil
+	if w != nil {
+		if maintenant, garder = f.finTransfert(id, w); !maintenant {
+			w.retenus = append(w.retenus, r)
+		}
+	}
+	fn := f.surRetenu
+	f.mu.Unlock()
+	if maintenant && fn != nil {
+		fn(r, garder)
+	}
+}
+
+// Abandonner note l'échec du transfert d'un dépôt admis sans adresse
+// connue pour l'exécution id : rien à retenir.
+func (f *Fenetres) Abandonner(id string) {
 	if f == nil {
 		return
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if w := f.ouvertes[id]; w != nil {
-		w.retenus = append(w.retenus, Retenu{Execution: id, Nom: nom, Source: source.Unmap()})
-		return
-	}
-	// Fenêtre déjà fermée (transfert fini après la fin du script).
-	for _, x := range f.fermees {
-		if x.id == id {
-			x.w.retenus = append(x.w.retenus, Retenu{Execution: id, Nom: nom, Source: source.Unmap()})
-			return
-		}
-	}
-	if fn := f.surRetenu; fn != nil {
-		go fn(Retenu{Execution: id, Nom: nom, Source: source.Unmap()}, false)
+	if w := f.trouver(id); w != nil {
+		f.finTransfert(id, w)
 	}
 }
 
@@ -194,25 +245,45 @@ func (f *Fenetres) Conclure(id string, reussie bool) netip.Addr {
 			break
 		}
 	}
-	fn := f.surRetenu
-	f.mu.Unlock()
 	if w == nil {
+		f.mu.Unlock()
 		return netip.Addr{}
 	}
-	return conclure(w, reussie, fn)
+	intrus, garder := verdict(w, reussie)
+	retenus := w.retenus
+	w.retenus = nil
+	// Un transfert pas encore fini (le script a rendu la main dès la
+	// copie annoncée) suivra ce verdict à sa fin (Retenir).
+	if w.enCours > 0 {
+		w.garder = garder
+		f.conclues[id] = w
+	}
+	fn := f.surRetenu
+	f.mu.Unlock()
+	if fn != nil {
+		for _, r := range retenus {
+			fn(r, garder)
+		}
+	}
+	return intrus
 }
 
-func conclure(w *fenetre, reussie bool, fn func(Retenu, bool)) netip.Addr {
+// verdict rend l'intrus de w et s'il faut garder ses dépôts retenus.
+func verdict(w *fenetre, reussie bool) (netip.Addr, bool) {
 	var intrus netip.Addr
 	if w.anonyme.IsValid() && len(w.sources) > 0 && !w.sources[w.anonyme] {
 		intrus = w.anonyme
 	}
+	return intrus, reussie && !intrus.IsValid()
+}
+
+func conclure(w *fenetre, reussie bool, fn func(Retenu, bool)) {
+	_, garder := verdict(w, reussie)
 	if fn != nil {
 		for _, r := range w.retenus {
-			fn(r, reussie && !intrus.IsValid())
+			fn(r, garder)
 		}
 	}
-	return intrus
 }
 
 // Admettre dit si un dépôt de source est attendu, et par quelle
@@ -241,6 +312,7 @@ func (f *Fenetres) AdmettreDepot(source netip.Addr, maintenant time.Time) (Admis
 	for id, w := range f.ouvertes {
 		if len(w.sources) == 0 && w.depots == 0 && maintenant.Sub(w.ouverte) < DureeSansAdresse && !maintenant.Before(w.ouverte) {
 			w.depots++
+			w.enCours++
 			w.anonyme = source
 			return Admission{ID: id, SansAdresse: true}, true
 		}
@@ -257,6 +329,9 @@ func (f *Fenetres) Rendre(id string) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if w := f.trouver(id); w != nil {
+		f.finTransfert(id, w)
+	}
 	if w := f.ouvertes[id]; w != nil && w.depots > 0 {
 		w.depots--
 		if w.depots == 0 {

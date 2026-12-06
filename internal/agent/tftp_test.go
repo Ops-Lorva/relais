@@ -718,15 +718,25 @@ func TestIntrusPendantSauvegarde(t *testing.T) {
 }
 
 // TestRetenuGardeSiReussie : le dépôt sans adresse connue de l'équipement
-// part à la fin d'une exécution réussie, sous son nom, avec son exécution.
+// part à la fin d'une exécution réussie, sous son nom, avec son exécution,
+// même quand le serveur finit de le noter après la conclusion (le client
+// a reçu le dernier ACK, le script rend la main).
 func TestRetenuGardeSiReussie(t *testing.T) {
 	f, dir := fichiersVides(t)
+	var mu sync.Mutex
 	var annonces []agentproto.FichierDepose
 	f.Annoncer = func(m agentproto.Message) error {
 		var d agentproto.FichierDepose
 		m.Lire(&d)
+		mu.Lock()
 		annonces = append(annonces, d)
+		mu.Unlock()
 		return nil
+	}
+	lues := func() []agentproto.FichierDepose {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]agentproto.FichierDepose(nil), annonces...)
 	}
 	depots := filepath.Join(dir, DossierDepots)
 	fen := fenetres.Nouvelles()
@@ -736,15 +746,19 @@ func TestRetenuGardeSiReussie(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.RemonterDepots(context.Background())
-	if len(annonces) != 0 {
-		t.Fatalf("remonté avant la fin : %+v", annonces)
+	if l := lues(); len(l) != 0 {
+		t.Fatalf("remonté avant la fin : %+v", l)
 	}
 	fen.Fermer("l-10")
 	if fen.Conclure("l-10", true).IsValid() {
 		t.Fatal("intrus")
 	}
-	if len(annonces) != 1 || annonces[0].Nom != "sw-confg" || annonces[0].Execution != "l-10" {
-		t.Fatalf("annonces %+v", annonces)
+	limite := time.Now().Add(5 * time.Second)
+	for len(lues()) == 0 && time.Now().Before(limite) {
+		time.Sleep(time.Millisecond)
+	}
+	if l := lues(); len(l) != 1 || l[0].Nom != "sw-confg" || l[0].Execution != "l-10" {
+		t.Fatalf("annonces %+v", l)
 	}
 	if b, err := os.ReadFile(filepath.Join(depots, "sw-confg")); err != nil || string(b) != "hostname sw\n" {
 		t.Fatalf("dépôt : %q %v", b, err)

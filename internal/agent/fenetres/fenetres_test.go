@@ -207,3 +207,80 @@ func TestConclureBorne(t *testing.T) {
 		t.Fatalf("%d fermées, %d gardés, %d écartés", len(f.fermees), gardes, ecartes)
 	}
 }
+
+// TestTransfertFiniApresConclure : le script rend la main dès que
+// l'équipement affiche la fin de la copie, parfois avant que le serveur
+// TFTP ait noté le dépôt (Retenir) ; le dépôt suit alors l'issue de
+// l'exécution, jamais écarté d'office, et rien ne reste en attente.
+func TestTransfertFiniApresConclure(t *testing.T) {
+	cas := []struct {
+		nom      string
+		annonce  []netip.Addr
+		reussie  bool
+		garder   bool
+		finAvant bool // Fermer avant Conclure (le lanceur oublie l'exécution)
+	}{
+		{"réussie", nil, true, true, false},
+		{"réussie, fenêtre fermée", nil, true, true, true},
+		{"échouée", nil, false, false, false},
+		{"intrus", []netip.Addr{switch1}, true, false, false},
+	}
+	type verdict struct {
+		r      Retenu
+		garder bool
+	}
+	for _, c := range cas {
+		f := Nouvelles()
+		var vus []verdict
+		f.SurRetenus(func(r Retenu, garder bool) { vus = append(vus, verdict{r, garder}) })
+		f.Ouvrir("l-12", "console:console1", t0)
+		if a, ok := f.AdmettreDepot(autre, t0.Add(time.Second)); !ok || !a.SansAdresse {
+			t.Fatalf("%s : admission %+v %v", c.nom, a, ok)
+		}
+		for _, x := range c.annonce {
+			f.Ajouter("l-12", x)
+		}
+		if c.finAvant {
+			f.Fermer("l-12")
+		}
+		if intrus := f.Conclure("l-12", c.reussie); intrus.IsValid() != (len(c.annonce) > 0) {
+			t.Errorf("%s : intrus %v", c.nom, intrus)
+		}
+		if len(vus) != 0 {
+			t.Fatalf("%s : verdict avant la fin du transfert %+v", c.nom, vus)
+		}
+		f.Retenir("l-12", "sw-confg.retenu", autre)
+		if len(vus) != 1 || vus[0].garder != c.garder || vus[0].r != (Retenu{Execution: "l-12", Nom: "sw-confg.retenu", Source: autre}) {
+			t.Errorf("%s : verdicts %+v", c.nom, vus)
+		}
+		if len(f.conclues) != 0 {
+			t.Errorf("%s : exécution gardée après le transfert", c.nom)
+		}
+	}
+	// Transfert interrompu, ou refusé par un quota, après la conclusion :
+	// rien à remonter, rien qui reste.
+	for _, fin := range []func(*Fenetres){
+		func(f *Fenetres) { f.Abandonner("l-13") },
+		func(f *Fenetres) { f.Rendre("l-13") },
+	} {
+		f := Nouvelles()
+		appels := 0
+		f.SurRetenus(func(Retenu, bool) { appels++ })
+		f.Ouvrir("l-13", "", t0)
+		f.AdmettreDepot(autre, t0)
+		f.Conclure("l-13", true)
+		fin(f)
+		if appels != 0 || len(f.conclues) != 0 {
+			t.Errorf("%d verdicts, %d exécutions gardées", appels, len(f.conclues))
+		}
+	}
+	// Transfert fini avant la conclusion : plus rien d'attendu ensuite.
+	f := Nouvelles()
+	f.Ouvrir("l-14", "", t0)
+	f.AdmettreDepot(autre, t0)
+	f.Retenir("l-14", "sw-confg.retenu", autre)
+	f.Conclure("l-14", true)
+	if len(f.conclues) != 0 {
+		t.Error("exécution gardée sans transfert en cours")
+	}
+}

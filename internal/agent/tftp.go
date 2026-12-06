@@ -542,6 +542,9 @@ func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.A
 	}
 	nom, n, err := t.recevoir(ctx, r, q.depots, place, suffixe)
 	if err != nil {
+		if adm.SansAdresse {
+			q.fenetres.Abandonner(exec)
+		}
 		log.Printf("tftp %s : dépôt de %q : %v (%d octets)", client.Addr(), r.nom, err, n)
 		return
 	}
