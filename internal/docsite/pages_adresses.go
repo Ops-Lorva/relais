@@ -45,7 +45,10 @@ type reseauVueDonnees struct {
 	Site   site
 	Reseau Reseau
 	O      Occupation
-	Blocs  []bloc
+	// Blocs : le /24 montré du plan ; Bloc : son rang, de 1 à NbBlocs ;
+	// Prec, Suiv : rang des voisins, 0 au bout.
+	Blocs                     []bloc
+	Bloc, NbBlocs, Prec, Suiv int
 	// Adresse, Libelle : la saisie de la réservation.
 	Adresse, Libelle string
 	Ecrit            bool
@@ -80,8 +83,27 @@ func afficherReseauVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s si
 	}
 	o := Occuper(x, equipements, reservations, v.Hotes)
 	u := app.UtilisateurDe(ctx)
-	donnees := reseauVueDonnees{Site: s, Reseau: x, O: o, Blocs: blocs(o.Plan), Adresse: adresse, Libelle: libelle,
+	tous := blocs(o.Plan)
+	rang := 1
+	if n, err := strconv.Atoi(r.FormValue("b")); err == nil && n >= 1 && n <= len(tous) {
+		rang = n
+	} else if k := strings.LastIndexByte(adresse, '.'); k > 0 {
+		// Sans rang demandé : le /24 de l'adresse à réserver.
+		for i, b := range tous {
+			if b.Prefixe == adresse[:k+1] {
+				rang = i + 1
+			}
+		}
+	}
+	donnees := reseauVueDonnees{Site: s, Reseau: x, O: o, Adresse: adresse, Libelle: libelle,
 		Ecrit: u.Peut(droits.SiteDocumenter), Releve: v, Relever: relevable(x) && u.Peut(droits.OutilsLancer)}
+	if len(tous) > 0 {
+		donnees.Blocs, donnees.Bloc, donnees.NbBlocs = tous[rang-1:rang], rang, len(tous)
+		donnees.Prec = rang - 1
+		if rang < len(tous) {
+			donnees.Suiv = rang + 1
+		}
+	}
 	donnees.Vue = r.URL.Query().Get("vue")
 	if donnees.Vue != "releve" && donnees.Vue != "adresses" {
 		donnees.Vue = "adresses"
@@ -146,7 +168,11 @@ func adresseReserver(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	case err != nil:
 		echec(w, r, err)
 	default:
-		http.Redirect(w, r, s.Chemin()+"/"+strconv.FormatInt(x.ID, 10), http.StatusSeeOther)
+		cible := s.Chemin() + "/" + strconv.FormatInt(x.ID, 10)
+		if n, err := strconv.Atoi(r.PostFormValue("b")); err == nil && n > 1 {
+			cible += "?b=" + strconv.Itoa(n)
+		}
+		http.Redirect(w, r, cible, http.StatusSeeOther)
 	}
 }
 

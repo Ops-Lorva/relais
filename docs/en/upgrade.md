@@ -21,7 +21,7 @@ Only the hub changes. Boxes stay on agent 1.1.0. No new variable, no new port.
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.3.0`, then:
+2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.3.1`, then:
 
    ```sh
    docker compose pull && docker compose up -d

@@ -73,6 +73,8 @@ th.coche,td.coche{width:28px;padding-right:0}
 .legende{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0 16px;font-size:13px;color:var(--muted)}
 .legende span{display:inline-flex;align-items:center;gap:6px}
 .pt{width:10px;height:10px;border-radius:2px;display:inline-block;box-shadow:inset 0 0 0 1px var(--line)}
+.planav{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.planav .off{opacity:.35;cursor:default}
 .plan{display:grid;grid-template-columns:86px 1fr;gap:8px;align-items:start;margin:0 0 10px;max-width:980px}
 .plan>.mono{font-size:12px;padding-top:4px}
 .cases{display:grid;grid-template-columns:repeat(auto-fill,minmax(30px,1fr));gap:3px}

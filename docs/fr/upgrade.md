@@ -21,7 +21,7 @@ Seul le hub change. Les boîtiers restent en agent 1.1.0. Aucune variable nouvel
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.3.0`, puis :
+2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.3.1`, puis :
 
    ```sh
    docker compose pull && docker compose up -d

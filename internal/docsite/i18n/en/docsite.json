@@ -143,5 +143,7 @@
   "journal.site_rack_photo_retired": "Removed a photo of rack",
   "sitedoc.documented": "Documented",
   "sitedoc.survey.create_checked": "Create checked records",
-  "sitedoc.survey.check_all": "Check all"
+  "sitedoc.survey.check_all": "Check all",
+  "sitedoc.block.prev": "Previous addresses",
+  "sitedoc.block.next": "Next addresses"
 }

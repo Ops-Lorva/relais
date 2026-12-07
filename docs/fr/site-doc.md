@@ -16,7 +16,7 @@ La liste donne la **charge** de chaque réseau : adresses prises sur adresses ut
 
 Un clic sur un réseau ouvre sa page :
 
-- chaque adresse du sous-réseau en case, jusqu'à un /22 : passerelle, équipement, réservée, vue par un relevé, plage DHCP, libre ;
+- chaque adresse du sous-réseau en case, un /24 à la fois avec des flèches vers les suivants, jusqu'à un /22 : passerelle, équipement, réservée, vue par un relevé, plage DHCP, libre ;
 - **Réserver** une adresse avec un libellé ; un clic sur une case libre préremplit l'adresse. **Libérer** la rend ;
 - deux listes : **Relevé** (adresses vues, pas encore documentées) et **Documentées**.
 

@@ -16,7 +16,7 @@ The list gives the **load** of each network: addresses taken over usable address
 
 Clicking a network opens its page:
 
-- every address of the subnet as a cell, up to a /22: gateway, equipment, reserved, seen by a survey, DHCP range, free;
+- every address of the subnet as a cell, one /24 at a time with arrows to the next ones, up to a /22: gateway, equipment, reserved, seen by a survey, DHCP range, free;
 - **Reserve** an address with a label; clicking a free cell fills in the address. **Release** gives it back;
 - two lists: **Survey** (addresses seen, not documented yet) and **Documented**.
 

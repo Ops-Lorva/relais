@@ -143,5 +143,7 @@
   "journal.site_rack_photo_retired": "Retire une photo de la baie",
   "sitedoc.documented": "Documentées",
   "sitedoc.survey.create_checked": "Créer les fiches cochées",
-  "sitedoc.survey.check_all": "Tout cocher"
+  "sitedoc.survey.check_all": "Tout cocher",
+  "sitedoc.block.prev": "Adresses précédentes",
+  "sitedoc.block.next": "Adresses suivantes"
 }

@@ -357,7 +357,7 @@ func TestAdresses(t *testing.T) {
 		}
 	}
 	corps = envoyer("GET", "/sites/1/networks/1?a=192.168.8.30", nil, "marc").Body.String()
-	for _, m := range []string{`href="/sites/1/networks/1?a=192.168.8.30#reserver"`, `name="adresse" value="192.168.8.30"`, "/reservations/1/release", "/sites/1/networks/1/edit"} {
+	for _, m := range []string{`href="/sites/1/networks/1?b=1&amp;a=192.168.8.30#reserver"`, `name="adresse" value="192.168.8.30"`, "/reservations/1/release", "/sites/1/networks/1/edit"} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("page du réseau en écriture sans %q", m)
 		}
@@ -377,14 +377,32 @@ func TestAdresses(t *testing.T) {
 	if w := envoyer("POST", "/sites/1/networks/1/reserve", url.Values{"adresse": {"192.168.8.20"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Errorf("réserver de nouveau une adresse libérée : %d", w.Code)
 	}
-	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action IN ('journal.site_address_reserved', 'journal.site_address_released')`); n != 3 {
+	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action IN ('journal.site_address_reserved', 'journal.site_address_released') AND detail LIKE '192.168.8.%'`); n != 3 {
 		t.Errorf("journal : %d", n)
+	}
+	// Un /22 : un /24 à la fois, avec ses voisins.
+	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Gestion"}, "sous_reseau": {"10.60.0.0/22"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	corps = envoyer("GET", "/sites/1/networks/2", nil, "marc").Body.String()
+	if !strings.Contains(corps, `title="10.60.0.1"`) || strings.Contains(corps, `title="10.60.1.1"`) || !strings.Contains(corps, ">1/4<") || !strings.Contains(corps, `href="/sites/1/networks/2?b=2&amp;vue=adresses"`) {
+		t.Error("premier /24 d'un /22")
+	}
+	corps = envoyer("GET", "/sites/1/networks/2?b=4", nil, "marc").Body.String()
+	if !strings.Contains(corps, `title="10.60.3.254"`) || strings.Contains(corps, `title="10.60.0.1"`) || strings.Contains(corps, "?b=5") || !strings.Contains(corps, `name="b" value="4"`) {
+		t.Error("dernier /24 d'un /22")
+	}
+	if corps := envoyer("GET", "/sites/1/networks/2?a=10.60.2.7", nil, "marc").Body.String(); !strings.Contains(corps, ">3/4<") {
+		t.Error("le /24 de l'adresse à réserver")
+	}
+	if w := envoyer("POST", "/sites/1/networks/2/reserve", url.Values{"adresse": {"10.60.2.7"}, "b": {"3"}}, "marc"); w.Header().Get("Location") != "/sites/1/networks/2?b=3" {
+		t.Errorf("retour après réservation : %s", w.Header().Get("Location"))
 	}
 	// Un /16 : charge calculée, pas de plan.
 	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Grand"}, "sous_reseau": {"172.16.0.0/16"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
-	if corps := envoyer("GET", "/sites/1/networks/2", nil, "marc").Body.String(); strings.Contains(corps, `class="cases"`) || !strings.Contains(corps, "65534 libres") {
+	if corps := envoyer("GET", "/sites/1/networks/3", nil, "marc").Body.String(); strings.Contains(corps, `class="cases"`) || !strings.Contains(corps, "65534 libres") {
 		t.Error("grand réseau : plan dessiné ou charge absente")
 	}
 }
@@ -449,7 +467,7 @@ func TestReleve(t *testing.T) {
 	// Par défaut la liste du relevé : les adresses vues, non documentées.
 	corps = envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String()
 	for _, m := range []string{"3 prises", "2 vues, non documentées", "249 libres", "Relais-01", `href="/devices/1/tools/runs/o-neuf"`,
-		`class="c vue" href="/sites/1/networks/1?vue=releve" title="192.168.8.50 · nvr-hall · Hangzhou Hikvision Digital Technology"`, `name="a" value="192.168.8.50"`, `name="seule" value="192.168.8.51"`,
+		`class="c vue" href="/sites/1/networks/1?b=1&amp;vue=releve" title="192.168.8.50 · nvr-hall · Hangzhou Hikvision Digital Technology"`, `name="a" value="192.168.8.50"`, `name="seule" value="192.168.8.51"`,
 		"00:11:22:33:44:55", `href="/sites/1/networks/1?a=192.168.8.51#reserver"`, `action="/sites/1/networks/1/survey/create"`, "Créer les fiches cochées", `src="/static/js/cocher.js"`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("page avec relevé sans %q", m)
@@ -462,7 +480,7 @@ func TestReleve(t *testing.T) {
 	}
 	// L'autre liste : les adresses documentées, vues ou absentes du relevé.
 	corps = envoyer("GET", "/sites/1/networks/1?vue=adresses", nil, "marc").Body.String()
-	for _, m := range []string{`<span class="mono">AC:CC:8E:11:22:33</span>`, `<span class="muted">absente</span>`, ">Caméra 110</a>", `href="/sites/1/networks/1?vue=adresses" aria-current="page"`} {
+	for _, m := range []string{`<span class="mono">AC:CC:8E:11:22:33</span>`, `<span class="muted">absente</span>`, ">Caméra 110</a>", `href="/sites/1/networks/1?b=1&amp;vue=adresses" aria-current="page"`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("adresses documentées sans %q", m)
 		}
@@ -501,7 +519,7 @@ func TestReleve(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = '192.168.8.51' AND type = 'autre' AND adresse = '192.168.8.51' AND mac = ''`); n != 1 {
 		t.Error("fiche créée par le bouton de la ligne")
 	}
-	if corps := envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String(); !strings.Contains(corps, "Toutes les adresses relevées sont documentées") && !strings.Contains(corps, `href="/sites/1/networks/1?vue=adresses" aria-current="page"`) {
+	if corps := envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String(); !strings.Contains(corps, "Toutes les adresses relevées sont documentées") && !strings.Contains(corps, `href="/sites/1/networks/1?b=1&amp;vue=adresses" aria-current="page"`) {
 		t.Error("relevé entièrement documenté")
 	}
 	// Scan en cours : le bouton laisse la place au suivi.
