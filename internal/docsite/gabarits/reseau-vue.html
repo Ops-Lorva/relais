@@ -27,13 +27,14 @@
 {{- else}}<span class="c {{.Etat}}" title="{{.Adresse.Adresse}}{{with .Nom}} · {{.}}{{end}}">{{.Dernier}}</span>{{end}}{{end}}
 </div></div>
 {{- end}}
+
+</div><div class="rv-listes">
 {{- if and .Ecrit $x.SousReseau}}
 <form id="reserver" class="inl reserver" method="post" action="{{$base}}/reserve" autocomplete="off"><input type="hidden" name="b" value="{{.Bloc}}">
 <input class="in mono" type="text" name="adresse" value="{{.Adresse}}" placeholder="{{t "sitedoc.field.address"}}" aria-label="{{t "sitedoc.field.address"}}" spellcheck="false" required{{if .Adresse}} readonly{{end}}>
 <input class="in" type="text" name="libelle" value="{{.Libelle}}" placeholder="{{t "sitedoc.field.label"}}" aria-label="{{t "sitedoc.field.label"}}"{{if .Adresse}} autofocus{{end}}>
 <button class="btn pri" type="submit">{{t "sitedoc.reserve"}}</button></form>
 {{- end}}
-</div><div class="rv-listes">
 {{- if .Releve.Existe}}
 <div class="ph"><nav class="seg" aria-label="{{t "sitedoc.field.address"}}"><a href="{{$base}}?b={{.Bloc}}&amp;vue=adresses"{{if eq .Vue "adresses"}} aria-current="page"{{end}}>{{t "sitedoc.documented"}} <span class="mono">{{$o.Prises}}</span></a><a href="{{$base}}?b={{.Bloc}}&amp;vue=releve"{{if eq .Vue "releve"}} aria-current="page"{{end}}>{{t "sitedoc.survey"}} <span class="mono">{{$o.Vues}}</span></a></nav>
 <div class="r"><span class="muted">{{.Releve.Boitier}} · <a href="{{.Releve.Chemin}}">{{date .Releve.Le}}</a></span>{{if and .Ecrit (eq .Vue "releve") $o.Releve}}<button class="btn pri" type="submit" form="f-releve">{{t "sitedoc.survey.create_checked"}}</button>{{end}}</div></div>
