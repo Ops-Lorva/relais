@@ -252,3 +252,30 @@ Description: Relais field box agent
  shell and Python helper library; agent updates are applied by another
  one-shot root helper (relais-maj).
 
+Package: relais-agent
+Architecture: amd64
+Version: 1.1.1
+Priority: optional
+Section: net
+Maintainer: Ops-Lorva <ops-lorva@users.noreply.github.com>
+Installed-Size: 17166
+Depends: network-manager, nftables, wireguard-tools, tshark, nmap, iputils-ping, traceroute, openssh-server, sudo, polkitd, iw, unattended-upgrades, init-system-helpers (>= 1.54~), passwd, python3-minimal
+Recommends: systemd-timesyncd, chromium | chromium-browser, tigervnc-standalone-server
+Filename: pool/main/r/relais-agent/relais-agent_1.1.1_amd64.deb
+Size: 5384544
+MD5sum: 5542b97a950df7fde8c2e23b08b94747
+SHA1: 7ff7c4cc07d3d03c6c8ce1c6663f05a15ff1a439
+SHA256: ca5b37a26cd4b5e6096d28de8348db2cd825653fd4f82135856a42a8215280b9
+SHA512: afd4a533fda205ba56c5aec4f632ff5666ae663c96060b75ce444f122304ca48c671e26ba9e47fb069c15d94d0b0c63648ff969d5fa1e0506771fd58571ece3d
+Homepage: https://github.com/Ops-Lorva/relais
+Description: Relais field box agent
+ Agent of a Relais box: keeps a link to the Relais hub (WireGuard tunnel),
+ shares the serial consoles, runs the local network tools and serves the
+ local web page and the SSH menu of the box.
+ .
+ The agent runs as the unprivileged user relais; a one-shot root helper
+ (relais-systeme) applies the firewall, SSH, timezone and NTP settings.
+ Scripts run as the user relais-script (relais-script@.service), with a
+ shell and Python helper library; agent updates are applied by another
+ one-shot root helper (relais-maj).
+
