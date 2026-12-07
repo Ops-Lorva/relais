@@ -225,13 +225,13 @@ func Occuper(r Reseau, equipements []Equipement, reservations []Reservation, vus
 					// La passerelle documentée comme équipement : on garde
 					// l'état passerelle, avec le nom et le lien de l'équipement.
 					if x.EquipementID == 0 {
-						x.Nom, x.EquipementID = e.Nom, e.ID
+						x.Nom, x.EquipementID = e.NomSur(adresse), e.ID
 						prises[a] = x
 					}
 					continue
 				}
 			}
-			poser(adresse, Adresse{Etat: EtatEquipement, Nom: e.Nom, EquipementID: e.ID})
+			poser(adresse, Adresse{Etat: EtatEquipement, Nom: e.NomSur(adresse), EquipementID: e.ID})
 		}
 	}
 	for _, v := range reservations {

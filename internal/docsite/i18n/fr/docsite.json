@@ -158,5 +158,6 @@
   "sitedoc.state.boitier": "Boîtier",
   "sitedoc.survey.ports": "Analyser les ports par {0}",
   "sitedoc.field.open_ports": "Ports ouverts",
-  "sitedoc.field.other_addresses": "Autres adresses"
+  "sitedoc.field.interface": "Interface",
+  "sitedoc.error.interface": "Interface : 60 caractères au plus"
 }

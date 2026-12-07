@@ -10,12 +10,18 @@
 <label>{{t "sitedoc.field.model"}}<input class="in" type="text" name="modele" value="{{$x.Modele}}"></label>
 <label>{{t "sitedoc.field.serial"}}<input class="in mono" type="text" name="numero_serie" value="{{$x.NumeroSerie}}" spellcheck="false"></label>
 <label>{{t "sitedoc.field.address"}}<input class="in mono" type="text" name="adresse" value="{{$x.Adresse}}" spellcheck="false">{{with .Reseau.Nom}}<span class="muted" style="font-weight:400">{{.}}{{if $d.Reseau.VLAN}} · VLAN {{$d.Reseau.VLAN}}{{end}}</span>{{end}}</label>
-<label>{{t "sitedoc.field.other_addresses"}}<input class="in mono" type="text" name="autres_adresses" value="{{$x.AutresAdresses}}" spellcheck="false"></label>
 <label>{{t "sitedoc.field.mac"}}<input class="in mono" type="text" name="mac" value="{{$x.MAC}}" spellcheck="false"></label>
 <label>{{t "sitedoc.field.ports"}}<input class="in court" type="text" name="ports" value="{{.Ports}}" inputmode="numeric"></label>
 <label>{{t "sitedoc.field.credential"}}<select class="sel" name="identifiant"><option value="0">—</option>{{range .Identifiants}}<option value="{{.ID}}"{{if eq .ID $x.IdentifiantID}} selected{{end}}>{{.Nom}}</option>{{end}}</select></label>
 <label class="large">{{t "sitedoc.field.note"}}<textarea class="in" name="note" rows="2">{{$x.Note}}</textarea></label>
-</fieldset></form></div>
+</fieldset>
+<fieldset class="fs0"{{if not .Ecrit}} disabled{{end}} style="margin-top:14px"><div class="tw"><table class="t tifs">
+<thead><tr><th>{{t "sitedoc.field.interface"}}</th><th>{{t "sitedoc.field.address"}}</th><th>{{t "sitedoc.field.network"}}</th></tr></thead>
+<tbody>
+{{- range .Interfaces}}
+<tr><td><input class="in mono" type="text" name="if_nom" value="{{.Nom}}" spellcheck="false" aria-label="{{t "sitedoc.field.interface"}}"></td><td><input class="in mono" type="text" name="if_adresse" value="{{.Adresse}}" spellcheck="false" aria-label="{{t "sitedoc.field.address"}}"></td><td>{{with .Reseau.Nom}}{{.}}{{end}}{{if .Reseau.VLAN}} <span class="muted">VLAN {{.Reseau.VLAN}}</span>{{end}}</td></tr>
+{{- end}}
+</tbody></table></div></fieldset></form></div>
 {{- if .Vu.Existe}}
 <dl class="faits" style="margin-top:14px"><div><dt>{{t "sitedoc.survey"}}</dt><dd><a href="{{.Vu.Chemin}}">{{date .Vu.Le}}</a></dd></div>
 {{- with .Vu.MAC}}<div><dt>{{t "sitedoc.field.mac"}}</dt><dd class="mono">{{.}}</dd></div>{{end}}

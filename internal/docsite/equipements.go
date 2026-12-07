@@ -3,11 +3,13 @@ package docsite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"log"
 	"net"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,16 +60,16 @@ const PortsMax = 128
 type Equipement struct {
 	ID, SiteID                             int64
 	Nom, Type, Marque, Modele, NumeroSerie string
-	// AutresAdresses : ses adresses dans d'autres réseaux, séparées par
-	// une espace.
-	AutresAdresses string
-	Support        string // panneau : "" (cuivre) ou l'un des Supports
-	Adresse, Note  string
-	MAC            string
-	Ports          int
-	IdentifiantID  int64
-	Identifiant    string
-	Branches       int
+	// Interfaces : ses interfaces et leurs adresses, une par réseau où
+	// il est présent.
+	Interfaces    []Interface
+	Support       string // panneau : "" (cuivre) ou l'un des Supports
+	Adresse, Note string
+	MAC           string
+	Ports         int
+	IdentifiantID int64
+	Identifiant   string
+	Branches      int
 	// BaieID nul : hors baie. Baie : son nom, en lecture. PositionU : unité
 	// du bas ; HauteurU : unités occupées.
 	BaieID              int64
@@ -123,7 +125,7 @@ func (p *Port) lien(face string) *Lien {
 	return &p.Avant
 }
 
-const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports, e.support, e.autres_adresses,
+const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports, e.support, e.interfaces,
 	IFNULL(i.id, 0), IFNULL(i.nom, ''), IFNULL(b.id, 0), IFNULL(b.nom, ''), IFNULL(e.position_u, 0), e.hauteur_u,
 	(SELECT COUNT(DISTINCT p.numero) FROM site_ports p WHERE p.equipement_id = e.id AND p.numero <= e.ports AND (p.vers_equipement_id IS NOT NULL OR p.vers_texte != ''))
 	FROM site_equipements e
@@ -133,8 +135,12 @@ const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e
 
 func scannerEquipement(rows interface{ Scan(...any) error }) (Equipement, error) {
 	var e Equipement
-	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports, &e.Support, &e.AutresAdresses,
+	var interfaces string
+	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports, &e.Support, &interfaces,
 		&e.IdentifiantID, &e.Identifiant, &e.BaieID, &e.Baie, &e.PositionU, &e.HauteurU, &e.Branches)
+	if err == nil && interfaces != "" {
+		_ = json.Unmarshal([]byte(interfaces), &e.Interfaces)
+	}
 	return e, err
 }
 
@@ -250,11 +256,24 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 		}
 		e.Adresse = a.String()
 	}
-	autres, err := autresAdresses(e.AutresAdresses, e.Adresse)
+	interfaces, err := validerInterfaces(e.Interfaces)
 	if err != nil {
 		return 0, err
 	}
-	e.AutresAdresses = autres
+	e.Interfaces = interfaces
+	if e.Adresse == "" {
+		// Sans adresse de gestion saisie, la première interface adressée.
+		for _, i := range interfaces {
+			if i.Adresse != "" {
+				e.Adresse = i.Adresse
+				break
+			}
+		}
+	}
+	enJSON, err := json.Marshal(interfaces)
+	if err != nil {
+		return 0, err
+	}
 	if e.MAC != "" {
 		m, err := net.ParseMAC(e.MAC)
 		if err != nil || len(m) != 6 {
@@ -278,8 +297,8 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 	}
 	maintenant := time.Now().Unix()
 	if e.ID == 0 {
-		res, err := d.DB.ExecContext(ctx, `INSERT INTO site_equipements (site_id, nom, type, marque, modele, numero_serie, adresse, mac, ports, identifiant_id, note, cree_le, modifie_le, support, autres_adresses)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, maintenant, e.Support, e.AutresAdresses)
+		res, err := d.DB.ExecContext(ctx, `INSERT INTO site_equipements (site_id, nom, type, marque, modele, numero_serie, adresse, mac, ports, identifiant_id, note, cree_le, modifie_le, support, interfaces)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, maintenant, e.Support, string(enJSON))
 		if err != nil {
 			return 0, err
 		}
@@ -291,8 +310,8 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, adresse = ?, mac = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?, support = ?, autres_adresses = ?
-		WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, e.Support, e.AutresAdresses, e.ID, s.ID)
+	res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, adresse = ?, mac = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?, support = ?, interfaces = ?
+		WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, e.Support, string(enJSON), e.ID, s.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -477,36 +496,128 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 	return nil
 }
 
-// autresMax borne les adresses en plus de la première.
-const autresMax = 16
-
-// autresAdresses valide les adresses saisies en plus de la première :
-// séparées par des espaces, des virgules ou des retours à la ligne, sans
-// doublon, la première exclue.
-func autresAdresses(saisie, premiere string) (string, error) {
-	var l []string
-	for _, c := range strings.FieldsFunc(saisie, func(r rune) bool { return r == ' ' || r == ',' || r == ';' || r == '\n' || r == '\r' || r == '\t' }) {
-		a, err := netip.ParseAddr(c)
-		if err != nil {
-			return "", ErrSaisie{"sitedoc.error.address"}
-		}
-		if s := a.String(); s != premiere && !slices.Contains(l, s) {
-			l = append(l, s)
-		}
-	}
-	if len(l) > autresMax || (len(l) > 0 && premiere == "") {
-		return "", ErrSaisie{"sitedoc.error.address"}
-	}
-	return strings.Join(l, " "), nil
+// Interface est une interface d'un équipement : un port routé, une
+// interface de VLAN, une patte de routeur.
+type Interface struct {
+	Nom     string `json:"nom"`
+	Adresse string `json:"adresse"`
 }
 
-// Autres rend les adresses de l'équipement en plus de la première.
-func (e Equipement) Autres() []string { return strings.Fields(e.AutresAdresses) }
+// interfacesMax borne les interfaces d'une fiche.
+const interfacesMax = 64
 
-// Adresses rend toutes les adresses de l'équipement.
-func (e Equipement) Adresses() []string {
-	if e.Adresse == "" {
-		return nil
+// validerInterfaces nettoie les interfaces saisies : lignes vides et
+// doublons écartés, adresses mises en forme.
+func validerInterfaces(saisie []Interface) ([]Interface, error) {
+	l := []Interface{}
+	for _, i := range saisie {
+		i.Nom, i.Adresse = strings.TrimSpace(i.Nom), strings.TrimSpace(i.Adresse)
+		if i.Nom == "" && i.Adresse == "" {
+			continue
+		}
+		if len(i.Nom) > 60 {
+			return nil, ErrSaisie{"sitedoc.error.interface"}
+		}
+		if i.Adresse != "" {
+			a, err := netip.ParseAddr(i.Adresse)
+			if err != nil {
+				return nil, ErrSaisie{"sitedoc.error.address"}
+			}
+			i.Adresse = a.String()
+		}
+		if !slices.Contains(l, i) {
+			l = append(l, i)
+		}
 	}
-	return append([]string{e.Adresse}, e.Autres()...)
+	if len(l) > interfacesMax {
+		return nil, ErrSaisie{"sitedoc.error.interface"}
+	}
+	return l, nil
+}
+
+// Autres rend les interfaces dont l'adresse n'est pas celle de gestion.
+func (e Equipement) Autres() []Interface {
+	var l []Interface
+	for _, i := range e.Interfaces {
+		if i.Adresse != "" && i.Adresse != e.Adresse {
+			l = append(l, i)
+		}
+	}
+	return l
+}
+
+// NomSur rend le nom de l'équipement tel qu'il se lit à l'adresse
+// donnée : suivi du nom de l'interface qui la porte.
+func (e Equipement) NomSur(adresse string) string {
+	for _, i := range e.Interfaces {
+		if i.Adresse == adresse && i.Nom != "" {
+			return e.Nom + " · " + i.Nom
+		}
+	}
+	return e.Nom
+}
+
+// Adresses rend toutes les adresses de l'équipement, celle de gestion
+// d'abord.
+func (e Equipement) Adresses() []string {
+	var l []string
+	if e.Adresse != "" {
+		l = append(l, e.Adresse)
+	}
+	for _, i := range e.Autres() {
+		if !slices.Contains(l, i.Adresse) {
+			l = append(l, i.Adresse)
+		}
+	}
+	return l
+}
+
+// reprendreAutresAdresses range en interfaces les adresses saisies dans
+// l'ancien champ « Autres adresses » (hub 1.5.0 à 1.5.2), nommées d'après
+// le VLAN de leur réseau, puis vide ce champ.
+func reprendreAutresAdresses(d *app.Deps) {
+	rows, err := d.DB.Query(`SELECT id, site_id, adresse, autres_adresses FROM site_equipements WHERE autres_adresses != ''`)
+	if err != nil {
+		log.Printf("docsite: reprise des autres adresses : %v", err)
+		return
+	}
+	type ligne struct {
+		id, site        int64
+		adresse, autres string
+	}
+	var l []ligne
+	for rows.Next() {
+		var x ligne
+		if rows.Scan(&x.id, &x.site, &x.adresse, &x.autres) == nil {
+			l = append(l, x)
+		}
+	}
+	rows.Close()
+	for _, x := range l {
+		reseaux, err := Reseaux(context.Background(), d, x.site)
+		if err != nil {
+			log.Printf("docsite: reprise des autres adresses : %v", err)
+			return
+		}
+		interfaces := []Interface{}
+		for _, a := range append([]string{x.adresse}, strings.Fields(x.autres)...) {
+			if a == "" {
+				continue
+			}
+			i := Interface{Adresse: a}
+			if r := ReseauDe(reseaux, a); r.VLAN != 0 {
+				i.Nom = "Vlan" + strconv.Itoa(r.VLAN)
+			} else {
+				i.Nom = r.Nom
+			}
+			interfaces = append(interfaces, i)
+		}
+		enJSON, _ := json.Marshal(interfaces)
+		if _, err := d.DB.Exec(`UPDATE site_equipements SET interfaces = ?, autres_adresses = '' WHERE id = ? AND interfaces = '[]'`, string(enJSON), x.id); err != nil {
+			log.Printf("docsite: reprise des autres adresses de l'équipement %d : %v", x.id, err)
+		}
+	}
+	if len(l) > 0 {
+		log.Printf("docsite: autres adresses reprises en interfaces pour %d équipement(s)", len(l))
+	}
 }

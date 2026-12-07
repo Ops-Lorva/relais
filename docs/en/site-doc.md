@@ -43,7 +43,7 @@ From agent 1.2.0 on, the box also asks each host of the network it is plugged in
 
 Agent 1.3.0 asks three more questions, still one per host and unicast: ONVIF discovery (UDP 3702) for cameras and encoders, the discovery of cameras listening on UDP 37020, and SNMP v2c with the `public` community (sysName and sysDescr) for switches and routers that left it open. With hub 1.5.0, a record created from the survey gets the recognized type (camera, switch), the brand under its common name and the model.
 
-A device present in several networks has a single record: the "Other addresses" field takes its addresses beyond the first, and each one shows in its network's address plan.
+A device present in several networks has a single record. Under the form, the interfaces table takes one row per interface (`Vlan100`, `Gi1/0/1`, `LAN`…) with its address; the network is derived from the address, and each interface takes its address in that network's plan. The "Address" field remains the management address; left empty, it takes the first interface's.
 
 ## Equipment
 

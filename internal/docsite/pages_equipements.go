@@ -69,6 +69,7 @@ type equipementDonnees struct {
 	Tete         fiche.TeteSite
 	Site         site
 	E            Equipement
+	Interfaces   []ligneInterface
 	Ports        string // la saisie du nombre de ports
 	Types        []string
 	Connecteurs  []string
@@ -113,6 +114,12 @@ func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s s
 		return
 	}
 	x.Reseau = ReseauDe(x.Reseaux, e.Adresse)
+	for _, i := range e.Interfaces {
+		x.Interfaces = append(x.Interfaces, ligneInterface{i, ReseauDe(x.Reseaux, i.Adresse)})
+	}
+	for k := 0; k < interfacesVides; k++ {
+		x.Interfaces = append(x.Interfaces, ligneInterface{})
+	}
 	if e.ID != 0 && x.Reseau.ID != 0 {
 		v, err := lireReleve(ctx, d, x.Reseau)
 		if err != nil {
@@ -190,8 +197,14 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 	}
 	typ, support := TypeEtSupport(r.PostFormValue("type"))
 	e := Equipement{ID: objet(r), SiteID: s.ID, Nom: r.PostFormValue("nom"), Type: typ, Support: support,
-		Marque: r.PostFormValue("marque"), Modele: r.PostFormValue("modele"), NumeroSerie: r.PostFormValue("numero_serie"), AutresAdresses: r.PostFormValue("autres_adresses"),
+		Marque: r.PostFormValue("marque"), Modele: r.PostFormValue("modele"), NumeroSerie: r.PostFormValue("numero_serie"),
 		Adresse: r.PostFormValue("adresse"), MAC: r.PostFormValue("mac"), Note: r.PostFormValue("note"), Ports: ports, IdentifiantID: identifiant}
+	noms, adresses := r.PostForm["if_nom"], r.PostForm["if_adresse"]
+	for k := range noms {
+		if k < len(adresses) {
+			e.Interfaces = append(e.Interfaces, Interface{Nom: noms[k], Adresse: adresses[k]})
+		}
+	}
 	if e.ID < 0 {
 		introuvable(w, r)
 		return
@@ -265,4 +278,15 @@ func portsEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	default:
 		http.Redirect(w, r, s.CheminEquipements()+"/"+strconv.FormatInt(e.ID, 10), http.StatusSeeOther)
 	}
+}
+
+// interfacesVides : lignes libres proposées sous les interfaces d'une
+// fiche.
+const interfacesVides = 2
+
+// ligneInterface est une ligne du tableau des interfaces : l'interface
+// et le réseau de son adresse.
+type ligneInterface struct {
+	Interface
+	Reseau Reseau
 }

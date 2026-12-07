@@ -836,26 +836,32 @@ func TestDeductionsDuReleve(t *testing.T) {
 	}
 }
 
-// TestAutresAdresses : un équipement présent dans plusieurs réseaux n'a
-// qu'une fiche, et occupe son adresse dans chacun.
-func TestAutresAdresses(t *testing.T) {
-	if v, err := autresAdresses("10.0.1.1, 10.0.2.1\n10.0.1.1 10.0.0.1", "10.0.0.1"); err != nil || v != "10.0.1.1 10.0.2.1" {
-		t.Fatalf("%q %v", v, err)
+// TestInterfaces : un équipement présent dans plusieurs réseaux n'a
+// qu'une fiche ; chaque interface occupe son adresse dans son réseau.
+func TestInterfaces(t *testing.T) {
+	l, err := validerInterfaces([]Interface{{" Vlan1 ", "10.0.1.1"}, {"", ""}, {"Vlan1", "10.0.1.1"}, {"Gi1/0/1", ""}, {"", "10.0.2.1"}})
+	if err != nil || len(l) != 3 || l[0] != (Interface{"Vlan1", "10.0.1.1"}) || l[1].Nom != "Gi1/0/1" || l[2].Adresse != "10.0.2.1" {
+		t.Fatalf("%+v %v", l, err)
 	}
-	if _, err := autresAdresses("pas-une-adresse", "10.0.0.1"); err == nil {
+	if _, err := validerInterfaces([]Interface{{"Vlan1", "pas-une-adresse"}}); err == nil {
 		t.Fatal("adresse invalide acceptée")
 	}
-	if _, err := autresAdresses("10.0.1.1", ""); err == nil {
-		t.Fatal("autres adresses sans la première")
+	routeur := Equipement{ID: 7, Nom: "RT-01", Adresse: "10.0.0.1", Interfaces: []Interface{{"LAN", "10.0.0.1"}, {"OPT1", "10.0.1.1"}, {"", "10.0.1.9"}}}
+	if a := routeur.Adresses(); len(a) != 3 || a[0] != "10.0.0.1" {
+		t.Fatalf("%v", a)
 	}
-	routeur := Equipement{ID: 7, Nom: "RT-01", Adresse: "10.0.0.1", AutresAdresses: "10.0.1.1 10.0.1.9"}
 	o := Occuper(Reseau{SousReseau: "10.0.1.0/24", Passerelle: "10.0.1.1"}, []Equipement{routeur}, nil, nil)
 	if o.Prises != 2 {
 		t.Fatalf("prises : %d", o.Prises)
 	}
+	noms := map[string]string{}
 	for _, a := range o.Connues {
-		if a.EquipementID != 7 || a.Nom != "RT-01" {
+		if a.EquipementID != 7 {
 			t.Errorf("%+v", a)
 		}
+		noms[a.Adresse] = a.Nom
+	}
+	if noms["10.0.1.1"] != "RT-01 · OPT1" || noms["10.0.1.9"] != "RT-01" {
+		t.Errorf("%v", noms)
 	}
 }

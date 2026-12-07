@@ -43,7 +43,7 @@ Une adresse vue avec l'adresse MAC d'une fiche existante est rattachée à cette
 
 L'agent 1.3.0 pose trois questions de plus, toujours une par hôte et en unicast : la découverte ONVIF (UDP 3702) pour les caméras et encodeurs, la découverte des caméras qui écoutent sur UDP 37020, et SNMP v2c avec la communauté `public` (sysName et sysDescr) pour les switches et routeurs qui l'ont laissé ouvert. Avec un hub 1.5.0, la fiche créée depuis le relevé reçoit le type reconnu (caméra, switch), la marque sous son nom d'usage et le modèle.
 
-Un équipement présent dans plusieurs réseaux n'a qu'une fiche : le champ « Autres adresses » reçoit ses adresses en plus de la première, et chacune apparaît dans le plan de son réseau.
+Un équipement présent dans plusieurs réseaux n'a qu'une fiche. Sous le formulaire, le tableau des interfaces reçoit une ligne par interface (`Vlan100`, `Gi1/0/1`, `LAN`…) avec son adresse ; le réseau se déduit de l'adresse, et chaque interface occupe son adresse dans le plan de ce réseau. Le champ « Adresse » reste l'adresse de gestion ; laissé vide, il prend celle de la première interface.
 
 ## Équipements
 
