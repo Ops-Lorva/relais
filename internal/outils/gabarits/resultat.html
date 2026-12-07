@@ -15,7 +15,7 @@
 <thead><tr><th>{{t "tools.col.ip"}}</th><th>{{t "tools.col.mac"}}</th><th>{{t "tools.col.vendor"}}</th><th>{{t "tools.col.name"}}</th><th>{{t "tools.col.ports"}}</th><th>{{t "tools.col.banner"}}</th></tr></thead>
 <tbody>
 {{- range .Hotes}}
-<tr><td class="num"><b>{{.IP}}</b></td><td class="num">{{or .MAC "—"}}</td><td>{{or .Fabricant "—"}}</td><td>{{or .Nom "—"}}</td><td class="num">{{or .ListePorts "—"}}</td><td>{{or .Banniere "—"}}</td></tr>
+<tr{{with .Genre}} data-genre="{{.}}"{{end}}><td class="num"><b>{{.IP}}</b></td><td class="num">{{or .MAC "—"}}</td><td>{{or .Fabricant "—"}}</td><td>{{or .Nom "—"}}{{with .Description}} <span class="muted">{{.}}</span>{{end}}</td><td class="num">{{or .ListePorts "—"}}</td><td>{{or .Banniere "—"}}</td></tr>
 {{- end}}
 </tbody></table></div></div>
 {{- end}}
