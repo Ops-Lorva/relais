@@ -4,7 +4,7 @@ Architecture: @ARCH@
 Maintainer: @MAINTAINER@
 Installed-Size: @TAILLE@
 Depends: network-manager, nftables, wireguard-tools, tshark, nmap, iputils-ping, traceroute, openssh-server, sudo, polkitd, iw, unattended-upgrades, init-system-helpers (>= 1.54~), passwd, python3-minimal
-Recommends: systemd-timesyncd, chromium | chromium-browser, tigervnc-standalone-server
+Recommends: systemd-timesyncd, dnsmasq-base, chromium | chromium-browser, tigervnc-standalone-server
 Section: net
 Priority: optional
 Homepage: https://github.com/Ops-Lorva/relais

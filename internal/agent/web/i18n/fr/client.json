@@ -12,7 +12,7 @@
   "box.client.profiles": "Profils préparés",
   "box.client.activate": "Activer",
   "box.client.no_profile": "Aucun profil préparé.",
-  "box.client.activated": "Profil activé à l'essai.",
+  "box.client.activated": "Profil activé.",
   "box.client.confirmed": "Profil confirmé.",
   "box.client.profile_error": "Le profil n'a pas pu être changé.",
   "box.client.state.actif": "actif",

@@ -572,6 +572,9 @@ body.nu{background:var(--bg)}
    terminal y prend la hauteur libre (voir .term[data-terminal]). */
 :is(.nu,dialog:not(.dlg)) .login .box:has(>[data-terminal]){align-self:stretch}
 :is(.nu,dialog:not(.dlg)) .login .btn{padding:11px}
+/* Page locale d'un boîtier ouverte sur un poste : la carte prend la
+   largeur de la fenêtre, ancrée en haut ; sur un téléphone, rien ne change. */
+@media (min-width:900px){.nu .login.poste{place-items:start center;padding:28px 24px}.nu .login.poste .box.large{width:min(1180px,100%)}.nu .login.poste .btn{padding:8px 14px}}
 /* inscription forcée à la double authentification : un seul bloc centré */
 .login .inscription{display:flex;flex-direction:column;gap:14px;width:min(640px,100%)}
 /* Boîte de revalidation (elevation.js) : fond du thème, lisible posée sur le terminal. */

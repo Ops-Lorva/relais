@@ -2,7 +2,7 @@
 # Installe ou met à jour un boîtier Relais (Debian 13 / Raspberry Pi OS 13,
 # arm64, armhf ou amd64) à partir du paquet relais-agent. À lancer en root :
 #
-#   curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.3.0/deploy/install.sh \
+#   curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.4.0/deploy/install.sh \
 #     | sudo sh -s -- --hub https://relais.example.com --code XXXX-XXXX
 #
 # Il ajoute le dépôt APT signé de Relais (empreinte de la clé figée ci-dessous),
@@ -544,8 +544,23 @@ installer_paquet() {
 	fi
 	"$BINAIRE" version >/dev/null 2>&1 || die "l'agent ne se lance pas sur ce boîtier (architecture $ARCH ?)"
 	installer_timesyncd
+	installer_dnsmasq
 	installer_ecran_web
 	charger_wireguard
+}
+
+# installer_dnsmasq : le Wi‑Fi de gestion est un point d'accès partagé de
+# NetworkManager, qui lance dnsmasq pour donner une adresse aux clients
+# (Recommends du paquet, et non Depends : une mise à jour par le hub passe
+# par dpkg -i, qui n'installe aucune dépendance). Sans lui, le point
+# d'accès ne monte pas ou ne distribue rien.
+installer_dnsmasq() {
+	dpkg-query -W -f='${Status}' dnsmasq-base 2>/dev/null | grep -q 'install ok installed' && return 0
+	info "installation de dnsmasq-base (adresses du Wi-Fi de gestion)"
+	if ! apt_journal install --no-install-recommends dnsmasq-base; then
+		tail -n 5 "$TMP/apt.log" >&2
+		avert "dnsmasq-base non installé : le Wi-Fi de gestion ne donnera pas d'adresse à ses clients"
+	fi
 }
 
 # installer_ecran_web : l'onglet Web du hub affiche l'écran d'un Chromium
@@ -908,7 +923,7 @@ afficher_etat() {
 
 	if ! est_appaire; then
 		printf '\nPas encore appairé. Plus tard :\n'
-		printf '  curl -fsSL https://raw.githubusercontent.com/%s/agent-1.3.0/deploy/install.sh \\\n' "$DEPOT_GITHUB"
+		printf '  curl -fsSL https://raw.githubusercontent.com/%s/agent-1.4.0/deploy/install.sh \\\n' "$DEPOT_GITHUB"
 		printf '    | sudo sh -s -- --hub https://relais.example.com --code XXXX-XXXX\n'
 	elif a_systemd && [ "$_actif" != active ]; then
 		die "le service n'est pas actif : journalctl -u relais-agent -n 50"

@@ -29,8 +29,11 @@ type fauxNM struct {
 	clients    int
 	sansWifi   bool // pas d'interface Wi‑Fi wlan0
 	echecPoser error
-	avantPoser func(nm.Spec) // appelé avant chaque pose
-	journal    []string
+	// echecActiver : connexions dont l'activation échoue (pas de bail
+	// DHCP, câble débranché), par nom.
+	echecActiver map[string]error
+	avantPoser   func(nm.Spec) // appelé avant chaque pose
+	journal      []string
 	// etrangeres : connexions hors relais-* (installateur), par UUID ;
 	// actives comme les autres, une par interface.
 	etrangeres map[string]nm.Connexion
@@ -75,6 +78,9 @@ func (f *fauxNM) Activer(_ context.Context, nom string) error {
 	s, ok := f.specs[nom]
 	if !ok {
 		return errors.New("connexion inconnue " + nom)
+	}
+	if err := f.echecActiver[nom]; err != nil {
+		return err
 	}
 	f.liberer(s.Interface)
 	f.actives[nom] = true
@@ -312,6 +318,45 @@ func bancActif(t *testing.T) *bancProfils {
 
 var actifsBureau = []string{"relais-bureau-eth0", "relais-bureau-vlan20"}
 var actifsSite = []string{"relais-site-eth0", "relais-site-vlan20"}
+
+// TestActivationDirecte : depuis la page locale, le profil s'applique tout
+// de suite, sans essai : ni confirmation attendue, ni retour à 90 s, même
+// quand la passerelle ne répond pas ou que l'activation échoue (pas de
+// bail DHCP) ; il monte alors au démarrage et NetworkManager le reprend.
+func TestActivationDirecte(t *testing.T) {
+	b := bancActif(t)
+	if err := b.p.Activer("site", ConfirmationDirecte); err != nil {
+		t.Fatal(err)
+	}
+	if e := b.etat(); e.Nom != "site" || e.Etat != "actif" || e.Precedent != "bureau" {
+		t.Fatalf("aussitôt : %+v", e)
+	}
+	b.h.avancer(DelaiRetour + time.Minute)
+	b.verifier()
+	if e := b.etat(); e.Nom != "site" || e.Etat != "actif" {
+		t.Fatalf("après le délai de retour : %+v", e)
+	}
+	if got := b.nm.activesTriees(); !slices.Equal(got, actifsSite) {
+		t.Fatalf("actives %v", got)
+	}
+	if !b.nm.auto("relais-site-eth0") || b.nm.auto("relais-bureau-eth0") {
+		t.Fatal("démarrage : le profil appliqué doit monter seul, l'ancien non")
+	}
+	// Activation qui échoue : le profil reste celui demandé.
+	b.nm.echecActiver = map[string]error{"relais-bureau-eth0": errors.New("pas de bail")}
+	if err := b.p.Activer("bureau", ConfirmationDirecte); err != nil {
+		t.Fatal(err)
+	}
+	if e := b.etat(); e.Nom != "bureau" || e.Etat != "actif" {
+		t.Fatalf("activation en échec : %+v", e)
+	}
+	if !b.nm.auto("relais-bureau-eth0") || b.nm.auto("relais-site-eth0") {
+		t.Fatal("activation en échec : le profil demandé doit monter au démarrage")
+	}
+	if b.nm.actives["relais-site-eth0"] {
+		t.Fatal("ancien profil encore actif")
+	}
+}
 
 func TestRetourA90s(t *testing.T) {
 	b := bancActif(t)

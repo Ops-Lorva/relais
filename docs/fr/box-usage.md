@@ -200,7 +200,7 @@ Les entrées :
 - **Console** : ports série et leur vitesse. Console partagée : `~m` prend le clavier, `~b` envoie un Break, `~.` quitte.
 - **Scripts** : scripts du boîtier, lancés sur place, hub injoignable compris. Aussi : dernières exécutions, dépôt d'un script local, clés en attente.
 - **Fichiers** : dossiers Échange, Dépôts (TFTP) et Captures. La commande `scp` pour déposer ou reprendre un fichier.
-- **Profils** : adresses, passerelle, voisin CDP/LLDP. Nouveau profil ; activer à l'essai (le précédent revient au bout de 90 s sans confirmation) ; confirmer.
+- **Profils** : adresses, passerelle, voisin CDP/LLDP. Nouveau profil ; activer : depuis la page locale, le profil s'applique tout de suite, sans essai ni retour (agent 1.4.0). Activé depuis le hub, il reste à l'essai : le précédent revient au bout de 90 s si le boîtier ne rejoint pas le hub.
 - **Scan** : type de scan et cible (un /22 au plus).
 - **Capture** : interface, durée et filtre.
 - **Hub** : rattachement et état du lien, avec sa cause. Rattacher à un hub (adresse et code d'appairage).

@@ -22,6 +22,11 @@ import (
 // le profil confirmé et le dernier état.
 const fichierProfils = "profils.json"
 
+// ConfirmationDirecte : profil appliqué tout de suite, sans essai ni
+// retour au précédent, même si le réseau ne répond pas encore (pas de
+// bail DHCP, câble débranché) : NetworkManager le reprend au lien suivant.
+const ConfirmationDirecte = "directe"
+
 // Erreurs des profils.
 var (
 	ErrProfilInconnu = errors.New("profil inconnu")
@@ -208,9 +213,12 @@ func (p *Profils) Enregistrer(pr agentproto.Profil) error {
 
 // Activer active le profil nom avec retour à 90 s ; confirmation vaut
 // "locale" ou "hub", "" pour un profil confirmé dès qu'il marche.
+// ConfirmationDirecte l'applique sans essai ni retour : la personne est
+// devant le boîtier, et une adresse qui change (DHCP) lui ôterait la page
+// où confirmer.
 func (p *Profils) Activer(nom, confirmation string) error {
 	switch confirmation {
-	case "", "locale", "hub":
+	case "", "locale", "hub", ConfirmationDirecte:
 	default:
 		return fmt.Errorf("confirmation %q", confirmation)
 	}
@@ -333,20 +341,28 @@ func (p *Profils) activer(ctx context.Context, nom, confirmation string, demande
 	p.changerEtat(agentproto.ProfilEtat{Nom: nom, Etat: "essai", Depuis: e.Debut, Precedent: e.Precedent})
 
 	echec := p.poserSpecs(ctx, specs, false)
-	for _, s := range specs {
-		if echec != nil {
-			break
-		}
-		echec = p.nm.Activer(ctx, s.Nom)
-	}
 	if echec != nil {
 		p.revenir(ctx, raisonActivation+" : "+echec.Error())
 		return nil
 	}
+	for _, s := range specs {
+		if echec = p.nm.Activer(ctx, s.Nom); echec != nil {
+			break
+		}
+	}
+	if echec != nil && confirmation != ConfirmationDirecte {
+		p.revenir(ctx, raisonActivation+" : "+echec.Error())
+		return nil
+	}
+	p.journaliser("activation "+nom, echec)
 	for _, c := range e.Anciennes {
 		if !slices.Contains(e.Connexions, c) {
 			p.journaliser(c, p.nm.Desactiver(ctx, c))
 		}
+	}
+	if confirmation == ConfirmationDirecte {
+		p.reussir(ctx)
+		return nil
 	}
 	select {
 	case p.reveil <- struct{}{}:

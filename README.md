@@ -70,8 +70,8 @@ Reverse proxy, variables, backups, restore: [`docs/en/hub-install.md`](docs/en/h
 On Debian 13 or Raspberry Pi OS 13, with a pairing code created in the hub (Devices › Add a device):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.3.0/deploy/install.sh \
-  | sudo sh -s -- --version 1.3.0 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.4.0/deploy/install.sh \
+  | sudo sh -s -- --version 1.4.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 The script adds the signed Relais APT repository and installs the `relais-agent` package.

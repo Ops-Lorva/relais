@@ -113,6 +113,7 @@ for d in network-manager nftables wireguard-tools tshark nmap iputils-ping trace
 	grep -q "Depends:.*\b$d\b" /tmp/info || ko "dépendance $d absente"
 done
 grep -q 'Recommends:.*\bsystemd-timesyncd\b' /tmp/info || ko "systemd-timesyncd non recommandé"
+grep -q 'Recommends:.*\bdnsmasq-base\b' /tmp/info || ko "dnsmasq-base non recommandé"
 grep -q 'Recommends:.*\bchromium\b.*\btigervnc-standalone-server\b' /tmp/info || ko "chromium et tigervnc-standalone-server non recommandés"
 grep -q '^ Version: 0.9.0$' /tmp/info || ko "version du paquet"
 dpkg-deb --contents "$deb" >/tmp/contenu

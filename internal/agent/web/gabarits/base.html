@@ -29,7 +29,7 @@
 {{template "tete" .}}
 </head>
 <body class="nu">
-<main class="login">
+<main class="login{{if .Technicien}} poste{{end}}">
 <div class="box large">
 <div class="hrow"><span class="tape">{{with .Nom}}{{.}}{{else}}Relais{{end}}</span>
 {{- with .Technicien}}<span class="right"><span class="badge loc">{{.Nom}}</span>

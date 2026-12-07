@@ -200,7 +200,7 @@ The entries:
 - **Console**: serial ports and their speed. Shared console: `~m` takes the keyboard, `~b` sends a Break, `~.` quits.
 - **Scripts**: scripts of the box, run on the spot, hub unreachable included. Also: recent runs, upload of a local script, pending keys.
 - **Files**: Exchange, Uploads (TFTP) and Captures folders. The `scp` command to drop or fetch a file.
-- **Profiles**: addresses, gateway, CDP/LLDP neighbour. New profile; activate on trial (the previous one returns after 90 s without confirmation); confirm.
+- **Profiles**: addresses, gateway, CDP/LLDP neighbour. New profile; activate: from the local page, the profile applies at once, with no trial and no rollback (agent 1.4.0). Activated from the hub, it stays on trial: the previous one returns after 90 s if the box does not reach the hub.
 - **Scan**: scan profile and target (a /22 at most).
 - **Capture**: interface, duration and filter.
 - **Hub**: attachment and link state, with its cause. Attach to a hub (address and pairing code).

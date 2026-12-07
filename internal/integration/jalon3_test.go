@@ -561,28 +561,36 @@ func TestBoutEnBoutBoitier(t *testing.T) {
 		t.Fatalf("état local : %+v", e)
 	}
 
-	// Profil sans lien activé sur le boîtier : retour à Bureau, événement
-	// et journal sur le hub.
+	// Profil sans lien activé sur le boîtier : appliqué tout de suite, sans
+	// essai ni retour (on est devant le boîtier), et remonté au hub.
 	if err := b.svc.ActiverProfil(local.Identite{Identifiant: identifiant, Origine: "web"}, "Isolé"); err != nil {
 		t.Fatalf("activation locale : %v", err)
 	}
-	attendre(t, "retour à Bureau sur le hub", func() bool {
+	if _, e := b.svc.Profils(); e.Nom != "Isolé" || e.Etat != "actif" {
+		t.Fatalf("état local après l'activation locale : %+v", e)
+	}
+	attendre(t, "Isolé actif sur le hub", func() bool {
 		e, err := profils.LireEtat(ctx, h.D, id)
-		return err == nil && e.Actif == "Bureau" && e.Etat == "retour"
+		return err == nil && e.Actif == "Isolé" && e.Etat == "actif"
 	})
 	select {
 	case evt := <-retours:
-		if evt.BoitierID == nil || *evt.BoitierID != id || evt.Detail["profil"] != "Isolé" || evt.Detail["precedent"] != "Bureau" {
-			t.Fatalf("événement de retour : %+v", evt)
-		}
-	case <-time.After(delaiEtape):
-		t.Fatal("pas d'événement boitier.profil_retour")
+		t.Fatalf("retour après une activation locale : %+v", evt)
+	default:
 	}
-	if a := b.nm.actives(); !slices.Equal(a, []string{connexionBureau}) {
-		t.Fatalf("après le retour, connexions actives : %v", a)
-	}
-	if n := compter(t, h, `SELECT COUNT(*) FROM journal WHERE action = 'profiles.audit.retour' AND boitier_id = ?`, id); n != 1 {
+	if n := compter(t, h, `SELECT COUNT(*) FROM journal WHERE action = 'profiles.audit.retour' AND boitier_id = ?`, id); n != 0 {
 		t.Fatalf("%d retour(s) au journal", n)
+	}
+	// Bureau remis de la même façon pour la suite.
+	if err := b.svc.ActiverProfil(local.Identite{Identifiant: identifiant, Origine: "web"}, "Bureau"); err != nil {
+		t.Fatalf("retour local à Bureau : %v", err)
+	}
+	attendre(t, "Bureau actif sur le hub", func() bool {
+		e, err := profils.LireEtat(ctx, h.D, id)
+		return err == nil && e.Actif == "Bureau" && e.Etat == "actif"
+	})
+	if a := b.nm.actives(); !slices.Equal(a, []string{connexionBureau}) {
+		t.Fatalf("après le retour local à Bureau, connexions actives : %v", a)
 	}
 
 	// Clé SSH de Léa : reçue, et rendue par cles-ssh pour tech seulement.

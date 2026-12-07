@@ -246,8 +246,8 @@ func (s *service) EnregistrerProfil(id Identite, p agentproto.Profil) error {
 	return nil
 }
 
-// ActiverProfil active nom à l'essai : retour au précédent en 90 s sans
-// confirmation locale.
+// ActiverProfil applique nom tout de suite, sans essai ni retour : depuis
+// la page locale, on est devant le boîtier.
 func (s *service) ActiverProfil(id Identite, nom string) error {
 	if id.UtilisateurID == 0 && s.c.Operations != nil && s.c.Operations.Occupe() {
 		return ErrOperationEnCours
@@ -255,7 +255,7 @@ func (s *service) ActiverProfil(id Identite, nom string) error {
 	if s.c.Profils == nil {
 		return errors.ErrUnsupported
 	}
-	if err := s.c.Profils.Activer(nom, "locale"); err != nil {
+	if err := s.c.Profils.Activer(nom, agent.ConfirmationDirecte); err != nil {
 		return err
 	}
 	s.Journal(id, "profil.activer", nom)
