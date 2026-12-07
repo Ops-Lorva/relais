@@ -153,6 +153,48 @@ func TestCibleHorsReseau(t *testing.T) {
 	}
 }
 
+// TestCibleParLaPasserelle : un réseau privé hors des réseaux du boîtier
+// passe quand il y a une route par défaut, sauf s'il part dans un tunnel.
+func TestCibleParLaPasserelle(t *testing.T) {
+	o, _, f := essai(t)
+	if _, err := o.Scanner(context.Background(), Scan{Profil: "decouverte", Cible: "192.168.1.0/24"}); !errors.Is(err, ErrHorsReseau) {
+		t.Fatalf("sans route par défaut : %v", err)
+	}
+	o.routes = func() (bool, []netip.Prefix) { return true, prefixes("10.99.0.0/24", "10.77.0.0/16") }
+	for _, c := range []string{"10.99.0.0/24", "10.99.0.5", "10.77.4.0/22", "198.51.101.0/24", "8.8.8.8", "169.254.1.0/24", "fd00::1"} {
+		if _, err := o.Scanner(context.Background(), Scan{Profil: "decouverte", Cible: c}); !errors.Is(err, ErrHorsReseau) {
+			t.Fatalf("%s : %v", c, err)
+		}
+	}
+	if f.nombre() != 0 {
+		t.Fatal("scan lancé")
+	}
+	id, err := o.Scanner(context.Background(), Scan{Profil: "decouverte", Cible: "192.168.1.7/24"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	attendre(t, o, id)
+	if a := f.dernier(); a[len(a)-1] != "192.168.1.0/24" {
+		t.Fatalf("%q", a)
+	}
+}
+
+func TestRoutesHorsScan(t *testing.T) {
+	route := "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n" +
+		"eth0\t00000000\t010200C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n" +
+		"eth0\t000200C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n" +
+		"relais0\t0000000A\t00000000\t0001\t0\t0\t0\t000000FF\t0\t0\t0\n" +
+		"wg0\t0000640A\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n"
+	defaut, interdits := routesHorsScan(strings.NewReader(route))
+	if !defaut || !reflect.DeepEqual(interdits, prefixes("10.0.0.0/8", "10.100.0.0/16")) {
+		t.Fatalf("%v %v", defaut, interdits)
+	}
+	// Une route par défaut dans un tunnel ne compte pas.
+	if defaut, _ := routesHorsScan(strings.NewReader("en-tête\nwg0\t00000000\t010200C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n")); defaut {
+		t.Fatal("route par défaut d'un tunnel acceptée")
+	}
+}
+
 func TestUnScanALaFois(t *testing.T) {
 	o, _, f := essai(t)
 	f.bloquer = true

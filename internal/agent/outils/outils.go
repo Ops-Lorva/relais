@@ -69,7 +69,7 @@ var (
 	ErrOccupe         = errors.New("outils : déjà en cours")
 	ErrPlace          = errors.New("outils : moins de 10 % de place libre")
 	ErrCibleTropLarge = errors.New("outils : cible plus large qu'un /22 (1024 adresses au plus) : la découper en réseaux plus petits")
-	ErrHorsReseau     = errors.New("outils : cible hors des réseaux du boîtier")
+	ErrHorsReseau     = errors.New("outils : cible hors des réseaux du boîtier (réseau public, tunnel ou sans route)")
 	ErrInconnu        = errors.New("outils : identifiant inconnu")
 )
 
@@ -113,6 +113,7 @@ func nouveau(dossier string, x systeme.Executeur, f Flux) *lanceur {
 		flux:        f,
 		interfaces:  interfacesSysteme,
 		reseaux:     reseauxSysteme,
+		routes:      routesSysteme,
 		placeLibre:  placeLibre,
 		serveursDNS: func() []string { return ServeursDNS(dossier) },
 		maintenant:  time.Now,
@@ -127,6 +128,7 @@ type lanceur struct {
 	flux        Flux
 	interfaces  func() ([]string, error)
 	reseaux     func() ([]netip.Prefix, error) // connectés ou routés, hors tunnel
+	routes      func() (bool, []netip.Prefix)  // route par défaut ? et réseaux des tunnels
 	placeLibre  func(chemin string) (libre, total uint64, err error)
 	serveursDNS func() []string // du profil et de secours
 	maintenant  func() time.Time

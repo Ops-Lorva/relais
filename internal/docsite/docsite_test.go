@@ -464,8 +464,8 @@ func TestReleve(t *testing.T) {
 	poser("o-neuf", 1, 2000, "192.168.8.0/24",
 		agentproto.HoteScan{IP: "192.168.8.1"}, agentproto.HoteScan{IP: "192.168.8.10", MAC: "AC:CC:8E:11:22:33", Fabricant: "Axis"},
 		agentproto.HoteScan{IP: "192.168.8.50", MAC: "00:11:22:33:44:55", Fabricant: "Hangzhou Hikvision Digital Technology", Nom: "nvr-hall"}, agentproto.HoteScan{IP: "192.168.8.51"})
-	// Par défaut la liste du relevé : les adresses vues, non documentées.
-	corps = envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String()
+	// Onglet du relevé : les adresses vues, non documentées.
+	corps = envoyer("GET", "/sites/1/networks/1?vue=releve", nil, "marc").Body.String()
 	for _, m := range []string{"3 prises", "2 vues, non documentées", "249 libres", "Relais-01", `href="/devices/1/tools/runs/o-neuf"`,
 		`class="c vue" href="/sites/1/networks/1?b=1&amp;vue=releve" title="192.168.8.50 · nvr-hall · Hangzhou Hikvision Digital Technology"`, `name="a" value="192.168.8.50"`, `name="seule" value="192.168.8.51"`,
 		"00:11:22:33:44:55", `href="/sites/1/networks/1?a=192.168.8.51#reserver"`, `action="/sites/1/networks/1/survey/create"`, "Créer les fiches cochées", `src="/static/js/cocher.js"`} {
@@ -518,6 +518,21 @@ func TestReleve(t *testing.T) {
 	}
 	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = '192.168.8.51' AND type = 'autre' AND adresse = '192.168.8.51' AND mac = ''`); n != 1 {
 		t.Error("fiche créée par le bouton de la ligne")
+	}
+	// Sans onglet demandé : les adresses documentées, onglet placé en premier.
+	if corps := envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String(); !strings.Contains(corps, `vue=adresses" aria-current="page"`) || strings.Index(corps, "vue=adresses\"") > strings.Index(corps, "vue=releve\">") {
+		t.Error("onglet par défaut")
+	}
+	// La passerelle vue reste proposée tant qu'elle n'a pas de fiche ; sa
+	// fiche est un routeur.
+	if corps := envoyer("GET", "/sites/1/networks/1?vue=releve", nil, "marc").Body.String(); !strings.Contains(corps, `name="a" value="192.168.8.1"`) {
+		t.Error("passerelle vue absente du relevé")
+	}
+	if w := envoyer("POST", "/sites/1/networks/1/survey/create", url.Values{"seule": {"192.168.8.1"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE type = 'routeur' AND adresse = '192.168.8.1'`); n != 1 {
+		t.Error("fiche de la passerelle")
 	}
 	if corps := envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String(); !strings.Contains(corps, "Toutes les adresses relevées sont documentées") && !strings.Contains(corps, `href="/sites/1/networks/1?b=1&amp;vue=adresses" aria-current="page"`) {
 		t.Error("relevé entièrement documenté")

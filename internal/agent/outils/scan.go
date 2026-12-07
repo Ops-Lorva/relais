@@ -126,7 +126,8 @@ func (o *lanceur) garderScan(b []byte) (string, error) {
 }
 
 // verifierCible n'accepte qu'une adresse ou un réseau CIDR, d'un /22 au
-// plus, contenu dans un réseau connecté ou routé ; rend le réseau normalisé.
+// plus, contenu dans un réseau connecté ou routé, ou privé et joignable
+// par la passerelle par défaut ; rend le réseau normalisé.
 func (o *lanceur) verifierCible(cible string) (netip.Prefix, error) {
 	var p netip.Prefix
 	var err error
@@ -156,7 +157,63 @@ func (o *lanceur) verifierCible(cible string) (netip.Prefix, error) {
 			return p, nil
 		}
 	}
+	// Un réseau privé joignable par la passerelle par défaut : le site du
+	// client derrière son routeur. Jamais une adresse publique, ni ce qui
+	// part dans un tunnel ou le Wi‑Fi de gestion.
+	if defaut, interdits := o.routes(); defaut && p.Addr().Is4() && p.Addr().IsPrivate() {
+		for _, n := range interdits {
+			if n.Overlaps(p) {
+				return netip.Prefix{}, ErrHorsReseau
+			}
+		}
+		return p, nil
+	}
 	return netip.Prefix{}, ErrHorsReseau
+}
+
+// routesSysteme dit si une route par défaut sort par une interface
+// scannable, et rend les réseaux des interfaces qui ne le sont pas
+// (tunnels, Wi‑Fi de gestion) : adresses et routes.
+func routesSysteme() (bool, []netip.Prefix) {
+	var interdits []netip.Prefix
+	if l, err := net.Interfaces(); err == nil {
+		for _, i := range l {
+			if scannable(i.Name) {
+				continue
+			}
+			adresses, _ := i.Addrs()
+			for _, a := range adresses {
+				if n, ok := a.(*net.IPNet); ok {
+					if p, err := netip.ParsePrefix(n.String()); err == nil {
+						interdits = append(interdits, p.Masked())
+					}
+				}
+			}
+		}
+	}
+	f, err := os.Open("/proc/net/route")
+	if err != nil {
+		return false, interdits
+	}
+	defer f.Close()
+	defaut, l := routesHorsScan(f)
+	return defaut, append(interdits, l...)
+}
+
+// routesHorsScan lit /proc/net/route : présence d'une route par défaut sur
+// une interface scannable, et réseaux routés par les autres interfaces.
+func routesHorsScan(r io.Reader) (bool, []netip.Prefix) {
+	defaut := false
+	var l []netip.Prefix
+	for _, x := range lireRoutes(r) {
+		switch {
+		case scannable(x.iface) && x.p.Bits() == 0:
+			defaut = true
+		case !scannable(x.iface) && x.p.Bits() > 0:
+			l = append(l, x.p)
+		}
+	}
+	return defaut, l
 }
 
 // reseauxSysteme rend les réseaux des interfaces (hors lo et relais0) et
@@ -194,11 +251,28 @@ func reseauxSysteme() ([]netip.Prefix, error) {
 // tunnels et Wi‑Fi de gestion.
 func routesNoyau(r io.Reader) []netip.Prefix {
 	var l []netip.Prefix
+	for _, x := range lireRoutes(r) {
+		if scannable(x.iface) && x.p.Bits() > 0 {
+			l = append(l, x.p)
+		}
+	}
+	return l
+}
+
+type route struct {
+	iface string
+	p     netip.Prefix
+}
+
+// lireRoutes lit toutes les routes IPv4 de /proc/net/route, route par
+// défaut comprise (réseau de 0 bit).
+func lireRoutes(r io.Reader) []route {
+	var l []route
 	s := bufio.NewScanner(r)
 	s.Scan() // en-tête
 	for s.Scan() {
 		c := strings.Fields(s.Text())
-		if len(c) < 8 || !scannable(c[0]) {
+		if len(c) < 8 {
 			continue
 		}
 		dest, err1 := hex.DecodeString(c[1])
@@ -210,11 +284,11 @@ func routesNoyau(r io.Reader) []netip.Prefix {
 		// cibles (arm64, armhf, amd64) : octets réseau à l'envers.
 		m := binary.LittleEndian.Uint32(masque)
 		n := bits.OnesCount32(m)
-		if n == 0 || m != ^uint32(0)<<(32-n) {
+		if n > 0 && m != ^uint32(0)<<(32-n) {
 			continue
 		}
 		a := netip.AddrFrom4([4]byte{dest[3], dest[2], dest[1], dest[0]})
-		l = append(l, netip.PrefixFrom(a, n).Masked())
+		l = append(l, route{c[0], netip.PrefixFrom(a, n).Masked()})
 	}
 	return l
 }

@@ -21,7 +21,7 @@ Only the hub changes. Boxes stay on agent 1.1.0. No new variable, no new port.
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.3.2`, then:
+2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.3.3`, then:
 
    ```sh
    docker compose pull && docker compose up -d
@@ -81,8 +81,8 @@ Nothing special to do: no new variable, no new port. Also read [From 1.1.0 to 1.
 3. Upgrade the boxes: Settings › Devices, "Agent" card, version 1.1.0 (see [Boxes](#3-boxes)). Or, on a box:
 
    ```sh
-   curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.1.0/deploy/install.sh
-   sudo sh install.sh --version 1.1.0
+   curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.1.1/deploy/install.sh
+   sudo sh install.sh --version 1.1.1
    ```
 
 What changes with 1.1.0:
@@ -158,7 +158,7 @@ Old addresses (`/equipment…`, `/configs…`, `/credentials`, `/profile`, `/use
 
 Settings › Devices, "Agent" card:
 
-1. Fetch version 1.1.0 in "Published versions".
+1. Fetch version 1.1.1 in "Published versions".
 2. Sign it: hub key, or payloads to sign with `relais-sign` (see [Signing](signing.md)).
 3. Deploy it in stages, or box by box.
 
@@ -167,8 +167,8 @@ Each box checks the signature and installs. It rolls back by itself to its previ
 Or, on the box:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.1.0/deploy/install.sh
-sudo sh install.sh --version 1.1.0
+curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.1.1/deploy/install.sh
+sudo sh install.sh --version 1.1.1
 ```
 
 A box not yet upgraded keeps the console, shell, scripts, tools, tunnel and jump. What needs a newer agent shows "Agent needs an update".

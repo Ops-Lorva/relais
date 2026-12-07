@@ -15,6 +15,7 @@
 <div class="jauge large" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" $o.PctPrises}}%"></i><i class="vue" style="width:{{printf "%.2f" $o.PctVues}}%"></i><i class="dhcp" style="width:{{printf "%.2f" $o.PctDHCP}}%"></i></div>
 <p class="legende"><span><i class="pt pris"></i>{{tn "sitedoc.count.taken" $o.Prises}}</span>{{if .Releve.Existe}}<span><i class="pt vue"></i>{{tn "sitedoc.count.seen" $o.Vues}}</span>{{end}}<span><i class="pt dhcp"></i>{{tn "sitedoc.count.dhcp" $o.DHCP}}</span><span><i class="pt libre"></i>{{tn "sitedoc.count.free" $o.Libres}}</span></p>
 {{- end}}
+<div class="rv"><div class="rv-plan">
 {{- if gt .NbBlocs 1}}
 <nav class="planav" aria-label="{{t "sitedoc.field.subnet"}}">{{if .Prec}}<a class="btn sm" href="{{$base}}?b={{.Prec}}&amp;vue={{.Vue}}" aria-label="{{t "sitedoc.block.prev"}}">←</a>{{else}}<span class="btn sm off" aria-hidden="true">←</span>{{end}}<span class="mono">{{.Bloc}}/{{.NbBlocs}}</span>{{if .Suiv}}<a class="btn sm" href="{{$base}}?b={{.Suiv}}&amp;vue={{.Vue}}" aria-label="{{t "sitedoc.block.next"}}">→</a>{{else}}<span class="btn sm off" aria-hidden="true">→</span>{{end}}</nav>
 {{- end}}
@@ -32,8 +33,9 @@
 <input class="in" type="text" name="libelle" value="{{.Libelle}}" placeholder="{{t "sitedoc.field.label"}}" aria-label="{{t "sitedoc.field.label"}}"{{if .Adresse}} autofocus{{end}}>
 <button class="btn pri" type="submit">{{t "sitedoc.reserve"}}</button></form>
 {{- end}}
+</div><div class="rv-listes">
 {{- if .Releve.Existe}}
-<div class="ph" style="margin-top:18px"><nav class="seg" aria-label="{{t "sitedoc.field.address"}}"><a href="{{$base}}?b={{.Bloc}}&amp;vue=releve"{{if eq .Vue "releve"}} aria-current="page"{{end}}>{{t "sitedoc.survey"}} <span class="mono">{{$o.Vues}}</span></a><a href="{{$base}}?b={{.Bloc}}&amp;vue=adresses"{{if eq .Vue "adresses"}} aria-current="page"{{end}}>{{t "sitedoc.documented"}} <span class="mono">{{$o.Prises}}</span></a></nav>
+<div class="ph"><nav class="seg" aria-label="{{t "sitedoc.field.address"}}"><a href="{{$base}}?b={{.Bloc}}&amp;vue=adresses"{{if eq .Vue "adresses"}} aria-current="page"{{end}}>{{t "sitedoc.documented"}} <span class="mono">{{$o.Prises}}</span></a><a href="{{$base}}?b={{.Bloc}}&amp;vue=releve"{{if eq .Vue "releve"}} aria-current="page"{{end}}>{{t "sitedoc.survey"}} <span class="mono">{{$o.Vues}}</span></a></nav>
 <div class="r"><span class="muted">{{.Releve.Boitier}} · <a href="{{.Releve.Chemin}}">{{date .Releve.Le}}</a></span>{{if and .Ecrit (eq .Vue "releve") $o.Releve}}<button class="btn pri" type="submit" form="f-releve">{{t "sitedoc.survey.create_checked"}}</button>{{end}}</div></div>
 {{- end}}
 {{- if eq .Vue "releve"}}
@@ -48,7 +50,7 @@
 </tbody></table></div>{{if .Ecrit}}</form>{{end}}
 {{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sitedoc.survey.none"}}</div></div>{{end}}
 {{- else if $o.Connues}}
-<div class="tw"{{if not .Releve.Existe}} style="margin-top:14px"{{end}}><table class="t">
+<div class="tw"><table class="t">
 <thead><tr><th>{{t "sitedoc.field.address"}}</th><th>{{t "sitedoc.field.state"}}</th><th>{{t "sitedoc.field.name"}}</th>{{if $d.Releve.Existe}}<th>{{t "sitedoc.survey"}}</th>{{end}}<th></th></tr></thead>
 <tbody>
 {{- range $o.Connues}}
@@ -58,6 +60,6 @@
 <td class="acts2">{{if and $d.Ecrit .ReservationID}}<form method="post" action="{{$base}}/reservations/{{.ReservationID}}/release"><button class="btn sm" type="submit">{{t "sitedoc.release"}}</button></form>{{end}}</td></tr>
 {{- end}}
 </tbody></table></div>
-{{- end}}{{end}}{{end}}
+{{- end}}</div></div>{{end}}{{end}}
 {{define "scripts"}}<script src="/static/js/cocher.js"></script>{{end}}
 {{template "contenu" .}}

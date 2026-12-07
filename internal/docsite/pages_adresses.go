@@ -107,9 +107,6 @@ func afficherReseauVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s si
 	donnees.Vue = r.URL.Query().Get("vue")
 	if donnees.Vue != "releve" && donnees.Vue != "adresses" {
 		donnees.Vue = "adresses"
-		if len(o.Releve) > 0 {
-			donnees.Vue = "releve"
-		}
 	}
 	if !v.Existe {
 		donnees.Vue = "adresses"
@@ -239,6 +236,9 @@ func releveCreer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			continue
 		}
 		e := Equipement{SiteID: s.ID, Type: typeDuFabricant(a.Fabricant), Nom: a.Nom, Adresse: a.Adresse, Marque: a.Fabricant}
+		if a.Etat == EtatPasserelle {
+			e.Type = "routeur"
+		}
 		if e.Nom == "" {
 			e.Nom = a.Adresse
 		}

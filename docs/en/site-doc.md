@@ -33,7 +33,7 @@ When it returns:
 
 When the box scanner does not know a vendor, the hub reads it from the public registry of MAC prefixes, which it downloads (`RELAIS_OUI_URL`). No MAC address leaves the hub.
 
-The box reads MAC addresses only on the network it is plugged into. On a network reached through a router, it only sees the addresses that answer.
+The box reads MAC addresses only on the network it is plugged into. On a network reached through a router, it only sees the addresses that answer. From agent 1.1.1 on, the box also surveys a private network reached through its default gateway; before, it needed an interface or a route to that network.
 
 ## Equipment
 

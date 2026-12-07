@@ -222,13 +222,19 @@ func Occuper(r Reseau, equipements []Equipement, reservations []Reservation, vus
 	for _, x := range prises {
 		if x.Etat == EtatVue {
 			o.Releve = append(o.Releve, x)
-		} else {
-			o.Connues = append(o.Connues, x)
+			o.Vues++
+			continue
+		}
+		o.Connues = append(o.Connues, x)
+		// La passerelle vue et sans fiche se propose aussi dans le relevé :
+		// c'est un équipement à documenter comme les autres.
+		if x.Etat == EtatPasserelle && x.Vue && x.EquipementID == 0 {
+			o.Releve = append(o.Releve, x)
 		}
 	}
 	sort.Slice(o.Connues, func(i, j int) bool { return o.Connues[i].ip.Less(o.Connues[j].ip) })
 	sort.Slice(o.Releve, func(i, j int) bool { return o.Releve[i].ip.Less(o.Releve[j].ip) })
-	o.Prises, o.Vues = len(o.Connues), len(o.Releve)
+	o.Prises = len(o.Connues)
 	if o.Total == 0 {
 		return o
 	}

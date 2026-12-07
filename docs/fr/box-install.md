@@ -30,9 +30,9 @@ Le hub doit être en `https://`. Un boîtier refuse d'appairer un hub en `http:/
 Sur le boîtier :
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.1.0/deploy/install.sh
+curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.1.1/deploy/install.sh
 RELAIS_PAIRING_CODE=XXXX-XXXX sudo --preserve-env=RELAIS_PAIRING_CODE \
-  sh install.sh --version 1.1.0 --hub https://relais.example.com
+  sh install.sh --version 1.1.1 --hub https://relais.example.com
 ```
 
 Le code passé par la variable n'apparaît pas dans `ps`. `--code XXXX-XXXX` marche aussi.
@@ -56,7 +56,7 @@ Sans question, pour une série de boîtiers :
 
 ```sh
 RELAIS_PAIRING_CODE=XXXX-XXXX sudo --preserve-env=RELAIS_PAIRING_CODE \
-  sh install.sh --version 1.1.0 --non-interactif \
+  sh install.sh --version 1.1.1 --non-interactif \
   --nom-hote relais-07 --fuseau Europe/Paris --ssh-mot-de-passe non --web-reseau-client technicien \
   --hub https://relais.example.com
 ```
