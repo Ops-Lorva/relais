@@ -3,7 +3,6 @@ package docsite
 import (
 	"context"
 	"net/netip"
-	"net/url"
 	"strconv"
 
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -74,16 +73,4 @@ func boitiersEnLigne(ctx context.Context, d *app.Deps, siteID int64) ([]boitierC
 		}
 	}
 	return l, rows.Err()
-}
-
-// Fiche rend l'adresse du formulaire de création d'un équipement,
-// prérempli de ce que le relevé a lu de l'adresse.
-func (a Adresse) Fiche(s site) string {
-	q := url.Values{"adresse": {a.Adresse}}
-	for k, v := range map[string]string{"nom": a.Nom, "mac": a.MAC, "marque": a.Fabricant} {
-		if v != "" {
-			q.Set(k, v)
-		}
-	}
-	return s.CheminEquipements() + "/new?" + q.Encode()
 }

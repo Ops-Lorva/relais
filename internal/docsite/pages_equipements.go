@@ -141,10 +141,6 @@ func equipementPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	e := Equipement{Type: Types[0]}
-	if q := r.URL.Query(); q.Has("adresse") {
-		// Depuis le relevé d'un réseau : la fiche arrive préremplie.
-		e = Equipement{Type: "autre", Nom: q.Get("nom"), Adresse: q.Get("adresse"), MAC: q.Get("mac"), Marque: q.Get("marque")}
-	}
 	if id := objet(r); id != 0 {
 		var err error
 		if e, err = lireEquipement(r.Context(), d, s.ID, id); err != nil {

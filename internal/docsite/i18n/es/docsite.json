@@ -140,5 +140,8 @@
   "journal.site_rack_placed": "Coloca en el rack",
   "journal.site_rack_unplaced": "Saca del rack",
   "journal.site_rack_photo_added": "Añade una foto del rack",
-  "journal.site_rack_photo_retired": "Retira una foto del rack"
+  "journal.site_rack_photo_retired": "Retira una foto del rack",
+  "sitedoc.documented": "Documentadas",
+  "sitedoc.survey.create_checked": "Crear las fichas marcadas",
+  "sitedoc.survey.check_all": "Marcar todo"
 }

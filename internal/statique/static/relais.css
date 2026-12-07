@@ -59,6 +59,7 @@ code{font:13px "JetBrains Mono",monospace}
 .valeurs>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;min-width:0}
 .valeurs [data-valeur]{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 fieldset.fs0{border:0;margin:0;padding:0;min-width:0}
+th.coche,td.coche{width:28px;padding-right:0}
 .faits{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0 0 12px}
 .faits dt{font-size:12px;color:var(--muted)}
 .faits dd{margin:2px 0 0;color:var(--ink)}
@@ -276,7 +277,7 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .seg{display:inline-flex;flex-wrap:wrap;max-width:100%;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--paper)}
 .seg button,.seg a{border:0;background:transparent;padding:6px 12px;cursor:pointer;font-weight:600;font-size:13px;display:inline-flex;gap:6px;align-items:center;color:var(--muted);text-decoration:none;white-space:nowrap}
 .seg button+button,.seg a+a{border-left:1px solid var(--line)}
-.seg button[aria-pressed=true],.seg a[aria-pressed=true]{background:var(--cable);color:var(--cable-ink)}
+.seg button[aria-pressed=true],.seg a[aria-pressed=true],.seg a[aria-current=page]{background:var(--cable);color:var(--cable-ink)}
 .seg svg{width:14px;height:14px}
 .termbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .termbar .r{margin-left:auto;display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)}

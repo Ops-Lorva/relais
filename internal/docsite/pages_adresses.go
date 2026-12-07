@@ -2,6 +2,7 @@ package docsite
 
 import (
 	"errors"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -51,7 +52,10 @@ type reseauVueDonnees struct {
 	// Releve : le dernier relevé ; Boitiers : ceux qui peuvent en mener un
 	// (vide sans le droit des outils) ; EnCours : adresse du relevé en
 	// cours, vide sinon.
-	Releve   releve
+	Releve releve
+	// Vue : la liste montrée sous le plan, « releve » (adresses vues, non
+	// documentées) ou « adresses » (adresses documentées).
+	Vue      string
 	Relever  bool
 	Boitiers []boitierChoix
 	EnCours  string
@@ -78,6 +82,16 @@ func afficherReseauVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s si
 	u := app.UtilisateurDe(ctx)
 	donnees := reseauVueDonnees{Site: s, Reseau: x, O: o, Blocs: blocs(o.Plan), Adresse: adresse, Libelle: libelle,
 		Ecrit: u.Peut(droits.SiteDocumenter), Releve: v, Relever: relevable(x) && u.Peut(droits.OutilsLancer)}
+	donnees.Vue = r.URL.Query().Get("vue")
+	if donnees.Vue != "releve" && donnees.Vue != "adresses" {
+		donnees.Vue = "adresses"
+		if len(o.Releve) > 0 {
+			donnees.Vue = "releve"
+		}
+	}
+	if !v.Existe {
+		donnees.Vue = "adresses"
+	}
 	if donnees.Relever {
 		if donnees.Boitiers, err = boitiersEnLigne(ctx, d, s.ID); err != nil {
 			erreurInterne(w, r, err)
@@ -150,6 +164,64 @@ func adresseLiberer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if err := liberer(r.Context(), d, app.UtilisateurDe(r.Context()), s, x, id); err != nil {
 		echec(w, r, err)
 		return
+	}
+	http.Redirect(w, r, s.Chemin()+"/"+strconv.FormatInt(x.ID, 10), http.StatusSeeOther)
+}
+
+// releveCreer crée d'un coup la fiche des adresses cochées du relevé
+// (ou de la seule adresse du bouton d'une ligne) : équipement de type
+// « autre », avec l'adresse, l'adresse MAC, le fabricant et le nom lus.
+// Une adresse qui n'est pas dans le relevé, ou déjà documentée, est
+// ignorée.
+func releveCreer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, ok := lireSite(w, r, d)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	x, err := lireReseau(ctx, d, s.ID, objet(r))
+	if err != nil {
+		echec(w, r, err)
+		return
+	}
+	v, err := lireReleve(ctx, d, x)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	equipements, err := Equipements(ctx, d, s.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		introuvable(w, r)
+		return
+	}
+	voulues := map[string]bool{}
+	if seule := r.PostFormValue("seule"); seule != "" {
+		voulues[seule] = true
+	} else {
+		for _, a := range r.PostForm["a"] {
+			voulues[a] = true
+		}
+	}
+	u := app.UtilisateurDe(ctx)
+	for _, a := range Occuper(x, equipements, nil, v.Hotes).Releve {
+		if !voulues[a.Adresse] {
+			continue
+		}
+		e := Equipement{SiteID: s.ID, Type: "autre", Nom: a.Nom, Adresse: a.Adresse, Marque: a.Fabricant}
+		if e.Nom == "" {
+			e.Nom = a.Adresse
+		}
+		if m, err := net.ParseMAC(a.MAC); err == nil && len(m) == 6 {
+			e.MAC = a.MAC
+		}
+		if _, err := ecrireEquipement(ctx, d, u, s, e); err != nil {
+			echec(w, r, err)
+			return
+		}
 	}
 	http.Redirect(w, r, s.Chemin()+"/"+strconv.FormatInt(x.ID, 10), http.StatusSeeOther)
 }

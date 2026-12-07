@@ -446,34 +446,63 @@ func TestReleve(t *testing.T) {
 	poser("o-neuf", 1, 2000, "192.168.8.0/24",
 		agentproto.HoteScan{IP: "192.168.8.1"}, agentproto.HoteScan{IP: "192.168.8.10", MAC: "AC:CC:8E:11:22:33", Fabricant: "Axis"},
 		agentproto.HoteScan{IP: "192.168.8.50", MAC: "00:11:22:33:44:55", Fabricant: "Hikvision", Nom: "nvr-hall"}, agentproto.HoteScan{IP: "192.168.8.51"})
+	// Par défaut la liste du relevé : les adresses vues, non documentées.
 	corps = envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String()
 	for _, m := range []string{"3 prises", "2 vues, non documentées", "249 libres", "Relais-01", `href="/devices/1/tools/runs/o-neuf"`,
-		`class="c vue" href="/sites/1/equipment/new?adresse=192.168.8.50&amp;mac=00%3A11%3A22%3A33%3A44%3A55&amp;marque=Hikvision&amp;nom=nvr-hall"`,
-		"nvr-hall", "Hikvision", `<span class="mono">AC:CC:8E:11:22:33</span>`, `<span class="muted">absente</span>`, `href="/sites/1/networks/1?a=192.168.8.51#reserver"`} {
+		`class="c vue" href="/sites/1/networks/1?vue=releve" title="192.168.8.50 · nvr-hall · Hikvision"`, `name="a" value="192.168.8.50"`, `name="seule" value="192.168.8.51"`,
+		"00:11:22:33:44:55", `href="/sites/1/networks/1?a=192.168.8.51#reserver"`, `action="/sites/1/networks/1/survey/create"`, "Créer les fiches cochées", `src="/static/js/cocher.js"`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("page avec relevé sans %q", m)
 		}
 	}
-	for _, m := range []string{"192.168.8.99", "192.168.8.98", "192.168.8.97"} {
-		if strings.Contains(corps, `title="`+m+`"`) && strings.Contains(corps, `class="c vue" href="/sites/1/equipment/new?adresse=`+m) {
-			t.Errorf("adresse d'un autre relevé : %s", m)
+	for _, m := range []string{"192.168.8.99", "192.168.8.98", "192.168.8.97", "Caméra 110"} {
+		if strings.Contains(corps, `<td class="mono">`+m) || strings.Contains(corps, ">"+m+"</a>") {
+			t.Errorf("liste du relevé avec %s", m)
 		}
+	}
+	// L'autre liste : les adresses documentées, vues ou absentes du relevé.
+	corps = envoyer("GET", "/sites/1/networks/1?vue=adresses", nil, "marc").Body.String()
+	for _, m := range []string{`<span class="mono">AC:CC:8E:11:22:33</span>`, `<span class="muted">absente</span>`, ">Caméra 110</a>", `href="/sites/1/networks/1?vue=adresses" aria-current="page"`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("adresses documentées sans %q", m)
+		}
+	}
+	if strings.Contains(corps, `name="a" value=`) {
+		t.Error("adresses documentées : liste du relevé affichée")
+	}
+	if corps := envoyer("GET", "/sites/1/networks/1", nil, "zoe").Body.String(); strings.Contains(corps, "survey/create") || strings.Contains(corps, `name="a"`) || !strings.Contains(corps, "nvr-hall") {
+		t.Error("relevé en lecture seule")
 	}
 	if corps := envoyer("GET", "/sites/1/networks", nil, "marc").Body.String(); !strings.Contains(corps, "5/254</span>") {
 		t.Error("la liste ne compte pas les adresses vues")
 	}
-	// La fiche arrive préremplie ; créée, l'adresse n'est plus « vue ».
-	corps = envoyer("GET", "/sites/1/equipment/new?adresse=192.168.8.50&mac=00%3A11%3A22%3A33%3A44%3A55&marque=Hikvision&nom=nvr-hall", nil, "marc").Body.String()
-	for _, m := range []string{`name="nom" value="nvr-hall"`, `name="adresse" value="192.168.8.50"`, `name="mac" value="00:11:22:33:44:55"`, `name="marque" value="Hikvision"`, `<option value="autre" selected>`} {
-		if !strings.Contains(corps, m) {
-			t.Errorf("fiche préremplie sans %q", m)
-		}
+	// Création directe : les adresses cochées deviennent des fiches ; une
+	// adresse hors relevé ou déjà documentée est ignorée.
+	if w := envoyer("POST", "/sites/1/networks/1/survey/create", url.Values{"a": {"192.168.8.50"}}, "zoe"); w.Code != http.StatusForbidden {
+		t.Errorf("création sans le droit : %d", w.Code)
 	}
-	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"nvr-hall"}, "type": {"enregistreur"}, "adresse": {"192.168.8.50"}, "mac": {"00:11:22:33:44:55"}}, "marc"); w.Code != http.StatusSeeOther {
-		t.Fatal(w.Code)
+	if w := envoyer("POST", "/sites/1/networks/1/survey/create", url.Values{"a": {"192.168.8.50", "192.168.8.10", "192.168.8.99", "10.0.0.1"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatalf("création : %d\n%s", w.Code, w.Body)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = 'nvr-hall' AND type = 'autre' AND adresse = '192.168.8.50' AND mac = '00:11:22:33:44:55' AND marque = 'Hikvision'`); n != 1 {
+		t.Error("fiche créée depuis le relevé")
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements`); n != 3 {
+		t.Errorf("%d équipements après la création", n)
 	}
 	if corps := envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String(); !strings.Contains(corps, "1 vue, non documentée") || !strings.Contains(corps, "4 prises") {
 		t.Error("après création de la fiche")
+	}
+	// Le bouton d'une ligne ne crée que la sienne, cases cochées ou non ;
+	// sans nom lu, la fiche prend l'adresse pour nom.
+	if w := envoyer("POST", "/sites/1/networks/1/survey/create", url.Values{"seule": {"192.168.8.51"}, "a": {"192.168.8.99"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = '192.168.8.51' AND adresse = '192.168.8.51' AND mac = ''`); n != 1 {
+		t.Error("fiche créée par le bouton de la ligne")
+	}
+	if corps := envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String(); !strings.Contains(corps, "Toutes les adresses relevées sont documentées") && !strings.Contains(corps, `href="/sites/1/networks/1?vue=adresses" aria-current="page"`) {
+		t.Error("relevé entièrement documenté")
 	}
 	// Scan en cours : le bouton laisse la place au suivi.
 	if _, err := d.DB.Exec(`INSERT INTO outils_executions (id, boitier_id, type, params, lance_le) VALUES ('o-cours', 1, 'scan', '{"profil":"decouverte","cible":"192.168.8.0/24"}', 4000)`); err != nil {

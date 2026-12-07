@@ -140,5 +140,8 @@
   "journal.site_rack_placed": "Place dans la baie",
   "journal.site_rack_unplaced": "Sort de la baie",
   "journal.site_rack_photo_added": "Ajoute une photo de la baie",
-  "journal.site_rack_photo_retired": "Retire une photo de la baie"
+  "journal.site_rack_photo_retired": "Retire une photo de la baie",
+  "sitedoc.documented": "Documentées",
+  "sitedoc.survey.create_checked": "Créer les fiches cochées",
+  "sitedoc.survey.check_all": "Tout cocher"
 }

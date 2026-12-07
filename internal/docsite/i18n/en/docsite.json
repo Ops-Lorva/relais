@@ -140,5 +140,8 @@
   "journal.site_rack_placed": "Placed in rack",
   "journal.site_rack_unplaced": "Removed from rack",
   "journal.site_rack_photo_added": "Added a photo of rack",
-  "journal.site_rack_photo_retired": "Removed a photo of rack"
+  "journal.site_rack_photo_retired": "Removed a photo of rack",
+  "sitedoc.documented": "Documented",
+  "sitedoc.survey.create_checked": "Create checked records",
+  "sitedoc.survey.check_all": "Check all"
 }
