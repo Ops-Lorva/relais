@@ -50,8 +50,8 @@ You need Docker with Compose v2, a domain name served over HTTPS by a reverse pr
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.4.3/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.4.3/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.5.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.5.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # edit .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -70,8 +70,8 @@ Reverse proxy, variables, backups, restore: [`docs/en/hub-install.md`](docs/en/h
 On Debian 13 or Raspberry Pi OS 13, with a pairing code created in the hub (Devices › Add a device):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.2.0/deploy/install.sh \
-  | sudo sh -s -- --version 1.2.0 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.3.0/deploy/install.sh \
+  | sudo sh -s -- --version 1.3.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 The script adds the signed Relais APT repository and installs the `relais-agent` package.

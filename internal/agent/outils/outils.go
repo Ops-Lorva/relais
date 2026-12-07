@@ -39,6 +39,8 @@ type Hote struct {
 	// Description : le nom sous lequel l'hôte s'annonce en mDNS, souvent
 	// son modèle.
 	Description string
+	// Genre : "camera" ou "reseau" quand une sonde l'a reconnu.
+	Genre string
 }
 
 // Resultat est le résultat d'un outil, en cours ou fini.
@@ -117,7 +119,7 @@ func nouveau(dossier string, x systeme.Executeur, f Flux) *lanceur {
 		interfaces:  interfacesSysteme,
 		reseaux:     reseauxSysteme,
 		routes:      routesSysteme,
-		mdns:        identifierMDNS,
+		mdns:        identifier,
 		placeLibre:  placeLibre,
 		serveursDNS: func() []string { return ServeursDNS(dossier) },
 		maintenant:  time.Now,

@@ -14,7 +14,7 @@ Le hub se met à jour d'abord, les boîtiers ensuite. Un hub accepte les agents 
 
 ## De la 1.3 à la 1.4.0
 
-Sauvegardez (`relais-hub backup`), changez l'image en `ghcr.io/ops-lorva/relais-hub:1.4.3`, relancez. Une migration ajoute trois colonnes ; rien n'est supprimé. Aucune variable nouvelle, aucun port nouveau. Les boîtiers restent en agent 1.1.1. L'agent 1.2.0, facultatif, ajoute les noms et modèles lus en mDNS pendant un relevé ; il demande un hub 1.4.1 ou plus pour les afficher.
+Sauvegardez (`relais-hub backup`), changez l'image en `ghcr.io/ops-lorva/relais-hub:1.5.0`, relancez. Une migration ajoute trois colonnes ; rien n'est supprimé. Aucune variable nouvelle, aucun port nouveau. Les boîtiers restent en agent 1.1.1. L'agent 1.2.0, facultatif, ajoute les noms et modèles lus en mDNS pendant un relevé ; il demande un hub 1.4.1 ou plus pour les afficher. L'agent 1.3.0 y ajoute ONVIF, la découverte UDP 37020 et SNMP `public` ; le hub 1.5.0 en tire type, marque et modèle, et ajoute les autres adresses d'une fiche (une migration, une colonne).
 
 ## De la 1.2.0 à la 1.3.0
 
@@ -26,7 +26,7 @@ Seul le hub change. Les boîtiers restent en agent 1.1.0. Aucune variable nouvel
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.4.3`, puis :
+2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.5.0`, puis :
 
    ```sh
    docker compose pull && docker compose up -d
@@ -86,8 +86,8 @@ Rien de particulier à faire : aucune variable nouvelle, aucun port nouveau. Lis
 3. Mettez à jour les boîtiers : Réglages › Boîtiers, carte « Agent », version 1.1.0 (voir [Boîtiers](#3-boîtiers)). Ou, sur un boîtier :
 
    ```sh
-   curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.2.0/deploy/install.sh
-   sudo sh install.sh --version 1.2.0
+   curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.3.0/deploy/install.sh
+   sudo sh install.sh --version 1.3.0
    ```
 
 Ce qui change avec la 1.1.0 :
@@ -163,7 +163,7 @@ Les anciennes adresses (`/equipment…`, `/configs…`, `/credentials`, `/profil
 
 Réglages › Boîtiers, carte « Agent » :
 
-1. Récupérez la version 1.2.0 dans « Versions publiées ».
+1. Récupérez la version 1.3.0 dans « Versions publiées ».
 2. Signez-la : clé du hub, ou charges à signer avec `relais-sign` (voir [Signature](signing.md)).
 3. Déployez-la par étapes, ou boîtier par boîtier.
 
@@ -172,8 +172,8 @@ Chaque boîtier vérifie la signature et s'installe. Il revient seul à sa versi
 Ou, sur le boîtier :
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.2.0/deploy/install.sh
-sudo sh install.sh --version 1.2.0
+curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.3.0/deploy/install.sh
+sudo sh install.sh --version 1.3.0
 ```
 
 Un boîtier non mis à jour garde la console, le shell, les scripts, les outils, le tunnel et le rebond. Ce qui demande un agent plus récent affiche « Agent à mettre à jour ».

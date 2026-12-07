@@ -157,5 +157,6 @@
   "sitedoc.error.port": "Unknown port type or profile",
   "sitedoc.state.boitier": "Box",
   "sitedoc.survey.ports": "Scan ports with {0}",
-  "sitedoc.field.open_ports": "Open ports"
+  "sitedoc.field.open_ports": "Open ports",
+  "sitedoc.field.other_addresses": "Other addresses"
 }

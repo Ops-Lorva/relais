@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/hex"
 	"net/netip"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -56,7 +58,7 @@ func lireReleve(ctx context.Context, d *app.Deps, r Reseau) (releve, error) {
 		}
 	}
 	for _, h := range x.Hotes {
-		x := Hote{IP: h.IP, MAC: h.MAC, Fabricant: h.Fabricant, Nom: h.Nom, Ports: ports[h.IP], Description: h.Description}
+		x := Hote{IP: h.IP, MAC: h.MAC, Fabricant: h.Fabricant, Nom: h.Nom, Ports: ports[h.IP], Description: h.Description, Genre: h.Genre}
 		if x.Fabricant == "" {
 			// La base du scanner du boîtier date ; le registre du hub complète.
 			x.Fabricant = oui.Fabricant(x.MAC)
@@ -118,23 +120,98 @@ var typesParFabricant = []struct{ motif, typ string }{
 	{"american power conversion", "onduleur"},
 }
 
-// modeleAnnonce tire un modèle du nom annoncé par l'hôte : ce nom finit
-// souvent par son adresse MAC (« ACME M100 - 00005E005301 »), qui n'en
-// fait pas partie.
-func modeleAnnonce(description string) string {
-	if k := strings.LastIndex(description, " - "); k > 0 {
-		fin := strings.NewReplacer(":", "", "-", "").Replace(description[k+3:])
-		if _, err := hex.DecodeString(fin); err == nil && len(fin) == 12 {
-			return strings.TrimSpace(description[:k])
-		}
-	}
-	return description
+// suffixesMarque : formes sociales et mots creux retirés du nom d'un
+// fabricant tel que le registre le donne.
+var suffixesMarque = []string{"co.", "co", "ltd.", "ltd", "inc.", "inc", "ab", "corp.", "corp", "corporation", "limited", "llc", "gmbh",
+	"ag", "s.a.", "sa", "bv", "technology", "technologies", "communications", "systems", "digital", "international", "electronics", "networks"}
+
+// marquesConnues : fabricants dont le nom d'usage n'est pas le début de
+// leur raison sociale.
+var marquesConnues = []struct{ motif, marque string }{
+	{"hikvision", "Hikvision"}, {"dahua", "Dahua"}, {"hewlett packard", "HPE"}, {"tp-link", "TP-Link"}, {"american power conversion", "APC"},
 }
 
-// typeDuReleve rend le type que le fabricant puis les ports ouverts
-// laissent deviner : un flux RTSP est une caméra, un partage de fichiers
-// ou un bureau à distance un serveur.
-func typeDuReleve(fabricant string, ports []int) string {
+// marqueCourte rend le nom d'usage d'un fabricant : « Axis » pour « Axis
+// Communications AB », « Cisco » pour « Cisco Systems, Inc ».
+func marqueCourte(fabricant string) string {
+	f := strings.ToLower(fabricant)
+	for _, m := range marquesConnues {
+		if strings.Contains(f, m.motif) {
+			return m.marque
+		}
+	}
+	mots := strings.Fields(strings.NewReplacer(",", " ", "(", " ", ")", " ").Replace(fabricant))
+	for len(mots) > 1 && slices.Contains(suffixesMarque, strings.ToLower(mots[len(mots)-1])) {
+		mots = mots[:len(mots)-1]
+	}
+	return strings.Join(mots, " ")
+}
+
+var groupeAnnonce = regexp.MustCompile(` Group \d+$`)
+
+// modeleAnnonce tire un modèle de ce que l'hôte dit de lui. Son nom de
+// service finit souvent par son adresse MAC (« ACME M100 - 00005E005301 »)
+// et commence par sa marque, déjà sur la fiche ; la description SNMP d'un
+// équipement réseau est une phrase, dont le début suffit.
+func modeleAnnonce(description, marque, genre string) string {
+	d := description
+	if k := strings.LastIndex(d, " - "); k > 0 {
+		fin := strings.NewReplacer(":", "", "-", "").Replace(d[k+3:])
+		if _, err := hex.DecodeString(fin); err == nil && len(fin) == 12 {
+			d = strings.TrimSpace(d[:k])
+		}
+	}
+	d = groupeAnnonce.ReplaceAllString(d, "")
+	if genre == "reseau" {
+		segments := strings.Split(d, ",")
+		d = strings.TrimSpace(segments[0])
+		if strings.HasSuffix(d, "IOS Software") && len(segments) > 1 {
+			d = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(strings.Split(segments[1], "(")[0]), "Software"))
+		}
+	}
+	if m := strings.Fields(marque); len(m) > 0 {
+		if debut, reste, ok := strings.Cut(d, " "); ok && strings.EqualFold(debut, m[0]) {
+			d = strings.TrimSpace(reste)
+		} else if debut, reste, ok := strings.Cut(d, "-"); ok && strings.EqualFold(debut, m[0]) {
+			d = reste
+		}
+	}
+	return d
+}
+
+var nomMachinal = regexp.MustCompile(`^[0-9A-Fa-f]{12}$`)
+
+// nomDuReleve écarte un nom d'hôte qui n'est que l'adresse MAC.
+func nomDuReleve(nom string) string {
+	if nomMachinal.MatchString(nom) {
+		return ""
+	}
+	return nom
+}
+
+// typeDuReleve rend le type que laissent deviner, dans l'ordre : ce que
+// le boîtier a reconnu de l'hôte, son fabricant, ses ports ouverts. Un
+// flux RTSP est une caméra, un partage de fichiers ou un bureau à
+// distance un serveur ; un équipement qui répond en SNMP est un switch,
+// sauf si sa description dit autre chose.
+func typeDuReleve(fabricant string, ports []int, genre, description string) string {
+	switch genre {
+	case "camera":
+		return "camera"
+	case "reseau":
+		d := strings.ToLower(description)
+		switch {
+		case strings.Contains(d, "firewall"):
+			return "pare-feu"
+		case strings.Contains(d, "router"):
+			return "routeur"
+		case strings.Contains(d, "ups") || strings.Contains(d, "uninterruptible"):
+			return "onduleur"
+		case strings.Contains(d, "printer") || strings.Contains(d, "jetdirect"):
+			return "autre"
+		}
+		return "switch"
+	}
 	if t := typeDuFabricant(fabricant); t != "autre" {
 		return t
 	}

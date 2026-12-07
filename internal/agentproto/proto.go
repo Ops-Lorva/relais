@@ -672,6 +672,9 @@ type HoteScan struct {
 	Banniere  string `json:"banniere,omitempty"`
 	// Description (agent 1.2.0) : nom annoncé en mDNS, souvent le modèle.
 	Description string `json:"description,omitempty"`
+	// Genre (agent 1.3.0) : "camera" ou "reseau" quand le boîtier l'a
+	// reconnu à ses réponses.
+	Genre string `json:"genre,omitempty"`
 }
 
 // Équipements et opérations préparées (jalon 6). Référence :

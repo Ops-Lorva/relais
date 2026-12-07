@@ -550,7 +550,7 @@ func TestReleve(t *testing.T) {
 	if w := envoyer("POST", "/sites/1/networks/1/survey/create", url.Values{"a": {"192.168.8.50", "192.168.8.10", "192.168.8.99", "10.0.0.1"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatalf("création : %d\n%s", w.Code, w.Body)
 	}
-	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = 'nvr-hall' AND type = 'camera' AND adresse = '192.168.8.50' AND mac = '00:11:22:33:44:55' AND marque = 'Hangzhou Hikvision Digital Technology'`); n != 1 {
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = 'nvr-hall' AND type = 'camera' AND adresse = '192.168.8.50' AND mac = '00:11:22:33:44:55' AND marque = 'Hikvision'`); n != 1 {
 		t.Error("fiche créée depuis le relevé")
 	}
 	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements`); n != 3 {
@@ -793,5 +793,69 @@ func TestBaies(t *testing.T) {
 	}
 	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE retire_le IS NULL`); n != 3 {
 		t.Error("équipements perdus avec la baie")
+	}
+}
+
+// TestDeductionsDuReleve : ce que le relevé propose pour une fiche se
+// déduit de ce que le boîtier a lu de l'hôte.
+func TestDeductionsDuReleve(t *testing.T) {
+	for fabricant, attendu := range map[string]string{
+		"Axis Communications AB": "Axis", "Cisco Systems, Inc": "Cisco", "Ubiquiti Inc": "Ubiquiti", "NETGEAR": "NETGEAR",
+		"Hangzhou Hikvision Digital Technology Co.,Ltd.": "Hikvision", "Hewlett Packard Enterprise": "HPE", "Dell Inc.": "Dell", "": "",
+	} {
+		if m := marqueCourte(fabricant); m != attendu {
+			t.Errorf("marqueCourte(%q) = %q", fabricant, m)
+		}
+	}
+	for _, c := range []struct{ description, marque, genre, attendu string }{
+		{"AXIS M100 - 00005E005301", "Axis", "camera", "M100"}, {"AXIS M200-LV", "Axis", "camera", "M200-LV"},
+		{"AXIS P7210 Group 3 - 00005E005302", "Axis", "camera", "P7210"}, {"Brickcom-50xA", "Brickcom", "camera", "50xA"},
+		{"HP J9776A 2530-24G Switch, revision YA.16, ROM YA.15", "HPE", "reseau", "HP J9776A 2530-24G Switch"},
+		{"Cisco IOS Software, C3750 Software (C3750-IPSERVICES-M), Version 12.2(25)SEB2", "Cisco", "reseau", "C3750"},
+		{"FS728TLP", "NETGEAR", "reseau", "FS728TLP"}, {"", "Axis", "", ""},
+	} {
+		if m := modeleAnnonce(c.description, c.marque, c.genre); m != c.attendu {
+			t.Errorf("modeleAnnonce(%q) = %q", c.description, m)
+		}
+	}
+	for _, c := range []struct {
+		fabricant, genre, description string
+		ports                         []int
+		attendu                       string
+	}{
+		{"Ampak Technology", "camera", "50xA", nil, "camera"}, {"NETGEAR", "reseau", "FS728TLP", []int{80}, "switch"},
+		{"Cisco Systems", "reseau", "Cisco IOS Software, C2900 Software, router", nil, "routeur"}, {"Dell Inc.", "", "", []int{445}, "serveur"},
+		{"Ubiquiti Inc", "", "", []int{22}, "autre"},
+	} {
+		if x := typeDuReleve(c.fabricant, c.ports, c.genre, c.description); x != c.attendu {
+			t.Errorf("typeDuReleve(%q, %q) = %q", c.fabricant, c.genre, x)
+		}
+	}
+	if nomDuReleve("0022f481d227") != "" || nomDuReleve("cam-hall") != "cam-hall" {
+		t.Error("nomDuReleve")
+	}
+}
+
+// TestAutresAdresses : un équipement présent dans plusieurs réseaux n'a
+// qu'une fiche, et occupe son adresse dans chacun.
+func TestAutresAdresses(t *testing.T) {
+	if v, err := autresAdresses("10.0.1.1, 10.0.2.1\n10.0.1.1 10.0.0.1", "10.0.0.1"); err != nil || v != "10.0.1.1 10.0.2.1" {
+		t.Fatalf("%q %v", v, err)
+	}
+	if _, err := autresAdresses("pas-une-adresse", "10.0.0.1"); err == nil {
+		t.Fatal("adresse invalide acceptée")
+	}
+	if _, err := autresAdresses("10.0.1.1", ""); err == nil {
+		t.Fatal("autres adresses sans la première")
+	}
+	routeur := Equipement{ID: 7, Nom: "RT-01", Adresse: "10.0.0.1", AutresAdresses: "10.0.1.1 10.0.1.9"}
+	o := Occuper(Reseau{SousReseau: "10.0.1.0/24", Passerelle: "10.0.1.1"}, []Equipement{routeur}, nil, nil)
+	if o.Prises != 2 {
+		t.Fatalf("prises : %d", o.Prises)
+	}
+	for _, a := range o.Connues {
+		if a.EquipementID != 7 || a.Nom != "RT-01" {
+			t.Errorf("%+v", a)
+		}
 	}
 }

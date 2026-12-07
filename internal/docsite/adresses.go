@@ -122,6 +122,8 @@ type Hote struct {
 	// Description : le nom que l'hôte annonce sur le réseau, souvent son
 	// modèle.
 	Description string
+	// Genre : "camera" ou "reseau" quand le boîtier l'a reconnu.
+	Genre string
 }
 
 // portsTexte écrit une liste de ports, « 22, 80, 443 ».
@@ -154,6 +156,7 @@ type Adresse struct {
 	Vue            bool
 	MAC, Fabricant string
 	Description    string
+	Genre          string
 	Ports          []int
 	ip             netip.Addr
 }
@@ -216,16 +219,20 @@ func Occuper(r Reseau, equipements []Equipement, reservations []Reservation, vus
 	}
 	poser(r.Passerelle, Adresse{Etat: EtatPasserelle})
 	for _, e := range equipements {
-		if a, err := netip.ParseAddr(e.Adresse); err == nil {
-			if x, deja := prises[a]; deja && x.Etat == EtatPasserelle {
-				// La passerelle documentée comme équipement : on garde l'état
-				// passerelle, avec le nom et le lien de l'équipement.
-				x.Nom, x.EquipementID = e.Nom, e.ID
-				prises[a] = x
-				continue
+		for _, adresse := range e.Adresses() {
+			if a, err := netip.ParseAddr(adresse); err == nil {
+				if x, deja := prises[a]; deja && x.Etat == EtatPasserelle {
+					// La passerelle documentée comme équipement : on garde
+					// l'état passerelle, avec le nom et le lien de l'équipement.
+					if x.EquipementID == 0 {
+						x.Nom, x.EquipementID = e.Nom, e.ID
+						prises[a] = x
+					}
+					continue
+				}
 			}
+			poser(adresse, Adresse{Etat: EtatEquipement, Nom: e.Nom, EquipementID: e.ID})
 		}
-		poser(e.Adresse, Adresse{Etat: EtatEquipement, Nom: e.Nom, EquipementID: e.ID})
 	}
 	for _, v := range reservations {
 		if a, err := netip.ParseAddr(v.Adresse); err == nil {
@@ -263,7 +270,7 @@ func Occuper(r Reseau, equipements []Equipement, reservations []Reservation, vus
 				}
 			}
 		}
-		x.Vue, x.MAC, x.Fabricant, x.Ports, x.Description = true, h.MAC, h.Fabricant, h.Ports, h.Description
+		x.Vue, x.MAC, x.Fabricant, x.Ports, x.Description, x.Genre = true, h.MAC, h.Fabricant, h.Ports, h.Description, h.Genre
 		prises[a] = x
 	}
 	for _, x := range prises {

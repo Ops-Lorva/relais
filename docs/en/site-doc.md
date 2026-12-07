@@ -41,6 +41,10 @@ An address seen with the MAC address of an existing record is attached to that r
 
 From agent 1.2.0 on, the box also asks each host of the network it is plugged into for its name, over mDNS: one question per host on its port 5353, nothing multicast. The host name fills the record name, and the name the device advertises (often its model) the Model field.
 
+Agent 1.3.0 asks three more questions, still one per host and unicast: ONVIF discovery (UDP 3702) for cameras and encoders, the discovery of cameras listening on UDP 37020, and SNMP v2c with the `public` community (sysName and sysDescr) for switches and routers that left it open. With hub 1.5.0, a record created from the survey gets the recognized type (camera, switch), the brand under its common name and the model.
+
+A device present in several networks has a single record: the "Other addresses" field takes its addresses beyond the first, and each one shows in its network's address plan.
+
 ## Equipment
 
 A record: name, type, brand, model, serial number, IP address, MAC address, number of ports, vault credential, note. The network is derived from the address.

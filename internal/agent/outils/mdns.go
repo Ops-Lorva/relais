@@ -33,7 +33,8 @@ var portMDNS uint16 = 5353
 // identiteMDNS est ce qu'un hôte dit de lui en mDNS.
 type identiteMDNS struct {
 	Nom         string // nom d'hôte, sans « .local »
-	Description string // nom de son service le plus parlant
+	Description string // nom de son service le plus parlant, ou ce qu'une autre sonde a lu
+	Genre       string // genreCamera, genreReseau ou ""
 	rang        int    // rang du service retenu dans servicesMDNS
 }
 
@@ -113,6 +114,9 @@ func lireMDNS(paquet []byte, id *identiteMDNS) {
 				// première étiquette, où un point est échappé.
 				if k := strings.Index(strings.ToLower(cible), "."+s); k > 0 {
 					id.Description, id.rang = propre(strings.ReplaceAll(cible[:k], `\`, "")), rang
+					if s == "_axis-video._tcp.local." || s == "_rtsp._tcp.local." {
+						id.Genre = genreCamera
+					}
 				}
 			}
 		}
@@ -207,6 +211,6 @@ func (o *lanceur) completerMDNS(ctx context.Context, hotes []Hote) {
 		if hotes[k].Nom == "" {
 			hotes[k].Nom = id.Nom
 		}
-		hotes[k].Description = id.Description
+		hotes[k].Description, hotes[k].Genre = id.Description, id.Genre
 	}
 }

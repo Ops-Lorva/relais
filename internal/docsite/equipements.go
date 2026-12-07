@@ -58,13 +58,16 @@ const PortsMax = 128
 type Equipement struct {
 	ID, SiteID                             int64
 	Nom, Type, Marque, Modele, NumeroSerie string
-	Support                                string // panneau : "" (cuivre) ou l'un des Supports
-	Adresse, Note                          string
-	MAC                                    string
-	Ports                                  int
-	IdentifiantID                          int64
-	Identifiant                            string
-	Branches                               int
+	// AutresAdresses : ses adresses dans d'autres réseaux, séparées par
+	// une espace.
+	AutresAdresses string
+	Support        string // panneau : "" (cuivre) ou l'un des Supports
+	Adresse, Note  string
+	MAC            string
+	Ports          int
+	IdentifiantID  int64
+	Identifiant    string
+	Branches       int
 	// BaieID nul : hors baie. Baie : son nom, en lecture. PositionU : unité
 	// du bas ; HauteurU : unités occupées.
 	BaieID              int64
@@ -120,7 +123,7 @@ func (p *Port) lien(face string) *Lien {
 	return &p.Avant
 }
 
-const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports, e.support,
+const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports, e.support, e.autres_adresses,
 	IFNULL(i.id, 0), IFNULL(i.nom, ''), IFNULL(b.id, 0), IFNULL(b.nom, ''), IFNULL(e.position_u, 0), e.hauteur_u,
 	(SELECT COUNT(DISTINCT p.numero) FROM site_ports p WHERE p.equipement_id = e.id AND p.numero <= e.ports AND (p.vers_equipement_id IS NOT NULL OR p.vers_texte != ''))
 	FROM site_equipements e
@@ -130,7 +133,7 @@ const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e
 
 func scannerEquipement(rows interface{ Scan(...any) error }) (Equipement, error) {
 	var e Equipement
-	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports, &e.Support,
+	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports, &e.Support, &e.AutresAdresses,
 		&e.IdentifiantID, &e.Identifiant, &e.BaieID, &e.Baie, &e.PositionU, &e.HauteurU, &e.Branches)
 	return e, err
 }
@@ -247,6 +250,11 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 		}
 		e.Adresse = a.String()
 	}
+	autres, err := autresAdresses(e.AutresAdresses, e.Adresse)
+	if err != nil {
+		return 0, err
+	}
+	e.AutresAdresses = autres
 	if e.MAC != "" {
 		m, err := net.ParseMAC(e.MAC)
 		if err != nil || len(m) != 6 {
@@ -270,8 +278,8 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 	}
 	maintenant := time.Now().Unix()
 	if e.ID == 0 {
-		res, err := d.DB.ExecContext(ctx, `INSERT INTO site_equipements (site_id, nom, type, marque, modele, numero_serie, adresse, mac, ports, identifiant_id, note, cree_le, modifie_le, support)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, maintenant, e.Support)
+		res, err := d.DB.ExecContext(ctx, `INSERT INTO site_equipements (site_id, nom, type, marque, modele, numero_serie, adresse, mac, ports, identifiant_id, note, cree_le, modifie_le, support, autres_adresses)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, maintenant, e.Support, e.AutresAdresses)
 		if err != nil {
 			return 0, err
 		}
@@ -283,8 +291,8 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, adresse = ?, mac = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?, support = ?
-		WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, e.Support, e.ID, s.ID)
+	res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, adresse = ?, mac = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?, support = ?, autres_adresses = ?
+		WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, e.Support, e.AutresAdresses, e.ID, s.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -467,4 +475,38 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 	}
 	noter(ctx, d, u, "journal.site_equipment_ports", e.Nom, s)
 	return nil
+}
+
+// autresMax borne les adresses en plus de la première.
+const autresMax = 16
+
+// autresAdresses valide les adresses saisies en plus de la première :
+// séparées par des espaces, des virgules ou des retours à la ligne, sans
+// doublon, la première exclue.
+func autresAdresses(saisie, premiere string) (string, error) {
+	var l []string
+	for _, c := range strings.FieldsFunc(saisie, func(r rune) bool { return r == ' ' || r == ',' || r == ';' || r == '\n' || r == '\r' || r == '\t' }) {
+		a, err := netip.ParseAddr(c)
+		if err != nil {
+			return "", ErrSaisie{"sitedoc.error.address"}
+		}
+		if s := a.String(); s != premiere && !slices.Contains(l, s) {
+			l = append(l, s)
+		}
+	}
+	if len(l) > autresMax || (len(l) > 0 && premiere == "") {
+		return "", ErrSaisie{"sitedoc.error.address"}
+	}
+	return strings.Join(l, " "), nil
+}
+
+// Autres rend les adresses de l'équipement en plus de la première.
+func (e Equipement) Autres() []string { return strings.Fields(e.AutresAdresses) }
+
+// Adresses rend toutes les adresses de l'équipement.
+func (e Equipement) Adresses() []string {
+	if e.Adresse == "" {
+		return nil
+	}
+	return append([]string{e.Adresse}, e.Autres()...)
 }

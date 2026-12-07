@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // DossierScans est relatif au dossier d'état de l'agent. Le dernier scan
@@ -82,7 +83,7 @@ func (o *lanceur) Scanner(ctx context.Context, s Scan) (string, error) {
 		hotes, _ := lireScan(bytes.NewReader(xmlBrut.Bytes()))
 		if err == nil {
 			// Contexte propre : celui de la demande est déjà rendu.
-			c, annuler := context.WithTimeout(context.Background(), 4*attenteMDNS)
+			c, annuler := context.WithTimeout(context.Background(), 2*time.Minute)
 			o.completerMDNS(c, hotes)
 			annuler()
 		}
