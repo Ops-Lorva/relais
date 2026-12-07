@@ -761,6 +761,28 @@ func TestBaies(t *testing.T) {
 	if corps := envoyer("GET", "/sites/1/racks/33", nil, "zoe").Body.String(); !strings.Contains(corps, "Opérateur") || strings.Contains(corps, "/reserve") {
 		t.Error("vue de face en lecture : réserve absente ou modifiable")
 	}
+	// Saisie « de U à U », dans un sens ou dans l'autre ; « à » vide : une unité.
+	reserver(url.Values{"libelle": {"Tiers"}, "u": {"32"}, "a": {"30"}}, http.StatusSeeOther)
+	reserver(url.Values{"libelle": {"Tiers 2"}, "u": {"34"}, "a": {""}}, http.StatusSeeOther)
+	reserver(url.Values{"libelle": {"Tiers 3"}, "u": {"10"}, "a": {"x"}}, http.StatusBadRequest)
+	placer(url.Values{"equipement": {"3"}, "u": {"36"}, "a": {"37"}}, http.StatusSeeOther)
+	var bas, haut int
+	d.DB.QueryRow(`SELECT position_u, hauteur_u FROM site_baie_reserves WHERE libelle = 'Tiers'`).Scan(&bas, &haut)
+	if bas != 30 || haut != 3 {
+		t.Errorf("réserve de U32 à U30 : U%d sur %d", bas, haut)
+	}
+	d.DB.QueryRow(`SELECT position_u, hauteur_u FROM site_equipements WHERE id = 3`).Scan(&bas, &haut)
+	if bas != 36 || haut != 2 {
+		t.Errorf("placement de U36 à U37 : U%d sur %d", bas, haut)
+	}
+	if corps := envoyer("GET", "/sites/1/racks/33", nil, "marc").Body.String(); !strings.Contains(corps, `name="a"`) || strings.Contains(corps, `name="hauteur"`) {
+		t.Error("formulaires sans la plage de U à U")
+	}
+	for _, a := range []string{"/reserve/2/retire", "/reserve/3/retire", "/unplace/3"} {
+		if w := envoyer("POST", "/sites/1/racks/33"+a, url.Values{}, "marc"); w.Code != http.StatusSeeOther {
+			t.Errorf("%s : %d", a, w.Code)
+		}
+	}
 	if w := envoyer("POST", "/sites/1/racks/33/reserve/1/retire", url.Values{}, "marc"); w.Code != http.StatusSeeOther {
 		t.Errorf("libération : %d", w.Code)
 	}

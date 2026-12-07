@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/droits"
@@ -183,14 +184,14 @@ type baieVueDonnees struct {
 	Reserves    []blocReserve
 	Equipements []Equipement // ceux du site, pour le placement
 	Photos      []Photo
-	// U : l'unité préremplie du placement.
-	U     string
+	// U, A : la plage préremplie du placement (de l'unité U à l'unité A).
+	U, A  string
 	Ecrit bool
 }
 
 func afficherBaieVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, b Baie, u string, erreur error) {
 	ctx := r.Context()
-	x := baieVueDonnees{Site: s, Baie: b, U: u, Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter)}
+	x := baieVueDonnees{Site: s, Baie: b, U: u, A: r.PostFormValue("a"), Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter)}
 	var err error
 	if x.Equipements, err = Equipements(ctx, d, s.ID); err != nil {
 		erreurInterne(w, r, err)
@@ -259,17 +260,36 @@ func baieVue(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	afficherBaieVue(w, r, d, s, b, r.URL.Query().Get("u"), nil)
 }
 
+// plage lit les unités demandées : « de u à a », dans un sens ou dans
+// l'autre, a vide valant une seule unité ; rend l'unité du bas et la
+// hauteur, 0 et 0 si la saisie ne se lit pas. Sans champ a, l'ancienne
+// forme u + hauteur reste lue.
+func plage(r *http.Request) (position, hauteur int) {
+	u := entier(r.PostFormValue("u"))
+	if _, ok := r.PostForm["a"]; !ok {
+		if hauteur = entier(r.PostFormValue("hauteur")); hauteur == 0 {
+			hauteur = 1
+		}
+		return u, hauteur
+	}
+	a := u
+	if s := strings.TrimSpace(r.PostFormValue("a")); s != "" {
+		a = entier(s)
+	}
+	if u < 1 || a < 1 {
+		return 0, 0
+	}
+	return min(u, a), max(u, a) - min(u, a) + 1
+}
+
 func baiePlacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, b, ok := baieDeLaRequete(w, r, d)
 	if !ok {
 		return
 	}
 	equipement, _ := strconv.ParseInt(r.PostFormValue("equipement"), 10, 64)
-	hauteur := entier(r.PostFormValue("hauteur"))
-	if hauteur == 0 {
-		hauteur = 1
-	}
-	err := placer(r.Context(), d, app.UtilisateurDe(r.Context()), s, b, equipement, entier(r.PostFormValue("u")), hauteur)
+	position, hauteur := plage(r)
+	err := placer(r.Context(), d, app.UtilisateurDe(r.Context()), s, b, equipement, position, hauteur)
 	var saisie ErrSaisie
 	switch {
 	case errors.As(err, &saisie):
@@ -299,11 +319,8 @@ func baieReserver(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if !ok {
 		return
 	}
-	hauteur := entier(r.PostFormValue("hauteur"))
-	if hauteur == 0 {
-		hauteur = 1
-	}
-	err := reserverEspace(r.Context(), d, app.UtilisateurDe(r.Context()), s, b, r.PostFormValue("libelle"), entier(r.PostFormValue("u")), hauteur)
+	position, hauteur := plage(r)
+	err := reserverEspace(r.Context(), d, app.UtilisateurDe(r.Context()), s, b, r.PostFormValue("libelle"), position, hauteur)
 	var saisie ErrSaisie
 	switch {
 	case errors.As(err, &saisie):

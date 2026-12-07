@@ -114,7 +114,7 @@ form.reserver .in:not(.mono){flex:1 1 180px}
 .baie .eq .btn.sm{padding:0 6px;line-height:18px;min-height:0}
 form.placer{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
 form.placer .sel{flex:1 1 180px;min-width:0;height:34px}
-form.placer .in{flex:0 0 58px;width:58px;height:34px;box-sizing:border-box}
+form.placer .in{flex:0 0 68px;width:68px;height:34px;box-sizing:border-box}
 form.placer .in.lib{flex:1 1 180px;width:auto;min-width:0}
 form.placer input[type=file]{flex:1 1 200px;min-width:0;font-size:13px}
 .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:0 0 14px}

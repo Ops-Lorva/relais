@@ -20,13 +20,13 @@
 {{- if .Ecrit}}
 <form id="placer" class="placer" method="post" action="{{$base}}/place" autocomplete="off">
 <select class="sel" name="equipement" aria-label="{{t "sitedoc.field.equipment"}}" required><option value="">{{t "sitedoc.field.equipment"}}</option>{{range .Equipements}}{{if ne .BaieID $b.ID}}<option value="{{.ID}}">{{.Nom}}{{with .Baie}} · {{.}}{{end}}</option>{{end}}{{end}}</select>
-<input class="in mono" type="text" name="u" value="{{.U}}" inputmode="numeric" placeholder="U" aria-label="{{t "sitedoc.field.unit"}}" required{{if .U}} autofocus{{end}}>
-<input class="in mono" type="text" name="hauteur" value="1" inputmode="numeric" aria-label="{{t "sitedoc.field.units"}}" title="{{t "sitedoc.field.units"}}">
+<input class="in mono" type="text" name="u" value="{{.U}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.from"}}" aria-label="{{t "sitedoc.field.unit_from"}}" title="{{t "sitedoc.field.unit_from"}}" required{{if .U}} autofocus{{end}}>
+<input class="in mono" type="text" name="a" value="{{.A}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.to"}}" aria-label="{{t "sitedoc.field.unit_to"}}" title="{{t "sitedoc.field.unit_to"}}">
 <button class="btn pri" type="submit">{{t "sitedoc.rack.place"}}</button></form>
 <form class="placer" method="post" action="{{$base}}/reserve" autocomplete="off">
 <input class="in lib" type="text" name="libelle" maxlength="80" placeholder="{{t "sitedoc.field.reserve_label"}}" aria-label="{{t "sitedoc.field.reserve_label"}}" required>
-<input class="in mono" type="text" name="u" value="{{.U}}" inputmode="numeric" placeholder="U" aria-label="{{t "sitedoc.field.unit"}}" required>
-<input class="in mono" type="text" name="hauteur" value="1" inputmode="numeric" aria-label="{{t "sitedoc.field.units"}}" title="{{t "sitedoc.field.units"}}">
+<input class="in mono" type="text" name="u" value="{{.U}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.from"}}" aria-label="{{t "sitedoc.field.unit_from"}}" title="{{t "sitedoc.field.unit_from"}}" required>
+<input class="in mono" type="text" name="a" value="{{.A}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.to"}}" aria-label="{{t "sitedoc.field.unit_to"}}" title="{{t "sitedoc.field.unit_to"}}">
 <button class="btn" type="submit">{{t "sitedoc.rack.reserve"}}</button></form>
 {{- end}}
 <div class="photos">
