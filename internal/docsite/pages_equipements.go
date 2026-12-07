@@ -148,7 +148,11 @@ func equipementPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			return
 		}
 	}
-	afficherEquipement(w, r, d, s, e, strconv.Itoa(e.Ports), nil)
+	ports := ""
+	if e.Ports != 0 {
+		ports = strconv.Itoa(e.Ports)
+	}
+	afficherEquipement(w, r, d, s, e, ports, nil)
 }
 
 func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -158,6 +162,9 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 	}
 	identifiant, _ := strconv.ParseInt(r.PostFormValue("identifiant"), 10, 64)
 	ports := entier(r.PostFormValue("ports"))
+	if strings.TrimSpace(r.PostFormValue("ports")) == "0" {
+		ports = 0
+	}
 	e := Equipement{ID: objet(r), SiteID: s.ID, Nom: r.PostFormValue("nom"), Type: r.PostFormValue("type"),
 		Marque: r.PostFormValue("marque"), Modele: r.PostFormValue("modele"), NumeroSerie: r.PostFormValue("numero_serie"),
 		Adresse: r.PostFormValue("adresse"), Note: r.PostFormValue("note"), Ports: ports, IdentifiantID: identifiant}

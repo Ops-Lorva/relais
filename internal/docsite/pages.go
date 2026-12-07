@@ -99,17 +99,31 @@ func listePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
+	equipements, err := Equipements(r.Context(), d, s.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	reservations, err := reservationsDuSite(r.Context(), d, s.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
 	t, err := tete(r, d, s)
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
+	lignes := make([]ligneReseau, len(reseaux))
+	for k, x := range reseaux {
+		lignes[k] = ligneReseau{x, Occuper(x, equipements, reservations[x.ID])}
+	}
 	ui.Afficher(w, r, gabarits, "reseaux", ui.Page{Titre: s.Nom, Nav: "sites", Donnees: struct {
 		Tete    fiche.TeteSite
 		Site    site
-		Reseaux []Reseau
+		Reseaux []ligneReseau
 		Wifis   []Wifi
-	}{t, s, reseaux, wifis}})
+	}{t, s, lignes, wifis}})
 }
 
 // afficherFormulaire rend un formulaire (gabarit nom) ; une erreur de
@@ -176,7 +190,7 @@ func reseauEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		introuvable(w, r)
 		return
 	}
-	_, err := ecrireReseau(r.Context(), d, app.UtilisateurDe(r.Context()), s, x)
+	id, err := ecrireReseau(r.Context(), d, app.UtilisateurDe(r.Context()), s, x)
 	var saisie ErrSaisie
 	switch {
 	case errors.As(err, &saisie):
@@ -184,7 +198,7 @@ func reseauEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	case err != nil:
 		echec(w, r, err)
 	default:
-		http.Redirect(w, r, s.Chemin(), http.StatusSeeOther)
+		http.Redirect(w, r, s.Chemin()+"/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 	}
 }
 

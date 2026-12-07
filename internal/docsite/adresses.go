@@ -1,0 +1,237 @@
+package docsite
+
+import (
+	"context"
+	"encoding/binary"
+	"net/netip"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/app"
+)
+
+// PlanMax est le plus grand nombre d'adresses dont la page d'un réseau
+// dessine le plan, adresse par adresse (un /22).
+const PlanMax = 1024
+
+// États d'une adresse, du plus fort au plus faible.
+const (
+	EtatPasserelle = "passerelle"
+	EtatEquipement = "equipement"
+	EtatReservee   = "reservee"
+	EtatDHCP       = "dhcp"
+	EtatLibre      = "libre"
+)
+
+// Reservation est une adresse réservée d'un réseau.
+type Reservation struct {
+	ID               int64
+	Adresse, Libelle string
+}
+
+// Reservations rend les réservations en cours du réseau.
+func Reservations(ctx context.Context, d *app.Deps, reseauID int64) ([]Reservation, error) {
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, adresse, libelle FROM site_reservations WHERE reseau_id = ? AND retire_le IS NULL`, reseauID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var l []Reservation
+	for rows.Next() {
+		var x Reservation
+		if err := rows.Scan(&x.ID, &x.Adresse, &x.Libelle); err != nil {
+			return nil, err
+		}
+		l = append(l, x)
+	}
+	return l, rows.Err()
+}
+
+// reservationsDuSite rend les réservations en cours, par réseau du site.
+func reservationsDuSite(ctx context.Context, d *app.Deps, siteID int64) (map[int64][]Reservation, error) {
+	rows, err := d.DB.QueryContext(ctx, `SELECT v.reseau_id, v.id, v.adresse, v.libelle FROM site_reservations v
+		JOIN site_reseaux r ON r.id = v.reseau_id WHERE r.site_id = ? AND r.retire_le IS NULL AND v.retire_le IS NULL`, siteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	m := map[int64][]Reservation{}
+	for rows.Next() {
+		var reseau int64
+		var x Reservation
+		if err := rows.Scan(&reseau, &x.ID, &x.Adresse, &x.Libelle); err != nil {
+			return nil, err
+		}
+		m[reseau] = append(m[reseau], x)
+	}
+	return m, rows.Err()
+}
+
+// reserver réserve une adresse du sous-réseau de r.
+func reserver(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, r Reseau, adresse, libelle string) error {
+	p, err := netip.ParsePrefix(r.SousReseau)
+	if err != nil {
+		return ErrSaisie{"sitedoc.error.reserve_subnet"}
+	}
+	a, err := netip.ParseAddr(strings.TrimSpace(adresse))
+	if err != nil || !p.Contains(a) {
+		return ErrSaisie{"sitedoc.error.reserve"}
+	}
+	var n int
+	if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM site_reservations WHERE reseau_id = ? AND adresse = ? AND retire_le IS NULL`, r.ID, a.String()).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return ErrSaisie{"sitedoc.error.reserved"}
+	}
+	if _, err := d.DB.ExecContext(ctx, `INSERT INTO site_reservations (reseau_id, adresse, libelle, cree_le) VALUES (?, ?, ?, ?)`,
+		r.ID, a.String(), strings.TrimSpace(libelle), time.Now().Unix()); err != nil {
+		return err
+	}
+	noter(ctx, d, u, "journal.site_address_reserved", a.String()+" · "+r.Nom, s)
+	return nil
+}
+
+// liberer retire la réservation id du réseau r.
+func liberer(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, r Reseau, id int64) error {
+	var adresse string
+	if err := d.DB.QueryRowContext(ctx, `SELECT adresse FROM site_reservations WHERE id = ? AND reseau_id = ? AND retire_le IS NULL`, id, r.ID).Scan(&adresse); err != nil {
+		return ErrIntrouvable
+	}
+	if _, err := d.DB.ExecContext(ctx, `UPDATE site_reservations SET retire_le = ? WHERE id = ?`, time.Now().Unix(), id); err != nil {
+		return err
+	}
+	noter(ctx, d, u, "journal.site_address_released", adresse+" · "+r.Nom, s)
+	return nil
+}
+
+// Adresse est une adresse d'un réseau et ce qui la tient.
+type Adresse struct {
+	Adresse string
+	Etat    string
+	// Nom : l'équipement ou le libellé de la réservation.
+	Nom                         string
+	EquipementID, ReservationID int64
+	ip                          netip.Addr
+}
+
+// Occupation est la charge d'un réseau. Total nul : sous-réseau non
+// renseigné ou en IPv6, la charge ne se calcule pas.
+type Occupation struct {
+	// Total : adresses utilisables ; Prises : passerelle, équipements et
+	// réservations ; DHCP : adresses de la plage DHCP encore libres.
+	Total, Prises, DHCP, Libres int
+	// Connues : les adresses prises, dans l'ordre.
+	Connues []Adresse
+	// Plan : chaque adresse du sous-réseau, s'il en a PlanMax au plus.
+	Plan []Adresse
+}
+
+// Pct rend la part de n dans le total, en pour cent (0 sans total).
+func (o Occupation) pct(n int) float64 {
+	if o.Total == 0 {
+		return 0
+	}
+	return float64(n) * 100 / float64(o.Total)
+}
+
+// PctPrises et PctDHCP : largeurs des segments de la barre de charge.
+func (o Occupation) PctPrises() float64 { return o.pct(o.Prises) }
+func (o Occupation) PctDHCP() float64   { return o.pct(o.DHCP) }
+
+// Charge rend le taux de charge arrondi, en pour cent.
+func (o Occupation) Charge() int { return int(o.pct(o.Prises) + 0.5) }
+
+func v4(a netip.Addr) uint32 { b := a.As4(); return binary.BigEndian.Uint32(b[:]) }
+
+// Occuper calcule la charge du réseau r d'après sa passerelle, les
+// équipements du site dont l'adresse est dans son sous-réseau et ses
+// réservations.
+func Occuper(r Reseau, equipements []Equipement, reservations []Reservation) Occupation {
+	o := Occupation{Total: r.Adresses()}
+	p, err := netip.ParsePrefix(r.SousReseau)
+	if err != nil {
+		return o
+	}
+	prises := map[netip.Addr]Adresse{}
+	poser := func(s string, x Adresse) {
+		a, err := netip.ParseAddr(s)
+		if err != nil || !p.Contains(a) {
+			return
+		}
+		if _, deja := prises[a]; deja {
+			return
+		}
+		x.Adresse, x.ip = a.String(), a
+		prises[a] = x
+	}
+	poser(r.Passerelle, Adresse{Etat: EtatPasserelle})
+	for _, e := range equipements {
+		if a, err := netip.ParseAddr(e.Adresse); err == nil {
+			if x, deja := prises[a]; deja && x.Etat == EtatPasserelle {
+				// La passerelle documentée comme équipement : on garde l'état
+				// passerelle, avec le nom et le lien de l'équipement.
+				x.Nom, x.EquipementID = e.Nom, e.ID
+				prises[a] = x
+				continue
+			}
+		}
+		poser(e.Adresse, Adresse{Etat: EtatEquipement, Nom: e.Nom, EquipementID: e.ID})
+	}
+	for _, v := range reservations {
+		if a, err := netip.ParseAddr(v.Adresse); err == nil {
+			if x, deja := prises[a]; deja {
+				x.ReservationID = v.ID
+				if x.Nom == "" {
+					x.Nom = v.Libelle
+				}
+				prises[a] = x
+				continue
+			}
+		}
+		poser(v.Adresse, Adresse{Etat: EtatReservee, Nom: v.Libelle, ReservationID: v.ID})
+	}
+	for _, x := range prises {
+		o.Connues = append(o.Connues, x)
+	}
+	sort.Slice(o.Connues, func(i, j int) bool { return o.Connues[i].ip.Less(o.Connues[j].ip) })
+	o.Prises = len(o.Connues)
+	if o.Total == 0 {
+		return o
+	}
+	debut, errD := netip.ParseAddr(r.DHCPDebut)
+	fin, errF := netip.ParseAddr(r.DHCPFin)
+	dhcp := errD == nil && errF == nil && debut.Is4() && fin.Is4()
+	if dhcp {
+		o.DHCP = int(v4(fin)-v4(debut)) + 1
+		for a := range prises {
+			if !a.Less(debut) && !fin.Less(a) {
+				o.DHCP--
+			}
+		}
+	}
+	o.Libres = max(o.Total-o.Prises-o.DHCP, 0)
+	if o.Total > PlanMax {
+		return o
+	}
+	premier, n := v4(p.Addr()), 1<<(32-p.Bits())
+	de, a := 0, n
+	if p.Bits() < 31 {
+		de, a = 1, n-1
+	}
+	for k := de; k < a; k++ {
+		var b [4]byte
+		binary.BigEndian.PutUint32(b[:], premier+uint32(k))
+		ip := netip.AddrFrom4(b)
+		x, pris := prises[ip]
+		if !pris {
+			x = Adresse{Adresse: ip.String(), Etat: EtatLibre, ip: ip}
+			if dhcp && !ip.Less(debut) && !fin.Less(ip) {
+				x.Etat = EtatDHCP
+			}
+		}
+		o.Plan = append(o.Plan, x)
+	}
+	return o
+}

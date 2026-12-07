@@ -1,0 +1,40 @@
+{{define "contenu"}}{{with .Donnees}}{{$x := .Reseau}}{{$o := .O}}{{$d := .}}{{$base := print .Site.Chemin "/" $x.ID}}{{template "tete-site" .Tete}}
+<div class="ph"><h2 class="h2" style="margin:0"><a href="{{.Site.Chemin}}">{{t "sitedoc.networks"}}</a> / {{$x.Nom}}</h2>{{if .Ecrit}}<div class="r"><a class="btn" href="{{$base}}/edit">{{t "sitedoc.edit"}}</a></div>{{end}}</div>
+{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+<dl class="faits">
+<div><dt>{{t "sitedoc.field.vlan"}}</dt><dd class="mono">{{if $x.VLAN}}{{$x.VLAN}}{{else}}—{{end}}</dd></div>
+<div><dt>{{t "sitedoc.field.subnet"}}</dt><dd class="mono">{{or $x.SousReseau "—"}}</dd></div>
+<div><dt>{{t "sitedoc.field.gateway"}}</dt><dd class="mono">{{or $x.Passerelle "—"}}</dd></div>
+<div><dt>{{t "sitedoc.field.dhcp"}}</dt><dd class="mono">{{or $x.DHCP "—"}}</dd></div>
+{{- if $o.Total}}<div><dt>{{t "sitedoc.load"}}</dt><dd><span class="mono">{{$o.Charge}} %</span></dd></div>{{end}}
+</dl>
+{{with $x.Note}}<p class="muted" style="margin:0 0 12px">{{.}}</p>{{end}}
+{{- if $o.Total}}
+<div class="jauge large" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" $o.PctPrises}}%"></i><i class="dhcp" style="width:{{printf "%.2f" $o.PctDHCP}}%"></i></div>
+<p class="legende"><span><i class="pt pris"></i>{{tn "sitedoc.count.taken" $o.Prises}}</span><span><i class="pt dhcp"></i>{{tn "sitedoc.count.dhcp" $o.DHCP}}</span><span><i class="pt libre"></i>{{tn "sitedoc.count.free" $o.Libres}}</span></p>
+{{- end}}
+{{- range .Blocs}}
+<div class="plan"><span class="mono muted">{{.Prefixe}}</span><div class="cases">
+{{- range .Cases}}{{if .EquipementID}}<a class="c {{.Etat}}" href="{{$d.Site.CheminEquipements}}/{{.EquipementID}}" title="{{.Adresse.Adresse}} · {{.Nom}}">{{.Dernier}}</a>
+{{- else if and $d.Ecrit (or (eq .Etat "libre") (eq .Etat "dhcp"))}}<a class="c {{.Etat}}" href="{{$base}}?a={{.Adresse.Adresse}}#reserver" title="{{.Adresse.Adresse}}">{{.Dernier}}</a>
+{{- else}}<span class="c {{.Etat}}" title="{{.Adresse.Adresse}}{{with .Nom}} · {{.}}{{end}}">{{.Dernier}}</span>{{end}}{{end}}
+</div></div>
+{{- end}}
+{{- if and .Ecrit $x.SousReseau}}
+<form id="reserver" class="inl reserver" method="post" action="{{$base}}/reserve" autocomplete="off">
+<input class="in mono" type="text" name="adresse" value="{{.Adresse}}" placeholder="{{t "sitedoc.field.address"}}" aria-label="{{t "sitedoc.field.address"}}" spellcheck="false" required{{if .Adresse}} readonly{{end}}>
+<input class="in" type="text" name="libelle" value="{{.Libelle}}" placeholder="{{t "sitedoc.field.label"}}" aria-label="{{t "sitedoc.field.label"}}"{{if .Adresse}} autofocus{{end}}>
+<button class="btn pri" type="submit">{{t "sitedoc.reserve"}}</button></form>
+{{- end}}
+{{- if $o.Connues}}
+<div class="tw" style="margin-top:14px"><table class="t">
+<thead><tr><th>{{t "sitedoc.field.address"}}</th><th>{{t "sitedoc.field.state"}}</th><th>{{t "sitedoc.field.name"}}</th><th></th></tr></thead>
+<tbody>
+{{- range $o.Connues}}
+<tr><td class="mono">{{.Adresse}}</td><td>{{t (print "sitedoc.state." .Etat)}}</td>
+<td>{{if .EquipementID}}<a href="{{$d.Site.CheminEquipements}}/{{.EquipementID}}">{{.Nom}}</a>{{else}}{{or .Nom "—"}}{{end}}</td>
+<td class="acts2">{{if and $d.Ecrit .ReservationID}}<form method="post" action="{{$base}}/reservations/{{.ReservationID}}/release"><button class="btn sm" type="submit">{{t "sitedoc.release"}}</button></form>{{end}}</td></tr>
+{{- end}}
+</tbody></table></div>
+{{- end}}{{end}}{{end}}
+{{template "contenu" .}}

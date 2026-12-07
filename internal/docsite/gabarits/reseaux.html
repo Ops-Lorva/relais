@@ -2,12 +2,13 @@
 <div class="ph"><h2 class="h2" style="margin:0">{{t "sitedoc.networks"}}</h2>{{if $ecrit}}<div class="r"><a class="btn pri" href="{{$s.Chemin}}/new">{{t "sitedoc.network.new"}}</a></div>{{end}}</div>
 {{- if .Reseaux}}
 <div class="tw"><table class="t">
-<thead><tr><th>{{t "sitedoc.field.name"}}</th><th>{{t "sitedoc.field.vlan"}}</th><th>{{t "sitedoc.field.subnet"}}</th><th>{{t "sitedoc.field.gateway"}}</th><th>{{t "sitedoc.field.dhcp"}}</th><th>{{t "sitedoc.field.note"}}</th></tr></thead>
+<thead><tr><th>{{t "sitedoc.field.name"}}</th><th>{{t "sitedoc.field.vlan"}}</th><th>{{t "sitedoc.field.subnet"}}</th><th>{{t "sitedoc.field.gateway"}}</th><th>{{t "sitedoc.field.dhcp"}}</th><th>{{t "sitedoc.load"}}</th></tr></thead>
 <tbody>
 {{- range .Reseaux}}
-<tr{{if $ecrit}} data-href="{{$s.Chemin}}/{{.ID}}" tabindex="0"{{end}}><td>{{if $ecrit}}<a class="rl" href="{{$s.Chemin}}/{{.ID}}">{{.Nom}}</a>{{else}}<span style="color:var(--ink);font-weight:600">{{.Nom}}</span>{{end}}</td>
-<td class="mono">{{if .VLAN}}{{.VLAN}}{{else}}—{{end}}</td><td class="mono">{{or .SousReseau "—"}}{{with .Adresses}} <span class="muted">{{tn "sitedoc.addresses" .}}</span>{{end}}</td>
-<td class="mono">{{or .Passerelle "—"}}</td><td class="mono">{{or .DHCP "—"}}</td><td style="white-space:normal">{{.Note}}</td></tr>
+<tr data-href="{{$s.Chemin}}/{{.ID}}" tabindex="0"><td><a class="rl" href="{{$s.Chemin}}/{{.ID}}">{{.Nom}}</a></td>
+<td class="mono">{{if .VLAN}}{{.VLAN}}{{else}}—{{end}}</td><td class="mono">{{or .SousReseau "—"}}</td>
+<td class="mono">{{or .Passerelle "—"}}</td><td class="mono">{{or .DHCP "—"}}</td>
+<td>{{if .O.Total}}<span class="charge"><span class="jauge" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" .O.PctPrises}}%"></i><i class="dhcp" style="width:{{printf "%.2f" .O.PctDHCP}}%"></i></span><span class="mono">{{.O.Prises}}/{{.O.Total}}</span></span>{{else}}—{{end}}</td></tr>
 {{- end}}
 </tbody></table></div>
 {{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sitedoc.networks.none"}}</div></div>{{end}}

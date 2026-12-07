@@ -85,7 +85,7 @@ func TestReseaux(t *testing.T) {
 		t.Error("journal de la création")
 	}
 	corps := envoyer("GET", "/sites/1/networks", nil, "marc").Body.String()
-	for _, m := range []string{"Gestion", "10.20.0.0/22", "1022 adresses", "10.20.2.1 – 10.20.2.200", `href="/sites/1/networks/1"`, `href="/sites/1/networks/new"`, `class="on" href="/sites/1/networks"`} {
+	for _, m := range []string{"Gestion", "10.20.0.0/22", "/1022</span>", "10.20.2.1 – 10.20.2.200", `href="/sites/1/networks/1"`, `href="/sites/1/networks/new"`, `class="on" href="/sites/1/networks"`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("liste sans %q", m)
 		}
@@ -113,10 +113,10 @@ func TestReseaux(t *testing.T) {
 		t.Fatalf("modification : %d", w.Code)
 	}
 	corps = envoyer("GET", "/sites/1/networks", nil, "zoe").Body.String()
-	if !strings.Contains(corps, "Management") || strings.Contains(corps, "/networks/new") || strings.Contains(corps, `href="/sites/1/networks/1"`) {
+	if !strings.Contains(corps, "Management") || strings.Contains(corps, "/networks/new") || !strings.Contains(corps, `href="/sites/1/networks/1"`) {
 		t.Errorf("lecture seule :\n%s", corps)
 	}
-	for _, c := range []struct{ methode, chemin string }{{"GET", "/sites/1/networks/new"}, {"GET", "/sites/1/networks/1"},
+	for _, c := range []struct{ methode, chemin string }{{"GET", "/sites/1/networks/new"}, {"GET", "/sites/1/networks/1/edit"}, {"POST", "/sites/1/networks/1/reserve"},
 		{"POST", "/sites/1/networks/new"}, {"POST", "/sites/1/networks/1"}, {"POST", "/sites/1/networks/1/retire"}, {"POST", "/sites/1/wifi/new"}} {
 		if w := envoyer(c.methode, c.chemin, url.Values{"nom": {"x"}, "ssid": {"x"}}, "zoe"); w.Code != http.StatusForbidden {
 			t.Errorf("sans le droit, %s %s : %d", c.methode, c.chemin, w.Code)
@@ -302,5 +302,83 @@ func TestEquipements(t *testing.T) {
 	}
 	if w := envoyer("GET", "/sites/2/equipment", nil, "marc"); w.Code != http.StatusNotFound {
 		t.Errorf("site invisible : %d", w.Code)
+	}
+}
+
+// TestAdresses : la page d'un réseau donne sa charge et chaque adresse
+// (passerelle, équipement, réservée, DHCP, libre) ; une adresse se réserve
+// et se libère avec le droit de documenter.
+func TestAdresses(t *testing.T) {
+	d, envoyer := hub(t)
+	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Caméras"}, "vlan": {"108"}, "sous_reseau": {"192.168.8.0/24"},
+		"passerelle": {"192.168.8.1"}, "dhcp_debut": {"192.168.8.100"}, "dhcp_fin": {"192.168.8.199"}}, "marc"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/sites/1/networks/1" {
+		t.Fatalf("création : %d %s", w.Code, w.Header().Get("Location"))
+	}
+	for _, f := range []url.Values{
+		{"nom": {"Caméra 110"}, "type": {"camera"}, "adresse": {"192.168.8.10"}},
+		{"nom": {"Caméra 150"}, "type": {"camera"}, "adresse": {"192.168.8.150"}},
+		{"nom": {"Ailleurs"}, "type": {"serveur"}, "adresse": {"10.0.0.5"}, "ports": {"0"}},
+	} {
+		if w := envoyer("POST", "/sites/1/equipment/new", f, "marc"); w.Code != http.StatusSeeOther {
+			t.Fatal(w.Code)
+		}
+	}
+	if w := envoyer("POST", "/sites/1/networks/1/reserve", url.Values{"adresse": {"192.168.8.20"}, "libelle": {"Imprimante accueil"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatalf("réservation : %d\n%s", w.Code, w.Body)
+	}
+	for cas, f := range map[string]url.Values{
+		"déjà réservée": {"adresse": {"192.168.8.20"}},
+		"hors réseau":   {"adresse": {"192.168.9.20"}},
+		"illisible":     {"adresse": {"vingt"}},
+	} {
+		if w := envoyer("POST", "/sites/1/networks/1/reserve", f, "marc"); w.Code != http.StatusBadRequest {
+			t.Errorf("%s : %d", cas, w.Code)
+		}
+	}
+	// 254 adresses : passerelle, 2 équipements, 1 réservation ; la plage
+	// DHCP de 100 en a une de prise.
+	corps := envoyer("GET", "/sites/1/networks/1", nil, "zoe").Body.String()
+	for _, m := range []string{"4 prises", "99 en DHCP", "151 libres", "2 %", `class="c passerelle" title="192.168.8.1"`,
+		`class="c equipement" href="/sites/1/equipment/1" title="192.168.8.10 · Caméra 110"`, `class="c reservee" title="192.168.8.20 · Imprimante accueil"`,
+		`class="c dhcp" title="192.168.8.100"`, `class="c libre" title="192.168.8.254"`, "Imprimante accueil"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("page du réseau sans %q", m)
+		}
+	}
+	for _, m := range []string{"/reserve", "/release", "/edit", "Ailleurs", `title="192.168.8.0"`, `title="192.168.8.255"`} {
+		if strings.Contains(corps, m) {
+			t.Errorf("page du réseau en lecture avec %q", m)
+		}
+	}
+	corps = envoyer("GET", "/sites/1/networks/1?a=192.168.8.30", nil, "marc").Body.String()
+	for _, m := range []string{`href="/sites/1/networks/1?a=192.168.8.30#reserver"`, `name="adresse" value="192.168.8.30"`, "/reservations/1/release", "/sites/1/networks/1/edit"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("page du réseau en écriture sans %q", m)
+		}
+	}
+	if corps := envoyer("GET", "/sites/1/networks", nil, "zoe").Body.String(); !strings.Contains(corps, "4/254</span>") {
+		t.Error("charge absente de la liste")
+	}
+	if w := envoyer("POST", "/sites/1/networks/1/reservations/1/release", url.Values{}, "zoe"); w.Code != http.StatusForbidden {
+		t.Errorf("libération sans le droit : %d", w.Code)
+	}
+	if w := envoyer("POST", "/sites/1/networks/1/reservations/1/release", url.Values{}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatalf("libération : %d", w.Code)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_reservations WHERE retire_le IS NOT NULL`); n != 1 {
+		t.Error("la réservation libérée garde sa ligne")
+	}
+	if w := envoyer("POST", "/sites/1/networks/1/reserve", url.Values{"adresse": {"192.168.8.20"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Errorf("réserver de nouveau une adresse libérée : %d", w.Code)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action IN ('journal.site_address_reserved', 'journal.site_address_released')`); n != 3 {
+		t.Errorf("journal : %d", n)
+	}
+	// Un /16 : charge calculée, pas de plan.
+	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Grand"}, "sous_reseau": {"172.16.0.0/16"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	if corps := envoyer("GET", "/sites/1/networks/2", nil, "marc").Body.String(); strings.Contains(corps, `class="cases"`) || !strings.Contains(corps, "65534 libres") {
+		t.Error("grand réseau : plan dessiné ou charge absente")
 	}
 }
