@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/netip"
 	"strconv"
+	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/outils"
@@ -73,4 +74,25 @@ func boitiersEnLigne(ctx context.Context, d *app.Deps, siteID int64) ([]boitierC
 		}
 	}
 	return l, rows.Err()
+}
+
+// typesParFabricant : fabricants qui ne font qu'une sorte d'équipement,
+// reconnus dans le nom lu par le relevé (en minuscules).
+var typesParFabricant = []struct{ motif, typ string }{
+	{"axis communications", "camera"}, {"hikvision", "camera"}, {"dahua", "camera"}, {"hanwha", "camera"},
+	{"vivotek", "camera"}, {"mobotix", "camera"}, {"avigilon", "camera"}, {"uniview", "camera"},
+	{"arecont", "camera"}, {"pelco", "camera"}, {"geovision", "camera"}, {"reolink", "camera"}, {"amcrest", "camera"},
+	{"american power conversion", "onduleur"},
+}
+
+// typeDuFabricant rend le type d'équipement que le fabricant laisse
+// deviner, « autre » quand il fait de tout.
+func typeDuFabricant(fabricant string) string {
+	f := strings.ToLower(fabricant)
+	for _, x := range typesParFabricant {
+		if strings.Contains(f, x.motif) {
+			return x.typ
+		}
+	}
+	return "autre"
 }

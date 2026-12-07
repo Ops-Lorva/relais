@@ -20,6 +20,7 @@ Siempre es la caja la que llama al hub, nunca al revés.
 - **Scripts firmados**: un catálogo oficial ([`relais-library`](https://github.com/Ops-Lorva/relais-library)) y los suyos, ejecutados en la caja con un formulario generado y seguimiento en directo.
 - **Herramientas de red**: ping, traceroute, DNS, escaneo, captura, lanzadas desde la ficha de la caja.
 - **Sitios**: archivos y configuraciones guardadas del sitio, credenciales de los equipos (cifradas, consultables tras un segundo factor, cada consulta registrada), acceso por sitio o por grupo de sitios.
+- **Documentación del sitio**: redes y Wi-Fi con su carga, direcciones reservadas, equipos y sus puertos, paneles de parcheo, racks con vista frontal y fotos. Introducida a mano; un sondeo de la red desde la caja, a petición, ayuda a rellenarla.
 - **Biblioteca**: sus documentos e imágenes, enviados a una caja con un clic.
 - **Parque**: perfiles de red, ajustes y actualizaciones de las cajas dirigidos desde el hub.
 - **Salto SSH**: `ssh -J` por el hub hasta la caja, con sus claves.
@@ -49,8 +50,8 @@ Hace falta Docker con Compose v2, un nombre de dominio servido en HTTPS por un p
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.2.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.2.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.3.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.3.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # editar .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL

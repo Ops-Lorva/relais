@@ -20,6 +20,7 @@ C'est toujours le boîtier qui appelle le hub, jamais l'inverse.
 - **Scripts signés** : un catalogue officiel ([`relais-library`](https://github.com/Ops-Lorva/relais-library)) et les vôtres, lancés sur le boîtier avec un formulaire généré et un suivi en direct.
 - **Outils réseau** : ping, traceroute, DNS, scan, capture, lancés depuis la fiche du boîtier.
 - **Sites** : fichiers et configurations sauvegardées du site, identifiants des équipements (chiffrés, consultables sous second facteur, chaque consultation journalisée), accès par site ou par groupe de sites.
+- **Documentation du site** : réseaux et Wi-Fi avec leur charge, adresses réservées, équipements et leurs ports, panneaux de brassage, baies avec vue de face et photos. Saisie à la main ; un relevé du réseau par le boîtier, à la demande, aide à la remplir.
 - **Bibliothèque** : vos documents et images, envoyés vers un boîtier en un clic.
 - **Parc** : profils réseau, réglages et mises à jour des boîtiers pilotés depuis le hub.
 - **Rebond SSH** : `ssh -J` par le hub jusqu'au boîtier, avec vos clés.
@@ -49,8 +50,8 @@ Il faut Docker avec Compose v2, un nom de domaine servi en HTTPS par un proxy in
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.2.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.2.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.3.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.3.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # éditer .env : RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL

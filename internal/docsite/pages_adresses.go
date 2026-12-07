@@ -169,8 +169,9 @@ func adresseLiberer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 }
 
 // releveCreer crée d'un coup la fiche des adresses cochées du relevé
-// (ou de la seule adresse du bouton d'une ligne) : équipement de type
-// « autre », avec l'adresse, l'adresse MAC, le fabricant et le nom lus.
+// (ou de la seule adresse du bouton d'une ligne), avec l'adresse,
+// l'adresse MAC, le fabricant et le nom lus ; le type se déduit du
+// fabricant quand il ne fait qu'une sorte d'équipement, « autre » sinon.
 // Une adresse qui n'est pas dans le relevé, ou déjà documentée, est
 // ignorée.
 func releveCreer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -211,7 +212,7 @@ func releveCreer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		if !voulues[a.Adresse] {
 			continue
 		}
-		e := Equipement{SiteID: s.ID, Type: "autre", Nom: a.Nom, Adresse: a.Adresse, Marque: a.Fabricant}
+		e := Equipement{SiteID: s.ID, Type: typeDuFabricant(a.Fabricant), Nom: a.Nom, Adresse: a.Adresse, Marque: a.Fabricant}
 		if e.Nom == "" {
 			e.Nom = a.Adresse
 		}

@@ -79,19 +79,19 @@ func compter(t *testing.T, d *app.Deps, q string, args ...any) int {
 // un site invisible répond 404.
 func TestReseaux(t *testing.T) {
 	d, envoyer := hub(t)
-	f := url.Values{"nom": {"Gestion"}, "vlan": {"100"}, "sous_reseau": {"10.20.0.7/22"}, "passerelle": {"10.20.0.1"},
-		"dhcp_debut": {"10.20.2.1"}, "dhcp_fin": {"10.20.2.200"}, "note": {"Switchs et bornes"}}
+	f := url.Values{"nom": {"Gestion"}, "vlan": {"100"}, "sous_reseau": {"10.60.0.7/22"}, "passerelle": {"10.60.0.1"},
+		"dhcp_debut": {"10.60.2.1"}, "dhcp_fin": {"10.60.2.200"}, "note": {"Switchs et bornes"}}
 	if w := envoyer("POST", "/sites/1/networks/new", f, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatalf("création : %d\n%s", w.Code, w.Body)
 	}
-	if n := compter(t, d, `SELECT COUNT(*) FROM site_reseaux WHERE site_id = 1 AND vlan = 100 AND sous_reseau = '10.20.0.0/22' AND passerelle = '10.20.0.1'`); n != 1 {
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_reseaux WHERE site_id = 1 AND vlan = 100 AND sous_reseau = '10.60.0.0/22' AND passerelle = '10.60.0.1'`); n != 1 {
 		t.Fatal("réseau non normalisé")
 	}
 	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.site_network_created' AND detail = 'Gestion · Clinique Nord'`); n != 1 {
 		t.Error("journal de la création")
 	}
 	corps := envoyer("GET", "/sites/1/networks", nil, "marc").Body.String()
-	for _, m := range []string{"Gestion", "10.20.0.0/22", "/1022</span>", "10.20.2.1 – 10.20.2.200", `href="/sites/1/networks/1"`, `href="/sites/1/networks/new"`, `class="on" href="/sites/1/networks"`} {
+	for _, m := range []string{"Gestion", "10.60.0.0/22", "/1022</span>", "10.60.2.1 – 10.60.2.200", `href="/sites/1/networks/1"`, `href="/sites/1/networks/new"`, `class="on" href="/sites/1/networks"`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("liste sans %q", m)
 		}
@@ -101,10 +101,10 @@ func TestReseaux(t *testing.T) {
 		"nom":         {"nom": {" "}},
 		"vlan":        {"nom": {"x"}, "vlan": {"5000"}},
 		"vlan texte":  {"nom": {"x"}, "vlan": {"dix"}},
-		"sous-réseau": {"nom": {"x"}, "sous_reseau": {"10.20.0.0"}},
-		"passerelle":  {"nom": {"x"}, "sous_reseau": {"10.20.0.0/22"}, "passerelle": {"10.30.0.1"}},
-		"dhcp seul":   {"nom": {"x"}, "dhcp_debut": {"10.20.0.5"}},
-		"dhcp ordre":  {"nom": {"x"}, "dhcp_debut": {"10.20.0.9"}, "dhcp_fin": {"10.20.0.5"}},
+		"sous-réseau": {"nom": {"x"}, "sous_reseau": {"10.60.0.0"}},
+		"passerelle":  {"nom": {"x"}, "sous_reseau": {"10.60.0.0/22"}, "passerelle": {"10.30.0.1"}},
+		"dhcp seul":   {"nom": {"x"}, "dhcp_debut": {"10.60.0.5"}},
+		"dhcp ordre":  {"nom": {"x"}, "dhcp_debut": {"10.60.0.9"}, "dhcp_fin": {"10.60.0.5"}},
 	} {
 		if w := envoyer("POST", "/sites/1/networks/new", g, "marc"); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `class="badge ko"`) {
 			t.Errorf("%s : %d", cas, w.Code)
@@ -203,15 +203,15 @@ func TestEquipements(t *testing.T) {
 			t.Fatalf("création de %s : %d\n%s", f.Get("nom"), w.Code, w.Body)
 		}
 	}
-	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Gestion"}, "vlan": {"100"}, "sous_reseau": {"10.20.0.0/22"}}, "marc"); w.Code != http.StatusSeeOther {
+	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Gestion"}, "vlan": {"100"}, "sous_reseau": {"10.60.0.0/22"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
-	creer(url.Values{"nom": {"IDF-10"}, "type": {"switch"}, "marque": {"Ubiquiti"}, "modele": {"USW 16 PoE"}, "numero_serie": {"SN-0001"},
-		"adresse": {"10.20.1.53"}, "ports": {"18"}, "identifiant": {"7"}})
+	creer(url.Values{"nom": {"SW-01"}, "type": {"switch"}, "marque": {"Acme"}, "modele": {"S16 PoE"}, "numero_serie": {"SN-0001"},
+		"adresse": {"10.60.1.53"}, "ports": {"18"}, "identifiant": {"7"}})
 	creer(url.Values{"nom": {"Panneau A"}, "type": {"panneau"}, "ports": {"24"}})
 	creer(url.Values{"nom": {"Caméra 110"}, "type": {"camera"}, "adresse": {"192.168.1.110"}, "ports": {"1"}})
 	corps := envoyer("GET", "/sites/1/equipment", nil, "zoe").Body.String()
-	for _, m := range []string{"IDF-10", "Ubiquiti USW 16 PoE", "SN-0001", "10.20.1.53", `<span class="muted">Gestion</span>`, "0/18", "Panneau de brassage", "Clé Wi-Fi invités"} {
+	for _, m := range []string{"SW-01", "Acme S16 PoE", "SN-0001", "10.60.1.53", `<span class="muted">Gestion</span>`, "0/18", "Panneau de brassage", "Clé Wi-Fi invités"} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("liste sans %q", m)
 		}
@@ -243,7 +243,7 @@ func TestEquipements(t *testing.T) {
 		}
 	}
 	corps = envoyer("GET", "/sites/1/equipment/2", nil, "zoe").Body.String()
-	for _, m := range []string{"<fieldset class=\"form1 g3 fs0\" disabled>", `<option value="1:avant" selected>IDF-10</option>`, `<option value="3:avant" selected>Caméra 110</option>`, `name="pb_5" value="1"`, ">Arrière</th>"} {
+	for _, m := range []string{"<fieldset class=\"form1 g3 fs0\" disabled>", `<option value="1:avant" selected>SW-01</option>`, `<option value="3:avant" selected>Caméra 110</option>`, `name="pb_5" value="1"`, ">Arrière</th>"} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("fiche du panneau sans %q", m)
 		}
@@ -445,11 +445,11 @@ func TestReleve(t *testing.T) {
 	poser("o-ailleurs", 1, 3000, "192.168.9.0/24", agentproto.HoteScan{IP: "192.168.8.97"})
 	poser("o-neuf", 1, 2000, "192.168.8.0/24",
 		agentproto.HoteScan{IP: "192.168.8.1"}, agentproto.HoteScan{IP: "192.168.8.10", MAC: "AC:CC:8E:11:22:33", Fabricant: "Axis"},
-		agentproto.HoteScan{IP: "192.168.8.50", MAC: "00:11:22:33:44:55", Fabricant: "Hikvision", Nom: "nvr-hall"}, agentproto.HoteScan{IP: "192.168.8.51"})
+		agentproto.HoteScan{IP: "192.168.8.50", MAC: "00:11:22:33:44:55", Fabricant: "Hangzhou Hikvision Digital Technology", Nom: "nvr-hall"}, agentproto.HoteScan{IP: "192.168.8.51"})
 	// Par défaut la liste du relevé : les adresses vues, non documentées.
 	corps = envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String()
 	for _, m := range []string{"3 prises", "2 vues, non documentées", "249 libres", "Relais-01", `href="/devices/1/tools/runs/o-neuf"`,
-		`class="c vue" href="/sites/1/networks/1?vue=releve" title="192.168.8.50 · nvr-hall · Hikvision"`, `name="a" value="192.168.8.50"`, `name="seule" value="192.168.8.51"`,
+		`class="c vue" href="/sites/1/networks/1?vue=releve" title="192.168.8.50 · nvr-hall · Hangzhou Hikvision Digital Technology"`, `name="a" value="192.168.8.50"`, `name="seule" value="192.168.8.51"`,
 		"00:11:22:33:44:55", `href="/sites/1/networks/1?a=192.168.8.51#reserver"`, `action="/sites/1/networks/1/survey/create"`, "Créer les fiches cochées", `src="/static/js/cocher.js"`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("page avec relevé sans %q", m)
@@ -484,7 +484,7 @@ func TestReleve(t *testing.T) {
 	if w := envoyer("POST", "/sites/1/networks/1/survey/create", url.Values{"a": {"192.168.8.50", "192.168.8.10", "192.168.8.99", "10.0.0.1"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatalf("création : %d\n%s", w.Code, w.Body)
 	}
-	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = 'nvr-hall' AND type = 'autre' AND adresse = '192.168.8.50' AND mac = '00:11:22:33:44:55' AND marque = 'Hikvision'`); n != 1 {
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = 'nvr-hall' AND type = 'camera' AND adresse = '192.168.8.50' AND mac = '00:11:22:33:44:55' AND marque = 'Hangzhou Hikvision Digital Technology'`); n != 1 {
 		t.Error("fiche créée depuis le relevé")
 	}
 	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements`); n != 3 {
@@ -498,7 +498,7 @@ func TestReleve(t *testing.T) {
 	if w := envoyer("POST", "/sites/1/networks/1/survey/create", url.Values{"seule": {"192.168.8.51"}, "a": {"192.168.8.99"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
-	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = '192.168.8.51' AND adresse = '192.168.8.51' AND mac = ''`); n != 1 {
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = '192.168.8.51' AND type = 'autre' AND adresse = '192.168.8.51' AND mac = ''`); n != 1 {
 		t.Error("fiche créée par le bouton de la ligne")
 	}
 	if corps := envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String(); !strings.Contains(corps, "Toutes les adresses relevées sont documentées") && !strings.Contains(corps, `href="/sites/1/networks/1?vue=adresses" aria-current="page"`) {
@@ -556,7 +556,7 @@ func TestBaies(t *testing.T) {
 		t.Fatalf("baie : %d %s", w.Code, w.Header().Get("Location"))
 	}
 	for _, f := range []url.Values{
-		{"nom": {"Cœur"}, "type": {"switch"}, "ports": {"48"}, "adresse": {"10.20.0.2"}},
+		{"nom": {"Cœur"}, "type": {"switch"}, "ports": {"48"}, "adresse": {"10.60.0.2"}},
 		{"nom": {"Onduleur"}, "type": {"onduleur"}},
 		{"nom": {"Panneau A"}, "type": {"panneau"}, "ports": {"24"}},
 	} {

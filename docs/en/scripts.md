@@ -228,7 +228,7 @@ description: Network team scripts.
 Every folder holding a `relais.yaml` is a script. A folder with a `fichier.yaml` is a configuration template. To check it before publishing:
 
 ```sh
-docker run --rm -v "$PWD:/catalogue:ro" ghcr.io/ops-lorva/relais-hub:1.2.0 check-library /catalogue
+docker run --rm -v "$PWD:/catalogue:ro" ghcr.io/ops-lorva/relais-hub:1.3.0 check-library /catalogue
 ```
 
 A synchronisation or import error is shown in the interface language (Settings › Sources, audit log, import).

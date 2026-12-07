@@ -4,11 +4,37 @@
 
 Le hub se met à jour d'abord, les boîtiers ensuite. Un hub accepte les agents plus anciens que lui : un boîtier pas encore mis à jour reste utilisable.
 
+- [De la 1.2.0 à la 1.3.0](#de-la-120-à-la-130)
 - [De la 1.1.0 à la 1.2.0](#de-la-110-à-la-120)
 - [Depuis une 1.0.x](#depuis-une-10x)
 - [Depuis une 0.6.x ou une 0.7.0](#depuis-une-06x-ou-une-070)
 - [Depuis une version antérieure à la 0.6](#depuis-une-version-antérieure-à-la-06)
 - [Changements de comportement de la 1.0](#changements-de-comportement-de-la-10)
+
+## De la 1.2.0 à la 1.3.0
+
+Seul le hub change. Les boîtiers restent en agent 1.1.0. Aucune variable nouvelle, aucun port nouveau.
+
+1. Sauvegardez le hub :
+
+   ```sh
+   docker compose exec relais-hub relais-hub backup
+   ```
+
+2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.3.0`, puis :
+
+   ```sh
+   docker compose pull && docker compose up -d
+   ```
+
+Ce qui change avec la 1.3.0 :
+
+- La fiche d'un site gagne trois onglets : **Réseaux**, **Équipements**, **Baies**. Voir [Documenter un site](site-doc.md).
+- Un nouveau droit, « Documenter le site ». Une migration le donne au groupe « Technicien » livré ; ajoutez-le à vos propres groupes si besoin. Le groupe « Administrateur » a tous les droits.
+- Les photos des baies sont écrites, chiffrées, dans le dossier `baies/` du volume de données. Elles sont dans les sauvegardes du hub.
+- L'adresse `/sites/<id>/equipment`, qui renvoyait à la fiche du site depuis la 0.7, est l'onglet Équipements.
+
+Depuis une 1.1.0, passez directement à la 1.3.0 : lisez aussi la section suivante.
 
 ## De la 1.1.0 à la 1.2.0
 

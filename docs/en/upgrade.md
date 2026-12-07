@@ -4,11 +4,37 @@
 
 The hub is upgraded first, the boxes afterwards. A hub accepts agents older than itself: a box not yet upgraded remains usable.
 
+- [From 1.2.0 to 1.3.0](#from-120-to-130)
 - [From 1.1.0 to 1.2.0](#from-110-to-120)
 - [From a 1.0.x](#from-a-10x)
 - [From a 0.6.x or a 0.7.0](#from-a-06x-or-a-070)
 - [From a version before 0.6](#from-a-version-before-06)
 - [Behaviour changes in 1.0](#behaviour-changes-in-10)
+
+## From 1.2.0 to 1.3.0
+
+Only the hub changes. Boxes stay on agent 1.1.0. No new variable, no new port.
+
+1. Back up the hub:
+
+   ```sh
+   docker compose exec relais-hub relais-hub backup
+   ```
+
+2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.3.0`, then:
+
+   ```sh
+   docker compose pull && docker compose up -d
+   ```
+
+What changes with 1.3.0:
+
+- The site page gains three tabs: **Networks**, **Equipment**, **Racks**. See [Documenting a site](site-doc.md).
+- A new right, "Document the site". A migration gives it to the shipped "Technician" group; add it to your own groups if needed. The "Administrator" group has every right.
+- Rack photos are written, encrypted, to the `baies/` folder of the data volume. They are part of the hub backups.
+- The address `/sites/<id>/equipment`, which redirected to the site page since 0.7, is the Equipment tab.
+
+From 1.1.0, go straight to 1.3.0: read the next section too.
 
 ## From 1.1.0 to 1.2.0
 

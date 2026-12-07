@@ -20,6 +20,7 @@ The box always calls the hub, never the other way round.
 - **Signed scripts**: an official catalogue ([`relais-library`](https://github.com/Ops-Lorva/relais-library)) and your own, run on the box with a generated form and live progress.
 - **Network tools**: ping, traceroute, DNS, scan, capture, started from the box page.
 - **Sites**: files and saved configurations of the site, equipment credentials (encrypted, viewable after a second factor, every view logged), access per site or per group of sites.
+- **Site documentation**: networks and Wi-Fi with their load, reserved addresses, equipment and their ports, patch panels, racks with a front view and photos. Entered by hand; a network survey from the box, on demand, helps fill it in.
 - **Library**: your documents and images, sent to a box in one click.
 - **Fleet**: network profiles, settings and updates of the boxes driven from the hub.
 - **SSH jump**: `ssh -J` through the hub to the box, with your keys.
@@ -49,8 +50,8 @@ You need Docker with Compose v2, a domain name served over HTTPS by a reverse pr
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.2.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.2.0/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.3.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.3.0/.env.example
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # edit .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL

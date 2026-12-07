@@ -1,0 +1,58 @@
+[English](../en/site-doc.md) · **Français**
+
+# Documenter un site
+
+Chaque site garde sa documentation, saisie à la main : réseaux, Wi‑Fi, équipements, baies. Trois onglets de la fiche du site : **Réseaux**, **Équipements**, **Baies**.
+
+Tout compte qui voit le site la lit. Créer, modifier et retirer demandent le droit « Documenter le site », que le groupe Technicien a. Voir [Groupes de droits](security.md#groupes-de-droits).
+
+Rien ne se remplit seul. Le relevé d'un réseau se lance à la demande, et vous choisissez ce qui devient une fiche.
+
+## Réseaux
+
+Un réseau : nom, VLAN, sous-réseau, passerelle, plage DHCP, note. Un Wi‑Fi : SSID, réseau, sécurité, identifiant du coffre.
+
+La liste donne la **charge** de chaque réseau : adresses prises sur adresses utilisables.
+
+Un clic sur un réseau ouvre sa page :
+
+- chaque adresse du sous-réseau en case, jusqu'à un /22 : passerelle, équipement, réservée, vue par un relevé, plage DHCP, libre ;
+- **Réserver** une adresse avec un libellé ; un clic sur une case libre préremplit l'adresse. **Libérer** la rend ;
+- deux listes : **Relevé** (adresses vues, pas encore documentées) et **Documentées**.
+
+### Relevé
+
+« Relever par <boîtier> » lance un scan de découverte du sous-réseau par un boîtier en ligne du site. C'est l'outil de scan de la fiche du boîtier : même suivi, même droit (« Outils réseau et captures »), un /22 au plus.
+
+Au retour :
+
+- les adresses vues et non documentées sont listées avec leur adresse MAC, le fabricant et le nom lus ;
+- cochez celles à garder, puis **Créer les fiches cochées**. Le bouton d'une ligne crée la sienne. Le type se déduit du fabricant quand il ne fait qu'une sorte d'équipement (des caméras, par exemple) ; sinon la fiche est créée en « Autre » ;
+- ce que vous ne cochez pas reste dans la liste ;
+- les adresses documentées disent si le relevé les a vues.
+
+Le boîtier ne lit les adresses MAC que sur le réseau où il est branché. Sur un réseau joint à travers un routeur, il ne voit que les adresses qui répondent.
+
+## Équipements
+
+Une fiche : nom, type, marque, modèle, numéro de série, adresse IP, adresse MAC, nombre de ports, identifiant du coffre, note. Le réseau se déduit de l'adresse.
+
+Chaque port a un libellé, un réseau et ce qui y est branché :
+
+- le port d'un autre équipement du site. Le lien se pose des deux côtés ;
+- ou un texte libre.
+
+Un **panneau de brassage** a deux faces par port : l'avant (vers le switch) et l'arrière (vers la prise ou l'équipement au bout).
+
+Réduire le nombre de ports ou retirer un équipement défait ses liens.
+
+## Baies
+
+Une baie : nom, hauteur en U, emplacement, note.
+
+- **Créer en série** : un nombre de baies, une hauteur, un préfixe et un premier numéro. 32 baies de 24U avec le préfixe `IDF-` donnent `IDF-01` à `IDF-32`.
+- La page d'une baie montre sa **vue de face**, sa charge en U et ses photos.
+- Un clic sur un U libre préremplit le placement : l'équipement, l'unité du bas, la hauteur en U. La croix sort l'équipement de la baie.
+- **Photos** : JPEG, PNG ou WebP, 20 Mo au plus. Elles sont chiffrées sur le disque du hub et comprises dans ses sauvegardes.
+
+Retirer une baie garde ses équipements, hors baie.

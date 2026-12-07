@@ -1,0 +1,58 @@
+**English** · [Français](../fr/site-doc.md)
+
+# Documenting a site
+
+Each site keeps its documentation, entered by hand: networks, Wi‑Fi, equipment, racks. Three tabs of the site page: **Networks**, **Equipment**, **Racks**.
+
+Any account that sees the site can read it. Creating, editing and removing require the "Document the site" right, which the Technician group has. See [Rights groups](security.md#rights-groups).
+
+Nothing fills in by itself. A network survey runs on demand, and you choose what becomes a record.
+
+## Networks
+
+A network: name, VLAN, subnet, gateway, DHCP range, note. A Wi‑Fi: SSID, network, security, vault credential.
+
+The list gives the **load** of each network: addresses taken over usable addresses.
+
+Clicking a network opens its page:
+
+- every address of the subnet as a cell, up to a /22: gateway, equipment, reserved, seen by a survey, DHCP range, free;
+- **Reserve** an address with a label; clicking a free cell fills in the address. **Release** gives it back;
+- two lists: **Survey** (addresses seen, not documented yet) and **Documented**.
+
+### Survey
+
+"Survey from <box>" runs a discovery scan of the subnet from an online box of the site. It is the scan tool of the box page: same live output, same right ("Network tools and captures"), a /22 at most.
+
+When it returns:
+
+- addresses seen and not documented are listed with the MAC address, vendor and name that were read;
+- check the ones to keep, then **Create checked records**. The button of a row creates its own. The type is derived from the vendor when it makes a single kind of equipment (cameras, for instance); otherwise the record is created as "Other";
+- what you leave unchecked stays in the list;
+- documented addresses say whether the survey saw them.
+
+The box reads MAC addresses only on the network it is plugged into. On a network reached through a router, it only sees the addresses that answer.
+
+## Equipment
+
+A record: name, type, brand, model, serial number, IP address, MAC address, number of ports, vault credential, note. The network is derived from the address.
+
+Each port has a label, a network and what is connected to it:
+
+- the port of another equipment of the site. The link is set on both sides;
+- or free text.
+
+A **patch panel** has two faces per port: the front (to the switch) and the rear (to the wall outlet or the equipment at the far end).
+
+Reducing the number of ports or removing an equipment undoes its links.
+
+## Racks
+
+A rack: name, height in U, location, note.
+
+- **Create several**: a number of racks, a height, a prefix and a first number. 32 racks of 24U with the prefix `IDF-` give `IDF-01` to `IDF-32`.
+- A rack page shows its **front view**, its load in U and its photos.
+- Clicking a free U fills in the placement: the equipment, the bottom unit, the height in U. The cross takes the equipment out of the rack.
+- **Photos**: JPEG, PNG or WebP, 20 MB at most. They are encrypted on the hub disk and included in its backups.
+
+Removing a rack keeps its equipment, outside any rack.
