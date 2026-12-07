@@ -1,5 +1,5 @@
 -- Équipements d'un site, saisis à la main : fiche générique (type,
--- marque, modèle, numéro de série, adresse, nombre de ports, identifiant
+-- marque, modèle, numéro de série, adresses IP et MAC, nombre de ports, identifiant
 -- du coffre) et, par port, son libellé, son réseau et ce qui y est
 -- branché : le port d'un autre équipement du site (lien tenu des deux
 -- côtés) ou un texte libre. Retrait par retire_le.
@@ -12,6 +12,7 @@ CREATE TABLE site_equipements (
 	modele         TEXT NOT NULL DEFAULT '',
 	numero_serie   TEXT NOT NULL DEFAULT '',
 	adresse        TEXT NOT NULL DEFAULT '',
+	mac            TEXT NOT NULL DEFAULT '',
 	ports          INTEGER NOT NULL DEFAULT 0 CHECK (ports BETWEEN 0 AND 128),
 	identifiant_id INTEGER REFERENCES identifiants (id),
 	note           TEXT NOT NULL DEFAULT '',

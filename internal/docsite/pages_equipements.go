@@ -141,6 +141,10 @@ func equipementPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	e := Equipement{Type: Types[0]}
+	if q := r.URL.Query(); q.Has("adresse") {
+		// Depuis le relevé d'un réseau : la fiche arrive préremplie.
+		e = Equipement{Type: "autre", Nom: q.Get("nom"), Adresse: q.Get("adresse"), MAC: q.Get("mac"), Marque: q.Get("marque")}
+	}
 	if id := objet(r); id != 0 {
 		var err error
 		if e, err = lireEquipement(r.Context(), d, s.ID, id); err != nil {
@@ -167,7 +171,7 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 	}
 	e := Equipement{ID: objet(r), SiteID: s.ID, Nom: r.PostFormValue("nom"), Type: r.PostFormValue("type"),
 		Marque: r.PostFormValue("marque"), Modele: r.PostFormValue("modele"), NumeroSerie: r.PostFormValue("numero_serie"),
-		Adresse: r.PostFormValue("adresse"), Note: r.PostFormValue("note"), Ports: ports, IdentifiantID: identifiant}
+		Adresse: r.PostFormValue("adresse"), MAC: r.PostFormValue("mac"), Note: r.PostFormValue("note"), Ports: ports, IdentifiantID: identifiant}
 	if e.ID < 0 {
 		introuvable(w, r)
 		return

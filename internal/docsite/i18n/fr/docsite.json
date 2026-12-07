@@ -96,5 +96,17 @@
   "sitedoc.error.reserve_subnet": "Le réseau n'a pas de sous-réseau",
   "sitedoc.error.reserved": "Adresse déjà réservée",
   "journal.site_address_reserved": "Réserve l'adresse",
-  "journal.site_address_released": "Libère l'adresse"
+  "journal.site_address_released": "Libère l'adresse",
+  "sitedoc.survey": "Relevé",
+  "sitedoc.survey.run": "Relever par {0}",
+  "sitedoc.survey.running": "Relevé en cours",
+  "sitedoc.survey.offline": "Aucun boîtier du site en ligne",
+  "sitedoc.survey.seen": "vue",
+  "sitedoc.survey.unseen": "absente",
+  "sitedoc.survey.create": "Créer la fiche",
+  "sitedoc.survey.none": "Toutes les adresses relevées sont documentées",
+  "sitedoc.count.seen.one": "{0} vue, non documentée",
+  "sitedoc.count.seen.other": "{0} vues, non documentées",
+  "sitedoc.field.mac": "Adresse MAC",
+  "sitedoc.error.mac": "Adresse MAC : six octets, comme 00:11:22:33:44:55"
 }

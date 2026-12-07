@@ -8,7 +8,7 @@
 <tr data-href="{{$s.Chemin}}/{{.ID}}" tabindex="0"><td><a class="rl" href="{{$s.Chemin}}/{{.ID}}">{{.Nom}}</a></td>
 <td class="mono">{{if .VLAN}}{{.VLAN}}{{else}}—{{end}}</td><td class="mono">{{or .SousReseau "—"}}</td>
 <td class="mono">{{or .Passerelle "—"}}</td><td class="mono">{{or .DHCP "—"}}</td>
-<td>{{if .O.Total}}<span class="charge"><span class="jauge" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" .O.PctPrises}}%"></i><i class="dhcp" style="width:{{printf "%.2f" .O.PctDHCP}}%"></i></span><span class="mono">{{.O.Prises}}/{{.O.Total}}</span></span>{{else}}—{{end}}</td></tr>
+<td>{{if .O.Total}}<span class="charge"><span class="jauge" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" .O.PctPrises}}%"></i><i class="vue" style="width:{{printf "%.2f" .O.PctVues}}%"></i><i class="dhcp" style="width:{{printf "%.2f" .O.PctDHCP}}%"></i></span><span class="mono">{{.O.Occupees}}/{{.O.Total}}</span></span>{{else}}—{{end}}</td></tr>
 {{- end}}
 </tbody></table></div>
 {{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sitedoc.networks.none"}}</div></div>{{end}}

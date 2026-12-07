@@ -1,6 +1,7 @@
 package docsite
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
@@ -380,5 +382,101 @@ func TestAdresses(t *testing.T) {
 	}
 	if corps := envoyer("GET", "/sites/1/networks/2", nil, "marc").Body.String(); strings.Contains(corps, `class="cases"`) || !strings.Contains(corps, "65534 libres") {
 		t.Error("grand réseau : plan dessiné ou charge absente")
+	}
+}
+
+// TestReleve : le dernier scan d'un boîtier du site sur le sous-réseau
+// marque les adresses vues ; une adresse vue et non documentée mène à une
+// fiche préremplie. Le relevé se lance par un boîtier en ligne, avec le
+// droit des outils.
+func TestReleve(t *testing.T) {
+	d, envoyer := hub(t)
+	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Caméras"}, "sous_reseau": {"192.168.8.0/24"}, "passerelle": {"192.168.8.1"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"Caméra 110"}, "type": {"camera"}, "adresse": {"192.168.8.10"}, "mac": {"AC-CC-8E-11-22-33"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatalf("équipement : %d\n%s", w.Code, w.Body)
+	}
+	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"Caméra 111"}, "type": {"camera"}, "adresse": {"192.168.8.11"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"x"}, "type": {"camera"}, "mac": {"pas une mac"}}, "marc"); w.Code != http.StatusBadRequest {
+		t.Errorf("MAC illisible : %d", w.Code)
+	}
+	if _, err := d.DB.Exec(`INSERT INTO boitiers (id, nom, site_id) VALUES (1, 'Relais-01', 1), (2, 'Relais-02', 2)`); err != nil {
+		t.Fatal(err)
+	}
+	// Sans relevé : rien de vu ; bouton éteint tant qu'aucun boîtier n'est en ligne.
+	corps := envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String()
+	if strings.Contains(corps, "non documentée") || !strings.Contains(corps, `disabled title="Aucun boîtier du site en ligne"`) {
+		t.Error("page sans relevé")
+	}
+	d.Agents.(*apptest.FauxAgents).Connectes = map[int64]bool{1: true, 2: true}
+	corps = envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String()
+	for _, m := range []string{`action="/devices/1/tools/scan"`, `name="cible" value="192.168.8.0/24"`, `name="profil" value="decouverte"`, "Relever par Relais-01"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("lancement sans %q", m)
+		}
+	}
+	if strings.Contains(corps, "/devices/2/") {
+		t.Error("boîtier d'un autre site proposé")
+	}
+	if strings.Contains(envoyer("GET", "/sites/1/networks/1", nil, "zoe").Body.String(), "/tools/scan") {
+		t.Error("relevé proposé sans le droit des outils")
+	}
+	poser := func(id string, boitier, fini int, cible string, hotes ...agentproto.HoteScan) {
+		t.Helper()
+		brut, _ := json.Marshal(agentproto.ResultatOutil{Hotes: hotes})
+		scelle, err := d.Cles.Sceller(brut)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.DB.Exec(`INSERT INTO outils_executions (id, boitier_id, type, params, lance_le, fini_le, resultat) VALUES (?, ?, 'scan', ?, ?, ?, ?)`,
+			id, boitier, `{"profil":"decouverte","cible":"`+cible+`"}`, fini-5, fini, scelle); err != nil {
+			t.Fatal(err)
+		}
+	}
+	poser("o-vieux", 1, 1000, "192.168.8.0/24", agentproto.HoteScan{IP: "192.168.8.99"})
+	poser("o-autre", 2, 3000, "192.168.8.0/24", agentproto.HoteScan{IP: "192.168.8.98"})
+	poser("o-ailleurs", 1, 3000, "192.168.9.0/24", agentproto.HoteScan{IP: "192.168.8.97"})
+	poser("o-neuf", 1, 2000, "192.168.8.0/24",
+		agentproto.HoteScan{IP: "192.168.8.1"}, agentproto.HoteScan{IP: "192.168.8.10", MAC: "AC:CC:8E:11:22:33", Fabricant: "Axis"},
+		agentproto.HoteScan{IP: "192.168.8.50", MAC: "00:11:22:33:44:55", Fabricant: "Hikvision", Nom: "nvr-hall"}, agentproto.HoteScan{IP: "192.168.8.51"})
+	corps = envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String()
+	for _, m := range []string{"3 prises", "2 vues, non documentées", "249 libres", "Relais-01", `href="/devices/1/tools/runs/o-neuf"`,
+		`class="c vue" href="/sites/1/equipment/new?adresse=192.168.8.50&amp;mac=00%3A11%3A22%3A33%3A44%3A55&amp;marque=Hikvision&amp;nom=nvr-hall"`,
+		"nvr-hall", "Hikvision", `<span class="mono">AC:CC:8E:11:22:33</span>`, `<span class="muted">absente</span>`, `href="/sites/1/networks/1?a=192.168.8.51#reserver"`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("page avec relevé sans %q", m)
+		}
+	}
+	for _, m := range []string{"192.168.8.99", "192.168.8.98", "192.168.8.97"} {
+		if strings.Contains(corps, `title="`+m+`"`) && strings.Contains(corps, `class="c vue" href="/sites/1/equipment/new?adresse=`+m) {
+			t.Errorf("adresse d'un autre relevé : %s", m)
+		}
+	}
+	if corps := envoyer("GET", "/sites/1/networks", nil, "marc").Body.String(); !strings.Contains(corps, "5/254</span>") {
+		t.Error("la liste ne compte pas les adresses vues")
+	}
+	// La fiche arrive préremplie ; créée, l'adresse n'est plus « vue ».
+	corps = envoyer("GET", "/sites/1/equipment/new?adresse=192.168.8.50&mac=00%3A11%3A22%3A33%3A44%3A55&marque=Hikvision&nom=nvr-hall", nil, "marc").Body.String()
+	for _, m := range []string{`name="nom" value="nvr-hall"`, `name="adresse" value="192.168.8.50"`, `name="mac" value="00:11:22:33:44:55"`, `name="marque" value="Hikvision"`, `<option value="autre" selected>`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("fiche préremplie sans %q", m)
+		}
+	}
+	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"nvr-hall"}, "type": {"enregistreur"}, "adresse": {"192.168.8.50"}, "mac": {"00:11:22:33:44:55"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	if corps := envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String(); !strings.Contains(corps, "1 vue, non documentée") || !strings.Contains(corps, "4 prises") {
+		t.Error("après création de la fiche")
+	}
+	// Scan en cours : le bouton laisse la place au suivi.
+	if _, err := d.DB.Exec(`INSERT INTO outils_executions (id, boitier_id, type, params, lance_le) VALUES ('o-cours', 1, 'scan', '{"profil":"decouverte","cible":"192.168.8.0/24"}', 4000)`); err != nil {
+		t.Fatal(err)
+	}
+	corps = envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String()
+	if !strings.Contains(corps, `href="/devices/1/tools/runs/o-cours">Relevé en cours`) || strings.Contains(corps, "/tools/scan") {
+		t.Error("scan en cours")
 	}
 }

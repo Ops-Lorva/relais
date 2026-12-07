@@ -1,5 +1,7 @@
 {{define "contenu"}}{{with .Donnees}}{{$x := .Reseau}}{{$o := .O}}{{$d := .}}{{$base := print .Site.Chemin "/" $x.ID}}{{template "tete-site" .Tete}}
-<div class="ph"><h2 class="h2" style="margin:0"><a href="{{.Site.Chemin}}">{{t "sitedoc.networks"}}</a> / {{$x.Nom}}</h2>{{if .Ecrit}}<div class="r"><a class="btn" href="{{$base}}/edit">{{t "sitedoc.edit"}}</a></div>{{end}}</div>
+<div class="ph"><h2 class="h2" style="margin:0"><a href="{{.Site.Chemin}}">{{t "sitedoc.networks"}}</a> / {{$x.Nom}}</h2><div class="r">{{if .EnCours}}<a class="btn" href="{{.EnCours}}">{{t "sitedoc.survey.running"}}</a>
+{{- else if .Relever}}{{range .Boitiers}}<form method="post" action="/devices/{{.ID}}/tools/scan"><input type="hidden" name="profil" value="decouverte"><input type="hidden" name="cible" value="{{$x.SousReseau}}"><button class="btn" type="submit">{{t "sitedoc.survey.run" .Nom}}</button></form>{{else}}<button class="btn" type="button" disabled title="{{t "sitedoc.survey.offline"}}">{{t "sitedoc.survey"}}</button>{{end}}{{end}}
+{{- if .Ecrit}}<a class="btn" href="{{$base}}/edit">{{t "sitedoc.edit"}}</a>{{end}}</div></div>
 {{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
 <dl class="faits">
 <div><dt>{{t "sitedoc.field.vlan"}}</dt><dd class="mono">{{if $x.VLAN}}{{$x.VLAN}}{{else}}—{{end}}</dd></div>
@@ -10,12 +12,13 @@
 </dl>
 {{with $x.Note}}<p class="muted" style="margin:0 0 12px">{{.}}</p>{{end}}
 {{- if $o.Total}}
-<div class="jauge large" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" $o.PctPrises}}%"></i><i class="dhcp" style="width:{{printf "%.2f" $o.PctDHCP}}%"></i></div>
-<p class="legende"><span><i class="pt pris"></i>{{tn "sitedoc.count.taken" $o.Prises}}</span><span><i class="pt dhcp"></i>{{tn "sitedoc.count.dhcp" $o.DHCP}}</span><span><i class="pt libre"></i>{{tn "sitedoc.count.free" $o.Libres}}</span></p>
+<div class="jauge large" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" $o.PctPrises}}%"></i><i class="vue" style="width:{{printf "%.2f" $o.PctVues}}%"></i><i class="dhcp" style="width:{{printf "%.2f" $o.PctDHCP}}%"></i></div>
+<p class="legende"><span><i class="pt pris"></i>{{tn "sitedoc.count.taken" $o.Prises}}</span>{{if .Releve.Existe}}<span><i class="pt vue"></i>{{tn "sitedoc.count.seen" $o.Vues}}</span>{{end}}<span><i class="pt dhcp"></i>{{tn "sitedoc.count.dhcp" $o.DHCP}}</span><span><i class="pt libre"></i>{{tn "sitedoc.count.free" $o.Libres}}</span></p>
 {{- end}}
 {{- range .Blocs}}
 <div class="plan"><span class="mono muted">{{.Prefixe}}</span><div class="cases">
 {{- range .Cases}}{{if .EquipementID}}<a class="c {{.Etat}}" href="{{$d.Site.CheminEquipements}}/{{.EquipementID}}" title="{{.Adresse.Adresse}} · {{.Nom}}">{{.Dernier}}</a>
+{{- else if and $d.Ecrit (eq .Etat "vue")}}<a class="c vue" href="{{.Adresse.Fiche $d.Site}}" title="{{.Adresse.Adresse}}{{with .Nom}} · {{.}}{{end}}{{with .Fabricant}} · {{.}}{{end}}">{{.Dernier}}</a>
 {{- else if and $d.Ecrit (or (eq .Etat "libre") (eq .Etat "dhcp"))}}<a class="c {{.Etat}}" href="{{$base}}?a={{.Adresse.Adresse}}#reserver" title="{{.Adresse.Adresse}}">{{.Dernier}}</a>
 {{- else}}<span class="c {{.Etat}}" title="{{.Adresse.Adresse}}{{with .Nom}} · {{.}}{{end}}">{{.Dernier}}</span>{{end}}{{end}}
 </div></div>
@@ -26,13 +29,27 @@
 <input class="in" type="text" name="libelle" value="{{.Libelle}}" placeholder="{{t "sitedoc.field.label"}}" aria-label="{{t "sitedoc.field.label"}}"{{if .Adresse}} autofocus{{end}}>
 <button class="btn pri" type="submit">{{t "sitedoc.reserve"}}</button></form>
 {{- end}}
+{{- if .Releve.Existe}}
+<div class="ph" style="margin-top:22px"><h2 class="h2" style="margin:0">{{t "sitedoc.survey"}}</h2><span class="muted">{{.Releve.Boitier}} · <a href="{{.Releve.Chemin}}">{{date .Releve.Le}}</a></span></div>
+{{- if $o.Releve}}
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "sitedoc.field.address"}}</th><th>{{t "sitedoc.field.mac"}}</th><th>{{t "sitedoc.field.brand"}}</th><th>{{t "sitedoc.field.name"}}</th><th></th></tr></thead>
+<tbody>
+{{- range $o.Releve}}
+<tr><td class="mono">{{.Adresse}}</td><td class="mono">{{or .MAC "—"}}</td><td>{{or .Fabricant "—"}}</td><td>{{or .Nom "—"}}</td>
+<td class="acts2">{{if $d.Ecrit}}<a class="btn sm" href="{{$base}}?a={{.Adresse}}#reserver">{{t "sitedoc.reserve"}}</a><a class="btn sm" href="{{.Fiche $d.Site}}">{{t "sitedoc.survey.create"}}</a>{{end}}</td></tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sitedoc.survey.none"}}</div></div>{{end}}
+{{- end}}
 {{- if $o.Connues}}
 <div class="tw" style="margin-top:14px"><table class="t">
-<thead><tr><th>{{t "sitedoc.field.address"}}</th><th>{{t "sitedoc.field.state"}}</th><th>{{t "sitedoc.field.name"}}</th><th></th></tr></thead>
+<thead><tr><th>{{t "sitedoc.field.address"}}</th><th>{{t "sitedoc.field.state"}}</th><th>{{t "sitedoc.field.name"}}</th>{{if $d.Releve.Existe}}<th>{{t "sitedoc.survey"}}</th>{{end}}<th></th></tr></thead>
 <tbody>
 {{- range $o.Connues}}
 <tr><td class="mono">{{.Adresse}}</td><td>{{t (print "sitedoc.state." .Etat)}}</td>
 <td>{{if .EquipementID}}<a href="{{$d.Site.CheminEquipements}}/{{.EquipementID}}">{{.Nom}}</a>{{else}}{{or .Nom "—"}}{{end}}</td>
+{{if $d.Releve.Existe}}<td>{{if .Vue}}<span class="mono">{{or .MAC (t "sitedoc.survey.seen")}}</span>{{else}}<span class="muted">{{t "sitedoc.survey.unseen"}}</span>{{end}}</td>{{end}}
 <td class="acts2">{{if and $d.Ecrit .ReservationID}}<form method="post" action="{{$base}}/reservations/{{.ReservationID}}/release"><button class="btn sm" type="submit">{{t "sitedoc.release"}}</button></form>{{end}}</td></tr>
 {{- end}}
 </tbody></table></div>

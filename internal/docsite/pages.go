@@ -116,7 +116,12 @@ func listePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	lignes := make([]ligneReseau, len(reseaux))
 	for k, x := range reseaux {
-		lignes[k] = ligneReseau{x, Occuper(x, equipements, reservations[x.ID])}
+		v, err := lireReleve(r.Context(), d, x)
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		lignes[k] = ligneReseau{x, Occuper(x, equipements, reservations[x.ID], v.Hotes)}
 	}
 	ui.Afficher(w, r, gabarits, "reseaux", ui.Page{Titre: s.Nom, Nav: "sites", Donnees: struct {
 		Tete    fiche.TeteSite

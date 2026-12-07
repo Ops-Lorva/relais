@@ -96,5 +96,17 @@
   "sitedoc.error.reserve_subnet": "The network has no subnet",
   "sitedoc.error.reserved": "Address already reserved",
   "journal.site_address_reserved": "Reserved address",
-  "journal.site_address_released": "Released address"
+  "journal.site_address_released": "Released address",
+  "sitedoc.survey": "Survey",
+  "sitedoc.survey.run": "Survey from {0}",
+  "sitedoc.survey.running": "Survey running",
+  "sitedoc.survey.offline": "No box of the site is online",
+  "sitedoc.survey.seen": "seen",
+  "sitedoc.survey.unseen": "not seen",
+  "sitedoc.survey.create": "Create record",
+  "sitedoc.survey.none": "Every surveyed address is documented",
+  "sitedoc.count.seen.one": "{0} seen, undocumented",
+  "sitedoc.count.seen.other": "{0} seen, undocumented",
+  "sitedoc.field.mac": "MAC address",
+  "sitedoc.error.mac": "MAC address: six bytes, like 00:11:22:33:44:55"
 }

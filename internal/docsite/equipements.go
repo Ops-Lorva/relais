@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net"
 	"net/netip"
 	"slices"
 	"strings"
@@ -25,6 +26,7 @@ type Equipement struct {
 	ID, SiteID                             int64
 	Nom, Type, Marque, Modele, NumeroSerie string
 	Adresse, Note                          string
+	MAC                                    string
 	Ports                                  int
 	IdentifiantID                          int64
 	Identifiant                            string
@@ -77,7 +79,7 @@ func (p *Port) lien(face string) *Lien {
 	return &p.Avant
 }
 
-const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.note, e.ports,
+const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports,
 	IFNULL(i.id, 0), IFNULL(i.nom, ''),
 	(SELECT COUNT(DISTINCT p.numero) FROM site_ports p WHERE p.equipement_id = e.id AND p.numero <= e.ports AND (p.vers_equipement_id IS NOT NULL OR p.vers_texte != ''))
 	FROM site_equipements e
@@ -86,7 +88,7 @@ const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e
 
 func scannerEquipement(rows interface{ Scan(...any) error }) (Equipement, error) {
 	var e Equipement
-	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.Note, &e.Ports,
+	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports,
 		&e.IdentifiantID, &e.Identifiant, &e.Branches)
 	return e, err
 }
@@ -155,7 +157,7 @@ func ReseauDe(reseaux []Reseau, adresse string) Reseau {
 // ecrireEquipement crée (ID nul) ou modifie l'équipement e ; rend son id.
 // Réduire le nombre de ports débranche ceux qui disparaissent.
 func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e Equipement) (int64, error) {
-	for _, c := range []*string{&e.Nom, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.Note} {
+	for _, c := range []*string{&e.Nom, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note} {
 		*c = strings.TrimSpace(*c)
 	}
 	if e.Nom == "" {
@@ -174,6 +176,13 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 		}
 		e.Adresse = a.String()
 	}
+	if e.MAC != "" {
+		m, err := net.ParseMAC(e.MAC)
+		if err != nil || len(m) != 6 {
+			return 0, ErrSaisie{"sitedoc.error.mac"}
+		}
+		e.MAC = m.String()
+	}
 	var identifiant any
 	if e.IdentifiantID != 0 {
 		l, err := identifiantsDuSite(ctx, d, s.ID)
@@ -187,8 +196,8 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 	}
 	maintenant := time.Now().Unix()
 	if e.ID == 0 {
-		res, err := d.DB.ExecContext(ctx, `INSERT INTO site_equipements (site_id, nom, type, marque, modele, numero_serie, adresse, ports, identifiant_id, note, cree_le, modifie_le)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.Ports, identifiant, e.Note, maintenant, maintenant)
+		res, err := d.DB.ExecContext(ctx, `INSERT INTO site_equipements (site_id, nom, type, marque, modele, numero_serie, adresse, mac, ports, identifiant_id, note, cree_le, modifie_le)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, maintenant)
 		if err != nil {
 			return 0, err
 		}
@@ -200,8 +209,8 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, adresse = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?
-		WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.Ports, identifiant, e.Note, maintenant, e.ID, s.ID)
+	res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, adresse = ?, mac = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?
+		WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, e.ID, s.ID)
 	if err != nil {
 		return 0, err
 	}

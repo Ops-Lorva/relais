@@ -96,5 +96,17 @@
   "sitedoc.error.reserve_subnet": "La red no tiene subred",
   "sitedoc.error.reserved": "Dirección ya reservada",
   "journal.site_address_reserved": "Reserva la dirección",
-  "journal.site_address_released": "Libera la dirección"
+  "journal.site_address_released": "Libera la dirección",
+  "sitedoc.survey": "Sondeo",
+  "sitedoc.survey.run": "Sondear desde {0}",
+  "sitedoc.survey.running": "Sondeo en curso",
+  "sitedoc.survey.offline": "Ninguna caja del sitio en línea",
+  "sitedoc.survey.seen": "vista",
+  "sitedoc.survey.unseen": "ausente",
+  "sitedoc.survey.create": "Crear la ficha",
+  "sitedoc.survey.none": "Todas las direcciones sondeadas están documentadas",
+  "sitedoc.count.seen.one": "{0} vista, sin documentar",
+  "sitedoc.count.seen.other": "{0} vistas, sin documentar",
+  "sitedoc.field.mac": "Dirección MAC",
+  "sitedoc.error.mac": "Dirección MAC: seis bytes, como 00:11:22:33:44:55"
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/fiche"
+	"github.com/Ops-Lorva/relais/internal/outils"
 )
 
 // bloc est une tranche du plan d'un réseau : les adresses d'un même /24.
@@ -47,6 +48,13 @@ type reseauVueDonnees struct {
 	// Adresse, Libelle : la saisie de la réservation.
 	Adresse, Libelle string
 	Ecrit            bool
+	// Releve : le dernier relevé ; Boitiers : ceux qui peuvent en mener un
+	// (vide sans le droit des outils) ; EnCours : adresse du relevé en
+	// cours, vide sinon.
+	Releve   releve
+	Relever  bool
+	Boitiers []boitierChoix
+	EnCours  string
 }
 
 func afficherReseauVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, x Reseau, adresse, libelle string, erreur error) {
@@ -61,9 +69,32 @@ func afficherReseauVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s si
 		erreurInterne(w, r, err)
 		return
 	}
-	o := Occuper(x, equipements, reservations)
+	v, err := lireReleve(ctx, d, x)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	o := Occuper(x, equipements, reservations, v.Hotes)
+	u := app.UtilisateurDe(ctx)
+	donnees := reseauVueDonnees{Site: s, Reseau: x, O: o, Blocs: blocs(o.Plan), Adresse: adresse, Libelle: libelle,
+		Ecrit: u.Peut(droits.SiteDocumenter), Releve: v, Relever: relevable(x) && u.Peut(droits.OutilsLancer)}
+	if donnees.Relever {
+		if donnees.Boitiers, err = boitiersEnLigne(ctx, d, s.ID); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		b, e, ok, err := outils.ScanEnCours(ctx, d, s.ID, x.SousReseau)
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		if ok {
+			donnees.EnCours = "/devices/" + strconv.FormatInt(b, 10) + "/tools/runs/" + e
+		}
+	}
 	afficherFormulaire(w, r, d, "reseau-vue", x.Nom, s, func(t fiche.TeteSite) any {
-		return reseauVueDonnees{t, s, x, o, blocs(o.Plan), adresse, libelle, app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter)}
+		donnees.Tete = t
+		return donnees
 	}, erreur)
 }
 

@@ -20,6 +20,7 @@ const (
 	EtatPasserelle = "passerelle"
 	EtatEquipement = "equipement"
 	EtatReservee   = "reservee"
+	EtatVue        = "vue"
 	EtatDHCP       = "dhcp"
 	EtatLibre      = "libre"
 )
@@ -106,6 +107,11 @@ func liberer(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, r Res
 	return nil
 }
 
+// Hote est une adresse relevée sur le réseau par un boîtier du site.
+type Hote struct {
+	IP, MAC, Fabricant, Nom string
+}
+
 // Adresse est une adresse d'un réseau et ce qui la tient.
 type Adresse struct {
 	Adresse string
@@ -113,17 +119,22 @@ type Adresse struct {
 	// Nom : l'équipement ou le libellé de la réservation.
 	Nom                         string
 	EquipementID, ReservationID int64
-	ip                          netip.Addr
+	// Vue : relevée par un boîtier ; MAC, Fabricant : ce qu'il en a lu.
+	Vue            bool
+	MAC, Fabricant string
+	ip             netip.Addr
 }
 
 // Occupation est la charge d'un réseau. Total nul : sous-réseau non
 // renseigné ou en IPv6, la charge ne se calcule pas.
 type Occupation struct {
 	// Total : adresses utilisables ; Prises : passerelle, équipements et
-	// réservations ; DHCP : adresses de la plage DHCP encore libres.
-	Total, Prises, DHCP, Libres int
-	// Connues : les adresses prises, dans l'ordre.
-	Connues []Adresse
+	// réservations ; Vues : relevées sans être documentées ; DHCP :
+	// adresses de la plage DHCP encore libres.
+	Total, Prises, Vues, DHCP, Libres int
+	// Connues : les adresses prises, dans l'ordre ; Releve : les adresses
+	// vues sans être documentées.
+	Connues, Releve []Adresse
 	// Plan : chaque adresse du sous-réseau, s'il en a PlanMax au plus.
 	Plan []Adresse
 }
@@ -138,17 +149,21 @@ func (o Occupation) pct(n int) float64 {
 
 // PctPrises et PctDHCP : largeurs des segments de la barre de charge.
 func (o Occupation) PctPrises() float64 { return o.pct(o.Prises) }
+func (o Occupation) PctVues() float64   { return o.pct(o.Vues) }
 func (o Occupation) PctDHCP() float64   { return o.pct(o.DHCP) }
 
 // Charge rend le taux de charge arrondi, en pour cent.
-func (o Occupation) Charge() int { return int(o.pct(o.Prises) + 0.5) }
+func (o Occupation) Charge() int { return int(o.pct(o.Prises+o.Vues) + 0.5) }
+
+// Occupees rend le nombre d'adresses prises ou vues.
+func (o Occupation) Occupees() int { return o.Prises + o.Vues }
 
 func v4(a netip.Addr) uint32 { b := a.As4(); return binary.BigEndian.Uint32(b[:]) }
 
 // Occuper calcule la charge du réseau r d'après sa passerelle, les
-// équipements du site dont l'adresse est dans son sous-réseau et ses
-// réservations.
-func Occuper(r Reseau, equipements []Equipement, reservations []Reservation) Occupation {
+// équipements du site dont l'adresse est dans son sous-réseau, ses
+// réservations et les adresses relevées par un boîtier.
+func Occuper(r Reseau, equipements []Equipement, reservations []Reservation, vus []Hote) Occupation {
 	o := Occupation{Total: r.Adresses()}
 	p, err := netip.ParsePrefix(r.SousReseau)
 	if err != nil {
@@ -192,11 +207,28 @@ func Occuper(r Reseau, equipements []Equipement, reservations []Reservation) Occ
 		}
 		poser(v.Adresse, Adresse{Etat: EtatReservee, Nom: v.Libelle, ReservationID: v.ID})
 	}
+	for _, h := range vus {
+		a, err := netip.ParseAddr(h.IP)
+		if err != nil || !p.Contains(a) {
+			continue
+		}
+		x, deja := prises[a]
+		if !deja {
+			x = Adresse{Adresse: a.String(), Etat: EtatVue, Nom: h.Nom, ip: a}
+		}
+		x.Vue, x.MAC, x.Fabricant = true, h.MAC, h.Fabricant
+		prises[a] = x
+	}
 	for _, x := range prises {
-		o.Connues = append(o.Connues, x)
+		if x.Etat == EtatVue {
+			o.Releve = append(o.Releve, x)
+		} else {
+			o.Connues = append(o.Connues, x)
+		}
 	}
 	sort.Slice(o.Connues, func(i, j int) bool { return o.Connues[i].ip.Less(o.Connues[j].ip) })
-	o.Prises = len(o.Connues)
+	sort.Slice(o.Releve, func(i, j int) bool { return o.Releve[i].ip.Less(o.Releve[j].ip) })
+	o.Prises, o.Vues = len(o.Connues), len(o.Releve)
 	if o.Total == 0 {
 		return o
 	}
@@ -211,7 +243,7 @@ func Occuper(r Reseau, equipements []Equipement, reservations []Reservation) Occ
 			}
 		}
 	}
-	o.Libres = max(o.Total-o.Prises-o.DHCP, 0)
+	o.Libres = max(o.Total-o.Prises-o.Vues-o.DHCP, 0)
 	if o.Total > PlanMax {
 		return o
 	}

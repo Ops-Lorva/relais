@@ -67,6 +67,7 @@ fieldset.fs0{border:0;margin:0;padding:0;min-width:0}
 .jauge i{display:block;height:100%}
 .jauge .pris,.pt.pris{background:var(--cable)}
 .jauge .dhcp,.pt.dhcp{background:var(--warn)}
+.jauge .vue,.pt.vue{background:var(--ok)}
 .charge{display:inline-flex;align-items:center;gap:8px}
 .legende{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0 16px;font-size:13px;color:var(--muted)}
 .legende span{display:inline-flex;align-items:center;gap:6px}
@@ -78,6 +79,7 @@ fieldset.fs0{border:0;margin:0;padding:0;min-width:0}
 .cases a.c:hover{box-shadow:inset 0 0 0 1px var(--cable);color:var(--ink)}
 .cases .c.dhcp{background:color-mix(in srgb,var(--warn) 28%,var(--paper));color:var(--ink)}
 .cases .c.reservee{background:color-mix(in srgb,var(--cable) 30%,var(--paper));color:var(--ink)}
+.cases .c.vue{background:color-mix(in srgb,var(--ok) 35%,var(--paper));color:var(--ink)}
 .cases .c.equipement{background:var(--cable);color:var(--cable-ink);box-shadow:none}
 .cases .c.passerelle{background:var(--ink);color:var(--paper);box-shadow:none}
 form.reserver{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 0;max-width:620px}
@@ -182,6 +184,7 @@ table.t{width:100%;border-collapse:collapse;font-size:13.5px}
 .t a.rl:hover{color:var(--cable);text-decoration:underline}
 td.acts2{text-align:right}
 td.acts2 .btn+.btn{margin-left:6px}
+.ph .r form{display:inline-flex}
 td.acts2 form.inl{display:inline-flex;vertical-align:middle}
 td.acts2 form.inl+form.inl,td.acts2 form.inl+.btn,td.acts2 .btn+form.inl,td.acts2 .badge+.btn{margin-left:6px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;vertical-align:middle;flex:none}
