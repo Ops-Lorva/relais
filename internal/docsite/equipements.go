@@ -1,0 +1,380 @@
+package docsite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/netip"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/app"
+)
+
+// Types liste les types d'équipement, dans l'ordre du formulaire.
+var Types = []string{"switch", "routeur", "pare-feu", "borne", "serveur", "enregistreur", "camera", "panneau", "onduleur", "autre"}
+
+// PortsMax est le plus grand nombre de ports d'un équipement.
+const PortsMax = 128
+
+// Equipement est un équipement documenté d'un site. IdentifiantID nul :
+// non rattaché. Identifiant, Branches : en lecture (nom de
+// l'identifiant, ports documentés comme branchés).
+type Equipement struct {
+	ID, SiteID                             int64
+	Nom, Type, Marque, Modele, NumeroSerie string
+	Adresse, Note                          string
+	Ports                                  int
+	IdentifiantID                          int64
+	Identifiant                            string
+	Branches                               int
+}
+
+// Faces d'un port. Un panneau de brassage a les deux, tout autre
+// équipement la seule face avant.
+const (
+	FaceAvant   = "avant"
+	FaceArriere = "arriere"
+)
+
+// Faces rend les faces des ports d'un équipement de ce type.
+func Faces(typ string) []string {
+	if typ == "panneau" {
+		return []string{FaceAvant, FaceArriere}
+	}
+	return []string{FaceAvant}
+}
+
+// Lien dit ce qui est branché sur une face d'un port : la face d'un port
+// d'un autre équipement du site (ID, Port, Face ; Nom en lecture), ou un
+// texte libre.
+type Lien struct {
+	ID    int64
+	Port  int
+	Face  string
+	Nom   string
+	Texte string
+}
+
+// Vide dit que rien n'est branché.
+func (l Lien) Vide() bool { return l.ID == 0 && l.Texte == "" }
+
+// Port est un port d'un équipement, avec ce qui est branché à l'avant et,
+// pour un panneau de brassage, à l'arrière.
+type Port struct {
+	Numero         int
+	Libelle        string
+	ReseauID       int64
+	Avant, Arriere Lien
+}
+
+// lien rend le lien de la face.
+func (p *Port) lien(face string) *Lien {
+	if face == FaceArriere {
+		return &p.Arriere
+	}
+	return &p.Avant
+}
+
+const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.note, e.ports,
+	IFNULL(i.id, 0), IFNULL(i.nom, ''),
+	(SELECT COUNT(DISTINCT p.numero) FROM site_ports p WHERE p.equipement_id = e.id AND p.numero <= e.ports AND (p.vers_equipement_id IS NOT NULL OR p.vers_texte != ''))
+	FROM site_equipements e
+	LEFT JOIN identifiants i ON i.id = e.identifiant_id AND i.retire_le IS NULL AND i.archive_le IS NULL
+	WHERE e.retire_le IS NULL AND e.site_id = ?`
+
+func scannerEquipement(rows interface{ Scan(...any) error }) (Equipement, error) {
+	var e Equipement
+	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.Note, &e.Ports,
+		&e.IdentifiantID, &e.Identifiant, &e.Branches)
+	return e, err
+}
+
+// Equipements rend les équipements du site, par nom.
+func Equipements(ctx context.Context, d *app.Deps, siteID int64) ([]Equipement, error) {
+	rows, err := d.DB.QueryContext(ctx, selectionEquipements+` ORDER BY e.nom COLLATE NOCASE, e.id`, siteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var l []Equipement
+	for rows.Next() {
+		e, err := scannerEquipement(rows)
+		if err != nil {
+			return nil, err
+		}
+		l = append(l, e)
+	}
+	return l, rows.Err()
+}
+
+func lireEquipement(ctx context.Context, d *app.Deps, siteID, id int64) (Equipement, error) {
+	e, err := scannerEquipement(d.DB.QueryRowContext(ctx, selectionEquipements+` AND e.id = ?`, siteID, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return e, ErrIntrouvable
+	}
+	return e, err
+}
+
+// Charge compte, pour chaque réseau, les équipements dont l'adresse est
+// dans son sous-réseau.
+func Charge(reseaux []Reseau, equipements []Equipement) map[int64]int {
+	m := map[int64]int{}
+	for _, r := range reseaux {
+		p, err := netip.ParsePrefix(r.SousReseau)
+		if err != nil {
+			continue
+		}
+		for _, e := range equipements {
+			if a, err := netip.ParseAddr(e.Adresse); err == nil && p.Contains(a) {
+				m[r.ID]++
+			}
+		}
+	}
+	return m
+}
+
+// ReseauDe rend le réseau du site qui contient l'adresse (le plus précis),
+// ou un réseau vide.
+func ReseauDe(reseaux []Reseau, adresse string) Reseau {
+	var trouve Reseau
+	bits := -1
+	a, err := netip.ParseAddr(adresse)
+	if err != nil {
+		return trouve
+	}
+	for _, r := range reseaux {
+		if p, err := netip.ParsePrefix(r.SousReseau); err == nil && p.Contains(a) && p.Bits() > bits {
+			trouve, bits = r, p.Bits()
+		}
+	}
+	return trouve
+}
+
+// ecrireEquipement crée (ID nul) ou modifie l'équipement e ; rend son id.
+// Réduire le nombre de ports débranche ceux qui disparaissent.
+func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e Equipement) (int64, error) {
+	for _, c := range []*string{&e.Nom, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.Note} {
+		*c = strings.TrimSpace(*c)
+	}
+	if e.Nom == "" {
+		return 0, ErrSaisie{"sitedoc.error.name"}
+	}
+	if !slices.Contains(Types, e.Type) {
+		return 0, ErrSaisie{"sitedoc.error.type"}
+	}
+	if e.Ports < 0 || e.Ports > PortsMax {
+		return 0, ErrSaisie{"sitedoc.error.ports"}
+	}
+	if e.Adresse != "" {
+		a, err := netip.ParseAddr(e.Adresse)
+		if err != nil {
+			return 0, ErrSaisie{"sitedoc.error.address"}
+		}
+		e.Adresse = a.String()
+	}
+	var identifiant any
+	if e.IdentifiantID != 0 {
+		l, err := identifiantsDuSite(ctx, d, s.ID)
+		if err != nil {
+			return 0, err
+		}
+		if !slices.ContainsFunc(l, func(c Choix) bool { return c.ID == e.IdentifiantID }) {
+			return 0, ErrSaisie{"sitedoc.error.credential"}
+		}
+		identifiant = e.IdentifiantID
+	}
+	maintenant := time.Now().Unix()
+	if e.ID == 0 {
+		res, err := d.DB.ExecContext(ctx, `INSERT INTO site_equipements (site_id, nom, type, marque, modele, numero_serie, adresse, ports, identifiant_id, note, cree_le, modifie_le)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.Ports, identifiant, e.Note, maintenant, maintenant)
+		if err != nil {
+			return 0, err
+		}
+		noter(ctx, d, u, "journal.site_equipment_created", e.Nom, s)
+		return res.LastInsertId()
+	}
+	tx, err := d.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, adresse = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?
+		WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.Ports, identifiant, e.Note, maintenant, e.ID, s.ID)
+	if err != nil {
+		return 0, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return 0, ErrIntrouvable
+	}
+	if err := debrancher(ctx, tx, e.ID, e.Ports); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	noter(ctx, d, u, "journal.site_equipment_updated", e.Nom, s)
+	return e.ID, nil
+}
+
+// debrancher défait, des deux côtés, les liens des ports de l'équipement
+// id au-delà du port gardes (0 : tous).
+func debrancher(ctx context.Context, tx *sql.Tx, id int64, gardes int) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE site_ports SET vers_equipement_id = NULL, vers_port = NULL, vers_face = NULL
+		WHERE vers_equipement_id = ? AND vers_port > ?`, id, gardes); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE site_ports SET vers_equipement_id = NULL, vers_port = NULL, vers_face = NULL, vers_texte = ''
+		WHERE equipement_id = ? AND numero > ?`, id, gardes)
+	return err
+}
+
+// retirerEquipement retire l'équipement (retire_le) et le débranche.
+func retirerEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, id int64) error {
+	e, err := lireEquipement(ctx, d, s.ID, id)
+	if err != nil {
+		return err
+	}
+	tx, err := d.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE site_equipements SET retire_le = ? WHERE id = ? AND retire_le IS NULL`, time.Now().Unix(), id); err != nil {
+		return err
+	}
+	if err := debrancher(ctx, tx, id, 0); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	noter(ctx, d, u, "journal.site_equipment_retired", e.Nom, s)
+	return nil
+}
+
+// PortsDe rend les e.Ports ports de l'équipement, dans l'ordre, les
+// non documentés compris.
+func PortsDe(ctx context.Context, d *app.Deps, e Equipement) ([]Port, error) {
+	l := make([]Port, e.Ports)
+	for k := range l {
+		l[k].Numero = k + 1
+	}
+	rows, err := d.DB.QueryContext(ctx, `SELECT p.numero, p.face, p.libelle, IFNULL(p.reseau_id, 0), IFNULL(v.id, 0), IFNULL(p.vers_port, 0), IFNULL(p.vers_face, ''), IFNULL(v.nom, ''), p.vers_texte
+		FROM site_ports p
+		LEFT JOIN site_equipements v ON v.id = p.vers_equipement_id AND v.retire_le IS NULL
+		WHERE p.equipement_id = ? AND p.numero <= ?`, e.ID, e.Ports)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var n int
+		var face, libelle string
+		var reseau int64
+		var x Lien
+		if err := rows.Scan(&n, &face, &libelle, &reseau, &x.ID, &x.Port, &x.Face, &x.Nom, &x.Texte); err != nil {
+			return nil, err
+		}
+		if x.ID == 0 {
+			x.Port, x.Face = 0, ""
+		}
+		p := &l[n-1]
+		*p.lien(face) = x
+		if face == FaceAvant {
+			p.Libelle, p.ReseauID = libelle, reseau
+		}
+	}
+	return l, rows.Err()
+}
+
+// ecrirePorts enregistre les ports de l'équipement e. Un lien vers la
+// face d'un port d'un autre équipement du site est tenu des deux côtés :
+// l'autre face pointe en retour, et ce que l'une ou l'autre tenait avant
+// est débranché.
+func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e Equipement, ports []Port) error {
+	autres, err := Equipements(ctx, d, s.ID)
+	if err != nil {
+		return err
+	}
+	reseaux, err := Reseaux(ctx, d, s.ID)
+	if err != nil {
+		return err
+	}
+	tx, err := d.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// libere défait le lien que tient la face (eq, n, face), chez elle et
+	// en face.
+	libere := func(eq int64, n int, face string) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE site_ports SET vers_equipement_id = NULL, vers_port = NULL, vers_face = NULL
+			WHERE vers_equipement_id = ? AND vers_port = ? AND vers_face = ?`, eq, n, face); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE site_ports SET vers_equipement_id = NULL, vers_port = NULL, vers_face = NULL
+			WHERE equipement_id = ? AND numero = ? AND face = ?`, eq, n, face)
+		return err
+	}
+	const poser = `INSERT INTO site_ports (equipement_id, numero, face, libelle, reseau_id, vers_texte) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (equipement_id, numero, face) DO UPDATE SET libelle = excluded.libelle, reseau_id = excluded.reseau_id, vers_texte = excluded.vers_texte`
+	const relier = `INSERT INTO site_ports (equipement_id, numero, face, vers_equipement_id, vers_port, vers_face) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (equipement_id, numero, face) DO UPDATE SET vers_equipement_id = excluded.vers_equipement_id,
+		vers_port = excluded.vers_port, vers_face = excluded.vers_face, vers_texte = ''`
+	for _, p := range ports {
+		if p.Numero < 1 || p.Numero > e.Ports {
+			continue
+		}
+		var reseau any
+		if p.ReseauID != 0 {
+			if !slices.ContainsFunc(reseaux, func(r Reseau) bool { return r.ID == p.ReseauID }) {
+				return ErrSaisie{"sitedoc.error.network"}
+			}
+			reseau = p.ReseauID
+		}
+		for _, face := range Faces(e.Type) {
+			x := *p.lien(face)
+			x.Texte = strings.TrimSpace(x.Texte)
+			if x.ID != 0 {
+				k := slices.IndexFunc(autres, func(a Equipement) bool { return a.ID == x.ID })
+				if k < 0 || x.Port < 1 || x.Port > autres[k].Ports || !slices.Contains(Faces(autres[k].Type), x.Face) ||
+					(x.ID == e.ID && x.Port == p.Numero && x.Face == face) {
+					return ErrSaisie{"sitedoc.error.link"}
+				}
+				x.Texte = ""
+			}
+			if err := libere(e.ID, p.Numero, face); err != nil {
+				return err
+			}
+			libelle, res := "", any(nil)
+			if face == FaceAvant {
+				libelle, res = strings.TrimSpace(p.Libelle), reseau
+			}
+			if _, err := tx.ExecContext(ctx, poser, e.ID, p.Numero, face, libelle, res, x.Texte); err != nil {
+				return err
+			}
+			if x.ID == 0 {
+				continue
+			}
+			if err := libere(x.ID, x.Port, x.Face); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, relier, e.ID, p.Numero, face, x.ID, x.Port, x.Face); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, relier, x.ID, x.Port, x.Face, e.ID, p.Numero, face); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE site_equipements SET modifie_le = ? WHERE id = ?`, time.Now().Unix(), e.ID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	noter(ctx, d, u, "journal.site_equipment_ports", e.Nom, s)
+	return nil
+}

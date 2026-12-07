@@ -185,3 +185,122 @@ func TestWifi(t *testing.T) {
 		t.Errorf("retrait du Wi-Fi : %d", w.Code)
 	}
 }
+
+// TestEquipements : fiche générique, ports reliés des deux côtés, panneau
+// de brassage à deux faces ; réduire les ports ou retirer l'équipement
+// débranche ; la fiche se lit sans le droit, sans s'écrire.
+func TestEquipements(t *testing.T) {
+	d, envoyer := hub(t)
+	creer := func(f url.Values) {
+		t.Helper()
+		if w := envoyer("POST", "/sites/1/equipment/new", f, "marc"); w.Code != http.StatusSeeOther {
+			t.Fatalf("création de %s : %d\n%s", f.Get("nom"), w.Code, w.Body)
+		}
+	}
+	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Gestion"}, "vlan": {"100"}, "sous_reseau": {"10.20.0.0/22"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	creer(url.Values{"nom": {"IDF-10"}, "type": {"switch"}, "marque": {"Ubiquiti"}, "modele": {"USW 16 PoE"}, "numero_serie": {"SN-0001"},
+		"adresse": {"10.20.1.53"}, "ports": {"18"}, "identifiant": {"7"}})
+	creer(url.Values{"nom": {"Panneau A"}, "type": {"panneau"}, "ports": {"24"}})
+	creer(url.Values{"nom": {"Caméra 110"}, "type": {"camera"}, "adresse": {"192.168.1.110"}, "ports": {"1"}})
+	corps := envoyer("GET", "/sites/1/equipment", nil, "zoe").Body.String()
+	for _, m := range []string{"IDF-10", "Ubiquiti USW 16 PoE", "SN-0001", "10.20.1.53", `<span class="muted">Gestion</span>`, "0/18", "Panneau de brassage", "Clé Wi-Fi invités"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("liste sans %q", m)
+		}
+	}
+	if strings.Contains(corps, "/equipment/new") {
+		t.Error("création proposée sans le droit")
+	}
+	// Switch port 3 › avant du port 5 du panneau ; arrière du port 5 › caméra.
+	if w := envoyer("POST", "/sites/1/equipment/1/ports", url.Values{"l_3": {"Cam 110"}, "r_3": {"1"}, "va_3": {"2:avant"}, "pa_3": {"5"}, "ta_4": {"Borne hall"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatalf("ports du switch : %d\n%s", w.Code, w.Body)
+	}
+	if w := envoyer("POST", "/sites/1/equipment/2/ports", url.Values{"va_5": {"1:avant"}, "pa_5": {"3"}, "vb_5": {"3:avant"}, "pb_5": {"1"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatalf("ports du panneau : %d\n%s", w.Code, w.Body)
+	}
+	lien := func(eq, n int, face string) string {
+		t.Helper()
+		var v string
+		if err := d.DB.QueryRow(`SELECT IFNULL(vers_equipement_id || ':' || vers_port || ':' || vers_face, vers_texte) FROM site_ports WHERE equipement_id = ? AND numero = ? AND face = ?`, eq, n, face).Scan(&v); err != nil {
+			t.Fatalf("port %d:%d:%s : %v", eq, n, face, err)
+		}
+		return v
+	}
+	for _, c := range []struct {
+		eq, n         int
+		face, attendu string
+	}{{1, 3, "avant", "2:5:avant"}, {2, 5, "avant", "1:3:avant"}, {2, 5, "arriere", "3:1:avant"}, {3, 1, "avant", "2:5:arriere"}, {1, 4, "avant", "Borne hall"}} {
+		if v := lien(c.eq, c.n, c.face); v != c.attendu {
+			t.Errorf("%d:%d:%s › %q, attendu %q", c.eq, c.n, c.face, v, c.attendu)
+		}
+	}
+	corps = envoyer("GET", "/sites/1/equipment/2", nil, "zoe").Body.String()
+	for _, m := range []string{"<fieldset class=\"form1 g3 fs0\" disabled>", `<option value="1:avant" selected>IDF-10</option>`, `<option value="3:avant" selected>Caméra 110</option>`, `name="pb_5" value="1"`, ">Arrière</th>"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("fiche du panneau sans %q", m)
+		}
+	}
+	if strings.Contains(corps, `form="f-ports"`) {
+		t.Error("enregistrement proposé sans le droit")
+	}
+	if w := envoyer("POST", "/sites/1/equipment/2/ports", url.Values{}, "zoe"); w.Code != http.StatusForbidden {
+		t.Errorf("ports sans le droit : %d", w.Code)
+	}
+	// Rebrancher le port 3 du switch ailleurs libère l'avant du panneau.
+	if w := envoyer("POST", "/sites/1/equipment/1/ports", url.Values{"va_3": {"2:avant"}, "pa_3": {"6"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	if v := lien(2, 5, "avant"); v != "" {
+		t.Errorf("ancien port du panneau encore relié : %q", v)
+	}
+	if v := lien(2, 6, "avant"); v != "1:3:avant" {
+		t.Errorf("nouveau port du panneau : %q", v)
+	}
+	// Liens refusés : port hors de l'équipement, face inconnue, équipement d'ailleurs.
+	for cas, f := range map[string]url.Values{
+		"port":       {"va_1": {"2:avant"}, "pa_1": {"25"}},
+		"face":       {"va_1": {"3:arriere"}, "pa_1": {"1"}},
+		"équipement": {"va_1": {"99:avant"}, "pa_1": {"1"}},
+		"sans port":  {"va_1": {"2:avant"}},
+	} {
+		if w := envoyer("POST", "/sites/1/equipment/1/ports", f, "marc"); w.Code != http.StatusBadRequest {
+			t.Errorf("lien refusé (%s) : %d", cas, w.Code)
+		}
+	}
+	// Moins de ports sur le panneau : ses liens au-delà tombent des deux côtés.
+	if w := envoyer("POST", "/sites/1/equipment/2", url.Values{"nom": {"Panneau A"}, "type": {"panneau"}, "ports": {"4"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	if a, b := lien(1, 3, "avant"), lien(3, 1, "avant"); a != "" || b != "" {
+		t.Errorf("liens vers des ports disparus : %q, %q", a, b)
+	}
+	// Retrait : débranché, plus listé, la ligne reste.
+	if w := envoyer("POST", "/sites/1/equipment/1/ports", url.Values{"va_1": {"3:avant"}, "pa_1": {"1"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	if w := envoyer("POST", "/sites/1/equipment/3/retire", url.Values{}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	if v := lien(1, 1, "avant"); v != "" {
+		t.Errorf("port encore relié à un équipement retiré : %q", v)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE retire_le IS NOT NULL`); n != 1 {
+		t.Error("ligne de l'équipement retiré")
+	}
+	// Saisies refusées.
+	for cas, f := range map[string]url.Values{
+		"type":        {"nom": {"x"}, "type": {"grille-pain"}},
+		"ports":       {"nom": {"x"}, "type": {"switch"}, "ports": {"500"}},
+		"adresse":     {"nom": {"x"}, "type": {"switch"}, "adresse": {"dix"}},
+		"identifiant": {"nom": {"x"}, "type": {"switch"}, "identifiant": {"8"}},
+	} {
+		if w := envoyer("POST", "/sites/1/equipment/new", f, "marc"); w.Code != http.StatusBadRequest {
+			t.Errorf("%s : %d", cas, w.Code)
+		}
+	}
+	if w := envoyer("GET", "/sites/2/equipment", nil, "marc"); w.Code != http.StatusNotFound {
+		t.Errorf("site invisible : %d", w.Code)
+	}
+}

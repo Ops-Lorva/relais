@@ -1,0 +1,237 @@
+package docsite
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/droits"
+	"github.com/Ops-Lorva/relais/internal/fiche"
+	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/ui"
+)
+
+// CheminEquipements rend l'adresse de l'onglet Équipements du site.
+func (s site) CheminEquipements() string {
+	return "/sites/" + strconv.FormatInt(s.ID, 10) + "/equipment"
+}
+
+// ligneEquipement est une ligne de la liste : l'équipement et le réseau
+// du site qui contient son adresse.
+type ligneEquipement struct {
+	Equipement
+	Reseau Reseau
+}
+
+func equipementsPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, ok := lireSite(w, r, d)
+	if !ok {
+		return
+	}
+	l, err := Equipements(r.Context(), d, s.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	reseaux, err := Reseaux(r.Context(), d, s.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	t, err := tete(r, d, s)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	t.Onglet = "equipment"
+	lignes := make([]ligneEquipement, len(l))
+	for k, e := range l {
+		lignes[k] = ligneEquipement{e, ReseauDe(reseaux, e.Adresse)}
+	}
+	ui.Afficher(w, r, gabarits, "equipements", ui.Page{Titre: s.Nom, Nav: "sites", Donnees: struct {
+		Tete   fiche.TeteSite
+		Site   site
+		Lignes []ligneEquipement
+	}{t, s, lignes}})
+}
+
+// cible est une entrée de la liste « branché sur » : la face d'un autre
+// équipement du site. Valeur : « id:face ».
+type cible struct {
+	Valeur, Nom, Face string
+	// Double : l'équipement a deux faces, la face se nomme.
+	Double bool
+}
+
+type equipementDonnees struct {
+	Tete         fiche.TeteSite
+	Site         site
+	E            Equipement
+	Ports        string // la saisie du nombre de ports
+	Types        []string
+	Identifiants []Choix
+	Reseaux      []Reseau
+	Reseau       Reseau
+	LignesPorts  []Port
+	Cibles       []cible
+	Double       bool // panneau : faces avant et arrière
+	Ecrit        bool
+}
+
+// Valeur rend la valeur de liste du lien (« id:face »), vide sans lien.
+func (l Lien) Valeur() string {
+	if l.ID == 0 {
+		return ""
+	}
+	return strconv.FormatInt(l.ID, 10) + ":" + l.Face
+}
+
+func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, e Equipement, ports string, erreur error) {
+	ctx := r.Context()
+	x := equipementDonnees{Site: s, E: e, Ports: ports, Types: Types, Double: len(Faces(e.Type)) > 1,
+		Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter)}
+	var err error
+	if x.Identifiants, err = identifiantsDuSite(ctx, d, s.ID); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if x.Reseaux, err = Reseaux(ctx, d, s.ID); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	x.Reseau = ReseauDe(x.Reseaux, e.Adresse)
+	if e.ID != 0 {
+		if x.LignesPorts, err = PortsDe(ctx, d, e); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		autres, err := Equipements(ctx, d, s.ID)
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		for _, a := range autres {
+			if a.ID == e.ID || a.Ports == 0 {
+				continue
+			}
+			faces := Faces(a.Type)
+			for _, f := range faces {
+				x.Cibles = append(x.Cibles, cible{strconv.FormatInt(a.ID, 10) + ":" + f, a.Nom, f, len(faces) > 1})
+			}
+		}
+	}
+	titre := e.Nom
+	if e.ID == 0 {
+		titre = i18n.TC(ctx, "sitedoc.equipment.new")
+	}
+	afficherFormulaire(w, r, d, "equipement", titre, s, func(t fiche.TeteSite) any {
+		t.Onglet = "equipment"
+		x.Tete = t
+		return x
+	}, erreur)
+}
+
+// equipementPage sert la fiche d'un équipement : lue par quiconque voit le
+// site, écrite avec le droit de documenter. La création demande le droit.
+func equipementPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, ok := lireSite(w, r, d)
+	if !ok {
+		return
+	}
+	e := Equipement{Type: Types[0]}
+	if id := objet(r); id != 0 {
+		var err error
+		if e, err = lireEquipement(r.Context(), d, s.ID, id); err != nil {
+			echec(w, r, err)
+			return
+		}
+	}
+	afficherEquipement(w, r, d, s, e, strconv.Itoa(e.Ports), nil)
+}
+
+func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, ok := lireSite(w, r, d)
+	if !ok {
+		return
+	}
+	identifiant, _ := strconv.ParseInt(r.PostFormValue("identifiant"), 10, 64)
+	ports := entier(r.PostFormValue("ports"))
+	e := Equipement{ID: objet(r), SiteID: s.ID, Nom: r.PostFormValue("nom"), Type: r.PostFormValue("type"),
+		Marque: r.PostFormValue("marque"), Modele: r.PostFormValue("modele"), NumeroSerie: r.PostFormValue("numero_serie"),
+		Adresse: r.PostFormValue("adresse"), Note: r.PostFormValue("note"), Ports: ports, IdentifiantID: identifiant}
+	if e.ID < 0 {
+		introuvable(w, r)
+		return
+	}
+	id, err := ecrireEquipement(r.Context(), d, app.UtilisateurDe(r.Context()), s, e)
+	var saisie ErrSaisie
+	switch {
+	case errors.As(err, &saisie):
+		afficherEquipement(w, r, d, s, e, r.PostFormValue("ports"), err)
+	case err != nil:
+		echec(w, r, err)
+	default:
+		// La fiche : c'est là que se documentent les ports.
+		http.Redirect(w, r, s.CheminEquipements()+"/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+	}
+}
+
+func equipementRetirer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, ok := lireSite(w, r, d)
+	if !ok {
+		return
+	}
+	if err := retirerEquipement(r.Context(), d, app.UtilisateurDe(r.Context()), s, objet(r)); err != nil {
+		echec(w, r, err)
+		return
+	}
+	http.Redirect(w, r, s.CheminEquipements(), http.StatusSeeOther)
+}
+
+// lireLien lit le lien d'une face posté pour le port n : liste « id:face »
+// et numéro de port, ou texte libre.
+func lireLien(r *http.Request, prefixe string, n string) Lien {
+	var l Lien
+	if v := r.PostFormValue("v" + prefixe + "_" + n); v != "" {
+		id, face, _ := strings.Cut(v, ":")
+		l.ID, _ = strconv.ParseInt(id, 10, 64)
+		l.Face = face
+		l.Port = entier(r.PostFormValue("p" + prefixe + "_" + n))
+		if l.ID <= 0 {
+			l.ID = -1 // refusé par ecrirePorts
+		}
+	}
+	l.Texte = r.PostFormValue("t" + prefixe + "_" + n)
+	return l
+}
+
+func portsEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, ok := lireSite(w, r, d)
+	if !ok {
+		return
+	}
+	e, err := lireEquipement(r.Context(), d, s.ID, objet(r))
+	if err != nil {
+		echec(w, r, err)
+		return
+	}
+	ports := make([]Port, e.Ports)
+	for k := range ports {
+		n := strconv.Itoa(k + 1)
+		reseau, _ := strconv.ParseInt(r.PostFormValue("r_"+n), 10, 64)
+		ports[k] = Port{Numero: k + 1, Libelle: r.PostFormValue("l_" + n), ReseauID: reseau,
+			Avant: lireLien(r, "a", n), Arriere: lireLien(r, "b", n)}
+	}
+	err = ecrirePorts(r.Context(), d, app.UtilisateurDe(r.Context()), s, e, ports)
+	var saisie ErrSaisie
+	switch {
+	case errors.As(err, &saisie):
+		afficherEquipement(w, r, d, s, e, strconv.Itoa(e.Ports), err)
+	case err != nil:
+		echec(w, r, err)
+	default:
+		http.Redirect(w, r, s.CheminEquipements()+"/"+strconv.FormatInt(e.ID, 10), http.StatusSeeOther)
+	}
+}

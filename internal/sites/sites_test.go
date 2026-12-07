@@ -119,11 +119,12 @@ func TestListeSites(t *testing.T) {
 }
 
 // TestFicheSansInventaire (refonte 0.7) : la fiche d'un site ne montre
-// plus d'équipements ni de lien vers l'ancienne liste de l'inventaire.
+// plus d'équipements relevés. Son onglet Équipements mène à la
+// documentation saisie à la main (internal/docsite).
 func TestFicheSansInventaire(t *testing.T) {
 	_, mux := preparer(t)
 	html := faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String()
-	for _, m := range []string{"/equipment", "Équipements vus", "Aucun équipement"} {
+	for _, m := range []string{"/equipment/candidates", "Équipements vus", "Aucun équipement"} {
 		if strings.Contains(html, m) {
 			t.Errorf("fiche avec %q", m)
 		}

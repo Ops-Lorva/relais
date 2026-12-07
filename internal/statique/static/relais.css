@@ -58,6 +58,20 @@ code{font:13px "JetBrains Mono",monospace}
 .valeurs{display:grid;gap:4px}
 .valeurs>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;min-width:0}
 .valeurs [data-valeur]{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+fieldset.fs0{border:0;margin:0;padding:0;min-width:0}
+.form1.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 14px;align-items:start}
+.form1.g3 label{justify-content:flex-start}
+.form1.g3 .in,.form1.g3 .sel{height:34px;box-sizing:border-box}
+.form1.g3 textarea.in{height:auto}
+.form1.g3 .large{grid-column:1/-1}
+@media (max-width:640px){.form1.g3{grid-template-columns:1fr}}
+.tports td{vertical-align:middle;padding-top:5px;padding-bottom:5px}
+.tports .in,.tports .sel{width:100%;min-width:0}
+.tports th:nth-child(1){width:40px}
+.tports th:nth-child(2){width:20%}
+.tports th:nth-child(3){width:150px}
+.lien{display:grid;grid-template-columns:minmax(120px,1.2fr) 64px minmax(110px,1fr) 34px;gap:6px;align-items:center}
+@media (max-width:900px){.tports{min-width:900px}}
 .ident{display:grid;grid-template-columns:minmax(0,620px) minmax(0,420px);gap:14px;align-items:start}
 .histo .quand{flex-basis:100%;order:3;font-size:12px}
 .histo>div{padding-bottom:6px;border-bottom:1px solid var(--line)}

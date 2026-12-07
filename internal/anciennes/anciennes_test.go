@@ -76,8 +76,6 @@ func TestRedirectionsInventaire(t *testing.T) {
 		{"/equipment/999", admin, "/devices"},
 		{"/equipment/abc", admin, "/devices"},
 		{"/equipment/-1/storage", admin, "/devices"},
-		{"/sites/2/equipment", techSud, "/sites/2"},
-		{"/sites/x/equipment", admin, "/sites"},
 	} {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", c.chemin, nil), c.u), "fr"))
@@ -85,7 +83,7 @@ func TestRedirectionsInventaire(t *testing.T) {
 			t.Errorf("%s (%s) : %d %q, %q attendu", c.chemin, c.u.Nom, w.Code, w.Header().Get("Location"), c.cible)
 		}
 	}
-	for _, p := range []string{"/equipment/1/reread", "/equipment/1/storage/read", "/equipment/1/storage/delete", "/sites/1/equipment",
+	for _, p := range []string{"/equipment/1/reread", "/equipment/1/storage/read", "/equipment/1/storage/delete",
 		"/sites/1/equipment/candidates/1/retire"} {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, apptest.ConnecterComme(httptest.NewRequest("POST", p, nil), admin))

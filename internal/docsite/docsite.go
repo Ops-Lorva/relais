@@ -1,8 +1,9 @@
 // Package docsite est la documentation d'un site, saisie à la main : ses
-// réseaux (VLAN, sous-réseau, passerelle, plage DHCP) et ses Wi-Fi. Rien
-// n'y est relevé automatiquement. Quiconque voit le site la lit ; le droit
+// réseaux (VLAN, sous-réseau, passerelle, plage DHCP), ses Wi-Fi et ses
+// équipements (fiche générique, ports et ce qui y est branché). Rien n'y
+// est relevé automatiquement. Quiconque voit le site la lit ; le droit
 // « Documenter le site » (droits.SiteDocumenter) l'écrit. Les pages
-// vivent sous /sites/{id}/networks et /sites/{id}/wifi.
+// vivent sous /sites/{id}/networks, /wifi et /equipment.
 package docsite
 
 import (
@@ -58,6 +59,13 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /sites/{id}/networks/{oid}", ecrire(reseauPage))
 	mux.HandleFunc("POST /sites/{id}/networks/{oid}", ecrire(reseauEnregistrer))
 	mux.HandleFunc("POST /sites/{id}/networks/{oid}/retire", ecrire(reseauRetirer))
+	mux.HandleFunc("GET /sites/{id}/equipment", avec(equipementsPage))
+	mux.HandleFunc("GET /sites/{id}/equipment/new", ecrire(equipementPage))
+	mux.HandleFunc("POST /sites/{id}/equipment/new", ecrire(equipementEnregistrer))
+	mux.HandleFunc("GET /sites/{id}/equipment/{oid}", avec(equipementPage))
+	mux.HandleFunc("POST /sites/{id}/equipment/{oid}", ecrire(equipementEnregistrer))
+	mux.HandleFunc("POST /sites/{id}/equipment/{oid}/ports", ecrire(portsEnregistrer))
+	mux.HandleFunc("POST /sites/{id}/equipment/{oid}/retire", ecrire(equipementRetirer))
 	mux.HandleFunc("GET /sites/{id}/wifi/new", ecrire(wifiPage))
 	mux.HandleFunc("POST /sites/{id}/wifi/new", ecrire(wifiEnregistrer))
 	mux.HandleFunc("GET /sites/{id}/wifi/{oid}", ecrire(wifiPage))

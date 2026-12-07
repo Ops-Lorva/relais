@@ -46,15 +46,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	}
 	mux.HandleFunc("GET /equipment/{id}", fiche)
 	mux.HandleFunc("GET /equipment/{id}/storage", fiche)
-	mux.HandleFunc("GET /sites/{id}/equipment", func(w http.ResponseWriter, r *http.Request) {
-		cible := "/sites"
-		if id, err := strconv.ParseInt(r.PathValue("id"), 10, 64); err == nil && id > 0 {
-			cible += "/" + strconv.FormatInt(id, 10)
-		}
-		rediriger(w, r, cible, nil)
-	})
-	// Ajout à la main d'un équipement au site : retiré, 404 (pas 405).
-	mux.HandleFunc("POST /sites/{id}/equipment", http.NotFound)
+	// /sites/{id}/equipment est de nouveau une page : l'onglet Équipements
+	// de la documentation du site (internal/docsite).
 }
 
 // id lit un identifiant positif ; 0 sinon.

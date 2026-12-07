@@ -145,8 +145,10 @@ type TeteSite struct {
 	Boitiers, Fichiers, Identifiants, Acces int
 	// Reseaux : réseaux et Wi-Fi documentés.
 	Reseaux int
-	Admin   bool
-	Onglet  string
+	// Equipements : équipements documentés.
+	Equipements int
+	Admin       bool
+	Onglet      string
 	// ParDefaut : site par défaut (Bureau), ouvert à tout technicien.
 	ParDefaut bool
 }
@@ -164,8 +166,9 @@ func Site(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (TeteS
 		(SELECT COUNT(*) FROM utilisateurs u WHERE u.actif = 1 AND (u.role = 'admin' OR u.tous_sites = 1
 			OR EXISTS (SELECT 1 FROM sites_visibles o WHERE o.utilisateur_id = u.id AND o.site_id = s.id))),
 		(SELECT COUNT(*) FROM site_reseaux WHERE site_id = s.id AND retire_le IS NULL)
-			+ (SELECT COUNT(*) FROM site_wifi WHERE site_id = s.id AND retire_le IS NULL)
-		FROM sites s WHERE s.id = ?`, id).Scan(&t.Nom, &t.ParDefaut, &t.Boitiers, &t.Fichiers, &t.Identifiants, &t.Acces, &t.Reseaux)
+			+ (SELECT COUNT(*) FROM site_wifi WHERE site_id = s.id AND retire_le IS NULL),
+		(SELECT COUNT(*) FROM site_equipements WHERE site_id = s.id AND retire_le IS NULL)
+		FROM sites s WHERE s.id = ?`, id).Scan(&t.Nom, &t.ParDefaut, &t.Boitiers, &t.Fichiers, &t.Identifiants, &t.Acces, &t.Reseaux, &t.Equipements)
 	if errors.Is(err, sql.ErrNoRows) {
 		return TeteSite{}, ErrIntrouvable
 	}

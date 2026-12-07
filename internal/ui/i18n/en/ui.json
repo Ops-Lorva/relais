@@ -63,6 +63,7 @@
   "ui.site.edit": "Edit",
   "ui.site.tab.apercu": "Overview",
   "ui.site.tab.networks": "Networks",
+  "ui.site.tab.equipment": "Equipment",
   "ui.site.tab.files": "Files",
   "ui.site.tab.profiles": "Network profiles",
   "ui.site.tab.credentials": "Credentials",

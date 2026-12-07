@@ -1,0 +1,15 @@
+{{define "contenu"}}{{with .Donnees}}{{$ecrit := peut $.Utilisateur "site.documenter"}}{{$s := .Site}}{{template "tete-site" .Tete}}
+{{- if $ecrit}}<div class="ph"><div class="r"><a class="btn pri" href="{{$s.CheminEquipements}}/new">{{t "sitedoc.equipment.new"}}</a></div></div>{{end}}
+{{- if .Lignes}}
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "sitedoc.field.name"}}</th><th>{{t "sitedoc.field.type"}}</th><th>{{t "sitedoc.field.model"}}</th><th>{{t "sitedoc.field.serial"}}</th><th>{{t "sitedoc.field.address"}}</th><th>{{t "sitedoc.field.ports"}}</th><th>{{t "sitedoc.field.credential"}}</th></tr></thead>
+<tbody>
+{{- range .Lignes}}
+<tr data-href="{{$s.CheminEquipements}}/{{.ID}}" tabindex="0"><td><a class="rl" href="{{$s.CheminEquipements}}/{{.ID}}">{{.Nom}}</a></td>
+<td>{{t (print "sitedoc.type." .Type)}}</td><td>{{.Marque}}{{if and .Marque .Modele}} {{end}}{{.Modele}}{{if not (or .Marque .Modele)}}—{{end}}</td><td class="mono">{{or .NumeroSerie "—"}}</td>
+<td><span class="mono">{{or .Adresse "—"}}</span>{{with .Reseau.Nom}} <span class="muted">{{.}}</span>{{end}}</td>
+<td class="mono">{{if .Ports}}{{.Branches}}/{{.Ports}}{{else}}—{{end}}</td><td>{{or .Identifiant "—"}}</td></tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sitedoc.equipment.none"}}</div></div>{{end}}{{end}}{{end}}
+{{template "contenu" .}}
