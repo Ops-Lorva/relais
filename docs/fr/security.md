@@ -50,6 +50,7 @@ Créez les vôtres en cochant les droits voulus.
 | Fichiers du site | déposer et envoyer les fichiers du site |
 | Voir les mots de passe | bouton « Voir » d'un identifiant |
 | Relire ses sessions | Activité › Sessions, les siennes |
+| Documenter le site | réseaux et Wi-Fi d'un site : créer, modifier, retirer |
 
 | Gestion | Ce que le droit ouvre |
 |---|---|

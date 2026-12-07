@@ -1,0 +1,26 @@
+{{define "contenu"}}{{with .Donnees}}{{$ecrit := peut $.Utilisateur "site.documenter"}}{{$s := .Site}}{{template "tete-site" .Tete}}
+<div class="ph"><h2 class="h2" style="margin:0">{{t "sitedoc.networks"}}</h2>{{if $ecrit}}<div class="r"><a class="btn pri" href="{{$s.Chemin}}/new">{{t "sitedoc.network.new"}}</a></div>{{end}}</div>
+{{- if .Reseaux}}
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "sitedoc.field.name"}}</th><th>{{t "sitedoc.field.vlan"}}</th><th>{{t "sitedoc.field.subnet"}}</th><th>{{t "sitedoc.field.gateway"}}</th><th>{{t "sitedoc.field.dhcp"}}</th><th>{{t "sitedoc.field.note"}}</th></tr></thead>
+<tbody>
+{{- range .Reseaux}}
+<tr{{if $ecrit}} data-href="{{$s.Chemin}}/{{.ID}}" tabindex="0"{{end}}><td>{{if $ecrit}}<a class="rl" href="{{$s.Chemin}}/{{.ID}}">{{.Nom}}</a>{{else}}<span style="color:var(--ink);font-weight:600">{{.Nom}}</span>{{end}}</td>
+<td class="mono">{{if .VLAN}}{{.VLAN}}{{else}}—{{end}}</td><td class="mono">{{or .SousReseau "—"}}{{with .Adresses}} <span class="muted">{{tn "sitedoc.addresses" .}}</span>{{end}}</td>
+<td class="mono">{{or .Passerelle "—"}}</td><td class="mono">{{or .DHCP "—"}}</td><td style="white-space:normal">{{.Note}}</td></tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sitedoc.networks.none"}}</div></div>{{end}}
+<div class="ph" style="margin-top:22px"><h2 class="h2" style="margin:0">{{t "sitedoc.wifi"}}</h2>{{if $ecrit}}<div class="r"><a class="btn pri" href="{{$s.CheminWifi}}/new">{{t "sitedoc.wifi.new"}}</a></div>{{end}}</div>
+{{- if .Wifis}}
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "sitedoc.field.ssid"}}</th><th>{{t "sitedoc.field.network"}}</th><th>{{t "sitedoc.field.security"}}</th><th>{{t "sitedoc.field.credential"}}</th><th>{{t "sitedoc.field.note"}}</th></tr></thead>
+<tbody>
+{{- range .Wifis}}
+<tr{{if $ecrit}} data-href="{{$s.CheminWifi}}/{{.ID}}" tabindex="0"{{end}}><td>{{if $ecrit}}<a class="rl" href="{{$s.CheminWifi}}/{{.ID}}">{{.SSID}}</a>{{else}}<span style="color:var(--ink);font-weight:600">{{.SSID}}</span>{{end}}</td>
+<td>{{or .Reseau "—"}}</td><td>{{if .Securite}}{{t (print "sitedoc.security." .Securite)}}{{else}}—{{end}}</td>
+<td>{{if .Identifiant}}<a href="/sites/{{$s.ID}}/credentials">{{.Identifiant}}</a>{{else}}—{{end}}</td><td style="white-space:normal">{{.Note}}</td></tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sitedoc.wifi.none"}}</div></div>{{end}}{{end}}{{end}}
+{{template "contenu" .}}

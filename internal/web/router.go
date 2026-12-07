@@ -15,6 +15,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/configs"
 	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/console"
+	"github.com/Ops-Lorva/relais/internal/docsite"
 	"github.com/Ops-Lorva/relais/internal/ecranweb"
 	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/identifiants"
@@ -69,6 +70,7 @@ func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 		profils.Register,
 		outils.Register,
 		identifiants.Register,
+		docsite.Register,
 		publication.Register,
 		executions.Register,
 		majagent.Register,

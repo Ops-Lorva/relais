@@ -50,6 +50,7 @@ Create your own by ticking the rights you want.
 | Site files | upload and send the files of the site |
 | View passwords | "View" button of a credential |
 | Replay own sessions | Activity › Sessions, their own |
+| Document the site | a site's networks and Wi-Fi: create, edit, remove |
 
 | Management | What the right opens |
 |---|---|

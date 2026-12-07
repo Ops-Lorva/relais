@@ -1,0 +1,12 @@
+{{define "contenu"}}{{with .Donnees}}{{$x := .Wifi}}{{$action := print .Site.CheminWifi "/new"}}{{if $x.ID}}{{$action = print .Site.CheminWifi "/" $x.ID}}{{end}}{{template "tete-site" .Tete}}
+<div class="ph"><h2 class="h2" style="margin:0"><a href="{{.Site.Chemin}}">{{t "sitedoc.networks"}}</a> / {{if $x.ID}}{{$.Titre}}{{else}}{{t "sitedoc.wifi.new"}}{{end}}</h2>
+<div class="r">{{if $x.ID}}<details class="conf"><summary class="btn warn">{{t "sitedoc.retire"}}</summary><form method="post" action="{{$action}}/retire"><button class="btn sm warn" type="submit">{{t "sitedoc.retire.confirm" $.Titre}}</button></form></details>{{end}}<a class="btn" href="{{.Site.Chemin}}">{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit" form="f-wifi">{{if $x.ID}}{{t "sitedoc.save"}}{{else}}{{t "sitedoc.create"}}{{end}}</button></div></div>
+{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+<div class="card" style="max-width:620px"><form id="f-wifi" class="form1" method="post" action="{{$action}}" autocomplete="off">
+<label>{{t "sitedoc.field.ssid"}}<input class="in" type="text" name="ssid" value="{{$x.SSID}}" required autofocus></label>
+<label>{{t "sitedoc.field.network"}}<select class="sel" name="reseau"><option value="0">—</option>{{range .Reseaux}}<option value="{{.ID}}"{{if eq .ID $x.ReseauID}} selected{{end}}>{{.Nom}}{{if .VLAN}} · VLAN {{.VLAN}}{{end}}</option>{{end}}</select></label>
+<label>{{t "sitedoc.field.security"}}<select class="sel" name="securite">{{range .Securites}}<option value="{{.}}"{{if eq . $x.Securite}} selected{{end}}>{{if .}}{{t (print "sitedoc.security." .)}}{{else}}—{{end}}</option>{{end}}</select></label>
+<label>{{t "sitedoc.field.credential"}}<select class="sel" name="identifiant"><option value="0">—</option>{{range .Identifiants}}<option value="{{.ID}}"{{if eq .ID $x.IdentifiantID}} selected{{end}}>{{.Nom}}</option>{{end}}</select></label>
+<label>{{t "sitedoc.field.note"}}<textarea class="in" name="note" rows="2">{{$x.Note}}</textarea></label>
+</form></div>{{end}}{{end}}
+{{template "contenu" .}}

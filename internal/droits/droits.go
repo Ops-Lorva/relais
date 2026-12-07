@@ -29,6 +29,7 @@ const (
 	FichiersSite     = "fichiers.site"     // fichiers du site : lire, déposer
 	IdentifiantsVoir = "identifiants.voir" // afficher les valeurs d'un identifiant
 	SessionsSiennes  = "sessions.siennes"  // relire ses propres sessions
+	SiteDocumenter   = "site.documenter"   // réseaux, équipements et baies d'un site
 )
 
 // Gestion : ce qui change ce que les autres voient.
@@ -58,7 +59,7 @@ type Section struct {
 // Sections est le catalogue, dans l'ordre de l'écran.
 var Sections = []Section{
 	{"rights.section.field", []string{ConsoleOuvrir, SSHDeclare, SSHLibre, WebOuvrir, WebLibre, ScriptsLancer,
-		OutilsLancer, ReseauProfil, FichiersSite, IdentifiantsVoir, SessionsSiennes}},
+		OutilsLancer, ReseauProfil, FichiersSite, IdentifiantsVoir, SessionsSiennes, SiteDocumenter}},
 	{"rights.section.management", []string{SessionsToutes, SitesGerer, IdentifiantsGerer, AdressesGerer,
 		BoitiersGerer, ScriptsGerer, BibliothequeGerer, JournalVoir}},
 	{"rights.section.admin", []string{UtilisateursGerer, ReglagesGerer}},

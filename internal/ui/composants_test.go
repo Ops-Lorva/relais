@@ -35,6 +35,7 @@ type teteSite struct {
 	ID                                      int64
 	Nom                                     string
 	Boitiers, Fichiers, Identifiants, Acces int
+	Reseaux                                 int
 	Admin                                   bool
 	Onglet                                  string
 }

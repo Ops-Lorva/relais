@@ -20,6 +20,7 @@
 <div class="ph"><h1>{{.Nom}}</h1><span class="muted">{{tn "ui.site.devices" .Boitiers}}</span>{{if .Admin}}<div class="r"><a class="btn" href="/sites/{{.ID}}/edit">{{t "ui.site.edit"}}</a></div>{{end}}</div>
 <nav class="tabs" aria-label="{{t "ui.tabs.label"}}">{{$o := .Onglet}}
 <a{{if eq $o "apercu"}} class="on"{{end}} href="/sites/{{.ID}}"{{if eq $o "apercu"}} aria-current="page"{{end}}>{{t "ui.site.tab.apercu"}}</a>
+<a{{if eq $o "networks"}} class="on"{{end}} href="/sites/{{.ID}}/networks"{{if eq $o "networks"}} aria-current="page"{{end}}>{{t "ui.site.tab.networks"}}{{with .Reseaux}} <span class="badge">{{.}}</span>{{end}}</a>
 <a{{if eq $o "files"}} class="on"{{end}} href="/sites/{{.ID}}/files"{{if eq $o "files"}} aria-current="page"{{end}}>{{t "ui.site.tab.files"}}{{with .Fichiers}} <span class="badge">{{.}}</span>{{end}}</a>
 <a{{if eq $o "profiles"}} class="on"{{end}} href="/sites/{{.ID}}/profiles"{{if eq $o "profiles"}} aria-current="page"{{end}}>{{t "ui.site.tab.profiles"}}</a>
 <a{{if eq $o "credentials"}} class="on"{{end}} href="/sites/{{.ID}}/credentials"{{if eq $o "credentials"}} aria-current="page"{{end}}>{{t "ui.site.tab.credentials"}}{{with .Identifiants}} <span class="badge">{{.}}</span>{{end}}</a>

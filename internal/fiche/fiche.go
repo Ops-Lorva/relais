@@ -138,13 +138,15 @@ func signature(ctx context.Context, d *app.Deps, version, brut string) (etat, re
 
 // TeteSite est l'en-tête de la fiche d'un site (gabarit tete-site), avec
 // les compteurs de ses onglets. Onglet est posé par la page : apercu,
-// files, profiles, credentials ou access.
+// networks, files, profiles, credentials ou access.
 type TeteSite struct {
 	ID                                      int64
 	Nom                                     string
 	Boitiers, Fichiers, Identifiants, Acces int
-	Admin                                   bool
-	Onglet                                  string
+	// Reseaux : réseaux et Wi-Fi documentés.
+	Reseaux int
+	Admin   bool
+	Onglet  string
 	// ParDefaut : site par défaut (Bureau), ouvert à tout technicien.
 	ParDefaut bool
 }
@@ -160,8 +162,10 @@ func Site(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (TeteS
 		(SELECT COUNT(*) FROM fichiers f JOIN dossiers o ON o.id = f.dossier_id WHERE o.site_id = s.id),
 		(SELECT COUNT(*) FROM identifiants WHERE portee = 'site' AND site_id = s.id AND archive_le IS NULL),
 		(SELECT COUNT(*) FROM utilisateurs u WHERE u.actif = 1 AND (u.role = 'admin' OR u.tous_sites = 1
-			OR EXISTS (SELECT 1 FROM sites_visibles o WHERE o.utilisateur_id = u.id AND o.site_id = s.id)))
-		FROM sites s WHERE s.id = ?`, id).Scan(&t.Nom, &t.ParDefaut, &t.Boitiers, &t.Fichiers, &t.Identifiants, &t.Acces)
+			OR EXISTS (SELECT 1 FROM sites_visibles o WHERE o.utilisateur_id = u.id AND o.site_id = s.id))),
+		(SELECT COUNT(*) FROM site_reseaux WHERE site_id = s.id AND retire_le IS NULL)
+			+ (SELECT COUNT(*) FROM site_wifi WHERE site_id = s.id AND retire_le IS NULL)
+		FROM sites s WHERE s.id = ?`, id).Scan(&t.Nom, &t.ParDefaut, &t.Boitiers, &t.Fichiers, &t.Identifiants, &t.Acces, &t.Reseaux)
 	if errors.Is(err, sql.ErrNoRows) {
 		return TeteSite{}, ErrIntrouvable
 	}

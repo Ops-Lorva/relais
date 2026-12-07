@@ -1,0 +1,14 @@
+{{define "contenu"}}{{with .Donnees}}{{$x := .Reseau}}{{$action := print .Site.Chemin "/new"}}{{if $x.ID}}{{$action = print .Site.Chemin "/" $x.ID}}{{end}}{{template "tete-site" .Tete}}
+<div class="ph"><h2 class="h2" style="margin:0"><a href="{{.Site.Chemin}}">{{t "sitedoc.networks"}}</a> / {{if $x.ID}}{{$.Titre}}{{else}}{{t "sitedoc.network.new"}}{{end}}</h2>
+<div class="r">{{if $x.ID}}<details class="conf"><summary class="btn warn">{{t "sitedoc.retire"}}</summary><form method="post" action="{{$action}}/retire"><button class="btn sm warn" type="submit">{{t "sitedoc.retire.confirm" $.Titre}}</button></form></details>{{end}}<a class="btn" href="{{.Site.Chemin}}">{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit" form="f-reseau">{{if $x.ID}}{{t "sitedoc.save"}}{{else}}{{t "sitedoc.create"}}{{end}}</button></div></div>
+{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+<div class="card" style="max-width:620px"><form id="f-reseau" class="form1" method="post" action="{{$action}}" autocomplete="off">
+<label>{{t "sitedoc.field.name"}}<input class="in" type="text" name="nom" value="{{$x.Nom}}" required autofocus></label>
+<label>{{t "sitedoc.field.vlan"}}<input class="in court" type="text" name="vlan" value="{{.VLAN}}" inputmode="numeric"></label>
+<label>{{t "sitedoc.field.subnet"}}<input class="in mono" type="text" name="sous_reseau" value="{{$x.SousReseau}}" placeholder="192.0.2.0/24" spellcheck="false"></label>
+<label>{{t "sitedoc.field.gateway"}}<input class="in mono" type="text" name="passerelle" value="{{$x.Passerelle}}" spellcheck="false"></label>
+<label>{{t "sitedoc.field.dhcp_start"}}<input class="in mono" type="text" name="dhcp_debut" value="{{$x.DHCPDebut}}" spellcheck="false"></label>
+<label>{{t "sitedoc.field.dhcp_end"}}<input class="in mono" type="text" name="dhcp_fin" value="{{$x.DHCPFin}}" spellcheck="false"></label>
+<label>{{t "sitedoc.field.note"}}<textarea class="in" name="note" rows="2">{{$x.Note}}</textarea></label>
+</form></div>{{end}}{{end}}
+{{template "contenu" .}}
