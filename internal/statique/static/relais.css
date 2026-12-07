@@ -624,3 +624,8 @@ details.more{font-size:13px}
 details.more>summary{cursor:pointer;color:var(--muted);font-weight:600}
 details.more>summary:focus-visible{outline:2px solid var(--cable);outline-offset:2px}
 pre.pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--sunk);border-radius:6px;padding:8px 10px;margin:4px 0 10px;font-size:12.5px}
+.t th .tri{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.t th .tri:hover{color:var(--tx,inherit);text-decoration:underline}
+.t th .tri:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:2px}
+.t th[aria-sort=ascending] .tri::after{content:"▲";font-size:.7em}
+.t th[aria-sort=descending] .tri::after{content:"▼";font-size:.7em}

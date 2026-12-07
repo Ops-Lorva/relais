@@ -23,14 +23,14 @@ The container's port `8470/tcp` (web interface) is only reached by the proxy. Po
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.3.1/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.3.1/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.3.2/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.3.2/.env.example
 cp .env.example .env
 chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 ```
 
-Without `openssl`: `docker run --rm ghcr.io/ops-lorva/relais-hub:1.3.1 genkey` prints a key.
+Without `openssl`: `docker run --rm ghcr.io/ops-lorva/relais-hub:1.3.2 genkey` prints a key.
 
 **Copy the master key off the server right away**, into a password manager. Without it, nothing can be read any more: database, library, recordings, scripts, secrets. No backup can be restored either. It is never in a backup archive.
 
@@ -77,6 +77,7 @@ All variables:
 | `RELAIS_DATA_DIR` | `/data` | data (`relais_data` volume) |
 | `RELAIS_BACKUP_DIR` | `/backup` | backup archives (`relais_backup` volume) |
 | `RELAIS_MAX_UPLOAD` | `4294967296` | largest upload to the library, in bytes |
+| `RELAIS_OUI_URL` | IEEE registry | public list of MAC prefixes, downloaded once a month to name vendors; `off`: no download |
 | `RELAIS_AGENT_APT_URL`, `RELAIS_AGENT_APT_KEY_FILE` | official repository | signed APT repository that authenticates agent packages |
 | `TZ` | `Europe/Paris` | time zone of the container logs |
 

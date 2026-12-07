@@ -21,7 +21,7 @@ Seul le hub change. Les boîtiers restent en agent 1.1.0. Aucune variable nouvel
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.3.1`, puis :
+2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.3.2`, puis :
 
    ```sh
    docker compose pull && docker compose up -d
@@ -33,6 +33,8 @@ Ce qui change avec la 1.3.0 :
 - Un nouveau droit, « Documenter le site ». Une migration le donne au groupe « Technicien » livré ; ajoutez-le à vos propres groupes si besoin. Le groupe « Administrateur » a tous les droits.
 - Les photos des baies sont écrites, chiffrées, dans le dossier `baies/` du volume de données. Elles sont dans les sauvegardes du hub.
 - L'adresse `/sites/<id>/equipment`, qui renvoyait à la fiche du site depuis la 0.7, est l'onglet Équipements.
+
+À partir de la 1.3.2, le hub télécharge une fois par mois le registre public des préfixes MAC de l'IEEE pour nommer les fabricants (`RELAIS_OUI_URL`, `off` pour l'empêcher). Aucune adresse MAC ne sort du hub.
 
 Depuis une 1.1.0, passez directement à la 1.3.0 : lisez aussi la section suivante.
 

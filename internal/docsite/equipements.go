@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 	"net"
 	"net/netip"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/oui"
 )
 
 // Types liste les types d'équipement, dans l'ordre du formulaire.
@@ -160,6 +162,35 @@ func ReseauDe(reseaux []Reseau, adresse string) Reseau {
 	return trouve
 }
 
+// completerMarques donne leur marque, d'après le registre des préfixes
+// MAC, aux équipements qui ont une adresse MAC et pas de marque.
+func completerMarques(d *app.Deps) {
+	rows, err := d.DB.Query(`SELECT id, mac FROM site_equipements WHERE marque = '' AND mac != '' AND retire_le IS NULL`)
+	if err != nil {
+		log.Printf("docsite: marques : %v", err)
+		return
+	}
+	marques := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var mac string
+		if rows.Scan(&id, &mac) == nil {
+			if f := oui.Fabricant(mac); f != "" {
+				marques[id] = f
+			}
+		}
+	}
+	rows.Close()
+	for id, f := range marques {
+		if _, err := d.DB.Exec(`UPDATE site_equipements SET marque = ? WHERE id = ? AND marque = ''`, f, id); err != nil {
+			log.Printf("docsite: marque de l'équipement %d : %v", id, err)
+		}
+	}
+	if len(marques) > 0 {
+		log.Printf("docsite: marque complétée pour %d équipement(s)", len(marques))
+	}
+}
+
 // ecrireEquipement crée (ID nul) ou modifie l'équipement e ; rend son id.
 // Réduire le nombre de ports débranche ceux qui disparaissent.
 func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e Equipement) (int64, error) {
@@ -188,6 +219,9 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 			return 0, ErrSaisie{"sitedoc.error.mac"}
 		}
 		e.MAC = m.String()
+		if e.Marque == "" {
+			e.Marque = oui.Fabricant(e.MAC)
+		}
 	}
 	var identifiant any
 	if e.IdentifiantID != 0 {

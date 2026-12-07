@@ -21,7 +21,7 @@ Only the hub changes. Boxes stay on agent 1.1.0. No new variable, no new port.
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.3.1`, then:
+2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.3.2`, then:
 
    ```sh
    docker compose pull && docker compose up -d
@@ -33,6 +33,8 @@ What changes with 1.3.0:
 - A new right, "Document the site". A migration gives it to the shipped "Technician" group; add it to your own groups if needed. The "Administrator" group has every right.
 - Rack photos are written, encrypted, to the `baies/` folder of the data volume. They are part of the hub backups.
 - The address `/sites/<id>/equipment`, which redirected to the site page since 0.7, is the Equipment tab.
+
+From 1.3.2 on, the hub downloads the public IEEE registry of MAC prefixes once a month to name vendors (`RELAIS_OUI_URL`, `off` to prevent it). No MAC address leaves the hub.
 
 From 1.1.0, go straight to 1.3.0: read the next section too.
 

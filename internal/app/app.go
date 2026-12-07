@@ -26,6 +26,7 @@ type Config struct {
 	URLAgent       string // RELAIS_AGENT_URL, URL de secours remise aux boîtiers
 	CookieSecure   bool   // RELAIS_COOKIE_SECURE
 	TailleMaxEnvoi int64  // RELAIS_MAX_UPLOAD
+	URLOUI         string // RELAIS_OUI_URL : registre des préfixes MAC, « off » pour ne rien télécharger
 	// ProxiesFiables : RELAIS_TRUSTED_PROXIES, proxies dont on croit le
 	// X-Forwarded-For (voir AdresseClient).
 	ProxiesFiables []netip.Prefix

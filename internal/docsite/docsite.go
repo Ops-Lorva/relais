@@ -15,6 +15,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/oui"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -38,6 +39,7 @@ func (e ErrSaisie) Error() string { return "docsite: " + e.Cle }
 
 // Register monte les pages de la documentation d'un site.
 func Register(mux *http.ServeMux, d *app.Deps) {
+	oui.Demarrer(d.Cfg.Donnees, d.Cfg.URLOUI, func() { completerMarques(d) })
 	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
 	}

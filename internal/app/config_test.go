@@ -75,6 +75,7 @@ func TestConfigDefauts(t *testing.T) {
 		URLAgent:       "http://relais-hub:8444/agent/v1",
 		CookieSecure:   true,
 		TailleMaxEnvoi: 4294967296,
+		URLOUI:         "https://standards-oui.ieee.org/oui/oui.csv",
 		WGPort:         51820,
 		SSHListen:      ":2222",
 		Sauvegardes:    "/backup",

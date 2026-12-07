@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/oui"
 	"github.com/Ops-Lorva/relais/internal/outils"
 )
 
@@ -43,7 +44,12 @@ func lireReleve(ctx context.Context, d *app.Deps, r Reseau) (releve, error) {
 	}
 	v := releve{Existe: true, Le: x.Le, BoitierID: x.BoitierID, Boitier: x.Boitier, Execution: x.Execution}
 	for _, h := range x.Hotes {
-		v.Hotes = append(v.Hotes, Hote{IP: h.IP, MAC: h.MAC, Fabricant: h.Fabricant, Nom: h.Nom})
+		x := Hote{IP: h.IP, MAC: h.MAC, Fabricant: h.Fabricant, Nom: h.Nom}
+		if x.Fabricant == "" {
+			// La base du scanner du boîtier date ; le registre du hub complète.
+			x.Fabricant = oui.Fabricant(x.MAC)
+		}
+		v.Hotes = append(v.Hotes, x)
 	}
 	return v, nil
 }

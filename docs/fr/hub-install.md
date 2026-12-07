@@ -23,14 +23,14 @@ Le port `8470/tcp` du conteneur (interface web) n'est joint que par le proxy. Le
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.3.1/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.3.1/.env.example
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.3.2/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.3.2/.env.example
 cp .env.example .env
 chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 ```
 
-Sans `openssl` : `docker run --rm ghcr.io/ops-lorva/relais-hub:1.3.1 genkey` imprime une clé.
+Sans `openssl` : `docker run --rm ghcr.io/ops-lorva/relais-hub:1.3.2 genkey` imprime une clé.
 
 **Copiez tout de suite la clé maîtresse hors du serveur**, dans un coffre de mots de passe. Sans elle, plus rien ne se relit : base, bibliothèque, enregistrements, scripts, secrets. Aucune sauvegarde ne se restaure non plus. Elle n'est jamais dans une archive de sauvegarde.
 
@@ -77,6 +77,7 @@ Toutes les variables :
 | `RELAIS_DATA_DIR` | `/data` | données (volume `relais_data`) |
 | `RELAIS_BACKUP_DIR` | `/backup` | archives de sauvegarde (volume `relais_backup`) |
 | `RELAIS_MAX_UPLOAD` | `4294967296` | plus gros envoi dans la bibliothèque, en octets |
+| `RELAIS_OUI_URL` | registre de l'IEEE | liste publique des préfixes MAC, téléchargée une fois par mois pour nommer les fabricants ; `off` : aucun téléchargement |
 | `RELAIS_AGENT_APT_URL`, `RELAIS_AGENT_APT_KEY_FILE` | dépôt officiel | dépôt APT signé qui authentifie les paquets de l'agent |
 | `TZ` | `Europe/Paris` | fuseau des journaux du conteneur |
 

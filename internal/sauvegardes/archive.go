@@ -27,7 +27,7 @@ import (
 // Dossiers du dossier de données qui ne partent pas dans l'archive : les
 // extractions des sources se refont par une synchronisation (voir la
 // documentation du paquet).
-var dossiersExclus = []string{"sources/extraits", "sources/travail"}
+var dossiersExclus = []string{"sources/extraits", "sources/travail", "oui"}
 
 // horloge donne l'heure des archives ; remplacée par les tests.
 var horloge = time.Now

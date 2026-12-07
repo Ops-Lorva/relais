@@ -24,6 +24,7 @@ func ChargerConfig(env func(string) string) (Config, error) {
 		Donnees:        valeur(env, "RELAIS_DATA_DIR", "/data"),
 		URLAgent:       valeur(env, "RELAIS_AGENT_URL", "http://relais-hub:8444/agent/v1"),
 		Sauvegardes:    valeur(env, "RELAIS_BACKUP_DIR", "/backup"),
+		URLOUI:         valeur(env, "RELAIS_OUI_URL", "https://standards-oui.ieee.org/oui/oui.csv"),
 		CookieSecure:   true,
 		TailleMaxEnvoi: 4294967296,
 		WGPort:         51820,

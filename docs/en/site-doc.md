@@ -31,6 +31,8 @@ When it returns:
 - what you leave unchecked stays in the list;
 - documented addresses say whether the survey saw them.
 
+When the box scanner does not know a vendor, the hub reads it from the public registry of MAC prefixes, which it downloads (`RELAIS_OUI_URL`). No MAC address leaves the hub.
+
 The box reads MAC addresses only on the network it is plugged into. On a network reached through a router, it only sees the addresses that answer.
 
 ## Equipment

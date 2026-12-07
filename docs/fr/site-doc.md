@@ -31,6 +31,8 @@ Au retour :
 - ce que vous ne cochez pas reste dans la liste ;
 - les adresses documentées disent si le relevé les a vues.
 
+Quand le scanner du boîtier ne connaît pas un fabricant, le hub le lit dans le registre public des préfixes MAC, qu'il télécharge (`RELAIS_OUI_URL`). Aucune adresse MAC ne sort du hub.
+
 Le boîtier ne lit les adresses MAC que sur le réseau où il est branché. Sur un réseau joint à travers un routeur, il ne voit que les adresses qui répondent.
 
 ## Équipements
