@@ -1,0 +1,32 @@
+{{define "contenu"}}{{with .Donnees}}{{$b := .Baie}}{{$d := .}}{{$base := print .Site.CheminBaies "/" $b.ID}}{{template "tete-site" .Tete}}
+<div class="ph"><h2 class="h2" style="margin:0"><a href="{{.Site.CheminBaies}}">{{t "ui.site.tab.racks"}}</a> / {{$b.Nom}}</h2>{{if .Ecrit}}<div class="r"><a class="btn" href="{{$base}}/edit">{{t "sitedoc.edit"}}</a></div>{{end}}</div>
+{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+<dl class="faits">
+<div><dt>{{t "sitedoc.field.height"}}</dt><dd class="mono">{{$b.Hauteur}}U</dd></div>
+<div><dt>{{t "sitedoc.field.location"}}</dt><dd>{{or $b.Emplacement "—"}}</dd></div>
+<div><dt>{{t "sitedoc.load"}}</dt><dd><span class="charge"><span class="jauge" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" $b.Pct}}%"></i></span><span class="mono">{{$b.Occupes}}/{{$b.Hauteur}}U · {{$b.Charge}} %</span></span></dd></div>
+</dl>
+{{with $b.Note}}<p class="muted" style="margin:0 0 12px">{{.}}</p>{{end}}
+<div class="baie-page">
+<div class="baie" style="grid-template-rows:repeat({{$b.Hauteur}},26px)">
+{{- range .Unites}}<span class="u mono" style="grid-row:{{.Ligne}}">{{.U}}</span>{{end}}
+{{- range .Libres}}{{if $d.Ecrit}}<a class="vide" style="grid-row:{{.Ligne}}" href="{{$base}}?u={{.U}}#placer" aria-label="U{{.U}}"></a>{{else}}<span class="vide" style="grid-row:{{.Ligne}}"></span>{{end}}{{end}}
+{{- range .Blocs}}<div class="eq {{.Type}}" style="grid-row:{{.Ligne}} / span {{.HauteurU}}"><a href="{{$d.Site.CheminEquipements}}/{{.ID}}">{{.Nom}}</a><span class="muted">{{t (print "sitedoc.type." .Type)}}{{with .Adresse}} · <span class="mono">{{.}}</span>{{end}}</span>
+{{- if $d.Ecrit}}<form method="post" action="{{$base}}/unplace/{{.ID}}"><button class="btn sm" type="submit" title="{{t "sitedoc.rack.unplace"}}" aria-label="{{t "sitedoc.rack.unplace"}} {{.Nom}}">×</button></form>{{end}}</div>{{end}}
+</div>
+<div class="baie-cote">
+{{- if .Ecrit}}
+<form id="placer" class="placer" method="post" action="{{$base}}/place" autocomplete="off">
+<select class="sel" name="equipement" aria-label="{{t "sitedoc.field.equipment"}}" required><option value="">{{t "sitedoc.field.equipment"}}</option>{{range .Equipements}}{{if ne .BaieID $b.ID}}<option value="{{.ID}}">{{.Nom}}{{with .Baie}} · {{.}}{{end}}</option>{{end}}{{end}}</select>
+<input class="in mono" type="text" name="u" value="{{.U}}" inputmode="numeric" placeholder="U" aria-label="{{t "sitedoc.field.unit"}}" required{{if .U}} autofocus{{end}}>
+<input class="in mono" type="text" name="hauteur" value="1" inputmode="numeric" aria-label="{{t "sitedoc.field.units"}}" title="{{t "sitedoc.field.units"}}">
+<button class="btn pri" type="submit">{{t "sitedoc.rack.place"}}</button></form>
+{{- end}}
+<div class="photos">
+{{- range .Photos}}<figure><a href="{{$base}}/photos/{{.ID}}" target="_blank" rel="noopener"><img src="{{$base}}/photos/{{.ID}}" alt="{{$b.Nom}}" loading="lazy"></a>{{if $d.Ecrit}}<form method="post" action="{{$base}}/photos/{{.ID}}/retire"><button class="btn sm" type="submit">{{t "sitedoc.retire"}}</button></form>{{end}}</figure>{{end}}
+</div>
+{{- if .Ecrit}}
+<form class="placer" method="post" action="{{$base}}/photos" enctype="multipart/form-data"><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-label="{{t "sitedoc.rack.photo"}}" required><button class="btn" type="submit">{{t "sitedoc.rack.photo.add"}}</button></form>
+{{- end}}
+</div></div>{{end}}{{end}}
+{{template "contenu" .}}

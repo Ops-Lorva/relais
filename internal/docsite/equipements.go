@@ -31,6 +31,11 @@ type Equipement struct {
 	IdentifiantID                          int64
 	Identifiant                            string
 	Branches                               int
+	// BaieID nul : hors baie. Baie : son nom, en lecture. PositionU : unité
+	// du bas ; HauteurU : unités occupées.
+	BaieID              int64
+	Baie                string
+	PositionU, HauteurU int
 }
 
 // Faces d'un port. Un panneau de brassage a les deux, tout autre
@@ -80,16 +85,17 @@ func (p *Port) lien(face string) *Lien {
 }
 
 const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports,
-	IFNULL(i.id, 0), IFNULL(i.nom, ''),
+	IFNULL(i.id, 0), IFNULL(i.nom, ''), IFNULL(b.id, 0), IFNULL(b.nom, ''), IFNULL(e.position_u, 0), e.hauteur_u,
 	(SELECT COUNT(DISTINCT p.numero) FROM site_ports p WHERE p.equipement_id = e.id AND p.numero <= e.ports AND (p.vers_equipement_id IS NOT NULL OR p.vers_texte != ''))
 	FROM site_equipements e
 	LEFT JOIN identifiants i ON i.id = e.identifiant_id AND i.retire_le IS NULL AND i.archive_le IS NULL
+	LEFT JOIN site_baies b ON b.id = e.baie_id AND b.retire_le IS NULL
 	WHERE e.retire_le IS NULL AND e.site_id = ?`
 
 func scannerEquipement(rows interface{ Scan(...any) error }) (Equipement, error) {
 	var e Equipement
 	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports,
-		&e.IdentifiantID, &e.Identifiant, &e.Branches)
+		&e.IdentifiantID, &e.Identifiant, &e.BaieID, &e.Baie, &e.PositionU, &e.HauteurU, &e.Branches)
 	return e, err
 }
 
@@ -250,7 +256,7 @@ func retirerEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s s
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE site_equipements SET retire_le = ? WHERE id = ? AND retire_le IS NULL`, time.Now().Unix(), id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE site_equipements SET retire_le = ?, baie_id = NULL, position_u = NULL WHERE id = ? AND retire_le IS NULL`, time.Now().Unix(), id); err != nil {
 		return err
 	}
 	if err := debrancher(ctx, tx, id, 0); err != nil {

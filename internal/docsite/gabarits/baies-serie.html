@@ -1,0 +1,12 @@
+{{define "contenu"}}{{with .Donnees}}{{$base := .Site.CheminBaies}}{{template "tete-site" .Tete}}
+<div class="ph"><h2 class="h2" style="margin:0"><a href="{{$base}}">{{t "ui.site.tab.racks"}}</a> / {{t "sitedoc.rack.batch"}}</h2>
+<div class="r"><a class="btn" href="{{$base}}">{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit" form="f-serie">{{t "sitedoc.create"}}</button></div></div>
+{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+<div class="card" style="max-width:620px"><form id="f-serie" class="form1" method="post" action="{{$base}}/batch" autocomplete="off">
+<label>{{t "sitedoc.field.count"}}<input class="in court" type="text" name="nombre" value="{{.Nombre}}" inputmode="numeric" placeholder="32" required autofocus></label>
+<label>{{t "sitedoc.field.height"}}<input class="in court" type="text" name="hauteur" value="{{.Hauteur}}" inputmode="numeric" placeholder="24" required></label>
+<label>{{t "sitedoc.field.prefix"}}<input class="in" type="text" name="prefixe" value="{{.Prefixe}}" placeholder="IDF-"></label>
+<label>{{t "sitedoc.field.first"}}<input class="in court" type="text" name="premier" value="{{.Premier}}" inputmode="numeric" required></label>
+<label>{{t "sitedoc.field.location"}}<input class="in" type="text" name="emplacement" value="{{.Emplacement}}"></label>
+</form></div>{{end}}{{end}}
+{{template "contenu" .}}

@@ -1,10 +1,14 @@
 package docsite
 
 import (
+	"bytes"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -478,5 +482,162 @@ func TestReleve(t *testing.T) {
 	corps = envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String()
 	if !strings.Contains(corps, `href="/devices/1/tools/runs/o-cours">Relevé en cours`) || strings.Contains(corps, "/tools/scan") {
 		t.Error("scan en cours")
+	}
+}
+
+// TestBaies : création à l'unité et en série, placement des équipements
+// (dans la baie, sans chevauchement), charge en unités, photos chiffrées
+// sur disque, retrait.
+func TestBaies(t *testing.T) {
+	d, envoyer := hub(t)
+	if w := envoyer("POST", "/sites/1/racks/batch", url.Values{"nombre": {"32"}, "hauteur": {"24"}, "prefixe": {"IDF-"}, "premier": {"1"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatalf("série : %d\n%s", w.Code, w.Body)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_baies WHERE site_id = 1 AND hauteur = 24`); n != 32 {
+		t.Fatalf("%d baies", n)
+	}
+	corps := envoyer("GET", "/sites/1/racks", nil, "zoe").Body.String()
+	for _, m := range []string{"IDF-01", "IDF-32", "0/24U", `class="on" href="/sites/1/racks"`, `<span class="badge">32</span>`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("liste sans %q", m)
+		}
+	}
+	if strings.Contains(corps, "/racks/new") || strings.Contains(corps, "/racks/batch") {
+		t.Error("création proposée sans le droit")
+	}
+	// Refus : nom déjà pris (à l'unité et en série, rien de créé), saisies hors bornes.
+	for cas, c := range map[string]struct {
+		chemin string
+		f      url.Values
+	}{
+		"nom pris":        {"/sites/1/racks/new", url.Values{"nom": {"idf-05"}, "hauteur": {"12"}}},
+		"série en double": {"/sites/1/racks/batch", url.Values{"nombre": {"3"}, "hauteur": {"12"}, "prefixe": {"IDF-"}, "premier": {"31"}}},
+		"trop de baies":   {"/sites/1/racks/batch", url.Values{"nombre": {"101"}, "hauteur": {"12"}, "prefixe": {"X"}, "premier": {"1"}}},
+		"hauteur":         {"/sites/1/racks/new", url.Values{"nom": {"MDF"}, "hauteur": {"61"}}},
+		"sans nom":        {"/sites/1/racks/new", url.Values{"hauteur": {"12"}}},
+	} {
+		if w := envoyer("POST", c.chemin, c.f, "marc"); w.Code != http.StatusBadRequest {
+			t.Errorf("%s : %d", cas, w.Code)
+		}
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_baies`); n != 32 {
+		t.Errorf("%d baies après les refus", n)
+	}
+	if w := envoyer("POST", "/sites/1/racks/new", url.Values{"nom": {"MDF"}, "hauteur": {"42"}, "emplacement": {"Sous-sol"}}, "marc"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/sites/1/racks/33" {
+		t.Fatalf("baie : %d %s", w.Code, w.Header().Get("Location"))
+	}
+	for _, f := range []url.Values{
+		{"nom": {"Cœur"}, "type": {"switch"}, "ports": {"48"}, "adresse": {"10.20.0.2"}},
+		{"nom": {"Onduleur"}, "type": {"onduleur"}},
+		{"nom": {"Panneau A"}, "type": {"panneau"}, "ports": {"24"}},
+	} {
+		if w := envoyer("POST", "/sites/1/equipment/new", f, "marc"); w.Code != http.StatusSeeOther {
+			t.Fatal(w.Code)
+		}
+	}
+	placer := func(f url.Values, code int) {
+		t.Helper()
+		if w := envoyer("POST", "/sites/1/racks/33/place", f, "marc"); w.Code != code {
+			t.Errorf("placement %v : %d", f, w.Code)
+		}
+	}
+	placer(url.Values{"equipement": {"1"}, "u": {"40"}}, http.StatusSeeOther)
+	placer(url.Values{"equipement": {"2"}, "u": {"1"}, "hauteur": {"4"}}, http.StatusSeeOther)
+	placer(url.Values{"equipement": {"3"}, "u": {"4"}}, http.StatusBadRequest)                    // sur l'onduleur
+	placer(url.Values{"equipement": {"3"}, "u": {"42"}, "hauteur": {"2"}}, http.StatusBadRequest) // dépasse
+	placer(url.Values{"equipement": {"3"}, "u": {"0"}}, http.StatusBadRequest)
+	placer(url.Values{"equipement": {"99"}, "u": {"10"}}, http.StatusBadRequest)
+	placer(url.Values{"equipement": {"3"}, "u": {"39"}}, http.StatusSeeOther)
+	// Déplacer un équipement sur sa propre place décalée ne se gêne pas lui-même.
+	placer(url.Values{"equipement": {"2"}, "u": {"2"}, "hauteur": {"4"}}, http.StatusSeeOther)
+	corps = envoyer("GET", "/sites/1/racks/33", nil, "zoe").Body.String()
+	for _, m := range []string{"6/42U · 14 %", `style="grid-row:3 / span 1"><a href="/sites/1/equipment/1">Cœur</a>`, `class="eq onduleur" style="grid-row:38 / span 4"`,
+		`class="eq panneau" style="grid-row:4 / span 1"`, "Sous-sol", `<span class="vide" style="grid-row:1">`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("vue de face sans %q", m)
+		}
+	}
+	for _, m := range []string{"/place", "/unplace", "/photos\"", "/edit"} {
+		if strings.Contains(corps, m) {
+			t.Errorf("vue de face en lecture avec %q", m)
+		}
+	}
+	if corps := envoyer("GET", "/sites/1/racks/33?u=12", nil, "marc").Body.String(); !strings.Contains(corps, `name="u" value="12"`) || !strings.Contains(corps, `href="/sites/1/racks/33?u=41#placer"`) {
+		t.Error("placement prérempli")
+	}
+	if corps := envoyer("GET", "/sites/1/equipment", nil, "marc").Body.String(); !strings.Contains(corps, `<a href="/sites/1/racks/33">MDF</a> <span class="mono muted">U40</span>`) {
+		t.Error("baie absente de la liste des équipements")
+	}
+	// Une baie ne se réduit pas sous son équipement le plus haut.
+	if w := envoyer("POST", "/sites/1/racks/33", url.Values{"nom": {"MDF"}, "hauteur": {"39"}}, "marc"); w.Code != http.StatusBadRequest {
+		t.Errorf("réduction : %d", w.Code)
+	}
+	if w := envoyer("POST", "/sites/1/racks/33/unplace/3", url.Values{}, "marc"); w.Code != http.StatusSeeOther {
+		t.Errorf("sortie : %d", w.Code)
+	}
+	if w := envoyer("POST", "/sites/1/racks/33/unplace/3", url.Values{}, "marc"); w.Code != http.StatusNotFound {
+		t.Errorf("sortie d'un équipement hors baie : %d", w.Code)
+	}
+	// Photos : une image passe, autre chose non ; elle est chiffrée sur disque.
+	png := append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), bytes.Repeat([]byte{7}, 4000)...)
+	photo := func(qui string, contenu []byte) *httptest.ResponseRecorder {
+		var corps bytes.Buffer
+		mw := multipart.NewWriter(&corps)
+		p, _ := mw.CreateFormFile("photo", "baie.png")
+		p.Write(contenu)
+		mw.Close()
+		r := httptest.NewRequest("POST", "/sites/1/racks/33/photos", &corps)
+		r.Header.Set("Content-Type", mw.FormDataContentType())
+		r.AddCookie(&http.Cookie{Name: "relais_session", Value: "session-" + qui})
+		w := httptest.NewRecorder()
+		mux := http.NewServeMux()
+		Register(mux, d)
+		auth.Middleware(d, mux).ServeHTTP(w, r)
+		return w
+	}
+	if w := photo("zoe", png); w.Code != http.StatusForbidden {
+		t.Errorf("photo sans le droit : %d", w.Code)
+	}
+	if w := photo("marc", []byte("<html><script>alert(1)</script>")); w.Code != http.StatusBadRequest {
+		t.Errorf("photo qui n'en est pas une : %d", w.Code)
+	}
+	if w := photo("marc", png); w.Code != http.StatusSeeOther {
+		t.Fatalf("photo : %d\n%s", w.Code, w.Body)
+	}
+	var chemin string
+	if err := d.DB.QueryRow(`SELECT chemin FROM site_baie_photos WHERE baie_id = 33 AND type = 'image/png' AND taille = ?`, len(png)).Scan(&chemin); err != nil {
+		t.Fatal(err)
+	}
+	if brut, err := os.ReadFile(filepath.Join(d.Cfg.Donnees, filepath.FromSlash(chemin))); err != nil || bytes.Contains(brut, png[:16]) {
+		t.Errorf("photo en clair sur disque, ou illisible : %v", err)
+	}
+	w := envoyer("GET", "/sites/1/racks/33/photos/1", nil, "zoe")
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/png" || !bytes.Equal(w.Body.Bytes(), png) {
+		t.Errorf("lecture de la photo : %d %s, %d octets", w.Code, w.Header().Get("Content-Type"), w.Body.Len())
+	}
+	if w := envoyer("GET", "/sites/1/racks/32/photos/1", nil, "marc"); w.Code != http.StatusNotFound {
+		t.Errorf("photo par une autre baie : %d", w.Code)
+	}
+	if w := envoyer("GET", "/sites/2/racks/33/photos/1", nil, "bruno"); w.Code != http.StatusNotFound {
+		t.Errorf("photo par un autre site : %d", w.Code)
+	}
+	if w := envoyer("POST", "/sites/1/racks/33/photos/1/retire", url.Values{}, "marc"); w.Code != http.StatusSeeOther {
+		t.Errorf("retrait de la photo : %d", w.Code)
+	}
+	if w := envoyer("GET", "/sites/1/racks/33/photos/1", nil, "marc"); w.Code != http.StatusNotFound {
+		t.Errorf("photo retirée encore servie : %d", w.Code)
+	}
+	if _, err := os.Stat(filepath.Join(d.Cfg.Donnees, filepath.FromSlash(chemin))); err != nil {
+		t.Errorf("le fichier d'une photo retirée reste : %v", err)
+	}
+	// Retrait de la baie : ses équipements restent, hors baie.
+	if w := envoyer("POST", "/sites/1/racks/33/retire", url.Values{}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE baie_id IS NOT NULL`); n != 0 {
+		t.Error("équipements encore dans la baie retirée")
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE retire_le IS NULL`); n != 3 {
+		t.Error("équipements perdus avec la baie")
 	}
 }

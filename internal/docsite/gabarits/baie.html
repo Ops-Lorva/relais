@@ -1,0 +1,11 @@
+{{define "contenu"}}{{with .Donnees}}{{$x := .Baie}}{{$base := .Site.CheminBaies}}{{$action := print $base "/new"}}{{$retour := $base}}{{if $x.ID}}{{$action = print $base "/" $x.ID}}{{$retour = $action}}{{end}}{{template "tete-site" .Tete}}
+<div class="ph"><h2 class="h2" style="margin:0"><a href="{{$base}}">{{t "ui.site.tab.racks"}}</a> / {{if $x.ID}}{{$.Titre}}{{else}}{{t "sitedoc.rack.new"}}{{end}}</h2>
+<div class="r">{{if $x.ID}}<details class="conf"><summary class="btn warn">{{t "sitedoc.retire"}}</summary><form method="post" action="{{$action}}/retire"><button class="btn sm warn" type="submit">{{t "sitedoc.retire.confirm" $.Titre}}</button></form></details>{{end}}<a class="btn" href="{{$retour}}">{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit" form="f-baie">{{if $x.ID}}{{t "sitedoc.save"}}{{else}}{{t "sitedoc.create"}}{{end}}</button></div></div>
+{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+<div class="card" style="max-width:620px"><form id="f-baie" class="form1" method="post" action="{{$action}}" autocomplete="off">
+<label>{{t "sitedoc.field.name"}}<input class="in" type="text" name="nom" value="{{$x.Nom}}" required autofocus></label>
+<label>{{t "sitedoc.field.height"}}<input class="in court" type="text" name="hauteur" value="{{.Hauteur}}" inputmode="numeric" placeholder="24" required></label>
+<label>{{t "sitedoc.field.location"}}<input class="in" type="text" name="emplacement" value="{{$x.Emplacement}}"></label>
+<label>{{t "sitedoc.field.note"}}<textarea class="in" name="note" rows="2">{{$x.Note}}</textarea></label>
+</form></div>{{end}}{{end}}
+{{template "contenu" .}}

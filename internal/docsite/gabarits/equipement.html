@@ -2,6 +2,7 @@
 <div class="ph"><h2 class="h2" style="margin:0"><a href="{{$base}}">{{t "ui.site.tab.equipment"}}</a> / {{if $x.ID}}{{$.Titre}}{{else}}{{t "sitedoc.equipment.new"}}{{end}}</h2>
 {{- if .Ecrit}}<div class="r">{{if $x.ID}}<details class="conf"><summary class="btn warn">{{t "sitedoc.retire"}}</summary><form method="post" action="{{$action}}/retire"><button class="btn sm warn" type="submit">{{t "sitedoc.retire.confirm" $.Titre}}</button></form></details>{{end}}<a class="btn" href="{{$base}}">{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit" form="f-equipement">{{if $x.ID}}{{t "sitedoc.save"}}{{else}}{{t "sitedoc.create"}}{{end}}</button></div>{{end}}</div>
 {{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+{{if $x.BaieID}}<p style="margin:0 0 12px"><span class="muted">{{t "sitedoc.field.rack"}}</span> <a href="{{.Site.CheminBaies}}/{{$x.BaieID}}">{{$x.Baie}}</a> <span class="mono muted">U{{$x.PositionU}}</span></p>{{end}}
 <div class="card" style="max-width:820px"><form id="f-equipement" method="post" action="{{$action}}" autocomplete="off"><fieldset class="form1 g3 fs0"{{if not .Ecrit}} disabled{{end}}>
 <label>{{t "sitedoc.field.name"}}<input class="in" type="text" name="nom" value="{{$x.Nom}}" required{{if not $x.ID}} autofocus{{end}}></label>
 <label>{{t "sitedoc.field.type"}}<select class="sel" name="type">{{range .Types}}<option value="{{.}}"{{if eq . $x.Type}} selected{{end}}>{{t (print "sitedoc.type." .)}}</option>{{end}}</select></label>

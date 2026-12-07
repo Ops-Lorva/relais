@@ -1,0 +1,14 @@
+{{define "contenu"}}{{with .Donnees}}{{$ecrit := peut $.Utilisateur "site.documenter"}}{{$s := .Site}}{{template "tete-site" .Tete}}
+{{- if $ecrit}}<div class="ph"><div class="r"><a class="btn" href="{{$s.CheminBaies}}/batch">{{t "sitedoc.rack.batch"}}</a><a class="btn pri" href="{{$s.CheminBaies}}/new">{{t "sitedoc.rack.new"}}</a></div></div>{{end}}
+{{- if .Baies}}
+<div class="tw"><table class="t">
+<thead><tr><th>{{t "sitedoc.field.name"}}</th><th>{{t "sitedoc.field.location"}}</th><th>{{t "sitedoc.field.height"}}</th><th>{{t "ui.site.tab.equipment"}}</th><th>{{t "sitedoc.load"}}</th></tr></thead>
+<tbody>
+{{- range .Baies}}
+<tr data-href="{{$s.CheminBaies}}/{{.ID}}" tabindex="0"><td><a class="rl" href="{{$s.CheminBaies}}/{{.ID}}">{{.Nom}}</a></td>
+<td>{{or .Emplacement "—"}}</td><td class="mono">{{.Hauteur}}U</td><td class="mono">{{.Equipements}}</td>
+<td><span class="charge"><span class="jauge" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" .Pct}}%"></i></span><span class="mono">{{.Occupes}}/{{.Hauteur}}U</span></span></td></tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sitedoc.rack.none"}}</div></div>{{end}}{{end}}{{end}}
+{{template "contenu" .}}

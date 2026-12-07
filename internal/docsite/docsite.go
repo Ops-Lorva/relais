@@ -3,7 +3,7 @@
 // équipements (fiche générique, ports et ce qui y est branché). Rien n'y
 // est relevé automatiquement. Quiconque voit le site la lit ; le droit
 // « Documenter le site » (droits.SiteDocumenter) l'écrit. Les pages
-// vivent sous /sites/{id}/networks, /wifi et /equipment.
+// vivent sous /sites/{id}/networks, /wifi, /equipment et /racks.
 package docsite
 
 import (
@@ -69,6 +69,20 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/equipment/{oid}", ecrire(equipementEnregistrer))
 	mux.HandleFunc("POST /sites/{id}/equipment/{oid}/ports", ecrire(portsEnregistrer))
 	mux.HandleFunc("POST /sites/{id}/equipment/{oid}/retire", ecrire(equipementRetirer))
+	mux.HandleFunc("GET /sites/{id}/racks", avec(baiesPage))
+	mux.HandleFunc("GET /sites/{id}/racks/new", ecrire(baiePage))
+	mux.HandleFunc("POST /sites/{id}/racks/new", ecrire(baieEnregistrer))
+	mux.HandleFunc("GET /sites/{id}/racks/batch", ecrire(seriePage))
+	mux.HandleFunc("POST /sites/{id}/racks/batch", ecrire(serieCreer))
+	mux.HandleFunc("GET /sites/{id}/racks/{oid}", avec(baieVue))
+	mux.HandleFunc("GET /sites/{id}/racks/{oid}/edit", ecrire(baiePage))
+	mux.HandleFunc("POST /sites/{id}/racks/{oid}", ecrire(baieEnregistrer))
+	mux.HandleFunc("POST /sites/{id}/racks/{oid}/retire", ecrire(baieRetirer))
+	mux.HandleFunc("POST /sites/{id}/racks/{oid}/place", ecrire(baiePlacer))
+	mux.HandleFunc("POST /sites/{id}/racks/{oid}/unplace/{eid}", ecrire(baieSortir))
+	mux.HandleFunc("POST /sites/{id}/racks/{oid}/photos", ecrire(photoAjouter))
+	mux.HandleFunc("GET /sites/{id}/racks/{oid}/photos/{pid}", avec(photoVoir))
+	mux.HandleFunc("POST /sites/{id}/racks/{oid}/photos/{pid}/retire", ecrire(photoRetirer))
 	mux.HandleFunc("GET /sites/{id}/wifi/new", ecrire(wifiPage))
 	mux.HandleFunc("POST /sites/{id}/wifi/new", ecrire(wifiEnregistrer))
 	mux.HandleFunc("GET /sites/{id}/wifi/{oid}", ecrire(wifiPage))
