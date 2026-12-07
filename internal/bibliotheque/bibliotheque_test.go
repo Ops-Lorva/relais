@@ -165,6 +165,12 @@ func TestEnvoiEtTelechargement(t *testing.T) {
 		t.Errorf("temporaires restants : %v", l)
 	}
 
+	// La liste montre le MD5 d'une image système.
+	liste := servir(mux, httptest.NewRequest("GET", "/library?folder="+strconv.FormatInt(cisco, 10), nil), technicien).Body.String()
+	if !strings.Contains(liste, `<td class="hide-s mono">`+s5+`</td>`) {
+		t.Error("MD5 absent de la liste")
+	}
+
 	w = servir(mux, httptest.NewRequest("GET", "/library/files/"+strconv.FormatInt(id, 10)+"/download", nil), technicien)
 	if w.Code != 200 {
 		t.Fatalf("téléchargement : %d", w.Code)

@@ -40,10 +40,10 @@
 </div>
 {{- if $v.Deposer}}<div class="card rows" data-avancement data-texte="{{t "library.upload.progress"}}" data-fini="{{t "library.upload.done"}}" data-echec="{{t "library.upload.failed"}}" hidden></div>{{end}}
 <div class="tw"{{if $v.Deposer}} data-depot data-depot-texte="{{t "library.upload.drop"}}"{{end}}><table class="t">
-<thead><tr><th>{{t "library.col.file"}}</th><th class="hide-s">{{t "library.field.type"}}</th><th class="hide-s">{{t "library.field.compatibility"}}</th><th class="num">{{t "library.col.size"}}</th><th class="hide-s">{{t "library.col.added"}}</th></tr></thead>
+<thead><tr><th>{{t "library.col.file"}}</th><th class="hide-s">{{t "library.field.type"}}</th><th class="hide-s">{{t "library.field.compatibility"}}</th>{{$md5 := $v.AvecEmpreintes}}{{if $md5}}<th class="hide-s">MD5</th>{{end}}<th class="num">{{t "library.col.size"}}</th><th class="hide-s">{{t "library.col.added"}}</th></tr></thead>
 <tbody>
 {{- range $v.Fichiers}}
-<tr data-sel="{{.ID}}" data-href="{{avec $.Adresse "sel" .ID}}" tabindex="0"{{if and $v.Sel (eq .ID $v.Sel.Fichier.ID)}} class="sel"{{end}}{{if $admin}} data-glisse="fichier:{{.ID}}" draggable="true"{{end}}><td><a class="rl fn" href="{{avec $.Adresse "sel" .ID}}"><svg aria-hidden="true"><use href="#i-file"/></svg>{{.Nom}}</a>{{if .DeposeReseau}} <span class="badge">{{t "library.dropped_network"}}</span>{{end}}</td><td class="hide-s">{{or (.TypeLibelle langue) "—"}}</td><td class="hide-s">{{or .Compatibilite "—"}}</td><td class="num">{{taille .Taille}}</td><td class="hide-s">{{date .AjouteLe}}</td></tr>
+<tr data-sel="{{.ID}}" data-href="{{avec $.Adresse "sel" .ID}}" tabindex="0"{{if and $v.Sel (eq .ID $v.Sel.Fichier.ID)}} class="sel"{{end}}{{if $admin}} data-glisse="fichier:{{.ID}}" draggable="true"{{end}}><td><a class="rl fn" href="{{avec $.Adresse "sel" .ID}}"><svg aria-hidden="true"><use href="#i-file"/></svg>{{.Nom}}</a>{{if .DeposeReseau}} <span class="badge">{{t "library.dropped_network"}}</span>{{end}}</td><td class="hide-s">{{or (.TypeLibelle langue) "—"}}</td><td class="hide-s">{{or .Compatibilite "—"}}</td>{{if $md5}}<td class="hide-s mono">{{if .AvecEmpreinte}}{{.MD5}}{{else}}—{{end}}</td>{{end}}<td class="num">{{taille .Taille}}</td><td class="hide-s">{{date .AjouteLe}}</td></tr>
 {{- else}}
 <tr class="nolink"><td colspan="5" class="empty">{{t "library.no_files"}}</td></tr>
 {{- end}}

@@ -14,7 +14,7 @@ The hub is upgraded first, the boxes afterwards. A hub accepts agents older than
 
 ## From 1.3 to 1.4.0
 
-Back up (`relais-hub backup`), change the image to `ghcr.io/ops-lorva/relais-hub:1.4.2`, restart. One migration adds three columns; nothing is removed. No new variable, no new port. Boxes stay on agent 1.1.1. Agent 1.2.0, optional, adds the names and models read over mDNS during a survey; it needs hub 1.4.1 to show them.
+Back up (`relais-hub backup`), change the image to `ghcr.io/ops-lorva/relais-hub:1.4.3`, restart. One migration adds three columns; nothing is removed. No new variable, no new port. Boxes stay on agent 1.1.1. Agent 1.2.0, optional, adds the names and models read over mDNS during a survey; it needs hub 1.4.1 to show them.
 
 ## From 1.2.0 to 1.3.0
 
@@ -26,7 +26,7 @@ Only the hub changes. Boxes stay on agent 1.1.0. No new variable, no new port.
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.4.2`, then:
+2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.4.3`, then:
 
    ```sh
    docker compose pull && docker compose up -d

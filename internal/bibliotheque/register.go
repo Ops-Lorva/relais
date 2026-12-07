@@ -109,6 +109,9 @@ func siSensible(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// AvecEmpreintes dit si la liste a une colonne MD5.
+func (v vueBibliotheque) AvecEmpreintes() bool { return avecEmpreintes(v.Fichiers) }
+
 // vueBibliotheque est la donnée de la page bibliotheque.
 type vueBibliotheque struct {
 	Arbre     []Noeud // dossiers de la bibliothèque

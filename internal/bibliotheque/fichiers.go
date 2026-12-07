@@ -189,8 +189,17 @@ func lireFichier(ctx context.Context, d *app.Deps, id int64) (*Fichier, error) {
 	return f, err
 }
 
+// AvecEmpreinte dit si la liste montre le MD5 du fichier : celui d'une
+// image système se compare à la valeur publiée par son éditeur.
+func (f Fichier) AvecEmpreinte() bool { return f.Type == typeBibliotheque("image") && f.MD5 != "" }
+
+// avecEmpreintes dit si un fichier de la liste montre son MD5.
+func avecEmpreintes(l []Fichier) bool {
+	return slices.ContainsFunc(l, Fichier.AvecEmpreinte)
+}
+
 func fichiersDuDossier(ctx context.Context, d *app.Deps, dossierID int64) ([]Fichier, error) {
-	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, taille, sha512, type, compatibilite, IFNULL(ajoute_le, 0), depose_reseau FROM fichiers WHERE dossier_id = ? ORDER BY nom`, dossierID)
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, taille, sha512, IFNULL(md5, ''), type, compatibilite, IFNULL(ajoute_le, 0), depose_reseau FROM fichiers WHERE dossier_id = ? ORDER BY nom`, dossierID)
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +207,7 @@ func fichiersDuDossier(ctx context.Context, d *app.Deps, dossierID int64) ([]Fic
 	var l []Fichier
 	for rows.Next() {
 		f := Fichier{DossierID: dossierID}
-		if err := rows.Scan(&f.ID, &f.Nom, &f.Taille, &f.SHA512, &f.Type, &f.Compatibilite, &f.AjouteLe, &f.DeposeReseau); err != nil {
+		if err := rows.Scan(&f.ID, &f.Nom, &f.Taille, &f.SHA512, &f.MD5, &f.Type, &f.Compatibilite, &f.AjouteLe, &f.DeposeReseau); err != nil {
 			return nil, err
 		}
 		l = append(l, f)
