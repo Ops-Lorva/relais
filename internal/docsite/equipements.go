@@ -18,6 +18,37 @@ import (
 // Types liste les types d'équipement, dans l'ordre du formulaire.
 var Types = []string{"switch", "routeur", "pare-feu", "borne", "serveur", "enregistreur", "camera", "panneau", "onduleur", "autre"}
 
+// Supports d'un panneau de brassage autre que le cuivre.
+var Supports = []string{"fibre-simplex", "fibre-duplex"}
+
+// TypesFormulaire : les types tels que le formulaire les propose, un
+// panneau fibre s'y choisit comme un type (« panneau-fibre-duplex »).
+var TypesFormulaire = []string{"switch", "routeur", "pare-feu", "borne", "serveur", "enregistreur", "camera",
+	"panneau", "panneau-fibre-simplex", "panneau-fibre-duplex", "onduleur", "autre"}
+
+// Connecteurs et Modes d'un port, hors panneau.
+var (
+	Connecteurs = []string{"rj45", "sfp"}
+	Modes       = []string{"acces", "trunk"}
+)
+
+// TypeEtSupport sépare le choix du formulaire en type et support.
+func TypeEtSupport(choix string) (string, string) {
+	if s, ok := strings.CutPrefix(choix, "panneau-"); ok && slices.Contains(Supports, s) {
+		return "panneau", s
+	}
+	return choix, ""
+}
+
+// Genre rend le choix du formulaire qui correspond à l'équipement : son
+// type, précisé du support pour un panneau fibre.
+func (e Equipement) Genre() string {
+	if e.Type == "panneau" && e.Support != "" {
+		return "panneau-" + e.Support
+	}
+	return e.Type
+}
+
 // PortsMax est le plus grand nombre de ports d'un équipement.
 const PortsMax = 128
 
@@ -27,6 +58,7 @@ const PortsMax = 128
 type Equipement struct {
 	ID, SiteID                             int64
 	Nom, Type, Marque, Modele, NumeroSerie string
+	Support                                string // panneau : "" (cuivre) ou l'un des Supports
 	Adresse, Note                          string
 	MAC                                    string
 	Ports                                  int
@@ -72,10 +104,12 @@ func (l Lien) Vide() bool { return l.ID == 0 && l.Texte == "" }
 // Port est un port d'un équipement, avec ce qui est branché à l'avant et,
 // pour un panneau de brassage, à l'arrière.
 type Port struct {
-	Numero         int
-	Libelle        string
-	ReseauID       int64
-	Avant, Arriere Lien
+	Numero   int
+	Libelle  string
+	ReseauID int64
+	// Connecteur et Mode : hors panneau, "" si non renseigné.
+	Connecteur, Mode string
+	Avant, Arriere   Lien
 }
 
 // lien rend le lien de la face.
@@ -86,7 +120,7 @@ func (p *Port) lien(face string) *Lien {
 	return &p.Avant
 }
 
-const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports,
+const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports, e.support,
 	IFNULL(i.id, 0), IFNULL(i.nom, ''), IFNULL(b.id, 0), IFNULL(b.nom, ''), IFNULL(e.position_u, 0), e.hauteur_u,
 	(SELECT COUNT(DISTINCT p.numero) FROM site_ports p WHERE p.equipement_id = e.id AND p.numero <= e.ports AND (p.vers_equipement_id IS NOT NULL OR p.vers_texte != ''))
 	FROM site_equipements e
@@ -96,7 +130,7 @@ const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e
 
 func scannerEquipement(rows interface{ Scan(...any) error }) (Equipement, error) {
 	var e Equipement
-	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports,
+	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports, &e.Support,
 		&e.IdentifiantID, &e.Identifiant, &e.BaieID, &e.Baie, &e.PositionU, &e.HauteurU, &e.Branches)
 	return e, err
 }
@@ -200,7 +234,7 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 	if e.Nom == "" {
 		return 0, ErrSaisie{"sitedoc.error.name"}
 	}
-	if !slices.Contains(Types, e.Type) {
+	if !slices.Contains(Types, e.Type) || (e.Support != "" && (e.Type != "panneau" || !slices.Contains(Supports, e.Support))) {
 		return 0, ErrSaisie{"sitedoc.error.type"}
 	}
 	if e.Ports < 0 || e.Ports > PortsMax {
@@ -236,8 +270,8 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 	}
 	maintenant := time.Now().Unix()
 	if e.ID == 0 {
-		res, err := d.DB.ExecContext(ctx, `INSERT INTO site_equipements (site_id, nom, type, marque, modele, numero_serie, adresse, mac, ports, identifiant_id, note, cree_le, modifie_le)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, maintenant)
+		res, err := d.DB.ExecContext(ctx, `INSERT INTO site_equipements (site_id, nom, type, marque, modele, numero_serie, adresse, mac, ports, identifiant_id, note, cree_le, modifie_le, support)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, maintenant, e.Support)
 		if err != nil {
 			return 0, err
 		}
@@ -249,8 +283,8 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, adresse = ?, mac = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?
-		WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, e.ID, s.ID)
+	res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, adresse = ?, mac = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?, support = ?
+		WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, e.Support, e.ID, s.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -310,7 +344,7 @@ func PortsDe(ctx context.Context, d *app.Deps, e Equipement) ([]Port, error) {
 	for k := range l {
 		l[k].Numero = k + 1
 	}
-	rows, err := d.DB.QueryContext(ctx, `SELECT p.numero, p.face, p.libelle, IFNULL(p.reseau_id, 0), IFNULL(v.id, 0), IFNULL(p.vers_port, 0), IFNULL(p.vers_face, ''), IFNULL(v.nom, ''), p.vers_texte
+	rows, err := d.DB.QueryContext(ctx, `SELECT p.numero, p.face, p.libelle, p.connecteur, p.mode, IFNULL(p.reseau_id, 0), IFNULL(v.id, 0), IFNULL(p.vers_port, 0), IFNULL(p.vers_face, ''), IFNULL(v.nom, ''), p.vers_texte
 		FROM site_ports p
 		LEFT JOIN site_equipements v ON v.id = p.vers_equipement_id AND v.retire_le IS NULL
 		WHERE p.equipement_id = ? AND p.numero <= ?`, e.ID, e.Ports)
@@ -320,10 +354,10 @@ func PortsDe(ctx context.Context, d *app.Deps, e Equipement) ([]Port, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var n int
-		var face, libelle string
+		var face, libelle, connecteur, mode string
 		var reseau int64
 		var x Lien
-		if err := rows.Scan(&n, &face, &libelle, &reseau, &x.ID, &x.Port, &x.Face, &x.Nom, &x.Texte); err != nil {
+		if err := rows.Scan(&n, &face, &libelle, &connecteur, &mode, &reseau, &x.ID, &x.Port, &x.Face, &x.Nom, &x.Texte); err != nil {
 			return nil, err
 		}
 		if x.ID == 0 {
@@ -332,7 +366,7 @@ func PortsDe(ctx context.Context, d *app.Deps, e Equipement) ([]Port, error) {
 		p := &l[n-1]
 		*p.lien(face) = x
 		if face == FaceAvant {
-			p.Libelle, p.ReseauID = libelle, reseau
+			p.Libelle, p.ReseauID, p.Connecteur, p.Mode = libelle, reseau, connecteur, mode
 		}
 	}
 	return l, rows.Err()
@@ -367,14 +401,18 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 			WHERE equipement_id = ? AND numero = ? AND face = ?`, eq, n, face)
 		return err
 	}
-	const poser = `INSERT INTO site_ports (equipement_id, numero, face, libelle, reseau_id, vers_texte) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (equipement_id, numero, face) DO UPDATE SET libelle = excluded.libelle, reseau_id = excluded.reseau_id, vers_texte = excluded.vers_texte`
+	const poser = `INSERT INTO site_ports (equipement_id, numero, face, libelle, reseau_id, vers_texte, connecteur, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (equipement_id, numero, face) DO UPDATE SET libelle = excluded.libelle, reseau_id = excluded.reseau_id, vers_texte = excluded.vers_texte,
+		connecteur = excluded.connecteur, mode = excluded.mode`
 	const relier = `INSERT INTO site_ports (equipement_id, numero, face, vers_equipement_id, vers_port, vers_face) VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (equipement_id, numero, face) DO UPDATE SET vers_equipement_id = excluded.vers_equipement_id,
 		vers_port = excluded.vers_port, vers_face = excluded.vers_face, vers_texte = ''`
 	for _, p := range ports {
 		if p.Numero < 1 || p.Numero > e.Ports {
 			continue
+		}
+		if (p.Connecteur != "" && !slices.Contains(Connecteurs, p.Connecteur)) || (p.Mode != "" && !slices.Contains(Modes, p.Mode)) {
+			return ErrSaisie{"sitedoc.error.port"}
 		}
 		var reseau any
 		if p.ReseauID != 0 {
@@ -397,11 +435,14 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 			if err := libere(e.ID, p.Numero, face); err != nil {
 				return err
 			}
-			libelle, res := "", any(nil)
+			libelle, res, connecteur, mode := "", any(nil), "", ""
 			if face == FaceAvant {
 				libelle, res = strings.TrimSpace(p.Libelle), reseau
+				if e.Type != "panneau" {
+					connecteur, mode = p.Connecteur, p.Mode
+				}
 			}
-			if _, err := tx.ExecContext(ctx, poser, e.ID, p.Numero, face, libelle, res, x.Texte); err != nil {
+			if _, err := tx.ExecContext(ctx, poser, e.ID, p.Numero, face, libelle, res, x.Texte, connecteur, mode); err != nil {
 				return err
 			}
 			if x.ID == 0 {

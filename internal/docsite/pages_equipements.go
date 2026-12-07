@@ -71,13 +71,24 @@ type equipementDonnees struct {
 	E            Equipement
 	Ports        string // la saisie du nombre de ports
 	Types        []string
+	Connecteurs  []string
+	Modes        []string
 	Identifiants []Choix
 	Reseaux      []Reseau
 	Reseau       Reseau
 	LignesPorts  []Port
 	Cibles       []cible
 	Double       bool // panneau : faces avant et arrière
-	Ecrit        bool
+	// Vu : ce que le dernier relevé du réseau de l'équipement en a lu.
+	Vu struct {
+		Existe  bool
+		Le      int64
+		PortsLe int64
+		MAC     string
+		Ports   string
+		Chemin  string
+	}
+	Ecrit bool
 }
 
 // Valeur rend la valeur de liste du lien (« id:face »), vide sans lien.
@@ -90,7 +101,7 @@ func (l Lien) Valeur() string {
 
 func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, e Equipement, ports string, erreur error) {
 	ctx := r.Context()
-	x := equipementDonnees{Site: s, E: e, Ports: ports, Types: Types, Double: len(Faces(e.Type)) > 1,
+	x := equipementDonnees{Site: s, E: e, Ports: ports, Types: TypesFormulaire, Connecteurs: Connecteurs, Modes: Modes, Double: len(Faces(e.Type)) > 1,
 		Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter)}
 	var err error
 	if x.Identifiants, err = identifiantsDuSite(ctx, d, s.ID); err != nil {
@@ -102,6 +113,18 @@ func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s s
 		return
 	}
 	x.Reseau = ReseauDe(x.Reseaux, e.Adresse)
+	if e.ID != 0 && x.Reseau.ID != 0 {
+		v, err := lireReleve(ctx, d, x.Reseau)
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		for _, h := range v.Hotes {
+			if h.IP == e.Adresse {
+				x.Vu.Existe, x.Vu.Le, x.Vu.PortsLe, x.Vu.MAC, x.Vu.Ports, x.Vu.Chemin = true, v.Le, v.PortsLe, h.MAC, portsTexte(h.Ports), v.Chemin()
+			}
+		}
+	}
 	if e.ID != 0 {
 		if x.LignesPorts, err = PortsDe(ctx, d, e); err != nil {
 			erreurInterne(w, r, err)
@@ -165,7 +188,8 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 	if strings.TrimSpace(r.PostFormValue("ports")) == "0" {
 		ports = 0
 	}
-	e := Equipement{ID: objet(r), SiteID: s.ID, Nom: r.PostFormValue("nom"), Type: r.PostFormValue("type"),
+	typ, support := TypeEtSupport(r.PostFormValue("type"))
+	e := Equipement{ID: objet(r), SiteID: s.ID, Nom: r.PostFormValue("nom"), Type: typ, Support: support,
 		Marque: r.PostFormValue("marque"), Modele: r.PostFormValue("modele"), NumeroSerie: r.PostFormValue("numero_serie"),
 		Adresse: r.PostFormValue("adresse"), MAC: r.PostFormValue("mac"), Note: r.PostFormValue("note"), Ports: ports, IdentifiantID: identifiant}
 	if e.ID < 0 {
@@ -228,7 +252,7 @@ func portsEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	for k := range ports {
 		n := strconv.Itoa(k + 1)
 		reseau, _ := strconv.ParseInt(r.PostFormValue("r_"+n), 10, 64)
-		ports[k] = Port{Numero: k + 1, Libelle: r.PostFormValue("l_" + n), ReseauID: reseau,
+		ports[k] = Port{Numero: k + 1, Libelle: r.PostFormValue("l_" + n), ReseauID: reseau, Connecteur: r.PostFormValue("c_" + n), Mode: r.PostFormValue("m_" + n),
 			Avant: lireLien(r, "a", n), Arriere: lireLien(r, "b", n)}
 	}
 	err = ecrirePorts(r.Context(), d, app.UtilisateurDe(r.Context()), s, e, ports)

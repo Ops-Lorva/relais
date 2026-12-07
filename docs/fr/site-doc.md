@@ -35,6 +35,10 @@ Quand le scanner du boîtier ne connaît pas un fabricant, le hub le lit dans le
 
 Le boîtier ne lit les adresses MAC que sur le réseau où il est branché. Sur un réseau joint à travers un routeur, il ne voit que les adresses qui répondent. À partir de l'agent 1.1.1, le boîtier relève aussi un réseau privé joint par sa passerelle par défaut ; avant, il lui fallait une patte ou une route vers ce réseau.
 
+Une adresse vue avec l'adresse MAC d'une fiche existante est rattachée à cette fiche : un routeur présent dans plusieurs réseaux ne se documente qu'une fois. L'adresse du boîtier qui a mené le relevé est reconnue et ne se propose pas.
+
+« Analyser les ports par <boîtier> » lance un scan des cent ports TCP les plus courants sur le même sous-réseau, deux minutes environ par /24. Les ports ouverts s'affichent dans la liste du relevé et sur la fiche de l'équipement. À la création d'une fiche, un flux RTSP (554) donne le type Caméra, un partage de fichiers ou un bureau à distance (445, 3389) le type Serveur.
+
 ## Équipements
 
 Une fiche : nom, type, marque, modèle, numéro de série, adresse IP, adresse MAC, nombre de ports, identifiant du coffre, note. Le réseau se déduit de l'adresse.
@@ -45,6 +49,10 @@ Chaque port a un libellé, un réseau et ce qui y est branché :
 - ou un texte libre.
 
 Un **panneau de brassage** a deux faces par port : l'avant (vers le switch) et l'arrière (vers la prise ou l'équipement au bout).
+
+Un panneau fibre se choisit dans le type : **Panneau fibre simplex** (un brin par port) ou **Panneau fibre duplex** (une paire par port).
+
+Hors panneau, chaque port porte aussi son type (RJ45 ou SFP) et son profil : accès, ou trunk avec le réseau choisi pour natif.
 
 Réduire le nombre de ports ou retirer un équipement défait ses liens.
 

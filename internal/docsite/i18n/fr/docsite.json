@@ -145,5 +145,17 @@
   "sitedoc.survey.create_checked": "Créer les fiches cochées",
   "sitedoc.survey.check_all": "Tout cocher",
   "sitedoc.block.prev": "Adresses précédentes",
-  "sitedoc.block.next": "Adresses suivantes"
+  "sitedoc.block.next": "Adresses suivantes",
+  "sitedoc.type.panneau-fibre-simplex": "Panneau fibre simplex",
+  "sitedoc.type.panneau-fibre-duplex": "Panneau fibre duplex",
+  "sitedoc.field.connector": "Type",
+  "sitedoc.field.mode": "Profil",
+  "sitedoc.connector.rj45": "RJ45",
+  "sitedoc.connector.sfp": "SFP",
+  "sitedoc.mode.acces": "Accès",
+  "sitedoc.mode.trunk": "Trunk",
+  "sitedoc.error.port": "Type ou profil de port inconnu",
+  "sitedoc.state.boitier": "Boîtier",
+  "sitedoc.survey.ports": "Analyser les ports par {0}",
+  "sitedoc.field.open_ports": "Ports ouverts"
 }

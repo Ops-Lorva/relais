@@ -11,7 +11,7 @@
 <div class="baie" style="grid-template-rows:repeat({{$b.Hauteur}},26px)">
 {{- range .Unites}}<span class="u mono" style="grid-row:{{.Ligne}}">{{.U}}</span>{{end}}
 {{- range .Libres}}{{if $d.Ecrit}}<a class="vide" style="grid-row:{{.Ligne}}" href="{{$base}}?u={{.U}}#placer" aria-label="U{{.U}}"></a>{{else}}<span class="vide" style="grid-row:{{.Ligne}}"></span>{{end}}{{end}}
-{{- range .Blocs}}<div class="eq {{.Type}}" style="grid-row:{{.Ligne}} / span {{.HauteurU}}"><a href="{{$d.Site.CheminEquipements}}/{{.ID}}">{{.Nom}}</a><span class="muted">{{t (print "sitedoc.type." .Type)}}{{with .Adresse}} · <span class="mono">{{.}}</span>{{end}}</span>
+{{- range .Blocs}}<div class="eq {{.Type}}" style="grid-row:{{.Ligne}} / span {{.HauteurU}}"><a href="{{$d.Site.CheminEquipements}}/{{.ID}}">{{.Nom}}</a><span class="muted">{{t (print "sitedoc.type." .Genre)}}{{with .Adresse}} · <span class="mono">{{.}}</span>{{end}}</span>
 {{- if $d.Ecrit}}<form method="post" action="{{$base}}/unplace/{{.ID}}"><button class="btn sm" type="submit" title="{{t "sitedoc.rack.unplace"}}" aria-label="{{t "sitedoc.rack.unplace"}} {{.Nom}}">×</button></form>{{end}}</div>{{end}}
 </div>
 <div class="baie-cote">

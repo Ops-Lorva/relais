@@ -4,12 +4,17 @@
 
 Le hub se met à jour d'abord, les boîtiers ensuite. Un hub accepte les agents plus anciens que lui : un boîtier pas encore mis à jour reste utilisable.
 
+- [De la 1.3 à la 1.4.0](#de-la-13-à-la-140)
 - [De la 1.2.0 à la 1.3.0](#de-la-120-à-la-130)
 - [De la 1.1.0 à la 1.2.0](#de-la-110-à-la-120)
 - [Depuis une 1.0.x](#depuis-une-10x)
 - [Depuis une 0.6.x ou une 0.7.0](#depuis-une-06x-ou-une-070)
 - [Depuis une version antérieure à la 0.6](#depuis-une-version-antérieure-à-la-06)
 - [Changements de comportement de la 1.0](#changements-de-comportement-de-la-10)
+
+## De la 1.3 à la 1.4.0
+
+Sauvegardez (`relais-hub backup`), changez l'image en `ghcr.io/ops-lorva/relais-hub:1.4.0`, relancez. Une migration ajoute trois colonnes ; rien n'est supprimé. Aucune variable nouvelle, aucun port nouveau. Les boîtiers restent en agent 1.1.1.
 
 ## De la 1.2.0 à la 1.3.0
 
@@ -21,7 +26,7 @@ Seul le hub change. Les boîtiers restent en agent 1.1.0. Aucune variable nouvel
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.3.3`, puis :
+2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.4.0`, puis :
 
    ```sh
    docker compose pull && docker compose up -d

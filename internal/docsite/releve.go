@@ -19,6 +19,8 @@ type releve struct {
 	Le                 int64
 	BoitierID          int64
 	Boitier, Execution string
+	// PortsLe : date de la dernière analyse des ports, 0 sans analyse.
+	PortsLe int64
 }
 
 // Chemin rend l'adresse du résultat du scan.
@@ -43,13 +45,37 @@ func lireReleve(ctx context.Context, d *app.Deps, r Reseau) (releve, error) {
 		return releve{}, err
 	}
 	v := releve{Existe: true, Le: x.Le, BoitierID: x.BoitierID, Boitier: x.Boitier, Execution: x.Execution}
+	ports := map[string][]int{}
+	if a, ok, err := outils.DerniersPorts(ctx, d, r.SiteID, r.SousReseau); err != nil {
+		return releve{}, err
+	} else if ok {
+		v.PortsLe = a.Le
+		for _, h := range a.Hotes {
+			ports[h.IP] = h.Ports
+		}
+	}
 	for _, h := range x.Hotes {
-		x := Hote{IP: h.IP, MAC: h.MAC, Fabricant: h.Fabricant, Nom: h.Nom}
+		x := Hote{IP: h.IP, MAC: h.MAC, Fabricant: h.Fabricant, Nom: h.Nom, Ports: ports[h.IP]}
 		if x.Fabricant == "" {
 			// La base du scanner du boîtier date ; le registre du hub complète.
 			x.Fabricant = oui.Fabricant(x.MAC)
 		}
 		v.Hotes = append(v.Hotes, x)
+	}
+	// Dans un relevé mené sur un réseau du boîtier, tout hôte a une MAC
+	// sauf le boîtier lui-même, que le scanner liste sans : le seul hôte
+	// sans MAC parmi d'autres qui en ont une.
+	sans := -1
+	for k, h := range v.Hotes {
+		if h.MAC == "" {
+			if sans >= 0 {
+				return v, nil
+			}
+			sans = k
+		}
+	}
+	if sans >= 0 && len(v.Hotes) > 1 {
+		v.Hotes[sans].Boitier, v.Hotes[sans].Nom = true, v.Boitier
 	}
 	return v, nil
 }
@@ -89,6 +115,26 @@ var typesParFabricant = []struct{ motif, typ string }{
 	{"vivotek", "camera"}, {"mobotix", "camera"}, {"avigilon", "camera"}, {"uniview", "camera"},
 	{"arecont", "camera"}, {"pelco", "camera"}, {"geovision", "camera"}, {"reolink", "camera"}, {"amcrest", "camera"},
 	{"american power conversion", "onduleur"},
+}
+
+// typeDuReleve rend le type que le fabricant puis les ports ouverts
+// laissent deviner : un flux RTSP est une caméra, un partage de fichiers
+// ou un bureau à distance un serveur.
+func typeDuReleve(fabricant string, ports []int) string {
+	if t := typeDuFabricant(fabricant); t != "autre" {
+		return t
+	}
+	for _, p := range ports {
+		if p == 554 || p == 8554 {
+			return "camera"
+		}
+	}
+	for _, p := range ports {
+		if p == 445 || p == 3389 {
+			return "serveur"
+		}
+	}
+	return "autre"
 }
 
 // typeDuFabricant rend le type d'équipement que le fabricant laisse

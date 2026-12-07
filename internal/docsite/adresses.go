@@ -1,10 +1,14 @@
 package docsite
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
+	"net"
 	"net/netip"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,6 +25,7 @@ const (
 	EtatEquipement = "equipement"
 	EtatReservee   = "reservee"
 	EtatVue        = "vue"
+	EtatBoitier    = "boitier" // le boîtier qui a mené le relevé
 	EtatDHCP       = "dhcp"
 	EtatLibre      = "libre"
 )
@@ -110,6 +115,29 @@ func liberer(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, r Res
 // Hote est une adresse relevée sur le réseau par un boîtier du site.
 type Hote struct {
 	IP, MAC, Fabricant, Nom string
+	// Boitier : l'adresse est celle du boîtier qui a mené le relevé.
+	Boitier bool
+	// Ports : ports TCP ouverts, lus par la dernière analyse des ports.
+	Ports []int
+}
+
+// portsTexte écrit une liste de ports, « 22, 80, 443 ».
+func portsTexte(l []int) string {
+	t := make([]string, len(l))
+	for k, p := range l {
+		t[k] = strconv.Itoa(p)
+	}
+	return strings.Join(t, ", ")
+}
+
+// PortsTexte rend les ports ouverts de l'adresse, en texte.
+func (a Adresse) PortsTexte() string { return portsTexte(a.Ports) }
+
+// memeMAC compare deux adresses MAC, quelle que soit leur écriture.
+func memeMAC(a, b string) bool {
+	x, err1 := net.ParseMAC(a)
+	y, err2 := net.ParseMAC(b)
+	return err1 == nil && err2 == nil && bytes.Equal(x, y)
 }
 
 // Adresse est une adresse d'un réseau et ce qui la tient.
@@ -122,6 +150,7 @@ type Adresse struct {
 	// Vue : relevée par un boîtier ; MAC, Fabricant : ce qu'il en a lu.
 	Vue            bool
 	MAC, Fabricant string
+	Ports          []int
 	ip             netip.Addr
 }
 
@@ -215,8 +244,22 @@ func Occuper(r Reseau, equipements []Equipement, reservations []Reservation, vus
 		x, deja := prises[a]
 		if !deja {
 			x = Adresse{Adresse: a.String(), Etat: EtatVue, Nom: h.Nom, ip: a}
+			if h.Boitier {
+				x.Etat = EtatBoitier
+			}
 		}
-		x.Vue, x.MAC, x.Fabricant = true, h.MAC, h.Fabricant
+		// Une adresse vue avec la MAC d'une fiche est une autre adresse du
+		// même équipement (un routeur dans chaque réseau) : elle est
+		// documentée par cette fiche.
+		if x.EquipementID == 0 && h.MAC != "" && (x.Etat == EtatVue || x.Etat == EtatPasserelle) {
+			if k := slices.IndexFunc(equipements, func(e Equipement) bool { return memeMAC(e.MAC, h.MAC) }); k >= 0 {
+				x.Nom, x.EquipementID = equipements[k].Nom, equipements[k].ID
+				if x.Etat == EtatVue {
+					x.Etat = EtatEquipement
+				}
+			}
+		}
+		x.Vue, x.MAC, x.Fabricant, x.Ports = true, h.MAC, h.Fabricant, h.Ports
 		prises[a] = x
 	}
 	for _, x := range prises {

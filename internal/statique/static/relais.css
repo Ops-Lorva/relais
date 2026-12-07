@@ -89,6 +89,7 @@ th.coche,td.coche{width:28px;padding-right:0}
 .cases .c.dhcp{background:color-mix(in srgb,var(--warn) 28%,var(--paper));color:var(--ink)}
 .cases .c.reservee{background:color-mix(in srgb,var(--cable) 30%,var(--paper));color:var(--ink)}
 .cases .c.vue{background:color-mix(in srgb,var(--ok) 35%,var(--paper));color:var(--ink)}
+.cases .c.boitier{background:var(--ok);color:var(--paper);box-shadow:none}
 .cases .c.equipement{background:var(--cable);color:var(--cable-ink);box-shadow:none}
 .cases .c.passerelle{background:var(--ink);color:var(--paper);box-shadow:none}
 form.reserver{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 0;max-width:620px}

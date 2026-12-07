@@ -145,5 +145,17 @@
   "sitedoc.survey.create_checked": "Crear las fichas marcadas",
   "sitedoc.survey.check_all": "Marcar todo",
   "sitedoc.block.prev": "Direcciones anteriores",
-  "sitedoc.block.next": "Direcciones siguientes"
+  "sitedoc.block.next": "Direcciones siguientes",
+  "sitedoc.type.panneau-fibre-simplex": "Panel de fibra símplex",
+  "sitedoc.type.panneau-fibre-duplex": "Panel de fibra dúplex",
+  "sitedoc.field.connector": "Tipo",
+  "sitedoc.field.mode": "Perfil",
+  "sitedoc.connector.rj45": "RJ45",
+  "sitedoc.connector.sfp": "SFP",
+  "sitedoc.mode.acces": "Acceso",
+  "sitedoc.mode.trunk": "Trunk",
+  "sitedoc.error.port": "Tipo o perfil de puerto desconocido",
+  "sitedoc.state.boitier": "Equipo Relais",
+  "sitedoc.survey.ports": "Analizar puertos con {0}",
+  "sitedoc.field.open_ports": "Puertos abiertos"
 }

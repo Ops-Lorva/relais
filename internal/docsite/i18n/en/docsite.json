@@ -145,5 +145,17 @@
   "sitedoc.survey.create_checked": "Create checked records",
   "sitedoc.survey.check_all": "Check all",
   "sitedoc.block.prev": "Previous addresses",
-  "sitedoc.block.next": "Next addresses"
+  "sitedoc.block.next": "Next addresses",
+  "sitedoc.type.panneau-fibre-simplex": "Simplex fiber panel",
+  "sitedoc.type.panneau-fibre-duplex": "Duplex fiber panel",
+  "sitedoc.field.connector": "Type",
+  "sitedoc.field.mode": "Profile",
+  "sitedoc.connector.rj45": "RJ45",
+  "sitedoc.connector.sfp": "SFP",
+  "sitedoc.mode.acces": "Access",
+  "sitedoc.mode.trunk": "Trunk",
+  "sitedoc.error.port": "Unknown port type or profile",
+  "sitedoc.state.boitier": "Box",
+  "sitedoc.survey.ports": "Scan ports with {0}",
+  "sitedoc.field.open_ports": "Open ports"
 }

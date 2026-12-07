@@ -35,6 +35,10 @@ When the box scanner does not know a vendor, the hub reads it from the public re
 
 The box reads MAC addresses only on the network it is plugged into. On a network reached through a router, it only sees the addresses that answer. From agent 1.1.1 on, the box also surveys a private network reached through its default gateway; before, it needed an interface or a route to that network.
 
+An address seen with the MAC address of an existing record is attached to that record: a router present in several networks is documented once. The address of the box that ran the survey is recognized and is not offered.
+
+"Scan ports with <box>" runs a scan of the hundred most common TCP ports on the same subnet, about two minutes per /24. Open ports show in the survey list and on the equipment record. When a record is created, an RTSP stream (554) gives the Camera type, a file share or a remote desktop (445, 3389) the Server type.
+
 ## Equipment
 
 A record: name, type, brand, model, serial number, IP address, MAC address, number of ports, vault credential, note. The network is derived from the address.
@@ -45,6 +49,10 @@ Each port has a label, a network and what is connected to it:
 - or free text.
 
 A **patch panel** has two faces per port: the front (to the switch) and the rear (to the wall outlet or the equipment at the far end).
+
+A fiber panel is chosen in the type: **Simplex fiber panel** (one strand per port) or **Duplex fiber panel** (one pair per port).
+
+Outside panels, each port also carries its type (RJ45 or SFP) and its profile: access, or trunk with the chosen network as native.
 
 Reducing the number of ports or removing an equipment undoes its links.
 

@@ -6,7 +6,7 @@
 <tbody>
 {{- range .Lignes}}
 <tr data-href="{{$s.CheminEquipements}}/{{.ID}}" tabindex="0"><td><a class="rl" href="{{$s.CheminEquipements}}/{{.ID}}">{{.Nom}}</a></td>
-<td>{{t (print "sitedoc.type." .Type)}}</td><td>{{.Marque}}{{if and .Marque .Modele}} {{end}}{{.Modele}}{{if not (or .Marque .Modele)}}—{{end}}</td><td class="mono">{{or .NumeroSerie "—"}}</td>
+<td>{{t (print "sitedoc.type." .Genre)}}</td><td>{{.Marque}}{{if and .Marque .Modele}} {{end}}{{.Modele}}{{if not (or .Marque .Modele)}}—{{end}}</td><td class="mono">{{or .NumeroSerie "—"}}</td>
 <td><span class="mono">{{or .Adresse "—"}}</span>{{with .Reseau.Nom}} <span class="muted">{{.}}</span>{{end}}</td>
 <td class="mono">{{if .Ports}}{{.Branches}}/{{.Ports}}{{else}}—{{end}}</td><td>{{if .BaieID}}<a href="{{$s.CheminBaies}}/{{.BaieID}}">{{.Baie}}</a> <span class="mono muted">U{{.PositionU}}</span>{{else}}—{{end}}</td><td>{{or .Identifiant "—"}}</td></tr>
 {{- end}}

@@ -1,6 +1,6 @@
 {{define "contenu"}}{{with .Donnees}}{{$x := .Reseau}}{{$o := .O}}{{$d := .}}{{$base := print .Site.Chemin "/" $x.ID}}{{template "tete-site" .Tete}}
 <div class="ph"><h2 class="h2" style="margin:0"><a href="{{.Site.Chemin}}">{{t "sitedoc.networks"}}</a> / {{$x.Nom}}</h2><div class="r">{{if .EnCours}}<a class="btn" href="{{.EnCours}}">{{t "sitedoc.survey.running"}}</a>
-{{- else if .Relever}}{{range .Boitiers}}<form method="post" action="/devices/{{.ID}}/tools/scan"><input type="hidden" name="profil" value="decouverte"><input type="hidden" name="cible" value="{{$x.SousReseau}}"><button class="btn" type="submit">{{t "sitedoc.survey.run" .Nom}}</button></form>{{else}}<button class="btn" type="button" disabled title="{{t "sitedoc.survey.offline"}}">{{t "sitedoc.survey"}}</button>{{end}}{{end}}
+{{- else if .Relever}}{{range .Boitiers}}<form method="post" action="/devices/{{.ID}}/tools/scan"><input type="hidden" name="profil" value="decouverte"><input type="hidden" name="cible" value="{{$x.SousReseau}}"><button class="btn" type="submit">{{t "sitedoc.survey.run" .Nom}}</button></form><form method="post" action="/devices/{{.ID}}/tools/scan"><input type="hidden" name="profil" value="ports-courants"><input type="hidden" name="cible" value="{{$x.SousReseau}}"><button class="btn" type="submit">{{t "sitedoc.survey.ports" .Nom}}</button></form>{{else}}<button class="btn" type="button" disabled title="{{t "sitedoc.survey.offline"}}">{{t "sitedoc.survey"}}</button>{{end}}{{end}}
 {{- if .Ecrit}}<a class="btn" href="{{$base}}/edit">{{t "sitedoc.edit"}}</a>{{end}}</div></div>
 {{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
 <dl class="faits">
@@ -41,10 +41,10 @@
 {{- if eq .Vue "releve"}}
 {{- if $o.Releve}}
 {{if .Ecrit}}<form id="f-releve" method="post" action="{{$base}}/survey/create">{{end}}<div class="tw"><table class="t">
-<thead><tr>{{if .Ecrit}}<th class="coche"><input type="checkbox" data-tout aria-label="{{t "sitedoc.survey.check_all"}}"></th>{{end}}<th>{{t "sitedoc.field.address"}}</th><th>{{t "sitedoc.field.mac"}}</th><th>{{t "sitedoc.field.brand"}}</th><th>{{t "sitedoc.field.name"}}</th><th></th></tr></thead>
+<thead><tr>{{if .Ecrit}}<th class="coche"><input type="checkbox" data-tout aria-label="{{t "sitedoc.survey.check_all"}}"></th>{{end}}<th>{{t "sitedoc.field.address"}}</th><th>{{t "sitedoc.field.mac"}}</th><th>{{t "sitedoc.field.brand"}}</th><th>{{t "sitedoc.field.name"}}</th>{{if .Releve.PortsLe}}<th>{{t "sitedoc.field.open_ports"}}</th>{{end}}<th></th></tr></thead>
 <tbody>
 {{- range $o.Releve}}
-<tr>{{if $d.Ecrit}}<td class="coche"><input type="checkbox" name="a" value="{{.Adresse}}" aria-label="{{.Adresse}}"></td>{{end}}<td class="mono">{{.Adresse}}</td><td class="mono">{{or .MAC "—"}}</td><td>{{or .Fabricant "—"}}</td><td>{{or .Nom "—"}}</td>
+<tr>{{if $d.Ecrit}}<td class="coche"><input type="checkbox" name="a" value="{{.Adresse}}" aria-label="{{.Adresse}}"></td>{{end}}<td class="mono">{{.Adresse}}</td><td class="mono">{{or .MAC "—"}}</td><td>{{or .Fabricant "—"}}</td><td>{{or .Nom "—"}}</td>{{if $d.Releve.PortsLe}}<td class="mono">{{or .PortsTexte "—"}}</td>{{end}}
 <td class="acts2">{{if $d.Ecrit}}<a class="btn sm" href="{{$base}}?a={{.Adresse}}#reserver">{{t "sitedoc.reserve"}}</a><button class="btn sm" type="submit" name="seule" value="{{.Adresse}}">{{t "sitedoc.survey.create"}}</button>{{end}}</td></tr>
 {{- end}}
 </tbody></table></div>{{if .Ecrit}}</form>{{end}}

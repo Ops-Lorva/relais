@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -314,6 +315,53 @@ func TestEquipements(t *testing.T) {
 // TestAdresses : la page d'un réseau donne sa charge et chaque adresse
 // (passerelle, équipement, réservée, DHCP, libre) ; une adresse se réserve
 // et se libère avec le droit de documenter.
+// TestPortsEtFibre : connecteur et profil par port ; panneau fibre choisi
+// comme un type, rangé en panneau avec son support.
+func TestPortsEtFibre(t *testing.T) {
+	d, envoyer := hub(t)
+	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"SW-01"}, "type": {"switch"}, "ports": {"4"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	if w := envoyer("POST", "/sites/1/equipment/1/ports", url.Values{"c_1": {"rj45"}, "m_1": {"acces"}, "c_4": {"sfp"}, "m_4": {"trunk"}, "l_4": {"Montée"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatalf("ports : %d\n%s", w.Code, w.Body)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_ports WHERE equipement_id = 1 AND ((numero = 1 AND connecteur = 'rj45' AND mode = 'acces') OR (numero = 4 AND connecteur = 'sfp' AND mode = 'trunk' AND libelle = 'Montée'))`); n != 2 {
+		t.Errorf("%d ports typés", n)
+	}
+	corps := envoyer("GET", "/sites/1/equipment/1", nil, "marc").Body.String()
+	for _, m := range []string{`name="c_4"`, `<option value="sfp" selected>SFP</option>`, `<option value="trunk" selected>Trunk</option>`, `<option value="acces" selected>Accès</option>`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("fiche sans %q", m)
+		}
+	}
+	if w := envoyer("POST", "/sites/1/equipment/1/ports", url.Values{"c_1": {"bnc"}}, "marc"); w.Code != http.StatusBadRequest {
+		t.Errorf("connecteur inconnu : %d", w.Code)
+	}
+	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"PF-01"}, "type": {"panneau-fibre-duplex"}, "ports": {"12"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatalf("panneau fibre : %d\n%s", w.Code, w.Body)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = 'PF-01' AND type = 'panneau' AND support = 'fibre-duplex'`); n != 1 {
+		t.Error("panneau fibre rangé")
+	}
+	corps = envoyer("GET", "/sites/1/equipment/2", nil, "marc").Body.String()
+	if !strings.Contains(corps, `<option value="panneau-fibre-duplex" selected>Panneau fibre duplex</option>`) || strings.Contains(corps, `name="c_1"`) || !strings.Contains(corps, `name="vb_1"`) {
+		t.Error("fiche du panneau fibre")
+	}
+	if !strings.Contains(envoyer("GET", "/sites/1/equipment", nil, "marc").Body.String(), "Panneau fibre duplex") {
+		t.Error("liste sans le genre du panneau")
+	}
+	// Repasser en cuivre vide le support ; un support sur un switch est refusé.
+	if w := envoyer("POST", "/sites/1/equipment/2", url.Values{"nom": {"PF-01"}, "type": {"panneau"}, "ports": {"12"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = 'PF-01' AND support = ''`); n != 1 {
+		t.Error("support gardé")
+	}
+	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"x"}, "type": {"panneau-fibre-triplex"}}, "marc"); w.Code != http.StatusBadRequest {
+		t.Errorf("support inconnu : %d", w.Code)
+	}
+}
+
 func TestAdresses(t *testing.T) {
 	d, envoyer := hub(t)
 	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Caméras"}, "vlan": {"108"}, "sous_reseau": {"192.168.8.0/24"},
@@ -536,6 +584,50 @@ func TestReleve(t *testing.T) {
 	}
 	if corps := envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String(); !strings.Contains(corps, "Toutes les adresses relevées sont documentées") && !strings.Contains(corps, `href="/sites/1/networks/1?b=1&amp;vue=adresses" aria-current="page"`) {
 		t.Error("relevé entièrement documenté")
+	}
+	// Un autre réseau du même routeur : l'adresse vue avec la MAC d'une
+	// fiche est documentée par elle ; le boîtier, listé sans MAC, est
+	// reconnu.
+	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Bureaux"}, "sous_reseau": {"192.168.9.0/24"}, "passerelle": {"192.168.9.1"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	poser("o-bureaux", 1, 3500, "192.168.9.0/24", agentproto.HoteScan{IP: "192.168.9.1", MAC: "ac:cc:8e:11:22:33"}, agentproto.HoteScan{IP: "192.168.9.3"}, agentproto.HoteScan{IP: "192.168.9.7", MAC: "AC-CC-8E-11-22-33"}, agentproto.HoteScan{IP: "192.168.9.8", MAC: "00:00:5E:00:53:01"})
+	corps = envoyer("GET", "/sites/1/networks/2?vue=releve", nil, "marc").Body.String()
+	if strings.Contains(corps, `name="a" value="192.168.9.1"`) || strings.Contains(corps, `name="a" value="192.168.9.7"`) || strings.Contains(corps, `name="a" value="192.168.9.3"`) || !strings.Contains(corps, `name="a" value="192.168.9.8"`) || !strings.Contains(corps, "1 vue, non documentée") {
+		t.Error("relevé d'un autre réseau : même MAC et boîtier")
+	}
+	corps = envoyer("GET", "/sites/1/networks/2", nil, "marc").Body.String()
+	for _, m := range []string{`<td class="mono">192.168.9.7</td><td>Équipement</td>`, `>Caméra 110</a>`, `<td class="mono">192.168.9.3</td><td>Boîtier</td>`, "Relais-01", `class="c boitier" title="192.168.9.3 · Relais-01"`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("adresses documentées sans %q", m)
+		}
+	}
+	// Analyse des ports : ports ouverts dans la liste et sur la fiche ; un
+	// flux RTSP fait une caméra.
+	brut, _ := json.Marshal(agentproto.ResultatOutil{Hotes: []agentproto.HoteScan{{IP: "192.168.9.8", MAC: "00:00:5E:00:53:01", Ports: []int{80, 554}}, {IP: "192.168.9.7", Ports: []int{22, 443}}}})
+	scelle, err := d.Cles.Sceller(brut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.DB.Exec(`INSERT INTO outils_executions (id, boitier_id, type, params, lance_le, fini_le, resultat) VALUES ('o-ports', 1, 'scan', '{"profil":"ports-courants","cible":"192.168.9.0/24"}', 3600, 3700, ?)`, scelle); err != nil {
+		t.Fatal(err)
+	}
+	corps = envoyer("GET", "/sites/1/networks/2?vue=releve", nil, "marc").Body.String()
+	for _, m := range []string{"Ports ouverts", `<td class="mono">80, 554</td>`, `name="profil" value="ports-courants"`, "Analyser les ports par Relais-01"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("relevé avec ports sans %q", m)
+		}
+	}
+	if w := envoyer("POST", "/sites/1/networks/2/survey/create", url.Values{"seule": {"192.168.9.8"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	var id int64
+	if err := d.DB.QueryRow(`SELECT id FROM site_equipements WHERE adresse = '192.168.9.8' AND type = 'camera'`).Scan(&id); err != nil {
+		t.Fatalf("fiche déduite des ports : %v", err)
+	}
+	corps = envoyer("GET", "/sites/1/equipment/"+strconv.FormatInt(id, 10), nil, "marc").Body.String()
+	if !strings.Contains(corps, `<dd class="mono">80, 554</dd>`) || !strings.Contains(corps, "/tools/runs/o-ports") {
+		t.Error("fiche sans les ports ouverts")
 	}
 	// Scan en cours : le bouton laisse la place au suivi.
 	if _, err := d.DB.Exec(`INSERT INTO outils_executions (id, boitier_id, type, params, lance_le) VALUES ('o-cours', 1, 'scan', '{"profil":"decouverte","cible":"192.168.8.0/24"}', 4000)`); err != nil {

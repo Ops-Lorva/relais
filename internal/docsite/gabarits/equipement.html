@@ -5,7 +5,7 @@
 {{if $x.BaieID}}<p style="margin:0 0 12px"><span class="muted">{{t "sitedoc.field.rack"}}</span> <a href="{{.Site.CheminBaies}}/{{$x.BaieID}}">{{$x.Baie}}</a> <span class="mono muted">U{{$x.PositionU}}</span></p>{{end}}
 <div class="card" style="max-width:820px"><form id="f-equipement" method="post" action="{{$action}}" autocomplete="off"><fieldset class="form1 g3 fs0"{{if not .Ecrit}} disabled{{end}}>
 <label>{{t "sitedoc.field.name"}}<input class="in" type="text" name="nom" value="{{$x.Nom}}" required{{if not $x.ID}} autofocus{{end}}></label>
-<label>{{t "sitedoc.field.type"}}<select class="sel" name="type">{{range .Types}}<option value="{{.}}"{{if eq . $x.Type}} selected{{end}}>{{t (print "sitedoc.type." .)}}</option>{{end}}</select></label>
+<label>{{t "sitedoc.field.type"}}<select class="sel" name="type">{{range .Types}}<option value="{{.}}"{{if eq . $x.Genre}} selected{{end}}>{{t (print "sitedoc.type." .)}}</option>{{end}}</select></label>
 <label>{{t "sitedoc.field.brand"}}<input class="in" type="text" name="marque" value="{{$x.Marque}}"></label>
 <label>{{t "sitedoc.field.model"}}<input class="in" type="text" name="modele" value="{{$x.Modele}}"></label>
 <label>{{t "sitedoc.field.serial"}}<input class="in mono" type="text" name="numero_serie" value="{{$x.NumeroSerie}}" spellcheck="false"></label>
@@ -15,15 +15,24 @@
 <label>{{t "sitedoc.field.credential"}}<select class="sel" name="identifiant"><option value="0">—</option>{{range .Identifiants}}<option value="{{.ID}}"{{if eq .ID $x.IdentifiantID}} selected{{end}}>{{.Nom}}</option>{{end}}</select></label>
 <label class="large">{{t "sitedoc.field.note"}}<textarea class="in" name="note" rows="2">{{$x.Note}}</textarea></label>
 </fieldset></form></div>
+{{- if .Vu.Existe}}
+<dl class="faits" style="margin-top:14px"><div><dt>{{t "sitedoc.survey"}}</dt><dd><a href="{{.Vu.Chemin}}">{{date .Vu.Le}}</a></dd></div>
+{{- with .Vu.MAC}}<div><dt>{{t "sitedoc.field.mac"}}</dt><dd class="mono">{{.}}</dd></div>{{end}}
+{{- if .Vu.PortsLe}}<div><dt>{{t "sitedoc.field.open_ports"}}</dt><dd class="mono">{{or .Vu.Ports "—"}}</dd></div>{{end}}</dl>
+{{- end}}
 {{- if .LignesPorts}}
 <div class="ph" style="margin-top:22px"><h2 class="h2" style="margin:0">{{t "sitedoc.field.ports"}}</h2>{{if .Ecrit}}<div class="r"><button class="btn pri" type="submit" form="f-ports">{{t "sitedoc.ports.save"}}</button></div>{{end}}</div>
 <form id="f-ports" method="post" action="{{$action}}/ports" autocomplete="off"><fieldset class="fs0"{{if not .Ecrit}} disabled{{end}}>
 <div class="tw"><table class="t tports">
-<thead><tr><th>#</th><th>{{t "sitedoc.field.label"}}</th><th>{{t "sitedoc.field.network"}}</th><th>{{if .Double}}{{t "sitedoc.face.avant"}}{{else}}{{t "sitedoc.field.plugged"}}{{end}}</th>{{if .Double}}<th>{{t "sitedoc.face.arriere"}}</th>{{end}}</tr></thead>
+<thead><tr><th>#</th><th>{{t "sitedoc.field.label"}}</th>{{if not .Double}}<th>{{t "sitedoc.field.connector"}}</th><th>{{t "sitedoc.field.mode"}}</th>{{end}}<th>{{t "sitedoc.field.network"}}</th><th>{{if .Double}}{{t "sitedoc.face.avant"}}{{else}}{{t "sitedoc.field.plugged"}}{{end}}</th>{{if .Double}}<th>{{t "sitedoc.face.arriere"}}</th>{{end}}</tr></thead>
 <tbody>
 {{- range .LignesPorts}}{{$p := .}}
 <tr><td class="mono">{{.Numero}}</td>
 <td><input class="in" type="text" name="l_{{.Numero}}" value="{{.Libelle}}" aria-label="{{t "sitedoc.field.label"}} {{.Numero}}"></td>
+{{- if not $d.Double}}
+<td><select class="sel" name="c_{{.Numero}}" aria-label="{{t "sitedoc.field.connector"}} {{.Numero}}"><option value="">—</option>{{range $d.Connecteurs}}<option value="{{.}}"{{if eq . $p.Connecteur}} selected{{end}}>{{t (print "sitedoc.connector." .)}}</option>{{end}}</select></td>
+<td><select class="sel" name="m_{{.Numero}}" aria-label="{{t "sitedoc.field.mode"}} {{.Numero}}"><option value="">—</option>{{range $d.Modes}}<option value="{{.}}"{{if eq . $p.Mode}} selected{{end}}>{{t (print "sitedoc.mode." .)}}</option>{{end}}</select></td>
+{{- end}}
 <td><select class="sel" name="r_{{.Numero}}" aria-label="{{t "sitedoc.field.network"}} {{.Numero}}"><option value="0">—</option>{{range $d.Reseaux}}<option value="{{.ID}}"{{if eq .ID $p.ReseauID}} selected{{end}}>{{.Nom}}{{if .VLAN}} · {{.VLAN}}{{end}}</option>{{end}}</select></td>
 <td><span class="lien"><select class="sel" name="va_{{$p.Numero}}" aria-label="{{t "sitedoc.field.equipment"}}"><option value="">—</option>{{range $d.Cibles}}<option value="{{.Valeur}}"{{if eq .Valeur $p.Avant.Valeur}} selected{{end}}>{{.Nom}}{{if .Double}} · {{t (print "sitedoc.face." .Face)}}{{end}}</option>{{end}}</select><input class="in court mono" type="text" name="pa_{{$p.Numero}}" value="{{if $p.Avant.Port}}{{$p.Avant.Port}}{{end}}" inputmode="numeric" placeholder="{{t "sitedoc.field.port"}}" aria-label="{{t "sitedoc.field.port"}}"><input class="in" type="text" name="ta_{{$p.Numero}}" value="{{$p.Avant.Texte}}" placeholder="{{t "sitedoc.field.free"}}" aria-label="{{t "sitedoc.field.free"}}">{{if $p.Avant.ID}}<a class="btn sm" href="{{$d.Site.CheminEquipements}}/{{$p.Avant.ID}}" title="{{$p.Avant.Nom}}">→</a>{{end}}</span></td>
 {{- if $d.Double}}<td><span class="lien"><select class="sel" name="vb_{{$p.Numero}}" aria-label="{{t "sitedoc.field.equipment"}}"><option value="">—</option>{{range $d.Cibles}}<option value="{{.Valeur}}"{{if eq .Valeur $p.Arriere.Valeur}} selected{{end}}>{{.Nom}}{{if .Double}} · {{t (print "sitedoc.face." .Face)}}{{end}}</option>{{end}}</select><input class="in court mono" type="text" name="pb_{{$p.Numero}}" value="{{if $p.Arriere.Port}}{{$p.Arriere.Port}}{{end}}" inputmode="numeric" placeholder="{{t "sitedoc.field.port"}}" aria-label="{{t "sitedoc.field.port"}}"><input class="in" type="text" name="tb_{{$p.Numero}}" value="{{$p.Arriere.Texte}}" placeholder="{{t "sitedoc.field.free"}}" aria-label="{{t "sitedoc.field.free"}}">{{if $p.Arriere.ID}}<a class="btn sm" href="{{$d.Site.CheminEquipements}}/{{$p.Arriere.ID}}" title="{{$p.Arriere.Nom}}">→</a>{{end}}</span></td>{{end}}</tr>

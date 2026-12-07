@@ -235,7 +235,7 @@ func releveCreer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		if !voulues[a.Adresse] {
 			continue
 		}
-		e := Equipement{SiteID: s.ID, Type: typeDuFabricant(a.Fabricant), Nom: a.Nom, Adresse: a.Adresse, Marque: a.Fabricant}
+		e := Equipement{SiteID: s.ID, Type: typeDuReleve(a.Fabricant, a.Ports), Nom: a.Nom, Adresse: a.Adresse, Marque: a.Fabricant}
 		if a.Etat == EtatPasserelle {
 			e.Type = "routeur"
 		}
