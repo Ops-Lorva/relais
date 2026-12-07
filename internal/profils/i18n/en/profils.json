@@ -95,5 +95,9 @@
   "profiles.retire.this": "Remove this profile",
   "profiles.site.title": "Network profile templates",
   "profiles.site.new": "New template",
-  "profiles.site.none": "No templates"
+  "profiles.site.none": "No templates",
+  "profiles.add.address": "Address",
+  "profiles.add.vlan": "VLAN",
+  "profiles.add.route": "Route",
+  "profiles.add.dns": "DNS"
 }

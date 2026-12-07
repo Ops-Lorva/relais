@@ -865,3 +865,26 @@ func TestInterfaces(t *testing.T) {
 		t.Errorf("%v", noms)
 	}
 }
+
+// TestFiltresDeLaListe : la liste des équipements porte de quoi la
+// filtrer par recherche, type, marque et réseau.
+func TestFiltresDeLaListe(t *testing.T) {
+	routeur := Equipement{Nom: "RT-01", Type: "routeur", Marque: "ACME Réseaux", Adresse: "10.0.0.1", Interfaces: []Interface{{"OPT1", "10.0.1.1"}}}
+	reseaux := []Reseau{{ID: 3, SousReseau: "10.0.0.0/24"}, {ID: 5, SousReseau: "10.0.1.0/24"}}
+	var vus []int64
+	for _, a := range routeur.Adresses() {
+		vus = append(vus, ReseauDe(reseaux, a).ID)
+	}
+	if len(vus) != 2 || vus[0] != 3 || vus[1] != 5 {
+		t.Fatalf("%v", vus)
+	}
+	b, err := gabaritsFS.ReadFile("gabarits/equipements.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []string{`data-filtre`, `data-cle="type"`, `data-cle="marque"`, `data-cle="reseau"`, `data-t="`, `/static/js/filtre.js`} {
+		if !strings.Contains(string(b), x) {
+			t.Errorf("gabarit sans %s", x)
+		}
+	}
+}

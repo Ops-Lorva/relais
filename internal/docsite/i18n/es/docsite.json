@@ -159,5 +159,7 @@
   "sitedoc.survey.ports": "Analizar puertos con {0}",
   "sitedoc.field.open_ports": "Puertos abiertos",
   "sitedoc.field.interface": "Interfaz",
-  "sitedoc.error.interface": "Interfaz: 60 caracteres como máximo"
+  "sitedoc.error.interface": "Interfaz: 60 caracteres como máximo",
+  "sitedoc.search": "Buscar",
+  "sitedoc.search.none": "Sin resultados"
 }

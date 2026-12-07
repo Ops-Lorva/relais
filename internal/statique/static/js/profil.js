@@ -16,4 +16,5 @@
     maj(bloc);
     bloc.addEventListener('change', function (e) { if (e.target.hasAttribute('data-mode')) maj(bloc); });
   });
+
 })();

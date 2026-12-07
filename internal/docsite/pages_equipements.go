@@ -3,6 +3,7 @@ package docsite
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -23,6 +24,8 @@ func (s site) CheminEquipements() string {
 type ligneEquipement struct {
 	Equipement
 	Reseau Reseau
+	// Reseaux : les réseaux de toutes ses adresses, pour le filtre.
+	Reseaux []int64
 }
 
 func equipementsPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -47,14 +50,32 @@ func equipementsPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	t.Onglet = "equipment"
 	lignes := make([]ligneEquipement, len(l))
+	var types, marques []string
 	for k, e := range l {
-		lignes[k] = ligneEquipement{e, ReseauDe(reseaux, e.Adresse)}
+		lignes[k] = ligneEquipement{Equipement: e, Reseau: ReseauDe(reseaux, e.Adresse)}
+		for _, a := range e.Adresses() {
+			if x := ReseauDe(reseaux, a); x.ID != 0 && !slices.Contains(lignes[k].Reseaux, x.ID) {
+				lignes[k].Reseaux = append(lignes[k].Reseaux, x.ID)
+			}
+		}
+		if g := e.Genre(); !slices.Contains(types, g) {
+			types = append(types, g)
+		}
+		if e.Marque != "" && !slices.Contains(marques, e.Marque) {
+			marques = append(marques, e.Marque)
+		}
 	}
+	slices.Sort(marques)
+	// Les types dans l'ordre du formulaire.
+	slices.SortFunc(types, func(a, b string) int { return slices.Index(TypesFormulaire, a) - slices.Index(TypesFormulaire, b) })
 	ui.Afficher(w, r, gabarits, "equipements", ui.Page{Titre: s.Nom, Nav: "sites", Donnees: struct {
 		Tete   fiche.TeteSite
 		Site   site
 		Lignes []ligneEquipement
-	}{t, s, lignes}})
+		// Types, Marques, Reseaux : les valeurs des filtres de la liste.
+		Types, Marques []string
+		Reseaux        []Reseau
+	}{t, s, lignes, types, marques, reseaux}})
 }
 
 // cible est une entrée de la liste « branché sur » : la face d'un autre

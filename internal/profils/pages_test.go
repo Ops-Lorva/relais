@@ -215,8 +215,8 @@ func TestEditeurMiseEnPage(t *testing.T) {
 		t.Fatalf("%d", w.Code)
 	}
 	corps := w.Body.String()
-	if strings.Contains(corps, `class="grid2"`) || !strings.Contains(corps, `<div class="colw">`) {
-		t.Error("l'éditeur n'est pas une colonne plafonnée")
+	if strings.Contains(corps, `class="grid2"`) || !strings.Contains(corps, `<div class="colw large">`) {
+		t.Error("l'éditeur n'occupe pas la largeur de la page")
 	}
 	pos := -1
 	for _, s := range []string{"<h2>Nom</h2>", "<h2>Interface eth0</h2>", "<h2>VLAN</h2>", "<h2>Passerelle</h2>", "<h2>Routes</h2>", "<h2>DNS</h2>"} {

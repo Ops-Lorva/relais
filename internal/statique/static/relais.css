@@ -216,6 +216,9 @@ table.t{width:100%;border-collapse:collapse;font-size:13.5px}
 td.acts2{text-align:right}
 td.acts2 .btn+.btn{margin-left:6px}
 .ph .r form{display:inline-flex}
+.filtres{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.filtres .in{width:240px;height:32px;box-sizing:border-box}
+.filtres .sel{height:32px;max-width:200px}
 td.acts2 form.inl{display:inline-flex;vertical-align:middle}
 td.acts2 form.inl+form.inl,td.acts2 form.inl+.btn,td.acts2 .btn+form.inl,td.acts2 .badge+.btn{margin-left:6px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;vertical-align:middle;flex:none}
@@ -613,6 +616,11 @@ dialog.elevation .box{background:var(--paper);color:var(--ink);border:1px solid 
 .champs>label{display:flex;flex-direction:column;gap:5px;min-width:0}
 .champs .in,.champs .sel{box-sizing:border-box;width:100%;height:34px;padding:0 10px;font-size:13.5px;background:var(--sunk);color:var(--ink)}
 .champs>.l2{grid-column:span 2}
+.champs>[hidden],.card>.champs[hidden]{display:none}
+.btn.plus{justify-self:start;align-self:end;height:34px}
+.card>.btn.plus{margin-top:12px}
+.colw.large{max-width:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));align-items:start}
+.colw.large>.savebar{grid-column:1/-1}
 .card>.champs+.champs{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .card>.champs.rep+.champs.rep{margin-top:8px;padding-top:0;border-top:0}
 .js [data-adressage]:has([data-mode] option[value=""]:checked) [data-si],

@@ -95,5 +95,9 @@
   "profiles.retire.this": "Retirer ce profil",
   "profiles.site.title": "Modèles de profils réseau",
   "profiles.site.new": "Nouveau modèle",
-  "profiles.site.none": "Aucun modèle"
+  "profiles.site.none": "Aucun modèle",
+  "profiles.add.address": "Adresse",
+  "profiles.add.vlan": "VLAN",
+  "profiles.add.route": "Route",
+  "profiles.add.dns": "DNS"
 }
