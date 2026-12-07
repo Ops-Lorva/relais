@@ -825,7 +825,7 @@ func TestDeductionsDuReleve(t *testing.T) {
 	}{
 		{"Ampak Technology", "camera", "50xA", nil, "camera"}, {"NETGEAR", "reseau", "FS728TLP", []int{80}, "switch"},
 		{"Cisco Systems", "reseau", "Cisco IOS Software, C2900 Software, router", nil, "routeur"}, {"Dell Inc.", "", "", []int{445}, "serveur"},
-		{"Ubiquiti Inc", "", "", []int{22}, "autre"},
+		{"Ubiquiti Inc", "", "", []int{22}, "autre"}, {"Cisco Systems, Inc", "", "", []int{23, 80}, "switch"},
 	} {
 		if x := typeDuReleve(c.fabricant, c.ports, c.genre, c.description); x != c.attendu {
 			t.Errorf("typeDuReleve(%q, %q) = %q", c.fabricant, c.genre, x)

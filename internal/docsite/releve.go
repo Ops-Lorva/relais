@@ -118,6 +118,10 @@ var typesParFabricant = []struct{ motif, typ string }{
 	{"vivotek", "camera"}, {"mobotix", "camera"}, {"avigilon", "camera"}, {"uniview", "camera"},
 	{"arecont", "camera"}, {"pelco", "camera"}, {"geovision", "camera"}, {"reolink", "camera"}, {"amcrest", "camera"},
 	{"american power conversion", "onduleur"},
+	// Fabricants de réseau : sur un site, leurs équipements gérés sont
+	// d'abord des switches. Le type reste modifiable sur la fiche.
+	{"cisco", "switch"}, {"netgear", "switch"}, {"hewlett packard enterprise", "switch"}, {"aruba", "switch"}, {"juniper", "switch"},
+	{"extreme networks", "switch"}, {"brocade", "switch"}, {"allied telesis", "switch"}, {"arista", "switch"},
 }
 
 // suffixesMarque : formes sociales et mots creux retirés du nom d'un
