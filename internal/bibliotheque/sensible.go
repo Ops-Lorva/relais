@@ -36,6 +36,34 @@ var (
 // toutes les langues.
 const DossierConfigurations = "Configurations"
 
+// DossierPlans est le nom du dossier des plans d'un site (plans d'étage,
+// de câblage, photos), sous sa racine. Non sensible : une image s'y
+// affiche sans élévation. Un nom de donnée, comme DossierConfigurations.
+const DossierPlans = "Plans"
+
+// DossierDuSite rend le dossier nom sous la racine de l'arbre du site,
+// créé au premier appel ; un dossier du même nom déjà présent est repris
+// tel quel. errIntrouvable si le site n'existe pas. Aucun droit n'est
+// vérifié : à l'appelant de s'assurer que l'utilisateur voit le site.
+func DossierDuSite(ctx context.Context, d *app.Deps, siteID int64, nom string) (int64, error) {
+	nom, err := nettoyerNom(nom)
+	if err != nil {
+		return 0, err
+	}
+	racine, err := RacineSite(ctx, d, siteID)
+	if err != nil {
+		return 0, err
+	}
+	// L'index unique dossiers_nom_site rend l'insertion idempotente.
+	if _, err := d.DB.ExecContext(ctx, `INSERT OR IGNORE INTO dossiers (parent_id, nom, site_id, cree_le) VALUES (?, ?, ?, ?)`,
+		racine, nom, siteID, time.Now().Unix()); err != nil {
+		return 0, err
+	}
+	var id int64
+	err = d.DB.QueryRowContext(ctx, `SELECT id FROM dossiers WHERE site_id = ? AND parent_id = ? AND nom = ?`, siteID, racine, nom).Scan(&id)
+	return id, err
+}
+
 // EstDoublon dit si err refuse un nom déjà pris dans le dossier.
 func EstDoublon(err error) bool { return errors.Is(err, errDoublon) }
 

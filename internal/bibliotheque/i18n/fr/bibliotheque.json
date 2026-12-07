@@ -51,6 +51,7 @@
   "library.error.other_site": "Un dossier reste dans son arbre : la bibliothèque ou son site",
   "library.results.folder": "Résultats",
   "library.configurations.folder": "Configurations",
+  "library.plans.folder": "Plans",
   "library.results.badge": "Résultats des scripts",
   "library.results.set": "Ranger ici les résultats des scripts",
   "library.error.results_site": "Les résultats se rangent dans un dossier de la bibliothèque",

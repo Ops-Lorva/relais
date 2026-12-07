@@ -100,6 +100,8 @@ func NomsAffiches(ctx context.Context, d *app.Deps) (func(id, parent int64, nom 
 			return i18n.T(langue, "library.results.folder")
 		case sensible && nom == DossierConfigurations && (racine || parent != 0 && parent == resultats):
 			return i18n.T(langue, "library.configurations.folder")
+		case !sensible && nom == DossierPlans && racine:
+			return i18n.T(langue, "library.plans.folder")
 		}
 		return nom
 	}, nil

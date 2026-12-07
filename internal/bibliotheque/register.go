@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"path"
 	"strings"
 	"time"
 
@@ -813,7 +814,27 @@ func deplacerFi(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/library/files/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
-// telecharger rend le fichier déchiffré en flux.
+// TypeAffichable rend le type MIME d'un fichier que le navigateur peut
+// montrer sans risque (image matricielle ou PDF), d'après son extension ;
+// "" sinon. Le SVG en est exclu : il porte du script.
+func TypeAffichable(nom string) string {
+	switch strings.ToLower(path.Ext(nom)) {
+	case ".png":
+		return "image/png"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".gif":
+		return "image/gif"
+	case ".webp":
+		return "image/webp"
+	case ".pdf":
+		return "application/pdf"
+	}
+	return ""
+}
+
+// telecharger rend le fichier déchiffré en flux ; ?view=1 le montre dans
+// le navigateur s'il est affichable.
 func telecharger(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	id, ok := idChemin(w, r)
 	if !ok {
@@ -849,8 +870,12 @@ func telecharger(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreur(w, r, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Nom}))
+	genre, disposition := "application/octet-stream", "attachment"
+	if g := TypeAffichable(f.Nom); g != "" && r.URL.Query().Get("view") == "1" {
+		genre, disposition = g, "inline"
+	}
+	w.Header().Set("Content-Type", genre)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": f.Nom}))
 	w.Header().Set("Content-Length", strconv.FormatInt(f.Taille, 10))
 	if _, err := io.Copy(w, clair); err != nil {
 		// Les en-têtes sont partis : la coupure suffit à signaler l'échec.

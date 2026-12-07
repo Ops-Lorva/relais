@@ -59,6 +59,8 @@
   "sites.files.all": "All",
   "sites.files.configs": "Configurations",
   "sites.files.results": "Results",
+  "sites.files.plans": "Maps",
+  "sites.files.view": "View",
   "sites.files.search": "File name",
   "sites.files.upload": "Upload a file",
   "sites.files.upload.go": "Upload",

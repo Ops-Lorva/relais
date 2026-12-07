@@ -157,9 +157,11 @@ func voir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 // Fichiers du site.
 
 // Dossiers proposés au filtre et au dépôt : configurations (dossier
-// sensible du site) et résultats (le reste).
+// sensible du site), plans (dossier Plans du site) et résultats (le
+// reste).
 const (
 	dossierConfigs   = "configs"
+	dossierPlans     = "plans"
 	dossierResultats = "results"
 )
 
@@ -169,6 +171,8 @@ type fichierSite struct {
 	Nom        string
 	Dossier    string // nom du dossier, "" pour la racine du site
 	Sensible   bool
+	Plan       bool   // rangé dans le dossier Plans du site
+	Affichable bool   // image ou PDF, montré dans le navigateur
 	Taille, Le int64
 	Par        string
 	BoitierID  int64
@@ -177,10 +181,13 @@ type fichierSite struct {
 	EnEvidence bool
 }
 
-// Categorie rend configs ou results.
+// Categorie rend configs, plans ou results.
 func (f fichierSite) Categorie() string {
 	if f.Sensible {
 		return dossierConfigs
+	}
+	if f.Plan {
+		return dossierPlans
 	}
 	return dossierResultats
 }
@@ -198,6 +205,7 @@ type vueFichiers struct {
 	D, Q             string
 	Tout             int
 	Configs, Results int
+	Plans            int
 	Lignes           []fichierSite
 	PeutDeposer      bool
 	Precedente       string
@@ -237,6 +245,8 @@ func fichiersDuSite(ctx context.Context, d *app.Deps, site int64) ([]fichierSite
 			&dossier, &sensible, &sousRacine); err != nil {
 			return err
 		}
+		f.Plan = !f.Sensible && sousRacine && f.Dossier == bibliotheque.DossierPlans
+		f.Affichable = !f.Sensible && bibliotheque.TypeAffichable(f.Nom) != ""
 		f.Dossier = affiche(dossier, 0, f.Dossier, sensible, sousRacine)
 		l = append(l, f)
 		return nil
@@ -262,7 +272,7 @@ func afficherFichiers(w http.ResponseWriter, r *http.Request, d *app.Deps, code 
 	ctx := r.Context()
 	p := r.URL.Query()
 	v := vueFichiers{Tete: t, D: p.Get("d"), Q: strings.TrimSpace(p.Get("q"))}
-	if v.D != dossierConfigs && v.D != dossierResultats {
+	if v.D != dossierConfigs && v.D != dossierPlans && v.D != dossierResultats {
 		v.D = ""
 	}
 	tous, err := fichiersDuSite(ctx, d, t.ID)
@@ -285,9 +295,12 @@ func afficherFichiers(w http.ResponseWriter, r *http.Request, d *app.Deps, code 
 	var lignes []fichierSite
 	for _, x := range tous {
 		v.Tout++
-		if x.Sensible {
+		switch x.Categorie() {
+		case dossierConfigs:
 			v.Configs++
-		} else {
+		case dossierPlans:
+			v.Plans++
+		default:
 			v.Results++
 		}
 		x.EnEvidence = x.ID == f
@@ -397,7 +410,8 @@ func envoyerVers(d *app.Deps) http.HandlerFunc {
 }
 
 // deposer sert POST /sites/{id}/files (multipart : dossier, fichier) :
-// configs range dans le dossier sensible des configurations, results à
+// configs range dans le dossier sensible des configurations, plans dans le
+// dossier Plans, results à
 // la racine du site. Permis à qui peut agir sur le site.
 func deposer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
@@ -446,14 +460,17 @@ func deposer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			continue
 		}
 		var dossierID int64
-		if dossier == dossierConfigs {
+		switch dossier {
+		case dossierConfigs:
 			if !auth.Eleve(ctx) {
 				// Dossier sensible : le jeton vient en paramètre ou en en-tête.
 				auth.RefuserSansElevation(w, r, d)
 				return
 			}
 			dossierID, err = bibliotheque.DossierSensibleDuSite(ctx, d, id, bibliotheque.DossierConfigurations)
-		} else {
+		case dossierPlans:
+			dossierID, err = bibliotheque.DossierDuSite(ctx, d, id, bibliotheque.DossierPlans)
+		default:
 			dossierID, err = bibliotheque.RacineSite(ctx, d, id)
 		}
 		var fid int64

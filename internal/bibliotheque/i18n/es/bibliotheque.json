@@ -51,6 +51,7 @@
   "library.error.other_site": "Una carpeta permanece en su árbol: la biblioteca o su sitio",
   "library.results.folder": "Resultados",
   "library.configurations.folder": "Configuraciones",
+  "library.plans.folder": "Planos",
   "library.results.badge": "Resultados de scripts",
   "library.results.set": "Guardar aquí los resultados de los scripts",
   "library.error.results_site": "Los resultados se guardan en una carpeta de la biblioteca",

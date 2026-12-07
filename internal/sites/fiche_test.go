@@ -252,3 +252,38 @@ func TestEnvoyerVers(t *testing.T) {
 		t.Errorf("durée hors liste : %d", w.Code)
 	}
 }
+
+// TestDeposerPlan : une image se dépose dans le dossier Plans du site,
+// sans élévation, se filtre et se montre dans le navigateur.
+func TestDeposerPlan(t *testing.T) {
+	d, mux := preparer(t)
+	preparerGroupes(t, d)
+	w := poserFichierEleve(t, mux, marcNord, "1", "plans", "etage-1.png", "\x89PNG", false)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("dépôt d'un plan : %d\n%s", w.Code, w.Body)
+	}
+	var nom string
+	var sensible, sousRacine int
+	var id int64
+	d.DB.QueryRow(`SELECT f.id, o.nom, o.sensible, (SELECT p.parent_id IS NULL FROM dossiers p WHERE p.id = o.parent_id)
+		FROM fichiers f JOIN dossiers o ON o.id = f.dossier_id WHERE f.nom = 'etage-1.png' AND o.site_id = 1`).Scan(&id, &nom, &sensible, &sousRacine)
+	if nom != bibliotheque.DossierPlans || sensible != 0 || sousRacine != 1 {
+		t.Fatalf("plan rangé dans %q (sensible %d, sous la racine %d)", nom, sensible, sousRacine)
+	}
+	if w := poserFichier(t, mux, marcNord, "1", "results", "notes.txt", "n"); w.Code != http.StatusSeeOther {
+		t.Fatalf("dépôt résultat : %d", w.Code)
+	}
+	b := faire(t, mux, marcNord, "GET", "/sites/1/files?d=plans", nil).Body.String()
+	voir := `href="/library/files/` + strconv.FormatInt(id, 10) + `/download?view=1"`
+	for _, m := range []string{"etage-1.png", voir, `aria-pressed="true">Plans 1</a>`, `<option value="plans" selected>`} {
+		if !strings.Contains(b, m) {
+			t.Errorf("%q absent du filtre Plans :\n%s", m, b)
+		}
+	}
+	if strings.Contains(b, "notes.txt") {
+		t.Error("un résultat paraît sous le filtre Plans")
+	}
+	if b := faire(t, mux, marcNord, "GET", "/sites/1/files?d=results", nil).Body.String(); strings.Contains(b, "etage-1.png") || !strings.Contains(b, "notes.txt") {
+		t.Error("le plan compte parmi les résultats")
+	}
+}

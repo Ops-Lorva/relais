@@ -59,6 +59,8 @@
   "sites.files.all": "Todo",
   "sites.files.configs": "Configuraciones",
   "sites.files.results": "Resultados",
+  "sites.files.plans": "Planos",
+  "sites.files.view": "Ver",
   "sites.files.search": "Nombre de archivo",
   "sites.files.upload": "Subir un archivo",
   "sites.files.upload.go": "Subir",

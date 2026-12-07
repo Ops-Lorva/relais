@@ -876,3 +876,29 @@ func TestRechercheDansLeDossier(t *testing.T) {
 		t.Error("champ de recherche absent ou non repris")
 	}
 }
+
+// TestTelechargementAffiche : ?view=1 montre une image dans le navigateur ;
+// un autre fichier, ou une image sans ?view, reste une pièce jointe.
+func TestTelechargementAffiche(t *testing.T) {
+	d, mux := hub(t)
+	plans := dossier(t, d, nil, "Plans")
+	for _, nom := range []string{"etage.PNG", "schema.svg"} {
+		if w := servir(mux, requeteEnvoi(t, plans, nom, []byte("x")), admin); w.Code != http.StatusSeeOther {
+			t.Fatalf("envoi de %s : %d", nom, w.Code)
+		}
+	}
+	for _, c := range []struct{ nom, suffixe, genre, disposition string }{
+		{"etage.PNG", "?view=1", "image/png", "inline"},
+		{"etage.PNG", "", "application/octet-stream", "attachment"},
+		{"schema.svg", "?view=1", "application/octet-stream", "attachment"},
+	} {
+		var id int64
+		if err := d.DB.QueryRow(`SELECT id FROM fichiers WHERE nom = ?`, c.nom).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		w := servir(mux, httptest.NewRequest("GET", "/library/files/"+strconv.FormatInt(id, 10)+"/download"+c.suffixe, nil), technicien)
+		if g, disp := w.Header().Get("Content-Type"), w.Header().Get("Content-Disposition"); w.Code != 200 || g != c.genre || !strings.HasPrefix(disp, c.disposition) {
+			t.Errorf("%s%s : %d %q %q", c.nom, c.suffixe, w.Code, g, disp)
+		}
+	}
+}
