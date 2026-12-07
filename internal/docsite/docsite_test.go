@@ -732,6 +732,44 @@ func TestBaies(t *testing.T) {
 	if w := envoyer("POST", "/sites/1/racks/33/unplace/3", url.Values{}, "marc"); w.Code != http.StatusNotFound {
 		t.Errorf("sortie d'un équipement hors baie : %d", w.Code)
 	}
+	// Espaces réservés : sur une place libre seulement, comptés dans la
+	// charge, fermés au placement, puis libérés.
+	reserver := func(f url.Values, code int) {
+		t.Helper()
+		if w := envoyer("POST", "/sites/1/racks/33/reserve", f, "marc"); w.Code != code {
+			t.Errorf("réservation %v : %d", f, w.Code)
+		}
+	}
+	reserver(url.Values{"libelle": {"Opérateur"}, "u": {"20"}, "hauteur": {"4"}}, http.StatusSeeOther)
+	reserver(url.Values{"libelle": {"Tiers"}, "u": {"40"}}, http.StatusBadRequest)                   // sur le Cœur
+	reserver(url.Values{"libelle": {"Tiers"}, "u": {"23"}, "hauteur": {"2"}}, http.StatusBadRequest) // sur la réserve
+	reserver(url.Values{"libelle": {"Tiers"}, "u": {"42"}, "hauteur": {"2"}}, http.StatusBadRequest) // dépasse
+	reserver(url.Values{"libelle": {" "}, "u": {"30"}}, http.StatusBadRequest)
+	placer(url.Values{"equipement": {"3"}, "u": {"21"}}, http.StatusBadRequest)
+	if w := envoyer("POST", "/sites/1/racks/33/reserve", url.Values{"libelle": {"Tiers"}, "u": {"30"}}, "zoe"); w.Code != http.StatusForbidden {
+		t.Errorf("réservation sans le droit : %d", w.Code)
+	}
+	corps = envoyer("GET", "/sites/1/racks/33", nil, "marc").Body.String()
+	for _, m := range []string{"9/42U", `class="eq reserve" style="grid-row:20 / span 4"><b>Opérateur</b>`, `action="/sites/1/racks/33/reserve/1/retire"`, `action="/sites/1/racks/33/reserve"`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("vue de face sans %q", m)
+		}
+	}
+	if strings.Contains(corps, `href="/sites/1/racks/33?u=21#placer"`) {
+		t.Error("unité réservée offerte au placement")
+	}
+	if corps := envoyer("GET", "/sites/1/racks/33", nil, "zoe").Body.String(); !strings.Contains(corps, "Opérateur") || strings.Contains(corps, "/reserve") {
+		t.Error("vue de face en lecture : réserve absente ou modifiable")
+	}
+	if w := envoyer("POST", "/sites/1/racks/33/reserve/1/retire", url.Values{}, "marc"); w.Code != http.StatusSeeOther {
+		t.Errorf("libération : %d", w.Code)
+	}
+	if w := envoyer("POST", "/sites/1/racks/33/reserve/1/retire", url.Values{}, "marc"); w.Code != http.StatusNotFound {
+		t.Errorf("libération d'un espace déjà libéré : %d", w.Code)
+	}
+	if corps := envoyer("GET", "/sites/1/racks/33", nil, "marc").Body.String(); !strings.Contains(corps, "5/42U") || strings.Contains(corps, "Opérateur") {
+		t.Error("espace libéré encore compté")
+	}
 	// Photos : une image passe, autre chose non ; elle est chiffrée sur disque.
 	png := append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), bytes.Repeat([]byte{7}, 4000)...)
 	photo := func(qui string, contenu []byte) *httptest.ResponseRecorder {

@@ -84,6 +84,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/racks/{oid}/retire", ecrire(baieRetirer))
 	mux.HandleFunc("POST /sites/{id}/racks/{oid}/place", ecrire(baiePlacer))
 	mux.HandleFunc("POST /sites/{id}/racks/{oid}/unplace/{eid}", ecrire(baieSortir))
+	mux.HandleFunc("POST /sites/{id}/racks/{oid}/reserve", ecrire(baieReserver))
+	mux.HandleFunc("POST /sites/{id}/racks/{oid}/reserve/{rid}/retire", ecrire(baieLiberer))
 	mux.HandleFunc("POST /sites/{id}/racks/{oid}/photos", ecrire(photoAjouter))
 	mux.HandleFunc("GET /sites/{id}/racks/{oid}/photos/{pid}", avec(photoVoir))
 	mux.HandleFunc("POST /sites/{id}/racks/{oid}/photos/{pid}/retire", ecrire(photoRetirer))

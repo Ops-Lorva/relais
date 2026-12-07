@@ -167,6 +167,12 @@ type blocBaie struct {
 	Ligne int
 }
 
+// blocReserve est un espace réservé de la vue de face.
+type blocReserve struct {
+	Reserve
+	Ligne int
+}
+
 type baieVueDonnees struct {
 	Tete        fiche.TeteSite
 	Site        site
@@ -174,6 +180,7 @@ type baieVueDonnees struct {
 	Unites      []unite // toutes, du haut vers le bas
 	Libres      []unite
 	Blocs       []blocBaie
+	Reserves    []blocReserve
 	Equipements []Equipement // ceux du site, pour le placement
 	Photos      []Photo
 	// U : l'unité préremplie du placement.
@@ -203,6 +210,18 @@ func afficherBaieVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s site
 			pris[k] = true
 		}
 		x.Blocs = append(x.Blocs, blocBaie{e, b.Hauteur - haut + 1})
+	}
+	reserves, err := Reserves(ctx, d, b.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	for _, e := range reserves {
+		haut := min(e.PositionU+e.HauteurU-1, b.Hauteur)
+		for k := e.PositionU; k <= haut; k++ {
+			pris[k] = true
+		}
+		x.Reserves = append(x.Reserves, blocReserve{e, b.Hauteur - haut + 1})
 	}
 	for k := b.Hauteur; k >= 1; k-- {
 		n := unite{k, b.Hauteur - k + 1}
@@ -269,6 +288,40 @@ func baieSortir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	equipement, _ := strconv.ParseInt(r.PathValue("eid"), 10, 64)
 	if err := sortir(r.Context(), d, app.UtilisateurDe(r.Context()), s, b, equipement); err != nil {
+		echec(w, r, err)
+		return
+	}
+	http.Redirect(w, r, s.CheminBaies()+"/"+strconv.FormatInt(b.ID, 10), http.StatusSeeOther)
+}
+
+func baieReserver(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, b, ok := baieDeLaRequete(w, r, d)
+	if !ok {
+		return
+	}
+	hauteur := entier(r.PostFormValue("hauteur"))
+	if hauteur == 0 {
+		hauteur = 1
+	}
+	err := reserverEspace(r.Context(), d, app.UtilisateurDe(r.Context()), s, b, r.PostFormValue("libelle"), entier(r.PostFormValue("u")), hauteur)
+	var saisie ErrSaisie
+	switch {
+	case errors.As(err, &saisie):
+		afficherBaieVue(w, r, d, s, b, r.PostFormValue("u"), err)
+	case err != nil:
+		echec(w, r, err)
+	default:
+		http.Redirect(w, r, s.CheminBaies()+"/"+strconv.FormatInt(b.ID, 10), http.StatusSeeOther)
+	}
+}
+
+func baieLiberer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, b, ok := baieDeLaRequete(w, r, d)
+	if !ok {
+		return
+	}
+	id, _ := strconv.ParseInt(r.PathValue("rid"), 10, 64)
+	if err := libererEspace(r.Context(), d, app.UtilisateurDe(r.Context()), s, b, id); err != nil {
 		echec(w, r, err)
 		return
 	}

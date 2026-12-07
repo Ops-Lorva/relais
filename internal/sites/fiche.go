@@ -171,8 +171,8 @@ type fichierSite struct {
 	Nom        string
 	Dossier    string // nom du dossier, "" pour la racine du site
 	Sensible   bool
-	Plan       bool   // rangé dans le dossier Plans du site
-	Affichable bool   // image ou PDF, montré dans le navigateur
+	Plan       bool // rangé dans le dossier Plans du site
+	Affichable bool // image ou PDF, montré dans le navigateur
 	Taille, Le int64
 	Par        string
 	BoitierID  int64

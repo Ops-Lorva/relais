@@ -13,6 +13,8 @@
 {{- range .Libres}}{{if $d.Ecrit}}<a class="vide" style="grid-row:{{.Ligne}}" href="{{$base}}?u={{.U}}#placer" aria-label="U{{.U}}"></a>{{else}}<span class="vide" style="grid-row:{{.Ligne}}"></span>{{end}}{{end}}
 {{- range .Blocs}}<div class="eq {{.Type}}" style="grid-row:{{.Ligne}} / span {{.HauteurU}}"><a href="{{$d.Site.CheminEquipements}}/{{.ID}}">{{.Nom}}</a><span class="muted">{{t (print "sitedoc.type." .Genre)}}{{with .Adresse}} · <span class="mono">{{.}}</span>{{end}}</span>
 {{- if $d.Ecrit}}<form method="post" action="{{$base}}/unplace/{{.ID}}"><button class="btn sm" type="submit" title="{{t "sitedoc.rack.unplace"}}" aria-label="{{t "sitedoc.rack.unplace"}} {{.Nom}}">×</button></form>{{end}}</div>{{end}}
+{{- range .Reserves}}<div class="eq reserve" style="grid-row:{{.Ligne}} / span {{.HauteurU}}"><b>{{.Libelle}}</b><span class="muted">{{t "sitedoc.rack.reserved"}}</span>
+{{- if $d.Ecrit}}<form method="post" action="{{$base}}/reserve/{{.ID}}/retire"><button class="btn sm" type="submit" title="{{t "sitedoc.rack.release"}}" aria-label="{{t "sitedoc.rack.release"}} {{.Libelle}}">×</button></form>{{end}}</div>{{end}}
 </div>
 <div class="baie-cote">
 {{- if .Ecrit}}
@@ -21,6 +23,11 @@
 <input class="in mono" type="text" name="u" value="{{.U}}" inputmode="numeric" placeholder="U" aria-label="{{t "sitedoc.field.unit"}}" required{{if .U}} autofocus{{end}}>
 <input class="in mono" type="text" name="hauteur" value="1" inputmode="numeric" aria-label="{{t "sitedoc.field.units"}}" title="{{t "sitedoc.field.units"}}">
 <button class="btn pri" type="submit">{{t "sitedoc.rack.place"}}</button></form>
+<form class="placer" method="post" action="{{$base}}/reserve" autocomplete="off">
+<input class="in lib" type="text" name="libelle" maxlength="80" placeholder="{{t "sitedoc.field.reserve_label"}}" aria-label="{{t "sitedoc.field.reserve_label"}}" required>
+<input class="in mono" type="text" name="u" value="{{.U}}" inputmode="numeric" placeholder="U" aria-label="{{t "sitedoc.field.unit"}}" required>
+<input class="in mono" type="text" name="hauteur" value="1" inputmode="numeric" aria-label="{{t "sitedoc.field.units"}}" title="{{t "sitedoc.field.units"}}">
+<button class="btn" type="submit">{{t "sitedoc.rack.reserve"}}</button></form>
 {{- end}}
 <div class="photos">
 {{- range .Photos}}<figure><a href="{{$base}}/photos/{{.ID}}" target="_blank" rel="noopener"><img src="{{$base}}/photos/{{.ID}}" alt="{{$b.Nom}}" loading="lazy"></a>{{if $d.Ecrit}}<form method="post" action="{{$base}}/photos/{{.ID}}/retire"><button class="btn sm" type="submit">{{t "sitedoc.retire"}}</button></form>{{end}}</figure>{{end}}
