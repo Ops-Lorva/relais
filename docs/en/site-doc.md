@@ -39,6 +39,8 @@ An address seen with the MAC address of an existing record is attached to that r
 
 "Scan ports with <box>" runs a scan of the hundred most common TCP ports on the same subnet, about two minutes per /24. Open ports show in the survey list and on the equipment record. When a record is created, an RTSP stream (554) gives the Camera type, a file share or a remote desktop (445, 3389) the Server type.
 
+From agent 1.2.0 on, the box also asks each host of the network it is plugged into for its name, over mDNS: one question per host on its port 5353, nothing multicast. The host name fills the record name, and the name the device advertises (often its model) the Model field.
+
 ## Equipment
 
 A record: name, type, brand, model, serial number, IP address, MAC address, number of ports, vault credential, note. The network is derived from the address.

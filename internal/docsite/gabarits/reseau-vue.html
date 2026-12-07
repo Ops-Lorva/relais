@@ -44,7 +44,7 @@
 <thead><tr>{{if .Ecrit}}<th class="coche"><input type="checkbox" data-tout aria-label="{{t "sitedoc.survey.check_all"}}"></th>{{end}}<th>{{t "sitedoc.field.address"}}</th><th>{{t "sitedoc.field.mac"}}</th><th>{{t "sitedoc.field.brand"}}</th><th>{{t "sitedoc.field.name"}}</th>{{if .Releve.PortsLe}}<th>{{t "sitedoc.field.open_ports"}}</th>{{end}}<th></th></tr></thead>
 <tbody>
 {{- range $o.Releve}}
-<tr>{{if $d.Ecrit}}<td class="coche"><input type="checkbox" name="a" value="{{.Adresse}}" aria-label="{{.Adresse}}"></td>{{end}}<td class="mono">{{.Adresse}}</td><td class="mono">{{or .MAC "—"}}</td><td>{{or .Fabricant "—"}}</td><td>{{or .Nom "—"}}</td>{{if $d.Releve.PortsLe}}<td class="mono">{{or .PortsTexte "—"}}</td>{{end}}
+<tr>{{if $d.Ecrit}}<td class="coche"><input type="checkbox" name="a" value="{{.Adresse}}" aria-label="{{.Adresse}}"></td>{{end}}<td class="mono">{{.Adresse}}</td><td class="mono">{{or .MAC "—"}}</td><td>{{or .Fabricant "—"}}</td><td>{{or .Nom "—"}}{{with .Description}} <span class="muted">{{.}}</span>{{end}}</td>{{if $d.Releve.PortsLe}}<td class="mono">{{or .PortsTexte "—"}}</td>{{end}}
 <td class="acts2">{{if $d.Ecrit}}<a class="btn sm" href="{{$base}}?a={{.Adresse}}#reserver">{{t "sitedoc.reserve"}}</a><button class="btn sm" type="submit" name="seule" value="{{.Adresse}}">{{t "sitedoc.survey.create"}}</button>{{end}}</td></tr>
 {{- end}}
 </tbody></table></div>{{if .Ecrit}}</form>{{end}}

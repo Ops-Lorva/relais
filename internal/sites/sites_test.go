@@ -131,6 +131,35 @@ func TestFicheSansInventaire(t *testing.T) {
 	}
 }
 
+// TestApercuDocumente : l'aperçu résume la documentation du site, réseaux
+// avec leur charge, équipements par type, baies.
+func TestApercuDocumente(t *testing.T) {
+	d, mux := preparer(t)
+	if strings.Contains(faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String(), "/sites/1/networks") == false {
+		t.Fatal("onglet Réseaux absent")
+	}
+	for _, q := range []string{
+		`INSERT INTO site_reseaux (id, site_id, nom, vlan, sous_reseau, passerelle, cree_le, modifie_le) VALUES (1, 1, 'Gestion', 100, '10.60.0.0/24', '10.60.0.1', 1, 1)`,
+		`INSERT INTO site_baies (id, site_id, nom, hauteur, cree_le, modifie_le) VALUES (1, 1, 'B-01', 24, 1, 1), (2, 1, 'B-02', 12, 1, 1)`,
+		`INSERT INTO site_equipements (id, site_id, nom, type, adresse, baie_id, position_u, hauteur_u, cree_le, modifie_le) VALUES (1, 1, 'SW-01', 'switch', '10.60.0.10', 1, 1, 2, 1, 1), (2, 1, 'SW-02', 'switch', '10.60.0.11', NULL, NULL, 1, 1, 1)`,
+		`INSERT INTO site_equipements (id, site_id, nom, type, support, cree_le, modifie_le) VALUES (3, 1, 'PF-01', 'panneau', 'fibre-duplex', 1, 1)`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	html := faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String()
+	for _, m := range []string{`href="/sites/1/networks/1"`, "10.60.0.0/24", `<span class="mono">1 %</span>`, "<span>Switch</span>", "<span>Panneau fibre duplex</span>",
+		"Unités occupées", `>2/36 U</span>`, `href="/sites/1/racks/1"`, `>2/24 U</span>`} {
+		if !strings.Contains(html, m) {
+			t.Errorf("aperçu sans %q", m)
+		}
+	}
+	if strings.Contains(html, `href="/sites/1/racks/2"`) {
+		t.Error("baie vide listée")
+	}
+}
+
 // TestSitesLangues : liste et formulaire suivent la langue de la requête.
 func TestSitesLangues(t *testing.T) {
 	_, mux := preparer(t)

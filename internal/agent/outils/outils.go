@@ -36,6 +36,9 @@ type Hote struct {
 	IP, MAC, Fabricant, Nom string
 	Ports                   []int
 	Banniere                string
+	// Description : le nom sous lequel l'hôte s'annonce en mDNS, souvent
+	// son modèle.
+	Description string
 }
 
 // Resultat est le résultat d'un outil, en cours ou fini.
@@ -114,6 +117,7 @@ func nouveau(dossier string, x systeme.Executeur, f Flux) *lanceur {
 		interfaces:  interfacesSysteme,
 		reseaux:     reseauxSysteme,
 		routes:      routesSysteme,
+		mdns:        identifierMDNS,
 		placeLibre:  placeLibre,
 		serveursDNS: func() []string { return ServeursDNS(dossier) },
 		maintenant:  time.Now,
@@ -129,6 +133,7 @@ type lanceur struct {
 	interfaces  func() ([]string, error)
 	reseaux     func() ([]netip.Prefix, error) // connectés ou routés, hors tunnel
 	routes      func() (bool, []netip.Prefix)  // route par défaut ? et réseaux des tunnels
+	mdns        func(context.Context, []netip.Addr) map[netip.Addr]identiteMDNS
 	placeLibre  func(chemin string) (libre, total uint64, err error)
 	serveursDNS func() []string // du profil et de secours
 	maintenant  func() time.Time

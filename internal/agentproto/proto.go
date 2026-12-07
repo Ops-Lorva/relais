@@ -670,6 +670,8 @@ type HoteScan struct {
 	Nom       string `json:"nom,omitempty"`
 	Ports     []int  `json:"ports,omitempty"`
 	Banniere  string `json:"banniere,omitempty"`
+	// Description (agent 1.2.0) : nom annoncé en mDNS, souvent le modèle.
+	Description string `json:"description,omitempty"`
 }
 
 // Équipements et opérations préparées (jalon 6). Référence :

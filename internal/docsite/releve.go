@@ -2,6 +2,7 @@ package docsite
 
 import (
 	"context"
+	"encoding/hex"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -55,7 +56,7 @@ func lireReleve(ctx context.Context, d *app.Deps, r Reseau) (releve, error) {
 		}
 	}
 	for _, h := range x.Hotes {
-		x := Hote{IP: h.IP, MAC: h.MAC, Fabricant: h.Fabricant, Nom: h.Nom, Ports: ports[h.IP]}
+		x := Hote{IP: h.IP, MAC: h.MAC, Fabricant: h.Fabricant, Nom: h.Nom, Ports: ports[h.IP], Description: h.Description}
 		if x.Fabricant == "" {
 			// La base du scanner du boîtier date ; le registre du hub complète.
 			x.Fabricant = oui.Fabricant(x.MAC)
@@ -115,6 +116,19 @@ var typesParFabricant = []struct{ motif, typ string }{
 	{"vivotek", "camera"}, {"mobotix", "camera"}, {"avigilon", "camera"}, {"uniview", "camera"},
 	{"arecont", "camera"}, {"pelco", "camera"}, {"geovision", "camera"}, {"reolink", "camera"}, {"amcrest", "camera"},
 	{"american power conversion", "onduleur"},
+}
+
+// modeleAnnonce tire un modèle du nom annoncé par l'hôte : ce nom finit
+// souvent par son adresse MAC (« ACME M100 - 00005E005301 »), qui n'en
+// fait pas partie.
+func modeleAnnonce(description string) string {
+	if k := strings.LastIndex(description, " - "); k > 0 {
+		fin := strings.NewReplacer(":", "", "-", "").Replace(description[k+3:])
+		if _, err := hex.DecodeString(fin); err == nil && len(fin) == 12 {
+			return strings.TrimSpace(description[:k])
+		}
+	}
+	return description
 }
 
 // typeDuReleve rend le type que le fabricant puis les ports ouverts

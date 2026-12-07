@@ -80,6 +80,12 @@ func (o *lanceur) Scanner(ctx context.Context, s Scan) (string, error) {
 	fin := func(err error) {
 		defer o.liberer(&o.scan)
 		hotes, _ := lireScan(bytes.NewReader(xmlBrut.Bytes()))
+		if err == nil {
+			// Contexte propre : celui de la demande est déjà rendu.
+			c, annuler := context.WithTimeout(context.Background(), 4*attenteMDNS)
+			o.completerMDNS(c, hotes)
+			annuler()
+		}
 		for _, h := range hotes {
 			t.ajouter(h.ligne())
 		}

@@ -310,7 +310,7 @@ func resultat(r outils.Resultat) *agentproto.ResultatOutil {
 	}
 	ro.Lignes = append([]string(nil), lignes[debut:]...)
 	for _, h := range r.Hotes {
-		ro.Hotes = append(ro.Hotes, agentproto.HoteScan{IP: h.IP, MAC: h.MAC, Fabricant: h.Fabricant, Nom: h.Nom, Ports: h.Ports, Banniere: h.Banniere})
+		ro.Hotes = append(ro.Hotes, agentproto.HoteScan{IP: h.IP, MAC: h.MAC, Fabricant: h.Fabricant, Nom: h.Nom, Ports: h.Ports, Banniere: h.Banniere, Description: h.Description})
 	}
 	return ro
 }

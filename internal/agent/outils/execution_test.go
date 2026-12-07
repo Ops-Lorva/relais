@@ -112,6 +112,7 @@ func essai(t *testing.T) (*lanceur, *fauxExec, *fauxFlux) {
 		return []string{"lo", "eth0", "eth0.20", "wlan0", "relais0", "wg0", "tun0"}, nil
 	}
 	o.routes = func() (bool, []netip.Prefix) { return false, nil }
+	o.mdns = func(context.Context, []netip.Addr) map[netip.Addr]identiteMDNS { return nil }
 	o.reseaux = func() ([]netip.Prefix, error) {
 		return []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("203.0.113.0/22")}, nil
 	}

@@ -8,6 +8,23 @@
 {{- else}}<span class="cn none"><svg aria-hidden="true"><use href="#c-none"/></svg>{{t "sites.consoles.none"}}</span>{{end -}}
 </span></span></div>{{end -}}
 </div>{{else}}<div class="empty">{{t "sites.none"}}</div>{{end}}</div>
+{{- if .Doc.Reseaux}}
+<div class="card"><h2><a href="/sites/{{.Tete.ID}}/networks">{{t "ui.site.tab.networks"}}</a></h2><div class="rows">
+{{- range .Doc.Reseaux}}<div><span><a href="{{.Chemin}}" style="color:var(--ink)">{{.Nom}}</a>{{if .VLAN}} <span class="mono">{{.VLAN}}</span>{{end}} <span class="mono">{{.SousReseau}}</span></span><span>{{if .O.Total}}<span class="jauge" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" .O.PctPrises}}%"></i><i class="vue" style="width:{{printf "%.2f" .O.PctVues}}%"></i><i class="dhcp" style="width:{{printf "%.2f" .O.PctDHCP}}%"></i></span> <span class="mono">{{.O.Charge}} %</span>{{else}}—{{end}}</span></div>{{end}}
+{{- if .Doc.ADocumenter}}<div><span>{{t "sites.doc.todo"}}</span><span class="mono" style="color:var(--ink)">{{.Doc.ADocumenter}}</span></div>{{end}}
+</div></div>
+{{- end}}
+{{- if .Doc.Equipements}}
+<div class="card"><h2><a href="/sites/{{.Tete.ID}}/equipment">{{t "ui.site.tab.equipment"}}</a> <span class="mono muted">{{.Doc.Equipements}}</span></h2><div class="rows">
+{{- range .Doc.Types}}<div><span>{{t (print "sitedoc.type." .Genre)}}</span><span class="mono" style="color:var(--ink)">{{.Nombre}}</span></div>{{end}}
+</div></div>
+{{- end}}
+{{- if .Doc.NbBaies}}
+<div class="card"><h2><a href="/sites/{{.Tete.ID}}/racks">{{t "ui.site.tab.racks"}}</a> <span class="mono muted">{{.Doc.NbBaies}}</span></h2><div class="rows">
+<div><span>{{t "sites.doc.units"}}</span><span class="mono" style="color:var(--ink)">{{.Doc.UOccupes}}/{{.Doc.U}} U</span></div>
+{{- range .Doc.Baies}}<div><span><a href="/sites/{{$.Donnees.Tete.ID}}/racks/{{.ID}}" style="color:var(--ink)">{{.Nom}}</a>{{with .Emplacement}} <span class="muted">{{.}}</span>{{end}}</span><span><span class="jauge" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" .Pct}}%"></i></span> <span class="mono">{{.Occupes}}/{{.Hauteur}} U</span></span></div>{{end}}
+</div></div>
+{{- end}}
 <div class="card"><h2>{{t "sites.card.contact"}}</h2><div class="rows">
 <div><span>{{t "sites.field.address"}}</span><span style="color:var(--ink);text-align:right">{{or .Adresse "—"}}</span></div>
 <div><span>{{t "sites.field.contact"}}</span><span style="color:var(--ink);text-align:right">{{or .Contact "—"}}</span></div>

@@ -604,7 +604,7 @@ func TestReleve(t *testing.T) {
 	}
 	// Analyse des ports : ports ouverts dans la liste et sur la fiche ; un
 	// flux RTSP fait une caméra.
-	brut, _ := json.Marshal(agentproto.ResultatOutil{Hotes: []agentproto.HoteScan{{IP: "192.168.9.8", MAC: "00:00:5E:00:53:01", Ports: []int{80, 554}}, {IP: "192.168.9.7", Ports: []int{22, 443}}}})
+	brut, _ := json.Marshal(agentproto.ResultatOutil{Hotes: []agentproto.HoteScan{{IP: "192.168.9.8", MAC: "00:00:5E:00:53:01", Ports: []int{80, 554}, Nom: "cam-0001", Description: "ACME M100 - 00005E005301"}, {IP: "192.168.9.7", Ports: []int{22, 443}}}})
 	scelle, err := d.Cles.Sceller(brut)
 	if err != nil {
 		t.Fatal(err)
@@ -613,7 +613,7 @@ func TestReleve(t *testing.T) {
 		t.Fatal(err)
 	}
 	corps = envoyer("GET", "/sites/1/networks/2?vue=releve", nil, "marc").Body.String()
-	for _, m := range []string{"Ports ouverts", `<td class="mono">80, 554</td>`, `name="profil" value="ports-courants"`, "Analyser les ports par Relais-01"} {
+	for _, m := range []string{"Ports ouverts", `<td class="mono">80, 554</td>`, `cam-0001 <span class="muted">ACME M100 - 00005E005301</span>`, `name="profil" value="ports-courants"`, "Analyser les ports par Relais-01"} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("relevé avec ports sans %q", m)
 		}
@@ -622,7 +622,7 @@ func TestReleve(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 	var id int64
-	if err := d.DB.QueryRow(`SELECT id FROM site_equipements WHERE adresse = '192.168.9.8' AND type = 'camera'`).Scan(&id); err != nil {
+	if err := d.DB.QueryRow(`SELECT id FROM site_equipements WHERE adresse = '192.168.9.8' AND type = 'camera' AND nom = 'cam-0001' AND modele = 'ACME M100'`).Scan(&id); err != nil {
 		t.Fatalf("fiche déduite des ports : %v", err)
 	}
 	corps = envoyer("GET", "/sites/1/equipment/"+strconv.FormatInt(id, 10), nil, "marc").Body.String()

@@ -119,6 +119,9 @@ type Hote struct {
 	Boitier bool
 	// Ports : ports TCP ouverts, lus par la dernière analyse des ports.
 	Ports []int
+	// Description : le nom que l'hôte annonce sur le réseau, souvent son
+	// modèle.
+	Description string
 }
 
 // portsTexte écrit une liste de ports, « 22, 80, 443 ».
@@ -150,6 +153,7 @@ type Adresse struct {
 	// Vue : relevée par un boîtier ; MAC, Fabricant : ce qu'il en a lu.
 	Vue            bool
 	MAC, Fabricant string
+	Description    string
 	Ports          []int
 	ip             netip.Addr
 }
@@ -259,7 +263,7 @@ func Occuper(r Reseau, equipements []Equipement, reservations []Reservation, vus
 				}
 			}
 		}
-		x.Vue, x.MAC, x.Fabricant, x.Ports = true, h.MAC, h.Fabricant, h.Ports
+		x.Vue, x.MAC, x.Fabricant, x.Ports, x.Description = true, h.MAC, h.Fabricant, h.Ports, h.Description
 		prises[a] = x
 	}
 	for _, x := range prises {

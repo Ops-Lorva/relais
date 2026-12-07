@@ -39,6 +39,8 @@ Une adresse vue avec l'adresse MAC d'une fiche existante est rattachée à cette
 
 « Analyser les ports par <boîtier> » lance un scan des cent ports TCP les plus courants sur le même sous-réseau, deux minutes environ par /24. Les ports ouverts s'affichent dans la liste du relevé et sur la fiche de l'équipement. À la création d'une fiche, un flux RTSP (554) donne le type Caméra, un partage de fichiers ou un bureau à distance (445, 3389) le type Serveur.
 
+À partir de l'agent 1.2.0, le boîtier demande aussi son nom à chaque hôte du réseau où il est branché, en mDNS : une question par hôte sur son port 5353, rien en multidiffusion. Le nom d'hôte remplit le nom de la fiche, et le nom que l'équipement annonce (souvent son modèle) le champ Modèle.
+
 ## Équipements
 
 Une fiche : nom, type, marque, modèle, numéro de série, adresse IP, adresse MAC, nombre de ports, identifiant du coffre, note. Le réseau se déduit de l'adresse.

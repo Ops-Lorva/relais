@@ -89,5 +89,7 @@
   "sites.access.direct": "Direct access",
   "sites.access.none": "Nobody",
   "sites.role.admin": "admin",
-  "sites.role.technicien": "technician"
+  "sites.role.technicien": "technician",
+  "sites.doc.todo": "Addresses seen, no record",
+  "sites.doc.units": "Units used"
 }

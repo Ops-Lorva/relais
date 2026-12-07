@@ -30,9 +30,9 @@ The hub must be on `https://`. A box refuses to pair with an `http://` hub, wher
 On the box:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.1.1/deploy/install.sh
+curl -fsSLO https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.2.0/deploy/install.sh
 RELAIS_PAIRING_CODE=XXXX-XXXX sudo --preserve-env=RELAIS_PAIRING_CODE \
-  sh install.sh --version 1.1.1 --hub https://relais.example.com
+  sh install.sh --version 1.2.0 --hub https://relais.example.com
 ```
 
 A code passed in the variable does not show in `ps`. `--code XXXX-XXXX` works too.
@@ -56,7 +56,7 @@ Without questions, for a batch of boxes:
 
 ```sh
 RELAIS_PAIRING_CODE=XXXX-XXXX sudo --preserve-env=RELAIS_PAIRING_CODE \
-  sh install.sh --version 1.1.1 --non-interactif \
+  sh install.sh --version 1.2.0 --non-interactif \
   --nom-hote relais-07 --fuseau Europe/Paris --ssh-mot-de-passe non --web-reseau-client technicien \
   --hub https://relais.example.com
 ```

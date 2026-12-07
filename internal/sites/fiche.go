@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/Ops-Lorva/relais/internal/docsite"
 	"io"
 	"log"
 	"net/http"
@@ -91,6 +92,7 @@ type apercu struct {
 	Boitiers   []boitierApercu
 	Groupes    []lien
 	Historique []passage
+	Doc        docsite.Resume
 }
 
 func voir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -124,6 +126,10 @@ func voir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			erreurInterne(w, r, err)
 			return
 		}
+	}
+	if v.Doc, err = docsite.Resumer(ctx, d, t.ID); err != nil {
+		erreurInterne(w, r, err)
+		return
 	}
 	gs, err := groupes.GroupesDeSite(ctx, d, t.ID)
 	if err != nil {
