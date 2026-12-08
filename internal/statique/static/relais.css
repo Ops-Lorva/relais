@@ -108,7 +108,22 @@ form.reserver .in:not(.mono){flex:1 1 180px}
 .baie .eq.glisse{opacity:.45}
 .baie .u.cible{color:var(--ink);font-weight:700}
 .baie.depot .vide{box-shadow:inset 0 0 0 1px var(--cable)}
-form.placer [data-cherche]{flex:1 1 100%}
+.baie-dlg{width:min(520px,94vw)}
+.baie-dlg[open]:not(:modal){position:static;margin:0 0 16px}
+.baie-dlg form{display:flex;flex-direction:column;gap:12px;margin:0}
+.baie-dlg .tete{display:flex;align-items:center}
+.baie-dlg .modes{align-self:flex-start}
+.baie-dlg .modes label{position:relative;padding:6px 12px;cursor:pointer;font-weight:600;font-size:13px;color:var(--muted)}
+.baie-dlg .modes label+label{border-left:1px solid var(--line)}
+.baie-dlg .modes input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.baie-dlg .modes label:has(:checked){background:var(--cable);color:var(--cable-ink)}
+.baie-dlg .modes label:has(:focus-visible){outline:2px solid var(--cable);outline-offset:-2px}
+.baie-dlg .m{display:none;gap:8px}
+.baie-dlg form:has([value=place]:checked) .m-place,.baie-dlg form:has([value=add]:checked) .m-add,.baie-dlg form:has([value=reserve]:checked) .m-reserve{display:flex}
+.baie-dlg .m .in,.baie-dlg .m .sel{flex:1 1 0;min-width:0;height:34px;box-sizing:border-box}
+.baie-dlg .us{display:flex;gap:8px;align-items:center}
+.baie-dlg .us .in{width:84px;height:34px;box-sizing:border-box}
+.baie-dlg .us .btn{margin-left:auto}
 .baie .eq.onduleur,.baie .eq.multiprise{background:color-mix(in srgb,var(--warn) 18%,var(--paper));box-shadow:inset 3px 0 0 var(--warn),inset 0 0 0 1px color-mix(in srgb,var(--warn) 45%,var(--line))}
 .baie .eq.reserve{background:repeating-linear-gradient(135deg,var(--sunk) 0 6px,var(--paper) 6px 12px);box-shadow:inset 3px 0 0 var(--muted),inset 0 0 0 1px var(--line)}
 .baie .eq>b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -119,7 +134,6 @@ form.placer [data-cherche]{flex:1 1 100%}
 .baie .eq .btn.sm{padding:0 6px;line-height:18px;min-height:0}
 form.placer{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
 form.placer .sel{flex:1 1 180px;min-width:0;height:34px}
-form.placer .in.lib+.sel{flex:0 1 190px}
 form.placer .in{flex:0 0 68px;width:68px;height:34px;box-sizing:border-box}
 form.placer .in.lib{flex:1 1 180px;width:auto;min-width:0}
 form.placer input[type=file]{flex:1 1 200px;min-width:0;font-size:13px}

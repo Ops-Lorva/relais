@@ -186,7 +186,14 @@ type baieVueDonnees struct {
 	Equipements []Equipement // ceux du site, pour le placement
 	Types       []string     // ce qui se crée depuis la baie
 	Nom, Type   string       // la création en cours, à réafficher
-	Photos      []Photo
+	// Choix : les équipements proposés au placement ; Mode, Saisie,
+	// Libelle : la saisie en cours de la fenêtre d'ajout ; Ouvert : elle
+	// s'affiche (unité choisie, ajout demandé ou saisie refusée).
+	Choix                 []choixBaie
+	Modes                 []string
+	Mode, Saisie, Libelle string
+	Ouvert                bool
+	Photos                []Photo
 	// U, A : la plage préremplie du placement (de l'unité U à l'unité A).
 	U, A  string
 	Ecrit bool
@@ -195,7 +202,12 @@ type baieVueDonnees struct {
 func afficherBaieVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, b Baie, u string, erreur error) {
 	ctx := r.Context()
 	x := baieVueDonnees{Site: s, Baie: b, U: u, A: r.PostFormValue("a"), Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter),
-		Types: TypesBaie, Nom: r.PostFormValue("nom"), Type: r.PostFormValue("type")}
+		Types: TypesBaie, Nom: r.PostFormValue("nom"), Type: r.PostFormValue("type"),
+		Mode: r.PostFormValue("mode"), Saisie: r.PostFormValue("choix"), Libelle: r.PostFormValue("libelle")}
+	x.Ouvert = u != "" || r.URL.Query().Has("add") || x.Mode != ""
+	if !slices.Contains(modesBaie, x.Mode) {
+		x.Mode = modesBaie[0]
+	}
 	var err error
 	if x.Equipements, err = Equipements(ctx, d, s.ID); err != nil {
 		erreurInterne(w, r, err)
@@ -205,6 +217,7 @@ func afficherBaieVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s site
 		erreurInterne(w, r, err)
 		return
 	}
+	x.Choix, x.Modes = choixDeBaie(x.Equipements, b.ID), modesBaie
 	pris := make([]bool, b.Hauteur+2)
 	for _, e := range x.Equipements {
 		if e.BaieID != b.ID || e.PositionU < 1 {
@@ -316,6 +329,80 @@ func suiteBaie(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, b Ba
 		echec(w, r, err)
 	default:
 		http.Redirect(w, r, s.CheminBaies()+"/"+strconv.FormatInt(b.ID, 10), http.StatusSeeOther)
+	}
+}
+
+// modesBaie : ce que fait la fenêtre d'ajout d'une baie.
+var modesBaie = []string{"place", "add", "reserve"}
+
+// choixBaie est un équipement proposé au placement : Label, ce qui se
+// saisit ; Aide, ses autres adresses, pour la recherche.
+type choixBaie struct {
+	ID          int64
+	Label, Aide string
+}
+
+// choixDeBaie rend les équipements à proposer dans la baie : rackables,
+// pas déjà dedans. Le label est le nom suivi de l'adresse ; deux labels
+// égaux sont distingués par le numéro de fiche.
+func choixDeBaie(l []Equipement, baieID int64) []choixBaie {
+	var choix []choixBaie
+	vus := map[string]int{}
+	for _, e := range l {
+		if !e.Rackable() || e.BaieID == baieID {
+			continue
+		}
+		c := choixBaie{ID: e.ID, Label: e.Nom}
+		if e.Adresse != "" {
+			c.Label += " · " + e.Adresse
+		}
+		var autres []string
+		for _, a := range e.Autres() {
+			autres = append(autres, a.Adresse)
+		}
+		if e.Baie != "" {
+			autres = append(autres, e.Baie)
+		}
+		c.Aide = strings.Join(autres, " ")
+		vus[strings.ToLower(c.Label)]++
+		choix = append(choix, c)
+	}
+	for k := range choix {
+		if vus[strings.ToLower(choix[k].Label)] > 1 {
+			choix[k].Label += " #" + strconv.FormatInt(choix[k].ID, 10)
+		}
+	}
+	return choix
+}
+
+// baieMettre reçoit la fenêtre d'ajout : selon mode, place un équipement
+// du site (choix : son label), en crée un, ou réserve un espace.
+func baieMettre(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	switch r.PostFormValue("mode") {
+	case "add":
+		baieAjouter(w, r, d)
+	case "reserve":
+		baieReserver(w, r, d)
+	default:
+		s, b, ok := baieDeLaRequete(w, r, d)
+		if !ok {
+			return
+		}
+		l, err := Equipements(r.Context(), d, s.ID)
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		saisie := strings.TrimSpace(r.PostFormValue("choix"))
+		r.PostForm.Set("mode", "place")
+		r.PostForm.Del("equipement")
+		for _, c := range choixDeBaie(l, b.ID) {
+			if strings.EqualFold(c.Label, saisie) {
+				r.PostForm.Set("equipement", strconv.FormatInt(c.ID, 10))
+				break
+			}
+		}
+		baiePlacer(w, r, d)
 	}
 }
 

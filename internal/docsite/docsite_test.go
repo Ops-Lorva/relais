@@ -699,24 +699,50 @@ func TestBaieAjouterDeplacer(t *testing.T) {
 		t.Error("réserve non déplacée")
 	}
 	corps := envoyer("GET", "/sites/1/racks/1", nil, "marc").Body.String()
-	for _, m := range []string{`action="/sites/1/racks/1/move"`, `action="/sites/1/racks/1/add"`, `src="/static/js/baie.js"`, "Multiprise",
+	for _, m := range []string{`action="/sites/1/racks/1/move"`, `action="/sites/1/racks/1/put"`, `href="/sites/1/racks/1?add=1" data-ajout`, `src="/static/js/baie.js"`, "Multiprise",
 		`class="eq autre multiprise" draggable="true" data-quoi="e" data-id="4" data-u="2" data-h="2"`, `data-quoi="r" data-id="1" data-u="11"`,
-		`<option value="2" data-t="Cœur 10.60.0.2`, "Cœur · 10.60.0.2"} {
+		`<option value="Cœur · 10.60.0.2">`, `name="mode" value="place" checked`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("vue sans %q", m)
 		}
 	}
-	if strings.Contains(corps, `<option value="1"`) {
+	if strings.Contains(corps, `<option value="Caméra hall`) {
 		t.Error("caméra proposée au placement")
 	}
 	lecture := envoyer("GET", "/sites/1/racks/1", nil, "zoe").Body.String()
-	for _, m := range []string{"draggable", "baie.js", "/move", "/add"} {
+	for _, m := range []string{"draggable", "baie.js", "/move", "/put", "<dialog", "add=1"} {
 		if strings.Contains(lecture, m) {
 			t.Errorf("lecture seule avec %q", m)
 		}
 	}
 	if w := envoyer("POST", "/sites/1/racks/1/move", url.Values{"quoi": {"e"}, "id": {"4"}, "u": {"5"}}, "zoe"); w.Code != http.StatusForbidden {
 		t.Errorf("déplacement sans le droit : %d", w.Code)
+	}
+	// Fenêtre d'ajout : un seul formulaire, trois modes. L'équipement se
+	// désigne par son label (nom · adresse), sans égard à la casse.
+	mettre := func(f url.Values, code int) string {
+		t.Helper()
+		w := envoyer("POST", "/sites/1/racks/1/put", f, "marc")
+		if w.Code != code {
+			t.Errorf("fenêtre %v : %d", f, w.Code)
+		}
+		return w.Body.String()
+	}
+	mettre(url.Values{"mode": {"place"}, "choix": {"cœur · 10.60.0.2"}, "u": {"15"}, "a": {""}}, http.StatusSeeOther)
+	mettre(url.Values{"mode": {"add"}, "nom": {"PP-C"}, "type": {"panneau-fibre-duplex"}, "u": {"16"}, "a": {""}}, http.StatusSeeOther)
+	mettre(url.Values{"mode": {"reserve"}, "libelle": {"Opérateur"}, "u": {"17"}, "a": {"18"}}, http.StatusSeeOther)
+	refus := mettre(url.Values{"mode": {"place"}, "choix": {"Caméra hall · 10.60.0.9"}, "u": {"8"}, "a": {""}}, http.StatusBadRequest)
+	for _, m := range []string{`id="ajout" open>`, `name="choix" value="Caméra hall · 10.60.0.9"`, `name="u" value="8"`, `name="mode" value="place" checked`} {
+		if !strings.Contains(refus, m) {
+			t.Errorf("refus sans %q", m)
+		}
+	}
+	refus = mettre(url.Values{"mode": {"reserve"}, "libelle": {""}, "u": {"8"}, "a": {""}}, http.StatusBadRequest)
+	if !strings.Contains(refus, `name="mode" value="reserve" checked`) {
+		t.Error("refus : mode non repris")
+	}
+	if n := compter(t, d, `SELECT (SELECT COUNT(*) FROM site_equipements WHERE baie_id = 1 AND position_u IN (15, 16)) + (SELECT COUNT(*) FROM site_baie_reserves WHERE position_u = 17 AND hauteur_u = 2)`); n != 3 {
+		t.Errorf("fenêtre d'ajout : %d éléments posés", n)
 	}
 	// La multiprise garde sa variante quand sa fiche est enregistrée.
 	fiche := envoyer("GET", "/sites/1/equipment/4", nil, "marc").Body.String()
@@ -799,7 +825,7 @@ func TestBaies(t *testing.T) {
 			t.Errorf("vue de face en lecture avec %q", m)
 		}
 	}
-	if corps := envoyer("GET", "/sites/1/racks/33?u=12", nil, "marc").Body.String(); !strings.Contains(corps, `name="u" value="12"`) || !strings.Contains(corps, `href="/sites/1/racks/33?u=41#placer"`) {
+	if corps := envoyer("GET", "/sites/1/racks/33?u=12", nil, "marc").Body.String(); !strings.Contains(corps, `name="u" value="12"`) || !strings.Contains(corps, `href="/sites/1/racks/33?u=41" data-u="41"`) || !strings.Contains(corps, `id="ajout" open>`) {
 		t.Error("placement prérempli")
 	}
 	if corps := envoyer("GET", "/sites/1/equipment", nil, "marc").Body.String(); !strings.Contains(corps, `<a href="/sites/1/racks/33">MDF</a> <span class="mono muted">U40</span>`) {
@@ -833,7 +859,7 @@ func TestBaies(t *testing.T) {
 		t.Errorf("réservation sans le droit : %d", w.Code)
 	}
 	corps = envoyer("GET", "/sites/1/racks/33", nil, "marc").Body.String()
-	for _, m := range []string{"9/42U", `class="eq reserve" draggable="true" data-quoi="r" data-id="1" data-u="20" data-h="4" style="grid-row:20 / span 4"><b>Opérateur</b>`, `action="/sites/1/racks/33/reserve/1/retire"`, `action="/sites/1/racks/33/reserve"`} {
+	for _, m := range []string{"9/42U", `class="eq reserve" draggable="true" data-quoi="r" data-id="1" data-u="20" data-h="4" style="grid-row:20 / span 4"><b>Opérateur</b>`, `action="/sites/1/racks/33/reserve/1/retire"`, `action="/sites/1/racks/33/put"`, `id="ajout"><form`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("vue de face sans %q", m)
 		}

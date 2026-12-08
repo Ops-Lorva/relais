@@ -1,6 +1,17 @@
 {{define "contenu"}}{{with .Donnees}}{{$b := .Baie}}{{$d := .}}{{$base := print .Site.CheminBaies "/" $b.ID}}{{template "tete-site" .Tete}}
-<div class="ph"><h2 class="h2" style="margin:0"><a href="{{.Site.CheminBaies}}">{{t "ui.site.tab.racks"}}</a> / {{$b.Nom}}</h2>{{if .Ecrit}}<div class="r"><a class="btn" href="{{$base}}/edit">{{t "sitedoc.edit"}}</a></div>{{end}}</div>
-{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+<div class="ph"><h2 class="h2" style="margin:0"><a href="{{.Site.CheminBaies}}">{{t "ui.site.tab.racks"}}</a> / {{$b.Nom}}</h2>{{if .Ecrit}}<div class="r"><a class="btn pri" href="{{$base}}?add=1" data-ajout>+ {{t "sitedoc.rack.add"}}</a> <a class="btn" href="{{$base}}/edit">{{t "sitedoc.edit"}}</a></div>{{end}}</div>
+{{if not (and .Ecrit .Ouvert)}}{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}{{end}}
+{{- if .Ecrit}}
+<dialog class="dlg baie-dlg" id="ajout"{{if .Ouvert}} open{{end}}><form method="post" action="{{$base}}/put" autocomplete="off">
+<div class="tete"><h3>{{t "sitedoc.rack.add_title"}}</h3><a class="x" href="{{$base}}" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></div>
+{{with $.Message}}<p style="margin:0"><span class="badge ko">{{.}}</span></p>{{end}}
+<div class="seg modes">{{range $m := .Modes}}<label><input type="radio" name="mode" value="{{$m}}"{{if eq $m $d.Mode}} checked{{end}}>{{t (print "sitedoc.rack.mode." $m)}}</label>{{end}}</div>
+<div class="m m-place"><input class="in" type="text" name="choix" value="{{.Saisie}}" list="equipements-baie" placeholder="{{t "sitedoc.rack.search"}}" aria-label="{{t "sitedoc.rack.search"}}"><datalist id="equipements-baie">{{range .Choix}}<option value="{{.Label}}"{{with .Aide}} label="{{.}}"{{end}}></option>{{end}}</datalist></div>
+<div class="m m-add"><input class="in" type="text" name="nom" value="{{.Nom}}" maxlength="80" placeholder="{{t "sitedoc.field.name"}}" aria-label="{{t "sitedoc.field.name"}}"><select class="sel" name="type" aria-label="{{t "sitedoc.field.type"}}">{{range .Types}}<option value="{{.}}"{{if eq . $d.Type}} selected{{end}}>{{t (print "sitedoc.type." .)}}</option>{{end}}</select></div>
+<div class="m m-reserve"><input class="in" type="text" name="libelle" value="{{.Libelle}}" maxlength="80" placeholder="{{t "sitedoc.field.reserve_label"}}" aria-label="{{t "sitedoc.field.reserve_label"}}"></div>
+<div class="us"><input class="in mono" type="text" name="u" value="{{.U}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.from"}}" aria-label="{{t "sitedoc.field.unit_from"}}" title="{{t "sitedoc.field.unit_from"}}" required><input class="in mono" type="text" name="a" value="{{.A}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.to"}}" aria-label="{{t "sitedoc.field.unit_to"}}" title="{{t "sitedoc.field.unit_to"}}"><button class="btn pri" type="submit">{{t "sitedoc.rack.add"}}</button></div>
+</form></dialog>
+{{- end}}
 <dl class="faits">
 <div><dt>{{t "sitedoc.field.height"}}</dt><dd class="mono">{{$b.Hauteur}}U</dd></div>
 <div><dt>{{t "sitedoc.field.location"}}</dt><dd>{{or $b.Emplacement "—"}}</dd></div>
@@ -10,33 +21,14 @@
 <div class="baie-page">
 <div class="baie"{{if .Ecrit}} data-baie{{end}} style="grid-template-rows:repeat({{$b.Hauteur}},26px)">
 {{- range .Unites}}<span class="u mono" data-u="{{.U}}" style="grid-row:{{.Ligne}}">{{.U}}</span>{{end}}
-{{- range .Libres}}{{if $d.Ecrit}}<a class="vide" draggable="false" style="grid-row:{{.Ligne}}" href="{{$base}}?u={{.U}}#placer" aria-label="U{{.U}}"></a>{{else}}<span class="vide" style="grid-row:{{.Ligne}}"></span>{{end}}{{end}}
+{{- range .Libres}}{{if $d.Ecrit}}<a class="vide" draggable="false" style="grid-row:{{.Ligne}}" href="{{$base}}?u={{.U}}" data-u="{{.U}}" aria-label="U{{.U}}"></a>{{else}}<span class="vide" style="grid-row:{{.Ligne}}"></span>{{end}}{{end}}
 {{- range .Blocs}}<div class="eq {{.Type}}{{with .Variante}} {{.}}{{end}}"{{if $d.Ecrit}} draggable="true" data-quoi="e" data-id="{{.ID}}" data-u="{{.PositionU}}" data-h="{{.HauteurU}}"{{end}} style="grid-row:{{.Ligne}} / span {{.HauteurU}}"><a{{if $d.Ecrit}} draggable="false"{{end}} href="{{$d.Site.CheminEquipements}}/{{.ID}}">{{.Nom}}</a><span class="muted">{{t (print "sitedoc.type." .Genre)}}{{with .Adresse}} · <span class="mono">{{.}}</span>{{end}}</span>
 {{- if $d.Ecrit}}<form method="post" action="{{$base}}/unplace/{{.ID}}"><button class="btn sm" type="submit" title="{{t "sitedoc.rack.unplace"}}" aria-label="{{t "sitedoc.rack.unplace"}} {{.Nom}}">×</button></form>{{end}}</div>{{end}}
 {{- range .Reserves}}<div class="eq reserve"{{if $d.Ecrit}} draggable="true" data-quoi="r" data-id="{{.ID}}" data-u="{{.PositionU}}" data-h="{{.HauteurU}}"{{end}} style="grid-row:{{.Ligne}} / span {{.HauteurU}}"><b>{{.Libelle}}</b><span class="muted">{{t "sitedoc.rack.reserved"}}</span>
 {{- if $d.Ecrit}}<form method="post" action="{{$base}}/reserve/{{.ID}}/retire"><button class="btn sm" type="submit" title="{{t "sitedoc.rack.release"}}" aria-label="{{t "sitedoc.rack.release"}} {{.Libelle}}">×</button></form>{{end}}</div>{{end}}
 </div>
 <div class="baie-cote">
-{{- if .Ecrit}}
-<form id="deplacer" method="post" action="{{$base}}/move" hidden><input type="hidden" name="quoi"><input type="hidden" name="id"><input type="hidden" name="u"></form>
-<form id="placer" class="placer" method="post" action="{{$base}}/place" autocomplete="off">
-<input class="in lib" type="search" data-cherche placeholder="{{t "sitedoc.rack.search"}}" aria-label="{{t "sitedoc.rack.search"}}" hidden>
-<select class="sel" name="equipement" aria-label="{{t "sitedoc.field.equipment"}}" required><option value="">{{t "sitedoc.field.equipment"}}</option>{{range .Equipements}}{{if and .Rackable (ne .BaieID $b.ID)}}<option value="{{.ID}}" data-t="{{.Nom}} {{.Adresse}}{{range .Autres}} {{.Adresse}}{{end}} {{.Marque}} {{.Modele}}">{{.Nom}}{{with .Adresse}} · {{.}}{{end}}{{with .Baie}} · {{.}}{{end}}</option>{{end}}{{end}}</select>
-<input class="in mono" type="text" name="u" value="{{.U}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.from"}}" aria-label="{{t "sitedoc.field.unit_from"}}" title="{{t "sitedoc.field.unit_from"}}" required{{if .U}} autofocus{{end}}>
-<input class="in mono" type="text" name="a" value="{{.A}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.to"}}" aria-label="{{t "sitedoc.field.unit_to"}}" title="{{t "sitedoc.field.unit_to"}}">
-<button class="btn pri" type="submit">{{t "sitedoc.rack.place"}}</button></form>
-<form class="placer" method="post" action="{{$base}}/add" autocomplete="off">
-<input class="in lib" type="text" name="nom" value="{{.Nom}}" maxlength="80" placeholder="{{t "sitedoc.rack.new_item"}}" aria-label="{{t "sitedoc.rack.new_item"}}" required>
-<select class="sel" name="type" aria-label="{{t "sitedoc.field.type"}}">{{range .Types}}<option value="{{.}}"{{if eq . $d.Type}} selected{{end}}>{{t (print "sitedoc.type." .)}}</option>{{end}}</select>
-<input class="in mono" type="text" name="u" value="{{.U}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.from"}}" aria-label="{{t "sitedoc.field.unit_from"}}" title="{{t "sitedoc.field.unit_from"}}" required>
-<input class="in mono" type="text" name="a" value="{{.A}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.to"}}" aria-label="{{t "sitedoc.field.unit_to"}}" title="{{t "sitedoc.field.unit_to"}}">
-<button class="btn" type="submit">{{t "sitedoc.rack.add"}}</button></form>
-<form class="placer" method="post" action="{{$base}}/reserve" autocomplete="off">
-<input class="in lib" type="text" name="libelle" maxlength="80" placeholder="{{t "sitedoc.field.reserve_label"}}" aria-label="{{t "sitedoc.field.reserve_label"}}" required>
-<input class="in mono" type="text" name="u" value="{{.U}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.from"}}" aria-label="{{t "sitedoc.field.unit_from"}}" title="{{t "sitedoc.field.unit_from"}}" required>
-<input class="in mono" type="text" name="a" value="{{.A}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.to"}}" aria-label="{{t "sitedoc.field.unit_to"}}" title="{{t "sitedoc.field.unit_to"}}">
-<button class="btn" type="submit">{{t "sitedoc.rack.reserve"}}</button></form>
-{{- end}}
+{{- if .Ecrit}}<form id="deplacer" method="post" action="{{$base}}/move" hidden><input type="hidden" name="quoi"><input type="hidden" name="id"><input type="hidden" name="u"></form>{{end}}
 <div class="photos">
 {{- range .Photos}}<figure><a href="{{$base}}/photos/{{.ID}}" target="_blank" rel="noopener"><img src="{{$base}}/photos/{{.ID}}" alt="{{$b.Nom}}" loading="lazy"></a>{{if $d.Ecrit}}<form method="post" action="{{$base}}/photos/{{.ID}}/retire"><button class="btn sm" type="submit">{{t "sitedoc.retire"}}</button></form>{{end}}</figure>{{end}}
 </div>

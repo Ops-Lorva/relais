@@ -1,32 +1,42 @@
 // Vue de face d'une baie ([data-baie]) : glisser un élément (.eq) sur une
 // autre unité le déplace, par le formulaire #deplacer ; l'unité saisie
-// reste sous le pointeur. Champ [data-cherche] : filtre la liste des
-// équipements à placer, par nom ou adresse. Sans JS, la liste complète et
-// les champs « de U à U » restent.
+// reste sous le pointeur. Fenêtre d'ajout (dialog#ajout) : un clic sur une
+// unité libre ou sur [data-ajout] l'ouvre en modale, l'unité préremplie.
+// Sans JS, ces liens rechargent la page, qui l'affiche ouverte.
 (function () {
   'use strict';
 
-  function replier(s) {
-    return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  }
-
   document.addEventListener('DOMContentLoaded', function () {
-    var champ = document.querySelector('[data-cherche]');
-    if (champ) {
-      var liste = champ.form.elements.equipement;
-      var choix = Array.prototype.slice.call(liste.options, 1);
-      var tete = liste.options[0];
-      champ.hidden = false;
-      champ.addEventListener('input', function () {
-        var mots = replier(champ.value).split(/\s+/).filter(Boolean);
-        var vus = choix.filter(function (o) {
-          var t = replier(o.dataset.t || o.textContent);
-          return mots.every(function (m) { return t.indexOf(m) >= 0; });
-        });
-        while (liste.options.length > 1) liste.remove(1);
-        vus.forEach(function (o) { liste.add(o); });
-        tete.textContent = tete.textContent.replace(/ \(\d+\)$/, '') + (mots.length ? ' (' + vus.length + ')' : '');
-        liste.value = mots.length && vus.length === 1 ? vus[0].value : '';
+    var dlg = document.getElementById('ajout');
+    if (dlg && dlg.showModal) {
+      var ouvrir = function (u) {
+        if (dlg.open) dlg.close();
+        if (u !== null) {
+          dlg.querySelector('[name=u]').value = u;
+          dlg.querySelector('[name=a]').value = '';
+        }
+        dlg.showModal();
+        var mode = dlg.querySelector('[name=mode]:checked');
+        var champ = dlg.querySelector('.m-' + (mode ? mode.value : 'place') + ' input');
+        if (champ) champ.focus();
+      };
+      // Affichée par le serveur (unité dans l'adresse, saisie refusée) :
+      // reprise en modale.
+      if (dlg.hasAttribute('open')) ouvrir(null);
+      document.addEventListener('click', function (e) {
+        var t = e.target.closest ? e.target.closest('a.vide[data-u],[data-ajout],[data-fermer]') : null;
+        if (t) {
+          e.preventDefault();
+          if (t.hasAttribute('data-fermer')) dlg.close();
+          else ouvrir(t.hasAttribute('data-u') ? t.dataset.u : null);
+        } else if (e.target === dlg) {
+          dlg.close(); // clic sur le fond
+        }
+      });
+      dlg.addEventListener('change', function (e) {
+        if (e.target.name !== 'mode') return;
+        var champ = dlg.querySelector('.m-' + e.target.value + ' input');
+        if (champ) champ.focus();
       });
     }
 
