@@ -121,6 +121,9 @@ details.acc>summary::-webkit-details-marker{display:none}
 details.acc>summary::after{content:"▸";margin-left:auto}
 details.acc[open]>summary::after{content:"▾"}
 .ouverts{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:4px 12px}
+.form1:has(select[name=type] option:checked:not([value=switch],[value=routeur],[value=pare-feu],[value=onduleur])) .du-catalogue{display:none}
+.marques{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;padding:0}
+.fiche-cote .modele-img{display:block;max-width:100%;height:auto;border-radius:4px}
 .baie-note{max-width:620px;margin:0 0 18px}
 .baie-note textarea{resize:vertical}
 .baie-note-lue{white-space:pre-wrap;margin:0 0 18px;max-width:620px}

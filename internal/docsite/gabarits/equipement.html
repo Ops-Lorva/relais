@@ -5,6 +5,7 @@
 <div class="fiche-eq"><div class="card"><form id="f-equipement" method="post" action="{{$action}}" autocomplete="off"><fieldset class="form1 g3 fs0"{{if not .Ecrit}} disabled{{end}}>
 <label>{{t "sitedoc.field.name"}}<input class="in" type="text" name="nom" value="{{$x.Nom}}" required{{if not $x.ID}} autofocus{{end}}></label>
 <label>{{t "sitedoc.field.type"}}<select class="sel" name="type">{{range .Types}}<option value="{{.}}"{{if eq . $x.Genre}} selected{{end}}>{{t (print "sitedoc.type." .)}}</option>{{end}}</select></label>
+{{if or .ModelesCatalogue $x.ModeleRef}}<label class="du-catalogue">{{t "sitedoc.field.catalog_model"}}<input class="in" type="text" name="modele_ref" value="{{$x.ModeleRef}}" list="modeles-catalogue" autocomplete="off" spellcheck="false"><datalist id="modeles-catalogue">{{range .ModelesCatalogue}}<option value="{{.}}">{{end}}</datalist></label>{{end}}
 <label>{{t "sitedoc.field.brand"}}<input class="in" type="text" name="marque" value="{{$x.Marque}}"></label>
 <label>{{t "sitedoc.field.model"}}<input class="in" type="text" name="modele" value="{{$x.Modele}}"></label>
 <label>{{t "sitedoc.field.serial"}}<input class="in mono" type="text" name="numero_serie" value="{{$x.NumeroSerie}}" spellcheck="false"></label>
@@ -21,8 +22,9 @@
 <tr><td><input class="in mono" type="text" name="if_nom" value="{{.Nom}}" spellcheck="false" aria-label="{{t "sitedoc.field.interface"}}"></td><td><input class="in mono" type="text" name="if_adresse" value="{{.Adresse}}" spellcheck="false" aria-label="{{t "sitedoc.field.address"}}"></td><td>{{with .Reseau.Nom}}{{.}}{{end}}{{if .Reseau.VLAN}} <span class="muted">VLAN {{.Reseau.VLAN}}</span>{{end}}</td></tr>
 {{- end}}
 </tbody></table></div></fieldset></form></div>
-{{- if or $x.BaieID .Vu.Existe}}
+{{- if or $x.BaieID .Vu.Existe .Image}}
 <aside class="card fiche-cote">
+{{- if .Image}}<img class="modele-img" src="{{$action}}/image/front" alt="{{$x.Modele}}" loading="lazy">{{end}}
 {{- if $x.BaieID}}<dl class="faits"><div><dt>{{t "sitedoc.field.rack"}}</dt><dd><a href="{{.Site.CheminBaies}}/{{$x.BaieID}}">{{$x.Baie}}</a> <span class="mono muted">U{{$x.PositionU}}{{if gt $x.HauteurU 1}}–{{$x.HautU}}{{end}}</span></dd></div></dl>{{end}}
 {{- if .Vu.Existe}}
 <dl class="faits"><div><dt>{{t "sitedoc.survey"}}</dt><dd><a href="{{.Vu.Chemin}}">{{date .Vu.Le}}</a></dd></div>

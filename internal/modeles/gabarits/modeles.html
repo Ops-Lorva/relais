@@ -1,0 +1,17 @@
+{{define "titre"}}{{t "ui.settings.models"}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
+<div class="split">{{template "sousnav-reglages" (sousnav $.Utilisateur "models")}}<div class="stack">
+{{with .Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+<div class="card"><h2>{{t "models.brands"}}{{if $v.MajLe}}<span class="r muted" style="font-weight:400;font-size:12px">{{depuis $v.MajLe}}</span>{{end}}</h2>
+<form class="inl" method="get" action="/settings/models" role="search" style="display:flex;gap:8px;max-width:420px"><input class="in" type="search" name="q" value="{{$v.Q}}" placeholder="{{t "models.search"}}" aria-label="{{t "models.search"}}" autocomplete="off"{{if not $v.Suivies}} autofocus{{end}}><button class="btn" type="submit">{{t "models.search.go"}}</button></form>
+{{- if $v.Trouvees}}
+<ul class="marques">{{range $v.Trouvees}}<li><form method="post" action="/settings/models/follow"><input type="hidden" name="marque" value="{{.Nom}}"><button class="btn sm" type="submit">+ {{.Nom}}</button></form></li>{{end}}</ul>
+{{- else if $v.Q}}<div><span class="badge">{{t "models.none"}}</span></div>{{end}}
+{{- if $v.Suivies}}
+<div class="tw" style="margin-top:14px"><table class="t">
+<thead><tr><th>{{t "models.col.brand"}}</th><th>{{t "models.col.models"}}</th><th>{{t "models.col.updated"}}</th><th><span class="sr">{{t "models.col.actions"}}</span></th></tr></thead>
+<tbody>{{range $v.Suivies}}<tr class="nolink"><td><b>{{.Nom}}</b></td><td class="mono">{{.Modeles}}</td><td>{{if .MajLe}}{{depuis .MajLe}}{{else}}—{{end}}</td>
+<td class="acts2"><form method="post" action="/settings/models/unfollow"><input type="hidden" name="marque" value="{{.Nom}}"><button class="btn sm" type="submit">{{t "models.unfollow"}}</button></form></td></tr>{{end}}</tbody></table></div>
+{{- end}}
+</div></div></div>{{end}}
+{{template "contenu" .}}

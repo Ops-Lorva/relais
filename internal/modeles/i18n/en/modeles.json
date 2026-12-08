@@ -1,0 +1,13 @@
+{
+  "models.brands": "Followed brands",
+  "models.search": "Brand",
+  "models.search.go": "Search",
+  "models.none": "No brand by that name",
+  "models.col.brand": "Brand",
+  "models.col.models": "Models",
+  "models.col.updated": "Updated",
+  "models.col.actions": "Actions",
+  "models.unfollow": "Remove",
+  "models.error.brand": "Unknown brand",
+  "models.error.unreachable": "Model catalogue unreachable"
+}

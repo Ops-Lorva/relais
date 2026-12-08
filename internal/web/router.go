@@ -20,6 +20,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/identifiants"
 	"github.com/Ops-Lorva/relais/internal/majagent"
+	"github.com/Ops-Lorva/relais/internal/modeles"
 	"github.com/Ops-Lorva/relais/internal/notifications"
 	"github.com/Ops-Lorva/relais/internal/operations"
 	"github.com/Ops-Lorva/relais/internal/outils"
@@ -66,6 +67,7 @@ func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 		bastion.Register,
 		notifications.Register,
 		sources.Register,
+		modeles.Register,
 		sauvegardes.Register,
 		profils.Register,
 		outils.Register,

@@ -70,6 +70,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /sites/{id}/equipment/new", ecrire(equipementPage))
 	mux.HandleFunc("POST /sites/{id}/equipment/new", ecrire(equipementEnregistrer))
 	mux.HandleFunc("GET /sites/{id}/equipment/{oid}", avec(equipementPage))
+	mux.HandleFunc("GET /sites/{id}/equipment/{oid}/image/{face}", avec(equipementImage))
 	mux.HandleFunc("POST /sites/{id}/equipment/{oid}", ecrire(equipementEnregistrer))
 	mux.HandleFunc("POST /sites/{id}/equipment/{oid}/ports", ecrire(portsEnregistrer))
 	mux.HandleFunc("POST /sites/{id}/equipment/{oid}/retire", ecrire(equipementRetirer))

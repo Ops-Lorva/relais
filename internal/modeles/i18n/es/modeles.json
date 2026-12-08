@@ -1,0 +1,13 @@
+{
+  "models.brands": "Marcas seguidas",
+  "models.search": "Marca",
+  "models.search.go": "Buscar",
+  "models.none": "Ninguna marca con ese nombre",
+  "models.col.brand": "Marca",
+  "models.col.models": "Modelos",
+  "models.col.updated": "Actualizado",
+  "models.col.actions": "Acciones",
+  "models.unfollow": "Quitar",
+  "models.error.brand": "Marca desconocida",
+  "models.error.unreachable": "Catálogo de modelos inaccesible"
+}

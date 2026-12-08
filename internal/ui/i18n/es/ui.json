@@ -33,6 +33,7 @@
   "ui.settings.users": "Usuarios",
   "ui.settings.notifications": "Notificaciones",
   "ui.settings.sources": "Fuentes y firma",
+  "ui.settings.models": "Modelos de equipos",
   "ui.settings.data": "Datos",
   "ui.device.no_site": "Sin sitio",
   "ui.device.online": "En línea",

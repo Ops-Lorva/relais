@@ -1,0 +1,13 @@
+{
+  "models.brands": "Marques suivies",
+  "models.search": "Marque",
+  "models.search.go": "Chercher",
+  "models.none": "Aucune marque à ce nom",
+  "models.col.brand": "Marque",
+  "models.col.models": "Modèles",
+  "models.col.updated": "Mis à jour",
+  "models.col.actions": "Actions",
+  "models.unfollow": "Retirer",
+  "models.error.brand": "Marque inconnue",
+  "models.error.unreachable": "Catalogue de modèles injoignable"
+}

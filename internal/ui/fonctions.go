@@ -260,6 +260,7 @@ var pagesReglages = []struct{ Cle, URL, Droit string }{
 	{"users", "/settings/users", droits.UtilisateursGerer},
 	{"notifications", "/settings/notifications", droits.ReglagesGerer},
 	{"sources", "/settings/sources", droits.ScriptsGerer},
+	{"models", "/settings/models", droits.ReglagesGerer},
 	{"data", "/settings/data", droits.ReglagesGerer},
 }
 
@@ -273,7 +274,7 @@ type SousnavReglages struct {
 // Flotte, Hub disent si un groupe de la sous-navigation a une page.
 func (s SousnavReglages) Flotte() bool { return s.Pages["devices"] || s.Pages["network"] }
 func (s SousnavReglages) Hub() bool {
-	return s.Pages["users"] || s.Pages["notifications"] || s.Pages["sources"] || s.Pages["data"]
+	return s.Pages["users"] || s.Pages["notifications"] || s.Pages["sources"] || s.Pages["models"] || s.Pages["data"]
 }
 
 func sousnavReglages(u *app.Utilisateur, cle string) SousnavReglages {

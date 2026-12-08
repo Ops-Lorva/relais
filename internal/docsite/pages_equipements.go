@@ -2,6 +2,8 @@ package docsite
 
 import (
 	"errors"
+	"github.com/Ops-Lorva/relais/internal/modeles"
+	"log"
 	"net/http"
 	"slices"
 	"strconv"
@@ -111,7 +113,11 @@ type equipementDonnees struct {
 		Ouverts []portOuvert
 		Chemin  string
 	}
-	Ecrit bool
+	// ModelesCatalogue : les modèles des marques suivies ; Image : une
+	// image de la face avant du modèle choisi est gardée.
+	ModelesCatalogue []string
+	Image            bool
+	Ecrit            bool
 }
 
 // portOuvert est un port réseau vu ouvert par un relevé ; Service : son
@@ -150,6 +156,15 @@ func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s s
 	x := equipementDonnees{Site: s, E: e, Ports: ports, Types: TypesFormulaire, Connecteurs: Connecteurs, Modes: Modes, Double: len(Faces(e.Type)) > 1,
 		Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter)}
 	var err error
+	if x.ModelesCatalogue, err = modeles.Choix(ctx, d); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if e.ModeleRef != "" {
+		if m, err := modeles.Lire(ctx, d, e.ModeleRef); err == nil {
+			x.Image = m.Avant
+		}
+	}
 	if x.Identifiants, err = identifiantsDuSite(ctx, d, s.ID); err != nil {
 		erreurInterne(w, r, err)
 		return
@@ -255,7 +270,42 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 		introuvable(w, r)
 		return
 	}
+	// Un modèle du catalogue, nouveau pour cette fiche, donne la marque,
+	// le modèle et le nombre de ports.
+	if slices.Contains(TypesAModele, e.Type) {
+		e.ModeleRef = strings.TrimSpace(r.PostFormValue("modele_ref"))
+	}
+	var ancien string
+	if e.ID > 0 {
+		if avant, err := lireEquipement(r.Context(), d, s.ID, e.ID); err == nil {
+			ancien = avant.ModeleRef
+		}
+	}
+	modele := modeles.Definition{}
+	if e.ModeleRef != "" && e.ModeleRef != ancien {
+		x, err := modeles.Choisir(r.Context(), d, e.ModeleRef)
+		switch {
+		case errors.Is(err, modeles.ErrIntrouvable):
+			afficherEquipement(w, r, d, s, e, r.PostFormValue("ports"), ErrSaisie{"sitedoc.error.model"})
+			return
+		case err != nil:
+			log.Printf("docsite: modèle %s : %v", e.ModeleRef, err)
+			afficherEquipement(w, r, d, s, e, r.PostFormValue("ports"), ErrSaisie{"sitedoc.error.model_unreachable"})
+			return
+		}
+		modele = x
+		e.Marque, e.Modele = x.Marque, x.Modele
+		if x.Reference != "" {
+			e.Modele = x.Reference
+		}
+		if len(x.Ports) > 0 {
+			e.Ports = len(x.Ports)
+		}
+	}
 	id, err := ecrireEquipement(r.Context(), d, app.UtilisateurDe(r.Context()), s, e)
+	if err == nil && e.ModeleRef != ancien {
+		err = appliquerModele(r.Context(), d, id, e.Type, modele)
+	}
 	var saisie ErrSaisie
 	switch {
 	case errors.As(err, &saisie):
@@ -266,6 +316,32 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 		// La fiche : c'est là que se documentent les ports.
 		http.Redirect(w, r, s.CheminEquipements()+"/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 	}
+}
+
+// equipementImage sert l'image gardée du modèle de l'équipement.
+func equipementImage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, ok := lireSite(w, r, d)
+	if !ok {
+		return
+	}
+	e, err := lireEquipement(r.Context(), d, s.ID, objet(r))
+	if err != nil || e.ModeleRef == "" {
+		introuvable(w, r)
+		return
+	}
+	face := FaceAvant
+	if r.PathValue("face") == "rear" {
+		face = FaceArriere
+	}
+	mime, contenu, err := modeles.Image(r.Context(), d, e.ModeleRef, face)
+	if err != nil {
+		introuvable(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Write(contenu)
 }
 
 func equipementRetirer(w http.ResponseWriter, r *http.Request, d *app.Deps) {

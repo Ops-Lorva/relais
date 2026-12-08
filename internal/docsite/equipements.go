@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/modeles"
 	"github.com/Ops-Lorva/relais/internal/oui"
 )
 
@@ -34,6 +35,10 @@ var Variantes = []string{"multiprise"}
 // TypesBaie : ce qui se crée depuis la vue d'une baie.
 var TypesBaie = []string{"panneau", "panneau-fibre-simplex", "panneau-fibre-duplex", "multiprise", "onduleur",
 	"switch", "routeur", "pare-feu", "serveur", "enregistreur", "autre"}
+
+// TypesAModele : les types qui se choisissent dans le catalogue de
+// modèles.
+var TypesAModele = []string{"switch", "routeur", "pare-feu", "onduleur"}
 
 // Rackable dit si l'équipement se propose au placement dans une baie :
 // ni caméra ni borne Wi‑Fi.
@@ -102,6 +107,8 @@ type Equipement struct {
 	BaieID              int64
 	Baie                string
 	PositionU, HauteurU int
+	// ModeleRef : le modèle du catalogue choisi pour lui, vide sans.
+	ModeleRef string
 }
 
 // HautU rend l'unité la plus haute qu'occupe l'équipement dans sa baie.
@@ -155,7 +162,7 @@ func (p *Port) lien(face string) *Lien {
 	return &p.Avant
 }
 
-const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports, e.support, e.variante, e.interfaces,
+const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports, e.support, e.variante, e.interfaces, e.modele_ref,
 	IFNULL(i.id, 0), IFNULL(i.nom, ''), IFNULL(b.id, 0), IFNULL(b.nom, ''), IFNULL(e.position_u, 0), e.hauteur_u,
 	(SELECT COUNT(DISTINCT p.numero) FROM site_ports p WHERE p.equipement_id = e.id AND p.numero <= e.ports AND (p.vers_equipement_id IS NOT NULL OR p.vers_texte != ''))
 	FROM site_equipements e
@@ -166,7 +173,7 @@ const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e
 func scannerEquipement(rows interface{ Scan(...any) error }) (Equipement, error) {
 	var e Equipement
 	var interfaces string
-	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports, &e.Support, &e.Variante, &interfaces,
+	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports, &e.Support, &e.Variante, &interfaces, &e.ModeleRef,
 		&e.IdentifiantID, &e.Identifiant, &e.BaieID, &e.Baie, &e.PositionU, &e.HauteurU, &e.Branches)
 	if err == nil && interfaces != "" {
 		_ = json.Unmarshal([]byte(interfaces), &e.Interfaces)
@@ -190,6 +197,34 @@ func Equipements(ctx context.Context, d *app.Deps, siteID int64) ([]Equipement, 
 		l = append(l, e)
 	}
 	return l, rows.Err()
+}
+
+// appliquerModele pose sur l'équipement id le modèle x du catalogue : sa
+// référence, le connecteur de chacun de ses ports et, tant qu'il n'est pas
+// dans une baie, sa hauteur. ref vide : l'équipement n'a plus de modèle.
+func appliquerModele(ctx context.Context, d *app.Deps, id int64, typ string, x modeles.Definition) error {
+	tx, err := d.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE site_equipements SET modele_ref = ? WHERE id = ?`, x.Ref, id); err != nil {
+		return err
+	}
+	if x.HauteurU > 0 {
+		if _, err := tx.ExecContext(ctx, `UPDATE site_equipements SET hauteur_u = ? WHERE id = ? AND baie_id IS NULL`, x.HauteurU, id); err != nil {
+			return err
+		}
+	}
+	if typ != "panneau" {
+		for k, c := range x.Ports {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO site_ports (equipement_id, numero, face, connecteur) VALUES (?, ?, 'avant', ?)
+				ON CONFLICT (equipement_id, numero, face) DO UPDATE SET connecteur = excluded.connecteur`, id, k+1, c); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
 }
 
 func lireEquipement(ctx context.Context, d *app.Deps, siteID, id int64) (Equipement, error) {

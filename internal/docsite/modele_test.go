@@ -1,0 +1,103 @@
+package docsite
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/Ops-Lorva/relais/internal/modeles"
+)
+
+// TestModeleDuCatalogue : un modèle choisi sur la fiche donne la marque,
+// le modèle, les ports et leur connecteur, et son image.
+func TestModeleDuCatalogue(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/device-types":
+			w.Write([]byte(`{"tree":[{"path":"ACME","type":"tree"}]}`))
+		case "/api/device-types/ACME":
+			w.Write([]byte(`{"tree":[{"path":"S8.yaml","type":"blob"}]}`))
+		case "/brut/device-types/ACME/S8.yaml":
+			w.Write([]byte("manufacturer: ACME\nmodel: Switch 8\nslug: acme-s8\npart_number: S8-POE\nu_height: 2\nfront_image: true\ninterfaces:\n" +
+				strings.Repeat("  - name: p\n    type: 1000base-t\n", 8) + "  - name: s\n    type: 10gbase-x-sfpp\n"))
+		case "/brut/elevation-images/ACME/acme-s8.front.png":
+			w.Write([]byte("\x89PNG\r\n\x1a\n0000"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	api, brut := modeles.API, modeles.Brut
+	modeles.API, modeles.Brut = srv.URL+"/api/", srv.URL+"/brut/"
+	defer func() { modeles.API, modeles.Brut = api, brut }()
+
+	d, envoyer := hub(t)
+	ctx := context.Background()
+	// Sans marque suivie, la fiche ne propose pas de modèle.
+	if c := envoyer("GET", "/sites/1/equipment/new", nil, "marc").Body.String(); strings.Contains(c, `name="modele_ref"`) {
+		t.Error("champ du catalogue sans marque suivie")
+	}
+	if err := modeles.RafraichirMarques(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	if err := modeles.Suivre(ctx, d, "ACME"); err != nil {
+		t.Fatal(err)
+	}
+	if c := envoyer("GET", "/sites/1/equipment/new", nil, "marc").Body.String(); !strings.Contains(c, `<option value="ACME/S8">`) {
+		t.Error("modèle absent de la fiche")
+	}
+	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"SW-01"}, "type": {"switch"}, "modele_ref": {"ACME/S8"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatalf("création : %d", w.Code)
+	}
+	var marque, modele, ref string
+	var ports, hauteur, rj, sfp int
+	if err := d.DB.QueryRow(`SELECT marque, modele, modele_ref, ports, hauteur_u,
+		(SELECT COUNT(*) FROM site_ports WHERE equipement_id = e.id AND connecteur = 'rj45'),
+		(SELECT COUNT(*) FROM site_ports WHERE equipement_id = e.id AND connecteur = 'sfp' AND numero = 9)
+		FROM site_equipements e WHERE nom = 'SW-01'`).Scan(&marque, &modele, &ref, &ports, &hauteur, &rj, &sfp); err != nil {
+		t.Fatal(err)
+	}
+	if marque != "ACME" || modele != "S8-POE" || ref != "ACME/S8" || ports != 9 || hauteur != 2 || rj != 8 || sfp != 1 {
+		t.Errorf("fiche : %s %s %s, %d ports, %dU, %d rj45, %d sfp", marque, modele, ref, ports, hauteur, rj, sfp)
+	}
+	c := envoyer("GET", "/sites/1/equipment/1", nil, "marc").Body.String()
+	for _, m := range []string{`name="modele_ref" value="ACME/S8"`, `src="/sites/1/equipment/1/image/front"`, `<option value="rj45" selected>`} {
+		if !strings.Contains(c, m) {
+			t.Errorf("fiche sans %q", m)
+		}
+	}
+	if w := envoyer("GET", "/sites/1/equipment/1/image/front", nil, "zoe"); w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/png" {
+		t.Errorf("image : %d %s", w.Code, w.Header().Get("Content-Type"))
+	}
+	if w := envoyer("GET", "/sites/1/equipment/1/image/rear", nil, "zoe"); w.Code != http.StatusNotFound {
+		t.Errorf("image arrière : %d", w.Code)
+	}
+	// Réenregistrer la fiche ne réapplique pas le modèle : un connecteur
+	// corrigé à la main reste.
+	if _, err := d.DB.Exec(`UPDATE site_ports SET connecteur = 'sfp' WHERE equipement_id = 1 AND numero = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if w := envoyer("POST", "/sites/1/equipment/1", url.Values{"nom": {"SW-01"}, "type": {"switch"}, "modele_ref": {"ACME/S8"}, "marque": {"ACME"}, "modele": {"S8-POE"}, "ports": {"9"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatalf("réenregistrement : %d", w.Code)
+	}
+	var n int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM site_ports WHERE equipement_id = 1 AND numero = 1 AND connecteur = 'sfp'`).Scan(&n)
+	if n != 1 {
+		t.Error("modèle réappliqué à l'enregistrement")
+	}
+	// Modèle inconnu : refus, rien n'est écrit.
+	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"SW-02"}, "type": {"switch"}, "modele_ref": {"ACME/Absent"}}, "marc"); w.Code != http.StatusBadRequest {
+		t.Errorf("modèle inconnu : %d", w.Code)
+	}
+	// Un panneau ne prend pas de modèle.
+	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"PP-01"}, "type": {"panneau"}, "modele_ref": {"ACME/S8"}, "ports": {"24"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatalf("panneau : %d", w.Code)
+	}
+	d.DB.QueryRow(`SELECT modele_ref FROM site_equipements WHERE nom = 'PP-01'`).Scan(&ref)
+	if ref != "" {
+		t.Errorf("panneau avec modèle %q", ref)
+	}
+}

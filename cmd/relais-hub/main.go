@@ -42,6 +42,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/deuxfa"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/majagent"
+	"github.com/Ops-Lorva/relais/internal/modeles"
 	"github.com/Ops-Lorva/relais/internal/notifications"
 	"github.com/Ops-Lorva/relais/internal/operations"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
@@ -350,6 +351,7 @@ func servir() error {
 	notifications.Demarrer(ctx, d)
 	techniciens.Demarrer(ctx, d)
 	sources.Demarrer(ctx, d)
+	modeles.Demarrer(ctx, d)
 	sauvegardes.Demarrer(ctx, d)
 	profils.Demarrer(ctx, d)
 	clesssh.Demarrer(ctx, d)
