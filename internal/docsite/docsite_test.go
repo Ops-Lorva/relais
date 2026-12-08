@@ -626,7 +626,7 @@ func TestReleve(t *testing.T) {
 		t.Fatalf("fiche déduite des ports : %v", err)
 	}
 	corps = envoyer("GET", "/sites/1/equipment/"+strconv.FormatInt(id, 10), nil, "marc").Body.String()
-	if !strings.Contains(corps, `<dd class="mono">80, 554</dd>`) || !strings.Contains(corps, "/tools/runs/o-ports") {
+	if !strings.Contains(corps, `<span class="badge mono">2</span></summary><ul class="ouverts"><li><span class="mono">80</span> <span class="muted">HTTP</span></li><li><span class="mono">554</span> <span class="muted">RTSP</span></li></ul></details>`) || !strings.Contains(corps, "/tools/runs/o-ports") {
 		t.Error("fiche sans les ports ouverts")
 	}
 	// Scan en cours : le bouton laisse la place au suivi.
@@ -758,20 +758,12 @@ func TestBaieAjouterDeplacer(t *testing.T) {
 	if w := envoyer("POST", "/sites/1/racks/1/note", url.Values{"note": {"x"}}, "zoe"); w.Code != http.StatusForbidden {
 		t.Errorf("note sans le droit : %d", w.Code)
 	}
-	// Fiche : la baie s'affiche dans le panneau de droite, les ports dans
-	// un accordéon replié, déplié au retour d'un enregistrement des ports.
-	envoyer("POST", "/sites/1/equipment/2", url.Values{"nom": {"Cœur"}, "type": {"switch"}, "ports": {"8"}, "adresse": {"10.60.0.2"}}, "marc")
+	// Fiche : la baie s'affiche dans le panneau de droite.
 	f2 := envoyer("GET", "/sites/1/equipment/2", nil, "marc").Body.String()
-	for _, m := range []string{`<aside class="card fiche-cote">`, `<a href="/sites/1/racks/1">IDF-10</a> <span class="mono muted">U15</span>`, `<details class="acc" id="ports"><summary>`, `<span class="badge mono">0/8</span>`} {
+	for _, m := range []string{`<aside class="card fiche-cote">`, `<a href="/sites/1/racks/1">IDF-10</a> <span class="mono muted">U15</span>`} {
 		if !strings.Contains(f2, m) {
 			t.Errorf("fiche sans %q", m)
 		}
-	}
-	if w := envoyer("POST", "/sites/1/equipment/2/ports", url.Values{"l_1": {"Montée"}}, "marc"); w.Header().Get("Location") != "/sites/1/equipment/2?ports=1#ports" {
-		t.Errorf("retour des ports : %q", w.Header().Get("Location"))
-	}
-	if c := envoyer("GET", "/sites/1/equipment/2?ports=1", nil, "marc").Body.String(); !strings.Contains(c, `<details class="acc" id="ports" open>`) {
-		t.Error("ports non dépliés au retour")
 	}
 	// La multiprise garde sa variante quand sa fiche est enregistrée.
 	fiche := envoyer("GET", "/sites/1/equipment/4", nil, "marc").Body.String()

@@ -108,12 +108,33 @@ type equipementDonnees struct {
 		PortsLe int64
 		MAC     string
 		Ports   string
+		Ouverts []portOuvert
 		Chemin  string
 	}
-	// PortsOuverts : la liste des ports s'affiche dépliée (retour d'un
-	// enregistrement des ports, ou ?ports dans l'adresse).
-	PortsOuverts bool
-	Ecrit        bool
+	Ecrit bool
+}
+
+// portOuvert est un port réseau vu ouvert par un relevé ; Service : son
+// usage courant, vide s'il n'en a pas de notoire.
+type portOuvert struct {
+	Numero  int
+	Service string
+}
+
+// servicesConnus : l'usage courant des ports les plus rencontrés sur un
+// réseau de site.
+var servicesConnus = map[int]string{
+	21: "FTP", 22: "SSH", 23: "Telnet", 25: "SMTP", 53: "DNS", 69: "TFTP", 80: "HTTP", 123: "NTP", 161: "SNMP",
+	443: "HTTPS", 445: "SMB", 554: "RTSP", 631: "IPP", 1883: "MQTT", 3389: "RDP", 5060: "SIP", 8080: "HTTP", 8443: "HTTPS", 9100: "JetDirect",
+}
+
+// portsOuverts range les ports d'un relevé, avec leur usage courant.
+func portsOuverts(l []int) []portOuvert {
+	t := make([]portOuvert, len(l))
+	for k, p := range l {
+		t[k] = portOuvert{p, servicesConnus[p]}
+	}
+	return t
 }
 
 // Valeur rend la valeur de liste du lien (« id:face »), vide sans lien.
@@ -127,8 +148,7 @@ func (l Lien) Valeur() string {
 func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, e Equipement, ports string, erreur error) {
 	ctx := r.Context()
 	x := equipementDonnees{Site: s, E: e, Ports: ports, Types: TypesFormulaire, Connecteurs: Connecteurs, Modes: Modes, Double: len(Faces(e.Type)) > 1,
-		Ecrit:        app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter),
-		PortsOuverts: r.URL.Query().Has("ports") || strings.HasSuffix(r.URL.Path, "/ports")}
+		Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter)}
 	var err error
 	if x.Identifiants, err = identifiantsDuSite(ctx, d, s.ID); err != nil {
 		erreurInterne(w, r, err)
@@ -154,6 +174,7 @@ func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s s
 		for _, h := range v.Hotes {
 			if h.IP == e.Adresse {
 				x.Vu.Existe, x.Vu.Le, x.Vu.PortsLe, x.Vu.MAC, x.Vu.Ports, x.Vu.Chemin = true, v.Le, v.PortsLe, h.MAC, portsTexte(h.Ports), v.Chemin()
+				x.Vu.Ouverts = portsOuverts(h.Ports)
 			}
 		}
 	}
@@ -301,7 +322,7 @@ func portsEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	case err != nil:
 		echec(w, r, err)
 	default:
-		http.Redirect(w, r, s.CheminEquipements()+"/"+strconv.FormatInt(e.ID, 10)+"?ports=1#ports", http.StatusSeeOther)
+		http.Redirect(w, r, s.CheminEquipements()+"/"+strconv.FormatInt(e.ID, 10), http.StatusSeeOther)
 	}
 }
 
