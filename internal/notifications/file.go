@@ -9,6 +9,7 @@ import (
 	"log"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -50,6 +51,7 @@ type charge struct {
 	A         string `json:"a,omitempty"` // mail : adresse
 	Sujet     string `json:"sujet,omitempty"`
 	Texte     string `json:"texte,omitempty"`
+	HTML      string `json:"html,omitempty"` // mail : version mise en forme
 	WebhookID int64  `json:"webhook,omitempty"`
 	Corps     []byte `json:"corps,omitempty"` // webhook : corps à poster
 }
@@ -122,9 +124,9 @@ func mettreEnFile(ctx context.Context, d *app.Deps, quand time.Time, canal, cibl
 }
 
 // mettreEnFileMail met en file un mail pour l'utilisateur dest.
-func (s *service) mettreEnFileMail(ctx context.Context, dest destinataire, evenement, sujet, texte string) error {
+func (s *service) mettreEnFileMail(ctx context.Context, dest destinataire, evenement, sujet, texte, miseEnForme string) error {
 	return mettreEnFile(ctx, s.d, s.maintenant(), "mail", "utilisateur:"+strconv.FormatInt(dest.id, 10), evenement,
-		charge{A: dest.email, Sujet: sujet, Texte: texte})
+		charge{A: dest.email, Sujet: sujet, Texte: texte, HTML: miseEnForme})
 }
 
 // contexteEvenement lit les noms du boîtier, de son site et du sujet.
@@ -157,8 +159,11 @@ func (s *service) mettreEnFileWebhook(ctx context.Context, id int64, e evenement
 		return err
 	}
 	titre, texte := message(c.Langue, e, boitier, site, sujet)
+	_, phrase, details := rediger(c.Langue, e, boitier, site, sujet)
+	k := carte{Titre: titre, Phrase: phrase, Details: details, Ton: ton(e.Type), Bouton: i18n.T(c.Langue, "notifications.open"), Pied: i18n.T(c.Langue, "notifications.signature")}
 	if s.d.Cfg.URLPublique != "" {
-		texte += "\n" + s.d.Cfg.URLPublique + lien(e)
+		k.Lien = strings.TrimSuffix(s.d.Cfg.URLPublique, "/") + lien(e)
+		texte += "\n" + k.Lien
 	}
 	acteur := e.Acteur
 	if acteur == "" {
@@ -171,7 +176,7 @@ func (s *service) mettreEnFileWebhook(ctx context.Context, id int64, e evenement
 	j := corpsJSON{Evenement: string(e.Type), Quand: quand.UTC().Format(time.RFC3339), Boitier: boitier, Site: site,
 		Utilisateur: sujet, Acteur: acteur, Detail: e.Detail, Texte: texte}
 	return mettreEnFile(ctx, s.d, s.maintenant(), "webhook", "webhook:"+strconv.FormatInt(id, 10), string(e.Type),
-		charge{WebhookID: id, Corps: corpsWebhook(c.Type, j, titre)})
+		charge{WebhookID: id, Corps: corpsWebhook(c.Type, j, k)})
 }
 
 // recevoir traite un événement du bus : boitier.hors_ligne attend son
@@ -211,7 +216,13 @@ func (s *service) distribuer(ctx context.Context, e evenements.Evenement) error 
 		}
 		for _, dest := range ds {
 			titre, texte := message(dest.langue, e, boitier, site, sujet)
-			errs = append(errs, s.mettreEnFileMail(ctx, dest, string(e.Type), titre, texte+pied(dest.langue, s.d.Cfg.URLPublique, lien(e))))
+			_, phrase, details := rediger(dest.langue, e, boitier, site, sujet)
+			adresse := ""
+			if s.d.Cfg.URLPublique != "" {
+				adresse = strings.TrimSuffix(s.d.Cfg.URLPublique, "/") + lien(e)
+			}
+			errs = append(errs, s.mettreEnFileMail(ctx, dest, string(e.Type), titre, texte+pied(dest.langue, s.d.Cfg.URLPublique, lien(e)),
+				htmlMail(dest.langue, titre, phrase, details, ton(e.Type), adresse, i18n.T(dest.langue, "notifications.open"), "")))
 		}
 	}
 	ws, err := ListerWebhooks(ctx, s.d)
@@ -346,7 +357,7 @@ func (s *service) envoyer(ctx context.Context, e envoi) error {
 		if err != nil {
 			return err
 		}
-		return envoyerMail(ctx, conf, c.A, composerMail(conf.Expediteur, c.A, c.Sujet, c.Texte, s.d.Cfg.URLPublique, s.maintenant()))
+		return envoyerMail(ctx, conf, c.A, composerMail(conf.Expediteur, c.A, c.Sujet, c.Texte, c.HTML, s.d.Cfg.URLPublique, s.maintenant()))
 	case "webhook":
 		w, err := lireCible(ctx, s.d, c.WebhookID)
 		if err != nil {

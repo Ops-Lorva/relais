@@ -59,12 +59,69 @@ func TestDiscord(t *testing.T) {
 	appairer(d)
 	attendreRecu(t, r, 5*time.Second)
 	corps, h := r.dernier()
-	var m map[string]string
-	if err := json.Unmarshal(corps, &m); err != nil || len(m) != 1 || !strings.Contains(m["content"], "Relais-04") {
+	var m struct {
+		Embeds []struct {
+			Title, Description, URL, Timestamp string
+			Color                              int
+			Fields                             []struct{ Name, Value string }
+			Footer                             struct{ Text string }
+		}
+	}
+	if err := json.Unmarshal(corps, &m); err != nil || len(m.Embeds) != 1 {
 		t.Fatalf("corps %s : %v", corps, err)
 	}
-	if !strings.Contains(m["content"], "paired") || h.Get("Content-Type") != "application/json" {
-		t.Errorf("message hors de l'anglais ou type : %s, %s", corps, h.Get("Content-Type"))
+	e := m.Embeds[0]
+	if e.Title != "Relais-04 · Clinique Nord paired" || !strings.Contains(e.Description, "paired") || e.URL != "https://relais.example.test/devices/4" ||
+		e.Color != couleurs[tonInfo] || e.Footer.Text != "Relais" || h.Get("Content-Type") != "application/json" {
+		t.Errorf("carte : %s, %s", corps, h.Get("Content-Type"))
+	}
+	if _, err := time.Parse(time.RFC3339, e.Timestamp); err != nil {
+		t.Errorf("horodatage %q", e.Timestamp)
+	}
+}
+
+// TestCartes : les détails d'un événement sont traduits, en champs pour
+// Discord et Slack ; ce qui ne sert qu'au lien ou répète la phrase n'y
+// est pas.
+func TestCartes(t *testing.T) {
+	b := int64(4)
+	e := evenements.Evenement{Type: evenements.BoitierTechnicien, BoitierID: &b, Acteur: "Léa",
+		Detail: map[string]string{"action": "entree", "origine": "web", "nom": "Relais-04", "execution": "x-1", "raison": "<b>"}}
+	sujet, phrase, details := rediger("fr", e, "Relais-04", "Clinique Nord", "")
+	if len(details) != 3 || details[0] != (Detail{"Action", "Entrée"}) || details[1] != (Detail{"Origine", "Interface web"}) || details[2] != (Detail{"Raison", "<b>"}) {
+		t.Fatalf("détails : %+v", details)
+	}
+	if _, texte := message("en", e, "Relais-04", "Clinique Nord", ""); !strings.Contains(texte, "\nAction : Entered\nSource : Web interface") || strings.Contains(texte, "x-1") {
+		t.Errorf("texte : %s", texte)
+	}
+	k := carte{Titre: sujet, Phrase: phrase, Details: details, Ton: ton(evenements.BoitierHorsLigne), Lien: "https://relais.example.test/devices/4", Bouton: "Ouvrir dans Relais"}
+	var d struct {
+		Embeds []struct {
+			Color  int
+			Fields []struct {
+				Name, Value string
+				Inline      bool
+			}
+		}
+	}
+	if err := json.Unmarshal(corpsWebhook("discord", corpsJSON{}, k), &d); err != nil || len(d.Embeds) != 1 || len(d.Embeds[0].Fields) != 3 ||
+		d.Embeds[0].Fields[1].Value != "Interface web" || !d.Embeds[0].Fields[1].Inline || d.Embeds[0].Color != 0xD64545 {
+		t.Errorf("discord : %+v %v", d, err)
+	}
+	s := string(corpsWebhook("slack", corpsJSON{}, k))
+	for _, m := range []string{`"type":"header"`, `"text":"Origine\nInterface web"`, `"url":"https://relais.example.test/devices/4"`, `"text":"Ouvrir dans Relais"`} {
+		if !strings.Contains(s, m) {
+			t.Errorf("slack sans %s : %s", m, s)
+		}
+	}
+	h := htmlMail("fr", sujet, phrase, details, tonAlerte, k.Lien, k.Bouton, "")
+	for _, m := range []string{`lang="fr"`, ">Origine</td>", ">Interface web</td>", "&lt;b&gt;", `<a href="https://relais.example.test/devices/4"`, "#d64545"} {
+		if !strings.Contains(h, m) {
+			t.Errorf("mail sans %s", m)
+		}
+	}
+	if strings.Contains(h, "<b>") {
+		t.Error("détail non échappé dans le mail")
 	}
 }
 
@@ -76,8 +133,11 @@ func TestSlack(t *testing.T) {
 	appairer(d)
 	attendreRecu(t, r, 5*time.Second)
 	corps, _ := r.dernier()
-	var m map[string]string
-	if err := json.Unmarshal(corps, &m); err != nil || len(m) != 1 || !strings.Contains(m["text"], "Relais-04") {
+	var m struct {
+		Text   string
+		Blocks []map[string]any
+	}
+	if err := json.Unmarshal(corps, &m); err != nil || !strings.Contains(m.Text, "Relais-04") || len(m.Blocks) != 3 || m.Blocks[0]["type"] != "header" {
 		t.Fatalf("corps %s : %v", corps, err)
 	}
 }

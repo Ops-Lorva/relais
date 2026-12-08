@@ -13,6 +13,7 @@ import (
 	"io"
 	"math/big"
 	"mime"
+	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
 	"net/mail"
@@ -198,11 +199,57 @@ func lireMail(t *testing.T, m messageRecu) (sujet, corps string, entetes mail.He
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := io.ReadAll(quotedprintable.NewReader(msg.Body))
+	texte, _ := partiesMail(t, msg)
+	return sujet, texte, msg.Header
+}
+
+// partiesMail rend le texte brut et la version mise en forme d'un mail,
+// en vérifiant qu'il est bien formé.
+func partiesMail(t *testing.T, msg *mail.Message) (texte, miseEnForme string) {
+	t.Helper()
+	typ, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return sujet, string(b), msg.Header
+	if typ == "text/plain" {
+		b, err := io.ReadAll(quotedprintable.NewReader(msg.Body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b), ""
+	}
+	if typ != "multipart/alternative" {
+		t.Fatalf("type %q", typ)
+	}
+	r := multipart.NewReader(msg.Body, params["boundary"])
+	for {
+		// NextPart décode le quoted-printable.
+		p, err := r.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pt, pp, _ := mime.ParseMediaType(p.Header.Get("Content-Type"))
+		if !strings.EqualFold(pp["charset"], "utf-8") {
+			t.Errorf("partie %s : charset %q", pt, pp["charset"])
+		}
+		switch pt {
+		case "text/plain":
+			texte = string(b)
+		case "text/html":
+			miseEnForme = string(b)
+		}
+	}
+	if texte == "" || miseEnForme == "" {
+		t.Fatalf("parties : texte %d octets, html %d octets", len(texte), len(miseEnForme))
+	}
+	return texte, miseEnForme
 }
 
 // TestMailInvitationEspagnol : l'invitation part dans la langue de
@@ -230,8 +277,13 @@ func TestMailInvitationEspagnol(t *testing.T) {
 		t.Errorf("corps :\n%s", corps)
 	}
 	if !strings.HasPrefix(h.Get("Subject"), "=?") || h.Get("Date") == "" || !strings.HasSuffix(h.Get("Message-Id"), "@relais.example.test>") ||
-		!strings.Contains(h.Get("Content-Type"), "charset=UTF-8") || h.Get("Content-Transfer-Encoding") != "quoted-printable" {
+		!strings.HasPrefix(h.Get("Content-Type"), "multipart/alternative") {
 		t.Errorf("en-têtes : %v", h)
+	}
+	msg, _ := mail.ReadMessage(strings.NewReader(m.Donnees))
+	if _, miseEnForme := partiesMail(t, msg); !strings.Contains(miseEnForme, `<a href="`+lien+`"`) || !strings.Contains(miseEnForme, "Elegir mi contraseña") ||
+		!strings.Contains(miseEnForme, `lang="es"`) {
+		t.Errorf("version mise en forme :\n%s", miseEnForme)
 	}
 	attendreQue(t, func() bool { return compter(t, d, `SELECT COUNT(*) FROM envois WHERE envoye_le IS NOT NULL`) == 1 })
 }

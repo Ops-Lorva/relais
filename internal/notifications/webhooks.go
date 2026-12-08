@@ -309,18 +309,69 @@ type corpsJSON struct {
 	Texte       string            `json:"texte"`
 }
 
-// corpsWebhook rend le corps à poster à une cible du type donné.
-func corpsWebhook(typ string, j corpsJSON, sujet string) []byte {
-	var v any
-	texte := j.Texte
-	if sujet != "" && sujet != texte {
-		texte = sujet + "\n" + texte
+// carte est un message à présenter : ce qu'une cible Discord ou Slack
+// affiche en titre, phrase, champs et lien.
+type carte struct {
+	Titre, Phrase string
+	Details       []Detail
+	Lien, Bouton  string
+	Pied          string
+	Ton           int
+}
+
+// couper borne s à n caractères.
+func couper(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
 	}
+	return s
+}
+
+// corpsWebhook rend le corps à poster à une cible du type donné : une
+// carte pour Discord et Slack, la charge j pour une cible json.
+func corpsWebhook(typ string, j corpsJSON, k carte) []byte {
+	var v any
 	switch typ {
 	case "discord":
-		v = map[string]string{"content": texte}
+		champs := []map[string]any{}
+		for _, x := range k.Details {
+			if len(champs) == 25 {
+				break
+			}
+			champs = append(champs, map[string]any{"name": couper(x.Libelle, 256), "value": couper(x.Valeur, 1024), "inline": len([]rune(x.Valeur)) <= 40})
+		}
+		e := map[string]any{"title": couper(k.Titre, 256), "color": couleurs[k.Ton], "fields": champs}
+		if k.Phrase != "" && k.Phrase != k.Titre {
+			e["description"] = couper(k.Phrase, 4096)
+		}
+		if k.Lien != "" {
+			e["url"] = k.Lien
+		}
+		if k.Pied != "" {
+			e["footer"] = map[string]string{"text": k.Pied}
+		}
+		if j.Quand != "" {
+			e["timestamp"] = j.Quand
+		}
+		v = map[string]any{"embeds": []any{e}}
 	case "slack":
-		v = map[string]string{"text": texte}
+		// text : ce que montre la notification ; blocks : le message.
+		blocs := []any{map[string]any{"type": "header", "text": map[string]any{"type": "plain_text", "text": couper(k.Titre, 150)}}}
+		if k.Phrase != "" && k.Phrase != k.Titre {
+			blocs = append(blocs, map[string]any{"type": "section", "text": map[string]any{"type": "plain_text", "text": couper(k.Phrase, 3000)}})
+		}
+		for debut := 0; debut < len(k.Details) && debut < 40; debut += 10 {
+			var champs []any
+			for _, x := range k.Details[debut:min(debut+10, len(k.Details))] {
+				champs = append(champs, map[string]any{"type": "plain_text", "text": couper(x.Libelle+"\n"+x.Valeur, 2000)})
+			}
+			blocs = append(blocs, map[string]any{"type": "section", "fields": champs})
+		}
+		if k.Lien != "" {
+			blocs = append(blocs, map[string]any{"type": "actions", "elements": []any{map[string]any{"type": "button",
+				"text": map[string]any{"type": "plain_text", "text": couper(k.Bouton, 75)}, "url": k.Lien}}})
+		}
+		v = map[string]any{"text": k.Titre, "blocks": blocs}
 	default:
 		if j.Detail == nil {
 			j.Detail = map[string]string{}
@@ -376,5 +427,5 @@ func TesterWebhook(ctx context.Context, d *app.Deps, id int64) error {
 	defer annuler()
 	texte := i18n.T(c.Langue, "notifications.test.text")
 	j := corpsJSON{Evenement: "test", Quand: time.Now().UTC().Format(time.RFC3339), Acteur: i18n.T(c.Langue, "notifications.actor.system"), Texte: texte}
-	return poster(ctx, c, corpsWebhook(c.Type, j, i18n.T(c.Langue, "notifications.test.subject")))
+	return poster(ctx, c, corpsWebhook(c.Type, j, carte{Titre: i18n.T(c.Langue, "notifications.test.subject"), Phrase: texte, Pied: i18n.T(c.Langue, "notifications.signature")}))
 }

@@ -72,7 +72,9 @@ func EnvoyerInvitation(ctx context.Context, d *app.Deps, utilisateurID int64, li
 	if s == nil {
 		s = nouveauService(d)
 	}
-	if err := s.mettreEnFileMail(ctx, dest, "invitation", sujet, texte+pied(dest.langue, "", "")); err != nil {
+	miseEnForme := htmlMail(dest.langue, sujet, i18n.T(dest.langue, "notifications.invitation.text", dest.nom), nil, tonInfo, lien,
+		i18n.T(dest.langue, "notifications.invitation.button"), i18n.T(dest.langue, "notifications.invitation.expiry"))
+	if err := s.mettreEnFileMail(ctx, dest, "invitation", sujet, texte+pied(dest.langue, "", ""), miseEnForme); err != nil {
 		return false, err
 	}
 	return true, nil

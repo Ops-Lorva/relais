@@ -33,7 +33,7 @@ var errSMTPAbsent = errors.New("notifications: aucun serveur de mail configuré"
 // composerMail rend un message texte brut UTF-8 en quoted-printable, sujet
 // préfixé de « [Relais] » et encodé (RFC 2047), daté, avec un Message-ID
 // sur l'hôte public du hub.
-func composerMail(de, a, sujet, texte, urlPublique string, quand time.Time) []byte {
+func composerMail(de, a, sujet, texte, miseEnForme, urlPublique string, quand time.Time) []byte {
 	hote := "relais.invalid"
 	if u, err := url.Parse(urlPublique); err == nil && u.Hostname() != "" {
 		hote = u.Hostname()
@@ -48,15 +48,28 @@ func composerMail(de, a, sujet, texte, urlPublique string, quand time.Time) []by
 		{"Date", quand.Format(time.RFC1123Z)},
 		{"Message-ID", "<" + hex.EncodeToString(alea) + "@" + hote + ">"},
 		{"MIME-Version", "1.0"},
-		{"Content-Type", "text/plain; charset=UTF-8"},
-		{"Content-Transfer-Encoding", "quoted-printable"},
 	} {
 		b.WriteString(e[0] + ": " + e[1] + "\r\n")
 	}
-	b.WriteString("\r\n")
-	qp := quotedprintable.NewWriter(&b)
-	qp.Write(bytes.ReplaceAll([]byte(texte), []byte("\n"), []byte("\r\n")))
-	qp.Close()
+	partie := func(typ, contenu string) {
+		b.WriteString("Content-Type: " + typ + "; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n")
+		qp := quotedprintable.NewWriter(&b)
+		qp.Write(bytes.ReplaceAll([]byte(contenu), []byte("\n"), []byte("\r\n")))
+		qp.Close()
+	}
+	if miseEnForme == "" {
+		partie("text/plain", texte)
+		return b.Bytes()
+	}
+	// Deux versions du même message ; le lecteur prend la dernière qu'il
+	// sait afficher.
+	limite := "relais-" + hex.EncodeToString(alea)
+	b.WriteString("Content-Type: multipart/alternative; boundary=\"" + limite + "\"\r\n\r\n")
+	b.WriteString("--" + limite + "\r\n")
+	partie("text/plain", texte)
+	b.WriteString("\r\n--" + limite + "\r\n")
+	partie("text/html", miseEnForme)
+	b.WriteString("\r\n--" + limite + "--\r\n")
 	return b.Bytes()
 }
 
@@ -128,7 +141,8 @@ func TesterSMTP(ctx context.Context, d *app.Deps, a string) error {
 	ctx, annuler := context.WithTimeout(ctx, delaiTestSMTP)
 	defer annuler()
 	langue := i18n.LangueDe(ctx)
-	m := composerMail(c.Expediteur, a, i18n.T(langue, "notifications.test.subject"),
-		i18n.T(langue, "notifications.test.text")+pied(langue, d.Cfg.URLPublique, ""), d.Cfg.URLPublique, time.Now())
+	sujet, texte := i18n.T(langue, "notifications.test.subject"), i18n.T(langue, "notifications.test.text")
+	m := composerMail(c.Expediteur, a, sujet, texte+pied(langue, d.Cfg.URLPublique, ""),
+		htmlMail(langue, sujet, texte, nil, tonInfo, "", "", ""), d.Cfg.URLPublique, time.Now())
 	return envoyerMail(ctx, c, a, m)
 }
