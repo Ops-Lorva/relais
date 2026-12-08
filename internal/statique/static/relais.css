@@ -455,6 +455,9 @@ details.ren[open]>form .in{flex:1 1 140px;min-width:0}
 .dlg{border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);padding:16px 18px;width:min(420px,92vw)}
 .dlg::backdrop{background:rgba(0,0,0,.45)}
 .dlg h3{font:600 16px var(--sans);margin:0}
+.fen form{display:flex;flex-direction:column;gap:14px;margin:0}
+.fen .tete{display:flex;align-items:center}
+.fen .pied{display:flex;justify-content:flex-end;gap:8px}
 .steps{margin:0;padding-left:18px;font-size:13.5px;line-height:1.9}
 .steps li.ok::marker{color:var(--ok)}
 .chk{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13.5px}

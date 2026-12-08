@@ -234,7 +234,7 @@
     var si = form.getAttribute('data-elevation-si');
     if (si && !form.hasAttribute('data-elevation')) {
       var p = si.split('='), c = form.elements[p[0]];
-      if (!c || c.value !== p[1]) return;
+      if (!c || c.value !== p[1] || (c.type === 'checkbox' && !c.checked)) return;
     }
     var bouton = ev.submitter || null;
     var j = jeton();

@@ -730,7 +730,7 @@ func TestBaieAjouterDeplacer(t *testing.T) {
 		t.Error("caméra proposée au placement")
 	}
 	lecture := envoyer("GET", "/sites/1/racks/1", nil, "zoe").Body.String()
-	for _, m := range []string{"draggable", "baie.js", "/move", "/put", "<dialog", "add=1"} {
+	for _, m := range []string{"draggable", "baie.js", "/move", "/put", "baie-dlg", "add=1"} {
 		if strings.Contains(lecture, m) {
 			t.Errorf("lecture seule avec %q", m)
 		}

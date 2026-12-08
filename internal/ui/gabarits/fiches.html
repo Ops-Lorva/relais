@@ -17,7 +17,16 @@
 </nav>{{end}}
 
 {{define "tete-site"}}<div class="crumb"><a href="/sites">{{t "ui.nav.sites"}}</a></div>
-<div class="ph"><h1>{{.Nom}}</h1><span class="muted">{{tn "ui.site.devices" .Boitiers}}</span><div class="r"><a class="btn" href="/sites/{{.ID}}/export.xlsx" download>{{t "ui.site.export"}}</a>{{if .Admin}}<a class="btn" href="/sites/{{.ID}}/edit">{{t "ui.site.edit"}}</a>{{end}}</div></div>
+<div class="ph"><h1>{{.Nom}}</h1><span class="muted">{{tn "ui.site.devices" .Boitiers}}</span><div class="r"><a class="btn" href="/sites/{{.ID}}/export.xlsx" data-ouvre="exporter">{{t "ui.site.export"}}</a>{{if .Admin}}<a class="btn" href="/sites/{{.ID}}/edit">{{t "ui.site.edit"}}</a>{{end}}</div></div>
+<dialog class="dlg fen" id="exporter" data-fenetre><form method="post" action="/sites/{{.ID}}/export.xlsx" data-elevation-si="identifiants=1">
+<div class="tete"><h3>{{t "ui.site.export.title"}}</h3><button class="x" type="button" data-fermer aria-label="{{t "ui.site.export.cancel"}}">×</button></div>
+<div class="chk col"><label><input type="checkbox" name="feuille" value="reseaux" checked>{{t "ui.site.tab.networks"}}</label>
+<label><input type="checkbox" name="feuille" value="equipements" checked>{{t "ui.site.tab.equipment"}}</label>
+<label><input type="checkbox" name="feuille" value="baies" checked>{{t "ui.site.tab.racks"}}</label>
+<label><input type="checkbox" name="feuille" value="brassage" checked>{{t "ui.site.export.patching"}}</label>
+{{if .Valeurs}}<label><input type="checkbox" name="identifiants" value="1">{{t "ui.site.export.credentials"}}</label>{{end}}</div>
+<div class="pied"><button class="btn" type="button" data-fermer>{{t "ui.site.export.cancel"}}</button><button class="btn pri" type="submit">{{t "ui.site.export.download"}}</button></div>
+</form></dialog>
 <nav class="tabs" aria-label="{{t "ui.tabs.label"}}">{{$o := .Onglet}}
 <a{{if eq $o "apercu"}} class="on"{{end}} href="/sites/{{.ID}}"{{if eq $o "apercu"}} aria-current="page"{{end}}>{{t "ui.site.tab.apercu"}}</a>
 <a{{if eq $o "networks"}} class="on"{{end}} href="/sites/{{.ID}}/networks"{{if eq $o "networks"}} aria-current="page"{{end}}>{{t "ui.site.tab.networks"}}{{with .Reseaux}} <span class="badge">{{.}}</span>{{end}}</a>

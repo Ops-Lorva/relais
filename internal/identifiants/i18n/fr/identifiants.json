@@ -27,6 +27,7 @@
   "journal.credential_updated": "Modifie l'identifiant",
   "journal.credential_retired": "Retire l'identifiant",
   "journal.credential_used": "Utilise l'identifiant",
+  "journal.credentials_exported": "Exporte les identifiants",
   "journal.credential_revealed": "Révèle l'identifiant",
   "journal.credential_history_revealed": "Révèle les anciennes valeurs de l'identifiant",
   "credentials.history": "Anciennes valeurs",

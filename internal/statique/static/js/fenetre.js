@@ -1,0 +1,21 @@
+// Fenêtres de choix. Un clic sur [data-ouvre="id"] ouvre en modale la
+// fenêtre dialog[data-fenetre] de cet id (sans script, le lien garde sa
+// cible) ; [data-fermer] la referme ; l'envoi de son formulaire aussi.
+(function () {
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('[data-ouvre],dialog[data-fenetre] [data-fermer]') : null;
+    if (!t) return;
+    if (t.hasAttribute('data-ouvre')) {
+      var dlg = document.getElementById(t.getAttribute('data-ouvre'));
+      if (!dlg || !dlg.showModal) return;
+      e.preventDefault();
+      dlg.showModal();
+      return;
+    }
+    t.closest('dialog').close();
+  });
+  document.addEventListener('submit', function (e) {
+    var dlg = e.target.closest ? e.target.closest('dialog[data-fenetre]') : null;
+    if (dlg) setTimeout(function () { dlg.close(); }, 0);
+  });
+})();

@@ -27,6 +27,7 @@
   "journal.credential_updated": "Updated credential",
   "journal.credential_retired": "Retired credential",
   "journal.credential_used": "Used credential",
+  "journal.credentials_exported": "Exported credentials",
   "journal.credential_revealed": "Revealed credential",
   "journal.credential_history_revealed": "Revealed previous values of credential",
   "credentials.history": "Previous values",

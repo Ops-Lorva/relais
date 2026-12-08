@@ -10,8 +10,12 @@ import (
 	"unicode"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/classeur"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/identifiants"
+	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
 // lienTexte rend ce qui est branché sur une face, en texte.
@@ -48,16 +52,71 @@ func nomFichier(s string) string {
 	return "site"
 }
 
-// exporter sert la documentation du site en classeur : une vue
-// d'ensemble qui mène aux autres feuilles, les réseaux, une feuille
-// d'équipements par réseau, une feuille par baie. Les identifiants n'y
-// sont pas.
+// Couleurs des onglets du classeur, par famille de feuilles.
+const (
+	ongletVue          = "1F2933"
+	ongletReseaux      = "3B6FD9"
+	ongletEquipements  = "2E9E5B"
+	ongletBaies        = "E0A100"
+	ongletBrassage     = "8B5CF6"
+	ongletIdentifiants = "D64545"
+)
+
+// feuillesExport : ce qu'un export peut contenir, au choix.
+var feuillesExport = []string{"reseaux", "equipements", "baies", "brassage"}
+
+// exporter sert la documentation du site en classeur. GET : tout, sans
+// les identifiants. POST : les feuilles cochées (champ « feuille ») et,
+// si « identifiants » est coché, les identifiants avec leurs valeurs,
+// pour qui a le droit de les afficher et sous élévation.
 func exporter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
 		return
 	}
+	choix := map[string]bool{}
+	for _, f := range feuillesExport {
+		choix[f] = true
+	}
+	if r.Method == http.MethodPost {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "", http.StatusBadRequest)
+			return
+		}
+		choix = map[string]bool{}
+		for _, f := range r.PostForm["feuille"] {
+			choix[f] = true
+		}
+		if r.PostForm.Get("identifiants") == "1" {
+			if !app.UtilisateurDe(r.Context()).Peut(droits.IdentifiantsVoir) {
+				ui.Erreur(w, r, http.StatusForbidden, i18n.TC(r.Context(), "auth.error.forbidden"))
+				return
+			}
+			auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { ecrireClasseur(w, r, d, s, choix, true) })(w, r)
+			return
+		}
+	}
+	ecrireClasseur(w, r, d, s, choix, false)
+}
+
+// occupation rend la part, de 0 à 100, des adresses d'un sous-réseau
+// IPv4 déjà prises ; faux pour un sous-réseau trop grand ou illisible.
+func occupation(p netip.Prefix, prises int) (int, bool) {
+	if !p.IsValid() || !p.Addr().Is4() || p.Bits() < 16 {
+		return 0, false
+	}
+	hotes := 1 << (32 - p.Bits())
+	if hotes > 2 {
+		hotes -= 2
+	}
+	return min(100, (prises*100+hotes-1)/hotes), true
+}
+
+// ecrireClasseur écrit le classeur : une vue d'ensemble qui mène aux
+// autres feuilles, puis les feuilles choisies.
+func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, choix map[string]bool, avecIdentifiants bool) {
 	ctx := r.Context()
+	u := app.UtilisateurDe(ctx)
 	t := func(cle string, args ...any) string { return i18n.TC(ctx, cle, args...) }
 	reseaux, err := Reseaux(ctx, d, s.ID)
 	if err != nil {
@@ -83,6 +142,18 @@ func exporter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
+	}
+	var coffre []identifiants.Exporte
+	if avecIdentifiants {
+		if coffre, err = identifiants.Exporter(ctx, d, u, s.ID, s.Nom); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		defer func() {
+			for _, x := range coffre {
+				clear(x.Valeurs)
+			}
+		}()
 	}
 	nomReseau := map[int64]string{}
 	prefixes := make([]netip.Prefix, len(reseaux))
@@ -110,62 +181,66 @@ func exporter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 
 	c := classeur.Nouveau()
-	vue := c.Feuille(t("sitedoc.export.overview"), 44, 18, 22, 16)
-	vue.Textes(classeur.Titre, s.Nom)
-	vue.Textes(classeur.Discret, time.Now().Format("2006-01-02 15:04"))
-	vue.Vide()
-	vue.Textes(classeur.Entete, t("sitedoc.export.sheet"), t("sitedoc.export.content"), "", "")
-	sommaire := func(f *classeur.Feuille, contenu ...classeur.Cellule) {
-		vue.Ligne(append([]classeur.Cellule{{Texte: f.Nom, Style: classeur.Lien, Vers: f.Nom}}, contenu...)...)
-	}
+	vue := c.Feuille(t("sitedoc.export.overview"), 36, 16, 22, 16, 18)
+	vue.Onglet = ongletVue
 	retour := func(f *classeur.Feuille) {
 		f.Ligne(classeur.Cellule{Texte: "← " + vue.Nom, Style: classeur.Lien, Vers: vue.Nom})
 	}
+	// vers rend une cellule qui mène à la feuille f, ou le texte seul si
+	// la feuille n'est pas dans l'export.
+	vers := func(f *classeur.Feuille, texte string) classeur.Cellule {
+		if f == nil {
+			return classeur.T(texte)
+		}
+		return classeur.Cellule{Texte: texte, Style: classeur.Lien, Vers: f.Nom}
+	}
+	var autres [][]classeur.Cellule // feuilles hors réseaux et baies
 
-	fr := c.Feuille(t("ui.site.tab.networks"), 26, 8, 20, 16, 16, 16, 40)
-	sommaire(fr, classeur.N(len(reseaux)))
-	retour(fr)
-	fr.Textes(classeur.Entete, t("sitedoc.field.name"), t("sitedoc.field.vlan"), t("sitedoc.field.subnet"), t("sitedoc.field.gateway"),
-		t("sitedoc.field.dhcp_start"), t("sitedoc.field.dhcp_end"), t("sitedoc.field.note"))
-	for _, x := range reseaux {
-		vlan := classeur.T("")
-		if x.VLAN != 0 {
-			vlan = classeur.N(x.VLAN)
+	if choix["reseaux"] {
+		f := c.Feuille(t("ui.site.tab.networks"), 26, 8, 20, 16, 16, 16, 40)
+		f.Onglet = ongletReseaux
+		retour(f)
+		var lignes [][]classeur.Cellule
+		for _, x := range reseaux {
+			vlan := classeur.T("")
+			if x.VLAN != 0 {
+				vlan = classeur.N(x.VLAN)
+			}
+			lignes = append(lignes, []classeur.Cellule{classeur.T(x.Nom), vlan, classeur.T(x.SousReseau), classeur.T(x.Passerelle), classeur.T(x.DHCPDebut), classeur.T(x.DHCPFin), classeur.T(x.Note)})
 		}
-		fr.Ligne(classeur.T(x.Nom), vlan, classeur.T(x.SousReseau), classeur.T(x.Passerelle), classeur.T(x.DHCPDebut), classeur.T(x.DHCPFin), classeur.T(x.Note))
-	}
-	if len(wifis) > 0 {
-		fr.Vide()
-		fr.Textes(classeur.Entete, t("sitedoc.field.ssid"), t("sitedoc.field.security"), t("sitedoc.field.network"), t("sitedoc.field.note"))
-		for _, x := range wifis {
-			fr.Textes(classeur.Normal, x.SSID, x.Securite, x.Reseau, x.Note)
+		f.Table([]string{t("sitedoc.field.name"), t("sitedoc.field.vlan"), t("sitedoc.field.subnet"), t("sitedoc.field.gateway"),
+			t("sitedoc.field.dhcp_start"), t("sitedoc.field.dhcp_end"), t("sitedoc.field.note")}, lignes)
+		if len(wifis) > 0 {
+			lignes = nil
+			for _, x := range wifis {
+				lignes = append(lignes, []classeur.Cellule{classeur.T(x.SSID), classeur.T(x.Securite), classeur.T(x.Reseau), classeur.T(x.Note)})
+			}
+			f.Vide()
+			f.Table([]string{t("sitedoc.field.ssid"), t("sitedoc.field.security"), t("sitedoc.field.network"), t("sitedoc.field.note")}, lignes)
 		}
-	}
-	nb := 0
-	for _, l := range reservations {
-		nb += len(l)
-	}
-	if nb > 0 {
-		fr.Vide()
-		fr.Textes(classeur.Entete, t("sitedoc.export.reserved_addresses"), t("sitedoc.field.address"), t("sitedoc.field.label"))
+		lignes = nil
 		for _, x := range reseaux {
 			for _, v := range reservations[x.ID] {
-				fr.Textes(classeur.Normal, x.Nom, v.Adresse, v.Libelle)
+				lignes = append(lignes, []classeur.Cellule{classeur.T(x.Nom), classeur.T(v.Adresse), classeur.T(v.Libelle)})
 			}
 		}
+		if len(lignes) > 0 {
+			f.Vide()
+			f.Table([]string{t("sitedoc.export.reserved_addresses"), t("sitedoc.field.address"), t("sitedoc.field.label")}, lignes)
+		}
+		autres = append(autres, []classeur.Cellule{vers(f, f.Nom), classeur.N(len(reseaux))})
 	}
 
-	feuilleEquipements := func(nom string, l []Equipement) {
+	feuilleEquipements := func(nom string, l []Equipement) *classeur.Feuille {
 		f := c.Feuille(nom, 28, 18, 16, 22, 20, 16, 19, 22, 14, 8, 8, 40)
-		sommaire(f, classeur.N(len(l)))
+		f.Onglet = ongletEquipements
 		retour(f)
-		f.Textes(classeur.Entete, t("sitedoc.field.name"), t("sitedoc.field.type"), t("sitedoc.field.brand"), t("sitedoc.field.model"), t("sitedoc.field.serial"),
-			t("sitedoc.field.address"), t("sitedoc.field.mac"), t("sitedoc.export.other_addresses"), t("sitedoc.field.rack"), "U", t("sitedoc.field.ports"), t("sitedoc.field.note"))
+		var lignes [][]classeur.Cellule
 		for _, e := range l {
-			var autres []string
+			var autresAdresses []string
 			for _, i := range e.Interfaces {
 				if i.Adresse != "" && i.Adresse != e.Adresse {
-					autres = append(autres, strings.TrimSpace(i.Nom+" "+i.Adresse))
+					autresAdresses = append(autresAdresses, strings.TrimSpace(i.Nom+" "+i.Adresse))
 				}
 			}
 			u, ports := classeur.T(""), classeur.T("")
@@ -175,120 +250,216 @@ func exporter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			if e.Ports > 0 {
 				ports = classeur.N(e.Ports)
 			}
-			f.Ligne(classeur.T(e.Nom), classeur.T(t("sitedoc.type."+e.Genre())), classeur.T(e.Marque), classeur.T(e.Modele), classeur.T(e.NumeroSerie),
-				classeur.T(e.Adresse), classeur.T(e.MAC), classeur.T(strings.Join(autres, ", ")), classeur.T(e.Baie), u, ports, classeur.T(e.Note))
+			lignes = append(lignes, []classeur.Cellule{classeur.T(e.Nom), classeur.T(t("sitedoc.type." + e.Genre())), classeur.T(e.Marque), classeur.T(e.Modele), classeur.T(e.NumeroSerie),
+				classeur.T(e.Adresse), classeur.T(e.MAC), classeur.T(strings.Join(autresAdresses, ", ")), classeur.T(e.Baie), u, ports, classeur.T(e.Note)})
 		}
+		f.Table([]string{t("sitedoc.field.name"), t("sitedoc.field.type"), t("sitedoc.field.brand"), t("sitedoc.field.model"), t("sitedoc.field.serial"),
+			t("sitedoc.field.address"), t("sitedoc.field.mac"), t("sitedoc.export.other_addresses"), t("sitedoc.field.rack"), "U", t("sitedoc.field.ports"), t("sitedoc.field.note")}, lignes)
+		return f
 	}
+	var lignesReseaux [][]classeur.Cellule
 	for k, x := range reseaux {
 		nom := t("ui.site.tab.equipment") + " " + x.Nom
 		if x.VLAN != 0 {
 			nom = "VLAN " + strconv.Itoa(x.VLAN) + " " + x.Nom
 		}
-		feuilleEquipements(nom, parReseau[k])
+		var f *classeur.Feuille
+		if choix["equipements"] {
+			f = feuilleEquipements(nom, parReseau[k])
+		}
+		vlan, part := classeur.T(""), classeur.T("")
+		if x.VLAN != 0 {
+			vlan = classeur.N(x.VLAN)
+		}
+		if p, ok := occupation(prefixes[k], len(parReseau[k])+len(reservations[x.ID])); ok {
+			part = classeur.N(p)
+		}
+		lignesReseaux = append(lignesReseaux, []classeur.Cellule{vers(f, x.Nom), vlan, classeur.T(x.SousReseau), classeur.N(len(parReseau[k])), part})
 	}
 	if len(sansReseau) > 0 {
-		feuilleEquipements(t("sitedoc.export.no_network"), sansReseau)
+		var f *classeur.Feuille
+		if choix["equipements"] {
+			f = feuilleEquipements(t("sitedoc.export.no_network"), sansReseau)
+		}
+		lignesReseaux = append(lignesReseaux, []classeur.Cellule{vers(f, t("sitedoc.export.no_network")), classeur.T(""), classeur.T(""), classeur.N(len(sansReseau)), classeur.T("")})
 	}
 
 	// brassage écrit les ports documentés des équipements de l dans la
-	// feuille que rend feuille, demandée à la première ligne ; rend le
-	// nombre de lignes écrites.
+	// feuille que rend feuille, demandée s'il y a une ligne à écrire ;
+	// rend le nombre de lignes écrites.
 	brassage := func(feuille func() *classeur.Feuille, l []Equipement) (int, error) {
-		n := 0
-		var f *classeur.Feuille
+		var lignes [][]classeur.Cellule
 		for _, e := range l {
 			if e.Ports == 0 {
 				continue
 			}
 			ports, err := PortsDe(ctx, d, e)
 			if err != nil {
-				return n, err
+				return 0, err
 			}
 			for _, p := range ports {
 				if p.Libelle == "" && p.Connecteur == "" && p.Mode == "" && p.ReseauID == 0 && p.Avant.Vide() && p.Arriere.Vide() {
 					continue
 				}
-				if n == 0 {
-					f = feuille()
-					f.Vide()
-					f.Textes(classeur.Entete, t("sitedoc.field.equipment"), t("sitedoc.export.port"), t("sitedoc.field.label"), t("sitedoc.field.connector"), t("sitedoc.field.mode"),
-						t("sitedoc.field.network"), t("sitedoc.field.plugged"), t("sitedoc.export.port"), t("sitedoc.face.arriere"), t("sitedoc.export.port"))
-				}
-				connecteur, mode := "", ""
-				if p.Connecteur != "" {
-					connecteur = strings.ToUpper(p.Connecteur)
-				}
+				mode := ""
 				if p.Mode != "" {
 					mode = t("sitedoc.mode." + p.Mode)
 				}
 				avant, portAvant := lienTexte(p.Avant, t)
 				arriere, portArriere := lienTexte(p.Arriere, t)
-				f.Ligne(classeur.T(e.Nom), classeur.N(p.Numero), classeur.T(p.Libelle), classeur.T(connecteur), classeur.T(mode), classeur.T(nomReseau[p.ReseauID]),
-					classeur.T(avant), classeur.T(portAvant), classeur.T(arriere), classeur.T(portArriere))
-				n++
+				lignes = append(lignes, []classeur.Cellule{classeur.T(e.Nom), classeur.N(p.Numero), classeur.T(p.Libelle), classeur.T(strings.ToUpper(p.Connecteur)), classeur.T(mode),
+					classeur.T(nomReseau[p.ReseauID]), classeur.T(avant), classeur.T(portAvant), classeur.T(arriere), classeur.T(portArriere)})
 			}
 		}
-		return n, nil
-	}
-	var horsBaie []Equipement
-	for _, e := range equipements {
-		if e.BaieID == 0 {
-			horsBaie = append(horsBaie, e)
+		if len(lignes) == 0 {
+			return 0, nil
 		}
-	}
-	for _, b := range baies {
-		f := c.Feuille(t("sitedoc.field.rack")+" "+b.Nom, 24, 28, 22, 16, 22, 22, 26, 8, 26, 8)
-		sommaire(f, classeur.T(strconv.Itoa(b.Hauteur)+"U"), classeur.T(b.Emplacement))
-		retour(f)
-		f.Ligne(classeur.Cellule{Texte: b.Nom, Style: classeur.Titre})
-		f.Textes(classeur.Normal, t("sitedoc.field.location"), b.Emplacement)
-		f.Textes(classeur.Normal, t("sitedoc.field.note"), b.Note)
+		f := feuille()
 		f.Vide()
-		f.Textes(classeur.Entete, "U", t("sitedoc.field.equipment"), t("sitedoc.field.type"), t("sitedoc.field.brand"), t("sitedoc.field.model"), t("sitedoc.field.serial"), t("sitedoc.field.address"))
-		var dedans []Equipement
-		for _, e := range equipements {
-			if e.BaieID == b.ID {
-				dedans = append(dedans, e)
+		f.Table([]string{t("sitedoc.field.equipment"), t("sitedoc.export.port"), t("sitedoc.field.label"), t("sitedoc.field.connector"), t("sitedoc.field.mode"),
+			t("sitedoc.field.network"), t("sitedoc.field.plugged"), t("sitedoc.export.port"), t("sitedoc.face.arriere"), t("sitedoc.export.port")}, lignes)
+		return len(lignes), nil
+	}
+	var lignesBaies [][]classeur.Cellule
+	occupes, total := 0, 0
+	for _, b := range baies {
+		occupes, total = occupes+b.Occupes, total+b.Hauteur
+		var f *classeur.Feuille
+		if choix["baies"] {
+			f = c.Feuille(t("sitedoc.field.rack")+" "+b.Nom, 24, 28, 22, 16, 22, 22, 26, 8, 26, 8)
+			f.Onglet = ongletBaies
+			retour(f)
+			f.Ligne(classeur.Cellule{Texte: b.Nom, Style: classeur.Titre})
+			f.Hauteur(28)
+			f.Textes(classeur.Discret, strings.TrimSpace(b.Emplacement+"  "+b.Note))
+			f.Vide()
+			var dedans []Equipement
+			for _, e := range equipements {
+				if e.BaieID == b.ID {
+					dedans = append(dedans, e)
+				}
+			}
+			reserves, err := Reserves(ctx, d, b.ID)
+			if err != nil {
+				erreurInterne(w, r, err)
+				return
+			}
+			var lignes [][]classeur.Cellule
+		unites:
+			for n := b.Hauteur; n >= 1; n-- {
+				ligne := func(style int, textes ...string) []classeur.Cellule {
+					l := []classeur.Cellule{{Texte: strconv.Itoa(n), Nombre: true, Style: style}}
+					for k := 0; k < 6; k++ {
+						x := classeur.Cellule{Style: style}
+						if k < len(textes) {
+							x.Texte = textes[k]
+						}
+						l = append(l, x)
+					}
+					return l
+				}
+				for _, e := range dedans {
+					if n >= e.PositionU && n <= e.HautU() {
+						lignes = append(lignes, ligne(classeur.Occupe, e.Nom, t("sitedoc.type."+e.Genre()), e.Marque, e.Modele, e.NumeroSerie, e.Adresse))
+						continue unites
+					}
+				}
+				for _, x := range reserves {
+					if n >= x.PositionU && n <= x.PositionU+x.HauteurU-1 {
+						lignes = append(lignes, ligne(classeur.Reserve, x.Libelle, t("sitedoc.export.reserved")))
+						continue unites
+					}
+				}
+				lignes = append(lignes, ligne(classeur.Libre))
+			}
+			f.Table([]string{"U", t("sitedoc.field.equipment"), t("sitedoc.field.type"), t("sitedoc.field.brand"), t("sitedoc.field.model"), t("sitedoc.field.serial"), t("sitedoc.field.address")}, lignes)
+			if choix["brassage"] {
+				if _, err := brassage(func() *classeur.Feuille { return f }, dedans); err != nil {
+					erreurInterne(w, r, err)
+					return
+				}
 			}
 		}
-		reserves, err := Reserves(ctx, d, b.ID)
+		part := 0
+		if b.Hauteur > 0 {
+			part = b.Occupes * 100 / b.Hauteur
+		}
+		lignesBaies = append(lignesBaies, []classeur.Cellule{vers(f, b.Nom), classeur.T(b.Emplacement), classeur.N(b.Hauteur), classeur.N(b.Occupes), classeur.N(part)})
+	}
+	if choix["brassage"] {
+		var horsBaie []Equipement
+		for _, e := range equipements {
+			if e.BaieID == 0 || !choix["baies"] {
+				horsBaie = append(horsBaie, e)
+			}
+		}
+		var f *classeur.Feuille
+		n, err := brassage(func() *classeur.Feuille {
+			nom := t("sitedoc.export.patching_elsewhere")
+			if !choix["baies"] {
+				nom = t("ui.site.export.patching")
+			}
+			f = c.Feuille(nom, 24, 8, 28, 10, 12, 22, 26, 8, 26, 8)
+			f.Onglet = ongletBrassage
+			retour(f)
+			return f
+		}, horsBaie)
 		if err != nil {
 			erreurInterne(w, r, err)
 			return
 		}
-	unites:
-		for u := b.Hauteur; u >= 1; u-- {
-			for _, e := range dedans {
-				if u >= e.PositionU && u <= e.HautU() {
-					f.Ligne(classeur.N(u), classeur.T(e.Nom), classeur.T(t("sitedoc.type."+e.Genre())), classeur.T(e.Marque), classeur.T(e.Modele), classeur.T(e.NumeroSerie), classeur.T(e.Adresse))
-					continue unites
-				}
-			}
-			for _, x := range reserves {
-				if u >= x.PositionU && u <= x.PositionU+x.HauteurU-1 {
-					f.Ligne(classeur.N(u), classeur.T(x.Libelle), classeur.Cellule{Texte: t("sitedoc.export.reserved"), Style: classeur.Discret})
-					continue unites
-				}
-			}
-			f.Ligne(classeur.N(u))
-		}
-		if _, err := brassage(func() *classeur.Feuille { return f }, dedans); err != nil {
-			erreurInterne(w, r, err)
-			return
+		if f != nil {
+			autres = append(autres, []classeur.Cellule{vers(f, f.Nom), classeur.N(n)})
 		}
 	}
-	var ailleurs *classeur.Feuille
-	n, err := brassage(func() *classeur.Feuille {
-		ailleurs = c.Feuille(t("sitedoc.export.patching_elsewhere"), 24, 8, 28, 10, 12, 22, 26, 8, 26, 8)
-		retour(ailleurs)
-		return ailleurs
-	}, horsBaie)
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
+	if avecIdentifiants {
+		f := c.Feuille(t("ui.site.tab.credentials"), 28, 24, 22, 26, 22, 40, 22)
+		f.Onglet = ongletIdentifiants
+		retour(f)
+		entetes := []string{t("sitedoc.field.name"), t("sitedoc.export.target")}
+		for _, col := range identifiants.Colonnes() {
+			entetes = append(entetes, t("credentials.field."+col))
+		}
+		var lignes [][]classeur.Cellule
+		for _, x := range coffre {
+			l := []classeur.Cellule{classeur.T(x.Nom), classeur.T(x.Cible)}
+			for _, col := range identifiants.Colonnes() {
+				l = append(l, classeur.T(x.Valeurs[col]))
+			}
+			lignes = append(lignes, l)
+		}
+		f.Table(entetes, lignes)
+		autres = append(autres, []classeur.Cellule{vers(f, f.Nom), classeur.N(len(coffre))})
 	}
-	if ailleurs != nil {
-		sommaire(ailleurs, classeur.N(n))
+
+	// La vue d'ensemble : le site, ses chiffres, puis le chemin vers
+	// chaque feuille.
+	vue.Textes(classeur.Titre, s.Nom)
+	vue.Hauteur(30)
+	vue.Textes(classeur.Discret, time.Now().Format("2006-01-02 15:04")+" · "+u.Nom)
+	vue.Vide()
+	vue.Ligne(classeur.Cellule{Texte: strconv.Itoa(len(reseaux)), Nombre: true, Style: classeur.Chiffre}, classeur.Cellule{Texte: strconv.Itoa(len(equipements)), Nombre: true, Style: classeur.Chiffre},
+		classeur.Cellule{Texte: strconv.Itoa(len(baies)), Nombre: true, Style: classeur.Chiffre}, classeur.Cellule{Texte: strconv.Itoa(occupes) + " / " + strconv.Itoa(total), Style: classeur.Chiffre})
+	vue.Hauteur(38)
+	vue.Textes(classeur.Etiquette, t("ui.site.tab.networks"), t("ui.site.tab.equipment"), t("ui.site.tab.racks"), t("sitedoc.export.used_units"))
+	section := func(titre string) {
+		vue.Vide()
+		vue.Textes(classeur.Section, titre, "", "", "", "")
+		vue.Hauteur(22)
+	}
+	if len(lignesReseaux) > 0 {
+		section(t("ui.site.tab.networks"))
+		de := vue.Table([]string{t("sitedoc.field.network"), t("sitedoc.field.vlan"), t("sitedoc.field.subnet"), t("ui.site.tab.equipment"), t("sitedoc.export.usage")}, lignesReseaux)
+		vue.Barres(4, de, de+len(lignesReseaux)-1)
+	}
+	if len(lignesBaies) > 0 {
+		section(t("ui.site.tab.racks"))
+		de := vue.Table([]string{t("sitedoc.field.rack"), t("sitedoc.field.location"), t("sitedoc.field.height"), t("sitedoc.export.used_units"), t("sitedoc.export.usage")}, lignesBaies)
+		vue.Barres(4, de, de+len(lignesBaies)-1)
+	}
+	if len(autres) > 0 {
+		section(t("sitedoc.export.other_sheets"))
+		vue.Table([]string{t("sitedoc.export.sheet"), t("sitedoc.export.content")}, autres)
 	}
 
 	var b bytes.Buffer
@@ -296,9 +467,10 @@ func exporter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	noter(ctx, d, app.UtilisateurDe(ctx), "journal.site_exported", s.Nom, s)
+	noter(ctx, d, u, "journal.site_exported", s.Nom, s)
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+nomFichier(s.Nom)+"-"+time.Now().Format("2006-01-02")+`.xlsx"`)
 	w.Header().Set("Content-Length", strconv.Itoa(b.Len()))
+	w.Header().Set("Cache-Control", "no-store")
 	w.Write(b.Bytes())
 }

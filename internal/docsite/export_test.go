@@ -1,8 +1,13 @@
 package docsite
 
 import (
+	"context"
+	"net/http/httptest"
+
 	"archive/zip"
 	"bytes"
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
 	"io"
 	"net/http"
 	"net/url"
@@ -45,18 +50,7 @@ func TestExport(t *testing.T) {
 	if dossier := os.Getenv("DUMP"); dossier != "" {
 		os.WriteFile(dossier+"/export.xlsx", w.Body.Bytes(), 0o644)
 	}
-	z, err := zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var tout strings.Builder
-	for _, f := range z.File {
-		r, _ := f.Open()
-		b, _ := io.ReadAll(r)
-		r.Close()
-		tout.WriteString(f.Name + "\n" + string(b) + "\n")
-	}
-	c := tout.String()
+	c := lireClasseur(t, w.Body.Bytes())
 	for _, m := range []string{
 		`<sheet name="Vue d&#39;ensemble"`, `<sheet name="Réseaux"`, `<sheet name="VLAN 10 Bureaux"`, `<sheet name="VLAN 20 Vidéo"`, `<sheet name="Équipements sans réseau"`,
 		`<sheet name="Baie IDF-10"`, `<sheet name="Brassage hors baie"`,
@@ -75,8 +69,88 @@ func TestExport(t *testing.T) {
 	if n != 1 {
 		t.Errorf("export journalisé %d fois", n)
 	}
-	// Le bouton est dans l'en-tête du site.
-	if p := envoyer("GET", "/sites/1/equipment", nil, "zoe").Body.String(); !strings.Contains(p, `href="/sites/1/export.xlsx"`) {
-		t.Error("bouton d'export absent")
+	// La fenêtre de choix est dans l'en-tête du site ; les identifiants n'y
+	// sont proposés qu'à qui peut en afficher les valeurs.
+	p := envoyer("GET", "/sites/1/equipment", nil, "marc").Body.String()
+	for _, m := range []string{`data-ouvre="exporter"`, `<dialog class="dlg fen" id="exporter"`, `name="feuille" value="baies" checked`, `name="identifiants" value="1"`, `data-elevation-si="identifiants=1"`} {
+		if !strings.Contains(p, m) {
+			t.Errorf("en-tête sans %s", m)
+		}
+	}
+	// Un choix : les baies seules, sans brassage.
+	w = envoyer("POST", "/sites/1/export.xlsx", url.Values{"feuille": {"baies"}}, "marc")
+	if w.Code != http.StatusOK {
+		t.Fatalf("choix : %d", w.Code)
+	}
+	c = lireClasseur(t, w.Body.Bytes())
+	for _, m := range []string{`<sheet name="Baie IDF-10"`, `<tabColor rgb="FFE0A100"/>`, `type="dataBar"`, `<autoFilter ref=`, `_xlnm._FilterDatabase`} {
+		if !strings.Contains(c, m) {
+			t.Errorf("choix sans %q", m)
+		}
+	}
+	for _, m := range []string{`<sheet name="Réseaux"`, `<sheet name="VLAN 10 Bureaux"`, `>Cam hall<`, `<sheet name="Identifiants"`} {
+		if strings.Contains(c, m) {
+			t.Errorf("choix avec %q", m)
+		}
+	}
+	// Les identifiants : refusés sans élévation.
+	if w := envoyer("POST", "/sites/1/export.xlsx", url.Values{"feuille": {"baies"}, "identifiants": {"1"}}, "marc"); w.Code != http.StatusForbidden {
+		t.Errorf("identifiants sans élévation : %d", w.Code)
+	}
+}
+
+func lireClasseur(t *testing.T, b []byte) string {
+	t.Helper()
+	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tout strings.Builder
+	for _, f := range z.File {
+		r, _ := f.Open()
+		x, _ := io.ReadAll(r)
+		r.Close()
+		tout.WriteString(f.Name + "\n" + string(x) + "\n")
+	}
+	return tout.String()
+}
+
+// TestExportIdentifiants : sous élévation et avec le droit, le classeur
+// porte les identifiants et leurs valeurs, et l'export est journalisé ;
+// sans élévation, rien ne sort.
+func TestExportIdentifiants(t *testing.T) {
+	d, _ := hub(t)
+	scelle, err := d.Cles.Sceller([]byte("s3cret-invités"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.DB.Exec(`UPDATE identifiants SET mdp = ? WHERE id = 7`, scelle); err != nil {
+		t.Fatal(err)
+	}
+	admin := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
+	demande := func(ctx context.Context) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("POST", "/sites/1/export.xlsx", nil).WithContext(app.AvecUtilisateur(ctx, admin))
+		ecrireClasseur(w, r, d, site{ID: 1, Nom: "Clinique Nord"}, map[string]bool{}, true)
+		return w
+	}
+	if w := demande(context.Background()); w.Code == http.StatusOK || strings.Contains(w.Body.String(), "PK") {
+		t.Fatalf("sans élévation : %d", w.Code)
+	}
+	w := demande(auth.MarquerEleve(context.Background()))
+	if w.Code != http.StatusOK {
+		t.Fatalf("export : %d", w.Code)
+	}
+	c := lireClasseur(t, w.Body.Bytes())
+	for _, m := range []string{`<sheet name="Credentials"`, `>Clé Wi-Fi invités<`, `>s3cret-invités<`, `>Password<`, `<tabColor rgb="FFD64545"/>`} {
+		if !strings.Contains(c, m) {
+			t.Errorf("classeur sans %q", m)
+		}
+	}
+	if strings.Contains(c, "Clé Est") {
+		t.Error("identifiant d'un autre site")
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.credentials_exported'`); n != 1 {
+		t.Errorf("export d'identifiants journalisé %d fois", n)
 	}
 }

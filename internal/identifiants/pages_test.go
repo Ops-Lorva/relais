@@ -379,7 +379,7 @@ func TestOngletIdentifiantsTechnicien(t *testing.T) {
 			t.Errorf("%q absent", m)
 		}
 	}
-	for _, m := range []string{"Nouvel identifiant", "/sites/1/credentials/new", `href="/sites/1/credentials/`, "data-elevation", mdpEssai, ">admin<"} {
+	for _, m := range []string{"Nouvel identifiant", "/sites/1/credentials/new", `href="/sites/1/credentials/`, "data-elevation>", "data-elevation ", mdpEssai, ">admin<"} {
 		if strings.Contains(corps, m) {
 			t.Errorf("%q montré au technicien", m)
 		}

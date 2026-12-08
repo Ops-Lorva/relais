@@ -148,9 +148,11 @@ type TeteSite struct {
 	// Equipements : équipements documentés.
 	Equipements int
 	// Baies : baies documentées.
-	Baies  int
-	Admin  bool
-	Onglet string
+	Baies int
+	Admin bool
+	// Valeurs : l'utilisateur peut afficher les valeurs des identifiants.
+	Valeurs bool
+	Onglet  string
 	// ParDefaut : site par défaut (Bureau), ouvert à tout technicien.
 	ParDefaut bool
 }
@@ -160,7 +162,7 @@ func Site(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (TeteS
 	if !auth.PeutVoirSite(u, &id) {
 		return TeteSite{}, ErrIntrouvable
 	}
-	t := TeteSite{ID: id, Admin: u.Peut(droits.SitesGerer)}
+	t := TeteSite{ID: id, Admin: u.Peut(droits.SitesGerer), Valeurs: u.Peut(droits.IdentifiantsVoir)}
 	err := d.DB.QueryRowContext(ctx, `SELECT nom, par_defaut,
 		(SELECT COUNT(*) FROM boitiers WHERE site_id = s.id AND revoque_le IS NULL),
 		(SELECT COUNT(*) FROM fichiers f JOIN dossiers o ON o.id = f.dossier_id WHERE o.site_id = s.id),

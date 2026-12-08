@@ -67,6 +67,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/networks/{oid}", ecrire(reseauEnregistrer))
 	mux.HandleFunc("POST /sites/{id}/networks/{oid}/retire", ecrire(reseauRetirer))
 	mux.HandleFunc("GET /sites/{id}/export.xlsx", avec(exporter))
+	mux.HandleFunc("POST /sites/{id}/export.xlsx", avec(exporter))
 	mux.HandleFunc("GET /sites/{id}/equipment", avec(equipementsPage))
 	mux.HandleFunc("GET /sites/{id}/equipment/new", ecrire(equipementPage))
 	mux.HandleFunc("POST /sites/{id}/equipment/new", ecrire(equipementEnregistrer))

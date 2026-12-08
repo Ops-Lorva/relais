@@ -27,6 +27,7 @@
   "journal.credential_updated": "Modifica la credencial",
   "journal.credential_retired": "Retira la credencial",
   "journal.credential_used": "Usa la credencial",
+  "journal.credentials_exported": "Exporta las credenciales",
   "journal.credential_revealed": "Revela la credencial",
   "journal.credential_history_revealed": "Revela los valores anteriores de la credencial",
   "credentials.history": "Valores anteriores",
