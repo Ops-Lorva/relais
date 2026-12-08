@@ -94,6 +94,16 @@ func (n *nmcli) Poser(ctx context.Context, s Spec) error {
 	if err != nil {
 		return err
 	}
+	// Clé d'un point d'accès : NetworkManager garde le secret déjà
+	// enregistré quand une modification n'en apporte pas, et ne redemande
+	// alors rien à l'activation (le passwd-file est ignoré). Une clé qui
+	// change ne s'applique donc qu'en recréant la connexion.
+	if existe && s.Type == "wifi-ap" && !n.cleEnregistree(ctx, s.Nom, s.MotDePasse) {
+		if _, err = n.x.Lancer(ctx, "nmcli", "connection", "delete", s.Nom); err != nil {
+			return err
+		}
+		existe = false
+	}
 	if _, err = n.x.Lancer(ctx, "nmcli", argumentsPoser(s, existe)...); err != nil {
 		return err
 	}
@@ -103,6 +113,19 @@ func (n *nmcli) Poser(ctx context.Context, s Spec) error {
 		n.mu.Unlock()
 	}
 	return nil
+}
+
+// cleEnregistree dit si NetworkManager tient déjà la clé cle pour la
+// connexion nom. La clé lue ne passe que par la sortie de nmcli, jamais
+// par ses arguments ; une lecture impossible vaut « non ».
+func (n *nmcli) cleEnregistree(ctx context.Context, nom, cle string) bool {
+	sortie, err := n.x.Lancer(ctx, "nmcli", "-s", "-g", "802-11-wireless-security.psk", "connection", "show", nom)
+	if err != nil {
+		return false
+	}
+	// -g échappe « : » et « \ » par une barre oblique inverse.
+	lue := strings.NewReplacer(`\:`, ":", `\\`, `\`).Replace(strings.TrimRight(string(sortie), "\r\n"))
+	return lue == cle
 }
 
 func (n *nmcli) Activer(ctx context.Context, nom string) error {

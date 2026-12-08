@@ -172,6 +172,46 @@ func TestPointDAccesAllumeLeWifi(t *testing.T) {
 	}
 }
 
+// TestPointDAccesCleChangee : NetworkManager garde la clé déjà enregistrée
+// d'une connexion modifiée sans secret et ignore alors le passwd-file ;
+// quand la clé change, la connexion est supprimée puis recréée. Même clé :
+// simple modification, le point d'accès n'est pas recréé.
+func TestPointDAccesCleChangee(t *testing.T) {
+	enregistree := `ancienne\:cle\\1`
+	x := &faux{repondre: func(nom string, args []string) ([]byte, error) {
+		switch strings.Join(args, " ") {
+		case "-t -f NAME connection show":
+			return []byte("relais-wifi\n"), nil
+		case "-s -g 802-11-wireless-security.psk connection show relais-wifi":
+			return []byte(enregistree + "\n"), nil
+		}
+		return nil, nil
+	}}
+	n := Nmcli(x)
+	verbes := func() []string {
+		var l []string
+		for _, a := range x.appels {
+			if len(a) > 2 && a[1] == "connection" && a[2] != "show" {
+				l = append(l, a[2])
+			}
+		}
+		x.appels = nil
+		return l
+	}
+	if err := n.Poser(context.Background(), PointDAcces("Relais", "nouvelle-cle-wpa2")); err != nil {
+		t.Fatal(err)
+	}
+	if got := verbes(); !slices.Equal(got, []string{"delete", "add"}) {
+		t.Fatalf("clé changée : %v", got)
+	}
+	if err := n.Poser(context.Background(), PointDAcces("Relais", `ancienne:cle\1`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := verbes(); !slices.Equal(got, []string{"modify"}) {
+		t.Fatalf("même clé : %v", got)
+	}
+}
+
 // TestEteindreRadio : le Wi‑Fi de gestion coupé, la radio s'éteint par
 // nmcli radio wifi off, sans toucher aux connexions.
 func TestEteindreRadio(t *testing.T) {
@@ -324,7 +364,12 @@ func TestCleWifiHorsDesArguments(t *testing.T) {
 				}
 			}
 		}
-		poser := x.appels[1]
+		var poser []string
+		for _, a := range x.appels {
+			if slices.Contains(a, "wifi-sec.psk") {
+				poser = a
+			}
+		}
 		if i := slices.Index(poser, "wifi-sec.psk"); i < 0 || poser[i+1] != "" {
 			t.Fatalf("ancienne clé non effacée : %q", poser)
 		}
