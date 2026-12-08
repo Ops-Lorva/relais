@@ -46,7 +46,7 @@ func TestModeleDuCatalogue(t *testing.T) {
 	if err := modeles.Suivre(ctx, d, "ACME"); err != nil {
 		t.Fatal(err)
 	}
-	if c := envoyer("GET", "/sites/1/equipment/new", nil, "marc").Body.String(); !strings.Contains(c, `<option value="S8">ACME</option>`) {
+	if c := envoyer("GET", "/sites/1/equipment/new", nil, "marc").Body.String(); !strings.Contains(c, `<option value="S8">ACME</option>`) || !strings.Contains(c, `list="marques-catalogue"`) || !strings.Contains(c, `<datalist id="marques-catalogue"><option value="ACME"></datalist>`) {
 		t.Error("modèle absent de la fiche")
 	}
 	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"SW-01"}, "type": {"switch"}, "modele": {"s8"}}, "marc"); w.Code != http.StatusSeeOther {

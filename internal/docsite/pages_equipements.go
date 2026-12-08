@@ -116,6 +116,7 @@ type equipementDonnees struct {
 	// ModelesCatalogue : les modèles des marques suivies ; Image : une
 	// image de la face avant du modèle choisi est gardée.
 	ModelesCatalogue []modeles.Nom
+	MarquesCatalogue []string // les marques suivies
 	Image            bool
 	Ecrit            bool
 }
@@ -159,6 +160,11 @@ func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s s
 	if x.ModelesCatalogue, err = modeles.Choix(ctx, d); err != nil {
 		erreurInterne(w, r, err)
 		return
+	}
+	for _, n := range x.ModelesCatalogue {
+		if len(x.MarquesCatalogue) == 0 || x.MarquesCatalogue[len(x.MarquesCatalogue)-1] != n.Marque {
+			x.MarquesCatalogue = append(x.MarquesCatalogue, n.Marque)
+		}
 	}
 	if e.ModeleRef != "" {
 		if m, err := modeles.Lire(ctx, d, e.ModeleRef); err == nil {
