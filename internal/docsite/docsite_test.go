@@ -744,6 +744,20 @@ func TestBaieAjouterDeplacer(t *testing.T) {
 	if n := compter(t, d, `SELECT (SELECT COUNT(*) FROM site_equipements WHERE baie_id = 1 AND position_u IN (15, 16)) + (SELECT COUNT(*) FROM site_baie_reserves WHERE position_u = 17 AND hauteur_u = 2)`); n != 3 {
 		t.Errorf("fenêtre d'ajout : %d éléments posés", n)
 	}
+	// Emplacement et note s'enregistrent depuis la vue, sans toucher au
+	// nom ni à la hauteur ; en lecture, la note s'affiche sans formulaire.
+	if w := envoyer("POST", "/sites/1/racks/1/note", url.Values{"emplacement": {"Local 2B"}, "note": {"Clé à l'accueil\nClim en panne"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Errorf("note : %d", w.Code)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_baies WHERE id = 1 AND nom = 'IDF-10' AND hauteur = 20 AND emplacement = 'Local 2B' AND note LIKE 'Clé à l''accueil%Clim en panne'`); n != 1 {
+		t.Error("note non enregistrée")
+	}
+	if c := envoyer("GET", "/sites/1/racks/1", nil, "zoe").Body.String(); !strings.Contains(c, `<p class="baie-note-lue">Clé à l&#39;accueil`) || strings.Contains(c, "/note") {
+		t.Error("note en lecture seule")
+	}
+	if w := envoyer("POST", "/sites/1/racks/1/note", url.Values{"note": {"x"}}, "zoe"); w.Code != http.StatusForbidden {
+		t.Errorf("note sans le droit : %d", w.Code)
+	}
 	// La multiprise garde sa variante quand sa fiche est enregistrée.
 	fiche := envoyer("GET", "/sites/1/equipment/4", nil, "marc").Body.String()
 	if !strings.Contains(fiche, `<option value="multiprise" selected>`) {

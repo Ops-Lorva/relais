@@ -17,7 +17,6 @@
 <div><dt>{{t "sitedoc.field.location"}}</dt><dd>{{or $b.Emplacement "—"}}</dd></div>
 <div><dt>{{t "sitedoc.load"}}</dt><dd><span class="charge"><span class="jauge" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" $b.Pct}}%"></i></span><span class="mono">{{$b.Occupes}}/{{$b.Hauteur}}U · {{$b.Charge}} %</span></span></dd></div>
 </dl>
-{{with $b.Note}}<p class="muted" style="margin:0 0 12px">{{.}}</p>{{end}}
 <div class="baie-page">
 <div class="baie"{{if .Ecrit}} data-baie{{end}} style="grid-template-rows:repeat({{$b.Hauteur}},26px)">
 {{- range .Unites}}<span class="u mono" data-u="{{.U}}" style="grid-row:{{.Ligne}}">{{.U}}</span>{{end}}
@@ -29,6 +28,12 @@
 </div>
 <div class="baie-cote">
 {{- if .Ecrit}}<form id="deplacer" method="post" action="{{$base}}/move" hidden><input type="hidden" name="quoi"><input type="hidden" name="id"><input type="hidden" name="u"></form>{{end}}
+{{- if .Ecrit}}
+<form class="form1 baie-note" method="post" action="{{$base}}/note" autocomplete="off">
+<label>{{t "sitedoc.field.location"}}<input class="in" type="text" name="emplacement" value="{{$b.Emplacement}}"></label>
+<label>{{t "sitedoc.field.note"}}<textarea class="in" name="note" rows="4">{{$b.Note}}</textarea></label>
+<div><button class="btn" type="submit">{{t "sitedoc.save"}}</button></div></form>
+{{- else if $b.Note}}<p class="baie-note-lue">{{$b.Note}}</p>{{end}}
 <div class="photos">
 {{- range .Photos}}<figure><a href="{{$base}}/photos/{{.ID}}" target="_blank" rel="noopener"><img src="{{$base}}/photos/{{.ID}}" alt="{{$b.Nom}}" loading="lazy"></a>{{if $d.Ecrit}}<form method="post" action="{{$base}}/photos/{{.ID}}/retire"><button class="btn sm" type="submit">{{t "sitedoc.retire"}}</button></form>{{end}}</figure>{{end}}
 </div>

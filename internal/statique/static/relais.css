@@ -108,6 +108,9 @@ form.reserver .in:not(.mono){flex:1 1 180px}
 .baie .eq.glisse{opacity:.45}
 .baie .u.cible{color:var(--ink);font-weight:700}
 .baie.depot .vide{box-shadow:inset 0 0 0 1px var(--cable)}
+.baie-note{max-width:620px;margin:0 0 18px}
+.baie-note textarea{resize:vertical}
+.baie-note-lue{white-space:pre-wrap;margin:0 0 18px;max-width:620px}
 .baie-dlg{width:min(520px,94vw)}
 .baie-dlg[open]:not(:modal){position:static;margin:0 0 16px}
 .baie-dlg form{display:flex;flex-direction:column;gap:12px;margin:0}

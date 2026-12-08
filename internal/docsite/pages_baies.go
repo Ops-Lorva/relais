@@ -332,6 +332,21 @@ func suiteBaie(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, b Ba
 	}
 }
 
+// baieNoter enregistre l'emplacement et la note d'une baie depuis sa vue.
+func baieNoter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, b, ok := baieDeLaRequete(w, r, d)
+	if !ok {
+		return
+	}
+	b.Emplacement, b.Note = r.PostFormValue("emplacement"), r.PostFormValue("note")
+	_, err := ecrireBaie(r.Context(), d, app.UtilisateurDe(r.Context()), s, b)
+	if errors.As(err, new(ErrSaisie)) {
+		afficherBaieVue(w, r, d, s, b, "", err)
+		return
+	}
+	suiteBaie(w, r, d, s, b, err)
+}
+
 // modesBaie : ce que fait la fenêtre d'ajout d'une baie.
 var modesBaie = []string{"place", "add", "reserve"}
 
