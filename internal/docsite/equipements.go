@@ -104,6 +104,9 @@ type Equipement struct {
 	PositionU, HauteurU int
 }
 
+// HautU rend l'unité la plus haute qu'occupe l'équipement dans sa baie.
+func (e Equipement) HautU() int { return e.PositionU + e.HauteurU - 1 }
+
 // Faces d'un port. Un panneau de brassage a les deux, tout autre
 // équipement la seule face avant.
 const (

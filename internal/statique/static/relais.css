@@ -108,6 +108,20 @@ form.reserver .in:not(.mono){flex:1 1 180px}
 .baie .eq.glisse{opacity:.45}
 .baie .u.cible{color:var(--ink);font-weight:700}
 .baie.depot .vide{box-shadow:inset 0 0 0 1px var(--cable)}
+.fiche-eq{display:grid;grid-template-columns:minmax(0,820px) minmax(220px,1fr);gap:16px;align-items:start}
+@media (max-width:1100px){.fiche-eq{grid-template-columns:1fr}}
+.fiche-cote{display:flex;flex-direction:column;gap:14px}
+.fiche-cote .faits{flex-direction:column;gap:12px;margin:0}
+.fiche-cote .faits+.faits{padding-top:14px;border-top:1px solid var(--line)}
+.fiche-cote dd{overflow-wrap:anywhere}
+details.acc{margin-top:18px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+details.acc>summary{display:flex;align-items:center;gap:10px;min-height:34px;padding:8px 14px;cursor:pointer;font:600 15px var(--sans);list-style:none}
+details.acc>summary::-webkit-details-marker{display:none}
+details.acc>summary::before{content:"▸";color:var(--muted);width:12px}
+details.acc[open]>summary::before{content:"▾"}
+details.acc>summary .r{margin-left:auto}
+details.acc:not([open])>summary .btn{display:none}
+details.acc>form{padding:0 14px 14px}
 .baie-note{max-width:620px;margin:0 0 18px}
 .baie-note textarea{resize:vertical}
 .baie-note-lue{white-space:pre-wrap;margin:0 0 18px;max-width:620px}

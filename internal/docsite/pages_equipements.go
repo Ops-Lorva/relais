@@ -110,7 +110,10 @@ type equipementDonnees struct {
 		Ports   string
 		Chemin  string
 	}
-	Ecrit bool
+	// PortsOuverts : la liste des ports s'affiche dépliée (retour d'un
+	// enregistrement des ports, ou ?ports dans l'adresse).
+	PortsOuverts bool
+	Ecrit        bool
 }
 
 // Valeur rend la valeur de liste du lien (« id:face »), vide sans lien.
@@ -124,7 +127,8 @@ func (l Lien) Valeur() string {
 func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, e Equipement, ports string, erreur error) {
 	ctx := r.Context()
 	x := equipementDonnees{Site: s, E: e, Ports: ports, Types: TypesFormulaire, Connecteurs: Connecteurs, Modes: Modes, Double: len(Faces(e.Type)) > 1,
-		Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter)}
+		Ecrit:        app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter),
+		PortsOuverts: r.URL.Query().Has("ports") || strings.HasSuffix(r.URL.Path, "/ports")}
 	var err error
 	if x.Identifiants, err = identifiantsDuSite(ctx, d, s.ID); err != nil {
 		erreurInterne(w, r, err)
@@ -297,7 +301,7 @@ func portsEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	case err != nil:
 		echec(w, r, err)
 	default:
-		http.Redirect(w, r, s.CheminEquipements()+"/"+strconv.FormatInt(e.ID, 10), http.StatusSeeOther)
+		http.Redirect(w, r, s.CheminEquipements()+"/"+strconv.FormatInt(e.ID, 10)+"?ports=1#ports", http.StatusSeeOther)
 	}
 }
 
