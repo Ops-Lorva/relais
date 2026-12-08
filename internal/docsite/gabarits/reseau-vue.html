@@ -33,6 +33,7 @@
 <form id="reserver" class="inl reserver" method="post" action="{{$base}}/reserve" autocomplete="off"><input type="hidden" name="b" value="{{.Bloc}}">
 <input class="in mono" type="text" name="adresse" value="{{.Adresse}}" placeholder="{{t "sitedoc.field.address"}}" aria-label="{{t "sitedoc.field.address"}}" spellcheck="false" required{{if .Adresse}} readonly{{end}}>
 <input class="in" type="text" name="libelle" value="{{.Libelle}}" placeholder="{{t "sitedoc.field.label"}}" aria-label="{{t "sitedoc.field.label"}}"{{if .Adresse}} autofocus{{end}}>
+<input class="in court mono" type="number" name="nombre" value="1" min="1" max="256" title="{{t "sitedoc.field.count"}}" aria-label="{{t "sitedoc.field.count"}}">
 <button class="btn pri" type="submit">{{t "sitedoc.reserve"}}</button></form>
 {{- end}}
 {{- if .Releve.Existe}}

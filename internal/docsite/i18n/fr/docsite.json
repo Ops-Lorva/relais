@@ -95,6 +95,8 @@
   "sitedoc.count.free.other": "{0} libres",
   "sitedoc.error.reserve": "Adresse : une adresse du sous-réseau",
   "sitedoc.error.reserve_subnet": "Le réseau n'a pas de sous-réseau",
+  "sitedoc.field.count": "Nombre d'adresses à la suite",
+  "sitedoc.error.reserve_count": "Nombre : de 1 à 256",
   "sitedoc.error.reserved": "Adresse déjà réservée",
   "journal.site_address_reserved": "Réserve l'adresse",
   "journal.site_address_released": "Libère l'adresse",

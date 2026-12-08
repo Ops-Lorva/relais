@@ -381,9 +381,14 @@ func TestAdresses(t *testing.T) {
 		t.Fatalf("réservation : %d\n%s", w.Code, w.Body)
 	}
 	for cas, f := range map[string]url.Values{
-		"déjà réservée": {"adresse": {"192.168.8.20"}},
-		"hors réseau":   {"adresse": {"192.168.9.20"}},
-		"illisible":     {"adresse": {"vingt"}},
+		"déjà réservée":     {"adresse": {"192.168.8.20"}},
+		"hors réseau":       {"adresse": {"192.168.9.20"}},
+		"illisible":         {"adresse": {"vingt"}},
+		"réseau":            {"adresse": {"192.168.8.0"}},
+		"diffusion":         {"adresse": {"192.168.8.255"}},
+		"série trop longue": {"adresse": {"192.168.8.250"}, "nombre": {"10"}},
+		"nombre nul":        {"adresse": {"192.168.8.30"}, "nombre": {"0"}},
+		"nombre illisible":  {"adresse": {"192.168.8.30"}, "nombre": {"dix"}},
 	} {
 		if w := envoyer("POST", "/sites/1/networks/1/reserve", f, "marc"); w.Code != http.StatusBadRequest {
 			t.Errorf("%s : %d", cas, w.Code)
@@ -445,6 +450,21 @@ func TestAdresses(t *testing.T) {
 	}
 	if w := envoyer("POST", "/sites/1/networks/2/reserve", url.Values{"adresse": {"10.60.2.7"}, "b": {"3"}}, "marc"); w.Header().Get("Location") != "/sites/1/networks/2?b=3" {
 		t.Errorf("retour après réservation : %s", w.Header().Get("Location"))
+	}
+	// Série : 15 adresses d'un coup sous le même libellé ; celle déjà
+	// réservée est passée.
+	if w := envoyer("POST", "/sites/1/networks/2/reserve", url.Values{"adresse": {"10.60.2.5"}, "libelle": {"Caméras étage 2"}, "nombre": {"15"}, "b": {"3"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatalf("série : %d", w.Code)
+	}
+	var faites, etiquetees int
+	if err := d.DB.QueryRow(`SELECT COUNT(*), SUM(libelle = 'Caméras étage 2') FROM site_reservations WHERE reseau_id = 2 AND retire_le IS NULL AND adresse LIKE '10.60.2.%'`).Scan(&faites, &etiquetees); err != nil {
+		t.Fatal(err)
+	}
+	if faites != 15 || etiquetees != 14 {
+		t.Errorf("série : %d réservations, %d sous le libellé", faites, etiquetees)
+	}
+	if corps := envoyer("GET", "/sites/1/networks/2?b=3", nil, "marc").Body.String(); !strings.Contains(corps, `title="10.60.2.19 · Caméras étage 2"`) || strings.Contains(corps, `class="c reservee" title="10.60.2.20`) || !strings.Contains(corps, `name="nombre" value="1"`) {
+		t.Error("plan après une série")
 	}
 	// Un /16 : charge calculée, pas de plan.
 	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Grand"}, "sous_reseau": {"172.16.0.0/16"}}, "marc"); w.Code != http.StatusSeeOther {

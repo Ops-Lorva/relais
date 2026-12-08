@@ -96,6 +96,7 @@ form.inl.reserver{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:
 form.reserver .in{height:34px;box-sizing:border-box}
 form.reserver .in.mono{flex:0 0 160px}
 form.reserver .in:not(.mono){flex:1 1 180px}
+form.reserver .in.court{flex:0 0 72px}
 .baie-page{display:grid;grid-template-columns:minmax(280px,440px) minmax(0,1fr);gap:24px;align-items:start}
 @media (max-width:820px){.baie-page{grid-template-columns:1fr}}
 .baie{display:grid;grid-template-columns:30px minmax(0,1fr);gap:2px 6px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}

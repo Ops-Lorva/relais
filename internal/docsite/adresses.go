@@ -74,8 +74,14 @@ func reservationsDuSite(ctx context.Context, d *app.Deps, siteID int64) (map[int
 	return m, rows.Err()
 }
 
-// reserver réserve une adresse du sous-réseau de r.
-func reserver(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, r Reseau, adresse, libelle string) error {
+// ReserveMax : le plus grand nombre d'adresses réservées d'un coup.
+const ReserveMax = 256
+
+// reserver réserve nombre adresses qui se suivent dans le sous-réseau de
+// r, à partir d'adresse, sous le même libellé. L'adresse du réseau et
+// celle de diffusion ne se réservent pas. Dans une série, les adresses
+// déjà réservées ou portées par une fiche sont passées.
+func reserver(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, r Reseau, adresse, libelle string, nombre int) error {
 	p, err := netip.ParsePrefix(r.SousReseau)
 	if err != nil {
 		return ErrSaisie{"sitedoc.error.reserve_subnet"}
@@ -84,18 +90,50 @@ func reserver(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, r Re
 	if err != nil || !p.Contains(a) {
 		return ErrSaisie{"sitedoc.error.reserve"}
 	}
-	var n int
-	if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM site_reservations WHERE reseau_id = ? AND adresse = ? AND retire_le IS NULL`, r.ID, a.String()).Scan(&n); err != nil {
+	if nombre < 1 || nombre > ReserveMax {
+		return ErrSaisie{"sitedoc.error.reserve_count"}
+	}
+	p = p.Masked()
+	var serie []netip.Addr
+	for x, k := a, 0; k < nombre; x, k = x.Next(), k+1 {
+		if !x.IsValid() || !p.Contains(x) || (p.Addr().Is4() && p.Bits() < 31 && (x == p.Addr() || !p.Contains(x.Next()))) {
+			return ErrSaisie{"sitedoc.error.reserve"}
+		}
+		serie = append(serie, x)
+	}
+	tx, err := d.DB.BeginTx(ctx, nil)
+	if err != nil {
 		return err
 	}
-	if n > 0 {
+	defer tx.Rollback()
+	maintenant, faites := time.Now().Unix(), 0
+	for _, x := range serie {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM site_reservations WHERE reseau_id = ? AND adresse = ? AND retire_le IS NULL)
+			+ (SELECT COUNT(*) FROM site_equipements WHERE site_id = ? AND adresse = ? AND retire_le IS NULL AND ? > 1)`,
+			r.ID, x.String(), s.ID, x.String(), nombre).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO site_reservations (reseau_id, adresse, libelle, cree_le) VALUES (?, ?, ?, ?)`,
+			r.ID, x.String(), strings.TrimSpace(libelle), maintenant); err != nil {
+			return err
+		}
+		faites++
+	}
+	if faites == 0 {
 		return ErrSaisie{"sitedoc.error.reserved"}
 	}
-	if _, err := d.DB.ExecContext(ctx, `INSERT INTO site_reservations (reseau_id, adresse, libelle, cree_le) VALUES (?, ?, ?, ?)`,
-		r.ID, a.String(), strings.TrimSpace(libelle), time.Now().Unix()); err != nil {
+	if err := tx.Commit(); err != nil {
 		return err
 	}
-	noter(ctx, d, u, "journal.site_address_reserved", a.String()+" · "+r.Nom, s)
+	quoi := a.String()
+	if nombre > 1 {
+		quoi += " – " + serie[len(serie)-1].String() + " (" + strconv.Itoa(faites) + ")"
+	}
+	noter(ctx, d, u, "journal.site_address_reserved", quoi+" · "+r.Nom, s)
 	return nil
 }
 

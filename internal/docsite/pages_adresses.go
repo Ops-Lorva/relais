@@ -157,7 +157,13 @@ func adresseReserver(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	adresse, libelle := r.PostFormValue("adresse"), r.PostFormValue("libelle")
-	err = reserver(r.Context(), d, app.UtilisateurDe(r.Context()), s, x, adresse, libelle)
+	nombre := 1
+	if v := strings.TrimSpace(r.PostFormValue("nombre")); v != "" {
+		if nombre, err = strconv.Atoi(v); err != nil {
+			nombre = 0
+		}
+	}
+	err = reserver(r.Context(), d, app.UtilisateurDe(r.Context()), s, x, adresse, libelle, nombre)
 	var saisie ErrSaisie
 	switch {
 	case errors.As(err, &saisie):
