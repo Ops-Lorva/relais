@@ -37,7 +37,7 @@ func TestModeleDuCatalogue(t *testing.T) {
 	d, envoyer := hub(t)
 	ctx := context.Background()
 	// Sans marque suivie, la fiche ne propose pas de modèle.
-	if c := envoyer("GET", "/sites/1/equipment/new", nil, "marc").Body.String(); strings.Contains(c, `name="modele_ref"`) {
+	if c := envoyer("GET", "/sites/1/equipment/new", nil, "marc").Body.String(); strings.Contains(c, `list="modeles-catalogue"`) {
 		t.Error("champ du catalogue sans marque suivie")
 	}
 	if err := modeles.RafraichirMarques(ctx, d); err != nil {
@@ -46,10 +46,10 @@ func TestModeleDuCatalogue(t *testing.T) {
 	if err := modeles.Suivre(ctx, d, "ACME"); err != nil {
 		t.Fatal(err)
 	}
-	if c := envoyer("GET", "/sites/1/equipment/new", nil, "marc").Body.String(); !strings.Contains(c, `<option value="ACME/S8">`) {
+	if c := envoyer("GET", "/sites/1/equipment/new", nil, "marc").Body.String(); !strings.Contains(c, `<option value="S8">ACME</option>`) {
 		t.Error("modèle absent de la fiche")
 	}
-	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"SW-01"}, "type": {"switch"}, "modele_ref": {"ACME/S8"}}, "marc"); w.Code != http.StatusSeeOther {
+	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"SW-01"}, "type": {"switch"}, "modele": {"s8"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatalf("création : %d", w.Code)
 	}
 	var marque, modele, ref string
@@ -64,7 +64,7 @@ func TestModeleDuCatalogue(t *testing.T) {
 		t.Errorf("fiche : %s %s %s, %d ports, %dU, %d rj45, %d sfp", marque, modele, ref, ports, hauteur, rj, sfp)
 	}
 	c := envoyer("GET", "/sites/1/equipment/1", nil, "marc").Body.String()
-	for _, m := range []string{`name="modele_ref" value="ACME/S8"`, `src="/sites/1/equipment/1/image/front"`, `<option value="rj45" selected>`} {
+	for _, m := range []string{`name="modele" value="S8-POE" list="modeles-catalogue"`, `src="/sites/1/equipment/1/image/front"`, `<option value="rj45" selected>`} {
 		if !strings.Contains(c, m) {
 			t.Errorf("fiche sans %q", m)
 		}
@@ -80,7 +80,7 @@ func TestModeleDuCatalogue(t *testing.T) {
 	if _, err := d.DB.Exec(`UPDATE site_ports SET connecteur = 'sfp' WHERE equipement_id = 1 AND numero = 1`); err != nil {
 		t.Fatal(err)
 	}
-	if w := envoyer("POST", "/sites/1/equipment/1", url.Values{"nom": {"SW-01"}, "type": {"switch"}, "modele_ref": {"ACME/S8"}, "marque": {"ACME"}, "modele": {"S8-POE"}, "ports": {"9"}}, "marc"); w.Code != http.StatusSeeOther {
+	if w := envoyer("POST", "/sites/1/equipment/1", url.Values{"nom": {"SW-01"}, "type": {"switch"}, "marque": {"ACME"}, "modele": {"S8-POE"}, "ports": {"9"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatalf("réenregistrement : %d", w.Code)
 	}
 	var n int
@@ -88,12 +88,19 @@ func TestModeleDuCatalogue(t *testing.T) {
 	if n != 1 {
 		t.Error("modèle réappliqué à l'enregistrement")
 	}
-	// Modèle inconnu : refus, rien n'est écrit.
-	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"SW-02"}, "type": {"switch"}, "modele_ref": {"ACME/Absent"}}, "marc"); w.Code != http.StatusBadRequest {
-		t.Errorf("modèle inconnu : %d", w.Code)
+	d.DB.QueryRow(`SELECT modele_ref FROM site_equipements WHERE id = 1`).Scan(&ref)
+	if ref != "ACME/S8" {
+		t.Errorf("modèle perdu au réenregistrement : %q", ref)
+	}
+	// Un modèle saisi à la main, hors catalogue : la fiche n'a plus de
+	// modèle du catalogue.
+	envoyer("POST", "/sites/1/equipment/1", url.Values{"nom": {"SW-01"}, "type": {"switch"}, "marque": {"ACME"}, "modele": {"Maison"}, "ports": {"9"}}, "marc")
+	d.DB.QueryRow(`SELECT modele_ref FROM site_equipements WHERE id = 1`).Scan(&ref)
+	if ref != "" {
+		t.Errorf("modèle hors catalogue : %q", ref)
 	}
 	// Un panneau ne prend pas de modèle.
-	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"PP-01"}, "type": {"panneau"}, "modele_ref": {"ACME/S8"}, "ports": {"24"}}, "marc"); w.Code != http.StatusSeeOther {
+	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"PP-01"}, "type": {"panneau"}, "modele": {"S8"}, "ports": {"24"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatalf("panneau : %d", w.Code)
 	}
 	d.DB.QueryRow(`SELECT modele_ref FROM site_equipements WHERE nom = 'PP-01'`).Scan(&ref)

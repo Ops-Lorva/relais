@@ -285,24 +285,56 @@ func NePlusSuivre(ctx context.Context, d *app.Deps, nom string) error {
 	return err
 }
 
-// Choix rend les références (« Marque/fichier ») des modèles des marques
-// suivies.
-func Choix(ctx context.Context, d *app.Deps) ([]string, error) {
-	rows, err := d.DB.QueryContext(ctx, `SELECT c.marque || '/' || c.fichier FROM modeles_catalogue c
-		JOIN modeles_marques m ON m.nom = c.marque AND m.suivie = 1 ORDER BY c.marque COLLATE NOCASE, c.fichier COLLATE NOCASE`)
+// Nom est un modèle du catalogue : sa marque et son nom.
+type Nom struct{ Marque, Modele string }
+
+// Ref rend la référence du modèle, « Marque/modèle ».
+func (n Nom) Ref() string { return n.Marque + "/" + n.Modele }
+
+// Choix rend les modèles des marques suivies.
+func Choix(ctx context.Context, d *app.Deps) ([]Nom, error) {
+	return choix(ctx, d, "")
+}
+
+func choix(ctx context.Context, d *app.Deps, modele string) ([]Nom, error) {
+	q, args := `SELECT c.marque, c.fichier FROM modeles_catalogue c JOIN modeles_marques m ON m.nom = c.marque AND m.suivie = 1`, []any{}
+	if modele != "" {
+		q, args = q+` WHERE c.fichier = ? COLLATE NOCASE`, append(args, modele)
+	}
+	rows, err := d.DB.QueryContext(ctx, q+` ORDER BY c.marque COLLATE NOCASE, c.fichier COLLATE NOCASE`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var l []string
+	var l []Nom
 	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
+		var n Nom
+		if err := rows.Scan(&n.Marque, &n.Modele); err != nil {
 			return nil, err
 		}
-		l = append(l, s)
+		l = append(l, n)
 	}
 	return l, rows.Err()
+}
+
+// Trouver rend la référence du modèle de ce nom chez les marques suivies,
+// vide s'il n'y est pas. Le même nom chez plusieurs marques : celui de
+// marque, sinon aucun.
+func Trouver(ctx context.Context, d *app.Deps, marque, modele string) (string, error) {
+	modele = strings.TrimSpace(modele)
+	if modele == "" {
+		return "", nil
+	}
+	l, err := choix(ctx, d, modele)
+	if err != nil {
+		return "", err
+	}
+	for _, n := range l {
+		if len(l) == 1 || strings.EqualFold(n.Marque, strings.TrimSpace(marque)) {
+			return n.Ref(), nil
+		}
+	}
+	return "", nil
 }
 
 // Definition est ce que le hub retient d'un modèle choisi.

@@ -115,7 +115,7 @@ type equipementDonnees struct {
 	}
 	// ModelesCatalogue : les modèles des marques suivies ; Image : une
 	// image de la face avant du modèle choisi est gardée.
-	ModelesCatalogue []string
+	ModelesCatalogue []modeles.Nom
 	Image            bool
 	Ecrit            bool
 }
@@ -270,16 +270,29 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 		introuvable(w, r)
 		return
 	}
-	// Un modèle du catalogue, nouveau pour cette fiche, donne la marque,
-	// le modèle et le nombre de ports.
-	if slices.Contains(TypesAModele, e.Type) {
-		e.ModeleRef = strings.TrimSpace(r.PostFormValue("modele_ref"))
-	}
+	// Un modèle saisi qui est au catalogue des marques suivies, nouveau
+	// pour cette fiche, donne la marque, le modèle et le nombre de ports.
 	var ancien string
 	if e.ID > 0 {
 		if avant, err := lireEquipement(r.Context(), d, s.ID, e.ID); err == nil {
 			ancien = avant.ModeleRef
+			// Le modèle n'a pas été touché : la fiche garde le sien.
+			if strings.TrimSpace(e.Modele) == avant.Modele {
+				e.ModeleRef = ancien
+			}
 		}
+	}
+	if slices.Contains(TypesAModele, e.Type) {
+		ref, err := modeles.Trouver(r.Context(), d, e.Marque, e.Modele)
+		if err != nil {
+			echec(w, r, err)
+			return
+		}
+		if ref != "" {
+			e.ModeleRef = ref
+		}
+	} else {
+		e.ModeleRef = ""
 	}
 	modele := modeles.Definition{}
 	if e.ModeleRef != "" && e.ModeleRef != ancien {

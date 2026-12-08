@@ -5,9 +5,8 @@
 <div class="fiche-eq"><div class="card"><form id="f-equipement" method="post" action="{{$action}}" autocomplete="off"><fieldset class="form1 g3 fs0"{{if not .Ecrit}} disabled{{end}}>
 <label>{{t "sitedoc.field.name"}}<input class="in" type="text" name="nom" value="{{$x.Nom}}" required{{if not $x.ID}} autofocus{{end}}></label>
 <label>{{t "sitedoc.field.type"}}<select class="sel" name="type">{{range .Types}}<option value="{{.}}"{{if eq . $x.Genre}} selected{{end}}>{{t (print "sitedoc.type." .)}}</option>{{end}}</select></label>
-{{if or .ModelesCatalogue $x.ModeleRef}}<label class="du-catalogue">{{t "sitedoc.field.catalog_model"}}<input class="in" type="text" name="modele_ref" value="{{$x.ModeleRef}}" list="modeles-catalogue" autocomplete="off" spellcheck="false"><datalist id="modeles-catalogue">{{range .ModelesCatalogue}}<option value="{{.}}">{{end}}</datalist></label>{{end}}
 <label>{{t "sitedoc.field.brand"}}<input class="in" type="text" name="marque" value="{{$x.Marque}}"></label>
-<label>{{t "sitedoc.field.model"}}<input class="in" type="text" name="modele" value="{{$x.Modele}}"></label>
+<label>{{t "sitedoc.field.model"}}<input class="in" type="text" name="modele" value="{{$x.Modele}}"{{if .ModelesCatalogue}} list="modeles-catalogue" autocomplete="off" spellcheck="false"{{end}}>{{if .ModelesCatalogue}}<datalist id="modeles-catalogue">{{range .ModelesCatalogue}}<option value="{{.Modele}}">{{.Marque}}</option>{{end}}</datalist>{{end}}</label>
 <label>{{t "sitedoc.field.serial"}}<input class="in mono" type="text" name="numero_serie" value="{{$x.NumeroSerie}}" spellcheck="false"></label>
 <label>{{t "sitedoc.field.address"}}<input class="in mono" type="text" name="adresse" value="{{$x.Adresse}}" spellcheck="false">{{with .Reseau.Nom}}<span class="muted" style="font-weight:400">{{.}}{{if $d.Reseau.VLAN}} · VLAN {{$d.Reseau.VLAN}}{{end}}</span>{{end}}</label>
 <label>{{t "sitedoc.field.mac"}}<input class="in mono" type="text" name="mac" value="{{$x.MAC}}" spellcheck="false"></label>

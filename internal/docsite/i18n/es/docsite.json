@@ -97,7 +97,6 @@
   "sitedoc.error.reserve_subnet": "La red no tiene subred",
   "sitedoc.field.count": "Número de direcciones seguidas",
   "sitedoc.error.reserve_count": "Número: de 1 a 256",
-  "sitedoc.field.catalog_model": "Modelo del catálogo",
   "sitedoc.error.model": "Modelo del catálogo: desconocido",
   "sitedoc.error.model_unreachable": "Catálogo de modelos inaccesible",
   "sitedoc.error.reserved": "Dirección ya reservada",

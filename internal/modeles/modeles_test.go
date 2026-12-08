@@ -71,8 +71,13 @@ func TestCatalogue(t *testing.T) {
 	if err := Suivre(ctx, d, "ACME"); err != nil {
 		t.Fatal(err)
 	}
-	if c, _ := Choix(ctx, d); !slices.Equal(c, []string{"ACME/R1", "ACME/S24P"}) {
+	if c, _ := Choix(ctx, d); !slices.Equal(c, []Nom{{"ACME", "R1"}, {"ACME", "S24P"}}) {
 		t.Errorf("choix : %v", c)
+	}
+	for nom, voulu := range map[string]string{"s24p": "ACME/S24P", " S24P ": "ACME/S24P", "S24": "", "": ""} {
+		if ref, err := Trouver(ctx, d, "", nom); err != nil || ref != voulu {
+			t.Errorf("Trouver(%q) = %q, %v", nom, ref, err)
+		}
 	}
 	if l, _ := Chercher(ctx, d, "acm", 10); len(l) != 1 {
 		t.Errorf("une marque suivie ne se propose plus : %+v", l)
