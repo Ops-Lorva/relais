@@ -17,7 +17,7 @@
 </nav>{{end}}
 
 {{define "tete-site"}}<div class="crumb"><a href="/sites">{{t "ui.nav.sites"}}</a></div>
-<div class="ph"><h1>{{.Nom}}</h1><span class="muted">{{tn "ui.site.devices" .Boitiers}}</span>{{if .Admin}}<div class="r"><a class="btn" href="/sites/{{.ID}}/edit">{{t "ui.site.edit"}}</a></div>{{end}}</div>
+<div class="ph"><h1>{{.Nom}}</h1><span class="muted">{{tn "ui.site.devices" .Boitiers}}</span><div class="r"><a class="btn" href="/sites/{{.ID}}/export.xlsx" download>{{t "ui.site.export"}}</a>{{if .Admin}}<a class="btn" href="/sites/{{.ID}}/edit">{{t "ui.site.edit"}}</a>{{end}}</div></div>
 <nav class="tabs" aria-label="{{t "ui.tabs.label"}}">{{$o := .Onglet}}
 <a{{if eq $o "apercu"}} class="on"{{end}} href="/sites/{{.ID}}"{{if eq $o "apercu"}} aria-current="page"{{end}}>{{t "ui.site.tab.apercu"}}</a>
 <a{{if eq $o "networks"}} class="on"{{end}} href="/sites/{{.ID}}/networks"{{if eq $o "networks"}} aria-current="page"{{end}}>{{t "ui.site.tab.networks"}}{{with .Reseaux}} <span class="badge">{{.}}</span>{{end}}</a>

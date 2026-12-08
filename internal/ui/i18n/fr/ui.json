@@ -61,6 +61,7 @@
   "ui.device.tab.history": "Historique",
   "ui.site.devices.one": "{0} boîtier",
   "ui.site.devices.other": "{0} boîtiers",
+  "ui.site.export": "Exporter",
   "ui.site.edit": "Modifier",
   "ui.site.tab.apercu": "Aperçu",
   "ui.site.tab.networks": "Réseaux",

@@ -61,6 +61,7 @@
   "ui.device.tab.history": "History",
   "ui.site.devices.one": "{0} device",
   "ui.site.devices.other": "{0} devices",
+  "ui.site.export": "Export",
   "ui.site.edit": "Edit",
   "ui.site.tab.apercu": "Overview",
   "ui.site.tab.networks": "Networks",
