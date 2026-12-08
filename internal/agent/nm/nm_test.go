@@ -160,6 +160,9 @@ func TestPointDAccesAllumeLeWifi(t *testing.T) {
 	}
 	var appels []string
 	for _, a := range x.appels[2:] {
+		if a[0] != "nmcli" {
+			continue
+		}
 		if slices.Contains(a, "up") {
 			appels = append(appels, "up")
 			continue
@@ -209,6 +212,65 @@ func TestPointDAccesCleChangee(t *testing.T) {
 	}
 	if got := verbes(); !slices.Equal(got, []string{"modify"}) {
 		t.Fatalf("même clé : %v", got)
+	}
+}
+
+// TestPointDAccesWPA2Seul : après l'activation, le réseau de
+// wpa_supplicant est ramené à la seule gestion WPA-PSK puis repris ; déjà
+// bon, rien n'est touché ; un refus de D-Bus ne fait pas échouer
+// l'activation.
+func TestPointDAccesWPA2Seul(t *testing.T) {
+	const iface, reseau = "/fi/w1/wpa_supplicant1/Interfaces/0", "/fi/w1/wpa_supplicant1/Interfaces/0/Networks/0"
+	for cas, c := range map[string]struct {
+		gestion string
+		refus   bool
+		attendu []string
+	}{
+		"à corriger": {gestion: "WPA-PSK WPA-PSK-SHA256", attendu: []string{"GetInterface", "CurrentNetwork", "Properties", "Properties", "Disconnect", "SelectNetwork"}},
+		"déjà bon":   {gestion: "WPA-PSK", attendu: []string{"GetInterface", "CurrentNetwork", "Properties"}},
+		"refusé":     {refus: true, attendu: []string{"GetInterface"}},
+	} {
+		x := &faux{repondre: func(nom string, args []string) ([]byte, error) {
+			if nom != "busctl" {
+				return nil, nil
+			}
+			if c.refus {
+				return nil, errors.New("Access denied")
+			}
+			switch {
+			case slices.Contains(args, "GetInterface"):
+				return []byte(`o "` + iface + `"` + "\n"), nil
+			case slices.Contains(args, "CurrentNetwork"):
+				return []byte(`o "` + reseau + `"` + "\n"), nil
+			case args[0] == "get-property":
+				return []byte(`a{sv} 3 "ssid" s "\"Relais\"" "key_mgmt" s "` + c.gestion + `" "mode" s "2"` + "\n"), nil
+			}
+			return nil, nil
+		}}
+		n := Nmcli(x)
+		if err := n.Poser(context.Background(), PointDAcces("Relais", "motdepasse-wpa2")); err != nil {
+			t.Fatal(err)
+		}
+		if err := n.Activer(context.Background(), NomWifi); err != nil {
+			t.Fatalf("%s : %v", cas, err)
+		}
+		var vus []string
+		for _, a := range x.appels {
+			if a[0] != "busctl" {
+				continue
+			}
+			for _, m := range []string{"GetInterface", "CurrentNetwork", "Properties", "Disconnect", "SelectNetwork"} {
+				if slices.Contains(a, m) {
+					vus = append(vus, m)
+				}
+			}
+			if slices.Contains(a, "set-property") && strings.Join(a[len(a)-5:], " ") != "a{sv} 1 key_mgmt s WPA-PSK" {
+				t.Errorf("%s : %q", cas, a)
+			}
+		}
+		if !slices.Equal(vus, c.attendu) {
+			t.Errorf("%s : %q", cas, vus)
+		}
 	}
 }
 
@@ -378,7 +440,13 @@ func TestCleWifiHorsDesArguments(t *testing.T) {
 		if i := slices.Index(poser, "wifi-sec.pmf"); i < 0 || poser[i+1] != "disable" {
 			t.Fatalf("PMF non désactivé : %q", poser)
 		}
-		if got := strings.Join(x.appels[len(x.appels)-1], " "); got != "nmcli --wait 15 connection up relais-wifi passwd-file "+fichier {
+		var dernier []string
+		for _, a := range x.appels {
+			if a[0] == "nmcli" {
+				dernier = a
+			}
+		}
+		if got := strings.Join(dernier, " "); got != "nmcli --wait 15 connection up relais-wifi passwd-file "+fichier {
 			t.Fatal(got)
 		}
 		if _, err := os.Stat(filepath.Dir(fichier)); !errors.Is(err, os.ErrNotExist) {

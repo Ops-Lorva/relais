@@ -25,11 +25,13 @@ a_systemd() {
 comptes() {
 	getent group dialout >/dev/null || groupadd --system dialout
 	getent group relais-tech >/dev/null || groupadd --system relais-tech
+	# netdev : accès D-Bus à wpa_supplicant (annonce WPA2 du Wi‑Fi de gestion).
+	getent group netdev >/dev/null || groupadd --system netdev
 	if ! getent passwd relais >/dev/null; then
 		useradd --system --user-group --home-dir "$ETAT" --no-create-home \
 			--shell /usr/sbin/nologin relais
 	fi
-	usermod -a -G dialout,relais-tech relais
+	usermod -a -G dialout,relais-tech,netdev relais
 	# Exécution des scripts (relais-script@.service) : ni du groupe relais
 	# ni de relais-tech, ni dialout ; il ne lit pas l'état de l'agent.
 	if ! getent passwd relais-script >/dev/null; then

@@ -268,6 +268,7 @@ grep -q 'wireguard absent' /tmp/sortie || ko "module wireguard absent non signal
 ok "reprise d'une installation manuelle, état gardé"
 
 [[ " $(id -nG relais) " == *" dialout "* ]] || ko "relais hors de dialout"
+[[ " $(id -nG relais) " == *" netdev "* ]] || ko "relais hors de netdev"
 [[ " $(id -nG relais) " == *" relais-tech "* ]] || ko "relais hors de relais-tech"
 [[ " $(id -nG tech) " == *" relais-tech "* ]] || ko "tech hors de relais-tech"
 [[ "$(getent passwd tech | cut -d: -f7)" == /bin/bash ]] || ko "shell de tech"

@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -147,7 +149,75 @@ func (n *nmcli) Activer(ctx context.Context, nom string) error {
 		defer effacer()
 		args = append(args, "passwd-file", fichier)
 	}
-	_, err := n.x.Lancer(ctx, "nmcli", args...)
+	if _, err := n.x.Lancer(ctx, "nmcli", args...); err != nil {
+		return err
+	}
+	if ok {
+		if err := n.wpa2Seul(ctx); err != nil {
+			log.Printf("Wi‑Fi de gestion : annonce WPA2 seule non posée : %v", err)
+		}
+	}
+	return nil
+}
+
+// service D-Bus de wpa_supplicant et son objet racine.
+const (
+	supplicant       = "fi.w1.wpa_supplicant1"
+	objetSupplicant  = "/fi/w1/wpa_supplicant1"
+	gestionWPA2Seule = "WPA-PSK"
+)
+
+var (
+	cheminDBus  = regexp.MustCompile(`^o "(/[^"]+)"`)
+	gestionCles = regexp.MustCompile(`"key_mgmt" s "([^"]*)"`)
+)
+
+// wpa2Seul fait annoncer au point d'accès la seule gestion de clés
+// WPA-PSK. NetworkManager y ajoute toujours WPA-PSK-SHA256, même sans
+// protection des trames (pmf disable) ; sur une puce qui ne la gère pas
+// (brcmfmac du Pi 3), iOS abandonne l'échange WPA au troisième message
+// et affiche « mot de passe incorrect ». NetworkManager n'a pas de réglage
+// pour l'enlever : le réseau est corrigé chez wpa_supplicant, par D-Bus
+// (groupe netdev), puis repris. Sans effet si l'annonce est déjà bonne.
+func (n *nmcli) wpa2Seul(ctx context.Context) error {
+	bus := func(args ...string) (string, error) {
+		sortie, err := n.x.Lancer(ctx, "busctl", args...)
+		return strings.TrimSpace(string(sortie)), err
+	}
+	objet := func(sortie string) string {
+		if m := cheminDBus.FindStringSubmatch(sortie); m != nil && m[1] != "/" {
+			return m[1]
+		}
+		return ""
+	}
+	sortie, err := bus("call", supplicant, objetSupplicant, supplicant, "GetInterface", "s", InterfaceWifi)
+	if err != nil {
+		return err
+	}
+	iface := objet(sortie)
+	if iface == "" {
+		return errors.New("interface inconnue de wpa_supplicant")
+	}
+	if sortie, err = bus("get-property", supplicant, iface, supplicant+".Interface", "CurrentNetwork"); err != nil {
+		return err
+	}
+	reseau := objet(sortie)
+	if reseau == "" {
+		return errors.New("pas de réseau courant")
+	}
+	if sortie, err = bus("get-property", supplicant, reseau, supplicant+".Network", "Properties"); err != nil {
+		return err
+	}
+	if m := gestionCles.FindStringSubmatch(sortie); m != nil && m[1] == gestionWPA2Seule {
+		return nil
+	}
+	if _, err = bus("set-property", supplicant, reseau, supplicant+".Network", "Properties", "a{sv}", "1", "key_mgmt", "s", gestionWPA2Seule); err != nil {
+		return err
+	}
+	if _, err = bus("call", supplicant, iface, supplicant+".Interface", "Disconnect"); err != nil {
+		return err
+	}
+	_, err = bus("call", supplicant, iface, supplicant+".Interface", "SelectNetwork", "o", reseau)
 	return err
 }
 

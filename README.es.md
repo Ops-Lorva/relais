@@ -70,8 +70,8 @@ Proxy inverso, variables, copias de seguridad, restauración: [`docs/en/hub-inst
 En Debian 13 o Raspberry Pi OS 13, con un código de emparejamiento creado en el hub (Equipos › Añadir un equipo):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.4.1/deploy/install.sh \
-  | sudo sh -s -- --version 1.4.1 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.4.2/deploy/install.sh \
+  | sudo sh -s -- --version 1.4.2 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 El script añade el repositorio APT firmado de Relais e instala el paquete `relais-agent`.

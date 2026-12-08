@@ -11,7 +11,7 @@ After=network-online.target relais-garde.service relais-shell.socket relais-web.
 [Service]
 User=relais
 Group=relais
-SupplementaryGroups=dialout relais-tech
+SupplementaryGroups=dialout relais-tech netdev
 # Interface WireGuard relais0, NetworkManager, ports TFTP (69), HTTP (8069)
 # et page web locale (80, 443), écoute CDP/LLDP, captures et scans, sans
 # être root. dumpcap et nmap héritent des capacités ambiantes. Le shell du
