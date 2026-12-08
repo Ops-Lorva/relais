@@ -281,7 +281,7 @@ func TestMailInvitationEspagnol(t *testing.T) {
 		t.Errorf("en-têtes : %v", h)
 	}
 	msg, _ := mail.ReadMessage(strings.NewReader(m.Donnees))
-	if _, miseEnForme := partiesMail(t, msg); !strings.Contains(miseEnForme, `<a href="`+lien+`"`) || !strings.Contains(miseEnForme, "Elegir mi contraseña") ||
+	if _, miseEnForme := partiesMail(t, msg); !strings.Contains(miseEnForme, ` href="`+lien+`"`) || !strings.Contains(miseEnForme, "Elegir mi contraseña") ||
 		!strings.Contains(miseEnForme, `lang="es"`) {
 		t.Errorf("version mise en forme :\n%s", miseEnForme)
 	}

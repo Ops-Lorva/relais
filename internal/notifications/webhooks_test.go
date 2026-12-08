@@ -115,7 +115,7 @@ func TestCartes(t *testing.T) {
 		}
 	}
 	h := htmlMail("fr", sujet, phrase, details, tonAlerte, k.Lien, k.Bouton, "")
-	for _, m := range []string{`lang="fr"`, ">Origine</td>", ">Interface web</td>", "&lt;b&gt;", `<a href="https://relais.example.test/devices/4"`, "#d64545"} {
+	for _, m := range []string{`lang="fr"`, ">Origine</td>", ">Interface web</td>", "&lt;b&gt;", ` href="https://relais.example.test/devices/4"`, "#d64545", "prefers-color-scheme:dark"} {
 		if !strings.Contains(h, m) {
 			t.Errorf("mail sans %s", m)
 		}
