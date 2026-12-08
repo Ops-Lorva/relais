@@ -248,7 +248,7 @@ func placer(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Baie
 	if hauteur < 1 || position < 1 || position+hauteur-1 > b.Hauteur {
 		return ErrSaisie{"sitedoc.error.place"}
 	}
-	if pris, err := placePrise(ctx, d, b.ID, e.ID, position, hauteur); err != nil {
+	if pris, err := placePrise(ctx, d, b.ID, e.ID, 0, position, hauteur); err != nil {
 		return err
 	} else if pris {
 		return ErrSaisie{"sitedoc.error.place_taken"}
@@ -262,15 +262,16 @@ func placer(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Baie
 }
 
 // placePrise dit si les unités position à position+hauteur-1 de la baie
-// touchent un équipement placé (autre que sauf) ou un espace réservé.
-func placePrise(ctx context.Context, d *app.Deps, baieID, sauf int64, position, hauteur int) (bool, error) {
+// touchent un équipement placé (autre que sauf) ou un espace réservé
+// (autre que saufReserve).
+func placePrise(ctx context.Context, d *app.Deps, baieID, sauf, saufReserve int64, position, hauteur int) (bool, error) {
 	var n int
 	err := d.DB.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM site_equipements WHERE baie_id = ? AND id != ? AND retire_le IS NULL
 			AND position_u <= ? AND position_u + hauteur_u - 1 >= ?)
-		+ (SELECT COUNT(*) FROM site_baie_reserves WHERE baie_id = ? AND retire_le IS NULL
+		+ (SELECT COUNT(*) FROM site_baie_reserves WHERE baie_id = ? AND id != ? AND retire_le IS NULL
 			AND position_u <= ? AND position_u + hauteur_u - 1 >= ?)`,
-		baieID, sauf, position+hauteur-1, position, baieID, position+hauteur-1, position).Scan(&n)
+		baieID, sauf, position+hauteur-1, position, baieID, saufReserve, position+hauteur-1, position).Scan(&n)
 	return n > 0, err
 }
 
@@ -310,13 +311,62 @@ func reserverEspace(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site
 	if hauteur < 1 || position < 1 || position+hauteur-1 > b.Hauteur {
 		return ErrSaisie{"sitedoc.error.place"}
 	}
-	if pris, err := placePrise(ctx, d, b.ID, 0, position, hauteur); err != nil {
+	if pris, err := placePrise(ctx, d, b.ID, 0, 0, position, hauteur); err != nil {
 		return err
 	} else if pris {
 		return ErrSaisie{"sitedoc.error.place_taken"}
 	}
 	if _, err := d.DB.ExecContext(ctx, `INSERT INTO site_baie_reserves (baie_id, libelle, position_u, hauteur_u, cree_le) VALUES (?, ?, ?, ?, ?)`,
 		b.ID, libelle, position, hauteur, time.Now().Unix()); err != nil {
+		return err
+	}
+	noter(ctx, d, u, "journal.site_rack_reserved", libelle+" › "+b.Nom+" U"+strconv.Itoa(position), s)
+	return nil
+}
+
+// creerDansBaie crée l'équipement e (nom et type) et le place dans la baie
+// b ; rien n'est créé si la place ne convient pas.
+func creerDansBaie(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Baie, e Equipement, position, hauteur int) error {
+	if hauteur < 1 || position < 1 || position+hauteur-1 > b.Hauteur {
+		return ErrSaisie{"sitedoc.error.place"}
+	}
+	if pris, err := placePrise(ctx, d, b.ID, 0, 0, position, hauteur); err != nil {
+		return err
+	} else if pris {
+		return ErrSaisie{"sitedoc.error.place_taken"}
+	}
+	id, err := ecrireEquipement(ctx, d, u, s, e)
+	if err != nil {
+		return err
+	}
+	return placer(ctx, d, u, s, b, id, position, hauteur)
+}
+
+// deplacer met à l'unité position (celle du bas) un élément déjà dans la
+// baie b, sans changer sa hauteur : l'équipement id, ou l'espace réservé
+// id si reserve.
+func deplacer(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Baie, reserve bool, id int64, position int) error {
+	if !reserve {
+		e, err := lireEquipement(ctx, d, s.ID, id)
+		if err != nil || e.BaieID != b.ID {
+			return ErrIntrouvable
+		}
+		return placer(ctx, d, u, s, b, id, position, e.HauteurU)
+	}
+	var libelle string
+	var hauteur int
+	if err := d.DB.QueryRowContext(ctx, `SELECT libelle, hauteur_u FROM site_baie_reserves WHERE id = ? AND baie_id = ? AND retire_le IS NULL`, id, b.ID).Scan(&libelle, &hauteur); err != nil {
+		return ErrIntrouvable
+	}
+	if position < 1 || position+hauteur-1 > b.Hauteur {
+		return ErrSaisie{"sitedoc.error.place"}
+	}
+	if pris, err := placePrise(ctx, d, b.ID, 0, id, position, hauteur); err != nil {
+		return err
+	} else if pris {
+		return ErrSaisie{"sitedoc.error.place_taken"}
+	}
+	if _, err := d.DB.ExecContext(ctx, `UPDATE site_baie_reserves SET position_u = ? WHERE id = ?`, position, id); err != nil {
 		return err
 	}
 	noter(ctx, d, u, "journal.site_rack_reserved", libelle+" › "+b.Nom+" U"+strconv.Itoa(position), s)

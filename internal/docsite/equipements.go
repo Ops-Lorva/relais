@@ -26,7 +26,18 @@ var Supports = []string{"fibre-simplex", "fibre-duplex"}
 // TypesFormulaire : les types tels que le formulaire les propose, un
 // panneau fibre s'y choisit comme un type (« panneau-fibre-duplex »).
 var TypesFormulaire = []string{"switch", "routeur", "pare-feu", "borne", "serveur", "enregistreur", "camera",
-	"panneau", "panneau-fibre-simplex", "panneau-fibre-duplex", "onduleur", "autre"}
+	"panneau", "panneau-fibre-simplex", "panneau-fibre-duplex", "onduleur", "multiprise", "autre"}
+
+// Variantes d'un équipement de type « autre ».
+var Variantes = []string{"multiprise"}
+
+// TypesBaie : ce qui se crée depuis la vue d'une baie.
+var TypesBaie = []string{"panneau", "panneau-fibre-simplex", "panneau-fibre-duplex", "multiprise", "onduleur",
+	"switch", "routeur", "pare-feu", "serveur", "enregistreur", "autre"}
+
+// Rackable dit si l'équipement se propose au placement dans une baie :
+// ni caméra ni borne Wi‑Fi.
+func (e Equipement) Rackable() bool { return e.Type != "camera" && e.Type != "borne" }
 
 // Connecteurs et Modes d'un port, hors panneau.
 var (
@@ -34,8 +45,20 @@ var (
 	Modes       = []string{"acces", "trunk"}
 )
 
-// TypeEtSupport sépare le choix du formulaire en type et support.
+// VarianteDuChoix rend la variante que porte le choix du formulaire.
+func VarianteDuChoix(choix string) string {
+	if slices.Contains(Variantes, choix) {
+		return choix
+	}
+	return ""
+}
+
+// TypeEtSupport sépare le choix du formulaire en type et support ; une
+// variante (multiprise) est du type « autre ».
 func TypeEtSupport(choix string) (string, string) {
+	if slices.Contains(Variantes, choix) {
+		return "autre", ""
+	}
 	if s, ok := strings.CutPrefix(choix, "panneau-"); ok && slices.Contains(Supports, s) {
 		return "panneau", s
 	}
@@ -47,6 +70,9 @@ func TypeEtSupport(choix string) (string, string) {
 func (e Equipement) Genre() string {
 	if e.Type == "panneau" && e.Support != "" {
 		return "panneau-" + e.Support
+	}
+	if e.Type == "autre" && e.Variante != "" {
+		return e.Variante
 	}
 	return e.Type
 }
@@ -64,6 +90,7 @@ type Equipement struct {
 	// il est présent.
 	Interfaces    []Interface
 	Support       string // panneau : "" (cuivre) ou l'un des Supports
+	Variante      string // autre : "" ou l'une des Variantes
 	Adresse, Note string
 	MAC           string
 	Ports         int
@@ -125,7 +152,7 @@ func (p *Port) lien(face string) *Lien {
 	return &p.Avant
 }
 
-const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports, e.support, e.interfaces,
+const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports, e.support, e.variante, e.interfaces,
 	IFNULL(i.id, 0), IFNULL(i.nom, ''), IFNULL(b.id, 0), IFNULL(b.nom, ''), IFNULL(e.position_u, 0), e.hauteur_u,
 	(SELECT COUNT(DISTINCT p.numero) FROM site_ports p WHERE p.equipement_id = e.id AND p.numero <= e.ports AND (p.vers_equipement_id IS NOT NULL OR p.vers_texte != ''))
 	FROM site_equipements e
@@ -136,7 +163,7 @@ const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e
 func scannerEquipement(rows interface{ Scan(...any) error }) (Equipement, error) {
 	var e Equipement
 	var interfaces string
-	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports, &e.Support, &interfaces,
+	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports, &e.Support, &e.Variante, &interfaces,
 		&e.IdentifiantID, &e.Identifiant, &e.BaieID, &e.Baie, &e.PositionU, &e.HauteurU, &e.Branches)
 	if err == nil && interfaces != "" {
 		_ = json.Unmarshal([]byte(interfaces), &e.Interfaces)
@@ -246,6 +273,9 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 	if !slices.Contains(Types, e.Type) || (e.Support != "" && (e.Type != "panneau" || !slices.Contains(Supports, e.Support))) {
 		return 0, ErrSaisie{"sitedoc.error.type"}
 	}
+	if e.Variante != "" && (e.Type != "autre" || !slices.Contains(Variantes, e.Variante)) {
+		return 0, ErrSaisie{"sitedoc.error.type"}
+	}
 	if e.Ports < 0 || e.Ports > PortsMax {
 		return 0, ErrSaisie{"sitedoc.error.ports"}
 	}
@@ -297,8 +327,8 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 	}
 	maintenant := time.Now().Unix()
 	if e.ID == 0 {
-		res, err := d.DB.ExecContext(ctx, `INSERT INTO site_equipements (site_id, nom, type, marque, modele, numero_serie, adresse, mac, ports, identifiant_id, note, cree_le, modifie_le, support, interfaces)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, maintenant, e.Support, string(enJSON))
+		res, err := d.DB.ExecContext(ctx, `INSERT INTO site_equipements (site_id, nom, type, marque, modele, numero_serie, adresse, mac, ports, identifiant_id, note, cree_le, modifie_le, support, interfaces, variante)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, maintenant, e.Support, string(enJSON), e.Variante)
 		if err != nil {
 			return 0, err
 		}
@@ -310,8 +340,8 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, adresse = ?, mac = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?, support = ?, interfaces = ?
-		WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, e.Support, string(enJSON), e.ID, s.ID)
+	res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, adresse = ?, mac = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?, support = ?, interfaces = ?, variante = ?
+		WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, e.Support, string(enJSON), e.Variante, e.ID, s.ID)
 	if err != nil {
 		return 0, err
 	}

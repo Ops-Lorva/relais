@@ -217,7 +217,7 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 		ports = 0
 	}
 	typ, support := TypeEtSupport(r.PostFormValue("type"))
-	e := Equipement{ID: objet(r), SiteID: s.ID, Nom: r.PostFormValue("nom"), Type: typ, Support: support,
+	e := Equipement{ID: objet(r), SiteID: s.ID, Nom: r.PostFormValue("nom"), Type: typ, Support: support, Variante: VarianteDuChoix(r.PostFormValue("type")),
 		Marque: r.PostFormValue("marque"), Modele: r.PostFormValue("modele"), NumeroSerie: r.PostFormValue("numero_serie"),
 		Adresse: r.PostFormValue("adresse"), MAC: r.PostFormValue("mac"), Note: r.PostFormValue("note"), Ports: ports, IdentifiantID: identifiant}
 	noms, adresses := r.PostForm["if_nom"], r.PostForm["if_adresse"]

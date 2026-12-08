@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -183,6 +184,8 @@ type baieVueDonnees struct {
 	Blocs       []blocBaie
 	Reserves    []blocReserve
 	Equipements []Equipement // ceux du site, pour le placement
+	Types       []string     // ce qui se crée depuis la baie
+	Nom, Type   string       // la création en cours, à réafficher
 	Photos      []Photo
 	// U, A : la plage préremplie du placement (de l'unité U à l'unité A).
 	U, A  string
@@ -191,7 +194,8 @@ type baieVueDonnees struct {
 
 func afficherBaieVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, b Baie, u string, erreur error) {
 	ctx := r.Context()
-	x := baieVueDonnees{Site: s, Baie: b, U: u, A: r.PostFormValue("a"), Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter)}
+	x := baieVueDonnees{Site: s, Baie: b, U: u, A: r.PostFormValue("a"), Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter),
+		Types: TypesBaie, Nom: r.PostFormValue("nom"), Type: r.PostFormValue("type")}
 	var err error
 	if x.Equipements, err = Equipements(ctx, d, s.ID); err != nil {
 		erreurInterne(w, r, err)
@@ -299,6 +303,54 @@ func baiePlacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	default:
 		http.Redirect(w, r, s.CheminBaies()+"/"+strconv.FormatInt(b.ID, 10), http.StatusSeeOther)
 	}
+}
+
+// suiteBaie répond à une écriture de la vue d'une baie : la page avec
+// l'erreur de saisie, sinon le retour à la baie.
+func suiteBaie(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, b Baie, err error) {
+	var saisie ErrSaisie
+	switch {
+	case errors.As(err, &saisie):
+		afficherBaieVue(w, r, d, s, b, r.PostFormValue("u"), err)
+	case err != nil:
+		echec(w, r, err)
+	default:
+		http.Redirect(w, r, s.CheminBaies()+"/"+strconv.FormatInt(b.ID, 10), http.StatusSeeOther)
+	}
+}
+
+// baieAjouter crée un équipement (nom, type) directement dans la baie.
+func baieAjouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, b, ok := baieDeLaRequete(w, r, d)
+	if !ok {
+		return
+	}
+	choix := r.PostFormValue("type")
+	var err error = ErrSaisie{"sitedoc.error.type"}
+	if slices.Contains(TypesBaie, choix) {
+		typ, support := TypeEtSupport(choix)
+		position, hauteur := plage(r)
+		err = creerDansBaie(r.Context(), d, app.UtilisateurDe(r.Context()), s, b,
+			Equipement{SiteID: s.ID, Nom: r.PostFormValue("nom"), Type: typ, Support: support, Variante: VarianteDuChoix(choix)}, position, hauteur)
+	}
+	suiteBaie(w, r, d, s, b, err)
+}
+
+// baieDeplacer change d'unité un élément de la baie (glisser-déposer) :
+// quoi vaut « r » pour un espace réservé, u est la nouvelle unité du bas.
+func baieDeplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, b, ok := baieDeLaRequete(w, r, d)
+	if !ok {
+		return
+	}
+	id, _ := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
+	err := deplacer(r.Context(), d, app.UtilisateurDe(r.Context()), s, b, r.PostFormValue("quoi") == "r", id, entier(r.PostFormValue("u")))
+	if errors.As(err, new(ErrSaisie)) {
+		// La page se réaffiche sans préremplir les champs de placement.
+		afficherBaieVue(w, r, d, s, b, "", err)
+		return
+	}
+	suiteBaie(w, r, d, s, b, err)
 }
 
 func baieSortir(w http.ResponseWriter, r *http.Request, d *app.Deps) {

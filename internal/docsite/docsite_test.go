@@ -642,6 +642,89 @@ func TestReleve(t *testing.T) {
 // TestBaies : création à l'unité et en série, placement des équipements
 // (dans la baie, sans chevauchement), charge en unités, photos chiffrées
 // sur disque, retrait.
+// TestBaieAjouterDeplacer : depuis la vue d'une baie, un panneau ou une
+// multiprise se crée et se place d'un geste ; un élément change d'unité
+// sans changer de hauteur ; caméras et bornes ne sont pas proposées au
+// placement.
+func TestBaieAjouterDeplacer(t *testing.T) {
+	d, envoyer := hub(t)
+	if w := envoyer("POST", "/sites/1/racks/new", url.Values{"nom": {"IDF-10"}, "hauteur": {"20"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	for _, f := range []url.Values{
+		{"nom": {"Caméra hall"}, "type": {"camera"}, "adresse": {"10.60.0.9"}},
+		{"nom": {"Cœur"}, "type": {"switch"}, "adresse": {"10.60.0.2"}},
+	} {
+		if w := envoyer("POST", "/sites/1/equipment/new", f, "marc"); w.Code != http.StatusSeeOther {
+			t.Fatal(w.Code)
+		}
+	}
+	ajouter := func(f url.Values, code int) {
+		t.Helper()
+		if w := envoyer("POST", "/sites/1/racks/1/add", f, "marc"); w.Code != code {
+			t.Errorf("ajout %v : %d", f, w.Code)
+		}
+	}
+	ajouter(url.Values{"nom": {"PP-A"}, "type": {"panneau"}, "u": {"20"}, "a": {""}}, http.StatusSeeOther)
+	ajouter(url.Values{"nom": {"PDU 1"}, "type": {"multiprise"}, "u": {"1"}, "a": {"2"}}, http.StatusSeeOther)
+	ajouter(url.Values{"nom": {"PP-B"}, "type": {"panneau"}, "u": {"2"}, "a": {""}}, http.StatusBadRequest) // place prise
+	ajouter(url.Values{"nom": {"Cam"}, "type": {"camera"}, "u": {"5"}, "a": {""}}, http.StatusBadRequest)   // pas un type de baie
+	ajouter(url.Values{"nom": {""}, "type": {"panneau"}, "u": {"5"}, "a": {""}}, http.StatusBadRequest)
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements`); n != 4 {
+		t.Fatalf("%d équipements : un refus a créé une fiche", n)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = 'PDU 1' AND type = 'autre' AND variante = 'multiprise' AND baie_id = 1 AND position_u = 1 AND hauteur_u = 2`); n != 1 {
+		t.Error("multiprise mal créée")
+	}
+	if w := envoyer("POST", "/sites/1/racks/1/reserve", url.Values{"libelle": {"Tiers"}, "u": {"10"}, "a": {"11"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	deplacer := func(quoi, id, u string, code int) {
+		t.Helper()
+		if w := envoyer("POST", "/sites/1/racks/1/move", url.Values{"quoi": {quoi}, "id": {id}, "u": {u}}, "marc"); w.Code != code {
+			t.Errorf("déplacement %s%s vers U%s : %d", quoi, id, u, w.Code)
+		}
+	}
+	deplacer("e", "4", "2", http.StatusSeeOther)    // la multiprise monte d'une unité, sur elle-même
+	deplacer("e", "4", "10", http.StatusBadRequest) // sur l'espace réservé
+	deplacer("e", "4", "20", http.StatusBadRequest) // dépasse le haut
+	deplacer("e", "2", "5", http.StatusNotFound)    // pas dans la baie
+	deplacer("r", "1", "11", http.StatusSeeOther)
+	deplacer("r", "1", "19", http.StatusBadRequest) // sur le panneau
+	deplacer("r", "9", "5", http.StatusNotFound)
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE id = 4 AND position_u = 2 AND hauteur_u = 2`); n != 1 {
+		t.Error("multiprise non déplacée")
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_baie_reserves WHERE id = 1 AND position_u = 11 AND hauteur_u = 2`); n != 1 {
+		t.Error("réserve non déplacée")
+	}
+	corps := envoyer("GET", "/sites/1/racks/1", nil, "marc").Body.String()
+	for _, m := range []string{`action="/sites/1/racks/1/move"`, `action="/sites/1/racks/1/add"`, `src="/static/js/baie.js"`, "Multiprise",
+		`class="eq autre multiprise" draggable="true" data-quoi="e" data-id="4" data-u="2" data-h="2"`, `data-quoi="r" data-id="1" data-u="11"`,
+		`<option value="2" data-t="Cœur 10.60.0.2`, "Cœur · 10.60.0.2"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("vue sans %q", m)
+		}
+	}
+	if strings.Contains(corps, `<option value="1"`) {
+		t.Error("caméra proposée au placement")
+	}
+	lecture := envoyer("GET", "/sites/1/racks/1", nil, "zoe").Body.String()
+	for _, m := range []string{"draggable", "baie.js", "/move", "/add"} {
+		if strings.Contains(lecture, m) {
+			t.Errorf("lecture seule avec %q", m)
+		}
+	}
+	if w := envoyer("POST", "/sites/1/racks/1/move", url.Values{"quoi": {"e"}, "id": {"4"}, "u": {"5"}}, "zoe"); w.Code != http.StatusForbidden {
+		t.Errorf("déplacement sans le droit : %d", w.Code)
+	}
+	// La multiprise garde sa variante quand sa fiche est enregistrée.
+	fiche := envoyer("GET", "/sites/1/equipment/4", nil, "marc").Body.String()
+	if !strings.Contains(fiche, `<option value="multiprise" selected>`) {
+		t.Error("fiche : type multiprise non repris")
+	}
+}
+
 func TestBaies(t *testing.T) {
 	d, envoyer := hub(t)
 	if w := envoyer("POST", "/sites/1/racks/batch", url.Values{"nombre": {"32"}, "hauteur": {"24"}, "prefixe": {"IDF-"}, "premier": {"1"}}, "marc"); w.Code != http.StatusSeeOther {
@@ -750,7 +833,7 @@ func TestBaies(t *testing.T) {
 		t.Errorf("réservation sans le droit : %d", w.Code)
 	}
 	corps = envoyer("GET", "/sites/1/racks/33", nil, "marc").Body.String()
-	for _, m := range []string{"9/42U", `class="eq reserve" style="grid-row:20 / span 4"><b>Opérateur</b>`, `action="/sites/1/racks/33/reserve/1/retire"`, `action="/sites/1/racks/33/reserve"`} {
+	for _, m := range []string{"9/42U", `class="eq reserve" draggable="true" data-quoi="r" data-id="1" data-u="20" data-h="4" style="grid-row:20 / span 4"><b>Opérateur</b>`, `action="/sites/1/racks/33/reserve/1/retire"`, `action="/sites/1/racks/33/reserve"`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("vue de face sans %q", m)
 		}
