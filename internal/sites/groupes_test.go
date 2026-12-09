@@ -240,14 +240,14 @@ func TestPanneauSite(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := faire(t, mux, admin, "GET", "/sites?sel=1", nil).Body.String()
-	for _, m := range []string{`class="drawer open"`, "Relais-04", `href="/sites/1"`, `href="/sites/1/files"`, `tr class="sel"`, `<span class="cn none">`, "sw-nord"} {
+	for _, m := range []string{`data-panneau>`, "Relais-04", `href="/sites/1"`, `href="/sites/1/files"`, `tr class="sel"`, `<span class="cn none">`, "sw-nord"} {
 		if !strings.Contains(b, m) {
 			t.Errorf("panneau : %q absent", m)
 		}
 	}
 	for _, sel := range []string{"2", "abc", "99", `"><img src=x>`} {
 		b := faire(t, mux, marcNord, "GET", "/sites?sel="+url.QueryEscape(sel), nil).Body.String()
-		if strings.Contains(b, "drawer open") || strings.Contains(b, "<img") {
+		if strings.Contains(b, "data-panneau") || strings.Contains(b, "<img") {
 			t.Errorf("sel=%q : panneau ouvert", sel)
 		}
 	}

@@ -1,40 +1,48 @@
 {{define "contenu"}}{{$v := .Donnees}}{{$sel := 0}}{{with $v.Sel}}{{$sel = .ID}}{{end}}
-<div class="ph"><h1>{{t "sites.list.title"}}</h1>{{if $v.Admin}}<div class="r"><a class="btn pri" href="/sites/new">{{t "sites.new.title"}}</a></div>{{end}}</div>
+<div class="ph"><h1>{{t "sites.list.title"}}</h1>{{if $v.Admin}}<div class="r"><a class="btn pri" href="/sites/new"><span class="plus-i">+</span>{{t "sites.new.title"}}</a></div>{{end}}</div>
 {{template "onglets" $v.Onglets}}
 {{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
-<form class="filters" method="get" action="/sites" role="search">
+{{- /* Liste à gauche ; le site choisi (?sel=) en colonne de contexte à
+     droite, À ranger sous la liste. */}}
+<div class="{{if $v.Sel}}liste-pan{{else}}pile{{end}}"><div class="pile">
+<form class="barre" style="margin:0" method="get" action="/sites" role="search">
 <label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input name="q" value="{{$v.Q}}" placeholder="{{if $v.Admin}}{{t "sites.search"}}{{else}}{{t "sites.search.site"}}{{end}}" aria-label="{{t "sites.search.label"}}" maxlength="100"></label>
 <noscript><button class="btn sm" type="submit">{{t "sites.search.apply"}}</button></noscript>
 </form>
 {{- if $v.Lignes}}
-<div class="tw"><table class="t">
-<thead><tr><th>{{t "sites.col.site"}}</th>{{if $v.Admin}}<th class="hide-s">{{t "sites.col.groups"}}</th>{{end}}<th>{{t "sites.col.devices"}}</th><th class="hide-s">{{t "sites.col.state"}}</th><th>{{t "sites.col.files"}}</th></tr></thead>
+<div class="tw"><table class="t dense">
+<thead><tr><th>{{t "sites.col.site"}}</th>{{if $v.Admin}}<th class="hide-s">{{t "sites.col.groups"}}</th>{{end}}<th class="num">{{t "sites.col.devices"}}</th><th class="hide-s">{{t "sites.col.state"}}</th><th class="num">{{t "sites.col.files"}}</th></tr></thead>
 <tbody>
 {{- range $v.Lignes}}
 <tr{{if eq .ID $sel}} class="sel"{{end}} data-href="{{avec $.Adresse "sel" .ID}}" data-sel="{{.ID}}" tabindex="0"><td><a class="rl" href="/sites/{{.ID}}">{{.Nom}}</a></td>
 {{- if $v.Admin}}<td class="hide-s">{{range $i, $g := .Groupes}}{{if $i}}, {{end}}<a href="/sites/groups/{{$g.ID}}">{{$g.Nom}}</a>{{else}}—{{end}}</td>{{end}}
-<td>{{.Boitiers}}</td><td class="hide-s">{{if .Boitiers}}{{t "sites.online" .EnLigne}}{{else}}—{{end}}</td><td>{{.Fichiers}}</td></tr>
+<td class="num">{{.Boitiers}}</td><td class="hide-s">{{if .Boitiers}}{{t "sites.online" .EnLigne}}{{else}}—{{end}}</td><td class="num">{{.Fichiers}}</td></tr>
 {{- end}}
 </tbody></table></div>
 {{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sites.list.empty"}}</div></div>{{end}}
-{{- if or $v.Precedente $v.Suivante}}<div class="side-acts">{{with $v.Precedente}}<a class="btn sm" href="{{.}}">{{t "sites.page.previous"}}</a>{{end}}{{with $v.Suivante}}<a class="btn sm" href="{{.}}">{{t "sites.page.next"}}</a>{{end}}</div>{{end}}
+{{- if or $v.Precedente $v.Suivante}}<div class="side-acts" style="margin:0">{{with $v.Precedente}}<a class="btn sm" href="{{.}}">{{t "sites.page.previous"}}</a>{{end}}{{with $v.Suivante}}<a class="btn sm" href="{{.}}">{{t "sites.page.next"}}</a>{{end}}</div>{{end}}
 {{- with $v.ARanger}}
-<div class="card" style="margin-top:14px;max-width:760px"><h2>{{t "sites.to_file.title"}}</h2><div class="plist">
-{{- range .}}<div class="prow"><span class="pn">{{.Nom}}</span><form class="r inl" method="post" action="/sites/credentials/file" data-elevation><input type="hidden" name="cid" value="{{.ID}}"><input class="in" name="site" list="sites-ranger" required aria-label="{{t "sites.to_file.site"}}" placeholder="{{t "sites.to_file.site"}}"><button class="btn sm" type="submit">{{t "sites.to_file.action"}}</button></form></div>{{end -}}
-</div><datalist id="sites-ranger">{{range $v.Sites}}<option value="{{.}}">{{end}}</datalist></div>
+<section class="pan"><header><h2>{{t "sites.to_file.title"}}</h2><span class="badge">{{len .}}</span></header>
+<div class="tw"><table class="t dense"><tbody>
+{{- range .}}<tr><td class="n">{{.Nom}}</td><td style="width:60%"><form class="inl" method="post" action="/sites/credentials/file" data-elevation><input type="hidden" name="cid" value="{{.ID}}"><input class="in" name="site" list="sites-ranger" required aria-label="{{t "sites.to_file.site"}}" placeholder="{{t "sites.to_file.site"}}"><button class="btn sm" type="submit">{{t "sites.to_file.action"}}</button></form></td></tr>{{end -}}
+</tbody></table></div><datalist id="sites-ranger">{{range $v.Sites}}<option value="{{.}}">{{end}}</datalist></section>
 {{- end}}
-{{end}}
-{{define "panneau"}}{{with .Donnees.Sel}}<aside class="drawer open" aria-labelledby="panneau-titre">
-<div class="dh"><div><h2 class="h2" id="panneau-titre" style="margin:0">{{.Nom}}</h2></div>{{template "panneau-fermer" (avec $.Adresse "sel" "")}}</div>
-<div class="ds"><h3>{{t "sites.card.devices"}}</h3><div class="plist">
+</div>
+{{- with $v.Sel}}
+<aside class="cote" aria-labelledby="panneau-titre" data-panneau>
+<section class="tete"><h2 class="nom" id="panneau-titre">{{.Nom}}</h2>{{template "panneau-fermer" (avec $.Adresse "sel" "")}}</section>
+<section><h3>{{t "sites.card.devices"}}</h3><div class="plist">
 {{- range .Boitiers}}{{$b := .}}<div class="prow"><span class="dot {{if .EnLigne}}ok{{else}}off{{end}}"></span><span><span class="pn"><a href="/devices/{{.ID}}">{{.Nom}}</a></span><br><span class="cons">
 {{- range .Consoles}}{{if or (eq .Etat "none") (eq .Etat "off")}}<span class="cn none"><svg aria-hidden="true"><use href="#{{if eq .Etat "none"}}c-none{{else}}c-on{{end}}"/></svg>{{.Nom}}</span>
 {{- else}}<a class="cn {{.Etat}}" href="/devices/{{$b.ID}}/terminal?c={{.C}}"><svg aria-hidden="true"><use href="#c-on"/></svg>{{.Nom}}</a>{{end}}
 {{- else}}<span class="cn none"><svg aria-hidden="true"><use href="#c-none"/></svg>{{t "sites.consoles.none"}}</span>{{end -}}
 </span></span></div>
 {{- else}}<div class="empty">{{t "sites.none"}}</div>{{end -}}
-</div></div>
-<div class="ds"><h3>{{t "sites.panel.files"}}</h3><dl class="kv">{{range .Fichiers}}<dt>{{date .AjouteLe}}</dt><dd>{{.Nom}}</dd>{{else}}<dt>—</dt><dd></dd>{{end}}</dl></div>
-<div class="ds"><div class="acts"><a class="btn" href="/sites/{{.ID}}">{{t "sites.panel.open"}}</a><a class="btn" href="/sites/{{.ID}}/files">{{t "ui.site.tab.files"}}</a></div></div>
-</aside>{{end}}{{end}}
+</div></section>
+<section><h3>{{t "sites.panel.files"}}</h3><dl class="kv">{{range .Fichiers}}<dt>{{date .AjouteLe}}</dt><dd>{{.Nom}}</dd>{{else}}<dt>—</dt><dd></dd>{{end}}</dl></section>
+<section><div class="acts"><a class="btn" href="/sites/{{.ID}}">{{t "sites.panel.open"}}</a><a class="btn" href="/sites/{{.ID}}/files">{{t "ui.site.tab.files"}}</a></div></section>
+</aside>
+{{- end}}
+</div>
+{{end}}
 {{template "contenu" .}}

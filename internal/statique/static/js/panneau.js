@@ -1,6 +1,7 @@
 // Listes et panneau latéral. Une ligne tr[data-href] ouvre son panneau
-// (adresse ?sel=…) au clic ou par Entrée ; Échap ferme le panneau ouvert
-// par son lien [data-panneau-fermer] ; à l'ouverture le focus va au
+// (adresse ?sel=… ; tiroir .drawer ou colonne [data-panneau]) au clic ou
+// par Entrée ; Échap ferme le panneau ouvert par son lien
+// [data-panneau-fermer] ; à l'ouverture le focus va au
 // panneau, à la fermeture il revient sur la ligne. Un select[data-soumettre]
 // envoie son formulaire dès qu'il change. Sans JS : le nom de chaque ligne
 // est un lien vers la fiche, et les filtres sont un formulaire GET.
@@ -36,7 +37,7 @@
       return;
     }
     if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
-    var x = document.querySelector('.drawer.open [data-panneau-fermer]');
+    var x = document.querySelector('.drawer.open [data-panneau-fermer], [data-panneau] [data-panneau-fermer]');
     if (x) {
       e.preventDefault();
       aller(x.getAttribute('href'));
@@ -50,7 +51,7 @@
     }
   });
 
-  var d = document.querySelector('.drawer.open');
+  var d = document.querySelector('.drawer.open, [data-panneau]');
   if (d) {
     d.setAttribute('tabindex', '-1');
     d.focus({ preventScroll: true });
