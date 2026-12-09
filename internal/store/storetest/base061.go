@@ -115,6 +115,41 @@ func Limiter(t testing.TB, chemin, version string) {
 	}
 }
 
+// Construire crée au chemin donné une base neuve au schéma de version :
+// les migrations jusqu'à version comprise y sont appliquées et suivies
+// comme par store.Ouvrir, les suivantes ne le sont pas ; la prochaine
+// ouverture par store.Ouvrir les applique. Sert au test d'une migration
+// sur des lignes écrites au schéma précédent.
+func Construire(t testing.TB, chemin, version string) {
+	t.Helper()
+	brute, err := sql.Open("sqlite3", "file:"+chemin+"?_pragma=foreign_keys(on)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer brute.Close()
+	if _, err := brute.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+		version     TEXT PRIMARY KEY,
+		appliquee_le INTEGER NOT NULL
+	)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range Migrations(t) {
+		if strings.Compare(v, version) > 0 {
+			break
+		}
+		script, err := os.ReadFile(filepath.Join(dossierStore(), "migrations", v))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := brute.Exec(string(script)); err != nil {
+			t.Fatalf("%s : %v", v, err)
+		}
+		if _, err := brute.Exec(`INSERT INTO schema_migrations (version, appliquee_le) VALUES (?, 1)`, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // CleBrute rend la clé maîtresse de test de la base témoin (pour
 // app.Config.Cle).
 func CleBrute(t testing.TB) []byte {
