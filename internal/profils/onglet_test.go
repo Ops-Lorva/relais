@@ -2,6 +2,7 @@ package profils
 
 import (
 	"context"
+	"github.com/Ops-Lorva/relais/internal/app"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -108,7 +109,7 @@ func TestProfilsDuSite(t *testing.T) {
 
 	b := requete(mux, nina, "GET", base, nil).Body.String()
 	compteur := `aria-current="page">Profils réseau <span class="badge">` + strconv.Itoa(len(modeles)) + `</span>`
-	for _, m := range []string{`<h1>Nord</h1>`, compteur, "Atelier", `<th>eth0</th>`, `<td class="mono">192.0.2.10/24</td>`, "Modèles de profils réseau"} {
+	for _, m := range []string{`<h1>Nord</h1>`, compteur, "Atelier", `<th>eth0</th>`, `<td class="mono">192.0.2.10/24</td>`, "Profils réseau du site"} {
 		if !strings.Contains(b, m) {
 			t.Errorf("onglet technicienne : %q absent", m)
 		}
@@ -124,7 +125,7 @@ func TestProfilsDuSite(t *testing.T) {
 	}
 
 	b = requete(mux, ada, "GET", base, nil).Body.String()
-	for _, m := range []string{`href="` + base + `/new"`, `href="` + edit + `"`, "Nouveau modèle"} {
+	for _, m := range []string{`href="` + base + `/new"`, `href="` + edit + `"`, "Nouveau profil"} {
 		if !strings.Contains(b, m) {
 			t.Errorf("onglet admin : %q absent", m)
 		}
@@ -143,5 +144,89 @@ func TestProfilsDuSite(t *testing.T) {
 	modeles, _ = ModelesDuSite(context.Background(), d, nord)
 	if w := requete(mux, ada, "POST", base+"/"+strconv.FormatInt(modeles[0].ID, 10)+"/retire", url.Values{}); w.Code != http.StatusSeeOther || w.Header().Get("Location") != base {
 		t.Errorf("retrait : %d %q", w.Code, w.Header().Get("Location"))
+	}
+}
+
+// TestProfilsDesBoitiersDansLeSite : l'onglet du site liste aussi les
+// profils propres à ses boîtiers ; « Passer au site » en fait un profil du
+// site, que tous ses boîtiers reçoivent, sans rien supprimer. Un profil
+// créé depuis un boîtier va au site quand la case est cochée.
+func TestProfilsDesBoitiersDansLeSite(t *testing.T) {
+	d, mux, nord, sud, boitier, ada, nina := bancPages(t)
+	ctx := context.Background()
+	propre, err := Enregistrer(ctx, d, acteur(ada), Cible{BoitierID: &boitier}, 0, profilFixe("Vidéo", "192.0.2.20"), "hub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "/sites/" + strconv.FormatInt(nord, 10) + "/profiles"
+	adopter := base + "/" + strconv.FormatInt(propre.ID, 10) + "/adopt"
+	corps := requete(mux, ada, "GET", base, nil).Body.String()
+	for _, m := range []string{">Atelier<", ">Vidéo</a> <span class=\"badge\">Relais-01</span>", `action="` + adopter + `"`,
+		`href="/devices/` + strconv.FormatInt(boitier, 10) + `/network/profiles/` + strconv.FormatInt(propre.ID, 10) + `"`} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("onglet du site : manque %q", m)
+		}
+	}
+	// Sans le droit de gérer : la ligne, pas le bouton ; l'action est refusée.
+	if c := requete(mux, nina, "GET", base, nil).Body.String(); !strings.Contains(c, ">Vidéo<") || strings.Contains(c, "/adopt") {
+		t.Error("technicien : ligne absente ou bouton présent")
+	}
+	if w := requete(mux, nina, "POST", adopter, url.Values{}); w.Code != http.StatusForbidden {
+		t.Errorf("technicien : %d", w.Code)
+	}
+	// Un profil d'un boîtier d'un autre site ne s'adopte pas ici.
+	if w := requete(mux, ada, "POST", "/sites/"+strconv.FormatInt(sud, 10)+"/profiles/"+strconv.FormatInt(propre.ID, 10)+"/adopt", url.Values{}); w.Code != http.StatusNotFound {
+		t.Errorf("autre site : %d", w.Code)
+	}
+	if w := requete(mux, ada, "POST", adopter, url.Values{}); w.Code != http.StatusSeeOther {
+		t.Fatalf("adopter : %d", w.Code)
+	}
+	modeles, _ := ModelesDuSite(ctx, d, nord)
+	propres, _ := ProfilsDuBoitier(ctx, d, boitier)
+	if len(modeles) != 2 || len(propres) != 0 {
+		t.Fatalf("après adoption : %d modèles, %d propres", len(modeles), len(propres))
+	}
+	var lignes int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM profils_reseau WHERE id = ? AND remplace_le IS NOT NULL`, propre.ID).Scan(&lignes)
+	if lignes != 1 {
+		t.Error("le profil du boîtier n'est pas gardé en historique")
+	}
+	if ls, _, _ := Liste(ctx, d, boitier); len(ls) != 2 {
+		t.Errorf("liste du boîtier : %d profils", len(ls))
+	}
+	// Même nom déjà pris au site : refusé, rien ne change.
+	double, _ := Enregistrer(ctx, d, acteur(ada), Cible{BoitierID: &boitier}, 0, profilFixe("Atelier", "192.0.2.30"), "hub")
+	if w := requete(mux, ada, "POST", base+"/"+strconv.FormatInt(double.ID, 10)+"/adopt", url.Values{}); w.Code != http.StatusConflict {
+		t.Errorf("nom pris : %d", w.Code)
+	}
+
+	// Création depuis le boîtier : case cochée d'avance pour qui gère le site.
+	nouveau := "/devices/" + strconv.FormatInt(boitier, 10) + "/network/profiles/new"
+	if c := requete(mux, ada, "GET", nouveau, nil).Body.String(); !strings.Contains(c, `name="au_site" value="1" checked`) {
+		t.Error("case « Profil du site » absente")
+	}
+	if c := requete(mux, nina, "GET", nouveau, nil).Body.String(); strings.Contains(c, `name="au_site"`) {
+		t.Error("case proposée sans le droit")
+	}
+	form := func(nom string, auSite bool) url.Values {
+		f := url.Values{"ancien": {"0"}, "nom": {nom}, "if_0_nom": {"eth0"}, "if_0_mode": {"dhcp"}}
+		if auSite {
+			f.Set("au_site", "1")
+		}
+		return f
+	}
+	poster := "/devices/" + strconv.FormatInt(boitier, 10) + "/profiles"
+	for _, c := range []struct {
+		qui     *app.Utilisateur
+		nom     string
+		auSite  bool
+		modeles int
+	}{{ada, "Invités", true, 3}, {ada, "Banc", false, 3}, {nina, "Chantier", true, 3}} {
+		if w := requete(mux, c.qui, "POST", poster, form(c.nom, c.auSite)); w.Code != http.StatusSeeOther {
+			t.Fatalf("%s : %d\n%s", c.nom, w.Code, w.Body.String())
+		}
+		if m, _ := ModelesDuSite(ctx, d, nord); len(m) != c.modeles {
+			t.Errorf("%s : %d profils du site, %d attendus", c.nom, len(m), c.modeles)
+		}
 	}
 }

@@ -108,6 +108,108 @@ func Lire(ctx context.Context, d *app.Deps, id int64) (Ligne, error) {
 	return l, err
 }
 
+// LigneBoitier est un profil propre à un boîtier, avec le nom du boîtier.
+type LigneBoitier struct {
+	Ligne
+	Appareil int64 // identifiant du boîtier
+	Boitier  string
+}
+
+// ProfilsDesBoitiersDuSite rend les profils propres aux boîtiers du site,
+// par boîtier puis par nom.
+func ProfilsDesBoitiersDuSite(ctx context.Context, d *app.Deps, siteID int64) ([]LigneBoitier, error) {
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom FROM boitiers WHERE site_id = ? AND revoque_le IS NULL ORDER BY nom COLLATE NOCASE, id`, siteID)
+	if err != nil {
+		return nil, err
+	}
+	type boitier struct {
+		id  int64
+		nom string
+	}
+	var bs []boitier
+	for rows.Next() {
+		var b boitier
+		if err := rows.Scan(&b.id, &b.nom); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		bs = append(bs, b)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var l []LigneBoitier
+	for _, b := range bs {
+		ls, err := ProfilsDuBoitier(ctx, d, b.id)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range ls {
+			l = append(l, LigneBoitier{Ligne: x, Appareil: b.id, Boitier: b.nom})
+		}
+	}
+	return l, nil
+}
+
+// PasserAuSite fait du profil id, propre à un boîtier du site, un profil
+// du site : tous ses boîtiers le reçoivent, celui-ci le garde sous le
+// même nom. ErrNomPris si le site a déjà un profil de ce nom,
+// ErrIntrouvable si le profil n'est pas celui d'un boîtier de ce site.
+func PasserAuSite(ctx context.Context, d *app.Deps, a Acteur, siteID, id int64) error {
+	l, err := Lire(ctx, d, id)
+	if err != nil {
+		return err
+	}
+	if l.BoitierID == nil {
+		return ErrIntrouvable
+	}
+	maintenant := time.Now().Unix()
+	tx, err := d.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var duSite bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM boitiers WHERE id = ? AND site_id = ? AND revoque_le IS NULL)`,
+		*l.BoitierID, siteID).Scan(&duSite); err != nil {
+		return err
+	}
+	if !duSite {
+		return ErrIntrouvable
+	}
+	var pris int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM profils_reseau WHERE nom = ? COLLATE NOCASE AND site_id = ?
+		AND remplace_le IS NULL AND retire_le IS NULL`, l.Profil.Nom, siteID).Scan(&pris); err != nil {
+		return err
+	}
+	if pris > 0 {
+		return ErrNomPris
+	}
+	p := l.Profil
+	p.Version = 1
+	contenu, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO profils_reseau (site_id, nom, contenu, version, origine, cree_par, cree_le)
+		VALUES (?, ?, ?, 1, 'hub', ?, ?)`, siteID, p.Nom, string(contenu), a.ID, maintenant); err != nil {
+		return err
+	}
+	// Le profil du boîtier laisse la place à celui du site ; jamais supprimé.
+	if _, err := tx.ExecContext(ctx, `UPDATE profils_reseau SET remplace_le = ? WHERE id = ? AND remplace_le IS NULL AND retire_le IS NULL`, maintenant, id); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if err := journal.Ecrire(ctx, d.DB, a.ID, a.Nom, l.BoitierID, "profiles.audit.moved_to_site", p.Nom); err != nil {
+		return err
+	}
+	pousser(ctx, d, Cible{SiteID: &siteID})
+	return nil
+}
+
 // Liste rend les profils envoyés au boîtier : les modèles de son site
 // actuel et ses profils propres ; un profil propre remplace le modèle de
 // même nom. prevu est le profil prévu au premier démarrage.

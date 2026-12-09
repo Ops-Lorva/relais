@@ -2,7 +2,7 @@
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
 <form method="post" action="{{.Action}}" id="profil"><input type="hidden" name="ancien" value="{{.Ancien}}">
 <div class="barre"><span class="titre"><a href="{{.Retour}}">{{t "profiles.title"}}</a> /</span>{{if .Nom}}<span class="tape">{{.Nom}}</span>{{else}}<span class="titre">{{t "profiles.editor.new"}}</span>{{end}}
-<div class="r">{{with .Retirer}}<details class="conf"><summary class="btn fantome">{{t "profiles.section.retire"}}</summary><button class="btn sm danger" type="submit" form="f-retirer">{{t "profiles.retire.this"}}</button></details>{{end}}<a class="btn" href="{{.Retour}}">{{t "profiles.cancel"}}</a><button class="btn pri" type="submit">{{t "profiles.save"}}</button></div></div>
+<div class="r">{{with .Retirer}}<details class="conf"><summary class="btn fantome">{{t "profiles.section.retire"}}</summary><button class="btn sm danger" type="submit" form="f-retirer">{{t "profiles.retire.this"}}</button></details>{{end}}{{if .AuSite}}<label class="ck"><input type="checkbox" name="au_site" value="1" checked> {{t "profiles.editor.for_site"}}</label>{{end}}<a class="btn" href="{{.Retour}}">{{t "profiles.cancel"}}</a><button class="btn pri" type="submit">{{t "profiles.save"}}</button></div></div>
 {{- /* Sections en grille (trois colonnes sur grand écran) ; dans chacune,
      les champs se rangent sur la grille .champs. data-adressage /
      data-mode / data-si : champs sans objet selon l'adressage, cachés par

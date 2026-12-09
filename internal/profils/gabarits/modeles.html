@@ -1,16 +1,24 @@
 {{define "contenu"}}{{with .Donnees}}{{$admin := peut $.Utilisateur "adresses.gerer"}}{{$base := print "/sites/" .Tete.ID "/profiles"}}{{$ifs := .Interfaces}}{{template "tete-site" .Tete}}
 <div class="barre"><span class="titre">{{t "profiles.site.title"}}</span>{{if $admin}}<div class="r"><a class="btn pri" href="{{$base}}/new"><span class="plus-i">+</span>{{t "profiles.site.new"}}</a></div>{{end}}</div>
 {{- /* Un modèle par ligne : l'adressage de chaque interface en colonne. */}}
-{{- if .Modeles}}
+{{- if or .Modeles .Boitiers}}
 <div class="tw"><table class="t dense">
-<thead><tr><th>{{t "profiles.field.name"}}</th>{{range $ifs}}<th>{{.}}</th>{{end}}<th>{{t "profiles.section.vlans"}}</th><th>{{t "profiles.field.gateway"}}</th><th>{{t "profiles.field.dns"}}</th></tr></thead>
+<thead><tr><th>{{t "profiles.field.name"}}</th>{{range $ifs}}<th>{{.}}</th>{{end}}<th>{{t "profiles.section.vlans"}}</th><th>{{t "profiles.field.gateway"}}</th><th>{{t "profiles.field.dns"}}</th><th></th></tr></thead>
 <tbody>
 {{- range .Modeles}}{{$l := .}}
 <tr{{if $admin}} data-href="{{$base}}/{{.ID}}/edit" tabindex="0"{{end}}><td>{{if $admin}}<a class="rl" href="{{$base}}/{{.ID}}/edit">{{.Profil.Nom}}</a>{{else}}<span class="n">{{.Profil.Nom}}</span>{{end}}</td>
 {{- range $ifs}}{{with $l.Interface .}}{{if eq .Mode "fixe"}}<td class="mono">{{range $i, $a := .Adresses}}{{if $i}} · {{end}}{{$a}}{{end}}</td>{{else if eq .Mode "dhcp"}}<td class="mono">{{t "profiles.mode.dhcp"}}</td>{{else}}<td class="muted">{{t "profiles.mode.none"}}</td>{{end}}{{else}}<td class="muted">—</td>{{end}}{{end}}
 <td class="mono">{{range $i, $v := .Profil.VLANs}}{{if $i}}, {{end}}{{$v.ID}}{{else}}—{{end}}</td>
 <td class="mono">{{with .Profil.Passerelle}}{{.Adresse}}{{else}}—{{end}}</td>
-<td class="mono">{{range $i, $d := .Profil.DNS}}{{if $i}}, {{end}}{{$d}}{{else}}—{{end}}</td></tr>
+<td class="mono">{{range $i, $d := .Profil.DNS}}{{if $i}}, {{end}}{{$d}}{{else}}—{{end}}</td><td></td></tr>
+{{- end}}
+{{- /* Profils restés propres à un boîtier du site. */}}
+{{- range .Boitiers}}{{$l := .}}{{$ed := print "/devices/" .Appareil "/network/profiles/" .ID}}
+<tr data-href="{{$ed}}" tabindex="0"><td><a class="rl" href="{{$ed}}">{{.Profil.Nom}}</a> <span class="badge">{{.Boitier}}</span></td>
+{{- range $ifs}}{{with $l.Interface .}}{{if eq .Mode "fixe"}}<td class="mono">{{range $i, $a := .Adresses}}{{if $i}} · {{end}}{{$a}}{{end}}</td>{{else if eq .Mode "dhcp"}}<td class="mono">{{t "profiles.mode.dhcp"}}</td>{{else}}<td class="muted">{{t "profiles.mode.none"}}</td>{{end}}{{else}}<td class="muted">—</td>{{end}}{{end}}
+<td class="mono">{{range $i, $v := .Profil.VLANs}}{{if $i}}, {{end}}{{$v.ID}}{{else}}—{{end}}</td>
+<td class="mono">{{with .Profil.Passerelle}}{{.Adresse}}{{else}}—{{end}}</td>
+<td class="mono">{{range $i, $d := .Profil.DNS}}{{if $i}}, {{end}}{{$d}}{{else}}—{{end}}</td><td class="r">{{if $admin}}<form class="inl" method="post" action="{{$base}}/{{.ID}}/adopt"><button class="btn sm" type="submit">{{t "profiles.site.adopt"}}</button></form>{{end}}</td></tr>
 {{- end}}
 </tbody></table></div>
 {{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "profiles.site.none"}}</div></div>{{end}}

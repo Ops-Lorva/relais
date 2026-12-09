@@ -149,7 +149,7 @@ type TeteSite struct {
 	Equipements int
 	// Baies : baies documentées.
 	Baies int
-	// Profils : modèles de profils réseau en cours.
+	// Profils : profils réseau en cours, du site et de ses boîtiers.
 	Profils int
 	// EnLigne : boîtiers du site en ligne ; Seul, le nom du boîtier quand
 	// le site n'en a qu'un.
@@ -179,7 +179,7 @@ func Site(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (TeteS
 			+ (SELECT COUNT(*) FROM site_wifi WHERE site_id = s.id AND retire_le IS NULL),
 		(SELECT COUNT(*) FROM site_equipements WHERE site_id = s.id AND retire_le IS NULL),
 		(SELECT COUNT(*) FROM site_baies WHERE site_id = s.id AND retire_le IS NULL),
-		(SELECT COUNT(*) FROM profils_reseau WHERE site_id = s.id AND remplace_le IS NULL AND retire_le IS NULL)
+		(SELECT COUNT(*) FROM profils_reseau p WHERE (p.site_id = s.id OR p.boitier_id IN (SELECT id FROM boitiers WHERE site_id = s.id AND revoque_le IS NULL)) AND p.remplace_le IS NULL AND p.retire_le IS NULL)
 		FROM sites s WHERE s.id = ?`, id).Scan(&t.Nom, &t.ParDefaut, &t.Boitiers, &t.Fichiers, &t.Identifiants, &t.Acces, &t.Reseaux, &t.Equipements, &t.Baies, &t.Profils)
 	if errors.Is(err, sql.ErrNoRows) {
 		return TeteSite{}, ErrIntrouvable

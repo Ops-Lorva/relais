@@ -127,8 +127,8 @@ func TestTeteSite(t *testing.T) {
 }
 
 // TestTeteSiteEtatEtProfils : l'en-tête porte l'état des boîtiers du site
-// (nom du seul boîtier, nombre en ligne) et le compteur des modèles de
-// profils en cours.
+// (nom du seul boîtier, nombre en ligne) et le compteur des profils en
+// cours : ceux du site et ceux de ses boîtiers.
 func TestTeteSiteEtatEtProfils(t *testing.T) {
 	d := donnees(t)
 	ctx := context.Background()
@@ -145,7 +145,8 @@ func TestTeteSiteEtatEtProfils(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ts.Profils != 2 || ts.Seul != "Relais-04" || ts.EnLigne != 0 {
+	// Deux profils du site et celui, propre, de son boîtier.
+	if ts.Profils != 3 || ts.Seul != "Relais-04" || ts.EnLigne != 0 {
 		t.Errorf("hors ligne : %+v", ts)
 	}
 	d.Agents.(*apptest.FauxAgents).Connecter(4)

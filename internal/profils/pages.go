@@ -62,6 +62,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /sites/{id}/profiles/{pid}/edit", gerer(avec(pageEditeurSite)))
 	mux.HandleFunc("POST /sites/{id}/profiles", gerer(avec(enregistrerSite)))
 	mux.HandleFunc("POST /sites/{id}/profiles/{pid}/retire", gerer(avec(retirerSite)))
+	mux.HandleFunc("POST /sites/{id}/profiles/{pid}/adopt", gerer(avec(passerAuSite)))
 }
 
 // rediriger rend la redirection permanente d'une ancienne page des
@@ -296,6 +297,27 @@ func retirerBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, reseauDe(b.ID), http.StatusSeeOther)
 }
 
+// passerAuSite fait d'un profil propre à un boîtier du site un profil du
+// site.
+func passerAuSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	site, _, ok, err := siteVisible(r, d)
+	if err != nil || !ok {
+		introuvable(w, r, err)
+		return
+	}
+	pid, _ := strconv.ParseInt(r.PathValue("pid"), 10, 64)
+	err = PasserAuSite(r.Context(), d, acteurDe(r), site, pid)
+	switch {
+	case errors.Is(err, ErrNomPris):
+		afficherModelesSite(w, r, d, site, http.StatusConflict, i18n.TC(r.Context(), "profiles.error.name_taken"))
+		return
+	case err != nil:
+		introuvable(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/sites/"+strconv.FormatInt(site, 10)+"/profiles", http.StatusSeeOther)
+}
+
 func retirerSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	site, _, ok, err := siteVisible(r, d)
 	if err != nil || !ok {
@@ -348,7 +370,10 @@ type editeur struct {
 	TeteSite              *fiche.TeteSite
 	Titre, Action, Retour string
 	// Retirer : action qui retire le profil propre au boîtier édité.
-	Retirer            string
+	Retirer string
+	// AuSite : le profil créé ici peut être un profil du site du boîtier
+	// (case cochée d'avance).
+	AuSite             bool
 	Ancien             int64
 	Nom                string
 	Interfaces         []ifaceForm
@@ -604,6 +629,7 @@ func pageEditeurBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if ancien != 0 {
 		e.Retirer = "/devices/" + strconv.FormatInt(b.ID, 10) + "/profiles/" + strconv.FormatInt(ancien, 10) + "/retire"
 	}
+	e.AuSite = r.PathValue("pid") == "" && peutCreerAuSite(r, b)
 	e.Titre = b.Nom
 	e.Action = "/devices/" + strconv.FormatInt(b.ID, 10) + "/profiles"
 	e.Retour = reseauDe(b.ID)
@@ -666,6 +692,13 @@ func afficherEditeur(w http.ResponseWriter, r *http.Request, d *app.Deps, e edit
 	ui.Afficher(w, r, gabarits, "editeur", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "profiles.editor.title"), Nav: nav, Donnees: e, Message: message})
 }
 
+// peutCreerAuSite dit si un profil créé depuis le boîtier b peut être un
+// profil de son site : boîtier rattaché, et droit de gérer ceux du site.
+func peutCreerAuSite(r *http.Request, b boitierVu) bool {
+	u := app.UtilisateurDe(r.Context())
+	return b.SiteID != nil && u != nil && u.Peut(droits.AdressesGerer)
+}
+
 func enregistrerBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	b, ok, err := boitierVisible(r, d)
 	if err != nil || !ok {
@@ -677,7 +710,13 @@ func enregistrerBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	enregistrerFormulaire(w, r, d, Cible{BoitierID: &b.ID}, b.Nom, "/devices/"+strconv.FormatInt(b.ID, 10)+"/profiles", reseauDe(b.ID), ls)
+	c := Cible{BoitierID: &b.ID}
+	// Un profil neuf va au site du boîtier quand la case est cochée : ses
+	// autres boîtiers le reçoivent aussi.
+	if r.PostFormValue("ancien") == "0" && r.PostFormValue("au_site") == "1" && peutCreerAuSite(r, b) {
+		c = Cible{SiteID: b.SiteID}
+	}
+	enregistrerFormulaire(w, r, d, c, b.Nom, "/devices/"+strconv.FormatInt(b.ID, 10)+"/profiles", reseauDe(b.ID), ls)
 }
 
 func enregistrerSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -723,6 +762,13 @@ func enregistrerFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, 
 	}
 	e := nouvelEditeur(p, ifaces)
 	e.Ancien, e.Titre, e.Action, e.Retour = ancien, titre, action, retour
+	// Créé depuis la page d'un boîtier pour son site : l'éditeur reste
+	// celui du boîtier.
+	if strings.HasPrefix(action, "/devices/") && c.SiteID != nil {
+		if id, err := strconv.ParseInt(r.PathValue("id"), 10, 64); err == nil {
+			c, e.AuSite = Cible{BoitierID: &id}, true
+		}
+	}
 	if c.BoitierID != nil {
 		t, err := teteReseau(r, d, *c.BoitierID)
 		if err != nil {
@@ -759,6 +805,8 @@ func teteSite(r *http.Request, d *app.Deps, site int64) (*fiche.TeteSite, error)
 type modelesSite struct {
 	Tete    *fiche.TeteSite
 	Modeles []Ligne
+	// Boitiers : profils propres aux boîtiers du site.
+	Boitiers []LigneBoitier
 	// Interfaces : celles que règle au moins un modèle, une colonne chacune.
 	Interfaces []string
 }
@@ -782,6 +830,12 @@ func pageModelesSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		introuvable(w, r, nil)
 		return
 	}
+	afficherModelesSite(w, r, d, id, http.StatusOK, "")
+}
+
+// afficherModelesSite rend l'onglet Profils réseau du site : ses profils,
+// puis ceux qui restent propres à l'un de ses boîtiers.
+func afficherModelesSite(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, code int, message string) {
 	t, err := teteSite(r, d, id)
 	if err != nil {
 		introuvable(w, r, err)
@@ -793,13 +847,23 @@ func pageModelesSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	v := modelesSite{Tete: t, Modeles: ls}
-	for _, l := range ls {
-		for _, i := range l.Profil.Interfaces {
+	if v.Boitiers, err = ProfilsDesBoitiersDuSite(r.Context(), d, id); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	ajouter := func(p agentproto.Profil) {
+		for _, i := range p.Interfaces {
 			if !slices.Contains(v.Interfaces, i.Nom) {
 				v.Interfaces = append(v.Interfaces, i.Nom)
 			}
 		}
 	}
+	for _, l := range ls {
+		ajouter(l.Profil)
+	}
+	for _, l := range v.Boitiers {
+		ajouter(l.Profil)
+	}
 	slices.Sort(v.Interfaces)
-	ui.Afficher(w, r, gabarits, "modeles", ui.Page{Titre: t.Nom + " · " + i18n.TC(r.Context(), "profiles.title"), Nav: "sites", Donnees: v})
+	ui.Afficher(w, r, gabarits, "modeles", ui.Page{Titre: t.Nom + " · " + i18n.TC(r.Context(), "profiles.title"), Nav: "sites", Donnees: v, Code: code, Message: message})
 }
