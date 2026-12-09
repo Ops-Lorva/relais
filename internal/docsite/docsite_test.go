@@ -792,7 +792,7 @@ func TestBaieAjouterDeplacer(t *testing.T) {
 	}
 	// Fiche : la baie s'affiche dans le panneau de droite.
 	f2 := envoyer("GET", "/sites/1/equipment/2", nil, "marc").Body.String()
-	for _, m := range []string{`<aside class="cote">`, `<a href="/sites/1/racks/1">IDF-10</a> <span class="mono muted">U15</span>`,
+	for _, m := range []string{`<aside class="cote posee">`, `<a href="/sites/1/racks/1">IDF-10</a> <span class="mono muted">U15</span>`,
 		`<div class="mini">`, `<span class="b moi" style="grid-row:3 / span 1">Cœur</span>`, `href="/sites/1/equipment/5">PP-C</a>`} {
 		if !strings.Contains(f2, m) {
 			t.Errorf("fiche sans %q", m)

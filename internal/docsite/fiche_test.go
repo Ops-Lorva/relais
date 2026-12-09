@@ -42,7 +42,7 @@ func TestFicheEquipement(t *testing.T) {
 	corps := envoyer("GET", "/sites/1/equipment/1", nil, "marc").Body.String()
 	contient(t, "fiche", corps, `<span class="tape">SW-A</span><span class="badge">Switch</span>`, `<div class="ecran">`, `<fieldset class="champs c4 fs0">`,
 		`name="identifiant_nom" value="" list="eq-identifiants"`, `<datalist id="eq-identifiants"><option value="Clé Wi-Fi invités"></datalist>`,
-		`<aside class="cote">`, `<section class="pan plein" id="ports"><header><h2>Ports et interfaces</h2>`, `<tr class="groupe"><td colspan="8">Interfaces</td></tr>`,
+		`<aside class="cote posee">`, `<section class="pan plein" id="ports"><header><h2>Ports et interfaces</h2>`, `<tr class="groupe"><td colspan="8">Interfaces</td></tr>`,
 		`name="interfaces" value="1"`, `<input class="princ" type="radio" name="principale" value="i0" checked`, `name="iadr_0" value="192.168.9.2"`,
 		`<td class="muted">Bureaux · 10</td>`, `name="principale" value="p1"`, `name="na_1" value=""`, `list="eq-cibles"`, `<datalist id="eq-cibles"><option value="cam-0001"></datalist>`,
 		`name="ajout" value="ports" form="f-ports"`, `name="ajout" value="interface" form="f-ports"`, `name="x_4"`, `name="ix_0"`, `form="f-ports">Enregistrer les ports</button>`)

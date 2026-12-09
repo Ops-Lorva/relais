@@ -20,7 +20,7 @@
 {{- if .ModelesCatalogue}}<datalist id="modeles-catalogue">{{range .ModelesCatalogue}}<option value="{{.Modele}}">{{.Marque}}</option>{{end}}</datalist>{{end}}
 </form></div></section>
 {{- if $x.ID}}
-<aside class="cote">
+<aside class="cote posee">
 {{- if .Image}}<section><img class="modele-img" src="{{$action}}/image/front" alt="{{$x.Modele}}" loading="lazy"></section>{{end}}
 <section><h3>{{t "sitedoc.field.rack"}}{{if $x.BaieID}} <span class="r"><a href="{{.Site.CheminBaies}}/{{$x.BaieID}}">{{$x.Baie}}</a> <span class="mono muted">U{{$x.PositionU}}{{if gt $x.HauteurU 1}}–{{$x.HautU}}{{end}}</span></span>{{end}}</h3>
 {{- if .Mini}}<div class="mini">{{range .Unites}}<span class="u" style="grid-row:{{.Ligne}}">{{.U}}</span>{{end}}
