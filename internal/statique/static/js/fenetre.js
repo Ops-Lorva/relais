@@ -16,6 +16,15 @@
     e.preventDefault();
     t.closest('dialog').close();
   });
+  // Rendue ouverte par le serveur (saisie refusée, lien suivi sans script) :
+  // reprise en modale.
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('dialog[data-fenetre][open]').forEach(function (dlg) {
+      if (!dlg.showModal) return;
+      dlg.close();
+      dlg.showModal();
+    });
+  });
   document.addEventListener('submit', function (e) {
     var dlg = e.target.closest ? e.target.closest('dialog[data-fenetre]') : null;
     if (dlg) setTimeout(function () { dlg.close(); }, 0);

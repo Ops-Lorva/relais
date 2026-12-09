@@ -1,11 +1,12 @@
 // Filtre instantané d'une liste : un formulaire [data-filtre] avec un
-// champ de recherche (q) et des listes [data-cle] ; les lignes tr[data-t]
-// portent leur texte et, par clé, leurs valeurs séparées par des barres.
+// champ de recherche (q), des listes [data-cle] et des groupes de boutons
+// radio [data-cle] (puces) ; les lignes tr[data-t] portent leur texte et,
+// par clé, leurs valeurs séparées par des barres.
 document.addEventListener('DOMContentLoaded', function () {
   var form = document.querySelector('form[data-filtre]');
   if (!form) return;
   var champ = form.elements.q;
-  var listes = form.querySelectorAll('select[data-cle]');
+  var listes = form.querySelectorAll('select[data-cle],input[type=radio][data-cle]');
   var lignes = document.querySelectorAll('tr[data-t]');
   var vide = document.querySelector('[data-vide]');
   var compte = form.querySelector('[data-compte]');
@@ -20,6 +21,7 @@ document.addEventListener('DOMContentLoaded', function () {
       var texte = replier(tr.dataset.t);
       var vu = mots.every(function (m) { return texte.indexOf(m) >= 0; });
       listes.forEach(function (l) {
+        if (l.type === 'radio' && !l.checked) return;
         if (vu && l.value !== '') vu = (tr.dataset[l.dataset.cle] || '').split('|').indexOf(l.value) >= 0;
       });
       tr.hidden = !vu;
