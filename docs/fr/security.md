@@ -184,7 +184,7 @@ Le boîtier **sort** vers :
 - les **outils** (ping, traceroute, DNS, scan d'un /22 au plus, capture), bornés en durée et en taille, sur les réseaux du boîtier ;
 - les **fichiers** préparés par le hub, servis en lecture en TFTP et HTTP. Le TFTP n'accepte une écriture que pendant une action qui l'attend, de l'équipement visé.
 
-Il n'ouvre jamais le réseau du client vers l'extérieur : pas de routage, pas de transfert SSH (`-L`, `-R`, `-D`) pour `tech`, rien du Wi‑Fi vers `eth0`.
+Il n'ouvre jamais le réseau du client vers l'extérieur : pas de routage, pas de transfert SSH (`-L`, `-R`, `-D`) pour `tech`, et le Wi‑Fi de gestion ne sort que vers internet (adresses publiques, traduites derrière le boîtier), jamais vers les adresses privées du client ni les tunnels.
 
 ## Secrets à garder hors du serveur
 

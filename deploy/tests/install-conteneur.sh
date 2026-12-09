@@ -17,7 +17,7 @@
 #   - dépôt APT signé par une clé de test, servi en local : signature acceptée,
 #     empreinte fausse ou dépôt altéré refusés ;
 #   - garde du Wi‑Fi de gestion (table inet relais-garde) : chargée seule,
-#     avant NetworkManager, elle jette tout transfert depuis ou vers wlan0 ;
+#     avant NetworkManager, elle ne laisse sortir wlan0 que vers internet ;
 #   - pare-feu (table inet relais) rejoué après un restart de nftables ;
 #   - désinstallation et purge qui gardent /var/lib/relais, Wi‑Fi de gestion
 #     descendu et plus monté au démarrage, jamais supprimé.
@@ -168,6 +168,8 @@ nft list table inet relais-garde >/tmp/garde
 grep -q 'hook forward' /tmp/garde || ko "garde : pas de chaîne forward"
 grep -q 'iifname "wlan0" drop' /tmp/garde || ko "garde : transfert depuis wlan0 non jeté"
 grep -q 'oifname "wlan0" drop' /tmp/garde || ko "garde : transfert vers wlan0 non jeté"
+grep -q 'iifname "wlan0" oifname != "wlan0" ip saddr 10.42.0.0/24 ip daddr != { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } accept' /tmp/garde || ko "garde : sortie du Wi‑Fi vers internet absente"
+grep -q 'iifname "wlan0" oifname "relais0" drop' /tmp/garde || ko "garde : Wi‑Fi vers le tunnel non jeté"
 [[ "$(nft list tables | grep -c relais-garde)" == 1 ]] || ko "garde chargée deux fois"
 ok "garde du Wi‑Fi de gestion : chargée seule, avant NetworkManager"
 

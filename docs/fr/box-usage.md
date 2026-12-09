@@ -141,7 +141,7 @@ Le boîtier tient un point d'accès WPA2 sur `wlan0` (`10.42.0.1`, DHCP pour les
 
 - Avant rattachement, c'est le Wi‑Fi tiré à l'installation.
 - Ensuite, c'est celui du hub, **le même pour tout le parc** (Réglages › Boîtiers).
-- Rien n'est transféré du Wi‑Fi vers le réseau du client : un téléphone n'y voit que le boîtier.
+- Le Wi‑Fi donne accès à internet quand le boîtier en a un, par sa sortie. Rien n'est transféré vers le réseau du client (adresses privées) : un téléphone n'y voit que le boîtier.
 
 Un admin tire un nouveau mot de passe en un clic. Il coupe le Wi‑Fi pour tout le parc, ou pour un boîtier (carte Administration). Un boîtier révoqué rallume son Wi‑Fi d'installation : c'est le seul accès local pour le rattacher.
 

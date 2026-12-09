@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -67,11 +68,21 @@ func chaine(t *testing.T, regles, nom string) []string {
 	return nil
 }
 
-func TestJamaisDeForward(t *testing.T) {
+// TestForwardInternetSeul : le Wi‑Fi de gestion sort sur internet ; ni le
+// réseau du client (privé), ni les tunnels, ni rien d'entrant.
+func TestForwardInternetSeul(t *testing.T) {
 	for nom, d := range variantes() {
 		regles := reglesParefeu(valider_(t, d))
 		f := chaine(t, regles, "forward")
-		if len(f) != 1 || f[0] != "type filter hook forward priority filter; policy drop;" {
+		veut := []string{
+			"type filter hook forward priority filter; policy drop;",
+			"ct state invalid drop",
+			"ct state established,related accept",
+			`oifname "relais0" drop`,
+			`oifname "wg*" drop`,
+			`iifname "wlan0" oifname != "wlan0" ip saddr 10.42.0.0/24 ip daddr != { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } accept`,
+		}
+		if !slices.Equal(f, veut) {
 			t.Errorf("%s : forward %q", nom, f)
 		}
 		if !strings.HasPrefix(regles, enTete+"table inet relais\ndelete table inet relais\n") {

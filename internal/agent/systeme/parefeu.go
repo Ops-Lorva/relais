@@ -19,6 +19,14 @@ const (
 	tunnelsAdmin = "wg*"
 )
 
+// horsInternet : destinations que le Wi‑Fi de gestion n'atteint pas à
+// travers le boîtier (réseaux privés, donc celui du client, liaison
+// locale, CGNAT, multidiffusion, réservé).
+var horsInternet = []string{
+	"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+	"172.16.0.0/12", "192.168.0.0/16", "224.0.0.0/3",
+}
+
 // reglesParefeu rend la table inet relais complète. Le fichier la crée,
 // la supprime puis la recrée : nft -f l'applique d'un bloc, sans toucher
 // aux autres tables (NetworkManager, Docker…). Une politique drop dans
@@ -64,8 +72,14 @@ func reglesParefeu(v validee) string {
 	w("\t}")
 	w("")
 	w("\tchain forward {")
-	w("\t\t# Jamais de transfert, en particulier du Wi‑Fi de gestion vers eth0.")
+	w("\t\t# Le Wi‑Fi de gestion sort sur internet, rien d'autre : ni le réseau")
+	w("\t\t# du client ni les tunnels, et rien n'entre vers ses appareils.")
 	w("\t\ttype filter hook forward priority filter; policy drop;")
+	w("\t\tct state invalid drop")
+	w("\t\tct state established,related accept")
+	w("\t\toifname %q drop", interfaceTunnel)
+	w("\t\toifname %q drop", tunnelsAdmin)
+	w("\t\tiifname %q oifname != %q ip saddr %s ip daddr != { %s } accept", interfaceWifi, interfaceWifi, reseauWifi, strings.Join(horsInternet, ", "))
 	w("\t}")
 	w("")
 	w("\tchain output {")

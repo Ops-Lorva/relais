@@ -184,7 +184,7 @@ The box **goes out** to:
 - the **tools** (ping, traceroute, DNS, scan of a /22 at most, capture), bounded in time and size, on the box's networks;
 - **files** staged by the hub, served read-only over TFTP and HTTP. TFTP only accepts a write during an action waiting for it, from the targeted device.
 
-It never opens the client's network to the outside: no routing, no SSH forwarding (`-L`, `-R`, `-D`) for `tech`, nothing from the Wi‑Fi to `eth0`.
+It never opens the client's network to the outside: no routing, no SSH forwarding (`-L`, `-R`, `-D`) for `tech`, and the management Wi‑Fi only goes out to the internet (public addresses, translated behind the box), never to the client's private addresses or the tunnels.
 
 ## Secrets to keep off the server
 

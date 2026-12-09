@@ -1,6 +1,6 @@
 [Unit]
 Description=Agent Relais du boîtier
-# relais-garde : aucun transfert depuis ou vers le Wi‑Fi de gestion.
+# relais-garde : le Wi‑Fi de gestion ne sort que vers internet.
 # relais-shell.socket : le shell du navigateur, sous le compte relais-shell.
 # relais-web.socket : l'écran web, sous le compte relais-web.
 Wants=network-online.target relais-garde.service relais-shell.socket relais-web.socket

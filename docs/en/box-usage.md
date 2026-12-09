@@ -141,7 +141,7 @@ The box runs a WPA2 access point on `wlan0` (`10.42.0.1`, DHCP for clients).
 
 - Before it is attached, it is the Wi‑Fi generated at installation.
 - Afterwards, it is the hub's, **the same for the whole fleet** (Settings › Devices).
-- Nothing is forwarded from the Wi‑Fi to the client's network: a phone only sees the box.
+- The Wi‑Fi gives internet access when the box has it, through its uplink. Nothing is forwarded to the client's network (private addresses): a phone only sees the box there.
 
 An admin generates a new password in one click. They turn the Wi‑Fi off for the whole fleet, or for one box (Administration card). A revoked box turns its installation Wi‑Fi back on: it is the only local access to attach it again.
 
