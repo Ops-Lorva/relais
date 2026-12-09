@@ -2,7 +2,7 @@
 <div class="barre"><span class="titre"><a href="{{$base}}">{{t "ui.site.tab.equipment"}}</a> /</span>{{if $x.ID}}<span class="tape">{{$.Titre}}</span><span class="badge">{{t (print "sitedoc.type." $x.Genre)}}</span>{{else}}<span class="tape">{{t "sitedoc.equipment.new"}}</span>{{end}}
 {{- if .Ecrit}}<div class="r">{{if $x.ID}}<details class="conf"><summary class="btn fantome">{{t "sitedoc.retire"}}</summary><form method="post" action="{{$action}}/retire"><button class="btn sm danger" type="submit">{{t "sitedoc.retire.confirm" $.Titre}}</button></form></details>{{end}}<a class="btn" href="{{$base}}">{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit" form="f-equipement">{{if $x.ID}}{{t "sitedoc.save"}}{{else}}{{t "sitedoc.create"}}{{end}}</button></div>{{end}}</div>
 {{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
-<div class="ecran">
+<div class="ecran{{if $x.ID}} deux-cinq{{end}}">
 <section class="pan{{if not $x.ID}} plein{{end}}"><div class="corps"><form id="f-equipement" method="post" action="{{$action}}" autocomplete="off"><fieldset class="champs c4 fs0"{{if not .Ecrit}} disabled{{end}}>
 <label><span>{{t "sitedoc.field.name"}}</span><input class="in" type="text" name="nom" value="{{$x.Nom}}" required{{if not $x.ID}} autofocus{{end}}></label>
 <label><span>{{t "sitedoc.field.type"}}</span><select class="sel" name="type">{{range .Types}}<option value="{{.}}"{{if eq . $x.Genre}} selected{{end}}>{{t (print "sitedoc.type." .)}}</option>{{end}}</select></label>
@@ -21,6 +21,7 @@
 </form></div></section>
 {{- if $x.ID}}
 <aside class="cote posee">
+{{- if .Image}}<section><a href="{{$action}}/image/front" target="_blank" rel="noopener"><img class="modele-img" src="{{$action}}/image/front" alt="{{$x.Modele}}" loading="lazy"></a></section>{{end}}
 {{- with .Valeurs}}{{if .Champs}}<section><h3>{{t "sitedoc.field.credential"}} <span class="r">{{$x.Identifiant}}</span></h3><div class="valeurs" data-reveler="{{.Adresse}}" data-libelle-voir="{{t "credentials.reveal.show"}}" data-libelle-masquer="{{t "credentials.reveal.hide"}}" data-copier-libelle="{{t "credentials.reveal.copy"}}">
 {{- range .Champs}}<div><span class="muted">{{t (print "credentials.field." .)}}</span><span class="mono" data-valeur="{{.}}">●●●●</span></div>{{end}}
 <div><button type="button" class="btn sm" data-voir>{{t "credentials.reveal.show"}}</button></div></div></section>{{end}}{{end}}
@@ -36,7 +37,6 @@
 {{- end}}
 {{- end}}
 </aside>
-{{- if .Image}}<a class="pan plein facade" href="{{$action}}/image/front" target="_blank" rel="noopener"><img src="{{$action}}/image/front" alt="{{$x.Modele}}" loading="lazy"></a>{{end}}
 {{- /* Ports et interfaces : une seule liste, interfaces logiques en tête.
      « + Ajouter » et le retrait d'une ligne passent par le même envoi que
      « Enregistrer les ports », sans script. */}}

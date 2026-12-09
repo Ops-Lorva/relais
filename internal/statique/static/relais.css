@@ -963,10 +963,7 @@ label.chip{position:relative}
 .mini .b{grid-column:2;height:auto}
 .mini .b.r{background:repeating-linear-gradient(135deg,var(--line) 0 2px,var(--sunk) 2px 4px)}
 .cote .modele-img{display:block;max-width:100%;height:auto;border-radius:var(--r1)}
-/* Façade du modèle : toute la largeur de la fiche, au-dessus des ports ;
-   un clic l'ouvre en grand. */
-.pan.facade{display:block;padding:14px 16px}
-.pan.facade img{display:block;width:100%;height:auto;max-height:300px;object-fit:contain;border-radius:var(--r1)}
+.cote .modele-img{width:100%}
 .t.lports{table-layout:fixed}
 .t.lports .c-port{width:116px}.t.lports .c-sel{width:104px}.t.lports .c-sup{width:140px}.t.lports .c-res{width:150px}
 .t.lports .c-adr{width:176px}.t.lports .c-lien{width:30%}.t.lports .c-x{width:34px}

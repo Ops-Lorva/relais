@@ -40,7 +40,7 @@ func TestFicheEquipement(t *testing.T) {
 		t.Error("première ligne de la caméra")
 	}
 	corps := envoyer("GET", "/sites/1/equipment/1", nil, "marc").Body.String()
-	contient(t, "fiche", corps, `<span class="tape">SW-A</span><span class="badge">Switch</span>`, `<div class="ecran">`, `<fieldset class="champs c4 fs0">`,
+	contient(t, "fiche", corps, `<span class="tape">SW-A</span><span class="badge">Switch</span>`, `<div class="ecran deux-cinq">`, `<fieldset class="champs c4 fs0">`,
 		`name="identifiant_nom" value="" list="eq-identifiants"`, `<datalist id="eq-identifiants"><option value="Clé Wi-Fi invités"></datalist>`,
 		`<aside class="cote posee">`, `<section class="pan plein" id="ports"><header><h2>Ports et interfaces</h2>`, `<tr class="groupe"><td colspan="8">Interfaces</td></tr>`,
 		`name="interfaces" value="1"`, `<input class="princ" type="radio" name="principale" value="i0" checked`, `name="iadr_0" value="192.168.9.2"`,
