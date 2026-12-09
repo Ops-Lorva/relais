@@ -12,6 +12,8 @@
       dlg.showModal();
       return;
     }
+    // Un lien de fermeture garde sa cible pour la fenêtre rendue sans script.
+    e.preventDefault();
     t.closest('dialog').close();
   });
   document.addEventListener('submit', function (e) {

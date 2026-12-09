@@ -149,7 +149,13 @@ type TeteSite struct {
 	Equipements int
 	// Baies : baies documentées.
 	Baies int
-	Admin bool
+	// Profils : modèles de profils réseau en cours.
+	Profils int
+	// EnLigne : boîtiers du site en ligne ; Seul, le nom du boîtier quand
+	// le site n'en a qu'un.
+	EnLigne int
+	Seul    string
+	Admin   bool
 	// Valeurs : l'utilisateur peut afficher les valeurs des identifiants.
 	Valeurs bool
 	Onglet  string
@@ -172,10 +178,40 @@ func Site(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (TeteS
 		(SELECT COUNT(*) FROM site_reseaux WHERE site_id = s.id AND retire_le IS NULL)
 			+ (SELECT COUNT(*) FROM site_wifi WHERE site_id = s.id AND retire_le IS NULL),
 		(SELECT COUNT(*) FROM site_equipements WHERE site_id = s.id AND retire_le IS NULL),
-		(SELECT COUNT(*) FROM site_baies WHERE site_id = s.id AND retire_le IS NULL)
-		FROM sites s WHERE s.id = ?`, id).Scan(&t.Nom, &t.ParDefaut, &t.Boitiers, &t.Fichiers, &t.Identifiants, &t.Acces, &t.Reseaux, &t.Equipements, &t.Baies)
+		(SELECT COUNT(*) FROM site_baies WHERE site_id = s.id AND retire_le IS NULL),
+		(SELECT COUNT(*) FROM profils_reseau WHERE site_id = s.id AND remplace_le IS NULL AND retire_le IS NULL)
+		FROM sites s WHERE s.id = ?`, id).Scan(&t.Nom, &t.ParDefaut, &t.Boitiers, &t.Fichiers, &t.Identifiants, &t.Acces, &t.Reseaux, &t.Equipements, &t.Baies, &t.Profils)
 	if errors.Is(err, sql.ErrNoRows) {
 		return TeteSite{}, ErrIntrouvable
 	}
-	return t, err
+	if err != nil {
+		return TeteSite{}, err
+	}
+	return t, etatBoitiers(ctx, d, &t)
+}
+
+// etatBoitiers compte les boîtiers en ligne du site et retient le nom du
+// boîtier quand il est seul.
+func etatBoitiers(ctx context.Context, d *app.Deps, t *TeteSite) error {
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom FROM boitiers WHERE site_id = ? AND revoque_le IS NULL`, t.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var noms []string
+	for rows.Next() {
+		var id int64
+		var nom string
+		if err := rows.Scan(&id, &nom); err != nil {
+			return err
+		}
+		noms = append(noms, nom)
+		if d.Agents != nil && d.Agents.EnLigne(id) {
+			t.EnLigne++
+		}
+	}
+	if len(noms) == 1 {
+		t.Seul = noms[0]
+	}
+	return rows.Err()
 }

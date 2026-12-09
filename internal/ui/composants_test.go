@@ -35,7 +35,9 @@ type teteSite struct {
 	ID                                      int64
 	Nom                                     string
 	Boitiers, Fichiers, Identifiants, Acces int
-	Reseaux, Equipements, Baies             int
+	Reseaux, Equipements, Baies, Profils    int
+	EnLigne                                 int
+	Seul                                    string
 	Admin, Valeurs                          bool
 	Onglet                                  string
 }
@@ -170,14 +172,22 @@ func TestTeteBoitierComposant(t *testing.T) {
 }
 
 func TestTeteSiteComposant(t *testing.T) {
-	html := composant(t, "site", "/", teteSite{ID: 2, Nom: "Cabinet Est", Boitiers: 2, Fichiers: 5, Identifiants: 1, Acces: 3, Admin: true, Onglet: "files"})
-	dansLOrdre(t, html, `<div class="crumb"><a href="/sites">Sites</a></div>`, `<h1>Cabinet Est</h1>`, `<span class="muted">2 boîtiers</span>`,
+	html := composant(t, "site", "/", teteSite{ID: 2, Nom: "Cabinet Est", Boitiers: 2, EnLigne: 1, Fichiers: 5, Identifiants: 1, Acces: 3, Profils: 4, Admin: true, Onglet: "files"})
+	dansLOrdre(t, html, `<header class="tete-site"><div class="crumb"><a href="/sites">Sites</a></div>`, `<h1>Cabinet Est</h1>`,
+		`<span class="st"><span class="dot ok"></span>1/2 en ligne</span>`, `href="/sites/2/export.xlsx" data-ouvre="exporter">`,
 		`<a class="btn" href="/sites/2/edit">Modifier</a>`, `href="/sites/2">Aperçu</a>`,
 		`<a class="on" href="/sites/2/files" aria-current="page">Fichiers <span class="badge">5</span></a>`,
-		`href="/sites/2/profiles">Profils réseau</a>`, `href="/sites/2/credentials">Identifiants <span class="badge">1</span></a>`,
-		`href="/sites/2/access">Accès <span class="badge">3</span></a>`)
-	if html := composant(t, "site", "/", teteSite{ID: 2, Nom: "Cabinet Est", Boitiers: 1}); strings.Contains(html, "/edit") || !strings.Contains(html, "1 boîtier<") {
-		t.Errorf("technicien ou singulier :\n%s", html)
+		`href="/sites/2/profiles">Profils réseau <span class="badge">4</span></a>`, `href="/sites/2/credentials">Identifiants <span class="badge">1</span></a>`,
+		`href="/sites/2/access">Accès <span class="badge">3</span></a>`, `</nav></header>`)
+	html = composant(t, "site", "/", teteSite{ID: 2, Nom: "Cabinet Est", Boitiers: 1, Seul: "Relais-01"})
+	if strings.Contains(html, "/edit") || !strings.Contains(html, `<span class="dot off"></span>Relais-01 hors ligne</span>`) || !strings.Contains(html, `href="/sites/2/profiles">Profils réseau</a>`) {
+		t.Errorf("technicien, boîtier seul hors ligne, sans modèle :\n%s", html)
+	}
+	if html := composant(t, "site", "/", teteSite{ID: 2, Nom: "Cabinet Est", Boitiers: 1, EnLigne: 1, Seul: "Relais-01"}); !strings.Contains(html, `<span class="dot ok"></span>Relais-01 en ligne</span>`) {
+		t.Errorf("boîtier seul en ligne :\n%s", html)
+	}
+	if html := composant(t, "site", "/", teteSite{ID: 2, Nom: "Cabinet Est"}); !strings.Contains(html, `<span class="st">0 boîtier</span>`) {
+		t.Errorf("sans boîtier :\n%s", html)
 	}
 }
 

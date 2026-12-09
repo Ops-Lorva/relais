@@ -16,8 +16,12 @@
 <a{{if eq $o "history"}} class="on"{{end}} href="/devices/{{.ID}}/history"{{if eq $o "history"}} aria-current="page"{{end}}>{{t "ui.device.tab.history"}}</a>
 </nav>{{end}}
 
-{{define "tete-site"}}<div class="crumb"><a href="/sites">{{t "ui.nav.sites"}}</a></div>
-<div class="ph"><h1>{{.Nom}}</h1><span class="muted">{{tn "ui.site.devices" .Boitiers}}</span><div class="r"><a class="btn" href="/sites/{{.ID}}/export.xlsx" data-ouvre="exporter">{{t "ui.site.export"}}</a>{{if .Admin}}<a class="btn" href="/sites/{{.ID}}/edit">{{t "ui.site.edit"}}</a>{{end}}</div></div>
+{{- /* tete-site : nom du site, état de ses boîtiers (le nom du boîtier
+     quand il est seul), Exporter et Modifier à droite ; puis les onglets. */}}
+{{define "tete-site"}}<header class="tete-site"><div class="crumb"><a href="/sites">{{t "ui.nav.sites"}}</a></div>
+<div class="ph"><h1>{{.Nom}}</h1>{{if not .Boitiers}}<span class="st">{{tn "ui.site.devices" .Boitiers}}</span>{{else}}<span class="st"><span class="dot {{if .EnLigne}}ok{{else}}off{{end}}"></span>
+{{- if .Seul}}{{if .EnLigne}}{{t "ui.site.state.online" .Seul}}{{else}}{{t "ui.site.state.offline" .Seul}}{{end}}{{else}}{{t "ui.site.state.count" .EnLigne .Boitiers}}{{end}}</span>{{end}}
+<div class="r"><a class="btn" href="/sites/{{.ID}}/export.xlsx" data-ouvre="exporter"><svg aria-hidden="true"><use href="#i-dl"/></svg>{{t "ui.site.export"}}</a>{{if .Admin}}<a class="btn" href="/sites/{{.ID}}/edit">{{t "ui.site.edit"}}</a>{{end}}</div></div>
 <dialog class="dlg fen" id="exporter" data-fenetre><form method="post" action="/sites/{{.ID}}/export.xlsx" data-elevation-si="identifiants=1">
 <div class="tete"><h3>{{t "ui.site.export.title"}}</h3><button class="x" type="button" data-fermer aria-label="{{t "ui.site.export.cancel"}}">×</button></div>
 <div class="chk col"><label><input type="checkbox" name="feuille" value="reseaux" checked>{{t "ui.site.tab.networks"}}</label>
@@ -33,7 +37,7 @@
 <a{{if eq $o "equipment"}} class="on"{{end}} href="/sites/{{.ID}}/equipment"{{if eq $o "equipment"}} aria-current="page"{{end}}>{{t "ui.site.tab.equipment"}}{{with .Equipements}} <span class="badge">{{.}}</span>{{end}}</a>
 <a{{if eq $o "racks"}} class="on"{{end}} href="/sites/{{.ID}}/racks"{{if eq $o "racks"}} aria-current="page"{{end}}>{{t "ui.site.tab.racks"}}{{with .Baies}} <span class="badge">{{.}}</span>{{end}}</a>
 <a{{if eq $o "files"}} class="on"{{end}} href="/sites/{{.ID}}/files"{{if eq $o "files"}} aria-current="page"{{end}}>{{t "ui.site.tab.files"}}{{with .Fichiers}} <span class="badge">{{.}}</span>{{end}}</a>
-<a{{if eq $o "profiles"}} class="on"{{end}} href="/sites/{{.ID}}/profiles"{{if eq $o "profiles"}} aria-current="page"{{end}}>{{t "ui.site.tab.profiles"}}</a>
+<a{{if eq $o "profiles"}} class="on"{{end}} href="/sites/{{.ID}}/profiles"{{if eq $o "profiles"}} aria-current="page"{{end}}>{{t "ui.site.tab.profiles"}}{{with .Profils}} <span class="badge">{{.}}</span>{{end}}</a>
 <a{{if eq $o "credentials"}} class="on"{{end}} href="/sites/{{.ID}}/credentials"{{if eq $o "credentials"}} aria-current="page"{{end}}>{{t "ui.site.tab.credentials"}}{{with .Identifiants}} <span class="badge">{{.}}</span>{{end}}</a>
 <a{{if eq $o "access"}} class="on"{{end}} href="/sites/{{.ID}}/access"{{if eq $o "access"}} aria-current="page"{{end}}>{{t "ui.site.tab.access"}}{{with .Acces}} <span class="badge">{{.}}</span>{{end}}</a>
-</nav>{{end}}
+</nav></header>{{end}}

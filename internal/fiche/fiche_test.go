@@ -126,6 +126,40 @@ func TestTeteSite(t *testing.T) {
 	}
 }
 
+// TestTeteSiteEtatEtProfils : l'en-tête porte l'état des boîtiers du site
+// (nom du seul boîtier, nombre en ligne) et le compteur des modèles de
+// profils en cours.
+func TestTeteSiteEtatEtProfils(t *testing.T) {
+	d := donnees(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO profils_reseau (site_id, nom, contenu, version) VALUES (1, 'Vidéo', '{}', 1), (1, 'Bureaux', '{}', 1), (2, 'Est', '{}', 1)`,
+		`INSERT INTO profils_reseau (site_id, nom, contenu, version, retire_le) VALUES (1, 'Ancien', '{}', 1, 5)`,
+		`INSERT INTO profils_reseau (boitier_id, nom, contenu, version) VALUES (4, 'Propre', '{}', 1)`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ts, err := Site(ctx, d, admin, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ts.Profils != 2 || ts.Seul != "Relais-04" || ts.EnLigne != 0 {
+		t.Errorf("hors ligne : %+v", ts)
+	}
+	d.Agents.(*apptest.FauxAgents).Connecter(4)
+	if ts, _ = Site(ctx, d, admin, 1); ts.EnLigne != 1 {
+		t.Errorf("en ligne : %+v", ts)
+	}
+	if _, err := d.DB.Exec(`UPDATE boitiers SET site_id = 1 WHERE id = 3`); err != nil {
+		t.Fatal(err)
+	}
+	if ts, _ = Site(ctx, d, admin, 1); ts.Seul != "" || ts.Boitiers != 2 || ts.EnLigne != 1 {
+		t.Errorf("deux boîtiers : %+v", ts)
+	}
+}
+
 // TestOngletsScripts : Catalogue compte les scripts non retirés et ceux
 // des sources actives ; Opérations, celles en attente du client sur les
 // boîtiers visibles ; Fichiers, ceux des sources actives, n'apparaît que
