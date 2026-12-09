@@ -1,6 +1,7 @@
 {
   "credentials.list.none": "No credentials",
   "credentials.new.title": "New credential",
+  "credentials.col.scope": "Scope",
   "credentials.col.values": "Values",
   "credentials.field.name": "Name",
   "credentials.field.scope": "Scope",

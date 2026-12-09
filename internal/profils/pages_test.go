@@ -203,8 +203,8 @@ func TestEditeurInterfacesDuBoitier(t *testing.T) {
 	}
 }
 
-// TestEditeurMiseEnPage : l'éditeur est une seule colonne plafonnée de
-// sections dans l'ordre Nom, Interface, VLAN, Passerelle, Routes, DNS ;
+// TestEditeurMiseEnPage : l'éditeur range ses sections en grille sur toute
+// la largeur, dans l'ordre Nom, Passerelle, Interface, VLAN, Routes, DNS ;
 // les éléments répétés portent des libellés distincts ; les champs qui
 // dépendent de l'adressage sont marqués pour profil.js ; les noms des
 // champs reçus par le serveur ne changent pas.
@@ -215,11 +215,11 @@ func TestEditeurMiseEnPage(t *testing.T) {
 		t.Fatalf("%d", w.Code)
 	}
 	corps := w.Body.String()
-	if strings.Contains(corps, `class="grid2"`) || !strings.Contains(corps, `<div class="colw large">`) {
+	if strings.Contains(corps, `class="grid2"`) || !strings.Contains(corps, `<div class="profil-g">`) {
 		t.Error("l'éditeur n'occupe pas la largeur de la page")
 	}
 	pos := -1
-	for _, s := range []string{"<h2>Nom</h2>", "<h2>Interface eth0</h2>", "<h2>VLAN</h2>", "<h2>Passerelle</h2>", "<h2>Routes</h2>", "<h2>DNS</h2>"} {
+	for _, s := range []string{"<h2>Nom</h2>", "<h2>Passerelle</h2>", "<h2>Interface eth0</h2>", "<h2>VLAN</h2>", "<h2>Routes</h2>", "<h2>DNS</h2>"} {
 		i := strings.Index(corps, s)
 		if i <= pos {
 			t.Errorf("section %q absente ou hors d'ordre", s)
@@ -228,7 +228,7 @@ func TestEditeurMiseEnPage(t *testing.T) {
 	}
 	for _, m := range []string{
 		">Adresse 1<", ">Adresse 2<", ">DNS 1<", ">DNS 2<", `aria-label="VLAN 2"`, `aria-label="Route 1"`,
-		`<div class="card" data-adressage>`, `name="if_0_mode" data-mode`, `name="vlan_0_mode" data-mode`,
+		`<section class="pan" data-adressage>`, `name="if_0_mode" data-mode`, `name="vlan_0_mode" data-mode`,
 		`data-si="adresse"`, `data-si="reglage"`, `/static/`, `profil.js"></script>`,
 	} {
 		if !strings.Contains(corps, m) {

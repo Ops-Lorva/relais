@@ -1,19 +1,20 @@
 {{define "contenu"}}{{with .Donnees}}{{$f := .}}{{$action := .Site.Chemin}}{{if .ID}}{{$action = print .Site.Chemin "/" .ID}}{{else}}{{$action = print .Site.Chemin "/new"}}{{end}}{{template "tete-site" .Tete}}
-<div class="ph"><h2 class="h2" style="margin:0"><a href="{{.Site.Chemin}}">{{t "ui.site.tab.credentials"}}</a> / {{if .ID}}{{$.Titre}}{{else}}{{t "credentials.new.title"}}{{end}}</h2>
-<div class="r">{{if .ID}}<details class="conf"><summary class="btn warn">{{t "credentials.retire"}}</summary><form method="post" action="{{$action}}/retire" data-elevation><button class="btn sm warn" type="submit">{{t "credentials.retire.confirm" $.Titre}}</button></form></details>{{end}}{{if and .ID .Reveler}}<button class="btn" type="button" data-voir-champs="{{.Reveler}}" data-formulaire="f-identifiant" data-libelle-voir="{{t "credentials.reveal.show"}}" data-libelle-masquer="{{t "credentials.reveal.hide"}}">{{t "credentials.reveal.show"}}</button>{{end}}<a class="btn" href="{{.Site.Chemin}}">{{t "credentials.form.cancel"}}</a><button class="btn pri" type="submit" form="f-identifiant">{{if .ID}}{{t "credentials.form.save"}}{{else}}{{t "credentials.form.create"}}{{end}}</button></div></div>
+<div class="barre"><span class="titre"><a href="{{.Site.Chemin}}">{{t "ui.site.tab.credentials"}}</a> /</span>{{if .ID}}<span class="tape">{{$.Titre}}</span>{{else}}<span class="titre">{{t "credentials.new.title"}}</span>{{end}}
+<div class="r">{{if .ID}}<details class="conf"><summary class="btn fantome">{{t "credentials.retire"}}</summary><form method="post" action="{{$action}}/retire" data-elevation><button class="btn sm danger" type="submit">{{t "credentials.retire.confirm" $.Titre}}</button></form></details>{{end}}{{if and .ID .Reveler}}<button class="btn" type="button" data-voir-champs="{{.Reveler}}" data-formulaire="f-identifiant" data-libelle-voir="{{t "credentials.reveal.show"}}" data-libelle-masquer="{{t "credentials.reveal.hide"}}">{{t "credentials.reveal.show"}}</button>{{end}}<a class="btn" href="{{.Site.Chemin}}">{{t "credentials.form.cancel"}}</a><button class="btn pri" type="submit" form="f-identifiant">{{if .ID}}{{t "credentials.form.save"}}{{else}}{{t "credentials.form.create"}}{{end}}</button></div></div>
 {{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
-<div class="ident"><div class="card"><form id="f-identifiant" class="form1" method="post" action="{{$action}}" data-elevation autocomplete="off">
-<label>{{t "credentials.field.name"}}<input class="in" type="text" name="nom" value="{{.Nom}}" required autofocus></label>
-{{- if and .ID (ne .Portee "site")}}<label>{{t (print "credentials.scope." .Portee)}}<span>{{.Cible}}</span></label>{{end}}
+{{- /* Champs à gauche ; anciennes valeurs en accordéon à droite. */}}
+<div class="{{if .Historique.Anciennes}}ecran{{else}}pile{{end}}"><section class="pan"><div class="corps"><form id="f-identifiant" class="champs c2" method="post" action="{{$action}}" data-elevation autocomplete="off">
+<label class="lt"><span>{{t "credentials.field.name"}}</span><input class="in" type="text" name="nom" value="{{.Nom}}" required autofocus></label>
+{{- if and .ID (ne .Portee "site")}}<label class="lt"><span>{{t (print "credentials.scope." .Portee)}}</span><span class="mono" style="line-height:34px">{{.Cible}}</span></label>{{end}}
 {{- range .Champs}}{{$def := index $f.Definis .}}
-<label>{{t (print "credentials.field." .)}}
-{{- if eq . "cle_ssh"}}<textarea class="in" name="{{.}}" rows="2" spellcheck="false" data-champ{{if $def}} placeholder="●●●●"{{end}}></textarea>
+<label{{if eq . "cle_ssh"}} class="lt"{{end}}><span>{{t (print "credentials.field." .)}}</span>
+{{- if eq . "cle_ssh"}}<textarea class="in mono" name="{{.}}" rows="3" spellcheck="false" data-champ{{if $def}} placeholder="●●●●"{{end}}></textarea>
 {{- else if eq . "utilisateur"}}<input class="in" type="text" name="{{.}}" autocomplete="off" data-champ{{if $def}} placeholder="●●●●"{{end}}>
 {{- else}}<input class="in" type="password" name="{{.}}" autocomplete="new-password" data-champ data-secret{{if $def}} placeholder="●●●●"{{end}}>{{end}}
-{{- if $def}}<span class="muted" style="font-weight:400" data-effacer><input type="checkbox" name="effacer_{{.}}" value="1"> {{t "credentials.clear"}}</span>{{end}}</label>
+{{- if $def}}<span class="muted" style="font-size:12.5px" data-effacer><input type="checkbox" name="effacer_{{.}}" value="1"> {{t "credentials.clear"}}</span>{{end}}</label>
 {{- end}}
-</form></div>
-{{- if .Historique.Anciennes}}<div class="card"><h2>{{t "credentials.history"}}</h2>{{template "historique" .Historique}}</div>{{end}}</div>{{end}}{{end}}
+</form></div></section>
+{{- if .Historique.Anciennes}}<aside class="cote"><details open><summary>{{t "credentials.history"}} <span class="badge">{{len .Historique.Anciennes}}</span></summary>{{template "historique" .Historique}}</details></aside>{{end}}</div>{{end}}{{end}}
 {{- /* historique : anciennes valeurs, masquées, avec la date et l'auteur
      du changement ; « Voir » les révèle comme « valeurs ». */}}
 {{define "historique"}}<div class="valeurs histo"{{if .Adresse}} data-reveler="{{.Adresse}}" data-libelle-voir="{{t "credentials.reveal.show"}}" data-libelle-masquer="{{t "credentials.reveal.hide"}}" data-copier-libelle="{{t "credentials.reveal.copy"}}"{{end}}>

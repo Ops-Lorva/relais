@@ -759,6 +759,19 @@ func teteSite(r *http.Request, d *app.Deps, site int64) (*fiche.TeteSite, error)
 type modelesSite struct {
 	Tete    *fiche.TeteSite
 	Modeles []Ligne
+	// Interfaces : celles que règle au moins un modèle, une colonne chacune.
+	Interfaces []string
+}
+
+// Interface rend le réglage de l'interface nom dans le profil, nil s'il
+// ne la règle pas.
+func (l Ligne) Interface(nom string) *agentproto.InterfaceProfil {
+	for i := range l.Profil.Interfaces {
+		if l.Profil.Interfaces[i].Nom == nom {
+			return &l.Profil.Interfaces[i]
+		}
+	}
+	return nil
 }
 
 // pageModelesSite sert GET /sites/{id}/profiles : modèles de profils du
@@ -779,5 +792,14 @@ func pageModelesSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "modeles", ui.Page{Titre: t.Nom + " · " + i18n.TC(r.Context(), "profiles.title"), Nav: "sites", Donnees: modelesSite{Tete: t, Modeles: ls}})
+	v := modelesSite{Tete: t, Modeles: ls}
+	for _, l := range ls {
+		for _, i := range l.Profil.Interfaces {
+			if !slices.Contains(v.Interfaces, i.Nom) {
+				v.Interfaces = append(v.Interfaces, i.Nom)
+			}
+		}
+	}
+	slices.Sort(v.Interfaces)
+	ui.Afficher(w, r, gabarits, "modeles", ui.Page{Titre: t.Nom + " · " + i18n.TC(r.Context(), "profiles.title"), Nav: "sites", Donnees: v})
 }

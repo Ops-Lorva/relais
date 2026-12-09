@@ -400,7 +400,7 @@ func TestOngletIdentifiantsAdmin(t *testing.T) {
 		}
 	}
 	corps = envoyer(h, "GET", fiche, nil, c[admin.ID]).Body.String()
-	for _, m := range []string{`<h1>Clinique Nord</h1>`, `aria-current="page">Identifiants`, `href="/sites/1/credentials">Identifiants</a> / Switchs Nord`,
+	for _, m := range []string{`<h1>Clinique Nord</h1>`, `aria-current="page">Identifiants`, `href="/sites/1/credentials">Identifiants</a> /</span><span class="tape">Switchs Nord</span>`,
 		`action="` + fiche + `/retire" data-elevation`, `action="` + fiche + `" data-elevation`, `placeholder="●●●●"`, "Annuler"} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("fiche : %q absent", m)

@@ -1,6 +1,7 @@
 {
   "credentials.list.none": "Aucun identifiant",
   "credentials.new.title": "Nouvel identifiant",
+  "credentials.col.scope": "Portée",
   "credentials.col.values": "Valeurs",
   "credentials.field.name": "Nom",
   "credentials.field.scope": "Portée",

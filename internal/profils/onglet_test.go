@@ -107,7 +107,8 @@ func TestProfilsDuSite(t *testing.T) {
 	edit := base + "/" + strconv.FormatInt(modeles[0].ID, 10) + "/edit"
 
 	b := requete(mux, nina, "GET", base, nil).Body.String()
-	for _, m := range []string{`<h1>Nord</h1>`, `aria-current="page">Profils réseau`, "Atelier", "192.0.2.10/24", "Modèles de profils réseau"} {
+	compteur := `aria-current="page">Profils réseau <span class="badge">` + strconv.Itoa(len(modeles)) + `</span>`
+	for _, m := range []string{`<h1>Nord</h1>`, compteur, "Atelier", `<th>eth0</th>`, `<td class="mono">192.0.2.10/24</td>`, "Modèles de profils réseau"} {
 		if !strings.Contains(b, m) {
 			t.Errorf("onglet technicienne : %q absent", m)
 		}

@@ -1,7 +1,18 @@
-{{define "contenu"}}{{with .Donnees}}{{$admin := peut $.Utilisateur "adresses.gerer"}}{{$base := print "/sites/" .Tete.ID "/profiles"}}{{template "tete-site" .Tete}}
-<div class="card" style="max-width:760px"><h2>{{t "profiles.site.title"}}{{if $admin}}<span class="r"><a class="btn sm pri" href="{{$base}}/new">{{t "profiles.site.new"}}</a></span>{{end}}</h2>
-{{- if .Modeles}}<div class="rows">
-{{- range .Modeles}}<div><span style="color:var(--ink)">{{if $admin}}<a href="{{$base}}/{{.ID}}/edit">{{.Profil.Nom}}</a>{{else}}{{.Profil.Nom}}{{end}}</span><span class="mono">{{range $i, $f := .Profil.Interfaces}}{{if $i}} · {{end}}{{if eq $f.Mode "fixe"}}{{index $f.Adresses 0}}{{else}}{{$f.Mode}}{{end}}{{end}}</span></div>{{end -}}
-</div>{{else}}<div class="empty">{{t "profiles.site.none"}}</div>{{end}}</div>
+{{define "contenu"}}{{with .Donnees}}{{$admin := peut $.Utilisateur "adresses.gerer"}}{{$base := print "/sites/" .Tete.ID "/profiles"}}{{$ifs := .Interfaces}}{{template "tete-site" .Tete}}
+<div class="barre"><span class="titre">{{t "profiles.site.title"}}</span>{{if $admin}}<div class="r"><a class="btn pri" href="{{$base}}/new"><span class="plus-i">+</span>{{t "profiles.site.new"}}</a></div>{{end}}</div>
+{{- /* Un modèle par ligne : l'adressage de chaque interface en colonne. */}}
+{{- if .Modeles}}
+<div class="tw"><table class="t dense">
+<thead><tr><th>{{t "profiles.field.name"}}</th>{{range $ifs}}<th>{{.}}</th>{{end}}<th>{{t "profiles.section.vlans"}}</th><th>{{t "profiles.field.gateway"}}</th><th>{{t "profiles.field.dns"}}</th></tr></thead>
+<tbody>
+{{- range .Modeles}}{{$l := .}}
+<tr{{if $admin}} data-href="{{$base}}/{{.ID}}/edit" tabindex="0"{{end}}><td>{{if $admin}}<a class="rl" href="{{$base}}/{{.ID}}/edit">{{.Profil.Nom}}</a>{{else}}<span class="n">{{.Profil.Nom}}</span>{{end}}</td>
+{{- range $ifs}}{{with $l.Interface .}}{{if eq .Mode "fixe"}}<td class="mono">{{range $i, $a := .Adresses}}{{if $i}} · {{end}}{{$a}}{{end}}</td>{{else if eq .Mode "dhcp"}}<td class="mono">{{t "profiles.mode.dhcp"}}</td>{{else}}<td class="muted">{{t "profiles.mode.none"}}</td>{{end}}{{else}}<td class="muted">—</td>{{end}}{{end}}
+<td class="mono">{{range $i, $v := .Profil.VLANs}}{{if $i}}, {{end}}{{$v.ID}}{{else}}—{{end}}</td>
+<td class="mono">{{with .Profil.Passerelle}}{{.Adresse}}{{else}}—{{end}}</td>
+<td class="mono">{{range $i, $d := .Profil.DNS}}{{if $i}}, {{end}}{{$d}}{{else}}—{{end}}</td></tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "profiles.site.none"}}</div></div>{{end}}
 {{end}}{{end}}
 {{template "contenu" .}}
