@@ -21,19 +21,19 @@ import (
 // Types liste les types d'équipement, dans l'ordre du formulaire.
 var Types = []string{"switch", "routeur", "pare-feu", "borne", "serveur", "enregistreur", "camera", "panneau", "onduleur", "autre"}
 
-// Supports d'un panneau de brassage autre que le cuivre.
-var Supports = []string{"fibre-simplex", "fibre-duplex"}
+// Supports d'un port de panneau de brassage : cuivre, fibre simplex (un
+// brin) ou duplex (une paire).
+var Supports = []string{"rj45", "fibre-simplex", "fibre-duplex"}
 
-// TypesFormulaire : les types tels que le formulaire les propose, un
-// panneau fibre s'y choisit comme un type (« panneau-fibre-duplex »).
+// TypesFormulaire : les types tels que le formulaire les propose.
 var TypesFormulaire = []string{"switch", "routeur", "pare-feu", "borne", "serveur", "enregistreur", "camera",
-	"panneau", "panneau-fibre-simplex", "panneau-fibre-duplex", "onduleur", "multiprise", "autre"}
+	"panneau", "onduleur", "multiprise", "autre"}
 
 // Variantes d'un équipement de type « autre ».
 var Variantes = []string{"multiprise"}
 
 // TypesBaie : ce qui se crée depuis la vue d'une baie.
-var TypesBaie = []string{"panneau", "panneau-fibre-simplex", "panneau-fibre-duplex", "multiprise", "onduleur",
+var TypesBaie = []string{"panneau", "multiprise", "onduleur",
 	"switch", "routeur", "pare-feu", "serveur", "enregistreur", "autre"}
 
 // TypesAModele : les types qui se choisissent dans le catalogue de
@@ -59,7 +59,9 @@ func VarianteDuChoix(choix string) string {
 }
 
 // TypeEtSupport sépare le choix du formulaire en type et support ; une
-// variante (multiprise) est du type « autre ».
+// variante (multiprise) est du type « autre ». Un panneau fibre choisi
+// comme un type (« panneau-fibre-duplex », avant la 970) est un panneau
+// dont les ports créés avec la fiche ont ce support.
 func TypeEtSupport(choix string) (string, string) {
 	if slices.Contains(Variantes, choix) {
 		return "autre", ""
@@ -71,11 +73,8 @@ func TypeEtSupport(choix string) (string, string) {
 }
 
 // Genre rend le choix du formulaire qui correspond à l'équipement : son
-// type, précisé du support pour un panneau fibre.
+// type, ou sa variante.
 func (e Equipement) Genre() string {
-	if e.Type == "panneau" && e.Support != "" {
-		return "panneau-" + e.Support
-	}
 	if e.Type == "autre" && e.Variante != "" {
 		return e.Variante
 	}
@@ -91,10 +90,15 @@ const PortsMax = 128
 type Equipement struct {
 	ID, SiteID                             int64
 	Nom, Type, Marque, Modele, NumeroSerie string
-	// Interfaces : ses interfaces et leurs adresses, une par réseau où
-	// il est présent.
+	// Interfaces : ses interfaces logiques (vlan10, LAN…) et leurs
+	// adresses ; AdressesPorts : les adresses portées par ses ports
+	// (Port : le numéro), en lecture. Adresse est l'adresse principale,
+	// celle d'une de ces lignes.
 	Interfaces    []Interface
-	Support       string // panneau : "" (cuivre) ou l'un des Supports
+	AdressesPorts []Interface
+	// Support : panneau, support des ports créés avec la fiche ("" :
+	// RJ45).
+	Support       string
 	Variante      string // autre : "" ou l'une des Variantes
 	Adresse, Note string
 	MAC           string
@@ -149,9 +153,12 @@ type Port struct {
 	Numero   int
 	Libelle  string
 	ReseauID int64
-	// Connecteur et Mode : hors panneau, "" si non renseigné.
-	Connecteur, Mode string
-	Avant, Arriere   Lien
+	// Connecteur et Mode : hors panneau, "" si non renseigné ; Support :
+	// panneau, "" ou l'un des Supports.
+	Connecteur, Mode, Support string
+	// Adresse : celle que porte le port, hors panneau.
+	Adresse        string
+	Avant, Arriere Lien
 }
 
 // lien rend le lien de la face.
@@ -162,7 +169,8 @@ func (p *Port) lien(face string) *Lien {
 	return &p.Avant
 }
 
-const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports, e.support, e.variante, e.interfaces, e.modele_ref,
+const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports, e.variante, e.interfaces, e.modele_ref,
+	IFNULL((SELECT group_concat(p.numero || ' ' || p.adresse, ' ') FROM site_ports p WHERE p.equipement_id = e.id AND p.face = 'avant' AND p.adresse != '' AND p.numero <= e.ports), ''),
 	IFNULL(i.id, 0), IFNULL(i.nom, ''), IFNULL(b.id, 0), IFNULL(b.nom, ''), IFNULL(e.position_u, 0), e.hauteur_u,
 	(SELECT COUNT(DISTINCT p.numero) FROM site_ports p WHERE p.equipement_id = e.id AND p.numero <= e.ports AND (p.vers_equipement_id IS NOT NULL OR p.vers_texte != ''))
 	FROM site_equipements e
@@ -172,13 +180,30 @@ const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e
 
 func scannerEquipement(rows interface{ Scan(...any) error }) (Equipement, error) {
 	var e Equipement
-	var interfaces string
-	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports, &e.Support, &e.Variante, &interfaces, &e.ModeleRef,
-		&e.IdentifiantID, &e.Identifiant, &e.BaieID, &e.Baie, &e.PositionU, &e.HauteurU, &e.Branches)
-	if err == nil && interfaces != "" {
-		_ = json.Unmarshal([]byte(interfaces), &e.Interfaces)
+	var interfaces, adressesPorts string
+	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports, &e.Variante, &interfaces, &e.ModeleRef,
+		&adressesPorts, &e.IdentifiantID, &e.Identifiant, &e.BaieID, &e.Baie, &e.PositionU, &e.HauteurU, &e.Branches)
+	if err == nil {
+		e.Interfaces, e.AdressesPorts = lireLignes(interfaces, adressesPorts)
 	}
 	return e, err
+}
+
+// lireLignes lit les interfaces (JSON) et les adresses des ports
+// (« numéro adresse » séparés par une espace), rangées par numéro.
+func lireLignes(interfaces, adressesPorts string) ([]Interface, []Interface) {
+	var l, p []Interface
+	if interfaces != "" {
+		_ = json.Unmarshal([]byte(interfaces), &l)
+	}
+	champs := strings.Fields(adressesPorts)
+	for k := 0; k+1 < len(champs); k += 2 {
+		if n, err := strconv.Atoi(champs[k]); err == nil {
+			p = append(p, Interface{Port: n, Adresse: champs[k+1]})
+		}
+	}
+	slices.SortFunc(p, func(a, b Interface) int { return a.Port - b.Port })
+	return l, p
 }
 
 // Equipements rend les équipements du site, par nom.
@@ -300,7 +325,11 @@ func completerMarques(d *app.Deps) {
 }
 
 // ecrireEquipement crée (ID nul) ou modifie l'équipement e ; rend son id.
-// Réduire le nombre de ports débranche ceux qui disparaissent.
+// À la création, l'adresse saisie devient une ligne de la liste « Ports et
+// interfaces », la principale : le port d'un équipement à un seul port
+// (caméra, borne), sinon une interface sans nom. La modification laisse
+// adresses et interfaces, qui s'écrivent avec les ports (ecrirePorts) ;
+// réduire le nombre de ports débranche ceux qui disparaissent.
 func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e Equipement) (int64, error) {
 	for _, c := range []*string{&e.Nom, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note} {
 		*c = strings.TrimSpace(*c)
@@ -316,31 +345,6 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 	}
 	if e.Ports < 0 || e.Ports > PortsMax {
 		return 0, ErrSaisie{"sitedoc.error.ports"}
-	}
-	if e.Adresse != "" {
-		a, err := netip.ParseAddr(e.Adresse)
-		if err != nil {
-			return 0, ErrSaisie{"sitedoc.error.address"}
-		}
-		e.Adresse = a.String()
-	}
-	interfaces, err := validerInterfaces(e.Interfaces)
-	if err != nil {
-		return 0, err
-	}
-	e.Interfaces = interfaces
-	if e.Adresse == "" {
-		// Sans adresse de gestion saisie, la première interface adressée.
-		for _, i := range interfaces {
-			if i.Adresse != "" {
-				e.Adresse = i.Adresse
-				break
-			}
-		}
-	}
-	enJSON, err := json.Marshal(interfaces)
-	if err != nil {
-		return 0, err
 	}
 	if e.MAC != "" {
 		m, err := net.ParseMAC(e.MAC)
@@ -364,36 +368,123 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 		identifiant = e.IdentifiantID
 	}
 	maintenant := time.Now().Unix()
-	if e.ID == 0 {
-		res, err := d.DB.ExecContext(ctx, `INSERT INTO site_equipements (site_id, nom, type, marque, modele, numero_serie, adresse, mac, ports, identifiant_id, note, cree_le, modifie_le, support, interfaces, variante)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, maintenant, e.Support, string(enJSON), e.Variante)
-		if err != nil {
-			return 0, err
-		}
-		noter(ctx, d, u, "journal.site_equipment_created", e.Nom, s)
-		return res.LastInsertId()
-	}
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, adresse = ?, mac = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?, support = ?, interfaces = ?, variante = ?
-		WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, e.Support, string(enJSON), e.Variante, e.ID, s.ID)
+	if e.ID != 0 {
+		res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, mac = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?, variante = ?
+			WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.MAC, e.Ports, identifiant, e.Note, maintenant, e.Variante, e.ID, s.ID)
+		if err != nil {
+			return 0, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return 0, ErrIntrouvable
+		}
+		if err := debrancher(ctx, tx, e.ID, e.Ports); err != nil {
+			return 0, err
+		}
+		if err := recalerAdresse(ctx, tx, e.ID); err != nil {
+			return 0, err
+		}
+		if err := tx.Commit(); err != nil {
+			return 0, err
+		}
+		noter(ctx, d, u, "journal.site_equipment_updated", e.Nom, s)
+		return e.ID, nil
+	}
+	if e.Adresse != "" {
+		a, err := netip.ParseAddr(e.Adresse)
+		if err != nil {
+			return 0, ErrSaisie{"sitedoc.error.address"}
+		}
+		e.Adresse = a.String()
+	}
+	interfaces, err := validerInterfaces(e.Interfaces)
 	if err != nil {
 		return 0, err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return 0, ErrIntrouvable
+	if e.Adresse == "" {
+		// Sans adresse saisie, la première interface adressée.
+		for _, i := range interfaces {
+			if i.Adresse != "" {
+				e.Adresse = i.Adresse
+				break
+			}
+		}
 	}
-	if err := debrancher(ctx, tx, e.ID, e.Ports); err != nil {
+	surPort := false
+	if e.Adresse != "" && !slices.ContainsFunc(interfaces, func(i Interface) bool { return i.Adresse == e.Adresse }) {
+		if e.Ports == 1 || (e.Ports == 0 && (e.Type == "camera" || e.Type == "borne")) {
+			e.Ports, surPort = 1, true
+		} else {
+			interfaces = append([]Interface{{Adresse: e.Adresse}}, interfaces...)
+		}
+	}
+	enJSON, err := json.Marshal(interfaces)
+	if err != nil {
 		return 0, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO site_equipements (site_id, nom, type, marque, modele, numero_serie, adresse, mac, ports, identifiant_id, note, cree_le, modifie_le, interfaces, variante)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.Adresse, e.MAC, e.Ports, identifiant, e.Note, maintenant, maintenant, string(enJSON), e.Variante)
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if surPort {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO site_ports (equipement_id, numero, face, adresse) VALUES (?, 1, 'avant', ?)`, id, e.Adresse); err != nil {
+			return 0, err
+		}
+	}
+	if e.Type == "panneau" {
+		if err := poserSupports(ctx, tx, id, 1, e.Ports, e.Support); err != nil {
+			return 0, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	noter(ctx, d, u, "journal.site_equipment_updated", e.Nom, s)
-	return e.ID, nil
+	noter(ctx, d, u, "journal.site_equipment_created", e.Nom, s)
+	return id, nil
+}
+
+// poserSupports donne le support (vide : RJ45) aux ports de..a du panneau
+// id.
+func poserSupports(ctx context.Context, tx *sql.Tx, id int64, de, a int, support string) error {
+	if support == "" {
+		support = "rj45"
+	}
+	for n := de; n <= a; n++ {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO site_ports (equipement_id, numero, face, support) VALUES (?, ?, 'avant', ?)
+			ON CONFLICT (equipement_id, numero, face) DO UPDATE SET support = excluded.support`, id, n, support); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// recalerAdresse garde l'adresse principale de l'équipement id parmi ses
+// lignes : si elle n'y est plus, elle devient la première adresse de ses
+// interfaces, puis de ses ports, ou rien.
+func recalerAdresse(ctx context.Context, tx *sql.Tx, id int64) error {
+	var adresse, interfaces, ports string
+	if err := tx.QueryRowContext(ctx, `SELECT e.adresse, e.interfaces,
+		IFNULL((SELECT group_concat(p.numero || ' ' || p.adresse, ' ') FROM site_ports p WHERE p.equipement_id = e.id AND p.face = 'avant' AND p.adresse != '' AND p.numero <= e.ports), '')
+		FROM site_equipements e WHERE e.id = ?`, id).Scan(&adresse, &interfaces, &ports); err != nil {
+		return err
+	}
+	l, p := lireLignes(interfaces, ports)
+	x := Equipement{Adresse: adresse, Interfaces: l, AdressesPorts: p}
+	principale := x.Principale()
+	if principale == adresse {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE site_equipements SET adresse = ? WHERE id = ?`, principale, id)
+	return err
 }
 
 // debrancher défait, des deux côtés, les liens des ports de l'équipement
@@ -439,7 +530,7 @@ func PortsDe(ctx context.Context, d *app.Deps, e Equipement) ([]Port, error) {
 	for k := range l {
 		l[k].Numero = k + 1
 	}
-	rows, err := d.DB.QueryContext(ctx, `SELECT p.numero, p.face, p.libelle, p.connecteur, p.mode, IFNULL(p.reseau_id, 0), IFNULL(v.id, 0), IFNULL(p.vers_port, 0), IFNULL(p.vers_face, ''), IFNULL(v.nom, ''), p.vers_texte
+	rows, err := d.DB.QueryContext(ctx, `SELECT p.numero, p.face, p.libelle, p.connecteur, p.mode, p.support, p.adresse, IFNULL(p.reseau_id, 0), IFNULL(v.id, 0), IFNULL(p.vers_port, 0), IFNULL(p.vers_face, ''), IFNULL(v.nom, ''), p.vers_texte
 		FROM site_ports p
 		LEFT JOIN site_equipements v ON v.id = p.vers_equipement_id AND v.retire_le IS NULL
 		WHERE p.equipement_id = ? AND p.numero <= ?`, e.ID, e.Ports)
@@ -449,10 +540,10 @@ func PortsDe(ctx context.Context, d *app.Deps, e Equipement) ([]Port, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var n int
-		var face, libelle, connecteur, mode string
+		var face, libelle, connecteur, mode, support, adresse string
 		var reseau int64
 		var x Lien
-		if err := rows.Scan(&n, &face, &libelle, &connecteur, &mode, &reseau, &x.ID, &x.Port, &x.Face, &x.Nom, &x.Texte); err != nil {
+		if err := rows.Scan(&n, &face, &libelle, &connecteur, &mode, &support, &adresse, &reseau, &x.ID, &x.Port, &x.Face, &x.Nom, &x.Texte); err != nil {
 			return nil, err
 		}
 		if x.ID == 0 {
@@ -461,17 +552,30 @@ func PortsDe(ctx context.Context, d *app.Deps, e Equipement) ([]Port, error) {
 		p := &l[n-1]
 		*p.lien(face) = x
 		if face == FaceAvant {
-			p.Libelle, p.ReseauID, p.Connecteur, p.Mode = libelle, reseau, connecteur, mode
+			p.Libelle, p.ReseauID, p.Connecteur, p.Mode, p.Support, p.Adresse = libelle, reseau, connecteur, mode, support, adresse
 		}
 	}
 	return l, rows.Err()
 }
 
-// ecrirePorts enregistre les ports de l'équipement e. Un lien vers la
-// face d'un port d'un autre équipement du site est tenu des deux côtés :
-// l'autre face pointe en retour, et ce que l'une ou l'autre tenait avant
-// est débranché.
-func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e Equipement, ports []Port) error {
+// SaisiePorts est la liste « Ports et interfaces » d'un équipement telle
+// qu'enregistrée : ses interfaces logiques ; ses ports gardés, dans
+// l'ordre, renumérotés à la suite (Numero : leur numéro d'avant, 0 pour un
+// port ajouté ; un lien vers un port de l'équipement lui-même suit ce
+// numéro d'avant) ; l'adresse de la ligne marquée principale.
+type SaisiePorts struct {
+	Interfaces []Interface
+	Ports      []Port
+	Principale string
+}
+
+// ecrirePorts enregistre la liste « Ports et interfaces » de l'équipement
+// e : ses interfaces, ses ports et leur nombre, son adresse principale. Un
+// lien vers la face d'un port d'un autre équipement du site est tenu des
+// deux côtés : l'autre face pointe en retour, et ce que l'une ou l'autre
+// tenait avant est débranché. Les ports retirés le sont en fin de liste :
+// ceux qui les suivaient prennent leur numéro, avec leurs liens.
+func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e Equipement, x SaisiePorts) error {
 	autres, err := Equipements(ctx, d, s.ID)
 	if err != nil {
 		return err
@@ -480,6 +584,88 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 	if err != nil {
 		return err
 	}
+	interfaces, err := validerInterfaces(x.Interfaces)
+	if err != nil {
+		return err
+	}
+	ports := slices.Clone(x.Ports)
+	if len(ports) > PortsMax {
+		return ErrSaisie{"sitedoc.error.ports"}
+	}
+	panneau := e.Type == "panneau"
+	vues := map[string]bool{}
+	for _, i := range interfaces {
+		if i.Adresse != "" {
+			vues[i.Adresse] = true
+		}
+	}
+	// Numéro d'avant → nouveau numéro, pour les liens de l'équipement
+	// vers lui-même.
+	nouveau := map[int]int{}
+	for k, p := range ports {
+		if p.Numero > 0 {
+			nouveau[p.Numero] = k + 1
+		}
+	}
+	var adressesPorts []Interface
+	for k := range ports {
+		p := &ports[k]
+		p.Numero = k + 1
+		if (p.Connecteur != "" && !slices.Contains(Connecteurs, p.Connecteur)) || (p.Mode != "" && !slices.Contains(Modes, p.Mode)) ||
+			(p.Support != "" && !slices.Contains(Supports, p.Support)) {
+			return ErrSaisie{"sitedoc.error.port"}
+		}
+		if panneau {
+			p.Connecteur, p.Mode, p.Adresse = "", "", ""
+		} else {
+			p.Support = ""
+		}
+		if p.Adresse = strings.TrimSpace(p.Adresse); p.Adresse != "" {
+			a, err := netip.ParseAddr(p.Adresse)
+			if err != nil {
+				return ErrSaisie{"sitedoc.error.address"}
+			}
+			p.Adresse = a.String()
+			if vues[p.Adresse] {
+				return ErrSaisie{"sitedoc.error.address_twice"}
+			}
+			vues[p.Adresse] = true
+			adressesPorts = append(adressesPorts, Interface{Port: p.Numero, Adresse: p.Adresse})
+		}
+		if p.ReseauID != 0 && !slices.ContainsFunc(reseaux, func(r Reseau) bool { return r.ID == p.ReseauID }) {
+			return ErrSaisie{"sitedoc.error.network"}
+		}
+		for _, face := range Faces(e.Type) {
+			l := p.lien(face)
+			l.Texte = strings.TrimSpace(l.Texte)
+			if l.ID == 0 {
+				continue
+			}
+			l.Texte = ""
+			if l.ID == e.ID {
+				n, ok := nouveau[l.Port]
+				if !ok || !slices.Contains(Faces(e.Type), l.Face) || (n == p.Numero && l.Face == face) {
+					return ErrSaisie{"sitedoc.error.link"}
+				}
+				l.Port = n
+				continue
+			}
+			k := slices.IndexFunc(autres, func(a Equipement) bool { return a.ID == l.ID })
+			if k < 0 || l.Port < 1 || l.Port > autres[k].Ports || !slices.Contains(Faces(autres[k].Type), l.Face) {
+				return ErrSaisie{"sitedoc.error.link"}
+			}
+		}
+	}
+	principale := ""
+	if a, err := netip.ParseAddr(strings.TrimSpace(x.Principale)); err == nil {
+		principale = a.String()
+	}
+	principale = Equipement{Adresse: principale, Interfaces: interfaces, AdressesPorts: adressesPorts}.Principale()
+	enJSON, err := json.Marshal(interfaces)
+	if err != nil {
+		return err
+	}
+
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -496,65 +682,54 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 			WHERE equipement_id = ? AND numero = ? AND face = ?`, eq, n, face)
 		return err
 	}
-	const poser = `INSERT INTO site_ports (equipement_id, numero, face, libelle, reseau_id, vers_texte, connecteur, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	const poser = `INSERT INTO site_ports (equipement_id, numero, face, libelle, reseau_id, vers_texte, connecteur, mode, adresse, support) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (equipement_id, numero, face) DO UPDATE SET libelle = excluded.libelle, reseau_id = excluded.reseau_id, vers_texte = excluded.vers_texte,
-		connecteur = excluded.connecteur, mode = excluded.mode`
+		connecteur = excluded.connecteur, mode = excluded.mode, adresse = excluded.adresse, support = excluded.support`
 	const relier = `INSERT INTO site_ports (equipement_id, numero, face, vers_equipement_id, vers_port, vers_face) VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (equipement_id, numero, face) DO UPDATE SET vers_equipement_id = excluded.vers_equipement_id,
 		vers_port = excluded.vers_port, vers_face = excluded.vers_face, vers_texte = ''`
 	for _, p := range ports {
-		if p.Numero < 1 || p.Numero > e.Ports {
-			continue
-		}
-		if (p.Connecteur != "" && !slices.Contains(Connecteurs, p.Connecteur)) || (p.Mode != "" && !slices.Contains(Modes, p.Mode)) {
-			return ErrSaisie{"sitedoc.error.port"}
-		}
-		var reseau any
-		if p.ReseauID != 0 {
-			if !slices.ContainsFunc(reseaux, func(r Reseau) bool { return r.ID == p.ReseauID }) {
-				return ErrSaisie{"sitedoc.error.network"}
-			}
-			reseau = p.ReseauID
-		}
 		for _, face := range Faces(e.Type) {
-			x := *p.lien(face)
-			x.Texte = strings.TrimSpace(x.Texte)
-			if x.ID != 0 {
-				k := slices.IndexFunc(autres, func(a Equipement) bool { return a.ID == x.ID })
-				if k < 0 || x.Port < 1 || x.Port > autres[k].Ports || !slices.Contains(Faces(autres[k].Type), x.Face) ||
-					(x.ID == e.ID && x.Port == p.Numero && x.Face == face) {
-					return ErrSaisie{"sitedoc.error.link"}
-				}
-				x.Texte = ""
-			}
+			l := *p.lien(face)
 			if err := libere(e.ID, p.Numero, face); err != nil {
 				return err
 			}
-			libelle, res, connecteur, mode := "", any(nil), "", ""
+			libelle, reseau, connecteur, mode, adresse, support := "", any(nil), "", "", "", ""
 			if face == FaceAvant {
-				libelle, res = strings.TrimSpace(p.Libelle), reseau
-				if e.Type != "panneau" {
-					connecteur, mode = p.Connecteur, p.Mode
+				libelle, connecteur, mode, adresse, support = strings.TrimSpace(p.Libelle), p.Connecteur, p.Mode, p.Adresse, p.Support
+				if p.ReseauID != 0 {
+					reseau = p.ReseauID
 				}
 			}
-			if _, err := tx.ExecContext(ctx, poser, e.ID, p.Numero, face, libelle, res, x.Texte, connecteur, mode); err != nil {
+			if _, err := tx.ExecContext(ctx, poser, e.ID, p.Numero, face, libelle, reseau, l.Texte, connecteur, mode, adresse, support); err != nil {
 				return err
 			}
-			if x.ID == 0 {
+			if l.ID == 0 {
 				continue
 			}
-			if err := libere(x.ID, x.Port, x.Face); err != nil {
+			if err := libere(l.ID, l.Port, l.Face); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, relier, e.ID, p.Numero, face, x.ID, x.Port, x.Face); err != nil {
+			if _, err := tx.ExecContext(ctx, relier, e.ID, p.Numero, face, l.ID, l.Port, l.Face); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, relier, x.ID, x.Port, x.Face, e.ID, p.Numero, face); err != nil {
+			if _, err := tx.ExecContext(ctx, relier, l.ID, l.Port, l.Face, e.ID, p.Numero, face); err != nil {
 				return err
 			}
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE site_equipements SET modifie_le = ? WHERE id = ?`, time.Now().Unix(), e.ID); err != nil {
+	// Au-delà du dernier port gardé : plus rien de branché ni de saisi.
+	if err := debrancher(ctx, tx, e.ID, len(ports)); err != nil {
+		return err
+	}
+	if len(ports) < e.Ports {
+		if _, err := tx.ExecContext(ctx, `UPDATE site_ports SET libelle = '', reseau_id = NULL, connecteur = '', mode = '', adresse = '', support = ''
+			WHERE equipement_id = ? AND numero > ?`, e.ID, len(ports)); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE site_equipements SET ports = ?, interfaces = ?, adresse = ?, modifie_le = ? WHERE id = ?`,
+		len(ports), string(enJSON), principale, time.Now().Unix(), e.ID); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -564,26 +739,30 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 	return nil
 }
 
-// Interface est une interface d'un équipement : un port routé, une
-// interface de VLAN, une patte de routeur.
+// Interface est une interface logique d'un équipement (interface de VLAN,
+// patte de routeur) ou, en lecture, l'adresse d'un de ses ports (Port :
+// son numéro).
 type Interface struct {
 	Nom     string `json:"nom"`
+	Libelle string `json:"libelle,omitempty"`
 	Adresse string `json:"adresse"`
+	Port    int    `json:"-"`
 }
 
 // interfacesMax borne les interfaces d'une fiche.
 const interfacesMax = 64
 
-// validerInterfaces nettoie les interfaces saisies : lignes vides et
-// doublons écartés, adresses mises en forme.
+// validerInterfaces nettoie les interfaces saisies : lignes sans nom ni
+// adresse et doublons écartés, adresses mises en forme ; une adresse ne
+// sert qu'une fois.
 func validerInterfaces(saisie []Interface) ([]Interface, error) {
 	l := []Interface{}
 	for _, i := range saisie {
-		i.Nom, i.Adresse = strings.TrimSpace(i.Nom), strings.TrimSpace(i.Adresse)
+		i.Nom, i.Libelle, i.Adresse, i.Port = strings.TrimSpace(i.Nom), strings.TrimSpace(i.Libelle), strings.TrimSpace(i.Adresse), 0
 		if i.Nom == "" && i.Adresse == "" {
 			continue
 		}
-		if len(i.Nom) > 60 {
+		if len(i.Nom) > 60 || len(i.Libelle) > 80 {
 			return nil, ErrSaisie{"sitedoc.error.interface"}
 		}
 		if i.Adresse != "" {
@@ -593,9 +772,13 @@ func validerInterfaces(saisie []Interface) ([]Interface, error) {
 			}
 			i.Adresse = a.String()
 		}
-		if !slices.Contains(l, i) {
-			l = append(l, i)
+		if slices.Contains(l, i) {
+			continue
 		}
+		if i.Adresse != "" && slices.ContainsFunc(l, func(x Interface) bool { return x.Adresse == i.Adresse }) {
+			return nil, ErrSaisie{"sitedoc.error.address_twice"}
+		}
+		l = append(l, i)
 	}
 	if len(l) > interfacesMax {
 		return nil, ErrSaisie{"sitedoc.error.interface"}
@@ -603,11 +786,36 @@ func validerInterfaces(saisie []Interface) ([]Interface, error) {
 	return l, nil
 }
 
-// Autres rend les interfaces dont l'adresse n'est pas celle de gestion.
-func (e Equipement) Autres() []Interface {
+// Lignes rend les lignes adressées de l'équipement : ses interfaces, puis
+// ses ports.
+func (e Equipement) Lignes() []Interface {
 	var l []Interface
 	for _, i := range e.Interfaces {
-		if i.Adresse != "" && i.Adresse != e.Adresse {
+		if i.Adresse != "" {
+			l = append(l, i)
+		}
+	}
+	return append(l, e.AdressesPorts...)
+}
+
+// Principale rend l'adresse principale : Adresse si une ligne la porte,
+// sinon la première adresse des lignes, ou rien.
+func (e Equipement) Principale() string {
+	l := e.Lignes()
+	if e.Adresse != "" && slices.ContainsFunc(l, func(i Interface) bool { return i.Adresse == e.Adresse }) {
+		return e.Adresse
+	}
+	if len(l) > 0 {
+		return l[0].Adresse
+	}
+	return ""
+}
+
+// Autres rend les lignes dont l'adresse n'est pas la principale.
+func (e Equipement) Autres() []Interface {
+	var l []Interface
+	for _, i := range e.Lignes() {
+		if i.Adresse != e.Adresse {
 			l = append(l, i)
 		}
 	}
@@ -625,7 +833,7 @@ func (e Equipement) NomSur(adresse string) string {
 	return e.Nom
 }
 
-// Adresses rend toutes les adresses de l'équipement, celle de gestion
+// Adresses rend toutes les adresses de l'équipement, la principale
 // d'abord.
 func (e Equipement) Adresses() []string {
 	var l []string

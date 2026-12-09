@@ -954,3 +954,30 @@ label.chip{position:relative}
 .cote .baie-note,.cote .baie-note-lue{max-width:none;margin:0}
 .cote .kv.contenu{grid-template-columns:56px minmax(0,1fr)}
 .baie3 .galerie{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+/* fiche d'un équipement : mini-élévation sur la grille des unités, liste
+   « Ports et interfaces » (colonnes, retrait au survol, ajout) */
+.mini{grid-auto-rows:20px}
+.mini .u{grid-column:1}
+.mini .b{grid-column:2;height:auto}
+.mini .b.r{background:repeating-linear-gradient(135deg,var(--line) 0 2px,var(--sunk) 2px 4px)}
+.cote .modele-img{display:block;max-width:100%;height:auto;border-radius:var(--r1)}
+.t.lports{table-layout:fixed}
+.t.lports .c-port{width:84px}.t.lports .c-sel{width:104px}.t.lports .c-sup{width:140px}.t.lports .c-res{width:150px}
+.t.lports .c-adr{width:176px}.t.lports .c-lien{width:30%}.t.lports .c-x{width:34px}
+.t.lports.panneau .c-lien{width:34%}
+.t.lports td.pnum .cell{font-weight:600;color:inherit;padding-left:0}
+.t.lports td.muted{font-size:13px}
+.t.lports .lien2{grid-template-columns:minmax(0,1fr) 52px 22px}
+.retirer{position:relative;font-size:16px;line-height:1;cursor:pointer}
+.retirer input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.t td.x .retirer:has(:focus-visible){opacity:1;outline:2px solid var(--cable);outline-offset:1px}
+.t td.x .retirer:has(:checked){opacity:1;color:var(--ko)}
+.t tr:has(.retirer :checked) td:not(.x){opacity:.4;text-decoration:line-through}
+.pan>header .r .enr{order:2}
+.pan>header details.menu .prow{border:0;padding:0;gap:6px}
+.pan>header details.menu .prow .in{height:30px;flex:1 1 auto}
+.pan>header details.menu .prow .in.court{flex:0 0 56px}
+.pan>header details.menu .prow .sel{height:30px;flex:1 1 auto}
+.pan>header details.menu>.card{width:280px;padding:10px}
+.pan>header details.menu .prow .btn{width:auto;flex:0 0 auto}
+.t fieldset:disabled .cell::placeholder,fieldset:disabled .t .cell::placeholder{color:transparent}

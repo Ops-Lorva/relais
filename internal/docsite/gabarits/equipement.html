@@ -1,58 +1,99 @@
 {{define "contenu"}}{{with .Donnees}}{{$x := .E}}{{$d := .}}{{$base := .Site.CheminEquipements}}{{$action := print $base "/new"}}{{if $x.ID}}{{$action = print $base "/" $x.ID}}{{end}}{{template "tete-site" .Tete}}
-<div class="ph"><h2 class="h2" style="margin:0"><a href="{{$base}}">{{t "ui.site.tab.equipment"}}</a> / {{if $x.ID}}{{$.Titre}}{{else}}{{t "sitedoc.equipment.new"}}{{end}}</h2>
-{{- if .Ecrit}}<div class="r">{{if $x.ID}}<details class="conf"><summary class="btn warn">{{t "sitedoc.retire"}}</summary><form method="post" action="{{$action}}/retire"><button class="btn sm warn" type="submit">{{t "sitedoc.retire.confirm" $.Titre}}</button></form></details>{{end}}<a class="btn" href="{{$base}}">{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit" form="f-equipement">{{if $x.ID}}{{t "sitedoc.save"}}{{else}}{{t "sitedoc.create"}}{{end}}</button></div>{{end}}</div>
+<div class="barre"><span class="titre"><a href="{{$base}}">{{t "ui.site.tab.equipment"}}</a> /</span>{{if $x.ID}}<span class="tape">{{$.Titre}}</span><span class="badge">{{t (print "sitedoc.type." $x.Genre)}}</span>{{else}}<span class="tape">{{t "sitedoc.equipment.new"}}</span>{{end}}
+{{- if .Ecrit}}<div class="r">{{if $x.ID}}<details class="conf"><summary class="btn fantome">{{t "sitedoc.retire"}}</summary><form method="post" action="{{$action}}/retire"><button class="btn sm danger" type="submit">{{t "sitedoc.retire.confirm" $.Titre}}</button></form></details>{{end}}<a class="btn" href="{{$base}}">{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit" form="f-equipement">{{if $x.ID}}{{t "sitedoc.save"}}{{else}}{{t "sitedoc.create"}}{{end}}</button></div>{{end}}</div>
 {{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
-<div class="fiche-eq"><div class="card"><form id="f-equipement" method="post" action="{{$action}}" autocomplete="off"><fieldset class="form1 g3 fs0"{{if not .Ecrit}} disabled{{end}}>
-<label>{{t "sitedoc.field.name"}}<input class="in" type="text" name="nom" value="{{$x.Nom}}" required{{if not $x.ID}} autofocus{{end}}></label>
-<label>{{t "sitedoc.field.type"}}<select class="sel" name="type">{{range .Types}}<option value="{{.}}"{{if eq . $x.Genre}} selected{{end}}>{{t (print "sitedoc.type." .)}}</option>{{end}}</select></label>
-<label>{{t "sitedoc.field.brand"}}<input class="in" type="text" name="marque" value="{{$x.Marque}}"{{if .MarquesCatalogue}} list="marques-catalogue" autocomplete="off"{{end}}>{{if .MarquesCatalogue}}<datalist id="marques-catalogue">{{range .MarquesCatalogue}}<option value="{{.}}">{{end}}</datalist>{{end}}</label>
-<label>{{t "sitedoc.field.model"}}<input class="in" type="text" name="modele" value="{{$x.Modele}}"{{if .ModelesCatalogue}} list="modeles-catalogue" autocomplete="off" spellcheck="false"{{end}}>{{if .ModelesCatalogue}}<datalist id="modeles-catalogue">{{range .ModelesCatalogue}}<option value="{{.Modele}}">{{.Marque}}</option>{{end}}</datalist>{{end}}</label>
-<label>{{t "sitedoc.field.serial"}}<input class="in mono" type="text" name="numero_serie" value="{{$x.NumeroSerie}}" spellcheck="false"></label>
-<label>{{t "sitedoc.field.address"}}<input class="in mono" type="text" name="adresse" value="{{$x.Adresse}}" spellcheck="false">{{with .Reseau.Nom}}<span class="muted" style="font-weight:400">{{.}}{{if $d.Reseau.VLAN}} · VLAN {{$d.Reseau.VLAN}}{{end}}</span>{{end}}</label>
-<label>{{t "sitedoc.field.mac"}}<input class="in mono" type="text" name="mac" value="{{$x.MAC}}" spellcheck="false"></label>
-<label>{{t "sitedoc.field.ports"}}<input class="in court" type="text" name="ports" value="{{.Ports}}" inputmode="numeric"></label>
-<label>{{t "sitedoc.field.credential"}}<select class="sel" name="identifiant"><option value="0">—</option>{{range .Identifiants}}<option value="{{.ID}}"{{if eq .ID $x.IdentifiantID}} selected{{end}}>{{.Nom}}</option>{{end}}</select></label>
-<label class="large">{{t "sitedoc.field.note"}}<textarea class="in" name="note" rows="2">{{$x.Note}}</textarea></label>
+<div class="ecran">
+<section class="pan{{if not $x.ID}} plein{{end}}"><div class="corps"><form id="f-equipement" method="post" action="{{$action}}" autocomplete="off"><fieldset class="champs c4 fs0"{{if not .Ecrit}} disabled{{end}}>
+<label><span>{{t "sitedoc.field.name"}}</span><input class="in" type="text" name="nom" value="{{$x.Nom}}" required{{if not $x.ID}} autofocus{{end}}></label>
+<label><span>{{t "sitedoc.field.type"}}</span><select class="sel" name="type">{{range .Types}}<option value="{{.}}"{{if eq . $x.Genre}} selected{{end}}>{{t (print "sitedoc.type." .)}}</option>{{end}}</select></label>
+<label><span>{{t "sitedoc.field.brand"}}</span><input class="in" type="text" name="marque" value="{{$x.Marque}}"{{if .MarquesCatalogue}} list="marques-catalogue" autocomplete="off"{{end}}></label>
+<label><span>{{t "sitedoc.field.model"}}</span><input class="in" type="text" name="modele" value="{{$x.Modele}}"{{if .ModelesCatalogue}} list="modeles-catalogue" autocomplete="off" spellcheck="false"{{end}}></label>
+<label><span>{{t "sitedoc.field.serial"}}</span><input class="in mono" type="text" name="numero_serie" value="{{$x.NumeroSerie}}" spellcheck="false"></label>
+<label><span>{{t "sitedoc.field.mac"}}</span><input class="in mono" type="text" name="mac" value="{{$x.MAC}}" spellcheck="false"></label>
+<label class="l2"><span>{{t "sitedoc.field.credential"}}</span><span class="cherche"><svg aria-hidden="true"><use href="#i-search"/></svg><input class="in" type="text" name="identifiant_nom" value="{{$x.Identifiant}}" list="eq-identifiants" placeholder="{{t "sitedoc.search"}}"></span><input type="hidden" name="identifiant" value="{{$x.IdentifiantID}}"></label>
+{{- if not $x.ID}}
+<label class="l2"><span>{{t "sitedoc.field.address"}}</span><input class="in mono" type="text" name="adresse" value="{{$x.Adresse}}" spellcheck="false"></label>{{end}}
+<label class="lt"><span>{{t "sitedoc.field.note"}}</span><textarea class="in" name="note" rows="2">{{$x.Note}}</textarea></label>
 </fieldset>
-<fieldset class="fs0"{{if not .Ecrit}} disabled{{end}} style="margin-top:14px"><div class="tw"><table class="t tifs">
-<thead><tr><th>{{t "sitedoc.field.interface"}}</th><th>{{t "sitedoc.field.address"}}</th><th>{{t "sitedoc.field.network"}}</th></tr></thead>
-<tbody>
-{{- range .Interfaces}}
-<tr><td><input class="in mono" type="text" name="if_nom" value="{{.Nom}}" spellcheck="false" aria-label="{{t "sitedoc.field.interface"}}"></td><td><input class="in mono" type="text" name="if_adresse" value="{{.Adresse}}" spellcheck="false" aria-label="{{t "sitedoc.field.address"}}"></td><td>{{with .Reseau.Nom}}{{.}}{{end}}{{if .Reseau.VLAN}} <span class="muted">VLAN {{.Reseau.VLAN}}</span>{{end}}</td></tr>
-{{- end}}
-</tbody></table></div></fieldset></form></div>
-{{- if or $x.BaieID .Vu.Existe .Image}}
-<aside class="card fiche-cote">
-{{- if .Image}}<img class="modele-img" src="{{$action}}/image/front" alt="{{$x.Modele}}" loading="lazy">{{end}}
-{{- if $x.BaieID}}<dl class="faits"><div><dt>{{t "sitedoc.field.rack"}}</dt><dd><a href="{{.Site.CheminBaies}}/{{$x.BaieID}}">{{$x.Baie}}</a> <span class="mono muted">U{{$x.PositionU}}{{if gt $x.HauteurU 1}}–{{$x.HautU}}{{end}}</span></dd></div></dl>{{end}}
+{{- if .Identifiants}}<datalist id="eq-identifiants">{{range .Identifiants}}<option value="{{.Nom}}">{{end}}</datalist>{{end}}
+{{- if .MarquesCatalogue}}<datalist id="marques-catalogue">{{range .MarquesCatalogue}}<option value="{{.}}">{{end}}</datalist>{{end}}
+{{- if .ModelesCatalogue}}<datalist id="modeles-catalogue">{{range .ModelesCatalogue}}<option value="{{.Modele}}">{{.Marque}}</option>{{end}}</datalist>{{end}}
+</form></div></section>
+{{- if $x.ID}}
+<aside class="cote">
+{{- if .Image}}<section><img class="modele-img" src="{{$action}}/image/front" alt="{{$x.Modele}}" loading="lazy"></section>{{end}}
+<section><h3>{{t "sitedoc.field.rack"}}{{if $x.BaieID}} <span class="r"><a href="{{.Site.CheminBaies}}/{{$x.BaieID}}">{{$x.Baie}}</a> <span class="mono muted">U{{$x.PositionU}}{{if gt $x.HauteurU 1}}–{{$x.HautU}}{{end}}</span></span>{{end}}</h3>
+{{- if .Mini}}<div class="mini">{{range .Unites}}<span class="u" style="grid-row:{{.Ligne}}">{{.U}}</span>{{end}}
+{{- range .Mini}}{{if .Moi}}<span class="b moi" style="grid-row:{{.Ligne}} / span {{.Hauteur}}">{{.Nom}}</span>{{else if .ID}}<a class="b e" style="grid-row:{{.Ligne}} / span {{.Hauteur}}" href="{{$base}}/{{.ID}}">{{.Nom}}</a>{{else if .Reserve}}<span class="b r" style="grid-row:{{.Ligne}} / span {{.Hauteur}}">{{.Nom}}</span>{{else}}<span class="b" style="grid-row:{{.Ligne}}">{{t "sitedoc.rack.free_unit"}}</span>{{end}}{{end}}</div>
+{{- else}}<span class="muted">—</span>{{end}}</section>
 {{- if .Vu.Existe}}
-<dl class="faits"><div><dt>{{t "sitedoc.survey"}}</dt><dd><a href="{{.Vu.Chemin}}">{{date .Vu.Le}}</a></dd></div>
-{{- with .Vu.MAC}}<div><dt>{{t "sitedoc.field.mac"}}</dt><dd class="mono">{{.}}</dd></div>{{end}}
-</dl>
+<details open><summary>{{t "sitedoc.survey"}} <span class="r mono"><a href="{{.Vu.Chemin}}">{{date .Vu.Le}}</a></span></summary><dl class="kv g"><dt>{{t "sitedoc.field.address"}}</dt><dd class="mono">{{$x.Adresse}}</dd>{{with .Vu.MAC}}<dt>{{t "sitedoc.field.mac"}}</dt><dd class="mono">{{.}}</dd>{{end}}</dl></details>
 {{- if .Vu.PortsLe}}
-<details class="acc"><summary>{{t "sitedoc.field.open_ports"}} <span class="badge mono">{{len .Vu.Ouverts}}</span></summary>
+<details><summary>{{t "sitedoc.field.open_ports"}} <span class="badge mono">{{len .Vu.Ouverts}}</span></summary>
 {{- if .Vu.Ouverts}}<ul class="ouverts">{{range .Vu.Ouverts}}<li><span class="mono">{{.Numero}}</span>{{with .Service}} <span class="muted">{{.}}</span>{{end}}</li>{{end}}</ul>{{end}}</details>
 {{- end}}
 {{- end}}
 </aside>
-{{- end}}</div>
-{{- if .LignesPorts}}
-<div class="ph" style="margin-top:22px"><h2 class="h2" style="margin:0">{{t "sitedoc.field.ports"}}</h2>{{if .Ecrit}}<div class="r"><button class="btn pri" type="submit" form="f-ports">{{t "sitedoc.ports.save"}}</button></div>{{end}}</div>
-<form id="f-ports" method="post" action="{{$action}}/ports" autocomplete="off"><fieldset class="fs0"{{if not .Ecrit}} disabled{{end}}>
-<div class="tw"><table class="t tports">
-<thead><tr><th>#</th><th>{{t "sitedoc.field.label"}}</th>{{if not .Double}}<th>{{t "sitedoc.field.connector"}}</th><th>{{t "sitedoc.field.mode"}}</th>{{end}}<th>{{t "sitedoc.field.network"}}</th><th>{{if .Double}}{{t "sitedoc.face.avant"}}{{else}}{{t "sitedoc.field.plugged"}}{{end}}</th>{{if .Double}}<th>{{t "sitedoc.face.arriere"}}</th>{{end}}</tr></thead>
+{{- /* Ports et interfaces : une seule liste, interfaces logiques en tête.
+     « + Ajouter » et le retrait d'une ligne passent par le même envoi que
+     « Enregistrer les ports », sans script. */}}
+<section class="pan plein" id="ports"><header><h2>{{if .Double}}{{t "sitedoc.field.ports"}}{{else}}{{t "sitedoc.ports.title"}}{{end}}</h2>{{if $x.Ports}}<span class="badge mono">{{$x.Branches}}/{{$x.Ports}}</span>{{end}}
+{{- if .Ecrit}}<div class="r"><button class="btn sm pri enr" type="submit" form="f-ports">{{t "sitedoc.ports.save"}}</button>
+<details class="menu"><summary class="btn sm"><span class="plus-i">+</span>{{if .Double}}{{t "sitedoc.field.ports"}}{{else}}{{t "sitedoc.add"}}{{end}} ▾</summary><div class="card"><div class="plist">
+<span class="prow"><input class="in mono court" type="text" name="ajout_n" value="1" inputmode="numeric" form="f-ports" aria-label="{{t "sitedoc.ports.count"}}">{{if .Double}}<select class="sel" name="ajout_s" form="f-ports" aria-label="{{t "sitedoc.field.support"}}">{{range .Supports}}<option value="{{.}}">{{t (print "sitedoc.support." .)}}</option>{{end}}</select>{{end}}<button class="btn sm" type="submit" name="ajout" value="ports" form="f-ports">{{t "sitedoc.ports.add_ports"}}</button></span>
+{{- if not .Double}}
+<span class="prow"><input class="in mono" type="text" name="ajout_nom" form="f-ports" placeholder="vlan10" spellcheck="false" aria-label="{{t "sitedoc.ports.interface_name"}}"><button class="btn sm" type="submit" name="ajout" value="interface" form="f-ports">{{t "sitedoc.field.interface"}}</button></span>{{end}}
+</div></div></details></div>{{end}}</header>
+<form id="f-ports" method="post" action="{{$action}}/ports" autocomplete="off"><fieldset class="fs0"{{if not .Ecrit}} disabled{{end}}>{{if not .Double}}<input type="hidden" name="interfaces" value="{{len .Interfaces}}">{{end}}
+{{- if or .Interfaces .LignesPorts}}
+<div class="tw"><table class="t dense lports{{if .Double}} panneau{{end}}">
+{{- if .Double}}
+<thead><tr><th class="c-port">{{t "sitedoc.export.port"}}</th><th>{{t "sitedoc.field.label"}}</th><th class="c-sup">{{t "sitedoc.field.support"}}</th><th class="c-lien">{{t "sitedoc.face.avant"}}</th><th class="c-lien">{{t "sitedoc.face.arriere"}}</th>{{if .Ecrit}}<th class="c-x"></th>{{end}}</tr></thead>
 <tbody>
-{{- range .LignesPorts}}{{$p := .}}
-<tr><td class="mono">{{.Numero}}</td>
-<td><input class="in" type="text" name="l_{{.Numero}}" value="{{.Libelle}}" aria-label="{{t "sitedoc.field.label"}} {{.Numero}}"></td>
-{{- if not $d.Double}}
-<td><select class="sel" name="c_{{.Numero}}" aria-label="{{t "sitedoc.field.connector"}} {{.Numero}}"><option value="">—</option>{{range $d.Connecteurs}}<option value="{{.}}"{{if eq . $p.Connecteur}} selected{{end}}>{{t (print "sitedoc.connector." .)}}</option>{{end}}</select></td>
-<td><select class="sel" name="m_{{.Numero}}" aria-label="{{t "sitedoc.field.mode"}} {{.Numero}}"><option value="">—</option>{{range $d.Modes}}<option value="{{.}}"{{if eq . $p.Mode}} selected{{end}}>{{t (print "sitedoc.mode." .)}}</option>{{end}}</select></td>
+{{- range .LignesPorts}}{{$p := .}}{{$n := .Numero}}
+<tr><td class="pnum">{{$n}}</td>
+<td><input class="cell" type="text" name="l_{{$n}}" value="{{.Libelle}}" aria-label="{{t "sitedoc.field.label"}} {{$n}}"></td>
+<td><select class="cell" name="s_{{$n}}" aria-label="{{t "sitedoc.field.support"}} {{$n}}">{{if not .Support}}<option value="">—</option>{{end}}{{range $d.Supports}}<option value="{{.}}"{{if eq . $p.Support}} selected{{end}}>{{t (print "sitedoc.support." .)}}</option>{{end}}</select></td>
+<td>{{template "lien" .A}}</td><td>{{template "lien" .B}}</td>
+{{- if $d.Ecrit}}<td class="x"><label class="ic retirer" title="{{t "sitedoc.retire"}} {{t "sitedoc.field.port"}} {{$n}}"><input type="checkbox" name="x_{{$n}}" value="1" aria-label="{{t "sitedoc.retire"}} {{t "sitedoc.field.port"}} {{$n}}">×</label></td>{{end}}</tr>
 {{- end}}
-<td><select class="sel" name="r_{{.Numero}}" aria-label="{{t "sitedoc.field.network"}} {{.Numero}}"><option value="0">—</option>{{range $d.Reseaux}}<option value="{{.ID}}"{{if eq .ID $p.ReseauID}} selected{{end}}>{{.Nom}}{{if .VLAN}} · {{.VLAN}}{{end}}</option>{{end}}</select></td>
-<td><span class="lien"><select class="sel" name="va_{{$p.Numero}}" aria-label="{{t "sitedoc.field.equipment"}}"><option value="">—</option>{{range $d.Cibles}}<option value="{{.Valeur}}"{{if eq .Valeur $p.Avant.Valeur}} selected{{end}}>{{.Nom}}{{if .Double}} · {{t (print "sitedoc.face." .Face)}}{{end}}</option>{{end}}</select><input class="in court mono" type="text" name="pa_{{$p.Numero}}" value="{{if $p.Avant.Port}}{{$p.Avant.Port}}{{end}}" inputmode="numeric" placeholder="{{t "sitedoc.field.port"}}" aria-label="{{t "sitedoc.field.port"}}"><input class="in" type="text" name="ta_{{$p.Numero}}" value="{{$p.Avant.Texte}}" placeholder="{{t "sitedoc.field.free"}}" aria-label="{{t "sitedoc.field.free"}}">{{if $p.Avant.ID}}<a class="btn sm" href="{{$d.Site.CheminEquipements}}/{{$p.Avant.ID}}" title="{{$p.Avant.Nom}}">→</a>{{end}}</span></td>
-{{- if $d.Double}}<td><span class="lien"><select class="sel" name="vb_{{$p.Numero}}" aria-label="{{t "sitedoc.field.equipment"}}"><option value="">—</option>{{range $d.Cibles}}<option value="{{.Valeur}}"{{if eq .Valeur $p.Arriere.Valeur}} selected{{end}}>{{.Nom}}{{if .Double}} · {{t (print "sitedoc.face." .Face)}}{{end}}</option>{{end}}</select><input class="in court mono" type="text" name="pb_{{$p.Numero}}" value="{{if $p.Arriere.Port}}{{$p.Arriere.Port}}{{end}}" inputmode="numeric" placeholder="{{t "sitedoc.field.port"}}" aria-label="{{t "sitedoc.field.port"}}"><input class="in" type="text" name="tb_{{$p.Numero}}" value="{{$p.Arriere.Texte}}" placeholder="{{t "sitedoc.field.free"}}" aria-label="{{t "sitedoc.field.free"}}">{{if $p.Arriere.ID}}<a class="btn sm" href="{{$d.Site.CheminEquipements}}/{{$p.Arriere.ID}}" title="{{$p.Arriere.Nom}}">→</a>{{end}}</span></td>{{end}}</tr>
+</tbody>
+{{- else}}
+<thead><tr><th class="c-port">{{t "sitedoc.export.port"}}</th><th>{{t "sitedoc.field.label"}}</th><th class="c-sel">{{t "sitedoc.field.connector"}}</th><th class="c-sel">{{t "sitedoc.field.mode"}}</th><th class="c-res">{{t "sitedoc.field.network"}}</th><th class="c-adr">{{t "sitedoc.field.address"}}</th><th class="c-lien">{{t "sitedoc.field.plugged"}}</th>{{if .Ecrit}}<th class="c-x"></th>{{end}}</tr></thead>
+<tbody>
+{{- if .Interfaces}}
+<tr class="groupe"><td colspan="{{if .Ecrit}}8{{else}}7{{end}}">{{t "sitedoc.ports.interfaces"}}</td></tr>
+{{- range $k, $i := .Interfaces}}
+<tr><td class="pnum logique"><input class="cell mono" type="text" name="inom_{{$k}}" value="{{.Nom}}" placeholder="{{t "sitedoc.field.interface"}}" spellcheck="false" aria-label="{{t "sitedoc.field.interface"}}"></td>
+<td><input class="cell" type="text" name="ilib_{{$k}}" value="{{.Libelle}}" aria-label="{{t "sitedoc.field.label"}}"></td><td class="muted">—</td><td class="muted">—</td>
+<td class="muted">{{with .Reseau.Nom}}{{.}}{{if $i.Reseau.VLAN}} · {{$i.Reseau.VLAN}}{{end}}{{else}}—{{end}}</td>
+<td><span class="adr"><input class="princ" type="radio" name="principale" value="i{{$k}}"{{if and .Adresse (eq .Adresse $d.E.Adresse)}} checked{{end}} aria-label="{{t "sitedoc.ports.principal"}}"><input class="cell mono" type="text" name="iadr_{{$k}}" value="{{.Adresse}}" spellcheck="false" aria-label="{{t "sitedoc.field.address"}}"></span></td><td class="muted">—</td>
+{{- if $d.Ecrit}}<td class="x"><label class="ic retirer" title="{{t "sitedoc.retire"}} {{or .Nom .Adresse}}"><input type="checkbox" name="ix_{{$k}}" value="1" aria-label="{{t "sitedoc.retire"}} {{or .Nom .Adresse}}">×</label></td>{{end}}</tr>
 {{- end}}
-</tbody></table></div></fieldset></form>{{end}}{{if .ModelesCatalogue}}
+{{- if .LignesPorts}}<tr class="groupe"><td colspan="{{if .Ecrit}}8{{else}}7{{end}}">{{t "sitedoc.field.ports"}}{{if $x.Ports}} · {{$x.Branches}}/{{$x.Ports}}{{end}}</td></tr>{{end}}
+{{- end}}
+{{- range .LignesPorts}}{{$p := .}}{{$n := .Numero}}
+<tr><td class="pnum">{{$n}}</td>
+<td><input class="cell" type="text" name="l_{{$n}}" value="{{.Libelle}}" aria-label="{{t "sitedoc.field.label"}} {{$n}}"></td>
+<td><select class="cell" name="c_{{$n}}" aria-label="{{t "sitedoc.field.connector"}} {{$n}}"><option value="">—</option>{{range $d.Connecteurs}}<option value="{{.}}"{{if eq . $p.Connecteur}} selected{{end}}>{{t (print "sitedoc.connector." .)}}</option>{{end}}</select></td>
+<td><select class="cell" name="m_{{$n}}" aria-label="{{t "sitedoc.field.mode"}} {{$n}}"><option value="">—</option>{{range $d.Modes}}<option value="{{.}}"{{if eq . $p.Mode}} selected{{end}}>{{t (print "sitedoc.mode." .)}}</option>{{end}}</select></td>
+<td><select class="cell" name="r_{{$n}}" aria-label="{{t "sitedoc.field.network"}} {{$n}}"><option value="0">—</option>{{range $d.Reseaux}}<option value="{{.ID}}"{{if eq .ID $p.ReseauID}} selected{{end}}>{{.Nom}}{{if .VLAN}} · {{.VLAN}}{{end}}</option>{{end}}</select></td>
+<td><span class="adr"><input class="princ" type="radio" name="principale" value="p{{$n}}"{{if and .Adresse (eq .Adresse $d.E.Adresse)}} checked{{end}} aria-label="{{t "sitedoc.ports.principal"}}"><input class="cell mono" type="text" name="ad_{{$n}}" value="{{.Adresse}}" placeholder="—" spellcheck="false" aria-label="{{t "sitedoc.field.address"}} {{$n}}"></span></td>
+<td>{{template "lien" .A}}</td>
+{{- if $d.Ecrit}}<td class="x"><label class="ic retirer" title="{{t "sitedoc.retire"}} {{t "sitedoc.field.port"}} {{$n}}"><input type="checkbox" name="x_{{$n}}" value="1" aria-label="{{t "sitedoc.retire"}} {{t "sitedoc.field.port"}} {{$n}}">×</label></td>{{end}}</tr>
+{{- end}}
+</tbody>
+{{- end}}
+</table></div>
+{{- else}}<div class="empty">{{t "sitedoc.ports.none"}}</div>{{end}}
+</fieldset></form>
+{{- if .Cibles}}<datalist id="eq-cibles">{{range .Cibles}}<option value="{{.Texte}}">{{end}}</datalist>{{end}}
+</section>
+{{- end}}
+</div>{{if .ModelesCatalogue}}
 <script src="/static/js/modele.js" defer></script>{{end}}{{end}}{{end}}
+{{- /* Champ « Branché sur » d'une face : équipement du site (recherche) ou
+     texte libre, et son port ; le lien affiché part en champ caché. */}}
+{{define "lien"}}<span class="lien2"><span class="cherche"><svg aria-hidden="true"><use href="#i-search"/></svg><input class="cell" type="text" name="n{{.Champ}}_{{.Numero}}" value="{{.Texte}}" list="eq-cibles" placeholder="{{t "sitedoc.ports.target"}}" aria-label="{{.Nom}} {{.Numero}}"></span><input class="cell mono" type="text" name="p{{.Champ}}_{{.Numero}}" value="{{if .Lien.Port}}{{.Lien.Port}}{{end}}" inputmode="numeric" placeholder="{{t "sitedoc.field.port"}}" aria-label="{{t "sitedoc.field.port"}} {{.Nom}} {{.Numero}}">
+{{- if .Chemin}}<input type="hidden" name="v{{.Champ}}_{{.Numero}}" value="{{.Lien.Valeur}}"><a class="ic" href="{{.Chemin}}" title="{{.Lien.Nom}}" aria-label="{{.Lien.Nom}}">→</a>{{else}}<span></span>{{end}}</span>{{end}}
 {{template "contenu" .}}

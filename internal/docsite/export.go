@@ -238,10 +238,8 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 		var lignes [][]classeur.Cellule
 		for _, e := range l {
 			var autresAdresses []string
-			for _, i := range e.Interfaces {
-				if i.Adresse != "" && i.Adresse != e.Adresse {
-					autresAdresses = append(autresAdresses, strings.TrimSpace(i.Nom+" "+i.Adresse))
-				}
+			for _, i := range e.Autres() {
+				autresAdresses = append(autresAdresses, strings.TrimSpace(i.Nom+" "+i.Adresse))
 			}
 			u, ports := classeur.T(""), classeur.T("")
 			if e.BaieID != 0 {
@@ -298,8 +296,14 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 				return 0, err
 			}
 			for _, p := range ports {
-				if p.Libelle == "" && p.Connecteur == "" && p.Mode == "" && p.ReseauID == 0 && p.Avant.Vide() && p.Arriere.Vide() {
+				// Le support seul (tout port de panneau en a un) ne fait pas
+				// une ligne.
+				if p.Libelle == "" && p.Connecteur == "" && p.Mode == "" && p.ReseauID == 0 && p.Adresse == "" && p.Avant.Vide() && p.Arriere.Vide() {
 					continue
+				}
+				connecteur := strings.ToUpper(p.Connecteur)
+				if p.Support != "" {
+					connecteur = t("sitedoc.support." + p.Support)
 				}
 				mode := ""
 				if p.Mode != "" {
@@ -307,7 +311,7 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 				}
 				avant, portAvant := lienTexte(p.Avant, t)
 				arriere, portArriere := lienTexte(p.Arriere, t)
-				lignes = append(lignes, []classeur.Cellule{classeur.T(e.Nom), classeur.N(p.Numero), classeur.T(p.Libelle), classeur.T(strings.ToUpper(p.Connecteur)), classeur.T(mode),
+				lignes = append(lignes, []classeur.Cellule{classeur.T(e.Nom), classeur.N(p.Numero), classeur.T(p.Libelle), classeur.T(connecteur), classeur.T(mode),
 					classeur.T(nomReseau[p.ReseauID]), classeur.T(avant), classeur.T(portAvant), classeur.T(arriere), classeur.T(portArriere)})
 			}
 		}

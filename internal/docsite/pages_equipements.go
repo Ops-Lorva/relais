@@ -142,28 +142,98 @@ func afficherEquipements(w http.ResponseWriter, r *http.Request, d *app.Deps, s 
 }
 
 // cible est une entrée de la liste « branché sur » : la face d'un autre
-// équipement du site. Valeur : « id:face ».
+// équipement du site. Valeur : « id:face » ; Texte : ce qui se saisit,
+// le nom, suivi de la face pour un équipement qui en a deux.
 type cible struct {
-	Valeur, Nom, Face string
+	Valeur, Nom, Face, Texte string
 	// Double : l'équipement a deux faces, la face se nomme.
 	Double bool
+	Ports  int
+}
+
+// ciblesDe rend les faces des équipements de l, hors e et hors ceux sans
+// port, à proposer au branchement.
+func ciblesDe(r *http.Request, l []Equipement, e Equipement) []cible {
+	var c []cible
+	for _, a := range l {
+		if a.ID == e.ID || a.Ports == 0 {
+			continue
+		}
+		faces := Faces(a.Type)
+		for _, f := range faces {
+			x := cible{Valeur: strconv.FormatInt(a.ID, 10) + ":" + f, Nom: a.Nom, Face: f, Texte: a.Nom, Double: len(faces) > 1, Ports: a.Ports}
+			if x.Double {
+				x.Texte += " · " + i18n.TC(r.Context(), "sitedoc.face."+f)
+			}
+			c = append(c, x)
+		}
+	}
+	return c
+}
+
+// texteDuLien rend ce que montre le champ « Branché sur » : le texte de
+// la cible, à défaut le nom de l'équipement, ou le texte libre.
+func texteDuLien(l Lien, cibles []cible) string {
+	if l.ID == 0 {
+		return l.Texte
+	}
+	if k := slices.IndexFunc(cibles, func(c cible) bool { return c.Valeur == l.Valeur() }); k >= 0 {
+		return cibles[k].Texte
+	}
+	return l.Nom
+}
+
+// faceLien est le champ « Branché sur » d'une face d'un port de la
+// fiche : Champ, la lettre de ses noms de champ (a : avant, b : arrière) ;
+// Texte, ce qu'il montre ; Nom, son libellé ; Chemin, la fiche de
+// l'équipement branché.
+type faceLien struct {
+	Champ, Texte, Nom, Chemin string
+	Numero                    int
+	Lien                      Lien
+}
+
+// lignePort est une ligne de port de la fiche, avec ses faces.
+type lignePort struct {
+	Port
+	A, B faceLien
+}
+
+// ligneInterface est une interface de la fiche, avec le réseau de son
+// adresse.
+type ligneInterface struct {
+	Interface
+	Reseau Reseau
+}
+
+// uniteMini est une ligne de la mini-élévation de la fiche : une unité de
+// la baie et ce qui l'occupe (Hauteur unités à partir de Ligne).
+type uniteMini struct {
+	U, Ligne, Hauteur int
+	Nom               string
+	ID                int64
+	Moi, Reserve      bool
 }
 
 type equipementDonnees struct {
 	Tete         fiche.TeteSite
 	Site         site
 	E            Equipement
-	Interfaces   []ligneInterface
-	Ports        string // la saisie du nombre de ports
 	Types        []string
 	Connecteurs  []string
 	Modes        []string
+	Supports     []string
 	Identifiants []Choix
 	Reseaux      []Reseau
 	Reseau       Reseau
-	LignesPorts  []Port
+	Interfaces   []ligneInterface
+	LignesPorts  []lignePort
 	Cibles       []cible
-	Double       bool // panneau : faces avant et arrière
+	Double       bool // panneau : faces avant et arrière, support par port
+	// Mini : les unités voisines de l'équipement dans sa baie (Unites :
+	// leurs numéros), du haut vers le bas.
+	Mini   []uniteMini
+	Unites []uniteMini
 	// Vu : ce que le dernier relevé du réseau de l'équipement en a lu.
 	Vu struct {
 		Existe  bool
@@ -213,9 +283,51 @@ func (l Lien) Valeur() string {
 	return strconv.FormatInt(l.ID, 10) + ":" + l.Face
 }
 
-func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, e Equipement, ports string, erreur error) {
+// voisinesMax : unités montrées au-dessus et au-dessous de l'équipement
+// dans la mini-élévation.
+const voisinesMax = 2
+
+// miniElevation rend les unités de la baie b autour de l'équipement e,
+// du haut vers le bas : équipements, espaces réservés, unités libres.
+func miniElevation(e Equipement, b Baie, l []Equipement, reserves []Reserve) (lignes []uniteMini, unites []uniteMini) {
+	haut, bas := min(b.Hauteur, e.HautU()+voisinesMax), max(1, e.PositionU-voisinesMax)
+	ligne := func(u int) int { return haut - u + 1 }
+	for u := haut; u >= bas; u-- {
+		unites = append(unites, uniteMini{U: u, Ligne: ligne(u)})
+	}
+	for u := haut; u >= bas; u-- {
+		x := uniteMini{U: u, Ligne: ligne(u), Hauteur: 1}
+		occupe := false
+		for _, a := range l {
+			if a.BaieID == b.ID && u >= a.PositionU && u <= a.HautU() {
+				occupe = true
+				if u == min(a.HautU(), haut) {
+					x.Nom, x.ID, x.Moi = a.Nom, a.ID, a.ID == e.ID
+					x.Hauteur = u - max(a.PositionU, bas) + 1
+					lignes = append(lignes, x)
+				}
+			}
+		}
+		for _, r := range reserves {
+			if u >= r.PositionU && u <= r.PositionU+r.HauteurU-1 {
+				occupe = true
+				if u == min(r.PositionU+r.HauteurU-1, haut) {
+					x.Nom, x.Reserve = r.Libelle, true
+					x.Hauteur = u - max(r.PositionU, bas) + 1
+					lignes = append(lignes, x)
+				}
+			}
+		}
+		if !occupe {
+			lignes = append(lignes, x)
+		}
+	}
+	return lignes, unites
+}
+
+func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, e Equipement, erreur error) {
 	ctx := r.Context()
-	x := equipementDonnees{Site: s, E: e, Ports: ports, Types: TypesFormulaire, Connecteurs: Connecteurs, Modes: Modes, Double: len(Faces(e.Type)) > 1,
+	x := equipementDonnees{Site: s, E: e, Types: TypesFormulaire, Connecteurs: Connecteurs, Modes: Modes, Supports: Supports, Double: len(Faces(e.Type)) > 1,
 		Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter)}
 	var err error
 	if x.ModelesCatalogue, err = modeles.Choix(ctx, d); err != nil {
@@ -244,9 +356,6 @@ func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s s
 	for _, i := range e.Interfaces {
 		x.Interfaces = append(x.Interfaces, ligneInterface{i, ReseauDe(x.Reseaux, i.Adresse)})
 	}
-	for k := 0; k < interfacesVides; k++ {
-		x.Interfaces = append(x.Interfaces, ligneInterface{})
-	}
 	if e.ID != 0 && x.Reseau.ID != 0 {
 		v, err := lireReleve(ctx, d, x.Reseau)
 		if err != nil {
@@ -261,7 +370,8 @@ func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s s
 		}
 	}
 	if e.ID != 0 {
-		if x.LignesPorts, err = PortsDe(ctx, d, e); err != nil {
+		ports, err := PortsDe(ctx, d, e)
+		if err != nil {
 			erreurInterne(w, r, err)
 			return
 		}
@@ -270,14 +380,34 @@ func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s s
 			erreurInterne(w, r, err)
 			return
 		}
-		for _, a := range autres {
-			if a.ID == e.ID || a.Ports == 0 {
-				continue
+		x.Cibles = ciblesDe(r, autres, e)
+		tous := append(slices.Clone(x.Cibles), ciblesDe(r, []Equipement{e}, Equipement{})...)
+		nomA, nomB := i18n.TC(ctx, "sitedoc.field.plugged"), i18n.TC(ctx, "sitedoc.face.arriere")
+		if x.Double {
+			nomA = i18n.TC(ctx, "sitedoc.face.avant")
+		}
+		face := func(champ, nom string, n int, l Lien) faceLien {
+			f := faceLien{Champ: champ, Texte: texteDuLien(l, tous), Nom: nom, Numero: n, Lien: l}
+			if l.ID != 0 {
+				f.Chemin = s.CheminEquipements() + "/" + strconv.FormatInt(l.ID, 10)
 			}
-			faces := Faces(a.Type)
-			for _, f := range faces {
-				x.Cibles = append(x.Cibles, cible{strconv.FormatInt(a.ID, 10) + ":" + f, a.Nom, f, len(faces) > 1})
+			return f
+		}
+		for _, p := range ports {
+			x.LignesPorts = append(x.LignesPorts, lignePort{p, face("a", nomA, p.Numero, p.Avant), face("b", nomB, p.Numero, p.Arriere)})
+		}
+		if e.BaieID != 0 {
+			b, err := lireBaie(ctx, d, s.ID, e.BaieID)
+			if err != nil {
+				erreurInterne(w, r, err)
+				return
 			}
+			reserves, err := Reserves(ctx, d, b.ID)
+			if err != nil {
+				erreurInterne(w, r, err)
+				return
+			}
+			x.Mini, x.Unites = miniElevation(e, b, autres, reserves)
 		}
 	}
 	titre := e.Nom
@@ -306,11 +436,33 @@ func equipementPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			return
 		}
 	}
-	ports := ""
-	if e.Ports != 0 {
-		ports = strconv.Itoa(e.Ports)
+	afficherEquipement(w, r, d, s, e, nil)
+}
+
+// identifiantPoste rend l'identifiant choisi sur la fiche : par son nom
+// (champ de recherche identifiant_nom ; l'actuel, posté dans identifiant,
+// reste s'il porte ce nom), ou par son numéro sans ce champ. Un nom
+// inconnu rend -1, refusé à l'écriture.
+func identifiantPoste(r *http.Request, d *app.Deps, s site) (int64, error) {
+	actuel, _ := strconv.ParseInt(r.PostFormValue("identifiant"), 10, 64)
+	if _, ok := r.PostForm["identifiant_nom"]; !ok {
+		return actuel, nil
 	}
-	afficherEquipement(w, r, d, s, e, ports, nil)
+	nom := strings.TrimSpace(r.PostFormValue("identifiant_nom"))
+	if nom == "" {
+		return 0, nil
+	}
+	l, err := identifiantsDuSite(r.Context(), d, s.ID)
+	if err != nil {
+		return 0, err
+	}
+	if k := slices.IndexFunc(l, func(c Choix) bool { return c.ID == actuel && strings.EqualFold(c.Nom, nom) }); k >= 0 {
+		return actuel, nil
+	}
+	if k := slices.IndexFunc(l, func(c Choix) bool { return strings.EqualFold(c.Nom, nom) }); k >= 0 {
+		return l[k].ID, nil
+	}
+	return -1, nil
 }
 
 func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -318,7 +470,15 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 	if !ok {
 		return
 	}
-	identifiant, _ := strconv.ParseInt(r.PostFormValue("identifiant"), 10, 64)
+	if err := r.ParseForm(); err != nil {
+		introuvable(w, r)
+		return
+	}
+	identifiant, err := identifiantPoste(r, d, s)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
 	ports := entier(r.PostFormValue("ports"))
 	if strings.TrimSpace(r.PostFormValue("ports")) == "0" {
 		ports = 0
@@ -338,25 +498,40 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 		return
 	}
 	// refuser rend une saisie refusée : la liste, fenêtre de création
-	// rouverte, si elle vient de là ; la fiche sinon.
+	// rouverte, si elle vient de là ; la fiche sinon, avec la saisie.
 	refuser := func(err error) {
 		if e.ID == 0 && r.PostFormValue("fenetre") != "" {
 			afficherEquipements(w, r, d, s, e, true, err)
 			return
 		}
-		afficherEquipement(w, r, d, s, e, r.PostFormValue("ports"), err)
+		if avant, err := lireEquipement(r.Context(), d, s.ID, e.ID); err == nil {
+			e.Interfaces, e.AdressesPorts, e.Adresse, e.Ports, e.BaieID, e.Baie, e.PositionU, e.HauteurU, e.Branches =
+				avant.Interfaces, avant.AdressesPorts, avant.Adresse, avant.Ports, avant.BaieID, avant.Baie, avant.PositionU, avant.HauteurU, avant.Branches
+		}
+		afficherEquipement(w, r, d, s, e, err)
 	}
 	// Un modèle saisi qui est au catalogue des marques suivies, nouveau
 	// pour cette fiche, donne la marque, le modèle et le nombre de ports.
 	var ancien string
 	if e.ID > 0 {
-		if avant, err := lireEquipement(r.Context(), d, s.ID, e.ID); err == nil {
-			ancien = avant.ModeleRef
-			// Le modèle n'a pas été touché : la fiche garde le sien.
-			if strings.TrimSpace(e.Modele) == avant.Modele {
-				e.ModeleRef = ancien
-			}
+		avant, err := lireEquipement(r.Context(), d, s.ID, e.ID)
+		if err != nil {
+			echec(w, r, err)
+			return
 		}
+		ancien = avant.ModeleRef
+		// Le modèle n'a pas été touché : la fiche garde le sien.
+		if strings.TrimSpace(e.Modele) == avant.Modele {
+			e.ModeleRef = ancien
+		}
+		// Les ports se comptent dans leur liste ; la fiche les garde.
+		if _, ok := r.PostForm["ports"]; !ok {
+			e.Ports = avant.Ports
+		}
+	}
+	if identifiant < 0 {
+		refuser(ErrSaisie{"sitedoc.error.credential"})
+		return
 	}
 	if slices.Contains(TypesAModele, e.Type) {
 		ref, err := modeles.Trouver(r.Context(), d, e.Marque, e.Modele)
@@ -445,15 +620,47 @@ func equipementRetirer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, s.CheminEquipements(), http.StatusSeeOther)
 }
 
-// lireLien lit le lien d'une face posté pour le port n : liste « id:face »
-// et numéro de port, ou texte libre.
-func lireLien(r *http.Request, prefixe string, n string) Lien {
+// lireLien lit le lien d'une face posté pour le port n. Le champ de
+// recherche (na_, nb_) nomme un équipement du site (son Texte de cible) et
+// le port (pa_, pb_), qui vaut 1 s'il est omis pour un équipement à un
+// seul port ; ce qui ne nomme aucune cible reste en texte libre, le port
+// à la suite. Le lien affiché (va_, vb_ : « id:face ») est gardé tant que
+// le texte est le sien, même si deux équipements portent ce nom. Sans
+// champ de recherche : va_ et le texte libre ta_, tb_.
+func lireLien(r *http.Request, prefixe, n string, cibles []cible) Lien {
 	var l Lien
+	port := strings.TrimSpace(r.PostFormValue("p" + prefixe + "_" + n))
+	if _, ok := r.PostForm["n"+prefixe+"_"+n]; ok {
+		texte := strings.TrimSpace(r.PostFormValue("n" + prefixe + "_" + n))
+		if texte == "" {
+			return l
+		}
+		actuel := r.PostFormValue("v" + prefixe + "_" + n)
+		k := slices.IndexFunc(cibles, func(c cible) bool { return c.Valeur == actuel && strings.EqualFold(c.Texte, texte) })
+		if k < 0 {
+			k = slices.IndexFunc(cibles, func(c cible) bool { return strings.EqualFold(c.Texte, texte) })
+		}
+		if k < 0 {
+			// Le nom seul d'un panneau : sa face avant.
+			k = slices.IndexFunc(cibles, func(c cible) bool { return c.Double && c.Face == FaceAvant && strings.EqualFold(c.Nom, texte) })
+		}
+		if k < 0 {
+			l.Texte = strings.TrimSpace(texte + " " + port)
+			return l
+		}
+		id, face, _ := strings.Cut(cibles[k].Valeur, ":")
+		l.ID, _ = strconv.ParseInt(id, 10, 64)
+		l.Face, l.Port = face, entier(port)
+		if port == "" && cibles[k].Ports == 1 {
+			l.Port = 1
+		}
+		return l
+	}
 	if v := r.PostFormValue("v" + prefixe + "_" + n); v != "" {
 		id, face, _ := strings.Cut(v, ":")
 		l.ID, _ = strconv.ParseInt(id, 10, 64)
 		l.Face = face
-		l.Port = entier(r.PostFormValue("p" + prefixe + "_" + n))
+		l.Port = entier(port)
 		if l.ID <= 0 {
 			l.ID = -1 // refusé par ecrirePorts
 		}
@@ -462,42 +669,93 @@ func lireLien(r *http.Request, prefixe string, n string) Lien {
 	return l
 }
 
+// ajoutMax borne les ports ajoutés d'un coup.
+const ajoutMax = PortsMax
+
+// portsEnregistrer reçoit la liste « Ports et interfaces » : ports (x_N :
+// retiré), interfaces (interfaces : leur nombre ; inom_K, ilib_K, iadr_K,
+// ix_K : retirée), la ligne principale (principale : « iK » ou « pN »).
+// Sans le nombre des interfaces, elles restent telles quelles. Le bouton
+// ajout ajoute ensuite des ports (ajout_n, de support ajout_s) ou une
+// interface (ajout_nom) : la liste revient avec, enregistrée.
 func portsEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
 		return
 	}
-	e, err := lireEquipement(r.Context(), d, s.ID, objet(r))
+	ctx := r.Context()
+	e, err := lireEquipement(ctx, d, s.ID, objet(r))
 	if err != nil {
 		echec(w, r, err)
 		return
 	}
-	ports := make([]Port, e.Ports)
-	for k := range ports {
-		n := strconv.Itoa(k + 1)
-		reseau, _ := strconv.ParseInt(r.PostFormValue("r_"+n), 10, 64)
-		ports[k] = Port{Numero: k + 1, Libelle: r.PostFormValue("l_" + n), ReseauID: reseau, Connecteur: r.PostFormValue("c_" + n), Mode: r.PostFormValue("m_" + n),
-			Avant: lireLien(r, "a", n), Arriere: lireLien(r, "b", n)}
+	if err := r.ParseForm(); err != nil {
+		introuvable(w, r)
+		return
 	}
-	err = ecrirePorts(r.Context(), d, app.UtilisateurDe(r.Context()), s, e, ports)
+	autres, err := Equipements(ctx, d, s.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	cibles := ciblesDe(r, autres, e)
+	// La saisie d'un lien vers un port de l'équipement lui-même : ses
+	// propres faces sont aussi des cibles.
+	cibles = append(cibles, ciblesDe(r, []Equipement{e}, Equipement{})...)
+	x := SaisiePorts{Principale: e.Adresse, Interfaces: e.Interfaces}
+	principale := r.PostFormValue("principale")
+	if _, ok := r.PostForm["interfaces"]; ok {
+		x.Interfaces = nil
+		for k := range min(entier(r.PostFormValue("interfaces")), interfacesMax) {
+			n := strconv.Itoa(k)
+			i := Interface{Nom: r.PostFormValue("inom_" + n), Libelle: r.PostFormValue("ilib_" + n), Adresse: r.PostFormValue("iadr_" + n)}
+			if r.PostFormValue("ix_"+n) != "" {
+				continue
+			}
+			if principale == "i"+n {
+				x.Principale = i.Adresse
+			}
+			x.Interfaces = append(x.Interfaces, i)
+		}
+	}
+	for k := range e.Ports {
+		n := strconv.Itoa(k + 1)
+		if r.PostFormValue("x_"+n) != "" {
+			continue
+		}
+		reseau, _ := strconv.ParseInt(r.PostFormValue("r_"+n), 10, 64)
+		p := Port{Numero: k + 1, Libelle: r.PostFormValue("l_" + n), ReseauID: reseau, Connecteur: r.PostFormValue("c_" + n), Mode: r.PostFormValue("m_" + n),
+			Support: r.PostFormValue("s_" + n), Adresse: r.PostFormValue("ad_" + n), Avant: lireLien(r, "a", n, cibles), Arriere: lireLien(r, "b", n, cibles)}
+		if principale == "p"+n {
+			x.Principale = p.Adresse
+		}
+		x.Ports = append(x.Ports, p)
+	}
+	switch r.PostFormValue("ajout") {
+	case "ports":
+		n := entier(r.PostFormValue("ajout_n"))
+		if n < 1 || n > ajoutMax {
+			afficherEquipement(w, r, d, s, e, ErrSaisie{"sitedoc.error.ports"})
+			return
+		}
+		support := r.PostFormValue("ajout_s")
+		if e.Type == "panneau" && support == "" {
+			support = Supports[0]
+		}
+		for range n {
+			x.Ports = append(x.Ports, Port{Support: support})
+		}
+	case "interface":
+		x.Interfaces = append(x.Interfaces, Interface{Nom: r.PostFormValue("ajout_nom")})
+	}
+	err = ecrirePorts(ctx, d, app.UtilisateurDe(ctx), s, e, x)
 	var saisie ErrSaisie
 	switch {
 	case errors.As(err, &saisie):
-		afficherEquipement(w, r, d, s, e, strconv.Itoa(e.Ports), err)
+		afficherEquipement(w, r, d, s, e, err)
 	case err != nil:
 		echec(w, r, err)
 	default:
-		http.Redirect(w, r, s.CheminEquipements()+"/"+strconv.FormatInt(e.ID, 10), http.StatusSeeOther)
+		http.Redirect(w, r, s.CheminEquipements()+"/"+strconv.FormatInt(e.ID, 10)+"#ports", http.StatusSeeOther)
 	}
-}
-
-// interfacesVides : lignes libres proposées sous les interfaces d'une
-// fiche.
-const interfacesVides = 2
-
-// ligneInterface est une ligne du tableau des interfaces : l'interface
-// et le réseau de son adresse.
-type ligneInterface struct {
-	Interface
-	Reseau Reseau
 }

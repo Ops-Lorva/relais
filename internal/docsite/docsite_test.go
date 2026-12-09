@@ -244,7 +244,7 @@ func TestEquipements(t *testing.T) {
 		}
 	}
 	corps = envoyer("GET", "/sites/1/equipment/2", nil, "zoe").Body.String()
-	for _, m := range []string{"<fieldset class=\"form1 g3 fs0\" disabled>", `<option value="1:avant" selected>SW-01</option>`, `<option value="3:avant" selected>Caméra 110</option>`, `name="pb_5" value="1"`, ">Arrière</th>"} {
+	for _, m := range []string{`<fieldset class="champs c4 fs0" disabled>`, `name="na_5" value="SW-01"`, `name="va_5" value="1:avant"`, `name="nb_5" value="Caméra 110"`, `name="vb_5" value="3:avant"`, `name="pb_5" value="1"`, ">Arrière</th>"} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("fiche du panneau sans %q", m)
 		}
@@ -315,8 +315,9 @@ func TestEquipements(t *testing.T) {
 // TestAdresses : la page d'un réseau donne sa charge et chaque adresse
 // (passerelle, équipement, réservée, DHCP, libre) ; une adresse se réserve
 // et se libère avec le droit de documenter.
-// TestPortsEtFibre : connecteur et profil par port ; panneau fibre choisi
-// comme un type, rangé en panneau avec son support.
+// TestPortsEtFibre : connecteur et profil par port ; un seul type de
+// panneau, le support se choisit par port ; « panneau-fibre-duplex »
+// (choix d'avant la 970) crée un panneau aux ports fibre duplex.
 func TestPortsEtFibre(t *testing.T) {
 	d, envoyer := hub(t)
 	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"SW-01"}, "type": {"switch"}, "ports": {"4"}}, "marc"); w.Code != http.StatusSeeOther {
@@ -340,22 +341,33 @@ func TestPortsEtFibre(t *testing.T) {
 	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"PF-01"}, "type": {"panneau-fibre-duplex"}, "ports": {"12"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatalf("panneau fibre : %d\n%s", w.Code, w.Body)
 	}
-	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = 'PF-01' AND type = 'panneau' AND support = 'fibre-duplex'`); n != 1 {
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = 'PF-01' AND type = 'panneau' AND support = ''`); n != 1 {
 		t.Error("panneau fibre rangé")
 	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_ports WHERE equipement_id = 2 AND face = 'avant' AND support = 'fibre-duplex'`); n != 12 {
+		t.Errorf("%d ports fibre duplex", n)
+	}
 	corps = envoyer("GET", "/sites/1/equipment/2", nil, "marc").Body.String()
-	if !strings.Contains(corps, `<option value="panneau-fibre-duplex" selected>Panneau fibre duplex</option>`) || strings.Contains(corps, `name="c_1"`) || !strings.Contains(corps, `name="vb_1"`) {
-		t.Error("fiche du panneau fibre")
+	for _, m := range []string{`<option value="panneau" selected>Panneau de brassage</option>`, `name="s_1"`, `<option value="fibre-duplex" selected>Fibre duplex</option>`, `name="nb_1"`, ">Support</th>"} {
+		if !strings.Contains(corps, m) {
+			t.Errorf("fiche du panneau sans %q", m)
+		}
 	}
-	if !strings.Contains(envoyer("GET", "/sites/1/equipment", nil, "marc").Body.String(), "Panneau fibre duplex") {
-		t.Error("liste sans le genre du panneau")
+	if strings.Contains(corps, `name="c_1"`) || strings.Contains(corps, `name="ad_1"`) || strings.Contains(corps, "panneau-fibre") {
+		t.Error("fiche du panneau : connecteur, adresse ou type fibre")
 	}
-	// Repasser en cuivre vide le support ; un support sur un switch est refusé.
-	if w := envoyer("POST", "/sites/1/equipment/2", url.Values{"nom": {"PF-01"}, "type": {"panneau"}, "ports": {"12"}}, "marc"); w.Code != http.StatusSeeOther {
+	if c := envoyer("GET", "/sites/1/equipment", nil, "marc").Body.String(); !strings.Contains(c, "Panneau de brassage") || strings.Contains(c, "Panneau fibre") {
+		t.Error("liste : genre du panneau")
+	}
+	// Supports mélangés, port par port ; un support inconnu est refusé.
+	if w := envoyer("POST", "/sites/1/equipment/2/ports", url.Values{"s_1": {"rj45"}, "s_2": {"fibre-simplex"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
-	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = 'PF-01' AND support = ''`); n != 1 {
-		t.Error("support gardé")
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_ports WHERE equipement_id = 2 AND ((numero = 1 AND support = 'rj45') OR (numero = 2 AND support = 'fibre-simplex'))`); n != 2 {
+		t.Error("supports par port")
+	}
+	if w := envoyer("POST", "/sites/1/equipment/2/ports", url.Values{"s_1": {"coax"}}, "marc"); w.Code != http.StatusBadRequest {
+		t.Errorf("support inconnu : %d", w.Code)
 	}
 	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"x"}, "type": {"panneau-fibre-triplex"}}, "marc"); w.Code != http.StatusBadRequest {
 		t.Errorf("support inconnu : %d", w.Code)
@@ -749,7 +761,7 @@ func TestBaieAjouterDeplacer(t *testing.T) {
 		return w.Body.String()
 	}
 	mettre(url.Values{"mode": {"place"}, "choix": {"cœur · 10.60.0.2"}, "u": {"15"}, "a": {""}}, http.StatusSeeOther)
-	mettre(url.Values{"mode": {"add"}, "nom": {"PP-C"}, "type": {"panneau-fibre-duplex"}, "u": {"16"}, "a": {""}}, http.StatusSeeOther)
+	mettre(url.Values{"mode": {"add"}, "nom": {"PP-C"}, "type": {"panneau"}, "u": {"16"}, "a": {""}}, http.StatusSeeOther)
 	mettre(url.Values{"mode": {"reserve"}, "libelle": {"Opérateur"}, "u": {"17"}, "a": {"18"}}, http.StatusSeeOther)
 	refus := mettre(url.Values{"mode": {"place"}, "choix": {"Caméra hall · 10.60.0.9"}, "u": {"8"}, "a": {""}}, http.StatusBadRequest)
 	for _, m := range []string{`id="ajout" open>`, `name="choix" value="Caméra hall · 10.60.0.9"`, `name="u" value="8"`, `name="mode" value="place" checked`} {
@@ -780,7 +792,8 @@ func TestBaieAjouterDeplacer(t *testing.T) {
 	}
 	// Fiche : la baie s'affiche dans le panneau de droite.
 	f2 := envoyer("GET", "/sites/1/equipment/2", nil, "marc").Body.String()
-	for _, m := range []string{`<aside class="card fiche-cote">`, `<a href="/sites/1/racks/1">IDF-10</a> <span class="mono muted">U15</span>`} {
+	for _, m := range []string{`<aside class="cote">`, `<a href="/sites/1/racks/1">IDF-10</a> <span class="mono muted">U15</span>`,
+		`<div class="mini">`, `<span class="b moi" style="grid-row:3 / span 1">Cœur</span>`, `href="/sites/1/equipment/5">PP-C</a>`} {
 		if !strings.Contains(f2, m) {
 			t.Errorf("fiche sans %q", m)
 		}
@@ -1050,18 +1063,33 @@ func TestDeductionsDuReleve(t *testing.T) {
 }
 
 // TestInterfaces : un équipement présent dans plusieurs réseaux n'a
-// qu'une fiche ; chaque interface occupe son adresse dans son réseau.
+// qu'une fiche ; chaque interface, ou port, occupe son adresse dans son
+// réseau ; une adresse ne sert qu'une ligne.
 func TestInterfaces(t *testing.T) {
-	l, err := validerInterfaces([]Interface{{" Vlan1 ", "10.0.1.1"}, {"", ""}, {"Vlan1", "10.0.1.1"}, {"Gi1/0/1", ""}, {"", "10.0.2.1"}})
-	if err != nil || len(l) != 3 || l[0] != (Interface{"Vlan1", "10.0.1.1"}) || l[1].Nom != "Gi1/0/1" || l[2].Adresse != "10.0.2.1" {
+	l, err := validerInterfaces([]Interface{{Nom: " Vlan1 ", Adresse: "10.0.1.1"}, {}, {Nom: "Vlan1", Adresse: "10.0.1.1"}, {Nom: "Gi1/0/1", Libelle: " Montée "}, {Adresse: "10.0.2.1"}})
+	if err != nil || len(l) != 3 || l[0] != (Interface{Nom: "Vlan1", Adresse: "10.0.1.1"}) || l[1].Nom != "Gi1/0/1" || l[1].Libelle != "Montée" || l[2].Adresse != "10.0.2.1" {
 		t.Fatalf("%+v %v", l, err)
 	}
-	if _, err := validerInterfaces([]Interface{{"Vlan1", "pas-une-adresse"}}); err == nil {
+	if _, err := validerInterfaces([]Interface{{Nom: "Vlan1", Adresse: "pas-une-adresse"}}); err == nil {
 		t.Fatal("adresse invalide acceptée")
 	}
-	routeur := Equipement{ID: 7, Nom: "RT-01", Adresse: "10.0.0.1", Interfaces: []Interface{{"LAN", "10.0.0.1"}, {"OPT1", "10.0.1.1"}, {"", "10.0.1.9"}}}
-	if a := routeur.Adresses(); len(a) != 3 || a[0] != "10.0.0.1" {
+	if _, err := validerInterfaces([]Interface{{Nom: "Vlan1", Adresse: "10.0.1.1"}, {Nom: "Vlan2", Adresse: "10.0.1.1"}}); err == nil {
+		t.Fatal("adresse sur deux interfaces acceptée")
+	}
+	routeur := Equipement{ID: 7, Nom: "RT-01", Adresse: "10.0.0.1", Interfaces: []Interface{{Nom: "LAN", Adresse: "10.0.0.1"}, {Nom: "OPT1", Adresse: "10.0.1.1"}, {Adresse: "10.0.1.9"}},
+		AdressesPorts: []Interface{{Port: 4, Adresse: "10.0.2.4"}}}
+	if a := routeur.Adresses(); len(a) != 4 || a[0] != "10.0.0.1" || a[3] != "10.0.2.4" {
 		t.Fatalf("%v", a)
+	}
+	// Principale : l'adresse d'une ligne, à défaut la première.
+	if p := (Equipement{Adresse: "10.0.2.4", Interfaces: routeur.Interfaces, AdressesPorts: routeur.AdressesPorts}).Principale(); p != "10.0.2.4" {
+		t.Errorf("principale sur un port : %s", p)
+	}
+	if p := (Equipement{Adresse: "10.9.9.9", Interfaces: routeur.Interfaces}).Principale(); p != "10.0.0.1" {
+		t.Errorf("principale disparue : %s", p)
+	}
+	if p := (Equipement{Adresse: "10.9.9.9"}).Principale(); p != "" {
+		t.Errorf("principale sans ligne : %s", p)
 	}
 	o := Occuper(Reseau{SousReseau: "10.0.1.0/24", Passerelle: "10.0.1.1"}, []Equipement{routeur}, nil, nil)
 	if o.Prises != 2 {
@@ -1082,7 +1110,7 @@ func TestInterfaces(t *testing.T) {
 // TestFiltresDeLaListe : la liste des équipements porte de quoi la
 // filtrer par recherche, type, marque et réseau.
 func TestFiltresDeLaListe(t *testing.T) {
-	routeur := Equipement{Nom: "RT-01", Type: "routeur", Marque: "ACME Réseaux", Adresse: "10.0.0.1", Interfaces: []Interface{{"OPT1", "10.0.1.1"}}}
+	routeur := Equipement{Nom: "RT-01", Type: "routeur", Marque: "ACME Réseaux", Adresse: "10.0.0.1", Interfaces: []Interface{{Nom: "OPT1", Adresse: "10.0.1.1"}}}
 	reseaux := []Reseau{{ID: 3, SousReseau: "10.0.0.0/24"}, {ID: 5, SousReseau: "10.0.1.0/24"}}
 	var vus []int64
 	for _, a := range routeur.Adresses() {

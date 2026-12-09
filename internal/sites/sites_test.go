@@ -149,7 +149,7 @@ func TestApercuDocumente(t *testing.T) {
 		}
 	}
 	html := faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String()
-	for _, m := range []string{`href="/sites/1/networks/1"`, "10.60.0.0/24", `<span class="mono num">1 %</span>`, "<span>Switch</span>", "<span>Panneau fibre duplex</span>",
+	for _, m := range []string{`href="/sites/1/networks/1"`, "10.60.0.0/24", `<span class="mono num">1 %</span>`, "<span>Switch</span>", "<span>Panneau de brassage</span>",
 		"Unités occupées", `>2/36 U</span>`, `href="/sites/1/racks/1"`, `>2/24 U</span>`} {
 		if !strings.Contains(html, m) {
 			t.Errorf("aperçu sans %q", m)
