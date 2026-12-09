@@ -500,7 +500,7 @@ func propositions(ctx context.Context, d *app.Deps, e *editeur, lignes []Ligne) 
 	}
 	slices.Sort(e.VLANConnus)
 	rows, err := d.DB.QueryContext(ctx, `SELECT DISTINCT j.value FROM profils_reseau p, json_each(p.contenu, '$.dns') j
-		WHERE p.remplace_le IS NULL AND p.retire_le IS NULL ORDER BY p.cree_le DESC LIMIT 10`)
+		WHERE p.remplace_le IS NULL AND p.retire_le IS NULL AND j.type = 'text' ORDER BY p.cree_le DESC LIMIT 10`)
 	if err != nil {
 		return err
 	}

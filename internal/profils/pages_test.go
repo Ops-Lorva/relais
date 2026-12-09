@@ -245,3 +245,16 @@ func TestEditeurMiseEnPage(t *testing.T) {
 		t.Error("boutons Annuler / Enregistrer")
 	}
 }
+
+// TestEditeurProfilSansDNS : un profil enregistré sans DNS ("dns": null)
+// n'empêche pas d'ouvrir l'éditeur.
+func TestEditeurProfilSansDNS(t *testing.T) {
+	d, mux, _, _, boitier, _, nina := bancPages(t)
+	if _, err := d.DB.Exec(`UPDATE profils_reseau SET contenu = json_set(contenu, '$.dns', json('null'))`); err != nil {
+		t.Fatal(err)
+	}
+	w := requete(mux, nina, "GET", "/devices/"+strconv.FormatInt(boitier, 10)+"/network/profiles/new", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("éditeur : %d", w.Code)
+	}
+}
