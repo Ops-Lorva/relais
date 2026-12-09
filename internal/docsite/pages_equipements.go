@@ -13,6 +13,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/identifiants"
 )
 
 // CheminEquipements rend l'adresse de l'onglet Équipements du site.
@@ -248,8 +249,11 @@ type equipementDonnees struct {
 	// image de la face avant du modèle choisi est gardée.
 	ModelesCatalogue []modeles.Nom
 	MarquesCatalogue []string // les marques suivies
-	Image            bool
-	Ecrit            bool
+	// Valeurs : les champs de l'identifiant de la fiche, à révéler ; vide
+	// sans identifiant ou sans le droit de voir les valeurs.
+	Valeurs identifiants.BlocValeurs
+	Image   bool
+	Ecrit   bool
 }
 
 // portOuvert est un port réseau vu ouvert par un relevé ; Service : son
@@ -338,6 +342,9 @@ func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s s
 		if len(x.MarquesCatalogue) == 0 || x.MarquesCatalogue[len(x.MarquesCatalogue)-1] != n.Marque {
 			x.MarquesCatalogue = append(x.MarquesCatalogue, n.Marque)
 		}
+	}
+	if e.IdentifiantID != 0 && app.UtilisateurDe(ctx).Peut(droits.IdentifiantsVoir) {
+		x.Valeurs, _ = identifiants.ValeursDuSite(ctx, d, s.ID, e.IdentifiantID)
 	}
 	if e.ModeleRef != "" {
 		if m, err := modeles.Lire(ctx, d, e.ModeleRef); err == nil {

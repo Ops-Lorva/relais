@@ -21,7 +21,9 @@
 </form></div></section>
 {{- if $x.ID}}
 <aside class="cote posee">
-{{- if .Image}}<section><img class="modele-img" src="{{$action}}/image/front" alt="{{$x.Modele}}" loading="lazy"></section>{{end}}
+{{- with .Valeurs}}{{if .Champs}}<section><h3>{{t "sitedoc.field.credential"}} <span class="r">{{$x.Identifiant}}</span></h3><div class="valeurs" data-reveler="{{.Adresse}}" data-libelle-voir="{{t "credentials.reveal.show"}}" data-libelle-masquer="{{t "credentials.reveal.hide"}}" data-copier-libelle="{{t "credentials.reveal.copy"}}">
+{{- range .Champs}}<div><span class="muted">{{t (print "credentials.field." .)}}</span><span class="mono" data-valeur="{{.}}">●●●●</span></div>{{end}}
+<div><button type="button" class="btn sm" data-voir>{{t "credentials.reveal.show"}}</button></div></div></section>{{end}}{{end}}
 <section><h3>{{t "sitedoc.field.rack"}}{{if $x.BaieID}} <span class="r"><a href="{{.Site.CheminBaies}}/{{$x.BaieID}}">{{$x.Baie}}</a> <span class="mono muted">U{{$x.PositionU}}{{if gt $x.HauteurU 1}}–{{$x.HautU}}{{end}}</span></span>{{end}}</h3>
 {{- if .Mini}}<div class="mini">{{range .Unites}}<span class="u" style="grid-row:{{.Ligne}}">{{.U}}</span>{{end}}
 {{- range .Mini}}{{if .Moi}}<span class="b moi" style="grid-row:{{.Ligne}} / span {{.Hauteur}}">{{.Nom}}</span>{{else if .ID}}<a class="b e" style="grid-row:{{.Ligne}} / span {{.Hauteur}}" href="{{$base}}/{{.ID}}">{{.Nom}}</a>{{else if .Reserve}}<span class="b r" style="grid-row:{{.Ligne}} / span {{.Hauteur}}">{{.Nom}}</span>{{else}}<span class="b" style="grid-row:{{.Ligne}}">{{t "sitedoc.rack.free_unit"}}</span>{{end}}{{end}}</div>
@@ -34,6 +36,7 @@
 {{- end}}
 {{- end}}
 </aside>
+{{- if .Image}}<a class="pan plein facade" href="{{$action}}/image/front" target="_blank" rel="noopener"><img src="{{$action}}/image/front" alt="{{$x.Modele}}" loading="lazy"></a>{{end}}
 {{- /* Ports et interfaces : une seule liste, interfaces logiques en tête.
      « + Ajouter » et le retrait d'une ligne passent par le même envoi que
      « Enregistrer les ports », sans script. */}}
@@ -97,3 +100,4 @@
 {{define "lien"}}<span class="lien2"><span class="cherche"><svg aria-hidden="true"><use href="#i-search"/></svg><input class="cell" type="text" name="n{{.Champ}}_{{.Numero}}" value="{{.Texte}}" list="eq-cibles" placeholder="{{t "sitedoc.ports.target"}}" aria-label="{{.Nom}} {{.Numero}}"></span><input class="cell mono" type="text" name="p{{.Champ}}_{{.Numero}}" value="{{if .Lien.Port}}{{.Lien.Port}}{{end}}" inputmode="numeric" placeholder="{{t "sitedoc.field.port"}}" aria-label="{{t "sitedoc.field.port"}} {{.Nom}} {{.Numero}}">
 {{- if .Chemin}}<input type="hidden" name="v{{.Champ}}_{{.Numero}}" value="{{.Lien.Valeur}}"><a class="ic" href="{{.Chemin}}" title="{{.Lien.Nom}}" aria-label="{{.Lien.Nom}}">→</a>{{else}}<span></span>{{end}}</span>{{end}}
 {{template "contenu" .}}
+{{define "scripts"}}<script src="/static/js/reveler.js"></script>{{end}}

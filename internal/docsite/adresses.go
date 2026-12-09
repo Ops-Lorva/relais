@@ -193,10 +193,27 @@ type Adresse struct {
 	// Vue : relevée par un boîtier ; MAC, Fabricant : ce qu'il en a lu.
 	Vue            bool
 	MAC, Fabricant string
-	Description    string
-	Genre          string
-	Ports          []int
-	ip             netip.Addr
+	// MACFiche : la MAC inscrite sur la fiche de l'équipement.
+	MACFiche    string
+	Description string
+	Genre       string
+	Ports       []int
+	ip          netip.Addr
+}
+
+// MACAffichee rend la MAC de la fiche, en majuscules comme celle du
+// relevé ; sans fiche ou sans MAC inscrite, celle que le boîtier a lue.
+func (a Adresse) MACAffichee() string {
+	if a.MACFiche != "" {
+		return strings.ToUpper(a.MACFiche)
+	}
+	return a.MAC
+}
+
+// MACAutre dit que le relevé a lu à cette adresse une autre MAC que celle
+// de la fiche : un autre appareil y répond.
+func (a Adresse) MACAutre() bool {
+	return a.Vue && a.MACFiche != "" && a.MAC != "" && !memeMAC(a.MACFiche, a.MAC)
 }
 
 // Occupation est la charge d'un réseau. Total nul : sous-réseau non
@@ -263,13 +280,13 @@ func Occuper(r Reseau, equipements []Equipement, reservations []Reservation, vus
 					// La passerelle documentée comme équipement : on garde
 					// l'état passerelle, avec le nom et le lien de l'équipement.
 					if x.EquipementID == 0 {
-						x.Nom, x.EquipementID = e.NomSur(adresse), e.ID
+						x.Nom, x.EquipementID, x.MACFiche = e.NomSur(adresse), e.ID, e.MAC
 						prises[a] = x
 					}
 					continue
 				}
 			}
-			poser(adresse, Adresse{Etat: EtatEquipement, Nom: e.NomSur(adresse), EquipementID: e.ID})
+			poser(adresse, Adresse{Etat: EtatEquipement, Nom: e.NomSur(adresse), EquipementID: e.ID, MACFiche: e.MAC})
 		}
 	}
 	for _, v := range reservations {
@@ -302,7 +319,7 @@ func Occuper(r Reseau, equipements []Equipement, reservations []Reservation, vus
 		// documentée par cette fiche.
 		if x.EquipementID == 0 && h.MAC != "" && (x.Etat == EtatVue || x.Etat == EtatPasserelle) {
 			if k := slices.IndexFunc(equipements, func(e Equipement) bool { return memeMAC(e.MAC, h.MAC) }); k >= 0 {
-				x.Nom, x.EquipementID = equipements[k].Nom, equipements[k].ID
+				x.Nom, x.EquipementID, x.MACFiche = equipements[k].Nom, equipements[k].ID, equipements[k].MAC
 				if x.Etat == EtatVue {
 					x.Etat = EtatEquipement
 				}

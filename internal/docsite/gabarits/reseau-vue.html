@@ -76,7 +76,7 @@
 {{- range $o.Connues}}
 <tr><td class="mono">{{.Adresse}}</td><td>{{t (print "sitedoc.state." .Etat)}}</td>
 <td>{{if .EquipementID}}<a href="{{$d.Site.CheminEquipements}}/{{.EquipementID}}">{{.Nom}}</a>{{else}}{{or .Nom "—"}}{{end}}</td>
-{{if $d.Releve.Existe}}<td>{{if .Vue}}<span class="mono">{{or .MAC (t "sitedoc.survey.seen")}}</span>{{else}}<span class="muted">{{t "sitedoc.survey.unseen"}}</span>{{end}}</td>{{end}}
+{{if $d.Releve.Existe}}<td>{{with .MACAffichee}}<span class="mono">{{.}}</span>{{else}}{{if .Vue}}<span class="mono">{{t "sitedoc.survey.seen"}}</span>{{end}}{{end}}{{if .MACAutre}} <span class="badge ko mono">{{.MAC}}</span>{{end}}{{if not .Vue}} <span class="muted">{{t "sitedoc.survey.unseen"}}</span>{{end}}</td>{{end}}
 <td class="acts2">{{if and $d.Ecrit .ReservationID}}<form method="post" action="{{$base}}/reservations/{{.ReservationID}}/release"><button class="btn sm" type="submit">{{t "sitedoc.release"}}</button></form>{{end}}</td></tr>
 {{- end}}
 </tbody></table></div>

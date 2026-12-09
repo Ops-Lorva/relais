@@ -1,6 +1,7 @@
 package identifiants
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -10,23 +11,35 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// vueValeurs est le bloc des valeurs d'un identifiant (gabarit
+// BlocValeurs est le bloc des valeurs d'un identifiant (gabarit
 // « valeurs ») : colonnes définies, masquées ; Adresse est le POST qui
 // les révèle.
-type vueValeurs struct {
+type BlocValeurs struct {
 	Adresse string
 	Champs  []string
 }
 
 // Valeurs rend le bloc des valeurs de i dans le site s.
-func (i Identifiant) Valeurs(s site) vueValeurs {
-	v := vueValeurs{Adresse: s.Chemin() + "/" + strconv.FormatInt(i.ID, 10) + "/reveal"}
+func (i Identifiant) Valeurs(s site) BlocValeurs {
+	v := BlocValeurs{Adresse: s.Chemin() + "/" + strconv.FormatInt(i.ID, 10) + "/reveal"}
 	for _, c := range champs {
 		if i.Definis[c.Colonne] {
 			v.Champs = append(v.Champs, c.Colonne)
 		}
 	}
 	return v
+}
+
+// ValeursDuSite rend le bloc des valeurs de l'identifiant id pour une page
+// du site siteID (la fiche d'un équipement) : les champs définis et
+// l'adresse qui les révèle, jamais une valeur. Faux : identifiant inconnu,
+// retiré ou d'un autre site.
+func ValeursDuSite(ctx context.Context, d *app.Deps, siteID, id int64) (BlocValeurs, bool) {
+	i, err := lire(ctx, d, id)
+	if err != nil || i.site == nil || *i.site != siteID {
+		return BlocValeurs{}, false
+	}
+	return i.Valeurs(site{ID: siteID}), true
 }
 
 // revelerPage sert POST /sites/{id}/credentials/{cid}/reveal, sous
