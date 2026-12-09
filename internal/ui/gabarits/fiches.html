@@ -36,6 +36,7 @@
 <a{{if eq $o "networks"}} class="on"{{end}} href="/sites/{{.ID}}/networks"{{if eq $o "networks"}} aria-current="page"{{end}}>{{t "ui.site.tab.networks"}}{{with .Reseaux}} <span class="badge">{{.}}</span>{{end}}</a>
 <a{{if eq $o "equipment"}} class="on"{{end}} href="/sites/{{.ID}}/equipment"{{if eq $o "equipment"}} aria-current="page"{{end}}>{{t "ui.site.tab.equipment"}}{{with .Equipements}} <span class="badge">{{.}}</span>{{end}}</a>
 <a{{if eq $o "racks"}} class="on"{{end}} href="/sites/{{.ID}}/racks"{{if eq $o "racks"}} aria-current="page"{{end}}>{{t "ui.site.tab.racks"}}{{with .Baies}} <span class="badge">{{.}}</span>{{end}}</a>
+<a{{if eq $o "topology"}} class="on"{{end}} href="/sites/{{.ID}}/topology"{{if eq $o "topology"}} aria-current="page"{{end}}>{{t "ui.site.tab.topology"}}</a>
 <a{{if eq $o "files"}} class="on"{{end}} href="/sites/{{.ID}}/files"{{if eq $o "files"}} aria-current="page"{{end}}>{{t "ui.site.tab.files"}}{{with .Fichiers}} <span class="badge">{{.}}</span>{{end}}</a>
 <a{{if eq $o "profiles"}} class="on"{{end}} href="/sites/{{.ID}}/profiles"{{if eq $o "profiles"}} aria-current="page"{{end}}>{{t "ui.site.tab.profiles"}}{{with .Profils}} <span class="badge">{{.}}</span>{{end}}</a>
 <a{{if eq $o "credentials"}} class="on"{{end}} href="/sites/{{.ID}}/credentials"{{if eq $o "credentials"}} aria-current="page"{{end}}>{{t "ui.site.tab.credentials"}}{{with .Identifiants}} <span class="badge">{{.}}</span>{{end}}</a>

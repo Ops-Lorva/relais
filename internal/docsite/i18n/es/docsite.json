@@ -223,5 +223,11 @@
   "sitedoc.ports.none": "Ningún puerto ni interfaz",
   "sitedoc.ports.target": "Equipo o texto",
   "sitedoc.rack.free_unit": "libre",
-  "sitedoc.error.address_twice": "Dirección: ya la usa otra línea"
+  "sitedoc.error.address_twice": "Dirección: ya la usa otra línea",
+  "sitedoc.topology.none": "Ningún enlace documentado",
+  "sitedoc.topology.unlinked": "Sin enlace",
+  "sitedoc.topology.clients.one": "{0} cliente",
+  "sitedoc.topology.clients.other": "{0} clientes",
+  "sitedoc.topology.also": "también conectado a {0}",
+  "sitedoc.topology.via": "vía {0}"
 }

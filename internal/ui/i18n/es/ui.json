@@ -118,5 +118,6 @@
   "ui.scripts.run_on": "Ejecutar en",
   "ui.scripts.run.choose": "Elegir un equipo",
   "ui.scripts.run.none": "Ningún equipo en línea",
-  "ui.scripts.run": "Abrir"
+  "ui.scripts.run": "Abrir",
+  "ui.site.tab.topology": "Topología"
 }

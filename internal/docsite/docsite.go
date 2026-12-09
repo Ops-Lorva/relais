@@ -1,9 +1,11 @@
 // Package docsite est la documentation d'un site, saisie à la main : ses
 // réseaux (VLAN, sous-réseau, passerelle, plage DHCP), ses Wi-Fi et ses
-// équipements (fiche générique, ports et ce qui y est branché). Rien n'y
-// est relevé automatiquement. Quiconque voit le site la lit ; le droit
+// équipements (fiche générique, ports et ce qui y est branché), dont se
+// déduit la topologie de son infrastructure. Rien n'y est relevé
+// automatiquement. Quiconque voit le site la lit ; le droit
 // « Documenter le site » (droits.SiteDocumenter) l'écrit. Les pages
-// vivent sous /sites/{id}/networks, /wifi, /equipment et /racks.
+// vivent sous /sites/{id}/networks, /wifi, /equipment, /topology et
+// /racks.
 package docsite
 
 import (
@@ -76,6 +78,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/equipment/{oid}", ecrire(equipementEnregistrer))
 	mux.HandleFunc("POST /sites/{id}/equipment/{oid}/ports", ecrire(portsEnregistrer))
 	mux.HandleFunc("POST /sites/{id}/equipment/{oid}/retire", ecrire(equipementRetirer))
+	mux.HandleFunc("GET /sites/{id}/topology", avec(topologiePage))
 	mux.HandleFunc("GET /sites/{id}/racks", avec(baiesPage))
 	mux.HandleFunc("GET /sites/{id}/racks/new", ecrire(baiePage))
 	mux.HandleFunc("POST /sites/{id}/racks/new", ecrire(baieEnregistrer))

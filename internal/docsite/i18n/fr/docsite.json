@@ -223,5 +223,11 @@
   "sitedoc.ports.none": "Aucun port ni interface",
   "sitedoc.ports.target": "Équipement ou texte",
   "sitedoc.rack.free_unit": "libre",
-  "sitedoc.error.address_twice": "Adresse : déjà portée par une autre ligne"
+  "sitedoc.error.address_twice": "Adresse : déjà portée par une autre ligne",
+  "sitedoc.topology.none": "Aucun lien documenté",
+  "sitedoc.topology.unlinked": "Sans lien",
+  "sitedoc.topology.clients.one": "{0} client",
+  "sitedoc.topology.clients.other": "{0} clients",
+  "sitedoc.topology.also": "aussi relié à {0}",
+  "sitedoc.topology.via": "via {0}"
 }

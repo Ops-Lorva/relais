@@ -118,5 +118,6 @@
   "ui.scripts.run_on": "Run on",
   "ui.scripts.run.choose": "Choose a device",
   "ui.scripts.run.none": "No device online",
-  "ui.scripts.run": "Open"
+  "ui.scripts.run": "Open",
+  "ui.site.tab.topology": "Topology"
 }

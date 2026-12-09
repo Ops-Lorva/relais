@@ -983,3 +983,47 @@ label.chip{position:relative}
 .pan>header details.menu>.card{width:280px;padding:10px}
 .pan>header details.menu .prow .btn{width:auto;flex:0 0 auto}
 .t fieldset:disabled .cell::placeholder,fieldset:disabled .t .cell::placeholder{color:transparent}
+/* topologie : arbre de l'infrastructure, de haut en bas. Chaque enfant
+   porte sa moitié de la barre qui le relie à ses frères ; des feuilles
+   sœurs s'empilent sous leur parent, le long d'une tige à gauche. */
+.topo{--nw:196px;--fil:color-mix(in srgb,var(--muted) 55%,var(--line));padding:20px 16px 22px;background:var(--sunk)}
+.topo ul{list-style:none;margin:0;padding:0}
+.topo .ilot+.ilot{margin-top:22px;padding-top:22px;border-top:1px dashed var(--line)}
+.topo .arbre{width:max-content;margin:0 auto}
+.topo li{position:relative;display:flex;flex-direction:column;align-items:center;padding:14px 6px 0}
+.topo .arbre>li{padding-top:0}
+.topo ul ul{display:flex;justify-content:center;position:relative;padding-top:14px}
+.topo ul ul::before{content:"";position:absolute;top:0;left:50%;height:14px;border-left:2px solid var(--fil);margin-left:-1px}
+.topo ul ul>li::before,.topo ul ul>li::after{content:"";position:absolute;top:0;width:50%;height:14px;border-top:2px solid var(--fil)}
+.topo ul ul>li::before{right:50%}
+.topo ul ul>li::after{left:50%;border-left:2px solid var(--fil);margin-left:-1px}
+.topo ul ul>li:first-child::before,.topo ul ul>li:last-child::after{border-top:0}
+/* feuilles empilées : tige à 16 px du bord gauche du parent, centré */
+.topo ul.empile{flex-direction:column;align-items:flex-start;padding:10px 0 0 72px}
+.topo ul.empile::before{left:52px;height:10px}
+.topo ul.empile>li{padding:8px 0 0}
+.topo ul.empile>li::before{left:-21px;right:auto;width:21px;height:calc(50% + 4px);border-top:0;border-left:2px solid var(--fil);border-bottom:2px solid var(--fil);border-bottom-left-radius:6px}
+.topo ul.empile>li::after{left:-21px;top:0;bottom:0;width:0;height:auto;border-top:0;margin-left:0}
+.topo ul.empile>li:last-child::after{display:none}
+.topo .amont{position:relative;display:flex;gap:10px;justify-content:center;padding-bottom:14px}
+.topo .amont::after{content:"";position:absolute;left:50%;bottom:0;height:14px;border-left:2px solid var(--fil);margin-left:-1px}
+/* nœud : nom, type, adresse, baie ; liseré à la couleur du type */
+.noeud{position:relative;display:flex;flex-direction:column;gap:1px;width:var(--nw,196px);padding:6px 10px 7px;background:var(--paper);border:1px solid var(--line);border-left:3px solid var(--teinte,var(--line));border-radius:var(--r1);color:var(--ink);text-decoration:none;font-size:12.5px;line-height:1.35}
+a.noeud:hover{border-color:var(--cable);border-left-color:var(--teinte,var(--cable))}
+a.noeud:hover .nom{color:var(--cable)}
+.noeud .nom{font:600 14px/1.3 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.noeud .type,.noeud .n-baie,.noeud .clients{color:var(--muted)}
+.noeud>.mono{font-size:12px}
+.noeud .liaison{display:block;margin:0 0 3px;padding-bottom:4px;border-bottom:1px dashed var(--line);color:var(--muted);font-size:11.5px;overflow-wrap:anywhere}
+.noeud .liaison .mono{color:var(--ink);font-weight:600;font-size:11.5px}
+.noeud .liaison .via{display:block}
+.noeud .aussi{color:var(--loc-ink);font-size:11.5px;margin-top:2px}
+.noeud .aussi .mono{font-size:11.5px;white-space:nowrap}
+.noeud.nomme{border-style:dashed;border-left-width:1px;background:var(--paper)}
+.amont .noeud .liaison{margin:3px 0 0;padding:3px 0 0;border-bottom:0;border-top:1px dashed var(--line)}
+.noeud.t-pare-feu{--teinte:var(--ko)}
+.noeud.t-routeur{--teinte:var(--warn)}
+.noeud.t-switch{--teinte:var(--cable)}
+.noeud.t-borne{--teinte:var(--ok)}
+.topo-seuls{margin-top:var(--gap)}
+.topo-seuls>.corps{display:flex;flex-wrap:wrap;gap:10px}

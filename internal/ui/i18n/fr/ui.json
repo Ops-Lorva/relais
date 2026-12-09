@@ -118,5 +118,6 @@
   "ui.scripts.run_on": "Lancer sur",
   "ui.scripts.run.choose": "Choisir un boîtier",
   "ui.scripts.run.none": "Aucun boîtier en ligne",
-  "ui.scripts.run": "Ouvrir"
+  "ui.scripts.run": "Ouvrir",
+  "ui.site.tab.topology": "Topologie"
 }

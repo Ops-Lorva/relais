@@ -1,0 +1,31 @@
+{{define "contenu"}}{{with .Donnees}}{{$s := .Site}}{{template "tete-site" .Tete}}
+{{- if .Topo.Vide}}<div class="tw"><div class="empty">{{t "sitedoc.topology.none"}}</div></div>
+{{- else}}
+<div class="tw topo">{{range .Topo.Arbres}}<div class="ilot"><ul class="arbre"><li>{{template "topo-noeud" .}}</li></ul></div>{{end}}</div>
+{{- with .Topo.SansLien}}
+<section class="pan topo-seuls"><header><h2>{{t "sitedoc.topology.unlinked"}} <span class="badge">{{len .}}</span></h2></header>
+<div class="corps">{{range .}}<a class="noeud t-{{.Type}}" href="{{$s.CheminEquipements}}/{{.ID}}">{{template "topo-fiche" .}}</a>{{end}}</div></section>
+{{- end}}{{end}}{{end}}{{end}}
+
+{{- /* topo-noeud : un nœud et ses enfants, récursif. Une extrémité nommée
+     (texte libre) n'est pas cliquable. */}}
+{{define "topo-noeud"}}
+{{- if .Amont}}<div class="amont">{{range .Amont}}<div class="noeud nomme"><span class="nom">{{.Texte}}</span>{{template "topo-lien" .Lien}}</div>{{end}}</div>{{end}}
+{{- if .Texte}}<div class="noeud nomme">{{template "topo-lien" .Lien}}<span class="nom">{{.Texte}}</span></div>
+{{- else}}<a class="noeud t-{{.Type}}" href="{{.Chemin}}">{{template "topo-lien" .Lien}}{{template "topo-fiche" .Equipement}}
+{{- with .Clients}}<span class="clients">{{tn "sitedoc.topology.clients" .}}</span>{{end}}
+{{- range .Aussi}}<span class="aussi">{{t "sitedoc.topology.also" .Vers}} <span class="mono">{{.Ports}}</span></span>{{end}}</a>{{end}}
+{{- with .Enfants}}<ul{{if $.Pile}} class="empile"{{end}}>{{range .}}<li>{{template "topo-noeud" .}}</li>{{end}}</ul>{{end}}
+{{- end}}
+
+{{- /* topo-fiche : nom, type, adresse principale et baie d'un équipement. */}}
+{{define "topo-fiche"}}<span class="nom" title="{{.Nom}}">{{.Nom}}</span><span class="type">{{t (print "sitedoc.type." .Genre)}}</span>
+{{- with .Adresse}}<span class="mono">{{.}}</span>{{end}}
+{{- with .Baie}}<span class="n-baie">{{.}}</span>{{end}}{{end}}
+
+{{- /* topo-lien : les ports du lien vers le parent, son support (ou
+     connecteur) et les panneaux traversés. */}}
+{{define "topo-lien"}}{{if .Ports}}<span class="liaison"><span class="mono">{{.Ports}}</span>
+{{- if .Support}} · {{t (print "sitedoc.support." .Support)}}{{else if .Connecteur}} · {{t (print "sitedoc.connector." .Connecteur)}}{{end}}
+{{- with .Via}}<span class="via">{{t "sitedoc.topology.via" $.Panneaux}}</span>{{end}}</span>{{end}}{{end}}
+{{template "contenu" .}}
