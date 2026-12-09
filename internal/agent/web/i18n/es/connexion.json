@@ -1,4 +1,9 @@
 {
+  "box.login.key": "Entrar con la llave de seguridad (tóquela)",
+  "box.login.key.refused": "Llave de seguridad rechazada.",
+  "box.login.key.absent": "No hay ninguna llave de seguridad conectada al dispositivo.",
+  "box.login.key.untouched": "No se tocó la llave a tiempo.",
+  "box.login.key.error": "La llave de seguridad no responde.",
   "box.login.title": "Acceso de técnico",
   "box.login.choose": "Elija su nombre.",
   "box.login.none": "Ningún técnico: el equipo aún no ha recibido la lista del hub.",

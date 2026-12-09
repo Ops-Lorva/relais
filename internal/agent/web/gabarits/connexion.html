@@ -10,6 +10,12 @@
 <a class="btn" href="/connexion">{{t "box.login.other"}}</a>
 </form>
 {{- else}}
+{{- if .Cle}}
+<form class="stack" method="post" action="/connexion/cle">
+<input type="hidden" name="suite" value="{{.Suite}}">
+<button class="btn pri" type="submit">{{t "box.login.key"}}</button>
+</form>
+{{- end}}
 {{- if .Techniciens}}
 <p class="meta">{{t "box.login.choose"}}</p>
 <ul class="list card">

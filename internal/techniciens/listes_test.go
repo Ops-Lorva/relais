@@ -244,3 +244,30 @@ func TestEmpreintePropreAuBoitier(t *testing.T) {
 		t.Fatalf("agent 0.7 : %+v", lc)
 	}
 }
+
+// TestListeClesSecurite : les clés d'accès d'un technicien partent avec
+// lui, sauf celles qu'il a retirées ; rien si le hub n'en gère pas.
+func TestListeClesSecurite(t *testing.T) {
+	ctx := context.Background()
+	d := apptest.Deps(t)
+	nord := creerSite(t, d, "Nord")
+	nina := creerUtilisateur(t, d, "nina@example.test", "Nina", "technicien", false, nord)
+	choisir(t, d, nina, "58392042")
+	boitier := creerBoitier(t, d, "Relais-01", &nord)
+	if _, err := d.DB.Exec(`INSERT INTO passkeys (utilisateur_id, nom, credential_id, cle_publique, cree_le, retiree_le) VALUES
+		(?, 'Clé A', x'0102', x'a1', 1, NULL), (?, 'Clé B', x'0304', x'a2', 1, 5)`, nina.ID, nina.ID); err != nil {
+		t.Fatal(err)
+	}
+	d.Cfg.RPID = ""
+	if l, err := ListePour(ctx, d, boitier); err != nil || len(l.Liste) != 1 || len(l.Liste[0].Cles) != 0 || l.RP != "" {
+		t.Fatalf("sans clés d'accès : %+v %v", l, err)
+	}
+	d.Cfg.RPID = "relais.example.test"
+	l, err := ListePour(ctx, d, boitier)
+	if err != nil || len(l.Liste) != 1 || l.RP != "relais.example.test" {
+		t.Fatalf("%+v %v", l, err)
+	}
+	if c := l.Liste[0].Cles; len(c) != 1 || c[0].ID != "AQI=" || c[0].Publique != "oQ==" {
+		t.Errorf("clés : %+v", c)
+	}
+}

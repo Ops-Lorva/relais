@@ -33,6 +33,7 @@ const (
 	cleNTP       = "ntp"
 	cleDNS       = "dns_secours"
 	cleWifiGest  = "wifi_gestion" // "1" activé, "0" coupé
+	cleCleDelai  = "cle_delai"    // minutes après le retrait d'une clé de sécurité ; "0" : elle doit rester branchée
 )
 
 // Le réseau du tunnel ne se règle plus ici : /settings/network le change
@@ -70,7 +71,12 @@ var defauts = map[string]string{
 	cleNTP:       "pool.ntp.org",
 	cleDNS:       "1.1.1.1,9.9.9.9",
 	cleWifiGest:  "1",
+	cleCleDelai:  "30",
 }
+
+// DelaisCle : les délais proposés, en minutes, avant de refermer une
+// session ouverte par clé de sécurité une fois la clé retirée.
+var DelaisCle = []int{0, 5, 15, 30, 60}
 
 // etat est l'ensemble des réglages, secrets compris.
 type etat struct {
@@ -83,6 +89,7 @@ type etat struct {
 	NTP             string
 	DNSSecours      string
 	WifiGestion     bool // Wi‑Fi de gestion activé (réglage global)
+	CleDelai        int  // minutes après le retrait d'une clé de sécurité
 
 	wifiMdp string
 }
@@ -110,6 +117,8 @@ func (e *etat) poser(cle, v string) {
 		e.DNSSecours = v
 	case cleWifiGest:
 		e.WifiGestion = v != "0"
+	case cleCleDelai:
+		e.CleDelai, _ = strconv.Atoi(v)
 	}
 }
 
@@ -193,6 +202,7 @@ func (e etat) message() agentproto.Reglages {
 		NTP:             e.NTP,
 		DNSSecours:      dns,
 		WifiDesactive:   !e.WifiGestion,
+		CleDelai:        e.CleDelai,
 	}
 }
 
@@ -230,6 +240,15 @@ func valider(ctx context.Context, f url.Values, e etat) (map[string]string, etat
 	} else {
 		v[cleNTP] = ntp
 	}
+	// Absent d'un formulaire d'avant ce réglage : inchangé.
+	if g(cleCleDelai) == "" {
+		f.Set(cleCleDelai, strconv.Itoa(e.CleDelai))
+	}
+	if n, err := strconv.Atoi(g(cleCleDelai)); err != nil || !slices.Contains(DelaisCle, n) {
+		errs = append(errs, i18n.TC(ctx, "settings.error.key_delay"))
+	} else {
+		v[cleCleDelai] = strconv.Itoa(n)
+	}
 	if dns, ok := listeIP(g(cleDNS)); !ok {
 		errs = append(errs, i18n.TC(ctx, "settings.error.dns"))
 	} else {
@@ -237,7 +256,7 @@ func valider(ctx context.Context, f url.Values, e etat) (map[string]string, etat
 	}
 
 	saisi := e
-	for _, cle := range []string{cleWifiNom, cleWebReseau, cleMajAgent, cleFuseau, cleNTP, cleDNS} {
+	for _, cle := range []string{cleWifiNom, cleWebReseau, cleMajAgent, cleFuseau, cleNTP, cleDNS, cleCleDelai} {
 		saisi.poser(cle, g(cle))
 	}
 	saisi.SSHMdp = v[cleSSHMdp] == "1"

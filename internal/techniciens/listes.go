@@ -89,15 +89,41 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.Tech
 		if err := json.Unmarshal(clair, &e); err != nil {
 			return nil, err
 		}
+		cles, err := clesSecurite(ctx, d, c.u.ID)
+		if err != nil {
+			return nil, err
+		}
 		liste = append(liste, agentproto.Technicien{
 			UtilisateurID: c.u.ID, Identifiant: identifiant, Nom: c.u.Nom,
-			KDF: e.KDF, Empreinte: base64.StdEncoding.EncodeToString(e.Empreinte),
+			KDF: e.KDF, Empreinte: base64.StdEncoding.EncodeToString(e.Empreinte), Cles: cles,
 		})
 	}
 	slices.SortFunc(liste, func(a, b agentproto.Technicien) int {
 		return strings.Compare(a.Identifiant, b.Identifiant)
 	})
 	return liste, nil
+}
+
+// clesSecurite rend les clés d'accès de l'utilisateur, par ancienneté ;
+// aucune si le hub n'en gère pas.
+func clesSecurite(ctx context.Context, d *app.Deps, utilisateurID int64) ([]agentproto.CleSecurite, error) {
+	if d.Cfg.RPID == "" {
+		return nil, nil
+	}
+	rows, err := d.DB.QueryContext(ctx, `SELECT credential_id, cle_publique FROM passkeys WHERE utilisateur_id = ? AND retiree_le IS NULL ORDER BY id`, utilisateurID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var l []agentproto.CleSecurite
+	for rows.Next() {
+		var id, publique []byte
+		if err := rows.Scan(&id, &publique); err != nil {
+			return nil, err
+		}
+		l = append(l, agentproto.CleSecurite{ID: base64.StdEncoding.EncodeToString(id), Publique: base64.StdEncoding.EncodeToString(publique)})
+	}
+	return l, rows.Err()
 }
 
 // ListePour rend la liste à envoyer au boîtier, sans version : pour un
@@ -115,7 +141,7 @@ func ListePour(ctx context.Context, d *app.Deps, boitierID int64) (agentproto.Te
 		return agentproto.Techniciens{}, err
 	}
 	if agentproto.AgentSansPINBoitier(version) {
-		return agentproto.Techniciens{Liste: liste}, nil
+		return agentproto.Techniciens{Liste: liste, RP: d.Cfg.RPID}, nil
 	}
 	cle, err := cleBoitier(ctx, d, boitierID)
 	if err != nil {
@@ -128,7 +154,7 @@ func ListePour(ctx context.Context, d *app.Deps, boitierID int64) (agentproto.Te
 		}
 		liste[i].Empreinte = base64.StdEncoding.EncodeToString(pin.Envelopper(cle, e))
 	}
-	return agentproto.Techniciens{Liste: liste, Enveloppe: true, Cle: base64.StdEncoding.EncodeToString(cle)}, nil
+	return agentproto.Techniciens{Liste: liste, Enveloppe: true, Cle: base64.StdEncoding.EncodeToString(cle), RP: d.Cfg.RPID}, nil
 }
 
 // cleBoitier rend la clé propre au boîtier, tirée et scellée au premier

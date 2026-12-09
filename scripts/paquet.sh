@@ -72,6 +72,7 @@ copier "$DEPLOY/systeme/relais-maj-confiance.path" "$UNITES/relais-maj-confiance
 copier "$DEPLOY/systeme/relais-maj-confiance.service" "$UNITES/relais-maj-confiance.service" 0644
 copier "$DEPLOY/systeme/50-relais.rules" /usr/share/polkit-1/rules.d/50-relais.rules 0644
 copier "$DEPLOY/systeme/70-relais-console.rules" /usr/lib/udev/rules.d/70-relais-console.rules 0644
+copier "$DEPLOY/systeme/71-relais-cle.rules" /usr/lib/udev/rules.d/71-relais-cle.rules 0644
 copier "$DEPLOY/systeme/modules-relais.conf" /usr/lib/modules-load.d/relais.conf 0644
 copier "$DEPLOY/systeme/sshd-relais.conf" /etc/ssh/sshd_config.d/50-relais.conf 0644
 copier "$DEPLOY/systeme/sudoers-relais" /etc/sudoers.d/relais 0440

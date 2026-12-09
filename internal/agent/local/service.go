@@ -74,6 +74,12 @@ type Service interface {
 	// ErrRefuse sinon. source : adresse du poste (page web), vide sinon.
 	// L'entrée ou le refus part au hub.
 	EntrerTechnicien(identifiant, pin, origine, source string) (Identite, error)
+	// CleBranchee dit si une clé de sécurité est branchée sur le boîtier.
+	CleBranchee() bool
+	// EntrerParCle ouvre le mode technicien à celui dont la clé de
+	// sécurité est branchée, une fois la clé touchée ; ErrRefuse pour une
+	// clé qui n'est celle de personne. L'entrée ou le refus part au hub.
+	EntrerParCle(ctx context.Context, origine string) (Identite, error)
 	// Reglages rend les réglages globaux, en lecture seule.
 	Reglages() agentproto.Reglages
 	Profils() (agentproto.Profils, agentproto.ProfilEtat)
@@ -217,6 +223,19 @@ func (s *service) EntrerTechnicien(identifiant, pin, origine, source string) (Id
 	}
 	if mt.Action != "entree" {
 		return Identite{}, ErrRefuse
+	}
+	return Identite{UtilisateurID: mt.UtilisateurID, Identifiant: mt.Identifiant, Nom: mt.Nom, Origine: origine}, nil
+}
+
+func (s *service) CleBranchee() bool { return agent.CleBranchee() }
+
+func (s *service) EntrerParCle(ctx context.Context, origine string) (Identite, error) {
+	mt, err := agent.EntrerParCle(ctx, s.c.Dossier, origine, time.Now())
+	if errors.Is(err, agent.ErrCleRefusee) {
+		return Identite{}, ErrRefuse
+	}
+	if err != nil {
+		return Identite{}, err
 	}
 	return Identite{UtilisateurID: mt.UtilisateurID, Identifiant: mt.Identifiant, Nom: mt.Nom, Origine: origine}, nil
 }

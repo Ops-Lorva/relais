@@ -58,6 +58,7 @@ func interfaceDe(ctx context.Context) string {
 // chaque requête ; sans certificat (web/cert.pem), eth0 n'est pas servi.
 func Servir(ctx context.Context, s local.Service, dossier string, wifi, eth0 func() []netip.Addr) error {
 	a := nouvelleAppli(s, dossier)
+	go a.sessions.surveillerCle(ctx, s.CleBranchee)
 	h := a.gestionnaire()
 	serveurs := []*http.Server{
 		{Addr: adresseHTTP, Handler: a.aiguillerHTTP(h, wifi, eth0)},

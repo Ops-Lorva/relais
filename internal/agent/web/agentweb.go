@@ -7,6 +7,7 @@ package web
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 	"github.com/Ops-Lorva/relais/internal/statique"
@@ -22,7 +23,9 @@ type appli struct {
 }
 
 func nouvelleAppli(s local.Service, dossier string) *appli {
-	return &appli{s: s, dossier: dossier, sessions: nouvellesSessions()}
+	a := &appli{s: s, dossier: dossier, sessions: nouvellesSessions()}
+	a.sessions.delaiCle = func() time.Duration { return time.Duration(s.Reglages().CleDelai) * time.Minute }
+	return a
 }
 
 // Nouveau rend le gestionnaire de la page web locale. Une requête sans

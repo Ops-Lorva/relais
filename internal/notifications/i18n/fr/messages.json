@@ -1,6 +1,8 @@
 {
   "notifications.open": "Ouvrir dans Relais",
   "notifications.invitation.button": "Choisir mon mot de passe",
+  "notifications.detail.moyen": "Moyen",
+  "notifications.value.moyen.cle": "Clé de sécurité",
   "notifications.detail.action": "Action",
   "notifications.detail.origine": "Origine",
   "notifications.detail.raison": "Raison",

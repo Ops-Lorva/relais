@@ -125,7 +125,7 @@ for f in ./usr/bin/relais-agent ./usr/lib/systemd/system/relais-agent.service \
 	./usr/lib/systemd/system/relais-web.socket ./usr/lib/systemd/system/relais-web@.service \
 	./usr/lib/systemd/system/relais-script@.service ./usr/lib/systemd/system/relais-maj.path \
 	./usr/lib/systemd/system/relais-maj.service \
-	./usr/share/polkit-1/rules.d/50-relais.rules ./usr/lib/udev/rules.d/70-relais-console.rules \
+	./usr/share/polkit-1/rules.d/50-relais.rules ./usr/lib/udev/rules.d/70-relais-console.rules ./usr/lib/udev/rules.d/71-relais-cle.rules \
 	./etc/ssh/sshd_config.d/50-relais.conf ./etc/sudoers.d/relais \
 	./etc/apt/apt.conf.d/52relais-unattended ./usr/lib/modules-load.d/relais.conf \
 	./usr/share/doc/relais-agent/copyright; do

@@ -135,6 +135,9 @@ unites() {
 	if a_systemd; then
 		systemctl --system daemon-reload >/dev/null || true
 		udevadm control --reload-rules >/dev/null 2>&1 || true
+		# Une clé de sécurité déjà branchée reçoit ses droits sans attendre
+		# d'être rebranchée.
+		udevadm trigger --subsystem-match=hidraw --action=change >/dev/null 2>&1 || true
 		# La garde du Wi‑Fi de gestion (rechargée : garde.nft a pu changer)
 		# avant l'agent et son point d'accès.
 		deb-systemd-invoke restart relais-garde.service >/dev/null || true

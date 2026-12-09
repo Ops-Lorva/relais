@@ -24,6 +24,7 @@ type Faux struct {
 	CodeAppairage    string // code accepté par Appairer (normalisé)
 	ListeTechniciens []agentproto.Technicien
 	PINs             map[string]string // identifiant → PIN
+	Cle              string            // identifiant du technicien dont la clé de sécurité est branchée
 	ValeursReglages  agentproto.Reglages
 	ListeProfils     agentproto.Profils
 	EtatProfil       agentproto.ProfilEtat
@@ -70,6 +71,24 @@ func (f *Faux) Techniciens() []agentproto.Technicien {
 		l[i] = agentproto.Technicien{UtilisateurID: t.UtilisateurID, Identifiant: t.Identifiant, Nom: t.Nom}
 	}
 	return l
+}
+
+func (f *Faux) CleBranchee() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Cle != ""
+}
+
+// EntrerParCle ouvre au technicien dont l'identifiant est Cle.
+func (f *Faux) EntrerParCle(_ context.Context, origine string) (Identite, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, t := range f.ListeTechniciens {
+		if t.Identifiant == f.Cle {
+			return Identite{UtilisateurID: t.UtilisateurID, Identifiant: t.Identifiant, Nom: t.Nom, Origine: origine}, nil
+		}
+	}
+	return Identite{}, ErrRefuse
 }
 
 func (f *Faux) EntrerTechnicien(identifiant, pin, origine, _ string) (Identite, error) {

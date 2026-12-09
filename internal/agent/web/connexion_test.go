@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agent"
 	"github.com/Ops-Lorva/relais/internal/agent/local"
@@ -70,5 +71,62 @@ func TestBlocageAffiche(t *testing.T) {
 	contient(t, corps, "Trop d&#39;essais", `http-equiv="refresh"`)
 	if !strings.Contains(corps, "30") {
 		t.Fatalf("délai absent :\n%s", corps)
+	}
+}
+
+// TestConnexionParCle : clé branchée, la page propose d'entrer avec ; la
+// session tient tant que la clé est là, puis le délai réglé sur le hub.
+func TestConnexionParCle(t *testing.T) {
+	f := fauxTest()
+	a := nouvelleAppli(f, t.TempDir())
+	n := time.Unix(1796227200, 0)
+	a.sessions.maintenant = func() time.Time { return n }
+	c := nouveauClient(t, a.gestionnaire(), "wifi")
+	c.langue = "fr"
+	absent(t, c.get("/connexion").Body.String(), `action="/connexion/cle"`)
+	if w := c.post("/connexion/cle", url.Values{}); w.Code != http.StatusForbidden || c.cookies[nomCookieSession] != nil {
+		t.Fatalf("sans clé : %d", w.Code)
+	}
+
+	f.Cle = "jdupont"
+	contient(t, c.get("/connexion").Body.String(), `action="/connexion/cle"`, "clé de sécurité")
+	if w := c.post("/connexion/cle", url.Values{"suite": {"/reseau"}}); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/reseau" {
+		t.Fatalf("clé : %d %q", w.Code, w.Header().Get("Location"))
+	}
+	ouverte := func() bool { return strings.Contains(c.get("/").Body.String(), `action="/deconnexion"`) }
+	if !ouverte() {
+		t.Fatal("session non ouverte")
+	}
+	// Clé branchée : la session tient.
+	n = n.Add(10 * time.Minute)
+	a.sessions.regarderCle(true)
+	if !ouverte() {
+		t.Fatal("session fermée, clé branchée")
+	}
+	// Clé retirée, délai de 5 min : tient 4 min, plus après 6.
+	f.ValeursReglages.CleDelai = 5
+	n = n.Add(4 * time.Minute)
+	a.sessions.regarderCle(false)
+	if !ouverte() {
+		t.Fatal("session fermée avant le délai")
+	}
+	n = n.Add(2 * time.Minute)
+	if ouverte() {
+		t.Fatal("session ouverte après le délai, sans regard")
+	}
+
+	// Délai nul : la clé doit rester branchée. Une session par PIN n'en
+	// dépend pas.
+	f.ValeursReglages.CleDelai = 0
+	c.post("/connexion/cle", url.Values{})
+	parPIN := nouveauClient(t, a.gestionnaire(), "wifi")
+	parPIN.post("/connexion", url.Values{"identifiant": {"jdupont"}, "pin": {"482193"}})
+	n = n.Add(10 * time.Second)
+	a.sessions.regarderCle(false)
+	if ouverte() {
+		t.Error("session ouverte, clé retirée")
+	}
+	if !strings.Contains(parPIN.get("/").Body.String(), `action="/deconnexion"`) {
+		t.Error("session par PIN fermée au retrait de la clé")
 	}
 }

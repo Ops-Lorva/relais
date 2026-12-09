@@ -19,6 +19,7 @@
 <option value="tous"{{if eq .WebReseauClient "tous"}} selected{{end}}>{{t "settings.common.web_access.all"}}</option>
 <option value="non"{{if eq .WebReseauClient "non"}} selected{{end}}>{{t "settings.common.web_access.none"}}</option></select>
 <label for="f-fuseau">{{t "settings.common.timezone"}}</label><select class="sel" id="f-fuseau" name="fuseau">{{$f := .Fuseau}}{{range .Fuseaux}}<option{{if eq . $f}} selected{{end}}>{{.}}</option>{{end}}</select>
+<label for="f-cle_delai">{{t "settings.common.key_delay"}}</label><select class="sel" id="f-cle_delai" name="cle_delai">{{$c := .CleDelai}}{{range .DelaisCle}}<option value="{{.}}"{{if eq . $c}} selected{{end}}>{{if .}}{{t "settings.common.key_delay.minutes" .}}{{else}}{{t "settings.common.key_delay.now"}}{{end}}</option>{{end}}</select>
 <span class="grp">{{t "settings.common.backup"}}</span>
 <label for="f-ntp">{{t "settings.common.ntp"}}</label><input class="in" id="f-ntp" name="ntp" value="{{.NTP}}" required>
 <label for="f-dns_secours">{{t "settings.common.dns"}}</label><input class="in" id="f-dns_secours" name="dns_secours" value="{{.DNSSecours}}">

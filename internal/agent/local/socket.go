@@ -675,6 +675,14 @@ func (c *client) EntrerTechnicien(identifiant, pin, origine, _ string) (Identite
 	return id, err
 }
 
+// La clé de sécurité n'ouvre que la page web du boîtier : la socket ne
+// la porte pas.
+func (c *client) CleBranchee() bool { return false }
+
+func (c *client) EntrerParCle(context.Context, string) (Identite, error) {
+	return Identite{}, ErrRefuse
+}
+
 func (c *client) Reglages() agentproto.Reglages { return lire[agentproto.Reglages](c, "reglages") }
 
 func (c *client) Profils() (agentproto.Profils, agentproto.ProfilEtat) {

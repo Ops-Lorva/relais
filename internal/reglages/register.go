@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -59,6 +60,7 @@ type vuePage struct {
 	Parc        int // boîtiers non révoqués
 	Retard      string
 	Fuseaux     []string
+	DelaisCle   []int
 	Application []ligneApplication
 	NouveauMdp  string // mot de passe Wi‑Fi tiré, affiché une fois
 	Agent       template.HTML
@@ -81,7 +83,7 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code 
 
 func afficherAvec(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code int, message, nouveauMdp string) {
 	ctx := r.Context()
-	v := vuePage{etat: e, Fuseaux: Fuseaux, NouveauMdp: nouveauMdp}
+	v := vuePage{etat: e, Fuseaux: Fuseaux, DelaisCle: DelaisCle, NouveauMdp: nouveauMdp}
 	// Le compteur suit la version en base, pas celle d'un formulaire refusé.
 	courante, err := lire(ctx, d)
 	if err != nil {
@@ -140,7 +142,7 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 // envoie (champ carte) ; sans carte, le formulaire porte tout.
 var champsCartes = map[string][]string{
 	"wifi":    {cleWifiNom, cleWifiMdp},
-	"systeme": {cleSSHMdp, cleWebReseau, cleFuseau, cleNTP, cleDNS},
+	"systeme": {cleSSHMdp, cleWebReseau, cleFuseau, cleNTP, cleDNS, cleCleDelai},
 	"agent":   {cleMajAgent},
 }
 
@@ -160,7 +162,7 @@ func carte(f url.Values, e etat) (url.Values, bool) {
 		ssh = "1"
 	}
 	c := url.Values{cleWifiNom: {e.WifiNom}, cleSSHMdp: {ssh}, cleWebReseau: {e.WebReseauClient}, cleMajAgent: {e.MajAgent},
-		cleFuseau: {e.Fuseau}, cleNTP: {e.NTP}, cleDNS: {e.DNSSecours}}
+		cleFuseau: {e.Fuseau}, cleNTP: {e.NTP}, cleDNS: {e.DNSSecours}, cleCleDelai: {strconv.Itoa(e.CleDelai)}}
 	for _, k := range champs {
 		c[k] = f[k]
 	}

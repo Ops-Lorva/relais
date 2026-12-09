@@ -92,9 +92,13 @@ func (s *service) modeTechnicien(ctx context.Context, boitierID int64, mt agentp
 	if err := journal.Ecrire(ctx, s.d.DB, &id, nom, &boitierID, action, detail); err != nil {
 		return err
 	}
+	precisions := map[string]string{"action": mt.Action, "origine": mt.Origine}
+	if mt.Moyen == "cle" {
+		precisions["moyen"] = mt.Moyen
+	}
 	s.d.Evenements.Publier(evenements.Evenement{
 		Type: evenements.BoitierTechnicien, Quand: time.Now(), BoitierID: &boitierID, SujetID: &id, ActeurID: &id, Acteur: nom,
-		Detail: map[string]string{"action": mt.Action, "origine": mt.Origine},
+		Detail: precisions,
 	})
 	return nil
 }

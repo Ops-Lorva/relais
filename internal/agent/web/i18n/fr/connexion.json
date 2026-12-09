@@ -1,4 +1,9 @@
 {
+  "box.login.key": "Entrer avec la clé de sécurité (touchez-la)",
+  "box.login.key.refused": "Clé de sécurité refusée.",
+  "box.login.key.absent": "Aucune clé de sécurité branchée sur le boîtier.",
+  "box.login.key.untouched": "La clé n'a pas été touchée à temps.",
+  "box.login.key.error": "La clé de sécurité ne répond pas.",
   "box.login.title": "Connexion technicien",
   "box.login.choose": "Choisissez votre nom.",
   "box.login.none": "Aucun technicien : le boîtier n'a pas encore reçu la liste du hub.",

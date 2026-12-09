@@ -348,6 +348,10 @@ type Reglages struct {
 	// WifiDesactive coupe le Wi‑Fi de gestion de ce boîtier (réglage
 	// global ou surcharge du boîtier). Absent : activé.
 	WifiDesactive bool `json:"wifi_desactive,omitempty"`
+	// CleDelai : minutes pendant lesquelles une session ouverte par clé de
+	// sécurité tient après le retrait de la clé ; 0 : la clé doit rester
+	// branchée.
+	CleDelai int `json:"cle_delai,omitempty"`
 }
 
 // ReglagesOK accuse réception des réglages appliqués.
@@ -392,6 +396,16 @@ type Techniciens struct {
 	// communes, comme un hub 0.7.
 	Enveloppe bool   `json:"enveloppe,omitempty"`
 	Cle       string `json:"cle,omitempty"`
+	// RP : nom du hub pour lequel les clés de sécurité des techniciens ont
+	// été enregistrées ; absent si le hub n'en gère pas.
+	RP string `json:"rp,omitempty"`
+}
+
+// CleSecurite est une clé de sécurité d'un technicien : l'identifiant de
+// sa clé d'accès et sa clé publique (COSE), en base64 standard.
+type CleSecurite struct {
+	ID       string `json:"id"`
+	Publique string `json:"publique"`
 }
 
 // Technicien est un utilisateur autorisé sur le boîtier, avec l'empreinte
@@ -402,6 +416,9 @@ type Technicien struct {
 	Nom           string         `json:"nom"`
 	KDF           pin.Parametres `json:"kdf"`
 	Empreinte     string         `json:"empreinte"`
+	// Cles : ses clés de sécurité ; branchée sur le boîtier, l'une d'elles
+	// ouvre le mode technicien sans PIN.
+	Cles []CleSecurite `json:"cles,omitempty"`
 }
 
 // TechniciensOK accuse réception d'une liste de techniciens.
@@ -418,6 +435,8 @@ type ModeTechnicien struct {
 	Action        string `json:"action"`  // "entree" | "sortie" | "refus"
 	Origine       string `json:"origine"` // "local" | "ssh" | "web"
 	Quand         int64  `json:"quand"`
+	// Moyen : "cle" pour une clé de sécurité ; absent : PIN.
+	Moyen string `json:"moyen,omitempty"`
 }
 
 // FichierPreparer demande au boîtier de télécharger un fichier et de le

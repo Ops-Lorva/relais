@@ -1,0 +1,4 @@
+# Clé de sécurité FIDO branchée sur le boîtier : l'agent (groupe relais)
+# lui parle pour ouvrir le mode technicien sans PIN. udev marque ces
+# périphériques ID_FIDO_TOKEN (60-fido-id.rules).
+ACTION!="remove", SUBSYSTEM=="hidraw", ENV{ID_FIDO_TOKEN}=="1", GROUP="relais", MODE="0660"

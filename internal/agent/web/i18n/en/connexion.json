@@ -1,4 +1,9 @@
 {
+  "box.login.key": "Enter with the security key (touch it)",
+  "box.login.key.refused": "Security key refused.",
+  "box.login.key.absent": "No security key plugged into the device.",
+  "box.login.key.untouched": "The key was not touched in time.",
+  "box.login.key.error": "The security key is not responding.",
   "box.login.title": "Technician sign-in",
   "box.login.choose": "Choose your name.",
   "box.login.none": "No technician: the box has not received the list from the hub yet.",
