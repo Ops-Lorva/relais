@@ -208,9 +208,11 @@ type vueFichiers struct {
 	Plans            int
 	Lignes           []fichierSite
 	PeutDeposer      bool
-	Precedente       string
-	Suivante         string
-	Envoi            *envoi
+	// Depot : fenêtre de dépôt rendue ouverte (?add=1, sans script).
+	Depot      bool
+	Precedente string
+	Suivante   string
+	Envoi      *envoi
 }
 
 // durees sont les fenêtres de service proposées pour un envoi, en heures
@@ -323,6 +325,7 @@ func afficherFichiers(w http.ResponseWriter, r *http.Request, d *app.Deps, code 
 	}
 	u := app.UtilisateurDe(ctx)
 	v.PeutDeposer = auth.PeutAgir(u, &t.ID) && u.Peut(droits.FichiersSite)
+	v.Depot = v.PeutDeposer && p.Get("add") == "1"
 	if p.Get("side") == "send" && f != 0 && v.PeutDeposer {
 		e := &envoi{Durees: durees}
 		e.Fichier = tous[slices.IndexFunc(tous, func(x fichierSite) bool { return x.ID == f })]

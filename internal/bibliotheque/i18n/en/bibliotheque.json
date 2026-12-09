@@ -51,7 +51,7 @@
   "library.error.other_site": "A folder stays in its tree: the library or its site",
   "library.results.folder": "Results",
   "library.configurations.folder": "Configurations",
-  "library.plans.folder": "Maps",
+  "library.plans.folder": "Documentation",
   "library.results.badge": "Script results",
   "library.results.set": "Store script results here",
   "library.error.results_site": "Results go to a library folder",

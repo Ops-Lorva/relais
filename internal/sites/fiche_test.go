@@ -16,6 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
+	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
 // fichiersSite range dans le site 1 une configuration sensible déposée
@@ -100,6 +101,29 @@ func TestFichiersDuSite(t *testing.T) {
 	_ = config
 	_ = resultat
 	_ = autre
+}
+
+// TestFenetreDepot : « Déposer » ouvre une fenêtre (dossier en segments,
+// fichier) ; sans script, ?add=1 la rend ouverte par le serveur. Qui ne
+// peut pas déposer n'a ni le bouton ni la fenêtre.
+func TestFenetreDepot(t *testing.T) {
+	_, mux := preparer(t)
+	b := faire(t, mux, marcNord, "GET", "/sites/1/files", nil).Body.String()
+	for _, m := range []string{`href="/sites/1/files?add=1" data-ouvre="deposer"`, `<dialog class="dlg" id="deposer" data-fenetre>`,
+		`enctype="multipart/form-data" data-elevation-si="dossier=configs"`, `name="dossier" value="configs" checked>`, `type="file" name="fichier" required`} {
+		if !strings.Contains(b, m) {
+			t.Errorf("fenêtre de dépôt : %q absent", m)
+		}
+	}
+	if b := faire(t, mux, marcNord, "GET", "/sites/1/files?add=1", nil).Body.String(); !strings.Contains(b, `<dialog class="dlg" id="deposer" data-fenetre open>`) {
+		t.Error("?add=1 : fenêtre fermée")
+	}
+	sansDepot := droits.Technicien()
+	delete(sansDepot, droits.FichiersSite)
+	lectureNord := &app.Utilisateur{ID: 6, Nom: "Lou", Role: "technicien", Droits: sansDepot, Sites: []int64{1}}
+	if b := faire(t, mux, lectureNord, "GET", "/sites/1/files?add=1", nil).Body.String(); strings.Contains(b, `id="deposer"`) || strings.Contains(b, "?add=1") {
+		t.Error("dépôt proposé sans le droit")
+	}
 }
 
 // TestFichiersCadenas : un fichier d'un dossier sensible porte le cadenas
@@ -275,7 +299,7 @@ func TestDeposerPlan(t *testing.T) {
 	}
 	b := faire(t, mux, marcNord, "GET", "/sites/1/files?d=plans", nil).Body.String()
 	voir := `href="/library/files/` + strconv.FormatInt(id, 10) + `/download?view=1"`
-	for _, m := range []string{"etage-1.png", voir, `aria-pressed="true">Plans 1</a>`, `<option value="plans" selected>`} {
+	for _, m := range []string{"etage-1.png", voir, `aria-pressed="true">Documentation 1</a>`, `name="dossier" value="plans" checked>`} {
 		if !strings.Contains(b, m) {
 			t.Errorf("%q absent du filtre Plans :\n%s", m, b)
 		}

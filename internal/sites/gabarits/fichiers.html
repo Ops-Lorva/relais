@@ -1,10 +1,19 @@
 {{define "contenu"}}{{with .Donnees}}{{$v := .}}{{$base := print "/sites/" .Tete.ID "/files"}}{{template "tete-site" .Tete}}
 {{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
-<div class="filters"><div class="seg" role="group" aria-label="{{t "sites.files.folder"}}"><a href="{{$base}}{{with .Q}}?q={{.}}{{end}}" aria-pressed="{{eq .D ""}}">{{t "sites.files.all"}}</a><a href="{{$base}}?d=configs{{with .Q}}&amp;q={{.}}{{end}}" aria-pressed="{{eq .D "configs"}}">{{t "sites.files.configs"}} {{.Configs}}</a><a href="{{$base}}?d=plans{{with .Q}}&amp;q={{.}}{{end}}" aria-pressed="{{eq .D "plans"}}">{{t "sites.files.plans"}} {{.Plans}}</a><a href="{{$base}}?d=results{{with .Q}}&amp;q={{.}}{{end}}" aria-pressed="{{eq .D "results"}}">{{t "sites.files.results"}} {{.Results}}</a></div>
+<div class="barre"><div class="seg" role="group" aria-label="{{t "sites.files.folder"}}"><a href="{{$base}}{{with .Q}}?q={{.}}{{end}}" aria-pressed="{{eq .D ""}}">{{t "sites.files.all"}}</a><a href="{{$base}}?d=configs{{with .Q}}&amp;q={{.}}{{end}}" aria-pressed="{{eq .D "configs"}}">{{t "sites.files.configs"}} {{.Configs}}</a><a href="{{$base}}?d=plans{{with .Q}}&amp;q={{.}}{{end}}" aria-pressed="{{eq .D "plans"}}">{{t "sites.files.plans"}} {{.Plans}}</a><a href="{{$base}}?d=results{{with .Q}}&amp;q={{.}}{{end}}" aria-pressed="{{eq .D "results"}}">{{t "sites.files.results"}} {{.Results}}</a></div>
 <form class="search" method="get" action="{{$base}}" role="search">{{with .D}}<input type="hidden" name="d" value="{{.}}">{{end}}<svg aria-hidden="true"><use href="#i-search"/></svg><input name="q" value="{{.Q}}" placeholder="{{t "sites.files.search"}}" aria-label="{{t "sites.files.search"}}" maxlength="100"></form>
-{{- if .PeutDeposer}}<details class="conf" style="margin-left:auto"><summary class="btn">{{t "sites.files.upload"}}</summary><form class="inl" method="post" action="{{$base}}" enctype="multipart/form-data" data-elevation-si="dossier=configs"><select class="sel" name="dossier" aria-label="{{t "sites.files.folder"}}"><option value="configs">{{t "sites.files.configs"}}</option><option value="plans"{{if eq .D "plans"}} selected{{end}}>{{t "sites.files.plans"}}</option><option value="results">{{t "sites.files.results"}}</option></select><input type="file" name="fichier" required aria-label="{{t "sites.files.upload"}}"><button class="btn sm pri" type="submit">{{t "sites.files.upload.go"}}</button></form></details>{{end}}</div>
+{{- if .PeutDeposer}}<div class="r"><a class="btn pri" href="{{$base}}?add=1" data-ouvre="deposer"><span class="plus-i">+</span>{{t "sites.files.upload.go"}}</a></div>{{end}}</div>
+{{- /* Fenêtre de dépôt : ouverte par fenetre.js, ou rendue ouverte par le
+     serveur (?add=1) sans script. */}}
+{{- if .PeutDeposer}}
+<dialog class="dlg" id="deposer" data-fenetre{{if .Depot}} open{{end}}><form method="post" action="{{$base}}" enctype="multipart/form-data" data-elevation-si="dossier=configs">
+<header><h3>{{t "sites.files.upload"}}</h3><a class="x" href="{{$base}}" data-fermer aria-label="{{t "sites.form.cancel"}}">×</a></header>
+<div class="corps"><div class="seg modes" role="radiogroup" aria-label="{{t "sites.files.folder"}}"><label><input type="radio" name="dossier" value="configs"{{if not (eq .D "plans" "results")}} checked{{end}}>{{t "sites.files.configs"}}</label><label><input type="radio" name="dossier" value="plans"{{if eq .D "plans"}} checked{{end}}>{{t "sites.files.plans"}}</label><label><input type="radio" name="dossier" value="results"{{if eq .D "results"}} checked{{end}}>{{t "sites.files.results"}}</label></div>
+<input class="in" type="file" name="fichier" required aria-label="{{t "sites.files.upload"}}"></div>
+<footer><div class="r"><a class="btn" href="{{$base}}" data-fermer>{{t "sites.form.cancel"}}</a><button class="btn pri" type="submit">{{t "sites.files.upload.go"}}</button></div></footer>
+</form></dialog>{{end}}
 {{- if .Lignes}}
-<div class="tw"><table class="t">
+<div class="tw"><table class="t dense">
 <thead><tr><th>{{t "sites.files.col.file"}}</th><th class="hide-s">{{t "sites.files.folder"}}</th><th class="hide-s">{{t "sites.files.col.device"}}</th><th class="hide-s">{{t "sites.files.col.by"}}</th><th>{{t "sites.files.col.date"}}</th><th class="num hide-s">{{t "sites.files.col.size"}}</th><th><span class="sr">{{t "sites.files.col.actions"}}</span></th></tr></thead>
 <tbody>
 {{- range .Lignes}}
