@@ -1,6 +1,7 @@
 package docsite
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -11,71 +12,170 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/fiche"
-	"github.com/Ops-Lorva/relais/internal/i18n"
-	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
 // CheminBaies rend l'adresse de l'onglet Baies du site.
 func (s site) CheminBaies() string { return "/sites/" + strconv.FormatInt(s.ID, 10) + "/racks" }
+
+// ligneBaie est une ligne de la liste des baies : la baie et son
+// occupation unité par unité, de U1 à la plus haute (« e » équipement,
+// « p » panneau, « a » énergie, « r » réservé, vide si libre).
+type ligneBaie struct {
+	Baie
+	Bandeau []string
+}
+
+// bandeau rend l'occupation de la baie b, unité par unité.
+func bandeau(b Baie, equipements []Equipement, reserves []Reserve) []string {
+	l := make([]string, b.Hauteur)
+	poser := func(position, hauteur int, c string) {
+		for k := position; k < position+hauteur && k <= b.Hauteur; k++ {
+			if k >= 1 {
+				l[k-1] = c
+			}
+		}
+	}
+	for _, e := range equipements {
+		if e.BaieID != b.ID || e.PositionU < 1 {
+			continue
+		}
+		c := "e"
+		switch {
+		case e.Type == "panneau":
+			c = "p"
+		case e.Type == "onduleur" || e.Variante == "multiprise":
+			c = "a"
+		}
+		poser(e.PositionU, e.HauteurU, c)
+	}
+	for _, x := range reserves {
+		poser(x.PositionU, x.HauteurU, "r")
+	}
+	return l
+}
+
+// reservesDuSite rend les espaces réservés des baies du site, par baie.
+func reservesDuSite(ctx context.Context, d *app.Deps, siteID int64) (map[int64][]Reserve, error) {
+	rows, err := d.DB.QueryContext(ctx, `SELECT x.baie_id, x.id, x.libelle, x.position_u, x.hauteur_u FROM site_baie_reserves x
+		JOIN site_baies b ON b.id = x.baie_id WHERE b.site_id = ? AND x.retire_le IS NULL`, siteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	m := map[int64][]Reserve{}
+	for rows.Next() {
+		var baie int64
+		var x Reserve
+		if err := rows.Scan(&baie, &x.ID, &x.Libelle, &x.PositionU, &x.HauteurU); err != nil {
+			return nil, err
+		}
+		m[baie] = append(m[baie], x)
+	}
+	return m, rows.Err()
+}
+
+// saisieBaies est la fenêtre rendue ouverte de la liste des baies
+// (« baie » ou « serie », vide : aucune) et sa saisie.
+type saisieBaies struct {
+	Fenetre string
+	Baie    Baie
+	// Hauteur : la saisie, telle quelle.
+	Hauteur string
+	Serie   serieSaisie
+}
+
+// serieSaisie est la saisie d'une création en série, telle quelle.
+type serieSaisie struct {
+	Prefixe, Premier, Nombre, Hauteur, Emplacement string
+}
+
+// Apercu rend les noms extrêmes de la série saisie (« IDF-12 … IDF-43 »),
+// vide si la saisie ne se lit pas.
+func (x serieSaisie) Apercu() string {
+	premier, err := strconv.Atoi(strings.TrimSpace(x.Premier))
+	nombre := entier(x.Nombre)
+	if err != nil || premier < 0 || nombre < 1 || nombre > SerieMax {
+		return ""
+	}
+	noms := Serie{Prefixe: strings.TrimSpace(x.Prefixe), Premier: premier, Nombre: nombre}.Noms()
+	if len(noms) == 1 {
+		return noms[0]
+	}
+	return noms[0] + " … " + noms[len(noms)-1]
+}
+
+type baiesDonnees struct {
+	Tete   fiche.TeteSite
+	Site   site
+	Baies  []ligneBaie
+	Saisie saisieBaies
+}
 
 func baiesPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
 		return
 	}
-	l, err := Baies(r.Context(), d, s.ID)
+	afficherBaies(w, r, d, s, saisieBaies{}, nil)
+}
+
+// afficherBaies rend la liste des baies, avec la fenêtre de x ouverte.
+func afficherBaies(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, x saisieBaies, erreur error) {
+	ctx := r.Context()
+	l, err := Baies(ctx, d, s.ID)
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	t, err := tete(r, d, s)
+	equipements, err := Equipements(ctx, d, s.ID)
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	t.Onglet = "racks"
-	ui.Afficher(w, r, gabarits, "baies", ui.Page{Titre: s.Nom, Nav: "sites", Donnees: struct {
-		Tete  fiche.TeteSite
-		Site  site
-		Baies []Baie
-	}{t, s, l}})
-}
-
-type baieDonnees struct {
-	Tete fiche.TeteSite
-	Site site
-	Baie Baie
-	// Hauteur : la saisie, telle quelle.
-	Hauteur string
-}
-
-func afficherBaie(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, b Baie, hauteur string, erreur error) {
-	titre := b.Nom
-	if b.ID == 0 {
-		titre = i18n.TC(r.Context(), "sitedoc.rack.new")
+	reserves, err := reservesDuSite(ctx, d, s.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
 	}
-	afficherFormulaire(w, r, d, "baie", titre, s, func(t fiche.TeteSite) any {
+	lignes := make([]ligneBaie, len(l))
+	for k, b := range l {
+		lignes[k] = ligneBaie{b, bandeau(b, equipements, reserves[b.ID])}
+	}
+	if x.Serie.Premier == "" && x.Fenetre != "serie" {
+		x.Serie.Premier = "1"
+	}
+	afficherFormulaire(w, r, d, "baies", s.Nom, s, func(t fiche.TeteSite) any {
 		t.Onglet = "racks"
-		return baieDonnees{t, s, b, hauteur}
+		return baiesDonnees{t, s, lignes, x}
 	}, erreur)
 }
 
+// saisieBaie est la fenêtre de modification d'une baie (nom, hauteur) ;
+// Ouverte : rendue ouverte par le serveur.
+type saisieBaie struct {
+	Ouverte bool
+	Baie    Baie
+	Hauteur string
+}
+
+// baiePage rend, sans script, la fenêtre d'une baie ouverte : création
+// sur la liste (…/new), modification sur la page de la baie (…/edit).
 func baiePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
 		return
 	}
-	var b Baie
-	hauteur := ""
-	if id := objet(r); id != 0 {
-		var err error
-		if b, err = lireBaie(r.Context(), d, s.ID, id); err != nil {
-			echec(w, r, err)
-			return
-		}
-		hauteur = strconv.Itoa(b.Hauteur)
+	id := objet(r)
+	if id == 0 {
+		afficherBaies(w, r, d, s, saisieBaies{Fenetre: "baie"}, nil)
+		return
 	}
-	afficherBaie(w, r, d, s, b, hauteur, nil)
+	b, err := lireBaie(r.Context(), d, s.ID, id)
+	if err != nil {
+		echec(w, r, err)
+		return
+	}
+	vueBaie(w, r, d, s, b, "", saisieBaie{true, b, strconv.Itoa(b.Hauteur)}, nil)
 }
 
 func baieEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -89,11 +189,29 @@ func baieEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		introuvable(w, r)
 		return
 	}
+	var avant Baie
+	if b.ID > 0 {
+		var err error
+		if avant, err = lireBaie(r.Context(), d, s.ID, b.ID); err != nil {
+			echec(w, r, err)
+			return
+		}
+		// La fenêtre de modification ne porte que le nom et la hauteur :
+		// emplacement et note, absents, restent ceux de la baie.
+		if _, ok := r.PostForm["emplacement"]; !ok {
+			b.Emplacement = avant.Emplacement
+		}
+		if _, ok := r.PostForm["note"]; !ok {
+			b.Note = avant.Note
+		}
+	}
 	id, err := ecrireBaie(r.Context(), d, app.UtilisateurDe(r.Context()), s, b)
 	var saisie ErrSaisie
 	switch {
+	case errors.As(err, &saisie) && b.ID == 0:
+		afficherBaies(w, r, d, s, saisieBaies{Fenetre: "baie", Baie: b, Hauteur: r.PostFormValue("hauteur")}, err)
 	case errors.As(err, &saisie):
-		afficherBaie(w, r, d, s, b, r.PostFormValue("hauteur"), err)
+		vueBaie(w, r, d, s, avant, "", saisieBaie{true, b, r.PostFormValue("hauteur")}, err)
 	case err != nil:
 		echec(w, r, err)
 	default:
@@ -113,27 +231,13 @@ func baieRetirer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, s.CheminBaies(), http.StatusSeeOther)
 }
 
-type serieDonnees struct {
-	Tete fiche.TeteSite
-	Site site
-	// La saisie, telle quelle.
-	Prefixe, Premier, Nombre, Hauteur, Emplacement string
-}
-
-func afficherSerie(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, x serieDonnees, erreur error) {
-	afficherFormulaire(w, r, d, "baies-serie", i18n.TC(r.Context(), "sitedoc.rack.batch"), s, func(t fiche.TeteSite) any {
-		t.Onglet = "racks"
-		x.Tete, x.Site = t, s
-		return x
-	}, erreur)
-}
-
+// seriePage rend, sans script, la liste avec la fenêtre de série ouverte.
 func seriePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
 		return
 	}
-	afficherSerie(w, r, d, s, serieDonnees{Premier: "1"}, nil)
+	afficherBaies(w, r, d, s, saisieBaies{Fenetre: "serie", Serie: serieSaisie{Premier: "1"}}, nil)
 }
 
 func serieCreer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -141,7 +245,7 @@ func serieCreer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if !ok {
 		return
 	}
-	x := serieDonnees{Prefixe: r.PostFormValue("prefixe"), Premier: r.PostFormValue("premier"), Nombre: r.PostFormValue("nombre"),
+	x := serieSaisie{Prefixe: r.PostFormValue("prefixe"), Premier: r.PostFormValue("premier"), Nombre: r.PostFormValue("nombre"),
 		Hauteur: r.PostFormValue("hauteur"), Emplacement: r.PostFormValue("emplacement")}
 	premier, err := strconv.Atoi(x.Premier)
 	if err != nil {
@@ -152,7 +256,7 @@ func serieCreer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	var saisie ErrSaisie
 	switch {
 	case errors.As(err, &saisie):
-		afficherSerie(w, r, d, s, x, err)
+		afficherBaies(w, r, d, s, saisieBaies{Fenetre: "serie", Serie: x}, err)
 	case err != nil:
 		echec(w, r, err)
 	default:
@@ -197,11 +301,36 @@ type baieVueDonnees struct {
 	// U, A : la plage préremplie du placement (de l'unité U à l'unité A).
 	U, A  string
 	Ecrit bool
+	// Contenu : ce qu'occupe la baie, du haut vers le bas ; Modif : la
+	// fenêtre de modification.
+	Contenu []contenuBaie
+	Modif   saisieBaie
+}
+
+// contenuBaie est une ligne du contenu d'une baie : les unités (« U5 »,
+// « U3–4 »), le nom, et si c'est un espace réservé.
+type contenuBaie struct {
+	U, Nom  string
+	Reserve bool
+	haut    int
 }
 
 func afficherBaieVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, b Baie, u string, erreur error) {
+	vueBaie(w, r, d, s, b, u, saisieBaie{Baie: b, Hauteur: strconv.Itoa(b.Hauteur)}, erreur)
+}
+
+// unites rend les unités de position à position+hauteur-1 : « U5 », « U3–4 ».
+func unites(position, hauteur int) string {
+	if hauteur <= 1 {
+		return "U" + strconv.Itoa(position)
+	}
+	return "U" + strconv.Itoa(position) + "–" + strconv.Itoa(position+hauteur-1)
+}
+
+// vueBaie rend la page d'une baie, la fenêtre de modification selon modif.
+func vueBaie(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, b Baie, u string, modif saisieBaie, erreur error) {
 	ctx := r.Context()
-	x := baieVueDonnees{Site: s, Baie: b, U: u, A: r.PostFormValue("a"), Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter),
+	x := baieVueDonnees{Site: s, Baie: b, U: u, A: r.PostFormValue("a"), Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter), Modif: modif,
 		Types: TypesBaie, Nom: r.PostFormValue("nom"), Type: r.PostFormValue("type"),
 		Mode: r.PostFormValue("mode"), Saisie: r.PostFormValue("choix"), Libelle: r.PostFormValue("libelle")}
 	x.Ouvert = u != "" || r.URL.Query().Has("add") || x.Mode != ""
@@ -228,6 +357,7 @@ func afficherBaieVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s site
 			pris[k] = true
 		}
 		x.Blocs = append(x.Blocs, blocBaie{e, b.Hauteur - haut + 1})
+		x.Contenu = append(x.Contenu, contenuBaie{U: unites(e.PositionU, e.HauteurU), Nom: e.Nom, haut: haut})
 	}
 	reserves, err := Reserves(ctx, d, b.ID)
 	if err != nil {
@@ -240,7 +370,9 @@ func afficherBaieVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s site
 			pris[k] = true
 		}
 		x.Reserves = append(x.Reserves, blocReserve{e, b.Hauteur - haut + 1})
+		x.Contenu = append(x.Contenu, contenuBaie{U: unites(e.PositionU, e.HauteurU), Nom: e.Libelle, Reserve: true, haut: haut})
 	}
+	slices.SortStableFunc(x.Contenu, func(a, b contenuBaie) int { return b.haut - a.haut })
 	for k := b.Hauteur; k >= 1; k-- {
 		n := unite{k, b.Hauteur - k + 1}
 		x.Unites = append(x.Unites, n)

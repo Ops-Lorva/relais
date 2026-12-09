@@ -62,9 +62,11 @@ type reseauVueDonnees struct {
 	Relever  bool
 	Boitiers []boitierChoix
 	EnCours  string
+	// Modif : la fenêtre de modification du réseau.
+	Modif saisieReseau
 }
 
-func afficherReseauVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, x Reseau, adresse, libelle string, erreur error) {
+func afficherReseauVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, x Reseau, adresse, libelle string, modif saisieReseau, erreur error) {
 	ctx := r.Context()
 	equipements, err := Equipements(ctx, d, s.ID)
 	if err != nil {
@@ -96,7 +98,7 @@ func afficherReseauVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s si
 		}
 	}
 	donnees := reseauVueDonnees{Site: s, Reseau: x, O: o, Adresse: adresse, Libelle: libelle,
-		Ecrit: u.Peut(droits.SiteDocumenter), Releve: v, Relever: relevable(x) && u.Peut(droits.OutilsLancer)}
+		Ecrit: u.Peut(droits.SiteDocumenter), Releve: v, Relever: relevable(x) && u.Peut(droits.OutilsLancer), Modif: modif}
 	if len(tous) > 0 {
 		donnees.Blocs, donnees.Bloc, donnees.NbBlocs = tous[rang-1:rang], rang, len(tous)
 		donnees.Prec = rang - 1
@@ -143,7 +145,7 @@ func reseauVue(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		echec(w, r, err)
 		return
 	}
-	afficherReseauVue(w, r, d, s, x, r.URL.Query().Get("a"), "", nil)
+	afficherReseauVue(w, r, d, s, x, r.URL.Query().Get("a"), "", saisieDuReseau(x, false), nil)
 }
 
 func adresseReserver(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -167,7 +169,7 @@ func adresseReserver(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	var saisie ErrSaisie
 	switch {
 	case errors.As(err, &saisie):
-		afficherReseauVue(w, r, d, s, x, adresse, libelle, err)
+		afficherReseauVue(w, r, d, s, x, adresse, libelle, saisieDuReseau(x, false), err)
 	case err != nil:
 		echec(w, r, err)
 	default:

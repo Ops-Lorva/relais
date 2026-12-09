@@ -925,7 +925,10 @@ func TestBaies(t *testing.T) {
 	if bas != 36 || haut != 2 {
 		t.Errorf("placement de U36 à U37 : U%d sur %d", bas, haut)
 	}
-	if corps := envoyer("GET", "/sites/1/racks/33", nil, "marc").Body.String(); !strings.Contains(corps, `name="a"`) || strings.Contains(corps, `name="hauteur"`) {
+	// La fenêtre d'ajout ; celle de modification porte la hauteur de la baie.
+	corps = envoyer("GET", "/sites/1/racks/33", nil, "marc").Body.String()
+	ajout := corps[strings.Index(corps, `id="ajout"`):]
+	if ajout = ajout[:strings.Index(ajout, "</dialog>")]; !strings.Contains(ajout, `name="a"`) || strings.Contains(ajout, `name="hauteur"`) {
 		t.Error("formulaires sans la plage de U à U")
 	}
 	for _, a := range []string{"/reserve/2/retire", "/reserve/3/retire", "/unplace/3"} {

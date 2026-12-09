@@ -1,21 +1,42 @@
-{{define "contenu"}}{{with .Donnees}}{{$ecrit := peut $.Utilisateur "site.documenter"}}{{$s := .Site}}{{template "tete-site" .Tete}}
-<div class="ph">{{if .Lignes}}<form class="filtres" data-filtre role="search"><input class="in" type="search" name="q" placeholder="{{t "sitedoc.search"}}" aria-label="{{t "sitedoc.search"}}" autocomplete="off">
-<select class="sel" data-cle="type" aria-label="{{t "sitedoc.field.type"}}"><option value="">{{t "sitedoc.field.type"}}</option>{{range .Types}}<option value="{{.}}">{{t (print "sitedoc.type." .)}}</option>{{end}}</select>
+{{define "contenu"}}{{with .Donnees}}{{$ecrit := peut $.Utilisateur "site.documenter"}}{{$s := .Site}}{{$d := .}}{{template "tete-site" .Tete}}
+{{- /* Fenêtre de création, courte : la fiche se remplit ensuite. Ouverte par
+     fenetre.js, ou rendue ouverte par le serveur (?add=1 sans script,
+     saisie refusée). */}}
+{{- if $ecrit}}{{$x := .Nouveau}}
+<dialog class="dlg" id="nouvel-equipement" data-fenetre{{if .Ouverte}} open{{end}}><form method="post" action="{{$s.CheminEquipements}}/new" autocomplete="off"><input type="hidden" name="fenetre" value="1">
+<header><h3>{{t "sitedoc.equipment.new"}}</h3><a class="x" href="{{$s.CheminEquipements}}" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></header>
+<div class="corps">{{if .Ouverte}}{{with $.Message}}<div><span class="badge ko">{{.}}</span></div>{{end}}{{end}}<div class="champs c2">
+<label><span>{{t "sitedoc.field.name"}}</span><input class="in" type="text" name="nom" value="{{$x.Nom}}" required autofocus></label>
+<label><span>{{t "sitedoc.field.type"}}</span><select class="sel" name="type">{{range .TypesFormulaire}}<option value="{{.}}"{{if eq . $x.Genre}} selected{{end}}>{{t (print "sitedoc.type." .)}}</option>{{end}}</select></label>
+<label><span>{{t "sitedoc.field.brand"}}</span><input class="in" type="text" name="marque" value="{{$x.Marque}}"{{if .MarquesProposees}} list="eq-marques"{{end}}></label>
+<label><span>{{t "sitedoc.field.model"}}</span><input class="in" type="text" name="modele" value="{{$x.Modele}}" spellcheck="false"{{if .ModelesCatalogue}} list="eq-modeles"{{end}}></label>
+<label class="lt"><span>{{t "sitedoc.field.address"}}</span><input class="in mono" type="text" name="adresse" value="{{$x.Adresse}}" spellcheck="false"></label>
+</div>{{if .MarquesProposees}}<datalist id="eq-marques">{{range .MarquesProposees}}<option value="{{.}}">{{end}}</datalist>{{end}}{{if .ModelesCatalogue}}<datalist id="eq-modeles">{{range .ModelesCatalogue}}<option value="{{.Modele}}">{{.Marque}}</option>{{end}}</datalist>{{end}}</div>
+<footer><div class="r"><a class="btn" href="{{$s.CheminEquipements}}" data-fermer>{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit">{{t "sitedoc.create"}}</button></div></footer>
+</form></dialog>
+{{- end}}
+<form class="liste-filtres" data-filtre role="search" autocomplete="off">
+<div class="barre">{{if .Lignes}}<div class="filtres"><label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" name="q" placeholder="{{t "sitedoc.search"}}" aria-label="{{t "sitedoc.search"}}"></label>
 <select class="sel" data-cle="marque" aria-label="{{t "sitedoc.field.brand"}}"><option value="">{{t "sitedoc.field.brand"}}</option>{{range .Marques}}<option value="{{.}}">{{.}}</option>{{end}}</select>
-{{if .Reseaux}}<select class="sel" data-cle="reseau" aria-label="{{t "sitedoc.field.network"}}"><option value="">{{t "sitedoc.field.network"}}</option>{{range .Reseaux}}<option value="{{.ID}}">{{.Nom}}{{if .VLAN}} · {{.VLAN}}{{end}}</option>{{end}}</select>{{end}}
-<span class="count mono" data-compte></span></form>{{end}}
-{{- if $ecrit}}<div class="r"><a class="btn pri" href="{{$s.CheminEquipements}}/new">{{t "sitedoc.equipment.new"}}</a></div>{{end}}</div>
+{{- if .Reseaux}}<select class="sel" data-cle="reseau" aria-label="{{t "sitedoc.field.network"}}"><option value="">{{t "sitedoc.field.network"}}</option>{{range .Reseaux}}<option value="{{.ID}}">{{.Nom}}{{if .VLAN}} · {{.VLAN}}{{end}}</option>{{end}}</select>{{end}}
+<span class="count mono" data-compte></span></div>{{end}}
+{{- if $ecrit}}<div class="r"><a class="btn pri" href="{{$s.CheminEquipements}}?add=1" data-ouvre="nouvel-equipement"><span class="plus-i">+</span>{{t "sitedoc.field.equipment"}}</a></div>{{end}}</div>
 {{- if .Lignes}}
-<div class="tw"><table class="t">
-<thead><tr><th>{{t "sitedoc.field.name"}}</th><th>{{t "sitedoc.field.type"}}</th><th>{{t "sitedoc.field.model"}}</th><th>{{t "sitedoc.field.serial"}}</th><th>{{t "sitedoc.field.address"}}</th><th>{{t "sitedoc.field.ports"}}</th><th>{{t "sitedoc.field.rack"}}</th><th>{{t "sitedoc.field.credential"}}</th></tr></thead>
+<div class="puces" role="radiogroup" aria-label="{{t "sitedoc.field.type"}}"><label class="chip"><input type="radio" name="type" value="" data-cle="type" checked>{{t "sitedoc.all"}} <span class="muted mono">{{len .Lignes}}</span></label>
+{{- range .Types}}<label class="chip"><input type="radio" name="type" value="{{.Genre}}" data-cle="type">{{t (print "sitedoc.type." .Genre)}} <span class="muted mono">{{.N}}</span></label>{{end}}</div>
+{{- end}}
+</form>
+{{- if .Lignes}}
+<div class="tw"><table class="t dense">
+<thead><tr><th>{{t "sitedoc.field.name"}}</th><th>{{t "sitedoc.field.type"}}</th><th>{{t "sitedoc.field.model"}}</th><th class="hide-s">{{t "sitedoc.field.serial"}}</th><th>{{t "sitedoc.field.addresses"}}</th><th>{{t "sitedoc.field.ports"}}</th><th>{{t "sitedoc.field.rack"}}</th><th class="hide-s">{{t "sitedoc.field.credential"}}</th></tr></thead>
 <tbody>
 {{- range .Lignes}}
 <tr data-href="{{$s.CheminEquipements}}/{{.ID}}" tabindex="0" data-t="{{.Nom}} {{.Marque}} {{.Modele}} {{.NumeroSerie}} {{.Adresse}}{{range .Autres}} {{.Adresse}} {{.Nom}}{{end}} {{.MAC}} {{.Baie}} {{.Identifiant}}" data-type="{{.Genre}}" data-marque="{{.Marque}}" data-reseau="{{range .Reseaux}}{{.}}|{{end}}"><td><a class="rl" href="{{$s.CheminEquipements}}/{{.ID}}">{{.Nom}}</a></td>
-<td>{{t (print "sitedoc.type." .Genre)}}</td><td>{{.Marque}}{{if and .Marque .Modele}} {{end}}{{.Modele}}{{if not (or .Marque .Modele)}}—{{end}}</td><td class="mono">{{or .NumeroSerie "—"}}</td>
-<td><span class="mono">{{or .Adresse "—"}}</span>{{with .Reseau.Nom}} <span class="muted">{{.}}</span>{{end}}{{range .Autres}}<br><span class="mono">{{.Adresse}}</span>{{with .Nom}} <span class="muted">{{.}}</span>{{end}}{{end}}</td>
-<td class="mono">{{if .Ports}}{{.Branches}}/{{.Ports}}{{else}}—{{end}}</td><td>{{if .BaieID}}<a href="{{$s.CheminBaies}}/{{.BaieID}}">{{.Baie}}</a> <span class="mono muted">U{{.PositionU}}</span>{{else}}—{{end}}</td><td>{{or .Identifiant "—"}}</td></tr>
+<td>{{t (print "sitedoc.type." .Genre)}}</td><td>{{.Marque}}{{if and .Marque .Modele}} {{end}}{{.Modele}}{{if not (or .Marque .Modele)}}—{{end}}</td><td class="mono hide-s">{{or .NumeroSerie "—"}}</td>
+<td class="adrs">{{range $k, $a := .Lieux}}{{if $k}}<br>{{end}}<span class="mono">{{$a.Adresse}}</span>{{with $a.Lieu}} <span class="muted">{{.}}</span>{{end}}{{else}}—{{end}}</td>
+<td class="mono">{{if .Ports}}{{.Branches}}/{{.Ports}}{{else}}—{{end}}</td><td>{{if .BaieID}}<a href="{{$s.CheminBaies}}/{{.BaieID}}">{{.Baie}}</a> <span class="mono muted">U{{.PositionU}}</span>{{else}}—{{end}}</td><td class="hide-s">{{or .Identifiant "—"}}</td></tr>
 {{- end}}
-</tbody></table><div class="empty" style="padding:14px" data-vide hidden>{{t "sitedoc.search.none"}}</div></div>
-{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sitedoc.equipment.none"}}</div></div>{{end}}{{end}}{{end}}
+</tbody></table><div class="empty" data-vide hidden>{{t "sitedoc.search.none"}}</div></div>
+{{- else}}<div class="tw"><div class="empty">{{t "sitedoc.equipment.none"}}</div></div>{{end}}{{end}}{{end}}
 {{define "scripts"}}<script src="/static/js/filtre.js"></script>{{end}}
 {{template "contenu" .}}

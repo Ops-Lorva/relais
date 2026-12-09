@@ -1,7 +1,37 @@
-{{define "contenu"}}{{with .Donnees}}{{$ecrit := peut $.Utilisateur "site.documenter"}}{{$s := .Site}}{{template "tete-site" .Tete}}
-<div class="ph"><h2 class="h2" style="margin:0">{{t "sitedoc.networks"}}</h2>{{if $ecrit}}<div class="r"><a class="btn pri" href="{{$s.Chemin}}/new">{{t "sitedoc.network.new"}}</a></div>{{end}}</div>
+{{define "contenu"}}{{with .Donnees}}{{$ecrit := peut $.Utilisateur "site.documenter"}}{{$s := .Site}}{{$d := .}}{{template "tete-site" .Tete}}
+{{- /* Fenêtres : ouvertes par fenetre.js, ou rendues ouvertes par le serveur
+     (…/new, …/wifi/{id} sans script, saisie refusée). */}}
+{{- if $ecrit}}{{$x := .Nouveau.Reseau}}
+<dialog class="dlg" id="nouveau-reseau" data-fenetre{{if .Nouveau.Ouverte}} open{{end}}><form method="post" action="{{$s.Chemin}}/new" autocomplete="off">
+<header><h3>{{t "sitedoc.network.new"}}</h3><a class="x" href="{{$s.Chemin}}" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></header>
+<div class="corps">{{if .Nouveau.Ouverte}}{{with $.Message}}<div><span class="badge ko">{{.}}</span></div>{{end}}{{end}}<div class="champs c4">
+<label class="l3"><span>{{t "sitedoc.field.name"}}</span><input class="in" type="text" name="nom" value="{{$x.Nom}}" required autofocus></label>
+<label><span>{{t "sitedoc.field.vlan"}}</span><input class="in mono" type="text" name="vlan" value="{{.Nouveau.VLAN}}" inputmode="numeric"></label>
+<label class="l2"><span>{{t "sitedoc.field.subnet"}}</span><input class="in mono" type="text" name="sous_reseau" value="{{$x.SousReseau}}" placeholder="192.0.2.0/24" spellcheck="false"></label>
+<label class="l2"><span>{{t "sitedoc.field.gateway"}}</span><input class="in mono" type="text" name="passerelle" value="{{$x.Passerelle}}" spellcheck="false"></label>
+<label class="l2"><span>{{t "sitedoc.field.dhcp_start"}}</span><input class="in mono" type="text" name="dhcp_debut" value="{{$x.DHCPDebut}}" spellcheck="false"></label>
+<label class="l2"><span>{{t "sitedoc.field.dhcp_end"}}</span><input class="in mono" type="text" name="dhcp_fin" value="{{$x.DHCPFin}}" spellcheck="false"></label>
+<label class="lt"><span>{{t "sitedoc.field.note"}}</span><textarea class="in" name="note" rows="2">{{$x.Note}}</textarea></label>
+</div></div>
+<footer><div class="r"><a class="btn" href="{{$s.Chemin}}" data-fermer>{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit">{{t "sitedoc.create"}}</button></div></footer>
+</form></dialog>
+{{- range .FenetresWifi}}{{$w := .Wifi}}{{$action := print $s.CheminWifi "/new"}}{{if $w.ID}}{{$action = print $s.CheminWifi "/" $w.ID}}{{end}}
+<dialog class="dlg" id="{{.Cle}}" data-fenetre{{if .Ouverte}} open{{end}}><form method="post" action="{{$action}}" autocomplete="off">
+<header><h3>{{if $w.ID}}{{t "sitedoc.edit.title" .Nom}}{{else}}{{t "sitedoc.wifi.new"}}{{end}}</h3><a class="x" href="{{$s.Chemin}}" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></header>
+<div class="corps">{{if .Ouverte}}{{with $.Message}}<div><span class="badge ko">{{.}}</span></div>{{end}}{{end}}<div class="champs c2">
+<label class="lt"><span>{{t "sitedoc.field.ssid"}}</span><input class="in" type="text" name="ssid" value="{{$w.SSID}}" required autofocus></label>
+<label><span>{{t "sitedoc.field.network"}}</span><select class="sel" name="reseau"><option value="0">—</option>{{range $d.Reseaux}}<option value="{{.ID}}"{{if eq .ID $w.ReseauID}} selected{{end}}>{{.Nom}}{{if .VLAN}} · VLAN {{.VLAN}}{{end}}</option>{{end}}</select></label>
+<label><span>{{t "sitedoc.field.security"}}</span><select class="sel" name="securite">{{range $d.Securites}}<option value="{{.}}"{{if eq . $w.Securite}} selected{{end}}>{{if .}}{{t (print "sitedoc.security." .)}}{{else}}—{{end}}</option>{{end}}</select></label>
+<label class="lt"><span>{{t "sitedoc.field.credential"}}</span><select class="sel" name="identifiant"><option value="0">—</option>{{range $d.Identifiants}}<option value="{{.ID}}"{{if eq .ID $w.IdentifiantID}} selected{{end}}>{{.Nom}}</option>{{end}}</select></label>
+<label class="lt"><span>{{t "sitedoc.field.note"}}</span><textarea class="in" name="note" rows="2">{{$w.Note}}</textarea></label>
+</div></div>
+<footer>{{if $w.ID}}<details class="conf"><summary class="btn danger">{{t "sitedoc.retire"}}</summary><button class="btn sm danger" type="submit" formaction="{{$action}}/retire" formnovalidate>{{t "sitedoc.retire.confirm" .Nom}}</button></details>{{end}}<div class="r"><a class="btn" href="{{$s.Chemin}}" data-fermer>{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit">{{if $w.ID}}{{t "sitedoc.save"}}{{else}}{{t "sitedoc.create"}}{{end}}</button></div></footer>
+</form></dialog>
+{{- end}}{{end}}
+<div class="ecran deux-cinq">
+<section class="pan"><header><h2>{{t "sitedoc.networks"}}</h2><span class="badge">{{len .Reseaux}}</span>{{if $ecrit}}<div class="r"><a class="btn sm pri" href="{{$s.Chemin}}/new" data-ouvre="nouveau-reseau"><span class="plus-i">+</span>{{t "sitedoc.field.network"}}</a></div>{{end}}</header>
 {{- if .Reseaux}}
-<div class="tw"><table class="t">
+<div class="tw"><table class="t dense">
 <thead><tr><th>{{t "sitedoc.field.name"}}</th><th>{{t "sitedoc.field.vlan"}}</th><th>{{t "sitedoc.field.subnet"}}</th><th>{{t "sitedoc.field.gateway"}}</th><th>{{t "sitedoc.field.dhcp"}}</th><th>{{t "sitedoc.load"}}</th></tr></thead>
 <tbody>
 {{- range .Reseaux}}
@@ -11,17 +41,20 @@
 <td>{{if .O.Total}}<span class="charge"><span class="jauge" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" .O.PctPrises}}%"></i><i class="vue" style="width:{{printf "%.2f" .O.PctVues}}%"></i><i class="dhcp" style="width:{{printf "%.2f" .O.PctDHCP}}%"></i></span><span class="mono">{{.O.Occupees}}/{{.O.Total}}</span></span>{{else}}—{{end}}</td></tr>
 {{- end}}
 </tbody></table></div>
-{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sitedoc.networks.none"}}</div></div>{{end}}
-<div class="ph" style="margin-top:22px"><h2 class="h2" style="margin:0">{{t "sitedoc.wifi"}}</h2>{{if $ecrit}}<div class="r"><a class="btn pri" href="{{$s.CheminWifi}}/new">{{t "sitedoc.wifi.new"}}</a></div>{{end}}</div>
+{{- else}}<div class="empty">{{t "sitedoc.networks.none"}}</div>{{end}}
+</section>
+<section class="pan"><header><h2>{{t "sitedoc.wifi"}}</h2><span class="badge">{{len .Wifis}}</span>{{if $ecrit}}<div class="r"><a class="btn sm pri" href="{{$s.CheminWifi}}/new" data-ouvre="wifi-0"><span class="plus-i">+</span>{{t "sitedoc.wifi"}}</a></div>{{end}}</header>
 {{- if .Wifis}}
-<div class="tw"><table class="t">
+<div class="tw"><table class="t dense">
 <thead><tr><th>{{t "sitedoc.field.ssid"}}</th><th>{{t "sitedoc.field.network"}}</th><th>{{t "sitedoc.field.security"}}</th><th>{{t "sitedoc.field.credential"}}</th><th>{{t "sitedoc.field.note"}}</th></tr></thead>
 <tbody>
 {{- range .Wifis}}
-<tr{{if $ecrit}} data-href="{{$s.CheminWifi}}/{{.ID}}" tabindex="0"{{end}}><td>{{if $ecrit}}<a class="rl" href="{{$s.CheminWifi}}/{{.ID}}">{{.SSID}}</a>{{else}}<span style="color:var(--ink);font-weight:600">{{.SSID}}</span>{{end}}</td>
+<tr><td>{{if $ecrit}}<a class="rl" href="{{$s.CheminWifi}}/{{.ID}}" data-ouvre="wifi-{{.ID}}">{{.SSID}}</a>{{else}}<span class="rl">{{.SSID}}</span>{{end}}</td>
 <td>{{or .Reseau "—"}}</td><td>{{if .Securite}}{{t (print "sitedoc.security." .Securite)}}{{else}}—{{end}}</td>
-<td>{{if .Identifiant}}<a href="/sites/{{$s.ID}}/credentials">{{.Identifiant}}</a>{{else}}—{{end}}</td><td style="white-space:normal">{{.Note}}</td></tr>
+<td>{{if .Identifiant}}<a href="/sites/{{$s.ID}}/credentials">{{.Identifiant}}</a>{{else}}—{{end}}</td><td class="note">{{or .Note "—"}}</td></tr>
 {{- end}}
 </tbody></table></div>
-{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sitedoc.wifi.none"}}</div></div>{{end}}{{end}}{{end}}
+{{- else}}<div class="empty">{{t "sitedoc.wifi.none"}}</div>{{end}}
+</section>
+</div>{{end}}{{end}}
 {{template "contenu" .}}

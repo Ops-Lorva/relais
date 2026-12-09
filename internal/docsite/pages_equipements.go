@@ -13,7 +13,6 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
-	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
 // CheminEquipements rend l'adresse de l'onglet Équipements du site.
@@ -28,6 +27,37 @@ type ligneEquipement struct {
 	Reseau Reseau
 	// Reseaux : les réseaux de toutes ses adresses, pour le filtre.
 	Reseaux []int64
+	// Lieux : chacune de ses adresses et ce qui la situe (réseau du site,
+	// à défaut nom de l'interface).
+	Lieux []adresseSituee
+}
+
+// adresseSituee est une adresse d'un équipement et ce qui la situe.
+type adresseSituee struct{ Adresse, Lieu string }
+
+// typeCompte est une puce du filtre par type : le genre et son nombre
+// d'équipements.
+type typeCompte struct {
+	Genre string
+	N     int
+}
+
+type equipementsDonnees struct {
+	Tete   fiche.TeteSite
+	Site   site
+	Lignes []ligneEquipement
+	// Types, Marques, Reseaux : les valeurs des filtres de la liste.
+	Types   []typeCompte
+	Marques []string
+	Reseaux []Reseau
+	// Nouveau : la fenêtre de création (nom, type, marque, modèle,
+	// adresse) ; Ouverte : rendue ouverte par le serveur. Choix et
+	// suggestions : vides sans le droit de documenter.
+	Nouveau          Equipement
+	Ouverte          bool
+	TypesFormulaire  []string
+	MarquesProposees []string
+	ModelesCatalogue []modeles.Nom
 }
 
 func equipementsPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -35,49 +65,80 @@ func equipementsPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if !ok {
 		return
 	}
-	l, err := Equipements(r.Context(), d, s.ID)
+	afficherEquipements(w, r, d, s, Equipement{Type: Types[0]}, r.URL.Query().Get("add") == "1", nil)
+}
+
+// afficherEquipements rend la liste des équipements ; ouverte : la
+// fenêtre de création est rendue ouverte, avec la saisie nouveau.
+func afficherEquipements(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, nouveau Equipement, ouverte bool, erreur error) {
+	ctx := r.Context()
+	l, err := Equipements(ctx, d, s.ID)
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	reseaux, err := Reseaux(r.Context(), d, s.ID)
+	reseaux, err := Reseaux(ctx, d, s.ID)
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	t, err := tete(r, d, s)
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	t.Onglet = "equipment"
-	lignes := make([]ligneEquipement, len(l))
-	var types, marques []string
+	x := equipementsDonnees{Site: s, Reseaux: reseaux, Nouveau: nouveau}
+	x.Lignes = make([]ligneEquipement, len(l))
+	comptes := map[string]int{}
 	for k, e := range l {
-		lignes[k] = ligneEquipement{Equipement: e, Reseau: ReseauDe(reseaux, e.Adresse)}
+		x.Lignes[k] = ligneEquipement{Equipement: e, Reseau: ReseauDe(reseaux, e.Adresse)}
 		for _, a := range e.Adresses() {
-			if x := ReseauDe(reseaux, a); x.ID != 0 && !slices.Contains(lignes[k].Reseaux, x.ID) {
-				lignes[k].Reseaux = append(lignes[k].Reseaux, x.ID)
+			n := ReseauDe(reseaux, a)
+			if n.ID != 0 && !slices.Contains(x.Lignes[k].Reseaux, n.ID) {
+				x.Lignes[k].Reseaux = append(x.Lignes[k].Reseaux, n.ID)
+			}
+			lieu := n.Nom
+			if lieu == "" {
+				for _, i := range e.Interfaces {
+					if i.Adresse == a {
+						lieu = i.Nom
+						break
+					}
+				}
+			}
+			x.Lignes[k].Lieux = append(x.Lignes[k].Lieux, adresseSituee{a, lieu})
+		}
+		g := e.Genre()
+		if comptes[g] == 0 {
+			x.Types = append(x.Types, typeCompte{Genre: g})
+		}
+		comptes[g]++
+		if e.Marque != "" && !slices.Contains(x.Marques, e.Marque) {
+			x.Marques = append(x.Marques, e.Marque)
+		}
+	}
+	for k := range x.Types {
+		x.Types[k].N = comptes[x.Types[k].Genre]
+	}
+	slices.Sort(x.Marques)
+	// Les types dans l'ordre du formulaire.
+	slices.SortFunc(x.Types, func(a, b typeCompte) int {
+		return slices.Index(TypesFormulaire, a.Genre) - slices.Index(TypesFormulaire, b.Genre)
+	})
+	if app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter) {
+		x.Ouverte, x.TypesFormulaire = ouverte, TypesFormulaire
+		if x.ModelesCatalogue, err = modeles.Choix(ctx, d); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		// Les marques du site, puis celles du catalogue.
+		x.MarquesProposees = slices.Clone(x.Marques)
+		for _, n := range x.ModelesCatalogue {
+			if !slices.ContainsFunc(x.MarquesProposees, func(m string) bool { return strings.EqualFold(m, n.Marque) }) {
+				x.MarquesProposees = append(x.MarquesProposees, n.Marque)
 			}
 		}
-		if g := e.Genre(); !slices.Contains(types, g) {
-			types = append(types, g)
-		}
-		if e.Marque != "" && !slices.Contains(marques, e.Marque) {
-			marques = append(marques, e.Marque)
-		}
 	}
-	slices.Sort(marques)
-	// Les types dans l'ordre du formulaire.
-	slices.SortFunc(types, func(a, b string) int { return slices.Index(TypesFormulaire, a) - slices.Index(TypesFormulaire, b) })
-	ui.Afficher(w, r, gabarits, "equipements", ui.Page{Titre: s.Nom, Nav: "sites", Donnees: struct {
-		Tete   fiche.TeteSite
-		Site   site
-		Lignes []ligneEquipement
-		// Types, Marques, Reseaux : les valeurs des filtres de la liste.
-		Types, Marques []string
-		Reseaux        []Reseau
-	}{t, s, lignes, types, marques, reseaux}})
+	afficherFormulaire(w, r, d, "equipements", s.Nom, s, func(t fiche.TeteSite) any {
+		t.Onglet = "equipment"
+		x.Tete = t
+		return x
+	}, erreur)
 }
 
 // cible est une entrée de la liste « branché sur » : la face d'un autre
@@ -276,6 +337,15 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 		introuvable(w, r)
 		return
 	}
+	// refuser rend une saisie refusée : la liste, fenêtre de création
+	// rouverte, si elle vient de là ; la fiche sinon.
+	refuser := func(err error) {
+		if e.ID == 0 && r.PostFormValue("fenetre") != "" {
+			afficherEquipements(w, r, d, s, e, true, err)
+			return
+		}
+		afficherEquipement(w, r, d, s, e, r.PostFormValue("ports"), err)
+	}
 	// Un modèle saisi qui est au catalogue des marques suivies, nouveau
 	// pour cette fiche, donne la marque, le modèle et le nombre de ports.
 	var ancien string
@@ -305,11 +375,11 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 		x, err := modeles.Choisir(r.Context(), d, e.ModeleRef)
 		switch {
 		case errors.Is(err, modeles.ErrIntrouvable):
-			afficherEquipement(w, r, d, s, e, r.PostFormValue("ports"), ErrSaisie{"sitedoc.error.model"})
+			refuser(ErrSaisie{"sitedoc.error.model"})
 			return
 		case err != nil:
 			log.Printf("docsite: modèle %s : %v", e.ModeleRef, err)
-			afficherEquipement(w, r, d, s, e, r.PostFormValue("ports"), ErrSaisie{"sitedoc.error.model_unreachable"})
+			refuser(ErrSaisie{"sitedoc.error.model_unreachable"})
 			return
 		}
 		modele = x
@@ -328,7 +398,7 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 	var saisie ErrSaisie
 	switch {
 	case errors.As(err, &saisie):
-		afficherEquipement(w, r, d, s, e, r.PostFormValue("ports"), err)
+		refuser(err)
 	case err != nil:
 		echec(w, r, err)
 	default:

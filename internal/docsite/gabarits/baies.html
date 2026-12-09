@@ -1,16 +1,42 @@
-{{define "contenu"}}{{with .Donnees}}{{$ecrit := peut $.Utilisateur "site.documenter"}}{{$s := .Site}}{{template "tete-site" .Tete}}
-<div class="ph">{{if .Baies}}<form class="filtres" data-filtre role="search"><input class="in" type="search" name="q" placeholder="{{t "sitedoc.search"}}" aria-label="{{t "sitedoc.search"}}" autocomplete="off"></form>{{end}}
-{{- if $ecrit}}<div class="r"><a class="btn" href="{{$s.CheminBaies}}/batch">{{t "sitedoc.rack.batch"}}</a><a class="btn pri" href="{{$s.CheminBaies}}/new">{{t "sitedoc.rack.new"}}</a></div>{{end}}</div>
+{{define "contenu"}}{{with .Donnees}}{{$ecrit := peut $.Utilisateur "site.documenter"}}{{$s := .Site}}{{$x := .Saisie}}{{template "tete-site" .Tete}}
+{{- /* Fenêtres : ouvertes par fenetre.js, ou rendues ouvertes par le serveur
+     (…/new, …/batch sans script, saisie refusée). */}}
+{{- if $ecrit}}{{$b := $x.Baie}}
+<dialog class="dlg" id="nouvelle-baie" data-fenetre{{if eq $x.Fenetre "baie"}} open{{end}}><form method="post" action="{{$s.CheminBaies}}/new" autocomplete="off">
+<header><h3>{{t "sitedoc.rack.new"}}</h3><a class="x" href="{{$s.CheminBaies}}" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></header>
+<div class="corps">{{if eq $x.Fenetre "baie"}}{{with $.Message}}<div><span class="badge ko">{{.}}</span></div>{{end}}{{end}}<div class="champs c4">
+<label class="l3"><span>{{t "sitedoc.field.name"}}</span><input class="in" type="text" name="nom" value="{{$b.Nom}}" required autofocus></label>
+<label><span>{{t "sitedoc.field.height"}}</span><input class="in mono" type="text" name="hauteur" value="{{$x.Hauteur}}" inputmode="numeric" placeholder="24" required></label>
+<label class="lt"><span>{{t "sitedoc.field.location"}}</span><input class="in" type="text" name="emplacement" value="{{$b.Emplacement}}"></label>
+<label class="lt"><span>{{t "sitedoc.field.note"}}</span><textarea class="in" name="note" rows="2">{{$b.Note}}</textarea></label>
+</div></div>
+<footer><div class="r"><a class="btn" href="{{$s.CheminBaies}}" data-fermer>{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit">{{t "sitedoc.create"}}</button></div></footer>
+</form></dialog>
+<dialog class="dlg" id="serie" data-fenetre{{if eq $x.Fenetre "serie"}} open{{end}}><form method="post" action="{{$s.CheminBaies}}/batch" autocomplete="off" data-serie>
+<header><h3>{{t "sitedoc.rack.batch"}}</h3><a class="x" href="{{$s.CheminBaies}}" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></header>
+<div class="corps">{{if eq $x.Fenetre "serie"}}{{with $.Message}}<div><span class="badge ko">{{.}}</span></div>{{end}}{{end}}<div class="champs c4">
+<label><span>{{t "sitedoc.field.count"}}</span><input class="in mono" type="text" name="nombre" value="{{$x.Serie.Nombre}}" inputmode="numeric" placeholder="32" required autofocus></label>
+<label><span>{{t "sitedoc.field.height"}}</span><input class="in mono" type="text" name="hauteur" value="{{$x.Serie.Hauteur}}" inputmode="numeric" placeholder="24" required></label>
+<label><span>{{t "sitedoc.field.prefix"}}</span><input class="in" type="text" name="prefixe" value="{{$x.Serie.Prefixe}}" placeholder="IDF-"></label>
+<label><span>{{t "sitedoc.field.first"}}</span><input class="in mono" type="text" name="premier" value="{{$x.Serie.Premier}}" inputmode="numeric" required></label>
+<label class="lt"><span>{{t "sitedoc.field.location"}}</span><input class="in" type="text" name="emplacement" value="{{$x.Serie.Emplacement}}"></label>
+</div><output class="apercu-noms mono" data-apercu>{{$x.Serie.Apercu}}</output></div>
+<footer><div class="r"><a class="btn" href="{{$s.CheminBaies}}" data-fermer>{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit">{{t "sitedoc.create"}}</button></div></footer>
+</form></dialog>
+{{- end}}
+<div class="barre">{{if .Baies}}<form class="filtres" data-filtre role="search" autocomplete="off"><label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" name="q" placeholder="{{t "sitedoc.search"}}" aria-label="{{t "sitedoc.search"}}"></label></form>{{end}}
+{{- if $ecrit}}<div class="r"><a class="btn" href="{{$s.CheminBaies}}/batch" data-ouvre="serie">{{t "sitedoc.rack.batch"}}</a><a class="btn pri" href="{{$s.CheminBaies}}/new" data-ouvre="nouvelle-baie"><span class="plus-i">+</span>{{t "sitedoc.field.rack"}}</a></div>{{end}}</div>
 {{- if .Baies}}
-<div class="tw"><table class="t">
-<thead><tr><th>{{t "sitedoc.field.name"}}</th><th>{{t "sitedoc.field.location"}}</th><th>{{t "sitedoc.field.height"}}</th><th>{{t "ui.site.tab.equipment"}}</th><th>{{t "sitedoc.load"}}</th></tr></thead>
+<div class="tw"><table class="t dense">
+<thead><tr><th>{{t "sitedoc.field.name"}}</th><th>{{t "sitedoc.field.location"}}</th><th>{{t "sitedoc.field.height"}}</th><th>{{t "ui.site.tab.equipment"}}</th><th class="occ">{{t "sitedoc.rack.occupancy"}}</th><th class="num">{{t "sitedoc.load"}}</th></tr></thead>
 <tbody>
 {{- range .Baies}}
 <tr data-href="{{$s.CheminBaies}}/{{.ID}}" tabindex="0" data-t="{{.Nom}} {{.Emplacement}}"><td><a class="rl" href="{{$s.CheminBaies}}/{{.ID}}">{{.Nom}}</a></td>
 <td>{{or .Emplacement "—"}}</td><td class="mono">{{.Hauteur}}U</td><td class="mono">{{.Equipements}}</td>
-<td><span class="charge"><span class="jauge" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" .Pct}}%"></i></span><span class="mono">{{.Occupes}}/{{.Hauteur}}U</span></span></td></tr>
+<td><span class="ustrip" aria-hidden="true">{{range .Bandeau}}<i{{with .}} class="{{.}}"{{end}}></i>{{end}}</span></td><td class="num mono">{{.Occupes}}/{{.Hauteur}}U</td></tr>
 {{- end}}
-</tbody></table><div class="empty" style="padding:14px" data-vide hidden>{{t "sitedoc.search.none"}}</div></div>
-{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sitedoc.rack.none"}}</div></div>{{end}}{{end}}{{end}}
-{{define "scripts"}}<script src="/static/js/filtre.js"></script>{{end}}
+</tbody></table><div class="empty" data-vide hidden>{{t "sitedoc.search.none"}}</div></div>
+<div class="legende"><span><i class="pt pris"></i>{{t "sitedoc.field.equipment"}}</span><span><i class="pt panneau"></i>{{t "sitedoc.type.panneau"}}</span><span><i class="pt dhcp"></i>{{t "sitedoc.rack.power"}}</span><span><i class="pt reserve"></i>{{t "sitedoc.rack.reserved"}}</span></div>
+{{- else}}<div class="tw"><div class="empty">{{t "sitedoc.rack.none"}}</div></div>{{end}}{{end}}{{end}}
+{{define "scripts"}}<script src="/static/js/filtre.js"></script>{{if peut .Utilisateur "site.documenter"}}<script src="/static/js/serie.js"></script>{{end}}{{end}}
 {{template "contenu" .}}

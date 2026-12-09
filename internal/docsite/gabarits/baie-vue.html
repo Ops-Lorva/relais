@@ -1,23 +1,33 @@
 {{define "contenu"}}{{with .Donnees}}{{$b := .Baie}}{{$d := .}}{{$base := print .Site.CheminBaies "/" $b.ID}}{{template "tete-site" .Tete}}
-<div class="ph"><h2 class="h2" style="margin:0"><a href="{{.Site.CheminBaies}}">{{t "ui.site.tab.racks"}}</a> / {{$b.Nom}}</h2>{{if .Ecrit}}<div class="r"><a class="btn pri" href="{{$base}}?add=1" data-ajout>+ {{t "sitedoc.rack.add"}}</a> <a class="btn" href="{{$base}}/edit">{{t "sitedoc.edit"}}</a></div>{{end}}</div>
-{{if not (and .Ecrit .Ouvert)}}{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}{{end}}
 {{- if .Ecrit}}
+{{- /* Fenêtre de modification (nom, hauteur) : ouverte par fenetre.js, ou
+     rendue ouverte par le serveur (…/edit sans script, saisie refusée). */}}
+<dialog class="dlg" id="modifier-baie" data-fenetre{{if .Modif.Ouverte}} open{{end}}><form method="post" action="{{$base}}" autocomplete="off">
+<header><h3>{{t "sitedoc.edit.title" $b.Nom}}</h3><a class="x" href="{{$base}}" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></header>
+<div class="corps">{{if .Modif.Ouverte}}{{with $.Message}}<div><span class="badge ko">{{.}}</span></div>{{end}}{{end}}<div class="champs c4">
+<label class="l3"><span>{{t "sitedoc.field.name"}}</span><input class="in" type="text" name="nom" value="{{.Modif.Baie.Nom}}" required autofocus></label>
+<label><span>{{t "sitedoc.field.height"}}</span><input class="in mono" type="text" name="hauteur" value="{{.Modif.Hauteur}}" inputmode="numeric" placeholder="24" required></label>
+</div></div>
+<footer><details class="conf"><summary class="btn danger">{{t "sitedoc.retire"}}</summary><button class="btn sm danger" type="submit" formaction="{{$base}}/retire" formnovalidate>{{t "sitedoc.retire.confirm" $b.Nom}}</button></details><div class="r"><a class="btn" href="{{$base}}" data-fermer>{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit">{{t "sitedoc.save"}}</button></div></footer>
+</form></dialog>
+{{- /* Fenêtre d'ajout : baie.js l'ouvre en modale (unité libre, bouton) ;
+     sans script, ?add=1 ou ?u= la rend ouverte. */}}
 <dialog class="dlg baie-dlg" id="ajout"{{if .Ouvert}} open{{end}}><form method="post" action="{{$base}}/put" autocomplete="off">
-<div class="tete"><h3>{{t "sitedoc.rack.add_title"}}</h3><a class="x" href="{{$base}}" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></div>
-{{with $.Message}}<p style="margin:0"><span class="badge ko">{{.}}</span></p>{{end}}
+<header><h3>{{t "sitedoc.rack.add_title"}}</h3><a class="x" href="{{$base}}" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></header>
+<div class="corps">{{with $.Message}}{{if $d.Ouvert}}<div><span class="badge ko">{{.}}</span></div>{{end}}{{end}}
 <div class="seg modes">{{range $m := .Modes}}<label><input type="radio" name="mode" value="{{$m}}"{{if eq $m $d.Mode}} checked{{end}}>{{t (print "sitedoc.rack.mode." $m)}}</label>{{end}}</div>
-<div class="m m-place"><input class="in" type="text" name="choix" value="{{.Saisie}}" list="equipements-baie" placeholder="{{t "sitedoc.rack.search"}}" aria-label="{{t "sitedoc.rack.search"}}"><datalist id="equipements-baie">{{range .Choix}}<option value="{{.Label}}"{{with .Aide}} label="{{.}}"{{end}}></option>{{end}}</datalist></div>
+<div class="m m-place"><span class="cherche"><svg aria-hidden="true"><use href="#i-search"/></svg><input class="in" type="text" name="choix" value="{{.Saisie}}" list="equipements-baie" placeholder="{{t "sitedoc.rack.search"}}" aria-label="{{t "sitedoc.rack.search"}}"></span><datalist id="equipements-baie">{{range .Choix}}<option value="{{.Label}}"{{with .Aide}} label="{{.}}"{{end}}></option>{{end}}</datalist></div>
 <div class="m m-add"><input class="in" type="text" name="nom" value="{{.Nom}}" maxlength="80" placeholder="{{t "sitedoc.field.name"}}" aria-label="{{t "sitedoc.field.name"}}"><select class="sel" name="type" aria-label="{{t "sitedoc.field.type"}}">{{range .Types}}<option value="{{.}}"{{if eq . $d.Type}} selected{{end}}>{{t (print "sitedoc.type." .)}}</option>{{end}}</select></div>
 <div class="m m-reserve"><input class="in" type="text" name="libelle" value="{{.Libelle}}" maxlength="80" placeholder="{{t "sitedoc.field.reserve_label"}}" aria-label="{{t "sitedoc.field.reserve_label"}}"></div>
-<div class="us"><input class="in mono" type="text" name="u" value="{{.U}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.from"}}" aria-label="{{t "sitedoc.field.unit_from"}}" title="{{t "sitedoc.field.unit_from"}}" required><input class="in mono" type="text" name="a" value="{{.A}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.to"}}" aria-label="{{t "sitedoc.field.unit_to"}}" title="{{t "sitedoc.field.unit_to"}}"><button class="btn pri" type="submit">{{t "sitedoc.rack.add"}}</button></div>
+<div class="us"><input class="in mono" type="text" name="u" value="{{.U}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.from"}}" aria-label="{{t "sitedoc.field.unit_from"}}" title="{{t "sitedoc.field.unit_from"}}" required><input class="in mono" type="text" name="a" value="{{.A}}" inputmode="numeric" placeholder="{{t "sitedoc.rack.to"}}" aria-label="{{t "sitedoc.field.unit_to"}}" title="{{t "sitedoc.field.unit_to"}}"></div>
+</div>
+<footer><div class="r"><a class="btn" href="{{$base}}" data-fermer>{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit">{{t "sitedoc.rack.add"}}</button></div></footer>
 </form></dialog>
 {{- end}}
-<dl class="faits">
-<div><dt>{{t "sitedoc.field.height"}}</dt><dd class="mono">{{$b.Hauteur}}U</dd></div>
-<div><dt>{{t "sitedoc.field.location"}}</dt><dd>{{or $b.Emplacement "—"}}</dd></div>
-<div><dt>{{t "sitedoc.load"}}</dt><dd><span class="charge"><span class="jauge" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" $b.Pct}}%"></i></span><span class="mono">{{$b.Occupes}}/{{$b.Hauteur}}U · {{$b.Charge}} %</span></span></dd></div>
-</dl>
-<div class="baie-page">
+<div class="barre"><span class="titre"><a href="{{.Site.CheminBaies}}">{{t "ui.site.tab.racks"}}</a> /</span><span class="tape">{{$b.Nom}}</span>
+{{- if .Ecrit}}<div class="r"><a class="btn pri" href="{{$base}}?add=1" data-ajout><span class="plus-i">+</span>{{t "sitedoc.rack.add"}}</a><a class="btn" href="{{$base}}/edit" data-ouvre="modifier-baie"><svg aria-hidden="true"><use href="#i-pen"/></svg>{{t "sitedoc.edit"}}</a></div>{{end}}</div>
+{{if not (and .Ecrit (or .Ouvert .Modif.Ouverte))}}{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}{{end}}
+<div class="baie3">
 <div class="baie"{{if .Ecrit}} data-baie{{end}} style="grid-template-rows:repeat({{$b.Hauteur}},26px)">
 {{- range .Unites}}<span class="u mono" data-u="{{.U}}" style="grid-row:{{.Ligne}}">{{.U}}</span>{{end}}
 {{- range .Libres}}{{if $d.Ecrit}}<a class="vide" draggable="false" style="grid-row:{{.Ligne}}" href="{{$base}}?u={{.U}}" data-u="{{.U}}" aria-label="U{{.U}}"></a>{{else}}<span class="vide" style="grid-row:{{.Ligne}}"></span>{{end}}{{end}}
@@ -26,20 +36,25 @@
 {{- range .Reserves}}<div class="eq reserve"{{if $d.Ecrit}} draggable="true" data-quoi="r" data-id="{{.ID}}" data-u="{{.PositionU}}" data-h="{{.HauteurU}}"{{end}} style="grid-row:{{.Ligne}} / span {{.HauteurU}}"><b>{{.Libelle}}</b><span class="muted">{{t "sitedoc.rack.reserved"}}</span>
 {{- if $d.Ecrit}}<form method="post" action="{{$base}}/reserve/{{.ID}}/retire"><button class="btn sm" type="submit" title="{{t "sitedoc.rack.release"}}" aria-label="{{t "sitedoc.rack.release"}} {{.Libelle}}">×</button></form>{{end}}</div>{{end}}
 </div>
-<div class="baie-cote">
 {{- if .Ecrit}}<form id="deplacer" method="post" action="{{$base}}/move" hidden><input type="hidden" name="quoi"><input type="hidden" name="id"><input type="hidden" name="u"></form>{{end}}
+<section class="pan"><header><h2>{{t "sitedoc.rack.photos"}}</h2><span class="badge">{{len .Photos}}</span></header><div class="corps">
+{{- if or .Photos .Ecrit}}<div class="galerie">
+{{- range .Photos}}<figure><a href="{{$base}}/photos/{{.ID}}" target="_blank" rel="noopener"><img src="{{$base}}/photos/{{.ID}}" alt="{{$b.Nom}}" loading="lazy"></a>{{if $d.Ecrit}}<figcaption><form method="post" action="{{$base}}/photos/{{.ID}}/retire"><button class="btn sm fantome" type="submit">{{t "sitedoc.retire"}}</button></form></figcaption>{{end}}</figure>{{end}}
+{{- if .Ecrit}}<form class="ajout-photo" method="post" action="{{$base}}/photos" enctype="multipart/form-data"><label class="ajout"><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-label="{{t "sitedoc.rack.photo"}}" required><span><span class="plus-i">+</span> {{t "sitedoc.rack.photo"}}</span></label><button class="btn sm pri" type="submit">{{t "sitedoc.rack.photo.add"}}</button></form>{{end}}
+</div>{{else}}<div class="empty">{{t "sitedoc.rack.photos.none"}}</div>{{end}}
+</div></section>
+<aside class="cote">
+<section><dl class="kv g"><dt>{{t "sitedoc.field.height"}}</dt><dd class="mono">{{$b.Hauteur}}U</dd><dt>{{t "sitedoc.load"}}</dt><dd>{{$b.Occupes}}/{{$b.Hauteur}}U · {{$b.Charge}} %</dd>
+{{- if not .Ecrit}}<dt>{{t "sitedoc.field.location"}}</dt><dd>{{or $b.Emplacement "—"}}</dd>{{end}}</dl></section>
 {{- if .Ecrit}}
-<form class="form1 baie-note" method="post" action="{{$base}}/note" autocomplete="off">
+<section><form class="form1 baie-note" method="post" action="{{$base}}/note" autocomplete="off">
 <label>{{t "sitedoc.field.location"}}<input class="in" type="text" name="emplacement" value="{{$b.Emplacement}}"></label>
-<label>{{t "sitedoc.field.note"}}<textarea class="in" name="note" rows="4">{{$b.Note}}</textarea></label>
-<div><button class="btn" type="submit">{{t "sitedoc.save"}}</button></div></form>
-{{- else if $b.Note}}<p class="baie-note-lue">{{$b.Note}}</p>{{end}}
-<div class="photos">
-{{- range .Photos}}<figure><a href="{{$base}}/photos/{{.ID}}" target="_blank" rel="noopener"><img src="{{$base}}/photos/{{.ID}}" alt="{{$b.Nom}}" loading="lazy"></a>{{if $d.Ecrit}}<form method="post" action="{{$base}}/photos/{{.ID}}/retire"><button class="btn sm" type="submit">{{t "sitedoc.retire"}}</button></form>{{end}}</figure>{{end}}
-</div>
-{{- if .Ecrit}}
-<form class="placer" method="post" action="{{$base}}/photos" enctype="multipart/form-data"><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-label="{{t "sitedoc.rack.photo"}}" required><button class="btn" type="submit">{{t "sitedoc.rack.photo.add"}}</button></form>
-{{- end}}
-</div></div>{{end}}{{end}}
+<label>{{t "sitedoc.field.note"}}<textarea class="in" name="note" rows="5">{{$b.Note}}</textarea></label>
+<div><button class="btn" type="submit">{{t "sitedoc.save"}}</button></div></form></section>
+{{- else if $b.Note}}<section><p class="baie-note-lue">{{$b.Note}}</p></section>{{end}}
+<details><summary>{{t "sitedoc.rack.content"}} <span class="badge mono">{{len .Contenu}}</span></summary>
+{{- if .Contenu}}<dl class="kv g contenu">{{range .Contenu}}<dt class="mono">{{.U}}</dt><dd>{{.Nom}}{{if .Reserve}} <span class="muted">{{t "sitedoc.rack.reserved"}}</span>{{end}}</dd>{{end}}</dl>{{end}}</details>
+</aside>
+</div>{{end}}{{end}}
 {{define "scripts"}}{{if .Donnees.Ecrit}}<script src="/static/js/baie.js"></script>{{end}}{{end}}
 {{template "contenu" .}}

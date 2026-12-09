@@ -198,5 +198,15 @@
   "sitedoc.field.interface": "Interface",
   "sitedoc.error.interface": "Interface: 60 characters at most",
   "sitedoc.search": "Search",
-  "sitedoc.search.none": "No result"
+  "sitedoc.search.none": "No result",
+  "sitedoc.plan": "Address plan",
+  "sitedoc.survey.menu": "Survey",
+  "sitedoc.edit.title": "Edit · {0}",
+  "sitedoc.field.addresses": "Addresses",
+  "sitedoc.all": "All",
+  "sitedoc.rack.power": "Power",
+  "sitedoc.rack.photos": "Photos",
+  "sitedoc.rack.photos.none": "No photos",
+  "sitedoc.rack.content": "Contents",
+  "sitedoc.rack.occupancy": "Occupancy"
 }

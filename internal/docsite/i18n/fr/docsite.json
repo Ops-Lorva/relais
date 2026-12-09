@@ -198,5 +198,15 @@
   "sitedoc.field.interface": "Interface",
   "sitedoc.error.interface": "Interface : 60 caractères au plus",
   "sitedoc.search": "Rechercher",
-  "sitedoc.search.none": "Aucun résultat"
+  "sitedoc.search.none": "Aucun résultat",
+  "sitedoc.plan": "Plan d'adressage",
+  "sitedoc.survey.menu": "Relever",
+  "sitedoc.edit.title": "Modifier · {0}",
+  "sitedoc.field.addresses": "Adresses",
+  "sitedoc.all": "Tous",
+  "sitedoc.rack.power": "Énergie",
+  "sitedoc.rack.photos": "Photos",
+  "sitedoc.rack.photos.none": "Aucune photo",
+  "sitedoc.rack.content": "Contenu",
+  "sitedoc.rack.occupancy": "Occupation"
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -84,51 +85,116 @@ func echec(w http.ResponseWriter, r *http.Request, err error) {
 	erreurInterne(w, r, err)
 }
 
+// saisieReseau est la saisie de la fenêtre d'un réseau (création ou
+// modification) ; Ouverte : le serveur la rend ouverte (sans script, ou
+// saisie refusée). VLAN : la saisie, telle quelle.
+type saisieReseau struct {
+	Ouverte bool
+	Reseau  Reseau
+	VLAN    string
+}
+
+// saisieDuReseau rend la fenêtre d'un réseau préremplie de ce qu'il est.
+func saisieDuReseau(x Reseau, ouverte bool) saisieReseau {
+	v := saisieReseau{Ouverte: ouverte, Reseau: x}
+	if x.VLAN != 0 {
+		v.VLAN = strconv.Itoa(x.VLAN)
+	}
+	return v
+}
+
+// fenetreWifi est la fenêtre d'un Wi-Fi de la liste : Wifi, sa saisie
+// (Wifi.ID vaut 0 pour la création) ; Nom, le SSID enregistré.
+type fenetreWifi struct {
+	Wifi    Wifi
+	Nom     string
+	Ouverte bool
+}
+
+// Cle rend l'id de la fenêtre : « wifi-0 » pour la création.
+func (f fenetreWifi) Cle() string { return "wifi-" + strconv.FormatInt(f.Wifi.ID, 10) }
+
+type reseauxDonnees struct {
+	Tete    fiche.TeteSite
+	Site    site
+	Reseaux []ligneReseau
+	Wifis   []Wifi
+	// Nouveau : la fenêtre de création d'un réseau ; FenetresWifi : celle
+	// de création d'un Wi-Fi puis celle de chaque Wi-Fi, avec ce qu'il
+	// faut pour les remplir. Vides sans le droit de documenter.
+	Nouveau      saisieReseau
+	FenetresWifi []fenetreWifi
+	Identifiants []Choix
+	Securites    []string
+}
+
+// afficherListe rend la page des réseaux et des Wi-Fi ; nouveau et wifi
+// disent quelle fenêtre est rendue ouverte, et avec quelle saisie (wifi
+// nil : aucune). Une erreur de saisie la rend en 400.
+func afficherListe(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, nouveau saisieReseau, wifi *Wifi, erreur error) {
+	ctx := r.Context()
+	reseaux, err := Reseaux(ctx, d, s.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	wifis, err := Wifis(ctx, d, s.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	equipements, err := Equipements(ctx, d, s.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	reservations, err := reservationsDuSite(ctx, d, s.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	x := reseauxDonnees{Site: s, Wifis: wifis, Nouveau: nouveau}
+	x.Reseaux = make([]ligneReseau, len(reseaux))
+	for k, n := range reseaux {
+		v, err := lireReleve(ctx, d, n)
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		x.Reseaux[k] = ligneReseau{n, Occuper(n, equipements, reservations[n.ID], v.Hotes)}
+	}
+	if app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter) {
+		if x.Identifiants, err = identifiantsDuSite(ctx, d, s.ID); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		x.Securites = Securites
+		x.FenetresWifi = append(x.FenetresWifi, fenetreWifi{})
+		for _, f := range wifis {
+			x.FenetresWifi = append(x.FenetresWifi, fenetreWifi{Wifi: f, Nom: f.SSID})
+		}
+		if wifi != nil {
+			for k := range x.FenetresWifi {
+				if x.FenetresWifi[k].Wifi.ID == wifi.ID {
+					x.FenetresWifi[k].Wifi, x.FenetresWifi[k].Ouverte = *wifi, true
+				}
+			}
+		}
+	} else {
+		x.Nouveau = saisieReseau{}
+	}
+	afficherFormulaire(w, r, d, "reseaux", s.Nom, s, func(t fiche.TeteSite) any {
+		x.Tete = t
+		return x
+	}, erreur)
+}
+
 func listePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
 		return
 	}
-	reseaux, err := Reseaux(r.Context(), d, s.ID)
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	wifis, err := Wifis(r.Context(), d, s.ID)
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	equipements, err := Equipements(r.Context(), d, s.ID)
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	reservations, err := reservationsDuSite(r.Context(), d, s.ID)
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	t, err := tete(r, d, s)
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	lignes := make([]ligneReseau, len(reseaux))
-	for k, x := range reseaux {
-		v, err := lireReleve(r.Context(), d, x)
-		if err != nil {
-			erreurInterne(w, r, err)
-			return
-		}
-		lignes[k] = ligneReseau{x, Occuper(x, equipements, reservations[x.ID], v.Hotes)}
-	}
-	ui.Afficher(w, r, gabarits, "reseaux", ui.Page{Titre: s.Nom, Nav: "sites", Donnees: struct {
-		Tete    fiche.TeteSite
-		Site    site
-		Reseaux []ligneReseau
-		Wifis   []Wifi
-	}{t, s, lignes, wifis}})
+	afficherListe(w, r, d, s, saisieReseau{}, nil, nil)
 }
 
 // afficherFormulaire rend un formulaire (gabarit nom) ; une erreur de
@@ -147,40 +213,25 @@ func afficherFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, nom
 	ui.Afficher(w, r, gabarits, nom, p)
 }
 
-type reseauDonnees struct {
-	Tete   fiche.TeteSite
-	Site   site
-	Reseau Reseau
-	// VLAN : la saisie, telle quelle.
-	VLAN string
-}
-
-func afficherReseau(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, x Reseau, vlan string, erreur error) {
-	titre := x.Nom
-	if x.ID == 0 {
-		titre = i18n.TC(r.Context(), "sitedoc.network.new")
-	}
-	afficherFormulaire(w, r, d, "reseau", titre, s, func(t fiche.TeteSite) any { return reseauDonnees{t, s, x, vlan} }, erreur)
-}
-
+// reseauPage rend, sans script, la fenêtre d'un réseau ouverte : celle de
+// création sur la liste (…/new), celle de modification sur la page du
+// réseau (…/edit).
 func reseauPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
 		return
 	}
-	var x Reseau
-	if id := objet(r); id != 0 {
-		var err error
-		if x, err = lireReseau(r.Context(), d, s.ID, id); err != nil {
-			echec(w, r, err)
-			return
-		}
+	id := objet(r)
+	if id == 0 {
+		afficherListe(w, r, d, s, saisieReseau{Ouverte: true}, nil, nil)
+		return
 	}
-	vlan := ""
-	if x.VLAN != 0 {
-		vlan = strconv.Itoa(x.VLAN)
+	x, err := lireReseau(r.Context(), d, s.ID, id)
+	if err != nil {
+		echec(w, r, err)
+		return
 	}
-	afficherReseau(w, r, d, s, x, vlan, nil)
+	afficherReseauVue(w, r, d, s, x, r.URL.Query().Get("a"), "", saisieDuReseau(x, true), nil)
 }
 
 func reseauEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -198,8 +249,16 @@ func reseauEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	id, err := ecrireReseau(r.Context(), d, app.UtilisateurDe(r.Context()), s, x)
 	var saisie ErrSaisie
 	switch {
+	case errors.As(err, &saisie) && x.ID == 0:
+		afficherListe(w, r, d, s, saisieReseau{true, x, r.PostFormValue("vlan")}, nil, err)
 	case errors.As(err, &saisie):
-		afficherReseau(w, r, d, s, x, r.PostFormValue("vlan"), err)
+		// La page montre le réseau tel qu'il est, la fenêtre la saisie.
+		avant, e := lireReseau(r.Context(), d, s.ID, x.ID)
+		if e != nil {
+			echec(w, r, e)
+			return
+		}
+		afficherReseauVue(w, r, d, s, avant, "", "", saisieReseau{true, x, r.PostFormValue("vlan")}, err)
 	case err != nil:
 		echec(w, r, err)
 	default:
@@ -219,35 +278,8 @@ func reseauRetirer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, s.Chemin(), http.StatusSeeOther)
 }
 
-type wifiDonnees struct {
-	Tete         fiche.TeteSite
-	Site         site
-	Wifi         Wifi
-	Reseaux      []Reseau
-	Identifiants []Choix
-	Securites    []string
-}
-
-func afficherWifi(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, x Wifi, erreur error) {
-	reseaux, err := Reseaux(r.Context(), d, s.ID)
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	identifiants, err := identifiantsDuSite(r.Context(), d, s.ID)
-	if err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	titre := x.SSID
-	if x.ID == 0 {
-		titre = i18n.TC(r.Context(), "sitedoc.wifi.new")
-	}
-	afficherFormulaire(w, r, d, "wifi", titre, s, func(t fiche.TeteSite) any {
-		return wifiDonnees{t, s, x, reseaux, identifiants, Securites}
-	}, erreur)
-}
-
+// wifiPage rend, sans script, la liste avec la fenêtre d'un Wi-Fi ouverte :
+// création (…/wifi/new) ou modification (…/wifi/{id}).
 func wifiPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
@@ -261,7 +293,7 @@ func wifiPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			return
 		}
 	}
-	afficherWifi(w, r, d, s, x, nil)
+	afficherListe(w, r, d, s, saisieReseau{}, &x, nil)
 }
 
 func wifiEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -281,7 +313,7 @@ func wifiEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	var saisie ErrSaisie
 	switch {
 	case errors.As(err, &saisie):
-		afficherWifi(w, r, d, s, x, err)
+		afficherListe(w, r, d, s, saisieReseau{}, &x, err)
 	case err != nil:
 		echec(w, r, err)
 	default:
