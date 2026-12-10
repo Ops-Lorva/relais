@@ -18,7 +18,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// lancer démarre le déploiement de version et rend son id.
+// lancer starts the deployment of version and returns its id.
 func (b *banc) lancer(version string) int64 {
 	b.t.Helper()
 	id, err := b.s.lancer(context.Background(), admin, version)
@@ -28,7 +28,7 @@ func (b *banc) lancer(version string) int64 {
 	return id
 }
 
-// servis rend les boîtiers qui ont reçu une demande, triés.
+// servis returns the boxes that received a request, sorted.
 func (b *banc) servis() []int64 {
 	var l []int64
 	for id := range b.envois() {
@@ -55,9 +55,9 @@ func ids(de, a int64) []int64 {
 	return l
 }
 
-// TestDeploiementProgressif (décision 7) : un boîtier en ligne d'abord,
-// puis des lots de 5, chacun 10 min après le dernier succès sans échec ;
-// chaque boîtier reçoit le paquet signé de son architecture.
+// TestDeploiementProgressif (decision 7): one online box first, then
+// batches of 5, each 10 min after the last success without failure; each
+// box receives the signed package of its architecture.
 func TestDeploiementProgressif(t *testing.T) {
 	b := pret(t)
 	b.connecter(ids(4, 13)...)
@@ -108,8 +108,8 @@ func TestDeploiementProgressif(t *testing.T) {
 	for _, id := range ids(10, 12) {
 		b.etat(id, agentproto.MajOK, "0.5.1", "")
 	}
-	// Le boîtier 13 revient avec la nouvelle version sans avoir remonté
-	// maj.etat : il est compté à jour.
+	// Box 13 comes back with the new version without having reported
+	// maj.etat: it is counted up to date.
 	b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.5.1' WHERE id = 13`)
 	b.agents.Deconnecter(13)
 	b.connecter(13)
@@ -131,8 +131,8 @@ func TestDeploiementProgressif(t *testing.T) {
 	}
 }
 
-// TestArretAuPremierEchec : un retour arrête le déploiement, publie
-// maj_agent.echec ; la reprise est manuelle (élévation).
+// TestArretAuPremierEchec: a rollback stops the deployment, publishes
+// maj_agent.echec; resuming is manual (elevation).
 func TestArretAuPremierEchec(t *testing.T) {
 	b := pret(t)
 	echecs := make(chan evenements.Evenement, 4)
@@ -189,8 +189,8 @@ func TestArretAuPremierEchec(t *testing.T) {
 	}
 }
 
-// TestSansReponseArrete : un boîtier en ligne qui ne remonte rien 30 min
-// après la demande est en échec.
+// TestSansReponseArrete: an online box that reports nothing 30 min after
+// the request has failed.
 func TestSansReponseArrete(t *testing.T) {
 	b := pret(t)
 	b.connecter(4, 5)
@@ -208,12 +208,12 @@ func TestSansReponseArrete(t *testing.T) {
 	}
 }
 
-// TestBoitierHorsLigneNeBloquePas : les boîtiers hors ligne attendent leur
-// tour sans retenir les autres, même partis en pleine mise à jour ; ils
-// sont servis à leur retour.
+// TestBoitierHorsLigneNeBloquePas: the offline boxes wait for their turn
+// without holding back the others, even gone in the middle of an update;
+// they are served on their return.
 func TestBoitierHorsLigneNeBloquePas(t *testing.T) {
 	b := pret(t)
-	b.connecter(ids(5, 11)...) // 4, 12 et 13 hors ligne
+	b.connecter(ids(5, 11)...) // 4, 12 and 13 offline
 	dep := b.lancer("0.5.1")
 	if got := b.servis(); !slices.Equal(got, []int64{5}) {
 		t.Fatalf("premier envoi : %v", got)
@@ -223,7 +223,7 @@ func TestBoitierHorsLigneNeBloquePas(t *testing.T) {
 	if got := b.servis(); !slices.Equal(got, ids(5, 10)) {
 		t.Fatalf("premier lot : %v", got)
 	}
-	b.agents.Deconnecter(7) // parti sans rien dire
+	b.agents.Deconnecter(7) // gone without a word
 	for _, id := range []int64{6, 8, 9, 10} {
 		b.etat(id, agentproto.MajOK, "0.5.1", "")
 	}
@@ -246,8 +246,8 @@ func TestBoitierHorsLigneNeBloquePas(t *testing.T) {
 	}
 }
 
-// TestPolitiqueManuelle : rien ne part seul ; l'admin met à jour un
-// boîtier en ligne, pas un boîtier hors ligne.
+// TestPolitiqueManuelle: nothing goes out by itself; the admin updates an
+// online box, not an offline box.
 func TestPolitiqueManuelle(t *testing.T) {
 	b := pret(t)
 	if _, err := b.d.DB.Exec(`INSERT INTO reglages (cle, valeur) VALUES ('maj_agent', 'manuel')`); err != nil {
@@ -274,10 +274,10 @@ func TestPolitiqueManuelle(t *testing.T) {
 	}
 }
 
-// TestMiseAJourBoitierEcarte (QA 0.5.0) : l'action manuelle respecte la
-// garde du déploiement ; un boîtier écarté (agent antérieur à 0.5.0,
-// architecture inconnue, pas de paquet pour son architecture) est refusé
-// en 409, sans envoi.
+// TestMiseAJourBoitierEcarte (QA 0.5.0): the manual action respects the
+// deployment's guard; a box set aside (agent older than 0.5.0, unknown
+// architecture, no package for its architecture) is refused with 409,
+// without sending.
 func TestMiseAJourBoitierEcarte(t *testing.T) {
 	b := pret(t)
 	if _, err := b.d.DB.Exec(`INSERT INTO reglages (cle, valeur) VALUES ('maj_agent', 'manuel')`); err != nil {
@@ -302,8 +302,9 @@ func TestMiseAJourBoitierEcarte(t *testing.T) {
 	}
 }
 
-// TestArchitectureDuBoitier : l'architecture vient de la colonne, sinon de
-// l'appairage (armv7 → armhf) ; inconnue, le boîtier est écarté.
+// TestArchitectureDuBoitier: the architecture comes from the column,
+// otherwise from the pairing (armv7 → armhf); unknown, the box is set
+// aside.
 func TestArchitectureDuBoitier(t *testing.T) {
 	b := pret(t)
 	ctx := context.Background()
@@ -327,9 +328,9 @@ func TestArchitectureDuBoitier(t *testing.T) {
 	}
 }
 
-// TestRetrogradationRefusee : un boîtier qui tourne une version plus
-// récente est écarté, avec une raison traduite ; un refus d'anti-retour
-// remonté par le boîtier s'affiche traduit, pas en texte brut.
+// TestRetrogradationRefusee: a box that runs a more recent version is set
+// aside, with a translated reason; an anti-rollback refusal reported by
+// the box is displayed translated, not as raw text.
 func TestRetrogradationRefusee(t *testing.T) {
 	b := pret(t)
 	b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.6.0' WHERE id = 5`)
@@ -347,7 +348,7 @@ func TestRetrogradationRefusee(t *testing.T) {
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "version plus récente") {
 		t.Errorf("relance : %d\n%s", w.Code, w.Body)
 	}
-	// Boîtier 4 mis à jour sur place entre-temps : il refuse.
+	// Box 4 updated on site in the meantime: it refuses.
 	b.etat(4, agentproto.MajErreur, "0.6.0", "maj : version inférieure ou égale à celle installée : 0.5.1, 0.6.0 tourne")
 	if r := raison(4); r != RaisonRetrogradation {
 		t.Fatalf("refus du boîtier : %q", r)
@@ -358,7 +359,7 @@ func TestRetrogradationRefusee(t *testing.T) {
 			t.Errorf("carte sans %q", attendu)
 		}
 	}
-	// Lisible sans survol (écran tactile) : en clair, pas seulement en infobulle.
+	// Readable without hovering (touch screen): in clear, not only in a tooltip.
 	if !strings.Contains(page, ">"+i18n.T("fr", "majagent.reason.plus_recent")+"<") {
 		t.Error("raison de l'écart en infobulle seulement")
 	}

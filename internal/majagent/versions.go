@@ -20,30 +20,30 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// Origines d'un paquet (majs_agent.origine).
+// Origins of a package (majs_agent.origine).
 const (
 	OrigineGitHub    = "github"
 	OrigineTeleverse = "televerse"
 )
 
-// Archs sont les architectures des paquets de l'agent (scripts/paquet.sh).
+// Archs are the architectures of the agent's packages (scripts/paquet.sh).
 var Archs = []string{"amd64", "arm64", "armhf"}
 
-// tailleMaxPaquet borne la lecture d'un .deb (Release ou téléversé).
+// tailleMaxPaquet bounds the read of a .deb (Release or uploaded).
 const tailleMaxPaquet = 128 << 20
 
-// dossierPaquets, dans RELAIS_DATA_DIR : paquets chiffrés au repos.
+// dossierPaquets, in RELAIS_DATA_DIR: packages encrypted at rest.
 const dossierPaquets = "agent"
 
 var (
-	// motifVersion : version de l'agent, comme les tags agent-X.Y.Z.
+	// motifVersion: the agent's version, like the agent-X.Y.Z tags.
 	motifVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([-+~][0-9A-Za-z.+~-]{1,40})?$`)
-	// motifNom : nom des paquets de la Release.
+	// motifNom: name of the Release's packages.
 	motifNom = regexp.MustCompile(`^relais-agent_([^_/]+)_([a-z0-9]+)\.deb$`)
 )
 
-// Paquet est un paquet de l'agent gardé par le hub. CleID et Signature
-// sont ceux de sa dernière signature, vides s'il n'est pas signé.
+// Paquet is an agent package kept by the hub. CleID and Signature are
+// those of its last signature, empty if it is not signed.
 type Paquet struct {
 	ID                    int64
 	Version, Arch, SHA256 string
@@ -54,13 +54,13 @@ type Paquet struct {
 	chemin                string
 }
 
-// Signe dit si le paquet a une signature.
+// Signe says whether the package has a signature.
 func (p Paquet) Signe() bool { return p.Signature != "" }
 
-// ChargeTexte rend la charge à signer avec relais-sign, pour la page.
+// ChargeTexte returns the payload to sign with relais-sign, for the page.
 func (p Paquet) ChargeTexte() string { return string(p.Charge()) }
 
-// Charge rend la charge relais-agent-v1 du paquet.
+// Charge returns the package's relais-agent-v1 payload.
 func (p Paquet) Charge() []byte {
 	h, _ := hex.DecodeString(p.SHA256)
 	return signature.ChargeAgent(p.Version, p.Arch, h)
@@ -77,7 +77,7 @@ func scannerPaquet(sc interface{ Scan(...any) error }) (Paquet, error) {
 	return p, err
 }
 
-// Paquets rend les paquets gardés, la version la plus récente d'abord.
+// Paquets returns the kept packages, the most recent version first.
 func Paquets(ctx context.Context, d *app.Deps) ([]Paquet, error) {
 	rows, err := d.DB.QueryContext(ctx, requetePaquets+` ORDER BY m.ajoute_le DESC, m.id DESC`)
 	if err != nil {
@@ -104,7 +104,7 @@ func Paquets(ctx context.Context, d *app.Deps) ([]Paquet, error) {
 	return l, nil
 }
 
-// lirePaquet rend le paquet id, ErrIntrouvable sinon.
+// lirePaquet returns package id, ErrIntrouvable otherwise.
 func lirePaquet(ctx context.Context, d *app.Deps, id int64) (Paquet, error) {
 	p, err := scannerPaquet(d.DB.QueryRowContext(ctx, requetePaquets+` WHERE m.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -113,7 +113,7 @@ func lirePaquet(ctx context.Context, d *app.Deps, id int64) (Paquet, error) {
 	return p, err
 }
 
-// contenu relit le paquet en clair.
+// contenu rereads the package in clear.
 func (p Paquet) contenu(d *app.Deps) ([]byte, error) {
 	f, err := os.Open(filepath.Join(d.Cfg.Donnees, filepath.FromSlash(p.chemin)))
 	if err != nil {
@@ -127,8 +127,8 @@ func (p Paquet) contenu(d *app.Deps) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(clair, tailleMaxPaquet+1))
 }
 
-// lireNom rend la version et l'architecture d'un nom de paquet de la
-// Release (relais-agent_<version>_<arch>.deb).
+// lireNom returns the version and the architecture of a Release package
+// name (relais-agent_<version>_<arch>.deb).
 func lireNom(nom string) (version, arch string, err error) {
 	m := motifNom.FindStringSubmatch(nom)
 	if m == nil || !motifVersion.MatchString(m[1]) || !slices.Contains(Archs, m[2]) {
@@ -137,8 +137,8 @@ func lireNom(nom string) (version, arch string, err error) {
 	return m[1], m[2], nil
 }
 
-// estDeb dit si b commence comme un paquet Debian : archive ar dont le
-// premier membre est debian-binary.
+// estDeb says whether b starts like a Debian package: ar archive whose
+// first member is debian-binary.
 func estDeb(b []byte) bool {
 	const magie = "!<arch>\n"
 	if len(b) < len(magie)+60 || string(b[:len(magie)]) != magie {
@@ -148,9 +148,10 @@ func estDeb(b []byte) bool {
 	return nom == "debian-binary"
 }
 
-// ajouterPaquet vérifie et garde, chiffré, le paquet deb de version et
-// arch. Le même paquet déjà gardé est rendu tel quel ; un paquet différent
-// de même version et architecture est refusé (ErrPaquetExiste).
+// ajouterPaquet checks and keeps, encrypted, the deb package of version
+// and arch. The same package already kept is returned as is; a different
+// package of the same version and architecture is refused
+// (ErrPaquetExiste).
 func ajouterPaquet(ctx context.Context, d *app.Deps, u *app.Utilisateur, version, arch, origine string, deb []byte) (Paquet, error) {
 	if !motifVersion.MatchString(version) || !slices.Contains(Archs, arch) || len(deb) > tailleMaxPaquet || !estDeb(deb) {
 		return Paquet{}, ErrPaquet
@@ -182,8 +183,8 @@ func ajouterPaquet(ctx context.Context, d *app.Deps, u *app.Utilisateur, version
 	return lirePaquet(ctx, d, id)
 }
 
-// ecrireChiffre écrit b chiffré à chemin (relatif à RELAIS_DATA_DIR), par
-// un fichier voisin renommé une fois complet.
+// ecrireChiffre writes b encrypted to chemin (relative to
+// RELAIS_DATA_DIR), through a neighbouring file renamed once complete.
 func ecrireChiffre(d *app.Deps, chemin string, b []byte) error {
 	final := filepath.Join(d.Cfg.Donnees, filepath.FromSlash(chemin))
 	if err := os.MkdirAll(filepath.Dir(final), 0o700); err != nil {
@@ -209,11 +210,11 @@ func ecrireChiffre(d *app.Deps, chemin string, b []byte) error {
 	return os.Rename(f.Name(), final)
 }
 
-// signerVersion signe chaque paquet non signé de version avec la clé de
-// publication active : par le hub (phrase seulement pour une clé chiffrée
-// par phrase), ou par les signatures collées, une par architecture
-// (collees[arch], clé hors ligne). Rien n'est gardé si une signature
-// manque ou est fausse.
+// signerVersion signs each unsigned package of version with the active
+// publishing key: by the hub (passphrase only for a key encrypted by
+// passphrase), or by the pasted signatures, one per architecture
+// (collees[arch], offline key). Nothing is kept if a signature is missing
+// or wrong.
 func signerVersion(ctx context.Context, d *app.Deps, u *app.Utilisateur, version, phrase string, collees map[string]string) error {
 	ps, err := Paquets(ctx, d)
 	if err != nil {
@@ -259,8 +260,8 @@ func signerVersion(ctx context.Context, d *app.Deps, u *app.Utilisateur, version
 	return nil
 }
 
-// comparerVersions compare deux versions X.Y.Z[-suffixe] : -1, 0 ou 1. Une
-// préversion (« 0.6.0-rc.1 ») précède la version (« 0.6.0 »).
+// comparerVersions compares two X.Y.Z[-suffix] versions: -1, 0 or 1. A
+// pre-release ("0.6.0-rc.1") precedes the version ("0.6.0").
 func comparerVersions(a, b string) int {
 	na, sa := decouper(a)
 	nb, sb := decouper(b)

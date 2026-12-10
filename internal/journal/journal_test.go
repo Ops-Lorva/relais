@@ -69,8 +69,8 @@ func TestJournalNonModifiable(t *testing.T) {
 	}
 }
 
-// TestDetailTraduit : le détail d'une action enregistrée passe par sa
-// traduction ; celui des autres actions reste tel quel.
+// TestDetailTraduit: the detail of a registered action goes through its
+// translation; that of the other actions stays as is.
 func TestDetailTraduit(t *testing.T) {
 	TraduireDetail("test.action", func(langue, detail string) string { return langue + ":" + detail })
 	if g := Detail("en", "test.action", "x"); g != "en:x" {

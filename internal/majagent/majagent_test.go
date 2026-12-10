@@ -23,19 +23,18 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// Utilisateurs d'essai : Bruno (admin), Léa (technicienne de tous les
-// sites).
+// Test users: Bruno (admin), Léa (technician of all sites).
 var (
 	admin = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: true}
 	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
 )
 
-// phraseEssai chiffre une clé d'avant la clé maîtresse (kdf argon2id).
+// phraseEssai encrypts a key from before the master key (kdf argon2id).
 const phraseEssai = "phrase de passe du hub"
 
-// banc tient un hub d'essai : boîtiers 4 à 12 (arm64, agent 0.5.0), 13
-// (armhf, connue seulement par l'appairage), 14 (agent 0.4.0, sans mise à
-// jour par le hub), 15 (révoqué). L'heure du service est celle du banc.
+// banc holds a test hub: boxes 4 to 12 (arm64, agent 0.5.0), 13 (armhf,
+// known only through the pairing), 14 (agent 0.4.0, without hub update),
+// 15 (revoked). The service's time is the bench's.
 type banc struct {
 	t       *testing.T
 	d       *app.Deps
@@ -44,7 +43,7 @@ type banc struct {
 	agents  *apptest.FauxAgents
 	cookies map[int64]*http.Cookie
 	heure   time.Time
-	cle     string // clé publique de publication, base64
+	cle     string // public publishing key, base64
 }
 
 func nouveauBanc(t *testing.T) *banc {
@@ -91,8 +90,8 @@ func nouveauBanc(t *testing.T) *banc {
 	return b
 }
 
-// creerCle crée la clé de publication du hub, scellée par la clé
-// maîtresse comme le fait la page des clés.
+// creerCle creates the hub's publishing key, sealed by the master key as
+// the keys page does.
 func (b *banc) creerCle() {
 	b.t.Helper()
 	c, err := publication.CreerCle(context.Background(), b.d, admin)
@@ -102,8 +101,8 @@ func (b *banc) creerCle() {
 	b.cle = c.Publique
 }
 
-// creerClePhrase crée une clé du hub chiffrée par phraseEssai, comme
-// avant la clé maîtresse.
+// creerClePhrase creates a hub key encrypted by phraseEssai, as before
+// the master key.
 func (b *banc) creerClePhrase() {
 	b.t.Helper()
 	pub, priv, err := signature.Generer()
@@ -126,7 +125,7 @@ func (b *banc) insererCle(pub []byte, blob []byte, kdf string) {
 	}
 }
 
-// fauxDeb rend une archive ar qui commence comme un paquet Debian.
+// fauxDeb returns an ar archive that starts like a Debian package.
 func fauxDeb(version, arch string) []byte {
 	var buf bytes.Buffer
 	buf.WriteString("!<arch>\n")
@@ -147,7 +146,7 @@ func fauxDeb(version, arch string) []byte {
 
 func rembourrer(s string, n int) string { return s + strings.Repeat(" ", n-len(s)) }
 
-// paquet ajoute un paquet téléversé.
+// paquet adds an uploaded package.
 func (b *banc) paquet(version, arch string) Paquet {
 	b.t.Helper()
 	p, err := ajouterPaquet(context.Background(), b.d, admin, version, arch, OrigineTeleverse, fauxDeb(version, arch))
@@ -157,7 +156,7 @@ func (b *banc) paquet(version, arch string) Paquet {
 	return p
 }
 
-// pret rend un hub avec la clé, la version 0.5.1 (arm64, armhf) signée.
+// pret returns a hub with the key, version 0.5.1 (arm64, armhf) signed.
 func pret(t *testing.T) *banc {
 	b := nouveauBanc(t)
 	b.creerCle()
@@ -169,20 +168,20 @@ func pret(t *testing.T) *banc {
 	return b
 }
 
-// connecter met en ligne les boîtiers ids.
+// connecter brings boxes ids online.
 func (b *banc) connecter(ids ...int64) {
 	for _, id := range ids {
 		b.agents.Connecter(id)
 	}
 }
 
-// avancer fait passer le temps de dt puis fait avancer les déploiements.
+// avancer advances time by dt then moves the deployments forward.
 func (b *banc) avancer(dt time.Duration) {
 	b.heure = b.heure.Add(dt)
 	b.s.avancer(context.Background())
 }
 
-// envois rend, par boîtier, les demandes maj.agent envoyées.
+// envois returns, per box, the maj.agent requests sent.
 func (b *banc) envois() map[int64][]agentproto.MajAgent {
 	b.t.Helper()
 	m := map[int64][]agentproto.MajAgent{}
@@ -199,7 +198,7 @@ func (b *banc) envois() map[int64][]agentproto.MajAgent {
 	return m
 }
 
-// etat simule un maj.etat du boîtier pour sa dernière demande.
+// etat simulates a maj.etat of the box for its last request.
 func (b *banc) etat(boitierID int64, etat, version, raison string) {
 	b.t.Helper()
 	l := b.envois()[boitierID]
@@ -222,7 +221,7 @@ func (b *banc) compter(q string, args ...any) int {
 	return n
 }
 
-// eleve rend un jeton d'élévation pour la session de u.
+// eleve returns an elevation token for u's session.
 func (b *banc) eleve(u *app.Utilisateur) string {
 	b.t.Helper()
 	c := b.cookies[u.ID]
@@ -232,8 +231,8 @@ func (b *banc) eleve(u *app.Utilisateur) string {
 	return jeton
 }
 
-// envoyer passe une requête de u ; un formulaire non nil est posté avec
-// le jeton d'élévation de u si eleve.
+// envoyer passes a request from u; a non-nil form is posted with u's
+// elevation token if eleve.
 func (b *banc) envoyer(u *app.Utilisateur, methode, chemin string, f url.Values, eleve bool) *httptest.ResponseRecorder {
 	b.t.Helper()
 	var r *http.Request
@@ -254,7 +253,7 @@ func (b *banc) envoyer(u *app.Utilisateur, methode, chemin string, f url.Values,
 	return w
 }
 
-// telecharger demande un paquet avec le jeton d'agent.
+// telecharger requests a package with the agent token.
 func (b *banc) telecharger(jeton string, id int64) *httptest.ResponseRecorder {
 	r := httptest.NewRequest("GET", "/agent/v1/updates/"+strconv.FormatInt(id, 10), nil)
 	if jeton != "" {

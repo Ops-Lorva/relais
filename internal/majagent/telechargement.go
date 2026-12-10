@@ -10,10 +10,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
-// HandlerTelechargement sert GET /agent/v1/updates/{id} : le boîtier,
-// authentifié par son jeton, télécharge le paquet visé pour lui (signé,
-// de son architecture, de sa version cible). 404 sinon, comme pour un
-// paquet inconnu.
+// HandlerTelechargement serves GET /agent/v1/updates/{id}: the box,
+// authenticated by its token, downloads the package targeted for it
+// (signed, of its architecture, of its target version). 404 otherwise, as
+// for an unknown package.
 func HandlerTelechargement(d *app.Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		boitierID, _, ok := tunnel.BoitierDuJeton(w, r, d)

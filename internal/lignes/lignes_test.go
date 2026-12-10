@@ -43,25 +43,25 @@ func TestAnalyserGuillemets(t *testing.T) {
 
 	refusees := []string{
 		``,
-		`equipement serie=X`,           // pas de @
-		`@etape 1 ok`,                  // ligne d'étape, pas une donnée
-		`@inconnu a=b`,                 // type inconnu
-		`@vlan id=10 nom="Voix`,        // guillemet non fermé
-		`@vlan id=10 nom="Voix"x`,      // texte collé après le guillemet
-		`@vlan id=10 nom="a\q"`,        // échappement inconnu
-		`@vlan id`,                     // clé sans valeur
-		`@vlan =10`,                    // valeur sans clé
-		`@vlan id=10 id=11`,            // clé en double
-		`@vlan ID=10`,                  // clé en majuscules
-		`@vlan id=dix`,                 // id non numérique
-		`@vlan id=5000`,                // hors 1–4094
-		`@stockage fs=flash: total=-1`, // taille négative
+		`equipement serie=X`,           // no @
+		`@etape 1 ok`,                  // step line, not data
+		`@inconnu a=b`,                 // unknown type
+		`@vlan id=10 nom="Voix`,        // unclosed quote
+		`@vlan id=10 nom="Voix"x`,      // text stuck after the quote
+		`@vlan id=10 nom="a\q"`,        // unknown escape
+		`@vlan id`,                     // key without a value
+		`@vlan =10`,                    // value without a key
+		`@vlan id=10 id=11`,            // duplicate key
+		`@vlan ID=10`,                  // uppercase key
+		`@vlan id=dix`,                 // non-numeric id
+		`@vlan id=5000`,                // outside 1–4094
+		`@stockage fs=flash: total=-1`, // negative size
 		`@stockage fs=flash: libre=beaucoup`,
-		`@fichier nom=a.bin etat=supprime`, // état hors liste
-		`@equipement mode=autre`,           // mode hors liste
-		"@vlan id=10 nom=\"a\x00b\"",       // caractère de contrôle
-		"@vlan id=10 nom=\xff\xfe",         // UTF-8 invalide
-		"@vlanid=10",                       // type collé
+		`@fichier nom=a.bin etat=supprime`, // state outside the list
+		`@equipement mode=autre`,           // mode outside the list
+		"@vlan id=10 nom=\"a\x00b\"",       // control character
+		"@vlan id=10 nom=\xff\xfe",         // invalid UTF-8
+		"@vlanid=10",                       // stuck type
 	}
 	for _, s := range refusees {
 		if l, ok := Analyser(s); ok {
@@ -70,17 +70,17 @@ func TestAnalyserGuillemets(t *testing.T) {
 	}
 }
 
-// TestLignesHostiles : valeurs énormes, champs innombrables, HTML. Les
-// bornes tiennent ; le HTML reste un texte, échappé par qui l'affiche.
+// TestLignesHostiles: huge values, countless fields, HTML. The bounds
+// hold; the HTML stays text, escaped by whoever displays it.
 func TestLignesHostiles(t *testing.T) {
-	// Valeur de plus de 1 Kio : refusée.
+	// Value of more than 1 KiB: refused.
 	if _, ok := Analyser(`@interface nom=Gi1/0/1 description=` + strings.Repeat("a", TailleValeurMax+1)); ok {
 		t.Error("valeur de plus de 1 Kio acceptée")
 	}
 	if l, ok := Analyser(`@interface nom=Gi1/0/1 description=` + strings.Repeat("a", TailleValeurMax)); !ok || len(l.Champs["description"]) != TailleValeurMax {
 		t.Error("valeur de 1 Kio refusée")
 	}
-	// Plus de 32 champs : refusée, même en clés inconnues.
+	// More than 32 fields: refused, even with unknown keys.
 	var b strings.Builder
 	b.WriteString("@interface nom=Gi1/0/1")
 	for i := range ChampsMax {
@@ -89,24 +89,24 @@ func TestLignesHostiles(t *testing.T) {
 	if _, ok := Analyser(b.String()); ok {
 		t.Error("plus de 32 champs acceptés")
 	}
-	// Ligne démesurée : refusée sans être lue en entier.
+	// Oversized line: refused without being read in full.
 	if _, ok := Analyser("@interface nom=" + strings.Repeat("x", 10<<20)); ok {
 		t.Error("ligne de 10 Mio acceptée")
 	}
-	// HTML : gardé tel quel (texte), jamais interprété ici.
+	// HTML: kept as is (text), never interpreted here.
 	html := `<script>alert(1)</script><img src=x onerror=alert(2)>`
 	l, ok := Analyser(`@interface nom=Gi1/0/2 description="` + strings.ReplaceAll(html, `"`, `\"`) + `"`)
 	if !ok || l.Champs["description"] != html {
 		t.Fatalf("description %q, %q attendue", l.Champs["description"], html)
 	}
-	// Une ligne lisible qui commence par @ sans être une donnée n'est pas
-	// prise pour une donnée.
+	// A readable line that starts with @ without being data is not taken for
+	// data.
 	if EstDonnee("@ 10:00 sauvegarde finie") || EstDonnee("@etape 2 ok") || !EstDonnee("@vlan id=1") || !EstDonnee("@vlan id=dix") {
 		t.Error("EstDonnee")
 	}
 }
 
-// TestTypes : la liste des types reconnus est celle de la décision 1.
+// TestTypes: the list of recognised types is that of decision 1.
 func TestTypes(t *testing.T) {
 	for _, ty := range []string{TypeEquipement, TypeInterface, TypeVLAN, TypeVoisin, TypeStockage, TypeFichier, TypeAlerte} {
 		if !EstDonnee("@" + ty) {

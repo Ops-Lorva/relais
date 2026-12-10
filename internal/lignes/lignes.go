@@ -1,10 +1,10 @@
-// Package lignes analyse les lignes structurées que les scripts écrivent
-// sur leur sortie (jalon 6, décision 1) : « @<type> clé=valeur … », une
-// valeur entre guillemets si elle contient des espaces, « \" » et « \\ »
-// pour échapper. L'agent les retire de la sortie lisible et les transmet
-// au hub (execution.donnees). Paquet pur, partagé par le hub et l'agent :
-// il n'importe rien du projet. Référence : docs/en/scripts.md, « What the
-// script returns ».
+// Package lignes parses the structured lines the scripts write on their
+// output (milestone 6, decision 1): "@<type> key=value …", a value in
+// quotes if it contains spaces, "\"" and "\\" to escape. The agent
+// removes them from the readable output and passes them to the hub
+// (execution.donnees). Pure package, shared by the hub and the agent: it
+// imports nothing from the project. Reference: docs/en/scripts.md, "What
+// the script returns".
 package lignes
 
 import (
@@ -14,7 +14,7 @@ import (
 	"unicode/utf8"
 )
 
-// Types de lignes (décision 1).
+// Line types (decision 1).
 const (
 	TypeEquipement = "equipement"
 	TypeInterface  = "interface"
@@ -25,18 +25,18 @@ const (
 	TypeAlerte     = "alerte"
 )
 
-// Bornes d'une ligne et d'une exécution.
+// Bounds of a line and of an execution.
 const (
-	TailleValeurMax = 1 << 10 // octets d'une valeur
-	ChampsMax       = 32      // champs d'une ligne, clés inconnues comprises
-	// TailleLigneMax : au-delà, la ligne n'est pas lue.
+	TailleValeurMax = 1 << 10 // bytes of a value
+	ChampsMax       = 32      // fields of a line, unknown keys included
+	// TailleLigneMax: beyond it, the line is not read.
 	TailleLigneMax = ChampsMax * (TailleValeurMax + 64)
-	// ParExecutionMax : lignes gardées par exécution ; les suivantes sont
-	// ignorées et comptées.
+	// ParExecutionMax: lines kept per execution; the following ones are
+	// ignored and counted.
 	ParExecutionMax = 10000
 )
 
-// cles : clés reconnues par type ; une clé inconnue est écartée.
+// cles: keys recognised per type; an unknown key is set aside.
 var cles = map[string][]string{
 	TypeEquipement: {"serie", "nom", "modele", "version", "plateforme", "rommon", "adresse", "mode"},
 	TypeInterface:  {"nom", "etat", "mode", "vlan", "poe", "description"},
@@ -47,21 +47,22 @@ var cles = map[string][]string{
 	TypeAlerte:     {"niveau", "message"},
 }
 
-// Valeurs permises des champs à liste fermée.
+// Allowed values of the closed-list fields.
 var (
 	Modes = []string{"install", "bundle"}              // equipement.mode
 	Etats = []string{"en_service", "inactif", "autre"} // fichier.etat
 )
 
-// Ligne est une ligne structurée analysée. Champs ne porte que les clés
-// reconnues pour Type ; les valeurs sont du texte brut, jamais du HTML :
-// qui les affiche les échappe.
+// Ligne is a parsed structured line. Champs only carries the keys
+// recognised for Type; the values are raw text, never HTML: whoever
+// displays them escapes them.
 type Ligne struct {
 	Type   string            `json:"type"`
 	Champs map[string]string `json:"champs"`
 }
 
-// typeDe rend le type annoncé par « @<type> » en tête de s, "" sinon.
+// typeDe returns the type announced by "@<type>" at the start of s, ""
+// otherwise.
 func typeDe(s string) string {
 	reste, ok := strings.CutPrefix(s, "@")
 	if !ok {
@@ -75,16 +76,16 @@ func typeDe(s string) string {
 	return t
 }
 
-// EstDonnee dit si s annonce une ligne structurée (« @<type> » d'un type
-// connu), bien formée ou non : l'agent la retire alors de la sortie
-// lisible. « @etape » n'en est pas une.
+// EstDonnee says whether s announces a structured line ("@<type>" of a
+// known type), well-formed or not: the agent then removes it from the
+// readable output. "@etape" is not one.
 func EstDonnee(s string) bool { return typeDe(s) != "" }
 
-// Analyser lit une ligne structurée. Faux si elle est mal formée :
-// type inconnu, guillemet non fermé, échappement inconnu, clé sans valeur
-// ou en double, caractère de contrôle, UTF-8 invalide, valeur de plus de
-// TailleValeurMax, plus de ChampsMax champs, ou valeur hors de sa liste
-// (mode, etat) ou non numérique (vlan.id, tailles).
+// Analyser reads a structured line. False if it is malformed: unknown
+// type, unclosed quote, unknown escape, key without a value or
+// duplicated, control character, invalid UTF-8, value longer than
+// TailleValeurMax, more than ChampsMax fields, or value outside its list
+// (mode, etat) or non-numeric (vlan.id, sizes).
 func Analyser(s string) (Ligne, bool) {
 	if len(s) > TailleLigneMax || !utf8.ValidString(s) {
 		return Ligne{}, false
@@ -120,7 +121,7 @@ func Analyser(s string) (Ligne, bool) {
 	return l, true
 }
 
-// champ lit « clé=valeur » en tête de s et rend le reste.
+// champ reads "key=value" at the start of s and returns the rest.
 func champ(s string) (cle, valeur, reste string, ok bool) {
 	i := strings.IndexByte(s, '=')
 	if i <= 0 || !cleValide(s[:i]) {
@@ -132,7 +133,7 @@ func champ(s string) (cle, valeur, reste string, ok bool) {
 		j := 1
 		for ; ; j++ {
 			if j >= len(s) {
-				return "", "", "", false // guillemet non fermé
+				return "", "", "", false // unclosed quote
 			}
 			c := s[j]
 			if c == '"' {
@@ -169,7 +170,7 @@ func champ(s string) (cle, valeur, reste string, ok bool) {
 	return cle, valeur, reste, true
 }
 
-// cleValide : minuscules, chiffres et « _ », une lettre d'abord, 32 au plus.
+// cleValide: lowercase, digits and "_", a letter first, 32 at most.
 func cleValide(k string) bool {
 	if len(k) > 32 || k[0] < 'a' || k[0] > 'z' {
 		return false
@@ -185,7 +186,7 @@ func cleValide(k string) bool {
 
 func controle(r rune) bool { return r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) }
 
-// valide vérifie les valeurs à liste fermée et les nombres.
+// valide checks the closed-list values and the numbers.
 func valide(l Ligne) bool {
 	entier := func(k string, min, max int64) bool {
 		v, present := l.Champs[k]

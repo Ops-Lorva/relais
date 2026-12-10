@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// TestTelechargementNonCible : un boîtier ne télécharge que le paquet
-// visé pour lui (version cible, son architecture) ; 404 sinon, 401 sans
-// jeton.
+// TestTelechargementNonCible: a box only downloads the package targeted
+// for it (target version, its architecture); 404 otherwise, 401 without a
+// token.
 func TestTelechargementNonCible(t *testing.T) {
 	b := pret(t)
 	arm64, armhf := Paquet{}, Paquet{}
@@ -44,7 +44,7 @@ func TestTelechargementNonCible(t *testing.T) {
 	if w := b.telecharger("jeton-4", 999); w.Code != http.StatusNotFound {
 		t.Errorf("paquet inconnu : %d", w.Code)
 	}
-	// Un paquet non signé n'est jamais servi.
+	// An unsigned package is never served.
 	b.d.DB.Exec(`UPDATE signatures SET type = 'script' WHERE type = 'agent' AND objet_id = ?`, arm64.ID)
 	if w := b.telecharger("jeton-4", arm64.ID); w.Code != http.StatusNotFound {
 		t.Errorf("non signé : %d", w.Code)

@@ -1,5 +1,5 @@
-// Package journal écrit le journal d'audit du hub. Le journal est en
-// ajout seul : la base refuse toute modification ou suppression.
+// Package journal writes the hub's audit log. The log is append-only: the
+// database refuses any modification or deletion.
 package journal
 
 import (
@@ -9,9 +9,9 @@ import (
 	"time"
 )
 
-// Ecrire ajoute une ligne au journal. acteurID est nil pour le système ou
-// un boîtier ; acteur est le nom affiché (« Bruno », « système »,
-// « Relais-04 »). boitierID est nil si l'action ne vise pas un boîtier.
+// Ecrire adds a line to the log. acteurID is nil for the system or a box;
+// acteur is the displayed name ("Bruno", "système", "Relais-04").
+// boitierID is nil if the action does not target a box.
 func Ecrire(ctx context.Context, db *sql.DB, acteurID *int64, acteur string, boitierID *int64, action, detail string) error {
 	_, err := db.ExecContext(ctx,
 		`INSERT INTO journal (quand, acteur_id, acteur, boitier_id, action, detail) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -19,18 +19,19 @@ func Ecrire(ctx context.Context, db *sql.DB, acteurID *int64, acteur string, boi
 	return err
 }
 
-// traductions : par action, la fonction qui traduit son détail gardé en
-// français (TraduireDetail).
+// traductions: per action, the function that translates its detail kept
+// in French (TraduireDetail).
 var traductions sync.Map
 
-// TraduireDetail enregistre f, qui rend dans la langue le détail des
-// lignes de l'action ; le paquet qui écrit l'action l'appelle dans un init.
+// TraduireDetail registers f, which returns in the language the detail of
+// the action's lines; the package that writes the action calls it in an
+// init.
 func TraduireDetail(action string, f func(langue, detail string) string) {
 	traductions.Store(action, f)
 }
 
-// Detail rend le détail d'une ligne du journal dans la langue : traduit
-// si l'action a enregistré sa traduction, tel quel sinon.
+// Detail returns the detail of a log line in the language: translated if
+// the action has registered its translation, as is otherwise.
 func Detail(langue, action, detail string) string {
 	if f, ok := traductions.Load(action); ok {
 		return f.(func(string, string) string)(langue, detail)

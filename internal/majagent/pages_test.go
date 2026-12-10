@@ -19,9 +19,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// TestPageAgentAdminSeul : les pages sont à l'admin ; Versions montre les
-// versions disponibles et les paquets du hub, la carte Agent de la page
-// Boîtiers la version de chaque boîtier.
+// TestPageAgentAdminSeul: the pages are for the admin; Versions shows the
+// available versions and the hub's packages, the Agent card of the
+// Boîtiers page the version of each box.
 func TestPageAgentAdminSeul(t *testing.T) {
 	nouveauGitHub(t)
 	b := pret(t)
@@ -56,8 +56,8 @@ func TestPageAgentAdminSeul(t *testing.T) {
 	}
 }
 
-// TestAvertissementReglages : NTP absent est un avertissement traduit à
-// côté des réglages appliqués, pas une erreur.
+// TestAvertissementReglages: missing NTP is a translated warning next to
+// the applied settings, not an error.
 func TestAvertissementReglages(t *testing.T) {
 	nouveauGitHub(t)
 	b := pret(t)
@@ -71,7 +71,7 @@ func TestAvertissementReglages(t *testing.T) {
 	}
 }
 
-// TestAgentRedirige : l'ancienne page de l'agent mène à Réglages › Boîtiers.
+// TestAgentRedirige: the agent's old page leads to Réglages › Boîtiers.
 func TestAgentRedirige(t *testing.T) {
 	b := pret(t)
 	w := b.envoyer(admin, "GET", "/settings/agent", nil, false)
@@ -80,9 +80,8 @@ func TestAgentRedirige(t *testing.T) {
 	}
 }
 
-// TestPolitiqueUnSeulChamp : la politique de mise à jour n'a qu'un champ,
-// dans la carte Agent ; il s'enregistre seul. Déployer propose la dernière
-// version signée.
+// TestPolitiqueUnSeulChamp: the update policy has only one field, in the
+// Agent card; it is saved alone. Déployer offers the last signed version.
 func TestPolitiqueUnSeulChamp(t *testing.T) {
 	b := pret(t)
 	page := b.envoyer(admin, "GET", "/settings/devices", nil, false).Body.String()
@@ -108,8 +107,8 @@ func TestPolitiqueUnSeulChamp(t *testing.T) {
 	}
 }
 
-// TestVersionsAgent : la page Versions est rangée sous Boîtiers ; ses
-// refus s'y affichent.
+// TestVersionsAgent: the Versions page is filed under Boîtiers; its
+// refusals are displayed there.
 func TestVersionsAgent(t *testing.T) {
 	b := pret(t)
 	page := b.envoyer(admin, "GET", "/settings/devices/versions", nil, false).Body.String()
@@ -124,8 +123,8 @@ func TestVersionsAgent(t *testing.T) {
 	}
 }
 
-// TestSignerVersion : la signature d'une version demande l'élévation,
-// sans phrase : le hub signe avec sa clé.
+// TestSignerVersion: signing a version requires elevation, without a
+// passphrase: the hub signs with its key.
 func TestSignerVersion(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCle()
@@ -158,8 +157,9 @@ func TestSignerVersion(t *testing.T) {
 	}
 }
 
-// TestSignerVersionClePhrase : une clé chiffrée par phrase (avant la clé
-// maîtresse) signe par sa phrase ; une phrase fausse ne signe rien.
+// TestSignerVersionClePhrase: a key encrypted by passphrase (before the
+// master key) signs with its passphrase; a wrong passphrase signs
+// nothing.
 func TestSignerVersionClePhrase(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerClePhrase()
@@ -202,8 +202,8 @@ func TestSignerVersionHorsLigne(t *testing.T) {
 	}
 }
 
-// TestTeleversement : un .deb nommé comme ceux de la Release est gardé ;
-// un autre nom, ou un fichier qui n'est pas un paquet, est refusé.
+// TestTeleversement: a .deb named like those of the Release is kept;
+// another name, or a file that is not a package, is refused.
 func TestTeleversement(t *testing.T) {
 	b := nouveauBanc(t)
 	poster := func(nom string, contenu []byte) *httptest.ResponseRecorder {
@@ -241,8 +241,8 @@ func TestTeleversement(t *testing.T) {
 	}
 }
 
-// TestLancerParLaPage : le déploiement d'une version signée se lance avec
-// l'élévation ; une version non signée est refusée.
+// TestLancerParLaPage: the deployment of a signed version is launched
+// with elevation; an unsigned version is refused.
 func TestLancerParLaPage(t *testing.T) {
 	b := pret(t)
 	b.paquet("0.5.2", "arm64")
@@ -261,10 +261,10 @@ func TestLancerParLaPage(t *testing.T) {
 	}
 }
 
-// TestCarteIssueAncienne : l'issue d'un déploiement ne reste pas l'état
-// d'un boîtier qui rapporte ensuite la version visée ou plus récente (mis
-// à jour par APT, hors déploiement) ; elle reste pour qui n'a pas bougé,
-// et un écart « plus récent » reste vrai.
+// TestCarteIssueAncienne: a deployment's outcome does not stay the state
+// of a box that then reports the targeted version or more recent (updated
+// by APT, outside the deployment); it stays for whoever did not move, and
+// a "more recent" set-aside stays true.
 func TestCarteIssueAncienne(t *testing.T) {
 	nouveauGitHub(t)
 	b := pret(t)
@@ -282,7 +282,8 @@ func TestCarteIssueAncienne(t *testing.T) {
 		EtatIgnore, RaisonPlusRecent, dep); err != nil {
 		t.Fatal(err)
 	}
-	// Relais-4 passe à 0.5.2 par APT, Relais-6 tournait déjà plus récent.
+	// Relais-4 moves to 0.5.2 by APT, Relais-6 was already running more
+	// recent.
 	if _, err := b.d.DB.Exec(`UPDATE boitiers SET version_agent = CASE id WHEN 4 THEN '0.5.2' ELSE '0.6.0' END WHERE id IN (4, 6)`); err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +304,7 @@ func TestCarteIssueAncienne(t *testing.T) {
 	if e := etats[6]; e != [2]string{EtatIgnore, RaisonPlusRecent} {
 		t.Errorf("Relais-6 plus récent : %v", e)
 	}
-	// Même version que celle visée : l'échec ne vaut plus.
+	// Same version as the targeted one: the failure no longer counts.
 	if _, err := b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.5.1' WHERE id = 4`); err != nil {
 		t.Fatal(err)
 	}

@@ -1,8 +1,8 @@
-// Package invite lit le nom d'hôte d'un équipement sur son invite IOS
-// (« sw-acces-01> », « sw-acces-01# », « sw(config-if)# »). Il sert à
-// l'agent (sonde d'une console libre) et au hub (flux d'une console ou
-// d'une session SSH ouverte). Un nom lu ne déclare rien : il nomme la
-// connexion et les fichiers de configuration, rien de plus.
+// Package invite reads a device's host name from its IOS prompt
+// ("sw-acces-01>", "sw-acces-01#", "sw(config-if)#"). It serves the agent
+// (probe of a free console) and the hub (stream of an open console or SSH
+// session). A read name declares nothing: it names the connection and the
+// configuration files, nothing more.
 package invite
 
 import (
@@ -11,21 +11,21 @@ import (
 	"strings"
 )
 
-// TailleNom borne un nom d'hôte (une étiquette DNS).
+// TailleNom bounds a host name (a DNS label).
 const TailleNom = 63
 
 var (
-	// motifInvite : nom, mode de configuration facultatif, « > » ou « # »,
-	// rien après sauf des blancs. Une sortie de commande ne s'y prend pas :
-	// seule la dernière ligne est lue, et elle doit finir sur l'invite.
+	// motifInvite: name, optional configuration mode, ">" or "#", nothing
+	// after except blanks. A command output does not get caught: only the
+	// last line is read, and it must end on the prompt.
 	motifInvite = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]{0,62})(\([a-z-]+\))?[>#]\s*$`)
 	motifNom    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
 )
 
-// Lire rend le nom d'hôte porté par la dernière ligne non vide de b (fins
-// de ligne \n ou \r), si cette ligne est une invite IOS ; ok faux sinon
-// (demande d'identifiant, ROMMON, shell Unix, texte après l'invite, octet
-// de contrôle, nom de plus de 63 caractères ou hors [A-Za-z0-9._-]).
+// Lire returns the host name carried by b's last non-empty line (line
+// endings \n or \r), if that line is an IOS prompt; ok false otherwise
+// (credential request, ROMMON, Unix shell, text after the prompt, control
+// byte, name of more than 63 characters or outside [A-Za-z0-9._-]).
 func Lire(b []byte) (nom string, ok bool) {
 	for fin := len(b); fin > 0; {
 		debut := bytes.LastIndexAny(b[:fin], "\r\n") + 1
@@ -43,9 +43,10 @@ func Lire(b []byte) (nom string, ok bool) {
 	return "", false
 }
 
-// Propre rend s sans blancs autour s'il est un nom d'hôte admis (mêmes
-// caractères et même borne que Lire, premier caractère alphanumérique) ;
-// ok faux sinon. Un nom propre se met tel quel dans un nom de fichier.
+// Propre returns s without surrounding blanks if it is an allowed host
+// name (same characters and same bound as Lire, alphanumeric first
+// character); ok false otherwise. A clean name goes as is into a file
+// name.
 func Propre(s string) (string, bool) {
 	s = strings.TrimSpace(s)
 	if !motifNom.MatchString(s) {

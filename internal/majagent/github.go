@@ -18,8 +18,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/depotapt"
 )
 
-// Dépôt public des Releases de l'agent, lu sans jeton. Variables pour les
-// tests (faux GitHub local).
+// Public repository of the agent's Releases, read without a token.
+// Variables for the tests (fake local GitHub).
 var (
 	apiGitHub    = "https://api.github.com"
 	clientGitHub = nouveauClient()
@@ -27,12 +27,12 @@ var (
 
 const depotPublic = "Ops-Lorva/relais"
 
-// tailleMaxListe borne la réponse de l'API.
+// tailleMaxListe bounds the API's response.
 const tailleMaxListe = 4 << 20
 
-// nouveauClient rend un client HTTPS sans proxy implicite ni jeton, qui
-// suit au plus 5 redirections, toutes en HTTPS (les fichiers joints
-// passent par un hôte de stockage de GitHub).
+// nouveauClient returns an HTTPS client without implicit proxy or token,
+// which follows at most 5 redirects, all over HTTPS (the attached files go
+// through a GitHub storage host).
 func nouveauClient() *http.Client {
 	return &http.Client{
 		Transport: &http.Transport{
@@ -56,8 +56,8 @@ func nouveauClient() *http.Client {
 	}
 }
 
-// Release est une Release agent-* du dépôt public. Debs : URL du paquet
-// par architecture.
+// Release is an agent-* Release of the public repository. Debs: package
+// URL per architecture.
 type Release struct {
 	Version    string
 	Preversion bool
@@ -65,7 +65,7 @@ type Release struct {
 	Debs       map[string]string
 }
 
-// Archs rend les architectures de la Release, triées.
+// Archs returns the Release's architectures, sorted.
 func (r Release) Archs() []string {
 	var l []string
 	for a := range r.Debs {
@@ -75,8 +75,8 @@ func (r Release) Archs() []string {
 	return l
 }
 
-// lire envoie un GET et rend au plus max octets du corps ; un code autre
-// que 200 est une erreur.
+// lire sends a GET and returns at most max bytes of the body; a code
+// other than 200 is an error.
 func lire(ctx context.Context, adresse string, max int64) ([]byte, error) {
 	u, err := url.Parse(adresse)
 	if err != nil || u.Scheme != "https" {
@@ -105,8 +105,8 @@ func lire(ctx context.Context, adresse string, max int64) ([]byte, error) {
 	return b, nil
 }
 
-// Releases rend les Releases agent-* publiées (ni brouillon, ni autre
-// préfixe) du dépôt public, la plus récente d'abord.
+// Releases returns the published agent-* Releases (neither draft nor
+// other prefix) of the public repository, the most recent first.
 func Releases(ctx context.Context) ([]Release, error) {
 	b, err := lire(ctx, apiGitHub+"/repos/"+depotPublic+"/releases?per_page=50", tailleMaxListe)
 	if err != nil {
@@ -143,8 +143,9 @@ func Releases(ctx context.Context) ([]Release, error) {
 	return l, nil
 }
 
-// depot rend le dépôt APT dont l'index signé authentifie les paquets
-// récupérés : celui de la configuration, sinon l'officiel, avec sa clé.
+// depot returns the APT repository whose signed index authenticates the
+// retrieved packages: the configuration's, otherwise the official one,
+// with its key.
 func depot(d *app.Deps) (depotapt.Depot, error) {
 	dp := depotapt.Depot{URL: depotapt.URLOfficielle, Lire: lire}
 	if d.Cfg.DepotAgent != "" {
@@ -159,11 +160,11 @@ func depot(d *app.Deps) (depotapt.Depot, error) {
 	return dp, err
 }
 
-// importerRelease télécharge les paquets de la Release agent-<version>,
-// les authentifie par l'index signé du dépôt APT (le SHA256SUMS de la
-// Release, non signé, n'est pas lu) et les garde, chiffrés. Tout ou rien :
-// un paquet absent de l'index ou différent ne garde aucun paquet
-// (ErrSommes).
+// importerRelease downloads the packages of the agent-<version> Release,
+// authenticates them through the APT repository's signed index (the
+// Release's SHA256SUMS, unsigned, is not read) and keeps them, encrypted.
+// All or nothing: a package absent from the index or different keeps no
+// package (ErrSommes).
 func importerRelease(ctx context.Context, d *app.Deps, u *app.Utilisateur, version string) ([]Paquet, error) {
 	l, err := Releases(ctx)
 	if err != nil {
@@ -214,9 +215,9 @@ func importerRelease(ctx context.Context, d *app.Deps, u *app.Utilisateur, versi
 	return ps, nil
 }
 
-// releasesEnCache rend la liste des Releases, relue au plus toutes les
-// 15 min (10 s au plus pour la page) ; l'erreur de la dernière lecture est
-// rendue avec la liste précédente.
+// releasesEnCache returns the list of Releases, reread at most every 15
+// min (10 s at most for the page); the error of the last read is returned
+// with the previous list.
 func (s *service) releasesEnCache(ctx context.Context) ([]Release, error) {
 	s.cache.Lock()
 	defer s.cache.Unlock()

@@ -20,8 +20,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// codeErreur rend le code HTTP et la clé i18n d'une erreur ; ok faux pour
-// une erreur interne.
+// codeErreur returns the HTTP code and the i18n key of an error; ok false
+// for an internal error.
 func codeErreur(err error) (int, string, bool) {
 	for _, e := range []struct {
 		err  error
@@ -51,33 +51,33 @@ func codeErreur(err error) (int, string, bool) {
 	return 0, "", false
 }
 
-// versionVue est une version gardée par le hub, avec ses paquets.
+// versionVue is a version kept by the hub, with its packages.
 type versionVue struct {
 	Version string
 	Paquets []Paquet
-	// ASigner : paquets non signés, avec leur charge (clé hors ligne).
+	// ASigner: unsigned packages, with their payload (offline key).
 	ASigner []Paquet
-	Signee  bool // au moins un paquet signé : déployable
+	Signee  bool // at least one signed package: deployable
 }
 
-// releaseVue est une Release du dépôt public.
+// releaseVue is a Release of the public repository.
 type releaseVue struct {
 	Release
-	Gardee bool // tous ses paquets sont sur le hub
+	Gardee bool // all its packages are on the hub
 }
 
-// deploiementVue est le dernier déploiement.
+// deploiementVue is the last deployment.
 type deploiementVue struct {
 	ID                                int64
 	Version, Politique, LancePar      string
 	LanceLe, ArreteLe, FiniLe, Repris int64
 }
 
-// EnCours dit si le déploiement avance encore.
+// EnCours says whether the deployment is still moving forward.
 func (d deploiementVue) EnCours() bool { return d.FiniLe == 0 && d.ArreteLe == 0 }
 
-// boitierVue est un boîtier du parc et son état dans le dernier
-// déploiement (Etat vide : non visé, ou issue périmée : issuePerimee).
+// boitierVue is a box of the fleet and its state in the last deployment
+// (empty Etat: not targeted, or stale outcome: issuePerimee).
 type boitierVue struct {
 	ID                       int64
 	Nom, Site, Version, Arch string
@@ -86,17 +86,17 @@ type boitierVue struct {
 	MajLe                    int64
 }
 
-// RaisonHub dit si la raison est un code du hub, à traduire.
+// RaisonHub says whether the reason is a hub code, to translate.
 func (b boitierVue) RaisonHub() bool {
 	return slices.Contains([]string{RaisonAgentAncien, RaisonArchInconnue, RaisonSansPaquet, RaisonSansReponse, RaisonPlusRecent, RaisonRetrogradation}, b.Raison)
 }
 
-// Relancable dit si l'admin peut envoyer la mise à jour à ce boîtier.
+// Relancable says whether the admin can send the update to this box.
 func (b boitierVue) Relancable() bool {
 	return b.EnLigne && (b.Etat == EtatAttente || echec(b.Etat))
 }
 
-// donneesAgent est la donnée de la page Versions (agent.html).
+// donneesAgent is the data of the Versions page (agent.html).
 type donneesAgent struct {
 	Cle          *publication.Cle
 	Releases     []releaseVue
@@ -104,18 +104,18 @@ type donneesAgent struct {
 	Versions     []versionVue
 }
 
-// boitierCarte est une ligne de la carte Agent : le boîtier, sa version,
-// les réglages reçus.
+// boitierCarte is a row of the Agent card: the box, its version, the
+// settings received.
 type boitierCarte struct {
 	boitierVue
-	Cible    string // version visée, si le boîtier est en retard
+	Cible    string // targeted version, if the box is behind
 	Reglages reglages.EtatReglages
 }
 
-// donneesCarte est la donnée de la carte Agent de Réglages › Boîtiers.
+// donneesCarte is the data of the Agent card of Réglages › Boîtiers.
 type donneesCarte struct {
 	Politique   string
-	Cible       string // dernière version signée sur le hub
+	Cible       string // last signed version on the hub
 	Deploiement *deploiementVue
 	Boitiers    []boitierCarte
 }
@@ -129,7 +129,8 @@ func pageVersions(w http.ResponseWriter, r *http.Request, s *service) {
 	afficher(w, r, s, http.StatusOK, "")
 }
 
-// refus réaffiche la page Versions avec l'erreur, sans rien de saisi.
+// refus redisplays the Versions page with the error, without anything
+// entered.
 func refus(w http.ResponseWriter, r *http.Request, s *service, err error) {
 	code, cle, ok := codeErreur(err)
 	if !ok {
@@ -139,8 +140,8 @@ func refus(w http.ResponseWriter, r *http.Request, s *service, err error) {
 	afficher(w, r, s, code, i18n.TC(r.Context(), cle))
 }
 
-// refusBoitiers réaffiche Réglages › Boîtiers avec l'erreur : refus d'une
-// action de déploiement, lancée depuis la carte Agent.
+// refusBoitiers redisplays Réglages › Boîtiers with the error: refusal of
+// a deployment action, launched from the Agent card.
 func refusBoitiers(w http.ResponseWriter, r *http.Request, s *service, err error) {
 	code, cle, ok := codeErreur(err)
 	if !ok {
@@ -161,7 +162,8 @@ func afficher(w http.ResponseWriter, r *http.Request, s *service, code int, mess
 		Donnees: f, Message: message})
 }
 
-// carte rend la carte Agent de Réglages › Boîtiers (reglages.CarteAgent).
+// carte renders the Agent card of Réglages › Boîtiers
+// (reglages.CarteAgent).
 func carte(r *http.Request, d *app.Deps) (template.HTML, error) {
 	f, err := demarrer(d).donneesCarte(r.Context())
 	if err != nil {
@@ -194,8 +196,8 @@ func (s *service) donnees(ctx context.Context) (donneesAgent, error) {
 	return f, nil
 }
 
-// versionsDuHub rend les versions gardées par le hub, la plus récente
-// d'abord, et l'ensemble « version_arch » des paquets gardés.
+// versionsDuHub returns the versions kept by the hub, the most recent
+// first, and the "version_arch" set of the kept packages.
 func versionsDuHub(ctx context.Context, d *app.Deps) ([]versionVue, map[string]bool, error) {
 	ps, err := Paquets(ctx, d)
 	if err != nil {
@@ -276,12 +278,12 @@ func (s *service) donneesCarte(ctx context.Context) (donneesCarte, error) {
 	return f, rows.Err()
 }
 
-// issuePerimee dit si l'issue d'un boîtier dans le déploiement vers
-// version ne décrit plus le boîtier, qui rapporte agent : un succès quand
-// il tourne une version plus récente, un échec ou un écart quand il tourne
-// la version visée ou plus récente (mis à jour hors déploiement, par APT).
-// Un écart ou un refus qui dit justement « plus récent » reste vrai ; un
-// envoi en cours est suivi par le déploiement.
+// issuePerimee says whether a box's outcome in the deployment to version
+// no longer describes the box, which reports agent: a success when it
+// runs a more recent version, a failure or a set-aside when it runs the
+// targeted version or more recent (updated outside the deployment, by
+// APT). A set-aside or a refusal that precisely says "more recent" stays
+// true; a sending in progress is followed by the deployment.
 func issuePerimee(etat, raison, agent, version string) bool {
 	if agent == "" || raison == RaisonPlusRecent || raison == RaisonRetrogradation {
 		return false
@@ -307,7 +309,7 @@ func recupererHTTP(w http.ResponseWriter, r *http.Request, s *service) {
 
 func televerserHTTP(w http.ResponseWriter, r *http.Request, s *service) {
 	ctx := r.Context()
-	// Lecture en mémoire, bornée : ni fichier temporaire, ni /tmp.
+	// In-memory read, bounded: neither temporary file nor /tmp.
 	r.Body = http.MaxBytesReader(w, r.Body, tailleMaxPaquet+64<<10)
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -380,7 +382,7 @@ func idChemin(r *http.Request, nom string) (int64, bool) {
 	return id, err == nil
 }
 
-// action applique f au déploiement du chemin et revient à la page.
+// action applies f to the path's deployment and goes back to the page.
 func action(w http.ResponseWriter, r *http.Request, s *service, f func(ctx context.Context, u *app.Utilisateur, id int64) error) {
 	id, ok := idChemin(r, "id")
 	if !ok {

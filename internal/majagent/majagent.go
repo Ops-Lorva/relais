@@ -1,11 +1,11 @@
-// Package majagent met à jour l'agent des boîtiers depuis le hub : versions
-// disponibles (Releases agent-* ou .deb téléversé), signature, déploiement
-// progressif (politique auto) ou boîtier par boîtier (manuel), suivi par
+// Package majagent updates the boxes' agent from the hub: available
+// versions (agent-* Releases or uploaded .deb), signature, progressive
+// deployment (auto policy) or box by box (manual), tracked through
 // maj.etat.
 //
-// Un paquet n'est servi à un boîtier (GET /agent/v1/updates/{id}) que s'il
-// est signé, de l'architecture du boîtier et de la version visée pour lui
-// (boitiers.version_cible, posée à l'envoi de maj.agent).
+// A package is only served to a box (GET /agent/v1/updates/{id}) if it is
+// signed, of the box's architecture and of the version targeted for it
+// (boitiers.version_cible, set when maj.agent is sent).
 package majagent
 
 import (
@@ -37,57 +37,57 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
 var (
-	// ErrIntrouvable : version, paquet, déploiement ou boîtier inconnu.
+	// ErrIntrouvable: unknown version, package, deployment or box.
 	ErrIntrouvable = errors.New("majagent: introuvable")
-	// ErrSommes : paquet absent de l'index signé du dépôt APT, ou
-	// différent (internal/depotapt).
+	// ErrSommes: package absent from the APT repository's signed index, or
+	// different (internal/depotapt).
 	ErrSommes = errors.New("majagent: paquet non authentifié par le dépôt APT signé")
-	// ErrPaquet : nom (relais-agent_<version>_<arch>.deb), version,
-	// architecture ou contenu refusés.
+	// ErrPaquet: name (relais-agent_<version>_<arch>.deb), version,
+	// architecture or content refused.
 	ErrPaquet = errors.New("majagent: paquet refusé")
-	// ErrPaquetExiste : un autre paquet de même version et architecture
-	// est déjà gardé.
+	// ErrPaquetExiste: another package of the same version and architecture
+	// is already kept.
 	ErrPaquetExiste = errors.New("majagent: paquet déjà présent, différent")
-	// ErrNonSigne : aucun paquet signé pour cette version.
+	// ErrNonSigne: no signed package for this version.
 	ErrNonSigne = errors.New("majagent: version non signée")
-	// ErrHorsLigne : le boîtier n'est pas connecté.
+	// ErrHorsLigne: the box is not connected.
 	ErrHorsLigne = errors.New("majagent: boîtier hors ligne")
-	// ErrGitHub : liste des Releases illisible ou injoignable.
+	// ErrGitHub: list of Releases unreadable or unreachable.
 	ErrGitHub = errors.New("majagent: GitHub injoignable")
-	// ErrAgentAncien, ErrArchInconnue, ErrSansPaquet : le boîtier est
-	// écarté du déploiement (RaisonAgentAncien, RaisonArchInconnue,
+	// ErrAgentAncien, ErrArchInconnue, ErrSansPaquet: the box is set aside
+	// from the deployment (RaisonAgentAncien, RaisonArchInconnue,
 	// RaisonSansPaquet).
 	ErrAgentAncien  = errors.New("majagent: agent antérieur à 0.5.0")
 	ErrArchInconnue = errors.New("majagent: architecture du boîtier inconnue")
 	ErrSansPaquet   = errors.New("majagent: pas de paquet signé pour l'architecture du boîtier")
-	// ErrPlusRecent : le boîtier tourne une version plus récente que celle
-	// du déploiement (RaisonPlusRecent) ; il refuserait d'y revenir.
+	// ErrPlusRecent: the box runs a more recent version than the
+	// deployment's (RaisonPlusRecent); it would refuse to go back to it.
 	ErrPlusRecent = errors.New("majagent: le boîtier tourne une version plus récente")
 )
 
-// Délais du déploiement progressif (décision 7).
+// Timeouts of the progressive deployment (decision 7).
 const (
-	// DelaiLot : attente sans échec après le dernier envoi ou le dernier
-	// succès avant le lot suivant.
+	// DelaiLot: wait without failure after the last sending or the last
+	// success before the next batch.
 	DelaiLot = 10 * time.Minute
-	// TailleLot : boîtiers par lot après le premier.
+	// TailleLot: boxes per batch after the first.
 	TailleLot = 5
-	// DelaiSansReponse : un boîtier en ligne qui ne remonte rien pendant
-	// ce délai est en échec.
+	// DelaiSansReponse: an online box that reports nothing during this delay
+	// has failed.
 	DelaiSansReponse = 30 * time.Minute
-	// pas : fréquence de Demarrer.
+	// pas: frequency of Demarrer.
 	pas = 30 * time.Second
 )
 
 func logf(format string, args ...any) { log.Printf("majagent: "+format, args...) }
 
-// service tient les déploiements d'un hub : envois, états remontés et
-// liste des Releases mise en cache.
+// service holds a hub's deployments: sendings, reported states and
+// cached list of Releases.
 type service struct {
 	d          *app.Deps
 	maintenant func() time.Time
 
-	mu sync.Mutex // un pas de déploiement à la fois
+	mu sync.Mutex // one deployment step at a time
 
 	cache struct {
 		sync.Mutex
@@ -97,15 +97,15 @@ type service struct {
 	}
 }
 
-// services tient le service de chaque Deps : Register et Demarrer
-// partagent le même.
+// services holds the service of each Deps: Register and Demarrer share
+// the same one.
 var services = struct {
 	sync.Mutex
 	m map[*app.Deps]*service
 }{m: map[*app.Deps]*service{}}
 
-// demarrer rend le service de d, créé et abonné aux boîtiers au premier
-// appel.
+// demarrer returns d's service, created and subscribed to the boxes on
+// the first call.
 func demarrer(d *app.Deps) *service {
 	services.Lock()
 	defer services.Unlock()
@@ -123,8 +123,8 @@ func demarrer(d *app.Deps) *service {
 
 func init() { reglages.CarteAgent = carte }
 
-// Register monte /settings/devices/versions et les actions de
-// /settings/agent (admin), et écoute maj.etat.
+// Register mounts /settings/devices/versions and the actions of
+// /settings/agent (admin), and listens to maj.etat.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	s := demarrer(d)
 	avec := func(h func(http.ResponseWriter, *http.Request, *service)) http.HandlerFunc {
@@ -137,8 +137,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 		http.Redirect(w, r, "/settings/devices", http.StatusMovedPermanently)
 	}))
 	mux.HandleFunc("GET /settings/devices/versions", gerer(avec(pageVersions)))
-	// Récupérer et téléverser ne rendent rien déployable sans signature :
-	// pas d'élévation (le formulaire multipart ne la porterait pas).
+	// Retrieving and uploading make nothing deployable without a signature:
+	// no elevation (the multipart form would not carry it).
 	mux.HandleFunc("POST /settings/agent/fetch", gerer(avec(recupererHTTP)))
 	mux.HandleFunc("POST /settings/agent/upload", gerer(avec(televerserHTTP)))
 	mux.HandleFunc("POST /settings/agent/sign", eleve(signerHTTP))
@@ -148,8 +148,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /settings/agent/deployments/{id}/devices/{boitier}/update", eleve(mettreAJourHTTP))
 }
 
-// Demarrer fait avancer les déploiements en cours (lots, arrêt au premier
-// échec) jusqu'à la fin de ctx.
+// Demarrer moves the deployments in progress forward (batches, stop at
+// the first failure) until the end of ctx.
 func Demarrer(ctx context.Context, d *app.Deps) {
 	s := demarrer(d)
 	go func() {
@@ -166,8 +166,7 @@ func Demarrer(ctx context.Context, d *app.Deps) {
 	}()
 }
 
-// journaliser écrit une ligne du journal ; une erreur est seulement
-// notée.
+// journaliser writes a log line; an error is only noted.
 func journaliser(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID *int64, action, detail string) {
 	var id *int64
 	nom := "système"

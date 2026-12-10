@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// TestInviteIOS : la dernière ligne non vide, invite IOS en mode
-// utilisateur, privilégié ou de configuration, donne le nom d'hôte ;
-// bannière et retours chariot avant elle ne gênent pas.
+// TestInviteIOS: the last non-empty line, IOS prompt in user, privileged
+// or configuration mode, gives the host name; banner and carriage returns
+// before it do not get in the way.
 func TestInviteIOS(t *testing.T) {
 	for _, c := range []struct{ texte, nom string }{
 		{"sw-acces-01>", "sw-acces-01"},
@@ -36,9 +36,9 @@ func TestInviteIOS(t *testing.T) {
 	}
 }
 
-// TestInviteRefus : rien n'est lu sur une demande d'identifiant, une
-// invite ROMMON ou de chargeur, un shell Unix, une ligne démesurée, des
-// octets de contrôle, ni sur une invite suivie de texte.
+// TestInviteRefus: nothing is read on a credential request, a ROMMON or
+// loader prompt, a Unix shell, an oversized line, control bytes, nor on a
+// prompt followed by text.
 func TestInviteRefus(t *testing.T) {
 	for _, texte := range []string{
 		"", "\r\n", "   ",
@@ -60,9 +60,9 @@ func TestInviteRefus(t *testing.T) {
 	}
 }
 
-// TestInviteHostile : un nom qui porterait du HTML, des guillemets ou
-// dépasserait 63 caractères n'est jamais rendu ; Propre applique la même
-// règle à un nom venu d'ailleurs (ligne hostname d'une configuration).
+// TestInviteHostile: a name that would carry HTML, quotes or exceed 63
+// characters is never returned; Propre applies the same rule to a name
+// from elsewhere (hostname line of a configuration).
 func TestInviteHostile(t *testing.T) {
 	for _, texte := range []string{
 		"<img src=x>#", "a\"b#", "a'b#", "a<b>#", "a&b#", "a/b#", "../../x#", "a b#", "é#",

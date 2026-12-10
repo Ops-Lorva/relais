@@ -18,13 +18,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/depotapt"
 )
 
-// fauxGitHub sert l'API des Releases du dépôt public et les fichiers
-// joints, et le dépôt APT signé (/apt/) des paquets publiés à la
-// création, en HTTPS local. sommes remplace SHA256SUMS ; jetons note les
-// en-têtes Authorization reçus.
+// fauxGitHub serves the public repository's Releases API and the attached
+// files, and the signed APT repository (/apt/) of the packages published
+// at creation, over local HTTPS. sommes replaces SHA256SUMS; jetons
+// records the Authorization headers received.
 type fauxGitHub struct {
 	srv    *httptest.Server
-	debs   map[string][]byte // nom → contenu
+	debs   map[string][]byte // name → content
 	apt    *depotapt.Faux
 	sommes string
 	mu     sync.Mutex
@@ -95,13 +95,13 @@ func nouveauGitHub(t *testing.T) *fauxGitHub {
 	return g
 }
 
-// brancher donne au hub de b le dépôt APT du faux et sa clé.
+// brancher gives b's hub the fake's APT repository and its key.
 func (g *fauxGitHub) brancher(b *banc) {
 	b.d.Cfg.DepotAgent = g.srv.URL + "/apt"
 	b.d.Cfg.ClesDepotAgent = g.apt.Cle()
 }
 
-// sommesCoherentes refait SHA256SUMS sur les paquets servis.
+// sommesCoherentes redoes SHA256SUMS over the served packages.
 func (g *fauxGitHub) sommesCoherentes() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -121,9 +121,9 @@ func (g *fauxGitHub) noter(r *http.Request) {
 	}
 }
 
-// TestVersionsGitHub : seules les Releases agent-* publiées sont
-// proposées, la plus récente d'abord, sans jeton ; une version récupérée
-// est vérifiée par l'index signé du dépôt APT et gardée chiffrée, une par
+// TestVersionsGitHub: only the published agent-* Releases are offered,
+// the most recent first, without a token; a retrieved version is checked
+// by the APT repository's signed index and kept encrypted, one per
 // architecture.
 func TestVersionsGitHub(t *testing.T) {
 	g := nouveauGitHub(t)
@@ -163,7 +163,7 @@ func TestVersionsGitHub(t *testing.T) {
 			t.Errorf("%s : contenu relu faux (%v)", p.Arch, err)
 		}
 	}
-	// Déjà là : rien de doublé.
+	// Already there: nothing duplicated.
 	if _, err := importerRelease(ctx, b.d, admin, "0.5.1"); err != nil {
 		t.Errorf("second import : %v", err)
 	}
@@ -181,9 +181,9 @@ func TestVersionsGitHub(t *testing.T) {
 	}
 }
 
-// TestPaquetNonAuthentifie : un paquet absent de l'index signé du dépôt
-// APT, ou différent, ne garde rien de la version, même avec un SHA256SUMS
-// cohérent ; un index signé par une autre clé est refusé.
+// TestPaquetNonAuthentifie: a package absent from the APT repository's
+// signed index, or different, keeps nothing of the version, even with a
+// consistent SHA256SUMS; an index signed by another key is refused.
 func TestPaquetNonAuthentifie(t *testing.T) {
 	ctx := context.Background()
 	rien := func(b *banc) {
@@ -227,7 +227,7 @@ func TestPaquetNonAuthentifie(t *testing.T) {
 		g := nouveauGitHub(t)
 		b := nouveauBanc(t)
 		g.mu.Lock()
-		g.apt = depotapt.NouveauFaux(t) // dépôt signé, sans 0.5.1
+		g.apt = depotapt.NouveauFaux(t) // signed repository, without 0.5.1
 		g.mu.Unlock()
 		g.brancher(b)
 		if _, err := importerRelease(ctx, b.d, admin, "0.5.1"); !errors.Is(err, ErrSommes) {

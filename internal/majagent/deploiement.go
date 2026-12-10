@@ -13,45 +13,48 @@ import (
 	"github.com/Ops-Lorva/relais/internal/reglages"
 )
 
-// États d'un boîtier dans un déploiement (deploiement_boitiers.etat), en
-// plus de ceux de agentproto.MajEtat.
+// States of a box in a deployment (deploiement_boitiers.etat), in
+// addition to those of agentproto.MajEtat.
 const (
-	EtatAttente = "attente" // pas encore envoyé
-	EtatEnvoye  = "envoye"  // maj.agent envoyé, rien remonté
-	EtatIgnore  = "ignore"  // le boîtier ne peut pas recevoir cette version (raison)
+	EtatAttente = "attente" // not sent yet
+	EtatEnvoye  = "envoye"  // maj.agent sent, nothing reported
+	EtatIgnore  = "ignore"  // the box cannot receive this version (raison)
 )
 
-// Raisons posées par le hub (deploiement_boitiers.raison) ; la page les
-// traduit (majagent.reason.<raison>), une raison du boîtier s'affiche telle
-// quelle.
+// Reasons set by the hub (deploiement_boitiers.raison); the page
+// translates them (majagent.reason.<raison>), a reason from the box is
+// displayed as is.
 const (
-	RaisonAgentAncien  = "agent_ancien"  // agent antérieur à 0.5.0
-	RaisonArchInconnue = "arch_inconnue" // architecture du boîtier inconnue
-	RaisonSansPaquet   = "sans_paquet"   // pas de paquet signé pour son architecture
-	RaisonSansReponse  = "sans_reponse"  // rien remonté en DelaiSansReponse
-	RaisonPlusRecent   = "plus_recent"   // le boîtier tourne une version plus récente
-	// RaisonRetrogradation : refus d'anti-retour remonté par le boîtier
+	RaisonAgentAncien  = "agent_ancien"  // agent older than 0.5.0
+	RaisonArchInconnue = "arch_inconnue" // box architecture unknown
+	RaisonSansPaquet   = "sans_paquet"   // no signed package for its architecture
+	RaisonSansReponse  = "sans_reponse"  // nothing reported within DelaiSansReponse
+	RaisonPlusRecent   = "plus_recent"   // the box runs a more recent version
+	// RaisonRetrogradation: anti-rollback refusal reported by the box
 	// (agentproto.RaisonMajRetrogradation).
 	RaisonRetrogradation = "retrogradation"
 )
 
-// Politiques (réglage maj_agent).
+// Policies (maj_agent setting).
 const (
 	PolitiqueAuto   = "auto"
 	PolitiqueManuel = "manuel"
 )
 
-// enCours dit si l'état est celui d'une mise à jour envoyée et pas finie.
+// enCours says whether the state is that of an update sent and not
+// finished.
 func enCours(etat string) bool {
 	return etat == EtatEnvoye || etat == agentproto.MajTelecharge || etat == agentproto.MajApplique
 }
 
-// echec dit si l'état est un échec remonté (ou constaté par le hub).
+// echec says whether the state is a reported failure (or one observed by
+// the hub).
 func echec(etat string) bool { return etat == agentproto.MajRetour || etat == agentproto.MajErreur }
 
-// archBoitier rend l'architecture Debian du paquet du boîtier : la colonne
-// arch, sinon celle annoncée à l'appairage (journal gateway.audit.paired,
-// « <nom d'hôte> <arch> <version> »), gardée ensuite. "" si inconnue.
+// archBoitier returns the Debian architecture of the box's package: the
+// arch column, otherwise the one announced at pairing (log
+// gateway.audit.paired, "<hostname> <arch> <version>"), kept afterwards.
+// "" if unknown.
 func archBoitier(ctx context.Context, d *app.Deps, boitierID int64) (string, error) {
 	var arch string
 	if err := d.DB.QueryRowContext(ctx, `SELECT IFNULL(arch, '') FROM boitiers WHERE id = ?`, boitierID).Scan(&arch); err != nil {
@@ -83,9 +86,9 @@ func archBoitier(ctx context.Context, d *app.Deps, boitierID int64) (string, err
 	return arch, err
 }
 
-// archDebian traduit l'architecture annoncée par l'agent (runtime.GOARCH,
-// « armv7 » pour GOARM=7) en architecture de paquet ; "" si aucun paquet
-// ne lui convient.
+// archDebian translates the architecture announced by the agent
+// (runtime.GOARCH, "armv7" for GOARM=7) into a package architecture; "" if
+// no package suits it.
 func archDebian(a string) string {
 	switch a {
 	case "amd64", "arm64":
@@ -96,7 +99,7 @@ func archDebian(a string) string {
 	return ""
 }
 
-// signesDe rend les paquets signés de version, par architecture.
+// signesDe returns the signed packages of version, by architecture.
 func signesDe(ctx context.Context, d *app.Deps, version string) (map[string]Paquet, error) {
 	ps, err := Paquets(ctx, d)
 	if err != nil {
@@ -111,16 +114,17 @@ func signesDe(ctx context.Context, d *app.Deps, version string) (map[string]Paqu
 	return m, nil
 }
 
-// cible est un boîtier visé par un déploiement.
+// cible is a box targeted by a deployment.
 type cible struct {
 	id           int64
 	etat, raison string
 }
 
-// lancer démarre le déploiement de version selon la politique réglée
-// (maj_agent) : les déploiements précédents non finis sont clos, chaque
-// boîtier dont l'agent n'est pas déjà à cette version est visé (ou écarté
-// avec sa raison). En auto, le premier envoi part tout de suite.
+// lancer starts the deployment of version according to the configured
+// policy (maj_agent): the previous unfinished deployments are closed,
+// each box whose agent is not already at this version is targeted (or
+// set aside with its reason). In auto, the first sending goes out at
+// once.
 func (s *service) lancer(ctx context.Context, u *app.Utilisateur, version string) (int64, error) {
 	signes, err := signesDe(ctx, s.d, version)
 	if err != nil {
@@ -218,14 +222,14 @@ func (s *service) creer(ctx context.Context, u *app.Utilisateur, version, politi
 	return id, tx.Commit()
 }
 
-// deploiement est un déploiement lu en base.
+// deploiement is a deployment read from the database.
 type deploiement struct {
 	id                 int64
 	version, politique string
 	arrete             bool
 }
 
-// ligne est l'état d'un boîtier dans un déploiement.
+// ligne is the state of a box in a deployment.
 type ligne struct {
 	boitierID       int64
 	etat            string
@@ -252,8 +256,8 @@ func (s *service) lignes(ctx context.Context, dep int64) ([]ligne, error) {
 	return l, rows.Err()
 }
 
-// avancer fait avancer chaque déploiement non fini : délai sans réponse,
-// puis, en auto et sans arrêt, premier boîtier ou lot suivant.
+// avancer moves each unfinished deployment forward: timeout without an
+// answer, then, in auto and without a stop, first box or next batch.
 func (s *service) avancer(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -285,8 +289,8 @@ func (s *service) avancerUn(ctx context.Context, dep deploiement) error {
 	if err != nil {
 		return err
 	}
-	// Un boîtier en ligne muet trop longtemps est en échec ; un boîtier
-	// hors ligne ne retient rien : il remontera son état à son retour.
+	// An online box silent for too long has failed; an offline box holds
+	// nothing back: it will report its state on its return.
 	for i, x := range l {
 		if enCours(x.etat) && s.d.Agents.EnLigne(x.boitierID) && maintenant-x.majLe >= int64(DelaiSansReponse.Seconds()) {
 			if err := s.echouer(ctx, dep, x.boitierID, agentproto.MajErreur, RaisonSansReponse); err != nil {
@@ -305,7 +309,7 @@ func (s *service) avancerUn(ctx context.Context, dep deploiement) error {
 	for _, x := range l {
 		switch {
 		case enCours(x.etat) && s.d.Agents.EnLigne(x.boitierID):
-			return nil // on attend la fin des boîtiers en ligne
+			return nil // we wait for the online boxes to finish
 		case enCours(x.etat):
 			restants++
 		case x.etat == EtatAttente:
@@ -330,9 +334,9 @@ func (s *service) avancerUn(ctx context.Context, dep deploiement) error {
 	if len(attente) == 0 {
 		return nil
 	}
-	// Premier boîtier ; puis, 10 min sans échec après le dernier envoi ou
-	// succès, un lot de 5, ou un nouveau premier boîtier si aucun n'a
-	// encore réussi (le précédent est parti hors ligne).
+	// First box; then, 10 min without failure after the last sending or
+	// success, a batch of 5, or a new first box if none has succeeded yet
+	// (the previous one went offline).
 	n := 1
 	switch {
 	case envoyes == 0:
@@ -349,9 +353,9 @@ func (s *service) avancerUn(ctx context.Context, dep deploiement) error {
 	return nil
 }
 
-// envoyer demande au boîtier la mise à jour vers dep.version : la version
-// visée est posée avant l'envoi (le boîtier télécharge dès réception),
-// rétablie si l'envoi échoue. lot nil : envoi manuel.
+// envoyer asks the box for the update to dep.version: the targeted
+// version is set before the sending (the box downloads on receipt),
+// restored if the sending fails. lot nil: manual sending.
 func (s *service) envoyer(ctx context.Context, dep deploiement, boitierID int64, lot *int64) error {
 	arch, err := archBoitier(ctx, s.d, boitierID)
 	if err != nil {
@@ -398,8 +402,8 @@ func (s *service) envoyer(ctx context.Context, dep deploiement, boitierID int64,
 	return err
 }
 
-// echouer note l'échec du boîtier, arrête un déploiement auto, journalise
-// et publie maj_agent.echec.
+// echouer records the box's failure, stops an auto deployment, logs and
+// publishes maj_agent.echec.
 func (s *service) echouer(ctx context.Context, dep deploiement, boitierID int64, etat, raison string) error {
 	maintenant := s.maintenant().Unix()
 	if _, err := s.d.DB.ExecContext(ctx, `UPDATE deploiement_boitiers SET etat = ?, raison = NULLIF(?, ''), maj_le = ? WHERE deploiement_id = ? AND boitier_id = ?`,
@@ -417,8 +421,8 @@ func (s *service) echouer(ctx context.Context, dep deploiement, boitierID int64,
 	return nil
 }
 
-// trouver rend le déploiement non fini et l'état du boîtier pour le
-// paquet majID (0 : tout paquet), le plus récent d'abord.
+// trouver returns the unfinished deployment and the box's state for
+// package majID (0: any package), the most recent first.
 func (s *service) trouver(ctx context.Context, boitierID, majID int64) (deploiement, string, error) {
 	var dep deploiement
 	var etat string
@@ -429,8 +433,8 @@ func (s *service) trouver(ctx context.Context, boitierID, majID int64) (deploiem
 	return dep, etat, err
 }
 
-// recevoirEtat suit maj.etat : avancement, succès, ou échec (retour,
-// erreur) qui arrête un déploiement auto.
+// recevoirEtat follows maj.etat: progress, success, or failure (rollback,
+// error) which stops an auto deployment.
 func (s *service) recevoirEtat(boitierID int64, m agentproto.Message) {
 	var e agentproto.MajEtat
 	if err := m.Lire(&e); err != nil {
@@ -454,7 +458,7 @@ func (s *service) recevoirEtat(boitierID int64, m agentproto.Message) {
 		return
 	}
 	if avant == e.Etat {
-		return // état déjà noté (renvoyé à la reconnexion)
+		return // state already recorded (resent at reconnection)
 	}
 	if echec(e.Etat) {
 		raison := raisonCourte(e.Raison)
@@ -476,13 +480,14 @@ func (s *service) recevoirEtat(boitierID int64, m agentproto.Message) {
 	}
 }
 
-// plusRecent dit si la version de l'agent (« v » toléré) est plus récente
-// que cible : le boîtier refuserait d'y revenir (anti-retour).
+// plusRecent says whether the agent's version ("v" tolerated) is more
+// recent than cible: the box would refuse to go back to it
+// (anti-rollback).
 func plusRecent(agent, cible string) bool {
 	return agent != "" && comparerVersions(strings.TrimPrefix(agent, "v"), cible) > 0
 }
 
-// raisonCourte borne la raison remontée par le boîtier.
+// raisonCourte bounds the reason reported by the box.
 func raisonCourte(r string) string {
 	r = strings.Join(strings.Fields(r), " ")
 	if len(r) > 200 {
@@ -491,8 +496,8 @@ func raisonCourte(r string) string {
 	return r
 }
 
-// connexion compte à jour un boîtier en cours de mise à jour qui revient
-// avec la version visée, même sans maj.etat.
+// connexion counts as up to date a box being updated that comes back
+// with the targeted version, even without maj.etat.
 func (s *service) connexion(boitierID int64) {
 	ctx := context.Background()
 	s.mu.Lock()
@@ -523,7 +528,7 @@ func (s *service) connexion(boitierID int64) {
 	journaliser(ctx, s.d, nil, &boitierID, "majagent.audit.updated", version)
 }
 
-// lireDeploiement rend le déploiement id non fini.
+// lireDeploiement returns unfinished deployment id.
 func (s *service) lireDeploiement(ctx context.Context, id int64) (deploiement, error) {
 	var dep deploiement
 	err := s.d.DB.QueryRowContext(ctx, `SELECT id, version, politique, arrete_le IS NOT NULL FROM deploiements WHERE id = ? AND fini_le IS NULL`, id).
@@ -534,8 +539,8 @@ func (s *service) lireDeploiement(ctx context.Context, id int64) (deploiement, e
 	return dep, err
 }
 
-// mettreAJour envoie tout de suite la mise à jour à un boîtier du
-// déploiement (politique manuelle, ou nouvel essai après un échec).
+// mettreAJour sends the update to a box of the deployment at once (manual
+// policy, or new attempt after a failure).
 func (s *service) mettreAJour(ctx context.Context, u *app.Utilisateur, depID, boitierID int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -564,9 +569,9 @@ func (s *service) mettreAJour(ctx context.Context, u *app.Utilisateur, depID, bo
 	return nil
 }
 
-// ecarte rend l'erreur du boîtier qui ne peut pas recevoir la version du
-// déploiement, comme au lancement (agent, architecture, paquet signé), lue
-// maintenant : un boîtier mis à jour sur place depuis n'est plus écarté.
+// ecarte returns the error of the box that cannot receive the
+// deployment's version, as at launch (agent, architecture, signed
+// package), read now: a box updated on site since is no longer set aside.
 func (s *service) ecarte(ctx context.Context, dep deploiement, boitierID int64) error {
 	var version string
 	if err := s.d.DB.QueryRowContext(ctx, `SELECT IFNULL(version_agent, '') FROM boitiers WHERE id = ?`, boitierID).Scan(&version); err != nil {
@@ -598,8 +603,8 @@ func (s *service) ecarte(ctx context.Context, dep deploiement, boitierID int64) 
 	return nil
 }
 
-// reprendre relance un déploiement arrêté ; les boîtiers en échec le
-// restent (nouvel essai : mettreAJour).
+// reprendre restarts a stopped deployment; the failed boxes stay so (new
+// attempt: mettreAJour).
 func (s *service) reprendre(ctx context.Context, u *app.Utilisateur, id int64) error {
 	res, err := s.d.DB.ExecContext(ctx, `UPDATE deploiements SET arrete_le = NULL, repris_le = ? WHERE id = ? AND fini_le IS NULL AND arrete_le IS NOT NULL`,
 		s.maintenant().Unix(), id)
@@ -616,8 +621,8 @@ func (s *service) reprendre(ctx context.Context, u *app.Utilisateur, id int64) e
 	return nil
 }
 
-// arreter arrête un déploiement en cours ; les envois faits suivent leur
-// cours.
+// arreter stops a deployment in progress; the sendings made follow their
+// course.
 func (s *service) arreter(ctx context.Context, u *app.Utilisateur, id int64) error {
 	res, err := s.d.DB.ExecContext(ctx, `UPDATE deploiements SET arrete_le = ? WHERE id = ? AND fini_le IS NULL AND arrete_le IS NULL`,
 		s.maintenant().Unix(), id)
