@@ -34,8 +34,17 @@ printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([~+][0-9A-Za-z.]+)?$'
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LITE=$ROOT/deploy/lite
+# Without SOURCE_DATE_EPOCH: date of the last commit, only if $ROOT is the
+# top of its repository (a copy without history extracted inside another
+# repository must not take that one's date); otherwise now, with a warning.
 if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
-	SOURCE_DATE_EPOCH=$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || date +%s)
+	if prefix=$(git -C "$ROOT" rev-parse --show-prefix 2>/dev/null) && [ -z "$prefix" ]; then
+		SOURCE_DATE_EPOCH=$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || true)
+	fi
+	if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
+		printf 'package-lite.sh: SOURCE_DATE_EPOCH unset and no git history: files dated now, package not reproducible\n' >&2
+		SOURCE_DATE_EPOCH=$(date +%s)
+	fi
 fi
 export SOURCE_DATE_EPOCH
 MAINTAINER=${RELAIS_MAINTAINER:-Ops-Lorva <ops-lorva@users.noreply.github.com>}

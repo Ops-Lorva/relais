@@ -57,6 +57,10 @@ jobs:
         run: |
           set -e
           VERSION="${TAG_RAW#agent-}"
+          # Files dated from the tag's commit (HEAD, the ref the workflow
+          # runs on): same tag, same packages.
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct HEAD)
+          export SOURCE_DATE_EPOCH
           scripts/paquet.sh "$VERSION" amd64 bin/relais-agent-linux-amd64 bin
           scripts/paquet.sh "$VERSION" arm64 bin/relais-agent-linux-arm64 bin
           scripts/paquet.sh "$VERSION" armhf bin/relais-agent-linux-armv7 bin
@@ -64,6 +68,7 @@ jobs:
           scripts/package-lite.sh "$VERSION" arm64 bin/relais-agent-linux-arm64 bin
           for deb in bin/*.deb; do dpkg-deb --info "$deb" >/dev/null; done
           deploy/tests/package-lite.sh bin/relais-agent-linux-amd64
+          deploy/tests/package-dates.sh
           cd bin && sha256sum relais-agent-linux-* relais-agent_*.deb relais-agent-lite_*.deb relais-sign-* > SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
