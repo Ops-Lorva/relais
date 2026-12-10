@@ -34,6 +34,7 @@ check() {
 }
 
 binary=${1:-}
+[[ -z "$binary" ]] || binary=$(realpath "$binary")
 if [[ -z "$binary" ]]; then
 	binary=$work/relais-agent
 	printf '#!/bin/sh\nexit 0\n' >"$binary"
