@@ -1,8 +1,9 @@
 // Package mcp is the hub's MCP (Model Context Protocol) server: an AI
 // reads there, with the API key of an account (utilisateurs package,
-// api.cles right), what that account sees of its sites' documentation.
-// Nothing is written there, and no credential value comes out of it: a
-// device sheet names its credential, that is all.
+// api.cles right), what that account sees of its sites' documentation,
+// and writes it with the rights of that account, as its pages do. Nothing
+// is deleted there, and no credential value comes out of it: a device
+// sheet names its credential, that is all.
 //
 // Stateless "Streamable HTTP" transport, on POST /mcp, responses in
 // application/json (never an SSE stream). The server speaks both eras of
@@ -34,6 +35,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
@@ -72,7 +74,7 @@ const (
 	corpsMax            = 1 << 20
 	cacheOutils         = int64(time.Hour / time.Millisecond)
 	nomServeur          = "relais-hub"
-	instructionsServeur = "Read-only access to the site documentation of a Relais hub: sites, networks, equipment, ports, topology, racks and file lists. Credential values are never returned."
+	instructionsServeur = "Access to the site documentation of a Relais hub: sites, networks, equipment, ports, topology, racks and file lists. Write tools document networks, equipment, ports, cables and files with the rights of the key's account; nothing can be deleted. Credential values are never returned."
 )
 
 // Calls allowed per address (a /64 for IPv6) and per minute, right or
@@ -405,13 +407,21 @@ func (s *serveur) appelerOutil(w http.ResponseWriter, r *http.Request, a *appel,
 		s.resultat(w, a, m.ID, "internal error", true)
 		return
 	}
+	wr, isWrite := res.(writeResult)
+	if isWrite {
+		res = wr.result
+	}
 	b, err := enJSON(res)
 	if err != nil {
 		log.Printf("mcp: %s : %v", p.Name, err)
 		s.resultat(w, a, m.ID, "internal error", true)
 		return
 	}
-	s.journaliser(ctx, a, p.Name, p.Arguments)
+	if isWrite {
+		s.journalWrite(ctx, a, p.Name, wr.target)
+	} else {
+		s.journaliser(ctx, a, p.Name, p.Arguments)
+	}
 	s.resultat(w, a, m.ID, string(bytes.TrimSuffix(b, []byte("\n"))), false)
 }
 
@@ -442,6 +452,16 @@ func (s *serveur) journaliser(ctx context.Context, a *appel, nom string, args js
 		detail += " " + compact.String()
 	}
 	if err := journalEcrire(ctx, s.d, a.u, detail); err != nil {
+		log.Printf("mcp: journal : %v", err)
+	}
+}
+
+// journalWrite records the successful call of a write tool: who,
+// with which key, which tool and its target; never its arguments (a
+// file's content).
+func (s *serveur) journalWrite(ctx context.Context, a *appel, tool, target string) {
+	detail := "#" + strconv.FormatInt(a.cleID, 10) + " " + tool + " " + target
+	if err := journal.Ecrire(ctx, s.d.DB, &a.u.ID, a.u.Nom, nil, "journal.mcp_tool_wrote", detail); err != nil {
 		log.Printf("mcp: journal : %v", err)
 	}
 }

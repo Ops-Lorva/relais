@@ -1,10 +1,11 @@
 package mcp
 
-// The server's tools, read-only. Names, descriptions and output keys are
-// in English: models read them. Each tool that takes a site refuses one
-// the account does not see as if it did not exist, and applies the right
-// of the equivalent page: a site's documentation and the list of its
-// files are readable by anyone who sees the site.
+// The server's read tools (the write tools are in write.go). Names,
+// descriptions and output keys are in English: models read them. Each
+// tool that takes a site refuses one the account does not see as if it
+// did not exist, and applies the right of the equivalent page: a site's
+// documentation and the list of its files are readable by anyone who
+// sees the site.
 
 import (
 	"bytes"
@@ -45,6 +46,10 @@ type outil struct {
 	InputSchema map[string]any `json:"inputSchema"`
 	Annotations map[string]any `json:"annotations"`
 	faire       func(ctx context.Context, d *app.Deps, u *app.Utilisateur, args json.RawMessage) (any, error)
+	// writes: the tool writes the documentation; destructive: it may undo
+	// what is documented; repeatable: called twice, it writes twice (not
+	// idempotent).
+	writes, destructive, repeatable bool
 }
 
 // typesEquipement: the type of a device (its genre, docsite) as a model
@@ -106,6 +111,8 @@ var catalogue = []outil{
 		InputSchema: schema(map[string]any{"site_id": proprieteSite}, "site_id"), faire: listerFichiers},
 }
 
+func init() { catalogue = append(catalogue, writeCatalogue...) }
+
 // nomsOutils and outilsParNom: the catalog, by order and by name.
 var (
 	nomsOutils   []string
@@ -115,7 +122,7 @@ var (
 func init() {
 	for k := range catalogue {
 		o := &catalogue[k]
-		o.Annotations = map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}
+		o.Annotations = map[string]any{"readOnlyHint": !o.writes, "destructiveHint": o.destructive, "idempotentHint": !o.repeatable, "openWorldHint": false}
 		nomsOutils = append(nomsOutils, o.Name)
 		outilsParNom[o.Name] = o
 	}
@@ -284,14 +291,19 @@ func lireReseau(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut json.
 	if a.NetworkID == nil {
 		return nil, errOutil("invalid arguments: network_id is required")
 	}
-	r, err := docsite.LireReseau(ctx, d, *a.SiteID, *a.NetworkID)
+	return networkDetail(ctx, d, *a.SiteID, *a.NetworkID)
+}
+
+// networkDetail returns network id of the site as get_network does.
+func networkDetail(ctx context.Context, d *app.Deps, siteID, id int64) (any, error) {
+	r, err := docsite.LireReseau(ctx, d, siteID, id)
 	if errors.Is(err, docsite.ErrIntrouvable) {
 		return nil, errReseau
 	}
 	if err != nil {
 		return nil, err
 	}
-	equipements, err := docsite.Equipements(ctx, d, *a.SiteID)
+	equipements, err := docsite.Equipements(ctx, d, siteID)
 	if err != nil {
 		return nil, err
 	}
@@ -423,7 +435,12 @@ func lireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut j
 	if a.EquipmentID == nil {
 		return nil, errOutil("invalid arguments: equipment_id is required")
 	}
-	e, err := docsite.LireEquipement(ctx, d, *a.SiteID, *a.EquipmentID)
+	return equipmentDetail(ctx, d, *a.SiteID, *a.EquipmentID)
+}
+
+// equipmentDetail returns device id of the site as get_equipment does.
+func equipmentDetail(ctx context.Context, d *app.Deps, siteID, id int64) (any, error) {
+	e, err := docsite.LireEquipement(ctx, d, siteID, id)
 	if errors.Is(err, docsite.ErrIntrouvable) {
 		return nil, errEquipement
 	}
@@ -434,7 +451,7 @@ func lireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut j
 	if err != nil {
 		return nil, err
 	}
-	reseaux, err := docsite.Reseaux(ctx, d, *a.SiteID)
+	reseaux, err := docsite.Reseaux(ctx, d, siteID)
 	if err != nil {
 		return nil, err
 	}
@@ -494,25 +511,30 @@ func lireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut j
 	if e.BaieID != 0 {
 		b = &baie{e.BaieID, e.Baie, e.PositionU, e.HauteurU}
 	}
-	// Credential: the name of the attached credential, never its values,
-	// whatever the account's right over them.
+	// Credential: the name and id of the attached credential, never its
+	// values, whatever the account's right over them.
+	var credentialID int64
+	if e.Identifiant != "" {
+		credentialID = e.IdentifiantID
+	}
 	return struct {
-		ID         int64    `json:"id"`
-		Name       string   `json:"name"`
-		Type       string   `json:"type"`
-		Brand      string   `json:"brand,omitempty"`
-		Model      string   `json:"model,omitempty"`
-		Serial     string   `json:"serial,omitempty"`
-		Address    string   `json:"address,omitempty"`
-		Addresses  []string `json:"addresses,omitempty"`
-		MAC        string   `json:"mac,omitempty"`
-		Note       string   `json:"note,omitempty"`
-		Credential string   `json:"credential,omitempty"`
-		Rack       *baie    `json:"rack,omitempty"`
-		Interfaces []iface  `json:"interfaces,omitempty"`
-		PortCount  int      `json:"port_count"`
-		Ports      []port   `json:"ports"`
-	}{e.ID, e.Nom, typeDe(e), e.Marque, e.Modele, e.NumeroSerie, e.Principale(), e.Adresses(), e.MAC, e.Note, e.Identifiant, b, li, e.Ports, lp}, nil
+		ID           int64    `json:"id"`
+		Name         string   `json:"name"`
+		Type         string   `json:"type"`
+		Brand        string   `json:"brand,omitempty"`
+		Model        string   `json:"model,omitempty"`
+		Serial       string   `json:"serial,omitempty"`
+		Address      string   `json:"address,omitempty"`
+		Addresses    []string `json:"addresses,omitempty"`
+		MAC          string   `json:"mac,omitempty"`
+		Note         string   `json:"note,omitempty"`
+		Credential   string   `json:"credential,omitempty"`
+		CredentialID int64    `json:"credential_id,omitempty"`
+		Rack         *baie    `json:"rack,omitempty"`
+		Interfaces   []iface  `json:"interfaces,omitempty"`
+		PortCount    int      `json:"port_count"`
+		Ports        []port   `json:"ports"`
+	}{e.ID, e.Nom, typeDe(e), e.Marque, e.Modele, e.NumeroSerie, e.Principale(), e.Adresses(), e.MAC, e.Note, e.Identifiant, credentialID, b, li, e.Ports, lp}, nil
 }
 
 func lireTopologie(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut json.RawMessage) (any, error) {
@@ -626,22 +648,28 @@ func listerFichiers(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut j
 	if err != nil {
 		return nil, err
 	}
-	type fichier struct {
-		ID      int64  `json:"id"`
-		Name    string `json:"name"`
-		Folder  string `json:"folder,omitempty"`
-		Size    int64  `json:"size"`
-		AddedAt string `json:"added_at,omitempty"`
-	}
-	x := []fichier{}
+	x := []fileItem{}
 	for _, f := range l {
-		le := ""
-		if f.Le > 0 {
-			le = time.Unix(f.Le, 0).UTC().Format(time.RFC3339)
-		}
-		x = append(x, fichier{f.ID, f.Nom, f.Dossier, f.Taille, le})
+		x = append(x, toFile(f))
 	}
 	return map[string]any{"files": x}, nil
+}
+
+// fileItem is a site file as a model reads it.
+type fileItem struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Folder  string `json:"folder,omitempty"`
+	Size    int64  `json:"size"`
+	AddedAt string `json:"added_at,omitempty"`
+}
+
+func toFile(f sites.Fichier) fileItem {
+	le := ""
+	if f.Le > 0 {
+		le = time.Unix(f.Le, 0).UTC().Format(time.RFC3339)
+	}
+	return fileItem{f.ID, f.Nom, f.Dossier, f.Taille, le}
 }
 
 // journalEcrire records a tool call in the audit journal.

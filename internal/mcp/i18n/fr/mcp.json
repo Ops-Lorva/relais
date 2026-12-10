@@ -1,3 +1,4 @@
 {
-  "journal.mcp_tool_called": "Lit la documentation par clé d'API (MCP)"
+  "journal.mcp_tool_called": "Lit la documentation par clé d'API (MCP)",
+  "journal.mcp_tool_wrote": "Écrit la documentation par clé d'API (MCP)"
 }

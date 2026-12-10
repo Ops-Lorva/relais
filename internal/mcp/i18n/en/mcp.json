@@ -1,3 +1,4 @@
 {
-  "journal.mcp_tool_called": "Reads the documentation with an API key (MCP)"
+  "journal.mcp_tool_called": "Reads the documentation with an API key (MCP)",
+  "journal.mcp_tool_wrote": "Writes the documentation with an API key (MCP)"
 }

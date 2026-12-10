@@ -65,6 +65,9 @@ func DossierDuSite(ctx context.Context, d *app.Deps, siteID int64, nom string) (
 // EstDoublon says whether err refuses a name already taken in the folder.
 func EstDoublon(err error) bool { return errors.Is(err, errDoublon) }
 
+// IsInvalidName says whether err refuses a file or folder name.
+func IsInvalidName(err error) bool { return errors.Is(err, errNom) }
+
 // Introuvable says whether err signals an unknown folder, file or site.
 func Introuvable(err error) bool { return errors.Is(err, errIntrouvable) }
 

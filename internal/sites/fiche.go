@@ -22,6 +22,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/groupes"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/transferts"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -339,7 +340,7 @@ func afficherFichiers(w http.ResponseWriter, r *http.Request, d *app.Deps, code 
 		v.Suivante = adresseFichiers(t.ID, v.D, v.Q, page+1)
 	}
 	u := app.UtilisateurDe(ctx)
-	v.PeutDeposer = auth.PeutAgir(u, &t.ID) && u.Peut(droits.FichiersSite)
+	v.PeutDeposer = CanUploadFiles(u, t.ID)
 	v.Depot = v.PeutDeposer && p.Get("add") == "1"
 	if p.Get("side") == "send" && f != 0 && v.PeutDeposer {
 		e := &envoi{Durees: durees}
@@ -438,7 +439,7 @@ func deposer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "sites.error.not_found"))
 		return
 	}
-	if !auth.PeutAgir(u, &id) || !u.Peut(droits.FichiersSite) {
+	if !CanUploadFiles(u, id) {
 		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
 		return
 	}
@@ -476,37 +477,63 @@ func deposer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		default:
 			continue
 		}
-		var dossierID int64
-		switch dossier {
-		case dossierConfigs:
-			if !auth.Eleve(ctx) {
-				// Sensitive folder: the token comes as a parameter or in a header.
-				auth.RefuserSansElevation(w, r, d)
-				return
-			}
-			dossierID, err = bibliotheque.DossierSensibleDuSite(ctx, d, id, bibliotheque.DossierConfigurations)
-		case dossierPlans:
-			dossierID, err = bibliotheque.DossierDuSite(ctx, d, id, bibliotheque.DossierPlans)
-		default:
-			dossierID, err = bibliotheque.RacineSite(ctx, d, id)
-		}
-		var fid int64
-		if err == nil {
-			fid, err = bibliotheque.AjouterFichier(ctx, d, dossierID, part.FileName(), part, u.ID)
-		}
+		fid, err := AddFile(ctx, d, u, id, dossier, part.FileName(), part)
 		switch {
+		case errors.Is(err, ErrElevationRequired):
+			// Sensitive folder: the token comes as a parameter or in a header.
+			auth.RefuserSansElevation(w, r, d)
 		case bibliotheque.EstDoublon(err):
 			afficherFichiers(w, r, d, http.StatusConflict, i18n.TC(ctx, "sites.files.error.taken"))
 		case err != nil:
 			log.Printf("sites: dépôt dans le site %d : %v", id, err)
 			ui.Erreur(w, r, http.StatusBadRequest, i18n.TC(ctx, "sites.files.error"))
 		default:
-			ecrireJournal(r, d, "sites.audit.file_added", part.FileName())
 			http.Redirect(w, r, "/sites/"+strconv.FormatInt(id, 10)+"/files?f="+strconv.FormatInt(fid, 10), http.StatusSeeOther)
 		}
 		return
 	}
 	ui.Erreur(w, r, http.StatusBadRequest, i18n.TC(ctx, "sites.files.error"))
+}
+
+// CanUploadFiles says whether u can drop files into site id: whoever can
+// act on the site, with the site files right.
+func CanUploadFiles(u *app.Utilisateur, id int64) bool {
+	return auth.PeutAgir(u, &id) && u.Peut(droits.FichiersSite)
+}
+
+// ErrElevationRequired: dropping into the sensitive configurations folder
+// requires a request under elevation (auth.Eleve).
+var ErrElevationRequired = errors.New("sites: elevation required")
+
+// AddFile drops file name, read from src, into folder of site id
+// (configs, plans; anything else: the site's root) on behalf of u, and
+// journals it; returns its id. The caller checks that u sees the site and
+// CanUploadFiles.
+func AddFile(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, folder, name string, src io.Reader) (int64, error) {
+	var folderID int64
+	var err error
+	switch folder {
+	case dossierConfigs:
+		if !auth.Eleve(ctx) {
+			return 0, ErrElevationRequired
+		}
+		folderID, err = bibliotheque.DossierSensibleDuSite(ctx, d, id, bibliotheque.DossierConfigurations)
+	case dossierPlans:
+		folderID, err = bibliotheque.DossierDuSite(ctx, d, id, bibliotheque.DossierPlans)
+	default:
+		folderID, err = bibliotheque.RacineSite(ctx, d, id)
+	}
+	if err != nil {
+		return 0, err
+	}
+	fid, err := bibliotheque.AjouterFichier(ctx, d, folderID, name, src, u.ID)
+	if err != nil {
+		return 0, err
+	}
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "sites.audit.file_added", name); err != nil {
+		log.Printf("sites: journal : %v", err)
+	}
+	return fid, nil
 }
 
 // adresseFichiers returns the address of page n of the Fichiers tab.

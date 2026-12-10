@@ -18,11 +18,13 @@ import (
 
 // Keys of the test bench's accounts: Léa (group "IA terrain", site 1
 // only), Marc (shipped Technicien group, without the keys right), Ada
-// (admin).
+// (admin), Noé (group "IA doc": keys, documentation and files, site 1
+// only).
 const (
 	cleLea  = "rls_cle-de-lea"
 	cleMarc = "rls_cle-de-marc"
 	cleAda  = "rls_cle-de-ada"
+	cleNoe  = "rls_cle-de-noe"
 )
 
 // Sealed values of SW-01's credential: never in a response.
@@ -46,13 +48,15 @@ func banc(t *testing.T) (*app.Deps, http.Handler, [][]byte) {
 	}
 	for _, q := range []string{
 		`INSERT INTO sites (id, nom, adresse, contact, notes) VALUES (1, 'Clinique Nord', '1 rue du Port', 'Accueil', 'Baie au sous-sol'), (2, 'Cabinet Est', '', '', '')`,
-		`INSERT INTO groupes_droits (id, nom, cree_le) VALUES (50, 'IA terrain', 1)`,
-		`INSERT INTO groupe_droits (groupe_id, droit, accorde_le) VALUES (50, 'api.cles', 1), (50, 'identifiants.voir', 1)`,
+		`INSERT INTO groupes_droits (id, nom, cree_le) VALUES (50, 'IA terrain', 1), (51, 'IA doc', 1)`,
+		`INSERT INTO groupe_droits (groupe_id, droit, accorde_le) VALUES (50, 'api.cles', 1), (50, 'identifiants.voir', 1),
+			(51, 'api.cles', 1), (51, 'site.documenter', 1), (51, 'fichiers.site', 1)`,
 		`INSERT INTO utilisateurs (id, email, nom, role, groupe_droits_id, tous_sites, mdp_hash, cree_le) VALUES
 			(1, 'ada@exemple.fr', 'Ada', 'admin', 1, 1, '!', 1),
 			(2, 'lea@exemple.fr', 'Léa', 'technicien', 50, 0, '!', 1),
-			(3, 'marc@exemple.fr', 'Marc', 'technicien', 2, 1, '!', 1)`,
-		`INSERT INTO utilisateur_sites (utilisateur_id, site_id) VALUES (2, 1)`,
+			(3, 'marc@exemple.fr', 'Marc', 'technicien', 2, 1, '!', 1),
+			(4, 'noe@exemple.fr', 'Noé', 'technicien', 51, 0, '!', 1)`,
+		`INSERT INTO utilisateur_sites (utilisateur_id, site_id) VALUES (2, 1), (4, 1)`,
 		`INSERT INTO boitiers (id, nom, site_id) VALUES (1, 'Relais-01', 1), (2, 'Relais-02', 2), (3, 'Relais-03', 1)`,
 		`INSERT INTO site_reseaux (id, site_id, nom, vlan, sous_reseau, passerelle, dhcp_debut, dhcp_fin, cree_le, modifie_le) VALUES
 			(10, 1, 'LAN', 10, '192.168.10.0/24', '192.168.10.1', '192.168.10.100', '192.168.10.200', 1, 1),
@@ -83,7 +87,7 @@ func banc(t *testing.T) (*app.Deps, http.Handler, [][]byte) {
 			t.Fatalf("%s : %v", q, err)
 		}
 	}
-	for id, cle := range map[int64]string{1: cleAda, 2: cleLea, 3: cleMarc} {
+	for id, cle := range map[int64]string{1: cleAda, 2: cleLea, 3: cleMarc, 4: cleNoe} {
 		if _, err := d.DB.Exec(`INSERT INTO cles_api (utilisateur_id, nom, hash, cree_le) VALUES (?, 'Poste', ?, 1)`, id, store.HashJeton(cle)); err != nil {
 			t.Fatal(err)
 		}
@@ -348,7 +352,7 @@ func TestModerne(t *testing.T) {
 		if s["type"] != "object" || s["additionalProperties"] != false || m["description"] == "" {
 			t.Errorf("%s : %v", m["name"], m)
 		}
-		if a, _ := m["annotations"].(map[string]any); a["readOnlyHint"] != true {
+		if a, _ := m["annotations"].(map[string]any); a["readOnlyHint"] != !slices.Contains(writeTools, m["name"].(string)) {
 			t.Errorf("%s : annotations %v", m["name"], m["annotations"])
 		}
 	}
@@ -513,10 +517,20 @@ func TestSiteInvisible(t *testing.T) {
 		case "get_equipment":
 			args["equipment_id"], inexistant["equipment_id"] = 23, 23
 		}
+		// Write tools: valid arguments on Cabinet Est (2).
+		for k, v := range writeArgs(nom) {
+			args[k], inexistant[k] = v, v
+		}
 		texte, erreur := appeler(t, h, cleLea, nom, args)
 		texte2, erreur2 := appeler(t, h, cleLea, nom, inexistant)
 		if !erreur || !erreur2 || texte != texte2 || texte != "site not found" {
 			t.Errorf("%s : %q %v / %q %v", nom, texte, erreur, texte2, erreur2)
+		}
+		// The right to document does not open a site the account does not see.
+		if writeArgs(nom) != nil {
+			if texte, erreur := appeler(t, h, cleNoe, nom, args); !erreur || texte != "site not found" {
+				t.Errorf("%s (Noé) : %q %v", nom, texte, erreur)
+			}
 		}
 		if _, erreur := appeler(t, h, cleAda, nom, args); erreur {
 			t.Errorf("%s : refusé à l'admin", nom)

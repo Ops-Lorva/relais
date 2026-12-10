@@ -3,7 +3,6 @@ package docsite
 import (
 	"errors"
 	"github.com/Ops-Lorva/relais/internal/modeles"
-	"log"
 	"net/http"
 	"slices"
 	"strconv"
@@ -517,74 +516,8 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 		}
 		afficherEquipement(w, r, d, s, e, err)
 	}
-	// A model entered that is in the catalog of the followed brands, new for
-	// this sheet, gives the brand, the model and the number of ports.
-	var ancien string
-	if e.ID > 0 {
-		avant, err := lireEquipement(r.Context(), d, s.ID, e.ID)
-		if err != nil {
-			echec(w, r, err)
-			return
-		}
-		ancien = avant.ModeleRef
-		// The model was not touched: the sheet keeps its own.
-		if strings.TrimSpace(e.Modele) == avant.Modele {
-			e.ModeleRef = ancien
-		}
-		// Ports are counted in their list; the sheet keeps them.
-		if _, ok := r.PostForm["ports"]; !ok {
-			e.Ports = avant.Ports
-		}
-	}
-	if identifiant < 0 {
-		refuser(ErrSaisie{"sitedoc.error.credential"})
-		return
-	}
-	if slices.Contains(TypesAModele, e.Type) {
-		ref, err := modeles.Trouver(r.Context(), d, e.Marque, e.Modele)
-		if err != nil {
-			echec(w, r, err)
-			return
-		}
-		if ref != "" {
-			e.ModeleRef = ref
-		}
-	} else {
-		e.ModeleRef = ""
-	}
-	modele := modeles.Definition{}
-	if e.ModeleRef != "" && e.ModeleRef != ancien {
-		x, err := modeles.Choisir(r.Context(), d, e.ModeleRef)
-		switch {
-		case errors.Is(err, modeles.ErrIntrouvable):
-			refuser(ErrSaisie{"sitedoc.error.model"})
-			return
-		case err != nil:
-			log.Printf("docsite: modèle %s : %v", e.ModeleRef, err)
-			refuser(ErrSaisie{"sitedoc.error.model_unreachable"})
-			return
-		}
-		modele = x
-		e.Marque, e.Modele = x.Marque, x.Modele
-		if x.Reference != "" {
-			e.Modele = x.Reference
-		}
-		if len(x.Ports) > 0 {
-			e.Ports = len(x.Ports)
-			// Changing the template loses nothing: the ports already documented
-			// beyond those of the template stay.
-			if n, err := dernierPortDocumente(r.Context(), d, e.ID); err != nil {
-				echec(w, r, err)
-				return
-			} else if n > e.Ports {
-				e.Ports = n
-			}
-		}
-	}
-	id, err := ecrireEquipement(r.Context(), d, app.UtilisateurDe(r.Context()), s, e)
-	if err == nil && e.ModeleRef != ancien {
-		err = appliquerModele(r.Context(), d, id, e.Type, modele)
-	}
+	_, portsPostes := r.PostForm["ports"]
+	id, err := saveEquipment(r.Context(), d, app.UtilisateurDe(r.Context()), s, &e, portsPostes)
 	var saisie ErrSaisie
 	switch {
 	case errors.As(err, &saisie):

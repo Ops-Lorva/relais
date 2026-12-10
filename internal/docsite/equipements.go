@@ -495,6 +495,78 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 	return id, nil
 }
 
+// saveEquipment saves device e as the sheet's form does: a model of the
+// catalog of the followed brands, new for this device, gives its brand,
+// model and ports (the ports documented beyond the template's stay);
+// portCountGiven false keeps the current number of ports. e is left as
+// resolved, for the form to show it again on an input error. A negative
+// IdentifiantID is an unknown credential.
+func saveEquipment(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e *Equipement, portCountGiven bool) (int64, error) {
+	var ancien string
+	if e.ID > 0 {
+		avant, err := lireEquipement(ctx, d, s.ID, e.ID)
+		if err != nil {
+			return 0, err
+		}
+		ancien = avant.ModeleRef
+		// The model was not touched: the sheet keeps its own.
+		if strings.TrimSpace(e.Modele) == avant.Modele {
+			e.ModeleRef = ancien
+		}
+		// Ports are counted in their list; the sheet keeps them.
+		if !portCountGiven {
+			e.Ports = avant.Ports
+		}
+	}
+	if e.IdentifiantID < 0 {
+		return 0, ErrSaisie{"sitedoc.error.credential"}
+	}
+	if slices.Contains(TypesAModele, e.Type) {
+		ref, err := modeles.Trouver(ctx, d, e.Marque, e.Modele)
+		if err != nil {
+			return 0, err
+		}
+		if ref != "" {
+			e.ModeleRef = ref
+		}
+	} else {
+		e.ModeleRef = ""
+	}
+	modele := modeles.Definition{}
+	if e.ModeleRef != "" && e.ModeleRef != ancien {
+		x, err := modeles.Choisir(ctx, d, e.ModeleRef)
+		switch {
+		case errors.Is(err, modeles.ErrIntrouvable):
+			return 0, ErrSaisie{"sitedoc.error.model"}
+		case err != nil:
+			log.Printf("docsite: modèle %s : %v", e.ModeleRef, err)
+			return 0, ErrSaisie{"sitedoc.error.model_unreachable"}
+		}
+		modele = x
+		e.Marque, e.Modele = x.Marque, x.Modele
+		if x.Reference != "" {
+			e.Modele = x.Reference
+		}
+		if len(x.Ports) > 0 {
+			e.Ports = len(x.Ports)
+			// Changing the template loses nothing: the ports already documented
+			// beyond those of the template stay.
+			n, err := dernierPortDocumente(ctx, d, e.ID)
+			if err != nil {
+				return 0, err
+			}
+			if n > e.Ports {
+				e.Ports = n
+			}
+		}
+	}
+	id, err := ecrireEquipement(ctx, d, u, s, *e)
+	if err == nil && e.ModeleRef != ancien {
+		err = appliquerModele(ctx, d, id, e.Type, modele)
+	}
+	return id, err
+}
+
 // poserSupports gives the medium (empty: RJ45) to ports de..a of panel id.
 func poserSupports(ctx context.Context, tx *sql.Tx, id int64, de, a int, support string) error {
 	if support == "" {
