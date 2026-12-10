@@ -22,34 +22,34 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// vueListe est la donnée de /operations.
+// vueListe is the data of /operations.
 type vueListe struct {
 	Onglets      []ui.Onglet
 	Puces        []ui.Puce
 	Lignes       []ligneListe
-	Boitiers     []option // filtre ?device=
+	Boitiers     []option // ?device= filter
 	BoitierID    int64
-	Etat         string // filtre ?state=
+	Etat         string // ?state= filter
 	Maintenant   int64
 	PeutPreparer bool
 }
 
-// ligneListe est une opération de la liste, avec le nom affiché de sa
-// connexion.
+// ligneListe is an operation of the list, with the displayed name of its
+// connection.
 type ligneListe struct {
 	operation
 	NomConnexion string
 }
 
-// option est un choix d'une liste du formulaire.
+// option is a choice of a form list.
 type option struct {
 	ID      int64
 	Libelle string
 }
 
-// vuePreparer est la donnée du formulaire de préparation : sans boîtier,
-// la liste des boîtiers ; puis ses connexions (connexions.Liste) ; la
-// connexion choisie et le reste du formulaire.
+// vuePreparer is the data of the preparation form: without a box, the
+// list of boxes; then its connections (connexions.Liste); the chosen
+// connection and the rest of the form.
 type vuePreparer struct {
 	Boitiers     []option
 	Boitier      *boitier
@@ -62,8 +62,8 @@ type vuePreparer struct {
 	Demande      Demande
 }
 
-// vueFiche est la donnée de /operations/{id}. NomConnexion : nom
-// affiché de la connexion, "" si elle n'est plus au boîtier.
+// vueFiche is the data of /operations/{id}. NomConnexion: displayed name
+// of the connection, "" if it no longer belongs to the box.
 type vueFiche struct {
 	Op           operation
 	NomConnexion string
@@ -82,7 +82,7 @@ func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreur(w, r, err)
 		return
 	}
-	// Filtre par boîtier : les boîtiers des opérations visibles.
+	// Filter by box: the boxes of the visible operations.
 	vus := map[int64]bool{}
 	var duBoitier []operation
 	for _, o := range tous {
@@ -95,7 +95,7 @@ func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 	}
 	slices.SortFunc(v.Boitiers, func(a, b option) int { return strings.Compare(strings.ToLower(a.Libelle), strings.ToLower(b.Libelle)) })
-	// Puces : toutes, puis chaque état présent, comptés pour le boîtier.
+	// Chips: all, then each present state, counted for the box.
 	comptes := map[string]int{}
 	for _, o := range duBoitier {
 		comptes[o.Etat(v.Maintenant)]++
@@ -137,11 +137,11 @@ func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "operations.title"), Nav: "operations", Donnees: v})
 }
 
-// etatsOperation est l'ordre des puces d'état.
+// etatsOperation is the order of the state chips.
 var etatsOperation = []string{"prepared", "sent", "running", "done", "failed", "review", "expired", "cancelled"}
 
-// pagePreparer rend le formulaire, prérempli par ?boitier=&connexion=
-// &script= (lien de l'onglet Terminal) ou par les anciens ?device=
+// pagePreparer renders the form, prefilled by ?boitier=&connexion=
+// &script= (link of the Terminal tab) or by the old ?device=
 // &connection=.
 func pagePreparer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	q := r.URL.Query()
@@ -159,7 +159,7 @@ func pagePreparer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	afficherPreparer(w, r, d, dem, http.StatusOK, "")
 }
 
-// afficherPreparer rend le formulaire pour dem, avec un message de refus.
+// afficherPreparer renders the form for dem, with a refusal message.
 func afficherPreparer(w http.ResponseWriter, r *http.Request, d *app.Deps, dem Demande, code int, message string) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -213,7 +213,7 @@ func afficherPreparer(w http.ResponseWriter, r *http.Request, d *app.Deps, dem D
 	ui.Afficher(w, r, gabarits, "preparer", ui.Page{Code: code, Titre: titre, Nav: "operations", Donnees: v, Message: message})
 }
 
-// boitiersPreparables rend les boîtiers où u peut préparer, par nom.
+// boitiersPreparables returns the boxes where u can prepare, by name.
 func boitiersPreparables(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]option, error) {
 	filtre, args := auth.FiltreBoitiers(u, "")
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, site_id FROM boitiers WHERE revoque_le IS NULL AND `+filtre+` ORDER BY nom COLLATE NOCASE`, args...)
@@ -235,9 +235,9 @@ func boitiersPreparables(ctx context.Context, d *app.Deps, u *app.Utilisateur) (
 	return l, rows.Err()
 }
 
-// fichiersProposes rend les fichiers visibles par u, de la bibliothèque ou
-// du site du boîtier (la compatibilité d'une image est contrôlée par le
-// script au lancement).
+// fichiersProposes returns the files visible to u, from the library or
+// the box's site (an image's compatibility is checked by the script at
+// launch).
 func fichiersProposes(ctx context.Context, d *app.Deps, u *app.Utilisateur, b boitier) ([]option, error) {
 	filtre, args := bibliotheque.FiltreDossiers(u, "d")
 	rows, err := d.DB.QueryContext(ctx, `SELECT f.id FROM fichiers f JOIN dossiers d ON d.id = f.dossier_id
@@ -298,8 +298,8 @@ func preparer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/operations/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
-// cleRefus rend le message d'un refus de préparation ou d'annulation, ""
-// pour une autre erreur.
+// cleRefus returns the message of a preparation or cancellation refusal,
+// "" for another error.
 func cleRefus(err error) string {
 	for _, c := range []struct {
 		err error

@@ -33,14 +33,14 @@ var (
 	bruno = &app.Utilisateur{ID: 3, Nom: "Bruno", Role: "admin", TousSites: true}
 )
 
-// Objets du banc.
+// Bench objects.
 const (
-	scriptMaj        = 40 // mise-a-jour-ios, public client
-	scriptTechnicien = 41 // public technicien
-	imageE10         = 50 // 30 Mo, liste de modèles : WS-C2960X-24PS-L, WS-C2960X-48FPD-L
-	imageCat9k       = 51 // liste de modèles : C9200L-24P-4G
-	imageE11         = 52 // 10 Mo, sans liste de modèles
-	imageSite2       = 53 // dossier du Cabinet Est
+	scriptMaj        = 40 // mise-a-jour-ios, customer public
+	scriptTechnicien = 41 // technician public
+	imageE10         = 50 // 30 MB, list of models: WS-C2960X-24PS-L, WS-C2960X-48FPD-L
+	imageCat9k       = 51 // list of models: C9200L-24P-4G
+	imageE11         = 52 // 10 MB, without a list of models
+	imageSite2       = 53 // Cabinet Est folder
 	secret           = "s3cret-operation"
 )
 
@@ -76,16 +76,16 @@ type banc struct {
 	d     *app.Deps
 	fa    *apptest.FauxAgents
 	mux   *http.ServeMux
-	acces int64 // identifiant du coffre du site 1
+	acces int64 // vault credential of site 1
 	evts  chan evenements.Evenement
 }
 
-// nouveauBanc : Relais-01 (Clinique Nord, en ligne) a deux consoles,
-// console1 où le nom sw-accueil a été lu, console2 sans nom, et une
-// adresse SSH déclarée 192.0.2.10 (nom lu rt-accueil) ; une adresse
-// 192.0.2.11 y a été retirée. Relais-02 (Cabinet Est) est en ligne. La
-// mise à jour IOS (public client) et un diagnostic (public technicien)
-// sont signés et publiés vers tous les boîtiers. Aucun inventaire.
+// nouveauBanc: Relais-01 (Clinique Nord, online) has two consoles,
+// console1 where the name sw-accueil was read, console2 without a name,
+// and a declared SSH address 192.0.2.10 (read name rt-accueil); an
+// address 192.0.2.11 was removed from it. Relais-02 (Cabinet Est) is
+// online. The IOS update (customer public) and a diagnostic (technician
+// public) are signed and published to all boxes. No inventory.
 func nouveauBanc(t *testing.T) *banc {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -129,7 +129,7 @@ func nouveauBanc(t *testing.T) *banc {
 	return b
 }
 
-// identifiant crée un identifiant scellé et rend son id.
+// identifiant creates a sealed credential and returns its id.
 func (b *banc) identifiant(nom, portee string, site any, user, mdp string) int64 {
 	b.t.Helper()
 	u, _ := b.d.Cles.Sceller([]byte(user))
@@ -143,8 +143,8 @@ func (b *banc) identifiant(nom, portee string, site any, user, mdp string) int64
 	return id
 }
 
-// demande : la mise à jour par console1 avec l'image E11 et
-// l'identifiant du site, pour 7 jours.
+// demande: the update through console1 with image E11 and the site's
+// credential, for 7 days.
 func (b *banc) demande() operations.Demande {
 	return operations.Demande{BoitierID: 1, Connexion: "console:console1", ScriptID: scriptMaj, FichierID: imageE11,
 		IdentifiantID: b.acces, Jours: 7}
@@ -159,7 +159,7 @@ func (b *banc) preparer(u *app.Utilisateur, dem operations.Demande) int64 {
 	return id
 }
 
-// envois rend les messages de type t envoyés au boîtier.
+// envois returns the messages of type t sent to the box.
 func envois[T any](b *banc, boitierID int64, t string) []T {
 	b.t.Helper()
 	var l []T
@@ -175,7 +175,7 @@ func envois[T any](b *banc, boitierID int64, t string) []T {
 	return l
 }
 
-// brut rend le JSON des messages de type t envoyés.
+// brut returns the JSON of the messages of type t sent.
 func (b *banc) brut(t string) string {
 	var s strings.Builder
 	for _, e := range b.fa.Envois() {
@@ -187,8 +187,8 @@ func (b *banc) brut(t string) string {
 	return s.String()
 }
 
-// demarrer simule l'appui sur « Démarrer » du boîtier, avec le corps
-// donné tel quel.
+// demarrer simulates pressing the box's "Démarrer", with the given body
+// as is.
 func (b *banc) demarrer(boitierID int64, corps string) {
 	b.t.Helper()
 	b.fa.Recevoir(boitierID, agentproto.Message{Type: agentproto.TOperationDemarrer, Data: json.RawMessage(corps)})
@@ -203,7 +203,8 @@ func (b *banc) colonnes(id int64) (lancee, terminee, annulee, jusqua int64, exec
 	return
 }
 
-// attendre rend le premier événement du type publié dans la seconde.
+// attendre returns the first event of the type published within the
+// second.
 func (b *banc) attendre(t evenements.Type) (evenements.Evenement, bool) {
 	limite := time.After(time.Second)
 	for {
@@ -218,10 +219,10 @@ func (b *banc) attendre(t evenements.Type) (evenements.Evenement, bool) {
 	}
 }
 
-// TestPreparerControles : script public technicien, connexion non
-// déclarée ou retirée, identifiant hors portée, fichier d'un autre site,
-// sans image, durée hors liste : refusés ; un technicien d'un autre site
-// ne prépare rien. Rien n'est inscrit ni envoyé pour un refus.
+// TestPreparerControles: technician-public script, undeclared or removed
+// connection, credential out of scope, file of another site, without an
+// image, duration not in the list: refused; a technician of another site
+// prepares nothing. Nothing is recorded or sent for a refusal.
 func TestPreparerControles(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := context.Background()
@@ -258,10 +259,10 @@ func TestPreparerControles(t *testing.T) {
 	}
 }
 
-// TestPreparerFichierSensible : une configuration (dossier sensible) ne
-// part vers le boîtier que sous élévation, depuis le dossier du site du
-// boîtier ; une configuration sans site ne part pas vers un boîtier de
-// site. L'envoi accepté est journalisé comme un envoi sensible.
+// TestPreparerFichierSensible: a configuration (sensitive folder) only
+// goes to the box under elevation, from the folder of the box's site; a
+// configuration without a site does not go to a site's box. The accepted
+// sending is logged as a sensitive sending.
 func TestPreparerFichierSensible(t *testing.T) {
 	b := nouveauBanc(t)
 	for _, q := range []string{
@@ -300,11 +301,11 @@ func TestPreparerFichierSensible(t *testing.T) {
 	}
 }
 
-// TestPreparerSurConnexion : une opération vise le boîtier et une de ses
-// connexions (console, adresse SSH déclarée), sans équipement : le hub ne
-// contrôle ni le modèle ni la place (le script le fait au lancement),
-// equipement_id reste vide, le titre par défaut nomme la connexion par
-// son nom affiché, et l'accord pour libérer la flash part tel quel.
+// TestPreparerSurConnexion: an operation targets the box and one of its
+// connections (console, declared SSH address), without a device: the hub
+// checks neither the model nor the space (the script does at launch),
+// equipement_id stays empty, the default title names the connection by
+// its displayed name, and the consent to free the flash goes as is.
 func TestPreparerSurConnexion(t *testing.T) {
 	b := nouveauBanc(t)
 	cas := []struct {
@@ -335,16 +336,15 @@ func TestPreparerSurConnexion(t *testing.T) {
 	}
 }
 
-// TestModelesPreremplis : le paramètre modeles laissé vide prend la
-// liste de compatibilité du fichier de la bibliothèque (contrôle de
-// modèle gardé par le script, sans inventaire) ; sans liste, il reste
-// absent.
+// TestModelesPreremplis: the modeles parameter left empty takes the
+// library file's compatibility list (model check kept by the script,
+// without inventory); without a list, it stays absent.
 func TestModelesPreremplis(t *testing.T) {
 	b := nouveauBanc(t)
 	dem := b.demande()
 	dem.FichierID = imageE10
 	b.preparer(lea, dem)
-	b.preparer(lea, b.demande()) // E11 : sans liste
+	b.preparer(lea, b.demande()) // E11: without a list
 	ops := envois[agentproto.Operation](b, 1, agentproto.TOperation)
 	if len(ops) != 2 {
 		t.Fatalf("%d opérations envoyées", len(ops))
@@ -357,9 +357,9 @@ func TestModelesPreremplis(t *testing.T) {
 	}
 }
 
-// TestModelesSaisisGardes : une liste saisie par le technicien est
-// gardée telle quelle, même si le fichier porte la sienne ; une saisie
-// hors du motif du manifeste est refusée.
+// TestModelesSaisisGardes: a list entered by the technician is kept as
+// is, even if the file carries its own; an entry outside the manifest's
+// pattern is refused.
 func TestModelesSaisisGardes(t *testing.T) {
 	b := nouveauBanc(t)
 	dem := b.demande()
@@ -372,7 +372,7 @@ func TestModelesSaisisGardes(t *testing.T) {
 	if _, err := operations.Preparer(context.Background(), b.d, lea, dem); !errors.Is(err, operations.ErrDemande) {
 		t.Fatalf("modèles hors motif : %v", err)
 	}
-	// Un script sans paramètre modeles ne reçoit rien.
+	// A script without a modeles parameter receives nothing.
 	dem = b.demande()
 	dem.ScriptID, dem.FichierID, dem.IdentifiantID, dem.Modeles = scriptTechnicien, 0, 0, "X"
 	if _, err := operations.Preparer(context.Background(), b.d, lea, dem); !errors.Is(err, operations.ErrPublic) {
@@ -380,11 +380,11 @@ func TestModelesSaisisGardes(t *testing.T) {
 	}
 }
 
-// TestPrefillDepuisTerminal : /operations/new?boitier=&connexion=&script=
-// (lien de l'onglet Terminal) ouvre le formulaire sur la connexion et le
-// script choisis ; la liste des connexions vient des connexions du
-// boîtier (nom affiché), sans l'adresse retirée ; les fichiers ne sont
-// plus filtrés par modèle.
+// TestPrefillDepuisTerminal: /operations/new?boitier=&connexion=&script=
+// (link of the Terminal tab) opens the form on the chosen connection and
+// script; the list of connections comes from the box's connections
+// (displayed name), without the removed address; the files are no longer
+// filtered by model.
 func TestPrefillDepuisTerminal(t *testing.T) {
 	b := nouveauBanc(t)
 	w := b.servir(httptest.NewRequest("GET", "/operations/new?boitier=1&connexion=ssh:192.0.2.10&script=40", nil), lea)
@@ -398,16 +398,16 @@ func TestPrefillDepuisTerminal(t *testing.T) {
 	if strings.Contains(corps, "192.0.2.11") {
 		t.Fatal("adresse retirée proposée")
 	}
-	// Anciens noms de paramètres : toujours compris.
+	// Old parameter names: still understood.
 	w = b.servir(httptest.NewRequest("GET", "/operations/new?device=1&connection=console:console1", nil), lea)
 	if !strings.Contains(w.Body.String(), `value="console:console1" selected`) {
 		t.Fatalf("ancien lien : %s", w.Body.String())
 	}
 }
 
-// TestSecretsAuLancementSeulement : le message operation ne porte aucun
-// secret (ni valeur, ni id d'identifiant) ; execution.lancer, au
-// démarrage, porte l'identifiant de l'opération.
+// TestSecretsAuLancementSeulement: the operation message carries no
+// secret (neither value nor credential id); execution.lancer, at start,
+// carries the operation's credential.
 func TestSecretsAuLancementSeulement(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.preparer(lea, b.demande())
@@ -433,7 +433,7 @@ func TestSecretsAuLancementSeulement(t *testing.T) {
 	if strings.Contains(b.brut(agentproto.TExecutionLancer), secret) {
 		t.Fatal("secret parti avant le démarrage")
 	}
-	// Le fichier est servi pendant toute la durée de l'opération.
+	// The file is served for the whole duration of the operation.
 	var jusqua int64
 	if err := b.d.DB.QueryRow(`SELECT t.jusqua FROM transferts t JOIN operations o ON o.transfert_id = t.id WHERE o.id = ?`, id).Scan(&jusqua); err != nil || jusqua != o.Jusqua {
 		t.Fatalf("transfert jusqua %d (%v), %d attendu", jusqua, err, o.Jusqua)
@@ -449,10 +449,10 @@ func TestSecretsAuLancementSeulement(t *testing.T) {
 	}
 }
 
-// TestClientNeChoisitPas : le boîtier ne transmet que l'id ; tout autre
-// champ (image, accord, connexion, identifiant) est ignoré, le lancement
-// porte ce que le technicien a préparé. Une opération d'un autre boîtier
-// ne se lance pas, et une opération ne se lance qu'une fois.
+// TestClientNeChoisitPas: the box only passes on the id; any other field
+// (image, consent, connection, credential) is ignored, the launch carries
+// what the technician prepared. An operation of another box does not
+// launch, and an operation only launches once.
 func TestClientNeChoisitPas(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.preparer(lea, b.demande())
@@ -486,7 +486,7 @@ func TestClientNeChoisitPas(t *testing.T) {
 		t.Fatalf("déclencheur %q", decl)
 	}
 
-	// Deuxième appui : rien.
+	// Second press: nothing.
 	b.demarrer(1, fmt.Sprintf(`{"id":%d}`, id))
 	if l := envois[agentproto.ExecutionLancer](b, 1, agentproto.TExecutionLancer); len(l) != 1 {
 		t.Fatalf("%d lancements après un second appui", len(l))
@@ -496,9 +496,9 @@ func TestClientNeChoisitPas(t *testing.T) {
 	}
 }
 
-// TestOperationExpiree : passé jusqua, l'opération ne se lance pas ; le
-// boîtier reçoit operation.annuler ; le suivi la marque expirée, sans
-// lancee_le ni terminee_le, et elle ne bloque plus les relectures.
+// TestOperationExpiree: past jusqua, the operation does not launch; the
+// box receives operation.annuler; the tracking marks it expired, without
+// lancee_le or terminee_le, and it no longer blocks the rereads.
 func TestOperationExpiree(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.preparer(lea, b.demande())
@@ -530,9 +530,9 @@ func TestOperationExpiree(t *testing.T) {
 	}
 }
 
-// TestDemarrerDejaLancee : un appui sur une opération déjà lancée ou
-// close (lancement refusé par le boîtier, arrivé après son délai) ne
-// relance rien et la retire du boîtier, qui la croyait encore prête.
+// TestDemarrerDejaLancee: a press on an operation already launched or
+// closed (launch refused by the box, arrived after its timeout) relaunches
+// nothing and removes it from the box, which believed it still ready.
 func TestDemarrerDejaLancee(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.preparer(lea, b.demande())
@@ -556,9 +556,9 @@ func TestDemarrerDejaLancee(t *testing.T) {
 	}
 }
 
-// TestRefusBoitierRetire : un execution.lancer refusé par le boîtier
-// (code -3, arrivé après son délai) clôt l'opération en échec et la retire
-// du boîtier tout de suite, sans attendre un nouvel appui du client.
+// TestRefusBoitierRetire: an execution.lancer refused by the box (code -3,
+// arrived after its timeout) closes the operation as failed and removes it
+// from the box at once, without waiting for a new press by the customer.
 func TestRefusBoitierRetire(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.preparer(lea, b.demande())
@@ -574,7 +574,7 @@ func TestRefusBoitierRetire(t *testing.T) {
 		t.Fatalf("operation.annuler %+v", a)
 	}
 
-	// Une fin ordinaire, réussie ou en échec, ne retire rien.
+	// An ordinary end, successful or failed, removes nothing.
 	for _, code := range []int{0, 3} {
 		x := b.preparer(lea, b.demande())
 		b.demarrer(1, fmt.Sprintf(`{"id":%d}`, x))
@@ -590,9 +590,10 @@ func TestRefusBoitierRetire(t *testing.T) {
 	}
 }
 
-// TestAnnulee : annuler retire l'opération du boîtier, arrête le service
-// du fichier, et l'opération ne se lance plus. Seuls l'admin et le
-// technicien du site annulent ; une opération lancée ne s'annule pas.
+// TestAnnulee: cancelling removes the operation from the box, stops
+// serving the file, and the operation no longer launches. Only the admin
+// and the technician of the site cancel; a launched operation cannot be
+// cancelled.
 func TestAnnulee(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := context.Background()
@@ -627,9 +628,9 @@ func TestAnnulee(t *testing.T) {
 	}
 }
 
-// TestEvenements : la fin de l'exécution liée clôt l'opération
-// (terminee_le, resultat) et publie operation.terminee ou
-// operation.echec ; la durée de l'exécution est couverte par jusqua.
+// TestEvenements: the end of the linked execution closes the operation
+// (terminee_le, resultat) and publishes operation.terminee or
+// operation.echec; the execution's duration is covered by jusqua.
 func TestEvenements(t *testing.T) {
 	b := nouveauBanc(t)
 	ok := b.preparer(lea, b.demande())
@@ -664,8 +665,8 @@ func TestEvenements(t *testing.T) {
 	}
 }
 
-// TestRenvoiConnexion : préparée boîtier hors ligne, l'opération part à
-// sa connexion ; une opération annulée y est retirée à nouveau.
+// TestRenvoiConnexion: prepared with the box offline, the operation goes
+// out at its connection; a cancelled operation is removed again there.
 func TestRenvoiConnexion(t *testing.T) {
 	b := nouveauBanc(t)
 	b.fa.Deconnecter(1)
@@ -699,8 +700,8 @@ func (b *banc) servir(r *http.Request, u *app.Utilisateur) *httptest.ResponseRec
 	return w
 }
 
-// posterSession poste par une vraie session de l'utilisateur id, ouverte
-// avec le facteur donné : « passkey » vaut élévation, « totp » non.
+// posterSession posts through a real session of user id, opened with the
+// given factor: "passkey" counts as elevation, "totp" does not.
 func (b *banc) posterSession(chemin string, v url.Values, id int64, facteur string) *httptest.ResponseRecorder {
 	b.t.Helper()
 	jeton := fmt.Sprintf("session-%d-%s-%d", id, facteur, time.Now().UnixNano())
@@ -717,9 +718,9 @@ func (b *banc) posterSession(chemin string, v url.Values, id int64, facteur stri
 	return w
 }
 
-// TestPages : le formulaire propose les fichiers et identifiants du
-// boîtier ; l'envoi exige l'élévation ; la liste et la fiche montrent l'opération ;
-// l'annulation passe par la fiche.
+// TestPages: the form offers the box's files and credentials; the sending
+// requires elevation; the list and the sheet show the operation;
+// cancellation goes through the sheet.
 func TestPages(t *testing.T) {
 	b := nouveauBanc(t)
 	w := b.servir(httptest.NewRequest("GET", "/operations/new?device=1&connection=console:console1", nil), lea)
@@ -766,13 +767,13 @@ func TestPages(t *testing.T) {
 	}
 }
 
-// TestIdentifiantArchive : une opération en attente qui vise un
-// identifiant archivé (global laissé par la migration 730, faute de site)
-// n'échoue pas au lancement sans explication : le suivi la clôt « à
-// revoir » et la retire du boîtier ; un appui « Démarrer » arrivé avant
-// fait de même ; la fiche le dit dans la langue de l'utilisateur ; la
-// préparation refuse l'identifiant avec ce même message ; l'identifiant
-// reste archivé.
+// TestIdentifiantArchive: a pending operation that targets an archived
+// credential (global left by migration 730, for lack of a site) does not
+// fail at launch without an explanation: the tracking closes it "à
+// revoir" and removes it from the box; a "Démarrer" press arrived before
+// does the same; the sheet says so in the user's language; the
+// preparation refuses the credential with this same message; the
+// credential stays archived.
 func TestIdentifiantArchive(t *testing.T) {
 	b := nouveauBanc(t)
 	global := b.identifiant("ancien-global", "global", nil, "admin", "ancien")
@@ -791,7 +792,8 @@ func TestIdentifiantArchive(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	// Appui « Démarrer » : refus lisible, rien ne part, opération à revoir.
+	// "Démarrer" press: readable refusal, nothing goes out, operation to
+	// review.
 	appui := inserer()
 	if _, err := operations.Lancer(ctx, b.d, 1, appui); !errors.Is(err, operations.ErrIdentifiantArchive) {
 		t.Fatalf("lancement : %v", err)
@@ -806,7 +808,7 @@ func TestIdentifiantArchive(t *testing.T) {
 		t.Error("operation.echec absent")
 	}
 
-	// Le suivi clôt celles qui attendent encore et les retire du boîtier.
+	// The tracking closes those still waiting and removes them from the box.
 	attente := inserer()
 	if err := operations.Suivre(ctx, b.d, time.Now()); err != nil {
 		t.Fatal(err)
@@ -822,7 +824,7 @@ func TestIdentifiantArchive(t *testing.T) {
 		t.Errorf("retraits du boîtier : %v", retirees)
 	}
 
-	// La fiche le dit, traduit.
+	// The sheet says so, translated.
 	for langue, attendu := range map[string]string{"fr": "À revoir", "en": "Needs review", "es": "A revisar"} {
 		r := apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("GET", fmt.Sprintf("/operations/%d", attente), nil), bruno), langue)
 		w := httptest.NewRecorder()
@@ -832,7 +834,7 @@ func TestIdentifiantArchive(t *testing.T) {
 		}
 	}
 
-	// La préparation refuse l'identifiant archivé, avec le même message.
+	// The preparation refuses the archived credential, with the same message.
 	dem := b.demande()
 	dem.IdentifiantID = global
 	if _, err := operations.Preparer(ctx, b.d, bruno, dem); !errors.Is(err, operations.ErrIdentifiantArchive) {
@@ -845,9 +847,9 @@ func TestIdentifiantArchive(t *testing.T) {
 	}
 }
 
-// TestSuiviReprendLaFin : une exécution close sans execution.fin (hub
-// arrêté, délai dépassé) clôt l'opération au suivi suivant, une seule
-// fois.
+// TestSuiviReprendLaFin: an execution closed without execution.fin (hub
+// stopped, timeout exceeded) closes the operation at the next tracking,
+// only once.
 func TestSuiviReprendLaFin(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.preparer(lea, b.demande())
@@ -873,10 +875,11 @@ func TestSuiviReprendLaFin(t *testing.T) {
 	}
 }
 
-// TestOperation061EnAttente : une opération préparée en 0.6.1, en
-// attente, qui visait un équipement (equipement_id) par une adresse SSH
-// déclarée au site, garde sa connexion après les migrations, s'affiche
-// sans l'inventaire et se lance pareil, vers la même connexion.
+// TestOperation061EnAttente: an operation prepared in 0.6.1, pending,
+// which targeted a device (equipement_id) through an SSH address declared
+// at the site, keeps its connection after the migrations, is displayed
+// without the inventory and launches the same way, to the same
+// connection.
 func TestOperation061EnAttente(t *testing.T) {
 	chemin, dossier := storetest.Charger(t)
 	db, err := store.Ouvrir(context.Background(), chemin)
@@ -924,8 +927,8 @@ func TestOperation061EnAttente(t *testing.T) {
 	}
 }
 
-// TestOperationsOngletScripts : la liste des opérations est l'onglet
-// Opérations de la section Scripts ; puces d'état et filtre par boîtier.
+// TestOperationsOngletScripts: the list of operations is the Operations
+// tab of the Scripts section; state chips and filter by box.
 func TestOperationsOngletScripts(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.preparer(lea, b.demande())
@@ -953,8 +956,8 @@ func TestOperationsOngletScripts(t *testing.T) {
 	}
 }
 
-// TestPreparerConnexion : la préparation choisit boîtier et connexion par
-// des listes (envoi au changement), puis le reste dans un seul formulaire.
+// TestPreparerConnexion: the preparation chooses box and connection
+// through lists (sent on change), then the rest in a single form.
 func TestPreparerConnexion(t *testing.T) {
 	b := nouveauBanc(t)
 	corps := b.servir(httptest.NewRequest("GET", "/operations/new?boitier=1&connexion=console:console1", nil), lea).Body.String()

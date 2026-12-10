@@ -54,7 +54,7 @@ func TestTelecharger(t *testing.T) {
 		t.Fatal(err)
 	}
 	avant, _ := os.ReadFile(chemin)
-	// Une réponse qui n'est pas le registre ne remplace pas la copie.
+	// A response that is not the registry does not replace the copy.
 	bon = false
 	if err := telecharger(srv.URL, chemin); err == nil {
 		t.Error("page HTML acceptée comme registre")

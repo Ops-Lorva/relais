@@ -17,23 +17,23 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// Résultats posés par le hub (colonne resultat) ; sinon l'état final de
-// l'exécution liée (executions.EtatOK, EtatEchec…).
+// Results set by the hub (resultat column); otherwise the final state of
+// the linked execution (executions.EtatOK, EtatEchec…).
 const (
-	ResultatExpiree = "expiree"  // jamais lancée avant jusqua
-	ResultatRefus   = "refus"    // lancement refusé définitivement
-	ResultatARevoir = "a_revoir" // identifiant archivé : à préparer de nouveau
+	ResultatExpiree = "expiree"  // never launched before jusqua
+	ResultatRefus   = "refus"    // launch refused for good
+	ResultatARevoir = "a_revoir" // archived credential: to prepare again
 )
 
-// pasSuivi : période du suivi (fins manquées, expirations).
+// pasSuivi: period of the tracking (missed ends, expirations).
 const pasSuivi = time.Minute
 
-// lancementPerdu : une opération marquée lancée sans exécution liée
-// au-delà de ce délai (hub arrêté pendant le lancement) est close.
+// lancementPerdu: an operation marked launched without a linked execution
+// beyond this delay (hub stopped during the launch) is closed.
 const lancementPerdu = 5 * time.Minute
 
-// Demarrer lance, jusqu'à l'annulation de ctx, le suivi périodique des
-// opérations (Suivre).
+// Demarrer starts, until ctx is cancelled, the periodic tracking of the
+// operations (Suivre).
 func Demarrer(ctx context.Context, d *app.Deps) {
 	go func() {
 		t := time.NewTicker(pasSuivi)
@@ -51,10 +51,10 @@ func Demarrer(ctx context.Context, d *app.Deps) {
 	}()
 }
 
-// Suivre clôt les opérations dont l'exécution liée est finie (fin
-// manquée, exécution interrompue ou annulée sur le hub), celles dont le
-// lancement s'est perdu, « à revoir » celles en attente dont l'identifiant
-// est archivé, et marque expirées celles jamais lancées avant jusqua.
+// Suivre closes the operations whose linked execution is finished (missed
+// end, execution interrupted or cancelled on the hub), those whose launch
+// got lost, "à revoir" those pending whose credential is archived, and
+// marks expired those never launched before jusqua.
 func Suivre(ctx context.Context, d *app.Deps, now time.Time) error {
 	if err := revoirArchivees(ctx, d, now); err != nil {
 		return err
@@ -77,9 +77,9 @@ func Suivre(ctx context.Context, d *app.Deps, now time.Time) error {
 	return err
 }
 
-// revoirArchivees clôt « à revoir » les opérations en attente qui visent
-// un identifiant archivé (ancien global laissé par la migration 730, faute
-// de site) et les retire du boîtier : leur lancement échouerait.
+// revoirArchivees closes "à revoir" the pending operations that target an
+// archived credential (old global left by migration 730, for lack of a
+// site) and removes them from the box: their launch would fail.
 func revoirArchivees(ctx context.Context, d *app.Deps, now time.Time) error {
 	rows, err := d.DB.QueryContext(ctx, `SELECT o.id, o.boitier_id FROM operations o JOIN identifiants i ON i.id = o.identifiant_id
 		WHERE i.archive_le IS NOT NULL AND o.lancee_le IS NULL AND o.terminee_le IS NULL AND o.annulee_le IS NULL AND o.jusqua > ?`, now.Unix())
@@ -108,8 +108,8 @@ func revoirArchivees(ctx context.Context, d *app.Deps, now time.Time) error {
 	return nil
 }
 
-// conclureExecution clôt l'opération liée à l'exécution du boîtier, s'il
-// y en a une.
+// conclureExecution closes the operation linked to the box's execution,
+// if there is one.
 func conclureExecution(ctx context.Context, d *app.Deps, boitierID int64, exec string) error {
 	l, err := ids(ctx, d, `SELECT id FROM operations WHERE boitier_id = ? AND execution_id = ? AND terminee_le IS NULL`, boitierID, exec)
 	if err != nil {
@@ -123,11 +123,12 @@ func conclureExecution(ctx context.Context, d *app.Deps, boitierID int64, exec s
 	return nil
 }
 
-// conclure clôt l'opération si son exécution est finie : terminee_le (fin
-// de l'exécution), resultat (son état), puis operation.terminee ou
-// operation.echec, une seule fois. Un execution.lancer refusé par le
-// boîtier (code -3 : arrivé après son délai) retire aussi l'opération du
-// boîtier (operation.annuler), qui sinon la croirait encore prête.
+// conclure closes the operation if its execution is finished: terminee_le
+// (end of the execution), resultat (its state), then operation.terminee
+// or operation.echec, only once. An execution.lancer refused by the box
+// (code -3: arrived after its timeout) also removes the operation from
+// the box (operation.annuler), which would otherwise believe it still
+// ready.
 func conclure(ctx context.Context, d *app.Deps, id int64) error {
 	var boitierID, fin, code int64
 	var exec, etat, erreur, script string
@@ -171,7 +172,7 @@ func conclure(ctx context.Context, d *app.Deps, id int64) error {
 	return nil
 }
 
-// operation est une opération lue pour ses pages et son annulation.
+// operation is an operation read for its pages and its cancellation.
 type operation struct {
 	ID, BoitierID, ScriptID                                 int64
 	Boitier, Titre, Connexion, Script, Fichier, Identifiant string
@@ -180,19 +181,19 @@ type operation struct {
 	LibererFlash                                            bool
 	PrepareeLe, Jusqua, EnvoyeeLe, LanceeLe, TermineeLe     int64
 	AnnuleeLe                                               int64
-	FichierPret                                             int64  // transfert prêt le (0 : pas encore)
-	FichierErreur                                           string // erreur de la préparation sur le boîtier
+	FichierPret                                             int64  // transfer ready at (0: not yet)
+	FichierErreur                                           string // error of the preparation on the box
 	siteID                                                  *int64
 }
 
-// C rend la connexion sous la forme du paramètre c du terminal.
+// C returns the connection in the form of the terminal's c parameter.
 func (o operation) C() string { return strings.TrimPrefix(o.Connexion, "console:") }
 
-// ARevoir dit si l'opération a été close faute d'identifiant utilisable
-// (identifiant archivé) : à préparer de nouveau.
+// ARevoir says whether the operation was closed for lack of a usable
+// credential (archived credential): to prepare again.
 func (o operation) ARevoir() bool { return o.TermineeLe != 0 && o.Resultat == ResultatARevoir }
 
-// Etat rend la clé de l'état affiché.
+// Etat returns the key of the displayed state.
 func (o operation) Etat(maintenant int64) string {
 	switch {
 	case o.AnnuleeLe != 0:
@@ -235,8 +236,8 @@ func scannerOperation(sc interface{ Scan(...any) error }) (operation, error) {
 	return o, err
 }
 
-// lireOperation rend l'opération si son boîtier est visible par u ;
-// ErrIntrouvable sinon.
+// lireOperation returns the operation if its box is visible to u;
+// ErrIntrouvable otherwise.
 func lireOperation(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (operation, error) {
 	filtre, args := auth.FiltreBoitiers(u, "b")
 	o, err := scannerOperation(d.DB.QueryRowContext(ctx, requeteOperation+` WHERE o.id = ? AND b.revoque_le IS NULL AND `+filtre,
@@ -247,8 +248,8 @@ func lireOperation(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int6
 	return o, err
 }
 
-// listerOperations rend les opérations des boîtiers visibles par u (d'un
-// seul boîtier si boitierID > 0), les plus récentes d'abord.
+// listerOperations returns the operations of the boxes visible to u (of a
+// single box if boitierID > 0), the most recent first.
 func listerOperations(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64) ([]operation, error) {
 	filtre, args := auth.FiltreBoitiers(u, "b")
 	q := requeteOperation + ` WHERE b.revoque_le IS NULL AND ` + filtre

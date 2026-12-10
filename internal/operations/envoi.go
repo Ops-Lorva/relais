@@ -18,12 +18,12 @@ import (
 	"github.com/Ops-Lorva/relais/internal/publication"
 )
 
-// dureeMaxPlafond : durée d'exécution d'un script sans duree_max valable
-// (celle d'executions).
+// dureeMaxPlafond: execution duration of a script without a valid
+// duree_max (that of executions).
 const dureeMaxPlafond = 4 * time.Hour
 
-// message rend le message operation de l'opération id : jamais de
-// secret, ni l'identifiant choisi (lu au lancement seulement).
+// message returns the operation message of operation id: never a secret,
+// nor the chosen credential (read at launch only).
 func message(ctx context.Context, d *app.Deps, id int64) (agentproto.Operation, error) {
 	o := agentproto.Operation{ID: id, Params: map[string]string{}}
 	var scriptID int64
@@ -60,18 +60,18 @@ func message(ctx context.Context, d *app.Deps, id int64) (agentproto.Operation, 
 	return o, nil
 }
 
-// agentSansOperations dit si l'agent annoncé par le boîtier précède
-// agentproto.VersionAgentOperations.
+// agentSansOperations says whether the agent announced by the box
+// predates agentproto.VersionAgentOperations.
 func agentSansOperations(ctx context.Context, d *app.Deps, boitierID int64) (bool, error) {
 	var version string
 	err := d.DB.QueryRowContext(ctx, `SELECT IFNULL(version_agent, '') FROM boitiers WHERE id = ?`, boitierID).Scan(&version)
 	return err == nil && agentproto.AgentSansOperations(version), err
 }
 
-// envoyer envoie l'opération au boîtier s'il est en ligne et pose
-// envoyee_le ; hors ligne, elle part à sa connexion (renvoyer). Un agent
-// antérieur à 0.6.0 l'ignorerait : elle est close en refus définitif
-// (operation.echec) au lieu d'attendre son échéance.
+// envoyer sends the operation to the box if it is online and sets
+// envoyee_le; offline, it goes out at its connection (renvoyer). An agent
+// older than 0.6.0 would ignore it: it is closed as a final refusal
+// (operation.echec) instead of waiting for its deadline.
 func envoyer(ctx context.Context, d *app.Deps, boitierID, id int64) error {
 	if ancien, err := agentSansOperations(ctx, d, boitierID); err != nil {
 		return err
@@ -90,13 +90,13 @@ func envoyer(ctx context.Context, d *app.Deps, boitierID, id int64) error {
 		return err
 	}
 	if err := d.Agents.Envoyer(boitierID, m); err != nil {
-		return nil // parti entre-temps : renvoyée à sa connexion
+		return nil // gone in the meantime: sent again at its connection
 	}
 	_, err = d.DB.ExecContext(ctx, `UPDATE operations SET envoyee_le = ? WHERE id = ?`, time.Now().Unix(), id)
 	return err
 }
 
-// retirer envoie operation.annuler au boîtier, s'il est en ligne.
+// retirer sends operation.annuler to the box, if it is online.
 func retirer(d *app.Deps, boitierID, id int64) {
 	if !d.Agents.EnLigne(boitierID) {
 		return
@@ -110,9 +110,9 @@ func retirer(d *app.Deps, boitierID, id int64) {
 	}
 }
 
-// renvoyer envoie au boîtier qui se connecte ses opérations en attente
-// (ni lancées, ni annulées, ni expirées : il remplace celle de même id) et
-// retire celles annulées avant leur échéance.
+// renvoyer sends the connecting box its pending operations (neither
+// launched, nor cancelled, nor expired: it replaces the one with the same
+// id) and removes those cancelled before their deadline.
 func renvoyer(ctx context.Context, d *app.Deps, boitierID int64) error {
 	maintenant := time.Now().Unix()
 	attente, err := ids(ctx, d, `SELECT id FROM operations WHERE boitier_id = ? AND lancee_le IS NULL AND terminee_le IS NULL
@@ -153,20 +153,20 @@ func ids(ctx context.Context, d *app.Deps, requete string, args ...any) ([]int64
 	return l, rows.Err()
 }
 
-// refusDefinitif : refus de LancerSysteme qu'un nouvel appui ne lèverait
-// pas (script retiré ou dépublié, connexion ou identifiant hors portée,
-// agent trop ancien) ; un boîtier hors ligne ou une erreur de base, si.
+// refusDefinitif: refusal of LancerSysteme that a new press would not
+// lift (script removed or unpublished, connection or credential out of
+// scope, agent too old); an offline box or a database error would.
 var refusDefinitif = []error{executions.ErrIntrouvable, executions.ErrDemande, executions.ErrAgentAncien, executions.ErrNonPublie,
 	executions.ErrPublic, executions.ErrNonDeclaree, executions.ErrIdentifiant}
 
-// refuser clôt l'opération id, pas encore close, en refus définitif :
-// operation.echec, puis operation.annuler au boîtier.
+// refuser closes operation id, not yet closed, as a final refusal:
+// operation.echec, then operation.annuler to the box.
 func refuser(ctx context.Context, d *app.Deps, boitierID, id int64, cause error) error {
 	return clore(ctx, d, boitierID, id, ResultatRefus, cause)
 }
 
-// identifiantArchive dit si l'identifiant id est archivé (ancien global :
-// plus proposé nulle part, jamais réactivé ici).
+// identifiantArchive says whether credential id is archived (old global:
+// no longer offered anywhere, never reactivated here).
 func identifiantArchive(ctx context.Context, d *app.Deps, id int64) (bool, error) {
 	var archive bool
 	err := d.DB.QueryRowContext(ctx, `SELECT archive_le IS NOT NULL FROM identifiants WHERE id = ?`, id).Scan(&archive)
@@ -176,8 +176,8 @@ func identifiantArchive(ctx context.Context, d *app.Deps, id int64) (bool, error
 	return archive, err
 }
 
-// clore clôt l'opération id, pas encore close, avec le résultat donné :
-// operation.echec, puis operation.annuler au boîtier.
+// clore closes operation id, not yet closed, with the given result:
+// operation.echec, then operation.annuler to the box.
 func clore(ctx context.Context, d *app.Deps, boitierID, id int64, resultat string, cause error) error {
 	res, err := d.DB.ExecContext(ctx, `UPDATE operations SET terminee_le = ?, resultat = ? WHERE id = ? AND terminee_le IS NULL`,
 		time.Now().Unix(), resultat, id)
@@ -193,15 +193,15 @@ func clore(ctx context.Context, d *app.Deps, boitierID, id int64, resultat strin
 	return nil
 }
 
-// Lancer lance l'opération id à la demande du boîtier boitierID (bouton
-// « Démarrer » du client) : seulement si elle est à ce boîtier, ni
-// annulée, ni expirée, ni déjà lancée. Rien de ce que le boîtier envoie
-// d'autre que l'id ne compte : script, paramètres, connexion et
-// identifiant sont ceux préparés. Les secrets partent avec
-// execution.lancer, par executions.LancerSysteme. jusqua est reporté à la
-// fin au plus tard de l'exécution, pour que l'opération reste en cours
-// (relectures bloquées) jusqu'à sa fin. Un refus définitif clôt
-// l'opération en échec (operation.echec) et la retire du boîtier.
+// Lancer launches operation id at the request of box boitierID (the
+// customer's "Démarrer" button): only if it belongs to this box, neither
+// cancelled, nor expired, nor already launched. Nothing the box sends
+// other than the id counts: script, parameters, connection and credential
+// are the prepared ones. The secrets go out with execution.lancer,
+// through executions.LancerSysteme. jusqua is pushed back to the latest
+// end of the execution, so that the operation stays in progress (rereads
+// blocked) until its end. A final refusal closes the operation as failed
+// (operation.echec) and removes it from the box.
 func Lancer(ctx context.Context, d *app.Deps, boitierID, id int64) (string, error) {
 	maintenant := time.Now()
 	var boitier, scriptID, jusqua int64
@@ -222,8 +222,8 @@ func Lancer(ctx context.Context, d *app.Deps, boitierID, id int64) (string, erro
 	case jusqua <= maintenant.Unix():
 		return "", ErrExpiree
 	}
-	// Identifiant archivé (ancien global sans site après la migration
-	// 730) : le lancement échouerait ; l'opération est close « à revoir ».
+	// Archived credential (old global without a site after migration 730):
+	// the launch would fail; the operation is closed "à revoir".
 	if identifiant.Valid {
 		archive, err := identifiantArchive(ctx, d, identifiant.Int64)
 		if err != nil {
@@ -240,7 +240,7 @@ func Lancer(ctx context.Context, d *app.Deps, boitierID, id int64) (string, erro
 	if err := json.Unmarshal([]byte(params), &p); err != nil {
 		return "", err
 	}
-	// Une seule fois, même pour deux appuis simultanés.
+	// Only once, even for two simultaneous presses.
 	res, err := d.DB.ExecContext(ctx, `UPDATE operations SET lancee_le = ? WHERE id = ? AND lancee_le IS NULL AND terminee_le IS NULL
 		AND annulee_le IS NULL AND jusqua > ?`, maintenant.Unix(), id, maintenant.Unix())
 	if err != nil {
@@ -276,8 +276,8 @@ func Lancer(ctx context.Context, d *app.Deps, boitierID, id int64) (string, erro
 	return exec, nil
 }
 
-// dureeScript rend la durée maximale d'exécution du script (duree_max,
-// plafonnée comme par executions).
+// dureeScript returns the script's maximum execution duration
+// (duree_max, capped as by executions).
 func dureeScript(ctx context.Context, d *app.Deps, scriptID int64) time.Duration {
 	var brut string
 	if err := d.DB.QueryRowContext(ctx, `SELECT IFNULL(manifeste, '') FROM scripts WHERE id = ?`, scriptID).Scan(&brut); err != nil {
@@ -294,15 +294,16 @@ func dureeScript(ctx context.Context, d *app.Deps, scriptID int64) time.Duration
 	return t
 }
 
-// errAppuiDouble : deux operation.demarrer simultanés ; le premier lance,
-// le second ne retire rien.
+// errAppuiDouble: two simultaneous operation.demarrer; the first
+// launches, the second removes nothing.
 var errAppuiDouble = fmt.Errorf("%w (appui simultané)", ErrDejaLancee)
 
-// surDemarrer traite operation.demarrer : lance l'opération ; une
-// opération expirée, annulée, déjà lancée ou close est retirée du boîtier
-// (operation.annuler), qui sinon la croirait encore prête — cas d'un
-// execution.lancer arrivé après son délai de réponse et refusé par lui.
-// Retirer une opération qu'il exécute déjà ne l'arrête pas.
+// surDemarrer handles operation.demarrer: launches the operation; an
+// expired, cancelled, already launched or closed operation is removed
+// from the box (operation.annuler), which would otherwise believe it
+// still ready — the case of an execution.lancer arrived after its answer
+// timeout and refused by it. Removing an operation it is already running
+// does not stop it.
 func surDemarrer(ctx context.Context, d *app.Deps, boitierID, id int64) {
 	exec, err := Lancer(ctx, d, boitierID, id)
 	switch {
@@ -318,10 +319,10 @@ func surDemarrer(ctx context.Context, d *app.Deps, boitierID, id int64) {
 	}
 }
 
-// Annuler annule l'opération id avant son lancement : la retire du
-// boîtier et arrête le service de son fichier. u doit être admin ou
-// technicien du site du boîtier. Une opération lancée ne s'annule pas
-// (l'exécution, elle, s'annule depuis sa page).
+// Annuler cancels operation id before its launch: removes it from the box
+// and stops serving its file. u must be admin or technician of the box's
+// site. A launched operation cannot be cancelled (the execution, on the
+// other hand, is cancelled from its page).
 func Annuler(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) error {
 	o, err := lireOperation(ctx, d, u, id)
 	if err != nil {

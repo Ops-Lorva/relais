@@ -1,8 +1,8 @@
-// Package oui nomme le fabricant d'une adresse MAC d'après le registre
-// public des préfixes de l'IEEE (MA-L). Le hub en garde une copie dans
-// RELAIS_DATA_DIR/oui/oui.csv, téléchargée à RELAIS_OUI_URL quand elle
-// manque ou a plus de trente jours. Seule la liste est demandée : aucune
-// adresse MAC ne sort du hub.
+// Package oui names the manufacturer of a MAC address from the IEEE's
+// public registry of prefixes (MA-L). The hub keeps a copy of it in
+// RELAIS_DATA_DIR/oui/oui.csv, downloaded from RELAIS_OUI_URL when it is
+// missing or more than thirty days old. Only the list is requested: no
+// MAC address leaves the hub.
 package oui
 
 import (
@@ -21,14 +21,14 @@ import (
 )
 
 const (
-	// URLParDefaut est le registre MA-L de l'IEEE, au format CSV.
+	// URLParDefaut is the IEEE's MA-L registry, in CSV format.
 	URLParDefaut = "https://standards-oui.ieee.org/oui/oui.csv"
-	// Sans : valeur de RELAIS_OUI_URL qui coupe le téléchargement.
+	// Sans: value of RELAIS_OUI_URL that turns the download off.
 	Sans = "off"
 
 	tailleMax = 32 << 20
 	ageMax    = 30 * 24 * time.Hour
-	// entreesMin : en deçà, le fichier reçu n'est pas le registre.
+	// entreesMin: below it, the received file is not the registry.
 	entreesMin = 1000
 )
 
@@ -37,8 +37,8 @@ var (
 	base map[string]string
 )
 
-// Fabricant rend l'organisation à qui le préfixe de l'adresse MAC est
-// attribué, vide si elle est inconnue ou la base absente.
+// Fabricant returns the organisation the MAC address's prefix is assigned
+// to, empty if it is unknown or the database absent.
 func Fabricant(mac string) string {
 	m, err := net.ParseMAC(strings.TrimSpace(mac))
 	if err != nil || len(m) != 6 {
@@ -49,14 +49,14 @@ func Fabricant(mac string) string {
 	return base[fmt.Sprintf("%02X%02X%02X", m[0], m[1], m[2])]
 }
 
-// Connus rend le nombre de préfixes de la base.
+// Connus returns the number of prefixes in the database.
 func Connus() int {
 	mu.RLock()
 	defer mu.RUnlock()
 	return len(base)
 }
 
-// lire lit le registre CSV : Registry, Assignment, Organization Name, …
+// lire reads the CSV registry: Registry, Assignment, Organization Name, …
 func lire(r io.Reader) (map[string]string, error) {
 	c := csv.NewReader(r)
 	c.FieldsPerRecord = -1
@@ -81,7 +81,7 @@ func lire(r io.Reader) (map[string]string, error) {
 	return m, nil
 }
 
-// Charger remplace la base par le registre lu ; rend le nombre de préfixes.
+// Charger replaces the database with the registry read; returns the number of prefixes.
 func Charger(r io.Reader) (int, error) {
 	m, err := lire(r)
 	if err != nil {
@@ -102,9 +102,9 @@ func chargerFichier(chemin string) (int, error) {
 	return Charger(f)
 }
 
-// telecharger écrit le registre de l'URL dans chemin, après l'avoir lu en
-// entier : un fichier tronqué ou autre chose qu'un registre ne remplace
-// rien.
+// telecharger writes the URL's registry into chemin, after reading it in
+// full: a truncated file or something other than a registry replaces
+// nothing.
 func telecharger(url, chemin string) error {
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
@@ -151,10 +151,10 @@ func telecharger(url, chemin string) error {
 
 var demarrage sync.Once
 
-// Demarrer charge la copie du registre gardée sous donnees, puis, en
-// tâche de fond, la télécharge à l'URL quand elle manque ou a vieilli, et
-// revérifie chaque jour. Une URL vide ou Sans : aucun téléchargement.
-// apres, s'il est donné, est appelé après chaque chargement réussi.
+// Demarrer loads the copy of the registry kept under donnees, then, in the
+// background, downloads it from the URL when it is missing or has aged,
+// and rechecks every day. An empty URL or Sans: no download. apres, if
+// given, is called after each successful load.
 func Demarrer(donnees, url string, apres func()) {
 	demarrage.Do(func() {
 		chemin := filepath.Join(donnees, "oui", "oui.csv")

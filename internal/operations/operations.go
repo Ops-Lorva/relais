@@ -1,18 +1,19 @@
-// Package operations prépare sur le hub les opérations que le client
-// lance d'un bouton sur la page web locale du boîtier (jalon 6, décisions
-// 6 et 7, tâche 4).
+// Package operations prepares on the hub the operations the customer
+// launches with a button on the box's local web page (milestone 6,
+// decisions 6 and 7, task 4).
 //
-// Un admin ou un technicien du site prépare : boîtier, une de ses
-// connexions (console ou adresse déclarée), script publié public client,
-// fichier de la bibliothèque, identifiant du coffre, accord pour libérer
-// la flash, modèles visés, durée. Le modèle et la place sont contrôlés
-// au lancement par le script (refonte 0.7 : aucun inventaire). Le message operation part
-// sans aucun secret ; le client ne transmet que l'id (operation.demarrer)
-// et ne choisit rien : une opération pour ce boîtier, ni expirée, ni
-// annulée, ni déjà lancée, est lancée par executions.LancerSysteme
-// (executions.DeclencheurClient) avec ce qui a été préparé, et les secrets
-// ne partent qu'à ce moment. Les colonnes lancee_le, terminee_le,
-// annulee_le et jusqua de la table operations sont tenues à jour ici.
+// An admin or a technician of the site prepares: box, one of its
+// connections (console or declared address), customer-public published
+// script, library file, vault credential, consent to free the flash,
+// targeted models, duration. The model and the space are checked at
+// launch by the script (0.7 redesign: no inventory). The operation message goes out
+// without any secret; the customer only passes on the id
+// (operation.demarrer) and chooses nothing: an operation for this box,
+// neither expired, nor cancelled, nor already launched, is launched by
+// executions.LancerSysteme (executions.DeclencheurClient) with what was
+// prepared, and the secrets only go out at that moment. The lancee_le,
+// terminee_le, annulee_le and jusqua columns of the operations table are
+// kept up to date here.
 package operations
 
 import (
@@ -41,54 +42,53 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
 var (
-	// ErrIntrouvable : boîtier ou opération inconnu, révoqué, ou invisible
-	// pour l'utilisateur ; opération d'un autre boîtier.
+	// ErrIntrouvable: box or operation unknown, revoked, or invisible to the
+	// user; operation of another box.
 	ErrIntrouvable = errors.New("operations: introuvable")
-	// ErrInterdit : l'utilisateur voit le boîtier mais n'est ni admin ni
-	// technicien de son site.
+	// ErrInterdit: the user sees the box but is neither admin nor technician
+	// of its site.
 	ErrInterdit = errors.New("operations: action réservée aux techniciens du site")
-	// ErrDemande : durée hors liste, champ en trop ou manquant, modèles
-	// hors du motif du script.
+	// ErrDemande: duration not in the list, extra or missing field, models
+	// outside the script's pattern.
 	ErrDemande = errors.New("operations: demande invalide")
-	// ErrPublic : script inconnu, non publié vers le boîtier, ou non public
-	// client.
+	// ErrPublic: script unknown, not published to the box, or not customer
+	// public.
 	ErrPublic = errors.New("operations: script non lançable par le client")
-	// ErrConnexion : ni console du boîtier, ni adresse déclarée non
-	// retirée.
+	// ErrConnexion: neither a console of the box nor a non-removed declared
+	// address.
 	ErrConnexion = errors.New("operations: connexion non déclarée")
-	// ErrFichier : fichier absent, invisible, d'un autre site ou d'un
-	// autre type que celui du script.
+	// ErrFichier: file absent, invisible, of another site or of a type other
+	// than the script's.
 	ErrFichier = errors.New("operations: fichier refusé")
-	// ErrIdentifiant : identifiant hors de la portée du boîtier, ou
-	// manquant.
+	// ErrIdentifiant: credential outside the box's scope, or missing.
 	ErrIdentifiant = errors.New("operations: identifiant refusé")
-	// ErrExpiree : opération passée son échéance.
+	// ErrExpiree: operation past its deadline.
 	ErrExpiree = errors.New("operations: opération expirée")
-	// ErrAnnulee : opération annulée.
+	// ErrAnnulee: operation cancelled.
 	ErrAnnulee = errors.New("operations: opération annulée")
-	// ErrDejaLancee : opération déjà lancée (ou terminée).
+	// ErrDejaLancee: operation already launched (or finished).
 	ErrDejaLancee = errors.New("operations: opération déjà lancée")
-	// ErrAgentAncien : l'agent du boîtier précède
-	// agentproto.VersionAgentOperations et ignorerait l'opération.
+	// ErrAgentAncien: the box's agent predates
+	// agentproto.VersionAgentOperations and would ignore the operation.
 	ErrAgentAncien = errors.New("operations: agent antérieur à 0.6.0")
-	// ErrIdentifiantArchive : l'identifiant visé est archivé (ancien
-	// global que la migration 730 n'a pu rattacher à aucun site) ;
-	// l'opération est à préparer de nouveau.
+	// ErrIdentifiantArchive: the targeted credential is archived (old global
+	// that migration 730 could not attach to any site); the operation is to
+	// be prepared again.
 	ErrIdentifiantArchive = errors.New("operations: identifiant archivé, opération à préparer de nouveau")
 )
 
-// peutPreparer dit si u peut préparer, annuler ou modifier une opération
-// sur un boîtier du site siteID : admin, ou technicien de tous les sites ou
-// de ce site nommément (boîtier sans site : admin seulement) : auth.PeutAgir,
-// avec le droit scripts.lancer.
+// peutPreparer says whether u can prepare, cancel or modify an operation
+// on a box of site siteID: admin, or technician of all sites or of this
+// site by name (box without a site: admin only): auth.PeutAgir, with the
+// scripts.lancer right.
 func peutPreparer(u *app.Utilisateur, siteID *int64) bool {
 	return auth.PeutAgir(u, siteID) && u.Peut(droits.ScriptsLancer)
 }
 
-// Register monte /operations, /operations/new, /operations/{id} (lien des
-// notifications operation.*) et son annulation ; écoute
-// operation.demarrer et execution.fin ; renvoie à chaque connexion d'un
-// boîtier ses opérations en attente et ses annulations.
+// Register mounts /operations, /operations/new, /operations/{id} (link of
+// the operation.* notifications) and its cancellation; listens to
+// operation.demarrer and execution.fin; sends each connecting box its
+// pending operations and its cancellations.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	d.Agents.SurMessage(agentproto.TOperationDemarrer, func(boitierID int64, m agentproto.Message) {
 		var o agentproto.OperationDemarrer
@@ -98,8 +98,9 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 		}
 		surDemarrer(context.Background(), d, boitierID, o.ID)
 	})
-	// executions est monté avant (internal/web) : l'exécution est close
-	// quand ce crochet lit son état ; sinon le suivi périodique la reprend.
+	// executions is mounted before (internal/web): the execution is closed
+	// when this hook reads its state; otherwise the periodic tracking takes
+	// it up.
 	d.Agents.SurMessage(agentproto.TExecutionFin, func(boitierID int64, m agentproto.Message) {
 		var f agentproto.ExecutionFin
 		if err := m.Lire(&f); err != nil || f.ID == "" {
@@ -116,7 +117,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	})
 	mux.HandleFunc("GET /operations", func(w http.ResponseWriter, r *http.Request) { pageListe(w, r, d) })
 	mux.HandleFunc("GET /operations/new", func(w http.ResponseWriter, r *http.Request) { pagePreparer(w, r, d) })
-	// Envoi d'une opération au boîtier : session élevée exigée.
+	// Sending an operation to the box: elevated session required.
 	mux.HandleFunc("POST /operations", auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { preparer(w, r, d) }))
 	mux.HandleFunc("GET /operations/{id}", func(w http.ResponseWriter, r *http.Request) { pageFiche(w, r, d) })
 	mux.HandleFunc("POST /operations/{id}/cancel", func(w http.ResponseWriter, r *http.Request) { annuler(w, r, d) })

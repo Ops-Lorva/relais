@@ -25,32 +25,31 @@ import (
 	"github.com/Ops-Lorva/relais/internal/transferts"
 )
 
-// Durees : durées de validité proposées, en jours (décision 6 : 7 au
-// plus).
+// Durees: offered validity durations, in days (decision 6: 7 at most).
 var Durees = []int{1, 3, 7}
 
-// paramLibererFlash : paramètre case du script qui reçoit l'accord pour
-// libérer la flash (fichiers inactifs seulement, décision 7).
+// paramLibererFlash: the script's checkbox parameter that receives the
+// consent to free the flash (inactive files only, decision 7).
 const paramLibererFlash = "liberer_flash"
 
-// paramModeles : paramètre texte du script qui reçoit les modèles visés
-// par l'image ; vide, il prend la compatibilité du fichier (le script
-// contrôle le modèle au lancement, sans inventaire).
+// paramModeles: the script's text parameter that receives the models
+// targeted by the image; empty, it takes the file's compatibility (the
+// script checks the model at launch, without inventory).
 const paramModeles = "modeles"
 
-// modelesMax borne la liste de modèles transmise.
+// modelesMax bounds the list of models passed on.
 const modelesMax = 512
 
-// titreMax borne le titre montré au client.
+// titreMax bounds the title shown to the customer.
 const titreMax = 120
 
-// Demande est ce qu'un technicien prépare. Connexion : valeur d'une
-// connexion du boîtier (connexions.Liste : « console:<port> »,
-// « ssh:<adresse> »). FichierID remplit le premier paramètre fichier du
-// script, IdentifiantID son premier paramètre identifiant (lu au
-// lancement seulement). Jours : l'une des Durees. Titre vide : nom du
-// script et nom affiché de la connexion. Modeles remplit le paramètre
-// modeles du script ; vide, la compatibilité du fichier.
+// Demande is what a technician prepares. Connexion: value of a connection
+// of the box (connexions.Liste: "console:<port>", "ssh:<adresse>").
+// FichierID fills in the script's first file parameter, IdentifiantID its
+// first credential parameter (read at launch only). Jours: one of the
+// Durees. Empty Titre: script name and displayed name of the connection.
+// Modeles fills in the script's modeles parameter; empty, the file's
+// compatibility.
 type Demande struct {
 	BoitierID     int64
 	Connexion     string
@@ -63,15 +62,15 @@ type Demande struct {
 	Modeles       string
 }
 
-// boitier est ce que le paquet lit d'un boîtier.
+// boitier is what the package reads of a box.
 type boitier struct {
 	ID     int64
 	Nom    string
 	siteID *int64
 }
 
-// lireBoitier rend le boîtier non révoqué s'il est visible par u ;
-// ErrIntrouvable sinon.
+// lireBoitier returns the non-revoked box if it is visible to u;
+// ErrIntrouvable otherwise.
 func lireBoitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (boitier, error) {
 	b := boitier{ID: id}
 	var site sql.NullInt64
@@ -91,7 +90,7 @@ func lireBoitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64)
 	return b, nil
 }
 
-// script est un script public client publié vers le boîtier.
+// script is a customer-public script published to the box.
 type script struct {
 	ID  int64
 	Nom string
@@ -99,8 +98,8 @@ type script struct {
 	m   manifeste.Manifeste
 }
 
-// lireScript rend le script signé scriptID s'il est public client et
-// publié vers le boîtier ; ErrPublic sinon.
+// lireScript returns signed script scriptID if it is customer public and
+// published to the box; ErrPublic otherwise.
 func lireScript(ctx context.Context, d *app.Deps, boitierID, scriptID int64) (script, error) {
 	s := script{ID: scriptID}
 	var brut string
@@ -130,8 +129,8 @@ func lireScript(ctx context.Context, d *app.Deps, boitierID, scriptID int64) (sc
 	return s, nil
 }
 
-// scriptsClient rend les scripts publics client publiés vers le boîtier,
-// par nom.
+// scriptsClient returns the customer-public scripts published to the box,
+// by name.
 func scriptsClient(ctx context.Context, d *app.Deps, boitierID int64) ([]script, error) {
 	publies, err := publication.Liste(ctx, d, boitierID)
 	if err != nil {
@@ -164,18 +163,18 @@ func scriptsClient(ctx context.Context, d *app.Deps, boitierID int64) ([]script,
 	return l, nil
 }
 
-// fichier est un fichier de la bibliothèque.
+// fichier is a library file.
 type fichier struct {
 	ID                             int64
 	Nom, Type, Compat, SHA512, MD5 string
 	Taille                         int64
 	siteID                         *int64
-	sensible                       bool // rangé dans un dossier sensible
+	sensible                       bool // filed in a sensitive folder
 }
 
-// lireFichier rend le fichier s'il est visible par u, de la bibliothèque
-// ou du site du boîtier, et du type filtre (vide : tout type) ;
-// ErrFichier sinon.
+// lireFichier returns the file if it is visible to u, from the library or
+// the box's site, and of type filtre (empty: any type); ErrFichier
+// otherwise.
 func lireFichier(ctx context.Context, d *app.Deps, u *app.Utilisateur, b boitier, id int64, filtre string) (fichier, error) {
 	if id <= 0 || bibliotheque.FichierVisible(ctx, d, u, id) != nil {
 		return fichier{}, ErrFichier
@@ -200,7 +199,7 @@ func lireFichier(ctx context.Context, d *app.Deps, u *app.Utilisateur, b boitier
 	if filtre != "" && !strings.EqualFold(f.Type, filtre) {
 		return f, ErrFichier
 	}
-	// Fichier sensible : élévation, boîtier de son site, droit d'agir.
+	// Sensitive file: elevation, box of its site, right to act.
 	sensible, err := transferts.ControlerSensible(ctx, d.DB, u, b.siteID, id)
 	switch {
 	case errors.Is(err, transferts.ErrElevation), errors.Is(err, transferts.ErrSensible), errors.Is(err, transferts.ErrIntrouvable):
@@ -212,8 +211,8 @@ func lireFichier(ctx context.Context, d *app.Deps, u *app.Utilisateur, b boitier
 	return f, nil
 }
 
-// modelesDe rend la liste de compatibilité du fichier en « a,b,c » (le
-// format du paramètre modeles), "" sans liste.
+// modelesDe returns the file's compatibility list as "a,b,c" (the format
+// of the modeles parameter), "" without a list.
 func modelesDe(f fichier) string {
 	var l []string
 	for _, x := range strings.FieldsFunc(f.Compat, func(r rune) bool { return r == ',' || r == ';' || r == '\n' }) {
@@ -224,9 +223,9 @@ func modelesDe(f fichier) string {
 	return strings.Join(l, ",")
 }
 
-// valeurModeles rend la valeur du paramètre modeles : la saisie, sinon
-// la compatibilité du fichier ; ErrDemande si elle sort du motif du
-// manifeste ou de modelesMax.
+// valeurModeles returns the value of the modeles parameter: the entry,
+// otherwise the file's compatibility; ErrDemande if it goes outside the
+// manifest's pattern or modelesMax.
 func valeurModeles(p manifeste.Parametre, saisie string, f fichier) (string, error) {
 	v := strings.TrimSpace(saisie)
 	if v == "" {
@@ -247,9 +246,9 @@ func valeurModeles(p manifeste.Parametre, saisie string, f fichier) (string, err
 	return v, nil
 }
 
-// connexionDe rend la connexion valeur du boîtier (connexions.Liste :
-// ses consoles et ses adresses déclarées non retirées) ; ErrConnexion
-// sinon.
+// connexionDe returns the box's connection valeur (connexions.Liste: its
+// consoles and its non-removed declared addresses); ErrConnexion
+// otherwise.
 func connexionDe(ctx context.Context, d *app.Deps, boitierID int64, valeur string) (connexions.Connexion, error) {
 	l, err := connexions.Liste(ctx, d, boitierID)
 	if err != nil {
@@ -263,7 +262,7 @@ func connexionDe(ctx context.Context, d *app.Deps, boitierID int64, valeur strin
 	return connexions.Connexion{}, ErrConnexion
 }
 
-// portDe rend le port d'une connexion console, "" sinon.
+// portDe returns the port of a console connection, "" otherwise.
 func portDe(connexion string) string {
 	if p, ok := strings.CutPrefix(connexion, "console:"); ok {
 		return p
@@ -271,8 +270,8 @@ func portDe(connexion string) string {
 	return ""
 }
 
-// identifiantPermis dit si l'identifiant id est proposé à u pour le
-// boîtier et la connexion (portée du boîtier, de son site ou du port).
+// identifiantPermis says whether credential id is offered to u for the
+// box and the connection (scope of the box, of its site or of the port).
 func identifiantPermis(ctx context.Context, d *app.Deps, u *app.Utilisateur, b boitier, connexion string, id int64) bool {
 	l, _ := identifiants.Choisir(ctx, d, u, b.ID, portDe(connexion))
 	v := strconv.FormatInt(id, 10)
@@ -284,7 +283,7 @@ func identifiantPermis(ctx context.Context, d *app.Deps, u *app.Utilisateur, b b
 	return false
 }
 
-// valeurDefaut rend le défaut d'un paramètre du manifeste en texte.
+// valeurDefaut returns the default of a manifest parameter as text.
 func valeurDefaut(v any) string {
 	if b, ok := v.(bool); ok {
 		return strconv.FormatBool(b)
@@ -292,14 +291,14 @@ func valeurDefaut(v any) string {
 	return fmt.Sprint(v)
 }
 
-// Preparer inscrit l'opération et l'envoie au boîtier s'il est en ligne
-// (sinon à sa connexion) ; rend son id. u doit être admin ou technicien du
-// site du boîtier ; l'élévation est exigée par la route. Contrôles :
-// connexion du boîtier, script public client publié vers le boîtier,
-// fichier visible de la bibliothèque ou du site, identifiant de la portée
-// du boîtier. Le modèle et la place sont contrôlés au lancement par le
-// script (refus au moindre doute) : le hub ne tient aucun inventaire. Le
-// fichier est servi au boîtier jusqu'à l'échéance de l'opération.
+// Preparer records the operation and sends it to the box if it is online
+// (otherwise at its connection); returns its id. u must be admin or
+// technician of the box's site; elevation is required by the route.
+// Checks: connection of the box, customer-public script published to the
+// box, visible file of the library or the site, credential within the
+// box's scope. The model and the space are checked at launch by the
+// script (refusal at the slightest doubt): the hub keeps no inventory.
+// The file is served to the box until the operation's deadline.
 func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, dem Demande) (int64, error) {
 	b, err := lireBoitier(ctx, d, u, dem.BoitierID)
 	if err != nil {
@@ -370,8 +369,8 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, dem Demande)
 	if (dem.FichierID != 0 && f.ID == 0) || (dem.IdentifiantID != 0 && !champIdentifiant) {
 		return 0, fmt.Errorf("%w : champ sans paramètre", ErrDemande)
 	}
-	// Après la boucle : le fichier est connu quel que soit l'ordre des
-	// paramètres du manifeste.
+	// After the loop: the file is known whatever the order of the manifest's
+	// parameters.
 	if modeles != nil {
 		v, err := valeurModeles(*modeles, dem.Modeles, f)
 		if err != nil {
@@ -418,9 +417,9 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, dem Demande)
 		return 0, err
 	}
 	if f.ID != 0 {
-		// Préparation du fichier pour toute la durée de l'opération
-		// (transferts.Preparer s'arrête à 24 h) : le boîtier le télécharge
-		// à la réception de l'opération, fichier.pret la conclut.
+		// Preparation of the file for the whole duration of the operation
+		// (transferts.Preparer stops at 24 h): the box downloads it on receipt of
+		// the operation, fichier.pret concludes it.
 		res, err := tx.ExecContext(ctx, `INSERT INTO transferts (boitier_id, fichier_id, demande_par, demande_le, jusqua) VALUES (?, ?, ?, ?, ?)`,
 			b.ID, f.ID, u.ID, maintenant.Unix(), jusqua)
 		if err != nil {

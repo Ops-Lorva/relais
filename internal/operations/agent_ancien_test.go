@@ -14,8 +14,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/operations"
 )
 
-// agentAvantJalon6 annonce un agent 0.5.0 sur le boîtier : il sert les
-// scripts mais ignore le message operation.
+// agentAvantJalon6 announces a 0.5.0 agent on the box: it serves the
+// scripts but ignores the operation message.
 func (b *banc) agentAvantJalon6(boitierID int64) {
 	b.t.Helper()
 	if _, err := b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.5.0' WHERE id = ?`, boitierID); err != nil {
@@ -23,10 +23,10 @@ func (b *banc) agentAvantJalon6(boitierID int64) {
 	}
 }
 
-// TestPreparerRefuseUnAgentAvantLeJalon6 (QA 0.6.0) : un agent 0.5.x
-// ignore le message operation ; le hub refuse de préparer, sans rien
-// inscrire ni envoyer, au lieu de montrer l'opération « Sur le boîtier »
-// jusqu'à son échéance.
+// TestPreparerRefuseUnAgentAvantLeJalon6 (QA 0.6.0): a 0.5.x agent
+// ignores the operation message; the hub refuses to prepare, without
+// recording or sending anything, instead of showing the operation "Sur le
+// boîtier" until its deadline.
 func TestPreparerRefuseUnAgentAvantLeJalon6(t *testing.T) {
 	b := nouveauBanc(t)
 	b.agentAvantJalon6(1)
@@ -40,8 +40,8 @@ func TestPreparerRefuseUnAgentAvantLeJalon6(t *testing.T) {
 	}
 }
 
-// TestPagePreparerAgentAvantLeJalon6 : refus 409, message « à mettre à
-// jour en 0.6.0 ».
+// TestPagePreparerAgentAvantLeJalon6: 409 refusal, message "à mettre à
+// jour en 0.6.0".
 func TestPagePreparerAgentAvantLeJalon6(t *testing.T) {
 	b := nouveauBanc(t)
 	b.agentAvantJalon6(1)
@@ -53,10 +53,10 @@ func TestPagePreparerAgentAvantLeJalon6(t *testing.T) {
 	}
 }
 
-// TestEnvoiAgentAvantLeJalon6 : une opération préparée boîtier hors
-// ligne, qui revient avec un agent 0.5.0, est close en refus définitif à
-// la connexion (operation.echec) ; rien ne lui est envoyé, elle n'attend
-// pas son échéance.
+// TestEnvoiAgentAvantLeJalon6: an operation prepared with the box
+// offline, which comes back with a 0.5.0 agent, is closed as a final
+// refusal at connection (operation.echec); nothing is sent to it, it does
+// not wait for its deadline.
 func TestEnvoiAgentAvantLeJalon6(t *testing.T) {
 	b := nouveauBanc(t)
 	b.fa.Deconnecter(1)
