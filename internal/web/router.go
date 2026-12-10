@@ -20,6 +20,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/executions"
 	"github.com/Ops-Lorva/relais/internal/identifiants"
 	"github.com/Ops-Lorva/relais/internal/majagent"
+	"github.com/Ops-Lorva/relais/internal/mcp"
 	"github.com/Ops-Lorva/relais/internal/modeles"
 	"github.com/Ops-Lorva/relais/internal/notifications"
 	"github.com/Ops-Lorva/relais/internal/operations"
@@ -79,6 +80,7 @@ func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 		configs.Register,
 		anciennes.Register,
 		operations.Register,
+		mcp.Register,
 	} {
 		register(mux, d)
 	}
