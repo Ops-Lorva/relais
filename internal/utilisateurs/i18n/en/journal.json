@@ -25,5 +25,7 @@
   "journal.user_updated": "Changed an account's name or address",
   "journal.rights_group_created": "Created a rights group",
   "journal.rights_group_changed": "Changed a rights group",
-  "journal.rights_group_archived": "Archived a rights group"
+  "journal.rights_group_archived": "Archived a rights group",
+  "journal.api_key_go_on": "Turns Go mode on for an API key",
+  "journal.api_key_go_off": "Turns Go mode off for an API key"
 }

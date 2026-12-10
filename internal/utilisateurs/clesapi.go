@@ -10,12 +10,14 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/clirequests"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
@@ -29,13 +31,25 @@ const prefixeCleAPI = "rls_"
 // nomCleMax bounds a key's name, in characters.
 const nomCleMax = 60
 
-// cleAPI is a current key of the user, without its secret.
+// cleAPI is a current key of the user, without its secret. GoUntil: end
+// of its Go mode (clirequests), 0 when off.
 type cleAPI struct {
 	ID        int64
 	Nom       string
 	CreeLe    int64
 	UtiliseLe sql.NullInt64
+	GoUntil   int64
 }
+
+// goDurations are the Go mode durations offered, in hours; the default
+// is clirequests.DefaultGoDuration.
+var goDurations = []int{1, 4, 8, 24}
+
+// GoDurations returns the offered durations, for the template.
+func (cleAPI) GoDurations() []int { return goDurations }
+
+// GoDefault returns the default duration in hours, for the template.
+func (cleAPI) GoDefault() int { return int(clirequests.DefaultGoDuration / time.Hour) }
 
 // clesAPIDe returns the user's non-revoked keys, from the most recent to
 // the oldest.
@@ -53,7 +67,16 @@ func clesAPIDe(ctx context.Context, d *app.Deps, utilisateurID int64) ([]cleAPI,
 		}
 		l = append(l, c)
 	}
-	return l, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for i := range l {
+		if _, l[i].GoUntil, err = clirequests.GoActive(ctx, d, l[i].ID); err != nil {
+			return nil, err
+		}
+	}
+	return l, nil
 }
 
 // creerCleAPI draws a named key for the logged-in user and displays it,
@@ -145,4 +168,67 @@ func revoquerCleAPI(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	http.Redirect(w, r, "/account/field", http.StatusSeeOther)
+}
+
+// activerGo turns Go mode on for key {id} of the logged-in user, for the
+// chosen duration in hours (goDurations; the default without one). The
+// route requires the elevation (a passkey session passes as is). Someone
+// else's key, revoked or unknown: 404.
+func activerGo(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	ctx := r.Context()
+	u := app.UtilisateurDe(ctx)
+	dur := clirequests.DefaultGoDuration
+	if v := r.PostFormValue("duration"); v != "" {
+		h, err := strconv.Atoi(v)
+		if err != nil || !slices.Contains(goDurations, h) {
+			ui.Erreur(w, r, http.StatusBadRequest, i18n.TC(ctx, "profile.api_keys.error.go_duration"))
+			return
+		}
+		dur = time.Duration(h) * time.Hour
+	}
+	id := idChemin(r)
+	until, err := clirequests.EnableGo(ctx, d, id, u.ID, u.ID, dur)
+	if errors.Is(err, clirequests.ErrNotFound) {
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "profile.api_keys.error.not_found"))
+		return
+	}
+	if err == nil {
+		err = journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.api_key_go_on", "#"+strconv.FormatInt(id, 10)+" "+nomCle(ctx, d, id)+
+			" · "+time.Unix(until, 0).UTC().Format(time.RFC3339))
+	}
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/account/field", http.StatusSeeOther)
+}
+
+// couperGo turns Go mode off for key {id} of the logged-in user; someone
+// else's or unknown: 404.
+func couperGo(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	ctx := r.Context()
+	u := app.UtilisateurDe(ctx)
+	id := idChemin(r)
+	err := clirequests.DisableGo(ctx, d, id, u.ID)
+	if errors.Is(err, clirequests.ErrNotFound) {
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "profile.api_keys.error.not_found"))
+		return
+	}
+	if err == nil {
+		err = journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.api_key_go_off", "#"+strconv.FormatInt(id, 10)+" "+nomCle(ctx, d, id))
+	}
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/account/field", http.StatusSeeOther)
+}
+
+// nomCle returns the name of key id, for the journal.
+func nomCle(ctx context.Context, d *app.Deps, id int64) string {
+	var nom string
+	if err := d.DB.QueryRowContext(ctx, `SELECT nom FROM cles_api WHERE id = ?`, id).Scan(&nom); err != nil {
+		return "?"
+	}
+	return nom
 }

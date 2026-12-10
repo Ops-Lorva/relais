@@ -12,5 +12,11 @@
   "profile.api_keys.copy": "Copy",
   "profile.api_keys.once": "Key shown this once.",
   "profile.api_keys.error.name": "Name required, 60 characters at most",
-  "profile.api_keys.error.not_found": "Key not found"
+  "profile.api_keys.error.not_found": "Key not found",
+  "profile.api_keys.go_on": "Turn Go mode on",
+  "profile.api_keys.go_off": "Turn Go mode off",
+  "profile.api_keys.go_until": "Go until {0}",
+  "profile.api_keys.go_duration": "Go mode duration",
+  "profile.api_keys.go_hours": "{0} h",
+  "profile.api_keys.error.go_duration": "Duration refused"
 }

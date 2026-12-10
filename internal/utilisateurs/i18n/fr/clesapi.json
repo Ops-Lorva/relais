@@ -12,5 +12,11 @@
   "profile.api_keys.copy": "Copier",
   "profile.api_keys.once": "Clé affichée cette seule fois.",
   "profile.api_keys.error.name": "Nom requis, 60 caractères au plus",
-  "profile.api_keys.error.not_found": "Clé introuvable"
+  "profile.api_keys.error.not_found": "Clé introuvable",
+  "profile.api_keys.go_on": "Activer le mode Go",
+  "profile.api_keys.go_off": "Couper le mode Go",
+  "profile.api_keys.go_until": "Go jusqu'au {0}",
+  "profile.api_keys.go_duration": "Durée du mode Go",
+  "profile.api_keys.go_hours": "{0} h",
+  "profile.api_keys.error.go_duration": "Durée refusée"
 }

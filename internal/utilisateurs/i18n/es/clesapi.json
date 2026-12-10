@@ -12,5 +12,11 @@
   "profile.api_keys.copy": "Copiar",
   "profile.api_keys.once": "Clave mostrada solo esta vez.",
   "profile.api_keys.error.name": "Nombre obligatorio, 60 caracteres como máximo",
-  "profile.api_keys.error.not_found": "Clave no encontrada"
+  "profile.api_keys.error.not_found": "Clave no encontrada",
+  "profile.api_keys.go_on": "Activar el modo Go",
+  "profile.api_keys.go_off": "Desactivar el modo Go",
+  "profile.api_keys.go_until": "Go hasta el {0}",
+  "profile.api_keys.go_duration": "Duración del modo Go",
+  "profile.api_keys.go_hours": "{0} h",
+  "profile.api_keys.error.go_duration": "Duración rechazada"
 }

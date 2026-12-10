@@ -25,5 +25,7 @@
   "journal.user_updated": "Modifica el nombre o la dirección de una cuenta",
   "journal.rights_group_created": "Crea un grupo de permisos",
   "journal.rights_group_changed": "Modifica un grupo de permisos",
-  "journal.rights_group_archived": "Archiva un grupo de permisos"
+  "journal.rights_group_archived": "Archiva un grupo de permisos",
+  "journal.api_key_go_on": "Activa el modo Go de una clave de API",
+  "journal.api_key_go_off": "Desactiva el modo Go de una clave de API"
 }
