@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -409,6 +410,7 @@ type lienRef struct {
 	EquipmentID int64  `json:"equipment_id,omitempty"`
 	Equipment   string `json:"equipment,omitempty"`
 	Port        int    `json:"port,omitempty"`
+	PortName    string `json:"port_name,omitempty"`
 	Face        string `json:"face,omitempty"`
 	Text        string `json:"text,omitempty"`
 }
@@ -421,6 +423,10 @@ func versLien(l docsite.Lien) *lienRef {
 		return &lienRef{Text: l.Texte}
 	}
 	x := &lienRef{EquipmentID: l.ID, Equipment: l.Nom, Port: l.Port}
+	// The name of a modular panel's port.
+	if l.PortNom != strconv.Itoa(l.Port) {
+		x.PortName = l.PortNom
+	}
 	if l.Face == docsite.FaceArriere {
 		x.Face = "rear"
 	}
@@ -469,6 +475,7 @@ func equipmentDetail(ctx context.Context, d *app.Deps, siteID, id int64) (any, e
 	}
 	type port struct {
 		Number          int         `json:"number"`
+		Name            string      `json:"name,omitempty"`
 		Label           string      `json:"label,omitempty"`
 		Connector       string      `json:"connector,omitempty"`
 		Medium          string      `json:"medium,omitempty"`
@@ -489,6 +496,9 @@ func equipmentDetail(ctx context.Context, d *app.Deps, siteID, id int64) (any, e
 		}
 		x := port{Number: p.Numero, Label: p.Libelle, Connector: p.Connecteur, Medium: p.Support, Mode: modes[p.Mode], Address: p.Adresse,
 			ConnectedTo: versLien(p.Avant), RearConnectedTo: versLien(p.Arriere)}
+		if e.Modular() {
+			x.Name = e.PortName(p.Numero)
+		}
 		if p.ReseauID != 0 {
 			r := refReseau(p.ReseauID)
 			x.NativeNetwork = &r
@@ -512,6 +522,26 @@ func equipmentDetail(ctx context.Context, d *app.Deps, siteID, id int64) (any, e
 		Name      string `json:"name"`
 		PositionU int    `json:"position_u,omitempty"`
 		HeightU   int    `json:"height_u"`
+	}
+	// The slots of a modular panel; FirstPort: the number of its cassette's
+	// first port.
+	type slot struct {
+		Name        string `json:"name"`
+		PortCount   int    `json:"port_count,omitempty"`
+		Medium      string `json:"medium,omitempty"`
+		Destination string `json:"destination,omitempty"`
+		FirstPort   int    `json:"first_port,omitempty"`
+	}
+	var ls []slot
+	if e.Modular() {
+		starts := e.SlotStarts()
+		for k, x := range e.Slots {
+			s := slot{x.Name, x.Ports, x.Medium, x.Destination, 0}
+			if x.Ports > 0 {
+				s.FirstPort = starts[k]
+			}
+			ls = append(ls, s)
+		}
 	}
 	var b *baie
 	if e.BaieID != 0 {
@@ -539,8 +569,9 @@ func equipmentDetail(ctx context.Context, d *app.Deps, siteID, id int64) (any, e
 		Rack         *baie    `json:"rack,omitempty"`
 		Interfaces   []iface  `json:"interfaces,omitempty"`
 		PortCount    int      `json:"port_count"`
+		Slots        []slot   `json:"slots,omitempty"`
 		Ports        []port   `json:"ports"`
-	}{e.ID, e.Nom, typeDe(e), e.Marque, e.Modele, e.NumeroSerie, e.Principale(), e.Adresses(), e.MAC, e.Note, e.Identifiant, credentialID, b, li, e.Ports, lp}, nil
+	}{e.ID, e.Nom, typeDe(e), e.Marque, e.Modele, e.NumeroSerie, e.Principale(), e.Adresses(), e.MAC, e.Note, e.Identifiant, credentialID, b, li, e.Ports, ls, lp}, nil
 }
 
 func lireTopologie(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut json.RawMessage) (any, error) {

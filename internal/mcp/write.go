@@ -93,7 +93,8 @@ func equipmentProperties(extra map[string]any) map[string]any {
 		"serial":        str("Serial number."),
 		"mac":           str("MAC address."),
 		"note":          str("Free note."),
-		"port_count":    boundedInt("Number of ports. Lowering it unplugs and clears the ports that disappear.", 0, docsite.PortsMax),
+		"port_count":    boundedInt("Number of ports. Lowering it unplugs and clears the ports that disappear. A modular patch panel's is set by its slots.", 0, docsite.PortsMax),
+		"slots":         slotsProperty,
 		"credential_id": map[string]any{"type": "integer", "minimum": 0, "description": "Id of a credential of the site to attach (as credential_id of get_equipment), 0 to detach. Its values are never readable here."},
 	}
 	for k, v := range extra {
@@ -105,6 +106,17 @@ func equipmentProperties(extra map[string]any) map[string]any {
 var equipmentIDProperty = entierPositif("Equipment id, as returned by list_equipment.")
 
 var portProperty = entierPositif("Port number, from 1 to the equipment's port_count.")
+
+var portNameProperty = str("Port name of a modular patch panel, like D-07 (name of get_equipment), instead of the number.")
+
+var slotsProperty = map[string]any{"type": "array", "maxItems": 48,
+	"description": "Patch panels only: the slots of a modular panel, in order, replacing the whole list. Each slot is empty (port_count 0) or holds one cassette; the panel's ports are those of its cassettes, named <slot>-<n> (A-1, D-07). A slot keeps its ports and cables when it keeps its name or gives it as previous_name; the ports of a removed or shrunk cassette are unplugged on both ends. [] makes the panel flat again, without ports; a flat panel's ports keep their numbers when it gets its first slots.",
+	"items": schema(map[string]any{
+		"name":          str("Slot name, like A; unique on the panel, 16 characters at most."),
+		"previous_name": str("Current name of a renamed slot."),
+		"port_count":    boundedInt("Ports of the slot's cassette, 0 for an empty slot.", 0, docsite.PortsMax),
+		"medium":        enumOf("Medium of the cassette's ports; default rj45.", "rj45", "fibre-simplex", "fibre-duplex", ""),
+		"destination":   str("Where the cassette's cable goes, like a room; 80 characters at most.")}, "name")}
 
 var sideProperty = enumOf("Side of the port: rear only exists on a patch panel. Default: front.", "front", "rear")
 
@@ -118,42 +130,43 @@ var writeCatalogue = []outil{
 		InputSchema: schema(networkProperties(map[string]any{"network_id": entierPositif("Network id, as returned by list_networks.")}), "site_id", "network_id"),
 		faire:       updateNetwork},
 	{Name: "create_equipment", Title: "Create equipment", writes: true, repeatable: true,
-		Description: "Document a new piece of equipment of a site. Its address becomes its primary line: the port of a single-port device (camera, access point), otherwise an interface. Returns it as get_equipment does.",
+		Description: "Document a new piece of equipment of a site. Its address becomes its primary line: the port of a single-port device (camera, access point), otherwise an interface. A patch panel given slots is modular. Returns it as get_equipment does.",
 		InputSchema: schema(equipmentProperties(map[string]any{"address": str("Primary IP address."), "interfaces": interfacesProperty}), "site_id", "name", "type"),
 		faire:       createEquipment},
 	{Name: "update_equipment", Title: "Update equipment", writes: true,
-		Description: "Change fields of a documented piece of equipment, or its place in a rack; omitted fields stay as they are. Addresses and interfaces are changed with update_ports. Returns it as get_equipment does.",
+		Description: "Change fields of a documented piece of equipment, the slots of a patch panel, or its place in a rack; omitted fields stay as they are. Addresses and interfaces are changed with update_ports. Returns it as get_equipment does.",
 		InputSchema: schema(equipmentProperties(map[string]any{"equipment_id": equipmentIDProperty,
 			"rack_id":    map[string]any{"type": "integer", "minimum": 0, "description": "Rack of the site to place the equipment in (list_racks), 0 to take it out of its rack. Omitted with position_u: its current rack."},
 			"position_u": boundedInt("Bottom unit of the equipment in the rack.", 1, 60),
 			"height_u":   boundedInt("Units the equipment occupies; default: its current height.", 1, 60)}), "site_id", "equipment_id"),
 		faire: updateEquipment},
 	{Name: "update_ports", Title: "Update ports", writes: true,
-		Description: "Document ports of one piece of equipment, in one batch: label, mode, native and tagged networks, connector, patch panel medium, address. Omitted fields of a port stay as they are; other ports and cables are kept. Optionally replace the equipment's interfaces and choose its primary address. Cables are set with link_ports. Returns the equipment as get_equipment does.",
+		Description: "Document ports of one piece of equipment, in one batch: label, mode, native and tagged networks, connector, patch panel medium, address. A port is given by its number or, on a modular patch panel, its name. Omitted fields of a port stay as they are; other ports and cables are kept. The ports of a modular panel take their cassette's medium. Optionally replace the equipment's interfaces and choose its primary address. Cables are set with link_ports. Returns the equipment as get_equipment does.",
 		InputSchema: schema(map[string]any{"site_id": proprieteSite, "equipment_id": equipmentIDProperty,
 			"ports": map[string]any{"type": "array", "maxItems": docsite.PortsMax, "description": "Ports to change.",
-				"items": schema(map[string]any{"number": portProperty,
+				"items": schema(map[string]any{"number": portProperty, "name": portNameProperty,
 					"label":              str("Port label; empty to clear."),
 					"mode":               enumOf("Switching mode; empty to clear.", "access", "trunk", ""),
 					"native_network_id":  map[string]any{"type": "integer", "minimum": 0, "description": "Untagged (access or native) network of the site, 0 for none."},
 					"tagged_network_ids": map[string]any{"type": "array", "items": map[string]any{"type": "integer", "minimum": 1}, "description": "Tagged networks of the site; [] to clear."},
 					"connector":          enumOf("Connector; empty to clear. Not on a patch panel.", "rj45", "sfp", ""),
 					"medium":             enumOf("Medium of a patch panel port.", "rj45", "fibre-simplex", "fibre-duplex", ""),
-					"address":            str("IP address held by the port; empty to clear. Not on a patch panel.")}, "number")},
+					"address":            str("IP address held by the port; empty to clear. Not on a patch panel.")})},
 			"interfaces":      interfacesProperty,
 			"primary_address": str("The equipment's primary address: one of its interface or port addresses.")}, "site_id", "equipment_id"),
 		faire: updatePorts},
 	{Name: "link_ports", Title: "Link ports", writes: true,
-		Description: "Document a cable from a port of a piece of equipment to a port of another equipment of the site (both ends are recorded), or to a free text such as an ISP line. Whatever either port was linked to before is unplugged. Returns the equipment as get_equipment does.",
-		InputSchema: schema(map[string]any{"site_id": proprieteSite, "equipment_id": equipmentIDProperty, "port": portProperty, "side": sideProperty,
+		Description: "Document a cable from a port of a piece of equipment to a port of another equipment of the site (both ends are recorded), or to a free text such as an ISP line. Ports are given by number or, on a modular patch panel, by name. Whatever either port was linked to before is unplugged. Returns the equipment as get_equipment does.",
+		InputSchema: schema(map[string]any{"site_id": proprieteSite, "equipment_id": equipmentIDProperty, "port": portProperty, "port_name": portNameProperty, "side": sideProperty,
 			"to_equipment_id": entierPositif("Equipment at the other end."),
 			"to_port":         entierPositif("Port at the other end."),
+			"to_port_name":    str("Port name at the other end, on a modular patch panel, instead of to_port."),
 			"to_side":         sideProperty,
-			"to_text":         str("Free text for an end that is not documented equipment, instead of to_equipment_id.")}, "site_id", "equipment_id", "port"),
+			"to_text":         str("Free text for an end that is not documented equipment, instead of to_equipment_id.")}, "site_id", "equipment_id"),
 		faire: linkPorts},
 	{Name: "unlink_ports", Title: "Unlink port", writes: true, destructive: true,
 		Description: "Remove the cable documented on a side of a port, on both ends. Returns the equipment as get_equipment does.",
-		InputSchema: schema(map[string]any{"site_id": proprieteSite, "equipment_id": equipmentIDProperty, "port": portProperty, "side": sideProperty}, "site_id", "equipment_id", "port"),
+		InputSchema: schema(map[string]any{"site_id": proprieteSite, "equipment_id": equipmentIDProperty, "port": portProperty, "port_name": portNameProperty, "side": sideProperty}, "site_id", "equipment_id"),
 		faire:       unlinkPort},
 	{Name: "upload_file", Title: "Upload file", writes: true, repeatable: true,
 		Description: "Store a file for a site, 512 KiB at most: text in content, or binary in content_base64. The configs folder needs a session elevation and is refused here. Returns the file as list_files does.",
@@ -288,15 +301,69 @@ func formChoice(t string) (string, bool) {
 // equipmentFields are the fields of the equipment sheet given by the
 // model.
 type equipmentFields struct {
-	Name         *string `json:"name"`
-	Type         *string `json:"type"`
-	Brand        *string `json:"brand"`
-	Model        *string `json:"model"`
-	Serial       *string `json:"serial"`
-	MAC          *string `json:"mac"`
-	Note         *string `json:"note"`
-	PortCount    *int    `json:"port_count"`
-	CredentialID *int64  `json:"credential_id"`
+	Name         *string    `json:"name"`
+	Type         *string    `json:"type"`
+	Brand        *string    `json:"brand"`
+	Model        *string    `json:"model"`
+	Serial       *string    `json:"serial"`
+	MAC          *string    `json:"mac"`
+	Note         *string    `json:"note"`
+	PortCount    *int       `json:"port_count"`
+	CredentialID *int64     `json:"credential_id"`
+	Slots        *[]slotArg `json:"slots"`
+}
+
+// slotArg is a slot of a patch panel given by the model.
+type slotArg struct {
+	Name         string  `json:"name"`
+	PreviousName *string `json:"previous_name"`
+	PortCount    int     `json:"port_count"`
+	Medium       string  `json:"medium"`
+	Destination  string  `json:"destination"`
+}
+
+// toSlots returns the slots given for panel e: a slot that names a
+// current one, by previous_name or failing that by its name, is that one.
+func toSlots(e docsite.Equipement, l []slotArg) ([]docsite.Slot, error) {
+	x := []docsite.Slot{}
+	for _, a := range l {
+		s := docsite.Slot{Name: a.Name, Ports: a.PortCount, Medium: a.Medium, Destination: a.Destination}
+		current := strings.TrimSpace(a.Name)
+		if a.PreviousName != nil {
+			current = strings.TrimSpace(*a.PreviousName)
+		}
+		k := slices.IndexFunc(e.Slots, func(y docsite.Slot) bool { return strings.EqualFold(y.Name, current) })
+		switch {
+		case k >= 0:
+			s.ID = e.Slots[k].ID
+		case a.PreviousName != nil:
+			return nil, errOutil("invalid arguments: no slot named " + current)
+		}
+		x = append(x, s)
+	}
+	return x, nil
+}
+
+// saveSlots writes the slots given, if any, to device id.
+func saveSlots(ctx context.Context, d *app.Deps, u *app.Utilisateur, site, id int64, l *[]slotArg) error {
+	if l == nil {
+		return nil
+	}
+	e, err := docsite.LireEquipement(ctx, d, site, id)
+	if err != nil {
+		return err
+	}
+	if e.Type != "panneau" {
+		return errOutil("invalid arguments: slots are for a patch panel")
+	}
+	slots, err := toSlots(e, *l)
+	if err != nil {
+		return err
+	}
+	if err := docsite.SaveSlots(ctx, d, u, site, e, slots); err != nil {
+		return inputError(ctx, err)
+	}
+	return nil
 }
 
 // apply copies the given fields into e; returns how many there are.
@@ -370,9 +437,19 @@ func createEquipment(ctx context.Context, d *app.Deps, u *app.Utilisateur, raw j
 		e.Adresse = *a.Address
 	}
 	e.Interfaces = toInterfaces(a.Interfaces)
+	if a.Slots != nil && e.Type != "panneau" {
+		return nil, errOutil("invalid arguments: slots are for a patch panel")
+	}
 	id, err := docsite.SaveEquipment(ctx, d, u, *a.SiteID, e, a.PortCount != nil)
 	if err != nil {
 		return nil, inputError(ctx, err)
+	}
+	if err := saveSlots(ctx, d, u, *a.SiteID, id, a.Slots); err != nil {
+		var refusal errOutil
+		if errors.As(err, &refusal) {
+			err = errOutil(fmt.Sprintf("equipment %d created, slots refused: %s", id, refusal))
+		}
+		return nil, err
 	}
 	return equipmentResult(ctx, d, *a.SiteID, id, "")
 }
@@ -405,8 +482,10 @@ func updateEquipment(ctx context.Context, d *app.Deps, u *app.Utilisateur, raw j
 		rack = *a.RackID
 	}
 	switch {
-	case !placement && n == 0:
+	case !placement && n == 0 && a.Slots == nil:
 		return nil, errNothing
+	case a.Slots != nil && e.Type != "panneau":
+		return nil, errOutil("invalid arguments: slots are for a patch panel")
 	case placement && rack == 0 && (a.PositionU != nil || a.HeightU != nil):
 		return nil, errOutil("invalid arguments: rack_id is required to place equipment that is in no rack")
 	case placement && rack != 0 && rack != e.BaieID && a.PositionU == nil:
@@ -416,6 +495,13 @@ func updateEquipment(ctx context.Context, d *app.Deps, u *app.Utilisateur, raw j
 		if _, err := docsite.SaveEquipment(ctx, d, u, site, e, a.PortCount != nil); err != nil {
 			return nil, inputError(ctx, err)
 		}
+	}
+	if err := saveSlots(ctx, d, u, site, e.ID, a.Slots); err != nil {
+		var refusal errOutil
+		if n > 0 && errors.As(err, &refusal) {
+			err = errOutil("equipment fields saved, slots refused: " + string(refusal))
+		}
+		return nil, err
 	}
 	if placement {
 		if err := placeEquipment(ctx, d, u, site, e.ID, rack, a.PositionU, a.HeightU); err != nil {
@@ -496,6 +582,7 @@ func currentPorts(ctx context.Context, d *app.Deps, e docsite.Equipement) (docsi
 // portArg is the change of a port given by the model.
 type portArg struct {
 	Number           *int     `json:"number"`
+	Name             *string  `json:"name"`
 	Label            *string  `json:"label"`
 	Mode             *string  `json:"mode"`
 	NativeNetworkID  *int64   `json:"native_network_id"`
@@ -505,8 +592,18 @@ type portArg struct {
 	Address          *string  `json:"address"`
 }
 
-// checkPort checks port number n of device e.
-func checkPort(e docsite.Equipement, n *int) (int, error) {
+// checkPort checks port number n, or the port named name, of device e.
+func checkPort(e docsite.Equipement, n *int, name *string) (int, error) {
+	if name != nil {
+		if n != nil {
+			return 0, errOutil("invalid arguments: give a port's number or its name, not both")
+		}
+		k := e.PortNumber(*name)
+		if k == 0 || !e.Modular() {
+			return 0, errOutil("invalid arguments: " + e.Nom + " has no port named " + strings.TrimSpace(*name))
+		}
+		return k, nil
+	}
 	if n == nil {
 		return 0, errOutil("invalid arguments: port number is required")
 	}
@@ -540,7 +637,7 @@ func updatePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, raw json.
 	}
 	seen := map[int]bool{}
 	for _, c := range a.Ports {
-		n, err := checkPort(e, c.Number)
+		n, err := checkPort(e, c.Number, c.Name)
 		if err != nil {
 			return nil, err
 		}
@@ -612,9 +709,11 @@ func linkPorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, raw json.Ra
 		SiteID        *int64  `json:"site_id"`
 		EquipmentID   *int64  `json:"equipment_id"`
 		Port          *int    `json:"port"`
+		PortName      *string `json:"port_name"`
 		Side          *string `json:"side"`
 		ToEquipmentID *int64  `json:"to_equipment_id"`
 		ToPort        *int    `json:"to_port"`
+		ToPortName    *string `json:"to_port_name"`
 		ToSide        *string `json:"to_side"`
 		ToText        *string `json:"to_text"`
 	}
@@ -625,7 +724,7 @@ func linkPorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, raw json.Ra
 	if err != nil {
 		return nil, err
 	}
-	n, err := checkPort(e, a.Port)
+	n, err := checkPort(e, a.Port, a.PortName)
 	if err != nil {
 		return nil, err
 	}
@@ -645,10 +744,24 @@ func linkPorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, raw json.Ra
 		}
 		to = strconv.Quote(l.Texte)
 	default:
-		if a.ToPort == nil || (a.ToSide != nil && sides[*a.ToSide] == "") {
-			return nil, errOutil("invalid arguments: to_port is required, to_side is front or rear")
+		if (a.ToPort == nil) == (a.ToPortName == nil) || (a.ToSide != nil && sides[*a.ToSide] == "") {
+			return nil, errOutil("invalid arguments: to_port or to_port_name is required, to_side is front or rear")
 		}
-		l.ID, l.Port, l.Face = *a.ToEquipmentID, *a.ToPort, docsite.FaceAvant
+		l.ID, l.Face = *a.ToEquipmentID, docsite.FaceAvant
+		if a.ToPort != nil {
+			l.Port = *a.ToPort
+		} else {
+			other, err := docsite.LireEquipement(ctx, d, *a.SiteID, l.ID)
+			if errors.Is(err, docsite.ErrIntrouvable) {
+				return nil, errEquipement
+			}
+			if err != nil {
+				return nil, err
+			}
+			if l.Port, err = checkPort(other, nil, a.ToPortName); err != nil {
+				return nil, err
+			}
+		}
 		if a.ToSide != nil {
 			l.Face = sides[*a.ToSide]
 		}
@@ -682,6 +795,7 @@ func unlinkPort(ctx context.Context, d *app.Deps, u *app.Utilisateur, raw json.R
 		SiteID      *int64  `json:"site_id"`
 		EquipmentID *int64  `json:"equipment_id"`
 		Port        *int    `json:"port"`
+		PortName    *string `json:"port_name"`
 		Side        *string `json:"side"`
 	}
 	if err := lireArguments(raw, &a); err != nil {
@@ -691,7 +805,7 @@ func unlinkPort(ctx context.Context, d *app.Deps, u *app.Utilisateur, raw json.R
 	if err != nil {
 		return nil, err
 	}
-	n, err := checkPort(e, a.Port)
+	n, err := checkPort(e, a.Port, a.PortName)
 	if err != nil {
 		return nil, err
 	}
