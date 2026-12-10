@@ -20,29 +20,29 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// agentTest est le boîtier des tests : le vrai fournisseur et le vrai
-// client de l'agent, dont l'unique port série est l'esclave d'un
-// pseudo-terminal. Côté maître, un équipement joué par le test répond
-// « SW# » à chaque retour chariot.
+// agentTest is the tests' box: the agent's real provider and real client,
+// whose only serial port is the slave of a pseudo-terminal. On the master
+// side, a device played by the test answers "SW#" at each carriage
+// return.
 type agentTest struct {
 	Rep     agentproto.ReponseAppairage
-	Dossier string // état de l'agent : agent.json, reglages.json
+	Dossier string // agent state: agent.json, reglages.json
 
 	maitre   *os.File
 	mu       sync.Mutex
-	recu     bytes.Buffer // tout ce que l'équipement a reçu
+	recu     bytes.Buffer // everything the device has received
 	reglages chan agentproto.Reglages
 }
 
-// lancerAgent appaire un boîtier sur le hub avec le code, puis le connecte
-// à l'URL d'agent rendue par l'appairage, jusqu'à la fin du test.
+// lancerAgent pairs a box on the hub with the code, then connects it to
+// the agent URL returned by the pairing, until the end of the test.
 func lancerAgent(t *testing.T, urlHub, code string) *agentTest {
 	t.Helper()
 	return lancerAgentAvec(t, urlHub, code, nil)
 }
 
-// lancerAgentAvec fait de même ; envelopper, s'il est donné, enveloppe le
-// fournisseur de flux de l'agent (flux tcp mené à un équipement du test).
+// lancerAgentAvec does the same; envelopper, if given, wraps the agent's
+// stream provider (tcp stream led to a test device).
 func lancerAgentAvec(t *testing.T, urlHub, code string, envelopper func(*agent.Fournisseur) agentclient.Fournisseur) *agentTest {
 	t.Helper()
 	_, pub, err := agentclient.NouvelleCleWG()
@@ -95,8 +95,8 @@ func lancerAgentAvec(t *testing.T, urlHub, code string, envelopper func(*agent.F
 	}
 	fini := make(chan error, 1)
 	go func() { fini <- c.Executer(ctx) }()
-	// Enregistré après les t.TempDir : l'agent est arrêté, sonde comprise,
-	// avant que ses dossiers ne soient supprimés.
+	// Registered after the t.TempDir calls: the agent is stopped, probe
+	// included, before its folders are deleted.
 	t.Cleanup(func() {
 		annuler()
 		select {
@@ -116,9 +116,9 @@ func lancerAgentAvec(t *testing.T, urlHub, code string, envelopper func(*agent.F
 	return a
 }
 
-// equipement joue l'équipement branché sur le port : il garde ce qu'il
-// reçoit et répond « SW# » après chaque retour chariot. Tant que
-// l'esclave n'est pas ouvert, le maître rend EIO : on réessaie.
+// equipement plays the device plugged into the port: it keeps what it
+// receives and answers "SW#" after each carriage return. As long as the
+// slave is not open, the master returns EIO: retry.
 func (a *agentTest) equipement() {
 	b := make([]byte, 256)
 	for {
@@ -141,20 +141,20 @@ func (a *agentTest) equipement() {
 	}
 }
 
-// Recu rend ce que l'équipement a reçu jusqu'ici.
+// Recu returns what the device has received so far.
 func (a *agentTest) Recu() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.recu.String()
 }
 
-// attendreRecu attend que l'équipement ait reçu s.
+// attendreRecu waits until the device has received s.
 func (a *agentTest) attendreRecu(t *testing.T, s string) {
 	t.Helper()
 	attendre(t, "l'équipement reçoit "+s, func() bool { return bytes.Contains([]byte(a.Recu()), []byte(s)) })
 }
 
-// attendreReglages attend des réglages de la version donnée.
+// attendreReglages waits for settings of the given version.
 func (a *agentTest) attendreReglages(t *testing.T, version int64) agentproto.Reglages {
 	t.Helper()
 	limite := time.After(delaiEtape)
@@ -190,7 +190,7 @@ func ouvrirPTY(t *testing.T) (*os.File, string) {
 	return maitre, fmt.Sprintf("/dev/pts/%d", n)
 }
 
-// journalTest renvoie un journal dans celui du test.
+// journalTest sends a log into the test's.
 type journalTest struct{ t *testing.T }
 
 func (j journalTest) Write(p []byte) (int, error) {
@@ -198,10 +198,10 @@ func (j journalTest) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// echeance borne l'attente d'un événement par l'échéance du binaire de test
-// (go test -timeout) plutôt que par une durée fixe, trop courte sous -race
-// sur un runner chargé. Le dixième restant laisse un échec lisible et le
-// temps aux nettoyages.
+// echeance bounds the wait for an event by the test binary's deadline (go
+// test -timeout) rather than by a fixed duration, too short under -race
+// on a loaded runner. The remaining tenth leaves a readable failure and
+// time for cleanups.
 func echeance(t *testing.T) time.Duration {
 	t.Helper()
 	d, ok := t.Deadline()
@@ -211,8 +211,8 @@ func echeance(t *testing.T) time.Duration {
 	return time.Until(d) * 9 / 10
 }
 
-// attendre sonde cond pendant delaiEtape au plus : une attente qui
-// échoue nomme son étape au lieu de pendre jusqu'à l'échéance du test.
+// attendre polls cond for delaiEtape at most: a wait that fails names its
+// step instead of hanging until the test's deadline.
 func attendre(t *testing.T, quoi string, cond func() bool) {
 	t.Helper()
 	attendreAu(t, delaiEtape, quoi, cond)

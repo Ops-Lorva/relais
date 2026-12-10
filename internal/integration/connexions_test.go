@@ -17,7 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 )
 
-// Équipement du banc (jalon 6, refonte 0.7 : sans inventaire).
+// Bench device (milestone 6, 0.7 redesign: without an inventory).
 const (
 	serieJ6       = "FOC2041X0J6"
 	communauteJ6  = "J6-Communaute-Secrete"
@@ -25,17 +25,17 @@ const (
 	imageInactive = "c2960x-universalk9-mz.152-7.E6.bin"
 )
 
-// TestBoutEnBoutConnexions : opérations et configurations sans
-// inventaire (refonte 0.7, d'après le test du jalon 6 archivé sous
-// internal/_archive/integration), vrai hub, vrai agent 0.6.0 (moteur de
-// scripts, opérations préparées) et faux switch IOS sur la console.
-// L'inventaire et le stockage lancés par Léa ne créent rien en base (leurs
-// lignes sont ignorées) ; la configuration déposée devient un fichier du
-// site sous élévation ; une opération préparée par Léa sur la console
-// part au boîtier, le client appuie, le hub répond par execution.lancer
-// d'origine client, et l'opération se termine des deux côtés ; une
-// opération expirée est refusée au bouton et passe en « annulée » sur le
-// boîtier.
+// TestBoutEnBoutConnexions: operations and configurations without an
+// inventory (0.7 redesign, from the milestone 6 test archived under
+// internal/_archive/integration), real hub, real 0.6.0 agent (script
+// engine, prepared operations) and fake IOS switch on the console. The
+// inventory and storage launched by Léa create nothing in the database
+// (their lines are ignored); the dropped configuration becomes a site
+// file under elevation; an operation prepared by Léa on the console goes
+// to the box, the customer presses, the hub answers with an execution.lancer
+// of customer origin, and the operation ends on both sides; an expired
+// operation is refused at the button and goes to "annulée" on the
+// box.
 func TestBoutEnBoutConnexions(t *testing.T) {
 	h, err := demarrerHub(t, t.TempDir(), cleA, "")
 	if err != nil {
@@ -45,15 +45,15 @@ func TestBoutEnBoutConnexions(t *testing.T) {
 	admin := installer(t, h)
 	site := creerSite(t, admin, "Clinique Nord")
 	lea := creerTechnicien(t, h, admin, "Lea", site)
-	// Ce que vérifie scripts/recette.sh, sans session.
+	// What scripts/recette.sh checks, without a session.
 	anonyme := nouveauNavigateur(t, h.URL)
 	for _, p := range []string{"/operations", "/operations/new"} {
 		if r := exiger(t, p+" sans session", anonyme.get(p), http.StatusSeeOther); r.Location != "/login" {
 			t.Errorf("%s sans session renvoie vers %q", p, r.Location)
 		}
 	}
-	// Anciennes adresses de l'inventaire (0.6.1), à travers le routeur
-	// complet : 301 vers une page qui existe, jamais 404 (refonte 0.7).
+	// Old inventory addresses (0.6.1), through the complete router: 301 to a
+	// page that exists, never 404 (0.7 redesign).
 	for p, cible := range map[string]string{
 		"/equipment": "/devices", "/equipment?device=99": "/devices", "/equipment/1": "/devices",
 		"/equipment/1/storage": "/devices",
@@ -127,8 +127,8 @@ ok 2 "$ios"`))
 		return x
 	}
 
-	// Inventaire et stockage : lignes reçues, rien d'écrit (aucun
-	// inventaire), aucune page d'équipement.
+	// Inventory and storage: lines received, nothing written (no inventory),
+	// no device page.
 	avant := comptesInventaire(t, h)
 	lancerParLea(inventaire)
 	lancerParLea(stockage)
@@ -136,10 +136,10 @@ ok 2 "$ios"`))
 		t.Errorf("inventaire écrit en base : %d lignes, %d avant", apres, avant)
 	}
 
-	// Configuration déposée → fichier du dossier Configurations du site
-	// (refonte 0.7), sensible : téléchargement sous élévation seulement ;
-	// rangée vers le site au lancement, elle n'est pourtant pas copiée
-	// ailleurs, où elle se servirait sans élévation (red team J6).
+	// Dropped configuration → file in the site's Configurations folder (0.7
+	// redesign), sensitive: download under elevation only; filed to the site
+	// at launch, it is nevertheless not copied elsewhere, where it would be
+	// served without elevation (red team J6).
 	lancerParLea(sauvegarde)
 	var fichierConfig int64
 	attendre(t, "configuration rangée en fichier du site", func() bool {
@@ -164,8 +164,8 @@ ok 2 "$ios"`))
 		return compter(t, h, `SELECT COUNT(*) FROM fichiers WHERE nom LIKE 'SW-J6\_%.cfg' ESCAPE '\'`) == 2
 	})
 
-	// Opération préparée → bouton du client → execution.lancer client →
-	// fin, des deux côtés.
+	// Prepared operation → customer's button → customer execution.lancer →
+	// end, on both sides.
 	preparer := func() int64 {
 		t.Helper()
 		r := exiger(t, "opération préparée", lea.post("/operations", url.Values{"device": {strconv.FormatInt(id, 10)},
@@ -207,8 +207,8 @@ ok 2 "$ios"`))
 		t.Errorf("historique local : origine %q, client attendue", origine)
 	}
 
-	// Opération expirée : refusée au bouton, annulée sur le boîtier, rien
-	// ne se lance.
+	// Expired operation: refused at the button, cancelled on the box, nothing
+	// launches.
 	expiree := preparer()
 	if _, err := h.D.DB.Exec(`UPDATE operations SET jusqua = ? WHERE id = ?`, time.Now().Add(-time.Minute).Unix(), expiree); err != nil {
 		t.Fatal(err)
@@ -228,9 +228,9 @@ ok 2 "$ios"`))
 	}
 }
 
-// comptesInventaire rend le total des lignes des tables d'inventaire de
-// la 0.6 (equipement*, candidats, stockages, sous leur nom d'origine ou
-// archivé).
+// comptesInventaire returns the total rows of the 0.6 inventory tables
+// (equipement*, candidats, stockages, under their original or archived
+// name).
 func comptesInventaire(t *testing.T, h *hub) int {
 	t.Helper()
 	rows, err := h.D.DB.Query(`SELECT name FROM sqlite_master WHERE type = 'table'
@@ -255,17 +255,17 @@ func comptesInventaire(t *testing.T, h *hub) int {
 	return total
 }
 
-// manifesteJ6 rend le relais.yaml d'un script du banc : identifiant du
-// coffre requis, deux étapes ; extra : lignes de plus (rôles).
+// manifesteJ6 returns the relais.yaml of a bench script: vault credential
+// required, two steps; extra: additional lines (roles).
 func manifesteJ6(nom, public, extra string) string {
 	return "nom: " + nom + "\nversion: 1.0.0\npublic: " + public + "\nbesoin: [equipement]\n" + extra +
 		"parametres:\n  - id: acces\n    type: identifiant\n    libelle: Accès\n    requis: true\n" +
 		"etapes:\n  - Équipement joint\n  - Lecture\nduree_max: 2m\nexecutable: run.sh\n"
 }
 
-// scriptJ6 rend un run.sh joint à la console (identifiant acces), avec
-// corps à la suite ; cmd LIGNE rend la sortie de la commande sans son
-// écho ni retours chariot, invite comprise en dernière ligne.
+// scriptJ6 returns a run.sh that reaches the console (acces credential),
+// with corps after it; cmd LIGNE returns the command's output without its
+// echo or carriage returns, prompt included as the last line.
 func scriptJ6(corps string) string {
 	return `#!/bin/sh
 set -eu
@@ -285,7 +285,7 @@ relais_connect acces || fail "cannot connect to the device"
 ` + corps + "\n"
 }
 
-// importerSource importe un script fait de relais.yaml et run.sh.
+// importerSource imports a script made of relais.yaml and run.sh.
 func importerSource(t *testing.T, admin *navigateur, nom, manifeste, run string) int64 {
 	t.Helper()
 	var buf bytes.Buffer
@@ -309,8 +309,8 @@ func importerSource(t *testing.T, admin *navigateur, nom, manifeste, run string)
 	return idDans(t, r.Location, "/scripts/")
 }
 
-// equipementIOSJ6 joue le switch du jalon 6 : série, interfaces, une
-// running-config avec des secrets, et une flash à deux images, l'une en
+// equipementIOSJ6 plays the milestone 6 switch: serial, interfaces, a
+// running-config with secrets, and a flash with two images, one in
 // service.
 func equipementIOSJ6(maitre *os.File) {
 	jouerIOS(maitre, "SW-J6", map[string]string{

@@ -37,11 +37,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/techniciens"
 )
 
-// --- NetworkManager factice ---
+// --- Fake NetworkManager ---
 
-// nmFaux joue NetworkManager : connexions relais-* posées, activées,
-// désactivées ; une seule connexion active par interface ; une interface
-// sans porteuse refuse l'activation, comme nmcli connection up.
+// nmFaux plays NetworkManager: relais-* connections set, activated,
+// deactivated; a single active connection per interface; an interface
+// without a carrier refuses activation, like nmcli connection up.
 type nmFaux struct {
 	mu        sync.Mutex
 	connexion map[string]*nm.Spec
@@ -128,14 +128,14 @@ func (f *nmFaux) Joindre(context.Context, string, string) (bool, error) { return
 func (f *nmFaux) Clients(context.Context, string) (int, error) { return 0, nil }
 func (f *nmFaux) EteindreRadio(context.Context) error          { return nil }
 
-// Aucune connexion hors relais-* sur ce boîtier.
+// No connection outside relais-* on this box.
 func (f *nmFaux) Etrangeres(context.Context) ([]nm.Connexion, error) { return nil, nil }
 
 func (f *nmFaux) Reprendre(context.Context, string) error {
 	return errors.New("aucune connexion étrangère")
 }
 
-// actives rend les connexions actives, triées.
+// actives returns the active connections, sorted.
 func (f *nmFaux) actives() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -149,15 +149,15 @@ func (f *nmFaux) actives() []string {
 	return l
 }
 
-// --- Boîtier du jalon 3 ---
+// --- Milestone 3 box ---
 
-// boitierJ3 assemble les composants du boîtier comme relais-agent
-// (cmd/relais-agent/service.go) : profils sur NetworkManager factice,
-// clés SSH, techniciens, file d'événements, service local, page web
-// locale, sessions de console locales ; non appairé, il attend agent.json
-// et repasse en attente à la révocation.
+// boitierJ3 assembles the box's components like relais-agent
+// (cmd/relais-agent/service.go): profiles on a fake NetworkManager, SSH
+// keys, technicians, event queue, local service, local web page, local
+// console sessions; unpaired, it waits for agent.json and goes back to
+// waiting on revocation.
 type boitierJ3 struct {
-	*agentTest // port console1 joué par un pseudo-terminal
+	*agentTest // console1 port played by a pseudo-terminal
 	nm         *nmFaux
 	profils    *agent.Profils
 	cles       *agent.Cles
@@ -233,8 +233,8 @@ func lancerBoitierJ3(t *testing.T) *boitierJ3 {
 	return b
 }
 
-// appairerJ3 suit « relais-agent appairer » : nouvelle clé WireGuard,
-// appairage, agent.json écrit (IDs de ports gardés).
+// appairerJ3 follows "relais-agent appairer": new WireGuard key, pairing,
+// agent.json written (port IDs kept).
 func appairerJ3(ctx context.Context, dossier, urlHub, code string) error {
 	chemin := filepath.Join(dossier, "agent.json")
 	ancien, _, err := agentclient.LireEtat(chemin)
@@ -254,8 +254,8 @@ func appairerJ3(ctx context.Context, dossier, urlHub, code string) error {
 	return agentclient.EcrireEtat(chemin, agentclient.EtatDepuisAppairage(rep, privee, ancien.Ports))
 }
 
-// servir est la boucle de relais-agent : non appairé, relire agent.json ;
-// appairé, tenir la connexion ; révoqué, repasser en attente.
+// servir is relais-agent's loop: unpaired, reread agent.json; paired,
+// hold the connection; revoked, go back to waiting.
 func (b *boitierJ3) servir(t *testing.T, ctx context.Context) {
 	chemin := filepath.Join(b.Dossier, "agent.json")
 	for ctx.Err() == nil {
@@ -285,7 +285,7 @@ func (b *boitierJ3) servir(t *testing.T, ctx context.Context) {
 	}
 }
 
-// connecter tient la connexion au hub du boîtier appairé e.
+// connecter holds the connection to the hub of paired box e.
 func (b *boitierJ3) connecter(t *testing.T, ctx context.Context, e agentclient.EtatLocal) error {
 	ctx, fin := context.WithCancel(ctx)
 	defer fin()
@@ -302,8 +302,8 @@ func (b *boitierJ3) connecter(t *testing.T, ctx context.Context, e agentclient.E
 	changements := make(chan struct{}, 1)
 	surveille := make(chan struct{})
 	go func() { defer close(surveille); f.Surveiller(ctx, changements) }()
-	// La sonde s'arrête avant que connecter ne rende la main : rien
-	// n'écrit plus dans le dossier après l'arrêt du boîtier.
+	// The probe stops before connecter returns: nothing writes into the
+	// folder any more after the box stops.
 	defer func() { fin(); <-surveille }()
 	c := &agentclient.Client{
 		URLAgent:    e.URLAgent,
@@ -372,8 +372,8 @@ func (b *boitierJ3) envoyerOuGarder(m agentproto.Message) error {
 	return b.file.Ajouter(m)
 }
 
-// deposerSessions dépose les sessions locales terminées, comme
-// Enregistrements.Surveiller à la connexion puis toutes les 5 min.
+// deposerSessions drops the finished local sessions, like
+// Enregistrements.Surveiller at connection then every 5 min.
 func (b *boitierJ3) deposerSessions() error {
 	b.mu.Lock()
 	e := b.enregistrements
@@ -390,10 +390,10 @@ func (b *boitierJ3) revoque() int {
 	return b.revocations
 }
 
-// --- Navigateur de la page web locale ---
+// --- Browser of the local web page ---
 
-// navigateurBoitier est un téléphone sur le Wi‑Fi de gestion : cookies,
-// sans suivre les redirections.
+// navigateurBoitier is a phone on the management Wi‑Fi: cookies, without
+// following redirects.
 type navigateurBoitier struct {
 	t      *testing.T
 	base   string
@@ -434,9 +434,9 @@ func (n *navigateurBoitier) faire(methode, chemin string, f url.Values) reponse 
 	return reponse{Code: resp.StatusCode, Corps: string(corps), Location: resp.Header.Get("Location")}
 }
 
-// --- Utilitaires ---
+// --- Utilities ---
 
-// cleSSHTest rend une clé publique ed25519 au format authorized_keys.
+// cleSSHTest returns an ed25519 public key in authorized_keys format.
 func cleSSHTest(t *testing.T, commentaire string) string {
 	t.Helper()
 	pub, _, err := ed25519.GenerateKey(rand.Reader)
@@ -451,8 +451,8 @@ func cleSSHTest(t *testing.T, commentaire string) string {
 	return "ssh-ed25519 " + base64.StdEncoding.EncodeToString(b) + " " + commentaire
 }
 
-// formulaireProfil rend le formulaire d'un profil à une interface en
-// adressage fixe, avec sa passerelle si gw n'est pas vide.
+// formulaireProfil returns the form of a single-interface profile with
+// static addressing, with its gateway if gw is not empty.
 func formulaireProfil(nom, iface, adresse, gw string) url.Values {
 	f := url.Values{"nom": {nom}, "if_0_nom": {iface}, "if_0_mode": {"fixe"}, "if_0_adr": {adresse}}
 	if gw != "" {
@@ -462,15 +462,14 @@ func formulaireProfil(nom, iface, adresse, gw string) url.Values {
 	return f
 }
 
-// TestBoutEnBoutBoitier : jalon 3 de bout en bout, sur un hub complet et
-// un boîtier assemblé comme relais-agent (NetworkManager factice).
-// Appairage depuis le service local ; profils écrits sur le hub, reçus et
-// posés ; profil activé à distance et confirmé par la reconnexion ;
-// profil sans lien activé sur le boîtier → retour au précédent et
-// événement ; clé SSH d'une technicienne rendue par cles-ssh ; connexion
-// technicien sur la page web locale (identifiant et PIN du jalon 2),
-// console locale enregistrée et remontée au hub ; révocation → non
-// provisionné → réappairage.
+// TestBoutEnBoutBoitier: milestone 3 end to end, on a complete hub and a
+// box assembled like relais-agent (fake NetworkManager). Pairing from the
+// local service; profiles written on the hub, received and set; profile
+// activated remotely and confirmed by the reconnection; profile without a
+// link activated on the box → rollback to the previous one and event; a
+// technician's SSH key returned by cles-ssh; technician login on the
+// local web page (milestone 2 credential and PIN), local console recorded
+// and reported to the hub; revocation → unprovisioned → re-pairing.
 func TestBoutEnBoutBoitier(t *testing.T) {
 	h, err := demarrerHub(t, t.TempDir(), cleA, "")
 	if err != nil {
@@ -486,7 +485,8 @@ func TestBoutEnBoutBoitier(t *testing.T) {
 		if e.Type != evenements.BoitierProfilRetour {
 			return
 		}
-		// Sans lecteur (test déjà en échec), l'abonné ne reste pas bloqué.
+		// Without a reader (test already failed), the subscriber does not stay
+		// blocked.
 		select {
 		case retours <- e:
 		default:
@@ -511,7 +511,7 @@ func TestBoutEnBoutBoitier(t *testing.T) {
 		t.Fatalf("identifiant de Léa : %q %v", identifiant, err)
 	}
 
-	// Boîtier neuf : appairé depuis son service local (page web, menu).
+	// Fresh box: paired from its local service (web page, menu).
 	b := lancerBoitierJ3(t)
 	if b.svc.Hub().Provisionne {
 		t.Fatal("boîtier neuf déjà provisionné")
@@ -526,7 +526,7 @@ func TestBoutEnBoutBoitier(t *testing.T) {
 	})
 	base := "/devices/" + strconv.FormatInt(id, 10)
 
-	// Profils écrits sur le hub, reçus et posés sur le boîtier (inactifs).
+	// Profiles written on the hub, received and set on the box (inactive).
 	exiger(t, "profil Bureau", admin.post(base+"/profiles", formulaireProfil("Bureau", "eth0", "192.0.2.10/24", "192.0.2.1")), http.StatusSeeOther)
 	exiger(t, "profil Isolé", admin.post(base+"/profiles", formulaireProfil("Isolé", "eth1", "198.51.100.10/24", "")), http.StatusSeeOther)
 	attendre(t, "profils reçus", func() bool {
@@ -547,8 +547,8 @@ func TestBoutEnBoutBoitier(t *testing.T) {
 		t.Fatalf("connexions actives avant toute activation : %v", a)
 	}
 
-	// Activation à distance : essai, reconnexion demandée, confirmation
-	// par la connexion arrivée après l'activation.
+	// Remote activation: trial, reconnection requested, confirmation by the
+	// connection that arrived after the activation.
 	exiger(t, "activation de Bureau", admin.post(base+"/profiles/activate", url.Values{"nom": {"Bureau"}}), http.StatusSeeOther)
 	attendre(t, "Bureau actif sur le hub", func() bool {
 		e, err := profils.LireEtat(ctx, h.D, id)
@@ -561,8 +561,9 @@ func TestBoutEnBoutBoitier(t *testing.T) {
 		t.Fatalf("état local : %+v", e)
 	}
 
-	// Profil sans lien activé sur le boîtier : appliqué tout de suite, sans
-	// essai ni retour (on est devant le boîtier), et remonté au hub.
+	// Profile without a link activated on the box: applied at once, without
+	// trial or rollback (we are in front of the box), and reported to the
+	// hub.
 	if err := b.svc.ActiverProfil(local.Identite{Identifiant: identifiant, Origine: "web"}, "Isolé"); err != nil {
 		t.Fatalf("activation locale : %v", err)
 	}
@@ -581,7 +582,7 @@ func TestBoutEnBoutBoitier(t *testing.T) {
 	if n := compter(t, h, `SELECT COUNT(*) FROM journal WHERE action = 'profiles.audit.retour' AND boitier_id = ?`, id); n != 0 {
 		t.Fatalf("%d retour(s) au journal", n)
 	}
-	// Bureau remis de la même façon pour la suite.
+	// Bureau set back the same way for what follows.
 	if err := b.svc.ActiverProfil(local.Identite{Identifiant: identifiant, Origine: "web"}, "Bureau"); err != nil {
 		t.Fatalf("retour local à Bureau : %v", err)
 	}
@@ -593,7 +594,7 @@ func TestBoutEnBoutBoitier(t *testing.T) {
 		t.Fatalf("après le retour local à Bureau, connexions actives : %v", a)
 	}
 
-	// Clé SSH de Léa : reçue, et rendue par cles-ssh pour tech seulement.
+	// Léa's SSH key: received, and returned by cles-ssh for tech only.
 	corpsCle := strings.Join(strings.Fields(cle)[:2], " ")
 	attendre(t, "clé de Léa sur le boîtier", func() bool {
 		c, err := agent.ChargerCles(b.Dossier)
@@ -607,8 +608,8 @@ func TestBoutEnBoutBoitier(t *testing.T) {
 		t.Fatal("clés rendues pour root")
 	}
 
-	// Page web locale : liste des techniciens du site, PIN, puis console
-	// partagée enregistrée et remontée au hub.
+	// Local web page: list of the site's technicians, PIN, then shared
+	// console recorded and reported to the hub.
 	tel := nouveauNavigateurBoitier(t, b.web.URL)
 	attendre(t, "Léa dans la liste de la page web", func() bool {
 		return strings.Contains(tel.faire(http.MethodGet, "/connexion", nil).Corps, identifiant)
@@ -663,8 +664,8 @@ func TestBoutEnBoutBoitier(t *testing.T) {
 		return compter(t, h, `SELECT COUNT(*) FROM sessions_terminal WHERE boitier_id = ? AND origine = 'boitier' AND fin IS NOT NULL`, id) == 1
 	})
 
-	// Révocation : le boîtier repasse en non provisionné (agent.json
-	// renommé, jamais effacé), puis se réappaire depuis son service local.
+	// Revocation: the box goes back to unprovisioned (agent.json renamed,
+	// never erased), then re-pairs from its local service.
 	exiger(t, "révocation", admin.post(fmt.Sprintf("%s/revoke", base), url.Values{"confirm": {"1"}}), http.StatusSeeOther)
 	attendre(t, "Relais-08 non provisionné", func() bool { return b.revoque() == 1 && !b.svc.Hub().Provisionne })
 	if l, _ := filepath.Glob(filepath.Join(b.Dossier, "agent.json.revoque-*")); len(l) != 1 {

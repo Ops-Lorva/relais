@@ -8,10 +8,10 @@ import (
 	"testing"
 )
 
-// TestWorkflowsEpingles : chaque action des workflows GitHub est épinglée
-// par le SHA complet d'un commit, son étiquette en commentaire, et chaque
-// workflow part sans permission par défaut, chaque job déclarant les
-// siennes (F4 de l'audit v1).
+// TestWorkflowsEpingles: each GitHub workflow action is pinned by the
+// full SHA of a commit, its tag in a comment, and each workflow starts
+// without default permissions, each job declaring its own (F4 of the v1
+// audit).
 func TestWorkflowsEpingles(t *testing.T) {
 	fichiers, err := filepath.Glob("../../.github/workflows/*.yml")
 	if err != nil || len(fichiers) == 0 {

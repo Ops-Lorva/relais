@@ -15,7 +15,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/groupes"
 )
 
-// Q1 (QA du fond de la refonte 0.7).
+// Q1 (QA of the substance of the 0.7 redesign).
 
 const (
 	configSensibleQA = "hostname sw-qa\nsnmp-server community COMMUNAUTE-QA-SECRETE RO\nend\n"
@@ -25,12 +25,12 @@ const (
 	runFichier = "#!/bin/sh\nexec 3>&1\necho \"@etape 1 ok\" >&3\n"
 )
 
-// TestQAFichierSensibleEnParametre : un fichier d'un dossier sensible
-// (configuration du site) passé en paramètre « fichier » d'un script qui
-// ne touche pas à un équipement (donc sans élévation exigée au lancement)
-// part-il vers le boîtier, sans l'élévation que son téléchargement et son
-// « Envoyer vers… » exigent ? Le test constate : il échoue si le hub ne
-// contrôle pas la sensibilité (le défaut qu'il documente).
+// TestQAFichierSensibleEnParametre: does a file from a sensitive folder
+// (site configuration) passed as the "fichier" parameter of a script that
+// does not touch a device (hence without elevation required at launch) go
+// to the box, without the elevation its download and its "Envoyer vers…"
+// require? The test observes: it fails if the hub does not check the
+// sensitivity (the defect it documents).
 func TestQAFichierSensibleEnParametre(t *testing.T) {
 	h, err := demarrerHub(t, t.TempDir(), cleA, "")
 	if err != nil {
@@ -59,18 +59,18 @@ func TestQAFichierSensibleEnParametre(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Témoin : le téléchargement direct exige l'élévation.
+	// Reference: the direct download requires elevation.
 	if r := lea.get(fmt.Sprintf("/library/files/%d/download", fichier)); r.Code != http.StatusForbidden {
 		t.Fatalf("témoin : téléchargement sans élévation : %d", r.Code)
 	}
-	// L'« Envoyer vers… » d'un fichier sensible exige aussi l'élévation.
+	// The "Envoyer vers…" of a sensitive file also requires elevation.
 	envoi := lea.post(fmt.Sprintf("/library/files/%d/send", fichier), url.Values{"device": {strconv.FormatInt(id, 10)}})
 	t.Logf("« Envoyer vers… » sans élévation : %d", envoi.Code)
 	if envoi.Code != http.StatusForbidden {
 		t.Errorf("« Envoyer vers… » : %d, 403 attendu", envoi.Code)
 	}
 
-	// Le script reçoit le même fichier en paramètre, sans élévation.
+	// The script receives the same file as a parameter, without elevation.
 	avant := compter(t, h, `SELECT COUNT(*) FROM transferts WHERE fichier_id = ?`, fichier)
 	r := lea.post(fmt.Sprintf("/devices/%d/scripts/%d", id, script), url.Values{"image": {strconv.FormatInt(fichier, 10)}})
 	t.Logf("lancement du script avec le fichier sensible, sans élévation : %d %s", r.Code, r.Location)
@@ -81,8 +81,8 @@ func TestQAFichierSensibleEnParametre(t *testing.T) {
 	}
 }
 
-// TestQADeplacerHorsDossierSensible : déplacer un fichier hors d'un
-// dossier sensible rend son téléchargement libre (sans élévation).
+// TestQADeplacerHorsDossierSensible: moving a file out of a sensitive
+// folder makes its download free (without elevation).
 func TestQADeplacerHorsDossierSensible(t *testing.T) {
 	h, err := demarrerHub(t, t.TempDir(), cleA, "")
 	if err != nil {
@@ -109,22 +109,22 @@ func TestQADeplacerHorsDossierSensible(t *testing.T) {
 	if r := admin.get(dl); r.Code != http.StatusForbidden {
 		t.Fatalf("témoin : %d", r.Code)
 	}
-	// Déplacement par l'admin, sans élévation.
+	// Move by the admin, without elevation.
 	d := fmt.Sprintf("/library/files/%d/move", fichier)
 	r := admin.post(d, url.Values{"dossier": {strconv.FormatInt(libre, 10)}})
 	t.Logf("déplacement hors du dossier sensible sans élévation : %d", r.Code)
 	if r.Code == http.StatusForbidden {
-		return // corrigé : l'élévation est exigée
+		return // fixed: elevation is required
 	}
 	if g := admin.get(dl); g.Code == http.StatusOK && strings.Contains(g.Corps, "COMMUNAUTE-QA-SECRETE") {
 		t.Errorf("DÉFAUT : déplacement (%d) puis téléchargement sans élévation (%d) : la protection sensible tombe", r.Code, g.Code)
 	}
 }
 
-// TestQAAccesParGroupe : un technicien sans droit direct voit un boîtier
-// par un groupe de sites (même accès qu'un droit direct), y ouvre une
-// console réelle ; retirer le groupe du compte ferme la console ouverte
-// et ferme la fiche (404), sans attendre.
+// TestQAAccesParGroupe: a technician without a direct right sees a box
+// through a site group (same access as a direct right), opens a real
+// console on it; removing the group from the account closes the open
+// console and closes the sheet (404), without waiting.
 func TestQAAccesParGroupe(t *testing.T) {
 	h, err := demarrerHub(t, t.TempDir(), cleA, "")
 	if err != nil {
@@ -133,11 +133,11 @@ func TestQAAccesParGroupe(t *testing.T) {
 	t.Cleanup(h.couper)
 	ctxAcces, arreterAcces := context.WithCancel(context.Background())
 	t.Cleanup(arreterAcces)
-	acces.Demarrer(ctxAcces, h.D) // comme cmd/relais-hub : ferme ce que le retrait de droits retire
+	acces.Demarrer(ctxAcces, h.D) // like cmd/relais-hub: closes what the rights removal removes
 	admin := installer(t, h)
 	site := creerSite(t, admin, "Clinique Nord")
 	autre := creerSite(t, admin, "Cabinet Est")
-	marc := creerTechnicien(t, h, admin, "Marc") // aucun site direct
+	marc := creerTechnicien(t, h, admin, "Marc") // no direct site
 	a := appairerBoitier(t, h, admin, "Relais-QA", site)
 	fiche := fmt.Sprintf("/devices/%d", a.Rep.BoitierID)
 	exiger(t, "fiche sans droit", marc.get(fiche), http.StatusNotFound)

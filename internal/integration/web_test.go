@@ -23,9 +23,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// serviceEcranTest joue relais-web.socket : il lit la demande, répond
-// (refus si l'adresse finit par /occupe), puis envoie l'accueil RFB et
-// renvoie en écho ce qu'il reçoit. Aucun navigateur n'est lancé.
+// serviceEcranTest plays relais-web.socket: it reads the request, answers
+// (refusal if the address ends with /occupe), then sends the RFB greeting
+// and echoes back what it receives. No browser is launched.
 type serviceEcranTest struct {
 	l        net.Listener
 	demandes chan ecran.Demande
@@ -68,8 +68,8 @@ func (s *serviceEcranTest) servir(c net.Conn) {
 	io.Copy(c, r)
 }
 
-// fournisseurWeb mène les flux web à un fournisseur réglé sur le socket
-// du service de test ; le reste va au fournisseur de l'agent.
+// fournisseurWeb leads the web streams to a provider set on the test
+// service's socket; the rest goes to the agent's provider.
 type fournisseurWeb struct {
 	*agent.Fournisseur
 	web *agent.Fournisseur
@@ -94,12 +94,11 @@ func (n *navigateur) ouvrirWeb(boitierID int64, adresse string) (*websocket.Conn
 	return ws, res, err
 }
 
-// TestBoutEnBoutWeb : hub, vrai agent et service d'écran de test. Le
-// technicien du site ouvre l'onglet Web sur une adresse privée : le flux
-// RFB passe dans les deux sens, l'ouverture figure à l'historique, un
-// second écran est refusé tant que le premier est ouvert. Une adresse
-// publique, un technicien d'un autre site et un boîtier sans navigateur
-// sont refusés.
+// TestBoutEnBoutWeb: hub, real agent and test screen service. The site's
+// technician opens the Web tab on a private address: the RFB stream goes
+// both ways, the opening appears in the history, a second screen is
+// refused while the first is open. A public address, a technician of
+// another site and a box without a browser are refused.
 func TestBoutEnBoutWeb(t *testing.T) {
 	h, err := demarrerHub(t, t.TempDir(), cleA, "")
 	if err != nil {
@@ -129,7 +128,7 @@ func TestBoutEnBoutWeb(t *testing.T) {
 	}
 	exiger(t, "onglet Web d'un autre site", etranger.get(fmt.Sprintf("/devices/%d/web", id)), http.StatusNotFound)
 
-	// Refus avant toute ouverture : adresse publique, nom, autre site.
+	// Refusal before any opening: public address, name, other site.
 	for _, adresse := range []string{"http://example.com/", "8.8.8.8", "switch.local", "127.0.0.1"} {
 		if _, res, err := tech.ouvrirWeb(id, adresse); err == nil || res == nil || res.StatusCode != http.StatusBadRequest {
 			t.Errorf("%s : %v, %v", adresse, res, err)
@@ -144,7 +143,8 @@ func TestBoutEnBoutWeb(t *testing.T) {
 	default:
 	}
 
-	// Ouverture : la saisie sans schéma vaut http, la taille est transmise.
+	// Opening: an entry without a scheme counts as http, the size is passed
+	// on.
 	ws, _, err := tech.ouvrirWeb(id, "10.20.0.1:8080/ui")
 	if err != nil {
 		t.Fatalf("ouverture : %v", err)
@@ -182,7 +182,7 @@ func TestBoutEnBoutWeb(t *testing.T) {
 	}
 	lire("RFB 003.008\n")
 
-	// Un seul écran par boîtier.
+	// A single screen per box.
 	ws2, _, err := admin.ouvrirWeb(id, "10.20.0.2")
 	if err != nil {
 		t.Fatalf("second écran : %v", err)
@@ -197,7 +197,7 @@ func TestBoutEnBoutWeb(t *testing.T) {
 		return n == 1
 	})
 
-	// Fermeture par le navigateur : l'écran est libéré.
+	// Closing by the browser: the screen is released.
 	ws.Close(websocket.StatusNormalClosure, "")
 	attendre(t, "écran libéré", func() bool {
 		ws3, _, err := tech.ouvrirWeb(id, "10.20.0.3/absent")
@@ -209,11 +209,11 @@ func TestBoutEnBoutWeb(t *testing.T) {
 	})
 }
 
-// TestBancWeb n'est pas un test : avec RELAIS_BANC_WEB=<dossier>, il sert
-// un hub installé sur RELAIS_BANC_ADRESSE et écrit dans le dossier
-// banc.json (adresse, code d'appairage, cookies et secret TOTP de
-// l'admin), puis attend le fichier « stop ». Un vrai agent s'y appaire
-// pour essayer l'onglet Web avec un vrai Chromium.
+// TestBancWeb is not a test: with RELAIS_BANC_WEB=<dossier>, it serves a
+// hub installed on RELAIS_BANC_ADRESSE and writes banc.json into the
+// folder (address, pairing code, cookies and the admin's TOTP secret),
+// then waits for the "stop" file. A real agent pairs with it to try the
+// Web tab with a real Chromium.
 func TestBancWeb(t *testing.T) {
 	dossier := os.Getenv("RELAIS_BANC_WEB")
 	if dossier == "" {

@@ -17,9 +17,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/reglages"
 )
 
-// TestEtatBoitierEnregistre : l'état remonté par l'agent (réglages
-// appliqués, Wi‑Fi, profil) est tenu par le hub ; le « prêt à partir » ne
-// réclame plus les réglages une fois ceux-ci appliqués.
+// TestEtatBoitierEnregistre: the state reported by the agent (applied
+// settings, Wi‑Fi, profile) is held by the hub; "prêt à partir" no longer
+// asks for the settings once they are applied.
 func TestEtatBoitierEnregistre(t *testing.T) {
 	h, err := demarrerHub(t, t.TempDir(), cleA, "")
 	if err != nil {
@@ -42,7 +42,7 @@ func TestEtatBoitierEnregistre(t *testing.T) {
 	}
 	ctx, annuler := context.WithCancel(context.Background())
 	defer annuler()
-	profils.Demarrer(ctx, h.D) // comme relais-hub
+	profils.Demarrer(ctx, h.D) // like relais-hub
 	courants, err := reglages.Courants(context.Background(), h.D)
 	if err != nil {
 		t.Fatal(err)

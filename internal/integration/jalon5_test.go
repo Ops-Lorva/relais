@@ -38,9 +38,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// TestMain : lancé sous le nom relais-agent (lien dans le dossier d'aide
-// du banc du jalon 5), le binaire de test joue « relais-agent aide »,
-// comme le vrai pour la bibliothèque d'aide des scripts.
+// TestMain: launched under the name relais-agent (link in the help folder
+// of the milestone 5 bench), the test binary plays "relais-agent aide",
+// like the real one for the scripts' help library.
 func TestMain(m *testing.M) {
 	if filepath.Base(os.Args[0]) == "relais-agent" {
 		if len(os.Args) < 2 || os.Args[1] != "aide" {
@@ -51,23 +51,23 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// Identifiant du coffre joué par l'équipement du banc du jalon 5.
+// Vault credential played by the milestone 5 bench device.
 const (
 	utilisateurIOS = "netops-j5"
 	mdpIOS         = "Coffre-Secret-91"
 	enableIOS      = "Enable-Secret-42"
 )
 
-// TestBoutEnBoutScripts : jalon 5 de bout en bout. Une clé de publication
-// créée sur le hub ; deux scripts de relais-library (copiés dans testdata,
-// la source) importés, signés et publiés ; le boîtier (vrai moteur, vraie
-// bibliothèque d'aide, systemd joué par le test, faux IOS sur la console)
-// les reçoit et les vérifie. Lancés du hub avec un identifiant du coffre
-// vers une connexion déclarée : étapes, sortie masquée, historique, dépôt
-// rangé en bibliothèque. Lancé hors ligne sur le boîtier : remonté à la
-// reconnexion. Script altéré refusé ; rotation signée acceptée, clé non
-// signée refusée. Mise à jour de l'agent avec un faux dpkg : saine, puis
-// jamais saine (retour, maj_agent.echec, déploiement arrêté).
+// TestBoutEnBoutScripts: milestone 5 end to end. A publishing key created
+// on the hub; two scripts from relais-library (copied into testdata, the
+// source) imported, signed and published; the box (real engine, real
+// help library, systemd played by the test, fake IOS on the console)
+// receives and verifies them. Launched from the hub with a vault
+// credential to a declared connection: steps, masked output, history,
+// drop filed in the library. Launched offline on the box: reported at
+// reconnection. Altered script refused; signed rotation accepted,
+// unsigned key refused. Agent update with a fake dpkg: healthy, then
+// never healthy (rollback, maj_agent.echec, deployment stopped).
 func TestBoutEnBoutScripts(t *testing.T) {
 	h, err := demarrerHub(t, t.TempDir(), cleA, "")
 	if err != nil {
@@ -84,8 +84,8 @@ func TestBoutEnBoutScripts(t *testing.T) {
 		}
 	})
 
-	// Ce que vérifie scripts/recette.sh, sans session : pages du jalon 5
-	// renvoyées vers la connexion, scripts des boîtiers refusés sans jeton.
+	// What scripts/recette.sh checks, without a session: milestone 5 pages
+	// sent back to the login, box scripts refused without a token.
 	anonyme := nouveauNavigateur(t, h.URL)
 	for _, p := range []string{"/settings/signing", "/settings/agent", "/executions", "/credentials"} {
 		if r := exiger(t, p+" sans session", anonyme.get(p), http.StatusSeeOther); r.Location != "/login" {
@@ -94,7 +94,7 @@ func TestBoutEnBoutScripts(t *testing.T) {
 	}
 	exiger(t, "/agent/v1/scripts sans jeton", anonyme.get("/agent/v1/scripts/x/y"), http.StatusUnauthorized)
 
-	// Clé de publication du hub.
+	// The hub's publishing key.
 	exiger(t, "page des clés", admin.get("/settings/sources"), http.StatusOK)
 	exiger(t, "clé créée", admin.post("/settings/signing/create", url.Values{"elevation": {admin.elever()}}), http.StatusSeeOther)
 	cle1, err := publication.CleActive(context.Background(), h.D)
@@ -112,7 +112,7 @@ func TestBoutEnBoutScripts(t *testing.T) {
 		return c.Etat == publication.ConfianceReconnue && c.Cle == cle1.ID
 	})
 
-	// Scripts de la source, importés puis signés et publiés à tous.
+	// Scripts of the source, imported then signed and published to all.
 	diag := importerScript(t, admin, "diagnostic")
 	getcfg := importerScript(t, admin, "get-config")
 	for _, s := range []int64{diag, getcfg} {
@@ -121,7 +121,7 @@ func TestBoutEnBoutScripts(t *testing.T) {
 	}
 	attendre(t, "scripts reçus et vérifiés par le boîtier", func() bool { return len(b.moteur.Lister(true)) == 2 })
 
-	// Identifiant du coffre, du site, vers la console (connexion déclarée).
+	// Vault credential, of the site, to the console (declared connection).
 	exiger(t, "page des identifiants", admin.get(fmt.Sprintf("/sites/%d/credentials", site)), http.StatusOK)
 	exiger(t, "identifiant du coffre", admin.post(fmt.Sprintf("/sites/%d/credentials/new", site), url.Values{"nom": {"Accès IOS"},
 		"utilisateur": {utilisateurIOS}, "mdp": {mdpIOS}, "enable": {enableIOS}, "elevation": {admin.elever()}}), http.StatusSeeOther)
@@ -130,7 +130,7 @@ func TestBoutEnBoutScripts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Diagnostic lancé du hub par Léa.
+	// Diagnostic launched from the hub by Léa.
 	r := exiger(t, "diagnostic", lea.post(fmt.Sprintf("/devices/%d/scripts/%d", id, diag), url.Values{
 		"acces": {strconv.FormatInt(coffre, 10)}, formulaire.ChampConnexion: {"console:console1"}, "elevation": {lea.elever()}}), http.StatusSeeOther)
 	x := strings.TrimPrefix(r.Location, "/executions/")
@@ -158,7 +158,7 @@ func TestBoutEnBoutScripts(t *testing.T) {
 		t.Error("usage de l'identifiant du coffre non journalisé")
 	}
 
-	// Récupération de la configuration, rangée en bibliothèque.
+	// Retrieval of the configuration, filed in the library.
 	r = exiger(t, "get-config", lea.post(fmt.Sprintf("/devices/%d/scripts/%d", id, getcfg), url.Values{
 		"acces": {strconv.FormatInt(coffre, 10)}, formulaire.ChampConnexion: {"console:console1"},
 		formulaire.ChampDestination: {agentproto.DestinationBibliotheque}, "elevation": {lea.elever()}}), http.StatusSeeOther)
@@ -171,8 +171,8 @@ func TestBoutEnBoutScripts(t *testing.T) {
 		t.Error("running-config absente de la bibliothèque")
 	}
 
-	// Hors ligne : un script publié entre-temps arrive altéré ; get-config
-	// lancé sur le boîtier (page locale), sans hub.
+	// Offline: a script published in the meantime arrives altered;
+	// get-config launched on the box (local page), without the hub.
 	b.couper(t)
 	attendre(t, "boîtier hors ligne", func() bool { return !h.P.EnLigne(id) })
 	altere := importerScript(t, admin, "get-config", "nom: Get the configuration", "nom: Get the configuration (altered)",
@@ -216,7 +216,7 @@ func TestBoutEnBoutScripts(t *testing.T) {
 		}
 	}
 
-	// Rotation signée par la clé courante : acceptée.
+	// Rotation signed by the current key: accepted.
 	exiger(t, "rotation", admin.post("/settings/signing/rotate", url.Values{"nouvelle": {"hub"},
 		"elevation": {admin.elever()}}), http.StatusSeeOther)
 	cle2, err := publication.CleActive(context.Background(), h.D)
@@ -228,7 +228,7 @@ func TestBoutEnBoutScripts(t *testing.T) {
 		return c.Etat == publication.ConfianceReconnue && c.Cle == cle2.ID
 	})
 
-	// Mise à jour de l'agent : 0.5.1 saine.
+	// Agent update: 0.5.1 healthy.
 	exiger(t, "page de l'agent", admin.get("/settings/devices/versions"), http.StatusOK)
 	deployer(t, admin, "0.5.1")
 	attendre(t, "0.5.1 appliquée et saine", func() bool {
@@ -241,8 +241,8 @@ func TestBoutEnBoutScripts(t *testing.T) {
 		return compter(t, h, `SELECT COUNT(*) FROM boitiers WHERE id = ? AND version_agent = '0.5.1'`, id) == 1
 	})
 
-	// 0.5.2 jamais saine : retour à 0.5.1, maj_agent.echec, déploiement
-	// arrêté.
+	// 0.5.2 never healthy: rollback to 0.5.1, maj_agent.echec, deployment
+	// stopped.
 	deployer(t, admin, "0.5.2")
 	attendre(t, "retour à 0.5.1 remonté", func() bool {
 		return compter(t, h, `SELECT COUNT(*) FROM deploiement_boitiers db JOIN deploiements d ON d.id = db.deploiement_id
@@ -266,7 +266,7 @@ func TestBoutEnBoutScripts(t *testing.T) {
 		t.Errorf("version installée après retour %q", v)
 	}
 
-	// Clé non signée poussée au boîtier : refusée, en attente.
+	// Unsigned key pushed to the box: refused, pending.
 	pub, _, _ := ed25519.GenerateKey(rand.Reader)
 	m, _ := agentproto.Nouveau(agentproto.TClePublication, agentproto.ClePublication{ID: signature.ID(pub), Publique: base64.StdEncoding.EncodeToString(pub)})
 	if err := h.P.Envoyer(id, m); err != nil {
@@ -281,12 +281,13 @@ func TestBoutEnBoutScripts(t *testing.T) {
 	}
 }
 
-// delaiScript borne l'attente d'une exécution de script : ici, chaque
-// appel à la bibliothèque d'aide (relais-agent aide) lance le binaire de
-// test, bien plus lent à démarrer sous -race (facteurRace).
+// delaiScript bounds the wait for a script execution: here, each call to
+// the help library (relais-agent aide) launches the test binary, much
+// slower to start under -race (facteurRace).
 const delaiScript = delaiEtape * facteurRace
 
-// executionFinie attend l'exécution x à l'état etat et rend sa page.
+// executionFinie waits for execution x in state etat and returns its
+// page.
 func executionFinie(t *testing.T, h *hub, n *navigateur, x, etat string) string {
 	t.Helper()
 	attendreAu(t, delaiScript, "exécution "+x+" "+etat, func() bool {
@@ -301,8 +302,8 @@ func executionFinie(t *testing.T, h *hub, n *navigateur, x, etat string) string 
 	return page
 }
 
-// importerScript importe le script de la source (testdata) ; remplacer :
-// paires ancien, nouveau appliquées à relais.yaml.
+// importerScript imports the script of the source (testdata); remplacer:
+// old, new pairs applied to relais.yaml.
 func importerScript(t *testing.T, admin *navigateur, nom string, remplacer ...string) int64 {
 	t.Helper()
 	dossier := filepath.Join("testdata/relais-library/cisco/scripts/ios", nom)
@@ -338,8 +339,8 @@ func importerScript(t *testing.T, admin *navigateur, nom string, remplacer ...st
 	return idDans(t, r.Location, "/scripts/")
 }
 
-// alterer change une ligne de run.sh dans l'archive gardée (chiffrée) du
-// script : ce que le hub sert ne correspond plus à la signature.
+// alterer changes a line of run.sh in the script's kept (encrypted)
+// archive: what the hub serves no longer matches the signature.
 func alterer(t *testing.T, h *hub, scriptID int64) {
 	t.Helper()
 	var chemin string
@@ -399,8 +400,8 @@ func alterer(t *testing.T, h *hub, scriptID int64) {
 	out.Close()
 }
 
-// deployer téléverse, signe et déploie la version (paquet factice, assez
-// deb pour le hub).
+// deployer uploads, signs and deploys the version (fake package, deb
+// enough for the hub).
 func deployer(t *testing.T, admin *navigateur, version string) {
 	t.Helper()
 	exiger(t, "téléversement "+version, admin.envoyer("/settings/agent/upload", nil, "paquet",
@@ -411,20 +412,20 @@ func deployer(t *testing.T, admin *navigateur, version string) {
 		"elevation": {admin.elever()}}), http.StatusSeeOther)
 }
 
-// fauxDeb rend une archive ar qui commence comme un paquet Debian.
+// fauxDeb returns an ar archive that starts like a Debian package.
 func fauxDeb(version string) []byte {
 	contenu := "2.0\n"
 	entete := fmt.Sprintf("%-16s%-12d%-6d%-6d%-8s%-10d`\n", "debian-binary", 0, 0, 0, "100644", len(contenu))
 	return []byte("!<arch>\n" + entete + contenu + "relais-agent " + version + "\n")
 }
 
-// --- Boîtier du jalon 5 ---
+// --- Milestone 5 box ---
 
-// boitierJ5 : agent du banc, avec le vrai moteur de scripts (systemd joué
-// par le test, exécuteur et bibliothèque d'aide réels), un faux IOS sur la
-// console, et la mise à jour de l'agent jouée jusqu'au bout : faux dpkg,
-// aide root lancée à chaque demande (relais-maj.path), redémarrage de
-// l'agent quand dpkg installe une version.
+// boitierJ5: bench agent, with the real script engine (systemd played by
+// the test, real executor and help library), a fake IOS on the console,
+// and the agent update played to the end: fake dpkg, root helper
+// launched at each request (relais-maj.path), agent restart when dpkg
+// installs a version.
 type boitierJ5 struct {
 	t         *testing.T
 	h         *hub
@@ -434,13 +435,13 @@ type boitierJ5 struct {
 	f         *agent.Fournisseur
 	moteur    scripts.Moteur
 	file      *agent.Spool
-	journal   string // appels du faux dpkg
+	journal   string // calls of the fake dpkg
 	installee string
-	// version annoncée par l'agent (défaut : 0.5.0).
+	// version announced by the agent (default: 0.5.0).
 	version string
-	// equipement joue l'équipement de la console (défaut : equipementIOS).
+	// equipement plays the console's device (default: equipementIOS).
 	equipement func(maitre *os.File)
-	// ops : opérations préparées (jalon 6), branchées si avecOperations.
+	// ops: prepared operations (milestone 6), plugged in if avecOperations.
 	avecOperations bool
 	ops            *agentops.Service
 
@@ -449,7 +450,7 @@ type boitierJ5 struct {
 	arret  func()
 }
 
-// optionBoitier règle le banc avant le démarrage de l'agent.
+// optionBoitier sets up the bench before the agent starts.
 type optionBoitier func(*boitierJ5)
 
 func lancerBoitierJ5(t *testing.T, h *hub, code string, options ...optionBoitier) *boitierJ5 {
@@ -471,7 +472,7 @@ func lancerBoitierJ5(t *testing.T, h *hub, code string, options ...optionBoitier
 	for _, o := range options {
 		o(b)
 	}
-	// maj/ : créé par le postinst (relais, 0700).
+	// maj/: created by the postinst (relais, 0700).
 	for _, d := range []string{b.dossier, filepath.Join(b.dossier, maj.Dossier), filepath.Join(r, "dev"), filepath.Join(r, "apt"), filepath.Join(r, "aide")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
@@ -484,7 +485,7 @@ func lancerBoitierJ5(t *testing.T, h *hub, code string, options ...optionBoitier
 		t.Fatal(err)
 	}
 
-	// Console : faux IOS derrière le pseudo-terminal.
+	// Console: fake IOS behind the pseudo-terminal.
 	maitre, esclave := ouvrirPTY(t)
 	if err := os.Symlink(esclave, filepath.Join(r, "dev/ttyUSB0")); err != nil {
 		t.Fatal(err)
@@ -493,8 +494,8 @@ func lancerBoitierJ5(t *testing.T, h *hub, code string, options ...optionBoitier
 	etat := b.etat
 	b.f = agent.NouveauFournisseur(agent.Config{Racine: r, DossierEtat: b.dossier, Vitesse: 9600, SocketShell: serviceShell(t)}, &etat)
 
-	// Mise à jour : réglages du boîtier remplacés, faux dpkg, paquet
-	// courant dans le cache APT, socket et page web pour « sain ».
+	// Update: box settings replaced, fake dpkg, current package in the APT
+	// cache, socket and web page for "healthy".
 	ecrireFichier(t, filepath.Join(r, "apt", "relais-agent_0.5.0_amd64.deb"), fauxDeb("0.5.0"), 0o644)
 	ecrireFichier(t, filepath.Join(r, "dpkg"), []byte("#!/bin/sh\n# faux dpkg -i : note la version installée\n"+
 		"v=${2##*/relais-agent_}; v=${v%%_*}\necho \"$v\" >>"+b.journal+"\necho \"$v\" >"+b.installee+"\n"), 0o755)
@@ -523,7 +524,7 @@ func lancerBoitierJ5(t *testing.T, h *hub, code string, options ...optionBoitier
 		CacheAPT: filepath.Join(r, "apt"), Socket: sock, Web: lnWeb.Addr().String(), DelaiSain: 4 * time.Second,
 		PeriodeSain: 50 * time.Millisecond, PeriodeEtat: 100 * time.Millisecond, DelaiPret: 10 * time.Second}.Regler()
 
-	// Bibliothèque d'aide du paquet, et relais-agent = ce binaire de test.
+	// The package's help library, and relais-agent = this test binary.
 	for _, n := range []string{"relais.sh", "relais.py"} {
 		src, err := filepath.Abs(filepath.Join("../../deploy/aide", n))
 		if err != nil {
@@ -572,7 +573,7 @@ func lancerBoitierJ5(t *testing.T, h *hub, code string, options ...optionBoitier
 	return b
 }
 
-// connecter démarre l'agent de version donnée (Bonjour, mise à jour).
+// connecter starts the agent of the given version (Bonjour, update).
 func (b *boitierJ5) connecter(t *testing.T, version string) {
 	t.Helper()
 	ctx, annuler := context.WithCancel(context.Background())
@@ -602,7 +603,7 @@ func (b *boitierJ5) connecter(t *testing.T, version string) {
 	c.Gestionnaires = map[string]func(agentproto.Message) error{}
 	scripts.Brancher(c, b.moteur, url)
 	if b.ops != nil {
-		// Opérations sans fichier au banc : rien à préparer.
+		// Operations without a file on the bench: nothing to prepare.
 		agentops.Brancher(ctx, c, b.ops, func(context.Context, agentproto.FichierPreparer) error { return nil })
 	}
 	maj.Banc{}.Brancher(c, b.dossier, url, version)
@@ -622,7 +623,7 @@ func (b *boitierJ5) connecter(t *testing.T, version string) {
 	b.mu.Unlock()
 }
 
-// couper arrête l'agent (redémarrage, coupure réseau).
+// couper stops the agent (restart, network cut).
 func (b *boitierJ5) couper(t *testing.T) {
 	b.mu.Lock()
 	arret := b.arret
@@ -633,7 +634,7 @@ func (b *boitierJ5) couper(t *testing.T) {
 	}
 }
 
-// envoyerOuGarder : comme l'agent, au hub ou en file hors ligne.
+// envoyerOuGarder: like the agent, to the hub or into the offline queue.
 func (b *boitierJ5) envoyerOuGarder(m agentproto.Message) error {
 	b.mu.Lock()
 	c := b.client
@@ -644,10 +645,10 @@ func (b *boitierJ5) envoyerOuGarder(m agentproto.Message) error {
 	return b.file.Ajouter(m)
 }
 
-// jouerRoot joue relais-maj.path : à chaque demande, « relais-agent maj
-// appliquer » par le binaire installé ; quand dpkg installe une version
-// autre que celle qui tourne, l'agent redémarre en cette version, sauf
-// 0.5.2, qui ne démarre jamais (jamais saine).
+// jouerRoot plays relais-maj.path: at each request, "relais-agent maj
+// appliquer" through the installed binary; when dpkg installs a version
+// other than the one running, the agent restarts in that version, except
+// 0.5.2, which never starts (never healthy).
 func (b *boitierJ5) jouerRoot(ctx context.Context) {
 	demande := filepath.Join(b.dossier, maj.Dossier, maj.FichierDemande)
 	tourne := "0.5.0"
@@ -680,7 +681,7 @@ func (b *boitierJ5) jouerRoot(ctx context.Context) {
 	}
 }
 
-// dpkg rend les versions passées au faux dpkg, dans l'ordre.
+// dpkg returns the versions passed to the fake dpkg, in order.
 func (b *boitierJ5) dpkg() []string {
 	c, _ := os.ReadFile(b.journal)
 	return strings.Fields(string(c))
@@ -698,9 +699,10 @@ func ecrireFichier(t *testing.T, chemin string, c []byte, mode os.FileMode) {
 	}
 }
 
-// systemdJ5 joue systemd pour relais-script@<id>.service : « start » lit
-// le jeton déposé par l'agent (LoadCredential), crée le dossier de
-// l'exécution et lance l'exécuteur réel ; « stop » l'interrompt.
+// systemdJ5 plays systemd for relais-script@<id>.service: "start" reads
+// the token dropped by the agent (LoadCredential), creates the
+// execution's folder and launches the real executor; "stop" interrupts
+// it.
 type systemdJ5 struct {
 	socket, jetons, execs string
 	mu                    sync.Mutex
@@ -738,9 +740,9 @@ func (s *systemdJ5) systemctl(args ...string) error {
 	return nil
 }
 
-// equipementIOS joue un commutateur Cisco IOS sur la console : identifiant
-// (Username, Password, enable), écho des caractères hors mots de passe,
-// quelques commandes show ; une commande inconnue est refusée comme IOS.
+// equipementIOS plays a Cisco IOS switch on the console: credential
+// (Username, Password, enable), echo of characters except passwords, a
+// few show commands; an unknown command is refused like IOS.
 func equipementIOS(maitre *os.File) {
 	jouerIOS(maitre, "SW-J5", map[string]string{
 		"terminal length 0": "",
@@ -756,8 +758,8 @@ func equipementIOS(maitre *os.File) {
 	})
 }
 
-// jouerIOS joue sur la console un équipement IOS d'invite donnée, qui
-// répond aux commandes de sorties.
+// jouerIOS plays on the console an IOS device with the given prompt,
+// which answers the commands in sorties.
 func jouerIOS(maitre *os.File, invite string, sorties map[string]string) {
 	etat := "repos"
 	var ligne []byte
@@ -796,8 +798,8 @@ func jouerIOS(maitre *os.File, invite string, sorties map[string]string) {
 			case "repos":
 				rep, etat = "\r\n\r\nUser Access Verification\r\n\r\nUsername: ", "utilisateur"
 			case "utilisateur":
-				// Identifiant vide : IOS redemande, comme après la sonde
-				// de l'agent (un retour chariot).
+				// Empty credential: IOS asks again, as after the agent's probe (a
+				// carriage return).
 				rep, etat = "\r\nPassword: ", "mdp"
 				if l == "" {
 					rep, etat = "\r\nUsername: ", "utilisateur"

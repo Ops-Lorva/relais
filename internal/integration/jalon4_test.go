@@ -30,16 +30,16 @@ import (
 	"github.com/Ops-Lorva/relais/internal/bastion"
 )
 
-// --- Boîtier du jalon 4, en secours ---
+// --- Milestone 4 box, on fallback ---
 
-// pcapFactice est le contenu de la capture « prise » par le faux dumpcap.
+// pcapFactice is the content of the capture "taken" by the fake dumpcap.
 var pcapFactice = []byte("\x0a\x0d\x0d\x0a capture factice du banc du jalon 4")
 
-// boitierSecours est un boîtier joint par le seul WebSocket du hub (aucun
-// tunnel) : vrai fournisseur (console sur un pseudo-terminal, shell), vrai
-// client, vrais outils branchés par distant.Brancher ; seules les
-// commandes ping et dumpcap sont jouées par le test, et le flux tcp mène
-// au faux sshd du test au lieu de 127.0.0.1:22.
+// boitierSecours is a box reached only through the hub's WebSocket (no
+// tunnel): real provider (console on a pseudo-terminal, shell), real
+// client, real tools plugged in by distant.Brancher; only the ping and
+// dumpcap commands are played by the test, and the tcp stream leads to
+// the test's fake sshd instead of 127.0.0.1:22.
 type boitierSecours struct {
 	*agentTest
 	Etat   agentclient.EtatLocal
@@ -94,8 +94,8 @@ func lancerBoitierSecours(t *testing.T, urlHub, code, sshd string) *boitierSecou
 		Log:         log.New(journalTest{t}, "agent: ", 0),
 	}
 	c.Gestionnaires = map[string]func(agentproto.Message) error{}
-	// Place libre fixe : la capture ne dépend pas du remplissage du disque
-	// qui porte TMPDIR (refus sous 10 % libres).
+	// Fixed free space: the capture does not depend on how full the disk
+	// holding TMPDIR is (refusal under 10 % free).
 	place := func(string) (uint64, uint64, error) { return 50, 100, nil }
 	distant.Brancher(c, agentoutils.NouveauAvecPlace(b.Dossier, commandesFaussesJ4{}, place), nil, func() string { return etat.URLAgent })
 	b.client = c
@@ -120,9 +120,9 @@ func lancerBoitierSecours(t *testing.T, urlHub, code, sshd string) *boitierSecou
 	return b
 }
 
-// fournisseurSecours est le fournisseur de l'agent ; seul un flux tcp
-// vers agentproto.CibleSSH (toute autre cible refusée, comme l'agent)
-// joint le faux sshd du test : le port 22 local n'est pas à nous.
+// fournisseurSecours is the agent's provider; only a tcp stream to
+// agentproto.CibleSSH (any other target refused, like the agent) reaches
+// the test's fake sshd: local port 22 is not ours.
 type fournisseurSecours struct {
 	*agent.Fournisseur
 	sshd string
@@ -148,9 +148,9 @@ type fluxTCPTest struct{ net.Conn }
 func (fluxTCPTest) Taille(cols, lignes int) error { return nil }
 func (fluxTCPTest) Break() error                  { return nil }
 
-// commandesFaussesJ4 joue ping et dumpcap pour les outils du boîtier,
-// sans privilège : quatre réponses pour ping, pcapFactice écrit dans le
-// fichier -w pour dumpcap. Toute autre commande échoue.
+// commandesFaussesJ4 plays ping and dumpcap for the box's tools, without
+// privileges: four answers for ping, pcapFactice written into the -w file
+// for dumpcap. Any other command fails.
 type commandesFaussesJ4 struct{}
 
 func (commandesFaussesJ4) Lancer(_ context.Context, nom string, _ ...string) ([]byte, error) {
@@ -194,9 +194,9 @@ type processusFauxJ4 struct{ fini chan struct{} }
 func (p *processusFauxJ4) Interrompre() error { return nil }
 func (p *processusFauxJ4) Attendre() error    { <-p.fini; return nil }
 
-// --- Faux sshd et rebond ---
+// --- Fake sshd and jump ---
 
-// fauxSSHDJ4 tient le rôle du sshd du boîtier : bannière, puis écho.
+// fauxSSHDJ4 plays the box's sshd: banner, then echo.
 func fauxSSHDJ4(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -222,10 +222,10 @@ func fauxSSHDJ4(t *testing.T) string {
 	return ln.Addr().String()
 }
 
-// rebondJ4 est un rebond ssh -J ouvert par le poste d'un technicien.
+// rebondJ4 is an ssh -J jump opened by a technician's workstation.
 type rebondJ4 struct {
 	conn   net.Conn
-	lignes chan string // fermé à la fin du rebond
+	lignes chan string // closed at the end of the jump
 }
 
 func ouvrirRebond(t *testing.T, adresse string, cleHote ssh.PublicKey, utilisateur string, cle ssh.Signer, boitier string) *rebondJ4 {
@@ -244,8 +244,7 @@ func ouvrirRebond(t *testing.T, adresse string, cleHote ssh.PublicKey, utilisate
 	if err != nil {
 		t.Fatalf("rebond vers %s : %v", boitier, err)
 	}
-	// Un canal direct-tcpip n'a pas d'échéance de lecture : un lecteur à
-	// part.
+	// A direct-tcpip channel has no read deadline: a separate reader.
 	r := &rebondJ4{conn: conn, lignes: make(chan string, 16)}
 	go func() {
 		defer close(r.lignes)
@@ -275,7 +274,7 @@ func (r *rebondJ4) ligne(t *testing.T) string {
 	}
 }
 
-// ferme dit si le rebond est fermé, en vidant ce qui reste.
+// ferme says whether the jump is closed, draining what is left.
 func (r *rebondJ4) ferme() bool {
 	for {
 		select {
@@ -289,10 +288,10 @@ func (r *rebondJ4) ferme() bool {
 	}
 }
 
-// --- Navigateur ---
+// --- Browser ---
 
-// ouvrirShell ouvre le shell du boîtier dans le navigateur ; elevation
-// vide : sans jeton d'élévation.
+// ouvrirShell opens the box's shell in the browser; empty elevation:
+// without an elevation token.
 func (n *navigateur) ouvrirShell(boitierID int64, elevation string) (*terminal, *http.Response, error) {
 	u := "ws" + strings.TrimPrefix(n.base, "http") + fmt.Sprintf("/ws/terminal?device=%d&type=shell&cols=80&rows=24", boitierID)
 	o := &websocket.DialOptions{HTTPClient: n.client}
@@ -317,7 +316,8 @@ func (tm *terminal) ferme() bool {
 	return tm.fin
 }
 
-// lancerOutil lance un outil depuis la fiche et rend l'ID de l'exécution.
+// lancerOutil launches a tool from the sheet and returns the execution's
+// ID.
 func lancerOutil(t *testing.T, n *navigateur, boitierID int64, outil string, f url.Values) string {
 	t.Helper()
 	base := fmt.Sprintf("/devices/%d/tools/runs/", boitierID)
@@ -341,12 +341,12 @@ func cleSSHJ4(t *testing.T) ssh.Signer {
 	return s
 }
 
-// TestToutParLeSecours : jalon 4 de bout en bout sur un hub sans tunnel
-// (RELAIS_WG_ENDPOINT vide), le boîtier joint par le seul WebSocket de
-// secours. Shell refusé sans élévation, ouvert après ; rebond SSH par le
-// bastion jusqu'au sshd du boîtier ; ping et capture lancés depuis le hub,
-// la capture téléchargée ; boîtier déplacé vers un site que la
-// technicienne ne voit pas → console, shell et rebond fermés.
+// TestToutParLeSecours: milestone 4 end to end on a hub without a tunnel
+// (empty RELAIS_WG_ENDPOINT), the box reached only through the fallback
+// WebSocket. Shell refused without elevation, opened after; SSH jump
+// through the bastion to the box's sshd; ping and capture launched from
+// the hub, the capture downloaded; box moved to a site the technician does
+// not see → console, shell and jump closed.
 func TestToutParLeSecours(t *testing.T) {
 	var iface string
 	if l := agentoutils.Interfaces(); len(l) > 0 {
@@ -390,7 +390,7 @@ func TestToutParLeSecours(t *testing.T) {
 		"nom": {"poste"}, "cle": {strings.TrimSpace(string(ssh.MarshalAuthorizedKey(cle.PublicKey()))) + " lea@poste"},
 	}), http.StatusOK)
 
-	// Boîtier appairé sans tunnel : il ne connaît que l'URL publique.
+	// Box paired without a tunnel: it only knows the public URL.
 	b := lancerBoitierSecours(t, h.URL, codeAppairage(t, admin, "Relais-09", atelier), fauxSSHDJ4(t))
 	if b.Etat.Tunnel != nil || b.Etat.URLSecours != h.D.Cfg.URLAgent || b.Etat.URLAgent != h.D.Cfg.URLAgent {
 		t.Fatalf("état local : tunnel %v, secours %q, agent %q", b.Etat.Tunnel, b.Etat.URLSecours, b.Etat.URLAgent)
@@ -402,7 +402,7 @@ func TestToutParLeSecours(t *testing.T) {
 			compter(t, h, `SELECT COUNT(*) FROM boitiers WHERE id = ? AND reseau_json LIKE ?`, id, `%"`+iface+`"%`) == 1
 	})
 
-	// Console série, pour vérifier sa fermeture au déplacement.
+	// Serial console, to check that it closes on the move.
 	console, _, err := lea.ouvrirTerminal(id, "console1")
 	if err != nil {
 		t.Fatalf("console : %v", err)
@@ -410,7 +410,7 @@ func TestToutParLeSecours(t *testing.T) {
 	console.taper("show clock\r")
 	attendre(t, "SW# dans la console", func() bool { return strings.Contains(console.Sortie(), "SW#") })
 
-	// Shell : refusé sans élévation, ouvert après.
+	// Shell: refused without elevation, opened after.
 	if _, res, err := lea.ouvrirShell(id, ""); err == nil || res == nil || res.StatusCode != http.StatusForbidden {
 		t.Fatalf("shell sans élévation : %v %v", res, err)
 	}
@@ -421,8 +421,8 @@ func TestToutParLeSecours(t *testing.T) {
 	shell.taper("echo relais-$((6*7))\r")
 	attendre(t, "sortie du shell", func() bool { return strings.Contains(shell.Sortie(), "relais-42") })
 
-	// Rebond SSH : ssh -J lea@hub relais-09, chiffré de bout en bout ;
-	// ici, la bannière et l'écho du faux sshd.
+	// SSH jump: ssh -J lea@hub relais-09, encrypted end to end; here, the fake
+	// sshd's banner and echo.
 	rebond := ouvrirRebond(t, ln.Addr().String(), bas.CleHote(), "léa@exemple.test", cle, "relais-09")
 	if l := rebond.ligne(t); !strings.HasPrefix(l, "SSH-2.0-FauxSSHD") {
 		t.Fatalf("bannière : %q", l)
@@ -437,7 +437,7 @@ func TestToutParLeSecours(t *testing.T) {
 		return compter(t, h, `SELECT COUNT(*) FROM rebonds_ssh WHERE boitier_id = ? AND fin IS NULL`, id) == 1
 	})
 
-	// Ping depuis le hub, sans élévation.
+	// Ping from the hub, without elevation.
 	ping := lancerOutil(t, lea, id, agentproto.OutilPing, url.Values{"cible": {"192.0.2.1"}, "nombre": {"4"}})
 	attendre(t, "ping fini", func() bool {
 		return compter(t, h, `SELECT COUNT(*) FROM outils_executions WHERE id = ? AND fini_le IS NOT NULL`, ping) == 1
@@ -447,8 +447,8 @@ func TestToutParLeSecours(t *testing.T) {
 		t.Fatalf("résultat du ping :\n%s", extrait(r.Corps))
 	}
 
-	// Capture : élévation exigée pour la lancer et la télécharger ; déposée
-	// par le boîtier, téléchargée depuis le hub.
+	// Capture: elevation required to launch it and to download it; dropped by
+	// the box, downloaded from the hub.
 	capture := url.Values{"interface": {iface}, "duree": {"30"}}
 	if r := lea.post(fmt.Sprintf("/devices/%d/tools/capture", id), capture); r.Code != http.StatusForbidden {
 		t.Fatalf("capture sans élévation : %d", r.Code)
@@ -470,7 +470,7 @@ func TestToutParLeSecours(t *testing.T) {
 		t.Fatalf("captures marquées envoyées : %v", l)
 	}
 
-	// Relais-09 part vers un site que Léa ne voit pas : tout se ferme.
+	// Relais-09 goes to a site Léa does not see: everything closes.
 	exiger(t, "déplacement", admin.post(fmt.Sprintf("/devices/%d/site", id), url.Values{"site_id": {strconv.FormatInt(ailleurs, 10)}}), http.StatusSeeOther)
 	attendre(t, "console, shell et rebond fermés", func() bool {
 		return console.ferme() && shell.ferme() && rebond.ferme()
@@ -483,9 +483,9 @@ func TestToutParLeSecours(t *testing.T) {
 	}
 }
 
-// serviceShell tient le rôle de relais-shell.socket : chaque connexion au
-// socket est servie par agent.ServirShell, comme « relais-agent
-// shell-pty ». Rend le chemin du socket.
+// serviceShell plays relais-shell.socket: each connection to the socket
+// is served by agent.ServirShell, like "relais-agent shell-pty". Returns
+// the socket's path.
 func serviceShell(t *testing.T) string {
 	t.Helper()
 	socket := filepath.Join(t.TempDir(), "shell.sock")

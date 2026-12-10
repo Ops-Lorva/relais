@@ -2,8 +2,8 @@
 
 package integration
 
-// facteurRace allonge l'attente d'une exécution de script (delaiScript) :
-// sous -race, chaque appel « relais-agent aide » du script relance le
-// binaire de test instrumenté, dont l'initialisation coûte ~1,3 s au lieu
-// de ~80 ms ; le diagnostic du jalon 5 en fait une trentaine.
+// facteurRace lengthens the wait for a script execution (delaiScript):
+// under -race, each "relais-agent aide" call of the script relaunches the
+// instrumented test binary, whose initialisation costs ~1.3 s instead of
+// ~80 ms; the milestone 5 diagnostic makes about thirty of them.
 const facteurRace = 4

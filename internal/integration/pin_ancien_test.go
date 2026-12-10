@@ -15,10 +15,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/techniciens"
 )
 
-// TestPINAncienSixChiffres : un PIN de 6 chiffres posé avant la règle des
-// 8 (E1 de l'audit v1) passe la migration 820 : le boîtier l'accepte
-// toujours, le compte est invité à le changer, l'admin le voit dans la
-// liste des utilisateurs ; un nouveau PIN de 6 chiffres reste refusé.
+// TestPINAncienSixChiffres: a 6-digit PIN set before the 8-digit rule (E1
+// of the v1 audit) passes migration 820: the box still accepts it, the
+// account is invited to change it, the admin sees it in the list of
+// users; a new 6-digit PIN stays refused.
 func TestPINAncienSixChiffres(t *testing.T) {
 	h, err := demarrerHub(t, t.TempDir(), cleA, "")
 	if err != nil {
@@ -34,8 +34,8 @@ func TestPINAncienSixChiffres(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// PIN de 6 chiffres scellé comme le hub le faisait avant la règle,
-	// puis l'UPDATE de la migration 820 tel qu'il est livré.
+	// 6-digit PIN sealed as the hub did before the rule, then the UPDATE of
+	// migration 820 as it is shipped.
 	const ancien = "583920"
 	kdf, err := pin.Nouveaux()
 	if err != nil {
@@ -72,7 +72,7 @@ func TestPINAncienSixChiffres(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Le boîtier reçoit la liste et accepte le PIN de 6 chiffres.
+	// The box receives the list and accepts the 6-digit PIN.
 	b := appairerParTunnel(t, h, codeAppairage(t, admin, "Relais-07", site))
 	attendreAu(t, delaiEtape, "Léa dans la liste du boîtier", func() bool {
 		for _, tech := range b.Techniciens.Liste() {
@@ -87,7 +87,7 @@ func TestPINAncienSixChiffres(t *testing.T) {
 		t.Fatalf("PIN de 6 chiffres d'avant la règle : %+v %v", mt, err)
 	}
 
-	// Invitation dans Mon compte › Accès terrain, signalement à l'admin.
+	// Invitation in Mon compte › Accès terrain, flagged to the admin.
 	if r := exiger(t, "accès terrain", lea.get("/account/field"), http.StatusOK); !strings.Contains(r.Corps, "8 chiffres au moins") {
 		t.Errorf("invitation à changer le PIN absente :\n%s", extrait(r.Corps))
 	}
@@ -95,7 +95,7 @@ func TestPINAncienSixChiffres(t *testing.T) {
 		t.Errorf("PIN court absent de la liste des utilisateurs :\n%s", extrait(r.Corps))
 	}
 
-	// Un nouveau PIN de 6 chiffres reste refusé ; un de 8 lève le signal.
+	// A new 6-digit PIN stays refused; an 8-digit one lifts the flag.
 	choix := url.Values{"pin": {"640271"}, "confirmation": {"640271"}, "elevation": {lea.elever()}}
 	exiger(t, "nouveau PIN de 6 chiffres", lea.post("/profile/pin/choose", choix), http.StatusBadRequest)
 	if court, _ := techniciens.PINAChanger(ctx, h.D, leaID); !court {

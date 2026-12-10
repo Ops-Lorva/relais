@@ -53,22 +53,22 @@ const mdpAdmin = "mot-de-passe-de-bruno"
 
 // --- Hub ---
 
-// hub est un hub complet servi sur un vrai port local.
+// hub is a complete hub served on a real local port.
 type hub struct {
 	D     *app.Deps
 	P     *passerelle.Passerelle
 	URL   string // http://127.0.0.1:port
-	Jeton string // jeton d'installation, sur une base sans utilisateur
+	Jeton string // installation token, on a database without users
 
 	srv      *httptest.Server
 	ecouteur *ecouteur
 	arrete   bool
 }
 
-// demarrerHub démarre le hub sur le dossier de données avec la clé, comme
-// relais-hub serve : témoin de clé créé ou vérifié (jamais réécrit),
-// sessions laissées ouvertes marquées interrompues, passerelle branchée,
-// jeton d'installation tiré. adresse vide : un port libre.
+// demarrerHub starts the hub on the data folder with the key, like
+// relais-hub serve: key check value created or verified (never
+// rewritten), sessions left open marked interrupted, gateway plugged in,
+// installation token drawn. Empty adresse: a free port.
 func demarrerHub(t *testing.T, donnees string, cle []byte, adresse string) (*hub, error) {
 	t.Helper()
 	ctx := context.Background()
@@ -128,9 +128,9 @@ func demarrerHub(t *testing.T, donnees string, cle []byte, adresse string) (*hub
 	return h, nil
 }
 
-// verifierTemoin reprend la vérification de relais-hub (cmd/relais-hub,
-// paquet main, non importable) : témoin posé sur une base neuve, vérifié
-// sinon, sans jamais être réécrit.
+// verifierTemoin reproduces relais-hub's check (cmd/relais-hub, package
+// main, not importable): check value set on a fresh database, verified
+// otherwise, without ever being rewritten.
 func verifierTemoin(ctx context.Context, db *sql.DB, cles *chiffrement.Trousseau) error {
 	var temoin []byte
 	err := db.QueryRowContext(ctx, `SELECT valeur FROM meta WHERE cle = 'temoin'`).Scan(&temoin)
@@ -149,8 +149,8 @@ func verifierTemoin(ctx context.Context, db *sql.DB, cles *chiffrement.Trousseau
 
 var reJetonInstallation = regexp.MustCompile(`jeton d'installation : (\S+)`)
 
-// preparerInstallation appelle auth.PreparerInstallation et relève dans
-// le journal le jeton qu'il y écrit, comme l'admin dans les logs.
+// preparerInstallation calls auth.PreparerInstallation and picks up from
+// the log the token it writes there, like the admin in the logs.
 func preparerInstallation(ctx context.Context, d *app.Deps) (string, error) {
 	var b bytes.Buffer
 	avant := log.Writer()
@@ -163,9 +163,9 @@ func preparerInstallation(ctx context.Context, d *app.Deps) (string, error) {
 	return "", err
 }
 
-// couper arrête le hub net, comme un processus tué : la base est fermée
-// d'abord, rien n'est plus écrit, puis toutes les connexions tombent,
-// WebSocket compris.
+// couper stops the hub abruptly, like a killed process: the database is
+// closed first, nothing more is written, then all connections drop,
+// WebSocket included.
 func (h *hub) couper() {
 	if h.arrete {
 		return
@@ -176,8 +176,8 @@ func (h *hub) couper() {
 	h.srv.Close()
 }
 
-// ecouteur garde les connexions acceptées pour pouvoir les couper toutes :
-// http.Server.Close ne ferme pas les connexions détournées (WebSocket).
+// ecouteur keeps the accepted connections to be able to cut them all:
+// http.Server.Close does not close hijacked connections (WebSocket).
 type ecouteur struct {
 	net.Listener
 	mu    sync.Mutex
@@ -203,17 +203,17 @@ func (e *ecouteur) toutFermer() {
 	}
 }
 
-// --- Navigateur ---
+// --- Browser ---
 
-// navigateur est un client HTTP avec ses cookies, qui ne suit pas les
-// redirections : chaque réponse est vérifiée telle quelle.
+// navigateur is an HTTP client with its cookies, which does not follow
+// redirects: each response is checked as is.
 type navigateur struct {
 	t      *testing.T
 	base   string
 	client *http.Client
-	secret string // TOTP inscrit par ce navigateur (base32)
-	jeton  string // jeton d'élévation obtenu
-	langue string // Accept-Language envoyé, s'il est posé
+	secret string // TOTP registered by this browser (base32)
+	jeton  string // elevation token obtained
+	langue string // Accept-Language sent, if set
 }
 
 func nouveauNavigateur(t *testing.T, base string) *navigateur {
@@ -227,7 +227,7 @@ func nouveauNavigateur(t *testing.T, base string) *navigateur {
 	}}
 }
 
-// reponse est une réponse lue en entier.
+// reponse is a response read in full.
 type reponse struct {
 	Code     int
 	Corps    string
@@ -271,8 +271,8 @@ func (n *navigateur) post(chemin string, f url.Values) reponse {
 	return n.faire(req)
 }
 
-// envoyer poste un formulaire multipart : les champs dans l'ordre donné,
-// puis le fichier sous le nom de champ fichier.
+// envoyer posts a multipart form: the fields in the given order, then the
+// file under field name fichier.
 func (n *navigateur) envoyer(chemin string, champs [][2]string, champFichier, nomFichier string, contenu []byte) reponse {
 	n.t.Helper()
 	var b bytes.Buffer
@@ -294,7 +294,7 @@ func (n *navigateur) envoyer(chemin string, champs [][2]string, champFichier, no
 	return n.faire(req)
 }
 
-// exiger vérifie le code d'une réponse.
+// exiger checks a response's code.
 func exiger(t *testing.T, quoi string, r reponse, code int) reponse {
 	t.Helper()
 	if r.Code != code {
@@ -310,7 +310,7 @@ func extrait(s string) string {
 	return s
 }
 
-// idDans lit l'identifiant numérique qui suit le préfixe dans s.
+// idDans reads the numeric identifier that follows the prefix in s.
 func idDans(t *testing.T, s, prefixe string) int64 {
 	t.Helper()
 	m := regexp.MustCompile(regexp.QuoteMeta(prefixe) + `(\d+)`).FindStringSubmatch(s)
@@ -325,7 +325,8 @@ var reCode = regexp.MustCompile(`<div class="code">([^<]+)</div>`)
 
 var reLien = regexp.MustCompile(`data-lien>([^<]+)</div>`)
 
-// lienAffiche rend le lien d'invitation affiché sur la fiche du compte.
+// lienAffiche returns the invitation link displayed on the account's
+// sheet.
 func lienAffiche(t *testing.T, corps string) string {
 	t.Helper()
 	m := reLien.FindStringSubmatch(corps)
@@ -335,7 +336,7 @@ func lienAffiche(t *testing.T, corps string) string {
 	return html.UnescapeString(m[1])
 }
 
-// codeAffiche rend le contenu du premier bloc .code de la page.
+// codeAffiche returns the content of the page's first .code block.
 func codeAffiche(t *testing.T, corps string) string {
 	t.Helper()
 	m := reCode.FindStringSubmatch(corps)
@@ -345,9 +346,9 @@ func codeAffiche(t *testing.T, corps string) string {
 	return html.UnescapeString(m[1])
 }
 
-// --- Terminal dans le navigateur ---
+// --- Terminal in the browser ---
 
-// terminal est un WebSocket /ws/terminal ouvert par un navigateur.
+// terminal is a /ws/terminal WebSocket opened by a browser.
 type terminal struct {
 	t  *testing.T
 	ws *websocket.Conn
@@ -436,15 +437,15 @@ func (tm *terminal) fermer() {
 	tm.ws.Close(websocket.StatusNormalClosure, "")
 }
 
-// --- Parcours communs ---
+// --- Common journeys ---
 
-// installer crée le premier admin avec le jeton d'installation et rend
-// son navigateur connecté.
+// installer creates the first admin with the installation token and
+// returns their logged-in browser.
 func installer(t *testing.T, h *hub) *navigateur {
 	t.Helper()
 	admin := nouveauNavigateur(t, h.URL)
-	// L'installateur est francophone : le premier compte garde la langue
-	// de l'installation, et les autres comptes naissent en français.
+	// The installer is French-speaking: the first account keeps the
+	// installation's language, and the other accounts are born in French.
 	admin.langue = "fr"
 	for _, p := range []string{"/", "/devices", "/login"} {
 		if r := exiger(t, p+" sans utilisateur", admin.get(p), http.StatusSeeOther); r.Location != "/setup" {
@@ -462,12 +463,12 @@ func installer(t *testing.T, h *hub) *navigateur {
 	if r.Location != "/devices" {
 		t.Fatalf("installation renvoie vers %q", r.Location)
 	}
-	// Sans second facteur, l'admin doit en inscrire un.
+	// Without a second factor, the admin must register one.
 	if r := exiger(t, "parc avant la double authentification", admin.get("/devices"), http.StatusSeeOther); r.Location != "/account/security" {
 		t.Fatalf("parc avant la double authentification renvoie vers %q", r.Location)
 	}
 	admin.inscrireTOTP("bruno@exemple.test")
-	// Assistant : réseau du tunnel, puis Wi‑Fi de gestion.
+	// Wizard: tunnel network, then management Wi‑Fi.
 	if r := exiger(t, "parc pendant l'assistant", admin.get("/devices"), http.StatusSeeOther); r.Location != "/setup/network" {
 		t.Fatalf("parc pendant l'assistant renvoie vers %q", r.Location)
 	}
@@ -483,7 +484,7 @@ func installer(t *testing.T, h *hub) *navigateur {
 	return admin
 }
 
-// connecter ouvre une session par le formulaire de connexion.
+// connecter opens a session through the login form.
 func connecter(t *testing.T, h *hub, email, mdp string) *navigateur {
 	t.Helper()
 	n := nouveauNavigateur(t, h.URL)
@@ -503,20 +504,20 @@ func connecter(t *testing.T, h *hub, email, mdp string) *navigateur {
 	return n
 }
 
-// --- Double authentification ---
+// --- Two-factor authentication ---
 
 var (
 	reSecret   = regexp.MustCompile(`data-secret="([A-Z2-7]+)"`)
 	reConfirme = regexp.MustCompile(`action="(/profile/security/totp/\d+/confirm)"`)
 	reSecours  = regexp.MustCompile(`\b[2-9A-HJ-NP-Z]{5}-[2-9A-HJ-NP-Z]{5}\b`)
 
-	// secours garde les codes de secours affichés, par hub et par compte.
+	// secours keeps the displayed recovery codes, per hub and per account.
 	secoursMu sync.Mutex
 	secours   = map[string][]string{}
 )
 
-// inscrireTOTP inscrit un TOTP depuis /profile/security (inscription
-// forcée) et garde son secret et les codes de secours affichés.
+// inscrireTOTP registers a TOTP from /profile/security (forced
+// registration) and keeps its secret and the displayed recovery codes.
 func (n *navigateur) inscrireTOTP(email string) {
 	n.t.Helper()
 	r := exiger(n.t, "inscription TOTP de "+email, n.post("/profile/security/totp", url.Values{"nom": {"téléphone"}}), http.StatusOK)
@@ -535,7 +536,7 @@ func (n *navigateur) inscrireTOTP(email string) {
 	secoursMu.Unlock()
 }
 
-// codeDeSecours rend un code de secours encore inutilisé du compte.
+// codeDeSecours returns a still-unused recovery code of the account.
 func codeDeSecours(t *testing.T, base, email string) string {
 	t.Helper()
 	secoursMu.Lock()
@@ -548,8 +549,8 @@ func codeDeSecours(t *testing.T, base, email string) string {
 	return l[0]
 }
 
-// elever rend un jeton d'élévation, demandé une fois par navigateur avec
-// le code TOTP du pas suivant (celui de l'inscription a déjà servi).
+// elever returns an elevation token, requested once per browser with the
+// TOTP code of the next step (the registration's has already been used).
 func (n *navigateur) elever() string {
 	n.t.Helper()
 	if n.jeton != "" {
@@ -573,7 +574,7 @@ func (n *navigateur) elever() string {
 	return n.jeton
 }
 
-// codeTOTP calcule le code TOTP (SHA-1, 6 chiffres, 30 s) à l'instant quand.
+// codeTOTP computes the TOTP code (SHA-1, 6 digits, 30 s) at instant quand.
 func codeTOTP(t *testing.T, secret string, quand time.Time) string {
 	t.Helper()
 	cle, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
@@ -589,16 +590,16 @@ func codeTOTP(t *testing.T, secret string, quand time.Time) string {
 	return fmt.Sprintf("%06d", (binary.BigEndian.Uint32(h[o:o+4])&0x7fffffff)%1_000_000)
 }
 
-// creerSite crée un site par le formulaire et rend son identifiant.
+// creerSite creates a site through the form and returns its identifier.
 func creerSite(t *testing.T, admin *navigateur, nom string) int64 {
 	t.Helper()
 	r := exiger(t, "création du site "+nom, admin.post("/sites/new", url.Values{"nom": {nom}}), http.StatusSeeOther)
 	return idDans(t, r.Location, "/sites/")
 }
 
-// creerTechnicien crée un technicien limité aux sites donnés et rend son
-// navigateur, entré par le lien d'invitation affiché à l'admin (pas de
-// SMTP), avec un TOTP inscrit.
+// creerTechnicien creates a technician limited to the given sites and
+// returns their browser, entered through the invitation link displayed to
+// the admin (no SMTP), with a registered TOTP.
 func creerTechnicien(t *testing.T, h *hub, admin *navigateur, nom string, sites ...int64) *navigateur {
 	t.Helper()
 	email := strings.ToLower(nom) + "@exemple.test"
@@ -623,8 +624,8 @@ func creerTechnicien(t *testing.T, h *hub, admin *navigateur, nom string, sites 
 	return n
 }
 
-// appairerBoitier demande un code d'appairage par la page d'ajout, lance
-// l'agent de test avec ce code et attend le boîtier en ligne.
+// appairerBoitier asks for a pairing code through the add page, launches
+// the test agent with this code and waits for the box online.
 func appairerBoitier(t *testing.T, h *hub, admin *navigateur, nom string, siteID int64) *agentTest {
 	t.Helper()
 	exiger(t, "page d'ajout", admin.get("/devices/new"), http.StatusOK)
@@ -648,8 +649,8 @@ func appairerBoitier(t *testing.T, h *hub, admin *navigateur, nom string, siteID
 	return a
 }
 
-// sessionClose attend la session de terminal du boîtier close en base et
-// rend son identifiant.
+// sessionClose waits for the box's terminal session to be closed in the
+// database and returns its identifier.
 func sessionClose(t *testing.T, d *app.Deps, boitierID int64) int64 {
 	t.Helper()
 	var id int64
@@ -660,8 +661,8 @@ func sessionClose(t *testing.T, d *app.Deps, boitierID int64) int64 {
 	return id
 }
 
-// ouvrirConsole ouvre la console, tape une commande et attend la réponse
-// de l'équipement, puis referme : une session enregistrée.
+// ouvrirConsole opens the console, types a command and waits for the
+// device's answer, then closes: one recorded session.
 func ouvrirConsole(t *testing.T, h *hub, n *navigateur, a *agentTest, commande string) int64 {
 	t.Helper()
 	tm, _, err := n.ouvrirTerminal(a.Rep.BoitierID, "console1")
@@ -698,7 +699,7 @@ func TestBoutEnBout(t *testing.T) {
 	}
 	exiger(t, "fiche", admin.get(fmt.Sprintf("/devices/%d", a.Rep.BoitierID)), http.StatusOK)
 
-	// Console : l'admin arrive le premier et a la main, Léa regarde.
+	// Console: the admin arrives first and has control, Léa watches.
 	lea := creerTechnicien(t, h, admin, "Léa", clinique)
 	tmAdmin, _, err := admin.ouvrirTerminal(a.Rep.BoitierID, "console1")
 	if err != nil {
@@ -738,7 +739,7 @@ func TestBoutEnBout(t *testing.T) {
 		t.Error("enregistrement stocké en clair")
 	}
 
-	// Relecture.
+	// Replay.
 	liste := exiger(t, "liste des sessions", admin.get("/sessions"), http.StatusOK).Corps
 	if !strings.Contains(liste, fmt.Sprintf("/sessions/%d", sessionID)) {
 		t.Fatalf("session %d absente de la liste", sessionID)
@@ -748,11 +749,11 @@ func TestBoutEnBout(t *testing.T) {
 	if !strings.Contains(cast, "SW#") || !strings.HasPrefix(cast, "{") {
 		t.Fatalf("cast sans SW# :\n%s", extrait(cast))
 	}
-	// Léa n'a pas ouvert cette session : sans le droit sessions.toutes,
-	// elle ne relit que les siennes.
+	// Léa did not open this session: without the sessions.toutes right, she
+	// only replays her own.
 	exiger(t, "cast pour Léa", lea.get(fmt.Sprintf("/sessions/%d/cast", sessionID)), http.StatusNotFound)
 
-	// Réglages : envoyés au boîtier, acquittés, comptés.
+	// Settings: sent to the box, acknowledged, counted.
 	f := url.Values{
 		"wifi_nom": {"Clinique-Gestion"}, "wifi_mdp": {""},
 		"web_reseau_client": {"technicien"}, "maj_agent": {"auto"}, "fuseau": {"Europe/Paris"},
@@ -775,7 +776,7 @@ func TestBoutEnBout(t *testing.T) {
 		return strings.Contains(admin.get("/settings/devices").Corps, "1 sur 1 boîtier<")
 	})
 
-	// Bibliothèque : envoi, puis téléchargement à l'identique.
+	// Library: upload, then identical download.
 	r := exiger(t, "dossier", admin.post("/library/folders", url.Values{"parent": {""}, "nom": {"Images Cisco"}}), http.StatusSeeOther)
 	dossier := idDans(t, r.Location, "folder=")
 	contenu := bytes.Repeat([]byte("image IOS de test\n"), 4096)
@@ -796,7 +797,7 @@ func TestBoutEnBout(t *testing.T) {
 	exiger(t, "envoi par Léa", lea.envoyer("/library/files",
 		[][2]string{{"dossier", strconv.FormatInt(dossier, 10)}}, "fichier", "x.bin", []byte("x")), http.StatusForbidden)
 
-	// Scripts : import d'une archive .zip.
+	// Scripts: import of a .zip archive.
 	r = exiger(t, "import du script", admin.envoyer("/scripts", nil, "archive", "reset-poe.zip", archiveScript(t)), http.StatusSeeOther)
 	script := idDans(t, r.Location, "/scripts/")
 	detail := exiger(t, "détail du script", admin.get(fmt.Sprintf("/scripts/%d", script)), http.StatusOK).Corps
@@ -825,7 +826,7 @@ func TestTechnicienRestreint(t *testing.T) {
 	cast := fmt.Sprintf("/sessions/%d/cast", sessionID)
 	relecture := fmt.Sprintf("/sessions/%d", sessionID)
 
-	// Ce que l'admin voit existe bien.
+	// What the admin sees does exist.
 	exiger(t, "fiche pour l'admin", admin.get(fiche), http.StatusOK)
 	exiger(t, "cast pour l'admin", admin.get(cast), http.StatusOK)
 
@@ -846,7 +847,7 @@ func TestTechnicienRestreint(t *testing.T) {
 	} else if res == nil || res.StatusCode != http.StatusNotFound {
 		t.Fatalf("console pour Marc : %v, 404 attendu", err)
 	}
-	// Même forgée, l'URL ne lui donne pas non plus un boîtier inexistant.
+	// Even forged, the URL does not give them a nonexistent box either.
 	exiger(t, "fiche inexistante", marc.get("/devices/999"), http.StatusNotFound)
 	var n int
 	h.D.DB.QueryRow(`SELECT COUNT(*) FROM sessions_terminal`).Scan(&n)
@@ -866,7 +867,7 @@ func TestRedemarrage(t *testing.T) {
 	a := appairerBoitier(t, h, admin, "Relais-06", clinique)
 	sessionFermee := ouvrirConsole(t, h, admin, a, "show ver")
 
-	// Une console reste ouverte quand le hub s'arrête net.
+	// A console stays open when the hub stops abruptly.
 	tm, _, err := admin.ouvrirTerminal(a.Rep.BoitierID, "console1")
 	if err != nil {
 		t.Fatal(err)
@@ -883,7 +884,8 @@ func TestRedemarrage(t *testing.T) {
 	h.couper()
 	attendre(t, "terminal coupé", func() bool { tm.mu.Lock(); defer tm.mu.Unlock(); return tm.fin })
 
-	// Même base, même clé, même adresse : l'agent revient avec son jeton.
+	// Same database, same key, same address: the agent comes back with its
+	// token.
 	h2, err := demarrerHub(t, donnees, cleA, adresse)
 	if err != nil {
 		t.Fatalf("redémarrage : %v", err)
@@ -898,7 +900,7 @@ func TestRedemarrage(t *testing.T) {
 		t.Fatalf("%d boîtiers après redémarrage, 1 attendu (pas de réappairage)", boitiers)
 	}
 
-	// La session web de l'admin a survécu, l'état aussi.
+	// The admin's web session survived, the state too.
 	parc := exiger(t, "parc après redémarrage", admin.get("/devices"), http.StatusOK).Corps
 	if !strings.Contains(parc, `<span class="dot ok" title="En ligne"></span></td><td><a class="rl" href="/devices/`+strconv.FormatInt(a.Rep.BoitierID, 10)+`">Relais-06</a>`) {
 		t.Fatalf("Relais-06 pas en ligne après redémarrage\n%s", extrait(parc))
@@ -908,7 +910,7 @@ func TestRedemarrage(t *testing.T) {
 	}
 	connecter(t, h2, "bruno@exemple.test", mdpAdmin)
 
-	// La session close l'est toujours, celle restée ouverte est interrompue.
+	// The closed session still is, the one left open is interrupted.
 	var fin sql.NullInt64
 	var interrompue bool
 	h2.D.DB.QueryRow(`SELECT fin, interrompue FROM sessions_terminal WHERE id = ?`, sessionFermee).Scan(&fin, &interrompue)
@@ -924,10 +926,10 @@ func TestRedemarrage(t *testing.T) {
 		t.Errorf("session close illisible après redémarrage :\n%s", extrait(c))
 	}
 
-	// La console se rouvre sur le hub redémarré.
+	// The console reopens on the restarted hub.
 	ouvrirConsole(t, h2, admin, a, "show ip int brief")
 
-	// Une autre clé : refus, et le témoin n'est pas touché.
+	// Another key: refusal, and the check value is not touched.
 	h2.couper()
 	if h3, err := demarrerHub(t, donnees, cleB, ""); !errors.Is(err, chiffrement.ErrMauvaiseCle) {
 		if h3 != nil {
@@ -947,7 +949,7 @@ func TestRedemarrage(t *testing.T) {
 	}
 }
 
-// archiveScript rend le .zip d'un script valide.
+// archiveScript returns the .zip of a valid script.
 func archiveScript(t *testing.T) []byte {
 	t.Helper()
 	var b bytes.Buffer

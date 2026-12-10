@@ -12,8 +12,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/groupes"
 )
 
-// appairerAuBureau demande un code d'appairage sans choisir de site,
-// lance l'agent de test et attend le boîtier en ligne.
+// appairerAuBureau asks for a pairing code without choosing a site,
+// launches the test agent and waits for the box online.
 func appairerAuBureau(t *testing.T, h *hub, admin *navigateur, nom string) *agentTest {
 	t.Helper()
 	r := exiger(t, "code d'appairage sans site", admin.post("/devices/new", url.Values{"nom": {nom}}), http.StatusOK)
@@ -27,13 +27,13 @@ func appairerAuBureau(t *testing.T, h *hub, admin *navigateur, nom string) *agen
 	return a
 }
 
-// TestBureauDroits : le site par défaut, né à l'installation, reçoit le
-// boîtier appairé sans site. Admin, technicien d'un site, technicien d'un
-// autre site et technicien par groupe le voient tous et y agissent
-// (fiche, filtre de la liste, console, dépôt de fichier) sans droit
-// accordé ; ses identifiants se lisent sans secret par les techniciens et
-// ne s'écrivent que par l'admin ; parti chez un client, le boîtier n'est
-// plus vu que par les techniciens de ce site.
+// TestBureauDroits: the default site, born at installation, receives the
+// box paired without a site. Admin, technician of a site, technician of
+// another site and technician through a group all see it and act on it
+// (sheet, list filter, console, file drop) without any granted right; its
+// credentials are read without secrets by the technicians and only
+// written by the admin; gone to a customer, the box is only seen by that
+// site's technicians.
 func TestBureauDroits(t *testing.T) {
 	h, err := demarrerHub(t, t.TempDir(), cleA, "")
 	if err != nil {
@@ -42,7 +42,7 @@ func TestBureauDroits(t *testing.T) {
 	t.Cleanup(h.couper)
 	admin := installer(t, h)
 	var bureau int64
-	// Installation en français : le site par défaut s'appelle Bureau.
+	// Installation in French: the default site is called Bureau.
 	if err := h.D.DB.QueryRow(`SELECT id FROM sites WHERE par_defaut = 1 AND nom = 'Bureau'`).Scan(&bureau); err != nil {
 		t.Fatalf("site par défaut après l'installation : %v", err)
 	}
@@ -50,7 +50,7 @@ func TestBureauDroits(t *testing.T) {
 	est := creerSite(t, admin, "Cabinet Est")
 	marc := creerTechnicien(t, h, admin, "Marc", nord)
 	nina := creerTechnicien(t, h, admin, "Nina", est)
-	otto := creerTechnicien(t, h, admin, "Otto") // aucun site direct
+	otto := creerTechnicien(t, h, admin, "Otto") // no direct site
 	var ottoID int64
 	if err := h.D.DB.QueryRow(`SELECT id FROM utilisateurs WHERE email = 'otto@exemple.test'`).Scan(&ottoID); err != nil {
 		t.Fatal(err)
@@ -77,7 +77,7 @@ func TestBureauDroits(t *testing.T) {
 	fiche := fmt.Sprintf("/devices/%d", a.Rep.BoitierID)
 	pageSite := fmt.Sprintf("/sites/%d", bureau)
 
-	// Un identifiant du Bureau, créé par l'admin sous élévation.
+	// A credential of the Bureau, created by the admin under elevation.
 	exiger(t, "identifiant du Bureau", admin.post(pageSite+"/credentials/new", url.Values{
 		"nom": {"Accès atelier"}, "utilisateur": {"atelier"}, "mdp": {"SECRET-ATELIER-42"}, "elevation": {admin.elever()},
 	}), http.StatusSeeOther)
@@ -91,7 +91,7 @@ func TestBureauDroits(t *testing.T) {
 		n    *navigateur
 		tech bool
 	}{{"admin", admin, false}, {"Marc (Clinique Nord)", marc, true}, {"Nina (Cabinet Est)", nina, true}, {"Otto (groupe)", otto, true}} {
-		// Voir : liste, filtre Bureau, fiche, site et ses onglets.
+		// See: list, Bureau filter, sheet, site and its tabs.
 		parc := exiger(t, c.nom+" : liste", c.n.get("/devices"), http.StatusOK).Corps
 		if !strings.Contains(parc, "Relais-B") || !strings.Contains(parc, `href="/devices?f=bureau"`) {
 			t.Errorf("%s : boîtier ou puce Bureau absents de la liste", c.nom)
@@ -103,13 +103,12 @@ func TestBureauDroits(t *testing.T) {
 		for _, onglet := range []string{"", "/files", "/profiles", "/credentials", "/access"} {
 			exiger(t, c.nom+" : site"+onglet, c.n.get(pageSite+onglet), http.StatusOK)
 		}
-		// Les comptes sont en français (langue par défaut d'un compte).
+		// The accounts are in French (an account's default language).
 		if acc := c.n.get(pageSite + "/access").Corps; !strings.Contains(acc, "Tous les techniciens") {
 			t.Errorf("%s : l'onglet Accès ne dit pas « tous les techniciens »", c.nom)
 		}
-		// Agir : connexions (renommer, déclarer une adresse SSH : droit
-		// ssh.libre du groupe Technicien livré), console, dépôt d'un
-		// fichier au site.
+		// Act: connections (rename, declare an SSH address: ssh.libre right of
+		// the shipped Technician group), console, dropping a file to the site.
 		if !strings.Contains(f, fiche+"/connections/console:console1/name") || !strings.Contains(f, fiche+"/connections/ssh\"") {
 			t.Errorf("%s : ne peut pas agir sur le boîtier du Bureau", c.nom)
 		}
@@ -123,8 +122,8 @@ func TestBureauDroits(t *testing.T) {
 		sessionClose(t, h.D, a.Rep.BoitierID)
 		nomFichier := "notes-" + strings.Fields(c.nom)[0] + ".txt"
 		exiger(t, c.nom+" : dépôt au Bureau", c.n.envoyer(pageSite+"/files", [][2]string{{"dossier", "results"}}, "fichier", nomFichier, []byte("n")), http.StatusSeeOther)
-		// Identifiants : nom visible ; secret jamais pour un technicien,
-		// écriture à l'admin.
+		// Credentials: name visible; secret never for a technician, writing for
+		// the admin.
 		ids := exiger(t, c.nom+" : identifiants", c.n.get(pageSite+"/credentials"), http.StatusOK).Corps
 		if !strings.Contains(ids, "Accès atelier") || strings.Contains(ids, "SECRET-ATELIER-42") {
 			t.Errorf("%s : identifiants du Bureau", c.nom)
@@ -144,7 +143,7 @@ func TestBureauDroits(t *testing.T) {
 		t.Error("identifiant créé par un technicien")
 	}
 
-	// Parti chez un client : Clinique Nord. Seuls l'admin et Marc le voient.
+	// Gone to a customer: Clinique Nord. Only the admin and Marc see it.
 	exiger(t, "départ vers Clinique Nord", admin.post(fiche+"/site", url.Values{"site_id": {fmt.Sprint(nord)}}), http.StatusSeeOther)
 	exiger(t, "Marc après le départ", marc.get(fiche), http.StatusOK)
 	for nom, n := range map[string]*navigateur{"Nina": nina, "Otto": otto} {

@@ -24,16 +24,16 @@ import (
 	"github.com/Ops-Lorva/relais/internal/connexions"
 )
 
-// Équipement SSH du test : adresse déclarée sur le boîtier, et identifiant
-// du coffre qui l'ouvre.
+// The test's SSH device: address declared on the box, and the vault
+// credential that opens it.
 const (
 	adresseSSHJ7 = "10.1.10.1"
 	userSSHJ7    = "admin"
 	mdpSSHJ7     = "mdp-equipement-Wq4"
 )
 
-// sshdJ7 est un équipement SSH local : mot de passe mdpSSHJ7, invite
-// « rtr-wan-01# » à chaque retour chariot.
+// sshdJ7 is a local SSH device: password mdpSSHJ7, prompt "rtr-wan-01#"
+// at each carriage return.
 type sshdJ7 struct {
 	ln  net.Listener
 	cle ssh.Signer
@@ -119,10 +119,10 @@ func (s *sshdJ7) etat() (string, int) {
 	return s.recu.String(), s.mdps
 }
 
-// fournisseurEquipement est le vrai fournisseur de l'agent ; seul un flux
-// tcp vers l'adresse de l'équipement du test, validée comme le fait
-// l'agent (agentproto.CibleValide), mène au sshd local en service :
-// l'adresse privée de l'équipement n'existe pas sur ce poste.
+// fournisseurEquipement is the agent's real provider; only a tcp stream
+// to the test device's address, validated as the agent does
+// (agentproto.CibleValide), leads to the local sshd in service: the
+// device's private address does not exist on this machine.
 type fournisseurEquipement struct {
 	*agent.Fournisseur
 	sshd *atomic.Pointer[sshdJ7]
@@ -143,8 +143,8 @@ func (f fournisseurEquipement) Ouvrir(ctx context.Context, o agentproto.OuvrirFl
 	return fluxTCPTest{c}, nil
 }
 
-// ouvrirSSH ouvre le terminal SSH de l'adresse dans le navigateur, élevé ;
-// identifiant 0 : saisie à la main.
+// ouvrirSSH opens the address's SSH terminal in the browser, elevated;
+// credential 0: manual entry.
 func (n *navigateur) ouvrirSSH(boitierID int64, adresse string, identifiant int64) (*terminal, *http.Response, error) {
 	q := url.Values{"device": {fmt.Sprint(boitierID)}, "type": {"ssh"}, "address": {adresse}, "cols": {"80"}, "rows": {"24"}}
 	if identifiant != 0 {
@@ -163,12 +163,12 @@ func (n *navigateur) ouvrirSSH(boitierID int64, adresse string, identifiant int6
 	return tm, res, nil
 }
 
-// TestBoutEnBoutSSH : hub, vrai agent et équipement SSH. Le technicien du
-// site déclare l'adresse, ouvre le terminal SSH avec un identifiant du
-// site, tape, ferme ; la session se relit et figure à l'historique. Un
-// technicien d'un autre site et une adresse non déclarée sont refusés.
-// L'équipement change de clé d'hôte : bloqué jusqu'à l'acceptation par
-// l'admin.
+// TestBoutEnBoutSSH: hub, real agent and SSH device. The site's
+// technician declares the address, opens the SSH terminal with a site
+// credential, types, closes; the session can be replayed and appears in
+// the history. A technician of another site and an undeclared address are
+// refused. The device changes its host key: blocked until the admin
+// accepts it.
 func TestBoutEnBoutSSH(t *testing.T) {
 	h, err := demarrerHub(t, t.TempDir(), cleA, "")
 	if err != nil {
@@ -189,8 +189,8 @@ func TestBoutEnBoutSSH(t *testing.T) {
 	id := a.Rep.BoitierID
 	attendre(t, "boîtier en ligne", func() bool { return h.P.EnLigne(id) })
 
-	// Déclarer une adresse SSH : droit adresses.gerer ou ssh.libre (M1 de
-	// l'audit v1). Le groupe Technicien de ce test n'a pas ssh.libre.
+	// Declaring an SSH address: adresses.gerer or ssh.libre right (M1 of the
+	// v1 audit). This test's Technician group does not have ssh.libre.
 	if _, err := h.D.DB.Exec(`UPDATE groupe_droits SET retire_le = 1 WHERE groupe_id = 2 AND droit = 'ssh.libre'`); err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestBoutEnBoutSSH(t *testing.T) {
 		}
 	}
 
-	// Autre site, adresse non déclarée : refusés sans rien ouvrir.
+	// Other site, undeclared address: refused without opening anything.
 	if _, res, err := marc.ouvrirSSH(id, adresseSSHJ7, 0); err == nil || res == nil || res.StatusCode != http.StatusNotFound {
 		t.Errorf("technicien d'un autre site : %v %v", res, err)
 	}
@@ -245,7 +245,7 @@ func TestBoutEnBoutSSH(t *testing.T) {
 		t.Errorf("adresse non déclarée : %v %v", res, err)
 	}
 
-	// Nouvelle clé d'hôte : refus avant toute authentification.
+	// New host key: refusal before any authentication.
 	ancien := sshd.Load()
 	sshd.Store(lancerSSHDJ7(t))
 	tm, _, err = lea.ouvrirSSH(id, adresseSSHJ7, coffre)

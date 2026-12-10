@@ -1,6 +1,6 @@
-// Package integration prouve le hub de bout en bout : vrai routeur, vraie
-// base, vraie clé, et un boîtier joué par le vrai client d'agent branché
-// sur un pseudo-terminal ; au jalon 2, ce boîtier joint le hub par un
-// vrai tunnel WireGuard en espace utilisateur (netstack). Tout est dans les fichiers _test.go : le paquet
-// ne livre aucun code.
+// Package integration proves the hub end to end: real router, real
+// database, real key, and a box played by the real agent client plugged
+// into a pseudo-terminal; at milestone 2, this box reaches the hub through
+// a real user-space WireGuard tunnel (netstack). Everything is in the _test.go files: the package
+// ships no code.
 package integration

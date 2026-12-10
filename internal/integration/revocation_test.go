@@ -16,9 +16,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestRevocationDeprovisionne : l'admin révoque un boîtier en ligne ; le
-// hub lui refuse ensuite son jeton par 401 {"erreur":"revoque"}, l'agent
-// renomme agent.json en .revoque-* et repasse en attente d'appairage.
+// TestRevocationDeprovisionne: the admin revokes an online box; the hub
+// then refuses its token with 401 {"erreur":"revoque"}, the agent renames
+// agent.json to .revoque-* and goes back to waiting for pairing.
 func TestRevocationDeprovisionne(t *testing.T) {
 	h, err := demarrerHub(t, t.TempDir(), cleA, "")
 	if err != nil {
@@ -74,7 +74,7 @@ func TestRevocationDeprovisionne(t *testing.T) {
 	if l, _ := filepath.Glob(chemin + ".revoque-*"); len(l) != 1 {
 		t.Errorf("agent.json renommé : %v", l)
 	}
-	// Ce que lit le service pour se remettre en attente d'appairage.
+	// What the service reads to go back to waiting for pairing.
 	if _, ok, err := agentclient.LireEtat(chemin); ok || err != nil {
 		t.Errorf("état local encore lu : ok=%v err=%v", ok, err)
 	}
