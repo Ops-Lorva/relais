@@ -209,7 +209,7 @@ func TestCLITelnetLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := NewTelnetCLI(conn)
+	c := NewTelnetCLI(conn, nil)
 	defer c.Close()
 	if err := c.Login(map[string]string{"USER": "admin", "PASS": "Pa55word", "ENABLE": "En4ble"}, 10*time.Second); err != nil {
 		t.Fatal(err)

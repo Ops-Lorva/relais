@@ -57,9 +57,29 @@ func NewCLI(kind string, t io.ReadWriteCloser) *CLI {
 	return &CLI{s: nouvelleSession(kind, t)}
 }
 
-// NewTelnetCLI opens a CLI over a TCP connection to a telnet port.
-func NewTelnetCLI(c net.Conn) *CLI {
-	return &CLI{s: nouvelleSession("telnet", nouveauTelnet(c))}
+// NewTelnetCLI opens a CLI over a TCP connection to a telnet port. tap,
+// if not nil, receives what the device sends, without the telnet
+// commands (to record the session).
+func NewTelnetCLI(c net.Conn, tap func([]byte)) *CLI {
+	var t io.ReadWriteCloser = nouveauTelnet(c)
+	if tap != nil {
+		t = &tappedTelnet{telnet: t.(*telnet), tap: tap}
+	}
+	return &CLI{s: nouvelleSession("telnet", t)}
+}
+
+// tappedTelnet hands the decoded data to tap.
+type tappedTelnet struct {
+	*telnet
+	tap func([]byte)
+}
+
+func (t *tappedTelnet) Read(b []byte) (int, error) {
+	n, err := t.telnet.Read(b)
+	if n > 0 {
+		t.tap(b[:n])
+	}
+	return n, err
 }
 
 // Login identifies the session with ident (USER, PASS, ENABLE) up to the

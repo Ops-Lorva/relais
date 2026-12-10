@@ -237,8 +237,9 @@ func TestOpenCLILinuxSkipsLogin(t *testing.T) {
 	}
 }
 
-// fakeTelnet is a device on a telnet port: Username:, Password:, then its
-// prompt at each line, with echo.
+// fakeTelnet is a device on a telnet port: it negotiates echo and
+// suppress-go-ahead, then Username:, Password:, then its prompt at each
+// line, with echo. The hub's negotiation answers are skipped.
 type fakeTelnet struct {
 	prompt string
 	mu     sync.Mutex
@@ -249,9 +250,10 @@ func (f *fakeTelnet) connect() (agentproto.Flux, error) {
 	hub, device := net.Pipe()
 	go func() {
 		defer device.Close()
+		device.Write([]byte{255, 251, 1, 255, 251, 3})
 		io.WriteString(device, "\r\nUser Access Verification\r\n\r\nUsername: ")
 		var line []byte
-		step := 0
+		step, command := 0, 0
 		b := make([]byte, 256)
 		for {
 			n, err := device.Read(b)
@@ -259,6 +261,11 @@ func (f *fakeTelnet) connect() (agentproto.Flux, error) {
 				return
 			}
 			for _, c := range b[:n] {
+				if command > 0 || c == 255 {
+					// IAC verb option.
+					command = (command + 1) % 3
+					continue
+				}
 				switch c {
 				case '\n':
 				case '\r':
@@ -280,6 +287,7 @@ func (f *fakeTelnet) connect() (agentproto.Flux, error) {
 					default:
 						if l == "show clock" {
 							io.WriteString(device, "\r\n*10:00:00.000 UTC")
+							device.Write([]byte{255, 241}) // NOP
 						}
 						io.WriteString(device, "\r\n"+f.prompt)
 					}
@@ -324,6 +332,12 @@ func TestOpenCLITelnet(t *testing.T) {
 	b.d.DB.QueryRow(`SELECT type FROM sessions_terminal WHERE id = ?`, cli.SessionID()).Scan(&typ)
 	if typ != "telnet" {
 		t.Fatalf("type %q", typ)
+	}
+	// The recording holds what the device printed, not the telnet
+	// negotiation.
+	rec := strings.Join(lireEnregistrementID(t, b, cli.SessionID()), "\n")
+	if !strings.Contains(rec, "10:00:00.000 UTC") || strings.Contains(rec, `\ufffd`) || strings.Contains(rec, "\ufffd") || strings.Contains(rec, `\u00ff`) {
+		t.Fatalf("recording %q", rec)
 	}
 }
 

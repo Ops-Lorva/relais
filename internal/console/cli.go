@@ -191,7 +191,7 @@ func OpenCLI(ctx context.Context, d *app.Deps, u *app.Utilisateur, target CLITar
 			log.Printf("console: cli %s (box %d): credential: %v", dest, target.BoxID, err)
 			err = ErrCLICredential
 		}
-		transport = &recordedConn{Conn: conn, s: s}
+		transport = conn
 	}
 	if err != nil {
 		s.Close(context.Background())
@@ -205,7 +205,7 @@ func OpenCLI(ctx context.Context, d *app.Deps, u *app.Utilisateur, target CLITar
 	if kind == "ssh" {
 		s.cli = aide.NewCLI("ssh", transport)
 	} else {
-		s.cli = aide.NewTelnetCLI(transport.(net.Conn))
+		s.cli = aide.NewTelnetCLI(transport.(net.Conn), s.record)
 	}
 	if v := secrets[agentproto.ChampSNMP]; v != "" {
 		s.cli.Mask(v)
@@ -397,19 +397,6 @@ func (t *recordedStream) Read(p []byte) (int, error) {
 
 func (t *recordedStream) Write(p []byte) (int, error) { return t.w.Write(p) }
 func (t *recordedStream) Close() error                { return t.s.closeTransport() }
-
-// recordedConn is the connection to a telnet port, its output recorded
-// (telnet negotiations included).
-type recordedConn struct {
-	net.Conn
-	s *CLISession
-}
-
-func (t *recordedConn) Read(p []byte) (int, error) {
-	n, err := t.Conn.Read(p)
-	t.s.record(p[:n])
-	return n, err
-}
 
 // Run runs one command line: see aide.CLI.Run. After ErrPasswordPrompt,
 // ErrConfirmPrompt or ErrTimeout, the session is out of step: close it.
