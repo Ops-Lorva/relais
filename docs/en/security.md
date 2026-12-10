@@ -209,10 +209,10 @@ The lite agent ([Install the lite agent](lite-install.md)) runs on a server that
 - **Orders refused.** Settings, network profiles, technicians, SSH keys, files to serve, scripts, operations and agent updates are answered with an error; a tunnel configuration is acknowledged and ignored. Console streams and the SSH jump to the host's own sshd are refused.
 - **Packages added.** The install script installs the missing network tools (`nmap`, `tshark`, `traceroute`, `iputils-ping`) through apt, without recommended packages and without a setuid `dumpcap`; `--no-tools` only lists them. Uninstalling leaves them.
 - **No listening port.** Neither TFTP, file HTTP nor the local page: only Unix sockets.
-- **The host's services and data out of reach.** The agent and the shell may not reach loopback (a UniFi controller's MongoDB, often without a password), apart from the systemd resolver, and do not see the controller's, MongoDB's or containers' data folders. The shell runs as `relais-shell`, without any capability, without sudo, with `/var/lib`, `/var/log`, `/srv` and `/opt` replaced by empty folders.
+- **The host's services and data out of reach.** The hub can reach the host's services through its LAN addresses, any port, never through loopback nor the tunnels. The agent and the shell may not reach loopback (a UniFi controller's MongoDB, often without a password), apart from the systemd resolver, and do not see the controller's, MongoDB's or containers' data folders. The shell runs as `relais-shell`, without any capability, without sudo, with `/var/lib`, `/var/log`, `/srv` and `/opt` replaced by empty folders.
 - **Never at the host's expense.** Memory, CPU and task caps, lowest I/O priority, first victim if memory runs out; a crash loop stops after five restarts in ten minutes.
 
-What a compromised hub still gets on a lite host: an unprivileged shell, TCP connections to the site's private addresses and the network tools, captures of the host's traffic included while `CAP_NET_RAW` is granted.
+What a compromised hub still gets on a lite host: an unprivileged shell, TCP connections to the site's private addresses and to the host's services by its LAN addresses, and the network tools, captures of the host's traffic included while `CAP_NET_RAW` is granted.
 
 ## Secrets to keep off the server
 

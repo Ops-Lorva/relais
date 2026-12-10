@@ -96,6 +96,9 @@ type Fournisseur struct {
 	// replaced in tests.
 	composerTCP    func(ctx context.Context, adresse string) (net.Conn, error)
 	reseauxBoitier func() []netip.Prefix
+	// adressesLAN: the host's LAN addresses, reached by a lite agent's tcp
+	// streams; replaced in tests.
+	adressesLAN func() []netip.Addr
 	// Interfaces and active NetworkManager profile reported in the state:
 	// replaced in tests.
 	listInterfaces func() ([]Interface, error)
@@ -112,7 +115,7 @@ func NouveauFournisseur(cfg Config, etat *agentclient.EtatLocal) *Fournisseur {
 		cfg.Racine = "/"
 	}
 	f := &Fournisseur{cfg: cfg, etat: etat, ports: map[string]*port{}, salles: map[string]*Salle{}, cibleTCP: agentproto.CibleSSH,
-		composerTCP: composerTCP, reseauxBoitier: reseauxBoitier, listInterfaces: InterfacesSysteme, activeProfile: ProfilNmcli}
+		composerTCP: composerTCP, reseauxBoitier: reseauxBoitier, adressesLAN: adressesLAN, listInterfaces: InterfacesSysteme, activeProfile: ProfilNmcli}
 	f.vitesses = &Vitesses{parCle: map[string]int{}}
 	if cfg.DossierEtat != "" {
 		v, err := ChargerVitesses(cfg.DossierEtat)

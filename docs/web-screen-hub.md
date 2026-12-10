@@ -68,7 +68,7 @@ proxying: plain `http://` requests and `CONNECT` (https, WebSocket). Every
 host must pass `agentproto.HoteWebPermis` (private literal address, no
 name, no loopback, no link-local, no Internet), then is reached by a `tcp`
 stream opened on the session's box, and on no other. The box applies its
-own rule on top (never its own addresses nor its tunnels). Answers: `403`
+own rule on top (never loopback nor its tunnels; its own LAN addresses on a lite host only). Answers: `403`
 when the hub or the box refuses the host, `502` when the device does not
 answer. An unknown token gets the connection closed. Ending the session
 cuts all its connections.

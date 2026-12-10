@@ -21,7 +21,7 @@ It **changes nothing on its host** apart from the network tools it runs: the ins
 
 Orders the lite agent does not serve are answered with an error, never applied. The web screen of devices needs Chromium and Xvnc already on the host and the `relais-web` socket, which the lite package does not ship: in this version, a lite agent has no web screen.
 
-The host's own addresses stay out of reach of the hub, as on a box: the controller's own web interface (`https://<host>:8443`) cannot be opened through Relais.
+The hub can reach the host's services through its LAN addresses, any port: the controller's own web interface (`https://<host>:8443`) opens through Relais. Never through loopback nor the addresses of the tunnels.
 
 ## Requirements
 

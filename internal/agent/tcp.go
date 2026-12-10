@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"slices"
 	"syscall"
 	"time"
 
@@ -20,6 +21,8 @@ const delaiTCP = 5 * time.Second
 // RFC 1918 or ULA, canonical form, no name resolved), outside the box's
 // addresses and its tunnels' networks: a compromised hub does not turn
 // the box into a relay to the Internet. The hub judges what is declared.
+// In lite, the host's own LAN addresses are reached too, any port: they
+// are those of the service it carries (a controller's web UI).
 func (f *Fournisseur) ouvrirTCP(ctx context.Context, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
 	adresse := f.cibleTCP
 	if f.cfg.Lite && o.Cible == agentproto.CibleSSH {
@@ -27,10 +30,11 @@ func (f *Fournisseur) ouvrirTCP(ctx context.Context, o agentproto.OuvrirFlux) (a
 		return nil, agentproto.ErrLiteRefused
 	}
 	if o.Cible != agentproto.CibleSSH {
-		// Also refused in lite, where the host's own addresses are those of
-		// the service it carries (a controller's web UI): an allow-list for
-		// lite hosts is a pending owner decision.
-		if !agentproto.CibleValide(o.Cible) || f.cibleDuBoitier(netip.MustParseAddrPort(o.Cible).Addr()) {
+		if !agentproto.CibleValide(o.Cible) {
+			return nil, ErrCibleRefusee
+		}
+		a := netip.MustParseAddrPort(o.Cible).Addr()
+		if f.cibleDuBoitier(a) && !(f.cfg.Lite && f.adresseHoteLAN(a)) {
 			return nil, ErrCibleRefusee
 		}
 		adresse = o.Cible
@@ -65,6 +69,59 @@ func (f *Fournisseur) cibleDuBoitier(a netip.Addr) bool {
 		}
 	}
 	return false
+}
+
+// adresseHoteLAN says whether a is one of the host's LAN addresses
+// (adressesLAN), outside the network of the tunnel to the hub and of the
+// host's tunnels. Never loopback.
+func (f *Fournisseur) adresseHoteLAN(a netip.Addr) bool {
+	if a.IsLoopback() || !slices.Contains(f.adressesLAN(), a) {
+		return false
+	}
+	agentclient.VerrouEtat.Lock()
+	var reseau string
+	if f.etat.Tunnel != nil {
+		reseau = f.etat.Tunnel.Reseau
+	}
+	agentclient.VerrouEtat.Unlock()
+	if p, err := netip.ParsePrefix(reseau); err == nil && p.Contains(a) {
+		return false
+	}
+	for _, p := range f.reseauxBoitier() {
+		// The whole networks are those of the tunnel interfaces.
+		if p.Bits() < p.Addr().BitLen() && p.Contains(a) {
+			return false
+		}
+	}
+	return true
+}
+
+// adressesLAN returns the host's addresses on its LAN interfaces: neither
+// loopback, nor a tunnel (InterfaceTunnel), nor a container or virtual
+// machine interface (VirtualInterface).
+func adressesLAN() []netip.Addr {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	var r []netip.Addr
+	for _, i := range interfaces {
+		if i.Flags&net.FlagLoopback != 0 || InterfaceTunnel(i.Name) || VirtualInterface(i.Name) {
+			continue
+		}
+		adresses, err := i.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, ad := range adresses {
+			if n, ok := ad.(*net.IPNet); ok {
+				if a, ok := netip.AddrFromSlice(n.IP); ok && !a.Unmap().IsLoopback() {
+					r = append(r, a.Unmap())
+				}
+			}
+		}
+	}
+	return r
 }
 
 // composerTCP opens a tcp connection to adresse.

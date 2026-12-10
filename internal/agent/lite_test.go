@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -106,10 +107,6 @@ func TestLiteStreams(t *testing.T) {
 	if len(dialer.composees) != 0 {
 		t.Fatalf("dialled %v", dialer.composees)
 	}
-	// The host's own addresses stay refused, as for a full box.
-	if _, err := f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 3, Type: agentproto.TypeTCP, Cible: "192.168.1.2:8443"}); !errors.Is(err, ErrCibleRefusee) {
-		t.Fatalf("own address: %v", err)
-	}
 	fl, err := f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 4, Type: agentproto.TypeTCP, Cible: "192.168.1.10:22"})
 	if err != nil {
 		t.Fatal(err)
@@ -118,6 +115,71 @@ func TestLiteStreams(t *testing.T) {
 	fl.Write([]byte("SSH-2"))
 	if got, err := io.ReadAll(fl); err != nil || string(got) != "SSH-2" {
 		t.Fatalf("%q %v", got, err)
+	}
+}
+
+// TestLiteHostAddresses: in lite, a tcp stream may reach the host's own
+// LAN addresses, any port (the service it carries, a controller's web UI);
+// never loopback nor an address within the networks of the tunnels, even
+// one of the host's. The same addresses stay refused to a full box.
+func TestLiteHostAddresses(t *testing.T) {
+	echo := ecouteEcho(t)
+	f, dialer := fournisseurTCP(t, echo, "192.168.1.2/32", "fd00:1::2/128", "10.99.0.2/32", "10.99.0.0/24")
+	f.etat.Tunnel = &agentproto.Tunnel{IP: "10.200.0.7", Reseau: "10.200.0.0/24"}
+	// 10.99.0.2 and 10.200.0.7 are listed as LAN addresses here only to
+	// check that the tunnels' networks win.
+	f.adressesLAN = func() []netip.Addr {
+		return []netip.Addr{netip.MustParseAddr("192.168.1.2"), netip.MustParseAddr("fd00:1::2"),
+			netip.MustParseAddr("10.99.0.2"), netip.MustParseAddr("10.200.0.7"), netip.MustParseAddr("127.0.0.1")}
+	}
+	// Loopback is already refused by agentproto.LiteStreamAllowed.
+	refused := func(err error) bool {
+		return errors.Is(err, ErrCibleRefusee) || errors.Is(err, agentproto.ErrLiteRefused)
+	}
+	open := func(cible string) error {
+		fl, err := f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 5, Type: agentproto.TypeTCP, Cible: cible})
+		if err == nil {
+			fl.Close()
+		}
+		return err
+	}
+
+	f.cfg.Lite = true
+	for _, cible := range []string{"192.168.1.2:8443", "192.168.1.2:22", "[fd00:1::2]:443"} {
+		if err := open(cible); err != nil {
+			t.Errorf("lite, own address %s: %v", cible, err)
+		}
+	}
+	if !slices.Equal(dialer.composees, []string{"192.168.1.2:8443", "192.168.1.2:22", "[fd00:1::2]:443"}) {
+		t.Errorf("dialled %v", dialer.composees)
+	}
+	for _, cible := range []string{"127.0.0.1:8443", "[::1]:443", "10.99.0.2:22", "10.99.0.9:22", "10.200.0.7:22", "10.200.0.1:443"} {
+		if err := open(cible); !refused(err) {
+			t.Errorf("lite, %s: %v", cible, err)
+		}
+	}
+	if err := open(agentproto.CibleSSH); !errors.Is(err, agentproto.ErrLiteRefused) {
+		t.Errorf("lite, jump: %v", err)
+	}
+
+	f.cfg.Lite = false
+	dialer.composees = nil
+	for _, cible := range []string{"192.168.1.2:8443", "[fd00:1::2]:443", "127.0.0.1:8443", "10.99.0.2:22", "10.200.0.7:22"} {
+		if err := open(cible); !errors.Is(err, ErrCibleRefusee) {
+			t.Errorf("full, %s: %v", cible, err)
+		}
+	}
+	if len(dialer.composees) != 0 {
+		t.Errorf("full: dialled %v", dialer.composees)
+	}
+}
+
+// TestAdressesLAN: the host's LAN addresses leave out loopback.
+func TestAdressesLAN(t *testing.T) {
+	for _, a := range adressesLAN() {
+		if a.IsLoopback() {
+			t.Fatalf("loopback %s in %v", a, adressesLAN())
+		}
 	}
 }
 

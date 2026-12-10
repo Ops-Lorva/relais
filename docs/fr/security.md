@@ -209,10 +209,10 @@ L'agent lite ([Installer l'agent lite](lite-install.md)) tourne sur un serveur q
 - **Ordres refusés.** Réglages, profils réseau, techniciens, clés SSH, fichiers à servir, scripts, opérations et mises à jour de l'agent reçoivent une erreur ; une configuration de tunnel est acquittée et ignorée. Les flux console et le rebond SSH vers le sshd de l'hôte sont refusés.
 - **Paquets ajoutés.** Le script d'installation installe les outils réseau absents (`nmap`, `tshark`, `traceroute`, `iputils-ping`) par apt, sans paquets recommandés et sans `dumpcap` setuid ; `--no-tools` ne fait que les lister. La désinstallation les laisse.
 - **Aucun port en écoute.** Ni TFTP, ni HTTP de fichiers, ni page locale : seulement des sockets Unix.
-- **Services et données de l'hôte hors de portée.** L'agent et le shell ne joignent pas la boucle locale (le MongoDB d'un contrôleur UniFi, souvent sans mot de passe), sauf le résolveur de systemd, et ne voient pas les dossiers de données du contrôleur, de MongoDB ni des conteneurs. Le shell tourne sous `relais-shell`, sans aucune capacité, sans sudo, avec `/var/lib`, `/var/log`, `/srv` et `/opt` remplacés par des dossiers vides.
+- **Services et données de l'hôte hors de portée.** Le hub peut joindre les services de l'hôte par ses adresses LAN, sur tout port, jamais par la boucle locale ni par les tunnels. L'agent et le shell ne joignent pas la boucle locale (le MongoDB d'un contrôleur UniFi, souvent sans mot de passe), sauf le résolveur de systemd, et ne voient pas les dossiers de données du contrôleur, de MongoDB ni des conteneurs. Le shell tourne sous `relais-shell`, sans aucune capacité, sans sudo, avec `/var/lib`, `/var/log`, `/srv` et `/opt` remplacés par des dossiers vides.
 - **Jamais aux dépens de l'hôte.** Plafonds de mémoire, de processeur et de tâches, priorité d'E/S la plus basse, première victime en cas de manque de mémoire ; une boucle de plantages s'arrête après cinq redémarrages en dix minutes.
 
-Ce qu'un hub compromis obtient encore sur un hôte lite : un shell sans privilège, des connexions TCP vers les adresses privées du site et les outils réseau, captures du trafic de l'hôte comprises tant que `CAP_NET_RAW` est accordé.
+Ce qu'un hub compromis obtient encore sur un hôte lite : un shell sans privilège, des connexions TCP vers les adresses privées du site et vers les services de l'hôte par ses adresses LAN, et les outils réseau, captures du trafic de l'hôte comprises tant que `CAP_NET_RAW` est accordé.
 
 ## Secrets à garder hors du serveur
 
