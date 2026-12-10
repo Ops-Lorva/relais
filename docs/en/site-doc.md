@@ -2,7 +2,7 @@
 
 # Documenting a site
 
-Each site keeps its documentation, entered by hand: networks, Wi‑Fi, equipment, racks. Three tabs of the site page: **Networks**, **Equipment**, **Racks**.
+Each site keeps its documentation, entered by hand: networks, Wi‑Fi, equipment, racks. Four tabs of the site page: **Networks**, **Equipment**, **Topology**, **Racks**.
 
 Any account that sees the site can read it. Creating, editing and removing require the "Document the site" right, which the Technician group has. See [Rights groups](security.md#rights-groups).
 
@@ -58,9 +58,13 @@ A **patch panel** has two faces per port: the front (to the switch) and the rear
 
 A fiber panel is chosen in the type: **Simplex fiber panel** (one strand per port) or **Duplex fiber panel** (one pair per port).
 
-Outside panels, each port also carries its type (RJ45 or SFP) and its profile: access, or trunk with the chosen network as native.
+Outside panels, each port also carries its type (RJ45 or SFP) and its profile: access, or trunk with the chosen network as native. The **Tagged** networks are ticked on the record; the native network and networks of another site are not kept there.
 
 Reducing the number of ports or removing an equipment undoes its links.
+
+## Topology
+
+The Topology tab draws the site's infrastructure (firewalls, routers, switches, access points) from the links documented on the ports: one tree per group of linked devices, with the ports of each link, its medium and the patch panels crossed. Other equipment is counted as clients on the device it is plugged into. An end named by free text shows above its device; a link outside the tree (loop, double link) is noted on the device. Infrastructure without any link is listed apart. Nothing is detected: the view only shows what the records say.
 
 ## Racks
 

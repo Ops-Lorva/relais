@@ -21,7 +21,7 @@ C'est toujours le boîtier qui appelle le hub, jamais l'inverse.
 - **Outils réseau** : ping, traceroute, DNS, scan, capture, lancés depuis la fiche du boîtier.
 - **Sites** : fichiers et configurations sauvegardées du site, identifiants des équipements (chiffrés, consultables sous second facteur, chaque consultation journalisée), accès par site ou par groupe de sites.
 - **Documentation du site** : réseaux et Wi-Fi avec leur charge, adresses réservées, équipements et leurs ports avec VLAN natif et VLAN tagués, liens entre ports à travers les panneaux de brassage, vue de la topologie, baies avec vue de face et photos. Saisie à la main ; un relevé du réseau par le boîtier, à la demande, aide à la remplir.
-- **Serveur MCP pour les assistants IA** : une clé d'API par utilisateur, qui porte ses droits. L'assistant lit la documentation du site et l'écrit (réseaux, équipements, ports et VLAN, liens, fichiers) ; il n'obtient jamais la valeur d'un identifiant. Voir [`docs/fr/mcp.md`](docs/fr/mcp.md).
+- **Serveur MCP pour les assistants IA** : une clé d'API par utilisateur, qui porte ses droits. L'assistant lit la documentation du site et l'écrit (réseaux, équipements, ports et VLAN, liens, fichiers), et lance des commandes sur les équipements du site à travers le boîtier : celles en lecture seule aussitôt, les autres après l'approbation d'une personne dans le hub, ou directement en mode Go activé par le propriétaire de la clé ; reload, effacement et consorts attendent toujours une personne. Il n'obtient jamais la valeur d'un identifiant. Voir [`docs/fr/mcp.md`](docs/fr/mcp.md).
 - **Bibliothèque** : vos documents et images, envoyés vers un boîtier en un clic.
 - **Parc** : profils réseau, réglages et mises à jour des boîtiers pilotés depuis le hub.
 - **Rebond SSH** : `ssh -J` par le hub jusqu'au boîtier, avec vos clés.
@@ -115,7 +115,7 @@ Il n'y a pas d'image `latest` : épinglez la version dans `docker-compose.yml`. 
 
 ## Feuille de route
 
-- **À venir** : commandes sur les équipements du site par MCP, chacune approuvée par une personne ; un navigateur côté hub pour l'interface web des équipements, pour que le boîtier n'en ait plus besoin.
+- **À venir** : un navigateur côté hub pour l'interface web des équipements, pour que le boîtier n'en ait plus besoin.
 
 Hors périmètre : inventaire automatique, autres marques que Cisco dans le catalogue officiel, application mobile.
 

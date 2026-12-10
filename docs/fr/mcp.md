@@ -2,7 +2,7 @@
 
 # Clés d'API et serveur MCP
 
-Le hub sert le protocole MCP (Model Context Protocol) sur `/mcp`. Une IA branchée dessus lit la documentation des sites que voit le compte de sa clé : sites, réseaux, équipements, ports, topologie, baies, liste des fichiers. Avec les droits voulus, elle documente aussi réseaux, équipements, ports, câbles et fichiers, comme les pages du site. Elle ne supprime rien.
+Le hub sert le protocole MCP (Model Context Protocol) sur `/mcp`. Une IA branchée dessus lit la documentation des sites que voit le compte de sa clé : sites, réseaux, équipements, ports, topologie, baies, liste des fichiers. Avec les droits voulus, elle documente aussi réseaux, équipements, ports, câbles et fichiers, comme les pages du site, et lance des commandes sur les équipements d'un site à travers son boîtier (voir [Commandes sur les équipements](#commandes-sur-les-équipements)). Elle ne supprime rien.
 
 Une clé porte les droits et les sites de son compte, rien de plus. Ce qui n'en sort jamais :
 
@@ -86,3 +86,55 @@ Chaque outil d'écriture demande le droit de la page correspondante, vérifié a
 | `upload_file` | `site_id`, `name`, `content` ou `content_base64`, `folder` facultatif (`results`, `plans`) | dépose un fichier, 512 Kio au plus |
 
 Le dossier `configs` demande une élévation de session (second facteur redemandé), qu'une clé ne peut pas donner : `upload_file` le refuse. Rien ne se supprime par MCP : ni équipement, ni réseau, ni baie, ni fichier, ni site.
+
+## Commandes sur les équipements
+
+L'IA lance des lignes de commande sur un équipement d'un site, dans une session SSH ou telnet que le hub ouvre à travers le boîtier du site. Lancer des commandes demande, en plus de `api.cles`, le droit « Déclarer une adresse SSH » (`ssh.declare`) sur un site où le compte peut agir.
+
+| Outil | Arguments | Rend |
+|---|---|---|
+| `list_command_targets` | `site_id` | les équipements qu'un boîtier atteint : adresse, connexion (adresse `ssh:` ou `telnet:` déclarée sur le boîtier), boîtier et son état, plateforme détectée, id de l'identifiant |
+| `run_commands` | `site_id`, `equipment_id`, `commands` (1 à 20 lignes, ASCII imprimable, 512 caractères chacune), `box_id`, `protocol` (`ssh`, `telnet`), `credential_id`, `include` (filtre RE2 appliqué par le hub à la sortie), `timeout_seconds` (1 à 120, 30 par défaut), `wait_seconds` (0 à 50, 20 par défaut), `purpose` (montré à qui approuve), `accept_prompts` facultatifs | la demande : `outcome` `ran` (sortie nettoyée de chaque commande), `waiting_for_approval` (raison de chaque ligne, lien `approve_at`, `expires_at`), `refused`, `expired`, `cancelled` ou `failed` (code d'erreur et son sens) |
+| `get_command_result` | `request_id`, `wait_seconds` facultatif | la même, en attendant la fin |
+| `list_command_requests` | `site_id`, `status` facultatifs | les demandes de la clé, les plus récentes d'abord |
+| `cancel_command_request` | `request_id` | annule une demande encore en attente |
+| `get_command_mode` | — | `approval` ou `go`, avec `go_until` |
+
+Une clé ne voit que ses propres demandes. L'adresse de l'équipement doit avoir été déclarée sur le boîtier par une personne (page du boîtier, adresse SSH ou telnet). L'identifiant est celui de l'équipement, ou `credential_id`, dans le périmètre du boîtier ; ses valeurs n'arrivent jamais à l'IA.
+
+### Trois classes
+
+Chaque ligne est classée pour la plateforme déduite de la marque et du modèle de la fiche (IOS et IOS-XE, NX-OS, ArubaOS-Switch, AOS-CX, Comware, Linux). Le lot prend la classe de sa ligne la plus dangereuse.
+
+- **Lecture seule** : passe aussitôt. Un verbe de lecture connu (`show`, `display`, `dir`, `ping`, `traceroute` ; sous Linux une courte liste de formes exactes comme `uptime`, `ip addr`, `systemctl status <unité> --no-pager`) avec ses arguments dans la forme permise. Pas en lecture seule : lire un fichier, les sorties qui impriment des secrets que le nettoyage peut ignorer (`show tech-support`, `show snmp community`…), un tube sur l'équipement, toute commande inconnue. Les alias ne sont pas lus.
+- **Approbation** : tout le reste (mode configuration, sauvegarde ou copie, `clear`, `debug`, privilège, rebond vers un autre hôte…). Attend une personne, sauf si la clé est en mode Go.
+- **Toujours humaine** : `reload` et redémarrage, `write erase`, `erase`, `format`, `delete`, une copie vers une destination réseau (tftp, ftp, scp, http…), un changement du port de switch où le boîtier est branché, toute ligne d'une plateforme inconnue, et sous Linux la syntaxe shell (guillemets, expansions, redirections, enchaînements) ou un shell ou un interpréteur. Une personne l'approuve dans le hub, mode Go ou non.
+
+Le port du boîtier vient de ses voisins CDP/LLDP : quand l'un d'eux est le switch visé, la ligne qui touche ce port est toujours humaine. Sur un switch que le hub ne reconnaît pas comme voisin du boîtier, tout changement d'interface demande une personne.
+
+### Mode approbation et mode Go
+
+Le **mode approbation** est le mode par défaut. Une demande qui attend une personne apparaît dans Activité › Demandes, et la notification « Demande de commandes à approuver » peut l'annoncer. Qui voit le site, peut y agir et a `ssh.declare` l'approuve ou la refuse, l'approbation sous second facteur ; le propriétaire de la clé peut approuver les siennes. Une demande non tranchée en 15 minutes expire. Un compte a 5 demandes en attente au plus.
+
+Le **mode Go** s'active par le propriétaire de la clé, depuis le hub seulement : Mon compte › Accès terrain, carte Clés d'API, « Activer le mode Go », pour 1, 4, 8 (par défaut) ou 24 heures. Le second facteur est redemandé, sauf si la session a été ouverte par passkey. Jusqu'à son terme, affiché sur la carte, les lots à approuver passent sans personne ; les lignes toujours humaines attendent encore. Il se coupe à tout moment ; il s'arrête seul. Une demande faite en mode Go qui part après son terme repasse en approbation. L'IA est invitée à demander à son propre utilisateur avant tout changement qui peut couper l'accès ou perdre de la configuration.
+
+Tout est revérifié au lancement : clé, compte, droits, boîtier, adresse, connexion déclarée, identifiant, classe. Un changement fait échouer la demande.
+
+### Questions de l'équipement
+
+Aucune ligne d'un lot n'est envoyée comme réponse à une question de l'équipement. Avec `accept_prompts` (faux par défaut), une fois le lot approuvé par une personne ou en mode Go, le hub répond aux confirmations (`[confirm]` : Entrée, `[y/n]` : y, `[yes/no]` : yes) et accepte une valeur par défaut entre crochets (`Destination filename [startup-config]?`) par Entrée ; chaque question répondue est rendue avec la commande et écrite au journal. Sans lui, toute question fait échouer la demande (`confirm_prompt`). Une question qui parle de mot de passe, phrase secrète, secret, clé, login ou nom d'utilisateur (en anglais : password, passphrase, secret, key, login, username), et une question que le hub ne reconnaît pas, ne reçoivent jamais de réponse : la demande échoue et la session se ferme. `accept_prompts` ne dispense jamais un lot de son approbation.
+
+### Connexion
+
+- **Clé d'hôte** : jamais acceptée au premier contact par une IA. Une personne doit s'être connectée une fois à l'adresse depuis l'onglet Terminal, ou avoir accepté sa nouvelle clé ; sinon la demande échoue (`host_key`).
+- **Telnet** : une adresse se déclare en telnet sur la page du boîtier, comme une adresse SSH (port 23 par défaut). Le telnet vers Linux ou Comware est refusé.
+- Deux exécutions à la fois par boîtier, une par connexion ; 5 minutes par demande au plus, 64 Kio de sortie par commande, 256 Kio par demande.
+
+### Ce qui est gardé
+
+- **Les sorties** sont nettoyées avant d'être stockées ou rendues : les valeurs de l'identifiant et leurs formes échappées usuelles, puis les motifs des configurations qui portent un secret (mots de passe, secrets, clés, communautés SNMP, empreintes, clés privées). Limites : une syntaxe que les motifs ne connaissent pas, un secret encodé (base64, vidage hexadécimal) ou coupé par un saut de ligne passe.
+- **Les lignes de commande** sont nettoyées de même pour les pages et le journal ; les lignes telles que tapées sont scellées en base.
+- **L'enregistrement de session** : brut, comme une session SSH d'une personne, dans Activité › Sessions.
+- **Le journal** : la demande (nombre de lignes, classe, mode d'exécution, `accept_prompts`), chaque approbation ou refus, chaque commande lancée et chaque question répondue, nettoyés.
+
+Sur une cible Linux, la liste toujours humaine protège d'une erreur honnête ; ce n'est pas une frontière de sécurité. Donnez à l'IA un compte Linux qui a les droits nécessaires, pas plus.

@@ -2,7 +2,7 @@
 
 # API keys and MCP server
 
-The hub serves the MCP protocol (Model Context Protocol) on `/mcp`. An AI connected to it reads the documentation of the sites its key's account sees: sites, networks, equipment, ports, topology, racks, file lists. With the matching rights, it also documents networks, equipment, ports, cables and files, as the site pages do. It deletes nothing.
+The hub serves the MCP protocol (Model Context Protocol) on `/mcp`. An AI connected to it reads the documentation of the sites its key's account sees: sites, networks, equipment, ports, topology, racks, file lists. With the matching rights, it also documents networks, equipment, ports, cables and files, as the site pages do, and runs commands on a site's equipment through its box (see [Commands on equipment](#commands-on-equipment)). It deletes nothing.
 
 A key carries the rights and sites of its account, nothing more. What never comes out:
 
@@ -86,3 +86,55 @@ Each write tool requires the right of the matching page, checked after the site:
 | `upload_file` | `site_id`, `name`, `content` or `content_base64`, optional `folder` (`results`, `plans`) | stores a file, 512 KiB at most |
 
 The `configs` folder requires a session elevation (second factor asked again), which a key cannot give: `upload_file` refuses it. Nothing is deleted through MCP: no equipment, network, rack, file or site.
+
+## Commands on equipment
+
+The AI runs command lines on a piece of equipment of a site, in one SSH or telnet session opened by the hub through the site's box. Running commands requires, besides `api.cles`, the "Declare an SSH address" right (`ssh.declare`) on a site the account can act on.
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `list_command_targets` | `site_id` | the equipment a box can reach: address, connection (`ssh:` or `telnet:` address declared on the box), box and its online state, detected platform, credential id |
+| `run_commands` | `site_id`, `equipment_id`, `commands` (1 to 20 lines, printable ASCII, 512 characters each), optional `box_id`, `protocol` (`ssh`, `telnet`), `credential_id`, `include` (RE2 filter applied by the hub to the output), `timeout_seconds` (1 to 120, default 30), `wait_seconds` (0 to 50, default 20), `purpose` (shown to the approver), `accept_prompts` | the request: `outcome` `ran` (scrubbed output of each command), `waiting_for_approval` (reason of each line, `approve_at` link, `expires_at`), `refused`, `expired`, `cancelled` or `failed` (error code and its meaning) |
+| `get_command_result` | `request_id`, optional `wait_seconds` | the same, waiting for the end |
+| `list_command_requests` | optional `site_id`, `status` | the key's requests, most recent first |
+| `cancel_command_request` | `request_id` | cancels a request still waiting |
+| `get_command_mode` | — | `approval` or `go`, with `go_until` |
+
+A key only sees its own requests. The equipment's address must be declared on the box by a person (box page, SSH or telnet address). The credential is the equipment's, or `credential_id`, within the box's scope; its values never reach the AI.
+
+### Three classes
+
+Each line is classified for the platform deduced from the record's brand and model (IOS and IOS-XE, NX-OS, ArubaOS-Switch, AOS-CX, Comware, Linux). The batch takes the class of its most dangerous line.
+
+- **Read-only**: runs at once. A known reading verb (`show`, `display`, `dir`, `ping`, `traceroute`; on Linux a short list of exact forms such as `uptime`, `ip addr`, `systemctl status <unit> --no-pager`) with its arguments in the allowed form. Not read-only: reading a file, outputs that print secrets the scrubbing may not know (`show tech-support`, `show snmp community`…), a pipe on the device, any unknown command. There is no alias reading.
+- **Approval**: anything else (configuration mode, save or copy, `clear`, `debug`, privilege, hop to another host…). It waits for a person, unless the key is in Go mode.
+- **Always human**: `reload` and reboot, `write erase`, `erase`, `format`, `delete`, a copy to a network destination (tftp, ftp, scp, http…), a change to the switch port the box is plugged into, every line of an unknown platform, and on Linux shell syntax (quotes, expansions, redirections, chaining) or a shell or interpreter. A person approves it in the hub, Go mode or not.
+
+The box's port comes from its CDP/LLDP neighbours: when one of them is the target switch, the line touching that port is always human. On a switch that is not recognised as the box's neighbour, every change of an interface needs a person.
+
+### Approval mode and Go mode
+
+**Approval mode** is the default. A request that needs a person appears in Activity › Requests, and the "Command request to approve" notification can announce it. Someone who sees the site, can act on it and has `ssh.declare` approves or refuses it, approval under second factor; the key's owner may approve their own. A request not decided within 15 minutes expires. An account has 5 waiting requests at most.
+
+**Go mode** is turned on by the key's owner, from the hub only: My account › Field access, API keys card, "Turn Go mode on", for 1, 4, 8 (default) or 24 hours. The second factor is asked again, unless the session was opened with a passkey. Until its end, shown on the card, approval batches run without a person; always-human lines still wait. It can be turned off at any time; it ends by itself. A request made in Go mode that runs after its end goes back to approval. The AI is told to ask its own user before any change that can cut access or lose configuration.
+
+Everything is checked again when a request runs: key, account, rights, box, address, declared connection, credential, class. A change fails the request.
+
+### Prompts
+
+No line of a batch is ever sent as the answer to a question of the device. With `accept_prompts` (default false), once a person approved the batch or in Go mode, the hub answers confirmations (`[confirm]`: Enter, `[y/n]`: y, `[yes/no]`: yes) and accepts a default in brackets (`Destination filename [startup-config]?`) with Enter; each answered prompt is reported with the command and written to the audit log. Without it, any prompt fails the request (`confirm_prompt`). A prompt that mentions a password, passphrase, secret, key, login or user name, and a prompt the hub does not recognise, are never answered: the request fails and the session is closed. `accept_prompts` never spares a batch its approval.
+
+### Connection
+
+- **Host key**: never trusted on first use by an AI. A person must have connected to the address once from the Terminal tab, or accepted its new key; otherwise the request fails (`host_key`).
+- **Telnet**: an address is declared for telnet on the box page, like an SSH address (port 23 by default). Telnet to Linux or Comware is refused.
+- Two runs at a time per box, one per connection; 5 minutes per request at most, 64 KiB of output per command, 256 KiB per request.
+
+### What is kept
+
+- **Outputs** are scrubbed before they are stored or returned: the credential's values and their usual escaped forms, then the patterns of configurations that carry a secret (passwords, secrets, keys, SNMP communities, hashes, private keys). Limits: a syntax the patterns do not know, an encoded secret (base64, hex dump) or one cut by a line break goes through.
+- **Command lines** are scrubbed the same way for the pages and the audit log; the lines as typed are sealed in the database.
+- **Session recording**: raw, as for a person's SSH session, in Activity › Sessions.
+- **Audit log**: the request (number of lines, class, how it runs, `accept_prompts`), each approval or refusal, each command run and each prompt answered, scrubbed.
+
+On a Linux target, the always-human list guards against an honest mistake; it is not a security boundary. Give the AI a Linux account with the rights it needs, no more.

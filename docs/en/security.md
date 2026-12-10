@@ -51,7 +51,7 @@ Create your own by ticking the rights you want.
 | View passwords | "View" button of a credential |
 | Replay own sessions | Activity › Sessions, their own |
 | Document the site | a site's networks, Wi-Fi, equipment and racks: create, edit, remove; reserve an address; rack photos |
-| API keys (AI, MCP) | profile API keys and the read-only MCP server: see [API keys and MCP server](mcp.md). The shipped Technician group does not have it |
+| API keys (AI, MCP) | profile API keys and the MCP server; with "Declare an SSH address", commands on equipment: see [API keys and MCP server](mcp.md). The shipped Technician group does not have it |
 
 | Management | What the right opens |
 |---|---|
@@ -148,6 +148,11 @@ What they do not do:
 
 - Catches the mistake of an honest script.
 - Does not stop a signed script that wants to leak a secret.
+
+### Commands through MCP
+
+- Protects: a read-only line runs alone; anything else waits for a person in the hub, unless the key's owner turned Go mode on, under second factor and for 24 hours at most. Reload, erase, format, delete, copy to the network, the box's own switch port, an unknown platform and Linux shell syntax always wait for a person. A host key is never trusted on first use by an AI. No line is sent as the answer to a prompt; a prompt for a password, secret, key, login or user name is never answered. See [Commands on equipment](mcp.md#commands-on-equipment).
+- Does not protect: the classification reads the line as typed, not what the device makes of it. On Linux it guards against an honest mistake and is not a security boundary: give the AI an account with only the rights it needs. Output scrubbing misses an unknown syntax or an encoded secret. Session recordings are raw, as for a person.
 
 ## Exposed ports
 

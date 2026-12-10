@@ -21,7 +21,7 @@ Siempre es la caja la que llama al hub, nunca al revés.
 - **Herramientas de red**: ping, traceroute, DNS, escaneo, captura, lanzadas desde la ficha de la caja.
 - **Sitios**: archivos y configuraciones guardadas del sitio, credenciales de los equipos (cifradas, consultables tras un segundo factor, cada consulta registrada), acceso por sitio o por grupo de sitios.
 - **Documentación del sitio**: redes y Wi-Fi con su carga, direcciones reservadas, equipos y sus puertos con VLAN nativa y VLAN etiquetadas, enlaces entre puertos a través de los paneles de parcheo, vista de la topología, racks con vista frontal y fotos. Introducida a mano; un sondeo de la red desde la caja, a petición, ayuda a rellenarla.
-- **Servidor MCP para asistentes de IA**: una clave de API por usuario, que lleva sus derechos. El asistente lee la documentación del sitio y la escribe (redes, equipos, puertos y VLAN, enlaces, archivos); nunca obtiene el valor de una credencial. Vea (en inglés) [`docs/en/mcp.md`](docs/en/mcp.md).
+- **Servidor MCP para asistentes de IA**: una clave de API por usuario, que lleva sus derechos. El asistente lee la documentación del sitio y la escribe (redes, equipos, puertos y VLAN, enlaces, archivos), y ejecuta comandos en los equipos del sitio a través de la caja: los de solo lectura enseguida, los demás tras la aprobación de una persona en el hub, o directamente en modo Go activado por el propietario de la clave; reload, borrado y similares siempre esperan a una persona. Nunca obtiene el valor de una credencial. Vea (en inglés) [`docs/en/mcp.md`](docs/en/mcp.md).
 - **Biblioteca**: sus documentos e imágenes, enviados a una caja con un clic.
 - **Parque**: perfiles de red, ajustes y actualizaciones de las cajas dirigidos desde el hub.
 - **Salto SSH**: `ssh -J` por el hub hasta la caja, con sus claves.
@@ -114,7 +114,7 @@ No hay imagen `latest`: fije la versión en `docker-compose.yml`. Un agente más
 
 ## Hoja de ruta
 
-- **Próximamente**: comandos en los equipos del sitio por MCP, cada uno aprobado por una persona; un navegador del lado del hub para la interfaz web de los equipos, para que la caja ya no lo necesite.
+- **Próximamente**: un navegador del lado del hub para la interfaz web de los equipos, para que la caja ya no lo necesite.
 
 Fuera de alcance: inventario automático, otras marcas que Cisco en el catálogo oficial, aplicación móvil.
 

@@ -51,7 +51,7 @@ Créez les vôtres en cochant les droits voulus.
 | Voir les mots de passe | bouton « Voir » d'un identifiant |
 | Relire ses sessions | Activité › Sessions, les siennes |
 | Documenter le site | réseaux, Wi-Fi, équipements et baies d'un site : créer, modifier, retirer ; réserver une adresse ; photos des baies |
-| Clés d'API (IA, MCP) | clés d'API du profil et serveur MCP, en lecture : voir [Clés d'API et serveur MCP](mcp.md). Le groupe Technicien livré ne l'a pas |
+| Clés d'API (IA, MCP) | clés d'API du profil et serveur MCP ; avec « Déclarer une adresse SSH », commandes sur les équipements : voir [Clés d'API et serveur MCP](mcp.md). Le groupe Technicien livré ne l'a pas |
 
 | Gestion | Ce que le droit ouvre |
 |---|---|
@@ -148,6 +148,11 @@ Ce qu'elles ne font pas :
 
 - Rattrape l'erreur d'un script honnête.
 - N'arrête pas un script signé qui veut faire sortir un secret.
+
+### Commandes par MCP
+
+- Protège : une ligne en lecture seule passe seule ; tout le reste attend une personne dans le hub, sauf si le propriétaire de la clé a activé le mode Go, sous second facteur et pour 24 heures au plus. Reload, effacement, formatage, suppression, copie vers le réseau, le port de switch du boîtier lui-même, une plateforme inconnue et la syntaxe shell sous Linux attendent toujours une personne. Une clé d'hôte n'est jamais acceptée au premier contact par une IA. Aucune ligne n'est envoyée comme réponse à une question ; une question qui demande un mot de passe, un secret, une clé, un login ou un nom d'utilisateur ne reçoit jamais de réponse. Voir [Commandes sur les équipements](mcp.md#commandes-sur-les-équipements).
+- Ne protège pas : le classement lit la ligne telle que tapée, pas ce que l'équipement en fait. Sous Linux, il protège d'une erreur honnête et n'est pas une frontière de sécurité : donnez à l'IA un compte qui n'a que les droits nécessaires. Le nettoyage des sorties laisse passer une syntaxe inconnue ou un secret encodé. Les enregistrements de session sont bruts, comme pour une personne.
 
 ## Ports exposés
 

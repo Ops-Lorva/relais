@@ -2,7 +2,7 @@
 
 # Documenter un site
 
-Chaque site garde sa documentation, saisie à la main : réseaux, Wi‑Fi, équipements, baies. Trois onglets de la fiche du site : **Réseaux**, **Équipements**, **Baies**.
+Chaque site garde sa documentation, saisie à la main : réseaux, Wi‑Fi, équipements, baies. Quatre onglets de la fiche du site : **Réseaux**, **Équipements**, **Topologie**, **Baies**.
 
 Tout compte qui voit le site la lit. Créer, modifier et retirer demandent le droit « Documenter le site », que le groupe Technicien a. Voir [Groupes de droits](security.md#groupes-de-droits).
 
@@ -58,9 +58,13 @@ Un **panneau de brassage** a deux faces par port : l'avant (vers le switch) et l
 
 Un panneau fibre se choisit dans le type : **Panneau fibre simplex** (un brin par port) ou **Panneau fibre duplex** (une paire par port).
 
-Hors panneau, chaque port porte aussi son type (RJ45 ou SFP) et son profil : accès, ou trunk avec le réseau choisi pour natif.
+Hors panneau, chaque port porte aussi son type (RJ45 ou SFP) et son profil : accès, ou trunk avec le réseau choisi pour natif. Les réseaux **Tagués** se cochent sur la fiche ; le réseau natif et les réseaux d'un autre site n'y sont pas gardés.
 
 Réduire le nombre de ports ou retirer un équipement défait ses liens.
+
+## Topologie
+
+L'onglet Topologie dessine l'infrastructure du site (pare-feu, routeurs, switchs, points d'accès) d'après les liens documentés sur les ports : un arbre par groupe d'équipements reliés, avec les ports de chaque lien, son support et les panneaux traversés. Les autres équipements sont comptés comme clients sur l'appareil où ils sont branchés. Un bout nommé en texte libre s'affiche au-dessus de son équipement ; un lien hors de l'arbre (boucle, double lien) est noté sur l'équipement. L'infrastructure sans aucun lien est listée à part. Rien n'est détecté : la vue ne montre que ce que disent les fiches.
 
 ## Baies
 

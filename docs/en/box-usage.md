@@ -122,6 +122,8 @@ To let the client start it themselves: a [prepared operation](#prepared-operatio
 - After five failures, the identifier is blocked for a few minutes from that client.
 - Every sign-in is reported to the hub, in the technician's name.
 
+**Security key**: a passkey registered on the hub (My account › Security), such as a YubiKey, opens technician mode without typing the PIN. Plug it into the box, choose "Enter with the security key" and touch it within 30 seconds; the box checks it against the public key the hub sent. The session closes once the key has been removed for longer than the hub setting "Security key removed from the device".
+
 **On the client's network**, the page only exists if the "Web page on the customer network" setting opens it. It is HTTPS only, technician mode only. The certificate is self-signed: compare its fingerprint with the one on the label before typing your PIN.
 
 ## Prepared operations

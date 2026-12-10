@@ -21,7 +21,7 @@ The box always calls the hub, never the other way round.
 - **Network tools**: ping, traceroute, DNS, scan, capture, started from the box page.
 - **Sites**: files and saved configurations of the site, equipment credentials (encrypted, viewable after a second factor, every view logged), access per site or per group of sites.
 - **Site documentation**: networks and Wi-Fi with their load, reserved addresses, equipment and their ports with native and tagged VLANs, links between ports through patch panels, a topology view, racks with a front view and photos. Entered by hand; a network survey from the box, on demand, helps fill it in.
-- **MCP server for AI assistants**: an API key per user, carrying that user's rights. The assistant reads the site documentation and writes it (networks, equipment, ports and VLANs, links, files); it never gets a credential value. See [`docs/en/mcp.md`](docs/en/mcp.md).
+- **MCP server for AI assistants**: an API key per user, carrying that user's rights. The assistant reads the site documentation and writes it (networks, equipment, ports and VLANs, links, files), and runs commands on the site's equipment through the box: read-only ones at once, the others after a person approves them in the hub, or directly in Go mode turned on by the key's owner; reload, erase and the like always wait for a person. It never gets a credential value. See [`docs/en/mcp.md`](docs/en/mcp.md).
 - **Library**: your documents and images, sent to a box in one click.
 - **Fleet**: network profiles, settings and updates of the boxes driven from the hub.
 - **SSH jump**: `ssh -J` through the hub to the box, with your keys.
@@ -114,7 +114,7 @@ There is no `latest` image: pin the version in `docker-compose.yml`. An older ag
 
 ## Roadmap
 
-- **Next**: commands on the site's equipment through MCP, each one approved by a person; a browser on the hub side for device web interfaces, so that the box needs none.
+- **Next**: a browser on the hub side for device web interfaces, so that the box needs none.
 
 Out of scope: automatic inventory, brands other than Cisco in the official catalogue, mobile app.
 

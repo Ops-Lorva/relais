@@ -122,6 +122,8 @@ Pour laisser le client la lancer lui-même : une [opération préparée](#opéra
 - Après cinq échecs, l'identifiant est bloqué quelques minutes depuis ce poste.
 - Chaque entrée est remontée au hub, au nom du technicien.
 
+**Clé de sécurité** : une passkey enregistrée dans le hub (Mon compte › Sécurité), une YubiKey par exemple, ouvre le mode technicien sans taper le PIN. Branchez-la sur le boîtier, choisissez « Entrer avec la clé de sécurité » et touchez-la dans les 30 secondes ; le boîtier la vérifie avec la clé publique reçue du hub. La session se ferme quand la clé est retirée depuis plus longtemps que le réglage du hub « Clé de sécurité retirée du boîtier ».
+
 **Sur le réseau du client**, la page n'existe que si le réglage « page web depuis le réseau client » l'ouvre. Elle est en HTTPS seulement, en mode technicien seulement. Le certificat est auto-signé : comparez son empreinte à celle de l'étiquette avant de taper votre PIN.
 
 ## Opérations préparées
