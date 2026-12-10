@@ -92,6 +92,11 @@ func interfaceExclue(nom string) bool { return nom == "lo" || agent.InterfaceTun
 // workstations, not the client's network).
 func scannable(nom string) bool { return !interfaceExclue(nom) && !agent.InterfaceGestion(nom) }
 
+// excluded says whether nom is never offered by these tools.
+func (o *lanceur) excluded(nom string) bool {
+	return interfaceExclue(nom) || (o.lite && agent.VirtualInterface(nom))
+}
+
 // gardees: number of results kept in memory.
 const gardees = 50
 
@@ -107,6 +112,22 @@ func NouveauAvecPlace(dossier string, x systeme.Executeur, place func(chemin str
 	o.placeLibre = place
 	return o
 }
+
+// NewLite returns the tools of a lite agent (shared host): like Nouveau,
+// but the host's container and VM interfaces (agent.VirtualInterface)
+// are neither captured nor scanned, and nmap's rate is capped lower
+// (liteScanRate).
+func NewLite(dossier string, x systeme.Executeur) Outils {
+	o := nouveau(dossier, x, nil)
+	o.lite = true
+	o.reseaux = func() ([]netip.Prefix, error) { return reseauxFor(scannableLite) }
+	o.routes = func() (bool, []netip.Prefix) { return routesFor(scannableLite) }
+	return o
+}
+
+// scannableLite is scannable on a shared host: never a container or VM
+// interface either.
+func scannableLite(nom string) bool { return scannable(nom) && !agent.VirtualInterface(nom) }
 
 func nouveau(dossier string, x systeme.Executeur, f Flux) *lanceur {
 	if f == nil {
@@ -132,6 +153,7 @@ type lanceur struct {
 	dossier     string
 	x           systeme.Executeur
 	flux        Flux
+	lite        bool // NewLite
 	interfaces  func() ([]string, error)
 	reseaux     func() ([]netip.Prefix, error) // connected or routed, outside tunnels
 	routes      func() (bool, []netip.Prefix)  // default route? and tunnels' networks

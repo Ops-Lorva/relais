@@ -39,6 +39,10 @@ var profilsScan = map[string][]string{
 // /24 (100 ports per host) about two minutes.
 var rythmeScan = []string{"-T3", "--max-rate", "200"}
 
+// liteScanRate replaces rythmeScan on a shared host (NewLite): half the
+// rate, the scan shares the host's network with its own service.
+var liteScanRate = []string{"-T3", "--max-rate", "100"}
+
 // Maximum size of a target: a /22 in IPv4, as many addresses in IPv6.
 const (
 	bitsMinV4 = 22
@@ -61,7 +65,11 @@ func (o *lanceur) Scanner(ctx context.Context, s Scan) (string, error) {
 	if err := o.reserver(&o.scan); err != nil {
 		return "", err
 	}
-	args := append([]string{"--privileged", "-oX", "-", "--stats-every", "5s"}, rythmeScan...)
+	rate := rythmeScan
+	if o.lite {
+		rate = liteScanRate
+	}
+	args := append([]string{"--privileged", "-oX", "-", "--stats-every", "5s"}, rate...)
 	args = append(args, profil...)
 	args = append(args, cible.String())
 
@@ -180,11 +188,15 @@ func (o *lanceur) verifierCible(cible string) (netip.Prefix, error) {
 // routesSysteme says whether a default route goes out through a scannable
 // interface, and returns the networks of the interfaces that are not
 // (tunnels, management Wi‑Fi): addresses and routes.
-func routesSysteme() (bool, []netip.Prefix) {
+func routesSysteme() (bool, []netip.Prefix) { return routesFor(scannable) }
+
+// routesFor is routesSysteme with ok deciding which interfaces are
+// scannable.
+func routesFor(ok func(string) bool) (bool, []netip.Prefix) {
 	var interdits []netip.Prefix
 	if l, err := net.Interfaces(); err == nil {
 		for _, i := range l {
-			if scannable(i.Name) {
+			if ok(i.Name) {
 				continue
 			}
 			adresses, _ := i.Addrs()
@@ -202,20 +214,24 @@ func routesSysteme() (bool, []netip.Prefix) {
 		return false, interdits
 	}
 	defer f.Close()
-	defaut, l := routesHorsScan(f)
+	defaut, l := routesHorsScanFor(f, ok)
 	return defaut, append(interdits, l...)
 }
 
 // routesHorsScan reads /proc/net/route: presence of a default route on a
 // scannable interface, and networks routed by the other interfaces.
-func routesHorsScan(r io.Reader) (bool, []netip.Prefix) {
+func routesHorsScan(r io.Reader) (bool, []netip.Prefix) { return routesHorsScanFor(r, scannable) }
+
+// routesHorsScanFor is routesHorsScan with ok deciding which interfaces
+// are scannable.
+func routesHorsScanFor(r io.Reader, ok func(string) bool) (bool, []netip.Prefix) {
 	defaut := false
 	var l []netip.Prefix
 	for _, x := range lireRoutes(r) {
 		switch {
-		case scannable(x.iface) && x.p.Bits() == 0:
+		case ok(x.iface) && x.p.Bits() == 0:
 			defaut = true
-		case !scannable(x.iface) && x.p.Bits() > 0:
+		case !ok(x.iface) && x.p.Bits() > 0:
 			l = append(l, x.p)
 		}
 	}
@@ -224,14 +240,18 @@ func routesHorsScan(r io.Reader) (bool, []netip.Prefix) {
 
 // reseauxSysteme returns the networks of the interfaces (outside lo and
 // relais0) and the kernel routes, set by the active profile.
-func reseauxSysteme() ([]netip.Prefix, error) {
+func reseauxSysteme() ([]netip.Prefix, error) { return reseauxFor(scannable) }
+
+// reseauxFor is reseauxSysteme with ok deciding which interfaces are
+// scannable.
+func reseauxFor(ok func(string) bool) ([]netip.Prefix, error) {
 	l, err := net.Interfaces()
 	if err != nil {
 		return nil, err
 	}
 	var r []netip.Prefix
 	for _, i := range l {
-		if !scannable(i.Name) {
+		if !ok(i.Name) {
 			continue
 		}
 		adresses, err := i.Addrs()
@@ -248,17 +268,21 @@ func reseauxSysteme() ([]netip.Prefix, error) {
 	}
 	if f, err := os.Open("/proc/net/route"); err == nil {
 		defer f.Close()
-		r = append(r, routesNoyau(f)...)
+		r = append(r, routesNoyauFor(f, ok)...)
 	}
 	return r, nil
 }
 
 // routesNoyau reads /proc/net/route: routed networks, excluding the
 // default route, tunnels and management Wi‑Fi.
-func routesNoyau(r io.Reader) []netip.Prefix {
+func routesNoyau(r io.Reader) []netip.Prefix { return routesNoyauFor(r, scannable) }
+
+// routesNoyauFor is routesNoyau with ok deciding which interfaces are
+// scannable.
+func routesNoyauFor(r io.Reader, ok func(string) bool) []netip.Prefix {
 	var l []netip.Prefix
 	for _, x := range lireRoutes(r) {
-		if scannable(x.iface) && x.p.Bits() > 0 {
+		if ok(x.iface) && x.p.Bits() > 0 {
 			l = append(l, x.p)
 		}
 	}

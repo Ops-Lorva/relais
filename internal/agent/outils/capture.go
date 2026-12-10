@@ -137,7 +137,7 @@ func nomLibre(dossier, base, ext string) (string, error) {
 // verifierInterface only accepts a system interface, outside lo and
 // tunnels.
 func (o *lanceur) verifierInterface(nom string) error {
-	if interfaceExclue(nom) {
+	if o.excluded(nom) {
 		return invalide("interface %q", nom)
 	}
 	l, err := o.interfaces()
