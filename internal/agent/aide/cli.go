@@ -43,10 +43,12 @@ type CLI struct {
 
 // Output is what a command printed, cleaned (ANSI sequences, carriage
 // returns, control characters removed), without the echo of the command
-// nor the final prompt, the secrets of Login and Mask masked.
+// nor the final prompt, the secrets of Login and Mask masked. Answered:
+// how many of Run's answers were sent to confirmations.
 type Output struct {
 	Lines     []string
 	Truncated bool
+	Answered  int
 }
 
 // NewCLI opens a CLI over t: kind "ssh" (a shell already authenticated)
@@ -120,8 +122,9 @@ func (c *CLI) Mask(v string) {
 
 // Run sends one command line and reads its output up to the prompt.
 // A confirmation ([confirm], [yes/no], a question ending with "?") takes
-// the next of answers, in order; none left: ErrConfirmPrompt. A password
-// prompt: ErrPasswordPrompt. Beyond maxBytes the lines are dropped and
+// the next of answers, in order (Output.Answered counts them); none left:
+// ErrConfirmPrompt. A password prompt is never answered:
+// ErrPasswordPrompt. Beyond maxBytes the lines are dropped and
 // Truncated set, the reading going on up to the prompt so that the
 // session stays in step. The prompt counts only as the line in progress
 // (a real prompt is never followed by a line ending): a complete line
@@ -194,6 +197,7 @@ func (c *CLI) Run(cmd string, answers []string, timeout time.Duration, maxBytes 
 				return out, err
 			}
 			answers = answers[1:]
+			out.Answered++
 		}
 	}
 }

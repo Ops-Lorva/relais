@@ -115,6 +115,18 @@ func TestCLIPasswordPromptStops(t *testing.T) {
 	if !errors.Is(err, ErrPasswordPrompt) || len(out.Lines) == 0 || out.Lines[len(out.Lines)-1] != "Password: " {
 		t.Fatalf("%+v %v", out, err)
 	}
+	// Never answered, even with answers left.
+	c, got := cliOn(t, nil)
+	out, err = c.Run("ask-pass", []string{"guess"}, 5*time.Second, 1<<16)
+	if !errors.Is(err, ErrPasswordPrompt) || out.Answered != 0 {
+		t.Fatalf("with answers: %+v %v", out, err)
+	}
+	time.Sleep(3 * calme)
+	for len(got) > 0 {
+		if l := <-got; l == "guess" {
+			t.Fatal("password prompt answered")
+		}
+	}
 }
 
 // TestCLIConfirm: without answers a confirmation stops; with them, they
@@ -129,8 +141,11 @@ func TestCLIConfirm(t *testing.T) {
 	if err != nil || out.Lines[len(out.Lines)-1] != "[OK]" {
 		t.Fatalf("%+v %v", out, err)
 	}
-	out, err = c.Run("reload", []string{"y"}, 5*time.Second, 1<<16)
-	if err != nil || !slices.Contains(out.Lines, "reloading after y") {
+	if out.Answered != 1 {
+		t.Fatalf("answered %d", out.Answered)
+	}
+	out, err = c.Run("reload", []string{"y", "show clock"}, 5*time.Second, 1<<16)
+	if err != nil || !slices.Contains(out.Lines, "reloading after y") || out.Answered != 1 {
 		t.Fatalf("%+v %v", out, err)
 	}
 	var sent []string
