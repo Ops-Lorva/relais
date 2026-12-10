@@ -286,3 +286,30 @@ func TestConfigDepotAgent(t *testing.T) {
 		}
 	}
 }
+
+// TestConfigScreen: RELAIS_SCREEN_SOCKET turns the hub's web screen on;
+// RELAIS_SCREEN_PROXY defaults to proxy.sock next to it on the shared
+// volume. Without the socket, nothing is set.
+func TestConfigScreen(t *testing.T) {
+	env := map[string]string{"RELAIS_MASTER_KEY": cleB64}
+	cfg, err := ChargerConfig(envDe(env, nil))
+	if err != nil || cfg.ScreenSocket != "" || cfg.ScreenProxy != "" {
+		t.Fatalf("without socket: %q %q %v", cfg.ScreenSocket, cfg.ScreenProxy, err)
+	}
+	env["RELAIS_SCREEN_SOCKET"] = "/run/relais-screen/screen.sock"
+	cfg, err = ChargerConfig(envDe(env, nil))
+	if err != nil || cfg.ScreenSocket != "/run/relais-screen/screen.sock" || cfg.ScreenProxy != "/run/relais-screen/proxy.sock" {
+		t.Fatalf("socket only: %q %q %v", cfg.ScreenSocket, cfg.ScreenProxy, err)
+	}
+	env["RELAIS_SCREEN_PROXY"] = "/s/proxy.sock"
+	cfg, err = ChargerConfig(envDe(env, nil))
+	if err != nil || cfg.ScreenProxy != "/s/proxy.sock" {
+		t.Fatalf("both: %q %v", cfg.ScreenProxy, err)
+	}
+	for _, v := range []string{"screen.sock", "../screen.sock"} {
+		env["RELAIS_SCREEN_SOCKET"] = v
+		if _, err := ChargerConfig(envDe(env, nil)); err == nil {
+			t.Errorf("RELAIS_SCREEN_SOCKET=%q accepted", v)
+		}
+	}
+}

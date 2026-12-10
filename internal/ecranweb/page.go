@@ -50,13 +50,16 @@ func (e *ecrans) page(w http.ResponseWriter, r *http.Request) {
 		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
 		return
 	}
-	// A lite box has no web screen: the page refuses it, even called directly.
-	if t.Lite || e.d.Agents.Lite(id) {
+	// A lite box has no web screen of its own: the page refuses it, even
+	// called directly, unless the hub renders it.
+	op := e.opener(ctx, id, t.Lite || e.d.Agents.Lite(id), t.Version)
+	if op == nil {
 		ui.Erreur(w, r, http.StatusConflict, i18n.TC(ctx, "web.error.lite"))
 		return
 	}
 	t.Onglet = "web"
-	v := vuePage{Tete: t, HorsLigne: !t.EnLigne, AgentAncien: agentproto.AgentSansWeb(t.Version)}
+	// The agent's own web screen only counts when the box renders it.
+	v := vuePage{Tete: t, HorsLigne: !t.EnLigne, AgentAncien: op.engine() == engineBox && agentproto.AgentSansWeb(t.Version)}
 	v.Pret = !v.HorsLigne && !v.AgentAncien
 	if c, ok := agentproto.CibleWeb(r.URL.Query().Get("url")); ok {
 		v.Adresse = c

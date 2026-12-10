@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -265,6 +266,27 @@ func TestInvalidRequestRefused(t *testing.T) {
 	}
 	if _, _, reason := f.open(request(t, "http://10.0.0.1/", 0, 0)); reason != "" {
 		t.Fatalf("uid lost to invalid requests: %q", reason)
+	}
+}
+
+// TestProbeIgnored: a connection closed before any byte is the hub
+// checking that relais-screen answers: nothing is logged nor started.
+func TestProbeIgnored(t *testing.T) {
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	defer log.SetOutput(os.Stderr)
+	f := newHostFixture(t, nil)
+	c, err := net.Dial("unix", f.socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	// A request after the probe is served: the probe has ended.
+	if _, _, reason := f.open(request(t, "http://10.0.0.1/", 0, 0)); reason != "" {
+		t.Fatalf("after a probe: %q", reason)
+	}
+	if strings.Contains(logs.String(), "EOF") {
+		t.Errorf("probe logged: %s", logs.String())
 	}
 }
 

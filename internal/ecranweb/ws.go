@@ -53,8 +53,9 @@ var raisons = map[string]string{
 }
 
 // servir serves GET /ws/web?device=<id>&url=<adresse>[&w=<px>&h=<px>]:
-// the RFB stream of the screen of a browser on the box opened on the
-// address, as binary messages in both directions. The session must be
+// the RFB stream of the screen of a browser on the box, or in relais-screen
+// (engine.go), opened on the address, as binary messages in both
+// directions. A lite box without the hub's engine is refused (409). The session must be
 // revalidated (auth.ExigerElevation, token as subprotocol); the account
 // must see the box's site and have the web.ouvrir right; without
 // web.libre, the host must be a declared address of the box. An abnormal end closes the websocket with
@@ -93,6 +94,12 @@ func (e *ecrans) servir() http.HandlerFunc {
 		}
 		largeur, hauteur := agentproto.TailleWeb(entier(q.Get("w")), entier(q.Get("h")))
 		langue := i18n.LangueDe(ctx)
+		lite := e.d.Agents.Lite(id)
+		op := e.opener(ctx, id, lite, version)
+		if op == nil {
+			ui.Erreur(w, r, http.StatusConflict, i18n.TC(ctx, "web.error.lite"))
+			return
+		}
 
 		ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{auth.ProtocoleRelais}})
 		if err != nil {
@@ -100,15 +107,14 @@ func (e *ecrans) servir() http.HandlerFunc {
 		}
 		defer ws.CloseNow()
 		ws.SetReadLimit(tailleMessageMax)
-		if agentproto.AgentSansWeb(version) {
-			finir(ws, i18n.T(langue, "web.end.agent_outdated"))
-			return
-		}
-		octx, annuler := context.WithTimeout(ctx, 15*time.Second)
-		flux, err := e.d.Agents.OuvrirFlux(octx, id, agentproto.OuvrirFlux{Type: agentproto.TypeWeb, Cible: cible, Cols: largeur, Lignes: hauteur})
-		annuler()
+		flux, engine, err := e.ouvrirEcran(ctx, op, id, lite, version, cible, largeur, hauteur)
 		if err != nil {
-			finir(ws, i18n.T(langue, cleRefus(err)))
+			cle := cleRefus(err)
+			var se screenError
+			if errors.As(err, &se) {
+				cle = se.key
+			}
+			finir(ws, i18n.T(langue, cle))
 			return
 		}
 		defer flux.Close()
@@ -136,7 +142,7 @@ func (e *ecrans) servir() http.HandlerFunc {
 			log.Printf("ecranweb: journal : %v", err)
 		}
 		e.d.Evenements.Publier(evenements.Evenement{Type: evenements.TerminalOuvert, Quand: time.Now(), BoitierID: &id,
-			ActeurID: &u.ID, Acteur: u.Nom, Detail: map[string]string{"type": "web", "adresse": hote}})
+			ActeurID: &u.ID, Acteur: u.Nom, Detail: map[string]string{"type": "web", "adresse": hote, "engine": engine}})
 
 		var dernier atomic.Int64
 		dernier.Store(time.Now().UnixNano())
@@ -191,6 +197,25 @@ func (e *ecrans) servir() http.HandlerFunc {
 				}
 			}
 		}()
+		// The hub's engine: the screen does not depend on the box's
+		// connection, which carries every request of the page.
+		if engine == engineHub {
+			go func() {
+				t := time.NewTicker(onlineEvery)
+				defer t.Stop()
+				for {
+					select {
+					case <-t.C:
+						if !e.d.Agents.EnLigne(id) {
+							terminer("web.end.lost")
+							return
+						}
+					case <-ctx.Done():
+						return
+					}
+				}
+			}()
+		}
 		// Browser → box.
 		for {
 			typ, b, err := ws.Read(ctx)
@@ -210,6 +235,27 @@ func (e *ecrans) servir() http.HandlerFunc {
 			}
 		}
 	})
+}
+
+// ouvrirEcran opens the screen with op and returns the engine that serves
+// it. When relais-screen does not answer, a full box falls back to its own
+// screen.
+func (e *ecrans) ouvrirEcran(ctx context.Context, op screenOpener, id int64, lite bool, version, cible string, largeur, hauteur int) (io.ReadWriteCloser, string, error) {
+	if op.engine() == engineHub {
+		flux, err := op.open(ctx, id, cible, largeur, hauteur)
+		if !errors.Is(err, errScreenDown) || lite {
+			return flux, engineHub, err
+		}
+		log.Printf("ecranweb: %v: screen of box %d rendered by the box", err, id)
+		op = boxScreen{e.d}
+	}
+	if agentproto.AgentSansWeb(version) {
+		return nil, engineBox, screenError{"web.end.agent_outdated"}
+	}
+	octx, annuler := context.WithTimeout(ctx, 15*time.Second)
+	defer annuler()
+	flux, err := op.open(octx, id, cible, largeur, hauteur)
+	return flux, engineBox, err
 }
 
 // activite says whether an RFB message from the browser carries a

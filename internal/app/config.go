@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -58,6 +59,9 @@ func ChargerConfig(env func(string) string) (Config, error) {
 		}
 	}
 	if err := configJ2(env, &cfg); err != nil {
+		return Config{}, err
+	}
+	if err := configScreen(env, &cfg); err != nil {
 		return Config{}, err
 	}
 	if v := env("RELAIS_AGENT_APT_URL"); v != "" {
@@ -151,6 +155,23 @@ func configJ2(env func(string) string, cfg *Config) error {
 			cfg.ReseauxHote = append(cfg.ReseauxHote, p)
 		}
 	}
+	return nil
+}
+
+// configScreen reads the sockets of relais-screen: both absolute paths,
+// the proxy next to the screen socket by default.
+func configScreen(env func(string) string, cfg *Config) error {
+	socket := env("RELAIS_SCREEN_SOCKET")
+	if socket == "" {
+		return nil
+	}
+	proxy := valeur(env, "RELAIS_SCREEN_PROXY", filepath.Join(filepath.Dir(socket), "proxy.sock"))
+	for k, v := range map[string]string{"RELAIS_SCREEN_SOCKET": socket, "RELAIS_SCREEN_PROXY": proxy} {
+		if !filepath.IsAbs(v) || filepath.Clean(v) != v {
+			return fmt.Errorf("%s=%q: absolute path expected, like /run/relais-screen/screen.sock", k, v)
+		}
+	}
+	cfg.ScreenSocket, cfg.ScreenProxy = socket, proxy
 	return nil
 }
 

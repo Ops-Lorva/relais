@@ -41,6 +41,21 @@ One connection is one session:
 Reasons: `busy` (every slot taken, see `RELAIS_SCREEN_MAX`), `invalid
 request`, `browser unavailable`, `start failed`.
 
+A connection closed before its request line gets no answer and leaves no
+log: the hub opens one to check that relais-screen answers.
+
+## On the hub
+
+With `RELAIS_SCREEN_SOCKET` set, the hub listens on `proxy.sock` and the
+Web tab of every box goes through relais-screen when it answers and the
+box relays tcp streams to a device (a lite box announcing `tcp`, a full
+box from agent 0.7.0). Otherwise a full box renders the screen itself, as
+before, and a lite box has none (409). The rights, the elevation, the
+journal line, the `terminal.ouvert` event (its detail says `engine: hub`
+or `box`), the closing on loss of access and the inactivity and duration
+limits are the same for both. One screen per box, kept by the hub; the
+screen ends when the box goes offline.
+
 ## proxy.sock
 
 Chromium's `--proxy-server` points at a loopback relay of its own session

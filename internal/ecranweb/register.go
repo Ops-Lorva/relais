@@ -1,10 +1,12 @@
 // Package ecranweb: a box's Web tab. A site device's page opens in a
-// browser on the box, whose screen is displayed here (RFB): nothing of the
-// device is loaded by the technician's browser, and the box keeps neither
-// profile nor password.
+// browser on the box, or in relais-screen next to the hub when
+// RELAIS_SCREEN_SOCKET is set (engine.go), whose screen is displayed here
+// (RFB): nothing of the device is loaded by the technician's browser, and
+// neither the box nor the hub keeps a profile or a password.
 package ecranweb
 
 import (
+	"context"
 	"embed"
 	"net/http"
 	"sync"
@@ -18,7 +20,17 @@ import (
 // Register mounts the package's routes and registers its screens with
 // acces, which closes those of a user who loses access to a box.
 func Register(mux *http.ServeMux, d *app.Deps) {
-	e := &ecrans{d: d, ouverts: map[*ecran]struct{}{}}
+	var hub *hubScreen
+	if d.Cfg.ScreenSocket != "" {
+		hub = startHubScreen(d)
+	}
+	register(mux, d, hub)
+}
+
+// register mounts the routes with the hub's engine hub (nil: the boxes'
+// only).
+func register(mux *http.ServeMux, d *app.Deps, hub *hubScreen) {
+	e := &ecrans{d: d, ouverts: map[*ecran]struct{}{}, hub: hub}
 	acces.Enregistrer(e)
 	mux.HandleFunc("GET /devices/{id}/web", e.page)
 	mux.HandleFunc("GET /ws/web", e.servir())
@@ -36,7 +48,9 @@ var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
 // ecrans holds the open screens.
 type ecrans struct {
-	d       *app.Deps
+	d *app.Deps
+	// hub: the hub's engine, nil when off.
+	hub     *hubScreen
 	mu      sync.Mutex
 	ouverts map[*ecran]struct{}
 }
@@ -48,6 +62,19 @@ type ecran struct {
 }
 
 var _ acces.Fermeur = (*ecrans)(nil)
+
+// opener returns the engine of box id: the hub's when it is on, answers
+// and the box relays tcp streams to a device; otherwise the box's for a
+// full box; nil for a lite box, which has no screen of its own.
+func (e *ecrans) opener(ctx context.Context, id int64, lite bool, version string) screenOpener {
+	if e.hub != nil && relays(e.d, id, lite, version) && e.hub.available(ctx) {
+		return e.hub
+	}
+	if lite {
+		return nil
+	}
+	return boxScreen{e.d}
+}
 
 func (e *ecrans) ajouter(x *ecran) {
 	e.mu.Lock()

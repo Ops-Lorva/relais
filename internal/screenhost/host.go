@@ -279,6 +279,11 @@ func (h *Host) session(conn net.Conn) error {
 	r := bufio.NewReader(conn)
 	req, err := screenproto.ReadRequest(r)
 	conn.SetReadDeadline(time.Time{})
+	if errors.Is(err, io.EOF) {
+		// Closed before a whole request, usually the hub checking that we
+		// answer: nobody to answer.
+		return nil
+	}
 	if err != nil {
 		respond(conn, screenproto.ReasonInvalid)
 		return err

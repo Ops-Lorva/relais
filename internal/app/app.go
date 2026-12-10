@@ -54,6 +54,14 @@ type Config struct {
 	// Sauvegardes: RELAIS_BACKUP_DIR, folder of the backup archives, a
 	// volume separate from Donnees.
 	Sauvegardes string
+	// ScreenSocket: RELAIS_SCREEN_SOCKET, screen.sock of relais-screen,
+	// which then renders the web screens of every box; empty: the boxes
+	// render them (docs/web-screen-hub.md).
+	ScreenSocket string
+	// ScreenProxy: RELAIS_SCREEN_PROXY, where the hub listens for the
+	// browsers of relais-screen; proxy.sock next to ScreenSocket by
+	// default. Empty when ScreenSocket is.
+	ScreenProxy string
 	SourceCle   string // "env" | "fichier"
 	// FichierCle: RELAIS_MASTER_KEY_FILE, empty if the key comes from the
 	// environment; never included in a backup.
