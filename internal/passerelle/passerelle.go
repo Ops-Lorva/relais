@@ -137,7 +137,8 @@ func (p *Passerelle) Envoyer(boitierID int64, m agentproto.Message) error {
 }
 
 // Diffuser sends the message to all connected boxes, in parallel: a slow
-// box does not delay the others.
+// box does not delay the others. A lite box that does not serve the
+// message is skipped.
 func (p *Passerelle) Diffuser(m agentproto.Message) int {
 	b, err := json.Marshal(m)
 	if err != nil {
@@ -146,7 +147,9 @@ func (p *Passerelle) Diffuser(m agentproto.Message) int {
 	p.mu.Lock()
 	cibles := make([]*connexion, 0, len(p.connexions))
 	for _, c := range p.connexions {
-		cibles = append(cibles, c)
+		if !c.refuses(m) {
+			cibles = append(cibles, c)
+		}
 	}
 	p.mu.Unlock()
 

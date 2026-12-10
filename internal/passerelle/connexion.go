@@ -38,6 +38,11 @@ type connexion struct {
 	nom       string
 	adresse   netip.Addr // source IP of the connection
 	viaTunnel bool       // arrived through the tunnel, not through the public URL
+	// recordedLite: boitiers.mode is lite. lite and capabilities are set
+	// from bonjour, before the connection is registered, then only read.
+	recordedLite bool
+	lite         bool
+	capabilities []string
 
 	// retiree is set by Passerelle.Fermer, under p.mu.
 	retiree bool
@@ -70,11 +75,11 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var id int64
-	var nom, ip, cible string
+	var nom, ip, cible, mode string
 	var revoque bool
 	err := p.d.DB.QueryRowContext(r.Context(),
-		`SELECT id, nom, IFNULL(ip_tunnel, ''), IFNULL(ip_tunnel_cible, ''), revoque_le IS NOT NULL FROM boitiers WHERE jeton_hash = ?`,
-		store.HashJeton(jeton)).Scan(&id, &nom, &ip, &cible, &revoque)
+		`SELECT id, nom, IFNULL(ip_tunnel, ''), IFNULL(ip_tunnel_cible, ''), revoque_le IS NOT NULL, mode FROM boitiers WHERE jeton_hash = ?`,
+		store.HashJeton(jeton)).Scan(&id, &nom, &ip, &cible, &revoque, &mode)
 	if errors.Is(err, sql.ErrNoRows) {
 		refuserJeton(w)
 		return
@@ -108,8 +113,9 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 	c := &connexion{
 		p: p, ws: ws, boitierID: id, nom: nom, adresse: adresse, viaTunnel: tunnel.ViaTunnel(r.Context()),
 		ctx: ctx, annuler: annuler,
-		flux:     map[uint32]*flux{},
-		messages: make(chan messageRecu, fileMessagesMax),
+		flux:         map[uint32]*flux{},
+		messages:     make(chan messageRecu, fileMessagesMax),
+		recordedLite: mode == agentproto.ModeLite,
 	}
 	defer c.fin()
 	c.executer()
@@ -129,6 +135,11 @@ func (c *connexion) executer() {
 		return
 	}
 	c.vu = p.maintenant()
+	// A box recorded lite stays lite whatever its bonjour says.
+	c.lite = c.recordedLite || bonjour.Mode == agentproto.ModeLite
+	if c.lite {
+		c.capabilities = bonjour.Capabilities
+	}
 	if err := p.majBonjour(c.ctx, c.boitierID, bonjour, c.vu.Unix()); err != nil {
 		log.Printf("passerelle: bonjour de %s : %v", c.nom, err)
 		c.ws.Close(websocket.StatusInternalError, "erreur interne")
@@ -361,6 +372,9 @@ func (c *connexion) fin() {
 }
 
 func (c *connexion) envoyer(m agentproto.Message) error {
+	if c.refuses(m) {
+		return agentproto.ErrLiteRefused
+	}
 	b, err := json.Marshal(m)
 	if err != nil {
 		return err

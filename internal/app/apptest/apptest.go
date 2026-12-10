@@ -92,6 +92,12 @@ type FauxAgents struct {
 	Adresses map[int64]netip.Addr
 	// ParTunnel serves ViaTunnel for an online box; when absent, fallback.
 	ParTunnel map[int64]bool
+	// LiteBoxes lists the lite boxes, online or not (see SetLite); Envoyer,
+	// Diffuser and OuvrirFlux apply app.LiteRefuses to them, as the gateway
+	// does.
+	LiteBoxes map[int64]bool
+	// LiteCaps serves Capabilities for an online lite box.
+	LiteCaps map[int64][]string
 
 	crochets []func(boitierID int64)
 	etats    []func(boitierID int64, e agentproto.Etat)
@@ -106,7 +112,32 @@ func NouveauxFauxAgents() *FauxAgents {
 		Messages:  map[string][]func(int64, agentproto.Message){},
 		Adresses:  map[int64]netip.Addr{},
 		ParTunnel: map[int64]bool{},
+		LiteBoxes: map[int64]bool{},
+		LiteCaps:  map[int64][]string{},
 	}
+}
+
+// SetLite marks the box lite, announcing caps.
+func (f *FauxAgents) SetLite(boitierID int64, caps ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.LiteBoxes[boitierID] = true
+	f.LiteCaps[boitierID] = caps
+}
+
+func (f *FauxAgents) Lite(boitierID int64) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.LiteBoxes[boitierID]
+}
+
+func (f *FauxAgents) Capabilities(boitierID int64) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.Connectes[boitierID] || !f.LiteBoxes[boitierID] {
+		return nil
+	}
+	return append([]string(nil), f.LiteCaps[boitierID]...)
 }
 
 // Connecter marks the box online and calls the SurConnexion hooks, as the
@@ -144,9 +175,13 @@ func (f *FauxAgents) EnLigne(boitierID int64) bool {
 func (f *FauxAgents) OuvrirFlux(ctx context.Context, boitierID int64, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
 	f.mu.Lock()
 	enLigne, ouvrir := f.Connectes[boitierID], f.Flux
+	refused := f.LiteBoxes[boitierID] && app.LiteStreamRefused(o, f.LiteCaps[boitierID])
 	f.mu.Unlock()
 	if !enLigne {
 		return nil, ErrHorsLigne
+	}
+	if refused {
+		return nil, agentproto.ErrLiteRefused
 	}
 	if ouvrir == nil {
 		return nil, errors.New("apptest: FauxAgents.Flux non défini")
@@ -160,6 +195,9 @@ func (f *FauxAgents) Envoyer(boitierID int64, m agentproto.Message) error {
 	if !f.Connectes[boitierID] {
 		return ErrHorsLigne
 	}
+	if f.LiteBoxes[boitierID] && app.LiteRefuses(m, f.LiteCaps[boitierID]) {
+		return agentproto.ErrLiteRefused
+	}
 	f.Envoyes = append(f.Envoyes, Envoi{BoitierID: boitierID, Message: m})
 	return nil
 }
@@ -169,7 +207,7 @@ func (f *FauxAgents) Diffuser(m agentproto.Message) int {
 	defer f.mu.Unlock()
 	n := 0
 	for id, ok := range f.Connectes {
-		if ok {
+		if ok && !(f.LiteBoxes[id] && app.LiteRefuses(m, f.LiteCaps[id])) {
 			f.Envoyes = append(f.Envoyes, Envoi{BoitierID: id, Message: m})
 			n++
 		}

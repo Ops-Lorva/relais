@@ -25,6 +25,12 @@ func (p *Passerelle) majBonjour(ctx context.Context, boitierID int64, b agentpro
 		b.VersionAgent, b.NomHote, vu, boitierID); err != nil {
 		return err
 	}
+	// Lite mode: recorded, never cleared by a later bonjour.
+	if b.Mode == agentproto.ModeLite {
+		if _, err := tx.ExecContext(ctx, `UPDATE boitiers SET mode = ? WHERE id = ?`, agentproto.ModeLite, boitierID); err != nil {
+			return err
+		}
+	}
 	// Package architecture (agent 0.5.0 and later); otherwise, that of the
 	// pairing log (majagent) stays.
 	if archPaquets[b.Arch] {

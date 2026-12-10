@@ -144,8 +144,8 @@ func (p *Passerelle) appairer(ctx context.Context, dem agentproto.DemandeAppaira
 		return rep, err
 	}
 	res, err = tx.ExecContext(ctx,
-		`INSERT INTO boitiers (nom, site_id, ip_tunnel, jeton_hash, cle_wg, version_agent, nom_hote, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		nom, siteID, ip.String(), store.HashJeton(jeton), dem.CleWGPublique, dem.VersionAgent, dem.NomHote, maintenant)
+		`INSERT INTO boitiers (nom, site_id, ip_tunnel, jeton_hash, cle_wg, version_agent, nom_hote, mode, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		nom, siteID, ip.String(), store.HashJeton(jeton), dem.CleWGPublique, dem.VersionAgent, dem.NomHote, dem.Mode, maintenant)
 	if err != nil {
 		return rep, fmt.Errorf("création du boîtier %q : %w", nom, err)
 	}
@@ -269,6 +269,9 @@ func ipLibre(ctx context.Context, tx *sql.Tx, reseau netip.Prefix) (netip.Addr, 
 // demandeValide bounds the free fields sent by the box.
 func demandeValide(d agentproto.DemandeAppairage) bool {
 	if d.Code == "" || len(d.Code) > 64 || len(d.NomHote) > 253 || len(d.VersionAgent) > 64 || len(d.Arch) > 32 {
+		return false
+	}
+	if d.Mode != "" && d.Mode != agentproto.ModeLite {
 		return false
 	}
 	if d.CleWGPublique != "" {

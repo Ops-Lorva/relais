@@ -123,6 +123,14 @@ type Agents interface {
 	// ViaTunnel says whether the box's current connection goes through the
 	// WireGuard tunnel; false on fallback (public URL) or offline.
 	ViaTunnel(boitierID int64) bool
+	// Lite says whether the box is a lite box (agentproto.ModeLite): as
+	// announced by its current connection, otherwise as recorded. Envoyer,
+	// Diffuser and OuvrirFlux already refuse what it does not serve
+	// (LiteRefuses); the features use Lite to skip it without an error.
+	Lite(boitierID int64) bool
+	// Capabilities returns what a connected lite box announced
+	// (agentproto.CapShell…); nil for a full or offline box.
+	Capabilities(boitierID int64) []string
 }
 
 // Tunnel is the hub's WireGuard server, as seen from the feature packages.
