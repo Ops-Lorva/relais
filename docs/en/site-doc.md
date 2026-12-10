@@ -6,7 +6,7 @@ Each site keeps its documentation, entered by hand: networks, Wi‑Fi, equipment
 
 Any account that sees the site can read it. Creating, editing and removing require the "Document the site" right, which the Technician group has. See [Rights groups](security.md#rights-groups).
 
-Nothing fills in by itself. A network survey runs on demand, and you choose what becomes a record.
+Nothing fills in by itself. A network survey runs on demand, or every night if you schedule it; a scheduled survey only refreshes what is seen, and you choose what becomes a record.
 
 ## Networks
 
@@ -38,6 +38,14 @@ The box reads MAC addresses only on the network it is plugged into. On a network
 An address seen with the MAC address of an existing record is attached to that record: a router present in several networks is documented once. The address of the box that ran the survey is recognized and is not offered.
 
 "Scan ports with <box>" runs a scan of the hundred most common TCP ports on the same subnet, about two minutes per /24. Open ports show in the survey list and on the equipment record. When a record is created, an RTSP stream (554) gives the Camera type, a file share or a remote desktop (445, 3389) the Server type.
+
+### Automatic survey
+
+The **Automatic survey** line of a network's page sets it: **Never** (the default) or **Every night**, at a time of the hub's time zone (Settings), by a box of the site. Same right as the button, same limits (IPv4, a /22 at most). Only the discovery scan runs: it updates the addresses seen and not seen and the **Survey** list, creates no record, and never scans ports.
+
+The boxes offered are the site's boxes that can scan. A lite box can only when its host has nmap installed (see [Lite install](lite-install.md)); it is offered while it is online and announces it.
+
+Each run is logged in the activity, by the system. When the box is offline or busy, or a survey of the network is already running, the night is skipped and logged as skipped; it is not caught up later, nor after a hub restart.
 
 From agent 1.2.0 on, the box also asks each host of the network it is plugged into for its name, over mDNS: one question per host on its port 5353, nothing multicast. The host name fills the record name, and the name the device advertises (often its model) the Model field.
 

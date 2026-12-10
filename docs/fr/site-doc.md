@@ -6,7 +6,7 @@ Chaque site garde sa documentation, saisie à la main : réseaux, Wi‑Fi, équi
 
 Tout compte qui voit le site la lit. Créer, modifier et retirer demandent le droit « Documenter le site », que le groupe Technicien a. Voir [Groupes de droits](security.md#groupes-de-droits).
 
-Rien ne se remplit seul. Le relevé d'un réseau se lance à la demande, et vous choisissez ce qui devient une fiche.
+Rien ne se remplit seul. Le relevé d'un réseau se lance à la demande, ou chaque nuit si vous le planifiez ; un relevé planifié ne fait que rafraîchir ce qui est vu, et vous choisissez ce qui devient une fiche.
 
 ## Réseaux
 
@@ -38,6 +38,14 @@ Le boîtier ne lit les adresses MAC que sur le réseau où il est branché. Sur 
 Une adresse vue avec l'adresse MAC d'une fiche existante est rattachée à cette fiche : un routeur présent dans plusieurs réseaux ne se documente qu'une fois. L'adresse du boîtier qui a mené le relevé est reconnue et ne se propose pas.
 
 « Analyser les ports par <boîtier> » lance un scan des cent ports TCP les plus courants sur le même sous-réseau, deux minutes environ par /24. Les ports ouverts s'affichent dans la liste du relevé et sur la fiche de l'équipement. À la création d'une fiche, un flux RTSP (554) donne le type Caméra, un partage de fichiers ou un bureau à distance (445, 3389) le type Serveur.
+
+### Relevé automatique
+
+La ligne **Relevé automatique** de la page d'un réseau le règle : **Jamais** (par défaut) ou **Chaque nuit**, à une heure du fuseau du hub (Réglages), par un boîtier du site. Même droit que le bouton, mêmes limites (IPv4, un /22 au plus). Seul le scan de découverte se lance : il met à jour les adresses vues et absentes et la liste **Relevé**, ne crée aucune fiche et n'analyse jamais les ports.
+
+Les boîtiers proposés sont ceux du site capables du scan. Un boîtier lite ne l'est que si nmap est installé sur son hôte (voir [Installation lite](lite-install.md)) ; il est proposé tant qu'il est en ligne et l'annonce.
+
+Chaque passage est noté dans l'activité, par le système. Boîtier hors ligne ou occupé, relevé du réseau déjà en cours : la nuit est sautée et notée comme telle ; elle n'est pas rattrapée ensuite, ni après un redémarrage du hub.
 
 À partir de l'agent 1.2.0, le boîtier demande aussi son nom à chaque hôte du réseau où il est branché, en mDNS : une question par hôte sur son port 5353, rien en multidiffusion. Le nom d'hôte remplit le nom de la fiche, et le nom que l'équipement annonce (souvent son modèle) le champ Modèle.
 

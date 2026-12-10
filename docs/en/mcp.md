@@ -59,8 +59,8 @@ The hub allows 120 calls per minute per address (`429` beyond).
 |---|---|---|
 | `list_sites` | — | the visible sites, with their id |
 | `get_site_overview` | `site_id` | address, contact, notes, counts, boxes and their online state |
-| `list_networks` | `site_id` | networks: VLAN, subnet, gateway, DHCP range |
-| `get_network` | `site_id`, `network_id` | the network, its usage, its documented and reserved addresses |
+| `list_networks` | `site_id` | networks: VLAN, subnet, gateway, DHCP range, `automatic_survey` (time, box) when set |
+| `get_network` | `site_id`, `network_id` | the network, its `automatic_survey`, its usage, its documented and reserved addresses |
 | `list_equipment` | `site_id`, optional `type` and `query` | equipment, filtered by type or text (name, brand, model, serial number, IP or MAC address) |
 | `get_equipment` | `site_id`, `equipment_id` | the record: addresses, interfaces, rack, credential name, documented ports (label, mode, native network, tagged networks, equipment and port on the other side), slots of a modular patch panel, port names such as `D-07` |
 | `get_topology` | `site_id` | links between infrastructure equipment, patch panels crossed, named ends, client counts |
@@ -77,7 +77,7 @@ Each write tool requires the right of the matching page, checked after the site:
 | Tool | Arguments | Does |
 |---|---|---|
 | `create_network` | `site_id`, `name`, optional `vlan`, `subnet`, `gateway`, `dhcp_start`, `dhcp_end`, `note` | documents a network |
-| `update_network` | `site_id`, `network_id`, the fields to change | omitted fields stay, an empty string clears |
+| `update_network` | `site_id`, `network_id`, the fields to change, optional `automatic_survey` (`time` HH:MM or empty for never, `box_id`) | omitted fields stay, an empty string clears; `automatic_survey` requires the "Network tools and captures" right |
 | `create_equipment` | `site_id`, `name`, `type`, optional `brand`, `model`, `serial`, `address`, `mac`, `note`, `port_count`, `credential_id`, `interfaces`, `slots` | documents equipment; a catalogue model sets brand, ports and connectors |
 | `update_equipment` | `site_id`, `equipment_id`, the fields to change, `slots`, `rack_id`, `position_u`, `height_u` | changing the model keeps the documented ports; `rack_id` 0 takes it out of its rack; `slots` (`name`, `previous_name`, `port_count`, `medium`, `destination`) replaces a patch panel's slots, and a slot keeps its cables under its name or `previous_name` |
 | `update_ports` | `site_id`, `equipment_id`, `ports` (`number` or `name`, `label`, `mode`, `native_network_id`, `tagged_network_ids`, `connector`, `medium`, `address`), optional `interfaces`, `primary_address` | a batch of ports of one equipment; other ports and cables stay |
