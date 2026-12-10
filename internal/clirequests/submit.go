@@ -157,7 +157,7 @@ func Submit(ctx context.Context, d *app.Deps, u *app.Utilisateur, s Submission) 
 	r := &Request{UserID: u.ID, APIKeyID: s.APIKeyID, SiteID: site, BoxID: t.box, EquipmentID: t.equipment.ID,
 		Address: t.address, Connection: t.connection, CredentialID: t.credential, Platform: string(t.platform),
 		Commands: s.Commands, CommandsShown: shown, Classification: verdicts, Class: class, Mode: mode,
-		Purpose: s.Purpose, Include: s.Include, Timeout: s.Timeout, AcceptPrompts: s.AcceptPrompts, NeedsApproval: needsApproval(class, goOn)}
+		Purpose: scrub.New().Text(s.Purpose), Include: s.Include, Timeout: s.Timeout, AcceptPrompts: s.AcceptPrompts, NeedsApproval: needsApproval(class, goOn)}
 
 	e := executorOf(d)
 	if r.NeedsApproval {

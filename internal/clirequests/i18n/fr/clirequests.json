@@ -2,6 +2,7 @@
   "journal.cli_requested": "Demande des commandes sur un équipement (clé API)",
   "journal.cli_approved": "Approuve une demande de commandes",
   "journal.cli_refused": "Refuse une demande de commandes",
+  "journal.cli_commands_shown": "Affiche les commandes exactes d'une demande",
   "journal.cli_ran": "Lance une commande sur un équipement (clé API)",
   "journal.cli_prompt_answered": "Répond à une question de l'équipement (clé API)"
 }

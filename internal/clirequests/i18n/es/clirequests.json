@@ -2,6 +2,7 @@
   "journal.cli_requested": "Solicita comandos en un equipo (clave API)",
   "journal.cli_approved": "Aprueba una solicitud de comandos",
   "journal.cli_refused": "Rechaza una solicitud de comandos",
+  "journal.cli_commands_shown": "Muestra los comandos exactos de una solicitud",
   "journal.cli_ran": "Ejecuta un comando en un equipo (clave API)",
   "journal.cli_prompt_answered": "Responde a una pregunta del equipo (clave API)"
 }

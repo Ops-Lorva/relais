@@ -24,12 +24,12 @@
 {{- with .Error}}<div><span>{{t "clirequests.field.error"}}</span><span><span class="badge ko">{{t (print "clirequests.failure." .)}}</span></span></div>{{end}}
 </div></div>
 </div>
-<div class="card" style="margin-top:14px"><h2>{{t "clirequests.card.commands"}}</h2>
+<div class="card" style="margin-top:14px"><h2>{{t "clirequests.card.commands"}}{{if not $v.Exact}}<span class="r"><form class="inl" method="post" action="/activity/requests/{{.ID}}/commands" data-elevation><button class="btn sm" type="submit">{{t "clirequests.show_exact"}}</button></form></span>{{end}}</h2>
 <div class="tw"><table class="t">
 <thead><tr><th class="num">#</th><th>{{t "clirequests.col.command"}}</th><th>{{t "clirequests.col.class"}}</th><th>{{t "clirequests.col.reason"}}</th></tr></thead>
 <tbody>
 {{- range $v.Lines}}
-<tr class="nolink"><td class="num">{{.N}}</td><td class="mono">{{.Command}}</td><td><span class="badge{{if eq (print .Class) "hard"}} ko{{else if eq (print .Class) "read_only"}} ok{{end}}">{{t (print "clirequests.class." .Class)}}</span></td><td>{{with .Reason}}{{t (print "clirequests.reason." .)}}{{else}}—{{end}}</td></tr>
+<tr class="nolink"><td class="num">{{.N}}</td><td class="mono">{{.Command}}{{if and .Masked (not $v.Exact)}} <span class="badge">{{t "clirequests.masked"}}</span>{{end}}</td><td><span class="badge{{if eq (print .Class) "hard"}} ko{{else if eq (print .Class) "read_only"}} ok{{end}}">{{t (print "clirequests.class." .Class)}}</span></td><td>{{with .Reason}}{{t (print "clirequests.reason." .)}}{{else}}—{{end}}</td></tr>
 {{- end}}
 </tbody></table></div>
 {{- with .Purpose}}<div class="rows"><div><span>{{t "clirequests.field.purpose"}}</span><span>{{.}}</span></div></div>{{end}}

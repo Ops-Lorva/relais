@@ -216,3 +216,46 @@ func TestRequestPageAcceptPrompts(t *testing.T) {
 	}
 	noHelpParagraph(t, "page after the run", body)
 }
+
+// TestRequestPageExactCommands: scrubbing can hide the meaningful part of
+// a line (alias exec key reload): without elevation the page marks each
+// line holding a masked value; under elevation it shows the lines exactly
+// as the AI typed them, journaled. The purpose is always scrubbed, and so
+// are the journal and the stored lines.
+func TestRequestPageExactCommands(t *testing.T) {
+	w := newWeb(t)
+	r, err := Submit(t.Context(), w.d, w.owner(), Submission{APIKeyID: w.key, SiteID: w.site, EquipmentID: w.equip,
+		Commands: []string{"alias exec key reload", "show clock"}, Purpose: "set the password Purpose-Secret-9"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/activity/requests/" + r.ID
+	body := w.do("GET", path, nil, w.user).Body.String()
+	if !strings.Contains(body, "alias exec key ●●●●") || strings.Contains(body, "alias exec key reload") ||
+		strings.Count(body, "Contient une valeur masquée") != 1 || !strings.Contains(body, `action="`+path+`/commands" data-elevation`) {
+		t.Fatalf("page without elevation:\n%s", body)
+	}
+	if strings.Contains(body, "Purpose-Secret-9") {
+		t.Fatal("purpose not scrubbed")
+	}
+	noHelpParagraph(t, "page", body)
+	if c := w.do("POST", path+"/commands", url.Values{}, w.user).Code; c != http.StatusForbidden {
+		t.Fatalf("exact commands without elevation: %d", c)
+	}
+	if c := w.do("POST", path+"/commands", url.Values{"elevation": {w.elevate(w.marc)}}, w.marc).Code; c != http.StatusNotFound {
+		t.Fatalf("Marc: %d", c)
+	}
+	res := w.do("POST", path+"/commands", url.Values{"elevation": {w.elevate(w.user)}}, w.user)
+	body = res.Body.String()
+	if res.Code != http.StatusOK || !strings.Contains(body, "alias exec key reload") || strings.Contains(body, "Purpose-Secret-9") ||
+		!strings.Contains(body, `action="`+path+`/approve" data-elevation`) {
+		t.Fatalf("exact commands %d:\n%s", res.Code, body)
+	}
+	noHelpParagraph(t, "exact page", body)
+	if j := w.journal(); !strings.Contains(j, "journal.cli_commands_shown") || strings.Contains(j, "alias exec key reload") || strings.Contains(j, "Purpose-Secret-9") {
+		t.Fatalf("journal:\n%s", j)
+	}
+	if g, _ := Get(t.Context(), w.d, r.ID); g.CommandsShown[0] != "alias exec key ●●●●" || strings.Contains(g.Purpose, "Purpose-Secret-9") {
+		t.Fatalf("stored %q %q", g.CommandsShown, g.Purpose)
+	}
+}

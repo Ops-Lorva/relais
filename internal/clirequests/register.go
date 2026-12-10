@@ -22,6 +22,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	}
 	mux.HandleFunc("GET /activity/requests", with(pageList))
 	mux.HandleFunc("GET /activity/requests/{id}", with(pageRequest))
+	mux.HandleFunc("POST /activity/requests/{id}/commands", with(exactCommands))
 	mux.HandleFunc("POST /activity/requests/{id}/approve", with(approve))
 	mux.HandleFunc("POST /activity/requests/{id}/refuse", with(refuse))
 }

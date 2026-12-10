@@ -4,7 +4,8 @@ package clirequests
 // request, where a human approves (under elevation) or refuses it. Who
 // may decide a request sees it: its site seen and acted on, with
 // ssh.declare; anyone else gets "not found". The commands are shown
-// scrubbed, never as the AI typed them.
+// scrubbed, each line holding a masked value marked; as the AI typed
+// them only under elevation.
 
 import (
 	"context"
@@ -99,9 +100,12 @@ func pageList(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 // line is a command of the request page.
 type line struct {
 	N       int
-	Command string // scrubbed
+	Command string // scrubbed, or exact under elevation (requestView.Exact)
 	Class   cliguard.Class
 	Reason  cliguard.Reason
+	// Masked: the scrubbed line differs from the typed one; it may hide
+	// what the line does (alias exec key reload).
+	Masked bool
 }
 
 type requestView struct {
@@ -112,6 +116,8 @@ type requestView struct {
 	Lines                             []line
 	Results                           []CommandResult
 	Pending                           bool
+	// Exact: the lines as the AI typed them (under elevation).
+	Exact bool
 }
 
 // visible returns request id if u may decide it; ok false otherwise,
@@ -128,8 +134,9 @@ func visible(ctx context.Context, d *app.Deps, u *app.Utilisateur, id string) (*
 }
 
 // pageRequest shows a request: target, key and owner, the scrubbed
-// commands with the class and reason of each line, the AI's purpose,
-// the decision, the scrubbed output.
+// commands with the class and reason of each line (marked when a value is
+// masked), the AI's purpose (scrubbed when submitted), the decision, the
+// scrubbed output.
 func pageRequest(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	req, ok, err := visible(ctx, d, app.UtilisateurDe(ctx), r.PathValue("id"))
@@ -141,10 +148,37 @@ func pageRequest(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "clirequests.error.not_found"))
 		return
 	}
-	// The commands as the AI typed them are never shown.
+	showRequest(w, r, d, req, false)
+}
+
+// exactCommands shows the request's page with the commands exactly as
+// the AI typed them: visible first (404), then under elevation, as for
+// approving. Journaled, without the commands.
+func exactCommands(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	u := app.UtilisateurDe(r.Context())
+	req, ok, err := visible(r.Context(), d, u, r.PathValue("id"))
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	if !ok {
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "clirequests.error.not_found"))
+		return
+	}
+	auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) {
+		writeJournal(d, u.ID, u.Nom, req.BoxID, "journal.cli_commands_shown", req.ID+" · "+req.Connection)
+		showRequest(w, r, d, req, true)
+	})(w, r)
+}
+
+// showRequest renders the page of req; exact: its commands as typed.
+func showRequest(w http.ResponseWriter, r *http.Request, d *app.Deps, req *Request, exact bool) {
+	ctx := r.Context()
+	typed := req.Commands
+	// The commands as the AI typed them are only shown under elevation.
 	req.Commands = nil
-	v := requestView{R: req, Pending: req.Status == StatusPending}
-	err = d.DB.QueryRowContext(ctx, `SELECT IFNULL(s.nom, ''), IFNULL(b.nom, ''), IFNULL(e.nom, ''), IFNULL(e.type, ''), IFNULL(e.marque, ''),
+	v := requestView{R: req, Pending: req.Status == StatusPending, Exact: exact}
+	err := d.DB.QueryRowContext(ctx, `SELECT IFNULL(s.nom, ''), IFNULL(b.nom, ''), IFNULL(e.nom, ''), IFNULL(e.type, ''), IFNULL(e.marque, ''),
 		IFNULL(e.modele, ''), IFNULL(u.nom, ''), IFNULL(k.nom, ''), IFNULL(i.nom, ''), IFNULL(a.nom, '')
 		FROM cli_requests r LEFT JOIN sites s ON s.id = r.site_id LEFT JOIN boitiers b ON b.id = r.box_id
 		LEFT JOIN site_equipements e ON e.id = r.equipment_id LEFT JOIN utilisateurs u ON u.id = r.user_id
@@ -157,6 +191,12 @@ func pageRequest(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	for i, c := range req.CommandsShown {
 		l := line{N: i + 1, Command: c}
+		if i < len(typed) {
+			l.Masked = typed[i] != c
+			if exact {
+				l.Command = typed[i]
+			}
+		}
 		if i < len(req.Classification) {
 			l.Class, l.Reason = req.Classification[i].Class, req.Classification[i].Reason
 		}
