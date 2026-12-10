@@ -229,5 +229,8 @@
   "sitedoc.topology.clients.one": "{0} cliente",
   "sitedoc.topology.clients.other": "{0} clientes",
   "sitedoc.topology.also": "también conectado a {0}",
-  "sitedoc.topology.via": "vía {0}"
+  "sitedoc.topology.via": "vía {0}",
+  "sitedoc.survey.forget": "Olvidar",
+  "sitedoc.survey.forget_checked": "Olvidar las marcadas",
+  "journal.site_address_forgotten": "Olvida la dirección"
 }

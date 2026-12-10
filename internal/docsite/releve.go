@@ -57,7 +57,15 @@ func lireReleve(ctx context.Context, d *app.Deps, r Reseau) (releve, error) {
 			ports[h.IP] = h.Ports
 		}
 	}
+	oubliees, err := adressesOubliees(ctx, d, r.ID)
+	if err != nil {
+		return releve{}, err
+	}
 	for _, h := range x.Hotes {
+		// Oubliée depuis ce relevé : elle ne revient que revue par un autre.
+		if le, ok := oubliees[h.IP]; ok && le >= x.Le {
+			continue
+		}
 		x := Hote{IP: h.IP, MAC: h.MAC, Fabricant: h.Fabricant, Nom: h.Nom, Ports: ports[h.IP], Description: h.Description, Genre: h.Genre}
 		if x.Fabricant == "" {
 			// La base du scanner du boîtier date ; le registre du hub complète.
@@ -81,6 +89,25 @@ func lireReleve(ctx context.Context, d *app.Deps, r Reseau) (releve, error) {
 		v.Hotes[sans].Boitier, v.Hotes[sans].Nom = true, v.Boitier
 	}
 	return v, nil
+}
+
+// adressesOubliees rend les adresses écartées du réseau et leur date.
+func adressesOubliees(ctx context.Context, d *app.Deps, reseauID int64) (map[string]int64, error) {
+	rows, err := d.DB.QueryContext(ctx, `SELECT adresse, oublie_le FROM site_adresses_oubliees WHERE reseau_id = ?`, reseauID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	m := map[string]int64{}
+	for rows.Next() {
+		var a string
+		var le int64
+		if err := rows.Scan(&a, &le); err != nil {
+			return nil, err
+		}
+		m[a] = le
+	}
+	return m, rows.Err()
 }
 
 // boitierChoix est un boîtier du site, en ligne, qui peut mener un relevé.

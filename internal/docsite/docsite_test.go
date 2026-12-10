@@ -574,6 +574,27 @@ func TestReleve(t *testing.T) {
 	if corps := envoyer("GET", "/sites/1/networks", nil, "marc").Body.String(); !strings.Contains(corps, "5/254</span>") {
 		t.Error("la liste ne compte pas les adresses vues")
 	}
+	// Oublier : l'adresse quitte le relevé, jusqu'à ce qu'un relevé plus
+	// récent la revoie.
+	if w := envoyer("POST", "/sites/1/networks/1/survey/forget", url.Values{"oublier": {"192.168.8.51"}}, "zoe"); w.Code != http.StatusForbidden {
+		t.Errorf("oubli sans le droit : %d", w.Code)
+	}
+	if w := envoyer("POST", "/sites/1/networks/1/survey/forget", url.Values{"oublier": {"192.168.8.51"}}, "marc"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/sites/1/networks/1?vue=releve" {
+		t.Fatalf("oubli : %d %s", w.Code, w.Header().Get("Location"))
+	}
+	corps = envoyer("GET", "/sites/1/networks/1?vue=releve", nil, "marc").Body.String()
+	if strings.Contains(corps, `value="192.168.8.51"`) || !strings.Contains(corps, `name="oublier" value="192.168.8.50" formaction="/sites/1/networks/1/survey/forget"`) || !strings.Contains(corps, "1 vue, non documentée") {
+		t.Error("adresse oubliée encore au relevé, ou bouton absent")
+	}
+	if _, err := d.DB.Exec(`UPDATE site_adresses_oubliees SET oublie_le = 1500`); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(envoyer("GET", "/sites/1/networks/1?vue=releve", nil, "marc").Body.String(), `name="seule" value="192.168.8.51"`) {
+		t.Error("adresse revue par un relevé plus récent : toujours oubliée")
+	}
+	if _, err := d.DB.Exec(`DELETE FROM site_adresses_oubliees`); err != nil {
+		t.Fatal(err)
+	}
 	// Création directe : les adresses cochées deviennent des fiches ; une
 	// adresse hors relevé ou déjà documentée est ignorée.
 	if w := envoyer("POST", "/sites/1/networks/1/survey/create", url.Values{"a": {"192.168.8.50"}}, "zoe"); w.Code != http.StatusForbidden {

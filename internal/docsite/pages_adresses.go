@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/droits"
@@ -261,6 +262,57 @@ func releveCreer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 	}
 	http.Redirect(w, r, s.Chemin()+"/"+strconv.FormatInt(x.ID, 10), http.StatusSeeOther)
+}
+
+// releveOublier sert POST /sites/{id}/networks/{oid}/survey/forget :
+// écarte du relevé l'adresse du bouton (« oublier »), sinon les adresses
+// cochées. Seules celles vues et sans fiche s'oublient.
+func releveOublier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, ok := lireSite(w, r, d)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	x, err := lireReseau(ctx, d, s.ID, objet(r))
+	if err != nil {
+		echec(w, r, err)
+		return
+	}
+	v, err := lireReleve(ctx, d, x)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	equipements, err := Equipements(ctx, d, s.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		introuvable(w, r)
+		return
+	}
+	voulues := map[string]bool{}
+	if seule := r.PostFormValue("oublier"); seule != "" {
+		voulues[seule] = true
+	} else {
+		for _, a := range r.PostForm["a"] {
+			voulues[a] = true
+		}
+	}
+	u := app.UtilisateurDe(ctx)
+	for _, a := range Occuper(x, equipements, nil, v.Hotes).Releve {
+		if !voulues[a.Adresse] || a.EquipementID != 0 {
+			continue
+		}
+		if _, err := d.DB.ExecContext(ctx, `INSERT INTO site_adresses_oubliees (reseau_id, adresse, oublie_le) VALUES (?, ?, ?)
+			ON CONFLICT (reseau_id, adresse) DO UPDATE SET oublie_le = excluded.oublie_le`, x.ID, a.Adresse, time.Now().Unix()); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		noter(ctx, d, u, "journal.site_address_forgotten", a.Adresse+" · "+x.Nom, s)
+	}
+	http.Redirect(w, r, s.Chemin()+"/"+strconv.FormatInt(x.ID, 10)+"?vue=releve", http.StatusSeeOther)
 }
 
 // ligneReseau est une ligne de la liste des réseaux : le réseau et sa

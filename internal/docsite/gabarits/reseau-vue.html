@@ -56,7 +56,7 @@
 </div></section>
 {{- end}}
 <section class="pan"><header>{{if .Releve.Existe}}<nav class="seg" aria-label="{{t "sitedoc.field.address"}}"><a href="{{$base}}?b={{.Bloc}}&amp;vue=adresses"{{if eq .Vue "adresses"}} aria-current="page"{{end}}>{{t "sitedoc.documented"}} <span class="mono">{{$o.Prises}}</span></a><a href="{{$base}}?b={{.Bloc}}&amp;vue=releve"{{if eq .Vue "releve"}} aria-current="page"{{end}}>{{t "sitedoc.survey"}} <span class="mono">{{$o.Vues}}</span></a></nav>
-<div class="r"><span class="muted">{{.Releve.Boitier}} · <a href="{{.Releve.Chemin}}">{{date .Releve.Le}}</a></span>{{if and .Ecrit (eq .Vue "releve") $o.Releve}}<button class="btn sm pri" type="submit" form="f-releve">{{t "sitedoc.survey.create_checked"}}</button>{{end}}</div>
+<div class="r"><span class="muted">{{.Releve.Boitier}} · <a href="{{.Releve.Chemin}}">{{date .Releve.Le}}</a></span>{{if and .Ecrit (eq .Vue "releve") $o.Releve}}<button class="btn sm" type="submit" form="f-releve" formaction="{{$base}}/survey/forget">{{t "sitedoc.survey.forget_checked"}}</button><button class="btn sm pri" type="submit" form="f-releve">{{t "sitedoc.survey.create_checked"}}</button>{{end}}</div>
 {{- else}}<h2>{{t "sitedoc.documented"}}</h2><span class="badge">{{len $o.Connues}}</span>{{end}}</header>
 {{- if eq .Vue "releve"}}
 {{- if $o.Releve}}
@@ -65,7 +65,7 @@
 <tbody>
 {{- range $o.Releve}}
 <tr>{{if $d.Ecrit}}<td class="coche"><input type="checkbox" name="a" value="{{.Adresse}}" aria-label="{{.Adresse}}"></td>{{end}}<td class="mono">{{.Adresse}}</td><td class="mono">{{or .MAC "—"}}</td><td>{{or .Fabricant "—"}}</td><td>{{or .Nom "—"}}{{with .Description}} <span class="muted">{{.}}</span>{{end}}</td>{{if $d.Releve.PortsLe}}<td class="mono">{{or .PortsTexte "—"}}</td>{{end}}
-<td class="acts2">{{if $d.Ecrit}}<a class="btn sm" href="{{$base}}?a={{.Adresse}}#reserver">{{t "sitedoc.reserve"}}</a><button class="btn sm" type="submit" name="seule" value="{{.Adresse}}">{{t "sitedoc.survey.create"}}</button>{{end}}</td></tr>
+<td class="acts2">{{if $d.Ecrit}}<a class="btn sm" href="{{$base}}?a={{.Adresse}}#reserver">{{t "sitedoc.reserve"}}</a><button class="btn sm" type="submit" name="seule" value="{{.Adresse}}">{{t "sitedoc.survey.create"}}</button>{{if not .EquipementID}}<button class="btn sm fantome" type="submit" name="oublier" value="{{.Adresse}}" formaction="{{$base}}/survey/forget">{{t "sitedoc.survey.forget"}}</button>{{end}}{{end}}</td></tr>
 {{- end}}
 </tbody></table></div>{{if .Ecrit}}</form>{{end}}
 {{- else}}<div class="empty">{{t "sitedoc.survey.none"}}</div>{{end}}
