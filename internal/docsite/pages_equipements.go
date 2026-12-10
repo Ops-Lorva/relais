@@ -571,6 +571,14 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 		}
 		if len(x.Ports) > 0 {
 			e.Ports = len(x.Ports)
+			// Changer de modèle ne perd rien : les ports déjà documentés
+			// au-delà de ceux du modèle restent.
+			if n, err := dernierPortDocumente(r.Context(), d, e.ID); err != nil {
+				echec(w, r, err)
+				return
+			} else if n > e.Ports {
+				e.Ports = n
+			}
 		}
 	}
 	id, err := ecrireEquipement(r.Context(), d, app.UtilisateurDe(r.Context()), s, e)

@@ -277,6 +277,18 @@ func appliquerModele(ctx context.Context, d *app.Deps, id int64, typ string, x m
 	return tx.Commit()
 }
 
+// dernierPortDocumente rend le plus grand numéro de port de l'équipement
+// qui porte une information (libellé, réseau, lien, adresse), 0 sans.
+func dernierPortDocumente(ctx context.Context, d *app.Deps, id int64) (int, error) {
+	if id == 0 {
+		return 0, nil
+	}
+	var n int
+	err := d.DB.QueryRowContext(ctx, `SELECT COALESCE(MAX(numero), 0) FROM site_ports WHERE equipement_id = ?
+		AND (libelle <> '' OR reseau_id IS NOT NULL OR reseaux_tagues <> '' OR vers_equipement_id IS NOT NULL OR vers_texte <> '' OR adresse <> '')`, id).Scan(&n)
+	return n, err
+}
+
 func lireEquipement(ctx context.Context, d *app.Deps, siteID, id int64) (Equipement, error) {
 	e, err := scannerEquipement(d.DB.QueryRowContext(ctx, selectionEquipements+` AND e.id = ?`, siteID, id))
 	if errors.Is(err, sql.ErrNoRows) {

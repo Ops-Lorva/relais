@@ -99,6 +99,18 @@ func TestModeleDuCatalogue(t *testing.T) {
 	if ref != "" {
 		t.Errorf("modèle hors catalogue : %q", ref)
 	}
+	// Changer de modèle garde les ports documentés, même au-delà de ceux
+	// du modèle : le port 9 porte un libellé, le modèle en a moins.
+	d.DB.Exec(`INSERT INTO site_ports (equipement_id, numero, face, libelle) VALUES (1, 9, 'avant', 'Montant')
+		ON CONFLICT (equipement_id, numero, face) DO UPDATE SET libelle = 'Montant'`)
+	envoyer("POST", "/sites/1/equipment/1", url.Values{"nom": {"SW-01"}, "type": {"switch"}, "marque": {"ACME"}, "modele": {"S8"}}, "marc")
+	var nports int
+	var lib string
+	d.DB.QueryRow(`SELECT modele_ref, ports FROM site_equipements WHERE id = 1`).Scan(&ref, &nports)
+	d.DB.QueryRow(`SELECT libelle FROM site_ports WHERE equipement_id = 1 AND numero = 9`).Scan(&lib)
+	if ref != "ACME/S8" || nports != 9 || lib != "Montant" {
+		t.Errorf("changement de modèle : ref %q, %d ports, port 9 %q", ref, nports, lib)
+	}
 	// Un panneau ne prend pas de modèle.
 	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"PP-01"}, "type": {"panneau"}, "modele": {"S8"}, "ports": {"24"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatalf("panneau : %d", w.Code)
