@@ -951,3 +951,29 @@ func TestMountInterrupts(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// TestSecretShowHeld: an output that prints secrets waits for a person,
+// Go mode or not; approved, an SNMP community listing comes back with the
+// first column of every row masked.
+func TestSecretShowHeld(t *testing.T) {
+	b := newBench(t)
+	EnableGo(context.Background(), b.d, b.key, b.user, b.user, time.Hour)
+	b.opener.replies["show snmp community"] = []string{"Community            Group / Access", "QXcomm               network-operator"}
+	r := b.mustSubmit("show snmp community")
+	if r.Status != StatusPending || r.Class != cliguard.Hard || r.Classification[0].Reason != cliguard.ReasonSecretShow {
+		t.Fatalf("secret_show in Go mode: %+v", r)
+	}
+	if err := Approve(context.Background(), b.d, b.owner(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	r = b.final(r.ID)
+	res, err := r.Results()
+	if err != nil || r.Status != StatusDone || len(res) != 1 {
+		t.Fatalf("approved: %s %v %+v", r.Status, err, res)
+	}
+	for _, l := range res[0].Output {
+		if strings.Contains(l, "QX") {
+			t.Fatalf("community in the output: %q", res[0].Output)
+		}
+	}
+}

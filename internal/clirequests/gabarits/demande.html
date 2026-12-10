@@ -1,7 +1,7 @@
 {{define "titre"}}{{t "clirequests.page.title"}}{{end}}
 {{define "statut"}}<span class="badge{{if eq . "done"}} ok{{else if or (eq . "failed") (eq . "refused") (eq . "expired")}} ko{{else if ne . "cancelled"}} up{{end}}">{{t (print "clirequests.status." .)}}</span>{{end}}
 {{define "contenu"}}{{$v := .Donnees}}{{with $v.R}}<div class="crumb"><a href="/activity/requests">{{t "ui.activity.requests"}}</a></div>
-<div class="ph"><h1>{{or $v.Equipment "—"}}</h1><span class="muted mono">{{.ID}}</span>{{template "statut" (print .Status)}} <span class="badge{{if eq (print .Class) "hard"}} ko{{end}}">{{t (print "clirequests.class." .Class)}}</span>
+<div class="ph"><h1>{{or $v.Equipment "—"}}</h1><span class="muted mono">{{.ID}}</span>{{template "statut" (print .Status)}} <span class="badge{{if eq (print .Class) "hard"}} ko{{end}}">{{t (print "clirequests.class." .Class)}}</span>{{if $v.Secrets}} <span class="badge ko">{{t "clirequests.secrets"}}</span>{{end}}
 {{- if $v.Pending}}<div class="r"><form class="inl" method="post" action="/activity/requests/{{.ID}}/refuse"><button class="btn" type="submit">{{t "clirequests.refuse"}}</button></form><form class="inl" method="post" action="/activity/requests/{{.ID}}/approve" data-elevation><button class="btn pri" type="submit">{{t "clirequests.approve"}}</button></form></div>{{end}}</div>
 <div class="grid2">
 <div class="card"><h2>{{t "clirequests.card.target"}}</h2><div class="rows">

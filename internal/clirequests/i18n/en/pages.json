@@ -17,6 +17,7 @@
   "clirequests.refuse": "Refuse",
   "clirequests.show_exact": "Show the exact commands",
   "clirequests.masked": "Contains a masked value",
+  "clirequests.secrets": "Output may contain secrets",
   "clirequests.card.target": "Target",
   "clirequests.card.request": "Request",
   "clirequests.card.commands": "Commands",

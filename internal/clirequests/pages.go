@@ -118,6 +118,9 @@ type requestView struct {
 	Pending                           bool
 	// Exact: the lines as the AI typed them (under elevation).
 	Exact bool
+	// Secrets: a line prints secrets (secret_show): its output, returned
+	// to the AI once approved, may contain some the scrubbing misses.
+	Secrets bool
 }
 
 // visible returns request id if u may decide it; ok false otherwise,
@@ -199,6 +202,7 @@ func showRequest(w http.ResponseWriter, r *http.Request, d *app.Deps, req *Reque
 		}
 		if i < len(req.Classification) {
 			l.Class, l.Reason = req.Classification[i].Class, req.Classification[i].Reason
+			v.Secrets = v.Secrets || l.Reason == cliguard.ReasonSecretShow
 		}
 		v.Lines = append(v.Lines, l)
 	}

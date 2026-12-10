@@ -73,6 +73,9 @@ const (
 	// commands, or one of their options that writes, changes the system
 	// or never ends.
 	ReasonNotInspection Reason = "not_inspection"
+	// ReasonSecretShow: an output that prints secrets the scrubbing may
+	// not know; an AI never reads a secret, so a person approves it.
+	ReasonSecretShow Reason = "secret_show"
 	// Hard: any line of a platform the guard does not know.
 	ReasonUnknownPlatform Reason = "unknown_platform"
 	// Approval.
@@ -84,7 +87,6 @@ const (
 	ReasonPivot          Reason = "pivot"
 	ReasonDevicePipe     Reason = "device_pipe"
 	ReasonFileRead       Reason = "file_read"
-	ReasonSecretShow     Reason = "secret_show"
 	ReasonInteractive    Reason = "interactive"
 	ReasonTerminal       Reason = "terminal"
 	ReasonArguments      Reason = "arguments" // read-only verb, arguments outside the allowed form
@@ -198,8 +200,13 @@ func classifyLine(p Platform, line string) (Class, Reason) {
 	switch p {
 	case IOS, NXOS, ArubaOSSwitch, AOSCX, Comware:
 		if r, known := netReadOnly(p, words); known {
-			if r == "" {
+			switch r {
+			case "":
 				return ReadOnly, ""
+			case ReasonSecretShow:
+				// An AI never reads a secret: a person approves it, Go
+				// mode or not.
+				return Hard, r
 			}
 			return Approval, r
 		}
@@ -760,7 +767,8 @@ func isFileSystem(w string) bool {
 }
 
 // checkShow: show (display on Comware) is read-only, except reading a
-// file and the outputs that print secrets the scrubbing may not know.
+// file and the outputs that print secrets the scrubbing may not know
+// (secret_show, hard: see classifyLine).
 func checkShow(_ Platform, args []string) Reason {
 	for _, a := range args {
 		if isFileSystem(a) {
@@ -775,6 +783,8 @@ func checkShow(_ Platform, args []string) Reason {
 	case abbrev(a0, "file", 1):
 		return ReasonFileRead
 	case abbrevAny(a0, "tech-support", "diagnostic-information"):
+		return ReasonSecretShow
+	case configSection(args):
 		return ReasonSecretShow
 	case slices.ContainsFunc(secretShows, func(w string) bool { return secretWord(a0, w) }):
 		return ReasonSecretShow
@@ -795,6 +805,25 @@ func checkShow(_ Platform, args []string) Reason {
 		}
 	}
 	return ""
+}
+
+// secretSections: the sections of a configuration that hold secrets.
+var secretSections = []string{"aaa", "snmp", "tacacs", "hwtacacs", "radius", "hsrp", "standby", "vrrp", "glbp", "key",
+	"keychain", "crypto", "wireless", "wlan", "username", "local-user", "line", "user-interface", "password"}
+
+// configSection: args show a secret section of the running or saved
+// configuration (show running-config snmp, display current-configuration
+// configuration radius); the whole configuration is read-only, scrubbed.
+func configSection(args []string) bool {
+	if len(args) < 2 || !(abbrev(args[0], "running-config", 3) || abbrev(args[0], "startup-config", 3) ||
+		abbrev(args[0], "current-configuration", 2) || abbrev(args[0], "saved-configuration", 2)) {
+		return false
+	}
+	section := args[1]
+	if abbrev(section, "configuration", 4) && len(args) > 2 {
+		section = args[2]
+	}
+	return slices.ContainsFunc(secretSections, func(v string) bool { return secretWord(section, v) })
 }
 
 // secretShows: what follows show (display) to print secrets the

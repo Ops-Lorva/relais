@@ -518,8 +518,11 @@ func (e *executor) run(ctx context.Context, d *app.Deps, id string) {
 			writeJournal(d, u.ID, u.Nom, r.BoxID, "journal.cli_prompt_answered", id+" · "+cut(a.Prompt, maxJournalCommand)+" → "+a.Answered)
 		}
 		size := 0
+		// A fresh scrubber for the output, told which command printed it
+		// (an SNMP community listing has its first column masked).
+		oc := s.Scrubber().ForCommand(cmd)
 		for _, l := range out.Lines {
-			l = sc.Line(l)
+			l = oc.Line(l)
 			if include != nil && !include.MatchString(l) {
 				continue
 			}

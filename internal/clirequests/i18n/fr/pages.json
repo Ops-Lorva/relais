@@ -17,6 +17,7 @@
   "clirequests.refuse": "Refuser",
   "clirequests.show_exact": "Afficher les commandes exactes",
   "clirequests.masked": "Contient une valeur masquée",
+  "clirequests.secrets": "La sortie peut contenir des secrets",
   "clirequests.card.target": "Cible",
   "clirequests.card.request": "Demande",
   "clirequests.card.commands": "Commandes",

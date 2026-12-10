@@ -109,6 +109,22 @@ func TestRequestPages(t *testing.T) {
 	}
 }
 
+// TestRequestPageSecrets: a request with a line printing secrets is
+// marked "output may contain secrets"; another is not.
+func TestRequestPageSecrets(t *testing.T) {
+	w := newWeb(t)
+	for cmd, want := range map[string]bool{"show snmp community": true, "show clock": false} {
+		r, err := Submit(t.Context(), w.d, w.owner(), Submission{APIKeyID: w.key, SiteID: w.site, EquipmentID: w.equip, Commands: []string{cmd}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := w.do("GET", "/activity/requests/"+r.ID, nil, w.user).Body.String()
+		if got := strings.Contains(body, "La sortie peut contenir des secrets"); got != want {
+			t.Errorf("%q: secrets mark %v, want %v", cmd, got, want)
+		}
+	}
+}
+
 // TestRequestPagesRights: without the site, or without ssh.declare, a
 // request is not found; the list holds only the requests one may decide.
 func TestRequestPagesRights(t *testing.T) {

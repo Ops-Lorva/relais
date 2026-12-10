@@ -17,6 +17,7 @@
   "clirequests.refuse": "Rechazar",
   "clirequests.show_exact": "Mostrar los comandos exactos",
   "clirequests.masked": "Contiene un valor oculto",
+  "clirequests.secrets": "La salida puede contener secretos",
   "clirequests.card.target": "Destino",
   "clirequests.card.request": "Solicitud",
   "clirequests.card.commands": "Comandos",

@@ -31,6 +31,8 @@ const Mask = "●●●●"
 type Scrubber struct {
 	values *strings.Replacer
 	inKey  bool
+	// firstColumn: the output lists SNMP communities (ForCommand).
+	firstColumn bool
 }
 
 // New returns a scrubber that also masks the given values (password,
@@ -67,6 +69,35 @@ func New(values ...string) *Scrubber {
 	return s
 }
 
+// ForCommand prepares s for the output of command line cmd: when cmd
+// lists SNMP communities (show snmp…, display snmp-agent…), whose rows
+// the patterns cannot tell from others, the first column of every row is
+// masked too. Returns s.
+func (s *Scrubber) ForCommand(cmd string) *Scrubber {
+	w := strings.Fields(strings.ToLower(cmd))
+	for len(w) > 1 && w[0] == "do" {
+		w = w[1:]
+	}
+	s.firstColumn = len(w) > 1 && (len(w[0]) >= 2 && strings.HasPrefix("show", w[0]) || len(w[0]) >= 3 && strings.HasPrefix("display", w[0])) &&
+		(strings.HasPrefix(w[1], "snmp") || len(w[1]) >= 2 && strings.HasPrefix("snmp", w[1]))
+	return s
+}
+
+// maskFirstColumn masks the first word of line, unless it is a
+// separator (dashes, equals signs) or masked already.
+func maskFirstColumn(line string) string {
+	start := len(line) - len(strings.TrimLeft(line, " \t"))
+	end := start
+	for end < len(line) && line[end] != ' ' && line[end] != '\t' {
+		end++
+	}
+	w := line[start:end]
+	if w == "" || w == Mask || strings.Trim(w, "-=_+") == "" {
+		return line
+	}
+	return line[:start] + Mask + line[end:]
+}
+
 // Command scrubs a command line by the patterns alone, for the journal
 // and the approval page.
 func Command(cmd string) string { return New().Line(cmd) }
@@ -87,7 +118,11 @@ func (s *Scrubber) Line(line string) string {
 	if s.values != nil {
 		line = s.values.Replace(line)
 	}
-	return patterns(line)
+	line = patterns(line)
+	if s.firstColumn {
+		line = maskFirstColumn(line)
+	}
+	return line
 }
 
 // Text scrubs a whole output, line by line, keeping its line endings.

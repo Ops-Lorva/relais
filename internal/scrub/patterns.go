@@ -26,7 +26,15 @@ var (
 	// Password:, RADIUS Key :, Global Encryption Key :, Community:,
 	// groupname: of show snmp group), as a word of its own
 	// (!export-password: default is not one).
-	colonValue = regexp.MustCompile(`(?i)((?:^|\s)(?:password|key|community|groupname)\s*:\s*)(\S+)`)
+	colonValue = regexp.MustCompile(`(?i)((?:^|\s)(?:password|key|community|groupname|group\s+name)\s*:\s*)(\S+)`)
+	// nhrpAuth: ip nhrp authentication X.
+	nhrpAuth = regexp.MustCompile(`(?i)(\bnhrp\s+authentication\s+)(\S+)`)
+	// urlCredentials: scheme://user:password@host.
+	urlCredentials = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://[^\s/:@]*:)([^\s/@]+)@`)
+	// authorization: an HTTP Authorization header, with or without its scheme.
+	authorization = regexp.MustCompile(`(?i)(\bauthorization\s*[:=]\s*(?:(?:bearer|basic|token|digest|negotiate)\s+)?)(\S+)`)
+	// mysqlPassword: -pPASSWORD of the MySQL and MariaDB clients.
+	mysqlPassword = regexp.MustCompile(`(\b(?:mysql|mysqldump|mysqladmin|mariadb|mariadb-dump)\b.*?\s-p)(\S+)`)
 )
 
 // notSNMPHostValue: words after snmp-server host that are options, not a
@@ -56,6 +64,7 @@ var secretKeywords = map[string]bool{
 	"authentication-key": true, "message-digest-key": true, "wpa-psk": true, "psk": true, "key": true,
 	"community": true, "cipher": true, "auth": true, "priv": true, "auth-pass": true, "priv-pass": true,
 	"password-encrypt": true, "authentication-mode": true, "privacy-mode": true, "server-key": true, "set-key": true,
+	"area-password": true, "domain-password": true,
 }
 
 // modifiers may stand between a keyword and its secret: encryption
@@ -66,6 +75,7 @@ var modifiers = map[string]bool{
 	"simple": true, "plain": true, "plaintext": true, "encrypted": true, "hash": true, "ciphertext": true,
 	"hidden": true, "unencrypted": true, "ascii": true, "hex": true, "read": true, "write": true,
 	"local": true, "remote": true, "manager": true, "operator": true, "authentication": true, "accounting": true,
+	"hmac-md5": true,
 }
 
 // modifiersWithValue take the next word with them.
@@ -90,6 +100,10 @@ func patterns(line string) string {
 	line = maskGroup2(authText, line, nil)
 	line = maskGroup2(fhrpAuth, line, func(v string) bool { return v == "text" || v == "md5" || v == "key-chain" })
 	line = maskGroup2(colonValue, line, nil)
+	line = maskGroup2(nhrpAuth, line, nil)
+	line = urlCredentials.ReplaceAllString(line, "${1}"+Mask+"@")
+	line = maskGroup2(authorization, line, nil)
+	line = maskGroup2(mysqlPassword, line, nil)
 	if m := shadowLine.FindStringSubmatch(line); m != nil && len(m[2]) > 2 {
 		line = m[1] + Mask + m[3]
 	}
@@ -126,12 +140,15 @@ func tokens(line string) string {
 	toks := split(line)
 	word := func(i int) string { return strings.ToLower(strings.Trim(line[toks[i].start:toks[i].end], `"`)) }
 	masked := make([]bool, len(toks))
+	// keyValue: masked as key=value; any other masked token is masked
+	// whole, an = in it (base64 padding) included.
+	keyValue := make([]bool, len(toks))
 	for i := range toks {
 		w := word(i)
 		if k, v, ok := strings.Cut(w, "="); ok && v != "" {
 			for _, suf := range keyValueSuffixes {
 				if strings.HasSuffix(k, suf) {
-					masked[i] = true
+					masked[i], keyValue[i] = true, true
 				}
 			}
 			continue
@@ -172,7 +189,7 @@ func tokens(line string) string {
 		switch {
 		case len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"':
 			b.WriteString(`"` + Mask + `"`)
-		case strings.Contains(raw, "=") && !secretKeywords[strings.ToLower(raw)]:
+		case keyValue[i]:
 			k, _, _ := strings.Cut(raw, "=")
 			b.WriteString(k + "=" + Mask)
 		default:
