@@ -38,24 +38,24 @@ type fakeSession struct {
 	id     int64
 }
 
-func (s *fakeSession) Run(cmd string, answers []string, timeout time.Duration, maxBytes int) (aide.Output, error) {
+func (s *fakeSession) Run(cmd string, acceptPrompts bool, timeout time.Duration, maxBytes int) (aide.Output, error) {
 	s.o.mu.Lock()
 	s.o.ran = append(s.o.ran, cmd)
 	s.o.timeouts = append(s.o.timeouts, timeout)
+	s.o.accepts = append(s.o.accepts, acceptPrompts)
 	block := s.o.block
-	need := s.o.confirms[cmd]
+	prompts := s.o.prompts[cmd]
 	s.o.mu.Unlock()
 	if block != nil {
 		<-block
 	}
 	var out aide.Output
-	// A confirmation takes the next answer; none left stops the command.
-	out.Answered = min(need, len(answers))
-	s.o.mu.Lock()
-	s.o.answered = append(s.o.answered, answers[:out.Answered]...)
-	s.o.mu.Unlock()
-	if out.Answered < need {
-		return out, aide.ErrConfirmPrompt
+	// A prompt is answered only when prompts are accepted.
+	if len(prompts) > 0 {
+		if !acceptPrompts {
+			return out, aide.ErrConfirmPrompt
+		}
+		out.Prompts = prompts
 	}
 	size := 0
 	for _, l := range s.o.replies[cmd] {
@@ -93,15 +93,16 @@ func (s *fakeSession) SessionID() int64 {
 }
 
 // fakeOpener replaces console.OpenCLI: it records each opening.
-// confirms[cmd]: how many confirmations cmd asks for.
+// prompts[cmd]: the prompts cmd asks, answered only when accepted;
+// accepts: the acceptPrompts of each command run.
 type fakeOpener struct {
 	d        *app.Deps
 	mu       sync.Mutex
 	replies  map[string][]string
 	errs     map[string]error
-	confirms map[string]int
+	prompts  map[string][]aide.Prompt
 	timeouts []time.Duration
-	answered []string
+	accepts  []bool
 	openErr  error
 	block    chan struct{}
 	targets  []console.CLITarget
@@ -140,7 +141,7 @@ type bench struct {
 
 func newBench(t *testing.T) *bench {
 	t.Helper()
-	b := &bench{fixture: newFixture(t), t: t, opener: &fakeOpener{replies: map[string][]string{}, errs: map[string]error{}, confirms: map[string]int{}}}
+	b := &bench{fixture: newFixture(t), t: t, opener: &fakeOpener{replies: map[string][]string{}, errs: map[string]error{}, prompts: map[string][]aide.Prompt{}}}
 	b.opener.d = b.d
 	b.exec(`INSERT INTO groupe_droits (groupe_id, droit, accorde_le) VALUES (2, 'api.cles', 1)`)
 	b.exec(`UPDATE utilisateurs SET tous_sites = 0 WHERE id = ?`, b.user)
@@ -184,6 +185,17 @@ func (b *bench) submit(cmds ...string) (*Request, error) {
 	b.t.Helper()
 	return Submit(context.Background(), b.d, b.owner(), Submission{APIKeyID: b.key, SiteID: b.site, EquipmentID: b.equip,
 		Commands: cmds, Purpose: "check the uplink", Wait: 5 * time.Second})
+}
+
+// submitAccepting submits cmds with accept_prompts set.
+func (b *bench) submitAccepting(cmds ...string) *Request {
+	b.t.Helper()
+	r, err := Submit(context.Background(), b.d, b.owner(), Submission{APIKeyID: b.key, SiteID: b.site, EquipmentID: b.equip,
+		Commands: cmds, Purpose: "save", AcceptPrompts: true, Wait: 5 * time.Second})
+	if err != nil {
+		b.t.Fatalf("submit %q: %v", cmds, err)
+	}
+	return r
 }
 
 func (b *bench) mustSubmit(cmds ...string) *Request {
@@ -423,47 +435,84 @@ func TestApprovedTimeout(t *testing.T) {
 	}
 }
 
-// TestApprovedBatchAnswersConfirm: in a batch a human approved, the lines
-// after a command that asks for a confirmation answer it, in order; they
-// are not run as commands. Without a human's approval (Go mode) a
-// confirmation stops the batch.
-func TestApprovedBatchAnswersConfirm(t *testing.T) {
+// TestNoLineIsAnAnswer: in a batch a human approved, a line after a
+// command that asks a question is run as a command, never sent as its
+// answer; without accept_prompts the question fails the request.
+func TestNoLineIsAnAnswer(t *testing.T) {
 	b := newBench(t)
-	b.opener.confirms["reload"] = 1
-	r := b.mustSubmit("show clock", "reload", "y", "show version")
+	b.opener.prompts["copy running-config startup-config"] = []aide.Prompt{{Text: "Destination filename [startup-config]?"}}
+	r := b.mustSubmit("show clock", "copy running-config startup-config", "y", "show version")
+	if r.AcceptPrompts {
+		t.Fatal("accept_prompts set by default")
+	}
 	if err := Approve(context.Background(), b.d, b.owner(), r.ID); err != nil {
 		t.Fatal(err)
 	}
 	r = b.final(r.ID)
-	if r.Status != StatusDone || !slices.Equal(b.opener.ran, []string{"show clock", "reload", "show version"}) ||
-		!slices.Equal(b.opener.answered, []string{"y"}) {
-		t.Fatalf("%s %q: ran %q answered %q", r.Status, r.Error, b.opener.ran, b.opener.answered)
+	if r.Status != StatusFailed || r.Error != ErrorConfirmPrompt || b.opener.closed != 1 ||
+		!slices.Equal(b.opener.ran, []string{"show clock", "copy running-config startup-config"}) || slices.Contains(b.opener.accepts, true) {
+		t.Fatalf("%s %q ran %q accepts %v closed %d", r.Status, r.Error, b.opener.ran, b.opener.accepts, b.opener.closed)
 	}
-	l := results(t, r)
-	if len(l) != 4 || l[2].Command != "y" || !l[2].Answer || l[1].Answer || l[3].Command != "show version" {
-		t.Fatalf("results %+v", l)
-	}
-	if !strings.Contains(b.journal(), "journal.cli_ran | Lea | "+r.ID+" · y") {
+	if strings.Contains(b.journal(), "cli_prompt_answered") {
 		t.Fatal(b.journal())
 	}
+}
 
-	// No answer left: the confirmation stops the batch.
-	b = newBench(t)
-	b.opener.confirms["reload"] = 2
-	r = b.mustSubmit("reload", "y")
-	Approve(context.Background(), b.d, b.owner(), r.ID)
-	if r = b.final(r.ID); r.Status != StatusFailed || r.Error != ErrorConfirmPrompt || b.opener.closed != 1 {
-		t.Fatalf("%s %q closed %d", r.Status, r.Error, b.opener.closed)
+// TestAcceptPrompts: with accept_prompts, a batch a human approved, or
+// one run in Go mode, has its prompts answered by the driver; each
+// answered prompt is reported, scrubbed, in its command's result and
+// journaled. A read-only batch nobody approved outside Go mode does not
+// answer them; a hard batch still waits for a human in Go mode.
+func TestAcceptPrompts(t *testing.T) {
+	b := newBench(t)
+	b.opener.prompts["copy running-config startup-config"] = []aide.Prompt{{Text: "Destination filename [" + testPassword + "]?"}}
+	b.opener.prompts["show clock"] = []aide.Prompt{{Text: "Save? [yes/no]:", Answer: "yes"}}
+	r := b.submitAccepting("copy running-config startup-config", "show clock")
+	if r.Status != StatusPending || !r.AcceptPrompts {
+		t.Fatalf("%s accept %v", r.Status, r.AcceptPrompts)
+	}
+	if got, _ := Get(context.Background(), b.d, r.ID); !got.AcceptPrompts {
+		t.Fatal("accept_prompts not stored")
+	}
+	if !strings.Contains(b.journal(), "accept_prompts") {
+		t.Fatal(b.journal())
+	}
+	if err := Approve(context.Background(), b.d, b.owner(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	r = b.final(r.ID)
+	if r.Status != StatusDone || !slices.Equal(b.opener.accepts, []bool{true, true}) {
+		t.Fatalf("%s %q accepts %v", r.Status, r.Error, b.opener.accepts)
+	}
+	l := results(t, r)
+	if len(l) != 2 || !slices.Equal(l[0].Prompts, []AnsweredPrompt{{Prompt: "Destination filename [" + scrub.Mask + "]?", Answered: "Enter"}}) ||
+		!slices.Equal(l[1].Prompts, []AnsweredPrompt{{Prompt: "Save? [yes/no]:", Answered: "yes"}}) {
+		t.Fatalf("results %+v", l)
+	}
+	j := b.journal()
+	if !strings.Contains(j, "journal.cli_prompt_answered | Lea | "+r.ID+" · Destination filename ["+scrub.Mask+"]? → Enter") ||
+		!strings.Contains(j, "journal.cli_prompt_answered | Lea | "+r.ID+" · Save? [yes/no]: → yes") || strings.Contains(j, testPassword) ||
+		strings.Contains(string(r.Output), testPassword) {
+		t.Fatal(j)
 	}
 
-	// Go mode: nobody approved, nothing answers.
+	// Read-only, approval mode, nobody approved: prompts not answered.
+	b = newBench(t)
+	b.submitAccepting("show clock")
+	if !slices.Equal(b.opener.accepts, []bool{false}) {
+		t.Fatalf("read-only accepts %v", b.opener.accepts)
+	}
+
+	// Go mode: answered without a human; a hard batch still waits.
 	b = newBench(t)
 	EnableGo(context.Background(), b.d, b.key, b.user, b.user, time.Hour)
-	b.opener.confirms["copy running-config startup-config"] = 1
-	r = b.mustSubmit("copy running-config startup-config", "startup-config")
-	if r.Status != StatusFailed || r.Error != ErrorConfirmPrompt || len(b.opener.answered) != 0 ||
-		!slices.Equal(b.opener.ran, []string{"copy running-config startup-config"}) {
-		t.Fatalf("Go mode: %s %q ran %q answered %q", r.Status, r.Error, b.opener.ran, b.opener.answered)
+	b.opener.prompts["copy running-config startup-config"] = []aide.Prompt{{Text: "Destination filename [startup-config]?"}}
+	r = b.submitAccepting("copy running-config startup-config")
+	if r.Status != StatusDone || !slices.Equal(b.opener.accepts, []bool{true}) {
+		t.Fatalf("Go mode: %s %q accepts %v", r.Status, r.Error, b.opener.accepts)
+	}
+	if r = b.submitAccepting("reload"); r.Status != StatusPending || b.opener.opened() != 1 {
+		t.Fatalf("hard in Go mode: %s, opened %d", r.Status, b.opener.opened())
 	}
 }
 
@@ -589,11 +638,11 @@ func TestGoExpiredBeforeRunning(t *testing.T) {
 	}
 }
 
-// TestStopsOnPrompts: a password or confirmation prompt, a timeout: the
+// TestStopsOnPrompts: a credential, confirmation or unknown prompt, a timeout: the
 // session is closed, the request failed, the rest of the batch not run.
 func TestStopsOnPrompts(t *testing.T) {
 	for err, want := range map[error]string{aide.ErrPasswordPrompt: ErrorPasswordPrompt, aide.ErrConfirmPrompt: ErrorConfirmPrompt,
-		aide.ErrTimeout: ErrorTimeout, errors.New("eof " + testPassword): ErrorConnectionLost} {
+		aide.ErrUnknownPrompt: ErrorUnknownPrompt, aide.ErrTimeout: ErrorTimeout, errors.New("eof " + testPassword): ErrorConnectionLost} {
 		b := newBench(t)
 		b.opener.errs["show interfaces"] = err
 		r := b.mustSubmit("show version", "show interfaces", "show clock")

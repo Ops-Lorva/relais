@@ -16,6 +16,7 @@
 <div class="card"><h2>{{t "clirequests.card.request"}}</h2><div class="rows">
 <div><span>{{t "clirequests.field.requested_by"}}</span><span>{{or $v.Owner "—"}} <span class="muted">· {{t "clirequests.field.key" $v.Key}}</span></span></div>
 <div><span>{{t "clirequests.field.mode"}}</span><span>{{t (print "clirequests.mode." .Mode)}}</span></div>
+<div><span>{{t "clirequests.field.accept_prompts"}}</span><span>{{if .AcceptPrompts}}{{t "clirequests.accept_prompts.yes"}}{{else}}{{t "clirequests.accept_prompts.no"}}{{end}}</span></div>
 <div><span>{{t "clirequests.field.created"}}</span><span>{{date .CreatedAt}}</span></div>
 {{- if $v.Pending}}<div><span>{{t "clirequests.field.expires"}}</span><span>{{date .ExpiresAt}}</span></div>{{end}}
 {{- if .DecidedBy}}<div><span>{{if eq (print .Status) "refused"}}{{t "clirequests.field.refused_by"}}{{else}}{{t "clirequests.field.approved_by"}}{{end}}</span><span>{{or $v.DecidedBy "—"}} <span class="muted">· {{date .DecidedAt}}</span></span></div>{{end}}
@@ -36,7 +37,8 @@
 {{- if $v.Results}}
 <div class="card" style="margin-top:14px"><h2>{{t "clirequests.card.output"}}</h2>
 {{- range $v.Results}}
-<div class="rows"><div><span class="mono">{{.Command}}</span><span>{{if .Answer}}<span class="badge">{{t "clirequests.result.answer"}}</span> {{end}}{{if .Truncated}}<span class="badge">{{t "clirequests.result.truncated"}}</span> {{end}}{{with .Error}}<span class="badge ko">{{t (print "clirequests.failure." .)}}</span> {{end}}<span class="muted">{{.DurationMS}} ms</span></span></div></div>
+<div class="rows"><div><span class="mono">{{.Command}}</span><span>{{if .Truncated}}<span class="badge">{{t "clirequests.result.truncated"}}</span> {{end}}{{with .Error}}<span class="badge ko">{{t (print "clirequests.failure." .)}}</span> {{end}}<span class="muted">{{.DurationMS}} ms</span></span></div></div>
+{{- range .Prompts}}<div class="rows"><div><span class="mono">{{.Prompt}}</span><span><span class="badge">{{t "clirequests.result.answered" .Answered}}</span></span></div></div>{{end}}
 {{- if .Output}}<pre class="term">{{range .Output}}{{.}}
 {{end}}</pre>{{end}}
 {{- end}}

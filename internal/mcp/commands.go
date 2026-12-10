@@ -35,7 +35,7 @@ var commandCatalogue = []outil{
 		Description: "List the equipment of a site that a Relais box can reach to run commands: equipment id, name, address, connection (ssh:/telnet: address declared on the box by a human), box and whether it is online, detected platform, and the id of the equipment's credential.",
 		InputSchema: schema(map[string]any{"site_id": proprieteSite}, "site_id"), faire: listCommandTargets},
 	{Name: "run_commands", Title: "Run commands", writes: true, destructive: true, repeatable: true, openWorld: true,
-		Description: "Run a batch of command lines on one piece of equipment, in one session through the site's box. Read-only commands run at once; any other batch waits for a human to approve it in the hub, unless the key is in Go mode; some lines always wait for a human. The result says what happened: ran (with the scrubbed output of each command), waiting for approval (with the reason of each line), refused, or failed (with an error code). In a batch a human approved, the lines after a command that asks for a confirmation answer it.",
+		Description: "Run a batch of command lines on one piece of equipment, in one session through the site's box. Read-only commands run at once; any other batch waits for a human to approve it in the hub, unless the key is in Go mode; some lines always wait for a human. The result says what happened: ran (with the scrubbed output of each command), waiting for approval (with the reason of each line), refused, or failed (with an error code). No line is ever sent as the answer to a question of the device: set accept_prompts for the hub to answer confirmations and defaults itself (after a human approval or in Go mode), never a password, secret or user name.",
 		InputSchema: schema(map[string]any{"site_id": proprieteSite, "equipment_id": equipmentIDProperty,
 			"commands": map[string]any{"type": "array", "minItems": 1, "maxItems": 20, "description": "Command lines, in order: printable ASCII, 512 characters each at most.",
 				"items": map[string]any{"type": "string", "minLength": 1, "maxLength": 512}},
@@ -45,7 +45,8 @@ var commandCatalogue = []outil{
 			"include":         map[string]any{"type": "string", "maxLength": 200, "description": "Regular expression (RE2) applied by the hub to the scrubbed output: only matching lines are returned."},
 			"timeout_seconds": boundedInt("Seconds each command may take (1 to 120, default 30).", 1, 120),
 			"wait_seconds":    waitProperty,
-			"purpose":         map[string]any{"type": "string", "maxLength": 500, "description": "Why these commands, shown to the human who approves them."}},
+			"purpose":         map[string]any{"type": "string", "maxLength": 500, "description": "Why these commands, shown to the human who approves them."},
+			"accept_prompts":  map[string]any{"type": "boolean", "default": false, "description": "Answer the device's confirmations ([confirm], [y/n], [yes/no]: yes) and accept the defaults in brackets, once a human approved the batch or in Go mode; each answered prompt is reported. Default false: any prompt fails the request (confirm_prompt)."}},
 			"site_id", "equipment_id", "commands"),
 		faire: runCommands},
 	{Name: "get_command_result", Title: "Command result",
@@ -130,8 +131,9 @@ var failures = map[string]string{
 	clirequests.ErrorAuth:           "the device refused the credential",
 	clirequests.ErrorUnsupported:    "this platform is not supported on this connection",
 	clirequests.ErrorUnreachable:    "the device could not be reached, or its login did not complete",
-	clirequests.ErrorPasswordPrompt: "the device asked for a password during a command; the hub never answers one",
-	clirequests.ErrorConfirmPrompt:  "the device asked for a confirmation; only a batch approved by a human answers it, with its following lines",
+	clirequests.ErrorPasswordPrompt: "the device asked for a password, secret, key, login or user name during a command; the hub never answers one",
+	clirequests.ErrorConfirmPrompt:  "the device asked for a confirmation or a default; the hub answers it only with accept_prompts, after a human approval or in Go mode",
+	clirequests.ErrorUnknownPrompt:  "the device asked a question the hub does not recognise; it never answers one",
 	clirequests.ErrorTimeout:        "a command did not end in time",
 	clirequests.ErrorConnectionLost: "the connection to the device was lost",
 	clirequests.ErrorInternal:       "internal error",
@@ -147,25 +149,26 @@ type commandLine struct {
 
 // commandRequest is a request as the model reads it.
 type commandRequest struct {
-	RequestID   string                      `json:"request_id"`
-	Status      string                      `json:"status"`
-	Outcome     string                      `json:"outcome"`
-	Message     string                      `json:"message"`
-	SiteID      int64                       `json:"site_id"`
-	EquipmentID int64                       `json:"equipment_id"`
-	Connection  string                      `json:"connection"`
-	Mode        string                      `json:"mode"`
-	Class       string                      `json:"class"`
-	Lines       []commandLine               `json:"lines"`
-	CreatedAt   string                      `json:"created_at"`
-	ExpiresAt   string                      `json:"expires_at,omitempty"`
-	ApproveAt   string                      `json:"approve_at,omitempty"`
-	ApprovedBy  string                      `json:"approved_by,omitempty"`
-	RefusedBy   string                      `json:"refused_by,omitempty"`
-	Error       string                      `json:"error,omitempty"`
-	Truncated   bool                        `json:"truncated,omitempty"`
-	Results     []clirequests.CommandResult `json:"results,omitempty"`
-	Notice      string                      `json:"notice,omitempty"`
+	RequestID     string                      `json:"request_id"`
+	Status        string                      `json:"status"`
+	Outcome       string                      `json:"outcome"`
+	Message       string                      `json:"message"`
+	SiteID        int64                       `json:"site_id"`
+	EquipmentID   int64                       `json:"equipment_id"`
+	Connection    string                      `json:"connection"`
+	Mode          string                      `json:"mode"`
+	AcceptPrompts bool                        `json:"accept_prompts"`
+	Class         string                      `json:"class"`
+	Lines         []commandLine               `json:"lines"`
+	CreatedAt     string                      `json:"created_at"`
+	ExpiresAt     string                      `json:"expires_at,omitempty"`
+	ApproveAt     string                      `json:"approve_at,omitempty"`
+	ApprovedBy    string                      `json:"approved_by,omitempty"`
+	RefusedBy     string                      `json:"refused_by,omitempty"`
+	Error         string                      `json:"error,omitempty"`
+	Truncated     bool                        `json:"truncated,omitempty"`
+	Results       []clirequests.CommandResult `json:"results,omitempty"`
+	Notice        string                      `json:"notice,omitempty"`
 }
 
 func rfc3339(t int64) string {
@@ -179,7 +182,7 @@ func rfc3339(t int64) string {
 // in plain words, scrubbed lines and output.
 func toCommandRequest(ctx context.Context, d *app.Deps, r *clirequests.Request) (commandRequest, error) {
 	x := commandRequest{RequestID: r.ID, Status: string(r.Status), SiteID: r.SiteID, EquipmentID: r.EquipmentID, Connection: r.Connection,
-		Mode: r.Mode, Class: r.Class.String(), CreatedAt: rfc3339(r.CreatedAt), Error: r.Error, Truncated: r.Truncated, Lines: []commandLine{}}
+		Mode: r.Mode, AcceptPrompts: r.AcceptPrompts, Class: r.Class.String(), CreatedAt: rfc3339(r.CreatedAt), Error: r.Error, Truncated: r.Truncated, Lines: []commandLine{}}
 	for i, c := range r.CommandsShown {
 		l := commandLine{Line: i + 1, Command: c}
 		if i < len(r.Classification) {
@@ -280,6 +283,7 @@ func runCommands(ctx context.Context, d *app.Deps, u *app.Utilisateur, raw json.
 		TimeoutSeconds *int     `json:"timeout_seconds"`
 		WaitSeconds    *int     `json:"wait_seconds"`
 		Purpose        string   `json:"purpose"`
+		AcceptPrompts  bool     `json:"accept_prompts"`
 	}
 	if err := lireArguments(raw, &a); err != nil {
 		return nil, err
@@ -291,7 +295,7 @@ func runCommands(ctx context.Context, d *app.Deps, u *app.Utilisateur, raw json.
 		return nil, errOutil("invalid arguments: equipment_id is required")
 	}
 	s := clirequests.Submission{APIKeyID: apiKeyOf(ctx), SiteID: *a.SiteID, EquipmentID: *a.EquipmentID, BoxID: a.BoxID, Protocol: a.Protocol,
-		CredentialID: a.CredentialID, Commands: a.Commands, Include: a.Include, Purpose: a.Purpose, Wait: clirequests.DefaultWait}
+		CredentialID: a.CredentialID, Commands: a.Commands, Include: a.Include, Purpose: a.Purpose, AcceptPrompts: a.AcceptPrompts, Wait: clirequests.DefaultWait}
 	if a.TimeoutSeconds != nil {
 		if *a.TimeoutSeconds < 1 || *a.TimeoutSeconds > int(clirequests.MaxCommandTimeout/time.Second) {
 			return nil, errOutil("invalid arguments: timeout_seconds from 1 to 120")

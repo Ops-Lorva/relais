@@ -218,9 +218,37 @@ func TestCommandToolAnnotations(t *testing.T) {
 			t.Errorf("%s not in the catalogue", n)
 		}
 	}
-	for _, s := range []string{"Read-only", "human", "Go mode", "ask", "scrubbed", "never"} {
+	for _, s := range []string{"Read-only", "human", "Go mode", "ask", "scrubbed", "never", "accept_prompts"} {
 		if !strings.Contains(instructionsServeur, s) {
 			t.Errorf("instructions without %q", s)
 		}
+	}
+	if d := outilsParNom["run_commands"].Description; !strings.Contains(d, "accept_prompts") || strings.Contains(d, "lines after") {
+		t.Errorf("run_commands description: %s", d)
+	}
+}
+
+// TestRunCommandsAcceptPrompts: accept_prompts is a boolean, false by
+// default, stored with the request and returned; it does not spare a
+// batch its approval.
+func TestRunCommandsAcceptPrompts(t *testing.T) {
+	d, h := commandBench(t)
+	if p, _ := outilsParNom["run_commands"].InputSchema["properties"].(map[string]any)["accept_prompts"].(map[string]any); p["type"] != "boolean" {
+		t.Fatalf("schema: %v", p)
+	}
+	m := donnees(t, h, cleLea, "run_commands", map[string]any{"site_id": 1, "equipment_id": 21, "commands": []string{"conf t", "end"}})
+	if m["accept_prompts"] != false {
+		t.Fatalf("default: %v", m)
+	}
+	m = donnees(t, h, cleLea, "run_commands", map[string]any{"site_id": 1, "equipment_id": 21, "commands": []string{"reload"}, "accept_prompts": true})
+	if m["accept_prompts"] != true || m["outcome"] != "waiting_for_approval" || m["class"] != "hard" {
+		t.Fatalf("%v", m)
+	}
+	r, err := clirequests.Get(context.Background(), d, m["request_id"].(string))
+	if err != nil || !r.AcceptPrompts {
+		t.Fatalf("stored: %+v %v", r, err)
+	}
+	if text, isError := appeler(t, h, cleLea, "run_commands", map[string]any{"site_id": 1, "equipment_id": 21, "commands": []string{"end"}, "accept_prompts": "yes"}); !isError {
+		t.Fatalf("string accepted: %s", text)
 	}
 }

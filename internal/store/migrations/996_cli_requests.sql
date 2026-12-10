@@ -6,7 +6,9 @@
 -- (cliguard.Verdict); class: the batch's. mode: the key's mode when the
 -- request was made ('approval' or 'go'). decided_by, decided_at: who
 -- approved or refused it. output: sealed, already scrubbed. timeout: per
--- command, in seconds (0: the default).
+-- command, in seconds (0: the default). accept_prompts: the AI asked that
+-- confirmations and defaults be answered (after a human's approval or in
+-- Go mode only).
 CREATE TABLE cli_requests (
 	id             TEXT PRIMARY KEY,
 	user_id        INTEGER NOT NULL REFERENCES utilisateurs (id),
@@ -26,6 +28,7 @@ CREATE TABLE cli_requests (
 	purpose        TEXT NOT NULL DEFAULT '',
 	include        TEXT NOT NULL DEFAULT '',
 	timeout        INTEGER NOT NULL DEFAULT 0 CHECK (timeout BETWEEN 0 AND 120),
+	accept_prompts INTEGER NOT NULL DEFAULT 0 CHECK (accept_prompts IN (0, 1)),
 	status         TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'refused', 'expired', 'cancelled', 'running', 'done', 'failed')),
 	needs_approval INTEGER NOT NULL CHECK (needs_approval IN (0, 1)),
 	created_at     INTEGER NOT NULL,

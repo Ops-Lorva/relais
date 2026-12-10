@@ -86,6 +86,10 @@ type Submission struct {
 	// Include: RE2 applied by the hub to the scrubbed output, line by line.
 	Include string
 	Purpose string // shown to the approver as the AI's text
+	// AcceptPrompts: answer confirmations and defaults (aide.CLI.Run),
+	// once a human approved the batch or in Go mode; never a credential
+	// nor an unknown prompt, and it never spares a batch its approval.
+	AcceptPrompts bool
 	// Timeout per command (0: DefaultCommandTimeout); Wait: how long
 	// Submit waits for a running request to end (0: none).
 	Timeout, Wait time.Duration
@@ -146,7 +150,7 @@ func Submit(ctx context.Context, d *app.Deps, u *app.Utilisateur, s Submission) 
 	r := &Request{UserID: u.ID, APIKeyID: s.APIKeyID, SiteID: site, BoxID: t.box, EquipmentID: t.equipment.ID,
 		Address: t.address, Connection: t.connection, CredentialID: t.credential, Platform: string(t.platform),
 		Commands: s.Commands, CommandsShown: shown, Classification: verdicts, Class: class, Mode: mode,
-		Purpose: s.Purpose, Include: s.Include, Timeout: s.Timeout, NeedsApproval: needsApproval(class, goOn)}
+		Purpose: s.Purpose, Include: s.Include, Timeout: s.Timeout, AcceptPrompts: s.AcceptPrompts, NeedsApproval: needsApproval(class, goOn)}
 
 	e := executorOf(d)
 	if r.NeedsApproval {
@@ -400,11 +404,14 @@ func sameAddress(a, b string) bool {
 }
 
 // requested journals the request (actor: the key's owner), with the
-// commands' number only.
+// commands' number only, and accept_prompts when set.
 func requested(d *app.Deps, u *app.Utilisateur, r *Request, equipment string) {
 	how := "direct"
 	if r.NeedsApproval {
 		how = "approval"
+	}
+	if r.AcceptPrompts {
+		how += " · accept_prompts"
 	}
 	writeJournal(d, u.ID, u.Nom, r.BoxID, "journal.cli_requested",
 		fmt.Sprintf("#%d %s · %s · %s · %d · %s · %s", r.APIKeyID, r.ID, equipment, r.Connection, len(r.Commands), r.Class, how))

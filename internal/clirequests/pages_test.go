@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agent/aide"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
@@ -185,4 +186,33 @@ func TestApproveUnderElevation(t *testing.T) {
 	if body := w.do("GET", path, nil, w.user).Body.String(); strings.Contains(body, path+"/approve") {
 		t.Fatal("decision forms on a decided request")
 	}
+}
+
+// TestRequestPageAcceptPrompts: the approval page says whether the
+// device's prompts will be answered, and after the run which were, with
+// what.
+func TestRequestPageAcceptPrompts(t *testing.T) {
+	w := newWeb(t)
+	r := w.mustSubmit("conf t", "end")
+	if body := w.do("GET", "/activity/requests/"+r.ID, nil, w.user).Body.String(); !strings.Contains(body, "Questions de l&#39;équipement") ||
+		!strings.Contains(body, "Sans réponse") {
+		t.Fatalf("without accept_prompts:\n%s", body)
+	}
+	w.opener.prompts["copy running-config startup-config"] = []aide.Prompt{{Text: "Destination filename [startup-config]?"}}
+	r = w.submitAccepting("copy running-config startup-config")
+	path := "/activity/requests/" + r.ID
+	body := w.do("GET", path, nil, w.user).Body.String()
+	if !strings.Contains(body, "Répondues : confirmations et valeurs par défaut") {
+		t.Fatalf("with accept_prompts:\n%s", body)
+	}
+	noHelpParagraph(t, "page", body)
+	if res := w.do("POST", path+"/approve", url.Values{"elevation": {w.elevate(w.user)}}, w.user); res.Code != http.StatusSeeOther {
+		t.Fatalf("approve: %d %s", res.Code, res.Body)
+	}
+	w.final(r.ID)
+	body = w.do("GET", path, nil, w.user).Body.String()
+	if !strings.Contains(body, "Destination filename [startup-config]?") || !strings.Contains(body, "répondu : Enter") {
+		t.Fatalf("after the run:\n%s", body)
+	}
+	noHelpParagraph(t, "page after the run", body)
 }

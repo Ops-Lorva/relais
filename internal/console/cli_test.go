@@ -56,11 +56,11 @@ func TestOpenCLIRunsAndRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := cli.Run("show clock", nil, 5*time.Second, 1<<16)
+	out, err := cli.Run("show clock", false, 5*time.Second, 1<<16)
 	if err != nil || !slices.Equal(out.Lines, []string{"*10:00:00.000 UTC Thu Dec 10 2026"}) {
 		t.Fatalf("%v %q", err, out.Lines)
 	}
-	out, err = cli.Run("show leak", nil, 5*time.Second, 1<<16)
+	out, err = cli.Run("show leak", false, 5*time.Second, 1<<16)
 	if err != nil || len(out.Lines) != 1 || strings.Contains(out.Lines[0], mdpSSH) {
 		t.Fatalf("%v %q", err, out.Lines)
 	}
@@ -118,7 +118,7 @@ func TestOpenCLIPasswordPromptStops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cli.Run("enable", nil, 5*time.Second, 1<<16); !errors.Is(err, aide.ErrPasswordPrompt) {
+	if _, err := cli.Run("enable", false, 5*time.Second, 1<<16); !errors.Is(err, aide.ErrPasswordPrompt) {
 		t.Fatalf("%v", err)
 	}
 	cli.Close(context.Background())
@@ -227,7 +227,7 @@ func TestOpenCLILinuxSkipsLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := cli.Run("uptime", nil, 5*time.Second, 1<<16)
+	out, err := cli.Run("uptime", false, 5*time.Second, 1<<16)
 	if err != nil || !slices.Equal(out.Lines, []string{" 10:00:00 up 3 days,  1 user"}) {
 		t.Fatalf("%v %q", err, out.Lines)
 	}
@@ -320,7 +320,7 @@ func TestOpenCLITelnet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := cli.Run("show clock", nil, 5*time.Second, 1<<16)
+	out, err := cli.Run("show clock", false, 5*time.Second, 1<<16)
 	if err != nil || !slices.Equal(out.Lines, []string{"*10:00:00.000 UTC"}) {
 		t.Fatalf("%v %q", err, out.Lines)
 	}

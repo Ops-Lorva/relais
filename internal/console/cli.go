@@ -247,7 +247,7 @@ func (s *CLISession) start(kind string, p cliguard.Platform, secrets map[string]
 		return ErrCLIUnreachable
 	}
 	for _, cmd := range cliguard.PagerCommands(p) {
-		if _, err := s.cli.Run(cmd, nil, cliLogin, cliMaxSetup); err != nil {
+		if _, err := s.cli.Run(cmd, false, cliLogin, cliMaxSetup); err != nil {
 			return ErrCLIUnreachable
 		}
 	}
@@ -399,9 +399,10 @@ func (t *recordedStream) Write(p []byte) (int, error) { return t.w.Write(p) }
 func (t *recordedStream) Close() error                { return t.s.closeTransport() }
 
 // Run runs one command line: see aide.CLI.Run. After ErrPasswordPrompt,
-// ErrConfirmPrompt or ErrTimeout, the session is out of step: close it.
-func (s *CLISession) Run(cmd string, answers []string, timeout time.Duration, maxBytes int) (aide.Output, error) {
-	return s.cli.Run(cmd, answers, timeout, maxBytes)
+// ErrConfirmPrompt, ErrUnknownPrompt or ErrTimeout, the session is out of
+// step: close it.
+func (s *CLISession) Run(cmd string, acceptPrompts bool, timeout time.Duration, maxBytes int) (aide.Output, error) {
+	return s.cli.Run(cmd, acceptPrompts, timeout, maxBytes)
 }
 
 // Scrubber returns a new scrubber of this session's output: it also masks

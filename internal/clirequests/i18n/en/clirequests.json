@@ -2,5 +2,6 @@
   "journal.cli_requested": "Requests commands on a device (API key)",
   "journal.cli_approved": "Approves a command request",
   "journal.cli_refused": "Refuses a command request",
-  "journal.cli_ran": "Runs a command on a device (API key)"
+  "journal.cli_ran": "Runs a command on a device (API key)",
+  "journal.cli_prompt_answered": "Answers a device prompt (API key)"
 }

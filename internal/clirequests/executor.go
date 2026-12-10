@@ -69,6 +69,7 @@ const (
 	ErrorUnreachable    = "unreachable"
 	ErrorPasswordPrompt = "password_prompt"
 	ErrorConfirmPrompt  = "confirm_prompt"
+	ErrorUnknownPrompt  = "unknown_prompt"
 	ErrorTimeout        = "timeout"
 	ErrorConnectionLost = "connection_lost"
 	ErrorInternal       = "internal"
@@ -76,16 +77,22 @@ const (
 
 // CommandResult is the result of one command of a request: its line as
 // shown (scrubbed), the device's output (scrubbed, then filtered by
-// include), whether it was cut, its error. Answer: the line was not run
-// as a command but sent as the answer to a confirmation the previous
-// command asked for (a batch a human approved).
+// include), the prompts answered (accept_prompts), whether it was cut,
+// its error.
 type CommandResult struct {
-	Command    string   `json:"command"`
-	Output     []string `json:"device_output"`
-	Answer     bool     `json:"answer,omitempty"`
-	Truncated  bool     `json:"truncated,omitempty"`
-	Error      string   `json:"error,omitempty"`
-	DurationMS int64    `json:"duration_ms"`
+	Command    string           `json:"command"`
+	Output     []string         `json:"device_output"`
+	Prompts    []AnsweredPrompt `json:"prompts_answered,omitempty"`
+	Truncated  bool             `json:"truncated,omitempty"`
+	Error      string           `json:"error,omitempty"`
+	DurationMS int64            `json:"duration_ms"`
+}
+
+// AnsweredPrompt is a prompt the driver answered: its text, scrubbed, and
+// what was sent ("y", "yes", or "Enter").
+type AnsweredPrompt struct {
+	Prompt   string `json:"prompt"`
+	Answered string `json:"answered"`
 }
 
 // Results decodes the output of a request that ran; nil before.
@@ -101,7 +108,7 @@ func (r *Request) Results() ([]CommandResult, error) {
 // cliSession is what the executor needs of an open command line
 // (console.CLISession).
 type cliSession interface {
-	Run(cmd string, answers []string, timeout time.Duration, maxBytes int) (aide.Output, error)
+	Run(cmd string, acceptPrompts bool, timeout time.Duration, maxBytes int) (aide.Output, error)
 	Scrubber() *scrub.Scrubber
 	Close(ctx context.Context) error
 	SessionID() int64
@@ -421,6 +428,8 @@ func runError(err error) string {
 		return ErrorPasswordPrompt
 	case errors.Is(err, aide.ErrConfirmPrompt):
 		return ErrorConfirmPrompt
+	case errors.Is(err, aide.ErrUnknownPrompt):
+		return ErrorUnknownPrompt
 	case errors.Is(err, aide.ErrTimeout):
 		return ErrorTimeout
 	}
@@ -429,9 +438,10 @@ func runError(err error) string {
 
 // run executes running request id, whose slot the caller holds: checks,
 // session, commands one by one (stopping at the first error), scrubbed
-// and filtered output, journal. In a batch a human approved, the lines
-// after a command answer its confirmations, in order; otherwise a
-// confirmation stops the batch.
+// and filtered output, journal. No line is ever sent as an answer: with
+// accept_prompts, in a batch a human approved or in Go mode, the driver
+// answers confirmations and defaults itself (each reported and
+// journaled); otherwise any prompt stops the batch.
 func (e *executor) run(ctx context.Context, d *app.Deps, id string) {
 	ctx, cancel := context.WithTimeout(ctx, MaxRunDuration)
 	defer cancel()
@@ -481,10 +491,11 @@ func (e *executor) run(ctx context.Context, d *app.Deps, id string) {
 	if timeout <= 0 || timeout > MaxCommandTimeout {
 		timeout = DefaultCommandTimeout
 	}
+	accept := r.AcceptPrompts && (r.DecidedBy != 0 || r.Mode == ModeGo)
 	var results []CommandResult
 	total, truncated, failure := 0, false, ""
-	for i := 0; i < len(r.Commands); i++ {
-		cmd, shown := r.Commands[i], r.CommandsShown[i]
+	for i, cmd := range r.Commands {
+		shown := r.CommandsShown[i]
 		writeJournal(d, u.ID, u.Nom, r.BoxID, "journal.cli_ran", id+" · "+cut(shown, maxJournalCommand))
 		res := CommandResult{Command: shown, Output: []string{}}
 		left := time.Until(deadline)
@@ -494,14 +505,18 @@ func (e *executor) run(ctx context.Context, d *app.Deps, id string) {
 			break
 		}
 		budget := max(0, min(MaxOutputPerCommand, MaxOutputPerRequest-total))
-		var answers []string
-		if r.DecidedBy != 0 {
-			answers = r.Commands[i+1:]
-		}
 		start := time.Now()
-		out, err := s.Run(cmd, answers, min(timeout, left), budget)
+		out, err := s.Run(cmd, accept, min(timeout, left), budget)
 		res.DurationMS = time.Since(start).Milliseconds()
 		sc := s.Scrubber()
+		for _, p := range out.Prompts {
+			a := AnsweredPrompt{Prompt: sc.Line(p.Text), Answered: p.Answer}
+			if a.Answered == "" {
+				a.Answered = "Enter"
+			}
+			res.Prompts = append(res.Prompts, a)
+			writeJournal(d, u.ID, u.Nom, r.BoxID, "journal.cli_prompt_answered", id+" · "+cut(a.Prompt, maxJournalCommand)+" → "+a.Answered)
+		}
 		size := 0
 		for _, l := range out.Lines {
 			l = sc.Line(l)
@@ -522,11 +537,6 @@ func (e *executor) run(ctx context.Context, d *app.Deps, id string) {
 			res.Error, failure = runError(err), runError(err)
 		}
 		results = append(results, res)
-		for _, a := range r.CommandsShown[i+1 : i+1+min(out.Answered, len(answers))] {
-			writeJournal(d, u.ID, u.Nom, r.BoxID, "journal.cli_ran", id+" · "+cut(a, maxJournalCommand))
-			results = append(results, CommandResult{Command: a, Output: []string{}, Answer: true})
-		}
-		i += min(out.Answered, len(answers))
 		if failure != "" {
 			break
 		}

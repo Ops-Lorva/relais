@@ -34,6 +34,20 @@ func scriptedDevice(rw io.ReadWriter, outputs map[string]string, got chan<- stri
 		case "ask-pass":
 			w("Password: ")
 			continue
+		case "ask-pass-q", "ask-secret", "ask-user", "ask-unknown", "ask-empty-default":
+			w(map[string]string{"ask-pass-q": "Change the enable password?", "ask-secret": "Enter secret: ", "ask-user": "Username: ",
+				"ask-unknown": "Choose a slot: ", "ask-empty-default": "Address or name of remote host []? "}[l])
+			continue
+		case "save-reload", "erase-yn":
+			w(map[string]string{"save-reload": "System configuration has been modified. Save? [yes/no]: ", "erase-yn": "Erase all files (y/n)? "}[l])
+			a, err := r.lire()
+			if err != nil {
+				return
+			}
+			if got != nil {
+				got <- a
+			}
+			w(a + "\r\ndone after " + a + "\r\n")
 		case "reload":
 			w("Proceed with reload? [confirm]")
 			a, err := r.lire()
@@ -89,11 +103,11 @@ func cliOn(t *testing.T, outputs map[string]string) (*CLI, chan string) {
 
 func TestCLIRun(t *testing.T) {
 	c, _ := cliOn(t, map[string]string{"show clock": "12:00:00.000 UTC Thu Dec 10 2026\r\n", "show version": "IOS 17\r\nUptime 3 days\r\n"})
-	out, err := c.Run("show clock", nil, 5*time.Second, 1<<16)
+	out, err := c.Run("show clock", false, 5*time.Second, 1<<16)
 	if err != nil || !slices.Equal(out.Lines, []string{"12:00:00.000 UTC Thu Dec 10 2026"}) || out.Truncated {
 		t.Fatalf("show clock: %+v %v", out, err)
 	}
-	out, err = c.Run("show version", nil, 5*time.Second, 1<<16)
+	out, err = c.Run("show version", false, 5*time.Second, 1<<16)
 	if err != nil || !slices.Equal(out.Lines, []string{"IOS 17", "Uptime 3 days"}) {
 		t.Fatalf("show version: %+v %v", out, err)
 	}
@@ -103,7 +117,7 @@ func TestCLIRun(t *testing.T) {
 // silence, does not end the output; the learned prompt does, in any mode.
 func TestCLIFakePrompt(t *testing.T) {
 	c, _ := cliOn(t, nil)
-	out, err := c.Run("fake-prompt", nil, 10*time.Second, 1<<16)
+	out, err := c.Run("fake-prompt", false, 10*time.Second, 1<<16)
 	if err != nil || !slices.Equal(out.Lines, []string{"line1", "other#", "line2", "sw1(config)#", "line3"}) {
 		t.Fatalf("%+v %v", out, err)
 	}
@@ -111,48 +125,81 @@ func TestCLIFakePrompt(t *testing.T) {
 
 func TestCLIPasswordPromptStops(t *testing.T) {
 	c, _ := cliOn(t, nil)
-	out, err := c.Run("ask-pass", nil, 5*time.Second, 1<<16)
+	out, err := c.Run("ask-pass", false, 5*time.Second, 1<<16)
 	if !errors.Is(err, ErrPasswordPrompt) || len(out.Lines) == 0 || out.Lines[len(out.Lines)-1] != "Password: " {
 		t.Fatalf("%+v %v", out, err)
 	}
-	// Never answered, even with answers left.
-	c, got := cliOn(t, nil)
-	out, err = c.Run("ask-pass", []string{"guess"}, 5*time.Second, 1<<16)
-	if !errors.Is(err, ErrPasswordPrompt) || out.Answered != 0 {
-		t.Fatalf("with answers: %+v %v", out, err)
-	}
-	time.Sleep(3 * calme)
-	for len(got) > 0 {
-		if l := <-got; l == "guess" {
-			t.Fatal("password prompt answered")
+}
+
+// TestCLISensitivePromptsNeverAnswered: a prompt that mentions a
+// password, a secret, a key, a login or a user name is never answered,
+// even when prompts are accepted; the next command is not sent as its
+// answer either.
+func TestCLISensitivePromptsNeverAnswered(t *testing.T) {
+	for _, cmd := range []string{"ask-pass", "ask-pass-q", "ask-secret", "ask-user"} {
+		c, got := cliOn(t, nil)
+		out, err := c.Run(cmd, true, 5*time.Second, 1<<16)
+		if !errors.Is(err, ErrPasswordPrompt) || len(out.Prompts) != 0 {
+			t.Fatalf("%s: %+v %v", cmd, out, err)
+		}
+		time.Sleep(3 * calme)
+		var sent []string
+		for len(got) > 0 {
+			sent = append(sent, <-got)
+		}
+		if !slices.Equal(sent, []string{"", cmd}) {
+			t.Fatalf("%s: sent %q", cmd, sent)
 		}
 	}
 }
 
-// TestCLIConfirm: without answers a confirmation stops; with them, they
-// are sent in order.
+// TestCLIUnknownPrompt: a prompt the driver does not recognise is never
+// answered, even when prompts are accepted.
+func TestCLIUnknownPrompt(t *testing.T) {
+	for _, cmd := range []string{"ask-unknown", "ask-empty-default"} {
+		c, got := cliOn(t, nil)
+		out, err := c.Run(cmd, true, 5*time.Second, 1<<16)
+		if !errors.Is(err, ErrUnknownPrompt) || len(out.Prompts) != 0 {
+			t.Fatalf("%s: %+v %v", cmd, out, err)
+		}
+		time.Sleep(3 * calme)
+		var sent []string
+		for len(got) > 0 {
+			sent = append(sent, <-got)
+		}
+		if !slices.Equal(sent, []string{"", cmd}) {
+			t.Fatalf("%s: sent %q", cmd, sent)
+		}
+	}
+}
+
+// TestCLIConfirm: without acceptPrompts a confirmation stops; with it, a
+// confirmation is answered affirmatively in its own form and a default
+// in brackets is accepted with Enter, each prompt reported.
 func TestCLIConfirm(t *testing.T) {
-	c, _ := cliOn(t, nil)
-	if _, err := c.Run("reload", nil, 5*time.Second, 1<<16); !errors.Is(err, ErrConfirmPrompt) {
-		t.Fatalf("no answers: %v", err)
+	for _, cmd := range []string{"reload", "copy run start", "save-reload", "erase-yn"} {
+		c, _ := cliOn(t, nil)
+		if out, err := c.Run(cmd, false, 5*time.Second, 1<<16); !errors.Is(err, ErrConfirmPrompt) || len(out.Prompts) != 0 {
+			t.Fatalf("%s not accepted: %+v %v", cmd, out, err)
+		}
 	}
 	c, got := cliOn(t, nil)
-	out, err := c.Run("copy run start", []string{""}, 5*time.Second, 1<<16)
-	if err != nil || out.Lines[len(out.Lines)-1] != "[OK]" {
-		t.Fatalf("%+v %v", out, err)
-	}
-	if out.Answered != 1 {
-		t.Fatalf("answered %d", out.Answered)
-	}
-	out, err = c.Run("reload", []string{"y", "show clock"}, 5*time.Second, 1<<16)
-	if err != nil || !slices.Contains(out.Lines, "reloading after y") || out.Answered != 1 {
-		t.Fatalf("%+v %v", out, err)
+	for _, x := range []struct{ cmd, prompt, answer, last string }{
+		{"copy run start", "Destination filename [startup-config]?", "", "[OK]"},
+		{"reload", "Proceed with reload? [confirm]", "", "reloading after "},
+		{"save-reload", "System configuration has been modified. Save? [yes/no]:", "yes", "done after yes"},
+		{"erase-yn", "Erase all files (y/n)?", "y", "done after y"},
+	} {
+		out, err := c.Run(x.cmd, true, 5*time.Second, 1<<16)
+		if err != nil || out.Lines[len(out.Lines)-1] != x.last || !slices.Equal(out.Prompts, []Prompt{{Text: x.prompt, Answer: x.answer}}) {
+			t.Fatalf("%s: %+v %v", x.cmd, out, err)
+		}
 	}
 	var sent []string
 	for len(got) > 0 {
 		sent = append(sent, <-got)
 	}
-	if !slices.Equal(sent, []string{"", "copy run start", "", "reload", "y"}) {
+	if !slices.Equal(sent, []string{"", "copy run start", "", "reload", "", "save-reload", "yes", "erase-yn", "y"}) {
 		t.Fatalf("sent %q", sent)
 	}
 }
@@ -161,11 +208,11 @@ func TestCLIConfirm(t *testing.T) {
 // step for the next command.
 func TestCLIMaxBytes(t *testing.T) {
 	c, _ := cliOn(t, map[string]string{"show clock": "noon\r\n"})
-	out, err := c.Run("big", nil, 5*time.Second, 100)
+	out, err := c.Run("big", false, 5*time.Second, 100)
 	if err != nil || !out.Truncated || len(strings.Join(out.Lines, "\n")) > 100 {
 		t.Fatalf("%d lines, truncated %v, %v", len(out.Lines), out.Truncated, err)
 	}
-	out, err = c.Run("show clock", nil, 5*time.Second, 100)
+	out, err = c.Run("show clock", false, 5*time.Second, 100)
 	if err != nil || !slices.Equal(out.Lines, []string{"noon"}) {
 		t.Fatalf("after truncation: %+v %v", out, err)
 	}
@@ -182,7 +229,7 @@ func TestCLITimeout(t *testing.T) {
 	if _, err := c.LearnPrompt(nil, 2*time.Second); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Run("show clock", nil, 500*time.Millisecond, 100); !errors.Is(err, ErrTimeout) {
+	if _, err := c.Run("show clock", false, 500*time.Millisecond, 100); !errors.Is(err, ErrTimeout) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -192,11 +239,11 @@ func TestCLITimeout(t *testing.T) {
 func TestCLIMask(t *testing.T) {
 	c, _ := cliOn(t, map[string]string{"show snmp": "community s3cr3t-community\r\n"})
 	c.Mask("s3cr3t-community")
-	out, err := c.Run("show snmp", nil, 5*time.Second, 1<<16)
+	out, err := c.Run("show snmp", false, 5*time.Second, 1<<16)
 	if err != nil || !slices.Equal(out.Lines, []string{"community " + Masque}) {
 		t.Fatalf("%+v %v", out, err)
 	}
-	if _, err := c.Run("bad\nline", nil, time.Second, 100); err == nil {
+	if _, err := c.Run("bad\nline", false, time.Second, 100); err == nil {
 		t.Fatal("line with LF sent")
 	}
 }
@@ -217,10 +264,10 @@ func TestCLITelnetLogin(t *testing.T) {
 	if p, err := c.LearnPrompt(nil, 5*time.Second); err != nil || p != "Switch#" {
 		t.Fatalf("prompt %q %v", p, err)
 	}
-	if _, err := c.Run("terminal length 0", nil, 5*time.Second, 1<<16); err != nil {
+	if _, err := c.Run("terminal length 0", false, 5*time.Second, 1<<16); err != nil {
 		t.Fatal(err)
 	}
-	out, err := c.Run("show run", nil, 5*time.Second, 1<<16)
+	out, err := c.Run("show run", false, 5*time.Second, 1<<16)
 	if err != nil || len(out.Lines) != 26 || out.Lines[0] != "ligne 1" || out.Lines[25] != "end" {
 		t.Fatalf("%+v %v", out, err)
 	}
@@ -247,7 +294,7 @@ func TestCLIPaging(t *testing.T) {
 	if _, err := c.LearnPrompt(nil, 5*time.Second); err != nil {
 		t.Fatal(err)
 	}
-	out, err := c.Run("show run", nil, 5*time.Second, 1<<16)
+	out, err := c.Run("show run", false, 5*time.Second, 1<<16)
 	if err != nil || len(out.Lines) != 26 || out.Lines[25] != "end" {
 		t.Fatalf("%q %v", out.Lines, err)
 	}
