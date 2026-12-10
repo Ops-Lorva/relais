@@ -26,7 +26,6 @@ import (
 	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/docsite"
 	"github.com/Ops-Lorva/relais/internal/droits"
-	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/identifiants"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/scrub"
@@ -69,6 +68,9 @@ var (
 	// ErrTooManyPending: the account already has MaxPendingPerUser
 	// requests waiting for a decision.
 	ErrTooManyPending = errors.New("clirequests: too many requests waiting for approval")
+	// ErrRateLimited: the key made MaxSubmitsPerWindow requests in the
+	// last SubmitWindow.
+	ErrRateLimited = errors.New("clirequests: too many requests, slow down")
 )
 
 // Submission is a command request as the AI makes it.
@@ -120,6 +122,11 @@ func Submit(ctx context.Context, d *app.Deps, u *app.Utilisateur, s Submission) 
 	if err := keyOf(ctx, d, s.APIKeyID, u.ID); err != nil {
 		return nil, err
 	}
+	if limited, err := rateLimited(ctx, d, s.APIKeyID); err != nil {
+		return nil, err
+	} else if limited {
+		return nil, ErrRateLimited
+	}
 	site := s.SiteID
 	if !auth.PeutVoirSite(u, &site) {
 		return nil, ErrNotFound
@@ -165,9 +172,7 @@ func Submit(ctx context.Context, d *app.Deps, u *app.Utilisateur, s Submission) 
 			return nil, err
 		}
 		requested(d, u, r, t.equipment.Nom)
-		box := r.BoxID
-		d.Evenements.Publier(evenements.Evenement{Type: evenements.CLIRequestPending, Quand: time.Now(), BoitierID: &box,
-			ActeurID: &u.ID, Acteur: u.Nom, Detail: map[string]string{"request": r.ID, "equipment": t.equipment.Nom}})
+		notifyPending(d, u, r, t.equipment.Nom)
 		return r, nil
 	}
 	release, ok := e.acquire(r.BoxID, r.Connection)

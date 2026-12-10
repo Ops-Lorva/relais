@@ -29,7 +29,6 @@ import (
 	"github.com/Ops-Lorva/relais/internal/console"
 	"github.com/Ops-Lorva/relais/internal/docsite"
 	"github.com/Ops-Lorva/relais/internal/droits"
-	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/identifiants"
 	"github.com/Ops-Lorva/relais/internal/scrub"
@@ -461,9 +460,7 @@ func (e *executor) run(ctx context.Context, d *app.Deps, id string) {
 			log.Printf("clirequests: %s: requeue: %v", id, err)
 			return
 		}
-		box := r.BoxID
-		d.Evenements.Publier(evenements.Evenement{Type: evenements.CLIRequestPending, Quand: time.Now(), BoitierID: &box,
-			ActeurID: &u.ID, Acteur: u.Nom, Detail: map[string]string{"request": id, "equipment": equipment.Nom}})
+		notifyPending(d, u, r, equipment.Nom)
 		return
 	case err != nil:
 		log.Printf("clirequests: %s: check: %v", id, err)

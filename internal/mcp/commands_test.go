@@ -252,3 +252,12 @@ func TestRunCommandsAcceptPrompts(t *testing.T) {
 		t.Fatalf("string accepted: %s", text)
 	}
 }
+
+// TestRunCommandsRateLimited: over the key's rate, the model is told
+// plainly to slow down.
+func TestRunCommandsRateLimited(t *testing.T) {
+	err := submitError(clirequests.ErrRateLimited)
+	if err == nil || !strings.Contains(err.Error(), "too many command requests") || !strings.Contains(err.Error(), "10 minutes") {
+		t.Fatalf("%v", err)
+	}
+}

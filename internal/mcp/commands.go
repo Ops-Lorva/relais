@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -110,6 +111,9 @@ func submitError(err error) error {
 		msg = "the box is offline"
 	case errors.Is(err, clirequests.ErrBusy):
 		msg = "busy: another run uses this box or connection; retry in a few seconds"
+	case errors.Is(err, clirequests.ErrRateLimited):
+		msg = fmt.Sprintf("too many command requests with this key: at most %d per %d minutes; wait before submitting again, and batch commands together",
+			clirequests.MaxSubmitsPerWindow, int(clirequests.SubmitWindow/time.Minute))
 	case errors.Is(err, clirequests.ErrTooManyPending):
 		msg = "too many requests of this account are waiting for approval: wait for a decision or cancel one"
 	default:
