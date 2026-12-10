@@ -44,6 +44,7 @@
   "ui.device.tunnel": "Tunnel",
   "ui.device.client_side": "Client side",
   "ui.device.profile": "Network profile",
+  "ui.device.lite": "lite",
   "ui.device.agent": "Agent",
   "ui.device.update": "update needed",
   "ui.device.signature": "Signing",

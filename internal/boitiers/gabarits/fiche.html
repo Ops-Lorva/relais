@@ -13,20 +13,21 @@
 </div>
 {{- if .Declarer}}
 <details class="conf" style="margin-top:10px"{{if .Saisie}} open{{end}}><summary class="btn sm">{{t "devices.conn.add_ssh"}}</summary><form class="inl" method="post" action="/devices/{{$id}}/connections/ssh" data-elevation><input class="in" name="adresse" placeholder="10.1.10.2" required aria-label="{{t "devices.conn.address"}}"{{with .Saisie}} value="{{.adresse}}" aria-invalid="true" autofocus{{end}}><input class="in court" name="port" value="{{with .Saisie}}{{.port}}{{else}}22{{end}}" inputmode="numeric" aria-label="{{t "devices.conn.port"}}"><button class="btn sm pri" type="submit">{{t "devices.conn.add"}}</button></form></details>{{end}}</div>
+{{- if not .Tete.Lite}}
 <div class="card"><h2>{{t "devices.ready.title"}}<span class="r">{{if .Pret}}<span class="badge ok">{{t "devices.ready.yes"}}</span>{{else}}<span class="badge ko">{{t "devices.ready.no"}}</span>{{end}}</span></h2><div class="rows">
 <div><span>{{t "ui.device.tunnel"}}</span><span>{{if .Manquant "tunnel"}}{{t "devices.ready.tunnel_off"}}{{else}}{{t "devices.ready.tunnel_on"}}{{end}}</span></div>
 {{- if .Manquant "site"}}<div><span>{{t "devices.col.site"}}</span><span>{{or .Tete.Site (t "devices.ready.none")}}</span></div>{{end}}
 {{- if .Manquant "profile"}}<div><span>{{t "devices.ready.profiles"}}</span><span>{{t "devices.ready.none"}}</span></div>{{end}}
 <div><span>{{t "devices.ready.planned"}}</span><span>{{or .Prevu (t "devices.ready.none")}}</span></div>
-<div><span>{{t "devices.ready.settings"}}</span><span>{{if .Manquant "settings"}}{{t "devices.ready.settings_off"}}{{else}}{{t "devices.ready.settings_on"}}{{end}}</span></div></div></div>
+<div><span>{{t "devices.ready.settings"}}</span><span>{{if .Manquant "settings"}}{{t "devices.ready.settings_off"}}{{else}}{{t "devices.ready.settings_on"}}{{end}}</span></div></div></div>{{end}}
 <div class="card"><h2>{{t "devices.admin.title"}}</h2><div class="rows">
 <div><span>{{t "devices.col.site"}}</span><span>{{if .Admin}}<form class="inl" method="post" action="/devices/{{$id}}/site"><select class="sel" name="site_id" aria-label="{{t "devices.col.site"}}">
 {{- $courant := .SiteCourant}}{{range .Sites}}<option value="{{.ID}}"{{if eq .ID $courant}} selected{{end}}>{{.Nom}}</option>{{end -}}
 </select><button class="btn sm" type="submit">{{t "devices.move"}}</button></form>{{else}}{{or .Tete.Site (t "devices.no_site")}}{{end}}</span></div>
-{{- with .Wifi}}
+{{- if not .Tete.Lite}}{{with .Wifi}}
 <div><span>{{t "devices.wifi.title"}}</span><span>{{if $a.Admin}}<form class="inl" method="post" action="/devices/{{$id}}/wifi" data-elevation><select class="sel" name="wifi_gestion" aria-label="{{t "devices.wifi.title"}}"><option value=""{{if eq .Surcharge ""}} selected{{end}}>{{t "devices.wifi.global" (t (print "devices.wifi." (or (and .GlobalActif "on") "off")))}}</option><option value="1"{{if eq .Surcharge "1"}} selected{{end}}>{{t "devices.wifi.override_on"}}</option><option value="0"{{if eq .Surcharge "0"}} selected{{end}}>{{t "devices.wifi.override"}}</option></select><button class="btn sm" type="submit">{{t "devices.wifi.apply"}}</button></form>
 {{- else}}{{if eq .Surcharge "0"}}{{t "devices.wifi.override"}}{{else if eq .Surcharge "1"}}{{t "devices.wifi.override_on"}}{{else}}{{t "devices.wifi.global" (t (print "devices.wifi." (or (and .GlobalActif "on") "off")))}}{{end}}{{end}}</span></div>
-<div><span>{{t "devices.wifi.state"}}</span><span>{{if .Coupe}}{{t "devices.wifi.off"}}{{else}}{{or .SSID "—"}}{{end}}</span></div>{{end}}
+<div><span>{{t "devices.wifi.state"}}</span><span>{{if .Coupe}}{{t "devices.wifi.off"}}{{else}}{{or .SSID "—"}}{{end}}</span></div>{{end}}{{end}}
 {{- if .Admin}}
 <div><span></span><span><details class="conf"><summary class="btn sm warn">{{t "devices.revoke"}}</summary><form method="post" action="/devices/{{$id}}/revoke"><input type="hidden" name="confirm" value="1"><button class="btn sm warn" type="submit">{{t "devices.revoke.confirm"}}</button></form></details></span></div>{{end}}
 </div></div>

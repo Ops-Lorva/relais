@@ -28,6 +28,7 @@ type teteBoitier struct {
 	Signature                                string
 	PeutAgir                                 bool
 	Terminal, Web, Outils                    bool
+	Lite                                     bool
 	Onglet                                   string
 }
 
@@ -202,5 +203,19 @@ func TestPanneauFermer(t *testing.T) {
 	}
 	if strings.Contains(html, "<img") {
 		t.Error("valeur d'adresse non échappée")
+	}
+}
+
+func TestBoxHeaderLiteComponent(t *testing.T) {
+	site := int64(1)
+	tb := teteBoitier{ID: 4, Nom: "Unifi-01", SiteID: &site, Site: "Clinique Nord", EnLigne: true, Version: "1.4.0",
+		Signature: "ui.device.trust.unknown", PeutAgir: true, Terminal: true, Outils: true, Lite: true, Onglet: "apercu"}
+	html := composant(t, "boitier", "/", tb)
+	dansLOrdre(t, html, `<span class="tape">Unifi-01</span>`, `Agent <b>1.4.0 <span class="badge">lite</span></b>`,
+		`href="/devices/4/terminal">Terminal</a>`, `href="/devices/4/tools">Outils</a>`, `href="/devices/4/history">Historique</a>`)
+	for _, absent := range []string{`/devices/4/scripts`, `/devices/4/network`, `/devices/4/web`, `/operations/new?device=4`} {
+		if strings.Contains(html, absent) {
+			t.Errorf("lite box header with %q:\n%s", absent, html)
+		}
 	}
 }

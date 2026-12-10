@@ -47,6 +47,8 @@ type boitier struct {
 	// agentproto.VersionAgentOperations and serves neither prepared operations
 	// nor rereads.
 	AgentSansOperations bool
+	// Lite: lite box (agentproto.ModeLite), without scripts.
+	Lite bool
 }
 
 // port is a console port of the box. NomConsole: chosen name, otherwise
@@ -120,8 +122,8 @@ func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, seul *int64) (
 		args = append(args, *seul)
 	}
 	rows, err := d.DB.QueryContext(ctx, `SELECT b.id, b.nom, b.site_id, IFNULL(s.nom, ''), IFNULL(b.ip_tunnel, ''), IFNULL(b.reseau_json, ''), b.vu_le,
-		IFNULL(b.profil_actif, ''), IFNULL(b.profil_etat, ''), IFNULL(b.version_agent, '')
-		FROM boitiers b LEFT JOIN sites s ON s.id = b.site_id WHERE `+filtre, args...)
+		IFNULL(b.profil_actif, ''), IFNULL(b.profil_etat, ''), IFNULL(b.version_agent, ''), b.mode = ?
+		FROM boitiers b LEFT JOIN sites s ON s.id = b.site_id WHERE `+filtre, append([]any{agentproto.ModeLite}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +134,7 @@ func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, seul *int64) (
 		var b boitier
 		var site sql.NullInt64
 		var reseau, version string
-		if err := rows.Scan(&b.ID, &b.Nom, &site, &b.Site, &b.IPTunnel, &reseau, &b.VuLe, &b.ProfilActif, &b.ProfilEtat, &version); err != nil {
+		if err := rows.Scan(&b.ID, &b.Nom, &site, &b.Site, &b.IPTunnel, &reseau, &b.VuLe, &b.ProfilActif, &b.ProfilEtat, &version, &b.Lite); err != nil {
 			return nil, err
 		}
 		b.Version, b.AMettreAJour = version, agentproto.AgentSansConnexions(version)

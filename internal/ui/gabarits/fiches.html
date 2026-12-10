@@ -1,18 +1,18 @@
 {{define "tete-boitier"}}<div class="crumb"><a href="/devices">{{t "ui.nav.devices"}}</a> / {{if .SiteID}}<a href="/sites/{{.SiteID}}">{{.Site}}</a>{{else}}{{t "ui.device.no_site"}}{{end}}</div>
 <div class="ph"><span class="tape">{{.Nom}}</span>{{if .EnLigne}}<span class="st"><span class="dot ok"></span>{{t "ui.device.online"}} · {{if .ViaTunnel}}{{t "ui.device.via_tunnel"}}{{else}}{{t "ui.device.via_fallback"}}{{end}}</span>{{else}}<span class="st"><span class="dot off"></span>{{t "ui.device.offline" (depuis .VuLe)}}</span>{{end}}
-{{- if .PeutAgir}}<div class="r"><a class="btn" href="/operations/new?device={{.ID}}">{{t "ui.device.prepare"}}</a></div>{{end}}</div>
+{{- if and .PeutAgir (not .Lite)}}<div class="r"><a class="btn" href="/operations/new?device={{.ID}}">{{t "ui.device.prepare"}}</a></div>{{end}}</div>
 <div class="strip"><span>{{t "ui.device.tunnel"}} <b class="mono">{{or .IPTunnel "—"}}</b></span><span>{{t "ui.device.client_side"}} <b class="mono">{{or .CoteClient "—"}}</b></span><span>{{t "ui.device.profile"}} <b>{{or .Profil "—"}}
 {{- if eq .ProfilEtat "essai"}} <span class="badge">{{t "ui.device.profile_state.essai"}}</span>{{else if eq .ProfilEtat "retour"}} <span class="badge ko">{{t "ui.device.profile_state.retour"}}</span>{{else if eq .ProfilEtat "echec"}} <span class="badge ko">{{t "ui.device.profile_state.echec"}}</span>{{end}}</b></span>
-<span>{{t "ui.device.agent"}} <b>{{or .Version "—"}}{{if .AMettreAJour}} <span class="badge up"{{with .AgentIndice}} title="{{t .}}"{{end}}>{{t "ui.device.update"}}</span>{{end}}</b></span>
+<span>{{t "ui.device.agent"}} <b>{{or .Version "—"}}{{if .Lite}} <span class="badge">{{t "ui.device.lite"}}</span>{{end}}{{if .AMettreAJour}} <span class="badge up"{{with .AgentIndice}} title="{{t .}}"{{end}}>{{t "ui.device.update"}}</span>{{end}}</b></span>
 <span>{{t "ui.device.signature"}} <b{{if .SignatureCle}} class="ko"{{end}}>{{t .Signature}}{{with .SignatureCle}} · <span class="mono">{{.}}</span>{{end}}</b></span>
 {{- range .Alertes}}<span class="badge ko" title="{{.Detail}}">{{.Libelle}}</span>{{end}}</div>
 <nav class="tabs" aria-label="{{t "ui.tabs.label"}}">{{$o := .Onglet}}
 <a{{if eq $o "apercu"}} class="on"{{end}} href="/devices/{{.ID}}"{{if eq $o "apercu"}} aria-current="page"{{end}}>{{t "ui.device.tab.apercu"}}</a>
 {{if .Terminal}}<a{{if eq $o "terminal"}} class="on"{{end}} href="/devices/{{.ID}}/terminal"{{if eq $o "terminal"}} aria-current="page"{{end}}>{{t "ui.device.tab.terminal"}}</a>{{end}}
 {{if .Web}}<a{{if eq $o "web"}} class="on"{{end}} href="/devices/{{.ID}}/web"{{if eq $o "web"}} aria-current="page"{{end}}>{{t "ui.device.tab.web"}}</a>{{end}}
-<a{{if eq $o "scripts"}} class="on"{{end}} href="/devices/{{.ID}}/scripts"{{if eq $o "scripts"}} aria-current="page"{{end}}>{{t "ui.device.tab.scripts"}}</a>
+{{if not .Lite}}<a{{if eq $o "scripts"}} class="on"{{end}} href="/devices/{{.ID}}/scripts"{{if eq $o "scripts"}} aria-current="page"{{end}}>{{t "ui.device.tab.scripts"}}</a>{{end}}
 {{if .Outils}}<a{{if eq $o "tools"}} class="on"{{end}} href="/devices/{{.ID}}/tools"{{if eq $o "tools"}} aria-current="page"{{end}}>{{t "ui.device.tab.tools"}}</a>{{end}}
-<a{{if eq $o "network"}} class="on"{{end}} href="/devices/{{.ID}}/network"{{if eq $o "network"}} aria-current="page"{{end}}>{{t "ui.device.tab.network"}}</a>
+{{if not .Lite}}<a{{if eq $o "network"}} class="on"{{end}} href="/devices/{{.ID}}/network"{{if eq $o "network"}} aria-current="page"{{end}}>{{t "ui.device.tab.network"}}</a>{{end}}
 <a{{if eq $o "history"}} class="on"{{end}} href="/devices/{{.ID}}/history"{{if eq $o "history"}} aria-current="page"{{end}}>{{t "ui.device.tab.history"}}</a>
 </nav>{{end}}
 

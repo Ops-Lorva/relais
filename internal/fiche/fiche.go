@@ -49,6 +49,9 @@ type TeteBoitier struct {
 	PeutAgir                bool
 	// Terminal, Web, Outils: tabs the account's rights open.
 	Terminal, Web, Outils bool
+	// Lite: lite box (agentproto.ModeLite); neither web screen, scripts,
+	// operations nor network profiles.
+	Lite bool
 	// Alertes are displayed in the status band; set by the page.
 	Alertes []Alerte
 	Onglet  string
@@ -66,10 +69,10 @@ func Boitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (Te
 	var site sql.NullInt64
 	var reseau, confiance string
 	err := d.DB.QueryRowContext(ctx, `SELECT b.id, b.nom, b.site_id, IFNULL(s.nom, ''), IFNULL(b.ip_tunnel, ''), IFNULL(b.reseau_json, ''),
-		IFNULL(b.version_agent, ''), IFNULL(b.profil_actif, ''), IFNULL(b.profil_etat, ''), IFNULL(b.confiance, ''), IFNULL(b.vu_le, 0)
+		IFNULL(b.version_agent, ''), IFNULL(b.profil_actif, ''), IFNULL(b.profil_etat, ''), IFNULL(b.confiance, ''), IFNULL(b.vu_le, 0), b.mode = ?
 		FROM boitiers b LEFT JOIN sites s ON s.id = b.site_id
-		WHERE b.id = ? AND b.revoque_le IS NULL AND `+filtre, append([]any{id}, args...)...).
-		Scan(&t.ID, &t.Nom, &site, &t.Site, &t.IPTunnel, &reseau, &t.Version, &t.Profil, &t.ProfilEtat, &confiance, &t.VuLe)
+		WHERE b.id = ? AND b.revoque_le IS NULL AND `+filtre, append([]any{agentproto.ModeLite, id}, args...)...).
+		Scan(&t.ID, &t.Nom, &site, &t.Site, &t.IPTunnel, &reseau, &t.Version, &t.Profil, &t.ProfilEtat, &confiance, &t.VuLe, &t.Lite)
 	if errors.Is(err, sql.ErrNoRows) {
 		return TeteBoitier{}, ErrIntrouvable
 	}
@@ -105,7 +108,7 @@ func Boitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (Te
 	}
 	t.PeutAgir = auth.PeutAgir(u, t.SiteID)
 	t.Terminal = u.PeutUn(droits.ConsoleOuvrir, droits.SSHDeclare)
-	t.Web = u.Peut(droits.WebOuvrir)
+	t.Web = u.Peut(droits.WebOuvrir) && !t.Lite
 	t.Outils = u.Peut(droits.OutilsLancer)
 	if t.Signature, t.SignatureCle, err = signature(ctx, d, t.Version, confiance); err != nil {
 		return TeteBoitier{}, err
