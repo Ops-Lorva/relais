@@ -8,20 +8,20 @@ import (
 	"strings"
 )
 
-// Taille de l'écran d'un flux web, en pixels : bornes et valeur par défaut.
+// Screen size of a web stream, in pixels: bounds and default value.
 const (
 	LargeurWebMin, LargeurWebMax       = 640, 1920
 	HauteurWebMin, HauteurWebMax       = 480, 1200
 	LargeurWebDefaut, HauteurWebDefaut = 1280, 800
 )
 
-// CibleWeb rend l'adresse d'une page d'équipement sous sa forme
-// canonique, ou faux : « http://192.0.2.10/ », « https://10.0.0.1:8443/x ».
-// Une saisie sans schéma (« 10.0.0.1 », « 10.0.0.1:8080/ui ») vaut http.
-// Seuls http et https, une adresse littérale privée (AdressePrivee), sans
-// identifiants dans l'adresse : aucun nom n'est résolu. Règle unique du
-// hub (saisie) et de l'agent (ouverture, puis chaque requête du
-// navigateur, HoteWebPermis).
+// CibleWeb returns the address of a device page in its canonical form,
+// or false: "http://192.0.2.10/", "https://10.0.0.1:8443/x". An input
+// without a scheme ("10.0.0.1", "10.0.0.1:8080/ui") means http. Only
+// http and https, a private literal address (AdressePrivee), without
+// credentials in the address: no name is resolved. Single rule for the
+// hub (input) and the agent (opening, then each request of the browser,
+// HoteWebPermis).
 func CibleWeb(saisie string) (string, bool) {
 	s := strings.TrimSpace(saisie)
 	if s == "" || len(s) > 2048 || strings.ContainsAny(s, " \t\r\n\"<>\\^`{|}") {
@@ -59,9 +59,9 @@ func CibleWeb(saisie string) (string, bool) {
 	return u.String(), true
 }
 
-// HoteWebPermis dit si le navigateur d'un flux web peut joindre hote
-// (« 192.0.2.10:443 », « [fd00::1]:80 ») : adresse littérale privée, port
-// 1 à 65535. Un nom, la boucle locale et Internet sont refusés.
+// HoteWebPermis says whether the browser of a web stream may reach hote
+// ("192.0.2.10:443", "[fd00::1]:80"): private literal address, port 1 to
+// 65535. A name, loopback and the Internet are refused.
 func HoteWebPermis(hote string) (netip.AddrPort, bool) {
 	ap, err := netip.ParseAddrPort(hote)
 	if err != nil || ap.Port() == 0 || !AdressePrivee(ap.Addr()) {
@@ -70,8 +70,8 @@ func HoteWebPermis(hote string) (netip.AddrPort, bool) {
 	return ap, true
 }
 
-// TailleWeb ramène une taille d'écran demandée dans les bornes ; 0 ou
-// moins donne la taille par défaut.
+// TailleWeb brings a requested screen size within the bounds; 0 or less
+// gives the default size.
 func TailleWeb(largeur, hauteur int) (int, int) {
 	if largeur <= 0 || hauteur <= 0 {
 		return LargeurWebDefaut, HauteurWebDefaut

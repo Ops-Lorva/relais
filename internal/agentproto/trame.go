@@ -5,10 +5,12 @@ import (
 	"fmt"
 )
 
-// tailleEntete est la taille du numéro de canal en tête de chaque trame binaire.
+// tailleEntete is the size of the channel number at the head of each
+// binary frame.
 const tailleEntete = 4
 
-// EncoderTrame préfixe la charge du numéro de canal (4 octets big-endian).
+// EncoderTrame prefixes the payload with the channel number (4 bytes
+// big-endian).
 func EncoderTrame(canal uint32, p []byte) []byte {
 	b := make([]byte, tailleEntete+len(p))
 	binary.BigEndian.PutUint32(b, canal)
@@ -16,8 +18,8 @@ func EncoderTrame(canal uint32, p []byte) []byte {
 	return b
 }
 
-// DecoderTrame sépare le numéro de canal de la charge. La charge rendue
-// partage la mémoire de b.
+// DecoderTrame separates the channel number from the payload. The payload
+// returned shares b's memory.
 func DecoderTrame(b []byte) (canal uint32, p []byte, err error) {
 	if len(b) < tailleEntete {
 		return 0, nil, fmt.Errorf("agentproto: trame de %d octets, %d attendus au moins", len(b), tailleEntete)

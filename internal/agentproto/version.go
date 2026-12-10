@@ -5,58 +5,58 @@ import (
 	"strings"
 )
 
-// VersionAgentMin est la première version d'agent qui sert les outils,
-// le shell et le flux tcp du rebond SSH ; un agent plus ancien ignore
-// leurs demandes sans répondre.
+// VersionAgentMin is the first agent version that serves the tools, the
+// shell and the tcp stream of the SSH jump; an older agent ignores their
+// requests without answering.
 var VersionAgentMin = [3]int{0, 4, 0}
 
-// VersionAgentScripts est la première version d'agent qui sert les
-// scripts, la confiance et la mise à jour par le hub (jalon 5) ; un agent
-// plus ancien ignore scripts, execution.*, cle_publication, maj.agent et
-// lister sans répondre.
+// VersionAgentScripts is the first agent version that serves scripts,
+// trust and update through the hub (milestone 5); an older agent ignores
+// scripts, execution.*, cle_publication, maj.agent and lister without
+// answering.
 var VersionAgentScripts = [3]int{0, 5, 0}
 
-// VersionAgentOperations est la première version d'agent qui sert les
-// opérations préparées et les lignes structurées (execution.donnees) du
-// jalon 6 ; un agent plus ancien ignore operation sans répondre, et rend
-// les lignes @equipement… dans la sortie brute sans les remonter.
+// VersionAgentOperations is the first agent version that serves the
+// prepared operations and the structured lines (execution.donnees) of
+// milestone 6; an older agent ignores operation without answering, and
+// returns the @equipement… lines in the raw output without reporting them.
 var VersionAgentOperations = [3]int{0, 6, 0}
 
-// VersionAgentConnexions est la première version d'agent qui lit le nom
-// d'hôte sur l'invite d'une console libre (Port.Hostname) et ouvre un flux
-// tcp vers l'adresse d'un équipement (CibleAdresse) ; un agent plus ancien
-// n'envoie pas de nom et refuse cette cible (« cible refusée »).
+// VersionAgentConnexions is the first agent version that reads the host
+// name from the prompt of a free console (Port.Hostname) and opens a tcp
+// stream to a device's address (CibleAdresse); an older agent sends no
+// name and refuses this target ("cible refusée").
 var VersionAgentConnexions = [3]int{0, 7, 0}
 
-// VersionAgentPINBoitier est la première version d'agent qui vérifie un
-// PIN par des empreintes enveloppées par sa clé propre
-// (Techniciens.Enveloppe) : la 1.0.0, première publiée après la 0.7.0 ;
-// un agent plus ancien, préversions 1.0.0~rc comprises, reçoit
-// l'empreinte commune.
+// VersionAgentPINBoitier is the first agent version that verifies a PIN
+// through hashes wrapped by its own key (Techniciens.Enveloppe): 1.0.0,
+// the first published after 0.7.0; an older agent, 1.0.0~rc prereleases
+// included, receives the shared hash.
 var VersionAgentPINBoitier = [3]int{1, 0, 0}
 
-// AgentTropAncien dit si la version annoncée par l'agent (« 0.3.1 »,
-// « 0.4.0-2-gabc1234 ») précède VersionAgentMin. Une version illisible
-// (« dev » d'un agent compilé sans -ldflags, vide) est tenue pour récente.
+// AgentTropAncien says whether the version announced by the agent
+// ("0.3.1", "0.4.0-2-gabc1234") precedes VersionAgentMin. An unreadable
+// version ("dev" from an agent built without -ldflags, empty) is
+// considered recent.
 func AgentTropAncien(version string) bool { return avant(version, VersionAgentMin) }
 
-// AgentSansScripts dit si la version annoncée par l'agent précède
-// VersionAgentScripts, avec les mêmes règles que AgentTropAncien.
+// AgentSansScripts says whether the version announced by the agent
+// precedes VersionAgentScripts, with the same rules as AgentTropAncien.
 func AgentSansScripts(version string) bool { return avant(version, VersionAgentScripts) }
 
-// AgentSansOperations dit si la version annoncée par l'agent précède
-// VersionAgentOperations, avec les mêmes règles que AgentTropAncien.
+// AgentSansOperations says whether the version announced by the agent
+// precedes VersionAgentOperations, with the same rules as AgentTropAncien.
 func AgentSansOperations(version string) bool { return avant(version, VersionAgentOperations) }
 
-// AgentSansConnexions dit si la version annoncée par l'agent précède
-// VersionAgentConnexions, avec les mêmes règles que AgentTropAncien.
+// AgentSansConnexions says whether the version announced by the agent
+// precedes VersionAgentConnexions, with the same rules as AgentTropAncien.
 func AgentSansConnexions(version string) bool { return avant(version, VersionAgentConnexions) }
 
-// avant dit si version précède min ; une version illisible est tenue pour
-// récente. Le premier « - » ou « + » coupe un suffixe sans effet (git
-// describe, métadonnées) ; un premier « ~ » marque une préversion au sens
-// Debian (paquet « 0.6.0~rc.1 »), qui précède la version : 0.6.0~rc.1
-// précède 0.6.0.
+// avant says whether version precedes min; an unreadable version is
+// considered recent. The first "-" or "+" cuts off a suffix with no
+// effect (git describe, metadata); a first "~" marks a prerelease in the
+// Debian sense (package "0.6.0~rc.1"), which precedes the version:
+// 0.6.0~rc.1 precedes 0.6.0.
 func avant(version string, min [3]int) bool {
 	v := strings.TrimPrefix(version, "v")
 	pre := false
@@ -83,15 +83,15 @@ func avant(version string, min [3]int) bool {
 	return pre
 }
 
-// AgentSansPINBoitier dit si la version annoncée par l'agent précède
-// VersionAgentPINBoitier, avec les mêmes règles que AgentTropAncien.
+// AgentSansPINBoitier says whether the version announced by the agent
+// precedes VersionAgentPINBoitier, with the same rules as AgentTropAncien.
 func AgentSansPINBoitier(version string) bool { return avant(version, VersionAgentPINBoitier) }
 
-// VersionAgentWeb est la première version d'agent qui sert le flux web
-// (écran d'un navigateur du boîtier) ; un agent plus ancien le refuse
-// (« type de flux non servi »).
+// VersionAgentWeb is the first agent version that serves the web stream
+// (screen of a browser of the box); an older agent refuses it ("type de
+// flux non servi").
 var VersionAgentWeb = [3]int{1, 1, 0}
 
-// AgentSansWeb dit si la version annoncée par l'agent précède
-// VersionAgentWeb, avec les mêmes règles que AgentTropAncien.
+// AgentSansWeb says whether the version announced by the agent precedes
+// VersionAgentWeb, with the same rules as AgentTropAncien.
 func AgentSansWeb(version string) bool { return avant(version, VersionAgentWeb) }

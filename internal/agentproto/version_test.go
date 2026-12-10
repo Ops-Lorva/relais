@@ -26,8 +26,8 @@ func TestAgentSansOperations(t *testing.T) {
 	}
 }
 
-// TestAgentSansConnexions : la porte de la 0.7.0 (nom lu par la sonde,
-// flux tcp vers une adresse d'équipement) suit les règles de avant.
+// TestAgentSansConnexions: the 0.7.0 gate (name read by the probe, tcp
+// stream to a device address) follows the rules of avant.
 func TestAgentSansConnexions(t *testing.T) {
 	if VersionAgentConnexions != [3]int{0, 7, 0} {
 		t.Fatalf("VersionAgentConnexions = %v", VersionAgentConnexions)
@@ -44,9 +44,9 @@ func TestAgentSansConnexions(t *testing.T) {
 	}
 }
 
-// TestAgentSansPINBoitier : la porte du PIN propre au boîtier est la
-// 1.0.0, première version publiée qui le vérifie ; une préversion
-// 1.0.0~rc la précède, une version illisible (dev) est récente.
+// TestAgentSansPINBoitier: the gate of the box-specific PIN is 1.0.0, the
+// first published version that verifies it; a 1.0.0~rc prerelease
+// precedes it, an unreadable version (dev) is recent.
 func TestAgentSansPINBoitier(t *testing.T) {
 	if VersionAgentPINBoitier != [3]int{1, 0, 0} {
 		t.Fatalf("VersionAgentPINBoitier = %v", VersionAgentPINBoitier)
@@ -63,26 +63,26 @@ func TestAgentSansPINBoitier(t *testing.T) {
 	}
 }
 
-// TestAvant : « - » et « + » coupent un suffixe sans effet sur la
-// comparaison (git describe, métadonnées) ; « ~ » marque une préversion
-// au sens Debian, qui précède la version (0.6.0~rc.1 < 0.6.0) ; une
-// version vide ou illisible est tenue pour récente.
+// TestAvant: "-" and "+" cut off a suffix with no effect on the
+// comparison (git describe, metadata); "~" marks a prerelease in the
+// Debian sense, which precedes the version (0.6.0~rc.1 < 0.6.0); an empty
+// or unreadable version is considered recent.
 func TestAvant(t *testing.T) {
 	min := [3]int{0, 6, 0}
 	for _, c := range []struct {
 		v     string
 		avant bool
 	}{
-		// Versions nues, égales comprises.
+		// Bare versions, equal ones included.
 		{"0.6.0", false}, {"v0.6.0", false}, {"0.5.9", true}, {"0.6.1", false}, {"1.0.0", false}, {"0.10.0", false},
-		// « - » : suffixe coupé, sans effet.
+		// "-": suffix cut off, no effect.
 		{"0.6.0-rc1", false}, {"0.6.0-2-gabc1234", false}, {"0.5.9-2-gabc1234", true}, {"0.6.1-dirty", false},
-		// « + » : suffixe coupé, sans effet.
+		// "+": suffix cut off, no effect.
 		{"0.6.0+build.1", false}, {"0.5.9+build.1", true}, {"0.6.0+git~1", false},
-		// « ~ » : préversion Debian, avant la version.
+		// "~": Debian prerelease, before the version.
 		{"0.6.0~rc.1", true}, {"v0.6.0~rc.1", true}, {"0.6.0~", true}, {"0.6.0~rc.1-1", true}, {"0.5.1~rc.1", true},
 		{"0.6.1~rc.1", false}, {"0.7.0~rc.1", false}, {"1.0.0~beta", false},
-		// Vide ou illisible : récente.
+		// Empty or unreadable: recent.
 		{"", false}, {"dev", false}, {"test", false}, {"0.6", false}, {"a.b.c", false}, {"0.5.x~rc.1", false},
 		{"~rc.1", false}, {"0.5.-1", false}, {"0.5.1.2", false},
 	} {

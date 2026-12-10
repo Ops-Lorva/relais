@@ -8,11 +8,11 @@ import (
 	"strings"
 )
 
-// Scripts, exécutions, confiance et mise à jour de l'agent (jalon 5).
-// Référence : docs/protocole-agent.md, § « Scripts et exécutions »,
-// « Confiance » et « Mise à jour » ; contrat des scripts : docs/en/scripts.md.
+// Scripts, executions, trust and agent update (milestone 5).
+// Reference: docs/protocole-agent.md, § "Scripts et exécutions",
+// "Confiance" and "Mise à jour"; scripts contract: docs/en/scripts.md.
 const (
-	// hub → boîtier
+	// hub → box
 	TScripts          = "scripts"
 	TExecutionLancer  = "execution.lancer"
 	TExecutionAnnuler = "execution.annuler"
@@ -20,7 +20,7 @@ const (
 	TMajAgent         = "maj.agent"
 	TListerValeurs    = "lister"
 
-	// boîtier → hub
+	// box → hub
 	TScriptsOK       = "scripts.ok"
 	TExecutionEtat   = "execution.etat"
 	TExecutionSortie = "execution.sortie"
@@ -31,10 +31,10 @@ const (
 	TListe           = "liste"
 )
 
-// ScriptPublie est un script signé, publié vers ce boîtier. L'archive se
-// télécharge par GET /agent/v1/scripts/{slug}/{version} (jeton d'agent) ;
-// SHA256 est celle de l'archive zip, Signature (base64) signe la charge
-// relais-script-v1 avec la clé CleID.
+// ScriptPublie is a signed script, published to this box. The archive is
+// downloaded through GET /agent/v1/scripts/{slug}/{version} (agent
+// token); SHA256 is that of the zip archive, Signature (base64) signs the
+// relais-script-v1 payload with key CleID.
 type ScriptPublie struct {
 	Slug      string `json:"slug"`
 	Version   string `json:"version"`
@@ -45,35 +45,35 @@ type ScriptPublie struct {
 	Taille    int64  `json:"taille"`
 }
 
-// Scripts est la liste complète des scripts publiés vers ce boîtier,
-// versionnée comme les réglages : le boîtier répond scripts.ok une fois
-// les archives téléchargées et vérifiées.
+// Scripts is the complete list of scripts published to this box,
+// versioned like the settings: the box answers scripts.ok once the
+// archives are downloaded and verified.
 type Scripts struct {
 	Version int64          `json:"version"`
 	Liste   []ScriptPublie `json:"liste"`
 }
 
-// ScriptsOK acquitte une liste ; Refuses porte les « slug@version » dont
-// l'archive ou la signature a été refusée.
+// ScriptsOK acknowledges a list; Refuses carries the "slug@version" whose
+// archive or signature was refused.
 type ScriptsOK struct {
 	Version int64    `json:"version"`
 	Refuses []string `json:"refuses,omitempty"`
 }
 
-// Origines d'une exécution.
+// Origins of an execution.
 const (
 	OrigineHub = "hub"
-	OrigineWeb = "web" // page web locale
-	OrigineSSH = "ssh" // menu SSH
+	OrigineWeb = "web" // local web page
+	OrigineSSH = "ssh" // SSH menu
 )
 
-// ExecutionLancer demande au boîtier d'exécuter un script. Un script signé
-// non publié sur ce boîtier est téléchargé à la demande ; Local désigne un
-// script déposé sur le boîtier (non signé, Script.Signature vide). Secrets
-// porte les valeurs sensibles, clés = noms de variables d'environnement
-// (VariableParam, VariableIdentifiant) : gardées en mémoire seulement,
-// jamais journalisées. Connexion : "console:<port>", "ssh:<adresse>",
-// "telnet:<adresse>" ou "". Destination : voir LireDestination.
+// ExecutionLancer asks the box to run a script. A signed script not
+// published on this box is downloaded on demand; Local designates a
+// script dropped on the box (unsigned, Script.Signature empty). Secrets
+// carries the sensitive values, keys = environment variable names
+// (VariableParam, VariableIdentifiant): kept in memory only, never
+// logged. Connexion: "console:<port>", "ssh:<adresse>",
+// "telnet:<adresse>" or "". Destination: see LireDestination.
 type ExecutionLancer struct {
 	ID            string            `json:"id"` // IDExecutionValide
 	Script        ScriptPublie      `json:"script"`
@@ -86,20 +86,20 @@ type ExecutionLancer struct {
 	Origine       string            `json:"origine"`
 }
 
-// ExecutionAnnuler arrête une exécution : SIGTERM, puis SIGKILL à 10 s.
+// ExecutionAnnuler stops an execution: SIGTERM, then SIGKILL at 10 s.
 type ExecutionAnnuler struct {
 	ID string `json:"id"`
 }
 
-// Statuts d'une étape (ExecutionEtat.Statut), lus sur « @etape N ok|ko ».
+// Statuses of a step (ExecutionEtat.Statut), read from "@etape N ok|ko".
 const (
 	StatutEnCours = "encours"
 	StatutOK      = "ok"
 	StatutKO      = "ko"
 )
 
-// ExecutionEtat est l'avancement d'une exécution : étape N (à partir de 1)
-// du manifeste.
+// ExecutionEtat is the progress of an execution: step N (from 1) of the
+// manifest.
 type ExecutionEtat struct {
 	ID      string `json:"id"`
 	Etape   int    `json:"etape"`
@@ -107,25 +107,25 @@ type ExecutionEtat struct {
 	Message string `json:"message"`
 }
 
-// ExecutionSortie porte des lignes de sortie, déjà masquées par l'agent.
+// ExecutionSortie carries output lines, already masked by the agent.
 type ExecutionSortie struct {
 	ID     string   `json:"id"`
 	Lignes []string `json:"lignes"`
 }
 
-// Codes de fin posés par l'agent (ExecutionFin.Code) ; un code positif ou
-// nul est celui du script.
+// End codes set by the agent (ExecutionFin.Code); a positive or zero code
+// is the script's.
 const (
-	CodeAnnulee    = -1 // execution.annuler ou annulation locale
-	CodeDureeMax   = -2 // duree_max dépassée
-	CodeLancement  = -3 // script absent, signature refusée, connexion occupée…
-	CodeInterrompu = -4 // agent arrêté pendant l'exécution
-	// CodeDepotRefuse : un dépôt TFTP admis sans adresse connue venait
-	// d'une autre adresse que celles de l'équipement ; ce dépôt est écarté.
+	CodeAnnulee    = -1 // execution.annuler or local cancellation
+	CodeDureeMax   = -2 // duree_max exceeded
+	CodeLancement  = -3 // script missing, signature refused, connection busy…
+	CodeInterrompu = -4 // agent stopped during the execution
+	// CodeDepotRefuse: a TFTP drop admitted without a known address came from
+	// an address other than the device's; this drop is discarded.
 	CodeDepotRefuse = -5
 )
 
-// ExecutionFin clôt une exécution.
+// ExecutionFin closes an execution.
 type ExecutionFin struct {
 	ID             string `json:"id"`
 	Code           int    `json:"code"`
@@ -134,10 +134,9 @@ type ExecutionFin struct {
 	Fin            int64  `json:"fin"`
 }
 
-// ExecutionLocale remonte une exécution lancée sur le boîtier (page web,
-// menu), y compris hors ligne, par la file du boîtier. Ni secret ni
-// valeur de mot_de_passe dans Params ; Lignes sont les dernières lignes,
-// masquées.
+// ExecutionLocale reports an execution started on the box (web page,
+// menu), including offline, through the box's queue. Neither secrets nor
+// mot_de_passe values in Params; Lignes are the last lines, masked.
 type ExecutionLocale struct {
 	ID             string            `json:"id"`
 	Slug           string            `json:"slug"`
@@ -157,28 +156,27 @@ type ExecutionLocale struct {
 	DerniereErreur string            `json:"derniere_erreur"`
 }
 
-// ClePublication annonce la clé de publication du hub, envoyée à chaque
-// connexion. Une clé nouvelle pour le boîtier n'est acceptée que si
-// SignatureRotation signe la charge relais-cle-v1 de (ID, Publique) avec
-// SigneePar, clé déjà de confiance, ou si un technicien l'accepte sur le
-// boîtier.
+// ClePublication announces the hub's publication key, sent at each
+// connection. A key new to the box is only accepted if SignatureRotation
+// signs the relais-cle-v1 payload of (ID, Publique) with SigneePar, an
+// already trusted key, or if a technician accepts it on the box.
 type ClePublication struct {
-	ID                string `json:"id"`       // 16 hex de SHA-256 de la clé publique
+	ID                string `json:"id"`       // 16 hex of SHA-256 of the public key
 	Publique          string `json:"publique"` // Ed25519, base64
 	SignatureRotation string `json:"signature_rotation"`
 	SigneePar         string `json:"signee_par"`
 }
 
-// ConfianceEtat dit au hub les clés de confiance du boîtier, et la clé
-// annoncée qu'il a refusée (en attente d'acceptation locale), "" sinon.
+// ConfianceEtat tells the hub the box's trusted keys, and the announced
+// key it refused (awaiting local acceptance), "" otherwise.
 type ConfianceEtat struct {
 	Cles    []string `json:"cles"`
 	Refusee string   `json:"refusee"`
 }
 
-// MajAgent demande au boîtier de se mettre à jour : paquet téléchargé par
-// GET /agent/v1/updates/{id}, vérifié (SHA256, signature de la charge
-// relais-agent-v1), appliqué par relais-maj.service.
+// MajAgent asks the box to update itself: package downloaded through
+// GET /agent/v1/updates/{id}, verified (SHA256, signature of the
+// relais-agent-v1 payload), applied by relais-maj.service.
 type MajAgent struct {
 	ID        int64  `json:"id"`
 	Version   string `json:"version"`
@@ -189,17 +187,17 @@ type MajAgent struct {
 	Taille    int64  `json:"taille"`
 }
 
-// États d'une mise à jour (MajEtat.Etat).
+// States of an update (MajEtat.Etat).
 const (
 	MajTelecharge = "telecharge"
 	MajApplique   = "applique"
 	MajOK         = "ok"
-	MajRetour     = "retour" // nouvelle version pas saine : précédente réinstallée
+	MajRetour     = "retour" // new version not healthy: previous one reinstalled
 	MajErreur     = "erreur"
 )
 
-// MajEtat est l'avancement d'une mise à jour ; Version est celle qui
-// tourne après l'étape.
+// MajEtat is the progress of an update; Version is the one running after
+// the step.
 type MajEtat struct {
 	ID      int64  `json:"id"`
 	Etat    string `json:"etat"`
@@ -207,8 +205,8 @@ type MajEtat struct {
 	Raison  string `json:"raison"`
 }
 
-// Lister demande les valeurs d'un champ « source: script » :
-// « run.sh --lister <champ> », 10 s au plus.
+// Lister requests the values of a "source: script" field:
+// "run.sh --lister <champ>", 10 s at most.
 type Lister struct {
 	ID      string `json:"id"`
 	Script  string `json:"script"`
@@ -216,28 +214,28 @@ type Lister struct {
 	Champ   string `json:"champ"`
 }
 
-// Liste répond à Lister : une valeur JSON par ligne écrite par le script.
+// Liste answers Lister: one JSON value per line written by the script.
 type Liste struct {
 	ID      string            `json:"id"`
 	Valeurs []json.RawMessage `json:"valeurs"`
 	Erreur  string            `json:"erreur"`
 }
 
-// Destination des fichiers déposés par relais_deposer (« Ranger le
-// résultat dans ») ; le fichier reste toujours attaché à l'exécution.
+// Destination of the files dropped by relais_deposer ("Ranger le
+// résultat dans"); the file always stays attached to the execution.
 const (
-	DestinationSite         = "site"         // racine du dossier du site du boîtier
-	DestinationBibliotheque = "bibliotheque" // dossier par défaut de la bibliothèque
-	prefixeDossier          = "dossier:"     // "dossier:<id>" : dossier précis (bibliothèque ou site)
+	DestinationSite         = "site"         // root of the folder of the box's site
+	DestinationBibliotheque = "bibliotheque" // default folder of the library
+	prefixeDossier          = "dossier:"     // "dossier:<id>": a specific folder (library or site)
 )
 
-// ErrDestination : destination mal formée.
+// ErrDestination: malformed destination.
 var ErrDestination = errors.New("agentproto: destination invalide")
 
-// LireDestination valide une destination : "" (exécution seulement),
-// DestinationSite, DestinationBibliotheque ou "dossier:<id>" ; rend l'id
-// du dossier dans le dernier cas, 0 sinon. Les droits sont vérifiés par le
-// hub au dépôt.
+// LireDestination validates a destination: "" (execution only),
+// DestinationSite, DestinationBibliotheque or "dossier:<id>"; returns the
+// folder's id in the last case, 0 otherwise. The rights are checked by
+// the hub at drop time.
 func LireDestination(s string) (int64, error) {
 	switch s {
 	case "", DestinationSite, DestinationBibliotheque:
@@ -254,12 +252,12 @@ func LireDestination(s string) (int64, error) {
 	return id, nil
 }
 
-// DestinationDossier rend la destination "dossier:<id>".
+// DestinationDossier returns the destination "dossier:<id>".
 func DestinationDossier(id int64) string { return prefixeDossier + strconv.FormatInt(id, 10) }
 
-// Dépôt d'un fichier produit par un script (POST /agent/v1/depots) : corps
-// = contenu, EnteteSHA256 = son empreinte, EnteteNom = nom du fichier
-// (UTF-8 encodé par url.PathEscape).
+// Drop of a file produced by a script (POST /agent/v1/depots): body =
+// content, EnteteSHA256 = its fingerprint, EnteteNom = file name (UTF-8
+// encoded with url.PathEscape).
 const (
 	TailleMaxDepot    = 64 << 20
 	EnteteExecution   = "X-Relais-Execution"
@@ -269,11 +267,11 @@ const (
 
 var motifIDExecution = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
-// IDExecutionValide dit si id peut nommer une exécution : il devient le
-// nom d'instance de relais-script@<id>.service et d'un dossier.
+// IDExecutionValide says whether id can name an execution: it becomes
+// the instance name of relais-script@<id>.service and of a folder.
 func IDExecutionValide(id string) bool { return motifIDExecution.MatchString(id) }
 
-// Champs d'un identifiant du coffre, transmis en variables
+// Fields of a vault credential, passed as variables
 // RELAIS_<ID>_<CHAMP>.
 const (
 	ChampUser   = "USER"
@@ -283,11 +281,11 @@ const (
 	ChampSNMP   = "SNMP"
 )
 
-// VariableParam rend la variable d'un paramètre : RELAIS_PARAM_<ID>.
+// VariableParam returns the variable of a parameter: RELAIS_PARAM_<ID>.
 func VariableParam(id string) string { return "RELAIS_PARAM_" + strings.ToUpper(id) }
 
-// VariableIdentifiant rend la variable d'un champ d'un paramètre de type
-// identifiant : RELAIS_<ID>_<CHAMP>.
+// VariableIdentifiant returns the variable of a field of a parameter of
+// credential type: RELAIS_<ID>_<CHAMP>.
 func VariableIdentifiant(id, champ string) string {
 	return "RELAIS_" + strings.ToUpper(id) + "_" + champ
 }

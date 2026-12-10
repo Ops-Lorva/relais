@@ -67,8 +67,8 @@ func TestNormaliserCode(t *testing.T) {
 	}
 }
 
-// allerRetour sérialise v dans un message de type ty, le relit dans
-// relu et rend le JSON des données.
+// allerRetour serializes v into a message of type ty, reads it back into
+// relu and returns the JSON of the data.
 func allerRetour(t *testing.T, ty string, v, relu any) string {
 	t.Helper()
 	m, err := Nouveau(ty, v)
@@ -273,8 +273,8 @@ func TestSessionLocaleJSON(t *testing.T) {
 	}
 }
 
-// TestEtatJalon3 : les champs du jalon 3 sont facultatifs dans les deux
-// sens — un état J2 se relit, un état J3 sans eux reste celui du J2.
+// TestEtatJalon3: the milestone 3 fields are optional in both directions
+// — a J2 state can be read back, a J3 state without them stays that of J2.
 func TestEtatJalon3(t *testing.T) {
 	j2 := `{"ports":[{"id":"console1","nom":"FTDI","adaptateur":true,"repond":false,"vitesse":9600,"serie":""}],` +
 		`"reseau":{"profil":"","adresses":["192.0.2.10/24"],"passerelle":"192.0.2.1","voisin":{"nom":"sw1","port":"Gi1/0/1","protocole":"cdp"}},` +
@@ -319,8 +319,8 @@ func TestEtatJalon3(t *testing.T) {
 		`"reglages":{"version":7,"applique":false,"erreur":"fuseau inconnu"}`)
 }
 
-// TestWifiDesactiveFacultatif : wifi_desactive n'est sérialisé que vrai ;
-// absent (hub ancien), le Wi‑Fi de gestion est activé. De même pour
+// TestWifiDesactiveFacultatif: wifi_desactive is only serialized when
+// true; absent (old hub), the management Wi‑Fi is enabled. Same for
 // etat.wifi.desactive.
 func TestWifiDesactiveFacultatif(t *testing.T) {
 	b, err := json.Marshal(Reglages{Version: 1})
@@ -344,8 +344,9 @@ func TestWifiDesactiveFacultatif(t *testing.T) {
 	}
 }
 
-// TestFluxShellEtTCP : flux.ouvrir porte le type shell ou tcp ; la cible
-// n'est sérialisée que pour tcp, et un hub J3 (sans cible) se relit.
+// TestFluxShellEtTCP: flux.ouvrir carries the shell or tcp type; the
+// target is only serialized for tcp, and a J3 hub (without target) can be
+// read back.
 func TestFluxShellEtTCP(t *testing.T) {
 	o := OuvrirFlux{Canal: 5, Type: TypeTCP, Cible: CibleSSH}
 	var relu OuvrirFlux
@@ -363,9 +364,9 @@ func TestFluxShellEtTCP(t *testing.T) {
 	}
 }
 
-// TestPortHostnameOmis : le nom lu sur l'invite (agent 0.7.0) n'est
-// sérialisé que s'il est connu ; un hub 0.6.1, dont Port n'a pas le
-// champ, relit l'état d'un agent 0.7.0 sans erreur.
+// TestPortHostnameOmis: the name read from the prompt (agent 0.7.0) is
+// only serialized if it is known; a 0.6.1 hub, whose Port lacks the
+// field, reads the state of a 0.7.0 agent without error.
 func TestPortHostnameOmis(t *testing.T) {
 	b, _ := json.Marshal(Port{ID: "console1", Nom: "FTDI FT232R USB UART", Adaptateur: true})
 	if strings.Contains(string(b), "hostname") {
@@ -381,7 +382,7 @@ func TestPortHostnameOmis(t *testing.T) {
 	if err := m.Lire(&e); err != nil || len(e.Ports) != 1 || e.Ports[0] != p {
 		t.Fatalf("relu %+v %v", e, err)
 	}
-	// Port tel que le hub 0.6.1 le déclare.
+	// Port as the 0.6.1 hub declares it.
 	type port061 struct {
 		ID          string `json:"id"`
 		Nom         string `json:"nom"`
@@ -399,11 +400,10 @@ func TestPortHostnameOmis(t *testing.T) {
 	}
 }
 
-// TestCibleValide : un flux tcp vise le sshd du boîtier (CibleSSH) ou
-// l'adresse privée d'un équipement (RFC 1918, ULA en IPv6), sous sa forme
-// canonique (CibleAdresse), port 1 à 65535 ; jamais Internet, un nom
-// d'hôte, une adresse IPv4 mappée en IPv6, une zone, une boucle locale,
-// un lien local, une multidiffusion.
+// TestCibleValide: a tcp stream targets the box's sshd (CibleSSH) or the
+// private address of a device (RFC 1918, ULA for IPv6), in its canonical
+// form (CibleAdresse), port 1 to 65535; never the Internet, a host name,
+// an IPv4-mapped IPv6 address, a zone, loopback, link-local or multicast.
 func TestCibleValide(t *testing.T) {
 	if c := CibleAdresse(netip.MustParseAddr("192.0.2.10"), 22); c != "192.0.2.10:22" {
 		t.Fatalf("CibleAdresse = %q", c)
@@ -426,7 +426,7 @@ func TestCibleValide(t *testing.T) {
 		"[fd12:3456::10]:22": true,
 		"[fc00::1]:22":       true,
 
-		// Internet et réseaux réservés hors RFC 1918.
+		// Internet and reserved networks outside RFC 1918.
 		"192.0.2.10:22":         false,
 		"198.51.100.21:22":      false,
 		"203.0.113.31:2222":     false,
@@ -473,7 +473,7 @@ func TestCibleValide(t *testing.T) {
 	}
 }
 
-// TestAdressePrivee : la règle de CibleValide, partagée avec le hub.
+// TestAdressePrivee: the rule of CibleValide, shared with the hub.
 func TestAdressePrivee(t *testing.T) {
 	for a, ok := range map[string]bool{
 		"10.1.2.3": true, "172.20.0.1": true, "192.168.0.1": true, "fd00::1": true,
@@ -486,8 +486,8 @@ func TestAdressePrivee(t *testing.T) {
 	}
 }
 
-// TestOutilsAllerRetour : outil.lancer, outil.ligne, outil.arreter et
-// outil.fin, avec le résultat d'un scan et le refus d'une demande.
+// TestOutilsAllerRetour: outil.lancer, outil.ligne, outil.arreter and
+// outil.fin, with the result of a scan and the refusal of a request.
 func TestOutilsAllerRetour(t *testing.T) {
 	l := OutilLancer{ID: "o-1", Type: OutilPing, Params: map[string]string{"cible": "192.0.2.1", "nombre": "4"}, UtilisateurID: 7}
 	var rl OutilLancer
@@ -522,8 +522,8 @@ func TestOutilsAllerRetour(t *testing.T) {
 	}
 }
 
-// TestBonjourArch : l'architecture du paquet de l'agent voyage dans
-// bonjour ; absente chez un agent ancien.
+// TestBonjourArch: the architecture of the agent package travels in
+// bonjour; absent from an old agent.
 func TestBonjourArch(t *testing.T) {
 	j, err := json.Marshal(Bonjour{VersionProto: VersionProto, VersionAgent: "0.5.1", Arch: "armhf"})
 	if err != nil {
@@ -538,8 +538,8 @@ func TestBonjourArch(t *testing.T) {
 	}
 }
 
-// TestJalon6AllerRetour : lignes structurées, dépôts TFTP remontés et
-// opérations préparées (jalon 6).
+// TestJalon6AllerRetour: structured lines, reported TFTP drops and
+// prepared operations (milestone 6).
 func TestJalon6AllerRetour(t *testing.T) {
 	d := ExecutionDonnees{ID: "h-0a1b", Partie: 2, Derniere: true, Ignorees: 3, Lignes: []lignes.Ligne{
 		{Type: lignes.TypeEquipement, Champs: map[string]string{"serie": "FOC1234X567", "modele": "WS-C2960X-24PS-L"}},

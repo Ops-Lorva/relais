@@ -1,6 +1,6 @@
-// Package agentproto décrit le protocole entre le hub et les boîtiers :
-// messages de contrôle JSON en trames texte, flux de terminal en trames
-// binaires multiplexées par canal. Référence : docs/protocole-agent.md.
+// Package agentproto describes the protocol between the hub and the boxes:
+// JSON control messages in text frames, terminal streams in binary frames
+// multiplexed by channel. Reference: docs/protocole-agent.md.
 package agentproto
 
 import (
@@ -14,12 +14,12 @@ import (
 	"github.com/Ops-Lorva/relais/internal/pin"
 )
 
-// VersionProto est la version du protocole annoncée dans bonjour.
+// VersionProto is the protocol version announced in bonjour.
 const VersionProto = 1
 
-// Types des messages texte.
+// Text message types.
 const (
-	// boîtier → hub
+	// box → hub
 	TBonjour    = "bonjour"
 	TEtat       = "etat"
 	TFluxOuvert = "flux.ouvert"
@@ -42,7 +42,7 @@ const (
 	TOutilLigne = "outil.ligne"
 	TOutilFin   = "outil.fin"
 
-	// hub → boîtier
+	// hub → box
 	TBienvenue  = "bienvenue"
 	TFluxOuvrir = "flux.ouvrir"
 	TFluxTaille = "flux.taille"
@@ -63,39 +63,39 @@ const (
 	TOutilArreter = "outil.arreter"
 )
 
-// Types de flux (OuvrirFlux.Type).
+// Stream types (OuvrirFlux.Type).
 const (
-	TypeConsole = "console" // port console du boîtier
-	TypeShell   = "shell"   // pseudo-terminal sous le compte de l'agent
-	TypeTCP     = "tcp"     // connexion TCP vers Cible (CibleValide)
-	// TypeWeb : écran d'un navigateur du boîtier ouvert sur Cible
-	// (CibleWeb), en RFB ; Cols et Lignes en donnent la taille en pixels.
+	TypeConsole = "console" // console port of the box
+	TypeShell   = "shell"   // pseudo-terminal under the agent's account
+	TypeTCP     = "tcp"     // TCP connection to Cible (CibleValide)
+	// TypeWeb: screen of a browser of the box opened on Cible (CibleWeb), in
+	// RFB; Cols and Lignes give its size in pixels.
 	TypeWeb = "web"
 )
 
-// CibleSSH est la cible d'un flux tcp vers le sshd du boîtier (rebond SSH).
+// CibleSSH is the target of a tcp stream to the box's sshd (SSH jump).
 const CibleSSH = "127.0.0.1:22"
 
-// CibleAdresse rend la cible d'un flux tcp vers un équipement, sous la
-// forme canonique que CibleValide accepte : « 192.0.2.10:22 »,
-// « [2001:db8::10]:22 » ; une adresse IPv4 mappée est rendue en IPv4.
+// CibleAdresse returns the target of a tcp stream to a device, in the
+// canonical form that CibleValide accepts: "192.0.2.10:22",
+// "[2001:db8::10]:22"; an IPv4-mapped address is returned as IPv4.
 func CibleAdresse(a netip.Addr, port uint16) string {
 	return netip.AddrPortFrom(a.Unmap(), port).String()
 }
 
-// AdressePrivee dit si a peut être l'adresse d'un équipement joint par
-// un boîtier : privée (RFC 1918 en IPv4, ULA fc00::/7 en IPv6), sans zone,
-// jamais une IPv4 mappée. Internet, boucle locale, lien local et
-// multidiffusion sont exclus : un boîtier ne relaie que vers le réseau du
-// client. Règle unique du hub (déclaration) et de l'agent (CibleValide).
+// AdressePrivee says whether a can be the address of a device reached by
+// a box: private (RFC 1918 for IPv4, ULA fc00::/7 for IPv6), without a
+// zone, never an IPv4-mapped address. Internet, loopback, link-local and
+// multicast are excluded: a box only relays to the client's network.
+// Single rule for the hub (declaration) and the agent (CibleValide).
 func AdressePrivee(a netip.Addr) bool {
 	return a.Zone() == "" && !a.Is4In6() && a.IsPrivate()
 }
 
-// CibleValide dit si c peut être la cible d'un flux tcp : CibleSSH, ou
-// l'adresse d'un équipement (agent 0.7.0) sous la forme de CibleAdresse,
-// AdressePrivee, port 1 à 65535. Aucun nom n'est admis : rien n'est
-// résolu.
+// CibleValide says whether c can be the target of a tcp stream: CibleSSH,
+// or the address of a device (agent 0.7.0) in the form of CibleAdresse,
+// AdressePrivee, port 1 to 65535. No name is allowed: nothing is
+// resolved.
 func CibleValide(c string) bool {
 	if c == CibleSSH {
 		return true
@@ -105,18 +105,18 @@ func CibleValide(c string) bool {
 		return false
 	}
 	a := ap.Addr()
-	// La forme canonique écarte zéros de tête, IPv4 mappée et blancs.
+	// The canonical form rules out leading zeros, mapped IPv4 and blanks.
 	return AdressePrivee(a) && ap.Port() != 0 && CibleAdresse(a, ap.Port()) == c
 }
 
-// Message est l'enveloppe de tout message texte.
+// Message is the envelope of every text message.
 type Message struct {
 	Type string          `json:"type"`
 	Data json.RawMessage `json:"data,omitempty"`
 }
 
-// Nouveau construit un message de type t portant v sérialisé en JSON.
-// v nil donne un message sans données.
+// Nouveau builds a message of type t carrying v serialized as JSON.
+// A nil v gives a message without data.
 func Nouveau(t string, v any) (Message, error) {
 	m := Message{Type: t}
 	if v == nil {
@@ -130,7 +130,7 @@ func Nouveau(t string, v any) (Message, error) {
 	return m, nil
 }
 
-// Lire décode les données du message dans v.
+// Lire decodes the message's data into v.
 func (m Message) Lire(v any) error {
 	if len(m.Data) == 0 {
 		return errors.New("agentproto: message " + m.Type + " sans données")
@@ -138,7 +138,7 @@ func (m Message) Lire(v any) error {
 	return json.Unmarshal(m.Data, v)
 }
 
-// NormaliserCode met un code d'appairage en majuscules, sans espaces ni tirets.
+// NormaliserCode puts a pairing code in upper case, without spaces or dashes.
 func NormaliserCode(code string) string {
 	return strings.Map(func(r rune) rune {
 		switch r {
@@ -149,15 +149,15 @@ func NormaliserCode(code string) string {
 	}, strings.ToUpper(code))
 }
 
-// Flux est un flux ouvert sur un boîtier : terminal (console, shell) ou
-// connexion tcp.
+// Flux is a stream opened on a box: terminal (console, shell) or tcp
+// connection.
 type Flux interface {
 	io.ReadWriteCloser
 	Taille(cols, lignes int) error
 	Break() error
 }
 
-// DemandeAppairage est le corps de POST /api/v1/pairing.
+// DemandeAppairage is the body of POST /api/v1/pairing.
 type DemandeAppairage struct {
 	Code          string `json:"code"`
 	NomHote       string `json:"nom_hote"`
@@ -166,7 +166,7 @@ type DemandeAppairage struct {
 	Arch          string `json:"arch"`
 }
 
-// ReponseAppairage est la réponse 200 de POST /api/v1/pairing.
+// ReponseAppairage is the 200 response of POST /api/v1/pairing.
 type ReponseAppairage struct {
 	BoitierID    int64     `json:"boitier_id"`
 	Nom          string    `json:"nom"`
@@ -174,11 +174,11 @@ type ReponseAppairage struct {
 	IPTunnel     string    `json:"ip_tunnel"`
 	ReseauTunnel string    `json:"reseau_tunnel"`
 	URLAgent     string    `json:"url_agent"`
-	URLSecours   string    `json:"url_secours"` // URL publique, si le tunnel ne monte pas
-	WireGuard    *ConfigWG `json:"wireguard"`   // null si le hub n'a pas de tunnel
+	URLSecours   string    `json:"url_secours"` // public URL, if the tunnel does not come up
+	WireGuard    *ConfigWG `json:"wireguard"`   // null if the hub has no tunnel
 }
 
-// ConfigWG est la configuration WireGuard du hub remise au boîtier.
+// ConfigWG is the hub's WireGuard configuration handed to the box.
 type ConfigWG struct {
 	ClePublique   string   `json:"cle_publique"`
 	PointAcces    string   `json:"point_acces"`
@@ -186,102 +186,102 @@ type ConfigWG struct {
 	IPsAutorisees []string `json:"ips_autorisees"`
 }
 
-// Bonjour est le premier message du boîtier après connexion.
+// Bonjour is the box's first message after connecting.
 type Bonjour struct {
 	VersionProto int    `json:"version_proto"`
 	VersionAgent string `json:"version_agent"`
 	NomHote      string `json:"nom_hote"`
-	// Arch est l'architecture du paquet de l'agent (amd64, arm64, armhf),
-	// depuis l'agent 0.5.0 ; absente avant, le hub la tire du journal
-	// d'appairage.
+	// Arch is the architecture of the agent package (amd64, arm64, armhf),
+	// since agent 0.5.0; absent before, the hub takes it from the pairing
+	// journal.
 	Arch string `json:"arch,omitempty"`
 	Etat Etat   `json:"etat"`
 }
 
-// Etat est l'état complet du boîtier, envoyé dans bonjour puis en etat.
+// Etat is the complete state of the box, sent in bonjour then as etat.
 type Etat struct {
 	Ports       []Port       `json:"ports"`
 	Reseau      Reseau       `json:"reseau"`
 	Equipements []Equipement `json:"equipements"`
-	// Tunnel est absent tant que le boîtier n'a pas reçu de configuration.
+	// Tunnel is absent as long as the box has not received a configuration.
 	Tunnel *EtatTunnel `json:"tunnel,omitempty"`
-	// Fichiers liste les fichiers du cache local, servis ou non.
+	// Fichiers lists the files of the local cache, served or not.
 	Fichiers []FichierLocal `json:"fichiers,omitempty"`
-	// Profil est l'état du profil réseau actif ou en essai.
+	// Profil is the state of the active or trial network profile.
 	Profil *ProfilEtat `json:"profil,omitempty"`
-	// Wifi est l'état du Wi‑Fi de gestion.
+	// Wifi is the state of the management Wi‑Fi.
 	Wifi *EtatWifi `json:"wifi,omitempty"`
-	// Reglages dit si les derniers réglages reçus sont appliqués.
+	// Reglages says whether the last settings received are applied.
 	Reglages *EtatReglages `json:"reglages,omitempty"`
 }
 
-// EtatTunnel est l'état du tunnel WireGuard vu du boîtier.
+// EtatTunnel is the state of the WireGuard tunnel as seen from the box.
 type EtatTunnel struct {
 	Actif     bool   `json:"actif"`
-	Handshake int64  `json:"handshake"` // dernier handshake, 0 si aucun
+	Handshake int64  `json:"handshake"` // last handshake, 0 if none
 	Cause     string `json:"cause"`     // "" | "udp_bloque" | "noyau" | "config"
 }
 
-// FichierLocal est un fichier en cache sur le boîtier.
+// FichierLocal is a file cached on the box.
 type FichierLocal struct {
 	ID     int64  `json:"id"`
 	Nom    string `json:"nom"`
 	Taille int64  `json:"taille"`
 	SHA512 string `json:"sha512"`
-	Jusqua int64  `json:"jusqua"` // fin de la fenêtre de service
+	Jusqua int64  `json:"jusqua"` // end of the service window
 }
 
-// Port est un port console du boîtier.
+// Port is a console port of the box.
 type Port struct {
 	ID         string `json:"id"` // "console1", "console2"…
 	Nom        string `json:"nom"`
 	Adaptateur bool   `json:"adaptateur"`
 	Repond     bool   `json:"repond"`
 	Vitesse    int    `json:"vitesse"`
-	Serie      string `json:"serie"` // numéro de série de l'équipement branché
-	// VitesseAuto : Vitesse a été détectée, pas imposée.
+	Serie      string `json:"serie"` // serial number of the plugged-in device
+	// VitesseAuto: Vitesse was detected, not forced.
 	VitesseAuto bool `json:"vitesse_auto,omitempty"`
-	// Hostname : nom d'hôte lu sur l'invite de l'équipement pendant la
-	// sonde (agent 0.7.0) ; absent tant qu'aucun nom n'a été lu.
+	// Hostname: host name read from the device's prompt during the probe
+	// (agent 0.7.0); absent as long as no name has been read.
 	Hostname string `json:"hostname,omitempty"`
 }
 
-// Reseau est le réseau du boîtier côté client.
+// Reseau is the box's network on the client side.
 type Reseau struct {
 	Profil     string   `json:"profil"`
 	Adresses   []string `json:"adresses"`
 	Passerelle string   `json:"passerelle"`
-	// Voisin est le premier de Voisins, gardé pour un hub du jalon 2.
+	// Voisin is the first of Voisins, kept for a milestone 2 hub.
 	Voisin  *Voisin  `json:"voisin"`
 	Voisins []Voisin `json:"voisins,omitempty"`
-	// Interfaces liste les interfaces du boîtier hors boucle locale ;
-	// absent d'un agent antérieur.
+	// Interfaces lists the box's interfaces except loopback; absent from an
+	// earlier agent.
 	Interfaces []InterfaceReseau `json:"interfaces,omitempty"`
-	// DNS liste les serveurs DNS que l'outil DNS du boîtier accepte ;
-	// absent d'un agent antérieur.
+	// DNS lists the DNS servers that the box's DNS tool accepts; absent from
+	// an earlier agent.
 	DNS []string `json:"dns,omitempty"`
 }
 
-// InterfaceReseau est une interface réseau du boîtier.
+// InterfaceReseau is a network interface of the box.
 type InterfaceReseau struct {
 	Nom      string   `json:"nom"`
 	Type     string   `json:"type"` // "ethernet" | "wifi" | "vlan" | "wireguard" | "bridge" | "autre"
-	Etat     string   `json:"etat"` // "up" (active, lien présent) | "down"
+	Etat     string   `json:"etat"` // "up" (active, link present) | "down"
 	Adresses []string `json:"adresses,omitempty"`
 }
 
-// Voisin est l'équipement vu en CDP ou LLDP sur le port réseau du boîtier.
+// Voisin is the device seen over CDP or LLDP on the box's network port.
 type Voisin struct {
 	Nom       string `json:"nom"`
 	Port      string `json:"port"`
 	Protocole string `json:"protocole"`
-	Adresse   string `json:"adresse,omitempty"`   // adresse de gestion annoncée
-	Modele    string `json:"modele,omitempty"`    // plateforme (CDP) ou description (LLDP)
+	Adresse   string `json:"adresse,omitempty"`   // announced management address
+	Modele    string `json:"modele,omitempty"`    // platform (CDP) or description (LLDP)
 	Capacites string `json:"capacites,omitempty"` // "bridge,router"…
-	Vu        int64  `json:"vu,omitempty"`        // dernière annonce reçue
+	Vu        int64  `json:"vu,omitempty"`        // last announcement received
 }
 
-// Equipement est un équipement repéré par le boîtier.
+// Equipement is a device spotted by the box.
 type Equipement struct {
 	Serie          string   `json:"serie"`
 	Nom            string   `json:"nom"`
@@ -292,49 +292,49 @@ type Equipement struct {
 	Connexions     []string `json:"connexions"` // "console:console1", "ssh:192.0.2.2"
 }
 
-// Bienvenue répond à bonjour.
+// Bienvenue answers bonjour.
 type Bienvenue struct {
 	BoitierID int64  `json:"boitier_id"`
 	Nom       string `json:"nom"`
-	Heure     int64  `json:"heure"` // secondes Unix UTC
+	Heure     int64  `json:"heure"` // Unix seconds UTC
 }
 
-// OuvrirFlux demande l'ouverture d'un flux sur un canal choisi par le hub.
+// OuvrirFlux requests the opening of a stream on a channel chosen by the hub.
 type OuvrirFlux struct {
 	Canal  uint32 `json:"canal"`
 	Type   string `json:"type"` // TypeConsole | TypeShell | TypeTCP | TypeWeb
-	Port   string `json:"port"` // console seulement
+	Port   string `json:"port"` // console only
 	Cols   int    `json:"cols"`
 	Lignes int    `json:"lignes"`
-	// Cible : flux tcp seulement ; CibleSSH, ou depuis l'agent 0.7.0
-	// l'adresse d'un équipement (CibleAdresse, CibleValide). Flux web
-	// (agent 1.1.0) : l'adresse de la page (CibleWeb).
+	// Cible: tcp stream only; CibleSSH, or since agent 0.7.0 the address of
+	// a device (CibleAdresse, CibleValide). Web stream (agent 1.1.0): the
+	// address of the page (CibleWeb).
 	Cible string `json:"cible,omitempty"`
 }
 
-// FluxTaille change la taille du terminal d'un flux.
+// FluxTaille changes the terminal size of a stream.
 type FluxTaille struct {
 	Canal  uint32 `json:"canal"`
 	Cols   int    `json:"cols"`
 	Lignes int    `json:"lignes"`
 }
 
-// FluxCanal désigne un flux (flux.ouvert, flux.fermer, flux.break).
+// FluxCanal designates a stream (flux.ouvert, flux.fermer, flux.break).
 type FluxCanal struct {
 	Canal uint32 `json:"canal"`
 }
 
-// FluxFerme signale la fermeture d'un flux par le boîtier, ou son refus.
+// FluxFerme signals the closing of a stream by the box, or its refusal.
 type FluxFerme struct {
 	Canal  uint32 `json:"canal"`
 	Raison string `json:"raison"`
 }
 
-// RaisonFinFlux est la raison d'un flux fini normalement côté boîtier
-// (shell quitté, connexion tcp close).
+// RaisonFinFlux is the reason for a stream that ended normally on the box
+// side (shell exited, tcp connection closed).
 const RaisonFinFlux = "fin du flux"
 
-// Reglages sont les réglages globaux poussés par le hub.
+// Reglages are the global settings pushed by the hub.
 type Reglages struct {
 	Version         int64    `json:"version"`
 	WifiNom         string   `json:"wifi_nom"`
@@ -345,102 +345,100 @@ type Reglages struct {
 	Fuseau          string   `json:"fuseau"`
 	NTP             string   `json:"ntp"`
 	DNSSecours      []string `json:"dns_secours"`
-	// WifiDesactive coupe le Wi‑Fi de gestion de ce boîtier (réglage
-	// global ou surcharge du boîtier). Absent : activé.
+	// WifiDesactive turns off the management Wi‑Fi of this box (global
+	// setting or box override). Absent: enabled.
 	WifiDesactive bool `json:"wifi_desactive,omitempty"`
-	// CleDelai : minutes pendant lesquelles une session ouverte par clé de
-	// sécurité tient après le retrait de la clé ; 0 : la clé doit rester
-	// branchée.
+	// CleDelai: minutes during which a session opened with a security key
+	// lasts after the key is removed; 0: the key must stay plugged in.
 	CleDelai int `json:"cle_delai,omitempty"`
 }
 
-// ReglagesOK accuse réception des réglages appliqués.
+// ReglagesOK acknowledges the settings applied.
 type ReglagesOK struct {
 	Version int64 `json:"version"`
 }
 
-// Erreur signale une erreur côté boîtier.
+// Erreur signals an error on the box side.
 type Erreur struct {
 	Ref     string `json:"ref"`
 	Message string `json:"message"`
 }
 
-// RefScriptsReseau : Ref d'une Erreur qui signale que le tunnel n'est pas
-// fermé aux scripts sur ce boîtier (noyau sans RestrictNetworkInterfaces).
+// RefScriptsReseau: Ref of an Erreur signalling that the tunnel is not
+// closed to scripts on this box (kernel without RestrictNetworkInterfaces).
 const RefScriptsReseau = "scripts.reseau"
 
-// Tunnel est la configuration du tunnel remise au boîtier, à la connexion
-// ou à chaque changement (renumérotation).
+// Tunnel is the tunnel configuration handed to the box, at connection or
+// at each change (renumbering).
 type Tunnel struct {
 	Version    int64    `json:"version"`
 	IP         string   `json:"ip"`
 	Reseau     string   `json:"reseau"`
 	WireGuard  ConfigWG `json:"wireguard"`
-	URLAgent   string   `json:"url_agent"`   // /agent/v1 dans le tunnel
-	URLSecours string   `json:"url_secours"` // /agent/v1 par l'URL publique
+	URLAgent   string   `json:"url_agent"`   // /agent/v1 inside the tunnel
+	URLSecours string   `json:"url_secours"` // /agent/v1 through the public URL
 }
 
-// TunnelOK accuse réception d'une configuration de tunnel appliquée.
+// TunnelOK acknowledges an applied tunnel configuration.
 type TunnelOK struct {
 	Version int64  `json:"version"`
 	IP      string `json:"ip"`
 }
 
-// Techniciens est la liste des techniciens autorisés sur le boîtier.
+// Techniciens is the list of technicians allowed on the box.
 type Techniciens struct {
 	Version int64        `json:"version"`
 	Liste   []Technicien `json:"liste"`
-	// Enveloppe : chaque Empreinte est pin.Envelopper(clé du boîtier,
-	// empreinte argon2) ; Cle porte cette clé (base64), que le boîtier
-	// garde hors de la liste (E1 de l'audit v1). Absents : empreintes
-	// communes, comme un hub 0.7.
+	// Enveloppe: each Empreinte is pin.Envelopper(box key, argon2 hash); Cle
+	// carries that key (base64), which the box keeps outside the list (E1 of
+	// the v1 audit). Absent: shared hashes, like a 0.7 hub.
 	Enveloppe bool   `json:"enveloppe,omitempty"`
 	Cle       string `json:"cle,omitempty"`
-	// RP : nom du hub pour lequel les clés de sécurité des techniciens ont
-	// été enregistrées ; absent si le hub n'en gère pas.
+	// RP: name of the hub for which the technicians' security keys were
+	// registered; absent if the hub does not manage any.
 	RP string `json:"rp,omitempty"`
 }
 
-// CleSecurite est une clé de sécurité d'un technicien : l'identifiant de
-// sa clé d'accès et sa clé publique (COSE), en base64 standard.
+// CleSecurite is a technician's security key: the identifier of its
+// credential and its public key (COSE), in standard base64.
 type CleSecurite struct {
 	ID       string `json:"id"`
 	Publique string `json:"publique"`
 }
 
-// Technicien est un utilisateur autorisé sur le boîtier, avec l'empreinte
-// de son PIN (base64 standard), jamais le PIN lui-même.
+// Technicien is a user allowed on the box, with the hash of their PIN
+// (standard base64), never the PIN itself.
 type Technicien struct {
 	UtilisateurID int64          `json:"utilisateur_id"`
 	Identifiant   string         `json:"identifiant"`
 	Nom           string         `json:"nom"`
 	KDF           pin.Parametres `json:"kdf"`
 	Empreinte     string         `json:"empreinte"`
-	// Cles : ses clés de sécurité ; branchée sur le boîtier, l'une d'elles
-	// ouvre le mode technicien sans PIN.
+	// Cles: their security keys; plugged into the box, one of them opens
+	// technician mode without a PIN.
 	Cles []CleSecurite `json:"cles,omitempty"`
 }
 
-// TechniciensOK accuse réception d'une liste de techniciens.
+// TechniciensOK acknowledges a list of technicians.
 type TechniciensOK struct {
 	Version int64 `json:"version"`
 }
 
-// ModeTechnicien signale une entrée, une sortie ou un refus du mode
-// technicien sur le boîtier.
+// ModeTechnicien signals an entry into, exit from or refusal of
+// technician mode on the box.
 type ModeTechnicien struct {
-	UtilisateurID int64  `json:"utilisateur_id"` // 0 si l'identifiant est inconnu
-	Identifiant   string `json:"identifiant"`    // celui saisi
+	UtilisateurID int64  `json:"utilisateur_id"` // 0 if the identifier is unknown
+	Identifiant   string `json:"identifiant"`    // the one typed
 	Nom           string `json:"nom"`
 	Action        string `json:"action"`  // "entree" | "sortie" | "refus"
 	Origine       string `json:"origine"` // "local" | "ssh" | "web"
 	Quand         int64  `json:"quand"`
-	// Moyen : "cle" pour une clé de sécurité ; absent : PIN.
+	// Moyen: "cle" for a security key; absent: PIN.
 	Moyen string `json:"moyen,omitempty"`
 }
 
-// FichierPreparer demande au boîtier de télécharger un fichier et de le
-// servir jusqu'à Jusqua.
+// FichierPreparer asks the box to download a file and serve it until
+// Jusqua.
 type FichierPreparer struct {
 	ID     int64  `json:"id"`
 	Nom    string `json:"nom"`
@@ -450,36 +448,36 @@ type FichierPreparer struct {
 	Jusqua int64  `json:"jusqua"`
 }
 
-// FichierPret signale un fichier téléchargé, vérifié et servi.
+// FichierPret signals a file downloaded, verified and served.
 type FichierPret struct {
 	ID  int64  `json:"id"`
 	Nom string `json:"nom"`
 }
 
-// FichierErreur signale l'échec d'une préparation : "place insuffisante",
-// "empreinte", "telechargement"…
+// FichierErreur signals the failure of a preparation: "place
+// insuffisante", "empreinte", "telechargement"…
 type FichierErreur struct {
 	ID     int64  `json:"id"`
 	Raison string `json:"raison"`
 }
 
-// Profils est la liste des profils réseau d'un boîtier (ceux du boîtier et
-// les modèles de son site), envoyée par le hub à la connexion et à chaque
-// changement.
+// Profils is the list of network profiles of a box (those of the box and
+// the templates of its site), sent by the hub at connection and at each
+// change.
 type Profils struct {
 	Version int64    `json:"version"`
 	Liste   []Profil `json:"liste"`
-	Prevu   string   `json:"prevu"` // profil à activer à l'arrivée, "" si aucun
+	Prevu   string   `json:"prevu"` // profile to activate on arrival, "" if none
 }
 
-// ProfilsOK accuse réception d'une liste de profils.
+// ProfilsOK acknowledges a list of profiles.
 type ProfilsOK struct {
 	Version int64 `json:"version"`
 }
 
-// Profil est un profil réseau du boîtier (cahier §5.1). Il porte aussi,
-// en profil.local, un profil modifié sur le boîtier ; Version est alors
-// celle qu'il remplace.
+// Profil is a network profile of the box (specification §5.1). It also
+// carries, as profil.local, a profile modified on the box; Version is
+// then the one it replaces.
 type Profil struct {
 	Nom        string            `json:"nom"`
 	Version    int64             `json:"version"`
@@ -490,54 +488,54 @@ type Profil struct {
 	DNS        []string          `json:"dns"`
 }
 
-// InterfaceProfil règle une interface physique.
+// InterfaceProfil configures a physical interface.
 type InterfaceProfil struct {
 	Nom      string   `json:"nom"`
 	Mode     string   `json:"mode"`     // "dhcp" | "fixe" | "aucun"
-	Adresses []string `json:"adresses"` // CIDR, la première est principale
-	MTU      int      `json:"mtu"`      // 0 : par défaut
+	Adresses []string `json:"adresses"` // CIDR, the first one is the primary
+	MTU      int      `json:"mtu"`      // 0: default
 	Vitesse  int      `json:"vitesse"`  // 0 = auto, 10 | 100 | 1000
 	Duplex   string   `json:"duplex"`   // "" | "half" | "full"
 }
 
-// VLANProfil règle un VLAN porté par une interface.
+// VLANProfil configures a VLAN carried by an interface.
 type VLANProfil struct {
 	ID       int      `json:"id"`
 	Parent   string   `json:"parent"`
-	Mode     string   `json:"mode"` // comme InterfaceProfil.Mode
+	Mode     string   `json:"mode"` // like InterfaceProfil.Mode
 	Adresses []string `json:"adresses"`
 	MTU      int      `json:"mtu"`
 }
 
-// Route est une route statique.
+// Route is a static route.
 type Route struct {
 	Reseau    string `json:"reseau"` // CIDR
 	Via       string `json:"via"`
 	Interface string `json:"interface"`
 }
 
-// Passerelle est la passerelle par défaut du profil.
+// Passerelle is the profile's default gateway.
 type Passerelle struct {
 	Adresse   string `json:"adresse"`
 	Interface string `json:"interface"`
 }
 
-// ProfilActiver demande l'activation d'un profil, avec retour automatique
-// au précédent s'il ne se confirme pas en 90 s.
+// ProfilActiver requests the activation of a profile, with automatic
+// rollback to the previous one if it is not confirmed within 90 s.
 type ProfilActiver struct {
 	Nom          string `json:"nom"`
 	Confirmation string `json:"confirmation"` // "hub" | "locale"
-	Demande      int64  `json:"demande"`      // heure de la demande, secondes Unix
+	Demande      int64  `json:"demande"`      // time of the request, Unix seconds
 }
 
-// ProfilConfirmer confirme un profil en essai, désigné par sa demande.
+// ProfilConfirmer confirms a trial profile, designated by its request.
 type ProfilConfirmer struct {
 	Nom     string `json:"nom"`
 	Demande int64  `json:"demande"`
 }
 
-// ProfilEtat est l'état du profil du boîtier, remonté en profil.etat et
-// dans etat.profil.
+// ProfilEtat is the state of the box's profile, reported as profil.etat
+// and in etat.profil.
 type ProfilEtat struct {
 	Nom       string `json:"nom"`
 	Etat      string `json:"etat"` // "actif" | "essai" | "retour" | "echec"
@@ -546,50 +544,50 @@ type ProfilEtat struct {
 	Precedent string `json:"precedent"`
 }
 
-// ClesSSH est la liste des clés SSH admises sur le boîtier : celles des
-// utilisateurs actifs qui voient son site.
+// ClesSSH is the list of SSH keys allowed on the box: those of the active
+// users who see its site.
 type ClesSSH struct {
 	Version int64    `json:"version"`
 	Cles    []CleSSH `json:"cles"`
 }
 
-// CleSSH est une clé publique et son propriétaire.
+// CleSSH is a public key and its owner.
 type CleSSH struct {
 	UtilisateurID int64  `json:"utilisateur_id"`
 	Identifiant   string `json:"identifiant"`
 	Nom           string `json:"nom"`
-	Ligne         string `json:"ligne"`     // "ssh-ed25519 AAAA…", sans options ni commentaire
+	Ligne         string `json:"ligne"`     // "ssh-ed25519 AAAA…", without options or comment
 	Empreinte     string `json:"empreinte"` // "SHA256:…"
 }
 
-// ClesSSHOK accuse réception d'une liste de clés.
+// ClesSSHOK acknowledges a list of keys.
 type ClesSSHOK struct {
 	Version int64 `json:"version"`
 }
 
-// SSHConnexion signale une connexion SSH au boîtier, au nom du
-// propriétaire de la clé utilisée.
+// SSHConnexion signals an SSH connection to the box, in the name of the
+// owner of the key used.
 type SSHConnexion struct {
-	UtilisateurID int64  `json:"utilisateur_id"` // 0 : mot de passe ou clé inconnue
+	UtilisateurID int64  `json:"utilisateur_id"` // 0: password or unknown key
 	Empreinte     string `json:"empreinte"`
-	Origine       string `json:"origine"` // IP source
+	Origine       string `json:"origine"` // source IP
 	Action        string `json:"action"`  // "entree" | "sortie"
 	Quand         int64  `json:"quand"`
 }
 
-// EtatWifi est l'état du Wi‑Fi de gestion.
+// EtatWifi is the state of the management Wi‑Fi.
 type EtatWifi struct {
 	SSID    string `json:"ssid"`
-	Source  string `json:"source"` // "local" (avant rattachement) | "hub"
+	Source  string `json:"source"` // "local" (before attachment) | "hub"
 	Clients int    `json:"clients"`
 	Actif   bool   `json:"actif"`
-	// Desactive : coupé volontairement par les réglages du hub.
+	// Desactive: deliberately turned off by the hub's settings.
 	Desactive bool `json:"desactive,omitempty"`
 }
 
-// EtatReglages dit si les réglages de cette version sont appliqués.
-// Avertissement (code, AvertissementNTPAbsent) ne bloque rien : les
-// réglages sont appliqués.
+// EtatReglages says whether the settings of this version are applied.
+// Avertissement (code, AvertissementNTPAbsent) blocks nothing: the
+// settings are applied.
 type EtatReglages struct {
 	Version       int64  `json:"version"`
 	Applique      bool   `json:"applique"`
@@ -597,21 +595,21 @@ type EtatReglages struct {
 	Avertissement string `json:"avertissement,omitempty"`
 }
 
-// RaisonMajRetrogradation commence la raison d'un maj.etat refusé par
-// l'anti-retour de l'agent ; le hub la traduit.
+// RaisonMajRetrogradation starts the reason of a maj.etat refused by the
+// agent's anti-rollback; the hub translates it.
 const RaisonMajRetrogradation = "maj : version inférieure ou égale à celle installée"
 
-// AvertissementNTPAbsent : systemd-timesyncd absent, l'heure n'est pas
-// réglée par le boîtier ; le reste des réglages est appliqué.
+// AvertissementNTPAbsent: systemd-timesyncd absent, the time is not set
+// by the box; the rest of the settings is applied.
 const AvertissementNTPAbsent = "ntp_absent"
 
-// ErreurNTPAbsenteAncienne est la forme d'AvertissementNTPAbsent remontée
-// en erreur par les agents d'avant la 1.0.0.
+// ErreurNTPAbsenteAncienne is the form of AvertissementNTPAbsent reported
+// as an error by agents before 1.0.0.
 const ErreurNTPAbsenteAncienne = "NTP : service absent"
 
-// SessionLocale décrit une session de console ouverte sur le boîtier,
-// déposée par POST /agent/v1/sessions (partie "meta" ; l'enregistrement
-// asciicast v2 est la partie "cast").
+// SessionLocale describes a console session opened on the box, dropped by
+// POST /agent/v1/sessions ("meta" part; the asciicast v2 recording is the
+// "cast" part).
 type SessionLocale struct {
 	Port          string `json:"port"`
 	UtilisateurID int64  `json:"utilisateur_id"`
@@ -621,7 +619,7 @@ type SessionLocale struct {
 	Octets        int64  `json:"octets"`
 }
 
-// Outils lancés depuis le hub (OutilLancer.Type, ResultatOutil.Type).
+// Tools started from the hub (OutilLancer.Type, ResultatOutil.Type).
 const (
 	OutilCapture    = "capture"
 	OutilScan       = "scan"
@@ -630,40 +628,39 @@ const (
 	OutilDNS        = "dns"
 )
 
-// Dépôt d'une capture par le boîtier (POST /agent/v1/captures).
+// Drop of a capture by the box (POST /agent/v1/captures).
 const (
-	// TailleMaxCapture borne le corps d'un dépôt : 200 Mio.
+	// TailleMaxCapture bounds the body of a drop: 200 MiB.
 	TailleMaxCapture = 200 << 20
-	// EnteteSHA256 porte l'empreinte SHA-256 du corps, en hexadécimal.
+	// EnteteSHA256 carries the SHA-256 fingerprint of the body, in hexadecimal.
 	EnteteSHA256 = "X-Relais-SHA256"
 )
 
-// OutilLancer demande au boîtier de lancer un outil, avec les mêmes
-// validations et limites que depuis le boîtier. Params dépend du type :
-// capture (interface, filtre, duree en secondes, taille_max en octets),
-// scan (profil, cible), ping (cible, nombre), traceroute (cible),
-// dns (nom, serveur).
+// OutilLancer asks the box to start a tool, with the same validations and
+// limits as from the box. Params depends on the type: capture (interface,
+// filtre, duree in seconds, taille_max in bytes), scan (profil, cible),
+// ping (cible, nombre), traceroute (cible), dns (nom, serveur).
 type OutilLancer struct {
-	ID            string            `json:"id"` // choisi par le hub
+	ID            string            `json:"id"` // chosen by the hub
 	Type          string            `json:"type"`
 	Params        map[string]string `json:"params"`
 	UtilisateurID int64             `json:"utilisateur_id"`
 }
 
-// OutilArreter demande l'arrêt d'un outil en cours.
+// OutilArreter requests that a running tool be stopped.
 type OutilArreter struct {
 	ID string `json:"id"`
 }
 
-// OutilLigne est une ligne de sortie d'un outil, au fil de l'eau.
+// OutilLigne is an output line of a tool, as it comes.
 type OutilLigne struct {
 	ID    string `json:"id"`
 	Ligne string `json:"ligne"`
 }
 
-// OutilFin signale la fin d'un outil. Erreur seule : demande refusée
-// avant tout lancement. Capture : le fichier a été déposé par
-// POST /agent/v1/captures?outil=<id> avant ce message.
+// OutilFin signals the end of a tool. Erreur alone: request refused before
+// any start. Capture: the file was dropped by
+// POST /agent/v1/captures?outil=<id> before this message.
 type OutilFin struct {
 	ID       string         `json:"id"`
 	Resultat *ResultatOutil `json:"resultat,omitempty"`
@@ -671,17 +668,17 @@ type OutilFin struct {
 	Erreur   string         `json:"erreur,omitempty"`
 }
 
-// ResultatOutil est le résultat d'un outil fini.
+// ResultatOutil is the result of a finished tool.
 type ResultatOutil struct {
 	Type   string     `json:"type"`
 	Debut  int64      `json:"debut"`
 	Fin    int64      `json:"fin"`
-	Lignes []string   `json:"lignes,omitempty"` // les dernières seulement (voir docs/protocole-agent.md)
+	Lignes []string   `json:"lignes,omitempty"` // only the last ones (see docs/protocole-agent.md)
 	Hotes  []HoteScan `json:"hotes,omitempty"`  // scan
-	Erreur string     `json:"erreur,omitempty"` // outil lancé puis en échec
+	Erreur string     `json:"erreur,omitempty"` // tool started then failed
 }
 
-// HoteScan est un hôte trouvé par un scan.
+// HoteScan is a host found by a scan.
 type HoteScan struct {
 	IP        string `json:"ip"`
 	MAC       string `json:"mac,omitempty"`
@@ -689,42 +686,42 @@ type HoteScan struct {
 	Nom       string `json:"nom,omitempty"`
 	Ports     []int  `json:"ports,omitempty"`
 	Banniere  string `json:"banniere,omitempty"`
-	// Description (agent 1.2.0) : nom annoncé en mDNS, souvent le modèle.
+	// Description (agent 1.2.0): name announced over mDNS, often the model.
 	Description string `json:"description,omitempty"`
-	// Genre (agent 1.3.0) : "camera" ou "reseau" quand le boîtier l'a
-	// reconnu à ses réponses.
+	// Genre (agent 1.3.0): "camera" or "reseau" when the box has recognised
+	// it from its responses.
 	Genre string `json:"genre,omitempty"`
 }
 
-// Équipements et opérations préparées (jalon 6). Référence :
-// docs/protocole-agent.md, § 17 ; lignes structurées : docs/en/scripts.md.
+// Devices and prepared operations (milestone 6). Reference:
+// docs/protocole-agent.md, § 17; structured lines: docs/en/scripts.md.
 const (
-	// boîtier → hub
+	// box → hub
 	TExecutionDonnees  = "execution.donnees"
 	TFichierDepose     = "fichier.depose"
 	TOperationDemarrer = "operation.demarrer"
 
-	// hub → boîtier
+	// hub → box
 	TOperation        = "operation"
 	TOperationAnnuler = "operation.annuler"
 )
 
-// OrigineClient : exécution d'une opération préparée, lancée par le
-// client sur la page web locale du boîtier (ExecutionLancer.Origine).
+// OrigineClient: execution of a prepared operation, started by the
+// client on the box's local web page (ExecutionLancer.Origine).
 const OrigineClient = "client"
 
-// DonneesOctetsMax borne les lignes d'un message execution.donnees
-// (somme des clés et valeurs) : l'agent découpe au-delà, sous la taille
-// maximale d'un message reçu par le hub.
+// DonneesOctetsMax bounds the lines of an execution.donnees message (sum
+// of keys and values): the agent splits beyond it, below the maximum size
+// of a message received by the hub.
 const DonneesOctetsMax = 192 << 10
 
-// ExecutionDonnees porte les lignes structurées (« @equipement … ») d'une
-// exécution, retirées de sa sortie lisible et masquées comme elle.
-// Envoyées à la fin de l'exécution, avant execution.fin (et avant
-// execution.locale), en une ou plusieurs parties numérotées à partir de
-// 1 ; Derniere marque la dernière, qui porte Ignorees : lignes mal formées
-// ou au-delà de lignes.ParExecutionMax. Une exécution sans ligne
-// structurée n'envoie rien.
+// ExecutionDonnees carries the structured lines ("@equipement …") of an
+// execution, removed from its readable output and masked like it. Sent at
+// the end of the execution, before execution.fin (and before
+// execution.locale), in one or more parts numbered from 1; Derniere marks
+// the last one, which carries Ignorees: malformed lines or lines beyond
+// lignes.ParExecutionMax. An execution without structured lines sends
+// nothing.
 type ExecutionDonnees struct {
 	ID       string         `json:"id"`
 	Partie   int            `json:"partie"`
@@ -733,25 +730,25 @@ type ExecutionDonnees struct {
 	Lignes   []lignes.Ligne `json:"lignes"`
 }
 
-// FichierDepose annonce un fichier écrit par un équipement dans le dossier
-// des dépôts TFTP du boîtier (Origine : adresse de l'équipement) ; le
-// boîtier le téléverse ensuite par POST /agent/v1/depots?origine=tftp
-// (EnteteNom, EnteteSHA256), puis le renomme en .envoye.
+// FichierDepose announces a file written by a device into the box's TFTP
+// drop folder (Origine: address of the device); the box then uploads it
+// through POST /agent/v1/depots?origine=tftp (EnteteNom, EnteteSHA256),
+// then renames it to .envoye.
 type FichierDepose struct {
 	Nom     string `json:"nom"`
 	Taille  int64  `json:"taille"`
 	SHA256  string `json:"sha256"`
 	Origine string `json:"origine"`
 	Quand   int64  `json:"quand"`
-	// Execution : celle dont la fenêtre a admis le dépôt (agent 1.0.0 et
-	// suivants) ; vide : dépôt d'un agent plus ancien, que rien n'attendait.
+	// Execution: the one whose window admitted the drop (agent 1.0.0 and
+	// later); empty: drop from an older agent, which nothing was expecting.
 	Execution string `json:"execution,omitempty"`
 }
 
-// Dépôts typés (POST /agent/v1/depots) : relais_deposer --type pose
-// EnteteTypeDepot ; un dépôt TFTP remonté porte ParamOrigineDepot=
-// OrigineDepotTFTP et, depuis l'agent 1.0.0, ParamExecutionDepot :
-// l'exécution qui l'attendait.
+// Typed drops (POST /agent/v1/depots): relais_deposer --type sets
+// EnteteTypeDepot; a reported TFTP drop carries ParamOrigineDepot=
+// OrigineDepotTFTP and, since agent 1.0.0, ParamExecutionDepot: the
+// execution that was expecting it.
 const (
 	EnteteTypeDepot     = "X-Relais-Type"
 	ParamOrigineDepot   = "origine"
@@ -763,17 +760,17 @@ const (
 	TypeDepotAutre   = "autre"
 )
 
-// TypeDepotValide dit si t est un type de dépôt (configuration).
+// TypeDepotValide says whether t is a drop type (configuration).
 func TypeDepotValide(t string) bool {
 	return t == TypeDepotRunning || t == TypeDepotStartup || t == TypeDepotAutre
 }
 
-// Operation est une opération préparée sur le hub et gardée sur le
-// boîtier jusqu'à Jusqua (Unix) : le client la lance d'un bouton.
-// Jamais de secret : les identifiants partent du hub au lancement
-// (OperationDemarrer, puis execution.lancer d'origine OrigineClient).
-// Fichiers : préparés comme par fichier.preparer, servis jusqu'à Jusqua.
-// Etapes : celles du manifeste, montrées en voyants.
+// Operation is an operation prepared on the hub and kept on the box until
+// Jusqua (Unix): the client starts it with a button. Never any secret:
+// the credentials leave the hub at start (OperationDemarrer, then
+// execution.lancer with origin OrigineClient). Fichiers: prepared as by
+// fichier.preparer, served until Jusqua. Etapes: those of the manifest,
+// shown as indicator lights.
 type Operation struct {
 	ID        int64             `json:"id"`
 	Titre     string            `json:"titre"`
@@ -785,14 +782,14 @@ type Operation struct {
 	Etapes    []string          `json:"etapes"`
 }
 
-// OperationAnnuler retire une opération du boîtier.
+// OperationAnnuler removes an operation from the box.
 type OperationAnnuler struct {
 	ID int64 `json:"id"`
 }
 
-// OperationDemarrer : le client a appuyé sur « Démarrer » (boîtier →
-// hub). Le hub vérifie l'opération (pour ce boîtier, ni expirée ni
-// annulée) et répond par execution.lancer, secrets compris.
+// OperationDemarrer: the client pressed "Démarrer" (box → hub). The hub
+// checks the operation (for this box, neither expired nor cancelled) and
+// answers with execution.lancer, secrets included.
 type OperationDemarrer struct {
 	ID int64 `json:"id"`
 }
