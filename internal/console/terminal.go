@@ -20,83 +20,82 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// cShell est la valeur du paramètre c qui ouvre le shell du boîtier.
+// cShell is the value of parameter c that opens the box's shell.
 const cShell = "shell"
 
-// choix est une connexion du sélecteur du terminal : une console, une
-// adresse déclarée (ssh, telnet) ou le shell du boîtier.
+// choix is a connection of the terminal's selector: a console, a declared
+// address (ssh, telnet) or the box's shell.
 type choix struct {
 	connexions.Connexion
-	// C est la valeur du paramètre c : « console1 », « ssh:192.0.2.10 »,
-	// « shell ».
+	// C is the value of parameter c: "console1", "ssh:192.0.2.10", "shell".
 	C string
 }
 
-// Console dit si la connexion est une console série.
+// Console says whether the connection is a serial console.
 func (c choix) Console() bool { return c.Type == "console" }
 
-// Shell dit si la connexion est le shell du boîtier.
+// Shell says whether the connection is the box's shell.
 func (c choix) Shell() bool { return c.Type == cShell }
 
-// SSH dit si la connexion est une adresse SSH déclarée.
+// SSH says whether the connection is a declared SSH address.
 func (c choix) SSH() bool { return c.Type == "ssh" }
 
-// Port rend l'identifiant du port d'une console (« console1 »).
+// Port returns the port identifier of a console ("console1").
 func (c choix) Port() string { return strings.TrimPrefix(c.Valeur, "console:") }
 
-// segment est un bouton du sélecteur segmenté.
+// segment is a button of the segmented selector.
 type segment struct {
 	URL, Libelle, Icone string
 	On                  bool
 }
 
-// vueTerminal est la donnée du gabarit terminal.
+// vueTerminal is the data of the terminal template.
 type vueTerminal struct {
 	Tete     fiche.TeteBoitier
 	Segments []segment
 	Choisie  choix
-	// Terminal : la page porte le xterm de la connexion choisie ; sinon
-	// HorsLigne, ou Badge (traduit) dit pourquoi, Attention en rouge.
+	// Terminal: the page carries the xterm of the chosen connection;
+	// otherwise HorsLigne, or Badge (translated) says why, Attention in red.
 	Terminal  bool
 	HorsLigne bool
 	Badge     string
 	Attention bool
-	// Muet : console branchée qui ne répond pas (sa sonde).
+	// Muet: plugged-in console that does not answer (its probe).
 	Muet bool
-	// Clavier : état de la barre attendu à la connexion, rendu tel quel
-	// pour que terminal.js n'ait rien à déplacer : ClavierMoi (seul, la
-	// main est à soi), ClavierAutre (quelqu'un est dans la salle), vide
-	// (adresse SSH, rien avant « Se connecter »). EtatClavier : son texte.
+	// Clavier: state of the bar expected at connection, rendered as is so
+	// that terminal.js has nothing to move: ClavierMoi (alone, control is
+	// ours), ClavierAutre (someone is in the room), empty (SSH address,
+	// nothing before "Se connecter"). EtatClavier: its text.
 	Clavier     string
 	EtatClavier string
-	// Renommer : l'utilisateur peut renommer la connexion choisie.
+	// Renommer: the user can rename the chosen connection.
 	Renommer bool
-	// Adresse SSH : identifiants du coffre que l'utilisateur peut y porter
-	// (noms seulement, jamais une valeur), celui proposé, et la clé d'hôte
-	// changée qui bloque la connexion.
+	// SSH address: the vault credentials the user can carry there (names
+	// only, never a value), the one proposed, and the changed host key that
+	// blocks the connection.
 	Identifiants      []formulaire.Option
 	IdentifiantDefaut string
 	CleChangee        *cleChangee
-	// Actions de maintenance (I5) : barre, panneau à droite et ligne de
-	// résultat au-dessus du terminal, rendus par executions.
+	// Maintenance actions (I5): bar, panel on the right and result line above
+	// the terminal, rendered by executions.
 	executions.Actions
 }
 
-// États de la barre du terminal (vueTerminal.Clavier).
+// States of the terminal's bar (vueTerminal.Clavier).
 const (
 	ClavierMoi   = "moi"
 	ClavierAutre = "autre"
 )
 
-// cleChangee décrit une clé d'hôte changée : empreintes de la clé retenue
-// et de celle présentée ; Admin : l'utilisateur peut accepter la nouvelle.
+// cleChangee describes a changed host key: fingerprints of the retained
+// key and of the one presented; Admin: the user can accept the new one.
 type cleChangee struct {
 	Retenue, Vue string
 	Admin        bool
 }
 
-// adresseTerminal rend /devices/{id}/terminal?c=… avec les paramètres
-// donnés, encodés.
+// adresseTerminal returns /devices/{id}/terminal?c=… with the given
+// parameters, encoded.
 func adresseTerminal(id int64, c string, autres ...string) string {
 	q := url.Values{}
 	if c != "" {
@@ -114,8 +113,8 @@ func adresseTerminal(id int64, c string, autres ...string) string {
 	return s
 }
 
-// choixDe rend les connexions du boîtier, consoles puis adresses
-// déclarées, puis le shell.
+// choixDe returns the box's connections, consoles then declared
+// addresses, then the shell.
 func choixDe(r *http.Request, d *app.Deps, id int64) ([]choix, error) {
 	l, err := connexions.Liste(r.Context(), d, id)
 	if err != nil {
@@ -133,9 +132,10 @@ func choixDe(r *http.Request, d *app.Deps, id int64) ([]choix, error) {
 	return append(cs, choix{Connexion: shell, C: cShell}), nil
 }
 
-// choisir rend la connexion demandée par c si elle est au boîtier, sinon
-// la connexion par défaut : première console qui répond, sinon première
-// adresse déclarée, sinon la première connexion (le shell au pire).
+// choisir returns the connection requested by c if it belongs to the box,
+// otherwise the default connection: first console that answers, otherwise
+// first declared address, otherwise the first connection (the shell at
+// worst).
 func choisir(cs []choix, c string) choix {
 	for _, x := range cs {
 		if x.C == c {
@@ -155,10 +155,10 @@ func choisir(cs []choix, c string) choix {
 	return cs[0]
 }
 
-// pageTerminal sert GET /devices/{id}/terminal?c= : l'onglet Terminal de
-// la fiche, une connexion à la fois choisie dans le sélecteur. Le flux
-// s'ouvre par terminal.js sur /ws/terminal (élévation demandée là). Un
-// boîtier absent, révoqué ou invisible rend 404.
+// pageTerminal serves GET /devices/{id}/terminal?c=: the sheet's Terminal
+// tab, one connection at a time chosen in the selector. The stream is
+// opened by terminal.js on /ws/terminal (elevation requested there). An
+// absent, revoked or invisible box returns 404.
 func pageTerminal(d *app.Deps, s *Salles) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v, ok := lireTerminal(w, r, d, s)
@@ -169,8 +169,8 @@ func pageTerminal(d *app.Deps, s *Salles) http.HandlerFunc {
 	}
 }
 
-// lireTerminal lit la tête du boîtier et la connexion choisie ; 404 ou
-// 500 déjà écrits si ok est faux.
+// lireTerminal reads the box's header and the chosen connection; 404 or
+// 500 already written if ok is false.
 func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps, s *Salles) (vueTerminal, bool) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -260,13 +260,13 @@ func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps, s *Salles
 	return v, true
 }
 
-// afficherTerminal rend l'onglet Terminal.
+// afficherTerminal renders the Terminal tab.
 func afficherTerminal(w http.ResponseWriter, r *http.Request, v vueTerminal, code int, message string) {
 	ui.Afficher(w, r, gabarits, "terminal", ui.Page{Titre: v.Tete.Nom + " · " + v.Choisie.Nom, Nav: "boitiers", Donnees: v, Code: code, Message: message})
 }
 
-// brancher donne à executions la page qui remontre l'onglet Terminal
-// après un lancement refusé, avec son panneau et ses erreurs.
+// brancher gives executions the page that shows the Terminal tab again
+// after a refused launch, with its panel and its errors.
 func brancher(d *app.Deps, s *Salles) {
 	executions.BrancherTerminal(d, func(w http.ResponseWriter, r *http.Request, a executions.Actions, code int, message string) {
 		v, ok := lireTerminal(w, r, d, s)

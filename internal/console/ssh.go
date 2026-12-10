@@ -31,45 +31,45 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// Terminal SSH du hub vers une adresse déclarée d'un boîtier (agent
-// 0.7.0). Le client SSH tourne dans le hub ; ses octets passent par un
-// flux tcp du boîtier vers l'adresse (agentproto.CibleAdresse). Les
-// secrets d'un identifiant du coffre ne quittent jamais le hub ; une
-// saisie à la main est lue dans le terminal, le mot de passe sans écho, et
-// rien n'en est gardé. Seule la sortie de l'équipement est enregistrée.
+// The hub's SSH terminal to a declared address of a box (agent 0.7.0).
+// The SSH client runs in the hub; its bytes go through a tcp stream of
+// the box to the address (agentproto.CibleAdresse). The secrets of a
+// vault credential never leave the hub; a manual entry is read in the
+// terminal, the password without echo, and nothing of it is kept. Only
+// the device's output is recorded.
 
 var (
-	// delaiPoignee borne l'échange de clés et l'authentification, hors du
-	// temps passé à taper un mot de passe demandé par le hub.
+	// delaiPoignee bounds the key exchange and the authentication, excluding
+	// the time spent typing a password asked for by the hub.
 	delaiPoignee = 20 * time.Second
-	// delaiSaisie borne chaque saisie demandée par le hub.
+	// delaiSaisie bounds each input asked for by the hub.
 	delaiSaisie = 2 * time.Minute
 )
 
 const (
-	// tailleSaisie borne une saisie (utilisateur, mot de passe).
+	// tailleSaisie bounds an input (user, password).
 	tailleSaisie = 256
-	// fileEntree borne les frappes en attente pendant la poignée de main ;
-	// au-delà, elles sont perdues plutôt que de bloquer le navigateur.
+	// fileEntree bounds the keystrokes pending during the handshake; beyond
+	// it, they are lost rather than blocking the browser.
 	fileEntree = 256
-	// toursClavier borne les questions keyboard-interactive d'un serveur.
+	// toursClavier bounds a server's keyboard-interactive questions.
 	toursClavier = 3
 )
 
-// Anciens algorithmes admis pour ce seul client (jamais pour le bastion
-// ni ailleurs dans le produit) : ceux des IOS anciens, qui n'offrent
-// qu'eux. Ils sont proposés après tous les algorithmes que x/crypto tient
-// pour sûrs : un équipement récent négocie toujours un algorithme sûr.
-// Rien de plus ancien (diffie-hellman-group1-sha1, 3des-cbc, arcfour).
-// Leur usage est journalisé (console.audit.ssh_legacy).
+// Old algorithms allowed for this client only (never for the bastion nor
+// anywhere else in the product): those of old IOS versions, which offer
+// only them. They are offered after all the algorithms x/crypto considers
+// safe: a recent device always negotiates a safe algorithm. Nothing older
+// (diffie-hellman-group1-sha1, 3des-cbc, arcfour). Their use is logged
+// (console.audit.ssh_legacy).
 var (
 	anciensKex          = []string{ssh.InsecureKeyExchangeDH14SHA1}
 	anciensChiffrements = []string{ssh.InsecureCipherAES128CBC}
 	anciensAlgosCleHote = []string{ssh.KeyAlgoRSA}
 )
 
-// algorithmesSSH rend les algorithmes du client : les sûrs de x/crypto,
-// dans son ordre, puis les anciens admis.
+// algorithmesSSH returns the client's algorithms: the safe ones of
+// x/crypto, in its order, then the allowed old ones.
 func algorithmesSSH() ssh.Algorithms {
 	s := ssh.SupportedAlgorithms()
 	return ssh.Algorithms{
@@ -80,7 +80,7 @@ func algorithmesSSH() ssh.Algorithms {
 	}
 }
 
-// anciensNegocies rend les anciens algorithmes négociés, vide sinon.
+// anciensNegocies returns the old algorithms negotiated, empty otherwise.
 func anciensNegocies(n ssh.NegotiatedAlgorithms) []string {
 	var l []string
 	for _, a := range []string{n.KeyExchange, n.HostKey, n.Read.Cipher, n.Write.Cipher} {
@@ -91,9 +91,9 @@ func anciensNegocies(n ssh.NegotiatedAlgorithms) []string {
 	return l
 }
 
-// algosPourCle rend les algorithmes de clé d'hôte à demander quand une
-// clé est retenue : ceux de son type seul, pour que l'équipement présente
-// la clé connue plutôt qu'une autre qu'il aurait aussi.
+// algosPourCle returns the host key algorithms to ask for when a key is
+// retained: those of its type alone, so that the device presents the
+// known key rather than another one it would also have.
 func algosPourCle(cle string) []string {
 	p, _, _, _, err := ssh.ParseAuthorizedKey([]byte(cle))
 	if err != nil {
@@ -105,20 +105,20 @@ func algosPourCle(cle string) []string {
 	return []string{p.Type()}
 }
 
-// paramSSH accompagne une Cible de type ssh. apercu (utilisateur, secrets
-// présents) est lu à l'ouverture ; secrets n'est descellé qu'après la clé
-// d'hôte vérifiée et vidé dès l'authentification faite ; nil pour une
-// saisie à la main.
+// paramSSH accompanies an ssh-type Cible. apercu (user, secrets present)
+// is read at opening; secrets is only unsealed after the host key is
+// verified and emptied as soon as authentication is done; nil for a
+// manual entry.
 type paramSSH struct {
 	adresse       netip.AddrPort
-	identifiant   string // nom de l'identifiant du coffre ; "" : saisie à la main
+	identifiant   string // name of the vault credential; "": manual entry
 	idIdentifiant int64
 	apercu        identifiants.Apercu
 	secrets       map[string]string
 }
 
-// finSSH est l'erreur rendue par la lecture d'un flux SSH fini : son
-// motif, traduit pour chaque navigateur.
+// finSSH is the error returned by reading a finished SSH stream: its
+// reason, translated for each browser.
 type finSSH struct{ m motif }
 
 func (e *finSSH) Error() string { return "console: ssh : " + e.m.cle }
@@ -129,18 +129,19 @@ var (
 	errSaisieDelai  = errors.New("console: délai de saisie dépassé")
 	errFluxFerme    = errors.New("console: flux fermé")
 	errCoffre       = errors.New("console: identifiant du coffre illisible")
-	errCleIllisible = errors.New("console: clé illisible") // jamais l'erreur de lecture : elle pourrait citer la clé
+	errCleIllisible = errors.New("console: clé illisible") // never the read error: it could quote the key
 )
 
-// actifsSSH compte les flux SSH dont la goroutine tourne encore.
+// actifsSSH counts the SSH streams whose goroutine is still running.
 var actifsSSH atomic.Int64
 
 func fluxSSHActifs() int64 { return actifsSSH.Load() }
 
-// fluxSSH est le terminal d'une session SSH vue comme un agentproto.Flux :
-// la salle lit la sortie (invites du hub puis sortie de l'équipement) et y
-// écrit les frappes. Tout se fait dans executer, une goroutine qui rend la
-// main à la fin de la session, à la fermeture du flux ou sur erreur.
+// fluxSSH is the terminal of an SSH session seen as an agentproto.Flux:
+// the room reads the output (hub prompts then device output) and writes
+// the keystrokes to it. Everything is done in executer, a goroutine that
+// returns at the end of the session, on closing of the stream or on
+// error.
 type fluxSSH struct {
 	d       *app.Deps
 	cible   Cible
@@ -150,16 +151,16 @@ type fluxSSH struct {
 	sortieL *io.PipeReader
 	sortieE *io.PipeWriter
 	entree  chan []byte
-	fin     chan struct{} // fermé par Close
+	fin     chan struct{} // closed by Close
 	finUne  sync.Once
-	fini    chan struct{} // fermé quand executer a rendu la main
+	fini    chan struct{} // closed when executer has returned
 
-	cleVerifiee atomic.Bool // clé d'hôte acceptée (retenue ou connue)
+	cleVerifiee atomic.Bool // host key accepted (retained or known)
 	cleChangee  atomic.Bool
-	coffreKO    atomic.Bool  // identifiant du coffre illisible ou retiré
-	cleKO       atomic.Bool  // clé privée du coffre illisible
-	expire      atomic.Bool  // délai de poignée de main dépassé
-	saisie      atomic.Value // erreur d'une saisie (errSaisie…)
+	coffreKO    atomic.Bool  // vault credential unreadable or removed
+	cleKO       atomic.Bool  // vault private key unreadable
+	expire      atomic.Bool  // handshake timeout exceeded
+	saisie      atomic.Value // error of an input (errSaisie…)
 
 	mu       sync.Mutex
 	tcp      agentproto.Flux
@@ -168,12 +169,12 @@ type fluxSSH struct {
 	minuteur *time.Timer
 	cols     int
 	lignes   int
-	reste    []byte // frappes reçues après une saisie, pour l'équipement
+	reste    []byte // keystrokes received after an input, for the device
 }
 
-// ouvrirSSH rend le flux de la session SSH de la cible et lance son
-// établissement : rien n'est attendu ici, les refus arrivent en fin de
-// lecture (finSSH).
+// ouvrirSSH returns the stream of the target's SSH session and starts its
+// establishment: nothing is waited for here, the refusals arrive at the
+// end of the read (finSSH).
 func ouvrirSSH(d *app.Deps, c Cible, u *app.Utilisateur, langue string, cols, lignes int) *fluxSSH {
 	r, w := io.Pipe()
 	f := &fluxSSH{d: d, cible: c, ouvreur: u, langue: langue, sortieL: r, sortieE: w, entree: make(chan []byte, fileEntree),
@@ -189,8 +190,8 @@ func ouvrirSSH(d *app.Deps, c Cible, u *app.Utilisateur, langue string, cols, li
 
 func (f *fluxSSH) Read(p []byte) (int, error) { return f.sortieL.Read(p) }
 
-// Write passe les frappes à la saisie en cours ou à l'équipement ; il ne
-// bloque jamais.
+// Write passes the keystrokes to the input in progress or to the device;
+// it never blocks.
 func (f *fluxSSH) Write(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
@@ -205,8 +206,8 @@ func (f *fluxSSH) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// Close ferme la session, le flux tcp et la sortie ; executer rend la main
-// aussitôt.
+// Close closes the session, the tcp stream and the output; executer
+// returns at once.
 func (f *fluxSSH) Close() error {
 	f.finUne.Do(func() {
 		close(f.fin)
@@ -228,7 +229,7 @@ func (f *fluxSSH) Close() error {
 	return nil
 }
 
-// Taille change la taille du terminal distant.
+// Taille changes the remote terminal's size.
 func (f *fluxSSH) Taille(cols, lignes int) error {
 	f.mu.Lock()
 	f.cols, f.lignes = cols, lignes
@@ -240,10 +241,10 @@ func (f *fluxSSH) Taille(cols, lignes int) error {
 	return s.WindowChange(lignes, cols)
 }
 
-// Break est sans effet : le terminal SSH n'a pas de break série.
+// Break has no effect: the SSH terminal has no serial break.
 func (f *fluxSSH) Break() error { return nil }
 
-// ferme dit si Close a été appelé.
+// ferme says whether Close has been called.
 func (f *fluxSSH) ferme() bool {
 	select {
 	case <-f.fin:
@@ -255,23 +256,24 @@ func (f *fluxSSH) ferme() bool {
 
 func (f *fluxSSH) t(cle string, args ...any) string { return i18n.T(f.langue, cle, args...) }
 
-// ecrire envoie un texte du hub au terminal.
+// ecrire sends a text from the hub to the terminal.
 func (f *fluxSSH) ecrire(s string) { f.sortieE.Write([]byte(s)) }
 
-// terminer clôt la sortie sur le motif m : la salle le lit en fin de flux.
+// terminer closes the output on reason m: the room reads it at the end of
+// the stream.
 func (f *fluxSSH) terminer(cle string, args ...any) {
 	f.sortieE.CloseWithError(&finSSH{motif{cle, args}})
 }
 
-// executer établit la session puis relaie jusqu'à sa fin.
+// executer establishes the session then relays until its end.
 func (f *fluxSSH) executer() {
 	p := f.cible.ssh
 	defer func() { clear(p.secrets) }()
 	defer f.fermerConnexion()
 	adresse := p.adresse.Addr().String()
 
-	// L'adresse est relue : retirée ou clé changée depuis la page, rien ne
-	// part.
+	// The address is reread: removed or key changed since the page, nothing
+	// goes out.
 	ctx, annuler := context.WithTimeout(context.Background(), delaiOuverture)
 	a, err := connexions.AdresseDeclaree(ctx, f.d, f.cible.BoitierID, f.cible.Port)
 	annuler()
@@ -362,7 +364,8 @@ func (f *fluxSSH) executer() {
 	f.relayer(client, conn)
 }
 
-// relayer ouvre le shell distant et le relie au terminal jusqu'à la fin.
+// relayer opens the remote shell and connects it to the terminal until
+// the end.
 func (f *fluxSSH) relayer(client *ssh.Client, conn *connFlux) {
 	s, err := client.NewSession()
 	if err != nil {
@@ -411,8 +414,8 @@ func (f *fluxSSH) relayer(client *ssh.Client, conn *connFlux) {
 	f.terminer(cle)
 }
 
-// relayerEntree passe les frappes à l'équipement jusqu'à la fin de la
-// session ou du flux.
+// relayerEntree passes the keystrokes to the device until the end of the
+// session or of the stream.
 func (f *fluxSSH) relayerEntree(stdin io.Writer, finie <-chan struct{}) {
 	f.mu.Lock()
 	reste := f.reste
@@ -437,9 +440,9 @@ func (f *fluxSSH) relayerEntree(stdin io.Writer, finie <-chan struct{}) {
 	}
 }
 
-// motifPerte rend le motif de fin d'une session établie : terminée
-// normalement (statut de sortie, ou flux du boîtier fini par
-// l'équipement), sinon perdue (lien avec le boîtier coupé).
+// motifPerte returns the end reason of an established session: finished
+// normally (exit status, or box stream ended by the device), otherwise
+// lost (link with the box cut).
 func (f *fluxSSH) motifPerte(err error, conn *connFlux) string {
 	var sortie *ssh.ExitError
 	if err == nil || errors.As(err, &sortie) {
@@ -460,8 +463,8 @@ func (f *fluxSSH) motifPerte(err error, conn *connFlux) string {
 	return "console.end.ssh_lost"
 }
 
-// classer rend le motif d'un échec de la poignée de main. Jamais le texte
-// de l'erreur : il pourrait citer ce que l'équipement a renvoyé.
+// classer returns the reason of a handshake failure. Never the error's
+// text: it could quote what the device sent back.
 func (f *fluxSSH) classer(err error, conn *connFlux) (string, []any) {
 	adresse := f.cible.ssh.adresse.Addr().String()
 	switch {
@@ -486,7 +489,7 @@ func (f *fluxSSH) classer(err error, conn *connFlux) (string, []any) {
 	return f.motifPerte(errFluxFerme, conn), nil
 }
 
-// finirSaisie termine sur une saisie annulée, dépassée ou interrompue.
+// finirSaisie ends on a cancelled, timed-out or interrupted input.
 func (f *fluxSSH) finirSaisie(err error) {
 	switch err {
 	case errSaisieAnnule:
@@ -504,8 +507,8 @@ func (f *fluxSSH) arreterMinuteur() {
 	}
 }
 
-// suspendre arrête le délai de poignée de main pendant une saisie ;
-// reprendre le relance. Un délai déjà échu reste échu.
+// suspendre stops the handshake timeout during an input; reprendre
+// restarts it. A timeout already expired stays expired.
 func (f *fluxSSH) suspendre() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -520,7 +523,8 @@ func (f *fluxSSH) reprendre() {
 	}
 }
 
-// fermerConnexion ferme client et flux tcp en fin d'executer.
+// fermerConnexion closes the client and the tcp stream at the end of
+// executer.
 func (f *fluxSSH) fermerConnexion() {
 	f.mu.Lock()
 	tcp, client := f.tcp, f.client
@@ -533,10 +537,10 @@ func (f *fluxSSH) fermerConnexion() {
 	}
 }
 
-// methodes rend les méthodes d'authentification : clé puis mot de passe
-// du coffre, ou mot de passe demandé dans le terminal (trois essais).
-// Celles du coffre lisent les secrets au moment de s'authentifier, donc
-// après la clé d'hôte vérifiée (verifierCle).
+// methodes returns the authentication methods: vault key then password,
+// or password asked in the terminal (three attempts). The vault ones read
+// the secrets when authenticating, hence after the host key is verified
+// (verifierCle).
 func (f *fluxSSH) methodes(manuel bool, user string) []ssh.AuthMethod {
 	if manuel {
 		essais := 0
@@ -599,11 +603,11 @@ func (f *fluxSSH) methodes(manuel bool, user string) []ssh.AuthMethod {
 	return l
 }
 
-// verifierCle rend le contrôle de la clé d'hôte : la première présentée
-// est retenue (confiance au premier usage) ; une autre que la retenue
-// bloque la connexion avant toute authentification, et est notée pour
-// qu'un admin l'accepte. La clé acceptée, l'identifiant du coffre est
-// descellé (journal.credential_used) : jamais pour un hôte refusé.
+// verifierCle returns the host key check: the first one presented is
+// retained (trust on first use); another than the retained one blocks the
+// connection before any authentication, and is recorded for an admin to
+// accept it. Once the key is accepted, the vault credential is unsealed
+// (journal.credential_used): never for a refused host.
 func (f *fluxSSH) verifierCle(a connexions.AdresseSSH) ssh.HostKeyCallback {
 	return func(_ string, _ net.Addr, k ssh.PublicKey) error {
 		texte := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(k)))
@@ -637,8 +641,8 @@ func (f *fluxSSH) journaliser(action, detail string) {
 	}
 }
 
-// demanderPendantPoignee demande une saisie, délai de poignée de main
-// suspendu ; l'erreur de saisie est retenue pour le motif de fin.
+// demanderPendantPoignee asks for an input, with the handshake timeout
+// suspended; the input error is kept for the end reason.
 func (f *fluxSSH) demanderPendantPoignee(question string, echo bool) (string, error) {
 	if !f.suspendre() {
 		return "", errFluxFerme
@@ -651,10 +655,10 @@ func (f *fluxSSH) demanderPendantPoignee(question string, echo bool) (string, er
 	return s, err
 }
 
-// demander écrit question et lit une ligne au clavier, avec écho ou sans.
-// Retour arrière et Ctrl+U corrigent, Ctrl+C annule, les séquences
-// d'échappement sont ignorées. Les frappes qui suivent la ligne sont
-// gardées pour l'équipement.
+// demander writes question and reads a line from the keyboard, with or
+// without echo. Backspace and Ctrl+U correct, Ctrl+C cancels, escape
+// sequences are ignored. The keystrokes following the line are kept for
+// the device.
 func (f *fluxSSH) demander(question string, echo bool) (string, error) {
 	f.ecrire(question)
 	delai := time.NewTimer(delaiSaisie)
@@ -731,9 +735,9 @@ func (f *fluxSSH) demander(question string, echo bool) (string, error) {
 	}
 }
 
-// connFlux présente un flux tcp du boîtier comme une net.Conn à x/crypto
-// (sans échéances : les délais sont tenus par fluxSSH) et garde la
-// première erreur de lecture.
+// connFlux presents a tcp stream of the box as a net.Conn to x/crypto
+// (without deadlines: the timeouts are held by fluxSSH) and keeps the
+// first read error.
 type connFlux struct {
 	agentproto.Flux
 	distante net.Addr
@@ -766,16 +770,16 @@ func (c *connFlux) SetDeadline(time.Time) error      { return nil }
 func (c *connFlux) SetReadDeadline(time.Time) error  { return nil }
 func (c *connFlux) SetWriteDeadline(time.Time) error { return nil }
 
-// erreurSSH est un refus d'ouverture d'un terminal SSH, avant tout flux.
+// erreurSSH is a refusal to open an SSH terminal, before any stream.
 type erreurSSH struct {
 	code int
 	cle  string
 }
 
-// chercherSSH lit la cible ssh:adresse du boîtier id pour u : boîtier
-// visible (404), u agit sur son site (403), adresse déclarée (404),
-// identifiant du coffre, s'il est donné, utilisable par u sur ce boîtier
-// (404). Rien n'est ouvert ici ; secrets reste vide.
+// chercherSSH reads the ssh:adresse target of box id for u: box visible
+// (404), u acts on its site (403), address declared (404), vault
+// credential, if given, usable by u on this box (404). Nothing is opened
+// here; secrets stays empty.
 func chercherSSH(r *http.Request, d *app.Deps, u *app.Utilisateur, id int64, adresse, identifiant string) (Cible, *erreurSSH, error) {
 	ctx := r.Context()
 	introuvable := &erreurSSH{http.StatusNotFound, "console.error.not_found"}
@@ -827,9 +831,9 @@ func chercherSSH(r *http.Request, d *app.Deps, u *app.Utilisateur, id int64, adr
 	return c, nil, nil
 }
 
-// ouvrirApercu lit l'utilisateur de l'identifiant choisi pour la cible
-// ssh et les secrets qu'il porte, sans les desceller ni journaliser ; sans
-// identifiant, rien.
+// ouvrirApercu reads the user of the credential chosen for the ssh target
+// and the secrets it carries, without unsealing them or logging; without
+// a credential, nothing.
 func ouvrirApercu(ctx context.Context, d *app.Deps, c Cible) error {
 	if c.ssh.idIdentifiant == 0 {
 		return nil
@@ -842,9 +846,9 @@ func ouvrirApercu(ctx context.Context, d *app.Deps, c Cible) error {
 	return nil
 }
 
-// ouvrirSecrets descelle l'identifiant choisi (journal
-// journal.credential_used, sans valeur), clé d'hôte vérifiée ; sans
-// identifiant, rien.
+// ouvrirSecrets unseals the chosen credential (log
+// journal.credential_used, without a value), host key verified; without a
+// credential, nothing.
 func (f *fluxSSH) ouvrirSecrets(ctx context.Context) error {
 	p := f.cible.ssh
 	if p.idIdentifiant == 0 {
@@ -860,8 +864,8 @@ func (f *fluxSSH) ouvrirSecrets(ctx context.Context) error {
 	return nil
 }
 
-// detailSSH rend le détail du journal d'une session SSH : adresse et
-// identifiant par son nom (ou « saisie à la main »).
+// detailSSH returns the log detail of an SSH session: address and
+// credential by its name (or "saisie à la main").
 func detailSSH(c Cible, langue string) string {
 	nom := c.ssh.identifiant
 	if nom == "" {

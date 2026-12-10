@@ -8,8 +8,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// redirigerShell sert l'ancienne page du shell : GET /devices/{id}/shell
-// mène à l'onglet Terminal, shell choisi.
+// redirigerShell serves the old shell page: GET /devices/{id}/shell leads
+// to the Terminal tab, shell chosen.
 func redirigerShell(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {

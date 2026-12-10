@@ -20,8 +20,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
-// fauxFlux est un flux en mémoire : le test écrit la sortie de l'équipement
-// par sortie, et lit ce que la salle a tapé dans Tape().
+// fauxFlux is an in-memory stream: the test writes the device's output
+// through sortie, and reads what the room typed in Tape().
 type fauxFlux struct {
 	lecteur *io.PipeReader
 	sortie  *io.PipeWriter
@@ -31,7 +31,7 @@ type fauxFlux struct {
 	tailles [][2]int
 	breaks  int
 	ferme   bool
-	raison  string // rendue par Raison, comme le flux de la passerelle
+	raison  string // returned by Raison, like the gateway's stream
 }
 
 func nouveauFauxFlux() *fauxFlux {
@@ -75,7 +75,7 @@ func (f *fauxFlux) Raison() string {
 	return f.raison
 }
 
-// finir termine le flux côté boîtier, avec la raison donnée.
+// finir ends the stream on the box side, with the given reason.
 func (f *fauxFlux) finir(raison string) {
 	f.mu.Lock()
 	f.raison = raison
@@ -95,8 +95,8 @@ func (f *fauxFlux) Ferme() bool {
 	return f.ferme
 }
 
-// banc prépare un boîtier 1 en ligne dont le flux console est flux ;
-// chaque shell ouvert reçoit un flux neuf, gardé dans shells.
+// banc prepares an online box 1 whose console stream is flux; each shell
+// opened receives a fresh stream, kept in shells.
 type banc struct {
 	d      *app.Deps
 	salles *Salles
@@ -146,8 +146,8 @@ func nouveauBanc(t *testing.T) *banc {
 	return b
 }
 
-// shell rend le n-ième flux shell ouvert et sa demande d'ouverture ;
-// nil s'il n'y en a pas encore.
+// shell returns the n-th shell stream opened and its opening request;
+// nil if there is none yet.
 func (b *banc) shell(n int) (*fauxFlux, agentproto.OuvrirFlux) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -172,10 +172,10 @@ func (b *banc) rejoindre(t *testing.T, u *app.Utilisateur) *Client {
 	return c
 }
 
-// echeance borne l'attente d'un événement par l'échéance du binaire de test
-// (go test -timeout) plutôt que par une durée fixe, trop courte sous -race
-// sur un runner chargé. Le dixième restant laisse un échec lisible et le
-// temps aux nettoyages.
+// echeance bounds the wait for an event by the test binary's deadline (go
+// test -timeout) rather than by a fixed duration, too short under -race
+// on a loaded runner. The remaining tenth leaves a readable failure and
+// time for cleanups.
 func echeance(t *testing.T) time.Duration {
 	t.Helper()
 	d, ok := t.Deadline()
@@ -185,7 +185,7 @@ func echeance(t *testing.T) time.Duration {
 	return time.Until(d) * 9 / 10
 }
 
-// attendre lit la sortie du client jusqu'à un envoi qui satisfait ok.
+// attendre reads the client's output until a send that satisfies ok.
 func attendre(t *testing.T, c *Client, ok func(Envoi) bool) Envoi {
 	t.Helper()
 	delai := time.After(echeance(t))
@@ -372,7 +372,7 @@ func TestDernierDepartFermeFlux(t *testing.T) {
 		t.Fatalf("session : fin %d, octets %d, par %d, titre %q, chemin %q", fin, octets, ouvertePar, titre, chemin)
 	}
 
-	// Une nouvelle arrivée rouvre une salle neuve.
+	// A new arrival reopens a fresh room.
 	b.flux = nouveauFauxFlux()
 	c3 := b.rejoindre(t, lea)
 	defer c3.Quitter()
@@ -382,7 +382,7 @@ func TestDernierDepartFermeFlux(t *testing.T) {
 	}
 }
 
-// lireEnregistrement déchiffre l'enregistrement de la seule session.
+// lireEnregistrement decrypts the recording of the only session.
 func lireEnregistrement(t *testing.T, b *banc) []string {
 	t.Helper()
 	var chemin string
@@ -489,14 +489,15 @@ func TestDeconnexionAgentFermeSalle(t *testing.T) {
 	c2.Quitter()
 }
 
-// nomLu rend le nom lu de console1 du boîtier 1.
+// nomLu returns the read name of console1 of box 1.
 func (b *banc) nomLu() string {
 	var nom string
 	b.d.DB.QueryRow(`SELECT IFNULL(nom_lu, '') FROM ports_console WHERE boitier_id = 1 AND port_id = 'console1'`).Scan(&nom)
 	return nom
 }
 
-// sousPeu attend que cond devienne vraie, au plus jusqu'à l'échéance du test.
+// sousPeu waits for cond to become true, at most until the test's
+// deadline.
 func sousPeu(t *testing.T, quoi string, cond func() bool) {
 	t.Helper()
 	limite := time.Now().Add(echeance(t))
@@ -508,9 +509,9 @@ func sousPeu(t *testing.T, quoi string, cond func() bool) {
 	}
 }
 
-// TestSalleLitLInvite : le nom d'hôte lu sur l'invite d'une console ouverte
-// depuis le hub (tout agent, 0.6.1 compris) devient le nom lu de la
-// console ; ni le nom de l'adaptateur ni un nom choisi ne changent.
+// TestSalleLitLInvite: the host name read from the prompt of a console
+// opened from the hub (any agent, 0.6.1 included) becomes the console's
+// read name; neither the adapter's name nor a chosen name change.
 func TestSalleLitLInvite(t *testing.T) {
 	b := nouveauBanc(t)
 	b.d.DB.Exec(`UPDATE ports_console SET nom_choisi = 'Cœur' WHERE boitier_id = 1 AND port_id = 'console1'`)
@@ -526,7 +527,7 @@ func TestSalleLitLInvite(t *testing.T) {
 	}
 }
 
-// TestSalleShellIgnoree : rien n'est lu sur le shell du boîtier.
+// TestSalleShellIgnoree: nothing is read on the box's shell.
 func TestSalleShellIgnoree(t *testing.T) {
 	b := nouveauBanc(t)
 	sh, err := b.salles.Rejoindre(Cible{BoitierID: 1, Boitier: "Relais-01", Type: "shell"}, lea, "fr", 80, 24)
@@ -544,8 +545,8 @@ func TestSalleShellIgnoree(t *testing.T) {
 	f, _ := b.shell(0)
 	f.sortie.Write([]byte("\r\nsw-shell-01#"))
 	attendre(t, sh, func(e Envoi) bool { return e.Binaire && strings.Contains(string(e.Donnees), "sw-shell-01#") })
-	// La console, elle, est lue : une fois son nom noté, celui du shell ne
-	// l'a été nulle part.
+	// The console, though, is read: once its name is recorded, the shell's
+	// has been recorded nowhere.
 	c := b.rejoindre(t, lea)
 	defer c.Quitter()
 	b.flux.sortie.Write([]byte("\r\nsw-console-01#"))
@@ -557,11 +558,11 @@ func TestSalleShellIgnoree(t *testing.T) {
 	}
 }
 
-// TestSalleDebit : 10 000 invites d'affilée (un nom différent à chaque
-// fois) ne donnent qu'une écriture dans la minute : la première. La fin
-// de la lecture se voit à la fin de la salle (flux fermé), pas sur la
-// sortie d'un client : un client qui ne suit pas est coupé (fileClient),
-// voulu, et le test ne doit pas dépendre de sa vitesse.
+// TestSalleDebit: 10,000 prompts in a row (a different name each time)
+// only give one write within the minute: the first. The end of the read
+// shows at the end of the room (stream closed), not on a client's output:
+// a client that does not keep up is cut (fileClient), on purpose, and the
+// test must not depend on its speed.
 func TestSalleDebit(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.rejoindre(t, lea)
@@ -582,7 +583,7 @@ func TestSalleDebit(t *testing.T) {
 	for i := range 10000 {
 		fmt.Fprintf(b.flux.sortie, "\r\nsw-%05d#", i)
 	}
-	// Fermé, le flux est lu jusqu'au bout avant que la salle finisse.
+	// Closed, the stream is read to the end before the room finishes.
 	b.flux.sortie.Close()
 	sousPeu(t, "flux lu jusqu'au bout", func() bool {
 		sl.mu.Lock()
@@ -595,10 +596,10 @@ func TestSalleDebit(t *testing.T) {
 	}
 }
 
-// TestRattrapageApresRechargement : la sortie récente d'une console reste
-// servie à la prochaine ouverture (rechargement de la page, retour sur
-// l'onglet) quand la salle s'est fermée entre-temps ; l'enregistrement de
-// la nouvelle session ne la reprend pas. Un shell n'est jamais rejoué.
+// TestRattrapageApresRechargement: the recent output of a console stays
+// served at the next opening (page reload, back on the tab) when the room
+// has closed in the meantime; the new session's recording does not take
+// it up. A shell is never replayed.
 func TestRattrapageApresRechargement(t *testing.T) {
 	b := nouveauBanc(t)
 	c1 := b.rejoindre(t, lea)
@@ -641,10 +642,10 @@ func TestRattrapageApresRechargement(t *testing.T) {
 	}
 }
 
-// TestSessionVideSansTrace : une ouverture sans aucun octet échangé
-// (rechargement de la page) ne laisse ni session ni fichier ; la session
-// naît au premier octet, sortie ou frappe, avec l'heure d'ouverture et
-// les marqueurs d'avant.
+// TestSessionVideSansTrace: an opening without any byte exchanged (page
+// reload) leaves neither session nor file; the session is born at the
+// first byte, output or keystroke, with the opening time and the earlier
+// markers.
 func TestSessionVideSansTrace(t *testing.T) {
 	b := nouveauBanc(t)
 	compter := func() int {

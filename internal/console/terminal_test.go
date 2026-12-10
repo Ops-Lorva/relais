@@ -12,7 +12,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/executions"
 )
 
-// page rend le code et le corps de GET url pour lea, en français.
+// page returns the code and body of GET url for lea, in French.
 func (b *banc) page(t *testing.T, url string) (int, string) {
 	t.Helper()
 	w := httptest.NewRecorder()
@@ -20,8 +20,8 @@ func (b *banc) page(t *testing.T, url string) (int, string) {
 	return w.Code, w.Body.String()
 }
 
-// connexionsDeTest : console1 branchée sans réponse, console2 qui
-// répond (nommée sw-acces-01 par l'invite), une adresse SSH déclarée.
+// connexionsDeTest: console1 plugged in without an answer, console2 that
+// answers (named sw-acces-01 by the prompt), a declared SSH address.
 func connexionsDeTest(t *testing.T, b *banc) {
 	t.Helper()
 	for _, q := range []string{
@@ -36,8 +36,8 @@ func connexionsDeTest(t *testing.T, b *banc) {
 	}
 }
 
-// TestTerminalConnexionParDefaut : sans c, la première console qui répond
-// est ouverte ; le sélecteur montre consoles, adresse SSH et shell.
+// TestTerminalConnexionParDefaut: without c, the first console that
+// answers is opened; the selector shows consoles, SSH address and shell.
 func TestTerminalConnexionParDefaut(t *testing.T) {
 	b := nouveauBanc(t)
 	connexionsDeTest(t, b)
@@ -56,8 +56,8 @@ func TestTerminalConnexionParDefaut(t *testing.T) {
 	}
 }
 
-// TestTerminalCInconnuIgnore : une connexion inconnue, retirée ou non
-// déclarée mène à la connexion par défaut.
+// TestTerminalCInconnuIgnore: an unknown, removed or undeclared
+// connection leads to the default connection.
 func TestTerminalCInconnuIgnore(t *testing.T) {
 	b := nouveauBanc(t)
 	connexionsDeTest(t, b)
@@ -67,14 +67,14 @@ func TestTerminalCInconnuIgnore(t *testing.T) {
 			t.Errorf("c=%q : %d", c, code)
 		}
 	}
-	// Une console choisie est ouverte, même muette.
+	// A chosen console is opened, even silent.
 	if _, corps := b.page(t, "/devices/1/terminal?c=console1"); !strings.Contains(corps, `data-port="console1"`) || !strings.Contains(corps, "pas de réponse") {
 		t.Error("console1 non ouverte")
 	}
 }
 
-// TestTerminalCInjection : une valeur hostile de c ou de side ne ressort
-// jamais, ni brute ni échappée.
+// TestTerminalCInjection: a hostile value of c or side never comes out,
+// neither raw nor escaped.
 func TestTerminalCInjection(t *testing.T) {
 	b := nouveauBanc(t)
 	connexionsDeTest(t, b)
@@ -93,8 +93,9 @@ func TestTerminalCInjection(t *testing.T) {
 	}
 }
 
-// TestShellExigeElevation : le shell s'ouvre dans l'onglet Terminal ; le
-// flux reste sous élévation (TestShellElevation) et la page n'ouvre rien.
+// TestShellExigeElevation: the shell opens in the Terminal tab; the
+// stream stays under elevation (TestShellElevation) and the page opens
+// nothing.
 func TestShellExigeElevation(t *testing.T) {
 	b := nouveauBanc(t)
 	code, corps := b.page(t, "/devices/1/terminal?c=shell")
@@ -114,7 +115,7 @@ func TestShellExigeElevation(t *testing.T) {
 	}
 }
 
-// TestShellRedirige : l'ancienne page du shell mène à l'onglet Terminal.
+// TestShellRedirige: the old shell page leads to the Terminal tab.
 func TestShellRedirige(t *testing.T) {
 	b := nouveauBanc(t)
 	w := httptest.NewRecorder()
@@ -124,8 +125,8 @@ func TestShellRedirige(t *testing.T) {
 	}
 }
 
-// TestSSHAgentAncienBadge : une adresse SSH reste dans le sélecteur ; avec
-// un agent 0.6.1, le terminal laisse place au badge « à mettre à jour ».
+// TestSSHAgentAncienBadge: an SSH address stays in the selector; with a
+// 0.6.1 agent, the terminal gives way to the "à mettre à jour" badge.
 func TestSSHAgentAncienBadge(t *testing.T) {
 	b := nouveauBanc(t)
 	connexionsDeTest(t, b)
@@ -137,14 +138,14 @@ func TestSSHAgentAncienBadge(t *testing.T) {
 	if !strings.Contains(corps, `href="/devices/1/terminal?c=ssh%3A192.0.2.10" aria-pressed="true"`) || !strings.Contains(corps, "Agent à mettre à jour") {
 		t.Error("badge ou segment absent")
 	}
-	// Agent 0.7.0 : le terminal SSH, sans badge de mise à jour.
+	// Agent 0.7.0: the SSH terminal, without an update badge.
 	b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.7.0' WHERE id = 1`)
 	if _, corps := b.page(t, "/devices/1/terminal?c=ssh%3A192.0.2.10"); !strings.Contains(corps, `data-ssh="192.0.2.10"`) || strings.Contains(corps, "Agent à mettre à jour") {
 		t.Error("terminal SSH avec un agent 0.7.0")
 	}
 }
 
-// TestTerminalEtats : hors ligne, sans adaptateur, boîtier invisible.
+// TestTerminalEtats: offline, without an adapter, invisible box.
 func TestTerminalEtats(t *testing.T) {
 	b := nouveauBanc(t)
 	connexionsDeTest(t, b)
@@ -163,9 +164,9 @@ func TestTerminalEtats(t *testing.T) {
 	}
 }
 
-// TestTerminalActionsDeMaintenance : avec les exécutions montées, l'onglet
-// porte la barre d'actions de la connexion choisie et le panneau demandé
-// par side ; sans elles, aucune barre.
+// TestTerminalActionsDeMaintenance: with the executions mounted, the tab
+// carries the action bar of the chosen connection and the panel requested
+// by side; without them, no bar.
 func TestTerminalActionsDeMaintenance(t *testing.T) {
 	b := nouveauBanc(t)
 	connexionsDeTest(t, b)
@@ -187,18 +188,18 @@ func TestTerminalActionsDeMaintenance(t *testing.T) {
 			t.Errorf("panneau : manque %q", m)
 		}
 	}
-	// Shell : Lancer un script et Outils, ni sauvegarde ni IOS.
+	// Shell: Lancer un script and Outils, neither backup nor IOS.
 	_, corps = b.page(t, "/devices/1/terminal?c=shell")
 	if !strings.Contains(corps, `href="/devices/1/tools"`) || strings.Contains(corps, "Sauvegarder la configuration") {
 		t.Error("barre du shell")
 	}
 }
 
-// TestTerminalBoutonsDansLEtatAttendu : la barre arrive dans l'état que la
-// connexion donnera, sans attendre terminal.js : seul sur la console, la
-// main est à soi (Rendre, Break, « Vous avez la main ») ; quelqu'un
-// d'autre dans la salle, Prendre la main ; le shell, Rendre ; une adresse
-// SSH, rien avant « Se connecter ».
+// TestTerminalBoutonsDansLEtatAttendu: the bar arrives in the state the
+// connection will give, without waiting for terminal.js: alone on the
+// console, control is ours (Rendre, Break, "Vous avez la main"); someone
+// else in the room, Prendre la main; the shell, Rendre; an SSH address,
+// nothing before "Se connecter".
 func TestTerminalBoutonsDansLEtatAttendu(t *testing.T) {
 	b := nouveauBanc(t)
 	connexionsDeTest(t, b)
@@ -235,7 +236,7 @@ func TestTerminalBoutonsDansLEtatAttendu(t *testing.T) {
 		t.Errorf("salle occupée : main %v, rendre %v, break %v, état %q", m, r, k, e)
 	}
 	c.Quitter()
-	// La salle vidée se ferme ; attendre qu'elle soit retirée.
+	// The emptied room closes; wait for it to be removed.
 	for i := 0; ; i++ {
 		b.salles.mu.Lock()
 		_, reste := b.salles.salles[cleSalle{boitier: 1, port: "console2"}]
@@ -248,8 +249,8 @@ func TestTerminalBoutonsDansLEtatAttendu(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	// Page rechargée : l'onglet d'avant, à soi, n'a pas encore quitté la
-	// salle ; il la quitte en partant et la main revient à la nouvelle page.
+	// Page reloaded: the previous tab, ours, has not yet left the room; it
+	// leaves it on departing and control comes back to the new page.
 	b.mu.Lock()
 	b.flux = nouveauFauxFlux()
 	b.mu.Unlock()

@@ -27,23 +27,23 @@ const (
 	delaiEcriture  = 10 * time.Second
 )
 
-// commande est un message texte du navigateur.
+// commande is a text message from the browser.
 type commande struct {
 	T      string `json:"t"` // main | rendre | taille | break
 	Cols   int    `json:"cols"`
 	Lignes int    `json:"lignes"`
 }
 
-// terminal sert GET /ws/terminal?device=<id>&port=<port_id>[&cols=n&rows=n]
-// pour une console, GET /ws/terminal?device=<id>&type=shell[&cols=n&rows=n]
-// pour le shell du boîtier, sans port, ou GET
+// terminal serves GET /ws/terminal?device=<id>&port=<port_id>[&cols=n&rows=n]
+// for a console, GET /ws/terminal?device=<id>&type=shell[&cols=n&rows=n]
+// for the box's shell, without a port, or GET
 // /ws/terminal?device=<id>&type=ssh&address=<adresse>[&credential=<id>]
-// pour une adresse SSH déclarée (identifiant du coffre, sinon saisie dans
-// le terminal) : cols et rows, facultatifs, servent si le flux est ouvert
-// par cette connexion. Un paramètre manquant, mal formé, en trop ou sous
-// son ancien nom (boitier, lignes) rend 400. La session doit être revalidée
-// (auth.ExigerElevation, jeton en sous-protocole) ; chaque ouverture
-// publie terminal.ouvert.
+// for a declared SSH address (vault credential, otherwise entered in the
+// terminal): cols and rows, optional, serve if the stream is opened by
+// this connection. A missing, malformed or extra parameter, or one under
+// its old name (boitier, lignes), returns 400. The session must be
+// revalidated (auth.ExigerElevation, token as subprotocol); each opening
+// publishes terminal.ouvert.
 func terminal(s *Salles) http.HandlerFunc {
 	return auth.ExigerElevation(s.d, func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -97,17 +97,17 @@ func terminal(s *Salles) http.HandlerFunc {
 		cols, lignes := dimension(r, "cols", 80), dimension(r, "rows", 24)
 		langue := i18n.LangueDe(ctx)
 
-		// terminal.js offre « relais » et son jeton d'élévation en
-		// sous-protocoles ; seul « relais » est retenu.
+		// terminal.js offers "relais" and its elevation token as subprotocols;
+		// only "relais" is kept.
 		ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{auth.ProtocoleRelais}})
 		if err != nil {
 			return
 		}
 		defer ws.CloseNow()
 
-		// Un agent trop ancien ignore la demande de shell sans répondre :
-		// le motif est donné sans attendre le délai d'ouverture. Un agent
-		// antérieur à la 0.7.0 refuserait l'adresse : rien n'est tenté.
+		// A too-old agent ignores the shell request without answering: the reason
+		// is given without waiting for the opening timeout. An agent older than
+		// 0.7.0 would refuse the address: nothing is attempted.
 		if cible.shell() && cible.agentAncien {
 			finir(ctx, ws, i18n.T(langue, "console.error.agent_outdated"))
 			return
@@ -117,8 +117,8 @@ func terminal(s *Salles) http.HandlerFunc {
 				finir(ctx, ws, i18n.T(langue, "console.terminal.agent_update"))
 				return
 			}
-			// Clé d'hôte changée : bloqué jusqu'à l'acceptation par un admin,
-			// sans rien ouvrir.
+			// Host key changed: blocked until an admin accepts it, without opening
+			// anything.
 			if a, err := connexions.AdresseDeclaree(ctx, s.d, cible.BoitierID, cible.Port); err != nil || a.CleVue != "" {
 				finir(ctx, ws, i18n.T(langue, "console.end.ssh_host_key", cible.ssh.adresse.Addr().String()))
 				return
@@ -207,7 +207,7 @@ func terminal(s *Salles) http.HandlerFunc {
 	})
 }
 
-// finir envoie {"t":"fin"} avec sa raison et ferme le websocket.
+// finir sends {"t":"fin"} with its reason and closes the websocket.
 func finir(ctx context.Context, ws *websocket.Conn, raison string) {
 	fin, _ := json.Marshal(map[string]string{"t": "fin", "raison": raison})
 	ecrire(ctx, ws, websocket.MessageText, fin)
@@ -220,9 +220,9 @@ func ecrire(ctx context.Context, ws *websocket.Conn, typ websocket.MessageType, 
 	return ws.Write(ctx, typ, b)
 }
 
-// chercherCible lit le boîtier id et son port ; ok est faux si le boîtier
-// n'existe pas, est révoqué, n'est pas visible par u, ou si u n'a pas le
-// droit console.ouvrir.
+// chercherCible reads box id and its port; ok is false if the box does
+// not exist, is revoked, is not visible to u, or if u does not have the
+// console.ouvrir right.
 func chercherCible(r *http.Request, d *app.Deps, u *app.Utilisateur, id int64, port string) (Cible, bool, error) {
 	c := Cible{BoitierID: id, Port: port}
 	var site *int64
@@ -248,7 +248,8 @@ func chercherCible(r *http.Request, d *app.Deps, u *app.Utilisateur, id int64, p
 	return c, true, nil
 }
 
-// dimension lit un entier de la requête entre 1 et 1000, sinon défaut.
+// dimension reads an integer from the request between 1 and 1000,
+// otherwise defaut.
 func dimension(r *http.Request, nom string, defaut int) int {
 	n, err := strconv.Atoi(r.URL.Query().Get(nom))
 	if err != nil || n <= 0 || n > 1000 {

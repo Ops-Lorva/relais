@@ -22,15 +22,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// hub rend les routes du paquet, montées une fois par banc, derrière le
-// middleware d'authentification avec une session ouverte par passkey
-// (dispensée d'élévation), en connectant chaque requête comme u.
+// hub returns the package's routes, mounted once per bench, behind the
+// authentication middleware with a session opened by passkey (exempt
+// from elevation), connecting each request as u.
 func (b *banc) hub(u *app.Utilisateur) http.Handler {
 	return b.hubSession(u, b.session(u.ID, "passkey"))
 }
 
-// hubSession fait de même avec le cookie de session donné. La langue de
-// la requête est gardée.
+// hubSession does the same with the given session cookie. The request's
+// language is kept.
 func (b *banc) hubSession(u *app.Utilisateur, c *http.Cookie) http.Handler {
 	if b.mux == nil {
 		b.mux = http.NewServeMux()
@@ -50,8 +50,8 @@ func (b *banc) hubSession(u *app.Utilisateur, c *http.Cookie) http.Handler {
 
 type cleLangue struct{}
 
-// session ouvre une session web complète pour l'utilisateur, ouverte par
-// le facteur donné, et rend son cookie.
+// session opens a complete web session for the user, opened by the given
+// factor, and returns its cookie.
 func (b *banc) session(id int64, facteur string) *http.Cookie {
 	jeton := fmt.Sprintf("session-%d-%s-%d", id, facteur, time.Now().UnixNano())
 	if _, err := b.d.DB.Exec(`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat, facteur) VALUES (?, ?, ?, ?, 'ok', ?)`,
@@ -61,9 +61,9 @@ func (b *banc) session(id int64, facteur string) *http.Cookie {
 	return &http.Cookie{Name: "relais_session", Value: jeton}
 }
 
-// TestTerminalElevationExigee : une session ouverte par TOTP n'ouvre la
-// console qu'avec un jeton d'élévation de cette session ; l'ouverture
-// publie terminal.ouvert.
+// TestTerminalElevationExigee: a session opened by TOTP only opens the
+// console with an elevation token of that session; the opening publishes
+// terminal.ouvert.
 func TestTerminalElevationExigee(t *testing.T) {
 	b := nouveauBanc(t)
 	recus := make(chan evenements.Evenement, 8)
@@ -111,8 +111,8 @@ func TestTerminalAutreSite(t *testing.T) {
 	}
 }
 
-// TestTerminalSansSite : la console d'un boîtier sans site est réservée
-// aux admins, même pour un technicien de tous les sites (I2).
+// TestTerminalSansSite: the console of a box without a site is reserved
+// for admins, even for a technician of all sites (I2).
 func TestTerminalSansSite(t *testing.T) {
 	b := nouveauBanc(t)
 	if _, err := b.d.DB.Exec(`UPDATE boitiers SET site_id = NULL WHERE id = 1`); err != nil {
@@ -149,7 +149,7 @@ func TestTerminalAnonyme(t *testing.T) {
 	}
 }
 
-// navigateur ouvre la console comme le ferait terminal.js.
+// navigateur opens the console as terminal.js would.
 func navigateur(t *testing.T, srv *httptest.Server, chemin string) *websocket.Conn {
 	t.Helper()
 	ctx, annuler := context.WithTimeout(context.Background(), echeance(t))
@@ -162,8 +162,8 @@ func navigateur(t *testing.T, srv *httptest.Server, chemin string) *websocket.Co
 	return c
 }
 
-// navigateurEleve ouvre le WebSocket comme terminal.js : le jeton
-// d'élévation offert en sous-protocole, à côté de « relais ».
+// navigateurEleve opens the WebSocket like terminal.js: the elevation
+// token offered as subprotocol, next to "relais".
 func navigateurEleve(t *testing.T, srv *httptest.Server, chemin, jeton string) *websocket.Conn {
 	t.Helper()
 	ctx, annuler := context.WithTimeout(context.Background(), echeance(t))
@@ -180,8 +180,8 @@ func navigateurEleve(t *testing.T, srv *httptest.Server, chemin, jeton string) *
 	return c
 }
 
-// lireJusqua lit les messages jusqu'à ce que ok soit vrai ; la sortie
-// binaire est cumulée depuis l'appel.
+// lireJusqua reads the messages until ok is true; the binary output is
+// accumulated since the call.
 func lireJusqua(t *testing.T, c *websocket.Conn, ok func(texte etatJSON, sortie string) bool) {
 	t.Helper()
 	ctx, annuler := context.WithTimeout(context.Background(), echeance(t))
@@ -266,8 +266,8 @@ func TestTerminalFluxRefuse(t *testing.T) {
 	lireJusqua(t, n, func(m etatJSON, _ string) bool { return m.T == "fin" && m.Raison != "" })
 }
 
-// TestTerminalParametresAnglais : /ws/terminal lit device, port, cols et
-// rows ; les anciens noms (boitier, lignes) rendent 400.
+// TestTerminalParametresAnglais: /ws/terminal reads device, port, cols
+// and rows; the old names (boitier, lignes) return 400.
 func TestTerminalParametresAnglais(t *testing.T) {
 	b := nouveauBanc(t)
 	for _, url := range []string{"/ws/terminal?boitier=1&port=console1", "/ws/terminal?device=1&port=console1&lignes=24", "/ws/terminal?port=console1"} {
@@ -290,9 +290,9 @@ func TestTerminalParametresAnglais(t *testing.T) {
 	}
 }
 
-// TestTerminalMessagesTraduits : l'état et la fin envoyés au navigateur
-// portent un texte dans la langue de chacun ; qui a la main le lit à la
-// deuxième personne.
+// TestTerminalMessagesTraduits: the state and the end sent to the browser
+// carry a text in each one's language; whoever has control reads it in
+// the second person.
 func TestTerminalMessagesTraduits(t *testing.T) {
 	b := nouveauBanc(t)
 	enLangue := func(u *app.Utilisateur, langue string) http.Handler {

@@ -8,11 +8,11 @@ import (
 
 var _ acces.Fermeur = (*Salles)(nil)
 
-// FermerUtilisateur fait sortir l'utilisateur des consoles et des shells
-// des boîtiers que garder refuse (acces.Fermeur) : chacun de ses
-// navigateurs reçoit {"t":"fin"} avec la raison traduite. Une console
-// partagée continue pour les autres ; une salle vidée se termine. Rend
-// le nombre de terminaux fermés.
+// FermerUtilisateur makes the user leave the consoles and shells of the
+// boxes that garder refuses (acces.Fermeur): each of their browsers
+// receives {"t":"fin"} with the translated reason. A shared console goes
+// on for the others; an emptied room ends. Returns the number of
+// terminals closed.
 func (s *Salles) FermerUtilisateur(utilisateurID int64, garder func(boitierID int64) bool) int {
 	s.mu.Lock()
 	toutes := make([]*salle, 0, len(s.salles))
@@ -29,8 +29,8 @@ func (s *Salles) FermerUtilisateur(utilisateurID int64, garder func(boitierID in
 	return n
 }
 
-// exclure fait sortir les clients de l'utilisateur, prévenus par raison,
-// et termine la salle si elle se vide. Rend le nombre de clients sortis.
+// exclure makes the user's clients leave, notified with raison, and ends
+// the room if it empties. Returns the number of clients that left.
 func (sl *salle) exclure(utilisateurID int64, raison motif) int {
 	sl.mu.Lock()
 	if sl.finie {

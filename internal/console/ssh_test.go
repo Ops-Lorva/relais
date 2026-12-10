@@ -32,35 +32,35 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
-// Secrets des tests : aucun ne doit ressortir ailleurs que vers le faux
-// équipement (navigateur, enregistrement, journal, journaux du hub).
+// Test secrets: none must come out anywhere other than to the fake device
+// (browser, recording, log, hub logs).
 const (
 	utilisateurSSH = "admin"
 	mdpSSH         = "mdp-ios-Xq7"
 	enableSSH      = "enable-secret-Kp3"
 )
 
-// fauxSSHD est un équipement SSH en mémoire : utilisateur admin, mot de
-// passe mdpSSH ou clé autorisée ; une fois le shell ouvert, il répond par
-// son invite à chaque retour chariot, sans écho après « enable » (comme
-// IOS à « Password: »), et « exit » ferme la session.
+// fauxSSHD is an in-memory SSH device: user admin, password mdpSSH or
+// authorised key; once the shell is open, it answers with its prompt at
+// each carriage return, without echo after "enable" (like IOS at
+// "Password:"), and "exit" closes the session.
 type fauxSSHD struct {
 	t      *testing.T
 	invite string
-	cle    ssh.Signer // clé d'hôte
+	cle    ssh.Signer // host key
 	config func(*ssh.ServerConfig)
-	muet   bool // n'envoie rien : la poignée de main n'aboutit jamais
+	muet   bool // sends nothing: the handshake never completes
 
 	mu         sync.Mutex
 	autorisee  ssh.PublicKey
-	mdps       []string // mots de passe reçus
+	mdps       []string // passwords received
 	clesEssaye int
-	pty        [2]int // colonnes, lignes demandées
+	pty        [2]int // columns, rows requested
 	tailles    [][2]int
 	recu       bytes.Buffer
 	algos      ssh.NegotiatedAlgorithms
 	conns      []net.Conn
-	actives    int // connexions en cours
+	actives    int // connections in progress
 }
 
 func signataire(t *testing.T) ssh.Signer {
@@ -80,13 +80,13 @@ func nouveauFauxSSHD(t *testing.T) *fauxSSHD {
 	return &fauxSSHD{t: t, invite: "rtr-wan-01#", cle: signataire(t)}
 }
 
-// texteCle rend une clé publique au format authorized_keys, sans fin de
-// ligne, comme la retient le hub.
+// texteCle returns a public key in authorized_keys format, without a line
+// ending, as the hub retains it.
 func texteCle(p ssh.PublicKey) string { return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(p))) }
 
-// connecter rend le côté hub d'une connexion servie par le faux sshd, par
-// une vraie connexion tcp locale (net.Pipe, sans tampon, bloquerait
-// l'échange des versions, écrites des deux côtés à la fois).
+// connecter returns the hub side of a connection served by the fake sshd,
+// through a real local tcp connection (net.Pipe, unbuffered, would block
+// the version exchange, written by both sides at once).
 func (s *fauxSSHD) connecter() (agentproto.Flux, error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -127,7 +127,7 @@ func (s *fauxSSHD) connecter() (agentproto.Flux, error) {
 	return &fluxTCPFaux{Conn: hub}, nil
 }
 
-// couper coupe toutes les connexions comme un agent qui disparaît.
+// couper cuts all the connections like an agent that disappears.
 func (s *fauxSSHD) couper() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -264,8 +264,8 @@ func (s *fauxSSHD) etat() (mdps []string, cles int, pty [2]int, tailles [][2]int
 	return slices.Clone(s.mdps), s.clesEssaye, s.pty, slices.Clone(s.tailles), s.recu.String(), s.actives
 }
 
-// fluxTCPFaux est le flux tcp de l'agent vers l'équipement ; raison, si
-// posée, est rendue comme par la passerelle (boîtier déconnecté).
+// fluxTCPFaux is the agent's tcp stream to the device; raison, if set, is
+// returned as by the gateway (box disconnected).
 type fluxTCPFaux struct {
 	net.Conn
 	mu     sync.Mutex
@@ -280,9 +280,9 @@ func (f *fluxTCPFaux) Raison() string {
 	return f.raison
 }
 
-// brancherSSHD : chaque flux tcp demandé au boîtier mène au faux sshd ;
-// les demandes sont gardées dans b.demandes. erreur, si non nil, refuse
-// l'ouverture (équipement injoignable).
+// brancherSSHD: each tcp stream requested from the box leads to the fake
+// sshd; the requests are kept in b.demandes. erreur, if non-nil, refuses
+// the opening (device unreachable).
 func brancherSSHD(t *testing.T, b *banc, s *fauxSSHD, erreur error) {
 	t.Helper()
 	fa := b.d.Agents.(*apptest.FauxAgents)
@@ -302,7 +302,7 @@ func brancherSSHD(t *testing.T, b *banc, s *fauxSSHD, erreur error) {
 	}
 }
 
-// demandesTCP rend les cibles des flux tcp demandés.
+// demandesTCP returns the targets of the requested tcp streams.
 func (b *banc) demandesTCP() []string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -315,10 +315,10 @@ func (b *banc) demandesTCP() []string {
 	return l
 }
 
-// bancSSH : boîtier 1 (agent 0.7.0, site 1) avec 192.0.2.10 déclarée ;
-// identifiant « Accès IOS » du site 1 (utilisateur et mot de passe),
-// « Clé IOS » (utilisateur et clé privée autorisée par le faux sshd),
-// « Autre site » du site 2. Rend le faux sshd branché.
+// bancSSH: box 1 (agent 0.7.0, site 1) with 192.0.2.10 declared;
+// credential "Accès IOS" of site 1 (user and password), "Clé IOS" (user
+// and private key authorised by the fake sshd), "Autre site" of site 2.
+// Returns the plugged-in fake sshd.
 func bancSSH(t *testing.T) (*banc, *fauxSSHD) {
 	t.Helper()
 	b := nouveauBanc(t)
@@ -359,7 +359,7 @@ func bancSSH(t *testing.T) (*banc, *fauxSSHD) {
 	return b, s
 }
 
-// serveur rend un serveur de test du hub pour u, en français.
+// serveur returns a hub test server for u, in French.
 func serveur(t *testing.T, b *banc, u *app.Utilisateur) *httptest.Server {
 	t.Helper()
 	h := b.hub(u)
@@ -368,8 +368,8 @@ func serveur(t *testing.T, b *banc, u *app.Utilisateur) *httptest.Server {
 	return srv
 }
 
-// navSSH est un navigateur sur /ws/terminal : il lit tout ce qui arrive
-// et garde la sortie complète et les messages.
+// navSSH is a browser on /ws/terminal: it reads everything that arrives
+// and keeps the complete output and the messages.
 type navSSH struct {
 	t  *testing.T
 	ws *websocket.Conn
@@ -412,7 +412,7 @@ func ouvrirNavSSH(t *testing.T, srv *httptest.Server, chemin string) *navSSH {
 	return n
 }
 
-// attendre attend que cond soit vrai sur la sortie et les messages reçus.
+// attendre waits for cond to be true on the output and messages received.
 func (n *navSSH) attendre(quoi string, cond func(sortie string, msgs []etatJSON) bool) {
 	n.t.Helper()
 	delai := time.After(echeance(n.t))
@@ -438,7 +438,7 @@ func (n *navSSH) voit(s string) {
 	n.attendre("sortie "+s, func(sortie string, _ []etatJSON) bool { return strings.Contains(sortie, s) })
 }
 
-// fin attend {"t":"fin"} et rend sa raison.
+// fin waits for {"t":"fin"} and returns its reason.
 func (n *navSSH) fin() string {
 	n.t.Helper()
 	var raison string
@@ -468,14 +468,14 @@ func (n *navSSH) commande(s string) {
 	}
 }
 
-// tout rend tout ce que le navigateur a reçu.
+// tout returns everything the browser received.
 func (n *navSSH) tout() string {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.sortie.String() + strings.Join(n.bruts, "\n")
 }
 
-// journalHub capture les journaux du hub (log) pendant le test.
+// journalHub captures the hub's logs (log) during the test.
 func journalHub(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var b syncBuffer
@@ -495,8 +495,8 @@ func (b *syncBuffer) Write(p []byte) (int, error) {
 	return b.Buffer.Write(p)
 }
 
-// aucunSecret vérifie qu'aucun secret ne figure dans l'enregistrement, le
-// journal, la sortie du navigateur ni les journaux du hub.
+// aucunSecret checks that no secret appears in the recording, the log,
+// the browser's output nor the hub's logs.
 func aucunSecret(t *testing.T, b *banc, nav *navSSH, journaux *bytes.Buffer) {
 	t.Helper()
 	var enr strings.Builder
@@ -531,7 +531,7 @@ func aucunSecret(t *testing.T, b *banc, nav *navSSH, journaux *bytes.Buffer) {
 	}
 }
 
-// lireCast déchiffre l'enregistrement de chemin.
+// lireCast decrypts the recording at chemin.
 func lireCast(t *testing.T, b *banc, chemin string) []string {
 	t.Helper()
 	var id int64
@@ -539,8 +539,8 @@ func lireCast(t *testing.T, b *banc, chemin string) []string {
 	return lireEnregistrementID(t, b, id)
 }
 
-// fermeturesPropres attend qu'aucune session ne reste ouverte : ni chez
-// l'équipement, ni enregistrement, ni flux SSH du hub.
+// fermeturesPropres waits until no session stays open: neither at the
+// device, nor recording, nor hub SSH stream.
 func fermeturesPropres(t *testing.T, b *banc, s *fauxSSHD) {
 	t.Helper()
 	attendreQue(t, func() bool {
@@ -553,11 +553,10 @@ func fermeturesPropres(t *testing.T, b *banc, s *fauxSSHD) {
 
 const cheminSSH = "/ws/terminal?device=1&type=ssh&address=192.0.2.10&cols=100&rows=30"
 
-// TestSSHIdentifiantDuCoffre : un identifiant du site ouvre la session à
-// travers un flux tcp du boîtier vers l'adresse déclarée ; frappes,
-// redimensionnement, enregistrement de type ssh, journal (qui, adresse,
-// nom de l'identifiant, début, fin), aucun secret ailleurs que chez
-// l'équipement.
+// TestSSHIdentifiantDuCoffre: a credential of the site opens the session
+// through a tcp stream of the box to the declared address; keystrokes,
+// resizing, ssh-type recording, log (who, address, credential name,
+// start, end), no secret anywhere other than at the device.
 func TestSSHIdentifiantDuCoffre(t *testing.T) {
 	b, s := bancSSH(t)
 	journaux := journalHub(t)
@@ -612,7 +611,7 @@ func TestSSHIdentifiantDuCoffre(t *testing.T) {
 			t.Errorf("%s : %q %d %q", action, acteur, boitier, d)
 		}
 	}
-	// Le secret n'est descellé qu'après la clé d'hôte vérifiée.
+	// The secret is only unsealed after the host key is verified.
 	var cle, usage int64
 	b.d.DB.QueryRow(`SELECT id FROM journal WHERE action = 'console.audit.ssh_host_key_trusted'`).Scan(&cle)
 	b.d.DB.QueryRow(`SELECT id FROM journal WHERE action = 'journal.credential_used'`).Scan(&usage)
@@ -622,8 +621,8 @@ func TestSSHIdentifiantDuCoffre(t *testing.T) {
 	aucunSecret(t, b, n, journaux)
 }
 
-// TestSSHCleDuCoffre : un identifiant à clé privée s'authentifie par clé,
-// sans mot de passe.
+// TestSSHCleDuCoffre: a private-key credential authenticates by key,
+// without a password.
 func TestSSHCleDuCoffre(t *testing.T) {
 	b, s := bancSSH(t)
 	journaux := journalHub(t)
@@ -638,9 +637,9 @@ func TestSSHCleDuCoffre(t *testing.T) {
 	aucunSecret(t, b, n, journaux)
 }
 
-// TestSSHCleDuCoffreIllisible : une clé privée du coffre illisible
-// arrête la session au moment de s'authentifier, sans rien envoyer et sans
-// citer la clé.
+// TestSSHCleDuCoffreIllisible: an unreadable vault private key stops the
+// session when authenticating, without sending anything and without
+// quoting the key.
 func TestSSHCleDuCoffreIllisible(t *testing.T) {
 	b, s := bancSSH(t)
 	c, err := b.d.Cles.Sceller([]byte("pas une clé"))
@@ -658,9 +657,9 @@ func TestSSHCleDuCoffreIllisible(t *testing.T) {
 	fermeturesPropres(t, b, s)
 }
 
-// TestSSHSaisieALaMain : sans identifiant, le hub demande l'utilisateur
-// (avec écho) puis, après la clé d'hôte, le mot de passe (sans écho) ; un
-// refus laisse réessayer. Rien de saisi n'est gardé.
+// TestSSHSaisieALaMain: without a credential, the hub asks for the user
+// (with echo) then, after the host key, the password (without echo); a
+// refusal lets you retry. Nothing entered is kept.
 func TestSSHSaisieALaMain(t *testing.T) {
 	b, s := bancSSH(t)
 	journaux := journalHub(t)
@@ -693,8 +692,8 @@ func TestSSHSaisieALaMain(t *testing.T) {
 	aucunSecret(t, b, n, journaux)
 }
 
-// TestSSHSaisieAnnulee : Ctrl+C à l'invite du hub ferme proprement, sans
-// rien ouvrir vers l'équipement.
+// TestSSHSaisieAnnulee: Ctrl+C at the hub's prompt closes cleanly,
+// without opening anything to the device.
 func TestSSHSaisieAnnulee(t *testing.T) {
 	b, s := bancSSH(t)
 	srv := serveur(t, b, lea)
@@ -710,8 +709,8 @@ func TestSSHSaisieAnnulee(t *testing.T) {
 	fermeturesPropres(t, b, s)
 }
 
-// TestSSHPremiereCleRetenue : la clé présentée à la première connexion
-// est retenue (journalisée par son empreinte) ; la suivante passe.
+// TestSSHPremiereCleRetenue: the key presented at the first connection is
+// retained (logged by its fingerprint); the next one goes through.
 func TestSSHPremiereCleRetenue(t *testing.T) {
 	b, s := bancSSH(t)
 	srv := serveur(t, b, lea)
@@ -730,10 +729,10 @@ func TestSSHPremiereCleRetenue(t *testing.T) {
 	}
 }
 
-// TestSSHCleChangeeRefusee : une clé d'hôte différente de la clé retenue
-// bloque la connexion avant toute authentification ; elle est notée pour
-// l'admin, la page le dit, et rien ne s'ouvre plus tant qu'elle n'est pas
-// acceptée.
+// TestSSHCleChangeeRefusee: a host key different from the retained key
+// blocks the connection before any authentication; it is recorded for the
+// admin, the page says so, and nothing opens any more until it is
+// accepted.
 func TestSSHCleChangeeRefusee(t *testing.T) {
 	b, s := bancSSH(t)
 	srv := serveur(t, b, lea)
@@ -746,7 +745,7 @@ func TestSSHCleChangeeRefusee(t *testing.T) {
 	if mdps, cles, _, _, _, _ := s.etat(); len(mdps) != 0 || cles != 0 {
 		t.Fatal("authentification tentée malgré la clé changée")
 	}
-	// Le secret n'est pas descellé : aucun usage du coffre au journal.
+	// The secret is not unsealed: no vault use in the log.
 	if n := compter(t, b, `SELECT COUNT(*) FROM journal WHERE action = 'journal.credential_used'`); n != 0 {
 		t.Fatalf("identifiant du coffre journalisé malgré la clé changée : %d", n)
 	}
@@ -758,7 +757,8 @@ func TestSSHCleChangeeRefusee(t *testing.T) {
 	if d := texteJournal(t, b, "console.audit.ssh_host_key_changed"); !strings.Contains(d, connexions.Empreinte(ancienne)) || !strings.Contains(d, connexions.Empreinte(a.CleVue)) {
 		t.Fatalf("journal %q", d)
 	}
-	// La page dit l'alerte, sans terminal ; seul l'admin a le bouton.
+	// The page shows the alert, without a terminal; only the admin has the
+	// button.
 	_, corps := b.page(t, "/devices/1/terminal?c=ssh%3A192.0.2.10")
 	if strings.Contains(corps, "data-terminal") || !strings.Contains(corps, "Clé d&#39;hôte changée") || strings.Contains(corps, "/hostkey") {
 		t.Fatal("page technicienne")
@@ -767,7 +767,7 @@ func TestSSHCleChangeeRefusee(t *testing.T) {
 	b.d.DB.Exec(`INSERT INTO utilisateurs (id, email, nom, role, mdp_hash, cree_le) VALUES (3, 'bruno@example.test', 'Bruno', 'admin', 'x', 0)`)
 	w := httptest.NewRecorder()
 	b.hub(admin).ServeHTTP(w, apptest.EnLangue(httptest.NewRequest("GET", "/devices/1/terminal?c=ssh%3A192.0.2.10", nil), "fr"))
-	// html/template écrit « + » &#43; ; le navigateur le relit « + ».
+	// html/template writes "+" as &#43;; the browser reads it back as "+".
 	corps = strings.ReplaceAll(w.Body.String(), "&#43;", "+")
 	courte := func(e string) string { return e[:18] + "…" + e[len(e)-5:] }
 	for _, m := range []string{`action="/devices/1/connections/ssh:192.0.2.10/hostkey"`, `data-elevation`, `name="empreinte" value="` + connexions.Empreinte(a.CleVue) + `"`,
@@ -776,7 +776,7 @@ func TestSSHCleChangeeRefusee(t *testing.T) {
 			t.Errorf("page admin : manque %q", m)
 		}
 	}
-	// Deuxième tentative : refusée sans rien ouvrir.
+	// Second attempt: refused without opening anything.
 	avant := len(b.demandesTCP())
 	n = ouvrirNavSSH(t, srv, cheminSSH+"&credential=1")
 	if r := n.fin(); !strings.Contains(r, "changée") {
@@ -787,9 +787,9 @@ func TestSSHCleChangeeRefusee(t *testing.T) {
 	}
 }
 
-// TestSSHAdresseNonDeclareeRefusee : adresse non déclarée ou retirée,
-// boîtier d'un autre site, boîtier sans site pour un technicien,
-// identifiant d'un autre site : refus, rien n'est ouvert.
+// TestSSHAdresseNonDeclareeRefusee: undeclared or removed address, box of
+// another site, box without a site for a technician, credential of
+// another site: refusal, nothing is opened.
 func TestSSHAdresseNonDeclareeRefusee(t *testing.T) {
 	b, _ := bancSSH(t)
 	b.d.DB.Exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le, retiree_le) VALUES (1, 'ssh', '192.0.2.20', 22, 0, 1)`)
@@ -813,7 +813,7 @@ func TestSSHAdresseNonDeclareeRefusee(t *testing.T) {
 		{lea, "/ws/terminal?device=1&type=ssh&address=192.0.2.10&credential=3", http.StatusNotFound},
 		{lea, "/ws/terminal?device=1&type=ssh&address=192.0.2.10&credential=99", http.StatusNotFound},
 		{autreSite, "/ws/terminal?device=1&type=ssh&address=192.0.2.10", http.StatusNotFound},
-		{duSite, "/ws/terminal?device=2&type=ssh&address=192.0.2.30", http.StatusNotFound}, // sans site : admin seulement (I2)
+		{duSite, "/ws/terminal?device=2&type=ssh&address=192.0.2.30", http.StatusNotFound}, // no site: admin only (I2)
 	} {
 		w := httptest.NewRecorder()
 		b.hub(c.u).ServeHTTP(w, httptest.NewRequest("GET", c.url, nil))
@@ -824,8 +824,8 @@ func TestSSHAdresseNonDeclareeRefusee(t *testing.T) {
 	if b.ouvert != 0 || compter(t, b, `SELECT COUNT(*) FROM sessions_terminal`) != 0 || compter(t, b, `SELECT COUNT(*) FROM journal`) != 0 {
 		t.Fatal("quelque chose a été ouvert")
 	}
-	// Page : un technicien d'un autre site ne voit pas le boîtier ; sans
-	// site, il voit l'adresse sans terminal.
+	// Page: a technician of another site does not see the box; without a
+	// site, they see the address without a terminal.
 	w := httptest.NewRecorder()
 	b.hub(autreSite).ServeHTTP(w, httptest.NewRequest("GET", "/devices/1/terminal?c=ssh%3A192.0.2.10", nil))
 	if w.Code != http.StatusNotFound {
@@ -838,9 +838,9 @@ func TestSSHAdresseNonDeclareeRefusee(t *testing.T) {
 	}
 }
 
-// TestSSHAgentAncien : un agent 0.6.1 garde l'adresse au sélecteur avec
-// le badge ; le flux se ferme sur ce motif sans rien demander au boîtier
-// ni ouvrir de secret.
+// TestSSHAgentAncien: a 0.6.1 agent keeps the address in the selector
+// with the badge; the stream closes on this reason without asking the box
+// anything or opening a secret.
 func TestSSHAgentAncien(t *testing.T) {
 	b, _ := bancSSH(t)
 	b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.6.1' WHERE id = 1`)
@@ -854,8 +854,8 @@ func TestSSHAgentAncien(t *testing.T) {
 	}
 }
 
-// TestSSHNomLu : le nom lu sur l'invite de l'équipement nomme l'adresse,
-// sans écraser un nom choisi.
+// TestSSHNomLu: the name read from the device's prompt names the address,
+// without overwriting a chosen name.
 func TestSSHNomLu(t *testing.T) {
 	b, s := bancSSH(t)
 	srv := serveur(t, b, lea)
@@ -870,10 +870,10 @@ func TestSSHNomLu(t *testing.T) {
 	fermeturesPropres(t, b, s)
 }
 
-// TestSSHMotDePasseJamaisEnregistre : ni le mot de passe du coffre, ni
-// celui tapé à l'invite du hub, ni celui tapé à l'invite de l'équipement
-// (qui ne l'affiche pas) ne figurent dans l'enregistrement, le journal ou
-// les journaux du hub ; un refus d'authentification non plus.
+// TestSSHMotDePasseJamaisEnregistre: neither the vault password, nor the
+// one typed at the hub's prompt, nor the one typed at the device's prompt
+// (which does not display it) appear in the recording, the log or the
+// hub's logs; an authentication refusal neither.
 func TestSSHMotDePasseJamaisEnregistre(t *testing.T) {
 	b, s := bancSSH(t)
 	journaux := journalHub(t)
@@ -899,10 +899,10 @@ func TestSSHMotDePasseJamaisEnregistre(t *testing.T) {
 	aucunSecret(t, b, n, journaux)
 }
 
-// TestSSHAlgorithmesAnciens : un équipement qui n'offre que les
-// algorithmes d'un vieil IOS (diffie-hellman-group14-sha1, ssh-rsa,
-// aes128-cbc) est joint, et c'est journalisé ; un équipement moderne
-// négocie des algorithmes sûrs, sans rien d'ancien.
+// TestSSHAlgorithmesAnciens: a device that only offers the algorithms of
+// an old IOS (diffie-hellman-group14-sha1, ssh-rsa, aes128-cbc) is
+// reached, and it is logged; a modern device negotiates safe algorithms,
+// with nothing old.
 func TestSSHAlgorithmesAnciens(t *testing.T) {
 	b, s := bancSSH(t)
 	srv := serveur(t, b, lea)
@@ -950,9 +950,8 @@ func TestSSHAlgorithmesAnciens(t *testing.T) {
 	}
 }
 
-// TestSSHAlgorithmesBornes : seuls les anciens algorithmes nommés sont
-// ajoutés, après les algorithmes sûrs ; rien de plus ancien (group1,
-// 3des, arcfour).
+// TestSSHAlgorithmesBornes: only the named old algorithms are added,
+// after the safe algorithms; nothing older (group1, 3des, arcfour).
 func TestSSHAlgorithmesBornes(t *testing.T) {
 	a := algorithmesSSH()
 	sur := ssh.SupportedAlgorithms()
@@ -968,8 +967,8 @@ func TestSSHAlgorithmesBornes(t *testing.T) {
 	}
 }
 
-// TestSSHInjoignable : un équipement injoignable (refus de l'agent) ferme
-// la session avec un message sobre, sans session orpheline.
+// TestSSHInjoignable: an unreachable device (agent refusal) closes the
+// session with a sober message, without an orphan session.
 func TestSSHInjoignable(t *testing.T) {
 	b, s := bancSSH(t)
 	journaux := journalHub(t)
@@ -983,8 +982,8 @@ func TestSSHInjoignable(t *testing.T) {
 	aucunSecret(t, b, n, journaux)
 }
 
-// TestSSHCoupureAgent : la coupure du lien avec le boîtier en pleine
-// session la ferme proprement, chez le hub comme chez l'équipement.
+// TestSSHCoupureAgent: cutting the link with the box mid-session closes
+// it cleanly, at the hub as at the device.
 func TestSSHCoupureAgent(t *testing.T) {
 	b, s := bancSSH(t)
 	srv := serveur(t, b, lea)
@@ -1014,8 +1013,8 @@ func TestSSHCoupureAgent(t *testing.T) {
 	fermeturesPropres(t, b, s)
 }
 
-// TestSSHDelaiPoignee : un équipement qui ne répond pas ferme la session
-// au bout du délai.
+// TestSSHDelaiPoignee: a device that does not answer closes the session
+// after the timeout.
 func TestSSHDelaiPoignee(t *testing.T) {
 	b, s := bancSSH(t)
 	s.muet = true
@@ -1030,8 +1029,8 @@ func TestSSHDelaiPoignee(t *testing.T) {
 	fermeturesPropres(t, b, s)
 }
 
-// TestSSHFermetureEnCours : quitter pendant la saisie ou la poignée de
-// main ne laisse ni goroutine ni session.
+// TestSSHFermetureEnCours: leaving during the input or the handshake
+// leaves neither goroutine nor session.
 func TestSSHFermetureEnCours(t *testing.T) {
 	b, s := bancSSH(t)
 	srv := serveur(t, b, lea)
@@ -1047,8 +1046,8 @@ func TestSSHFermetureEnCours(t *testing.T) {
 	fermeturesPropres(t, b, s)
 }
 
-// TestSSHPrive : chaque ouverture a sa session, jamais partagée avec un
-// autre navigateur.
+// TestSSHPrive: each opening has its own session, never shared with
+// another browser.
 func TestSSHPrive(t *testing.T) {
 	b, s := bancSSH(t)
 	srv := serveur(t, b, lea)
@@ -1068,10 +1067,10 @@ func TestSSHPrive(t *testing.T) {
 	}
 }
 
-// TestSSHPage : avec un agent 0.7.0, l'onglet porte le terminal de
-// l'adresse, le choix de l'identifiant (ceux du site, saisie à la main) et
-// le bouton de connexion ; jamais un secret. La session est privée : ni
-// « Rendre la main » ni Break.
+// TestSSHPage: with a 0.7.0 agent, the tab carries the address's
+// terminal, the choice of credential (those of the site, manual entry)
+// and the connect button; never a secret. The session is private: neither
+// "Rendre la main" nor Break.
 func TestSSHPage(t *testing.T) {
 	b, _ := bancSSH(t)
 	code, corps := b.page(t, "/devices/1/terminal?c=ssh%3A192.0.2.10")
@@ -1109,7 +1108,7 @@ func compter(t *testing.T, b *banc, q string) int {
 	return n
 }
 
-// lireEnregistrementID déchiffre l'enregistrement de la session id.
+// lireEnregistrementID decrypts the recording of session id.
 func lireEnregistrementID(t *testing.T, b *banc, id int64) []string {
 	t.Helper()
 	var chemin string

@@ -16,13 +16,12 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// enregistrement écrit une session de terminal en asciicast v2, chiffré,
-// dans <Donnees>/sessions/<id>.cast.rlv, et tient sa ligne sessions_terminal.
-// Ligne et fichier naissent au premier octet échangé (demarrer) : une
-// ouverture sans rien d'échangé (page rechargée) ne laisse aucune trace ;
-// les évènements d'avant (marqueurs, tailles) sont alors écrits à leur
-// instant. Il n'est pas sûr en concurrence : la salle le protège par son
-// verrou.
+// enregistrement writes a terminal session in asciicast v2, encrypted, to
+// <Donnees>/sessions/<id>.cast.rlv, and holds its sessions_terminal row.
+// Row and file are born at the first byte exchanged (demarrer): an
+// opening with nothing exchanged (page reloaded) leaves no trace; the
+// earlier events (markers, sizes) are then written at their time. It is
+// not concurrency-safe: the room protects it with its lock.
 type enregistrement struct {
 	d            *app.Deps
 	cible        Cible
@@ -31,25 +30,25 @@ type enregistrement struct {
 	id           int64
 	debut        time.Time
 	demarre      bool
-	attente      [][]byte // évènements d'avant demarrer
+	attente      [][]byte // events before demarrer
 	f            *os.File
 	w            io.WriteCloser
 	octets       int64
-	reste        []byte // fin de sortie coupée au milieu d'un caractère UTF-8
+	reste        []byte // end of output cut in the middle of a UTF-8 character
 	err          error
 	errCreation  error
-	signale      bool // erreur de création déjà traitée par la salle
+	signale      bool // creation error already handled by the room
 }
 
-// nouvelEnregistrement prépare l'enregistrement d'une session ouverte
-// maintenant ; rien n'est écrit avant demarrer.
+// nouvelEnregistrement prepares the recording of a session opened now;
+// nothing is written before demarrer.
 func nouvelEnregistrement(d *app.Deps, c Cible, u *app.Utilisateur, cols, lignes int) (*enregistrement, error) {
 	return &enregistrement{d: d, cible: c, u: u, cols: cols, lignes: lignes, debut: time.Now()}, nil
 }
 
-// demarrer crée la ligne sessions_terminal et le fichier chiffré, écrit
-// l'en-tête asciicast et les évènements en attente ; sans effet ensuite.
-// Rend l'erreur de création (errCreation), gardée.
+// demarrer creates the sessions_terminal row and the encrypted file,
+// writes the asciicast header and the pending events; no effect
+// afterwards. Returns the creation error (errCreation), kept.
 func (e *enregistrement) demarrer() error {
 	if e.demarre {
 		return e.errCreation
@@ -69,7 +68,7 @@ func (e *enregistrement) creer() error {
 	case c.shell():
 		typ, port = "shell", sql.NullString{}
 	case c.ssh != nil:
-		typ = "ssh" // port_id : « ssh:<adresse> », valeur de la connexion
+		typ = "ssh" // port_id: "ssh:<adresse>", value of the connection
 	}
 	ctx := context.Background()
 	res, err := d.DB.ExecContext(ctx,
@@ -134,8 +133,8 @@ func (e *enregistrement) evenement(code, donnees string) {
 	e.ligne(l)
 }
 
-// sortie enregistre un morceau de sortie. Un caractère UTF-8 coupé entre
-// deux morceaux est gardé pour le suivant, afin de ne pas l'altérer.
+// sortie records a piece of output. A UTF-8 character cut between two
+// pieces is kept for the next one, so as not to alter it.
 func (e *enregistrement) sortie(p []byte) {
 	if len(p) == 0 {
 		return
@@ -162,16 +161,16 @@ func (e *enregistrement) sortie(p []byte) {
 	}
 }
 
-// marque ajoute un marqueur (évènement "m").
+// marque adds a marker (event "m").
 func (e *enregistrement) marque(texte string) { e.evenement("m", texte) }
 
-// redimension enregistre un changement de taille (évènement "r").
+// redimension records a size change (event "r").
 func (e *enregistrement) redimension(cols, lignes int) {
 	e.evenement("r", fmt.Sprintf("%dx%d", cols, lignes))
 }
 
-// clore termine le fichier et renseigne fin et octets ; sans effet pour
-// une session restée vide (jamais démarrée).
+// clore ends the file and fills in end and bytes; no effect for a session
+// that stayed empty (never started).
 func (e *enregistrement) clore(ctx context.Context) error {
 	if !e.demarre {
 		return nil

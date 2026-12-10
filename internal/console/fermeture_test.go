@@ -9,9 +9,9 @@ import (
 
 var _ acces.Fermeur = (*Salles)(nil)
 
-// TestFermerUtilisateur : la console et le shell de l'utilisateur visé
-// sont fermés, avec la raison traduite ; la console partagée continue
-// pour les autres.
+// TestFermerUtilisateur: the targeted user's console and shell are
+// closed, with the translated reason; the shared console goes on for the
+// others.
 func TestFermerUtilisateur(t *testing.T) {
 	b := nouveauBanc(t)
 	cLea := b.rejoindre(t, lea)

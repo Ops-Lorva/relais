@@ -19,9 +19,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// TestShellElevation : une session ouverte par TOTP n'ouvre le shell
-// qu'avec un jeton d'élévation ; l'ouverture demande au boîtier un flux
-// shell à la taille du navigateur et publie terminal.ouvert.
+// TestShellElevation: a session opened by TOTP only opens the shell with
+// an elevation token; the opening asks the box for a shell stream at the
+// browser's size and publishes terminal.ouvert.
 func TestShellElevation(t *testing.T) {
 	b := nouveauBanc(t)
 	recus := make(chan evenements.Evenement, 8)
@@ -42,7 +42,7 @@ func TestShellElevation(t *testing.T) {
 	}
 	srv := httptest.NewServer(h)
 	defer srv.Close()
-	// Le jeton dans l'adresse est refusé.
+	// The token in the address is refused.
 	ctx, annuler := context.WithTimeout(context.Background(), echeance(t))
 	defer annuler()
 	if c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws/terminal?device=1&type=shell&elevation=jeton-eleve", nil); err == nil {
@@ -64,7 +64,7 @@ func TestShellElevation(t *testing.T) {
 	}
 }
 
-// TestShellAutreSite : ni la page ni le shell d'un boîtier invisible.
+// TestShellAutreSite: neither the page nor the shell of an invisible box.
 func TestShellAutreSite(t *testing.T) {
 	b := nouveauBanc(t)
 	limite := &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{2}}
@@ -81,8 +81,7 @@ func TestShellAutreSite(t *testing.T) {
 	}
 }
 
-// TestShellParametres : un shell ne prend pas de port ; un type inconnu
-// est refusé.
+// TestShellParametres: a shell takes no port; an unknown type is refused.
 func TestShellParametres(t *testing.T) {
 	b := nouveauBanc(t)
 	for _, url := range []string{"/ws/terminal?device=1&type=shell&port=console1", "/ws/terminal?device=1&type=tcp", "/ws/terminal?device=1&type=console"} {
@@ -94,8 +93,8 @@ func TestShellParametres(t *testing.T) {
 	}
 }
 
-// TestShellPage : l'onglet Terminal, shell choisi, porte le terminal du
-// boîtier, ou dit qu'il est hors ligne.
+// TestShellPage: the Terminal tab, shell chosen, carries the box's
+// terminal, or says it is offline.
 func TestShellPage(t *testing.T) {
 	b := nouveauBanc(t)
 	w := httptest.NewRecorder()
@@ -118,8 +117,8 @@ func TestShellPage(t *testing.T) {
 	}
 }
 
-// TestShellEnregistre : chaque ouverture est une salle à elle, enregistrée
-// comme session de type shell, et garde la main.
+// TestShellEnregistre: each opening is a room of its own, recorded as a
+// shell-type session, and keeps control.
 func TestShellEnregistre(t *testing.T) {
 	b := nouveauBanc(t)
 	srv := httptest.NewServer(b.hub(lea))
@@ -181,9 +180,9 @@ func TestShellEnregistre(t *testing.T) {
 	}
 }
 
-// TestShellAgentTropAncien : un agent 0.3.1 ne sert pas le shell ; la page
-// dit de le mettre à jour et le terminal se ferme sur ce motif, sans
-// demander de flux. La console série reste ouverte.
+// TestShellAgentTropAncien: a 0.3.1 agent does not serve the shell; the
+// page says to update it and the terminal closes on this reason, without
+// requesting a stream. The serial console stays open.
 func TestShellAgentTropAncien(t *testing.T) {
 	b := nouveauBanc(t)
 	b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.3.1' WHERE id = 1`)
@@ -203,8 +202,8 @@ func TestShellAgentTropAncien(t *testing.T) {
 	lireJusqua(t, c, func(m etatJSON, _ string) bool { return m.T == "etat" && m.Moi })
 }
 
-// TestShellTermine : un shell quitté (exit) dit « Shell terminé » ; un
-// lien perdu avec le boîtier dit toujours « Connexion au boîtier perdue ».
+// TestShellTermine: an exited shell (exit) says "Shell terminé"; a lost
+// link with the box still says "Connexion au boîtier perdue".
 func TestShellTermine(t *testing.T) {
 	b := nouveauBanc(t)
 	shell := Cible{BoitierID: 1, Boitier: "Relais-01", Type: "shell"}
