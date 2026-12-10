@@ -17,6 +17,7 @@ Relais donne à un technicien, depuis son navigateur, l'accès aux équipements 
 | préparer un boîtier et l'envoyer chez un client | [Installer un boîtier](box-install.md) |
 | travailler sur un site à travers un boîtier | [Utiliser un boîtier](box-usage.md) |
 | documenter un site : réseaux, équipements, baies | [Documenter un site](site-doc.md) |
+| donner à une IA la lecture de la documentation des sites | [Clés d'API et serveur MCP](mcp.md) |
 | écrire et publier mes propres scripts | [Scripts](scripts.md), puis [Signature](signing.md) |
 | savoir ce que Relais protège, et ce qu'il ne protège pas | [Sécurité](security.md) |
 | passer à la 1.0.1, ou d'une 0.x à la 1.0 | [Mise à jour](upgrade.md) |

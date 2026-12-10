@@ -17,6 +17,7 @@ Relais gives a technician, from a browser, access to the network equipment of a 
 | prepare a box and ship it to a client | [Install a box](box-install.md) |
 | work on a site through a box | [Use a box](box-usage.md) |
 | document a site: networks, equipment, racks | [Documenting a site](site-doc.md) |
+| give an AI read access to the sites' documentation | [API keys and MCP server](mcp.md) |
 | write and publish my own scripts | [Scripts](scripts.md), then [Signing](signing.md) |
 | know what Relais protects, and what it does not | [Security](security.md) |
 | go to 1.0.1, or from a 0.x to 1.0 | [Upgrade](upgrade.md) |

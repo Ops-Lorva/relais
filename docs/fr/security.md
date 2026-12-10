@@ -33,7 +33,7 @@ Ce qu'un compte peut faire tient à son **groupe de droits** (Réglages › Util
 Deux groupes sont livrés :
 
 - **Administrateur** : tous les droits, tous les sites. Il ne se modifie pas. Il reste toujours un compte actif dans ce groupe.
-- **Technicien** : les droits de terrain. Il se modifie.
+- **Technicien** : les droits de terrain, sauf les clés d'API. Il se modifie.
 
 Créez les vôtres en cochant les droits voulus.
 
@@ -51,6 +51,7 @@ Créez les vôtres en cochant les droits voulus.
 | Voir les mots de passe | bouton « Voir » d'un identifiant |
 | Relire ses sessions | Activité › Sessions, les siennes |
 | Documenter le site | réseaux, Wi-Fi, équipements et baies d'un site : créer, modifier, retirer ; réserver une adresse ; photos des baies |
+| Clés d'API (IA, MCP) | clés d'API du profil et serveur MCP, en lecture : voir [Clés d'API et serveur MCP](mcp.md). Le groupe Technicien livré ne l'a pas |
 
 | Gestion | Ce que le droit ouvre |
 |---|---|
@@ -203,7 +204,7 @@ Il n'ouvre jamais le réseau du client vers l'extérieur : pas de routage, pas d
 
 ## Un compte compromis
 
-1. Désactivez-le (Réglages › Utilisateurs, « Désactiver »). Ses sessions, terminaux et rebonds se ferment ; sa clé SSH quitte les boîtiers en moins d'une minute.
+1. Désactivez-le (Réglages › Utilisateurs, « Désactiver »). Ses sessions, terminaux et rebonds se ferment, ses clés d'API sont révoquées ; sa clé SSH quitte les boîtiers en moins d'une minute.
 2. Réinitialisez son second facteur et son mot de passe avant de le réactiver.
 3. Relisez Activité › Journal et Sessions. Chaque affichage d'un identifiant y est noté (« Révèle l'identifiant », avec l'identifiant et le site). Changez les valeurs de ceux que ce compte a révélés.
 4. Un compte **admin** compromis vaut un hub compromis :

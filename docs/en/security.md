@@ -33,7 +33,7 @@ What an account may do depends on its **rights group** (Settings › Users › R
 Two groups are shipped:
 
 - **Administrator**: every right, every site. It cannot be changed. One active account always stays in this group.
-- **Technician**: the field rights. It can be changed.
+- **Technician**: the field rights, except API keys. It can be changed.
 
 Create your own by ticking the rights you want.
 
@@ -51,6 +51,7 @@ Create your own by ticking the rights you want.
 | View passwords | "View" button of a credential |
 | Replay own sessions | Activity › Sessions, their own |
 | Document the site | a site's networks, Wi-Fi, equipment and racks: create, edit, remove; reserve an address; rack photos |
+| API keys (AI, MCP) | profile API keys and the read-only MCP server: see [API keys and MCP server](mcp.md). The shipped Technician group does not have it |
 
 | Management | What the right opens |
 |---|---|
@@ -203,7 +204,7 @@ It never opens the client's network to the outside: no routing, no SSH forwardin
 
 ## A compromised account
 
-1. Disable it (Settings › Users, "Disable"). Its sessions, terminals and jumps close; its SSH key leaves the boxes within a minute.
+1. Disable it (Settings › Users, "Disable"). Its sessions, terminals and jumps close, its API keys are revoked; its SSH key leaves the boxes within a minute.
 2. Reset its second factor and password before enabling it again.
 3. Review Activity › Audit log and Sessions. Every display of a credential is written there ("Revealed credential", with the credential and the site). Change the values of those this account revealed.
 4. A compromised **admin** account is a compromised hub:
