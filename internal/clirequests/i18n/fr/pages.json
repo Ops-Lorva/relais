@@ -63,6 +63,8 @@
   "clirequests.reason.shell": "Shell ou interpréteur",
   "clirequests.reason.scripted": "Programme d'autres commandes",
   "clirequests.reason.box_port": "Port du boîtier",
+  "clirequests.reason.replace_config": "Remplace la configuration",
+  "clirequests.reason.not_inspection": "Hors des commandes d'inspection",
   "clirequests.reason.unknown_platform": "Plateforme inconnue",
   "clirequests.reason.config_mode": "Mode configuration",
   "clirequests.reason.save_or_copy": "Enregistrement ou copie",
