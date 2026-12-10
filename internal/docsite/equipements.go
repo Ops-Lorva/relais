@@ -110,6 +110,9 @@ type Equipement struct {
 	PositionU, HauteurU int
 	// ModeleRef: the catalog template chosen for it, empty if none.
 	ModeleRef string
+	// Slots: a modular patch panel's slots, in order (see Modular); written
+	// with writeSlots only.
+	Slots []Slot
 }
 
 // HautU returns the highest unit the device occupies in its rack.
@@ -131,14 +134,27 @@ func Faces(typ string) []string {
 }
 
 // Lien says what is plugged into a side of a port: the side of a port of
-// another device of the site (ID, Port, Face; Nom read-only), or free
-// text.
+// another device of the site (ID, Port, Face; Nom and PortNom, the port's
+// name, read-only), or free text.
 type Lien struct {
-	ID    int64
-	Port  int
-	Face  string
-	Nom   string
-	Texte string
+	ID      int64
+	Port    int
+	Face    string
+	Nom     string
+	Texte   string
+	PortNom string
+}
+
+// PortTexte returns the linked port as it is shown: its name, failing that
+// its number; empty without a port.
+func (l Lien) PortTexte() string {
+	switch {
+	case l.PortNom != "":
+		return l.PortNom
+	case l.Port != 0:
+		return strconv.Itoa(l.Port)
+	}
+	return ""
 }
 
 // Vide says that nothing is plugged in.
@@ -191,7 +207,7 @@ func (p *Port) lien(face string) *Lien {
 	return &p.Avant
 }
 
-const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports, e.variante, e.interfaces, e.modele_ref,
+const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e.modele, e.numero_serie, e.adresse, e.mac, e.note, e.ports, e.variante, e.interfaces, e.modele_ref, e.slots,
 	IFNULL((SELECT group_concat(p.numero || ' ' || p.adresse, ' ') FROM site_ports p WHERE p.equipement_id = e.id AND p.face = 'avant' AND p.adresse != '' AND p.numero <= e.ports), ''),
 	IFNULL(i.id, 0), IFNULL(i.nom, ''), IFNULL(b.id, 0), IFNULL(b.nom, ''), IFNULL(e.position_u, 0), e.hauteur_u,
 	(SELECT COUNT(DISTINCT p.numero) FROM site_ports p WHERE p.equipement_id = e.id AND p.numero <= e.ports AND (p.vers_equipement_id IS NOT NULL OR p.vers_texte != ''))
@@ -202,11 +218,12 @@ const selectionEquipements = `SELECT e.id, e.site_id, e.nom, e.type, e.marque, e
 
 func scannerEquipement(rows interface{ Scan(...any) error }) (Equipement, error) {
 	var e Equipement
-	var interfaces, adressesPorts string
-	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports, &e.Variante, &interfaces, &e.ModeleRef,
+	var interfaces, adressesPorts, slots string
+	err := rows.Scan(&e.ID, &e.SiteID, &e.Nom, &e.Type, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note, &e.Ports, &e.Variante, &interfaces, &e.ModeleRef, &slots,
 		&adressesPorts, &e.IdentifiantID, &e.Identifiant, &e.BaieID, &e.Baie, &e.PositionU, &e.HauteurU, &e.Branches)
 	if err == nil {
 		e.Interfaces, e.AdressesPorts = lireLignes(interfaces, adressesPorts)
+		e.Slots = readSlots(slots)
 	}
 	return e, err
 }
@@ -417,8 +434,9 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 	}
 	defer tx.Rollback()
 	if e.ID != 0 {
-		res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, mac = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?, variante = ?
-			WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.MAC, e.Ports, identifiant, e.Note, maintenant, e.Variante, e.ID, s.ID)
+		res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, mac = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?, variante = ?,
+			slots = CASE WHEN ? = 'panneau' THEN slots ELSE '' END
+			WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.MAC, e.Ports, identifiant, e.Note, maintenant, e.Variante, e.Type, e.ID, s.ID)
 		if err != nil {
 			return 0, err
 		}
@@ -513,7 +531,11 @@ func saveEquipment(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site,
 		if strings.TrimSpace(e.Modele) == avant.Modele {
 			e.ModeleRef = ancien
 		}
-		// Ports are counted in their list; the sheet keeps them.
+		// Ports are counted in their list; the sheet keeps them. Those of a
+		// modular panel are its cassettes'.
+		if avant.Modular() && portCountGiven && e.Ports != avant.Ports {
+			return 0, ErrSaisie{"sitedoc.error.slot_fixed"}
+		}
 		if !portCountGiven {
 			e.Ports = avant.Ports
 		}
@@ -644,7 +666,7 @@ func PortsDe(ctx context.Context, d *app.Deps, e Equipement) ([]Port, error) {
 	for k := range l {
 		l[k].Numero = k + 1
 	}
-	rows, err := d.DB.QueryContext(ctx, `SELECT p.numero, p.face, p.libelle, p.connecteur, p.mode, p.support, p.adresse, IFNULL(p.reseau_id, 0), p.reseaux_tagues, IFNULL(v.id, 0), IFNULL(p.vers_port, 0), IFNULL(p.vers_face, ''), IFNULL(v.nom, ''), p.vers_texte
+	rows, err := d.DB.QueryContext(ctx, `SELECT p.numero, p.face, p.libelle, p.connecteur, p.mode, p.support, p.adresse, IFNULL(p.reseau_id, 0), p.reseaux_tagues, IFNULL(v.id, 0), IFNULL(p.vers_port, 0), IFNULL(p.vers_face, ''), IFNULL(v.nom, ''), p.vers_texte, IFNULL(v.type, ''), IFNULL(v.slots, '')
 		FROM site_ports p
 		LEFT JOIN site_equipements v ON v.id = p.vers_equipement_id AND v.retire_le IS NULL
 		WHERE p.equipement_id = ? AND p.numero <= ?`, e.ID, e.Ports)
@@ -654,14 +676,16 @@ func PortsDe(ctx context.Context, d *app.Deps, e Equipement) ([]Port, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var n int
-		var face, libelle, connecteur, mode, support, adresse, tagues string
+		var face, libelle, connecteur, mode, support, adresse, tagues, versType, versSlots string
 		var reseau int64
 		var x Lien
-		if err := rows.Scan(&n, &face, &libelle, &connecteur, &mode, &support, &adresse, &reseau, &tagues, &x.ID, &x.Port, &x.Face, &x.Nom, &x.Texte); err != nil {
+		if err := rows.Scan(&n, &face, &libelle, &connecteur, &mode, &support, &adresse, &reseau, &tagues, &x.ID, &x.Port, &x.Face, &x.Nom, &x.Texte, &versType, &versSlots); err != nil {
 			return nil, err
 		}
 		if x.ID == 0 {
 			x.Port, x.Face = 0, ""
+		} else if x.Port != 0 {
+			x.PortNom = Equipement{Type: versType, Slots: readSlots(versSlots)}.PortName(x.Port)
 		}
 		p := &l[n-1]
 		*p.lien(face) = x
@@ -708,6 +732,20 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 		return ErrSaisie{"sitedoc.error.ports"}
 	}
 	panneau := e.Type == "panneau"
+	// A modular panel's ports are its cassettes': documented, neither added
+	// nor removed, of their cassette's medium.
+	if e.Modular() {
+		if len(ports) != e.Ports {
+			return ErrSaisie{"sitedoc.error.slot_fixed"}
+		}
+		for k := range ports {
+			if ports[k].Numero != k+1 {
+				return ErrSaisie{"sitedoc.error.slot_fixed"}
+			}
+			x, _, _ := e.slotOf(k + 1)
+			ports[k].Support = x.Medium
+		}
+	}
 	vues := map[string]bool{}
 	for _, i := range interfaces {
 		if i.Adresse != "" {

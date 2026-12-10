@@ -233,5 +233,21 @@
   "sitedoc.survey.forget": "Oublier",
   "sitedoc.survey.forget_checked": "Oublier les cochées",
   "journal.site_address_forgotten": "Oublie l'adresse",
-  "sitedoc.field.tagged": "Tagués"
+  "sitedoc.field.tagged": "Tagués",
+  "sitedoc.error.slot_count": "Emplacements : 48 au plus",
+  "sitedoc.error.slot_name": "Emplacement : un nom de 16 caractères au plus, unique sur le panneau",
+  "sitedoc.error.slot_destination": "Destination : 80 caractères au plus",
+  "sitedoc.error.slot_ports": "Cassettes : 128 ports au plus en tout",
+  "sitedoc.error.slot_fixed": "Ports d'un panneau modulaire : modifier ses cassettes",
+  "journal.site_equipment_slots": "Modifie les emplacements de l'équipement",
+  "sitedoc.slots.title": "Emplacements",
+  "sitedoc.slots.save": "Enregistrer les emplacements",
+  "sitedoc.field.slot": "Emplacement",
+  "sitedoc.field.destination": "Destination",
+  "sitedoc.slots.add": "Emplacement(s)",
+  "sitedoc.slots.count": "Nombre d'emplacements",
+  "sitedoc.slots.first": "Premier emplacement",
+  "sitedoc.slots.ports": "Ports par cassette, 0 si vide",
+  "sitedoc.slots.empty": "Vide",
+  "sitedoc.slots.none": "Aucun emplacement"
 }

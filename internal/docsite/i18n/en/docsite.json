@@ -233,5 +233,21 @@
   "sitedoc.survey.forget": "Forget",
   "sitedoc.survey.forget_checked": "Forget checked",
   "journal.site_address_forgotten": "Forgot address",
-  "sitedoc.field.tagged": "Tagged"
+  "sitedoc.field.tagged": "Tagged",
+  "sitedoc.error.slot_count": "Slots: 48 at most",
+  "sitedoc.error.slot_name": "Slot: a name of 16 characters at most, once per panel",
+  "sitedoc.error.slot_destination": "Destination: 80 characters at most",
+  "sitedoc.error.slot_ports": "Cassettes: 128 ports at most in all",
+  "sitedoc.error.slot_fixed": "Ports of a modular panel: change its cassettes",
+  "journal.site_equipment_slots": "Updated slots of equipment",
+  "sitedoc.slots.title": "Slots",
+  "sitedoc.slots.save": "Save slots",
+  "sitedoc.field.slot": "Slot",
+  "sitedoc.field.destination": "Destination",
+  "sitedoc.slots.add": "Slot(s)",
+  "sitedoc.slots.count": "Number of slots",
+  "sitedoc.slots.first": "First slot",
+  "sitedoc.slots.ports": "Ports per cassette, 0 if empty",
+  "sitedoc.slots.empty": "Empty",
+  "sitedoc.slots.none": "No slot"
 }
