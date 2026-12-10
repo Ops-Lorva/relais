@@ -27,7 +27,7 @@ func TestPingSuivi(t *testing.T) {
 	if !reflect.DeepEqual(vues, f.lignes["ping"]) || !reflect.DeepEqual(r.Lignes, vues) || r.Type != "ping" || r.Fin == 0 {
 		t.Fatalf("%q %+v", vues, r)
 	}
-	// Un second abonné, arrivé après la fin, relit tout.
+	// A second subscriber, arriving after the end, rereads everything.
 	if encore, _ := attendre(t, o, id); !reflect.DeepEqual(encore, vues) {
 		t.Fatalf("%q", encore)
 	}
@@ -36,7 +36,7 @@ func TestPingSuivi(t *testing.T) {
 			t.Fatalf("n=%d : %v", n, err)
 		}
 	}
-	// n = 0 : quatre paquets ; un nom d'hôte est accepté.
+	// n = 0: four packets; a host name is accepted.
 	id, err = o.Ping(context.Background(), "routeur.example", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func TestArgumentsJamaisInterpretes(t *testing.T) {
 		if _, err := o.Resoudre(ctx, h, ""); !errors.Is(err, ErrInvalide) {
 			t.Errorf("dns %q : %v", h, err)
 		}
-		if h != "" { // serveur vide : celui du système
+		if h != "" { // empty server: the system's
 			if _, err := o.Resoudre(ctx, "routeur.example", h); !errors.Is(err, ErrInvalide) {
 				t.Errorf("serveur dns %q : %v", h, err)
 			}

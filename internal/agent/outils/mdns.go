@@ -10,42 +10,42 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 )
 
-// Identification par mDNS. Après un relevé mené sur un réseau du boîtier,
-// chaque hôte vu reçoit une question DNS en unicast sur son port 5353 :
-// son nom d'hôte et, pour les services les plus courants, le nom sous
-// lequel il s'annonce (souvent le modèle). Un paquet par hôte, rien en
-// multidiffusion, aucune écriture : c'est ce que fait un poste qui
-// affiche son voisinage réseau.
+// Identification through mDNS. After a survey run on a network of the
+// box, each host seen receives a DNS question in unicast on its port
+// 5353: its host name and, for the most common services, the name under
+// which it announces itself (often the model). One packet per host,
+// nothing in multicast, no write: this is what a workstation that
+// displays its network neighbourhood does.
 
-// servicesMDNS : types de service demandés, du plus parlant au moins.
+// servicesMDNS: service types asked, from the most telling to the least.
 var servicesMDNS = []string{
 	"_axis-video._tcp.local.", "_device-info._tcp.local.", "_printer._tcp.local.", "_ipp._tcp.local.",
 	"_workstation._tcp.local.", "_smb._tcp.local.", "_airplay._tcp.local.", "_googlecast._tcp.local.",
 	"_hap._tcp.local.", "_rtsp._tcp.local.", "_ssh._tcp.local.", "_https._tcp.local.", "_http._tcp.local.",
 }
 
-// attenteMDNS borne l'écoute des réponses.
+// attenteMDNS bounds the listening for responses.
 const attenteMDNS = 3 * time.Second
 
-// portMDNS : variable pour les tests.
+// portMDNS: variable for the tests.
 var portMDNS uint16 = 5353
 
-// identiteMDNS est ce qu'un hôte dit de lui en mDNS.
+// identiteMDNS is what a host says about itself over mDNS.
 type identiteMDNS struct {
-	Nom         string // nom d'hôte, sans « .local »
-	Description string // nom de son service le plus parlant, ou ce qu'une autre sonde a lu
-	Genre       string // genreCamera, genreReseau ou ""
-	rang        int    // rang du service retenu dans servicesMDNS
+	Nom         string // host name, without ".local"
+	Description string // name of its most telling service, or what another probe read
+	Genre       string // genreCamera, genreReseau or ""
+	rang        int    // rank of the chosen service in servicesMDNS
 }
 
-// questionMDNS compose la question posée à l'hôte ip.
+// questionMDNS builds the question asked of host ip.
 func questionMDNS(ip netip.Addr) ([]byte, error) {
 	b := dnsmessage.NewBuilder(nil, dnsmessage.Header{})
 	b.EnableCompression()
 	if err := b.StartQuestions(); err != nil {
 		return nil, err
 	}
-	// Bit de réponse en unicast (QU), posé sur la classe.
+	// Unicast response bit (QU), set on the class.
 	const classe = dnsmessage.ClassINET | 1<<15
 	a := ip.As4()
 	inverse := strings.Join([]string{itoa(a[3]), itoa(a[2]), itoa(a[1]), itoa(a[0]), "in-addr.arpa."}, ".")
@@ -74,7 +74,7 @@ func itoa(b byte) string {
 	return string(t[k:])
 }
 
-// lireMDNS tire nom d'hôte et description d'une réponse.
+// lireMDNS draws host name and description from a response.
 func lireMDNS(paquet []byte, id *identiteMDNS) {
 	var p dnsmessage.Parser
 	if _, err := p.Start(paquet); err != nil {
@@ -110,8 +110,8 @@ func lireMDNS(paquet []byte, id *identiteMDNS) {
 				if nom != s || (id.Description != "" && rang >= id.rang) {
 					continue
 				}
-				// « Instance._service._tcp.local. » : l'instance est la
-				// première étiquette, où un point est échappé.
+				// "Instance._service._tcp.local.": the instance is the first label, in
+				// which a dot is escaped.
 				if k := strings.Index(strings.ToLower(cible), "."+s); k > 0 {
 					id.Description, id.rang = propre(strings.ReplaceAll(cible[:k], `\`, "")), rang
 					if s == "_axis-video._tcp.local." || s == "_rtsp._tcp.local." {
@@ -125,7 +125,7 @@ func lireMDNS(paquet []byte, id *identiteMDNS) {
 	lire(p.AdditionalHeader, p.PTRResource, p.SkipAdditional)
 }
 
-// propre garde d'un nom annoncé ses caractères imprimables, 80 au plus.
+// propre keeps the printable characters of an announced name, 80 at most.
 func propre(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
@@ -139,7 +139,7 @@ func propre(s string) string {
 	return strings.TrimSpace(s)
 }
 
-// identifierMDNS interroge les hôtes et rend ce que chacun a répondu.
+// identifierMDNS queries the hosts and returns what each one answered.
 func identifierMDNS(ctx context.Context, hotes []netip.Addr) map[netip.Addr]identiteMDNS {
 	r := map[netip.Addr]identiteMDNS{}
 	if len(hotes) == 0 {
@@ -161,7 +161,7 @@ func identifierMDNS(ctx context.Context, hotes []netip.Addr) map[netip.Addr]iden
 		}
 		attendus[ip] = true
 		c.WriteToUDPAddrPort(q, netip.AddrPortFrom(ip, portMDNS))
-		// Deux cents paquets par seconde au plus, comme les scans.
+		// Two hundred packets per second at most, like the scans.
 		select {
 		case <-ctx.Done():
 			return r
@@ -188,9 +188,9 @@ func identifierMDNS(ctx context.Context, hotes []netip.Addr) map[netip.Addr]iden
 	return r
 }
 
-// completerMDNS ajoute aux hôtes d'un scan ce qu'ils disent d'eux en
-// mDNS. Seuls ceux dont le scan a lu l'adresse MAC sont interrogés : ils
-// sont sur un réseau du boîtier.
+// completerMDNS adds to a scan's hosts what they say about themselves
+// over mDNS. Only those whose MAC address the scan read are queried: they
+// are on a network of the box.
 func (o *lanceur) completerMDNS(ctx context.Context, hotes []Hote) {
 	var cibles []netip.Addr
 	for _, h := range hotes {

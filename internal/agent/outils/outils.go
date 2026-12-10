@@ -1,8 +1,8 @@
-// Package outils porte les outils locaux du boîtier : capture (tshark,
-// dumpcap), scan (nmap), ping, traceroute, résolution DNS. Chaque commande
-// passe par un systeme.Executeur, arguments séparés. Captures et scans
-// sont gardés sur disque (captures/, scans/). Une capture et un scan à la
-// fois ; aucun argument venu de l'utilisateur n'est passé sans validation.
+// Package outils carries the box's local tools: capture (tshark,
+// dumpcap), scan (nmap), ping, traceroute, DNS resolution. Each command
+// goes through a systeme.Executeur, separate arguments. Captures and
+// scans are kept on disk (captures/, scans/). One capture and one scan at
+// a time; no argument coming from the user is passed without validation.
 package outils
 
 import (
@@ -17,58 +17,58 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent/systeme"
 )
 
-// Capture demande une capture de paquets. Le filtre est vérifié par
-// dumpcap -f … -d avant de lancer quoi que ce soit.
+// Capture requests a packet capture. The filter is checked by dumpcap
+// -f … -d before starting anything.
 type Capture struct {
 	Interface, Filtre string
 	Duree             time.Duration
-	TailleMax         int64 // octets
+	TailleMax         int64 // bytes
 }
 
-// Scan demande un scan nmap.
+// Scan requests an nmap scan.
 type Scan struct {
 	Profil string // "decouverte" | "ports-courants" | "ssh-telnet"
-	Cible  string // CIDR ou IP
+	Cible  string // CIDR or IP
 }
 
-// Hote est un hôte trouvé par un scan.
+// Hote is a host found by a scan.
 type Hote struct {
 	IP, MAC, Fabricant, Nom string
 	Ports                   []int
 	Banniere                string
-	// Description : le nom sous lequel l'hôte s'annonce en mDNS, souvent
-	// son modèle.
+	// Description: the name under which the host announces itself over mDNS,
+	// often its model.
 	Description string
-	// Genre : "camera" ou "reseau" quand une sonde l'a reconnu.
+	// Genre: "camera" or "reseau" when a probe recognised it.
 	Genre string
 }
 
-// Resultat est le résultat d'un outil, en cours ou fini.
+// Resultat is a tool's result, in progress or finished.
 type Resultat struct {
 	ID, Type   string // Type : "capture" | "scan" | "ping" | "traceroute" | "dns"
-	Debut, Fin int64  // Fin = 0 : en cours
+	Debut, Fin int64  // Fin = 0: in progress
 	Lignes     []string
-	Fichier    string // capture : fichier pcapng dans captures/
+	Fichier    string // capture: pcapng file in captures/
 	Hotes      []Hote
 	Erreur     string
 }
 
-// Outils lance et suit les outils du boîtier.
+// Outils starts and follows the box's tools.
 type Outils interface {
 	Capturer(ctx context.Context, c Capture) (id string, err error)
 	Scanner(ctx context.Context, s Scan) (id string, err error)
 	Ping(ctx context.Context, cible string, n int) (id string, err error)
 	Traceroute(ctx context.Context, cible string) (id string, err error)
 	Resoudre(ctx context.Context, nom, serveur string) (Resultat, error)
-	// Suivre rend les lignes au fil de l'eau (canal fermé à la fin), puis
-	// le résultat.
+	// Suivre returns the lines as they come (channel closed at the end), then
+	// the result.
 	Suivre(id string) (<-chan string, func() Resultat, error)
 	Arreter(id string) error
-	// Liste rend les derniers résultats (captures et scans gardés sur disque).
+	// Liste returns the last results (captures and scans kept on disk).
 	Liste() []Resultat
 }
 
-// Erreurs rendues avant de lancer quoi que ce soit.
+// Errors returned before starting anything.
 var (
 	ErrInvalide       = errors.New("outils : demande invalide")
 	ErrOccupe         = errors.New("outils : déjà en cours")
@@ -78,30 +78,30 @@ var (
 	ErrInconnu        = errors.New("outils : identifiant inconnu")
 )
 
-// invalide précise ErrInvalide.
+// invalide details ErrInvalide.
 func invalide(format string, args ...any) error {
 	return fmt.Errorf("%w : %s", ErrInvalide, fmt.Sprintf(format, args...))
 }
 
-// interfaceExclue dit si nom n'est jamais proposée : la boucle locale et
-// les tunnels (relais0 vers le hub, wg* d'administration, tun*, tap*).
+// interfaceExclue says whether nom is never offered: loopback and tunnels
+// (relais0 to the hub, administration wg*, tun*, tap*).
 func interfaceExclue(nom string) bool { return nom == "lo" || agent.InterfaceTunnel(nom) }
 
-// scannable dit si les réseaux de nom peuvent être scannés : ni interface
-// exclue, ni Wi‑Fi de gestion (postes des techniciens, pas le réseau
-// client).
+// scannable says whether nom's networks may be scanned: neither an
+// excluded interface nor the management Wi‑Fi (technicians'
+// workstations, not the client's network).
 func scannable(nom string) bool { return !interfaceExclue(nom) && !agent.InterfaceGestion(nom) }
 
-// gardees : nombre de résultats gardés en mémoire.
+// gardees: number of results kept in memory.
 const gardees = 50
 
-// Nouveau rend les outils, qui écrivent sous dossier (état de l'agent).
-// Les commandes longues (capture, scan, ping, traceroute) sont suivies
-// ligne à ligne si x le permet (voir Flux).
+// Nouveau returns the tools, which write under dossier (agent state).
+// Long commands (capture, scan, ping, traceroute) are followed line by
+// line if x allows it (see Flux).
 func Nouveau(dossier string, x systeme.Executeur) Outils { return nouveau(dossier, x, nil) }
 
-// NouveauAvecPlace est Nouveau, la place libre mesurée par place plutôt
-// que sur le disque : pour les bancs qui ne maîtrisent pas leur disque.
+// NouveauAvecPlace is Nouveau, with the free space measured by place
+// rather than on the disk: for benches that do not control their disk.
 func NouveauAvecPlace(dossier string, x systeme.Executeur, place func(chemin string) (libre, total uint64, err error)) Outils {
 	o := nouveau(dossier, x, nil)
 	o.placeLibre = place
@@ -127,27 +127,27 @@ func nouveau(dossier string, x systeme.Executeur, f Flux) *lanceur {
 	}
 }
 
-// lanceur implémente Outils. Les fonctions sont remplacées en test.
+// lanceur implements Outils. The functions are replaced in tests.
 type lanceur struct {
 	dossier     string
 	x           systeme.Executeur
 	flux        Flux
 	interfaces  func() ([]string, error)
-	reseaux     func() ([]netip.Prefix, error) // connectés ou routés, hors tunnel
-	routes      func() (bool, []netip.Prefix)  // route par défaut ? et réseaux des tunnels
+	reseaux     func() ([]netip.Prefix, error) // connected or routed, outside tunnels
+	routes      func() (bool, []netip.Prefix)  // default route? and tunnels' networks
 	mdns        func(context.Context, []netip.Addr) map[netip.Addr]identiteMDNS
 	placeLibre  func(chemin string) (libre, total uint64, err error)
-	serveursDNS func() []string // du profil et de secours
+	serveursDNS func() []string // of the profile and fallback
 	maintenant  func() time.Time
 
 	mu            sync.Mutex
 	taches        map[string]*tache
-	ordre         []string // du plus ancien au plus récent
+	ordre         []string // from the oldest to the most recent
 	seq           int
-	capture, scan string // tâche en cours, "" sinon
+	capture, scan string // task in progress, "" otherwise
 }
 
-// nouvelleTache enregistre une tâche de type typ.
+// nouvelleTache records a task of type typ.
 func (o *lanceur) nouvelleTache(typ string) *tache {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -157,7 +157,7 @@ func (o *lanceur) nouvelleTache(typ string) *tache {
 	o.ordre = append(o.ordre, t.r.ID)
 	for len(o.ordre) > gardees {
 		if vieille := o.taches[o.ordre[0]]; vieille != nil && vieille.resultat().Fin == 0 {
-			break // jamais une tâche en cours
+			break // never a task in progress
 		}
 		delete(o.taches, o.ordre[0])
 		o.ordre = o.ordre[1:]
@@ -165,7 +165,7 @@ func (o *lanceur) nouvelleTache(typ string) *tache {
 	return t
 }
 
-// oublier retire une tâche qui n'a pas pu démarrer.
+// oublier removes a task that could not start.
 func (o *lanceur) oublier(t *tache) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -178,7 +178,8 @@ func (o *lanceur) oublier(t *tache) {
 	}
 }
 
-// reserver prend la place unique (capture ou scan) ; liberer la rend.
+// reserver takes the single slot (capture or scan); liberer gives it
+// back.
 func (o *lanceur) reserver(place *string) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -233,8 +234,9 @@ func (o *lanceur) Arreter(id string) error {
 	return arreter()
 }
 
-// Liste rend les résultats en mémoire, du plus récent au plus ancien,
-// puis les captures et scans gardés sur disque qu'ils ne couvrent pas.
+// Liste returns the results in memory, from the most recent to the
+// oldest, then the captures and scans kept on disk that they do not
+// cover.
 func (o *lanceur) Liste() []Resultat {
 	o.mu.Lock()
 	taches := make([]*tache, 0, len(o.ordre))

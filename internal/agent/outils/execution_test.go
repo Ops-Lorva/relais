@@ -14,13 +14,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent/systeme"
 )
 
-// fauxExec répond aux commandes courtes (dumpcap -d).
+// fauxExec answers the short commands (dumpcap -d).
 type fauxExec struct {
 	mu     sync.Mutex
 	appels [][]string
-	refus  string // une commande dont un argument contient refus échoue
-	// muet : une commande dont un argument contient muet réussit sans rien
-	// écrire, comme dumpcap -d (4.4) sur un filtre invalide.
+	refus  string // a command one of whose arguments contains refus fails
+	// muet: a command one of whose arguments contains muet succeeds without
+	// writing anything, like dumpcap -d (4.4) on an invalid filter.
 	muet string
 }
 
@@ -45,8 +45,8 @@ func (f *fauxExec) nombre() int {
 	return len(f.appels)
 }
 
-// fauxFlux joue des commandes longues : il rend les lignes prévues pour la
-// commande puis, si bloquer, attend Interrompre.
+// fauxFlux plays long commands: it returns the lines planned for the
+// command then, if bloquer, waits for Interrompre.
 type fauxFlux struct {
 	mu      sync.Mutex
 	appels  [][]string
@@ -101,8 +101,8 @@ func (p *fauxProcessus) Interrompre() error {
 }
 func (p *fauxProcessus) Attendre() error { <-p.fin; return nil }
 
-// essai rend des outils sur un dossier temporaire, avec eth0 et wlan0,
-// le réseau 192.0.2.0/24 et 90 % de place libre.
+// essai returns tools on a temporary folder, with eth0 and wlan0, the
+// 192.0.2.0/24 network and 90 % free space.
 func essai(t *testing.T) (*lanceur, *fauxExec, *fauxFlux) {
 	t.Helper()
 	x := &fauxExec{}
@@ -121,7 +121,7 @@ func essai(t *testing.T) (*lanceur, *fauxExec, *fauxFlux) {
 	return o, x, f
 }
 
-// attendre suit id jusqu'au bout et rend les lignes et le résultat.
+// attendre follows id to the end and returns the lines and the result.
 func attendre(t *testing.T, o Outils, id string) ([]string, Resultat) {
 	t.Helper()
 	lignes, resultat, err := o.Suivre(id)
@@ -154,7 +154,8 @@ func TestSuivreInconnu(t *testing.T) {
 }
 
 func TestExecuteurSansFlux(t *testing.T) {
-	// Un Executeur simple sert aussi : sa sortie arrive d'un bloc à la fin.
+	// A simple Executeur works too: its output arrives in one block at the
+	// end.
 	x := sortieFixe("ligne 1\nligne 2\n")
 	o := nouveau(t.TempDir(), x, nil)
 	id, err := o.Ping(context.Background(), "192.0.2.1", 2)

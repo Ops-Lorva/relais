@@ -13,23 +13,23 @@ import (
 	"time"
 )
 
-// Identification des hôtes d'un relevé, par le boîtier seul. Après le
-// mDNS, trois questions de plus, chacune en unicast, un paquet par hôte,
-// rien en multidiffusion et aucune écriture :
-//   - la découverte ONVIF (UDP 3702), à laquelle répondent les caméras
-//     et encodeurs vidéo : nom et modèle ;
-//   - la découverte des caméras Hikvision et de leurs dérivées (UDP
-//     37020) : modèle ;
-//   - SNMP v2c, communauté « public » (UDP 161) : sysName et sysDescr,
-//     donnés par les switches et routeurs qui l'ont laissé ouvert.
+// Identification of a survey's hosts, by the box alone. After mDNS, three
+// more questions, each in unicast, one packet per host, nothing in
+// multicast and no write:
+//   - ONVIF discovery (UDP 3702), which cameras and video encoders
+//     answer: name and model;
+//   - discovery of Hikvision cameras and their derivatives (UDP 37020):
+//     model;
+//   - SNMP v2c, community "public" (UDP 161): sysName and sysDescr, given
+//     by the switches and routers that left it open.
 
-// Genres qu'une sonde sait reconnaître.
+// Kinds a probe can recognise.
 const (
 	genreCamera = "camera"
-	genreReseau = "reseau" // répond en SNMP : switch, routeur, onduleur…
+	genreReseau = "reseau" // answers SNMP: switch, router, UPS…
 )
 
-// sonde est une question posée à chaque hôte sur un port UDP.
+// sonde is a question asked of each host on a UDP port.
 type sonde struct {
 	port    uint16
 	paquet  func() []byte
@@ -37,7 +37,7 @@ type sonde struct {
 	attente time.Duration
 }
 
-// Ports des sondes : variables pour les tests.
+// Probe ports: variables for the tests.
 var (
 	portONVIF uint16 = 3702
 	portSADP  uint16 = 37020
@@ -52,7 +52,7 @@ func sondes() []sonde {
 	}
 }
 
-// uuid4 rend un identifiant aléatoire au format UUID.
+// uuid4 returns a random identifier in UUID format.
 func uuid4() string {
 	var b [16]byte
 	rand.Read(b[:])
@@ -71,8 +71,8 @@ var (
 	modeleSADP  = regexp.MustCompile(`<DeviceDescription>([^<]+)</DeviceDescription>`)
 )
 
-// lireONVIF tire le nom annoncé (« AXIS M4216-LV ») des portées de la
-// réponse, à défaut le matériel.
+// lireONVIF draws the announced name ("AXIS M4216-LV") from the scopes of
+// the response, failing that the hardware.
 func lireONVIF(reponse []byte, id *identiteMDNS) {
 	m := scopesONVIF.FindSubmatch(reponse)
 	if m == nil {
@@ -120,14 +120,14 @@ func lireSADP(reponse []byte, id *identiteMDNS) {
 	}
 }
 
-// OID de sysDescr.0 et de sysName.0, encodés.
+// OIDs of sysDescr.0 and sysName.0, encoded.
 var (
 	oidSysDescr = []byte{0x06, 0x08, 0x2b, 0x06, 0x01, 0x02, 0x01, 0x01, 0x01, 0x00}
 	oidSysName  = []byte{0x06, 0x08, 0x2b, 0x06, 0x01, 0x02, 0x01, 0x01, 0x05, 0x00}
 )
 
-// paquetSNMP compose une lecture SNMP v2c de sysDescr.0 et sysName.0,
-// communauté « public ».
+// paquetSNMP builds an SNMP v2c read of sysDescr.0 and sysName.0,
+// community "public".
 func paquetSNMP() []byte {
 	var id [4]byte
 	rand.Read(id[:])
@@ -142,7 +142,8 @@ func paquetSNMP() []byte {
 	return p
 }
 
-// chaineSNMP rend la chaîne d'octets qui suit l'OID dans la réponse.
+// chaineSNMP returns the octet string that follows the OID in the
+// response.
 func chaineSNMP(reponse, oid []byte) string {
 	k := bytes.Index(reponse, oid)
 	if k < 0 {
@@ -170,8 +171,8 @@ func chaineSNMP(reponse, oid []byte) string {
 	return string(r[debut : debut+n])
 }
 
-// lireSNMP garde sysName comme nom et la première ligne de sysDescr
-// comme description.
+// lireSNMP keeps sysName as the name and the first line of sysDescr as
+// the description.
 func lireSNMP(reponse []byte, id *identiteMDNS) {
 	if len(reponse) < 2 || reponse[0] != 0x30 {
 		return
@@ -191,8 +192,8 @@ func lireSNMP(reponse []byte, id *identiteMDNS) {
 	}
 }
 
-// sonder pose la question d'une sonde à chaque hôte et complète r de ce
-// que chacun répond.
+// sonder asks a probe's question of each host and completes r with what
+// each one answers.
 func sonder(ctx context.Context, s sonde, hotes []netip.Addr, r map[netip.Addr]identiteMDNS) {
 	c, err := net.ListenUDP("udp4", nil)
 	if err != nil {
@@ -206,7 +207,7 @@ func sonder(ctx context.Context, s sonde, hotes []netip.Addr, r map[netip.Addr]i
 		}
 		attendus[ip] = true
 		c.WriteToUDPAddrPort(s.paquet(), netip.AddrPortFrom(ip, s.port))
-		// Deux cents paquets par seconde au plus, comme les scans.
+		// Two hundred packets per second at most, like the scans.
 		select {
 		case <-ctx.Done():
 			return
@@ -232,9 +233,9 @@ func sonder(ctx context.Context, s sonde, hotes []netip.Addr, r map[netip.Addr]i
 	}
 }
 
-// identifier interroge les hôtes par toutes les voies du boîtier. Ce que
-// dit une caméra d'elle-même par ONVIF ou par la découverte de son
-// fabricant passe avant son nom de service mDNS, qui porte souvent des
+// identifier queries the hosts through all of the box's channels. What a
+// camera says about itself through ONVIF or its manufacturer's discovery
+// takes precedence over its mDNS service name, which often carries
 // suffixes.
 func identifier(ctx context.Context, hotes []netip.Addr) map[netip.Addr]identiteMDNS {
 	r := identifierMDNS(ctx, hotes)

@@ -15,27 +15,27 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent/systeme"
 )
 
-// Flux lance une commande longue dont la sortie standard arrive ligne à
-// ligne. Arguments séparés, jamais de shell ; remplacé par un faux en test.
+// Flux runs a long command whose standard output arrives line by line.
+// Separate arguments, never a shell; replaced by a fake in tests.
 type Flux interface {
 	Demarrer(ctx context.Context, sortie func(ligne string), nom string, args ...string) (Processus, error)
 }
 
-// Processus est une commande lancée par Flux.
+// Processus is a command started by Flux.
 type Processus interface {
-	// Interrompre demande un arrêt propre (SIGINT) : dumpcap ferme son
-	// fichier, nmap rend ce qu'il a trouvé.
+	// Interrompre requests a clean stop (SIGINT): dumpcap closes its file,
+	// nmap returns what it found.
 	Interrompre() error
-	// Attendre rend la fin de la commande, toutes les lignes remises.
+	// Attendre returns the end of the command, all lines delivered.
 	Attendre() error
 }
 
-// delaiArret : après SIGINT, la commande est tuée passé ce délai.
+// delaiArret: after SIGINT, the command is killed after this delay.
 const delaiArret = 5 * time.Second
 
-// fluxDe rend le Flux à utiliser avec x : x lui-même s'il en est un, des
-// processus réels pour l'exécuteur du système, sinon une adaptation de
-// x.Lancer (sortie remise d'un bloc à la fin).
+// fluxDe returns the Flux to use with x: x itself if it is one, real
+// processes for the system executor, otherwise an adaptation of x.Lancer
+// (output delivered in one block at the end).
 func fluxDe(x systeme.Executeur) Flux {
 	switch v := x.(type) {
 	case Flux:
@@ -47,7 +47,7 @@ func fluxDe(x systeme.Executeur) Flux {
 	}
 }
 
-// fluxSysteme lance réellement les commandes.
+// fluxSysteme really runs the commands.
 type fluxSysteme struct{}
 
 func (fluxSysteme) Demarrer(ctx context.Context, sortie func(string), nom string, args ...string) (Processus, error) {
@@ -76,8 +76,8 @@ type processusSysteme struct {
 	lu, fini chan struct{}
 }
 
-// Interrompre envoie SIGINT, puis tue la commande si elle n'a pas fini
-// dans les delaiArret.
+// Interrompre sends SIGINT, then kills the command if it has not finished
+// within delaiArret.
 func (p *processusSysteme) Interrompre() error {
 	go func() {
 		select {
@@ -102,7 +102,7 @@ func (p *processusSysteme) Attendre() error {
 	return nil
 }
 
-// limite garde les 4 derniers Kio de la sortie d'erreur.
+// limite keeps the last 4 KiB of the error output.
 type limite struct {
 	mu sync.Mutex
 	b  []byte
@@ -124,20 +124,21 @@ func (l *limite) String() string {
 	return string(l.b)
 }
 
-// lireLignes remet chaque ligne de r, sans fin de ligne ni retour chariot.
+// lireLignes delivers each line of r, without line ending or carriage
+// return.
 func lireLignes(r io.Reader, sortie func(string)) {
 	s := bufio.NewScanner(r)
 	s.Buffer(make([]byte, 64<<10), 1<<20)
 	for s.Scan() {
 		sortie(strings.TrimRight(s.Text(), "\r"))
 	}
-	// Ligne trop longue : le reste est lu sans être remis, pour ne
-	// jamais bloquer la commande.
+	// Line too long: the rest is read without being delivered, so as never
+	// to block the command.
 	io.Copy(io.Discard, r)
 }
 
-// fluxLancer adapte un Executeur simple : la sortie arrive à la fin,
-// Interrompre annule le contexte.
+// fluxLancer adapts a simple Executeur: the output arrives at the end,
+// Interrompre cancels the context.
 type fluxLancer struct{ x systeme.Executeur }
 
 func (f fluxLancer) Demarrer(ctx context.Context, sortie func(string), nom string, args ...string) (Processus, error) {
@@ -161,16 +162,16 @@ type processusLancer struct {
 func (p *processusLancer) Interrompre() error { p.annuler(); return nil }
 func (p *processusLancer) Attendre() error    { <-p.fin; return p.err }
 
-// tache est un outil lancé : ses lignes, son résultat, ses abonnés.
+// tache is a started tool: its lines, its result, its subscribers.
 type tache struct {
 	mu      sync.Mutex
 	r       Resultat
-	signal  chan struct{} // fermé à chaque ligne et à la fin
+	signal  chan struct{} // closed at each line and at the end
 	arreter func() error
 }
 
-// maxLignes borne la mémoire d'une tâche ; au-delà, les lignes sont
-// comptées mais pas gardées.
+// maxLignes bounds a task's memory; beyond it, lines are counted but not
+// kept.
 const maxLignes = 5000
 
 func nouvelleTache(id, typ string, debut time.Time) *tache {
@@ -191,7 +192,8 @@ func (t *tache) ajouter(l string) {
 	}
 }
 
-// finir clôt la tâche ; modifier complète le résultat avant les abonnés.
+// finir closes the task; modifier completes the result before the
+// subscribers.
 func (t *tache) finir(fin time.Time, err error, modifier func(*Resultat)) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -217,8 +219,8 @@ func (t *tache) resultat() Resultat {
 	return r
 }
 
-// suivre rend toutes les lignes depuis la première, puis les suivantes ;
-// le canal se ferme à la fin de la tâche.
+// suivre returns all lines from the first one, then the following ones;
+// the channel closes at the end of the task.
 func (t *tache) suivre() <-chan string {
 	c := make(chan string, 16)
 	go func() {
@@ -245,10 +247,10 @@ func (t *tache) suivre() <-chan string {
 	return c
 }
 
-// lancer démarre nom args en tâche de fond pour t ; chaque ligne passe par
-// ligne (nil : gardée telle quelle), fin est appelée une fois la commande
-// terminée. Le contexte de l'appel ne sert qu'au lancement : la tâche vit
-// jusqu'à sa fin ou jusqu'à Arreter.
+// lancer starts nom args in the background for t; each line goes through
+// ligne (nil: kept as is), fin is called once the command has finished.
+// The call's context only serves for the start: the task lives until its
+// end or until Arreter.
 func (o *lanceur) lancer(ctx context.Context, t *tache, ligne func(string), fin func(error), nom string, args ...string) error {
 	if ligne == nil {
 		ligne = t.ajouter

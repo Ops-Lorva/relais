@@ -9,8 +9,8 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 )
 
-// reponseMDNS compose la réponse d'une caméra : son nom d'hôte et deux
-// services, dont l'un porte le modèle.
+// reponseMDNS builds a camera's response: its host name and two
+// services, one of which carries the model.
 func reponseMDNS(t *testing.T) []byte {
 	t.Helper()
 	b := dnsmessage.NewBuilder(nil, dnsmessage.Header{Response: true, Authoritative: true})
@@ -40,7 +40,7 @@ func TestLireMDNS(t *testing.T) {
 	if id.Nom != "cam-0001" || id.Description != "ACME M100 - 00005E005301" {
 		t.Fatalf("%+v", id)
 	}
-	// Un paquet illisible ne change rien.
+	// An unreadable packet changes nothing.
 	lireMDNS([]byte{1, 2, 3}, &id)
 	if id.Nom != "cam-0001" {
 		t.Fatal("identité abîmée")
@@ -50,8 +50,8 @@ func TestLireMDNS(t *testing.T) {
 	}
 }
 
-// TestIdentifierMDNS : un hôte qui répond est identifié, un autre non
-// interrogé est ignoré.
+// TestIdentifierMDNS: a host that answers is identified, another one not
+// queried is ignored.
 func TestIdentifierMDNS(t *testing.T) {
 	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {

@@ -15,20 +15,20 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Limites d'une capture.
+// Limits of a capture.
 const (
 	DureeMaxCapture  = 15 * time.Minute
-	TailleMaxCapture = 200 << 20 // octets
+	TailleMaxCapture = 200 << 20 // bytes
 	longueurFiltre   = 1024
-	// placeMinimale : en pourcentage de la partition de l'état.
+	// placeMinimale: as a percentage of the state partition.
 	placeMinimale = 10
 )
 
-// DossierCaptures est relatif au dossier d'état de l'agent.
+// DossierCaptures is relative to the agent's state folder.
 const DossierCaptures = "captures"
 
-// Capturer lance dumpcap sur une interface du boîtier, filtre vérifié au
-// préalable, durée et taille bornées.
+// Capturer runs dumpcap on an interface of the box, filter checked
+// beforehand, duration and size bounded.
 func (o *lanceur) Capturer(ctx context.Context, c Capture) (string, error) {
 	if err := o.verifierInterface(c.Interface); err != nil {
 		return "", err
@@ -49,7 +49,7 @@ func (o *lanceur) Capturer(ctx context.Context, c Capture) (string, error) {
 	if taille == 0 {
 		taille = TailleMaxCapture
 	}
-	// Secondes et Kio entiers, au moins 1.
+	// Whole seconds and KiB, at least 1.
 	secondes := max(int64((duree+time.Second-1)/time.Second), 1)
 	kio := max((taille+1023)/1024, 1)
 
@@ -65,9 +65,9 @@ func (o *lanceur) Capturer(ctx context.Context, c Capture) (string, error) {
 
 func (o *lanceur) capturer(ctx context.Context, iface, filtre string, secondes, kio int64) (string, error) {
 	if filtre != "" {
-		// dumpcap -d rend le code BPF du filtre, sans rien capturer. Sur un
-		// filtre invalide, dumpcap 4.4 sort en 0 sans rien écrire : seul le
-		// code compte.
+		// dumpcap -d returns the filter's BPF code, without capturing anything.
+		// On an invalid filter, dumpcap 4.4 exits with 0 without writing
+		// anything: only the code counts.
 		code, err := o.x.Lancer(ctx, "dumpcap", "-i", iface, "-f", filtre, "-d")
 		if err != nil {
 			return "", invalide("filtre : %v", err)
@@ -114,9 +114,9 @@ func (o *lanceur) capturer(ctx context.Context, iface, filtre string, secondes, 
 	return t.r.ID, nil
 }
 
-// nomLibre rend base+ext, ou base-2+ext, base-3+ext… : un nom encore
-// libre dans dossier, pour ne jamais écraser un fichier existant (une
-// seule capture à la fois, donc pas de course entre deux).
+// nomLibre returns base+ext, or base-2+ext, base-3+ext…: a name still
+// free in dossier, so as never to overwrite an existing file (a single
+// capture at a time, hence no race between two).
 func nomLibre(dossier, base, ext string) (string, error) {
 	for i := 1; i < 1000; i++ {
 		nom := base + ext
@@ -134,7 +134,7 @@ func nomLibre(dossier, base, ext string) (string, error) {
 	return "", fmt.Errorf("outils : trop de fichiers %s%s", base, ext)
 }
 
-// verifierInterface n'accepte qu'une interface du système, hors lo et
+// verifierInterface only accepts a system interface, outside lo and
 // tunnels.
 func (o *lanceur) verifierInterface(nom string) error {
 	if interfaceExclue(nom) {
@@ -152,7 +152,7 @@ func (o *lanceur) verifierInterface(nom string) error {
 	return invalide("interface %q", nom)
 }
 
-// Interfaces rend les interfaces proposées à la capture.
+// Interfaces returns the interfaces offered for capture.
 func Interfaces() []string {
 	l, _ := interfacesSysteme()
 	var r []string
@@ -176,7 +176,7 @@ func interfacesSysteme() ([]string, error) {
 	return noms, nil
 }
 
-// placeLibre rend la place disponible et la taille de la partition.
+// placeLibre returns the available space and the size of the partition.
 func placeLibre(chemin string) (uint64, uint64, error) {
 	var s unix.Statfs_t
 	if err := unix.Statfs(chemin, &s); err != nil {
@@ -185,8 +185,8 @@ func placeLibre(chemin string) (uint64, uint64, error) {
 	return s.Bavail * uint64(s.Bsize), s.Blocks * uint64(s.Bsize), nil
 }
 
-// capturesSurDisque liste les captures gardées, de la plus récente à la
-// plus ancienne.
+// capturesSurDisque lists the kept captures, from the most recent to the
+// oldest.
 func capturesSurDisque(dossier string) []Resultat {
 	entrees, _ := os.ReadDir(filepath.Join(dossier, DossierCaptures))
 	var l []Resultat

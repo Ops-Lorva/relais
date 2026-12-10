@@ -28,7 +28,7 @@ func TestLireSADP(t *testing.T) {
 	}
 }
 
-// reponseSNMP compose la réponse d'un switch à paquetSNMP.
+// reponseSNMP builds a switch's response to paquetSNMP.
 func reponseSNMP(descr, nom string) []byte {
 	lien := func(oid []byte, v string) []byte {
 		c := append(append([]byte{}, oid...), 0x04)
@@ -53,7 +53,7 @@ func TestLireSNMP(t *testing.T) {
 	if p := paquetSNMP(); len(p) != 57 || p[1] != 0x37 {
 		t.Fatalf("paquet de %d octets", len(p))
 	}
-	// Réponse tronquée : rien n'est lu, rien ne casse.
+	// Truncated response: nothing is read, nothing breaks.
 	id = identiteMDNS{}
 	lireSNMP(reponseSNMP(long, "X")[:30], &id)
 	if id != (identiteMDNS{}) {
@@ -61,7 +61,7 @@ func TestLireSNMP(t *testing.T) {
 	}
 }
 
-// TestSonder : la question part vers l'hôte, sa réponse est lue.
+// TestSonder: the question goes to the host, its response is read.
 func TestSonder(t *testing.T) {
 	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {

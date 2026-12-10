@@ -40,11 +40,11 @@ func TestScanXML(t *testing.T) {
 	if r.Erreur != "" || r.Type != "scan" || !reflect.DeepEqual(r.Hotes, hotes) {
 		t.Fatalf("%+v", r)
 	}
-	// Une ligne par hôte trouvé, jamais le XML brut.
+	// One line per host found, never the raw XML.
 	if len(vues) != 2 || !strings.HasPrefix(vues[0], "192.0.2.1 ") || strings.Contains(strings.Join(vues, ""), "<") {
 		t.Fatalf("lignes %q", vues)
 	}
-	// Gardé dans scans/ : la liste le relit depuis le disque.
+	// Kept in scans/: the list rereads it from disk.
 	if r.Fichier == "" {
 		t.Fatal("scan non gardé")
 	}
@@ -78,8 +78,8 @@ func TestScanProgression(t *testing.T) {
 	}
 }
 
-// TestScanPoli : tous les profils passent au rythme normal de nmap et à
-// 200 paquets par seconde au plus, quoi que demande le profil.
+// TestScanPoli: all profiles run at nmap's normal timing and at 200
+// packets per second at most, whatever the profile asks.
 func TestScanPoli(t *testing.T) {
 	for profil := range profilsScan {
 		o, _, f := essai(t)
@@ -119,7 +119,7 @@ func TestCibleTropLarge(t *testing.T) {
 		if !errors.Is(err, ErrCibleTropLarge) {
 			t.Fatalf("%s : %v", c, err)
 		}
-		// Le message dit la limite et quoi faire.
+		// The message states the limit and what to do.
 		if m := err.Error(); !strings.Contains(m, "/22") || !strings.Contains(m, "1024 adresses") || !strings.Contains(m, "découper") {
 			t.Fatalf("message %q", m)
 		}
@@ -142,7 +142,7 @@ func TestCibleHorsReseau(t *testing.T) {
 	if f.nombre() != 0 {
 		t.Fatal("scan lancé")
 	}
-	// Dans un réseau connecté ou routé : accepté, réseau normalisé.
+	// In a connected or routed network: accepted, normalised network.
 	id, err := o.Scanner(context.Background(), Scan{Profil: "decouverte", Cible: "203.0.113.77/24"})
 	if err != nil {
 		t.Fatal(err)
@@ -153,8 +153,9 @@ func TestCibleHorsReseau(t *testing.T) {
 	}
 }
 
-// TestCibleParLaPasserelle : un réseau privé hors des réseaux du boîtier
-// passe quand il y a une route par défaut, sauf s'il part dans un tunnel.
+// TestCibleParLaPasserelle: a private network outside the box's networks
+// goes through when there is a default route, unless it goes into a
+// tunnel.
 func TestCibleParLaPasserelle(t *testing.T) {
 	o, _, f := essai(t)
 	if _, err := o.Scanner(context.Background(), Scan{Profil: "decouverte", Cible: "192.168.1.0/24"}); !errors.Is(err, ErrHorsReseau) {
@@ -189,7 +190,7 @@ func TestRoutesHorsScan(t *testing.T) {
 	if !defaut || !reflect.DeepEqual(interdits, prefixes("10.0.0.0/8", "10.100.0.0/16")) {
 		t.Fatalf("%v %v", defaut, interdits)
 	}
-	// Une route par défaut dans un tunnel ne compte pas.
+	// A default route into a tunnel does not count.
 	if defaut, _ := routesHorsScan(strings.NewReader("en-tête\nwg0\t00000000\t010200C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n")); defaut {
 		t.Fatal("route par défaut d'un tunnel acceptée")
 	}
@@ -224,8 +225,8 @@ func TestReseauxDuNoyau(t *testing.T) {
 	}
 }
 
-// TestReseauxScannables : ni la boucle locale, ni un tunnel (relais0, wg*,
-// tun*, tap*), ni le Wi‑Fi de gestion ne sont des réseaux à scanner.
+// TestReseauxScannables: neither loopback, nor a tunnel (relais0, wg*,
+// tun*, tap*), nor the management Wi‑Fi are networks to scan.
 func TestReseauxScannables(t *testing.T) {
 	for nom, veut := range map[string]bool{
 		"eth0": true, "eth0.20": true, "eth1": true,

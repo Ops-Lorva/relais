@@ -20,37 +20,35 @@ import (
 	"time"
 )
 
-// DossierScans est relatif au dossier d'état de l'agent. Le dernier scan
-// sert de liste d'hôtes (voir DernierScan).
+// DossierScans is relative to the agent's state folder. The last scan
+// serves as the host list (see DernierScan).
 const DossierScans = "scans"
 
-// Profils de scan : arguments fixes, jamais composés à partir de la
-// demande.
+// Scan profiles: fixed arguments, never built from the request.
 var profilsScan = map[string][]string{
 	"decouverte":     {"-sn"},
 	"ports-courants": {"-sS", "--top-ports", "100"},
 	"ssh-telnet":     {"-sS", "-p", "22,23", "-sV", "--version-light"},
 }
 
-// rythmeScan s'applique à tous les profils, sur un réseau de production
-// qui n'est pas le nôtre : -T3, le rythme normal de nmap, posé pour ne
-// pas dépendre de son défaut ; 200 paquets par seconde au plus, soit
-// quelques dizaines de ko/s, que ni un équipement modeste ni sa table ARP
-// ne remarquent. Une découverte d'un /22 (une sonde ARP par adresse) tient
-// en quelques secondes ; ports-courants sur un /24 (100 ports par hôte) en
-// deux minutes environ.
+// rythmeScan applies to all profiles, on a production network that is
+// not ours: -T3, nmap's normal timing, set so as not to depend on its
+// default; 200 packets per second at most, i.e. a few tens of kB/s, which
+// neither a modest device nor its ARP table notice. A discovery of a /22
+// (one ARP probe per address) takes a few seconds; ports-courants on a
+// /24 (100 ports per host) about two minutes.
 var rythmeScan = []string{"-T3", "--max-rate", "200"}
 
-// Taille maximale d'une cible : un /22 en IPv4, autant d'adresses en IPv6.
+// Maximum size of a target: a /22 in IPv4, as many addresses in IPv6.
 const (
 	bitsMinV4 = 22
 	bitsMinV6 = 128 - (32 - bitsMinV4)
 )
 
-// sortieMaxScan borne le XML gardé d'un scan.
+// sortieMaxScan bounds the XML kept from a scan.
 const sortieMaxScan = 32 << 20
 
-// Scanner lance nmap sur une cible d'un réseau du boîtier.
+// Scanner runs nmap on a target of a network of the box.
 func (o *lanceur) Scanner(ctx context.Context, s Scan) (string, error) {
 	profil, ok := profilsScan[s.Profil]
 	if !ok {
@@ -82,7 +80,7 @@ func (o *lanceur) Scanner(ctx context.Context, s Scan) (string, error) {
 		defer o.liberer(&o.scan)
 		hotes, _ := lireScan(bytes.NewReader(xmlBrut.Bytes()))
 		if err == nil {
-			// Contexte propre : celui de la demande est déjà rendu.
+			// Own context: the request's has already returned.
 			c, annuler := context.WithTimeout(context.Background(), 2*time.Minute)
 			o.completerMDNS(c, hotes)
 			annuler()
@@ -108,7 +106,8 @@ func (o *lanceur) Scanner(ctx context.Context, s Scan) (string, error) {
 	return t.r.ID, nil
 }
 
-// garderScan écrit le XML dans scans/, sans écraser ; "" s'il est vide.
+// garderScan writes the XML into scans/, without overwriting; "" if it
+// is empty.
 func (o *lanceur) garderScan(b []byte) (string, error) {
 	if len(bytes.TrimSpace(b)) == 0 {
 		return "", nil
@@ -132,9 +131,9 @@ func (o *lanceur) garderScan(b []byte) (string, error) {
 	return nom, f.Close()
 }
 
-// verifierCible n'accepte qu'une adresse ou un réseau CIDR, d'un /22 au
-// plus, contenu dans un réseau connecté ou routé, ou privé et joignable
-// par la passerelle par défaut ; rend le réseau normalisé.
+// verifierCible only accepts an address or a CIDR network, a /22 at
+// most, contained in a connected or routed network, or private and
+// reachable through the default gateway; returns the normalised network.
 func (o *lanceur) verifierCible(cible string) (netip.Prefix, error) {
 	var p netip.Prefix
 	var err error
@@ -164,9 +163,9 @@ func (o *lanceur) verifierCible(cible string) (netip.Prefix, error) {
 			return p, nil
 		}
 	}
-	// Un réseau privé joignable par la passerelle par défaut : le site du
-	// client derrière son routeur. Jamais une adresse publique, ni ce qui
-	// part dans un tunnel ou le Wi‑Fi de gestion.
+	// A private network reachable through the default gateway: the client's
+	// site behind its router. Never a public address, nor what goes into a
+	// tunnel or the management Wi‑Fi.
 	if defaut, interdits := o.routes(); defaut && p.Addr().Is4() && p.Addr().IsPrivate() {
 		for _, n := range interdits {
 			if n.Overlaps(p) {
@@ -178,9 +177,9 @@ func (o *lanceur) verifierCible(cible string) (netip.Prefix, error) {
 	return netip.Prefix{}, ErrHorsReseau
 }
 
-// routesSysteme dit si une route par défaut sort par une interface
-// scannable, et rend les réseaux des interfaces qui ne le sont pas
-// (tunnels, Wi‑Fi de gestion) : adresses et routes.
+// routesSysteme says whether a default route goes out through a scannable
+// interface, and returns the networks of the interfaces that are not
+// (tunnels, management Wi‑Fi): addresses and routes.
 func routesSysteme() (bool, []netip.Prefix) {
 	var interdits []netip.Prefix
 	if l, err := net.Interfaces(); err == nil {
@@ -207,8 +206,8 @@ func routesSysteme() (bool, []netip.Prefix) {
 	return defaut, append(interdits, l...)
 }
 
-// routesHorsScan lit /proc/net/route : présence d'une route par défaut sur
-// une interface scannable, et réseaux routés par les autres interfaces.
+// routesHorsScan reads /proc/net/route: presence of a default route on a
+// scannable interface, and networks routed by the other interfaces.
 func routesHorsScan(r io.Reader) (bool, []netip.Prefix) {
 	defaut := false
 	var l []netip.Prefix
@@ -223,8 +222,8 @@ func routesHorsScan(r io.Reader) (bool, []netip.Prefix) {
 	return defaut, l
 }
 
-// reseauxSysteme rend les réseaux des interfaces (hors lo et relais0) et
-// les routes du noyau, posées par le profil actif.
+// reseauxSysteme returns the networks of the interfaces (outside lo and
+// relais0) and the kernel routes, set by the active profile.
 func reseauxSysteme() ([]netip.Prefix, error) {
 	l, err := net.Interfaces()
 	if err != nil {
@@ -254,8 +253,8 @@ func reseauxSysteme() ([]netip.Prefix, error) {
 	return r, nil
 }
 
-// routesNoyau lit /proc/net/route : réseaux routés, hors route par défaut,
-// tunnels et Wi‑Fi de gestion.
+// routesNoyau reads /proc/net/route: routed networks, excluding the
+// default route, tunnels and management Wi‑Fi.
 func routesNoyau(r io.Reader) []netip.Prefix {
 	var l []netip.Prefix
 	for _, x := range lireRoutes(r) {
@@ -271,12 +270,12 @@ type route struct {
 	p     netip.Prefix
 }
 
-// lireRoutes lit toutes les routes IPv4 de /proc/net/route, route par
-// défaut comprise (réseau de 0 bit).
+// lireRoutes reads all the IPv4 routes of /proc/net/route, default route
+// included (0-bit network).
 func lireRoutes(r io.Reader) []route {
 	var l []route
 	s := bufio.NewScanner(r)
-	s.Scan() // en-tête
+	s.Scan() // header
 	for s.Scan() {
 		c := strings.Fields(s.Text())
 		if len(c) < 8 {
@@ -287,8 +286,8 @@ func lireRoutes(r io.Reader) []route {
 		if err1 != nil || err2 != nil || len(dest) != 4 || len(masque) != 4 {
 			continue
 		}
-		// Valeurs en ordre de l'hôte, petit-boutiste sur toutes nos
-		// cibles (arm64, armhf, amd64) : octets réseau à l'envers.
+		// Values in host order, little-endian on all our targets (arm64, armhf,
+		// amd64): network bytes reversed.
 		m := binary.LittleEndian.Uint32(masque)
 		n := bits.OnesCount32(m)
 		if n > 0 && m != ^uint32(0)<<(32-n) {
@@ -300,7 +299,7 @@ func lireRoutes(r io.Reader) []route {
 	return l
 }
 
-// progression traduit un <taskprogress> de nmap en ligne lisible.
+// progression translates an nmap <taskprogress> into a readable line.
 func progression(l string) (string, bool) {
 	l = strings.TrimSpace(l)
 	if !strings.HasPrefix(l, "<taskprogress ") {
@@ -316,7 +315,7 @@ func progression(l string) (string, bool) {
 	return fmt.Sprintf("%.0f %% (%s)", p.Pourcentage, p.Tache), true
 }
 
-// Éléments du XML de nmap utiles ici.
+// Elements of nmap's XML useful here.
 type hoteXML struct {
 	Etat struct {
 		Etat string `xml:"state,attr"`
@@ -341,8 +340,8 @@ type hoteXML struct {
 	} `xml:"ports>port"`
 }
 
-// lireScan rend les hôtes actifs du XML de nmap, même tronqué (scan
-// arrêté) : chaque <host> complet est gardé.
+// lireScan returns the active hosts of nmap's XML, even truncated (scan
+// stopped): each complete <host> is kept.
 func lireScan(r io.Reader) ([]Hote, error) {
 	d := xml.NewDecoder(r)
 	d.Strict = false
@@ -399,7 +398,7 @@ func (h hoteXML) hote() Hote {
 	return r
 }
 
-// ligne résume un hôte sur une ligne.
+// ligne summarises a host on one line.
 func (h Hote) ligne() string {
 	c := []string{h.IP}
 	if h.Nom != "" {
@@ -422,11 +421,11 @@ func (h Hote) ligne() string {
 	return strings.Join(c, " ")
 }
 
-// scansGardes : nombre de scans relus depuis le disque par Liste.
+// scansGardes: number of scans reread from disk by Liste.
 const scansGardes = 20
 
-// scansSurDisque relit les derniers scans gardés, du plus récent au plus
-// ancien.
+// scansSurDisque rereads the last kept scans, from the most recent to the
+// oldest.
 func scansSurDisque(dossier string) []Resultat {
 	entrees, _ := os.ReadDir(filepath.Join(dossier, DossierScans))
 	var noms []string
@@ -464,8 +463,8 @@ func lireScanGarde(dossier, nom string) (Resultat, bool) {
 		Debut: info.ModTime().Unix(), Fin: info.ModTime().Unix()}, true
 }
 
-// DernierScan rend le scan le plus récent gardé sous dossier : la liste
-// d'hôtes connue du boîtier.
+// DernierScan returns the most recent scan kept under dossier: the list
+// of hosts known to the box.
 func DernierScan(dossier string) (Resultat, bool) {
 	l := scansSurDisque(dossier)
 	if len(l) == 0 {

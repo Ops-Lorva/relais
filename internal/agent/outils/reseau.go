@@ -17,19 +17,19 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Limites du diagnostic.
+// Limits of the diagnosis.
 const (
 	PingMax         = 20
 	pingParDefaut   = 4
 	delaiResolution = 5 * time.Second
 )
 
-// motNom : un libellé de nom d'hôte (lettres, chiffres, tirets, sans
-// tiret au début ni à la fin).
+// motNom: a host name label (letters, digits, hyphens, no hyphen at the
+// start or end).
 var motNom = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$`)
 
-// verifierHote n'accepte qu'une adresse IP ou un nom d'hôte bien formé :
-// rien qui commence par un tiret, aucun espace ni caractère de shell.
+// verifierHote only accepts an IP address or a well-formed host name:
+// nothing starting with a hyphen, no space or shell character.
 func verifierHote(h string) error {
 	if a, err := netip.ParseAddr(h); err == nil && a.Zone() == "" {
 		return nil
@@ -46,7 +46,7 @@ func verifierHote(h string) error {
 	return nil
 }
 
-// Ping lance ping -n -c n (1 à 20 ; 0 : 4).
+// Ping runs ping -n -c n (1 to 20; 0: 4).
 func (o *lanceur) Ping(ctx context.Context, cible string, n int) (string, error) {
 	if err := verifierHote(cible); err != nil {
 		return "", err
@@ -60,7 +60,7 @@ func (o *lanceur) Ping(ctx context.Context, cible string, n int) (string, error)
 	return o.diagnostic(ctx, "ping", "ping", "-n", "-c", strconv.Itoa(n), cible)
 }
 
-// Traceroute lance traceroute -n -w 2 -q 1 -m 20.
+// Traceroute runs traceroute -n -w 2 -q 1 -m 20.
 func (o *lanceur) Traceroute(ctx context.Context, cible string) (string, error) {
 	if err := verifierHote(cible); err != nil {
 		return "", err
@@ -68,7 +68,7 @@ func (o *lanceur) Traceroute(ctx context.Context, cible string) (string, error) 
 	return o.diagnostic(ctx, "traceroute", "traceroute", "-n", "-w", "2", "-q", "1", "-m", "20", cible)
 }
 
-// diagnostic lance une commande dont chaque ligne est gardée telle quelle.
+// diagnostic runs a command each line of which is kept as is.
 func (o *lanceur) diagnostic(ctx context.Context, typ, nom string, args ...string) (string, error) {
 	t := o.nouvelleTache(typ)
 	fin := func(err error) { t.finir(o.maintenant(), err, nil) }
@@ -79,9 +79,9 @@ func (o *lanceur) diagnostic(ctx context.Context, typ, nom string, args ...strin
 	return t.r.ID, nil
 }
 
-// Resoudre interroge le DNS : nom → adresses, ou adresse → noms. serveur
-// vide : le résolveur du système ; sinon une adresse parmi les serveurs du
-// profil et de secours.
+// Resoudre queries DNS: name → addresses, or address → names. serveur
+// empty: the system resolver; otherwise an address among the profile's
+// and fallback servers.
 func (o *lanceur) Resoudre(ctx context.Context, nom, serveur string) (Resultat, error) {
 	if err := verifierHote(nom); err != nil {
 		return Resultat{}, err
@@ -119,8 +119,8 @@ func (o *lanceur) Resoudre(ctx context.Context, nom, serveur string) (Resultat, 
 	return t.resultat(), nil
 }
 
-// ServeurDNSAdmis dit si serveur, une adresse, est l'un des serveurs de
-// l (ServeursDNS) : l'outil DNS n'interroge que ceux-là.
+// ServeurDNSAdmis says whether serveur, an address, is one of the
+// servers of l (ServeursDNS): the DNS tool only queries those.
 func ServeurDNSAdmis(l []string, serveur string) bool {
 	a, err := netip.ParseAddr(serveur)
 	return err == nil && a.Zone() == "" && contient(l, a)
@@ -135,9 +135,9 @@ func contient(l []string, a netip.Addr) bool {
 	return false
 }
 
-// ServeursDNS rend les serveurs du système (/etc/resolv.conf, ceux du
-// profil actif posés par NetworkManager) et ceux de secours des réglages
-// du hub, remontés au hub pour son formulaire DNS.
+// ServeursDNS returns the system's servers (/etc/resolv.conf, those of the
+// active profile set by NetworkManager) and the fallback ones from the
+// hub's settings, reported to the hub for its DNS form.
 func ServeursDNS(dossier string) []string {
 	var l []string
 	if f, err := os.Open("/etc/resolv.conf"); err == nil {
