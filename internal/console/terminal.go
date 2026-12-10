@@ -210,7 +210,9 @@ func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps, s *Salles
 	}
 	x := v.Choisie
 	v.Renommer = t.PeutAgir && !x.Shell()
-	if v.Actions, err = executions.ActionsDuTerminal(r, d, id, x.C); err != nil {
+	// A lite box runs no script: no maintenance actions on its terminal.
+	lite := t.Lite || d.Agents.Lite(id)
+	if v.Actions, err = actionsDuTerminal(r, d, id, x.C, lite); err != nil {
 		log.Printf("console: %s : %v", r.URL.Path, err)
 		ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(ctx, "ui.error.internal"))
 		return v, false
@@ -258,6 +260,15 @@ func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps, s *Salles
 		}
 	}
 	return v, true
+}
+
+// actionsDuTerminal returns the maintenance actions of the tab
+// (executions.ActionsDuTerminal); none for a lite box.
+func actionsDuTerminal(r *http.Request, d *app.Deps, id int64, c string, lite bool) (executions.Actions, error) {
+	if lite {
+		return executions.Actions{}, nil
+	}
+	return executions.ActionsDuTerminal(r, d, id, c)
 }
 
 // afficherTerminal renders the Terminal tab.
