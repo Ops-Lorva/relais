@@ -29,6 +29,37 @@ Description: Relais agent for a shared host (lite)
  most; the shell runs as relais-shell, without any capability. Missing
  tools are reported, never installed.
 
+Package: relais-agent-lite
+Architecture: arm64
+Version: 1.6.1
+Priority: optional
+Section: net
+Maintainer: Ops-Lorva <ops-lorva@users.noreply.github.com>
+Installed-Size: 17157
+Depends: passwd
+Recommends: nmap, tshark, traceroute, iputils-ping
+Conflicts: relais-agent
+Replaces: relais-agent
+Filename: pool/main/r/relais-agent-lite/relais-agent-lite_1.6.1_arm64.deb
+Size: 5335932
+MD5sum: cf70e15836598c4d085750862274f637
+SHA1: 5410a79b2cc40f78ef78ca23dadf4c9bc230f6bd
+SHA256: 70af6794cbd8fd444f7ca462ca514227979a024412ec5041fd5d29973bb26db9
+SHA512: 0d74a5b2bc21f0a7841d09a4c6ac934e0e348d59dd5f8d4d155308fcc2c070b8d7936b70f57dce1a229af3ab5fc6a0fd63e6c954b3ed478a41f5f84f81a30363
+Homepage: https://github.com/Ops-Lorva/relais
+Description: Relais agent for a shared host (lite)
+ Agent of Relais for a server that already has another job, a UniFi
+ controller for instance: it keeps an outbound HTTPS link to the Relais
+ hub and relays SSH and telnet sessions to the site's devices, a shell and
+ the network tools (ping, traceroute, DNS, nmap scans, captures).
+ .
+ It changes nothing on its host: no network configuration, firewall,
+ host name, time, SSH server, sudo, polkit, udev or APT configuration, no
+ listening port, no root helper, no automatic update and no WireGuard
+ interface. It runs as the unprivileged user relais, with CAP_NET_RAW at
+ most; the shell runs as relais-shell, without any capability. The
+ network tools are recommended; the agent offers those it finds.
+
 Package: relais-agent
 Architecture: arm64
 Version: 0.3.0
@@ -515,6 +546,34 @@ MD5sum: 4852729d8e522058b3c39e5cfa0ca6e8
 SHA1: 4da264bf0b0975f4c5575a672a8823f1e6b5a51d
 SHA256: 89b098038a714c9635233c00f54f6f341710bf433c0d4cf7c2e1a10da22ac4e0
 SHA512: 25eb3080a529ffe6fa5f0546d7c4db64920faf4f33ef4e2bdd1495b0502cee261369f7e4539f7e2ce94764c0927870ae57245c425aa00b2c13c10726f64ec31e
+Homepage: https://github.com/Ops-Lorva/relais
+Description: Relais field box agent
+ Agent of a Relais box: keeps a link to the Relais hub (WireGuard tunnel),
+ shares the serial consoles, runs the local network tools and serves the
+ local web page and the SSH menu of the box.
+ .
+ The agent runs as the unprivileged user relais; a one-shot root helper
+ (relais-systeme) applies the firewall, SSH, timezone and NTP settings.
+ Scripts run as the user relais-script (relais-script@.service), with a
+ shell and Python helper library; agent updates are applied by another
+ one-shot root helper (relais-maj).
+
+Package: relais-agent
+Architecture: arm64
+Version: 1.6.1
+Priority: optional
+Section: net
+Maintainer: Ops-Lorva <ops-lorva@users.noreply.github.com>
+Installed-Size: 17182
+Depends: network-manager, nftables, wireguard-tools, tshark, nmap, iputils-ping, traceroute, openssh-server, sudo, polkitd, iw, unattended-upgrades, init-system-helpers (>= 1.54~), passwd, python3-minimal
+Recommends: systemd-timesyncd, dnsmasq-base, chromium | chromium-browser, tigervnc-standalone-server
+Conflicts: relais-agent-lite
+Filename: pool/main/r/relais-agent/relais-agent_1.6.1_arm64.deb
+Size: 5346196
+MD5sum: c11ec85b64a4f27396c9f226e409cae1
+SHA1: 15255644c9826828f84c65903a4b64df950ab677
+SHA256: 788504db0a9b877b1c247ede950c6cf4aafa1715a29b7d5f3f791d0f5b99e7c8
+SHA512: 787bf64c0db78e9f94ee9474026c2a9e1f95cf7315da5d96d32228f9eff469cc88372d60e27981a60c03668daa6c711a66dfef641feaeea427b21fc9faf99c70
 Homepage: https://github.com/Ops-Lorva/relais
 Description: Relais field box agent
  Agent of a Relais box: keeps a link to the Relais hub (WireGuard tunnel),
