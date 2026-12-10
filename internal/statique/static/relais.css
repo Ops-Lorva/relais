@@ -260,6 +260,11 @@ table.t{width:100%;border-collapse:collapse;font-size:13.5px}
 .t.souple td{height:auto;padding-top:9px;padding-bottom:9px;white-space:normal;overflow-wrap:anywhere}
 .t .n{font-weight:600}
 .t .num{text-align:right;font-variant-numeric:tabular-nums}
+/* Lignes de liste : pas de lien souligné, la ligne entière se clique
+   (lignes.js). Les lignes de saisie restent telles quelles. */
+.t tbody td a:not(.btn):not(.ic):not(.badge),.ligne-res a:not(.badge){color:inherit;text-decoration:none;font-weight:600}
+.t tbody tr:has(a[href]:not(.btn):not(.ic):not(.badge)):not(:has(input:not([type=checkbox]):not([type=hidden]),select,textarea)),.ligne-res{cursor:pointer}
+.t tbody tr:has(a[href]:not(.btn):not(.ic):not(.badge)):not(:has(input:not([type=checkbox]):not([type=hidden]),select,textarea)):hover>td,.ligne-res:hover{background:var(--sunk)}
 .t a.rl{color:inherit;text-decoration:none;font-weight:600}
 .t a.rl:hover{color:var(--cable);text-decoration:underline}
 td.acts2{text-align:right}
