@@ -1,0 +1,15 @@
+Current configuration:
+!
+!Version ArubaOS-CX FL.10.10.1000
+!export-password: default
+hostname sw-cx-01
+user admin group administrators password ciphertext AQBapQXaaaaaaaaaaaaaaaaaaaaaaaaaaa
+user ops group operators password ciphertext AQBapQXbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+radius-server host 10.0.0.5 key ciphertext AQBapQXcccccccccccc
+tacacs-server host 10.0.0.6 key plaintext QXtacacsplain
+snmp-server community QXcxcommunity
+snmpv3 user monitor auth sha auth-pass ciphertext AQBapQXdddddddd priv aes priv-pass ciphertext AQBapQXeeeeeeee
+interface 1/1/1
+    no shutdown
+    description uplink
+    vlan access 10

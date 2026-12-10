@@ -1,0 +1,14 @@
+; J9728A Configuration Editor; Created on release #WB.16.10.0012
+; Ver #14:01.4f.f8.1d.9b.3f.bf.bb.ef.7c.59.fc.6b.fb.9f.fc.ff.ff.37.ef:91
+hostname "sw-floor-2"
+password manager user-name "admin" sha1 "QXe0c8a6f9d3b2c1a0e1f2a3b4c5d6e7f8a9b0c1d2"
+password operator user-name "oper" sha1 "QXf1e2d3c4b5a6978877665544332211aabbccdd"
+snmp-server community "QXpublic" operator unrestricted
+snmpv3 user "monitor" auth sha "QXsnmpauth" priv aes "QXsnmppriv"
+radius-server host 10.0.0.5 key "QXradiuskey"
+tacacs-server host 10.0.0.6 key "QXtacacskey"
+vlan 10
+   name "Users"
+   untagged 1-20
+   ip address 10.10.0.2 255.255.255.0
+   exit

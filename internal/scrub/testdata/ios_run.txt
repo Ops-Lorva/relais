@@ -1,0 +1,54 @@
+Building configuration...
+
+Current configuration : 4321 bytes
+!
+version 17.9
+service password-encryption
+hostname sw-core-01
+!
+enable secret 9 $9$QXaaaaaaaaaaaa$QXbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+enable password 7 QX0822455D0A16
+!
+username admin privilege 15 secret 9 $9$QXcccccccccccc$QXdddddddddddddddddddddddd
+username backup password 0 QXplainpass
+username oper secret 5 $1$QXee$QXffffffffffffffffffff
+username tech password 123QX
+!
+key chain OSPF-KEYS
+ key 1
+  key-string 7 QX094F471A1A0A
+key config-key password-encrypt QXmasterkey
+!
+crypto isakmp key QXpresharedkey address 203.0.113.10
+crypto keyring KR
+ pre-shared-key address 203.0.113.11 key QXkeyringkey
+!
+interface GigabitEthernet1/0/1
+ description uplink to core
+ ip address 10.0.0.1 255.255.255.0
+ ip ospf authentication-key 7 QX1234ABCD
+ ip ospf message-digest-key 1 md5 7 QX5678EF
+!
+router bgp 65000
+ neighbor 10.0.0.2 remote-as 65001
+ neighbor 10.0.0.2 password 7 QXbgp0011
+!
+ntp authentication-key 1 md5 QXntpkey 7
+snmp-server community QXpublic RO 10
+snmp-server community QXprivate RW
+snmp-server user u1 g1 v3 auth sha QXauthpass priv aes 128 QXprivpass
+tacacs-server key 7 QXtacacs01
+radius-server host 10.0.0.5 auth-port 1812 acct-port 1813 key QXradius
+dot11 ssid OFFICE
+ wpa-psk ascii 0 QXwifipass
+!
+crypto pki certificate chain TP-self-signed
+ certificate self-signed 01
+  3082022B 30820194 A0030201 02020101
+  	quit
+line vty 0 4
+ password 7 QX121A0C041104
+ login local
+ transport input ssh
+!
+end
