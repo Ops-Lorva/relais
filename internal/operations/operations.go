@@ -75,6 +75,8 @@ var (
 	// that migration 730 could not attach to any site); the operation is to
 	// be prepared again.
 	ErrIdentifiantArchive = errors.New("operations: identifiant archivé, opération à préparer de nouveau")
+	// ErrLite: the box runs the lite agent, which runs no operation.
+	ErrLite = errors.New("operations: lite agent")
 )
 
 // peutPreparer says whether u can prepare, cancel or modify an operation

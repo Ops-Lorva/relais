@@ -48,6 +48,7 @@
   "tools.target.gateway": "puerta de enlace",
   "tools.target.recent": "reciente",
   "tools.error.not_found": "No encontrado",
+  "tools.error.unavailable": "Herramienta no disponible en este equipo",
   "tools.error.offline": "Equipo sin conexión",
   "tools.error.agent_outdated": "Agente demasiado antiguo: actualizar el equipo a 0.4.0",
   "tools.error.target": "Destino no válido",

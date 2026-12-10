@@ -44,6 +44,8 @@ var (
 	// ErrAutreSite: the file is filed in a site's tree, the box is not of
 	// this site; seen as not found by the pages.
 	ErrAutreSite = fmt.Errorf("transferts: fichier d'un autre site : %w", ErrIntrouvable)
+	// ErrLite: the box runs the lite agent, which serves no file.
+	ErrLite = errors.New("transferts: lite agent")
 )
 
 // fichier is what the hub tells the box of a file to prepare.
@@ -137,6 +139,9 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, f
 	}
 	if !auth.PeutVoirSite(u, siteID) {
 		return 0, ErrIntrouvable
+	}
+	if d.Agents != nil && d.Agents.Lite(boitierID) {
+		return 0, ErrLite
 	}
 	f, err := lireFichier(ctx, d.DB, fichierID)
 	if err != nil {

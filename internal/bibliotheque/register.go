@@ -883,7 +883,8 @@ func telecharger(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 }
 
-// cibles returns u's visible boxes, not revoked and online.
+// cibles returns u's visible boxes, not revoked and online; not the lite
+// boxes, which serve no file.
 func cibles(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]cible, error) {
 	if d.Agents == nil {
 		return nil, nil
@@ -900,7 +901,7 @@ func cibles(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]cible, erro
 		if err := rows.Scan(&c.ID, &c.Nom); err != nil {
 			return nil, err
 		}
-		if d.Agents.EnLigne(c.ID) {
+		if d.Agents.EnLigne(c.ID) && !d.Agents.Lite(c.ID) {
 			l = append(l, c)
 		}
 	}
@@ -939,6 +940,8 @@ func envoyerVers(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
 	case errors.Is(err, transferts.ErrHorsLigne):
 		afficherFichier(w, r, d, id, http.StatusConflict, i18n.TC(ctx, "library.send.error.offline"))
+	case errors.Is(err, transferts.ErrLite):
+		afficherFichier(w, r, d, id, http.StatusConflict, i18n.TC(ctx, "library.send.error.lite"))
 	case err != nil:
 		erreur(w, r, err)
 	default:

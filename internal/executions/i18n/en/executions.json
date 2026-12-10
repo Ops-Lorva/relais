@@ -62,6 +62,7 @@
   "executions.end.agent_archive": "Invalid script archive",
   "executions.end.agent_tftp_intruder": "TFTP upload from an address other than the device's, discarded",
   "executions.error.not_found": "Run not found",
+  "executions.error.lite": "Lite device: no scripts",
   "executions.error.device_not_found": "Device not found",
   "executions.error.script_not_found": "Script not found or unsigned",
   "executions.error.unsigned": "This script is not signed: sign it before running it",

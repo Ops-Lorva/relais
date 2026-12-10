@@ -48,6 +48,7 @@
   "tools.target.gateway": "gateway",
   "tools.target.recent": "recent",
   "tools.error.not_found": "Not found",
+  "tools.error.unavailable": "Tool not available on this device",
   "tools.error.offline": "Device offline",
   "tools.error.agent_outdated": "Agent too old: update the device to 0.4.0",
   "tools.error.target": "Invalid target",

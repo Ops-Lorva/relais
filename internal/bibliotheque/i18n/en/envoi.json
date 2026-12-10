@@ -9,6 +9,7 @@
   "library.send.state.pending": "In progress",
   "library.send.state.error": "Error: {0}",
   "library.send.state.expired": "Expired",
+  "library.send.error.lite": "Lite device: no files",
   "library.send.error.offline": "Device offline",
   "library.send.error.duration": "Duration refused"
 }

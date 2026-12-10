@@ -93,6 +93,11 @@ func (h *hub) boitierVisible(w http.ResponseWriter, r *http.Request) (boitier, b
 		erreurInterne(w, r, err)
 		return b, false
 	}
+	// A lite box runs no script: every route of the box refuses it.
+	if h.d.Agents.Lite(b.ID) {
+		ui.Erreur(w, r, http.StatusConflict, i18n.TC(ctx, "executions.error.lite"))
+		return b, false
+	}
 	return b, true
 }
 

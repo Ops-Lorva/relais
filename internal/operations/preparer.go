@@ -307,6 +307,9 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, dem Demande)
 	if !peutPreparer(u, b.siteID) {
 		return 0, ErrInterdit
 	}
+	if d.Agents.Lite(b.ID) {
+		return 0, ErrLite
+	}
 	if ancien, err := agentSansOperations(ctx, d, b.ID); err != nil {
 		return 0, err
 	} else if ancien {

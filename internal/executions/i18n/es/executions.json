@@ -62,6 +62,7 @@
   "executions.end.agent_archive": "Archivo de script no válido",
   "executions.end.agent_tftp_intruder": "Depósito TFTP desde una dirección distinta de la del equipo, descartado",
   "executions.error.not_found": "Ejecución no encontrada",
+  "executions.error.lite": "Equipo lite: sin scripts",
   "executions.error.device_not_found": "Equipo no encontrado",
   "executions.error.script_not_found": "Script no encontrado o sin firmar",
   "executions.error.unsigned": "Este script no está firmado: fírmelo antes de ejecutarlo",

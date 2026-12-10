@@ -73,6 +73,9 @@ func agentSansOperations(ctx context.Context, d *app.Deps, boitierID int64) (boo
 // older than 0.6.0 would ignore it: it is closed as a final refusal
 // (operation.echec) instead of waiting for its deadline.
 func envoyer(ctx context.Context, d *app.Deps, boitierID, id int64) error {
+	if d.Agents.Lite(boitierID) {
+		return refuser(ctx, d, boitierID, id, ErrLite)
+	}
 	if ancien, err := agentSansOperations(ctx, d, boitierID); err != nil {
 		return err
 	} else if ancien {
@@ -98,7 +101,8 @@ func envoyer(ctx context.Context, d *app.Deps, boitierID, id int64) error {
 
 // retirer sends operation.annuler to the box, if it is online.
 func retirer(d *app.Deps, boitierID, id int64) {
-	if !d.Agents.EnLigne(boitierID) {
+	// A lite box never received it.
+	if !d.Agents.EnLigne(boitierID) || d.Agents.Lite(boitierID) {
 		return
 	}
 	m, err := agentproto.Nouveau(agentproto.TOperationAnnuler, agentproto.OperationAnnuler{ID: id})

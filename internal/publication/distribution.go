@@ -234,6 +234,10 @@ func (s *service) tour(ctx context.Context, f func(context.Context, int64) error
 // avecScripts says whether the box's agent serves the scripts (0.5.0 and
 // later): an older agent receives neither key nor list.
 func (s *service) avecScripts(ctx context.Context, boitierID int64) (bool, error) {
+	// A lite box runs no script and verifies no signature.
+	if s.d.Agents.Lite(boitierID) {
+		return false, nil
+	}
 	var version string
 	err := s.d.DB.QueryRowContext(ctx, `SELECT IFNULL(version_agent, '') FROM boitiers WHERE id = ? AND revoque_le IS NULL`, boitierID).Scan(&version)
 	if errors.Is(err, sql.ErrNoRows) {

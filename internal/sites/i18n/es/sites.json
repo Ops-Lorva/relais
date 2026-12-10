@@ -77,6 +77,7 @@
   "sites.files.send.hours": "{0} h",
   "sites.files.send.go": "Enviar",
   "sites.files.send.error": "Equipo o duración no válidos",
+  "sites.files.send.lite": "Equipo lite: sin archivos",
   "sites.files.send.offline": "Equipo desconectado",
   "sites.files.error": "No se pudo subir",
   "sites.files.error.taken": "Ya existe un archivo con este nombre en esta carpeta",

@@ -9,6 +9,7 @@
   "library.send.state.pending": "En cours",
   "library.send.state.error": "Erreur : {0}",
   "library.send.state.expired": "Expiré",
+  "library.send.error.lite": "Boîtier lite : pas de fichiers",
   "library.send.error.offline": "Boîtier hors ligne",
   "library.send.error.duration": "Durée refusée"
 }

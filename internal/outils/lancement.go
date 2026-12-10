@@ -193,6 +193,10 @@ func (h *hub) lancerOutil(w http.ResponseWriter, r *http.Request) {
 		h.afficherPage(w, r, b, http.StatusConflict, i18n.TC(ctx, "tools.error.agent_outdated"))
 		return
 	}
+	if !h.offered(b.ID, typ) {
+		h.afficherPage(w, r, b, http.StatusConflict, i18n.TC(ctx, "tools.error.unavailable"))
+		return
+	}
 	e, cle := h.reserver(b.ID, typ)
 	if cle != "" {
 		h.afficherPage(w, r, b, http.StatusConflict, i18n.TC(ctx, cle))

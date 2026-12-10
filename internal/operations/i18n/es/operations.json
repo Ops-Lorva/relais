@@ -50,6 +50,7 @@
   "operations.error.cancelled": "Operación ya cancelada",
   "operations.error.started": "Operación ya iniciada",
   "operations.error.expired": "Operación caducada",
+  "operations.error.lite": "Equipo lite: sin operaciones",
   "operations.error.agent": "Agente del equipo por actualizar a 0.6.0",
   "operations.state.review": "A revisar",
   "operations.error.credential_archived": "Credencial archivada: prepare la operación de nuevo con una credencial del sitio",

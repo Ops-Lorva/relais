@@ -350,6 +350,10 @@ func afficherFichiers(w http.ResponseWriter, r *http.Request, d *app.Deps, code 
 			if err := rows.Scan(&b.ID, &b.Nom); err != nil {
 				return err
 			}
+			// A lite box serves no file.
+			if d.Agents.Lite(b.ID) {
+				return nil
+			}
 			b.EnLigne = d.Agents.EnLigne(b.ID)
 			e.Boitiers = append(e.Boitiers, b)
 			return nil
@@ -407,6 +411,8 @@ func envoyerVers(d *app.Deps) http.HandlerFunc {
 			ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
 		case errors.Is(err, transferts.ErrHorsLigne):
 			ui.Erreur(w, r, http.StatusConflict, i18n.TC(ctx, "sites.files.send.offline"))
+		case errors.Is(err, transferts.ErrLite):
+			ui.Erreur(w, r, http.StatusConflict, i18n.TC(ctx, "sites.files.send.lite"))
 		case err != nil:
 			erreurInterne(w, r, err)
 		default:

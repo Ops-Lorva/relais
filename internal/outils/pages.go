@@ -50,6 +50,16 @@ type segment struct {
 // ordreOutils: the tab's tools, in selector order.
 var ordreOutils = []string{"ping", "traceroute", "dns", "scan", "capture"}
 
+// offered says whether the box serves tool: always for a full box; for an
+// online lite box, only an announced tool (agentproto.ToolCapability).
+// Offline, nothing is known: the launch is refused anyway.
+func (h *hub) offered(boitierID int64, tool string) bool {
+	if !h.d.Agents.Lite(boitierID) || !h.d.Agents.EnLigne(boitierID) {
+		return true
+	}
+	return app.HasCapability(h.d.Agents.Capabilities(boitierID), agentproto.ToolCapability(tool))
+}
+
 // outilDe returns the requested tool if it is known, ping otherwise.
 func outilDe(t string) string {
 	if slices.Contains(ordreOutils, t) {
@@ -120,7 +130,16 @@ func (h *hub) afficherPage(w http.ResponseWriter, r *http.Request, b boitier, co
 	if o := r.PathValue("outil"); o != "" {
 		v.Outil = outilDe(o)
 	}
+	var offerts []string
 	for _, o := range ordreOutils {
+		if h.offered(b.ID, o) {
+			offerts = append(offerts, o)
+		}
+	}
+	if len(offerts) > 0 && !slices.Contains(offerts, v.Outil) {
+		v.Outil = offerts[0]
+	}
+	for _, o := range offerts {
 		v.Segments = append(v.Segments, segment{URL: "/devices/" + strconv.FormatInt(b.ID, 10) + "/tools?t=" + o, Outil: o, On: o == v.Outil})
 	}
 	var err error

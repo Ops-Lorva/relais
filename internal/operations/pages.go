@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
@@ -213,10 +214,12 @@ func afficherPreparer(w http.ResponseWriter, r *http.Request, d *app.Deps, dem D
 	ui.Afficher(w, r, gabarits, "preparer", ui.Page{Code: code, Titre: titre, Nav: "operations", Donnees: v, Message: message})
 }
 
-// boitiersPreparables returns the boxes where u can prepare, by name.
+// boitiersPreparables returns the boxes where u can prepare, by name; not
+// the lite boxes, which run no operation.
 func boitiersPreparables(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]option, error) {
 	filtre, args := auth.FiltreBoitiers(u, "")
-	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, site_id FROM boitiers WHERE revoque_le IS NULL AND `+filtre+` ORDER BY nom COLLATE NOCASE`, args...)
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, site_id FROM boitiers WHERE revoque_le IS NULL AND mode != ? AND `+filtre+` ORDER BY nom COLLATE NOCASE`,
+		append([]any{agentproto.ModeLite}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -315,6 +318,7 @@ func cleRefus(err error) string {
 		{ErrDejaLancee, "operations.error.started"},
 		{ErrExpiree, "operations.error.expired"},
 		{ErrAgentAncien, "operations.error.agent"},
+		{ErrLite, "operations.error.lite"},
 	} {
 		if errors.Is(err, c.err) {
 			return c.cle

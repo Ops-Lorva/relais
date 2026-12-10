@@ -77,6 +77,7 @@
   "sites.files.send.hours": "{0} h",
   "sites.files.send.go": "Envoyer",
   "sites.files.send.error": "Boîtier ou durée invalide",
+  "sites.files.send.lite": "Boîtier lite : pas de fichiers",
   "sites.files.send.offline": "Boîtier hors ligne",
   "sites.files.error": "Dépôt impossible",
   "sites.files.error.taken": "Un fichier de ce nom existe déjà dans ce dossier",

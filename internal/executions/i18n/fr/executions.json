@@ -62,6 +62,7 @@
   "executions.end.agent_archive": "Archive de script invalide",
   "executions.end.agent_tftp_intruder": "Dépôt TFTP d'une autre adresse que l'équipement, écarté",
   "executions.error.not_found": "Exécution introuvable",
+  "executions.error.lite": "Boîtier lite : pas de scripts",
   "executions.error.device_not_found": "Boîtier introuvable",
   "executions.error.script_not_found": "Script introuvable ou non signé",
   "executions.error.unsigned": "Ce script n'est pas signé : signez-le avant de le lancer",
