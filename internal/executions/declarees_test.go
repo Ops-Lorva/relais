@@ -9,11 +9,12 @@ import (
 	"github.com/Ops-Lorva/relais/internal/formulaire"
 )
 
-// TestDeclareesNouvelleTable (refonte 0.7) : seules les adresses de
-// connexions_declarees non retirées du boîtier sont déclarées (ssh comme
-// telnet), pour le formulaire comme pour LancerSysteme ; l'inventaire
-// (connexion marquée declaree, candidat ajouté à la main, adresse de
-// gestion) ne déclare plus rien, ni une adresse d'un autre boîtier du site.
+// TestDeclareesNouvelleTable (0.7 redesign): only the non-removed
+// addresses of connexions_declarees of the box are declared (ssh as well
+// as telnet), for the form as for LancerSysteme; the inventory
+// (connection marked declaree, candidate added by hand, management
+// address) no longer declares anything, nor an address of another box of
+// the site.
 func TestDeclareesNouvelleTable(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
@@ -22,7 +23,7 @@ func TestDeclareesNouvelleTable(t *testing.T) {
 		`INSERT INTO connexions_declarees (boitier_id, type, adresse, ajoutee_le) VALUES (1, 'ssh', '192.0.2.5', 1), (1, 'telnet', '192.0.2.5', 1),
 			(3, 'ssh', '192.0.2.9', 1)`,
 		`INSERT INTO connexions_declarees (boitier_id, type, adresse, ajoutee_le, retiree_le) VALUES (1, 'ssh', '192.0.2.8', 1, 2)`,
-		// L'inventaire de 0.6.1 ne déclare plus.
+		// The 0.6.1 inventory no longer declares.
 		`INSERT INTO archive_equipements (serie, nom, adresse_gestion, boitier_id, site_id) VALUES ('FOC3', 'sw-etage', '192.0.2.3', 1, 1)`,
 		`INSERT INTO archive_equipements (serie, nom, adresse_gestion, boitier_id, site_id) VALUES ('FOC4', 'sw-bas', '192.0.2.4', 1, 1)`,
 		`INSERT INTO archive_equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
@@ -53,8 +54,8 @@ func TestDeclareesNouvelleTable(t *testing.T) {
 			t.Errorf("%s déclarée : %v", v, declarees)
 		}
 	}
-	// Sans inventaire, l'adresse de gestion d'un équipement n'est plus
-	// proposée (F9) ; les adresses déclarées le sont, avec leur nom.
+	// Without an inventory, a device's management address is no longer
+	// offered (F9); the declared addresses are, with their name.
 	for _, v := range []string{"ssh:192.0.2.3", "ssh:192.0.2.4", "ssh:198.51.100.2"} {
 		if slices.ContainsFunc(options, func(o formulaire.Option) bool { return o.Valeur == v }) {
 			t.Errorf("%s proposée depuis l'inventaire : %+v", v, options)

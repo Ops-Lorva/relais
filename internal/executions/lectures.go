@@ -8,26 +8,26 @@ import (
 	"github.com/Ops-Lorva/relais/internal/lignes"
 )
 
-// Listes d'interfaces et de VLAN lues en direct (refonte 0.7) : « Lire »
-// lance le script de rôle inventaire sur une connexion du boîtier ; les
-// @interface et @vlan de cette exécution sont gardés en mémoire pour
-// cette connexion, dureeLecture au plus, jamais en base (le hub ne tient
-// aucun inventaire). Un redémarrage du hub les oublie : on relit.
+// Lists of interfaces and VLANs read live (0.7 redesign): "Lire" launches
+// the inventaire role script on a connection of the box; the @interface
+// and @vlan of that execution are kept in memory for that connection,
+// dureeLecture at most, never in the database (the hub keeps no
+// inventory). A hub restart forgets them: read again.
 
-// dureeLecture : au-delà, une lecture n'est plus servie.
+// dureeLecture: beyond it, a read is no longer served.
 const dureeLecture = 15 * time.Minute
 
-// lecturesMax borne les lectures gardées (et celles attendues) : la plus
-// ancienne part la première.
+// lecturesMax bounds the reads kept (and those awaited): the oldest goes
+// first.
 const lecturesMax = 64
 
-// cleLecture désigne une connexion d'un boîtier.
+// cleLecture designates a connection of a box.
 type cleLecture struct {
 	boitierID int64
 	connexion string
 }
 
-// lecture est ce qui a été lu sur une connexion par l'exécution exec.
+// lecture is what was read on a connection by execution exec.
 type lecture struct {
 	exec       string
 	interfaces []formulaire.Interface
@@ -35,27 +35,27 @@ type lecture struct {
 	le         time.Time
 }
 
-// attendue est une lecture lancée, pas encore reçue.
+// attendue is a read launched, not yet received.
 type attendue struct {
 	cle cleLecture
 	le  time.Time
 }
 
-// lectures garde les lectures par connexion et les exécutions de lecture
-// attendues.
+// lectures keeps the reads per connection and the awaited read
+// executions.
 type lectures struct {
 	maintenant func() time.Time
 
 	mu       sync.Mutex
 	lues     map[cleLecture]lecture
-	attentes map[string]attendue // par id d'exécution
+	attentes map[string]attendue // by execution id
 }
 
 func nouvellesLectures(maintenant func() time.Time) *lectures {
 	return &lectures{maintenant: maintenant, lues: map[cleLecture]lecture{}, attentes: map[string]attendue{}}
 }
 
-// attendre note que l'exécution exec lit la connexion du boîtier.
+// attendre records that execution exec reads the box's connection.
 func (l *lectures) attendre(exec string, boitierID int64, connexion string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -71,10 +71,9 @@ func (l *lectures) attendre(exec string, boitierID int64, connexion string) {
 	}
 }
 
-// recevoir range les @interface et @vlan d'une partie des lignes de
-// l'exécution exec, si elle est une lecture attendue de ce boîtier ; le
-// reste est ignoré. La première partie remplace la lecture précédente de
-// la connexion.
+// recevoir files the @interface and @vlan of a part of execution exec's
+// lines, if it is an awaited read of this box; the rest is ignored. The
+// first part replaces the connection's previous read.
 func (l *lectures) recevoir(exec string, boitierID int64, ls []lignes.Ligne) {
 	is, vs := formulaire.DepuisLignes(ls)
 	l.mu.Lock()
@@ -115,7 +114,7 @@ func contientVLAN(l []formulaire.VLAN, id int) bool {
 	return false
 }
 
-// lue rend la lecture de la connexion du boîtier, si elle a moins de
+// lue returns the read of the box's connection, if it is younger than
 // dureeLecture.
 func (l *lectures) lue(boitierID int64, connexion string) (lecture, bool) {
 	l.mu.Lock()
@@ -132,7 +131,7 @@ func (l *lectures) lue(boitierID int64, connexion string) (lecture, bool) {
 	return lu, true
 }
 
-// taille rend le nombre de lectures gardées.
+// taille returns the number of reads kept.
 func (l *lectures) taille() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()

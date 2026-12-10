@@ -9,7 +9,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/lignes"
 )
 
-// execSur inscrit une exécution du boîtier sur la connexion et rend son id.
+// execSur records an execution of the box on the connection and returns
+// its id.
 func (b *banc) execSur(id string, boitier int64, connexion string) string {
 	b.t.Helper()
 	if _, err := b.d.DB.Exec(`INSERT INTO executions (id, boitier_id, script_id, slug, version, local, origine, connexion, etat, etapes, debut)
@@ -19,9 +20,9 @@ func (b *banc) execSur(id string, boitier int64, connexion string) string {
 	return id
 }
 
-// TestAlerteNonRevenu : un @alerte publie equipement.non_revenu, avec la
-// connexion de l'exécution, son nom affiché et le message ; aucun id
-// d'équipement. Une exécution d'un autre boîtier ne publie rien.
+// TestAlerteNonRevenu: an @alerte publishes equipement.non_revenu, with
+// the execution's connection, its displayed name and the message; no
+// device id. An execution of another box publishes nothing.
 func TestAlerteNonRevenu(t *testing.T) {
 	b := nouveauBanc(t)
 	if _, err := b.d.DB.Exec(`UPDATE ports_console SET nom_lu = 'sw-coeur' WHERE boitier_id = 1 AND port_id = 'console1'`); err != nil {
@@ -42,7 +43,7 @@ func TestAlerteNonRevenu(t *testing.T) {
 	if _, ok := e.Detail["equipement"]; ok {
 		t.Fatalf("id d'équipement dans le détail : %+v", e.Detail)
 	}
-	// Exécution d'un autre boîtier : ignorée.
+	// Execution of another box: ignored.
 	b.recevoir(2, agentproto.TExecutionDonnees, agentproto.ExecutionDonnees{ID: id, Partie: 2, Derniere: true,
 		Lignes: []lignes.Ligne{ligne(t, `@alerte niveau=erreur message="usurpée"`)}})
 	if l := b.evenements(evenements.EquipementNonRevenu, 2); len(l) != 1 {
@@ -50,7 +51,7 @@ func TestAlerteNonRevenu(t *testing.T) {
 	}
 }
 
-// comptes rend le nombre de lignes de chaque table de la base.
+// comptes returns the number of rows of each table of the database.
 func (b *banc) comptes() map[string]int {
 	b.t.Helper()
 	rows, err := b.d.DB.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
@@ -75,10 +76,10 @@ func (b *banc) comptes() map[string]int {
 	return c
 }
 
-// TestLignesInventaireIgnorees : les lignes d'inventaire qu'un agent
-// 0.6.1 envoie encore (@equipement, @interface, @vlan, @voisin,
-// @stockage, @fichier) sont reçues sans erreur et n'écrivent rien en
-// base ; aucun événement n'est publié.
+// TestLignesInventaireIgnorees: the inventory lines a 0.6.1 agent still
+// sends (@equipement, @interface, @vlan, @voisin, @stockage, @fichier)
+// are received without error and write nothing to the database; no event
+// is published.
 func TestLignesInventaireIgnorees(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.execSur("h-00b1", 1, "console:console1")
@@ -95,7 +96,7 @@ func TestLignesInventaireIgnorees(t *testing.T) {
 		l = append(l, ligne(t, s))
 	}
 	b.recevoir(1, agentproto.TExecutionDonnees, agentproto.ExecutionDonnees{ID: id, Partie: 1, Derniere: true, Lignes: l})
-	// Message illisible ou trop gros : ignoré aussi.
+	// Unreadable or too big message: ignored too.
 	b.fa.Recevoir(1, agentproto.Message{Type: agentproto.TExecutionDonnees, Data: []byte(`{"id":`)})
 	b.recevoir(1, agentproto.TExecutionDonnees, agentproto.ExecutionDonnees{ID: id, Partie: 2, Lignes: make([]lignes.Ligne, lignes.ParExecutionMax+1)})
 	apres := b.comptes()

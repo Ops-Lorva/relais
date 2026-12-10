@@ -14,8 +14,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// actions rend les actions de l'onglet Terminal du boîtier 1 pour u,
-// adresse = chemin et paramètres de la page.
+// actions returns the actions of box 1's Terminal tab for u, adresse =
+// path and parameters of the page.
 func (b *banc) actions(u *app.Utilisateur, adresse string) Actions {
 	b.t.Helper()
 	r := httptest.NewRequest(http.MethodGet, adresse, nil)
@@ -29,7 +29,7 @@ func (b *banc) actions(u *app.Utilisateur, adresse string) Actions {
 	return a
 }
 
-// libererFlash ajoute au script de mise à jour la case liberer_flash.
+// libererFlash adds the liberer_flash checkbox to the update script.
 func (b *banc) libererFlash() {
 	b.t.Helper()
 	if _, err := b.d.DB.Exec(`UPDATE scripts SET manifeste = ? WHERE id = ?`, strings.Replace(manifestes[scriptMaj], "executable: run.sh\n",
@@ -38,9 +38,9 @@ func (b *banc) libererFlash() {
 	}
 }
 
-// TestSauvegarderLanceLeRole : « Sauvegarder la configuration » lance le
-// script de rôle sauvegarde-config sur la connexion du terminal, sous
-// élévation, et mène à la page de suivi de l'exécution.
+// TestSauvegarderLanceLeRole: "Sauvegarder la configuration" launches the
+// sauvegarde-config role script on the terminal's connection, under
+// elevation, and leads to the execution's tracking page.
 func TestSauvegarderLanceLeRole(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
@@ -58,7 +58,7 @@ func TestSauvegarderLanceLeRole(t *testing.T) {
 	if strings.Contains(string(a.Panneau), `name="_connexion"`) {
 		t.Error("connexion modifiable dans le panneau")
 	}
-	// Sans élévation : refusé.
+	// Without elevation: refused.
 	if w := poster(b.hubSession(b.session(lea.ID, "totp")), "/devices/1/terminal/save?c=console1", url.Values{"acces": {fmt.Sprint(g)}}); w.Code != http.StatusForbidden {
 		t.Fatalf("sans élévation : %d", w.Code)
 	}
@@ -76,8 +76,8 @@ func TestSauvegarderLanceLeRole(t *testing.T) {
 	}
 }
 
-// TestSauvegarderSansScriptDeRole : sans script de rôle publié vers le
-// boîtier, le bouton est désactivé et l'action refusée.
+// TestSauvegarderSansScriptDeRole: without a role script published to the
+// box, the button is disabled and the action refused.
 func TestSauvegarderSansScriptDeRole(t *testing.T) {
 	b := nouveauBanc(t)
 	a := b.actions(lea, "/devices/1/terminal?c=console1")
@@ -89,8 +89,8 @@ func TestSauvegarderSansScriptDeRole(t *testing.T) {
 	}
 }
 
-// TestIOSScriptsAImage : « Mettre à jour l'IOS » propose les scripts
-// publiés vers le boîtier qui ont un paramètre image de type fichier.
+// TestIOSScriptsAImage: "Mettre à jour l'IOS" offers the scripts
+// published to the box that have an image parameter of file type.
 func TestIOSScriptsAImage(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard, scriptMaj)
@@ -104,14 +104,15 @@ func TestIOSScriptsAImage(t *testing.T) {
 	if strings.Contains(p, "Sauvegarde") {
 		t.Error("script sans image proposé")
 	}
-	// Script choisi hors de la liste : refusé.
+	// Script chosen outside the list: refused.
 	if w := poster(b.hub(lea), "/devices/1/terminal/ios?c=console1&s=11", url.Values{}); w.Code != http.StatusNotFound {
 		t.Fatalf("s hors liste : %d", w.Code)
 	}
 }
 
-// TestIOSCaseLibererFlash : la case « Supprimer les images inactives si la
-// place manque » vient du manifeste et part avec le lancement.
+// TestIOSCaseLibererFlash: the "Supprimer les images inactives si la
+// place manque" checkbox comes from the manifest and goes with the
+// launch.
 func TestIOSCaseLibererFlash(t *testing.T) {
 	b := nouveauBanc(t)
 	b.libererFlash()
@@ -122,8 +123,8 @@ func TestIOSCaseLibererFlash(t *testing.T) {
 	}
 }
 
-// TestSaisieManuellePliee : dans le panneau, l'identifiant se choisit ; la
-// saisie à la main reste repliée sous « Saisir à la main ».
+// TestSaisieManuellePliee: in the panel, the credential is chosen; the
+// manual entry stays folded under "Saisir à la main".
 func TestSaisieManuellePliee(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
@@ -135,9 +136,9 @@ func TestSaisieManuellePliee(t *testing.T) {
 	}
 }
 
-// TestLancerFormulaireSurConnexion : « Lancer un script » liste les
-// scripts de la connexion, puis le formulaire du script, connexion fixée
-// par le terminal.
+// TestLancerFormulaireSurConnexion: "Lancer un script" lists the
+// connection's scripts, then the script's form, connection fixed by the
+// terminal.
 func TestLancerFormulaireSurConnexion(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
@@ -145,11 +146,11 @@ func TestLancerFormulaireSurConnexion(t *testing.T) {
 	if !strings.Contains(p, "Sauvegarde") || !strings.Contains(p, `href="/devices/1/terminal?c=console2&amp;s=11&amp;side=form"`) || strings.Contains(p, "Diagnostic") {
 		t.Fatalf("liste : %s", p)
 	}
-	// Sur le shell : les scripts sans connexion.
+	// On the shell: the scripts without a connection.
 	if p := string(b.actions(lea, "/devices/1/terminal?c=shell&side=run").Panneau); !strings.Contains(p, "Diagnostic") || strings.Contains(p, "Sauvegarde") {
 		t.Fatalf("shell : %s", p)
 	}
-	// Recherche.
+	// Search.
 	if p := string(b.actions(lea, "/devices/1/terminal?c=shell&side=run&q=ports").Panneau); !strings.Contains(p, "Ports") || strings.Contains(p, "Diagnostic") {
 		t.Fatalf("recherche : %s", p)
 	}
@@ -166,14 +167,14 @@ func TestLancerFormulaireSurConnexion(t *testing.T) {
 	if len(l) != 1 || l[0].Connexion != "console:console2" || w.Header().Get("Location") != "/executions/"+l[0].ID {
 		t.Fatalf("lancement %+v", l)
 	}
-	// Identifiant hors du coffre du boîtier : refusé, sans lancement.
+	// Credential outside the box's vault: refused, without a launch.
 	if w := poster(b.hub(lea), "/devices/1/terminal/run?c=console2&s=11", url.Values{"acces": {"999999"}}); w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("incomplet : %d", w.Code)
 	}
 }
 
-// TestLancerUneLigneParScript : deux versions signées d'un script, une
-// seule ligne, la plus haute version.
+// TestLancerUneLigneParScript: two signed versions of a script, a single
+// row, the highest version.
 func TestLancerUneLigneParScript(t *testing.T) {
 	b := nouveauBanc(t)
 	for id, v := range map[int64]string{30: "10.0.0", 31: "3.0.0"} {
@@ -191,8 +192,8 @@ func TestLancerUneLigneParScript(t *testing.T) {
 	}
 }
 
-// TestPreparerPourLeClientPrerempli : un script public client se prépare
-// pour le client, boîtier, connexion et script préremplis.
+// TestPreparerPourLeClientPrerempli: a customer-public script is prepared
+// for the customer, box, connection and script prefilled.
 func TestPreparerPourLeClientPrerempli(t *testing.T) {
 	b := nouveauBanc(t)
 	p := string(b.actions(lea, "/devices/1/terminal?c=shell&side=form&s=10").Panneau)
@@ -211,9 +212,9 @@ func TestPreparerPourLeClientPrerempli(t *testing.T) {
 	}
 }
 
-// TestIdentifiantConnexionNonDeclareeRefuse : une action ne vise qu'une
-// connexion du boîtier ; une adresse non déclarée (ou retirée) est
-// refusée, quoi que poste le formulaire.
+// TestIdentifiantConnexionNonDeclareeRefuse: an action only targets a
+// connection of the box; an undeclared (or removed) address is refused,
+// whatever the form posts.
 func TestIdentifiantConnexionNonDeclareeRefuse(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
@@ -224,11 +225,11 @@ func TestIdentifiantConnexionNonDeclareeRefuse(t *testing.T) {
 			t.Errorf("c=%q : %d", c, w.Code)
 		}
 	}
-	// Adresse déclarée : permise.
+	// Declared address: allowed.
 	if w := poster(b.hub(lea), "/devices/1/terminal/save?c=ssh%3A192.0.2.2", url.Values{"acces": {fmt.Sprint(g)}}); w.Code != http.StatusSeeOther {
 		t.Fatalf("déclarée : %d %s", w.Code, w.Body)
 	}
-	// Autre site : 404.
+	// Other site: 404.
 	if w := poster(b.hub(marc), "/devices/1/terminal/save?c=console1", url.Values{"acces": {fmt.Sprint(g)}}); w.Code != http.StatusNotFound {
 		t.Fatalf("autre site : %d", w.Code)
 	}
@@ -237,9 +238,8 @@ func TestIdentifiantConnexionNonDeclareeRefuse(t *testing.T) {
 	}
 }
 
-// TestParametresSideSInjection : side, s et c hostiles ne
-// ressortent jamais ; la recherche q ressort seulement échappée, dans son
-// champ.
+// TestParametresSideSInjection: hostile side, s and c never come out; the
+// search q only comes out escaped, in its field.
 func TestParametresSideSInjection(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
@@ -260,8 +260,8 @@ func TestParametresSideSInjection(t *testing.T) {
 	}
 }
 
-// TestRefusRemontreLeTerminal : un lancement refusé remontre l'onglet
-// Terminal branché, panneau rouvert sur le formulaire avec son erreur.
+// TestRefusRemontreLeTerminal: a refused launch shows the plugged-in
+// Terminal tab again, panel reopened on the form with its error.
 func TestRefusRemontreLeTerminal(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous()

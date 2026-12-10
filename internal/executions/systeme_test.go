@@ -11,8 +11,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
-// publierTous publie les scripts vers tous les boîtiers ; la sauvegarde
-// y prend le rôle sauvegarde-config (relecture automatique).
+// publierTous publishes the scripts to all boxes; the backup takes the
+// sauvegarde-config role there (automatic reread).
 func (b *banc) publierTous(scripts ...int64) {
 	b.t.Helper()
 	if _, err := b.d.DB.Exec(`UPDATE scripts SET manifeste = ? WHERE id = ?`,
@@ -26,10 +26,10 @@ func (b *banc) publierTous(scripts ...int64) {
 	}
 }
 
-// TestLancerSysteme : une exécution sans utilisateur (relecture
-// automatique, opération préparée) part comme celle d'un technicien,
-// secrets du coffre compris, sans aucun secret en base ; la ligne dit son
-// déclencheur ; sa fin en échec est notifiée sans acteur.
+// TestLancerSysteme: an execution without a user (automatic reread,
+// prepared operation) goes out like a technician's, vault secrets
+// included, without any secret in the database; the row states its
+// trigger; its failed end is notified without an actor.
 func TestLancerSysteme(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard, scriptDiag)
@@ -73,7 +73,7 @@ func TestLancerSysteme(t *testing.T) {
 		t.Fatalf("événement %+v", e)
 	}
 
-	// Opération du client : script public client, origine client.
+	// Customer operation: customer-public script, customer origin.
 	id, err = LancerSysteme(ctx, b.d, 1, scriptDiag, map[string]string{"cible": "192.0.2.1"}, 0, "", DeclencheurClient)
 	if err != nil {
 		t.Fatal(err)
@@ -87,9 +87,9 @@ func TestLancerSysteme(t *testing.T) {
 	}
 }
 
-// TestLancerSystemeRefus : script non publié vers ce boîtier, public
-// technicien pour le client, boîtier hors ligne ou trop ancien,
-// déclencheur ou paramètre inconnu : rien ne part.
+// TestLancerSystemeRefus: script not published to this box, technician
+// public for the customer, box offline or too old, unknown trigger or
+// parameter: nothing goes out.
 func TestLancerSystemeRefus(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptDiag, scriptSauvegard)
@@ -130,13 +130,13 @@ func TestLancerSystemeRefus(t *testing.T) {
 	}
 }
 
-// TestLancerSystemeCoffre (règle du coffre, jalon 5 et décision du
-// 04/12) : sans utilisateur, un identifiant du coffre ne part que vers une
-// connexion déclarée : port console du boîtier, équipement lu (non
-// candidat) du boîtier ou du site, ou connexion marquée déclarée. Un
-// candidat du scan, un voisin CDP, une connexion seulement découverte, une
-// adresse hors inventaire ou l'absence de connexion : refusés. Jamais
-// d'exception « admin » ici.
+// TestLancerSystemeCoffre (vault rule, milestone 5 and decision of
+// 04/12): without a user, a vault credential only goes to a declared
+// connection: the box's console port, read (non-candidate) device of the
+// box or the site, or connection marked declared. A scan candidate, a CDP
+// neighbour, a merely discovered connection, an address outside the
+// inventory or the absence of a connection: refused. Never an "admin"
+// exception here.
 func TestLancerSystemeCoffre(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
@@ -144,19 +144,19 @@ func TestLancerSystemeCoffre(t *testing.T) {
 	est := b.identifiant("est", "site", 2, nil, nil, "est", "MotDePasseEst")
 	ctx := context.Background()
 	for _, q := range []string{
-		// Candidat posé sans lecture : jamais déclaré.
+		// Candidate set without a read: never declared.
 		`INSERT INTO archive_equipements (id, serie, nom, adresse_gestion, boitier_id, site_id, candidat) VALUES (20, 'CAND-1', 'inconnu', '203.0.113.9', 1, 1, 1)`,
 		`INSERT INTO archive_candidats (site_id, boitier_id, adresse, source) VALUES (1, 1, '203.0.113.10', 'scan'), (1, 1, '203.0.113.11', 'cdp')`,
-		// Connexions de l'équipement lu FOC1 : l'une découverte, l'autre
-		// ajoutée à la main (déclarée).
+		// Connections of read device FOC1: one discovered, the other added by
+		// hand (declared).
 		`INSERT INTO archive_equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
 			SELECT id, 'ssh', 1, '203.0.113.20', 'scan', 0 FROM archive_equipements WHERE serie = 'FOC1'`,
 		`INSERT INTO archive_equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
 			SELECT id, 'telnet', 1, '203.0.113.21', 'manuel', 1 FROM archive_equipements WHERE serie = 'FOC1'`,
-		// Connexion déclarée, mais d'un candidat : refusée.
+		// Declared connection, but of a candidate: refused.
 		`INSERT INTO archive_equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree) VALUES (20, 'ssh', 1, '203.0.113.22', 'manuel', 1)`,
-		// Refonte 0.7 : déclarée par connexions_declarees (l'inventaire ne
-		// déclare plus).
+		// 0.7 redesign: declared through connexions_declarees (the inventory no
+		// longer declares).
 		`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le) VALUES (1, 'telnet', '203.0.113.21', 23, 0)`,
 	} {
 		if _, err := b.d.DB.Exec(q); err != nil {
@@ -170,19 +170,19 @@ func TestLancerSystemeCoffre(t *testing.T) {
 	}{
 		{"console:console1", g, nil},
 		{"console:console2", g, nil},
-		{"ssh:192.0.2.2", g, nil},       // connexion déclarée (banc)
-		{"telnet:203.0.113.21", g, nil}, // connexion déclarée
+		{"ssh:192.0.2.2", g, nil},       // declared connection (bench)
+		{"telnet:203.0.113.21", g, nil}, // declared connection
 		{"console:console9", g, ErrNonDeclaree},
-		{"ssh:198.51.100.2", g, ErrNonDeclaree}, // équipement d'un autre site
-		{"ssh:203.0.113.9", g, ErrNonDeclaree},  // candidat
-		{"ssh:203.0.113.10", g, ErrNonDeclaree}, // hôte du scan
-		{"ssh:203.0.113.11", g, ErrNonDeclaree}, // voisin CDP
-		{"ssh:203.0.113.20", g, ErrNonDeclaree}, // découverte seule
-		{"ssh:203.0.113.22", g, ErrNonDeclaree}, // déclarée sur un candidat
-		{"telnet:192.0.2.2", g, ErrNonDeclaree}, // type non déclaré
+		{"ssh:198.51.100.2", g, ErrNonDeclaree}, // device of another site
+		{"ssh:203.0.113.9", g, ErrNonDeclaree},  // candidate
+		{"ssh:203.0.113.10", g, ErrNonDeclaree}, // scan host
+		{"ssh:203.0.113.11", g, ErrNonDeclaree}, // CDP neighbour
+		{"ssh:203.0.113.20", g, ErrNonDeclaree}, // discovery only
+		{"ssh:203.0.113.22", g, ErrNonDeclaree}, // declared on a candidate
+		{"telnet:192.0.2.2", g, ErrNonDeclaree}, // undeclared type
 		{"ssh:127.0.0.1", g, ErrNonDeclaree},
 		{"", g, ErrNonDeclaree},
-		{"console:console1", est, ErrIdentifiant}, // hors portée du boîtier
+		{"console:console1", est, ErrIdentifiant}, // outside the box's scope
 	} {
 		t.Run(c.connexion, func(t *testing.T) {
 			_, err := LancerSysteme(ctx, b.d, 1, scriptSauvegard, nil, c.identifiant, c.connexion, DeclencheurSysteme)
@@ -198,17 +198,16 @@ func TestLancerSystemeCoffre(t *testing.T) {
 	if j := b.journal("journal.credential_used"); len(j) != 4 {
 		t.Fatalf("journal de l'identifiant %q", j)
 	}
-	// Sans identifiant, une connexion non déclarée reste permise (le
-	// script n'emporte rien du coffre).
+	// Without a credential, an undeclared connection stays allowed (the
+	// script carries nothing from the vault).
 	if _, err := LancerSysteme(ctx, b.d, 1, scriptSauvegard, nil, 0, "ssh:203.0.113.10", DeclencheurSysteme); err != nil {
 		t.Fatalf("sans identifiant : %v", err)
 	}
 }
 
-// TestScriptDeRole (décision 4) : le script publié vers le boîtier, de
-// plus haute version, qui porte le rôle pour la famille ; un script non
-// publié vers ce boîtier, retiré ou d'une autre famille n'est jamais
-// choisi.
+// TestScriptDeRole (decision 4): the script published to the box, of
+// highest version, that carries the role for the family; a script not
+// published to this box, removed or of another family is never chosen.
 func TestScriptDeRole(t *testing.T) {
 	b := nouveauBanc(t)
 	inv := func(id int64, slug, version, familles string, publie, retire bool) {
@@ -232,12 +231,12 @@ func TestScriptDeRole(t *testing.T) {
 			}
 		}
 	}
-	// Deux slugs portent le rôle : la plus haute version gagne, quel que
-	// soit l'ordre des publications.
+	// Two slugs carry the role: the highest version wins, whatever the order
+	// of the publications.
 	inv(21, "inventaire", "1.10.0", "cisco-ios, cisco-iosxe", true, false)
 	inv(20, "inventaire-ancien", "1.2.0", "cisco-ios", true, false)
-	inv(22, "inventaire-neuf", "2.0.0", "cisco-ios", false, false) // non publié
-	inv(23, "inventaire-retire", "3.0.0", "cisco-ios", true, true) // retiré
+	inv(22, "inventaire-neuf", "2.0.0", "cisco-ios", false, false) // not published
+	inv(23, "inventaire-retire", "3.0.0", "cisco-ios", true, true) // removed
 	ctx := context.Background()
 	if id, err := ScriptDeRole(ctx, b.d, 1, "inventaire", "cisco-ios"); err != nil || id != 21 {
 		t.Fatalf("cisco-ios : %d %v, 21 attendu", id, err)
@@ -255,8 +254,8 @@ func TestScriptDeRole(t *testing.T) {
 	}
 }
 
-// TestCandidatNonDeclare : pour un technicien aussi, un équipement
-// candidat n'est pas une connexion déclarée (coffre refusé).
+// TestCandidatNonDeclare: for a technician too, a candidate device is not
+// a declared connection (vault refused).
 func TestCandidatNonDeclare(t *testing.T) {
 	b := nouveauBanc(t)
 	g := b.identifiant("acces-nord", "site", 1, nil, nil, "acces-nord", "MotDePasseDuCoffre")
@@ -272,9 +271,9 @@ func TestCandidatNonDeclare(t *testing.T) {
 	}
 }
 
-// TestScriptDeRoleToutesFamilles : famille vide, le script du rôle de
-// plus haute version publié vers le boîtier, quelle que soit sa famille
-// (« Lire » : la famille de l'équipement n'est pas connue).
+// TestScriptDeRoleToutesFamilles: empty family, the role script of
+// highest version published to the box, whatever its family ("Lire": the
+// device's family is not known).
 func TestScriptDeRoleToutesFamilles(t *testing.T) {
 	b := nouveauBanc(t)
 	for _, x := range []struct {

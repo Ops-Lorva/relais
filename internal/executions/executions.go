@@ -1,14 +1,14 @@
-// Package executions lance les scripts depuis le hub (fiche d'un boîtier,
-// fiche d'un script), suit leur avancement en direct, garde leur
-// historique et leur sortie chiffrée, et reçoit les fichiers qu'ils
-// déposent (relais_deposer), rangés selon la destination choisie.
+// Package executions launches the scripts from the hub (a box's sheet, a
+// script's sheet), follows their progress live, keeps their history and
+// their encrypted output, and receives the files they drop
+// (relais_deposer), filed according to the chosen destination.
 //
-// Droits : technicien du site du boîtier (ou admin), pour tout script
-// signé, public client ou technicien. Lancer un script qui joint un
-// équipement (besoin equipement ou console) ou qui prend un identifiant du
-// coffre exige l'élévation (auth.ExigerElevation), comme ouvrir une
-// console. Les secrets (identifiants, mots de passe) ne partent que dans
-// execution.lancer : jamais en base, au journal ni dans la sortie gardée.
+// Rights: technician of the box's site (or admin), for any signed script,
+// customer-public or technician. Launching a script that reaches a device
+// (need equipement or console) or that takes a vault credential requires
+// elevation (auth.ExigerElevation), like opening a console. The secrets
+// (credentials, passwords) only go out in execution.lancer: never in the
+// database, the log nor the kept output.
 package executions
 
 import (
@@ -39,12 +39,12 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
-// Register monte /devices/{id}/scripts (et la lecture des interfaces et
-// VLAN d'une connexion, …/reread), /scripts/{id}/runs/new,
-// /executions et /executions/{id} ; écoute execution.* (dont
-// execution.donnees : alertes et lectures), liste, execution.locale,
-// fichier.pret et fichier.erreur ; clôt les exécutions qu'un hub arrêté a
-// laissées en cours.
+// Register mounts /devices/{id}/scripts (and the read of a connection's
+// interfaces and VLANs, …/reread), /scripts/{id}/runs/new, /executions
+// and /executions/{id}; listens to execution.* (including
+// execution.donnees: alerts and reads), liste, execution.locale,
+// fichier.pret and fichier.erreur; closes the executions a stopped hub
+// left in progress.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	h := nouveauHub(d)
 	monter(d, h)
@@ -73,7 +73,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /executions/{exec}/events", h.flux)
 	mux.HandleFunc("POST /executions/{exec}/cancel", h.annuler)
 	mux.HandleFunc("GET /executions/{exec}/files/{depot}", h.telechargerDepot)
-	mux.HandleFunc("POST /executions/{exec}/files/{depot}", h.telechargerDepot) // jeton d'élévation dans le corps
+	mux.HandleFunc("POST /executions/{exec}/files/{depot}", h.telechargerDepot) // elevation token in the body
 }
 
 func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {

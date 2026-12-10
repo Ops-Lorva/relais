@@ -12,7 +12,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/lignes"
 )
 
-// scriptPoE : interfaces PoE et VLAN lus sur l'équipement (§7.1 bis).
+// scriptPoE: PoE interfaces and VLANs read on the device (§7.1 bis).
 const scriptPoE = 14
 
 const manifestePoE = `nom: PoE
@@ -32,12 +32,12 @@ parametres:
 executable: run.sh
 `
 
-// scriptInventaire : script de rôle inventaire publié vers tous les
-// boîtiers, lancé par « Lire ».
+// scriptInventaire: inventaire role script published to all boxes,
+// launched by "Lire".
 const scriptInventaire = 15
 
-// poserPoE inscrit le script PoE (listes interfaces et VLAN lues sur la
-// connexion) et, si inventaire, le script de rôle inventaire publié.
+// poserPoE records the PoE script (interfaces and VLAN lists read on the
+// connection) and, if inventaire, the published inventaire role script.
 func poserPoE(b *banc, inventaire bool) {
 	b.t.Helper()
 	if _, err := b.d.DB.Exec(`INSERT INTO scripts (id, slug, nom, version, public, besoin, manifeste, etat) VALUES (?, 'poe', 'PoE', '1.0.0', 'technicien', '', ?, 'brouillon')`,
@@ -64,10 +64,10 @@ func poserPoE(b *banc, inventaire bool) {
 	}
 }
 
-// TestFormulaireSansLectureChampLibre : sans lecture, un champ source
-// interfaces ou vlans est une saisie libre, validée (format d'interface,
-// VLAN 1–4094) ; les connexions proposées sont celles du boîtier, avec
-// leur nom affiché, sans aucun inventaire.
+// TestFormulaireSansLectureChampLibre: without a read, an interfaces or
+// vlans source field is a validated free entry (interface format, VLAN
+// 1–4094); the connections offered are the box's, with their displayed
+// name, without any inventory.
 func TestFormulaireSansLectureChampLibre(t *testing.T) {
 	b := nouveauBanc(t)
 	poserPoE(b, true)
@@ -84,13 +84,13 @@ func TestFormulaireSansLectureChampLibre(t *testing.T) {
 	if strings.Contains(corps, "Caméra hall") || strings.Contains(corps, "C9200") {
 		t.Error("liste ou inventaire proposé sans lecture")
 	}
-	// Saisie libre valide : lancée telle quelle.
+	// Valid free entry: launched as is.
 	id := b.lancer(lea, 1, scriptPoE, url.Values{"_connexion": {"console:console1"}, "ports__libre": {"Gi1/0/7"}, "vlan__libre": {"30"}})
 	x := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)
 	if len(x) != 1 || x[0].ID != id || x[0].Params["ports"] != "Gi1/0/7" || x[0].Params["vlan"] != "30" {
 		t.Fatalf("lancement %+v", x)
 	}
-	// Saisie hors format : refusée.
+	// Entry out of format: refused.
 	for _, v := range []url.Values{
 		{"_connexion": {"console:console1"}, "ports__libre": {"Gi1/0/7; reload"}},
 		{"_connexion": {"console:console1"}, "ports__libre": {"Gi1/0/7"}, "vlan__libre": {"5000"}},
@@ -101,11 +101,11 @@ func TestFormulaireSansLectureChampLibre(t *testing.T) {
 	}
 }
 
-// TestFormulaireApresLecture : « Lire » lance le script de rôle
-// inventaire sur la connexion, au nom de l'utilisateur ; les @interface et
-// @vlan de cette exécution remplissent le formulaire pour cette
-// connexion seulement (filtre du manifeste), sans rien écrire en base.
-// Sans script d'inventaire publié, pas de bouton et 409.
+// TestFormulaireApresLecture: "Lire" launches the inventaire role script
+// on the connection, in the user's name; the @interface and @vlan of that
+// execution fill in the form for that connection only (manifest filter),
+// without writing anything to the database. Without a published
+// inventory script, no button and 409.
 func TestFormulaireApresLecture(t *testing.T) {
 	b := nouveauBanc(t)
 	poserPoE(b, true)
@@ -142,11 +142,11 @@ func TestFormulaireApresLecture(t *testing.T) {
 	if strings.Contains(corps, `value="Gi1/0/2"`) {
 		t.Error("interface hors filtre poe proposée")
 	}
-	// Une autre connexion n'a rien lu.
+	// Another connection has read nothing.
 	if corps := obtenir(b.hub(lea), "/devices/1/scripts/14?connexion=ssh:192.0.2.2").Body.String(); strings.Contains(corps, "Caméra hall") {
 		t.Error("lecture servie pour une autre connexion")
 	}
-	// Sans script d'inventaire : ni bouton, ni lecture.
+	// Without an inventory script: neither button nor read.
 	b2 := nouveauBanc(t)
 	poserPoE(b2, false)
 	if corps := obtenir(b2.hub(lea), "/devices/1/scripts/14?connexion=console:console1").Body.String(); strings.Contains(corps, "/reread") {
@@ -155,15 +155,15 @@ func TestFormulaireApresLecture(t *testing.T) {
 	if w := poster(b2.hub(lea), "/devices/1/scripts/14/reread", url.Values{"connexion": {"console:console1"}}); w.Code != http.StatusConflict {
 		t.Errorf("sans script d'inventaire : %d", w.Code)
 	}
-	// Autre site : introuvable.
+	// Other site: not found.
 	if w := poster(b.hub(marc), "/devices/1/scripts/14/reread", url.Values{"connexion": {"console:console1"}}); w.Code != http.StatusNotFound {
 		t.Errorf("autre site : %d", w.Code)
 	}
 }
 
-// TestRelireReserve : un compte qui voit le boîtier sans être admin ni
-// technicien du site (client, lecture seule) n'a ni bouton « Lire » ni
-// lecture.
+// TestRelireReserve: an account that sees the box without being admin or
+// technician of the site (customer, read-only) has neither a "Lire"
+// button nor a read.
 func TestRelireReserve(t *testing.T) {
 	b := nouveauBanc(t)
 	poserPoE(b, true)

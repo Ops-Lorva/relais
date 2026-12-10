@@ -9,28 +9,26 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
-// ErrRefuse : l'utilisateur n'est ni admin ni technicien du site du
-// boîtier.
+// ErrRefuse: the user is neither admin nor technician of the box's site.
 var ErrRefuse = errors.New("executions: utilisateur sans droit d'agir sur ce boîtier")
 
-// peutLancerPour dit si u peut lancer, sur un boîtier du site siteID, un
-// script qui agit sur l'équipement : admin, ou technicien du site (tous
-// sites, ou ce site nommément ; un boîtier sans site : admin seulement).
-// Tout autre rôle est refusé : auth.PeutAgir. Il faut aussi le droit
-// scripts.lancer.
+// peutLancerPour says whether u can launch, on a box of site siteID, a
+// script that acts on the device: admin, or technician of the site (all
+// sites, or this site by name; a box without a site: admin only). Any
+// other role is refused: auth.PeutAgir. The scripts.lancer right is also
+// needed.
 func peutLancerPour(u *app.Utilisateur, siteID *int64) bool {
 	return auth.PeutAgir(u, siteID) && u.Peut(droits.ScriptsLancer)
 }
 
-// LancerPour lance, à la demande de u, le script de rôle scriptID sur le
-// boîtier (relecture ou suppression sur l'équipement demandées depuis une
-// page du hub) : mêmes contrôles que LancerSysteme, même identifiant du
-// coffre que la relecture automatique (IdentifiantPour : vers une
-// connexion déclarée seulement, aucun sinon), mais l'exécution est
-// attribuée à u (lance_par, journal, credential_used,
-// execution.lancer), sans déclencheur système. u doit être admin ou
-// technicien du site du boîtier (ErrRefuse) ; le script doit porter un
-// rôle (ErrDemande). L'élévation reste à la charge du gestionnaire HTTP.
+// LancerPour launches, at u's request, role script scriptID on the box
+// (reread or deletion on the device requested from a hub page): same
+// checks as LancerSysteme, same vault credential as the automatic reread
+// (IdentifiantPour: to a declared connection only, none otherwise), but
+// the execution is attributed to u (lance_par, log, credential_used,
+// execution.lancer), without a system trigger. u must be admin or
+// technician of the box's site (ErrRefuse); the script must carry a role
+// (ErrDemande). Elevation stays the HTTP handler's job.
 func LancerPour(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, scriptID int64, params map[string]string, connexion string) (string, error) {
 	if u == nil {
 		return "", ErrRefuse

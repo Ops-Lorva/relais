@@ -14,10 +14,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
-// TestCoffreVersAdresseLibre (red team J5, élevé) : un technicien ne
-// porte pas un identifiant du coffre vers une adresse
-// saisie ; il peut y saisir l'identifiant à la main. L'admin garde le
-// coffre partout ; vers un équipement déclaré, le technicien aussi.
+// TestCoffreVersAdresseLibre (red team J5, high): a technician does not
+// carry a vault credential to an entered address; they can enter the
+// credential by hand there. The admin keeps the vault everywhere; to a
+// declared device, the technician too.
 func TestCoffreVersAdresseLibre(t *testing.T) {
 	b := nouveauBanc(t)
 	g := b.identifiant("acces-nord", "site", 1, nil, nil, "acces-nord", "MotDePasseDuCoffre")
@@ -29,14 +29,14 @@ func TestCoffreVersAdresseLibre(t *testing.T) {
 		t.Fatalf("identifiant du coffre parti vers une adresse saisie : %+v", l)
 	}
 
-	// Saisie à la main vers l'adresse libre : permise.
+	// Manual entry to the free address: allowed.
 	if corps := obtenir(b.hub(lea), "/devices/1/scripts/11").Body.String(); !strings.Contains(corps, `name="acces__user"`) || !strings.Contains(corps, `name="acces__pass"`) {
 		t.Errorf("formulaire sans saisie manuelle de l'identifiant")
 	}
 	b.lancer(lea, 1, scriptSauvegard, url.Values{"acces__user": {"alice"}, "acces__pass": {"pw"}, "_connexion__libre": {"telnet:127.0.0.1"}})
-	// Coffre vers l'équipement déclaré : permis.
+	// Vault to the declared device: allowed.
 	b.lancer(lea, 1, scriptSauvegard, url.Values{"acces": {fmt.Sprint(g)}, "_connexion": {"ssh:192.0.2.2"}})
-	// Admin : coffre vers une adresse saisie.
+	// Admin: vault to an entered address.
 	b.lancer(bruno, 1, scriptSauvegard, url.Values{"acces": {fmt.Sprint(g)}, "_connexion__libre": {"telnet:127.0.0.1"}})
 
 	l := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)
@@ -56,8 +56,8 @@ func TestCoffreVersAdresseLibre(t *testing.T) {
 	}
 }
 
-// TestPreparerRefuseLeCoffre : preparer revérifie la règle lui-même, même
-// si les champs ne la portent pas.
+// TestPreparerRefuseLeCoffre: preparer rechecks the rule itself, even if
+// the fields do not carry it.
 func TestPreparerRefuseLeCoffre(t *testing.T) {
 	b := nouveauBanc(t)
 	g := b.identifiant("acces-nord", "site", 1, nil, nil, "acces-nord", "MotDePasseDuCoffre")
@@ -80,10 +80,10 @@ func TestPreparerRefuseLeCoffre(t *testing.T) {
 	}
 }
 
-// TestCoffreSansConnexion (red team J5) : un script qui prend un
-// identifiant sans champ de connexion (besoin aucun ou reseau) choisit
-// lui-même où l'envoyer ; hors admin, le coffre est refusé, seule la
-// saisie à la main reste.
+// TestCoffreSansConnexion (red team J5): a script that takes a credential
+// without a connection field (need aucun or reseau) chooses by itself
+// where to send it; except for the admin, the vault is refused, only
+// manual entry remains.
 func TestCoffreSansConnexion(t *testing.T) {
 	b := nouveauBanc(t)
 	g := b.identifiant("acces-nord", "site", 1, nil, nil, "acces-nord", "MotDePasseDuCoffre")
@@ -99,7 +99,7 @@ func TestCoffreSansConnexion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Les champs ne portent pas la règle : preparer la revérifie.
+		// The fields do not carry the rule: preparer rechecks it.
 		champs := formulaire.Construire(s.m, formulaire.Contexte{Identifiants: []formulaire.Option{{Valeur: fmt.Sprint(g)}}, CoffrePartout: true})
 		p, rf := (&hub{d: b.d}).preparer(context.Background(), u, bt, s, champs, map[string]string{"acces": fmt.Sprint(g)}, nil)
 		if u == lea && rf == nil {

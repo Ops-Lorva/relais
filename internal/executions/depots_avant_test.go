@@ -6,10 +6,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestDepotAvantLocale : le fichier d'une exécution locale déposé avant
-// son execution.locale est gardé sans être rangé ; il est rangé à
-// l'arrivée de l'exécution, au nom de qui l'a lancée, ou du hub pour un
-// technicien du boîtier.
+// TestDepotAvantLocale: the file of a local execution dropped before its
+// execution.locale is kept without being filed; it is filed on the
+// execution's arrival, in the name of whoever launched it, or of the hub
+// for a technician of the box.
 func TestDepotAvantLocale(t *testing.T) {
 	b := nouveauBanc(t)
 	h := HandlerDepots(b.d)

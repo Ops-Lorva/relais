@@ -17,21 +17,21 @@ import (
 	"github.com/Ops-Lorva/relais/internal/lignes"
 )
 
-// Lignes structurées d'une exécution (execution.donnees, refonte 0.7) :
-// le hub ne tient aucun inventaire. @alerte publie equipement.non_revenu
-// (la valeur reste : elle est stockée dans les abonnements et les
-// webhooks) ; @interface et @vlan d'une lecture lancée par « Lire »
-// remplissent les formulaires (lectures, en mémoire) ; @equipement,
-// @voisin, @stockage, @fichier, qu'un agent 0.6.1 envoie encore, sont
-// ignorées sans erreur. Rien n'est écrit en base.
+// Structured lines of an execution (execution.donnees, 0.7 redesign): the
+// hub keeps no inventory. @alerte publishes equipement.non_revenu (the
+// value stays: it is stored in the subscriptions and the webhooks);
+// @interface and @vlan of a read launched by "Lire" fill in the forms
+// (lectures, in memory); @equipement, @voisin, @stockage, @fichier, which
+// a 0.6.1 agent still sends, are ignored without error. Nothing is
+// written to the database.
 
-// alertesMax : alertes publiées par partie, au plus.
+// alertesMax: alerts published per part, at most.
 const alertesMax = 3
 
-// messageAlerteMax borne le message d'une alerte, en octets.
+// messageAlerteMax bounds an alert's message, in bytes.
 const messageAlerteMax = 200
 
-// recevoirDonnees traite une partie d'execution.donnees du boîtier.
+// recevoirDonnees handles a part of the box's execution.donnees.
 func (h *hub) recevoirDonnees(boitierID int64, m agentproto.Message) {
 	var x agentproto.ExecutionDonnees
 	if err := m.Lire(&x); err != nil || !agentproto.IDExecutionValide(x.ID) || len(x.Lignes) > lignes.ParExecutionMax || len(x.Lignes) == 0 {
@@ -75,8 +75,8 @@ func (h *hub) recevoirDonnees(boitierID int64, m agentproto.Message) {
 	}
 }
 
-// propreAlerte rend le message d'une alerte sans caractère de contrôle,
-// borné à messageAlerteMax octets sur une limite de caractère.
+// propreAlerte returns an alert's message without control characters,
+// bounded to messageAlerteMax bytes on a character boundary.
 func propreAlerte(s string) string {
 	s = strings.TrimSpace(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {

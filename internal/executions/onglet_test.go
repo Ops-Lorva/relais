@@ -11,15 +11,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// fr rend le code et le corps de GET chemin pour u, en français.
+// fr returns the code and body of GET chemin for u, in French.
 func (b *banc) fr(u *app.Utilisateur, chemin string) (int, string) {
 	w := servir(b.hub(u), apptest.EnLangue(httptest.NewRequest(http.MethodGet, chemin, nil), "fr"))
 	return w.Code, w.Body.String()
 }
 
-// TestOngletScripts : l'onglet Scripts de la fiche lance un script sur
-// une connexion (choisie par c, lien vers le panneau du terminal), montre
-// les opérations préparées du boîtier et ses exécutions récentes.
+// TestOngletScripts: the sheet's Scripts tab launches a script on a
+// connection (chosen by c, link to the terminal's panel), shows the box's
+// prepared operations and its recent executions.
 func TestOngletScripts(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous()
@@ -49,16 +49,16 @@ func TestOngletScripts(t *testing.T) {
 	if strings.Contains(corps, "Annulée") || strings.Contains(corps, `side=form&amp;s=10"`) {
 		t.Error("opération annulée ou script sans connexion proposé sur une console")
 	}
-	// Sur le shell : les scripts sans connexion.
+	// On the shell: the scripts without a connection.
 	_, corps = b.fr(lea, "/devices/1/scripts?c=shell")
 	if !strings.Contains(corps, `href="/devices/1/terminal?c=shell&amp;s=10&amp;side=form"`) || strings.Contains(corps, `s=11&amp;side=form`) {
 		t.Error("scripts du shell")
 	}
-	// c hostile : ignoré.
+	// hostile c: ignored.
 	if code, corps := b.fr(lea, `/devices/1/scripts?c=%22%3E%3Cimg%20src%3Dx%3E`); code != http.StatusOK || strings.Contains(corps, "<img") || strings.Contains(corps, "&lt;img") {
 		t.Error("c hostile")
 	}
-	// Autre site : 404.
+	// Other site: 404.
 	if code, _ := b.fr(marc, "/devices/1/scripts"); code != http.StatusNotFound {
 		t.Errorf("autre site : %d", code)
 	}

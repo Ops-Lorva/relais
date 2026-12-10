@@ -1,13 +1,13 @@
-// Scripts lancés depuis le hub.
-// Formulaire : un champ [data-visible-si="champ|op|valeur"] n'est montré
-// que si la condition tient (le hub revérifie au lancement).
-// Exécution : pour chaque pre[data-flux], suit le flux SSE : voyants des
-// étapes, lignes de sortie, état ; chaque étape finie s'écrit aussi dans
-// la sortie, à son tour (un script qui n'écrit qu'à la fin montre ainsi
-// sa progression) ; recharge la page à la fin pour afficher ce qui est
-// gardé ; data-erreur est ajouté si le flux se coupe.
-// Un formulaire [data-lecture] (listes lues sur l'équipement) se recharge
-// avec ?connexion= quand la connexion change.
+// Scripts launched from the hub.
+// Form: a [data-visible-si="champ|op|valeur"] field is only shown if the
+// condition holds (the hub rechecks at launch).
+// Execution: for each pre[data-flux], follows the SSE stream: step
+// lights, output lines, state; each finished step is also written in the
+// output, in its turn (a script that only writes at the end thus shows
+// its progress); reloads the page at the end to display what is kept;
+// data-erreur is added if the stream is cut.
+// A [data-lecture] form (lists read on the device) reloads with
+// ?connexion= when the connection changes.
 (function () {
   function valeurs(form, nom) {
     var l = [];
@@ -96,7 +96,7 @@
     if (form) {
       appliquer(form);
       form.addEventListener('change', function (ev) {
-        // Listes lues sur l'équipement : elles suivent la connexion.
+        // Lists read on the device: they follow the connection.
         var nom = ev.target && ev.target.name;
         if (form.hasAttribute('data-lecture') && (nom === '_connexion' || nom === '_connexion__libre')) {
           var cx = valeurs(form, '_connexion')[0];

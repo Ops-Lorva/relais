@@ -12,11 +12,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// TestLancerPour : un script de rôle lancé à la demande d'un utilisateur
-// (relecture, suppression sur l'équipement) lui est attribué : ligne
-// lance_par sans déclencheur système, journal à son nom, utilisateur dans
-// execution.lancer. Seuls l'admin et le technicien du site du boîtier le
-// peuvent ; jamais un script sans rôle.
+// TestLancerPour: a role script launched at a user's request (reread,
+// deletion on the device) is attributed to them: lance_par row without a
+// system trigger, log in their name, user in execution.lancer. Only the
+// admin and the technician of the box's site can; never a script without
+// a role.
 func TestLancerPour(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard, scriptDiag)
@@ -70,12 +70,12 @@ func TestLancerPour(t *testing.T) {
 	}
 }
 
-// TestLancerPourCoffre (décision du 04/12) : une relecture ou une
-// suppression demandée par un humain autorisé, vers une connexion
-// déclarée, emporte l'identifiant du coffre que prendrait la relecture
-// automatique (IdentifiantPour) ; vers une connexion seulement découverte,
-// aucun. L'identifiant est journalisé au nom du demandeur ; sa valeur
-// n'est ni en base, ni au journal, ni sur la page de l'exécution.
+// TestLancerPourCoffre (decision of 04/12): a reread or a deletion
+// requested by an authorised human, to a declared connection, carries the
+// vault credential the automatic reread would take (IdentifiantPour); to
+// a merely discovered connection, none. The credential is logged in the
+// requester's name; its value is neither in the database, nor in the log,
+// nor on the execution's page.
 func TestLancerPourCoffre(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
@@ -85,7 +85,7 @@ func TestLancerPourCoffre(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Utilisateur non autorisé : refus, coffre fermé.
+	// Unauthorised user: refusal, vault closed.
 	if _, err := LancerPour(ctx, b.d, marc, 1, scriptSauvegard, nil, "console:console1"); !errors.Is(err, ErrRefuse) {
 		t.Fatalf("Marc : %v", err)
 	}
@@ -93,7 +93,7 @@ func TestLancerPourCoffre(t *testing.T) {
 		t.Fatalf("coffre ouvert pour un refus : %q", j)
 	}
 
-	// Connexion déclarée : l'identifiant part.
+	// Declared connection: the credential goes.
 	id, err := LancerPour(ctx, b.d, lea, 1, scriptSauvegard, nil, "console:console1")
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +113,7 @@ func TestLancerPourCoffre(t *testing.T) {
 	}
 	b.recevoir(1, agentproto.TExecutionFin, agentproto.ExecutionFin{ID: id, Code: 0})
 
-	// Connexion non déclarée (hôte du scan) : rien ne part.
+	// Undeclared connection (scan host): nothing goes.
 	id2, err := LancerPour(ctx, b.d, lea, 1, scriptSauvegard, nil, "ssh:203.0.113.10")
 	if err != nil {
 		t.Fatal(err)

@@ -22,25 +22,25 @@ import (
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
-// Listes « source: script » : lues sur le boîtier par lister (run.sh
-// --lister <champ>), 10 s au plus, gardées 15 min pour le lancement.
+// "source: script" lists: read on the box by lister (run.sh --lister
+// <champ>), 10 s at most, kept 15 min for the launch.
 
-// fraicheurListe : au-delà, une liste lue est relue.
+// fraicheurListe: beyond it, a read list is read again.
 const fraicheurListe = 15 * time.Minute
 
 type cleListe struct {
 	boitierID     int64
-	script, champ string // « slug version », id du champ
+	script, champ string // "slug version", field id
 }
 
-// listeLue est une liste lue sur le boîtier, ou son erreur.
+// listeLue is a list read on the box, or its error.
 type listeLue struct {
 	options []formulaire.Option
 	erreur  string
 	le      time.Time
 }
 
-// recevoirListe rend la réponse à un lister en attente.
+// recevoirListe hands the answer to a pending lister.
 func (h *hub) recevoirListe(boitierID int64, m agentproto.Message) {
 	var l agentproto.Liste
 	if err := m.Lire(&l); err != nil {
@@ -61,10 +61,10 @@ func listerID(boitierID int64, id string) string {
 	return strings.Join([]string{id, "@", itoa(boitierID)}, "")
 }
 
-// lire rend les listes des champs source: script de m : celles lues il y a
-// moins de 15 min, sinon relues sur le boîtier (en parallèle, delaiListe
-// au plus) si relire. Erreurs par champ : message à montrer avec
-// « Relire ».
+// lire returns the lists of m's source: script fields: those read less
+// than 15 min ago, otherwise read again on the box (in parallel,
+// delaiListe at most) if relire. Errors per field: message to show with
+// "Relire".
 func (h *hub) lireListes(ctx context.Context, boitierID int64, slug, version string, m manifeste.Manifeste, relire bool) (map[string][]formulaire.Option, map[string]string) {
 	listes, erreurs := map[string][]formulaire.Option{}, map[string]string{}
 	var mu sync.Mutex
@@ -107,7 +107,7 @@ func (h *hub) lireListes(ctx context.Context, boitierID int64, slug, version str
 	return listes, erreurs
 }
 
-// lister envoie lister au boîtier et attend sa liste.
+// lister sends lister to the box and waits for its list.
 func (h *hub) lister(ctx context.Context, boitierID int64, slug, version, champ string) listeLue {
 	id := nouvelID()
 	ch := make(chan agentproto.Liste, 1)
@@ -138,8 +138,8 @@ func (h *hub) lister(ctx context.Context, boitierID int64, slug, version, champ 
 	}
 }
 
-// optionsListe lit les valeurs de --lister : une chaîne, ou
-// {"valeur", "libelle", "groupe"}.
+// optionsListe reads the values of --lister: a string, or {"valeur",
+// "libelle", "groupe"}.
 func optionsListe(valeurs []json.RawMessage) []formulaire.Option {
 	var l []formulaire.Option
 	for _, v := range valeurs {
@@ -162,18 +162,18 @@ func optionsListe(valeurs []json.RawMessage) []formulaire.Option {
 	return l
 }
 
-// lectureEquipement : la connexion choisie dont les listes source
-// interfaces et vlans viennent (lectures), et si une lecture y est gardée.
+// lectureEquipement: the chosen connection the interfaces and vlans
+// source lists come from (lectures), and whether a read is kept for it.
 type lectureEquipement struct {
 	connexion string
 	lue       bool
 }
 
-// champs rend le formulaire de m sur le boîtier b pour u : contexte de
-// formulaire.Construire (ports, connexions, fichiers, identifiants,
-// destinations si m.Depose, listes déjà lues, listes lues en direct sur
-// la connexion choisie, sinon sur la seule proposée), puis les fichiers
-// d'un champ filtré (filtre: <type>) réduits à ce type.
+// champs returns m's form on box b for u: context of
+// formulaire.Construire (ports, connections, files, credentials,
+// destinations if m.Depose, lists already read, lists read live on the
+// chosen connection, otherwise on the only one offered), then the files of
+// a filtered field (filtre: <type>) reduced to that type.
 func (h *hub) champs(ctx context.Context, u *app.Utilisateur, b boitier, m manifeste.Manifeste, listes map[string][]formulaire.Option, connexion string) ([]formulaire.Champ, lectureEquipement, error) {
 	var lu lectureEquipement
 	if listes == nil {
@@ -216,8 +216,8 @@ func (h *hub) champs(ctx context.Context, u *app.Utilisateur, b boitier, m manif
 		if ch.Type != "fichier" || ch.Filtre == "" {
 			continue
 		}
-		// Le filtre du manifeste est un type libre (« ios ») ; le fichier
-		// porte le type de la bibliothèque (« Image système »).
+		// The manifest's filter is a free type ("ios"); the file carries the
+		// library's type ("Image système").
 		cible := bibliotheque.TypeBibliotheque(ch.Filtre)
 		var garde []formulaire.Option
 		for _, o := range ch.Options {
@@ -230,10 +230,10 @@ func (h *hub) champs(ctx context.Context, u *app.Utilisateur, b boitier, m manif
 	return champs, lu, nil
 }
 
-// listesEquipement remplit, dans c, les listes des champs source
-// interfaces et vlans de m et l'heure de leur lecture, lues en direct sur
-// la connexion (« Lire », gardées en mémoire 15 min) ; sans lecture, ces
-// champs restent des saisies libres validées.
+// listesEquipement fills in, in c, the lists of m's interfaces and vlans
+// source fields and the time of their read, read live on the connection
+// ("Lire", kept in memory 15 min); without a read, these fields stay
+// validated free entries.
 func (h *hub) listesEquipement(b boitier, m manifeste.Manifeste, c *formulaire.Contexte, connexion string) lectureEquipement {
 	lu := lectureEquipement{connexion: connexion}
 	if connexion == "" {
@@ -259,10 +259,10 @@ func (h *hub) listesEquipement(b boitier, m manifeste.Manifeste, c *formulaire.C
 	return lu
 }
 
-// interfacesBoitier rend les interfaces réseau que le boîtier en ligne a
-// remontées dans son état (formulaire.OptionInterface) ; nil hors ligne
-// ou d'un agent qui ne les remonte pas : les paramètres « interface du
-// boîtier » restent une saisie libre.
+// interfacesBoitier returns the network interfaces the online box has
+// reported in its state (formulaire.OptionInterface); nil offline or from
+// an agent that does not report them: the "box interface" parameters stay
+// a free entry.
 func interfacesBoitier(ctx context.Context, d *app.Deps, b boitier) ([]formulaire.Option, error) {
 	if !b.EnLigne {
 		return nil, nil
@@ -282,8 +282,8 @@ func interfacesBoitier(ctx context.Context, d *app.Deps, b boitier) ([]formulair
 	return l, nil
 }
 
-// ports rend les ports console du boîtier, avec leur nom affiché
-// (connexions.Liste : nom choisi, sinon nom lu).
+// ports returns the box's console ports, with their displayed name
+// (connexions.Liste: chosen name, otherwise read name).
 func ports(ctx context.Context, d *app.Deps, boitierID int64) ([]formulaire.Option, error) {
 	l, err := connexions.Liste(ctx, d, boitierID)
 	if err != nil {
@@ -305,7 +305,8 @@ func ports(ctx context.Context, d *app.Deps, boitierID int64) ([]formulaire.Opti
 	return opts, nil
 }
 
-// nomPropre rend le nom choisi ou lu de la connexion, "" sans nom.
+// nomPropre returns the chosen or read name of the connection, "" without
+// a name.
 func nomPropre(c connexions.Connexion) string {
 	if c.NomChoisi != "" {
 		return c.NomChoisi
@@ -313,15 +314,15 @@ func nomPropre(c connexions.Connexion) string {
 	return c.NomLu
 }
 
-// adressesRecentes : connexions réseau saisies récemment proposées.
+// adressesRecentes: recently entered network connections offered.
 const adressesRecentes = 5
 
-// connexions rend les connexions réseau proposées : les adresses
-// déclarées sur le boîtier (connexions.Liste, avec leur nom ; ses consoles
-// sont déjà dans Ports), puis les hôtes du dernier scan avec SSH ou telnet
-// ouvert et les connexions récentes de u sur ce boîtier ; et les valeurs
-// déclarées (declarees), seules cibles d'un identifiant du coffre hors
-// admin. Aucun inventaire.
+// connexions returns the network connections offered: the addresses
+// declared on the box (connexions.Liste, with their name; its consoles
+// are already in Ports), then the hosts of the last scan with SSH or
+// telnet open and u's recent connections on this box; and the declared
+// values (declarees), the only targets of a vault credential except for
+// the admin. No inventory.
 func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]formulaire.Option, []string, error) {
 	var l []formulaire.Option
 	decl, err := declarees(ctx, h.d, b)
@@ -372,9 +373,9 @@ func (h *hub) connexions(ctx context.Context, u *app.Utilisateur, b boitier) ([]
 	return h.recentes(ctx, u, b, l, decl)
 }
 
-// recentes ajoute à l les connexions réseau récentes de u sur le boîtier
-// (adressesRecentes au plus, hors celles déjà proposées) et rend la liste
-// avec decl.
+// recentes adds to l u's recent network connections on the box
+// (adressesRecentes at most, excluding those already offered) and returns
+// the list with decl.
 func (h *hub) recentes(ctx context.Context, u *app.Utilisateur, b boitier, l []formulaire.Option, decl []string) ([]formulaire.Option, []string, error) {
 	rows, err := h.d.DB.QueryContext(ctx, `SELECT connexion FROM executions WHERE boitier_id = ? AND lance_par = ?
 		AND (connexion LIKE 'ssh:%' OR connexion LIKE 'telnet:%') ORDER BY debut DESC, rowid DESC LIMIT 50`, b.ID, u.ID)
@@ -397,7 +398,8 @@ func (h *hub) recentes(ctx context.Context, u *app.Utilisateur, b boitier, l []f
 	return l, decl, rows.Err()
 }
 
-// dernierScan rend les hôtes du dernier scan réussi du boîtier (outils).
+// dernierScan returns the hosts of the box's last successful scan
+// (outils).
 func dernierScan(ctx context.Context, d *app.Deps, boitierID int64) []agentproto.HoteScan {
 	var scelle []byte
 	err := d.DB.QueryRowContext(ctx, `SELECT resultat FROM outils_executions WHERE boitier_id = ? AND type = 'scan'
@@ -419,17 +421,17 @@ func dernierScan(ctx context.Context, d *app.Deps, boitierID int64) []agentproto
 	return r.Hotes
 }
 
-// fichiersProposes borne les fichiers proposés par un champ fichier.
+// fichiersProposes bounds the files offered by a file field.
 const fichiersProposes = 500
 
-// fichierOption est un fichier de la bibliothèque visible, avec son type.
+// fichierOption is a visible library file, with its type.
 type fichierOption struct {
 	formulaire.Option
 	typ string
 }
 
-// fichiersTypes rend les fichiers de la bibliothèque et des dossiers de
-// site que u voit (Groupe : leur dossier), avec leur type.
+// fichiersTypes returns the files of the library and of the site folders
+// u sees (Groupe: their folder), with their type.
 func fichiersTypes(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]fichierOption, error) {
 	affiche, err := bibliotheque.NomsAffiches(ctx, d)
 	if err != nil {
@@ -460,8 +462,8 @@ func fichiersTypes(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]fich
 	return l, rows.Err()
 }
 
-// identifiantsDe rend les identifiants proposés : ceux du boîtier, puis
-// ceux de chaque port (le plus précis d'abord), sans doublon.
+// identifiantsDe returns the credentials offered: those of the box, then
+// those of each port (the most specific first), without duplicates.
 func identifiantsDe(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, ports []formulaire.Option) []formulaire.Option {
 	var l []formulaire.Option
 	ajouter := func(opts []formulaire.Option) {

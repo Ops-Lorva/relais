@@ -23,18 +23,17 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// executionsBoitier : exécutions récentes montrées sur la page Scripts
-// d'un boîtier.
+// executionsBoitier: recent executions shown on a box's Scripts page.
 const executionsBoitier = 20
 
-// vueScripts est la donnée du gabarit scripts.
+// vueScripts is the data of the scripts template.
 type vueScripts struct {
 	Tete fiche.TeteBoitier
-	// Connexions du sélecteur (C, Nom), Choisie : c de la connexion.
+	// Selector connections (C, Nom), Choisie: c of the connection.
 	Connexions []cible
 	Choisie    string
-	// Lancer : scripts proposés sur la connexion, liens vers le panneau
-	// du terminal ; vide si Indisponible (clé i18n du badge).
+	// Lancer: scripts offered on the connection, links to the terminal's
+	// panel; empty if Indisponible (i18n key of the badge).
 	Lancer       []scriptChoix
 	Indisponible string
 	Operations   []operationVue
@@ -42,7 +41,7 @@ type vueScripts struct {
 	noms         map[string]string
 }
 
-// NomConnexion rend le nom de la connexion v d'une exécution.
+// NomConnexion returns the name of an execution's connection v.
 func (v vueScripts) NomConnexion(c string) string {
 	if n, ok := v.noms[c]; ok {
 		return n
@@ -53,7 +52,7 @@ func (v vueScripts) NomConnexion(c string) string {
 	return c
 }
 
-// operationVue est une opération préparée en attente sur le boîtier.
+// operationVue is a prepared operation pending on the box.
 type operationVue struct {
 	ID               int64
 	Titre, Connexion string
@@ -61,9 +60,9 @@ type operationVue struct {
 	Jusqua           int64
 }
 
-// pageScripts sert GET /devices/{id}/scripts?c= : l'onglet Scripts de la
-// fiche. Lancer un script sur la connexion choisie (panneau du terminal),
-// opérations préparées en attente et exécutions récentes du boîtier.
+// pageScripts serves GET /devices/{id}/scripts?c=: the sheet's Scripts
+// tab. Run a script on the chosen connection (terminal's panel), pending
+// prepared operations and recent executions of the box.
 func (h *hub) pageScripts(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	b, ok := h.boitierVisible(w, r)
@@ -147,9 +146,9 @@ func (h *hub) pageScripts(w http.ResponseWriter, r *http.Request) {
 	ui.Afficher(w, r, gabarits, "scripts", ui.Page{Titre: b.Nom + " · " + i18n.TC(ctx, "executions.scripts.title"), Nav: "boitiers", Donnees: v})
 }
 
-// operationsEnAttente rend les opérations préparées du boîtier ni
-// annulées, ni terminées, ni échues, les plus proches de l'échéance
-// d'abord.
+// operationsEnAttente returns the box's prepared operations neither
+// cancelled, nor finished, nor expired, the closest to their deadline
+// first.
 func operationsEnAttente(ctx context.Context, d *app.Deps, boitierID int64, nom func(string) string) ([]operationVue, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT o.id, COALESCE(NULLIF(o.titre, ''), s.nom), IFNULL(o.connexion, ''), o.jusqua, IFNULL(o.envoyee_le, 0), IFNULL(o.lancee_le, 0)
 		FROM operations o JOIN scripts s ON s.id = o.script_id
@@ -180,28 +179,28 @@ func operationsEnAttente(ctx context.Context, d *app.Deps, boitierID int64, nom 
 	return l, rows.Err()
 }
 
-// groupeVue est un groupe d'options (optgroup) ; Nom vide : sans groupe.
+// groupeVue is a group of options (optgroup); empty Nom: no group.
 type groupeVue struct {
 	Nom     string
 	Options []formulaire.Option
 }
 
-// champVue est un champ prêt à rendre.
+// champVue is a field ready to render.
 type champVue struct {
 	formulaire.Champ
-	Libelle  string // traduit pour les champs ajoutés par Relais
+	Libelle  string // translated for the fields added by Relais
 	Groupes  []groupeVue
-	Valeurs  []string // valeurs choisies ou saisies
-	Saisie   string   // saisie libre réaffichée
-	Erreur   string   // traduite
-	ListeErr string   // erreur de lecture d'une liste source: script
-	Visible  string   // visible_si sérialisé pour execution.js
+	Valeurs  []string // chosen or entered values
+	Saisie   string   // free entry redisplayed
+	Erreur   string   // translated
+	ListeErr string   // read error of a source: script list
+	Visible  string   // visible_si serialised for execution.js
 }
 
-// Choisi dit si la valeur v est choisie.
+// Choisi says whether value v is chosen.
 func (c champVue) Choisi(v string) bool { return slices.Contains(c.Valeurs, v) }
 
-// Valeur rend la première valeur.
+// Valeur returns the first value.
 func (c champVue) Valeur() string {
 	if len(c.Valeurs) > 0 {
 		return c.Valeurs[0]
@@ -209,7 +208,7 @@ func (c champVue) Valeur() string {
 	return ""
 }
 
-// Coche dit si une case est cochée.
+// Coche says whether a checkbox is checked.
 func (c champVue) Coche() bool {
 	if len(c.Valeurs) > 0 {
 		switch c.Valeurs[0] {
@@ -222,7 +221,7 @@ func (c champVue) Coche() bool {
 	return b
 }
 
-// EstListe dit si le champ se rend en liste déroulante.
+// EstListe says whether the field renders as a drop-down list.
 func (c champVue) EstListe() bool {
 	switch c.Type {
 	case "choix", "identifiant", "fichier", "port_console", formulaire.TypeConnexion, formulaire.TypeDestination:
@@ -231,7 +230,7 @@ func (c champVue) EstListe() bool {
 	return c.Source != ""
 }
 
-// TypeSaisie rend le type HTML d'un champ simple.
+// TypeSaisie returns the HTML type of a simple field.
 func (c champVue) TypeSaisie() string {
 	switch c.Type {
 	case "nombre":
@@ -242,29 +241,28 @@ func (c champVue) TypeSaisie() string {
 	return "text"
 }
 
-// vueFormulaire est la donnée du gabarit formulaire.
+// vueFormulaire is the data of the formulaire template.
 type vueFormulaire struct {
 	Boitier boitier
 	Script  script
 	Champs  []champVue
-	// Elevation : le lancement exige l'élévation (data-elevation).
+	// Elevation: the launch requires elevation (data-elevation).
 	Elevation bool
-	// Relire : un champ source: script a une liste à relire.
+	// Relire: a source: script field has a list to read again.
 	Relire bool
-	// Lecture : le formulaire a des listes lues en direct sur la
-	// connexion (data-lecture : changer de connexion recharge la page) ;
-	// Connexion : la connexion lue ; RelireEquipement : « Lire » est
-	// proposé (connexion choisie, script d'inventaire publié vers le
-	// boîtier, u admin ou technicien du site) ; Relecture : exécution de
-	// la lecture lancée.
+	// Lecture: the form has lists read live on the connection (data-lecture:
+	// changing connection reloads the page); Connexion: the connection read;
+	// RelireEquipement: "Lire" is offered (connection chosen, inventory script
+	// published to the box, u admin or technician of the site); Relecture:
+	// execution of the read launched.
 	Lecture          bool
 	Connexion        string
 	RelireEquipement bool
 	Relecture        string
 }
 
-// pageFormulaire sert GET /devices/{id}/scripts/{script} ; les listes
-// source: script sont lues sur le boîtier (10 s au plus), ou relues avec
+// pageFormulaire serves GET /devices/{id}/scripts/{script}; the source:
+// script lists are read on the box (10 s at most), or read again with
 // ?reload=1.
 func (h *hub) pageFormulaire(w http.ResponseWriter, r *http.Request) {
 	b, ok := h.boitierVisible(w, r)
@@ -281,7 +279,7 @@ func (h *hub) pageFormulaire(w http.ResponseWriter, r *http.Request) {
 	h.afficherFormulaire(w, r, b, s, b.EnLigne && !b.SansScripts, nil, refus{})
 }
 
-// oublierListes retire les listes lues du script sur le boîtier.
+// oublierListes removes the script's read lists on the box.
 func (h *hub) oublierListes(boitierID int64, s script) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -292,8 +290,8 @@ func (h *hub) oublierListes(boitierID int64, s script) {
 	}
 }
 
-// afficherFormulaire rend le formulaire de lancement, avec les valeurs
-// postées (mots de passe exceptés) et les erreurs d'un refus.
+// afficherFormulaire renders the launch form, with the posted values
+// (passwords excepted) and the errors of a refusal.
 func (h *hub) afficherFormulaire(w http.ResponseWriter, r *http.Request, b boitier, s script, relire bool, valeurs map[string][]string, rf refus) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -324,12 +322,11 @@ func (h *hub) afficherFormulaire(w http.ResponseWriter, r *http.Request, b boiti
 	ui.Afficher(w, r, gabarits, "formulaire", ui.Page{Titre: s.Nom + " · " + b.Nom, Nav: "boitiers", Donnees: v, Message: rf.message, Code: rf.code})
 }
 
-// relireEquipement sert POST /devices/{id}/scripts/{script}/reread
-// (« Lire ») : lance au nom de l'utilisateur (admin ou technicien du site,
-// LancerPour) le script de rôle inventaire publié vers le boîtier, toutes
-// familles, sur la connexion postée ; ses @interface et @vlan rempliront
-// le formulaire pour cette connexion (lectures). Puis revient au
-// formulaire.
+// relireEquipement serves POST /devices/{id}/scripts/{script}/reread
+// ("Lire"): launches in the user's name (admin or technician of the site,
+// LancerPour) the inventaire role script published to the box, all
+// families, on the posted connection; its @interface and @vlan will fill
+// in the form for that connection (lectures). Then goes back to the form.
 func (h *hub) relireEquipement(w http.ResponseWriter, r *http.Request) {
 	b, ok := h.boitierVisible(w, r)
 	if !ok {
@@ -373,18 +370,18 @@ func (h *hub) relireEquipement(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/devices/"+itoa(b.ID)+"/scripts/"+itoa(s.ID)+"?"+q.Encode(), http.StatusSeeOther)
 }
 
-// vueChoix est la donnée du gabarit choix (choix du boîtier).
+// vueChoix is the data of the choix template (box choice).
 type vueChoix struct {
 	Script   script
 	Boitiers []boitier
 }
 
-// Terminal rend l'adresse du panneau du script dans le terminal de b.
+// Terminal returns the address of the script's panel in b's terminal.
 func (v vueChoix) Terminal(b boitier) string { return lienTerminal(b.ID, v.Script) }
 
-// pageChoixBoitier sert GET /scripts/{id}/runs/new : les boîtiers visibles
-// sur lesquels lancer le script. Avec ?boitier= (« Lancer sur » du
-// catalogue), mène au panneau du script dans le terminal de ce boîtier.
+// pageChoixBoitier serves GET /scripts/{id}/runs/new: the visible boxes
+// on which to launch the script. With ?boitier= ("Lancer sur" of the
+// catalog), leads to the script's panel in that box's terminal.
 func (h *hub) pageChoixBoitier(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	s, ok := h.scriptDemande(w, r, r.PathValue("id"))
@@ -408,10 +405,10 @@ func (h *hub) pageChoixBoitier(w http.ResponseWriter, r *http.Request) {
 		Donnees: vueChoix{Script: s, Boitiers: l}})
 }
 
-// lienTerminal rend l'adresse du panneau du script dans le terminal du
-// boîtier (connexion par défaut) ; pour un script qui ne vise pas
-// d'équipement, celle de son formulaire de lancement : la console par
-// défaut ne le propose pas.
+// lienTerminal returns the address of the script's panel in the box's
+// terminal (default connection); for a script that does not target a
+// device, that of its launch form: the default console does not offer
+// it.
 func lienTerminal(boitierID int64, s script) string {
 	if !besoinConnexion(s.m) {
 		return "/devices/" + itoa(boitierID) + "/scripts/" + itoa(s.ID)
@@ -419,7 +416,7 @@ func lienTerminal(boitierID int64, s script) string {
 	return adresse(boitierID, "", "side", coteForm, "s", itoa(s.ID))
 }
 
-// boitiersVisibles rend les boîtiers non révoqués que u voit, par nom.
+// boitiersVisibles returns the non-revoked boxes u sees, by name.
 func boitiersVisibles(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]boitier, error) {
 	filtre, args := auth.FiltreBoitiers(u, "b")
 	rows, err := d.DB.QueryContext(ctx, `SELECT b.id, b.nom, b.site_id, IFNULL(s.nom, ''), IFNULL(b.version_agent, '') FROM boitiers b
@@ -446,9 +443,9 @@ func boitiersVisibles(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]b
 	return l, rows.Err()
 }
 
-// habiller rend les champs prêts à rendre : valeurs réaffichées ou par
-// défaut, saisie libre, erreurs du refus, groupes d'options ; relire dit
-// qu'une liste source: script est à relire.
+// habiller returns the fields ready to render: values redisplayed or
+// default, free entry, refusal errors, option groups; relire says that a
+// source: script list is to be read again.
 func habiller(ctx context.Context, champs []formulaire.Champ, reaff map[string][]string, errListes map[string]string, rf refus) ([]champVue, bool) {
 	var l []champVue
 	relire := false

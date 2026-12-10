@@ -33,31 +33,31 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// tailleMaxDepot borne le corps d'un dépôt ; remplacée par les tests.
+// tailleMaxDepot bounds a drop's body; replaced by the tests.
 var tailleMaxDepot int64 = agentproto.TailleMaxDepot
 
 var errTropGros = errors.New("dépôt trop gros")
 
-// Erreurs de rangement (colonne erreur_rangement) : clés de traduction.
+// Filing errors (erreur_rangement column): translation keys.
 const (
 	rangementRefuse = "executions.files.refused"
 	rangementEchec  = "executions.files.failed"
 )
 
-// HandlerDepots sert POST /agent/v1/depots : le boîtier, authentifié par
-// son jeton, dépose un fichier produit par une exécution (en-têtes
-// agentproto.EnteteExecution, EnteteNom, EnteteDestination, EnteteSHA256 ;
-// agentproto.TailleMaxDepot au plus). Le fichier est gardé chiffré,
-// rattaché à l'exécution, puis une copie est rangée dans la bibliothèque
-// selon la destination, avec les droits de qui a lancé (exécution locale :
-// site ou bibliotheque seulement) ; un dépôt typé running ou startup n'y
-// est jamais copié : configs.Deposer le range dans le dossier sensible
-// Configurations du site. 201 gardé, ou déjà reçu avec la même
-// empreinte ; 400 en-tête absent ou mal formé, empreinte fausse ; 401
-// jeton refusé ; 404 exécution d'un autre boîtier, ou du hub inconnue ;
-// 409 un autre fichier du même nom est déjà gardé ; 413 trop gros. Une
-// exécution locale encore inconnue (execution.locale pas encore reçue)
-// est acceptée, et rangée quand elle arrive.
+// HandlerDepots serves POST /agent/v1/depots: the box, authenticated by
+// its token, drops a file produced by an execution (headers
+// agentproto.EnteteExecution, EnteteNom, EnteteDestination, EnteteSHA256;
+// agentproto.TailleMaxDepot at most). The file is kept encrypted,
+// attached to the execution, then a copy is filed in the library
+// according to the destination, with the rights of whoever launched
+// (local execution: site or bibliotheque only); a running or startup
+// typed drop is never copied there: configs.Deposer files it in the
+// site's sensitive Configurations folder. 201 kept, or already received
+// with the same hash; 400 header missing or malformed, wrong hash; 401
+// token refused; 404 execution of another box, or unknown hub execution;
+// 409 another file with the same name is already kept; 413 too big. A
+// local execution still unknown (execution.locale not yet received) is
+// accepted, and filed when it arrives.
 func HandlerDepots(d *app.Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -102,12 +102,12 @@ func HandlerDepots(d *app.Deps) http.Handler {
 			return
 		}
 		if connue && x.origine == agentproto.OrigineHub {
-			destination = x.destination // celle choisie au lancement
+			destination = x.destination // the one chosen at launch
 		}
-		// Une configuration (running, startup) ne va jamais dans la
-		// bibliothèque, qui la servirait en clair sans élévation : elle
-		// ne vit que dans configs (red team J6). Sans destination, ni
-		// ranger ni rangerEnAttente ne la copient.
+		// A configuration (running, startup) never goes into the library, which
+		// would serve it in clear without elevation: it only lives in configs
+		// (red team J6). Without a destination, neither ranger nor
+		// rangerEnAttente copy it.
 		if typ == agentproto.TypeDepotRunning || typ == agentproto.TypeDepotStartup {
 			destination = ""
 		}
@@ -157,14 +157,14 @@ func HandlerDepots(d *app.Deps) http.Handler {
 		if err := journal.Ecrire(ctx, d.DB, nil, nomBoitier, &boitierID, "executions.audit.file_deposited", exec+" "+nom); err != nil {
 			log.Printf("executions: journal : %v", err)
 		}
-		// Exécution locale encore inconnue : rangée à l'arrivée de son
-		// execution.locale (rangerEnAttente), avec les droits de qui l'a
-		// lancée.
+		// Local execution still unknown: filed on the arrival of its
+		// execution.locale (rangerEnAttente), with the rights of whoever launched
+		// it.
 		if destination != "" && connue {
 			ranger(ctx, d, boitierID, x, connue, id, nom, destination, chemin)
 		}
-		// Dépôt typé : en plus, un fichier du dossier Configurations du
-		// site (refonte 0.7).
+		// Typed drop: in addition, a file in the site's Configurations folder
+		// (0.7 redesign).
 		if typ != "" {
 			deposerConfig(ctx, d, boitierID, exec, nom, typ, chemin, id)
 		}
@@ -172,10 +172,10 @@ func HandlerDepots(d *app.Deps) http.Handler {
 	})
 }
 
-// deposerConfig passe le dépôt gardé (relu déchiffré) à configs.Deposer
-// et, s'il n'est pas déjà rangé ailleurs, lui rattache le fichier créé
-// (depots.fichier_id) ; un échec est noté, le dépôt reste attaché à
-// l'exécution.
+// deposerConfig passes the kept drop (read back decrypted) to
+// configs.Deposer and, if it is not already filed elsewhere, attaches the
+// created file to it (depots.fichier_id); a failure is recorded, the drop
+// stays attached to the execution.
 func deposerConfig(ctx context.Context, d *app.Deps, boitierID int64, exec, nom, typ, chemin string, depotID int64) {
 	src, err := ouvrirDepot(d, chemin)
 	var fichierID int64
@@ -191,8 +191,8 @@ func deposerConfig(ctx context.Context, d *app.Deps, boitierID int64, exec, nom,
 	}
 }
 
-// nomDepot décode et contrôle le nom d'un fichier déposé : un nom simple,
-// sans chemin ni caractère de contrôle, 255 octets au plus.
+// nomDepot decodes and checks the name of a dropped file: a simple name,
+// without path or control character, 255 bytes at most.
 func nomDepot(brut string) (string, bool) {
 	nom, err := url.PathUnescape(brut)
 	if err != nil {
@@ -206,7 +206,7 @@ func nomDepot(brut string) (string, bool) {
 	return nom, true
 }
 
-// executionDepot est ce que le hub sait de l'exécution d'un dépôt.
+// executionDepot is what the hub knows of a drop's execution.
 type executionDepot struct {
 	autreBoitier bool
 	origine      string
@@ -229,14 +229,14 @@ func executionDuDepot(ctx context.Context, d *app.Deps, boitierID int64, id stri
 	return x, true, nil
 }
 
-// dossierDepots range les dépôts chiffrés sous <Donnees>, un dossier par
-// boîtier ; les dépôts en cours (.depot-*) sont cachés.
+// dossierDepots files the encrypted drops under <Donnees>, one folder per
+// box; the drops in progress (.depot-*) are hidden.
 func dossierDepots(boitierID int64) string {
 	return dossierSorties + "/" + itoa(boitierID) + "/depots"
 }
 
-// ecrireTemporaire chiffre le corps dans un fichier caché ; rend son chemin
-// relatif à Donnees, sa taille en clair et sa somme SHA-256.
+// ecrireTemporaire encrypts the body into a hidden file; returns its path
+// relative to Donnees, its plaintext size and its SHA-256 sum.
 func ecrireTemporaire(d *app.Deps, boitierID int64, src io.Reader) (string, int64, []byte, error) {
 	dossier := dossierDepots(boitierID)
 	if err := os.MkdirAll(filepath.Join(d.Cfg.Donnees, filepath.FromSlash(dossier)), 0o700); err != nil {
@@ -271,8 +271,8 @@ func ecrireTemporaire(d *app.Deps, boitierID int64, src io.Reader) (string, int6
 	return chemin, n, h.Sum(nil), nil
 }
 
-// mettreDeCote renomme un dépôt refusé ou inachevé en .echec : jamais
-// supprimé, toujours caché.
+// mettreDeCote renames a refused or unfinished drop to .echec: never
+// deleted, always hidden.
 func mettreDeCote(d *app.Deps, chemin string) {
 	complet := filepath.Join(d.Cfg.Donnees, filepath.FromSlash(chemin))
 	if err := os.Rename(complet, complet+".echec"); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -280,8 +280,8 @@ func mettreDeCote(d *app.Deps, chemin string) {
 	}
 }
 
-// enregistrerDepot ajoute la ligne depots et place le fichier chiffré sous
-// son ID ; rend l'ID et le chemin.
+// enregistrerDepot adds the depots row and places the encrypted file
+// under its ID; returns the ID and the path.
 func enregistrerDepot(ctx context.Context, d *app.Deps, boitierID int64, exec, nom, typ string, taille int64, sha, destination, temp string) (int64, string, error) {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -320,8 +320,8 @@ func erreurDepot(w http.ResponseWriter, err error) {
 	http.Error(w, "erreur interne", http.StatusInternalServerError)
 }
 
-// lanceur relit le compte qui a lancé l'exécution, avec ses sites et sa
-// langue ; nil s'il n'existe plus ou n'est plus actif.
+// lanceur rereads the account that launched the execution, with its sites
+// and its language; nil if it no longer exists or is no longer active.
 func lanceur(ctx context.Context, d *app.Deps, id int64) (*app.Utilisateur, string, error) {
 	if id == 0 {
 		return nil, "", nil
@@ -352,9 +352,9 @@ func lanceur(ctx context.Context, d *app.Deps, id int64) (*app.Utilisateur, stri
 	return u, langue, rows.Err()
 }
 
-// ranger copie le dépôt dans le dossier de sa destination, avec les droits
-// de qui a lancé (exécution du hub) ou ceux d'une exécution locale ; un
-// refus est noté sur le dépôt, qui reste attaché à l'exécution.
+// ranger copies the drop into its destination's folder, with the rights
+// of whoever launched (hub execution) or those of a local execution; a
+// refusal is recorded on the drop, which stays attached to the execution.
 func ranger(ctx context.Context, d *app.Deps, boitierID int64, x executionDepot, connue bool, depotID int64, nom, destination, chemin string) {
 	var u *app.Utilisateur
 	langue := i18n.Defaut
@@ -395,8 +395,8 @@ func ranger(ctx context.Context, d *app.Deps, boitierID int64, x executionDepot,
 		noter(rangementRefuse)
 		return
 	}
-	// Le fichier rangé est attribué à qui a lancé : le compte du hub, ou
-	// pour une exécution locale celui que l'agent a remonté.
+	// The filed file is attributed to whoever launched: the hub account, or
+	// for a local execution the one the agent reported.
 	parID := x.lanceParID
 	if u != nil {
 		parID = u.ID
@@ -423,8 +423,8 @@ func ranger(ctx context.Context, d *app.Deps, boitierID int64, x executionDepot,
 	}
 }
 
-// rangerEnAttente range les dépôts de l'exécution reçus avant elle
-// (execution.locale arrivée après les fichiers) : ni rangés, ni refusés.
+// rangerEnAttente files the execution's drops received before it
+// (execution.locale arrived after the files): neither filed nor refused.
 func rangerEnAttente(ctx context.Context, d *app.Deps, boitierID int64, exec string) {
 	x, connue, err := executionDuDepot(ctx, d, boitierID, exec)
 	if err != nil || !connue || x.autreBoitier {
@@ -459,7 +459,7 @@ func rangerEnAttente(ctx context.Context, d *app.Deps, boitierID int64, exec str
 	}
 }
 
-// nomDistinct rend « rapport-12.md » pour « rapport.md » et le dépôt 12.
+// nomDistinct returns "rapport-12.md" for "rapport.md" and drop 12.
 func nomDistinct(nom string, id int64) string {
 	ext := path.Ext(nom)
 	if ext == nom {
@@ -468,7 +468,7 @@ func nomDistinct(nom string, id int64) string {
 	return strings.TrimSuffix(nom, ext) + "-" + itoa(id) + ext
 }
 
-// ouvrirDepot rend le contenu déchiffré d'un dépôt.
+// ouvrirDepot returns a drop's decrypted content.
 func ouvrirDepot(d *app.Deps, chemin string) (io.ReadCloser, error) {
 	f, err := os.Open(filepath.Join(d.Cfg.Donnees, filepath.FromSlash(chemin)))
 	if err != nil {
@@ -485,11 +485,11 @@ func ouvrirDepot(d *app.Deps, chemin string) (io.ReadCloser, error) {
 	}{src, f}, nil
 }
 
-// telechargerDepot sert GET /executions/{exec}/files/{depot}, sous
-// élévation (une configuration déposée porte des secrets de
-// l'équipement) : le fichier déchiffré, en pièce jointe ; journalisé. Un
-// dépôt running ou startup est une configuration en clair : droit et
-// journal de « Télécharger en clair » (configs.ClairDepot, red team J6).
+// telechargerDepot serves GET /executions/{exec}/files/{depot}, under
+// elevation (a dropped configuration carries the device's secrets): the
+// decrypted file, as an attachment; logged. A running or startup drop is
+// a configuration in clear: right and log of "Télécharger en clair"
+// (configs.ClairDepot, red team J6).
 func (h *hub) telechargerDepot(w http.ResponseWriter, r *http.Request) {
 	auth.ExigerElevation(h.d, h.telechargerDepotEleve)(w, r)
 }

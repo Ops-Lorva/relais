@@ -8,7 +8,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/lignes"
 )
 
-// ligne analyse une ligne structurée du banc.
+// ligne parses a structured line of the bench.
 func ligne(t *testing.T, s string) lignes.Ligne {
 	t.Helper()
 	l, ok := lignes.Analyser(s)
@@ -18,10 +18,10 @@ func ligne(t *testing.T, s string) lignes.Ligne {
 	return l
 }
 
-// TestLectureEnMemoire : les @interface et @vlan d'une lecture lancée
-// sur une connexion sont gardés en mémoire pour cette connexion du
-// boîtier, 15 min au plus ; une exécution non attendue ne range rien ;
-// 64 lectures au plus, la plus ancienne part la première.
+// TestLectureEnMemoire: the @interface and @vlan of a read launched on a
+// connection are kept in memory for that connection of the box, 15 min at
+// most; an execution not awaited files nothing; 64 reads at most, the
+// oldest goes first.
 func TestLectureEnMemoire(t *testing.T) {
 	maintenant := time.Unix(1_800_000_000, 0)
 	l := nouvellesLectures(func() time.Time { return maintenant })
@@ -35,24 +35,24 @@ func TestLectureEnMemoire(t *testing.T) {
 	if _, ok := l.lue(2, "console:console1"); ok {
 		t.Fatal("lecture vue d'un autre boîtier")
 	}
-	// Exécution non attendue, ou d'un autre boîtier : rien.
+	// Execution not awaited, or of another box: nothing.
 	l.recevoir("h-0002", 1, []lignes.Ligne{ligne(t, `@vlan id=40 nom=Autre`)})
 	l.recevoir("h-0001", 2, []lignes.Ligne{ligne(t, `@vlan id=50 nom=Autre`)})
 	if lu, _ := l.lue(1, "console:console1"); len(lu.vlans) != 1 {
 		t.Fatalf("vlans %+v", lu.vlans)
 	}
-	// Une nouvelle lecture remplace l'ancienne.
+	// A new read replaces the old one.
 	l.attendre("h-0003", 1, "console:console1")
 	l.recevoir("h-0003", 1, []lignes.Ligne{ligne(t, `@vlan id=60 nom=Neuf`)})
 	if lu, _ := l.lue(1, "console:console1"); len(lu.vlans) != 1 || lu.vlans[0].ID != 60 || len(lu.interfaces) != 0 {
 		t.Fatalf("relecture %+v", lu)
 	}
-	// Passé 15 min : oubliée.
+	// After 15 min: forgotten.
 	maintenant = maintenant.Add(15*time.Minute + time.Second)
 	if _, ok := l.lue(1, "console:console1"); ok {
 		t.Fatal("lecture de plus de 15 min encore servie")
 	}
-	// Borne : 64 lectures ; la 65e chasse la plus ancienne.
+	// Bound: 64 reads; the 65th evicts the oldest.
 	for i := range lecturesMax + 1 {
 		exec := fmt.Sprintf("h-%04x", 0x100+i)
 		l.attendre(exec, 1, fmt.Sprintf("ssh:192.0.2.%d", i+1))

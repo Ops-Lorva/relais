@@ -9,9 +9,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestFinParDureeMax : une exécution arrêtée par duree_max (code -2)
-// donne un motif traduit avec la durée, pas la dernière ligne du script
-// (« Terminated » de sh), qui reste dans la sortie, une seule fois.
+// TestFinParDureeMax: an execution stopped by duree_max (code -2) gives a
+// translated reason with the duration, not the script's last line
+// ("Terminated" from sh), which stays in the output, only once.
 func TestFinParDureeMax(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
@@ -34,8 +34,8 @@ func TestFinParDureeMax(t *testing.T) {
 		}
 	}
 
-	// Exécution locale (page du boîtier, menu SSH) : la duree_max du script
-	// (aucune pour diagnostic : le plafond de 4 h).
+	// Local execution (box page, SSH menu): the script's duree_max (none for
+	// diagnostic: the 4 h ceiling).
 	b.recevoir(1, agentproto.TExecutionLocale, agentproto.ExecutionLocale{ID: "l-0000000000d1", Slug: "diagnostic", Version: "1.0.0",
 		Technicien: "tech-boitier", Origine: agentproto.OrigineSSH, Code: agentproto.CodeDureeMax, DerniereErreur: "Terminated"})
 	if err := b.d.DB.QueryRow(`SELECT derniere_erreur FROM executions WHERE id = 'l-0000000000d1'`).Scan(&erreur); err != nil || erreur != "executions.end.max_duration|4 h" {
@@ -43,7 +43,7 @@ func TestFinParDureeMax(t *testing.T) {
 	}
 }
 
-// TestDureeLisible : minutes, heures, secondes, comme on les dit.
+// TestDureeLisible: minutes, hours, seconds, as one says them.
 func TestDureeLisible(t *testing.T) {
 	for d, attendu := range map[string]string{"30m": "30 min", "4h": "4 h", "1h30m": "1 h 30 min", "45s": "45 s", "90s": "1 min 30 s"} {
 		if v := dureeLisible(mustDuree(d)); v != attendu {

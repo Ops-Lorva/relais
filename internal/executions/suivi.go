@@ -25,18 +25,18 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// États d'une exécution (colonne etat).
+// States of an execution (etat column).
 const (
-	EtatPreparation = "preparation" // fichiers en préparation sur le boîtier
+	EtatPreparation = "preparation" // files being prepared on the box
 	EtatEnCours     = "encours"
 	EtatOK          = "ok"
 	EtatEchec       = "echec"
 	EtatAnnulee     = "annulee"
-	EtatInterrompue = "interrompue" // hub arrêté, boîtier perdu
+	EtatInterrompue = "interrompue" // hub stopped, box lost
 )
 
-// Erreurs posées par le hub (colonne derniere_erreur) : clés de
-// traduction ; les autres viennent du boîtier, déjà masquées.
+// Errors set by the hub (derniere_erreur column): translation keys; the
+// others come from the box, already masked.
 const (
 	erreurDelai      = "executions.end.timeout"
 	erreurInterrompu = "executions.end.interrupted"
@@ -45,57 +45,58 @@ const (
 )
 
 const (
-	// lignesMemoire : lignes gardées en mémoire par exécution pour le
-	// suivi en direct ; lignesGardees : lignes gardées, chiffrées, à la fin.
+	// lignesMemoire: lines kept in memory per execution for live tracking;
+	// lignesGardees: lines kept, encrypted, at the end.
 	lignesMemoire = 2000
 	lignesGardees = 5000
-	// dossierSorties range les sorties chiffrées sous <Donnees>.
+	// dossierSorties files the encrypted outputs under <Donnees>.
 	dossierSorties = "executions"
-	// intervalleVeille espace les commentaires qui gardent un flux SSE ouvert.
+	// intervalleVeille spaces the comments that keep an SSE stream open.
 	intervalleVeille = 25 * time.Second
 )
 
-// Délais du hub ; remplacés par les tests. delaiPreparation borne
-// l'attente des fichiers ; margeFin s'ajoute à duree_max avant que le hub
-// ne clôse une exécution sans fin (boîtier perdu).
+// Hub timeouts; replaced by the tests. delaiPreparation bounds the wait
+// for files; margeFin is added to duree_max before the hub closes an
+// execution without an end (box lost).
 var (
 	delaiPreparation = 30 * time.Minute
 	margeFin         = 10 * time.Minute
 	delaiListe       = 10 * time.Second
 )
 
-// hub tient les exécutions en cours, le temps de relayer leur suivi.
+// hub holds the executions in progress, for as long as it relays their
+// tracking.
 type hub struct {
 	d *app.Deps
 
 	mu      sync.Mutex
 	enCours map[string]*execution
-	listes  map[string]chan agentproto.Liste // lister en attente, par id
-	lues    map[cleListe]listeLue            // listes lues, par boîtier, script et champ
-	lect    *lectures                        // interfaces et VLAN lus par « Lire »
+	listes  map[string]chan agentproto.Liste // pending lister, by id
+	lues    map[cleListe]listeLue            // lists read, by box, script and field
+	lect    *lectures                        // interfaces and VLANs read by "Lire"
 }
 
-// execution est une exécution du hub en cours sur un boîtier.
+// execution is a hub execution in progress on a box.
 type execution struct {
 	id        string
 	boitierID int64
-	script    string // « slug version », pour le journal et l'événement
+	script    string // "slug version", for the log and the event
 	lanceur   *app.Utilisateur
 
 	mu       sync.Mutex
 	minuteur *time.Timer
-	// envoi est la demande à envoyer quand les fichiers sont prêts ;
-	// secrets compris, gardée en mémoire seulement, effacée à l'envoi.
+	// envoi is the request to send when the files are ready; secrets
+	// included, kept in memory only, cleared on sending.
 	envoi   *agentproto.ExecutionLancer
-	attente map[int64]bool // fichiers de la bibliothèque attendus
-	duree   time.Duration  // duree_max du script
+	attente map[int64]bool // library files awaited
+	duree   time.Duration  // the script's duree_max
 	etat    string
 	etapes  map[int]agentproto.ExecutionEtat
-	lignes  []string // les lignesMemoire dernières
-	perdues int      // lignes retirées du début de lignes
-	toutes  []string // les lignesGardees dernières, gardées à la fin
+	lignes  []string // the last lignesMemoire
+	perdues int      // lines removed from the start of lignes
+	toutes  []string // the last lignesGardees, kept at the end
 	fini    bool
-	signal  chan struct{} // fermé, puis remplacé, à chaque changement
+	signal  chan struct{} // closed, then replaced, at each change
 }
 
 func nouveauHub(d *app.Deps) *hub {
@@ -103,34 +104,34 @@ func nouveauHub(d *app.Deps) *hub {
 		lect: nouvellesLectures(time.Now)}
 }
 
-// nouvelID rend un identifiant d'exécution du hub (IDExecutionValide).
+// nouvelID returns a hub execution identifier (IDExecutionValide).
 func nouvelID() string {
 	var b [8]byte
 	rand.Read(b[:])
 	return "h-" + hex.EncodeToString(b[:])
 }
 
-// prevenir réveille les suivis ; e.mu tenu.
+// prevenir wakes up the trackers; e.mu held.
 func (e *execution) prevenir() {
 	close(e.signal)
 	e.signal = make(chan struct{})
 }
 
-// clore clôt les exécutions qu'un hub arrêté a laissées en cours.
+// clore closes the executions a stopped hub left in progress.
 func (h *hub) clore(ctx context.Context) error {
 	_, err := h.d.DB.ExecContext(ctx, `UPDATE executions SET etat = ?, fin = ?, derniere_erreur = ? WHERE origine = 'hub' AND etat IN (?, ?)`,
 		EtatInterrompue, time.Now().Unix(), erreurInterrompu, EtatPreparation, EtatEnCours)
 	return err
 }
 
-// inscrire garde e parmi les exécutions en cours.
+// inscrire keeps e among the executions in progress.
 func (h *hub) inscrire(e *execution) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.enCours[e.id] = e
 }
 
-// execution rend l'exécution en cours id du boîtier, ou nil.
+// execution returns the box's execution in progress id, or nil.
 func (h *hub) execution(boitierID int64, id string) *execution {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -148,8 +149,8 @@ func (h *hub) envoyer(boitierID int64, t string, v any) error {
 	return h.d.Agents.Envoyer(boitierID, m)
 }
 
-// demarrer envoie execution.lancer (fichiers prêts) et arme le délai de
-// fin ; les secrets quittent la mémoire du hub.
+// demarrer sends execution.lancer (files ready) and arms the end timeout;
+// the secrets leave the hub's memory.
 func (h *hub) demarrer(e *execution, duree time.Duration) {
 	e.mu.Lock()
 	l := e.envoi
@@ -179,9 +180,8 @@ func (h *hub) demarrer(e *execution, duree time.Duration) {
 	}
 }
 
-// recevoirEtat garde l'avancement d'une étape. Les messages d'un boîtier
-// sont traités chacun à part : une étape finie (ok, ko) ne revient pas en
-// cours.
+// recevoirEtat keeps a step's progress. A box's messages are each handled
+// separately: a finished step (ok, ko) does not go back to in progress.
 func (h *hub) recevoirEtat(boitierID int64, m agentproto.Message) {
 	var et agentproto.ExecutionEtat
 	if err := m.Lire(&et); err != nil || et.Etape < 1 || et.Etape > 1000 {
@@ -205,7 +205,7 @@ func (h *hub) recevoirEtat(boitierID int64, m agentproto.Message) {
 	}
 }
 
-// listeEtapes rend les étapes connues dans l'ordre.
+// listeEtapes returns the known steps in order.
 func listeEtapes(m map[int]agentproto.ExecutionEtat) []agentproto.ExecutionEtat {
 	l := make([]agentproto.ExecutionEtat, 0, len(m))
 	for _, e := range m {
@@ -215,7 +215,7 @@ func listeEtapes(m map[int]agentproto.ExecutionEtat) []agentproto.ExecutionEtat 
 	return l
 }
 
-// recevoirSortie relaie des lignes déjà masquées par l'agent.
+// recevoirSortie relays lines already masked by the agent.
 func (h *hub) recevoirSortie(boitierID int64, m agentproto.Message) {
 	var s agentproto.ExecutionSortie
 	if err := m.Lire(&s); err != nil {
@@ -246,7 +246,8 @@ func (h *hub) recevoirSortie(boitierID int64, m agentproto.Message) {
 	e.prevenir()
 }
 
-// recevoirFin clôt une exécution selon le code rendu par le boîtier.
+// recevoirFin closes an execution according to the code returned by the
+// box.
 func (h *hub) recevoirFin(boitierID int64, m agentproto.Message) {
 	var f agentproto.ExecutionFin
 	if err := m.Lire(&f); err != nil {
@@ -261,8 +262,8 @@ func (h *hub) recevoirFin(boitierID int64, m agentproto.Message) {
 	case agentproto.CodeInterrompu:
 		etat = EtatInterrompue
 	case agentproto.CodeDureeMax:
-		// La dernière ligne du script tué (« Terminated » de sh) n'est
-		// pas un motif ; elle reste dans la sortie.
+		// The killed script's last line ("Terminated" from sh) is not a reason;
+		// it stays in the output.
 		var duree time.Duration
 		if e := h.execution(boitierID, f.ID); e != nil {
 			e.mu.Lock()
@@ -274,8 +275,8 @@ func (h *hub) recevoirFin(boitierID int64, m agentproto.Message) {
 	h.finir(boitierID, f.ID, f, etat, f.DerniereErreur)
 }
 
-// erreurDureeMax rend le motif d'un arrêt par duree_max (colonne
-// derniere_erreur), avec la durée si elle est connue.
+// erreurDureeMax returns the reason of a stop by duree_max
+// (derniere_erreur column), with the duration if it is known.
 func erreurDureeMax(duree time.Duration) string {
 	if duree <= 0 {
 		return "executions.end.max_duration_unknown"
@@ -283,7 +284,7 @@ func erreurDureeMax(duree time.Duration) string {
 	return "executions.end.max_duration|" + dureeLisible(duree)
 }
 
-// dureeLisible rend d comme on la dit : « 30 min », « 1 h 30 min », « 45 s ».
+// dureeLisible returns d as one says it: "30 min", "1 h 30 min", "45 s".
 func dureeLisible(d time.Duration) string {
 	h, m, s := int(d/time.Hour), int(d%time.Hour/time.Minute), int(d%time.Minute/time.Second)
 	var l []string
@@ -299,9 +300,9 @@ func dureeLisible(d time.Duration) string {
 	return strings.Join(l, " ")
 }
 
-// finir clôt l'exécution en cours id du boîtier : sortie chiffrée, état,
-// suivis prévenus, événement execution.echec. Rend faux si elle n'était
-// pas en cours.
+// finir closes the box's execution in progress id: encrypted output,
+// state, trackers notified, execution.echec event. Returns false if it
+// was not in progress.
 func (h *hub) finir(boitierID int64, id string, f agentproto.ExecutionFin, etat, erreur string) bool {
 	h.mu.Lock()
 	e := h.enCours[id]
@@ -352,7 +353,7 @@ func (h *hub) finir(boitierID int64, id string, f agentproto.ExecutionFin, etat,
 	return true
 }
 
-// signalerEchec publie execution.echec.
+// signalerEchec publishes execution.echec.
 func (h *hub) signalerEchec(boitierID int64, id, script string, u *app.Utilisateur, erreur string) {
 	ev := evenements.Evenement{Type: evenements.ExecutionEchec, BoitierID: &boitierID,
 		Detail: map[string]string{"execution": id, "script": script}}
@@ -385,8 +386,8 @@ func nulSiVide(s string) any {
 	return s
 }
 
-// ecrireSortie chiffre les lignes sous <Donnees>/executions/<boîtier>/
-// <id>.log.rlv et rend ce chemin relatif ; aucune ligne : "".
+// ecrireSortie encrypts the lines under <Donnees>/executions/<boîtier>/
+// <id>.log.rlv and returns that relative path; no line: "".
 func ecrireSortie(d *app.Deps, boitierID int64, id string, lignes []string) (string, error) {
 	if len(lignes) == 0 {
 		return "", nil
@@ -421,7 +422,7 @@ func ecrireSortie(d *app.Deps, boitierID int64, id string, lignes []string) (str
 	return chemin, nil
 }
 
-// lireSortie déchiffre la sortie gardée d'une exécution.
+// lireSortie decrypts an execution's kept output.
 func lireSortie(d *app.Deps, chemin string) ([]string, error) {
 	if chemin == "" {
 		return nil, nil
@@ -442,8 +443,8 @@ func lireSortie(d *app.Deps, chemin string) ([]string, error) {
 	return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n"), nil
 }
 
-// annuler sert POST /executions/{exec}/cancel : execution.annuler au
-// boîtier, ou fin immédiate d'une exécution encore en préparation.
+// annuler serves POST /executions/{exec}/cancel: execution.annuler to the
+// box, or immediate end of an execution still being prepared.
 func (h *hub) annuler(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	x, ok := h.executionVisible(w, r)
@@ -471,10 +472,10 @@ func (h *hub) annuler(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/executions/"+x.ID, http.StatusSeeOther)
 }
 
-// flux sert GET /executions/{exec}/events en text/event-stream : un
-// événement « etape » (JSON) par étape, « ligne » par ligne de sortie,
-// « etat » au passage de la préparation au lancement, puis « fin ». Une
-// exécution finie rend « fin » tout de suite.
+// flux serves GET /executions/{exec}/events as text/event-stream: one
+// "etape" event (JSON) per step, "ligne" per output line, "etat" on the
+// switch from preparation to launch, then "fin". A finished execution
+// returns "fin" at once.
 func (h *hub) flux(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	x, ok := h.executionVisible(w, r)
@@ -495,7 +496,7 @@ func (h *hub) flux(w http.ResponseWriter, r *http.Request) {
 	}
 	veille := time.NewTicker(intervalleVeille)
 	defer veille.Stop()
-	curseur := 0 // lignes déjà envoyées, depuis le début de l'exécution
+	curseur := 0 // lines already sent, since the start of the execution
 	vues := map[int]agentproto.ExecutionEtat{}
 	etat := ""
 	for {

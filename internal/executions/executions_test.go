@@ -25,18 +25,18 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// Utilisateurs du banc : Léa voit le site 1, Marc le site 2, Bruno est admin.
+// Bench users: Léa sees site 1, Marc site 2, Bruno is admin.
 var (
 	lea   = &app.Utilisateur{ID: 1, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
 	marc  = &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{2}}
 	bruno = &app.Utilisateur{ID: 3, Nom: "Bruno", Role: "admin"}
 )
 
-// Scripts du banc, tous signés.
+// Bench scripts, all signed.
 const (
-	scriptDiag      = 10 // besoin aucun, paramètres simples, depose
-	scriptSauvegard = 11 // besoin equipement, identifiant et mot de passe
-	scriptMaj       = 12 // fichier filtré ios
+	scriptDiag      = 10 // need aucun, simple parameters, depose
+	scriptSauvegard = 11 // need equipement, credential and password
+	scriptMaj       = 12 // file filtered ios
 	scriptPorts     = 13 // source: script
 )
 
@@ -128,11 +128,11 @@ func nouveauBanc(t *testing.T) *banc {
 		`INSERT INTO ports_console (boitier_id, port_id, nom) VALUES (1, 'console1', 'sw-coeur'), (1, 'console2', '')`,
 		`INSERT INTO archive_equipements (serie, nom, modele, adresse_gestion, boitier_id, site_id) VALUES ('FOC1', 'sw-coeur', 'C9200', '192.0.2.2', 1, 1),
 			('FOC2', 'sw-est', 'C9200', '198.51.100.2', 2, 2)`,
-		// Adresse de sw-coeur ajoutée à la main : déclarée (une adresse lue,
-		// même en console, ne l'est plus).
+		// sw-coeur's address added by hand: declared (an address read, even on
+		// the console, no longer is).
 		`INSERT INTO archive_equipement_connexions (equipement_id, type, boitier_id, adresse, source, declaree)
 			SELECT id, 'ssh', 1, '192.0.2.2', 'manuel', 1 FROM archive_equipements WHERE serie = 'FOC1'`,
-		// Refonte 0.7 : la règle du coffre lit connexions_declarees.
+		// 0.7 redesign: the vault rule reads connexions_declarees.
 		`INSERT INTO connexions_declarees (boitier_id, type, adresse, ajoutee_le) VALUES (1, 'ssh', '192.0.2.2', 0)`,
 	} {
 		if _, err := d.DB.Exec(q); err != nil {
@@ -169,7 +169,7 @@ func nouveauBanc(t *testing.T) *banc {
 	return b
 }
 
-// identifiant crée un identifiant scellé et rend son id.
+// identifiant creates a sealed credential and returns its id.
 func (b *banc) identifiant(nom, portee string, site, boitier any, port any, user, mdp string) int64 {
 	b.t.Helper()
 	u, _ := b.d.Cles.Sceller([]byte(user))
@@ -220,7 +220,7 @@ func poster(h http.Handler, chemin string, v url.Values) *httptest.ResponseRecor
 	return servir(h, r)
 }
 
-// lancer lance le script comme u et rend l'id de l'exécution.
+// lancer launches the script as u and returns the execution's id.
 func (b *banc) lancer(u *app.Utilisateur, boitier, script int64, v url.Values) string {
 	b.t.Helper()
 	w := poster(b.hub(u), fmt.Sprintf("/devices/%d/scripts/%d", boitier, script), v)
@@ -234,7 +234,7 @@ func (b *banc) lancer(u *app.Utilisateur, boitier, script int64, v url.Values) s
 	return id
 }
 
-// envois rend les messages de type t envoyés, décodés dans T.
+// envois returns the sent messages of type t, decoded into T.
 func envois[T any](b *banc, t string) []T {
 	b.t.Helper()
 	var l []T
@@ -284,7 +284,7 @@ func (b *banc) journal(action string) []string {
 	return l
 }
 
-// evenements attend puis rend les événements de type t publiés.
+// evenements waits then returns the published events of type t.
 func (b *banc) evenements(t evenements.Type, n int) []evenements.Evenement {
 	b.t.Helper()
 	limite := time.Now().Add(3 * time.Second)
@@ -361,10 +361,9 @@ func attendre(t *testing.T, ev <-chan evenementSSE, nom string) evenementSSE {
 	}
 }
 
-// TestFormulaireRendu : le formulaire suit le manifeste (types, défauts,
-// visible_si), la destination n'apparaît que pour depose, la connexion
-// propose ports, équipements du site et scan ; un identifiant de port est
-// proposé.
+// TestFormulaireRendu: the form follows the manifest (types, defaults,
+// visible_si), the destination only appears for depose, the connection
+// offers ports, site devices and scan; a port credential is offered.
 func TestFormulaireRendu(t *testing.T) {
 	b := nouveauBanc(t)
 	w := obtenir(b.hub(lea), "/devices/1/scripts/10")
@@ -397,7 +396,7 @@ func TestFormulaireRendu(t *testing.T) {
 			t.Errorf("formulaire avec %q", refuse)
 		}
 	}
-	// Script inconnu ou non signé : 404.
+	// Unknown or unsigned script: 404.
 	if _, err := b.d.DB.Exec(`INSERT INTO scripts (id, slug, nom, version, public, manifeste, etat) VALUES (20, 'brouillon', 'Brouillon', '1', 'client', ?, 'brouillon')`,
 		manifestes[scriptDiag]); err != nil {
 		t.Fatal(err)
@@ -405,7 +404,7 @@ func TestFormulaireRendu(t *testing.T) {
 	if w := obtenir(b.hub(lea), "/devices/1/scripts/20"); w.Code != http.StatusNotFound {
 		t.Fatalf("script non signé : %d", w.Code)
 	}
-	// Page des scripts du boîtier et choix du boîtier depuis un script.
+	// The box's scripts page and choosing the box from a script.
 	corps = obtenir(b.hub(lea), "/devices/1/scripts").Body.String()
 	if !strings.Contains(corps, `href="/devices/1/terminal?c=console1&amp;s=11&amp;side=form"`) || strings.Contains(corps, "Brouillon") {
 		t.Errorf("page des scripts : %s", corps)
@@ -420,10 +419,10 @@ func TestFormulaireRendu(t *testing.T) {
 	}
 }
 
-// TestLancerSurVersTerminal : « Lancer sur » (choix du boîtier) mène au
-// panneau du script dans le terminal du boîtier, ou à son formulaire de
-// lancement s'il ne vise pas d'équipement (aucune console à ouvrir) ; un
-// boîtier invisible ou illisible ne mène nulle part.
+// TestLancerSurVersTerminal: "Lancer sur" (box choice) leads to the
+// script's panel in the box's terminal, or to its launch form if it does
+// not target a device (no console to open); an invisible or unreadable
+// box leads nowhere.
 func TestLancerSurVersTerminal(t *testing.T) {
 	b := nouveauBanc(t)
 	w := obtenir(b.hub(lea), "/scripts/11/runs/new?boitier=1")
@@ -445,8 +444,8 @@ func TestLancerSurVersTerminal(t *testing.T) {
 	}
 }
 
-// TestFormulaireInvalide : un formulaire invalide ne lance rien et se
-// réaffiche avec ses erreurs, sans mot de passe.
+// TestFormulaireInvalide: an invalid form launches nothing and is
+// redisplayed with its errors, without a password.
 func TestFormulaireInvalide(t *testing.T) {
 	b := nouveauBanc(t)
 	w := poster(b.hub(lea), "/devices/1/scripts/10", url.Values{"cible": {"pas-une-ip"}, "mode": {"rapide"}})
@@ -468,10 +467,10 @@ func TestFormulaireInvalide(t *testing.T) {
 	}
 }
 
-// TestLancement : execution.lancer porte le script signé, les paramètres
-// validés, la connexion et la destination ; la ligne executions
-// (local = 0, origine hub) existe avant, pour que le boîtier puisse
-// télécharger un script non publié chez lui (décision 6).
+// TestLancement: execution.lancer carries the signed script, the
+// validated parameters, the connection and the destination; the
+// executions row (local = 0, hub origin) exists before, so that the box
+// can download a script not published on it (decision 6).
 func TestLancement(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}, "detail": {"on"}, "profondeur": {"3"}, "_destination": {"bibliotheque"}})
@@ -499,8 +498,8 @@ func TestLancement(t *testing.T) {
 	}
 }
 
-// TestAgentSansScripts : un agent antérieur à 0.5.0 est refusé avec un
-// message clair, rien n'est envoyé.
+// TestAgentSansScripts: an agent older than 0.5.0 is refused with a clear
+// message, nothing is sent.
 func TestAgentSansScripts(t *testing.T) {
 	b := nouveauBanc(t)
 	w := poster(b.hub(lea), "/devices/3/scripts/10", url.Values{"cible": {"192.0.2.1"}})
@@ -516,9 +515,9 @@ func TestAgentSansScripts(t *testing.T) {
 	}
 }
 
-// TestSecretsJamaisGardes : identifiant et mot de passe partent dans
-// Secrets seulement ; ni la base, ni le journal, ni la sortie gardée, ni
-// la page ne les contiennent.
+// TestSecretsJamaisGardes: credential and password only go out in
+// Secrets; neither the database, nor the log, nor the kept output, nor
+// the page contain them.
 func TestSecretsJamaisGardes(t *testing.T) {
 	b := nouveauBanc(t)
 	cle := b.identifiant("console1-admin", "port", nil, 1, "console1", "admin-secret", "MdpCoffre42")
@@ -585,8 +584,8 @@ func TestSecretsJamaisGardes(t *testing.T) {
 	}
 }
 
-// TestIdentifiantHorsChoix : un identifiant d'un autre site, ou d'un autre
-// port, est refusé : Secrets ne le vérifie pas.
+// TestIdentifiantHorsChoix: a credential of another site, or of another
+// port, is refused: Secrets does not check it.
 func TestIdentifiantHorsChoix(t *testing.T) {
 	b := nouveauBanc(t)
 	autreSite := b.identifiant("est", "site", 2, nil, nil, "u", "p")
@@ -605,7 +604,7 @@ func TestIdentifiantHorsChoix(t *testing.T) {
 	}
 }
 
-// TestElevation : un script qui joint un équipement exige l'élévation.
+// TestElevation: a script that reaches a device requires elevation.
 func TestElevation(t *testing.T) {
 	b := nouveauBanc(t)
 	cle := b.identifiant("g", "site", 1, nil, nil, "u", "p")
@@ -617,15 +616,15 @@ func TestElevation(t *testing.T) {
 	if len(envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)) != 0 {
 		t.Fatal("lancé sans élévation")
 	}
-	// Un script sans équipement ni identifiant n'en demande pas.
+	// A script without a device or a credential does not ask for it.
 	if w := poster(h, "/devices/1/scripts/10", url.Values{"cible": {"192.0.2.1"}}); w.Code != http.StatusSeeOther {
 		t.Fatalf("diagnostic : %d", w.Code)
 	}
 }
 
-// TestFichierPrepareAvant : un paramètre fichier est vérifié
-// (FichierVisible), préparé sur le boîtier, et execution.lancer n'attend
-// que fichier.pret ; un fichier d'un dossier de site invisible est refusé.
+// TestFichierPrepareAvant: a file parameter is checked (FichierVisible),
+// prepared on the box, and execution.lancer only waits for fichier.pret;
+// a file from an invisible site folder is refused.
 func TestFichierPrepareAvant(t *testing.T) {
 	b := nouveauBanc(t)
 	for _, q := range []string{
@@ -655,7 +654,7 @@ func TestFichierPrepareAvant(t *testing.T) {
 	if l := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer); len(l) != 0 || b.etat(id) != EtatPreparation {
 		t.Fatalf("lancé avant fichier.pret : %+v, %s", l, b.etat(id))
 	}
-	b.recevoir(2, agentproto.TFichierPret, agentproto.FichierPret{ID: 5}) // autre boîtier : rien
+	b.recevoir(2, agentproto.TFichierPret, agentproto.FichierPret{ID: 5}) // other box: nothing
 	if len(envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)) != 0 {
 		t.Fatal("lancé par le fichier d'un autre boîtier")
 	}
@@ -665,7 +664,7 @@ func TestFichierPrepareAvant(t *testing.T) {
 		t.Fatalf("lancement %+v, %s", l, b.etat(id))
 	}
 
-	// Un fichier en erreur clôt l'exécution.
+	// A file in error closes the execution.
 	id = b.lancer(lea, 1, scriptMaj, url.Values{"image": {"5"}})
 	b.recevoir(1, agentproto.TFichierErreur, agentproto.FichierErreur{ID: 5, Raison: "place insuffisante"})
 	if b.etat(id) != EtatEchec {
@@ -673,9 +672,9 @@ func TestFichierPrepareAvant(t *testing.T) {
 	}
 }
 
-// TestFichierSensibleEleve : un fichier d'un dossier sensible passé en
-// paramètre exige l'élévation, même pour un script qui n'en demande pas ;
-// il ne part que vers un boîtier de son site, et l'envoi est journalisé.
+// TestFichierSensibleEleve: a file from a sensitive folder passed as a
+// parameter requires elevation, even for a script that does not ask for
+// it; it only goes to a box of its site, and the sending is logged.
 func TestFichierSensibleEleve(t *testing.T) {
 	b := nouveauBanc(t)
 	for _, q := range []string{
@@ -710,8 +709,8 @@ func TestFichierSensibleEleve(t *testing.T) {
 	}
 }
 
-// TestConfigSansSiteNonProposee : une configuration d'un boîtier sans site
-// (dossier sensible sans site) n'est proposée qu'aux admins.
+// TestConfigSansSiteNonProposee: a configuration of a box without a site
+// (sensitive folder without a site) is only offered to admins.
 func TestConfigSansSiteNonProposee(t *testing.T) {
 	b := nouveauBanc(t)
 	for _, q := range []string{
@@ -731,8 +730,8 @@ func TestConfigSansSiteNonProposee(t *testing.T) {
 	}
 }
 
-// TestSuiviDirect : étapes, lignes et fin relayées en SSE ; la sortie est
-// gardée chiffrée et relue sur la page.
+// TestSuiviDirect: steps, lines and end relayed over SSE; the output is
+// kept encrypted and read back on the page.
 func TestSuiviDirect(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
@@ -759,7 +758,7 @@ func TestSuiviDirect(t *testing.T) {
 	if lignes[0] != "ping 192.0.2.1" || lignes[2] != "de 192.0.2.1" {
 		t.Fatalf("lignes %q", lignes)
 	}
-	// Ligne chiffrée tant que l'exécution court : pas encore sur disque.
+	// Encrypted line while the execution runs: not yet on disk.
 	b.recevoir(1, agentproto.TExecutionEtat, agentproto.ExecutionEtat{ID: id, Etape: 2, Statut: agentproto.StatutKO, Message: "pas de passerelle"})
 	b.recevoir(1, agentproto.TExecutionFin, agentproto.ExecutionFin{ID: id, Code: 2, DerniereErreur: "passerelle muette", Debut: 100, Fin: 160})
 	attendre(t, ev, "fin")
@@ -784,13 +783,12 @@ func TestSuiviDirect(t *testing.T) {
 	if strings.Contains(corps, "intrus") {
 		t.Error("ligne d'un autre boîtier gardée")
 	}
-	// Une exécution finie rend « fin » tout de suite.
+	// A finished execution returns "fin" at once.
 	attendre(t, suivre(t, srv, c, "/executions/"+id+"/events"), "fin")
 }
 
-// TestRafaleAvantFin : sortie, étape puis fin arrivées d'une traite, dans
-// l'ordre (QA 0.5.0) : rien n'est perdu ; une ligne arrivée après la fin
-// est ignorée.
+// TestRafaleAvantFin: output, step then end arrived in one go, in order
+// (QA 0.5.0): nothing is lost; a line arrived after the end is ignored.
 func TestRafaleAvantFin(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
@@ -817,8 +815,8 @@ func TestRafaleAvantFin(t *testing.T) {
 	}
 }
 
-// TestAnnuler : « Annuler » envoie execution.annuler ; la fin -1 donne
-// l'état annulée, sans événement d'échec.
+// TestAnnuler: "Annuler" sends execution.annuler; end -1 gives the
+// cancelled state, without a failure event.
 func TestAnnuler(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
@@ -846,9 +844,9 @@ func TestAnnuler(t *testing.T) {
 	}
 }
 
-// TestHistoriqueFiltres : /executions liste les exécutions visibles,
-// filtrées par boîtier, script, utilisateur et état ; les exécutions
-// locales remontées y figurent.
+// TestHistoriqueFiltres: /executions lists the visible executions,
+// filtered by box, script, user and state; the reported local executions
+// appear there.
 func TestHistoriqueFiltres(t *testing.T) {
 	b := nouveauBanc(t)
 	a := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
@@ -890,7 +888,7 @@ func TestHistoriqueFiltres(t *testing.T) {
 	if !strings.Contains(corps, "julien") || !strings.Contains(corps, "hors ligne") {
 		t.Errorf("exécution locale : %s", corps)
 	}
-	// Remontée répétée : une seule ligne.
+	// Repeated report: a single row.
 	b.recevoir(1, agentproto.TExecutionLocale, agentproto.ExecutionLocale{ID: "l-0123456789ab", Slug: "diagnostic", Origine: agentproto.OrigineWeb})
 	var n int
 	b.d.DB.QueryRow(`SELECT COUNT(*) FROM executions WHERE id = 'l-0123456789ab'`).Scan(&n)
@@ -899,8 +897,8 @@ func TestHistoriqueFiltres(t *testing.T) {
 	}
 }
 
-// TestListerSource : la page du formulaire envoie lister, attend la liste
-// et la rend ; sans réponse, « Relire » est proposé.
+// TestListerSource: the form page sends lister, waits for the list and
+// renders it; without an answer, "Relire" is offered.
 func TestListerSource(t *testing.T) {
 	b := nouveauBanc(t)
 	delaiListe = 200 * time.Millisecond
@@ -926,7 +924,7 @@ func TestListerSource(t *testing.T) {
 			t.Errorf("formulaire sans %q", attendu)
 		}
 	}
-	// Liste gardée : pas de nouvelle lecture, et lancement accepté.
+	// List kept: no new read, and launch accepted.
 	obtenir(b.hub(lea), "/devices/1/scripts/13")
 	if n := len(envois[agentproto.Lister](b, agentproto.TListerValeurs)); n != 1 {
 		t.Fatalf("%d lectures", n)
@@ -935,7 +933,7 @@ func TestListerSource(t *testing.T) {
 	if x := envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer); len(x) != 1 || x[0].ID != id || x[0].Params["ports"] != "Gi1/0/1 Gi1/0/2" {
 		t.Fatalf("lancement %+v", x)
 	}
-	// Relire : nouvelle lecture, sans réponse → message et « Relire ».
+	// Relire: new read, without an answer → message and "Relire".
 	delaiListe = 50 * time.Millisecond
 	corps = obtenir(b.hub(lea), "/devices/1/scripts/13?reload=1").Body.String()
 	if n := len(envois[agentproto.Lister](b, agentproto.TListerValeurs)); n != 2 {
@@ -946,8 +944,8 @@ func TestListerSource(t *testing.T) {
 	}
 }
 
-// TestAutreSite : un technicien ne voit, ne lance, ne suit ni n'annule
-// rien sur le boîtier d'un autre site.
+// TestAutreSite: a technician neither sees, launches, follows nor cancels
+// anything on the box of another site.
 func TestAutreSite(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
@@ -963,15 +961,15 @@ func TestAutreSite(t *testing.T) {
 	if n := len(envois[agentproto.ExecutionLancer](b, agentproto.TExecutionLancer)); n != 1 {
 		t.Fatalf("%d lancements", n)
 	}
-	// Un message d'un autre boîtier pour cette exécution est ignoré.
+	// A message from another box for this execution is ignored.
 	b.recevoir(2, agentproto.TExecutionFin, agentproto.ExecutionFin{ID: id, Code: 0})
 	if b.etat(id) != EtatEnCours {
 		t.Fatalf("état %s", b.etat(id))
 	}
 }
 
-// TestEchecNotifie : un échec (hub ou exécution locale) publie
-// execution.echec avec l'exécution et le script.
+// TestEchecNotifie: a failure (hub or local execution) publishes
+// execution.echec with the execution and the script.
 func TestEchecNotifie(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
@@ -993,8 +991,8 @@ func TestEchecNotifie(t *testing.T) {
 	}
 }
 
-// TestCloreAuDemarrage : une exécution du hub laissée en cours par un hub
-// arrêté est interrompue au redémarrage.
+// TestCloreAuDemarrage: a hub execution left in progress by a stopped hub
+// is interrupted at restart.
 func TestCloreAuDemarrage(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
@@ -1004,7 +1002,7 @@ func TestCloreAuDemarrage(t *testing.T) {
 	}
 }
 
-// deposer envoie un dépôt comme le boîtier du jeton.
+// deposer sends a drop as the token's box.
 func deposer(h http.Handler, jeton, exec, nom, destination string, corps []byte, sha string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(http.MethodPost, "/agent/v1/depots", strings.NewReader(string(corps)))
 	r.RemoteAddr = "203.0.113.7:4000"
@@ -1022,8 +1020,8 @@ func somme(b []byte) string {
 	return fmt.Sprintf("%x", sha256.Sum256(b))
 }
 
-// TestDepots : codes de HandlerDepots, fichier gardé chiffré, rangé dans
-// le dossier du site avec les droits du lanceur, dans sa langue.
+// TestDepots: codes of HandlerDepots, file kept encrypted, filed in the
+// site's folder with the launcher's rights, in their language.
 func TestDepots(t *testing.T) {
 	b := nouveauBanc(t)
 	h := HandlerDepots(b.d)
@@ -1065,7 +1063,7 @@ func TestDepots(t *testing.T) {
 	if len(brut) == 0 || strings.Contains(string(brut), "Rapport") {
 		t.Fatal("dépôt absent ou en clair")
 	}
-	// Rangé dans « Results » (langue de Léa) : destination du lancement.
+	// Filed in "Results" (Léa's language): the launch's destination.
 	if fichier == nil {
 		t.Fatal("dépôt non rangé")
 	}
@@ -1074,7 +1072,7 @@ func TestDepots(t *testing.T) {
 	if dossier != "Results" {
 		t.Fatalf("rangé dans %q", dossier)
 	}
-	// Téléchargeable depuis la page (élévation : session passkey).
+	// Downloadable from the page (elevation: passkey session).
 	corps := obtenir(b.hub(lea), "/executions/"+id).Body.String()
 	if !strings.Contains(corps, "rapport réseau.md") {
 		t.Fatal("dépôt absent de la page")
@@ -1092,9 +1090,9 @@ func TestDepots(t *testing.T) {
 		t.Fatal("téléchargement sans élévation")
 	}
 
-	// Exécution locale encore inconnue : acceptée et gardée ; connue
-	// (execution.locale reçue), rangée dans le site seulement
-	// (dossier:<id> refusé, gardé quand même).
+	// Local execution still unknown: accepted and kept; known
+	// (execution.locale received), filed in the site only (dossier:<id>
+	// refused, kept anyway).
 	if w := deposer(h, "jeton-1", "l-00000000000f", "c.md", "site", rapport, somme(rapport)); w.Code != http.StatusCreated {
 		t.Fatalf("local inconnue : %d", w.Code)
 	}
@@ -1119,9 +1117,9 @@ func TestDepots(t *testing.T) {
 	}
 }
 
-// TestFiltreIOSImageSysteme : filtre: ios propose les fichiers enregistrés
-// au type « Image système » de la bibliothèque (même correspondance que
-// les sources), pas un fichier d'un autre type.
+// TestFiltreIOSImageSysteme: filtre: ios offers the files recorded with
+// the library's "Image système" type (same matching as the sources), not
+// a file of another type.
 func TestFiltreIOSImageSysteme(t *testing.T) {
 	b := nouveauBanc(t)
 	for _, q := range []string{
@@ -1141,9 +1139,9 @@ func TestFiltreIOSImageSysteme(t *testing.T) {
 	}
 }
 
-// TestExecutionsFiltres : /executions est l'onglet Exécutions de la
-// section Scripts : puces d'état comptées, listes boîtier, script et
-// lancé par envoyées au changement ; la fiche revient à la liste.
+// TestExecutionsFiltres: /executions is the Executions tab of the Scripts
+// section: state chips counted, box, script and launched-by lists sent on
+// change; the sheet goes back to the list.
 func TestExecutionsFiltres(t *testing.T) {
 	b := nouveauBanc(t)
 	a := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})

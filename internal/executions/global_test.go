@@ -11,12 +11,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestIdentifiantPourSansGlobal (red team J6) : un appareil branché sur
-// un port console ne récolte jamais l'identifiant global. La relecture
-// automatique, « Relire » et « Supprimer » (IdentifiantPour) ne prennent
-// que les portées port, boîtier, site ; le dernier identifiant utilisé
-// sur la connexion n'est pas repris s'il est global ; sans identifiant
-// de ces portées, aucun.
+// TestIdentifiantPourSansGlobal (red team J6): a device plugged into a
+// console port never harvests the global credential. The automatic
+// reread, "Relire" and "Supprimer" (IdentifiantPour) only take the port,
+// box, site scopes; the last credential used on the connection is not
+// taken up if it is global; without a credential of these scopes, none.
 func TestIdentifiantPourSansGlobal(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
@@ -25,7 +24,7 @@ func TestIdentifiantPourSansGlobal(t *testing.T) {
 	if id, err := IdentifiantPour(ctx, b.d, 1, scriptSauvegard, "console:console1"); err != nil || id != 0 {
 		t.Fatalf("global seul : %d %v", id, err)
 	}
-	// Le global, choisi par un humain sur cette connexion, n'est pas repris.
+	// The global one, chosen by a human on this connection, is not taken up.
 	if _, err := b.d.DB.Exec(`INSERT INTO executions (id, boitier_id, site_id, slug, version, origine, connexion, identifiant_id, etat, debut)
 		VALUES ('h-0000000000000001', 1, 1, 'sauvegarde', '2.0.0', 'hub', 'console:console1', ?, 'ok', 1)`, g); err != nil {
 		t.Fatal(err)
@@ -38,7 +37,7 @@ func TestIdentifiantPourSansGlobal(t *testing.T) {
 		t.Fatalf("site attendu (%d) : %d %v", nord, id, err)
 	}
 
-	// Relecture automatique ou demandée : jamais le global.
+	// Automatic or requested reread: never the global one.
 	b2 := nouveauBanc(t)
 	b2.publierTous(scriptSauvegard)
 	b2.identifiant("admin-global", "global", nil, nil, nil, "admin-global", "MotDePasseDuCoffre")
@@ -54,10 +53,10 @@ func TestIdentifiantPourSansGlobal(t *testing.T) {
 	}
 }
 
-// TestLancerSystemeRefuseGlobal (red team J6) : une relecture
-// automatique (DeclencheurSysteme) n'emporte jamais un identifiant global,
-// même si on le lui passe. Depuis la 0.7, une opération préparée non plus
-// (identifiants.SecretsPour refuse tout global : TestSecretsSysteme).
+// TestLancerSystemeRefuseGlobal (red team J6): an automatic reread
+// (DeclencheurSysteme) never carries a global credential, even if it is
+// passed one. Since 0.7, a prepared operation neither
+// (identifiants.SecretsPour refuses any global: TestSecretsSysteme).
 func TestLancerSystemeRefuseGlobal(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publierTous(scriptSauvegard)
@@ -71,10 +70,10 @@ func TestLancerSystemeRefuseGlobal(t *testing.T) {
 	}
 }
 
-// TestFormulaireSansGlobal (red team J6, refonte 0.7) : dans le
-// formulaire de lancement, un global, archivé ou non, n'est jamais
-// proposé ; posté quand même, il est refusé et ne part pas. L'identifiant
-// du site est proposé par défaut.
+// TestFormulaireSansGlobal (red team J6, 0.7 redesign): in the launch
+// form, a global one, archived or not, is never offered; posted anyway,
+// it is refused and does not go out. The site's credential is offered by
+// default.
 func TestFormulaireSansGlobal(t *testing.T) {
 	b := nouveauBanc(t)
 	g := b.identifiant("admin-global", "global", nil, nil, nil, "admin-global", "MotDePasseDuCoffre")

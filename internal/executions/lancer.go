@@ -26,24 +26,24 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// dureeMaxPlafond : duree_max d'un script, 4 h au plus (docs/en/scripts.md).
+// dureeMaxPlafond: a script's duree_max, 4 h at most (docs/en/scripts.md).
 const dureeMaxPlafond = 4 * time.Hour
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
-// boitier est un boîtier vu par un utilisateur.
+// boitier is a box as seen by a user.
 type boitier struct {
 	ID     int64
 	Nom    string
 	Site   string
 	siteID *int64
-	// SansScripts : l'agent annoncé précède agentproto.VersionAgentScripts
-	// et ignore les scripts.
+	// SansScripts: the announced agent predates
+	// agentproto.VersionAgentScripts and ignores the scripts.
 	SansScripts bool
 	EnLigne     bool
 }
 
-// Titre rend « Relais-04 · Clinique Nord » ou « Relais-04 ».
+// Titre returns "Relais-04 · Clinique Nord" or "Relais-04".
 func (b boitier) Titre() string {
 	if b.Site == "" {
 		return b.Nom
@@ -51,8 +51,8 @@ func (b boitier) Titre() string {
 	return b.Nom + " · " + b.Site
 }
 
-// lireBoitier lit le boîtier id s'il est visible par u ; ErrIntrouvable
-// sinon (absent, révoqué ou d'un autre site).
+// lireBoitier reads box id if it is visible to u; ErrIntrouvable
+// otherwise (absent, revoked or of another site).
 func (h *hub) lireBoitier(ctx context.Context, u *app.Utilisateur, id int64) (boitier, error) {
 	var b boitier
 	var site sql.NullInt64
@@ -75,8 +75,8 @@ func (h *hub) lireBoitier(ctx context.Context, u *app.Utilisateur, id int64) (bo
 	return b, nil
 }
 
-// boitierVisible lit le boîtier {id} de la requête ; absent ou invisible :
-// 404, déjà écrit.
+// boitierVisible reads the request's box {id}; absent or invisible: 404,
+// already written.
 func (h *hub) boitierVisible(w http.ResponseWriter, r *http.Request) (boitier, bool) {
 	ctx := r.Context()
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -96,7 +96,7 @@ func (h *hub) boitierVisible(w http.ResponseWriter, r *http.Request) (boitier, b
 	return b, true
 }
 
-// script est un script signé du catalogue.
+// script is a signed script of the catalog.
 type script struct {
 	ID                  int64
 	Nom, Slug, Version  string
@@ -104,11 +104,11 @@ type script struct {
 	m                   manifeste.Manifeste
 }
 
-// Etapes rend les étapes du manifeste.
+// Etapes returns the manifest's steps.
 func (s script) Etapes() []string { return s.m.Etapes }
 
-// Sensible dit si lancer le script exige l'élévation : il joint un
-// équipement (console ou réseau) ou prend un identifiant du coffre.
+// Sensible says whether launching the script requires elevation: it
+// reaches a device (console or network) or takes a vault credential.
 func (s script) Sensible() bool {
 	if slices.Contains(s.m.Besoin, "equipement") || slices.Contains(s.m.Besoin, "console") {
 		return true
@@ -116,7 +116,7 @@ func (s script) Sensible() bool {
 	return slices.ContainsFunc(s.m.Parametres, func(p manifeste.Parametre) bool { return p.Type == "identifiant" })
 }
 
-// requeteScripts lit les scripts signés non retirés du catalogue.
+// requeteScripts reads the signed, non-removed scripts of the catalog.
 const requeteScripts = `SELECT s.id, IFNULL(s.nom, ''), IFNULL(s.slug, ''), IFNULL(s.version, ''), IFNULL(s.public, ''), IFNULL(s.manifeste, '')
 	FROM scripts s WHERE s.retire_le IS NULL
 	AND EXISTS (SELECT 1 FROM signatures g WHERE g.type = 'script' AND g.objet_id = s.id AND g.sha256 IS NOT NULL)`
@@ -138,8 +138,8 @@ func scannerScript(sc interface{ Scan(...any) error }) (script, error) {
 	return s, nil
 }
 
-// lireScript lit le script signé id ; ErrIntrouvable s'il n'est pas signé,
-// retiré ou inconnu.
+// lireScript reads signed script id; ErrIntrouvable if it is not signed,
+// removed or unknown.
 func lireScript(ctx context.Context, d *app.Deps, id int64) (script, error) {
 	s, err := scannerScript(d.DB.QueryRowContext(ctx, requeteScripts+` AND s.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -148,7 +148,7 @@ func lireScript(ctx context.Context, d *app.Deps, id int64) (script, error) {
 	return s, err
 }
 
-// scriptsSignes rend les scripts signés, par nom puis version.
+// scriptsSignes returns the signed scripts, by name then version.
 func scriptsSignes(ctx context.Context, d *app.Deps) ([]script, error) {
 	rows, err := d.DB.QueryContext(ctx, requeteScripts+` ORDER BY s.nom COLLATE NOCASE, s.version, s.id`)
 	if err != nil {
@@ -167,7 +167,7 @@ func scriptsSignes(ctx context.Context, d *app.Deps) ([]script, error) {
 	return l, rows.Err()
 }
 
-// scriptDemande lit le script {script} de la requête ; 404 sinon.
+// scriptDemande reads the request's script {script}; 404 otherwise.
 func (h *hub) scriptDemande(w http.ResponseWriter, r *http.Request, valeur string) (script, bool) {
 	ctx := r.Context()
 	id, err := strconv.ParseInt(valeur, 10, 64)
@@ -187,7 +187,7 @@ func (h *hub) scriptDemande(w http.ResponseWriter, r *http.Request, valeur strin
 	return s, true
 }
 
-// dureeMax rend la duree_max du script, 4 h au plus.
+// dureeMax returns the script's duree_max, 4 h at most.
 func dureeMax(m manifeste.Manifeste) time.Duration {
 	d, err := time.ParseDuration(m.DureeMax)
 	if err != nil || d <= 0 || d > dureeMaxPlafond {
@@ -196,10 +196,10 @@ func dureeMax(m manifeste.Manifeste) time.Duration {
 	return d
 }
 
-// lancer sert POST /devices/{id}/scripts/{script} : valide le formulaire,
-// prépare les fichiers, lit les secrets et envoie execution.lancer. Un
-// script sensible (Sensible), ou un fichier d'un dossier sensible passé en
-// paramètre, exige l'élévation.
+// lancer serves POST /devices/{id}/scripts/{script}: validates the form,
+// prepares the files, reads the secrets and sends execution.lancer. A
+// sensitive script (Sensible), or a file from a sensitive folder passed as
+// a parameter, requires elevation.
 func (h *hub) lancer(w http.ResponseWriter, r *http.Request) {
 	b, ok := h.boitierVisible(w, r)
 	if !ok {
@@ -216,9 +216,9 @@ func (h *hub) lancer(w http.ResponseWriter, r *http.Request) {
 	h.lancerScript(w, r, b, s)
 }
 
-// fichierSensiblePoste dit si l'un des fichiers postés dans un paramètre
-// fichier du script est rangé dans un dossier sensible. Un fichier
-// invisible ou inconnu n'en est pas un ici : la validation le refuse.
+// fichierSensiblePoste says whether one of the files posted in a file
+// parameter of the script is filed in a sensitive folder. An invisible or
+// unknown file is not one here: the validation refuses it.
 func (h *hub) fichierSensiblePoste(r *http.Request, s script) bool {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -239,8 +239,8 @@ func (h *hub) fichierSensiblePoste(r *http.Request, s script) bool {
 	return false
 }
 
-// refus est un lancement refusé : code HTTP, message général, erreurs par
-// champ (clés i18n).
+// refus is a refused launch: HTTP code, general message, errors per field
+// (i18n keys).
 type refus struct {
 	code    int
 	message string
@@ -265,9 +265,9 @@ func (h *hub) lancerScript(w http.ResponseWriter, r *http.Request, b boitier, s 
 	}
 }
 
-// executerLancement valide les valeurs postées (formulaire analysé),
-// prépare et lance le script s sur b au nom de l'utilisateur ; rend l'id
-// de l'exécution, ou le refus à montrer.
+// executerLancement validates the posted values (parsed form), prepares
+// and launches script s on b in the user's name; returns the execution's
+// id, or the refusal to show.
 func (h *hub) executerLancement(r *http.Request, b boitier, s script, valeurs map[string][]string) (string, *refus, error) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -278,7 +278,7 @@ func (h *hub) executerLancement(r *http.Request, b boitier, s script, valeurs ma
 		return "", &refus{code: http.StatusConflict, message: i18n.TC(ctx, "executions.error.offline")}, nil
 	}
 	listes, _ := h.lireListes(ctx, b.ID, s.Slug, s.Version, s.m, false)
-	// Les listes lues sur l'équipement sont celles de la connexion postée.
+	// The lists read on the device are those of the posted connection.
 	champs, _, err := h.champs(ctx, u, b, s.m, listes, premiere(valeurs[formulaire.ChampConnexion]))
 	if err != nil {
 		return "", nil, err
@@ -309,14 +309,14 @@ func (h *hub) executerLancement(r *http.Request, b boitier, s script, valeurs ma
 
 func (r refus) Error() string { return r.message }
 
-// Champs d'un identifiant saisi à la main (comme sur la page locale du
-// boîtier), et variable de chacun (agentproto.VariableIdentifiant).
+// Fields of a credential entered by hand (as on the box's local page), and
+// the variable of each (agentproto.VariableIdentifiant).
 var champsManuels = []struct{ Suffixe, Variable string }{
 	{"__user", "USER"}, {"__pass", "PASS"}, {"__enable", "ENABLE"},
 }
 
-// identifiantsManuels rend, par champ identifiant Manuel, l'identifiant
-// saisi à la main (<id>__user, __pass, __enable), s'il a un utilisateur.
+// identifiantsManuels returns, per Manuel credential field, the credential
+// entered by hand (<id>__user, __pass, __enable), if it has a user.
 func identifiantsManuels(r *http.Request, champs []formulaire.Champ) map[string]map[string]string {
 	m := map[string]map[string]string{}
 	for _, c := range champs {
@@ -333,8 +333,8 @@ func identifiantsManuels(r *http.Request, champs []formulaire.Champ) map[string]
 	return m
 }
 
-// aValider rend les champs à valider : un identifiant saisi à la main
-// n'est pas choisi dans le coffre (son choix posté est ignoré).
+// aValider returns the fields to validate: a credential entered by hand is
+// not chosen from the vault (its posted choice is ignored).
 func aValider(champs []formulaire.Champ, manuels map[string]map[string]string, valeurs map[string][]string) []formulaire.Champ {
 	l := slices.Clone(champs)
 	for i, c := range l {
@@ -346,8 +346,8 @@ func aValider(champs []formulaire.Champ, manuels map[string]map[string]string, v
 	return l
 }
 
-// valeursPostees rend le formulaire posté ; une saisie libre
-// (<champ>__libre) remplace le choix de la liste.
+// valeursPostees returns the posted form; a free entry (<champ>__libre)
+// replaces the list's choice.
 func valeursPostees(r *http.Request) map[string][]string {
 	v := map[string][]string{}
 	for k, l := range r.PostForm {
@@ -364,7 +364,7 @@ func valeursPostees(r *http.Request) map[string][]string {
 	return v
 }
 
-// premiere rend la première valeur de l, "" sinon.
+// premiere returns the first value of l, "" otherwise.
 func premiere(l []string) string {
 	if len(l) == 0 {
 		return ""
@@ -372,19 +372,19 @@ func premiere(l []string) string {
 	return l[0]
 }
 
-// preparation est un lancement validé, prêt à partir.
+// preparation is a validated launch, ready to go.
 type preparation struct {
 	lancer      agentproto.ExecutionLancer
-	gardes      map[string]string // paramètres gardés, sans secret
-	fichiers    []int64           // fichiers de la bibliothèque à préparer
+	gardes      map[string]string // parameters kept, without secrets
+	fichiers    []int64           // library files to prepare
 	identifiant int64
 }
 
-// preparer traduit les valeurs validées : secrets à part (mot_de_passe,
-// identifiant), fichiers vérifiés, identifiant choisi parmi ceux du
-// boîtier et du port de la connexion, et, hors admin, seulement vers une
-// connexion déclarée (identifiants.CoffrePermis, revérifié ici) ; un
-// identifiant de manuels (saisi à la main) part tel quel.
+// preparer translates the validated values: secrets apart (mot_de_passe,
+// identifiant), files checked, credential chosen among those of the box
+// and of the connection's port, and, except for the admin, only to a
+// declared connection (identifiants.CoffrePermis, rechecked here); a
+// credential from manuels (entered by hand) goes as is.
 func (h *hub) preparer(ctx context.Context, u *app.Utilisateur, b boitier, s script, champs []formulaire.Champ, ok map[string]string, manuels map[string]map[string]string) (*preparation, *refus) {
 	p := &preparation{
 		lancer: agentproto.ExecutionLancer{ID: nouvelID(), Params: map[string]string{}, Secrets: map[string]string{},
@@ -400,7 +400,8 @@ func (h *hub) preparer(ctx context.Context, u *app.Utilisateur, b boitier, s scr
 	invalide := func(champ, cle string) *refus {
 		return &refus{code: http.StatusUnprocessableEntity, message: i18n.TC(ctx, "executions.error.form"), champs: map[string]string{champ: cle}}
 	}
-	// Sans connexion, le script choisit seul sa cible : pas déclarée.
+	// Without a connection, the script chooses its target alone: not
+	// declared.
 	declaree := port != ""
 	if !declaree && p.lancer.Connexion != "" {
 		_, l, err := h.connexions(ctx, u, b)
@@ -456,7 +457,7 @@ func (h *hub) preparer(ctx context.Context, u *app.Utilisateur, b boitier, s scr
 				if err != nil || bibliotheque.FichierVisible(ctx, h.d, u, id) != nil {
 					return nil, invalide(c.ID, "executions.error.file")
 				}
-				// Fichier sensible : élévation, site du boîtier, droit d'agir.
+				// Sensitive file: elevation, box's site, right to act.
 				if _, err := transferts.ControlerSensible(ctx, h.d.DB, u, b.siteID, id); err != nil {
 					return nil, invalide(c.ID, "executions.error.file")
 				}
@@ -485,9 +486,9 @@ func (h *hub) preparer(ctx context.Context, u *app.Utilisateur, b boitier, s scr
 	return p, nil
 }
 
-// demarrerExecution signe le lancement (script signé, décision 6 : la
-// ligne executions précède execution.lancer), l'inscrit et l'envoie, ou
-// prépare d'abord ses fichiers.
+// demarrerExecution signs the launch (signed script, decision 6: the
+// executions row precedes execution.lancer), records it and sends it, or
+// first prepares its files.
 func (h *hub) demarrerExecution(ctx context.Context, u *app.Utilisateur, b boitier, s script, p *preparation) error {
 	sp, err := publication.ScriptSigne(ctx, h.d, s.ID)
 	if err != nil {
@@ -545,8 +546,8 @@ func (h *hub) demarrerExecution(ctx context.Context, u *app.Utilisateur, b boiti
 	return nil
 }
 
-// recevoirFichierPret lance les exécutions qui n'attendaient plus que ce
-// fichier.
+// recevoirFichierPret launches the executions that were only waiting for
+// this file.
 func (h *hub) recevoirFichierPret(boitierID int64, m agentproto.Message) {
 	var p agentproto.FichierPret
 	if err := m.Lire(&p); err != nil {
@@ -564,8 +565,8 @@ func (h *hub) recevoirFichierPret(boitierID int64, m agentproto.Message) {
 	}
 }
 
-// recevoirFichierErreur clôt en échec les exécutions qui attendaient ce
-// fichier.
+// recevoirFichierErreur closes as failed the executions that were waiting
+// for this file.
 func (h *hub) recevoirFichierErreur(boitierID int64, m agentproto.Message) {
 	var f agentproto.FichierErreur
 	if err := m.Lire(&f); err != nil {
@@ -576,7 +577,7 @@ func (h *hub) recevoirFichierErreur(boitierID int64, m agentproto.Message) {
 	}
 }
 
-// attendant rend les exécutions du boîtier qui attendent le fichier.
+// attendant returns the box's executions waiting for the file.
 func (h *hub) attendant(boitierID, fichierID int64) []*execution {
 	h.mu.Lock()
 	defer h.mu.Unlock()

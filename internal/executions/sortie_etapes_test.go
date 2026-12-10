@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// bancExecution charge static/execution.js dans node avec un DOM réduit à
-// la page d'une exécution en cours (pre[data-flux], carte Étapes) et un
-// EventSource joué par le scénario ; rend le texte du pre, ligne par
-// ligne, et la classe de chaque ligne.
+// bancExecution loads static/execution.js in node with a DOM reduced to
+// the page of a running execution (pre[data-flux], Steps card) and an
+// EventSource played by the scenario; returns the pre's text, line by
+// line, and the class of each line.
 const bancExecution = `
 const vm = require('vm'), fs = require('fs');
 const src = fs.readFileSync(process.argv[1], 'utf8');
@@ -85,9 +85,9 @@ func jouerExecution(t *testing.T, evenements []any) []ligneJS {
 	return l
 }
 
-// TestSortieMontreLesEtapes : pendant l'exécution, chaque étape finie
-// s'écrit dans la sortie à son tour, entre les lignes du script, une seule
-// fois ; une étape en cours n'y écrit rien.
+// TestSortieMontreLesEtapes: during the execution, each finished step is
+// written in the output in its turn, between the script's lines, only
+// once; a step in progress writes nothing there.
 func TestSortieMontreLesEtapes(t *testing.T) {
 	l := jouerExecution(t, []any{
 		[]any{"etape", map[string]any{"etape": 1, "statut": "encours"}},

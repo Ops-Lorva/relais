@@ -22,22 +22,22 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// ligneExecution est une exécution lue en base.
+// ligneExecution is an execution read from the database.
 type ligneExecution struct {
 	ID        string
 	BoitierID int64
 	Boitier   string
 	Site      string
-	ScriptID  int64 // 0 : script local
+	ScriptID  int64 // 0: local script
 	Slug      string
 	Version   string
-	Nom       string // nom du script au catalogue, sinon le slug
+	Nom       string // script name in the catalog, otherwise the slug
 	Local     bool
-	Par       string // utilisateur du hub, ou technicien saisi sur le boîtier
+	Par       string // hub user, or technician entered on the box
 	Origine   string
 	Params    map[string]string
 	Connexion string
-	// NomConnexion : nom affiché de la connexion (liste des exécutions).
+	// NomConnexion: displayed name of the connection (list of executions).
 	NomConnexion string
 	Destination  string
 	Etat         string
@@ -50,10 +50,10 @@ type ligneExecution struct {
 	identifiant  int64
 }
 
-// EnCours dit si l'exécution n'est pas finie.
+// EnCours says whether the execution is not finished.
 func (e ligneExecution) EnCours() bool { return e.Etat == EtatPreparation || e.Etat == EtatEnCours }
 
-// Duree rend la durée en secondes, 0 si inconnue.
+// Duree returns the duration in seconds, 0 if unknown.
 func (e ligneExecution) Duree() int64 {
 	if e.Fin == 0 || e.Debut == 0 || e.Fin < e.Debut {
 		return 0
@@ -85,8 +85,8 @@ func scannerExecution(sc interface{ Scan(...any) error }) (ligneExecution, error
 	return e, nil
 }
 
-// lireExecution lit l'exécution id si u voit son boîtier (droits du site
-// courant du boîtier).
+// lireExecution reads execution id if u sees its box (rights of the box's
+// current site).
 func lireExecution(ctx context.Context, d *app.Deps, u *app.Utilisateur, id string) (ligneExecution, error) {
 	filtre, args := auth.FiltreBoitiers(u, "b")
 	e, err := scannerExecution(d.DB.QueryRowContext(ctx, selectionExecutions+` WHERE x.id = ? AND `+filtre, append([]any{id}, args...)...))
@@ -96,8 +96,8 @@ func lireExecution(ctx context.Context, d *app.Deps, u *app.Utilisateur, id stri
 	return e, err
 }
 
-// executionVisible lit l'exécution {exec} de la requête ; inconnue ou
-// invisible : 404, déjà écrit.
+// executionVisible reads the request's execution {exec}; unknown or
+// invisible: 404, already written.
 func (h *hub) executionVisible(w http.ResponseWriter, r *http.Request) (ligneExecution, bool) {
 	ctx := r.Context()
 	e, err := lireExecution(ctx, h.d, app.UtilisateurDe(ctx), r.PathValue("exec"))
@@ -112,49 +112,47 @@ func (h *hub) executionVisible(w http.ResponseWriter, r *http.Request) (ligneExe
 	return e, true
 }
 
-// etapeVue est une étape affichée en voyant.
+// etapeVue is a step displayed as a light.
 type etapeVue struct {
 	N       int
 	Libelle string
-	Statut  string // "" en attente, encours, ok, ko
+	Statut  string // "" pending, encours, ok, ko
 	Message string
 }
 
-// depotVue est un fichier déposé par l'exécution.
+// depotVue is a file dropped by the execution.
 type depotVue struct {
 	ID        int64
 	Nom       string
 	Taille    int64
-	FichierID int64 // copie rangée, 0 sinon
+	FichierID int64 // filed copy, 0 otherwise
 	Erreur    string
 }
 
-// vueExecution est la donnée du gabarit execution.
+// vueExecution is the data of the execution template.
 type vueExecution struct {
 	ligneExecution
 	Etapes      []etapeVue
 	Lignes      []string
 	Depots      []depotVue
-	Motif       string // erreur traduite si elle vient du hub
+	Motif       string // translated error if it comes from the hub
 	Parametres  []paramVue
 	Identifiant string
-	// NomConnexion : nom affiché de la connexion visée ; C, sa valeur
-	// pour le terminal (vides si elle n'est plus au boîtier).
+	// NomConnexion: displayed name of the targeted connection; C, its value
+	// for the terminal (empty if it no longer belongs to the box).
 	NomConnexion, C string
 }
 
 type paramVue struct{ Nom, Valeur string }
 
-// motif traduit une erreur posée par le hub ou une erreur de lancement
-// connue du boîtier ; les autres (sortie du script) sont rendues telles
-// quelles.
+// motif translates an error set by the hub or a known launch error of the
+// box; the others (script output) are returned as is.
 func motif(ctx context.Context, erreur string) string {
 	return traduireErreur(i18n.LangueDe(ctx), erreur)
 }
 
-// erreursBoitier sont les erreurs de lancement de l'agent (agent/scripts,
-// même texte depuis la 0.6.1), reconnues à leur début ; un détail qui
-// suit est gardé.
+// erreursBoitier are the agent's launch errors (agent/scripts, same text
+// since 0.6.1), recognised by their start; a following detail is kept.
 var erreursBoitier = []struct{ texte, cle string }{
 	{"scripts : moteur non disponible", "executions.end.agent_unavailable"},
 	{"scripts : script ou exécution inconnu", "executions.end.agent_unknown"},
@@ -165,8 +163,8 @@ var erreursBoitier = []struct{ texte, cle string }{
 	{"scripts : dépôt TFTP d'une autre adresse que l'équipement, écarté", "executions.end.agent_tftp_intruder"},
 }
 
-// traduireErreur rend erreur (colonne derniere_erreur) dans langue ; une
-// clé executions.end. peut porter un argument après « | ».
+// traduireErreur returns erreur (derniere_erreur column) in langue; an
+// executions.end. key can carry an argument after "|".
 func traduireErreur(langue, erreur string) string {
 	if strings.HasPrefix(erreur, "executions.end.") {
 		if cle, arg, ok := strings.Cut(erreur, "|"); ok {
@@ -182,7 +180,7 @@ func traduireErreur(langue, erreur string) string {
 	return erreur
 }
 
-// pageExecution sert GET /executions/{exec}.
+// pageExecution serves GET /executions/{exec}.
 func (h *hub) pageExecution(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	x, ok := h.executionVisible(w, r)
@@ -266,7 +264,7 @@ func (h *hub) pageExecution(w http.ResponseWriter, r *http.Request) {
 	ui.Afficher(w, r, gabarits, "execution", ui.Page{Titre: titre, Nav: "executions", Donnees: v})
 }
 
-// depotsDe rend les fichiers déposés par l'exécution.
+// depotsDe returns the files dropped by the execution.
 func depotsDe(ctx context.Context, d *app.Deps, boitierID int64, id string) ([]depotVue, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, IFNULL(taille, 0), IFNULL(fichier_id, 0), IFNULL(erreur_rangement, '')
 		FROM depots WHERE boitier_id = ? AND execution_id = ? ORDER BY id`, boitierID, id)
@@ -285,7 +283,7 @@ func depotsDe(ctx context.Context, d *app.Deps, boitierID int64, id string) ([]d
 	return l, rows.Err()
 }
 
-// Filtres de l'historique.
+// History filters.
 type filtres struct {
 	Boitier, Script, Utilisateur int64
 	Etat                         string
@@ -313,7 +311,7 @@ type choixFiltre struct {
 	Nom string
 }
 
-// vueHistorique est la donnée du gabarit historique.
+// vueHistorique is the data of the historique template.
 type vueHistorique struct {
 	Onglets      []ui.Onglet
 	Puces        []ui.Puce
@@ -328,8 +326,8 @@ var etats = []string{EtatPreparation, EtatEnCours, EtatOK, EtatEchec, EtatAnnule
 
 const historiqueMax = 200
 
-// pageHistorique sert GET /executions : les exécutions des boîtiers
-// visibles, filtrées par boîtier, script, utilisateur et état.
+// pageHistorique serves GET /executions: the executions of the visible
+// boxes, filtered by box, script, user and state.
 func (h *hub) pageHistorique(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -356,7 +354,7 @@ func (h *hub) pageHistorique(w http.ResponseWriter, r *http.Request) {
 		where += ` AND x.lance_par = ?`
 		args = append(args, f.Utilisateur)
 	}
-	// Puces d'état : comptées avec les autres filtres.
+	// State chips: counted with the other filters.
 	comptes := map[string]int{}
 	total := 0
 	rowsE, err := h.d.DB.QueryContext(ctx, `SELECT x.etat, COUNT(*) FROM executions x JOIN boitiers b ON b.id = x.boitier_id`+where+` GROUP BY x.etat`, args...)
@@ -459,16 +457,16 @@ func contient(l []string, s string) bool {
 	return false
 }
 
-// recevoirLocale garde une exécution lancée sur le boîtier (page web,
-// menu), remontée par execution.locale, éventuellement après une coupure.
-// Une exécution déjà connue n'est pas réécrite.
+// recevoirLocale keeps an execution launched on the box (web page, menu),
+// reported by execution.locale, possibly after a cut. An already-known
+// execution is not rewritten.
 func (h *hub) recevoirLocale(boitierID int64, m agentproto.Message) {
 	var l agentproto.ExecutionLocale
 	if err := m.Lire(&l); err != nil || !agentproto.IDExecutionValide(l.ID) {
 		return
 	}
 	if l.Origine != agentproto.OrigineWeb && l.Origine != agentproto.OrigineSSH {
-		return // une exécution du hub est suivie par execution.fin
+		return // a hub execution is followed by execution.fin
 	}
 	ctx := context.Background()
 	etat := EtatEchec
@@ -540,8 +538,8 @@ func (h *hub) recevoirLocale(boitierID int64, m agentproto.Message) {
 	}
 }
 
-// nommerConnexions donne à chaque ligne le nom de sa connexion, la liste
-// des connexions de chaque boîtier n'étant lue qu'une fois.
+// nommerConnexions gives each row the name of its connection, the list of
+// each box's connections being read only once.
 func nommerConnexions(ctx context.Context, d *app.Deps, l []ligneExecution) error {
 	parBoitier := map[int64][]connexions.Connexion{}
 	for i := range l {

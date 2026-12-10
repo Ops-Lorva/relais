@@ -8,8 +8,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// TestLanceurParGroupe : les droits du lanceur d'une exécution (rangement
-// de ses dépôts) comptent les sites de ses groupes, une fois chacun.
+// TestLanceurParGroupe: the rights of an execution's launcher (filing of
+// its drops) count the sites of their groups, once each.
 func TestLanceurParGroupe(t *testing.T) {
 	b := nouveauBanc(t)
 	g := apptest.AccorderGroupe(t, b.d.DB, 2, "Tout", 1, 2)

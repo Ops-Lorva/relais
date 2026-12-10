@@ -11,10 +11,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestDepotType : un dépôt typé (relais_deposer --type) reste attaché à
-// l'exécution et devient en plus un fichier du dossier Configurations du
-// site, nommé d'après le hostname ; un type inconnu est refusé ; sans
-// type, aucune configuration.
+// TestDepotType: a typed drop (relais_deposer --type) stays attached to
+// the execution and also becomes a file in the site's Configurations
+// folder, named after the hostname; an unknown type is refused; without a
+// type, no configuration.
 func TestDepotType(t *testing.T) {
 	b := nouveauBanc(t)
 	h := HandlerDepots(b.d)
@@ -49,13 +49,12 @@ func TestDepotType(t *testing.T) {
 	}
 }
 
-// TestDepotConfigHorsBibliotheque (red team J6, élevé) : un dépôt typé
-// running ou startup n'est jamais rangé à la destination demandée, où il
-// se téléchargerait en clair sans élévation ; il ne va que dans le
-// dossier Configurations du site, sensible (téléchargement sous
-// élévation). Un dépôt « autre » est rangé comme avant. Vaut pour une
-// exécution du hub comme pour une exécution locale déposée avant son
-// execution.locale.
+// TestDepotConfigHorsBibliotheque (red team J6, high): a running or
+// startup typed drop is never filed at the requested destination, where
+// it would be downloaded in clear without elevation; it only goes into
+// the site's sensitive Configurations folder (download under elevation).
+// An "autre" drop is filed as before. Holds for a hub execution as for a
+// local execution dropped before its execution.locale.
 func TestDepotConfigHorsBibliotheque(t *testing.T) {
 	b := nouveauBanc(t)
 	h := HandlerDepots(b.d)
@@ -105,17 +104,17 @@ func TestDepotConfigHorsBibliotheque(t *testing.T) {
 	}
 	b.d.DB.QueryRow(`SELECT COUNT(*) FROM fichiers f JOIN dossiers o ON o.id = f.dossier_id
 		WHERE o.nom = 'Configurations' AND o.sensible = 1 AND f.nom LIKE 'sw-coeur\_%' ESCAPE '\'`).Scan(&n)
-	if n != 4 { // running, startup, autre et la running de l'exécution locale
+	if n != 4 { // running, startup, autre and the local execution's running
 		t.Errorf("%d configuration(s) rangée(s), 4 attendues", n)
 	}
 }
 
-// TestDepotTypeEleve (red team J6, élevé) : télécharger depuis le suivi
-// d'une exécution un dépôt running ou startup, c'est télécharger la
-// configuration en clair : sous élévation, admin ou technicien du site de
-// l'exécution, avec une ligne configs.audit.secrets_downloaded ; voir
-// l'exécution et être élevé ne suffit pas. Un dépôt « autre » ne change
-// pas.
+// TestDepotTypeEleve (red team J6, high): downloading a running or
+// startup drop from an execution's tracking is downloading the
+// configuration in clear: under elevation, admin or technician of the
+// execution's site, with a configs.audit.secrets_downloaded line; seeing
+// the execution and being elevated is not enough. An "autre" drop does
+// not change.
 func TestDepotTypeEleve(t *testing.T) {
 	b := nouveauBanc(t)
 	h := HandlerDepots(b.d)
@@ -141,8 +140,8 @@ func TestDepotTypeEleve(t *testing.T) {
 		typé("notes.txt", agentproto.TypeDepotAutre)
 	chemin := func(depot int64) string { return fmt.Sprintf("/executions/%s/files/%d", id, depot) }
 
-	// Léa, technicienne du site, élevée : en clair, journalisé comme
-	// « Télécharger en clair ».
+	// Léa, technician of the site, elevated: in clear, logged as
+	// "Télécharger en clair".
 	if w := obtenir(b.hub(lea), chemin(running)); w.Code != http.StatusOK || w.Body.String() != string(config) {
 		t.Fatalf("Léa : %d", w.Code)
 	}
@@ -150,8 +149,8 @@ func TestDepotTypeEleve(t *testing.T) {
 		t.Fatalf("journal %q", j)
 	}
 
-	// Le boîtier quitte le site : Marc (site 2) voit l'exécution, pas la
-	// configuration du site 1.
+	// The box leaves the site: Marc (site 2) sees the execution, not site 1's
+	// configuration.
 	b.d.DB.Exec(`UPDATE boitiers SET site_id = 2 WHERE id = 1`)
 	for _, depot := range []int64{running, startup} {
 		if w := obtenir(b.hub(marc), chemin(depot)); w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "MotDePasseEnClair") {
@@ -161,26 +160,26 @@ func TestDepotTypeEleve(t *testing.T) {
 	if j := b.journal("configs.audit.secrets_downloaded"); len(j) != 1 {
 		t.Fatalf("journal d'un refus : %q", j)
 	}
-	// Un dépôt « autre » : inchangé (voir l'exécution, élévation).
+	// An "autre" drop: unchanged (see the execution, elevation).
 	if w := obtenir(b.hub(marc), chemin(autre)); w.Code != http.StatusOK {
 		t.Errorf("Marc, dépôt autre : %d", w.Code)
 	}
 	if j := b.journal("executions.audit.file_downloaded"); len(j) != 1 || !strings.HasSuffix(j[0], " notes.txt") {
 		t.Errorf("journal du dépôt autre : %q", j)
 	}
-	// Boîtier sans site : technicien refusé, comme une version sans site.
+	// Box without a site: technician refused, like a version without a site.
 	b.d.DB.Exec(`UPDATE boitiers SET site_id = NULL WHERE id = 1`)
 	if w := obtenir(b.hub(marc), chemin(startup)); w.Code != http.StatusForbidden {
 		t.Errorf("Marc, boîtier sans site : %d", w.Code)
 	}
-	// L'admin : en clair, journalisé.
+	// The admin: in clear, logged.
 	if w := obtenir(b.hub(bruno), chemin(startup)); w.Code != http.StatusOK {
 		t.Fatalf("admin : %d", w.Code)
 	}
 	if j := b.journal("configs.audit.secrets_downloaded"); len(j) != 2 || !strings.HasSuffix(j[1], "(startup)") {
 		t.Fatalf("journal de l'admin : %q", j)
 	}
-	// Sans élévation : refus avant tout.
+	// Without elevation: refusal before anything.
 	if w := obtenir(b.hubSession(b.session(bruno.ID, "totp")), chemin(running)); w.Code == http.StatusOK {
 		t.Fatal("sans élévation")
 	}

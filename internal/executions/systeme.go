@@ -23,16 +23,16 @@ import (
 	"github.com/Ops-Lorva/relais/internal/publication"
 )
 
-// Déclencheurs d'une exécution lancée par le hub sans utilisateur
-// (colonne executions.declencheur ; origine reste « hub »).
+// Triggers of an execution launched by the hub without a user
+// (executions.declencheur column; origine stays "hub").
 const (
-	DeclencheurClient  = "client"  // opération préparée lancée par le client
-	DeclencheurSysteme = "systeme" // lancement automatique (script de rôle)
+	DeclencheurClient  = "client"  // prepared operation launched by the customer
+	DeclencheurSysteme = "systeme" // automatic launch (role script)
 )
 
-// Refus de LancerSysteme.
+// Refusals of LancerSysteme.
 var (
-	// ErrIntrouvable : boîtier, script ou exécution inconnus ou invisibles.
+	// ErrIntrouvable: box, script or execution unknown or invisible.
 	ErrIntrouvable = errors.New("executions: introuvable")
 	ErrDemande     = errors.New("executions: demande invalide")
 	ErrHorsLigne   = errors.New("executions: boîtier hors ligne")
@@ -46,7 +46,7 @@ var (
 
 var motifConnexion = regexp.MustCompile(`^(console:[A-Za-z0-9._-]{1,64}|(ssh|telnet):[A-Za-z0-9.:%\[\]_-]{1,253})$`)
 
-// hubs : le hub monté par Register pour chaque Deps.
+// hubs: the hub mounted by Register for each Deps.
 var (
 	hubsMu sync.Mutex
 	hubs   = map[*app.Deps]*hub{}
@@ -64,20 +64,19 @@ func hubDe(d *app.Deps) *hub {
 	return hubs[d]
 }
 
-// LancerSysteme lance sans utilisateur le script signé scriptID sur le
-// boîtier : opération préparée (origine DeclencheurClient, script public
-// client) ou relecture automatique (DeclencheurSysteme, script portant un
-// rôle). Le script doit être publié vers le boîtier (jamais un script non
-// publié pour un usage automatique, décision 4). params : valeurs des
-// paramètres du manifeste, sans secret (fichier : nom, et <id>_md5,
-// <id>_taille ; les fichiers sont préparés par l'appelant). identifiantID
-// (0 : aucun) remplit le premier paramètre identifiant ; il exige une
-// connexion déclarée sur le boîtier (port console, équipement lu du
-// boîtier ou du site, connexion marquée déclarée : jamais un candidat ni
-// une découverte, sans exception) et un identifiant de sa portée. Les
-// secrets ne vivent qu'en mémoire jusqu'à execution.lancer. Rend l'id de
-// l'exécution, suivie comme les autres (historique, événement
-// execution.echec sans acteur).
+// LancerSysteme launches signed script scriptID on the box without a
+// user: prepared operation (origin DeclencheurClient, customer-public
+// script) or automatic reread (DeclencheurSysteme, script carrying a
+// role). The script must be published to the box (never an unpublished
+// script for automatic use, decision 4). params: values of the manifest's
+// parameters, without secrets (file: name, and <id>_md5, <id>_taille; the
+// files are prepared by the caller). identifiantID (0: none) fills in the
+// first credential parameter; it requires a connection declared on the
+// box (console port, device read from the box or the site, connection
+// marked declared: never a candidate nor a discovery, without exception)
+// and a credential of its scope. The secrets only live in memory until
+// execution.lancer. Returns the execution's id, tracked like the others
+// (history, execution.echec event without an actor).
 func LancerSysteme(ctx context.Context, d *app.Deps, boitierID, scriptID int64, params map[string]string, identifiantID int64, connexion, origine string) (string, error) {
 	if origine != DeclencheurClient && origine != DeclencheurSysteme {
 		return "", fmt.Errorf("%w : déclencheur %q", ErrDemande, origine)
@@ -85,9 +84,9 @@ func LancerSysteme(ctx context.Context, d *app.Deps, boitierID, scriptID int64, 
 	return lancerHub(ctx, d, nil, boitierID, scriptID, params, identifiantID, connexion, origine)
 }
 
-// lancerHub lance un script sans formulaire : sans utilisateur
-// (LancerSysteme, origine = déclencheur) ou à la demande de u
-// (LancerPour, origine vide, exécution attribuée à u).
+// lancerHub launches a script without a form: without a user
+// (LancerSysteme, origin = trigger) or at u's request (LancerPour, empty
+// origin, execution attributed to u).
 func lancerHub(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, scriptID int64, params map[string]string, identifiantID int64, connexion, origine string) (string, error) {
 	h := hubDe(d)
 	if h == nil {
@@ -139,8 +138,8 @@ func lancerHub(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, 
 		return "", fmt.Errorf("%w : connexion %q", ErrDemande, connexion)
 	}
 	if u != nil && identifiantID == 0 {
-		// Demande d'un humain : même identifiant que la relecture
-		// automatique, vers une connexion déclarée seulement.
+		// A human's request: same credential as the automatic reread, to a
+		// declared connection only.
 		if identifiantID, err = IdentifiantPour(ctx, d, b.ID, s.ID, connexion); err != nil {
 			return "", err
 		}
@@ -192,7 +191,7 @@ func lancerHub(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, 
 			return "", ErrNonDeclaree
 		}
 		if origine == DeclencheurSysteme {
-			// Relecture automatique : jamais le global (IdentifiantPour).
+			// Automatic reread: never the global one (IdentifiantPour).
 			var portee string
 			if err := d.DB.QueryRowContext(ctx, `SELECT portee FROM identifiants WHERE id = ?`, identifiantID).Scan(&portee); err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return "", err
@@ -239,15 +238,15 @@ func lancerHub(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, 
 	return l.ID, nil
 }
 
-// IdentifiantPour choisit l'identifiant du coffre d'un script de rôle sur
-// l'équipement, relecture automatique comme demande d'un humain
-// (LancerPour) : aucun si le script n'en prend pas ou si la connexion
-// n'est pas déclarée sur le boîtier (décision du 04/12 : la découverte ne
-// déclare rien) ; sinon le dernier utilisé sur cette connexion du boîtier
-// s'il est encore de sa portée, ou le plus proche du boîtier (port,
-// boîtier, site). Jamais un global, même dernier utilisé : il ne part que
-// choisi par un humain au lancement (red team J6 : un appareil branché
-// sur une console le récolterait). 0 : aucun.
+// IdentifiantPour chooses the vault credential of a role script on the
+// device, automatic reread as well as a human's request (LancerPour):
+// none if the script does not take one or if the connection is not
+// declared on the box (decision of 04/12: discovery declares nothing);
+// otherwise the last one used on this connection of the box if it is
+// still within its scope, or the closest to the box (port, box, site).
+// Never a global one, even last used: it only goes out chosen by a human
+// at launch (red team J6: a device plugged into a console would harvest
+// it). 0: none.
 func IdentifiantPour(ctx context.Context, d *app.Deps, boitierID, scriptID int64, connexion string) (int64, error) {
 	var brut string
 	if err := d.DB.QueryRowContext(ctx, `SELECT IFNULL(manifeste, '') FROM scripts WHERE id = ?`, scriptID).Scan(&brut); err != nil {
@@ -287,15 +286,15 @@ func IdentifiantPour(ctx context.Context, d *app.Deps, boitierID, scriptID int64
 	return id, err
 }
 
-// ErrAucunScript : aucun script publié vers le boîtier ne porte le rôle
-// pour la famille.
+// ErrAucunScript: no script published to the box carries the role for
+// the family.
 var ErrAucunScript = errors.New("executions: aucun script de ce rôle pour cette famille")
 
-// ScriptDeRole rend l'id du script signé, publié vers le boîtier, qui
-// porte le rôle (manifeste.RoleInventaire…) pour la famille d'équipement
-// (vide : toute famille, la famille n'étant plus connue sans inventaire),
-// de plus haute version (décision 4) ; ErrAucunScript sinon. Jamais un
-// script non publié vers ce boîtier.
+// ScriptDeRole returns the id of the signed script, published to the box,
+// that carries the role (manifeste.RoleInventaire…) for the device family
+// (empty: any family, the family no longer being known without an
+// inventory), of highest version (decision 4); ErrAucunScript otherwise.
+// Never a script not published to this box.
 func ScriptDeRole(ctx context.Context, d *app.Deps, boitierID int64, role, famille string) (int64, error) {
 	publies, err := publication.Liste(ctx, d, boitierID)
 	if errors.Is(err, publication.ErrBoitierInconnu) {
@@ -327,7 +326,7 @@ func ScriptDeRole(ctx context.Context, d *app.Deps, boitierID int64, role, famil
 	return choisi.ID, nil
 }
 
-// publieVers dit si la version sp est publiée vers le boîtier.
+// publieVers says whether version sp is published to the box.
 func publieVers(ctx context.Context, d *app.Deps, boitierID int64, sp agentproto.ScriptPublie) (bool, error) {
 	l, err := publication.Liste(ctx, d, boitierID)
 	if err != nil {
@@ -341,9 +340,9 @@ func publieVers(ctx context.Context, d *app.Deps, boitierID int64, sp agentproto
 	return false, nil
 }
 
-// ConnexionDeclaree dit si la connexion est déclarée sur le boîtier
-// boitierID (règle du coffre, voir connexionDeclaree) ; faux pour un
-// boîtier inconnu ou révoqué.
+// ConnexionDeclaree says whether the connection is declared on box
+// boitierID (vault rule, see connexionDeclaree); false for an unknown or
+// revoked box.
 func ConnexionDeclaree(ctx context.Context, d *app.Deps, boitierID int64, connexion string) (bool, error) {
 	var b boitier
 	var site sql.NullInt64
@@ -360,10 +359,10 @@ func ConnexionDeclaree(ctx context.Context, d *app.Deps, boitierID int64, connex
 	return connexionDeclaree(ctx, d, b, connexion)
 }
 
-// connexionDeclaree dit si la connexion est déclarée sur le boîtier :
-// l'un de ses ports console, ou une adresse de declarees. Un candidat du
-// scan, un voisin CDP/LLDP, une connexion seulement découverte ou
-// l'adresse de gestion seule ne le sont jamais.
+// connexionDeclaree says whether the connection is declared on the box:
+// one of its console ports, or an address from declarees. A scan
+// candidate, a CDP/LLDP neighbour, a merely discovered connection or the
+// management address alone never are.
 func connexionDeclaree(ctx context.Context, d *app.Deps, b boitier, connexion string) (bool, error) {
 	typ, cible, ok := strings.Cut(connexion, ":")
 	if !ok || cible == "" {
@@ -382,12 +381,12 @@ func connexionDeclaree(ctx context.Context, d *app.Deps, b boitier, connexion st
 	return slices.Contains(l, typ+":"+a.String()), err
 }
 
-// declarees rend les connexions réseau (« ssh:<adresse> »,
-// « telnet:<adresse> ») déclarées sur le boîtier, seules cibles d'un
-// identifiant du coffre hors admin avec ses consoles (décision du 04/12,
-// refonte 0.7) : adresses de connexions_declarees non retirées, ajoutées
-// à la main sur ce boîtier (connexions.Declarees). Ni l'inventaire, ni un
-// nom lu, ni l'adresse de gestion ne déclarent rien.
+// declarees returns the network connections ("ssh:<adresse>",
+// "telnet:<adresse>") declared on the box, the only targets of a vault
+// credential except for the admin, with its consoles (decision of 04/12,
+// 0.7 redesign): non-removed addresses of connexions_declarees, added by
+// hand on this box (connexions.Declarees). Neither the inventory, nor a
+// read name, nor the management address declare anything.
 func declarees(ctx context.Context, d *app.Deps, b boitier) ([]string, error) {
 	return connexions.Declarees(ctx, d, b.ID)
 }

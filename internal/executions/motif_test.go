@@ -8,9 +8,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// TestMotifsDuBoitierTraduits : les erreurs de lancement que renvoie
-// l'agent (même texte en 0.6.1) s'affichent dans la langue de qui
-// regarde ; un détail qui suit est gardé ; le reste passe tel quel.
+// TestMotifsDuBoitierTraduits: the launch errors the agent returns (same
+// text in 0.6.1) are displayed in the viewer's language; a following
+// detail is kept; the rest passes as is.
 func TestMotifsDuBoitierTraduits(t *testing.T) {
 	en := i18n.AvecLangue(context.Background(), "en")
 	es := i18n.AvecLangue(context.Background(), "es")

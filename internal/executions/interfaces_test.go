@@ -9,10 +9,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-const scriptDecouverte = 16 // paramètre interface du boîtier
+const scriptDecouverte = 16 // box interface parameter
 
-// decouverte ajoute au banc un script signé et publié dont le paramètre
-// iface est une interface du boîtier, facultative.
+// decouverte adds to the bench a signed and published script whose iface
+// parameter is an optional interface of the box.
 func (b *banc) decouverte() {
 	b.t.Helper()
 	m := `nom: Découverte
@@ -44,10 +44,10 @@ executable: run.sh
 	b.publierTous(scriptDecouverte)
 }
 
-// TestInterfaceDuBoitierEnListe : le paramètre se choisit dans les
-// interfaces remontées par le boîtier (nom — adresses), « Toutes » pour
-// vide ; une interface inconnue est refusée. Boîtier hors ligne ou agent
-// qui ne remonte pas ses interfaces : la saisie libre d'avant.
+// TestInterfaceDuBoitierEnListe: the parameter is chosen among the
+// interfaces reported by the box (name — addresses), "Toutes" for empty;
+// an unknown interface is refused. Box offline or agent that does not
+// report its interfaces: the free entry of before.
 func TestInterfaceDuBoitierEnListe(t *testing.T) {
 	b := nouveauBanc(t)
 	b.decouverte()
@@ -71,7 +71,7 @@ func TestInterfaceDuBoitierEnListe(t *testing.T) {
 		t.Fatalf("paramètres envoyés : %+v", l)
 	}
 
-	// Agent qui ne remonte pas ses interfaces, puis boîtier hors ligne.
+	// Agent that does not report its interfaces, then box offline.
 	b.d.DB.Exec(`UPDATE boitiers SET reseau_json = '{"profil":"dhcp","adresses":[]}' WHERE id = 1`)
 	if corps := obtenir(b.hub(bruno), "/devices/1/scripts/16").Body.String(); !strings.Contains(corps, `type="text" name="iface"`) {
 		t.Errorf("sans interfaces remontées : pas de saisie libre")
@@ -83,7 +83,7 @@ func TestInterfaceDuBoitierEnListe(t *testing.T) {
 	}
 }
 
-// decouverteReseau remet les interfaces du boîtier 1.
+// decouverteReseau resets box 1's interfaces.
 func (b *banc) decouverteReseau() {
 	b.d.DB.Exec(`UPDATE boitiers SET reseau_json = '{"profil":"dhcp","adresses":[],"interfaces":[{"nom":"eth0","type":"ethernet","etat":"up"}]}' WHERE id = 1`)
 }
