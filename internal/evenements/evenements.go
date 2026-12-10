@@ -55,6 +55,9 @@ const (
 	// constant stays for the old stored values.
 	EquipementNonRevenu Type = "equipement.non_revenu"
 	EquipementNouveau   Type = "equipement.nouveau"
+	// MCP step 3. CLIRequestPending: an API key's command request waits for
+	// a human's approval; Detail["request"] (id), ["equipment"] (name).
+	CLIRequestPending Type = "cli.request_pending"
 )
 
 // Internal events: published on the bus for the hub's subscribers
@@ -113,6 +116,7 @@ var Catalogue = []Definition{
 	{OperationTerminee, AudienceSite, true, false},
 	{OperationEchec, AudienceSite, true, false},
 	{EquipementNonRevenu, AudienceSite, true, false},
+	{CLIRequestPending, AudienceSite, true, false},
 }
 
 // Definir returns t's definition; false if t is not in the catalog.

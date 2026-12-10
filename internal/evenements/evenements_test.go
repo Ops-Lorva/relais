@@ -58,7 +58,7 @@ func TestCatalogueComplet(t *testing.T) {
 		BoitierTechnicien, BoitierPINRefuse, TerminalOuvert, UtilisateurCree, UtilisateurDesactive,
 		ConnexionEchecs, CompteSecurite, ReglagesModifies, TunnelRenumerote, HubSauvegardeEchec,
 		BoitierProfilRetour, BoitierSSH, ExecutionEchec, MajAgentEchec, CleNonReconnue, IsolementReseau,
-		OperationTerminee, OperationEchec, EquipementNonRevenu}
+		OperationTerminee, OperationEchec, EquipementNonRevenu, CLIRequestPending}
 	vus := map[Type]int{}
 	for _, d := range Catalogue {
 		vus[d.Type]++
