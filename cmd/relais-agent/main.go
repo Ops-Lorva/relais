@@ -2,6 +2,7 @@
 //
 //	relais-agent appairer --hub <url> [--code-stdin | --code <code>] [--nom-hote <name>]
 //	relais-agent            (service; see service.go)
+//	relais-agent lite       (service of a lite agent on a shared host; see lite.go)
 //	relais-agent ports
 //	relais-agent technicien [--liste]
 //	relais-agent menu       (login shell of the tech account)
@@ -60,6 +61,10 @@ func lancer(args []string, sortie io.Writer, dossier string) error {
 		return servir(ctx, dossier)
 	}
 	switch args[0] {
+	case "lite":
+		ctx, fin := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer fin()
+		return serveLite(ctx, dossier)
 	case "appairer":
 		return appairer(args[1:], sortie, dossier)
 	case "ports":
@@ -92,7 +97,7 @@ func lancer(args []string, sortie io.Writer, dossier string) error {
 		fmt.Fprintf(sortie, "relais-agent %s (%s)\n", agent.Version, arch())
 		return nil
 	}
-	return fmt.Errorf("commande inconnue %q (aide, appairer, cles-ssh, ecran-web, etiquette, executer, executions, maj, menu, ports, script, shell-pty, systeme, technicien, version)", args[0])
+	return fmt.Errorf("commande inconnue %q (aide, appairer, cles-ssh, ecran-web, etiquette, executer, executions, lite, maj, menu, ports, script, shell-pty, systeme, technicien, version)", args[0])
 }
 
 // nouveauLien returns access to the WireGuard interface; replaced in tests.
@@ -154,6 +159,10 @@ func appairer(args []string, sortie io.Writer, dossier string) error {
 	}
 	ctx, fin := context.WithTimeout(context.Background(), 30*time.Second)
 	defer fin()
+	// install-lite.sh wrote "mode": "lite": no WireGuard key, no tunnel.
+	if inst, err := agent.LireInstallation(cheminInstallation); err == nil && inst.Lite() {
+		return pairLite(ctx, sortie, dossier, *hub, *code, *nomHote, *httpAutorise || httpAutoriseEnv())
+	}
 	return appairerHub(ctx, sortie, dossier, *hub, *code, *nomHote, *httpAutorise || httpAutoriseEnv())
 }
 

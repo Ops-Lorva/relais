@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -95,6 +96,11 @@ func servir(ctx context.Context, dossier string) error {
 	b.inst, err = agent.LireInstallation(cheminInstallation)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("installation (%s) : %v", cheminInstallation, err)
+	}
+	// A lite host (install-lite.sh) carries another service: the full agent
+	// would take over its network, firewall, sshd and settings.
+	if b.inst.Lite() {
+		return fmt.Errorf("%s says mode lite: the full service does not run on this host (relais-agent lite)", cheminInstallation)
 	}
 	if b.file, err = agent.OuvrirSpool(dossier); err != nil {
 		return err
