@@ -36,7 +36,7 @@ func TestClasseur(t *testing.T) {
 		x, _ := io.ReadAll(r)
 		r.Close()
 		lu[f.Name] = string(x)
-		// Chaque partie est du XML bien formé.
+		// Each part is well-formed XML.
 		d := xml.NewDecoder(bytes.NewReader(x))
 		for {
 			if _, err := d.Token(); err == io.EOF {

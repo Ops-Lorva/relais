@@ -1,8 +1,8 @@
-// Package chiffrement chiffre en enveloppe : une clé AES-256-GCM par objet,
-// elle-même chiffrée par la clé maîtresse. Un même format sert aux champs
-// de la base et aux fichiers, ces derniers chiffrés par blocs de 64 Kio.
+// Package chiffrement does envelope encryption: one AES-256-GCM key per
+// object, itself encrypted by the master key. The same format serves for
+// database fields and files, the latter encrypted in 64 KiB blocks.
 //
-// Le format RLV1 et le découpage en blocs sont décrits dans flux.go.
+// The RLV1 format and the block splitting are described in flux.go.
 package chiffrement
 
 import (
@@ -17,21 +17,21 @@ import (
 	"strings"
 )
 
-// TailleCle est la taille de la clé maîtresse, en octets.
+// TailleCle is the size of the master key, in bytes.
 const TailleCle = 32
 
-// ErrMauvaiseCle signale une clé maîtresse qui ne correspond pas aux données.
+// ErrMauvaiseCle signals a master key that does not match the data.
 var ErrMauvaiseCle = errors.New("clé maîtresse incorrecte")
 
-// texteTemoin est le clair scellé dans meta.temoin.
+// texteTemoin is the plaintext sealed in meta.temoin.
 const texteTemoin = "relais-temoin"
 
-// Trousseau porte la clé maîtresse.
+// Trousseau carries the master key.
 type Trousseau struct {
 	cle []byte
 }
 
-// NouveauTrousseau rend un trousseau pour une clé maîtresse de 32 octets.
+// NouveauTrousseau returns a keyring for a 32-byte master key.
 func NouveauTrousseau(cle []byte) (*Trousseau, error) {
 	if len(cle) != TailleCle {
 		return nil, fmt.Errorf("chiffrement: clé maîtresse de %d octets, %d attendus", len(cle), TailleCle)
@@ -39,9 +39,9 @@ func NouveauTrousseau(cle []byte) (*Trousseau, error) {
 	return &Trousseau{cle: append([]byte(nil), cle...)}, nil
 }
 
-// ChargerCle lit la clé maîtresse en base64 standard, depuis la valeur de
-// RELAIS_MASTER_KEY ou depuis le fichier désigné par RELAIS_MASTER_KEY_FILE,
-// et rend ses 32 octets avec sa source : "env" ou "fichier".
+// ChargerCle reads the master key in standard base64, from the value of
+// RELAIS_MASTER_KEY or from the file designated by RELAIS_MASTER_KEY_FILE,
+// and returns its 32 bytes with its source: "env" or "fichier".
 func ChargerCle(valeurEnv, cheminFichier string) ([]byte, string, error) {
 	var brut, source string
 	switch {
@@ -68,18 +68,18 @@ func ChargerCle(valeurEnv, cheminFichier string) ([]byte, string, error) {
 	return cle, source, nil
 }
 
-// Deriver rend une clé de 32 octets propre à usage, dérivée de la clé
-// maîtresse par HKDF-SHA256 (info "relais/"+usage). Deux usages distincts
-// donnent deux clés indépendantes ; la clé maîtresse n'en sort pas.
+// Deriver returns a 32-byte key specific to usage, derived from the
+// master key by HKDF-SHA256 (info "relais/"+usage). Two distinct usages
+// give two independent keys; the master key does not leave.
 func (t *Trousseau) Deriver(usage string) []byte {
 	k, err := hkdf.Key(sha256.New, t.cle, nil, "relais/"+usage, TailleCle)
 	if err != nil {
-		panic("chiffrement: HKDF : " + err.Error()) // impossible pour 32 octets
+		panic("chiffrement: HKDF : " + err.Error()) // impossible for 32 bytes
 	}
 	return k
 }
 
-// Sceller chiffre un petit objet en mémoire (champ de la base).
+// Sceller encrypts a small in-memory object (database field).
 func (t *Trousseau) Sceller(clair []byte) ([]byte, error) {
 	var sortie bytes.Buffer
 	sortie.Grow(tailleEntete + len(clair) + (len(clair)/TailleBloc+1)*tailleTag)
@@ -96,7 +96,7 @@ func (t *Trousseau) Sceller(clair []byte) ([]byte, error) {
 	return sortie.Bytes(), nil
 }
 
-// Ouvrir déchiffre un objet scellé ; ErrMauvaiseCle si la clé ne correspond pas.
+// Ouvrir decrypts a sealed object; ErrMauvaiseCle if the key does not match.
 func (t *Trousseau) Ouvrir(scelle []byte) ([]byte, error) {
 	r, err := t.Lecteur(bytes.NewReader(scelle))
 	if err != nil {
@@ -105,8 +105,8 @@ func (t *Trousseau) Ouvrir(scelle []byte) ([]byte, error) {
 	return io.ReadAll(r)
 }
 
-// Ecrivain rend un écrivain qui chiffre en flux vers w ; Close écrit le
-// dernier bloc et doit être appelé.
+// Ecrivain returns a writer that encrypts as a stream to w; Close writes
+// the last block and must be called.
 func (t *Trousseau) Ecrivain(w io.Writer) (io.WriteCloser, error) {
 	e, err := t.nouvelEcrivain(w)
 	if err != nil {
@@ -115,8 +115,8 @@ func (t *Trousseau) Ecrivain(w io.Writer) (io.WriteCloser, error) {
 	return e, nil
 }
 
-// Lecteur rend un lecteur qui déchiffre en flux depuis r ; un flux tronqué
-// ou altéré rend une erreur, jamais une fin silencieuse.
+// Lecteur returns a reader that decrypts as a stream from r; a truncated
+// or altered stream returns an error, never a silent end.
 func (t *Trousseau) Lecteur(r io.Reader) (io.Reader, error) {
 	l, err := t.nouveauLecteur(r)
 	if err != nil {
@@ -125,13 +125,13 @@ func (t *Trousseau) Lecteur(r io.Reader) (io.Reader, error) {
 	return l, nil
 }
 
-// Temoin rend le témoin à stocker dans meta.temoin.
+// Temoin returns the check value to store in meta.temoin.
 func (t *Trousseau) Temoin() ([]byte, error) {
 	return t.Sceller([]byte(texteTemoin))
 }
 
-// VerifierTemoin vérifie qu'un témoin a été produit avec cette clé ;
-// ErrMauvaiseCle sinon.
+// VerifierTemoin checks that a check value was produced with this key;
+// ErrMauvaiseCle otherwise.
 func (t *Trousseau) VerifierTemoin(b []byte) error {
 	clair, err := t.Ouvrir(b)
 	if err != nil {

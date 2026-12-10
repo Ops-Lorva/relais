@@ -14,16 +14,17 @@ import (
 	"math"
 )
 
-// Format RLV1, commun aux champs et aux fichiers :
+// RLV1 format, shared by fields and files:
 //
-//	"RLV1" | id de clé (8) | clé d'objet enveloppée (nonce 12 + 32 + tag 16)
-//	| préfixe de nonce (7) | blocs
+//	"RLV1" | key id (8) | wrapped object key (nonce 12 + 32 + tag 16)
+//	| nonce prefix (7) | blocks
 //
-// Chaque bloc porte au plus TailleBloc octets clairs, suivis du tag GCM.
-// Nonce d'un bloc = préfixe (7) || compteur uint32 BE || 0x01 sur le dernier
-// bloc, 0x00 sinon. Un flux vide produit un unique dernier bloc vide.
+// Each block carries at most TailleBloc plaintext bytes, followed by the
+// GCM tag. A block's nonce = prefix (7) || uint32 BE counter || 0x01 on
+// the last block, 0x00 otherwise. An empty stream produces a single empty
+// last block.
 
-// TailleBloc est la taille maximale des blocs clairs d'un flux.
+// TailleBloc is the maximum size of a stream's plaintext blocks.
 const TailleBloc = 64 << 10
 
 const (
@@ -36,7 +37,7 @@ const (
 	tailleEntete  = len(magique) + tailleID + tailleEnvelop + taillePrefixe
 )
 
-// errAltere signale un objet modifié, tronqué ou mal formé.
+// errAltere signals a modified, truncated or malformed object.
 var errAltere = errors.New("chiffrement: données altérées ou tronquées")
 
 func nouveauGCM(cle []byte) (cipher.AEAD, error) {
@@ -47,13 +48,13 @@ func nouveauGCM(cle []byte) (cipher.AEAD, error) {
 	return cipher.NewGCM(bloc)
 }
 
-// idCle rend les 8 premiers octets du SHA-256 de la clé maîtresse.
+// idCle returns the first 8 bytes of the SHA-256 of the master key.
 func (t *Trousseau) idCle() []byte {
 	h := sha256.Sum256(t.cle)
 	return h[:tailleID]
 }
 
-// nonceBloc compose le nonce du bloc n.
+// nonceBloc builds the nonce of block n.
 func nonceBloc(nonce *[tailleNonce]byte, prefixe []byte, n uint32, dernier bool) {
 	copy(nonce[:taillePrefixe], prefixe)
 	binary.BigEndian.PutUint32(nonce[taillePrefixe:], n)
@@ -63,15 +64,15 @@ func nonceBloc(nonce *[tailleNonce]byte, prefixe []byte, n uint32, dernier bool)
 	}
 }
 
-// ecrivain chiffre par blocs ; il garde au plus un bloc clair en mémoire et
-// n'émet un bloc plein qu'une fois sûr qu'un autre le suit.
+// ecrivain encrypts by blocks; it keeps at most one plaintext block in
+// memory and only emits a full block once sure another one follows.
 type ecrivain struct {
 	w       io.Writer
 	aead    cipher.AEAD
 	prefixe []byte
 	n       uint32
-	clair   []byte // bloc en cours, capacité TailleBloc
-	chiffre []byte // tampon de sortie, capacité TailleBloc + tag
+	clair   []byte // current block, capacity TailleBloc
+	chiffre []byte // output buffer, capacity TailleBloc + tag
 	err     error
 	ferme   bool
 }
@@ -142,7 +143,7 @@ func (e *ecrivain) Write(p []byte) (int, error) {
 	ecrit := 0
 	for len(p) > 0 {
 		if len(e.clair) == TailleBloc {
-			// D'autres octets suivent : ce bloc plein n'est pas le dernier.
+			// More bytes follow: this full block is not the last.
 			if e.err = e.emettre(false); e.err != nil {
 				return ecrit, e.err
 			}
@@ -167,16 +168,16 @@ func (e *ecrivain) Close() error {
 	return e.err
 }
 
-// lecteur déchiffre bloc par bloc ; il ne rend io.EOF qu'après avoir
-// authentifié un bloc marqué dernier et constaté la fin de la source.
+// lecteur decrypts block by block; it only returns io.EOF after
+// authenticating a block marked last and observing the end of the source.
 type lecteur struct {
 	r       *bufio.Reader
 	aead    cipher.AEAD
 	prefixe []byte
 	n       uint32
 	chiffre []byte
-	tampon  []byte // bloc clair déchiffré, capacité TailleBloc
-	clair   []byte // reste du bloc courant à rendre, pris dans tampon
+	tampon  []byte // decrypted plaintext block, capacity TailleBloc
+	clair   []byte // rest of the current block to return, taken from tampon
 	fini    bool
 	err     error
 }
@@ -218,13 +219,13 @@ func (t *Trousseau) nouveauLecteur(r io.Reader) (*lecteur, error) {
 	}, nil
 }
 
-// bloc lit et authentifie le bloc suivant.
+// bloc reads and authenticates the next block.
 func (l *lecteur) bloc() error {
 	n, err := io.ReadFull(l.r, l.chiffre)
 	dernier := false
 	switch {
 	case err == io.EOF:
-		// Plus rien alors qu'aucun dernier bloc n'a été lu : flux tronqué.
+		// Nothing more while no last block has been read: truncated stream.
 		return errAltere
 	case err == io.ErrUnexpectedEOF:
 		dernier = true

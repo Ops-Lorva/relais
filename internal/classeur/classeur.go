@@ -1,6 +1,6 @@
-// Package classeur écrit un classeur au format XLSX : des feuilles de
-// texte et de nombres, des en-têtes, des liens d'une feuille à l'autre.
-// Juste ce qu'il faut pour remettre une documentation, sans dépendance.
+// Package classeur writes a workbook in XLSX format: sheets of text and
+// numbers, headers, links from one sheet to another. Just what is needed
+// to hand over a documentation, without dependencies.
 package classeur
 
 import (
@@ -13,28 +13,28 @@ import (
 	"strings"
 )
 
-// Styles d'une cellule.
+// Cell styles.
 const (
 	Normal = iota
 	Entete
 	Titre
 	Lien
 	Discret
-	Section   // bandeau de section
-	Chiffre   // grand nombre d'une tuile
-	Etiquette // libellé d'une tuile
-	Occupe    // unité de baie occupée
-	Reserve   // unité de baie réservée
-	Libre     // unité de baie libre
-	Case      // cellule de tableau
-	CasePaire // cellule de tableau, ligne paire
-	LienCase  // lien dans un tableau
-	LienPaire // lien dans un tableau, ligne paire
+	Section   // section banner
+	Chiffre   // big number of a tile
+	Etiquette // label of a tile
+	Occupe    // occupied rack unit
+	Reserve   // reserved rack unit
+	Libre     // free rack unit
+	Case      // table cell
+	CasePaire // table cell, even row
+	LienCase  // link in a table
+	LienPaire // link in a table, even row
 	nombreStyles
 )
 
-// Cellule : un texte, ou un nombre entier si Nombre. Vers : le nom d'une
-// feuille du classeur vers laquelle la cellule est un lien.
+// Cellule: a text, or an integer if Nombre. Vers: the name of a sheet of
+// the workbook the cell links to.
 type Cellule struct {
 	Texte  string
 	Nombre bool
@@ -42,29 +42,29 @@ type Cellule struct {
 	Vers   string
 }
 
-// Feuille est une feuille du classeur.
+// Feuille is a sheet of the workbook.
 type Feuille struct {
 	Nom      string
-	Largeurs []float64 // en caractères, par colonne ; 0 : par défaut
-	Onglet   string    // couleur de l'onglet, RRGGBB
+	Largeurs []float64 // in characters, per column; 0: default
+	Onglet   string    // tab colour, RRGGBB
 	lignes   [][]Cellule
 	hauteurs map[int]float64
-	fige     int      // lignes figées en haut
-	filtre   string   // plage du filtre
-	barres   []string // plages en barres de 0 à 100
+	fige     int      // rows frozen at the top
+	filtre   string   // filter range
+	barres   []string // ranges as bars from 0 to 100
 }
 
-// Classeur est un classeur en construction.
+// Classeur is a workbook under construction.
 type Classeur struct {
 	feuilles []*Feuille
 	noms     map[string]bool
 }
 
-// Nouveau rend un classeur vide.
+// Nouveau returns an empty workbook.
 func Nouveau() *Classeur { return &Classeur{noms: map[string]bool{}} }
 
-// Feuille ajoute une feuille. Son nom est ramené à ce qu'un tableur
-// accepte (31 caractères, sans []:*?/\) et rendu unique.
+// Feuille adds a sheet. Its name is brought down to what a spreadsheet
+// accepts (31 characters, without []:*?/\) and made unique.
 func (c *Classeur) Feuille(nom string, largeurs ...float64) *Feuille {
 	nom = strings.TrimSpace(strings.Map(func(r rune) rune {
 		if strings.ContainsRune(`[]:*?/\`, r) || r < 0x20 {
@@ -94,10 +94,10 @@ func (c *Classeur) Feuille(nom string, largeurs ...float64) *Feuille {
 	return f
 }
 
-// Ligne ajoute une ligne de cellules.
+// Ligne adds a row of cells.
 func (f *Feuille) Ligne(cellules ...Cellule) { f.lignes = append(f.lignes, cellules) }
 
-// Textes ajoute une ligne de textes au style donné.
+// Textes adds a row of texts in the given style.
 func (f *Feuille) Textes(style int, textes ...string) {
 	l := make([]Cellule, len(textes))
 	for k, t := range textes {
@@ -106,10 +106,10 @@ func (f *Feuille) Textes(style int, textes ...string) {
 	f.lignes = append(f.lignes, l)
 }
 
-// Vide ajoute une ligne vide.
+// Vide adds an empty row.
 func (f *Feuille) Vide() { f.lignes = append(f.lignes, nil) }
 
-// Hauteur fixe la hauteur, en points, de la dernière ligne ajoutée.
+// Hauteur sets the height, in points, of the last row added.
 func (f *Feuille) Hauteur(points float64) {
 	if f.hauteurs == nil {
 		f.hauteurs = map[int]float64{}
@@ -117,11 +117,10 @@ func (f *Feuille) Hauteur(points float64) {
 	f.hauteurs[len(f.lignes)] = points
 }
 
-// Table ajoute un tableau : ses en-têtes, puis ses lignes, bordées, une
-// sur deux teintée. Une cellule au style posé le garde. Le premier
-// tableau d'une feuille reçoit un filtre ; s'il commence dans les trois
-// premières lignes, ses en-têtes restent à l'écran. Rend le numéro de sa
-// première ligne de données.
+// Table adds a table: its headers, then its rows, bordered, every other
+// one tinted. A cell with a set style keeps it. The first table of a
+// sheet receives a filter; if it starts within the first three rows, its
+// headers stay on screen. Returns the number of its first data row.
 func (f *Feuille) Table(entetes []string, lignes [][]Cellule) int {
 	f.Textes(Entete, entetes...)
 	tete := len(f.lignes)
@@ -148,19 +147,19 @@ func (f *Feuille) Table(entetes []string, lignes [][]Cellule) int {
 	return tete + 1
 }
 
-// Barres montre en barres, de 0 à 100, les nombres de la colonne (0 : A)
-// entre deux lignes.
+// Barres shows as bars, from 0 to 100, the numbers of the column (0: A)
+// between two rows.
 func (f *Feuille) Barres(col, de, a int) {
 	if a >= de {
 		f.barres = append(f.barres, colonne(col)+strconv.Itoa(de)+":"+colonne(col)+strconv.Itoa(a))
 	}
 }
 
-// T, N : une cellule de texte, une cellule de nombre entier.
+// T, N: a text cell, an integer cell.
 func T(texte string) Cellule { return Cellule{Texte: texte} }
 func N(n int) Cellule        { return Cellule{Texte: strconv.Itoa(n), Nombre: true} }
 
-// colonne rend la lettre de la colonne k (0 : A).
+// colonne returns the letter of column k (0: A).
 func colonne(k int) string {
 	s := ""
 	for k >= 0 {
@@ -170,7 +169,7 @@ func colonne(k int) string {
 	return s
 }
 
-// texte échappe s pour XML, sans les caractères qu'XML 1.0 refuse.
+// texte escapes s for XML, without the characters XML 1.0 refuses.
 func texte(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if r == '\t' || r == '\n' || r == '\r' || (r >= 0x20 && r != 0xFFFE && r != 0xFFFF) {
@@ -185,7 +184,7 @@ func texte(s string) string {
 
 const enTete = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n"
 
-// style décrit un style de cellule.
+// style describes a cell style.
 type style struct {
 	gras, souligne bool
 	taille         int
@@ -211,7 +210,7 @@ var lesStyles = [nombreStyles]style{
 	LienPaire: {souligne: true, couleur: "0563C1", fond: "F5F7FA", bord: true},
 }
 
-// feuilleStyles rend xl/styles.xml : une police et un fond par style.
+// feuilleStyles returns xl/styles.xml: one font and one fill per style.
 func feuilleStyles() string {
 	var polices, fonds, xfs strings.Builder
 	for k, x := range lesStyles {
@@ -235,7 +234,7 @@ func feuilleStyles() string {
 		if x.fond != "" {
 			fond = k + 2
 		}
-		// Les deux premiers fonds sont imposés par le format.
+		// The first two fills are imposed by the format.
 		if x.fond != "" {
 			fmt.Fprintf(&fonds, `<fill><patternFill patternType="solid"><fgColor rgb="FF%s"/><bgColor indexed="64"/></patternFill></fill>`, x.fond)
 		} else {
@@ -329,7 +328,7 @@ func definis(noms string) string {
 	return "<definedNames>" + noms + "</definedNames>"
 }
 
-// Ecrire écrit le classeur dans w.
+// Ecrire writes the workbook to w.
 func (c *Classeur) Ecrire(w io.Writer) error {
 	z := zip.NewWriter(w)
 	poser := func(nom, contenu string) error {

@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// Taille d'un bloc chiffré complet : 64 Kio clairs + tag GCM.
+// Size of a full encrypted block: 64 KiB of plaintext + GCM tag.
 const blocChiffre = TailleBloc + 16
 
 func trousseau(t *testing.T) *Trousseau {
@@ -37,7 +37,7 @@ func aleatoire(t *testing.T, n int) []byte {
 	return b
 }
 
-// chiffrerFlux passe clair par Ecrivain, en tranches de 1000 octets.
+// chiffrerFlux passes clair through Ecrivain, in slices of 1000 bytes.
 func chiffrerFlux(t *testing.T, tr *Trousseau, clair []byte) []byte {
 	t.Helper()
 	var sortie bytes.Buffer
@@ -58,7 +58,7 @@ func chiffrerFlux(t *testing.T, tr *Trousseau, clair []byte) []byte {
 	return sortie.Bytes()
 }
 
-// dechiffrerFlux relit un flux par tranches de 1000 octets.
+// dechiffrerFlux reads back a stream in slices of 1000 bytes.
 func dechiffrerFlux(tr *Trousseau, chiffre []byte) ([]byte, error) {
 	r, err := tr.Lecteur(bytes.NewReader(chiffre))
 	if err != nil {
@@ -102,7 +102,7 @@ func TestFormatEntete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// "RLV1" 4 + id 8 + clé enveloppée 60 + préfixe 7 + un bloc vide (tag 16).
+	// "RLV1" 4 + id 8 + wrapped key 60 + prefix 7 + an empty block (tag 16).
 	if len(scelle) != 4+8+60+7+16 {
 		t.Fatalf("taille = %d", len(scelle))
 	}
@@ -143,7 +143,7 @@ func TestFluxMultipleDeBloc(t *testing.T) {
 	tr := trousseau(t)
 	clair := aleatoire(t, 2*TailleBloc)
 	chiffre := chiffrerFlux(t, tr, clair)
-	// Deux blocs pleins, le second marqué dernier : pas de bloc vide en plus.
+	// Two full blocks, the second marked last: no extra empty block.
 	if len(chiffre) != tailleEntete+2*blocChiffre {
 		t.Fatalf("taille = %d", len(chiffre))
 	}
@@ -245,7 +245,8 @@ func TestTemoin(t *testing.T) {
 	if err := b.VerifierTemoin(temoin); !errors.Is(err, ErrMauvaiseCle) {
 		t.Fatalf("autre clé : err = %v", err)
 	}
-	// Un témoin valide qui ne contient pas le texte attendu est refusé.
+	// A valid check value that does not contain the expected text is
+	// refused.
 	autre, err := a.Sceller([]byte("autre chose"))
 	if err != nil {
 		t.Fatal(err)
@@ -318,8 +319,9 @@ func TestErreurSansObjet(t *testing.T) {
 	}
 }
 
-// TestFluxMemoireBornee vérifie que la mémoire allouée ne suit pas la taille
-// du flux : 32 Mio chiffrés puis relus en restant sous 1 Mio d'allocations.
+// TestFluxMemoireBornee checks that the allocated memory does not follow
+// the stream's size: 32 MiB encrypted then read back staying under 1 MiB
+// of allocations.
 func TestFluxMemoireBornee(t *testing.T) {
 	tr := trousseau(t)
 	const taille = 32 << 20

@@ -7,8 +7,8 @@ import (
 
 const alphabetMotDePasse = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
-// MotDePasseAleatoire rend n caractères [A-Za-z0-9] tirés sans biais
-// (mot de passe Wi-Fi proposé par l'assistant et par les réglages).
+// MotDePasseAleatoire returns n characters [A-Za-z0-9] drawn without bias
+// (Wi-Fi password offered by the wizard and by the settings).
 func MotDePasseAleatoire(n int) (string, error) {
 	var b strings.Builder
 	octet := make([]byte, 1)
