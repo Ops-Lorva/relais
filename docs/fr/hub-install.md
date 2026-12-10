@@ -25,6 +25,7 @@ Le port `8470/tcp` du conteneur (interface web) n'est joint que par le proxy. Le
 mkdir relais && cd relais
 curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.27.0/docker-compose.yml
 curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.27.0/.env.example
+curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.27.0/deploy/hub/screen-seccomp.json
 cp .env.example .env
 chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
