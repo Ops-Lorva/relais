@@ -32,8 +32,8 @@ func TestHandlerSansListe(t *testing.T) {
 	}
 }
 
-// jetons rend les variables CSS de chaque bloc de thème de css : clair
-// (:root), sombre par préférence du système, sombre choisi.
+// jetons returns the CSS variables of each theme block of css: light
+// (:root), dark by system preference, dark chosen.
 func jetons(t *testing.T, css string) [3]map[string]string {
 	t.Helper()
 	var blocs [3]map[string]string
@@ -55,8 +55,8 @@ func jetons(t *testing.T, css string) [3]map[string]string {
 	return blocs
 }
 
-// TestJetonsInchanges : la refonte reprend les jetons de la 0.6.1 sans en
-// changer une valeur (on peut en ajouter).
+// TestJetonsInchanges: the redesign takes over the 0.6.1 tokens without
+// changing any value (some can be added).
 func TestJetonsInchanges(t *testing.T) {
 	sombre := `--bg:#12181D; --paper:#1C252C; --sunk:#151C22; --ink:#E6ECEF; --muted:#93A3AE; --line:#2E3A43;
   --rack:#0E1418; --rack-2:#18222A; --rack-line:#26323B; --rack-ink:#DCE4E9; --rack-muted:#8394A0;
@@ -93,8 +93,8 @@ func TestJetonsInchanges(t *testing.T) {
 	}
 }
 
-// TestFavicon : l'icône est un SVG simple, servi comme tel, sans script
-// ni ressource externe.
+// TestFavicon: the icon is a simple SVG, served as such, without a script
+// or an external resource.
 func TestFavicon(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.Handle("/static/", Handler())
@@ -109,10 +109,10 @@ func TestFavicon(t *testing.T) {
 	}
 }
 
-// TestForm1SelecteurEtCases : la colonne de .form1 (libellé au-dessus du
-// champ) ne s'applique ni au champ de recherche du sélecteur de sites
-// (loupe dans le champ, texte sur la même ligne) ni aux cases d'une liste
-// .chk (case à gauche de son libellé), qui restent en ligne.
+// TestForm1SelecteurEtCases: the .form1 column (label above the field)
+// applies neither to the site selector's search field (magnifier in the
+// field, text on the same line) nor to the checkboxes of a .chk list
+// (checkbox left of its label), which stay inline.
 func TestForm1SelecteurEtCases(t *testing.T) {
 	css, _ := FS.ReadFile("static/relais.css")
 	s := string(css)
@@ -134,9 +134,9 @@ func TestForm1SelecteurEtCases(t *testing.T) {
 	}
 }
 
-// TestOngletsSansDefilementVertical : la rangée d'onglets défile en
-// largeur quand elle déborde, jamais en hauteur (hauteurs fractionnaires
-// des onglets : un pixel de trop donnait une barre verticale à 1440).
+// TestOngletsSansDefilementVertical: the tab row scrolls horizontally when
+// it overflows, never vertically (fractional heights of the tabs: one
+// pixel too many gave a vertical bar at 1440).
 func TestOngletsSansDefilementVertical(t *testing.T) {
 	css, _ := FS.ReadFile("static/relais.css")
 	s := string(css)
@@ -150,10 +150,10 @@ func TestOngletsSansDefilementVertical(t *testing.T) {
 	}
 }
 
-// TestLoginColonneBornee : la colonne de la grille .login ne s'élargit pas
-// au contenu sans retour à la ligne de sa boîte (rangée .subtabs de la page
-// locale du boîtier) ; sinon la page déborde du téléphone et le bouton de
-// déconnexion sort de l'écran.
+// TestLoginColonneBornee: the column of the .login grid does not widen to
+// the non-wrapping content of its box (.subtabs row of the box's local
+// page); otherwise the page overflows the phone and the logout button goes
+// off screen.
 func TestLoginColonneBornee(t *testing.T) {
 	css, _ := FS.ReadFile("static/relais.css")
 	s := string(css)
@@ -166,8 +166,8 @@ func TestLoginColonneBornee(t *testing.T) {
 	}
 }
 
-// TestSousOngletsSansDefilementVertical : comme .tabs, la rangée .subtabs
-// défile en largeur sur téléphone, jamais d'un pixel en hauteur.
+// TestSousOngletsSansDefilementVertical: like .tabs, the .subtabs row
+// scrolls horizontally on a phone, never by one pixel vertically.
 func TestSousOngletsSansDefilementVertical(t *testing.T) {
 	css, _ := FS.ReadFile("static/relais.css")
 	s := string(css)
@@ -180,8 +180,8 @@ func TestSousOngletsSansDefilementVertical(t *testing.T) {
 	}
 }
 
-// servir rend la réponse du Handler monté sur /static/ à une requête GET,
-// avec ses en-têtes.
+// servir returns the response of the Handler mounted on /static/ to a GET
+// request, with its headers.
 func servir(t *testing.T, chemin string, entetes map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -195,11 +195,10 @@ func servir(t *testing.T, chemin string, entetes map[string]string) *httptest.Re
 	return w
 }
 
-// TestAdresseVersionnee : Adresse rend une adresse qui porte l'empreinte
-// des fichiers statiques ; servie en cache long et immuable. Les polices
-// de la feuille, en url() relatives, héritent de cette adresse. Une
-// empreinte qui n'est pas la courante (hub mis à jour) est servie sans
-// cache long.
+// TestAdresseVersionnee: Adresse returns an address that carries the hash
+// of the static files; served with a long and immutable cache. The fonts
+// of the sheet, in relative url()s, inherit this address. A hash that is
+// not the current one (hub updated) is served without a long cache.
 func TestAdresseVersionnee(t *testing.T) {
 	a := Adresse("relais.css")
 	if !strings.HasPrefix(a, "/static/v/"+Version()+"/") || !strings.HasSuffix(a, "/relais.css") || len(Version()) < 12 {
@@ -225,9 +224,9 @@ func TestAdresseVersionnee(t *testing.T) {
 	}
 }
 
-// TestRevalidation : sans empreinte dans l'adresse, un fichier se
-// revalide à chaque requête (no-cache) et répond 304 tant qu'il n'a pas
-// changé (ETag) : jamais un ancien fichier après une mise à jour.
+// TestRevalidation: without a hash in the address, a file is revalidated
+// at each request (no-cache) and answers 304 as long as it has not changed
+// (ETag): never an old file after an update.
 func TestRevalidation(t *testing.T) {
 	w := servir(t, "/static/js/theme.js", nil)
 	etag := w.Header().Get("ETag")
@@ -239,10 +238,10 @@ func TestRevalidation(t *testing.T) {
 	}
 }
 
-// TestPolicesSansClignotement : les polices de l'interface attendent leur
-// chargement (font-display: block) au lieu d'afficher une police de
-// secours puis de sauter ; chaque pile qui nomme Barlow finit par une
-// police sans empattements, dans la feuille comme dans les gabarits.
+// TestPolicesSansClignotement: the interface's fonts wait for their
+// loading (font-display: block) instead of showing a fallback font then
+// jumping; each stack that names Barlow ends with a sans-serif font, in
+// the sheet as in the templates.
 func TestPolicesSansClignotement(t *testing.T) {
 	css, _ := FS.ReadFile("static/relais.css")
 	for _, l := range strings.Split(string(css), "\n") {

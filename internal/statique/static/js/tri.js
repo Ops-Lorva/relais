@@ -1,8 +1,8 @@
-// Tri des tableaux .t par colonne : un clic sur un en-tête trie en
-// croissant, un second en décroissant. Sont laissés tels quels les
-// tableaux de saisie (champs dans les lignes), ceux à cellules fusionnées
-// et les colonnes sans titre. Valeur triée : data-tri de la cellule,
-// sinon la date d'un <time>, sinon le texte.
+// Sorting of .t tables by column: a click on a header sorts
+// ascending, a second one descending. Left as they are: the
+// input tables (fields in the rows), those with merged cells
+// and the columns without a title. Sorted value: the cell's data-tri,
+// otherwise the date of a <time>, otherwise the text.
 (function () {
   var ordre = new Intl.Collator(document.documentElement.lang || undefined, { numeric: true, sensitivity: 'base' });
   function valeur(tr, i) {
@@ -32,7 +32,7 @@
         var lignes = Array.prototype.slice.call(corps.rows);
         lignes.map(function (tr, k) { return { tr: tr, k: k, v: valeur(tr, i) }; })
           .sort(function (a, z) {
-            // Les cellules vides restent en bas dans les deux sens.
+            // Empty cells stay at the bottom in both directions.
             var va = a.v === '' || a.v === '—', vz = z.v === '' || z.v === '—';
             if (va !== vz) return va ? 1 : -1;
             return sens * ordre.compare(a.v, z.v) || a.k - z.k;

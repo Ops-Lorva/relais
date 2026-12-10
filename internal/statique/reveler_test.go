@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// TestReveler : « Voir » poste sous élévation, met les valeurs à la place
-// des ●●●● avec un bouton Copier chacune ; 30 s plus tard (ou « Masquer »),
-// plus aucune valeur ni bouton dans la page.
+// TestReveler: "Voir" posts under elevation, puts the values in place of
+// the ●●●● with a Copier button each; 30 s later (or "Masquer"), no more
+// value or button in the page.
 func TestReveler(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {

@@ -1,6 +1,6 @@
-// Recherche à la frappe : un formulaire [data-vive="#cible"] recharge, à
-// chaque saisie, le bloc #cible de sa page de résultats. Sans JS, le
-// formulaire s'envoie comme d'habitude.
+// Search as you type: a [data-vive="#cible"] form reloads, at
+// each input, the #cible block of its results page. Without JS, the
+// form submits as usual.
 (function () {
   document.querySelectorAll('form[data-vive]').forEach(function (form) {
     var champ = form.querySelector('input[type=search], input[type=text]');

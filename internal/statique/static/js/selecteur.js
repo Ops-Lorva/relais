@@ -1,8 +1,8 @@
-// Sélecteur de sites et de groupes (gabarit selecteur) : la recherche et
-// les ajouts ou retraits passent par GET /sites/search au lieu de
-// soumettre le formulaire de la page. Le serveur rend des fragments HTML
-// échappés ; seuls eux entrent par innerHTML. Sans JS, ou si la requête
-// échoue, les boutons soumettent le formulaire et le serveur réaffiche la
+// Sites and groups selector (selecteur template): the search and
+// the additions or removals go through GET /sites/search instead of
+// submitting the page's form. The server returns escaped HTML
+// fragments; only they go in through innerHTML. Without JS, or if the request
+// fails, the buttons submit the form and the server redisplays the
 // page.
 (function () {
   "use strict";
@@ -108,7 +108,7 @@
       box.innerHTML = html;
       var champ = box.querySelector("[data-pick-q]");
       if (!champ) return;
-      // Après un retrait, le focus revient à la recherche sans l'ouvrir.
+      // After a removal, the focus returns to the search without opening it.
       if (action.charAt(0) !== "+") silence = champ;
       champ.focus();
       silence = null;

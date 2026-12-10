@@ -1,6 +1,6 @@
-// Bouton « Afficher / Masquer » d'un champ mot de passe : le bouton
-// [data-afficher=id] bascule le champ #id entre password et text. Il ne
-// montre que ce qui est tapé : le hub ne renvoie jamais un secret stocké.
+// "Afficher / Masquer" button of a password field: the button
+// [data-afficher=id] toggles field #id between password and text. It
+// only shows what is typed: the hub never sends back a stored secret.
 document.addEventListener('DOMContentLoaded', function () {
   document.querySelectorAll('[data-afficher]').forEach(function (b) {
     var champ = document.getElementById(b.getAttribute('data-afficher'));

@@ -1,5 +1,5 @@
-// Fiche d'équipement : le champ Modèle ne propose que les modèles de la
-// marque saisie (tous, sans marque). Sans JS, il les propose tous.
+// Device sheet: the Modèle field only offers the models of the
+// entered brand (all, without a brand). Without JS, it offers them all.
 (function () {
   var liste = document.getElementById('modeles-catalogue');
   var marque = document.querySelector('input[name=marque]');

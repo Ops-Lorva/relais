@@ -1,7 +1,7 @@
-// Filtre instantané d'une liste : un formulaire [data-filtre] avec un
-// champ de recherche (q), des listes [data-cle] et des groupes de boutons
-// radio [data-cle] (puces) ; les lignes tr[data-t] portent leur texte et,
-// par clé, leurs valeurs séparées par des barres.
+// Instant filter of a list: a [data-filtre] form with a
+// search field (q), [data-cle] lists and groups of [data-cle] radio
+// buttons (chips); the tr[data-t] rows carry their text and,
+// per key, their values separated by bars.
 document.addEventListener('DOMContentLoaded', function () {
   var form = document.querySelector('form[data-filtre]');
   if (!form) return;

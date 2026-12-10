@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-// TestProfil : dans l'éditeur de profil réseau, les champs que l'adressage
-// rend sans objet sont désactivés (ni validés ni envoyés) au chargement
-// puis à chaque changement d'adressage : adresses en « Sans adresse »,
-// adresses et réglages d'une interface hors du profil.
+// TestProfil: in the network profile editor, the fields that the
+// addressing makes irrelevant are disabled (neither validated nor sent) at
+// load then at each addressing change: addresses in "Sans adresse",
+// addresses and settings of an interface outside the profile.
 func TestProfil(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {

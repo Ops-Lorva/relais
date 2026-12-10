@@ -1,17 +1,17 @@
-// Revalidation par onglet. window.RelaisElevation :
-//   jeton()   : jeton d'élévation valable de l'onglet, ou null ;
-//   obtenir() : promesse d'un jeton : celui de l'onglet, sinon un jeton
-//               demandé sans code si GET /auth/elevate/state le permet
-//               (session ouverte par passkey), sinon après la boîte de
-//               revalidation (code ou passkey). Jamais de POST sans code
-//               qui serait refusé : il entamerait le quota de saisie ;
-//   fetch(url, options) : fetch qui porte le jeton en X-Relais-Elevation
-//               et, sur 403 {"elevation":"requise"}, revalide et réessaie.
-// Le jeton est gardé en sessionStorage, donc propre à l'onglet. Les
-// formulaires [data-elevation] reçoivent le jeton dans un champ
-// « elevation » avant d'être envoyés. Une page [data-elevation-requise]
-// (jeton refusé par le serveur) ouvre la revalidation puis rejoue
-// l'envoi qui l'a amenée, sinon revient en arrière.
+// Per-tab revalidation. window.RelaisElevation:
+//   jeton()   : the tab's valid elevation token, or null;
+//   obtenir() : promise of a token: the tab's, otherwise a token
+//               requested without a code if GET /auth/elevate/state allows it
+//               (session opened by passkey), otherwise after the
+//               revalidation dialog (code or passkey). Never a POST without a code
+//               that would be refused: it would use up the input quota;
+//   fetch(url, options) : fetch that carries the token in X-Relais-Elevation
+//               and, on 403 {"elevation":"requise"}, revalidates and retries.
+// The token is kept in sessionStorage, hence specific to the tab. The
+// [data-elevation] forms receive the token in an "elevation" field
+// before being submitted. A [data-elevation-requise] page
+// (token refused by the server) opens the revalidation then replays
+// the submission that led to it, otherwise goes back.
 (function () {
   var CLE = 'relais.elevation';
 
@@ -64,8 +64,8 @@
     });
   }
 
-  // brancher anime une boîte de revalidation : rend une promesse du jeton,
-  // rejetée par « Annuler ».
+  // brancher drives a revalidation dialog: returns a promise of the token,
+  // rejected by "Annuler".
   function brancher(boite) {
     return new Promise(function (ok, ko) {
       var erreur = boite.querySelector('[data-elevation-erreur]');
@@ -97,14 +97,14 @@
       }
       var annuler = boite.querySelector('[data-elevation-annuler]');
       if (annuler) annuler.addEventListener('click', function () { ko(new Error('annule')); });
-      // Échap sur la fenêtre modale : comme « Annuler ».
+      // Escape on the modal window: like "Annuler".
       boite.addEventListener('cancel', function (ev) { ev.preventDefault(); ko(new Error('annule')); });
     });
   }
 
-  // boite charge la boîte de revalidation traduite (GET /auth/elevate) et
-  // l'ouvre dans une fenêtre modale (dialog.elevation : fond du thème,
-  // voile derrière), le focus dans le champ du code.
+  // boite loads the translated revalidation dialog (GET /auth/elevate) and
+  // opens it in a modal window (dialog.elevation: theme background,
+  // veil behind), the focus in the code field.
   function boite() {
     return window.fetch('/auth/elevate', { credentials: 'same-origin', headers: { 'Accept': 'text/html' } })
       .then(function (r) { return r.text(); })
@@ -125,7 +125,7 @@
       });
   }
 
-  // libre dit (promesse) si la session obtient un jeton sans code.
+  // libre says (promise) whether the session obtains a token without a code.
   function libre() {
     return window.fetch('/auth/elevate/state', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
       .then(function (r) { return r.ok ? r.json() : {}; })
@@ -167,9 +167,9 @@
   }
 
   function remplir(form, j) {
-    // Jamais dans l'adresse (journaux, historique, Referer) : un champ du
-    // corps, en tête du formulaire pour qu'un envoi multipart le livre
-    // avant ses fichiers.
+    // Never in the address (logs, history, Referer): a field of the
+    // body, at the head of the form so that a multipart submission delivers it
+    // before its files.
     var c = form.querySelector('input[name="elevation"]');
     if (!c) {
       c = document.createElement('input');
@@ -180,10 +180,10 @@
     c.value = j;
   }
 
-  // L'envoi d'un formulaire sous élévation est gardé (adresse, méthode,
-  // champs) le temps d'une revalidation, pour être rejoué si le serveur
-  // refuse le jeton. Jamais un formulaire qui porte un mot de passe ou un
-  // fichier : celui-là est à renvoyer à la main.
+  // The submission of a form under elevation is kept (address, method,
+  // fields) for the time of a revalidation, to be replayed if the server
+  // refuses the token. Never a form that carries a password or a
+  // file: that one is to be resubmitted by hand.
   var REJEU = 'relais.elevation.envoi';
   function garderEnvoi(form, bouton) {
     try {
@@ -199,8 +199,8 @@
       }));
     } catch (err) {}
   }
-  // rejouer renvoie l'envoi gardé s'il visait la page courante, depuis
-  // moins de deux minutes ; rend faux sinon.
+  // rejouer resubmits the kept submission if it targeted the current page,
+  // less than two minutes ago; returns false otherwise.
   function rejouer(j) {
     var e = null;
     try {
@@ -230,7 +230,7 @@
   document.addEventListener('submit', function (ev) {
     var form = ev.target;
     if (!form.matches || !form.matches('form[data-elevation],form[data-elevation-si]')) return;
-    // data-elevation-si="champ=valeur" : élévation seulement pour ce choix.
+    // data-elevation-si="champ=valeur": elevation only for this choice.
     var si = form.getAttribute('data-elevation-si');
     if (si && !form.hasAttribute('data-elevation')) {
       var p = si.split('='), c = form.elements[p[0]];

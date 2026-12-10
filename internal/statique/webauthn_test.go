@@ -8,14 +8,14 @@ import (
 	"testing"
 )
 
-// bancWebAuthn charge webauthn.js dans node avec la page de connexion
-// réduite à son bouton passkey et, selon arg.champ, au champ e-mail
-// autocomplete « webauthn ». arg.dispo : ce que rend
-// isConditionalMediationAvailable (null : absente). navigator.credentials.get
-// reste en attente, sauf arg.reponse qui le fait aboutir. Le scénario
-// (arg.scenario) joue ensuite clics, focus et temps ; le résultat dit les
-// appels à credentials.get (mediation, abandonné), les URL postées et la
-// redirection.
+// bancWebAuthn loads webauthn.js into node with the login page reduced to
+// its passkey button and, according to arg.champ, to the e-mail field
+// autocomplete "webauthn". arg.dispo: what
+// isConditionalMediationAvailable returns (null: absent). navigator.credentials.get
+// stays pending, except arg.reponse which makes it complete. The scenario
+// (arg.scenario) then plays clicks, focus and time; the result gives the
+// calls to credentials.get (mediation, aborted), the posted URLs and the
+// redirect.
 const bancWebAuthn = `
 const vm = require('vm'), fs = require('fs');
 const src = fs.readFileSync(process.argv[1], 'utf8');
@@ -120,9 +120,9 @@ func jouerWebAuthn(t *testing.T, arg map[string]any) resultatWebAuthn {
 	return r
 }
 
-// TestPasskeyProposeeDansLeChamp : le navigateur qui sait proposer les
-// passkeys dans le champ e-mail reçoit un défi d'avance (mediation
-// « conditional ») ; la passkey choisie ouvre la session.
+// TestPasskeyProposeeDansLeChamp: the browser that can offer passkeys in
+// the e-mail field receives a challenge in advance (mediation
+// "conditional"); the chosen passkey opens the session.
 func TestPasskeyProposeeDansLeChamp(t *testing.T) {
 	r := jouerWebAuthn(t, map[string]any{"dispo": true, "champ": true})
 	if len(r.Gets) != 1 || r.Gets[0].Mediation != "conditional" || len(r.Postes) != 1 || r.Postes[0] != "/login/passkey/options" {
@@ -134,8 +134,9 @@ func TestPasskeyProposeeDansLeChamp(t *testing.T) {
 	}
 }
 
-// TestPasskeyPasProposee : sans isConditionalMediationAvailable, s'il rend
-// faux, ou sans champ webauthn (page 2FA), rien n'est demandé d'avance.
+// TestPasskeyPasProposee: without isConditionalMediationAvailable, if it
+// returns false, or without a webauthn field (2FA page), nothing is
+// requested in advance.
 func TestPasskeyPasProposee(t *testing.T) {
 	for nom, arg := range map[string]map[string]any{
 		"indisponible": {"dispo": false, "champ": true},
@@ -148,9 +149,9 @@ func TestPasskeyPasProposee(t *testing.T) {
 	}
 }
 
-// TestPasskeyBoutonApresProposition : le bouton abandonne la proposition
-// en attente avant d'ouvrir la fenêtre du navigateur (une seule demande
-// WebAuthn à la fois), sans afficher d'erreur pour cet abandon.
+// TestPasskeyBoutonApresProposition: the button aborts the pending offer
+// before opening the browser's window (a single WebAuthn request at a
+// time), without displaying an error for this abort.
 func TestPasskeyBoutonApresProposition(t *testing.T) {
 	r := jouerWebAuthn(t, map[string]any{"dispo": true, "champ": true, "scenario": []string{"clic"}})
 	if len(r.Gets) != 2 || !r.Gets[0].Abandonne || r.Gets[1].Mediation != "" || r.Erreur {
@@ -158,9 +159,9 @@ func TestPasskeyBoutonApresProposition(t *testing.T) {
 	}
 }
 
-// TestPasskeyPropositionRenouvelee : le défi vit 5 min sur le hub ; au
-// retour dans le champ après 5 min, la proposition est renouvelée, pas
-// avant.
+// TestPasskeyPropositionRenouvelee: the challenge lives 5 min on the hub;
+// on returning to the field after 5 min, the offer is renewed, not
+// before.
 func TestPasskeyPropositionRenouvelee(t *testing.T) {
 	r := jouerWebAuthn(t, map[string]any{"dispo": true, "champ": true, "scenario": []string{"focus", "+5min", "focus"}})
 	if len(r.Gets) != 2 || !r.Gets[0].Abandonne || r.Gets[1].Mediation != "conditional" || r.Gets[1].Abandonne {
@@ -168,8 +169,8 @@ func TestPasskeyPropositionRenouvelee(t *testing.T) {
 	}
 }
 
-// TestPasskeyImpossible : un navigateur sans WebAuthn ne voit ni le bouton
-// ni le séparateur, et le bouton du formulaire redevient principal.
+// TestPasskeyImpossible: a browser without WebAuthn sees neither the
+// button nor the separator, and the form's button becomes primary again.
 func TestPasskeyImpossible(t *testing.T) {
 	r := jouerWebAuthn(t, map[string]any{"dispo": true, "champ": true, "sansWebAuthn": true})
 	if !r.Masque || !r.Principal || len(r.Gets) != 0 {

@@ -1,6 +1,6 @@
-// Fenêtres de choix. Un clic sur [data-ouvre="id"] ouvre en modale la
-// fenêtre dialog[data-fenetre] de cet id (sans script, le lien garde sa
-// cible) ; [data-fermer] la referme ; l'envoi de son formulaire aussi.
+// Choice windows. A click on [data-ouvre="id"] opens as a modal the
+// dialog[data-fenetre] window of this id (without a script, the link keeps its
+// target); [data-fermer] closes it again; so does submitting its form.
 (function () {
   document.addEventListener('click', function (e) {
     var t = e.target.closest ? e.target.closest('[data-ouvre],dialog[data-fenetre] [data-fermer]') : null;
@@ -12,12 +12,12 @@
       dlg.showModal();
       return;
     }
-    // Un lien de fermeture garde sa cible pour la fenêtre rendue sans script.
+    // A closing link keeps its target for the window rendered without a script.
     e.preventDefault();
     t.closest('dialog').close();
   });
-  // Rendue ouverte par le serveur (saisie refusée, lien suivi sans script) :
-  // reprise en modale.
+  // Rendered open by the server (refused input, link followed without a script):
+  // taken over as a modal.
   document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('dialog[data-fenetre][open]').forEach(function (dlg) {
       if (!dlg.showModal) return;

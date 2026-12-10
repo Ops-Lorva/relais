@@ -1,6 +1,6 @@
-// Création de baies en série (form[data-serie]) : l'aperçu [data-apercu]
-// montre le premier et le dernier nom pendant la saisie, numéro complété
-// de zéros à la largeur du dernier, deux chiffres au moins (comme le hub).
+// Creating racks in series (form[data-serie]): the [data-apercu] preview
+// shows the first and the last name while typing, number padded
+// with zeros to the width of the last, two digits at least (like the hub).
 (function () {
   function apercu(form) {
     var sortie = form.querySelector('[data-apercu]');

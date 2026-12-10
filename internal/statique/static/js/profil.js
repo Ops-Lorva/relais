@@ -1,8 +1,8 @@
-// profil.js : éditeur de profil réseau. Selon l'adressage choisi dans un
-// bloc [data-adressage], la feuille de style cache les adresses (« Sans
-// adresse ») ou tous les réglages d'une interface hors du profil ; ils
-// sont aussi désactivés ici, donc ni validés ni envoyés. Sans script,
-// tout reste affiché et envoyé.
+// profil.js: network profile editor. According to the addressing chosen in a
+// [data-adressage] block, the style sheet hides the addresses ("Sans
+// adresse") or all the settings of an interface outside the profile; they
+// are also disabled here, hence neither validated nor sent. Without a script,
+// everything stays displayed and sent.
 (function () {
   function sansObjet(mode, si) { return mode === '' || (mode === 'aucun' && si === 'adresse'); }
   function maj(bloc) {

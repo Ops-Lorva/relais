@@ -1,7 +1,7 @@
-// lignes.js : une ligne de liste (table.t, .ligne-res) se clique où l'on
-// veut : elle mène là où mène son premier lien. Pas les lignes de saisie
-// (champ, liste), ni un clic sur un bouton, une case ou un autre lien, ni
-// une sélection de texte. Cmd/Ctrl + clic : nouvel onglet.
+// lignes.js: a list row (table.t, .ligne-res) can be clicked anywhere:
+// it leads where its first link leads. Not the input rows
+// (field, list), nor a click on a button, a checkbox or another link, nor
+// a text selection. Cmd/Ctrl + click: new tab.
 (function () {
   var LIEN = 'a[href]:not(.btn):not(.ic):not(.badge)';
   var SAISIE = 'input:not([type=checkbox]):not([type=hidden]),select,textarea';

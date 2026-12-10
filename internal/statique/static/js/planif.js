@@ -1,6 +1,6 @@
-// Réglages › Données : le rythme choisi montre ses seuls champs ; la
-// prochaine exécution se recalcule côté hub (même calcul que le
-// planificateur) à chaque saisie. Rien n'est inséré comme HTML.
+// Réglages › Données: the chosen rhythm shows only its fields; the
+// next run is recomputed on the hub side (same computation as the
+// scheduler) at each input. Nothing is inserted as HTML.
 (function () {
   "use strict";
   document.querySelectorAll("form[data-planif]").forEach(function (f) {

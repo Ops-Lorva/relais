@@ -1,9 +1,9 @@
-// Thème de l'interface : localStorage.relaisTheme = system | light | dark,
-// appliqué sur <html data-theme> ; sans choix enregistré, l'attribut posé
-// par le serveur est gardé. Chargé dans <head> pour éviter un éclair du
-// mauvais thème ; les boutons [data-t] le changent. Pose aussi la classe
-// js sur <html> avant le premier rendu : la feuille de style y cache ce
-// que les scripts de la page remplacent (pas de saut à leur arrivée).
+// Interface theme: localStorage.relaisTheme = system | light | dark,
+// applied on <html data-theme>; without a recorded choice, the attribute set
+// by the server is kept. Loaded in <head> to avoid a flash of the
+// wrong theme; the [data-t] buttons change it. Also sets the js class
+// on <html> before the first render: the style sheet hides there what
+// the page's scripts replace (no jump at their arrival).
 (function () {
   var cle = 'relaisTheme', racine = document.documentElement;
   racine.classList.add('js');

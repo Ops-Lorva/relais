@@ -1,14 +1,14 @@
-// Listes et panneau latéral. Une ligne tr[data-href] ouvre son panneau
-// (adresse ?sel=… ; tiroir .drawer ou colonne [data-panneau]) au clic ou
-// par Entrée ; Échap ferme le panneau ouvert par son lien
-// [data-panneau-fermer] ; à l'ouverture le focus va au
-// panneau, à la fermeture il revient sur la ligne. Un select[data-soumettre]
-// envoie son formulaire dès qu'il change. Sans JS : le nom de chaque ligne
-// est un lien vers la fiche, et les filtres sont un formulaire GET.
+// Lists and side panel. A tr[data-href] row opens its panel
+// (address ?sel=…; .drawer drawer or [data-panneau] column) on click or
+// with Enter; Escape closes the open panel through its link
+// [data-panneau-fermer]; on opening the focus goes to the
+// panel, on closing it comes back to the row. A select[data-soumettre]
+// submits its form as soon as it changes. Without JS: the name of each row
+// is a link to the sheet, and the filters are a GET form.
 (function () {
   var CLE = 'relais.panneau';
 
-  // Seules les adresses du hub (« /… », jamais « //… ») sont suivies.
+  // Only the hub's addresses ("/…", never "//…") are followed.
   function sure(h) {
     return typeof h === 'string' && h.charAt(0) === '/' && h.charAt(1) !== '/' && h.charAt(1) !== '\\';
   }

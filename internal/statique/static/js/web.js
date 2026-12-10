@@ -1,12 +1,12 @@
-// Onglet Web d'un boîtier : écran d'un navigateur du boîtier ouvert sur la
-// page d'un équipement, affiché par noVNC. [data-web] (attributs
-// data-boitier et libellés traduits data-opening, data-closed,
-// data-failed) reçoit l'écran ; le formulaire [data-web-barre] porte
-// l'adresse (champ url), l'état ([data-etat]) et les boutons
-// [data-action="retour|recharger|fermer"]. L'ouverture demande d'abord un
-// jeton d'élévation à elevation.js, passé en sous-protocole de /ws/web.
-// Une fin signalée par le hub arrive en code de fermeture 4000, sa raison
-// déjà traduite.
+// A box's Web tab: screen of a browser of the box opened on the
+// page of a device, displayed by noVNC. [data-web] (attributes
+// data-boitier and translated labels data-opening, data-closed,
+// data-failed) receives the screen; the [data-web-barre] form carries
+// the address (url field), the state ([data-etat]) and the buttons
+// [data-action="retour|recharger|fermer"]. Opening first requests an
+// elevation token from elevation.js, passed as a subprotocol of /ws/web.
+// An end signalled by the hub arrives as close code 4000, its reason
+// already translated.
 import RFB from '../vendor/novnc/core/rfb.js';
 
 const el = document.querySelector('[data-web]');
@@ -25,7 +25,7 @@ if (el && barre) {
     if (!rfb) return;
     const r = rfb;
     rfb = null;
-    try { r.disconnect(); } catch (e) { /* déjà fermé */ }
+    try { r.disconnect(); } catch (e) { /* already closed */ }
   }
 
   function fin(texte) {
@@ -46,7 +46,7 @@ if (el && barre) {
       const url = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws/web?device=' +
         encodeURIComponent(el.dataset.boitier) + '&url=' + encodeURIComponent(adresse) +
         '&w=' + Math.round(r.width) + '&h=' + Math.round(r.height);
-      // Le jeton d'élévation part en sous-protocole, jamais dans l'adresse.
+      // The elevation token goes as a subprotocol, never in the address.
       const ws = jeton ? new WebSocket(url, ['relais', 'relais.elevation.' + jeton]) : new WebSocket(url);
       const moi = new RFB(el, ws, {});
       rfb = moi;
@@ -62,7 +62,7 @@ if (el && barre) {
         moi.focus();
       });
       ws.addEventListener('close', (e) => {
-        // Fermé d'ici (bouton, nouvelle ouverture) : rien à dire de plus.
+        // Closed from here (button, new opening): nothing more to say.
         if (rfb !== moi) return;
         const etait = connecte;
         fin(e.code === 4000 && e.reason ? e.reason : (etait ? el.dataset.closed : el.dataset.failed));
@@ -79,7 +79,7 @@ if (el && barre) {
     if (a) ouvrir(a);
   });
   boutons.fermer.addEventListener('click', () => { fermer(); fin(el.dataset.closed); });
-  // Alt+Gauche puis F5 : les raccourcis du navigateur du boîtier.
+  // Alt+Left then F5: the shortcuts of the box's browser.
   boutons.retour.addEventListener('click', () => {
     if (!rfb) return;
     rfb.sendKey(0xFFE9, 'AltLeft', true);

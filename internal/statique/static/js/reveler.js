@@ -1,7 +1,7 @@
-// reveler.js : valeurs d'un identifiant (.valeurs[data-reveler]). « Voir »
-// les demande en POST sous élévation (RelaisElevation.fetch), les met à
-// la place des ●●●● avec un bouton Copier chacune ; « Masquer », ou 30 s
-// plus tard, remet les ●●●● et retire valeurs et boutons de la page.
+// reveler.js: values of a credential (.valeurs[data-reveler]). "Voir"
+// requests them by POST under elevation (RelaisElevation.fetch), puts them in
+// place of the ●●●● with a Copier button each; "Masquer", or 30 s
+// later, puts back the ●●●● and removes values and buttons from the page.
 (function () {
   var DELAI = 30000;
   var MASQUE = '●●●●';
@@ -25,7 +25,7 @@
       c.className = 'btn sm';
       c.setAttribute('data-copie-valeur', '');
       c.textContent = b.getAttribute('data-copier-libelle');
-      // La valeur est relue à l'écran au clic : rien n'en reste ailleurs.
+      // The value is reread from the screen on click: nothing of it stays elsewhere.
       c.addEventListener('click', function () {
         window.relaisCopier(s.textContent).then(function () {
           c.classList.add('copie');

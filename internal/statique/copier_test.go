@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// TestCopier : un clic sur [data-copier] (ou un de ses enfants) copie la
-// valeur entière dans le presse-papiers, puis la marque « copie » ; un
-// clic ailleurs ne copie rien.
+// TestCopier: a click on [data-copier] (or one of its children) copies the
+// whole value to the clipboard, then marks it "copie"; a click elsewhere
+// copies nothing.
 func TestCopier(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {

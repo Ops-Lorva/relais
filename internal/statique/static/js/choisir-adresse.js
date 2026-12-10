@@ -1,6 +1,6 @@
-// choisir-adresse.js : dans le plan d'adressage, choisir une adresse la pose
-// dans le formulaire de réservation sans recharger la page ni la faire
-// défiler. Sans script, le lien recharge la page avec l'adresse.
+// choisir-adresse.js: in the addressing plan, choosing an address puts it
+// into the reservation form without reloading the page or scrolling
+// it. Without a script, the link reloads the page with the address.
 document.addEventListener('click', function (e) {
   var lien = e.target.closest && e.target.closest('a[href*="#reserver"]');
   var form = document.getElementById('reserver');

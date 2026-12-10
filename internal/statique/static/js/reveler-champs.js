@@ -1,7 +1,7 @@
-// Formulaire d'un identifiant ([data-voir-champs]) : « Voir » demande les
-// valeurs en POST sous élévation et les pose dans les champs, en clair ;
-// « Masquer » les remet en points sans les retirer. Une fois les valeurs
-// posées, un champ vidé est effacé à l'enregistrement (champ « revele »).
+// A credential's form ([data-voir-champs]): "Voir" requests the
+// values by POST under elevation and puts them into the fields, in clear;
+// "Masquer" turns them back into dots without removing them. Once the values
+// are set, an emptied field is cleared on saving ("revele" field).
 (function () {
   function basculer(f, bouton, clair) {
     f.querySelectorAll('input[data-secret]').forEach(function (i) { i.type = clair ? 'text' : 'password'; });
@@ -25,7 +25,7 @@
       var valeurs = (j && j.valeurs) || {};
       f.querySelectorAll('[data-champ]').forEach(function (c) {
         var v = valeurs[c.name];
-        // Une valeur déjà saisie reste : elle remplace l'ancienne.
+        // An already entered value stays: it replaces the old one.
         if (typeof v === 'string' && c.value === '') c.value = v;
         c.removeAttribute('placeholder');
       });

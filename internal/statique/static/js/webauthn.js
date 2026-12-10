@@ -1,18 +1,18 @@
-// Passkeys (WebAuthn) sans dépendance. window.RelaisWebAuthn :
-// creer(options) et obtenir(options) appellent navigator.credentials avec
-// les options JSON du hub et rendent la réponse prête à poster ;
-// poster(url, corps, entetes) poste du JSON et rend la réponse lue.
-// Branche aussi les éléments [data-passkey] (attributs data-options,
-// data-url, data-erreur) :
-//   - « connexion » et « verification » : bouton qui vérifie une passkey
-//     puis suit {"redirection"} ;
-//   - « inscription » : formulaire (champ nom) qui inscrit une passkey ;
-//     {"codes": true} poste le formulaire [data-passkey-codes].
-// Sur la page de connexion, si le navigateur sait les proposer, les
-// passkeys apparaissent aussi dans les suggestions du champ e-mail
-// (autocomplete « webauthn », mediation « conditional »).
-// Les options sont demandées par RelaisElevation.fetch s'il existe (jeton
-// d'élévation exigé pour ajouter un facteur). Les erreurs s'affichent dans
+// Passkeys (WebAuthn) without dependencies. window.RelaisWebAuthn:
+// creer(options) and obtenir(options) call navigator.credentials with
+// the hub's JSON options and return the response ready to post;
+// poster(url, corps, entetes) posts JSON and returns the read response.
+// Also wires the [data-passkey] elements (attributes data-options,
+// data-url, data-erreur):
+//   - "connexion" and "verification": button that verifies a passkey
+//     then follows {"redirection"};
+//   - "inscription": form (nom field) that enrols a passkey;
+//     {"codes": true} posts the [data-passkey-codes] form.
+// On the login page, if the browser can offer them, the
+// passkeys also appear in the suggestions of the e-mail field
+// (autocomplete "webauthn", mediation "conditional").
+// The options are requested through RelaisElevation.fetch if it exists (elevation
+// token required to add a factor). Errors are displayed in
 // [data-passkey-erreur].
 (function () {
   function versOctets(b64url) {
@@ -54,7 +54,7 @@
     });
   }
 
-  // obtenir demande une passkey ; plus (facultatif) s'ajoute à la demande
+  // obtenir requests a passkey; plus (optional) is added to the request
   // (mediation, signal).
   function obtenir(options, plus) {
     var pk = Object.assign({}, options.publicKey);
@@ -104,9 +104,9 @@
     location.assign(j.redirection || location.pathname);
   }
 
-  // proposition : la demande en attente pour les suggestions du champ
-  // e-mail, { abandon: AbortController, depuis: ms }. Le défi vit 5 min
-  // sur le hub : il est renouvelé au retour dans le champ après 4 min.
+  // proposition: the pending request for the e-mail field's
+  // suggestions, { abandon: AbortController, depuis: ms }. The challenge lives 5 min
+  // on the hub: it is renewed on returning to the field after 4 min.
   var proposition = null;
   var DUREE_PROPOSITION = 4 * 60 * 1000;
 
@@ -115,9 +115,9 @@
     proposition = null;
   }
 
-  // proposer demande un défi et le confie au navigateur, qui offre la
-  // passkey parmi ses suggestions ; un abandon ou rien de choisi est
-  // silencieux, seul un refus du hub s'affiche.
+  // proposer requests a challenge and hands it to the browser, which offers the
+  // passkey among its suggestions; an abort or nothing chosen is
+  // silent, only a refusal by the hub is displayed.
   function proposer(el) {
     abandonnerProposition();
     var p = { abandon: new AbortController(), depuis: Date.now() };
@@ -145,8 +145,8 @@
   }
 
   function verifier(el) {
-    // Une seule demande WebAuthn à la fois : le bouton passe avant la
-    // proposition.
+    // A single WebAuthn request at a time: the button goes before the
+    // offer.
     abandonnerProposition();
     erreur(el, false);
     poster(el.dataset.options).then(function (o) {
@@ -170,8 +170,8 @@
 
   document.addEventListener('DOMContentLoaded', function () {
     var possible = !!(window.PublicKeyCredential && navigator.credentials);
-    // Page de connexion sans WebAuthn : le séparateur part avec le bouton,
-    // le bouton du formulaire redevient principal.
+    // Login page without WebAuthn: the separator goes with the button,
+    // the form's button becomes primary again.
     var suite = document.querySelector('[data-passkey-suite]');
     if (suite && !possible) {
       suite.hidden = true;

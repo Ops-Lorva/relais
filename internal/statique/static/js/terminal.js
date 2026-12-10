@@ -1,19 +1,19 @@
-// Console série, shell du boîtier ou adresse SSH dans le navigateur. Pour
-// chaque [data-terminal] (attributs data-boitier, data-port, data-type="shell"
-// sans port, ou data-ssh="<adresse>", et les libellés traduits
-// data-connect, data-reconnect et data-closed), ouvre /ws/terminal dès
-// l'arrivée et y attache un xterm. Revalidation annulée avant toute
-// session : « Se connecter », sans « Session fermée ».
-// Dans le .termbar voisin : [data-etat] reçoit l'état du clavier ou la
-// raison de fin, textes traduits par le hub, les boutons
-// [data-action="main|rendre|break"] pilotent la salle ; ils arrivent dans
-// l'état attendu de la salle (attribut hidden posé par le hub) et ne sont
-// changés que par l'état reçu. Une adresse SSH ne
-// s'ouvre qu'au clic sur [data-action="ouvrir"], avec l'identifiant choisi
-// dans [data-identifiant] (vide : saisie à la main dans le terminal) ; ce
-// bouton sert aussi à se reconnecter. Requiert xterm.js et addon-fit.js
-// chargés avant ce fichier. L'ouverture demande d'abord un jeton
-// d'élévation à elevation.js (revalidation de l'onglet).
+// Serial console, the box's shell or SSH address in the browser. For
+// each [data-terminal] (attributes data-boitier, data-port, data-type="shell"
+// without a port, or data-ssh="<adresse>", and the translated labels
+// data-connect, data-reconnect and data-closed), opens /ws/terminal on
+// arrival and attaches an xterm to it. Revalidation cancelled before any
+// session: "Se connecter", without "Session fermée".
+// In the neighbouring .termbar: [data-etat] receives the keyboard state or the
+// end reason, texts translated by the hub, the buttons
+// [data-action="main|rendre|break"] drive the room; they arrive in
+// the room's expected state (hidden attribute set by the hub) and are only
+// changed by the received state. An SSH address only
+// opens on a click on [data-action="ouvrir"], with the credential chosen
+// in [data-identifiant] (empty: typed by hand in the terminal); this
+// button is also used to reconnect. Requires xterm.js and addon-fit.js
+// loaded before this file. Opening first requests an elevation
+// token from elevation.js (the tab's revalidation).
 (function () {
   var encodeur = new TextEncoder();
 
@@ -24,17 +24,17 @@
     return { background: fond, foreground: encre, cursor: encre, cursorAccent: fond };
   }
 
-  // controle rend l'octet de contrôle d'un keydown Ctrl+touche, ou '' pour
-  // laisser la touche à xterm. Tiré de key (à défaut de code), jamais de
-  // keyCode : Safari donne keyCode 13 pour Ctrl+C (0x03 y est l'Entrée du
-  // pavé) et 0 pour Ctrl+O ou Ctrl+X, dont xterm faisait Entrée ou rien.
+  // controle returns the control byte of a Ctrl+key keydown, or '' to
+  // leave the key to xterm. Drawn from key (failing that code), never from
+  // keyCode: Safari gives keyCode 13 for Ctrl+C (0x03 there is the keypad
+  // Enter) and 0 for Ctrl+O or Ctrl+X, which xterm turned into Enter or nothing.
   function controle(e) {
     if (e.type !== 'keydown' || !e.ctrlKey || e.altKey || e.metaKey) return '';
     var k = e.key || '';
     if (k.length === 1 && /[a-z]/i.test(k)) {
       if (e.shiftKey) return '';
     } else if (/^Key[A-Z]$/.test(e.code || '') && k.length === 1 && !/[\x00-\x7f]/.test(k)) {
-      // Disposition non latine : la lettre de la touche physique.
+      // Non-Latin layout: the letter of the physical key.
       if (e.shiftKey) return '';
       k = e.code.charAt(3);
     } else if (k.length !== 1 || '@[\\]^_ '.indexOf(k) < 0) {
@@ -76,18 +76,18 @@
       montrer(reconnecter, false);
       (barre.querySelector('.hold') || barre).appendChild(reconnecter);
     }
-    // ouverte : une session a été ouverte sur cette page ; le bouton passe
-    // de « Se connecter » à « Reconnecter ».
+    // ouverte: a session has been opened on this page; the button goes
+    // from "Se connecter" to "Reconnecter".
     var ouverte = false;
     function choisir(oui) {
       montrer(reconnecter, oui);
       if (identifiant) identifiant.disabled = !oui;
     }
 
-    // xterm vit dans un hôte posé par la feuille de style sur la zone de
-    // contenu de .term, qui prend la hauteur libre jusqu'au bas de la
-    // fenêtre dès le premier rendu (relais.css) : rien à dimensionner ici,
-    // et l'hôte ne pèse pas sur la taille de .term (fit sans boucle).
+    // xterm lives in a host set by the style sheet on the content area
+    // of .term, which takes the free height down to the bottom of the
+    // window from the first render (relais.css): nothing to size here,
+    // and the host does not weigh on the size of .term (fit without a loop).
     el.textContent = '';
     var hote = document.createElement('div');
     hote.style.overflow = 'hidden';
@@ -129,8 +129,8 @@
       choisir(true);
     }
 
-    // La barre arrive du hub dans l'état attendu de la salle : la première
-    // ouverture n'y touche pas, l'état reçu la confirme.
+    // The bar arrives from the hub in the room's expected state: the first
+    // opening does not touch it, the received state confirms it.
     function connecter() {
       choisir(false);
       if (ouverte) etat.textContent = '';
@@ -156,13 +156,13 @@
       var url = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host +
         '/ws/terminal?device=' + encodeURIComponent(el.dataset.boitier) + cible +
         '&cols=' + term.cols + '&rows=' + term.rows;
-      // Le jeton d'élévation part en sous-protocole, jamais dans l'adresse.
+      // The elevation token goes as a subprotocol, never in the address.
       var s = jeton ? new WebSocket(url, ['relais', 'relais.elevation.' + jeton]) : new WebSocket(url);
       ouverte = true;
       s.binaryType = 'arraybuffer';
       ws = s;
-      // La boîte de revalidation, fermée, rend le focus au bouton caché :
-      // sans cela la frappe part dans la page et le terminal reste muet.
+      // The revalidation dialog, closed, gives the focus back to the hidden button:
+      // without this, typing goes into the page and the terminal stays silent.
       term.focus();
       s.onmessage = function (ev) {
         if (s !== ws) return;
@@ -205,8 +205,8 @@
     function ajuster() {
       try { fit.fit(); } catch (e) {}
     }
-    // .term suit la fenêtre et ce qui le précède (boutons de la barre) :
-    // nouveau fit, qui donne la taille au pty.
+    // .term follows the window and what precedes it (the bar's buttons):
+    // new fit, which gives the size to the pty.
     window.addEventListener('resize', ajuster);
     if (window.ResizeObserver) {
       var ro = new ResizeObserver(ajuster);
@@ -229,15 +229,15 @@
     });
     reconnecter.addEventListener('click', connecter);
 
-    // Ouvert une fois la police chargée : mesurées sur la police de
-    // secours, les cellules fausseraient fit (lignes coupées en bas) et la
-    // taille donnée au pty.
+    // Opened once the font is loaded: measured on the fallback
+    // font, the cells would skew fit (rows cut at the bottom) and the
+    // size given to the pty.
     var police = document.fonts && document.fonts.load ?
       document.fonts.load('13px "JetBrains Mono"').catch(function () {}) : Promise.resolve();
     police.then(function () {
       term.open(hote);
       ajuster();
-      // Une adresse SSH attend le choix de l'identifiant.
+      // An SSH address waits for the credential to be chosen.
       if (ssh) {
         choisir(true);
       } else {

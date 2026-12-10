@@ -1,8 +1,8 @@
-// Relecture d'une session enregistrée. Pour chaque [data-cast] (URL de
-// l'asciicast v2), charge l'enregistrement et le rejoue dans un xterm. À
-// côté : .timeline[data-timeline] (progression, clic = aller à), boutons
-// [data-action="lire|vitesse"], et dans .meta un [data-marque] qui reçoit le
-// dernier marqueur "m". Les silences sont plafonnés à 2 s. Requiert xterm.js.
+// Replay of a recorded session. For each [data-cast] (URL of the
+// asciicast v2), loads the recording and replays it in an xterm. Next
+// to it: .timeline[data-timeline] (progress, click = go to), buttons
+// [data-action="lire|vitesse"], and in .meta a [data-marque] that receives the
+// last "m" marker. Silences are capped at 2 s. Requires xterm.js.
 (function () {
   var SILENCE_MAX = 2;
 
@@ -13,8 +13,8 @@
     return { background: fond, foreground: encre, cursor: fond, cursorAccent: fond };
   }
 
-  // lire découpe l'asciicast : en-tête, puis évènements [t, code, données]
-  // dont le temps t est recalculé avec les silences plafonnés.
+  // lire splits the asciicast: header, then events [t, code, données]
+  // whose time t is recomputed with the capped silences.
   function lire(texte) {
     var lignes = texte.split('\n'), entete = null, evts = [], prec = 0, t = 0;
     for (var i = 0; i < lignes.length; i++) {
@@ -38,8 +38,8 @@
     var marque = page.querySelector('[data-marque]');
 
     el.textContent = '';
-    // Le terminal garde la taille enregistrée ; .term prend la hauteur
-    // libre jusqu'au bas de la fenêtre par la feuille de style (relais.css).
+    // The terminal keeps the recorded size; .term takes the free height
+    // down to the bottom of the window through the style sheet (relais.css).
     var term = new Terminal({
       fontFamily: '"JetBrains Mono", monospace',
       fontSize: 13,
@@ -76,7 +76,7 @@
       clearTimeout(minuteur);
       bouton();
     }
-    // suivant applique les évènements échus et programme le prochain.
+    // suivant applies the due events and schedules the next one.
     function suivant() {
       pos = base + (performance.now() - depart) / 1000 * vitesse;
       while (i < cast.evts.length && cast.evts[i].t <= pos) appliquer(cast.evts[i++]);
@@ -97,7 +97,7 @@
       bouton();
       suivant();
     }
-    // aller rejoue d'un trait jusqu'à t.
+    // aller replays in one go up to t.
     function aller(t) {
       var reprendre = enCours;
       arreter();

@@ -1,11 +1,11 @@
-// Bibliothèque : le bouton « Ajouter un fichier » ouvre le choix de
-// fichiers et envoie dès qu'ils sont choisis ; on peut aussi les déposer
-// sur la liste du dossier [data-depot]. Chaque fichier part seul, par le
-// même envoi en flux que le formulaire, avec sa barre d'avancement
-// [data-avancement]. Un fichier ou un dossier [data-glisse] se glisse sur
-// un dossier de l'arbre [data-cible] : le formulaire [data-glisser] le
-// déplace. Le menu [data-menu] se ferme sur Échap ou par un clic ailleurs.
-// Sans JS, les formulaires restent utilisables.
+// Library: the "Ajouter un fichier" button opens the file chooser and
+// uploads as soon as they are chosen; they can also be dropped onto the
+// folder's list [data-depot]. Each file goes alone, through the same
+// streamed upload as the form, with its progress bar
+// [data-avancement]. A file or a folder [data-glisse] can be dragged onto
+// a folder of the tree [data-cible]: the [data-glisser] form moves
+// it. The [data-menu] menu closes on Escape or on a click elsewhere.
+// Without JS, the forms stay usable.
 document.addEventListener('DOMContentLoaded', function () {
   var form = document.querySelector('form[data-envoi]');
   if (form) {
@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var bouton = form.querySelector('button[type=submit]');
     var suivi = document.querySelector('[data-avancement]');
 
-    // envoyerUn envoie un fichier et rend la main à suite(ok).
+    // envoyerUn uploads a file and hands back to suite(ok).
     var envoyerUn = function (fichier, suite) {
       var li = document.createElement('div');
       var nom = document.createElement('span');
@@ -62,8 +62,8 @@ document.addEventListener('DOMContentLoaded', function () {
       xhr.send(donnees);
     };
 
-    // rafraichir remplace la liste des fichiers par celle du hub, sans
-    // effacer les erreurs affichées.
+    // rafraichir replaces the list of files with the hub's, without
+    // clearing the displayed errors.
     var rafraichir = function () {
       var xhr = new XMLHttpRequest();
       xhr.open('GET', location.href);
@@ -75,11 +75,11 @@ document.addEventListener('DOMContentLoaded', function () {
       xhr.send();
     };
 
-    // envoyer envoie les fichiers l'un après l'autre, puis recharge la
-    // page si tous sont passés ; sinon les erreurs restent affichées et
-    // seule la liste des fichiers est mise à jour.
-    // Un dossier sensible (data-elevation-envoi) : le jeton d'élévation
-    // part en en-tête de chaque envoi.
+    // envoyer uploads the files one after the other, then reloads the
+    // page if all went through; otherwise the errors stay displayed and
+    // only the list of files is updated.
+    // A sensitive folder (data-elevation-envoi): the elevation token
+    // goes as a header of each upload.
     var jeton = null;
     var envoyer = function (fichiers) {
       if (!fichiers.length) return;
@@ -140,15 +140,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
   var deplacement = document.querySelector('form[data-glisser]');
   if (deplacement) {
-    var glisse = null; // ["fichier"|"dossier", id] en cours de glissement
+    var glisse = null; // ["fichier"|"dossier", id] being dragged
     var survole = null;
     var survoler = function (li) {
       if (survole) survole.style.outline = '';
       survole = li;
       if (li) li.style.outline = '2px dashed var(--cable)';
     };
-    // accepte dit si le dossier cible peut recevoir ce qui est glissé ; le
-    // hub refuse de toute façon un dossier dans lui-même ou un descendant.
+    // accepte says whether the target folder can receive what is dragged; the
+    // hub refuses anyway a folder into itself or a descendant.
     var accepte = function (cible) {
       if (!glisse) return false;
       var id = cible.getAttribute('data-cible');

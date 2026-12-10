@@ -1,8 +1,8 @@
-// Vue de face d'une baie ([data-baie]) : glisser un élément (.eq) sur une
-// autre unité le déplace, par le formulaire #deplacer ; l'unité saisie
-// reste sous le pointeur. Fenêtre d'ajout (dialog#ajout) : un clic sur une
-// unité libre ou sur [data-ajout] l'ouvre en modale, l'unité préremplie.
-// Sans JS, ces liens rechargent la page, qui l'affiche ouverte.
+// Front view of a rack ([data-baie]): dragging an element (.eq) onto
+// another unit moves it, through the #deplacer form; the grabbed unit
+// stays under the pointer. Add window (dialog#ajout): a click on a free
+// unit or on [data-ajout] opens it as a modal, the unit prefilled.
+// Without JS, these links reload the page, which displays it open.
 (function () {
   'use strict';
 
@@ -20,8 +20,8 @@
         var champ = dlg.querySelector('.m-' + (mode ? mode.value : 'place') + ' input');
         if (champ) champ.focus();
       };
-      // Affichée par le serveur (unité dans l'adresse, saisie refusée) :
-      // reprise en modale.
+      // Displayed by the server (unit in the address, refused input): taken
+      // over as a modal.
       if (dlg.hasAttribute('open')) ouvrir(null);
       document.addEventListener('click', function (e) {
         var t = e.target.closest ? e.target.closest('a.vide[data-u],[data-ajout],[data-fermer]') : null;
@@ -30,7 +30,7 @@
           if (t.hasAttribute('data-fermer')) dlg.close();
           else ouvrir(t.hasAttribute('data-u') ? t.dataset.u : null);
         } else if (e.target === dlg) {
-          dlg.close(); // clic sur le fond
+          dlg.close(); // click on the backdrop
         }
       });
       dlg.addEventListener('change', function (e) {
@@ -44,9 +44,9 @@
     var form = document.getElementById('deplacer');
     if (!baie || !form) return;
     var unites = Array.prototype.slice.call(baie.querySelectorAll('.u[data-u]'));
-    var saisi = null; // { el, quoi, id, h, decale } : decale, unités sous le haut du bloc
+    var saisi = null; // { el, quoi, id, h, decale }: decale, units below the top of the block
 
-    // uniteSous rend l'unité dont la ligne passe sous l'ordonnée y.
+    // uniteSous returns the unit whose row passes under ordinate y.
     function uniteSous(y) {
       for (var i = 0; i < unites.length; i++) {
         var r = unites[i].getBoundingClientRect();
@@ -91,7 +91,7 @@
       var s = saisi;
       fin();
       if (!u) return;
-      // L'unité visée reçoit l'unité saisie du bloc ; le bas en découle.
+      // The targeted unit receives the block's grabbed unit; the bottom follows.
       var bas = parseInt(u.dataset.u, 10) + s.decale - s.h + 1;
       if (bas === parseInt(s.el.dataset.u, 10)) return;
       form.elements.quoi.value = s.quoi;

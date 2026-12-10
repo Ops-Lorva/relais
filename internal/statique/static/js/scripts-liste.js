@@ -1,6 +1,6 @@
-// Filtre instantané du catalogue des scripts. Le hub rend les lignes du
-// nœud et du public choisis, celles hors de la recherche cachées ; on
-// refait ici le même tri pendant la frappe (mots repliés, tous présents).
+// Instant filter of the scripts catalog. The hub renders the rows of the
+// chosen node and audience, those outside the search hidden; we
+// redo the same sort here while typing (folded words, all present).
 document.addEventListener('DOMContentLoaded', function () {
   var form = document.querySelector('[data-recherche-scripts]');
   if (!form) return;

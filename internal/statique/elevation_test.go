@@ -9,11 +9,11 @@ import (
 	"testing"
 )
 
-// bancElevation charge elevation.js dans node avec un fetch qui note les
-// requêtes : GET /auth/elevate/state rend {"libre": arg.libre}, POST
-// /auth/elevate un jeton, GET /auth/elevate une page sans boîte (la
-// revalidation échoue, ce qu'on compte comme « boîte ouverte »). Dix
-// obtenir() de suite, comme dix ouvertures de terminal.
+// bancElevation loads elevation.js into node with a fetch that records
+// the requests: GET /auth/elevate/state returns {"libre": arg.libre}, POST
+// /auth/elevate a token, GET /auth/elevate a page without a dialog (the
+// revalidation fails, which we count as "dialog opened"). Ten obtenir()
+// in a row, like ten terminal openings.
 const bancElevation = `
 const vm = require('vm'), fs = require('fs');
 const src = fs.readFileSync(process.argv[1], 'utf8');
@@ -75,9 +75,9 @@ func lancerElevation(t *testing.T, libre bool) (res struct {
 	return res
 }
 
-// TestElevationSansSondage : dix ouvertures sans jeton d'une session TOTP
-// ne postent jamais /auth/elevate sans code (403 puis 429, quota de
-// saisie entamé) : la boîte s'ouvre directement.
+// TestElevationSansSondage: ten openings without a token of a TOTP session
+// never post /auth/elevate without a code (403 then 429, input quota
+// used up): the dialog opens directly.
 func TestElevationSansSondage(t *testing.T) {
 	r := lancerElevation(t, false)
 	for _, q := range r.Requetes {
@@ -90,8 +90,8 @@ func TestElevationSansSondage(t *testing.T) {
 	}
 }
 
-// TestElevationPasskeySansBoite : une session passkey obtient son jeton
-// sans boîte, une fois, puis le garde pour l'onglet.
+// TestElevationPasskeySansBoite: a passkey session obtains its token
+// without a dialog, once, then keeps it for the tab.
 func TestElevationPasskeySansBoite(t *testing.T) {
 	r := lancerElevation(t, true)
 	if r.Jetons != 10 || r.Boites != 0 {
@@ -108,9 +108,10 @@ func TestElevationPasskeySansBoite(t *testing.T) {
 	}
 }
 
-// bancBoite ouvre la boîte de revalidation (session TOTP sans jeton) avec
-// un DOM réduit : le dialog reçoit la classe « elevation » (fond opaque du
-// thème, voile), le champ du code prend le focus, Échap ferme et rejette.
+// bancBoite opens the revalidation dialog (TOTP session without a token)
+// with a reduced DOM: the dialog receives the "elevation" class (opaque
+// theme background, veil), the code field takes the focus, Escape closes
+// and rejects.
 const bancBoite = `
 const vm = require('vm'), fs = require('fs');
 const src = fs.readFileSync(process.argv[1], 'utf8');
@@ -150,9 +151,9 @@ setTimeout(() => {
 }, 20);
 `
 
-// TestBoiteElevationLisible : la boîte prend le fond opaque du thème (pas
-// de fond transparent posé en ligne), le focus va au champ du code, Échap
-// ferme la boîte et annule.
+// TestBoiteElevationLisible: the dialog takes the theme's opaque
+// background (no transparent background set inline), the focus goes to
+// the code field, Escape closes the dialog and cancels.
 func TestBoiteElevationLisible(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {

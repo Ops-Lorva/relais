@@ -1,7 +1,7 @@
-// Package statique porte les fichiers statiques communs au hub et à la
-// page web locale du boîtier : feuille de style, scripts, polices,
-// xterm.js. Il n'importe rien du projet, pour que l'agent l'embarque sans
-// rien du hub.
+// Package statique carries the static files common to the hub and the
+// box's local web page: style sheet, scripts, fonts, xterm.js. It imports
+// nothing from the project, so that the agent embeds it without anything
+// from the hub.
 package statique
 
 import (
@@ -15,22 +15,22 @@ import (
 	"strings"
 )
 
-// FS contient le dossier static/.
+// FS contains the static/ folder.
 //
 //go:embed static
 var FS embed.FS
 
-// prefixeVersion précède l'empreinte dans une adresse versionnée :
-// /static/v/<empreinte>/relais.css sert static/relais.css.
+// prefixeVersion precedes the hash in a versioned address:
+// /static/v/<empreinte>/relais.css serves static/relais.css.
 const prefixeVersion = "/static/v/"
 
-// cacheImmuable : une adresse versionnée ne change jamais de contenu.
+// cacheImmuable: a versioned address never changes content.
 const cacheImmuable = "public, max-age=31536000, immutable"
 
 var version, etags = empreintes()
 
-// empreintes rend l'empreinte de l'ensemble des fichiers statiques (12
-// caractères hexadécimaux) et l'ETag de chacun.
+// empreintes returns the hash of the whole set of static files (12
+// hexadecimal characters) and the ETag of each.
 func empreintes() (string, map[string]string) {
 	tout := sha256.New()
 	etags := map[string]string{}
@@ -52,21 +52,20 @@ func empreintes() (string, map[string]string) {
 	return hex.EncodeToString(tout.Sum(nil))[:12], etags
 }
 
-// Version rend l'empreinte des fichiers statiques : elle change dès qu'un
-// fichier change, donc à chaque mise à jour qui touche l'un d'eux.
+// Version returns the hash of the static files: it changes as soon as a
+// file changes, hence at each update that touches one of them.
 func Version() string { return version }
 
-// Adresse rend l'adresse versionnée de static/<fichier>, servie en cache
-// long et immuable ; les url() relatives de la feuille (polices) en
-// héritent.
+// Adresse returns the versioned address of static/<fichier>, served with a
+// long and immutable cache; the relative url()s of the sheet (fonts)
+// inherit it.
 func Adresse(fichier string) string { return prefixeVersion + version + "/" + fichier }
 
-// Handler sert les fichiers statiques ; à monter sur "/static/" sans
-// retirer le préfixe (le chemin /static/x correspond au fichier static/x).
-// Un dossier répond 404 : pas de liste des fichiers. Une adresse
-// versionnée à l'empreinte courante se garde un an ; toute autre se
-// revalide à chaque usage (ETag), pour ne jamais garder un fichier
-// d'avant une mise à jour.
+// Handler serves the static files; to be mounted on "/static/" without
+// stripping the prefix (the path /static/x matches the file static/x). A
+// folder answers 404: no listing of the files. A versioned address at the
+// current hash is kept for a year; any other is revalidated at each use
+// (ETag), so as never to keep a file from before an update.
 func Handler() http.Handler {
 	fichiers := http.FileServerFS(sansDossiers{FS})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -98,8 +97,8 @@ func Handler() http.Handler {
 	})
 }
 
-// sansDossiers cache les dossiers d'un système de fichiers : Open les
-// donne pour inexistants.
+// sansDossiers hides the folders of a file system: Open reports them as
+// nonexistent.
 type sansDossiers struct{ fs.FS }
 
 func (s sansDossiers) Open(nom string) (fs.File, error) {

@@ -1,5 +1,5 @@
-// copier.js : un clic sur [data-copier] copie sa valeur (empreinte
-// tronquée à l'écran, entière ici). Retour bref par la classe « copie ».
+// copier.js: a click on [data-copier] copies its value (fingerprint
+// truncated on screen, whole here). Brief feedback through the "copie" class.
 (function () {
   function secours(v) {
     var t = document.createElement('textarea');

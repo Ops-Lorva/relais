@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// TestSelecteurJSRevue : selecteur.js n'insère en HTML que les fragments
-// rendus par le serveur, encode chaque valeur d'adresse et n'interroge que
+// TestSelecteurJSRevue: selecteur.js only inserts as HTML the fragments
+// rendered by the server, encodes each address value and only queries
 // /sites/search.
 func TestSelecteurJSRevue(t *testing.T) {
 	b, err := FS.ReadFile("static/js/selecteur.js")

@@ -1,9 +1,9 @@
-// repeter.js : les éléments répétés [data-rep] d'un formulaire (adresses,
-// VLAN, routes, DNS) laissés vides sont repliés ; un bouton « + », nommé
-// par [data-rep-lib], ouvre le suivant. [data-rep-garde] : le premier
-// reste affiché même vide. [data-rep-tete] : le bouton va dans l'en-tête
-// du panneau (.pan > header) plutôt qu'après le dernier élément. Sans
-// script, tout reste affiché.
+// repeter.js: the repeated elements [data-rep] of a form (addresses,
+// VLAN, routes, DNS) left empty are collapsed; a "+" button, named
+// by [data-rep-lib], opens the next one. [data-rep-garde]: the first one
+// stays displayed even empty. [data-rep-tete]: the button goes in the header
+// of the panel (.pan > header) rather than after the last element. Without
+// a script, everything stays displayed.
 (function () {
   function vide(el) {
     return Array.prototype.every.call(el.querySelectorAll('input[type=text],input[type=number]'), function (c) { return c.value === ''; });

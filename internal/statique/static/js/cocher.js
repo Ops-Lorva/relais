@@ -1,5 +1,5 @@
-// Case [data-tout] : coche ou décoche toutes les cases nommées de son
-// formulaire.
+// [data-tout] checkbox: checks or unchecks all the named checkboxes of its
+// form.
 (function () {
   document.addEventListener('change', function (e) {
     var t = e.target;

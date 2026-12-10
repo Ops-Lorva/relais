@@ -8,11 +8,11 @@ import (
 	"testing"
 )
 
-// banc charge un script de static/js dans node, avec xterm, le DOM et la
-// fenêtre réduits au strict nécessaire, puis joue le scénario donné. Un
-// .term (el) suit sa barre dans un parent .main (padding-bottom 40px,
-// écart 15px) ; el commence à 107px du haut d'une fenêtre de 900px. Le
-// scénario lit l'argument JSON dans arg et écrit son résultat en JSON.
+// banc loads a script of static/js into node, with xterm, the DOM and the
+// window reduced to the bare minimum, then plays the given scenario. A
+// .term (el) follows its bar in a .main parent (padding-bottom 40px, gap
+// 15px); el starts 107px from the top of a 900px window. The scenario
+// reads the JSON argument in arg and writes its result as JSON.
 const banc = `
 const vm = require('vm'), fs = require('fs');
 const src = fs.readFileSync(process.argv[1], 'utf8');
@@ -64,8 +64,8 @@ vm.runInContext(src, ctx);
 if (pret) pret();
 `
 
-// lancerBanc joue scenario après banc sur le script nom de static/js et
-// décode sa sortie dans res. Sans node, le test est sauté.
+// lancerBanc plays scenario after banc on script nom of static/js and
+// decodes its output into res. Without node, the test is skipped.
 func lancerBanc(t *testing.T, nom, scenario string, arg, res any) {
 	t.Helper()
 	node, err := exec.LookPath("node")
@@ -101,11 +101,11 @@ type touche struct {
 	Meta    bool   `json:"metaKey,omitempty"`
 }
 
-// TestTerminalTouchesCtrl : Ctrl+lettre envoie l'octet de contrôle tiré de
-// la touche (key, à défaut code), pas de keyCode : Safari donne keyCode 13
-// pour Ctrl+C (0x03 y est la touche Entrée du pavé) et 0 pour Ctrl+O ou
-// Ctrl+X, qu'xterm.js transformait en Entrée ou en rien. Le reste du
-// clavier reste à xterm.
+// TestTerminalTouchesCtrl: Ctrl+letter sends the control byte drawn from
+// the key (key, failing that code), not from keyCode: Safari gives keyCode
+// 13 for Ctrl+C (0x03 there is the keypad Enter key) and 0 for Ctrl+O or
+// Ctrl+X, which xterm.js turned into Enter or nothing. The rest of the
+// keyboard stays with xterm.
 func TestTerminalTouchesCtrl(t *testing.T) {
 	cas := []struct {
 		nom    string
@@ -162,8 +162,8 @@ console.log(JSON.stringify(arg.map(e => {
 	}
 }
 
-// hauteurs : hauteur de .term à l'ouverture, puis après une fenêtre
-// passée à 600px, et nombre de fit à ce redimensionnement.
+// hauteurs: height of .term at opening, then after a window resized to
+// 600px, and number of fits at that resize.
 type hauteurs struct {
 	Ouverture string `json:"ouverture"`
 	Reduite   string `json:"reduite"`
@@ -176,10 +176,10 @@ fenetre.innerHeight = 600;
 (ecouteurs.resize || []).forEach(f => f());
 console.log(JSON.stringify({ ouverture: h0, reduite: el.style.height, fits: ajustements - f0 }));`
 
-// TestTerminalTailleParLaFeuille : la hauteur du terminal vient de la
-// feuille de style dès le premier rendu (relais.css), jamais de
-// terminal.js, qui la changerait après coup ; un redimensionnement de la
-// fenêtre ou de .term donne un nouveau fit (taille envoyée au pty).
+// TestTerminalTailleParLaFeuille: the terminal's height comes from the
+// style sheet from the first render (relais.css), never from terminal.js,
+// which would change it afterwards; a resize of the window or of .term
+// gives a new fit (size sent to the pty).
 func TestTerminalTailleParLaFeuille(t *testing.T) {
 	var r struct {
 		Hauteur        string `json:"hauteur"`
@@ -197,9 +197,9 @@ console.log(JSON.stringify({ hauteur: el.style.height || '', Fenetre: f1 - f0, C
 	}
 }
 
-// TestRelectureTailleParLaFeuille : comme le terminal, la hauteur de la
-// relecture vient de la feuille de style dès le premier rendu, jamais de
-// relecture.js (le cadre ne grandit plus après coup).
+// TestRelectureTailleParLaFeuille: like the terminal, the replay's height
+// comes from the style sheet from the first render, never from
+// relecture.js (the frame no longer grows afterwards).
 func TestRelectureTailleParLaFeuille(t *testing.T) {
 	var r hauteurs
 	lancerBanc(t, "relecture.js", scenarioHauteur, map[string]any{"suivants": []int{28, 38}}, &r)
@@ -208,9 +208,8 @@ func TestRelectureTailleParLaFeuille(t *testing.T) {
 	}
 }
 
-// TestTerminalAttendLaPolice : xterm s'ouvre, mesure ses cellules et
-// donne sa taille une fois JetBrains Mono chargée, pas sur la police de
-// secours.
+// TestTerminalAttendLaPolice: xterm opens, measures its cells and gives
+// its size once JetBrains Mono is loaded, not on the fallback font.
 func TestTerminalAttendLaPolice(t *testing.T) {
 	var r struct {
 		Avant bool `json:"avant"`
@@ -226,9 +225,10 @@ setTimeout(() => console.log(JSON.stringify({ avant, apres: ouvert, fits: ajuste
 	}
 }
 
-// TestTerminalSSHAuClic : une adresse SSH ne s'ouvre qu'au clic sur
-// « Se connecter », avec l'identifiant choisi, adresse et identifiant
-// encodés ; pendant la session, le choix est figé et le bouton caché.
+// TestTerminalSSHAuClic: an SSH address only opens on clicking
+// "Se connecter", with the chosen credential, address and credential
+// encoded; during the session, the choice is frozen and the button
+// hidden.
 func TestTerminalSSHAuClic(t *testing.T) {
 	var r struct {
 		Avant   int    `json:"avant"`
@@ -253,9 +253,9 @@ setTimeout(() => {
 	}
 }
 
-// TestTerminalJamaisOuvert : revalidation annulée avant toute ouverture :
-// pas de « Session fermée », un bouton « Se connecter » ; une session
-// ouverte puis finie montre « Session fermée » et « Reconnecter ».
+// TestTerminalJamaisOuvert: revalidation cancelled before any opening: no
+// "Session fermée", a "Se connecter" button; a session opened then ended
+// shows "Session fermée" and "Reconnecter".
 func TestTerminalJamaisOuvert(t *testing.T) {
 	var r struct {
 		Etat, Bouton       string
@@ -289,10 +289,10 @@ setTimeout(() => {
 	}
 }
 
-// TestTerminalFocusApresElevation : la boîte « Confirmer votre identité »
-// garde le focus jusqu'à sa fermeture ; la session ouverte, le terminal le
-// reprend, sinon la frappe part dans la page et l'écran reste muet (SSH,
-// shell et console).
+// TestTerminalFocusApresElevation: the "Confirmer votre identité" dialog
+// keeps the focus until it closes; the session open, the terminal takes
+// it back, otherwise typing goes into the page and the screen stays silent
+// (SSH, shell and console).
 func TestTerminalFocusApresElevation(t *testing.T) {
 	for _, c := range []struct {
 		nom     string
@@ -329,10 +329,10 @@ setTimeout(() => {
 	}
 }
 
-// TestTerminalBarreRendueParLeHub : la barre arrive du hub dans l'état que
-// la connexion donnera (Rendre et Break, « Vous avez la main ») ; terminal.js
-// n'y touche pas avant l'état de la salle, qui la confirme sans rien
-// déplacer. Revalidation refusée : plus de boutons de session.
+// TestTerminalBarreRendueParLeHub: the bar arrives from the hub in the
+// state the connection will give (Rendre and Break, "Vous avez la main");
+// terminal.js does not touch it before the room's state, which confirms it
+// without moving anything. Revalidation refused: no more session buttons.
 func TestTerminalBarreRendueParLeHub(t *testing.T) {
 	var r struct {
 		Depart, Connecte, Refus []bool
