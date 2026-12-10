@@ -20,7 +20,8 @@ Siempre es la caja la que llama al hub, nunca al revés.
 - **Scripts firmados**: un catálogo oficial ([`relais-library`](https://github.com/Ops-Lorva/relais-library)) y los suyos, ejecutados en la caja con un formulario generado y seguimiento en directo.
 - **Herramientas de red**: ping, traceroute, DNS, escaneo, captura, lanzadas desde la ficha de la caja.
 - **Sitios**: archivos y configuraciones guardadas del sitio, credenciales de los equipos (cifradas, consultables tras un segundo factor, cada consulta registrada), acceso por sitio o por grupo de sitios.
-- **Documentación del sitio**: redes y Wi-Fi con su carga, direcciones reservadas, equipos y sus puertos, paneles de parcheo, racks con vista frontal y fotos. Introducida a mano; un sondeo de la red desde la caja, a petición, ayuda a rellenarla.
+- **Documentación del sitio**: redes y Wi-Fi con su carga, direcciones reservadas, equipos y sus puertos con VLAN nativa y VLAN etiquetadas, enlaces entre puertos a través de los paneles de parcheo, vista de la topología, racks con vista frontal y fotos. Introducida a mano; un sondeo de la red desde la caja, a petición, ayuda a rellenarla.
+- **Servidor MCP para asistentes de IA**: una clave de API por usuario, que lleva sus derechos. El asistente lee la documentación del sitio y la escribe (redes, equipos, puertos y VLAN, enlaces, archivos); nunca obtiene el valor de una credencial. Vea (en inglés) [`docs/en/mcp.md`](docs/en/mcp.md).
 - **Biblioteca**: sus documentos e imágenes, enviados a una caja con un clic.
 - **Parque**: perfiles de red, ajustes y actualizaciones de las cajas dirigidos desde el hub.
 - **Salto SSH**: `ssh -J` por el hub hasta la caja, con sus claves.
@@ -29,7 +30,7 @@ Siempre es la caja la que llama al hub, nunca al revés.
 
 - **Wi-Fi de gestión y página web local**, pensada para el teléfono.
 - **Modo cliente**: la persona presente sigue unos pasos e inicia una operación preparada (una actualización de IOS, por ejemplo) sin ver ninguna credencial.
-- **Modo técnico**: usuario y PIN personales, verificados en la caja incluso sin hub.
+- **Modo técnico**: usuario y PIN personales, verificados en la caja incluso sin hub; o, sin PIN, una llave de seguridad (YubiKey) registrada como passkey en el hub, conectada a la caja y tocada.
 - **Menú SSH**: red, consola, archivos, scripts, captura, escaneo.
 
 **Seguridad**
@@ -78,6 +79,12 @@ El script añade el repositorio APT firmado de Relais e instala el paquete `rela
 
 Preparar una caja y enviarla a un cliente: [`docs/en/box-install.md`](docs/en/box-install.md).
 
+### 3. O el agente lite, en un servidor que ya tiene
+
+Para un servidor que ya tiene una función (una VM de controlador UniFi, por ejemplo): amd64 o arm64, Debian 12 o 13, Ubuntu 22.04 a 26.04. Solo HTTPS saliente, cuentas sin privilegios, ningún puerto a la escucha, y nada cambiado en el host: ni cortafuegos, ni red, ni nombre, ni configuración SSH. Da SSH y telnet hacia los equipos del sitio, un shell, las herramientas de red y los vecinos; ni pantalla web, ni scripts, ni perfiles de red, ni actualización automática.
+
+Instalación (en inglés): [`docs/en/lite-install.md`](docs/en/lite-install.md).
+
 ## Documentación
 
 La documentación está en inglés y en francés.
@@ -87,6 +94,9 @@ La documentación está en inglés y en francés.
 | instalar mi hub | [Install the hub](docs/en/hub-install.md) |
 | preparar una caja | [Install a box](docs/en/box-install.md) |
 | trabajar en un sitio | [Use a box](docs/en/box-usage.md) |
+| documentar un sitio | [Documenting a site](docs/en/site-doc.md) |
+| conectar un asistente de IA | [API keys and MCP server](docs/en/mcp.md) |
+| usar un servidor que ya tengo | [Lite agent](docs/en/lite-install.md) |
 | escribir y publicar mis scripts | [Scripts](docs/en/scripts.md), [Signing](docs/en/signing.md) |
 | entender qué protege Relais | [Security](docs/en/security.md) |
 | actualizar | [Upgrade](docs/en/upgrade.md) |
@@ -98,16 +108,15 @@ El hub y el agente se publican por separado:
 | Tag | Publica |
 |---|---|
 | `hub-X.Y.Z` | la imagen `ghcr.io/ops-lorva/relais-hub:X.Y.Z` |
-| `agent-X.Y.Z` | el paquete `relais-agent` (arm64, armhf, amd64), los binarios y `relais-sign` |
+| `agent-X.Y.Z` | el paquete `relais-agent` (arm64, armhf, amd64), el paquete `relais-agent-lite` (amd64, arm64), los binarios y `relais-sign` |
 
 No hay imagen `latest`: fije la versión en `docker-compose.yml`. Un agente más antiguo sigue funcionando con un hub más reciente; actualice primero el hub.
 
 ## Hoja de ruta
 
-- **1.0**: primera versión estable, documentación pública, auditoría de seguridad, catálogo oficial.
-- **1.1** (próxima): abrir la página web de un equipo del sitio a través de la caja; grupos de permisos configurables.
+- **Próximamente**: comandos en los equipos del sitio por MCP, cada uno aprobado por una persona; un navegador del lado del hub para la interfaz web de los equipos, para que la caja ya no lo necesite.
 
-Fuera de alcance: inventario del material del cliente, otras marcas que Cisco en el catálogo oficial, aplicación móvil.
+Fuera de alcance: inventario automático, otras marcas que Cisco en el catálogo oficial, aplicación móvil.
 
 ## Desarrollo
 

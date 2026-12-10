@@ -20,7 +20,8 @@ The box always calls the hub, never the other way round.
 - **Signed scripts**: an official catalogue ([`relais-library`](https://github.com/Ops-Lorva/relais-library)) and your own, run on the box with a generated form and live progress.
 - **Network tools**: ping, traceroute, DNS, scan, capture, started from the box page.
 - **Sites**: files and saved configurations of the site, equipment credentials (encrypted, viewable after a second factor, every view logged), access per site or per group of sites.
-- **Site documentation**: networks and Wi-Fi with their load, reserved addresses, equipment and their ports, patch panels, racks with a front view and photos. Entered by hand; a network survey from the box, on demand, helps fill it in.
+- **Site documentation**: networks and Wi-Fi with their load, reserved addresses, equipment and their ports with native and tagged VLANs, links between ports through patch panels, a topology view, racks with a front view and photos. Entered by hand; a network survey from the box, on demand, helps fill it in.
+- **MCP server for AI assistants**: an API key per user, carrying that user's rights. The assistant reads the site documentation and writes it (networks, equipment, ports and VLANs, links, files); it never gets a credential value. See [`docs/en/mcp.md`](docs/en/mcp.md).
 - **Library**: your documents and images, sent to a box in one click.
 - **Fleet**: network profiles, settings and updates of the boxes driven from the hub.
 - **SSH jump**: `ssh -J` through the hub to the box, with your keys.
@@ -29,7 +30,7 @@ The box always calls the hub, never the other way round.
 
 - **Management Wi-Fi and local web page**, designed for a phone.
 - **Client mode**: the person on site follows steps and starts a prepared operation (an IOS update, for instance) without ever seeing a credential.
-- **Technician mode**: personal username and PIN, checked on the box even without the hub.
+- **Technician mode**: personal username and PIN, checked on the box even without the hub; or, without a PIN, a security key (YubiKey) registered as a passkey in the hub, plugged into the box and touched.
 - **SSH menu**: network, console, files, scripts, capture, scan.
 
 **Security**
@@ -78,6 +79,12 @@ The script adds the signed Relais APT repository and installs the `relais-agent`
 
 Preparing a box and shipping it to a client: [`docs/en/box-install.md`](docs/en/box-install.md).
 
+### 3. Or the lite agent, on a server you already have
+
+For a server that already has a job (a UniFi controller VM, for instance): amd64 or arm64, Debian 12 or 13, Ubuntu 22.04 to 26.04. Outbound HTTPS only, unprivileged accounts, no listening port, and nothing changed on the host: no firewall, network, hostname or SSH configuration. It gives SSH and telnet to the site's equipment, a shell, the network tools and the neighbours; no web screen, scripts, network profiles or self-update.
+
+Installation: [`docs/en/lite-install.md`](docs/en/lite-install.md).
+
 ## Documentation
 
 | I want to… | Page |
@@ -85,6 +92,9 @@ Preparing a box and shipping it to a client: [`docs/en/box-install.md`](docs/en/
 | install my hub | [Install the hub](docs/en/hub-install.md) |
 | prepare a box | [Install a box](docs/en/box-install.md) |
 | work on a site | [Use a box](docs/en/box-usage.md) |
+| document a site | [Documenting a site](docs/en/site-doc.md) |
+| connect an AI assistant | [API keys and MCP server](docs/en/mcp.md) |
+| use a server I already have | [Lite agent](docs/en/lite-install.md) |
 | write and publish my scripts | [Scripts](docs/en/scripts.md), [Signing](docs/en/signing.md) |
 | understand what Relais protects | [Security](docs/en/security.md) |
 | upgrade | [Upgrade](docs/en/upgrade.md) |
@@ -98,16 +108,15 @@ The hub and the agent are released separately:
 | Tag | Publishes |
 |---|---|
 | `hub-X.Y.Z` | the image `ghcr.io/ops-lorva/relais-hub:X.Y.Z` |
-| `agent-X.Y.Z` | the `relais-agent` package (arm64, armhf, amd64), the binaries and `relais-sign` |
+| `agent-X.Y.Z` | the `relais-agent` package (arm64, armhf, amd64), the `relais-agent-lite` package (amd64, arm64), the binaries and `relais-sign` |
 
 There is no `latest` image: pin the version in `docker-compose.yml`. An older agent keeps working with a newer hub; upgrade the hub first.
 
 ## Roadmap
 
-- **1.0**: first stable release, public documentation, security audit, official catalogue.
-- **1.1** (next): open the web page of an equipment of the site through the box; configurable permission groups.
+- **Next**: commands on the site's equipment through MCP, each one approved by a person; a browser on the hub side for device web interfaces, so that the box needs none.
 
-Out of scope: inventory of the client's equipment, brands other than Cisco in the official catalogue, mobile app.
+Out of scope: automatic inventory, brands other than Cisco in the official catalogue, mobile app.
 
 ## Development
 

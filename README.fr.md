@@ -20,7 +20,8 @@ C'est toujours le boîtier qui appelle le hub, jamais l'inverse.
 - **Scripts signés** : un catalogue officiel ([`relais-library`](https://github.com/Ops-Lorva/relais-library)) et les vôtres, lancés sur le boîtier avec un formulaire généré et un suivi en direct.
 - **Outils réseau** : ping, traceroute, DNS, scan, capture, lancés depuis la fiche du boîtier.
 - **Sites** : fichiers et configurations sauvegardées du site, identifiants des équipements (chiffrés, consultables sous second facteur, chaque consultation journalisée), accès par site ou par groupe de sites.
-- **Documentation du site** : réseaux et Wi-Fi avec leur charge, adresses réservées, équipements et leurs ports, panneaux de brassage, baies avec vue de face et photos. Saisie à la main ; un relevé du réseau par le boîtier, à la demande, aide à la remplir.
+- **Documentation du site** : réseaux et Wi-Fi avec leur charge, adresses réservées, équipements et leurs ports avec VLAN natif et VLAN tagués, liens entre ports à travers les panneaux de brassage, vue de la topologie, baies avec vue de face et photos. Saisie à la main ; un relevé du réseau par le boîtier, à la demande, aide à la remplir.
+- **Serveur MCP pour les assistants IA** : une clé d'API par utilisateur, qui porte ses droits. L'assistant lit la documentation du site et l'écrit (réseaux, équipements, ports et VLAN, liens, fichiers) ; il n'obtient jamais la valeur d'un identifiant. Voir [`docs/fr/mcp.md`](docs/fr/mcp.md).
 - **Bibliothèque** : vos documents et images, envoyés vers un boîtier en un clic.
 - **Parc** : profils réseau, réglages et mises à jour des boîtiers pilotés depuis le hub.
 - **Rebond SSH** : `ssh -J` par le hub jusqu'au boîtier, avec vos clés.
@@ -29,7 +30,7 @@ C'est toujours le boîtier qui appelle le hub, jamais l'inverse.
 
 - **Wi-Fi de gestion et page web locale**, pensée pour le téléphone.
 - **Mode client** : la personne sur place suit des étapes et démarre une opération préparée (une mise à jour IOS, par exemple) sans rien voir des identifiants.
-- **Mode technicien** : identifiant et PIN personnels, vérifiés sur le boîtier même sans hub.
+- **Mode technicien** : identifiant et PIN personnels, vérifiés sur le boîtier même sans hub ; ou, sans PIN, une clé de sécurité (YubiKey) enregistrée comme passkey dans le hub, branchée sur le boîtier et touchée.
 - **Menu SSH** : réseau, console, fichiers, scripts, capture, scan.
 
 **Sécurité**
@@ -78,6 +79,12 @@ Le script ajoute le dépôt APT signé de Relais et installe le paquet `relais-a
 
 Préparer un boîtier et l'envoyer chez un client : [`docs/fr/box-install.md`](docs/fr/box-install.md).
 
+### 3. Ou l'agent lite, sur un serveur que vous avez déjà
+
+Pour un serveur qui a déjà un rôle (une VM de contrôleur UniFi, par exemple) : amd64 ou arm64, Debian 12 ou 13, Ubuntu 22.04 à 26.04. HTTPS sortant seulement, comptes sans privilèges, aucun port en écoute, et rien de changé sur l'hôte : ni pare-feu, ni réseau, ni nom, ni configuration SSH. Il donne SSH et telnet vers les équipements du site, un shell, les outils réseau et les voisins ; ni écran web, ni scripts, ni profils réseau, ni mise à jour automatique.
+
+Installation : [`docs/fr/lite-install.md`](docs/fr/lite-install.md).
+
 ## Documentation
 
 | Je veux… | Page |
@@ -85,6 +92,9 @@ Préparer un boîtier et l'envoyer chez un client : [`docs/fr/box-install.md`](d
 | installer mon hub | [Installer le hub](docs/fr/hub-install.md) |
 | préparer un boîtier | [Installer un boîtier](docs/fr/box-install.md) |
 | travailler sur un site | [Utiliser un boîtier](docs/fr/box-usage.md) |
+| documenter un site | [Documenter un site](docs/fr/site-doc.md) |
+| brancher un assistant IA | [Clés d'API et serveur MCP](docs/fr/mcp.md) |
+| utiliser un serveur que j'ai déjà | [Agent lite](docs/fr/lite-install.md) |
 | écrire et publier mes scripts | [Scripts](docs/fr/scripts.md), [Signature](docs/fr/signing.md) |
 | comprendre ce que Relais protège | [Sécurité](docs/fr/security.md) |
 | mettre à jour | [Mise à jour](docs/fr/upgrade.md) |
@@ -99,16 +109,15 @@ Le hub et l'agent sont publiés séparément :
 | Tag | Publie |
 |---|---|
 | `hub-X.Y.Z` | l'image `ghcr.io/ops-lorva/relais-hub:X.Y.Z` |
-| `agent-X.Y.Z` | le paquet `relais-agent` (arm64, armhf, amd64), les binaires et `relais-sign` |
+| `agent-X.Y.Z` | le paquet `relais-agent` (arm64, armhf, amd64), le paquet `relais-agent-lite` (amd64, arm64), les binaires et `relais-sign` |
 
 Il n'y a pas d'image `latest` : épinglez la version dans `docker-compose.yml`. Un agent plus ancien reste utilisable avec un hub plus récent ; mettez le hub à jour d'abord.
 
 ## Feuille de route
 
-- **1.0** : première version stable, documentation publique, audit de sécurité, catalogue officiel.
-- **1.1** (à venir) : ouvrir la page web d'un équipement du site à travers le boîtier ; groupes de droits configurables.
+- **À venir** : commandes sur les équipements du site par MCP, chacune approuvée par une personne ; un navigateur côté hub pour l'interface web des équipements, pour que le boîtier n'en ait plus besoin.
 
-Hors périmètre : inventaire du matériel du client, autres marques que Cisco dans le catalogue officiel, application mobile.
+Hors périmètre : inventaire automatique, autres marques que Cisco dans le catalogue officiel, application mobile.
 
 ## Développement
 
