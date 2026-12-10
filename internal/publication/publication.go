@@ -1,14 +1,13 @@
-// Package publication tient les clés de publication du hub, la signature
-// des scripts (par le hub ou hors ligne), leur publication vers tout le
-// parc ou une sélection, la distribution de la liste aux boîtiers (message
-// scripts) et le téléchargement des archives signées.
+// Package publication holds the hub's publishing keys, the signing of the
+// scripts (by the hub or offline), their publication to the whole fleet or
+// a selection, the distribution of the list to the boxes (scripts
+// message) and the download of the signed archives.
 //
-// La clé privée du hub n'est jamais en clair : scellée par la clé
-// maîtresse (kdf « maitre »), ouverte à chaque signature d'un admin avec
-// élévation récente, et effacée dès la signature faite. Une clé plus
-// ancienne, chiffrée par phrase de passe, s'ouvre encore par sa phrase. Une
-// clé ne se remplace que par une rotation signée par la précédente
-// (docs/en/signing.md).
+// The hub's private key is never in clear: sealed by the master key (kdf
+// "maitre"), opened at each signature by an admin with recent elevation,
+// and erased as soon as the signature is done. An older key, encrypted by
+// passphrase, still opens with its passphrase. A key can only be replaced
+// by a rotation signed by the previous one (docs/en/signing.md).
 package publication
 
 import (
@@ -32,14 +31,14 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
-// ErrNonSigne : le script n'a pas de signature.
+// ErrNonSigne: the script has no signature.
 var ErrNonSigne = errors.New("publication: script non signé")
 
-// Register monte les actions de /settings/signing (la carte Signature est
-// dans Réglages › Sources et signature) et les actions de signature et de
-// publication d'un script (/scripts/{id}/publications/new, retrait) ; envoie
-// cle_publication puis la liste des scripts à chaque connexion d'un agent
-// 0.5.0 ou plus, et écoute scripts.ok et confiance.etat.
+// Register mounts the actions of /settings/signing (the Signature card is
+// in Réglages › Sources et signature) and the signing and publication
+// actions of a script (/scripts/{id}/publications/new, removal); sends
+// cle_publication then the list of scripts at each connection of an agent
+// 0.5.0 or later, and listens to scripts.ok and confiance.etat.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	demarrer(d)
 	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {

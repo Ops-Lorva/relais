@@ -1,6 +1,6 @@
-// Package rangement porte les règles communes aux éléments des sources
-// (bibliothèque de scripts et de configurations), partagées par les
-// paquets sources, scripts et bibliotheque sans cycle d'imports.
+// Package rangement carries the rules common to the elements of the
+// sources (library of scripts and configurations), shared by the
+// sources, scripts and bibliotheque packages without an import cycle.
 package rangement
 
 import (
@@ -8,11 +8,11 @@ import (
 	"strings"
 )
 
-// Dossier rend le dossier d'affichage d'un élément d'après son chemin :
-// son dossier parent (le slug final est retiré), sans les segments
-// techniques scripts et configs, où qu'ils soient. Ainsi
-// cisco/scripts/ios/base-config et l'ancien scripts/cisco/ios/base-config
-// rendent tous deux cisco/ios.
+// Dossier returns an element's display folder from its path: its parent
+// folder (the final slug is removed), without the technical segments
+// scripts and configs, wherever they are. Thus
+// cisco/scripts/ios/base-config and the old scripts/cisco/ios/base-config
+// both return cisco/ios.
 func Dossier(chemin string) string {
 	var garde []string
 	for _, s := range strings.Split(path.Dir(chemin), "/") {

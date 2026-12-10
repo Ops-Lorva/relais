@@ -18,30 +18,30 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// ErrIntrouvable : script inconnu ou retiré du catalogue.
+// ErrIntrouvable: script unknown or removed from the catalog.
 var ErrIntrouvable = errors.New("publication: script introuvable")
 
-// ErrNomScript : slug ou version que le boîtier refuserait (motifs de son
-// magasin).
+// ErrNomScript: slug or version the box would refuse (patterns of its
+// store).
 var ErrNomScript = errors.New("publication: nom ou version de script refusé par les boîtiers")
 
-// tailleMaxArchive borne la lecture d'une archive (scripts.TailleMaxArchive).
+// tailleMaxArchive bounds the read of an archive (scripts.TailleMaxArchive).
 const tailleMaxArchive = 20 << 20
 
-// Motifs du magasin du boîtier (internal/agent/scripts).
+// Patterns of the box's store (internal/agent/scripts).
 var (
 	motifSlug    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 	motifVersion = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_~-]{0,63}$`)
 )
 
-// script est une version de script du catalogue, avec son archive.
+// script is a script version of the catalog, with its archive.
 type script struct {
 	ID                    int64
 	Slug, Version, Public string
 	Nom, chemin           string
 }
 
-// lireScript rend le script id non retiré, ErrIntrouvable sinon.
+// lireScript returns non-removed script id, ErrIntrouvable otherwise.
 func lireScript(ctx context.Context, d *app.Deps, id int64) (script, error) {
 	var s script
 	err := d.DB.QueryRowContext(ctx, `SELECT id, IFNULL(slug, ''), IFNULL(version, ''), IFNULL(public, ''), IFNULL(nom, ''), IFNULL(chemin, '')
@@ -52,7 +52,7 @@ func lireScript(ctx context.Context, d *app.Deps, id int64) (script, error) {
 	return s, err
 }
 
-// archive lit l'archive en clair du script.
+// archive reads the script's archive in clear.
 func (s script) archive(d *app.Deps) ([]byte, error) {
 	f, err := os.Open(filepath.Join(d.Cfg.Donnees, filepath.FromSlash(s.chemin)))
 	if err != nil {
@@ -73,8 +73,8 @@ func (s script) archive(d *app.Deps) ([]byte, error) {
 	return b, nil
 }
 
-// ChargeScript rend la charge à signer du script id (relais-script-v1) et
-// sa description publiée, sans signature.
+// ChargeScript returns the payload to sign of script id
+// (relais-script-v1) and its published description, without a signature.
 func ChargeScript(ctx context.Context, d *app.Deps, id int64) ([]byte, agentproto.ScriptPublie, error) {
 	s, err := lireScript(ctx, d, id)
 	if err != nil {
@@ -92,9 +92,9 @@ func ChargeScript(ctx context.Context, d *app.Deps, id int64) ([]byte, agentprot
 	return signature.ChargeScript(s.Slug, s.Version, h[:]), p, nil
 }
 
-// signer signe le script id avec la clé active : par le hub (SignerCharge)
-// ou par une signature collée, vérifiée (clé hors ligne, ou clé du hub
-// signée avec relais-sign). Rien n'est gardé en cas d'échec.
+// signer signs script id with the active key: by the hub (SignerCharge)
+// or by a pasted, verified signature (offline key, or hub key signed with
+// relais-sign). Nothing is kept on failure.
 func signer(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, phrase, collee string) error {
 	if _, err := CleActive(ctx, d); err != nil {
 		return err
@@ -116,7 +116,7 @@ func signer(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, phra
 	return nil
 }
 
-// requeteSignes lit la dernière signature de chaque script non retiré.
+// requeteSignes reads the last signature of each non-removed script.
 const requeteSignes = `SELECT s.id, s.slug, s.version, IFNULL(s.public, ''), g.sha256, IFNULL(g.taille, 0), g.signature, g.cle_id
 	FROM scripts s JOIN signatures g ON g.type = 'script' AND g.objet_id = s.id AND g.sha256 IS NOT NULL
 	AND g.id = (SELECT MAX(id) FROM signatures WHERE type = 'script' AND objet_id = s.id AND sha256 IS NOT NULL)
@@ -129,10 +129,10 @@ func scannerSigne(sc interface{ Scan(...any) error }) (int64, agentproto.ScriptP
 	return id, p, err
 }
 
-// ScriptSigne rend la description signée de la version scriptID, à mettre
-// dans agentproto.ExecutionLancer.Script : sa dernière signature.
-// ErrNonSigne sans signature, ErrIntrouvable pour un script inconnu ou
-// retiré du catalogue. Utilisée par internal/executions.
+// ScriptSigne returns the signed description of version scriptID, to put
+// into agentproto.ExecutionLancer.Script: its last signature. ErrNonSigne
+// without a signature, ErrIntrouvable for a script unknown or removed
+// from the catalog. Used by internal/executions.
 func ScriptSigne(ctx context.Context, d *app.Deps, scriptID int64) (agentproto.ScriptPublie, error) {
 	_, p, err := scannerSigne(d.DB.QueryRowContext(ctx, requeteSignes+` AND s.id = ?`, scriptID))
 	if errors.Is(err, sql.ErrNoRows) {

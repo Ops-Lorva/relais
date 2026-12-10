@@ -12,11 +12,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
-// HandlerTelechargement sert GET /agent/v1/scripts/{slug}/{version} : le
-// boîtier, authentifié par son jeton, télécharge l'archive d'un script
-// signé, publié vers lui ou lancé sur lui depuis le hub (décision 6 : une
-// exécution du hub de ce script sur ce boîtier). 404 sinon, comme pour un
-// script inconnu.
+// HandlerTelechargement serves GET /agent/v1/scripts/{slug}/{version}:
+// the box, authenticated by its token, downloads the archive of a signed
+// script, published to it or launched on it from the hub (decision 6: a
+// hub execution of this script on this box). 404 otherwise, as for an
+// unknown script.
 func HandlerTelechargement(d *app.Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		boitierID, _, ok := tunnel.BoitierDuJeton(w, r, d)
@@ -53,8 +53,8 @@ func HandlerTelechargement(d *app.Deps) http.Handler {
 	})
 }
 
-// permis dit si le boîtier peut télécharger le script signé id (p) :
-// publié vers lui, ou lancé sur lui depuis le hub.
+// permis says whether the box can download signed script id (p):
+// published to it, or launched on it from the hub.
 func permis(ctx context.Context, d *app.Deps, boitierID, id int64, p agentproto.ScriptPublie) (bool, error) {
 	l, err := Liste(ctx, d, boitierID)
 	if err != nil {

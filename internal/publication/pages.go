@@ -17,8 +17,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// codeErreur rend le code HTTP et la clé i18n d'une erreur de clé, de
-// signature ou de publication ; ok faux pour une erreur interne.
+// codeErreur returns the HTTP code and the i18n key of a key, signature
+// or publication error; ok false for an internal error.
 func codeErreur(err error) (int, string, bool) {
 	for _, e := range []struct {
 		err  error
@@ -47,12 +47,12 @@ func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {
 	ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(r.Context(), "ui.error.internal"))
 }
 
-// donneesCles est la donnée de cles.html.
+// donneesCles is the data of cles.html.
 type donneesCles struct {
 	Active    *Cle
 	Anciennes []Cle
-	// Rotation : charge à signer avec relais-sign pour une nouvelle clé
-	// hors ligne, quand l'ancienne est hors ligne aussi.
+	// Rotation: payload to sign with relais-sign for a new offline key, when
+	// the old one is offline too.
 	Rotation *rotationVue
 }
 
@@ -60,12 +60,12 @@ type rotationVue struct {
 	ID, Publique, Charge string
 }
 
-// PageSources affiche Réglages › Sources et signature avec un message et
-// la carte Signature donnée ; posée par le paquet sources, qui importe
-// publication. Nil (tests du paquet), la carte s'affiche seule.
+// PageSources displays Réglages › Sources et signature with a message and
+// the given Signature card; set by the sources package, which imports
+// publication. Nil (the package's tests), the card is displayed alone.
 var PageSources func(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, carte template.HTML)
 
-// CarteSignature rend la carte Signature de Réglages › Sources et
+// CarteSignature renders the Signature card of Réglages › Sources et
 // signature.
 func CarteSignature(r *http.Request, d *app.Deps) (template.HTML, error) {
 	return carteSignature(r, d, nil)
@@ -101,7 +101,8 @@ func afficherCles(w http.ResponseWriter, r *http.Request, d *app.Deps, code int,
 		Donnees: carte, Message: message})
 }
 
-// refusCles réaffiche la page des clés avec l'erreur, sans rien de saisi.
+// refusCles redisplays the keys page with the error, without anything
+// entered.
 func refusCles(w http.ResponseWriter, r *http.Request, d *app.Deps, err error) {
 	code, cle, ok := codeErreur(err)
 	if !ok {
@@ -134,10 +135,10 @@ func tournerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if r.PostFormValue("nouvelle") == "hors_ligne" {
 		rot.Publique = r.PostFormValue("publique")
 		if rot.Publique == "" {
-			rot.Publique = " " // clé vide : refusée comme mal formée
+			rot.Publique = " " // empty key: refused as malformed
 		}
 	}
-	// Première étape d'une rotation signée hors ligne : afficher la charge.
+	// First step of an offline signed rotation: display the payload.
 	if r.PostFormValue("etape") == "charge" {
 		id, publique, err := lirePublique(rot.Publique)
 		if err != nil {
@@ -154,16 +155,16 @@ func tournerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/settings/sources", http.StatusSeeOther)
 }
 
-// choix est une case de la cible.
+// choix is a checkbox of the target.
 type choix struct {
 	ID     int64
 	Nom    string
-	Ancien bool // agent sans scripts : ne recevra rien
+	Ancien bool // agent without scripts: will receive nothing
 }
 
-// donneesPublier est la donnée de publier.html. Selection : la cible
-// choisie (tous ou selection) ; Sel : sites et groupes retenus par le
-// sélecteur ; Coches : boîtiers cochés.
+// donneesPublier is the data of publier.html. Selection: the chosen
+// target (tous or selection); Sel: sites and groups retained by the
+// selector; Coches: checked boxes.
 type donneesPublier struct {
 	ScriptID      int64
 	Nom           string
@@ -174,10 +175,10 @@ type donneesPublier struct {
 	Sel           selecteur.Selecteur
 	Boitiers      []choix
 	Coches        map[int64]bool
-	Anciens       int // boîtiers dont l'agent ne sert pas les scripts
+	Anciens       int // boxes whose agent does not serve the scripts
 }
 
-// champCible préfixe les champs du sélecteur de la cible.
+// champCible prefixes the fields of the target's selector.
 const champCible = "dest"
 
 func idScript(r *http.Request) (int64, bool) {
@@ -194,8 +195,8 @@ func pagePublier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	afficherPublier(w, r, d, id, saisie{}, http.StatusOK, "")
 }
 
-// saisie est ce que la page réaffiche d'un envoi : choix de la cible,
-// sites et groupes retenus, boîtiers cochés, recherche du sélecteur.
+// saisie is what the page redisplays of a submission: choice of the
+// target, retained sites and groups, checked boxes, selector search.
 type saisie struct {
 	Selection bool
 	Sel       selecteur.Selection
@@ -254,7 +255,7 @@ func afficherPublier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int
 	ui.Afficher(w, r, gabarits, "publier", ui.Page{Code: code, Titre: i18n.TC(ctx, "publication.publish.title", s.Nom), Nav: "scripts", Donnees: f, Message: message})
 }
 
-// lireChoix lit les boîtiers non révoqués proposés en cible.
+// lireChoix reads the non-revoked boxes offered as targets.
 func lireChoix(ctx context.Context, d *app.Deps, f *donneesPublier) error {
 	rows, err := d.DB.QueryContext(ctx, `SELECT b.id, IFNULL(b.nom, ''), IFNULL(s.nom, ''), IFNULL(b.version_agent, '')
 		FROM boitiers b LEFT JOIN sites s ON s.id = b.site_id WHERE b.revoque_le IS NULL ORDER BY b.nom, b.id`)
@@ -280,8 +281,8 @@ func lireChoix(ctx context.Context, d *app.Deps, f *donneesPublier) error {
 	return rows.Err()
 }
 
-// lireIDs lit les entiers d'un champ répété ; une valeur illisible rend
-// la cible invalide.
+// lireIDs reads the integers of a repeated field; an unreadable value
+// makes the target invalid.
 func lireIDs(valeurs []string) ([]int64, bool) {
 	var ids []int64
 	for _, v := range valeurs {
@@ -306,11 +307,11 @@ func publierHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	sel, action, q := selecteur.Lire(r, champCible)
 	c := Cible{Tous: r.PostForm.Get("cible") == cibleTous}
-	sites, ok1 := lireIDs(r.PostForm["site"]) // ancien formulaire
+	sites, ok1 := lireIDs(r.PostForm["site"]) // old form
 	boitiers, ok2 := lireIDs(r.PostForm["boitier"])
 	sa := saisie{Selection: !c.Tous, Boitiers: boitiers, Q: q}
 	if action != "" {
-		// Action du sélecteur : la page se réaffiche, rien n'est publié.
+		// Selector action: the page is redisplayed, nothing is published.
 		var err error
 		if sa.Sel, err = selecteur.AppliquerTypes(ctx, d, "gsd", sel, action); err != nil {
 			erreurInterne(w, r, err)

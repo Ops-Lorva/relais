@@ -8,20 +8,20 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// Signee est une charge signée par la clé active. HorsLigne : signature
-// collée (relais-sign), pas faite par le hub.
+// Signee is a payload signed by the active key. HorsLigne: pasted
+// signature (relais-sign), not made by the hub.
 type Signee struct {
 	CleID, Signature string
 	HorsLigne        bool
 }
 
-// SignerCharge signe charge avec la clé de publication active : le hub
-// signe avec sa clé, ouverte par la clé maîtresse (ou par phrase pour une
-// clé chiffrée par phrase) et effacée dès la signature faite ; ou il
-// vérifie une signature collée (clé hors ligne, ou clé du hub signée avec
-// relais-sign). L'appelant exige un admin avec élévation récente.
-// ErrPasDeCle, ErrPhrase, ErrSignature ; rien n'est gardé. Utilisée par
-// internal/majagent pour la charge relais-agent-v1.
+// SignerCharge signs charge with the active publishing key: the hub signs
+// with its key, opened by the master key (or by passphrase for a
+// passphrase-encrypted key) and erased as soon as the signature is done;
+// or it verifies a pasted signature (offline key, or hub key signed with
+// relais-sign). The caller requires an admin with recent elevation.
+// ErrPasDeCle, ErrPhrase, ErrSignature; nothing is kept. Used by
+// internal/majagent for the relais-agent-v1 payload.
 func SignerCharge(ctx context.Context, d *app.Deps, charge []byte, phrase, collee string) (Signee, error) {
 	cle, err := CleActive(ctx, d)
 	if err != nil {

@@ -26,19 +26,18 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// Utilisateurs d'essai : Bruno (admin), Léa (technicienne de tous les
-// sites).
+// Test users: Bruno (admin), Léa (technician of all sites).
 var (
 	admin = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: true}
 	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
 )
 
-// phraseEssai chiffre une clé d'avant la clé maîtresse (kdf argon2id).
+// phraseEssai encrypts a key from before the master key (kdf argon2id).
 const phraseEssai = "phrase de passe du hub"
 
-// banc tient un hub d'essai : boîtiers 4 (Clinique Nord, agent 0.5.0),
-// 5 (Cabinet Est, 0.5.0) et 6 (Clinique Nord, 0.4.0, sans scripts), un
-// script importé (id 10, « diagnostic » 1.2.0).
+// banc holds a test hub: boxes 4 (Clinique Nord, agent 0.5.0), 5 (Cabinet
+// Est, 0.5.0) and 6 (Clinique Nord, 0.4.0, without scripts), an imported
+// script (id 10, "diagnostic" 1.2.0).
 type banc struct {
 	t       *testing.T
 	d       *app.Deps
@@ -70,8 +69,8 @@ func nouveauBanc(t *testing.T) *banc {
 	b.ajouterScript(10, "diagnostic", "1.2.0", b.zip)
 	mux := http.NewServeMux()
 	Register(mux, d)
-	// La page Sources et signature est servie par le paquet sources ; ici,
-	// la carte Signature seule.
+	// The Sources et signature page is served by the sources package; here,
+	// the Signature card alone.
 	mux.HandleFunc("GET /settings/sources", auth.Admin(func(w http.ResponseWriter, r *http.Request) { afficherCles(w, r, d, http.StatusOK, "", nil) }))
 	b.h = auth.Middleware(d, mux)
 	for _, u := range []*app.Utilisateur{admin, lea} {
@@ -85,7 +84,7 @@ func nouveauBanc(t *testing.T) *banc {
 	return b
 }
 
-// archiveScript rend un zip de script minimal.
+// archiveScript returns a minimal script zip.
 func archiveScript(t *testing.T, slug, version string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
@@ -106,7 +105,7 @@ func archiveScript(t *testing.T, slug, version string) []byte {
 	return buf.Bytes()
 }
 
-// ajouterScript insère un script et son archive chiffrée, comme
+// ajouterScript inserts a script and its encrypted archive, like
 // scripts.Importer.
 func (b *banc) ajouterScript(id int64, slug, version string, z []byte) {
 	b.t.Helper()
@@ -131,7 +130,7 @@ func (b *banc) ajouterScript(id int64, slug, version string, z []byte) {
 	}
 }
 
-// eleve rend un jeton d'élévation pour la session de u.
+// eleve returns an elevation token for u's session.
 func (b *banc) eleve(u *app.Utilisateur) string {
 	b.t.Helper()
 	c := b.cookies[u.ID]
@@ -141,8 +140,8 @@ func (b *banc) eleve(u *app.Utilisateur) string {
 	return jeton
 }
 
-// envoyer passe une requête de u ; un formulaire non nil est posté avec
-// le jeton d'élévation de u.
+// envoyer passes a request from u; a non-nil form is posted with u's
+// elevation token.
 func (b *banc) envoyer(u *app.Utilisateur, methode, chemin string, f url.Values) *httptest.ResponseRecorder {
 	b.t.Helper()
 	var r *http.Request
@@ -170,7 +169,7 @@ func (b *banc) compter(q string, args ...any) int {
 	return n
 }
 
-// creerCleHub crée la clé de publication du hub par la page.
+// creerCleHub creates the hub's publishing key through the page.
 func (b *banc) creerCleHub() Cle {
 	b.t.Helper()
 	w := b.envoyer(admin, "POST", "/settings/signing/create", url.Values{})
@@ -184,8 +183,8 @@ func (b *banc) creerCleHub() Cle {
 	return c
 }
 
-// creerClePhrase insère une clé du hub chiffrée par phraseEssai, comme
-// avant la clé maîtresse, et rend sa clé privée.
+// creerClePhrase inserts a hub key encrypted by phraseEssai, as before
+// the master key, and returns its private key.
 func (b *banc) creerClePhrase() (Cle, ed25519.PrivateKey) {
 	b.t.Helper()
 	pub, priv, err := signature.Generer()
@@ -207,7 +206,7 @@ func (b *banc) creerClePhrase() (Cle, ed25519.PrivateKey) {
 	return c, priv
 }
 
-// privee ouvre la clé du hub id par la clé maîtresse.
+// privee opens the hub's key id through the master key.
 func (b *banc) privee(id string) ed25519.PrivateKey {
 	b.t.Helper()
 	var blob []byte
@@ -226,7 +225,7 @@ func (b *banc) privee(id string) ed25519.PrivateKey {
 	return priv
 }
 
-// cleHorsLigne tire une clé « relais-sign » : id, publique, privée.
+// cleHorsLigne draws a "relais-sign" key: id, public, private.
 func cleHorsLigne(t *testing.T) (string, string, ed25519.PrivateKey) {
 	t.Helper()
 	pub, priv, err := signature.Generer()
@@ -236,7 +235,7 @@ func cleHorsLigne(t *testing.T) (string, string, ed25519.PrivateKey) {
 	return signature.ID(pub), base64.StdEncoding.EncodeToString(pub), priv
 }
 
-// messages rend les messages de type typ envoyés au boîtier.
+// messages returns the messages of type typ sent to the box.
 func (b *banc) messages(boitierID int64, typ string) []agentproto.Message {
 	var ms []agentproto.Message
 	for _, e := range b.agents.Envois() {
@@ -247,7 +246,7 @@ func (b *banc) messages(boitierID int64, typ string) []agentproto.Message {
 	return ms
 }
 
-// liste rend la dernière liste de scripts envoyée au boîtier.
+// liste returns the last list of scripts sent to the box.
 func (b *banc) liste(boitierID int64) (agentproto.Scripts, bool) {
 	b.t.Helper()
 	ms := b.messages(boitierID, agentproto.TScripts)
@@ -270,8 +269,7 @@ func (b *banc) recevoir(boitierID int64, typ string, v any) {
 	b.agents.Recevoir(boitierID, m)
 }
 
-// envoyerSansElevation poste un formulaire de l'admin sans jeton
-// d'élévation.
+// envoyerSansElevation posts an admin form without an elevation token.
 func envoyerSansElevation(b *banc, chemin string, f url.Values) *httptest.ResponseRecorder {
 	r := httptest.NewRequest("POST", chemin, strings.NewReader(f.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")

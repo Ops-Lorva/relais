@@ -20,8 +20,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// TestPublicationSansPhrase : avec la clé du hub, ni la page ni l'envoi
-// ne demandent de phrase ; la signature est faite par le hub et vérifiée.
+// TestPublicationSansPhrase: with the hub's key, neither the page nor the
+// submission ask for a passphrase; the signature is made by the hub and
+// verified.
 func TestPublicationSansPhrase(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.creerCleHub()
@@ -40,8 +41,8 @@ func TestPublicationSansPhrase(t *testing.T) {
 	}
 }
 
-// TestPublicationExigeElevation : sans élévation récente, rien n'est signé
-// ni publié.
+// TestPublicationExigeElevation: without recent elevation, nothing is
+// signed or published.
 func TestPublicationExigeElevation(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCleHub()
@@ -54,9 +55,9 @@ func TestPublicationExigeElevation(t *testing.T) {
 	}
 }
 
-// TestClePhrase : une clé chiffrée par phrase (avant la clé maîtresse)
-// signe encore, par sa phrase ; une phrase fausse ne signe ni ne publie
-// rien, et aucun boîtier ne reçoit de liste.
+// TestClePhrase: a passphrase-encrypted key (before the master key) still
+// signs, through its passphrase; a wrong passphrase neither signs nor
+// publishes anything, and no box receives a list.
 func TestClePhrase(t *testing.T) {
 	b := nouveauBanc(t)
 	c, _ := b.creerClePhrase()
@@ -87,8 +88,8 @@ func TestClePhrase(t *testing.T) {
 	}
 }
 
-// TestTechnicienNePublieRien : un technicien ne voit ni les clés ni le
-// formulaire, et ne signe, ne publie ni ne retire rien.
+// TestTechnicienNePublieRien: a technician sees neither the keys nor the
+// form, and neither signs, publishes nor removes anything.
 func TestTechnicienNePublieRien(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCleHub()
@@ -122,8 +123,8 @@ func TestTechnicienNePublieRien(t *testing.T) {
 	}
 }
 
-// publier signe et publie le script 10 comme l'admin, et rend l'id de la
-// publication.
+// publier signs and publishes script 10 as the admin, and returns the
+// publication's id.
 func (b *banc) publier(f url.Values) string {
 	b.t.Helper()
 	w := b.envoyer(admin, "POST", "/scripts/10/publications/new", f)
@@ -135,9 +136,9 @@ func (b *banc) publier(f url.Values) string {
 	return id
 }
 
-// TestSignatureHorsLigne : avec une clé hors ligne, la page affiche la
-// charge à signer ; une signature collée fausse ne publie rien, la bonne
-// est vérifiée puis gardée.
+// TestSignatureHorsLigne: with an offline key, the page displays the
+// payload to sign; a wrong pasted signature publishes nothing, the right
+// one is verified then kept.
 func TestSignatureHorsLigne(t *testing.T) {
 	b := nouveauBanc(t)
 	id, pub, priv := cleHorsLigne(t)
@@ -178,9 +179,9 @@ func TestSignatureHorsLigne(t *testing.T) {
 	}
 }
 
-// TestSignatureHorsLigneCommeLaDoc : la commande de signature hors ligne
-// affichée par la page nomme le même fichier de clé que docs/en et docs/fr
-// (signing.md), quelle que soit la langue.
+// TestSignatureHorsLigneCommeLaDoc: the offline signing command displayed
+// by the page names the same key file as docs/en and docs/fr
+// (signing.md), whatever the language.
 func TestSignatureHorsLigneCommeLaDoc(t *testing.T) {
 	b := nouveauBanc(t)
 	_, pub, _ := cleHorsLigne(t)
@@ -210,16 +211,16 @@ func TestSignatureHorsLigneCommeLaDoc(t *testing.T) {
 	}
 }
 
-// TestPublicationCiblee : une publication vers un site ou un boîtier
-// n'atteint que lui ; un agent sans scripts ne reçoit rien ; le retrait
-// renvoie la liste sans le script.
+// TestPublicationCiblee: a publication to a site or a box only reaches
+// it; an agent without scripts receives nothing; the removal sends the
+// list again without the script.
 func TestPublicationCiblee(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCleHub()
 	for _, id := range []int64{4, 5, 6} {
 		b.agents.Connecter(id)
 	}
-	// Aucun script : listes vides envoyées aux agents 0.5.0, rien au 0.4.0.
+	// No script: empty lists sent to the 0.5.0 agents, nothing to the 0.4.0.
 	for _, id := range []int64{4, 5} {
 		if s, ok := b.liste(id); !ok || len(s.Liste) != 0 {
 			t.Errorf("boîtier %d : liste initiale %+v (%v)", id, s, ok)
@@ -240,7 +241,7 @@ func TestPublicationCiblee(t *testing.T) {
 		t.Error("état du script non publié")
 	}
 
-	// Sélection d'un boîtier par case, et d'un site sans agent récent.
+	// Selection of a box by checkbox, and of a site without a recent agent.
 	b.publier(url.Values{"cible": {"selection"}, "boitier": {"4", "6"}})
 	if s, _ := b.liste(4); len(s.Liste) != 1 {
 		t.Errorf("boîtier 4 : %+v", s)
@@ -253,12 +254,12 @@ func TestPublicationCiblee(t *testing.T) {
 		t.Errorf("Liste(6) = %+v", l)
 	}
 
-	// Une sélection vide est refusée.
+	// An empty selection is refused.
 	if w := b.envoyer(admin, "POST", "/scripts/10/publications/new", url.Values{"cible": {"selection"}}); w.Code != http.StatusBadRequest {
 		t.Errorf("sélection vide : code %d", w.Code)
 	}
 
-	// scripts.ok : version acquittée, refus remontés et gardés.
+	// scripts.ok: version acknowledged, refusals reported and kept.
 	s5, _ := b.liste(5)
 	n5 := len(b.messages(5, agentproto.TScripts))
 	b.recevoir(5, agentproto.TScriptsOK, agentproto.ScriptsOK{Version: s5.Version, Refuses: []string{"diagnostic@1.2.0"}})
@@ -276,7 +277,7 @@ func TestPublicationCiblee(t *testing.T) {
 		t.Errorf("liste acquittée renvoyée (%d → %d)", n5, n)
 	}
 
-	// Retrait de la publication du site 2.
+	// Removal of site 2's publication.
 	if w := b.envoyer(admin, "POST", "/scripts/10/publications/"+pub+"/withdraw", url.Values{}); w.Code != http.StatusSeeOther {
 		t.Fatalf("retrait : code %d", w.Code)
 	}
@@ -288,7 +289,7 @@ func TestPublicationCiblee(t *testing.T) {
 	}
 }
 
-// TestPublierTous : « tout le parc » atteint chaque agent récent.
+// TestPublierTous: "whole fleet" reaches each recent agent.
 func TestPublierTous(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCleHub()
@@ -300,7 +301,7 @@ func TestPublierTous(t *testing.T) {
 		if len(cles) != 1 || len(scripts) != 1 {
 			t.Fatalf("boîtier %d : %d clé(s), %d liste(s)", id, len(cles), len(scripts))
 		}
-		// La clé part avant la liste : le boîtier la connaît pour vérifier.
+		// The key goes before the list: the box knows it to verify.
 		envois := b.agents.Envois()
 		ic := slices.IndexFunc(envois, func(e apptest.Envoi) bool { return e.BoitierID == id && e.Message.Type == agentproto.TClePublication })
 		is := slices.IndexFunc(envois, func(e apptest.Envoi) bool { return e.BoitierID == id && e.Message.Type == agentproto.TScripts })
@@ -311,7 +312,7 @@ func TestPublierTous(t *testing.T) {
 			t.Errorf("boîtier %d : %+v", id, s)
 		}
 	}
-	// Un script retiré du catalogue quitte les listes.
+	// A script removed from the catalog leaves the lists.
 	b.d.DB.Exec(`UPDATE scripts SET retire_le = 1 WHERE id = 10`)
 	Pousser(context.Background(), b.d)
 	if s, _ := b.liste(4); len(s.Liste) != 0 {
@@ -319,9 +320,9 @@ func TestPublierTous(t *testing.T) {
 	}
 }
 
-// TestUneVersionParSlug : une nouvelle version publiée vers un boîtier
-// remplace l'ancienne dans sa liste ; la dernière publication l'emporte,
-// et retirer celle-ci rend la précédente.
+// TestUneVersionParSlug: a new version published to a box replaces the
+// old one in its list; the last publication wins, and removing it brings
+// back the previous one.
 func TestUneVersionParSlug(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCleHub()
@@ -355,7 +356,7 @@ func TestUneVersionParSlug(t *testing.T) {
 	if v := versions(); v != "diagnostic@1.3.0 inventaire@1.0.0" {
 		t.Fatalf("après 1.3.0 : %q", v)
 	}
-	pub12 := publier(10) // retour à 1.2.0
+	pub12 := publier(10) // back to 1.2.0
 	if v := versions(); v != "diagnostic@1.2.0 inventaire@1.0.0" {
 		t.Fatalf("après republication de 1.2.0 : %q", v)
 	}
@@ -367,8 +368,8 @@ func TestUneVersionParSlug(t *testing.T) {
 	}
 }
 
-// groupe crée par la base un groupe de sites en cours (internal/groupes
-// importe ce paquet : ses tests ne peuvent servir ici).
+// groupe creates through the database a current site group
+// (internal/groupes imports this package: its tests cannot serve here).
 func (b *banc) groupe(id int64, nom string, sites ...int64) {
 	b.t.Helper()
 	if _, err := b.d.DB.Exec(`INSERT INTO groupes_sites (id, nom, cree_le) VALUES (?, ?, 0)`, id, nom); err != nil {
@@ -389,10 +390,10 @@ func slugs(l []agentproto.ScriptPublie) []string {
 	return s
 }
 
-// TestPublicationVersGroupe : une publication peut viser un groupe de
-// sites en cours ({"groupes":[…]}) ; elle atteint les boîtiers de ses
-// sites et eux seuls ; un groupe inconnu ou archivé est refusé ; une
-// cible sans groupe s'écrit comme avant (agent et base 0.6.1).
+// TestPublicationVersGroupe: a publication can target a current site
+// group ({"groupes":[…]}); it reaches the boxes of its sites and those
+// alone; an unknown or archived group is refused; a target without a
+// group is written as before (agent and database 0.6.1).
 func TestPublicationVersGroupe(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCleHub()
@@ -429,9 +430,9 @@ func TestPublicationVersGroupe(t *testing.T) {
 	}
 }
 
-// TestPublicationSuitLeGroupe : la cible d'un groupe se résout à chaque
-// calcul de liste : un site ajouté au groupe est couvert d'office, un
-// site retiré ou un groupe archivé ne l'est plus.
+// TestPublicationSuitLeGroupe: a group's target is resolved at each list
+// computation: a site added to the group is covered automatically, a
+// removed site or an archived group no longer is.
 func TestPublicationSuitLeGroupe(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCleHub()
@@ -465,9 +466,9 @@ func TestPublicationSuitLeGroupe(t *testing.T) {
 	}
 }
 
-// TestPublierVersGroupe : la page de publication choisit sites et groupes
-// par le sélecteur ; une action du sélecteur réaffiche sans rien publier,
-// l'envoi publie vers le groupe retenu.
+// TestPublierVersGroupe: the publication page chooses sites and groups
+// through the selector; a selector action redisplays without publishing
+// anything, the submission publishes to the retained group.
 func TestPublierVersGroupe(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCleHub()
@@ -499,8 +500,8 @@ func TestPublierVersGroupe(t *testing.T) {
 	}
 }
 
-// TestPublierVersBureau : le site par défaut se choisit comme cible de
-// publication (le sélecteur le propose et le retient).
+// TestPublierVersBureau: the default site can be chosen as a publication
+// target (the selector offers and retains it).
 func TestPublierVersBureau(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCleHub()

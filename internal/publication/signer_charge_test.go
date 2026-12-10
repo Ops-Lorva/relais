@@ -9,9 +9,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// TestSignerCharge : la clé active du hub signe une charge quelconque,
-// sans phrase ; une signature collée n'est rendue que si elle vérifie la
-// charge avec la clé active.
+// TestSignerCharge: the hub's active key signs any payload, without a
+// passphrase; a pasted signature is only returned if it verifies the
+// payload with the active key.
 func TestSignerCharge(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := context.Background()
@@ -35,8 +35,8 @@ func TestSignerCharge(t *testing.T) {
 	}
 }
 
-// TestSignerChargeClePhrase : une clé chiffrée par phrase signe par sa
-// phrase ; une phrase fausse ne signe rien.
+// TestSignerChargeClePhrase: a passphrase-encrypted key signs through its
+// passphrase; a wrong passphrase signs nothing.
 func TestSignerChargeClePhrase(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := context.Background()
@@ -53,8 +53,8 @@ func TestSignerChargeClePhrase(t *testing.T) {
 	}
 }
 
-// TestSignerChargeHorsLigne : une clé hors ligne n'a rien à ouvrir par
-// phrase ; seule une signature collée convient.
+// TestSignerChargeHorsLigne: an offline key has nothing to open by
+// passphrase; only a pasted signature will do.
 func TestSignerChargeHorsLigne(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := context.Background()

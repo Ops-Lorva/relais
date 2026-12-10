@@ -20,26 +20,26 @@ import (
 )
 
 var (
-	// ErrPasDeCle : aucune clé de publication active.
+	// ErrPasDeCle: no active publishing key.
 	ErrPasDeCle = errors.New("publication: aucune clé de publication")
-	// ErrCleExiste : une clé est active ; elle ne se remplace que par une
-	// rotation signée.
+	// ErrCleExiste: a key is active; it can only be replaced by a signed
+	// rotation.
 	ErrCleExiste = errors.New("publication: une clé de publication existe déjà")
-	// ErrPhrase : phrase de passe fausse d'une clé chiffrée par phrase.
+	// ErrPhrase: wrong passphrase for a passphrase-encrypted key.
 	ErrPhrase = errors.New("publication: phrase de passe fausse")
-	// ErrClePublique : clé publique Ed25519 (base64) mal formée.
+	// ErrClePublique: malformed Ed25519 public key (base64).
 	ErrClePublique = errors.New("publication: clé publique invalide")
-	// ErrSignature : signature collée absente ou fausse pour la charge.
+	// ErrSignature: pasted signature missing or wrong for the payload.
 	ErrSignature = errors.New("publication: signature invalide")
-	// ErrHorsLigne : la clé n'a pas de partie privée sur le hub ; il faut
-	// une signature collée.
+	// ErrHorsLigne: the key has no private part on the hub; a pasted
+	// signature is needed.
 	ErrHorsLigne = errors.New("publication: clé hors ligne")
 )
 
-// Cle est une clé de publication. HorsLigne : la partie privée n'est pas
-// sur le hub (relais-sign). Phrase : la partie privée est chiffrée par une
-// phrase de passe (clé d'avant la clé maîtresse). RotationPar : clé qui a signé celle-ci
-// (RotationSignature, charge relais-cle-v1), "" pour une première clé.
+// Cle is a publishing key. HorsLigne: the private part is not on the hub
+// (relais-sign). Phrase: the private part is encrypted by a passphrase
+// (key from before the master key). RotationPar: key that signed this one
+// (RotationSignature, relais-cle-v1 payload), "" for a first key.
 type Cle struct {
 	ID, Publique                   string
 	HorsLigne, Phrase              bool
@@ -48,8 +48,8 @@ type Cle struct {
 	RotationPar, RotationSignature string
 }
 
-// Empreinte rend l'empreinte affichée sur le boîtier : « SHA256: » et le
-// SHA-256 de la clé brute en base64 sans remplissage.
+// Empreinte returns the fingerprint displayed on the box: "SHA256:" and
+// the SHA-256 of the raw key in base64 without padding.
 func (c Cle) Empreinte() string {
 	p, err := base64.StdEncoding.DecodeString(c.Publique)
 	if err != nil {
@@ -59,8 +59,8 @@ func (c Cle) Empreinte() string {
 	return "SHA256:" + base64.RawStdEncoding.EncodeToString(h[:])
 }
 
-// kdfMaitre marque une clé privée scellée par la clé maîtresse du hub ;
-// usageMaitre est l'usage de la clé AES qui en est dérivée.
+// kdfMaitre marks a private key sealed by the hub's master key;
+// usageMaitre is the usage of the AES key derived from it.
 const (
 	kdfMaitre   = "maitre"
 	usageMaitre = "publication-cle"
@@ -76,14 +76,15 @@ func scannerCle(sc interface{ Scan(...any) error }) (Cle, error) {
 	return c, err
 }
 
-// requeteur est une base ou une transaction.
+// requeteur is a database or a transaction.
 type requeteur interface {
 	QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row
 	QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error)
 	ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error)
 }
 
-// CleActive rend la clé de publication en cours, ErrPasDeCle sans clé.
+// CleActive returns the current publishing key, ErrPasDeCle without a
+// key.
 func CleActive(ctx context.Context, d *app.Deps) (Cle, error) {
 	return cleActive(ctx, d.DB)
 }
@@ -96,7 +97,7 @@ func cleActive(ctx context.Context, q requeteur) (Cle, error) {
 	return c, err
 }
 
-// cles rend toutes les clés, la plus récente d'abord.
+// cles returns all the keys, the most recent first.
 func cles(ctx context.Context, d *app.Deps) ([]Cle, error) {
 	rows, err := d.DB.QueryContext(ctx, requeteCles+` ORDER BY c.cree_le DESC, c.rowid DESC`)
 	if err != nil {
@@ -114,8 +115,8 @@ func cles(ctx context.Context, d *app.Deps) ([]Cle, error) {
 	return l, rows.Err()
 }
 
-// chaine rend la clé active précédée des clés qui l'ont signée, de la
-// plus ancienne à l'active.
+// chaine returns the active key preceded by the keys that signed it, from
+// the oldest to the active one.
 func chaine(ctx context.Context, d *app.Deps) ([]Cle, error) {
 	c, err := CleActive(ctx, d)
 	if err != nil {
@@ -137,8 +138,9 @@ func chaine(ctx context.Context, d *app.Deps) ([]Cle, error) {
 	return l, nil
 }
 
-// aeadMaitre rend le chiffreur des clés du hub (AES-256-GCM, clé dérivée
-// de la clé maîtresse) ; la clé dérivée est effacée avant le retour.
+// aeadMaitre returns the cipher of the hub's keys (AES-256-GCM, key
+// derived from the master key); the derived key is erased before
+// returning.
 func aeadMaitre(d *app.Deps) (cipher.AEAD, error) {
 	k := d.Cles.Deriver(usageMaitre)
 	defer clear(k)
@@ -149,9 +151,9 @@ func aeadMaitre(d *app.Deps) (cipher.AEAD, error) {
 	return cipher.NewGCM(bloc)
 }
 
-// nouvelleCle tire une paire de clés et rend la publique (base64), son id
-// et le blob : nonce puis graine chiffrée, l'id en données associées. La
-// privée en clair est effacée.
+// nouvelleCle draws a key pair and returns the public one (base64), its
+// id and the blob: nonce then encrypted seed, the id as associated data.
+// The private key in clear is erased.
 func nouvelleCle(d *app.Deps) (id, publique string, blob []byte, err error) {
 	pub, priv, err := signature.Generer()
 	if err != nil {
@@ -170,8 +172,8 @@ func nouvelleCle(d *app.Deps) (id, publique string, blob []byte, err error) {
 	return id, base64.StdEncoding.EncodeToString(pub), aead.Seal(nonce, nonce, priv[:ed25519.SeedSize], []byte(id)), nil
 }
 
-// ouvrirCle rend la clé privée id scellée par la clé maîtresse ;
-// l'appelant l'efface (clear) dès la signature faite.
+// ouvrirCle returns private key id sealed by the master key; the caller
+// erases it (clear) as soon as the signature is done.
 func ouvrirCle(d *app.Deps, id string, blob []byte) (ed25519.PrivateKey, error) {
 	aead, err := aeadMaitre(d)
 	if err != nil {
@@ -189,7 +191,7 @@ func ouvrirCle(d *app.Deps, id string, blob []byte) (ed25519.PrivateKey, error) 
 	return ed25519.NewKeyFromSeed(graine), nil
 }
 
-// lirePublique valide une clé publique Ed25519 collée et rend son id.
+// lirePublique validates a pasted Ed25519 public key and returns its id.
 func lirePublique(publique string) (string, string, error) {
 	publique = strings.Join(strings.Fields(publique), "")
 	p, err := base64.StdEncoding.DecodeString(publique)
@@ -199,8 +201,9 @@ func lirePublique(publique string) (string, string, error) {
 	return signature.ID(p), publique, nil
 }
 
-// signerAvec ouvre la clé id du hub (par la clé maîtresse, ou par phrase
-// pour une clé chiffrée par phrase), signe charge et efface la clé.
+// signerAvec opens the hub's key id (through the master key, or through a
+// passphrase for a passphrase-encrypted key), signs charge and erases the
+// key.
 func signerAvec(ctx context.Context, d *app.Deps, id, phrase string, charge []byte) (string, error) {
 	var blob []byte
 	var kdf sql.NullString
@@ -224,8 +227,8 @@ func signerAvec(ctx context.Context, d *app.Deps, id, phrase string, charge []by
 	return signature.Signer(priv, charge), nil
 }
 
-// CreerCle crée la première clé, sur le hub, scellée par la clé
-// maîtresse ; ErrCleExiste si une clé est active.
+// CreerCle creates the first key, on the hub, sealed by the master key;
+// ErrCleExiste if a key is active.
 func CreerCle(ctx context.Context, d *app.Deps, u *app.Utilisateur) (Cle, error) {
 	id, publique, blob, err := nouvelleCle(d)
 	if err != nil {
@@ -234,7 +237,7 @@ func CreerCle(ctx context.Context, d *app.Deps, u *app.Utilisateur) (Cle, error)
 	return enregistrerPremiere(ctx, d, u, id, publique, blob, "publication.audit.key_created")
 }
 
-// declarerCle garde la clé publique d'une clé hors ligne, première clé.
+// declarerCle keeps the public key of an offline key, first key.
 func declarerCle(ctx context.Context, d *app.Deps, u *app.Utilisateur, publique string) (Cle, error) {
 	id, publique, err := lirePublique(publique)
 	if err != nil {
@@ -265,8 +268,8 @@ func enregistrerPremiere(ctx context.Context, d *app.Deps, u *app.Utilisateur, i
 	return CleActive(ctx, d)
 }
 
-// insererCle garde une clé ; blob, s'il n'est pas nil, est la graine
-// scellée par la clé maîtresse.
+// insererCle keeps a key; blob, if it is not nil, is the seed sealed by
+// the master key.
 func insererCle(ctx context.Context, tx *sql.Tx, u *app.Utilisateur, id, publique string, blob []byte, sig, par string) error {
 	var k any
 	if blob != nil {
@@ -280,17 +283,17 @@ func insererCle(ctx context.Context, tx *sql.Tx, u *app.Utilisateur, id, publiqu
 	return err
 }
 
-// Rotation décrit le remplacement de la clé active. La nouvelle clé est
-// créée sur le hub (Publique vide) ou hors ligne (Publique). L'ancienne la
-// signe : le hub signe lui-même avec une clé qu'il garde (par sa phrase,
-// PhraseAncienne, pour une clé chiffrée par phrase) ; sinon une signature
-// collée de la charge relais-cle-v1 (Signature).
+// Rotation describes the replacement of the active key. The new key is
+// created on the hub (empty Publique) or offline (Publique). The old one
+// signs it: the hub signs itself with a key it keeps (through its
+// passphrase, PhraseAncienne, for a passphrase-encrypted key); otherwise
+// a pasted signature of the relais-cle-v1 payload (Signature).
 type Rotation struct {
 	Publique                  string
 	PhraseAncienne, Signature string
 }
 
-// tournerCle remplace la clé active par une clé signée par elle.
+// tournerCle replaces the active key with a key signed by it.
 func tournerCle(ctx context.Context, d *app.Deps, u *app.Utilisateur, r Rotation) (Cle, error) {
 	ancienne, err := CleActive(ctx, d)
 	if err != nil {
@@ -328,7 +331,7 @@ func tournerCle(ctx context.Context, d *app.Deps, u *app.Utilisateur, r Rotation
 		return Cle{}, err
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
-		return Cle{}, ErrCleExiste // rotation concurrente
+		return Cle{}, ErrCleExiste // concurrent rotation
 	}
 	if err := insererCle(ctx, tx, u, id, publique, blob, sig, ancienne.ID); err != nil {
 		return Cle{}, err
@@ -341,8 +344,7 @@ func tournerCle(ctx context.Context, d *app.Deps, u *app.Utilisateur, r Rotation
 	return CleActive(ctx, d)
 }
 
-// journaliser écrit une ligne du journal ; une erreur est seulement
-// notée.
+// journaliser writes a log line; an error is only noted.
 func journaliser(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID *int64, action, detail string) {
 	var id *int64
 	nom := "système"

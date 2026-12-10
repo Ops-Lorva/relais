@@ -13,17 +13,17 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// ErrCible : sélection vide, ou site, boîtier ou groupe inconnu (groupe
-// archivé compris).
+// ErrCible: empty selection, or unknown site, box or group (archived
+// group included).
 var ErrCible = errors.New("publication: cible invalide")
 
-// cibleTous est la cible « tout le parc ».
+// cibleTous is the "whole fleet" target.
 const cibleTous = "tous"
 
-// Cible est la destination d'une publication : tout le parc, ou des
-// sites, des boîtiers et des groupes de sites choisis. Un groupe se résout
-// à chaque calcul de liste : un site ajouté au groupe est couvert d'office.
-// Sans groupe, la colonne s'écrit comme en 0.6.
+// Cible is the destination of a publication: the whole fleet, or chosen
+// sites, boxes and site groups. A group is resolved at each list
+// computation: a site added to the group is covered automatically.
+// Without a group, the column is written as in 0.6.
 type Cible struct {
 	Tous     bool    `json:"-"`
 	Sites    []int64 `json:"sites"`
@@ -31,7 +31,7 @@ type Cible struct {
 	Groupes  []int64 `json:"groupes,omitempty"`
 }
 
-// encoder rend la colonne publications.cible.
+// encoder returns the publications.cible column.
 func (c Cible) encoder() string {
 	if c.Tous {
 		return cibleTous
@@ -40,7 +40,7 @@ func (c Cible) encoder() string {
 	return string(b)
 }
 
-// lireCible relit publications.cible ; illisible, la cible est vide.
+// lireCible rereads publications.cible; unreadable, the target is empty.
 func lireCible(s string) Cible {
 	if s == cibleTous {
 		return Cible{Tous: true}
@@ -50,15 +50,15 @@ func lireCible(s string) Cible {
 	return c
 }
 
-// contient dit si la cible atteint le boîtier du site donné, membre des
-// groupes en cours groupes.
+// contient says whether the target reaches the box of the given site,
+// member of the current groups groupes.
 func (c Cible) contient(boitierID int64, siteID *int64, groupes []int64) bool {
 	return c.Tous || slices.Contains(c.Boitiers, boitierID) || siteID != nil && slices.Contains(c.Sites, *siteID) ||
 		slices.ContainsFunc(c.Groupes, func(g int64) bool { return slices.Contains(groupes, g) })
 }
 
-// verifierCible contrôle que la sélection n'est pas vide et que ses sites,
-// boîtiers (non révoqués) et groupes (en cours) existent.
+// verifierCible checks that the selection is not empty and that its
+// sites, boxes (non-revoked) and groups (current) exist.
 func verifierCible(ctx context.Context, d *app.Deps, c *Cible) error {
 	if c.Tous {
 		c.Sites, c.Boitiers, c.Groupes = nil, nil, nil
@@ -92,9 +92,9 @@ func verifierCible(ctx context.Context, d *app.Deps, c *Cible) error {
 	return nil
 }
 
-// signerEtPublier signe le script id avec la clé active (par le hub, ou
-// signature collée) puis le publie vers c. Rien n'est publié si la
-// signature échoue.
+// signerEtPublier signs script id with the active key (by the hub, or
+// pasted signature) then publishes it to c. Nothing is published if the
+// signature fails.
 func signerEtPublier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, phrase, collee string, c Cible) (int64, error) {
 	if err := verifierCible(ctx, d, &c); err != nil {
 		return 0, err
@@ -131,8 +131,8 @@ func signerEtPublier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id in
 	return pub, nil
 }
 
-// retirer retire la publication pub du script id ; le script repasse en
-// brouillon s'il n'est plus publié nulle part.
+// retirer removes publication pub of script id; the script goes back to
+// draft if it is no longer published anywhere.
 func retirer(ctx context.Context, d *app.Deps, u *app.Utilisateur, id, pub int64) error {
 	var slug, version, cible string
 	err := d.DB.QueryRowContext(ctx, `SELECT IFNULL(s.slug, ''), IFNULL(s.version, ''), p.cible FROM publications p JOIN scripts s ON s.id = p.script_id
@@ -163,17 +163,17 @@ func retirer(ctx context.Context, d *app.Deps, u *app.Utilisateur, id, pub int64
 	return nil
 }
 
-// PublicationVue est une publication en cours, telle qu'affichée.
+// PublicationVue is a current publication, as displayed.
 type PublicationVue struct {
 	ID     int64
 	Tous   bool
-	Cibles []string // noms des sites, boîtiers et groupes choisis
+	Cibles []string // names of the chosen sites, boxes and groups
 	Par    string
 	Le     int64
 }
 
-// EtatScript dit, pour la fiche d'un script, sa dernière signature, ses
-// publications en cours et les boîtiers qui l'ont refusé.
+// EtatScript gives, for a script's sheet, its last signature, its current
+// publications and the boxes that refused it.
 type EtatScript struct {
 	Signe        bool
 	CleID        string
@@ -181,10 +181,10 @@ type EtatScript struct {
 	SignePar     string
 	SigneLe      int64
 	Publications []PublicationVue
-	Refuse       []string // noms des boîtiers
+	Refuse       []string // box names
 }
 
-// Etat rend l'état de signature et de publication du script id.
+// Etat returns the signing and publication state of script id.
 func Etat(ctx context.Context, d *app.Deps, id int64) (EtatScript, error) {
 	var e EtatScript
 	err := d.DB.QueryRowContext(ctx, `SELECT g.cle_id, g.hors_ligne, IFNULL(u.nom, ''), IFNULL(g.signe_le, 0)

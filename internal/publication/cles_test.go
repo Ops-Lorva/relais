@@ -17,9 +17,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// TestClePriveeJamaisEnClair : la clé créée sur le hub, sans phrase,
-// n'est en base que scellée par la clé maîtresse ; ni la page, ni les
-// journaux ne portent la graine.
+// TestClePriveeJamaisEnClair: the key created on the hub, without a
+// passphrase, is only in the database sealed by the master key; neither
+// the page nor the logs carry the seed.
 func TestClePriveeJamaisEnClair(t *testing.T) {
 	var logs bytes.Buffer
 	log.SetOutput(&logs)
@@ -54,8 +54,8 @@ func TestClePriveeJamaisEnClair(t *testing.T) {
 	}
 }
 
-// TestCreationSansPhrase : la page sans clé propose la création d'un
-// bouton, sans aucune phrase à saisir.
+// TestCreationSansPhrase: the page without a key offers creation with a
+// button, without any passphrase to enter.
 func TestCreationSansPhrase(t *testing.T) {
 	b := nouveauBanc(t)
 	page := b.envoyer(admin, "GET", "/settings/sources", nil)
@@ -67,7 +67,7 @@ func TestCreationSansPhrase(t *testing.T) {
 	}
 }
 
-// TestCreationExigeElevation : sans élévation, aucune clé.
+// TestCreationExigeElevation: without elevation, no key.
 func TestCreationExigeElevation(t *testing.T) {
 	b := nouveauBanc(t)
 	w := envoyerSansElevation(b, "/settings/signing/create", url.Values{})
@@ -76,8 +76,8 @@ func TestCreationExigeElevation(t *testing.T) {
 	}
 }
 
-// TestRemplacementSansRotation : une clé active ne se remplace pas par
-// une création ou une déclaration ; seule la rotation signée passe.
+// TestRemplacementSansRotation: an active key is not replaced by a
+// creation or a declaration; only the signed rotation goes through.
 func TestRemplacementSansRotation(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.creerCleHub()
@@ -93,16 +93,16 @@ func TestRemplacementSansRotation(t *testing.T) {
 	}
 }
 
-// TestRotation : la nouvelle clé n'est active que signée par l'ancienne ;
-// une clé du hub signe elle-même, sans phrase, la nouvelle clé du hub ou
-// hors ligne ; une signature collée est vérifiée. Le boîtier reçoit la
-// nouvelle clé avec sa signature de rotation.
+// TestRotation: the new key is only active signed by the old one; a hub
+// key itself signs, without a passphrase, the new hub or offline key; a
+// pasted signature is verified. The box receives the new key with its
+// rotation signature.
 func TestRotation(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := context.Background()
 	ancienne := b.creerCleHub()
 
-	// Nouvelle clé du hub, signée par le hub avec l'ancienne.
+	// New hub key, signed by the hub with the old one.
 	w := b.envoyer(admin, "POST", "/settings/signing/rotate", url.Values{"nouvelle": {"hub"}})
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("rotation : code %d\n%s", w.Code, w.Body)
@@ -121,8 +121,8 @@ func TestRotation(t *testing.T) {
 		t.Error("rotation non journalisée")
 	}
 
-	// Rotation vers une clé hors ligne : une signature collée d'une autre
-	// charge est refusée ; sans signature, le hub signe avec sa clé.
+	// Rotation to an offline key: a pasted signature of another payload is
+	// refused; without a signature, the hub signs with its key.
 	id3, pub3, _ := cleHorsLigne(t)
 	priv := b.privee(nouvelle.ID)
 	faux := signature.Signer(priv, signature.ChargeCle(ancienne.ID, ancienne.Publique))
@@ -141,8 +141,8 @@ func TestRotation(t *testing.T) {
 		t.Error("signature de rotation hors ligne fausse")
 	}
 
-	// Un boîtier qui ne connaît que la première clé reçoit la chaîne, dans
-	// l'ordre ; un boîtier neuf, la seule clé active.
+	// A box that only knows the first key receives the chain, in order; a
+	// fresh box, the only active key.
 	b.d.DB.Exec(`UPDATE boitiers SET confiance = ? WHERE id = 4`, `{"cles":["`+ancienne.ID+`"],"refusee":""}`)
 	b.agents.Connecter(4)
 	b.agents.Connecter(5)
@@ -165,8 +165,8 @@ func TestRotation(t *testing.T) {
 	}
 }
 
-// TestRotationHorsLigne : une clé hors ligne ne signe la suivante que
-// par une signature collée de la charge affichée.
+// TestRotationHorsLigne: an offline key only signs the next one through a
+// pasted signature of the displayed payload.
 func TestRotationHorsLigne(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := context.Background()
@@ -197,9 +197,9 @@ func TestRotationHorsLigne(t *testing.T) {
 	}
 }
 
-// TestRotationClePhrase : une clé chiffrée par phrase (avant la clé
-// maîtresse) signe encore la suivante, par sa phrase ; une phrase fausse
-// ne change rien. La nouvelle clé est scellée par la clé maîtresse.
+// TestRotationClePhrase: a passphrase-encrypted key (before the master
+// key) still signs the next one, through its passphrase; a wrong
+// passphrase changes nothing. The new key is sealed by the master key.
 func TestRotationClePhrase(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := context.Background()
@@ -226,8 +226,8 @@ func TestRotationClePhrase(t *testing.T) {
 	b.privee(nouvelle.ID)
 }
 
-// TestDeclarationHorsLigne : la clé publique d'un relais-sign est gardée
-// sans partie privée.
+// TestDeclarationHorsLigne: the public key of a relais-sign is kept
+// without a private part.
 func TestDeclarationHorsLigne(t *testing.T) {
 	b := nouveauBanc(t)
 	id, pub, _ := cleHorsLigne(t)
@@ -246,7 +246,7 @@ func TestDeclarationHorsLigne(t *testing.T) {
 	}
 }
 
-// TestSansCle : pas de clé, ErrPasDeCle.
+// TestSansCle: no key, ErrPasDeCle.
 func TestSansCle(t *testing.T) {
 	b := nouveauBanc(t)
 	if _, err := CleActive(context.Background(), b.d); !errors.Is(err, ErrPasDeCle) {
@@ -254,8 +254,8 @@ func TestSansCle(t *testing.T) {
 	}
 }
 
-// TestSigningRedirige : l'ancienne page des clés mène à Sources et
-// signature ; un refus s'y affiche aussi.
+// TestSigningRedirige: the old keys page leads to Sources et signature; a
+// refusal is displayed there too.
 func TestSigningRedirige(t *testing.T) {
 	b := nouveauBanc(t)
 	w := b.envoyer(admin, "GET", "/settings/signing", nil)

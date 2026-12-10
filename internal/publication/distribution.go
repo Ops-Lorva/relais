@@ -17,15 +17,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
-// ErrBoitierInconnu : le boîtier n'existe pas ou est révoqué.
+// ErrBoitierInconnu: the box does not exist or is revoked.
 var ErrBoitierInconnu = errors.New("publication: boîtier inconnu")
 
 func logf(format string, args ...any) { log.Printf("publication: "+format, args...) }
 
-// Liste rend les scripts signés publiés vers le boîtier (publication en
-// cours qui le vise, par lui, son site ou un groupe en cours de son site ;
-// script non retiré du catalogue), une version par
-// slug : celle de la dernière publication qui vise le boîtier ; triés par
+// Liste returns the signed scripts published to the box (current
+// publication that targets it, through itself, its site or a current
+// group of its site; script not removed from the catalog), one version per
+// slug: that of the last publication that targets the box; sorted by
 // slug.
 func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.ScriptPublie, error) {
 	var site sql.NullInt64
@@ -37,7 +37,7 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.Scri
 		return nil, err
 	}
 	var siteID *int64
-	var groupes []int64 // groupes en cours du site
+	var groupes []int64 // current groups of the site
 	if site.Valid {
 		siteID = &site.Int64
 		rows, err := d.DB.QueryContext(ctx, `SELECT groupe_id FROM groupe_sites_en_cours WHERE site_id = ?`, site.Int64)
@@ -57,7 +57,7 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.Scri
 			return nil, err
 		}
 	}
-	vises := map[int64]int64{} // script → dernière publication qui vise le boîtier
+	vises := map[int64]int64{} // script → last publication that targets the box
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, script_id, cible FROM publications WHERE retire_le IS NULL`)
 	if err != nil {
 		return nil, err
@@ -86,7 +86,7 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.Scri
 		return nil, err
 	}
 	defer rows.Close()
-	// Une version par slug : la plus récemment publiée vers ce boîtier.
+	// One version per slug: the one most recently published to this box.
 	parSlug := map[string]int64{}
 	for rows.Next() {
 		id, p, err := scannerSigne(rows)
@@ -110,27 +110,27 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.Scri
 	return l, rows.Err()
 }
 
-// service tient les acquittements des boîtiers et leur pousse la clé de
-// publication et la liste des scripts.
+// service holds the boxes' acknowledgements and pushes the publishing key
+// and the list of scripts to them.
 type service struct {
 	d *app.Deps
 
 	mu        sync.Mutex
-	acquittes map[int64]int64  // boîtier → dernière version acquittée
-	chaines   map[int64]bool   // chaîne de rotation renvoyée depuis la connexion
-	isolement map[int64]string // boîtier en ligne au tunnel non fermé aux scripts → raison
-	signales  map[int64]string // dernière raison journalisée et publiée, par boîtier
+	acquittes map[int64]int64  // box → last acknowledged version
+	chaines   map[int64]bool   // rotation chain sent again since the connection
+	isolement map[int64]string // online box whose tunnel is not closed to scripts → reason
+	signales  map[int64]string // last reason logged and published, per box
 }
 
-// services tient le service démarré pour chaque Deps : une publication
-// faite par une page part tout de suite aux boîtiers en ligne.
+// services holds the service started for each Deps: a publication made by
+// a page goes out at once to the online boxes.
 var services = struct {
 	sync.Mutex
 	m map[*app.Deps]*service
 }{m: map[*app.Deps]*service{}}
 
-// demarrer rend le service de d, créé et abonné aux boîtiers au premier
-// appel.
+// demarrer returns d's service, created and subscribed to the boxes on
+// the first call.
 func demarrer(d *app.Deps) *service {
 	services.Lock()
 	defer services.Unlock()
@@ -151,12 +151,12 @@ func serviceDe(d *app.Deps) *service {
 	return services.m[d]
 }
 
-// brancher abonne le service aux connexions, aux messages des boîtiers et
-// aux déplacements de boîtier.
+// brancher subscribes the service to the connections, to the boxes'
+// messages and to box moves.
 func (s *service) brancher() {
 	s.d.Agents.SurConnexion(func(boitierID int64) {
-		// Le boîtier a pu perdre sa liste (réinstallation) : on la renvoie,
-		// après la clé qui la vérifie.
+		// The box may have lost its list (reinstallation): we send it again,
+		// after the key that verifies it.
 		s.mu.Lock()
 		delete(s.acquittes, boitierID)
 		delete(s.chaines, boitierID)
@@ -173,9 +173,9 @@ func (s *service) brancher() {
 	s.d.Agents.SurMessage(agentproto.TConfianceEtat, s.recevoirConfiance)
 	s.d.Agents.SurMessage(agentproto.TErreur, s.recevoirErreur)
 	s.d.Evenements.Abonner(func(e evenements.Evenement) {
-		// Hors ligne : l'agent redira, à sa prochaine connexion, si son
-		// noyau ne ferme toujours pas le tunnel. Déjà revenu en ligne : on
-		// garde ce qu'il vient peut-être d'annoncer.
+		// Offline: the agent will say again, at its next connection, if its
+		// kernel still does not close the tunnel. Already back online: we keep
+		// what it may have just announced.
 		if e.Type == evenements.BoitierHorsLigne && e.BoitierID != nil && !s.d.Agents.EnLigne(*e.BoitierID) {
 			s.mu.Lock()
 			delete(s.isolement, *e.BoitierID)
@@ -190,22 +190,23 @@ func (s *service) brancher() {
 	})
 }
 
-// Pousser renvoie tout de suite leur liste aux boîtiers en ligne qu'un
-// changement touche (publication, retrait, script retiré du catalogue).
+// Pousser sends their list again at once to the online boxes a change
+// affects (publication, removal, script removed from the catalog).
 func Pousser(ctx context.Context, d *app.Deps) {
 	if s := serviceDe(d); s != nil {
 		s.tour(ctx, s.envoyer)
 	}
 }
 
-// diffuserCle annonce la clé active (et sa chaîne) aux boîtiers en ligne.
+// diffuserCle announces the active key (and its chain) to the online
+// boxes.
 func diffuserCle(d *app.Deps) {
 	if s := serviceDe(d); s != nil {
 		s.tour(context.Background(), s.envoyerCles)
 	}
 }
 
-// tour applique f à chaque boîtier en ligne.
+// tour applies f to each online box.
 func (s *service) tour(ctx context.Context, f func(context.Context, int64) error) {
 	rows, err := s.d.DB.QueryContext(ctx, `SELECT id FROM boitiers WHERE revoque_le IS NULL ORDER BY id`)
 	if err != nil {
@@ -230,8 +231,8 @@ func (s *service) tour(ctx context.Context, f func(context.Context, int64) error
 	}
 }
 
-// avecScripts dit si l'agent du boîtier sert les scripts (0.5.0 et
-// après) : un agent plus ancien ne reçoit ni clé ni liste.
+// avecScripts says whether the box's agent serves the scripts (0.5.0 and
+// later): an older agent receives neither key nor list.
 func (s *service) avecScripts(ctx context.Context, boitierID int64) (bool, error) {
 	var version string
 	err := s.d.DB.QueryRowContext(ctx, `SELECT IFNULL(version_agent, '') FROM boitiers WHERE id = ? AND revoque_le IS NULL`, boitierID).Scan(&version)
@@ -241,8 +242,9 @@ func (s *service) avecScripts(ctx context.Context, boitierID int64) (bool, error
 	return err == nil && !agentproto.AgentSansScripts(version), err
 }
 
-// envoyer recalcule la liste du boîtier, passe à la version suivante si
-// son empreinte a changé, et l'envoie sauf si cette version est acquittée.
+// envoyer recomputes the box's list, moves to the next version if its
+// fingerprint has changed, and sends it unless this version is
+// acknowledged.
 func (s *service) envoyer(ctx context.Context, boitierID int64) error {
 	if ok, err := s.avecScripts(ctx, boitierID); !ok {
 		return err
@@ -281,8 +283,8 @@ func (s *service) envoyer(ctx context.Context, boitierID int64) error {
 	return s.d.Agents.Envoyer(boitierID, m)
 }
 
-// acquitter note la version de liste que le boîtier a gardée, et les
-// scripts qu'il a refusés (journalisés quand ils changent).
+// acquitter records the list version the box kept, and the scripts it
+// refused (logged when they change).
 func (s *service) acquitter(boitierID int64, m agentproto.Message) {
 	var ok agentproto.ScriptsOK
 	if err := m.Lire(&ok); err != nil {
@@ -320,8 +322,8 @@ func (s *service) acquitter(boitierID int64, m agentproto.Message) {
 	}
 }
 
-// lireConfiance rend l'état de confiance gardé du boîtier ; connu est
-// faux si le boîtier n'en a jamais remonté.
+// lireConfiance returns the box's kept trust state; connu is false if the
+// box has never reported one.
 func lireConfiance(ctx context.Context, d *app.Deps, boitierID int64) (e agentproto.ConfianceEtat, connu bool, err error) {
 	var brut sql.NullString
 	err = d.DB.QueryRowContext(ctx, `SELECT confiance FROM boitiers WHERE id = ?`, boitierID).Scan(&brut)
@@ -334,9 +336,9 @@ func lireConfiance(ctx context.Context, d *app.Deps, boitierID int64) (e agentpr
 	return e, json.Unmarshal([]byte(brut.String), &e) == nil, nil
 }
 
-// aEnvoyer rend les clés de la chaîne qui suivent la dernière que le
-// boîtier connaît ; s'il n'en connaît aucune, la seule clé active (la
-// première reçue est gardée, une clé retirée ne doit pas l'être).
+// aEnvoyer returns the keys of the chain that follow the last one the box
+// knows; if it knows none, the only active key (the first received is
+// kept, a removed key must not be).
 func aEnvoyer(ch []Cle, connues []string) []Cle {
 	for i := len(ch) - 1; i >= 0; i-- {
 		if slices.Contains(connues, ch[i].ID) {
@@ -349,8 +351,8 @@ func aEnvoyer(ch []Cle, connues []string) []Cle {
 	return ch[len(ch)-1:]
 }
 
-// envoyerCles annonce au boîtier la clé active, précédée au besoin des
-// clés de rotation qu'il ne connaît pas encore.
+// envoyerCles announces the active key to the box, preceded if needed by
+// the rotation keys it does not know yet.
 func (s *service) envoyerCles(ctx context.Context, boitierID int64) error {
 	if ok, err := s.avecScripts(ctx, boitierID); !ok {
 		return err
@@ -383,10 +385,10 @@ func (s *service) annoncer(boitierID int64, cles []Cle) error {
 	return nil
 }
 
-// recevoirConfiance garde l'état de confiance du boîtier (colonne de la
-// fiche). Une clé de la chaîne refusée alors que le boîtier en connaît une
-// plus ancienne : la chaîne lui est renvoyée, une fois par connexion. Un
-// refus nouveau est journalisé et publie cle.non_reconnue.
+// recevoirConfiance keeps the box's trust state (column of the sheet). A
+// key of the chain refused while the box knows an older one: the chain is
+// sent to it again, once per connection. A new refusal is logged and
+// publishes cle.non_reconnue.
 func (s *service) recevoirConfiance(boitierID int64, m agentproto.Message) {
 	var e agentproto.ConfianceEtat
 	if err := m.Lire(&e); err != nil {
@@ -404,7 +406,7 @@ func (s *service) recevoirConfiance(boitierID int64, m agentproto.Message) {
 	if e.Refusee != "" {
 		if ch, err := chaine(ctx, s.d); err == nil {
 			ids := make([]string, len(ch))
-			connue := false // le boîtier connaît une clé antérieure de la chaîne
+			connue := false // the box knows an earlier key of the chain
 			for i, c := range ch {
 				ids[i] = c.ID
 				connue = connue || i < len(ch)-1 && slices.Contains(e.Cles, c.ID)
@@ -418,8 +420,8 @@ func (s *service) recevoirConfiance(boitierID int64, m agentproto.Message) {
 			}
 			s.mu.Unlock()
 			if rattrapage {
-				// Refus attendu résolu par la chaîne : il n'est pas encore
-				// noté, pour être signalé s'il se répète.
+				// Expected refusal resolved by the chain: it is not recorded yet, so as
+				// to be reported if it repeats.
 				garde.Refusee = ""
 				if err := s.annoncer(boitierID, suite); err != nil {
 					logf("boîtier %d : %v", boitierID, err)
@@ -445,10 +447,10 @@ func (s *service) recevoirConfiance(boitierID int64, m agentproto.Message) {
 		Detail: map[string]string{"nom": nom, "cle": e.Refusee}})
 }
 
-// recevoirErreur garde l'erreur scripts.reseau (tunnel non fermé aux
-// scripts par le noyau du boîtier) pour la fiche ; une raison nouvelle est
-// journalisée et publie scripts.isolement_reseau. Les autres erreurs sont
-// laissées au journal de la passerelle.
+// recevoirErreur keeps the scripts.reseau error (tunnel not closed to
+// scripts by the box's kernel) for the sheet; a new reason is logged and
+// publishes scripts.isolement_reseau. The other errors are left to the
+// gateway's log.
 func (s *service) recevoirErreur(boitierID int64, m agentproto.Message) {
 	var e agentproto.Erreur
 	if m.Lire(&e) != nil || e.Ref != agentproto.RefScriptsReseau {
@@ -477,8 +479,8 @@ func (s *service) recevoirErreur(boitierID int64, m agentproto.Message) {
 		Detail: map[string]string{"nom": nom, "raison": raison}})
 }
 
-// IsolementReseau rend pourquoi le tunnel n'est pas fermé aux scripts sur
-// ce boîtier en ligne (annoncé par son agent), "" sinon.
+// IsolementReseau returns why the tunnel is not closed to scripts on this
+// online box (announced by its agent), "" otherwise.
 func IsolementReseau(d *app.Deps, boitierID int64) string {
 	s := serviceDe(d)
 	if s == nil {
@@ -489,22 +491,22 @@ func IsolementReseau(d *app.Deps, boitierID int64) string {
 	return s.isolement[boitierID]
 }
 
-// Etats de confiance d'un boîtier, pour sa fiche.
+// Trust states of a box, for its sheet.
 const (
-	ConfianceInconnue = ""         // aucun état remonté (agent ancien, jamais connecté)
-	ConfianceReconnue = "reconnue" // la clé active est de confiance
-	ConfianceRefusee  = "refusee"  // clé refusée, à accepter sur le boîtier
-	ConfianceAutre    = "autre"    // le boîtier ne connaît pas (encore) la clé active
-	ConfianceSansCle  = "sans_cle" // le hub n'a pas de clé de publication
+	ConfianceInconnue = ""         // no state reported (old agent, never connected)
+	ConfianceReconnue = "reconnue" // the active key is trusted
+	ConfianceRefusee  = "refusee"  // key refused, to be accepted on the box
+	ConfianceAutre    = "autre"    // the box does not know the active key (yet)
+	ConfianceSansCle  = "sans_cle" // the hub has no publishing key
 )
 
-// EtatConfiance est la colonne « confiance » de la fiche d'un boîtier.
-// Cle : la clé refusée, ou la clé active.
+// EtatConfiance is the "confiance" column of a box's sheet. Cle: the
+// refused key, or the active key.
 type EtatConfiance struct {
 	Etat, Cle string
 }
 
-// Libelle rend la clé i18n de l'état.
+// Libelle returns the i18n key of the state.
 func (e EtatConfiance) Libelle() string {
 	if e.Etat == ConfianceInconnue {
 		return "publication.trust.unknown"
@@ -512,7 +514,7 @@ func (e EtatConfiance) Libelle() string {
 	return "publication.trust." + e.Etat
 }
 
-// Confiance rend l'état de confiance du boîtier envers la clé active.
+// Confiance returns the box's trust state towards the active key.
 func Confiance(ctx context.Context, d *app.Deps, boitierID int64) (EtatConfiance, error) {
 	e, connu, err := lireConfiance(ctx, d, boitierID)
 	if err != nil || !connu {

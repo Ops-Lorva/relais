@@ -25,9 +25,9 @@ func (b *banc) telecharger(jeton, chemin string) *httptest.ResponseRecorder {
 	return w
 }
 
-// TestTelechargementNonSigne : 404 pour un script non signé ou inconnu,
-// 401 sans jeton ; un script signé publié vers le boîtier se télécharge,
-// pas un script publié vers un autre.
+// TestTelechargementNonSigne: 404 for an unsigned or unknown script, 401
+// without a token; a signed script published to the box downloads, not a
+// script published to another.
 func TestTelechargementNonSigne(t *testing.T) {
 	b := nouveauBanc(t)
 	chemin := "/agent/v1/scripts/diagnostic/1.2.0"
@@ -49,15 +49,15 @@ func TestTelechargementNonSigne(t *testing.T) {
 	if w := b.telecharger("jeton-05", chemin); w.Code != http.StatusNotFound {
 		t.Errorf("publié vers un autre site : %d", w.Code)
 	}
-	// Script retiré du catalogue : plus servi.
+	// Script removed from the catalog: no longer served.
 	b.d.DB.Exec(`UPDATE scripts SET retire_le = 1 WHERE id = 10`)
 	if w := b.telecharger("jeton-04", chemin); w.Code != http.StatusNotFound {
 		t.Errorf("retiré : %d", w.Code)
 	}
 }
 
-// TestTelechargementALaDemande (décision 6) : un script signé non publié
-// vers le boîtier se télécharge s'il y est lancé depuis le hub.
+// TestTelechargementALaDemande (decision 6): a signed script not
+// published to the box downloads if it is launched there from the hub.
 func TestTelechargementALaDemande(t *testing.T) {
 	b := nouveauBanc(t)
 	b.creerCleHub()
@@ -74,15 +74,15 @@ func TestTelechargementALaDemande(t *testing.T) {
 	if w := b.telecharger("jeton-05", chemin); w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), b.zip) {
 		t.Errorf("lancé depuis le hub : %d", w.Code)
 	}
-	// Une exécution locale (script déposé sur le boîtier) n'ouvre rien.
+	// A local execution (script dropped on the box) opens nothing.
 	b.d.DB.Exec(`INSERT INTO executions (id, boitier_id, script_id, slug, version, local, origine, etat) VALUES ('l-1', 4, NULL, 'diagnostic', '1.2.0', 1, 'web', 'ok')`)
 	if w := b.telecharger("jeton-04", chemin); w.Code != http.StatusNotFound {
 		t.Errorf("exécution locale : %d", w.Code)
 	}
 }
 
-// TestCleNonReconnueSignalee : confiance.etat avec une clé refusée est
-// gardé pour la fiche et publie cle.non_reconnue, une fois par refus.
+// TestCleNonReconnueSignalee: confiance.etat with a refused key is kept
+// for the sheet and publishes cle.non_reconnue, once per refusal.
 func TestCleNonReconnueSignalee(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.creerCleHub()
@@ -95,7 +95,7 @@ func TestCleNonReconnueSignalee(t *testing.T) {
 	b.agents.Connecter(4)
 	etat := agentproto.ConfianceEtat{Cles: []string{"0123456789abcdef"}, Refusee: c.ID}
 	b.recevoir(4, agentproto.TConfianceEtat, etat)
-	b.recevoir(4, agentproto.TConfianceEtat, etat) // répété à la connexion suivante
+	b.recevoir(4, agentproto.TConfianceEtat, etat) // repeated at the next connection
 	select {
 	case e := <-recus:
 		if e.BoitierID == nil || *e.BoitierID != 4 || e.Detail["cle"] != c.ID {
@@ -116,7 +116,7 @@ func TestCleNonReconnueSignalee(t *testing.T) {
 	if err != nil || ct.Etat != ConfianceRefusee || ct.Cle != c.ID {
 		t.Errorf("Confiance = %+v, %v", ct, err)
 	}
-	// Acceptée ensuite sur le boîtier.
+	// Accepted afterwards on the box.
 	b.recevoir(4, agentproto.TConfianceEtat, agentproto.ConfianceEtat{Cles: []string{"0123456789abcdef", c.ID}})
 	if ct, _ := Confiance(context.Background(), b.d, 4); ct.Etat != ConfianceReconnue {
 		t.Errorf("après acceptation : %+v", ct)
@@ -126,9 +126,9 @@ func TestCleNonReconnueSignalee(t *testing.T) {
 	}
 }
 
-// TestChaineRenvoyeeApresRefus : un boîtier dont le hub ignorait l'état
-// refuse la seule clé active ; s'il connaît une clé de la chaîne, le hub
-// lui renvoie la chaîne au lieu de signaler un refus.
+// TestChaineRenvoyeeApresRefus: a box whose state the hub did not know
+// refuses the only active key; if it knows a key of the chain, the hub
+// sends the chain again instead of reporting a refusal.
 func TestChaineRenvoyeeApresRefus(t *testing.T) {
 	b := nouveauBanc(t)
 	ancienne := b.creerCleHub()
@@ -149,17 +149,17 @@ func TestChaineRenvoyeeApresRefus(t *testing.T) {
 	if b.compter(`SELECT COUNT(*) FROM journal WHERE action = 'publication.audit.key_refused'`) != 0 {
 		t.Error("refus signalé alors que la chaîne le corrige")
 	}
-	// Refusée encore : signalée cette fois, sans boucle.
+	// Refused again: reported this time, without a loop.
 	b.recevoir(4, agentproto.TConfianceEtat, agentproto.ConfianceEtat{Cles: []string{ancienne.ID}, Refusee: nouvelle.ID})
 	if len(b.messages(4, agentproto.TClePublication)) != 2 || b.compter(`SELECT COUNT(*) FROM journal WHERE action = 'publication.audit.key_refused'`) != 1 {
 		t.Error("second refus : boucle ou refus non signalé")
 	}
 }
 
-// TestIsolementReseauSignale (red team J5) : un boîtier dont le noyau ne
-// ferme pas le tunnel aux scripts l'annonce (erreur scripts.reseau) ; le
-// hub le garde pour la fiche tant que le boîtier est en ligne, le
-// journalise et publie scripts.isolement_reseau, une fois par raison.
+// TestIsolementReseauSignale (red team J5): a box whose kernel does not
+// close the tunnel to scripts announces it (scripts.reseau error); the
+// hub keeps it for the sheet as long as the box is online, logs it and
+// publishes scripts.isolement_reseau, once per reason.
 func TestIsolementReseauSignale(t *testing.T) {
 	b := nouveauBanc(t)
 	recus := make(chan evenements.Evenement, 8)
@@ -192,8 +192,8 @@ func TestIsolementReseauSignale(t *testing.T) {
 	if b.compter(`SELECT COUNT(*) FROM journal WHERE action = 'publication.audit.network_isolation' AND boitier_id = 4`) != 1 {
 		t.Error("signalement non journalisé")
 	}
-	// Hors ligne : plus rien à montrer ; à la reconnexion, le même
-	// signalement ne republie rien.
+	// Offline: nothing more to show; at reconnection, the same report
+	// republishes nothing.
 	b.agents.Deconnecter(4)
 	quatre := int64(4)
 	b.d.Evenements.Publier(evenements.Evenement{Type: evenements.BoitierHorsLigne, BoitierID: &quatre})
