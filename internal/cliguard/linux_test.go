@@ -204,3 +204,45 @@ func TestLinuxRefusedPaths(t *testing.T) {
 		{"ls /etc/ssl/certs", Approval, ReasonArguments},
 	})
 }
+
+// TestLinuxReadableRoots: a path given to an inspection command is
+// absolute, clean, under a readable root (/var/log, /etc, /proc, /sys,
+// /tmp) and no part of it starts with a dot; relative paths, which
+// resolve against the session's home, are hard, and so is a command that
+// would read the home itself.
+func TestLinuxReadableRoots(t *testing.T) {
+	checkLines(t, Linux, []lineCase{
+		{"cat .ssh/id_ed25519", Hard, ReasonNotInspection},
+		{"cat .bash_history", Hard, ReasonNotInspection},
+		{"cat notes.txt", Hard, ReasonNotInspection},
+		{"tail -n 5 x", Hard, ReasonNotInspection},
+		{"cat /home/u/notes", Hard, ReasonNotInspection},
+		{"cat /usr/share/x", Hard, ReasonNotInspection},
+		{"cat /dev/sda", Hard, ReasonNotInspection},
+		{"cat /var/log/./syslog", Hard, ReasonNotInspection},
+		{"cat /var/log/", Hard, ReasonNotInspection},
+		{"cat /tmp/.x", Hard, ReasonNotInspection},
+		{"cat /etc/.pwd.lock", Hard, ReasonNotInspection},
+		{"cat /proc/kcore", Hard, ReasonNotInspection},
+		{"cat /sys/firmware/x/mem", Hard, ReasonNotInspection},
+		{"cat", Hard, ReasonNotInspection},
+		{"ls", Hard, ReasonNotInspection},
+		{"ls -la", Hard, ReasonNotInspection},
+		{"du -sh", Hard, ReasonNotInspection},
+		{"grep error", Hard, ReasonNotInspection},
+		{"grep error x", Hard, ReasonNotInspection},
+		{"grep -e error -e warn x", Hard, ReasonNotInspection},
+		{"df -h x", Hard, ReasonNotInspection},
+
+		{"cat /proc/meminfo", Approval, ReasonFileRead},
+		{"cat /sys/class/net/eth0/operstate", Approval, ReasonFileRead},
+		{"cat /var/log/syslog /etc/hosts", Approval, ReasonFileRead},
+		{"grep -i error /var/log/syslog", Approval, ReasonFileRead},
+		{"grep -e error /var/log/syslog", Approval, ReasonFileRead},
+		{"ls /tmp", Approval, ReasonArguments},
+		{"du -sh /var/log", Approval, ReasonArguments},
+		{"df -h /var", Hard, ReasonNotInspection},
+		{"df -h /var/log", Approval, ReasonArguments},
+		{"df -i", Approval, ReasonArguments},
+	})
+}

@@ -974,7 +974,7 @@ func linuxClass(words []string) (Class, Reason) {
 		args = args[1:]
 	}
 	positional, ok := c.options.parse(args)
-	if !ok || c.check != nil && !c.check(args, positional) {
+	if !ok || c.check != nil && !c.check(args, positional) || !c.paths.accepts(args, positional) {
 		return Hard, ReasonNotInspection
 	}
 	if c.reason == "" {
@@ -1104,13 +1104,66 @@ func (o linuxOptions) parse(args []string) (positional []string, ok bool) {
 	return positional, true
 }
 
+// pathMode: which words of an inspection command are paths.
+type pathMode int
+
+const (
+	noPaths       pathMode = iota
+	pathsRequired          // every word that is not an option, at least one
+	pathsOptional          // every word that is not an option
+	afterPattern           // grep: the first word is the pattern (unless -e), then at least one path
+)
+
+// accepts: the paths of positional are all readable, and present when
+// the mode requires them (without one, the command reads the session's
+// home, or waits on its input).
+func (m pathMode) accepts(args, positional []string) bool {
+	switch m {
+	case noPaths:
+		return true
+	case afterPattern:
+		pattern := !slices.ContainsFunc(args, func(a string) bool {
+			return strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a, 'e')
+		})
+		if pattern && len(positional) > 0 {
+			positional = positional[1:]
+		}
+		fallthrough
+	case pathsRequired:
+		if len(positional) == 0 {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(positional, func(w string) bool { return !readablePath(w) })
+}
+
+// readableRoots: where an inspection command may read. A path elsewhere,
+// relative (it resolves against the session's home), not clean, with a
+// part starting with a dot, refused (refusedPath) or naming a process's
+// or the kernel's memory is not readable. A symbolic link under a root is
+// not resolved: it may lead elsewhere.
+var readableRoots = []string{"/var/log", "/etc", "/proc", "/sys", "/tmp"}
+
+func readablePath(w string) bool {
+	if !strings.HasPrefix(w, "/") || path.Clean(w) != w || refusedPath(w) {
+		return false
+	}
+	for _, part := range strings.Split(w[1:], "/") {
+		if strings.HasPrefix(part, ".") || slices.Contains([]string{"environ", "kcore", "mem", "kmem"}, part) {
+			return false
+		}
+	}
+	return slices.ContainsFunc(readableRoots, func(r string) bool { return w == r || strings.HasPrefix(w, r+"/") })
+}
+
 // inspection is a Linux command a line may run without a person in the
 // hub: its verbs (the first argument must be one; no option before it),
-// its options, and a check of the whole.
+// its options, which of its words are paths, and a check of the whole.
 type inspection struct {
 	reason  Reason // "" for ReasonArguments
 	verbs   []string
 	options linuxOptions
+	paths   pathMode
 	check   func(args, positional []string) bool
 }
 
@@ -1122,18 +1175,18 @@ type inspection struct {
 // changes something.
 var linuxInspection = map[string]inspection{
 	// Files.
-	"cat":  {reason: ReasonFileRead, options: linuxOptions{flags: "nAbEsTv"}},
-	"head": {reason: ReasonFileRead, options: linuxOptions{valued: "nc", long: map[string]bool{"lines": true, "bytes": true}}},
-	"tail": {reason: ReasonFileRead, options: linuxOptions{valued: "nc", long: map[string]bool{"lines": true, "bytes": true}}},
+	"cat":  {reason: ReasonFileRead, paths: pathsRequired, options: linuxOptions{flags: "nAbEsTv"}},
+	"head": {reason: ReasonFileRead, paths: pathsRequired, options: linuxOptions{valued: "nc", long: map[string]bool{"lines": true, "bytes": true}}},
+	"tail": {reason: ReasonFileRead, paths: pathsRequired, options: linuxOptions{valued: "nc", long: map[string]bool{"lines": true, "bytes": true}}},
 	// grep: no -r (a whole tree, secrets included), no -f (patterns from a file).
-	"grep": {reason: ReasonFileRead, options: linuxOptions{flags: "ivnclwxEFoHhs", valued: "mABCe",
+	"grep": {reason: ReasonFileRead, paths: afterPattern, options: linuxOptions{flags: "ivnclwxEFoHhs", valued: "mABCe",
 		long: map[string]bool{"ignore-case": false, "invert-match": false, "line-number": false, "count": false, "max-count": true}}},
-	"ls":    {options: linuxOptions{flags: "laAhtrSdi1FR"}},
-	"stat":  {},
-	"wc":    {options: linuxOptions{flags: "lwcm"}},
-	"du":    {options: linuxOptions{flags: "shac", valued: "d", long: map[string]bool{"max-depth": true}}},
-	"df":    {options: linuxOptions{flags: "hiTPl"}},
-	"lsblk": {options: linuxOptions{flags: "fap"}},
+	"ls":    {paths: pathsRequired, options: linuxOptions{flags: "laAhtrSdi1FR"}},
+	"stat":  {paths: pathsRequired},
+	"wc":    {paths: pathsRequired, options: linuxOptions{flags: "lwcm"}},
+	"du":    {paths: pathsRequired, options: linuxOptions{flags: "shac", valued: "d", long: map[string]bool{"max-depth": true}}},
+	"df":    {paths: pathsOptional, options: linuxOptions{flags: "hiTPl"}},
+	"lsblk": {options: linuxOptions{flags: "fap"}, check: none},
 	// System.
 	"uptime": {options: linuxOptions{flags: "ps"}, check: none},
 	"uname":  {options: linuxOptions{flags: "arsnmvopi"}, check: none},
