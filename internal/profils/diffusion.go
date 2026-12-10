@@ -21,19 +21,19 @@ import (
 	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
-// intervalle sépare deux recalculs de toutes les listes.
+// intervalle separates two recomputations of all the lists.
 const intervalle = 60 * time.Second
 
-// service tient les acquittements des boîtiers et pousse leurs listes.
+// service holds the boxes' acknowledgements and pushes their lists.
 type service struct {
 	d *app.Deps
 
 	mu        sync.Mutex
-	acquittes map[int64]int64 // boîtier → dernière version acquittée
+	acquittes map[int64]int64 // box → last acknowledged version
 }
 
-// services tient le service démarré pour chaque Deps : une modification
-// faite par une page part tout de suite aux boîtiers en ligne.
+// services holds the service started for each Deps: a modification made
+// by a page goes out at once to the online boxes.
 var services = struct {
 	sync.Mutex
 	m map[*app.Deps]*service
@@ -43,13 +43,13 @@ func nouveauService(d *app.Deps) *service {
 	return &service{d: d, acquittes: map[int64]int64{}}
 }
 
-// brancher abonne le service aux connexions et aux messages des boîtiers.
+// brancher subscribes the service to the boxes' connections and messages.
 func (s *service) brancher() {
 	services.Lock()
 	services.m[s.d] = s
 	services.Unlock()
 	s.d.Agents.SurConnexion(func(boitierID int64) {
-		// Le boîtier a pu perdre sa liste (réinstallation) : on la renvoie.
+		// The box may have lost its list (reinstallation): we send it again.
 		s.mu.Lock()
 		delete(s.acquittes, boitierID)
 		s.mu.Unlock()
@@ -60,8 +60,8 @@ func (s *service) brancher() {
 	s.d.Agents.SurMessage(agentproto.TProfilsOK, s.acquitter)
 	s.d.Agents.SurMessage(agentproto.TProfilEtat, s.recevoirEtat)
 	s.d.Agents.SurMessage(agentproto.TProfilLocal, s.recevoirLocal)
-	// L'état périodique répète le profil courant : il rattrape un
-	// profil.etat perdu, sans journaliser de nouveau.
+	// The periodic state repeats the current profile: it makes up for a lost
+	// profil.etat, without logging again.
 	s.d.Agents.SurEtat(func(boitierID int64, e agentproto.Etat) {
 		if e.Profil == nil {
 			return
@@ -72,8 +72,8 @@ func (s *service) brancher() {
 	})
 }
 
-// pousser renvoie tout de suite les listes touchées par une modification
-// de la cible : le boîtier, ou tous ceux du site.
+// pousser sends again at once the lists affected by a modification of
+// the target: the box, or all those of the site.
 func pousser(ctx context.Context, d *app.Deps, c Cible) {
 	services.Lock()
 	s := services.m[d]
@@ -92,7 +92,7 @@ func pousser(ctx context.Context, d *app.Deps, c Cible) {
 	s.tour(ctx)
 }
 
-// boucle recalcule les listes à chaque tic, jusqu'à la fin de ctx.
+// boucle recomputes the lists at each tick, until the end of ctx.
 func (s *service) boucle(ctx context.Context, tic <-chan time.Time) {
 	for {
 		select {
@@ -104,8 +104,8 @@ func (s *service) boucle(ctx context.Context, tic <-chan time.Time) {
 	}
 }
 
-// tour recalcule la liste de chaque boîtier en ligne et l'envoie si elle a
-// changé ou n'a pas été acquittée.
+// tour recomputes the list of each online box and sends it if it has
+// changed or has not been acknowledged.
 func (s *service) tour(ctx context.Context) {
 	rows, err := s.d.DB.QueryContext(ctx, `SELECT id FROM boitiers WHERE revoque_le IS NULL ORDER BY id`)
 	if err != nil {
@@ -130,8 +130,9 @@ func (s *service) tour(ctx context.Context) {
 	}
 }
 
-// envoyer recalcule la liste du boîtier, passe à la version suivante si
-// son empreinte a changé, et l'envoie sauf si cette version est acquittée.
+// envoyer recomputes the box's list, moves to the next version if its
+// fingerprint has changed, and sends it unless this version is
+// acknowledged.
 func (s *service) envoyer(ctx context.Context, boitierID int64) error {
 	ls, prevu, err := Liste(ctx, s.d, boitierID)
 	if errors.Is(err, ErrIntrouvable) {
@@ -170,7 +171,7 @@ func (s *service) envoyer(ctx context.Context, boitierID int64) error {
 	return s.d.Agents.Envoyer(boitierID, msg)
 }
 
-// acquitter note la version de liste que le boîtier a stockée.
+// acquitter records the list version the box has stored.
 func (s *service) acquitter(boitierID int64, m agentproto.Message) {
 	var ok agentproto.ProfilsOK
 	if err := m.Lire(&ok); err != nil {
@@ -182,8 +183,9 @@ func (s *service) acquitter(boitierID int64, m agentproto.Message) {
 	s.mu.Unlock()
 }
 
-// recevoirEtat tient l'état du profil du boîtier ; un retour au précédent
-// est journalisé (avec sa raison) et publie boitier.profil_retour.
+// recevoirEtat holds the state of the box's profile; a rollback to the
+// previous one is logged (with its reason) and publishes
+// boitier.profil_retour.
 func (s *service) recevoirEtat(boitierID int64, m agentproto.Message) {
 	var e agentproto.ProfilEtat
 	if err := m.Lire(&e); err != nil {
@@ -218,7 +220,7 @@ func majEtat(ctx context.Context, d *app.Deps, boitierID int64, e agentproto.Pro
 	return nil
 }
 
-// noterProfil tient profil_actif, profil_etat et profil_etat_le.
+// noterProfil holds profil_actif, profil_etat and profil_etat_le.
 func noterProfil(ctx context.Context, d *app.Deps, boitierID int64, e agentproto.ProfilEtat) error {
 	if !slices.Contains([]string{"actif", "essai", "retour", "echec"}, e.Etat) {
 		return fmt.Errorf("état de profil %q inconnu", e.Etat)
@@ -236,9 +238,9 @@ func noterProfil(ctx context.Context, d *app.Deps, boitierID int64, e agentproto
 	return err
 }
 
-// recevoirLocal fait d'un profil modifié sur le boîtier un profil du
-// boîtier, en nouvelle version. Si le hub l'avait aussi modifié pendant
-// la coupure, la version du boîtier gagne et le conflit est journalisé.
+// recevoirLocal makes a profile modified on the box a profile of the box,
+// as a new version. If the hub had also modified it during the cut, the
+// box's version wins and the conflict is logged.
 func (s *service) recevoirLocal(boitierID int64, m agentproto.Message) {
 	var p agentproto.Profil
 	if err := m.Lire(&p); err != nil {
@@ -278,8 +280,8 @@ func profilLocal(ctx context.Context, d *app.Deps, boitierID int64, p agentproto
 	return err
 }
 
-// Activer demande au boîtier en ligne d'essayer le profil nom, confirmé
-// par le retour du lien au hub.
+// Activer asks the online box to try profile nom, confirmed by the link
+// to the hub coming back.
 func Activer(ctx context.Context, d *app.Deps, a Acteur, boitierID int64, nom string) error {
 	ls, _, err := Liste(ctx, d, boitierID)
 	if err != nil {
@@ -298,7 +300,7 @@ func Activer(ctx context.Context, d *app.Deps, a Acteur, boitierID int64, nom st
 	return journal.Ecrire(ctx, d.DB, a.ID, a.Nom, &boitierID, "profiles.audit.activated", nom)
 }
 
-// ChoisirPrevu fixe le profil prévu au premier démarrage ("" : aucun).
+// ChoisirPrevu sets the profile planned for the first boot ("": none).
 func ChoisirPrevu(ctx context.Context, d *app.Deps, a Acteur, boitierID int64, nom string) error {
 	if nom != "" {
 		ls, _, err := Liste(ctx, d, boitierID)
@@ -329,12 +331,12 @@ func nomBoitier(ctx context.Context, db *sql.DB, boitierID int64) (string, error
 	return nom, err
 }
 
-// fraicheurTunnel : un tunnel est actif si son dernier handshake date de
-// moins de trois minutes.
+// fraicheurTunnel: a tunnel is active if its last handshake is less than
+// three minutes old.
 const fraicheurTunnel = 3 * time.Minute
 
-// dernierHandshake rend le dernier handshake WireGuard du boîtier, vu du
-// hub ; zéro si le tunnel du hub ne le dit pas. Remplacé en test.
+// dernierHandshake returns the box's last WireGuard handshake, as seen
+// from the hub; zero if the hub's tunnel does not say. Replaced in tests.
 var dernierHandshake = func(d *app.Deps, boitierID int64) time.Time {
 	t, ok := d.Tunnel.(interface {
 		EtatPairs() map[int64]tunnel.EtatPair
@@ -345,8 +347,8 @@ var dernierHandshake = func(d *app.Deps, boitierID int64) time.Time {
 	return t.EtatPairs()[boitierID].DernierHandshake
 }
 
-// Conditions de « prêt à partir », dans l'ordre d'affichage : clés de
-// catalogue de ce qui manque.
+// "Prêt à partir" conditions, in display order: catalog keys of what is
+// missing.
 const (
 	ManqueTunnel   = "profiles.ready.missing.tunnel"
 	ManqueSite     = "profiles.ready.missing.site"
@@ -355,15 +357,16 @@ const (
 	ManqueReglages = "profiles.ready.missing.settings"
 )
 
-// PretAPartir rend ce qui manque au boîtier pour partir chez le client,
-// une clé par point ; vide : prêt. Tunnel actif, site client choisi, au
-// moins un profil, profil prévu choisi, réglages appliqués sans erreur.
+// PretAPartir returns what the box is missing to go to the customer, one
+// key per point; empty: ready. Tunnel active, customer site chosen, at
+// least one profile, planned profile chosen, settings applied without
+// error.
 func PretAPartir(ctx context.Context, d *app.Deps, boitierID int64) ([]string, error) {
 	var site sql.NullInt64
 	var appliques int64
 	var erreur sql.NullString
-	// Le site par défaut (Bureau) n'est pas un site client : le site
-	// manque encore.
+	// The default site (Bureau) is not a customer site: the site is still
+	// missing.
 	if err := d.DB.QueryRowContext(ctx, `SELECT s.id, b.reglages_appliques, b.reglages_erreur FROM boitiers b
 		LEFT JOIN sites s ON s.id = b.site_id AND s.par_defaut = 0 WHERE b.id = ?`, boitierID).
 		Scan(&site, &appliques, &erreur); err != nil {

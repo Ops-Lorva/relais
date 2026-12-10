@@ -9,7 +9,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// profilDeBase est le profil valide des cas de l'agent (nm.Traduire).
+// profilDeBase is the valid profile of the agent's cases (nm.Traduire).
 func profilDeBase() agentproto.Profil {
 	return agentproto.Profil{
 		Nom:        "p",
@@ -19,11 +19,11 @@ func profilDeBase() agentproto.Profil {
 	}
 }
 
-// TestValidationCroisee passe chaque cas à Valider (hub) et à
-// nm.Traduire (agent) : le hub refuse exactement ce que l'agent
-// refuserait. Le hub n'importe pas internal/agent/nm, qui tire
-// internal/agent/systeme : les règles sont recopiées, ce test les tient
-// d'accord.
+// TestValidationCroisee passes each case to Valider (hub) and to
+// nm.Traduire (agent): the hub refuses exactly what the agent would
+// refuse. The hub does not import internal/agent/nm, which pulls in
+// internal/agent/systeme: the rules are copied, this test keeps them in
+// agreement.
 func TestValidationCroisee(t *testing.T) {
 	if err := Valider(profilDeBase()); err != nil {
 		t.Fatalf("profil de base refusé : %v", err)

@@ -14,7 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/reglages"
 )
 
-// envois rend les messages de type typ envoyés au boîtier.
+// envois returns the messages of type typ sent to the box.
 func envois(t *testing.T, d *app.Deps, boitierID int64, typ string) []agentproto.Message {
 	t.Helper()
 	var ms []agentproto.Message
@@ -105,7 +105,7 @@ func TestBoitierDeplaceRecoitModeles(t *testing.T) {
 	if len(ls) != 2 || !egales(nomsProfils(ls[1]), []string{"Sud-atelier"}) || ls[1].Version != 2 {
 		t.Fatalf("après déplacement : %+v", ls)
 	}
-	// Un modèle ajouté au site part tout de suite.
+	// A template added to the site goes out at once.
 	Enregistrer(ctx, d, acteur(ada), Cible{SiteID: &sud}, 0, profilFixe("Sud-bureau", "198.51.100.20"), "hub")
 	ls = listesEnvoyees(t, d, boitier)
 	if len(ls) != 3 || !egales(nomsProfils(ls[2]), []string{"Sud-atelier", "Sud-bureau"}) {
@@ -124,13 +124,13 @@ func TestProfilLocalRemonte(t *testing.T) {
 	nouveauService(d).brancher()
 	agents.Connecter(boitier)
 
-	// Le modèle modifié sur le boîtier devient un profil du boîtier.
+	// The template modified on the box becomes a profile of the box.
 	p := profilFixe("Atelier", "192.0.2.99")
 	p.Version = 1
 	agents.Recevoir(boitier, message(t, agentproto.TProfilLocal, p))
-	// Un profil créé sur le boîtier.
+	// A profile created on the box.
 	agents.Recevoir(boitier, message(t, agentproto.TProfilLocal, profilFixe("Chantier", "203.0.113.10")))
-	// Un profil invalide est refusé.
+	// An invalid profile is refused.
 	agents.Recevoir(boitier, message(t, agentproto.TProfilLocal, agentproto.Profil{Nom: "x;reboot"}))
 
 	modeles, _ := ModelesDuSite(ctx, d, nord)
@@ -167,8 +167,8 @@ func TestConflitBoitierGagne(t *testing.T) {
 	v1, _ := Enregistrer(ctx, d, acteur(ada), Cible{BoitierID: &boitier}, 0, profilFixe("Atelier", "192.0.2.10"), "hub")
 	nouveauService(d).brancher()
 
-	// Pendant la coupure : Ada passe le profil en v2 sur le hub, le
-	// boîtier modifie sa v1.
+	// During the cut: Ada moves the profile to v2 on the hub, the box
+	// modifies its v1.
 	if _, err := Enregistrer(ctx, d, acteur(ada), Cible{BoitierID: &boitier}, v1.ID, profilFixe("Atelier", "192.0.2.20"), "hub"); err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestConflitBoitierGagne(t *testing.T) {
 	if !strings.Contains(detail, "Atelier") {
 		t.Errorf("détail %q", detail)
 	}
-	// La nouvelle liste part au boîtier.
+	// The new list goes to the box.
 	ls := listesEnvoyees(t, d, boitier)
 	if len(ls) == 0 || ls[len(ls)-1].Liste[0].Version != 3 {
 		t.Errorf("listes : %+v", ls)
@@ -282,7 +282,7 @@ func TestPretAPartir(t *testing.T) {
 	verifier("handshake ancien", ManqueTunnel, ManqueSite, ManqueProfil, ManquePrevu, ManqueReglages)
 	handshakes[boitier] = time.Now().Add(-time.Minute)
 	verifier("tunnel actif", ManqueSite, ManqueProfil, ManquePrevu, ManqueReglages)
-	// Au Bureau (site par défaut) : pas encore de site client.
+	// At the Bureau (default site): no customer site yet.
 	apptest.SiteParDefaut(t, d.DB, 90, "Bureau")
 	d.DB.Exec(`UPDATE boitiers SET site_id = 90 WHERE id = ?`, boitier)
 	verifier("au Bureau", ManqueSite, ManqueProfil, ManquePrevu, ManqueReglages)
@@ -302,16 +302,16 @@ func TestPretAPartir(t *testing.T) {
 	verifier("réglages en erreur", ManqueReglages)
 	d.DB.Exec(`UPDATE boitiers SET reglages_erreur = NULL WHERE id = ?`, boitier)
 	verifier("prêt")
-	// NTP absent (agent 0.7 : remonté comme erreur) : un avertissement, le
-	// boîtier reste prêt.
+	// NTP missing (agent 0.7: reported as an error): a warning, the box stays
+	// ready.
 	courants, _ := reglages.Courants(ctx, d)
 	if err := reglages.NoterEtat(ctx, d, boitier, agentproto.Etat{Reglages: &agentproto.EtatReglages{
 		Version: courants.Version, Applique: true, Erreur: "NTP : service absent"}}); err != nil {
 		t.Fatal(err)
 	}
 	verifier("NTP absent")
-	// Wi‑Fi de gestion coupé volontairement : aucun point d'accès actif,
-	// le boîtier reste prêt.
+	// Management Wi‑Fi switched off on purpose: no active access point, the
+	// box stays ready.
 	d.DB.Exec(`UPDATE boitiers SET wifi_gestion = 0, wifi_desactive = 1, wifi_ssid = NULL WHERE id = ?`, boitier)
 	verifier("Wi‑Fi de gestion coupé")
 }

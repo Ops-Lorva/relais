@@ -16,15 +16,16 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// Les règles sont celles de nm.Traduire, côté agent : un profil accepté
-// ici est traduit sans erreur sur le boîtier. Elles sont recopiées, le
-// hub n'important pas internal/agent/nm (qui tire internal/agent/systeme) ;
-// TestValidationCroisee passe la même table de cas aux deux.
+// The rules are those of nm.Traduire, on the agent side: a profile
+// accepted here is translated without error on the box. They are copied,
+// the hub not importing internal/agent/nm (which pulls in
+// internal/agent/systeme); TestValidationCroisee passes the same table of
+// cases to both.
 
-// ErrInvalide : le profil est refusé.
+// ErrInvalide: the profile is refused.
 var ErrInvalide = errors.New("profils: profil invalide")
 
-// Limites d'un profil (identiques à l'agent).
+// Limits of a profile (identical to the agent).
 const (
 	longueurNomMax = 48
 	mtuMin, mtuMax = 576, 9000
@@ -36,7 +37,7 @@ var nomInterface = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,14}$`)
 
 var vitesses = []int{10, 100, 1000, 2500, 5000, 10000}
 
-// erreur est un refus, avec sa clé de catalogue et ses arguments.
+// erreur is a refusal, with its catalog key and its arguments.
 type erreur struct {
 	cle  string
 	args []any
@@ -46,7 +47,7 @@ func (e erreur) Error() string               { return fmt.Sprintf("%v : %s %v", 
 func (e erreur) Is(cible error) bool         { return cible == ErrInvalide }
 func invalide(cle string, args ...any) error { return erreur{cle: "profiles.error." + cle, args: args} }
 
-// Message rend le refus dans la langue de ctx.
+// Message returns the refusal in ctx's language.
 func Message(ctx context.Context, err error) string {
 	var e erreur
 	if errors.As(err, &e) {
@@ -55,7 +56,7 @@ func Message(ctx context.Context, err error) string {
 	return i18n.TC(ctx, "ui.error.internal")
 }
 
-// Valider vérifie un profil avec les règles de l'agent.
+// Valider checks a profile with the agent's rules.
 func Valider(p agentproto.Profil) error {
 	if err := validerNom(p.Nom); err != nil {
 		return err
@@ -64,7 +65,7 @@ func Valider(p agentproto.Profil) error {
 		return invalide("no_interface")
 	}
 	var ifaces []string
-	adressage := map[string][]string{} // interface → adresses
+	adressage := map[string][]string{} // interface → addresses
 	modes := map[string]string{}
 	for _, i := range p.Interfaces {
 		if !nomInterface.MatchString(i.Nom) || strings.Contains(i.Nom, ".") {
@@ -177,7 +178,7 @@ func validerAdressage(iface, mode string, adresses []string, mtu int) error {
 		if len(adresses) == 0 {
 			return invalide("static_no_address", iface)
 		}
-	case "dhcp": // adresses secondaires permises
+	case "dhcp": // secondary addresses allowed
 	case "aucun":
 		if len(adresses) > 0 {
 			return invalide("none_with_address", iface)

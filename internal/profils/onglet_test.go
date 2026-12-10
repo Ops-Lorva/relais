@@ -12,9 +12,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// TestOngletReseau : l'onglet Réseau de la fiche montre le profil actif
-// et les adresses remontées, puis les profils du boîtier (édition dans
-// l'onglet, Activer en ligne, profil prévu à l'arrivée, Nouveau profil).
+// TestOngletReseau: the sheet's Network tab shows the active profile and
+// the reported addresses, then the box's profiles (editing in the tab,
+// Activer online, profile planned on arrival, Nouveau profil).
 func TestOngletReseau(t *testing.T) {
 	d, mux, nord, _, boitier, _, nina := bancPages(t)
 	if _, err := d.DB.Exec(`UPDATE boitiers SET profil_actif = 'Atelier', profil_etat = 'actif',
@@ -37,7 +37,7 @@ func TestOngletReseau(t *testing.T) {
 			t.Errorf("manque %q", m)
 		}
 	}
-	// Le profil actif n'a pas de bouton Activer ; les autres l'ont, en ligne.
+	// The active profile has no Activer button; the others have it, online.
 	if strings.Contains(corps, `name="nom" value="Atelier"><button`) {
 		t.Error("Activer sur le profil actif")
 	}
@@ -46,8 +46,8 @@ func TestOngletReseau(t *testing.T) {
 	}
 }
 
-// TestProfilsRedirige : les anciennes pages des profils mènent à
-// l'onglet Réseau (301) ; les actions y reviennent.
+// TestProfilsRedirige: the old profile pages lead to the Network tab
+// (301); the actions come back there.
 func TestProfilsRedirige(t *testing.T) {
 	d, mux, nord, _, boitier, _, nina := bancPages(t)
 	modeles, _ := ModelesDuSite(context.Background(), d, nord)
@@ -72,8 +72,8 @@ func TestProfilsRedirige(t *testing.T) {
 	}
 }
 
-// TestEditeurDansLOnglet : l'éditeur d'un profil du boîtier s'ouvre dans
-// l'onglet Réseau et y revient après enregistrement.
+// TestEditeurDansLOnglet: a box profile's editor opens in the Network tab
+// and comes back there after saving.
 func TestEditeurDansLOnglet(t *testing.T) {
 	_, mux, _, _, boitier, _, nina := bancPages(t)
 	base := "/devices/" + strconv.FormatInt(boitier, 10)
@@ -98,9 +98,9 @@ func TestEditeurDansLOnglet(t *testing.T) {
 	}
 }
 
-// TestProfilsDuSite : onglet Profils réseau de la fiche du site. La
-// technicienne du site voit les modèles sans pouvoir les modifier ;
-// l'admin crée, modifie et retire, et revient à l'onglet.
+// TestProfilsDuSite: Network profiles tab of the site's sheet. The site's
+// technician sees the templates without being able to modify them; the
+// admin creates, modifies and removes, and comes back to the tab.
 func TestProfilsDuSite(t *testing.T) {
 	d, mux, nord, sud, _, ada, nina := bancPages(t)
 	base := "/sites/" + strconv.FormatInt(nord, 10) + "/profiles"
@@ -130,7 +130,7 @@ func TestProfilsDuSite(t *testing.T) {
 			t.Errorf("onglet admin : %q absent", m)
 		}
 	}
-	// Éditeur dans la fiche du site, retour à l'onglet.
+	// Editor in the site's sheet, back to the tab.
 	b = requete(mux, ada, "GET", edit, nil).Body.String()
 	for _, m := range []string{`<h1>Nord</h1>`, `aria-current="page">Profils réseau`, `href="` + base + `"`, `action="` + base + "/" + strconv.FormatInt(modeles[0].ID, 10) + `/retire"`} {
 		if !strings.Contains(b, m) {
@@ -147,10 +147,10 @@ func TestProfilsDuSite(t *testing.T) {
 	}
 }
 
-// TestProfilsDesBoitiersDansLeSite : l'onglet du site liste aussi les
-// profils propres à ses boîtiers ; « Passer au site » en fait un profil du
-// site, que tous ses boîtiers reçoivent, sans rien supprimer. Un profil
-// créé depuis un boîtier va au site quand la case est cochée.
+// TestProfilsDesBoitiersDansLeSite: the site's tab also lists the
+// profiles of its own boxes; "Passer au site" makes one a site profile,
+// which all its boxes receive, without deleting anything. A profile
+// created from a box goes to the site when the box is checked.
 func TestProfilsDesBoitiersDansLeSite(t *testing.T) {
 	d, mux, nord, sud, boitier, ada, nina := bancPages(t)
 	ctx := context.Background()
@@ -167,14 +167,15 @@ func TestProfilsDesBoitiersDansLeSite(t *testing.T) {
 			t.Errorf("onglet du site : manque %q", m)
 		}
 	}
-	// Sans le droit de gérer : la ligne, pas le bouton ; l'action est refusée.
+	// Without the right to manage: the row, not the button; the action is
+	// refused.
 	if c := requete(mux, nina, "GET", base, nil).Body.String(); !strings.Contains(c, ">Vidéo<") || strings.Contains(c, "/adopt") {
 		t.Error("technicien : ligne absente ou bouton présent")
 	}
 	if w := requete(mux, nina, "POST", adopter, url.Values{}); w.Code != http.StatusForbidden {
 		t.Errorf("technicien : %d", w.Code)
 	}
-	// Un profil d'un boîtier d'un autre site ne s'adopte pas ici.
+	// A profile of a box of another site is not adopted here.
 	if w := requete(mux, ada, "POST", "/sites/"+strconv.FormatInt(sud, 10)+"/profiles/"+strconv.FormatInt(propre.ID, 10)+"/adopt", url.Values{}); w.Code != http.StatusNotFound {
 		t.Errorf("autre site : %d", w.Code)
 	}
@@ -194,13 +195,14 @@ func TestProfilsDesBoitiersDansLeSite(t *testing.T) {
 	if ls, _, _ := Liste(ctx, d, boitier); len(ls) != 2 {
 		t.Errorf("liste du boîtier : %d profils", len(ls))
 	}
-	// Même nom déjà pris au site : refusé, rien ne change.
+	// Same name already taken at the site: refused, nothing changes.
 	double, _ := Enregistrer(ctx, d, acteur(ada), Cible{BoitierID: &boitier}, 0, profilFixe("Atelier", "192.0.2.30"), "hub")
 	if w := requete(mux, ada, "POST", base+"/"+strconv.FormatInt(double.ID, 10)+"/adopt", url.Values{}); w.Code != http.StatusConflict {
 		t.Errorf("nom pris : %d", w.Code)
 	}
 
-	// Création depuis le boîtier : case cochée d'avance pour qui gère le site.
+	// Creation from the box: box checked in advance for whoever manages the
+	// site.
 	nouveau := "/devices/" + strconv.FormatInt(boitier, 10) + "/network/profiles/new"
 	if c := requete(mux, ada, "GET", nouveau, nil).Body.String(); !strings.Contains(c, `name="au_site" value="1" checked`) {
 		t.Error("case « Profil du site » absente")

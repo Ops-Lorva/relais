@@ -12,7 +12,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
-// creerUtilisateur ajoute un utilisateur actif et le rend.
+// creerUtilisateur adds an active user and returns it.
 func creerUtilisateur(t *testing.T, d *app.Deps, email, nom, role string, tousSites bool, sites ...int64) *app.Utilisateur {
 	t.Helper()
 	tous := 0
@@ -33,7 +33,7 @@ func creerUtilisateur(t *testing.T, d *app.Deps, email, nom, role string, tousSi
 	return &app.Utilisateur{ID: id, Nom: nom, Email: email, Role: role, Droits: droits.Technicien(), TousSites: tousSites, Sites: sites}
 }
 
-// creerSite ajoute un site et rend son ID.
+// creerSite adds a site and returns its ID.
 func creerSite(t *testing.T, d *app.Deps, nom string) int64 {
 	t.Helper()
 	res, err := d.DB.Exec(`INSERT INTO sites (nom, cree_le) VALUES (?, 1)`, nom)
@@ -44,7 +44,7 @@ func creerSite(t *testing.T, d *app.Deps, nom string) int64 {
 	return id
 }
 
-// creerBoitier ajoute un boîtier, sur le site donné ou sans site.
+// creerBoitier adds a box, on the given site or without a site.
 func creerBoitier(t *testing.T, d *app.Deps, nom string, site *int64) int64 {
 	t.Helper()
 	res, err := d.DB.Exec(`INSERT INTO boitiers (nom, site_id, cree_le) VALUES (?, ?, 1)`, nom, site)
@@ -55,7 +55,7 @@ func creerBoitier(t *testing.T, d *app.Deps, nom string, site *int64) int64 {
 	return id
 }
 
-// profilFixe rend un profil valide en adresse fixe sur eth0.
+// profilFixe returns a valid static-address profile on eth0.
 func profilFixe(nom, adresse string) agentproto.Profil {
 	return agentproto.Profil{
 		Nom:        nom,
@@ -125,7 +125,7 @@ func TestModeleDeSite(t *testing.T) {
 		t.Errorf("le modèle du Nord part au Sud : %v", noms(ls))
 	}
 
-	// Modifier un modèle crée une version ; l'ancienne reste, remplacée.
+	// Modifying a template creates a version; the old one stays, replaced.
 	p := profilFixe("Atelier", "192.0.2.20")
 	nouveau, err := Enregistrer(ctx, d, acteur(ada), Cible{SiteID: &nord}, modele.ID, p, "hub")
 	if err != nil || nouveau.Profil.Version != 2 || nouveau.ID == modele.ID {
@@ -137,7 +137,7 @@ func TestModeleDeSite(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM profils_reseau WHERE id = ? AND remplace_le IS NOT NULL`, modele.ID); n != 1 {
 		t.Error("ancienne version perdue")
 	}
-	// Retirer ne supprime rien.
+	// Removing deletes nothing.
 	if err := Retirer(ctx, d, acteur(ada), Cible{SiteID: &nord}, nouveau.ID); err != nil {
 		t.Fatal(err)
 	}

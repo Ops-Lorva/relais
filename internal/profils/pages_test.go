@@ -31,8 +31,8 @@ func requete(mux *http.ServeMux, u *app.Utilisateur, methode, chemin string, for
 	return w
 }
 
-// bancPages : Nord et Sud, Nina technicienne du Nord, Ada admin, un
-// boîtier au Nord avec un modèle de site.
+// bancPages: Nord and Sud, Nina technician of Nord, Ada admin, a box at
+// Nord with a site template.
 func bancPages(t *testing.T) (*app.Deps, *http.ServeMux, int64, int64, int64, *app.Utilisateur, *app.Utilisateur) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -78,7 +78,7 @@ func TestEditeurEnregistre(t *testing.T) {
 		t.Errorf("profil enregistré : %+v", p)
 	}
 
-	// Une passerelle hors réseau : refus en français, saisie gardée.
+	// A gateway outside the network: refusal in French, input kept.
 	form.Set("nom", "Faux")
 	form.Set("gw", "198.18.0.1")
 	w = requete(mux, nina, "POST", chemin, form)
@@ -95,7 +95,7 @@ func TestEditerModeleDepuisLeBoitier(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="ancien" value="0"`) {
 		t.Fatalf("éditeur du modèle : %d", w.Code)
 	}
-	// Une technicienne ne modifie pas les modèles du site.
+	// A technician does not modify the site's templates.
 	if w := requete(mux, nina, "GET", "/sites/"+strconv.FormatInt(nord, 10)+"/profiles/new", nil); w.Code == http.StatusOK {
 		t.Errorf("modèle ouvert à une technicienne")
 	}
@@ -170,9 +170,9 @@ func TestEtatRetourAffiche(t *testing.T) {
 	}
 }
 
-// TestEditeurInterfacesDuBoitier : l'éditeur propose les interfaces
-// ethernet remontées par le boîtier (etat.reseau.interfaces), celles des
-// boîtiers du site pour un modèle ; eth0 sans remontée.
+// TestEditeurInterfacesDuBoitier: the editor offers the ethernet
+// interfaces reported by the box (etat.reseau.interfaces), those of the
+// site's boxes for a template; eth0 without a report.
 func TestEditeurInterfacesDuBoitier(t *testing.T) {
 	d, mux, nord, _, boitier, ada, nina := bancPages(t)
 	chemin := "/devices/" + strconv.FormatInt(boitier, 10) + "/network/profiles/new"
@@ -197,17 +197,18 @@ func TestEditeurInterfacesDuBoitier(t *testing.T) {
 			}
 		}
 	}
-	// Le modèle du site garde ses interfaces (eth0), même absentes du boîtier.
+	// The site's template keeps its interfaces (eth0), even absent from the
+	// box.
 	if b := requete(mux, ada, "GET", "/sites/"+strconv.FormatInt(nord, 10)+"/profiles/new", nil).Body.String(); !strings.Contains(b, `value="eth0"`) {
 		t.Error("interface d'un modèle existant non proposée")
 	}
 }
 
-// TestEditeurMiseEnPage : l'éditeur range ses sections en grille sur toute
-// la largeur, dans l'ordre Nom, Passerelle, Interface, VLAN, Routes, DNS ;
-// les éléments répétés portent des libellés distincts ; les champs qui
-// dépendent de l'adressage sont marqués pour profil.js ; les noms des
-// champs reçus par le serveur ne changent pas.
+// TestEditeurMiseEnPage: the editor lays out its sections in a grid over
+// the whole width, in the order Nom, Passerelle, Interface, VLAN, Routes,
+// DNS; the repeated elements carry distinct labels; the fields that
+// depend on the addressing are marked for profil.js; the names of the
+// fields received by the server do not change.
 func TestEditeurMiseEnPage(t *testing.T) {
 	_, mux, _, _, boitier, _, nina := bancPages(t)
 	w := requete(mux, nina, "GET", "/devices/"+strconv.FormatInt(boitier, 10)+"/network/profiles/new", nil)
@@ -240,14 +241,14 @@ func TestEditeurMiseEnPage(t *testing.T) {
 			t.Errorf("%s : %d champs, %d attendus", nom, got, n)
 		}
 	}
-	// Annuler puis Enregistrer, en tête et en pied, comme les autres formulaires.
+	// Annuler then Enregistrer, at the top and the bottom, like the other forms.
 	if strings.Count(corps, `>Annuler</a><button class="btn pri" type="submit">Enregistrer</button>`) != 2 {
 		t.Error("boutons Annuler / Enregistrer")
 	}
 }
 
-// TestEditeurProfilSansDNS : un profil enregistré sans DNS ("dns": null)
-// n'empêche pas d'ouvrir l'éditeur.
+// TestEditeurProfilSansDNS: a profile saved without DNS ("dns": null)
+// does not prevent opening the editor.
 func TestEditeurProfilSansDNS(t *testing.T) {
 	d, mux, _, _, boitier, _, nina := bancPages(t)
 	if _, err := d.DB.Exec(`UPDATE profils_reseau SET contenu = json_set(contenu, '$.dns', json('null'))`); err != nil {

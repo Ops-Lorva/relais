@@ -1,7 +1,7 @@
-// Package profils tient, côté hub, les profils réseau des boîtiers et les
-// modèles par site (table profils_reseau), les pousse par le lien agent
-// (profils, profil.activer) et reçoit profils.ok, profil.etat et
-// profil.local.
+// Package profils holds, on the hub side, the boxes' network profiles and
+// the per-site templates (profils_reseau table), pushes them through the
+// agent link (profils, profil.activer) and receives profils.ok,
+// profil.etat and profil.local.
 package profils
 
 import (
@@ -11,8 +11,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// Demarrer abonne le paquet aux connexions et messages des boîtiers et
-// pousse les listes de profils, jusqu'à la fin de ctx.
+// Demarrer subscribes the package to the boxes' connections and messages
+// and pushes the profile lists, until the end of ctx.
 func Demarrer(ctx context.Context, d *app.Deps) {
 	s := nouveauService(d)
 	s.brancher()

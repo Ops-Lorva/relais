@@ -32,16 +32,16 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
-// Lignes vides proposées en plus des valeurs saisies dans l'éditeur.
+// Empty rows offered in addition to the values entered in the editor.
 const (
 	adressesEnPlus = 2
 	vlansEnPlus    = 2
 	routesEnPlus   = 1
 	dnsEnPlus      = 2
-	maxLignes      = 32 // au-delà, le formulaire est ignoré
+	maxLignes      = 32 // beyond it, the form is ignored
 )
 
-// Register monte les pages et actions des profils.
+// Register mounts the profiles' pages and actions.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
@@ -49,7 +49,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /devices/{id}/network", avec(pageListe))
 	mux.HandleFunc("GET /devices/{id}/network/profiles/new", avec(pageEditeurBoitier))
 	mux.HandleFunc("GET /devices/{id}/network/profiles/{pid}", avec(pageEditeurBoitier))
-	// Anciennes pages (avant l'onglet Réseau, refonte 0.7).
+	// Old pages (before the Network tab, 0.7 redesign).
 	mux.HandleFunc("GET /devices/{id}/profiles", avec(rediriger("")))
 	mux.HandleFunc("GET /devices/{id}/profiles/new", avec(rediriger("/profiles/new")))
 	mux.HandleFunc("GET /devices/{id}/profiles/{pid}/edit", avec(rediriger("/profiles/{pid}")))
@@ -65,9 +65,9 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/profiles/{pid}/adopt", gerer(avec(passerAuSite)))
 }
 
-// rediriger rend la redirection permanente d'une ancienne page des
-// profils vers /devices/{id}/network+suite ({pid} remplacé), pour un
-// boîtier visible ; 404 sinon.
+// rediriger returns the permanent redirect of an old profiles page to
+// /devices/{id}/network+suite ({pid} replaced), for a visible box; 404
+// otherwise.
 func rediriger(suite string) func(http.ResponseWriter, *http.Request, *app.Deps) {
 	return func(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		b, ok, err := boitierVisible(r, d)
@@ -87,24 +87,24 @@ func rediriger(suite string) func(http.ResponseWriter, *http.Request, *app.Deps)
 	}
 }
 
-// reseauDe rend l'adresse de l'onglet Réseau du boîtier.
+// reseauDe returns the address of the box's Network tab.
 func reseauDe(id int64) string { return "/devices/" + strconv.FormatInt(id, 10) + "/network" }
 
-// teteReseau lit l'en-tête de la fiche, onglet Réseau.
+// teteReseau reads the sheet's header, Network tab.
 func teteReseau(r *http.Request, d *app.Deps, id int64) (fiche.TeteBoitier, error) {
 	t, err := fiche.Boitier(r.Context(), d, app.UtilisateurDe(r.Context()), id)
 	t.Onglet = "network"
 	return t, err
 }
 
-// boitierVu est le boîtier d'une page de profils.
+// boitierVu is the box of a profiles page.
 type boitierVu struct {
 	ID     int64
 	Nom    string
 	SiteID *int64
 }
 
-// boitierVisible lit le boîtier {id} s'il est visible par l'utilisateur.
+// boitierVisible reads box {id} if it is visible to the user.
 func boitierVisible(r *http.Request, d *app.Deps) (boitierVu, bool, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -124,7 +124,7 @@ func boitierVisible(r *http.Request, d *app.Deps) (boitierVu, bool, error) {
 	return b, err == nil, err
 }
 
-// siteVisible lit le site {id} (pages admin).
+// siteVisible reads site {id} (admin pages).
 func siteVisible(r *http.Request, d *app.Deps) (int64, string, bool, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -143,14 +143,14 @@ func acteurDe(r *http.Request) Acteur {
 	return Acteur{ID: &u.ID, Nom: u.Nom}
 }
 
-// EtatProfil est l'état du profil d'un boîtier vu du hub.
+// EtatProfil is the state of a box's profile as seen from the hub.
 type EtatProfil struct {
 	Actif, Etat, Raison, Prevu string
 	Depuis                     int64
 }
 
-// LireEtat rend l'état du profil du boîtier ; la raison d'un retour vient
-// du journal.
+// LireEtat returns the state of the box's profile; the reason of a
+// rollback comes from the log.
 func LireEtat(ctx context.Context, d *app.Deps, boitierID int64) (EtatProfil, error) {
 	var e EtatProfil
 	var actif, etat, prevu sql.NullString
@@ -172,7 +172,7 @@ func LireEtat(ctx context.Context, d *app.Deps, boitierID int64) (EtatProfil, er
 	return e, nil
 }
 
-// CleEtat rend la clé de catalogue de l'état ("" sans état).
+// CleEtat returns the catalog key of the state ("" without a state).
 func (e EtatProfil) CleEtat() string {
 	if e.Etat == "" {
 		return ""
@@ -180,7 +180,7 @@ func (e EtatProfil) CleEtat() string {
 	return "profiles.state." + e.Etat
 }
 
-// ligneVue est une ligne de la liste des profils d'un boîtier.
+// ligneVue is a row of a box's list of profiles.
 type ligneVue struct {
 	Ligne
 	Prevu bool
@@ -192,7 +192,7 @@ type liste struct {
 	EnLigne bool
 	Etat    EtatProfil
 	Lignes  []ligneVue
-	// Reseau : adresses, passerelle et voisins remontés par l'agent.
+	// Reseau: addresses, gateway and neighbours reported by the agent.
 	Reseau agentproto.Reseau
 }
 
@@ -242,7 +242,7 @@ func afficherListe(w http.ResponseWriter, r *http.Request, d *app.Deps, code int
 	ui.Afficher(w, r, gabarits, "liste", ui.Page{Code: code, Titre: b.Nom + " · " + i18n.TC(ctx, "profiles.title"), Nav: "boitiers", Donnees: v, Message: message})
 }
 
-// activer sert POST /devices/{id}/profiles/activate.
+// activer serves POST /devices/{id}/profiles/activate.
 func activer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	b, ok, err := boitierVisible(r, d)
 	if err != nil || !ok {
@@ -262,7 +262,7 @@ func activer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 }
 
-// choisirPrevu sert POST /devices/{id}/profiles/planned.
+// choisirPrevu serves POST /devices/{id}/profiles/planned.
 func choisirPrevu(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	b, ok, err := boitierVisible(r, d)
 	if err != nil || !ok {
@@ -280,8 +280,8 @@ func choisirPrevu(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 }
 
-// retirerBoitier sert POST /devices/{id}/profiles/{pid}/retire : seul un
-// profil propre au boîtier se retire ici.
+// retirerBoitier serves POST /devices/{id}/profiles/{pid}/retire: only a
+// profile specific to the box is removed here.
 func retirerBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	b, ok, err := boitierVisible(r, d)
 	if err != nil || !ok {
@@ -297,7 +297,7 @@ func retirerBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, reseauDe(b.ID), http.StatusSeeOther)
 }
 
-// passerAuSite fait d'un profil propre à un boîtier du site un profil du
+// passerAuSite makes a profile specific to a box of the site a profile of the
 // site.
 func passerAuSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	site, _, ok, err := siteVisible(r, d)
@@ -332,7 +332,8 @@ func retirerSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/sites/"+strconv.FormatInt(site, 10)+"/profiles", http.StatusSeeOther)
 }
 
-// introuvable rend 404 pour un objet absent ou invisible, 500 sur erreur.
+// introuvable returns 404 for an absent or invisible object, 500 on
+// error.
 func introuvable(w http.ResponseWriter, r *http.Request, err error) {
 	if err != nil && !errors.Is(err, ErrIntrouvable) {
 		erreurInterne(w, r, err)
@@ -341,7 +342,7 @@ func introuvable(w http.ResponseWriter, r *http.Request, err error) {
 	ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "profiles.error.not_found"))
 }
 
-// Éditeur.
+// Editor.
 
 type ifaceForm struct {
 	I            int
@@ -364,15 +365,15 @@ type routeForm struct {
 }
 
 type editeur struct {
-	// Tete : fiche du boîtier (éditeur dans l'onglet Réseau) ; TeteSite :
-	// fiche du site (modèle, onglet Profils réseau).
+	// Tete: the box's sheet (editor in the Network tab); TeteSite: the site's
+	// sheet (template, Network profiles tab).
 	Tete                  *fiche.TeteBoitier
 	TeteSite              *fiche.TeteSite
 	Titre, Action, Retour string
-	// Retirer : action qui retire le profil propre au boîtier édité.
+	// Retirer: action that removes the edited box's own profile.
 	Retirer string
-	// AuSite : le profil créé ici peut être un profil du site du boîtier
-	// (case cochée d'avance).
+	// AuSite: the profile created here can be a profile of the box's site
+	// (box checked in advance).
 	AuSite             bool
 	Ancien             int64
 	Nom                string
@@ -381,21 +382,22 @@ type editeur struct {
 	Routes             []routeForm
 	Passerelle, PassIf string
 	DNS                []string
-	Choix              []string // interfaces proposées (VLAN, routes, passerelle)
+	Choix              []string // offered interfaces (VLAN, routes, gateway)
 	VLANConnus         []int
 	DNSRecents         []string
-	AdressesSaisies    []string // proposées pour la passerelle
+	AdressesSaisies    []string // offered for the gateway
 }
 
-// Modes et vitesses proposés.
+// Offered modes and speeds.
 func (editeur) Modes() []string    { return []string{"dhcp", "fixe", "aucun"} }
 func (editeur) Vitesses() []int    { return []int{0, 10, 100, 1000, 2500, 5000, 10000} }
 func (editeur) Duplexes() []string { return []string{"", "full", "half"} }
 
-// Rang rend le numéro affiché de l'élément d'indice i (« Adresse 1 »…).
+// Rang returns the displayed number of the element of index i
+// ("Adresse 1"…).
 func (editeur) Rang(i int) int { return i + 1 }
 
-// nouvelEditeur prépare le formulaire de p ; interfaces : celles proposées.
+// nouvelEditeur prepares p's form; interfaces: the offered ones.
 func nouvelEditeur(p agentproto.Profil, interfaces []string) editeur {
 	e := editeur{Nom: p.Nom, DNS: append(slices.Clone(p.DNS), make([]string, dnsEnPlus)...)}
 	for _, i := range p.Interfaces {
@@ -442,7 +444,7 @@ func nouvelEditeur(p agentproto.Profil, interfaces []string) editeur {
 	return e
 }
 
-// hotes rend les adresses sans masque.
+// hotes returns the addresses without a mask.
 func hotes(cidrs []string) []string {
 	var h []string
 	for _, c := range cidrs {
@@ -453,7 +455,7 @@ func hotes(cidrs []string) []string {
 	return h
 }
 
-// lireFormulaire relit le profil saisi dans l'éditeur.
+// lireFormulaire reads back the profile entered in the editor.
 func lireFormulaire(r *http.Request) agentproto.Profil {
 	r.ParseForm()
 	f := r.PostForm
@@ -475,7 +477,7 @@ func lireFormulaire(r *http.Request) agentproto.Profil {
 		}
 		mode := f.Get(k + "mode")
 		if mode == "" {
-			continue // interface hors du profil
+			continue // interface outside the profile
 		}
 		p.Interfaces = append(p.Interfaces, agentproto.InterfaceProfil{
 			Nom: f.Get(k + "nom"), Mode: mode, Adresses: nonVides(f[k+"adr"]),
@@ -513,8 +515,8 @@ func lireFormulaire(r *http.Request) agentproto.Profil {
 	return p
 }
 
-// propositions remplit les valeurs proposées : VLAN déjà déclarés et DNS
-// récents parmi les profils en cours.
+// propositions fills in the offered values: VLANs already declared and
+// recent DNS among the current profiles.
 func propositions(ctx context.Context, d *app.Deps, e *editeur, lignes []Ligne) error {
 	for _, l := range lignes {
 		for _, v := range l.Profil.VLANs {
@@ -540,9 +542,9 @@ func propositions(ctx context.Context, d *app.Deps, e *editeur, lignes []Ligne) 
 	return rows.Err()
 }
 
-// interfacesConnues rend les interfaces ethernet remontées par les
-// boîtiers de c (le boîtier, ou les boîtiers du site), eth0 si aucun n'en
-// remonte, puis les interfaces des profils donnés.
+// interfacesConnues returns the ethernet interfaces reported by c's boxes
+// (the box, or the site's boxes), eth0 if none reports any, then the
+// interfaces of the given profiles.
 func interfacesConnues(ctx context.Context, d *app.Deps, c Cible, lignes []Ligne) ([]string, error) {
 	requete, id := `SELECT IFNULL(reseau_json, '') FROM boitiers WHERE site_id = ? AND revoque_le IS NULL`, c.SiteID
 	if c.BoitierID != nil {
@@ -575,7 +577,7 @@ func interfacesConnues(ctx context.Context, d *app.Deps, c Cible, lignes []Ligne
 		}
 	}
 	if len(ifaces) == 0 {
-		ifaces = []string{"eth0"} // boîtier d'un agent antérieur, ou site sans boîtier
+		ifaces = []string{"eth0"} // box of an older agent, or site without boxes
 	}
 	for _, l := range lignes {
 		for _, i := range l.Profil.Interfaces {
@@ -610,7 +612,7 @@ func pageEditeurBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 		p = ls[i].Profil
 		if !ls[i].Modele() {
-			ancien = pid // un modèle modifié ici devient un profil du boîtier
+			ancien = pid // a template modified here becomes a profile of the box
 		}
 	}
 	ifaces, err := interfacesConnues(ctx, d, Cible{BoitierID: &b.ID}, ls)
@@ -684,7 +686,7 @@ func afficherEditeur(w http.ResponseWriter, r *http.Request, d *app.Deps, e edit
 		erreurInterne(w, r, err)
 		return
 	}
-	// Toujours ouvert depuis un boîtier (Tete) ou un site (TeteSite).
+	// Always opened from a box (Tete) or a site (TeteSite).
 	nav := "boitiers"
 	if e.TeteSite != nil {
 		nav = "sites"
@@ -692,8 +694,9 @@ func afficherEditeur(w http.ResponseWriter, r *http.Request, d *app.Deps, e edit
 	ui.Afficher(w, r, gabarits, "editeur", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "profiles.editor.title"), Nav: nav, Donnees: e, Message: message})
 }
 
-// peutCreerAuSite dit si un profil créé depuis le boîtier b peut être un
-// profil de son site : boîtier rattaché, et droit de gérer ceux du site.
+// peutCreerAuSite says whether a profile created from box b can be a
+// profile of its site: box attached, and right to manage those of the
+// site.
 func peutCreerAuSite(r *http.Request, b boitierVu) bool {
 	u := app.UtilisateurDe(r.Context())
 	return b.SiteID != nil && u != nil && u.Peut(droits.AdressesGerer)
@@ -711,8 +714,8 @@ func enregistrerBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	c := Cible{BoitierID: &b.ID}
-	// Un profil neuf va au site du boîtier quand la case est cochée : ses
-	// autres boîtiers le reçoivent aussi.
+	// A new profile goes to the box's site when the box is checked: its other
+	// boxes receive it too.
 	if r.PostFormValue("ancien") == "0" && r.PostFormValue("au_site") == "1" && peutCreerAuSite(r, b) {
 		c = Cible{SiteID: b.SiteID}
 	}
@@ -762,8 +765,7 @@ func enregistrerFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, 
 	}
 	e := nouvelEditeur(p, ifaces)
 	e.Ancien, e.Titre, e.Action, e.Retour = ancien, titre, action, retour
-	// Créé depuis la page d'un boîtier pour son site : l'éditeur reste
-	// celui du boîtier.
+	// Created from a box's page for its site: the editor stays the box's.
 	if strings.HasPrefix(action, "/devices/") && c.SiteID != nil {
 		if id, err := strconv.ParseInt(r.PathValue("id"), 10, 64); err == nil {
 			c, e.AuSite = Cible{BoitierID: &id}, true
@@ -791,7 +793,7 @@ func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {
 	ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(r.Context(), "ui.error.internal"))
 }
 
-// teteSite lit l'en-tête de la fiche du site, onglet Profils réseau.
+// teteSite reads the header of the site's sheet, Network profiles tab.
 func teteSite(r *http.Request, d *app.Deps, site int64) (*fiche.TeteSite, error) {
 	t, err := fiche.Site(r.Context(), d, app.UtilisateurDe(r.Context()), site)
 	if errors.Is(err, fiche.ErrIntrouvable) {
@@ -801,18 +803,18 @@ func teteSite(r *http.Request, d *app.Deps, site int64) (*fiche.TeteSite, error)
 	return &t, err
 }
 
-// modelesSite est la donnée du gabarit modeles.
+// modelesSite is the data of the modeles template.
 type modelesSite struct {
 	Tete    *fiche.TeteSite
 	Modeles []Ligne
-	// Boitiers : profils propres aux boîtiers du site.
+	// Boitiers: profiles specific to the site's boxes.
 	Boitiers []LigneBoitier
-	// Interfaces : celles que règle au moins un modèle, une colonne chacune.
+	// Interfaces: those that at least one template sets, one column each.
 	Interfaces []string
 }
 
-// Interface rend le réglage de l'interface nom dans le profil, nil s'il
-// ne la règle pas.
+// Interface returns the setting of interface nom in the profile, nil if
+// it does not set it.
 func (l Ligne) Interface(nom string) *agentproto.InterfaceProfil {
 	for i := range l.Profil.Interfaces {
 		if l.Profil.Interfaces[i].Nom == nom {
@@ -822,8 +824,8 @@ func (l Ligne) Interface(nom string) *agentproto.InterfaceProfil {
 	return nil
 }
 
-// pageModelesSite sert GET /sites/{id}/profiles : modèles de profils du
-// site, modifiables par l'admin seulement.
+// pageModelesSite serves GET /sites/{id}/profiles: the site's profile
+// templates, modifiable by the admin only.
 func pageModelesSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -833,8 +835,8 @@ func pageModelesSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	afficherModelesSite(w, r, d, id, http.StatusOK, "")
 }
 
-// afficherModelesSite rend l'onglet Profils réseau du site : ses profils,
-// puis ceux qui restent propres à l'un de ses boîtiers.
+// afficherModelesSite renders the site's Network profiles tab: its
+// profiles, then those that remain specific to one of its boxes.
 func afficherModelesSite(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, code int, message string) {
 	t, err := teteSite(r, d, id)
 	if err != nil {

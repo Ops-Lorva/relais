@@ -15,14 +15,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// Erreurs de stockage.
+// Storage errors.
 var (
 	ErrIntrouvable = errors.New("profils: profil introuvable")
 	ErrNomPris     = errors.New("profils: nom déjà pris")
 )
 
-// Ligne est un profil en cours (ni remplacé ni retiré) : modèle d'un site
-// ou profil d'un boîtier.
+// Ligne is a current profile (neither replaced nor removed): a site's
+// template or a box's profile.
 type Ligne struct {
 	ID        int64
 	SiteID    *int64
@@ -32,18 +32,18 @@ type Ligne struct {
 	CreeLe    int64
 }
 
-// Modele dit si la ligne est un modèle de site.
+// Modele says whether the row is a site template.
 func (l Ligne) Modele() bool { return l.SiteID != nil }
 
-// Cible désigne le propriétaire d'un profil : un site (modèle) ou un
-// boîtier, jamais les deux.
+// Cible designates a profile's owner: a site (template) or a box, never
+// both.
 type Cible struct {
 	SiteID, BoitierID *int64
 }
 
-// Acteur est l'auteur d'une modification, pour le journal.
+// Acteur is the author of a modification, for the log.
 type Acteur struct {
-	ID  *int64 // nil : le boîtier
+	ID  *int64 // nil: the box
 	Nom string
 }
 
@@ -88,17 +88,17 @@ func lignes(ctx context.Context, db *sql.DB, filtre string, args ...any) ([]Lign
 	return ls, rows.Err()
 }
 
-// ModelesDuSite rend les modèles en cours d'un site, par nom.
+// ModelesDuSite returns a site's current templates, by name.
 func ModelesDuSite(ctx context.Context, d *app.Deps, siteID int64) ([]Ligne, error) {
 	return lignes(ctx, d.DB, `site_id = ?`, siteID)
 }
 
-// ProfilsDuBoitier rend les profils propres au boîtier, par nom.
+// ProfilsDuBoitier returns the box's own profiles, by name.
 func ProfilsDuBoitier(ctx context.Context, d *app.Deps, boitierID int64) ([]Ligne, error) {
 	return lignes(ctx, d.DB, `boitier_id = ?`, boitierID)
 }
 
-// Lire rend le profil en cours d'ID donné.
+// Lire returns the current profile of the given ID.
 func Lire(ctx context.Context, d *app.Deps, id int64) (Ligne, error) {
 	l, err := scanner(d.DB.QueryRowContext(ctx, `SELECT `+colonnes+` FROM profils_reseau
 		WHERE id = ? AND remplace_le IS NULL AND retire_le IS NULL`, id))
@@ -108,15 +108,15 @@ func Lire(ctx context.Context, d *app.Deps, id int64) (Ligne, error) {
 	return l, err
 }
 
-// LigneBoitier est un profil propre à un boîtier, avec le nom du boîtier.
+// LigneBoitier is a box's own profile, with the box's name.
 type LigneBoitier struct {
 	Ligne
-	Appareil int64 // identifiant du boîtier
+	Appareil int64 // box identifier
 	Boitier  string
 }
 
-// ProfilsDesBoitiersDuSite rend les profils propres aux boîtiers du site,
-// par boîtier puis par nom.
+// ProfilsDesBoitiersDuSite returns the profiles specific to the site's boxes, by box
+// then by name.
 func ProfilsDesBoitiersDuSite(ctx context.Context, d *app.Deps, siteID int64) ([]LigneBoitier, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom FROM boitiers WHERE site_id = ? AND revoque_le IS NULL ORDER BY nom COLLATE NOCASE, id`, siteID)
 	if err != nil {
@@ -152,10 +152,10 @@ func ProfilsDesBoitiersDuSite(ctx context.Context, d *app.Deps, siteID int64) ([
 	return l, nil
 }
 
-// PasserAuSite fait du profil id, propre à un boîtier du site, un profil
-// du site : tous ses boîtiers le reçoivent, celui-ci le garde sous le
-// même nom. ErrNomPris si le site a déjà un profil de ce nom,
-// ErrIntrouvable si le profil n'est pas celui d'un boîtier de ce site.
+// PasserAuSite makes profile id, specific to a box of the site, a profile of the
+// site: all its boxes receive it, this one keeps it under the same name.
+// ErrNomPris if the site already has a profile with this name,
+// ErrIntrouvable if the profile is not that of a box of this site.
 func PasserAuSite(ctx context.Context, d *app.Deps, a Acteur, siteID, id int64) error {
 	l, err := Lire(ctx, d, id)
 	if err != nil {
@@ -196,7 +196,7 @@ func PasserAuSite(ctx context.Context, d *app.Deps, a Acteur, siteID, id int64) 
 		VALUES (?, ?, ?, 1, 'hub', ?, ?)`, siteID, p.Nom, string(contenu), a.ID, maintenant); err != nil {
 		return err
 	}
-	// Le profil du boîtier laisse la place à celui du site ; jamais supprimé.
+	// The box's profile gives way to the site's; never deleted.
 	if _, err := tx.ExecContext(ctx, `UPDATE profils_reseau SET remplace_le = ? WHERE id = ? AND remplace_le IS NULL AND retire_le IS NULL`, maintenant, id); err != nil {
 		return err
 	}
@@ -210,9 +210,9 @@ func PasserAuSite(ctx context.Context, d *app.Deps, a Acteur, siteID, id int64) 
 	return nil
 }
 
-// Liste rend les profils envoyés au boîtier : les modèles de son site
-// actuel et ses profils propres ; un profil propre remplace le modèle de
-// même nom. prevu est le profil prévu au premier démarrage.
+// Liste returns the profiles sent to the box: the templates of its
+// current site and its own profiles; an own profile replaces the template
+// with the same name. prevu is the profile planned for the first boot.
 func Liste(ctx context.Context, d *app.Deps, boitierID int64) (liste []Ligne, prevu string, err error) {
 	var site sql.NullInt64
 	var p sql.NullString
@@ -243,8 +243,8 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) (liste []Ligne, pr
 	return liste, p.String, nil
 }
 
-// Enregistrer crée (ancien = 0) ou modifie le profil de la cible : une
-// modification crée une nouvelle version, l'ancienne garde remplace_le.
+// Enregistrer creates (ancien = 0) or modifies the target's profile: a
+// modification creates a new version, the old one keeps remplace_le.
 func Enregistrer(ctx context.Context, d *app.Deps, a Acteur, c Cible, ancien int64, p agentproto.Profil, origine string) (Ligne, error) {
 	if err := Valider(p); err != nil {
 		return Ligne{}, err
@@ -311,8 +311,8 @@ func memeCible(c Cible, site, boitier sql.NullInt64) bool {
 	return c.BoitierID != nil && boitier.Valid && boitier.Int64 == *c.BoitierID
 }
 
-// Retirer retire le profil en cours id de la cible (retire_le) ; il n'est
-// jamais supprimé.
+// Retirer removes the target's current profile id (retire_le); it is
+// never deleted.
 func Retirer(ctx context.Context, d *app.Deps, a Acteur, c Cible, id int64) error {
 	l, err := Lire(ctx, d, id)
 	if err != nil {
