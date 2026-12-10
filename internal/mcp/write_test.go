@@ -88,6 +88,9 @@ func contains(t *testing.T, what, text string, wanted ...string) {
 // deletes anything.
 func TestWriteToolAnnotations(t *testing.T) {
 	for _, o := range catalogue {
+		if slices.Contains(commandTools, o.Name) {
+			continue // TestCommandToolAnnotations
+		}
 		a := o.Annotations
 		write := slices.Contains(writeTools, o.Name)
 		if a["readOnlyHint"] != !write {

@@ -352,7 +352,7 @@ func TestModerne(t *testing.T) {
 		if s["type"] != "object" || s["additionalProperties"] != false || m["description"] == "" {
 			t.Errorf("%s : %v", m["name"], m)
 		}
-		if a, _ := m["annotations"].(map[string]any); a["readOnlyHint"] != !slices.Contains(writeTools, m["name"].(string)) {
+		if a, _ := m["annotations"].(map[string]any); a["readOnlyHint"] != !slices.Contains(append(commandWriteTools, writeTools...), m["name"].(string)) {
 			t.Errorf("%s : annotations %v", m["name"], m["annotations"])
 		}
 	}
@@ -506,7 +506,8 @@ func TestOutils(t *testing.T) {
 func TestSiteInvisible(t *testing.T) {
 	_, h, _ := banc(t)
 	for _, nom := range nomsOutils {
-		if nom == "list_sites" {
+		if nom == "list_sites" || slices.Contains(commandTools, nom) {
+			// Command tools: TestRunCommandsRefusals, TestCommandTargetsAndMode.
 			continue
 		}
 		args := map[string]any{"site_id": 2}

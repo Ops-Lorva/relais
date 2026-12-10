@@ -50,6 +50,9 @@ type outil struct {
 	// what is documented; repeatable: called twice, it writes twice (not
 	// idempotent).
 	writes, destructive, repeatable bool
+	// openWorld: the tool acts outside the hub (a site's equipment);
+	// selfJournal: its arguments are never journaled (commands.go).
+	openWorld, selfJournal bool
 }
 
 // typesEquipement: the type of a device (its genre, docsite) as a model
@@ -125,7 +128,7 @@ var (
 func init() {
 	for k := range catalogue {
 		o := &catalogue[k]
-		o.Annotations = map[string]any{"readOnlyHint": !o.writes, "destructiveHint": o.destructive, "idempotentHint": !o.repeatable, "openWorldHint": false}
+		o.Annotations = map[string]any{"readOnlyHint": !o.writes, "destructiveHint": o.destructive, "idempotentHint": !o.repeatable, "openWorldHint": o.openWorld}
 		nomsOutils = append(nomsOutils, o.Name)
 		outilsParNom[o.Name] = o
 	}
