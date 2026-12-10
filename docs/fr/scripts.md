@@ -226,7 +226,7 @@ description: Scripts de l'équipe réseau.
 Tout dossier qui contient un `relais.yaml` est un script. Un dossier avec un `fichier.yaml` est un modèle de configuration. Pour le vérifier avant de le publier :
 
 ```sh
-docker run --rm -v "$PWD:/catalogue:ro" ghcr.io/ops-lorva/relais-hub:1.20.3 check-library /catalogue
+docker run --rm -v "$PWD:/catalogue:ro" ghcr.io/ops-lorva/relais-hub:1.21.0 check-library /catalogue
 ```
 
 Une erreur de synchronisation ou d'import s'affiche dans la langue de l'interface (Réglages › Sources, journal, import).
