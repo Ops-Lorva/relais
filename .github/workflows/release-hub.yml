@@ -1,6 +1,7 @@
 name: Release (hub)
 
-# Tag hub-X.Y.Z -> image ghcr.io/ops-lorva/relais-hub:X.Y.Z (amd64 + arm64).
+# Tag hub-X.Y.Z -> images ghcr.io/ops-lorva/relais-hub:X.Y.Z and
+# ghcr.io/ops-lorva/relais-screen:X.Y.Z (amd64 + arm64), same version.
 # No `latest` tag: only the version is published.
 # This workflow no longer runs on tag: it is started by hand on the hub-X.Y.Z tag,
 # and it is the one that pushes the image (the registry does not accept our tokens for writing).
@@ -41,9 +42,20 @@ jobs:
           tags: ghcr.io/ops-lorva/relais-hub:${{ steps.version.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: Dockerfile.screen
+          push: true
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ steps.version.outputs.version }}
+          tags: ghcr.io/ops-lorva/relais-screen:${{ steps.version.outputs.version }}
+          cache-from: type=gha,scope=screen
+          cache-to: type=gha,mode=max,scope=screen
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           name: Hub ${{ steps.version.outputs.version }}
           generate_release_notes: true
           body: |
             Image : `ghcr.io/ops-lorva/relais-hub:${{ steps.version.outputs.version }}`
+            relais-screen : `ghcr.io/ops-lorva/relais-screen:${{ steps.version.outputs.version }}`

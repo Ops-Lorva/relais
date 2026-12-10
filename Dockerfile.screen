@@ -1,0 +1,22 @@
+# relais-screen image: the hub's neighbour that renders the web screens of
+# devices (docs/web-screen-hub.md). Run without network (network_mode: none),
+# next to the hub, sharing the relais_screen volume with it.
+FROM golang:1.27.4-alpine AS build
+ARG VERSION=dev
+ENV CGO_ENABLED=0 GOFLAGS=-p=2
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN go build -trimpath -ldflags "-s -w" -o /out/relais-screen ./cmd/relais-screen
+
+FROM alpine:3.22
+ARG VERSION=dev
+LABEL org.opencontainers.image.version=${VERSION}
+# Chromium keeps its sandbox: it runs as an unprivileged uid and uses user
+# namespaces, which the seccomp profile deploy/hub/screen-seccomp.json allows.
+RUN apk add --no-cache chromium tigervnc font-dejavu font-liberation font-noto \
+ && install -d -o root -g 10001 -m 0770 /run/relais-screen
+COPY --from=build /out/relais-screen /usr/local/bin/relais-screen
+VOLUME /run/relais-screen
+ENTRYPOINT ["relais-screen"]

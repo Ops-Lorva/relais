@@ -199,7 +199,10 @@ func TestSessionLifecycle(t *testing.T) {
 		if cmd.UID != uid || cmd.GID != uid {
 			t.Errorf("%s runs as %d:%d", cmd.Path, cmd.UID, cmd.GID)
 		}
-		if !slices.Contains(cmd.Env, "HOME="+dir) || !slices.Contains(cmd.Env, "XAUTHORITY="+filepath.Join(dir, "Xauthority")) {
+		// TMPDIR too: Chromium leaves a scoped directory there, which a
+		// later session of the same uid must not find.
+		if !slices.Contains(cmd.Env, "HOME="+dir) || !slices.Contains(cmd.Env, "TMPDIR="+dir) ||
+			!slices.Contains(cmd.Env, "XAUTHORITY="+filepath.Join(dir, "Xauthority")) {
 			t.Errorf("%s env %v", cmd.Path, cmd.Env)
 		}
 	}

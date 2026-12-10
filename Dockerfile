@@ -14,7 +14,8 @@ FROM alpine:3.22
 RUN apk add --no-cache ca-certificates \
  && addgroup -S -g 10001 relais \
  && adduser -S -u 10001 -G relais -h /data -H relais \
- && install -d -o relais -g relais -m 0700 /data /backup
+ && install -d -o relais -g relais -m 0700 /data /backup \
+ && install -d -o root -g relais -m 0770 /run/relais-screen
 COPY --from=build /out/relais-hub /usr/local/bin/relais-hub
 ENV TZ=Europe/Paris
 USER relais

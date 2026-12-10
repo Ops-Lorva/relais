@@ -3,3 +3,6 @@ Pid:	103
 Uid:	20002	20002	20002	20002
 Gid:	20002	20002	20002	20002
 VmRSS:	  100000 kB
+RssAnon:	   60000 kB
+RssFile:	   40000 kB
+RssShmem:	       0 kB

@@ -70,5 +70,31 @@ cuts all its connections.
 
 - Chromium keeps its sandbox: never `--no-sandbox`.
 - Its profile is new for each session and thrown away with the directory.
-- A session whose processes use more than 768 MiB of resident memory is
-  killed.
+- A session whose processes use more than 768 MiB of anonymous and shared
+  memory (`RssAnon` + `RssShmem`) is killed. File-backed pages are not
+  counted: Chromium's binary is mapped by each of its processes.
+- Its `TMPDIR` is its directory: nothing of it is left in `/tmp`.
+
+## Container
+
+`docker-compose.yml` runs relais-screen with `network_mode: none`,
+`read_only`, `init` (orphans of the sessions are reaped), a `/tmp` tmpfs,
+`no-new-privileges`, `pids_limit` and `mem_limit`. Capabilities: all
+dropped, then `SETUID` and `SETGID` (each session under its uid), `KILL`
+(end it), `CHOWN` (its directory, the group of `screen.sock`) and
+`DAC_OVERRIDE` (its RFB socket and directory, which are its uid's, and the
+hub's `proxy.sock`).
+
+Chromium's sandbox is its user namespace sandbox (the setuid
+`chrome-sandbox` would need `CAP_SYS_ADMIN`):
+
+- `deploy/hub/screen-seccomp.json` is Docker's default profile plus
+  `clone` and `unshare` of user, pid and network namespaces (never mount,
+  uts, ipc nor cgroup ones) and `chroot`;
+- `apparmor=unconfined`: Docker's `docker-default` AppArmor profile
+  refuses user namespaces on hosts whose AppArmor mediates them (Debian 13,
+  Ubuntu 24.04). Mounts stay refused by the seccomp profile.
+
+Measured on amd64 (Chromium 142, Alpine 3.22): image 341 MB compressed;
+one session on a simple page, about 180 to 230 MB of container memory and
+85 tasks.

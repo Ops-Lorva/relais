@@ -2,4 +2,7 @@ Name:	chromium
 Pid:	102
 Uid:	20001	20001	20001	20001
 Gid:	20001	20001	20001	20001
-VmRSS:	  300000 kB
+VmRSS:	  400000 kB
+RssAnon:	  300000 kB
+RssFile:	  100000 kB
+RssShmem:	       0 kB

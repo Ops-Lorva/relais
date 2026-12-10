@@ -468,9 +468,11 @@ func (s *session) cleanup() {
 	s.h.uids.put(s.uid)
 }
 
-// environment: nothing from the supervisor, a disposable HOME.
+// environment: nothing from the supervisor, a disposable HOME and TMPDIR
+// (Chromium leaves a scoped directory in TMPDIR: in /tmp, it would outlive
+// the session).
 func environment(dir, display, xauth string) []string {
-	e := []string{"HOME=" + dir, "PATH=/usr/bin:/bin", "LANG=C.UTF-8", "XDG_RUNTIME_DIR=" + dir,
+	e := []string{"HOME=" + dir, "TMPDIR=" + dir, "PATH=/usr/bin:/bin", "LANG=C.UTF-8", "XDG_RUNTIME_DIR=" + dir,
 		"XDG_CONFIG_HOME=" + filepath.Join(dir, "config"), "XDG_CACHE_HOME=" + filepath.Join(dir, "cache"),
 		"XAUTHORITY=" + xauth}
 	if display != "" {

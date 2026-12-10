@@ -9,6 +9,13 @@ services:
       # Backup archives (RELAIS_BACKUP_DIR). To keep them on a disk of the host:
       # - /path/on/the/host:/backup   (folder owned by uid 10001)
       - relais_backup:/backup
+      # Shared with relais-screen: its screen.sock, the hub's proxy.sock.
+      - relais_screen:/run/relais-screen
+    # Web screens rendered by relais-screen (below). Without it, or when it
+    # does not answer, full boxes render them as before.
+    environment:
+      RELAIS_SCREEN_SOCKET: /run/relais-screen/screen.sock
+      RELAIS_SCREEN_PROXY: /run/relais-screen/proxy.sock
     # Port 8444 (agents) is never published.
     # No cap_add, no devices: the WireGuard tunnel runs inside the hub process.
     ports:
@@ -23,6 +30,42 @@ services:
     # the settings is reachable at once, without touching this file.
     # network_mode: host
 
+  # Web screens of devices: a Chromium per session, without any network. Its
+  # only way out is the hub, which forwards to the box of the session.
+  relais-screen:
+    image: ghcr.io/ops-lorva/relais-screen:1.27.0
+    container_name: relais-screen
+    restart: unless-stopped
+    init: true
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    cap_drop:
+      - ALL
+    # Start each session under its own uid, give it its directory, end it.
+    cap_add:
+      - SETUID
+      - SETGID
+      - KILL
+      - CHOWN
+      - DAC_OVERRIDE
+    security_opt:
+      # Docker's default profile, plus the user namespaces of Chromium's
+      # sandbox, which stays on.
+      - seccomp=./deploy/hub/screen-seccomp.json
+      # Docker's AppArmor profile forbids user namespaces on recent hosts.
+      - apparmor=unconfined
+      - no-new-privileges:true
+    pids_limit: 1024
+    mem_limit: 2560m
+    environment:
+      # Simultaneous screens, 1 to 64 (in .env).
+      RELAIS_SCREEN_MAX: ${RELAIS_SCREEN_MAX:-4}
+    volumes:
+      - relais_screen:/run/relais-screen
+
 volumes:
   relais_data:
   relais_backup:
+  relais_screen:

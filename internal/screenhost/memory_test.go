@@ -7,6 +7,9 @@ import (
 	"time"
 )
 
+// TestScanUID: a session's memory is its anonymous and shared pages; the
+// file-backed ones (Chromium's binary, mapped by each of its processes) are
+// not counted, nor counted again per process.
 func TestScanUID(t *testing.T) {
 	pids, rss, err := scanUID("testdata/proc", 20001)
 	slices.Sort(pids)
@@ -14,7 +17,7 @@ func TestScanUID(t *testing.T) {
 		t.Fatalf("%v %d %v", pids, rss, err)
 	}
 	pids, rss, err = scanUID("testdata/proc", 20002)
-	if err != nil || !slices.Equal(pids, []int{103}) || rss != 100000*1024 {
+	if err != nil || !slices.Equal(pids, []int{103}) || rss != 60000*1024 {
 		t.Fatalf("%v %d %v", pids, rss, err)
 	}
 	if pids, rss, _ := scanUID("testdata/proc", 30000); len(pids) != 0 || rss != 0 {

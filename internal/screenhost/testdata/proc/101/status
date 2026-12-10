@@ -8,4 +8,7 @@ Uid:	20001	20001	20001	20001
 Gid:	20001	20001	20001	20001
 VmPeak:	  900000 kB
 VmRSS:	  500000 kB
+RssAnon:	  480000 kB
+RssFile:	       0 kB
+RssShmem:	   20000 kB
 Threads:	12
