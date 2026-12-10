@@ -66,6 +66,7 @@ Le hub borne les appels à 120 par minute et par adresse (`429` au-delà).
 | `get_topology` | `site_id` | liens entre équipements d'infrastructure, panneaux traversés, extrémités nommées, nombre de clients |
 | `list_racks` | `site_id` | baies : hauteur, unités occupées, nombre d'équipements |
 | `list_files` | `site_id` | fichiers du site : nom, dossier, taille, date |
+| `list_credentials` | `site_id` | identifiants du coffre du site : id, nom, portée, champs renseignés ; jamais une valeur |
 
 Un site que le compte ne voit pas répond comme un site inexistant (« site not found »).
 

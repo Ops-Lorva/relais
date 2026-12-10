@@ -109,6 +109,9 @@ var catalogue = []outil{
 	{Name: "list_files", Title: "List files",
 		Description: "List the files stored for a site (name, folder, size, date added), most recent first. File contents are not available.",
 		InputSchema: schema(map[string]any{"site_id": proprieteSite}, "site_id"), faire: listerFichiers},
+	{Name: "list_credentials", Title: "List credentials",
+		Description: "List the vault credentials of a site: id, name, scope and which fields are set (user name, password, enable, SSH key, SNMP). Values are never available, not even the user name; use the id to attach a credential to equipment.",
+		InputSchema: schema(map[string]any{"site_id": proprieteSite}, "site_id"), faire: listCredentials},
 }
 
 func init() { catalogue = append(catalogue, writeCatalogue...) }

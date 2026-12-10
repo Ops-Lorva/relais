@@ -66,6 +66,7 @@ The hub allows 120 calls per minute per address (`429` beyond).
 | `get_topology` | `site_id` | links between infrastructure equipment, patch panels crossed, named ends, client counts |
 | `list_racks` | `site_id` | racks: height, used units, equipment count |
 | `list_files` | `site_id` | the site's files: name, folder, size, date |
+| `list_credentials` | `site_id` | the site's vault credentials: id, name, scope, which fields are set; never a value |
 
 A site the account does not see answers like a site that does not exist ("site not found").
 
