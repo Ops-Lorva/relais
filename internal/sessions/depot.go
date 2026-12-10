@@ -171,7 +171,7 @@ func enregistrerDepot(ctx context.Context, d *app.Deps, boitierID int64, boitier
 		return 0, err
 	}
 	defer tx.Rollback()
-	// The user is only kept if the announced credential is theirs.
+	// The user is only kept if the announced identifier is theirs.
 	var ouvertePar *int64
 	var u int64
 	err = tx.QueryRowContext(ctx, `SELECT id FROM utilisateurs WHERE id = ? AND lower(identifiant) = lower(?)`, m.UtilisateurID, m.Identifiant).Scan(&u)

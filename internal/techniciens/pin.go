@@ -25,7 +25,7 @@ type empreinteScellee struct {
 	Empreinte []byte         `json:"empreinte"`
 }
 
-// Allowed lengths of a short credential.
+// Allowed lengths of a short identifier.
 const (
 	identifiantMin = 2
 	identifiantMax = 32
@@ -59,7 +59,7 @@ func ChoisirPIN(ctx context.Context, d *app.Deps, u *app.Utilisateur, p string) 
 }
 
 // enregistrerPIN hashes p with a fresh salt, seals the hash, assigns the
-// credential if missing, logs action and publishes compte.securite.
+// identifier if missing, logs action and publishes compte.securite.
 func enregistrerPIN(ctx context.Context, d *app.Deps, u *app.Utilisateur, p, action string) error {
 	kdf, err := pin.Nouveaux()
 	if err != nil {
@@ -100,7 +100,7 @@ func enregistrerPIN(ctx context.Context, d *app.Deps, u *app.Utilisateur, p, act
 	return nil
 }
 
-// Identifiant returns the user's short credential, assigned at first
+// Identifiant returns the user's short identifier, assigned at first
 // need: local part of the e-mail, in lowercase, reduced to [a-z0-9._-],
 // suffixed with a number if it is already taken.
 func Identifiant(ctx context.Context, d *app.Deps, utilisateurID int64) (string, error) {
@@ -125,7 +125,7 @@ func Identifiant(ctx context.Context, d *app.Deps, utilisateurID int64) (string,
 		}
 		// The condition on identifiant IS NULL avoids overwriting a concurrent
 		// assignment; the unique index decides between two users who aim for the
-		// same credential.
+		// same identifier.
 		res, err := d.DB.ExecContext(ctx, `UPDATE utilisateurs SET identifiant = ? WHERE id = ? AND identifiant IS NULL`,
 			candidat, utilisateurID)
 		if estDoublon(err) {
@@ -141,7 +141,7 @@ func Identifiant(ctx context.Context, d *app.Deps, utilisateurID int64) (string,
 	}
 }
 
-// identifiantDe proposes a credential from an e-mail.
+// identifiantDe proposes a identifier from an e-mail.
 func identifiantDe(email string) string {
 	local, _, _ := strings.Cut(strings.ToLower(email), "@")
 	var b strings.Builder
@@ -160,8 +160,8 @@ func identifiantDe(email string) string {
 	return s
 }
 
-// ChangerIdentifiant replaces u's short credential; ErrIdentifiantPris or
-// ErrIdentifiantFormat if it is refused. The credential is not a secret:
+// ChangerIdentifiant replaces u's short identifier; ErrIdentifiantPris or
+// ErrIdentifiantFormat if it is refused. The identifier is not a secret:
 // saying it is taken reveals nothing.
 func ChangerIdentifiant(ctx context.Context, d *app.Deps, u *app.Utilisateur, id string) error {
 	id = strings.ToLower(strings.TrimSpace(id))

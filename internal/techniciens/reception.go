@@ -22,11 +22,11 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// refusDeSuite is the number of refusals in a row for the same credential
+// refusDeSuite is the number of refusals in a row for the same identifier
 // on a box that publishes boitier.pin_refuse.
 const refusDeSuite = 3
 
-// refusCle identifies a run of refusals: a credential entered on a box.
+// refusCle identifies a run of refusals: a identifier entered on a box.
 type refusCle struct {
 	boitierID   int64
 	identifiant string
@@ -103,9 +103,9 @@ func (s *service) modeTechnicien(ctx context.Context, boitierID int64, mt agentp
 	return nil
 }
 
-// refuser logs a refused PIN, attached to the user whose credential was
+// refuser logs a refused PIN, attached to the user whose identifier was
 // entered if it exists, and publishes boitier.pin_refuse at the third
-// refusal in a row for this credential on this box.
+// refusal in a row for this identifier on this box.
 func (s *service) refuser(ctx context.Context, boitierID int64, mt agentproto.ModeTechnicien) error {
 	identifiant := strings.ToLower(mt.Identifiant)
 	var acteurID *int64

@@ -23,7 +23,7 @@ const castLocal = `{"version":2,"width":80,"height":24,"timestamp":1796227200,"t
 `
 
 // jetonBoitier gives box 1 an agent token, and Marc his technician
-// credential, as the box knows it.
+// identifier, as the box knows it.
 func jetonBoitier(t *testing.T, d *app.Deps) string {
 	t.Helper()
 	if _, err := d.DB.Exec(`UPDATE utilisateurs SET identifiant = 'marc' WHERE id = 2`); err != nil {
@@ -100,7 +100,7 @@ func TestDepotSession(t *testing.T) {
 		t.Errorf("%d sessions déposées, 1 attendue", n)
 	}
 
-	// A credential unknown to the hub: session kept, without a user.
+	// A identifier unknown to the hub: session kept, without a user.
 	inconnu := metaMarc
 	inconnu.UtilisateurID, inconnu.Identifiant, inconnu.Debut = 99, "fantome", metaMarc.Debut+3600
 	inconnu.Fin = inconnu.Debut + 60

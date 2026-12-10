@@ -1,5 +1,5 @@
 // Package techniciens manages the technicians' personal PINs and their
-// short credentials, and keeps up to date the list sent to each box.
+// short identifiers, and keeps up to date the list sent to each box.
 package techniciens
 
 import (

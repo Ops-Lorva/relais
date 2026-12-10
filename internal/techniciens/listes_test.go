@@ -12,7 +12,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/pin"
 )
 
-// identifiants returns the credentials of a list.
+// identifiants returns the identifiers of a list.
 func identifiants(liste []agentproto.Technicien) []string {
 	var ids []string
 	for _, t := range liste {

@@ -129,7 +129,7 @@ func TestTechnicienHorsListe(t *testing.T) {
 	for _, mt := range []agentproto.ModeTechnicien{
 		{UtilisateurID: sam.ID, Identifiant: "sam", Action: "entree", Origine: "ssh"},   // other site
 		{UtilisateurID: 999, Identifiant: "fantome", Action: "entree", Origine: "ssh"},  // unknown
-		{UtilisateurID: lea.ID, Identifiant: "sam", Action: "entree", Origine: "local"}, // someone else's credential
+		{UtilisateurID: lea.ID, Identifiant: "sam", Action: "entree", Origine: "local"}, // someone else's identifier
 	} {
 		agents.Recevoir(boitier, message(t, mt))
 	}
@@ -157,7 +157,7 @@ func TestTroisRefus(t *testing.T) {
 	refus := func(identifiant string) {
 		agents.Recevoir(boitier, message(t, agentproto.ModeTechnicien{Identifiant: identifiant, Action: "refus", Origine: "ssh"}))
 	}
-	// Three different credentials: no event.
+	// Three different identifiers: no event.
 	refus("a1")
 	refus("a2")
 	refus("a3")

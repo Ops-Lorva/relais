@@ -25,7 +25,7 @@ import (
 var ErrBoitierInconnu = errors.New("techniciens: boîtier inconnu")
 
 // Liste returns the technicians authorised on the box, sorted by
-// credential: active users who have a PIN, admins or who see the box's
+// identifier: active users who have a PIN, admins or who see the box's
 // site.
 func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.Technicien, error) {
 	var site sql.NullInt64
