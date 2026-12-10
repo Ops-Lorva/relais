@@ -14,17 +14,18 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// ErrEnCours signale une synchronisation déjà en cours pour la source.
+// ErrEnCours signals a synchronisation already in progress for the
+// source.
 var ErrEnCours = errors.New("synchronisation déjà en cours")
 
-// Rythme de la synchronisation périodique. Variables pour les tests.
+// Rhythm of the periodic synchronisation. Variables for the tests.
 var (
-	premierDelai = time.Minute // après le démarrage du hub
-	pas          = time.Minute // entre deux examens des sources
+	premierDelai = time.Minute // after the hub starts
+	pas          = time.Minute // between two scans of the sources
 )
 
-// enCours tient les sources en cours de synchronisation : une à la fois
-// par source.
+// enCours holds the sources being synchronised: one at a time per
+// source.
 var enCours sync.Map
 
 func prendre(id int64) bool {
@@ -34,11 +35,11 @@ func prendre(id int64) bool {
 
 func rendre(id int64) { enCours.Delete(id) }
 
-// Synchroniser lit la révision courante de la source et, si elle a changé
-// (ou si la dernière synchronisation a laissé une erreur), télécharge,
-// valide et stocke son contenu. Un échec est noté dans l'erreur de la
-// source et au journal ; aucun élément n'est alors retiré. Rend ErrEnCours
-// si la source est déjà en cours de synchronisation.
+// Synchroniser reads the source's current revision and, if it has changed
+// (or if the last synchronisation left an error), downloads, validates
+// and stores its content. A failure is recorded in the source's error and
+// in the log; no element is then removed. Returns ErrEnCours if the
+// source is already being synchronised.
 func Synchroniser(ctx context.Context, d *app.Deps, id int64) error {
 	if !prendre(id) {
 		return ErrEnCours
@@ -56,8 +57,8 @@ func Synchroniser(ctx context.Context, d *app.Deps, id int64) error {
 }
 
 func synchroniser(ctx context.Context, d *app.Deps, s Source, secret string) error {
-	// Une erreur en cours force un nouveau téléchargement : elle disparaît
-	// si la cause est réglée, elle est recalculée sinon.
+	// A pending error forces a new download: it disappears if the cause is
+	// fixed, it is recomputed otherwise.
 	connue := s.Revision
 	if s.Erreur != "" {
 		connue = ""
@@ -127,14 +128,15 @@ func synchroniser(ctx context.Context, d *app.Deps, s Source, secret string) err
 		fmt.Sprintf("%s · %s · +%d ~%d −%d", s.Nom, nomSur(revision), b.ajoutes, b.changes, b.disparus))
 }
 
-// inchangee note une synchronisation sans nouvelle révision.
+// inchangee records a synchronisation without a new revision.
 func inchangee(ctx context.Context, d *app.Deps, id int64) error {
 	_, err := d.DB.ExecContext(ctx, `UPDATE sources SET synchro_le = ? WHERE id = ?`, time.Now().Unix(), id)
 	return err
 }
 
-// depotVide applique un dépôt GitHub sans commit : ce n'est pas un échec,
-// la source n'a plus d'élément et sa révision devient revisionVide.
+// depotVide applies a GitHub repository without a commit: it is not a
+// failure, the source has no more elements and its revision becomes
+// revisionVide.
 func depotVide(ctx context.Context, d *app.Deps, s Source, connue string) error {
 	if connue == revisionVide {
 		return inchangee(ctx, d, s.ID)
@@ -147,9 +149,9 @@ func depotVide(ctx context.Context, d *app.Deps, s Source, connue string) error 
 		fmt.Sprintf("%s · %s · +%d ~%d −%d", s.Nom, revisionVide, b.ajoutes, b.changes, b.disparus))
 }
 
-// echec note l'erreur dans la source, et au journal si elle est nouvelle :
-// une erreur identique à la précédente n'y revient pas à chaque essai. La
-// révision et les éléments restent.
+// echec records the error in the source, and in the log if it is new: an
+// error identical to the previous one does not come back there at each
+// attempt. The revision and the elements stay.
 func echec(ctx context.Context, d *app.Deps, s Source, cause error) {
 	log.Printf("sources: %s : synchronisation : %v", s.Nom, cause)
 	ctx = context.WithoutCancel(ctx)
@@ -165,12 +167,12 @@ func echec(ctx context.Context, d *app.Deps, s Source, cause error) {
 	}
 }
 
-// Demarrer lance la synchronisation périodique des sources actives, une
-// première fois une minute après le démarrage, puis selon l'intervalle de
-// chacune (15 min au moins), jusqu'à la fin de ctx.
+// Demarrer runs the periodic synchronisation of the active sources, a
+// first time one minute after startup, then according to the interval of
+// each (15 min at least), until the end of ctx.
 func Demarrer(ctx context.Context, d *app.Deps) { demarrer(ctx, d) }
 
-// demarrer fait Demarrer et rend un canal fermé quand la boucle s'arrête.
+// demarrer does Demarrer and returns a channel closed when the loop stops.
 func demarrer(ctx context.Context, d *app.Deps) <-chan struct{} {
 	fini := make(chan struct{})
 	attente, suivant := premierDelai, pas
@@ -191,8 +193,8 @@ func demarrer(ctx context.Context, d *app.Deps) <-chan struct{} {
 	return fini
 }
 
-// echues synchronise, l'une après l'autre, les sources actives dont
-// l'intervalle est écoulé.
+// echues synchronises, one after the other, the active sources whose
+// interval has elapsed.
 func echues(ctx context.Context, d *app.Deps) {
 	l, err := Lister(ctx, d)
 	if err != nil {
@@ -209,7 +211,7 @@ func echues(ctx context.Context, d *app.Deps) {
 		if s.SynchroLe != 0 && maintenant.Before(time.Unix(s.SynchroLe, 0).Add(max(s.Intervalle, IntervalleMin))) {
 			continue
 		}
-		// L'échec est déjà noté dans la source et au journal.
+		// The failure is already recorded in the source and in the log.
 		Synchroniser(ctx, d, s.ID)
 	}
 }

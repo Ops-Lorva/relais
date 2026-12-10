@@ -15,22 +15,23 @@ import (
 	"time"
 )
 
-// API GitHub et hôtes qui reçoivent le jeton d'une source GitHub.
-// Variables pour les tests (faux GitHub local).
+// GitHub API and hosts that receive a GitHub source's token. Variables for
+// the tests (local fake GitHub).
 var (
 	apiGitHub   = "https://api.github.com"
 	hotesGitHub = []string{"api.github.com", "codeload.github.com"}
 )
 
-// racinesTLS remplace les autorités du système ; nil en production.
+// racinesTLS replaces the system's authorities; nil in production.
 var racinesTLS *x509.CertPool
 
-// delai borne chaque requête vers une source, téléchargement compris.
+// delai bounds each request to a source, download included.
 const delai = 60 * time.Second
 
-// nouveauClient rend un client HTTPS sans proxy implicite, qui suit au plus
-// 5 redirections, toutes en HTTPS. entete pose l'en-tête d'authentification
-// sur une requête : appelé à chaque saut, il décide selon l'hôte.
+// nouveauClient returns an HTTPS client without an implicit proxy, which
+// follows at most 5 redirects, all in HTTPS. entete sets the
+// authentication header on a request: called at each hop, it decides
+// according to the host.
 func nouveauClient(entete func(r *http.Request)) *http.Client {
 	transport := &http.Transport{
 		Proxy:                 nil,
@@ -56,9 +57,9 @@ func nouveauClient(entete func(r *http.Request)) *http.Client {
 	}
 }
 
-// demander envoie une requête GET et rend la réponse ; un code autre que
-// 200 (ou 304 si accepte304) est une erreur. L'erreur ne contient jamais le
-// secret : seulement l'URL, sans paramètres, et le code.
+// demander sends a GET request and returns the response; a code other
+// than 200 (or 304 if accepte304) is an error. The error never contains
+// the secret: only the URL, without parameters, and the code.
 func demander(ctx context.Context, c *http.Client, adresse string, entetes map[string]string, accepte304 bool) (*http.Response, error) {
 	u, err := url.Parse(adresse)
 	if err != nil || u.Scheme != "https" {
@@ -73,7 +74,7 @@ func demander(ctx context.Context, c *http.Client, adresse string, entetes map[s
 		r.Header.Set(k, v)
 	}
 	if c.CheckRedirect != nil {
-		// Le premier saut passe par la même règle que les suivants.
+		// The first hop goes through the same rule as the following ones.
 		if err := c.CheckRedirect(r, nil); err != nil {
 			return nil, err
 		}
@@ -93,7 +94,7 @@ func demander(ctx context.Context, c *http.Client, adresse string, entetes map[s
 	return nil, &erreurReponse{adresse: sansRequete(resp.Request.URL.String()), statut: resp.Status, code: resp.StatusCode}
 }
 
-// erreurReponse est une réponse HTTP d'un code inattendu.
+// erreurReponse is an HTTP response with an unexpected code.
 type erreurReponse struct {
 	adresse, statut string
 	code            int
@@ -101,8 +102,8 @@ type erreurReponse struct {
 
 func (e *erreurReponse) Error() string { return e.adresse + " : réponse " + e.statut }
 
-// sansRequete retire la requête et le fragment d'une URL, qui peuvent
-// porter un jeton.
+// sansRequete removes the query and the fragment of a URL, which can
+// carry a token.
 func sansRequete(adresse string) string {
 	u, err := url.Parse(adresse)
 	if err != nil {
@@ -112,8 +113,8 @@ func sansRequete(adresse string) string {
 	return u.String()
 }
 
-// clientGitHub pose « Authorization: Bearer <jeton> » vers les seuls hôtes
-// de GitHub, et le retire ailleurs.
+// clientGitHub sets "Authorization: Bearer <jeton>" towards GitHub's hosts
+// only, and removes it elsewhere.
 func clientGitHub(jeton string) *http.Client {
 	return nouveauClient(func(r *http.Request) {
 		r.Header.Del("Authorization")
@@ -123,13 +124,14 @@ func clientGitHub(jeton string) *http.Client {
 	})
 }
 
-// adresseGitHub rend l'adresse de l'API pour le dépôt et la ressource.
+// adresseGitHub returns the API address for the repository and the
+// resource.
 func adresseGitHub(depot, ressource, ref string) string {
 	proprietaire, nom, _ := strings.Cut(depot, "/")
 	return apiGitHub + "/repos/" + url.PathEscape(proprietaire) + "/" + url.PathEscape(nom) + "/" + ressource + "/" + echapperRef(ref)
 }
 
-// echapperRef échappe chaque segment d'une branche (feature/x).
+// echapperRef escapes each segment of a branch (feature/x).
 func echapperRef(ref string) string {
 	parties := strings.Split(ref, "/")
 	for i, p := range parties {
@@ -138,15 +140,15 @@ func echapperRef(ref string) string {
 	return strings.Join(parties, "/")
 }
 
-// errDepotVide signale un dépôt GitHub sans commit : GitHub répond 409
-// Conflict (« Git Repository is empty. ») sur commits/{ref}.
+// errDepotVide signals a GitHub repository without a commit: GitHub
+// answers 409 Conflict ("Git Repository is empty.") on commits/{ref}.
 var errDepotVide = errors.New("dépôt vide")
 
-// errRevisionGitHub : GitHub a répondu sans SHA lisible.
+// errRevisionGitHub: GitHub answered without a readable SHA.
 var errRevisionGitHub = errors.New("révision GitHub illisible")
 
-// revisionGitHub rend le SHA du dernier commit de la branche, errDepotVide
-// si le dépôt n'a aucun commit.
+// revisionGitHub returns the SHA of the branch's last commit, errDepotVide
+// if the repository has no commit.
 func revisionGitHub(ctx context.Context, s Source, jeton string) (string, error) {
 	resp, err := demander(ctx, clientGitHub(jeton), adresseGitHub(s.Depot, "commits", s.Ref),
 		map[string]string{"Accept": "application/vnd.github.sha", "X-GitHub-Api-Version": "2022-11-28"}, false)
@@ -171,7 +173,7 @@ func revisionGitHub(ctx context.Context, s Source, jeton string) (string, error)
 	return rev, nil
 }
 
-// archiveGitHub ouvre l'archive tar.gz du dépôt à la révision rev.
+// archiveGitHub opens the repository's tar.gz archive at revision rev.
 func archiveGitHub(ctx context.Context, s Source, jeton, rev string) (io.ReadCloser, error) {
 	resp, err := demander(ctx, clientGitHub(jeton), adresseGitHub(s.Depot, "tarball", rev),
 		map[string]string{"X-GitHub-Api-Version": "2022-11-28"}, false)

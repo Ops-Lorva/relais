@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-// TestChargesContrat fige les charges canoniques de docs/protocole-agent.md.
+// TestChargesContrat pins the canonical payloads of docs/protocole-agent.md.
 func TestChargesContrat(t *testing.T) {
 	h := []byte{0xab, 0x01}
 	for got, attendu := range map[string]string{
@@ -32,9 +32,9 @@ func TestChargesContrat(t *testing.T) {
 	}
 }
 
-// Vecteurs calculés hors de Go (Python, paquet cryptography 49) : graine
-// 00 01 … 1f, empreinte SHA-256 de "archive". Le hub et l'agent doivent
-// tous deux les retrouver ; un écart casse la compatibilité du parc.
+// Vectors computed outside Go (Python, cryptography package 49): seed 00
+// 01 … 1f, SHA-256 hash of "archive". The hub and the agent must both find
+// them; a discrepancy breaks the fleet's compatibility.
 const (
 	vecteurPublique = "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg="
 	vecteurID       = "56475aa75463474c"
@@ -79,8 +79,8 @@ func TestVecteursFixes(t *testing.T) {
 	}
 }
 
-// TestRFC8032 : premier vecteur de la RFC 8032 (§ 7.1, message vide),
-// Ed25519 pur et non Ed25519ph.
+// TestRFC8032: first vector of RFC 8032 (§ 7.1, empty message), pure
+// Ed25519 and not Ed25519ph.
 func TestRFC8032(t *testing.T) {
 	d := func(s string) []byte { b, _ := hex.DecodeString(s); return b }
 	priv := ed25519.NewKeyFromSeed(d("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"))
@@ -112,8 +112,8 @@ func TestGenerer(t *testing.T) {
 	}
 }
 
-// TestScriptAltere : un octet de l'archive change, la signature ne vaut
-// plus ; une signature d'une autre clé ne vaut pas.
+// TestScriptAltere: one byte of the archive changes, the signature is no
+// longer valid; a signature from another key is not valid.
 func TestScriptAltere(t *testing.T) {
 	pub, priv, _ := Generer()
 	pubB64 := base64.StdEncoding.EncodeToString(pub)
@@ -151,8 +151,8 @@ func TestScriptAltere(t *testing.T) {
 	}
 }
 
-// TestChargeCroisee : une signature de script ne vaut ni pour un paquet
-// de l'agent ni pour une rotation de clé, et réciproquement.
+// TestChargeCroisee: a script signature is valid neither for an agent
+// package nor for a key rotation, and vice versa.
 func TestChargeCroisee(t *testing.T) {
 	pub, priv, _ := Generer()
 	pubB64 := base64.StdEncoding.EncodeToString(pub)
@@ -194,8 +194,8 @@ func TestVerifierEntreesInvalides(t *testing.T) {
 	}
 }
 
-// TestPaquetPur : le paquet n'importe que la bibliothèque standard et
-// x/crypto, jamais le hub ni l'agent (relais-sign reste autonome).
+// TestPaquetPur: the package only imports the standard library and
+// x/crypto, never the hub nor the agent (relais-sign stays standalone).
 func TestPaquetPur(t *testing.T) {
 	fichiers, _ := filepath.Glob("*.go")
 	for _, f := range fichiers {

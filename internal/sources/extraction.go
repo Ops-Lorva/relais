@@ -25,45 +25,45 @@ import (
 	"github.com/Ops-Lorva/relais/internal/scripts"
 )
 
-// Bornes d'une archive de source, contre les archives hostiles. Variables
-// pour les tests.
+// Bounds of a source archive, against hostile archives. Variables for the
+// tests.
 var (
-	maxArchive int64 = 64 << 20  // archive compressée
-	maxFichier int64 = 16 << 20  // chaque fichier
-	maxEntrees       = 2000      // entrées de l'archive
-	maxTotal   int64 = 256 << 20 // tous les fichiers, décompressés
-	maxYAML    int64 = 256 << 10 // un manifeste
+	maxArchive int64 = 64 << 20  // compressed archive
+	maxFichier int64 = 16 << 20  // each file
+	maxEntrees       = 2000      // archive entries
+	maxTotal   int64 = 256 << 20 // all the files, decompressed
+	maxYAML    int64 = 256 << 10 // one manifest
 )
 
-// Noms des manifestes d'un dépôt de source.
+// Names of the manifests of a source repository.
 const (
 	manifesteDepot   = "relais-library.yaml"
 	manifesteScript  = "relais.yaml"
 	manifesteFichier = "fichier.yaml"
 )
 
-// dateZip est la date des entrées des archives de scripts : fixe, pour
-// qu'un même script donne toujours la même archive, donc la même empreinte.
+// dateZip is the date of the entries of the script archives: fixed, so
+// that the same script always gives the same archive, hence the same hash.
 var dateZip = time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
 
-// lu est un élément lu dans le dossier extrait d'une source.
+// lu is an element read in a source's extracted folder.
 type lu struct {
 	Type      string // "script" | "fichier"
-	Chemin    string // relatif à la racine du dépôt : dossier d'un script, fichier d'une configuration
-	Dossier   string // dossier d'affichage : cisco/ios
+	Chemin    string // relative to the repository root: a script's folder, a configuration's file
+	Dossier   string // display folder: cisco/ios
 	Nom       string
 	Version   string
 	Manifeste string
-	Fichier   string // nom du fichier d'une configuration
+	Fichier   string // file name of a configuration
 	Taille    int64
 	SHA512    string
 	MD5       string
-	zip       []byte // archive d'import d'un script
-	disque    string // chemin du fichier d'une configuration
+	zip       []byte // import archive of a script
+	disque    string // path of a configuration's file
 }
 
-// contenu ouvre le contenu stocké de l'élément : l'archive zip d'un script,
-// le fichier d'une configuration.
+// contenu opens the element's stored content: the zip archive of a
+// script, the file of a configuration.
 func (e *lu) contenu() (io.ReadCloser, error) {
 	if e.Type == "script" {
 		return io.NopCloser(bytes.NewReader(e.zip)), nil
@@ -71,7 +71,7 @@ func (e *lu) contenu() (io.ReadCloser, error) {
 	return os.Open(e.disque)
 }
 
-// compteur compte les octets lus.
+// compteur counts the bytes read.
 type compteur struct {
 	r io.Reader
 	n int64
@@ -83,10 +83,10 @@ func (c *compteur) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// extraire décompresse l'archive tar.gz r dans dest, qui doit exister :
-// premier niveau retiré ; chemins absolus, « .. », liens, fichiers
-// spéciaux, doublons et dépassements de bornes refusés. Une erreur arrête
-// tout : dest peut alors contenir un début d'extraction, jamais rien au-dehors.
+// extraire decompresses tar.gz archive r into dest, which must exist:
+// first level removed; absolute paths, "..", links, special files,
+// duplicates and bound overruns refused. An error stops everything: dest
+// may then contain a partial extraction, never anything outside.
 func extraire(r io.Reader, dest string) error {
 	c := &compteur{r: r}
 	tropGrosse := fmt.Errorf("archive de plus de %d Mio", maxArchive>>20)
@@ -138,7 +138,7 @@ func extraire(r io.Reader, dest string) error {
 			}
 			mode := os.FileMode(0o600)
 			if h.Mode&0o111 != 0 {
-				mode = 0o700 // exécutable d'un script
+				mode = 0o700 // a script's executable
 			}
 			if err := ecrireFichier(cible, rel, mode, tr); err != nil {
 				return err
@@ -149,7 +149,7 @@ func extraire(r io.Reader, dest string) error {
 			return fmt.Errorf("fichier spécial refusé dans l'archive : %q", h.Name)
 		}
 	}
-	// La fin du flux gzip compte aussi dans la taille de l'archive.
+	// The end of the gzip stream also counts in the archive's size.
 	if _, err := io.Copy(io.Discard, io.LimitReader(gz, maxArchive)); err != nil {
 		return fmt.Errorf("archive tar.gz illisible : %v", err)
 	}
@@ -159,7 +159,8 @@ func extraire(r io.Reader, dest string) error {
 	return nil
 }
 
-// ecrireFichier crée cible, qui ne doit pas exister, avec le contenu de r.
+// ecrireFichier creates cible, which must not exist, with the content of
+// r.
 func ecrireFichier(cible, rel string, mode os.FileMode, r io.Reader) error {
 	if err := os.MkdirAll(filepath.Dir(cible), 0o700); err != nil {
 		return err
@@ -178,9 +179,9 @@ func ecrireFichier(cible, rel string, mode os.FileMode, r io.Reader) error {
 	return f.Close()
 }
 
-// sousRacine rend le nom d'une entrée sans son premier niveau ("" pour le
-// dossier racine lui-même), et faux si le chemin est refusé : absolu,
-// « .. », « . » ou composant vide, barre oblique inverse, octet nul.
+// sousRacine returns an entry's name without its first level ("" for the
+// root folder itself), and false if the path is refused: absolute, "..",
+// "." or empty component, backslash, null byte.
 func sousRacine(nom string) (string, bool) {
 	if nom == "" || strings.ContainsAny(nom, "\\\x00") || strings.HasPrefix(nom, "/") {
 		return "", false
@@ -194,14 +195,14 @@ func sousRacine(nom string) (string, bool) {
 	return strings.Join(parties[1:], "/"), true
 }
 
-// enteteDepot est relais-library.yaml.
+// enteteDepot is relais-library.yaml.
 type enteteDepot struct {
 	Format      int    `yaml:"format"`
 	Nom         string `yaml:"nom"`
 	Description string `yaml:"description"`
 }
 
-// manifesteFichierLu est le fichier.yaml d'une configuration.
+// manifesteFichierLu is the fichier.yaml of a configuration.
 type manifesteFichierLu struct {
 	Nom           string       `yaml:"nom"`
 	Fichier       string       `yaml:"fichier"`
@@ -210,7 +211,7 @@ type manifesteFichierLu struct {
 	Notes         string       `yaml:"notes"`
 }
 
-// listeOuTexte accepte une liste YAML ou un texte seul.
+// listeOuTexte accepts a YAML list or a single text.
 type listeOuTexte []string
 
 func (l *listeOuTexte) UnmarshalYAML(n *yaml.Node) error {
@@ -226,7 +227,7 @@ func (l *listeOuTexte) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-// lireYAML lit un petit fichier YAML.
+// lireYAML reads a small YAML file.
 func lireYAML(chemin string) ([]byte, error) {
 	f, err := os.Open(chemin)
 	if err != nil {
@@ -243,7 +244,7 @@ func lireYAML(chemin string) ([]byte, error) {
 	return b, nil
 }
 
-// lireEntete valide relais-library.yaml à la racine.
+// lireEntete validates relais-library.yaml at the root.
 func lireEntete(racine string) error {
 	b, err := lireYAML(filepath.Join(racine, manifesteDepot))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -272,15 +273,16 @@ func lireEntete(racine string) error {
 	return nil
 }
 
-// lire lit le dépôt extrait dans racine. err est fatale (relais-library.yaml
-// absent ou invalide) ; errs liste les éléments ignorés et les fichiers
-// refusés, chaque erreur préfixée du chemin fautif.
+// lire reads the repository extracted in racine. err is fatal
+// (relais-library.yaml missing or invalid); errs lists the ignored
+// elements and the refused files, each error prefixed with the faulty
+// path.
 func lire(racine string) (elements []lu, errs []error, err error) {
 	if err := lireEntete(racine); err != nil {
 		return nil, nil, err
 	}
 	slugs := map[string]string{}
-	element := "" // dossier de l'élément en cours : rien n'y est cherché d'autre
+	element := "" // folder of the current element: nothing else is looked for in it
 	err = filepath.WalkDir(racine, func(chemin string, e fs.DirEntry, err error) error {
 		rel, _ := filepath.Rel(racine, chemin)
 		rel = filepath.ToSlash(rel)
@@ -328,7 +330,7 @@ func lire(racine string) (elements []lu, errs []error, err error) {
 	return elements, errs, err
 }
 
-// fautes préfixe chaque ligne des erreurs de err par ou.
+// fautes prefixes each line of err's errors with ou.
 func fautes(ou string, err error) []error {
 	var l []error
 	for _, ligne := range strings.Split(err.Error(), "\n") {
@@ -337,9 +339,9 @@ func fautes(ou string, err error) []error {
 	return l
 }
 
-// lireScript lit le script du dossier : relais.yaml validé par
-// scripts.LireManifeste, exécutable présent, identifiant unique dans le
-// dépôt. Le script est mis dans une archive zip au format d'import.
+// lireScript reads the folder's script: relais.yaml validated by
+// scripts.LireManifeste, executable present, identifier unique in the
+// repository. The script is put into a zip archive in the import format.
 func lireScript(dossier, rel string, slugs map[string]string) (lu, []error) {
 	ou := rel + "/" + manifesteScript
 	brut, err := lireYAML(filepath.Join(dossier, manifesteScript))
@@ -373,8 +375,8 @@ func lireScript(dossier, rel string, slugs map[string]string) (lu, []error) {
 	return l, nil
 }
 
-// zipper met les fichiers réguliers du dossier dans une archive zip, sous
-// le dossier racine slug, dans l'ordre des noms et à date fixe.
+// zipper puts the folder's regular files into a zip archive, under the
+// root folder slug, in name order and at a fixed date.
 func zipper(dossier, slug string) ([]byte, error) {
 	var b bytes.Buffer
 	zw := zip.NewWriter(&b)
@@ -410,9 +412,9 @@ func zipper(dossier, slug string) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// lireFichier lit la configuration du dossier : fichier.yaml (nom,
-// fichier, type obligatoires ; compatibilite, notes facultatifs) et son
-// fichier, à côté de lui.
+// lireFichier reads the folder's configuration: fichier.yaml (nom,
+// fichier, type mandatory; compatibilite, notes optional) and its file,
+// next to it.
 func lireFichier(dossier, rel string) (lu, []error) {
 	ou := rel + "/" + manifesteFichier
 	brut, err := lireYAML(filepath.Join(dossier, manifesteFichier))
@@ -461,7 +463,7 @@ func lireFichier(dossier, rel string) (lu, []error) {
 	return l, nil
 }
 
-// empreintes rend la taille, le SHA-512 et le MD5 de r.
+// empreintes returns the size, the SHA-512 and the MD5 of r.
 func empreintes(r io.Reader) (int64, string, string, error) {
 	s, m := sha512.New(), md5.New()
 	n, err := io.Copy(io.MultiWriter(s, m), r)
@@ -470,9 +472,9 @@ func empreintes(r io.Reader) (int64, string, string, error) {
 
 func hexa(h hash.Hash) string { return hex.EncodeToString(h.Sum(nil)) }
 
-// VerifierDossier vérifie un dossier de source, comme une synchronisation
-// le ferait de son archive extraite, et rend les erreurs trouvées ; nil si
-// le dossier est valide. Sert à `relais-hub check-library <dossier>`.
+// VerifierDossier checks a source folder, as a synchronisation would do
+// with its extracted archive, and returns the errors found; nil if the
+// folder is valid. Serves `relais-hub check-library <dossier>`.
 func VerifierDossier(dossier string) []error {
 	_, errs, err := lire(dossier)
 	if err != nil {

@@ -22,8 +22,8 @@ const castLocal = `{"version":2,"width":80,"height":24,"timestamp":1796227200,"t
 [0.100000,"o","SW-ATELIER>"]
 `
 
-// jetonBoitier donne au boîtier 1 un jeton d'agent, et à Marc son
-// identifiant de technicien, tel que le boîtier le connaît.
+// jetonBoitier gives box 1 an agent token, and Marc his technician
+// credential, as the box knows it.
 func jetonBoitier(t *testing.T, d *app.Deps) string {
 	t.Helper()
 	if _, err := d.DB.Exec(`UPDATE utilisateurs SET identifiant = 'marc' WHERE id = 2`); err != nil {
@@ -35,7 +35,7 @@ func jetonBoitier(t *testing.T, d *app.Deps) string {
 	return "jeton-relais-01"
 }
 
-// requeteDepot construit un dépôt multipart.
+// requeteDepot builds a multipart drop.
 func requeteDepot(t *testing.T, jeton string, m agentproto.SessionLocale, cast []byte) *http.Request {
 	t.Helper()
 	var corps bytes.Buffer
@@ -79,7 +79,7 @@ func TestDepotSession(t *testing.T) {
 		octets != metaMarc.Octets || technicien != "marc" {
 		t.Errorf("ligne : boîtier %d port %s par %v %d→%d %d %s", boitier, port, ouvertePar, debut, fin, octets, technicien)
 	}
-	// Chiffré sur le disque, relu en clair par la page du J1.
+	// Encrypted on disk, read back in clear by the J1 page.
 	brut, err := os.ReadFile(filepath.Join(d.Cfg.Donnees, chemin))
 	if err != nil || bytes.Contains(brut, []byte("SW-ATELIER")) {
 		t.Fatalf("fichier %s : %v, en clair : %v", chemin, err, bytes.Contains(brut, []byte("SW-ATELIER")))
@@ -89,7 +89,8 @@ func TestDepotSession(t *testing.T) {
 		t.Fatalf("relecture : %d %q", w.Code, w.Body.String())
 	}
 
-	// Le même dépôt rejoué (201 perdu en route) ne double pas la session.
+	// The same drop replayed (201 lost on the way) does not double the
+	// session.
 	if w := deposer(d, requeteDepot(t, jeton, metaMarc, []byte(castLocal))); w.Code != http.StatusCreated {
 		t.Fatalf("second dépôt : %d", w.Code)
 	}
@@ -99,7 +100,7 @@ func TestDepotSession(t *testing.T) {
 		t.Errorf("%d sessions déposées, 1 attendue", n)
 	}
 
-	// Un identifiant inconnu du hub : session gardée, sans utilisateur.
+	// A credential unknown to the hub: session kept, without a user.
 	inconnu := metaMarc
 	inconnu.UtilisateurID, inconnu.Identifiant, inconnu.Debut = 99, "fantome", metaMarc.Debut+3600
 	inconnu.Fin = inconnu.Debut + 60
@@ -122,8 +123,8 @@ func TestDepotSansJeton(t *testing.T) {
 			t.Errorf("jeton %q : %d %q", jeton, w.Code, w.Body.String())
 		}
 	}
-	// Boîtier révoqué : refusé aussi, avec {"erreur":"revoque"} comme la
-	// passerelle, pour que l'agent se déprovisionne.
+	// Revoked box: refused too, with {"erreur":"revoque"} like the gateway,
+	// so that the agent deprovisions itself.
 	d.DB.Exec(`UPDATE boitiers SET revoque_le = 1 WHERE id = 1`)
 	if w := deposer(d, requeteDepot(t, "jeton-relais-01", metaMarc, []byte(castLocal))); w.Code != http.StatusUnauthorized ||
 		strings.TrimSpace(w.Body.String()) != `{"erreur":"revoque"}` || w.Header().Get("Content-Type") != "application/json" {

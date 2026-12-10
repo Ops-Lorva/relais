@@ -8,10 +8,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/scripts"
 )
 
-// erreursSources : erreurs d'une synchronisation gardées en français dans
-// la colonne erreur (une faute par ligne, après le chemin qui la préfixe)
-// et dans le détail du journal, même texte que dans le code ; les fautes
-// d'un relais.yaml viennent de scripts.ErreursManifeste.
+// erreursSources: synchronisation errors kept in French in the erreur
+// column (one fault per line, after the path that prefixes it) and in the
+// log detail, same text as in the code; the faults of a relais.yaml come
+// from scripts.ErreursManifeste.
 var erreursSources = []i18n.Erreur{
 	// extraire
 	{Format: "archive de plus de %d Mio une fois décompressée", Cle: "sources.failure.uncompressed_too_large"},
@@ -65,6 +65,6 @@ func init() {
 	})
 }
 
-// traduireErreur rend erreur (colonne erreur, une faute par ligne) dans
-// langue ; ce qui n'est pas reconnu passe tel quel.
+// traduireErreur returns erreur (erreur column, one fault per line) in
+// langue; what is not recognised passes as is.
 func traduireErreur(langue, erreur string) string { return erreurs.Traduire(langue, erreur) }

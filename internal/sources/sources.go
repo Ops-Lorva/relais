@@ -1,10 +1,10 @@
-// Package sources lit les dépôts de scripts et de configurations déclarés
-// sur le hub et les présente en lecture seule.
+// Package sources reads the script and configuration repositories
+// declared on the hub and presents them read-only.
 //
-// Une source est un dépôt GitHub (public, ou privé par jeton) ou une
-// archive tar.gz servie en HTTPS. Sa synchronisation n'écrase jamais rien :
-// un élément nouveau ou changé ajoute une ligne, un élément absent est
-// marqué disparu.
+// A source is a GitHub repository (public, or private by token) or a
+// tar.gz archive served over HTTPS. Its synchronisation never overwrites
+// anything: a new or changed element adds a row, an absent element is
+// marked gone.
 package sources
 
 import (
@@ -28,7 +28,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/rangement"
 )
 
-// Source est un dépôt de scripts et de configurations déclaré sur le hub.
+// Source is a script and configuration repository declared on the hub.
 type Source struct {
 	ID                                    int64
 	Nom, Type, Depot, Ref, URL, EnteteNom string
@@ -40,10 +40,10 @@ type Source struct {
 	SecretDefini                          bool
 }
 
-// Element est un script ou un fichier lu dans une source.
+// Element is a script or a file read in a source.
 type Element struct {
 	ID, SourceID                  int64
-	Source                        string // nom de la source
+	Source                        string // source name
 	Type                          string // "script" | "fichier"
 	Chemin, Dossier, Nom, Version string
 	Taille                        int64
@@ -51,23 +51,23 @@ type Element struct {
 	Manifeste                     string
 }
 
-// Intervalles de synchronisation périodique.
+// Periodic synchronisation intervals.
 const (
 	IntervalleDefaut = 6 * time.Hour
 	IntervalleMin    = 15 * time.Minute
 )
 
-// ErrSaisie est une saisie refusée ; Cle est la clé de traduction du
-// message, à afficher tel quel.
+// ErrSaisie is a refused input; Cle is the translation key of the
+// message, to display as is.
 type ErrSaisie struct{ Cle string }
 
 func (e *ErrSaisie) Error() string { return e.Cle }
 
-// ErrOfficielle signale une modification de la source officielle, qui se
-// désactive mais ne se modifie pas.
+// ErrOfficielle signals a modification of the official source, which can
+// be disabled but not modified.
 var ErrOfficielle = &ErrSaisie{"sources.error.official"}
 
-// ErrIntrouvable signale une source ou un élément inconnu.
+// ErrIntrouvable signals an unknown source or element.
 var ErrIntrouvable = errors.New("source ou élément introuvable")
 
 var (
@@ -76,7 +76,7 @@ var (
 	motifEntete = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 )
 
-// colonnes est la liste des colonnes lues par scanner.
+// colonnes is the list of columns read by scanner.
 const colonnes = `id, nom, type, IFNULL(depot, ''), ref, IFNULL(url, ''), IFNULL(entete_nom, ''), officielle, active,
 	intervalle, IFNULL(revision, ''), IFNULL(synchro_le, 0), IFNULL(erreur, ''), secret IS NOT NULL AND length(secret) > 0`
 
@@ -89,7 +89,7 @@ func scanner(sc interface{ Scan(...any) error }) (Source, error) {
 	return s, err
 }
 
-// Lister rend toutes les sources, l'officielle d'abord, puis par nom.
+// Lister returns all the sources, the official one first, then by name.
 func Lister(ctx context.Context, d *app.Deps) ([]Source, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT `+colonnes+` FROM sources ORDER BY officielle DESC, nom, id`)
 	if err != nil {
@@ -107,7 +107,7 @@ func Lister(ctx context.Context, d *app.Deps) ([]Source, error) {
 	return l, rows.Err()
 }
 
-// lireSource rend la source id et son secret déchiffré.
+// lireSource returns source id and its decrypted secret.
 func lireSource(ctx context.Context, d *app.Deps, id int64) (Source, string, error) {
 	s, err := scanner(d.DB.QueryRowContext(ctx, `SELECT `+colonnes+` FROM sources WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -130,7 +130,7 @@ func lireSource(ctx context.Context, d *app.Deps, id int64) (Source, string, err
 	return s, string(clair), nil
 }
 
-// valider normalise et contrôle une source saisie.
+// valider normalises and checks an entered source.
 func valider(s *Source, secret string) error {
 	s.Nom = strings.TrimSpace(s.Nom)
 	s.Depot = strings.TrimSpace(s.Depot)
@@ -179,7 +179,7 @@ func valider(s *Source, secret string) error {
 	return nil
 }
 
-// sceller rend le secret scellé, nil s'il est vide.
+// sceller returns the sealed secret, nil if it is empty.
 func sceller(d *app.Deps, secret string) ([]byte, error) {
 	if secret == "" {
 		return nil, nil
@@ -194,7 +194,8 @@ func ecrireJournal(ctx context.Context, d *app.Deps, u *app.Utilisateur, action,
 	return journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, action, detail)
 }
 
-// resume décrit une source au journal : nom et dépôt ou URL, sans secret.
+// resume describes a source for the log: name and repository or URL,
+// without a secret.
 func resume(s Source) string {
 	if s.Type == "github" {
 		return s.Nom + " · " + s.Depot + "@" + s.Ref
@@ -202,8 +203,9 @@ func resume(s Source) string {
 	return s.Nom + " · " + sansRequete(s.URL)
 }
 
-// Ajouter déclare une source ; secret est le jeton GitHub ou la valeur de
-// l'en-tête, scellé en base. Rend *ErrSaisie si la saisie est refusée.
+// Ajouter declares a source; secret is the GitHub token or the header's
+// value, sealed in the database. Returns *ErrSaisie if the input is
+// refused.
 func Ajouter(ctx context.Context, d *app.Deps, u *app.Utilisateur, s Source, secret string) (int64, error) {
 	if err := valider(&s, secret); err != nil {
 		return 0, err
@@ -230,8 +232,8 @@ func Ajouter(ctx context.Context, d *app.Deps, u *app.Utilisateur, s Source, sec
 	return id, ecrireJournal(ctx, d, u, "journal.source_added", resume(s))
 }
 
-// Modifier change une source ; un secret vide le laisse inchangé. La
-// source officielle ne se modifie pas (ErrOfficielle).
+// Modifier changes a source; an empty secret leaves it unchanged. The
+// official source cannot be modified (ErrOfficielle).
 func Modifier(ctx context.Context, d *app.Deps, u *app.Utilisateur, s Source, secret string) error {
 	ancienne, _, err := lireSource(ctx, d, s.ID)
 	if err != nil {
@@ -260,12 +262,13 @@ func Modifier(ctx context.Context, d *app.Deps, u *app.Utilisateur, s Source, se
 	return ecrireJournal(ctx, d, u, "journal.source_changed", resume(s))
 }
 
-// Desactiver retire une source du catalogue ; ses éléments restent en base.
+// Desactiver removes a source from the catalog; its elements stay in the
+// database.
 func Desactiver(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) error {
 	return activer(ctx, d, u, id, false)
 }
 
-// Reactiver remet une source désactivée dans le catalogue.
+// Reactiver puts a disabled source back into the catalog.
 func Reactiver(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) error {
 	return activer(ctx, d, u, id, true)
 }
@@ -291,9 +294,9 @@ func activer(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, act
 	return ecrireJournal(ctx, d, u, action, resume(s))
 }
 
-// Elements rend les éléments présents des sources actives, du type donné
-// ("script", "fichier", "" pour les deux), triés par source puis dossier
-// et nom.
+// Elements returns the present elements of the active sources, of the
+// given type ("script", "fichier", "" for both), sorted by source then
+// folder and name.
 func Elements(ctx context.Context, d *app.Deps, typ string) ([]Element, error) {
 	rows, err := d.DB.QueryContext(ctx,
 		`SELECT e.id, e.source_id, s.nom, e.type, e.chemin, IFNULL(e.nom, ''), IFNULL(e.version, ''), IFNULL(e.taille, 0),
@@ -306,7 +309,7 @@ func Elements(ctx context.Context, d *app.Deps, typ string) ([]Element, error) {
 	}
 	defer rows.Close()
 	var l []Element
-	rang := map[int64]int{} // ordre des sources, donné par la requête
+	rang := map[int64]int{} // order of the sources, given by the query
 	for rows.Next() {
 		var e Element
 		if err := rows.Scan(&e.ID, &e.SourceID, &e.Source, &e.Type, &e.Chemin, &e.Nom, &e.Version, &e.Taille,
@@ -329,9 +332,8 @@ func Elements(ctx context.Context, d *app.Deps, typ string) ([]Element, error) {
 	return l, nil
 }
 
-// dossierElement rend le dossier d'affichage d'un élément d'après son
-// chemin : celui d'un script est son dossier, celui d'un fichier le
-// dossier de sa configuration.
+// dossierElement returns an element's display folder from its path: a
+// script's is its folder, a file's the folder of its configuration.
 func dossierElement(typ, chemin string) string {
 	if typ == "fichier" {
 		chemin = path.Dir(chemin)
@@ -339,7 +341,7 @@ func dossierElement(typ, chemin string) string {
 	return rangement.Dossier(chemin)
 }
 
-// lecteurChiffre déchiffre un fichier ouvert et le ferme avec lui.
+// lecteurChiffre decrypts an open file and closes it with itself.
 type lecteurChiffre struct {
 	io.Reader
 	f *os.File
@@ -347,9 +349,9 @@ type lecteurChiffre struct {
 
 func (l lecteurChiffre) Close() error { return l.f.Close() }
 
-// Ouvrir rend le contenu d'un élément, même disparu ou d'une source
-// désactivée : l'archive zip d'un script (format d'import du jalon 1), le
-// fichier en clair d'une configuration.
+// Ouvrir returns an element's content, even gone or from a disabled
+// source: a script's zip archive (milestone 1 import format), a
+// configuration's file in clear.
 func Ouvrir(ctx context.Context, d *app.Deps, elementID int64) (io.ReadCloser, Element, error) {
 	var e Element
 	var donnees string
@@ -380,10 +382,10 @@ func Ouvrir(ctx context.Context, d *app.Deps, elementID int64) (io.ReadCloser, E
 	return lecteurChiffre{r, f}, e, nil
 }
 
-// revisionVide est la révision notée pour un dépôt GitHub sans commit ;
-// elle ne peut pas être un SHA.
+// revisionVide is the revision recorded for a GitHub repository without a
+// commit; it cannot be a SHA.
 const revisionVide = "vide"
 
-// Vide dit si la dernière synchronisation a trouvé un dépôt GitHub sans
-// commit.
+// Vide says whether the last synchronisation found a GitHub repository
+// without a commit.
 func (s Source) Vide() bool { return s.Type == "github" && s.Revision == revisionVide }

@@ -21,30 +21,30 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// TestMain détourne l'API GitHub vers une adresse locale fermée : aucun
-// test n'atteint le vrai GitHub, même par oubli d'un faux serveur.
+// TestMain diverts the GitHub API to a closed local address: no test
+// reaches the real GitHub, even by forgetting a fake server.
 func TestMain(m *testing.M) {
 	apiGitHub = "https://127.0.0.1:1"
 	hotesGitHub = []string{"127.0.0.1:1"}
 	os.Exit(m.Run())
 }
 
-// fauxGitHub imite l'API GitHub : révision courante d'une branche, puis
-// archive par redirection vers codeload (ici, un second serveur au besoin).
+// fauxGitHub imitates the GitHub API: current revision of a branch, then
+// archive by redirect to codeload (here, a second server if needed).
 type fauxGitHub struct {
 	api, codeload *httptest.Server
 
 	mu        sync.Mutex
 	revision  string
 	archive   []byte
-	vide      bool                // dépôt sans commit : 409 sur commits/{ref}
-	revisions int                 // appels à commits/{ref}
-	archives  int                 // téléchargements de l'archive
-	jetons    map[string][]string // chemin → en-têtes Authorization reçus
+	vide      bool                // repository without a commit: 409 on commits/{ref}
+	revisions int                 // calls to commits/{ref}
+	archives  int                 // downloads of the archive
+	jetons    map[string][]string // path → Authorization headers received
 }
 
-// nouveauFauxGitHub démarre le faux GitHub ; separe met codeload sur un
-// autre hôte que l'API.
+// nouveauFauxGitHub starts the fake GitHub; separe puts codeload on a
+// host other than the API.
 func nouveauFauxGitHub(t *testing.T, separe bool) *fauxGitHub {
 	t.Helper()
 	g := &fauxGitHub{jetons: map[string][]string{}}
@@ -64,7 +64,7 @@ func nouveauFauxGitHub(t *testing.T, separe bool) *fauxGitHub {
 		rev, vide := g.revision, g.vide
 		g.mu.Unlock()
 		if vide {
-			// Corps renvoyé par GitHub pour un dépôt sans commit.
+			// Body returned by GitHub for a repository without a commit.
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			w.WriteHeader(http.StatusConflict)
 			io.WriteString(w, `{"message":"Git Repository is empty.","documentation_url":"https://docs.github.com/rest/commits/commits#get-a-commit","status":"409"}`)
@@ -116,14 +116,15 @@ func (g *fauxGitHub) publier(rev string, archive []byte) {
 	g.revision, g.archive, g.vide = rev, archive, false
 }
 
-// vider rend le dépôt vide : plus aucun commit.
+// vider makes the repository empty: no commit any more.
 func (g *fauxGitHub) vider() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.vide = true
 }
 
-// officielle rend l'id de la source officielle, insérée par la migration.
+// officielle returns the id of the official source, inserted by the
+// migration.
 func officielle(t *testing.T, d *app.Deps) int64 {
 	t.Helper()
 	var id int64
@@ -133,7 +134,7 @@ func officielle(t *testing.T, d *app.Deps) int64 {
 	return id
 }
 
-// presents rend, par chemin, les éléments non disparus de la source.
+// presents returns, by path, the source's elements that are not gone.
 func presents(t *testing.T, d *app.Deps, source int64) map[string]Element {
 	t.Helper()
 	tous, err := Elements(context.Background(), d, "")
@@ -183,7 +184,7 @@ func TestSynchroniserOfficielle(t *testing.T) {
 		t.Errorf("source : %+v", src)
 	}
 
-	// Le fichier se rouvre en clair ; le script, en zip au format d'import.
+	// The file reopens in clear; the script, as a zip in the import format.
 	rc, e, err := Ouvrir(context.Background(), d, f.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -214,7 +215,7 @@ func TestSynchroniserOfficielle(t *testing.T) {
 		t.Error("run.sh a perdu son droit d'exécution")
 	}
 
-	// Stocké chiffré : aucun fichier de données ne contient le texte clair.
+	// Stored encrypted: no data file contains the clear text.
 	filepath.WalkDir(filepath.Join(d.Cfg.Donnees, "sources"), func(chemin string, e os.DirEntry, err error) error {
 		if err == nil && strings.HasSuffix(chemin, ".rlv") {
 			brut, _ := os.ReadFile(chemin)
@@ -300,7 +301,7 @@ func TestNouvelleRevision(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM source_elements WHERE id = ? AND revision = 'bbbb2222'`, nouveau.ID); n != 1 {
 		t.Error("révision de la nouvelle ligne")
 	}
-	// L'ancienne version reste lisible.
+	// The old version stays readable.
 	rc, _, err := Ouvrir(context.Background(), d, ancien.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -310,7 +311,7 @@ func TestNouvelleRevision(t *testing.T) {
 
 func TestJetonEnvoyeAuSeulGitHub(t *testing.T) {
 	d := apptest.Deps(t)
-	g := nouveauFauxGitHub(t, true) // codeload sur un autre hôte, non autorisé
+	g := nouveauFauxGitHub(t, true) // codeload on another host, not allowed
 	g.publier("aaaa1111", targzDossier(t, "testdata/catalogue", "depot"))
 	admin := admin(t, d)
 	id, err := Ajouter(context.Background(), d, admin, Source{Nom: "Privée", Type: "github", Depot: "Ops-Lorva/relais-library", Ref: "main"}, "jeton-tres-secret")
@@ -335,7 +336,8 @@ func TestJetonEnvoyeAuSeulGitHub(t *testing.T) {
 		t.Errorf("archive non suivie : %v", g.jetons)
 	}
 
-	// Le même hôte que l'API (codeload.github.com en vrai) reçoit le jeton.
+	// The same host as the API (codeload.github.com in reality) receives the
+	// token.
 	g2 := nouveauFauxGitHub(t, false)
 	g2.publier("cccc3333", targzDossier(t, "testdata/catalogue", "depot"))
 	if err := Synchroniser(context.Background(), d, id); err != nil {
@@ -438,7 +440,7 @@ func TestEchecGardeLesElements(t *testing.T) {
 	cas := map[string][]byte{
 		"bbbb2222": targz(t, []entree{{nom: "depot/../x", contenu: []byte("x")}}),
 		"cccc3333": []byte("pas une archive"),
-		"dddd4444": targz(t, []entree{{nom: "depot/README.md", contenu: []byte("x")}}), // sans relais-library.yaml
+		"dddd4444": targz(t, []entree{{nom: "depot/README.md", contenu: []byte("x")}}), // without relais-library.yaml
 	}
 	for rev, a := range cas {
 		g.publier(rev, a)
@@ -456,12 +458,12 @@ func TestEchecGardeLesElements(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.source_sync_failed'`); n != 3 {
 		t.Errorf("%d échecs journalisés", n)
 	}
-	// Le serveur ne répond plus : même chose.
+	// The server no longer answers: same thing.
 	g.api.Close()
 	if err := Synchroniser(context.Background(), d, id); err == nil || len(presents(t, d, id)) != 2 {
 		t.Errorf("serveur absent : %v", err)
 	}
-	// Une nouvelle révision valide efface l'erreur.
+	// A new valid revision clears the error.
 	g2 := nouveauFauxGitHub(t, false)
 	g2.publier("eeee5555", targzDossier(t, "testdata/catalogue", "depot"))
 	if err := Synchroniser(context.Background(), d, id); err != nil {
@@ -542,7 +544,7 @@ func TestSynchroniserDepotLocal(t *testing.T) {
 		t.Error("catalogue vide")
 	}
 
-	// La même archive, en source « archive ».
+	// The same archive, as an "archive" source.
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(archive) }))
 	defer srv.Close()
 	racinesTLS = x509.NewCertPool()
@@ -559,7 +561,7 @@ func TestSynchroniserDepotLocal(t *testing.T) {
 	}
 }
 
-// admin crée un admin et le rend.
+// admin creates an admin and returns it.
 func admin(t *testing.T, d *app.Deps) *app.Utilisateur {
 	t.Helper()
 	res, err := d.DB.Exec(`INSERT INTO utilisateurs (email, nom, role, mdp_hash, cree_le) VALUES ('admin@example.test', 'Léa', 'admin', 'x', ?)`, time.Now().Unix())
@@ -577,7 +579,7 @@ func TestDemarrerSynchroniseLesSourcesEchues(t *testing.T) {
 	ancienDelai, ancienPas := premierDelai, pas
 	t.Cleanup(func() { premierDelai, pas = ancienDelai, ancienPas })
 	premierDelai, pas = 10*time.Millisecond, 10*time.Millisecond
-	// Une source désactivée n'est pas synchronisée.
+	// A disabled source is not synchronised.
 	desactivee, err := Ajouter(context.Background(), d, nil, Source{Nom: "Autre", Type: "github", Depot: "Ops-Lorva/relais-library"}, "")
 	if err != nil {
 		t.Fatal(err)
@@ -591,7 +593,7 @@ func TestDemarrerSynchroniseLesSourcesEchues(t *testing.T) {
 	for sourceDe(t, d, officielle(t, d)).Revision == "" && time.Now().Before(limite) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	time.Sleep(50 * time.Millisecond) // plusieurs pas : l'intervalle n'est pas écoulé
+	time.Sleep(50 * time.Millisecond) // several steps: the interval has not elapsed
 	fin()
 	<-fini
 	if s := sourceDe(t, d, officielle(t, d)); s.Revision != "aaaa1111" {
@@ -628,7 +630,7 @@ func TestDepotVide(t *testing.T) {
 		t.Errorf("%d échecs journalisés", n)
 	}
 
-	// Des éléments déjà connus disparaissent quand le dépôt se vide.
+	// Already known elements disappear when the repository empties.
 	g.publier("aaaa1111", targzDossier(t, "testdata/catalogue", "depot"))
 	if err := Synchroniser(context.Background(), d, id); err != nil {
 		t.Fatal(err)
@@ -644,7 +646,7 @@ func TestDepotVide(t *testing.T) {
 		t.Errorf("après vidage : %+v, %d éléments", s, len(presents(t, d, id)))
 	}
 
-	// La page le dit.
+	// The page says so.
 	w := page(t, d)(admin(t, d), "GET", "/settings/sources", nil)
 	if corps := w.Body.String(); !strings.Contains(corps, "dépôt vide") || !strings.Contains(corps, "0 script") {
 		t.Errorf("page sans « dépôt vide »")
@@ -667,13 +669,13 @@ func TestEchecRepeteJournaliseUneFois(t *testing.T) {
 	if n := echecs(); n != 1 {
 		t.Errorf("même échec deux fois : %d journalisés, 1 attendu", n)
 	}
-	// Une autre erreur se journalise.
+	// Another error is logged.
 	g.publier("bbbb2222", targz(t, []entree{{nom: "depot/README.md", contenu: []byte("x")}}))
 	Synchroniser(context.Background(), d, id)
 	if n := echecs(); n != 2 {
 		t.Errorf("erreur changée : %d journalisés, 2 attendus", n)
 	}
-	// Retour à OK, puis de nouveau le même échec : nouvelle notification.
+	// Back to OK, then the same failure again: new notification.
 	g.publier("cccc3333", targzDossier(t, "testdata/catalogue", "depot"))
 	if err := Synchroniser(context.Background(), d, id); err != nil {
 		t.Fatal(err)

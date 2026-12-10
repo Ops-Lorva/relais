@@ -14,30 +14,30 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// Dossiers des sources sous RELAIS_DATA_DIR.
+// Source folders under RELAIS_DATA_DIR.
 const (
 	dossierSources  = "sources"
-	dossierTravail  = "sources/travail"  // extractions en cours
-	dossierExtraits = "sources/extraits" // extractions terminées, gardées
+	dossierTravail  = "sources/travail"  // extractions in progress
+	dossierExtraits = "sources/extraits" // finished extractions, kept
 )
 
-// maxLignesErreur borne le nombre d'éléments refusés listés dans l'erreur
-// d'une source.
+// maxLignesErreur bounds the number of refused elements listed in a
+// source's error.
 const maxLignesErreur = 20
 
-// present est un élément présent en base pour une source.
+// present is an element present in the database for a source.
 type present struct {
 	id                int64
 	sha512, manifeste string
 }
 
-// bilan compte les changements d'une synchronisation.
+// bilan counts the changes of a synchronisation.
 type bilan struct{ ajoutes, changes, disparus int }
 
-// enregistrer applique la lecture d'une révision à la source : éléments
-// nouveaux ou changés ajoutés (données chiffrées sous
-// <Donnees>/sources/<id>/), éléments changés ou absents marqués disparus,
-// révision et erreur de la source mises à jour. Rien n'est écrasé.
+// enregistrer applies the read of a revision to the source: new or
+// changed elements added (data encrypted under
+// <Donnees>/sources/<id>/), changed or absent elements marked gone, the
+// source's revision and error updated. Nothing is overwritten.
 func enregistrer(ctx context.Context, d *app.Deps, s Source, revision string, lus []lu, refus []error) (b bilan, err error) {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -105,7 +105,7 @@ func enregistrer(ctx context.Context, d *app.Deps, s Source, revision string, lu
 	return b, tx.Commit()
 }
 
-// ajouter insère la ligne d'un élément et écrit ses données chiffrées.
+// ajouter inserts an element's row and writes its encrypted data.
 func ajouter(ctx context.Context, tx *sql.Tx, d *app.Deps, source int64, revision string, maintenant int64, l *lu) error {
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO source_elements (source_id, type, chemin, nom, version, manifeste, taille, sha512, md5, revision, vu_le)
@@ -130,9 +130,9 @@ func ajouter(ctx context.Context, tx *sql.Tx, d *app.Deps, source int64, revisio
 	return ecrireChiffre(d, chemin, src)
 }
 
-// ecrireChiffre chiffre src dans <Donnees>/chemin, par un fichier
-// temporaire du même dossier renommé à la fin. Un fichier déjà présent
-// n'est pas remplacé.
+// ecrireChiffre encrypts src into <Donnees>/chemin, through a temporary
+// file in the same folder renamed at the end. An already present file is
+// not replaced.
 func ecrireChiffre(d *app.Deps, chemin string, src io.Reader) error {
 	final := filepath.Join(d.Cfg.Donnees, filepath.FromSlash(chemin))
 	if _, err := os.Lstat(final); err == nil {
@@ -165,7 +165,7 @@ func ecrireChiffre(d *app.Deps, chemin string, src io.Reader) error {
 	return os.Rename(tmp.Name(), final)
 }
 
-// texteRefus met les éléments refusés en texte, une ligne chacun, au plus
+// texteRefus puts the refused elements into text, one line each, at most
 // maxLignesErreur.
 func texteRefus(refus []error) string {
 	var l []string
@@ -179,7 +179,7 @@ func texteRefus(refus []error) string {
 	return strings.Join(l, "\n")
 }
 
-// dossierExtraction crée le dossier de travail d'une extraction.
+// dossierExtraction creates an extraction's working folder.
 func dossierExtraction(d *app.Deps, source int64) (string, error) {
 	parent := filepath.Join(d.Cfg.Donnees, filepath.FromSlash(dossierTravail))
 	if err := os.MkdirAll(parent, 0o700); err != nil {
@@ -188,9 +188,9 @@ func dossierExtraction(d *app.Deps, source int64) (string, error) {
 	return os.MkdirTemp(parent, strconv.FormatInt(source, 10)+"-*")
 }
 
-// ranger déplace un dossier d'extraction terminé vers
-// <Donnees>/sources/extraits/<source>/<date>-<révision> : il n'est jamais
-// supprimé par le hub.
+// ranger moves a finished extraction folder to
+// <Donnees>/sources/extraits/<source>/<date>-<révision>: it is never
+// deleted by the hub.
 func ranger(d *app.Deps, source int64, travail, revision string) error {
 	parent := filepath.Join(d.Cfg.Donnees, filepath.FromSlash(dossierExtraits), strconv.FormatInt(source, 10))
 	if err := os.MkdirAll(parent, 0o700); err != nil {
@@ -203,8 +203,8 @@ func ranger(d *app.Deps, source int64, travail, revision string) error {
 	return os.Rename(travail, filepath.Join(parent, nom))
 }
 
-// nomSur garde d'une révision les caractères sûrs dans un nom de fichier,
-// au plus 12.
+// nomSur keeps from a revision the characters safe in a file name, at
+// most 12.
 func nomSur(s string) string {
 	var b strings.Builder
 	for _, r := range s {

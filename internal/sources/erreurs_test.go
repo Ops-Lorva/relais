@@ -25,9 +25,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/scripts"
 )
 
-// TestErreursTraduites : les erreurs de synchronisation gardées en base
-// (texte de l'import) s'affichent dans la langue de qui regarde ; le
-// chemin qui préfixe une ligne et les lignes inconnues passent tels quels.
+// TestErreursTraduites: the synchronisation errors kept in the database
+// (import text) are displayed in the viewer's language; the path that
+// prefixes a line and unknown lines pass as is.
 func TestErreursTraduites(t *testing.T) {
 	m, err := manifeste.Lire([]byte("nom: Stockage\npublic: technicien\nexecutable: run.sh\nroles: [inventaire-stockage]\nfamilles: [cisco-ios]\n"))
 	if err != nil {
@@ -56,14 +56,14 @@ func TestErreursTraduites(t *testing.T) {
 	if g := traduireErreur("fr", errRevisionGitHub.Error()); g != "Révision GitHub illisible" {
 		t.Errorf("révision : %q", g)
 	}
-	// Valeurs gardées, message inconnu tel quel.
+	// Kept values, unknown message as is.
 	if g := traduireErreur("en", "a/b.cfg : fichier de plus de 16 Mio\nx : open y: permission denied"); g != "a/b.cfg : file larger than 16 MiB\nx : open y: permission denied" {
 		t.Errorf("valeurs : %q", g)
 	}
 }
 
-// TestPageErreurTraduite : la liste des sources passe l'erreur gardée
-// par traduireErreur.
+// TestPageErreurTraduite: the list of sources passes the kept error
+// through traduireErreur.
 func TestPageErreurTraduite(t *testing.T) {
 	d := apptest.Deps(t)
 	id := officielle(t, d)
@@ -75,9 +75,9 @@ func TestPageErreurTraduite(t *testing.T) {
 	}
 }
 
-// verifierTraductions : chaque ligne, produite par le vrai code, se
-// traduit en anglais et en espagnol (texte changé, aucune clé brute) et se
-// relit en français à l'identique, à la majuscule initiale près.
+// verifierTraductions: each line, produced by the real code, is
+// translated into English and Spanish (text changed, no raw key) and
+// reads back identically in French, give or take the initial capital.
 func verifierTraductions(t *testing.T, messages []string) {
 	t.Helper()
 	for _, m := range messages {
@@ -95,7 +95,7 @@ func verifierTraductions(t *testing.T, messages []string) {
 	}
 }
 
-// lignesDe ajoute aux messages les lignes de chaque erreur.
+// lignesDe adds to the messages the lines of each error.
 func lignesDe(t *testing.T, messages *[]string, errs ...error) {
 	t.Helper()
 	if len(errs) == 0 {
@@ -105,23 +105,23 @@ func lignesDe(t *testing.T, messages *[]string, errs ...error) {
 		if err == nil {
 			t.Fatal("erreur attendue")
 		}
-		// Une ligne, une faute, sauf l'en-tête du dépôt : fautes jointes
-		// par « ; », traduites chacune.
+		// One line, one fault, except the repository header: faults joined by
+		// ";", each translated.
 		for _, l := range strings.Split(texteRefus([]error{err}), "\n") {
 			*messages = append(*messages, strings.Split(l, " ; ")...)
 		}
 	}
 }
 
-// borner donne n à *v jusqu'à la fin du test.
+// borner gives n to *v until the end of the test.
 func borner[T any](t *testing.T, v *T, n T) {
 	vieux := *v
 	*v = n
 	t.Cleanup(func() { *v = vieux })
 }
 
-// TestErreursExtractionTraduites : chaque refus d'une archive de source
-// a sa traduction.
+// TestErreursExtractionTraduites: each refusal of a source archive has
+// its translation.
 func TestErreursExtractionTraduites(t *testing.T) {
 	var messages []string
 	extrait := func(archive []byte) {
@@ -164,8 +164,8 @@ func TestErreursExtractionTraduites(t *testing.T) {
 	verifierTraductions(t, messages)
 }
 
-// TestErreursLectureTraduites : chaque refus de la lecture d'un dépôt
-// (en-tête, éléments, fichiers) a sa traduction.
+// TestErreursLectureTraduites: each refusal of reading a repository
+// (header, elements, files) has its translation.
 func TestErreursLectureTraduites(t *testing.T) {
 	var messages []string
 	fatale := func(racine string) {
@@ -217,7 +217,7 @@ func TestErreursLectureTraduites(t *testing.T) {
 		ecrire(t, filepath.Join(racine, "gros.bin"), strings.Repeat("x", 11<<20+1))
 		ecrire(t, filepath.Join(racine, "configs/a/gros/fichier.yaml"), "nom: G\nfichier: g.bin\ntype: config\n")
 		ecrire(t, filepath.Join(racine, "configs/a/gros/g.bin"), strings.Repeat("x", 11<<20+1))
-		// Script de plus de scripts.TailleMaxArchive une fois zippé.
+		// Script larger than scripts.TailleMaxArchive once zipped.
 		ecrire(t, filepath.Join(racine, "scripts/a/lourd/relais.yaml"), "nom: Lourd\npublic: technicien\n")
 		ecrire(t, filepath.Join(racine, "scripts/a/lourd/run.sh"), "#!/bin/sh\n")
 		for _, n := range []string{"a.bin", "b.bin"} {
@@ -230,8 +230,7 @@ func TestErreursLectureTraduites(t *testing.T) {
 	verifierTraductions(t, messages)
 }
 
-// TestErreursSynchroTraduites : erreurs de téléchargement, de type de
-// source et de stockage.
+// TestErreursSynchroTraduites: download, source type and storage errors.
 func TestErreursSynchroTraduites(t *testing.T) {
 	var messages []string
 	mux := http.NewServeMux()
@@ -260,9 +259,9 @@ func TestErreursSynchroTraduites(t *testing.T) {
 	verifierTraductions(t, messages)
 }
 
-// TestFormatsSourcesDansLaTable : chaque message écrit dans le code des
-// sources est dans la table de traduction : un message ajouté sans
-// traduction fait échouer ce test.
+// TestFormatsSourcesDansLaTable: each message written in the sources code
+// is in the translation table: a message added without a translation
+// makes this test fail.
 func TestFormatsSourcesDansLaTable(t *testing.T) {
 	formats := i18ntest.FormatsDErreur(t, []string{"extraction.go", "github.go", "archive.go", "synchro.go", "stockage.go"})
 	if len(formats) == 0 {
@@ -275,7 +274,7 @@ func TestFormatsSourcesDansLaTable(t *testing.T) {
 	for _, e := range scripts.ErreursManifeste {
 		connus[e.Format] = true
 	}
-	// ErrEnCours et errDepotVide ne sont jamais gardés.
+	// ErrEnCours and errDepotVide are never kept.
 	ignores := map[string]bool{ErrEnCours.Error(): true, errDepotVide.Error(): true}
 	for _, f := range formats {
 		if ignores[f.Cle] || connus[f.Cle] || connus[strings.TrimPrefix(f.Cle, "%s : ")] {
@@ -288,8 +287,8 @@ func TestFormatsSourcesDansLaTable(t *testing.T) {
 	}
 }
 
-// TestJournalEchecTraduit : le détail d'un échec de synchronisation au
-// journal (« nom · erreur ») s'affiche traduit, le nom gardé.
+// TestJournalEchecTraduit: the detail of a synchronisation failure in the
+// log ("nom · erreur") is displayed translated, the name kept.
 func TestJournalEchecTraduit(t *testing.T) {
 	detail := "Officielle · archive tar.gz illisible"
 	for langue, veut := range map[string]string{

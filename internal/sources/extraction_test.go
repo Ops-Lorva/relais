@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// entree est une entrée d'archive de test.
+// entree is a test archive entry.
 type entree struct {
 	nom     string
 	typ     byte
@@ -21,7 +21,7 @@ type entree struct {
 	lien    string
 }
 
-// targz construit une archive tar.gz en mémoire.
+// targz builds a tar.gz archive in memory.
 func targz(t *testing.T, entrees []entree) []byte {
 	t.Helper()
 	var b bytes.Buffer
@@ -57,9 +57,9 @@ func targz(t *testing.T, entrees []entree) []byte {
 	return b.Bytes()
 }
 
-// targzDossier met le dossier dans une archive tar.gz, sous le préfixe
-// donné (premier niveau, comme les archives de GitHub), avec un en-tête
-// global pax comme git archive.
+// targzDossier puts the folder into a tar.gz archive, under the given
+// prefix (first level, like GitHub's archives), with a global pax header
+// like git archive.
 func targzDossier(t *testing.T, dossier, prefixe string) []byte {
 	t.Helper()
 	var b bytes.Buffer
@@ -109,7 +109,7 @@ func targzDossier(t *testing.T, dossier, prefixe string) []byte {
 	return b.Bytes()
 }
 
-// rienDehors vérifie que le parent de dest ne contient que dest.
+// rienDehors checks that dest's parent contains only dest.
 func rienDehors(t *testing.T, parent string) {
 	t.Helper()
 	noms, err := os.ReadDir(parent)
@@ -200,7 +200,7 @@ func TestExtraireRetireLePremierNiveau(t *testing.T) {
 	}
 }
 
-// copier copie le catalogue de test dans un dossier temporaire modifiable.
+// copier copies the test catalog into a modifiable temporary folder.
 func copier(t *testing.T) string {
 	t.Helper()
 	dest := t.TempDir()
@@ -305,7 +305,7 @@ func TestVerifierDossier(t *testing.T) {
 		t.Error("manifeste invalide accepté")
 	}
 
-	// Rôle retiré en 1.0.0 : message clair.
+	// Role removed in 1.0.0: clear message.
 	racine = copier(t)
 	ecrire(t, filepath.Join(racine, "scripts/cisco/ios/stockage/relais.yaml"), "nom: Stockage\npublic: technicien\nexecutable: run.sh\nroles: [inventaire-stockage]\nfamilles: [cisco-ios]\n")
 	ecrire(t, filepath.Join(racine, "scripts/cisco/ios/stockage/run.sh"), "#!/bin/sh\n")
@@ -332,7 +332,7 @@ func TestVerifierDossier(t *testing.T) {
 		t.Errorf("fichier de plus de 16 Mio : %v", errs)
 	}
 
-	// Sans « executable » : run.sh, s'il est dans le dossier.
+	// Without "executable": run.sh, if it is in the folder.
 	racine = copier(t)
 	ecrire(t, filepath.Join(racine, "scripts/tiers/defaut/relais.yaml"), "nom: Par défaut\npublic: technicien\n")
 	ecrire(t, filepath.Join(racine, "scripts/tiers/defaut/run.sh"), "#!/bin/sh\n")

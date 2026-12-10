@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// TestChargesDistinctes : les trois types de charge ne se recouvrent
-// jamais, même avec des champs choisis pour se ressembler.
+// TestChargesDistinctes: the three payload types never overlap, even with
+// fields chosen to look alike.
 func TestChargesDistinctes(t *testing.T) {
 	h := sha256.Sum256([]byte("archive"))
 	charges := [][]byte{

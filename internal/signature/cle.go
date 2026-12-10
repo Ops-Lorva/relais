@@ -15,12 +15,11 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-// LongueurPhrase est la longueur minimale d'une phrase de passe, en
-// caractères.
+// LongueurPhrase is the minimum length of a passphrase, in characters.
 const LongueurPhrase = 12
 
-// Paramètres argon2id du contrat : 64 Mio, t = 3. Le parallélisme est
-// écrit dans le kdf ; à l'ouverture, seuls ces paramètres sont calculés.
+// argon2id parameters of the contract: 64 MiB, t = 3. The parallelism is
+// written in the kdf; at opening, only these parameters are computed.
 const (
 	kdfMemoire   = 64 * 1024
 	kdfTemps     = 3
@@ -33,18 +32,19 @@ const (
 )
 
 var (
-	// ErrPhraseCourte : phrase de passe de moins de LongueurPhrase caractères.
+	// ErrPhraseCourte: passphrase shorter than LongueurPhrase characters.
 	ErrPhraseCourte = errors.New("signature: phrase de passe trop courte (12 caractères au moins)")
-	// ErrPhraseFausse : la phrase n'ouvre pas la clé (ou le blob est altéré).
+	// ErrPhraseFausse: the passphrase does not open the key (or the blob is
+	// altered).
 	ErrPhraseFausse = errors.New("signature: phrase de passe fausse")
-	// ErrKdf : paramètres de dérivation inconnus ou hors du contrat.
+	// ErrKdf: unknown derivation parameters or outside the contract.
 	ErrKdf = errors.New("signature: paramètres de dérivation refusés")
 )
 
-// Chiffrer scelle priv par phrase ; kdf décrit les paramètres
-// (« argon2id$m=65536,t=3,p=<n>$<sel base64> »). Le blob est
-// nonce (12 octets) puis la graine Ed25519 chiffrée par AES-256-GCM, kdf
-// en données associées : seule la graine est scellée, jamais en clair.
+// Chiffrer seals priv by passphrase; kdf describes the parameters
+// ("argon2id$m=65536,t=3,p=<n>$<sel base64>"). The blob is nonce (12
+// bytes) then the Ed25519 seed encrypted by AES-256-GCM, kdf as
+// associated data: only the seed is sealed, never in clear.
 func Chiffrer(priv ed25519.PrivateKey, phrase string) (blob []byte, kdf string, err error) {
 	if len(priv) != ed25519.PrivateKeySize {
 		return nil, "", errors.New("signature: clé privée invalide")
@@ -71,9 +71,9 @@ func Chiffrer(priv ed25519.PrivateKey, phrase string) (blob []byte, kdf string, 
 	return aead.Seal(nonce, nonce, graine, []byte(kdf)), kdf, nil
 }
 
-// Dechiffrer ouvre un blob de Chiffrer ; ErrPhraseFausse si la phrase est
-// fausse ou le blob altéré. L'appelant efface la clé rendue (clear) dès
-// la signature faite.
+// Dechiffrer opens a blob from Chiffrer; ErrPhraseFausse if the
+// passphrase is wrong or the blob altered. The caller erases the returned
+// key (clear) as soon as the signature is done.
 func Dechiffrer(blob []byte, kdf, phrase string) (ed25519.PrivateKey, error) {
 	sel, par, err := lireKdf(kdf)
 	if err != nil {
@@ -94,9 +94,9 @@ func Dechiffrer(blob []byte, kdf, phrase string) (ed25519.PrivateKey, error) {
 	return ed25519.NewKeyFromSeed(graine), nil
 }
 
-// ouvrirAEAD dérive la clé AES de phrase et sel ; la clé dérivée et la
-// copie de la phrase sont effacées avant le retour (le chiffreur garde
-// sa propre expansion de clé, sans référence à elles).
+// ouvrirAEAD derives the AES key from phrase and sel; the derived key and
+// the copy of the passphrase are erased before returning (the cipher
+// keeps its own key expansion, without reference to them).
 func ouvrirAEAD(phrase string, sel []byte, par uint8) (cipher.AEAD, error) {
 	p := []byte(phrase)
 	cle := argon2.IDKey(p, sel, kdfTemps, kdfMemoire, par, tailleCleAES)
@@ -109,9 +109,9 @@ func ouvrirAEAD(phrase string, sel []byte, par uint8) (cipher.AEAD, error) {
 	return cipher.NewGCM(bloc)
 }
 
-// lireKdf relit « argon2id$m=65536,t=3,p=<n>$<sel> » ; m et t doivent
-// être ceux du contrat, p borné : un kdf forgé ne fait rien calculer
-// d'autre.
+// lireKdf rereads "argon2id$m=65536,t=3,p=<n>$<sel>"; m and t must be
+// those of the contract, p bounded: a forged kdf makes nothing else be
+// computed.
 func lireKdf(kdf string) (sel []byte, par uint8, err error) {
 	parties := strings.Split(kdf, "$")
 	if len(parties) != 3 || parties[0]+"$" != prefixeKdf {

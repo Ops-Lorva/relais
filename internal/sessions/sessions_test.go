@@ -31,8 +31,8 @@ const castOrigine = `{"version":2,"width":80,"height":24,"timestamp":1764600000,
 [2.000000,"o","show ver\r\n"]
 `
 
-// banc : sites 1 et 2 ; Relais-01 (site 1), Relais-02 (site 2), Relais-03
-// (sans site) ; une session close et enregistrée par boîtier (ids 1 à 3).
+// banc: sites 1 and 2; Relais-01 (site 1), Relais-02 (site 2), Relais-03
+// (without a site); one closed and recorded session per box (ids 1 to 3).
 func banc(t *testing.T) (*app.Deps, *http.ServeMux) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -54,8 +54,8 @@ func banc(t *testing.T) (*app.Deps, *http.ServeMux) {
 	return d, mux
 }
 
-// enregistrer crée une ligne sessions_terminal et son fichier chiffré contenant
-// clair ; sans clore, l'écrivain n'est pas fermé (hub planté) et fin reste NULL.
+// enregistrer creates a sessions_terminal row and its encrypted file containing
+// clair; without clore, the writer is not closed (crashed hub) and fin stays NULL.
 func enregistrer(t *testing.T, d *app.Deps, boitier, debut int64, finie bool, clair []byte, clore bool) int64 {
 	t.Helper()
 	res, err := d.DB.Exec(`INSERT INTO sessions_terminal (boitier_id, port_id, type, ouverte_par, debut, octets, titre) VALUES (?, 'console1', 'console', 1, ?, 0, 't')`, boitier, debut)
@@ -136,7 +136,7 @@ func TestListeFiltreeParSite(t *testing.T) {
 		t.Error("boîtier filtré non sélectionné")
 	}
 
-	// Filtrer sur un boîtier invisible ne montre rien.
+	// Filtering on an invisible box shows nothing.
 	if corps := get(mux, marc, "/sessions?device=2").Body.String(); strings.Contains(corps, `href="/sessions/2"`) {
 		t.Error("filtre sur un boîtier d'un autre site")
 	}
@@ -246,7 +246,7 @@ func TestPageRelecture(t *testing.T) {
 	}
 }
 
-// grosCast rend un asciicast de plus de deux blocs de chiffrement.
+// grosCast returns an asciicast of more than two encryption blocks.
 func grosCast() []byte {
 	var b strings.Builder
 	b.WriteString(`{"version":2,"width":80,"height":24,"timestamp":1764600000,"title":"Relais-01 · Console 1"}` + "\n")
@@ -275,7 +275,7 @@ func TestMarquerInterrompues(t *testing.T) {
 	if fin < 1764700000 || interrompue != 1 {
 		t.Fatalf("fin=%d interrompue=%d", fin, interrompue)
 	}
-	// Les sessions closes normalement ne bougent pas.
+	// Normally closed sessions do not move.
 	var autres int
 	d.DB.QueryRow(`SELECT COUNT(*) FROM sessions_terminal WHERE id <> ? AND (interrompue <> 0 OR fin <> debut + 1380)`, id).Scan(&autres)
 	if autres != 0 {
@@ -290,8 +290,8 @@ func TestMarquerInterrompues(t *testing.T) {
 	}
 }
 
-// lignesCast vérifie que chaque ligne du cast est du JSON complet et rend
-// leur nombre.
+// lignesCast checks that each line of the cast is complete JSON and
+// returns their number.
 func lignesCast(t *testing.T, r io.Reader) int {
 	t.Helper()
 	s := bufio.NewScanner(r)
@@ -310,11 +310,11 @@ func TestCastInterrompu(t *testing.T) {
 	gros := grosCast()
 	total := strings.Count(string(gros), "\n")
 
-	// Hub planté : l'écrivain n'a jamais été fermé, le fichier s'arrête sur
-	// une frontière de bloc ; ou bien coupé au milieu d'un bloc.
+	// Crashed hub: the writer was never closed, the file stops on a block
+	// boundary; or else cut in the middle of a block.
 	for _, cas := range []struct {
 		nom     string
-		blocs   int // blocs complets attendus
+		blocs   int // complete blocks expected
 		tronque func(chemin string)
 	}{
 		{"frontière de bloc", 2, func(string) {}},
@@ -346,8 +346,8 @@ func TestCastInterrompu(t *testing.T) {
 			if !strings.HasPrefix(string(gros), lu) {
 				t.Fatal("contenu lu différent du début de l'enregistrement")
 			}
-			// Tout ce qui est lisible est rendu : jusqu'au dernier bloc complet,
-			// à la dernière ligne entière près.
+			// Everything readable is returned: up to the last complete block, give or
+			// take the last whole line.
 			if len(lu) <= (cas.blocs-1)*chiffrement.TailleBloc || len(lu) > cas.blocs*chiffrement.TailleBloc {
 				t.Fatalf("%d octets lus, %d blocs attendus", len(lu), cas.blocs)
 			}
@@ -365,7 +365,7 @@ func TestCastInterrompu(t *testing.T) {
 }
 
 func TestCastInterrompuIllisible(t *testing.T) {
-	// Planté avant le premier bloc : rien de lisible, pas d'erreur.
+	// Crashed before the first block: nothing readable, no error.
 	d, mux := banc(t)
 	id := enregistrer(t, d, 1, 1764700000, false, []byte(castOrigine), false)
 	if _, err := MarquerInterrompues(context.Background(), d); err != nil {
@@ -377,8 +377,8 @@ func TestCastInterrompuIllisible(t *testing.T) {
 	}
 }
 
-// TestSessionsParametresAnglais : la liste se filtre par ?device= et se
-// pagine par ?before= ; les anciens noms ne sont plus lus.
+// TestSessionsParametresAnglais: the list is filtered by ?device= and
+// paginated by ?before=; the old names are no longer read.
 func TestSessionsParametresAnglais(t *testing.T) {
 	d, mux := banc(t)
 	corps := get(mux, bruno, "/sessions?device=1").Body.String()
@@ -407,8 +407,8 @@ func TestSessionsParametresAnglais(t *testing.T) {
 	}
 }
 
-// TestCastDownload : ?download=1 rend une pièce jointe, journalisée par une
-// clé ; l'ancien ?telecharger=1 n'en est plus une.
+// TestCastDownload: ?download=1 returns an attachment, logged through a
+// key; the old ?telecharger=1 no longer is one.
 func TestCastDownload(t *testing.T) {
 	d, mux := banc(t)
 	w := get(mux, marc, "/sessions/1/cast?download=1")
@@ -445,8 +445,8 @@ func TestSessionLocaleDansLaListe(t *testing.T) {
 	}
 }
 
-// TestSessionShell : une session du shell (sans port) est nommée « Shell »
-// dans la liste et la relecture, dans la langue de l'utilisateur.
+// TestSessionShell: a shell session (without a port) is named "Shell" in
+// the list and the replay, in the user's language.
 func TestSessionShell(t *testing.T) {
 	d, mux := banc(t)
 	id := enregistrer(t, d, 1, 1764600100, true, []byte(castOrigine), true)
@@ -471,8 +471,8 @@ func TestSessionShell(t *testing.T) {
 	}
 }
 
-// TestActiviteOnglets : Sessions est l'onglet d'Activité ; le Journal
-// n'y paraît que pour un admin ; filtres par boîtier et par personne.
+// TestActiviteOnglets: Sessions is the Activité tab; the Journal only
+// appears there for an admin; filters by box and by person.
 func TestActiviteOnglets(t *testing.T) {
 	d, mux := banc(t)
 	enregistrer(t, d, 1, 100, true, []byte("x"), true)
@@ -498,9 +498,9 @@ func TestActiviteOnglets(t *testing.T) {
 	}
 }
 
-// TestNomDeLaConnexion : la liste et la relecture nomment la connexion
-// comme l'onglet Terminal : nom choisi, sinon lu, sinon « Console N » ou
-// l'adresse ; jamais « ssh:<adresse> » ni le nom de l'adaptateur USB.
+// TestNomDeLaConnexion: the list and the replay name the connection like
+// the Terminal tab: chosen name, otherwise read, otherwise "Console N" or
+// the address; never "ssh:<adresse>" nor the USB adapter's name.
 func TestNomDeLaConnexion(t *testing.T) {
 	d, mux := banc(t)
 	for _, q := range []string{
@@ -545,16 +545,16 @@ func TestNomDeLaConnexion(t *testing.T) {
 	}
 }
 
-// toutesLesSessions : droits du technicien livré, plus la relecture des
-// sessions des autres.
+// toutesLesSessions: rights of the shipped technician, plus replaying
+// the others' sessions.
 func toutesLesSessions() map[string]bool {
 	m := droits.Technicien()
 	m[droits.SessionsToutes] = true
 	return m
 }
 
-// Sans sessions.toutes, un compte ne relit que ses sessions ; sans
-// sessions.siennes non plus, aucune.
+// Without sessions.toutes, an account only replays its own sessions;
+// without sessions.siennes either, none.
 func TestSessionsSiennesSeulement(t *testing.T) {
 	d, mux := banc(t)
 	if _, err := d.DB.Exec(`UPDATE sessions_terminal SET ouverte_par = 2 WHERE boitier_id = 1`); err != nil {

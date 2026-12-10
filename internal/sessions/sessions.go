@@ -23,15 +23,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// lignesListe est le nombre de sessions par page de la liste.
+// lignesListe is the number of sessions per page of the list.
 const lignesListe = 200
 
-// session est une ligne de sessions_terminal, avec ses libellés.
+// session is a row of sessions_terminal, with its labels.
 type session struct {
 	ID          int64
 	BoitierID   int64
 	Boitier     string
-	Port        string // nom de la connexion (connexions.NomDe)
+	Port        string // connection name (connexions.NomDe)
 	Type        string // console | shell
 	Personne    string
 	Debut       int64
@@ -42,13 +42,14 @@ type session struct {
 	SiteID      *int64
 }
 
-// Shell dit si la session est celle du shell du boîtier (sans port).
+// Shell says whether the session is that of the box's shell (without a
+// port).
 func (s session) Shell() bool { return s.Type == "shell" }
 
-// EnCours dit si la session est encore ouverte : pas de relecture.
+// EnCours says whether the session is still open: no replay.
 func (s session) EnCours() bool { return !s.Fin.Valid }
 
-// Duree rend « 42 s », « 23 min », « 1 h 05 », ou « — » en cours.
+// Duree returns "42 s", "23 min", "1 h 05", or "—" in progress.
 func (s session) Duree() string {
 	if !s.Fin.Valid {
 		return "—"
@@ -63,7 +64,7 @@ func (s session) Duree() string {
 	return fmt.Sprintf("%d h %02d", d/3600, d%3600/60)
 }
 
-// Plage rend « 17:40 → 18:03 », dans le fuseau du conteneur.
+// Plage returns "17:40 → 18:03", in the container's time zone.
 func (s session) Plage() string {
 	p := time.Unix(s.Debut, 0).In(time.Local).Format("15:04") + " → "
 	if !s.Fin.Valid {
@@ -72,11 +73,12 @@ func (s session) Plage() string {
 	return p + time.Unix(s.Fin.Int64, 0).In(time.Local).Format("15:04")
 }
 
-// Jour rend « 01/12 ».
+// Jour returns "01/12".
 func (s session) Jour() string { return time.Unix(s.Debut, 0).In(time.Local).Format("02/01") }
 
-// selectSession lit une session et les noms choisi et lu de sa connexion :
-// console du boîtier, ou dernière adresse déclarée (même retirée depuis).
+// selectSession reads a session and the chosen and read names of its
+// connection: the box's console, or last declared address (even removed
+// since).
 const selectSession = `SELECT s.id, s.boitier_id, b.nom, IFNULL(s.port_id, ''), IFNULL(p.nom_choisi, IFNULL(c.nom_choisi, '')),
 	IFNULL(p.nom_lu, IFNULL(c.nom_lu, '')), IFNULL(s.type, 'console'), IFNULL(u.nom, ''),
 	s.debut, s.fin, IFNULL(s.octets, 0), s.chemin, s.interrompue, b.site_id
@@ -100,9 +102,9 @@ func scanner(ctx context.Context, sc interface{ Scan(...any) error }) (session, 
 	return s, err
 }
 
-// chercher rend la session id si u voit son boîtier et peut la relire
-// (sessions.toutes, ou sessions.siennes pour une session qu'il a
-// ouverte) ; ok faux sinon, sans distinguer l'absente de l'invisible.
+// chercher returns session id if u sees its box and can replay it
+// (sessions.toutes, or sessions.siennes for a session they opened); ok
+// false otherwise, without distinguishing the absent from the invisible.
 func chercher(r *http.Request, d *app.Deps) (session, bool, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -120,7 +122,7 @@ func chercher(r *http.Request, d *app.Deps) (session, bool, error) {
 		return session{}, false, nil
 	}
 	if !u.Peut(droits.SessionsToutes) {
-		// Sans sessions.toutes : les siennes seulement, avec sessions.siennes.
+		// Without sessions.toutes: only one's own, with sessions.siennes.
 		var sienne bool
 		err := d.DB.QueryRowContext(r.Context(), `SELECT IFNULL(ouverte_par = ?, 0) FROM sessions_terminal WHERE id = ?`, u.ID, id).Scan(&sienne)
 		if err != nil {
@@ -143,14 +145,14 @@ type vueListe struct {
 	Sessions  []session
 	Boitiers  []choix
 	Personnes []choix
-	Boitier   int64 // filtre en cours, 0 = tous
-	Personne  int64 // filtre « ouverte par » en cours, 0 = tous
-	Suite     int64 // ?before= de la page suivante, 0 s'il n'y en a pas
+	Boitier   int64 // current filter, 0 = all
+	Personne  int64 // current "ouverte par" filter, 0 = all
+	Suite     int64 // ?before= of the next page, 0 if there is none
 }
 
-// pageListe liste les sessions des boîtiers visibles, de la plus récente à
-// la plus ancienne ; ?device=<id> et ?user=<id> filtrent, ?before=<id>
-// donne la page suivante.
+// pageListe lists the sessions of the visible boxes, from the most recent
+// to the oldest; ?device=<id> and ?user=<id> filter, ?before=<id> gives
+// the next page.
 func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	entier := func(cle string) int64 {
@@ -250,8 +252,8 @@ func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "sessions.list.title"), Nav: "sessions", Donnees: v})
 }
 
-// pageRelecture affiche une session ; le lecteur charge /cast, sauf pour
-// une session en cours.
+// pageRelecture displays a session; the player loads /cast, except for a
+// session in progress.
 func pageRelecture(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok, err := chercher(r, d)
 	if err != nil {
@@ -265,8 +267,8 @@ func pageRelecture(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ui.Afficher(w, r, gabarits, "relecture", ui.Page{Titre: s.Boitier + " · " + i18n.TC(r.Context(), "sessions.replay.title", s.Jour()), Nav: "sessions", Donnees: s})
 }
 
-// cast sert l'asciicast déchiffré ; ?download=1 en fait une pièce
-// jointe, journalisée. Session en cours : 409.
+// cast serves the decrypted asciicast; ?download=1 makes it an
+// attachment, logged. Session in progress: 409.
 func cast(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	s, ok, err := chercher(r, d)
@@ -310,12 +312,12 @@ func cast(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="session-%d.cast"`, s.ID))
 	}
 	if _, err := io.Copy(w, src); err != nil {
-		// En-têtes partis : la réponse s'arrête là.
+		// Headers gone: the response stops there.
 		log.Printf("sessions: lecture de la session %d : %v", s.ID, err)
 	}
 }
 
-// lecteur ouvre un enregistrement clos normalement.
+// lecteur opens a normally closed recording.
 func lecteur(d *app.Deps, chemin string) (io.Reader, func(), error) {
 	f, err := os.Open(chemin)
 	if err != nil {
@@ -329,13 +331,13 @@ func lecteur(d *app.Deps, chemin string) (io.Reader, func(), error) {
 	return l, func() { f.Close() }, nil
 }
 
-// lecteurInterrompu rend ce qui est lisible d'un enregistrement laissé
-// ouvert par un hub arrêté net : les lignes complètes contenues dans les
-// blocs authentifiés, rien du tout si aucun bloc n'est lisible.
+// lecteurInterrompu returns what is readable of a recording left open by
+// a hub stopped abruptly: the complete lines contained in the
+// authenticated blocks, nothing at all if no block is readable.
 func lecteurInterrompu(d *app.Deps, chemin string) (io.Reader, func(), error) {
 	rien := func() {}
-	// Le hub a pu s'arrêter après avoir fermé l'écrivain : le fichier est
-	// alors entier et se lit tel quel.
+	// The hub may have stopped after closing the writer: the file is then
+	// whole and reads as is.
 	if l, fermer, err := lecteur(d, chemin); err == nil {
 		_, err = io.Copy(io.Discard, l)
 		fermer()
@@ -350,10 +352,10 @@ func lecteurInterrompu(d *app.Deps, chemin string) (io.Reader, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	// Le lecteur tient pour dernier le bloc qui précède la fin du fichier ;
-	// sans écrivain fermé, aucun bloc n'est marqué dernier. Un octet ajouté
-	// après la fin fait lire chaque bloc complet comme bloc intermédiaire :
-	// tous s'authentifient, la lecture échoue ensuite sur l'octet ajouté.
+	// The reader takes as last the block that precedes the end of the file;
+	// without a closed writer, no block is marked last. A byte added after
+	// the end makes each complete block read as an intermediate block: all
+	// authenticate, the read then fails on the added byte.
 	l, err := d.Cles.Lecteur(io.MultiReader(f, bytes.NewReader([]byte{0})))
 	if err != nil {
 		f.Close()
@@ -362,12 +364,12 @@ func lecteurInterrompu(d *app.Deps, chemin string) (io.Reader, func(), error) {
 	return &lignesCompletes{r: l}, func() { f.Close() }, nil
 }
 
-// lignesCompletes rend les lignes entières de r et s'arrête sans erreur à
-// la première erreur de lecture, en écartant la ligne inachevée.
+// lignesCompletes returns the whole lines of r and stops without error at
+// the first read error, discarding the unfinished line.
 type lignesCompletes struct {
 	r      io.Reader
-	tampon []byte // lu, pas encore rendu
-	pret   int    // tampon[:pret] se termine par un saut de ligne
+	tampon []byte // read, not yet returned
+	pret   int    // tampon[:pret] ends with a newline
 	fini   bool
 }
 
@@ -392,11 +394,11 @@ func (l *lignesCompletes) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// MarquerInterrompues clôt les sessions restées ouvertes (fin NULL) par un
-// hub arrêté net, à appeler au démarrage avant d'accepter des connexions.
-// fin reçoit l'heure de dernière écriture de l'enregistrement (au plus tôt
-// le début), interrompue passe à 1 ; rien n'est supprimé. Rend le nombre
-// de sessions marquées.
+// MarquerInterrompues closes the sessions left open (fin NULL) by a hub
+// stopped abruptly, to be called at startup before accepting connections.
+// fin receives the time of the recording's last write (at the earliest
+// the start), interrompue goes to 1; nothing is deleted. Returns the
+// number of marked sessions.
 func MarquerInterrompues(ctx context.Context, d *app.Deps) (int, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, debut, IFNULL(chemin, '') FROM sessions_terminal WHERE fin IS NULL`)
 	if err != nil {

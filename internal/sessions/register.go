@@ -1,4 +1,4 @@
-// Package sessions : sessions de terminal enregistrées, liste et relecture.
+// Package sessions: recorded terminal sessions, list and replay.
 package sessions
 
 import (
@@ -21,7 +21,7 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
-// Register monte les routes du paquet.
+// Register mounts the package's routes.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }

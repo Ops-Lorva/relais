@@ -21,29 +21,29 @@ import (
 	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
-// limiteDepot borne l'enregistrement d'une session déposée (64 Mio).
+// limiteDepot bounds the recording of a dropped session (64 MiB).
 var limiteDepot int64 = 64 << 20
 
-// limiteMeta borne la partie « meta » d'un dépôt.
+// limiteMeta bounds the "meta" part of a drop.
 const limiteMeta = 4096
 
-// dossierDepots range les sessions déposées par les boîtiers, sous
-// <Donnees>/sessions : leur chemin les distingue de celles du hub.
+// dossierDepots files the sessions dropped by the boxes, under
+// <Donnees>/sessions: their path distinguishes them from the hub's.
 const dossierDepots = "sessions/boitier"
 
-// motifPort est la forme d'un ID de port annoncé par un boîtier.
+// motifPort is the form of a port ID announced by a box.
 var motifPort = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
-// DuBoitier dit si la session a été ouverte sur le boîtier (page web
-// locale) et déposée par lui.
+// DuBoitier says whether the session was opened on the box (local web
+// page) and dropped by it.
 func (s session) DuBoitier() bool {
 	return s.Chemin.Valid && strings.HasPrefix(s.Chemin.String, dossierDepots+"/")
 }
 
-// HandlerDepot reçoit une session de console ouverte sur le boîtier
-// (POST /agent/v1/sessions, jeton d'agent, multipart "meta" + "cast") : le
-// hub la chiffre et l'ajoute aux sessions du boîtier, origine « boitier ».
-// Un dépôt rejoué (réponse perdue) rend 201 sans doubler la session.
+// HandlerDepot receives a console session opened on the box
+// (POST /agent/v1/sessions, agent token, multipart "meta" + "cast"): the
+// hub encrypts it and adds it to the box's sessions, origin "boitier". A
+// replayed drop (lost response) returns 201 without doubling the session.
 func HandlerDepot(d *app.Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -119,8 +119,8 @@ func tropGros(err error) bool {
 	return errors.As(err, &mbe)
 }
 
-// ecrireTemporaire chiffre l'enregistrement dans un fichier temporaire de
-// dossierDepots et rend son chemin relatif à Donnees.
+// ecrireTemporaire encrypts the recording into a temporary file of
+// dossierDepots and returns its path relative to Donnees.
 func ecrireTemporaire(d *app.Deps, src io.Reader) (string, error) {
 	rep := filepath.Join(d.Cfg.Donnees, filepath.FromSlash(dossierDepots))
 	if err := os.MkdirAll(rep, 0o700); err != nil {
@@ -154,8 +154,8 @@ func ecrireTemporaire(d *app.Deps, src io.Reader) (string, error) {
 	return chemin, nil
 }
 
-// mettreDeCote renomme un dépôt inachevé (chemin relatif à Donnees) en
-// .echec : jamais supprimé.
+// mettreDeCote renames an unfinished drop (path relative to Donnees) to
+// .echec: never deleted.
 func mettreDeCote(d *app.Deps, chemin string) {
 	complet := filepath.Join(d.Cfg.Donnees, filepath.FromSlash(chemin))
 	if err := os.Rename(complet, complet+".echec"); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -163,15 +163,15 @@ func mettreDeCote(d *app.Deps, chemin string) {
 	}
 }
 
-// enregistrerDepot ajoute la ligne sessions_terminal et place le fichier
-// chiffré sous son ID.
+// enregistrerDepot adds the sessions_terminal row and places the
+// encrypted file under its ID.
 func enregistrerDepot(ctx context.Context, d *app.Deps, boitierID int64, boitier string, m agentproto.SessionLocale, temp string) (int64, error) {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
-	// L'utilisateur n'est retenu que si l'identifiant annoncé est le sien.
+	// The user is only kept if the announced credential is theirs.
 	var ouvertePar *int64
 	var u int64
 	err = tx.QueryRowContext(ctx, `SELECT id FROM utilisateurs WHERE id = ? AND lower(identifiant) = lower(?)`, m.UtilisateurID, m.Identifiant).Scan(&u)

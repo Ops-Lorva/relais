@@ -17,8 +17,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
-// page monte le paquet et rend une fonction qui envoie une requête au nom
-// de u (formulaire si form n'est pas nil).
+// page mounts the package and returns a function that sends a request on
+// behalf of u (form if form is not nil).
 func page(t *testing.T, d *app.Deps) func(u *app.Utilisateur, methode, chemin string, form url.Values) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -106,11 +106,11 @@ func TestJetonJamaisReaffiche(t *testing.T) {
 	a := admin(t, d)
 	const jeton = "github_pat_0123456789secret"
 	const valeur = "glpat-valeur-secrete"
-	nouveauFauxGitHub(t, false) // répond 404 pour exemple/prive
+	nouveauFauxGitHub(t, false) // answers 404 for exemple/prive
 	envoyer(a, "POST", "/settings/sources", url.Values{"type": {"github"}, "nom": {"Privée"}, "depot": {"exemple/prive"}, "jeton": {jeton}})
 	envoyer(a, "POST", "/settings/sources", url.Values{"type": {"archive"}, "nom": {"Forge"}, "url": {"https://127.0.0.1:1/a.tar.gz"},
 		"entete_nom": {"PRIVATE-TOKEN"}, "entete_valeur": {valeur}})
-	// Une synchronisation qui échoue ne fait pas non plus sortir le secret.
+	// A failing synchronisation does not leak the secret either.
 	l, _ := Lister(context.Background(), d)
 	for _, s := range l[1:] {
 		if !s.SecretDefini {
@@ -118,7 +118,7 @@ func TestJetonJamaisReaffiche(t *testing.T) {
 		}
 		envoyer(a, "POST", "/settings/sources/"+strconv.FormatInt(s.ID, 10)+"/sync", nil)
 	}
-	// Un formulaire refusé ne renvoie pas le secret saisi.
+	// A refused form does not send back the entered secret.
 	refuse := envoyer(a, "POST", "/settings/sources", url.Values{"type": {"github"}, "nom": {""}, "depot": {"exemple/prive"}, "jeton": {jeton}})
 
 	w := envoyer(a, "GET", "/settings/sources", nil)
@@ -139,7 +139,7 @@ func TestJetonJamaisReaffiche(t *testing.T) {
 			t.Errorf("secret en clair en base : %q", s)
 		}
 	}
-	// Sans nouveau secret, la modification garde l'ancien.
+	// Without a new secret, the modification keeps the old one.
 	privee := l[1]
 	if privee.Type != "github" {
 		privee = l[2]
@@ -208,7 +208,7 @@ func TestOfficielleNonSupprimable(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM sources`); n != 1 {
 		t.Error("source supprimée")
 	}
-	// Elle se désactive, et se réactive.
+	// It is disabled, and re-enabled.
 	if err := Desactiver(context.Background(), d, a, id); err != nil || sourceDe(t, d, id).Active {
 		t.Errorf("désactivation : %v", err)
 	}
@@ -237,7 +237,7 @@ func TestBoutonSynchroniser(t *testing.T) {
 	if w := envoyer(a, "POST", "/settings/sources/999/sync", nil); w.Code != http.StatusNotFound {
 		t.Errorf("source inconnue : %d", w.Code)
 	}
-	// Les extractions sont rangées, jamais supprimées.
+	// The extractions are filed, never deleted.
 	extraits, _ := os.ReadDir(filepath.Join(d.Cfg.Donnees, "sources", "extraits", strconv.FormatInt(id, 10)))
 	travail, _ := os.ReadDir(filepath.Join(d.Cfg.Donnees, "sources", "travail"))
 	if len(extraits) != 1 || len(travail) != 0 {
@@ -245,8 +245,8 @@ func TestBoutonSynchroniser(t *testing.T) {
 	}
 }
 
-// TestSourcesEtSignature : une page Sources et signature ; la création
-// d'une source a sa page ; la carte Signature vient de publication.
+// TestSourcesEtSignature: a Sources et signature page; creating a source
+// has its page; the Signature card comes from publication.
 func TestSourcesEtSignature(t *testing.T) {
 	d := apptest.Deps(t)
 	envoyer := page(t, d)
@@ -273,7 +273,7 @@ func TestSourcesEtSignature(t *testing.T) {
 	if w := envoyer(technicien, "GET", "/settings/sources/new", nil); w.Code != http.StatusForbidden {
 		t.Errorf("technicien : %d", w.Code)
 	}
-	// Un refus réaffiche la page de création avec la saisie.
+	// A refusal redisplays the creation page with the input.
 	w := envoyer(a, "POST", "/settings/sources", url.Values{"type": {"archive"}, "nom": {"Forge"}, "url": {"http://forge.example.test/a.tar.gz"}})
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Nouvelle source") || !strings.Contains(w.Body.String(), `value="Forge"`) {
 		t.Errorf("refus : %d", w.Code)

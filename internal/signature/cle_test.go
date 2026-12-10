@@ -12,8 +12,8 @@ import (
 
 const phraseTest = "correct cheval pile agrafe"
 
-// Vecteur calculé hors de Go (Python, argon2-cffi et cryptography) :
-// graine 00 01 … 1f, sel 64…73, nonce c8…d3, kdf en données associées.
+// Vector computed outside Go (Python, argon2-cffi and cryptography): seed
+// 00 01 … 1f, salt 64…73, nonce c8…d3, kdf as associated data.
 const (
 	vecteurKdf  = "argon2id$m=65536,t=3,p=4$ZGVmZ2hpamtsbW5vcHFycw=="
 	vecteurBlob = "yMnKy8zNzs/Q0dLTKmTvyoZSpqUZwdiSwVhe3QylyGI7JyhATX2QJXa2UkGxM11RqGBXT4mZBSSU3NvG"
@@ -52,8 +52,8 @@ func TestChiffrerAllerRetour(t *testing.T) {
 	}
 }
 
-// TestPhraseFausse : une phrase fausse, même d'un caractère, n'ouvre
-// rien et ne rend aucune clé.
+// TestPhraseFausse: a wrong passphrase, even by one character, opens
+// nothing and returns no key.
 func TestPhraseFausse(t *testing.T) {
 	_, priv, _ := Generer()
 	blob, kdf, _ := Chiffrer(priv, phraseTest)
@@ -67,7 +67,7 @@ func TestPhraseFausse(t *testing.T) {
 
 func TestPhraseCourte(t *testing.T) {
 	_, priv, _ := Generer()
-	// 11 caractères, dont des accents : on compte des caractères, pas des octets.
+	// 11 characters, including accents: we count characters, not bytes.
 	if _, _, err := Chiffrer(priv, "éééééééééé1"); !errors.Is(err, ErrPhraseCourte) {
 		t.Errorf("11 caractères : %v", err)
 	}
@@ -76,8 +76,8 @@ func TestPhraseCourte(t *testing.T) {
 	}
 }
 
-// TestBlobAltere : blob, sel ou paramètres modifiés → refus, et des
-// paramètres hors de ceux du contrat ne sont jamais calculés.
+// TestBlobAltere: blob, salt or parameters modified → refusal, and
+// parameters outside those of the contract are never computed.
 func TestBlobAltere(t *testing.T) {
 	blob, _ := base64.StdEncoding.DecodeString(vecteurBlob)
 	for i := 0; i < len(blob); i += 7 {
@@ -89,7 +89,7 @@ func TestBlobAltere(t *testing.T) {
 	}
 	for _, kdf := range []string{
 		"",
-		"argon2id$m=65536,t=3,p=4$ZGVmZ2hpamtsbW5vcHFycg==", // autre sel
+		"argon2id$m=65536,t=3,p=4$ZGVmZ2hpamtsbW5vcHFycg==", // other salt
 		"argon2id$m=65536,t=3,p=3$ZGVmZ2hpamtsbW5vcHFycw==",
 		"argon2id$m=65536,t=2,p=4$ZGVmZ2hpamtsbW5vcHFycw==",
 		"argon2id$m=4194304,t=3,p=4$ZGVmZ2hpamtsbW5vcHFycw==",
@@ -106,8 +106,8 @@ func TestBlobAltere(t *testing.T) {
 	}
 }
 
-// TestClePriveeJamaisEnClair : ni la graine ni la clé privée, brutes,
-// en hexadécimal ou en base64, ne figurent dans le blob ni dans le kdf.
+// TestClePriveeJamaisEnClair: neither the seed nor the private key, raw,
+// in hexadecimal or in base64, appear in the blob or in the kdf.
 func TestClePriveeJamaisEnClair(t *testing.T) {
 	_, priv, _ := Generer()
 	blob, kdf, err := Chiffrer(priv, phraseTest)

@@ -31,13 +31,13 @@ func init() {
 	}
 }
 
-// saisieVide est le formulaire d'une nouvelle source.
+// saisieVide is the form of a new source.
 var saisieVide = Source{Type: "github", Ref: "main", Intervalle: IntervalleDefaut}
 
-// intervalles sont les intervalles de synchronisation proposés.
+// intervalles are the offered synchronisation intervals.
 var intervalles = []time.Duration{IntervalleMin, time.Hour, IntervalleDefaut, 24 * time.Hour}
 
-// Register monte les pages des sources, réservées aux admins.
+// Register mounts the sources' pages, reserved for admins.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /settings/sources", gerer(func(w http.ResponseWriter, r *http.Request) {
 		afficher(w, r, d, http.StatusOK, "")
@@ -55,14 +55,14 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	}))
 }
 
-// ligne est une source dans la liste.
+// ligne is a source in the list.
 type ligne struct {
 	Source
-	Adresse           string // dépôt@branche, ou URL sans requête
+	Adresse           string // repository@branch, or URL without a query
 	Scripts, Fichiers int
 }
 
-// choixIntervalle est une option de la liste des intervalles.
+// choixIntervalle is an option of the list of intervals.
 type choixIntervalle struct {
 	Secondes int64
 	Libelle  string
@@ -75,7 +75,7 @@ type vuePage struct {
 	Ko        bool
 }
 
-// vueNouvelle est la donnée de la page de création d'une source.
+// vueNouvelle is the data of the source creation page.
 type vueNouvelle struct {
 	Saisie      Source
 	Intervalles []choixIntervalle
@@ -90,7 +90,7 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, mes
 	afficherAvec(w, r, d, code, message, carte)
 }
 
-// afficherAvec affiche la liste des sources et la carte Signature.
+// afficherAvec displays the list of sources and the Signature card.
 func afficherAvec(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, carte template.HTML) {
 	ctx := r.Context()
 	sources, err := Lister(ctx, d)
@@ -117,7 +117,7 @@ func afficherAvec(w http.ResponseWriter, r *http.Request, d *app.Deps, code int,
 	ui.Afficher(w, r, gabarits, "sources", ui.Page{Code: code, Titre: i18n.TC(ctx, "ui.settings.sources"), Nav: "reglages", Donnees: v, Message: message})
 }
 
-// nouvelle affiche la page de création d'une source avec la saisie.
+// nouvelle displays the source creation page with the input.
 func nouvelle(w http.ResponseWriter, r *http.Request, code int, message string, saisie Source) {
 	v := vueNouvelle{Saisie: saisie}
 	for _, i := range intervalles {
@@ -133,7 +133,7 @@ func libelleIntervalle(r *http.Request, i time.Duration) string {
 	return i18n.TN(i18n.LangueDe(r.Context()), "sources.interval.hours", int(i/time.Hour), int(i/time.Hour))
 }
 
-// compterElements rend, par source et par type, le nombre d'éléments présents.
+// compterElements returns, per source and per type, the number of present elements.
 func compterElements(r *http.Request, d *app.Deps) (map[int64]map[string]int, error) {
 	rows, err := d.DB.QueryContext(r.Context(),
 		`SELECT source_id, type, COUNT(*) FROM source_elements WHERE disparu_le IS NULL GROUP BY source_id, type`)
@@ -187,8 +187,8 @@ func ajouterPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/settings/sources", http.StatusSeeOther)
 }
 
-// sourceChemin lit la source {id} du chemin ; faux (et 404 rendu) si elle
-// n'existe pas.
+// sourceChemin reads source {id} from the path; false (and 404 rendered)
+// if it does not exist.
 func sourceChemin(w http.ResponseWriter, r *http.Request, d *app.Deps) (Source, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err == nil && id > 0 {
@@ -215,7 +215,7 @@ func synchroniserPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	// Un échec est noté dans la source, affichée par la liste.
+	// A failure is recorded in the source, displayed by the list.
 	if err := Synchroniser(ctx, d, s.ID); errors.Is(err, ErrEnCours) {
 		afficher(w, r, d, http.StatusConflict, i18n.TC(ctx, "sources.error.busy"))
 		return
