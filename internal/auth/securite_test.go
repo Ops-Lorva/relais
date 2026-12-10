@@ -39,7 +39,7 @@ func TestPlusieursTOTPEtPasskeys(t *testing.T) {
 	d.Evenements.Abonner(func(e evenements.Evenement) { recus <- e })
 	id, secret, c := connecteTOTP(t, d, h, "lea@example.test")
 
-	// Ajouter un facteur quand on en a un exige l'élévation.
+	// Adding a factor when one already exists requires elevation.
 	if w := requete(h, "POST", "/profile/security/totp", url.Values{"nom": {"tablette"}}, c); w.Code != http.StatusForbidden {
 		t.Fatalf("ajout sans élévation : %d", w.Code)
 	}
@@ -72,7 +72,7 @@ func TestPlusieursTOTPEtPasskeys(t *testing.T) {
 	if f, _ := deuxfa.Lister(context.Background(), d, id); len(f.Passkeys) != 0 {
 		t.Fatalf("passkey non retirée : %+v", f)
 	}
-	// Chaque changement prévient le compte (bus asynchrone).
+	// Each change notifies the account (asynchronous bus).
 	n := 0
 	for fin := time.After(2 * time.Second); n < 3; {
 		select {
@@ -86,8 +86,8 @@ func TestPlusieursTOTPEtPasskeys(t *testing.T) {
 	}
 }
 
-// TestTOTPRemplace : une nouvelle inscription retire le TOTP non confirmé
-// précédent, qui ne se confirme plus.
+// TestTOTPRemplace: a new registration removes the previous unconfirmed
+// TOTP, which can no longer be confirmed.
 func TestTOTPRemplace(t *testing.T) {
 	d, h := hub(t)
 	creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)
@@ -150,7 +150,7 @@ func TestReinitialiserDeuxFA(t *testing.T) {
 		t.Fatal("compte.securite non publié")
 	}
 
-	// Par un admin, depuis /users.
+	// By an admin, from /users.
 	totpPour(t, d, id)
 	admin := &app.Utilisateur{ID: creerUtilisateur(t, d, "bruno@example.test", mdpTest, "admin", true), Nom: "bruno", Role: "admin"}
 	if err := ReinitialiserDeuxFAParID(ctx, d, id, admin); err != nil {
@@ -161,9 +161,9 @@ func TestReinitialiserDeuxFA(t *testing.T) {
 	}
 }
 
-// La page sécurité est l'onglet Sécurité de Mon compte (mot de passe,
-// double authentification), sauf pendant l'inscription forcée, où les
-// onglets ne mèneraient nulle part ; /profile/security y mène.
+// The security page is the Sécurité tab of Mon compte (password,
+// two-factor authentication), except during forced registration, where
+// the tabs would lead nowhere; /profile/security leads there.
 func TestSecuriteOngletsProfil(t *testing.T) {
 	d, h := hub(t)
 	_, _, c := connecteTOTP(t, d, h, "lea@example.test")
@@ -184,9 +184,9 @@ func TestSecuriteOngletsProfil(t *testing.T) {
 	}
 }
 
-// TestCodeFauxGardeInscriptionTOTP : un code faux laisse l'inscription en
-// cours (même secret, même formulaire), en inscription forcée comme depuis
-// Mon compte ; le bon code la termine ensuite ; les essais sont bornés.
+// TestCodeFauxGardeInscriptionTOTP: a wrong code leaves the registration
+// in progress (same secret, same form), in forced registration as well as
+// from Mon compte; the right code then completes it; attempts are bounded.
 func TestCodeFauxGardeInscriptionTOTP(t *testing.T) {
 	verifier := func(t *testing.T, h http.Handler, c *http.Cookie, f url.Values) (string, string) {
 		t.Helper()
@@ -247,9 +247,9 @@ func TestCodeFauxGardeInscriptionTOTP(t *testing.T) {
 	})
 }
 
-// TestInscriptionEnUnBloc : en inscription forcée, la page nue ne porte
-// qu'un bloc (titre, messages et cartes ensemble) : main.login le centre
-// sans répartir la hauteur de la fenêtre entre le titre et les cartes.
+// TestInscriptionEnUnBloc: in forced registration, the bare page carries
+// only one block (title, messages and cards together): main.login centers
+// it without spreading the window's height between the title and the cards.
 func TestInscriptionEnUnBloc(t *testing.T) {
 	d, h := hub(t)
 	creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)
@@ -259,7 +259,7 @@ func TestInscriptionEnUnBloc(t *testing.T) {
 	if i < 0 || j < i {
 		t.Fatalf("page nue attendue :\n%s", b)
 	}
-	// Le formulaire caché des codes de secours (webauthn.js) n'occupe aucune place.
+	// The hidden recovery-codes form (webauthn.js) takes up no space.
 	corps := strings.TrimSpace(strings.Replace(b[i+len(`<main class="login">`):j],
 		`<form method="post" action="/profile/security/recovery-codes" data-passkey-codes hidden></form>`, "", 1))
 	if !strings.HasPrefix(corps, `<div class="inscription">`) || !strings.HasSuffix(corps, "</div>") || strings.Count(corps, `class="inscription"`) != 1 {

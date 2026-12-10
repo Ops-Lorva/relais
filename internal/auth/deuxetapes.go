@@ -17,22 +17,22 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Échecs de second facteur (code TOTP, code de secours, passkey) permis
-// par compte avant blocage, et durée du blocage.
+// Second-factor failures (TOTP code, recovery code, passkey) allowed per
+// account before lockout, and duration of the lockout.
 const (
 	echecsMax     = 5
 	echecsFenetre = 15 * time.Minute
 	dureeBlocage  = 15 * time.Minute
-	// essaisDeuxFA : requêtes de second facteur ou d'élévation par adresse
-	// et par minute.
+	// essaisDeuxFA: second-factor or elevation requests per address and per
+	// minute.
 	essaisDeuxFA = 20
 )
 
-// controle porte ce que partagent les étapes du second facteur,
-// l'élévation et /profile/security.
+// controle carries what the second-factor steps, elevation and
+// /profile/security share.
 type controle struct {
 	d      *app.Deps
-	wa     *deuxfa.WebAuthn // nil : passkeys désactivées
+	wa     *deuxfa.WebAuthn // nil: passkeys disabled
 	echecs *echecs
 	lim    *limiteur
 }
@@ -51,24 +51,24 @@ func nouveauControle(d *app.Deps) *controle {
 	}
 }
 
-// webAuthnActif dit si les passkeys sont configurées (RP ID non vide).
+// webAuthnActif says whether passkeys are configured (non-empty RP ID).
 func webAuthnActif(d *app.Deps) bool { return d.Cfg.RPID != "" }
 
-// echecs compte les échecs de second facteur par compte.
+// echecs counts second-factor failures per account.
 type echecs struct {
 	mu        sync.Mutex
 	parCompte map[int64][]time.Time
-	bloques   map[int64]time.Time // compte → fin du blocage
+	bloques   map[int64]time.Time // account → end of the lockout
 }
 
-// bloque dit si le compte est bloqué à l'instant maintenant.
+// bloque says whether the account is locked at instant maintenant.
 func (e *echecs) bloque(id int64, maintenant time.Time) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return maintenant.Before(e.bloques[id])
 }
 
-// noter compte un échec et dit s'il vient de bloquer le compte.
+// noter counts a failure and says whether it has just locked the account.
 func (e *echecs) noter(id int64, maintenant time.Time) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -88,15 +88,16 @@ func (e *echecs) noter(id int64, maintenant time.Time) bool {
 	return true
 }
 
-// reussite efface les échecs du compte.
+// reussite clears the account's failures.
 func (e *echecs) reussite(id int64) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	delete(e.parCompte, id)
 }
 
-// echec note un échec de second facteur de u ; au cinquième en 15 min, le
-// compte est bloqué, le journal le note et connexion.echecs est publié.
+// echec records a second-factor failure of u; at the fifth within 15 min,
+// the account is locked, the journal records it and connexion.echecs is
+// published.
 func (c *controle) echec(r *http.Request, u *app.Utilisateur) {
 	if !c.echecs.noter(u.ID, horloge()) {
 		return
@@ -118,7 +119,7 @@ func (c *controle) monterDeuxEtapes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /login/passkey", c.lim.limiter(c.connecterPasskey))
 }
 
-// pageVerification sert GET /login/verify.
+// pageVerification serves GET /login/verify.
 func (c *controle) pageVerification(w http.ResponseWriter, r *http.Request) {
 	c.afficherVerification(w, r, "")
 }
@@ -138,8 +139,8 @@ func (c *controle) afficherVerification(w http.ResponseWriter, r *http.Request, 
 		Donnees: verification{TOTP: len(f.TOTP) > 0, Passkey: len(f.Passkeys) > 0 && c.wa != nil}})
 }
 
-// verifier sert POST /login/verify : code TOTP (6 chiffres) ou code de
-// secours.
+// verifier serves POST /login/verify: TOTP code (6 digits) or recovery
+// code.
 func (c *controle) verifier(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u, s := app.UtilisateurDe(ctx), sessionDe(ctx)
@@ -185,7 +186,7 @@ func (c *controle) verifier(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/devices", http.StatusSeeOther)
 }
 
-// reponsePasskey est le corps JSON qui termine une cérémonie WebAuthn.
+// reponsePasskey is the JSON body that completes a WebAuthn ceremony.
 type reponsePasskey struct {
 	Defi    string          `json:"defi"`
 	Nom     string          `json:"nom"`
@@ -201,14 +202,14 @@ func lireReponsePasskey(r *http.Request) (reponsePasskey, error) {
 	return p, err
 }
 
-// envoyerOptions rend {defi, options} au navigateur.
+// envoyerOptions returns {defi, options} to the browser.
 func envoyerOptions(w http.ResponseWriter, options []byte, defi string) {
 	repondreJSON(w, http.StatusOK, map[string]any{"defi": defi, "options": json.RawMessage(options)})
 }
 
-// optionsPasskey prépare une vérification par passkey du compte de la
-// session (usage « connexion » : second facteur ; « elevation »), liée à
-// la session.
+// optionsPasskey prepares a passkey verification of the session's
+// account (usage "connexion": second factor; "elevation"), bound to the
+// session.
 func (c *controle) optionsPasskey(usage string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -234,8 +235,9 @@ func (c *controle) optionsPasskey(usage string) http.HandlerFunc {
 	}
 }
 
-// verifierPasskey vérifie la réponse d'une passkey du compte de la
-// session, pour l'usage donné ; sinon répond (403, 429) et rend faux.
+// verifierPasskey verifies the response of a passkey of the session's
+// account, for the given usage; otherwise responds (403, 429) and returns
+// false.
 func (c *controle) verifierPasskey(w http.ResponseWriter, r *http.Request, usage string) bool {
 	ctx := r.Context()
 	if c.wa == nil {
@@ -269,8 +271,8 @@ func (c *controle) verifierPasskey(w http.ResponseWriter, r *http.Request, usage
 	return true
 }
 
-// verifierPasskeyConnexion sert POST /login/verify/passkey : la passkey en
-// second facteur.
+// verifierPasskeyConnexion serves POST /login/verify/passkey: the passkey
+// as second factor.
 func (c *controle) verifierPasskeyConnexion(w http.ResponseWriter, r *http.Request) {
 	if sessionDe(r.Context()).etat != etatDeuxFA {
 		repondreJSON(w, http.StatusConflict, map[string]string{"redirection": "/devices"})
@@ -286,8 +288,8 @@ func (c *controle) verifierPasskeyConnexion(w http.ResponseWriter, r *http.Reque
 	repondreJSON(w, http.StatusOK, map[string]string{"redirection": "/devices"})
 }
 
-// optionsConnexionPasskey sert POST /login/passkey/options : connexion
-// par passkey seule, sans compte désigné.
+// optionsConnexionPasskey serves POST /login/passkey/options: login with
+// a passkey alone, without a designated account.
 func (c *controle) optionsConnexionPasskey(w http.ResponseWriter, r *http.Request) {
 	if c.wa == nil {
 		http.NotFound(w, r)
@@ -301,8 +303,8 @@ func (c *controle) optionsConnexionPasskey(w http.ResponseWriter, r *http.Reques
 	envoyerOptions(w, options, defi)
 }
 
-// connecterPasskey sert POST /login/passkey : ouvre une session complète,
-// facteur passkey.
+// connecterPasskey serves POST /login/passkey: opens a complete session,
+// passkey factor.
 func (c *controle) connecterPasskey(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if c.wa == nil {

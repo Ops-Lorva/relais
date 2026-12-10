@@ -16,7 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
-// wifiEnregistre est le Wi‑Fi reçu par le faux reglages.EnregistrerWifi.
+// wifiEnregistre is the Wi‑Fi received by the fake reglages.EnregistrerWifi.
 type wifiEnregistre struct {
 	appels   int
 	nom, mdp string
@@ -25,9 +25,9 @@ type wifiEnregistre struct {
 
 var errFauxWifi = errors.New("Wi‑Fi invalide")
 
-// fauxWifi branche un faux EnregistrerWifi (reglages importe auth, le test
-// ne peut pas l'importer) qui refuse un mot de passe de moins de 8
-// caractères, comme reglages.
+// fauxWifi wires a fake EnregistrerWifi (reglages imports auth, the test
+// cannot import it) that refuses a password shorter than 8 characters,
+// like reglages.
 func fauxWifi(t *testing.T) *wifiEnregistre {
 	t.Helper()
 	e := &wifiEnregistre{}
@@ -63,7 +63,7 @@ func reseauTunnel(t *testing.T, d *app.Deps) netip.Prefix {
 	return p
 }
 
-// lieu exige le statut attendu et, pour une redirection, sa cible.
+// lieu requires the expected status and, for a redirect, its target.
 func lieu(t *testing.T, quoi string, w *httptest.ResponseRecorder, attendu int, cible string) {
 	t.Helper()
 	if w.Code != attendu || w.Header().Get("Location") != cible {
@@ -71,8 +71,8 @@ func lieu(t *testing.T, quoi string, w *httptest.ResponseRecorder, attendu int, 
 	}
 }
 
-// installerAdmin crée le premier admin par /setup et inscrit son TOTP ;
-// rend son cookie (session ok) et son secret.
+// installerAdmin creates the first admin through /setup and registers
+// their TOTP; returns their cookie (ok session) and their secret.
 func installerAdmin(t *testing.T, d *app.Deps, h http.Handler) (*http.Cookie, string) {
 	t.Helper()
 	jeton := jetonInstallation(t, d)
@@ -104,7 +104,7 @@ func TestAssistantComplet(t *testing.T) {
 	wifi := fauxWifi(t)
 	c, _ := installerAdmin(t, d, h)
 
-	// Après les codes de secours, le lien du parc mène à l'étape réseau.
+	// After the recovery codes, the fleet link leads to the network step.
 	w := requete(h, "GET", "/devices", nil, c)
 	lieu(t, "parc pendant l'assistant", w, http.StatusSeeOther, "/setup/network")
 	if e := etapeInstallation(t, d); e != "reseau" {
@@ -114,7 +114,7 @@ func TestAssistantComplet(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `value="10.77.0.0/24"`) {
 		t.Fatalf("page réseau : %d\n%s", w.Code, w.Body.String())
 	}
-	// Tunnel inactif (RELAIS_WG_ENDPOINT vide) : dit, sans bloquer.
+	// Inactive tunnel (RELAIS_WG_ENDPOINT empty): stated, without blocking.
 	if !strings.Contains(w.Body.String(), "inactif") {
 		t.Fatalf("tunnel inactif non signalé :\n%s", w.Body.String())
 	}
@@ -234,8 +234,8 @@ func TestAssistantFermeApresFin(t *testing.T) {
 func TestHubExistantPasDAssistant(t *testing.T) {
 	d, h := hub(t)
 	fauxWifi(t)
-	// Hub du jalon 1 : un admin existe, aucune étape en base (la migration
-	// pose « fini » ; une base de test n'a rien).
+	// Milestone 1 hub: an admin exists, no step in the database (the
+	// migration sets "fini"; a test database has nothing).
 	_, _, c := connecteTOTP(t, d, h, "lea@example.test")
 	d.DB.Exec(`UPDATE utilisateurs SET role = 'admin' WHERE email = 'lea@example.test'`)
 	if w := requete(h, "GET", "/devices", nil, c); w.Code != http.StatusOK {
@@ -249,9 +249,9 @@ func TestHubExistantPasDAssistant(t *testing.T) {
 	}
 }
 
-// TestInstallationSiteParDefaut : un hub neuf n'a aucun site ; le premier
-// compte créé, le site par défaut naît, nommé dans la langue de la page
-// d'installation, langue que le compte garde.
+// TestInstallationSiteParDefaut: a fresh hub has no site; once the first
+// account is created, the default site is born, named in the language of
+// the installation page, a language the account keeps.
 func TestInstallationSiteParDefaut(t *testing.T) {
 	for langue, attendu := range map[string]string{"fr": "Bureau", "en": "Office", "es": "Oficina"} {
 		t.Run(langue, func(t *testing.T) {
@@ -275,7 +275,7 @@ func TestInstallationSiteParDefaut(t *testing.T) {
 			if err := d.DB.QueryRow(`SELECT nom FROM sites WHERE par_defaut = 1`).Scan(&nom); err != nil || nom != attendu {
 				t.Errorf("site par défaut %q, %v ; attendu %q", nom, err, attendu)
 			}
-			// Le compte garde la langue de l'installation.
+			// The account keeps the installation's language.
 			var l string
 			if err := d.DB.QueryRow(`SELECT langue FROM utilisateurs WHERE email = 'bruno@example.test'`).Scan(&l); err != nil || l != langue {
 				t.Errorf("langue du compte %q, %v ; attendu %q", l, err, langue)

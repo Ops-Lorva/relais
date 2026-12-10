@@ -10,9 +10,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Droit réserve un gestionnaire aux comptes qui ont le droit (code
-// d'internal/droits) ou, s'il y en a plusieurs, l'un d'eux : 403 pour
-// les autres.
+// Droit restricts a handler to accounts that have the right (code from
+// internal/droits) or, if several are given, one of them: 403 for the
+// others.
 func Droit(h http.HandlerFunc, droits ...string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !app.UtilisateurDe(r.Context()).PeutUn(droits...) {
@@ -23,8 +23,8 @@ func Droit(h http.HandlerFunc, droits ...string) http.HandlerFunc {
 	}
 }
 
-// Admin réserve un gestionnaire au groupe Administrateur : 403 pour les
-// autres.
+// Admin restricts a handler to the Administrateur group: 403 for the
+// others.
 func Admin(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !app.UtilisateurDe(r.Context()).EstAdmin() {
@@ -35,12 +35,12 @@ func Admin(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// PeutVoirSite dit si l'utilisateur voit les boîtiers du site ; siteID nil
-// désigne un boîtier sans site (révoqué, ou d'avant le site par défaut) :
-// admin seulement, comme PeutAgir. La console, le shell, le rebond et les
-// clés SSH d'un tel boîtier suivent cette règle (I2 de l'audit v1). Le
-// site par défaut est dans u.Sites de tout compte limité (vue
-// sites_visibles).
+// PeutVoirSite says whether the user sees the boxes of the site; a nil
+// siteID designates a box without a site (revoked, or from before the
+// default site): admin only, like PeutAgir. The console, the shell, the
+// jump host and the SSH keys of such a box follow this rule (I2 of the v1
+// audit). The default site is in u.Sites of every limited account
+// (sites_visibles view).
 func PeutVoirSite(u *app.Utilisateur, siteID *int64) bool {
 	switch {
 	case u == nil:
@@ -56,11 +56,11 @@ func PeutVoirSite(u *app.Utilisateur, siteID *int64) bool {
 	}
 }
 
-// PeutAgir dit si u peut agir sur l'équipement branché à un boîtier du
-// site siteID (préparer une opération, relire…) : admin, ou technicien de
-// tous les sites ou de ce site (le site par défaut l'est de tout
-// technicien) ; siteID nil (boîtier sans site, fichier rangé hors de tout
-// site) : admin seulement.
+// PeutAgir says whether u can act on the device plugged into a box of
+// site siteID (prepare an operation, read back…): admin, or technician of
+// all sites or of this site (every technician is one of the default
+// site); nil siteID (box without a site, file filed outside any site):
+// admin only.
 func PeutAgir(u *app.Utilisateur, siteID *int64) bool {
 	switch {
 	case u == nil:
@@ -76,11 +76,11 @@ func PeutAgir(u *app.Utilisateur, siteID *int64) bool {
 	}
 }
 
-// FiltreBoitiers rend le fragment SQL (et ses arguments) qui restreint une
-// requête sur boitiers, d'alias alias, aux boîtiers visibles par u. Il
-// sert aussi aux dossiers de la bibliothèque, où site_id NULL est la
-// bibliothèque commune : une ligne sans site y reste visible de tous ;
-// l'accès à un boîtier sans site passe par PeutVoirSite (admin seulement).
+// FiltreBoitiers returns the SQL fragment (and its arguments) that
+// restricts a query on boitiers, aliased alias, to the boxes visible to u.
+// It is also used for the library folders, where a NULL site_id is the
+// shared library: a row without a site stays visible to everyone; access
+// to a box without a site goes through PeutVoirSite (admin only).
 func FiltreBoitiers(u *app.Utilisateur, alias string) (string, []any) {
 	col := "site_id"
 	if alias != "" {

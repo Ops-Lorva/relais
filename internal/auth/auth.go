@@ -1,5 +1,5 @@
-// Package auth : installation du hub, connexion par e-mail et mot de
-// passe, sessions web et droits par site.
+// Package auth: hub installation, login with e-mail and password, web
+// sessions and per-site rights.
 package auth
 
 import (
@@ -32,23 +32,23 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// Paramètres argon2id.
+// argon2id parameters.
 const (
 	argonTemps     = 2
-	argonMemoire   = 64 * 1024 // Kio
+	argonMemoire   = 64 * 1024 // KiB
 	argonParallele = 1
 	argonSel       = 16
 	argonCle       = 32
 )
 
-// argonSimultanes borne les calculs argon2 en cours (64 Mio chacun).
+// argonSimultanes bounds the argon2 computations in progress (64 MiB each).
 const argonSimultanes = 4
 
-// calculArgon est argon2.IDKey, remplaçable par les tests.
+// calculArgon is argon2.IDKey, replaceable by the tests.
 var calculArgon = argon2.IDKey
 
-// jetonsArgon est le sémaphore des calculs argon2 : sans lui, des
-// connexions en rafale demandent 64 Mio chacune et épuisent la mémoire.
+// jetonsArgon is the semaphore of the argon2 computations: without it,
+// bursts of logins each ask for 64 MiB and exhaust the memory.
 var jetonsArgon = make(chan struct{}, argonSimultanes)
 
 func deriver(mdp, sel []byte, temps, memoire uint32, par uint8, n uint32) []byte {
@@ -57,13 +57,13 @@ func deriver(mdp, sel []byte, temps, memoire uint32, par uint8, n uint32) []byte
 	return calculArgon(mdp, sel, temps, memoire, par, n)
 }
 
-// Essais de connexion ou d'installation permis par adresse et par minute.
+// Login or installation attempts allowed per address and per minute.
 const (
 	essaisMax     = 5
 	essaisFenetre = time.Minute
 )
 
-// HacherMotDePasse rend le hash argon2id du mot de passe, au format PHC.
+// HacherMotDePasse returns the argon2id hash of the password, in PHC format.
 func HacherMotDePasse(mdp string) (string, error) {
 	sel := make([]byte, argonSel)
 	if _, err := rand.Read(sel); err != nil {
@@ -74,8 +74,8 @@ func HacherMotDePasse(mdp string) (string, error) {
 		base64.RawStdEncoding.EncodeToString(sel), base64.RawStdEncoding.EncodeToString(cle)), nil
 }
 
-// VerifierMotDePasse dit si mdp correspond au hash ; un hash mal formé
-// rend faux.
+// VerifierMotDePasse says whether mdp matches the hash; a malformed hash
+// returns false.
 func VerifierMotDePasse(hash, mdp string) bool {
 	p := strings.Split(hash, "$")
 	if len(p) != 6 || p[1] != "argon2id" {
@@ -103,18 +103,18 @@ func VerifierMotDePasse(hash, mdp string) bool {
 	return subtle.ConstantTimeCompare(cle, attendu) == 1
 }
 
-// hashLeurre sert à vérifier un mot de passe quand l'e-mail est inconnu
-// ou que le compte n'a pas encore de mot de passe (invitation en attente),
-// pour que la réponse prenne le même temps.
+// hashLeurre is used to verify a password when the e-mail is unknown or
+// the account has no password yet (pending invitation), so that the
+// response takes the same time.
 var hashLeurre = sync.OnceValue(func() string {
 	h, _ := HacherMotDePasse("relais-leurre")
 	return h
 })
 
-// Monter monte GET/POST /setup et les étapes de l'assistant
-// (/setup/network, /setup/wifi), GET/POST /login, POST /logout, les étapes
-// du second facteur (/login/verify, /login/passkey), l'élévation
-// (/auth/elevate) et /profile/security.
+// Monter mounts GET/POST /setup and the wizard steps (/setup/network,
+// /setup/wifi), GET/POST /login, POST /logout, the second-factor steps
+// (/login/verify, /login/passkey), elevation (/auth/elevate) and
+// /profile/security.
 func Monter(mux *http.ServeMux, d *app.Deps) {
 	lim := &limiteur{essais: map[string][]time.Time{}, fiables: d.Cfg.ProxiesFiables}
 	c := nouveauControle(d)
@@ -129,10 +129,10 @@ func Monter(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /logout", func(w http.ResponseWriter, r *http.Request) { deconnecter(w, r, d) })
 }
 
-// formConnexion est la donnée de connexion.html.
+// formConnexion is the data of connexion.html.
 type formConnexion struct {
 	Email   string
-	Passkey bool // passkeys actives : bouton de connexion par passkey
+	Passkey bool // passkeys enabled: passkey login button
 }
 
 func pageConnexion(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool) {
@@ -143,8 +143,8 @@ func pageConnexion(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey 
 	ui.Afficher(w, r, gabarits, "connexion", ui.Page{Titre: i18n.TC(r.Context(), "login.title"), Nu: true, Donnees: formConnexion{Passkey: passkey}})
 }
 
-// connecter vérifie le mot de passe et ouvre une session qui attend le
-// second facteur, ou doit en inscrire un.
+// connecter checks the password and opens a session that waits for the
+// second factor, or must register one.
 func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool) {
 	ctx := r.Context()
 	email := strings.ToLower(strings.TrimSpace(r.PostFormValue("email")))
@@ -154,8 +154,8 @@ func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool
 	var hash string
 	var actif bool
 	err := d.DB.QueryRowContext(ctx, `SELECT id, mdp_hash, actif FROM utilisateurs WHERE email = ?`, email).Scan(&id, &hash, &actif)
-	// E-mail inconnu ou invitation en attente (mdp_hash « ! ») : même
-	// calcul argon2 qu'un vrai compte, pour que le temps ne dise rien.
+	// Unknown e-mail or pending invitation (mdp_hash "!"): same argon2
+	// computation as a real account, so that the timing reveals nothing.
 	if err != nil || !strings.HasPrefix(hash, "$argon2id$") {
 		hash, actif = hashLeurre(), false
 	}
@@ -185,13 +185,13 @@ func deconnecter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
-// limiteur compte les essais par adresse (par /64 en IPv6) sur une
-// fenêtre glissante d'une minute.
+// limiteur counts attempts per address (per /64 for IPv6) over a sliding
+// one-minute window.
 type limiteur struct {
 	mu      sync.Mutex
 	essais  map[string][]time.Time
 	fiables []netip.Prefix // RELAIS_TRUSTED_PROXIES
-	max     int            // essais permis par fenêtre ; 0 vaut essaisMax
+	max     int            // attempts allowed per window; 0 means essaisMax
 }
 
 func (l *limiteur) limiter(h http.HandlerFunc) http.HandlerFunc {

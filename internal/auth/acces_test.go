@@ -35,7 +35,7 @@ func TestPeutVoirSite(t *testing.T) {
 		{limiteA2, site(3), false},
 		{limiteRien, site(2), false},
 		{nil, nil, false},
-		// Boîtier sans site : admin seulement, comme PeutAgir (I2).
+		// Box without a site: admin only, like PeutAgir (I2).
 		{admin, nil, true},
 		{partout, nil, false},
 		{limiteA2, nil, false},
@@ -111,8 +111,8 @@ func TestAdmin(t *testing.T) {
 	}
 }
 
-// sitesDeSession ouvre une session web du compte id et rend les sites
-// que le middleware charge pour lui.
+// sitesDeSession opens a web session for account id and returns the
+// sites that the middleware loads for it.
 func sitesDeSession(t *testing.T, d *app.Deps, id int64) (sites []int64, tous bool) {
 	t.Helper()
 	jeton := "session-groupes-" + strconv.FormatInt(id, 10)
@@ -131,8 +131,8 @@ func sitesDeSession(t *testing.T, d *app.Deps, id int64) (sites []int64, tous bo
 	return u.Sites, u.TousSites || u.EstAdmin()
 }
 
-// preparerGroupes : sites 1 à 3 ; 1 admin, 2 technicien « tous sites »,
-// 3 technicien limité au site 1 en direct et aux sites 1 et 2 par groupe.
+// preparerGroupes: sites 1 to 3; 1 admin, 2 "all sites" technician,
+// 3 technician limited to site 1 directly and to sites 1 and 2 through a group.
 func preparerGroupes(t *testing.T) (*app.Deps, int64) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -153,9 +153,9 @@ func preparerGroupes(t *testing.T) (*app.Deps, int64) {
 	return d, g
 }
 
-// TestSitesParGroupe : la session d'un technicien limité porte ses sites
-// directs et ceux de ses groupes, une fois chacun ; plus après
-// l'archivage du groupe.
+// TestSitesParGroupe: the session of a limited technician carries its
+// direct sites and those of its groups, once each; no longer after the
+// group is archived.
 func TestSitesParGroupe(t *testing.T) {
 	d, g := preparerGroupes(t)
 	if sites, _ := sitesDeSession(t, d, 3); !slices.Equal(sites, []int64{1, 2}) {
@@ -167,8 +167,8 @@ func TestSitesParGroupe(t *testing.T) {
 	}
 }
 
-// TestAdminEtTousSitesInchanges : un groupe accordé à un admin ou à un
-// compte « tous sites » ne restreint rien.
+// TestAdminEtTousSitesInchanges: a group granted to an admin or to an
+// "all sites" account restricts nothing.
 func TestAdminEtTousSitesInchanges(t *testing.T) {
 	d, _ := preparerGroupes(t)
 	for _, id := range []int64{1, 2} {
@@ -178,9 +178,8 @@ func TestAdminEtTousSitesInchanges(t *testing.T) {
 	}
 }
 
-// TestPeutAgirSansSite : un boîtier sans site (donnée d'avant le site par
-// défaut, boîtier révoqué) : admin seulement, pas un technicien « tous
-// sites ».
+// TestPeutAgirSansSite: a box without a site (data from before the
+// default site, revoked box): admin only, not an "all sites" technician.
 func TestPeutAgirSansSite(t *testing.T) {
 	for _, c := range []struct {
 		u    *app.Utilisateur
@@ -195,8 +194,9 @@ func TestPeutAgirSansSite(t *testing.T) {
 	}
 }
 
-// TestSessionSiteParDefaut : la session de tout technicien limité porte
-// le site par défaut, en plus de ses sites ouverts, même sans aucun droit.
+// TestSessionSiteParDefaut: the session of every limited technician
+// carries the default site, in addition to its open sites, even without
+// any right.
 func TestSessionSiteParDefaut(t *testing.T) {
 	d, _ := preparerGroupes(t)
 	apptest.SiteParDefaut(t, d.DB, 9, "Bureau")
@@ -216,8 +216,8 @@ func TestSessionSiteParDefaut(t *testing.T) {
 	}
 }
 
-// TestUtilisateurActif : chargé par son id, un compte porte ses droits et
-// les mêmes sites que sa session ; un compte désactivé ou inconnu : nil.
+// TestUtilisateurActif: loaded by its id, an account carries its rights
+// and the same sites as its session; a disabled or unknown account: nil.
 func TestUtilisateurActif(t *testing.T) {
 	d, _ := preparerGroupes(t)
 	apptest.SiteParDefaut(t, d.DB, 9, "Bureau")

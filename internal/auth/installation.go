@@ -25,15 +25,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// LongueurMinMotDePasse est la longueur minimale d'un mot de passe, en caractères.
+// LongueurMinMotDePasse is the minimum length of a password, in characters.
 const LongueurMinMotDePasse = 12
 
-// errDejaInstalle signale une installation tentée alors qu'un utilisateur existe.
+// errDejaInstalle signals an installation attempted while a user exists.
 var errDejaInstalle = errors.New("hub déjà installé")
 
-// PreparerInstallation, si aucun utilisateur n'existe, tire un nouveau
-// jeton d'installation, en garde le hash dans meta.jeton_installation et
-// l'écrit dans le log : c'est lui qui permet de créer le premier admin.
+// PreparerInstallation, if no user exists, draws a new installation
+// token, keeps its hash in meta.jeton_installation and writes it to the
+// log: it is what allows creating the first admin.
 func PreparerInstallation(ctx context.Context, d *app.Deps) error {
 	n, err := nombreUtilisateurs(ctx, d)
 	if err != nil || n > 0 {
@@ -69,12 +69,13 @@ func pageInstallation(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ui.Afficher(w, r, gabarits, "installation", ui.Page{Titre: i18n.TC(r.Context(), "setup.title"), Nu: true, Donnees: formInstallation{}})
 }
 
-// formInstallation est repassé à la page pour ne pas faire tout ressaisir.
+// formInstallation is passed back to the page so that nothing has to be
+// typed again.
 type formInstallation struct {
 	Nom, Email string
 }
 
-// Etapes rend l'indicateur d'étapes de la page.
+// Etapes returns the page's step indicator.
 func (formInstallation) Etapes() []etapeVue { return etapesVues(etapeCompte) }
 
 func installer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -130,8 +131,8 @@ func installer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/devices", http.StatusSeeOther)
 }
 
-// jetonInstallationValide compare le jeton présenté à celui de meta, tant
-// qu'aucun utilisateur n'existe.
+// jetonInstallationValide compares the token presented with the one in
+// meta, as long as no user exists.
 func jetonInstallationValide(ctx context.Context, d *app.Deps, jeton string) bool {
 	if jeton == "" {
 		return false
@@ -146,10 +147,9 @@ func jetonInstallationValide(ctx context.Context, d *app.Deps, jeton string) boo
 	return subtle.ConstantTimeCompare([]byte(store.HashJeton(jeton)), attendu) == 1
 }
 
-// creerAdmin crée le premier admin, dans la langue de la page
-// d'installation, et le site par défaut, nommé site, et consomme le jeton
-// d'installation, dans une même transaction ; errDejaInstalle si un
-// utilisateur existe.
+// creerAdmin creates the first admin, in the language of the installation
+// page, and the default site, named site, and consumes the installation
+// token, in a single transaction; errDejaInstalle if a user exists.
 func creerAdmin(ctx context.Context, d *app.Deps, f formInstallation, hash, site string) (int64, error) {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -185,10 +185,10 @@ func creerAdmin(ctx context.Context, d *app.Deps, f formInstallation, hash, site
 	return id, tx.Commit()
 }
 
-// Étapes de l'assistant d'installation (meta.installation_etape). Sans
-// valeur en base, le hub est réputé installé : la migration du jalon 2
-// pose « fini » sur un hub qui a déjà des utilisateurs, et seul
-// PreparerInstallation pose « compte ».
+// Steps of the installation wizard (meta.installation_etape). Without a
+// value in the database, the hub is deemed installed: the milestone 2
+// migration sets "fini" on a hub that already has users, and only
+// PreparerInstallation sets "compte".
 const (
 	etapeCompte   = "compte"
 	etapeDeuxFA   = "deuxfa"
@@ -199,7 +199,7 @@ const (
 	mdpWifiTaille = 16
 )
 
-// ordreEtapes donne l'ordre des étapes et la page de chacune.
+// ordreEtapes gives the order of the steps and the page of each.
 var ordreEtapes = []struct{ etape, page, cle string }{
 	{etapeCompte, "/setup", "setup.step.account"},
 	{etapeDeuxFA, "/account/security", "setup.step.2fa"},
@@ -207,7 +207,7 @@ var ordreEtapes = []struct{ etape, page, cle string }{
 	{etapeWifi, "/setup/wifi", "setup.step.wifi"},
 }
 
-// etapeVue est une étape de l'indicateur.
+// etapeVue is a step of the indicator.
 type etapeVue struct {
 	Numero          int
 	Cle             string
@@ -235,7 +235,7 @@ func pageEtape(etape string) string {
 	return "/devices"
 }
 
-// executeur est *sql.DB ou *sql.Tx.
+// executeur is *sql.DB or *sql.Tx.
 type executeur interface {
 	ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error)
 }
@@ -246,11 +246,12 @@ func poserEtape(ctx context.Context, db executeur, etape string) error {
 	return err
 }
 
-// installes retient les hubs (*app.Deps) dont l'installation est finie :
-// l'étape ne revient jamais en arrière, la base n'est plus relue.
+// installes remembers the hubs (*app.Deps) whose installation is
+// finished: the step never goes back, the database is no longer reread.
 var installes sync.Map
 
-// etapeCourante rend l'étape de l'assistant ; « fini » sans valeur en base.
+// etapeCourante returns the wizard step; "fini" without a value in the
+// database.
 func etapeCourante(ctx context.Context, d *app.Deps) (string, error) {
 	if _, ok := installes.Load(d); ok {
 		return etapeFini, nil
@@ -267,14 +268,14 @@ func etapeCourante(ctx context.Context, d *app.Deps) (string, error) {
 	return e.String, nil
 }
 
-// cheminsAssistant sont les seuls chemins permis à un admin tant que
-// l'installation n'est pas finie.
+// cheminsAssistant are the only paths allowed to an admin as long as the
+// installation is not finished.
 var cheminsAssistant = []string{"/setup/network", "/setup/wifi", "/logout"}
 
-// cibleInstallation rend la page de l'étape courante où renvoyer un admin
-// à session complète qui demande chemin, ou "" s'il y a droit. La session
-// complète prouve le second facteur : l'étape « deuxfa » passe alors à
-// « reseau ».
+// cibleInstallation returns the page of the current step to which to send
+// an admin with a complete session who requests chemin, or "" if they are
+// allowed. The complete session proves the second factor: the "deuxfa"
+// step then moves on to "reseau".
 func cibleInstallation(ctx context.Context, d *app.Deps, u *app.Utilisateur, chemin string) (string, error) {
 	if !u.EstAdmin() {
 		return "", nil
@@ -295,21 +296,21 @@ func cibleInstallation(ctx context.Context, d *app.Deps, u *app.Utilisateur, che
 	return pageEtape(e), nil
 }
 
-// enregistrerWifi et errWifiInvalide sont reglages.EnregistrerWifi et
-// reglages.ErrWifiInvalide, branchés par reglages (qui importe auth).
+// enregistrerWifi and errWifiInvalide are reglages.EnregistrerWifi and
+// reglages.ErrWifiInvalide, wired by reglages (which imports auth).
 var (
 	enregistrerWifi func(ctx context.Context, d *app.Deps, u *app.Utilisateur, nom, motDePasse string) error
 	errWifiInvalide error
 )
 
-// BrancherWifi donne à l'assistant l'enregistrement du Wi‑Fi de gestion
-// et l'erreur qu'il enveloppe quand la saisie est refusée.
+// BrancherWifi gives the wizard the recording of the management Wi‑Fi and
+// the error it wraps when the input is refused.
 func BrancherWifi(f func(ctx context.Context, d *app.Deps, u *app.Utilisateur, nom, motDePasse string) error, invalide error) {
 	enregistrerWifi, errWifiInvalide = f, invalide
 }
 
-// monterAssistant monte les étapes de l'assistant qui suivent le compte
-// et la double authentification.
+// monterAssistant mounts the wizard steps that follow the account and
+// two-factor authentication.
 func monterAssistant(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /setup/network", etape(d, etapeReseau, func(w http.ResponseWriter, r *http.Request) {
 		afficherReseau(w, r, d, vueReseau{}, http.StatusOK, "")
@@ -321,9 +322,9 @@ func monterAssistant(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /setup/wifi", etape(d, etapeWifi, func(w http.ResponseWriter, r *http.Request) { choisirWifi(w, r, d) }))
 }
 
-// etape sert h aux admins tant que l'assistant est à l'étape attendue ;
-// sinon renvoie à l'étape courante, ou au parc une fois l'installation
-// finie.
+// etape serves h to admins as long as the wizard is at the expected step;
+// otherwise sends back to the current step, or to the fleet once the
+// installation is finished.
 func etape(d *app.Deps, attendue string, h http.HandlerFunc) http.HandlerFunc {
 	return Admin(func(w http.ResponseWriter, r *http.Request) {
 		e, err := etapeCourante(r.Context(), d)
@@ -339,7 +340,7 @@ func etape(d *app.Deps, attendue string, h http.HandlerFunc) http.HandlerFunc {
 	})
 }
 
-// vueReseau est la donnée de installation-reseau.html.
+// vueReseau is the data of installation-reseau.html.
 type vueReseau struct {
 	Actif    bool
 	Courant  string
@@ -349,11 +350,11 @@ type vueReseau struct {
 
 type conflitVu struct{ Reseau, Source string }
 
-// Etapes rend l'indicateur d'étapes de la page.
+// Etapes returns the page's step indicator.
 func (vueReseau) Etapes() []etapeVue { return etapesVues(etapeReseau) }
 
-// tunnelDe rend le tunnel du hub ; à défaut, un tunnel inactif sur la
-// même base.
+// tunnelDe returns the hub's tunnel; failing that, an inactive tunnel on
+// the same database.
 func tunnelDe(d *app.Deps) *tunnel.Tunnel {
 	if t, ok := d.Tunnel.(*tunnel.Tunnel); ok {
 		return t
@@ -380,10 +381,10 @@ func afficherReseau(w http.ResponseWriter, r *http.Request, d *app.Deps, v vueRe
 	ui.Afficher(w, r, gabarits, "installation-reseau", ui.Page{Code: code, Titre: i18n.TC(ctx, "setup.title"), Nu: true, Message: message, Donnees: v})
 }
 
-// choisirReseau sert POST /setup/network, comme POST /settings/network :
-// un réseau qui chevauche un réseau connu n'est écrit qu'avec force=1
-// (« Continuer quand même »). Un tunnel inactif ne bloque pas : le réseau
-// est gardé pour le jour où il sera actif.
+// choisirReseau serves POST /setup/network, like POST /settings/network:
+// a network that overlaps a known network is only written with force=1
+// ("Continuer quand même"). An inactive tunnel does not block: the
+// network is kept for the day it becomes active.
 func choisirReseau(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	saisi := strings.TrimSpace(r.PostFormValue("network"))
@@ -431,12 +432,12 @@ func choisirReseau(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/setup/wifi", http.StatusSeeOther)
 }
 
-// vueWifi est la donnée de installation-wifi.html.
+// vueWifi is the data of installation-wifi.html.
 type vueWifi struct {
 	Nom, MotDePasse string
 }
 
-// Etapes rend l'indicateur d'étapes de la page.
+// Etapes returns the page's step indicator.
 func (vueWifi) Etapes() []etapeVue { return etapesVues(etapeWifi) }
 
 func pageWifi(w http.ResponseWriter, r *http.Request, v vueWifi, code int, message string) {
@@ -452,8 +453,8 @@ func pageWifi(w http.ResponseWriter, r *http.Request, v vueWifi, code int, messa
 	ui.Afficher(w, r, gabarits, "installation-wifi", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "setup.title"), Nu: true, Message: message, Donnees: v})
 }
 
-// choisirWifi sert POST /setup/wifi : le Wi‑Fi est enregistré et diffusé
-// par reglages, l'installation est finie.
+// choisirWifi serves POST /setup/wifi: the Wi‑Fi is recorded and
+// broadcast by reglages, the installation is finished.
 func choisirWifi(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)

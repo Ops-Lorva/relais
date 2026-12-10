@@ -28,8 +28,8 @@ const origineHub = "https://relais.example.com"
 
 const mdpTest = "un mot de passe long"
 
-// codeTOTP calcule le code TOTP (SHA-1, 6 chiffres, 30 s) du secret base32
-// à l'instant quand.
+// codeTOTP computes the TOTP code (SHA-1, 6 digits, 30 s) of the base32
+// secret at instant quand.
 func codeTOTP(t *testing.T, secret string, quand time.Time) string {
 	t.Helper()
 	cle, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
@@ -45,15 +45,15 @@ func codeTOTP(t *testing.T, secret string, quand time.Time) string {
 	return fmt.Sprintf("%06d", (binary.BigEndian.Uint32(h[o:o+4])&0x7fffffff)%1_000_000)
 }
 
-// codeSuivant avance l'horloge du paquet de 30 s et rend le code TOTP de
-// ce nouvel instant : chaque appel donne un pas encore jamais utilisé.
+// codeSuivant advances the package clock by 30 s and returns the TOTP code
+// of that new instant: each call gives a step never used before.
 func codeSuivant(t *testing.T, secret string) string {
 	t.Helper()
 	avancer(t, 30*time.Second)
 	return codeTOTP(t, secret, horloge())
 }
 
-// avancer décale l'horloge du paquet ; elle est remise à la fin du test.
+// avancer shifts the package clock; it is reset at the end of the test.
 func avancer(t *testing.T, de time.Duration) {
 	t.Helper()
 	avant := horloge
@@ -62,8 +62,8 @@ func avancer(t *testing.T, de time.Duration) {
 	t.Cleanup(func() { horloge = avant })
 }
 
-// totpPour inscrit et confirme un TOTP pour l'utilisateur et rend son
-// secret base32.
+// totpPour registers and confirms a TOTP for the user and returns its
+// base32 secret.
 func totpPour(t *testing.T, d *app.Deps, id int64) string {
 	t.Helper()
 	u := &app.Utilisateur{ID: id, Email: "x@example.test"}
@@ -77,7 +77,7 @@ func totpPour(t *testing.T, d *app.Deps, id int64) string {
 	return secret
 }
 
-// passkeyPour inscrit la passkey de a pour l'utilisateur.
+// passkeyPour registers a's passkey for the user.
 func passkeyPour(t *testing.T, d *app.Deps, id int64, a *authentificateur) {
 	t.Helper()
 	w, err := deuxfa.NouveauWebAuthn(d.Cfg)
@@ -94,7 +94,7 @@ func passkeyPour(t *testing.T, d *app.Deps, id int64, a *authentificateur) {
 	}
 }
 
-// json poste corps en JSON (avec les en-têtes donnés) et rend la réponse.
+// json posts corps as JSON (with the given headers) and returns the response.
 func requeteJSON(h http.Handler, chemin string, corps any, entetes map[string]string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	var b io.Reader = strings.NewReader("")
 	if corps != nil {
@@ -116,7 +116,7 @@ func requeteJSON(h http.Handler, chemin string, corps any, entetes map[string]st
 	return w
 }
 
-// websocket demande /ws/terminal comme un navigateur, chemin compris.
+// websocket requests /ws/terminal like a browser, path included.
 func websocket(h http.Handler, chemin string, c *http.Cookie) *httptest.ResponseRecorder {
 	r := httptest.NewRequest("GET", chemin, nil)
 	r.RemoteAddr = "192.0.2.10:5000"
@@ -130,7 +130,7 @@ func websocket(h http.Handler, chemin string, c *http.Cookie) *httptest.Response
 	return w
 }
 
-// defiPasskey lit {defi, options} d'une réponse d'options.
+// defiPasskey reads {defi, options} from an options response.
 func defiPasskey(t *testing.T, w *httptest.ResponseRecorder) (string, []byte) {
 	t.Helper()
 	if w.Code != http.StatusOK {
@@ -146,7 +146,7 @@ func defiPasskey(t *testing.T, w *httptest.ResponseRecorder) (string, []byte) {
 	return o.Defi, o.Options
 }
 
-// etatSession lit l'état et le facteur de la session du cookie.
+// etatSession reads the state and the factor of the cookie's session.
 func etatSession(t *testing.T, d *app.Deps, c *http.Cookie) (etat, facteur string) {
 	t.Helper()
 	var f *string
@@ -159,7 +159,7 @@ func etatSession(t *testing.T, d *app.Deps, c *http.Cookie) (etat, facteur strin
 	return etat, facteur
 }
 
-// connecterMdp poste le mot de passe et rend la redirection et le cookie.
+// connecterMdp posts the password and returns the redirect and the cookie.
 func connecterMdp(t *testing.T, h http.Handler, email string) (string, *http.Cookie) {
 	t.Helper()
 	w := requete(h, "POST", "/login", url.Values{"email": {email}, "mot_de_passe": {mdpTest}})
@@ -169,8 +169,8 @@ func connecterMdp(t *testing.T, h http.Handler, email string) (string, *http.Coo
 	return w.Header().Get("Location"), cookieSession(t, w)
 }
 
-// connecteTOTP crée un compte avec un TOTP, le connecte jusqu'au bout et
-// rend son id, son secret et le cookie de la session ok.
+// connecteTOTP creates an account with a TOTP, logs it in all the way and
+// returns its id, its secret and the cookie of the ok session.
 func connecteTOTP(t *testing.T, d *app.Deps, h http.Handler, email string) (int64, string, *http.Cookie) {
 	t.Helper()
 	id := creerUtilisateur(t, d, email, mdpTest, "technicien", true)
@@ -239,7 +239,7 @@ func TestConnexionPasskeySeule(t *testing.T) {
 	if w := requete(h, "GET", "/devices", nil, c); w.Code != http.StatusOK {
 		t.Fatalf("GET /devices : %d", w.Code)
 	}
-	// Une réponse rejouée n'ouvre pas de session.
+	// A replayed response does not open a session.
 	if w := requeteJSON(h, "/login/passkey", map[string]any{"defi": defi, "reponse": json.RawMessage(a.signer(options))}, nil); w.Code == http.StatusOK {
 		t.Fatal("défi rejoué accepté")
 	}
@@ -289,9 +289,9 @@ var (
 	reCode     = regexp.MustCompile(`\b[2-9A-HJ-NP-Z]{5}-[2-9A-HJ-NP-Z]{5}\b`)
 )
 
-// inscrireTOTP inscrit un TOTP par les pages de /profile/security et rend
-// la réponse de la confirmation et le secret. elevation est le jeton à
-// présenter, ou "".
+// inscrireTOTP registers a TOTP through the /profile/security pages and
+// returns the confirmation's response and the secret. elevation is the
+// token to present, or "".
 func inscrireTOTP(t *testing.T, h http.Handler, c *http.Cookie, elevation string) (*httptest.ResponseRecorder, string) {
 	t.Helper()
 	f := url.Values{"nom": {"téléphone"}}
@@ -303,14 +303,14 @@ func inscrireTOTP(t *testing.T, h http.Handler, c *http.Cookie, elevation string
 	if w.Code != http.StatusOK || s == nil || a == nil {
 		t.Fatalf("début d'inscription TOTP : %d\n%s", w.Code, w.Body.String())
 	}
-	// La confirmation suit l'heure réelle (deuxfa.ConfirmerTOTP).
+	// Confirmation follows the real time (deuxfa.ConfirmerTOTP).
 	w = requete(h, "POST", a[1], url.Values{"code": {codeTOTP(t, s[1], time.Now())}}, c)
 	suivre(c, w)
 	return w, s[1]
 }
 
-// suivre reporte dans c le nouveau jeton de session posé par w, s'il y en
-// a un, comme le ferait le navigateur.
+// suivre carries into c the new session token set by w, if there is one,
+// as the browser would.
 func suivre(c *http.Cookie, w *httptest.ResponseRecorder) {
 	for _, n := range w.Result().Cookies() {
 		if n.Name == "relais_session" && n.Value != "" {
@@ -362,7 +362,7 @@ func TestCodesAffichesUneFois(t *testing.T) {
 			t.Fatalf("code %s réaffiché", code)
 		}
 	}
-	// Régénérer les codes exige l'élévation.
+	// Regenerating the codes requires elevation.
 	if w := requete(h, "POST", "/profile/security/recovery-codes", url.Values{}, c); w.Code != http.StatusForbidden {
 		t.Fatalf("régénération sans élévation : %d", w.Code)
 	}
@@ -409,7 +409,7 @@ func TestEchecsRepetes(t *testing.T) {
 	if w := requete(h, "POST", "/login/verify", url.Values{"code": {codeSuivant(t, secret)}}, c); w.Code != http.StatusTooManyRequests {
 		t.Fatalf("bon code après 5 échecs : %d", w.Code)
 	}
-	// Le blocage vaut pour le compte, d'où qu'il vienne.
+	// The lockout applies to the account, wherever it comes from.
 	_, autre := connecterMdp(t, h, "lea@example.test")
 	r := httptest.NewRequest("POST", "/login/verify", strings.NewReader(url.Values{"code": {codeSuivant(t, secret)}}.Encode()))
 	r.RemoteAddr = "198.51.100.7:4000"
@@ -433,15 +433,15 @@ func TestEchecsRepetes(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("connexion.echecs non publié")
 	}
-	// Quinze minutes plus tard, le compte est débloqué.
+	// Fifteen minutes later, the account is unlocked.
 	avancer(t, 15*time.Minute)
 	if w := requete(h, "POST", "/login/verify", url.Values{"code": {codeSuivant(t, secret)}}, c); w.Code != http.StatusSeeOther {
 		t.Fatalf("après le blocage : %d", w.Code)
 	}
 }
 
-// Passer de « deuxfa » ou « inscription » à « ok » change le jeton de
-// session : un jeton fixé avant la connexion ne vaut rien après.
+// Going from "deuxfa" or "inscription" to "ok" changes the session token:
+// a token fixed before login is worth nothing afterwards.
 func TestJetonRenouveleALaCompletion(t *testing.T) {
 	d, h := hub(t)
 	id := creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)

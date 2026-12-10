@@ -19,20 +19,20 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// dureeTOTPEnAttente : un TOTP non confirmé dans ce délai ne se confirme
-// plus.
+// dureeTOTPEnAttente: a TOTP not confirmed within this delay can no longer
+// be confirmed.
 const dureeTOTPEnAttente = 15 * time.Minute
 
-// pageSecurite est la donnée de securite.html.
+// pageSecurite is the data of securite.html.
 type pageSecurite struct {
 	deuxfa.Facteurs
-	Inscription bool // session sans facteur : inscription forcée
-	Passkeys    bool // passkeys actives
+	Inscription bool // session without a factor: forced registration
+	Passkeys    bool // passkeys enabled
 	Ko          bool
 	EnAttente   *totpEnAttente
 }
 
-// totpEnAttente est un TOTP à confirmer, affiché une fois.
+// totpEnAttente is a TOTP to confirm, displayed once.
 type totpEnAttente struct {
 	ID     int64
 	Secret string
@@ -56,8 +56,8 @@ func (c *controle) monterSecurite(mux *http.ServeMux) {
 	mux.HandleFunc("POST /profile/security/recovery-codes", c.siFacteur(c.regenererCodes))
 }
 
-// siFacteur exige l'élévation d'une session complète ; une session en
-// inscription forcée (aucun facteur encore) passe.
+// siFacteur requires elevation for a complete session; a session in
+// forced registration (no factor yet) passes.
 func (c *controle) siFacteur(h http.HandlerFunc) http.HandlerFunc {
 	eleve := ExigerElevation(c.d, h)
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -69,16 +69,16 @@ func (c *controle) siFacteur(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// afficherSecurite est posée par monterSecurite : voir AfficherSecurite.
+// afficherSecurite is set by monterSecurite: see AfficherSecurite.
 var afficherSecurite func(w http.ResponseWriter, r *http.Request, message string, code int)
 
-// AfficherSecurite affiche Mon compte › Sécurité avec un message (code ≥
-// 400 : erreur) ; le changement de mot de passe (paquet utilisateurs)
-// s'y affiche.
+// AfficherSecurite displays Mon compte › Sécurité with a message (code ≥
+// 400: error); the password change (utilisateurs package) is displayed
+// there.
 func AfficherSecurite(w http.ResponseWriter, r *http.Request, message string, code int) {
 	if afficherSecurite == nil {
-		// Sans les routes de ce paquet (tests d'un autre paquet) : le
-		// message seul.
+		// Without this package's routes (tests of another package): the message
+		// alone.
 		ui.Erreur(w, r, code, message)
 		return
 	}
@@ -103,7 +103,7 @@ func (c *controle) afficherSecuriteKo(w http.ResponseWriter, r *http.Request, me
 		Donnees: pageSecurite{Facteurs: f, Inscription: inscription, Passkeys: c.wa != nil, Ko: ko, EnAttente: attente}})
 }
 
-// changement note au journal un changement de facteur de u et publie
+// changement records in the journal a factor change of u and publishes
 // compte.securite.
 func (c *controle) changement(r *http.Request, u *app.Utilisateur, action string) {
 	if err := journal.Ecrire(r.Context(), c.d.DB, &u.ID, u.Nom, nil, action, ""); err != nil {
@@ -113,8 +113,8 @@ func (c *controle) changement(r *http.Request, u *app.Utilisateur, action string
 		Acteur: u.Nom, Detail: map[string]string{"action": strings.TrimPrefix(action, "journal.2fa_")}})
 }
 
-// commencerTOTP sert POST /profile/security/totp : le TOTP en attente
-// précédent est retiré, le nouveau est affiché pour confirmation.
+// commencerTOTP serves POST /profile/security/totp: the previous pending
+// TOTP is removed, the new one is displayed for confirmation.
 func (c *controle) commencerTOTP(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -135,12 +135,12 @@ func (c *controle) commencerTOTP(w http.ResponseWriter, r *http.Request) {
 	c.afficherSecurite(w, r, "", 0, attenteTOTP(id, secret, qr))
 }
 
-// attenteTOTP présente le TOTP id à confirmer.
+// attenteTOTP presents TOTP id to be confirmed.
 func attenteTOTP(id int64, secret string, qr []byte) *totpEnAttente {
 	return &totpEnAttente{ID: id, Secret: secret, QR: template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(qr))}
 }
 
-// confirmerTOTP sert POST /profile/security/totp/{id}/confirm.
+// confirmerTOTP serves POST /profile/security/totp/{id}/confirm.
 func (c *controle) confirmerTOTP(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -158,8 +158,8 @@ func (c *controle) confirmerTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	err = deuxfa.ConfirmerTOTP(ctx, c.d, u.ID, id, strings.TrimSpace(r.PostFormValue("code")))
 	if errors.Is(err, deuxfa.ErrCodeRefuse) || errors.Is(err, deuxfa.ErrFacteurInconnu) {
-		// Code refusé : l'inscription reste en cours, même secret ; les
-		// essais sont bornés par le limiteur de la route.
+		// Code refused: the registration stays in progress, same secret; the
+		// attempts are bounded by the route's limiter.
 		var attente *totpEnAttente
 		secret, _, qr, err := deuxfa.ReprendreTOTP(ctx, c.d, u, id)
 		switch {
@@ -180,10 +180,10 @@ func (c *controle) confirmerTOTP(w http.ResponseWriter, r *http.Request) {
 	c.facteurInscrit(w, r, "totp")
 }
 
-// facteurInscrit termine l'ajout d'un facteur : en inscription forcée, les
-// autres sessions incomplètes du compte sont fermées et, pour un TOTP, les
-// codes de secours sont tirés et affichés (la session devient complète) ;
-// sinon retour à /profile/security.
+// facteurInscrit completes the addition of a factor: in forced
+// registration, the account's other incomplete sessions are closed and,
+// for a TOTP, the recovery codes are drawn and displayed (the session
+// becomes complete); otherwise back to /profile/security.
 func (c *controle) facteurInscrit(w http.ResponseWriter, r *http.Request, facteur string) {
 	ctx := r.Context()
 	s := sessionDe(ctx)
@@ -198,9 +198,9 @@ func (c *controle) facteurInscrit(w http.ResponseWriter, r *http.Request, facteu
 	c.afficherCodes(w, r, facteur)
 }
 
-// fermerAutresIncompletes fait expirer les autres sessions incomplètes du
-// compte : ouvertes par le seul mot de passe quand le compte n'avait aucun
-// facteur, elles ne doivent pas profiter de celui qu'on vient d'inscrire.
+// fermerAutresIncompletes expires the account's other incomplete
+// sessions: opened with the password alone when the account had no
+// factor, they must not benefit from the one just registered.
 func fermerAutresIncompletes(r *http.Request, d *app.Deps) error {
 	ctx := r.Context()
 	maintenant := time.Now().Unix()
@@ -210,9 +210,9 @@ func fermerAutresIncompletes(r *http.Request, d *app.Deps) error {
 	return err
 }
 
-// afficherCodes tire de nouveaux codes de secours, rend la session
-// complète (facteur donné, "" pour garder l'actuel) et affiche les codes,
-// une seule fois.
+// afficherCodes draws new recovery codes, makes the session complete
+// (given factor, "" to keep the current one) and displays the codes,
+// only once.
 func (c *controle) afficherCodes(w http.ResponseWriter, r *http.Request, facteur string) {
 	ctx := r.Context()
 	u, s := app.UtilisateurDe(ctx), sessionDe(ctx)
@@ -228,7 +228,7 @@ func (c *controle) afficherCodes(w http.ResponseWriter, r *http.Request, facteur
 		erreurInterne(w, r, err)
 		return
 	}
-	// Pendant l'installation, « Continuer » mène à l'étape suivante.
+	// During installation, "Continuer" leads to the next step.
 	suite, err := cibleInstallation(ctx, c.d, u, "/devices")
 	if err != nil {
 		erreurInterne(w, r, err)
@@ -241,14 +241,15 @@ func (c *controle) afficherCodes(w http.ResponseWriter, r *http.Request, facteur
 	ui.Afficher(w, r, gabarits, "codes", ui.Page{Titre: i18n.TC(ctx, "security.codes.title"), Nu: true, Donnees: vueCodes{Codes: codes, Suite: suite}})
 }
 
-// vueCodes est la donnée de codes.html.
+// vueCodes is the data of codes.html.
 type vueCodes struct {
 	Codes []string
-	Suite string // page où mène « Continuer »
+	Suite string // page that "Continuer" leads to
 }
 
-// regenererCodes sert POST /profile/security/recovery-codes : élévation
-// exigée, sauf pour la session qui vient d'inscrire le premier facteur.
+// regenererCodes serves POST /profile/security/recovery-codes: elevation
+// required, except for the session that has just registered the first
+// factor.
 func (c *controle) regenererCodes(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -265,8 +266,8 @@ func (c *controle) regenererCodes(w http.ResponseWriter, r *http.Request) {
 	c.afficherCodes(w, r, "")
 }
 
-// retirer sert le retrait d'un facteur par f ; le dernier facteur ne se
-// retire pas (409).
+// retirer serves the removal of a factor by f; the last factor cannot be
+// removed (409).
 func (c *controle) retirer(f func(ctx context.Context, d *app.Deps, utilisateurID, id int64) error, action string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -290,8 +291,8 @@ func (c *controle) retirer(f func(ctx context.Context, d *app.Deps, utilisateurI
 	}
 }
 
-// optionsInscriptionPasskey sert POST /profile/security/passkeys/options :
-// défi lié à la session.
+// optionsInscriptionPasskey serves POST /profile/security/passkeys/options:
+// challenge bound to the session.
 func (c *controle) optionsInscriptionPasskey(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if c.wa == nil {
@@ -306,10 +307,10 @@ func (c *controle) optionsInscriptionPasskey(w http.ResponseWriter, r *http.Requ
 	envoyerOptions(w, options, defi)
 }
 
-// inscrirePasskey sert POST /profile/security/passkeys. Le défi, lié à la
-// session, a été obtenu avec l'élévation s'il le fallait. En inscription
-// forcée, la réponse {"codes": true} demande au navigateur de poster
-// /profile/security/recovery-codes pour afficher les codes de secours.
+// inscrirePasskey serves POST /profile/security/passkeys. The challenge,
+// bound to the session, was obtained with elevation if needed. In forced
+// registration, the response {"codes": true} asks the browser to post
+// /profile/security/recovery-codes to display the recovery codes.
 func (c *controle) inscrirePasskey(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if c.wa == nil {

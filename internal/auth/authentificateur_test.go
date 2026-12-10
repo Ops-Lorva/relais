@@ -14,14 +14,14 @@ import (
 	"github.com/go-webauthn/webauthn/protocol/webauthncbor"
 )
 
-// authentificateur est un authentificateur WebAuthn logiciel ES256, pour
-// les tests seulement : une seule passkey, attestation « none ».
+// authentificateur is a software ES256 WebAuthn authenticator, for tests
+// only: a single passkey, "none" attestation.
 type authentificateur struct {
 	t          *testing.T
 	cle        *ecdsa.PrivateKey
 	id         []byte
 	userHandle []byte
-	origine    string // origine que le « navigateur » déclare
+	origine    string // origin that the "browser" declares
 	compteur   uint32
 }
 
@@ -38,8 +38,8 @@ func nouvelAuthentificateur(t *testing.T, origine string) *authentificateur {
 
 var b64 = base64.RawURLEncoding
 
-// Drapeaux de authData : présence (UP), vérification (UV), données
-// d'identifiant attestées (AT).
+// authData flags: user present (UP), user verified (UV), attested
+// credential data (AT).
 const (
 	drapeauUP = 0x01
 	drapeauUV = 0x04
@@ -58,7 +58,7 @@ func (a *authentificateur) authData(rpID string, drapeaux byte, attestees []byte
 	return append(b, attestees...)
 }
 
-// creer répond aux options d'inscription (JSON de CommencerInscription).
+// creer answers the registration options (JSON from CommencerInscription).
 func (a *authentificateur) creer(options []byte) []byte {
 	a.t.Helper()
 	var c protocol.CredentialCreation
@@ -76,7 +76,7 @@ func (a *authentificateur) creer(options []byte) []byte {
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	attestees := make([]byte, 16) // AAGUID nul
+	attestees := make([]byte, 16) // null AAGUID
 	attestees = binary.BigEndian.AppendUint16(attestees, uint16(len(a.id)))
 	attestees = append(append(attestees, a.id...), cose...)
 	a.compteur++
@@ -97,7 +97,7 @@ func (a *authentificateur) creer(options []byte) []byte {
 	return b
 }
 
-// signer répond aux options de connexion (JSON de CommencerConnexion).
+// signer answers the login options (JSON from CommencerConnexion).
 func (a *authentificateur) signer(options []byte) []byte {
 	a.t.Helper()
 	var c protocol.CredentialAssertion

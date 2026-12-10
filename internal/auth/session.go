@@ -24,14 +24,14 @@ const (
 	tailleJeton  = 32
 )
 
-// cheminsPublics sont servis sans session : exacts, ou par préfixe s'ils
-// finissent par « / ». /agent/v1 est servi par le routeur avant ce
-// middleware. /ssh-config s'authentifie par jeton personnel, /mcp par clé
-// d'API.
+// cheminsPublics are served without a session: exact, or by prefix if
+// they end with "/". /agent/v1 is served by the router before this
+// middleware. /ssh-config authenticates with a personal token, /mcp with
+// an API key.
 var cheminsPublics = []string{"/static/", "/health", "/login", "/login/passkey", "/login/passkey/options", "/setup", "/api/v1/pairing", "/invite/", "/ssh-config", "/mcp"}
 
-// cheminsDeuxFA et cheminsInscription sont les seuls chemins permis à une
-// session qui attend son second facteur, ou qui doit en inscrire un.
+// cheminsDeuxFA and cheminsInscription are the only paths allowed to a
+// session that is waiting for its second factor, or that must register one.
 var (
 	cheminsDeuxFA      = []string{"/login/verify", "/login/verify/", "/logout"}
 	cheminsInscription = []string{"/account/security", "/profile/security", "/profile/security/", "/logout"}
@@ -48,32 +48,32 @@ func dans(chemin string, liste []string) bool {
 
 func estPublic(chemin string) bool { return dans(chemin, cheminsPublics) }
 
-// États d'une session web.
+// States of a web session.
 const (
-	etatDeuxFA      = "deuxfa"      // mot de passe donné, second facteur attendu
-	etatInscription = "inscription" // aucun facteur : inscription forcée
+	etatDeuxFA      = "deuxfa"      // password given, second factor expected
+	etatInscription = "inscription" // no factor: forced registration
 	etatOK          = "ok"
 )
 
-// horloge donne l'heure des élévations et des seconds facteurs ;
-// remplaçable par les tests.
+// horloge gives the time for elevations and second factors; replaceable
+// by the tests.
 var horloge = time.Now
 
-// session est la session web de la requête.
+// session is the request's web session.
 type session struct {
 	hash, etat, facteur string
 }
 
 type cleSession struct{}
 
-// sessionDe rend la session placée par Middleware, ou nil.
+// sessionDe returns the session set by Middleware, or nil.
 func sessionDe(ctx context.Context) *session {
 	s, _ := ctx.Value(cleSession{}).(*session)
 	return s
 }
 
-// attendJSON dit si la requête attend autre chose qu'une page : WebSocket,
-// API ou fetch en JSON.
+// attendJSON says whether the request expects something other than a
+// page: WebSocket, API or fetch in JSON.
 func attendJSON(r *http.Request) bool {
 	return strings.EqualFold(r.Header.Get("Upgrade"), "websocket") ||
 		strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/ws/") ||
@@ -81,14 +81,13 @@ func attendJSON(r *http.Request) bool {
 		strings.HasPrefix(r.Header.Get("Content-Type"), "application/json")
 }
 
-// Middleware refuse les requêtes d'une autre origine, place l'utilisateur
-// de la session et sa langue dans le contexte (celle du navigateur pour un
-// anonyme) et renvoie les anonymes vers /login, ou vers /setup tant
-// qu'aucun utilisateur n'existe. Une session qui attend son second facteur
-// n'atteint que /login/verify, une session sans facteur que
-// /profile/security, un admin dont l'installation n'est pas finie que
-// l'étape courante de l'assistant ; ailleurs, une page est redirigée, un
-// WebSocket ou une requête JSON reçoit 401.
+// Middleware refuses requests from another origin, places the session's
+// user and their language in the context (the browser's for an anonymous
+// user) and sends anonymous users to /login, or to /setup as long as no
+// user exists. A session waiting for its second factor only reaches
+// /login/verify, a session without a factor only /profile/security, an
+// admin whose installation is not finished only the current wizard step;
+// elsewhere, a page is redirected, a WebSocket or a JSON request gets 401.
 func Middleware(d *app.Deps, suivant http.Handler) http.Handler {
 	origine := http.NewCrossOriginProtection()
 	origine.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -136,8 +135,8 @@ func Middleware(d *app.Deps, suivant http.Handler) http.Handler {
 	}))
 }
 
-// cibleIncomplete rend la page où renvoyer une session d'état etat qui
-// demande chemin, ou "" si le chemin lui est permis.
+// cibleIncomplete returns the page to which to send a session in state
+// etat that requests chemin, or "" if the path is allowed to it.
 func cibleIncomplete(etat, chemin string) string {
 	switch {
 	case etat == etatOK:
@@ -152,8 +151,8 @@ func cibleIncomplete(etat, chemin string) string {
 	return ""
 }
 
-// utilisateurSession rend l'utilisateur actif de la session du cookie, la
-// session et sa langue, ou nil.
+// utilisateurSession returns the active user of the cookie's session, the
+// session and its language, or nil.
 func utilisateurSession(r *http.Request, d *app.Deps) (*app.Utilisateur, *session, string, error) {
 	c, err := r.Cookie(nomCookie)
 	if err != nil || c.Value == "" {
@@ -179,11 +178,11 @@ func utilisateurSession(r *http.Request, d *app.Deps) (*app.Utilisateur, *sessio
 	return u, s, langue, nil
 }
 
-// UtilisateurActif charge le compte id tel que le voit le middleware :
-// droits de son groupe et, s'il n'est ni admin ni « tous sites », ses
-// sites visibles ; rend aussi sa langue. Compte inconnu ou désactivé :
-// nil, sans erreur. La session web et les clés d'API s'en servent, pour
-// qu'un compte ait partout les mêmes droits et les mêmes sites.
+// UtilisateurActif loads account id as the middleware sees it: rights of
+// its group and, if it is neither admin nor "all sites", its visible
+// sites; also returns its language. Unknown or disabled account: nil,
+// without error. The web session and the API keys use it, so that an
+// account has the same rights and the same sites everywhere.
 func UtilisateurActif(ctx context.Context, d *app.Deps, id int64) (*app.Utilisateur, string, error) {
 	u := &app.Utilisateur{}
 	var langue string
@@ -213,8 +212,9 @@ func UtilisateurActif(ctx context.Context, d *app.Deps, id int64) (*app.Utilisat
 	return u, langue, rows.Err()
 }
 
-// ouvrirSession crée une session web après le mot de passe : elle attend
-// le second facteur si le compte en a un, et doit en inscrire un sinon.
+// ouvrirSession creates a web session after the password: it waits for
+// the second factor if the account has one, and must register one
+// otherwise.
 func ouvrirSession(w http.ResponseWriter, r *http.Request, d *app.Deps, utilisateurID int64) error {
 	a, err := deuxfa.AuMoinsUn(r.Context(), d, utilisateurID)
 	if err != nil {
@@ -228,17 +228,17 @@ func ouvrirSession(w http.ResponseWriter, r *http.Request, d *app.Deps, utilisat
 	return err
 }
 
-// OuvrirSessionInscription ouvre pour l'utilisateur une session qui doit
-// inscrire un second facteur avant toute autre page (invitation).
+// OuvrirSessionInscription opens for the user a session that must
+// register a second factor before any other page (invitation).
 func OuvrirSessionInscription(w http.ResponseWriter, r *http.Request, d *app.Deps, utilisateurID int64) error {
 	_, err := ouvrirSessionEtat(w, r, d, utilisateurID, etatInscription, "")
 	return err
 }
 
-// changerEtat fait passer la session de la requête à l'état etat, avec le
-// facteur qui l'a ouverte ("" si aucun). Une session incomplète qui
-// devient complète reçoit un nouveau jeton et l'ancien expire, contre la
-// fixation de session.
+// changerEtat moves the request's session to state etat, with the factor
+// that opened it ("" if none). An incomplete session that becomes
+// complete receives a new token and the old one expires, against session
+// fixation.
 func changerEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, etat, facteur string) error {
 	s := sessionDe(r.Context())
 	if s == nil {
@@ -270,8 +270,8 @@ func nulSiVide(s string) any {
 	return s
 }
 
-// ouvrirSessionEtat crée une session web d'état etat pour l'utilisateur,
-// pose le cookie et rend l'empreinte du jeton.
+// ouvrirSessionEtat creates a web session in state etat for the user,
+// sets the cookie and returns the token's fingerprint.
 func ouvrirSessionEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, utilisateurID int64, etat, facteur string) (string, error) {
 	b := make([]byte, tailleJeton)
 	if _, err := rand.Read(b); err != nil {
@@ -301,7 +301,7 @@ func ouvrirSessionEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, util
 	return hash, nil
 }
 
-// fermerSession fait expirer la session du cookie et efface le cookie.
+// fermerSession expires the cookie's session and clears the cookie.
 func fermerSession(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if c, err := r.Cookie(nomCookie); err == nil && c.Value != "" {
 		if _, err := d.DB.ExecContext(r.Context(), `UPDATE sessions_web SET expire_le = ? WHERE jeton_hash = ? AND expire_le > ?`,

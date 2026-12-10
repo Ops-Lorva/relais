@@ -17,29 +17,30 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// dureeElevation est la validité d'un jeton d'élévation.
+// dureeElevation is the validity of an elevation token.
 const dureeElevation = 15 * time.Minute
 
-// enteteElevation porte le jeton d'élévation d'un fetch ; un formulaire
-// le passe dans le champ « elevation », un WebSocket dans son
-// sous-protocole (ProtocoleElevation). Jamais dans l'adresse : elle finit
-// dans les journaux, l'historique et l'en-tête Referer.
+// enteteElevation carries the elevation token of a fetch; a form passes
+// it in the "elevation" field, a WebSocket in its subprotocol
+// (ProtocoleElevation). Never in the address: it ends up in the logs,
+// the history and the Referer header.
 const enteteElevation = "X-Relais-Elevation"
 
-// ProtocoleElevation préfixe le jeton offert en sous-protocole WebSocket
-// (Sec-WebSocket-Protocol), à côté de ProtocoleRelais, seul retenu.
+// ProtocoleElevation prefixes the token offered as a WebSocket
+// subprotocol (Sec-WebSocket-Protocol), next to ProtocoleRelais, the only
+// one selected.
 const ProtocoleElevation = "relais.elevation."
 
-// ProtocoleRelais est le sous-protocole que le hub accepte d'un
-// WebSocket qui offre son jeton d'élévation.
+// ProtocoleRelais is the subprotocol that the hub accepts from a
+// WebSocket that offers its elevation token.
 const ProtocoleRelais = "relais"
 
-// ExigerElevation réserve h aux sessions revalidées depuis moins de
-// 15 min : une session ouverte par passkey passe toujours ; sinon il faut
-// un jeton d'élévation de cette session, non expiré, en en-tête
-// X-Relais-Elevation, champ « elevation » ou sous-protocole WebSocket ;
-// un jeton dans l'adresse est ignoré. À défaut : 403
-// {"elevation":"requise"} en JSON, ou une page de revalidation.
+// ExigerElevation restricts h to sessions revalidated less than 15 min
+// ago: a session opened with a passkey always passes; otherwise an
+// unexpired elevation token of this session is required, in the
+// X-Relais-Elevation header, the "elevation" field or the WebSocket
+// subprotocol; a token in the address is ignored. Failing that: 403
+// {"elevation":"requise"} in JSON, or a revalidation page.
 func ExigerElevation(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ok, err := elevationValide(r, d)
@@ -55,11 +56,11 @@ func ExigerElevation(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// ElevationSiJeton passe par ExigerElevation une requête qui présente un
-// jeton en en-tête ; sans, la requête va telle quelle à h (un envoi
-// multipart porte son jeton dans son premier champ : ElevationDuChamp),
-// qui exige l'élévation (Eleve, RefuserSansElevation) s'il touche un
-// contenu sensible.
+// ElevationSiJeton passes through ExigerElevation a request that presents
+// a token in a header; without one, the request goes as is to h (a
+// multipart upload carries its token in its first field:
+// ElevationDuChamp), which requires elevation (Eleve,
+// RefuserSansElevation) if it touches sensitive content.
 func ElevationSiJeton(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
 	eleve := ExigerElevation(d, h)
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -71,32 +72,32 @@ func ElevationSiJeton(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// RefuserSansElevation répond comme ExigerElevation à une requête sans
-// jeton : 403 {"elevation":"requise"} en JSON, ou la page de revalidation.
+// RefuserSansElevation responds like ExigerElevation to a request without
+// a token: 403 {"elevation":"requise"} in JSON, or the revalidation page.
 func RefuserSansElevation(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	refuserElevation(w, r, d)
 }
 
-// cleEleve marque le contexte d'une requête passée par ExigerElevation.
+// cleEleve marks the context of a request that went through ExigerElevation.
 type cleEleve struct{}
 
-// MarquerEleve rend ctx marqué « sous élévation ». Réservé à
-// ExigerElevation (et aux tests) : un contexte ne se marque qu'après une
+// MarquerEleve returns ctx marked "under elevation". Reserved for
+// ExigerElevation (and the tests): a context is only marked after a
 // revalidation.
 func MarquerEleve(ctx context.Context) context.Context {
 	return context.WithValue(ctx, cleEleve{}, true)
 }
 
-// Eleve dit si ctx est celui d'une requête passée par ExigerElevation :
-// les contrôles au plus près d'une action sensible (préparer un fichier
-// sensible sur un boîtier…) s'y fient, quel que soit le chemin suivi.
+// Eleve says whether ctx is that of a request that went through
+// ExigerElevation: the checks closest to a sensitive action (preparing a
+// sensitive file on a box…) rely on it, whatever path was taken.
 func Eleve(ctx context.Context) bool {
 	v, _ := ctx.Value(cleEleve{}).(bool)
 	return v
 }
 
-// jetonElevation lit le jeton présenté par la requête, sans lire un corps
-// multipart.
+// jetonElevation reads the token presented by the request, without
+// reading a multipart body.
 func jetonElevation(r *http.Request) string {
 	if j := r.Header.Get(enteteElevation); j != "" {
 		return j
@@ -112,7 +113,7 @@ func jetonElevation(r *http.Request) string {
 	return ""
 }
 
-// websocketProtocoles rend les sous-protocoles offerts par la requête.
+// websocketProtocoles returns the subprotocols offered by the request.
 func websocketProtocoles(r *http.Request) []string {
 	var l []string
 	for _, v := range r.Header.Values("Sec-WebSocket-Protocol") {
@@ -125,9 +126,9 @@ func websocketProtocoles(r *http.Request) []string {
 	return l
 }
 
-// ElevationDuChamp rend r marqué « sous élévation » si jeton, lu dans le
-// premier champ d'un envoi multipart, est un jeton valide de la session ;
-// ok est faux sinon.
+// ElevationDuChamp returns r marked "under elevation" if jeton, read from
+// the first field of a multipart upload, is a valid token of the session;
+// ok is false otherwise.
 func ElevationDuChamp(r *http.Request, d *app.Deps, jeton string) (*http.Request, bool, error) {
 	ok, err := jetonValide(r, d, jeton)
 	if err != nil || !ok {
@@ -140,8 +141,8 @@ func elevationValide(r *http.Request, d *app.Deps) (bool, error) {
 	return jetonValide(r, d, jetonElevation(r))
 }
 
-// jetonValide dit si la session de r est ouverte par passkey ou si jeton
-// est un jeton d'élévation non expiré de cette session.
+// jetonValide says whether r's session was opened with a passkey or
+// whether jeton is an unexpired elevation token of this session.
 func jetonValide(r *http.Request, d *app.Deps, jeton string) (bool, error) {
 	s := sessionDe(r.Context())
 	if s == nil || s.etat != etatOK {
@@ -167,8 +168,8 @@ func refuserElevation(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	pageElevation(w, r, d, true)
 }
 
-// pageElevation rend la boîte de revalidation : en 403 si requise (page
-// atteinte sans jeton), sinon en 200 pour elevation.js.
+// pageElevation returns the revalidation box: as 403 if required (page
+// reached without a token), otherwise as 200 for elevation.js.
 func pageElevation(w http.ResponseWriter, r *http.Request, d *app.Deps, requise bool) {
 	u := app.UtilisateurDe(r.Context())
 	f, err := deuxfa.Lister(r.Context(), d, u.ID)
@@ -184,10 +185,10 @@ func pageElevation(w http.ResponseWriter, r *http.Request, d *app.Deps, requise 
 		Donnees: verification{Elevation: true, Requise: requise, TOTP: len(f.TOTP) > 0, Passkey: len(f.Passkeys) > 0 && webAuthnActif(d)}})
 }
 
-// verification est la donnée de verification.html.
+// verification is the data of verification.html.
 type verification struct {
-	Elevation bool // revalidation (sinon second facteur de connexion)
-	Requise   bool // page atteinte sans jeton : elevation.js l'ouvre seule
+	Elevation bool // revalidation (otherwise login second factor)
+	Requise   bool // page reached without a token: elevation.js opens it by itself
 	TOTP      bool
 	Passkey   bool
 }
@@ -209,18 +210,18 @@ func (c *controle) monterElevation(mux *http.ServeMux) {
 	mux.HandleFunc("POST /auth/elevate/passkey", c.lim.limiter(c.eleverPasskey))
 }
 
-// etatElevation sert GET /auth/elevate/state, hors limiteur :
-// {"libre": true} quand la session passe sans jeton (ouverte par
-// passkey). elevation.js s'y fie avant d'ouvrir la boîte de revalidation,
-// sans poster /auth/elevate ni entamer le quota de saisie du code.
+// etatElevation serves GET /auth/elevate/state, outside the limiter:
+// {"libre": true} when the session passes without a token (opened with a
+// passkey). elevation.js relies on it before opening the revalidation
+// box, without posting /auth/elevate or eating into the code-entry quota.
 func etatElevation(w http.ResponseWriter, r *http.Request) {
 	s := sessionDe(r.Context())
 	repondreJSON(w, http.StatusOK, map[string]bool{"libre": s != nil && s.etat == etatOK && s.facteur == "passkey"})
 }
 
-// elever sert POST /auth/elevate : sans code, un jeton pour une session
-// ouverte par passkey, hors limiteur ; sinon contre un code TOTP, essais
-// limités.
+// elever serves POST /auth/elevate: without a code, a token for a session
+// opened with a passkey, outside the limiter; otherwise in exchange for a
+// TOTP code, attempts limited.
 func (c *controle) elever(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u, s := app.UtilisateurDe(ctx), sessionDe(ctx)
@@ -253,15 +254,15 @@ func (c *controle) elever(w http.ResponseWriter, r *http.Request) {
 	c.emettreElevation(w, r)
 }
 
-// eleverPasskey sert POST /auth/elevate/passkey.
+// eleverPasskey serves POST /auth/elevate/passkey.
 func (c *controle) eleverPasskey(w http.ResponseWriter, r *http.Request) {
 	if c.verifierPasskey(w, r, "elevation") {
 		c.emettreElevation(w, r)
 	}
 }
 
-// emettreElevation crée un jeton d'élévation lié à la session et le rend
-// en JSON : {"jeton": …, "expire": <s Unix>}.
+// emettreElevation creates an elevation token bound to the session and
+// returns it as JSON: {"jeton": …, "expire": <Unix s>}.
 func (c *controle) emettreElevation(w http.ResponseWriter, r *http.Request) {
 	b := make([]byte, tailleJeton)
 	if _, err := rand.Read(b); err != nil {

@@ -14,7 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// hubDerriere monte l'authentification avec RELAIS_TRUSTED_PROXIES = fiables.
+// hubDerriere mounts authentication with RELAIS_TRUSTED_PROXIES = fiables.
 func hubDerriere(t *testing.T, fiables ...string) http.Handler {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -27,8 +27,8 @@ func hubDerriere(t *testing.T, fiables ...string) http.Handler {
 	return Middleware(d, mux)
 }
 
-// essai poste un mauvais mot de passe sur /login depuis distante, avec xff
-// en X-Forwarded-For s'il n'est pas vide, et rend le statut.
+// essai posts a wrong password to /login from distante, with xff as
+// X-Forwarded-For if it is not empty, and returns the status.
 func essai(h http.Handler, distante, xff string) int {
 	form := url.Values{"email": {"lea@example.test"}, "mot_de_passe": {"un mot de passe faux"}}
 	r := httptest.NewRequest("POST", "/login", strings.NewReader(form.Encode()))

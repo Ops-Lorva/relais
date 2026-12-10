@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// elever demande un jeton d'élévation par un code TOTP et le rend.
+// elever requests an elevation token with a TOTP code and returns it.
 func elever(t *testing.T, h http.Handler, c *http.Cookie, secret string) string {
 	t.Helper()
 	r := httptest.NewRequest("POST", "/auth/elevate", strings.NewReader(url.Values{"code": {codeSuivant(t, secret)}}.Encode()))
@@ -40,7 +40,7 @@ func TestElevationExigee(t *testing.T) {
 	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"elevation":"requise"`) {
 		t.Fatalf("sans jeton : %d %s", w.Code, w.Body.String())
 	}
-	// Une page HTML propose la revalidation.
+	// An HTML page offers revalidation.
 	r := httptest.NewRequest("POST", "/profile/security/recovery-codes", nil)
 	r.Header.Set("Accept", "text/html,application/xhtml+xml")
 	r.Header.Set("Accept-Language", "fr")
@@ -50,19 +50,19 @@ func TestElevationExigee(t *testing.T) {
 	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "data-elevation-requise") {
 		t.Fatalf("sans jeton (HTML) : %d %s", w.Code, w.Body.String())
 	}
-	// Un mauvais code ne donne rien.
+	// A wrong code gives nothing.
 	if w := requete(h, "POST", "/auth/elevate", url.Values{"code": {"000000"}}, c); w.Code != http.StatusForbidden {
 		t.Fatalf("mauvais code : %d", w.Code)
 	}
 	jeton := elever(t, h, c, secret)
-	// Jamais par l'adresse : journaux, historique, Referer.
+	// Never through the address: logs, history, Referer.
 	if w := websocket(h, "/ws/terminal?device=1&port=console1&elevation="+jeton, c); w.Code != http.StatusForbidden {
 		t.Fatalf("jeton dans l'adresse accepté : %d", w.Code)
 	}
 	if w := websocketEleve(h, "/ws/terminal?device=1&port=console1", c, jeton); w.Code != http.StatusOK || w.Body.String() != "terminal" {
 		t.Fatalf("sous-protocole : %d %s", w.Code, w.Body.String())
 	}
-	// Champ d'un formulaire : accepté.
+	// A form field: accepted.
 	if w := requete(h, "POST", "/profile/security/recovery-codes", url.Values{"elevation": {jeton}}, c); w.Code == http.StatusForbidden {
 		t.Fatalf("champ de formulaire : %d", w.Code)
 	}
@@ -113,7 +113,8 @@ func TestElevationAutreSession(t *testing.T) {
 		t.Fatalf("jeton d'une autre session : %d", w.Code)
 	}
 
-	// Un défi passkey d'élévation ouvert par une session ne sert pas à une autre.
+	// A passkey elevation challenge opened by one session cannot be used by
+	// another.
 	defi, options := defiPasskey(t, requeteJSON(h, "/auth/elevate/passkey/options", nil, nil, a))
 	reponse := json.RawMessage(cle.signer(options))
 	if w := requeteJSON(h, "/auth/elevate/passkey", map[string]any{"defi": defi, "reponse": reponse}, nil, b); w.Code != http.StatusForbidden {
@@ -141,14 +142,14 @@ func TestPasskeyDispense(t *testing.T) {
 	if w := websocket(h, "/ws/terminal?device=1&port=console1", c); w.Code != http.StatusOK {
 		t.Fatalf("session passkey : %d", w.Code)
 	}
-	// elevation.js obtient un jeton sans code pour une telle session.
+	// elevation.js gets a token without a code for such a session.
 	if w := requeteJSON(h, "/auth/elevate", nil, nil, c); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"jeton"`) {
 		t.Fatalf("élévation sans code : %d %s", w.Code, w.Body.String())
 	}
 }
 
-// websocketEleve ouvre /ws/terminal en présentant le jeton d'élévation
-// dans le sous-protocole, comme terminal.js.
+// websocketEleve opens /ws/terminal presenting the elevation token in the
+// subprotocol, like terminal.js.
 func websocketEleve(h http.Handler, chemin string, c *http.Cookie, jeton string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest("GET", chemin, nil)
 	r.RemoteAddr = "192.0.2.10:5000"
@@ -161,7 +162,7 @@ func websocketEleve(h http.Handler, chemin string, c *http.Cookie, jeton string)
 	return w
 }
 
-// lireEtatElevation lit GET /auth/elevate/state.
+// lireEtatElevation reads GET /auth/elevate/state.
 func lireEtatElevation(t *testing.T, h http.Handler, c *http.Cookie) (int, map[string]bool) {
 	t.Helper()
 	r := httptest.NewRequest("GET", "/auth/elevate/state", nil)
@@ -175,9 +176,9 @@ func lireEtatElevation(t *testing.T, h http.Handler, c *http.Cookie) (int, map[s
 	return w.Code, j
 }
 
-// TestEtatElevationSansLimiteur : elevation.js lit si la session se passe
-// de code sans poster /auth/elevate ; ces lectures n'entament pas le
-// quota de saisie du code.
+// TestEtatElevationSansLimiteur: elevation.js reads whether the session
+// can do without a code without posting /auth/elevate; these reads do not
+// eat into the code-entry quota.
 func TestEtatElevationSansLimiteur(t *testing.T) {
 	d, h := hub(t)
 	_, secret, c := connecteTOTP(t, d, h, "lea@example.test")
@@ -186,7 +187,7 @@ func TestEtatElevationSansLimiteur(t *testing.T) {
 			t.Fatalf("session TOTP : %d %v", code, j)
 		}
 	}
-	elever(t, h, c, secret) // le quota de saisie est intact
+	elever(t, h, c, secret) // the entry quota is intact
 
 	id := creerUtilisateur(t, d, "max@example.test", mdpTest, "technicien", true)
 	a := nouvelAuthentificateur(t, origineHub)
@@ -196,7 +197,7 @@ func TestEtatElevationSansLimiteur(t *testing.T) {
 	if code, j := lireEtatElevation(t, h, p); code != http.StatusOK || !j["libre"] {
 		t.Fatalf("session passkey : %d %v", code, j)
 	}
-	// Le jeton sans code d'une session passkey ne passe pas par le limiteur.
+	// The code-less token of a passkey session does not go through the limiter.
 	for i := 0; i < essaisDeuxFA+10; i++ {
 		if w := requeteJSON(h, "/auth/elevate", nil, nil, p); w.Code != http.StatusOK {
 			t.Fatalf("jeton passkey n° %d : %d", i+1, w.Code)

@@ -17,9 +17,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// hub monte l'authentification, passkeys actives, devant des pages
-// protégées : /devices, /settings, /api/test et /ws/terminal (élévation
-// exigée).
+// hub mounts authentication, passkeys enabled, in front of protected
+// pages: /devices, /settings, /api/test and /ws/terminal (elevation
+// required).
 func hub(t *testing.T) (*app.Deps, http.Handler) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -47,7 +47,7 @@ func requete(h http.Handler, methode, chemin string, form url.Values, cookies ..
 	}
 	r := httptest.NewRequest(methode, chemin, corps)
 	r.RemoteAddr = "192.0.2.10:5000"
-	r.Header.Set("Accept-Language", "fr") // les tests lisent les pages en français
+	r.Header.Set("Accept-Language", "fr") // the tests read the pages in French
 	if form != nil {
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
@@ -70,7 +70,8 @@ func cookieSession(t *testing.T, w *httptest.ResponseRecorder) *http.Cookie {
 	return nil
 }
 
-// jetonInstallation lance PreparerInstallation et relit le jeton dans le log.
+// jetonInstallation runs PreparerInstallation and reads the token back
+// from the log.
 func jetonInstallation(t *testing.T, d *app.Deps) string {
 	t.Helper()
 	var buf bytes.Buffer
@@ -156,7 +157,7 @@ func TestInstallationJetonUnique(t *testing.T) {
 		t.Fatalf("installation : %d %q", w.Code, w.Header().Get("Location"))
 	}
 	c := cookieSession(t, w)
-	// L'admin n'a aucun second facteur : il doit en inscrire un.
+	// The admin has no second factor: they must register one.
 	if w := requete(h, "GET", "/devices", nil, c); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/account/security" {
 		t.Fatalf("GET /devices après installation : %d %q", w.Code, w.Header().Get("Location"))
 	}
@@ -297,8 +298,9 @@ func TestOrigineRefusee(t *testing.T) {
 	}
 }
 
-// TestConnexionAnglaisParDefaut : un anonyme sans Accept-Language voit la
-// page de connexion en anglais, en français s'il le demande.
+// TestConnexionAnglaisParDefaut: an anonymous user without
+// Accept-Language sees the login page in English, in French if they ask
+// for it.
 func TestConnexionAnglaisParDefaut(t *testing.T) {
 	d, h := hub(t)
 	creerUtilisateur(t, d, "lea@example.test", "un mot de passe long", "technicien", true)
@@ -312,12 +314,12 @@ func TestConnexionAnglaisParDefaut(t *testing.T) {
 	}
 }
 
-// Un compte invité (mot de passe « ! », invitation en attente) coûte un
-// calcul argon2 comme les autres : le temps de /login ne révèle pas
-// l'invitation.
+// An invited account (password "!", pending invitation) costs an argon2
+// computation like the others: the timing of /login does not reveal the
+// invitation.
 func TestInvitationEnAttenteIndiscernable(t *testing.T) {
 	d, h := hub(t)
-	hashLeurre() // calculé hors du comptage
+	hashLeurre() // computed outside the count
 	if _, err := d.DB.Exec(`INSERT INTO utilisateurs (email, nom, role, mdp_hash, actif, cree_le) VALUES ('invite@example.test', 'invite', 'technicien', '!', 1, ?)`, time.Now().Unix()); err != nil {
 		t.Fatal(err)
 	}

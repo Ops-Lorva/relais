@@ -9,10 +9,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// TestConnexionPasskeyEnTete : passkeys actives, le bouton passkey vient
-// en tête et en bouton principal, puis un séparateur « ou », puis le
-// formulaire e-mail / mot de passe, dont le champ e-mail propose les
-// passkeys (autocomplete webauthn) ; dans les trois langues.
+// TestConnexionPasskeyEnTete: with passkeys enabled, the passkey button
+// comes first and as the primary button, then an "or" separator, then the
+// e-mail / password form, whose e-mail field offers the passkeys
+// (autocomplete webauthn); in all three languages.
 func TestConnexionPasskeyEnTete(t *testing.T) {
 	d, h := hub(t)
 	creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)
@@ -40,8 +40,8 @@ func TestConnexionPasskeyEnTete(t *testing.T) {
 	}
 }
 
-// TestConnexionSansPasskey : sans passkeys, ni bouton ni séparateur ; le
-// bouton du formulaire reste le bouton principal.
+// TestConnexionSansPasskey: without passkeys, neither button nor
+// separator; the form's button remains the primary button.
 func TestConnexionSansPasskey(t *testing.T) {
 	d := apptest.Deps(t)
 	d.Cfg.URLPublique = origineHub

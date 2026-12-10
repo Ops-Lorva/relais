@@ -12,12 +12,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// ErrUtilisateurInconnu : aucun compte pour cette adresse ou cet id.
+// ErrUtilisateurInconnu: no account for this address or this id.
 var ErrUtilisateurInconnu = errors.New("utilisateur inconnu")
 
-// ReinitialiserDeuxFA retire tous les facteurs de l'utilisateur d'adresse
-// email et ferme ses sessions : il devra en inscrire un à sa prochaine
-// connexion. acteur est noté au journal ("console" en ligne de commande).
+// ReinitialiserDeuxFA removes all the factors of the user with address
+// email and closes their sessions: they will have to register one at
+// their next login. acteur is recorded in the journal ("console" from the
+// command line).
 func ReinitialiserDeuxFA(ctx context.Context, d *app.Deps, email, acteur string) error {
 	var id int64
 	err := d.DB.QueryRowContext(ctx, `SELECT id FROM utilisateurs WHERE lower(email) = lower(?)`, email).Scan(&id)
@@ -30,8 +31,8 @@ func ReinitialiserDeuxFA(ctx context.Context, d *app.Deps, email, acteur string)
 	return reinitialiser(ctx, d, id, nil, acteur)
 }
 
-// ReinitialiserDeuxFAParID fait de même pour le compte utilisateurID, à
-// la demande de l'admin u (/users).
+// ReinitialiserDeuxFAParID does the same for account utilisateurID, at
+// the request of admin u (/users).
 func ReinitialiserDeuxFAParID(ctx context.Context, d *app.Deps, utilisateurID int64, u *app.Utilisateur) error {
 	var n int
 	if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM utilisateurs WHERE id = ?`, utilisateurID).Scan(&n); err != nil {
@@ -43,9 +44,9 @@ func ReinitialiserDeuxFAParID(ctx context.Context, d *app.Deps, utilisateurID in
 	return reinitialiser(ctx, d, utilisateurID, &u.ID, u.Nom)
 }
 
-// reinitialiser retire TOTP et passkeys, remplace les codes de secours et
-// fait expirer les sessions et les élévations du compte, en une
-// transaction ; puis journal et compte.securite.
+// reinitialiser removes TOTP and passkeys, replaces the recovery codes and
+// expires the account's sessions and elevations, in one transaction; then
+// journal and compte.securite.
 func reinitialiser(ctx context.Context, d *app.Deps, id int64, acteurID *int64, acteur string) error {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
