@@ -1,0 +1,65 @@
+[Unit]
+Description=Relais agent (lite, shared host)
+Documentation=https://github.com/Ops-Lorva/relais/blob/main/docs/en/lite-install.md
+# The host already has a job: the agent only goes out to the hub over
+# HTTPS, never listens on a TCP or UDP port and never asks root anything.
+# relais-shell.socket: the browser shell, as relais-shell.
+Wants=network-online.target relais-shell.socket
+After=network-online.target relais-shell.socket
+# A crash loop stops after five restarts in ten minutes.
+StartLimitIntervalSec=10min
+StartLimitBurst=5
+
+[Service]
+User=relais
+Group=relais
+Environment=RELAIS_AGENT_STATE_DIR=/var/lib/relais
+ExecStart=/usr/bin/relais-agent lite
+Restart=on-failure
+RestartSec=10
+StateDirectory=relais
+StateDirectoryMode=0700
+# CDP/LLDP neighbours, SYN scans and captures (nmap and dumpcap inherit it).
+# Never CAP_NET_ADMIN: no route, interface, firewall or WireGuard.
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+# Services of the host listening on loopback (MongoDB of a UniFi
+# controller, often without authentication) are out of reach; only the
+# systemd resolver stays allowed.
+IPAddressDeny=localhost
+IPAddressAllow=127.0.0.53 127.0.0.54
+# The data of the host's own service do not exist for the agent.
+InaccessiblePaths=-/var/lib/unifi -/usr/lib/unifi -/var/log/unifi -/var/lib/mongodb -/var/lib/docker -/var/lib/containers
+# Never at the expense of the host's service.
+MemoryHigh=192M
+MemoryMax=256M
+CPUQuota=50%
+TasksMax=128
+Nice=10
+IOSchedulingClass=idle
+OOMScoreAdjust=800
+TimeoutStopSec=10s
+
+[Install]
+WantedBy=multi-user.target

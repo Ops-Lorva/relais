@@ -1,0 +1,48 @@
+[Unit]
+Description=Relais browser shell (lite)
+# Started by relais-shell.socket, one instance per shell; the agent's
+# connection arrives on descriptor 3. relais-agent shell-pty refuses to
+# run under an account that can read /var/lib/relais.
+CollectMode=inactive-or-failed
+
+[Service]
+User=relais-shell
+Group=relais-shell
+ExecStart=/usr/bin/relais-agent shell-pty --dossier /tmp/relais-shell
+# HOME in the instance's private /tmp, thrown away at its end.
+PrivateTmp=yes
+# No capability at all, no sudo: unprivileged ping (ICMP sockets),
+# traceroute over UDP, nmap without raw packets.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+# The host's state and logs do not exist for the shell: empty read-only
+# folders in their place.
+TemporaryFileSystem=/var/lib:ro /var/log:ro /srv:ro /opt:ro
+InaccessiblePaths=-/var/lib/unifi -/usr/lib/unifi -/var/log/unifi -/var/lib/mongodb -/var/lib/docker -/var/lib/containers -/etc/relais -/run/relais
+PrivateDevices=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+UMask=0077
+# Same as the agent: nothing on loopback but the systemd resolver.
+IPAddressDeny=localhost
+IPAddressAllow=127.0.0.53 127.0.0.54
+MemoryMax=256M
+CPUQuota=25%
+TasksMax=64
+Nice=10
+# A forgotten shell does not stay open; the hub closes it before.
+RuntimeMaxSec=8h
+KillMode=control-group
+TimeoutStopSec=5s

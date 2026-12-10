@@ -1,0 +1,18 @@
+[Unit]
+Description=Relais browser shell socket (lite)
+# One agent connection, one shell: relais-shell@.service as relais-shell,
+# which cannot read the agent's state (box token). Unix socket only.
+
+[Socket]
+ListenStream=/run/relais-shell/shell.sock
+# Only the agent (group relais) connects; relais-shell is not in it.
+SocketUser=root
+SocketGroup=relais
+SocketMode=0660
+DirectoryMode=0755
+Accept=yes
+# Three shells at most on the agent side, plus one that is ending.
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

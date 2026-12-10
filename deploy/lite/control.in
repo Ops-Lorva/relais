@@ -1,0 +1,24 @@
+Package: relais-agent-lite
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: @MAINTAINER@
+Installed-Size: @SIZE@
+Depends: passwd
+Suggests: nmap, tshark, traceroute, iputils-ping
+Conflicts: relais-agent
+Replaces: relais-agent
+Section: net
+Priority: optional
+Homepage: https://github.com/Ops-Lorva/relais
+Description: Relais agent for a shared host (lite)
+ Agent of Relais for a server that already has another job, a UniFi
+ controller for instance: it keeps an outbound HTTPS link to the Relais
+ hub and relays SSH and telnet sessions to the site's devices, a shell and
+ the network tools (ping, traceroute, DNS, nmap scans, captures).
+ .
+ It changes nothing on its host: no network configuration, firewall,
+ host name, time, SSH server, sudo, polkit, udev or APT configuration, no
+ listening port, no root helper, no automatic update and no WireGuard
+ interface. It runs as the unprivileged user relais, with CAP_NET_RAW at
+ most; the shell runs as relais-shell, without any capability. Missing
+ tools are reported, never installed.

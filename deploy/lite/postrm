@@ -1,0 +1,47 @@
+#!/bin/sh
+# postrm of relais-agent-lite. remove keeps the state and the accounts
+# (a reinstalled agent keeps its pairing) and masks the units; purge also
+# removes the state, /etc/relais and the two accounts, but only those
+# that postinst created (marks under MARKS): nothing that existed before
+# the package is ever removed.
+set -e
+
+STATE=/var/lib/relais
+ETC=/etc/relais
+MARKS=/var/lib/relais-lite
+UNITS="relais-agent-lite.service relais-shell.socket"
+
+if [ -d /run/systemd/system ]; then
+	systemctl --system daemon-reload >/dev/null || true
+fi
+
+if [ "$1" = remove ] && command -v deb-systemd-helper >/dev/null; then
+	# shellcheck disable=SC2086
+	deb-systemd-helper mask $UNITS >/dev/null || true
+fi
+
+if [ "$1" = purge ]; then
+	if command -v deb-systemd-helper >/dev/null; then
+		# shellcheck disable=SC2086
+		deb-systemd-helper purge $UNITS >/dev/null || true
+		# shellcheck disable=SC2086
+		deb-systemd-helper unmask $UNITS >/dev/null || true
+	fi
+	if [ -f "$MARKS/created-state" ]; then
+		rm -rf "$STATE"
+	fi
+	if [ -f "$MARKS/created-etc" ]; then
+		rm -rf "$ETC"
+	fi
+	for _u in relais-shell relais; do
+		if [ -f "$MARKS/created-user-$_u" ] && getent passwd "$_u" >/dev/null; then
+			userdel "$_u" >/dev/null 2>&1 || true
+		fi
+		if [ -f "$MARKS/created-group-$_u" ] && getent group "$_u" >/dev/null; then
+			groupdel "$_u" >/dev/null 2>&1 || true
+		fi
+	done
+	rm -rf "$MARKS"
+fi
+
+exit 0
