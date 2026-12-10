@@ -2,6 +2,7 @@ package docsite
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -16,6 +17,9 @@ type Resume struct {
 	Equipements int
 	// ADocumenter : adresses vues par les relevés et sans fiche.
 	ADocumenter int
+	// CheminADocumenter : le relevé du réseau qui les porte toutes, sinon la
+	// liste des réseaux.
+	CheminADocumenter string
 	// Baies : les baies les plus chargées, vides exclues ; NbBaies, U et
 	// UOccupes portent sur toutes.
 	Baies                []Baie
@@ -28,6 +32,9 @@ type ResumeReseau struct {
 	O      Occupation
 	Chemin string
 }
+
+// CheminReleve mène aux adresses vues et sans fiche du réseau.
+func (r ResumeReseau) CheminReleve() string { return r.Chemin + "?vue=releve" }
 
 // ResumeType compte les équipements d'un genre.
 type ResumeType struct {
@@ -66,6 +73,10 @@ func Resumer(ctx context.Context, d *app.Deps, siteID int64) (Resume, error) {
 		o.Plan = nil
 		r.ADocumenter += o.Vues
 		r.Reseaux = append(r.Reseaux, ResumeReseau{x, o, base + "/networks/" + strconv.FormatInt(x.ID, 10)})
+	}
+	r.CheminADocumenter = base + "/networks"
+	if avec := slices.DeleteFunc(slices.Clone(r.Reseaux), func(x ResumeReseau) bool { return x.O.Vues == 0 }); len(avec) == 1 {
+		r.CheminADocumenter = avec[0].CheminReleve()
 	}
 	n := map[string]int{}
 	for _, e := range equipements {

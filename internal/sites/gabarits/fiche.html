@@ -4,9 +4,9 @@
      boîtiers, coordonnées et historique en colonne de contexte. */}}
 <div class="ecran"><div class="pile">
 <section class="pan"><header><h2><a href="/sites/{{$id}}/networks">{{t "ui.site.tab.networks"}}</a></h2>{{with .Doc.Reseaux}}<span class="badge">{{len .}}</span>{{end}}
-{{- if .Doc.ADocumenter}}<div class="r"><span class="muted" style="font-size:12.5px">{{t "sites.doc.todo"}}</span><a class="badge up mono" href="/sites/{{$id}}/networks">{{.Doc.ADocumenter}}</a></div>{{end}}</header>
+{{- if .Doc.ADocumenter}}<div class="r"><span class="muted" style="font-size:12.5px">{{t "sites.doc.todo"}}</span><a class="badge up mono" href="{{.Doc.CheminADocumenter}}">{{.Doc.ADocumenter}}</a></div>{{end}}</header>
 {{- if .Doc.Reseaux}}<div>
-{{- range .Doc.Reseaux}}<div class="ligne-res"><a href="{{.Chemin}}">{{.Nom}}</a><span class="mono muted">{{if .VLAN}}{{t "sitedoc.field.vlan"}} {{.VLAN}}{{end}}</span><span class="mono">{{.SousReseau}}</span>
+{{- range .Doc.Reseaux}}<div class="ligne-res"><span><a href="{{.Chemin}}">{{.Nom}}</a>{{if .O.Vues}} <a class="badge up mono" href="{{.CheminReleve}}" title="{{t "sites.doc.todo"}}">{{.O.Vues}}</a>{{end}}</span><span class="mono muted">{{if .VLAN}}{{t "sitedoc.field.vlan"}} {{.VLAN}}{{end}}</span><span class="mono">{{.SousReseau}}</span>
 {{- if .O.Total}}<span class="jauge" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" .O.PctPrises}}%"></i><i class="vue" style="width:{{printf "%.2f" .O.PctVues}}%"></i><i class="dhcp" style="width:{{printf "%.2f" .O.PctDHCP}}%"></i></span><span class="mono num">{{.O.Charge}} %</span>{{else}}<span></span><span class="num">—</span>{{end}}</div>{{end}}
 </div>{{else}}<div class="empty">{{t "sites.none"}}</div>{{end}}</section>
 <section class="pan"><header><h2><a href="/sites/{{$id}}/equipment">{{t "ui.site.tab.equipment"}}</a></h2>{{with .Doc.Equipements}}<span class="badge">{{.}}</span>{{end}}</header>
