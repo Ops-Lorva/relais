@@ -23,17 +23,17 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Nouveau décrit un compte à créer.
+// Nouveau describes an account to create.
 type Nouveau struct {
 	Nom, Email, Role string
-	Groupe           int64 // groupe de droits ; 0 : celui du rôle (Administrateur ou Technicien)
+	Groupe           int64 // rights group; 0: that of the role (Administrateur or Technicien)
 	TousSites        bool
 	Sites            []int64
 	Langue           string // "" = fr
-	MotDePasse       string // "" = compte en attente d'invitation
+	MotDePasse       string // "" = account awaiting invitation
 }
 
-// Erreurs de saisie : messageErreur en donne le texte affiché.
+// Input errors: messageErreur gives their displayed text.
 var (
 	ErrEmailPris    = errors.New("adresse e-mail déjà prise")
 	ErrDernierAdmin = errors.New("dernier admin actif")
@@ -47,8 +47,8 @@ var (
 	errLangue       = errors.New("langue inconnue")
 )
 
-// messageErreur rend le texte affiché d'une erreur de saisie, dans la
-// langue de la requête.
+// messageErreur returns the displayed text of an input error, in the
+// request's language.
 func messageErreur(ctx context.Context, err error) string {
 	switch {
 	case errors.Is(err, ErrEmailPris):
@@ -83,14 +83,14 @@ func messageErreur(ctx context.Context, err error) string {
 
 const minMotDePasse = 12
 
-// mdpInvitation est le hash d'un compte qui n'a pas encore accepté son
-// invitation : VerifierMotDePasse le refuse toujours.
+// mdpInvitation is the hash of an account that has not yet accepted its
+// invitation: VerifierMotDePasse always refuses it.
 const mdpInvitation = "!"
 
-// Creer crée un compte actif et rend son id et le mot de passe de n. Sans
-// mot de passe, le compte ne peut pas se connecter avant d'avoir accepté
-// une invitation (voir Inviter). parID est l'admin qui crée le compte, 0
-// pour le système.
+// Creer creates an active account and returns its id and n's password.
+// Without a password, the account cannot log in before having accepted an
+// invitation (see Inviter). parID is the admin who creates the account, 0
+// for the system.
 func Creer(ctx context.Context, d *app.Deps, n Nouveau, parID int64) (id int64, motDePasse string, err error) {
 	n.Nom = strings.TrimSpace(n.Nom)
 	n.Email = strings.ToLower(strings.TrimSpace(n.Email))
@@ -160,9 +160,9 @@ func Creer(ctx context.Context, d *app.Deps, n Nouveau, parID int64) (id int64, 
 	return id, motDePasse, err
 }
 
-// ecrireSites fait des sites donnés les seuls droits en cours de
-// l'utilisateur : les sites absents sont retirés (horodatés, jamais
-// supprimés), les autres accordés ou rendus.
+// ecrireSites makes the given sites the user's only current rights: the
+// absent sites are removed (timestamped, never deleted), the others
+// granted or given back.
 func ecrireSites(ctx context.Context, tx *sql.Tx, utilisateurID int64, sites []int64) error {
 	for _, s := range sites {
 		var existe bool
@@ -202,8 +202,8 @@ type requeteur interface {
 	QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error)
 }
 
-// sitesDe rend les droits directs du compte (fiche utilisateur) ; les
-// sites qui lui viennent d'un groupe se lisent dans la vue sites_ouverts.
+// sitesDe returns the account's direct rights (user sheet); the sites it
+// gets from a group are read in the sites_ouverts view.
 func sitesDe(ctx context.Context, db requeteur, utilisateurID int64) ([]int64, error) {
 	rows, err := db.QueryContext(ctx, `SELECT site_id FROM utilisateur_sites WHERE utilisateur_id = ? ORDER BY site_id`, utilisateurID)
 	if err != nil {
@@ -221,69 +221,69 @@ func sitesDe(ctx context.Context, db requeteur, utilisateurID int64) ([]int64, e
 	return s, rows.Err()
 }
 
-// ligne est un compte dans la liste.
+// ligne is an account in the list.
 type ligne struct {
 	ID                int64
 	Nom, Email, Role  string
-	GroupeID          int64  // groupe de droits
-	Groupe            string // son nom
+	GroupeID          int64  // rights group
+	Groupe            string // its name
 	TousSites, Actif  bool
 	NbSites, NbCles   int
 	NbGroupes         int
-	NbDirects         int // sites accordés hors groupe
+	NbDirects         int // sites granted outside a group
 	DerniereConnexion sql.NullInt64
 	DesactiveLe       sql.NullInt64
-	Identifiant       string // celui du boîtier
+	Identifiant       string // the one on the box
 	TOTP, Passkeys    int
-	Invitation        string // "" | "attente" | "expiree" : invitation non acceptée
-	PINCourt          bool   // PIN d'avant la règle des 8 chiffres
+	Invitation        string // "" | "attente" | "expiree": invitation not accepted
+	PINCourt          bool   // PIN from before the 8-digit rule
 }
 
-// AucunSite dit si la colonne Sites vaut « — » : compte désactivé, ou
-// technicien sans site.
+// AucunSite says whether the Sites column is "—": disabled account, or
+// technician without a site.
 func (l ligne) AucunSite() bool {
 	return !l.Actif || (!l.TousSites && l.NbSites == 0 && l.Role != "admin")
 }
 
-// TousLesSites dit si la colonne Sites vaut « tous ».
+// TousLesSites says whether the Sites column is "tous".
 func (l ligne) TousLesSites() bool { return l.TousSites || l.Role == "admin" }
 
-// champAcces est le nom du sélecteur de la fiche (champs acces.g, acces.s).
+// champAcces is the name of the sheet's selector (fields acces.g, acces.s).
 const champAcces = "acces"
 
-// saisie garde le formulaire de la fiche pour le réafficher.
+// saisie keeps the sheet's form to redisplay it.
 type saisie struct {
 	Nom, Email, Role string
 	Groupe           int64
 	TousSites        bool
 }
 
-// cree est l'invitation qui vient de partir : par mail, ou par le lien à
-// copier, affiché cette seule fois.
+// cree is the invitation that has just gone out: by mail, or through the
+// link to copy, displayed this one time only.
 type cree struct{ Nom, Lien string }
 
 type vueListe struct {
 	Lignes []ligne
 }
 
-// vueFiche est la fiche d'un compte (Compte nil : création).
+// vueFiche is an account's sheet (Compte nil: creation).
 type vueFiche struct {
 	Compte  *ligne
-	Groupes []groupeDroits // groupes de droits en cours
+	Groupes []groupeDroits // current rights groups
 	Saisie  saisie
 	Sel     selecteur.Selecteur
-	NbSites int // sites du hub
+	NbSites int // the hub's sites
 	Cree    *cree
 	Ko      bool
 }
 
-// nouvelleSaisie est le formulaire de création vide.
+// nouvelleSaisie is the empty creation form.
 func nouvelleSaisie(ctx context.Context) saisie {
 	return saisie{Role: "technicien", Groupe: droits.GroupeTechnicien, TousSites: true}
 }
 
-// pageUtilisateursAncienne sert GET /users : 301 vers la liste, ou vers la
-// fiche de ?edit=N.
+// pageUtilisateursAncienne serves GET /users: 301 to the list, or to the
+// sheet of ?edit=N.
 func pageUtilisateursAncienne(w http.ResponseWriter, r *http.Request) {
 	cible := "/settings/users"
 	if id, err := strconv.ParseInt(r.URL.Query().Get("edit"), 10, 64); err == nil && id > 0 {
@@ -302,7 +302,7 @@ func pageUtilisateurs(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "users.title"), Nav: "reglages", Donnees: vueListe{Lignes: l}})
 }
 
-// pageFiche sert GET /settings/users/{id} et /settings/users/new (id 0).
+// pageFiche serves GET /settings/users/{id} and /settings/users/new (id 0).
 func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 	if id == 0 {
 		rendreFiche(w, r, d, http.StatusOK, 0, "", vueFiche{Saisie: nouvelleSaisie(r.Context())}, selecteur.Selection{}, "", false)
@@ -311,7 +311,7 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 	ficheEnregistree(w, r, d, http.StatusOK, id, "", false, nil)
 }
 
-// ficheEnregistree affiche la fiche du compte id telle qu'en base.
+// ficheEnregistree displays the sheet of account id as in the database.
 func ficheEnregistree(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, id int64, message string, ko bool, c *cree) {
 	ctx := r.Context()
 	var sel selecteur.Selection
@@ -326,8 +326,8 @@ func ficheEnregistree(w http.ResponseWriter, r *http.Request, d *app.Deps, code 
 	rendreFiche(w, r, d, code, id, message, vueFiche{Cree: c, Ko: ko}, sel, "", false)
 }
 
-// rendreFiche affiche la fiche du compte id (0 : création) avec la
-// sélection sel ; v.Saisie vide prend les valeurs du compte.
+// rendreFiche displays the sheet of account id (0: creation) with the
+// selection sel; an empty v.Saisie takes the account's values.
 func rendreFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, id int64, message string, v vueFiche, sel selecteur.Selection, q string, ouvrir bool) {
 	ctx := r.Context()
 	if id != 0 {
@@ -355,8 +355,8 @@ func rendreFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, 
 		return
 	}
 	if v.Saisie.Groupe == 0 {
-		// Formulaire qui n'a posté que le rôle : le groupe du rôle, ou celui
-		// du compte s'il lui convient.
+		// Form that only posted the role: the role's group, or the account's if
+		// it suits.
 		v.Saisie.Groupe = droits.GroupeTechnicien
 		switch {
 		case v.Saisie.Role == "admin":
@@ -382,7 +382,7 @@ func rendreFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, 
 	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Code: code, Titre: titre, Nav: "reglages", Donnees: v, Message: message})
 }
 
-// groupesDe rend les groupes en cours accordés au compte.
+// groupesDe returns the current groups granted to the account.
 func groupesDe(ctx context.Context, d *app.Deps, utilisateurID int64) ([]int64, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT groupe_id FROM utilisateur_groupes_en_cours WHERE utilisateur_id = ? ORDER BY groupe_id`, utilisateurID)
 	if err != nil {
@@ -437,7 +437,7 @@ func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
 		return nil, err
 	}
 	rows.Close()
-	// Identifiant attribue l'identifiant manquant : hors de la lecture.
+	// Identifiant assigns the missing identifier: outside the read.
 	for i := range l {
 		if l[i].Identifiant, err = techniciens.Identifiant(ctx, d, l[i].ID); err != nil {
 			return nil, err
@@ -446,19 +446,19 @@ func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
 	return l, nil
 }
 
-// postDroits est ce que poste la fiche : rôle, accès, sélection du sélecteur
-// (et son action, sans rien enregistrer si elle n'est pas vide).
+// postDroits is what the sheet posts: role, access, selector's selection
+// (and its action, without recording anything if it is not empty).
 type postDroits struct {
 	Role   string
-	Groupe int64 // 0 : le formulaire n'a posté que le rôle
+	Groupe int64 // 0: the form only posted the role
 	Tous   bool
 	Sel    selecteur.Selection
 	Action string
 	Q      string
 }
 
-// lireDroits lit rôle, accès et sélection d'un formulaire ; les cases
-// « sites » d'un ancien formulaire comptent comme sites directs.
+// lireDroits reads role, access and selection from a form; the "sites"
+// checkboxes of an old form count as direct sites.
 func lireDroits(r *http.Request) (postDroits, error) {
 	if err := r.ParseForm(); err != nil {
 		return postDroits{}, err
@@ -492,12 +492,13 @@ func lireDroits(r *http.Request) (postDroits, error) {
 	return x, nil
 }
 
-// saisieDe rend la saisie postée (nom, adresse, rôle, accès).
+// saisieDe returns the posted input (name, address, role, access).
 func saisieDe(r *http.Request, x postDroits) saisie {
 	return saisie{Nom: r.PostForm.Get("nom"), Email: r.PostForm.Get("email"), Role: x.Role, Groupe: x.Groupe, TousSites: x.Tous}
 }
 
-// accorderGroupes fait des groupes donnés les seuls accordés au compte.
+// accorderGroupes makes the given groups the only ones granted to the
+// account.
 func accorderGroupes(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, voulus []int64) error {
 	actuels, err := groupesDe(ctx, d, id)
 	if err != nil {
@@ -561,8 +562,8 @@ func creer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	rendreFiche(w, r, d, code, 0, messageErreur(ctx, err), vueFiche{Saisie: s, Ko: true}, x.Sel, "", false)
 }
 
-// codeSaisie rend le code HTTP d'une erreur de saisie ; faux pour une
-// erreur interne.
+// codeSaisie returns the HTTP code of an input error; false for an
+// internal error.
 func codeSaisie(err error) (int, bool) {
 	switch err {
 	case ErrEmailPris, ErrDernierAdmin:
@@ -573,7 +574,7 @@ func codeSaisie(err error) (int, bool) {
 	return 0, false
 }
 
-// lireCompte rend le nom, le rôle et l'état d'un compte ; ok faux s'il n'existe pas.
+// lireCompte returns an account's name, role and state; ok false if it does not exist.
 func lireCompte(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, id int64) (nom, role string, actif, ok bool, err error) {
@@ -584,7 +585,7 @@ func lireCompte(ctx context.Context, q interface {
 	return nom, role, actif, err == nil, err
 }
 
-// autreAdminActif dit s'il reste un admin actif autre que id.
+// autreAdminActif says whether an active admin other than id remains.
 func autreAdminActif(ctx context.Context, tx *sql.Tx, id int64) (bool, error) {
 	var b bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM utilisateurs WHERE role = 'admin' AND actif = 1 AND id != ?)`, id).Scan(&b)
@@ -606,7 +607,7 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		rendreFiche(w, r, d, http.StatusOK, id, "", vueFiche{Saisie: s}, sel, x.Q, x.Action == "?")
 		return
 	}
-	// Nom et adresse ne changent que s'ils sont postés.
+	// Name and address only change if they are posted.
 	_, avecNom := r.PostForm["nom"]
 	_, avecEmail := r.PostForm["email"]
 	var ancienNom, ancienEmail string
@@ -638,8 +639,8 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			if err := groupePermis(ctx, tx, x.Groupe, x.Tous || x.Role == "admin"); err != nil {
 				return err
 			}
-			// Sans groupe posté : celui du rôle, ou le groupe en place s'il
-			// convient au rôle.
+			// Without a posted group: that of the role, or the group in place if it
+			// suits the role.
 			if _, err := tx.ExecContext(ctx, `UPDATE utilisateurs SET role = ?, tous_sites = ?,
 				groupe_droits_id = CASE WHEN ? <> 0 THEN ? WHEN ? = 'admin' THEN 1 WHEN IFNULL(groupe_droits_id, 1) = 1 THEN 2 ELSE groupe_droits_id END
 				WHERE id = ?`, x.Role, x.Tous, x.Groupe, x.Groupe, x.Role, id); err != nil {
@@ -684,13 +685,13 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	// Interne : internal/acces ferme ce que le compte ne voit plus.
+	// Internal: internal/acces closes what the account no longer sees.
 	d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurDroits, Quand: time.Now(), SujetID: &id, ActeurID: &u.ID,
 		Acteur: u.Nom, Detail: map[string]string{"nom": nom}})
 	ficheEnregistree(w, r, d, http.StatusOK, id, i18n.TC(ctx, "users.saved"), false, nil)
 }
 
-// ecrireIdentite change le nom et l'adresse postés du compte id.
+// ecrireIdentite changes the posted name and address of account id.
 func ecrireIdentite(ctx context.Context, tx *sql.Tx, id int64, s saisie, avecNom, avecEmail bool) error {
 	if avecNom {
 		nom := strings.TrimSpace(s.Nom)
@@ -724,7 +725,7 @@ var errIntrouvableUtilisateur = errors.New("utilisateur introuvable")
 
 func errIntrouvable(err error) error { return ouSinon(err, errIntrouvableUtilisateur) }
 
-// ouSinon rend err s'il n'est pas nul, sinon repli.
+// ouSinon returns err if it is not nil, otherwise repli.
 func ouSinon(err, repli error) error {
 	if err != nil {
 		return err
@@ -732,9 +733,9 @@ func ouSinon(err, repli error) error {
 	return repli
 }
 
-// resumeDroits décrit les droits pour le détail du journal, sans texte
-// propre à une langue : « technicien · * » (tous les sites),
-// « technicien · — » (aucun), « technicien · Clinique Nord, Cabinet Est ».
+// resumeDroits describes the rights for the log detail, without
+// language-specific text: "technicien · *" (all sites),
+// "technicien · —" (none), "technicien · Clinique Nord, Cabinet Est".
 func resumeDroits(ctx context.Context, d *app.Deps, role string, tous bool, sites []int64) string {
 	if tous {
 		return role + " · *"
@@ -760,8 +761,8 @@ func reactiver(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	changerEtat(w, r, d, true)
 }
 
-// changerEtat désactive ou réactive un compte. Désactiver fait expirer
-// toutes ses sessions web et refuse de laisser le hub sans admin actif.
+// changerEtat disables or reactivates an account. Disabling expires all
+// its web sessions and refuses to leave the hub without an active admin.
 func changerEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, actif bool) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)

@@ -11,8 +11,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/techniciens"
 )
 
-// tirerPIN tire un nouveau PIN technicien pour l'utilisateur connecté et
-// l'affiche, une seule fois, dans une réponse qui ne se garde pas.
+// tirerPIN draws a new technician PIN for the logged-in user and displays
+// it, only once, in a response that is not cached.
 func tirerPIN(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) {
 		p, err := techniciens.TirerPIN(r.Context(), d, app.UtilisateurDe(r.Context()))
@@ -25,8 +25,8 @@ func tirerPIN(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	})(w, r)
 }
 
-// choisirPIN enregistre le PIN choisi par l'utilisateur connecté, sans
-// jamais le réafficher ni dire s'il est déjà celui d'un autre.
+// choisirPIN records the PIN chosen by the logged-in user, without ever
+// redisplaying it or saying whether it is already someone else's.
 func choisirPIN(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -50,8 +50,8 @@ func choisirPIN(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	})(w, r)
 }
 
-// changerIdentifiant change l'identifiant court de l'utilisateur connecté.
-// L'identifiant n'est pas un secret : dire qu'il est pris ne révèle rien.
+// changerIdentifiant changes the logged-in user's short identifier. The
+// identifier is not a secret: saying it is taken reveals nothing.
 func changerIdentifiant(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)

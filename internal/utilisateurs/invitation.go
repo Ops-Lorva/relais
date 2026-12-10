@@ -21,21 +21,21 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Une invitation est un lien à usage unique, valable 72 h, dont seul le
-// hash du jeton est stocké. Le jeton n'est écrit ni au journal ni dans un
-// log : il ne vit que dans le mail, ou dans la page qui l'affiche une fois
-// à l'admin quand aucun SMTP n'est configuré.
+// An invitation is a single-use link, valid 72 h, of which only the
+// token's hash is stored. The token is written neither to the journal nor
+// to a log: it only lives in the mail, or in the page that displays it
+// once to the admin when no SMTP is configured.
 const (
 	dureeInvitation  = 72 * time.Hour
 	tailleInvitation = 32
 )
 
-// ErrDejaAcceptee : le compte a déjà son mot de passe.
+// ErrDejaAcceptee: the account already has its password.
 var ErrDejaAcceptee = errors.New("invitation déjà acceptée")
 
-// Inviter annule les invitations en cours du compte utilisateurID et en
-// crée une nouvelle ; il rend son jeton en clair. parID est l'admin qui
-// invite. ErrDejaAcceptee si le compte a déjà un mot de passe.
+// Inviter cancels the pending invitations of account utilisateurID and
+// creates a new one; it returns its token in clear. parID is the inviting
+// admin. ErrDejaAcceptee if the account already has a password.
 func Inviter(ctx context.Context, d *app.Deps, utilisateurID, parID int64) (string, error) {
 	b := make([]byte, tailleInvitation)
 	if _, err := rand.Read(b); err != nil {
@@ -69,15 +69,15 @@ func Inviter(ctx context.Context, d *app.Deps, utilisateurID, parID int64) (stri
 	return jeton, tx.Commit()
 }
 
-// annulerInvitations annule les invitations en cours du compte.
+// annulerInvitations cancels the account's pending invitations.
 func annulerInvitations(ctx context.Context, tx *sql.Tx, utilisateurID, maintenant int64) error {
 	_, err := tx.ExecContext(ctx, `UPDATE invitations SET annulee_le = ? WHERE utilisateur_id = ? AND utilise_le IS NULL AND annulee_le IS NULL`,
 		maintenant, utilisateurID)
 	return err
 }
 
-// lienInvitation rend l'URL absolue du jeton : sur RELAIS_PUBLIC_URL, ou
-// à défaut sur l'hôte de la requête.
+// lienInvitation returns the token's absolute URL: on RELAIS_PUBLIC_URL,
+// or failing that on the request's host.
 func lienInvitation(r *http.Request, d *app.Deps, jeton string) string {
 	base := strings.TrimSuffix(d.Cfg.URLPublique, "/")
 	if base == "" {
@@ -90,8 +90,8 @@ func lienInvitation(r *http.Request, d *app.Deps, jeton string) string {
 	return base + "/invite/" + jeton
 }
 
-// inviterCompte invite le compte id au nom de l'admin u : par mail si le
-// SMTP est configuré, sinon le lien est rendu pour être affiché une fois.
+// inviterCompte invites account id on behalf of admin u: by mail if SMTP
+// is configured, otherwise the link is returned to be displayed once.
 func inviterCompte(r *http.Request, d *app.Deps, id int64, u *app.Utilisateur) (*cree, error) {
 	ctx := r.Context()
 	jeton, err := Inviter(ctx, d, id, u.ID)
@@ -117,7 +117,8 @@ func inviterCompte(r *http.Request, d *app.Deps, id int64, u *app.Utilisateur) (
 	return c, nil
 }
 
-// messageInvitation rend le bandeau qui suit une invitation partie par mail.
+// messageInvitation returns the banner that follows an invitation sent by
+// mail.
 func messageInvitation(ctx context.Context, c *cree) string {
 	if c.Lien != "" {
 		return ""
@@ -125,8 +126,8 @@ func messageInvitation(ctx context.Context, c *cree) string {
 	return i18n.TC(ctx, "users.invite.sent", c.Nom)
 }
 
-// renvoyer sert POST /users/{id}/invite : nouvelle invitation, l'ancienne
-// est annulée.
+// renvoyer serves POST /users/{id}/invite: new invitation, the old one is
+// cancelled.
 func renvoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	id := idChemin(r)
@@ -143,8 +144,8 @@ func renvoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 }
 
-// reinitialiserDeuxFA sert POST /users/{id}/reset-2fa (admin, élévation,
-// confirm=1).
+// reinitialiserDeuxFA serves POST /users/{id}/reset-2fa (admin,
+// elevation, confirm=1).
 func reinitialiserDeuxFA(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	if r.PostFormValue("confirm") != "1" {
@@ -163,7 +164,7 @@ func reinitialiserDeuxFA(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 }
 
-// invite est le compte d'une invitation valable.
+// invite is the account of a valid invitation.
 type invite struct {
 	ID                 int64
 	Nom, Email, Langue string
@@ -172,8 +173,9 @@ type invite struct {
 	Ko                 bool
 }
 
-// lireInvitation rend le compte de l'invitation valable du jeton ; ok faux
-// si le jeton est inconnu, servi, annulé, expiré ou le compte désactivé.
+// lireInvitation returns the account of the token's valid invitation; ok
+// false if the token is unknown, used, cancelled, expired or the account
+// disabled.
 func lireInvitation(ctx context.Context, d *app.Deps, jeton string) (v invite, ok bool, err error) {
 	err = d.DB.QueryRowContext(ctx, `SELECT u.id, u.nom, u.email, u.langue FROM invitations i JOIN utilisateurs u ON u.id = i.utilisateur_id
 		WHERE i.jeton_hash = ? AND i.utilise_le IS NULL AND i.annulee_le IS NULL AND i.expire_le > ? AND u.actif = 1`,
@@ -185,19 +187,19 @@ func lireInvitation(ctx context.Context, d *app.Deps, jeton string) (v invite, o
 	return v, err == nil, err
 }
 
-// erreurInvitation logue sans le chemin, qui porte le jeton.
+// erreurInvitation logs without the path, which carries the token.
 func erreurInvitation(w http.ResponseWriter, r *http.Request, err error) {
 	log.Printf("utilisateurs: invitation : %v", err)
 	ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(r.Context(), "ui.error.internal"))
 }
 
-// servirInvitation sert GET et POST /invite/{jeton} (public) : l'invité
-// choisit son mot de passe, puis doit inscrire un second facteur.
+// servirInvitation serves GET and POST /invite/{jeton} (public): the
+// invitee chooses their password, then must enrol a second factor.
 func servirInvitation(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	w.Header().Set("Cache-Control", "no-store")
-	// Le jeton est dans le chemin : il ne sort pas du hub. same-origin et
-	// non no-referrer, qui ferait envoyer Origin: null au formulaire (refusé)
-	// sur un hub servi en http.
+	// The token is in the path: it does not leave the hub. same-origin and
+	// not no-referrer, which would make the form send Origin: null (refused)
+	// on a hub served over http.
 	w.Header().Set("Referrer-Policy", "same-origin")
 	v, ok, err := lireInvitation(r.Context(), d, r.PathValue("jeton"))
 	if err != nil {
@@ -245,8 +247,8 @@ func accepterInvitation(w http.ResponseWriter, r *http.Request, d *app.Deps, v i
 		}
 		defer tx.Rollback()
 		maintenant := time.Now().Unix()
-		// La condition rejoue celle de lireInvitation : deux envois
-		// simultanés du même lien n'en servent qu'un.
+		// The condition replays that of lireInvitation: two simultaneous
+		// submissions of the same link only serve one.
 		res, err := tx.ExecContext(ctx, `UPDATE invitations SET utilise_le = ?1
 			WHERE jeton_hash = ?2 AND utilisateur_id = ?3 AND utilise_le IS NULL AND annulee_le IS NULL AND expire_le > ?1`,
 			maintenant, store.HashJeton(v.Jeton), v.ID)

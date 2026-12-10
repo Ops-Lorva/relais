@@ -20,8 +20,8 @@ import (
 
 var reLien = regexp.MustCompile(`/invite/([A-Za-z0-9_-]{43})`)
 
-// inviter crée le compte de Léa par le formulaire et rend son id et le
-// jeton du lien affiché (aucun SMTP configuré).
+// inviter creates Léa's account through the form and returns its id and
+// the token of the displayed link (no SMTP configured).
 func inviter(t *testing.T, d *app.Deps, h http.Handler, admin *http.Cookie) (int64, string) {
 	t.Helper()
 	w := requete(h, "POST", "/users", url.Values{"nom": {"Léa"}, "email": {"lea@exemple.fr"}, "role": {"technicien"},
@@ -50,7 +50,7 @@ func TestLienAfficheSansSMTP(t *testing.T) {
 	if err := d.DB.QueryRow(`SELECT mdp_hash, langue FROM utilisateurs WHERE id = ?`, id).Scan(&hash, &langue); err != nil {
 		t.Fatal(err)
 	}
-	if hash != "!" || langue != "fr" { // celle de l'admin, pas le champ envoyé
+	if hash != "!" || langue != "fr" { // the admin's, not the sent field
 		t.Fatalf("mdp_hash %q langue %q", hash, langue)
 	}
 	expire := entier(t, d, `SELECT expire_le FROM invitations WHERE jeton_hash = ? AND utilisateur_id = ?`, store.HashJeton(jeton), id)
@@ -66,7 +66,7 @@ func TestLienAfficheSansSMTP(t *testing.T) {
 	if n := entier(t, d, `SELECT COUNT(*) FROM envois`); n != 0 {
 		t.Fatalf("%d envois sans SMTP", n)
 	}
-	// Une seule fois : la liste ne le montre plus.
+	// Only once: the list no longer shows it.
 	if w := requete(h, "GET", "/settings/users", nil, admin); strings.Contains(w.Body.String(), jeton) {
 		t.Fatal("lien réaffiché")
 	}
@@ -165,7 +165,7 @@ func TestInvitationRenvoyee(t *testing.T) {
 	if r := accepter(h, m[1], "un mot de passe assez long", "un mot de passe assez long"); r.StatusCode != http.StatusSeeOther {
 		t.Fatalf("nouveau lien : %d", r.StatusCode)
 	}
-	// Un compte qui a déjà son mot de passe ne se réinvite pas.
+	// An account that already has its password is not invited again.
 	if w := requete(h, "POST", "/users/"+strconv.FormatInt(id, 10)+"/invite", url.Values{}, admin); w.Code != http.StatusConflict {
 		t.Fatalf("renvoi après acceptation : %d", w.Code)
 	}
@@ -249,7 +249,7 @@ type banc struct {
 	h http.Handler
 }
 
-// hubAvecConnexion monte aussi les routes d'authentification (/login).
+// hubAvecConnexion also mounts the authentication routes (/login).
 func hubAvecConnexion(t *testing.T) banc {
 	t.Helper()
 	d, _ := hub(t)
@@ -259,9 +259,9 @@ func hubAvecConnexion(t *testing.T) banc {
 	return banc{d, auth.Middleware(d, mux)}
 }
 
-// TestInvitationEnHTTPSurIP : hub servi en http sur une IP, sans
-// Sec-Fetch-Site ; la page doit laisser le navigateur envoyer son Origin
-// (no-referrer le remplace par null, refusé), et null reste refusé.
+// TestInvitationEnHTTPSurIP: hub served over http on an IP, without
+// Sec-Fetch-Site; the page must let the browser send its Origin
+// (no-referrer replaces it with null, refused), and null stays refused.
 func TestInvitationEnHTTPSurIP(t *testing.T) {
 	d, h := hub(t)
 	_, admin := compte(t, d, "Bruno", "admin")

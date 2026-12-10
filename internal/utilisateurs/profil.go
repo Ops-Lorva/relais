@@ -23,10 +23,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// vuePreferences est Mon compte › Préférences.
+// vuePreferences is Mon compte › Préférences.
 type vuePreferences struct {
 	Langues     []choixLangue
-	Abonnements template.HTML // carte du paquet notifications
+	Abonnements template.HTML // card of the notifications package
 	Ko          bool
 }
 
@@ -34,36 +34,37 @@ type vueProfil struct {
 	Nom         string
 	Cles        []Cle
 	Ko          bool
-	Identifiant string     // identifiant court du boîtier
-	PINLe       int64      // 0 : PIN non défini
-	PINTire     string     // PIN tout juste tiré, affiché cette seule fois
-	PINAChanger bool       // PIN d'avant la règle des 8 chiffres
-	Rebond      *vueRebond // nil : rebond SSH désactivé
-	// Fichier de config SSH : jeton en cours (nil : aucun), jeton tout
-	// juste tiré, affiché cette seule fois, et URL du hub pour curl.
+	Identifiant string     // short identifier on the box
+	PINLe       int64      // 0: PIN not set
+	PINTire     string     // PIN just drawn, displayed this one time only
+	PINAChanger bool       // PIN from before the 8-digit rule
+	Rebond      *vueRebond // nil: SSH jump disabled
+	// SSH config file: current token (nil: none), token just drawn, displayed
+	// this one time only, and hub URL for curl.
 	Jeton     *jetonConfig
 	JetonTire string
 	URLHub    string
-	// Clés d'API : section montrée avec le droit (ClesAPIPermises), clés
-	// en cours, clé tout juste tirée, affichée cette seule fois.
+	// API keys: section shown with the right (ClesAPIPermises), current keys,
+	// key just drawn, displayed this one time only.
 	ClesAPIPermises bool
 	ClesAPI         []cleAPI
 	CleAPITiree     string
 }
 
-// tires porte les secrets tout juste tirés, affichés une seule fois.
+// tires carries the secrets just drawn, displayed only once.
 type tires struct{ PIN, Jeton, CleAPI string }
 
-// vueRebond donne de quoi rebondir en SSH par le hub.
+// vueRebond gives what is needed to jump over SSH through the hub.
 type vueRebond struct {
-	Empreinte  string // de la clé d'hôte, SHA256:…
-	KnownHosts string // ligne known_hosts ; vide sans RELAIS_PUBLIC_URL ni RELAIS_SSH_HOST
+	Empreinte  string // of the host key, SHA256:…
+	KnownHosts string // known_hosts line; empty without RELAIS_PUBLIC_URL or RELAIS_SSH_HOST
 	Hote, Port string
-	Saut       string // hôte[:port] pour ssh -J, port omis s'il vaut 22
+	Saut       string // host[:port] for ssh -J, port omitted if it is 22
 }
 
-// rebondSSH rend la vue du rebond SSH, nil s'il est désactivé ; l'adresse
-// et le port sont ceux de Réglages → Réseau, à défaut de l'environnement.
+// rebondSSH returns the SSH jump's view, nil if it is disabled; the
+// address and the port are those of Réglages → Réseau, failing that of
+// the environment.
 func rebondSSH(ctx context.Context, d *app.Deps) (*vueRebond, error) {
 	p, err := bastion.LirePublication(ctx, d)
 	if err != nil || p.Coupe {
@@ -89,20 +90,20 @@ func rebondSSH(ctx context.Context, d *app.Deps) (*vueRebond, error) {
 	return v, nil
 }
 
-// choixLangue est une langue de la liste, nommée dans sa propre langue.
+// choixLangue is a language of the list, named in its own language.
 type choixLangue struct {
 	Code, Nom string
 	Choisie   bool
 }
 
-// pageProfil affiche le profil de l'utilisateur connecté, avec un message
-// (ko : message d'erreur).
+// pageProfil displays the logged-in user's profile, with a message (ko:
+// error message).
 func pageProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool) {
 	afficherProfil(w, r, d, code, message, ko, tires{})
 }
 
-// afficherProfil est pageProfil avec le PIN ou le jeton de config SSH qui
-// viennent d'être tirés.
+// afficherProfil is pageProfil with the PIN or the SSH config token that
+// have just been drawn.
 func afficherProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool, t tires) {
 	u := app.UtilisateurDe(r.Context())
 	// A key created by the previous request is shown on this page only.
@@ -158,8 +159,8 @@ func afficherProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code in
 			Jeton: jeton, JetonTire: t.Jeton, URLHub: urlHub, ClesAPIPermises: permises, ClesAPI: clesAPI, CleAPITiree: t.CleAPI}})
 }
 
-// pagePreferences affiche Mon compte › Préférences : langue (seul endroit
-// où elle se choisit), thème, notifications par mail.
+// pagePreferences displays Mon compte › Préférences: language (the only
+// place where it is chosen), theme, mail notifications.
 func pagePreferences(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool) {
 	courante := i18n.LangueDe(r.Context())
 	v := vuePreferences{Ko: ko}
@@ -211,7 +212,7 @@ func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	auth.AfficherSecurite(w, r, i18n.TC(ctx, "profile.password.changed"), http.StatusOK)
 }
 
-// changerLangue enregistre la langue de l'utilisateur connecté.
+// changerLangue records the logged-in user's language.
 func changerLangue(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)

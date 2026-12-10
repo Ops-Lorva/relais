@@ -22,16 +22,16 @@ var (
 	ErrCleConnue   = errors.New("clé déjà enregistrée")
 )
 
-// Cle est une clé SSH publique en cours d'un utilisateur.
+// Cle is a current SSH public key of a user.
 type Cle struct {
 	ID                   int64
 	Nom, Type, Empreinte string
 	AjouteeLe            int64
 }
 
-// lireCle analyse une ligne au format authorized_keys et rend la clé
-// normalisée (sans commentaire), son type court (ed25519, ecdsa, rsa…),
-// son empreinte SHA256:… et son commentaire.
+// lireCle parses a line in authorized_keys format and returns the
+// normalised key (without a comment), its short type (ed25519, ecdsa,
+// rsa…), its SHA256:… fingerprint and its comment.
 func lireCle(texte string) (cle, typ, empreinte, commentaire string, err error) {
 	pub, commentaire, _, reste, err := ssh.ParseAuthorizedKey([]byte(strings.TrimSpace(texte)))
 	if err != nil || strings.TrimSpace(string(reste)) != "" {
@@ -52,8 +52,8 @@ func typeCourt(t string) string {
 	return strings.TrimPrefix(t, "ssh-")
 }
 
-// ajouterCle enregistre une clé pour l'utilisateur ; le nom vaut, à
-// défaut, le commentaire de la clé.
+// ajouterCle records a key for the user; the name defaults to the key's
+// comment.
 func ajouterCle(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -107,7 +107,7 @@ func enregistrerCle(ctx context.Context, d *app.Deps, utilisateurID int64, nom, 
 	return tx.Commit()
 }
 
-// retirerCle marque la clé retirée ; la ligne reste.
+// retirerCle marks the key removed; the row stays.
 func retirerCle(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -128,7 +128,7 @@ func retirerCle(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	// Interne : internal/acces ferme les rebonds ouverts avec cette clé.
+	// Internal: internal/acces closes the jumps opened with this key.
 	d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurCleRetiree, Quand: time.Now(), SujetID: &u.ID, ActeurID: &u.ID,
 		Acteur: u.Nom, Detail: map[string]string{"empreinte": empreinte}})
 	pageProfil(w, r, d, http.StatusOK, i18n.TC(ctx, "profile.keys.removed"), false)

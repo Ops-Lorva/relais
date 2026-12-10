@@ -14,7 +14,7 @@ import (
 
 var cleAPIAffichee = regexp.MustCompile(`data-cle-api style="overflow-wrap:anywhere">(rls_[A-Za-z0-9_-]+)</code>`)
 
-// accorderClesAPI donne le droit des clés d'API au groupe Technicien.
+// accorderClesAPI gives the API keys right to the Technicien group.
 func accorderClesAPI(t *testing.T, d *app.Deps) {
 	t.Helper()
 	if _, err := d.DB.Exec(`INSERT INTO groupe_droits (groupe_id, droit, accorde_le) VALUES (?, ?, 0)`, droits.GroupeTechnicien, droits.APICles); err != nil {
@@ -22,8 +22,8 @@ func accorderClesAPI(t *testing.T, d *app.Deps) {
 	}
 }
 
-// TestClesAPISansDroit : le groupe Technicien livré n'a pas le droit ;
-// ni section au profil, ni création.
+// TestClesAPISansDroit: the shipped Technicien group does not have the
+// right; neither a profile section nor creation.
 func TestClesAPISansDroit(t *testing.T) {
 	d, h := hub(t)
 	id, c := technicien(t, d, "Lea")
@@ -38,8 +38,8 @@ func TestClesAPISansDroit(t *testing.T) {
 	}
 }
 
-// TestClesAPIProfil : création sous élévation, secret montré une fois et
-// stocké haché, plusieurs clés nommées, révocation, journal.
+// TestClesAPIProfil: creation under elevation, secret shown once and
+// stored hashed, several named keys, revocation, log.
 func TestClesAPIProfil(t *testing.T) {
 	d, h := hub(t)
 	accorderClesAPI(t, d)
@@ -82,7 +82,7 @@ func TestClesAPIProfil(t *testing.T) {
 		t.Fatal("clé réaffichée, ou absente de la liste")
 	}
 
-	// Une seconde clé ne révoque pas la première.
+	// A second key does not revoke the first.
 	requete(h, "POST", "/profile/api-keys", url.Values{"nom": {"Portable"}, "elevation": {el}}, c)
 	if m2 := cleAPIAffichee.FindStringSubmatch(requete(h, "GET", "/account/field", nil, c).Body.String()); m2 == nil || m2[1] == cle {
 		t.Fatal("seconde clé non tirée")
@@ -91,7 +91,7 @@ func TestClesAPIProfil(t *testing.T) {
 		t.Fatalf("%d clés en cours", n)
 	}
 
-	// La clé d'un autre ne se révoque pas d'ici.
+	// Someone else's key is not revoked from here.
 	_, ca := technicien(t, d, "Marc")
 	cleID := entier(t, d, `SELECT id FROM cles_api WHERE hash = ?`, store.HashJeton(cle))
 	if w := requete(h, "POST", "/profile/api-keys/"+itoa(cleID)+"/revoke", url.Values{}, ca); w.Code != http.StatusNotFound {
@@ -116,8 +116,8 @@ func TestClesAPIProfil(t *testing.T) {
 	}
 }
 
-// TestDesactiverRevoqueClesAPI : un compte désactivé perd ses clés, qui
-// ne reviennent pas à la réactivation.
+// TestDesactiverRevoqueClesAPI: a disabled account loses its keys, which
+// do not come back on reactivation.
 func TestDesactiverRevoqueClesAPI(t *testing.T) {
 	d, h := hub(t)
 	accorderClesAPI(t, d)

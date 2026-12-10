@@ -18,13 +18,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Groupes de droits (migration 850, internal/droits) : Réglages ›
-// Utilisateurs › Groupes de droits. Un compte a un groupe ; le groupe
-// Administrateur a tous les droits et ne se modifie pas ; le groupe
-// Technicien se modifie mais ne s'archive pas (groupe par défaut). Rien
-// ne se supprime : un groupe archivé, un droit retiré portent retire_le.
-// Un groupe ne s'archive que sans compte. Écritures sous élévation,
-// journalisées. Les droits d'un compte sont relus à chaque requête.
+// Rights groups (migration 850, internal/droits): Réglages ›
+// Utilisateurs › Groupes de droits. An account has one group; the
+// Administrateur group has all the rights and cannot be modified; the
+// Technicien group can be modified but not archived (default group).
+// Nothing is deleted: an archived group, a removed right carry retire_le.
+// A group can only be archived without accounts. Writes under elevation,
+// logged. An account's rights are reread at each request.
 
 var (
 	errGroupeNom     = errors.New("groupe de droits : nom requis")
@@ -33,16 +33,16 @@ var (
 	errGroupeOccupe  = errors.New("groupe de droits : des comptes l'ont")
 )
 
-// groupeDroits est un groupe en cours.
+// groupeDroits is a current group.
 type groupeDroits struct {
 	ID      int64
 	Nom     string
-	Systeme bool // Administrateur : tous les droits, non modifiable
+	Systeme bool // Administrateur: all the rights, not modifiable
 	Comptes int
 	Droits  app.Droits
 }
 
-// NbDroits compte les droits accordés qui sont encore au catalogue.
+// NbDroits counts the granted rights that are still in the catalog.
 func (g groupeDroits) NbDroits() int {
 	n := 0
 	for c := range g.Droits {
@@ -53,7 +53,7 @@ func (g groupeDroits) NbDroits() int {
 	return n
 }
 
-// Archivable dit si le groupe peut être archivé.
+// Archivable says whether the group can be archived.
 func (g groupeDroits) Archivable() bool {
 	return !g.Systeme && g.ID != droits.GroupeTechnicien && g.Comptes == 0
 }
@@ -63,7 +63,7 @@ type lecteur interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-// listerGroupes rend les groupes en cours, Administrateur d'abord.
+// listerGroupes returns the current groups, Administrateur first.
 func listerGroupes(ctx context.Context, q lecteur) ([]groupeDroits, error) {
 	rows, err := q.QueryContext(ctx, `SELECT g.id, g.nom, g.systeme,
 			(SELECT COUNT(*) FROM utilisateurs u WHERE u.groupe_droits_id = g.id),
@@ -94,10 +94,10 @@ func lireGroupe(ctx context.Context, q lecteur, id int64) (groupeDroits, bool, e
 	return groupeDroits{}, false, err
 }
 
-// groupePermis contrôle le groupe choisi pour un compte : en cours
-// (errGroupe), et sans droit de gestion pour un compte limité à certains
-// sites (errGroupeSites : ces droits portent sur tout le hub). 0 : pas de
-// groupe choisi, rien à contrôler.
+// groupePermis checks the group chosen for an account: current
+// (errGroupe), and without a management right for an account limited to
+// certain sites (errGroupeSites: these rights cover the whole hub). 0: no
+// group chosen, nothing to check.
 func groupePermis(ctx context.Context, q lecteur, id int64, tousSites bool) error {
 	if id == 0 {
 		return nil
@@ -132,7 +132,7 @@ type sectionDroits struct {
 type vueGroupes struct{ Groupes []groupeDroits }
 
 type vueGroupe struct {
-	Groupe   *groupeDroits // nil : création
+	Groupe   *groupeDroits // nil: creation
 	Nom      string
 	Sections []sectionDroits
 	Ko       bool
@@ -221,8 +221,8 @@ func messageGroupe(ctx context.Context, err error) (string, bool) {
 	return "", false
 }
 
-// EcrireGroupeDroits crée (id 0) ou modifie un groupe de droits : son nom
-// et ses droits, qui deviennent les seuls accordés. Rend son id.
+// EcrireGroupeDroits creates (id 0) or modifies a rights group: its name
+// and its rights, which become the only ones granted. Returns its id.
 func EcrireGroupeDroits(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, nom string, voulus []string) (int64, error) {
 	nom = strings.TrimSpace(nom)
 	if nom == "" || utf8.RuneCountInString(nom) > 60 {
@@ -288,7 +288,7 @@ func EcrireGroupeDroits(ctx context.Context, d *app.Deps, u *app.Utilisateur, id
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	// Détail du journal : nom, puis les droits dans l'ordre du catalogue.
+	// Log detail: name, then the rights in the catalog's order.
 	var codes []string
 	for _, s := range droits.Sections {
 		for _, c := range s.Droits {
@@ -344,7 +344,7 @@ func archiverGroupeDroits(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	case g.Systeme || g.ID == droits.GroupeTechnicien:
 		err = errGroupeSysteme
 	default:
-		// Sans compte seulement, contrôlé dans la même écriture.
+		// Without accounts only, checked in the same write.
 		var res sql.Result
 		res, err = d.DB.ExecContext(ctx, `UPDATE groupes_droits SET retire_le = ? WHERE id = ? AND retire_le IS NULL
 			AND NOT EXISTS (SELECT 1 FROM utilisateurs WHERE groupe_droits_id = ?)`, time.Now().Unix(), g.ID, g.ID)

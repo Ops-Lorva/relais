@@ -10,8 +10,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
-// TestUsersRedirige : l'ancienne page mène à Réglages › Utilisateurs, et
-// ?edit=N à la fiche ; l'identifiant n'est jamais repris tel quel.
+// TestUsersRedirige: the old page leads to Réglages › Utilisateurs, and
+// ?edit=N to the sheet; the identifier is never taken over as is.
 func TestUsersRedirige(t *testing.T) {
 	d, h := hub(t)
 	_, admin := compte(t, d, "Bruno", "admin")
@@ -28,8 +28,9 @@ func TestUsersRedirige(t *testing.T) {
 	}
 }
 
-// TestListeUtilisateursResumeAcces : la liste résume l'accès de chaque
-// compte (« Tous », « N sites (G groupes, D directs) ») et mène à sa fiche.
+// TestListeUtilisateursResumeAcces: the list summarises each account's
+// access ("Tous", "N sites (G groupes, D directs)") and leads to its
+// sheet.
 func TestListeUtilisateursResumeAcces(t *testing.T) {
 	d, h := hub(t)
 	sites(t, d)
@@ -47,9 +48,9 @@ func TestListeUtilisateursResumeAcces(t *testing.T) {
 	}
 }
 
-// TestFicheCertainsSites : la fiche d'un technicien limité montre le
-// sélecteur ; ajouter un groupe re-rend sans enregistrer, Enregistrer
-// accorde groupe et sites.
+// TestFicheCertainsSites: a limited technician's sheet shows the
+// selector; adding a group re-renders without recording, Enregistrer
+// grants group and sites.
 func TestFicheCertainsSites(t *testing.T) {
 	d, h := hub(t)
 	sites(t, d)
@@ -70,7 +71,7 @@ func TestFicheCertainsSites(t *testing.T) {
 	if strings.Contains(corps, `name="langue"`) {
 		t.Error("langue sur la fiche")
 	}
-	// Ajouter le groupe : la page se réaffiche, rien n'est enregistré.
+	// Adding the group: the page is redisplayed, nothing is recorded.
 	f := url.Values{"nom": {"Léa"}, "email": {"léa@exemple.fr"}, "role": {"technicien"}, "acces": {"certains"}, "acces.s": {"3"}, "pk": {"acces:+g5"}}
 	w := requete(h, "POST", "/users/"+itoa(lea), f, admin)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="acces.g" value="5"`) {
@@ -90,7 +91,7 @@ func TestFicheCertainsSites(t *testing.T) {
 	if !strings.Contains(requete(h, "GET", chemin, nil, admin).Body.String(), "Ouest") {
 		t.Error("groupe absent de la fiche")
 	}
-	// Nom et adresse se modifient ici.
+	// Name and address are modified here.
 	f.Set("nom", "Léa M.")
 	f.Set("email", "lea.m@exemple.fr")
 	requete(h, "POST", "/users/"+itoa(lea), f, admin)
@@ -103,7 +104,7 @@ func TestFicheCertainsSites(t *testing.T) {
 	}
 }
 
-// TestFicheTousLesSites : « Tous les sites » coché, le compte des sites.
+// TestFicheTousLesSites: "Tous les sites" checked, the count of the sites.
 func TestFicheTousLesSites(t *testing.T) {
 	d, h := hub(t)
 	sites(t, d)
@@ -115,7 +116,7 @@ func TestFicheTousLesSites(t *testing.T) {
 			t.Errorf("fiche sans %q", m)
 		}
 	}
-	// Création : même fiche, vide, « Créer et inviter ».
+	// Creation: same sheet, empty, "Créer et inviter".
 	corps = requete(h, "GET", "/settings/users/new", nil, admin).Body.String()
 	for _, m := range []string{"Nouveau compte", `action="/users"`, "Créer et inviter", `value="tous" checked`} {
 		if !strings.Contains(corps, m) {
@@ -130,7 +131,7 @@ func TestFicheTousLesSites(t *testing.T) {
 	}
 }
 
-// TestAdminTousSites : un admin voit tous les sites, sans sélecteur.
+// TestAdminTousSites: an admin sees all the sites, without a selector.
 func TestAdminTousSites(t *testing.T) {
 	d, h := hub(t)
 	sites(t, d)
@@ -141,8 +142,8 @@ func TestAdminTousSites(t *testing.T) {
 	}
 }
 
-// TestRetraitSiteFermeAcces : retirer un site d'un clic puis enregistrer
-// retire le droit et publie le changement (internal/acces ferme).
+// TestRetraitSiteFermeAcces: removing a site with one click then saving
+// removes the right and publishes the change (internal/acces closes).
 func TestRetraitSiteFermeAcces(t *testing.T) {
 	d, h := hub(t)
 	sites(t, d)

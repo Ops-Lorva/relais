@@ -10,10 +10,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/bastion"
 )
 
-// TestProfilRebondSSH : le profil donne la ligne known_hosts du rebond
-// (hôte de RELAIS_PUBLIC_URL, port de RELAIS_SSH_LISTEN, sauf
-// RELAIS_SSH_HOST) et un exemple de
-// ~/.ssh/config avec l'identifiant court ; rien quand le rebond est coupé.
+// TestProfilRebondSSH: the profile gives the jump's known_hosts line
+// (host of RELAIS_PUBLIC_URL, port of RELAIS_SSH_LISTEN, unless
+// RELAIS_SSH_HOST) and an example of
+// ~/.ssh/config with the short identifier; nothing when the jump is off.
 func TestProfilRebondSSH(t *testing.T) {
 	d, h := hub(t)
 	_, c := compte(t, d, "Lea", "technicien")
@@ -42,8 +42,8 @@ func TestProfilRebondSSH(t *testing.T) {
 		t.Error("port 22 : ligne known_hosts sans crochets attendue")
 	}
 
-	// RELAIS_SSH_HOST : nom distinct de l'URL publique (proxy HTTP), port
-	// public distinct du port d'écoute (mappage Docker).
+	// RELAIS_SSH_HOST: name distinct from the public URL (HTTP proxy), public
+	// port distinct from the listening port (Docker mapping).
 	d.Cfg.SSHListen = ":2222"
 	d.Cfg.SSHHote, d.Cfg.SSHPort = "ssh.relais.example.com", "2522"
 	corps = requete(h, "GET", "/account/field", nil, c).Body.String()
@@ -52,12 +52,12 @@ func TestProfilRebondSSH(t *testing.T) {
 			t.Errorf("RELAIS_SSH_HOST : profil sans %q", m)
 		}
 	}
-	// Sans port, celui de l'écoute.
+	// Without a port, the listener's.
 	d.Cfg.SSHPort = ""
 	if corps = requete(h, "GET", "/account/field", nil, c).Body.String(); !strings.Contains(corps, "ssh -J lea@ssh.relais.example.com:2222 tech@") {
 		t.Error("RELAIS_SSH_HOST sans port : port d'écoute attendu")
 	}
-	// Réglages → Réseau passe devant l'environnement.
+	// Réglages → Réseau takes precedence over the environment.
 	if err := bastion.EnregistrerPublication(context.Background(), d, "2522", "hub.example.org"); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestProfilRebondSSH(t *testing.T) {
 	if err := bastion.EnregistrerPublication(context.Background(), d, "2222", ""); err != nil {
 		t.Fatal(err)
 	}
-	// Une adresse IPv6 garde ses crochets dans ssh -J.
+	// An IPv6 address keeps its brackets in ssh -J.
 	d.Cfg.SSHHote, d.Cfg.SSHPort = "2001:db8::7", "22"
 	if corps = requete(h, "GET", "/account/field", nil, c).Body.String(); !strings.Contains(corps, "ssh -J lea@[2001:db8::7] tech@") || !strings.Contains(corps, html("2001:db8::7 ssh-ed25519")) {
 		t.Error("RELAIS_SSH_HOST IPv6 : ssh -J lea@[2001:db8::7] attendu")

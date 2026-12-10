@@ -14,8 +14,8 @@ import (
 
 var jetonAffiche = regexp.MustCompile(`data-jeton style="overflow-wrap:anywhere">([A-Za-z0-9_-]+)</code>`)
 
-// parcConfig prépare le rebond, deux sites et trois boîtiers ; Léa
-// (technicienne) ne voit que le site 1.
+// parcConfig prepares the jump, two sites and three boxes; Léa
+// (technician) only sees site 1.
 func parcConfig(t *testing.T, d *app.Deps, leaID int64) {
 	t.Helper()
 	d.Cfg.SSHListen, d.Cfg.URLPublique = ":2222", "https://relais.example.com"
@@ -31,7 +31,7 @@ func parcConfig(t *testing.T, d *app.Deps, leaID int64) {
 	}
 }
 
-// parJeton lit /ssh-config avec le jeton en en-tête Bearer, depuis adresse.
+// parJeton reads /ssh-config with the token in a Bearer header, from adresse.
 func parJeton(h http.Handler, jeton, adresse string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest("GET", "/ssh-config", nil)
 	r.RemoteAddr = adresse + ":40000"
@@ -43,8 +43,8 @@ func parJeton(h http.Handler, jeton, adresse string) *httptest.ResponseRecorder 
 	return w
 }
 
-// TestConfigSSHProfil : le lien du profil télécharge le fichier des
-// boîtiers que l'utilisateur voit ; les lignes d'aide sont sous le lien.
+// TestConfigSSHProfil: the profile's link downloads the file of the boxes
+// the user sees; the help lines are under the link.
 func TestConfigSSHProfil(t *testing.T) {
 	d, h := hub(t)
 	id, c := compte(t, d, "Lea", "technicien")
@@ -67,7 +67,7 @@ func TestConfigSSHProfil(t *testing.T) {
 		t.Fatalf("fichier :\n%s", f)
 	}
 
-	// Rebond coupé : ni lien, ni fichier.
+	// Jump off: neither link nor file.
 	d.Cfg.SSHListen = ""
 	if corps := requete(h, "GET", "/account/field", nil, c).Body.String(); strings.Contains(corps, "/profile/ssh-config") {
 		t.Error("lien affiché, rebond coupé")
@@ -77,8 +77,8 @@ func TestConfigSSHProfil(t *testing.T) {
 	}
 }
 
-// TestConfigSSHJeton : le jeton est montré une fois, stocké haché, ne
-// sert qu'au fichier ; il suit le compte, ses droits et sa révocation.
+// TestConfigSSHJeton: the token is shown once, stored hashed, serves only
+// for the file; it follows the account, its rights and its revocation.
 func TestConfigSSHJeton(t *testing.T) {
 	d, h := hub(t)
 	id, c := compte(t, d, "Lea", "technicien")
@@ -107,7 +107,7 @@ func TestConfigSSHJeton(t *testing.T) {
 		t.Fatal("jeton réaffiché")
 	}
 
-	// Le jeton ne vaut pas session.
+	// The token is not worth a session.
 	r := httptest.NewRequest("GET", "/account/field", nil)
 	r.Header.Set("Authorization", "Bearer "+jeton)
 	rec := httptest.NewRecorder()
@@ -132,14 +132,14 @@ func TestConfigSSHJeton(t *testing.T) {
 		t.Fatal("secret du jeton au journal")
 	}
 
-	// Droits élargis : le fichier suit.
+	// Widened rights: the file follows.
 	if _, err := d.DB.Exec(`INSERT INTO utilisateur_sites (utilisateur_id, site_id) VALUES (?, 2)`, id); err != nil {
 		t.Fatal(err)
 	}
 	if w = parJeton(h, jeton, "192.0.2.1"); !strings.Contains(w.Body.String(), "Host Relais-02\n") {
 		t.Fatal("droits élargis : Relais-02 absent")
 	}
-	// Boîtier ajouté : présent au téléchargement suivant.
+	// Box added: present at the next download.
 	if _, err := d.DB.Exec(`INSERT INTO boitiers (id, nom, site_id) VALUES (4, 'Relais-04', 1)`); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestConfigSSHJeton(t *testing.T) {
 		t.Fatal("boîtier ajouté absent")
 	}
 
-	// Compte désactivé : plus rien.
+	// Account disabled: nothing any more.
 	if _, err := d.DB.Exec(`UPDATE utilisateurs SET actif = 0 WHERE id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestConfigSSHJeton(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Un nouveau jeton révoque l'ancien ; la révocation coupe le nouveau.
+	// A new token revokes the old one; the revocation cuts the new one.
 	m = jetonAffiche.FindStringSubmatch(requete(h, "POST", "/profile/ssh-config/token", url.Values{}, c).Body.String())
 	if m == nil || m[1] == jeton {
 		t.Fatal("nouveau jeton non tiré")
@@ -182,8 +182,8 @@ func TestConfigSSHJeton(t *testing.T) {
 	}
 }
 
-// TestDesactiverRevoqueJetonConfig : un compte désactivé perd son jeton,
-// qui ne revient pas à la réactivation.
+// TestDesactiverRevoqueJetonConfig: a disabled account loses its token,
+// which does not come back on reactivation.
 func TestDesactiverRevoqueJetonConfig(t *testing.T) {
 	d, h := hub(t)
 	_, admin := compte(t, d, "Bruno", "admin")
@@ -206,8 +206,8 @@ func TestDesactiverRevoqueJetonConfig(t *testing.T) {
 	}
 }
 
-// TestConfigSSHDebit : les lectures par jeton sont limitées par adresse,
-// bonnes ou mauvaises.
+// TestConfigSSHDebit: the token reads are limited per address, good or
+// bad.
 func TestConfigSSHDebit(t *testing.T) {
 	d, h := hub(t)
 	id, c := compte(t, d, "Lea", "technicien")

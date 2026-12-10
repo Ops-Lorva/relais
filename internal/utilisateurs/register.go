@@ -1,4 +1,4 @@
-// Package utilisateurs : utilisateurs, droits par site, profil et journal.
+// Package utilisateurs: users, per-site rights, profile and log.
 package utilisateurs
 
 import (
@@ -24,7 +24,7 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// Register monte les routes du paquet.
+// Register mounts the package's routes.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /users", gerer(pageUtilisateursAncienne))
 	mux.HandleFunc("GET /settings/users", gerer(func(w http.ResponseWriter, r *http.Request) { pageUtilisateurs(w, r, d) }))
@@ -68,7 +68,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /audit", auth.Droit(func(w http.ResponseWriter, r *http.Request) { pageJournal(w, r, d) }, droits.JournalVoir))
 }
 
-// idChemin lit l'identifiant {id} du chemin ; 0 s'il est invalide.
+// idChemin reads identifier {id} from the path; 0 if it is invalid.
 func idChemin(r *http.Request) int64 {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {

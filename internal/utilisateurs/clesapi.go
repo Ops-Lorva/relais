@@ -1,7 +1,7 @@
 package utilisateurs
 
-// Clés d'API du profil : elles ouvrent le serveur MCP du hub (POST /mcp,
-// paquet mcp) au nom du compte, avec ses droits et ses sites.
+// API keys of the profile: they open the hub's MCP server (POST /mcp, mcp
+// package) on behalf of the account, with its rights and its sites.
 
 import (
 	"context"
@@ -22,14 +22,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// prefixeCleAPI ouvre toute clé d'API : il la rend reconnaissable dans
-// un fichier de configuration ou une fuite.
+// prefixeCleAPI starts every API key: it makes it recognisable in a
+// configuration file or a leak.
 const prefixeCleAPI = "rls_"
 
-// nomCleMax borne le nom d'une clé, en caractères.
+// nomCleMax bounds a key's name, in characters.
 const nomCleMax = 60
 
-// cleAPI est une clé en cours de l'utilisateur, sans son secret.
+// cleAPI is a current key of the user, without its secret.
 type cleAPI struct {
 	ID        int64
 	Nom       string
@@ -37,8 +37,8 @@ type cleAPI struct {
 	UtiliseLe sql.NullInt64
 }
 
-// clesAPIDe rend les clés non révoquées de l'utilisateur, de la plus
-// récente à la plus ancienne.
+// clesAPIDe returns the user's non-revoked keys, from the most recent to
+// the oldest.
 func clesAPIDe(ctx context.Context, d *app.Deps, utilisateurID int64) ([]cleAPI, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, cree_le, utilise_le FROM cles_api WHERE utilisateur_id = ? AND revoque_le IS NULL ORDER BY cree_le DESC, id DESC`, utilisateurID)
 	if err != nil {
@@ -56,8 +56,8 @@ func clesAPIDe(ctx context.Context, d *app.Deps, utilisateurID int64) ([]cleAPI,
 	return l, rows.Err()
 }
 
-// creerCleAPI tire une clé nommée pour l'utilisateur connecté et
-// l'affiche, une seule fois. Les autres clés restent.
+// creerCleAPI draws a named key for the logged-in user and displays it,
+// only once. The other keys stay.
 func creerCleAPI(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -124,8 +124,8 @@ func (t *tirees) prendre(utilisateurID int64) string {
 	return x.cle
 }
 
-// revoquerCleAPI révoque la clé {id} de l'utilisateur connecté ; celle
-// d'un autre, révoquée ou inconnue : 404.
+// revoquerCleAPI revokes key {id} of the logged-in user; someone else's,
+// revoked or unknown: 404.
 func revoquerCleAPI(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)

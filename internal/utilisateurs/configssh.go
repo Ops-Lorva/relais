@@ -1,8 +1,8 @@
 package utilisateurs
 
-// Fichier de config SSH du profil : téléchargé en session
-// (/profile/ssh-config) ou par curl avec un jeton personnel (/ssh-config),
-// qui ne sert qu'à lui.
+// SSH config file of the profile: downloaded in session
+// (/profile/ssh-config) or by curl with a personal token (/ssh-config),
+// which serves only for it.
 
 import (
 	"context"
@@ -25,25 +25,25 @@ import (
 	"github.com/Ops-Lorva/relais/internal/techniciens"
 )
 
-// fichierConfig est le chemin où la commande curl du profil enregistre le
-// fichier ; il y est relu comme known_hosts.
+// fichierConfig is the path where the profile's curl command saves the
+// file; it is reread there as known_hosts.
 const fichierConfig = "~/.ssh/relais.conf"
 
-// Lectures par jeton permises par adresse (un /64 en IPv6) et par minute,
-// jeton bon ou mauvais.
+// Token reads allowed per address (a /64 in IPv6) and per minute, token
+// good or bad.
 const (
 	lecturesMax     = 10
 	lecturesFenetre = time.Minute
 )
 
-// jetonConfig est le jeton en cours de l'utilisateur, sans son secret.
+// jetonConfig is the user's current token, without its secret.
 type jetonConfig struct {
 	ID        int64
 	CreeLe    int64
 	UtiliseLe sql.NullInt64
 }
 
-// jetonEnCours rend le jeton non révoqué de l'utilisateur, nil s'il n'en a pas.
+// jetonEnCours returns the user's non-revoked token, nil if they have none.
 func jetonEnCours(ctx context.Context, d *app.Deps, utilisateurID int64) (*jetonConfig, error) {
 	j := &jetonConfig{}
 	err := d.DB.QueryRowContext(ctx, `SELECT id, cree_le, utilise_le FROM jetons_config_ssh WHERE utilisateur_id = ? AND revoque_le IS NULL`, utilisateurID).
@@ -54,13 +54,13 @@ func jetonEnCours(ctx context.Context, d *app.Deps, utilisateurID int64) (*jeton
 	return j, err
 }
 
-// telechargerConfig sert le fichier à l'utilisateur connecté.
+// telechargerConfig serves the file to the logged-in user.
 func telechargerConfig(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	servirConfig(w, r, d, app.UtilisateurDe(r.Context()), i18n.LangueDe(r.Context()))
 }
 
-// servirConfig écrit le fichier de u en pièce jointe ; 409 si le rebond
-// est coupé ou sans adresse publiée.
+// servirConfig writes u's file as an attachment; 409 if the jump is off
+// or without a published address.
 func servirConfig(w http.ResponseWriter, r *http.Request, d *app.Deps, u *app.Utilisateur, langue string) bool {
 	ctx := r.Context()
 	login, err := techniciens.Identifiant(ctx, d, u.ID)
@@ -84,8 +84,8 @@ func servirConfig(w http.ResponseWriter, r *http.Request, d *app.Deps, u *app.Ut
 	return true
 }
 
-// limiteurLectures compte les lectures par jeton par adresse, sur une
-// fenêtre glissante.
+// limiteurLectures counts the token reads per address, over a sliding
+// window.
 type limiteurLectures struct {
 	mu      sync.Mutex
 	lecture map[string][]time.Time
@@ -112,9 +112,9 @@ func (l *limiteurLectures) permettre(cle string, maintenant time.Time) bool {
 	return true
 }
 
-// lireParJeton sert GET /ssh-config, hors session : le jeton personnel en
-// en-tête « Authorization: Bearer ». Compte désactivé, jeton révoqué ou
-// inconnu : 401. Chaque lecture est journalisée avec le numéro du jeton.
+// lireParJeton serves GET /ssh-config, outside a session: the personal
+// token in an "Authorization: Bearer" header. Disabled account, revoked
+// or unknown token: 401. Each read is logged with the token's number.
 func lireParJeton(w http.ResponseWriter, r *http.Request, d *app.Deps, lim *limiteurLectures) {
 	ctx := r.Context()
 	if !lim.permettre(app.CleLimite(app.AdresseClient(r, d.Cfg.ProxiesFiables)), time.Now()) {
@@ -160,8 +160,8 @@ func lireParJeton(w http.ResponseWriter, r *http.Request, d *app.Deps, lim *limi
 	}
 }
 
-// creerJetonConfig tire un jeton pour l'utilisateur connecté, révoque le
-// précédent et affiche le nouveau, une seule fois.
+// creerJetonConfig draws a token for the logged-in user, revokes the
+// previous one and displays the new one, only once.
 func creerJetonConfig(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -201,7 +201,7 @@ func creerJetonConfig(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	afficherProfil(w, r, d, http.StatusOK, i18n.TC(ctx, "profile.ssh_config.token_created"), false, tires{Jeton: jeton})
 }
 
-// revoquerJetonConfig révoque le jeton en cours de l'utilisateur connecté.
+// revoquerJetonConfig revokes the logged-in user's current token.
 func revoquerJetonConfig(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)

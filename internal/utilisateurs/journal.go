@@ -12,7 +12,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// lignesJournal est le nombre de lignes par page du journal.
+// lignesJournal is the number of rows per page of the log.
 const lignesJournal = 200
 
 type evenement struct {
@@ -33,16 +33,16 @@ type vueJournal struct {
 	Lignes    []evenement
 	Boitiers  []choix
 	Personnes []choix
-	Boitier   int64 // filtres en cours, 0 = tous
+	Boitier   int64 // current filters, 0 = all
 	Personne  int64
-	Suite     int64 // ?before= de la page suivante, 0 s'il n'y en a pas
+	Suite     int64 // ?before= of the next page, 0 if there is none
 }
 
-// pageJournal affiche le journal, du plus récent au plus ancien, filtré
-// par boîtier (?device=) et par personne (?user=) ; ?before=<id> donne la
-// page suivante. Une action qui est une clé connue est traduite ; les
-// lignes plus anciennes, en texte, s'affichent telles quelles. Le détail
-// passe par la traduction de son action (journal.Detail).
+// pageJournal displays the log, from the most recent to the oldest,
+// filtered by box (?device=) and by person (?user=); ?before=<id> gives
+// the next page. An action that is a known key is translated; older rows,
+// in text, are displayed as they are. The detail goes through the
+// translation of its action (journal.Detail).
 func pageJournal(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	q := r.URL.Query()

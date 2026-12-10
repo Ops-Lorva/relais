@@ -16,10 +16,10 @@ import (
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
-// html rend s tel que html/template l'écrit dans un texte.
+// html returns s as html/template writes it in a text.
 func html(s string) string { return strings.ReplaceAll(s, "+", "&#43;") }
 
-// cleED25519 rend une clé publique au format authorized_keys et son empreinte.
+// cleED25519 returns a public key in authorized_keys format and its fingerprint.
 func cleED25519(t *testing.T, commentaire string) (string, string) {
 	t.Helper()
 	pub, _, err := ed25519.GenerateKey(rand.Reader)
@@ -46,8 +46,8 @@ func TestAjouterCle(t *testing.T) {
 	if !strings.HasPrefix(empreinte, "SHA256:") || !strings.Contains(w.Body.String(), html(empreinte)) || !strings.Contains(w.Body.String(), "portable") {
 		t.Fatal("clé absente du profil")
 	}
-	// Carte étroite : empreinte tronquée au milieu, entière dans title et
-	// copiée au clic.
+	// Narrow card: fingerprint truncated in the middle, whole in title and
+	// copied on click.
 	court := empreinte[:18] + "…" + empreinte[len(empreinte)-5:]
 	if !strings.Contains(w.Body.String(), `title="`+html(empreinte)+`" data-copier="`+html(empreinte)+`">`+html(court)+`</button>`) {
 		t.Errorf("empreinte non tronquée :\n%s", w.Body.String())
@@ -71,7 +71,7 @@ func TestAjouterCle(t *testing.T) {
 	if n := entier(t, d, `SELECT COUNT(*) FROM cles_ssh`); n != 1 {
 		t.Fatalf("%d clés", n)
 	}
-	// Sans nom, le commentaire de la clé sert de nom.
+	// Without a name, the key's comment serves as the name.
 	autre, _ := cleED25519(t, "atelier")
 	requete(h, "POST", "/profile/keys", url.Values{"cle": {autre}}, c)
 	if n := entier(t, d, `SELECT COUNT(*) FROM cles_ssh WHERE nom = 'atelier'`); n != 1 {
@@ -90,7 +90,7 @@ func TestRetirerCle(t *testing.T) {
 	requete(h, "POST", "/profile/keys", url.Values{"nom": {"portable"}, "cle": {cle}}, c)
 	id := entier(t, d, `SELECT id FROM cles_ssh`)
 
-	// La clé d'un autre : introuvable.
+	// Someone else's key: not found.
 	if w := requete(h, "POST", "/profile/keys/"+itoa(id)+"/remove", url.Values{}, cLea); w.Code != http.StatusNotFound {
 		t.Fatalf("clé d'un autre : %d", w.Code)
 	}
@@ -101,7 +101,7 @@ func TestRetirerCle(t *testing.T) {
 	if n := entier(t, d, `SELECT COUNT(*) FROM cles_ssh WHERE id = ? AND retiree_le IS NOT NULL`, id); n != 1 {
 		t.Fatal("ligne absente ou non marquée")
 	}
-	// Une clé retirée peut être ajoutée de nouveau.
+	// A removed key can be added again.
 	if w := requete(h, "POST", "/profile/keys", url.Values{"nom": {"portable"}, "cle": {cle}}, c); w.Code != http.StatusOK {
 		t.Fatalf("rajout : %d", w.Code)
 	}

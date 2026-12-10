@@ -32,8 +32,8 @@ func TestGroupesLivres(t *testing.T) {
 	if g := entier(t, d, `SELECT groupe_droits_id FROM utilisateurs WHERE id = ?`, tech); g != droits.GroupeTechnicien {
 		t.Fatalf("groupe du technicien : %d", g)
 	}
-	// Le groupe Technicien livré : les droits de terrain, sauf les clés
-	// d'API, qui s'accordent à part.
+	// The shipped Technicien group: the field rights, except the API keys,
+	// which are granted separately.
 	x := droitsDe(t, d, tech)
 	for c := range droits.Technicien() {
 		if !x[c] {
@@ -43,7 +43,7 @@ func TestGroupesLivres(t *testing.T) {
 	if len(x) != len(droits.Technicien()) || x[droits.APICles] {
 		t.Errorf("droits du technicien : %v", x)
 	}
-	// Le rôle et le groupe se suivent, dans les deux sens.
+	// The role and the group follow each other, both ways.
 	if _, err := d.DB.Exec(`UPDATE utilisateurs SET role = 'admin' WHERE id = ?`, tech); err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestGroupeDeDroits(t *testing.T) {
 		t.Errorf("groupe Administrateur modifié : %v", err)
 	}
 
-	// La fiche du compte pose le groupe.
+	// The account's sheet sets the group.
 	w := requete(h, "POST", "/users/"+strconv.FormatInt(chefID, 10), url.Values{"groupe": {strconv.FormatInt(gid, 10)}, "acces": {"tous"}}, admin)
 	if g := entier(t, d, `SELECT groupe_droits_id FROM utilisateurs WHERE id = ?`, chefID); w.Code != http.StatusOK || g != gid {
 		t.Fatalf("pose du groupe : %d, groupe %d", w.Code, g)
@@ -123,7 +123,7 @@ func TestGroupeDeDroits(t *testing.T) {
 	if w := requete(h, "GET", "/settings/users", nil, chef); w.Code != http.StatusForbidden {
 		t.Errorf("utilisateurs sans le droit : %d", w.Code)
 	}
-	// Un groupe de gestion demande tous les sites.
+	// A management group requires all the sites.
 	w = requete(h, "POST", "/users/"+strconv.FormatInt(chefID, 10), url.Values{"groupe": {strconv.FormatInt(gid, 10)}, "acces": {"certains"}}, admin)
 	if w.Code != http.StatusUnprocessableEntity && w.Code != http.StatusBadRequest {
 		t.Errorf("groupe de gestion, sites choisis : %d", w.Code)
@@ -132,7 +132,7 @@ func TestGroupeDeDroits(t *testing.T) {
 		t.Error("le compte a perdu « tous les sites »")
 	}
 
-	// Droit retiré : la ligne reste, le compte perd le droit à la requête suivante.
+	// Right removed: the row stays, the account loses the right at the next request.
 	if _, err := EcrireGroupeDroits(ctx, d, u, gid, "Chef d'équipe", []string{droits.ConsoleOuvrir}); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestGroupeDeDroits(t *testing.T) {
 		t.Errorf("écritures au journal : %d", n)
 	}
 
-	// Écrans, et écriture refusée sans élévation.
+	// Screens, and write refused without elevation.
 	for _, p := range []string{"/settings/rights", "/settings/rights/new", "/settings/rights/1", "/settings/rights/" + strconv.FormatInt(gid, 10)} {
 		if w := requete(h, "GET", p, nil, admin); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "rights.") {
 			t.Errorf("GET %s : %d", p, w.Code)

@@ -12,8 +12,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// technicien crée un compte actif en session complète, sans passer par
-// Creer, et rend son id et son cookie.
+// technicien creates an active account in a complete session, without
+// going through Creer, and returns its id and its cookie.
 func technicien(t *testing.T, d *app.Deps, nom string) (int64, *http.Cookie) {
 	t.Helper()
 	res, err := d.DB.Exec(`INSERT INTO utilisateurs (email, nom, role, mdp_hash, cree_le) VALUES (?, ?, 'technicien', '!', ?)`,
@@ -30,7 +30,7 @@ func technicien(t *testing.T, d *app.Deps, nom string) (int64, *http.Cookie) {
 	return id, &http.Cookie{Name: "relais_session", Value: jeton}
 }
 
-// eleve rend un jeton d'élévation valide pour la session du cookie.
+// eleve returns a valid elevation token for the cookie's session.
 func eleve(t *testing.T, d *app.Deps, c *http.Cookie) string {
 	t.Helper()
 	jeton := store.HashJeton("elevation-" + c.Value)
@@ -112,7 +112,7 @@ func TestPINChoisiTrivial(t *testing.T) {
 		{"12345678", "12345678", "PIN trop simple"},
 		{"12345", "12345", "Le PIN fait 8 à 12 chiffres"},
 		{"48a91537", "48a91537", "Le PIN fait 8 à 12 chiffres"},
-		{"482915", "482915", "Le PIN fait 8 à 12 chiffres"}, // ancien format (E1)
+		{"482915", "482915", "Le PIN fait 8 à 12 chiffres"}, // old format (E1)
 		{"48291537", "48291538", "Les deux saisies diffèrent"},
 	} {
 		w := requete(h, "POST", "/profile/pin/choose", url.Values{"pin": {cas.pin}, "confirmation": {cas.confirmation}, "elevation": {jeton}}, c)

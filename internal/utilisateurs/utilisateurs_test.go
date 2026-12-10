@@ -17,7 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// hub monte le paquet derrière le vrai middleware d'authentification.
+// hub mounts the package behind the real authentication middleware.
 func hub(t *testing.T) (*app.Deps, http.Handler) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -26,14 +26,14 @@ func hub(t *testing.T) (*app.Deps, http.Handler) {
 	return d, auth.Middleware(d, mux)
 }
 
-// compte crée un utilisateur actif et rend son id et un cookie de session.
+// compte creates an active user and returns its id and a session cookie.
 func compte(t *testing.T, d *app.Deps, nom, role string) (int64, *http.Cookie) {
 	t.Helper()
 	id, _, err := Creer(context.Background(), d, Nouveau{Nom: nom, Email: strings.ToLower(nom) + "@exemple.fr", Role: role, TousSites: true}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	jeton := store.HashJeton(nom) // cookie ASCII
+	jeton := store.HashJeton(nom) // ASCII cookie
 	if _, err := d.DB.Exec(`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat) VALUES (?, ?, ?, ?, 'ok')`,
 		store.HashJeton(jeton), id, time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
@@ -110,7 +110,7 @@ func TestCreerParFormulaire(t *testing.T) {
 	if n := entier(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.user_created' AND detail LIKE 'Léa (technicien)%'`); n != 1 {
 		t.Fatalf("journal : %d", n)
 	}
-	// Une seule fois : la liste ne le montre plus.
+	// Only once: the list no longer shows it.
 	w = requete(h, "GET", "/settings/users", nil, admin)
 	if strings.Contains(w.Body.String(), `data-lien>`) || !strings.Contains(w.Body.String(), "Léa") {
 		t.Fatal("liste incorrecte")
@@ -144,7 +144,7 @@ func TestDernierAdmin(t *testing.T) {
 	if entier(t, d, `SELECT COUNT(*) FROM utilisateurs WHERE role = 'admin' AND actif = 1`) != 1 {
 		t.Fatal("admin modifié")
 	}
-	// Avec un second admin, rétrograder le premier passe.
+	// With a second admin, demoting the first goes through.
 	compte(t, d, "Léa", "admin")
 	if w := requete(h, "POST", chemin, url.Values{"role": {"technicien"}, "acces": {"tous"}}, admin); w.Code != http.StatusOK {
 		t.Fatalf("rétrograder avec un second admin : %d", w.Code)
@@ -207,12 +207,12 @@ func TestDroitsSites(t *testing.T) {
 	if entier(t, d, `SELECT tous_sites FROM utilisateurs WHERE id = ?`, lea) != 0 || actifs() != "1,3" {
 		t.Fatalf("certains {1,3} : %q", actifs())
 	}
-	// Le middleware voit les droits : la page des utilisateurs montre « 2 sites ».
+	// The middleware sees the rights: the users page shows "2 sites".
 	if !strings.Contains(requete(h, "GET", "/settings/users", nil, admin).Body.String(), "2 sites") {
 		t.Fatal("colonne Sites")
 	}
 
-	// Décocher un site le retire sans supprimer la ligne.
+	// Unchecking a site removes it without deleting the row.
 	requete(h, "POST", chemin, url.Values{"role": {"technicien"}, "acces": {"certains"}, "sites": {"1"}}, admin)
 	if actifs() != "1" {
 		t.Fatalf("certains {1} : %q", actifs())
@@ -220,18 +220,18 @@ func TestDroitsSites(t *testing.T) {
 	if n := entier(t, d, `SELECT COUNT(*) FROM utilisateur_sites_droits WHERE utilisateur_id = ?`, lea); n != 2 {
 		t.Fatalf("%d lignes de droits", n)
 	}
-	// Recocher le site le rend.
+	// Checking the site again gives it back.
 	requete(h, "POST", chemin, url.Values{"role": {"technicien"}, "acces": {"certains"}, "sites": {"1", "3"}}, admin)
 	if actifs() != "1,3" {
 		t.Fatalf("recoché : %q", actifs())
 	}
 
-	// Retour à « tous ».
+	// Back to "tous".
 	requete(h, "POST", chemin, url.Values{"role": {"technicien"}, "acces": {"tous"}, "sites": {"1"}}, admin)
 	if entier(t, d, `SELECT tous_sites FROM utilisateurs WHERE id = ?`, lea) != 1 {
 		t.Fatal("tous_sites")
 	}
-	// Un site inconnu est refusé.
+	// An unknown site is refused.
 	if w := requete(h, "POST", chemin, url.Values{"role": {"technicien"}, "acces": {"certains"}, "sites": {"99"}}, admin); w.Code != http.StatusBadRequest {
 		t.Fatalf("site inconnu : %d", w.Code)
 	}
@@ -333,7 +333,7 @@ func TestJournalFiltre(t *testing.T) {
 	if c := corps("?user=" + itoa(bruno) + "&device=2"); strings.Contains(c, "Ouvre la console") || strings.Contains(c, "Prend la main") {
 		t.Error("filtres combinés")
 	}
-	// Pagination : ?before=<id> ne rend que les lignes plus anciennes.
+	// Pagination: ?before=<id> only returns the older rows.
 	var dernier int64
 	d.DB.QueryRow(`SELECT MAX(id) FROM journal WHERE action = 'Importe un script'`).Scan(&dernier)
 	if c := corps("?before=" + itoa(dernier)); strings.Contains(c, "Importe un script") || !strings.Contains(c, "Prend la main") {
@@ -358,8 +358,8 @@ func TestJournalPageSuivante(t *testing.T) {
 	}
 }
 
-// TestParametresAnglais : les paramètres d'URL de /users et /audit sont en
-// anglais, et les liens des pages les reprennent.
+// TestParametresAnglais: the URL parameters of /users and /audit are in
+// English, and the pages' links take them over.
 func TestParametresAnglais(t *testing.T) {
 	d, h := hub(t)
 	bruno, admin := compte(t, d, "Bruno", "admin")
@@ -402,8 +402,8 @@ func TestParametresAnglais(t *testing.T) {
 	}
 }
 
-// TestChoixLangue : la langue choisie dans Mon compte › Préférences vaut
-// pour les pages suivantes et s'écrit au journal.
+// TestChoixLangue: the language chosen in Mon compte › Préférences
+// applies to the following pages and is written to the log.
 func TestChoixLangue(t *testing.T) {
 	d, h := hub(t)
 	id, c := compte(t, d, "Bruno", "technicien")
@@ -432,8 +432,8 @@ func TestChoixLangue(t *testing.T) {
 	}
 }
 
-// TestJournalClesEtTexte : une action enregistrée comme clé est traduite,
-// une ligne ancienne en texte s'affiche telle quelle.
+// TestJournalClesEtTexte: an action recorded as a key is translated, an
+// old row in text is displayed as is.
 func TestJournalClesEtTexte(t *testing.T) {
 	d, h := hub(t)
 	_, admin := compte(t, d, "Bruno", "admin")
@@ -458,9 +458,9 @@ func TestJournalClesEtTexte(t *testing.T) {
 	}
 }
 
-// TestJournalDetailTraduit : le détail d'une action qui a enregistré sa
-// traduction (journal.TraduireDetail) s'affiche dans la langue de qui
-// regarde.
+// TestJournalDetailTraduit: the detail of an action that recorded its
+// translation (journal.TraduireDetail) is displayed in the viewer's
+// language.
 func TestJournalDetailTraduit(t *testing.T) {
 	journal.TraduireDetail("test.detail_traduit", func(langue, detail string) string { return detail + " [" + langue + "]" })
 	d, h := hub(t)
@@ -476,7 +476,7 @@ func TestJournalDetailTraduit(t *testing.T) {
 	}
 }
 
-// facteurs inscrit n TOTP confirmés et p passkeys pour l'utilisateur id.
+// facteurs enrols n confirmed TOTPs and p passkeys for user id.
 func facteurs(t *testing.T, d *app.Deps, id int64, n, p int) {
 	t.Helper()
 	for i := range n {
@@ -500,7 +500,7 @@ func TestColonneDeuxFA(t *testing.T) {
 	facteurs(t, d, bruno, 2, 0)
 	facteurs(t, d, lea, 1, 1)
 	facteurs(t, d, marc, 0, 1)
-	// Un TOTP retiré ou non confirmé ne compte pas.
+	// A removed or unconfirmed TOTP does not count.
 	d.DB.Exec(`INSERT INTO totp (utilisateur_id, nom, secret, cree_le, confirme_le, retire_le) VALUES (?, 'r', x'00', 1, 1, 2)`, marc)
 	d.DB.Exec(`INSERT INTO totp (utilisateur_id, nom, secret, cree_le) VALUES (?, 'n', x'00', 1)`, marc)
 	requete(h, "POST", "/users", url.Values{"nom": {"Zoé"}, "email": {"zoe@exemple.fr"}, "role": {"technicien"}, "acces": {"tous"}}, admin)
@@ -511,7 +511,7 @@ func TestColonneDeuxFA(t *testing.T) {
 			t.Errorf("liste sans %q", m)
 		}
 	}
-	// Invitation expirée.
+	// Expired invitation.
 	d.DB.Exec(`UPDATE invitations SET expire_le = 1`)
 	if corps := requete(h, "GET", "/settings/users", nil, admin).Body.String(); !strings.Contains(corps, "invitation expirée") {
 		t.Error("invitation expirée non signalée")
@@ -560,8 +560,8 @@ func TestResetDeuxFAAdmin(t *testing.T) {
 	}
 }
 
-// evenementsRecus abonne le test au bus et rend les événements reçus du
-// type donné.
+// evenementsRecus subscribes the test to the bus and returns the received
+// events of the given type.
 func evenementsRecus(d *app.Deps, typ evenements.Type) <-chan evenements.Evenement {
 	c := make(chan evenements.Evenement, 16)
 	d.Evenements.Abonner(func(e evenements.Evenement) {
@@ -583,8 +583,8 @@ func recu(t *testing.T, c <-chan evenements.Evenement) evenements.Evenement {
 	}
 }
 
-// TestPublicationDroits : modifier les droits d'un compte publie
-// utilisateur.droits (interne) avec le compte pour sujet.
+// TestPublicationDroits: modifying an account's rights publishes
+// utilisateur.droits (internal) with the account as subject.
 func TestPublicationDroits(t *testing.T) {
 	d, h := hub(t)
 	sites(t, d)
@@ -597,7 +597,7 @@ func TestPublicationDroits(t *testing.T) {
 	if e := recu(t, c); e.SujetID == nil || *e.SujetID != lea {
 		t.Fatalf("sujet %v", e.SujetID)
 	}
-	// Une saisie refusée ne publie rien.
+	// A refused input publishes nothing.
 	requete(h, "POST", "/users/"+itoa(lea), url.Values{"role": {"technicien"}, "acces": {"certains"}, "sites": {"99"}}, admin)
 	select {
 	case e := <-c:
@@ -606,8 +606,8 @@ func TestPublicationDroits(t *testing.T) {
 	}
 }
 
-// TestPublicationCleRetiree : retirer une clé publie
-// utilisateur.cle_retiree (interne) avec son empreinte.
+// TestPublicationCleRetiree: removing a key publishes
+// utilisateur.cle_retiree (internal) with its fingerprint.
 func TestPublicationCleRetiree(t *testing.T) {
 	d, h := hub(t)
 	bruno, c := compte(t, d, "Bruno", "technicien")
@@ -624,9 +624,9 @@ func TestPublicationCleRetiree(t *testing.T) {
 	}
 }
 
-// TestComptesSitesCouverts : la liste des comptes compte les sites
-// couverts, droits directs et groupes, chacun une fois ; la fiche garde
-// les seuls droits directs.
+// TestComptesSitesCouverts: the accounts list counts the covered sites,
+// direct rights and groups, each once; the sheet keeps only the direct
+// rights.
 func TestComptesSitesCouverts(t *testing.T) {
 	d, _ := hub(t)
 	sites(t, d)
@@ -648,9 +648,9 @@ func TestComptesSitesCouverts(t *testing.T) {
 	}
 }
 
-// TestCompteCreeLangueDeLAdmin : la fiche ne propose plus de langue ; le
-// compte créé prend celle de l'admin, un champ « langue » envoyé est
-// ignoré.
+// TestCompteCreeLangueDeLAdmin: the sheet no longer offers a language;
+// the created account takes the admin's, a sent "langue" field is
+// ignored.
 func TestCompteCreeLangueDeLAdmin(t *testing.T) {
 	d, h := hub(t)
 	adminID, admin := compte(t, d, "Bruno", "admin")
@@ -671,22 +671,22 @@ func TestCompteCreeLangueDeLAdmin(t *testing.T) {
 	}
 }
 
-// TestInvitationLangueDeLAdmin : la page d'invitation s'affiche dans la
-// langue de l'admin qui a créé le compte.
+// TestInvitationLangueDeLAdmin: the invitation page is displayed in the
+// language of the admin who created the account.
 func TestInvitationLangueDeLAdmin(t *testing.T) {
 	d, h := hub(t)
 	adminID, admin := compte(t, d, "Bruno", "admin")
 	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'en' WHERE id = ?`, adminID); err != nil {
 		t.Fatal(err)
 	}
-	_, jeton := inviter(t, d, h, admin) // envoie langue=es
+	_, jeton := inviter(t, d, h, admin) // sends langue=es
 	if corps := requete(h, "GET", "/invite/"+jeton, nil, nil).Body.String(); !strings.Contains(corps, `<html lang="en">`) {
 		t.Fatal("invitation hors de la langue de l'admin")
 	}
 }
 
-// TestModifierCompteGardeSaLangue : modifier un compte ne change jamais
-// sa langue, même si le champ est envoyé.
+// TestModifierCompteGardeSaLangue: modifying an account never changes its
+// language, even if the field is sent.
 func TestModifierCompteGardeSaLangue(t *testing.T) {
 	d, h := hub(t)
 	_, admin := compte(t, d, "Bruno", "admin")
@@ -707,9 +707,9 @@ func TestModifierCompteGardeSaLangue(t *testing.T) {
 	}
 }
 
-// TestPINAChangerSignale : un PIN d'avant la règle des 8 chiffres reste
-// accepté ; le compte voit une invitation à le changer dans Mon compte ›
-// Accès terrain, l'admin voit qui en a encore un dans la liste (E1).
+// TestPINAChangerSignale: a PIN from before the 8-digit rule stays
+// accepted; the account sees an invitation to change it in Mon compte ›
+// Accès terrain, the admin sees who still has one in the list (E1).
 func TestPINAChangerSignale(t *testing.T) {
 	d, h := hub(t)
 	id, c := compte(t, d, "Bruno", "admin")

@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// TestProfilRedirige : l'ancien profil mène à l'onglet Accès terrain.
+// TestProfilRedirige: the old profile leads to the Accès terrain tab.
 func TestProfilRedirige(t *testing.T) {
 	d, h := hub(t)
 	_, c := compte(t, d, "Léa", "technicien")
@@ -18,8 +18,8 @@ func TestProfilRedirige(t *testing.T) {
 	}
 }
 
-// TestCompteOnglets : Mon compte en trois onglets ; Accès terrain porte
-// identifiant, PIN et clés ; Préférences la langue, le thème et les
+// TestCompteOnglets: Mon compte in three tabs; Accès terrain carries the
+// identifier, PIN and keys; Préférences the language, the theme and the
 // notifications.
 func TestCompteOnglets(t *testing.T) {
 	d, h := hub(t)
@@ -46,8 +46,8 @@ func TestCompteOnglets(t *testing.T) {
 	}
 }
 
-// TestLangueSeulementDansPreferences : aucun gabarit du hub, sauf
-// Préférences, n'a de champ langue (l'agent a sa propre interface).
+// TestLangueSeulementDansPreferences: no hub template, except
+// Préférences, has a language field (the agent has its own interface).
 func TestLangueSeulementDansPreferences(t *testing.T) {
 	racine := ".."
 	err := fs.WalkDir(os.DirFS(racine), ".", func(p string, e fs.DirEntry, err error) error {
@@ -74,7 +74,7 @@ func TestLangueSeulementDansPreferences(t *testing.T) {
 	}
 }
 
-// TestActiviteJournalAdmin : le Journal est l'onglet admin d'Activité.
+// TestActiviteJournalAdmin: the Journal is the admin tab of Activité.
 func TestActiviteJournalAdmin(t *testing.T) {
 	d, h := hub(t)
 	_, admin := compte(t, d, "Bruno", "admin")
