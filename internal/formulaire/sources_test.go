@@ -8,7 +8,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/lignes"
 )
 
-// interfacesLues : un switch d'accès lu par l'inventaire (valeurs IOS).
+// interfacesLues: an access switch read by the inventory (IOS values).
 var interfacesLues = []Interface{
 	{Nom: "Gi1/0/1", Etat: "connected", Mode: "access", VLAN: "30", PoE: "on", Description: "Caméra hall"},
 	{Nom: "Gi1/0/2", Etat: "notconnect", Mode: "access", VLAN: "30", PoE: "off"},
@@ -24,8 +24,8 @@ func noms(l []Option) []string {
 	return n
 }
 
-// TestFiltrePoe : « poe » garde les ports PoE ; les filtres se cumulent
-// par virgule ; le libellé porte la description et l'état.
+// TestFiltrePoe: "poe" keeps the PoE ports; the filters combine by comma;
+// the label carries the description and the state.
 func TestFiltrePoe(t *testing.T) {
 	if n := noms(OptionsInterfaces(interfacesLues, "poe")); !slices.Equal(n, []string{"Gi1/0/1", "Gi1/0/3"}) {
 		t.Errorf("poe : %v", n)
@@ -54,8 +54,8 @@ func TestFiltrePoe(t *testing.T) {
 	}
 }
 
-// TestFiltreVlan : « vlan: N » garde les ports de ce VLAN ; les VLAN lus
-// deviennent des options « id · nom ».
+// TestFiltreVlan: "vlan: N" keeps the ports of that VLAN; the VLANs read
+// become "id · nom" options.
 func TestFiltreVlan(t *testing.T) {
 	for _, f := range []string{"vlan: 30", "vlan:30", "VLAN: 30 "} {
 		if n := noms(OptionsInterfaces(interfacesLues, f)); !slices.Equal(n, []string{"Gi1/0/1", "Gi1/0/2"}) {
@@ -71,9 +71,8 @@ func TestFiltreVlan(t *testing.T) {
 	}
 }
 
-// TestDepuisLignes : les lignes @interface et @vlan d'un inventaire
-// donnent la lecture ; les autres lignes et les VLAN illisibles sont
-// ignorés.
+// TestDepuisLignes: the @interface and @vlan lines of an inventory give
+// the read; the other lines and the unreadable VLANs are ignored.
 func TestDepuisLignes(t *testing.T) {
 	var l []lignes.Ligne
 	for _, s := range []string{
@@ -88,7 +87,7 @@ func TestDepuisLignes(t *testing.T) {
 		}
 		l = append(l, x)
 	}
-	// Une ligne d'un boîtier hostile, non revalidée.
+	// A line from a hostile box, not revalidated.
 	l = append(l, lignes.Ligne{Type: lignes.TypeVLAN, Champs: map[string]string{"id": "pas-un-vlan"}})
 	is, vs := DepuisLignes(l)
 	if len(is) != 1 || is[0] != interfacesLues[0] {
@@ -99,9 +98,9 @@ func TestDepuisLignes(t *testing.T) {
 	}
 }
 
-// TestLectureAncienneRelire : un champ lu sur l'équipement propose
-// « Relire » si la lecture manque ou date de plus de 15 min ; un champ
-// source: script garde son propre mécanisme.
+// TestLectureAncienneRelire: a field read on the device offers "Relire"
+// if the read is missing or older than 15 min; a source: script field
+// keeps its own mechanism.
 func TestLectureAncienneRelire(t *testing.T) {
 	m := lire(t, `parametres:
   - id: ports
@@ -137,9 +136,9 @@ func TestLectureAncienneRelire(t *testing.T) {
 	}
 }
 
-// TestConnexionDAbord : un formulaire qui lit des listes sur l'équipement
-// demande la connexion en premier (les listes en dépendent) ; la
-// connexion choisie est la demandée, sinon la seule proposée.
+// TestConnexionDAbord: a form that reads lists on the device asks for the
+// connection first (the lists depend on it); the chosen connection is the
+// requested one, otherwise the only one offered.
 func TestConnexionDAbord(t *testing.T) {
 	m := lire(t, "besoin: [equipement]\nparametres:\n  - id: ports\n    type: choix\n    source: interfaces\n  - id: note\n    type: texte\n")
 	if !LuesSurEquipement(m) {
@@ -159,16 +158,16 @@ func TestConnexionDAbord(t *testing.T) {
 	if cx := ConnexionChoisie(deux, ""); cx != "" {
 		t.Errorf("deux connexions : %q", cx)
 	}
-	// Sans liste lue sur l'équipement : ordre du manifeste.
+	// Without a list read on the device: manifest order.
 	m = lire(t, "besoin: [equipement]\nparametres:\n  - id: note\n    type: texte\n")
 	if LuesSurEquipement(m) || Construire(m, Contexte{})[0].ID != "note" {
 		t.Error("connexion déplacée sans liste lue")
 	}
 }
 
-// TestSaisieLibreTechnicienSeul : hors mode technicien, seule une valeur
-// lue sur l'équipement passe ; en mode technicien, une saisie libre passe
-// si elle est valide pour la source (nom d'interface, numéro de VLAN).
+// TestSaisieLibreTechnicienSeul: outside technician mode, only a value
+// read on the device passes; in technician mode, a free entry passes if
+// it is valid for the source (interface name, VLAN number).
 func TestSaisieLibreTechnicienSeul(t *testing.T) {
 	m := lire(t, `parametres:
   - id: ports
@@ -205,7 +204,7 @@ func TestSaisieLibreTechnicienSeul(t *testing.T) {
 	if _, errs := Valider(tech, map[string][]string{"vlan": {"5000"}}); errs["vlan"] != ErreurVLAN {
 		t.Errorf("VLAN invalide : %v", errs)
 	}
-	// Rien de lu, hors mode technicien : le formulaire ne lance rien.
+	// Nothing read, outside technician mode: the form launches nothing.
 	vide := Construire(m, Contexte{})
 	if _, errs := Valider(vide, map[string][]string{"ports": {"Gi1/0/1"}}); errs["ports"] != ErreurListeVide {
 		t.Errorf("liste vide : %v", errs)

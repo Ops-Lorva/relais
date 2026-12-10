@@ -2,10 +2,9 @@ package formulaire
 
 import "strings"
 
-// lireCondition lit un visible_si : « champ == valeur », « champ !=
-// valeur » ou « champ » seul (case cochée, valeur non vide). Les
-// guillemets simples ou doubles autour de la valeur sont ôtés. Vide :
-// nil (toujours visible).
+// lireCondition reads a visible_si: "champ == valeur", "champ != valeur"
+// or "champ" alone (box checked, non-empty value). Single or double
+// quotes around the value are removed. Empty: nil (always visible).
 func lireCondition(s string) *Condition {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -23,10 +22,9 @@ func lireCondition(s string) *Condition {
 	return &Condition{Champ: s, Operateur: "=="}
 }
 
-// Visibles dit, pour chaque champ, s'il est affiché avec les valeurs
-// postées. Un champ dont la condition porte sur un champ masqué (ou
-// inconnu) est masqué ; une condition en boucle masque les champs pris
-// dedans.
+// Visibles says, for each field, whether it is displayed with the posted
+// values. A field whose condition is on a hidden (or unknown) field is
+// hidden; a looping condition hides the fields caught in it.
 func Visibles(champs []Champ, valeurs map[string][]string) map[string]bool {
 	parID := make(map[string]Champ, len(champs))
 	for _, c := range champs {
@@ -55,7 +53,7 @@ func Visibles(champs []Champ, valeurs map[string][]string) map[string]bool {
 	return vis
 }
 
-// remplie dit si la condition cond est vraie pour le champ ref.
+// remplie says whether condition cond is true for field ref.
 func remplie(ref Champ, valeurs map[string][]string, cond *Condition) bool {
 	brut := valeurs[ref.ID]
 	v := ""

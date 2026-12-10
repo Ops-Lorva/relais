@@ -1,7 +1,7 @@
-// Package fiche lit les en-têtes communs des fiches boîtier et site :
-// identité, état, réseau, agent, signature et compteurs des onglets. Il
-// interroge la base directement et n'importe aucun paquet de
-// fonctionnalité, pour que chacun puisse l'utiliser sans cycle.
+// Package fiche reads the common headers of the box and site sheets:
+// identity, state, network, agent, signature and tab counters. It queries
+// the database directly and imports no feature package, so that each one
+// can use it without a cycle.
 package fiche
 
 import (
@@ -17,49 +17,49 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
-// ErrIntrouvable : la fiche n'existe pas, est révoquée ou n'est pas
-// visible par le compte ; la page répond 404 dans les trois cas.
+// ErrIntrouvable: the sheet does not exist, is revoked or is not visible
+// to the account; the page answers 404 in all three cases.
 var ErrIntrouvable = errors.New("fiche: introuvable")
 
-// TeteBoitier est l'en-tête de la fiche d'un boîtier (gabarit
-// tete-boitier). Onglet est posé par la page : apercu, terminal, web, scripts,
-// tools, network ou history.
+// TeteBoitier is the header of a box's sheet (tete-boitier template).
+// Onglet is set by the page: apercu, terminal, web, scripts,
+// tools, network or history.
 type TeteBoitier struct {
 	ID        int64
 	Nom       string
 	SiteID    *int64
-	Site      string // "" = sans site
+	Site      string // "" = no site
 	EnLigne   bool
 	ViaTunnel bool
 	VuLe      int64
 	IPTunnel  string
-	// CoteClient est la première adresse annoncée par l'agent.
+	// CoteClient is the first address announced by the agent.
 	CoteClient, Passerelle, Profil string
-	// ProfilEtat : état du profil actif (actif, essai, retour, echec).
+	// ProfilEtat: state of the active profile (actif, essai, retour, echec).
 	ProfilEtat string
 	Version    string
-	// AMettreAJour : l'agent précède agentproto.VersionAgentConnexions ;
-	// AgentIndice est alors la clé i18n de ce qui lui manque.
+	// AMettreAJour: the agent predates agentproto.VersionAgentConnexions;
+	// AgentIndice is then the i18n key of what it lacks.
 	AMettreAJour bool
 	AgentIndice  string
-	// Signature est la clé i18n de l'état de confiance envers la clé de
-	// publication active (ui.device.trust.*) ; SignatureCle, la clé
-	// refusée par le boîtier.
+	// Signature is the i18n key of the trust state towards the active
+	// publishing key (ui.device.trust.*); SignatureCle, the key refused by
+	// the box.
 	Signature, SignatureCle string
 	PeutAgir                bool
-	// Terminal, Web, Outils : onglets que les droits du compte ouvrent.
+	// Terminal, Web, Outils: tabs the account's rights open.
 	Terminal, Web, Outils bool
-	// Alertes s'affichent dans la bande d'état ; posées par la page.
+	// Alertes are displayed in the status band; set by the page.
 	Alertes []Alerte
 	Onglet  string
 }
 
-// Alerte est un badge d'alerte de la bande d'état, avec son détail.
+// Alerte is an alert badge of the status band, with its detail.
 type Alerte struct {
 	Libelle, Detail string
 }
 
-// Boitier lit l'en-tête du boîtier id pour u.
+// Boitier reads the header of box id for u.
 func Boitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (TeteBoitier, error) {
 	filtre, args := auth.FiltreBoitiers(u, "b")
 	var t TeteBoitier
@@ -81,7 +81,7 @@ func Boitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (Te
 	}
 	var r agentproto.Reseau
 	if reseau != "" {
-		json.Unmarshal([]byte(reseau), &r) // un réseau illisible s'affiche vide
+		json.Unmarshal([]byte(reseau), &r) // an unreadable network is displayed empty
 	}
 	if len(r.Adresses) > 0 {
 		t.CoteClient = r.Adresses[0]
@@ -113,8 +113,8 @@ func Boitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (Te
 	return t, nil
 }
 
-// signature rend la clé i18n de l'état de confiance remonté par l'agent
-// envers la clé de publication active, et la clé refusée s'il y en a une.
+// signature returns the i18n key of the trust state reported by the agent
+// towards the active publishing key, and the refused key if there is one.
 func signature(ctx context.Context, d *app.Deps, version, brut string) (etat, refusee string, err error) {
 	var e agentproto.ConfianceEtat
 	if agentproto.AgentSansScripts(version) || brut == "" || json.Unmarshal([]byte(brut), &e) != nil {
@@ -136,34 +136,34 @@ func signature(ctx context.Context, d *app.Deps, version, brut string) (etat, re
 	return "ui.device.trust.autre", "", nil
 }
 
-// TeteSite est l'en-tête de la fiche d'un site (gabarit tete-site), avec
-// les compteurs de ses onglets. Onglet est posé par la page : apercu,
-// networks, files, profiles, credentials ou access.
+// TeteSite is the header of a site's sheet (tete-site template), with the
+// counters of its tabs. Onglet is set by the page: apercu, networks,
+// files, profiles, credentials or access.
 type TeteSite struct {
 	ID                                      int64
 	Nom                                     string
 	Boitiers, Fichiers, Identifiants, Acces int
-	// Reseaux : réseaux et Wi-Fi documentés.
+	// Reseaux: documented networks and Wi-Fi.
 	Reseaux int
-	// Equipements : équipements documentés.
+	// Equipements: documented devices.
 	Equipements int
-	// Baies : baies documentées.
+	// Baies: documented racks.
 	Baies int
-	// Profils : profils réseau en cours, du site et de ses boîtiers.
+	// Profils: current network profiles, of the site and of its boxes.
 	Profils int
-	// EnLigne : boîtiers du site en ligne ; Seul, le nom du boîtier quand
-	// le site n'en a qu'un.
+	// EnLigne: online boxes of the site; Seul, the box's name when the site
+	// has only one.
 	EnLigne int
 	Seul    string
 	Admin   bool
-	// Valeurs : l'utilisateur peut afficher les valeurs des identifiants.
+	// Valeurs: the user can display the credentials' values.
 	Valeurs bool
 	Onglet  string
-	// ParDefaut : site par défaut (Bureau), ouvert à tout technicien.
+	// ParDefaut: default site (Bureau), open to any technician.
 	ParDefaut bool
 }
 
-// Site lit l'en-tête du site id pour u.
+// Site reads the header of site id for u.
 func Site(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (TeteSite, error) {
 	if !auth.PeutVoirSite(u, &id) {
 		return TeteSite{}, ErrIntrouvable
@@ -190,8 +190,8 @@ func Site(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (TeteS
 	return t, etatBoitiers(ctx, d, &t)
 }
 
-// etatBoitiers compte les boîtiers en ligne du site et retient le nom du
-// boîtier quand il est seul.
+// etatBoitiers counts the site's online boxes and keeps the box's name
+// when it is alone.
 func etatBoitiers(ctx context.Context, d *app.Deps, t *TeteSite) error {
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom FROM boitiers WHERE site_id = ? AND revoque_le IS NULL`, t.ID)
 	if err != nil {

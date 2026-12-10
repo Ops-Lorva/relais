@@ -6,7 +6,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
-// lire lit un relais.yaml de test.
+// lire reads a test relais.yaml.
 func lire(t *testing.T, y string) manifeste.Manifeste {
 	t.Helper()
 	m, err := manifeste.Lire([]byte("nom: Essai\npublic: technicien\nexecutable: run.sh\n" + y))
@@ -16,7 +16,7 @@ func lire(t *testing.T, y string) manifeste.Manifeste {
 	return m
 }
 
-// champ rend le champ id, ou échoue.
+// champ returns field id, or fails.
 func champ(t *testing.T, champs []Champ, id string) Champ {
 	t.Helper()
 	for _, c := range champs {
@@ -28,7 +28,7 @@ func champ(t *testing.T, champs []Champ, id string) Champ {
 	return Champ{}
 }
 
-// absent échoue si le champ id est présent.
+// absent fails if field id is present.
 func absent(t *testing.T, champs []Champ, id string) {
 	t.Helper()
 	for _, c := range champs {
@@ -107,7 +107,8 @@ func TestPortUnique(t *testing.T) {
 	if c := champ(t, Construire(m, Contexte{Ports: un}), "port"); c.Defaut != "console1" || len(c.Options) != 1 {
 		t.Errorf("un seul port : choisi d'office : %+v", c)
 	}
-	// Posté sans valeur (champ masqué à l'écran), le port unique est pris.
+	// Posted without a value (field hidden on screen), the only port is
+	// taken.
 	v, errs := Valider(Construire(m, Contexte{Ports: un}), nil)
 	if len(errs) != 0 || v["port"] != "console1" {
 		t.Errorf("port unique non pris : %v %v", v, errs)
@@ -123,21 +124,21 @@ func TestConnexionSelonBesoin(t *testing.T) {
 	adresses := []Option{{Valeur: "ssh:192.0.2.1", Libelle: "sw1", Groupe: "Équipements"}}
 	c := Contexte{Ports: ports, Connexions: adresses}
 
-	// equipement : ports et adresses.
+	// equipement: ports and addresses.
 	eq := champ(t, Construire(lire(t, "besoin: [equipement]\n"), c), ChampConnexion)
 	if !eq.Requis || len(eq.Options) != 2 || eq.Options[0].Valeur != "console:console1" || eq.Options[1].Valeur != "ssh:192.0.2.1" {
 		t.Errorf("equipement : %+v", eq)
 	}
-	// console : ports seulement.
+	// console: ports only.
 	co := champ(t, Construire(lire(t, "besoin: [console]\n"), c), ChampConnexion)
 	if len(co.Options) != 1 || co.Options[0].Valeur != "console:console1" || co.Defaut != "console:console1" {
 		t.Errorf("console : %+v", co)
 	}
-	// reseau, aucun : pas de champ.
+	// reseau, aucun: no field.
 	absent(t, Construire(lire(t, "besoin: [reseau]\n"), c), ChampConnexion)
 	absent(t, Construire(lire(t, "besoin: [aucun]\n"), c), ChampConnexion)
 
-	// equipement : une adresse nouvelle est permise, contrôlée.
+	// equipement: a new address is allowed, checked.
 	v, errs := Valider([]Champ{eq}, map[string][]string{ChampConnexion: {"telnet:198.51.100.7"}})
 	if len(errs) != 0 || v[ChampConnexion] != "telnet:198.51.100.7" {
 		t.Errorf("adresse nouvelle : %v %v", v, errs)
@@ -151,7 +152,7 @@ func TestConnexionSelonBesoin(t *testing.T) {
 			t.Errorf("connexion %q acceptée", faux)
 		}
 	}
-	// console : aucune adresse.
+	// console: no address.
 	if _, errs := Valider([]Champ{co}, map[string][]string{ChampConnexion: {"ssh:192.0.2.1"}}); errs[ChampConnexion] == "" {
 		t.Error("adresse acceptée pour un script console")
 	}
@@ -160,10 +161,10 @@ func TestConnexionSelonBesoin(t *testing.T) {
 func TestDestinationSiDepose(t *testing.T) {
 	dest := []Option{{Valeur: "site", Libelle: "Dossier du site"}, {Valeur: "bibliotheque", Libelle: "Bibliothèque"}}
 	c := Contexte{Destinations: dest, DestinationDefaut: "site"}
-	// Sans depose: true, pas de champ (interfaces sobres).
+	// Without depose: true, no field (sober interfaces).
 	absent(t, Construire(lire(t, ""), c), ChampDestination)
 	m := lire(t, "depose: true\n")
-	// depose: true mais aucune destination connue : pas de champ.
+	// depose: true but no known destination: no field.
 	absent(t, Construire(m, Contexte{}), ChampDestination)
 
 	d := champ(t, Construire(m, c), ChampDestination)
@@ -183,9 +184,9 @@ func TestDestinationSiDepose(t *testing.T) {
 	}
 }
 
-// TestListeVide : une liste vide sans saisie libre (hors mode technicien)
-// rend le formulaire invalide ; en mode technicien, la saisie libre est
-// permise.
+// TestListeVide: an empty list without free entry (outside technician
+// mode) makes the form invalid; in technician mode, free entry is
+// allowed.
 func TestListeVide(t *testing.T) {
 	m := lire(t, "parametres:\n  - id: vlan\n    type: choix\n    source: script\n")
 	champs := Construire(m, Contexte{})
@@ -198,10 +199,10 @@ func TestListeVide(t *testing.T) {
 	}
 }
 
-// TestInterfaceDuBoitier : un paramètre « interface du boîtier » devient
-// une liste des interfaces lues sur le boîtier (nom — adresses), validée
-// contre elle ; vide permis s'il n'est pas requis. Interfaces inconnues
-// (boîtier hors ligne, agent ancien) : la saisie libre d'avant.
+// TestInterfaceDuBoitier: a "box interface" parameter becomes a list of
+// the interfaces read on the box (name — addresses), validated against
+// it; empty allowed if it is not required. Unknown interfaces (box
+// offline, old agent): the free entry of before.
 func TestInterfaceDuBoitier(t *testing.T) {
 	m := lire(t, `parametres:
   - id: iface
@@ -227,7 +228,7 @@ func TestInterfaceDuBoitier(t *testing.T) {
 	if ok, errs := Valider(champs, map[string][]string{}); len(errs) > 0 || ok["iface"] != "" {
 		t.Errorf("vide : %v %v", ok, errs)
 	}
-	// Interfaces inconnues : champ texte validé comme avant.
+	// Unknown interfaces: text field validated as before.
 	c = champ(t, Construire(m, Contexte{}), "iface")
 	if c.Source != "" || c.Options != nil || c.Type != "interface" {
 		t.Errorf("repli : %+v", c)

@@ -7,8 +7,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
-// TestChampsReservesHorsManifeste : les champs ajoutés par le formulaire
-// ne peuvent pas être les id d'un paramètre du manifeste.
+// TestChampsReservesHorsManifeste: the fields added by the form cannot be
+// the ids of a manifest parameter.
 func TestChampsReservesHorsManifeste(t *testing.T) {
 	for _, id := range []string{ChampConnexion, ChampDestination} {
 		y := "nom: x\npublic: technicien\nexecutable: run.sh\nparametres:\n  - id: " + id + "\n    type: texte\n"

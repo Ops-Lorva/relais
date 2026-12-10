@@ -50,7 +50,7 @@ func TestVisibleSi(t *testing.T) {
 		{map[string][]string{"mode": {"trunk"}}, map[string]bool{"delai": false, "vlans": true, "vlan": false}},
 		{map[string][]string{"mode": {"acces"}, "redemarrer": {"on"}}, map[string]bool{"delai": true, "vlans": false, "vlan": true}},
 		{map[string][]string{"redemarrer": {"false"}}, map[string]bool{"delai": false, "vlan": true}},
-		// natif dépend de vlans, lui-même masqué : masqué aussi.
+		// natif depends on vlans, itself hidden: hidden too.
 		{map[string][]string{"mode": {"acces"}, "vlans": {"10"}}, map[string]bool{"natif": false}},
 		{map[string][]string{"mode": {"trunk"}, "vlans": {"10"}}, map[string]bool{"natif": true}},
 	}
@@ -64,8 +64,8 @@ func TestVisibleSi(t *testing.T) {
 	}
 }
 
-// TestChampMasqueNonTransmis : un champ masqué n'est ni validé ni
-// transmis, même requis et même rempli de travers.
+// TestChampMasqueNonTransmis: a hidden field is neither validated nor
+// passed on, even required and even filled in wrongly.
 func TestChampMasqueNonTransmis(t *testing.T) {
 	m := lire(t, `parametres:
   - id: mode

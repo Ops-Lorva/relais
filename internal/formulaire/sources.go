@@ -10,24 +10,23 @@ import (
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
-// Listes lues sur l'équipement (§7.1 bis) : source: interfaces (filtres
-// poe, acces, trunk, actifs, « vlan: N », cumulables par virgule) et
-// source: vlans. Le hub les tient en mémoire par connexion, le temps d'une
-// lecture (executions, refonte 0.7) ; le boîtier, de la dernière exécution
-// d'inventaire locale par connexion.
+// Lists read on the device (§7.1 bis): source: interfaces (filters poe,
+// acces, trunk, actifs, "vlan: N", combinable by comma) and source:
+// vlans. The hub keeps them in memory per connection, for the duration of
+// a read (executions, 0.7 redesign); the box, from the last local
+// inventory execution per connection.
 const (
 	SourceInterfaces = "interfaces"
 	SourceVLANs      = "vlans"
 )
 
-// SourceBoitier est la source posée sur le champ d'un paramètre
-// « interface du boîtier » (manifeste, boitier: true) quand les
-// interfaces du boîtier sont connues : le champ devient une liste,
-// validée contre elles.
+// SourceBoitier is the source set on the field of a "box interface"
+// parameter (manifest, boitier: true) when the box's interfaces are
+// known: the field becomes a list, validated against them.
 const SourceBoitier = "boitier"
 
-// OptionInterface rend l'option d'une interface du boîtier : son nom, et
-// ses adresses à la suite (« eth0 — 192.168.1.20/24 »).
+// OptionInterface returns the option of a box interface: its name, and
+// its addresses after it ("eth0 — 192.168.1.20/24").
 func OptionInterface(nom string, adresses []string) Option {
 	o := Option{Valeur: nom, Libelle: nom}
 	if len(adresses) > 0 {
@@ -36,23 +35,24 @@ func OptionInterface(nom string, adresses []string) Option {
 	return o
 }
 
-// FraicheurLecture : au-delà, ou sans lecture, le formulaire propose
-// « Relire ».
+// FraicheurLecture: beyond it, or without a read, the form offers
+// "Relire".
 const FraicheurLecture = 15 * time.Minute
 
-// LueSurEquipement dit si la source se lit sur l'équipement.
+// LueSurEquipement says whether the source is read on the device.
 func LueSurEquipement(source string) bool {
 	return source == SourceInterfaces || source == SourceVLANs
 }
 
-// LuesSurEquipement dit si m a un champ lu sur l'équipement : son
-// formulaire demande alors la connexion en premier.
+// LuesSurEquipement says whether m has a field read on the device: its
+// form then asks for the connection first.
 func LuesSurEquipement(m manifeste.Manifeste) bool {
 	return slices.ContainsFunc(m.Parametres, func(p manifeste.Parametre) bool { return LueSurEquipement(p.Source) })
 }
 
-// ConnexionChoisie rend la connexion dont lire les listes : la demandée,
-// sinon celle proposée par défaut (la seule de la liste) ; "" : aucune.
+// ConnexionChoisie returns the connection whose lists to read: the
+// requested one, otherwise the one offered by default (the only one in
+// the list); "": none.
 func ConnexionChoisie(champs []Champ, demandee string) string {
 	if demandee = strings.TrimSpace(demandee); demandee != "" {
 		return demandee
@@ -65,18 +65,18 @@ func ConnexionChoisie(champs []Champ, demandee string) string {
 	return ""
 }
 
-// ARelire dit si une lecture faite à lu est à relire à maintenant :
-// jamais faite, ou de FraicheurLecture ou plus.
+// ARelire says whether a read done at lu is to be redone at maintenant:
+// never done, or FraicheurLecture old or more.
 func ARelire(lu, maintenant time.Time) bool {
 	return lu.IsZero() || maintenant.Sub(lu) >= FraicheurLecture
 }
 
-// Interface est une interface lue sur l'équipement (@interface).
+// Interface is an interface read on the device (@interface).
 type Interface struct {
 	Nom, Etat, Mode, VLAN, PoE, Description string
 }
 
-// VLAN est un VLAN lu sur l'équipement (@vlan).
+// VLAN is a VLAN read on the device (@vlan).
 type VLAN struct {
 	ID  int
 	Nom string
@@ -97,8 +97,8 @@ func (i Interface) poe() bool {
 	return v != "" && !slices.Contains([]string{"non", "no", "off", "0", "false", "n/a", "-", "never"}, v)
 }
 
-// Garde dit si l'interface passe le filtre ; un filtre inconnu ne garde
-// rien.
+// Garde says whether the interface passes the filter; an unknown filter
+// keeps nothing.
 func (i Interface) Garde(filtre string) bool {
 	for _, f := range strings.Split(filtre, ",") {
 		f = strings.ToLower(strings.TrimSpace(f))
@@ -125,7 +125,7 @@ func (i Interface) Garde(filtre string) bool {
 	return true
 }
 
-// libelle joint les parties non vides par « · ».
+// libelle joins the non-empty parts with "·".
 func libelle(parties ...string) string {
 	var l []string
 	for _, p := range parties {
@@ -136,8 +136,8 @@ func libelle(parties ...string) string {
 	return strings.Join(l, " · ")
 }
 
-// OptionsInterfaces rend les interfaces qui passent le filtre, avec leur
-// description et leur état dans le libellé.
+// OptionsInterfaces returns the interfaces that pass the filter, with
+// their description and their state in the label.
 func OptionsInterfaces(l []Interface, filtre string) []Option {
 	var o []Option
 	for _, i := range l {
@@ -148,7 +148,7 @@ func OptionsInterfaces(l []Interface, filtre string) []Option {
 	return o
 }
 
-// OptionsVLANs rend les VLAN en options « id · nom ».
+// OptionsVLANs returns the VLANs as "id · nom" options.
 func OptionsVLANs(l []VLAN) []Option {
 	var o []Option
 	for _, v := range l {
@@ -158,8 +158,8 @@ func OptionsVLANs(l []VLAN) []Option {
 	return o
 }
 
-// DepuisLignes rend les interfaces et VLAN des lignes d'un inventaire, dans
-// l'ordre ; un VLAN illisible ou déjà vu est ignoré.
+// DepuisLignes returns the interfaces and VLANs of an inventory's lines,
+// in order; an unreadable or already-seen VLAN is ignored.
 func DepuisLignes(l []lignes.Ligne) ([]Interface, []VLAN) {
 	var is []Interface
 	var vs []VLAN

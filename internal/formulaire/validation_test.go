@@ -10,7 +10,7 @@ func TestTypes(t *testing.T) {
 		nom     string
 		champ   Champ
 		valeurs []string
-		attendu string // valeur transmise si erreur == ""
+		attendu string // value passed on if erreur == ""
 		erreur  string
 	}{
 		{"texte", Champ{Type: "texte"}, []string{" sw1 "}, "sw1", ""},
@@ -55,7 +55,7 @@ func TestTypes(t *testing.T) {
 		{"interface injection", Champ{Type: "interface"}, []string{"Gi0/1;reload"}, "", ErreurInterface},
 		{"mot de passe", Champ{Type: "mot_de_passe"}, []string{" a b "}, " a b ", ""},
 		{"mot de passe requis", Champ{Type: "mot_de_passe", Requis: true}, nil, "", ErreurRequis},
-		// Seul, sans connexion : coffre réservé à CoffrePartout (TestCoffreSansConnexion).
+		// Alone, without a connection: vault reserved for CoffrePartout (TestCoffreSansConnexion).
 		{"identifiant", Champ{Type: "identifiant", Options: []Option{{Valeur: "7"}}, CoffrePartout: true}, []string{"7"}, "7", ""},
 		{"identifiant autre", Champ{Type: "identifiant", Options: []Option{{Valeur: "7"}}, CoffrePartout: true}, []string{"8"}, "", ErreurChoix},
 		{"fichier", Champ{Type: "fichier", Options: []Option{{Valeur: "12"}}}, []string{"12"}, "12", ""},
@@ -113,8 +113,8 @@ func TestMotDePasseJamaisRenvoye(t *testing.T) {
 	}
 }
 
-// TestFormulaireInvalideNeLanceRien : à la moindre erreur, aucune valeur
-// n'est rendue : rien à lancer.
+// TestFormulaireInvalideNeLanceRien: at the slightest error, no value is
+// returned: nothing to launch.
 func TestFormulaireInvalideNeLanceRien(t *testing.T) {
 	m := lire(t, `besoin: [equipement]
 parametres:
@@ -136,7 +136,7 @@ parametres:
 	if len(errs) != 0 || len(v) != 3 {
 		t.Fatalf("formulaire valide : %v, %v", v, errs)
 	}
-	// Une valeur postée hors du formulaire n'est jamais transmise.
+	// A value posted outside the form is never passed on.
 	v, _ = Valider(champs, map[string][]string{"vlan": {"10"}, ChampConnexion: {"ssh:192.0.2.1"}, "intrus": {"x"}})
 	if _, ok := v["intrus"]; ok {
 		t.Errorf("valeur hors formulaire transmise : %v", v)

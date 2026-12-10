@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-// Erreurs de validation (clés i18n, par champ).
+// Validation errors (i18n keys, per field).
 const (
 	ErreurRequis    = "form.error.required"
 	ErreurUneValeur = "form.error.single"
@@ -32,12 +32,12 @@ const (
 
 var motifInterface = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9/.:-]{0,63}$`)
 
-// Valider contrôle valeurs (formulaire posté) et rend les valeurs à
-// transmettre (champs masqués exclus, mot_de_passe compris : à mettre
-// dans Secrets par l'appelant) et les erreurs par champ (clés i18n). À la
-// moindre erreur, les valeurs rendues sont nil : rien à lancer. Une case
-// vaut "true" ou "false" ; un champ multiple, ses valeurs séparées par
-// une espace ; un champ vide prend son Defaut.
+// Valider checks valeurs (posted form) and returns the values to pass on
+// (hidden fields excluded, mot_de_passe included: to be put in Secrets by
+// the caller) and the errors per field (i18n keys). At the slightest
+// error, the returned values are nil: nothing to launch. A checkbox is
+// "true" or "false"; a multiple field, its values separated by a space;
+// an empty field takes its Defaut.
 func Valider(champs []Champ, valeurs map[string][]string) (map[string]string, map[string]string) {
 	vis := Visibles(champs, valeurs)
 	ok := map[string]string{}
@@ -62,10 +62,10 @@ func Valider(champs []Champ, valeurs map[string][]string) (map[string]string, ma
 	return ok, errs
 }
 
-// coffre : hors CoffrePartout (admin), un identifiant du coffre ne part
-// que vers une connexion déclarée sur le boîtier ; vers une adresse
-// saisie ou seulement proposée, ou sans connexion (le script choisit seul
-// sa cible), il se saisit à la main (red team J5).
+// coffre: outside CoffrePartout (admin), a vault credential only goes to
+// a connection declared on the box; to an entered or merely offered
+// address, or without a connection (the script chooses its target alone),
+// it is entered by hand (red team J5).
 func coffre(champs []Champ, ok, errs map[string]string) {
 	if !slices.ContainsFunc(champs, func(c Champ) bool { return c.Type == TypeConnexion }) {
 		for _, i := range champs {
@@ -88,8 +88,8 @@ func coffre(champs []Champ, ok, errs map[string]string) {
 	}
 }
 
-// AReafficher rend les valeurs postées à remettre dans le formulaire
-// après une erreur : tout sauf les mots de passe, jamais renvoyés.
+// AReafficher returns the posted values to put back in the form after an
+// error: everything but the passwords, never sent back.
 func AReafficher(champs []Champ, valeurs map[string][]string) map[string][]string {
 	re := make(map[string][]string, len(valeurs))
 	for _, c := range champs {
@@ -100,7 +100,7 @@ func AReafficher(champs []Champ, valeurs map[string][]string) map[string][]strin
 	return re
 }
 
-// validerChamp contrôle les valeurs brutes d'un champ visible.
+// validerChamp checks the raw values of a visible field.
 func validerChamp(c Champ, brut []string) (string, string) {
 	var vs []string
 	for _, v := range brut {
@@ -149,7 +149,7 @@ func validerChamp(c Champ, brut []string) (string, string) {
 	return strings.Join(vs, " "), ""
 }
 
-// estListe dit si le champ se choisit dans une liste.
+// estListe says whether the field is chosen from a list.
 func estListe(c Champ) bool {
 	switch c.Type {
 	case "choix", "identifiant", "fichier", "port_console", TypeConnexion, TypeDestination:
@@ -158,7 +158,7 @@ func estListe(c Champ) bool {
 	return c.Source != ""
 }
 
-// validerValeur contrôle une valeur non vide et la rend normalisée.
+// validerValeur checks a non-empty value and returns it normalised.
 func validerValeur(c Champ, v string) (string, string) {
 	if estListe(c) && c.Type != TypeConnexion {
 		if dansOptions(c.Options, v) {
@@ -209,9 +209,9 @@ func validerValeur(c Champ, v string) (string, string) {
 	return "", ErreurType
 }
 
-// valeurLibre contrôle une saisie libre selon le type du champ (une liste
-// lue sur l'équipement garde son type : vlan, interface… ; un choix lu sur
-// l'équipement prend le format de sa source).
+// valeurLibre checks a free entry according to the field's type (a list
+// read on the device keeps its type: vlan, interface…; a choice read on
+// the device takes its source's format).
 func valeurLibre(c Champ, v string) string {
 	switch c.Source {
 	case SourceInterfaces:
@@ -233,8 +233,8 @@ func valeurLibre(c Champ, v string) string {
 	return e
 }
 
-// validerConnexion : une connexion proposée, ou (champ libre) une adresse
-// nouvelle "ssh:<ip>", "telnet:<ip>" ou "<ip>" (SSH).
+// validerConnexion: an offered connection, or (free field) a new address
+// "ssh:<ip>", "telnet:<ip>" or "<ip>" (SSH).
 func validerConnexion(c Champ, v string) (string, string) {
 	if dansOptions(c.Options, v) {
 		return v, ""
@@ -252,7 +252,7 @@ func validerConnexion(c Champ, v string) (string, string) {
 	return proto + ":" + adresse, ""
 }
 
-// bornesTexte contrôle motif (correspondance entière) et longueur.
+// bornesTexte checks pattern (whole match) and length.
 func bornesTexte(c Champ, v string) string {
 	if c.Motif != "" {
 		re, err := regexp.Compile(`^(?:` + c.Motif + `)$`)
@@ -263,7 +263,7 @@ func bornesTexte(c Champ, v string) string {
 	return bornes(c, float64(utf8.RuneCountInString(v)))
 }
 
-// bornes contrôle x entre Min et Max.
+// bornes checks x between Min and Max.
 func bornes(c Champ, x float64) string {
 	if c.Min != nil && x < *c.Min {
 		return ErreurMin
@@ -278,7 +278,7 @@ func dansOptions(opts []Option, v string) bool {
 	return slices.ContainsFunc(opts, func(o Option) bool { return o.Valeur == v })
 }
 
-// lireCase lit une case : on, true, 1, oui → vrai ; off, false, 0, non → faux.
+// lireCase reads a checkbox: on, true, 1, oui → true; off, false, 0, non → false.
 func lireCase(v string) (bool, bool) {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "on", "true", "1", "oui", "yes", "si", "sí":

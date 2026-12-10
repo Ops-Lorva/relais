@@ -6,8 +6,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
-// manifesteEquipement : script besoin equipement avec un identifiant
-// requis (recuperer-config du PoC de la red team J5).
+// manifesteEquipement: script with need equipement and a required
+// credential (recuperer-config of the red team J5 PoC).
 func manifesteEquipement(t *testing.T) manifeste.Manifeste {
 	t.Helper()
 	m, err := manifeste.Lire([]byte("nom: recuperer-config\ndescription: x\nversion: 1.0.0\npublic: technicien\nbesoin: [equipement]\nduree_max: 5m\nexecutable: run.sh\nparametres:\n  - id: acces\n    type: identifiant\n    libelle: Acces\n    requis: true\netapes: [a]\n"))
@@ -17,11 +17,10 @@ func manifesteEquipement(t *testing.T) manifeste.Manifeste {
 	return m
 }
 
-// TestCoffreVersConnexionDeclaree (red team J5, élevé) : hors admin, un
-// identifiant du coffre ne part que vers une connexion déclarée du
-// boîtier (ports, équipements) ; vers une adresse saisie ou seulement
-// proposée (scan, récentes), il est refusé. L'admin garde le coffre
-// partout.
+// TestCoffreVersConnexionDeclaree (red team J5, high): except for the
+// admin, a vault credential only goes to a declared connection of the box
+// (ports, devices); to an entered or merely offered address (scan,
+// recent), it is refused. The admin keeps the vault everywhere.
 func TestCoffreVersConnexionDeclaree(t *testing.T) {
 	m := manifesteEquipement(t)
 	c := Contexte{
@@ -35,9 +34,9 @@ func TestCoffreVersConnexionDeclaree(t *testing.T) {
 		admin     bool
 		refus     bool
 	}{
-		{"telnet:127.0.0.1", false, true}, // PoC : adresse de l'attaquant
+		{"telnet:127.0.0.1", false, true}, // PoC: the attacker's address
 		{"192.0.2.50", false, true},
-		{"telnet:192.0.2.9", false, true}, // hôte du scan, proposé mais non déclaré
+		{"telnet:192.0.2.9", false, true}, // scan host, offered but not declared
 		{"ssh:192.0.2.2", false, false},
 		{"console:console1", false, false},
 		{"telnet:127.0.0.1", true, false},
@@ -53,8 +52,8 @@ func TestCoffreVersConnexionDeclaree(t *testing.T) {
 	}
 }
 
-// TestIdentifiantManuel : avec une connexion libre, l'identifiant peut se
-// saisir à la main (Manuel).
+// TestIdentifiantManuel: with a free connection, the credential can be
+// entered by hand (Manuel).
 func TestIdentifiantManuel(t *testing.T) {
 	champs := Construire(manifesteEquipement(t), Contexte{Identifiants: []Option{{Valeur: "7"}}})
 	if champs[0].ID != "acces" || !champs[0].Manuel {
@@ -66,9 +65,10 @@ func TestIdentifiantManuel(t *testing.T) {
 	}
 }
 
-// TestCoffreSansConnexion (red team J5) : sans champ de connexion (besoin
-// aucun ou reseau), le script choisit lui-même où envoyer l'identifiant ;
-// hors admin, le coffre est refusé et l'identifiant se saisit à la main.
+// TestCoffreSansConnexion (red team J5): without a connection field (need
+// aucun or reseau), the script chooses by itself where to send the
+// credential; except for the admin, the vault is refused and the
+// credential is entered by hand.
 func TestCoffreSansConnexion(t *testing.T) {
 	for _, besoin := range []string{"aucun", "reseau"} {
 		m, err := manifeste.Lire([]byte("nom: x\ndescription: x\nversion: 1.0.0\npublic: technicien\nbesoin: [" + besoin + "]\nexecutable: run.sh\nparametres:\n  - id: acces\n    type: identifiant\n    requis: true\n"))
@@ -90,9 +90,9 @@ func TestCoffreSansConnexion(t *testing.T) {
 	}
 }
 
-// TestIdentifiantGlobalSansDefaut (red team J6) : une option SansDefaut
-// (identifiant global) n'est jamais le défaut du champ ; un champ envoyé
-// vide ne la prend donc pas. La suivante qui ne l'est pas, si.
+// TestIdentifiantGlobalSansDefaut (red team J6): a SansDefaut option
+// (global credential) is never the field's default; a field sent empty
+// therefore does not take it. The next one that is not, does.
 func TestIdentifiantGlobalSansDefaut(t *testing.T) {
 	m := manifesteEquipement(t)
 	c := Contexte{Identifiants: []Option{{Valeur: "7", Libelle: "admin global", SansDefaut: true}}, Ports: []Option{{Valeur: "console1"}}}

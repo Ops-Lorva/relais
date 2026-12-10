@@ -1,28 +1,28 @@
-// Package formulaire construit le formulaire de lancement d'un script à
-// partir de son relais.yaml (types du §7.1 bis, visible_si, sources) et
-// valide les valeurs saisies. Paquet pur, partagé par le hub (lancement
-// depuis la fiche) et l'agent (page web locale, menu SSH) : il importe
-// internal/manifeste, jamais internal/scripts ni rien du hub.
+// Package formulaire builds a script's launch form from its relais.yaml
+// (types of §7.1 bis, visible_si, sources) and validates the entered
+// values. Pure package, shared by the hub (launch from the sheet) and the
+// agent (local web page, SSH menu): it imports internal/manifeste, never
+// internal/scripts nor anything from the hub.
 package formulaire
 
 import "time"
 
-// Champs ajoutés au formulaire hors du manifeste : la connexion à
-// l'équipement (si besoin contient equipement ou console) et la
-// destination des fichiers déposés (« Ranger le résultat dans »). Leurs
-// valeurs validées sont rendues sous ces clés.
+// Fields added to the form outside the manifest: the connection to the
+// device (if besoin contains equipement or console) and the destination
+// of the dropped files ("Ranger le résultat dans"). Their validated
+// values are returned under these keys.
 const (
 	ChampConnexion   = "_connexion"
 	ChampDestination = "_destination"
 )
 
-// Types des champs ajoutés hors du manifeste.
+// Types of the fields added outside the manifest.
 const (
 	TypeConnexion   = "connexion"
 	TypeDestination = "destination"
 )
 
-// Champ est un champ du formulaire, prêt à rendre (HTML ou texte).
+// Champ is a field of the form, ready to render (HTML or text).
 type Champ struct {
 	ID, Type, Libelle, Aide, Source, Filtre, Dossier string
 	Requis, Multiple                                 bool
@@ -31,68 +31,67 @@ type Champ struct {
 	Min, Max                                         *float64
 	Motif                                            string
 	VisibleSi                                        *Condition
-	// Libre : saisie libre permise hors des Options (mode technicien pour
-	// une liste lue sur l'équipement ; adresse nouvelle pour la connexion).
+	// Libre: free entry allowed outside the Options (technician mode for a
+	// list read on the device; new address for the connection).
 	Libre bool
-	// Manuel (identifiant) : l'identifiant peut aussi se saisir à la main,
-	// seule voie vers une connexion non déclarée hors admin.
+	// Manuel (credential): the credential can also be entered by hand, the
+	// only way to an undeclared connection except for the admin.
 	Manuel bool
-	// Declarees (connexion) : valeurs déclarées sur le boîtier, vers
-	// lesquelles un identifiant du coffre peut partir ; CoffrePartout
-	// (connexion, ou identifiant d'un script sans connexion) :
-	// vers toute connexion (admin).
+	// Declarees (connection): values declared on the box, to which a vault
+	// credential can go; CoffrePartout (connection, or credential of a script
+	// without a connection):
+	// to any connection (admin).
 	Declarees     []string
 	CoffrePartout bool
-	// LuLe (source interfaces, vlans) : heure de la lecture sur
-	// l'équipement, zéro si jamais lu ; Relire : lecture absente ou de
-	// FraicheurLecture ou plus, le formulaire propose « Relire ».
+	// LuLe (source interfaces, vlans): time of the read on the device, zero
+	// if never read; Relire: read missing or FraicheurLecture old or more,
+	// the form offers "Relire".
 	LuLe   time.Time
 	Relire bool
 }
 
-// Option est un choix d'une liste ; Groupe regroupe à l'affichage
-// (« Ports », « Hôtes du dernier scan »…). SansDefaut : jamais proposée
-// par défaut, elle se choisit (identifiant global, red team J6).
+// Option is a choice of a list; Groupe groups on display ("Ports",
+// "Hôtes du dernier scan"…). SansDefaut: never offered by default, it is
+// chosen (global credential, red team J6).
 type Option struct {
 	Valeur, Libelle, Groupe string
 	SansDefaut              bool
 }
 
-// Condition est un visible_si : Champ Operateur Valeur, Operateur "==" ou
-// "!=" ; Valeur vide avec "==" : case cochée.
+// Condition is a visible_si: Champ Operateur Valeur, Operateur "==" or
+// "!="; empty Valeur with "==": box checked.
 type Condition struct {
 	Champ, Operateur, Valeur string
 }
 
-// Contexte porte les listes connues de l'appelant. Ports : valeur = nom
-// du port (console1) ; Connexions : équipements joignables par le réseau,
-// valeur "ssh:<adresse>" ou "telnet:<adresse>" (les ports y sont ajoutés
-// par Construire, valeur "console:<port>") ; Identifiants : le plus précis
-// d'abord (identifiants.Choisir), le premier qui n'est pas SansDefaut est
-// proposé. Destinations : choix
-// de « Ranger le résultat dans » (valeurs agentproto.LireDestination),
-// DestinationDefaut la valeur cochée ; aucune destination : pas de champ.
+// Contexte carries the caller's known lists. Ports: value = port name
+// (console1); Connexions: devices reachable over the network, value
+// "ssh:<adresse>" or "telnet:<adresse>" (the ports are added by
+// Construire, value "console:<port>"); Identifiants: the most specific
+// first (identifiants.Choisir), the first that is not SansDefaut is
+// offered. Destinations: choices
+// of "Ranger le résultat dans" (agentproto.LireDestination values),
+// DestinationDefaut the checked value; no destination: no field.
 type Contexte struct {
 	Ports, Connexions, Fichiers, Identifiants []Option
-	Listes                                    map[string][]Option // source: script, par id de champ
+	Listes                                    map[string][]Option // source: script, by field id
 	Destinations                              []Option
 	DestinationDefaut                         string
 	ModeTechnicien                            bool
-	// Declarees : valeurs de Connexions déclarées sur le boîtier
-	// (équipements de son inventaire) ; les ports le sont toujours. Hors
-	// CoffrePartout (admin), un identifiant du coffre ne part que vers
-	// elles : vers une adresse saisie ou seulement proposée (scan,
-	// récentes), il se saisit à la main.
+	// Declarees: values of Connexions declared on the box (devices of its
+	// inventory); the ports always are. Outside CoffrePartout (admin), a
+	// vault credential only goes to them: to an entered or merely offered
+	// address (scan, recent), it is entered by hand.
 	Declarees     []string
 	CoffrePartout bool
-	// Lectures : heure de la lecture sur l'équipement des listes des
-	// champs source interfaces ou vlans, par id de champ (absente : jamais
-	// lue) ; Maintenant : l'heure de référence (zéro : time.Now).
+	// Lectures: time of the read on the device of the lists of the
+	// interfaces or vlans source fields, by field id (absent: never read);
+	// Maintenant: the reference time (zero: time.Now).
 	Lectures   map[string]time.Time
 	Maintenant time.Time
-	// InterfacesBoitier : interfaces réseau du boîtier (OptionInterface),
-	// proposées aux paramètres « interface du boîtier » ; nil quand elles
-	// ne sont pas connues (boîtier hors ligne, agent qui ne les remonte
-	// pas) : ces paramètres restent une saisie libre.
+	// InterfacesBoitier: the box's network interfaces (OptionInterface),
+	// offered to the "box interface" parameters; nil when they are not known
+	// (box offline, agent that does not report them): these parameters stay
+	// a free entry.
 	InterfacesBoitier []Option
 }

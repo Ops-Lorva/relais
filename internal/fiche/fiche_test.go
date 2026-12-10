@@ -15,9 +15,9 @@ var (
 	marcNord = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
 )
 
-// donnees prépare : Clinique Nord (1), Cabinet Est (2) ; Relais-04 sur
-// Clinique Nord (agent 0.6.1, clé reconnue), Relais-02 sur Cabinet Est,
-// Relais-03 sans site, Relais-05 révoqué.
+// donnees prepares: Clinique Nord (1), Cabinet Est (2); Relais-04 on
+// Clinique Nord (agent 0.6.1, key recognised), Relais-02 on Cabinet Est,
+// Relais-03 without a site, Relais-05 revoked.
 func donnees(t *testing.T) *app.Deps {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -83,10 +83,10 @@ func TestTeteBoitierDroits(t *testing.T) {
 		u  *app.Utilisateur
 		id int64
 	}{
-		{marcNord, 2}, // autre site
-		{admin, 5},    // révoqué
-		{admin, 99},   // inconnu
-		{nil, 4},      // sans compte
+		{marcNord, 2}, // other site
+		{admin, 5},    // revoked
+		{admin, 99},   // unknown
+		{nil, 4},      // no account
 	} {
 		if _, err := Boitier(ctx, d, c.u, c.id); !errors.Is(err, ErrIntrouvable) {
 			t.Errorf("boîtier %d pour %v : err = %v, veut ErrIntrouvable", c.id, c.u, err)
@@ -110,8 +110,8 @@ func TestTeteSite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Relais-05 révoqué ne compte pas ; « b » archivé non plus. Accès :
-	// Bruno (admin), Léa (tous les sites), Marc (direct), pas Paul.
+	// Revoked Relais-05 does not count; archived "b" neither. Access: Bruno
+	// (admin), Léa (all sites), Marc (direct), not Paul.
 	if ts.Nom != "Clinique Nord" || ts.Boitiers != 1 || ts.Identifiants != 1 || ts.Acces != 3 || !ts.Admin {
 		t.Errorf("site : %+v", ts)
 	}
@@ -126,9 +126,9 @@ func TestTeteSite(t *testing.T) {
 	}
 }
 
-// TestTeteSiteEtatEtProfils : l'en-tête porte l'état des boîtiers du site
-// (nom du seul boîtier, nombre en ligne) et le compteur des profils en
-// cours : ceux du site et ceux de ses boîtiers.
+// TestTeteSiteEtatEtProfils: the header carries the state of the site's
+// boxes (name of the only box, number online) and the counter of current
+// profiles: those of the site and those of its boxes.
 func TestTeteSiteEtatEtProfils(t *testing.T) {
 	d := donnees(t)
 	ctx := context.Background()
@@ -145,7 +145,7 @@ func TestTeteSiteEtatEtProfils(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Deux profils du site et celui, propre, de son boîtier.
+	// Two profiles of the site and the box's own one.
 	if ts.Profils != 3 || ts.Seul != "Relais-04" || ts.EnLigne != 0 {
 		t.Errorf("hors ligne : %+v", ts)
 	}
@@ -161,10 +161,10 @@ func TestTeteSiteEtatEtProfils(t *testing.T) {
 	}
 }
 
-// TestOngletsScripts : Catalogue compte les scripts non retirés et ceux
-// des sources actives ; Opérations, celles en attente du client sur les
-// boîtiers visibles ; Fichiers, ceux des sources actives, n'apparaît que
-// s'il y en a.
+// TestOngletsScripts: Catalogue counts the non-removed scripts and those
+// of the active sources; Opérations, those pending for the customer on
+// the visible boxes; Fichiers, those of the active sources, only appears
+// if there are any.
 func TestOngletsScripts(t *testing.T) {
 	d := donnees(t)
 	for _, q := range []string{
@@ -197,8 +197,8 @@ func TestOngletsScripts(t *testing.T) {
 	}
 }
 
-// TestBoitiersLancables : boîtiers visibles, non révoqués, en ligne, dont
-// l'agent sert les scripts.
+// TestBoitiersLancables: visible, non-revoked, online boxes whose agent
+// serves the scripts.
 func TestBoitiersLancables(t *testing.T) {
 	d := donnees(t)
 	for _, id := range []int64{2, 3, 4, 5} {

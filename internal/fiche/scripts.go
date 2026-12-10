@@ -12,7 +12,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Onglets de la section Scripts.
+// Tabs of the Scripts section.
 const (
 	OngletCatalogue  = "catalogue"
 	OngletOperations = "operations"
@@ -20,10 +20,11 @@ const (
 	OngletFichiers   = "fichiers"
 )
 
-// OngletsScripts rend les onglets de la section Scripts pour u, actif
-// marqué : Catalogue (scripts non retirés et scripts des sources
-// actives), Opérations (en attente du client sur les boîtiers visibles)
-// Exécutions et, s'il y en a, Fichiers (ceux des sources actives).
+// OngletsScripts returns the tabs of the Scripts section for u, actif
+// marked: Catalogue (non-removed scripts and scripts of the active
+// sources), Opérations (pending for the customer on the visible boxes)
+// Exécutions and, if there are any, Fichiers (those of the active
+// sources).
 func OngletsScripts(ctx context.Context, d *app.Deps, u *app.Utilisateur, actif string) ([]ui.Onglet, error) {
 	var catalogue, operations, fichiers int
 	err := d.DB.QueryRowContext(ctx, `SELECT
@@ -60,14 +61,14 @@ func OngletsScripts(ctx context.Context, d *app.Deps, u *app.Utilisateur, actif 
 	return o, nil
 }
 
-// BoitierLancable est un boîtier où lancer un script maintenant.
+// BoitierLancable is a box on which to launch a script now.
 type BoitierLancable struct {
 	ID        int64
 	Nom, Site string
 }
 
-// BoitiersLancables rend, par nom, les boîtiers visibles par u, non
-// révoqués, en ligne, dont l'agent sert les scripts.
+// BoitiersLancables returns, by name, the boxes visible to u,
+// non-revoked, online, whose agent serves the scripts.
 func BoitiersLancables(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]BoitierLancable, error) {
 	filtre, args := auth.FiltreBoitiers(u, "b")
 	rows, err := d.DB.QueryContext(ctx, `SELECT b.id, IFNULL(b.nom, ''), IFNULL(s.nom, ''), IFNULL(b.version_agent, '')

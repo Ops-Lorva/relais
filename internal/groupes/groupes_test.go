@@ -25,9 +25,9 @@ var (
 	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
 )
 
-// preparer : sites 1 (Clinique Nord), 2 (Cabinet Est), 3 (Agence Sud) ;
-// boîtiers 4 (site 2) et 5 (site 3) ; comptes 1 (admin), 2 (Léa,
-// technicienne du site 1), 3 (Marc, technicien sans site).
+// preparer: sites 1 (Clinique Nord), 2 (Cabinet Est), 3 (Agence Sud);
+// boxes 4 (site 2) and 5 (site 3); accounts 1 (admin), 2 (Léa, technician
+// of site 1), 3 (Marc, technician without a site).
 func preparer(t *testing.T) *app.Deps {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -56,7 +56,7 @@ func compter(t *testing.T, d *app.Deps, q string, args ...any) int {
 	return n
 }
 
-// sitesDe rend les sites ouverts au compte, triés.
+// sitesDe returns the sites open to the account, sorted.
 func sitesDe(t *testing.T, d *app.Deps, u int64) []int64 {
 	t.Helper()
 	rows, err := d.DB.Query(`SELECT DISTINCT site_id FROM sites_ouverts WHERE utilisateur_id = ? ORDER BY site_id`, u)
@@ -80,9 +80,9 @@ func exiger(t *testing.T, err error) {
 	}
 }
 
-// TestGroupeSansSuppression : créer, renommer, remplir, accorder, puis
-// tout retirer et archiver ne supprime aucune ligne ; seuls les admins
-// écrivent ; chaque écriture est journalisée.
+// TestGroupeSansSuppression: creating, renaming, filling, granting, then
+// removing everything and archiving deletes no row; only admins write;
+// each write is logged.
 func TestGroupeSansSuppression(t *testing.T) {
 	d := preparer(t)
 	ctx := context.Background()
@@ -93,7 +93,7 @@ func TestGroupeSansSuppression(t *testing.T) {
 	exiger(t, err)
 	exiger(t, Renommer(ctx, d, bruno, g, "Est"))
 	exiger(t, AjouterSites(ctx, d, bruno, g, []int64{2, 3, 2}))
-	exiger(t, AjouterSites(ctx, d, bruno, g, []int64{3})) // déjà dedans : rien
+	exiger(t, AjouterSites(ctx, d, bruno, g, []int64{3})) // already in: nothing
 	if err := AjouterSites(ctx, d, bruno, g, []int64{9}); !errors.Is(err, ErrSite) {
 		t.Errorf("site inconnu : %v", err)
 	}
@@ -149,10 +149,9 @@ func TestGroupeSansSuppression(t *testing.T) {
 	}
 }
 
-// TestNomDeGroupe : le nom est gardé tel quel (espaces de bord ôtés),
-// balises comprises : il n'est jamais interprété, les gabarits
-// l'échappent ; vide, trop long ou porteur d'un caractère de contrôle, il
-// est refusé.
+// TestNomDeGroupe: the name is kept as is (edge spaces trimmed), tags
+// included: it is never interpreted, the templates escape it; empty, too
+// long or carrying a control character, it is refused.
 func TestNomDeGroupeEchappe(t *testing.T) {
 	d := preparer(t)
 	ctx := context.Background()
@@ -177,9 +176,9 @@ func TestNomDeGroupeEchappe(t *testing.T) {
 	}
 }
 
-// TestSiteAjouteCouvertDOffice : un compte à qui le groupe est accordé
-// voit aussitôt un site ajouté au groupe ; Couverts compte sans doublon
-// sites directs et sites des groupes.
+// TestSiteAjouteCouvertDOffice: an account the group is granted to
+// immediately sees a site added to the group; Couverts counts direct
+// sites and group sites without duplicates.
 func TestSiteAjouteCouvertDOffice(t *testing.T) {
 	d := preparer(t)
 	ctx := context.Background()
@@ -202,7 +201,7 @@ func TestSiteAjouteCouvertDOffice(t *testing.T) {
 	}
 }
 
-// fermeurTest tient des terminaux ouverts : compte → boîtiers.
+// fermeurTest holds open terminals: account → boxes.
 type fermeurTest struct {
 	mu      sync.Mutex
 	ouverts map[int64][]int64
@@ -228,7 +227,7 @@ func (f *fermeurTest) de(u int64) []int64 {
 	return slices.Clone(f.ouverts[u])
 }
 
-// attendreFermes attend que le compte n'ait plus que garde d'ouvert.
+// attendreFermes waits until the account only has garde open.
 func attendreFermes(t *testing.T, f *fermeurTest, u int64, garde []int64) {
 	t.Helper()
 	fin := time.Now().Add(2 * time.Second)
@@ -240,10 +239,11 @@ func attendreFermes(t *testing.T, f *fermeurTest, u int64, garde []int64) {
 	}
 }
 
-// TestRetraitGroupeFerme (Review Focus 3) : retirer un site du groupe,
-// retirer le groupe à un compte ou archiver le groupe publie
-// utilisateur.droits pour chaque compte qui perd un site ; internal/acces
-// ferme alors ses terminaux sur les boîtiers de ces sites, et eux seuls.
+// TestRetraitGroupeFerme (Review Focus 3): removing a site from the
+// group, removing the group from an account or archiving the group
+// publishes utilisateur.droits for each account that loses a site;
+// internal/acces then closes its terminals on the boxes of those sites,
+// and those alone.
 func TestRetraitGroupeFerme(t *testing.T) {
 	d := preparer(t)
 	ctx, annuler := context.WithCancel(context.Background())
@@ -267,7 +267,7 @@ func TestRetraitGroupeFerme(t *testing.T) {
 	exiger(t, AjouterSites(ctx, d, bruno, g, []int64{2, 3}))
 	exiger(t, Accorder(ctx, d, bruno, 3, g))
 	exiger(t, Accorder(ctx, d, bruno, 2, g))
-	// Marc a un terminal sur Relais-04 (site 2) et Relais-05 (site 3).
+	// Marc has a terminal on Relais-04 (site 2) and Relais-05 (site 3).
 	f.mu.Lock()
 	f.ouverts[3] = []int64{4, 5}
 	f.mu.Unlock()
@@ -286,8 +286,8 @@ func TestRetraitGroupeFerme(t *testing.T) {
 	exiger(t, Archiver(ctx, d, bruno, g))
 	attendreFermes(t, f, 2, nil)
 
-	// Seuls les comptes qui perdent un site sont signalés : Léa et Marc
-	// (site 2), Marc (site 3), Léa (site 3) ; jamais l'admin.
+	// Only the accounts that lose a site are reported: Léa and Marc (site 2),
+	// Marc (site 3), Léa (site 3); never the admin.
 	time.Sleep(50 * time.Millisecond)
 	mu.Lock()
 	defer mu.Unlock()
@@ -299,16 +299,16 @@ func TestRetraitGroupeFerme(t *testing.T) {
 	}
 }
 
-// TestPousserSiPublie : un changement d'un groupe visé par une
-// publication renvoie leur liste aux boîtiers en ligne, regroupé ; un
-// groupe que rien ne vise ne pousse rien.
+// TestPousserSiPublie: a change of a group targeted by a publication
+// sends their list again to the online boxes, grouped; a group nothing
+// targets pushes nothing.
 func TestPousserSiPublie(t *testing.T) {
 	d := preparer(t)
 	ctx := context.Background()
 	delai := delaiPousser
 	delaiPousser = 20 * time.Millisecond
 	t.Cleanup(func() { delaiPousser = delai })
-	publication.Register(http.NewServeMux(), d) // démarre la distribution
+	publication.Register(http.NewServeMux(), d) // starts the distribution
 	agents := d.Agents.(*apptest.FauxAgents)
 	if _, err := d.DB.Exec(`UPDATE boitiers SET version_agent = '0.7.0' WHERE id IN (4, 5)`); err != nil {
 		t.Fatal(err)
@@ -324,7 +324,7 @@ func TestPousserSiPublie(t *testing.T) {
 		}
 		return n
 	}
-	time.Sleep(50 * time.Millisecond) // listes envoyées à la connexion
+	time.Sleep(50 * time.Millisecond) // lists sent to the connection
 	avant := listes()
 	g, err := Creer(ctx, d, bruno, "Région")
 	exiger(t, err)
@@ -352,7 +352,7 @@ func TestPousserSiPublie(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	time.Sleep(100 * time.Millisecond)
-	// Deux changements, un seul tour : une liste par boîtier en ligne.
+	// Two changes, a single round: one list per online box.
 	if n := listes() - avant; n != 2 {
 		t.Errorf("%d listes envoyées, 2 attendues", n)
 	}
