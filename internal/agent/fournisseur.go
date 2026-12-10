@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -36,6 +37,13 @@ type Config struct {
 	// ServeursDNS returns the DNS servers accepted by the DNS tool; nil:
 	// nothing reported.
 	ServeursDNS func() []string
+	// Lite: agent on a shared host (agentproto.ModeLite). Serial ports are
+	// never enumerated, only the streams of agentproto.LiteStreamAllowed
+	// are served, nmcli is never run and the host's virtual interfaces are
+	// not reported.
+	Lite bool
+	// Capabilities are announced in bonjour in lite (LiteCapabilities).
+	Capabilities []string
 }
 
 // Reasons for refusing or ending a stream, sent as is to the hub.
@@ -88,6 +96,10 @@ type Fournisseur struct {
 	// replaced in tests.
 	composerTCP    func(ctx context.Context, adresse string) (net.Conn, error)
 	reseauxBoitier func() []netip.Prefix
+	// Interfaces and active NetworkManager profile reported in the state:
+	// replaced in tests.
+	listInterfaces func() ([]Interface, error)
+	activeProfile  func() (string, error)
 }
 
 // NouveauFournisseur detects the ports and assigns their IDs. etat carries
@@ -100,7 +112,7 @@ func NouveauFournisseur(cfg Config, etat *agentclient.EtatLocal) *Fournisseur {
 		cfg.Racine = "/"
 	}
 	f := &Fournisseur{cfg: cfg, etat: etat, ports: map[string]*port{}, salles: map[string]*Salle{}, cibleTCP: agentproto.CibleSSH,
-		composerTCP: composerTCP, reseauxBoitier: reseauxBoitier}
+		composerTCP: composerTCP, reseauxBoitier: reseauxBoitier, listInterfaces: InterfacesSysteme, activeProfile: ProfilNmcli}
 	f.vitesses = &Vitesses{parCle: map[string]int{}}
 	if cfg.DossierEtat != "" {
 		v, err := ChargerVitesses(cfg.DossierEtat)
@@ -115,7 +127,11 @@ func NouveauFournisseur(cfg Config, etat *agentclient.EtatLocal) *Fournisseur {
 }
 
 // detecter rereads the ports and says whether their presence changed.
+// Never in lite: the host's serial ports are not ours.
 func (f *Fournisseur) detecter() bool {
+	if f.cfg.Lite {
+		return false
+	}
 	detectes, err := DetecterPorts(f.cfg.Racine)
 	if err != nil {
 		log.Printf("détection des ports : %v", err)
@@ -183,13 +199,18 @@ func (f *Fournisseur) signaler() {
 
 // Bonjour builds the box's first message.
 func (f *Fournisseur) Bonjour(nomHote string) agentproto.Bonjour {
-	return agentproto.Bonjour{
+	b := agentproto.Bonjour{
 		VersionProto: agentproto.VersionProto,
 		VersionAgent: Version,
 		NomHote:      nomHote,
 		Arch:         ArchPaquet(),
 		Etat:         f.Etat(),
 	}
+	if f.cfg.Lite {
+		b.Mode = agentproto.ModeLite
+		b.Capabilities = f.cfg.Capabilities
+	}
+	return b
 }
 
 // Etat describes the ports, the network and the devices (empty at
@@ -208,7 +229,7 @@ func (f *Fournisseur) Etat() agentproto.Etat {
 	sort.Slice(ports, func(i, j int) bool { return numeroConsole(ports[i].ID) < numeroConsole(ports[j].ID) })
 	e := agentproto.Etat{
 		Ports:       ports,
-		Reseau:      LireReseau(f.cfg.Racine, InterfacesSysteme, ProfilNmcli),
+		Reseau:      f.lireReseau(),
 		Equipements: []agentproto.Equipement{},
 	}
 	if f.cfg.ServeursDNS != nil {
@@ -234,10 +255,26 @@ func (f *Fournisseur) Etat() agentproto.Etat {
 	return e
 }
 
+// lireReseau reads the network part of the state; in lite, without nmcli
+// and without the host's virtual interfaces.
+func (f *Fournisseur) lireReseau() agentproto.Reseau {
+	if !f.cfg.Lite {
+		return LireReseau(f.cfg.Racine, f.listInterfaces, f.activeProfile)
+	}
+	interfaces := func() ([]Interface, error) {
+		l, err := f.listInterfaces()
+		return slices.DeleteFunc(l, func(i Interface) bool { return VirtualInterface(i.Nom) }), err
+	}
+	return LireReseau(f.cfg.Racine, interfaces, func() (string, error) { return "", errors.ErrUnsupported })
+}
+
 // Ouvrir opens a stream from the hub: console (the hub enters a port's
 // room; a single hub stream per port, the local web page possibly being
 // there too), shell, tcp or web (docs/protocole-agent.md § 12).
 func (f *Fournisseur) Ouvrir(ctx context.Context, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
+	if f.cfg.Lite && !agentproto.LiteStreamAllowed(o) {
+		return nil, agentproto.ErrLiteRefused
+	}
 	switch o.Type {
 	case agentproto.TypeConsole:
 	case agentproto.TypeShell:
@@ -410,6 +447,9 @@ func (f *Fournisseur) Surveiller(ctx context.Context, changements chan<- struct{
 	f.mu.Lock()
 	f.changements = changements
 	f.mu.Unlock()
+	if f.cfg.Lite {
+		return
+	}
 	detect := time.NewTicker(periodeDetect)
 	defer detect.Stop()
 	sonde := time.NewTicker(periodeSonde)

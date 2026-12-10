@@ -22,7 +22,14 @@ const delaiTCP = 5 * time.Second
 // the box into a relay to the Internet. The hub judges what is declared.
 func (f *Fournisseur) ouvrirTCP(ctx context.Context, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
 	adresse := f.cibleTCP
+	if f.cfg.Lite && o.Cible == agentproto.CibleSSH {
+		// The jump would land on the shared host's own sshd.
+		return nil, agentproto.ErrLiteRefused
+	}
 	if o.Cible != agentproto.CibleSSH {
+		// Also refused in lite, where the host's own addresses are those of
+		// the service it carries (a controller's web UI): an allow-list for
+		// lite hosts is a pending owner decision.
 		if !agentproto.CibleValide(o.Cible) || f.cibleDuBoitier(netip.MustParseAddrPort(o.Cible).Addr()) {
 			return nil, ErrCibleRefusee
 		}

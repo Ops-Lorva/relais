@@ -3,6 +3,8 @@ package agent
 import (
 	"encoding/json"
 	"os"
+
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
 // CheminInstallation is the configuration written by deploy/install.sh,
@@ -17,7 +19,14 @@ type Installation struct {
 	Fuseau          string `json:"fuseau"`
 	SSHMotDePasse   bool   `json:"ssh_mot_de_passe"`
 	WebReseauClient string `json:"web_reseau_client"` // "non" | "technicien"
+	// Mode is agentproto.ModeLite when install-lite.sh installed the agent
+	// on a shared host; empty: full box.
+	Mode string `json:"mode,omitempty"`
 }
+
+// Lite says whether the installation is a lite one: the full service
+// must then refuse to start.
+func (inst Installation) Lite() bool { return inst.Mode == agentproto.ModeLite }
 
 // LireInstallation reads the installation configuration; os.ErrNotExist
 // if install.sh did not write it.

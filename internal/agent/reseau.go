@@ -40,12 +40,30 @@ func voisinsEth0() []agentproto.Voisin {
 	return ecouteEth0.Voisins()
 }
 
+// neighboursInterface returns the interface to listen to, read before
+// each attempt: InterfaceVoisins, or in lite the default route's
+// (NeighboursOnDefaultRoute).
+var neighboursInterface = func() string { return InterfaceVoisins }
+
+// NeighboursOnDefaultRoute makes CDP and LLDP be listened to on the
+// interface of the default route read under racine (proc/net/route),
+// InterfaceVoisins without one: a shared host has no eth0 of ours. Called
+// by the lite service before the first state is read.
+func NeighboursOnDefaultRoute(racine string) {
+	neighboursInterface = func() string {
+		if nom := DefaultRouteInterface(racine); nom != "" {
+			return nom
+		}
+		return InterfaceVoisins
+	}
+}
+
 // ecouterEth0 listens as long as the agent runs; eth0 absent or socket
 // refused (no CAP_NET_RAW): new attempt every 30 s, a single journal line.
 func ecouterEth0() {
 	var signale string
 	for {
-		err := ecouteEth0.Ecouter(context.Background(), InterfaceVoisins)
+		err := ecouteEth0.Ecouter(context.Background(), neighboursInterface())
 		if err != nil && err.Error() != signale {
 			signale = err.Error()
 			log.Printf("voisins CDP/LLDP : %v", err)
