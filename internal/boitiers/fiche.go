@@ -1,6 +1,7 @@
 package boitiers
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"log"
@@ -8,13 +9,19 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/cliguard"
+	"github.com/Ops-Lorva/relais/internal/connexions"
+	"github.com/Ops-Lorva/relais/internal/docsite"
 	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/fiche"
+	"github.com/Ops-Lorva/relais/internal/formulaire"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/identifiants"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/profils"
 	"github.com/Ops-Lorva/relais/internal/publication"
@@ -39,6 +46,55 @@ type apercu struct {
 	// Saisie: refused address add form (address, port; type "telnet" for
 	// the telnet form).
 	Saisie map[string]string
+	// Platforms and Credentials offered for the AI access of a declared
+	// address (Declarer only).
+	Platforms   []string
+	Credentials []formulaire.Option
+}
+
+// accessFields are the fields of an AI access form: the platform and
+// credential selected.
+type accessFields struct {
+	Platforms   []string
+	Credentials []formulaire.Option
+	Platform    string
+	Credential  string
+}
+
+// Acces returns the fields of an AI access form with platform and
+// credential (0: none) selected.
+func (a apercu) Acces(platform string, credential int64) accessFields {
+	f := accessFields{Platforms: a.Platforms, Credentials: a.Credentials, Platform: platform}
+	if credential > 0 {
+		f.Credential = strconv.FormatInt(credential, 10)
+	}
+	return f
+}
+
+// suggestPlatforms pre-selects, for each declared address without a
+// platform, the one deduced from the site's equipment at that address.
+func suggestPlatforms(ctx context.Context, d *app.Deps, site *int64, cs []connexion) error {
+	if site == nil {
+		return nil
+	}
+	l, err := docsite.Equipements(ctx, d, *site)
+	if err != nil {
+		return err
+	}
+	for i := range cs {
+		if cs[i].Type == "console" || cs[i].Platform != "" {
+			continue
+		}
+		for _, e := range l {
+			if strings.TrimSpace(e.Adresse) == cs[i].Adresse {
+				if p := cliguard.DetectPlatform(e.Marque, e.Modele, e.Type); p != cliguard.Unknown {
+					cs[i].Suggested = string(p)
+				}
+				break
+			}
+		}
+	}
+	return nil
 }
 
 // Pret says whether the box is ready to go.
@@ -129,6 +185,16 @@ func afficherFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64
 	if a.Connexions, err = lireConnexions(ctx, d, t.ID); err != nil {
 		erreurInterne(w, r, err)
 		return
+	}
+	if a.Declarer {
+		for _, p := range connexions.Platforms {
+			a.Platforms = append(a.Platforms, string(p))
+		}
+		a.Credentials, _ = identifiants.Choisir(ctx, d, u, t.ID, "")
+		if err := suggestPlatforms(ctx, d, t.SiteID, a.Connexions); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
 	}
 	if a.Manque, err = profils.PretAPartir(ctx, d, t.ID); err != nil {
 		erreurInterne(w, r, err)

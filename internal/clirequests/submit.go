@@ -58,8 +58,8 @@ var (
 	// ErrAmbiguousBox: several boxes or connections reach the device;
 	// box_id (and protocol) must be given.
 	ErrAmbiguousBox = errors.New("clirequests: several boxes reach the device")
-	// ErrNoCredential: no credential given nor attached to the device, or
-	// one outside the box's scope.
+	// ErrNoCredential: no credential attached to the declared connection
+	// by a person, or one outside the box's scope.
 	ErrNoCredential = errors.New("clirequests: no usable credential")
 	// ErrBoxOffline: the box is not connected.
 	ErrBoxOffline = errors.New("clirequests: box offline")
@@ -82,9 +82,7 @@ type Submission struct {
 	BoxID int64
 	// Protocol: "", "ssh" or "telnet"; "" prefers ssh.
 	Protocol string
-	// CredentialID: 0 for the device's.
-	CredentialID int64
-	Commands     []string
+	Commands []string
 	// Include: RE2 applied by the hub to the scrubbed output, line by line.
 	Include string
 	Purpose string // shown to the approver as the AI's text
@@ -250,7 +248,10 @@ func keyOf(ctx context.Context, d *app.Deps, id, user int64) error {
 }
 
 // resolve finds the device, the box and the declared connection that
-// reach its address, the credential and the platform.
+// reach its address, and the platform and credential a person set on
+// that connection. The equipment record, which an API key may edit, only
+// designates the connection by its address: its brand, model, type and
+// credential decide nothing.
 func resolve(ctx context.Context, d *app.Deps, s Submission) (target, error) {
 	e, err := docsite.LireEquipement(ctx, d, s.SiteID, s.EquipmentID)
 	if errors.Is(err, docsite.ErrIntrouvable) {
@@ -259,7 +260,7 @@ func resolve(ctx context.Context, d *app.Deps, s Submission) (target, error) {
 	if err != nil {
 		return target{}, err
 	}
-	t := target{equipment: e, platform: cliguard.DetectPlatform(e.Marque, e.Modele, e.Type)}
+	t := target{equipment: e}
 	a, err := netip.ParseAddr(strings.TrimSpace(e.Adresse))
 	if err != nil || a.Zone() != "" {
 		return target{}, ErrNotDeclared
@@ -284,20 +285,21 @@ func resolve(ctx context.Context, d *app.Deps, s Submission) (target, error) {
 	}
 	type candidate struct {
 		box        int64
-		connection string
+		connection connexions.DeclaredConnection
 	}
 	var found []candidate
 	for _, box := range boxes {
 		if s.BoxID != 0 && box != s.BoxID {
 			continue
 		}
-		declared, err := connexions.Declarees(ctx, d, box)
+		declared, err := connexions.DeclaredAccess(ctx, d, box)
 		if err != nil {
 			return target{}, err
 		}
 		for _, kind := range []string{"ssh", "telnet"} {
-			if (s.Protocol == "" || s.Protocol == kind) && slices.Contains(declared, kind+":"+t.address) {
-				found = append(found, candidate{box, kind + ":" + t.address})
+			i := slices.IndexFunc(declared, func(c connexions.DeclaredConnection) bool { return c.Value == kind+":"+t.address })
+			if (s.Protocol == "" || s.Protocol == kind) && i >= 0 {
+				found = append(found, candidate{box, declared[i]})
 				break // ssh first when no protocol is asked
 			}
 		}
@@ -309,11 +311,8 @@ func resolve(ctx context.Context, d *app.Deps, s Submission) (target, error) {
 	default:
 		return target{}, ErrAmbiguousBox
 	}
-	t.box, t.connection = found[0].box, found[0].connection
-	t.credential = s.CredentialID
-	if t.credential == 0 {
-		t.credential = e.IdentifiantID
-	}
+	t.box, t.connection = found[0].box, found[0].connection.Value
+	t.platform, t.credential = connectionPlatform(found[0].connection), found[0].connection.CredentialID
 	if t.credential <= 0 {
 		return target{}, ErrNoCredential
 	}
@@ -326,6 +325,15 @@ func resolve(ctx context.Context, d *app.Deps, s Submission) (target, error) {
 		return target{}, ErrBoxOffline
 	}
 	return t, nil
+}
+
+// connectionPlatform is the platform a person set on connection c,
+// Unknown (nothing read-only) when none is.
+func connectionPlatform(c connexions.DeclaredConnection) cliguard.Platform {
+	if c.Platform == "" {
+		return cliguard.Unknown
+	}
+	return cliguard.Platform(c.Platform)
 }
 
 // classifyFor classifies cmds for platform p on the device at address

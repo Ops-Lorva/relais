@@ -2,7 +2,9 @@
 // site's device through a box (MCP server, step 3): read-only, needing
 // a human's approval, or hard (always approved by a human in the hub,
 // even in Go mode). Anything it does not recognise is never read-only.
-// It also tells the CLI platform of a device from its record, the
+// It also suggests the CLI platform of a device from its record (a
+// suggestion for the person who sets the platform of a connection: the
+// record may be edited by an API key, so it never decides a class), the
 // commands that turn its pager off, and whether a configuration batch
 // touches a given interface. Pure: no I/O, no state.
 package cliguard
@@ -40,9 +42,10 @@ var (
 )
 
 // DetectPlatform deduces the platform from a device record's brand,
-// model and type (docsite.Equipement: Marque, Modele, Type). A device
-// it does not recognise for sure is Unknown, on which nothing is
-// read-only.
+// model and type (docsite.Equipement: Marque, Modele, Type). Only a
+// suggestion pre-selected in the hub's form: an API key may edit the
+// record, so the executor never uses it; the platform is the declared
+// connection's. A device it does not recognise for sure is Unknown.
 func DetectPlatform(brand, model, kind string) Platform {
 	b := strings.ToLower(strings.TrimSpace(brand))
 	m := strings.ToLower(strings.TrimSpace(model))

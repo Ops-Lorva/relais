@@ -60,6 +60,12 @@ type Connexion struct {
 	Adresse                     string // ssh, telnet
 	Port                        int
 	Etat                        string // on | idle | none
+	// Command access of a declared address (SetCommandAccess): Platform
+	// "" when none is set, CredentialID 0 and Credential "" when none is
+	// attached.
+	Platform     string
+	CredentialID int64
+	Credential   string
 }
 
 // Liste returns the box's consoles (by number) then its non-removed
@@ -102,8 +108,9 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]Connexion, erro
 	// By number: console10 after console9.
 	slices.SortStableFunc(consoles, func(a, b Connexion) int { return a.Numero - b.Numero })
 
-	rows, err = d.DB.QueryContext(ctx, `SELECT type, adresse, port, IFNULL(nom_lu, ''), IFNULL(nom_choisi, '') FROM connexions_declarees
-		WHERE boitier_id = ? AND retiree_le IS NULL ORDER BY id`, boitierID)
+	rows, err = d.DB.QueryContext(ctx, `SELECT c.type, c.adresse, c.port, IFNULL(c.nom_lu, ''), IFNULL(c.nom_choisi, ''), c.platform,
+		IFNULL(c.credential_id, 0), IFNULL(i.nom, '') FROM connexions_declarees c LEFT JOIN identifiants i ON i.id = c.credential_id
+		WHERE c.boitier_id = ? AND c.retiree_le IS NULL ORDER BY c.id`, boitierID)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +118,7 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]Connexion, erro
 	l := consoles
 	for rows.Next() {
 		var c Connexion
-		if err := rows.Scan(&c.Type, &c.Adresse, &c.Port, &c.NomLu, &c.NomChoisi); err != nil {
+		if err := rows.Scan(&c.Type, &c.Adresse, &c.Port, &c.NomLu, &c.NomChoisi, &c.Platform, &c.CredentialID, &c.Credential); err != nil {
 			return nil, err
 		}
 		c.Valeur, c.Etat = c.Type+":"+c.Adresse, "idle"

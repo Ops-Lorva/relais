@@ -5,12 +5,15 @@
   "connexions.error.name": "Name refused",
   "connexions.error.address": "Private IPv4 address only, port 1 to 65535",
   "connexions.error.known": "Address already declared",
+  "connexions.error.platform": "Unknown platform",
+  "connexions.error.credential": "Credential outside this box's scope",
   "connexions.error.internal": "Internal error",
   "connexions.audit.renamed": "Renames a connection",
   "connexions.audit.name_reset": "Restores a connection's read name",
   "connexions.audit.added": "Declares an SSH address",
   "connexions.audit.added_telnet": "Declares a telnet address",
   "connexions.audit.retired": "Removes a declared address",
+  "connexions.audit.command_access": "Sets the platform and credential of a connection for the AI",
   "connexions.error.host_key_changed_again": "The host key changed again: reload the page",
   "connexions.audit.host_key_accepted": "Accepts the new host key of an SSH address"
 }

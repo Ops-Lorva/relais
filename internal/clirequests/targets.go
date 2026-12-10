@@ -15,15 +15,19 @@ import (
 // Target is a device of a site that a box reaches on a declared
 // connection: what Submit can aim at.
 type Target struct {
-	EquipmentID  int64
-	Name         string
-	Address      string
-	Connection   string // "ssh:<address>" or "telnet:<address>"
-	BoxID        int64
-	BoxName      string
-	BoxOnline    bool
+	EquipmentID int64
+	Name        string
+	Address     string
+	Connection  string // "ssh:<address>" or "telnet:<address>"
+	BoxID       int64
+	BoxName     string
+	BoxOnline   bool
+	// Platform and CredentialID: set on the connection by a person;
+	// Unknown and 0 when not. NeedsHuman: no platform set, every command
+	// waits for a human.
 	Platform     cliguard.Platform
-	CredentialID int64 // the device's, 0 if none
+	CredentialID int64
+	NeedsHuman   bool
 }
 
 // Targets lists the devices of site whose address is declared on one of
@@ -39,7 +43,7 @@ func Targets(ctx context.Context, d *app.Deps, u *app.Utilisateur, site int64) (
 	type box struct {
 		id       int64
 		name     string
-		declared []string
+		declared []connexions.DeclaredConnection
 	}
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom FROM boitiers WHERE site_id = ? AND revoque_le IS NULL ORDER BY id`, site)
 	if err != nil {
@@ -59,7 +63,7 @@ func Targets(ctx context.Context, d *app.Deps, u *app.Utilisateur, site int64) (
 		return nil, err
 	}
 	for i := range boxes {
-		if boxes[i].declared, err = connexions.Declarees(ctx, d, boxes[i].id); err != nil {
+		if boxes[i].declared, err = connexions.DeclaredAccess(ctx, d, boxes[i].id); err != nil {
 			return nil, err
 		}
 	}
@@ -77,9 +81,10 @@ func Targets(ctx context.Context, d *app.Deps, u *app.Utilisateur, site int64) (
 			for _, kind := range []string{"ssh", "telnet"} {
 				c := kind + ":" + a.String()
 				for _, x := range b.declared {
-					if x == c {
+					if x.Value == c {
+						p := connectionPlatform(x)
 						l = append(l, Target{EquipmentID: e.ID, Name: e.Nom, Address: a.String(), Connection: c, BoxID: b.id, BoxName: b.name,
-							BoxOnline: d.Agents.EnLigne(b.id), Platform: cliguard.DetectPlatform(e.Marque, e.Modele, e.Type), CredentialID: max(e.IdentifiantID, 0)})
+							BoxOnline: d.Agents.EnLigne(b.id), Platform: p, CredentialID: x.CredentialID, NeedsHuman: p == cliguard.Unknown})
 					}
 				}
 			}

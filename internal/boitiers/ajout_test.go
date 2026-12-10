@@ -51,7 +51,10 @@ func TestAjouterAuBureau(t *testing.T) {
 func TestFicheSansChoixSansSite(t *testing.T) {
 	_, mux := parc(t)
 	html := faire(t, mux, admin, "GET", "/devices/3", nil).Body.String()
-	if !strings.Contains(html, `<option value="9" selected>Bureau</option>`) || strings.Contains(html, `<option value="">`) {
+	// The site's select only: the AI access fields have their own "none".
+	_, choix, _ := strings.Cut(html, `name="site_id"`)
+	choix, _, _ = strings.Cut(choix, "</select>")
+	if !strings.Contains(choix, `<option value="9" selected>Bureau</option>`) || strings.Contains(choix, `<option value="">`) {
 		t.Errorf("choix du site :\n%s", html)
 	}
 	if !strings.Contains(html, `<div><span>Site</span><span>Bureau</span></div>`) {

@@ -359,18 +359,21 @@ func check(ctx context.Context, d *app.Deps, r *Request) (*app.Utilisateur, docs
 		return nil, none, "", err
 	}
 	a, err := netip.ParseAddr(strings.TrimSpace(e.Adresse))
-	platform := cliguard.DetectPlatform(e.Marque, e.Modele, e.Type)
 	kind, _, _ := strings.Cut(r.Connection, ":")
-	if err != nil || a.String() != r.Address || string(platform) != r.Platform || r.Connection != kind+":"+r.Address {
+	if err != nil || a.String() != r.Address || r.Connection != kind+":"+r.Address {
 		return nil, none, ErrorTargetChanged, nil
 	}
-	declared, err := connexions.Declarees(ctx, d, r.BoxID)
+	// The platform and the credential are the connection's, as a person
+	// set them; the equipment record's brand or model decide nothing.
+	declared, err := connexions.DeclaredAccess(ctx, d, r.BoxID)
 	if err != nil {
 		return nil, none, "", err
 	}
-	if !slices.Contains(declared, r.Connection) {
+	i := slices.IndexFunc(declared, func(c connexions.DeclaredConnection) bool { return c.Value == r.Connection })
+	if i < 0 || declared[i].CredentialID != r.CredentialID || string(connectionPlatform(declared[i])) != r.Platform {
 		return nil, none, ErrorTargetChanged, nil
 	}
+	platform := connectionPlatform(declared[i])
 	if _, err := identifiants.ApercuPour(ctx, d, r.BoxID, "", r.CredentialID); errors.Is(err, identifiants.ErrRefuse) {
 		return nil, none, ErrorTargetChanged, nil
 	} else if err != nil {

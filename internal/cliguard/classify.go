@@ -161,8 +161,8 @@ func invalid(c string) string {
 
 func classifyLine(p Platform, line string) (Class, Reason) {
 	// We cannot tell what a line does on a CLI we do not know: a human
-	// approves it in the hub, even in Go mode. The user fixes it by
-	// filling the brand and model of the equipment record.
+	// approves it in the hub, even in Go mode. A person fixes it by
+	// setting the platform of the connection, on the box's page.
 	if !known(p) {
 		return Hard, ReasonUnknownPlatform
 	}

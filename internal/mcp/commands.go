@@ -33,7 +33,7 @@ var waitProperty = boundedInt("Seconds to wait for the request to end before ans
 
 var commandCatalogue = []outil{
 	{Name: "list_command_targets", Title: "List command targets",
-		Description: "List the equipment of a site that a Relais box can reach to run commands: equipment id, name, address, connection (ssh:/telnet: address declared on the box by a human), box and whether it is online, detected platform, and the id of the equipment's credential.",
+		Description: "List the equipment of a site that a Relais box can reach to run commands: equipment id, name, address, connection (ssh:/telnet: address declared on the box by a human), box and whether it is online, and the platform and credential a human set on that connection. Without a platform (unknown), every command waits for a human; without a credential, nothing can run. Only a human sets them, on the box's page in the hub; editing the equipment changes neither.",
 		InputSchema: schema(map[string]any{"site_id": proprieteSite}, "site_id"), faire: listCommandTargets},
 	{Name: "run_commands", Title: "Run commands", writes: true, destructive: true, repeatable: true, openWorld: true,
 		Description: "Run a batch of command lines on one piece of equipment, in one session through the site's box. Read-only commands run at once; any other batch waits for a human to approve it in the hub, unless the key is in Go mode; some lines always wait for a human. The result says what happened: ran (with the scrubbed output of each command), waiting for approval (with the reason of each line), refused, or failed (with an error code). No line is ever sent as the answer to a question of the device: set accept_prompts for the hub to answer confirmations and defaults itself (after a human approval or in Go mode), never a password, secret or user name.",
@@ -42,7 +42,6 @@ var commandCatalogue = []outil{
 				"items": map[string]any{"type": "string", "minLength": 1, "maxLength": 512}},
 			"box_id":          entierPositif("Box to go through, when several reach the equipment (list_command_targets)."),
 			"protocol":        enumOf("Connection to use when both are declared; default ssh.", "ssh", "telnet"),
-			"credential_id":   entierPositif("Vault credential to log in with (list_credentials); default: the equipment's."),
 			"include":         map[string]any{"type": "string", "maxLength": 200, "description": "Regular expression (RE2) applied by the hub to the scrubbed output: only matching lines are returned."},
 			"timeout_seconds": boundedInt("Seconds each command may take (1 to 120, default 30).", 1, 120),
 			"wait_seconds":    waitProperty,
@@ -106,7 +105,7 @@ func submitError(err error) error {
 	case errors.Is(err, clirequests.ErrAmbiguousBox):
 		msg = "several boxes or connections reach this equipment: give box_id and protocol (list_command_targets)"
 	case errors.Is(err, clirequests.ErrNoCredential):
-		msg = "no usable credential: give credential_id (list_credentials) or attach one to the equipment; it must be within the box's scope"
+		msg = "no credential is attached to this connection: a human must attach one on the box's page in the hub (the equipment's credential is not used)"
 	case errors.Is(err, clirequests.ErrBoxOffline):
 		msg = "the box is offline"
 	case errors.Is(err, clirequests.ErrBusy):
@@ -126,7 +125,7 @@ func submitError(err error) error {
 var failures = map[string]string{
 	clirequests.ErrorKeyRevoked:     "the API key was revoked",
 	clirequests.ErrorRights:         "the account lost the right to run commands on this site",
-	clirequests.ErrorTargetChanged:  "the equipment, its address, the declared connection or the credential changed since the request",
+	clirequests.ErrorTargetChanged:  "the equipment, its address, the declared connection, its platform or its credential changed since the request",
 	clirequests.ErrorClassChanged:   "the classification of the commands changed since the request",
 	clirequests.ErrorBoxOffline:     "the box is offline",
 	clirequests.ErrorBusy:           "no execution slot was free on the box",
@@ -267,10 +266,19 @@ func listCommandTargets(ctx context.Context, d *app.Deps, u *app.Utilisateur, ra
 		BoxOnline    bool   `json:"box_online"`
 		Platform     string `json:"platform"`
 		CredentialID int64  `json:"credential_id,omitempty"`
+		Note         string `json:"note,omitempty"`
 	}
 	x := []target{}
 	for _, t := range l {
-		x = append(x, target{t.EquipmentID, t.Name, t.Address, t.Connection, t.BoxID, t.BoxName, t.BoxOnline, string(t.Platform), t.CredentialID})
+		var notes []string
+		if t.NeedsHuman {
+			notes = append(notes, "no platform is set on this connection: every command waits for a human in the hub until a human sets one on the box's page")
+		}
+		if t.CredentialID == 0 {
+			notes = append(notes, "no credential is attached to this connection: nothing can run until a human attaches one on the box's page")
+		}
+		x = append(x, target{t.EquipmentID, t.Name, t.Address, t.Connection, t.BoxID, t.BoxName, t.BoxOnline, string(t.Platform), t.CredentialID,
+			strings.Join(notes, "; ")})
 	}
 	return map[string]any{"targets": x}, nil
 }
@@ -282,7 +290,6 @@ func runCommands(ctx context.Context, d *app.Deps, u *app.Utilisateur, raw json.
 		Commands       []string `json:"commands"`
 		BoxID          int64    `json:"box_id"`
 		Protocol       string   `json:"protocol"`
-		CredentialID   int64    `json:"credential_id"`
 		Include        string   `json:"include"`
 		TimeoutSeconds *int     `json:"timeout_seconds"`
 		WaitSeconds    *int     `json:"wait_seconds"`
@@ -299,7 +306,7 @@ func runCommands(ctx context.Context, d *app.Deps, u *app.Utilisateur, raw json.
 		return nil, errOutil("invalid arguments: equipment_id is required")
 	}
 	s := clirequests.Submission{APIKeyID: apiKeyOf(ctx), SiteID: *a.SiteID, EquipmentID: *a.EquipmentID, BoxID: a.BoxID, Protocol: a.Protocol,
-		CredentialID: a.CredentialID, Commands: a.Commands, Include: a.Include, Purpose: a.Purpose, AcceptPrompts: a.AcceptPrompts, Wait: clirequests.DefaultWait}
+		Commands: a.Commands, Include: a.Include, Purpose: a.Purpose, AcceptPrompts: a.AcceptPrompts, Wait: clirequests.DefaultWait}
 	if a.TimeoutSeconds != nil {
 		if *a.TimeoutSeconds < 1 || *a.TimeoutSeconds > int(clirequests.MaxCommandTimeout/time.Second) {
 			return nil, errOutil("invalid arguments: timeout_seconds from 1 to 120")

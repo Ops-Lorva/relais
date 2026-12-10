@@ -147,7 +147,7 @@ func newBench(t *testing.T) *bench {
 	b.exec(`UPDATE utilisateurs SET tous_sites = 0 WHERE id = ?`, b.user)
 	b.group = apptest.AccorderGroupe(t, b.d.DB, b.user, "Nord", b.site)
 	b.exec(`UPDATE boitiers SET version_agent = '1.5.1' WHERE id = ?`, b.box)
-	b.exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, cle_hote, ajoutee_le) VALUES (?, 'ssh', '10.0.0.2', 22, 'ssh-ed25519 AAAA', 1)`, b.box)
+	b.exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, cle_hote, ajoutee_le, platform, credential_id) VALUES (?, 'ssh', '10.0.0.2', 22, 'ssh-ed25519 AAAA', 1, 'ios', ?)`, b.box, b.credential)
 	b.exec(`UPDATE site_equipements SET identifiant_id = ? WHERE id = ?`, b.credential, b.equip)
 	b.d.Agents.(*apptest.FauxAgents).Connecter(b.box)
 	b.events = make(chan evenements.Evenement, 16)
@@ -395,6 +395,40 @@ func TestBoxPortUnknown(t *testing.T) {
 	}
 }
 
+// TestPlatformFromConnection: the platform and the credential are the
+// declared connection's, set by a person; what an API key may edit (the
+// equipment record's brand, model, type, credential) changes nothing. A
+// connection without a platform: every line waits for a human.
+func TestPlatformFromConnection(t *testing.T) {
+	b := newBench(t)
+	EnableGo(context.Background(), b.d, b.key, b.user, b.user, time.Hour)
+	// Relabelled as a Linux server: still the connection's IOS.
+	b.exec(`UPDATE site_equipements SET marque = 'Proxmox', modele = 'VE', type = 'serveur', identifiant_id = NULL WHERE id = ?`, b.equip)
+	r := b.mustSubmit("uptime")
+	if r.Platform != string(cliguard.IOS) || r.Class != cliguard.Approval || r.CredentialID != b.credential {
+		t.Fatalf("relabelled record: %+v", r)
+	}
+	// No platform on the connection: unknown, hard, even in Go mode, even
+	// if the record says Cisco.
+	b.exec(`UPDATE site_equipements SET marque = 'Cisco', modele = 'C9200L', type = 'switch' WHERE id = ?`, b.equip)
+	b.exec(`UPDATE connexions_declarees SET platform = ''`)
+	r = b.mustSubmit("show clock")
+	if r.Status != StatusPending || r.Class != cliguard.Hard || r.Classification[0].Reason != cliguard.ReasonUnknownPlatform || r.Platform != string(cliguard.Unknown) {
+		t.Fatalf("no platform: %+v", r)
+	}
+	// Approved, it runs: the record changed in between, not the connection.
+	b.exec(`UPDATE site_equipements SET marque = 'Aruba', modele = '2930F' WHERE id = ?`, b.equip)
+	if err := Approve(context.Background(), b.d, b.owner(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if r = b.final(r.ID); r.Status != StatusDone {
+		t.Fatalf("approved: %s %s", r.Status, r.Error)
+	}
+	if got := b.opener.targets[len(b.opener.targets)-1]; got.Platform != cliguard.Unknown || got.CredentialID != b.credential {
+		t.Fatalf("opened %+v", got)
+	}
+}
+
 // TestBoxPortWrongNeighbour: a neighbour matched only through what the
 // equipment record says (an address of its interfaces, its name), which
 // an AI may edit, does not name the box's port: the neighbour is then
@@ -621,9 +655,14 @@ func TestExecutionTimeChecks(t *testing.T) {
 		{"connection removed", func(b *bench) { b.exec(`UPDATE connexions_declarees SET retiree_le = 1`) }, ErrorTargetChanged},
 		{"address changed", func(b *bench) { b.exec(`UPDATE site_equipements SET adresse = '10.0.0.3' WHERE id = ?`, b.equip) }, ErrorTargetChanged},
 		{"device removed", func(b *bench) { b.exec(`UPDATE site_equipements SET retire_le = 1 WHERE id = ?`, b.equip) }, ErrorTargetChanged},
-		{"platform changed", func(b *bench) {
-			b.exec(`UPDATE site_equipements SET marque = 'Aruba', modele = '2930F' WHERE id = ?`, b.equip)
+		{"platform changed on the connection", func(b *bench) {
+			b.exec(`UPDATE connexions_declarees SET platform = 'aos-cx'`)
 		}, ErrorTargetChanged},
+		{"credential changed on the connection", func(b *bench) {
+			c := b.exec(`INSERT INTO identifiants (nom, portee, site_id, cree_le) VALUES ('other', 'site', ?, 1)`, b.site)
+			b.exec(`UPDATE connexions_declarees SET credential_id = ?`, c)
+		}, ErrorTargetChanged},
+		{"credential detached", func(b *bench) { b.exec(`UPDATE connexions_declarees SET credential_id = NULL`) }, ErrorTargetChanged},
 		{"credential archived", func(b *bench) { b.exec(`UPDATE identifiants SET archive_le = 1 WHERE id = ?`, b.credential) }, ErrorTargetChanged},
 		{"class changed", func(b *bench) {
 			b.setNeighbours(agentproto.Voisin{Nom: "sw-core", Port: "Gi1/0/5", Adresse: "10.0.0.2"})
@@ -739,7 +778,7 @@ func TestConcurrency(t *testing.T) {
 	for i, a := range []string{"10.0.0.3", "10.0.0.4"} {
 		equips = append(equips, b.exec(`INSERT INTO site_equipements (site_id, nom, type, marque, modele, adresse, identifiant_id, cree_le, modifie_le)
 			VALUES (?, ?, 'switch', 'Cisco', 'C9200L', ?, ?, ?, ?)`, b.site, fmt.Sprintf("sw-%d", i), a, b.credential, now, now))
-		b.exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, cle_hote, ajoutee_le) VALUES (?, 'ssh', ?, 22, 'k', 1)`, b.box, a)
+		b.exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, cle_hote, ajoutee_le, platform, credential_id) VALUES (?, 'ssh', ?, 22, 'k', 1, 'ios', ?)`, b.box, a, b.credential)
 	}
 	b.opener.block = make(chan struct{})
 	submit := func(equip int64) (*Request, error) {
@@ -820,12 +859,13 @@ func TestSubmitRefusals(t *testing.T) {
 			x := b.exec(`INSERT INTO boitiers (nom, site_id, cree_le) VALUES ('Relais-05', ?, 1)`, b.site)
 			b.exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le) VALUES (?, 'ssh', '10.0.0.2', 22, 1)`, x)
 		}, ErrAmbiguousBox},
-		{"no credential", func(b *bench, _ *Submission, _ *app.Utilisateur) {
-			b.exec(`UPDATE site_equipements SET identifiant_id = NULL`)
+		{"no credential on the connection", func(b *bench, _ *Submission, _ *app.Utilisateur) {
+			b.exec(`UPDATE connexions_declarees SET credential_id = NULL`)
 		}, ErrNoCredential},
-		{"credential out of scope", func(b *bench, s *Submission, _ *app.Utilisateur) {
+		{"credential out of scope", func(b *bench, _ *Submission, _ *app.Utilisateur) {
 			o := b.exec(`INSERT INTO sites (nom, cree_le) VALUES ('Sud', 1)`)
-			s.CredentialID = b.exec(`INSERT INTO identifiants (nom, portee, site_id, cree_le) VALUES ('x', 'site', ?, 1)`, o)
+			c := b.exec(`INSERT INTO identifiants (nom, portee, site_id, cree_le) VALUES ('x', 'site', ?, 1)`, o)
+			b.exec(`UPDATE connexions_declarees SET credential_id = ?`, c)
 		}, ErrNoCredential},
 		{"offline", func(b *bench, _ *Submission, _ *app.Utilisateur) { b.d.Agents.(*apptest.FauxAgents).Deconnecter(b.box) }, ErrBoxOffline},
 	} {
@@ -847,15 +887,15 @@ func TestSubmitRefusals(t *testing.T) {
 }
 
 // TestChosenBoxAndProtocol: box_id picks one of two boxes; telnet when
-// asked; the given credential instead of the device's.
+// asked; the credential attached to that connection.
 func TestChosenBoxAndProtocol(t *testing.T) {
 	b := newBench(t)
 	x := b.exec(`INSERT INTO boitiers (nom, site_id, version_agent, cree_le) VALUES ('Relais-05', ?, '1.5.1', 1)`, b.site)
-	b.exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le) VALUES (?, 'telnet', '10.0.0.2', 23, 1)`, x)
-	b.d.Agents.(*apptest.FauxAgents).Connecter(x)
 	cred := b.exec(`INSERT INTO identifiants (nom, portee, boitier_id, cree_le) VALUES ('box', 'boitier', ?, 1)`, x)
+	b.exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le, platform, credential_id) VALUES (?, 'telnet', '10.0.0.2', 23, 1, 'ios', ?)`, x, cred)
+	b.d.Agents.(*apptest.FauxAgents).Connecter(x)
 	r, err := Submit(context.Background(), b.d, b.owner(), Submission{APIKeyID: b.key, SiteID: b.site, EquipmentID: b.equip, BoxID: x,
-		Protocol: "telnet", CredentialID: cred, Commands: []string{"show clock"}, Wait: 5 * time.Second})
+		Protocol: "telnet", Commands: []string{"show clock"}, Wait: 5 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}

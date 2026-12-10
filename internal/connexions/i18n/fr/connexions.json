@@ -5,12 +5,15 @@
   "connexions.error.name": "Nom refusé",
   "connexions.error.address": "Adresse IPv4 privée seulement, port 1 à 65535",
   "connexions.error.known": "Adresse déjà déclarée",
+  "connexions.error.platform": "Plateforme inconnue",
+  "connexions.error.credential": "Identifiant hors de la portée de ce boîtier",
   "connexions.error.internal": "Erreur interne",
   "connexions.audit.renamed": "Renomme une connexion",
   "connexions.audit.name_reset": "Rend son nom lu à une connexion",
   "connexions.audit.added": "Déclare une adresse SSH",
   "connexions.audit.added_telnet": "Déclare une adresse telnet",
   "connexions.audit.retired": "Retire une adresse déclarée",
+  "connexions.audit.command_access": "Règle la plateforme et l'identifiant d'une connexion pour l'IA",
   "connexions.error.host_key_changed_again": "La clé d'hôte a encore changé : recharger la page",
   "connexions.audit.host_key_accepted": "Accepte la nouvelle clé d'hôte d'une adresse SSH"
 }

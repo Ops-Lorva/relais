@@ -30,6 +30,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/clirequests"
+	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/mcp"
 	"github.com/Ops-Lorva/relais/internal/store"
 	"github.com/Ops-Lorva/relais/internal/utilisateurs"
@@ -151,6 +152,7 @@ type mcpBench struct {
 	h      http.Handler
 	dev    *iosDevice
 	key    int64
+	box    int64
 	site   int64
 	equip  int64
 	lea    int64
@@ -188,11 +190,14 @@ func newMCPBench(t *testing.T) *mcpBench {
 	box := exec(`INSERT INTO boitiers (nom, site_id, version_agent, cree_le) VALUES ('Relais-04', ?, '1.5.1', ?)`, site, now)
 	cred := exec(`INSERT INTO identifiants (nom, portee, site_id, utilisateur, mdp, cree_le, modifie_le) VALUES ('switches', 'site', ?, ?, ?, ?, ?)`,
 		site, seal(iosUser), seal(iosPassword), now, now)
-	b.equip = exec(`INSERT INTO site_equipements (site_id, nom, type, marque, modele, adresse, identifiant_id, cree_le, modifie_le)
-		VALUES (?, 'sw-core', 'switch', 'Cisco', 'C9200L', '10.0.0.2', ?, ?, ?)`, site, cred, now, now)
-	// Declared by a human, who connected once: the host key is retained.
+	b.equip = exec(`INSERT INTO site_equipements (site_id, nom, type, marque, modele, adresse, interfaces, identifiant_id, cree_le, modifie_le)
+		VALUES (?, 'sw-core', 'switch', 'Cisco', 'C9200L', '10.0.0.2', '[{"nom":"Vlan1","adresse":"10.0.0.2"}]', ?, ?, ?)`, site, cred, now, now)
+	// Declared by a human, who connected once (the host key is retained)
+	// and set its platform and credential.
 	hostKey := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(b.dev.key.PublicKey())))
-	exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, cle_hote, ajoutee_le) VALUES (?, 'ssh', '10.0.0.2', 22, ?, 1)`, box, hostKey)
+	exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, cle_hote, ajoutee_le, platform, credential_id) VALUES (?, 'ssh', '10.0.0.2', 22, ?, 1, 'ios', ?)`,
+		box, hostKey, cred)
+	b.box = box
 	b.key = exec(`INSERT INTO cles_api (utilisateur_id, nom, hash, cree_le) VALUES (?, 'Laptop', ?, 1)`, b.lea, store.HashJeton(mcpKey))
 	for _, id := range []int64{b.lea, b.bruno} {
 		token := "session-" + strconv.FormatInt(id, 10)
@@ -233,6 +238,7 @@ func newMCPBench(t *testing.T) *mcpBench {
 	auth.Monter(mux, d)
 	mcp.Register(mux, d)
 	clirequests.Register(mux, d)
+	connexions.Register(mux, d)
 	utilisateurs.Register(mux, d)
 	b.h = auth.Middleware(d, mux)
 	return b
@@ -421,5 +427,51 @@ func TestMCPConsoleEndToEnd(t *testing.T) {
 	b.d.DB.QueryRow(`SELECT COUNT(*) FROM sessions_terminal WHERE type = 'ssh'`).Scan(&sessions)
 	if sessions != 3 {
 		t.Errorf("%d recorded sessions", sessions)
+	}
+}
+
+// TestMCPConsoleConnectionAccess: the platform is the declared
+// connection's, set by a person in the hub: without one everything waits
+// for a human; set on the box's page (under elevation), read-only runs at
+// once; the AI relabelling the equipment through the MCP changes nothing.
+func TestMCPConsoleConnectionAccess(t *testing.T) {
+	b := newMCPBench(t)
+	if _, err := b.d.DB.Exec(`UPDATE connexions_declarees SET platform = ''`); err != nil {
+		t.Fatal(err)
+	}
+	x, _, _ := b.call("list_command_targets", map[string]any{"site_id": b.site})
+	if tb, _ := json.Marshal(x); !strings.Contains(string(tb), `"platform":"unknown"`) || !strings.Contains(string(tb), "every command waits for a human") {
+		t.Fatalf("targets: %s", tb)
+	}
+	x, text := b.run("show version")
+	if x["outcome"] != "waiting_for_approval" || x["class"] != "hard" || !strings.Contains(text, `"reason":"unknown_platform"`) || len(b.dev.lines()) != 0 {
+		t.Fatalf("no platform: %s", text)
+	}
+
+	access := "/devices/" + strconv.FormatInt(b.box, 10) + "/connections/ssh:10.0.0.2/access"
+	if w := b.post(b.bruno, access, url.Values{"platform": {"ios"}}, false); w.Code != http.StatusForbidden {
+		t.Fatalf("platform without elevation: %d", w.Code)
+	}
+	var cred int64
+	b.d.DB.QueryRow(`SELECT credential_id FROM connexions_declarees`).Scan(&cred)
+	if w := b.post(b.bruno, access, url.Values{"platform": {"ios"}, "credential_id": {strconv.FormatInt(cred, 10)}}, true); w.Code != http.StatusSeeOther {
+		t.Fatalf("platform set: %d %s", w.Code, w.Body)
+	}
+	if x, text = b.run("show version"); x["outcome"] != "ran" {
+		t.Fatalf("platform set, read-only: %s", text)
+	}
+
+	// The AI relabels the equipment as a Linux server: nothing changes.
+	if _, text, isError := b.call("update_equipment", map[string]any{"site_id": b.site, "equipment_id": b.equip, "brand": "Proxmox", "model": "VE", "type": "server"}); isError {
+		t.Fatalf("update_equipment: %s", text)
+	}
+	if x, text = b.run("show version"); x["outcome"] != "ran" {
+		t.Fatalf("relabelled, read-only: %s", text)
+	}
+	if x, text = b.run("conf t", "hostname x", "end"); x["outcome"] != "waiting_for_approval" || x["class"] != "approval" {
+		t.Fatalf("relabelled, configuration: %s", text)
+	}
+	if x, _ = b.run("uptime"); x["class"] != "approval" {
+		t.Fatalf("relabelled, a Linux command is read-only: %v", x)
 	}
 }

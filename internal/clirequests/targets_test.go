@@ -16,6 +16,7 @@ func TestTargets(t *testing.T) {
 	now := time.Now().Unix()
 	b.exec(`INSERT INTO site_equipements (site_id, nom, type, adresse, cree_le, modifie_le) VALUES (?, 'printer', 'autre', '10.0.0.50', ?, ?)`, b.site, now, now)
 	b.exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le) VALUES (?, 'telnet', '10.0.0.2', 23, 1)`, b.box)
+	b.exec(`UPDATE site_equipements SET marque = 'Proxmox' WHERE id = ?`, b.equip)
 	l, err := Targets(context.Background(), b.d, b.owner(), b.site)
 	if err != nil {
 		t.Fatal(err)
@@ -26,9 +27,16 @@ func TestTargets(t *testing.T) {
 	for i, c := range []string{"ssh:10.0.0.2", "telnet:10.0.0.2"} {
 		x := l[i]
 		if x.EquipmentID != b.equip || x.Name != "sw-core" || x.Connection != c || x.BoxID != b.box || x.BoxName != "Relais-04" ||
-			!x.BoxOnline || x.Platform != cliguard.IOS || x.CredentialID != b.credential || x.Address != "10.0.0.2" {
+			!x.BoxOnline || x.Address != "10.0.0.2" {
 			t.Errorf("%d: %+v", i, x)
 		}
+	}
+	// The platform and the credential are the connection's, not the record's.
+	if x := l[0]; x.Platform != cliguard.IOS || x.CredentialID != b.credential || x.NeedsHuman {
+		t.Errorf("ssh: %+v", x)
+	}
+	if x := l[1]; x.Platform != cliguard.Unknown || x.CredentialID != 0 || !x.NeedsHuman {
+		t.Errorf("telnet without platform nor credential: %+v", x)
 	}
 	u := b.owner()
 	u.Sites = nil

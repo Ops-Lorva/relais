@@ -18,8 +18,9 @@ import (
 
 // commandBench is the bench of mcp_test.go where Léa's group may run
 // commands (ssh.declare), SW-01 (192.168.10.2) is a Cisco declared on
-// Relais-01 (online), with its credential 7; the host key was never
-// retained by a human. Léa has a second key.
+// Relais-01 (online) with platform IOS and credential 7 set on the
+// connection; the host key was never retained by a human. Léa has a
+// second key.
 func commandBench(t *testing.T) (*app.Deps, http.Handler) {
 	t.Helper()
 	d, h, _ := banc(t)
@@ -27,7 +28,7 @@ func commandBench(t *testing.T) (*app.Deps, http.Handler) {
 		`INSERT INTO groupe_droits (groupe_id, droit, accorde_le) VALUES (50, 'ssh.declare', 1)`,
 		`UPDATE site_equipements SET marque = 'Cisco', modele = 'C9200L' WHERE id = 21`,
 		`UPDATE boitiers SET version_agent = '1.5.1' WHERE id = 1`,
-		`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le) VALUES (1, 'ssh', '192.168.10.2', 22, 1)`,
+		`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le, platform, credential_id) VALUES (1, 'ssh', '192.168.10.2', 22, 1, 'ios', 7)`,
 	} {
 		if _, err := d.DB.Exec(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -259,5 +260,47 @@ func TestRunCommandsRateLimited(t *testing.T) {
 	err := submitError(clirequests.ErrRateLimited)
 	if err == nil || !strings.Contains(err.Error(), "too many command requests") || !strings.Contains(err.Error(), "10 minutes") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// TestCommandAccessIsTheConnections: the platform and the credential come
+// from the connection a human set; the AI can neither choose a credential
+// nor change the class by editing the equipment.
+func TestCommandAccessIsTheConnections(t *testing.T) {
+	d, h := commandBench(t)
+	if text, isError := appeler(t, h, cleLea, "run_commands", map[string]any{"site_id": 1, "equipment_id": 21, "commands": []string{"show clock"},
+		"credential_id": 7}); !isError || !strings.Contains(text, "invalid") {
+		t.Fatalf("credential_id accepted: %v %s", isError, text)
+	}
+	// Léa's key may also document the site: edit the equipment (whose
+	// address is that of an interface, as the hub records it).
+	for _, q := range []string{`INSERT INTO groupe_droits (groupe_id, droit, accorde_le) VALUES (50, 'site.documenter', 1)`,
+		`UPDATE site_equipements SET interfaces = '[{"nom":"Vlan10","adresse":"192.168.10.2"}]' WHERE id = 21`} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if text, isError := appeler(t, h, cleLea, "update_equipment", map[string]any{"site_id": 1, "equipment_id": 21, "brand": "Proxmox", "model": "VE"}); isError {
+		t.Fatalf("update_equipment: %s", text)
+	}
+	m := donnees(t, h, cleLea, "run_commands", map[string]any{"site_id": 1, "equipment_id": 21, "commands": []string{"uptime"}, "wait_seconds": 0})
+	if m["class"] != "approval" || m["outcome"] != "waiting_for_approval" {
+		t.Fatalf("relabelled equipment: %v", m)
+	}
+	if _, err := d.DB.Exec(`UPDATE connexions_declarees SET platform = '', credential_id = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(donnees(t, h, cleLea, "list_command_targets", map[string]any{"site_id": 1}))
+	for _, want := range []string{`"platform":"unknown"`, "every command waits for a human", "no credential is attached"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("targets without %s: %s", want, b)
+		}
+	}
+	if strings.Contains(string(b), `"credential_id"`) {
+		t.Errorf("credential of the equipment reported: %s", b)
+	}
+	if text, isError := appeler(t, h, cleLea, "run_commands", map[string]any{"site_id": 1, "equipment_id": 21, "commands": []string{"show clock"}}); !isError ||
+		!strings.Contains(text, "no credential is attached to this connection") {
+		t.Fatalf("without a credential: %v %s", isError, text)
 	}
 }

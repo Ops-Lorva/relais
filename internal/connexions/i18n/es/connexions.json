@@ -5,12 +5,15 @@
   "connexions.error.name": "Nombre rechazado",
   "connexions.error.address": "Solo dirección IPv4 privada, puerto 1 a 65535",
   "connexions.error.known": "Dirección ya declarada",
+  "connexions.error.platform": "Plataforma desconocida",
+  "connexions.error.credential": "Credencial fuera del alcance de esta caja",
   "connexions.error.internal": "Error interno",
   "connexions.audit.renamed": "Cambia el nombre de una conexión",
   "connexions.audit.name_reset": "Devuelve a una conexión su nombre leído",
   "connexions.audit.added": "Declara una dirección SSH",
   "connexions.audit.added_telnet": "Declara una dirección telnet",
   "connexions.audit.retired": "Retira una dirección declarada",
+  "connexions.audit.command_access": "Ajusta la plataforma y la credencial de una conexión para la IA",
   "connexions.error.host_key_changed_again": "La clave de host ha vuelto a cambiar: recargar la página",
   "connexions.audit.host_key_accepted": "Acepta la nueva clave de host de una dirección SSH"
 }

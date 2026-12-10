@@ -228,6 +228,10 @@ type panneau struct {
 // connexion is a connection of a box, with its terminal's address.
 type connexion struct {
 	connexions.Connexion
+	// Suggested: the platform deduced from the equipment record at this
+	// address, pre-selected in the form only while none is set; never
+	// used to run anything.
+	Suggested string
 }
 
 // C returns the terminal's c parameter: "console1", "ssh:192.0.2.10".
@@ -253,7 +257,7 @@ func lireConnexions(ctx context.Context, d *app.Deps, id int64) ([]connexion, er
 	l, err := connexions.Liste(ctx, d, id)
 	cs := make([]connexion, len(l))
 	for i, c := range l {
-		cs[i] = connexion{c}
+		cs[i] = connexion{Connexion: c}
 	}
 	return cs, err
 }
