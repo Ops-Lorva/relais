@@ -7,13 +7,15 @@
 #     | sudo RELAIS_PAIRING_CODE=XXXX-XXXX sh -s -- --hub https://relais.example.com
 #
 # It changes nothing else on the host: no network, firewall, host name,
-# time zone, SSH server, sudo or APT configuration, and installs no other
-# package. By default the package is downloaded from the GitHub Release and
+# time zone, SSH server, sudo or APT configuration. The only other packages
+# it installs are the network tools the agent runs (nmap, tshark,
+# traceroute, iputils-ping), the missing ones, through apt, without
+# recommends and without a setuid capture helper; --no-tools only lists
+# them. By default the package is downloaded from the GitHub Release and
 # authenticated by the signed index of the Relais APT repository (key
 # fingerprint pinned below), then installed with dpkg, without declaring
 # any APT source; --apt-source declares the repository instead, for
-# upgrades through apt. Missing tools (nmap, tshark…) are listed, never
-# installed.
+# upgrades through apt.
 #
 # Run again, it changes nothing that is already in place. The pairing code
 # is never displayed and reaches the agent on its standard input; prefer
@@ -64,9 +66,14 @@ Pairing
   --insecure-http        accept a hub over http:// (test bench: code and token
                          travel in clear); or RELAIS_INSECURE_HTTP=1
 
+Tools
+  --no-tools             do not install the missing network tools (nmap,
+                         tshark, traceroute, iputils-ping), only list them
+
 Other
   --uninstall            purge the package: its state, /etc/relais and the
-                         accounts it created; revoke the box in the hub too
+                         accounts it created; revoke the box in the hub too;
+                         the network tools stay
   -h, --help             this help
 EOF
 }
@@ -92,6 +99,7 @@ REPAIR=0
 HTTP_ALLOWED=0
 [ "${RELAIS_INSECURE_HTTP:-}" = 1 ] && HTTP_ALLOWED=1
 UNINSTALL=0
+NO_TOOLS=0
 
 need_value() {
 	[ $# -ge 2 ] && [ -n "$2" ] || die "$1 needs a value"
@@ -115,6 +123,7 @@ read_options() {
 		--repair) REPAIR=1 ;;
 		--insecure-http) HTTP_ALLOWED=1 ;;
 		--uninstall) UNINSTALL=1 ;;
+		--no-tools) NO_TOOLS=1 ;;
 		-h | --help) usage; exit 0 ;;
 		*) usage >&2; die "unknown option: $1" ;;
 		esac
@@ -233,6 +242,7 @@ uninstall() {
 	if [ -e "$APT_SOURCES" ]; then
 		info "APT source still declared (--apt-source): $APT_SOURCES, key $APT_KEY"
 	fi
+	info "network tools (nmap, tshark, traceroute, iputils-ping) left in place: the host may use them"
 	printf '\nAlso revoke the box in the hub (Boxes → the box → Revoke): its token was\n'
 	printf 'removed from this host, but the hub still lists it.\n'
 }
@@ -409,7 +419,7 @@ install_package() {
 }
 
 write_installation() {
-	step 3/5 "Settings"
+	step 3/5 "Settings and tools"
 	printf '{\n  "mode": "lite"\n}\n' >"$TMP/installation.json"
 	install -d -m 0755 "$(dirname "$INSTALLATION")"
 	if install_if_changed "$TMP/installation.json" "$INSTALLATION" 0640 "root:$USER_AGENT"; then
@@ -417,16 +427,72 @@ write_installation() {
 	else
 		info "unchanged: $INSTALLATION"
 	fi
-	# Listed, never installed: installing them would change the host.
-	_missing=
-	for _c in ping traceroute nmap dumpcap; do
-		command -v "$_c" >/dev/null 2>&1 || _missing="$_missing $_c"
-	done
-	if [ -n "$_missing" ]; then
-		info "tools missing (not installed by this script):$_missing"
+	if [ "$NO_TOOLS" = 0 ] && [ -n "$(missing_tools)" ]; then
+		install_tools
+	fi
+	_missing=$(missing_tools)
+	if [ -z "$_missing" ]; then
+		info "tools: ping, traceroute, nmap, dumpcap present"
+	elif [ "$NO_TOOLS" = 1 ]; then
+		info "tools missing (--no-tools, not installed):$_missing"
 		info "the hub hides the tools this agent cannot run"
 	else
-		info "tools: ping, traceroute, nmap, dumpcap present"
+		info "tools missing:$_missing"
+		info "the hub hides the tools this agent cannot run"
+	fi
+}
+
+# missing_tools: the tools the agent looks for that are not in PATH, each
+# preceded by a space.
+missing_tools() {
+	for _c in ping traceroute nmap dumpcap; do
+		command -v "$_c" >/dev/null 2>&1 || printf ' %s' "$_c"
+	done
+}
+
+# install_tools: installs the packages of the missing tools with apt,
+# without recommends. tshark brings dumpcap: wireshark-common is preseeded
+# not to install it setuid (no capture group, no file capabilities), the
+# agent captures with the CAP_NET_RAW of its unit. Offline, apt fails fast
+# (no retry, bounded timeouts): a warning, never a fatal error.
+install_tools() {
+	_packages=
+	for _c in $(missing_tools); do
+		case "$_c" in
+		ping) _packages="$_packages iputils-ping" ;;
+		dumpcap) _packages="$_packages tshark" ;;
+		*) _packages="$_packages $_c" ;;
+		esac
+	done
+	if ! command -v apt-get >/dev/null 2>&1; then
+		warn "tools not installed: apt-get missing"
+		return 0
+	fi
+	case "$_packages" in
+	*tshark*)
+		echo 'wireshark-common wireshark-common/install-setuid boolean false' | debconf-set-selections ||
+			{
+				warn "tools not installed: debconf-set-selections failed, dumpcap could end up setuid"
+				return 0
+			}
+		;;
+	esac
+	set -- -q -y -o Acquire::Retries=0 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
+		-o DPkg::Lock::Timeout=120
+	# An index that fails to download is only a warning of apt-get update:
+	# the install below says whether the packages are reachable.
+	DEBIAN_FRONTEND=noninteractive timeout 300 apt-get "$@" update </dev/null >"$TMP/tools.log" 2>&1 || true
+	# shellcheck disable=SC2086 # one word per package
+	if DEBIAN_FRONTEND=noninteractive apt-get "$@" install --no-install-recommends $_packages \
+		</dev/null >>"$TMP/tools.log" 2>&1; then
+		info "tools installed:$_packages"
+		# The agent looks for its tools when it starts.
+		if has_systemd; then
+			systemctl try-restart "$SERVICE" || warn "$SERVICE did not restart: it sees the new tools at its next start"
+		fi
+	else
+		warn "tools not installed (apt-get install$_packages failed):"
+		grep '^E:' "$TMP/tools.log" | tail -n 3 | sed 's/^/        /' || true
 	fi
 }
 

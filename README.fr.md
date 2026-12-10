@@ -81,7 +81,7 @@ Préparer un boîtier et l'envoyer chez un client : [`docs/fr/box-install.md`](d
 
 ### 3. Ou l'agent lite, sur un serveur que vous avez déjà
 
-Pour un serveur qui a déjà un rôle (une VM de contrôleur UniFi, par exemple) : amd64 ou arm64, Debian 12 ou 13, Ubuntu 22.04 à 26.04. HTTPS sortant seulement, comptes sans privilèges, aucun port en écoute, et rien de changé sur l'hôte : ni pare-feu, ni réseau, ni nom, ni configuration SSH. Il donne SSH et telnet vers les équipements du site, un shell, les outils réseau et les voisins ; ni écran web, ni scripts, ni profils réseau, ni mise à jour automatique.
+Pour un serveur qui a déjà un rôle (une VM de contrôleur UniFi, par exemple) : amd64 ou arm64, Debian 12 ou 13, Ubuntu 22.04 à 26.04. HTTPS sortant seulement, comptes sans privilèges, aucun port en écoute, et rien de changé sur l'hôte : ni pare-feu, ni réseau, ni nom, ni configuration SSH ; l'installeur ajoute seulement les outils réseau absents (`nmap`, `tshark`, `traceroute`, `iputils-ping`), sauf avec `--no-tools`. Il donne SSH et telnet vers les équipements du site, un shell, les outils réseau et les voisins ; ni écran web, ni scripts, ni profils réseau, ni mise à jour automatique.
 
 Installation : [`docs/fr/lite-install.md`](docs/fr/lite-install.md).
 

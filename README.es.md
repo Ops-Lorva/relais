@@ -81,7 +81,7 @@ Preparar una caja y enviarla a un cliente: [`docs/en/box-install.md`](docs/en/bo
 
 ### 3. O el agente lite, en un servidor que ya tiene
 
-Para un servidor que ya tiene una función (una VM de controlador UniFi, por ejemplo): amd64 o arm64, Debian 12 o 13, Ubuntu 22.04 a 26.04. Solo HTTPS saliente, cuentas sin privilegios, ningún puerto a la escucha, y nada cambiado en el host: ni cortafuegos, ni red, ni nombre, ni configuración SSH. Da SSH y telnet hacia los equipos del sitio, un shell, las herramientas de red y los vecinos; ni pantalla web, ni scripts, ni perfiles de red, ni actualización automática.
+Para un servidor que ya tiene una función (una VM de controlador UniFi, por ejemplo): amd64 o arm64, Debian 12 o 13, Ubuntu 22.04 a 26.04. Solo HTTPS saliente, cuentas sin privilegios, ningún puerto a la escucha, y nada cambiado en el host: ni cortafuegos, ni red, ni nombre, ni configuración SSH; el instalador solo añade las herramientas de red que faltan (`nmap`, `tshark`, `traceroute`, `iputils-ping`), salvo con `--no-tools`. Da SSH y telnet hacia los equipos del sitio, un shell, las herramientas de red y los vecinos; ni pantalla web, ni scripts, ni perfiles de red, ni actualización automática.
 
 Instalación (en inglés): [`docs/en/lite-install.md`](docs/en/lite-install.md).
 

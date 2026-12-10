@@ -3,7 +3,8 @@
 #   - exact list of the files it ships (binary, three units, nothing else);
 #   - nothing under /etc/ssh, /etc/sudoers.d, /etc/apt, polkit, udev or
 #     modules-load.d;
-#   - control fields: Depends passwd only, Conflicts/Replaces relais-agent;
+#   - control fields: Depends passwd only, Conflicts/Replaces relais-agent,
+#     Recommends the network tools;
 #   - maintainer scripts: valid sh, touching no other service, no network,
 #     firewall, sshd or sudoers, and purging only what postinst created;
 #   - units: lite subcommand, unprivileged users, at most CAP_NET_RAW for
@@ -68,7 +69,8 @@ check "Package" test "$(field Package)" = relais-agent-lite
 check "Depends: passwd only" test "$(field Depends)" = passwd
 check "Conflicts: relais-agent" test "$(field Conflicts)" = relais-agent
 check "Replaces: relais-agent" test "$(field Replaces)" = relais-agent
-check "no Recommends" test -z "$(field Recommends)"
+check "Recommends: the network tools" test "$(field Recommends)" = "nmap, tshark, traceroute, iputils-ping"
+check "no Suggests" test -z "$(field Suggests)"
 
 # Maintainer scripts.
 mkdir -p "$work/control"

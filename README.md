@@ -81,7 +81,7 @@ Preparing a box and shipping it to a client: [`docs/en/box-install.md`](docs/en/
 
 ### 3. Or the lite agent, on a server you already have
 
-For a server that already has a job (a UniFi controller VM, for instance): amd64 or arm64, Debian 12 or 13, Ubuntu 22.04 to 26.04. Outbound HTTPS only, unprivileged accounts, no listening port, and nothing changed on the host: no firewall, network, hostname or SSH configuration. It gives SSH and telnet to the site's equipment, a shell, the network tools and the neighbours; no web screen, scripts, network profiles or self-update.
+For a server that already has a job (a UniFi controller VM, for instance): amd64 or arm64, Debian 12 or 13, Ubuntu 22.04 to 26.04. Outbound HTTPS only, unprivileged accounts, no listening port, and nothing changed on the host: no firewall, network, hostname or SSH configuration; the installer only adds the missing network tools (`nmap`, `tshark`, `traceroute`, `iputils-ping`) unless `--no-tools`. It gives SSH and telnet to the site's equipment, a shell, the network tools and the neighbours; no web screen, scripts, network profiles or self-update.
 
 Installation: [`docs/en/lite-install.md`](docs/en/lite-install.md).
 

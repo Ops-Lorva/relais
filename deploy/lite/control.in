@@ -4,7 +4,7 @@ Architecture: @ARCH@
 Maintainer: @MAINTAINER@
 Installed-Size: @SIZE@
 Depends: passwd
-Suggests: nmap, tshark, traceroute, iputils-ping
+Recommends: nmap, tshark, traceroute, iputils-ping
 Conflicts: relais-agent
 Replaces: relais-agent
 Section: net
@@ -20,5 +20,5 @@ Description: Relais agent for a shared host (lite)
  host name, time, SSH server, sudo, polkit, udev or APT configuration, no
  listening port, no root helper, no automatic update and no WireGuard
  interface. It runs as the unprivileged user relais, with CAP_NET_RAW at
- most; the shell runs as relais-shell, without any capability. Missing
- tools are reported, never installed.
+ most; the shell runs as relais-shell, without any capability. The
+ network tools are recommended; the agent offers those it finds.

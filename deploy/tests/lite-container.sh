@@ -10,6 +10,10 @@
 #   - deploy/install.sh stops on the lite host before any step;
 #   - only the expected differences between the snapshots before and after
 #     install; purge brings the host back to the snapshot before;
+#   - the missing tools: offline, a warning that does not hang; through a
+#     fake apt-get, only the missing ones, non-interactive, without
+#     recommends nor setuid dumpcap; a failure is a warning; --no-tools
+#     only lists them; --uninstall leaves them;
 #   - install-lite.sh refuses a host that has the full relais-agent.
 #
 #   deploy/tests/lite-container.sh
@@ -62,7 +66,11 @@ ok "snapshot before"
 
 # --- install -------------------------------------------------------------
 
+started=$(date +%s)
 lite --deb "$deb" --no-pair || ko "install-lite.sh --deb"
+(($(date +%s) - started < 120)) || ko "offline install took $(($(date +%s) - started)) s"
+grep -q 'warning: tools not installed' /tmp/out || ko "offline: no warning about the tools"
+grep -q 'tools missing:.* nmap' /tmp/out || ko "offline: missing tools not listed"
 [[ "$(dpkg-query -W -f='${Status}' relais-agent-lite)" == "install ok installed" ]] || ko "package not installed"
 grep -q '"mode": "lite"' /etc/relais/installation.json || ko "installation.json without mode lite"
 [[ "$(stat -c '%U:%G %a' /etc/relais/installation.json)" == "root:relais 640" ]] || ko "installation.json rights"
@@ -124,6 +132,7 @@ lite --uninstall || ko "install-lite.sh --uninstall"
 ! getent group relais >/dev/null || ko "relais group left"
 [[ ! -e /var/lib/relais && ! -e /etc/relais && ! -e /var/lib/relais-lite ]] || ko "folders left"
 grep -qi 'revoke' /tmp/out || ko "no reminder to revoke the box"
+grep -q 'network tools .* left in place' /tmp/out || ko "uninstall does not say the tools stay"
 sh /src/deploy/tests/host-snapshot.sh after "$snap" >/dev/null 2>&1 || ko "host-snapshot.sh after purge"
 sh /src/deploy/tests/host-snapshot.sh diff "$snap" >/tmp/diff 2>&1 || true
 unexpected=$(grep -E '^[+-][^+-]' /tmp/diff | grep -Ev '/var/lib/dpkg|^[+-]/etc/(passwd|group|shadow|gshadow|subuid|subgid)-?$' || true)
@@ -153,6 +162,78 @@ lite --uninstall || ko "uninstall with an existing relais account"
 getent passwd relais >/dev/null || ko "existing relais account removed"
 userdel relais
 ok "an account that existed before is kept"
+
+# --- tools ---------------------------------------------------------------
+
+# A fake apt-get, ahead of the real one in PATH: it records its arguments
+# and, on install, puts a stub of each requested package's tool in
+# /usr/local/bin (or fails if /tmp/apt-fails exists).
+cat >/usr/local/sbin/apt-get <<'EOF'
+#!/bin/sh
+printf 'DEBIAN_FRONTEND=%s %s\n' "${DEBIAN_FRONTEND:-}" "$*" >>/tmp/apt-args
+case " $* " in
+*" install "*)
+	if [ -e /tmp/apt-fails ]; then
+		echo "E: Unable to locate package nmap"
+		exit 100
+	fi
+	for a in "$@"; do
+		case "$a" in
+		iputils-ping) t=ping ;;
+		tshark) t=dumpcap ;;
+		nmap | traceroute) t=$a ;;
+		*) continue ;;
+		esac
+		printf '#!/bin/sh\n' >"/usr/local/bin/$t"
+		chmod 755 "/usr/local/bin/$t"
+	done
+	;;
+esac
+exit 0
+EOF
+chmod 755 /usr/local/sbin/apt-get
+
+rm -f /tmp/apt-args
+lite --deb "$deb" --no-pair --no-tools || ko "install --no-tools"
+[[ ! -e /tmp/apt-args ]] || ko "--no-tools ran apt-get"
+grep -q 'tools missing (--no-tools' /tmp/out || ko "--no-tools: missing tools not listed"
+ok "--no-tools only lists the missing tools"
+
+touch /tmp/apt-fails
+lite --deb "$deb" --no-pair || ko "install failed with the tools"
+grep -q 'warning: tools not installed' /tmp/out || ko "failed tools: no warning"
+grep -q 'Unable to locate package' /tmp/out || ko "failed tools: apt's reason not shown"
+grep -q 'tools missing:.* dumpcap' /tmp/out || ko "failed tools: missing tools not listed"
+[[ "$(dpkg-query -W -f='${Status}' relais-agent-lite)" == "install ok installed" ]] || ko "package not installed"
+rm /tmp/apt-fails
+ok "a failed tools install is a warning"
+
+rm -f /tmp/apt-args
+lite --deb "$deb" --no-pair || ko "install with the tools"
+install=$(grep ' install ' /tmp/apt-args) || ko "apt-get install not run"
+for w in DEBIAN_FRONTEND=noninteractive -y --no-install-recommends nmap tshark traceroute iputils-ping; do
+	[[ " $install " == *" $w "* ]] || ko "apt-get install without $w: $install"
+done
+grep -q '^Value: false$' <<<"$(grep -A 3 '^Name: wireshark-common/install-setuid$' /var/cache/debconf/config.dat)" ||
+	ko "wireshark-common/install-setuid not preseeded to false"
+grep -q 'tools installed: .*nmap' /tmp/out || ko "installed tools not listed"
+grep -q 'tools: ping, traceroute, nmap, dumpcap present' /tmp/out || ko "tools not found after install"
+ok "missing tools installed with apt-get, no setuid dumpcap"
+
+rm -f /tmp/apt-args /usr/local/bin/nmap
+lite --deb "$deb" --no-pair || ko "install with one tool missing"
+install=$(grep ' install ' /tmp/apt-args) || ko "apt-get install not run for nmap"
+[[ "$install" == *" nmap" && "$install" != *tshark* ]] || ko "not only the missing tool requested: $install"
+rm -f /tmp/apt-args
+lite --deb "$deb" --no-pair || ko "install with all tools present"
+[[ ! -e /tmp/apt-args ]] || ko "apt-get run with all tools present"
+ok "only missing tools are requested"
+
+lite --uninstall || ko "uninstall with the tools"
+grep -q 'network tools .* left in place' /tmp/out || ko "uninstall does not say the tools stay"
+[[ -x /usr/local/bin/dumpcap ]] || ko "uninstall removed a tool"
+rm /usr/local/sbin/apt-get /usr/local/bin/ping /usr/local/bin/traceroute /usr/local/bin/nmap /usr/local/bin/dumpcap
+ok "uninstall leaves the tools"
 
 # --- full agent present --------------------------------------------------
 

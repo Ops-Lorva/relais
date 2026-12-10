@@ -4,7 +4,7 @@
 
 The lite agent (`relais-agent-lite`) turns a server that already has a job, a UniFi controller VM for instance, into a Relais box without a box. The hub reaches the site's devices through it over SSH and telnet, opens a shell on it and runs the network tools from it.
 
-It **changes nothing on its host**: the server keeps its network, firewall, name, time, SSH server and updates exactly as they were. If you need serial consoles, a management Wi‑Fi or scripts, install a real box instead ([Install a box](box-install.md)).
+It **changes nothing on its host** apart from the network tools it runs: the installer adds the missing ones among `nmap`, `tshark`, `traceroute` and `iputils-ping` unless `--no-tools`, and nothing else. The server keeps its network, firewall, name, time, SSH server and updates exactly as they were. If you need serial consoles, a management Wi‑Fi or scripts, install a real box instead ([Install a box](box-install.md)).
 
 ## What it does, and what it does not
 
@@ -13,7 +13,7 @@ It **changes nothing on its host**: the server keeps its network, firewall, name
 | one outbound HTTPS link to the hub, no WireGuard interface | WireGuard tunnel `relais0`, HTTPS as a fallback |
 | SSH and telnet to the site's devices (private addresses) | same, plus the SSH jump to the box itself |
 | browser shell, as an account without any right (`relais-shell`) | browser shell |
-| ping, traceroute, DNS, scans and captures, if the tools are installed | same, tools installed by the package |
+| ping, traceroute, DNS, scans and captures, tools installed by the script | same, tools installed by the package |
 | CDP/LLDP neighbours on the interface of the default route | neighbours on `eth0` |
 | no serial console, no management Wi‑Fi, no network profile, no settings pushed by the hub, no technician PIN or SSH keys, no file server (TFTP/HTTP), no scripts, no automatic update | all of these |
 | listens on no TCP or UDP port | local page (80/443), TFTP (69), HTTP (8069) |
@@ -49,7 +49,7 @@ The script:
 - checks the system and refuses a host where the full `relais-agent` is installed;
 - downloads `relais-agent-lite_X.Y.Z_<arch>.deb` from the GitHub Release, checks it against the signed index of the Relais APT repository, and installs it with `dpkg`, **without declaring any APT source**;
 - writes `/etc/relais/installation.json` (`"mode": "lite"`);
-- lists the missing tools, without installing them;
+- installs the missing network tools with `apt-get`: `nmap`, `traceroute`, `iputils-ping` and `tshark` (which brings `dumpcap`), without recommended packages and without the setuid capture helper; with `--no-tools`, it only lists them. If they cannot be installed (no network, offline `--deb`), it warns, says which ones are missing and goes on;
 - pairs the agent with the hub: the code reaches the agent on its standard input, never on its command line.
 
 Run again, it changes nothing that is already in place.
@@ -61,25 +61,30 @@ Run again, it changes nothing that is already in place.
 | `--apt-source` | declare the Relais APT repository and install through `apt`, for later upgrades with `apt-get install relais-agent-lite` |
 | `--hostname <name>` | name announced to the hub (the server's name is never changed) |
 | `--no-pair`, `--repair` | skip pairing, or pair again |
-| `--uninstall` | purge the package |
+| `--no-tools` | do not install the missing tools, only list them |
+| `--uninstall` | purge the package; the tools stay |
 
 ### What lands on the server
 
 - the package: `/usr/bin/relais-agent` and three units, `relais-agent-lite.service`, `relais-shell.socket` and `relais-shell@.service`;
 - two system accounts without a shell or a password, in no other group: `relais` (the agent) and `relais-shell` (the browser shell);
 - `/var/lib/relais` (state, token, captures) and `/etc/relais/installation.json`;
-- two enabled units: `relais-agent-lite.service` and `relais-shell.socket`.
+- two enabled units: `relais-agent-lite.service` and `relais-shell.socket`;
+- unless `--no-tools`, the missing tool packages (`nmap`, `tshark`, `traceroute`, `iputils-ping`) and their dependencies, with `wireshark-common/install-setuid` answered *no* in debconf: `dumpcap` stays an ordinary program, without a `wireshark` group or file capabilities.
 
 Nothing else: no file under `/etc/ssh`, `/etc/sudoers.d`, `/etc/apt` (without `--apt-source`), polkit, udev or `modules-load.d`, no other service reloaded.
 
 ### Tools
 
-Install the ones you want with the server's own package manager; the agent finds them at its next start and tells the hub:
+The agent looks for `ping`, `traceroute`, `nmap` and `dumpcap` when it starts and tells the hub which ones it has; the hub hides the others. The script installs the missing ones and restarts the agent. With `--no-tools`, or after a failure, install them yourself:
 
 ```sh
-sudo apt-get install nmap tshark traceroute iputils-ping
+echo 'wireshark-common wireshark-common/install-setuid boolean false' | sudo debconf-set-selections
+sudo apt-get install --no-install-recommends nmap tshark traceroute iputils-ping
 sudo systemctl restart relais-agent-lite
 ```
+
+Captures run `dumpcap` with the `CAP_NET_RAW` of the agent's unit, without setuid. `--uninstall` leaves the tools: the host may use them.
 
 ## 3. Checks
 
@@ -93,7 +98,7 @@ journalctl -u relais-agent-lite -f
 ## Upgrade and removal
 
 - Upgrade: run `install-lite.sh --version X.Y.Z` again, or `apt-get install relais-agent-lite` if the APT source was declared. The hub never updates a lite agent.
-- Removal: `sh install-lite.sh --uninstall`. It purges the package, the state, `/etc/relais` and the two accounts, only if the package created them. Then revoke the device in the hub.
+- Removal: `sh install-lite.sh --uninstall`. It purges the package, the state, `/etc/relais` and the two accounts, only if the package created them; the network tools stay. Then revoke the device in the hub.
 
 ## Checking that the server is untouched
 
@@ -105,7 +110,7 @@ sudo sh host-snapshot.sh after /root/snap    # after install, pairing, a reboot
 sh host-snapshot.sh diff /root/snap
 ```
 
-Expected differences after installation: the package, the `relais` and `relais-shell` accounts and groups, the two enabled units, `/etc/relais` and `/var/lib/relais`. After `--uninstall`: none, apart from the dpkg journal.
+Expected differences after installation: the package, the tool packages it installed (unless `--no-tools`), the `relais` and `relais-shell` accounts and groups, the two enabled units, `/etc/relais` and `/var/lib/relais`. After `--uninstall`: the tool packages, which stay, and the dpkg journal.
 
 ## Limits
 

@@ -4,7 +4,7 @@
 
 L'agent lite (`relais-agent-lite`) fait d'un serveur qui a déjà un rôle, une VM de contrôleur UniFi par exemple, un boîtier Relais sans boîtier. Le hub joint par lui les équipements du site en SSH et en telnet, y ouvre un shell et y lance les outils réseau.
 
-Il **ne change rien à son hôte** : le serveur garde son réseau, son pare-feu, son nom, son heure, son serveur SSH et ses mises à jour tels qu'ils étaient. S'il vous faut des consoles série, un Wi‑Fi de gestion ou des scripts, installez plutôt un vrai boîtier ([Installer un boîtier](box-install.md)).
+Il **ne change rien à son hôte**, hors les outils réseau qu'il lance : l'installeur ajoute ceux qui manquent parmi `nmap`, `tshark`, `traceroute` et `iputils-ping`, sauf avec `--no-tools`, et rien d'autre. Le serveur garde son réseau, son pare-feu, son nom, son heure, son serveur SSH et ses mises à jour tels qu'ils étaient. S'il vous faut des consoles série, un Wi‑Fi de gestion ou des scripts, installez plutôt un vrai boîtier ([Installer un boîtier](box-install.md)).
 
 ## Ce qu'il fait, et ce qu'il ne fait pas
 
@@ -13,7 +13,7 @@ Il **ne change rien à son hôte** : le serveur garde son réseau, son pare-feu,
 | un seul lien HTTPS sortant vers le hub, pas d'interface WireGuard | tunnel WireGuard `relais0`, HTTPS en secours |
 | SSH et telnet vers les équipements du site (adresses privées) | pareil, plus le rebond SSH vers le boîtier lui-même |
 | shell du navigateur, sous un compte sans aucun droit (`relais-shell`) | shell du navigateur |
-| ping, traceroute, DNS, scans et captures, si les outils sont installés | pareil, outils installés par le paquet |
+| ping, traceroute, DNS, scans et captures, outils installés par le script | pareil, outils installés par le paquet |
 | voisins CDP/LLDP sur l'interface de la route par défaut | voisins sur `eth0` |
 | ni console série, ni Wi‑Fi de gestion, ni profil réseau, ni réglages poussés par le hub, ni PIN de technicien ni clés SSH, ni serveur de fichiers (TFTP/HTTP), ni scripts, ni mise à jour automatique | tout cela |
 | n'écoute sur aucun port TCP ou UDP | page locale (80/443), TFTP (69), HTTP (8069) |
@@ -49,7 +49,7 @@ Le script :
 - vérifie le système et refuse un hôte où le `relais-agent` complet est installé ;
 - télécharge `relais-agent-lite_X.Y.Z_<arch>.deb` depuis la Release GitHub, le vérifie par l'index signé du dépôt APT de Relais et l'installe avec `dpkg`, **sans déclarer de source APT** ;
 - écrit `/etc/relais/installation.json` (`"mode": "lite"`) ;
-- liste les outils absents, sans les installer ;
+- installe les outils réseau absents avec `apt-get` : `nmap`, `traceroute`, `iputils-ping` et `tshark` (qui apporte `dumpcap`), sans paquets recommandés et sans l'aide de capture setuid ; avec `--no-tools`, il les liste seulement. S'il ne peut pas les installer (pas de réseau, `--deb` hors ligne), il prévient, dit lesquels manquent et continue ;
 - appaire l'agent au hub : le code arrive à l'agent sur son entrée standard, jamais sur sa ligne de commande.
 
 Relancé, il ne change rien de ce qui est déjà en place.
@@ -61,25 +61,30 @@ Relancé, il ne change rien de ce qui est déjà en place.
 | `--apt-source` | déclare le dépôt APT de Relais et installe par `apt`, pour les mises à jour suivantes par `apt-get install relais-agent-lite` |
 | `--hostname <nom>` | nom annoncé au hub (le nom du serveur n'est jamais changé) |
 | `--no-pair`, `--repair` | sans appairage, ou nouvel appairage |
-| `--uninstall` | purge le paquet |
+| `--no-tools` | n'installe pas les outils absents, les liste seulement |
+| `--uninstall` | purge le paquet ; les outils restent |
 
 ### Ce qui arrive sur le serveur
 
 - le paquet : `/usr/bin/relais-agent` et trois unités, `relais-agent-lite.service`, `relais-shell.socket` et `relais-shell@.service` ;
 - deux comptes système sans shell ni mot de passe, dans aucun autre groupe : `relais` (l'agent) et `relais-shell` (le shell du navigateur) ;
 - `/var/lib/relais` (état, jeton, captures) et `/etc/relais/installation.json` ;
-- deux unités activées : `relais-agent-lite.service` et `relais-shell.socket`.
+- deux unités activées : `relais-agent-lite.service` et `relais-shell.socket` ;
+- sauf avec `--no-tools`, les paquets d'outils absents (`nmap`, `tshark`, `traceroute`, `iputils-ping`) et leurs dépendances, avec `wireshark-common/install-setuid` répondu *non* dans debconf : `dumpcap` reste un programme ordinaire, sans groupe `wireshark` ni capacités de fichier.
 
 Rien d'autre : aucun fichier sous `/etc/ssh`, `/etc/sudoers.d`, `/etc/apt` (sans `--apt-source`), polkit, udev ou `modules-load.d`, aucun autre service rechargé.
 
 ### Outils
 
-Installez ceux que vous voulez avec le gestionnaire de paquets du serveur ; l'agent les trouve à son prochain démarrage et le dit au hub :
+L'agent cherche `ping`, `traceroute`, `nmap` et `dumpcap` à son démarrage et dit au hub lesquels il a ; le hub masque les autres. Le script installe ceux qui manquent et redémarre l'agent. Avec `--no-tools`, ou après un échec, installez-les vous-même :
 
 ```sh
-sudo apt-get install nmap tshark traceroute iputils-ping
+echo 'wireshark-common wireshark-common/install-setuid boolean false' | sudo debconf-set-selections
+sudo apt-get install --no-install-recommends nmap tshark traceroute iputils-ping
 sudo systemctl restart relais-agent-lite
 ```
+
+Les captures lancent `dumpcap` avec le `CAP_NET_RAW` de l'unité de l'agent, sans setuid. `--uninstall` laisse les outils : l'hôte peut s'en servir.
 
 ## 3. Vérifications
 
@@ -93,7 +98,7 @@ journalctl -u relais-agent-lite -f
 ## Mise à jour et retrait
 
 - Mise à jour : relancer `install-lite.sh --version X.Y.Z`, ou `apt-get install relais-agent-lite` si la source APT a été déclarée. Le hub ne met jamais à jour un agent lite.
-- Retrait : `sh install-lite.sh --uninstall`. Il purge le paquet, l'état, `/etc/relais` et les deux comptes, seulement si le paquet les a créés. Révoquez ensuite le boîtier dans le hub.
+- Retrait : `sh install-lite.sh --uninstall`. Il purge le paquet, l'état, `/etc/relais` et les deux comptes, seulement si le paquet les a créés ; les outils réseau restent. Révoquez ensuite le boîtier dans le hub.
 
 ## Vérifier que le serveur n'a pas bougé
 
@@ -105,7 +110,7 @@ sudo sh host-snapshot.sh after /root/snap    # après installation, appairage, r
 sh host-snapshot.sh diff /root/snap
 ```
 
-Différences attendues après l'installation : le paquet, les comptes et groupes `relais` et `relais-shell`, les deux unités activées, `/etc/relais` et `/var/lib/relais`. Après `--uninstall` : aucune, hors journal de dpkg.
+Différences attendues après l'installation : le paquet, les paquets d'outils qu'il a installés (sauf `--no-tools`), les comptes et groupes `relais` et `relais-shell`, les deux unités activées, `/etc/relais` et `/var/lib/relais`. Après `--uninstall` : les paquets d'outils, qui restent, et le journal de dpkg.
 
 ## Limites
 
