@@ -17,9 +17,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n/i18ntest"
 )
 
-// VerifierTraductions : chaque message, produit par le vrai code, se
-// traduit en anglais et en espagnol (texte changé, aucune clé brute) et se
-// relit à l'identique en français.
+// VerifierTraductions: each message, produced by the real code, is
+// translated into English and Spanish (text changed, no raw key) and reads
+// back identically in French.
 func verifierTraductions(t *testing.T, e *i18n.Erreurs, messages []string) {
 	t.Helper()
 	if len(messages) == 0 {
@@ -37,7 +37,7 @@ func verifierTraductions(t *testing.T, e *i18n.Erreurs, messages []string) {
 	}
 }
 
-// lignes rend les lignes du message de err, qui doit exister.
+// lignes returns the lines of err's message, which must exist.
 func lignes(t *testing.T, err error) []string {
 	t.Helper()
 	if err == nil {
@@ -46,8 +46,8 @@ func lignes(t *testing.T, err error) []string {
 	return strings.Split(err.Error(), "\n")
 }
 
-// TestFautesManifesteTraduites : chaque faute de manifeste.Lire et
-// RolesRetires a sa traduction.
+// TestFautesManifesteTraduites: each fault of manifeste.Lire and
+// RolesRetires has its translation.
 func TestFautesManifesteTraduites(t *testing.T) {
 	var messages []string
 	for _, y := range []string{
@@ -88,8 +88,8 @@ familles: [cisco-ios, x]
 	verifierTraductions(t, Erreurs, messages)
 }
 
-// TestRefusImportTraduits : chaque refus d'une archive importée a sa
-// traduction.
+// TestRefusImportTraduits: each refusal of an imported archive has its
+// translation.
 func TestRefusImportTraduits(t *testing.T) {
 	d := apptest.Deps(t)
 	run := entree{"poe/run.sh", "#!/bin/sh\n"}
@@ -132,7 +132,7 @@ func TestRefusImportTraduits(t *testing.T) {
 	defer borner(&maxManifeste, 10)()
 	refuse(archivePoE(t), 0)
 
-	// Lien symbolique.
+	// Symbolic link.
 	var b bytes.Buffer
 	z := zip.NewWriter(&b)
 	h := &zip.FileHeader{Name: "lien"}
@@ -141,7 +141,7 @@ func TestRefusImportTraduits(t *testing.T) {
 	z.Close()
 	refuse(b.Bytes(), 0)
 
-	// Entrée dont le contrôle CRC échoue.
+	// Entry whose CRC check fails.
 	b.Reset()
 	z = zip.NewWriter(&b)
 	w, _ := z.CreateRaw(&zip.FileHeader{Name: "relais.yaml", Method: zip.Store, CRC32: crc32.ChecksumIEEE([]byte("autre")),
@@ -153,23 +153,23 @@ func TestRefusImportTraduits(t *testing.T) {
 	verifierTraductions(t, Erreurs, messages)
 }
 
-// TestFormatsImportDansLaTable : chaque message d'import ou de manifeste
-// écrit dans le code est dans la table de traduction : un message ajouté
-// sans traduction fait échouer ce test.
+// TestFormatsImportDansLaTable: each import or manifest message written in
+// the code is in the translation table: a message added without a
+// translation makes this test fail.
 func TestFormatsImportDansLaTable(t *testing.T) {
 	formats := i18ntest.FormatsDErreur(t, []string{"import.go", "../manifeste/manifeste.go"}, "refus", "faute")
 	connus := map[string]bool{}
 	for _, e := range slices.Concat(ErreursManifeste, erreursImport) {
 		connus[e.Format] = true
 	}
-	// ErrExiste et ErrIntrouvable s'affichent par leur clé ; « n°%d » nomme
-	// un paramètre sans id.
+	// ErrExiste and ErrIntrouvable are displayed by their key; "n°%d" names a
+	// parameter without an id.
 	verifierFormats(t, formats, connus, ErrExiste.Error(), ErrIntrouvable.Error(), "n°%d")
 }
 
-// verifierFormats : chaque format porteur de texte est connu, sauf ceux
-// d'ignores (pas des messages d'erreur gardés) ; un préfixe « %s : »
-// (chemin) n'en fait pas partie.
+// verifierFormats: each format carrying text is known, except those of
+// ignores (not kept error messages); a "%s : " prefix (path) is not part
+// of it.
 func verifierFormats(t *testing.T, formats []i18ntest.Cle, connus map[string]bool, ignores ...string) {
 	t.Helper()
 	if len(formats) == 0 {
@@ -186,8 +186,8 @@ func verifierFormats(t *testing.T, formats []i18ntest.Cle, connus map[string]boo
 	}
 }
 
-// TestImportRefusDansLaLangue : l'écran d'import rend le refus dans la
-// langue de qui importe.
+// TestImportRefusDansLaLangue: the import screen renders the refusal in
+// the importer's language.
 func TestImportRefusDansLaLangue(t *testing.T) {
 	d := apptest.Deps(t)
 	admin := ajouterUtilisateur(t, d, "Bruno", "admin")

@@ -1,4 +1,4 @@
-// Package scripts : catalogue de scripts importés depuis un .zip.
+// Package scripts: catalog of scripts imported from a .zip.
 package scripts
 
 import (
@@ -33,7 +33,7 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var pages = ui.Analyser(gabarits, "gabarits/*.html")
 
-// Register monte les routes du paquet.
+// Register mounts the package's routes.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /scripts", func(w http.ResponseWriter, r *http.Request) { liste(w, r, d, http.StatusOK, "") })
 	mux.HandleFunc("POST /scripts", gerer(func(w http.ResponseWriter, r *http.Request) { importerHTTP(w, r, d) }))
@@ -43,14 +43,13 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /scripts/sources/{id}/copy", gerer(func(w http.ResponseWriter, r *http.Request) { copierHTTP(w, r, d) }))
 }
 
-// Clés de traduction des valeurs stockées de l'état et du public.
+// Translation keys of the stored values of the state and the audience.
 var (
 	clesEtats   = map[string]string{"brouillon": "scripts.state.draft", "publie": "scripts.state.published"}
 	clesPublics = map[string]string{"client": "scripts.audience.client", "technicien": "scripts.audience.technician"}
 )
 
-// libelle traduit une valeur stockée ; une valeur inconnue est rendue
-// telle quelle.
+// libelle translates a stored value; an unknown value is returned as is.
 func libelle(langue string, cles map[string]string, v string) string {
 	if cle, ok := cles[v]; ok {
 		return i18n.T(langue, cle)
@@ -58,21 +57,21 @@ func libelle(langue string, cles map[string]string, v string) string {
 	return v
 }
 
-// EtatLibelle rend l'état du script dans la langue donnée.
+// EtatLibelle returns the script's state in the given language.
 func (l ligne) EtatLibelle(langue string) string { return libelle(langue, clesEtats, l.Etat) }
 
-// PublicLibelle rend le public du script dans la langue donnée.
+// PublicLibelle returns the script's audience in the given language.
 func (l ligne) PublicLibelle(langue string) string { return libelle(langue, clesPublics, l.Public) }
 
-// element est un script d'une source active, tel que lu en base.
+// element is a script of an active source, as read from the database.
 type element struct {
 	ID, SourceID                      int64
 	Source, Chemin, Dossier, Revision string
 	Nom, Version, Manifeste, donnees  string
 }
 
-// requeteElements lit les scripts présents des sources actives ; les
-// sources viennent dans l'ordre de leur page de réglages.
+// requeteElements reads the present scripts of the active sources; the
+// sources come in the order of their settings page.
 const requeteElements = `SELECT e.id, s.id, s.nom, e.chemin, e.revision, IFNULL(e.nom, ''), IFNULL(e.version, ''),
 		IFNULL(e.manifeste, ''), IFNULL(e.donnees, '')
 	FROM source_elements e JOIN sources s ON s.id = e.source_id
@@ -85,7 +84,8 @@ func scannerElement(sc interface{ Scan(...any) error }) (element, error) {
 	return e, err
 }
 
-// lireElement rend le script id d'une source active, ErrIntrouvable sinon.
+// lireElement returns script id of an active source, ErrIntrouvable
+// otherwise.
 func lireElement(ctx context.Context, d *app.Deps, id int64) (element, error) {
 	e, err := scannerElement(d.DB.QueryRowContext(ctx, requeteElements+` AND e.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) || err == nil && e.donnees == "" {
@@ -95,7 +95,7 @@ func lireElement(ctx context.Context, d *app.Deps, id int64) (element, error) {
 }
 
 func importerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	// Lecture en mémoire, bornée : ni fichier temporaire, ni /tmp.
+	// In-memory read, bounded: neither a temporary file nor /tmp.
 	r.Body = http.MaxBytesReader(w, r.Body, TailleMaxArchive+64<<10)
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -147,33 +147,33 @@ func importerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/scripts/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
-// vueDetail est la donnée de la page détail. Source n'est rempli que pour
-// un élément de source.
+// vueDetail is the data of the detail page. Source is only filled for a
+// source element.
 type vueDetail struct {
 	Script    ligne
 	Manifeste Manifeste
 	Source    *element
-	// Retour : la liste, au dossier du script ; Origine, son libellé.
+	// Retour: the list, at the script's folder; Origine, its label.
 	Retour, Origine string
-	// Publication : signature et publications d'un script du hub (nil pour
-	// un élément de source).
+	// Publication: signature and publications of a hub script (nil for a
+	// source element).
 	Publication *publication.EtatScript
-	// Lancer : nil si le script ne se lance pas (non signé, retiré).
+	// Lancer: nil if the script cannot be launched (unsigned, removed).
 	Lancer     *lancerSur
 	Executions []execution
 }
 
-// execution est une exécution récente du script, sur un boîtier visible.
+// execution is a recent execution of the script, on a visible box.
 type execution struct {
 	ID, Boitier, Connexion, Par, Etat string
 	BoitierID, Debut                  int64
 }
 
-// executionsMax borne les exécutions listées sur la fiche d'un script.
+// executionsMax bounds the executions listed on a script's sheet.
 const executionsMax = 20
 
-// executionsDe rend les dernières exécutions du script id sur les
-// boîtiers visibles par u.
+// executionsDe returns the last executions of script id on the boxes
+// visible to u.
 func executionsDe(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) ([]execution, error) {
 	filtre, args := auth.FiltreBoitiers(u, "b")
 	rows, err := d.DB.QueryContext(ctx, `SELECT x.id, x.boitier_id, IFNULL(b.nom, ''), IFNULL(x.connexion, ''),
@@ -199,8 +199,8 @@ func executionsDe(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64
 	return l, rows.Err()
 }
 
-// retourDe rend l'adresse de la liste au dossier du script et le libellé
-// de son emplacement.
+// retourDe returns the address of the list at the script's folder and the
+// label of its location.
 func retourDe(r *http.Request, f vueDetail) (string, string) {
 	e := emplacement{Racine: racineDe(f.Script), Chemin: f.Script.Dossier}
 	return e.lien(false), f.Script.Origine(i18n.LangueDe(r.Context()))
@@ -258,7 +258,7 @@ func detail(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ui.Afficher(w, r, pages, "detail", ui.Page{Titre: f.Script.Nom, Nav: "scripts", Donnees: f})
 }
 
-// detailSource rend la fiche d'un script d'une source active.
+// detailSource renders the sheet of a script of an active source.
 func detailSource(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -289,7 +289,7 @@ func afficherSource(w http.ResponseWriter, r *http.Request, d *app.Deps, id int6
 	ui.Afficher(w, r, pages, "detail", ui.Page{Code: code, Titre: f.Script.Nom, Nav: "scripts", Donnees: f, Message: message})
 }
 
-// copierHTTP copie un script de source dans les scripts du hub.
+// copierHTTP copies a source script into the hub's scripts.
 func copierHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -317,8 +317,8 @@ func copierHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/scripts/"+strconv.FormatInt(nouveau, 10), http.StatusSeeOther)
 }
 
-// retirerHTTP retire un script du catalogue ; sa ligne et son archive
-// restent.
+// retirerHTTP removes a script from the catalog; its row and its archive
+// stay.
 func retirerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -345,7 +345,7 @@ func retirerHTTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		if err := journal.Ecrire(r.Context(), d.DB, &u.ID, u.Nom, nil, "scripts.audit.retired", nom+" "+version); err != nil {
 			log.Printf("scripts: journal : %v", err)
 		}
-		// Un script retiré quitte la liste des boîtiers.
+		// A removed script leaves the boxes' list.
 		publication.Pousser(r.Context(), d)
 	}
 	http.Redirect(w, r, "/scripts/"+strconv.FormatInt(id, 10), http.StatusSeeOther)

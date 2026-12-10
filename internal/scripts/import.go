@@ -19,40 +19,40 @@ import (
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
-// Le manifeste vit dans internal/manifeste, paquet pur partagé avec
-// l'agent ; ces alias gardent les noms connus du hub.
+// The manifest lives in internal/manifeste, a pure package shared with the
+// agent; these aliases keep the names known to the hub.
 type (
 	Manifeste = manifeste.Manifeste
 	Parametre = manifeste.Parametre
 	Textes    = manifeste.Textes
 )
 
-// LireManifeste lit et valide un relais.yaml (manifeste.Lire).
+// LireManifeste reads and validates a relais.yaml (manifeste.Lire).
 func LireManifeste(b []byte) (Manifeste, error) { return manifeste.Lire(b) }
 
-// TailleMaxArchive est la taille maximale d'un .zip importé.
+// TailleMaxArchive is the maximum size of an imported .zip.
 const TailleMaxArchive = 20 << 20
 
-// Bornes d'une archive, contre les bombes de décompression. Variables pour
-// les tests.
+// Bounds of an archive, against decompression bombs. Variables for the
+// tests.
 var (
 	maxEntrees           = 1000
 	maxDecompresse int64 = 100 << 20
 	maxManifeste   int64 = 256 << 10
 )
 
-// slugMax est la longueur maximale d'un identifiant de script (motif du
-// magasin des boîtiers).
+// slugMax is the maximum length of a script identifier (pattern of the
+// boxes' store).
 const slugMax = 64
 
-// versionDefaut est la version d'un script dont le manifeste n'en donne pas.
+// versionDefaut is the version of a script whose manifest gives none.
 const versionDefaut = "0.1.0"
 
-// ErrExiste signale un script déjà importé dans la même version.
+// ErrExiste signals a script already imported in the same version.
 var ErrExiste = errors.New("ce script existe déjà dans cette version")
 
-// ErrArchive signale une archive refusée ; son message, en français, est
-// traduit à l'affichage (Erreurs).
+// ErrArchive signals a refused archive; its message, in French, is
+// translated at display (Erreurs).
 type ErrArchive struct{ Err error }
 
 func (e *ErrArchive) Error() string { return e.Err.Error() }
@@ -62,16 +62,16 @@ func refus(format string, a ...any) error {
 	return &ErrArchive{fmt.Errorf(format, a...)}
 }
 
-// Importer valide une archive .zip de script, la stocke chiffrée dans
-// <Donnees>/scripts/<id>.zip.rlv et crée le script à l'état brouillon.
-// parID est l'utilisateur qui importe (0 = système). Rend ErrExiste si le
-// même slug existe dans la même version, *ErrArchive si l'archive est refusée.
+// Importer validates a script .zip archive, stores it encrypted in
+// <Donnees>/scripts/<id>.zip.rlv and creates the script in draft state.
+// parID is the importing user (0 = system). Returns ErrExiste if the same
+// slug exists in the same version, *ErrArchive if the archive is refused.
 func Importer(ctx context.Context, d *app.Deps, archive io.ReaderAt, taille int64, parID int64) (int64, error) {
 	return importerDe(ctx, d, archive, taille, parID, provenance{})
 }
 
-// provenance est l'élément de source d'où vient une copie ; la valeur
-// zéro est un import.
+// provenance is the source element a copy comes from; the zero value is
+// an import.
 type provenance struct {
 	ElementID       int64
 	Source, Dossier string
@@ -106,8 +106,8 @@ func importerDe(ctx context.Context, d *app.Deps, archive io.ReaderAt, taille in
 	if slug == "" {
 		return 0, refus("nom : aucun identifiant n'en est tiré")
 	}
-	// Les boîtiers refusent un identifiant de plus de 64 caractères : le
-	// refuser ici plutôt qu'à la signature.
+	// The boxes refuse an identifier of more than 64 characters: refuse it
+	// here rather than at signing.
 	if len(slug) > slugMax {
 		return 0, refus("nom : identifiant %q de plus de %d caractères", slug, slugMax)
 	}
@@ -176,16 +176,16 @@ func importerDe(ctx context.Context, d *app.Deps, archive io.ReaderAt, taille in
 	return id, nil
 }
 
-// ErrIntrouvable signale un script ou un élément de source inconnu, ou
-// d'une source désactivée.
+// ErrIntrouvable signals an unknown script or source element, or one from
+// a disabled source.
 var ErrIntrouvable = errors.New("script introuvable")
 
-// CopierSource importe le script id d'une source active, tel quel, comme
-// un script ordinaire rangé dans le dossier qu'il a dans sa source. Mêmes
-// erreurs qu'Importer, plus ErrIntrouvable.
+// CopierSource imports script id of an active source, as is, as an
+// ordinary script filed in the folder it has in its source. Same errors
+// as Importer, plus ErrIntrouvable.
 //
-// Les données de l'élément sont lues ici et non par sources.Ouvrir : le
-// paquet sources valide les manifestes avec ce paquet-ci.
+// The element's data are read here and not by sources.Ouvrir: the sources
+// package validates the manifests with this package.
 func CopierSource(ctx context.Context, d *app.Deps, elementID int64, parID int64) (int64, error) {
 	e, err := lireElement(ctx, d, elementID)
 	if err != nil {
@@ -208,9 +208,9 @@ func CopierSource(ctx context.Context, d *app.Deps, elementID int64, parID int64
 		provenance{ElementID: e.ID, Source: e.Source, Dossier: e.Dossier})
 }
 
-// verifier contrôle chaque entrée de l'archive (chemin, type, nombre,
-// taille réellement décompressée) et rend le dossier racine ("" si les
-// fichiers sont à plat) et le contenu de relais.yaml.
+// verifier checks each entry of the archive (path, type, number, actually
+// decompressed size) and returns the root folder ("" if the files are
+// flat) and the content of relais.yaml.
 func verifier(z *zip.Reader) (string, []byte, error) {
 	if len(z.File) > maxEntrees {
 		return "", nil, refus("archive de plus de %d fichiers", maxEntrees)
@@ -271,8 +271,8 @@ func verifier(z *zip.Reader) (string, []byte, error) {
 	return racine, manifeste, nil
 }
 
-// dossierRacine rend le dossier unique qui contient tous les fichiers, ou
-// "" si des fichiers sont à la racine de l'archive.
+// dossierRacine returns the single folder that contains all the files, or
+// "" if files are at the root of the archive.
 func dossierRacine(z *zip.Reader) (string, error) {
 	racines := map[string]bool{}
 	aPlat := false
@@ -306,8 +306,8 @@ func contient(z *zip.Reader, nom string) bool {
 	return false
 }
 
-// ecrireChiffre chiffre src dans <Donnees>/chemin, par un fichier
-// temporaire du même dossier renommé à la fin.
+// ecrireChiffre encrypts src into <Donnees>/chemin, through a temporary
+// file in the same folder renamed at the end.
 func ecrireChiffre(d *app.Deps, chemin string, src io.Reader) (err error) {
 	final := filepath.Join(d.Cfg.Donnees, chemin)
 	if err := os.MkdirAll(filepath.Dir(final), 0o700); err != nil {
@@ -351,7 +351,7 @@ var sansAccent = strings.NewReplacer(
 	"ç", "c", "ñ", "n", "ÿ", "y", "œ", "oe", "æ", "ae",
 )
 
-// normaliser rend un slug : minuscules, [a-z0-9-], tirets non répétés.
+// normaliser returns a slug: lowercase, [a-z0-9-], dashes not repeated.
 func normaliser(s string) string {
 	s = sansAccent.Replace(strings.ToLower(s))
 	var b strings.Builder

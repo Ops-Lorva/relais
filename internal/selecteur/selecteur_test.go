@@ -13,9 +13,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// preparer : 20 sites « Magasin 01 » à « Magasin 20 », 3 sites « Agence »,
-// groupes Région Est (Magasin 01 à 05), Agences (les trois agences) et
-// Ancien (archivé, Magasin 06).
+// preparer: 20 sites "Magasin 01" to "Magasin 20", 3 "Agence" sites,
+// groups Région Est (Magasin 01 to 05), Agences (the three agencies) and
+// Ancien (archived, Magasin 06).
 func preparer(t *testing.T) *app.Deps {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -33,7 +33,7 @@ func preparer(t *testing.T) *app.Deps {
 	for s := 21; s <= 23; s++ {
 		exec(t, d, `INSERT INTO groupe_sites (groupe_id, site_id, ajoute_le) VALUES (2, ?, 0)`, s)
 	}
-	// Un site sorti du groupe ne compte plus.
+	// A site taken out of the group no longer counts.
 	exec(t, d, `INSERT INTO groupe_sites (groupe_id, site_id, ajoute_le, retire_le) VALUES (1, 7, 0, 1)`)
 	exec(t, d, `INSERT INTO groupe_sites (groupe_id, site_id, ajoute_le) VALUES (3, 6, 0)`)
 	return d
@@ -66,7 +66,7 @@ func TestRechercheLimite8(t *testing.T) {
 	if l[0].Nom != "Magasin 01" || l[7].Nom != "Magasin 08" {
 		t.Errorf("ordre : %v", noms(l))
 	}
-	// Groupes d'abord, puis sites ; un groupe archivé n'est jamais proposé.
+	// Groups first, then sites; an archived group is never offered.
 	l, _, err = Chercher(context.Background(), d, "gs", "", Selection{})
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestRechercheLimite8(t *testing.T) {
 	if slices.Contains(noms(l), "Ancien") {
 		t.Error("groupe archivé proposé")
 	}
-	// Types : g seuls, s seuls.
+	// Types: g only, s only.
 	l, _, _ = Chercher(context.Background(), d, "g", "", Selection{})
 	if len(l) != 2 {
 		t.Errorf("types g : %v", noms(l))
@@ -89,7 +89,7 @@ func TestRechercheLimite8(t *testing.T) {
 	if len(l) != 3 || l[0].Groupe {
 		t.Errorf("types s : %v", noms(l))
 	}
-	// Recherche sans tenir compte de la casse, accents compris.
+	// Case-insensitive search, accents included.
 	l, _, _ = Chercher(context.Background(), d, "g", "RÉGION", Selection{})
 	if len(l) != 1 {
 		t.Errorf("casse : %v", noms(l))
@@ -102,8 +102,8 @@ func TestRechercheVia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Magasin 01 à 09 sauf 08 (déjà choisi) : 8 résultats, rien en reste ;
-	// le groupe choisi n'est plus proposé.
+	// Magasin 01 to 09 except 08 (already chosen): 8 results, nothing
+	// remaining; the chosen group is no longer offered.
 	if len(l) != 8 || reste != 0 {
 		t.Fatalf("%d résultats, reste %d : %v", len(l), reste, noms(l))
 	}
@@ -132,7 +132,7 @@ func TestCouverts(t *testing.T) {
 		{Selection{Sites: []int64{1, 2, 9}}, 3},
 		{Selection{Groupes: []int64{1}}, 5},
 		{Selection{Groupes: []int64{1, 2}, Sites: []int64{1, 9}}, 9},
-		{Selection{Groupes: []int64{3}}, 0}, // archivé
+		{Selection{Groupes: []int64{3}}, 0}, // archived
 	} {
 		n, err := Couverts(ctx, d, c.sel)
 		if err != nil {
@@ -166,7 +166,7 @@ func TestAppliquer(t *testing.T) {
 	d := preparer(t)
 	ctx := context.Background()
 	sel := Selection{Sites: []int64{2, 9}}
-	// Ajouter un groupe retire de la liste directe les sites qu'il couvre.
+	// Adding a group removes from the direct list the sites it covers.
 	sel, err := Appliquer(ctx, d, sel, "+g1")
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +179,7 @@ func TestAppliquer(t *testing.T) {
 	if !slices.Equal(sel.Sites, []int64{9, 12}) {
 		t.Errorf("après +s12 deux fois : %+v", sel)
 	}
-	// Un site couvert par un groupe choisi ne s'ajoute pas.
+	// A site covered by a chosen group is not added.
 	sel, _ = Appliquer(ctx, d, sel, "+s3")
 	if slices.Contains(sel.Sites, 3) {
 		t.Errorf("site couvert ajouté : %+v", sel)
@@ -205,7 +205,7 @@ func TestLire(t *testing.T) {
 	if !slices.Equal(sel.Groupes, []int64{2}) || !slices.Equal(sel.Sites, []int64{5, 7}) || action != "+s9" || q != "mag" {
 		t.Errorf("%+v %q %q", sel, action, q)
 	}
-	// Une action d'un autre sélecteur ne vise pas celui-ci.
+	// An action of another selector does not target this one.
 	if _, action, _ := Lire(r, "autre"); action != "" {
 		t.Errorf("action d'un autre sélecteur : %q", action)
 	}
@@ -227,7 +227,7 @@ func TestConstruire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Groupe archivé et inconnus écartés.
+	// Archived group and unknown ones set aside.
 	if len(s.Groupes) != 1 || s.Groupes[0].Nom != "Région Est" || s.Groupes[0].Sites != 5 {
 		t.Errorf("groupes : %+v", s.Groupes)
 	}
@@ -245,9 +245,9 @@ func TestConstruire(t *testing.T) {
 	}
 }
 
-// TestSiteParDefautSelonLeSelecteur : le site par défaut (Bureau) n'est
-// jamais proposé ni ajouté dans l'accès des utilisateurs (« gs », ouvert à
-// tous) ; une cible de publication (« gsd ») le propose et le retient.
+// TestSiteParDefautSelonLeSelecteur: the default site (Bureau) is never
+// offered nor added in the users' access ("gs", open to everyone); a
+// publication target ("gsd") offers and retains it.
 func TestSiteParDefautSelonLeSelecteur(t *testing.T) {
 	d := preparer(t)
 	ctx := context.Background()

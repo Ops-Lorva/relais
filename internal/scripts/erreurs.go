@@ -5,10 +5,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
-// ErreursManifeste : fautes d'un relais.yaml (manifeste.Lire,
-// RolesRetires), traduites à l'affichage ; les sources s'en servent aussi.
-// Les listes fermées (roles, familles), au format générique, viennent en
-// dernier.
+// ErreursManifeste: faults of a relais.yaml (manifeste.Lire,
+// RolesRetires), translated at display; the sources use it too. The
+// closed lists (roles, familles), in the generic format, come last.
 var ErreursManifeste = []i18n.Erreur{
 	{Format: manifeste.FauteIllisible, Cle: "scripts.manifest.unreadable"},
 	{Format: manifeste.FauteNom, Cle: "scripts.manifest.name"},
@@ -30,8 +29,8 @@ var ErreursManifeste = []i18n.Erreur{
 	{Format: manifeste.FauteListeDouble, Cle: "scripts.manifest.list_duplicate"},
 }
 
-// erreursImport : refus d'une archive importée (refus), même texte que
-// dans le code d'import.
+// erreursImport: refusals of an imported archive (refus), same text as in
+// the import code.
 var erreursImport = []i18n.Erreur{
 	{Format: "archive de plus de %d Mio une fois décompressée", Cle: "scripts.archive.uncompressed_too_large"},
 	{Format: "archive de plus de %d Mio", Cle: "scripts.archive.too_large"},
@@ -49,5 +48,5 @@ var erreursImport = []i18n.Erreur{
 	{Format: "archive vide", Cle: "scripts.archive.empty"},
 }
 
-// Erreurs traduit les refus d'import d'un script, gardés en français.
+// Erreurs translates the refusals to import a script, kept in French.
 var Erreurs = i18n.NouvellesErreurs(erreursImport, ErreursManifeste)

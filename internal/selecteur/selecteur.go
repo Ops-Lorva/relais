@@ -1,16 +1,16 @@
-// Package selecteur tient la logique du sélecteur de sites et de groupes
-// (gabarit selecteur de internal/ui) : recherche bornée, sites couverts,
-// ajout et retrait. Il sert la fiche utilisateur, la fiche groupe, le
-// formulaire de site et la cible de publication d'un script ; il
-// interroge la base directement et n'importe aucun paquet de
-// fonctionnalité, pour que chacun puisse l'utiliser sans cycle.
+// Package selecteur holds the logic of the sites and groups selector
+// (selecteur template of internal/ui): bounded search, covered sites,
+// adding and removing. It serves the user sheet, the group sheet, the
+// site form and the publication target of a script; it queries the
+// database directly and imports no feature package, so that each can use
+// it without a cycle.
 //
-// La sélection voyage dans le formulaire de la page : champs cachés
-// <nom>.g et <nom>.s (un par groupe ou site choisi), recherche <nom>.q.
-// Sans JS, chaque bouton du sélecteur soumet le formulaire avec
-// pk=<nom>:<action> (« ? » chercher, « +g3 » ajouter le groupe 3, « -s4 »
-// retirer le site 4) : la page se réaffiche sans rien enregistrer. Avec
-// JS (selecteur.js), les mêmes actions passent par GET /sites/search.
+// The selection travels in the page's form: hidden fields <nom>.g and
+// <nom>.s (one per chosen group or site), search <nom>.q. Without JS,
+// each selector button submits the form with pk=<nom>:<action> ("?"
+// search, "+g3" add group 3, "-s4" remove site 4): the page is
+// redisplayed without recording anything. With JS (selecteur.js), the
+// same actions go through GET /sites/search.
 package selecteur
 
 import (
@@ -24,24 +24,24 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// Limite est le nombre de sites (et de groupes) proposés à la fois.
+// Limite is the number of sites (and groups) offered at once.
 const Limite = 8
 
-// Selection est ce qu'un sélecteur retient : groupes et sites directs.
+// Selection is what a selector retains: groups and direct sites.
 type Selection struct {
 	Groupes, Sites []int64
 }
 
-// Element est un groupe ou un site retenu, avec son nom ; Sites : nombre
-// de sites d'un groupe.
+// Element is a retained group or site, with its name; Sites: number of
+// sites of a group.
 type Element struct {
 	ID    int64
 	Nom   string
 	Sites int
 }
 
-// Resultat est une proposition de la recherche. Via : nom du groupe
-// retenu qui couvre déjà le site (il ne s'ajoute pas).
+// Resultat is a search proposal. Via: name of the retained group that
+// already covers the site (it is not added).
 type Resultat struct {
 	Groupe bool
 	ID     int64
@@ -50,28 +50,28 @@ type Resultat struct {
 	Via    string
 }
 
-// Selecteur est la donnée du gabarit selecteur.
+// Selecteur is the data of the selecteur template.
 type Selecteur struct {
-	// Nom préfixe les champs du formulaire ; Types : « gs », « g » ou
-	// « s », et « gsd » qui propose aussi le site par défaut (cible de
-	// publication ; jamais dans un accès, il est ouvert à tous).
+	// Nom prefixes the form's fields; Types: "gs", "g" or "s", and "gsd"
+	// which also offers the default site (publication target; never in an
+	// access, it is open to everyone).
 	Nom, Types string
 	Groupes    []Element
 	Sites      []Element
 	Couverts   int
-	// Q, Ouvert, Resultats, Reste : recherche rendue par le serveur (sans
-	// JS, ou fragment de /sites/search).
+	// Q, Ouvert, Resultats, Reste: search rendered by the server (without JS,
+	// or fragment of /sites/search).
 	Q         string
 	Ouvert    bool
 	Resultats []Resultat
 	Reste     int
 }
 
-// AvecGroupes et AvecSites disent ce que le sélecteur propose.
+// AvecGroupes and AvecSites say what the selector offers.
 func (s Selecteur) AvecGroupes() bool { return strings.Contains(s.Types, "g") }
 func (s Selecteur) AvecSites() bool   { return strings.Contains(s.Types, "s") }
 
-// Selection rend la sélection retenue (éléments connus seulement).
+// Selection returns the retained selection (known elements only).
 func (s Selecteur) Selection() Selection {
 	var sel Selection
 	for _, g := range s.Groupes {
@@ -83,10 +83,10 @@ func (s Selecteur) Selection() Selection {
 	return sel
 }
 
-// Deja rend la sélection retenue sous la forme de Selection.Deja.
+// Deja returns the retained selection in the form of Selection.Deja.
 func (s Selecteur) Deja() string { return s.Selection().Deja() }
 
-// Deja rend la sélection en une chaîne « g1,g4,s7 » (paramètre deja de
+// Deja returns the selection as a "g1,g4,s7" string (deja parameter of
 // /sites/search).
 func (s Selection) Deja() string {
 	var l []string
@@ -99,11 +99,11 @@ func (s Selection) Deja() string {
 	return strings.Join(l, ",")
 }
 
-// maxElements borne une sélection lue d'une requête.
+// maxElements bounds a selection read from a request.
 const maxElements = 10000
 
-// LireDeja lit une chaîne de Selection.Deja ; ce qui est illisible est
-// ignoré, les doublons retirés.
+// LireDeja reads a Selection.Deja string; what is unreadable is ignored,
+// duplicates removed.
 func LireDeja(v string) Selection {
 	var sel Selection
 	for i, x := range strings.Split(v, ",") {
@@ -139,9 +139,8 @@ func ajouter(l []int64, id int64) []int64 {
 	return append(l, id)
 }
 
-// Lire lit dans le formulaire posté la sélection du sélecteur nom, son
-// action (« ? », « +g3 », « -s4 » ; "" si pk ne le vise pas) et sa
-// recherche.
+// Lire reads in the posted form the selection of selector nom, its action
+// ("?", "+g3", "-s4"; "" if pk does not target it) and its search.
 func Lire(r *http.Request, nom string) (sel Selection, action, q string) {
 	r.ParseForm()
 	for i, v := range r.PostForm[nom+".g"] {
@@ -160,7 +159,7 @@ func Lire(r *http.Request, nom string) (sel Selection, action, q string) {
 	return sel, action, strings.TrimSpace(r.PostFormValue(nom + ".q"))
 }
 
-// Types rend les types proposés, « gs » si t n'est pas reconnu.
+// Types returns the offered types, "gs" if t is not recognised.
 func Types(t string) string {
 	switch t {
 	case "g", "s", "gsd":
@@ -169,11 +168,11 @@ func Types(t string) string {
 	return "gs"
 }
 
-// avecDefaut dit si les types proposent le site par défaut.
+// avecDefaut says whether the types offer the default site.
 func avecDefaut(types string) bool { return strings.Contains(types, "d") }
 
-// filtreDefaut rend la condition SQL sur sites qui écarte le site par
-// défaut, sauf si les types le proposent.
+// filtreDefaut returns the SQL condition on sites that rules out the
+// default site, unless the types offer it.
 func filtreDefaut(types string) string {
 	if avecDefaut(types) {
 		return "1"
@@ -181,17 +180,17 @@ func filtreDefaut(types string) string {
 	return "par_defaut = 0"
 }
 
-// Appliquer applique l'action a à sel : « +gN » ajoute un groupe en cours
-// et retire de la liste directe les sites qu'il couvre ; « +sN » ajoute
-// un site existant qu'aucun groupe retenu ne couvre (jamais le site par
-// défaut, ouvert à tous) ; « -gN », « -sN » retirent. Toute autre action
-// laisse sel tel quel.
+// Appliquer applies action a to sel: "+gN" adds a current group and
+// removes from the direct list the sites it covers; "+sN" adds an
+// existing site that no retained group covers (never the default site,
+// open to everyone); "-gN", "-sN" remove. Any other action leaves sel as
+// is.
 func Appliquer(ctx context.Context, d *app.Deps, sel Selection, a string) (Selection, error) {
 	return AppliquerTypes(ctx, d, "gs", sel, a)
 }
 
-// AppliquerTypes est Appliquer pour un sélecteur de types donnés : avec
-// « gsd », « +sN » accepte aussi le site par défaut.
+// AppliquerTypes is Appliquer for a selector of given types: with "gsd",
+// "+sN" also accepts the default site.
 func AppliquerTypes(ctx context.Context, d *app.Deps, types string, sel Selection, a string) (Selection, error) {
 	if len(a) < 3 || (a[0] != '+' && a[0] != '-') {
 		return sel, nil
@@ -237,7 +236,7 @@ func groupeEnCours(ctx context.Context, d *app.Deps, id int64) bool {
 	return n > 0
 }
 
-// jsonIDs rend les identifiants en tableau JSON, pour json_each.
+// jsonIDs returns the identifiers as a JSON array, for json_each.
 func jsonIDs(l []int64) string {
 	if l == nil {
 		l = []int64{}
@@ -246,7 +245,7 @@ func jsonIDs(l []int64) string {
 	return string(b)
 }
 
-// sitesDesGroupes rend les sites des groupes en cours donnés.
+// sitesDesGroupes returns the sites of the given current groups.
 func sitesDesGroupes(ctx context.Context, d *app.Deps, groupes []int64) (map[int64]bool, error) {
 	m := map[int64]bool{}
 	if len(groupes) == 0 {
@@ -268,8 +267,8 @@ func sitesDesGroupes(ctx context.Context, d *app.Deps, groupes []int64) (map[int
 	return m, rows.Err()
 }
 
-// Couverts rend le nombre de sites distincts couverts par la sélection :
-// sites directs existants et sites des groupes en cours.
+// Couverts returns the number of distinct sites covered by the selection:
+// existing direct sites and sites of the current groups.
 func Couverts(ctx context.Context, d *app.Deps, sel Selection) (int, error) {
 	var n int
 	err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM (
@@ -279,14 +278,14 @@ func Couverts(ctx context.Context, d *app.Deps, sel Selection) (int, error) {
 	return n, err
 }
 
-// plier rend s comparable sans tenir compte de la casse.
+// plier returns s comparable regardless of case.
 func plier(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
-// Chercher rend les propositions pour q selon les types : groupes en
-// cours puis sites dont le nom contient q (hors site par défaut, sauf
-// types « gsd »), Limite
-// de chaque au plus, hors sélection ; reste est le nombre de propositions au-delà. Un site couvert
-// par un groupe retenu porte Via.
+// Chercher returns the proposals for q according to the types: current
+// groups then sites whose name contains q (except the default site,
+// unless types "gsd"), Limite
+// of each at most, outside the selection; reste is the number of proposals beyond. A site covered
+// by a retained group carries Via.
 func Chercher(ctx context.Context, d *app.Deps, types, q string, sel Selection) (l []Resultat, reste int, err error) {
 	types, q = Types(types), plier(q)
 	if strings.Contains(types, "g") {
@@ -355,8 +354,8 @@ func Chercher(ctx context.Context, d *app.Deps, types, q string, sel Selection) 
 	return l, reste, rows.Err()
 }
 
-// groupes rend les groupes en cours (filtre SQL sur g), avec leur nombre
-// de sites, par nom.
+// groupes returns the current groups (SQL filter on g), with their number
+// of sites, by name.
 func groupes(ctx context.Context, d *app.Deps, filtre string, args ...any) ([]Element, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT g.id, g.nom, (SELECT COUNT(*) FROM groupe_sites_en_cours s WHERE s.groupe_id = g.id)
 		FROM groupes_en_cours g`+filtre+` ORDER BY g.nom COLLATE NOCASE, g.id`, args...)
@@ -375,9 +374,9 @@ func groupes(ctx context.Context, d *app.Deps, filtre string, args ...any) ([]El
 	return l, rows.Err()
 }
 
-// Construire rend le sélecteur nom (types t) qui retient sel : noms des
-// groupes en cours et des sites existants (le reste est écarté), sites
-// couverts.
+// Construire returns selector nom (types t) that retains sel: names of the
+// current groups and of the existing sites (the rest is set aside),
+// covered sites.
 func Construire(ctx context.Context, d *app.Deps, nom, t string, sel Selection) (Selecteur, error) {
 	s := Selecteur{Nom: nom, Types: Types(t)}
 	var err error
@@ -408,7 +407,7 @@ func Construire(ctx context.Context, d *app.Deps, nom, t string, sel Selection) 
 	return s, err
 }
 
-// Ouvrir pose sur s la recherche q rendue par le serveur.
+// Ouvrir sets on s the search q rendered by the server.
 func (s *Selecteur) Ouvrir(ctx context.Context, d *app.Deps, q string) error {
 	var err error
 	s.Q, s.Ouvert = q, true

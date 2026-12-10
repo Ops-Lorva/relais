@@ -12,9 +12,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// arborescence rend le catalogue de test complété : « Mes scripts » porte
-// Reset ports PoE et une copie de Diagnostic (cisco/ios) ; Atelier porte
-// Diagnostic, Récupérer la config et Ping étendu ; Relais porte Créer un
+// arborescence returns the completed test catalog: "Mes scripts" carries
+// Reset ports PoE and a copy of Diagnostic (cisco/ios); Atelier carries
+// Diagnostic, Récupérer la config and Ping étendu; Relais carries Créer un
 // VLAN.
 func arborescence(t *testing.T) (d *app.Deps, admin, tech *app.Utilisateur, atelier, relais int64) {
 	t.Helper()
@@ -36,7 +36,8 @@ func arborescence(t *testing.T) (d *app.Deps, admin, tech *app.Utilisateur, atel
 
 var reLigne = regexp.MustCompile(`<tr data-sel="[^"]*" data-href="[^"]*" data-t="[^"]*" tabindex="0"[^>]*>\s*<td><a class="rl" href="[^"]*">([^<]*)</a>`)
 
-// visibles rend les noms des scripts affichés (lignes sans hidden).
+// visibles returns the names of the displayed scripts (rows without
+// hidden).
 func visibles(corps string) []string {
 	var noms []string
 	for _, m := range reLigne.FindAllStringSubmatch(corps, -1) {
@@ -49,7 +50,8 @@ func visibles(corps string) []string {
 	return noms
 }
 
-// compte rend le nombre affiché à côté du lien de l'arbre, -1 s'il manque.
+// compte returns the number displayed next to the tree link, -1 if
+// missing.
 func compte(corps, lien string) int {
 	m := regexp.MustCompile(`href="` + regexp.QuoteMeta(strings.ReplaceAll(lien, "&", "&amp;")) +
 		`"[^>]*>[^<]*<small>(\d+)</small>`).FindStringSubmatch(corps)
@@ -60,8 +62,8 @@ func compte(corps, lien string) int {
 	return n
 }
 
-// TestCatalogueArbreUnique : un seul arbre, Tout, Mes scripts et chaque
-// source active avec ses dossiers, comptes compris ; par défaut, tout.
+// TestCatalogueArbreUnique: a single tree, Tout, Mes scripts and each
+// active source with its folders, counts included; by default, everything.
 func TestCatalogueArbreUnique(t *testing.T) {
 	d, _, tech, atelier, relais := arborescence(t)
 	a, r := strconv.FormatInt(atelier, 10), strconv.FormatInt(relais, 10)
@@ -108,15 +110,15 @@ func TestCatalogueArbreUnique(t *testing.T) {
 	if v := visibles(obtenir(d, "/scripts?o=mine&path=cisco", tech).Body.String()); !slices.Equal(v, []string{"Diagnostic"}) {
 		t.Errorf("Mes scripts › cisco : %q", v)
 	}
-	// Un nœud inconnu revient à Tout.
+	// An unknown node falls back to Tout.
 	if v := visibles(obtenir(d, "/scripts?o=999", tech).Body.String()); len(v) != 6 {
 		t.Errorf("nœud inconnu : %q", v)
 	}
 }
 
-// TestCatalogueRecherche : la recherche ignore accents et casse, porte sur
-// le nom, le slug, la description et la compatibilité, dans le nœud ;
-// les puces filtrent le public.
+// TestCatalogueRecherche: the search ignores accents and case, covers the
+// name, the slug, the description and the compatibility, within the node;
+// the chips filter the audience.
 func TestCatalogueRecherche(t *testing.T) {
 	d, _, tech, atelier, _ := arborescence(t)
 	a := strconv.FormatInt(atelier, 10)
@@ -153,16 +155,15 @@ func TestCatalogueRecherche(t *testing.T) {
 	if v := visibles(obtenir(d, "/scripts?p=publies", tech).Body.String()); len(v) != 0 {
 		t.Errorf("publiés : %q", v)
 	}
-	// Une recherche hostile ressort échappée.
+	// A hostile search comes out escaped.
 	corps = obtenir(d, `/scripts?q=%22%3E%3Cimg+src%3Dx%3E`, tech).Body.String()
 	if strings.Contains(corps, `"><img src=x>`) {
 		t.Error("recherche non échappée")
 	}
 }
 
-// TestPanneauScript : ?sel= ouvre le panneau du script ; « Lancer sur »
-// n'est proposé que pour un script signé du hub ; une valeur inconnue
-// n'ouvre rien.
+// TestPanneauScript: ?sel= opens the script's panel; "Lancer sur" is only
+// offered for a signed hub script; an unknown value opens nothing.
 func TestPanneauScript(t *testing.T) {
 	d, admin, tech, _, _ := arborescence(t)
 	var id int64

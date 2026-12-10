@@ -149,8 +149,8 @@ func TestImporterAPlat(t *testing.T) {
 	}
 }
 
-// TestSlugTropLong : un identifiant de plus de 64 caractères, que les
-// boîtiers refuseraient, est refusé dès l'import ; 64 passe.
+// TestSlugTropLong: an identifier of more than 64 characters, which the
+// boxes would refuse, is refused from import; 64 goes through.
 func TestSlugTropLong(t *testing.T) {
 	d := apptest.Deps(t)
 	long := strings.Repeat("a", 65)
@@ -217,8 +217,8 @@ func TestSansExecutable(t *testing.T) {
 	}
 }
 
-// TestExecutableParDefaut : sans « executable », run.sh s'il est dans
-// l'archive ; sinon l'archive est refusée en le nommant.
+// TestExecutableParDefaut: without "executable", run.sh if it is in the
+// archive; otherwise the archive is refused, naming it.
 func TestExecutableParDefaut(t *testing.T) {
 	d := apptest.Deps(t)
 	sans := strings.Replace(manifestePoE, "executable: run.sh\n", "", 1)
@@ -286,13 +286,13 @@ func TestBombe(t *testing.T) {
 	t.Cleanup(func() { maxDecompresse = vieux })
 	gros := strings.Repeat("0", 2<<20)
 
-	// Taille annoncée honnête.
+	// Honest announced size.
 	_, err := importer(t, d, archive(t, entree{"relais.yaml", manifestePoE}, entree{"run.sh", gros}), 0)
 	if err == nil || !strings.Contains(err.Error(), "décompress") {
 		t.Fatalf("erreur %v", err)
 	}
 
-	// Taille annoncée mensongère : le contenu réel compte.
+	// Lying announced size: the actual content counts.
 	var b bytes.Buffer
 	z := zip.NewWriter(&b)
 	w, _ := z.Create("relais.yaml")
@@ -417,8 +417,8 @@ func TestListeEtDetail(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(corps, "Ports rallumés") || !strings.Contains(corps, "interfaces") && !strings.Contains(corps, "choix") {
 		t.Fatalf("détail : %d\n%s", w.Code, corps)
 	}
-	// Paramètres : le tableau tient dans sa carte, les libellés passent à
-	// la ligne (relais.css, table.t.souple).
+	// Parameters: the table fits in its card, the labels wrap (relais.css,
+	// table.t.souple).
 	if !strings.Contains(corps, `<table class="t souple">`) {
 		t.Error("tableau des paramètres sans retour à la ligne")
 	}
@@ -428,8 +428,9 @@ func TestListeEtDetail(t *testing.T) {
 	}
 }
 
-// TestScriptsLangues : liste, détail et messages suivent la langue de la
-// requête ; l'état et le public sont traduits, pas leur valeur stockée.
+// TestScriptsLangues: list, detail and messages follow the request's
+// language; the state and the audience are translated, not their stored
+// value.
 func TestScriptsLangues(t *testing.T) {
 	d := apptest.Deps(t)
 	admin := ajouterUtilisateur(t, d, "Bruno", "admin")
@@ -470,7 +471,7 @@ compatibilite: [IOS 15.2, IOS-XE]
 notes: Aucune modification.
 `
 
-// source déclare une source de test, active ou non.
+// source declares a test source, active or not.
 func source(t *testing.T, d *app.Deps, nom string, active bool) int64 {
 	t.Helper()
 	res, err := d.DB.Exec(`INSERT INTO sources (nom, type, url, active, revision) VALUES (?, 'archive', 'https://depot.example.test/c.tar.gz', ?, 'r1')`,
@@ -482,8 +483,8 @@ func source(t *testing.T, d *app.Deps, nom string, active bool) int64 {
 	return id
 }
 
-// elementScript ajoute à la source un script lu au chemin donné, avec ses
-// données chiffrées comme après une synchronisation.
+// elementScript adds to the source a script read at the given path, with
+// its data encrypted as after a synchronisation.
 func elementScript(t *testing.T, d *app.Deps, sourceID int64, chemin, manifeste string, z []byte) int64 {
 	t.Helper()
 	m, err := LireManifeste([]byte(manifeste))
@@ -513,9 +514,9 @@ func archiveDiagnostic(t *testing.T, version string) []byte {
 	)
 }
 
-// catalogue rend des dépendances avec Bruno (admin), Léa (technicienne),
-// un script importé, une source active et une source désactivée qui
-// portent chacune un script.
+// catalogue returns dependencies with Bruno (admin), Léa (technician), an
+// imported script, an active source and a disabled source that each carry
+// a script.
 func catalogue(t *testing.T) (d *app.Deps, admin, tech *app.Utilisateur, element, cache int64) {
 	t.Helper()
 	d = apptest.Deps(t)
@@ -615,7 +616,7 @@ func TestCopieScriptModifiable(t *testing.T) {
 		t.Errorf("journal : %q, %q", action, detail)
 	}
 
-	// Une nouvelle version importée par-dessus la copie : les deux lignes restent.
+	// A new version imported over the copy: both rows stay.
 	if _, err := importer(t, d, archiveDiagnostic(t, "1.1.0"), admin.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -624,7 +625,7 @@ func TestCopieScriptModifiable(t *testing.T) {
 	if n != 2 {
 		t.Errorf("%d versions de diagnostic, 2 attendues", n)
 	}
-	// Copier encore la même version n'écrase rien.
+	// Copying the same version again overwrites nothing.
 	if w := poster(d, "/scripts/sources/"+strconv.FormatInt(element, 10)+"/copy", admin); w.Code != http.StatusConflict {
 		t.Errorf("seconde copie : %d, 409 attendu", w.Code)
 	}
@@ -682,10 +683,10 @@ func TestRetirerScript(t *testing.T) {
 	}
 }
 
-// --- Signature et publication (internal/publication) ---
+// --- Signing and publication (internal/publication) ---
 
-// signerEtPublierEnBase pose une clé hors ligne, une signature et une
-// publication vers tout le parc, comme la page de publication.
+// signerEtPublierEnBase sets an offline key, a signature and a
+// publication to the whole fleet, like the publication page.
 func signerEtPublierEnBase(t *testing.T, d *app.Deps, id int64) {
 	t.Helper()
 	for _, q := range []string{
@@ -705,9 +706,9 @@ func signerEtPublierEnBase(t *testing.T, d *app.Deps, id int64) {
 	}
 }
 
-// TestDetailPublication : la fiche d'un script dit s'il est signé et où
-// il est publié ; l'admin y trouve « Signer et publier » et le retrait,
-// le technicien rien de cela.
+// TestDetailPublication: a script's sheet says whether it is signed and
+// where it is published; the admin finds "Signer et publier" and the
+// removal there, the technician none of that.
 func TestDetailPublication(t *testing.T) {
 	d := apptest.Deps(t)
 	admin := ajouterUtilisateur(t, d, "Bruno", "admin")
@@ -745,8 +746,8 @@ func TestDetailPublication(t *testing.T) {
 	}
 }
 
-// TestRetraitPousseListes : un script retiré du catalogue quitte aussitôt
-// la liste des boîtiers en ligne.
+// TestRetraitPousseListes: a script removed from the catalog at once
+// leaves the list of online boxes.
 func TestRetraitPousseListes(t *testing.T) {
 	d := apptest.Deps(t)
 	admin := ajouterUtilisateur(t, d, "Bruno", "admin")

@@ -8,9 +8,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// TestBoutonLancer : la fiche d'un script signé du catalogue propose
-// « Lancer sur » (choix du boîtier, puis son terminal), à l'admin comme au
-// technicien ; pas avant la signature, ni pour un script retiré.
+// TestBoutonLancer: the sheet of a signed catalog script offers
+// "Lancer sur" (choice of the box, then its terminal), to the admin as to
+// the technician; not before signing, nor for a removed script.
 func TestBoutonLancer(t *testing.T) {
 	d := apptest.Deps(t)
 	admin := ajouterUtilisateur(t, d, "Bruno", "admin")

@@ -19,40 +19,40 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Racines de l'arbre du catalogue (paramètre o) : tout, les scripts du
-// hub, ou l'identifiant d'une source.
+// Roots of the catalog tree (parameter o): everything, the hub's scripts,
+// or a source's identifier.
 const (
 	racineTout = ""
 	racineMes  = "mine"
 )
 
-// Filtres de public (paramètre p).
+// Audience filters (parameter p).
 const (
 	filtreClient     = "client"
 	filtreTechnicien = "technicien"
 	filtrePublies    = "publies"
 )
 
-// ligne est un script du catalogue : un script du hub, ou un élément de
-// source (Element vrai, ID de l'élément, sans état).
+// ligne is a catalog script: a hub script, or a source element (Element
+// true, ID of the element, without a state).
 type ligne struct {
 	ID                                 int64
 	Nom, Public, Besoin, Version, Etat string
 	Dossier                            string
-	Copie                              string // source d'une copie
+	Copie                              string // source of a copy
 	Retire                             bool
 	Element                            bool
 
 	Slug, Description, Compatibilite string
-	SourceID                         int64  // source d'un élément
-	Source                           string // nom de la source d'un élément
-	Texte                            string // texte cherché, replié
-	Cache                            bool   // hors de la recherche
+	SourceID                         int64  // source of an element
+	Source                           string // name of an element's source
+	Texte                            string // searched text, folded
+	Cache                            bool   // outside the search
 	Manifeste                        manifeste.Manifeste
 }
 
-// Sel rend la valeur du paramètre sel qui ouvre le panneau de la ligne :
-// « m<id> » pour un script du hub, « e<id> » pour un élément de source.
+// Sel returns the value of the sel parameter that opens the row's panel:
+// "m<id>" for a hub script, "e<id>" for a source element.
 func (l ligne) Sel() string {
 	if l.Element {
 		return "e" + strconv.FormatInt(l.ID, 10)
@@ -60,7 +60,7 @@ func (l ligne) Sel() string {
 	return "m" + strconv.FormatInt(l.ID, 10)
 }
 
-// Lien rend l'adresse de la fiche du script.
+// Lien returns the address of the script's sheet.
 func (l ligne) Lien() string {
 	if l.Element {
 		return "/scripts/sources/" + strconv.FormatInt(l.ID, 10)
@@ -68,8 +68,8 @@ func (l ligne) Lien() string {
 	return "/scripts/" + strconv.FormatInt(l.ID, 10)
 }
 
-// Origine rend l'emplacement du script : « Mes scripts » ou la source,
-// suivis du dossier.
+// Origine returns the script's location: "Mes scripts" or the source,
+// followed by the folder.
 func (l ligne) Origine(langue string) string {
 	o := i18n.T(langue, "scripts.sources.mine")
 	if l.Element {
@@ -81,10 +81,11 @@ func (l ligne) Origine(langue string) string {
 	return o
 }
 
-// Publie dit si le script du hub est signé, publié et non retiré.
+// Publie says whether the hub script is signed, published and not
+// removed.
 func (l ligne) Publie() bool { return !l.Element && !l.Retire && l.Etat == "publie" }
 
-// Resume rend le début de la description.
+// Resume returns the beginning of the description.
 func (l ligne) Resume() string {
 	d, _, _ := strings.Cut(l.Description, "\n")
 	if utf8.RuneCountInString(d) <= 90 {
@@ -93,7 +94,7 @@ func (l ligne) Resume() string {
 	return strings.TrimSpace(string([]rune(d)[:89])) + "…"
 }
 
-// completer lit le manifeste de la ligne et prépare sa recherche.
+// completer reads the row's manifest and prepares its search.
 func (l *ligne) completer(brut string) {
 	if m, err := LireManifeste([]byte(brut)); err == nil {
 		l.Manifeste = m
@@ -105,10 +106,10 @@ func (l *ligne) completer(brut string) {
 	l.Texte = replier(strings.Join([]string{l.Nom, l.Slug, l.Description, l.Compatibilite}, " "))
 }
 
-// replier rend s en minuscules et sans accents, pour la recherche.
+// replier returns s in lowercase and without accents, for the search.
 func replier(s string) string { return sansAccent.Replace(strings.ToLower(s)) }
 
-// emplacement est un nœud de l'arbre : une racine (o) et un dossier.
+// emplacement is a node of the tree: a root (o) and a folder.
 type emplacement struct {
 	Racine, Chemin string
 }
@@ -117,7 +118,8 @@ func lireEmplacement(q url.Values) emplacement {
 	return emplacement{Racine: q.Get("o"), Chemin: strings.Trim(q.Get("path"), "/")}
 }
 
-// lien rend l'adresse de la liste sur le nœud, en gardant les retirés.
+// lien returns the address of the list on the node, keeping the removed
+// ones.
 func (e emplacement) lien(retires bool) string {
 	v := url.Values{}
 	if e.Racine != racineTout {
@@ -135,7 +137,7 @@ func (e emplacement) lien(retires bool) string {
 	return "/scripts"
 }
 
-// racineDe rend la racine de la ligne dans l'arbre.
+// racineDe returns the row's root in the tree.
 func racineDe(l ligne) string {
 	if l.Element {
 		return strconv.FormatInt(l.SourceID, 10)
@@ -143,7 +145,7 @@ func racineDe(l ligne) string {
 	return racineMes
 }
 
-// contient dit si le nœud contient l.
+// contient says whether the node contains l.
 func (e emplacement) contient(l ligne) bool {
 	if e.Racine == racineTout {
 		return true
@@ -154,8 +156,8 @@ func (e emplacement) contient(l ligne) bool {
 	return e.Chemin == "" || l.Dossier == e.Chemin || strings.HasPrefix(l.Dossier, e.Chemin+"/")
 }
 
-// noeud est une entrée de l'arbre, à plat : Niveau 0 pour une racine, 1
-// à 3 pour les dossiers (au-delà, 3). Compte inclut les sous-dossiers.
+// noeud is a tree entry, flat: Niveau 0 for a root, 1 to 3 for folders
+// (beyond, 3). Compte includes the subfolders.
 type noeud struct {
 	Nom, Lien string
 	Compte    int
@@ -163,8 +165,8 @@ type noeud struct {
 	Courant   bool
 }
 
-// arbre rend les nœuds d'une racine : la racine, puis ses dossiers en
-// profondeur d'abord, par nom.
+// arbre returns the nodes of a root: the root, then its folders depth
+// first, by name.
 func arbre(nom string, racine string, lignes []ligne, courant emplacement, retires bool) []noeud {
 	type dossier struct {
 		compte  int
@@ -210,28 +212,28 @@ func arbre(nom string, racine string, lignes []ligne, courant emplacement, retir
 	return l
 }
 
-// boitierLancer est un boîtier proposé par « Lancer sur ».
+// boitierLancer is a box offered by "Lancer sur".
 type boitierLancer struct {
 	ID        int64
 	Nom, Site string
 }
 
-// lancerSur est la donnée du gabarit lancer-sur : le script et les
-// boîtiers où le lancer maintenant.
+// lancerSur is the data of the lancer-sur template: the script and the
+// boxes to launch it on now.
 type lancerSur struct {
 	ID       int64
 	Boitiers []boitierLancer
 }
 
-// panneau est le panneau latéral d'un script (?sel=). Lancer : nil si le
-// script ne se lance pas (élément de source, non signé, retiré).
+// panneau is a script's side panel (?sel=). Lancer: nil if the script
+// cannot be launched (source element, unsigned, removed).
 type panneau struct {
 	Script ligne
 	Fermer string
 	Lancer *lancerSur
 }
 
-// vueListe est la donnée de la page liste.
+// vueListe is the data of the list page.
 type vueListe struct {
 	Onglets     []ui.Onglet
 	Arbre       []noeud
@@ -242,8 +244,8 @@ type vueListe struct {
 	Ici         emplacement
 	Public      string
 	Retires     bool
-	ARetirer    bool   // il existe des scripts retirés
-	LienRetires string // bascule de l'affichage des retirés
+	ARetirer    bool   // there are removed scripts
+	LienRetires string // toggle for displaying the removed ones
 	Sel         *panneau
 }
 
@@ -274,7 +276,7 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, messag
 	}
 	tous := append(gardes, src...)
 
-	// Arbre : Tout, Mes scripts, puis chaque source active.
+	// Tree: Tout, Mes scripts, then each active source.
 	langue := i18n.LangueDe(ctx)
 	v.Arbre = []noeud{{Nom: i18n.T(langue, "scripts.tree.all"), Lien: emplacement{}.lien(v.Retires), Compte: len(tous), Courant: v.Ici == emplacement{}}}
 	v.Arbre = append(v.Arbre, arbre(i18n.T(langue, "scripts.sources.mine"), racineMes, gardes, v.Ici, v.Retires)...)
@@ -291,7 +293,7 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, messag
 		v.Arbre[0].Courant = true
 	}
 
-	// Puces de public, comptées dans le nœud courant.
+	// Audience chips, counted in the current node.
 	v.Public = q.Get("p")
 	if v.Public != filtreClient && v.Public != filtreTechnicien && v.Public != filtrePublies {
 		v.Public = ""
@@ -324,8 +326,8 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, messag
 		v.Puces = append(v.Puces, ui.Puce{Libelle: i18n.T(langue, p.cle), URL: lien, Compte: n, On: p.valeur == v.Public})
 	}
 
-	// Lignes du nœud et du public ; la recherche cache sans retirer, le
-	// filtre instantané (scripts-liste.js) refait le même tri.
+	// Rows of the node and of the audience; the search hides without
+	// removing, the instant filter (scripts-liste.js) redoes the same sort.
 	mots := strings.Fields(replier(v.Q))
 	for _, l := range dansNoeud {
 		if !garde(l, v.Public) {
@@ -353,7 +355,7 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, messag
 		}
 	}
 
-	// Panneau du script ?sel= : un script de la liste seulement.
+	// Panel of the ?sel= script: a script of the list only.
 	if sel := q.Get("sel"); sel != "" {
 		for _, l := range tous {
 			if l.Sel() != sel {
@@ -381,8 +383,8 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, messag
 	ui.Afficher(w, r, pages, "liste", ui.Page{Code: code, Titre: i18n.TC(ctx, "scripts.title"), Nav: "scripts", Donnees: v, Message: message})
 }
 
-// boitiersEnLigne rend les boîtiers visibles par u, en ligne, dont
-// l'agent sert les scripts : ceux que « Lancer sur » propose.
+// boitiersEnLigne returns the boxes visible to u, online, whose agent
+// serves the scripts: those "Lancer sur" offers.
 func boitiersEnLigne(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]boitierLancer, error) {
 	l, err := fiche.BoitiersLancables(ctx, d, u)
 	if err != nil {
@@ -395,7 +397,7 @@ func boitiersEnLigne(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]bo
 	return b, nil
 }
 
-// mesScripts rend les scripts du hub, retirés compris, par dossier puis nom.
+// mesScripts returns the hub's scripts, removed included, by folder then name.
 func mesScripts(ctx context.Context, d *app.Deps) ([]ligne, error) {
 	rows, err := d.DB.QueryContext(ctx,
 		`SELECT s.id, s.slug, s.nom, s.public, s.besoin, s.version, s.etat, s.manifeste, s.dossier, IFNULL(so.nom, ''), s.retire_le IS NOT NULL
@@ -421,8 +423,8 @@ func mesScripts(ctx context.Context, d *app.Deps) ([]ligne, error) {
 	return lignes, rows.Err()
 }
 
-// scriptsDesSources rend les scripts des sources actives, source par
-// source dans l'ordre des réglages, puis par dossier et nom.
+// scriptsDesSources returns the scripts of the active sources, source by
+// source in the order of the settings, then by folder and name.
 func scriptsDesSources(ctx context.Context, d *app.Deps) ([]ligne, error) {
 	rows, err := d.DB.QueryContext(ctx, requeteElements+` ORDER BY s.officielle DESC, s.nom, s.id`)
 	if err != nil {
