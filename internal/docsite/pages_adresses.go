@@ -68,10 +68,9 @@ type reseauVueDonnees struct {
 	Modif saisieReseau
 	// Planifier: the automatic survey can be set (tools right, network
 	// that lends itself to a survey or already scheduled); Schedule: its
-	// window; ScheduledBox: the name of the scheduled box.
-	Planifier    bool
-	Schedule     surveyWindow
-	ScheduledBox string
+	// window.
+	Planifier bool
+	Schedule  surveyWindow
 }
 
 func afficherReseauVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, x Reseau, adresse, libelle string, modif saisieReseau, erreur error) {
@@ -124,12 +123,6 @@ func afficherReseauVueFenetres(w http.ResponseWriter, r *http.Request, d *app.De
 			return
 		}
 		donnees.Schedule.Zone = reglages.Fuseau(ctx, d).String()
-	}
-	if x.Survey.Enabled() {
-		if donnees.ScheduledBox, err = boxName(ctx, d, x.Survey.BoxID); err != nil {
-			erreurInterne(w, r, err)
-			return
-		}
 	}
 	if len(tous) > 0 {
 		donnees.Blocs, donnees.Bloc, donnees.NbBlocs = tous[rang-1:rang], rang, len(tous)

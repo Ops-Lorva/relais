@@ -2,7 +2,6 @@ package docsite
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
 	"slices"
@@ -16,12 +15,13 @@ import (
 )
 
 // SurveySchedule is a network's automatic survey: every night at Time
-// ("HH:MM", in the hub's time zone, reglages.Fuseau) by box BoxID. An
-// empty Time: never. It runs what "Survey from <box>" runs, never the
-// port scan, and creates no sheet.
+// ("HH:MM", in the hub's time zone, reglages.Fuseau) by box BoxID, named
+// BoxName. An empty Time: never. It runs what "Survey from <box>" runs,
+// never the port scan, and creates no sheet.
 type SurveySchedule struct {
-	Time  string
-	BoxID int64
+	Time    string
+	BoxID   int64
+	BoxName string
 }
 
 // Enabled says whether the survey runs every night.
@@ -53,31 +53,43 @@ func surveyBoxes(ctx context.Context, d *app.Deps, siteID int64) ([]boitierChoix
 	return l, rows.Err()
 }
 
-// saveSurveySchedule sets the automatic survey of network x of site s,
-// with the same limits as the button: an IPv4 subnet of a /22 at most, a
-// box of the site that can scan.
-func saveSurveySchedule(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, x Reseau, sched SurveySchedule) error {
+// checkSurveySchedule checks the automatic survey of network x of site
+// siteID, with the same limits as the button: an IPv4 subnet of a /22 at
+// most, a box of the site that can scan. Returns it cleaned, with the
+// box's name.
+func checkSurveySchedule(ctx context.Context, d *app.Deps, siteID int64, x Reseau, sched SurveySchedule) (SurveySchedule, error) {
 	sched.Time = strings.TrimSpace(sched.Time)
+	if !sched.Enabled() {
+		return SurveySchedule{}, nil
+	}
+	if !relevable(x) {
+		return sched, ErrSaisie{"sitedoc.error.survey_network"}
+	}
+	if sched.planif().Valider() != nil {
+		return sched, ErrSaisie{"sitedoc.error.survey_time"}
+	}
+	boxes, err := surveyBoxes(ctx, d, siteID)
+	if err != nil {
+		return sched, err
+	}
+	k := slices.IndexFunc(boxes, func(b boitierChoix) bool { return b.ID == sched.BoxID })
+	if k < 0 {
+		return sched, ErrSaisie{"sitedoc.error.survey_box"}
+	}
+	sched.BoxName = boxes[k].Nom
+	return sched, nil
+}
+
+// saveSurveySchedule sets the automatic survey of network x of site s
+// (checkSurveySchedule).
+func saveSurveySchedule(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, x Reseau, sched SurveySchedule) error {
+	sched, err := checkSurveySchedule(ctx, d, s.ID, x, sched)
+	if err != nil {
+		return err
+	}
 	var box any
-	boxName := ""
 	if sched.Enabled() {
-		if !relevable(x) {
-			return ErrSaisie{"sitedoc.error.survey_network"}
-		}
-		if sched.planif().Valider() != nil {
-			return ErrSaisie{"sitedoc.error.survey_time"}
-		}
-		boxes, err := surveyBoxes(ctx, d, s.ID)
-		if err != nil {
-			return err
-		}
-		k := slices.IndexFunc(boxes, func(b boitierChoix) bool { return b.ID == sched.BoxID })
-		if k < 0 {
-			return ErrSaisie{"sitedoc.error.survey_box"}
-		}
-		box, boxName = sched.BoxID, boxes[k].Nom
-	} else {
-		sched.Time = ""
+		box = sched.BoxID
 	}
 	res, err := d.DB.ExecContext(ctx, `UPDATE site_reseaux SET survey_time = ?, survey_box_id = ?, modifie_le = ? WHERE id = ? AND site_id = ? AND retire_le IS NULL`,
 		sched.Time, box, time.Now().Unix(), x.ID, s.ID)
@@ -88,7 +100,7 @@ func saveSurveySchedule(ctx context.Context, d *app.Deps, u *app.Utilisateur, s 
 		return ErrIntrouvable
 	}
 	if sched.Enabled() {
-		noter(ctx, d, u, "journal.site_network_survey_scheduled", x.Nom, s, sched.Time, boxName)
+		noter(ctx, d, u, "journal.site_network_survey_scheduled", x.Nom, s, sched.Time, sched.BoxName)
 	} else {
 		noter(ctx, d, u, "journal.site_network_survey_unscheduled", x.Nom, s)
 	}
@@ -102,16 +114,6 @@ type surveyWindow struct {
 	// Boxes: those that can run it; Zone: the hub's time zone.
 	Boxes []boitierChoix
 	Zone  string
-}
-
-// boxName returns the name of box id, empty if it is unknown.
-func boxName(ctx context.Context, d *app.Deps, id int64) (string, error) {
-	var nom string
-	err := d.DB.QueryRowContext(ctx, `SELECT nom FROM boitiers WHERE id = ?`, id).Scan(&nom)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	return nom, err
 }
 
 // surveySchedulePage serves GET …/survey/schedule: without a script, the

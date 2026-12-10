@@ -88,10 +88,10 @@ var catalogue = []outil{
 		Description: "Overview of a site: name, address, contact and notes, counts of documented items, and the Relais boxes installed there with their online state.",
 		InputSchema: schema(map[string]any{"site_id": proprieteSite}, "site_id"), faire: apercuSite},
 	{Name: "list_networks", Title: "List networks",
-		Description: "List the documented networks of a site: VLAN, subnet, gateway, DHCP range.",
+		Description: "List the documented networks of a site: VLAN, subnet, gateway, DHCP range, and the nightly survey when one is set (time in the hub's time zone, box).",
 		InputSchema: schema(map[string]any{"site_id": proprieteSite}, "site_id"), faire: listerReseaux},
 	{Name: "get_network", Title: "Network details",
-		Description: "Details of one network of a site: VLAN, subnet, gateway, DHCP range, address usage, and every documented address (gateway, equipment, reservations).",
+		Description: "Details of one network of a site: VLAN, subnet, gateway, DHCP range, nightly survey when one is set, address usage, and every documented address (gateway, equipment, reservations).",
 		InputSchema: schema(map[string]any{"site_id": proprieteSite, "network_id": entierPositif("Network id, as returned by list_networks.")}, "site_id", "network_id"),
 		faire:       lireReseau},
 	{Name: "list_equipment", Title: "List equipment",
@@ -259,10 +259,23 @@ type reseau struct {
 	DHCPStart string `json:"dhcp_start,omitempty"`
 	DHCPEnd   string `json:"dhcp_end,omitempty"`
 	Note      string `json:"note,omitempty"`
+	// AutomaticSurvey: the nightly survey, nil if there is none.
+	AutomaticSurvey *automaticSurvey `json:"automatic_survey,omitempty"`
+}
+
+// automaticSurvey is a network's nightly survey as a model reads it.
+type automaticSurvey struct {
+	Time  string `json:"time"`
+	BoxID int64  `json:"box_id"`
+	Box   string `json:"box,omitempty"`
 }
 
 func versReseau(r docsite.Reseau) reseau {
-	return reseau{r.ID, r.Nom, r.VLAN, r.SousReseau, r.Passerelle, r.DHCPDebut, r.DHCPFin, r.Note}
+	x := reseau{r.ID, r.Nom, r.VLAN, r.SousReseau, r.Passerelle, r.DHCPDebut, r.DHCPFin, r.Note, nil}
+	if r.Survey.Enabled() {
+		x.AutomaticSurvey = &automaticSurvey{r.Survey.Time, r.Survey.BoxID, r.Survey.BoxName}
+	}
+	return x
 }
 
 func listerReseaux(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut json.RawMessage) (any, error) {

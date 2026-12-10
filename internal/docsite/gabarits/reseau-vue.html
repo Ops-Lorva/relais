@@ -39,7 +39,7 @@
 <div><dt>{{t "sitedoc.field.subnet"}}</dt><dd class="mono">{{or $x.SousReseau "—"}}</dd></div>
 <div><dt>{{t "sitedoc.field.gateway"}}</dt><dd class="mono">{{or $x.Passerelle "—"}}</dd></div>
 <div><dt>{{t "sitedoc.field.dhcp"}}</dt><dd class="mono">{{or $x.DHCP "—"}}</dd></div>
-{{- if or .Planifier $x.Survey.Enabled}}<div><dt>{{t "sitedoc.survey.auto"}}</dt><dd class="mono">{{if .Planifier}}<a href="{{$base}}/survey/schedule" data-ouvre="survey-schedule">{{end}}{{if $x.Survey.Enabled}}{{$x.Survey.Time}} · {{or .ScheduledBox "—"}}{{else}}{{t "sitedoc.survey.never"}}{{end}}{{if .Planifier}}</a>{{end}}</dd></div>{{end}}
+{{- if or .Planifier $x.Survey.Enabled}}<div><dt>{{t "sitedoc.survey.auto"}}</dt><dd class="mono">{{if .Planifier}}<a href="{{$base}}/survey/schedule" data-ouvre="survey-schedule">{{end}}{{if $x.Survey.Enabled}}{{$x.Survey.Time}} · {{or $x.Survey.BoxName "—"}}{{else}}{{t "sitedoc.survey.never"}}{{end}}{{if .Planifier}}</a>{{end}}</dd></div>{{end}}
 {{- if $o.Total}}<div class="grand"><dt>{{t "sitedoc.load"}} · {{$o.Charge}} %</dt><dd><span class="jauge large" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" $o.PctPrises}}%"></i><i class="vue" style="width:{{printf "%.2f" $o.PctVues}}%"></i><i class="dhcp" style="width:{{printf "%.2f" $o.PctDHCP}}%"></i></span></dd></div>{{end}}
 {{- with $x.Note}}<div class="note"><dt>{{t "sitedoc.field.note"}}</dt><dd class="note">{{.}}</dd></div>{{end}}
 </dl>

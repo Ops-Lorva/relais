@@ -80,6 +80,13 @@ func networkProperties(extra map[string]any) map[string]any {
 	return p
 }
 
+var surveyProperty = map[string]any{"type": "object", "additionalProperties": false,
+	"description": "Nightly survey of the network: the discovery scan of its subnet (IPv4, a /22 at most) by a box of the site, every night at time in the hub's time zone. A missed night (box offline or busy, hub stopped) is skipped, not caught up.",
+	"properties": map[string]any{
+		"time":   str("Time, HH:MM; empty for never."),
+		"box_id": entierPositif("Box of the site that runs it (get_site_overview); a lite box only if it announces the scan."),
+	}}
+
 var interfacesProperty = map[string]any{"type": "array", "maxItems": 64, "description": "Logical interfaces (VLAN interface, router leg), each with a name and an address.",
 	"items": schema(map[string]any{"name": str("Interface name, like Vlan10."), "label": str("Free label."), "address": str("IP address.")})}
 
@@ -126,8 +133,8 @@ var writeCatalogue = []outil{
 		Description: "Document a new network of a site. Returns it as get_network does.",
 		InputSchema: schema(networkProperties(nil), "site_id", "name"), faire: createNetwork},
 	{Name: "update_network", Title: "Update network", writes: true,
-		Description: "Change fields of a documented network; omitted fields stay as they are, an empty string clears one. Returns the network as get_network does.",
-		InputSchema: schema(networkProperties(map[string]any{"network_id": entierPositif("Network id, as returned by list_networks.")}), "site_id", "network_id"),
+		Description: "Change fields of a documented network; omitted fields stay as they are, an empty string clears one. automatic_survey sets its nightly survey, which only refreshes the addresses seen (no record is created, no port scan); it requires the outils.lancer right, the other fields site.documenter. Returns the network as get_network does.",
+		InputSchema: schema(networkProperties(map[string]any{"network_id": entierPositif("Network id, as returned by list_networks."), "automatic_survey": surveyProperty}), "site_id", "network_id"),
 		faire:       updateNetwork},
 	{Name: "create_equipment", Title: "Create equipment", writes: true, repeatable: true,
 		Description: "Document a new piece of equipment of a site. Its address becomes its primary line: the port of a single-port device (camera, access point), otherwise an interface. A patch panel given slots is modular. Returns it as get_equipment does.",
@@ -250,11 +257,16 @@ func updateNetwork(ctx context.Context, d *app.Deps, u *app.Utilisateur, raw jso
 		SiteID    *int64 `json:"site_id"`
 		NetworkID *int64 `json:"network_id"`
 		networkFields
+		Survey *surveyInput `json:"automatic_survey"`
 	}
 	if err := lireArguments(raw, &a); err != nil {
 		return nil, err
 	}
-	if err := checkDocumentRight(ctx, d, u, a.SiteID); err != nil {
+	if a.Survey == nil {
+		if err := checkDocumentRight(ctx, d, u, a.SiteID); err != nil {
+			return nil, err
+		}
+	} else if _, err := siteVu(ctx, d, u, a.SiteID); err != nil {
 		return nil, err
 	}
 	if a.NetworkID == nil {
@@ -267,10 +279,50 @@ func updateNetwork(ctx context.Context, d *app.Deps, u *app.Utilisateur, raw jso
 	if err != nil {
 		return nil, err
 	}
-	if !a.apply(&r) {
-		return nil, errNothing
+	fields := a.apply(&r)
+	if a.Survey == nil {
+		if !fields {
+			return nil, errNothing
+		}
+		return saveNetwork(ctx, d, u, *a.SiteID, r)
 	}
-	return saveNetwork(ctx, d, u, *a.SiteID, r)
+	// The nightly survey: the right to launch one by hand; the other
+	// fields: the right to document.
+	if fields && !u.Peut(droits.SiteDocumenter) {
+		return nil, errOutil("forbidden: requires the " + droits.SiteDocumenter + " right")
+	}
+	if !u.Peut(droits.OutilsLancer) {
+		return nil, errOutil("forbidden: requires the " + droits.OutilsLancer + " right")
+	}
+	sched := docsite.SurveySchedule{Time: a.Survey.Time, BoxID: a.Survey.BoxID}
+	if err := docsite.CheckSurveySchedule(ctx, d, *a.SiteID, r, sched); err != nil {
+		return nil, inputError(ctx, err)
+	}
+	if fields {
+		if _, err := docsite.SaveNetwork(ctx, d, u, *a.SiteID, r); err != nil {
+			if errors.Is(err, docsite.ErrIntrouvable) {
+				return nil, errReseau
+			}
+			return nil, inputError(ctx, err)
+		}
+	}
+	if err := docsite.SaveSurveySchedule(ctx, d, u, *a.SiteID, r, sched); err != nil {
+		if errors.Is(err, docsite.ErrIntrouvable) {
+			return nil, errReseau
+		}
+		return nil, inputError(ctx, err)
+	}
+	res, err := networkDetail(ctx, d, *a.SiteID, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	return writeResult{res, fmt.Sprintf("site %d network %d (%s)", *a.SiteID, r.ID, strings.TrimSpace(r.Nom))}, nil
+}
+
+// surveyInput is the nightly survey given by the model.
+type surveyInput struct {
+	Time  string `json:"time"`
+	BoxID int64  `json:"box_id"`
 }
 
 func saveNetwork(ctx context.Context, d *app.Deps, u *app.Utilisateur, site int64, r docsite.Reseau) (any, error) {

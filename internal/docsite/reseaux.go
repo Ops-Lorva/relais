@@ -94,12 +94,12 @@ func (r *Reseau) nettoyer() error {
 }
 
 const selectionReseaux = `SELECT id, site_id, nom, IFNULL(vlan, 0), sous_reseau, passerelle, dhcp_debut, dhcp_fin, note,
-	survey_time, IFNULL(survey_box_id, 0)
+	survey_time, IFNULL(survey_box_id, 0), IFNULL((SELECT b.nom FROM boitiers b WHERE b.id = survey_box_id), '')
 	FROM site_reseaux WHERE retire_le IS NULL AND site_id = ?`
 
 func scannerReseau(rows interface{ Scan(...any) error }) (Reseau, error) {
 	var r Reseau
-	err := rows.Scan(&r.ID, &r.SiteID, &r.Nom, &r.VLAN, &r.SousReseau, &r.Passerelle, &r.DHCPDebut, &r.DHCPFin, &r.Note, &r.Survey.Time, &r.Survey.BoxID)
+	err := rows.Scan(&r.ID, &r.SiteID, &r.Nom, &r.VLAN, &r.SousReseau, &r.Passerelle, &r.DHCPDebut, &r.DHCPFin, &r.Note, &r.Survey.Time, &r.Survey.BoxID, &r.Survey.BoxName)
 	return r, err
 }
 

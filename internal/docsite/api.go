@@ -87,3 +87,20 @@ func TakeOutOfRack(ctx context.Context, d *app.Deps, u *app.Utilisateur, siteID 
 	}
 	return sortir(ctx, d, u, s, b, e.ID)
 }
+
+// SaveSurveySchedule sets the automatic survey of network r of the site,
+// as the network page's window does; CheckSurveySchedule only checks it.
+func SaveSurveySchedule(ctx context.Context, d *app.Deps, u *app.Utilisateur, siteID int64, r Reseau, sched SurveySchedule) error {
+	s, err := siteByID(ctx, d, siteID)
+	if err != nil {
+		return err
+	}
+	return saveSurveySchedule(ctx, d, u, s, r, sched)
+}
+
+// CheckSurveySchedule checks the automatic survey of network r of the
+// site (the limits of the survey button).
+func CheckSurveySchedule(ctx context.Context, d *app.Deps, siteID int64, r Reseau, sched SurveySchedule) error {
+	_, err := checkSurveySchedule(ctx, d, siteID, r, sched)
+	return err
+}
