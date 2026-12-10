@@ -1,6 +1,7 @@
 {
   "settings.wifi.management": "Wi‑Fi de gestion",
   "settings.error.wifi_management": "Wi‑Fi de gestion : choix inconnu",
+  "settings.error.lite": "Boîtier lite : pas de réglages du hub",
   "settings.error.device": "Boîtier introuvable",
   "settings.audit.wifi_enabled": "Active le Wi‑Fi de gestion",
   "settings.audit.wifi_disabled": "Désactive le Wi‑Fi de gestion",

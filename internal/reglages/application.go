@@ -78,11 +78,11 @@ type ligneApplication struct {
 	Coupe         bool   // management Wi‑Fi switched off on the box
 }
 
-// lignesApplication returns, box by box (non-revoked, by name), the
-// received version, its application and the active Wi‑Fi.
+// lignesApplication returns, box by box (non-revoked, non-lite, by name),
+// the received version, its application and the active Wi‑Fi.
 func lignesApplication(ctx context.Context, d *app.Deps, version int64) ([]ligneApplication, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, IFNULL(nom, ''), reglages_version, reglages_appliques, IFNULL(reglages_erreur, ''),
-		IFNULL(reglages_avertissement, ''), IFNULL(wifi_ssid, ''), IFNULL(wifi_source, ''), wifi_desactive FROM boitiers WHERE revoque_le IS NULL ORDER BY nom COLLATE NOCASE`)
+		IFNULL(reglages_avertissement, ''), IFNULL(wifi_ssid, ''), IFNULL(wifi_source, ''), wifi_desactive FROM boitiers WHERE revoque_le IS NULL AND mode != ? ORDER BY nom COLLATE NOCASE`, agentproto.ModeLite)
 	if err != nil {
 		return nil, err
 	}

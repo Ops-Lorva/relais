@@ -1,6 +1,7 @@
 {
   "settings.wifi.management": "Management Wi‑Fi",
   "settings.error.wifi_management": "Management Wi‑Fi: unknown choice",
+  "settings.error.lite": "Lite device: no settings from the hub",
   "settings.error.device": "Device not found",
   "settings.audit.wifi_enabled": "Enabled the management Wi‑Fi",
   "settings.audit.wifi_disabled": "Disabled the management Wi‑Fi",

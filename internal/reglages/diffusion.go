@@ -9,7 +9,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// diffuser pushes to each connected (non-revoked) box its settings: the
+// diffuser pushes to each connected (non-revoked, non-lite) box its settings: the
 // current settings, management Wi‑Fi according to its override. One
 // message per box, never a common message followed by a correction: the
 // box only applies one value.
@@ -30,7 +30,8 @@ func diffuser(ctx context.Context, d *app.Deps) error {
 			rows.Close()
 			return err
 		}
-		if d.Agents.EnLigne(id) {
+		// A lite box takes no settings: skipped, without an error.
+		if d.Agents.EnLigne(id) && !d.Agents.Lite(id) {
 			surcharges[id] = g
 		}
 	}
@@ -80,9 +81,13 @@ func messageCourant(ctx context.Context, d *app.Deps, boitierID int64) (agentpro
 	return agentproto.Nouveau(agentproto.TReglages, r)
 }
 
-// brancher sends the current settings to each box that connects.
+// brancher sends the current settings to each box that connects, a lite
+// box excepted.
 func brancher(d *app.Deps) {
 	d.Agents.SurConnexion(func(boitierID int64) {
+		if d.Agents.Lite(boitierID) {
+			return
+		}
 		m, err := messageCourant(context.Background(), d, boitierID)
 		if err == nil {
 			err = d.Agents.Envoyer(boitierID, m)
@@ -94,10 +99,11 @@ func brancher(d *app.Deps) {
 }
 
 // application says on how many active boxes the version is applied and
-// names those lagging behind.
+// names those lagging behind; a lite box, which takes no settings, is not
+// counted.
 func application(ctx context.Context, d *app.Deps, version int64) (int, []string, error) {
 	rows, err := d.DB.QueryContext(ctx,
-		`SELECT nom, reglages_version >= ? FROM boitiers WHERE revoque_le IS NULL ORDER BY nom COLLATE NOCASE`, version)
+		`SELECT nom, reglages_version >= ? FROM boitiers WHERE revoque_le IS NULL AND mode != ? ORDER BY nom COLLATE NOCASE`, version, agentproto.ModeLite)
 	if err != nil {
 		return 0, nil, err
 	}

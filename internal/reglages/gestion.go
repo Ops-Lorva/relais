@@ -41,6 +41,10 @@ func changerWifiBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "settings.error.device"))
 		return
 	}
+	if d.Agents.Lite(id) {
+		ui.Erreur(w, r, http.StatusConflict, i18n.TC(ctx, "settings.error.lite"))
+		return
+	}
 	var surcharge any
 	action := "settings.audit.device_wifi_global"
 	switch r.PostFormValue(cleWifiGest) {

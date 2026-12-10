@@ -1,6 +1,7 @@
 {
   "settings.wifi.management": "Wi‑Fi de gestión",
   "settings.error.wifi_management": "Wi‑Fi de gestión: opción desconocida",
+  "settings.error.lite": "Equipo lite: sin ajustes del hub",
   "settings.error.device": "Equipo no encontrado",
   "settings.audit.wifi_enabled": "Activa el Wi‑Fi de gestión",
   "settings.audit.wifi_disabled": "Desactiva el Wi‑Fi de gestión",
