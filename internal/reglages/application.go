@@ -13,15 +13,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// alphabetSansAmbiguite écarte les caractères qui se confondent à la
-// lecture d'une étiquette : 0 O o, 1 l I.
+// alphabetSansAmbiguite rules out the characters that get confused when
+// reading a label: 0 O o, 1 l I.
 const alphabetSansAmbiguite = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
 
-// longueurMdpWifi est la longueur d'un mot de passe Wi‑Fi tiré.
+// longueurMdpWifi is the length of a drawn Wi‑Fi password.
 const longueurMdpWifi = 16
 
-// tirerMotDePasse rend un mot de passe de l'alphabet sans ambiguïté, tiré
-// sans biais.
+// tirerMotDePasse returns a password from the unambiguous alphabet, drawn
+// without bias.
 func tirerMotDePasse() (string, error) {
 	n := len(alphabetSansAmbiguite)
 	limite := 256 - 256%n
@@ -38,9 +38,9 @@ func tirerMotDePasse() (string, error) {
 	return b.String(), nil
 }
 
-// tournerWifi sert POST /settings/wifi/rotate (admin, élévation) : un
-// nouveau mot de passe pour tout le parc, diffusé aux boîtiers et affiché
-// une seule fois. Il n'est jamais écrit au journal.
+// tournerWifi serves POST /settings/wifi/rotate (admin, elevation): a new
+// password for the whole fleet, broadcast to the boxes and displayed only
+// once. It is never written to the log.
 func tournerWifi(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	if r.PostFormValue("confirm") != "1" {
@@ -64,22 +64,22 @@ func tournerWifi(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	afficherAvec(w, r, d, e, http.StatusOK, "", mdp)
 }
 
-// ligneApplication est l'état des réglages sur un boîtier.
+// ligneApplication is the state of the settings on a box.
 type ligneApplication struct {
 	ID        int64
 	Nom       string
-	Recue     int64 // version acquittée (reglages.ok)
-	Appliquee bool  // version courante appliquée sans erreur
+	Recue     int64 // acknowledged version (reglages.ok)
+	Appliquee bool  // current version applied without error
 	Erreur    string
-	// Avertissement : code non bloquant (agentproto.AvertissementNTPAbsent).
+	// Avertissement: non-blocking code (agentproto.AvertissementNTPAbsent).
 	Avertissement string
-	Wifi          string // SSID actif ("" : inconnu)
+	Wifi          string // active SSID ("": unknown)
 	Source        string // local | hub
-	Coupe         bool   // Wi‑Fi de gestion coupé sur le boîtier
+	Coupe         bool   // management Wi‑Fi switched off on the box
 }
 
-// lignesApplication rend, boîtier par boîtier (non révoqués, par nom),
-// la version reçue, son application et le Wi‑Fi actif.
+// lignesApplication returns, box by box (non-revoked, by name), the
+// received version, its application and the active Wi‑Fi.
 func lignesApplication(ctx context.Context, d *app.Deps, version int64) ([]ligneApplication, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, IFNULL(nom, ''), reglages_version, reglages_appliques, IFNULL(reglages_erreur, ''),
 		IFNULL(reglages_avertissement, ''), IFNULL(wifi_ssid, ''), IFNULL(wifi_source, ''), wifi_desactive FROM boitiers WHERE revoque_le IS NULL ORDER BY nom COLLATE NOCASE`)
@@ -100,16 +100,17 @@ func lignesApplication(ctx context.Context, d *app.Deps, version int64) ([]ligne
 	return l, rows.Err()
 }
 
-// EtatReglages est l'état des réglages sur un boîtier : version reçue,
-// version courante appliquée, erreur remontée.
+// EtatReglages is the state of the settings on a box: received version,
+// current version applied, reported error.
 type EtatReglages struct {
 	Recue         int64
 	Appliquee     bool
 	Erreur        string
-	Avertissement string // code non bloquant, agentproto.Avertissement*
+	Avertissement string // non-blocking code, agentproto.Avertissement*
 }
 
-// EtatsReglages rend l'état des réglages de chaque boîtier non révoqué.
+// EtatsReglages returns the state of the settings of each non-revoked
+// box.
 func EtatsReglages(ctx context.Context, d *app.Deps) (map[int64]EtatReglages, error) {
 	e, err := lire(ctx, d)
 	if err != nil {
@@ -126,12 +127,12 @@ func EtatsReglages(ctx context.Context, d *app.Deps) (map[int64]EtatReglages, er
 	return m, nil
 }
 
-// NoterEtat tient boitiers.reglages_appliques, reglages_erreur, wifi_ssid,
-// wifi_source et wifi_desactive à partir de l'état remonté par le boîtier ; un bloc
-// absent ne change rien.
+// NoterEtat holds boitiers.reglages_appliques, reglages_erreur, wifi_ssid,
+// wifi_source and wifi_desactive from the state reported by the box; an absent
+// block changes nothing.
 func NoterEtat(ctx context.Context, d *app.Deps, boitierID int64, e agentproto.Etat) error {
 	if r := e.Reglages; r != nil {
-		// Un agent d'avant la 1.0.0 remonte NTP absent comme erreur.
+		// An agent from before 1.0.0 reports missing NTP as an error.
 		if r.Applique && r.Erreur == agentproto.ErreurNTPAbsenteAncienne {
 			r.Erreur, r.Avertissement = "", agentproto.AvertissementNTPAbsent
 		}
@@ -166,7 +167,7 @@ func NoterEtat(ctx context.Context, d *app.Deps, boitierID int64, e agentproto.E
 	return nil
 }
 
-// abonnerEtat tient l'état d'application à chaque état remonté.
+// abonnerEtat holds the application state at each reported state.
 func abonnerEtat(d *app.Deps) {
 	d.Agents.SurEtat(func(boitierID int64, e agentproto.Etat) {
 		if err := NoterEtat(context.Background(), d, boitierID, e); err != nil {

@@ -12,7 +12,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// TestReglagesRedirigent : /settings garde son POST, la page GET déménage.
+// TestReglagesRedirigent: /settings keeps its POST, the GET page moves.
 func TestReglagesRedirigent(t *testing.T) {
 	_, mux := hub(t)
 	w := httptest.NewRecorder()
@@ -22,7 +22,7 @@ func TestReglagesRedirigent(t *testing.T) {
 	}
 }
 
-// TestReglagesAdminSeul : la page Boîtiers des réglages est à l'admin.
+// TestReglagesAdminSeul: the settings' Boîtiers page is for the admin.
 func TestReglagesAdminSeul(t *testing.T) {
 	_, mux := hub(t)
 	if w := lirePage(mux, tech); w.Code != http.StatusForbidden {
@@ -33,9 +33,9 @@ func TestReglagesAdminSeul(t *testing.T) {
 	}
 }
 
-// TestReglagesBoitiersUneCarteWifi : une seule carte Wi‑Fi de gestion,
-// avec son interrupteur, son application et ses deux actions ; puis la
-// carte Accès et système ; la sous-navigation des réglages.
+// TestReglagesBoitiersUneCarteWifi: a single management Wi‑Fi card, with
+// its switch, its application and its two actions; then the Accès et
+// système card; the settings' sub-navigation.
 func TestReglagesBoitiersUneCarteWifi(t *testing.T) {
 	d, mux := hub(t)
 	ajouterBoitier(t, d, "Relais-01", nil, 1)
@@ -56,14 +56,14 @@ func TestReglagesBoitiersUneCarteWifi(t *testing.T) {
 			t.Errorf("page sans %q", m)
 		}
 	}
-	// La politique de mise à jour n'est pas ici : elle est dans la carte Agent.
+	// The update policy is not here: it is in the Agent card.
 	if strings.Contains(corps, `name="maj_agent"`) {
 		t.Error("politique de mise à jour dans la carte Accès et système")
 	}
 }
 
-// TestEnregistrerUneCarte : chaque carte n'écrit que ses champs ; les
-// autres réglages gardent leur valeur.
+// TestEnregistrerUneCarte: each card only writes its fields; the other
+// settings keep their value.
 func TestEnregistrerUneCarte(t *testing.T) {
 	d, mux := hub(t)
 	f := formulaire()
@@ -90,7 +90,7 @@ func TestEnregistrerUneCarte(t *testing.T) {
 	if r = courants(t, d); r.MajAgent != "auto" || r.Fuseau != "UTC" || r.WifiNom != "Gestion-2" {
 		t.Fatalf("après la carte agent : %+v", r)
 	}
-	// Erreur de saisie : 400, la page réaffiche la valeur saisie.
+	// Input error: 400, the page redisplays the entered value.
 	w := poster(mux, "/settings", url.Values{"carte": {"systeme"}, "web_reseau_client": {"tous"}, "fuseau": {"UTC"}, "ntp": {"-x-"}, "dns_secours": {""}}, admin)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `value="-x-"`) || !strings.Contains(w.Body.String(), `class="badge ko"`) {
 		t.Fatalf("saisie invalide : %d", w.Code)
@@ -100,9 +100,9 @@ func TestEnregistrerUneCarte(t *testing.T) {
 	}
 }
 
-// TestAffichageAuFuseauDuHub : l'interface affiche les heures dans le
-// fuseau réglé, celui qui date les fichiers de configuration, dès le
-// démarrage et après un changement.
+// TestAffichageAuFuseauDuHub: the interface displays the times in the
+// configured time zone, the one that dates the configuration files, from
+// startup and after a change.
 func TestAffichageAuFuseauDuHub(t *testing.T) {
 	d, mux := hub(t)
 	if loc := ui.FuseauAffiche(); loc.String() != "Europe/Paris" {

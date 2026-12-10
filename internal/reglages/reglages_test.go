@@ -24,8 +24,8 @@ var (
 	tech  = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
 )
 
-// hub rend des dépendances de test, avec les deux utilisateurs en base et
-// les routes montées.
+// hub returns test dependencies, with the two users in the database and
+// the routes mounted.
 func hub(t *testing.T) (*app.Deps, *http.ServeMux) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -82,8 +82,8 @@ func ajouterBoitier(t *testing.T, d *app.Deps, nom string, ipTunnel any, version
 	}
 }
 
-// connecterBoitier inscrit le boîtier id et le connecte : les réglages ne
-// partent qu'aux boîtiers connus et non révoqués.
+// connecterBoitier records box id and connects it: the settings only go
+// to known and non-revoked boxes.
 func connecterBoitier(t *testing.T, d *app.Deps, id int64) {
 	t.Helper()
 	if _, err := d.DB.Exec(`INSERT INTO boitiers (id, nom) VALUES (?, ?)`, id, fmt.Sprintf("Relais-%02d", id)); err != nil {
@@ -161,7 +161,7 @@ func TestSecretJamaisDansHTML(t *testing.T) {
 	if strings.Contains(corps, "motdepasse-wifi-1") {
 		t.Error("secret dans la page")
 	}
-	// Formulaire refusé : les secrets saisis ne reviennent pas non plus.
+	// Refused form: the entered secrets do not come back either.
 	f.Set("wifi_mdp", "autre-motdepasse-2")
 	f.Set("ntp", "pas un hôte!")
 	w := poster(mux, "/settings", f, admin)
@@ -264,8 +264,9 @@ func TestEnvoiALaConnexion(t *testing.T) {
 	}
 }
 
-// TestReglagesSansCarteTunnel : le réseau du tunnel se règle dans
-// /settings/network ; /settings n'en a plus la carte et ignore les champs.
+// TestReglagesSansCarteTunnel: the tunnel network is set in
+// /settings/network; /settings no longer has its card and ignores the
+// fields.
 func TestReglagesSansCarteTunnel(t *testing.T) {
 	d, mux := hub(t)
 	corps := lirePage(mux, admin).Body.String()
@@ -288,7 +289,7 @@ func TestReglagesSansCarteTunnel(t *testing.T) {
 	}
 }
 
-// TestReglagesModifiesPublie : chaque enregistrement publie reglages.modifies.
+// TestReglagesModifiesPublie: each save publishes reglages.modifies.
 func TestReglagesModifiesPublie(t *testing.T) {
 	d, mux := hub(t)
 	recus := make(chan evenements.Evenement, 4)
@@ -318,8 +319,8 @@ func TestAppliqueSur(t *testing.T) {
 	}
 }
 
-// TestChiffrementDansDonnees : la carte Chiffrement est dans Réglages ›
-// Données (paquet sauvegardes), plus dans Boîtiers.
+// TestChiffrementDansDonnees: the Chiffrement card is in Réglages ›
+// Données (sauvegardes package), no longer in Boîtiers.
 func TestChiffrementDansDonnees(t *testing.T) {
 	_, mux := hub(t)
 	if strings.Contains(lirePage(mux, admin).Body.String(), "<h2>Chiffrement") {
@@ -356,7 +357,7 @@ func TestAfficherMotDePasseWifi(t *testing.T) {
 	if !strings.Contains(champ, `type="password"`) || !strings.Contains(champ, `id="wifi_mdp"`) {
 		t.Errorf("champ : %s", champ)
 	}
-	// Champ vide : seul ce qui est tapé peut être affiché.
+	// Empty field: only what is typed can be displayed.
 	if strings.Contains(champ, "value=") || strings.Contains(corps, "motdepasse-wifi-1") {
 		t.Errorf("mot de passe stocké renvoyé : %s", champ)
 	}
@@ -379,7 +380,7 @@ func TestAfficherMotDePasseWifi(t *testing.T) {
 
 func TestReglagesSansPIN(t *testing.T) {
 	d, mux := hub(t)
-	// Un PIN global laissé par une version précédente reste en base, ignoré.
+	// A global PIN left by a previous version stays in the database, ignored.
 	ancien, err := d.Cles.Sceller([]byte("4829"))
 	if err != nil {
 		t.Fatal(err)
@@ -433,7 +434,7 @@ func TestEnregistrerWifi(t *testing.T) {
 	if l := reglagesEnvoyes(t, d, 3); len(l) != 1 || l[0].WifiNom != "Relais-Gestion" {
 		t.Errorf("envoyés : %+v", l)
 	}
-	// Mot de passe vide : inchangé.
+	// Empty password: unchanged.
 	if err := EnregistrerWifi(ctx, d, nil, "Autre", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -442,8 +443,7 @@ func TestEnregistrerWifi(t *testing.T) {
 	}
 }
 
-// TestValidationTraduite : les erreurs de saisie suivent la langue de la
-// requête.
+// TestValidationTraduite: the input errors follow the request's language.
 func TestValidationTraduite(t *testing.T) {
 	_, mux := hub(t)
 	f := formulaire()
@@ -460,9 +460,9 @@ func TestValidationTraduite(t *testing.T) {
 	}
 }
 
-// TestFuseauEffectif : une seule source pour le fuseau du hub ; sans
-// réglage, le défaut montré par /settings et poussé aux boîtiers ; un
-// réglage illisible retombe sur ce même défaut.
+// TestFuseauEffectif: a single source for the hub's time zone; without a
+// setting, the default shown by /settings and pushed to the boxes; an
+// unreadable setting falls back to that same default.
 func TestFuseauEffectif(t *testing.T) {
 	d, _ := hub(t)
 	ctx := context.Background()

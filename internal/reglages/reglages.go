@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	_ "time/tzdata" // fuseaux validés sans dépendre de /usr/share/zoneinfo
+	_ "time/tzdata" // time zones validated without depending on /usr/share/zoneinfo
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -22,32 +22,33 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Clés de la table reglages.
+// Keys of the reglages table.
 const (
 	cleWifiNom   = "wifi_nom"
-	cleWifiMdp   = "wifi_mdp" // chiffré
+	cleWifiMdp   = "wifi_mdp" // encrypted
 	cleSSHMdp    = "ssh_mdp"
 	cleWebReseau = "web_reseau_client"
 	cleMajAgent  = "maj_agent"
 	cleFuseau    = "fuseau"
 	cleNTP       = "ntp"
 	cleDNS       = "dns_secours"
-	cleWifiGest  = "wifi_gestion" // "1" activé, "0" coupé
-	cleCleDelai  = "cle_delai"    // minutes après le retrait d'une clé de sécurité ; "0" : elle doit rester branchée
+	cleWifiGest  = "wifi_gestion" // "1" enabled, "0" off
+	cleCleDelai  = "cle_delai"    // minutes after a security key is removed; "0": it must stay plugged in
 )
 
-// Le réseau du tunnel ne se règle plus ici : /settings/network le change
-// par Tunnel.ChangerReseau, et le port UDP vient de RELAIS_WG_PORT.
+// The tunnel network is no longer set here: /settings/network changes it
+// through Tunnel.ChangerReseau, and the UDP port comes from
+// RELAIS_WG_PORT.
 
-// Fuseaux est la liste fixe des fuseaux proposés.
+// Fuseaux is the fixed list of offered time zones.
 var Fuseaux = []string{"Europe/Paris", "Europe/Brussels", "Europe/Zurich", "Europe/London",
 	"America/Montreal", "America/New_York", "America/Chicago", "America/Los_Angeles", "UTC"}
 
-// Fuseau rend le fuseau effectif du hub, seule source pour qui calcule une
-// heure « du hub » (planification des sauvegardes, nom des fichiers de
-// configuration) : la valeur enregistrée (reglages.fuseau), sinon le
-// défaut — celui que /settings affiche et que les boîtiers reçoivent ;
-// un réglage illisible retombe sur ce même défaut.
+// Fuseau returns the hub's effective time zone, the only source for
+// whoever computes a "hub" time (backup scheduling, configuration file
+// names): the recorded value (reglages.fuseau), otherwise the default —
+// the one /settings displays and the boxes receive; an unreadable setting
+// falls back to that same default.
 func Fuseau(ctx context.Context, d *app.Deps) *time.Location {
 	nom := defauts[cleFuseau]
 	if v, chiffre, err := store.LireReglage(ctx, d.DB, cleFuseau); err == nil && !chiffre && len(v) > 0 {
@@ -74,11 +75,11 @@ var defauts = map[string]string{
 	cleCleDelai:  "30",
 }
 
-// DelaisCle : les délais proposés, en minutes, avant de refermer une
-// session ouverte par clé de sécurité une fois la clé retirée.
+// DelaisCle: the offered delays, in minutes, before closing a session
+// opened by security key once the key is removed.
 var DelaisCle = []int{0, 5, 15, 30, 60}
 
-// etat est l'ensemble des réglages, secrets compris.
+// etat is the set of settings, secrets included.
 type etat struct {
 	Version         int64
 	WifiNom         string
@@ -88,13 +89,14 @@ type etat struct {
 	Fuseau          string
 	NTP             string
 	DNSSecours      string
-	WifiGestion     bool // Wi‑Fi de gestion activé (réglage global)
-	CleDelai        int  // minutes après le retrait d'une clé de sécurité
+	WifiGestion     bool // management Wi‑Fi enabled (global setting)
+	CleDelai        int  // minutes after a security key is removed
 
 	wifiMdp string
 }
 
-// WifiMdpDefini dit si le mot de passe Wi‑Fi existe, sans le rendre.
+// WifiMdpDefini says whether the Wi‑Fi password exists, without returning
+// it.
 func (e etat) WifiMdpDefini() bool { return e.wifiMdp != "" }
 
 func (e *etat) poser(cle, v string) {
@@ -122,9 +124,9 @@ func (e *etat) poser(cle, v string) {
 	}
 }
 
-// lire rend les réglages en base, complétés par les défauts. La version
-// vaut 1 tant qu'aucun enregistrement n'a eu lieu : un boîtier neuf
-// (reglages_version 0) n'est pas compté à jour.
+// lire returns the settings in the database, completed by the defaults.
+// The version is 1 as long as no save has taken place: a fresh box
+// (reglages_version 0) is not counted as up to date.
 func lire(ctx context.Context, d *app.Deps) (etat, error) {
 	return lireDans(ctx, d, d.DB)
 }
@@ -175,7 +177,7 @@ func version(ctx context.Context, db requeteur) (int64, error) {
 	return v, err
 }
 
-// Courants rend les réglages poussés aux boîtiers, secrets en clair.
+// Courants returns the settings pushed to the boxes, secrets in clear.
 func Courants(ctx context.Context, d *app.Deps) (agentproto.Reglages, error) {
 	e, err := lire(ctx, d)
 	if err != nil {
@@ -206,9 +208,9 @@ func (e etat) message() agentproto.Reglages {
 	}
 }
 
-// valider lit le formulaire. Rend les valeurs à écrire (un secret vide est
-// absent : inchangé), l'état à réafficher (sans secret saisi) et les
-// erreurs, dans la langue de ctx.
+// valider reads the form. Returns the values to write (an empty secret is
+// absent: unchanged), the state to redisplay (without an entered secret)
+// and the errors, in ctx's language.
 func valider(ctx context.Context, f url.Values, e etat) (map[string]string, etat, []string) {
 	v := map[string]string{}
 	var errs []string
@@ -240,7 +242,7 @@ func valider(ctx context.Context, f url.Values, e etat) (map[string]string, etat
 	} else {
 		v[cleNTP] = ntp
 	}
-	// Absent d'un formulaire d'avant ce réglage : inchangé.
+	// Absent from a form from before this setting: unchanged.
 	if g(cleCleDelai) == "" {
 		f.Set(cleCleDelai, strconv.Itoa(e.CleDelai))
 	}
@@ -272,7 +274,7 @@ func asciiImprimable(s string) bool {
 	return true
 }
 
-// hoteOuIP accepte une adresse IP ou un nom d'hôte (RFC 1123).
+// hoteOuIP accepts an IP address or a host name (RFC 1123).
 func hoteOuIP(s string) bool {
 	if _, err := netip.ParseAddr(s); err == nil {
 		return true
@@ -293,7 +295,7 @@ func hoteOuIP(s string) bool {
 	return true
 }
 
-// listeIP normalise une liste d'IP séparées par des virgules ; vide accepté.
+// listeIP normalises a comma-separated list of IPs; empty accepted.
 func listeIP(s string) (string, bool) {
 	var l []string
 	for _, a := range strings.Split(s, ",") {
@@ -310,9 +312,10 @@ func listeIP(s string) (string, bool) {
 	return strings.Join(l, ","), true
 }
 
-// enregistrer écrit les valeurs (secrets scellés), passe à la version
-// suivante, l'inscrit au journal sous la clé action (détail : « v<n> ») et
-// la diffuse, puis publie reglages.modifies. Rend la nouvelle version.
+// enregistrer writes the values (secrets sealed), moves to the next
+// version, writes it to the log under key action (detail: "v<n>") and
+// broadcasts it, then publishes reglages.modifies. Returns the new
+// version.
 func enregistrer(ctx context.Context, d *app.Deps, u *app.Utilisateur, valeurs map[string]string, action string) (int64, error) {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -348,8 +351,8 @@ func enregistrer(ctx context.Context, d *app.Deps, u *app.Utilisateur, valeurs m
 	return v, publier(ctx, d, u, nil, action, v)
 }
 
-// monterVersion passe les réglages à la version suivante, dans tx, et la
-// rend.
+// monterVersion moves the settings to the next version, in tx, and
+// returns it.
 func monterVersion(ctx context.Context, tx *sql.Tx) (int64, error) {
 	v, err := version(ctx, tx)
 	if err != nil {
@@ -362,8 +365,8 @@ func monterVersion(ctx context.Context, tx *sql.Tx) (int64, error) {
 	return v, err
 }
 
-// publier inscrit la version v au journal sous la clé action (boîtier
-// visé ou nil), la diffuse et publie reglages.modifies.
+// publier writes version v to the log under key action (targeted box or
+// nil), broadcasts it and publishes reglages.modifies.
 func publier(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID *int64, action string, v int64) error {
 	var acteurID *int64
 	acteur := "système"

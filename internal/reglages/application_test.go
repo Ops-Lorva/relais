@@ -17,8 +17,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// hubComplet monte les routes derrière le middleware d'authentification et
-// ouvre une session d'admin (TOTP, sans passkey) ; rend son cookie.
+// hubComplet mounts the routes behind the authentication middleware and
+// opens an admin session (TOTP, without passkey); returns its cookie.
 func hubComplet(t *testing.T) (*app.Deps, http.Handler, *http.Cookie) {
 	t.Helper()
 	d, mux := hub(t)
@@ -30,7 +30,7 @@ func hubComplet(t *testing.T) (*app.Deps, http.Handler, *http.Cookie) {
 	return d, auth.Middleware(d, mux), &http.Cookie{Name: "relais_session", Value: jeton}
 }
 
-// eleve rend un jeton d'élévation valide pour la session du cookie.
+// eleve returns a valid elevation token for the cookie's session.
 func eleve(t *testing.T, d *app.Deps, c *http.Cookie) string {
 	t.Helper()
 	jeton := store.HashJeton("elevation-" + c.Value)
@@ -61,12 +61,12 @@ func TestRotationWifi(t *testing.T) {
 	connecterBoitier(t, d, 3)
 	avant := courants(t, d)
 
-	// Sans élévation : refusé, rien ne change.
+	// Without elevation: refused, nothing changes.
 	if w := envoyer(h, "POST", "/settings/wifi/rotate", url.Values{"confirm": {"1"}}, c); w.Code != http.StatusForbidden {
 		t.Fatalf("sans élévation : %d", w.Code)
 	}
 	jeton := eleve(t, d, c)
-	// Sans confirmation : refusé.
+	// Without confirmation: refused.
 	if w := envoyer(h, "POST", "/settings/wifi/rotate", url.Values{"elevation": {jeton}}, c); w.Code != http.StatusBadRequest {
 		t.Fatalf("sans confirmation : %d", w.Code)
 	}
@@ -92,7 +92,7 @@ func TestRotationWifi(t *testing.T) {
 	if l := reglagesEnvoyes(t, d, 3); len(l) != 1 || l[0].WifiMotDePasse != r.WifiMotDePasse {
 		t.Errorf("diffusion : %+v", l)
 	}
-	// Affiché une fois : la page suivante ne le montre plus.
+	// Displayed once: the next page no longer shows it.
 	if strings.Contains(envoyer(h, "GET", "/settings/devices", nil, c).Body.String(), r.WifiMotDePasse) {
 		t.Error("mot de passe encore affiché")
 	}
@@ -113,7 +113,7 @@ func TestRotationWifi(t *testing.T) {
 	if !journalise {
 		t.Error("rotation non journalisée")
 	}
-	// Une seconde rotation tire un autre mot de passe.
+	// A second rotation draws another password.
 	envoyer(h, "POST", "/settings/wifi/rotate", url.Values{"elevation": {jeton}, "confirm": {"1"}}, c)
 	if courants(t, d).WifiMotDePasse == r.WifiMotDePasse {
 		t.Error("mot de passe identique")
@@ -150,8 +150,8 @@ func TestEtatApplication(t *testing.T) {
 		Wifi:     &agentproto.EtatWifi{SSID: "Relais", Source: "hub", Actif: true},
 	})
 	agents.RecevoirEtat(ids["Relais-02"], agentproto.Etat{Reglages: &agentproto.EtatReglages{Version: version, Erreur: "nft : règle refusée"}})
-	// NTP absent : un avertissement, les réglages sont appliqués. Relais-05
-	// est un agent 0.7, qui le remonte comme erreur.
+	// NTP missing: a warning, the settings are applied. Relais-05 is a 0.7
+	// agent, which reports it as an error.
 	agents.RecevoirEtat(ids["Relais-04"], agentproto.Etat{Reglages: &agentproto.EtatReglages{Version: version, Applique: true, Avertissement: agentproto.AvertissementNTPAbsent}})
 	agents.RecevoirEtat(ids["Relais-05"], agentproto.Etat{Reglages: &agentproto.EtatReglages{Version: version, Applique: true, Erreur: "NTP : service absent"}})
 	var appliques int64
@@ -170,7 +170,7 @@ func TestEtatApplication(t *testing.T) {
 	if appliques != 0 || erreur == nil || *erreur != "nft : règle refusée" {
 		t.Errorf("Relais-02 : %d %v", appliques, erreur)
 	}
-	// Un état sans bloc réglages ne remet rien à zéro.
+	// A state without a settings block resets nothing.
 	agents.RecevoirEtat(ids["Relais-01"], agentproto.Etat{})
 	d.DB.QueryRow(`SELECT reglages_appliques FROM boitiers WHERE id = ?`, ids["Relais-01"]).Scan(&appliques)
 	if appliques != version {
@@ -189,7 +189,7 @@ func TestEtatApplication(t *testing.T) {
 		l[1].Appliquee || l[1].Erreur != "nft : règle refusée" || l[2].Appliquee || l[2].Recue != 0 {
 		t.Fatalf("lignes : %+v", l)
 	}
-	// L'état par boîtier est affiché dans la carte Agent (paquet majagent).
+	// The per-box state is displayed in the Agent card (majagent package).
 	m, err := EtatsReglages(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)

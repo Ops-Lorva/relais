@@ -1,5 +1,5 @@
-// Package reglages : réglages globaux poussés aux boîtiers. Au jalon 1,
-// les boîtiers les stockent et les acquittent sans les appliquer.
+// Package reglages: global settings pushed to the boxes. At milestone 1,
+// the boxes store and acknowledge them without applying them.
 package reglages
 
 import (
@@ -28,8 +28,8 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var pages = ui.Analyser(gabarits, "gabarits/*.html")
 
-// Register monte les routes du paquet et branche l'envoi des réglages à
-// la connexion des boîtiers.
+// Register mounts the package's routes and plugs in the sending of the
+// settings at the boxes' connection.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	ui.FixerFuseau(Fuseau(context.Background(), d))
 	if d.Agents != nil {
@@ -48,26 +48,26 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /devices/{id}/wifi", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { changerWifiBoitier(w, r, d) })))
 }
 
-// CarteAgent rend la carte « Agent » de la page Boîtiers des réglages.
-// Elle est posée par le paquet majagent, qui importe reglages ; nil, la
-// page n'a pas de carte.
+// CarteAgent renders the "Agent" card of the settings' Boîtiers page. It
+// is set by the majagent package, which imports reglages; nil, the page
+// has no card.
 var CarteAgent func(r *http.Request, d *app.Deps) (template.HTML, error)
 
-// vuePage est la donnée de la page.
+// vuePage is the page's data.
 type vuePage struct {
 	etat
 	Applique    int
-	Parc        int // boîtiers non révoqués
+	Parc        int // non-revoked boxes
 	Retard      string
 	Fuseaux     []string
 	DelaisCle   []int
 	Application []ligneApplication
-	NouveauMdp  string // mot de passe Wi‑Fi tiré, affiché une fois
+	NouveauMdp  string // drawn Wi‑Fi password, displayed once
 	Agent       template.HTML
 }
 
-// AfficherBoitiers affiche /settings/devices avec un message d'erreur
-// (vide : aucun) ; le paquet majagent s'en sert pour ses refus.
+// AfficherBoitiers displays /settings/devices with an error message
+// (empty: none); the majagent package uses it for its refusals.
 func AfficherBoitiers(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string) {
 	e, err := lire(r.Context(), d)
 	if err != nil {
@@ -84,7 +84,8 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code 
 func afficherAvec(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code int, message, nouveauMdp string) {
 	ctx := r.Context()
 	v := vuePage{etat: e, Fuseaux: Fuseaux, DelaisCle: DelaisCle, NouveauMdp: nouveauMdp}
-	// Le compteur suit la version en base, pas celle d'un formulaire refusé.
+	// The counter follows the version in the database, not that of a refused
+	// form.
 	courante, err := lire(ctx, d)
 	if err != nil {
 		erreurInterne(w, r, err)
@@ -138,16 +139,16 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/settings/devices", http.StatusSeeOther)
 }
 
-// champsCartes sont les champs que chaque carte de /settings/devices
-// envoie (champ carte) ; sans carte, le formulaire porte tout.
+// champsCartes are the fields each card of /settings/devices sends (carte
+// field); without a card, the form carries everything.
 var champsCartes = map[string][]string{
 	"wifi":    {cleWifiNom, cleWifiMdp},
 	"systeme": {cleSSHMdp, cleWebReseau, cleFuseau, cleNTP, cleDNS, cleCleDelai},
 	"agent":   {cleMajAgent},
 }
 
-// carte complète le formulaire d'une carte par les valeurs en base des
-// champs qu'elle ne porte pas ; ok faux pour une carte inconnue.
+// carte completes a card's form with the database values of the fields it
+// does not carry; ok false for an unknown card.
 func carte(f url.Values, e etat) (url.Values, bool) {
 	nom := f.Get("carte")
 	if nom == "" {
@@ -169,7 +170,7 @@ func carte(f url.Values, e etat) (url.Values, bool) {
 	return c, true
 }
 
-// Politique rend la politique de mise à jour de l'agent (auto ou manuel).
+// Politique returns the agent's update policy (auto or manual).
 func Politique(ctx context.Context, d *app.Deps) (string, error) {
 	e, err := lire(ctx, d)
 	return e.MajAgent, err

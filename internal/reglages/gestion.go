@@ -12,9 +12,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// changerWifiGestion sert POST /settings/wifi/management (admin,
-// élévation) : wifi_gestion « 1 » active, « 0 » coupe le Wi‑Fi de gestion
-// de tout le parc, hors boîtiers qui ont leur propre réglage.
+// changerWifiGestion serves POST /settings/wifi/management (admin,
+// elevation): wifi_gestion "1" enables, "0" switches off the management
+// Wi‑Fi of the whole fleet, except boxes that have their own setting.
 func changerWifiGestion(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	v := r.PostFormValue(cleWifiGest)
@@ -30,10 +30,10 @@ func changerWifiGestion(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/settings/devices", http.StatusSeeOther)
 }
 
-// changerWifiBoitier sert POST /devices/{id}/wifi (admin, élévation) :
-// wifi_gestion « 1 » ou « 0 » impose au boîtier son Wi‑Fi de gestion,
-// vide le rend au réglage global. Les réglages passent à la version
-// suivante, diffusée à tous : le suivi d'application reste par version.
+// changerWifiBoitier serves POST /devices/{id}/wifi (admin, elevation):
+// wifi_gestion "1" or "0" imposes its management Wi‑Fi on the box, empty
+// returns it to the global setting. The settings move to the next
+// version, broadcast to all: the application tracking stays per version.
 func changerWifiBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -82,15 +82,15 @@ func changerWifiBoitier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/devices/"+strconv.FormatInt(id, 10)+"/network", http.StatusSeeOther)
 }
 
-// WifiGestion est le Wi‑Fi de gestion d'un boîtier, pour sa fiche.
+// WifiGestion is a box's management Wi‑Fi, for its sheet.
 type WifiGestion struct {
-	Surcharge   string // "" : suit le réglage global ; "1" activé ; "0" coupé
-	GlobalActif bool   // réglage global
-	Coupe       bool   // remonté par le boîtier : coupé
-	SSID        string // remonté par le boîtier : SSID actif, "" sinon
+	Surcharge   string // "": follows the global setting; "1" enabled; "0" off
+	GlobalActif bool   // global setting
+	Coupe       bool   // reported by the box: off
+	SSID        string // reported by the box: active SSID, "" otherwise
 }
 
-// Actif dit si le Wi‑Fi de gestion doit être activé sur le boîtier.
+// Actif says whether the management Wi‑Fi must be enabled on the box.
 func (g WifiGestion) Actif() bool {
 	if g.Surcharge == "" {
 		return g.GlobalActif
@@ -98,7 +98,7 @@ func (g WifiGestion) Actif() bool {
 	return g.Surcharge == "1"
 }
 
-// WifiBoitier rend le Wi‑Fi de gestion voulu et remonté du boîtier.
+// WifiBoitier returns the box's wanted and reported management Wi‑Fi.
 func WifiBoitier(ctx context.Context, d *app.Deps, boitierID int64) (WifiGestion, error) {
 	var g WifiGestion
 	e, err := lire(ctx, d)

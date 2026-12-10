@@ -9,10 +9,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// diffuser pousse à chaque boîtier connecté (non révoqué) ses réglages :
-// les réglages courants, Wi‑Fi de gestion selon sa surcharge. Un message
-// par boîtier, jamais un message commun suivi d'un correctif : le boîtier
-// n'applique qu'une valeur.
+// diffuser pushes to each connected (non-revoked) box its settings: the
+// current settings, management Wi‑Fi according to its override. One
+// message per box, never a common message followed by a correction: the
+// box only applies one value.
 func diffuser(ctx context.Context, d *app.Deps) error {
 	r, err := Courants(ctx, d)
 	if err != nil {
@@ -50,7 +50,7 @@ func diffuser(ctx context.Context, d *app.Deps) error {
 	return nil
 }
 
-// pour rend r pour un boîtier de surcharge g (NULL : réglage global).
+// pour returns r for a box with override g (NULL: global setting).
 func pour(r agentproto.Reglages, g sql.NullInt64) agentproto.Reglages {
 	if g.Valid {
 		r.WifiDesactive = g.Int64 == 0
@@ -58,7 +58,7 @@ func pour(r agentproto.Reglages, g sql.NullInt64) agentproto.Reglages {
 	return r
 }
 
-// CourantsPour rend les réglages poussés au boîtier, secrets en clair.
+// CourantsPour returns the settings pushed to the box, secrets in clear.
 func CourantsPour(ctx context.Context, d *app.Deps, boitierID int64) (agentproto.Reglages, error) {
 	r, err := Courants(ctx, d)
 	if err != nil {
@@ -80,7 +80,7 @@ func messageCourant(ctx context.Context, d *app.Deps, boitierID int64) (agentpro
 	return agentproto.Nouveau(agentproto.TReglages, r)
 }
 
-// brancher envoie les réglages courants à chaque boîtier qui se connecte.
+// brancher sends the current settings to each box that connects.
 func brancher(d *app.Deps) {
 	d.Agents.SurConnexion(func(boitierID int64) {
 		m, err := messageCourant(context.Background(), d, boitierID)
@@ -93,8 +93,8 @@ func brancher(d *app.Deps) {
 	})
 }
 
-// application dit sur combien de boîtiers actifs la version est appliquée
-// et nomme ceux en retard.
+// application says on how many active boxes the version is applied and
+// names those lagging behind.
 func application(ctx context.Context, d *app.Deps, version int64) (int, []string, error) {
 	rows, err := d.DB.QueryContext(ctx,
 		`SELECT nom, reglages_version >= ? FROM boitiers WHERE revoque_le IS NULL ORDER BY nom COLLATE NOCASE`, version)

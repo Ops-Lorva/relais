@@ -14,7 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// idBoitier rend l'identifiant du boîtier nommé.
+// idBoitier returns the identifier of the named box.
 func idBoitier(t *testing.T, d *app.Deps, nom string) int64 {
 	t.Helper()
 	var id int64
@@ -24,7 +24,7 @@ func idBoitier(t *testing.T, d *app.Deps, nom string) int64 {
 	return id
 }
 
-// actionsJournal rend les actions du journal, avec le boîtier visé (0 : aucun).
+// actionsJournal returns the log's actions, with the targeted box (0: none).
 func actionsJournal(t *testing.T, d *app.Deps) map[string]int64 {
 	t.Helper()
 	rows, err := d.DB.Query(`SELECT action, IFNULL(boitier_id, 0) FROM journal`)
@@ -42,8 +42,8 @@ func actionsJournal(t *testing.T, d *app.Deps) map[string]int64 {
 	return l
 }
 
-// TestWifiGestionGlobal : « Wi‑Fi de gestion » activé par défaut ; le
-// couper pour tout le parc demande l'élévation, est journalisé et diffusé.
+// TestWifiGestionGlobal: "Wi‑Fi de gestion" enabled by default; switching
+// it off for the whole fleet requires elevation, is logged and broadcast.
 func TestWifiGestionGlobal(t *testing.T) {
 	d, h, c := hubComplet(t)
 	if courants(t, d).WifiDesactive {
@@ -90,8 +90,8 @@ func TestWifiGestionGlobal(t *testing.T) {
 	}
 }
 
-// TestWifiGestionBoitier : la surcharge du boîtier l'emporte sur le
-// réglage global pour ce seul boîtier ; vide, il suit le global.
+// TestWifiGestionBoitier: the box's override wins over the global setting
+// for this box only; empty, it follows the global one.
 func TestWifiGestionBoitier(t *testing.T) {
 	d, h, c := hubComplet(t)
 	agents := d.Agents.(*apptest.FauxAgents)
@@ -137,13 +137,13 @@ func TestWifiGestionBoitier(t *testing.T) {
 		t.Fatalf("%v %+v", err, g)
 	}
 
-	// À la connexion, chaque boîtier reçoit sa valeur.
+	// At connection, each box receives its value.
 	agents.Deconnecter(un)
 	agents.Connecter(un)
 	if l := reglagesEnvoyes(t, d, un); len(l) != 2 || !l[1].WifiDesactive {
 		t.Fatalf("connexion : %+v", l)
 	}
-	// Global coupé, surcharge activée : le boîtier garde son Wi‑Fi.
+	// Global off, override enabled: the box keeps its Wi‑Fi.
 	envoyer(h, "POST", chemin, url.Values{"wifi_gestion": {"1"}, "elevation": {jeton}}, c)
 	envoyer(h, "POST", "/settings/wifi/management", url.Values{"wifi_gestion": {"0"}, "elevation": {jeton}}, c)
 	if l := reglagesEnvoyes(t, d, un); l[len(l)-1].WifiDesactive {
@@ -152,7 +152,7 @@ func TestWifiGestionBoitier(t *testing.T) {
 	if l := reglagesEnvoyes(t, d, deux); !l[len(l)-1].WifiDesactive {
 		t.Fatalf("global ignoré : %+v", l[len(l)-1])
 	}
-	// Vide : suit le global.
+	// Empty: follows the global one.
 	envoyer(h, "POST", chemin, url.Values{"wifi_gestion": {""}, "elevation": {jeton}}, c)
 	if l := reglagesEnvoyes(t, d, un); !l[len(l)-1].WifiDesactive {
 		t.Fatalf("retour au global : %+v", l[len(l)-1])
@@ -160,14 +160,14 @@ func TestWifiGestionBoitier(t *testing.T) {
 	if _, ok := actionsJournal(t, d)["settings.audit.device_wifi_global"]; !ok {
 		t.Fatalf("journal %v", actionsJournal(t, d))
 	}
-	// Un technicien ne change rien.
+	// A technician changes nothing.
 	if w := poster(mux(t, d), chemin, url.Values{"wifi_gestion": {"1"}}, tech); w.Code != http.StatusForbidden {
 		t.Fatalf("technicien : %d", w.Code)
 	}
 }
 
-// TestWifiDesactiveRemonte : l'état coupé remonté par le boîtier est noté
-// et affiché dans l'Aperçu du boîtier.
+// TestWifiDesactiveRemonte: the off state reported by the box is recorded
+// and displayed in the box's Overview.
 func TestWifiDesactiveRemonte(t *testing.T) {
 	d, _ := hub(t)
 	ajouterBoitier(t, d, "Relais-01", nil, 0)
