@@ -9,6 +9,7 @@
   "web.error.not_found": "Introuvable",
   "web.error.bad_address": "Adresse refusée : adresse IP privée du site attendue",
   "web.error.offline": "Boîtier hors ligne",
+  "web.error.lite": "Boîtier lite : pas d'écran web",
   "web.end.closed": "Écran fermé",
   "web.end.lost": "Connexion au boîtier perdue",
   "web.end.idle": "Écran fermé après 30 minutes sans activité",

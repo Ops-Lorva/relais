@@ -9,6 +9,7 @@
   "web.error.not_found": "No encontrado",
   "web.error.bad_address": "Dirección rechazada: se espera una dirección IP privada del sitio",
   "web.error.offline": "Equipo fuera de línea",
+  "web.error.lite": "Equipo lite: sin pantalla web",
   "web.end.closed": "Pantalla cerrada",
   "web.end.lost": "Conexión con el equipo perdida",
   "web.end.idle": "Pantalla cerrada tras 30 minutos sin actividad",

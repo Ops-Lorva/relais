@@ -50,6 +50,11 @@ func (e *ecrans) page(w http.ResponseWriter, r *http.Request) {
 		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
 		return
 	}
+	// A lite box has no web screen: the page refuses it, even called directly.
+	if t.Lite || e.d.Agents.Lite(id) {
+		ui.Erreur(w, r, http.StatusConflict, i18n.TC(ctx, "web.error.lite"))
+		return
+	}
 	t.Onglet = "web"
 	v := vuePage{Tete: t, HorsLigne: !t.EnLigne, AgentAncien: agentproto.AgentSansWeb(t.Version)}
 	v.Pret = !v.HorsLigne && !v.AgentAncien
