@@ -40,6 +40,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/clesssh"
 	"github.com/Ops-Lorva/relais/internal/configs"
 	"github.com/Ops-Lorva/relais/internal/deuxfa"
+	"github.com/Ops-Lorva/relais/internal/docsite"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/majagent"
 	"github.com/Ops-Lorva/relais/internal/modeles"
@@ -353,6 +354,7 @@ func servir() error {
 	sources.Demarrer(ctx, d)
 	modeles.Demarrer(ctx, d)
 	sauvegardes.Demarrer(ctx, d)
+	docsite.StartSurveys(ctx, d)
 	profils.Demarrer(ctx, d)
 	clesssh.Demarrer(ctx, d)
 	acces.Demarrer(ctx, d)
