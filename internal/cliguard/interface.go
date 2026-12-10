@@ -26,6 +26,23 @@ func TouchesInterface(cmds []string, iface string) bool {
 	if !ok {
 		return true
 	}
+	return scanInterfaces(cmds, func(args []string) bool { return listTouches(args, target) },
+		func(r portRange) bool { return r.contains(target) })
+}
+
+// EntersInterface reports whether a batch may change any interface: it
+// enters an interface's configuration (interface, interface range, in any
+// form), changes a VLAN's or a trunk's port list, or names an interface
+// elsewhere. The hub uses it when it cannot tell which port of the device
+// faces the box: such a batch is then always approved by a human.
+func EntersInterface(cmds []string) bool {
+	return scanInterfaces(cmds, func([]string) bool { return true }, func(portRange) bool { return true })
+}
+
+// scanInterfaces reports whether a line of cmds holds an interface list
+// (after interface, tagged…) for which list is true, or elsewhere an
+// interface name (typed, or a slot path) for which named is true.
+func scanInterfaces(cmds []string, list func(args []string) bool, named func(portRange) bool) bool {
 	for _, c := range cmds {
 		words := strings.Fields(strings.ToLower(c))
 		for len(words) > 0 && slices.Contains([]string{"no", "default", "undo", "do"}, words[0]) {
@@ -40,12 +57,12 @@ func TouchesInterface(cmds []string, iface string) bool {
 			if len(args) > 0 && abbrev(args[0], "range", 2) {
 				args = args[1:]
 			}
-			if listTouches(args, target) {
+			if list(args) {
 				return true
 			}
 		case abbrev(words[0], "tagged", 3) || abbrev(words[0], "untagged", 3) ||
 			abbrev(words[0], "forbid", 3) || abbrev(words[0], "trunk", 3):
-			if listTouches(words[1:], target) {
+			if list(words[1:]) {
 				return true
 			}
 		default:
@@ -54,7 +71,7 @@ func TouchesInterface(cmds []string, iface string) bool {
 			for _, w := range words[1:] {
 				for _, piece := range strings.Split(w, ",") {
 					r, ok := parseRange(piece)
-					if ok && (knownType(r.typ) || strings.Contains(piece, "/")) && r.contains(target) {
+					if ok && (knownType(r.typ) || strings.Contains(piece, "/")) && named(r) {
 						return true
 					}
 				}

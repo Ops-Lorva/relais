@@ -56,6 +56,10 @@ const (
 	ReasonNetworkCopy Reason = "network_copy" // copy to tftp/ftp/scp/http…
 	ReasonShellSyntax Reason = "shell_syntax" // Linux: not one command of plain words
 	ReasonShell       Reason = "shell"        // Linux: shell, interpreter, wrapper or editor
+	// ReasonBoxPort: the line may change the switch port the box is
+	// plugged into (set by the hub, which knows that port: see
+	// TouchesInterface, EntersInterface).
+	ReasonBoxPort Reason = "box_port"
 	// Hard: any line of a platform the guard does not know.
 	ReasonUnknownPlatform Reason = "unknown_platform"
 	// Approval.

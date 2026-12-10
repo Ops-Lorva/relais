@@ -63,3 +63,31 @@ func TestTouchesInterface(t *testing.T) {
 		}
 	}
 }
+
+func TestEntersInterface(t *testing.T) {
+	for _, c := range []struct {
+		cmds []string
+		want bool
+	}{
+		{[]string{"conf t", "interface gi1/0/5", "shutdown"}, true},
+		{[]string{"conf t", "int ra gi1/0/1-10", "shut"}, true},
+		{[]string{"conf t", "interface vlan 10", "ip address 10.0.0.1 255.255.255.0"}, true},
+		{[]string{"conf t", "default interface gi1/0/5"}, true},
+		{[]string{"conf t", "no interface Port-channel1"}, true},
+		{[]string{"system-view", "interface GE1/0/5", "undo shutdown"}, true},
+		{[]string{"config", "interface 5 disable"}, true},
+		{[]string{"config", "vlan 10", "untagged 1-8"}, true},
+		{[]string{"config", "vlan 10", "no tagged 5"}, true},
+		{[]string{"config", "trunk 4-5 trk1 lacp"}, true},
+		{[]string{"conf t", "monitor session 1 source interface Gi1/0/6"}, true},
+		{[]string{"config", "vlan 10", "name users"}, false},
+		{[]string{"conf t", "hostname sw-core", "end"}, false},
+		{[]string{"conf t", "ntp server 10.0.0.1", "snmp-server location Lyon"}, false},
+		{[]string{"write memory"}, false},
+		{nil, false},
+	} {
+		if got := EntersInterface(c.cmds); got != c.want {
+			t.Errorf("EntersInterface(%q) = %v, want %v", c.cmds, got, c.want)
+		}
+	}
+}
