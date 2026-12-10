@@ -12,28 +12,27 @@ import (
 	"github.com/Ops-Lorva/relais/internal/fiche"
 )
 
-// TypesInfra : les types d'équipement qui forment l'infrastructure du
-// site, nœuds de la topologie. Un panneau de brassage se traverse ; tout
-// autre équipement est un client, compté sur l'équipement qui le porte.
+// TypesInfra: the device types that form the site's infrastructure, nodes
+// of the topology. A patch panel is passed through; every other device
+// is a client, counted on the device that carries it.
 var TypesInfra = []string{"pare-feu", "routeur", "switch", "borne"}
 
-// Topologie est l'infrastructure d'un site telle que la disent les liens
-// « Branché sur » de ses ports : un arbre par îlot d'équipements reliés,
-// puis les équipements d'infrastructure sans aucun lien.
+// Topologie is a site's infrastructure as told by the "Branché sur" links
+// of its ports: one tree per island of linked devices, then the
+// infrastructure devices without any link.
 type Topologie struct {
 	Arbres   []NoeudTopo
 	SansLien []Equipement
 }
 
-// Vide dit qu'aucun lien d'infrastructure n'est documenté.
+// Vide says that no infrastructure link is documented.
 func (t Topologie) Vide() bool { return len(t.Arbres) == 0 }
 
-// NoeudTopo est un nœud d'un arbre : un équipement d'infrastructure, ou
-// une extrémité nommée par un texte libre (Texte, sans équipement). Lien :
-// celui qui le relie à son parent ; Clients : les clients qui y sont
-// branchés ; Amont : à la racine, ses extrémités nommées, montrées
-// au-dessus d'elle ; Aussi : ses liens hors de l'arbre (cycle, double
-// liaison). Chemin : sa fiche, posé par la page.
+// NoeudTopo is a node of a tree: an infrastructure device, or an end
+// named by free text (Texte, without a device). Lien: the one that
+// connects it to its parent; Clients: the clients plugged into it; Amont:
+// at the root, its named ends, shown above it; Aussi: its links outside
+// the tree (cycle, double link). Chemin: its sheet, set by the page.
 type NoeudTopo struct {
 	Equipement
 	Texte   string
@@ -45,28 +44,28 @@ type NoeudTopo struct {
 	Chemin  string
 }
 
-// Pile dit que les enfants du nœud se montrent les uns sous les autres :
-// ils sont au moins deux, et aucun n'a d'enfant.
+// Pile says that the node's children are shown one below the other: there
+// are at least two, and none has a child.
 func (n NoeudTopo) Pile() bool {
 	return len(n.Enfants) > 1 && !slices.ContainsFunc(n.Enfants, func(e NoeudTopo) bool { return len(e.Enfants) > 0 })
 }
 
-// LienTopo est un lien entre deux nœuds : Haut, le port côté parent (ou
-// côté Vers pour un lien secondaire), Bas, le port côté nœud ; 0 pour une
-// extrémité nommée. Via : les panneaux traversés, du haut vers le bas ;
-// Support : celui du premier port de panneau qui en a un ; Connecteur :
-// celui du port du haut, à défaut du bas.
+// LienTopo is a link between two nodes: Haut, the port on the parent's
+// side (or on the Vers side for a secondary link), Bas, the port on the
+// node's side; 0 for a named end. Via: the panels crossed, from top to
+// bottom; Support: that of the first panel port that has one; Connecteur:
+// that of the top port, failing that of the bottom one.
 type LienTopo struct {
 	Haut, Bas           int
 	Via                 []string
 	Support, Connecteur string
-	// Vers, VersID : l'autre équipement d'un lien secondaire.
+	// Vers, VersID: the other device of a secondary link.
 	Vers   string
 	VersID int64
 }
 
-// Ports rend les ports du lien : « 24 ↔ 1 », ou le seul port d'un
-// équipement face à une extrémité nommée.
+// Ports returns the link's ports: "24 ↔ 1", or the single port of a
+// device facing a named end.
 func (l LienTopo) Ports() string {
 	switch {
 	case l.Haut != 0 && l.Bas != 0:
@@ -79,10 +78,10 @@ func (l LienTopo) Ports() string {
 	return ""
 }
 
-// Panneaux rend les panneaux traversés, à la suite.
+// Panneaux returns the panels crossed, in sequence.
 func (l LienTopo) Panneaux() string { return strings.Join(l.Via, ", ") }
 
-// arete est un lien entre deux équipements d'infrastructure, vu depuis A.
+// arete is a link between two infrastructure devices, seen from A.
 type arete struct {
 	A, B                int64
 	PortA, PortB        int
@@ -90,7 +89,7 @@ type arete struct {
 	Support, Connecteur string
 }
 
-// depuis rend le lien vu depuis l'équipement id : Haut de son côté.
+// depuis returns the link seen from device id: Haut on its side.
 func (a arete) depuis(id int64) LienTopo {
 	l := LienTopo{Haut: a.PortA, Bas: a.PortB, Via: slices.Clone(a.Via), Support: a.Support, Connecteur: a.Connecteur}
 	if id == a.B {
@@ -114,8 +113,8 @@ func (a arete) port(id int64) int {
 	return a.PortB
 }
 
-// rangRacine classe les candidats à la racine : pare-feu, puis routeur,
-// puis le reste.
+// rangRacine ranks the root candidates: firewall, then router, then the
+// rest.
 func rangRacine(typ string) int {
 	switch typ {
 	case "pare-feu":
@@ -126,22 +125,21 @@ func rangRacine(typ string) int {
 	return 2
 }
 
-// ConstruireTopologie déduit la topologie des équipements du site et de
-// leurs ports (par équipement, dans l'ordre, comme PortsDe les rend).
+// ConstruireTopologie deduces the topology from the site's devices and
+// their ports (per device, in order, as PortsDe returns them).
 //
-// Chaque port avant d'un équipement d'infrastructure est suivi : à
-// travers un panneau, on ressort par l'autre face du même port, autant de
-// panneaux que nécessaire. Le bout est un équipement d'infrastructure (un
-// lien), un client (compté), ou un texte libre (une extrémité nommée).
+// Each front port of an infrastructure device is followed: through a
+// panel, it comes out through the other side of the same port, through as
+// many panels as needed. The end is an infrastructure device (a link), a
+// client (counted), or free text (a named end).
 //
-// Racine de chaque îlot : un pare-feu s'il y en a, sinon un routeur, sinon
-// l'équipement le plus relié ; à égalité, le plus relié, puis le nom.
-// L'arbre se parcourt en largeur, ports dans l'ordre : un équipement déjà
-// placé n'est pas repris, le lien en trop devient secondaire, montré sur
-// celui des deux qui vient le plus tard. Les extrémités nommées de la
-// racine sont en amont, celles des autres des feuilles. Les arbres se
-// suivent par racine (pare-feu, routeur, autre), puis du plus grand au
-// plus petit.
+// Root of each island: a firewall if there is one, otherwise a router,
+// otherwise the most linked device; on a tie, the most linked, then the
+// name. The tree is walked breadth-first, ports in order: a device
+// already placed is not taken again, the extra link becomes secondary,
+// shown on whichever of the two comes later. The root's named ends are
+// upstream, those of the others are leaves. The trees follow each other
+// by root (firewall, router, other), then from largest to smallest.
 func ConstruireTopologie(equipements []Equipement, ports map[int64][]Port) Topologie {
 	parID := map[int64]Equipement{}
 	for _, e := range equipements {
@@ -192,7 +190,7 @@ func ConstruireTopologie(equipements []Equipement, ports map[int64][]Port) Topol
 		}
 	}
 
-	// Les liens de chaque équipement, par port puis par nom en face.
+	// The links of each device, by port then by the name on the other end.
 	liens := map[int64][]int{}
 	for k, a := range aretes {
 		liens[a.A] = append(liens[a.A], k)
@@ -215,7 +213,7 @@ func ConstruireTopologie(equipements []Equipement, ports map[int64][]Port) Topol
 			t.SansLien = append(t.SansLien, e)
 			continue
 		}
-		// L'îlot de e, puis sa racine.
+		// The island of e, then its root.
 		ilot := []int64{e.ID}
 		place[e.ID] = true
 		for k := 0; k < len(ilot); k++ {
@@ -244,7 +242,7 @@ func ConstruireTopologie(equipements []Equipement, ports map[int64][]Port) Topol
 	return t
 }
 
-// arbre rend l'arbre de racine id, parcouru en largeur.
+// arbre returns the tree rooted at id, walked breadth-first.
 func arbre(racine int64, parID map[int64]Equipement, aretes []arete, liens map[int64][]int,
 	clients map[int64]map[int64]bool, textes map[int64][]NoeudTopo) NoeudTopo {
 	ordre := map[int64]int{racine: 0}
@@ -268,7 +266,7 @@ func arbre(racine int64, parID map[int64]Equipement, aretes []arete, liens map[i
 				enfants[u] = append(enfants[u], v)
 				continue
 			}
-			// Lien secondaire, sur celui des deux qui vient le plus tard.
+			// Secondary link, on whichever of the two comes later.
 			ici, la := v, u
 			if ordre[u] > ordre[v] {
 				ici, la = u, v
@@ -307,18 +305,18 @@ func compterArbre(n NoeudTopo) int {
 	return k
 }
 
-// bout est là où mène un lien suivi : un port d'un équipement qui n'est
-// pas un panneau, un texte libre, ou rien (ID nul et Texte vide).
+// bout is where a followed link leads: a port of a device that is not a
+// panel, free text, or nothing (zero ID and empty Texte).
 type bout struct {
 	ID    int64
 	Port  int
 	Texte string
 }
 
-// suivre suit le lien l à travers les panneaux : entré par une face d'un
-// port de panneau, on ressort par l'autre face du même port. Rend le bout,
-// les panneaux traversés et le premier support rencontré. Un panneau
-// repassé, un port inconnu ou une face vide arrêtent : rien.
+// suivre follows link l through the panels: entering through one side of
+// a panel port, it comes out through the other side of the same port.
+// Returns the end, the panels crossed and the first medium met. A panel
+// passed twice, an unknown port or an empty side stop it: nothing.
 func suivre(l Lien, parID map[int64]Equipement, ports map[int64][]Port) (bout, []string, string) {
 	var via []string
 	support := ""
@@ -358,8 +356,8 @@ func suivre(l Lien, parID map[int64]Equipement, ports map[int64][]Port) (bout, [
 	}
 }
 
-// TopologieDuSite lit les équipements du site et leurs ports, et en
-// construit la topologie.
+// TopologieDuSite reads the site's devices and their ports, and builds
+// the topology from them.
 func TopologieDuSite(ctx context.Context, d *app.Deps, siteID int64) (Topologie, error) {
 	l, err := Equipements(ctx, d, siteID)
 	if err != nil {
@@ -377,7 +375,7 @@ func TopologieDuSite(ctx context.Context, d *app.Deps, siteID int64) (Topologie,
 	return ConstruireTopologie(l, ports), nil
 }
 
-// CheminTopologie rend l'adresse de l'onglet Topologie du site.
+// CheminTopologie returns the address of the site's Topologie tab.
 func (s site) CheminTopologie() string {
 	return "/sites/" + strconv.FormatInt(s.ID, 10) + "/topology"
 }
@@ -388,8 +386,8 @@ type topologieDonnees struct {
 	Topo Topologie
 }
 
-// topologiePage rend la topologie du site, lue par quiconque en voit les
-// équipements.
+// topologiePage returns the site's topology, read by anyone who sees its
+// devices.
 func topologiePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
@@ -411,7 +409,7 @@ func topologiePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}, nil)
 }
 
-// poserChemins donne à chaque équipement de l'arbre l'adresse de sa fiche.
+// poserChemins gives each device of the tree the address of its sheet.
 func poserChemins(n *NoeudTopo, base string) {
 	if n.ID != 0 {
 		n.Chemin = base + strconv.FormatInt(n.ID, 10)

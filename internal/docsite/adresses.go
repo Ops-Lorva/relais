@@ -15,28 +15,28 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// PlanMax est le plus grand nombre d'adresses dont la page d'un réseau
-// dessine le plan, adresse par adresse (un /22).
+// PlanMax is the largest number of addresses for which a network's page
+// draws the map, address by address (a /22).
 const PlanMax = 1024
 
-// États d'une adresse, du plus fort au plus faible.
+// States of an address, from strongest to weakest.
 const (
 	EtatPasserelle = "passerelle"
 	EtatEquipement = "equipement"
 	EtatReservee   = "reservee"
 	EtatVue        = "vue"
-	EtatBoitier    = "boitier" // le boîtier qui a mené le relevé
+	EtatBoitier    = "boitier" // the box that ran the survey
 	EtatDHCP       = "dhcp"
 	EtatLibre      = "libre"
 )
 
-// Reservation est une adresse réservée d'un réseau.
+// Reservation is a reserved address of a network.
 type Reservation struct {
 	ID               int64
 	Adresse, Libelle string
 }
 
-// Reservations rend les réservations en cours du réseau.
+// Reservations returns the network's current reservations.
 func Reservations(ctx context.Context, d *app.Deps, reseauID int64) ([]Reservation, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, adresse, libelle FROM site_reservations WHERE reseau_id = ? AND retire_le IS NULL`, reseauID)
 	if err != nil {
@@ -54,7 +54,8 @@ func Reservations(ctx context.Context, d *app.Deps, reseauID int64) ([]Reservati
 	return l, rows.Err()
 }
 
-// reservationsDuSite rend les réservations en cours, par réseau du site.
+// reservationsDuSite returns the current reservations, per network of the
+// site.
 func reservationsDuSite(ctx context.Context, d *app.Deps, siteID int64) (map[int64][]Reservation, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT v.reseau_id, v.id, v.adresse, v.libelle FROM site_reservations v
 		JOIN site_reseaux r ON r.id = v.reseau_id WHERE r.site_id = ? AND r.retire_le IS NULL AND v.retire_le IS NULL`, siteID)
@@ -74,13 +75,13 @@ func reservationsDuSite(ctx context.Context, d *app.Deps, siteID int64) (map[int
 	return m, rows.Err()
 }
 
-// ReserveMax : le plus grand nombre d'adresses réservées d'un coup.
+// ReserveMax: the largest number of addresses reserved at once.
 const ReserveMax = 256
 
-// reserver réserve nombre adresses qui se suivent dans le sous-réseau de
-// r, à partir d'adresse, sous le même libellé. L'adresse du réseau et
-// celle de diffusion ne se réservent pas. Dans une série, les adresses
-// déjà réservées ou portées par une fiche sont passées.
+// reserver reserves nombre consecutive addresses in r's subnet, starting
+// at adresse, under the same label. The network address and the
+// broadcast address cannot be reserved. In a series, addresses already
+// reserved or held by a sheet are skipped.
 func reserver(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, r Reseau, adresse, libelle string, nombre int) error {
 	p, err := netip.ParsePrefix(r.SousReseau)
 	if err != nil {
@@ -137,7 +138,7 @@ func reserver(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, r Re
 	return nil
 }
 
-// liberer retire la réservation id du réseau r.
+// liberer removes reservation id from network r.
 func liberer(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, r Reseau, id int64) error {
 	var adresse string
 	if err := d.DB.QueryRowContext(ctx, `SELECT adresse FROM site_reservations WHERE id = ? AND reseau_id = ? AND retire_le IS NULL`, id, r.ID).Scan(&adresse); err != nil {
@@ -150,21 +151,21 @@ func liberer(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, r Res
 	return nil
 }
 
-// Hote est une adresse relevée sur le réseau par un boîtier du site.
+// Hote is an address surveyed on the network by a box of the site.
 type Hote struct {
 	IP, MAC, Fabricant, Nom string
-	// Boitier : l'adresse est celle du boîtier qui a mené le relevé.
+	// Boitier: the address is that of the box that ran the survey.
 	Boitier bool
-	// Ports : ports TCP ouverts, lus par la dernière analyse des ports.
+	// Ports: open TCP ports, read by the last port scan.
 	Ports []int
-	// Description : le nom que l'hôte annonce sur le réseau, souvent son
-	// modèle.
+	// Description: the name the host announces on the network, often its
+	// model.
 	Description string
-	// Genre : "camera" ou "reseau" quand le boîtier l'a reconnu.
+	// Genre: "camera" or "reseau" when the box has recognised it.
 	Genre string
 }
 
-// portsTexte écrit une liste de ports, « 22, 80, 443 ».
+// portsTexte writes a list of ports, "22, 80, 443".
 func portsTexte(l []int) string {
 	t := make([]string, len(l))
 	for k, p := range l {
@@ -173,27 +174,27 @@ func portsTexte(l []int) string {
 	return strings.Join(t, ", ")
 }
 
-// PortsTexte rend les ports ouverts de l'adresse, en texte.
+// PortsTexte returns the address's open ports, as text.
 func (a Adresse) PortsTexte() string { return portsTexte(a.Ports) }
 
-// memeMAC compare deux adresses MAC, quelle que soit leur écriture.
+// memeMAC compares two MAC addresses, whatever their notation.
 func memeMAC(a, b string) bool {
 	x, err1 := net.ParseMAC(a)
 	y, err2 := net.ParseMAC(b)
 	return err1 == nil && err2 == nil && bytes.Equal(x, y)
 }
 
-// Adresse est une adresse d'un réseau et ce qui la tient.
+// Adresse is an address of a network and what holds it.
 type Adresse struct {
 	Adresse string
 	Etat    string
-	// Nom : l'équipement ou le libellé de la réservation.
+	// Nom: the device or the reservation's label.
 	Nom                         string
 	EquipementID, ReservationID int64
-	// Vue : relevée par un boîtier ; MAC, Fabricant : ce qu'il en a lu.
+	// Vue: surveyed by a box; MAC, Fabricant: what it read of it.
 	Vue            bool
 	MAC, Fabricant string
-	// MACFiche : la MAC inscrite sur la fiche de l'équipement.
+	// MACFiche: the MAC entered on the device's sheet.
 	MACFiche    string
 	Description string
 	Genre       string
@@ -201,8 +202,8 @@ type Adresse struct {
 	ip          netip.Addr
 }
 
-// MACAffichee rend la MAC de la fiche, en majuscules comme celle du
-// relevé ; sans fiche ou sans MAC inscrite, celle que le boîtier a lue.
+// MACAffichee returns the sheet's MAC, in upper case like the survey's;
+// without a sheet or without an entered MAC, the one the box read.
 func (a Adresse) MACAffichee() string {
 	if a.MACFiche != "" {
 		return strings.ToUpper(a.MACFiche)
@@ -210,27 +211,27 @@ func (a Adresse) MACAffichee() string {
 	return a.MAC
 }
 
-// MACAutre dit que le relevé a lu à cette adresse une autre MAC que celle
-// de la fiche : un autre appareil y répond.
+// MACAutre says that the survey read at this address a MAC other than the
+// sheet's: another device answers there.
 func (a Adresse) MACAutre() bool {
 	return a.Vue && a.MACFiche != "" && a.MAC != "" && !memeMAC(a.MACFiche, a.MAC)
 }
 
-// Occupation est la charge d'un réseau. Total nul : sous-réseau non
-// renseigné ou en IPv6, la charge ne se calcule pas.
+// Occupation is the occupancy of a network. Zero total: subnet not filled
+// in or IPv6, the occupancy cannot be computed.
 type Occupation struct {
-	// Total : adresses utilisables ; Prises : passerelle, équipements et
-	// réservations ; Vues : relevées sans être documentées ; DHCP :
-	// adresses de la plage DHCP encore libres.
+	// Total: usable addresses; Prises: gateway, devices and reservations;
+	// Vues: surveyed without being documented; DHCP: addresses of the DHCP
+	// range still free.
 	Total, Prises, Vues, DHCP, Libres int
-	// Connues : les adresses prises, dans l'ordre ; Releve : les adresses
-	// vues sans être documentées.
+	// Connues: the taken addresses, in order; Releve: the addresses seen
+	// without being documented.
 	Connues, Releve []Adresse
-	// Plan : chaque adresse du sous-réseau, s'il en a PlanMax au plus.
+	// Plan: every address of the subnet, if it has PlanMax at most.
 	Plan []Adresse
 }
 
-// Pct rend la part de n dans le total, en pour cent (0 sans total).
+// Pct returns the share of n in the total, in percent (0 without a total).
 func (o Occupation) pct(n int) float64 {
 	if o.Total == 0 {
 		return 0
@@ -238,22 +239,22 @@ func (o Occupation) pct(n int) float64 {
 	return float64(n) * 100 / float64(o.Total)
 }
 
-// PctPrises et PctDHCP : largeurs des segments de la barre de charge.
+// PctPrises and PctDHCP: widths of the segments of the occupancy bar.
 func (o Occupation) PctPrises() float64 { return o.pct(o.Prises) }
 func (o Occupation) PctVues() float64   { return o.pct(o.Vues) }
 func (o Occupation) PctDHCP() float64   { return o.pct(o.DHCP) }
 
-// Charge rend le taux de charge arrondi, en pour cent.
+// Charge returns the rounded occupancy rate, in percent.
 func (o Occupation) Charge() int { return int(o.pct(o.Prises+o.Vues) + 0.5) }
 
-// Occupees rend le nombre d'adresses prises ou vues.
+// Occupees returns the number of addresses taken or seen.
 func (o Occupation) Occupees() int { return o.Prises + o.Vues }
 
 func v4(a netip.Addr) uint32 { b := a.As4(); return binary.BigEndian.Uint32(b[:]) }
 
-// Occuper calcule la charge du réseau r d'après sa passerelle, les
-// équipements du site dont l'adresse est dans son sous-réseau, ses
-// réservations et les adresses relevées par un boîtier.
+// Occuper computes the occupancy of network r from its gateway, the
+// site's devices whose address is in its subnet, its reservations and
+// the addresses surveyed by a box.
 func Occuper(r Reseau, equipements []Equipement, reservations []Reservation, vus []Hote) Occupation {
 	o := Occupation{Total: r.Adresses()}
 	p, err := netip.ParsePrefix(r.SousReseau)
@@ -277,8 +278,8 @@ func Occuper(r Reseau, equipements []Equipement, reservations []Reservation, vus
 		for _, adresse := range e.Adresses() {
 			if a, err := netip.ParseAddr(adresse); err == nil {
 				if x, deja := prises[a]; deja && x.Etat == EtatPasserelle {
-					// La passerelle documentée comme équipement : on garde
-					// l'état passerelle, avec le nom et le lien de l'équipement.
+					// The gateway documented as a device: the gateway state is kept, with
+					// the device's name and link.
 					if x.EquipementID == 0 {
 						x.Nom, x.EquipementID, x.MACFiche = e.NomSur(adresse), e.ID, e.MAC
 						prises[a] = x
@@ -314,9 +315,9 @@ func Occuper(r Reseau, equipements []Equipement, reservations []Reservation, vus
 				x.Etat = EtatBoitier
 			}
 		}
-		// Une adresse vue avec la MAC d'une fiche est une autre adresse du
-		// même équipement (un routeur dans chaque réseau) : elle est
-		// documentée par cette fiche.
+		// An address seen with the MAC of a sheet is another address of the
+		// same device (a router in each network): it is documented by that
+		// sheet.
 		if x.EquipementID == 0 && h.MAC != "" && (x.Etat == EtatVue || x.Etat == EtatPasserelle) {
 			if k := slices.IndexFunc(equipements, func(e Equipement) bool { return memeMAC(e.MAC, h.MAC) }); k >= 0 {
 				x.Nom, x.EquipementID, x.MACFiche = equipements[k].Nom, equipements[k].ID, equipements[k].MAC
@@ -335,8 +336,8 @@ func Occuper(r Reseau, equipements []Equipement, reservations []Reservation, vus
 			continue
 		}
 		o.Connues = append(o.Connues, x)
-		// La passerelle vue et sans fiche se propose aussi dans le relevé :
-		// c'est un équipement à documenter comme les autres.
+		// The gateway seen and without a sheet is also offered in the survey:
+		// it is a device to document like the others.
 		if x.Etat == EtatPasserelle && x.Vue && x.EquipementID == 0 {
 			o.Releve = append(o.Releve, x)
 		}

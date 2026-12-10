@@ -1,6 +1,6 @@
 {{define "contenu"}}{{with .Donnees}}{{$x := .Reseau}}{{$o := .O}}{{$d := .}}{{$base := print .Site.Chemin "/" $x.ID}}{{template "tete-site" .Tete}}
-{{- /* Fenêtre de modification : ouverte par fenetre.js, ou rendue ouverte
-     par le serveur (…/edit sans script, saisie refusée). */}}
+{{- /* Edit window: opened by fenetre.js, or returned open by the server
+     (…/edit without a script, input refused). */}}
 {{- if .Ecrit}}{{$m := .Modif.Reseau}}
 <dialog class="dlg" id="modifier-reseau" data-fenetre{{if .Modif.Ouverte}} open{{end}}><form method="post" action="{{$base}}" autocomplete="off">
 <header><h3>{{t "sitedoc.edit.title" $x.Nom}}</h3><a class="x" href="{{$base}}" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></header>

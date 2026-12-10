@@ -37,9 +37,9 @@
 {{- end}}
 {{- end}}
 </aside>
-{{- /* Ports et interfaces : une seule liste, interfaces logiques en tête.
-     « + Ajouter » et le retrait d'une ligne passent par le même envoi que
-     « Enregistrer les ports », sans script. */}}
+{{- /* Ports and interfaces: a single list, logical interfaces first.
+     "+ Ajouter" and removing a line go through the same submission as
+     "Enregistrer les ports", without a script. */}}
 <section class="pan plein" id="ports"><header><h2>{{if .Double}}{{t "sitedoc.field.ports"}}{{else}}{{t "sitedoc.ports.title"}}{{end}}</h2>{{if $x.Ports}}<span class="badge mono">{{$x.Branches}}/{{$x.Ports}}</span>{{end}}
 {{- if .Ecrit}}<div class="r"><button class="btn sm pri enr" type="submit" form="f-ports">{{t "sitedoc.ports.save"}}</button>
 <details class="menu"><summary class="btn sm"><span class="plus-i">+</span>{{if .Double}}{{t "sitedoc.field.ports"}}{{else}}{{t "sitedoc.add"}}{{end}} ▾</summary><div class="card"><div class="plist">
@@ -95,8 +95,8 @@
 {{- end}}
 </div>{{if .ModelesCatalogue}}
 <script src="/static/js/modele.js" defer></script>{{end}}{{end}}{{end}}
-{{- /* Champ « Branché sur » d'une face : équipement du site (recherche) ou
-     texte libre, et son port ; le lien affiché part en champ caché. */}}
+{{- /* "Branché sur" field of a side: device of the site (search) or
+     free text, and its port; the displayed link goes in a hidden field. */}}
 {{define "lien"}}<span class="lien2"><span class="cherche"><svg aria-hidden="true"><use href="#i-search"/></svg><input class="cell" type="text" name="n{{.Champ}}_{{.Numero}}" value="{{.Texte}}" list="eq-cibles" placeholder="{{t "sitedoc.ports.target"}}" aria-label="{{.Nom}} {{.Numero}}"></span><input class="cell mono" type="text" name="p{{.Champ}}_{{.Numero}}" value="{{if .Lien.Port}}{{.Lien.Port}}{{end}}" inputmode="numeric" placeholder="{{t "sitedoc.field.port"}}" aria-label="{{t "sitedoc.field.port"}} {{.Nom}} {{.Numero}}">
 {{- if .Chemin}}<input type="hidden" name="v{{.Champ}}_{{.Numero}}" value="{{.Lien.Valeur}}"><a class="ic" href="{{.Chemin}}" title="{{.Lien.Nom}}" aria-label="{{.Lien.Nom}}">→</a>{{else}}<span></span>{{end}}</span>{{end}}
 {{template "contenu" .}}

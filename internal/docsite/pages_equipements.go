@@ -16,28 +16,28 @@ import (
 	"github.com/Ops-Lorva/relais/internal/identifiants"
 )
 
-// CheminEquipements rend l'adresse de l'onglet Équipements du site.
+// CheminEquipements returns the address of the site's Équipements tab.
 func (s site) CheminEquipements() string {
 	return "/sites/" + strconv.FormatInt(s.ID, 10) + "/equipment"
 }
 
-// ligneEquipement est une ligne de la liste : l'équipement et le réseau
-// du site qui contient son adresse.
+// ligneEquipement is a row of the list: the device and the site's network
+// that contains its address.
 type ligneEquipement struct {
 	Equipement
 	Reseau Reseau
-	// Reseaux : les réseaux de toutes ses adresses, pour le filtre.
+	// Reseaux: the networks of all its addresses, for the filter.
 	Reseaux []int64
-	// Lieux : chacune de ses adresses et ce qui la situe (réseau du site,
-	// à défaut nom de l'interface).
+	// Lieux: each of its addresses and what locates it (site network,
+	// failing that the interface's name).
 	Lieux []adresseSituee
 }
 
-// adresseSituee est une adresse d'un équipement et ce qui la situe.
+// adresseSituee is an address of a device and what locates it.
 type adresseSituee struct{ Adresse, Lieu string }
 
-// typeCompte est une puce du filtre par type : le genre et son nombre
-// d'équipements.
+// typeCompte is a chip of the type filter: the genre and its number of
+// devices.
 type typeCompte struct {
 	Genre string
 	N     int
@@ -47,13 +47,13 @@ type equipementsDonnees struct {
 	Tete   fiche.TeteSite
 	Site   site
 	Lignes []ligneEquipement
-	// Types, Marques, Reseaux : les valeurs des filtres de la liste.
+	// Types, Marques, Reseaux: the values of the list's filters.
 	Types   []typeCompte
 	Marques []string
 	Reseaux []Reseau
-	// Nouveau : la fenêtre de création (nom, type, marque, modèle,
-	// adresse) ; Ouverte : rendue ouverte par le serveur. Choix et
-	// suggestions : vides sans le droit de documenter.
+	// Nouveau: the creation window (name, type, brand, model, address);
+	// Ouverte: returned open by the server. Choices and suggestions: empty
+	// without the right to document.
 	Nouveau          Equipement
 	Ouverte          bool
 	TypesFormulaire  []string
@@ -69,8 +69,8 @@ func equipementsPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	afficherEquipements(w, r, d, s, Equipement{Type: Types[0]}, r.URL.Query().Get("add") == "1", nil)
 }
 
-// afficherEquipements rend la liste des équipements ; ouverte : la
-// fenêtre de création est rendue ouverte, avec la saisie nouveau.
+// afficherEquipements returns the device list; ouverte: the creation
+// window is returned open, with input nouveau.
 func afficherEquipements(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, nouveau Equipement, ouverte bool, erreur error) {
 	ctx := r.Context()
 	l, err := Equipements(ctx, d, s.ID)
@@ -117,7 +117,7 @@ func afficherEquipements(w http.ResponseWriter, r *http.Request, d *app.Deps, s 
 		x.Types[k].N = comptes[x.Types[k].Genre]
 	}
 	slices.Sort(x.Marques)
-	// Les types dans l'ordre du formulaire.
+	// The types in form order.
 	slices.SortFunc(x.Types, func(a, b typeCompte) int {
 		return slices.Index(TypesFormulaire, a.Genre) - slices.Index(TypesFormulaire, b.Genre)
 	})
@@ -127,7 +127,7 @@ func afficherEquipements(w http.ResponseWriter, r *http.Request, d *app.Deps, s 
 			erreurInterne(w, r, err)
 			return
 		}
-		// Les marques du site, puis celles du catalogue.
+		// The site's brands, then those of the catalog.
 		x.MarquesProposees = slices.Clone(x.Marques)
 		for _, n := range x.ModelesCatalogue {
 			if !slices.ContainsFunc(x.MarquesProposees, func(m string) bool { return strings.EqualFold(m, n.Marque) }) {
@@ -142,18 +142,18 @@ func afficherEquipements(w http.ResponseWriter, r *http.Request, d *app.Deps, s 
 	}, erreur)
 }
 
-// cible est une entrée de la liste « branché sur » : la face d'un autre
-// équipement du site. Valeur : « id:face » ; Texte : ce qui se saisit,
-// le nom, suivi de la face pour un équipement qui en a deux.
+// cible is an entry of the "branché sur" list: the side of another device
+// of the site. Valeur: "id:face"; Texte: what is typed, the name,
+// followed by the side for a device that has two.
 type cible struct {
 	Valeur, Nom, Face, Texte string
-	// Double : l'équipement a deux faces, la face se nomme.
+	// Double: the device has two sides, the side is named.
 	Double bool
 	Ports  int
 }
 
-// ciblesDe rend les faces des équipements de l, hors e et hors ceux sans
-// port, à proposer au branchement.
+// ciblesDe returns the sides of the devices of l, except e and those
+// without ports, to offer for plugging.
 func ciblesDe(r *http.Request, l []Equipement, e Equipement) []cible {
 	var c []cible
 	for _, a := range l {
@@ -172,8 +172,8 @@ func ciblesDe(r *http.Request, l []Equipement, e Equipement) []cible {
 	return c
 }
 
-// texteDuLien rend ce que montre le champ « Branché sur » : le texte de
-// la cible, à défaut le nom de l'équipement, ou le texte libre.
+// texteDuLien returns what the "Branché sur" field shows: the target's
+// text, failing that the device's name, or the free text.
 func texteDuLien(l Lien, cibles []cible) string {
 	if l.ID == 0 {
 		return l.Texte
@@ -184,31 +184,30 @@ func texteDuLien(l Lien, cibles []cible) string {
 	return l.Nom
 }
 
-// faceLien est le champ « Branché sur » d'une face d'un port de la
-// fiche : Champ, la lettre de ses noms de champ (a : avant, b : arrière) ;
-// Texte, ce qu'il montre ; Nom, son libellé ; Chemin, la fiche de
-// l'équipement branché.
+// faceLien is the "Branché sur" field of a side of a port of the sheet:
+// Champ, the letter of its field names (a: front, b: back); Texte, what
+// it shows; Nom, its label; Chemin, the sheet of the plugged-in device.
 type faceLien struct {
 	Champ, Texte, Nom, Chemin string
 	Numero                    int
 	Lien                      Lien
 }
 
-// lignePort est une ligne de port de la fiche, avec ses faces.
+// lignePort is a port row of the sheet, with its sides.
 type lignePort struct {
 	Port
 	A, B faceLien
 }
 
-// ligneInterface est une interface de la fiche, avec le réseau de son
-// adresse.
+// ligneInterface is an interface of the sheet, with the network of its
+// address.
 type ligneInterface struct {
 	Interface
 	Reseau Reseau
 }
 
-// uniteMini est une ligne de la mini-élévation de la fiche : une unité de
-// la baie et ce qui l'occupe (Hauteur unités à partir de Ligne).
+// uniteMini is a row of the sheet's mini-elevation: a unit of the rack
+// and what occupies it (Hauteur units starting at Ligne).
 type uniteMini struct {
 	U, Ligne, Hauteur int
 	Nom               string
@@ -230,12 +229,12 @@ type equipementDonnees struct {
 	Interfaces   []ligneInterface
 	LignesPorts  []lignePort
 	Cibles       []cible
-	Double       bool // panneau : faces avant et arrière, support par port
-	// Mini : les unités voisines de l'équipement dans sa baie (Unites :
-	// leurs numéros), du haut vers le bas.
+	Double       bool // panel: front and back sides, medium per port
+	// Mini: the units neighbouring the device in its rack (Unites: their
+	// numbers), from top to bottom.
 	Mini   []uniteMini
 	Unites []uniteMini
-	// Vu : ce que le dernier relevé du réseau de l'équipement en a lu.
+	// Vu: what the last survey of the device's network read of it.
 	Vu struct {
 		Existe  bool
 		Le      int64
@@ -245,32 +244,32 @@ type equipementDonnees struct {
 		Ouverts []portOuvert
 		Chemin  string
 	}
-	// ModelesCatalogue : les modèles des marques suivies ; Image : une
-	// image de la face avant du modèle choisi est gardée.
+	// ModelesCatalogue: the templates of the followed brands; Image: an image
+	// of the chosen model's front panel is kept.
 	ModelesCatalogue []modeles.Nom
-	MarquesCatalogue []string // les marques suivies
-	// Valeurs : les champs de l'identifiant de la fiche, à révéler ; vide
-	// sans identifiant ou sans le droit de voir les valeurs.
+	MarquesCatalogue []string // the followed brands
+	// Valeurs: the fields of the sheet's credential, to reveal; empty
+	// without a credential or without the right to see the values.
 	Valeurs identifiants.BlocValeurs
 	Image   bool
 	Ecrit   bool
 }
 
-// portOuvert est un port réseau vu ouvert par un relevé ; Service : son
-// usage courant, vide s'il n'en a pas de notoire.
+// portOuvert is a network port seen open by a survey; Service: its usual
+// use, empty if it has no well-known one.
 type portOuvert struct {
 	Numero  int
 	Service string
 }
 
-// servicesConnus : l'usage courant des ports les plus rencontrés sur un
-// réseau de site.
+// servicesConnus: the usual use of the ports most often met on a site
+// network.
 var servicesConnus = map[int]string{
 	21: "FTP", 22: "SSH", 23: "Telnet", 25: "SMTP", 53: "DNS", 69: "TFTP", 80: "HTTP", 123: "NTP", 161: "SNMP",
 	443: "HTTPS", 445: "SMB", 554: "RTSP", 631: "IPP", 1883: "MQTT", 3389: "RDP", 5060: "SIP", 8080: "HTTP", 8443: "HTTPS", 9100: "JetDirect",
 }
 
-// portsOuverts range les ports d'un relevé, avec leur usage courant.
+// portsOuverts sorts the ports of a survey, with their usual use.
 func portsOuverts(l []int) []portOuvert {
 	t := make([]portOuvert, len(l))
 	for k, p := range l {
@@ -279,7 +278,8 @@ func portsOuverts(l []int) []portOuvert {
 	return t
 }
 
-// Valeur rend la valeur de liste du lien (« id:face »), vide sans lien.
+// Valeur returns the list value of the link ("id:face"), empty without a
+// link.
 func (l Lien) Valeur() string {
 	if l.ID == 0 {
 		return ""
@@ -287,12 +287,12 @@ func (l Lien) Valeur() string {
 	return strconv.FormatInt(l.ID, 10) + ":" + l.Face
 }
 
-// voisinesMax : unités montrées au-dessus et au-dessous de l'équipement
-// dans la mini-élévation.
+// voisinesMax: units shown above and below the device in the
+// mini-elevation.
 const voisinesMax = 2
 
-// miniElevation rend les unités de la baie b autour de l'équipement e,
-// du haut vers le bas : équipements, espaces réservés, unités libres.
+// miniElevation returns the units of rack b around device e, from top to
+// bottom: devices, reserved spaces, free units.
 func miniElevation(e Equipement, b Baie, l []Equipement, reserves []Reserve) (lignes []uniteMini, unites []uniteMini) {
 	haut, bas := min(b.Hauteur, e.HautU()+voisinesMax), max(1, e.PositionU-voisinesMax)
 	ligne := func(u int) int { return haut - u + 1 }
@@ -428,8 +428,8 @@ func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s s
 	}, erreur)
 }
 
-// equipementPage sert la fiche d'un équipement : lue par quiconque voit le
-// site, écrite avec le droit de documenter. La création demande le droit.
+// equipementPage serves a device's sheet: read by anyone who sees the
+// site, written with the right to document. Creation requires the right.
 func equipementPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
@@ -446,10 +446,10 @@ func equipementPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	afficherEquipement(w, r, d, s, e, nil)
 }
 
-// identifiantPoste rend l'identifiant choisi sur la fiche : par son nom
-// (champ de recherche identifiant_nom ; l'actuel, posté dans identifiant,
-// reste s'il porte ce nom), ou par son numéro sans ce champ. Un nom
-// inconnu rend -1, refusé à l'écriture.
+// identifiantPoste returns the credential chosen on the sheet: by its
+// name (search field identifiant_nom; the current one, posted in
+// identifiant, stays if it has that name), or by its number without that
+// field. An unknown name returns -1, refused on write.
 func identifiantPoste(r *http.Request, d *app.Deps, s site) (int64, error) {
 	actuel, _ := strconv.ParseInt(r.PostFormValue("identifiant"), 10, 64)
 	if _, ok := r.PostForm["identifiant_nom"]; !ok {
@@ -504,8 +504,8 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 		introuvable(w, r)
 		return
 	}
-	// refuser rend une saisie refusée : la liste, fenêtre de création
-	// rouverte, si elle vient de là ; la fiche sinon, avec la saisie.
+	// refuser returns a refused input: the list, creation window reopened, if
+	// it comes from there; the sheet otherwise, with the input.
 	refuser := func(err error) {
 		if e.ID == 0 && r.PostFormValue("fenetre") != "" {
 			afficherEquipements(w, r, d, s, e, true, err)
@@ -517,8 +517,8 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 		}
 		afficherEquipement(w, r, d, s, e, err)
 	}
-	// Un modèle saisi qui est au catalogue des marques suivies, nouveau
-	// pour cette fiche, donne la marque, le modèle et le nombre de ports.
+	// A model entered that is in the catalog of the followed brands, new for
+	// this sheet, gives the brand, the model and the number of ports.
 	var ancien string
 	if e.ID > 0 {
 		avant, err := lireEquipement(r.Context(), d, s.ID, e.ID)
@@ -527,11 +527,11 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 			return
 		}
 		ancien = avant.ModeleRef
-		// Le modèle n'a pas été touché : la fiche garde le sien.
+		// The model was not touched: the sheet keeps its own.
 		if strings.TrimSpace(e.Modele) == avant.Modele {
 			e.ModeleRef = ancien
 		}
-		// Les ports se comptent dans leur liste ; la fiche les garde.
+		// Ports are counted in their list; the sheet keeps them.
 		if _, ok := r.PostForm["ports"]; !ok {
 			e.Ports = avant.Ports
 		}
@@ -571,8 +571,8 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 		}
 		if len(x.Ports) > 0 {
 			e.Ports = len(x.Ports)
-			// Changer de modèle ne perd rien : les ports déjà documentés
-			// au-delà de ceux du modèle restent.
+			// Changing the template loses nothing: the ports already documented
+			// beyond those of the template stay.
 			if n, err := dernierPortDocumente(r.Context(), d, e.ID); err != nil {
 				echec(w, r, err)
 				return
@@ -592,12 +592,12 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 	case err != nil:
 		echec(w, r, err)
 	default:
-		// La fiche : c'est là que se documentent les ports.
+		// The sheet: that is where ports are documented.
 		http.Redirect(w, r, s.CheminEquipements()+"/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 	}
 }
 
-// equipementImage sert l'image gardée du modèle de l'équipement.
+// equipementImage serves the kept image of the device's model.
 func equipementImage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
@@ -635,13 +635,13 @@ func equipementRetirer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, s.CheminEquipements(), http.StatusSeeOther)
 }
 
-// lireLien lit le lien d'une face posté pour le port n. Le champ de
-// recherche (na_, nb_) nomme un équipement du site (son Texte de cible) et
-// le port (pa_, pb_), qui vaut 1 s'il est omis pour un équipement à un
-// seul port ; ce qui ne nomme aucune cible reste en texte libre, le port
-// à la suite. Le lien affiché (va_, vb_ : « id:face ») est gardé tant que
-// le texte est le sien, même si deux équipements portent ce nom. Sans
-// champ de recherche : va_ et le texte libre ta_, tb_.
+// lireLien reads the link of a side posted for port n. The search field
+// (na_, nb_) names a device of the site (its target Texte) and the port
+// (pa_, pb_), which is 1 if omitted for a single-port device; whatever
+// names no target stays as free text, the port following. The displayed
+// link (va_, vb_: "id:face") is kept as long as the text is its own, even
+// if two devices have that name. Without a search field: va_ and the free
+// text ta_, tb_.
 func lireLien(r *http.Request, prefixe, n string, cibles []cible) Lien {
 	var l Lien
 	port := strings.TrimSpace(r.PostFormValue("p" + prefixe + "_" + n))
@@ -656,7 +656,7 @@ func lireLien(r *http.Request, prefixe, n string, cibles []cible) Lien {
 			k = slices.IndexFunc(cibles, func(c cible) bool { return strings.EqualFold(c.Texte, texte) })
 		}
 		if k < 0 {
-			// Le nom seul d'un panneau : sa face avant.
+			// A panel's name alone: its front side.
 			k = slices.IndexFunc(cibles, func(c cible) bool { return c.Double && c.Face == FaceAvant && strings.EqualFold(c.Nom, texte) })
 		}
 		if k < 0 {
@@ -677,22 +677,22 @@ func lireLien(r *http.Request, prefixe, n string, cibles []cible) Lien {
 		l.Face = face
 		l.Port = entier(port)
 		if l.ID <= 0 {
-			l.ID = -1 // refusé par ecrirePorts
+			l.ID = -1 // refused by ecrirePorts
 		}
 	}
 	l.Texte = r.PostFormValue("t" + prefixe + "_" + n)
 	return l
 }
 
-// ajoutMax borne les ports ajoutés d'un coup.
+// ajoutMax bounds the ports added at once.
 const ajoutMax = PortsMax
 
-// portsEnregistrer reçoit la liste « Ports et interfaces » : ports (x_N :
-// retiré), interfaces (interfaces : leur nombre ; inom_K, ilib_K, iadr_K,
-// ix_K : retirée), la ligne principale (principale : « iK » ou « pN »).
-// Sans le nombre des interfaces, elles restent telles quelles. Le bouton
-// ajout ajoute ensuite des ports (ajout_n, de support ajout_s) ou une
-// interface (ajout_nom) : la liste revient avec, enregistrée.
+// portsEnregistrer receives the "Ports et interfaces" list: ports (x_N:
+// removed), interfaces (interfaces: their number; inom_K, ilib_K, iadr_K,
+// ix_K: removed), the primary line (principale: "iK" or "pN"). Without
+// the number of interfaces, they stay as they are. The add button then
+// adds ports (ajout_n, with medium ajout_s) or an interface (ajout_nom):
+// the list comes back with them, saved.
 func portsEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
@@ -714,8 +714,8 @@ func portsEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	cibles := ciblesDe(r, autres, e)
-	// La saisie d'un lien vers un port de l'équipement lui-même : ses
-	// propres faces sont aussi des cibles.
+	// Entering a link to a port of the device itself: its own sides are
+	// targets too.
 	cibles = append(cibles, ciblesDe(r, []Equipement{e}, Equipement{})...)
 	x := SaisiePorts{Principale: e.Adresse, Interfaces: e.Interfaces}
 	principale := r.PostFormValue("principale")

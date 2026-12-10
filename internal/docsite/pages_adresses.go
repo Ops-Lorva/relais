@@ -14,19 +14,19 @@ import (
 	"github.com/Ops-Lorva/relais/internal/outils"
 )
 
-// bloc est une tranche du plan d'un réseau : les adresses d'un même /24.
+// bloc is a slice of a network's map: the addresses of the same /24.
 type bloc struct {
 	Prefixe string
 	Cases   []caseAdresse
 }
 
-// caseAdresse est une case du plan : l'adresse et son dernier octet.
+// caseAdresse is a cell of the map: the address and its last octet.
 type caseAdresse struct {
 	Adresse
 	Dernier string
 }
 
-// blocs découpe le plan par /24.
+// blocs splits the map by /24.
 func blocs(plan []Adresse) []bloc {
 	var l []bloc
 	for _, a := range plan {
@@ -46,24 +46,24 @@ type reseauVueDonnees struct {
 	Site   site
 	Reseau Reseau
 	O      Occupation
-	// Blocs : le /24 montré du plan ; Bloc : son rang, de 1 à NbBlocs ;
-	// Prec, Suiv : rang des voisins, 0 au bout.
+	// Blocs: the /24 of the map shown; Bloc: its rank, from 1 to NbBlocs;
+	// Prec, Suiv: rank of the neighbours, 0 at the ends.
 	Blocs                     []bloc
 	Bloc, NbBlocs, Prec, Suiv int
-	// Adresse, Libelle : la saisie de la réservation.
+	// Adresse, Libelle: the reservation's input.
 	Adresse, Libelle string
 	Ecrit            bool
-	// Releve : le dernier relevé ; Boitiers : ceux qui peuvent en mener un
-	// (vide sans le droit des outils) ; EnCours : adresse du relevé en
-	// cours, vide sinon.
+	// Releve: the last survey; Boitiers: those that can run one (empty
+	// without the tools right); EnCours: address of the survey in progress,
+	// empty otherwise.
 	Releve releve
-	// Vue : la liste montrée sous le plan, « releve » (adresses vues, non
-	// documentées) ou « adresses » (adresses documentées).
+	// Vue: the list shown under the map, "releve" (addresses seen, not
+	// documented) or "adresses" (documented addresses).
 	Vue      string
 	Relever  bool
 	Boitiers []boitierChoix
 	EnCours  string
-	// Modif : la fenêtre de modification du réseau.
+	// Modif: the network's edit window.
 	Modif saisieReseau
 }
 
@@ -91,7 +91,7 @@ func afficherReseauVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s si
 	if n, err := strconv.Atoi(r.FormValue("b")); err == nil && n >= 1 && n <= len(tous) {
 		rang = n
 	} else if k := strings.LastIndexByte(adresse, '.'); k > 0 {
-		// Sans rang demandé : le /24 de l'adresse à réserver.
+		// Without a requested rank: the /24 of the address to reserve.
 		for i, b := range tous {
 			if b.Prefixe == adresse[:k+1] {
 				rang = i + 1
@@ -134,8 +134,8 @@ func afficherReseauVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s si
 	}, erreur)
 }
 
-// reseauVue sert la page d'un réseau : sa charge, chaque adresse et les
-// réservations.
+// reseauVue serves a network's page: its occupancy, each address and the
+// reservations.
 func reseauVue(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
@@ -200,12 +200,12 @@ func adresseLiberer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, s.Chemin()+"/"+strconv.FormatInt(x.ID, 10), http.StatusSeeOther)
 }
 
-// releveCreer crée d'un coup la fiche des adresses cochées du relevé
-// (ou de la seule adresse du bouton d'une ligne), avec l'adresse,
-// l'adresse MAC, le fabricant et le nom lus ; le type se déduit du
-// fabricant quand il ne fait qu'une sorte d'équipement, « autre » sinon.
-// Une adresse qui n'est pas dans le relevé, ou déjà documentée, est
-// ignorée.
+// releveCreer creates at once the sheets of the survey's ticked
+// addresses (or of the single address of a row's button), with the
+// address, the MAC address, the manufacturer and the name read; the type
+// is deduced from the manufacturer when it only makes one kind of device,
+// "autre" otherwise. An address that is not in the survey, or already
+// documented, is ignored.
 func releveCreer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
@@ -264,9 +264,10 @@ func releveCreer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, s.Chemin()+"/"+strconv.FormatInt(x.ID, 10), http.StatusSeeOther)
 }
 
-// releveOublier sert POST /sites/{id}/networks/{oid}/survey/forget :
-// écarte du relevé l'adresse du bouton (« oublier »), sinon les adresses
-// cochées. Seules celles vues et sans fiche s'oublient.
+// releveOublier serves POST /sites/{id}/networks/{oid}/survey/forget:
+// discards from the survey the button's address ("oublier"), otherwise
+// the ticked addresses. Only those seen and without a sheet can be
+// forgotten.
 func releveOublier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
@@ -315,8 +316,8 @@ func releveOublier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, s.Chemin()+"/"+strconv.FormatInt(x.ID, 10)+"?vue=releve", http.StatusSeeOther)
 }
 
-// ligneReseau est une ligne de la liste des réseaux : le réseau et sa
-// charge.
+// ligneReseau is a row of the network list: the network and its
+// occupancy.
 type ligneReseau struct {
 	Reseau
 	O Occupation

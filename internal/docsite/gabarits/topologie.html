@@ -7,8 +7,8 @@
 <div class="corps">{{range .}}<a class="noeud t-{{.Type}}" href="{{$s.CheminEquipements}}/{{.ID}}">{{template "topo-fiche" .}}</a>{{end}}</div></section>
 {{- end}}{{end}}{{end}}{{end}}
 
-{{- /* topo-noeud : un nœud et ses enfants, récursif. Une extrémité nommée
-     (texte libre) n'est pas cliquable. */}}
+{{- /* topo-noeud: a node and its children, recursive. A named end
+     (free text) is not clickable. */}}
 {{define "topo-noeud"}}
 {{- if .Amont}}<div class="amont">{{range .Amont}}<div class="noeud nomme"><span class="nom">{{.Texte}}</span>{{template "topo-lien" .Lien}}</div>{{end}}</div>{{end}}
 {{- if .Texte}}<div class="noeud nomme">{{template "topo-lien" .Lien}}<span class="nom">{{.Texte}}</span></div>
@@ -18,13 +18,13 @@
 {{- with .Enfants}}<ul{{if $.Pile}} class="empile"{{end}}>{{range .}}<li>{{template "topo-noeud" .}}</li>{{end}}</ul>{{end}}
 {{- end}}
 
-{{- /* topo-fiche : nom, type, adresse principale et baie d'un équipement. */}}
+{{- /* topo-fiche: name, type, primary address and rack of a device. */}}
 {{define "topo-fiche"}}<span class="nom" title="{{.Nom}}">{{.Nom}}</span><span class="type">{{t (print "sitedoc.type." .Genre)}}</span>
 {{- with .Adresse}}<span class="mono">{{.}}</span>{{end}}
 {{- with .Baie}}<span class="n-baie">{{.}}</span>{{end}}{{end}}
 
-{{- /* topo-lien : les ports du lien vers le parent, son support (ou
-     connecteur) et les panneaux traversés. */}}
+{{- /* topo-lien: the ports of the link to the parent, its medium (or
+     connector) and the panels crossed. */}}
 {{define "topo-lien"}}{{if .Ports}}<span class="liaison"><span class="mono">{{.Ports}}</span>
 {{- if .Support}} · {{t (print "sitedoc.support." .Support)}}{{else if .Connecteur}} · {{t (print "sitedoc.connector." .Connecteur)}}{{end}}
 {{- with .Via}}<span class="via">{{t "sitedoc.topology.via" $.Panneaux}}</span>{{end}}</span>{{end}}{{end}}

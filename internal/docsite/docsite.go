@@ -1,11 +1,10 @@
-// Package docsite est la documentation d'un site, saisie à la main : ses
-// réseaux (VLAN, sous-réseau, passerelle, plage DHCP), ses Wi-Fi et ses
-// équipements (fiche générique, ports et ce qui y est branché), dont se
-// déduit la topologie de son infrastructure. Rien n'y est relevé
-// automatiquement. Quiconque voit le site la lit ; le droit
-// « Documenter le site » (droits.SiteDocumenter) l'écrit. Les pages
-// vivent sous /sites/{id}/networks, /wifi, /equipment, /topology et
-// /racks.
+// Package docsite is the documentation of a site, entered by hand: its
+// networks (VLAN, subnet, gateway, DHCP range), its Wi-Fi networks and
+// its devices (generic sheet, ports and what is plugged into them), from
+// which the topology of its infrastructure is deduced. Nothing is
+// surveyed automatically. Anyone who sees the site reads it; the right
+// "Documenter le site" (droits.SiteDocumenter) writes it. The pages live
+// under /sites/{id}/networks, /wifi, /equipment, /topology and /racks.
 package docsite
 
 import (
@@ -31,23 +30,23 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
-// ErrIntrouvable : réseau ou Wi-Fi inconnu, retiré, ou d'un autre site.
+// ErrIntrouvable: network or Wi-Fi unknown, removed, or from another site.
 var ErrIntrouvable = errors.New("docsite: introuvable")
 
-// ErrSaisie est une saisie refusée ; Cle est la clé i18n du message.
+// ErrSaisie is a refused input; Cle is the i18n key of the message.
 type ErrSaisie struct{ Cle string }
 
 func (e ErrSaisie) Error() string { return "docsite: " + e.Cle }
 
-// Register monte les pages de la documentation d'un site.
+// Register mounts the pages of a site's documentation.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	reprendreAutresAdresses(d)
 	oui.Demarrer(d.Cfg.Donnees, d.Cfg.URLOUI, func() { completerMarques(d) })
 	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
 	}
-	// Un site inexistant ou invisible répond 404 avant tout contrôle de
-	// droit : rien n'en est dit.
+	// A non-existent or invisible site answers 404 before any rights check:
+	// nothing is said about it.
 	siteVu := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if _, ok := lireSite(w, r, d); ok {

@@ -19,21 +19,21 @@ import (
 )
 
 const (
-	// HauteurMax est la plus grande hauteur d'une baie, en unités.
+	// HauteurMax is the greatest height of a rack, in units.
 	HauteurMax = 60
-	// SerieMax est le plus grand nombre de baies créées d'un coup.
+	// SerieMax is the largest number of racks created at once.
 	SerieMax = 100
-	// PhotoMax est la plus grande taille d'une photo de baie.
+	// PhotoMax is the largest size of a rack photo.
 	PhotoMax = 20 << 20
-	// dossierPhotos : sous RELAIS_DATA_DIR, un dossier par site.
+	// dossierPhotos: under RELAIS_DATA_DIR, one folder per site.
 	dossierPhotos = "baies"
 )
 
-// ErrPhoto : photo refusée (ni JPEG, ni PNG, ni WebP, ou trop grosse).
+// ErrPhoto: photo refused (neither JPEG, PNG nor WebP, or too big).
 var ErrPhoto = ErrSaisie{"sitedoc.error.photo"}
 
-// Baie est une baie documentée d'un site. Occupes, Equipements : en
-// lecture (unités occupées, espaces réservés compris, équipements placés).
+// Baie is a documented rack of a site. Occupes, Equipements: read-only
+// (occupied units, reserved spaces included, placed devices).
 type Baie struct {
 	ID, SiteID           int64
 	Nom                  string
@@ -42,7 +42,7 @@ type Baie struct {
 	Occupes, Equipements int
 }
 
-// Pct rend la part des unités occupées, en pour cent.
+// Pct returns the share of occupied units, in percent.
 func (b Baie) Pct() float64 {
 	if b.Hauteur == 0 {
 		return 0
@@ -50,7 +50,7 @@ func (b Baie) Pct() float64 {
 	return float64(b.Occupes) * 100 / float64(b.Hauteur)
 }
 
-// Charge rend le taux de charge arrondi, en pour cent.
+// Charge returns the rounded occupancy rate, in percent.
 func (b Baie) Charge() int { return int(b.Pct() + 0.5) }
 
 const selectionBaies = `SELECT b.id, b.site_id, b.nom, b.hauteur, b.emplacement, b.note,
@@ -65,7 +65,7 @@ func scannerBaie(rows interface{ Scan(...any) error }) (Baie, error) {
 	return b, err
 }
 
-// Baies rend les baies du site, par nom.
+// Baies returns the site's racks, by name.
 func Baies(ctx context.Context, d *app.Deps, siteID int64) ([]Baie, error) {
 	rows, err := d.DB.QueryContext(ctx, selectionBaies+` ORDER BY b.nom COLLATE NOCASE, b.id`, siteID)
 	if err != nil {
@@ -91,7 +91,7 @@ func lireBaie(ctx context.Context, d *app.Deps, siteID, id int64) (Baie, error) 
 	return b, err
 }
 
-// nomPris dit si une autre baie du site porte déjà ce nom.
+// nomPris says whether another rack of the site already has this name.
 func nomPris(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, siteID, sauf int64, nom string) (bool, error) {
@@ -111,8 +111,8 @@ func (b *Baie) nettoyer() error {
 	return nil
 }
 
-// ecrireBaie crée (ID nul) ou modifie la baie b ; rend son id. Une baie
-// ne se réduit pas sous l'équipement ou l'espace réservé le plus haut.
+// ecrireBaie creates (zero ID) or modifies rack b; returns its id. A rack
+// cannot be shrunk below its highest device or reserved space.
 func ecrireBaie(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Baie) (int64, error) {
 	if err := b.nettoyer(); err != nil {
 		return 0, err
@@ -153,8 +153,8 @@ func ecrireBaie(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b 
 	return b.ID, nil
 }
 
-// Serie décrit des baies à créer d'un coup : Nombre baies de Hauteur
-// unités, nommées Prefixe suivi d'un numéro à partir de Premier.
+// Serie describes racks to create at once: Nombre racks of Hauteur
+// units, named Prefixe followed by a number starting at Premier.
 type Serie struct {
 	Prefixe         string
 	Premier, Nombre int
@@ -162,8 +162,8 @@ type Serie struct {
 	Emplacement     string
 }
 
-// Noms rend les noms des baies de la série : le numéro est complété de
-// zéros à la largeur du dernier, deux chiffres au moins.
+// Noms returns the names of the series' racks: the number is padded with
+// zeros to the width of the last one, two digits at least.
 func (x Serie) Noms() []string {
 	largeur := max(2, len(strconv.Itoa(x.Premier+x.Nombre-1)))
 	l := make([]string, x.Nombre)
@@ -173,7 +173,7 @@ func (x Serie) Noms() []string {
 	return l
 }
 
-// creerSerie crée les baies de la série, toutes ou aucune.
+// creerSerie creates the racks of the series, all or none.
 func creerSerie(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, x Serie) error {
 	x.Prefixe, x.Emplacement = strings.TrimSpace(x.Prefixe), strings.TrimSpace(x.Emplacement)
 	if x.Nombre < 1 || x.Nombre > SerieMax {
@@ -210,8 +210,8 @@ func creerSerie(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, x 
 	return nil
 }
 
-// retirerBaie retire la baie (retire_le) ; ses équipements restent, hors
-// baie.
+// retirerBaie removes the rack (retire_le); its devices remain, outside
+// any rack.
 func retirerBaie(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, id int64) error {
 	b, err := lireBaie(ctx, d, s.ID, id)
 	if err != nil {
@@ -238,8 +238,8 @@ func retirerBaie(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, i
 	return nil
 }
 
-// placer met l'équipement du site dans la baie b, de l'unité position
-// (celle du bas) sur hauteur unités. La place doit être libre.
+// placer puts the site's device into rack b, from unit position (the
+// bottom one) over hauteur units. The space must be free.
 func placer(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Baie, equipementID int64, position, hauteur int) error {
 	e, err := lireEquipement(ctx, d, s.ID, equipementID)
 	if err != nil {
@@ -261,9 +261,9 @@ func placer(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Baie
 	return nil
 }
 
-// placePrise dit si les unités position à position+hauteur-1 de la baie
-// touchent un équipement placé (autre que sauf) ou un espace réservé
-// (autre que saufReserve).
+// placePrise says whether units position to position+hauteur-1 of the
+// rack touch a placed device (other than sauf) or a reserved space
+// (other than saufReserve).
 func placePrise(ctx context.Context, d *app.Deps, baieID, sauf, saufReserve int64, position, hauteur int) (bool, error) {
 	var n int
 	err := d.DB.QueryRowContext(ctx, `SELECT
@@ -275,15 +275,15 @@ func placePrise(ctx context.Context, d *app.Deps, baieID, sauf, saufReserve int6
 	return n > 0, err
 }
 
-// Reserve est un espace réservé d'une baie : des unités prises par autre
-// chose que les équipements du site.
+// Reserve is a reserved space of a rack: units taken by something other
+// than the site's devices.
 type Reserve struct {
 	ID                  int64
 	Libelle             string
 	PositionU, HauteurU int
 }
 
-// Reserves rend les espaces réservés de la baie, du plus haut au plus bas.
+// Reserves returns the rack's reserved spaces, from highest to lowest.
 func Reserves(ctx context.Context, d *app.Deps, baieID int64) ([]Reserve, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, libelle, position_u, hauteur_u FROM site_baie_reserves WHERE baie_id = ? AND retire_le IS NULL ORDER BY position_u DESC`, baieID)
 	if err != nil {
@@ -301,8 +301,8 @@ func Reserves(ctx context.Context, d *app.Deps, baieID int64) ([]Reserve, error)
 	return l, rows.Err()
 }
 
-// reserverEspace garde, dans la baie b, hauteur unités à partir de l'unité
-// position (celle du bas) sous le libellé donné. La place doit être libre.
+// reserverEspace keeps, in rack b, hauteur units starting at unit
+// position (the bottom one) under the given label. The space must be free.
 func reserverEspace(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Baie, libelle string, position, hauteur int) error {
 	libelle = strings.TrimSpace(libelle)
 	if libelle == "" || len(libelle) > 80 {
@@ -324,8 +324,8 @@ func reserverEspace(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site
 	return nil
 }
 
-// creerDansBaie crée l'équipement e (nom et type) et le place dans la baie
-// b ; rien n'est créé si la place ne convient pas.
+// creerDansBaie creates device e (name and type) and places it in rack
+// b; nothing is created if the space does not fit.
 func creerDansBaie(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Baie, e Equipement, position, hauteur int) error {
 	if hauteur < 1 || position < 1 || position+hauteur-1 > b.Hauteur {
 		return ErrSaisie{"sitedoc.error.place"}
@@ -342,9 +342,9 @@ func creerDansBaie(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site,
 	return placer(ctx, d, u, s, b, id, position, hauteur)
 }
 
-// deplacer met à l'unité position (celle du bas) un élément déjà dans la
-// baie b, sans changer sa hauteur : l'équipement id, ou l'espace réservé
-// id si reserve.
+// deplacer moves to unit position (the bottom one) an element already in
+// rack b, without changing its height: device id, or reserved space id if
+// reserve.
 func deplacer(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Baie, reserve bool, id int64, position int) error {
 	if !reserve {
 		e, err := lireEquipement(ctx, d, s.ID, id)
@@ -373,7 +373,7 @@ func deplacer(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Ba
 	return nil
 }
 
-// libererEspace retire l'espace réservé id de la baie b (retire_le).
+// libererEspace removes reserved space id from rack b (retire_le).
 func libererEspace(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Baie, id int64) error {
 	var libelle string
 	if err := d.DB.QueryRowContext(ctx, `SELECT libelle FROM site_baie_reserves WHERE id = ? AND baie_id = ? AND retire_le IS NULL`, id, b.ID).Scan(&libelle); err != nil {
@@ -386,7 +386,7 @@ func libererEspace(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site,
 	return nil
 }
 
-// sortir retire l'équipement de la baie b.
+// sortir removes the device from rack b.
 func sortir(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Baie, equipementID int64) error {
 	e, err := lireEquipement(ctx, d, s.ID, equipementID)
 	if err != nil || e.BaieID != b.ID {
@@ -399,7 +399,7 @@ func sortir(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Baie
 	return nil
 }
 
-// Photo est une photo d'une baie.
+// Photo is a photo of a rack.
 type Photo struct {
 	ID     int64
 	Type   string
@@ -407,7 +407,7 @@ type Photo struct {
 	chemin string
 }
 
-// Photos rend les photos de la baie, de la plus ancienne à la plus récente.
+// Photos returns the rack's photos, from oldest to most recent.
 func Photos(ctx context.Context, d *app.Deps, baieID int64) ([]Photo, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, type, taille, chemin FROM site_baie_photos WHERE baie_id = ? AND retire_le IS NULL ORDER BY id`, baieID)
 	if err != nil {
@@ -425,8 +425,8 @@ func Photos(ctx context.Context, d *app.Deps, baieID int64) ([]Photo, error) {
 	return l, rows.Err()
 }
 
-// ajouterPhoto chiffre la photo sur disque et l'inscrit à la baie. Seuls
-// JPEG, PNG et WebP sont acceptés, reconnus à leur contenu.
+// ajouterPhoto encrypts the photo on disk and registers it with the
+// rack. Only JPEG, PNG and WebP are accepted, recognised by their content.
 func ajouterPhoto(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Baie, src io.Reader) error {
 	tete := make([]byte, 512)
 	n, err := io.ReadFull(src, tete)
@@ -468,7 +468,7 @@ func ajouterPhoto(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, 
 		_, err = d.DB.ExecContext(ctx, `INSERT INTO site_baie_photos (baie_id, chemin, type, taille, cree_le) VALUES (?, ?, ?, ?, ?)`, b.ID, chemin, typ, taille, time.Now().Unix())
 	}
 	if err != nil {
-		// Jamais supprimé : mis de côté, hors de toute liste.
+		// Never deleted: set aside, out of every list.
 		os.Rename(complet, complet+".echec")
 		return err
 	}
@@ -476,7 +476,7 @@ func ajouterPhoto(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, 
 	return nil
 }
 
-// ouvrirPhoto rend la photo id de la baie, en clair.
+// ouvrirPhoto returns photo id of the rack, in clear.
 func ouvrirPhoto(ctx context.Context, d *app.Deps, baieID, id int64) (Photo, io.ReadCloser, error) {
 	var p Photo
 	err := d.DB.QueryRowContext(ctx, `SELECT id, type, taille, chemin FROM site_baie_photos WHERE id = ? AND baie_id = ? AND retire_le IS NULL`, id, baieID).Scan(&p.ID, &p.Type, &p.Taille, &p.chemin)
@@ -498,7 +498,7 @@ func ouvrirPhoto(ctx context.Context, d *app.Deps, baieID, id int64) (Photo, io.
 	}{clair, f}, nil
 }
 
-// retirerPhoto retire la photo de la baie (retire_le) ; le fichier reste.
+// retirerPhoto removes the photo from the rack (retire_le); the file stays.
 func retirerPhoto(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, b Baie, id int64) error {
 	res, err := d.DB.ExecContext(ctx, `UPDATE site_baie_photos SET retire_le = ? WHERE id = ? AND baie_id = ? AND retire_le IS NULL`, time.Now().Unix(), id, b.ID)
 	if err != nil {

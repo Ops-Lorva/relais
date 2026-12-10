@@ -11,8 +11,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/modeles"
 )
 
-// TestModeleDuCatalogue : un modèle choisi sur la fiche donne la marque,
-// le modèle, les ports et leur connecteur, et son image.
+// TestModeleDuCatalogue: a template chosen on the sheet gives the brand,
+// the model, the ports and their connector, and its image.
 func TestModeleDuCatalogue(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -36,7 +36,7 @@ func TestModeleDuCatalogue(t *testing.T) {
 
 	d, envoyer := hub(t)
 	ctx := context.Background()
-	// Sans marque suivie, la fiche ne propose pas de modèle.
+	// Without a followed brand, the sheet offers no template.
 	if c := envoyer("GET", "/sites/1/equipment/new", nil, "marc").Body.String(); strings.Contains(c, `list="modeles-catalogue"`) {
 		t.Error("champ du catalogue sans marque suivie")
 	}
@@ -75,8 +75,8 @@ func TestModeleDuCatalogue(t *testing.T) {
 	if w := envoyer("GET", "/sites/1/equipment/1/image/rear", nil, "zoe"); w.Code != http.StatusNotFound {
 		t.Errorf("image arrière : %d", w.Code)
 	}
-	// Réenregistrer la fiche ne réapplique pas le modèle : un connecteur
-	// corrigé à la main reste.
+	// Saving the sheet again does not reapply the template: a connector
+	// corrected by hand stays.
 	if _, err := d.DB.Exec(`UPDATE site_ports SET connecteur = 'sfp' WHERE equipement_id = 1 AND numero = 1`); err != nil {
 		t.Fatal(err)
 	}
@@ -92,15 +92,15 @@ func TestModeleDuCatalogue(t *testing.T) {
 	if ref != "ACME/S8" {
 		t.Errorf("modèle perdu au réenregistrement : %q", ref)
 	}
-	// Un modèle saisi à la main, hors catalogue : la fiche n'a plus de
-	// modèle du catalogue.
+	// A model entered by hand, outside the catalog: the sheet no longer has
+	// a catalog template.
 	envoyer("POST", "/sites/1/equipment/1", url.Values{"nom": {"SW-01"}, "type": {"switch"}, "marque": {"ACME"}, "modele": {"Maison"}, "ports": {"9"}}, "marc")
 	d.DB.QueryRow(`SELECT modele_ref FROM site_equipements WHERE id = 1`).Scan(&ref)
 	if ref != "" {
 		t.Errorf("modèle hors catalogue : %q", ref)
 	}
-	// Changer de modèle garde les ports documentés, même au-delà de ceux
-	// du modèle : le port 9 porte un libellé, le modèle en a moins.
+	// Changing the template keeps the documented ports, even beyond those of
+	// the template: port 9 carries a label, the template has fewer.
 	d.DB.Exec(`INSERT INTO site_ports (equipement_id, numero, face, libelle) VALUES (1, 9, 'avant', 'Montant')
 		ON CONFLICT (equipement_id, numero, face) DO UPDATE SET libelle = 'Montant'`)
 	envoyer("POST", "/sites/1/equipment/1", url.Values{"nom": {"SW-01"}, "type": {"switch"}, "marque": {"ACME"}, "modele": {"S8"}}, "marc")
@@ -111,7 +111,7 @@ func TestModeleDuCatalogue(t *testing.T) {
 	if ref != "ACME/S8" || nports != 9 || lib != "Montant" {
 		t.Errorf("changement de modèle : ref %q, %d ports, port 9 %q", ref, nports, lib)
 	}
-	// Un panneau ne prend pas de modèle.
+	// A panel does not take a template.
 	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"PP-01"}, "type": {"panneau"}, "modele": {"S8"}, "ports": {"24"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatalf("panneau : %d", w.Code)
 	}

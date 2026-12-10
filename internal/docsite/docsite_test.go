@@ -21,9 +21,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// hub monte les pages derrière l'authentification, avec deux sites et
-// trois comptes : Bruno (administrateur), Marc (technicien du site 1) et
-// Zoé (site 1, groupe sans le droit de documenter).
+// hub mounts the pages behind authentication, with two sites and three
+// accounts: Bruno (administrator), Marc (technician of site 1) and Zoé
+// (site 1, group without the right to document).
 func hub(t *testing.T) (*app.Deps, func(methode, chemin string, f url.Values, qui string) *httptest.ResponseRecorder) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -75,9 +75,9 @@ func compter(t *testing.T, d *app.Deps, q string, args ...any) int {
 	return n
 }
 
-// TestReseaux : le technicien du site documente ses réseaux ; la saisie
-// est normalisée et contrôlée ; un compte sans le droit lit sans écrire ;
-// un site invisible répond 404.
+// TestReseaux: the site's technician documents its networks; the input
+// is normalized and checked; an account without the right reads without
+// writing; an invisible site answers 404.
 func TestReseaux(t *testing.T) {
 	d, envoyer := hub(t)
 	f := url.Values{"nom": {"Gestion"}, "vlan": {"100"}, "sous_reseau": {"10.60.0.7/22"}, "passerelle": {"10.60.0.1"},
@@ -97,7 +97,7 @@ func TestReseaux(t *testing.T) {
 			t.Errorf("liste sans %q", m)
 		}
 	}
-	// Saisies refusées : le formulaire revient en 400, rien n'est écrit.
+	// Refused inputs: the form comes back with 400, nothing is written.
 	for cas, g := range map[string]url.Values{
 		"nom":         {"nom": {" "}},
 		"vlan":        {"nom": {"x"}, "vlan": {"5000"}},
@@ -114,7 +114,7 @@ func TestReseaux(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM site_reseaux`); n != 1 {
 		t.Errorf("%d réseau(x) après les refus", n)
 	}
-	// Modification, puis lecture par un compte sans le droit.
+	// Modification, then reading by an account without the right.
 	f.Set("nom", "Management")
 	if w := envoyer("POST", "/sites/1/networks/1", f, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatalf("modification : %d", w.Code)
@@ -129,7 +129,7 @@ func TestReseaux(t *testing.T) {
 			t.Errorf("sans le droit, %s %s : %d", c.methode, c.chemin, w.Code)
 		}
 	}
-	// Site invisible, ou réseau d'un autre site : 404.
+	// Invisible site, or network of another site: 404.
 	for _, c := range []string{"/sites/2/networks", "/sites/2/networks/new", "/sites/9/networks"} {
 		if w := envoyer("GET", c, nil, "marc"); w.Code != http.StatusNotFound {
 			t.Errorf("%s : %d", c, w.Code)
@@ -138,7 +138,7 @@ func TestReseaux(t *testing.T) {
 	if w := envoyer("POST", "/sites/2/networks/1", f, "bruno"); w.Code != http.StatusNotFound {
 		t.Errorf("réseau par l'adresse d'un autre site : %d", w.Code)
 	}
-	// Retrait : la ligne reste, la liste ne la montre plus.
+	// Removal: the row stays, the list no longer shows it.
 	if w := envoyer("POST", "/sites/1/networks/1/retire", url.Values{}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatalf("retrait : %d", w.Code)
 	}
@@ -150,8 +150,8 @@ func TestReseaux(t *testing.T) {
 	}
 }
 
-// TestWifi : un Wi-Fi se rattache à un réseau et à un identifiant du même
-// site ; retirer le réseau le laisse, sans réseau.
+// TestWifi: a Wi-Fi attaches to a network and to a credential of the same
+// site; removing the network leaves it, without a network.
 func TestWifi(t *testing.T) {
 	d, envoyer := hub(t)
 	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Invités"}, "vlan": {"105"}}, "marc"); w.Code != http.StatusSeeOther {
@@ -171,7 +171,7 @@ func TestWifi(t *testing.T) {
 	if !strings.Contains(corps, `<option value="7" selected>`) || !strings.Contains(corps, `<option value="wpa2" selected>`) || strings.Contains(corps, "Clé Est") {
 		t.Errorf("fiche :\n%s", corps)
 	}
-	// Identifiant d'un autre site, réseau inconnu, sécurité inconnue : 400.
+	// Credential of another site, unknown network, unknown security: 400.
 	for cas, g := range map[string]url.Values{
 		"identifiant": {"ssid": {"x"}, "identifiant": {"8"}},
 		"réseau":      {"ssid": {"x"}, "reseau": {"99"}},
@@ -193,9 +193,9 @@ func TestWifi(t *testing.T) {
 	}
 }
 
-// TestEquipements : fiche générique, ports reliés des deux côtés, panneau
-// de brassage à deux faces ; réduire les ports ou retirer l'équipement
-// débranche ; la fiche se lit sans le droit, sans s'écrire.
+// TestEquipements: generic sheet, ports linked on both sides, two-sided
+// patch panel; reducing the ports or removing the device unplugs; the
+// sheet can be read without the right, not written.
 func TestEquipements(t *testing.T) {
 	d, envoyer := hub(t)
 	creer := func(f url.Values) {
@@ -220,7 +220,7 @@ func TestEquipements(t *testing.T) {
 	if strings.Contains(corps, "/equipment/new") {
 		t.Error("création proposée sans le droit")
 	}
-	// Switch port 3 › avant du port 5 du panneau ; arrière du port 5 › caméra.
+	// Switch port 3 › front of the panel's port 5; back of port 5 › camera.
 	if w := envoyer("POST", "/sites/1/equipment/1/ports", url.Values{"l_3": {"Cam 110"}, "r_3": {"1"}, "va_3": {"2:avant"}, "pa_3": {"5"}, "ta_4": {"Borne hall"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatalf("ports du switch : %d\n%s", w.Code, w.Body)
 	}
@@ -255,7 +255,7 @@ func TestEquipements(t *testing.T) {
 	if w := envoyer("POST", "/sites/1/equipment/2/ports", url.Values{}, "zoe"); w.Code != http.StatusForbidden {
 		t.Errorf("ports sans le droit : %d", w.Code)
 	}
-	// Rebrancher le port 3 du switch ailleurs libère l'avant du panneau.
+	// Replugging the switch's port 3 elsewhere frees the front of the panel.
 	if w := envoyer("POST", "/sites/1/equipment/1/ports", url.Values{"va_3": {"2:avant"}, "pa_3": {"6"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
@@ -265,7 +265,7 @@ func TestEquipements(t *testing.T) {
 	if v := lien(2, 6, "avant"); v != "1:3:avant" {
 		t.Errorf("nouveau port du panneau : %q", v)
 	}
-	// Liens refusés : port hors de l'équipement, face inconnue, équipement d'ailleurs.
+	// Refused links: port outside the device, unknown side, device from elsewhere.
 	for cas, f := range map[string]url.Values{
 		"port":       {"va_1": {"2:avant"}, "pa_1": {"25"}},
 		"face":       {"va_1": {"3:arriere"}, "pa_1": {"1"}},
@@ -276,14 +276,14 @@ func TestEquipements(t *testing.T) {
 			t.Errorf("lien refusé (%s) : %d", cas, w.Code)
 		}
 	}
-	// Moins de ports sur le panneau : ses liens au-delà tombent des deux côtés.
+	// Fewer ports on the panel: its links beyond fall away on both sides.
 	if w := envoyer("POST", "/sites/1/equipment/2", url.Values{"nom": {"Panneau A"}, "type": {"panneau"}, "ports": {"4"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
 	if a, b := lien(1, 3, "avant"), lien(3, 1, "avant"); a != "" || b != "" {
 		t.Errorf("liens vers des ports disparus : %q, %q", a, b)
 	}
-	// Retrait : débranché, plus listé, la ligne reste.
+	// Removal: unplugged, no longer listed, the row stays.
 	if w := envoyer("POST", "/sites/1/equipment/1/ports", url.Values{"va_1": {"3:avant"}, "pa_1": {"1"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
@@ -296,7 +296,7 @@ func TestEquipements(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE retire_le IS NOT NULL`); n != 1 {
 		t.Error("ligne de l'équipement retiré")
 	}
-	// Saisies refusées.
+	// Refused inputs.
 	for cas, f := range map[string]url.Values{
 		"type":        {"nom": {"x"}, "type": {"grille-pain"}},
 		"ports":       {"nom": {"x"}, "type": {"switch"}, "ports": {"500"}},
@@ -312,12 +312,12 @@ func TestEquipements(t *testing.T) {
 	}
 }
 
-// TestAdresses : la page d'un réseau donne sa charge et chaque adresse
-// (passerelle, équipement, réservée, DHCP, libre) ; une adresse se réserve
-// et se libère avec le droit de documenter.
-// TestPortsEtFibre : connecteur et profil par port ; un seul type de
-// panneau, le support se choisit par port ; « panneau-fibre-duplex »
-// (choix d'avant la 970) crée un panneau aux ports fibre duplex.
+// TestAdresses: a network's page gives its occupancy and each address
+// (gateway, device, reserved, DHCP, free); an address can be reserved and
+// released with the right to document.
+// TestPortsEtFibre: connector and profile per port; a single panel type,
+// the medium is chosen per port; "panneau-fibre-duplex" (choice from
+// before 970) creates a panel with duplex fibre ports.
 func TestPortsEtFibre(t *testing.T) {
 	d, envoyer := hub(t)
 	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"SW-01"}, "type": {"switch"}, "ports": {"4"}}, "marc"); w.Code != http.StatusSeeOther {
@@ -359,7 +359,7 @@ func TestPortsEtFibre(t *testing.T) {
 	if c := envoyer("GET", "/sites/1/equipment", nil, "marc").Body.String(); !strings.Contains(c, "Panneau de brassage") || strings.Contains(c, "Panneau fibre") {
 		t.Error("liste : genre du panneau")
 	}
-	// Supports mélangés, port par port ; un support inconnu est refusé.
+	// Mixed media, port by port; an unknown medium is refused.
 	if w := envoyer("POST", "/sites/1/equipment/2/ports", url.Values{"s_1": {"rj45"}, "s_2": {"fibre-simplex"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
@@ -406,8 +406,8 @@ func TestAdresses(t *testing.T) {
 			t.Errorf("%s : %d", cas, w.Code)
 		}
 	}
-	// 254 adresses : passerelle, 2 équipements, 1 réservation ; la plage
-	// DHCP de 100 en a une de prise.
+	// 254 addresses: gateway, 2 devices, 1 reservation; the DHCP range of
+	// 100 has one taken.
 	corps := envoyer("GET", "/sites/1/networks/1", nil, "zoe").Body.String()
 	for _, m := range []string{"4 prises", "99 en DHCP", "151 libres", "2 %", `class="c passerelle" title="192.168.8.1"`,
 		`class="c equipement" href="/sites/1/equipment/1" title="192.168.8.10 · Caméra 110"`, `class="c reservee" title="192.168.8.20 · Imprimante accueil"`,
@@ -445,7 +445,7 @@ func TestAdresses(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action IN ('journal.site_address_reserved', 'journal.site_address_released') AND detail LIKE '192.168.8.%'`); n != 3 {
 		t.Errorf("journal : %d", n)
 	}
-	// Un /22 : un /24 à la fois, avec ses voisins.
+	// A /22: one /24 at a time, with its neighbours.
 	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Gestion"}, "sous_reseau": {"10.60.0.0/22"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
@@ -463,8 +463,8 @@ func TestAdresses(t *testing.T) {
 	if w := envoyer("POST", "/sites/1/networks/2/reserve", url.Values{"adresse": {"10.60.2.7"}, "b": {"3"}}, "marc"); w.Header().Get("Location") != "/sites/1/networks/2?b=3" {
 		t.Errorf("retour après réservation : %s", w.Header().Get("Location"))
 	}
-	// Série : 15 adresses d'un coup sous le même libellé ; celle déjà
-	// réservée est passée.
+	// Series: 15 addresses at once under the same label; the one already
+	// reserved is skipped.
 	if w := envoyer("POST", "/sites/1/networks/2/reserve", url.Values{"adresse": {"10.60.2.5"}, "libelle": {"Caméras étage 2"}, "nombre": {"15"}, "b": {"3"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatalf("série : %d", w.Code)
 	}
@@ -478,7 +478,7 @@ func TestAdresses(t *testing.T) {
 	if corps := envoyer("GET", "/sites/1/networks/2?b=3", nil, "marc").Body.String(); !strings.Contains(corps, `title="10.60.2.19 · Caméras étage 2"`) || strings.Contains(corps, `class="c reservee" title="10.60.2.20`) || !strings.Contains(corps, `name="nombre" value="1"`) {
 		t.Error("plan après une série")
 	}
-	// Un /16 : charge calculée, pas de plan.
+	// A /16: occupancy computed, no map.
 	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Grand"}, "sous_reseau": {"172.16.0.0/16"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
@@ -487,10 +487,10 @@ func TestAdresses(t *testing.T) {
 	}
 }
 
-// TestReleve : le dernier scan d'un boîtier du site sur le sous-réseau
-// marque les adresses vues ; une adresse vue et non documentée mène à une
-// fiche préremplie. Le relevé se lance par un boîtier en ligne, avec le
-// droit des outils.
+// TestReleve: the last scan of the subnet by a box of the site marks the
+// addresses seen; an address seen and not documented leads to a
+// prefilled sheet. The survey is started through an online box, with the
+// tools right.
 func TestReleve(t *testing.T) {
 	d, envoyer := hub(t)
 	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Caméras"}, "sous_reseau": {"192.168.8.0/24"}, "passerelle": {"192.168.8.1"}}, "marc"); w.Code != http.StatusSeeOther {
@@ -508,7 +508,7 @@ func TestReleve(t *testing.T) {
 	if _, err := d.DB.Exec(`INSERT INTO boitiers (id, nom, site_id) VALUES (1, 'Relais-01', 1), (2, 'Relais-02', 2)`); err != nil {
 		t.Fatal(err)
 	}
-	// Sans relevé : rien de vu ; bouton éteint tant qu'aucun boîtier n'est en ligne.
+	// Without a survey: nothing seen; button disabled as long as no box is online.
 	corps := envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String()
 	if strings.Contains(corps, "non documentée") || !strings.Contains(corps, `disabled title="Aucun boîtier du site en ligne"`) {
 		t.Error("page sans relevé")
@@ -544,7 +544,7 @@ func TestReleve(t *testing.T) {
 	poser("o-neuf", 1, 2000, "192.168.8.0/24",
 		agentproto.HoteScan{IP: "192.168.8.1"}, agentproto.HoteScan{IP: "192.168.8.10", MAC: "AC:CC:8E:11:22:33", Fabricant: "Axis"},
 		agentproto.HoteScan{IP: "192.168.8.50", MAC: "00:11:22:33:44:55", Fabricant: "Hangzhou Hikvision Digital Technology", Nom: "nvr-hall"}, agentproto.HoteScan{IP: "192.168.8.51"})
-	// Onglet du relevé : les adresses vues, non documentées.
+	// Survey tab: the addresses seen, not documented.
 	corps = envoyer("GET", "/sites/1/networks/1?vue=releve", nil, "marc").Body.String()
 	for _, m := range []string{"3 prises", "2 vues, non documentées", "249 libres", "Relais-01", `href="/devices/1/tools/runs/o-neuf"`,
 		`class="c vue" href="/sites/1/networks/1?b=1&amp;vue=releve" title="192.168.8.50 · nvr-hall · Hangzhou Hikvision Digital Technology"`, `name="a" value="192.168.8.50"`, `name="seule" value="192.168.8.51"`,
@@ -558,7 +558,7 @@ func TestReleve(t *testing.T) {
 			t.Errorf("liste du relevé avec %s", m)
 		}
 	}
-	// L'autre liste : les adresses documentées, vues ou absentes du relevé.
+	// The other list: the documented addresses, seen or absent from the survey.
 	corps = envoyer("GET", "/sites/1/networks/1?vue=adresses", nil, "marc").Body.String()
 	for _, m := range []string{`<span class="mono">AC:CC:8E:11:22:33</span>`, `<span class="muted">absente</span>`, ">Caméra 110</a>", `href="/sites/1/networks/1?b=1&amp;vue=adresses" aria-current="page"`} {
 		if !strings.Contains(corps, m) {
@@ -574,8 +574,8 @@ func TestReleve(t *testing.T) {
 	if corps := envoyer("GET", "/sites/1/networks", nil, "marc").Body.String(); !strings.Contains(corps, "5/254</span>") {
 		t.Error("la liste ne compte pas les adresses vues")
 	}
-	// Oublier : l'adresse quitte le relevé, jusqu'à ce qu'un relevé plus
-	// récent la revoie.
+	// Forget: the address leaves the survey, until a more recent survey sees
+	// it again.
 	if w := envoyer("POST", "/sites/1/networks/1/survey/forget", url.Values{"oublier": {"192.168.8.51"}}, "zoe"); w.Code != http.StatusForbidden {
 		t.Errorf("oubli sans le droit : %d", w.Code)
 	}
@@ -595,8 +595,8 @@ func TestReleve(t *testing.T) {
 	if _, err := d.DB.Exec(`DELETE FROM site_adresses_oubliees`); err != nil {
 		t.Fatal(err)
 	}
-	// Création directe : les adresses cochées deviennent des fiches ; une
-	// adresse hors relevé ou déjà documentée est ignorée.
+	// Direct creation: the ticked addresses become sheets; an address
+	// outside the survey or already documented is ignored.
 	if w := envoyer("POST", "/sites/1/networks/1/survey/create", url.Values{"a": {"192.168.8.50"}}, "zoe"); w.Code != http.StatusForbidden {
 		t.Errorf("création sans le droit : %d", w.Code)
 	}
@@ -612,20 +612,20 @@ func TestReleve(t *testing.T) {
 	if corps := envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String(); !strings.Contains(corps, "1 vue, non documentée") || !strings.Contains(corps, "4 prises") {
 		t.Error("après création de la fiche")
 	}
-	// Le bouton d'une ligne ne crée que la sienne, cases cochées ou non ;
-	// sans nom lu, la fiche prend l'adresse pour nom.
+	// A row's button only creates its own, boxes ticked or not; without a
+	// name read, the sheet takes the address as its name.
 	if w := envoyer("POST", "/sites/1/networks/1/survey/create", url.Values{"seule": {"192.168.8.51"}, "a": {"192.168.8.99"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
 	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE nom = '192.168.8.51' AND type = 'autre' AND adresse = '192.168.8.51' AND mac = ''`); n != 1 {
 		t.Error("fiche créée par le bouton de la ligne")
 	}
-	// Sans onglet demandé : les adresses documentées, onglet placé en premier.
+	// Without a requested tab: the documented addresses, tab placed first.
 	if corps := envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String(); !strings.Contains(corps, `vue=adresses" aria-current="page"`) || strings.Index(corps, "vue=adresses\"") > strings.Index(corps, "vue=releve\">") {
 		t.Error("onglet par défaut")
 	}
-	// La passerelle vue reste proposée tant qu'elle n'a pas de fiche ; sa
-	// fiche est un routeur.
+	// The seen gateway stays offered as long as it has no sheet; its sheet
+	// is a router.
 	if corps := envoyer("GET", "/sites/1/networks/1?vue=releve", nil, "marc").Body.String(); !strings.Contains(corps, `name="a" value="192.168.8.1"`) {
 		t.Error("passerelle vue absente du relevé")
 	}
@@ -638,9 +638,9 @@ func TestReleve(t *testing.T) {
 	if corps := envoyer("GET", "/sites/1/networks/1", nil, "marc").Body.String(); !strings.Contains(corps, "Toutes les adresses relevées sont documentées") && !strings.Contains(corps, `href="/sites/1/networks/1?b=1&amp;vue=adresses" aria-current="page"`) {
 		t.Error("relevé entièrement documenté")
 	}
-	// Un autre réseau du même routeur : l'adresse vue avec la MAC d'une
-	// fiche est documentée par elle ; le boîtier, listé sans MAC, est
-	// reconnu.
+	// Another network of the same router: the address seen with the MAC of a
+	// sheet is documented by it; the box, listed without a MAC, is
+	// recognised.
 	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Bureaux"}, "sous_reseau": {"192.168.9.0/24"}, "passerelle": {"192.168.9.1"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
@@ -655,8 +655,8 @@ func TestReleve(t *testing.T) {
 			t.Errorf("adresses documentées sans %q", m)
 		}
 	}
-	// Analyse des ports : ports ouverts dans la liste et sur la fiche ; un
-	// flux RTSP fait une caméra.
+	// Port scan: open ports in the list and on the sheet; an RTSP stream
+	// makes a camera.
 	brut, _ := json.Marshal(agentproto.ResultatOutil{Hotes: []agentproto.HoteScan{{IP: "192.168.9.8", MAC: "00:00:5E:00:53:01", Ports: []int{80, 554}, Nom: "cam-0001", Description: "ACME M100 - 00005E005301"}, {IP: "192.168.9.7", Ports: []int{22, 443}}}})
 	scelle, err := d.Cles.Sceller(brut)
 	if err != nil {
@@ -682,7 +682,7 @@ func TestReleve(t *testing.T) {
 	if !strings.Contains(corps, `<span class="badge mono">2</span></summary><ul class="ouverts"><li><span class="mono">80</span> <span class="muted">HTTP</span></li><li><span class="mono">554</span> <span class="muted">RTSP</span></li></ul></details>`) || !strings.Contains(corps, "/tools/runs/o-ports") {
 		t.Error("fiche sans les ports ouverts")
 	}
-	// Scan en cours : le bouton laisse la place au suivi.
+	// Scan in progress: the button gives way to progress tracking.
 	if _, err := d.DB.Exec(`INSERT INTO outils_executions (id, boitier_id, type, params, lance_le) VALUES ('o-cours', 1, 'scan', '{"profil":"decouverte","cible":"192.168.8.0/24"}', 4000)`); err != nil {
 		t.Fatal(err)
 	}
@@ -692,12 +692,12 @@ func TestReleve(t *testing.T) {
 	}
 }
 
-// TestBaies : création à l'unité et en série, placement des équipements
-// (dans la baie, sans chevauchement), charge en unités, photos chiffrées
-// sur disque, retrait.
-// TestBaieAjouterDeplacer : depuis la vue d'une baie, un panneau ou une
-// multiprise se crée et se place d'un geste ; un élément change d'unité
-// sans changer de hauteur ; caméras et bornes ne sont pas proposées au
+// TestBaies: creation one at a time and in series, placement of devices
+// (inside the rack, without overlap), occupancy in units, photos
+// encrypted on disk, removal.
+// TestBaieAjouterDeplacer: from a rack's view, a panel or a power strip
+// is created and placed in one gesture; an element changes unit without
+// changing height; cameras and access points are not offered for
 // placement.
 func TestBaieAjouterDeplacer(t *testing.T) {
 	d, envoyer := hub(t)
@@ -720,8 +720,8 @@ func TestBaieAjouterDeplacer(t *testing.T) {
 	}
 	ajouter(url.Values{"nom": {"PP-A"}, "type": {"panneau"}, "u": {"20"}, "a": {""}}, http.StatusSeeOther)
 	ajouter(url.Values{"nom": {"PDU 1"}, "type": {"multiprise"}, "u": {"1"}, "a": {"2"}}, http.StatusSeeOther)
-	ajouter(url.Values{"nom": {"PP-B"}, "type": {"panneau"}, "u": {"2"}, "a": {""}}, http.StatusBadRequest) // place prise
-	ajouter(url.Values{"nom": {"Cam"}, "type": {"camera"}, "u": {"5"}, "a": {""}}, http.StatusBadRequest)   // pas un type de baie
+	ajouter(url.Values{"nom": {"PP-B"}, "type": {"panneau"}, "u": {"2"}, "a": {""}}, http.StatusBadRequest) // space taken
+	ajouter(url.Values{"nom": {"Cam"}, "type": {"camera"}, "u": {"5"}, "a": {""}}, http.StatusBadRequest)   // not a rack type
 	ajouter(url.Values{"nom": {""}, "type": {"panneau"}, "u": {"5"}, "a": {""}}, http.StatusBadRequest)
 	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements`); n != 4 {
 		t.Fatalf("%d équipements : un refus a créé une fiche", n)
@@ -738,12 +738,12 @@ func TestBaieAjouterDeplacer(t *testing.T) {
 			t.Errorf("déplacement %s%s vers U%s : %d", quoi, id, u, w.Code)
 		}
 	}
-	deplacer("e", "4", "2", http.StatusSeeOther)    // la multiprise monte d'une unité, sur elle-même
-	deplacer("e", "4", "10", http.StatusBadRequest) // sur l'espace réservé
-	deplacer("e", "4", "20", http.StatusBadRequest) // dépasse le haut
-	deplacer("e", "2", "5", http.StatusNotFound)    // pas dans la baie
+	deplacer("e", "4", "2", http.StatusSeeOther)    // the power strip moves up one unit, onto itself
+	deplacer("e", "4", "10", http.StatusBadRequest) // onto the reserved space
+	deplacer("e", "4", "20", http.StatusBadRequest) // goes past the top
+	deplacer("e", "2", "5", http.StatusNotFound)    // not in the rack
 	deplacer("r", "1", "11", http.StatusSeeOther)
-	deplacer("r", "1", "19", http.StatusBadRequest) // sur le panneau
+	deplacer("r", "1", "19", http.StatusBadRequest) // onto the panel
 	deplacer("r", "9", "5", http.StatusNotFound)
 	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE id = 4 AND position_u = 2 AND hauteur_u = 2`); n != 1 {
 		t.Error("multiprise non déplacée")
@@ -771,8 +771,8 @@ func TestBaieAjouterDeplacer(t *testing.T) {
 	if w := envoyer("POST", "/sites/1/racks/1/move", url.Values{"quoi": {"e"}, "id": {"4"}, "u": {"5"}}, "zoe"); w.Code != http.StatusForbidden {
 		t.Errorf("déplacement sans le droit : %d", w.Code)
 	}
-	// Fenêtre d'ajout : un seul formulaire, trois modes. L'équipement se
-	// désigne par son label (nom · adresse), sans égard à la casse.
+	// Add window: a single form, three modes. The device is designated by
+	// its label (name · address), case-insensitively.
 	mettre := func(f url.Values, code int) string {
 		t.Helper()
 		w := envoyer("POST", "/sites/1/racks/1/put", f, "marc")
@@ -797,8 +797,8 @@ func TestBaieAjouterDeplacer(t *testing.T) {
 	if n := compter(t, d, `SELECT (SELECT COUNT(*) FROM site_equipements WHERE baie_id = 1 AND position_u IN (15, 16)) + (SELECT COUNT(*) FROM site_baie_reserves WHERE position_u = 17 AND hauteur_u = 2)`); n != 3 {
 		t.Errorf("fenêtre d'ajout : %d éléments posés", n)
 	}
-	// Emplacement et note s'enregistrent depuis la vue, sans toucher au
-	// nom ni à la hauteur ; en lecture, la note s'affiche sans formulaire.
+	// Location and note are saved from the view, without touching the name
+	// or the height; read-only, the note is displayed without a form.
 	if w := envoyer("POST", "/sites/1/racks/1/note", url.Values{"emplacement": {"Local 2B"}, "note": {"Clé à l'accueil\nClim en panne"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Errorf("note : %d", w.Code)
 	}
@@ -811,7 +811,7 @@ func TestBaieAjouterDeplacer(t *testing.T) {
 	if w := envoyer("POST", "/sites/1/racks/1/note", url.Values{"note": {"x"}}, "zoe"); w.Code != http.StatusForbidden {
 		t.Errorf("note sans le droit : %d", w.Code)
 	}
-	// Fiche : la baie s'affiche dans le panneau de droite.
+	// Sheet: the rack is displayed in the right-hand panel.
 	f2 := envoyer("GET", "/sites/1/equipment/2", nil, "marc").Body.String()
 	for _, m := range []string{`<aside class="cote posee">`, `<a href="/sites/1/racks/1">IDF-10</a> <span class="mono muted">U15</span>`,
 		`<div class="mini">`, `<span class="b moi" style="grid-row:3 / span 1">Cœur</span>`, `href="/sites/1/equipment/5">PP-C</a>`} {
@@ -819,7 +819,7 @@ func TestBaieAjouterDeplacer(t *testing.T) {
 			t.Errorf("fiche sans %q", m)
 		}
 	}
-	// La multiprise garde sa variante quand sa fiche est enregistrée.
+	// The power strip keeps its variant when its sheet is saved.
 	fiche := envoyer("GET", "/sites/1/equipment/4", nil, "marc").Body.String()
 	if !strings.Contains(fiche, `<option value="multiprise" selected>`) {
 		t.Error("fiche : type multiprise non repris")
@@ -843,7 +843,8 @@ func TestBaies(t *testing.T) {
 	if strings.Contains(corps, "/racks/new") || strings.Contains(corps, "/racks/batch") {
 		t.Error("création proposée sans le droit")
 	}
-	// Refus : nom déjà pris (à l'unité et en série, rien de créé), saisies hors bornes.
+	// Refusals: name already taken (one at a time and in series, nothing
+	// created), inputs out of bounds.
 	for cas, c := range map[string]struct {
 		chemin string
 		f      url.Values
@@ -881,12 +882,12 @@ func TestBaies(t *testing.T) {
 	}
 	placer(url.Values{"equipement": {"1"}, "u": {"40"}}, http.StatusSeeOther)
 	placer(url.Values{"equipement": {"2"}, "u": {"1"}, "hauteur": {"4"}}, http.StatusSeeOther)
-	placer(url.Values{"equipement": {"3"}, "u": {"4"}}, http.StatusBadRequest)                    // sur l'onduleur
-	placer(url.Values{"equipement": {"3"}, "u": {"42"}, "hauteur": {"2"}}, http.StatusBadRequest) // dépasse
+	placer(url.Values{"equipement": {"3"}, "u": {"4"}}, http.StatusBadRequest)                    // onto the UPS
+	placer(url.Values{"equipement": {"3"}, "u": {"42"}, "hauteur": {"2"}}, http.StatusBadRequest) // goes past
 	placer(url.Values{"equipement": {"3"}, "u": {"0"}}, http.StatusBadRequest)
 	placer(url.Values{"equipement": {"99"}, "u": {"10"}}, http.StatusBadRequest)
 	placer(url.Values{"equipement": {"3"}, "u": {"39"}}, http.StatusSeeOther)
-	// Déplacer un équipement sur sa propre place décalée ne se gêne pas lui-même.
+	// Moving a device onto its own shifted space does not get in its own way.
 	placer(url.Values{"equipement": {"2"}, "u": {"2"}, "hauteur": {"4"}}, http.StatusSeeOther)
 	corps = envoyer("GET", "/sites/1/racks/33", nil, "zoe").Body.String()
 	for _, m := range []string{"6/42U · 14 %", `style="grid-row:3 / span 1"><a href="/sites/1/equipment/1">Cœur</a>`, `class="eq onduleur" style="grid-row:38 / span 4"`,
@@ -906,7 +907,7 @@ func TestBaies(t *testing.T) {
 	if corps := envoyer("GET", "/sites/1/equipment", nil, "marc").Body.String(); !strings.Contains(corps, `<a href="/sites/1/racks/33">MDF</a> <span class="mono muted">U40</span>`) {
 		t.Error("baie absente de la liste des équipements")
 	}
-	// Une baie ne se réduit pas sous son équipement le plus haut.
+	// A rack cannot be shrunk below its highest device.
 	if w := envoyer("POST", "/sites/1/racks/33", url.Values{"nom": {"MDF"}, "hauteur": {"39"}}, "marc"); w.Code != http.StatusBadRequest {
 		t.Errorf("réduction : %d", w.Code)
 	}
@@ -916,8 +917,8 @@ func TestBaies(t *testing.T) {
 	if w := envoyer("POST", "/sites/1/racks/33/unplace/3", url.Values{}, "marc"); w.Code != http.StatusNotFound {
 		t.Errorf("sortie d'un équipement hors baie : %d", w.Code)
 	}
-	// Espaces réservés : sur une place libre seulement, comptés dans la
-	// charge, fermés au placement, puis libérés.
+	// Reserved spaces: on a free space only, counted in the occupancy,
+	// closed to placement, then released.
 	reserver := func(f url.Values, code int) {
 		t.Helper()
 		if w := envoyer("POST", "/sites/1/racks/33/reserve", f, "marc"); w.Code != code {
@@ -925,9 +926,9 @@ func TestBaies(t *testing.T) {
 		}
 	}
 	reserver(url.Values{"libelle": {"Opérateur"}, "u": {"20"}, "hauteur": {"4"}}, http.StatusSeeOther)
-	reserver(url.Values{"libelle": {"Tiers"}, "u": {"40"}}, http.StatusBadRequest)                   // sur le Cœur
-	reserver(url.Values{"libelle": {"Tiers"}, "u": {"23"}, "hauteur": {"2"}}, http.StatusBadRequest) // sur la réserve
-	reserver(url.Values{"libelle": {"Tiers"}, "u": {"42"}, "hauteur": {"2"}}, http.StatusBadRequest) // dépasse
+	reserver(url.Values{"libelle": {"Tiers"}, "u": {"40"}}, http.StatusBadRequest)                   // onto the Cœur
+	reserver(url.Values{"libelle": {"Tiers"}, "u": {"23"}, "hauteur": {"2"}}, http.StatusBadRequest) // onto the reserve
+	reserver(url.Values{"libelle": {"Tiers"}, "u": {"42"}, "hauteur": {"2"}}, http.StatusBadRequest) // goes past
 	reserver(url.Values{"libelle": {" "}, "u": {"30"}}, http.StatusBadRequest)
 	placer(url.Values{"equipement": {"3"}, "u": {"21"}}, http.StatusBadRequest)
 	if w := envoyer("POST", "/sites/1/racks/33/reserve", url.Values{"libelle": {"Tiers"}, "u": {"30"}}, "zoe"); w.Code != http.StatusForbidden {
@@ -945,7 +946,7 @@ func TestBaies(t *testing.T) {
 	if corps := envoyer("GET", "/sites/1/racks/33", nil, "zoe").Body.String(); !strings.Contains(corps, "Opérateur") || strings.Contains(corps, "/reserve") {
 		t.Error("vue de face en lecture : réserve absente ou modifiable")
 	}
-	// Saisie « de U à U », dans un sens ou dans l'autre ; « à » vide : une unité.
+	// Input "from U to U", in either direction; empty "to": one unit.
 	reserver(url.Values{"libelle": {"Tiers"}, "u": {"32"}, "a": {"30"}}, http.StatusSeeOther)
 	reserver(url.Values{"libelle": {"Tiers 2"}, "u": {"34"}, "a": {""}}, http.StatusSeeOther)
 	reserver(url.Values{"libelle": {"Tiers 3"}, "u": {"10"}, "a": {"x"}}, http.StatusBadRequest)
@@ -959,7 +960,7 @@ func TestBaies(t *testing.T) {
 	if bas != 36 || haut != 2 {
 		t.Errorf("placement de U36 à U37 : U%d sur %d", bas, haut)
 	}
-	// La fenêtre d'ajout ; celle de modification porte la hauteur de la baie.
+	// The add window; the edit window carries the rack's height.
 	corps = envoyer("GET", "/sites/1/racks/33", nil, "marc").Body.String()
 	ajout := corps[strings.Index(corps, `id="ajout"`):]
 	if ajout = ajout[:strings.Index(ajout, "</dialog>")]; !strings.Contains(ajout, `name="a"`) || strings.Contains(ajout, `name="hauteur"`) {
@@ -979,7 +980,7 @@ func TestBaies(t *testing.T) {
 	if corps := envoyer("GET", "/sites/1/racks/33", nil, "marc").Body.String(); !strings.Contains(corps, "5/42U") || strings.Contains(corps, "Opérateur") {
 		t.Error("espace libéré encore compté")
 	}
-	// Photos : une image passe, autre chose non ; elle est chiffrée sur disque.
+	// Photos: an image passes, anything else does not; it is encrypted on disk.
 	png := append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), bytes.Repeat([]byte{7}, 4000)...)
 	photo := func(qui string, contenu []byte) *httptest.ResponseRecorder {
 		var corps bytes.Buffer
@@ -1031,7 +1032,7 @@ func TestBaies(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(d.Cfg.Donnees, filepath.FromSlash(chemin))); err != nil {
 		t.Errorf("le fichier d'une photo retirée reste : %v", err)
 	}
-	// Retrait de la baie : ses équipements restent, hors baie.
+	// Removal of the rack: its devices remain, outside any rack.
 	if w := envoyer("POST", "/sites/1/racks/33/retire", url.Values{}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
@@ -1043,8 +1044,8 @@ func TestBaies(t *testing.T) {
 	}
 }
 
-// TestDeductionsDuReleve : ce que le relevé propose pour une fiche se
-// déduit de ce que le boîtier a lu de l'hôte.
+// TestDeductionsDuReleve: what the survey offers for a sheet is deduced
+// from what the box read of the host.
 func TestDeductionsDuReleve(t *testing.T) {
 	for fabricant, attendu := range map[string]string{
 		"Axis Communications AB": "Axis", "Cisco Systems, Inc": "Cisco", "Ubiquiti Inc": "Ubiquiti", "NETGEAR": "NETGEAR",
@@ -1083,9 +1084,9 @@ func TestDeductionsDuReleve(t *testing.T) {
 	}
 }
 
-// TestInterfaces : un équipement présent dans plusieurs réseaux n'a
-// qu'une fiche ; chaque interface, ou port, occupe son adresse dans son
-// réseau ; une adresse ne sert qu'une ligne.
+// TestInterfaces: a device present in several networks has only one
+// sheet; each interface, or port, holds its address in its network; an
+// address serves only one line.
 func TestInterfaces(t *testing.T) {
 	l, err := validerInterfaces([]Interface{{Nom: " Vlan1 ", Adresse: "10.0.1.1"}, {}, {Nom: "Vlan1", Adresse: "10.0.1.1"}, {Nom: "Gi1/0/1", Libelle: " Montée "}, {Adresse: "10.0.2.1"}})
 	if err != nil || len(l) != 3 || l[0] != (Interface{Nom: "Vlan1", Adresse: "10.0.1.1"}) || l[1].Nom != "Gi1/0/1" || l[1].Libelle != "Montée" || l[2].Adresse != "10.0.2.1" {
@@ -1102,7 +1103,7 @@ func TestInterfaces(t *testing.T) {
 	if a := routeur.Adresses(); len(a) != 4 || a[0] != "10.0.0.1" || a[3] != "10.0.2.4" {
 		t.Fatalf("%v", a)
 	}
-	// Principale : l'adresse d'une ligne, à défaut la première.
+	// Principale: a line's address, failing that the first.
 	if p := (Equipement{Adresse: "10.0.2.4", Interfaces: routeur.Interfaces, AdressesPorts: routeur.AdressesPorts}).Principale(); p != "10.0.2.4" {
 		t.Errorf("principale sur un port : %s", p)
 	}
@@ -1128,8 +1129,8 @@ func TestInterfaces(t *testing.T) {
 	}
 }
 
-// TestFiltresDeLaListe : la liste des équipements porte de quoi la
-// filtrer par recherche, type, marque et réseau.
+// TestFiltresDeLaListe: the device list carries what is needed to filter
+// it by search, type, brand and network.
 func TestFiltresDeLaListe(t *testing.T) {
 	routeur := Equipement{Nom: "RT-01", Type: "routeur", Marque: "ACME Réseaux", Adresse: "10.0.0.1", Interfaces: []Interface{{Nom: "OPT1", Adresse: "10.0.1.1"}}}
 	reseaux := []Reseau{{ID: 3, SousReseau: "10.0.0.0/24"}, {ID: 5, SousReseau: "10.0.1.0/24"}}

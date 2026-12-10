@@ -11,12 +11,12 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// Securites liste les sécurités d'un Wi-Fi, dans l'ordre du formulaire
-// ("" : non renseignée).
+// Securites lists the security modes of a Wi-Fi, in form order ("": not
+// filled in).
 var Securites = []string{"", "ouvert", "wpa2", "wpa3", "entreprise"}
 
-// Wifi est un Wi-Fi documenté d'un site. ReseauID et IdentifiantID nuls :
-// non rattaché. Reseau et Identifiant : leurs noms, en lecture.
+// Wifi is a documented Wi-Fi of a site. Zero ReseauID and IdentifiantID:
+// not attached. Reseau and Identifiant: their names, read-only.
 type Wifi struct {
 	ID, SiteID              int64
 	SSID, Securite, Note    string
@@ -36,7 +36,7 @@ func scannerWifi(rows interface{ Scan(...any) error }) (Wifi, error) {
 	return w, err
 }
 
-// Wifis rend les Wi-Fi du site, par SSID.
+// Wifis returns the site's Wi-Fi networks, by SSID.
 func Wifis(ctx context.Context, d *app.Deps, siteID int64) ([]Wifi, error) {
 	rows, err := d.DB.QueryContext(ctx, selectionWifi+` ORDER BY w.ssid COLLATE NOCASE, w.id`, siteID)
 	if err != nil {
@@ -62,14 +62,14 @@ func lireWifi(ctx context.Context, d *app.Deps, siteID, id int64) (Wifi, error) 
 	return w, err
 }
 
-// Choix est une entrée d'une liste déroulante.
+// Choix is an entry of a drop-down list.
 type Choix struct {
 	ID  int64
 	Nom string
 }
 
-// identifiantsDuSite rend les identifiants de site qu'un Wi-Fi ou un
-// équipement peut se rattacher : leurs noms seulement.
+// identifiantsDuSite returns the site credentials that a Wi-Fi or a
+// device can attach to: their names only.
 func identifiantsDuSite(ctx context.Context, d *app.Deps, siteID int64) ([]Choix, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom FROM identifiants
 		WHERE portee = 'site' AND site_id = ? AND retire_le IS NULL AND archive_le IS NULL ORDER BY nom COLLATE NOCASE, id`, siteID)
@@ -88,8 +88,8 @@ func identifiantsDuSite(ctx context.Context, d *app.Deps, siteID int64) ([]Choix
 	return l, rows.Err()
 }
 
-// ecrireWifi crée (ID nul) ou modifie le Wi-Fi w du site ; rend son id.
-// Le réseau et l'identifiant rattachés doivent être ceux du site.
+// ecrireWifi creates (zero ID) or modifies Wi-Fi w of the site; returns
+// its id. The attached network and credential must be the site's.
 func ecrireWifi(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, w Wifi) (int64, error) {
 	w.SSID, w.Note = strings.TrimSpace(w.SSID), strings.TrimSpace(w.Note)
 	if w.SSID == "" {

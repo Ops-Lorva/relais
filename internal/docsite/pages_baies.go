@@ -14,18 +14,18 @@ import (
 	"github.com/Ops-Lorva/relais/internal/fiche"
 )
 
-// CheminBaies rend l'adresse de l'onglet Baies du site.
+// CheminBaies returns the address of the site's Baies tab.
 func (s site) CheminBaies() string { return "/sites/" + strconv.FormatInt(s.ID, 10) + "/racks" }
 
-// ligneBaie est une ligne de la liste des baies : la baie et son
-// occupation unité par unité, de U1 à la plus haute (« e » équipement,
-// « p » panneau, « a » énergie, « r » réservé, vide si libre).
+// ligneBaie is a row of the rack list: the rack and its occupancy unit by
+// unit, from U1 to the highest ("e" device, "p" panel, "a" power, "r"
+// reserved, empty if free).
 type ligneBaie struct {
 	Baie
 	Bandeau []string
 }
 
-// bandeau rend l'occupation de la baie b, unité par unité.
+// bandeau returns the occupancy of rack b, unit by unit.
 func bandeau(b Baie, equipements []Equipement, reserves []Reserve) []string {
 	l := make([]string, b.Hauteur)
 	poser := func(position, hauteur int, c string) {
@@ -54,7 +54,7 @@ func bandeau(b Baie, equipements []Equipement, reserves []Reserve) []string {
 	return l
 }
 
-// reservesDuSite rend les espaces réservés des baies du site, par baie.
+// reservesDuSite returns the reserved spaces of the site's racks, per rack.
 func reservesDuSite(ctx context.Context, d *app.Deps, siteID int64) (map[int64][]Reserve, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT x.baie_id, x.id, x.libelle, x.position_u, x.hauteur_u FROM site_baie_reserves x
 		JOIN site_baies b ON b.id = x.baie_id WHERE b.site_id = ? AND x.retire_le IS NULL`, siteID)
@@ -74,23 +74,23 @@ func reservesDuSite(ctx context.Context, d *app.Deps, siteID int64) (map[int64][
 	return m, rows.Err()
 }
 
-// saisieBaies est la fenêtre rendue ouverte de la liste des baies
-// (« baie » ou « serie », vide : aucune) et sa saisie.
+// saisieBaies is the window returned open in the rack list ("baie" or
+// "serie", empty: none) and its input.
 type saisieBaies struct {
 	Fenetre string
 	Baie    Baie
-	// Hauteur : la saisie, telle quelle.
+	// Hauteur: the input, as is.
 	Hauteur string
 	Serie   serieSaisie
 }
 
-// serieSaisie est la saisie d'une création en série, telle quelle.
+// serieSaisie is the input of a series creation, as is.
 type serieSaisie struct {
 	Prefixe, Premier, Nombre, Hauteur, Emplacement string
 }
 
-// Apercu rend les noms extrêmes de la série saisie (« IDF-12 … IDF-43 »),
-// vide si la saisie ne se lit pas.
+// Apercu returns the first and last names of the series entered
+// ("IDF-12 … IDF-43"), empty if the input cannot be read.
 func (x serieSaisie) Apercu() string {
 	premier, err := strconv.Atoi(strings.TrimSpace(x.Premier))
 	nombre := entier(x.Nombre)
@@ -119,7 +119,7 @@ func baiesPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	afficherBaies(w, r, d, s, saisieBaies{}, nil)
 }
 
-// afficherBaies rend la liste des baies, avec la fenêtre de x ouverte.
+// afficherBaies returns the rack list, with window x open.
 func afficherBaies(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, x saisieBaies, erreur error) {
 	ctx := r.Context()
 	l, err := Baies(ctx, d, s.ID)
@@ -150,16 +150,16 @@ func afficherBaies(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, 
 	}, erreur)
 }
 
-// saisieBaie est la fenêtre de modification d'une baie (nom, hauteur) ;
-// Ouverte : rendue ouverte par le serveur.
+// saisieBaie is a rack's edit window (name, height); Ouverte: returned
+// open by the server.
 type saisieBaie struct {
 	Ouverte bool
 	Baie    Baie
 	Hauteur string
 }
 
-// baiePage rend, sans script, la fenêtre d'une baie ouverte : création
-// sur la liste (…/new), modification sur la page de la baie (…/edit).
+// baiePage returns, without a script, a rack's window open: creation on
+// the list (…/new), modification on the rack's page (…/edit).
 func baiePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
@@ -196,8 +196,8 @@ func baieEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			echec(w, r, err)
 			return
 		}
-		// La fenêtre de modification ne porte que le nom et la hauteur :
-		// emplacement et note, absents, restent ceux de la baie.
+		// The edit window only carries the name and the height: location and
+		// note, absent, stay those of the rack.
 		if _, ok := r.PostForm["emplacement"]; !ok {
 			b.Emplacement = avant.Emplacement
 		}
@@ -231,7 +231,8 @@ func baieRetirer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, s.CheminBaies(), http.StatusSeeOther)
 }
 
-// seriePage rend, sans script, la liste avec la fenêtre de série ouverte.
+// seriePage returns, without a script, the list with the series window
+// open.
 func seriePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
@@ -264,8 +265,8 @@ func serieCreer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 }
 
-// unite est une unité libre de la vue de face ; bloc un équipement placé.
-// Ligne : la ligne de la grille, 1 en haut.
+// unite is a free unit of the front view; bloc a placed device. Ligne:
+// the grid line, 1 at the top.
 type unite struct{ U, Ligne int }
 
 type blocBaie struct {
@@ -273,7 +274,7 @@ type blocBaie struct {
 	Ligne int
 }
 
-// blocReserve est un espace réservé de la vue de face.
+// blocReserve is a reserved space of the front view.
 type blocReserve struct {
 	Reserve
 	Ligne int
@@ -283,32 +284,32 @@ type baieVueDonnees struct {
 	Tete        fiche.TeteSite
 	Site        site
 	Baie        Baie
-	Unites      []unite // toutes, du haut vers le bas
+	Unites      []unite // all of them, from top to bottom
 	Libres      []unite
 	Blocs       []blocBaie
 	Reserves    []blocReserve
-	Equipements []Equipement // ceux du site, pour le placement
-	Types       []string     // ce qui se crée depuis la baie
-	Nom, Type   string       // la création en cours, à réafficher
-	// Choix : les équipements proposés au placement ; Mode, Saisie,
-	// Libelle : la saisie en cours de la fenêtre d'ajout ; Ouvert : elle
-	// s'affiche (unité choisie, ajout demandé ou saisie refusée).
+	Equipements []Equipement // those of the site, for placement
+	Types       []string     // what can be created from the rack
+	Nom, Type   string       // the creation in progress, to display again
+	// Choix: the devices offered for placement; Mode, Saisie, Libelle: the
+	// current input of the add window; Ouvert: it is displayed (unit chosen,
+	// add requested or input refused).
 	Choix                 []choixBaie
 	Modes                 []string
 	Mode, Saisie, Libelle string
 	Ouvert                bool
 	Photos                []Photo
-	// U, A : la plage préremplie du placement (de l'unité U à l'unité A).
+	// U, A: the prefilled placement range (from unit U to unit A).
 	U, A  string
 	Ecrit bool
-	// Contenu : ce qu'occupe la baie, du haut vers le bas ; Modif : la
-	// fenêtre de modification.
+	// Contenu: what the rack holds, from top to bottom; Modif: the edit
+	// window.
 	Contenu []contenuBaie
 	Modif   saisieBaie
 }
 
-// contenuBaie est une ligne du contenu d'une baie : les unités (« U5 »,
-// « U3–4 »), le nom, et si c'est un espace réservé.
+// contenuBaie is a line of a rack's contents: the units ("U5", "U3–4"),
+// the name, and whether it is a reserved space.
 type contenuBaie struct {
 	U, Nom  string
 	Reserve bool
@@ -319,7 +320,7 @@ func afficherBaieVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s site
 	vueBaie(w, r, d, s, b, u, saisieBaie{Baie: b, Hauteur: strconv.Itoa(b.Hauteur)}, erreur)
 }
 
-// unites rend les unités de position à position+hauteur-1 : « U5 », « U3–4 ».
+// unites returns the units from position to position+hauteur-1: "U5", "U3–4".
 func unites(position, hauteur int) string {
 	if hauteur <= 1 {
 		return "U" + strconv.Itoa(position)
@@ -327,7 +328,7 @@ func unites(position, hauteur int) string {
 	return "U" + strconv.Itoa(position) + "–" + strconv.Itoa(position+hauteur-1)
 }
 
-// vueBaie rend la page d'une baie, la fenêtre de modification selon modif.
+// vueBaie returns a rack's page, with the edit window according to modif.
 func vueBaie(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, b Baie, u string, modif saisieBaie, erreur error) {
 	ctx := r.Context()
 	x := baieVueDonnees{Site: s, Baie: b, U: u, A: r.PostFormValue("a"), Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter), Modif: modif,
@@ -400,7 +401,7 @@ func baieDeLaRequete(w http.ResponseWriter, r *http.Request, d *app.Deps) (site,
 	return s, b, true
 }
 
-// baieVue sert la page d'une baie : vue de face, charge, photos.
+// baieVue serves a rack's page: front view, occupancy, photos.
 func baieVue(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, b, ok := baieDeLaRequete(w, r, d)
 	if !ok {
@@ -409,10 +410,10 @@ func baieVue(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	afficherBaieVue(w, r, d, s, b, r.URL.Query().Get("u"), nil)
 }
 
-// plage lit les unités demandées : « de u à a », dans un sens ou dans
-// l'autre, a vide valant une seule unité ; rend l'unité du bas et la
-// hauteur, 0 et 0 si la saisie ne se lit pas. Sans champ a, l'ancienne
-// forme u + hauteur reste lue.
+// plage reads the units requested: "from u to a", in either direction,
+// an empty a meaning a single unit; returns the bottom unit and the
+// height, 0 and 0 if the input cannot be read. Without an a field, the
+// old u + height form is still read.
 func plage(r *http.Request) (position, hauteur int) {
 	u := entier(r.PostFormValue("u"))
 	if _, ok := r.PostForm["a"]; !ok {
@@ -450,8 +451,8 @@ func baiePlacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 }
 
-// suiteBaie répond à une écriture de la vue d'une baie : la page avec
-// l'erreur de saisie, sinon le retour à la baie.
+// suiteBaie answers a write from a rack's view: the page with the input
+// error, otherwise back to the rack.
 func suiteBaie(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, b Baie, err error) {
 	var saisie ErrSaisie
 	switch {
@@ -464,7 +465,7 @@ func suiteBaie(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, b Ba
 	}
 }
 
-// baieNoter enregistre l'emplacement et la note d'une baie depuis sa vue.
+// baieNoter saves a rack's location and note from its view.
 func baieNoter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, b, ok := baieDeLaRequete(w, r, d)
 	if !ok {
@@ -479,19 +480,19 @@ func baieNoter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	suiteBaie(w, r, d, s, b, err)
 }
 
-// modesBaie : ce que fait la fenêtre d'ajout d'une baie.
+// modesBaie: what a rack's add window does.
 var modesBaie = []string{"place", "add", "reserve"}
 
-// choixBaie est un équipement proposé au placement : Label, ce qui se
-// saisit ; Aide, ses autres adresses, pour la recherche.
+// choixBaie is a device offered for placement: Label, what is typed;
+// Aide, its other addresses, for searching.
 type choixBaie struct {
 	ID          int64
 	Label, Aide string
 }
 
-// choixDeBaie rend les équipements à proposer dans la baie : rackables,
-// pas déjà dedans. Le label est le nom suivi de l'adresse ; deux labels
-// égaux sont distingués par le numéro de fiche.
+// choixDeBaie returns the devices to offer in the rack: rackable, not
+// already in it. The label is the name followed by the address; two
+// equal labels are told apart by the sheet number.
 func choixDeBaie(l []Equipement, baieID int64) []choixBaie {
 	var choix []choixBaie
 	vus := map[string]int{}
@@ -522,8 +523,8 @@ func choixDeBaie(l []Equipement, baieID int64) []choixBaie {
 	return choix
 }
 
-// baieMettre reçoit la fenêtre d'ajout : selon mode, place un équipement
-// du site (choix : son label), en crée un, ou réserve un espace.
+// baieMettre receives the add window: according to mode, places a device
+// of the site (choix: its label), creates one, or reserves a space.
 func baieMettre(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	switch r.PostFormValue("mode") {
 	case "add":
@@ -553,7 +554,7 @@ func baieMettre(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 }
 
-// baieAjouter crée un équipement (nom, type) directement dans la baie.
+// baieAjouter creates a device (name, type) directly in the rack.
 func baieAjouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, b, ok := baieDeLaRequete(w, r, d)
 	if !ok {
@@ -570,8 +571,9 @@ func baieAjouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	suiteBaie(w, r, d, s, b, err)
 }
 
-// baieDeplacer change d'unité un élément de la baie (glisser-déposer) :
-// quoi vaut « r » pour un espace réservé, u est la nouvelle unité du bas.
+// baieDeplacer moves an element of the rack to another unit
+// (drag-and-drop): quoi is "r" for a reserved space, u is the new bottom
+// unit.
 func baieDeplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, b, ok := baieDeLaRequete(w, r, d)
 	if !ok {
@@ -580,7 +582,7 @@ func baieDeplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	id, _ := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
 	err := deplacer(r.Context(), d, app.UtilisateurDe(r.Context()), s, b, r.PostFormValue("quoi") == "r", id, entier(r.PostFormValue("u")))
 	if errors.As(err, new(ErrSaisie)) {
-		// La page se réaffiche sans préremplir les champs de placement.
+		// The page is displayed again without prefilling the placement fields.
 		afficherBaieVue(w, r, d, s, b, "", err)
 		return
 	}
@@ -645,7 +647,7 @@ func photoAjouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	for {
 		part, err := mr.NextPart()
 		if err != nil {
-			// Fin du corps sans photo, ou corps trop gros.
+			// End of the body without a photo, or body too big.
 			afficherBaieVue(w, r, d, s, b, "", ErrPhoto)
 			return
 		}

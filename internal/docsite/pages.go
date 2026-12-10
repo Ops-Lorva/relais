@@ -15,20 +15,20 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// site est le site de l'adresse /sites/{id}/….
+// site is the site of the address /sites/{id}/….
 type site struct {
 	ID  int64
 	Nom string
 }
 
-// Chemin rend l'adresse de l'onglet Réseaux du site.
+// Chemin returns the address of the site's Réseaux tab.
 func (s site) Chemin() string { return "/sites/" + strconv.FormatInt(s.ID, 10) + "/networks" }
 
-// CheminWifi rend la base des adresses des Wi-Fi du site.
+// CheminWifi returns the base of the addresses of the site's Wi-Fi networks.
 func (s site) CheminWifi() string { return "/sites/" + strconv.FormatInt(s.ID, 10) + "/wifi" }
 
-// lireSite rend le site de l'URL s'il existe et que l'utilisateur le voit ;
-// 404 sinon, sans dire lequel des deux.
+// lireSite returns the URL's site if it exists and the user sees it; 404
+// otherwise, without saying which of the two.
 func lireSite(w http.ResponseWriter, r *http.Request, d *app.Deps) (site, bool) {
 	var s site
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -46,8 +46,8 @@ func lireSite(w http.ResponseWriter, r *http.Request, d *app.Deps) (site, bool) 
 	return s, false
 }
 
-// objet rend l'id {oid} de l'URL, 0 pour une création (…/new), -1 s'il
-// est illisible.
+// objet returns the id {oid} of the URL, 0 for a creation (…/new), -1 if
+// it is unreadable.
 func objet(r *http.Request) int64 {
 	v := r.PathValue("oid")
 	if v == "" {
@@ -75,8 +75,8 @@ func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {
 	ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(r.Context(), "ui.error.internal"))
 }
 
-// echec répond à une erreur d'écriture : 404 pour un objet introuvable,
-// 500 sinon. Les erreurs de saisie sont rendues par le formulaire.
+// echec answers a write error: 404 for an object not found, 500
+// otherwise. Input errors are rendered by the form.
 func echec(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, ErrIntrouvable) {
 		introuvable(w, r)
@@ -85,16 +85,16 @@ func echec(w http.ResponseWriter, r *http.Request, err error) {
 	erreurInterne(w, r, err)
 }
 
-// saisieReseau est la saisie de la fenêtre d'un réseau (création ou
-// modification) ; Ouverte : le serveur la rend ouverte (sans script, ou
-// saisie refusée). VLAN : la saisie, telle quelle.
+// saisieReseau is the input of a network's window (creation or
+// modification); Ouverte: the server returns it open (without a script,
+// or input refused). VLAN: the input, as is.
 type saisieReseau struct {
 	Ouverte bool
 	Reseau  Reseau
 	VLAN    string
 }
 
-// saisieDuReseau rend la fenêtre d'un réseau préremplie de ce qu'il est.
+// saisieDuReseau returns a network's window prefilled with what it is.
 func saisieDuReseau(x Reseau, ouverte bool) saisieReseau {
 	v := saisieReseau{Ouverte: ouverte, Reseau: x}
 	if x.VLAN != 0 {
@@ -103,15 +103,15 @@ func saisieDuReseau(x Reseau, ouverte bool) saisieReseau {
 	return v
 }
 
-// fenetreWifi est la fenêtre d'un Wi-Fi de la liste : Wifi, sa saisie
-// (Wifi.ID vaut 0 pour la création) ; Nom, le SSID enregistré.
+// fenetreWifi is the window of a Wi-Fi of the list: Wifi, its input
+// (Wifi.ID is 0 for creation); Nom, the saved SSID.
 type fenetreWifi struct {
 	Wifi    Wifi
 	Nom     string
 	Ouverte bool
 }
 
-// Cle rend l'id de la fenêtre : « wifi-0 » pour la création.
+// Cle returns the window's id: "wifi-0" for creation.
 func (f fenetreWifi) Cle() string { return "wifi-" + strconv.FormatInt(f.Wifi.ID, 10) }
 
 type reseauxDonnees struct {
@@ -119,18 +119,18 @@ type reseauxDonnees struct {
 	Site    site
 	Reseaux []ligneReseau
 	Wifis   []Wifi
-	// Nouveau : la fenêtre de création d'un réseau ; FenetresWifi : celle
-	// de création d'un Wi-Fi puis celle de chaque Wi-Fi, avec ce qu'il
-	// faut pour les remplir. Vides sans le droit de documenter.
+	// Nouveau: the network creation window; FenetresWifi: the Wi-Fi creation
+	// window then that of each Wi-Fi, with what is needed to fill them.
+	// Empty without the right to document.
 	Nouveau      saisieReseau
 	FenetresWifi []fenetreWifi
 	Identifiants []Choix
 	Securites    []string
 }
 
-// afficherListe rend la page des réseaux et des Wi-Fi ; nouveau et wifi
-// disent quelle fenêtre est rendue ouverte, et avec quelle saisie (wifi
-// nil : aucune). Une erreur de saisie la rend en 400.
+// afficherListe returns the page of networks and Wi-Fi; nouveau and wifi
+// say which window is returned open, and with which input (wifi nil:
+// none). An input error returns it with 400.
 func afficherListe(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, nouveau saisieReseau, wifi *Wifi, erreur error) {
 	ctx := r.Context()
 	reseaux, err := Reseaux(ctx, d, s.ID)
@@ -197,8 +197,8 @@ func listePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	afficherListe(w, r, d, s, saisieReseau{}, nil, nil)
 }
 
-// afficherFormulaire rend un formulaire (gabarit nom) ; une erreur de
-// saisie le rend en 400 avec son message.
+// afficherFormulaire returns a form (template nom); an input error
+// returns it with 400 and its message.
 func afficherFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, nom, titre string, s site, donnees func(fiche.TeteSite) any, erreur error) {
 	t, err := tete(r, d, s)
 	if err != nil {
@@ -213,9 +213,9 @@ func afficherFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, nom
 	ui.Afficher(w, r, gabarits, nom, p)
 }
 
-// reseauPage rend, sans script, la fenêtre d'un réseau ouverte : celle de
-// création sur la liste (…/new), celle de modification sur la page du
-// réseau (…/edit).
+// reseauPage returns, without a script, a network's window open: the
+// creation one on the list (…/new), the edit one on the network's page
+// (…/edit).
 func reseauPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
@@ -252,7 +252,7 @@ func reseauEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	case errors.As(err, &saisie) && x.ID == 0:
 		afficherListe(w, r, d, s, saisieReseau{true, x, r.PostFormValue("vlan")}, nil, err)
 	case errors.As(err, &saisie):
-		// La page montre le réseau tel qu'il est, la fenêtre la saisie.
+		// The page shows the network as it is, the window the input.
 		avant, e := lireReseau(r.Context(), d, s.ID, x.ID)
 		if e != nil {
 			echec(w, r, e)
@@ -278,8 +278,8 @@ func reseauRetirer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, s.Chemin(), http.StatusSeeOther)
 }
 
-// wifiPage rend, sans script, la liste avec la fenêtre d'un Wi-Fi ouverte :
-// création (…/wifi/new) ou modification (…/wifi/{id}).
+// wifiPage returns, without a script, the list with a Wi-Fi's window
+// open: creation (…/wifi/new) or modification (…/wifi/{id}).
 func wifiPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {

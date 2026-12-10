@@ -18,7 +18,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// lienTexte rend ce qui est branché sur une face, en texte.
+// lienTexte returns what is plugged into a side, as text.
 func lienTexte(l Lien, t func(string, ...any) string) (quoi, port string) {
 	switch {
 	case l.ID != 0:
@@ -35,7 +35,7 @@ func lienTexte(l Lien, t func(string, ...any) string) (quoi, port string) {
 	return quoi, port
 }
 
-// nomFichier ramène un nom à ce qu'un nom de fichier porte sans souci.
+// nomFichier reduces a name to what a file name can carry safely.
 func nomFichier(s string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(s) {
@@ -52,7 +52,7 @@ func nomFichier(s string) string {
 	return "site"
 }
 
-// Couleurs des onglets du classeur, par famille de feuilles.
+// Colours of the workbook's tabs, per family of sheets.
 const (
 	ongletVue          = "1F2933"
 	ongletReseaux      = "3B6FD9"
@@ -62,13 +62,13 @@ const (
 	ongletIdentifiants = "D64545"
 )
 
-// feuillesExport : ce qu'un export peut contenir, au choix.
+// feuillesExport: what an export can contain, as chosen.
 var feuillesExport = []string{"reseaux", "equipements", "baies", "brassage"}
 
-// exporter sert la documentation du site en classeur. GET : tout, sans
-// les identifiants. POST : les feuilles cochées (champ « feuille ») et,
-// si « identifiants » est coché, les identifiants avec leurs valeurs,
-// pour qui a le droit de les afficher et sous élévation.
+// exporter serves the site's documentation as a workbook. GET:
+// everything, without the credentials. POST: the ticked sheets ("feuille"
+// field) and, if "identifiants" is ticked, the credentials with their
+// values, for whoever has the right to display them and under elevation.
 func exporter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
@@ -99,8 +99,8 @@ func exporter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ecrireClasseur(w, r, d, s, choix, false)
 }
 
-// occupation rend la part, de 0 à 100, des adresses d'un sous-réseau
-// IPv4 déjà prises ; faux pour un sous-réseau trop grand ou illisible.
+// occupation returns the share, from 0 to 100, of the addresses of an
+// IPv4 subnet already taken; false for a subnet too large or unreadable.
 func occupation(p netip.Prefix, prises int) (int, bool) {
 	if !p.IsValid() || !p.Addr().Is4() || p.Bits() < 16 {
 		return 0, false
@@ -112,8 +112,8 @@ func occupation(p netip.Prefix, prises int) (int, bool) {
 	return min(100, (prises*100+hotes-1)/hotes), true
 }
 
-// ecrireClasseur écrit le classeur : une vue d'ensemble qui mène aux
-// autres feuilles, puis les feuilles choisies.
+// ecrireClasseur writes the workbook: an overview that leads to the
+// other sheets, then the chosen sheets.
 func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, choix map[string]bool, avecIdentifiants bool) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -161,8 +161,8 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 		nomReseau[x.ID] = x.Nom
 		prefixes[k], _ = netip.ParsePrefix(x.SousReseau)
 	}
-	// Un équipement va dans la feuille du réseau de son adresse ; ses
-	// autres adresses y sont en colonne.
+	// A device goes into the sheet of its address's network; its other
+	// addresses are in a column there.
 	parReseau := make([][]Equipement, len(reseaux))
 	var sansReseau []Equipement
 	for _, e := range equipements {
@@ -186,15 +186,15 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 	retour := func(f *classeur.Feuille) {
 		f.Ligne(classeur.Cellule{Texte: "← " + vue.Nom, Style: classeur.Lien, Vers: vue.Nom})
 	}
-	// vers rend une cellule qui mène à la feuille f, ou le texte seul si
-	// la feuille n'est pas dans l'export.
+	// vers returns a cell that leads to sheet f, or the text alone if the
+	// sheet is not in the export.
 	vers := func(f *classeur.Feuille, texte string) classeur.Cellule {
 		if f == nil {
 			return classeur.T(texte)
 		}
 		return classeur.Cellule{Texte: texte, Style: classeur.Lien, Vers: f.Nom}
 	}
-	var autres [][]classeur.Cellule // feuilles hors réseaux et baies
+	var autres [][]classeur.Cellule // sheets other than networks and racks
 
 	if choix["reseaux"] {
 		f := c.Feuille(t("ui.site.tab.networks"), 26, 8, 20, 16, 16, 16, 40)
@@ -282,9 +282,9 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 		lignesReseaux = append(lignesReseaux, []classeur.Cellule{vers(f, t("sitedoc.export.no_network")), classeur.T(""), classeur.T(""), classeur.N(len(sansReseau)), classeur.T("")})
 	}
 
-	// brassage écrit les ports documentés des équipements de l dans la
-	// feuille que rend feuille, demandée s'il y a une ligne à écrire ;
-	// rend le nombre de lignes écrites.
+	// brassage writes the documented ports of the devices of l into the
+	// sheet returned by feuille, requested if there is a line to write;
+	// returns the number of lines written.
 	brassage := func(feuille func() *classeur.Feuille, l []Equipement) (int, error) {
 		var lignes [][]classeur.Cellule
 		for _, e := range l {
@@ -296,8 +296,7 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 				return 0, err
 			}
 			for _, p := range ports {
-				// Le support seul (tout port de panneau en a un) ne fait pas
-				// une ligne.
+				// The medium alone (every panel port has one) does not make a line.
 				if p.Libelle == "" && p.Connecteur == "" && p.Mode == "" && p.ReseauID == 0 && len(p.Tagues) == 0 && p.Adresse == "" && p.Avant.Vide() && p.Arriere.Vide() {
 					continue
 				}
@@ -445,8 +444,7 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 		autres = append(autres, []classeur.Cellule{vers(f, f.Nom), classeur.N(len(coffre))})
 	}
 
-	// La vue d'ensemble : le site, ses chiffres, puis le chemin vers
-	// chaque feuille.
+	// The overview: the site, its figures, then the way to each sheet.
 	vue.Textes(classeur.Titre, s.Nom)
 	vue.Hauteur(30)
 	vue.Textes(classeur.Discret, time.Now().Format("2006-01-02 15:04")+" · "+u.Nom)

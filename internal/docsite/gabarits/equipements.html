@@ -1,7 +1,7 @@
 {{define "contenu"}}{{with .Donnees}}{{$ecrit := peut $.Utilisateur "site.documenter"}}{{$s := .Site}}{{$d := .}}{{template "tete-site" .Tete}}
-{{- /* Fenêtre de création, courte : la fiche se remplit ensuite. Ouverte par
-     fenetre.js, ou rendue ouverte par le serveur (?add=1 sans script,
-     saisie refusée). */}}
+{{- /* Creation window, short: the sheet is filled in afterwards. Opened by
+     fenetre.js, or returned open by the server (?add=1 without a script,
+     input refused). */}}
 {{- if $ecrit}}{{$x := .Nouveau}}
 <dialog class="dlg" id="nouvel-equipement" data-fenetre{{if .Ouverte}} open{{end}}><form method="post" action="{{$s.CheminEquipements}}/new" autocomplete="off"><input type="hidden" name="fenetre" value="1">
 <header><h3>{{t "sitedoc.equipment.new"}}</h3><a class="x" href="{{$s.CheminEquipements}}" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></header>

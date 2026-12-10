@@ -2,8 +2,8 @@ package docsite
 
 import "testing"
 
-// La colonne MAC d'un réseau montre la MAC de la fiche, vue ou non au
-// relevé ; une autre MAC lue à la même adresse se signale à côté.
+// A network's MAC column shows the sheet's MAC, seen or not by the
+// survey; another MAC read at the same address is flagged next to it.
 func TestMACDeLaFiche(t *testing.T) {
 	r := Reseau{SousReseau: "192.0.2.0/24"}
 	eq := []Equipement{

@@ -14,31 +14,31 @@ import (
 	"github.com/Ops-Lorva/relais/internal/outils"
 )
 
-// releve est le dernier relevé d'un réseau : le scan qu'un boîtier du
-// site a mené sur son sous-réseau, lancé à la demande.
+// releve is the last survey of a network: the scan that a box of the
+// site ran on its subnet, started on demand.
 type releve struct {
 	Existe             bool
 	Hotes              []Hote
 	Le                 int64
 	BoitierID          int64
 	Boitier, Execution string
-	// PortsLe : date de la dernière analyse des ports, 0 sans analyse.
+	// PortsLe: date of the last port scan, 0 without a scan.
 	PortsLe int64
 }
 
-// Chemin rend l'adresse du résultat du scan.
+// Chemin returns the address of the scan's result.
 func (v releve) Chemin() string {
 	return "/devices/" + strconv.FormatInt(v.BoitierID, 10) + "/tools/runs/" + v.Execution
 }
 
-// relevable dit si le sous-réseau de r se prête à un relevé : IPv4, d'un
-// /22 au plus.
+// relevable says whether r's subnet lends itself to a survey: IPv4, a /22
+// at most.
 func relevable(r Reseau) bool {
 	p, err := netip.ParsePrefix(r.SousReseau)
 	return err == nil && p.Addr().Is4() && p.Bits() >= outils.PrefixeScanMin
 }
 
-// lireReleve rend le dernier relevé du réseau r, vide s'il n'y en a pas.
+// lireReleve returns the last survey of network r, empty if there is none.
 func lireReleve(ctx context.Context, d *app.Deps, r Reseau) (releve, error) {
 	if !relevable(r) {
 		return releve{}, nil
@@ -62,20 +62,20 @@ func lireReleve(ctx context.Context, d *app.Deps, r Reseau) (releve, error) {
 		return releve{}, err
 	}
 	for _, h := range x.Hotes {
-		// Oubliée depuis ce relevé : elle ne revient que revue par un autre.
+		// Forgotten since this survey: it only comes back when seen by another.
 		if le, ok := oubliees[h.IP]; ok && le >= x.Le {
 			continue
 		}
 		x := Hote{IP: h.IP, MAC: h.MAC, Fabricant: h.Fabricant, Nom: h.Nom, Ports: ports[h.IP], Description: h.Description, Genre: h.Genre}
 		if x.Fabricant == "" {
-			// La base du scanner du boîtier date ; le registre du hub complète.
+			// The box scanner's database is dated; the hub's registry fills in.
 			x.Fabricant = oui.Fabricant(x.MAC)
 		}
 		v.Hotes = append(v.Hotes, x)
 	}
-	// Dans un relevé mené sur un réseau du boîtier, tout hôte a une MAC
-	// sauf le boîtier lui-même, que le scanner liste sans : le seul hôte
-	// sans MAC parmi d'autres qui en ont une.
+	// In a survey run on a network of the box, every host has a MAC except
+	// the box itself, which the scanner lists without one: the only host
+	// without a MAC among others that have one.
 	sans := -1
 	for k, h := range v.Hotes {
 		if h.MAC == "" {
@@ -91,7 +91,7 @@ func lireReleve(ctx context.Context, d *app.Deps, r Reseau) (releve, error) {
 	return v, nil
 }
 
-// adressesOubliees rend les adresses écartées du réseau et leur date.
+// adressesOubliees returns the network's discarded addresses and their date.
 func adressesOubliees(ctx context.Context, d *app.Deps, reseauID int64) (map[string]int64, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT adresse, oublie_le FROM site_adresses_oubliees WHERE reseau_id = ?`, reseauID)
 	if err != nil {
@@ -110,7 +110,7 @@ func adressesOubliees(ctx context.Context, d *app.Deps, reseauID int64) (map[str
 	return m, rows.Err()
 }
 
-// boitierChoix est un boîtier du site, en ligne, qui peut mener un relevé.
+// boitierChoix is an online box of the site that can run a survey.
 type boitierChoix struct {
 	ID  int64
 	Nom string
@@ -138,32 +138,32 @@ func boitiersEnLigne(ctx context.Context, d *app.Deps, siteID int64) ([]boitierC
 	return l, rows.Err()
 }
 
-// typesParFabricant : fabricants qui ne font qu'une sorte d'équipement,
-// reconnus dans le nom lu par le relevé (en minuscules).
+// typesParFabricant: manufacturers that only make one kind of device,
+// recognised in the name read by the survey (in lower case).
 var typesParFabricant = []struct{ motif, typ string }{
 	{"axis communications", "camera"}, {"hikvision", "camera"}, {"dahua", "camera"}, {"hanwha", "camera"},
 	{"vivotek", "camera"}, {"mobotix", "camera"}, {"avigilon", "camera"}, {"uniview", "camera"},
 	{"arecont", "camera"}, {"pelco", "camera"}, {"geovision", "camera"}, {"reolink", "camera"}, {"amcrest", "camera"},
 	{"american power conversion", "onduleur"},
-	// Fabricants de réseau : sur un site, leurs équipements gérés sont
-	// d'abord des switches. Le type reste modifiable sur la fiche.
+	// Network manufacturers: on a site, their managed devices are first of
+	// all switches. The type remains editable on the sheet.
 	{"cisco", "switch"}, {"netgear", "switch"}, {"hewlett packard enterprise", "switch"}, {"aruba", "switch"}, {"juniper", "switch"},
 	{"extreme networks", "switch"}, {"brocade", "switch"}, {"allied telesis", "switch"}, {"arista", "switch"},
 }
 
-// suffixesMarque : formes sociales et mots creux retirés du nom d'un
-// fabricant tel que le registre le donne.
+// suffixesMarque: legal forms and filler words removed from a
+// manufacturer's name as the registry gives it.
 var suffixesMarque = []string{"co.", "co", "ltd.", "ltd", "inc.", "inc", "ab", "corp.", "corp", "corporation", "limited", "llc", "gmbh",
 	"ag", "s.a.", "sa", "bv", "technology", "technologies", "communications", "systems", "digital", "international", "electronics", "networks"}
 
-// marquesConnues : fabricants dont le nom d'usage n'est pas le début de
-// leur raison sociale.
+// marquesConnues: manufacturers whose common name is not the start of
+// their company name.
 var marquesConnues = []struct{ motif, marque string }{
 	{"hikvision", "Hikvision"}, {"dahua", "Dahua"}, {"hewlett packard", "HPE"}, {"tp-link", "TP-Link"}, {"american power conversion", "APC"},
 }
 
-// marqueCourte rend le nom d'usage d'un fabricant : « Axis » pour « Axis
-// Communications AB », « Cisco » pour « Cisco Systems, Inc ».
+// marqueCourte returns the common name of a manufacturer: "Axis" for
+// "Axis Communications AB", "Cisco" for "Cisco Systems, Inc".
 func marqueCourte(fabricant string) string {
 	f := strings.ToLower(fabricant)
 	for _, m := range marquesConnues {
@@ -180,10 +180,11 @@ func marqueCourte(fabricant string) string {
 
 var groupeAnnonce = regexp.MustCompile(` Group \d+$`)
 
-// modeleAnnonce tire un modèle de ce que l'hôte dit de lui. Son nom de
-// service finit souvent par son adresse MAC (« ACME M100 - 00005E005301 »)
-// et commence par sa marque, déjà sur la fiche ; la description SNMP d'un
-// équipement réseau est une phrase, dont le début suffit.
+// modeleAnnonce derives a model from what the host says about itself. Its
+// service name often ends with its MAC address ("ACME M100 -
+// 00005E005301") and starts with its brand, already on the sheet; the
+// SNMP description of a network device is a sentence, whose beginning is
+// enough.
 func modeleAnnonce(description, marque, genre string) string {
 	d := description
 	if k := strings.LastIndex(d, " - "); k > 0 {
@@ -212,7 +213,7 @@ func modeleAnnonce(description, marque, genre string) string {
 
 var nomMachinal = regexp.MustCompile(`^[0-9A-Fa-f]{12}$`)
 
-// nomDuReleve écarte un nom d'hôte qui n'est que l'adresse MAC.
+// nomDuReleve discards a host name that is only the MAC address.
 func nomDuReleve(nom string) string {
 	if nomMachinal.MatchString(nom) {
 		return ""
@@ -220,11 +221,10 @@ func nomDuReleve(nom string) string {
 	return nom
 }
 
-// typeDuReleve rend le type que laissent deviner, dans l'ordre : ce que
-// le boîtier a reconnu de l'hôte, son fabricant, ses ports ouverts. Un
-// flux RTSP est une caméra, un partage de fichiers ou un bureau à
-// distance un serveur ; un équipement qui répond en SNMP est un switch,
-// sauf si sa description dit autre chose.
+// typeDuReleve returns the type suggested, in order, by: what the box
+// recognised of the host, its manufacturer, its open ports. An RTSP
+// stream is a camera, a file share or a remote desktop a server; a device
+// that answers SNMP is a switch, unless its description says otherwise.
 func typeDuReleve(fabricant string, ports []int, genre, description string) string {
 	switch genre {
 	case "camera":
@@ -259,8 +259,8 @@ func typeDuReleve(fabricant string, ports []int, genre, description string) stri
 	return "autre"
 }
 
-// typeDuFabricant rend le type d'équipement que le fabricant laisse
-// deviner, « autre » quand il fait de tout.
+// typeDuFabricant returns the device type that the manufacturer
+// suggests, "autre" when it makes everything.
 func typeDuFabricant(fabricant string) string {
 	f := strings.ToLower(fabricant)
 	for _, x := range typesParFabricant {

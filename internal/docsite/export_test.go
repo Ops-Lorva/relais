@@ -16,8 +16,8 @@ import (
 	"testing"
 )
 
-// TestExport : le classeur a sa vue d'ensemble, une feuille par réseau et
-// par baie, et le brassage.
+// TestExport: the workbook has its overview, one sheet per network and
+// per rack, and the patching.
 func TestExport(t *testing.T) {
 	d, envoyer := hub(t)
 	for _, f := range []struct {
@@ -42,7 +42,7 @@ func TestExport(t *testing.T) {
 	if w := envoyer("GET", "/sites/2/export.xlsx", nil, "marc"); w.Code != http.StatusNotFound {
 		t.Errorf("site d'un autre : %d", w.Code)
 	}
-	// Lecture seule : l'export est ouvert à qui voit le site.
+	// Read-only: the export is open to whoever sees the site.
 	w := envoyer("GET", "/sites/1/export.xlsx", nil, "zoe")
 	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Disposition"), `attachment; filename="clinique-nord-`) {
 		t.Fatalf("export : %d %s", w.Code, w.Header().Get("Content-Disposition"))
@@ -69,15 +69,15 @@ func TestExport(t *testing.T) {
 	if n != 1 {
 		t.Errorf("export journalisé %d fois", n)
 	}
-	// La fenêtre de choix est dans l'en-tête du site ; les identifiants n'y
-	// sont proposés qu'à qui peut en afficher les valeurs.
+	// The choice window is in the site's header; the credentials are only
+	// offered there to whoever can display their values.
 	p := envoyer("GET", "/sites/1/equipment", nil, "marc").Body.String()
 	for _, m := range []string{`data-ouvre="exporter"`, `<dialog class="dlg fen" id="exporter"`, `name="feuille" value="baies" checked`, `name="identifiants" value="1"`, `data-elevation-si="identifiants=1"`} {
 		if !strings.Contains(p, m) {
 			t.Errorf("en-tête sans %s", m)
 		}
 	}
-	// Un choix : les baies seules, sans brassage.
+	// One choice: the racks alone, without patching.
 	w = envoyer("POST", "/sites/1/export.xlsx", url.Values{"feuille": {"baies"}}, "marc")
 	if w.Code != http.StatusOK {
 		t.Fatalf("choix : %d", w.Code)
@@ -93,7 +93,7 @@ func TestExport(t *testing.T) {
 			t.Errorf("choix avec %q", m)
 		}
 	}
-	// Les identifiants : refusés sans élévation.
+	// The credentials: refused without elevation.
 	if w := envoyer("POST", "/sites/1/export.xlsx", url.Values{"feuille": {"baies"}, "identifiants": {"1"}}, "marc"); w.Code != http.StatusForbidden {
 		t.Errorf("identifiants sans élévation : %d", w.Code)
 	}
@@ -115,9 +115,9 @@ func lireClasseur(t *testing.T, b []byte) string {
 	return tout.String()
 }
 
-// TestExportIdentifiants : sous élévation et avec le droit, le classeur
-// porte les identifiants et leurs valeurs, et l'export est journalisé ;
-// sans élévation, rien ne sort.
+// TestExportIdentifiants: under elevation and with the right, the
+// workbook carries the credentials and their values, and the export is
+// logged; without elevation, nothing comes out.
 func TestExportIdentifiants(t *testing.T) {
 	d, _ := hub(t)
 	scelle, err := d.Cles.Sceller([]byte("s3cret-invités"))

@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-// TestFicheEquipement : la fiche n'a plus de champ Adresse ; ses adresses
-// vivent dans la liste « Ports et interfaces », interfaces logiques en
-// tête, l'une marquée principale ; l'identifiant se choisit par son nom ;
-// la colonne de droite montre la baie, le relevé. Sans le droit : ni
-// enregistrement, ni ajout, ni retrait.
+// TestFicheEquipement: the sheet no longer has an Adresse field; its
+// addresses live in the "Ports et interfaces" list, logical interfaces
+// first, one marked primary; the credential is chosen by its name; the
+// right-hand column shows the rack, the survey. Without the right:
+// neither saving, nor adding, nor removing.
 func TestFicheEquipement(t *testing.T) {
 	d, envoyer := hub(t)
 	for _, f := range []url.Values{
@@ -30,8 +30,8 @@ func TestFicheEquipement(t *testing.T) {
 			t.Fatalf("%s : %d", f.Get("nom"), w.Code)
 		}
 	}
-	// L'adresse de la fenêtre fait la première ligne : une interface sans
-	// nom pour le switch, le port unique de la caméra.
+	// The window's address makes the first line: an unnamed interface for
+	// the switch, the single port of the camera.
 	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE id = 1 AND adresse = '192.168.9.2' AND interfaces = '[{"nom":"","adresse":"192.168.9.2"}]'`); n != 1 {
 		t.Error("première ligne du switch")
 	}
@@ -59,11 +59,11 @@ func TestFicheEquipement(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	// + Interface : la liste revient enregistrée, avec la nouvelle ligne.
+	// + Interface: the list comes back saved, with the new line.
 	ports(url.Values{"interfaces": {"1"}, "inom_0": {"vlan10"}, "ilib_0": {"Administration"}, "iadr_0": {"192.168.9.2"}, "principale": {"i0"},
 		"ajout": {"interface"}, "ajout_nom": {"vlan20"}}, http.StatusSeeOther)
-	// Branché sur : un équipement du site par son nom (port 1 de la
-	// caméra, son seul port) ; du texte libre, le port à la suite.
+	// Branché sur: a device of the site by its name (port 1 of the camera,
+	// its only port); free text, the port following.
 	ports(url.Values{"interfaces": {"2"}, "inom_0": {"vlan10"}, "iadr_0": {"192.168.9.2"}, "inom_1": {"vlan20"}, "iadr_1": {"10.60.0.2"}, "principale": {"i1"},
 		"na_1": {"Prise B1-01"}, "pa_1": {"3"}, "na_2": {"CAM-0001"}, "pa_2": {""}}, http.StatusSeeOther)
 	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE id = 1 AND adresse = '10.60.0.2' AND interfaces = '[{"nom":"vlan10","adresse":"192.168.9.2"},{"nom":"vlan20","adresse":"10.60.0.2"}]'`); n != 1 {
@@ -80,16 +80,16 @@ func TestFicheEquipement(t *testing.T) {
 	if a, b, c := lien(1, 1), lien(1, 2), lien(2, 1); a != "Prise B1-01 3" || b != "2:1" || c != "1:2" {
 		t.Errorf("liens : %q %q %q", a, b, c)
 	}
-	// La liste des équipements suit la principale, la caméra ses autres
-	// adresses.
+	// The device list follows the primary address, the camera its other
+	// addresses.
 	liste := envoyer("GET", "/sites/1/equipment", nil, "marc").Body.String()
 	contient(t, "liste", liste, `<span class="mono">10.60.0.2</span> <span class="muted">Vidéo</span><br><span class="mono">192.168.9.2</span> <span class="muted">Bureaux</span>`)
-	// Port inconnu de l'équipement nommé ; adresse sur deux lignes.
+	// Unknown port of the named device; address on two lines.
 	ports(url.Values{"na_1": {"cam-0001"}, "pa_1": {"7"}}, http.StatusBadRequest)
 	ports(url.Values{"interfaces": {"1"}, "inom_0": {"vlan10"}, "iadr_0": {"192.168.9.2"}, "ad_3": {"192.168.9.2"}}, http.StatusBadRequest)
 
-	// + 2 ports, puis retrait du port 1 : les suivants prennent son
-	// numéro, avec leurs liens tenus des deux côtés.
+	// + 2 ports, then removal of port 1: the following ones take its number,
+	// with their links kept on both sides.
 	ports(url.Values{"na_2": {"cam-0001"}, "va_2": {"2:avant"}, "pa_2": {"1"}, "ajout": {"ports"}, "ajout_n": {"2"}}, http.StatusSeeOther)
 	if n := compter(t, d, `SELECT ports FROM site_equipements WHERE id = 1`); n != 6 {
 		t.Fatalf("%d ports après l'ajout", n)
@@ -107,20 +107,19 @@ func TestFicheEquipement(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM site_ports WHERE equipement_id = 1 AND numero = 6 AND libelle = '' AND adresse = '' AND vers_equipement_id IS NULL AND vers_texte = ''`); n != 1 {
 		t.Error("dernière ligne vidée")
 	}
-	// Principale sur un port ; interfaces non postées : gardées.
+	// Primary on a port; interfaces not posted: kept.
 	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE id = 1 AND adresse = '192.168.9.30' AND interfaces LIKE '%vlan20%'`); n != 1 {
 		t.Error("principale sur un port")
 	}
 	fiche := envoyer("GET", "/sites/1/equipment/1", nil, "marc").Body.String()
 	contient(t, "fiche", fiche, `name="principale" value="p2" checked`, `name="na_1" value="cam-0001"`, `name="va_1" value="2:avant"`, `<a class="ic" href="/sites/1/equipment/2"`)
-	// Retirer la ligne principale : la première adresse qui reste prend
-	// sa place.
+	// Removing the primary line: the first remaining address takes its place.
 	ports(url.Values{"x_2": {"1"}, "na_1": {"cam-0001"}, "va_1": {"2:avant"}, "pa_1": {"1"}}, http.StatusSeeOther)
 	if n := compter(t, d, `SELECT COUNT(*) FROM site_equipements WHERE id = 1 AND adresse = '192.168.9.2' AND ports = 4`); n != 1 {
 		t.Error("principale après retrait")
 	}
 
-	// Identifiant par son nom ; inconnu : refusé ; vide : aucun.
+	// Credential by its name; unknown: refused; empty: none.
 	ident := func(nom string, code int) {
 		t.Helper()
 		if w := envoyer("POST", "/sites/1/equipment/1", url.Values{"nom": {"SW-A"}, "type": {"switch"}, "identifiant": {"0"}, "identifiant_nom": {nom}}, "marc"); w.Code != code {
@@ -137,14 +136,14 @@ func TestFicheEquipement(t *testing.T) {
 		t.Error("identifiant vidé")
 	}
 
-	// Lecture seule : rien ne s'écrit.
+	// Read-only: nothing is written.
 	lecture := envoyer("GET", "/sites/1/equipment/1", nil, "zoe").Body.String()
 	contient(t, "lecture", lecture, `<fieldset class="champs c4 fs0" disabled>`, `<fieldset class="fs0" disabled>`, "Ports et interfaces")
 	exclut(t, "lecture", lecture, "Enregistrer les ports", `name="ajout"`, `name="x_1"`, `name="ix_0"`, "/retire")
 }
 
-// TestFichePanneau : un seul type de panneau ; support par port, choisi
-// aussi à l'ajout ; avant et arrière côte à côte.
+// TestFichePanneau: a single panel type; medium per port, also chosen
+// when adding; front and back side by side.
 func TestFichePanneau(t *testing.T) {
 	d, envoyer := hub(t)
 	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"PP-A"}, "type": {"panneau"}, "ports": {"2"}}, "marc"); w.Code != http.StatusSeeOther {
@@ -163,7 +162,7 @@ func TestFichePanneau(t *testing.T) {
 	contient(t, "panneau", corps, `<h2>Ports</h2>`, `<th class="c-sup">Support</th><th class="c-lien">Avant</th><th class="c-lien">Arrière</th>`,
 		`name="ajout_s" form="f-ports"`, `name="s_4" aria-label="Support 4"><option value="rj45">RJ45</option><option value="fibre-simplex">Fibre simplex</option><option value="fibre-duplex" selected>Fibre duplex</option>`)
 	exclut(t, "panneau", corps, `name="ajout_nom"`, `name="ad_1"`, `name="c_1"`, "Interfaces")
-	// Brassé par le nom d'une face.
+	// Patched by the name of a side.
 	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"nom": {"SW-A"}, "type": {"switch"}, "ports": {"2"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}

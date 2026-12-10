@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// Un port porte son réseau (natif) et des réseaux tagués : cochés sur la
-// fiche, gardés sans le natif ni un réseau d'un autre site.
+// A port carries its network (native) and tagged networks: ticked on the
+// sheet, kept without the native one or a network of another site.
 func TestReseauxTaguesDuPort(t *testing.T) {
 	d, envoyer := hub(t)
 	for _, f := range []url.Values{{"nom": {"Lan"}, "vlan": {"1"}}, {"nom": {"Mgmt"}, "vlan": {"100"}}, {"nom": {"Cam"}, "vlan": {"108"}}} {
@@ -32,7 +32,7 @@ func TestReseauxTaguesDuPort(t *testing.T) {
 	}
 	var eq string
 	d.DB.QueryRow(`SELECT id FROM site_equipements WHERE nom = 'SW-T'`).Scan(&eq)
-	// Port 1 : natif Lan, tagués Mgmt et Cam (Lan coché aussi : ignoré).
+	// Port 1: native Lan, tagged Mgmt and Cam (Lan ticked too: ignored).
 	if w := envoyer("POST", "/sites/1/equipment/"+eq+"/ports", url.Values{"r_1": {ids[0]}, "t_1": {ids[1], ids[2], ids[0]}, "m_1": {"trunk"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatalf("ports : %d %s", w.Code, w.Body)
 	}
@@ -50,7 +50,7 @@ func TestReseauxTaguesDuPort(t *testing.T) {
 	if strings.Contains(c, `name="t_1" value="`+ids[0]+`" checked`) {
 		t.Error("natif gardé parmi les tagués")
 	}
-	// Un réseau inconnu est refusé.
+	// An unknown network is refused.
 	if w := envoyer("POST", "/sites/1/equipment/"+eq+"/ports", url.Values{"t_1": {"9999"}}, "marc"); w.Code != http.StatusBadRequest {
 		t.Errorf("réseau inconnu : %d", w.Code)
 	}

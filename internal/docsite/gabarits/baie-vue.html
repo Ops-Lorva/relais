@@ -1,7 +1,7 @@
 {{define "contenu"}}{{with .Donnees}}{{$b := .Baie}}{{$d := .}}{{$base := print .Site.CheminBaies "/" $b.ID}}{{template "tete-site" .Tete}}
 {{- if .Ecrit}}
-{{- /* Fenêtre de modification (nom, hauteur) : ouverte par fenetre.js, ou
-     rendue ouverte par le serveur (…/edit sans script, saisie refusée). */}}
+{{- /* Edit window (name, height): opened by fenetre.js, or returned open
+     by the server (…/edit without a script, input refused). */}}
 <dialog class="dlg" id="modifier-baie" data-fenetre{{if .Modif.Ouverte}} open{{end}}><form method="post" action="{{$base}}" autocomplete="off">
 <header><h3>{{t "sitedoc.edit.title" $b.Nom}}</h3><a class="x" href="{{$base}}" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></header>
 <div class="corps">{{if .Modif.Ouverte}}{{with $.Message}}<div><span class="badge ko">{{.}}</span></div>{{end}}{{end}}<div class="champs c4">
@@ -10,8 +10,8 @@
 </div></div>
 <footer><details class="conf"><summary class="btn danger">{{t "sitedoc.retire"}}</summary><button class="btn sm danger" type="submit" formaction="{{$base}}/retire" formnovalidate>{{t "sitedoc.retire.confirm" $b.Nom}}</button></details><div class="r"><a class="btn" href="{{$base}}" data-fermer>{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit">{{t "sitedoc.save"}}</button></div></footer>
 </form></dialog>
-{{- /* Fenêtre d'ajout : baie.js l'ouvre en modale (unité libre, bouton) ;
-     sans script, ?add=1 ou ?u= la rend ouverte. */}}
+{{- /* Add window: baie.js opens it as a modal (free unit, button);
+     without a script, ?add=1 or ?u= returns it open. */}}
 <dialog class="dlg baie-dlg" id="ajout"{{if .Ouvert}} open{{end}}><form method="post" action="{{$base}}/put" autocomplete="off">
 <header><h3>{{t "sitedoc.rack.add_title"}}</h3><a class="x" href="{{$base}}" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></header>
 <div class="corps">{{with $.Message}}{{if $d.Ouvert}}<div><span class="badge ko">{{.}}</span></div>{{end}}{{end}}

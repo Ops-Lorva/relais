@@ -9,7 +9,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// contient signale chaque morceau attendu absent de corps.
+// contient reports each expected piece absent from corps.
 func contient(t *testing.T, quoi, corps string, morceaux ...string) {
 	t.Helper()
 	for _, m := range morceaux {
@@ -19,7 +19,7 @@ func contient(t *testing.T, quoi, corps string, morceaux ...string) {
 	}
 }
 
-// exclut signale chaque morceau présent dans corps.
+// exclut reports each piece present in corps.
 func exclut(t *testing.T, quoi, corps string, morceaux ...string) {
 	t.Helper()
 	for _, m := range morceaux {
@@ -29,8 +29,8 @@ func exclut(t *testing.T, quoi, corps string, morceaux ...string) {
 	}
 }
 
-// TestGabaritsSansLargeurBloquee : plus aucune page de la documentation
-// d'un site ne bloque sa largeur.
+// TestGabaritsSansLargeurBloquee: no page of a site's documentation locks
+// its width any more.
 func TestGabaritsSansLargeurBloquee(t *testing.T) {
 	l, err := gabaritsFS.ReadDir("gabarits")
 	if err != nil {
@@ -47,11 +47,11 @@ func TestGabaritsSansLargeurBloquee(t *testing.T) {
 	}
 }
 
-// TestFenetresReseaux : Réseaux et Wi-Fi côte à côte ; « + Réseau » et
-// « + Wi-Fi » ouvrent une fenêtre, un Wi-Fi se modifie dans la même.
-// Sans script, /new et /wifi/{id} rendent la liste, fenêtre ouverte ; une
-// saisie refusée la rouvre avec ce qui a été saisi. Sans le droit, ni
-// bouton ni fenêtre.
+// TestFenetresReseaux: Réseaux and Wi-Fi side by side; "+ Réseau" and
+// "+ Wi-Fi" open a window, a Wi-Fi is edited in the same one. Without a
+// script, /new and /wifi/{id} return the list, window open; a refused
+// input reopens it with what was entered. Without the right, neither
+// button nor window.
 func TestFenetresReseaux(t *testing.T) {
 	_, envoyer := hub(t)
 	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Bureaux"}, "vlan": {"10"}, "sous_reseau": {"192.168.9.0/24"}}, "marc"); w.Code != http.StatusSeeOther {
@@ -67,12 +67,12 @@ func TestFenetresReseaux(t *testing.T) {
 		`href="/sites/1/wifi/1" data-ouvre="wifi-1"`, `<dialog class="dlg" id="wifi-1" data-fenetre><form method="post" action="/sites/1/wifi/1"`,
 		`name="ssid" value="Nord-Invités"`, `formaction="/sites/1/wifi/1/retire" formnovalidate`, `<table class="t dense">`)
 	exclut(t, "liste", corps, " open>", `class="badge ko"`)
-	// Sans script : la fenêtre est rendue ouverte par le serveur.
+	// Without a script: the window is returned open by the server.
 	contient(t, "/networks/new", envoyer("GET", "/sites/1/networks/new", nil, "marc").Body.String(), `id="nouveau-reseau" data-fenetre open>`)
 	ouvert := envoyer("GET", "/sites/1/wifi/1", nil, "marc").Body.String()
 	contient(t, "/wifi/1", ouvert, `id="wifi-1" data-fenetre open>`, `id="wifi-0" data-fenetre>`)
 	contient(t, "/wifi/new", envoyer("GET", "/sites/1/wifi/new", nil, "marc").Body.String(), `id="wifi-0" data-fenetre open>`)
-	// Refus : la fenêtre revient ouverte, la saisie reprise, le message dedans.
+	// Refusal: the window comes back open, the input kept, the message inside.
 	w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Vidéo"}, "vlan": {"5000"}, "sous_reseau": {"10.60.0.0/24"}}, "marc")
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("refus : %d", w.Code)
@@ -87,14 +87,14 @@ func TestFenetresReseaux(t *testing.T) {
 		t.Fatalf("refus Wi-Fi : %d", w.Code)
 	}
 	contient(t, "refus Wi-Fi", w.Body.String(), `id="wifi-1" data-fenetre open>`, `<option value="wpa3" selected>`)
-	// Lecture seule : ni bouton ni fenêtre.
+	// Read-only: neither button nor window.
 	lecture := envoyer("GET", "/sites/1/networks", nil, "zoe").Body.String()
 	exclut(t, "lecture", lecture, `id="nouveau-reseau"`, `id="wifi-`, `data-ouvre="wifi-`, "/networks/new", "/wifi/")
 }
 
-// TestPageReseau : bande de faits pleine largeur avec la jauge ; plan et
-// listes côte à côte ; préfixe du plan une seule fois, en tête ; relevés
-// dans un menu ; « Modifier » en fenêtre, « Retirer » dans son pied.
+// TestPageReseau: full-width fact strip with the gauge; map and lists
+// side by side; map prefix only once, at the top; surveys in a menu;
+// "Modifier" in a window, "Retirer" in its footer.
 func TestPageReseau(t *testing.T) {
 	d, envoyer := hub(t)
 	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Vidéo"}, "vlan": {"20"}, "sous_reseau": {"10.60.0.0/24"}, "passerelle": {"10.60.0.1"}, "note": {"Caméras"}}, "marc"); w.Code != http.StatusSeeOther {
@@ -125,8 +125,8 @@ func TestPageReseau(t *testing.T) {
 	contient(t, "lecture", lecture, `<dl class="bande">`)
 }
 
-// TestListeEquipements : types en puces avec leur compte, colonne des
-// adresses, « + Équipement » en fenêtre courte qui mène à la fiche.
+// TestListeEquipements: types as chips with their count, addresses
+// column, "+ Équipement" in a short window that leads to the sheet.
 func TestListeEquipements(t *testing.T) {
 	_, envoyer := hub(t)
 	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Vidéo"}, "sous_reseau": {"10.60.0.0/24"}}, "marc"); w.Code != http.StatusSeeOther {
@@ -163,8 +163,8 @@ func TestListeEquipements(t *testing.T) {
 	exclut(t, "lecture", lecture, `id="nouvel-equipement"`, "add=1", "/equipment/new")
 }
 
-// TestListeBaies : occupation U par U dans chaque ligne ; « + Baie » et
-// « Créer en série » en fenêtres, la série avec l'aperçu de ses noms.
+// TestListeBaies: occupancy U by U in each row; "+ Baie" and "Créer en
+// série" in windows, the series with a preview of its names.
 func TestListeBaies(t *testing.T) {
 	_, envoyer := hub(t)
 	if w := envoyer("POST", "/sites/1/racks/new", url.Values{"nom": {"IDF-10"}, "hauteur": {"6"}}, "marc"); w.Code != http.StatusSeeOther {
@@ -204,9 +204,9 @@ func TestListeBaies(t *testing.T) {
 	contient(t, "lecture", lecture, `<span class="ustrip"`)
 }
 
-// TestPageBaie : trois colonnes, élévation | photos | emplacement, note et
-// contenu ; sans bandeau ni jauge d'occupation (le schéma la montre) ;
-// l'emplacement une seule fois ; « Modifier » en fenêtre.
+// TestPageBaie: three columns, elevation | photos | location, note and
+// contents; no banner or occupancy gauge (the diagram shows it); the
+// location only once; "Modifier" in a window.
 func TestPageBaie(t *testing.T) {
 	_, envoyer := hub(t)
 	if w := envoyer("POST", "/sites/1/racks/new", url.Values{"nom": {"IDF-10"}, "hauteur": {"6"}, "emplacement": {"Local RDC"}}, "marc"); w.Code != http.StatusSeeOther {

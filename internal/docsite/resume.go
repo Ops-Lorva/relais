@@ -9,46 +9,46 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// Resume est ce que l'aperçu d'un site montre de sa documentation.
+// Resume is what a site's overview shows of its documentation.
 type Resume struct {
 	Reseaux []ResumeReseau
-	// Types : nombre d'équipements par genre, du plus nombreux au moins.
+	// Types: number of devices per genre, from most to least numerous.
 	Types       []ResumeType
 	Equipements int
-	// ADocumenter : adresses vues par les relevés et sans fiche.
+	// ADocumenter: addresses seen by the surveys and without a sheet.
 	ADocumenter int
-	// CheminADocumenter : le relevé du réseau qui les porte toutes, sinon la
-	// liste des réseaux.
+	// CheminADocumenter: the survey of the network that holds them all,
+	// otherwise the network list.
 	CheminADocumenter string
-	// Baies : les baies les plus chargées, vides exclues ; NbBaies, U et
-	// UOccupes portent sur toutes.
+	// Baies: the most occupied racks, empty ones excluded; NbBaies, U and
+	// UOccupes cover all of them.
 	Baies                []Baie
 	NbBaies, U, UOccupes int
 }
 
-// ResumeReseau est un réseau du site et sa charge.
+// ResumeReseau is a network of the site and its occupancy.
 type ResumeReseau struct {
 	Reseau
 	O      Occupation
 	Chemin string
 }
 
-// CheminReleve mène aux adresses vues et sans fiche du réseau.
+// CheminReleve leads to the network's addresses seen and without a sheet.
 func (r ResumeReseau) CheminReleve() string { return r.Chemin + "?vue=releve" }
 
-// ResumeType compte les équipements d'un genre.
+// ResumeType counts the devices of a genre.
 type ResumeType struct {
 	Genre  string
 	Nombre int
 }
 
-// Vide dit si le site n'a encore aucune documentation.
+// Vide says whether the site has no documentation yet.
 func (r Resume) Vide() bool { return len(r.Reseaux) == 0 && r.Equipements == 0 && r.NbBaies == 0 }
 
-// baiesMax borne les baies listées dans l'aperçu.
+// baiesMax bounds the racks listed in the overview.
 const baiesMax = 8
 
-// Resumer rend le résumé de la documentation du site.
+// Resumer returns the summary of the site's documentation.
 func Resumer(ctx context.Context, d *app.Deps, siteID int64) (Resume, error) {
 	var r Resume
 	reseaux, err := Reseaux(ctx, d, siteID)

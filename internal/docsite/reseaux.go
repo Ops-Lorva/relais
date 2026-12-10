@@ -14,7 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// Reseau est un réseau documenté d'un site. VLAN nul : non renseigné.
+// Reseau is a documented network of a site. Zero VLAN: not filled in.
 type Reseau struct {
 	ID, SiteID                                 int64
 	Nom                                        string
@@ -23,9 +23,9 @@ type Reseau struct {
 	Note                                       string
 }
 
-// Adresses rend le nombre d'adresses utilisables du sous-réseau IPv4
-// (sans réseau ni diffusion au-delà d'un /31), 0 s'il n'est pas renseigné
-// ou en IPv6.
+// Adresses returns the number of usable addresses of the IPv4 subnet
+// (without network and broadcast beyond a /31), 0 if it is not filled in
+// or IPv6.
 func (r Reseau) Adresses() int {
 	p, err := netip.ParsePrefix(r.SousReseau)
 	if err != nil || !p.Addr().Is4() {
@@ -38,7 +38,7 @@ func (r Reseau) Adresses() int {
 	return n
 }
 
-// DHCP rend la plage DHCP à afficher, vide si elle n'est pas renseignée.
+// DHCP returns the DHCP range to display, empty if it is not filled in.
 func (r Reseau) DHCP() string {
 	if r.DHCPDebut == "" {
 		return ""
@@ -46,7 +46,7 @@ func (r Reseau) DHCP() string {
 	return r.DHCPDebut + " – " + r.DHCPFin
 }
 
-// nettoyer contrôle et normalise la saisie.
+// nettoyer checks and normalizes the input.
 func (r *Reseau) nettoyer() error {
 	r.Nom, r.Note = strings.TrimSpace(r.Nom), strings.TrimSpace(r.Note)
 	r.SousReseau, r.Passerelle = strings.TrimSpace(r.SousReseau), strings.TrimSpace(r.Passerelle)
@@ -100,7 +100,7 @@ func scannerReseau(rows interface{ Scan(...any) error }) (Reseau, error) {
 	return r, err
 }
 
-// Reseaux rend les réseaux du site, par VLAN puis par nom.
+// Reseaux returns the site's networks, by VLAN then by name.
 func Reseaux(ctx context.Context, d *app.Deps, siteID int64) ([]Reseau, error) {
 	rows, err := d.DB.QueryContext(ctx, selectionReseaux+` ORDER BY vlan IS NULL, vlan, nom COLLATE NOCASE, id`, siteID)
 	if err != nil {
@@ -118,8 +118,9 @@ func Reseaux(ctx context.Context, d *app.Deps, siteID int64) ([]Reseau, error) {
 	return l, rows.Err()
 }
 
-// LireReseau rend le réseau id du site ; ErrIntrouvable s'il est retiré
-// ou d'un autre site. Le site doit avoir été contrôlé par l'appelant.
+// LireReseau returns network id of the site; ErrIntrouvable if it is
+// removed or from another site. The site must have been checked by the
+// caller.
 func LireReseau(ctx context.Context, d *app.Deps, siteID, id int64) (Reseau, error) {
 	return lireReseau(ctx, d, siteID, id)
 }
@@ -132,7 +133,8 @@ func lireReseau(ctx context.Context, d *app.Deps, siteID, id int64) (Reseau, err
 	return r, err
 }
 
-// ecrireReseau crée (ID nul) ou modifie le réseau r du site ; rend son id.
+// ecrireReseau creates (zero ID) or modifies network r of the site;
+// returns its id.
 func ecrireReseau(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, r Reseau) (int64, error) {
 	if err := r.nettoyer(); err != nil {
 		return 0, err
@@ -163,8 +165,8 @@ func ecrireReseau(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, 
 	return r.ID, nil
 }
 
-// retirerReseau retire le réseau (retire_le) ; les Wi-Fi qui s'y
-// rattachaient restent, sans réseau.
+// retirerReseau removes the network (retire_le); the Wi-Fi networks that
+// were attached to it remain, without a network.
 func retirerReseau(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, id int64) error {
 	r, err := lireReseau(ctx, d, s.ID, id)
 	if err != nil {
@@ -189,14 +191,15 @@ func retirerReseau(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site,
 	return nil
 }
 
-// noter écrit l'action au journal : le nom de l'objet et celui du site.
+// noter writes the action to the journal: the name of the object and
+// that of the site.
 func noter(ctx context.Context, d *app.Deps, u *app.Utilisateur, action, nom string, s site) {
 	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, action, nom+" · "+s.Nom); err != nil {
 		log.Printf("docsite: journal : %v", err)
 	}
 }
 
-// entier lit un entier de formulaire ; vide vaut 0, autre chose -1.
+// entier reads an integer from a form; empty means 0, anything else -1.
 func entier(s string) int {
 	s = strings.TrimSpace(s)
 	if s == "" {

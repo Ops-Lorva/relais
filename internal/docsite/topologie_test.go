@@ -8,14 +8,14 @@ import (
 	"testing"
 )
 
-// plan est un site d'essai pour la topologie : ses équipements et leurs
-// ports, reliés des deux côtés comme ecrirePorts les enregistre.
+// plan is a test site for the topology: its devices and their ports,
+// linked on both sides as ecrirePorts saves them.
 type plan struct {
 	equipements []Equipement
 	ports       map[int64][]Port
 }
 
-// eq ajoute l'équipement id, de ce type, avec n ports.
+// eq adds device id, of this type, with n ports.
 func (p *plan) eq(id int64, nom, typ string, n int) {
 	if p.ports == nil {
 		p.ports = map[int64][]Port{}
@@ -28,19 +28,19 @@ func (p *plan) eq(id int64, nom, typ string, n int) {
 	p.ports[id] = l
 }
 
-// relier branche la face fa du port pa de a sur la face fb du port pb de b.
+// relier plugs side fa of port pa of a into side fb of port pb of b.
 func (p *plan) relier(a int64, pa int, fa string, b int64, pb int, fb string) {
 	*p.ports[a][pa-1].lien(fa) = Lien{ID: b, Port: pb, Face: fb}
 	*p.ports[b][pb-1].lien(fb) = Lien{ID: a, Port: pa, Face: fa}
 }
 
-// texte pose un texte libre sur la face avant du port n de a.
+// texte sets free text on the front side of port n of a.
 func (p *plan) texte(a int64, n int, texte string) { p.ports[a][n-1].Avant = Lien{Texte: texte} }
 
 func (p *plan) topologie() Topologie { return ConstruireTopologie(p.equipements, p.ports) }
 
-// dessin rend un arbre en lignes indentées : « nom [haut↔bas] », les
-// clients, les liens secondaires ; l'amont de la racine en tête.
+// dessin returns a tree as indented lines: "name [top↔bottom]", the
+// clients, the secondary links; the root's upstream first.
 func dessin(n NoeudTopo) string {
 	var b strings.Builder
 	var ecrire func(n NoeudTopo, prof int)
@@ -85,8 +85,8 @@ func verifierDessin(t *testing.T, quoi string, n NoeudTopo, veut string) {
 	}
 }
 
-// TestTopologieChaine : pare-feu → switch → borne ; le pare-feu est la
-// racine, même s'il n'est pas le plus relié.
+// TestTopologieChaine: firewall → switch → access point; the firewall is
+// the root, even if it is not the most linked.
 func TestTopologieChaine(t *testing.T) {
 	var p plan
 	p.eq(1, "AP-01", "borne", 1)
@@ -110,8 +110,8 @@ func TestTopologieChaine(t *testing.T) {
 	}
 }
 
-// TestTopologieRacineSansPareFeu : sans pare-feu ni routeur, la racine est
-// l'équipement d'infrastructure le plus relié.
+// TestTopologieRacineSansPareFeu: without firewall or router, the root is
+// the most linked infrastructure device.
 func TestTopologieRacineSansPareFeu(t *testing.T) {
 	var p plan
 	p.eq(1, "AP-01", "borne", 1)
@@ -121,18 +121,18 @@ func TestTopologieRacineSansPareFeu(t *testing.T) {
 	p.relier(4, 8, FaceAvant, 3, 1, FaceAvant)
 	p.relier(4, 1, FaceAvant, 1, 1, FaceAvant)
 	p.relier(3, 2, FaceAvant, 2, 1, FaceAvant)
-	p.ports[3][2].Avant = Lien{ID: 9, Port: 1, Face: FaceAvant} // équipement absent : ignoré
+	p.ports[3][2].Avant = Lien{ID: 9, Port: 1, Face: FaceAvant} // device absent: ignored
 	x := p.topologie()
 	if len(x.Arbres) != 1 {
 		t.Fatalf("%d arbres", len(x.Arbres))
 	}
-	// SW-A et SW-CORE ont deux liens chacun : à égalité, le nom.
+	// SW-A and SW-CORE have two links each: on a tie, the name.
 	verifierDessin(t, "sans pare-feu", x.Arbres[0], "SW-A\n  AP-01 [1 ↔ 1]\n  SW-CORE [8 ↔ 1]\n    AP-02 [2 ↔ 1]\n")
 }
 
-// TestTopologiePanneau : switch → panneau (avant) → panneau (arrière) →
-// panneau d'un autre local → switch : un seul lien, entre les switches,
-// avec les panneaux traversés et le support.
+// TestTopologiePanneau: switch → panel (front) → panel (back) → panel in
+// another room → switch: a single link, between the switches, with the
+// panels crossed and the medium.
 func TestTopologiePanneau(t *testing.T) {
 	var p plan
 	p.eq(1, "SW-AGG", "switch", 24)
@@ -153,15 +153,15 @@ func TestTopologiePanneau(t *testing.T) {
 		}
 	}
 	verifierDessin(t, "panneau", x.Arbres[0], "SW-AGG\n  SW-B [24 ↔ 1] via PP-FO-A,PP-FO-B fibre-duplex\n")
-	// Vu de l'autre côté, le même lien : les panneaux dans l'ordre inverse.
+	// Seen from the other side, the same link: the panels in reverse order.
 	p.eq(5, "FW", "pare-feu", 2)
 	p.relier(5, 1, FaceAvant, 4, 24, FaceAvant)
 	verifierDessin(t, "panneau, racine en face", p.topologie().Arbres[0],
 		"FW\n  SW-B [1 ↔ 24]\n    SW-AGG [1 ↔ 24] via PP-FO-B,PP-FO-A fibre-duplex\n")
 }
 
-// TestTopologieCycle : un anneau de switches ne boucle pas ; le lien qui
-// ferme l'anneau est secondaire, montré une fois.
+// TestTopologieCycle: a ring of switches does not loop; the link that
+// closes the ring is secondary, shown once.
 func TestTopologieCycle(t *testing.T) {
 	var p plan
 	p.eq(1, "FW", "pare-feu", 2)
@@ -179,8 +179,8 @@ func TestTopologieCycle(t *testing.T) {
 	}
 }
 
-// TestTopologieDoubleLiaison : deux câbles entre les mêmes switches : un
-// lien dans l'arbre, l'autre secondaire.
+// TestTopologieDoubleLiaison: two cables between the same switches: one
+// link in the tree, the other secondary.
 func TestTopologieDoubleLiaison(t *testing.T) {
 	var p plan
 	p.eq(1, "SW-AGG", "switch", 24)
@@ -191,10 +191,9 @@ func TestTopologieDoubleLiaison(t *testing.T) {
 	verifierDessin(t, "double", x.Arbres[0], "SW-AGG\n  SW-B [23 ↔ 23] aussi SW-AGG [24 ↔ 24]\n")
 }
 
-// TestTopologieIsoleEtClients : les clients ne sont pas des nœuds, comptés
-// une fois sur l'équipement qui les porte, panneau traversé ; un
-// équipement d'infrastructure sans aucun lien est à part ; un client seul
-// ne fait pas d'arbre.
+// TestTopologieIsoleEtClients: clients are not nodes, counted once on
+// the device that carries them, panel crossed; an infrastructure device
+// without any link is apart; a lone client does not make a tree.
 func TestTopologieIsoleEtClients(t *testing.T) {
 	var p plan
 	p.eq(1, "SW-01", "switch", 24)
@@ -209,8 +208,8 @@ func TestTopologieIsoleEtClients(t *testing.T) {
 	p.relier(1, 2, FaceAvant, 5, 2, FaceAvant)
 	p.relier(5, 2, FaceArriere, 3, 1, FaceAvant)
 	p.relier(1, 3, FaceAvant, 4, 1, FaceAvant)
-	p.relier(1, 4, FaceAvant, 4, 2, FaceAvant) // même client, deux câbles
-	p.relier(4, 3, FaceAvant, 7, 1, FaceAvant) // derrière un client : rien
+	p.relier(1, 4, FaceAvant, 4, 2, FaceAvant) // same client, two cables
+	p.relier(4, 3, FaceAvant, 7, 1, FaceAvant) // behind a client: nothing
 	p.relier(8, 1, FaceAvant, 7, 1, FaceAvant)
 	x := p.topologie()
 	if len(x.Arbres) != 1 {
@@ -222,9 +221,9 @@ func TestTopologieIsoleEtClients(t *testing.T) {
 	}
 }
 
-// TestTopologieTexteLibre : un texte libre sur un équipement
-// d'infrastructure est une extrémité nommée ; sur la racine, il est en
-// amont ; derrière un panneau aussi ; sur un client, rien.
+// TestTopologieTexteLibre: free text on an infrastructure device is a
+// named end; on the root, it is upstream; behind a panel too; on a
+// client, nothing.
 func TestTopologieTexteLibre(t *testing.T) {
 	var p plan
 	p.eq(1, "FW", "pare-feu", 4)
@@ -235,14 +234,14 @@ func TestTopologieTexteLibre(t *testing.T) {
 	p.relier(1, 2, FaceAvant, 2, 1, FaceAvant)
 	p.relier(2, 24, FaceAvant, 3, 1, FaceAvant)
 	p.ports[3][0].Arriere = Lien{Texte: "Fibre colonne B"}
-	p.relier(2, 23, FaceAvant, 3, 2, FaceAvant) // arrière vide : rien
+	p.relier(2, 23, FaceAvant, 3, 2, FaceAvant) // empty back: nothing
 	p.texte(4, 1, "Prise murale 12")
 	x := p.topologie()
 	if len(x.Arbres) != 1 {
 		t.Fatalf("%d arbres", len(x.Arbres))
 	}
 	verifierDessin(t, "texte", x.Arbres[0], "^ « Arrivée opérateur » [1]\nFW\n  SW [2 ↔ 1]\n    « Fibre colonne B » [24] via PP\n")
-	// Seul, un texte libre suffit à faire un arbre.
+	// On its own, free text is enough to make a tree.
 	var q plan
 	q.eq(1, "SW", "switch", 2)
 	q.texte(1, 1, "Fibre colonne B")
@@ -251,8 +250,8 @@ func TestTopologieTexteLibre(t *testing.T) {
 	}
 }
 
-// TestTopologieVide : sans équipement, ou sans lien, rien à dessiner ; les
-// arbres de plusieurs îlots, racine pare-feu d'abord.
+// TestTopologieVide: without devices, or without links, nothing to draw;
+// the trees of several islands, firewall root first.
 func TestTopologieVide(t *testing.T) {
 	if x := ConstruireTopologie(nil, nil); !x.Vide() || len(x.SansLien) != 0 {
 		t.Errorf("site vide : %+v", x)
@@ -289,10 +288,10 @@ func compterNoeuds(n NoeudTopo) int {
 	return k
 }
 
-// TestPageTopologie : l'onglet est sur les pages du site et la page se lit
-// avec les mêmes droits que les équipements ; vide sans lien ; puis
-// l'arbre, nœuds cliquables, clients comptés sans être montrés, et les
-// équipements sans lien à part.
+// TestPageTopologie: the tab is on the site's pages and the page is read
+// with the same rights as the devices; empty without links; then the
+// tree, clickable nodes, clients counted without being shown, and the
+// devices without links apart.
 func TestPageTopologie(t *testing.T) {
 	_, envoyer := hub(t)
 	for _, f := range []url.Values{
@@ -319,9 +318,9 @@ func TestPageTopologie(t *testing.T) {
 	contient(t, "arbre", corps, `href="/sites/1/equipment/1"`, `href="/sites/1/equipment/2"`, `href="/sites/1/equipment/4"`, "192.0.2.1",
 		`<span class="mono">2 ↔ 24</span>`, "1 client", "Sans lien", `href="/sites/1/equipment/5"`)
 	exclut(t, "arbre", corps, "CAM-01", `href="/sites/1/equipment/3"`, `<p class="muted">`)
-	// L'onglet sur les autres pages du site.
+	// The tab on the site's other pages.
 	contient(t, "équipements", envoyer("GET", "/sites/1/equipment", nil, "zoe").Body.String(), `href="/sites/1/topology"`)
-	// Site invisible ou inconnu : 404.
+	// Invisible or unknown site: 404.
 	for _, c := range []string{"/sites/2/topology", "/sites/9/topology"} {
 		if w := envoyer("GET", c, nil, "marc"); w.Code != http.StatusNotFound {
 			t.Errorf("%s : %d", c, w.Code)

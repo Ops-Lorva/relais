@@ -1,6 +1,6 @@
 {{define "contenu"}}{{with .Donnees}}{{$ecrit := peut $.Utilisateur "site.documenter"}}{{$s := .Site}}{{$x := .Saisie}}{{template "tete-site" .Tete}}
-{{- /* Fenêtres : ouvertes par fenetre.js, ou rendues ouvertes par le serveur
-     (…/new, …/batch sans script, saisie refusée). */}}
+{{- /* Windows: opened by fenetre.js, or returned open by the server
+     (…/new, …/batch without a script, input refused). */}}
 {{- if $ecrit}}{{$b := $x.Baie}}
 <dialog class="dlg" id="nouvelle-baie" data-fenetre{{if eq $x.Fenetre "baie"}} open{{end}}><form method="post" action="{{$s.CheminBaies}}/new" autocomplete="off">
 <header><h3>{{t "sitedoc.rack.new"}}</h3><a class="x" href="{{$s.CheminBaies}}" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></header>

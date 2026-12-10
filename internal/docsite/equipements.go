@@ -18,39 +18,38 @@ import (
 	"github.com/Ops-Lorva/relais/internal/oui"
 )
 
-// Types liste les types d'équipement, dans l'ordre du formulaire.
+// Types lists the device types, in form order.
 var Types = []string{"switch", "routeur", "pare-feu", "borne", "serveur", "enregistreur", "camera", "panneau", "onduleur", "autre"}
 
-// Supports d'un port de panneau de brassage : cuivre, fibre simplex (un
-// brin) ou duplex (une paire).
+// Media of a patch panel port: copper, simplex fibre (one strand) or
+// duplex (a pair).
 var Supports = []string{"rj45", "fibre-simplex", "fibre-duplex"}
 
-// TypesFormulaire : les types tels que le formulaire les propose.
+// TypesFormulaire: the types as the form offers them.
 var TypesFormulaire = []string{"switch", "routeur", "pare-feu", "borne", "serveur", "enregistreur", "camera",
 	"panneau", "onduleur", "multiprise", "autre"}
 
-// Variantes d'un équipement de type « autre ».
+// Variants of a device of type "autre".
 var Variantes = []string{"multiprise"}
 
-// TypesBaie : ce qui se crée depuis la vue d'une baie.
+// TypesBaie: what can be created from a rack's view.
 var TypesBaie = []string{"panneau", "multiprise", "onduleur",
 	"switch", "routeur", "pare-feu", "serveur", "enregistreur", "autre"}
 
-// TypesAModele : les types qui se choisissent dans le catalogue de
-// modèles.
+// TypesAModele: the types that are chosen from the template catalog.
 var TypesAModele = []string{"switch", "routeur", "pare-feu", "onduleur"}
 
-// Rackable dit si l'équipement se propose au placement dans une baie :
-// ni caméra ni borne Wi‑Fi.
+// Rackable says whether the device is offered for placement in a rack:
+// neither a camera nor a Wi‑Fi access point.
 func (e Equipement) Rackable() bool { return e.Type != "camera" && e.Type != "borne" }
 
-// Connecteurs et Modes d'un port, hors panneau.
+// Connectors and Modes of a port, except on a panel.
 var (
 	Connecteurs = []string{"rj45", "sfp"}
 	Modes       = []string{"acces", "trunk"}
 )
 
-// VarianteDuChoix rend la variante que porte le choix du formulaire.
+// VarianteDuChoix returns the variant carried by the form's choice.
 func VarianteDuChoix(choix string) string {
 	if slices.Contains(Variantes, choix) {
 		return choix
@@ -58,10 +57,10 @@ func VarianteDuChoix(choix string) string {
 	return ""
 }
 
-// TypeEtSupport sépare le choix du formulaire en type et support ; une
-// variante (multiprise) est du type « autre ». Un panneau fibre choisi
-// comme un type (« panneau-fibre-duplex », avant la 970) est un panneau
-// dont les ports créés avec la fiche ont ce support.
+// TypeEtSupport splits the form's choice into type and medium; a variant
+// (power strip) is of type "autre". A fibre panel chosen as a type
+// ("panneau-fibre-duplex", before 970) is a panel whose ports created
+// with the sheet have this medium.
 func TypeEtSupport(choix string) (string, string) {
 	if slices.Contains(Variantes, choix) {
 		return "autre", ""
@@ -72,8 +71,8 @@ func TypeEtSupport(choix string) (string, string) {
 	return choix, ""
 }
 
-// Genre rend le choix du formulaire qui correspond à l'équipement : son
-// type, ou sa variante.
+// Genre returns the form choice that matches the device: its type, or
+// its variant.
 func (e Equipement) Genre() string {
 	if e.Type == "autre" && e.Variante != "" {
 		return e.Variante
@@ -81,51 +80,49 @@ func (e Equipement) Genre() string {
 	return e.Type
 }
 
-// PortsMax est le plus grand nombre de ports d'un équipement.
+// PortsMax is the largest number of ports of a device.
 const PortsMax = 128
 
-// Equipement est un équipement documenté d'un site. IdentifiantID nul :
-// non rattaché. Identifiant, Branches : en lecture (nom de
-// l'identifiant, ports documentés comme branchés).
+// Equipement is a documented device of a site. Zero IdentifiantID: not
+// attached. Identifiant, Branches: read-only (name of the credential,
+// ports documented as plugged in).
 type Equipement struct {
 	ID, SiteID                             int64
 	Nom, Type, Marque, Modele, NumeroSerie string
-	// Interfaces : ses interfaces logiques (vlan10, LAN…) et leurs
-	// adresses ; AdressesPorts : les adresses portées par ses ports
-	// (Port : le numéro), en lecture. Adresse est l'adresse principale,
-	// celle d'une de ces lignes.
+	// Interfaces: its logical interfaces (vlan10, LAN…) and their addresses;
+	// AdressesPorts: the addresses held by its ports (Port: the number),
+	// read-only. Adresse is the primary address, that of one of these lines.
 	Interfaces    []Interface
 	AdressesPorts []Interface
-	// Support : panneau, support des ports créés avec la fiche ("" :
-	// RJ45).
+	// Support: panel, medium of the ports created with the sheet ("": RJ45).
 	Support       string
-	Variante      string // autre : "" ou l'une des Variantes
+	Variante      string // autre: "" or one of the Variantes
 	Adresse, Note string
 	MAC           string
 	Ports         int
 	IdentifiantID int64
 	Identifiant   string
 	Branches      int
-	// BaieID nul : hors baie. Baie : son nom, en lecture. PositionU : unité
-	// du bas ; HauteurU : unités occupées.
+	// Zero BaieID: outside any rack. Baie: its name, read-only. PositionU:
+	// bottom unit; HauteurU: units occupied.
 	BaieID              int64
 	Baie                string
 	PositionU, HauteurU int
-	// ModeleRef : le modèle du catalogue choisi pour lui, vide sans.
+	// ModeleRef: the catalog template chosen for it, empty if none.
 	ModeleRef string
 }
 
-// HautU rend l'unité la plus haute qu'occupe l'équipement dans sa baie.
+// HautU returns the highest unit the device occupies in its rack.
 func (e Equipement) HautU() int { return e.PositionU + e.HauteurU - 1 }
 
-// Faces d'un port. Un panneau de brassage a les deux, tout autre
-// équipement la seule face avant.
+// Sides of a port. A patch panel has both, every other device only the
+// front side.
 const (
 	FaceAvant   = "avant"
 	FaceArriere = "arriere"
 )
 
-// Faces rend les faces des ports d'un équipement de ce type.
+// Faces returns the sides of the ports of a device of this type.
 func Faces(typ string) []string {
 	if typ == "panneau" {
 		return []string{FaceAvant, FaceArriere}
@@ -133,9 +130,9 @@ func Faces(typ string) []string {
 	return []string{FaceAvant}
 }
 
-// Lien dit ce qui est branché sur une face d'un port : la face d'un port
-// d'un autre équipement du site (ID, Port, Face ; Nom en lecture), ou un
-// texte libre.
+// Lien says what is plugged into a side of a port: the side of a port of
+// another device of the site (ID, Port, Face; Nom read-only), or free
+// text.
 type Lien struct {
 	ID    int64
 	Port  int
@@ -144,13 +141,13 @@ type Lien struct {
 	Texte string
 }
 
-// Vide dit que rien n'est branché.
+// Vide says that nothing is plugged in.
 func (l Lien) Vide() bool { return l.ID == 0 && l.Texte == "" }
 
-// Tague dit que le réseau id est tagué sur le port.
+// Tague says that network id is tagged on the port.
 func (p Port) Tague(id int64) bool { return slices.Contains(p.Tagues, id) }
 
-// lireTagues lit la colonne reseaux_tagues.
+// lireTagues reads the reseaux_tagues column.
 func lireTagues(s string) []int64 {
 	var l []int64
 	for _, x := range strings.Split(s, ",") {
@@ -161,7 +158,7 @@ func lireTagues(s string) []int64 {
 	return l
 }
 
-// ecrireTagues rend la colonne reseaux_tagues.
+// ecrireTagues returns the reseaux_tagues column.
 func ecrireTagues(l []int64) string {
 	t := make([]string, len(l))
 	for k, id := range l {
@@ -170,23 +167,23 @@ func ecrireTagues(l []int64) string {
 	return strings.Join(t, ",")
 }
 
-// Port est un port d'un équipement, avec ce qui est branché à l'avant et,
-// pour un panneau de brassage, à l'arrière.
+// Port is a port of a device, with what is plugged into the front and,
+// for a patch panel, into the back.
 type Port struct {
 	Numero   int
 	Libelle  string
 	ReseauID int64
-	// Tagues : les réseaux tagués du port, en plus de ReseauID (natif).
+	// Tagues: the port's tagged networks, in addition to ReseauID (native).
 	Tagues []int64
-	// Connecteur et Mode : hors panneau, "" si non renseigné ; Support :
-	// panneau, "" ou l'un des Supports.
+	// Connecteur and Mode: except on a panel, "" if not filled in; Support:
+	// panel, "" or one of the Supports.
 	Connecteur, Mode, Support string
-	// Adresse : celle que porte le port, hors panneau.
+	// Adresse: the one the port holds, except on a panel.
 	Adresse        string
 	Avant, Arriere Lien
 }
 
-// lien rend le lien de la face.
+// lien returns the side's link.
 func (p *Port) lien(face string) *Lien {
 	if face == FaceArriere {
 		return &p.Arriere
@@ -214,8 +211,8 @@ func scannerEquipement(rows interface{ Scan(...any) error }) (Equipement, error)
 	return e, err
 }
 
-// lireLignes lit les interfaces (JSON) et les adresses des ports
-// (« numéro adresse » séparés par une espace), rangées par numéro.
+// lireLignes reads the interfaces (JSON) and the ports' addresses
+// ("number address" separated by a space), sorted by number.
 func lireLignes(interfaces, adressesPorts string) ([]Interface, []Interface) {
 	var l, p []Interface
 	if interfaces != "" {
@@ -231,7 +228,7 @@ func lireLignes(interfaces, adressesPorts string) ([]Interface, []Interface) {
 	return l, p
 }
 
-// Equipements rend les équipements du site, par nom.
+// Equipements returns the site's devices, by name.
 func Equipements(ctx context.Context, d *app.Deps, siteID int64) ([]Equipement, error) {
 	rows, err := d.DB.QueryContext(ctx, selectionEquipements+` ORDER BY e.nom COLLATE NOCASE, e.id`, siteID)
 	if err != nil {
@@ -249,9 +246,10 @@ func Equipements(ctx context.Context, d *app.Deps, siteID int64) ([]Equipement, 
 	return l, rows.Err()
 }
 
-// appliquerModele pose sur l'équipement id le modèle x du catalogue : sa
-// référence, le connecteur de chacun de ses ports et, tant qu'il n'est pas
-// dans une baie, sa hauteur. ref vide : l'équipement n'a plus de modèle.
+// appliquerModele applies catalog template x to device id: its
+// reference, the connector of each of its ports and, as long as it is
+// not in a rack, its height. Empty ref: the device no longer has a
+// template.
 func appliquerModele(ctx context.Context, d *app.Deps, id int64, typ string, x modeles.Definition) error {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -277,8 +275,8 @@ func appliquerModele(ctx context.Context, d *app.Deps, id int64, typ string, x m
 	return tx.Commit()
 }
 
-// dernierPortDocumente rend le plus grand numéro de port de l'équipement
-// qui porte une information (libellé, réseau, lien, adresse), 0 sans.
+// dernierPortDocumente returns the highest port number of the device that
+// carries information (label, network, link, address), 0 if none.
 func dernierPortDocumente(ctx context.Context, d *app.Deps, id int64) (int, error) {
 	if id == 0 {
 		return 0, nil
@@ -289,9 +287,9 @@ func dernierPortDocumente(ctx context.Context, d *app.Deps, id int64) (int, erro
 	return n, err
 }
 
-// LireEquipement rend l'équipement id du site ; ErrIntrouvable s'il est
-// retiré ou d'un autre site. Le site doit avoir été contrôlé par
-// l'appelant.
+// LireEquipement returns device id of the site; ErrIntrouvable if it is
+// removed or from another site. The site must have been checked by the
+// caller.
 func LireEquipement(ctx context.Context, d *app.Deps, siteID, id int64) (Equipement, error) {
 	return lireEquipement(ctx, d, siteID, id)
 }
@@ -304,8 +302,8 @@ func lireEquipement(ctx context.Context, d *app.Deps, siteID, id int64) (Equipem
 	return e, err
 }
 
-// Charge compte, pour chaque réseau, les équipements dont l'adresse est
-// dans son sous-réseau.
+// Charge counts, for each network, the devices whose address is in its
+// subnet.
 func Charge(reseaux []Reseau, equipements []Equipement) map[int64]int {
 	m := map[int64]int{}
 	for _, r := range reseaux {
@@ -322,8 +320,8 @@ func Charge(reseaux []Reseau, equipements []Equipement) map[int64]int {
 	return m
 }
 
-// ReseauDe rend le réseau du site qui contient l'adresse (le plus précis),
-// ou un réseau vide.
+// ReseauDe returns the site's network that contains the address (the
+// most specific), or an empty network.
 func ReseauDe(reseaux []Reseau, adresse string) Reseau {
 	var trouve Reseau
 	bits := -1
@@ -339,8 +337,8 @@ func ReseauDe(reseaux []Reseau, adresse string) Reseau {
 	return trouve
 }
 
-// completerMarques donne leur marque, d'après le registre des préfixes
-// MAC, aux équipements qui ont une adresse MAC et pas de marque.
+// completerMarques gives their brand, from the registry of MAC prefixes,
+// to the devices that have a MAC address and no brand.
 func completerMarques(d *app.Deps) {
 	rows, err := d.DB.Query(`SELECT id, mac FROM site_equipements WHERE marque = '' AND mac != '' AND retire_le IS NULL`)
 	if err != nil {
@@ -368,12 +366,13 @@ func completerMarques(d *app.Deps) {
 	}
 }
 
-// ecrireEquipement crée (ID nul) ou modifie l'équipement e ; rend son id.
-// À la création, l'adresse saisie devient une ligne de la liste « Ports et
-// interfaces », la principale : le port d'un équipement à un seul port
-// (caméra, borne), sinon une interface sans nom. La modification laisse
-// adresses et interfaces, qui s'écrivent avec les ports (ecrirePorts) ;
-// réduire le nombre de ports débranche ceux qui disparaissent.
+// ecrireEquipement creates (zero ID) or modifies device e; returns its id.
+// On creation, the address entered becomes a line of the "Ports et
+// interfaces" list, the primary one: the port of a single-port device
+// (camera, access point), otherwise an unnamed interface. Modification
+// leaves addresses and interfaces, which are written with the ports
+// (ecrirePorts); reducing the number of ports unplugs the ones that
+// disappear.
 func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e Equipement) (int64, error) {
 	for _, c := range []*string{&e.Nom, &e.Marque, &e.Modele, &e.NumeroSerie, &e.Adresse, &e.MAC, &e.Note} {
 		*c = strings.TrimSpace(*c)
@@ -450,7 +449,7 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 		return 0, err
 	}
 	if e.Adresse == "" {
-		// Sans adresse saisie, la première interface adressée.
+		// Without an address entered, the first interface with an address.
 		for _, i := range interfaces {
 			if i.Adresse != "" {
 				e.Adresse = i.Adresse
@@ -496,8 +495,7 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 	return id, nil
 }
 
-// poserSupports donne le support (vide : RJ45) aux ports de..a du panneau
-// id.
+// poserSupports gives the medium (empty: RJ45) to ports de..a of panel id.
 func poserSupports(ctx context.Context, tx *sql.Tx, id int64, de, a int, support string) error {
 	if support == "" {
 		support = "rj45"
@@ -511,9 +509,9 @@ func poserSupports(ctx context.Context, tx *sql.Tx, id int64, de, a int, support
 	return nil
 }
 
-// recalerAdresse garde l'adresse principale de l'équipement id parmi ses
-// lignes : si elle n'y est plus, elle devient la première adresse de ses
-// interfaces, puis de ses ports, ou rien.
+// recalerAdresse keeps the primary address of device id among its lines:
+// if it is no longer there, it becomes the first address of its
+// interfaces, then of its ports, or nothing.
 func recalerAdresse(ctx context.Context, tx *sql.Tx, id int64) error {
 	var adresse, interfaces, ports string
 	if err := tx.QueryRowContext(ctx, `SELECT e.adresse, e.interfaces,
@@ -531,8 +529,8 @@ func recalerAdresse(ctx context.Context, tx *sql.Tx, id int64) error {
 	return err
 }
 
-// debrancher défait, des deux côtés, les liens des ports de l'équipement
-// id au-delà du port gardes (0 : tous).
+// debrancher undoes, on both sides, the links of the ports of device id
+// beyond port gardes (0: all).
 func debrancher(ctx context.Context, tx *sql.Tx, id int64, gardes int) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE site_ports SET vers_equipement_id = NULL, vers_port = NULL, vers_face = NULL
 		WHERE vers_equipement_id = ? AND vers_port > ?`, id, gardes); err != nil {
@@ -543,7 +541,7 @@ func debrancher(ctx context.Context, tx *sql.Tx, id int64, gardes int) error {
 	return err
 }
 
-// retirerEquipement retire l'équipement (retire_le) et le débranche.
+// retirerEquipement removes the device (retire_le) and unplugs it.
 func retirerEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, id int64) error {
 	e, err := lireEquipement(ctx, d, s.ID, id)
 	if err != nil {
@@ -567,8 +565,8 @@ func retirerEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s s
 	return nil
 }
 
-// PortsDe rend les e.Ports ports de l'équipement, dans l'ordre, les
-// non documentés compris.
+// PortsDe returns the e.Ports ports of the device, in order, undocumented
+// ones included.
 func PortsDe(ctx context.Context, d *app.Deps, e Equipement) ([]Port, error) {
 	l := make([]Port, e.Ports)
 	for k := range l {
@@ -603,23 +601,23 @@ func PortsDe(ctx context.Context, d *app.Deps, e Equipement) ([]Port, error) {
 	return l, rows.Err()
 }
 
-// SaisiePorts est la liste « Ports et interfaces » d'un équipement telle
-// qu'enregistrée : ses interfaces logiques ; ses ports gardés, dans
-// l'ordre, renumérotés à la suite (Numero : leur numéro d'avant, 0 pour un
-// port ajouté ; un lien vers un port de l'équipement lui-même suit ce
-// numéro d'avant) ; l'adresse de la ligne marquée principale.
+// SaisiePorts is the "Ports et interfaces" list of a device as saved:
+// its logical interfaces; its kept ports, in order, renumbered
+// consecutively (Numero: their previous number, 0 for an added port; a
+// link to a port of the device itself follows that previous number); the
+// address of the line marked primary.
 type SaisiePorts struct {
 	Interfaces []Interface
 	Ports      []Port
 	Principale string
 }
 
-// ecrirePorts enregistre la liste « Ports et interfaces » de l'équipement
-// e : ses interfaces, ses ports et leur nombre, son adresse principale. Un
-// lien vers la face d'un port d'un autre équipement du site est tenu des
-// deux côtés : l'autre face pointe en retour, et ce que l'une ou l'autre
-// tenait avant est débranché. Les ports retirés le sont en fin de liste :
-// ceux qui les suivaient prennent leur numéro, avec leurs liens.
+// ecrirePorts saves the "Ports et interfaces" list of device e: its
+// interfaces, its ports and their number, its primary address. A link to
+// the side of a port of another device of the site is kept on both
+// sides: the other side points back, and whatever either side held
+// before is unplugged. Removed ports are removed at the end of the list:
+// those that followed them take their numbers, with their links.
 func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e Equipement, x SaisiePorts) error {
 	autres, err := Equipements(ctx, d, s.ID)
 	if err != nil {
@@ -644,8 +642,7 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 			vues[i.Adresse] = true
 		}
 	}
-	// Numéro d'avant → nouveau numéro, pour les liens de l'équipement
-	// vers lui-même.
+	// Previous number → new number, for the device's links to itself.
 	nouveau := map[int]int{}
 	for k, p := range ports {
 		if p.Numero > 0 {
@@ -680,8 +677,8 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 		if p.ReseauID != 0 && !slices.ContainsFunc(reseaux, func(r Reseau) bool { return r.ID == p.ReseauID }) {
 			return ErrSaisie{"sitedoc.error.network"}
 		}
-		// Tagués : des réseaux du site, sans le natif ni doublon ; aucun
-		// sur un panneau.
+		// Tagged: networks of the site, without the native one or duplicates;
+		// none on a panel.
 		tagues := p.Tagues
 		p.Tagues = nil
 		for _, id := range tagues {
@@ -728,8 +725,8 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 		return err
 	}
 	defer tx.Rollback()
-	// libere défait le lien que tient la face (eq, n, face), chez elle et
-	// en face.
+	// libere undoes the link held by side (eq, n, face), on it and on the
+	// other end.
 	libere := func(eq int64, n int, face string) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE site_ports SET vers_equipement_id = NULL, vers_port = NULL, vers_face = NULL
 			WHERE vers_equipement_id = ? AND vers_port = ? AND vers_face = ?`, eq, n, face); err != nil {
@@ -775,7 +772,7 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 			}
 		}
 	}
-	// Au-delà du dernier port gardé : plus rien de branché ni de saisi.
+	// Beyond the last kept port: nothing plugged in or entered any more.
 	if err := debrancher(ctx, tx, e.ID, len(ports)); err != nil {
 		return err
 	}
@@ -796,9 +793,8 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 	return nil
 }
 
-// Interface est une interface logique d'un équipement (interface de VLAN,
-// patte de routeur) ou, en lecture, l'adresse d'un de ses ports (Port :
-// son numéro).
+// Interface is a logical interface of a device (VLAN interface, router
+// leg) or, read-only, the address of one of its ports (Port: its number).
 type Interface struct {
 	Nom     string `json:"nom"`
 	Libelle string `json:"libelle,omitempty"`
@@ -806,12 +802,12 @@ type Interface struct {
 	Port    int    `json:"-"`
 }
 
-// interfacesMax borne les interfaces d'une fiche.
+// interfacesMax bounds the interfaces of a sheet.
 const interfacesMax = 64
 
-// validerInterfaces nettoie les interfaces saisies : lignes sans nom ni
-// adresse et doublons écartés, adresses mises en forme ; une adresse ne
-// sert qu'une fois.
+// validerInterfaces cleans up the interfaces entered: lines without name
+// or address and duplicates are discarded, addresses formatted; an
+// address serves only once.
 func validerInterfaces(saisie []Interface) ([]Interface, error) {
 	l := []Interface{}
 	for _, i := range saisie {
@@ -843,8 +839,8 @@ func validerInterfaces(saisie []Interface) ([]Interface, error) {
 	return l, nil
 }
 
-// Lignes rend les lignes adressées de l'équipement : ses interfaces, puis
-// ses ports.
+// Lignes returns the device's lines with an address: its interfaces, then
+// its ports.
 func (e Equipement) Lignes() []Interface {
 	var l []Interface
 	for _, i := range e.Interfaces {
@@ -855,8 +851,8 @@ func (e Equipement) Lignes() []Interface {
 	return append(l, e.AdressesPorts...)
 }
 
-// Principale rend l'adresse principale : Adresse si une ligne la porte,
-// sinon la première adresse des lignes, ou rien.
+// Principale returns the primary address: Adresse if a line holds it,
+// otherwise the first address of the lines, or nothing.
 func (e Equipement) Principale() string {
 	l := e.Lignes()
 	if e.Adresse != "" && slices.ContainsFunc(l, func(i Interface) bool { return i.Adresse == e.Adresse }) {
@@ -868,7 +864,7 @@ func (e Equipement) Principale() string {
 	return ""
 }
 
-// Autres rend les lignes dont l'adresse n'est pas la principale.
+// Autres returns the lines whose address is not the primary one.
 func (e Equipement) Autres() []Interface {
 	var l []Interface
 	for _, i := range e.Lignes() {
@@ -879,8 +875,8 @@ func (e Equipement) Autres() []Interface {
 	return l
 }
 
-// NomSur rend le nom de l'équipement tel qu'il se lit à l'adresse
-// donnée : suivi du nom de l'interface qui la porte.
+// NomSur returns the device's name as read at the given address: followed
+// by the name of the interface that holds it.
 func (e Equipement) NomSur(adresse string) string {
 	for _, i := range e.Interfaces {
 		if i.Adresse == adresse && i.Nom != "" {
@@ -890,8 +886,7 @@ func (e Equipement) NomSur(adresse string) string {
 	return e.Nom
 }
 
-// Adresses rend toutes les adresses de l'équipement, la principale
-// d'abord.
+// Adresses returns all the device's addresses, the primary one first.
 func (e Equipement) Adresses() []string {
 	var l []string
 	if e.Adresse != "" {
@@ -905,9 +900,9 @@ func (e Equipement) Adresses() []string {
 	return l
 }
 
-// reprendreAutresAdresses range en interfaces les adresses saisies dans
-// l'ancien champ « Autres adresses » (hub 1.5.0 à 1.5.2), nommées d'après
-// le VLAN de leur réseau, puis vide ce champ.
+// reprendreAutresAdresses turns into interfaces the addresses entered in
+// the old "Autres adresses" field (hub 1.5.0 to 1.5.2), named after the
+// VLAN of their network, then empties that field.
 func reprendreAutresAdresses(d *app.Deps) {
 	rows, err := d.DB.Query(`SELECT id, site_id, adresse, autres_adresses FROM site_equipements WHERE autres_adresses != ''`)
 	if err != nil {

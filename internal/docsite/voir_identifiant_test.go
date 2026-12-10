@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// La fiche d'un équipement propose de voir les valeurs de son identifiant,
-// par l'adresse de révélation du coffre ; sans identifiant, rien.
+// A device's sheet offers to see the values of its credential, through
+// the vault's reveal address; without a credential, nothing.
 func TestVoirIdentifiantSurLaFiche(t *testing.T) {
 	d, envoyer := hub(t)
 	if _, err := d.DB.Exec(`UPDATE identifiants SET mdp = x'01' WHERE id = 7`); err != nil {
@@ -31,7 +31,7 @@ func TestVoirIdentifiantSurLaFiche(t *testing.T) {
 			t.Errorf("fiche sans %q", m)
 		}
 	}
-	// L'identifiant d'un autre site ne se révèle pas d'ici.
+	// Another site's credential is not revealed from here.
 	if _, err := d.DB.Exec(`UPDATE identifiants SET mdp = x'01' WHERE id = 8`); err != nil {
 		t.Fatal(err)
 	}
