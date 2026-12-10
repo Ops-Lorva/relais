@@ -213,6 +213,11 @@ var netHard = []struct {
 	{[]string{"tftp", "ftp", "sftp", "scp"}, ReasonNetworkCopy},
 }
 
+// copyDestinations: the network and removable destinations of copy, as
+// bare words that the device accepts abbreviated (ArubaOS-Switch: copy
+// running-config tf 10.0.0.9 x.cfg); any prefix of one is one.
+var copyDestinations = []string{"tftp", "sftp", "scp", "ftp", "http", "https", "xmodem", "usb"}
+
 var (
 	// networkScheme: a network destination, "tftp:" or "tftp://…".
 	networkScheme = regexp.MustCompile(`^(tftp|ftp|sftp|scp|http|https|rcp):`)
@@ -403,7 +408,7 @@ func netHardWords(words []string) Reason {
 			}
 		}
 		for i := 1; i < len(args); i++ {
-			if networkWord.MatchString(args[i]) {
+			if networkWord.MatchString(args[i]) || abbrevAny(args[i], copyDestinations...) {
 				return ReasonNetworkCopy
 			}
 		}
