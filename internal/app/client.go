@@ -7,11 +7,11 @@ import (
 	"strings"
 )
 
-// AdresseClient rend l'adresse IP de l'appelant, sans le port.
-// X-Forwarded-For n'est lu que si la connexion vient d'un proxy de
-// fiables (RELAIS_TRUSTED_PROXIES) : l'adresse retenue est alors la plus à
-// droite qui n'est pas elle-même un proxy de confiance. Ailleurs, l'en-tête
-// se forge et il est ignoré.
+// AdresseClient returns the caller's IP address, without the port.
+// X-Forwarded-For is only read if the connection comes from a trusted
+// proxy (RELAIS_TRUSTED_PROXIES): the address kept is then the rightmost
+// one that is not itself a trusted proxy. Elsewhere, the header can be
+// forged and it is ignored.
 func AdresseClient(r *http.Request, fiables []netip.Prefix) string {
 	hote, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -42,8 +42,8 @@ func AdresseClient(r *http.Request, fiables []netip.Prefix) string {
 	return a.String()
 }
 
-// DepuisProxyFiable dit si la connexion vient d'un proxy de fiables, dont
-// les en-têtes X-Forwarded-* peuvent être crus.
+// DepuisProxyFiable says whether the connection comes from a trusted
+// proxy, whose X-Forwarded-* headers can be believed.
 func DepuisProxyFiable(r *http.Request, fiables []netip.Prefix) bool {
 	hote, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -62,9 +62,9 @@ func fiable(a netip.Addr, fiables []netip.Prefix) bool {
 	return false
 }
 
-// CleLimite rend la clé de comptage d'un limiteur de débit pour adresse :
-// l'adresse IPv4 elle-même, ou le /64 d'une adresse IPv6, qu'un seul
-// client peut faire tourner à volonté.
+// CleLimite returns the counting key of a rate limiter for adresse: the
+// IPv4 address itself, or the /64 of an IPv6 address, which a single
+// client can rotate at will.
 func CleLimite(adresse string) string {
 	a, err := netip.ParseAddr(adresse)
 	if err != nil {

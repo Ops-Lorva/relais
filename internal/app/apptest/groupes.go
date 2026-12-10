@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// AccorderGroupe crée un groupe de sites nommé nom avec les sites donnés,
-// l'accorde au compte utilisateurID et rend l'identifiant du groupe. Les
-// sites et le compte doivent exister.
+// AccorderGroupe creates a site group named nom with the given sites,
+// grants it to account utilisateurID and returns the group's identifier.
+// The sites and the account must exist.
 func AccorderGroupe(t testing.TB, db *sql.DB, utilisateurID int64, nom string, sites ...int64) int64 {
 	t.Helper()
 	res, err := db.Exec(`INSERT INTO groupes_sites (nom, cree_le) VALUES (?, 1)`, nom)
@@ -29,8 +29,8 @@ func AccorderGroupe(t testing.TB, db *sql.DB, utilisateurID int64, nom string, s
 	return groupe
 }
 
-// ArchiverGroupe archive le groupe (retire_le) : ses sites ne sont plus
-// ouverts à personne.
+// ArchiverGroupe archives the group (retire_le): its sites are no longer
+// open to anyone.
 func ArchiverGroupe(t testing.TB, db *sql.DB, groupe int64) {
 	t.Helper()
 	if _, err := db.Exec(`UPDATE groupes_sites SET retire_le = 2 WHERE id = ?`, groupe); err != nil {

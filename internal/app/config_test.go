@@ -14,7 +14,8 @@ import (
 
 var cleB64 = base64.StdEncoding.EncodeToString([]byte("relais-cle-de-test-32-octets-ok!"))
 
-// envDe rend une fonction d'environnement lue dans m, qui note les noms lus.
+// envDe returns an environment function read from m, which records the
+// names read.
 func envDe(m map[string]string, lus *[]string) func(string) string {
 	return func(k string) string {
 		if lus != nil {
@@ -156,7 +157,7 @@ func TestConfigURLPublique(t *testing.T) {
 	if cfg.RPID != "example.test" {
 		t.Fatalf("RPID %q", cfg.RPID)
 	}
-	// URL agent en http : pas d'URL publique déduite, passkeys désactivées.
+	// Agent URL over http: no public URL derived, passkeys disabled.
 	cfg, err = ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64}, nil))
 	if err != nil {
 		t.Fatal(err)
@@ -207,8 +208,8 @@ func TestConfigSauvegardes(t *testing.T) {
 	}
 }
 
-// TestConfigSSHListen : le rebond SSH écoute sur :2222 par défaut, sur
-// l'adresse donnée sinon ; « off » le désactive (SSHListen vide).
+// TestConfigSSHListen: the SSH jump host listens on :2222 by default, on
+// the given address otherwise; "off" disables it (SSHListen empty).
 func TestConfigSSHListen(t *testing.T) {
 	for v, attendu := range map[string]string{"": ":2222", "0.0.0.0:2022": "0.0.0.0:2022", ":22": ":22", "off": ""} {
 		cfg, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64, "RELAIS_SSH_LISTEN": v}, nil))
@@ -227,9 +228,9 @@ func TestConfigSSHListen(t *testing.T) {
 	}
 }
 
-// TestConfigSSHHost : RELAIS_SSH_HOST donne le nom public du rebond, avec
-// un port public facultatif ; vide, l'hôte de l'URL publique et le port
-// d'écoute servent.
+// TestConfigSSHHost: RELAIS_SSH_HOST gives the public name of the jump
+// host, with an optional public port; when empty, the host of the public
+// URL and the listening port are used.
 func TestConfigSSHHost(t *testing.T) {
 	for v, attendu := range map[string][2]string{
 		"":                            {"", ""},
@@ -255,9 +256,9 @@ func TestConfigSSHHost(t *testing.T) {
 	}
 }
 
-// TestConfigDepotAgent : RELAIS_AGENT_APT_URL (https) et
-// RELAIS_AGENT_APT_KEY_FILE (clé armurée lisible) remplacent le dépôt APT
-// officiel qui authentifie les paquets de l'agent ; vides par défaut.
+// TestConfigDepotAgent: RELAIS_AGENT_APT_URL (https) and
+// RELAIS_AGENT_APT_KEY_FILE (readable armored key) replace the official
+// APT repository that authenticates the agent packages; empty by default.
 func TestConfigDepotAgent(t *testing.T) {
 	cfg, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64}, nil))
 	if err != nil || cfg.DepotAgent != "" || cfg.ClesDepotAgent != nil {

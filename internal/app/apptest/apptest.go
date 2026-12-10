@@ -1,5 +1,5 @@
-// Package apptest fournit aux tests des paquets du hub des dépendances
-// prêtes : base temporaire migrée, trousseau à clé fixe, faux agents.
+// Package apptest provides the tests of the hub packages with ready-made
+// dependencies: migrated temporary database, fixed-key keyring, fake agents.
 package apptest
 
 import (
@@ -19,13 +19,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// CleTest est la clé maîtresse fixe des tests (32 octets).
+// CleTest is the fixed master key of the tests (32 bytes).
 var CleTest = []byte("relais-cle-de-test-32-octets-ok!")
 
-// Deps rend des dépendances de test : base SQLite migrée dans un dossier
-// temporaire, clé fixe, *FauxAgents (d.Agents.(*apptest.FauxAgents)),
-// Cfg.Donnees = t.TempDir(), bus d'événements réel, *FauxTunnel inactif
-// (d.Tunnel.(*apptest.FauxTunnel)). Tout est fermé à la fin du test.
+// Deps returns test dependencies: SQLite database migrated in a temporary
+// folder, fixed key, *FauxAgents (d.Agents.(*apptest.FauxAgents)),
+// Cfg.Donnees = t.TempDir(), real event bus, inactive *FauxTunnel
+// (d.Tunnel.(*apptest.FauxTunnel)). Everything is closed at the end of the test.
 func Deps(t *testing.T) *app.Deps {
 	t.Helper()
 	donnees := t.TempDir()
@@ -57,40 +57,40 @@ func Deps(t *testing.T) *app.Deps {
 	}
 }
 
-// ConnecterComme rend la requête avec l'utilisateur placé dans son contexte,
-// comme le ferait le middleware d'authentification.
+// ConnecterComme returns the request with the user placed in its context,
+// as the authentication middleware would.
 func ConnecterComme(r *http.Request, u *app.Utilisateur) *http.Request {
 	return r.WithContext(app.AvecUtilisateur(r.Context(), u))
 }
 
-// Envoi est un message envoyé à un boîtier par FauxAgents.
+// Envoi is a message sent to a box by FauxAgents.
 type Envoi struct {
 	BoitierID int64
 	Message   agentproto.Message
 }
 
-// ErrHorsLigne est rendue par FauxAgents pour un boîtier non connecté.
+// ErrHorsLigne is returned by FauxAgents for a box that is not connected.
 var ErrHorsLigne = errors.New("boîtier hors ligne")
 
-// FauxAgents implémente app.Agents en mémoire. Les champs exportés se
-// règlent avant usage ; pendant qu'un test tourne en parallèle du code
-// testé, lire Envoyes par Envois().
+// FauxAgents implements app.Agents in memory. The exported fields are set
+// before use; while a test runs in parallel with the code under test,
+// read Envoyes through Envois().
 type FauxAgents struct {
 	mu sync.Mutex
 
-	// Connectes liste les boîtiers en ligne.
+	// Connectes lists the online boxes.
 	Connectes map[int64]bool
-	// Envoyes reçoit tout message passé par Envoyer ou Diffuser.
+	// Envoyes receives every message passed through Envoyer or Diffuser.
 	Envoyes []Envoi
-	// Flux sert OuvrirFlux pour un boîtier en ligne ; nil = refus.
+	// Flux serves OuvrirFlux for an online box; nil = refusal.
 	Flux func(boitierID int64, o agentproto.OuvrirFlux) (agentproto.Flux, error)
-	// Messages reçoit les crochets SurMessage, par type (voir Recevoir).
+	// Messages receives the SurMessage hooks, by type (see Recevoir).
 	Messages map[string][]func(boitierID int64, m agentproto.Message)
-	// Fermes liste les boîtiers passés à Fermer.
+	// Fermes lists the boxes passed to Fermer.
 	Fermes []int64
-	// Adresses sert Adresse pour un boîtier en ligne.
+	// Adresses serves Adresse for an online box.
 	Adresses map[int64]netip.Addr
-	// ParTunnel sert ViaTunnel pour un boîtier en ligne ; absent, secours.
+	// ParTunnel serves ViaTunnel for an online box; when absent, fallback.
 	ParTunnel map[int64]bool
 
 	crochets []func(boitierID int64)
@@ -99,7 +99,7 @@ type FauxAgents struct {
 
 var _ app.Agents = (*FauxAgents)(nil)
 
-// NouveauxFauxAgents rend des faux agents sans boîtier connecté.
+// NouveauxFauxAgents returns fake agents with no box connected.
 func NouveauxFauxAgents() *FauxAgents {
 	return &FauxAgents{
 		Connectes: map[int64]bool{},
@@ -109,8 +109,8 @@ func NouveauxFauxAgents() *FauxAgents {
 	}
 }
 
-// Connecter marque le boîtier en ligne et appelle les crochets SurConnexion,
-// comme la passerelle après un bonjour.
+// Connecter marks the box online and calls the SurConnexion hooks, as the
+// gateway does after a hello.
 func (f *FauxAgents) Connecter(boitierID int64) {
 	f.mu.Lock()
 	f.Connectes[boitierID] = true
@@ -121,14 +121,14 @@ func (f *FauxAgents) Connecter(boitierID int64) {
 	}
 }
 
-// Deconnecter marque le boîtier hors ligne.
+// Deconnecter marks the box offline.
 func (f *FauxAgents) Deconnecter(boitierID int64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delete(f.Connectes, boitierID)
 }
 
-// Envois rend une copie des messages envoyés.
+// Envois returns a copy of the messages sent.
 func (f *FauxAgents) Envois() []Envoi {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -195,8 +195,8 @@ func (f *FauxAgents) SurEtat(c func(boitierID int64, e agentproto.Etat)) {
 	f.etats = append(f.etats, c)
 }
 
-// RecevoirEtat appelle, dans la goroutine du test, les crochets SurEtat,
-// comme la passerelle à la réception d'un état du boîtier.
+// RecevoirEtat calls, in the test goroutine, the SurEtat hooks, as the
+// gateway does on receiving a state from the box.
 func (f *FauxAgents) RecevoirEtat(boitierID int64, e agentproto.Etat) {
 	f.mu.Lock()
 	crochets := append([]func(int64, agentproto.Etat){}, f.etats...)
@@ -206,8 +206,8 @@ func (f *FauxAgents) RecevoirEtat(boitierID int64, e agentproto.Etat) {
 	}
 }
 
-// Recevoir appelle, dans la goroutine du test, les crochets SurMessage du
-// type de m, comme la passerelle à la réception d'un message du boîtier.
+// Recevoir calls, in the test goroutine, the SurMessage hooks for the
+// type of m, as the gateway does on receiving a message from the box.
 func (f *FauxAgents) Recevoir(boitierID int64, m agentproto.Message) {
 	f.mu.Lock()
 	crochets := append([]func(int64, agentproto.Message){}, f.Messages[m.Type]...)
@@ -239,25 +239,25 @@ func (f *FauxAgents) ViaTunnel(boitierID int64) bool {
 	return f.Connectes[boitierID] && f.ParTunnel[boitierID]
 }
 
-// FauxTunnel implémente app.Tunnel en mémoire : inactif par défaut, il
-// note les pairs ajoutés et retirés et attribue les adresses à la suite
-// à partir de Prochaine.
+// FauxTunnel implements app.Tunnel in memory: inactive by default, it
+// records the peers added and removed and assigns addresses sequentially
+// starting from Prochaine.
 type FauxTunnel struct {
 	mu sync.Mutex
 
 	EstActif bool
-	// Prochaine est la prochaine adresse rendue par AttribuerIP.
+	// Prochaine is the next address returned by AttribuerIP.
 	Prochaine netip.Addr
-	// Pairs : boîtier → IP des pairs déclarés ; Retires : pairs retirés.
+	// Pairs: box → IP of the declared peers; Retires: peers removed.
 	Pairs   map[int64]netip.Addr
 	Retires []int64
-	// Configs sert ConfigBoitier ; absent → erreur.
+	// Configs serves ConfigBoitier; absent → error.
 	Configs map[int64]agentproto.Tunnel
 }
 
 var _ app.Tunnel = (*FauxTunnel)(nil)
 
-// NouveauFauxTunnel rend un faux tunnel inactif, adresses à partir de 10.77.0.2.
+// NouveauFauxTunnel returns an inactive fake tunnel, addresses starting at 10.77.0.2.
 func NouveauFauxTunnel() *FauxTunnel {
 	return &FauxTunnel{
 		Prochaine: netip.MustParseAddr("10.77.0.2"),
@@ -295,8 +295,8 @@ func (f *FauxTunnel) RetirerPair(ctx context.Context, boitierID int64) error {
 	return nil
 }
 
-// ErrSansConfig est rendue par FauxTunnel.ConfigBoitier pour un boîtier
-// absent de Configs.
+// ErrSansConfig is returned by FauxTunnel.ConfigBoitier for a box absent
+// from Configs.
 var ErrSansConfig = errors.New("apptest: pas de configuration de tunnel")
 
 func (f *FauxTunnel) ConfigBoitier(ctx context.Context, boitierID int64) (agentproto.Tunnel, error) {

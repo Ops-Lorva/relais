@@ -14,9 +14,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/depotapt"
 )
 
-// ChargerConfig lit la configuration du hub dans l'environnement (env est
-// os.Getenv en production). La clé maîtresse est obligatoire, par
-// RELAIS_MASTER_KEY ou RELAIS_MASTER_KEY_FILE, jamais les deux.
+// ChargerConfig reads the hub configuration from the environment (env is
+// os.Getenv in production). The master key is mandatory, through
+// RELAIS_MASTER_KEY or RELAIS_MASTER_KEY_FILE, never both.
 func ChargerConfig(env func(string) string) (Config, error) {
 	cfg := Config{
 		Ecoute:         valeur(env, "RELAIS_LISTEN", ":8470"),
@@ -111,8 +111,8 @@ func ChargerConfig(env func(string) string) (Config, error) {
 	return cfg, nil
 }
 
-// configJ2 lit l'URL publique, le RP ID WebAuthn, le tunnel et les
-// réseaux de l'hôte.
+// configJ2 reads the public URL, the WebAuthn RP ID, the tunnel and the
+// host's networks.
 func configJ2(env func(string) string, cfg *Config) error {
 	if v := env("RELAIS_PUBLIC_URL"); v != "" {
 		u, err := url.Parse(v)
@@ -154,8 +154,8 @@ func configJ2(env func(string) string, cfg *Config) error {
 	return nil
 }
 
-// HoteSSH découpe « hôte », « hôte:port », « adresse IPv6 » ou
-// « [adresse IPv6]:port ».
+// HoteSSH splits "host", "host:port", "IPv6 address" or
+// "[IPv6 address]:port".
 func HoteSSH(v string) (hote, port string, err error) {
 	hote = v
 	if h, p, errS := net.SplitHostPort(v); errS == nil {
