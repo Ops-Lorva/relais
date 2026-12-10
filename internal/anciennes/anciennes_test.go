@@ -13,9 +13,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store/storetest"
 )
 
-// Comptes tels que les charge la session (sites_visibles) : tout
-// technicien limité voit le site par défaut de la base témoin (4, créé
-// par la migration 800).
+// Accounts as the session loads them (sites_visibles): every limited
+// technician sees the default site of the reference database (4, created
+// by migration 800).
 var (
 	admin     = &app.Utilisateur{ID: 1, Nom: "Admin", Role: "admin", TousSites: true}
 	techNord  = &app.Utilisateur{ID: 3, Nom: "Tech Nord", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1, 4}}
@@ -24,8 +24,8 @@ var (
 	sansSites = &app.Utilisateur{ID: 5, Nom: "Sans site", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{4}}
 )
 
-// base061 ouvre la base témoin 0.6.1 avec toutes les migrations :
-// l'inventaire est dans archive_*.
+// base061 opens the 0.6.1 reference database with all migrations: the
+// inventory is in archive_*.
 func base061(t *testing.T) *app.Deps {
 	t.Helper()
 	chemin, dossier := storetest.Charger(t)
@@ -37,12 +37,12 @@ func base061(t *testing.T) *app.Deps {
 	return &app.Deps{DB: db, Cles: storetest.Cle(t), Cfg: app.Config{Donnees: dossier}}
 }
 
-// TestRedirectionsInventaire : chaque ancienne adresse de l'inventaire
-// (GET) mène en 301 à une page qui existe : le terminal du boîtier sur
-// la connexion de l'équipement (port console, sinon adresse déclarée sur
-// le boîtier) si l'utilisateur voit le boîtier, sinon la fiche du site
-// s'il voit le site, sinon la liste des boîtiers ; rien n'est révélé hors
-// des droits. Les anciennes actions (POST) n'existent plus (404).
+// TestRedirectionsInventaire: each old inventory address (GET) leads with
+// a 301 to a page that exists: the box's terminal on the device's
+// connection (console port, otherwise address declared on the box) if the
+// user sees the box, otherwise the site's sheet if they see the site,
+// otherwise the list of boxes; nothing is revealed outside the rights.
+// The old actions (POST) no longer exist (404).
 func TestRedirectionsInventaire(t *testing.T) {
 	d := base061(t)
 	mux := http.NewServeMux()
@@ -54,22 +54,22 @@ func TestRedirectionsInventaire(t *testing.T) {
 	}{
 		{"/equipment", admin, "/devices"},
 		{"/equipment?device=1", admin, "/devices/1"},
-		{"/equipment?device=1", techSud, "/devices"}, // boîtier d'un autre site
-		{"/equipment?device=4", admin, "/devices"},   // révoqué
+		{"/equipment?device=1", techSud, "/devices"}, // box of another site
+		{"/equipment?device=4", admin, "/devices"},   // revoked
 		{"/equipment?device=x", admin, "/devices"},
-		// sw-nord-01 : console1 de relais-nord.
+		// sw-nord-01: console1 of relais-nord.
 		{"/equipment/1", admin, "/devices/1/terminal?c=console1"},
 		{"/equipment/1/storage", techNord, "/devices/1/terminal?c=console1"},
 		{"/equipment/1", techSud, "/devices"},
-		// sw-nord-02 : adresse 192.0.2.12 déclarée sur relais-nord.
+		// sw-nord-02: address 192.0.2.12 declared on relais-nord.
 		{"/equipment/2", techTous, "/devices/1/terminal?c=ssh%3A192.0.2.12"},
-		// rt-sud-01 : sans boîtier, site Sud.
+		// rt-sud-01: without a box, site Sud.
 		{"/equipment/3", techSud, "/sites/2"},
 		{"/equipment/3", techNord, "/devices"},
-		// sw-sud-02 : adresse vue au scan, non déclarée : le terminal.
+		// sw-sud-02: address seen by the scan, not declared: the terminal.
 		{"/equipment/4", techSud, "/devices/2/terminal"},
-		// sw-libre-01 : boîtier sans site en 0.6.1, rangé au site par
-		// défaut (800), visible de tout technicien.
+		// sw-libre-01: box without a site in 0.6.1, filed under the default site
+		// (800), visible to every technician.
 		{"/equipment/5", admin, "/devices/3/terminal?c=ssh%3A203.0.113.31"},
 		{"/equipment/5", sansSites, "/devices/3/terminal?c=ssh%3A203.0.113.31"},
 		{"/equipment/3", sansSites, "/devices"},

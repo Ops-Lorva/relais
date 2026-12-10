@@ -18,12 +18,12 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// ErrHTTP : URL du hub refusée, ni https:// ni http:// autorisé.
+// ErrHTTP: hub URL refused, neither https:// nor allowed http://.
 var ErrHTTP = errors.New("URL du hub refusée : https:// attendu (http:// seulement avec --insecure-http, pour un banc d'essai)")
 
-// URLHubPermise dit si u peut joindre le hub : https:// (ou wss://), ou
-// http:// (ou ws://) avec l'option explicite httpAutorise. Le code
-// d'appairage et le jeton du boîtier ne passent jamais en clair sinon.
+// URLHubPermise says whether u may reach the hub: https:// (or wss://),
+// or http:// (or ws://) with the explicit option httpAutorise. The
+// pairing code and the box token never go in clear otherwise.
 func URLHubPermise(u string, httpAutorise bool) bool {
 	p, err := url.Parse(u)
 	if err != nil || p.Host == "" {
@@ -38,9 +38,9 @@ func URLHubPermise(u string, httpAutorise bool) bool {
 	return false
 }
 
-// Appairer présente le code d'appairage au hub (POST /api/v1/pairing) ;
-// un hub en http:// est refusé sans httpAutorise (ErrHTTP), avant toute
-// requête.
+// Appairer presents the pairing code to the hub (POST /api/v1/pairing); a
+// hub on http:// is refused without httpAutorise (ErrHTTP), before any
+// request.
 func Appairer(ctx context.Context, urlHub string, httpAutorise bool, d agentproto.DemandeAppairage) (agentproto.ReponseAppairage, error) {
 	var rep agentproto.ReponseAppairage
 	if !URLHubPermise(urlHub, httpAutorise) {
@@ -83,7 +83,7 @@ func Appairer(ctx context.Context, urlHub string, httpAutorise bool, d agentprot
 	return rep, nil
 }
 
-// NouvelleCleWG génère une paire X25519 au format WireGuard (base64).
+// NouvelleCleWG generates an X25519 pair in WireGuard format (base64).
 func NouvelleCleWG() (privee, publique string, err error) {
 	k := make([]byte, curve25519.ScalarSize)
 	if _, err := rand.Read(k); err != nil {
@@ -98,9 +98,9 @@ func NouvelleCleWG() (privee, publique string, err error) {
 	return base64.StdEncoding.EncodeToString(k), base64.StdEncoding.EncodeToString(pub), nil
 }
 
-// EtatDepuisAppairage construit l'état local d'un boîtier appairé, avec
-// sa clé WireGuard privée et les IDs de ports déjà donnés. Sans tunnel
-// côté hub, url_agent est l'URL de secours.
+// EtatDepuisAppairage builds the local state of a paired box, with its
+// private WireGuard key and the port IDs already given. Without a tunnel
+// on the hub side, url_agent is the fallback URL.
 func EtatDepuisAppairage(rep agentproto.ReponseAppairage, cleWGPrivee string, ports map[string]string) EtatLocal {
 	e := EtatLocal{
 		BoitierID: rep.BoitierID, Nom: rep.Nom, URLAgent: rep.URLAgent, Jeton: rep.JetonAgent,

@@ -1,6 +1,6 @@
-// Package agentclient relie l'agent du boîtier au hub : appairage,
-// connexion WebSocket authentifiée, messages de contrôle et flux de
-// terminal multiplexés. Référence : docs/protocole-agent.md.
+// Package agentclient connects the box's agent to the hub: pairing,
+// authenticated WebSocket connection, control messages and multiplexed
+// terminal streams. Reference: docs/protocole-agent.md.
 package agentclient
 
 import (
@@ -20,60 +20,60 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Fournisseur ouvre les flux demandés par le hub. L'erreur rendue sert
-// de raison au refus (flux.ferme).
+// Fournisseur opens the streams requested by the hub. The returned error
+// serves as the refusal reason (flux.ferme).
 type Fournisseur interface {
 	Ouvrir(ctx context.Context, o agentproto.OuvrirFlux) (agentproto.Flux, error)
 }
 
-// Client tient la connexion du boîtier au hub.
+// Client holds the box's connection to the hub.
 type Client struct {
 	URLAgent, Jeton string
-	// URLs rend les URL du hub à essayer dans l'ordre (tunnel puis
-	// secours) ; nil : URLAgent seule.
+	// URLs returns the hub URLs to try in order (tunnel then fallback); nil:
+	// URLAgent alone.
 	URLs        func() []string
-	HTTP        *http.Client // nil : client par défaut
+	HTTP        *http.Client // nil: default client
 	Bonjour     func() agentproto.Bonjour
 	Etat        func() agentproto.Etat
-	Changements <-chan struct{} // déclenche un etat immédiat
+	Changements <-chan struct{} // triggers an immediate etat
 	Fournisseur Fournisseur
 	SurReglages func(agentproto.Reglages) error
-	// Gestionnaires traitent les autres messages du hub, par type ; une
-	// erreur est renvoyée au hub, ErrReconnecter ferme la connexion et en
-	// ouvre aussitôt une autre.
+	// Gestionnaires handle the hub's other messages, by type; an error is
+	// sent back to the hub, ErrReconnecter closes the connection and opens
+	// another one at once.
 	Gestionnaires map[string]func(agentproto.Message) error
-	// SurConnecte est appelé après la bienvenue du hub, avec de quoi lui
-	// envoyer des messages ; les messages suivants du hub attendent son
-	// retour : ce qu'il note précède tout ce que la connexion apporte.
+	// SurConnecte is called after the hub's welcome, with the means to send
+	// it messages; the hub's following messages wait for it to return: what
+	// it records precedes everything the connection brings.
 	SurConnecte func(envoyer func(agentproto.Message) error)
-	// Retour : connecté par une URL de secours, intervalle entre deux
-	// essais des URL préférées ; 0 : 5 min.
+	// Retour: connected through a fallback URL, interval between two
+	// attempts at the preferred URLs; 0: 5 min.
 	Retour time.Duration
-	Log    *log.Logger // nil : journal standard
-	// CheminEtat est agent.json : révoqué par le hub, le boîtier le renomme
-	// avec les listes reçues (voir Revoquer) ; vide : rien n'est renommé.
+	Log    *log.Logger // nil: standard log
+	// CheminEtat is agent.json: revoked by the hub, the box renames it with
+	// the received lists (see Revoquer); empty: nothing is renamed.
 	CheminEtat string
 
 	courante atomic.Pointer[session]
-	// revocation est fermé par SignalerRevocation.
+	// revocation is closed by SignalerRevocation.
 	revocationCree, revocationFermee sync.Once
 	revocation                       chan struct{}
 }
 
-// ErrReconnecter, rendue par un gestionnaire, demande une reconnexion
-// immédiate (nouvelle configuration du tunnel).
+// ErrReconnecter, returned by a handler, requests an immediate
+// reconnection (new tunnel configuration).
 var ErrReconnecter = errors.New("agentclient: reconnexion demandée")
 
-// ErrHorsLigne : aucune connexion au hub n'est ouverte.
+// ErrHorsLigne: no connection to the hub is open.
 var ErrHorsLigne = errors.New("agentclient: hub non connecté")
 
-// ErrRevoque : le hub a révoqué ce boîtier ; Executer la rend pour que
-// l'agent repasse en « non provisionné ».
+// ErrRevoque: the hub has revoked this box; Executer returns it so that
+// the agent goes back to "not provisioned".
 var ErrRevoque = errors.New("agentclient: boîtier révoqué")
 
-// SignalerRevocation : une requête HTTP au hub (dépôt de session,
-// fichier) a reçu le refus « revoque » (EstRevoque). Executer coupe la
-// connexion ouverte, renomme l'état local et rend ErrRevoque.
+// SignalerRevocation: an HTTP request to the hub (session upload, file)
+// received the "revoque" refusal (EstRevoque). Executer cuts the open
+// connection, renames the local state and returns ErrRevoque.
 func (c *Client) SignalerRevocation() {
 	r := c.canalRevocation()
 	c.revocationFermee.Do(func() { close(r) })
@@ -84,10 +84,10 @@ func (c *Client) canalRevocation() chan struct{} {
 	return c.revocation
 }
 
-// EnLigne dit si une connexion au hub est ouverte.
+// EnLigne says whether a connection to the hub is open.
 func (c *Client) EnLigne() bool { return c.courante.Load() != nil }
 
-// Envoyer envoie un message au hub sur la connexion courante.
+// Envoyer sends a message to the hub on the current connection.
 func (c *Client) Envoyer(m agentproto.Message) error {
 	s := c.courante.Load()
 	if s == nil {
@@ -102,9 +102,9 @@ const (
 	periodePing   = 20 * time.Second
 	periodeEtat   = 30 * time.Second
 	delaiEcriture = 10 * time.Second
-	tailleLecture = 4096 // sous les 32 Kio par écriture attendus par le hub
-	// delaiPrefere borne l'ouverture d'une URL qui a une suivante : un
-	// tunnel dont l'UDP ne passe pas ne répond jamais.
+	tailleLecture = 4096 // under the 32 KiB per write expected by the hub
+	// delaiPrefere bounds the opening of a URL that has a next one: a tunnel
+	// whose UDP does not get through never answers.
 	delaiPrefere = 3 * time.Second
 	delaiDernier = 15 * time.Second
 	retourDefaut = 5 * time.Minute
@@ -112,9 +112,9 @@ const (
 
 var errJetonRefuse = errors.New("jeton refusé, réappairage nécessaire")
 
-// Executer se connecte au hub et s'y reconnecte (repli de 1 s à 30 s)
-// jusqu'à l'annulation de ctx, où il rend nil. Révoqué par le hub, il
-// renomme l'état local (Revoquer) et rend ErrRevoque.
+// Executer connects to the hub and reconnects (backoff from 1 s to 30 s)
+// until ctx is cancelled, when it returns nil. Revoked by the hub, it
+// renames the local state (Revoquer) and returns ErrRevoque.
 func (c *Client) Executer(ctx context.Context) error {
 	repli := repliMin
 	revocation := c.canalRevocation()
@@ -154,7 +154,7 @@ func (c *Client) Executer(ctx context.Context) error {
 	}
 }
 
-// revoquer renomme l'état local (Revoquer) et rend ErrRevoque.
+// revoquer renames the local state (Revoquer) and returns ErrRevoque.
 func (c *Client) revoquer() error {
 	if c.CheminEtat != "" {
 		if err := Revoquer(c.CheminEtat, time.Now()); err != nil {
@@ -181,7 +181,8 @@ func (c *Client) urls() []string {
 	return []string{c.URLAgent}
 }
 
-// essayer ouvre une connexion par la première URL qui répond et la tient.
+// essayer opens a connection through the first URL that answers and
+// holds it.
 func (c *Client) essayer(ctx context.Context) (connecte bool, err error) {
 	urls := c.urls()
 	var erreurs []error
@@ -222,10 +223,9 @@ func (c *Client) ouvrir(ctx context.Context, url string, delai time.Duration) (*
 	return ws, nil
 }
 
-// EstRevoque dit si la réponse res est le refus fait à un boîtier
-// révoqué : 401 avec {"erreur":"revoque"}. Un autre 401 (jeton inconnu,
-// règle de source du tunnel) ne déprovisionne pas le boîtier. Lit le
-// corps.
+// EstRevoque says whether response res is the refusal given to a revoked
+// box: 401 with {"erreur":"revoque"}. Another 401 (unknown token, tunnel
+// source rule) does not deprovision the box. Reads the body.
 func EstRevoque(res *http.Response) bool {
 	if res.StatusCode != http.StatusUnauthorized || res.Body == nil {
 		return false
@@ -237,8 +237,8 @@ func EstRevoque(res *http.Response) bool {
 	return json.Unmarshal(b, &e) == nil && e.Erreur == agentproto.ErreurRevoque
 }
 
-// repond dit si url répond à une requête HTTP, quelle que soit la réponse.
-// Sans jeton, le hub refuse : rien n'est ouvert.
+// repond says whether url answers an HTTP request, whatever the
+// response. Without a token, the hub refuses: nothing is opened.
 func (c *Client) repond(ctx context.Context, url string) bool {
 	ctx, fin := context.WithTimeout(ctx, delaiPrefere)
 	defer fin()
@@ -261,14 +261,14 @@ func (c *Client) repond(ctx context.Context, url string) bool {
 	return true
 }
 
-// session tient une connexion ouverte par url. Toutes les c.Retour, les
-// URL que c.URLs place avant elle sont essayées de nouveau : dès que l'une
-// répond, la session se termine par ErrReconnecter pour y retourner. La
-// liste est relue à chaque fois : le tunnel peut y entrer après la
-// connexion (monté de nouveau au retour du DNS).
+// session holds a connection opened through url. Every c.Retour, the URLs
+// that c.URLs places before it are tried again: as soon as one answers,
+// the session ends with ErrReconnecter to go back to it. The list is
+// reread each time: the tunnel can enter it after the connection (brought
+// up again when DNS returns).
 func (c *Client) session(ctx context.Context, ws *websocket.Conn, url string) error {
 	defer ws.CloseNow()
-	// Même limite que le hub (512 Kio par message).
+	// Same limit as the hub (512 KiB per message).
 	ws.SetReadLimit(512 << 10)
 
 	ctx, annuler := context.WithCancel(ctx)
@@ -283,9 +283,9 @@ func (c *Client) session(ctx context.Context, ws *websocket.Conn, url string) er
 	}
 	finLecture := make(chan error, 1)
 	go func() { finLecture <- s.lire() }()
-	// La lecture finit avant que session ne rende la main : aucun
-	// gestionnaire n'écrit plus dans l'état du boîtier après l'arrêt ou
-	// la révocation (Revoquer renomme alors ces fichiers).
+	// Reading ends before session returns: no handler writes into the box's
+	// state any more after the stop or the revocation (Revoquer then renames
+	// those files).
 	lue := false
 	defer func() {
 		if !lue {
@@ -345,7 +345,7 @@ func (c *Client) session(ctx context.Context, ws *websocket.Conn, url string) er
 	}
 }
 
-// preferees rend les URL que c.URLs place avant url.
+// preferees returns the URLs that c.URLs places before url.
 func (c *Client) preferees(url string) []string {
 	urls := c.urls()
 	for i, u := range urls {
@@ -383,7 +383,7 @@ func (s *session) envoyerMessage(m agentproto.Message) error {
 	return s.ws.Write(ctx, websocket.MessageText, b)
 }
 
-// lire traite les trames du hub jusqu'à la fin de la connexion.
+// lire handles the hub's frames until the end of the connection.
 func (s *session) lire() error {
 	for {
 		typ, b, err := s.ws.Read(s.ctx)
@@ -421,7 +421,8 @@ func (s *session) donnees(b []byte) {
 	}
 }
 
-// traiter traite un message du hub ; seule ErrReconnecter est rendue.
+// traiter handles a message from the hub; only ErrReconnecter is
+// returned.
 func (s *session) traiter(m agentproto.Message) error {
 	switch m.Type {
 	case agentproto.TBienvenue:
@@ -485,8 +486,8 @@ func (s *session) traiter(m agentproto.Message) error {
 		}
 		err := g(m)
 		if errors.Is(err, ErrReconnecter) {
-			// La session ferme la connexion : un Close ici attendrait la
-			// réponse du hub que cette même goroutine doit lire.
+			// The session closes the connection: a Close here would wait for the
+			// hub's answer that this very goroutine must read.
 			return err
 		}
 		if err != nil {
@@ -529,7 +530,7 @@ func (s *session) ouvrir(o agentproto.OuvrirFlux) {
 	go s.pomper(o.Canal, f)
 }
 
-// pomper relaie ce que le port renvoie vers le hub.
+// pomper relays what the port sends back to the hub.
 func (s *session) pomper(canal uint32, f agentproto.Flux) {
 	buf := make([]byte, tailleLecture)
 	for {
@@ -550,8 +551,8 @@ func (s *session) pomper(canal uint32, f agentproto.Flux) {
 	}
 }
 
-// terminer ferme un flux fini côté boîtier et le signale au hub, sauf si
-// le hub l'a déjà fermé.
+// terminer closes a stream finished on the box side and reports it to
+// the hub, unless the hub has already closed it.
 func (s *session) terminer(canal uint32, f agentproto.Flux, cause error) {
 	s.mu.Lock()
 	actuel, ok := s.flux[canal]

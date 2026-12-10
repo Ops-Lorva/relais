@@ -18,30 +18,32 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// EtatLocal est ce que le boîtier garde de son appairage, dans agent.json.
+// EtatLocal is what the box keeps of its pairing, in agent.json.
 type EtatLocal struct {
 	BoitierID   int64             `json:"boitier_id"`
 	Nom         string            `json:"nom"`
-	URLAgent    string            `json:"url_agent"` // URL rendue à l'appairage
+	URLAgent    string            `json:"url_agent"` // URL returned at pairing
 	Jeton       string            `json:"jeton"`
 	CleWGPrivee string            `json:"cle_wg_privee"`
-	Ports       map[string]string `json:"ports"` // clé stable du port → "consoleN"
-	// Tunnel est la dernière configuration de tunnel reçue ; nil sans tunnel.
+	Ports       map[string]string `json:"ports"` // stable port key → "consoleN"
+	// Tunnel is the last tunnel configuration received; nil without a
+	// tunnel.
 	Tunnel *agentproto.Tunnel `json:"tunnel,omitempty"`
-	// URLSecours est l'URL publique du hub, si le tunnel ne passe pas ;
-	// vide pour un boîtier appairé au jalon 1 (URLAgent en tient lieu).
+	// URLSecours is the hub's public URL, if the tunnel does not get
+	// through; empty for a box paired at milestone 1 (URLAgent stands in for
+	// it).
 	URLSecours string `json:"url_secours"`
-	// HTTPAutorise : appairé avec --insecure-http (banc d'essai) ; sans
-	// lui, une URL du hub en http:// n'est jamais essayée, sauf celle du
-	// tunnel (URLHubPermise).
+	// HTTPAutorise: paired with --insecure-http (test bench); without it, a
+	// hub URL on http:// is never tried, except the tunnel's
+	// (URLHubPermise).
 	HTTPAutorise bool `json:"http_autorise,omitempty"`
 }
 
-// VerrouEtat protège un EtatLocal partagé entre goroutines (ports,
-// tunnel) : le tenir pour en modifier un champ et pour l'écrire.
+// VerrouEtat protects an EtatLocal shared between goroutines (ports,
+// tunnel): hold it to modify one of its fields and to write it.
 var VerrouEtat sync.Mutex
 
-// LireEtat lit l'état local ; ok est faux si le fichier n'existe pas.
+// LireEtat reads the local state; ok is false if the file does not exist.
 func LireEtat(chemin string) (EtatLocal, bool, error) {
 	var e EtatLocal
 	b, err := LireFichier(chemin)
@@ -57,7 +59,8 @@ func LireEtat(chemin string) (EtatLocal, bool, error) {
 	return e, true, nil
 }
 
-// EcrireEtat écrit l'état local en 0600, par un fichier temporaire renommé.
+// EcrireEtat writes the local state in 0600, through a renamed temporary
+// file.
 func EcrireEtat(chemin string, e EtatLocal) error {
 	b, err := json.MarshalIndent(e, "", "  ")
 	if err != nil {
@@ -66,12 +69,12 @@ func EcrireEtat(chemin string, e EtatLocal) error {
 	return EcrireFichier(chemin, append(b, '\n'))
 }
 
-// ErrPasUnFichier : un fichier d'état n'est pas un fichier régulier.
+// ErrPasUnFichier: a state file is not a regular file.
 var ErrPasUnFichier = errors.New("agentclient: pas un fichier régulier")
 
-// OuvrirFichier ouvre un fichier du dossier d'état sans suivre de lien
-// symbolique ni bloquer sur un tube, et vérifie que c'est un fichier
-// régulier : un lien posé à la place d'un fichier d'état est refusé.
+// OuvrirFichier opens a file of the state folder without following a
+// symbolic link or blocking on a pipe, and checks that it is a regular
+// file: a link placed instead of a state file is refused.
 func OuvrirFichier(chemin string, flag int, perm os.FileMode) (*os.File, error) {
 	f, err := os.OpenFile(chemin, flag|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, perm)
 	if errors.Is(err, unix.ELOOP) {
@@ -91,7 +94,7 @@ func OuvrirFichier(chemin string, flag int, perm os.FileMode) (*os.File, error) 
 	return f, nil
 }
 
-// LireFichier lit un fichier du dossier d'état comme OuvrirFichier l'ouvre.
+// LireFichier reads a file of the state folder as OuvrirFichier opens it.
 func LireFichier(chemin string) ([]byte, error) {
 	f, err := OuvrirFichier(chemin, os.O_RDONLY, 0)
 	if err != nil {
@@ -101,8 +104,8 @@ func LireFichier(chemin string) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
-// creerTemporaire crée un fichier neuf à côté de chemin, jamais à travers
-// un lien (O_EXCL, O_NOFOLLOW).
+// creerTemporaire creates a new file next to chemin, never through a link
+// (O_EXCL, O_NOFOLLOW).
 func creerTemporaire(chemin string) (*os.File, error) {
 	for range 100 {
 		var r [8]byte
@@ -116,9 +119,9 @@ func creerTemporaire(chemin string) (*os.File, error) {
 	return nil, errors.New("agentclient: fichier temporaire impossible à créer")
 }
 
-// VerifierEcriture dit si l'état peut s'écrire dans dossier : un fichier
-// temporaire y est créé puis retiré. À faire avant ce qui ne se rejoue
-// pas (consommer un code d'appairage).
+// VerifierEcriture says whether the state can be written in dossier: a
+// temporary file is created there then removed. To do before what cannot
+// be replayed (consuming a pairing code).
 func VerifierEcriture(dossier string) error {
 	f, err := creerTemporaire(filepath.Join(dossier, "agent.json"))
 	if err != nil {
@@ -128,8 +131,8 @@ func VerifierEcriture(dossier string) error {
 	return os.Remove(f.Name())
 }
 
-// EcrireFichier remplace chemin par b de façon atomique, en 0600. Un lien
-// symbolique à la place de chemin est remplacé, jamais suivi.
+// EcrireFichier atomically replaces chemin with b, in 0600. A symbolic
+// link in place of chemin is replaced, never followed.
 func EcrireFichier(chemin string, b []byte) error {
 	f, err := creerTemporaire(chemin)
 	if err != nil {
@@ -162,11 +165,11 @@ func EcrireFichier(chemin string, b []byte) error {
 	return nil
 }
 
-// Revoquer remet le boîtier dont l'état est cheminEtat en « non
-// provisionné » sans rien supprimer : agent.json, les listes, les
-// réglages reçus du hub et les profils réseau du client (profils.json)
-// sont renommés en <nom>.revoque-<date>[-n], jamais par-dessus un
-// renommage précédent. Un fichier absent est ignoré.
+// Revoquer puts the box whose state is cheminEtat back to "not
+// provisioned" without deleting anything: agent.json, the lists, the
+// settings received from the hub and the client's network profiles
+// (profils.json) are renamed to <nom>.revoque-<date>[-n], never over a
+// previous rename. A missing file is ignored.
 func Revoquer(cheminEtat string, quand time.Time) error {
 	dossier := filepath.Dir(cheminEtat)
 	suffixe := ".revoque-" + quand.UTC().Format("20060102T150405")

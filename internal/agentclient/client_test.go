@@ -31,11 +31,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// echeance borne l'attente d'un événement par l'échéance du binaire de test
-// (go test -timeout) plutôt que par une durée fixe : sous -race, sur un
-// runner chargé, un fsync ou un aller-retour WebSocket peut prendre
-// plusieurs secondes. Le dixième restant laisse un échec lisible et le
-// temps aux nettoyages.
+// echeance bounds the wait for an event by the test binary's deadline (go
+// test -timeout) rather than by a fixed duration: under -race, on a
+// loaded runner, an fsync or a WebSocket round trip can take several
+// seconds. The remaining tenth leaves a readable failure and time for
+// cleanups.
 func echeance(t *testing.T) time.Duration {
 	t.Helper()
 	d, ok := t.Deadline()
@@ -45,7 +45,7 @@ func echeance(t *testing.T) time.Duration {
 	return time.Until(d) * 9 / 10
 }
 
-// --- Faux hub ---
+// --- Fake hub ---
 
 type fauxHub struct {
 	t       *testing.T
@@ -54,8 +54,8 @@ type fauxHub struct {
 	conns   chan *websocket.Conn
 	refus   atomic.Int32
 	accepte atomic.Int32
-	// bloque fait pendre toute requête sans réponse, comme un tunnel
-	// dont l'UDP ne passe pas.
+	// bloque makes every request hang without an answer, like a tunnel whose
+	// UDP does not get through.
 	bloque atomic.Bool
 }
 
@@ -117,7 +117,7 @@ func lireMsg(t *testing.T, c *websocket.Conn) agentproto.Message {
 	}
 }
 
-// attendre lit jusqu'au message du type voulu, en ignorant les etat périodiques.
+// attendre reads until the message of the wanted type, ignoring the periodic etat ones.
 func attendre(t *testing.T, c *websocket.Conn, typ string) agentproto.Message {
 	t.Helper()
 	for {
@@ -143,11 +143,11 @@ func envoyer(t *testing.T, c *websocket.Conn, typ string, v any) {
 	}
 }
 
-// --- Faux flux et fournisseur, pour les tests seulement ---
+// --- Fake stream and provider, for tests only ---
 
 type fluxTest struct {
-	entree  chan []byte // ce que le « port » renvoie
-	sortie  chan []byte // ce que l'agent écrit sur le « port »
+	entree  chan []byte // what the "port" sends back
+	sortie  chan []byte // what the agent writes to the "port"
 	ferme   chan struct{}
 	unefois sync.Once
 }
@@ -459,7 +459,7 @@ func TestNouvelleCleWG(t *testing.T) {
 	}
 }
 
-// --- Intégration avec la vraie passerelle du hub ---
+// --- Integration with the hub's real gateway ---
 
 func ouvrirPTY(t *testing.T) (*os.File, string) {
 	t.Helper()
@@ -555,7 +555,7 @@ func TestAvecPasserelle(t *testing.T) {
 		t.Fatalf("hub a reçu %q %v", buf[:n], err)
 	}
 
-	// Câble arraché : le hub voit la fin du flux avec la raison.
+	// Cable pulled: the hub sees the end of the stream with the reason.
 	maitre.Close()
 	fini := make(chan error, 1)
 	go func() {
@@ -595,7 +595,8 @@ func TestBasculeSecours(t *testing.T) {
 		t.Fatalf("secours atteint en %v", d)
 	}
 
-	// Le tunnel répond de nouveau : l'agent y retourne et quitte le secours.
+	// The tunnel answers again: the agent goes back to it and leaves the
+	// fallback.
 	tunnel.bloque.Store(false)
 	ws2 := tunnel.connexion()
 	attendre(t, ws2, agentproto.TBonjour)
@@ -611,9 +612,9 @@ func TestBasculeSecours(t *testing.T) {
 	}
 }
 
-// TestRetourVersUneURLApparue : connecté au secours alors que le tunnel
-// n'était pas monté (URL absente de la liste), l'agent y retourne dès que
-// le tunnel apparaît dans URLs, sans attendre une autre coupure.
+// TestRetourVersUneURLApparue: connected to the fallback while the tunnel
+// was not up (URL absent from the list), the agent goes back to it as
+// soon as the tunnel appears in URLs, without waiting for another cut.
 func TestRetourVersUneURLApparue(t *testing.T) {
 	tunnel := nouveauHub(t, "jeton")
 	secours := nouveauHub(t, "jeton")
@@ -667,7 +668,7 @@ func TestGestionnaires(t *testing.T) {
 	if err := attendre(t, ws, agentproto.TTechniciensOK).Lire(&ok); err != nil || ok.Version != 3 {
 		t.Fatalf("%+v %v", ok, err)
 	}
-	// Un gestionnaire qui demande la reconnexion la provoque aussitôt.
+	// A handler that requests reconnection triggers it at once.
 	debut := time.Now()
 	envoyer(t, ws, agentproto.TTunnel, agentproto.Tunnel{Version: 1})
 	ws2 := h.connexion()
@@ -703,10 +704,10 @@ func TestViderALaConnexion(t *testing.T) {
 	}
 }
 
-// TestSurConnecteAvantLesMessagesSuivants : SurConnecte a fini avant que
-// le message suivant du hub soit traité ; sinon un profil.activer reçu
-// juste après la bienvenue verrait la connexion déjà ouverte comme une
-// connexion postérieure à l'activation.
+// TestSurConnecteAvantLesMessagesSuivants: SurConnecte has finished
+// before the hub's next message is handled; otherwise a profil.activer
+// received right after the welcome would see the already open connection
+// as a connection later than the activation.
 func TestSurConnecteAvantLesMessagesSuivants(t *testing.T) {
 	h := nouveauHub(t, "jeton")
 	c := nouveauClient(h, "jeton")
@@ -780,8 +781,8 @@ func TestEnLigne(t *testing.T) {
 	}
 }
 
-// etatRevocable pose agent.json et les listes reçues du hub dans un
-// dossier neuf et rend le dossier.
+// etatRevocable sets agent.json and the lists received from the hub in a
+// fresh folder and returns the folder.
 func etatRevocable(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -819,8 +820,8 @@ func TestRevocationNonProvisionne(t *testing.T) {
 	if _, ok, err := agentclient.LireEtat(filepath.Join(dir, "agent.json")); ok || err != nil {
 		t.Fatalf("toujours provisionné (%v)", err)
 	}
-	// Rien n'est supprimé : agent.json, les listes et les profils réseau
-	// du client sont renommés.
+	// Nothing is deleted: agent.json, the lists and the client's network
+	// profiles are renamed.
 	for _, nom := range []string{"agent.json", "techniciens.json", "cles_ssh.json", "reglages.json", "profils.json"} {
 		l, _ := filepath.Glob(filepath.Join(dir, nom+".revoque-*"))
 		if len(l) != 1 {
@@ -836,9 +837,9 @@ func TestRevocationNonProvisionne(t *testing.T) {
 	}
 }
 
-// TestRevocationSignalee : un dépôt HTTP refusé par « revoque » le
-// signale ; la connexion ouverte est coupée et le boîtier repasse en non
-// provisionné, comme sur un refus du WebSocket.
+// TestRevocationSignalee: an HTTP upload refused with "revoque" reports
+// it; the open connection is cut and the box goes back to not
+// provisioned, as on a WebSocket refusal.
 func TestRevocationSignalee(t *testing.T) {
 	dir := etatRevocable(t)
 	h := nouveauHub(t, "j")
@@ -857,7 +858,7 @@ func TestRevocationSignalee(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	c.SignalerRevocation()
-	c.SignalerRevocation() // deux dépôts refusés à la fois
+	c.SignalerRevocation() // two uploads refused at once
 	if err := <-fini; !errors.Is(err, agentclient.ErrRevoque) {
 		t.Fatalf("Executer : %v", err)
 	}
@@ -879,8 +880,8 @@ func TestEstRevoque(t *testing.T) {
 	}
 }
 
-// Un 401 sans « revoque » (jeton inconnu, règle de source du tunnel) ne
-// déprovisionne pas le boîtier : l'agent réessaie.
+// A 401 without "revoque" (unknown token, tunnel source rule) does not
+// deprovision the box: the agent retries.
 func TestJetonRefuseSansRevocation(t *testing.T) {
 	dir := etatRevocable(t)
 	h := nouveauHub(t, "bon")
@@ -903,8 +904,8 @@ func TestRevoquerSansEcraser(t *testing.T) {
 	if err := agentclient.Revoquer(filepath.Join(dir, "agent.json"), quand); err != nil {
 		t.Fatal(err)
 	}
-	// Réappairé puis révoqué dans la même seconde : le premier renommage
-	// reste intact.
+	// Re-paired then revoked within the same second: the first rename stays
+	// intact.
 	etat2 := agentclient.EtatLocal{Jeton: "j2"}
 	if err := agentclient.EcrireEtat(filepath.Join(dir, "agent.json"), etat2); err != nil {
 		t.Fatal(err)
@@ -918,9 +919,9 @@ func TestRevoquerSansEcraser(t *testing.T) {
 	}
 }
 
-// TestAppairerHTTP : un hub en http:// est refusé à l'appairage sans
-// l'option explicite, sans qu'aucune requête ne parte (le code ne passe
-// pas en clair) ; avec elle, l'appairage se fait.
+// TestAppairerHTTP: a hub on http:// is refused at pairing without the
+// explicit option, without any request going out (the code does not go
+// in clear); with it, pairing happens.
 func TestAppairerHTTP(t *testing.T) {
 	var appels atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -945,9 +946,9 @@ func TestAppairerHTTP(t *testing.T) {
 	}
 }
 
-// TestArretAttendGestionnaire : Executer ne rend la main qu'une fois fini
-// le gestionnaire en cours ; rien n'écrit plus dans l'état du boîtier
-// après l'arrêt de l'agent ou la révocation (Revoquer renomme ces fichiers).
+// TestArretAttendGestionnaire: Executer only returns once the handler in
+// progress has finished; nothing writes into the box's state any more
+// after the agent's stop or the revocation (Revoquer renames these files).
 func TestArretAttendGestionnaire(t *testing.T) {
 	h := nouveauHub(t, "jeton")
 	c := nouveauClient(h, "jeton")
@@ -970,7 +971,7 @@ func TestArretAttendGestionnaire(t *testing.T) {
 	case <-time.After(echeance(t)):
 		t.Fatal("gestionnaire non appelé")
 	}
-	// Le hub lit : la fermeture de la connexion aboutit aussitôt.
+	// The hub reads: closing the connection completes at once.
 	go func() {
 		for {
 			if _, _, err := ws.Read(context.Background()); err != nil {

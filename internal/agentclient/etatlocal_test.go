@@ -9,8 +9,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 )
 
-// lienVersCible pose dir/nom en lien symbolique vers un fichier hors du
-// dossier et rend le chemin de ce fichier.
+// lienVersCible sets dir/nom as a symbolic link to a file outside the
+// folder and returns the path of that file.
 func lienVersCible(t *testing.T, dir, nom string) string {
 	t.Helper()
 	cible := filepath.Join(t.TempDir(), "cible")

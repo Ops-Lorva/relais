@@ -1,12 +1,12 @@
-// Package anciennes sert les anciennes adresses de l'inventaire (0.6,
-// jalons 5 et 6), retiré en 0.7 : chacune mène en 301 à une page qui
-// existe, choisie dans les droits de l'utilisateur, jamais une 404. Une
-// fiche d'équipement (/equipment/{id}, son stockage) mène au terminal du
-// boîtier sur la connexion de l'équipement, lue dans archive_equipements
-// (port console, sinon adresse déclarée sur le boîtier) si l'utilisateur
-// voit le boîtier ; sinon à la fiche de son site s'il le voit ; sinon à
-// la liste des boîtiers. Rien n'est révélé hors des droits. Les anciennes
-// actions (POST) ne sont plus montées : 404.
+// Package anciennes serves the old addresses of the inventory (0.6,
+// milestones 5 and 6), removed in 0.7: each one leads with a 301 to a
+// page that exists, chosen within the user's rights, never a 404. A
+// device sheet (/equipment/{id}, its storage) leads to the box's terminal
+// on the device's connection, read from archive_equipements (console
+// port, otherwise address declared on the box) if the user sees the box;
+// otherwise to its site's sheet if they see it; otherwise to the list of
+// boxes. Nothing is revealed outside the rights. The old actions (POST)
+// are no longer mounted: 404.
 package anciennes
 
 import (
@@ -26,7 +26,7 @@ import (
 
 const versBoitiers = "/devices"
 
-// Register monte les redirections des anciennes pages de l'inventaire.
+// Register mounts the redirects of the inventory's old pages.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	rediriger := func(w http.ResponseWriter, r *http.Request, cible string, err error) {
 		if err != nil {
@@ -46,11 +46,11 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	}
 	mux.HandleFunc("GET /equipment/{id}", fiche)
 	mux.HandleFunc("GET /equipment/{id}/storage", fiche)
-	// /sites/{id}/equipment est de nouveau une page : l'onglet Équipements
-	// de la documentation du site (internal/docsite).
+	// /sites/{id}/equipment is a page again: the Equipment tab of the site's
+	// documentation (internal/docsite).
 }
 
-// id lit un identifiant positif ; 0 sinon.
+// id reads a positive identifier; 0 otherwise.
 func id(s string) int64 {
 	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil || n <= 0 {
@@ -59,7 +59,7 @@ func id(s string) int64 {
 	return n
 }
 
-// boitierVisible dit si u voit le boîtier non révoqué.
+// boitierVisible says whether u sees the non-revoked box.
 func boitierVisible(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64) (bool, error) {
 	filtre, args := auth.FiltreBoitiers(u, "")
 	var n int
@@ -68,7 +68,7 @@ func boitierVisible(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitie
 	return n > 0, err
 }
 
-// cibleListe : /equipment?device=X mène au boîtier X s'il est visible.
+// cibleListe: /equipment?device=X leads to box X if it is visible.
 func cibleListe(ctx context.Context, d *app.Deps, u *app.Utilisateur, device string) (string, error) {
 	b := id(device)
 	if b == 0 {
@@ -81,7 +81,7 @@ func cibleListe(ctx context.Context, d *app.Deps, u *app.Utilisateur, device str
 	return versBoitiers + "/" + strconv.FormatInt(b, 10), nil
 }
 
-// cibleEquipement rend la page où mène la fiche de l'équipement archivé.
+// cibleEquipement returns the page the archived device's sheet leads to.
 func cibleEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, v string) (string, error) {
 	e := id(v)
 	if e == 0 {
@@ -120,9 +120,9 @@ func cibleEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, v str
 	return versBoitiers, nil
 }
 
-// connexionDe rend le paramètre c du terminal pour l'équipement e du
-// boîtier : son port console (« console1 »), sinon une adresse déclarée
-// sur le boîtier qui est la sienne (« ssh:192.0.2.12 ») ; "" sinon.
+// connexionDe returns the terminal's c parameter for device e of the box:
+// its console port ("console1"), otherwise an address declared on the
+// box that is its own ("ssh:192.0.2.12"); "" otherwise.
 func connexionDe(ctx context.Context, d *app.Deps, e, boitierID int64, port, adresse string) (string, error) {
 	if port != "" {
 		return port, nil
