@@ -215,7 +215,7 @@ func TestClassifyLinux(t *testing.T) {
 		{"systemctl restart ssh", Hard, ReasonNotInspection},
 		{"cat /etc/shadow", Hard, ReasonNotInspection},
 		{"ssh 10.0.0.3", Hard, ReasonNotInspection},
-		{"ls -la /etc", Approval, ReasonArguments},
+		{"ls -la /var/log", Approval, ReasonArguments},
 		{"find /etc -name x", Hard, ReasonNotInspection},
 		{"sed -n 1p /etc/hosts", Hard, ReasonNotInspection},
 

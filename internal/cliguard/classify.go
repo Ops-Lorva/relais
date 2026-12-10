@@ -1137,23 +1137,35 @@ func (m pathMode) accepts(args, positional []string) bool {
 	return !slices.ContainsFunc(positional, func(w string) bool { return !readablePath(w) })
 }
 
-// readableRoots: where an inspection command may read. A path elsewhere,
-// relative (it resolves against the session's home), not clean, with a
-// part starting with a dot, refused (refusedPath) or naming a process's
-// or the kernel's memory is not readable. A symbolic link under a root is
-// not resolved: it may lead elsewhere.
-var readableRoots = []string{"/var/log", "/etc", "/proc", "/sys", "/tmp"}
+// readableFiles: the only files outside /var/log an inspection command
+// may read. Under /proc and /sys, files of the kernel's state, never a
+// process's (its root, cwd or file descriptors reach any file); under
+// /etc, files that hold no secret: the system's name and version, the
+// host names and resolvers, the time zone. /tmp is not readable: a link
+// there cannot be checked.
+var readableFiles = []string{"/proc/meminfo", "/proc/loadavg", "/proc/cpuinfo", "/proc/uptime", "/proc/stat",
+	"/proc/version", "/proc/mounts", "/proc/net/dev", "/proc/net/route", "/proc/net/arp",
+	"/etc/os-release", "/etc/hostname", "/etc/hosts", "/etc/resolv.conf", "/etc/timezone", "/etc/issue"}
 
+// sysNetFile: /sys/class/net/<name>/{operstate,speed,carrier,address,mtu}.
+var sysNetFile = regexp.MustCompile(`^/sys/class/net/[A-Za-z0-9_][A-Za-z0-9_.:@-]{0,14}/(operstate|speed|carrier|address|mtu)$`)
+
+// readablePath: w is one of readableFiles, a network interface's state,
+// or /var/log or a path under it, absolute and clean, without a part
+// starting with a dot and not refused (refusedPath). The content of the
+// logs is scrubbed like any output. A symbolic link under /var/log is
+// not resolved: it may lead elsewhere.
 func readablePath(w string) bool {
 	if !strings.HasPrefix(w, "/") || path.Clean(w) != w || refusedPath(w) {
 		return false
 	}
-	for _, part := range strings.Split(w[1:], "/") {
-		if strings.HasPrefix(part, ".") || slices.Contains([]string{"environ", "kcore", "mem", "kmem"}, part) {
-			return false
-		}
+	if slices.Contains(readableFiles, w) || sysNetFile.MatchString(w) {
+		return true
 	}
-	return slices.ContainsFunc(readableRoots, func(r string) bool { return w == r || strings.HasPrefix(w, r+"/") })
+	if w != "/var/log" && !strings.HasPrefix(w, "/var/log/") {
+		return false
+	}
+	return !slices.ContainsFunc(strings.Split(w[1:], "/"), func(part string) bool { return strings.HasPrefix(part, ".") })
 }
 
 // inspection is a Linux command a line may run without a person in the

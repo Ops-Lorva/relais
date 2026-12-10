@@ -13,7 +13,7 @@ func TestLinuxAllowlist(t *testing.T) {
 		{"head -n 20 /var/log/syslog", Approval, ReasonFileRead},
 		{"tail -n 50 /var/log/syslog", Approval, ReasonFileRead},
 		{"grep -i error /var/log/syslog", Approval, ReasonFileRead},
-		{"ls -la /etc", Approval, ReasonArguments},
+		{"ls -la /var/log", Approval, ReasonArguments},
 		{"stat /etc/hosts", Approval, ReasonArguments},
 		{"wc -l /etc/hosts", Approval, ReasonArguments},
 		{"df -i", Approval, ReasonArguments},
@@ -200,8 +200,8 @@ func TestLinuxRefusedPaths(t *testing.T) {
 		})
 	}
 	checkLines(t, Linux, []lineCase{
-		{"cat /etc/passwd", Approval, ReasonFileRead},
-		{"ls /etc/ssl/certs", Approval, ReasonArguments},
+		{"cat /etc/hosts", Approval, ReasonFileRead},
+		{"ls /var/log/apt", Approval, ReasonArguments},
 	})
 }
 
@@ -239,10 +239,35 @@ func TestLinuxReadableRoots(t *testing.T) {
 		{"cat /var/log/syslog /etc/hosts", Approval, ReasonFileRead},
 		{"grep -i error /var/log/syslog", Approval, ReasonFileRead},
 		{"grep -e error /var/log/syslog", Approval, ReasonFileRead},
-		{"ls /tmp", Approval, ReasonArguments},
+		{"ls /tmp", Hard, ReasonNotInspection},
 		{"du -sh /var/log", Approval, ReasonArguments},
 		{"df -h /var", Hard, ReasonNotInspection},
 		{"df -h /var/log", Approval, ReasonArguments},
 		{"df -i", Approval, ReasonArguments},
+	})
+}
+
+// TestLinuxReadableFiles: under /proc, /sys and /etc only listed files
+// are readable (a process's root, cwd or file descriptors reach any
+// file); /var/log by regular names; /tmp not at all (a link there cannot
+// be checked).
+func TestLinuxReadableFiles(t *testing.T) {
+	for _, p := range []string{"/proc/meminfo", "/proc/loadavg", "/proc/cpuinfo", "/proc/uptime", "/proc/stat",
+		"/proc/version", "/proc/mounts", "/proc/net/dev", "/proc/net/route", "/proc/net/arp",
+		"/sys/class/net/eth0/operstate", "/sys/class/net/enp3s0/speed", "/sys/class/net/eth0/carrier",
+		"/sys/class/net/eth0/address", "/sys/class/net/eth0/mtu", "/etc/os-release", "/etc/hostname", "/etc/hosts",
+		"/etc/resolv.conf", "/etc/timezone", "/etc/issue", "/var/log/syslog", "/var/log/nginx/error.log"} {
+		checkLines(t, Linux, []lineCase{{"cat " + p, Approval, ReasonFileRead}})
+	}
+	for _, p := range []string{"/proc/1/root/root/x", "/proc/self/cwd/x", "/proc/1/fd/3", "/proc/self/fd/0", "/proc/net",
+		"/proc/sys/kernel/hostname", "/proc", "/sys/class/net/eth0/statistics/rx_bytes", "/sys/class/net/../x",
+		"/sys/kernel/x", "/sys", "/etc/passwd", "/etc/ssh/sshd_config", "/etc", "/etc/hosts.d/x", "/tmp", "/tmp/x",
+		"/var/log/.x", "/var/log/a/.b", "/var/lib/x", "/var"} {
+		checkLines(t, Linux, []lineCase{{"cat " + p, Hard, ReasonNotInspection}})
+	}
+	checkLines(t, Linux, []lineCase{
+		{"ls /var/log", Approval, ReasonArguments},
+		{"ls /etc", Hard, ReasonNotInspection},
+		{"ls /proc", Hard, ReasonNotInspection},
 	})
 }
