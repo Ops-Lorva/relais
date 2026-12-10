@@ -17,14 +17,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// pages rend un hub de test (voir banc) avec les pages montées.
+// pages returns a test hub (see banc) with the pages mounted.
 func pages(t *testing.T) (*app.Deps, *http.ServeMux) {
 	t.Helper()
 	d := banc(t)
 	mux := http.NewServeMux()
 	Register(mux, d)
-	// La carte « Mes notifications par mail » vit dans Mon compte ›
-	// Préférences (paquet utilisateurs) ; ici, seule.
+	// The "Mes notifications par mail" card lives in Mon compte ›
+	// Préférences (utilisateurs package); here, alone.
 	mux.HandleFunc("GET /test/preferences", func(w http.ResponseWriter, r *http.Request) {
 		c, err := CarteAbonnements(r, d)
 		if err != nil {
@@ -35,7 +35,7 @@ func pages(t *testing.T) (*app.Deps, *http.ServeMux) {
 	return d, mux
 }
 
-// avecEmail rend une copie de u avec son adresse, comme la session.
+// avecEmail returns a copy of u with its address, like the session.
 func avecEmail(u *app.Utilisateur) *app.Utilisateur {
 	c := *u
 	c.Email = strings.ToLower(u.Nom) + "@example.test"
@@ -49,7 +49,7 @@ func requete(mux *http.ServeMux, methode, chemin string, f url.Values, u *app.Ut
 	return requeteEn(mux, methode, chemin, f, u, "fr")
 }
 
-// requeteEn : requete pour un utilisateur dont le compte est en langue.
+// requeteEn: requete for a user whose account is in langue.
 func requeteEn(mux *http.ServeMux, methode, chemin string, f url.Values, u *app.Utilisateur, langue string) *httptest.ResponseRecorder {
 	var r *http.Request
 	if f != nil {
@@ -68,8 +68,8 @@ func formSMTP(hote, port, mdp string) url.Values {
 		"identifiant": {"relais"}, "mot_de_passe": {mdp}, "expediteur": {"relais@example.test"}}
 }
 
-// TestSMTPMotDePasseJamaisReaffiche : le mot de passe SMTP enregistré
-// n'apparaît jamais dans la page ; un champ vide le laisse inchangé.
+// TestSMTPMotDePasseJamaisReaffiche: the recorded SMTP password never
+// appears in the page; an empty field leaves it unchanged.
 func TestSMTPMotDePasseJamaisReaffiche(t *testing.T) {
 	d, mux := pages(t)
 	const mdp = "mot-de-passe-tres-secret"
@@ -102,8 +102,8 @@ func TestSMTPMotDePasseJamaisReaffiche(t *testing.T) {
 	}
 }
 
-// TestTestMailAffichesErreur : le mail de test part à l'adresse de l'admin
-// connecté ; un échec est affiché sur la page.
+// TestTestMailAffichesErreur: the test mail goes to the logged-in admin's
+// address; a failure is displayed on the page.
 func TestTestMailAffichesErreur(t *testing.T) {
 	d, mux := pages(t)
 	f := nouveauFauxSMTP(t, false)
@@ -133,8 +133,8 @@ func TestTestMailAffichesErreur(t *testing.T) {
 
 var reSecret = regexp.MustCompile(`data-secret>([0-9a-f]{64})<`)
 
-// TestWebhookSecretUneFois : le secret d'une cible json s'affiche à la
-// création seulement ; l'URL n'est jamais réaffichée.
+// TestWebhookSecretUneFois: a json target's secret is only displayed at
+// creation; the URL is never redisplayed.
 func TestWebhookSecretUneFois(t *testing.T) {
 	d, mux := pages(t)
 	const cible = "https://hooks.example.test/relais/jeton-secret"
@@ -166,7 +166,7 @@ func TestWebhookSecretUneFois(t *testing.T) {
 		t.Error("webhook absent de la page")
 	}
 
-	// Modification sans URL : l'URL reste, les événements changent.
+	// Modification without a URL: the URL stays, the events change.
 	id := strconv.FormatInt(ws[0].ID, 10)
 	w = requete(mux, "POST", "/settings/notifications/webhooks/"+id,
 		url.Values{"nom": {"Supervision"}, "langue": {"fr"}, "url": {""}, "evenements": {string(evenements.BoitierRevoque)}}, bruno)
@@ -198,8 +198,8 @@ func TestWebhookSecretUneFois(t *testing.T) {
 	}
 }
 
-// TestTesterWebhookPage : le bouton de test envoie à la cible et affiche
-// le résultat.
+// TestTesterWebhookPage: the test button sends to the target and displays
+// the result.
 func TestTesterWebhookPage(t *testing.T) {
 	d, mux := pages(t)
 	r, srv := nouveauRecepteur(t, http.StatusInternalServerError)
@@ -220,8 +220,8 @@ func TestTesterWebhookPage(t *testing.T) {
 	}
 }
 
-// TestAbonnementsTechnicien : un technicien ne voit et ne coche que les
-// événements de son audience.
+// TestAbonnementsTechnicien: a technician only sees and checks the events
+// of their audience.
 func TestAbonnementsTechnicien(t *testing.T) {
 	d, mux := pages(t)
 	b := requete(mux, "GET", "/test/preferences", nil, lea).Body.String()
@@ -252,8 +252,8 @@ func TestAbonnementsTechnicien(t *testing.T) {
 	}
 }
 
-// TestObligatoireNonDecochable : l'événement obligatoire est coché et
-// grisé, et reste actif même absent du formulaire.
+// TestObligatoireNonDecochable: the mandatory event is checked and greyed
+// out, and stays active even absent from the form.
 func TestObligatoireNonDecochable(t *testing.T) {
 	d, mux := pages(t)
 	b := requete(mux, "GET", "/test/preferences", nil, lea).Body.String()
@@ -274,7 +274,7 @@ func TestObligatoireNonDecochable(t *testing.T) {
 	}
 }
 
-// TestPagesAdminSeulement : un technicien n'atteint aucune route de
+// TestPagesAdminSeulement: a technician reaches no route of
 // /settings/notifications.
 func TestPagesAdminSeulement(t *testing.T) {
 	d, mux := pages(t)
@@ -305,8 +305,8 @@ func TestPagesAdminSeulement(t *testing.T) {
 	}
 }
 
-// TestEvenementsTraduits : chaque événement du catalogue a son libellé,
-// son sujet et son texte.
+// TestEvenementsTraduits: each event of the catalog has its label, its
+// subject and its text.
 func TestEvenementsTraduits(t *testing.T) {
 	for _, d := range evenements.Catalogue {
 		for _, cle := range []string{
@@ -321,8 +321,8 @@ func TestEvenementsTraduits(t *testing.T) {
 	}
 }
 
-// TestWebhookLangueDuCreateur : le formulaire ne propose plus de langue ;
-// la cible prend celle de son créateur, figée à la création.
+// TestWebhookLangueDuCreateur: the form no longer offers a language; the
+// target takes its creator's, frozen at creation.
 func TestWebhookLangueDuCreateur(t *testing.T) {
 	d, mux := pages(t)
 	if corps := requete(mux, "GET", "/settings/notifications", nil, bruno).Body.String(); strings.Contains(corps, `name="langue"`) {
@@ -339,8 +339,8 @@ func TestWebhookLangueDuCreateur(t *testing.T) {
 	}
 }
 
-// TestWebhookExistantGardeSaLangue : modifier une cible garde sa langue,
-// quelle que soit celle de l'admin ou le champ envoyé.
+// TestWebhookExistantGardeSaLangue: modifying a target keeps its
+// language, whatever the admin's or the field sent.
 func TestWebhookExistantGardeSaLangue(t *testing.T) {
 	d, mux := pages(t)
 	id, _, err := AjouterWebhook(context.Background(), d, bruno, Webhook{Nom: "Chat", Type: "discord", Langue: "en", Actif: true}, "https://discord.example.test/api/webhooks/1/x", "")
@@ -361,8 +361,8 @@ func TestWebhookExistantGardeSaLangue(t *testing.T) {
 	}
 }
 
-// TestWebhookFiche : les webhooks sont un tableau ; chaque cible a sa
-// fiche (cible, événements) et la création a sa page.
+// TestWebhookFiche: the webhooks are a table; each target has its sheet
+// (target, events) and creation has its page.
 func TestWebhookFiche(t *testing.T) {
 	d, mux := pages(t)
 	const cible = "https://hooks.example.test/relais/jeton-secret"
@@ -406,14 +406,14 @@ func TestWebhookFiche(t *testing.T) {
 			t.Errorf("technicienne %s : %d", p, w.Code)
 		}
 	}
-	// Un refus réaffiche la fiche, avec ce qui a été saisi.
+	// A refusal redisplays the sheet, with what was entered.
 	w := requete(mux, "POST", "/settings/notifications/webhooks", url.Values{"nom": {"Autre"}, "type": {"json"}, "url": {"http://x.example.test/"}}, bruno)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Nouveau webhook") || !strings.Contains(w.Body.String(), `value="Autre"`) {
 		t.Errorf("refus : %d", w.Code)
 	}
 }
 
-// TestWebhookSansLangue : ni la création ni la fiche ne proposent de langue.
+// TestWebhookSansLangue: neither the creation nor the sheet offer a language.
 func TestWebhookSansLangue(t *testing.T) {
 	d, mux := pages(t)
 	id := strconv.FormatInt(webhook(t, d, "Chat", "discord", "https://discord.example.test/api/webhooks/1/x", evenements.BoitierAppaire), 10)
@@ -424,8 +424,8 @@ func TestWebhookSansLangue(t *testing.T) {
 	}
 }
 
-// TestProfilNotificationsRedirige : l'ancienne page mène aux Préférences ;
-// enregistrer y ramène.
+// TestProfilNotificationsRedirige: the old page leads to Préférences;
+// saving brings back there.
 func TestProfilNotificationsRedirige(t *testing.T) {
 	_, mux := pages(t)
 	w := requete(mux, "GET", "/profile/notifications", nil, lea)

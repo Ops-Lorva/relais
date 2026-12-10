@@ -19,25 +19,25 @@ import (
 )
 
 const (
-	// periodeOuvrier : l'ouvrier regarde la file à chaque ajout et au
-	// moins toutes les 5 s.
+	// periodeOuvrier: the worker looks at the queue at each addition and at
+	// least every 5 s.
 	periodeOuvrier = 5 * time.Second
-	// envoisParalleles borne les envois simultanés : une cible lente n'en
-	// occupe qu'un.
+	// envoisParalleles bounds the simultaneous sendings: a slow target only
+	// occupies one.
 	envoisParalleles = 4
-	// essaisMax : au-delà, l'envoi est abandonné.
+	// essaisMax: beyond it, the sending is abandoned.
 	essaisMax = 8
-	// delaiEnvoi borne un envoi de la file.
+	// delaiEnvoi bounds a sending of the queue.
 	delaiEnvoi = 30 * time.Second
-	// attenteHorsLigne : boitier.hors_ligne n'est envoyé que si le boîtier
-	// n'est pas revenu entre-temps.
+	// attenteHorsLigne: boitier.hors_ligne is only sent if the box has not
+	// come back in the meantime.
 	attenteHorsLigne = 2 * time.Minute
-	// lotOuvrier borne les envois lus par passage.
+	// lotOuvrier bounds the sendings read per pass.
 	lotOuvrier = 64
 )
 
-// delaiReessai rend l'attente avant l'essai suivant le n-ième échec :
-// 30 s × 2ⁿ⁻¹, plafonnée à 1 h.
+// delaiReessai returns the wait before the attempt following the n-th
+// failure: 30 s × 2ⁿ⁻¹, capped at 1 h.
 func delaiReessai(n int) time.Duration {
 	d := 30 * time.Second
 	for i := 1; i < n && d < time.Hour; i++ {
@@ -46,18 +46,18 @@ func delaiReessai(n int) time.Duration {
 	return min(d, time.Hour)
 }
 
-// charge est le contenu scellé d'un envoi.
+// charge is the sealed content of a sending.
 type charge struct {
-	A         string `json:"a,omitempty"` // mail : adresse
+	A         string `json:"a,omitempty"` // mail: address
 	Sujet     string `json:"sujet,omitempty"`
 	Texte     string `json:"texte,omitempty"`
-	HTML      string `json:"html,omitempty"` // mail : version mise en forme
+	HTML      string `json:"html,omitempty"` // mail: formatted version
 	WebhookID int64  `json:"webhook,omitempty"`
-	Corps     []byte `json:"corps,omitempty"` // webhook : corps à poster
+	Corps     []byte `json:"corps,omitempty"` // webhook: body to post
 }
 
-// service tient la file d'envois d'un hub : abonnement au bus, mise en
-// file, ouvrier.
+// service holds a hub's sending queue: subscription to the bus, queueing,
+// worker.
 type service struct {
 	d              *app.Deps
 	maintenant     func() time.Time
@@ -67,7 +67,7 @@ type service struct {
 	places   chan struct{}
 	enCours  sync.WaitGroup
 	mu       sync.Mutex
-	attentes map[int64]bool // envois en cours d'envoi
+	attentes map[int64]bool // sendings in progress
 }
 
 func nouveauService(d *app.Deps) *service {
@@ -81,8 +81,8 @@ func nouveauService(d *app.Deps) *service {
 	}
 }
 
-// services relie chaque hub démarré à son service, pour que les fonctions
-// du paquet réveillent son ouvrier.
+// services links each started hub to its service, so that the package's
+// functions wake up its worker.
 var (
 	servicesMu sync.Mutex
 	services   = map[*app.Deps]*service{}
@@ -94,7 +94,8 @@ func serviceDe(d *app.Deps) *service {
 	return services[d]
 }
 
-// reveiller signale à l'ouvrier qu'un envoi attend ; ne bloque jamais.
+// reveiller signals to the worker that a sending is waiting; never
+// blocks.
 func (s *service) reveiller() {
 	if s == nil {
 		return
@@ -105,7 +106,7 @@ func (s *service) reveiller() {
 	}
 }
 
-// mettreEnFile ajoute un envoi, charge scellée, à faire tout de suite.
+// mettreEnFile adds a sending, sealed payload, to be done at once.
 func mettreEnFile(ctx context.Context, d *app.Deps, quand time.Time, canal, cibleEnvoi, evenement string, c charge) error {
 	b, err := json.Marshal(c)
 	if err != nil {
@@ -123,13 +124,14 @@ func mettreEnFile(ctx context.Context, d *app.Deps, quand time.Time, canal, cibl
 	return nil
 }
 
-// mettreEnFileMail met en file un mail pour l'utilisateur dest.
+// mettreEnFileMail queues a mail for user dest.
 func (s *service) mettreEnFileMail(ctx context.Context, dest destinataire, evenement, sujet, texte, miseEnForme string) error {
 	return mettreEnFile(ctx, s.d, s.maintenant(), "mail", "utilisateur:"+strconv.FormatInt(dest.id, 10), evenement,
 		charge{A: dest.email, Sujet: sujet, Texte: texte, HTML: miseEnForme})
 }
 
-// contexteEvenement lit les noms du boîtier, de son site et du sujet.
+// contexteEvenement reads the names of the box, of its site and of the
+// subject.
 func (s *service) contexteEvenement(ctx context.Context, e evenements.Evenement) (boitier, site, sujet string, err error) {
 	if e.BoitierID != nil {
 		err = s.d.DB.QueryRowContext(ctx, `SELECT b.nom, IFNULL(s.nom, '') FROM boitiers b LEFT JOIN sites s ON s.id = b.site_id WHERE b.id = ?`,
@@ -147,8 +149,8 @@ func (s *service) contexteEvenement(ctx context.Context, e evenements.Evenement)
 	return boitier, site, sujet, nil
 }
 
-// mettreEnFileWebhook met en file l'événement pour la cible id, rédigé
-// dans sa langue.
+// mettreEnFileWebhook queues the event for target id, written in its
+// language.
 func (s *service) mettreEnFileWebhook(ctx context.Context, id int64, e evenements.Evenement) error {
 	c, err := lireCible(ctx, s.d, id)
 	if err != nil {
@@ -179,8 +181,8 @@ func (s *service) mettreEnFileWebhook(ctx context.Context, id int64, e evenement
 		charge{WebhookID: id, Corps: corpsWebhook(c.Type, j, k)})
 }
 
-// recevoir traite un événement du bus : boitier.hors_ligne attend son
-// délai, le reste est mis en file tout de suite.
+// recevoir handles an event from the bus: boitier.hors_ligne waits for
+// its delay, the rest is queued at once.
 func (s *service) recevoir(ctx context.Context, e evenements.Evenement) error {
 	if e.Type == evenements.BoitierHorsLigne && e.BoitierID != nil && s.delaiHorsLigne > 0 {
 		id := *e.BoitierID
@@ -197,9 +199,9 @@ func (s *service) recevoir(ctx context.Context, e evenements.Evenement) error {
 	return s.distribuer(ctx, e)
 }
 
-// distribuer met l'événement en file pour chaque destinataire (si le mail
-// est configuré) et chaque cible abonnée. Un événement hors catalogue
-// (interne) n'est jamais notifié.
+// distribuer queues the event for each recipient (if mail is configured)
+// and each subscribed target. An event outside the catalog (internal) is
+// never notified.
 func (s *service) distribuer(ctx context.Context, e evenements.Evenement) error {
 	if _, ok := evenements.Definir(e.Type); !ok {
 		return nil
@@ -237,7 +239,7 @@ func (s *service) distribuer(ctx context.Context, e evenements.Evenement) error 
 	return errors.Join(errs...)
 }
 
-// boucle fait tourner l'ouvrier jusqu'à la fin de ctx.
+// boucle runs the worker until the end of ctx.
 func (s *service) boucle(ctx context.Context) {
 	t := time.NewTicker(periodeOuvrier)
 	defer t.Stop()
@@ -252,7 +254,7 @@ func (s *service) boucle(ctx context.Context) {
 	}
 }
 
-// envoi est une ligne de la file.
+// envoi is a row of the queue.
 type envoi struct {
 	id                int64
 	canal, cible, evt string
@@ -260,8 +262,8 @@ type envoi struct {
 	essais            int
 }
 
-// traiter lance les envois dus, dans la limite des places libres, sans
-// attendre leur fin.
+// traiter launches the due sendings, within the limit of free slots,
+// without waiting for their end.
 func (s *service) traiter(ctx context.Context) {
 	rows, err := s.d.DB.QueryContext(ctx, `SELECT id, canal, cible, IFNULL(evenement, ''), charge, essais FROM envois
 		WHERE envoye_le IS NULL AND abandonne_le IS NULL AND prochain_le <= ? ORDER BY prochain_le, id LIMIT ?`,
@@ -292,7 +294,7 @@ func (s *service) traiter(ctx context.Context) {
 		select {
 		case s.places <- struct{}{}:
 		default:
-			return // tout est occupé : la fin d'un envoi réveillera l'ouvrier
+			return // all busy: the end of a sending will wake up the worker
 		}
 		s.mu.Lock()
 		s.attentes[e.id] = true
@@ -310,10 +312,10 @@ func (s *service) traiter(ctx context.Context) {
 	}
 }
 
-// attendre attend la fin des envois lancés.
+// attendre waits for the end of the launched sendings.
 func (s *service) attendre() { s.enCours.Wait() }
 
-// executer fait un envoi et note son issue.
+// executer does a sending and records its outcome.
 func (s *service) executer(ctx context.Context, e envoi) {
 	err := s.envoyer(ctx, e)
 	maintenant := s.maintenant()
@@ -339,7 +341,8 @@ func (s *service) executer(ctx context.Context, e envoi) {
 	}
 }
 
-// envoyer ouvre la charge et la remet au serveur de mail ou à la cible.
+// envoyer opens the payload and hands it to the mail server or to the
+// target.
 func (s *service) envoyer(ctx context.Context, e envoi) error {
 	b, err := s.d.Cles.Ouvrir(e.scellee)
 	if err != nil {

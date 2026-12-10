@@ -11,8 +11,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
-// destinatairesDe rend les ids des utilisateurs à qui l'événement est
-// envoyé par mail.
+// destinatairesDe returns the ids of the users the event is sent to by
+// mail.
 func destinatairesDe(t *testing.T, s *service, e evenements.Evenement) []int64 {
 	t.Helper()
 	ds, err := s.destinataires(context.Background(), e)
@@ -27,8 +27,8 @@ func destinatairesDe(t *testing.T, s *service, e evenements.Evenement) []int64 {
 	return ids
 }
 
-// TestTechnicienAutreSite : un événement de site ne va qu'aux admins et
-// aux techniciens qui voient le site courant du boîtier.
+// TestTechnicienAutreSite: a site event only goes to the admins and to
+// the technicians who see the box's current site.
 func TestTechnicienAutreSite(t *testing.T) {
 	d := banc(t)
 	s := nouveauService(d)
@@ -37,13 +37,13 @@ func TestTechnicienAutreSite(t *testing.T) {
 	if ids := destinatairesDe(t, s, e); !slices.Equal(ids, []int64{1, 2}) {
 		t.Errorf("Relais-04 (Clinique Nord) : %v", ids)
 	}
-	// Le boîtier change de site : c'est le site courant qui compte.
+	// The box changes site: the current site is what counts.
 	d.DB.Exec(`UPDATE boitiers SET site_id = 2 WHERE id = 4`)
 	if ids := destinatairesDe(t, s, e); !slices.Equal(ids, []int64{1, 3}) {
 		t.Errorf("Relais-04 (Cabinet Est) : %v", ids)
 	}
-	// Un événement d'admin ne va jamais à un technicien ; un désactivé ne
-	// reçoit rien.
+	// An admin event never goes to a technician; a disabled one receives
+	// nothing.
 	if ids := destinatairesDe(t, s, evenements.Evenement{Type: evenements.BoitierAppaire, BoitierID: &b}); !slices.Equal(ids, []int64{1}) {
 		t.Errorf("appairage : %v", ids)
 	}
@@ -51,7 +51,7 @@ func TestTechnicienAutreSite(t *testing.T) {
 	if ids := destinatairesDe(t, s, e); !slices.Equal(ids, []int64{1}) {
 		t.Errorf("Marc désactivé : %v", ids)
 	}
-	// Par mail : Léa ne reçoit rien pour Relais-02.
+	// By mail: Léa receives nothing for Relais-02.
 	f := nouveauFauxSMTP(t, false)
 	configurerSMTP(t, d, f)
 	b2 := int64(2)
@@ -66,8 +66,8 @@ func TestTechnicienAutreSite(t *testing.T) {
 	}
 }
 
-// TestSecuriteObligatoire : compte.securite va au seul sujet, même
-// décoché ; il ne se décoche pas.
+// TestSecuriteObligatoire: compte.securite only goes to the subject, even
+// unchecked; it cannot be unchecked.
 func TestSecuriteObligatoire(t *testing.T) {
 	d := banc(t)
 	s := nouveauService(d)
@@ -94,7 +94,7 @@ func TestSecuriteObligatoire(t *testing.T) {
 			t.Errorf("%s proposé à une technicienne", a.Type)
 		}
 	}
-	// Léa a tout décoché : plus rien d'autre.
+	// Léa has unchecked everything: nothing else any more.
 	b := int64(4)
 	if ids := destinatairesDe(t, s, evenements.Evenement{Type: evenements.BoitierTechnicien, BoitierID: &b}); slices.Contains(ids, 2) {
 		t.Errorf("Léa reçoit encore : %v", ids)
@@ -104,8 +104,8 @@ func TestSecuriteObligatoire(t *testing.T) {
 	}
 }
 
-// TestHorsLigneRetabli : boitier.hors_ligne attend ; rien ne part si le
-// boîtier est revenu entre-temps.
+// TestHorsLigneRetabli: boitier.hors_ligne waits; nothing goes out if the
+// box has come back in the meantime.
 func TestHorsLigneRetabli(t *testing.T) {
 	d := banc(t)
 	configurerSMTP(t, d, nouveauFauxSMTP(t, false))
@@ -132,8 +132,8 @@ func TestHorsLigneRetabli(t *testing.T) {
 	attendreQue(t, func() bool { return compter(t, d, `SELECT COUNT(*) FROM envois WHERE cible = 'utilisateur:1'`) == 1 })
 }
 
-// TestParDefaut : sans choix, les abonnements suivent le catalogue ; les
-// messages sont dans la langue de chaque destinataire.
+// TestParDefaut: without a choice, the subscriptions follow the catalog;
+// the messages are in each recipient's language.
 func TestParDefaut(t *testing.T) {
 	d := banc(t)
 	s := nouveauService(d)
@@ -162,9 +162,9 @@ func TestParDefaut(t *testing.T) {
 	}
 }
 
-// TestEvenementsInternes : utilisateur.droits et utilisateur.cle_retiree
-// ne partent jamais, ni par mail ni par webhook, même inscrits à la main
-// dans une cible.
+// TestEvenementsInternes: utilisateur.droits and utilisateur.cle_retiree
+// never go out, neither by mail nor by webhook, even entered by hand in a
+// target.
 func TestEvenementsInternes(t *testing.T) {
 	d := banc(t)
 	s := nouveauService(d)
@@ -186,10 +186,10 @@ func TestEvenementsInternes(t *testing.T) {
 	}
 }
 
-// TestDestinatairesParGroupe : Marc (Cabinet Est) reçoit l'événement d'un
-// boîtier de la Clinique Nord quand un groupe lui ouvre ce site ; Léa,
-// qui l'a en direct et par groupe, n'est comptée qu'une fois ; le groupe
-// archivé, Marc ne reçoit plus rien.
+// TestDestinatairesParGroupe: Marc (Cabinet Est) receives the event of a
+// Clinique Nord box when a group opens that site to him; Léa, who has it
+// directly and through a group, is only counted once; with the group
+// archived, Marc no longer receives anything.
 func TestDestinatairesParGroupe(t *testing.T) {
 	d := banc(t)
 	s := nouveauService(d)

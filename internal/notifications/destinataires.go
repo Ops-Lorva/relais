@@ -12,20 +12,20 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
-// Abonnement est le choix d'un utilisateur pour un type d'événement.
+// Abonnement is a user's choice for an event type.
 type Abonnement struct {
 	Type        evenements.Type
 	Actif       bool
-	Obligatoire bool // compte.securite : toujours coché
+	Obligatoire bool // compte.securite: always checked
 }
 
-// permis dit si un utilisateur de ce rôle peut recevoir l'événement.
+// permis says whether a user of this role can receive the event.
 func permis(def evenements.Definition, admin bool) bool {
 	return def.Audience&(evenements.AudienceSite|evenements.AudienceCompte) != 0 ||
 		def.Audience&evenements.AudienceAdmin != 0 && admin
 }
 
-// choix rend les abonnements enregistrés de l'utilisateur.
+// choix returns the user's recorded subscriptions.
 func choix(ctx context.Context, d *app.Deps, utilisateurID int64) (map[evenements.Type]bool, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT evenement, actif FROM abonnements WHERE utilisateur_id = ?`, utilisateurID)
 	if err != nil {
@@ -44,8 +44,8 @@ func choix(ctx context.Context, d *app.Deps, utilisateurID int64) (map[evenement
 	return m, rows.Err()
 }
 
-// Abonnements rend, dans l'ordre du catalogue, les événements permis au
-// rôle de u, cochés selon son choix ou, à défaut, le catalogue.
+// Abonnements returns, in catalog order, the events allowed to u's role,
+// checked according to their choice or, failing that, the catalog.
 func Abonnements(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]Abonnement, error) {
 	m, err := choix(ctx, d, u.ID)
 	if err != nil {
@@ -65,9 +65,9 @@ func Abonnements(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]Abonne
 	return l, nil
 }
 
-// EcrireAbonnements enregistre les choix de u : les événements permis
-// présents dans actifs sont cochés, les autres passent actif = 0 ; un
-// événement obligatoire reste coché.
+// EcrireAbonnements records u's choices: the allowed events present in
+// actifs are checked, the others go to actif = 0; a mandatory event stays
+// checked.
 func EcrireAbonnements(ctx context.Context, d *app.Deps, u *app.Utilisateur, actifs []evenements.Type) error {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -89,16 +89,16 @@ func EcrireAbonnements(ctx context.Context, d *app.Deps, u *app.Utilisateur, act
 	return tx.Commit()
 }
 
-// destinataire est un utilisateur à prévenir par mail.
+// destinataire is a user to notify by mail.
 type destinataire struct {
 	id                 int64
 	email, nom, langue string
 }
 
-// destinataires rend les utilisateurs à prévenir de e : ceux de son
-// audience (pour un événement de site, ceux qui voient le site courant du
-// boîtier), actifs, abonnés ou, sans choix, abonnés par défaut. Le sujet
-// d'un événement obligatoire est toujours prévenu.
+// destinataires returns the users to notify of e: those of its audience
+// (for a site event, those who see the box's current site), active,
+// subscribed or, without a choice, subscribed by default. The subject of
+// a mandatory event is always notified.
 func (s *service) destinataires(ctx context.Context, e evenements.Evenement) ([]destinataire, error) {
 	def, ok := evenements.Definir(e.Type)
 	if !ok {

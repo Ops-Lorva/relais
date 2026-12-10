@@ -1,7 +1,7 @@
-// Package notifications envoie par mail et par webhook les événements du
-// hub et les invitations. Les envois passent par une file persistée,
-// charge scellée, qu'un ouvrier vide avec réessais : une cible en panne ne
-// retarde ni les autres, ni l'émetteur de l'événement.
+// Package notifications sends the hub's events and the invitations by
+// mail and by webhook. The sendings go through a persisted queue, sealed
+// payload, that a worker empties with retries: a broken target delays
+// neither the others nor the event's emitter.
 package notifications
 
 import (
@@ -22,9 +22,9 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// Demarrer abonne les notifications au bus d'événements et lance l'ouvrier
-// des envois, jusqu'à la fin de ctx. Les envois laissés en attente par un
-// arrêt du hub repartent.
+// Demarrer subscribes the notifications to the event bus and starts the
+// sendings' worker, until the end of ctx. The sendings left pending by a
+// hub stop go out again.
 func Demarrer(ctx context.Context, d *app.Deps) {
 	s := nouveauService(d)
 	servicesMu.Lock()
@@ -48,12 +48,12 @@ func Demarrer(ctx context.Context, d *app.Deps) {
 	}()
 }
 
-// Register monte les pages des notifications.
+// Register mounts the notifications pages.
 func Register(mux *http.ServeMux, d *app.Deps) { monterPages(mux, d) }
 
-// EnvoyerInvitation met en file le lien d'invitation pour l'utilisateur,
-// dans sa langue ; envoyee est faux si aucun mail n'est configuré (le lien
-// est alors à transmettre à la main).
+// EnvoyerInvitation queues the invitation link for the user, in their
+// language; envoyee is false if no mail is configured (the link is then
+// to be passed on by hand).
 func EnvoyerInvitation(ctx context.Context, d *app.Deps, utilisateurID int64, lien string) (envoyee bool, err error) {
 	if !SMTPConfigure(ctx, d) {
 		return false, nil

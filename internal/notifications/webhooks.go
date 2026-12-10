@@ -25,28 +25,28 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// delaiTestWebhook borne l'envoi direct d'un webhook de test.
+// delaiTestWebhook bounds the direct sending of a test webhook.
 const delaiTestWebhook = 10 * time.Second
 
-// typesWebhook sont les sortes de cibles prises en charge.
+// typesWebhook are the supported kinds of targets.
 var typesWebhook = []string{"discord", "slack", "json"}
 
-// clientWebhooks envoie les webhooks ; remplacé par les tests pour faire
-// confiance à un certificat de test.
+// clientWebhooks sends the webhooks; replaced by the tests to trust a
+// test certificate.
 var clientWebhooks = &http.Client{}
 
 var (
-	// ErrWebhook signale une cible refusée (nom, type, langue, événements).
+	// ErrWebhook signals a refused target (name, type, language, events).
 	ErrWebhook = errors.New("notifications: webhook invalide")
-	// ErrURLWebhook signale une URL refusée : https exigé, http admis pour
-	// une cible json sur une adresse privée seulement.
+	// ErrURLWebhook signals a refused URL: https required, http allowed for a
+	// json target on a private address only.
 	ErrURLWebhook = errors.New("notifications: URL de webhook refusée")
-	// ErrWebhookInconnu : aucune cible de cet identifiant.
+	// ErrWebhookInconnu: no target with this identifier.
 	ErrWebhookInconnu = errors.New("notifications: webhook inconnu")
 )
 
-// Webhook est une cible de webhook, sans son URL ni son secret, qui ne
-// sont jamais relus en clair hors de l'envoi.
+// Webhook is a webhook target, without its URL or its secret, which are
+// never read back in clear outside the sending.
 type Webhook struct {
 	ID         int64
 	Nom        string
@@ -74,8 +74,8 @@ func (w *Webhook) valider() error {
 	return nil
 }
 
-// validerURL accepte une URL https, ou http vers une adresse IP privée
-// pour une cible json.
+// validerURL accepts an https URL, or http to a private IP address for a
+// json target.
 func validerURL(typ, brute string) error {
 	u, err := url.Parse(brute)
 	if err != nil || u.Host == "" || u.User != nil {
@@ -111,7 +111,7 @@ func separer(s string) []evenements.Type {
 	return ts
 }
 
-// ListerWebhooks rend toutes les cibles, actives d'abord, puis par nom.
+// ListerWebhooks returns all the targets, active first, then by name.
 func ListerWebhooks(ctx context.Context, d *app.Deps) ([]Webhook, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, type, langue, evenements, actif FROM webhooks ORDER BY actif DESC, nom COLLATE NOCASE, id`)
 	if err != nil {
@@ -131,16 +131,16 @@ func ListerWebhooks(ctx context.Context, d *app.Deps) ([]Webhook, error) {
 	return ws, rows.Err()
 }
 
-// NouveauSecret tire un secret de signature : 32 octets en hexadécimal.
+// NouveauSecret draws a signing secret: 32 bytes in hexadecimal.
 func NouveauSecret() string {
 	b := make([]byte, 32)
 	rand.Read(b)
 	return hex.EncodeToString(b)
 }
 
-// AjouterWebhook enregistre une cible, URL et secret scellés, et
-// l'inscrit au journal. Pour une cible json sans secret, un secret est
-// tiré ; il est rendu ici, une seule fois.
+// AjouterWebhook records a target, URL and secret sealed, and writes it to
+// the log. For a json target without a secret, a secret is drawn; it is
+// returned here, only once.
 func AjouterWebhook(ctx context.Context, d *app.Deps, u *app.Utilisateur, w Webhook, urlCible, secret string) (int64, string, error) {
 	if err := w.valider(); err != nil {
 		return 0, "", err
@@ -181,9 +181,9 @@ func AjouterWebhook(ctx context.Context, d *app.Deps, u *app.Utilisateur, w Webh
 	return id, secret, nil
 }
 
-// ModifierWebhook change le nom et les événements d'une cible ; une URL ou
-// un secret vide reste inchangé. Le type et la langue (celle du créateur,
-// figée à la création) ne changent pas : w.Langue est ignoré.
+// ModifierWebhook changes a target's name and events; an empty URL or
+// secret stays unchanged. The type and the language (the creator's,
+// frozen at creation) do not change: w.Langue is ignored.
 func ModifierWebhook(ctx context.Context, d *app.Deps, u *app.Utilisateur, w Webhook, urlCible, secret string) error {
 	var typ string
 	err := d.DB.QueryRowContext(ctx, `SELECT type, langue FROM webhooks WHERE id = ?`, w.ID).Scan(&typ, &w.Langue)
@@ -234,12 +234,13 @@ func ModifierWebhook(ctx context.Context, d *app.Deps, u *app.Utilisateur, w Web
 	return nil
 }
 
-// DesactiverWebhook arrête les envois vers une cible, sans rien effacer.
+// DesactiverWebhook stops the sendings to a target, without erasing
+// anything.
 func DesactiverWebhook(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) error {
 	return activer(ctx, d, u, id, false)
 }
 
-// ReactiverWebhook reprend les envois vers une cible désactivée.
+// ReactiverWebhook resumes the sendings to a disabled target.
 func ReactiverWebhook(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) error {
 	return activer(ctx, d, u, id, true)
 }
@@ -263,13 +264,13 @@ func activer(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, act
 	return nil
 }
 
-// cible est une cible de webhook prête à l'envoi : URL et secret ouverts.
+// cible is a webhook target ready for sending: URL and secret opened.
 type cible struct {
 	Webhook
 	url, secret string
 }
 
-// lireCible rend la cible id avec son URL et son secret déchiffrés.
+// lireCible returns target id with its URL and its secret decrypted.
 func lireCible(ctx context.Context, d *app.Deps, id int64) (cible, error) {
 	var c cible
 	var urlScellee, secretScelle []byte
@@ -297,7 +298,7 @@ func lireCible(ctx context.Context, d *app.Deps, id int64) (cible, error) {
 	return c, nil
 }
 
-// corpsJSON est la charge d'un webhook json générique.
+// corpsJSON is the payload of a generic json webhook.
 type corpsJSON struct {
 	Evenement   string            `json:"evenement"`
 	Quand       string            `json:"quand"`
@@ -309,8 +310,8 @@ type corpsJSON struct {
 	Texte       string            `json:"texte"`
 }
 
-// carte est un message à présenter : ce qu'une cible Discord ou Slack
-// affiche en titre, phrase, champs et lien.
+// carte is a message to present: what a Discord or Slack target displays
+// as title, sentence, fields and link.
 type carte struct {
 	Titre, Phrase string
 	Details       []Detail
@@ -319,7 +320,7 @@ type carte struct {
 	Ton           int
 }
 
-// couper borne s à n caractères.
+// couper bounds s to n characters.
 func couper(s string, n int) string {
 	if r := []rune(s); len(r) > n {
 		return string(r[:n-1]) + "…"
@@ -327,8 +328,8 @@ func couper(s string, n int) string {
 	return s
 }
 
-// corpsWebhook rend le corps à poster à une cible du type donné : une
-// carte pour Discord et Slack, la charge j pour une cible json.
+// corpsWebhook returns the body to post to a target of the given type: a
+// card for Discord and Slack, payload j for a json target.
 func corpsWebhook(typ string, j corpsJSON, k carte) []byte {
 	var v any
 	switch typ {
@@ -355,7 +356,7 @@ func corpsWebhook(typ string, j corpsJSON, k carte) []byte {
 		}
 		v = map[string]any{"embeds": []any{e}}
 	case "slack":
-		// text : ce que montre la notification ; blocks : le message.
+		// text: what the notification shows; blocks: the message.
 		blocs := []any{map[string]any{"type": "header", "text": map[string]any{"type": "plain_text", "text": couper(k.Titre, 150)}}}
 		if k.Phrase != "" && k.Phrase != k.Titre {
 			blocs = append(blocs, map[string]any{"type": "section", "text": map[string]any{"type": "plain_text", "text": couper(k.Phrase, 3000)}})
@@ -382,9 +383,8 @@ func corpsWebhook(typ string, j corpsJSON, k carte) []byte {
 	return b
 }
 
-// poster envoie corps à la cible ; pour une cible json, signe
-// timestamp + "." + corps par HMAC-SHA256. Une réponse hors 2xx est une
-// erreur.
+// poster sends corps to the target; for a json target, signs timestamp +
+// "." + corps with HMAC-SHA256. A response outside 2xx is an error.
 func poster(ctx context.Context, c cible, corps []byte) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, bytes.NewReader(corps))
 	if err != nil {
@@ -401,7 +401,8 @@ func poster(ctx context.Context, c cible, corps []byte) error {
 	}
 	res, err := clientWebhooks.Do(req)
 	if err != nil {
-		// L'URL (jeton Discord ou Slack compris) ne sort pas dans l'erreur.
+		// The URL (Discord or Slack token included) does not come out in the
+		// error.
 		var ue *url.Error
 		if errors.As(err, &ue) {
 			return fmt.Errorf("notifications: webhook %d : %w", c.ID, ue.Err)
@@ -416,8 +417,8 @@ func poster(ctx context.Context, c cible, corps []byte) error {
 	return nil
 }
 
-// TesterWebhook envoie directement, hors file, un message de test à la
-// cible, dans sa langue ; 10 s au plus.
+// TesterWebhook sends directly, outside the queue, a test message to the
+// target, in its language; 10 s at most.
 func TesterWebhook(ctx context.Context, d *app.Deps, id int64) error {
 	c, err := lireCible(ctx, d, id)
 	if err != nil {

@@ -22,9 +22,9 @@ var (
 	marc  = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{2}}
 )
 
-// banc prépare un hub : Bruno (admin, fr), Léa (technicienne du site 1,
-// es), Marc (technicien du site 2, en) ; Relais-04 sur Clinique Nord (1),
-// Relais-02 sur Cabinet Est (2).
+// banc prepares a hub: Bruno (admin, fr), Léa (technician of site 1, es),
+// Marc (technician of site 2, en); Relais-04 on Clinique Nord (1),
+// Relais-02 on Cabinet Est (2).
 func banc(t *testing.T) *app.Deps {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -45,7 +45,7 @@ func banc(t *testing.T) *app.Deps {
 	return d
 }
 
-// horloge est une heure de test qu'on avance à la main.
+// horloge is a test time advanced by hand.
 type horloge struct {
 	mu sync.Mutex
 	t  time.Time
@@ -63,8 +63,8 @@ func (h *horloge) avancer(d time.Duration) {
 	h.mu.Unlock()
 }
 
-// recepteur est un webhook de test : il note les corps reçus et répond
-// code.
+// recepteur is a test webhook: it records the bodies received and
+// answers code.
 type recepteur struct {
 	mu     sync.Mutex
 	corps  [][]byte
@@ -128,8 +128,8 @@ func compter(t *testing.T, d *app.Deps, q string, args ...any) int {
 	return n
 }
 
-// TestRepriseApresRedemarrage : un envoi mis en file sans ouvrier (hub
-// arrêté) part au démarrage suivant.
+// TestRepriseApresRedemarrage: a sending queued without a worker (hub
+// stopped) goes out at the next start.
 func TestRepriseApresRedemarrage(t *testing.T) {
 	d := banc(t)
 	r, srv := nouveauRecepteur(t, 200)
@@ -148,8 +148,8 @@ func TestRepriseApresRedemarrage(t *testing.T) {
 	attendreQue(t, func() bool { return compter(t, d, `SELECT COUNT(*) FROM envois WHERE envoye_le IS NOT NULL`) == 1 })
 }
 
-// TestReessaisEtAbandon : un échec replanifie à 30 s × 2ⁿ (plafond 1 h) ;
-// après 8 essais, l'envoi est abandonné et journalisé.
+// TestReessaisEtAbandon: a failure reschedules at 30 s × 2ⁿ (cap 1 h);
+// after 8 attempts, the sending is abandoned and logged.
 func TestReessaisEtAbandon(t *testing.T) {
 	d := banc(t)
 	r, srv := nouveauRecepteur(t, 500)
@@ -171,7 +171,7 @@ func TestReessaisEtAbandon(t *testing.T) {
 		if essais != int64(i+1) || time.Unix(prochain, 0).Sub(h.maintenant()) != attendu || erreur == "" {
 			t.Fatalf("essai %d : essais %d, délai %v (attendu %v), erreur %q", i+1, essais, time.Unix(prochain, 0).Sub(h.maintenant()), attendu, erreur)
 		}
-		// Pas encore l'heure : rien ne part.
+		// Not time yet: nothing goes out.
 		s.traiter(ctx)
 		s.attendre()
 		if r.nombre() != i+1 {
@@ -198,7 +198,8 @@ func TestReessaisEtAbandon(t *testing.T) {
 	}
 }
 
-// TestChargeScellee : le lien d'invitation n'est jamais en clair en base.
+// TestChargeScellee: the invitation link is never in clear in the
+// database.
 func TestChargeScellee(t *testing.T) {
 	d := banc(t)
 	configurerSMTP(t, d, nouveauFauxSMTP(t, false))
@@ -220,9 +221,9 @@ func TestChargeScellee(t *testing.T) {
 	}
 }
 
-// TestCibleEnPanneNeBloquePas : un webhook qui ne répond pas n'empêche ni
-// un autre d'être servi en moins d'une seconde, ni Publier de rendre la
-// main.
+// TestCibleEnPanneNeBloquePas: a webhook that does not answer prevents
+// neither another from being served in less than a second, nor Publier
+// from returning.
 func TestCibleEnPanneNeBloquePas(t *testing.T) {
 	d := banc(t)
 	libere := make(chan struct{})

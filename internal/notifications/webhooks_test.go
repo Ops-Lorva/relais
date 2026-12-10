@@ -18,8 +18,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
-// recepteurTLS est un récepteur servi en HTTPS ; le client des webhooks
-// fait confiance à son certificat le temps du test.
+// recepteurTLS is a receiver served over HTTPS; the webhooks' client
+// trusts its certificate for the duration of the test.
 func recepteurTLS(t *testing.T) (*recepteur, *httptest.Server) {
 	t.Helper()
 	r := &recepteur{code: 204, recu: make(chan struct{}, 64)}
@@ -80,9 +80,9 @@ func TestDiscord(t *testing.T) {
 	}
 }
 
-// TestCartes : les détails d'un événement sont traduits, en champs pour
-// Discord et Slack ; ce qui ne sert qu'au lien ou répète la phrase n'y
-// est pas.
+// TestCartes: the details of an event are translated, as fields for
+// Discord and Slack; what only serves the link or repeats the sentence is
+// not there.
 func TestCartes(t *testing.T) {
 	b := int64(4)
 	e := evenements.Evenement{Type: evenements.BoitierTechnicien, BoitierID: &b, Acteur: "Léa",
@@ -142,8 +142,8 @@ func TestSlack(t *testing.T) {
 	}
 }
 
-// TestSignatureJSON : le corps générique porte les champs attendus et sa
-// signature HMAC-SHA256 se vérifie avec le secret rendu à la création.
+// TestSignatureJSON: the generic body carries the expected fields and its
+// HMAC-SHA256 signature verifies with the secret returned at creation.
 func TestSignatureJSON(t *testing.T) {
 	d := banc(t)
 	r, srv := nouveauRecepteur(t, 200)
@@ -177,15 +177,15 @@ func TestSignatureJSON(t *testing.T) {
 	if m["evenement"] != "boitier.appaire" || m["boitier"] != "Relais-04" || m["site"] != "Clinique Nord" || !strings.Contains(m["texte"].(string), "appairé") {
 		t.Errorf("corps %s", corps)
 	}
-	// Le secret n'est jamais relu en clair par la liste.
+	// The secret is never read back in clear by the list.
 	ws, _ := ListerWebhooks(context.Background(), d)
 	if b, _ := json.Marshal(ws); strings.Contains(string(b), secret) || strings.Contains(string(b), srv.URL) {
 		t.Error("secret ou URL dans la liste")
 	}
 }
 
-// TestEvenementsFiltres : une cible ne reçoit que ses événements ; une
-// cible désactivée ne reçoit rien.
+// TestEvenementsFiltres: a target only receives its events; a disabled
+// target receives nothing.
 func TestEvenementsFiltres(t *testing.T) {
 	d := banc(t)
 	r, srv := nouveauRecepteur(t, 200)
@@ -216,8 +216,8 @@ func TestEvenementsFiltres(t *testing.T) {
 	attendreRecu(t, autre, 5*time.Second)
 }
 
-// TestURLWebhook : https exigé, http accepté pour une cible json sur une
-// adresse privée seulement.
+// TestURLWebhook: https required, http accepted for a json target on a
+// private address only.
 func TestURLWebhook(t *testing.T) {
 	d := banc(t)
 	ctx := context.Background()
@@ -242,7 +242,7 @@ func TestURLWebhook(t *testing.T) {
 	}
 }
 
-// TestTesterWebhook : envoi direct, hors file, en moins de 10 s.
+// TestTesterWebhook: direct sending, outside the queue, in less than 10 s.
 func TestTesterWebhook(t *testing.T) {
 	d := banc(t)
 	r, srv := nouveauRecepteur(t, 200)

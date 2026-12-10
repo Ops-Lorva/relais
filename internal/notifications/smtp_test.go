@@ -27,8 +27,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// fauxSMTP est un serveur de mail de test : STARTTLS avec un certificat
-// de test, AUTH PLAIN (refusée si refuser), messages notés.
+// fauxSMTP is a test mail server: STARTTLS with a test certificate, AUTH
+// PLAIN (refused if refuser), messages recorded.
 type fauxSMTP struct {
 	adresse netip.AddrPort
 	tls     *tls.Config
@@ -174,8 +174,8 @@ func (f *fauxSMTP) attendre(t *testing.T) messageRecu {
 	return f.messages[len(f.messages)-1]
 }
 
-// configurerSMTP fait pointer le hub vers le faux serveur, en STARTTLS,
-// avec son certificat de test pour racine.
+// configurerSMTP points the hub to the fake server, over STARTTLS, with
+// its test certificate as root.
 func configurerSMTP(t *testing.T, d *app.Deps, f *fauxSMTP) {
 	t.Helper()
 	ancien := racinesSMTP
@@ -188,7 +188,7 @@ func configurerSMTP(t *testing.T, d *app.Deps, f *fauxSMTP) {
 	}
 }
 
-// lireMail décode les en-têtes et le corps d'un message reçu.
+// lireMail decodes the headers and the body of a received message.
 func lireMail(t *testing.T, m messageRecu) (sujet, corps string, entetes mail.Header) {
 	t.Helper()
 	msg, err := mail.ReadMessage(bufio.NewReader(strings.NewReader(m.Donnees)))
@@ -203,8 +203,8 @@ func lireMail(t *testing.T, m messageRecu) (sujet, corps string, entetes mail.He
 	return sujet, texte, msg.Header
 }
 
-// partiesMail rend le texte brut et la version mise en forme d'un mail,
-// en vérifiant qu'il est bien formé.
+// partiesMail returns the plain text and the formatted version of a mail,
+// checking that it is well-formed.
 func partiesMail(t *testing.T, msg *mail.Message) (texte, miseEnForme string) {
 	t.Helper()
 	typ, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
@@ -223,7 +223,7 @@ func partiesMail(t *testing.T, msg *mail.Message) (texte, miseEnForme string) {
 	}
 	r := multipart.NewReader(msg.Body, params["boundary"])
 	for {
-		// NextPart décode le quoted-printable.
+		// NextPart decodes the quoted-printable.
 		p, err := r.NextPart()
 		if err == io.EOF {
 			break
@@ -252,8 +252,8 @@ func partiesMail(t *testing.T, msg *mail.Message) (texte, miseEnForme string) {
 	return texte, miseEnForme
 }
 
-// TestMailInvitationEspagnol : l'invitation part dans la langue de
-// l'invité, par STARTTLS, avec ses en-têtes et le lien.
+// TestMailInvitationEspagnol: the invitation goes out in the invitee's
+// language, over STARTTLS, with its headers and the link.
 func TestMailInvitationEspagnol(t *testing.T) {
 	d := banc(t)
 	f := nouveauFauxSMTP(t, false)
@@ -288,8 +288,8 @@ func TestMailInvitationEspagnol(t *testing.T) {
 	attendreQue(t, func() bool { return compter(t, d, `SELECT COUNT(*) FROM envois WHERE envoye_le IS NOT NULL`) == 1 })
 }
 
-// TestSMTPAuthRefusee : une authentification refusée est notée et
-// l'envoi replanifié.
+// TestSMTPAuthRefusee: a refused authentication is recorded and the
+// sending rescheduled.
 func TestSMTPAuthRefusee(t *testing.T) {
 	d := banc(t)
 	configurerSMTP(t, d, nouveauFauxSMTP(t, true))
@@ -313,8 +313,8 @@ func TestSMTPAuthRefusee(t *testing.T) {
 	}
 }
 
-// TestTesterSMTP : envoi direct, hors file ; le mot de passe est scellé
-// et relu ; un mot de passe vide le laisse inchangé.
+// TestTesterSMTP: direct sending, outside the queue; the password is
+// sealed and read back; an empty password leaves it unchanged.
 func TestTesterSMTP(t *testing.T) {
 	d := banc(t)
 	f := nouveauFauxSMTP(t, false)

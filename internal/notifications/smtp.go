@@ -21,18 +21,18 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// delaiTestSMTP borne l'envoi direct d'un mail de test.
+// delaiTestSMTP bounds the direct sending of a test mail.
 const delaiTestSMTP = 15 * time.Second
 
-// racinesSMTP sont les autorités acceptées pour le TLS du serveur de
-// mail ; nil = celles du système. Remplacées par les tests.
+// racinesSMTP are the authorities accepted for the mail server's TLS; nil
+// = the system's. Replaced by the tests.
 var racinesSMTP *x509.CertPool
 
 var errSMTPAbsent = errors.New("notifications: aucun serveur de mail configuré")
 
-// composerMail rend un message texte brut UTF-8 en quoted-printable, sujet
-// préfixé de « [Relais] » et encodé (RFC 2047), daté, avec un Message-ID
-// sur l'hôte public du hub.
+// composerMail returns a UTF-8 plain-text message in quoted-printable,
+// subject prefixed with "[Relais]" and encoded (RFC 2047), dated, with a
+// Message-ID on the hub's public host.
 func composerMail(de, a, sujet, texte, miseEnForme, urlPublique string, quand time.Time) []byte {
 	hote := "relais.invalid"
 	if u, err := url.Parse(urlPublique); err == nil && u.Hostname() != "" {
@@ -61,8 +61,8 @@ func composerMail(de, a, sujet, texte, miseEnForme, urlPublique string, quand ti
 		partie("text/plain", texte)
 		return b.Bytes()
 	}
-	// Deux versions du même message ; le lecteur prend la dernière qu'il
-	// sait afficher.
+	// Two versions of the same message; the reader takes the last one it can
+	// display.
 	limite := "relais-" + hex.EncodeToString(alea)
 	b.WriteString("Content-Type: multipart/alternative; boundary=\"" + limite + "\"\r\n\r\n")
 	b.WriteString("--" + limite + "\r\n")
@@ -73,7 +73,7 @@ func composerMail(de, a, sujet, texte, miseEnForme, urlPublique string, quand ti
 	return b.Bytes()
 }
 
-// envoyerMail remet le message au serveur c pour a, avant l'échéance de ctx.
+// envoyerMail hands the message to server c for a, before ctx's deadline.
 func envoyerMail(ctx context.Context, c ConfigSMTP, a string, message []byte) error {
 	if !c.configure() {
 		return errSMTPAbsent
@@ -131,8 +131,8 @@ func envoyerMail(ctx context.Context, c ConfigSMTP, a string, message []byte) er
 	return cl.Quit()
 }
 
-// TesterSMTP envoie directement, hors file, un mail de test à a, dans la
-// langue de ctx ; 15 s au plus.
+// TesterSMTP sends directly, outside the queue, a test mail to a, in
+// ctx's language; 15 s at most.
 func TesterSMTP(ctx context.Context, d *app.Deps, a string) error {
 	c, err := LireSMTP(ctx, d)
 	if err != nil {

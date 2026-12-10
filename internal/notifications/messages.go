@@ -13,14 +13,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// detailsCaches : détails qui ne servent qu'à bâtir le lien.
+// detailsCaches: details that only serve to build the link.
 var detailsCaches = map[string]bool{"execution": true, "operation": true, "connexion": true}
 
-// Detail est une ligne de détail d'un message : libellé et valeur, dans
-// la langue du destinataire.
+// Detail is a detail line of a message: label and value, in the
+// recipient's language.
 type Detail struct{ Libelle, Valeur string }
 
-// traduit rend la traduction de cle, ou defaut si la clé n'existe pas.
+// traduit returns the translation of cle, or defaut if the key does not
+// exist.
 func traduit(langue, cle, defaut string) string {
 	if t := i18n.T(langue, cle); t != cle {
 		return t
@@ -28,12 +29,12 @@ func traduit(langue, cle, defaut string) string {
 	return defaut
 }
 
-// rediger rend le sujet, la phrase et les détails d'un événement dans la
-// langue donnée. Clés : notifications.event.<type>.subject et .text, avec
-// {0} le boîtier (« Relais-04 · Clinique Nord »), {1} l'acteur, {2}
-// l'utilisateur sujet ; notifications.detail.<clé> pour un libellé,
-// notifications.value.<clé>.<valeur> pour une valeur connue. Un nom déjà
-// dit par la phrase n'est pas répété.
+// rediger returns the subject, the sentence and the details of an event
+// in the given language. Keys: notifications.event.<type>.subject and
+// .text, with {0} the box ("Relais-04 · Clinique Nord"), {1} the actor,
+// {2} the subject user; notifications.detail.<clé> for a label,
+// notifications.value.<clé>.<valeur> for a known value. A name already
+// said by the sentence is not repeated.
 func rediger(langue string, e evenements.Evenement, boitier, site, utilisateur string) (sujet, phrase string, details []Detail) {
 	lieu := boitier
 	if boitier != "" && site != "" {
@@ -61,8 +62,8 @@ func rediger(langue string, e evenements.Evenement, boitier, site, utilisateur s
 	return sujet, phrase, details
 }
 
-// message rend le sujet et le texte brut d'un événement : la phrase, puis
-// une ligne par détail.
+// message returns the subject and the plain text of an event: the
+// sentence, then one line per detail.
 func message(langue string, e evenements.Evenement, boitier, site, utilisateur string) (sujet, texte string) {
 	sujet, texte, details := rediger(langue, e, boitier, site, utilisateur)
 	for _, x := range details {
@@ -71,14 +72,14 @@ func message(langue string, e evenements.Evenement, boitier, site, utilisateur s
 	return sujet, texte
 }
 
-// Tons d'un message.
+// Tones of a message.
 const (
 	tonInfo = iota
 	tonBon
 	tonAlerte
 )
 
-// ton rend le ton d'un événement : alerte pour ce qui demande un regard.
+// ton returns an event's tone: alert for what needs a look.
 func ton(t evenements.Type) int {
 	switch t {
 	case evenements.BoitierHorsLigne, evenements.BoitierPINRefuse, evenements.BoitierProfilRetour, evenements.ConnexionEchecs,
@@ -91,10 +92,10 @@ func ton(t evenements.Type) int {
 	return tonInfo
 }
 
-// couleurs des tons, en RRGGBB.
+// colours of the tones, in RRGGBB.
 var couleurs = [...]int{tonInfo: 0x3B6FD9, tonBon: 0x2E9E5B, tonAlerte: 0xD64545}
 
-// lien rend le chemin de la page concernée par l'événement.
+// lien returns the path of the page the event concerns.
 func lien(e evenements.Evenement) string {
 	switch e.Type {
 	case evenements.CompteSecurite, evenements.ConnexionEchecs:
@@ -131,9 +132,9 @@ func lien(e evenements.Evenement) string {
 	return "/"
 }
 
-// paramTerminal rend le paramètre c du terminal d'une connexion :
-// consoleN pour « console:consoleN », « ssh:<adresse> » pour une adresse ;
-// "" pour une valeur illisible.
+// paramTerminal returns the terminal's c parameter of a connection:
+// consoleN for "console:consoleN", "ssh:<adresse>" for an address; "" for
+// an unreadable value.
 func paramTerminal(connexion string) string {
 	typ, reste, _ := strings.Cut(connexion, ":")
 	switch typ {
@@ -149,8 +150,8 @@ func paramTerminal(connexion string) string {
 	return ""
 }
 
-// pied rend la fin d'un mail : le lien vers la page (si l'URL publique est
-// connue) et la signature.
+// pied returns the end of a mail: the link to the page (if the public URL
+// is known) and the signature.
 func pied(langue, urlPublique, chemin string) string {
 	var b strings.Builder
 	if urlPublique != "" && chemin != "" {
@@ -160,13 +161,13 @@ func pied(langue, urlPublique, chemin string) string {
 	return b.String()
 }
 
-// htmlMail rend la version mise en forme d'un mail : titre, phrase,
-// détails en tableau, bouton vers adresse (si elle est donnée).
+// htmlMail returns the formatted version of a mail: title, sentence,
+// details in a table, button to adresse (if it is given).
 func htmlMail(langue, titre, phrase string, details []Detail, t int, adresse, bouton, apres string) string {
 	e := html.EscapeString
 	var b strings.Builder
-	// Couleurs posées sur chaque cellule pour les lecteurs qui ignorent les
-	// feuilles de style ; le thème sombre des autres passe par les classes.
+	// Colours set on each cell for the readers that ignore style sheets; the
+	// others' dark theme goes through the classes.
 	fmt.Fprintf(&b, `<!DOCTYPE html><html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">`, e(langue))
 	b.WriteString(`<style>@media (prefers-color-scheme:dark){.fond{background:#15181c!important}.carte{background:#22272e!important}.tx{color:#e6e9ed!important}.mu{color:#9aa5b1!important}.li{border-color:#39414b!important}.bt{background:#e6e9ed!important;color:#15181c!important}}</style></head>`)
 	b.WriteString(`<body class="fond" style="margin:0;padding:24px 12px;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2933">`)
@@ -195,7 +196,7 @@ func htmlMail(langue, titre, phrase string, details []Detail, t int, adresse, bo
 	return b.String()
 }
 
-// messageInvitation rend le sujet et le texte d'une invitation.
+// messageInvitation returns the subject and the text of an invitation.
 func messageInvitation(langue, nom, lienInvitation string) (sujet, texte string) {
 	return i18n.T(langue, "notifications.invitation.subject"),
 		i18n.T(langue, "notifications.invitation.text", nom) + "\n\n" + lienInvitation + "\n\n" + i18n.T(langue, "notifications.invitation.expiry")

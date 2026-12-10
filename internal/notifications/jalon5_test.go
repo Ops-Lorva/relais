@@ -8,8 +8,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// TestLiensJalon5 : un échec d'exécution mène à l'exécution, un échec de
-// mise à jour aux réglages de l'agent, une clé non reconnue au boîtier.
+// TestLiensJalon5: an execution failure leads to the execution, an update
+// failure to the agent settings, an unrecognised key to the box.
 func TestLiensJalon5(t *testing.T) {
 	b := int64(4)
 	for _, c := range []struct {
@@ -27,8 +27,9 @@ func TestLiensJalon5(t *testing.T) {
 	}
 }
 
-// TestLiensJalon6 : une opération mène à sa page ; sans identifiant, au
-// boîtier. Un équipement n'a plus de fiche (TestLienMailConnexion).
+// TestLiensJalon6: an operation leads to its page; without an
+// identifier, to the box. A device no longer has a sheet
+// (TestLienMailConnexion).
 func TestLiensJalon6(t *testing.T) {
 	b := int64(4)
 	for _, c := range []struct {
@@ -53,12 +54,12 @@ func TestLiensJalon6(t *testing.T) {
 	}
 }
 
-// TestLienMailConnexion (refonte 0.7) : une alerte « console sans réponse
-// après redémarrage » mène au terminal du boîtier sur la connexion
-// (c=consoleN pour une console, c=ssh:<adresse> échappé pour une
-// adresse) ; sans connexion lisible, au boîtier. Une ancienne alerte qui
-// porte un id d'équipement ne mène plus à /equipment. Le libellé ne parle
-// plus d'équipement.
+// TestLienMailConnexion (0.7 redesign): a "console without an answer
+// after a reboot" alert leads to the box's terminal on the connection
+// (c=consoleN for a console, c=ssh:<adresse> escaped for an address);
+// without a readable connection, to the box. An old alert that carries a
+// device id no longer leads to /equipment. The label no longer talks
+// about a device.
 func TestLienMailConnexion(t *testing.T) {
 	b := int64(4)
 	for _, c := range []struct {

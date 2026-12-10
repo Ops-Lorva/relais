@@ -15,24 +15,24 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// Clés de la table reglages pour le serveur de mail. Elles sont écrites
-// sans toucher à la version des réglages poussés aux boîtiers.
+// Keys of the reglages table for the mail server. They are written
+// without touching the version of the settings pushed to the boxes.
 const (
 	cleSMTPHote        = "smtp_hote"
 	cleSMTPPort        = "smtp_port"
 	cleSMTPSecurite    = "smtp_securite"
 	cleSMTPIdentifiant = "smtp_identifiant"
-	cleSMTPMdp         = "smtp_mdp" // scellée
+	cleSMTPMdp         = "smtp_mdp" // sealed
 	cleSMTPExpediteur  = "smtp_expediteur"
 )
 
-// Sécurités de connexion SMTP proposées.
+// SMTP connection security options offered.
 var securites = []string{"starttls", "tls", "aucune"}
 
-// ErrConfigSMTP signale une configuration SMTP refusée.
+// ErrConfigSMTP signals a refused SMTP configuration.
 var ErrConfigSMTP = errors.New("notifications: configuration SMTP invalide")
 
-// ConfigSMTP est le serveur de mail du hub. Hote vide : pas de mail.
+// ConfigSMTP is the hub's mail server. Empty Hote: no mail.
 type ConfigSMTP struct {
 	Hote        string
 	Port        int
@@ -42,8 +42,8 @@ type ConfigSMTP struct {
 	Expediteur  string
 }
 
-// LireSMTP rend la configuration SMTP, mot de passe déchiffré. Rien de
-// configuré : Port 587, Securite starttls.
+// LireSMTP returns the SMTP configuration, password decrypted. Nothing
+// configured: Port 587, Securite starttls.
 func LireSMTP(ctx context.Context, d *app.Deps) (ConfigSMTP, error) {
 	c := ConfigSMTP{Port: 587, Securite: "starttls"}
 	rows, err := d.DB.QueryContext(ctx, `SELECT cle, valeur, chiffre FROM reglages WHERE cle IN (?, ?, ?, ?, ?, ?)`,
@@ -83,8 +83,8 @@ func LireSMTP(ctx context.Context, d *app.Deps) (ConfigSMTP, error) {
 	return c, rows.Err()
 }
 
-// valider contrôle la configuration ; un hôte vide désactive le mail et
-// n'exige rien d'autre.
+// valider checks the configuration; an empty host disables mail and
+// requires nothing else.
 func (c *ConfigSMTP) valider() error {
 	c.Hote = strings.TrimSpace(c.Hote)
 	c.Identifiant = strings.TrimSpace(c.Identifiant)
@@ -107,8 +107,8 @@ func (c *ConfigSMTP) valider() error {
 	return nil
 }
 
-// EcrireSMTP enregistre la configuration SMTP (mot de passe scellé ; vide,
-// il reste inchangé) et l'inscrit au journal.
+// EcrireSMTP records the SMTP configuration (password sealed; empty, it
+// stays unchanged) and writes it to the log.
 func EcrireSMTP(ctx context.Context, d *app.Deps, u *app.Utilisateur, c ConfigSMTP) error {
 	if err := c.valider(); err != nil {
 		return err
@@ -153,7 +153,7 @@ func ecrireReglage(ctx context.Context, tx *sql.Tx, cle string, valeur any, chif
 	return err
 }
 
-// SMTPConfigure dit si un serveur de mail est configuré.
+// SMTPConfigure says whether a mail server is configured.
 func SMTPConfigure(ctx context.Context, d *app.Deps) bool {
 	c, err := LireSMTP(ctx, d)
 	if err != nil {
@@ -165,8 +165,8 @@ func SMTPConfigure(ctx context.Context, d *app.Deps) bool {
 
 func (c ConfigSMTP) configure() bool { return c.Hote != "" && c.Expediteur != "" }
 
-// ecrireJournal écrit une action (clé de traduction) au journal ; u nil :
-// acteur « système ».
+// ecrireJournal writes an action (translation key) to the log; u nil:
+// actor "système".
 func ecrireJournal(ctx context.Context, d *app.Deps, u *app.Utilisateur, action, detail string) {
 	var acteurID *int64
 	acteur := "système"

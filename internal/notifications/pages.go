@@ -23,7 +23,7 @@ var gabaritsFS embed.FS
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
-// monterPages monte /settings/notifications et /profile/notifications.
+// monterPages mounts /settings/notifications and /profile/notifications.
 func monterPages(mux *http.ServeMux, d *app.Deps) {
 	admin := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
 		return gerer(func(w http.ResponseWriter, r *http.Request) { h(w, r, d) })
@@ -62,7 +62,7 @@ func monterPages(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /profile/notifications", func(w http.ResponseWriter, r *http.Request) { enregistrerAbonnements(w, r, d) })
 }
 
-// vueEvenement est une case d'événement.
+// vueEvenement is an event checkbox.
 type vueEvenement struct {
 	Type        evenements.Type
 	Libelle     string
@@ -70,16 +70,16 @@ type vueEvenement struct {
 	Obligatoire bool
 }
 
-// groupe est un ensemble de cases d'une même audience.
+// groupe is a set of checkboxes of the same audience.
 type groupe struct {
 	Titre      string
 	Evenements []vueEvenement
 }
 
-// groupes range les événements par audience (site, admin, compte), dans
-// l'ordre du catalogue ; garder filtre, coche dit l'état de chaque case.
-// Obligatoire n'est marqué que pour un utilisateur (voir pageProfil) : une
-// cible de webhook choisit librement.
+// groupes files the events by audience (site, admin, account), in catalog
+// order; garder filters, coche gives the state of each checkbox.
+// Obligatoire is only marked for a user (see pageProfil): a webhook
+// target chooses freely.
 func groupes(ctx context.Context, garder func(evenements.Definition) bool, coche func(evenements.Definition) bool) []groupe {
 	audiences := []struct {
 		cle string
@@ -108,7 +108,7 @@ func libelle(ctx context.Context, t evenements.Type) string {
 	return i18n.TC(ctx, "notifications.events."+string(t))
 }
 
-// evenementsDu lit les cases cochées d'un formulaire.
+// evenementsDu reads the checked boxes of a form.
 func evenementsDu(r *http.Request) []evenements.Type {
 	var ts []evenements.Type
 	for _, v := range r.PostForm["evenements"] {
@@ -119,14 +119,14 @@ func evenementsDu(r *http.Request) []evenements.Type {
 
 type vueWebhook struct {
 	Webhook
-	Libelle string // type affiché
+	Libelle string // type displayed
 	Groupes []groupe
 }
 
-// vueFiche est la donnée de la fiche d'une cible (ID 0 : nouvelle).
+// vueFiche is the data of a target's sheet (ID 0: new).
 type vueFiche struct {
 	vueWebhook
-	Ancien string // nom enregistré, pour le titre
+	Ancien string // recorded name, for the title
 	Types  []string
 	Ko     bool
 }
@@ -136,12 +136,12 @@ type vueReglages struct {
 	MdpDefini bool
 	Securites []string
 	Webhooks  []vueWebhook
-	Secret    string // secret d'une cible json créée, affiché une fois
+	Secret    string // secret of a created json target, displayed once
 	Ko        bool
 }
 
-// pageWebhook affiche la fiche de la cible wh (nouvelle si wh.ID vaut 0),
-// avec ce qui a été saisi et un message (ko : erreur).
+// pageWebhook displays the sheet of target wh (new if wh.ID is 0), with
+// what was entered and a message (ko: error).
 func pageWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps, wh Webhook, code int, message string, ko bool) {
 	ctx := r.Context()
 	v := vueFiche{Types: typesWebhook, Ko: ko}
@@ -166,8 +166,8 @@ func pageWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps, wh Webhook
 	ui.Afficher(w, r, gabarits, "webhook", ui.Page{Code: code, Titre: titre, Nav: "reglages", Donnees: v, Message: message})
 }
 
-// pageReglages affiche /settings/notifications avec un message (ko :
-// erreur) et, au besoin, le secret d'une cible créée.
+// pageReglages displays /settings/notifications with a message (ko:
+// error) and, if needed, the secret of a created target.
 func pageReglages(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool, secret string) {
 	ctx := r.Context()
 	c, err := LireSMTP(ctx, d)
@@ -207,8 +207,8 @@ func enregistrerSMTP(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/settings/notifications", http.StatusSeeOther)
 }
 
-// testerMail envoie un mail de test à l'admin connecté et affiche le
-// résultat.
+// testerMail sends a test mail to the logged-in admin and displays the
+// result.
 func testerMail(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -224,8 +224,8 @@ func testerMail(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	pageReglages(w, r, d, http.StatusOK, i18n.TC(ctx, "notifications.settings.test_mail_sent", u.Email), false, "")
 }
 
-// refusWebhook affiche une cible refusée, sa fiche réaffichée avec ce qui
-// a été saisi ; faux si err n'en est pas une.
+// refusWebhook displays a refused target, its sheet redisplayed with what
+// was entered; false if err is not one.
 func refusWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps, err error, saisi Webhook) bool {
 	ctx := r.Context()
 	switch {
@@ -299,8 +299,8 @@ func changerEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, f func(con
 	http.Redirect(w, r, "/settings/notifications/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
-// testerWebhook envoie un message de test à la cible et affiche le
-// résultat.
+// testerWebhook sends a test message to the target and displays the
+// result.
 func testerWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	id := idChemin(r)
@@ -312,8 +312,8 @@ func testerWebhook(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	case errors.Is(err, ErrWebhookInconnu):
 		refusWebhook(w, r, d, err, Webhook{})
 	case err != nil:
-		// L'erreur d'un client HTTP cite l'URL, qui porte souvent un jeton :
-		// seule la cause est affichée.
+		// An HTTP client's error quotes the URL, which often carries a token:
+		// only the cause is displayed.
 		var ue *url.Error
 		if errors.As(err, &ue) {
 			err = ue.Err
@@ -329,9 +329,9 @@ type vueProfil struct {
 	Groupes []groupe
 }
 
-// CarteAbonnements rend la carte « Mes notifications par mail » de Mon
-// compte › Préférences : les événements que l'utilisateur connecté peut
-// recevoir par mail, cochés selon son choix.
+// CarteAbonnements returns the "Mes notifications par mail" card of Mon
+// compte › Préférences: the events the logged-in user can receive by
+// mail, checked according to their choice.
 func CarteAbonnements(r *http.Request, d *app.Deps) (template.HTML, error) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -367,7 +367,7 @@ func enregistrerAbonnements(w http.ResponseWriter, r *http.Request, d *app.Deps)
 	http.Redirect(w, r, "/account/preferences", http.StatusSeeOther)
 }
 
-// idChemin lit l'identifiant {id} du chemin ; 0 s'il est invalide.
+// idChemin reads the path's {id} identifier; 0 if it is invalid.
 func idChemin(r *http.Request) int64 {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
