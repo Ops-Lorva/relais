@@ -21,7 +21,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/pin"
 )
 
-// Données communes aux tests de contrat.
+// Data shared by the contract tests.
 const (
 	codeTest  = "K7Q49MZT"
 	pinTest   = "482193"
@@ -29,7 +29,7 @@ const (
 	nomTest   = "Jeanne Dupont"
 )
 
-// fauxHubAppairage répond à POST /api/v1/pairing pour le seul code codeTest.
+// fauxHubAppairage answers POST /api/v1/pairing for code codeTest only.
 func fauxHubAppairage(t *testing.T) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -47,8 +47,8 @@ func fauxHubAppairage(t *testing.T) string {
 	return srv.URL
 }
 
-// nouveauReel rend le service réel sur un dossier d'état neuf, avec un
-// technicien et un faux hub d'appairage.
+// nouveauReel returns the real service on a fresh state folder, with a
+// technician and a fake pairing hub.
 func nouveauReel(t *testing.T) (Service, string) {
 	t.Helper()
 	dossier, echange := t.TempDir(), t.TempDir()
@@ -76,7 +76,7 @@ func nouveauReel(t *testing.T) (Service, string) {
 			e, ok, _ := agentclient.LireEtat(etat)
 			return EtatHub{Provisionne: ok, Nom: e.Nom, BoitierID: e.BoitierID}
 		},
-		// Même chemin que relais-agent appairer, sans le tunnel.
+		// Same path as relais-agent appairer, without the tunnel.
 		Appairer: func(ctx context.Context, url, code string) error {
 			if url != "https://relais.example.test" {
 				return errors.New("hub inattendu " + url)
@@ -100,7 +100,7 @@ func nouveauFaux(t *testing.T) Service {
 	}
 }
 
-// contrat vérifie ce que la page web et le menu attendent de tout Service.
+// contrat checks what the web page and the menu expect of any Service.
 func contrat(t *testing.T, s Service) {
 	t.Run("techniciens", func(t *testing.T) {
 		l := s.Techniciens()
@@ -156,8 +156,8 @@ func contrat(t *testing.T, s Service) {
 		if err := s.Appairer(context.Background(), "https://relais.example.test", "k7q4-9mzt"); err != nil || !s.Hub().Provisionne {
 			t.Fatalf("%v %+v", err, s.Hub())
 		}
-		// Appairé, le Wi‑Fi se change sur le hub, et un second appairage
-		// est refusé.
+		// Paired, the Wi‑Fi is changed on the hub, and a second pairing is
+		// refused.
 		if err := s.ChangerWifiLocal(Identite{}, "autre", "mot-de-passe"); !errors.Is(err, ErrGereParLeHub) {
 			t.Fatalf("Wi‑Fi : %v", err)
 		}
@@ -167,8 +167,8 @@ func contrat(t *testing.T, s Service) {
 	})
 }
 
-// Le Faux, le service réel et le client de la socket passent les mêmes
-// tests de contrat.
+// The Faux, the real service and the socket client pass the same
+// contract tests.
 func TestFauxConforme(t *testing.T) {
 	t.Run("faux", func(t *testing.T) { contrat(t, nouveauFaux(t)) })
 	t.Run("reel", func(t *testing.T) { s, _ := nouveauReel(t); contrat(t, s) })
@@ -198,8 +198,8 @@ func TestRevocationNonProvisionne(t *testing.T) {
 	if err := agentclient.Revoquer(filepath.Join(dossier, "agent.json"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	// Non provisionné : plus de techniciens, le service reste en local et
-	// se réappaire.
+	// Not provisioned: no more technicians, the service stays local and can
+	// be paired again.
 	if s.Hub().Provisionne || len(s.Techniciens()) != 0 {
 		t.Fatalf("%+v %+v", s.Hub(), s.Techniciens())
 	}
@@ -241,7 +241,7 @@ func TestConnexionSSHRemontee(t *testing.T) {
 	}
 }
 
-// moteurLancements note les lancements.
+// moteurLancements records the starts.
 type moteurLancements struct {
 	scripts.Indisponible
 	lances []scripts.Demande
@@ -252,9 +252,9 @@ func (m *moteurLancements) Lancer(_ context.Context, d scripts.Demande) (string,
 	return "l-1", nil
 }
 
-// TestOperationEnCoursBloqueLeClient : une opération préparée démarrée,
-// le client ne lance rien d'autre (script, profil) ; le technicien garde
-// la main.
+// TestOperationEnCoursBloqueLeClient: once a prepared operation is
+// started, the client starts nothing else (script, profile); the
+// technician keeps control.
 func TestOperationEnCoursBloqueLeClient(t *testing.T) {
 	ops := operations.Nouveau(operations.Composants{Dossier: t.TempDir()})
 	ops.Relier(context.Background(), func(agentproto.Message) error { return nil }, nil)

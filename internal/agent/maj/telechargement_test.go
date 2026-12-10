@@ -16,8 +16,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// connecte branche maj sur un client du faux hub base et simule la
-// connexion : rend les messages envoyés au hub.
+// connecte plugs maj into a client of fake hub base and simulates the
+// connection: returns the messages sent to the hub.
 func (b *banc) connecte(base string) (*agentclient.Client, chan agentproto.MajEtat) {
 	b.t.Helper()
 	remplacer(b.t, &periodeEtat, 20*time.Millisecond)
@@ -39,7 +39,7 @@ func (b *banc) connecte(base string) (*agentclient.Client, chan agentproto.MajEt
 	return c, recus
 }
 
-// attendre rend le premier maj.etat d'état etat.
+// attendre returns the first maj.etat with state etat.
 func attendre(t *testing.T, recus chan agentproto.MajEtat, etat string) agentproto.MajEtat {
 	t.Helper()
 	fin := time.After(5 * time.Second)
@@ -55,8 +55,8 @@ func attendre(t *testing.T, recus chan agentproto.MajEtat, etat string) agentpro
 	}
 }
 
-// fauxHub sert GET /agent/v1/updates/9 (jeton d'agent) ; rend la base
-// /agent/v1 et le nombre de téléchargements.
+// fauxHub serves GET /agent/v1/updates/9 (agent token); returns the
+// /agent/v1 base and the number of downloads.
 func fauxHub(t *testing.T, contenu []byte) (string, *atomic.Int32) {
 	t.Helper()
 	n := &atomic.Int32{}
@@ -194,12 +194,13 @@ func TestEtatRelaye(t *testing.T) {
 	ecrireJSON(t, chemin, etatMaj{MajEtat: agentproto.MajEtat{ID: 9, Etat: agentproto.MajApplique, Version: "0.5.0"}, Lien: true})
 	cl, recus := b.connecte("http://127.0.0.1:1/agent/v1")
 	attendre(t, recus, agentproto.MajApplique)
-	// L'aide root écrit le résultat : envoyé sans attendre de connexion.
+	// The root helper writes the result: sent without waiting for a
+	// connection.
 	ecrireJSON(t, chemin, etatMaj{MajEtat: agentproto.MajEtat{ID: 9, Etat: agentproto.MajRetour, Version: "0.5.0", Raison: "pas sain"}})
 	if e := attendre(t, recus, agentproto.MajRetour); e.ID != 9 || e.Raison != "pas sain" {
 		t.Errorf("maj.etat = %+v", e)
 	}
-	// Reconnexion : renvoyé (le hub ignore un état identique).
+	// Reconnection: sent again (the hub ignores an identical state).
 	recus2 := make(chan agentproto.MajEtat, 8)
 	cl.SurConnecte(func(m agentproto.Message) error {
 		var e agentproto.MajEtat

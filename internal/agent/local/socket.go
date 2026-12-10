@@ -26,28 +26,28 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Protocole de la socket : une connexion par appel. L'appelant écrit une
-// requête JSON sur une ligne, le service répond une ligne ; certains
-// appels continuent par un flux :
-//   - ouvrir_fichier : le contenu, jusqu'à la fermeture ;
-//   - deposer_fichier : l'appelant envoie le contenu après la requête et
-//     ferme son côté, la réponse vient ensuite ;
-//   - suivre : une ligne {"l": …} par ligne de l'outil, puis {"fin": …} ;
-//   - scripts.suivre : une ligne {"e": …} par étape ou {"l": …} par ligne,
-//     puis {"fin": …} ;
-//   - scripts.deposer : comme deposer_fichier, l'archive du script ;
-//   - console : des trames JSON dans les deux sens (trameConsole).
-// L'identité ne vient jamais de la requête : l'uid de l'appelant
-// (SO_PEERCRED, tech ou root) ouvre la socket, l'appelant est « tech »
-// (identiteSSH). Un champ « cle » envoyé par un ancien client est ignoré.
+// Socket protocol: one connection per call. The caller writes a JSON
+// request on one line, the service answers one line; some calls continue
+// with a stream:
+//   - ouvrir_fichier: the content, until closing;
+//   - deposer_fichier: the caller sends the content after the request and
+//     closes its side, the answer comes afterwards;
+//   - suivre: one {"l": …} line per line of the tool, then {"fin": …};
+//   - scripts.suivre: one {"e": …} line per step or {"l": …} per line,
+//     then {"fin": …};
+//   - scripts.deposer: like deposer_fichier, the script's archive;
+//   - console: JSON frames in both directions (trameConsole).
+// The identity never comes from the request: the caller's uid
+// (SO_PEERCRED, tech or root) opens the socket, the caller is "tech"
+// (identiteSSH). A "cle" field sent by an old client is ignored.
 
-// GroupeSocket est le groupe autorisé sur la socket.
+// GroupeSocket is the group allowed on the socket.
 const GroupeSocket = "relais-tech"
 
-// tailleMaxRequete borne une ligne de requête ou de trame.
+// tailleMaxRequete bounds a request or frame line.
 const tailleMaxRequete = 1 << 20
 
-// errInterdit : l'uid de l'appelant n'est ni tech ni root.
+// errInterdit: the caller's uid is neither tech nor root.
 var errInterdit = errors.New("appelant non autorisé")
 
 type requete struct {
@@ -61,7 +61,7 @@ type reponse struct {
 	Valeur json.RawMessage `json:"valeur,omitempty"`
 }
 
-// Arguments des appels.
+// Arguments of the calls.
 type (
 	argsAppairer struct{ URL, Code string }
 	argsEntrer   struct{ Identifiant, PIN, Origine string }
@@ -83,8 +83,8 @@ type (
 	argsResoudre struct{ Nom, Serveur string }
 )
 
-// Codes des erreurs connues, pour que errors.Is tienne de part et d'autre
-// de la socket.
+// Codes of the known errors, so that errors.Is holds on both sides of the
+// socket.
 var codesErreurs = []struct {
 	code string
 	err  error
@@ -117,8 +117,8 @@ func reponseErreur(err error) reponse {
 	return r
 }
 
-// erreurDistante est une erreur rendue par le service : son texte, et
-// l'erreur connue qu'elle porte.
+// erreurDistante is an error returned by the service: its text, and the
+// known error it carries.
 type erreurDistante struct {
 	texte string
 	base  error
@@ -142,12 +142,12 @@ func (r reponse) err() error {
 	return errors.New(r.Erreur)
 }
 
-// --- Serveur ---
+// --- Server ---
 
-// Servir sert s sur la socket Unix chemin (JSON ligne à ligne), jusqu'à la
-// fin de ctx. L'appelant est admis par SO_PEERCRED (tech ou root) et
-// servi sous l'identité anonyme tech. La socket est en 0660,
-// groupe relais-tech.
+// Servir serves s on the Unix socket chemin (JSON line by line), until
+// the end of ctx. The caller is admitted through SO_PEERCRED (tech or
+// root) and served under the anonymous tech identity. The socket is 0660,
+// group relais-tech.
 func Servir(ctx context.Context, chemin string, s Service) error {
 	l, err := net.Listen("unix", chemin)
 	if err != nil {
@@ -186,7 +186,7 @@ func Servir(ctx context.Context, chemin string, s Service) error {
 	}
 }
 
-// uidAppelant lit l'uid du processus à l'autre bout de c.
+// uidAppelant reads the uid of the process at the other end of c.
 func uidAppelant(c *net.UnixConn) (uint32, error) {
 	rc, err := c.SyscallConn()
 	if err != nil {
@@ -205,7 +205,7 @@ func uidAppelant(c *net.UnixConn) (uint32, error) {
 	return cred.Uid, nil
 }
 
-// connexion est un appel en cours sur la socket.
+// connexion is a call in progress on the socket.
 type connexion struct {
 	ctx context.Context
 	c   *net.UnixConn
@@ -276,7 +276,7 @@ func servirConnexion(ctx context.Context, c *net.UnixConn, s Service) {
 	}
 }
 
-// args lit les arguments de q dans v.
+// args reads q's arguments into v.
 func args[T any](q requete) (T, error) {
 	var v T
 	if len(q.Args) == 0 {
@@ -288,8 +288,8 @@ func args[T any](q requete) (T, error) {
 	return v, nil
 }
 
-// traiter sert la requête q ; une erreur rendue n'a pas encore reçu de
-// réponse.
+// traiter serves request q; a returned error has not received an answer
+// yet.
 func (x *connexion) traiter(q requete) error {
 	s := x.s
 	switch q.Op {
@@ -315,8 +315,8 @@ func (x *connexion) traiter(q requete) error {
 		if a.Origine != "local" {
 			a.Origine = "ssh"
 		}
-		// Aucune adresse n'est crue d'un client de la socket : les essais
-		// comptent sous son origine.
+		// No address is believed from a socket client: the attempts count under
+		// its origin.
 		id, err := s.EntrerTechnicien(a.Identifiant, a.PIN, a.Origine, "")
 		return x.repondre(id, err)
 	case "reglages":
@@ -399,7 +399,7 @@ func (x *connexion) traiter(q requete) error {
 		if err != nil {
 			return err
 		}
-		// L'utilisateur et la clé annoncés ne sont pas vérifiables : ignorés.
+		// The announced user and key are not verifiable: ignored.
 		a.UtilisateurID, a.Empreinte = 0, ""
 		return x.repondre(nil, s.ConnexionSSH(a))
 	case "journal":
@@ -498,15 +498,14 @@ func (x *connexion) outils(op string, q requete) error {
 	return fmt.Errorf("opération inconnue %q", q.Op)
 }
 
-// trameSuivi est une ligne d'un outil suivi, ou son résultat.
+// trameSuivi is a line of a followed tool, or its result.
 type trameSuivi struct {
 	L   *string          `json:"l,omitempty"`
 	Fin *outils.Resultat `json:"fin,omitempty"`
 }
 
-// trameConsole circule sur une console : des données (D), ou une commande
-// de l'appelant (Op : taille, main, rendre, clavier, break) et sa réponse
-// (R).
+// trameConsole travels on a console: data (D), or a command from the
+// caller (Op: taille, main, rendre, clavier, break) and its answer (R).
 type trameConsole struct {
 	D       []byte `json:"d,omitempty"`
 	Op      string `json:"op,omitempty"`
@@ -517,10 +516,9 @@ type trameConsole struct {
 	Clavier bool   `json:"clavier,omitempty"`
 }
 
-// console relaie t sur la connexion jusqu'à ce que l'un des deux côtés
-// ferme.
+// console relays t on the connection until one of the two sides closes.
 func (x *connexion) console(t Terminal) {
-	var mu sync.Mutex // écritures sur la connexion
+	var mu sync.Mutex // writes on the connection
 	envoyer := func(tr trameConsole) error {
 		mu.Lock()
 		defer mu.Unlock()
@@ -542,7 +540,7 @@ func (x *connexion) console(t Terminal) {
 	}()
 	go func() {
 		<-sortie
-		// Console fermée côté boîtier : l'appelant voit la fin.
+		// Console closed on the box side: the caller sees the end.
 		x.c.CloseWrite()
 	}()
 	for {
@@ -582,7 +580,7 @@ func (x *connexion) console(t Terminal) {
 
 // --- Client ---
 
-// Client rend le service servi sur la socket chemin, pour le menu SSH.
+// Client returns the service served on socket chemin, for the SSH menu.
 func Client(chemin string) (Service, error) {
 	if _, err := os.Stat(chemin); err != nil {
 		return nil, err
@@ -596,8 +594,8 @@ type client struct {
 
 var _ Service = (*client)(nil)
 
-// ouvrir envoie la requête op et lit la réponse ; la connexion reste
-// ouverte pour un flux.
+// ouvrir sends request op and reads the answer; the connection stays
+// open for a stream.
 func (c *client) ouvrir(ctx context.Context, op string, a any, valeur any) (*net.UnixConn, *bufio.Reader, error) {
 	var d net.Dialer
 	nc, err := d.DialContext(ctx, "unix", c.chemin)
@@ -638,7 +636,7 @@ func lireReponse(r *bufio.Reader, valeur any) error {
 	return nil
 }
 
-// appeler fait un appel sans flux.
+// appeler makes a call without a stream.
 func (c *client) appeler(ctx context.Context, op string, a any, valeur any) error {
 	conn, _, err := c.ouvrir(ctx, op, a, valeur)
 	if err != nil {
@@ -647,8 +645,8 @@ func (c *client) appeler(ctx context.Context, op string, a any, valeur any) erro
 	return conn.Close()
 }
 
-// lire fait un appel sans erreur dans la signature : valeur nulle en cas
-// d'échec.
+// lire makes a call without an error in the signature: zero value on
+// failure.
 func lire[T any](c *client, op string) T {
 	var v T
 	if err := c.appeler(context.Background(), op, nil, &v); err != nil {
@@ -675,8 +673,8 @@ func (c *client) EntrerTechnicien(identifiant, pin, origine, _ string) (Identite
 	return id, err
 }
 
-// La clé de sécurité n'ouvre que la page web du boîtier : la socket ne
-// la porte pas.
+// The security key only opens the box's web page: the socket does not
+// carry it.
 func (c *client) CleBranchee() bool { return false }
 
 func (c *client) EntrerParCle(context.Context, string) (Identite, error) {
@@ -698,8 +696,8 @@ func (c *client) Profils() (agentproto.Profils, agentproto.ProfilEtat) {
 	return v.P, v.E
 }
 
-// Les appels qui prennent une Identite l'ignorent : le service la tire
-// de la connexion.
+// The calls that take an Identite ignore it: the service draws it from
+// the connection.
 
 func (c *client) EnregistrerProfil(_ Identite, p agentproto.Profil) error {
 	return c.appeler(context.Background(), "enregistrer_profil", argsProfil{p}, nil)
@@ -724,8 +722,8 @@ func (c *client) VLANs() []int            { return lire[[]int](c, "vlans") }
 func (c *client) Outils() outils.Outils   { return outilsDistants{c} }
 func (c *client) Scripts() scripts.Moteur { return scriptsDistants{c} }
 
-// Operations : le menu (technicien) ne lance pas d'opération préparée,
-// c'est le bouton du client sur la page web.
+// Operations: the menu (technician) does not start a prepared operation;
+// that is the client's button on the web page.
 func (c *client) Operations() *operations.Service { return nil }
 
 func (c *client) Fichiers(dossier string) ([]Fichier, error) {
@@ -743,7 +741,7 @@ func (c *client) OuvrirFichier(dossier, nom string) (io.ReadCloser, Fichier, err
 	return lecteurConnexion{r, conn}, f, nil
 }
 
-// lecteurConnexion lit le reste d'un flux et ferme sa connexion.
+// lecteurConnexion reads the rest of a stream and closes its connection.
 type lecteurConnexion struct {
 	io.Reader
 	io.Closer
@@ -764,8 +762,8 @@ func (c *client) DeposerFichier(_ Identite, nom string, r io.Reader) (Fichier, e
 	if err := ecrireLigne(conn, requete{Op: "deposer_fichier", Args: b}); err != nil {
 		return Fichier{}, err
 	}
-	// Refusé d'emblée, le service répond sans lire : la réponse compte
-	// plus que l'erreur d'écriture.
+	// Refused outright, the service answers without reading: the answer
+	// matters more than the write error.
 	_, errCopie := io.Copy(conn, r)
 	conn.CloseWrite()
 	var f Fichier
@@ -796,11 +794,11 @@ func (c *client) Journal(_ Identite, action, detail string) {
 	c.appeler(context.Background(), "journal", argsJournal{action, detail}, nil)
 }
 
-// terminalDistant est une console ouverte par la socket.
+// terminalDistant is a console opened through the socket.
 type terminalDistant struct {
 	conn     *net.UnixConn
-	ecriture sync.Mutex // une trame à la fois
-	commande sync.Mutex // une commande en attente de réponse à la fois
+	ecriture sync.Mutex // one frame at a time
+	commande sync.Mutex // one command waiting for an answer at a time
 	reponses chan trameConsole
 	donnees  chan []byte
 	reste    []byte
@@ -854,7 +852,7 @@ func (t *terminalDistant) Write(b []byte) (int, error) {
 
 func (t *terminalDistant) Close() error { return t.conn.Close() }
 
-// commander envoie une commande et attend sa réponse.
+// commander sends a command and waits for its answer.
 func (t *terminalDistant) commander(tr trameConsole) (trameConsole, error) {
 	t.commande.Lock()
 	defer t.commande.Unlock()
@@ -893,7 +891,7 @@ func (t *terminalDistant) Break() error {
 	return err
 }
 
-// outilsDistants sont les outils du boîtier vus par la socket.
+// outilsDistants are the box's tools as seen through the socket.
 type outilsDistants struct{ c *client }
 
 func (o outilsDistants) Capturer(ctx context.Context, c outils.Capture) (string, error) {
@@ -945,7 +943,7 @@ func (o outilsDistants) Suivre(id string) (<-chan string, func() outils.Resultat
 			}
 		}
 	}()
-	// resultat se lit une fois le canal fermé.
+	// resultat is read once the channel is closed.
 	return lignes, func() outils.Resultat { return res }, nil
 }
 

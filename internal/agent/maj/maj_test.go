@@ -18,9 +18,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// fauxDpkg note ses appels (arguments et SHA-256 du paquet), échoue pour
-// les versions FAUX_DPKG_ECHEC (motif du shell) et, pour la version FAUX_DPKG_SAIN_VERSION,
-// écrit le fichier sain comme le ferait la nouvelle version démarrée.
+// fauxDpkg records its calls (arguments and SHA-256 of the package), fails
+// for the FAUX_DPKG_ECHEC versions (shell pattern) and, for version
+// FAUX_DPKG_SAIN_VERSION, writes the healthy file as the newly started
+// version would.
 const fauxDpkg = `#!/bin/sh
 paquet=$2
 printf '%s %s\n' "$*" "$(sha256sum < "$paquet" | cut -c1-64)" >> "$FAUX_DPKG_JOURNAL"
@@ -35,8 +36,8 @@ fi
 exit 0
 `
 
-// banc : état d'un agent (confiance.json avec une clé), faux dpkg, cache
-// APT et fichier sain dans un dossier de test.
+// banc: state of an agent (confiance.json with a key), fake dpkg, APT
+// cache and healthy file in a test folder.
 type banc struct {
 	t       *testing.T
 	racine  string
@@ -71,7 +72,7 @@ func nouveauBanc(t *testing.T) *banc {
 	}
 	b.priv, b.cleID = priv, signature.ID(pub)
 	b.ecrireConfiance(pub)
-	// Copie root des clés : déjà prise (premier passage fait).
+	// Root's copy of the keys: already taken (first pass done).
 	remplacer(t, &racineConfiance, filepath.Join(r, "racine"))
 	if err := scripts.SynchroniserRacine(b.dossier, racineConfiance); err != nil {
 		t.Fatal(err)
@@ -96,8 +97,8 @@ func nouveauBanc(t *testing.T) *banc {
 	return b
 }
 
-// ecrireConfiance écrit confiance.json (format de internal/agent/scripts)
-// avec la seule clé pub.
+// ecrireConfiance writes confiance.json (format of internal/agent/scripts)
+// with the single key pub.
 func (b *banc) ecrireConfiance(pub ed25519.PublicKey) {
 	b.t.Helper()
 	c := map[string]any{"cles": []map[string]any{{
@@ -109,7 +110,7 @@ func (b *banc) ecrireConfiance(pub ed25519.PublicKey) {
 	}
 }
 
-// contenuPaquet est un faux paquet de la version v.
+// contenuPaquet is a fake package of version v.
 func contenuPaquet(v string) []byte { return []byte("paquet relais-agent " + v + "\n") }
 
 func empreinte(b []byte) string {
@@ -117,7 +118,7 @@ func empreinte(b []byte) string {
 	return hex.EncodeToString(s[:])
 }
 
-// maj rend la mise à jour signée (clé du banc) de contenu.
+// maj returns the signed update (bench key) of contenu.
 func (b *banc) maj(id int64, version string, contenu []byte) agentproto.MajAgent {
 	return majSignee(b.priv, id, version, contenu)
 }
@@ -129,8 +130,8 @@ func majSignee(priv ed25519.PrivateKey, id int64, version string, contenu []byte
 		CleID:     signature.ID(priv.Public().(ed25519.PublicKey)), Taille: int64(len(contenu))}
 }
 
-// deposer fait ce que fait l'agent : paquet vérifié, déposé, demande
-// écrite.
+// deposer does what the agent does: package verified, dropped, request
+// written.
 func (b *banc) deposer(m agentproto.MajAgent, contenu []byte) {
 	b.t.Helper()
 	if err := recevoirPaquet(b.dossier, m, bytes.NewReader(contenu), true); err != nil {
@@ -138,7 +139,7 @@ func (b *banc) deposer(m agentproto.MajAgent, contenu []byte) {
 	}
 }
 
-// aptCourant met le paquet courant (0.5.0) dans le cache APT.
+// aptCourant puts the current package (0.5.0) in the APT cache.
 func (b *banc) aptCourant() []byte {
 	b.t.Helper()
 	c := contenuPaquet("0.5.0 apt")
@@ -148,8 +149,8 @@ func (b *banc) aptCourant() []byte {
 	return c
 }
 
-// appels rend les appels du faux dpkg : « -i <nom du paquet> <sha256> »
-// (dpkg lit une copie vérifiée, hors de l'état de l'agent).
+// appels returns the calls of the fake dpkg: "-i <package name> <sha256>"
+// (dpkg reads a verified copy, outside the agent's state).
 func (b *banc) appels() []string {
 	j, err := os.ReadFile(b.journal)
 	if os.IsNotExist(err) {
@@ -174,7 +175,8 @@ func (b *banc) appels() []string {
 
 func (b *banc) paquets() string { return filepath.Join(b.dossier, Dossier, dossierPaquets) }
 
-// appel rend l'appel attendu du faux dpkg pour le paquet de version v.
+// appel returns the expected call of the fake dpkg for the package of
+// version v.
 func (b *banc) appel(v string, contenu []byte) string {
 	return "-i " + nomPaquet(v, "arm64") + " " + empreinte(contenu)
 }
@@ -192,7 +194,8 @@ func (b *banc) etat() etatMaj {
 	return e
 }
 
-// garde rend le contenu du paquet gardé de version v, nil s'il manque.
+// garde returns the content of the kept package of version v, nil if
+// missing.
 func (b *banc) garde(v string) []byte {
 	c, err := os.ReadFile(filepath.Join(b.paquets(), nomPaquet(v, "arm64")))
 	if err != nil {

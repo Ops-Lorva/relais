@@ -27,7 +27,7 @@ func TestDeposerSansEcraser(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(echange, "config.txt")); string(b) != "original" {
 		t.Fatalf("écrasé : %q", b)
 	}
-	// Un lien posé à la place d'un nom n'est pas suivi.
+	// A link placed instead of a name is not followed.
 	cible := filepath.Join(t.TempDir(), "cible")
 	os.WriteFile(cible, []byte("intact"), 0o600)
 	os.Symlink(cible, filepath.Join(echange, "lien.txt"))
@@ -97,7 +97,7 @@ func TestDossiersDuBoitier(t *testing.T) {
 			t.Fatalf("%q", b)
 		}
 	}
-	// Dossier absent : liste vide, pas d'erreur.
+	// Missing folder: empty list, no error.
 	if l, err := Nouveau(Composants{Dossier: t.TempDir(), Echange: filepath.Join(t.TempDir(), "absent")}).Fichiers("echange"); err != nil || len(l) != 0 {
 		t.Fatalf("%+v %v", l, err)
 	}

@@ -25,21 +25,21 @@ import (
 	"github.com/Ops-Lorva/relais/internal/depotapt"
 )
 
-// Appliquer est « relais-agent maj appliquer », en root
-// (relais-maj.service) : la demande déposée par l'agent est prise (renommée,
-// jamais rejouée), le paquet revérifié avec la copie root des clés de
-// confiance (racineConfiance, jamais confiance.json de relais), le paquet
-// courant gardé dans maj/paquets/, le nouveau installé par dpkg -i ; sans
-// fichier sain de la nouvelle version dans delaiSain, le précédent est
-// réinstallé. Le résultat va dans maj/etat.json ; erreur si la nouvelle
-// version ne tourne pas.
+// Appliquer is "relais-agent maj appliquer", as root (relais-maj.service):
+// the request dropped by the agent is taken (renamed, never replayed),
+// the package checked again with root's copy of the trusted keys
+// (racineConfiance, never relais's confiance.json), the current package
+// kept in maj/paquets/, the new one installed with dpkg -i; without a
+// healthy file from the new version within delaiSain, the previous one is
+// reinstalled. The result goes into maj/etat.json; error if the new
+// version does not run.
 //
-// L'agent (compte relais) tient maj/ : rien n'y est suivi à travers un
-// lien, les paquets gardés sont à root (os.Root), et dpkg ne lit que des
-// copies vérifiées dans un dossier temporaire à root.
+// The agent (relais account) holds maj/: nothing in it is followed
+// through a link, the kept packages belong to root (os.Root), and dpkg
+// only reads verified copies in a temporary folder owned by root.
 func Appliquer(dossier string) error { return appliquerDemande(dossier, versionCourante) }
 
-// appliquerDemande est Appliquer par le binaire de version courant.
+// appliquerDemande is Appliquer by the binary of the current version.
 func appliquerDemande(dossier, courant string) error {
 	chemin := filepath.Join(dossier, Dossier, FichierDemande)
 	b, err := agentclient.LireFichier(chemin)
@@ -71,7 +71,7 @@ func appliquerDemande(dossier, courant string) error {
 	return nil
 }
 
-// appliquer installe le paquet de d et rend l'état final.
+// appliquer installs d's package and returns the final state.
 func appliquer(dossier string, d demande, courant string) etatMaj {
 	etat := func(et, version, raison string) etatMaj {
 		return etatMaj{MajEtat: agentproto.MajEtat{ID: d.ID, Etat: et, Version: version, Raison: raison}}
@@ -80,9 +80,9 @@ func appliquer(dossier string, d demande, courant string) etatMaj {
 	if err := valider(d.MajAgent); err != nil {
 		return erreur(err)
 	}
-	// Jamais en arrière ni sur place : un hub compromis ne ramène pas le
-	// boîtier à une version signée plus ancienne (red team J5). Le retour
-	// automatique, plus bas, ne passe pas par une demande.
+	// Never backwards nor in place: a compromised hub does not take the box
+	// back to an older signed version (red team J5). The automatic rollback,
+	// further down, does not go through a request.
 	if comparerVersions(d.Version, courant) <= 0 {
 		return erreur(fmt.Errorf("%w : %s, %s tourne", ErrRetrogradation, d.Version, courant))
 	}
@@ -133,8 +133,8 @@ func appliquer(dossier string, d demande, courant string) etatMaj {
 	return etat(agentproto.MajRetour, courant, raison)
 }
 
-// ouvrirPaquets ouvre maj/paquets/, créé à root s'il manque. Un lien, ou
-// un dossier d'un autre propriétaire, est refusé.
+// ouvrirPaquets opens maj/paquets/, created as root if missing. A link,
+// or a folder owned by someone else, is refused.
 func ouvrirPaquets(d string) (*os.Root, error) {
 	p := filepath.Join(d, dossierPaquets)
 	if err := os.Mkdir(p, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
@@ -167,9 +167,9 @@ func ouvrirPaquets(d string) (*os.Root, error) {
 	return r, nil
 }
 
-// verifierNouveau copie le paquet déposé par l'agent dans attente, sans
-// suivre de lien, et le revérifie : taille, empreinte, signature avec la
-// copie root des clés (racine). Rend le chemin de la copie.
+// verifierNouveau copies the package dropped by the agent into attente,
+// without following a link, and checks it again: size, hash, signature
+// with root's copy of the keys (racine). Returns the path of the copy.
 func verifierNouveau(dossier, racine, attente string, m agentproto.MajAgent) (string, error) {
 	src, err := agentclient.OuvrirFichier(filepath.Join(dossier, Dossier, nomPaquet(m.Version, m.Arch)), os.O_RDONLY, 0)
 	if err != nil {
@@ -188,10 +188,10 @@ func verifierNouveau(dossier, racine, attente string, m agentproto.MajAgent) (st
 	return chemin, f.Close()
 }
 
-// garderCourant s'assure que le paquet de la version qui tourne est gardé
-// (déjà gardé, sinon copié depuis le cache APT ou téléchargé depuis le
-// dépôt APT et authentifié par son index signé) et en rend une copie dans
-// attente, pour un retour.
+// garderCourant makes sure the package of the running version is kept
+// (already kept, otherwise copied from the APT cache or downloaded from
+// the APT repository and authenticated by its signed index) and returns a
+// copy of it in attente, for a rollback.
 func garderCourant(paquets *os.Root, attente, version, arch string) (string, error) {
 	nom := nomPaquet(version, arch)
 	if _, err := paquets.Lstat(nom); errors.Is(err, fs.ErrNotExist) {
@@ -233,8 +233,9 @@ func garderDepuisAPT(paquets *os.Root, nom string) error {
 	return garder(paquets, nom, f, "")
 }
 
-// depotAgent rend le dépôt APT du paquet courant et ses clés : ceux de
-// RELAIS_AGENT_APT_URL et RELAIS_AGENT_APT_KEY_FILE, sinon l'officiel.
+// depotAgent returns the APT repository of the current package and its
+// keys: those of RELAIS_AGENT_APT_URL and RELAIS_AGENT_APT_KEY_FILE,
+// otherwise the official one.
 func depotAgent() (depotapt.Depot, error) {
 	d := depotapt.Depot{URL: urlDepot, Lire: func(_ context.Context, u string, max int64) ([]byte, error) {
 		corps, err := lireURL(u, max+1)
@@ -264,9 +265,9 @@ func depotAgent() (depotapt.Depot, error) {
 	return d, err
 }
 
-// garderDepuisDepot télécharge le paquet de version et d'architecture
-// données dans le dépôt APT et ne le garde que s'il a l'empreinte de
-// l'index signé (InRelease, Packages).
+// garderDepuisDepot downloads the package of the given version and
+// architecture from the APT repository and keeps it only if it has the
+// hash of the signed index (InRelease, Packages).
 func garderDepuisDepot(paquets *os.Root, version, arch, nom string) error {
 	d, err := depotAgent()
 	if err != nil {
@@ -288,7 +289,7 @@ func garderDepuisDepot(paquets *os.Root, version, arch, nom string) error {
 	return garder(paquets, nom, bytes.NewReader(deb), e.SHA256)
 }
 
-// lireURL rend le corps de u, borné à max octets.
+// lireURL returns the body of u, bounded to max bytes.
 func lireURL(u string, max int64) (io.ReadCloser, error) {
 	client := &http.Client{Timeout: 10 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 || req.URL.Scheme != via[0].URL.Scheme {
@@ -310,7 +311,7 @@ func lireURL(u string, max int64) (io.ReadCloser, error) {
 	}{io.LimitReader(res.Body, max), res.Body}, nil
 }
 
-// garderFichier garde la copie vérifiée chemin dans paquets/.
+// garderFichier keeps the verified copy chemin in paquets/.
 func garderFichier(paquets *os.Root, chemin, attendu string) error {
 	f, err := os.Open(chemin)
 	if err != nil {
@@ -320,9 +321,9 @@ func garderFichier(paquets *os.Root, chemin, attendu string) error {
 	return garder(paquets, filepath.Base(chemin), f, attendu)
 }
 
-// garder écrit src dans paquets/nom (empreinte attendu si elle est
-// donnée). Un paquet déjà gardé n'est jamais remplacé : identique, il
-// reste ; différent, c'est une erreur.
+// garder writes src into paquets/nom (expected hash attendu if given). A
+// package already kept is never replaced: identical, it stays; different,
+// it is an error.
 func garder(paquets *os.Root, nom string, src io.Reader, attendu string) error {
 	tmp := ".entrant-" + nom
 	f, err := paquets.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, 0o644)
@@ -354,7 +355,7 @@ func garder(paquets *os.Root, nom string, src io.Reader, attendu string) error {
 		if e := sha256.Sum256(g); hex.EncodeToString(e[:]) != somme {
 			return fmt.Errorf("%s déjà gardé avec un autre contenu, jamais remplacé", nom)
 		}
-		return nil // identique : la copie entrante part
+		return nil // identical: the incoming copy goes
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -365,7 +366,7 @@ func garder(paquets *os.Root, nom string, src io.Reader, attendu string) error {
 	return nil
 }
 
-// dpkg installe le paquet chemin.
+// dpkg installs package chemin.
 func dpkg(chemin string) error {
 	cmd := exec.Command(cheminDpkg, "-i", chemin)
 	cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
@@ -378,8 +379,8 @@ func dpkg(chemin string) error {
 	return nil
 }
 
-// attendreSain attend delaiSain que la version écrive le fichier sain
-// après debut.
+// attendreSain waits delaiSain for the version to write the healthy file
+// after debut.
 func attendreSain(version string, debut time.Time) bool {
 	fin := maintenant().Add(delaiSain)
 	for {
@@ -395,8 +396,8 @@ func attendreSain(version string, debut time.Time) bool {
 	}
 }
 
-// ecrireLisible remplace chemin par b de façon atomique, en 0644 : écrit
-// par root dans maj/, relu par l'agent. Jamais à travers un lien.
+// ecrireLisible atomically replaces chemin with b, in 0644: written by
+// root in maj/, read back by the agent. Never through a link.
 func ecrireLisible(chemin string, b []byte) error {
 	f, err := os.CreateTemp(filepath.Dir(chemin), "."+filepath.Base(chemin)+".*")
 	if err != nil {
@@ -428,20 +429,20 @@ func ecrireLisible(chemin string, b []byte) error {
 	return nil
 }
 
-// Confiance est « relais-agent maj confiance », en root
-// (relais-maj-confiance.service, à chaque changement de confiance.json) :
-// la copie root des clés prend la première clé dès qu'elle apparaît (copie
-// vide), puis seulement les rotations prouvées, comme Appliquer. La
-// fenêtre où un compte relais compromis glisserait sa clé avant le premier
-// passage de root se referme ainsi à la première clé reçue (red team J5).
+// Confiance is "relais-agent maj confiance", as root
+// (relais-maj-confiance.service, on each change of confiance.json): root's
+// copy of the keys takes the first key as soon as it appears (empty
+// copy), then only proven rotations, like Appliquer. The window in which a
+// compromised relais account could slip in its key before root's first
+// pass thus closes on the first key received (red team J5).
 func Confiance(dossier string) error {
 	return scripts.SynchroniserRacine(dossier, racineConfiance)
 }
 
-// Accepter est « sudo relais-agent maj accepter <empreinte> » : root ajoute
-// à sa copie des clés de confiance la clé de confiance.json (de confiance
-// ou en attente) d'empreinte SHA256 donnée, comparée avec celle du hub ;
-// par est le compte qui l'a lancée. Rend l'id de la clé.
+// Accepter is "sudo relais-agent maj accepter <empreinte>": root adds to
+// its copy of the trusted keys the key of confiance.json (trusted or
+// pending) with the given SHA256 fingerprint, compared with the hub's;
+// par is the account that ran it. Returns the key's id.
 func Accepter(dossier, empreinte, par string) (string, error) {
 	id, err := scripts.AccepterRacine(dossier, racineConfiance, empreinte, par)
 	if errors.Is(err, scripts.ErrInconnu) {
@@ -450,5 +451,6 @@ func Accepter(dossier, empreinte, par string) (string, error) {
 	return id, err
 }
 
-// ErrEmpreinteInconnue : aucune clé reçue du hub n'a l'empreinte tapée.
+// ErrEmpreinteInconnue: no key received from the hub has the typed
+// fingerprint.
 var ErrEmpreinteInconnue = errors.New("maj : aucune mise à jour en attente avec cette empreinte")

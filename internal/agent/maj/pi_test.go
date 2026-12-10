@@ -11,8 +11,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// construireDeb construit avec dpkg-deb un paquet relais-agent de version
-// v qui ne pose que /usr/share/relais-test-maj/version, sans script.
+// construireDeb builds with dpkg-deb a relais-agent package of version v
+// that only installs /usr/share/relais-test-maj/version, without a
+// script.
 func construireDeb(t *testing.T, dossier, v string) []byte {
 	t.Helper()
 	r := filepath.Join(dossier, "src-"+v)
@@ -39,9 +40,9 @@ func construireDeb(t *testing.T, dossier, v string) []byte {
 	return c
 }
 
-// TestRetourVersionPrecedente installe une version qui ne devient jamais
-// saine avec le vrai dpkg, puis constate le retour à la précédente. Le
-// dpkg du système n'est pas touché : racine et base dpkg à part.
+// TestRetourVersionPrecedente installs a version that never becomes
+// healthy with the real dpkg, then observes the rollback to the previous
+// one. The system's dpkg is not touched: separate root and dpkg database.
 func TestRetourVersionPrecedente(t *testing.T) {
 	if os.Getenv("RELAIS_TEST_PI") != "1" {
 		t.Skip("vrai dpkg : RELAIS_TEST_PI=1 (sur le Pi)")
@@ -79,7 +80,7 @@ func TestRetourVersionPrecedente(t *testing.T) {
 		}
 		return string(out)
 	}
-	// 0.5.0 installée par apt : dans le cache.
+	// 0.5.0 installed by apt: in the cache.
 	if err := os.WriteFile(filepath.Join(b.apt, nomPaquet("0.5.0", "arm64")), ancien, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,7 @@ func TestRetourVersionPrecedente(t *testing.T) {
 		t.Fatalf("installée : %q", v)
 	}
 
-	// 0.5.1 ne démarre jamais : aucun fichier sain.
+	// 0.5.1 never starts: no healthy file.
 	remplacer(t, &delaiSain, 3*time.Second)
 	b.deposer(b.maj(9, "0.5.1", nouveau), nouveau)
 	if err := Appliquer(b.dossier); err == nil {

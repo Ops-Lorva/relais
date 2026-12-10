@@ -13,19 +13,18 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// ErrPasPret : la socket locale ou la page web ne répondent pas.
+// ErrPasPret: the local socket or the web page do not answer.
 var ErrPasPret = errors.New("maj : agent pas prêt")
 
-// lienAttendu dit si une mise à jour est en cours d'application alors que
-// l'agent était connecté au hub : la nouvelle version n'est saine qu'une
-// fois reconnectée.
+// lienAttendu says whether an update is being applied while the agent was
+// connected to the hub: the new version is only healthy once reconnected.
 func lienAttendu(dossier string) bool {
 	e, ok := lireEtat(dossier)
 	return ok && e.Etat == agentproto.MajApplique && e.Lien
 }
 
-// sante porte ce que vérifie et écrit l'agent pour être sain, relu une
-// fois (les réglages du paquet changent en test).
+// sante carries what the agent checks and writes to be healthy, read
+// once (the package's settings change in tests).
 type sante struct {
 	socket, web, chemin, version string
 	delai                        time.Duration
@@ -35,9 +34,9 @@ func santeDe(version string) sante {
 	return sante{socket: cheminSocket, web: adresseWeb, chemin: cheminSain, version: version, delai: delaiPret}
 }
 
-// ecrireSainQuandPret attend (delaiPret au plus) que la socket locale et la
-// page web acceptent une connexion, puis écrit cheminSain : version qui
-// tourne, heure. L'aide root l'attend après dpkg -i.
+// ecrireSainQuandPret waits (delaiPret at most) until the local socket and
+// the web page accept a connection, then writes cheminSain: running
+// version, time. The root helper waits for it after dpkg -i.
 func ecrireSainQuandPret(ctx context.Context) error { return santeDe(versionCourante).ecrire(ctx) }
 
 func (s sante) ecrire(ctx context.Context) error {
@@ -60,7 +59,7 @@ func (s sante) ecrire(ctx context.Context) error {
 	return nil
 }
 
-// ecrireEnFond écrit le fichier sain sans bloquer l'appelant.
+// ecrireEnFond writes the healthy file without blocking the caller.
 func (s sante) ecrireEnFond() {
 	go func() {
 		if err := s.ecrire(context.Background()); err != nil {
@@ -69,7 +68,7 @@ func (s sante) ecrireEnFond() {
 	}()
 }
 
-// repond dit si adresse accepte une connexion.
+// repond says whether adresse accepts a connection.
 func repond(ctx context.Context, reseau, adresse string) bool {
 	var d net.Dialer
 	ctx, fin := context.WithTimeout(ctx, time.Second)

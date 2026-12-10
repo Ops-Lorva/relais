@@ -16,15 +16,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Faux est un service du boîtier en mémoire, pour les tests de la page web
-// et du menu. Ses champs se règlent avant usage.
+// Faux is an in-memory box service, for the tests of the web page and
+// of the menu. Its fields are set before use.
 type Faux struct {
 	EtatBoitier      agentproto.Etat
 	EtatHub          EtatHub
-	CodeAppairage    string // code accepté par Appairer (normalisé)
+	CodeAppairage    string // code accepted by Appairer (normalised)
 	ListeTechniciens []agentproto.Technicien
-	PINs             map[string]string // identifiant → PIN
-	Cle              string            // identifiant du technicien dont la clé de sécurité est branchée
+	PINs             map[string]string // identifier → PIN
+	Cle              string            // identifier of the technician whose security key is plugged in
 	ValeursReglages  agentproto.Reglages
 	ListeProfils     agentproto.Profils
 	EtatProfil       agentproto.ProfilEtat
@@ -32,13 +32,13 @@ type Faux struct {
 	ListeInterfaces  []string
 	ListeVLANs       []int
 	LesOutils        outils.Outils
-	LesScripts       scripts.Moteur      // nil : moteur vide
-	LesOperations    *operations.Service // nil : aucune opération préparée
-	// Contenus : dossier → nom → contenu.
+	LesScripts       scripts.Moteur      // nil: empty engine
+	LesOperations    *operations.Service // nil: no prepared operation
+	// Contenus: folder → name → content.
 	Contenus map[string]map[string][]byte
-	// OuvrirConsole ouvre la console d'un port ; nil : refus.
+	// OuvrirConsole opens the console of a port; nil: refusal.
 	OuvrirConsole func(port string) (Terminal, error)
-	// Connexions : connexions SSH remontées.
+	// Connexions: SSH connections reported.
 	Connexions []agentproto.SSHConnexion
 
 	mu       sync.Mutex
@@ -79,7 +79,7 @@ func (f *Faux) CleBranchee() bool {
 	return f.Cle != ""
 }
 
-// EntrerParCle ouvre au technicien dont l'identifiant est Cle.
+// EntrerParCle lets in the technician whose identifier is Cle.
 func (f *Faux) EntrerParCle(_ context.Context, origine string) (Identite, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -238,7 +238,7 @@ func (f *Faux) Journal(id Identite, action, detail string) {
 	f.journaux = append(f.journaux, id.Identifiant+" "+action+" "+detail)
 }
 
-// Journaux rend les actions journalisées : « identifiant action détail ».
+// Journaux returns the logged actions: "identifier action detail".
 func (f *Faux) Journaux() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

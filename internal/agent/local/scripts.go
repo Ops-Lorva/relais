@@ -12,9 +12,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Moteur de scripts par la socket (menu SSH) : opérations « scripts.* ».
-// L'identité vient de la socket, jamais de la requête : un lancement par
-// la socket est un lancement technicien, origine ssh, au nom de x.id.
+// Scripts engine through the socket (SSH menu): "scripts.*" operations.
+// The identity comes from the socket, never from the request: a start
+// through the socket is a technician start, origin ssh, in the name of
+// x.id.
 
 type (
 	argsScriptsLister  struct{ Technicien bool }
@@ -25,15 +26,15 @@ type (
 	argsScriptsCle struct{ Empreinte string }
 )
 
-// trameExecution est une étape ou une ligne d'une exécution suivie, ou sa
-// fin.
+// trameExecution is a step or a line of a followed execution, or its
+// end.
 type trameExecution struct {
 	E   *agentproto.ExecutionEtat `json:"e,omitempty"`
 	L   *string                   `json:"l,omitempty"`
 	Fin *agentproto.ExecutionFin  `json:"fin,omitempty"`
 }
 
-// moteurOuVide rend m, ou le moteur absent.
+// moteurOuVide returns m, or the missing engine.
 func moteurOuVide(m scripts.Moteur) scripts.Moteur {
 	if m == nil {
 		return scripts.Indisponible{}
@@ -124,7 +125,7 @@ func (x *connexion) scripts(op string, q requete) error {
 	return fmt.Errorf("opération inconnue %q", q.Op)
 }
 
-// scriptsDistants est le moteur de scripts vu par la socket.
+// scriptsDistants is the scripts engine as seen through the socket.
 type scriptsDistants struct{ c *client }
 
 var _ scripts.Moteur = scriptsDistants{}
@@ -167,7 +168,7 @@ func (s scriptsDistants) Suivre(id string) (<-chan agentproto.ExecutionEtat, <-c
 			}
 		}
 	}()
-	// La fin se lit une fois les deux canaux fermés.
+	// The end is read once both channels are closed.
 	return etapes, lignes, func() agentproto.ExecutionFin { return fin }, nil
 }
 
@@ -186,8 +187,8 @@ func (s scriptsDistants) Valeurs(ctx context.Context, slug, version, champ strin
 	return v, s.c.appeler(ctx, "scripts.valeurs", argsScriptsValeurs{slug, version, champ}, &v)
 }
 
-// DeposerLocal envoie l'archive après la requête, comme deposer_fichier ;
-// l'identifiant est celui de la socket.
+// DeposerLocal sends the archive after the request, like
+// deposer_fichier; the identifier is the socket's.
 func (s scriptsDistants) DeposerLocal(_ string, zip io.Reader) (scripts.Script, error) {
 	var d net.Dialer
 	nc, err := d.DialContext(context.Background(), "unix", s.c.chemin)

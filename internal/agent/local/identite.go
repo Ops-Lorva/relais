@@ -10,11 +10,11 @@ import (
 	"strings"
 )
 
-// CompteTech est le compte de connexion SSH des techniciens.
+// CompteTech is the technicians' SSH login account.
 const CompteTech = "tech"
 
-// uidsAdmis rend les uid servis sur la socket : root et tech. Remplacé en
-// test.
+// uidsAdmis returns the uids served on the socket: root and tech.
+// Replaced in tests.
 var uidsAdmis = func() []uint32 {
 	l := []uint32{0}
 	if u, err := user.Lookup(CompteTech); err == nil {
@@ -25,13 +25,13 @@ var uidsAdmis = func() []uint32 {
 	return l
 }
 
-// errCleMalformee : la ligne n'est pas « type base64 [commentaire] » avec
-// un blob du même type.
+// errCleMalformee: the line is not "type base64 [comment]" with a blob of
+// the same type.
 var errCleMalformee = errors.New("clé SSH mal formée")
 
-// EmpreinteCle rend l'empreinte « SHA256:… » (format d'OpenSSH) d'une
-// ligne de clé publique « type base64 [commentaire] ». Le type annoncé
-// doit être celui du blob : une ligne avec options est refusée.
+// EmpreinteCle returns the "SHA256:…" fingerprint (OpenSSH format) of a
+// public key line "type base64 [comment]". The announced type must be
+// the blob's: a line with options is refused.
 func EmpreinteCle(ligne string) (string, error) {
 	champs := strings.Fields(ligne)
 	if len(champs) < 2 {
@@ -49,12 +49,12 @@ func EmpreinteCle(ligne string) (string, error) {
 	return "SHA256:" + base64.RawStdEncoding.EncodeToString(s[:]), nil
 }
 
-// identiteSSH rend l'identité d'un appelant de la socket : toujours le
-// compte tech, anonyme. Rien de vérifiable ne relie l'appel à la clé
-// acceptée par sshd : SSH_USER_AUTH appartient à tech, une clé publique
-// n'est pas un secret, et tech est root par sudo (sudoers-relais), donc
-// capable de falsifier tout ce qu'un composant du boîtier enregistrerait.
-// Une identité nommée ne vient que du mode technicien (identifiant et PIN).
+// identiteSSH returns the identity of a caller of the socket: always the
+// tech account, anonymous. Nothing verifiable ties the call to the key
+// accepted by sshd: SSH_USER_AUTH belongs to tech, a public key is not a
+// secret, and tech is root through sudo (sudoers-relais), hence able to
+// forge anything a component of the box would record. A named identity
+// only comes from technician mode (identifier and PIN).
 func identiteSSH() Identite {
 	return Identite{Identifiant: CompteTech, Nom: CompteTech + " (SSH)", Origine: "ssh"}
 }

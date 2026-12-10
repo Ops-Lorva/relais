@@ -15,8 +15,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// nouvelleCle rend une ligne de clé ed25519 (« ssh-ed25519 AAAA… ») et son
-// empreinte, calculée à part.
+// nouvelleCle returns an ed25519 key line ("ssh-ed25519 AAAA…") and its
+// fingerprint, computed separately.
 func nouvelleCle(t *testing.T) (string, string) {
 	t.Helper()
 	pub, _, err := ed25519.GenerateKey(nil)
@@ -52,16 +52,16 @@ func TestIdentiteAnonyme(t *testing.T) {
 	}
 }
 
-// TestIdentiteNonFalsifiable : la clé publique d'un collègue n'est pas un
-// secret. Envoyée dans la requête ou posée dans SSH_USER_AUTH (fichier de
-// tech), elle ne donne jamais son identité : l'appelant reste « tech ».
+// TestIdentiteNonFalsifiable: a colleague's public key is not a secret.
+// Sent in the request or placed in SSH_USER_AUTH (a tech file), it never
+// gives their identity: the caller stays "tech".
 func TestIdentiteNonFalsifiable(t *testing.T) {
 	cleCollegue, emp := nouvelleCle(t)
 	f := &Faux{}
 	chemin := servirTest(t, f)
 	admettre(t, uint32(os.Getuid()))
 
-	// Requête écrite à la main, la clé du collègue dans « cle ».
+	// Request written by hand, the colleague's key in "cle".
 	nc, err := net.Dial("unix", chemin)
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestIdentiteNonFalsifiable(t *testing.T) {
 	}
 	nc.Close()
 
-	// Client du menu, SSH_USER_AUTH réécrit par tech avec la clé du collègue.
+	// Menu client, SSH_USER_AUTH rewritten by tech with the colleague's key.
 	auth := filepath.Join(t.TempDir(), "auth")
 	os.WriteFile(auth, []byte("publickey "+cleCollegue+"\n"), 0o600)
 	t.Setenv("SSH_USER_AUTH", auth)
@@ -89,7 +89,7 @@ func TestIdentiteNonFalsifiable(t *testing.T) {
 		t.Fatalf("journal : %v", j)
 	}
 
-	// La connexion remontée au hub n'est rattachée à personne.
+	// The connection reported to the hub is attached to nobody.
 	if err := c.ConnexionSSH(agentproto.SSHConnexion{UtilisateurID: 7, Empreinte: emp, Origine: "192.0.2.40", Action: "entree"}); err != nil {
 		t.Fatal(err)
 	}

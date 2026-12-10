@@ -25,20 +25,20 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// Refus d'un paquet.
+// Package refusals.
 var (
 	ErrDemande   = errors.New("maj : demande invalide")
 	ErrEmpreinte = errors.New("maj : empreinte du paquet différente")
-	// ErrRetrogradation : version inférieure ou égale à celle qui tourne.
+	// ErrRetrogradation: version lower than or equal to the running one.
 	ErrRetrogradation = errors.New(agentproto.RaisonMajRetrogradation)
 )
 
-// enCours : une application plus ancienne est tenue pour abandonnée
-// (TimeoutStartSec de relais-maj.service).
+// enCours: an older application is considered abandoned
+// (TimeoutStartSec of relais-maj.service).
 const enCours = 15 * time.Minute
 
-// suivi tient la mise à jour côté agent : maj.agent reçu, etat.json relayé
-// au hub, fichier sain.
+// suivi holds the update on the agent side: maj.agent received,
+// etat.json relayed to the hub, healthy file.
 type suivi struct {
 	dossier string
 	client  *http.Client
@@ -49,20 +49,20 @@ type suivi struct {
 	version string        // versionCourante
 	sante   sante
 
-	occupe sync.Mutex   // un téléchargement à la fois
-	gen    atomic.Int64 // connexion courante : les relais plus anciens s'arrêtent
+	occupe sync.Mutex   // one download at a time
+	gen    atomic.Int64 // current connection: older relays stop
 	reveil chan struct{}
 }
 
-// Brancher ajoute à c.Gestionnaires (déjà posé, avant c.Executer) le
-// traitement de maj.agent et, à chaque connexion, le relais de
-// maj/etat.json (maj.etat) et l'écriture du fichier sain ; url rend la
-// base /agent/v1 pour le téléchargement.
+// Brancher adds to c.Gestionnaires (already set, before c.Executer) the
+// handling of maj.agent and, at each connection, the relay of
+// maj/etat.json (maj.etat) and the write of the healthy file; url returns
+// the /agent/v1 base for the download.
 func Brancher(c *agentclient.Client, dossier string, url func() string) {
 	brancher(c, dossier, url, versionCourante)
 }
 
-// brancher est Brancher pour l'agent de version donnée.
+// brancher is Brancher for the agent of the given version.
 func brancher(c *agentclient.Client, dossier string, url func() string, version string) {
 	s := &suivi{dossier: dossier, client: c.HTTP, url: url, jeton: c.Jeton, enLigne: c.EnLigne,
 		periode: periodeEtat, version: version, sante: santeDe(version), reveil: make(chan struct{}, 1)}
@@ -88,15 +88,15 @@ func brancher(c *agentclient.Client, dossier string, url func() string, version 
 		go s.relayer(s.gen.Add(1), envoyer)
 		s.sante.ecrireEnFond()
 	}
-	// Sans lien au hub avant la mise à jour, la socket et la page web
-	// suffisent.
+	// Without a link to the hub before the update, the socket and the web
+	// page are enough.
 	if !lienAttendu(dossier) {
 		s.sante.ecrireEnFond()
 	}
 }
 
-// relayer envoie etat.json au hub à la connexion puis à chaque
-// changement, jusqu'à la connexion suivante ou un envoi refusé.
+// relayer sends etat.json to the hub on connection then on each change,
+// until the next connection or a refused send.
 func (s *suivi) relayer(gen int64, envoyer func(agentproto.Message) error) {
 	var dernier []byte
 	for s.gen.Load() == gen {
@@ -118,8 +118,8 @@ func (s *suivi) relayer(gen int64, envoyer func(agentproto.Message) error) {
 	}
 }
 
-// recevoir traite maj.agent : téléchargement, vérification, dépôt ;
-// le résultat va dans etat.json, relayé au hub.
+// recevoir handles maj.agent: download, check, drop; the result goes into
+// etat.json, relayed to the hub.
 func (s *suivi) recevoir(m agentproto.MajAgent) {
 	if !s.occupe.TryLock() {
 		log.Printf("maj : paquet %d ignoré, un téléchargement est en cours", m.ID)
@@ -146,8 +146,8 @@ func (s *suivi) recevoir(m agentproto.MajAgent) {
 	}
 }
 
-// telecharger récupère le paquet de m (GET <base>/updates/{id}, jeton
-// d'agent) et le dépose ; rien à faire si cette version tourne déjà.
+// telecharger fetches m's package (GET <base>/updates/{id}, agent token)
+// and drops it; nothing to do if this version is already running.
 func (s *suivi) telecharger(m agentproto.MajAgent) error {
 	if m.Version == s.version {
 		return nil
@@ -181,10 +181,10 @@ func (s *suivi) telecharger(m agentproto.MajAgent) error {
 	return recevoirPaquet(s.dossier, m, res.Body, s.enLigne())
 }
 
-// recevoirPaquet lit le paquet de m depuis r, vérifie sa taille, son
-// empreinte et sa signature (clés de confiance.json), puis le dépose dans
-// maj/ avec la demande qui déclenche relais-maj.path. lien : l'agent est
-// connecté au hub.
+// recevoirPaquet reads m's package from r, checks its size, its hash and
+// its signature (keys of confiance.json), then drops it into maj/ with
+// the request that triggers relais-maj.path. lien: the agent is connected
+// to the hub.
 func recevoirPaquet(dossier string, m agentproto.MajAgent, r io.Reader, lien bool) error {
 	if err := valider(m); err != nil {
 		return err
@@ -215,14 +215,13 @@ func recevoirPaquet(dossier string, m agentproto.MajAgent, r io.Reader, lien boo
 	if err != nil {
 		return err
 	}
-	// Écrite à côté puis renommée : un seul déclenchement de
-	// relais-maj.path.
+	// Written alongside then renamed: a single trigger of relais-maj.path.
 	return agentclient.EcrireFichier(filepath.Join(d, FichierDemande), append(j, '\n'))
 }
 
-// verifierCopie copie le paquet de m de r vers w (taille annoncée au
-// plus) et vérifie taille, empreinte et signature avec le confiance.json
-// du dossier cles (état de l'agent, ou copie root) ; rend l'empreinte.
+// verifierCopie copies m's package from r to w (announced size at most)
+// and checks size, hash and signature with the confiance.json of folder
+// cles (agent state, or root copy); returns the hash.
 func verifierCopie(cles string, m agentproto.MajAgent, r io.Reader, w *os.File) ([]byte, error) {
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(w, h), io.LimitReader(r, m.Taille+1))
@@ -242,8 +241,8 @@ func verifierCopie(cles string, m agentproto.MajAgent, r io.Reader, w *os.File) 
 	return somme, nil
 }
 
-// verifier contrôle l'empreinte somme du paquet de m et sa signature avec
-// les clés du confiance.json du dossier cles, relues.
+// verifier checks the hash somme of m's package and its signature with
+// the keys of the confiance.json of folder cles, reread.
 func verifier(cles string, m agentproto.MajAgent, somme []byte) error {
 	if hex.EncodeToString(somme) != m.SHA256 {
 		return ErrEmpreinte
@@ -254,8 +253,8 @@ func verifier(cles string, m agentproto.MajAgent, somme []byte) error {
 	return nil
 }
 
-// valider refuse une mise à jour mal formée : sa version et son
-// architecture entrent dans des noms de fichiers.
+// valider refuses a malformed update: its version and its architecture
+// go into file names.
 func valider(m agentproto.MajAgent) error {
 	switch {
 	case m.ID <= 0:
@@ -270,7 +269,7 @@ func valider(m agentproto.MajAgent) error {
 	return nil
 }
 
-// lireEtat lit maj/etat.json.
+// lireEtat reads maj/etat.json.
 func lireEtat(dossier string) (etatMaj, bool) {
 	var e etatMaj
 	b, err := agentclient.LireFichier(filepath.Join(dossier, Dossier, fichierEtat))
@@ -280,7 +279,7 @@ func lireEtat(dossier string) (etatMaj, bool) {
 	return e, true
 }
 
-// ecrireEtat écrit maj/etat.json (heure du moment) avec ecrire.
+// ecrireEtat writes maj/etat.json (current time) with ecrire.
 func ecrireEtat(dossier string, e etatMaj, ecrire func(string, []byte) error) error {
 	e.Heure = maintenant().Unix()
 	j, err := json.Marshal(e)

@@ -1,6 +1,6 @@
-// Package local est le service du boîtier : seul point d'entrée de la page
-// web locale (même processus) et du menu SSH (socket Unix, voir Servir et
-// Client). Rien n'y est codé deux fois. Le corps est la tâche 7.
+// Package local is the box service: the only entry point of the local web
+// page (same process) and of the SSH menu (Unix socket, see Servir and
+// Client). Nothing in it is coded twice. The body is task 7.
 package local
 
 import (
@@ -17,25 +17,26 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// CheminSocket est la socket de l'API locale (groupe relais-tech).
+// CheminSocket is the socket of the local API (relais-tech group).
 const CheminSocket = "/run/relais/agent.sock"
 
-// Erreurs rendues aux appelants.
+// Errors returned to callers.
 var (
-	// ErrRefuse : identifiant inconnu ou mauvais PIN, indiscernables.
+	// ErrRefuse: unknown identifier or wrong PIN, indistinguishable.
 	ErrRefuse = errors.New("identifiant ou PIN refusé")
-	// ErrGereParLeHub : le Wi‑Fi se change sur le hub une fois rattaché.
+	// ErrGereParLeHub: the Wi‑Fi is changed on the hub once attached.
 	ErrGereParLeHub = agent.ErrGereParLeHub
-	// ErrNonProvisionne : le boîtier n'est pas appairé.
+	// ErrNonProvisionne: the box is not paired.
 	ErrNonProvisionne = errors.New("boîtier non provisionné")
-	// ErrExiste : un fichier de ce nom existe déjà (jamais d'écrasement).
+	// ErrExiste: a file with this name already exists (never overwritten).
 	ErrExiste = errors.New("fichier existant")
-	// ErrOperationEnCours : une opération préparée est démarrée, le client
-	// ne lance rien d'autre.
+	// ErrOperationEnCours: a prepared operation is started, the client
+	// starts nothing else.
 	ErrOperationEnCours = errors.New("opération préparée en cours")
 )
 
-// Identite est l'appelant : technicien entré par la page web ou le menu.
+// Identite is the caller: technician come in through the web page or the
+// menu.
 type Identite struct {
 	UtilisateurID int64
 	Identifiant   string
@@ -43,81 +44,81 @@ type Identite struct {
 	Origine       string // "web" | "ssh"
 }
 
-// EtatHub est le lien du boîtier au hub.
+// EtatHub is the box's link to the hub.
 type EtatHub struct {
 	Provisionne bool
 	EnLigne     bool
 	Chemin      string // "tunnel" | "secours" | ""
 	Cause       string // etat.tunnel.cause
-	Nom         string // nom du boîtier sur le hub
+	Nom         string // box name on the hub
 	BoitierID   int64
-	URL         string // URL publique du hub
+	URL         string // public URL of the hub
 }
 
-// Fichier est un fichier d'un dossier du boîtier.
+// Fichier is a file of a folder of the box.
 type Fichier struct {
 	Dossier string // "echange" | "depots" | "captures"
 	Nom     string
 	Taille  int64
-	Modifie int64 // secondes Unix
+	Modifie int64 // Unix seconds
 }
 
-// Service est le service du boîtier.
+// Service is the box service.
 type Service interface {
 	Etat() agentproto.Etat
 	Hub() EtatHub
 	Appairer(ctx context.Context, url, code string) error
-	// Techniciens rend les techniciens du site, sans sel ni empreinte.
+	// Techniciens returns the site's technicians, without salt or hash.
 	Techniciens() []agentproto.Technicien
-	// EntrerTechnicien vérifie identifiant et PIN (limites d'essais par
-	// identifiant et adresse source, par adresse, plafond global) ;
-	// ErrRefuse sinon. source : adresse du poste (page web), vide sinon.
-	// L'entrée ou le refus part au hub.
+	// EntrerTechnicien checks identifier and PIN (attempt limits per
+	// identifier and source address, per address, global ceiling);
+	// ErrRefuse otherwise. source: address of the workstation (web page),
+	// empty otherwise. The entry or the refusal goes to the hub.
 	EntrerTechnicien(identifiant, pin, origine, source string) (Identite, error)
-	// CleBranchee dit si une clé de sécurité est branchée sur le boîtier.
+	// CleBranchee says whether a security key is plugged into the box.
 	CleBranchee() bool
-	// EntrerParCle ouvre le mode technicien à celui dont la clé de
-	// sécurité est branchée, une fois la clé touchée ; ErrRefuse pour une
-	// clé qui n'est celle de personne. L'entrée ou le refus part au hub.
+	// EntrerParCle opens technician mode to the one whose security key is
+	// plugged in, once the key is touched; ErrRefuse for a key that belongs
+	// to nobody. The entry or the refusal goes to the hub.
 	EntrerParCle(ctx context.Context, origine string) (Identite, error)
-	// Reglages rend les réglages globaux, en lecture seule.
+	// Reglages returns the global settings, read-only.
 	Reglages() agentproto.Reglages
 	Profils() (agentproto.Profils, agentproto.ProfilEtat)
 	EnregistrerProfil(id Identite, p agentproto.Profil) error
 	ActiverProfil(id Identite, nom string) error
 	ConfirmerProfil(id Identite) error
 	Wifi() agentproto.EtatWifi
-	// ChangerWifiLocal : ErrGereParLeHub une fois rattaché.
+	// ChangerWifiLocal: ErrGereParLeHub once attached.
 	ChangerWifiLocal(id Identite, ssid, mdp string) error
-	// Interfaces et VLANs : listes pour choisir plutôt qu'écrire.
+	// Interfaces and VLANs: lists to choose from rather than type.
 	Interfaces() []string
 	VLANs() []int
 	Outils() outils.Outils
-	// Scripts rend le moteur de scripts ; jamais nil (moteur vide sans
-	// moteur). Le filtrage du mode client se fait par Lister(false) et
-	// Demande.Technicien ; une opération préparée en cours refuse les
-	// lancements du client (ErrOperationEnCours).
+	// Scripts returns the scripts engine; never nil (empty engine without
+	// an engine). Client-mode filtering is done through Lister(false) and
+	// Demande.Technicien; a prepared operation in progress refuses the
+	// client's starts (ErrOperationEnCours).
 	Scripts() scripts.Moteur
-	// Operations rend les opérations préparées (mode client, page web) ;
-	// nil sans elles.
+	// Operations returns the prepared operations (client mode, web page);
+	// nil without them.
 	Operations() *operations.Service
-	// Fichiers liste un dossier : "echange", "depots" ou "captures".
+	// Fichiers lists a folder: "echange", "depots" or "captures".
 	Fichiers(dossier string) ([]Fichier, error)
 	OuvrirFichier(dossier, nom string) (io.ReadCloser, Fichier, error)
-	// DeposerFichier écrit dans echange/, jamais par-dessus un fichier
-	// existant (ErrExiste).
+	// DeposerFichier writes into echange/, never over an existing file
+	// (ErrExiste).
 	DeposerFichier(id Identite, nom string, r io.Reader) (Fichier, error)
-	// Console entre dans la salle du port, partagée avec le hub.
+	// Console enters the port's room, shared with the hub.
 	Console(id Identite, port string, cols, lignes int) (Terminal, error)
-	// ConnexionSSH remonte une connexion SSH au boîtier (ssh.connexion,
-	// file hors ligne) ; appelée par le menu.
+	// ConnexionSSH reports an SSH connection to the box (ssh.connexion,
+	// offline queue); called by the menu.
 	ConnexionSSH(c agentproto.SSHConnexion) error
-	// Journal remonte une action au hub par la file du jalon 2.
+	// Journal reports an action to the hub through the milestone 2 queue.
 	Journal(id Identite, action, detail string)
 }
 
-// Terminal est une console ouverte : un seul détenteur du clavier, pris et
-// rendu.
+// Terminal is an open console: a single holder of the keyboard, taken and
+// given back.
 type Terminal interface {
 	io.ReadWriteCloser
 	Taille(cols, lignes int) error
@@ -129,14 +130,14 @@ type Terminal interface {
 
 var _ Terminal = (*agent.Place)(nil)
 
-// DossierEchange est le dossier d'échange des techniciens (2770
-// relais:relais-tech), hors du dossier d'état.
+// DossierEchange is the technicians' exchange folder (2770
+// relais:relais-tech), outside the state folder.
 const DossierEchange = "/srv/relais/echange"
 
-// Composants sont les briques du boîtier assemblées par relais-agent.
+// Composants are the box's building blocks assembled by relais-agent.
 type Composants struct {
 	Dossier string
-	// Echange est le dossier d'échange ; vide : DossierEchange.
+	// Echange is the exchange folder; empty: DossierEchange.
 	Echange     string
 	Etat        func() agentproto.Etat
 	Hub         func() EtatHub
@@ -145,19 +146,19 @@ type Composants struct {
 	Profils     *agent.Profils
 	Wifi        *agent.Wifi
 	Outils      outils.Outils
-	Scripts     scripts.Moteur            // nil : aucun script
-	Fournisseur func() *agent.Fournisseur // celui du moment (avant ou après appairage)
-	// Envoyer remonte un message au hub, ou le garde en file hors ligne.
+	Scripts     scripts.Moteur            // nil: no script
+	Fournisseur func() *agent.Fournisseur // the current one (before or after pairing)
+	// Envoyer reports a message to the hub, or keeps it in the offline queue.
 	Envoyer func(agentproto.Message) error
-	// Operations : opérations préparées par le hub ; nil : aucune.
+	// Operations: operations prepared by the hub; nil: none.
 	Operations *operations.Service
 }
 
-// errDejaAppaire : un boîtier appairé ne se réappaire pas par-dessus ; il
-// faut d'abord le révoquer sur le hub.
+// errDejaAppaire: a paired box is not re-paired on top; it must first be
+// revoked on the hub.
 var errDejaAppaire = errors.New("boîtier déjà appairé")
 
-// Nouveau assemble le service du boîtier.
+// Nouveau assembles the box service.
 func Nouveau(c Composants) Service {
 	if c.Echange == "" {
 		c.Echange = DossierEchange
@@ -183,8 +184,8 @@ func (s *service) Hub() EtatHub {
 	return s.c.Hub()
 }
 
-// Appairer suit le chemin de relais-agent appairer ; servir voit agent.json
-// et se connecte.
+// Appairer follows the path of relais-agent appairer; servir sees
+// agent.json and connects.
 func (s *service) Appairer(ctx context.Context, url, code string) error {
 	if s.Hub().Provisionne {
 		return errDejaAppaire
@@ -199,8 +200,8 @@ func (s *service) Appairer(ctx context.Context, url, code string) error {
 	return nil
 }
 
-// Techniciens relit techniciens.json : renommée à la révocation, la liste
-// est vide.
+// Techniciens rereads techniciens.json: renamed on revocation, the list
+// is empty.
 func (s *service) Techniciens() []agentproto.Technicien {
 	tt, err := agent.ChargerTechniciens(s.c.Dossier)
 	if err != nil {
@@ -214,8 +215,8 @@ func (s *service) Techniciens() []agentproto.Technicien {
 	return l
 }
 
-// EntrerTechnicien passe par agent.EntrerTechnicien (limites d'essais,
-// entrée ou refus en file pour le hub). Bloqué, agent.ErrTropDEssais.
+// EntrerTechnicien goes through agent.EntrerTechnicien (attempt limits,
+// entry or refusal queued for the hub). Blocked, agent.ErrTropDEssais.
 func (s *service) EntrerTechnicien(identifiant, pin, origine, source string) (Identite, error) {
 	mt, err := agent.EntrerTechnicien(s.c.Dossier, identifiant, pin, origine, source, time.Now())
 	if err != nil {
@@ -265,8 +266,8 @@ func (s *service) EnregistrerProfil(id Identite, p agentproto.Profil) error {
 	return nil
 }
 
-// ActiverProfil applique nom tout de suite, sans essai ni retour : depuis
-// la page locale, on est devant le boîtier.
+// ActiverProfil applies nom right away, without trial or rollback: from
+// the local page, one is standing in front of the box.
 func (s *service) ActiverProfil(id Identite, nom string) error {
 	if id.UtilisateurID == 0 && s.c.Operations != nil && s.c.Operations.Occupe() {
 		return ErrOperationEnCours
@@ -302,8 +303,8 @@ func (s *service) Wifi() agentproto.EtatWifi {
 	return agentproto.EtatWifi{}
 }
 
-// ChangerWifiLocal : rattaché au hub, le Wi‑Fi est le sien (ErrGereParLeHub),
-// même si agent.Wifi ne l'a pas encore appliqué.
+// ChangerWifiLocal: attached to the hub, the Wi‑Fi is the hub's
+// (ErrGereParLeHub), even if agent.Wifi has not applied it yet.
 func (s *service) ChangerWifiLocal(id Identite, ssid, mdp string) error {
 	if s.Hub().Provisionne || s.Wifi().Source == "hub" {
 		return ErrGereParLeHub
@@ -342,8 +343,8 @@ func (s *service) Scripts() scripts.Moteur {
 	return moteurPendantOperation{moteurOuVide(s.c.Scripts), s.c.Operations}
 }
 
-// moteurPendantOperation refuse les lancements du client pendant une
-// opération préparée : une seule action du client à la fois.
+// moteurPendantOperation refuses the client's starts during a prepared
+// operation: a single client action at a time.
 type moteurPendantOperation struct {
 	scripts.Moteur
 	ops *operations.Service
@@ -356,7 +357,7 @@ func (m moteurPendantOperation) Lancer(ctx context.Context, d scripts.Demande) (
 	return m.Moteur.Lancer(ctx, d)
 }
 
-// Console fait entrer id dans la salle du port, partagée avec le hub.
+// Console lets id into the port's room, shared with the hub.
 func (s *service) Console(id Identite, port string, cols, lignes int) (Terminal, error) {
 	if s.c.Fournisseur == nil || s.c.Fournisseur() == nil {
 		return nil, errors.ErrUnsupported
@@ -369,7 +370,7 @@ func (s *service) Console(id Identite, port string, cols, lignes int) (Terminal,
 	return p, nil
 }
 
-// ConnexionSSH remonte c au hub, ou la garde en file.
+// ConnexionSSH reports c to the hub, or keeps it queued.
 func (s *service) ConnexionSSH(c agentproto.SSHConnexion) error {
 	if s.c.Envoyer == nil {
 		return errors.ErrUnsupported
@@ -381,8 +382,8 @@ func (s *service) ConnexionSSH(c agentproto.SSHConnexion) error {
 	return s.c.Envoyer(m)
 }
 
-// Journal note l'action dans le journal de l'agent : le protocole n'a pas
-// encore de message pour les actions locales.
+// Journal records the action in the agent's log: the protocol has no
+// message for local actions yet.
 func (s *service) Journal(id Identite, action, detail string) {
 	qui := id.Identifiant
 	if qui == "" {

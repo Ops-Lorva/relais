@@ -12,9 +12,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestScriptsSansMoteur : sans moteur de scripts (bouchon, ou composant
-// absent), le service, le faux et la socket rendent un moteur vide qui ne
-// lance rien ; les erreurs du moteur traversent la socket.
+// TestScriptsSansMoteur: without a scripts engine (stub, or missing
+// component), the service, the fake and the socket return an empty
+// engine that runs nothing; the engine's errors cross the socket.
 func TestScriptsSansMoteur(t *testing.T) {
 	svc := Nouveau(Composants{Dossier: t.TempDir()})
 	for nom, s := range map[string]Service{"service": svc, "faux": &Faux{}, "socket": parLaSocket(t, svc)} {
@@ -37,7 +37,7 @@ func TestScriptsSansMoteur(t *testing.T) {
 	}
 }
 
-// moteurTest enregistre les appels reçus par la socket.
+// moteurTest records the calls received through the socket.
 type moteurTest struct {
 	scripts.Indisponible
 	demande        scripts.Demande
@@ -80,9 +80,9 @@ func (m *moteurTest) AccepterCle(identifiant, empreinte string) error {
 	return nil
 }
 
-// TestScriptsParLaSocket : le menu lance, suit, dépose et accepte une clé
-// par la socket ; l'identité et l'origine sont celles de la socket, pas
-// celles de la demande.
+// TestScriptsParLaSocket: the menu starts, follows, uploads and accepts a
+// key through the socket; the identity and the origin are those of the
+// socket, not those of the request.
 func TestScriptsParLaSocket(t *testing.T) {
 	m := &moteurTest{}
 	c := parLaSocket(t, &Faux{LesScripts: m}).Scripts()
@@ -134,15 +134,15 @@ func TestScriptsParLaSocket(t *testing.T) {
 	}
 }
 
-// moteurDemandeInvalide refuse toute demande (connexion mal formée).
+// moteurDemandeInvalide refuses every request (malformed connection).
 type moteurDemandeInvalide struct{ scripts.Indisponible }
 
 func (moteurDemandeInvalide) Lancer(context.Context, scripts.Demande) (string, error) {
 	return "", fmt.Errorf("%w : connexion %q", scripts.ErrDemande, "ssh:;")
 }
 
-// TestDemandeInvalideParLaSocket : une demande mal formée reste
-// reconnaissable (scripts.ErrDemande) de l'autre côté de la socket.
+// TestDemandeInvalideParLaSocket: a malformed request stays recognisable
+// (scripts.ErrDemande) on the other side of the socket.
 func TestDemandeInvalideParLaSocket(t *testing.T) {
 	c := parLaSocket(t, &Faux{LesScripts: moteurDemandeInvalide{}}).Scripts()
 	_, err := c.Lancer(context.Background(), scripts.Demande{Slug: "diagnostic", Version: "1.0.0", Connexion: "ssh:;"})

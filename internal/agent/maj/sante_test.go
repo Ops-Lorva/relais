@@ -13,8 +13,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// pret écoute la socket locale et la page web de l'agent ; web faux :
-// pas de page web.
+// pret listens on the agent's local socket and web page; web false: no
+// web page.
 func (b *banc) pret(web bool) {
 	b.t.Helper()
 	d, err := os.MkdirTemp("", "sock")
@@ -39,7 +39,7 @@ func (b *banc) pret(web bool) {
 	}
 }
 
-// sainEcrit rend le contenu du fichier sain, s'il existe.
+// sainEcrit returns the content of the healthy file, if it exists.
 func (b *banc) sainEcrit() (sain, bool) {
 	var s sain
 	j, err := os.ReadFile(b.sain)

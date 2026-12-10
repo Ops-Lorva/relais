@@ -15,8 +15,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// admisTest sont les uid admis sur la socket pendant les tests (aucun par
-// défaut), lus par le serveur pendant qu'un test les change.
+// admisTest are the uids admitted on the socket during the tests (none
+// by default), read by the server while a test changes them.
 var admisTest atomic.Pointer[[]uint32]
 
 func init() {
@@ -24,15 +24,16 @@ func init() {
 	uidsAdmis = func() []uint32 { return *admisTest.Load() }
 }
 
-// admettre remplace les uid admis sur la socket le temps du test.
+// admettre replaces the uids admitted on the socket for the duration of
+// the test.
 func admettre(t *testing.T, uids ...uint32) {
 	t.Helper()
 	avant := admisTest.Swap(&uids)
 	t.Cleanup(func() { admisTest.Store(avant) })
 }
 
-// servirTest sert s sur une socket neuve (chemin court : 108 octets au
-// plus) et rend son chemin.
+// servirTest serves s on a fresh socket (short path: 108 bytes at most)
+// and returns its path.
 func servirTest(t *testing.T, s Service) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "rl")
@@ -64,7 +65,8 @@ func servirTest(t *testing.T, s Service) string {
 	return ""
 }
 
-// parLaSocket sert s et rend le client de la socket, l'uid du test admis.
+// parLaSocket serves s and returns the socket client, the test's uid
+// admitted.
 func parLaSocket(t *testing.T, s Service) Service {
 	t.Helper()
 	admettre(t, uint32(os.Getuid()))
@@ -208,14 +210,14 @@ func TestConsoleParLaSocket(t *testing.T) {
 	if recu != "show ver\r" || taille != [2]int{132, 40} || breaks != 1 {
 		t.Fatalf("%q %v %d", recu, taille, breaks)
 	}
-	// La console fermée côté boîtier termine la lecture.
+	// The console closed on the box side ends the reading.
 	p.Close()
 	if _, err := io.ReadAll(term); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// --- Outils ---
+// --- Tools ---
 
 type outilsTest struct{ outils.Outils }
 

@@ -22,8 +22,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// refuse vérifie qu'Appliquer a refusé la demande : erreur, état
-// « erreur », dpkg jamais lancé, aucun nouveau paquet gardé.
+// refuse checks that Appliquer refused the request: error, "erreur"
+// state, dpkg never run, no new package kept.
 func (b *banc) refuse(version string) {
 	b.t.Helper()
 	if err := Appliquer(b.dossier); err == nil {
@@ -77,8 +77,8 @@ func TestMajAltereeRefuseeParRoot(t *testing.T) {
 		_, autre, _ := signature.Generer()
 		c := contenuPaquet("0.5.1")
 		m := majSignee(autre, 9, "0.5.1", c)
-		// L'agent l'aurait refusée : posée à la main, comme le ferait un
-		// compte relais compromis.
+		// The agent would have refused it: placed by hand, as a compromised
+		// relais account would.
 		if err := os.WriteFile(b.paquetDepose("0.5.1"), c, 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -141,7 +141,7 @@ func TestSainAttendu(t *testing.T) {
 		if a, att := b.appels(), []string{b.appel("0.5.1", c)}; !reflect.DeepEqual(a, att) {
 			t.Errorf("dpkg = %q, attendu %q", a, att)
 		}
-		// La demande traitée n'est pas rejouée : renommée, jamais effacée.
+		// The handled request is not replayed: renamed, never erased.
 		if _, err := os.Stat(filepath.Join(b.dossier, Dossier, FichierDemande)); !os.IsNotExist(err) {
 			t.Errorf("demande encore en place : %v", err)
 		}
@@ -170,7 +170,7 @@ func TestSainAttendu(t *testing.T) {
 		courant := b.aptCourant()
 		c := contenuPaquet("0.5.1")
 		b.deposer(b.maj(9, "0.5.1", c), c)
-		// Écrit par l'ancienne version, puis une heure plus tôt.
+		// Written by the old version, then an hour earlier.
 		ecrireJSON(t, b.sain, sain{Version: "0.5.0", Heure: time.Now().Unix() + 5})
 		retour(t, b, c, courant)
 		b2 := nouveauBanc(t)
@@ -202,8 +202,8 @@ func TestSainAttendu(t *testing.T) {
 	})
 }
 
-// depot sert le dépôt APT f en local et le donne à l'aide root ; pool
-// remplace, s'il est donné, le contenu servi du paquet 0.5.0 arm64.
+// depot serves APT repository f locally and gives it to the root helper;
+// pool replaces, if given, the served content of package 0.5.0 arm64.
 func depot(t *testing.T, f *depotapt.Faux, pool []byte) {
 	t.Helper()
 	fichiers := f.Fichiers()
@@ -224,7 +224,8 @@ func depot(t *testing.T, f *depotapt.Faux, pool []byte) {
 	remplacer(t, &clesDepot, f.Cle())
 }
 
-// fauxDepot rend un dépôt signé qui publie contenu comme 0.5.0 arm64.
+// fauxDepot returns a signed repository that publishes contenu as 0.5.0
+// arm64.
 func fauxDepot(t *testing.T, contenu []byte) *depotapt.Faux {
 	f := depotapt.NouveauFaux(t)
 	f.Ajouter("relais-agent", "0.5.0", "arm64", contenu)
@@ -244,7 +245,7 @@ func TestPaquetsGardes(t *testing.T) {
 		if !bytes.Equal(b.garde("0.5.0"), courant) || !bytes.Equal(b.garde("0.5.1"), c1) {
 			t.Fatal("0.5.0 (cache APT) et 0.5.1 pas gardés")
 		}
-		// Passage suivant : 0.5.1 tourne, absente du cache APT.
+		// Next pass: 0.5.1 runs, absent from the APT cache.
 		remplacer(t, &versionCourante, "0.5.1")
 		c2 := contenuPaquet("0.5.2")
 		t.Setenv("FAUX_DPKG_SAIN_VERSION", "")
@@ -253,8 +254,8 @@ func TestPaquetsGardes(t *testing.T) {
 		if e := b.etat(); e.Etat != agentproto.MajRetour || e.Version != "0.5.1" {
 			t.Fatalf("état = %+v, retour en 0.5.1 attendu", e)
 		}
-		// Rien n'est effacé, rien n'est réécrit, y compris la version
-		// refusée.
+		// Nothing is erased, nothing is rewritten, including the refused
+		// version.
 		for v, att := range map[string][]byte{"0.5.0": courant, "0.5.1": c1, "0.5.2": c2} {
 			if !bytes.Equal(b.garde(v), att) {
 				t.Errorf("paquet gardé %s = %q, attendu %q", v, b.garde(v), att)
@@ -342,13 +343,14 @@ func TestPaquetsGardes(t *testing.T) {
 	})
 }
 
-// TestRelaisNeDevientPasRoot (red team J5, critique) : un compte relais
-// compromis réécrit confiance.json avec sa clé, signe un paquet piégé et
-// dépose la demande ; root vérifie avec sa copie des clés et refuse.
+// TestRelaisNeDevientPasRoot (red team J5, critical): a compromised relais
+// account rewrites confiance.json with its key, signs a booby-trapped
+// package and drops the request; root checks with its copy of the keys
+// and refuses.
 func TestRelaisNeDevientPasRoot(t *testing.T) {
 	b := nouveauBanc(t)
 	b.aptCourant()
-	pub, priv, _ := signature.Generer() // clé de l'attaquant, jamais vue du hub
+	pub, priv, _ := signature.Generer() // attacker's key, never seen by the hub
 	b.ecrireConfiance(pub)
 	c := []byte("paquet piégé : postinst = id > /root/pwn\n")
 	m := majSignee(priv, 42, "9.9.9", c)
@@ -359,8 +361,8 @@ func TestRelaisNeDevientPasRoot(t *testing.T) {
 	b.refuse("9.9.9")
 }
 
-// TestPremierPassageDeRoot : copie root vide, la clé de confiance.json est
-// prise au premier passage, puis le paquet signé par elle s'installe.
+// TestPremierPassageDeRoot: empty root copy, the key of confiance.json is
+// taken on the first pass, then the package signed by it installs.
 func TestPremierPassageDeRoot(t *testing.T) {
 	b := nouveauBanc(t)
 	b.aptCourant()
@@ -377,9 +379,9 @@ func TestPremierPassageDeRoot(t *testing.T) {
 	}
 }
 
-// TestAccepterParRoot : une clé acceptée côté agent n'installe rien ;
-// « sudo relais-agent maj accepter <empreinte> » la fait entrer dans la
-// copie root, puis le paquet signé par elle s'installe.
+// TestAccepterParRoot: a key accepted on the agent side installs nothing;
+// "sudo relais-agent maj accepter <empreinte>" brings it into root's copy,
+// then the package signed by it installs.
 func TestAccepterParRoot(t *testing.T) {
 	b := nouveauBanc(t)
 	b.aptCourant()
@@ -403,9 +405,9 @@ func TestAccepterParRoot(t *testing.T) {
 	}
 }
 
-// TestAccepterEmpreinteInconnue : une empreinte qui ne correspond à
-// aucune clé reçue du hub est refusée avec un message propre à la mise à
-// jour, pas celui des scripts.
+// TestAccepterEmpreinteInconnue: a fingerprint that matches no key
+// received from the hub is refused with a message specific to the
+// update, not the scripts' one.
 func TestAccepterEmpreinteInconnue(t *testing.T) {
 	b := nouveauBanc(t)
 	pub, _, _ := signature.Generer()
@@ -420,10 +422,10 @@ func TestAccepterEmpreinteInconnue(t *testing.T) {
 	}
 }
 
-// TestRetrogradationRefusee (red team J5) : root n'installe pas une
-// version inférieure ou égale à celle qui tourne, même signée ; un hub
-// compromis ne ramène pas le parc à une version vulnérable. Le retour
-// automatique (TestSainAttendu) passe, lui, par root seul.
+// TestRetrogradationRefusee (red team J5): root does not install a
+// version lower than or equal to the running one, even signed; a
+// compromised hub does not take the fleet back to a vulnerable version.
+// The automatic rollback (TestSainAttendu) goes through root alone.
 func TestRetrogradationRefusee(t *testing.T) {
 	for _, v := range []string{"0.4.9", "0.5.0", "0.5.0~rc.1", "0.1.12"} {
 		t.Run(v, func(t *testing.T) {
@@ -462,11 +464,11 @@ func TestComparerVersions(t *testing.T) {
 	}
 }
 
-// TestConfianceDesLaPremiereCle (red team J5, fenêtre du premier passage) :
-// « relais-agent maj confiance », lancé en root par
-// relais-maj-confiance.path dès que confiance.json change, prend la
-// première clé tant que la copie root est vide ; ensuite, seule une
-// rotation prouvée entre, comme pour « maj appliquer ».
+// TestConfianceDesLaPremiereCle (red team J5, first-pass window):
+// "relais-agent maj confiance", run as root by relais-maj-confiance.path
+// as soon as confiance.json changes, takes the first key as long as
+// root's copy is empty; afterwards, only a proven rotation gets in, as for
+// "maj appliquer".
 func TestConfianceDesLaPremiereCle(t *testing.T) {
 	b := nouveauBanc(t)
 	vide := filepath.Join(b.racine, "racine-vide")
@@ -487,8 +489,8 @@ func TestConfianceDesLaPremiereCle(t *testing.T) {
 	if err := verifiePar(b.priv); err != nil {
 		t.Fatalf("clé du hub absente de la copie root : %v", err)
 	}
-	// Un compte relais compromis réécrit ensuite confiance.json : rien
-	// n'entre sans rotation signée.
+	// A compromised relais account then rewrites confiance.json: nothing gets
+	// in without a signed rotation.
 	pub, priv, _ := signature.Generer()
 	b.ecrireConfiance(pub)
 	if err := Confiance(b.dossier); err != nil {
