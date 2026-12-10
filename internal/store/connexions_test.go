@@ -9,9 +9,9 @@ import (
 	"testing"
 )
 
-// declarees061 rend, pour le boîtier b, les connexions qu'un hub 0.6.1
-// tenait pour déclarées (executions.declarees au tag hub-0.6.1, même
-// requête) : « type:adresse », triées.
+// declarees061 returns, for box b, the connections that a 0.6.1 hub
+// considered declared (executions.declarees at tag hub-0.6.1, same
+// query): "type:address", sorted.
 func declarees061(t *testing.T, db *sql.DB, b int64, site sql.NullInt64) []string {
 	t.Helper()
 	var siteID any
@@ -31,8 +31,8 @@ func declarees061(t *testing.T, db *sql.DB, b int64, site sql.NullInt64) []strin
 	return lignesDeclarees(t, rows)
 }
 
-// lignesDeclarees lit des lignes (type, adresse) en « type:adresse »
-// distinctes, triées.
+// lignesDeclarees reads distinct (type, address) rows as "type:address",
+// sorted.
 func lignesDeclarees(t *testing.T, rows *sql.Rows) []string {
 	t.Helper()
 	var l []string
@@ -56,12 +56,12 @@ func lignesDeclarees(t *testing.T, rows *sql.Rows) []string {
 	return l
 }
 
-// TestMigration710SurBase061 : toute adresse déclarée en 0.6.1 l'est
-// encore, boîtier par boîtier, dans connexions_declarees (déclaration au
-// site recopiée sur chaque boîtier non révoqué du site) ; le nom de
-// l'équipement devient le nom lu, celui d'un candidat ajouté à la main le
-// nom choisi ; la console reliée à un équipement prend son nom lu. Aucune
-// ligne source changée ; rejouée, la migration n'ajoute rien.
+// TestMigration710SurBase061: every address declared in 0.6.1 still is,
+// box by box, in connexions_declarees (a site-level declaration copied
+// onto each non-revoked box of the site); the device's name becomes the
+// read name, that of a candidate added by hand the chosen name; the
+// console linked to a device takes its read name. No source row changed;
+// replayed, the migration adds nothing.
 func TestMigration710SurBase061(t *testing.T) {
 	chemin, _ := chargerBase061(t)
 	brute, err := sql.Open("sqlite3", "file:"+chemin)
@@ -111,8 +111,8 @@ func TestMigration710SurBase061(t *testing.T) {
 		if !slices.Equal(got, attendues[b.id]) {
 			t.Errorf("boîtier %d : %v, attendu %v", b.id, got, attendues[b.id])
 		}
-		// Rien de perdu par rapport à la règle de 0.6.1 (le boîtier révoqué
-		// n'avait rien à son site).
+		// Nothing lost compared with the 0.6.1 rule (the revoked box had nothing
+		// at its site).
 		for _, v := range declarees061(t, db, b.id, b.site) {
 			if !slices.Contains(got, v) {
 				t.Errorf("boîtier %d : %s déclarée en 0.6.1, perdue", b.id, v)
@@ -135,7 +135,7 @@ func TestMigration710SurBase061(t *testing.T) {
 		}
 	}
 
-	// Aucune ligne source changée (colonnes de 0.6.1).
+	// No source row changed (0.6.1 columns).
 	for table, cols := range colonnes {
 		got := contenu(t, db, table, cols)
 		if table == "schema_migrations" {
@@ -149,7 +149,7 @@ func TestMigration710SurBase061(t *testing.T) {
 		t.Errorf("foreign_key_check : %d lignes", n)
 	}
 
-	// Rejouée (reprise après coupure) : rien de plus, rien de changé.
+	// Replayed (resumption after a cut): nothing more, nothing changed.
 	tout, _ := instantane(t, db)
 	script, err := migrations.ReadFile("migrations/710_connexions.sql")
 	if err != nil {

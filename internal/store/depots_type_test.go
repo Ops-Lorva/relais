@@ -6,12 +6,12 @@ import (
 	"testing"
 )
 
-// TestDepotsType (red team J6) : depots.type n'accepte que running,
-// startup, autre ou NULL ; la reprise des dépôts antérieurs leur donne le
-// type de la configuration qu'ils ont créée, ou de celle du boîtier de
-// même contenu ; les autres restent sans type.
+// TestDepotsType (red team J6): depots.type only accepts running,
+// startup, autre or NULL; the backfill of earlier drops gives them the
+// type of the configuration they created, or of the box's configuration
+// with the same content; the others stay without a type.
 func TestDepotsType(t *testing.T) {
-	// configs est renommée par 720 : la base s'arrête avant.
+	// configs is renamed by 720: the database stops before.
 	db := ouvrirJusqua(t, filepath.Join(t.TempDir(), "relais.db"), "635_depots_type.sql")
 	for _, q := range []string{
 		`INSERT INTO boitiers(id, nom) VALUES (4, 'Relais-04'), (5, 'Relais-05')`,
@@ -32,7 +32,7 @@ func TestDepotsType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, reprise, _ := strings.Cut(string(brut), "'autre'));") // après l'ALTER TABLE
+	_, reprise, _ := strings.Cut(string(brut), "'autre'));") // after the ALTER TABLE
 	if _, err := db.Exec(reprise); err != nil {
 		t.Fatal(err)
 	}

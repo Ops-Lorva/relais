@@ -5,13 +5,13 @@ import (
 	"testing"
 )
 
-// TestMigration750 : la migration 750 traduit sauvegarde_intervalle_h
-// (gardé tel quel) en sauvegarde_planif, comme planifDepuisIntervalle
-// (internal/sauvegardes) : diviseur de 24 → rythme exact ; multiple de 24
-// → tous les k jours ; autre valeur → le rythme le plus proche qui
-// n'espace jamais davantage ; sans valeur lisible, rien n'est écrit (le
-// défaut vaut chaque jour à 03:00, comme l'ancien défaut de 24 h). Rien
-// d'autre ne change.
+// TestMigration750: migration 750 translates sauvegarde_intervalle_h
+// (kept as is) into sauvegarde_planif, like planifDepuisIntervalle
+// (internal/sauvegardes): divisor of 24 → exact rhythm; multiple of 24 →
+// every k days; other value → the closest rhythm that never spaces things
+// out more; without a readable value, nothing is written (the default
+// means every day at 03:00, like the old 24 h default). Nothing else
+// changes.
 func TestMigration750(t *testing.T) {
 	for valeur, attendu := range map[string]string{
 		"0":   `{"rythme":"jamais"}`,
@@ -59,13 +59,14 @@ func TestMigration750(t *testing.T) {
 			t.Errorf("%s h : rétention changée", valeur)
 		}
 	}
-	// Sans réglage d'intervalle : rien n'est écrit.
+	// Without an interval setting: nothing is written.
 	chemin, _ := chargerBase061(t)
 	brute, err := sql.Open("sqlite3", "file:"+chemin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Renommer la clé (rien n'est supprimé) : la base n'a plus d'intervalle.
+	// Rename the key (nothing is deleted): the database no longer has an
+	// interval.
 	if _, err := brute.Exec(`UPDATE reglages SET cle = 'ancien_intervalle' WHERE cle = 'sauvegarde_intervalle_h'`); err != nil {
 		t.Fatal(err)
 	}

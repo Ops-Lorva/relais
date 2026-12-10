@@ -2,8 +2,8 @@ package store
 
 import "testing"
 
-// La migration 850 range chaque compte d'une base existante dans le
-// groupe de son rôle, puis tient rôle et groupe d'accord.
+// Migration 850 puts each account of an existing database into the group
+// of its role, then keeps role and group consistent.
 func TestGroupesDroitsSurBaseExistante(t *testing.T) {
 	db, _ := ouvrirBase061(t)
 	var comptes, faux int

@@ -20,7 +20,7 @@ func TestOuvrirAppliqueMigrations(t *testing.T) {
 	}
 	db.Close()
 
-	// Une seconde ouverture ne rejoue rien : la ligne posée reste, et rien n'est dupliqué.
+	// A second open replays nothing: the row set stays, and nothing is duplicated.
 	db, err = Ouvrir(ctx, chemin)
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +47,7 @@ func TestOuvrirAppliqueMigrations(t *testing.T) {
 		}
 		versions = append(versions, v)
 	}
-	// Les tâches suivantes ajoutent leurs migrations : 001 reste la première.
+	// The following tasks add their migrations: 001 stays the first.
 	if len(versions) == 0 || versions[0] != "001_schema.sql" {
 		t.Fatalf("schema_migrations = %v", versions)
 	}
@@ -104,9 +104,9 @@ func TestLireReglage(t *testing.T) {
 	}
 }
 
-// TestSchemaJalon3 : profils réseau (un profil appartient à un site ou à
-// un boîtier, jamais aux deux), colonnes d'état du boîtier, origine des
-// sessions, connexions SSH.
+// TestSchemaJalon3: network profiles (a profile belongs to a site or to a
+// box, never to both), box state columns, session origin, SSH
+// connections.
 func TestSchemaJalon3(t *testing.T) {
 	ctx := context.Background()
 	db, err := Ouvrir(ctx, filepath.Join(t.TempDir(), "relais.db"))
@@ -152,8 +152,8 @@ func TestSchemaJalon3(t *testing.T) {
 	}
 }
 
-// TestSchemaJalon4 : exécutions d'outils, captures, rebonds SSH ; un
-// type d'outil inconnu et un rebond sans utilisateur sont refusés.
+// TestSchemaJalon4: tool executions, captures, SSH jumps; an unknown tool
+// type and a jump without a user are refused.
 func TestSchemaJalon4(t *testing.T) {
 	ctx := context.Background()
 	db, err := Ouvrir(ctx, filepath.Join(t.TempDir(), "relais.db"))

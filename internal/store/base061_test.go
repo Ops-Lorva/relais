@@ -15,24 +15,24 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store/storetest"
 )
 
-// Base témoin 0.6.1 (scripts/base-061.sh) : voir storetest, qui la
-// charge pour ce paquet comme pour les autres.
+// Reference 0.6.1 database (scripts/base-061.sh): see storetest, which
+// loads it for this package as for the others.
 const (
-	// derniereMigration061 est la dernière migration du hub 0.6.1.
+	// derniereMigration061 is the last migration of hub 0.6.1.
 	derniereMigration061 = storetest.DerniereMigration061
-	// dateMigrations061 est la date d'application écrite par le script.
+	// dateMigrations061 is the application date written by the script.
 	dateMigrations061 = storetest.DateMigrations061
 )
 
-// chargerBase061 écrit la base témoin dans t.TempDir() sans appliquer de
-// migration (storetest.Charger).
+// chargerBase061 writes the reference database into t.TempDir() without
+// applying any migration (storetest.Charger).
 func chargerBase061(t *testing.T) (chemin, dossier string) {
 	t.Helper()
 	return storetest.Charger(t)
 }
 
-// ouvrirBase061 ouvre la base témoin par Ouvrir (migrations postérieures à
-// la 0.6.1 appliquées) ; rend la base et le dossier de données.
+// ouvrirBase061 opens the reference database through Ouvrir (migrations
+// later than 0.6.1 applied); returns the database and the data folder.
 func ouvrirBase061(t *testing.T) (*sql.DB, string) {
 	t.Helper()
 	chemin, dossier := chargerBase061(t)
@@ -44,8 +44,8 @@ func ouvrirBase061(t *testing.T) (*sql.DB, string) {
 	return db, dossier
 }
 
-// ouvrirJusqua ouvre la base de chemin par Ouvrir en n'appliquant que
-// les migrations jusqu'à version comprise (storetest.Limiter).
+// ouvrirJusqua opens the database at chemin through Ouvrir, applying only
+// the migrations up to version inclusive (storetest.Limiter).
 func ouvrirJusqua(t *testing.T, chemin, version string) *sql.DB {
 	t.Helper()
 	storetest.Limiter(t, chemin, version)
@@ -57,13 +57,13 @@ func ouvrirJusqua(t *testing.T, chemin, version string) *sql.DB {
 	return db
 }
 
-// cleBase061 rend le trousseau de la clé de test de la base témoin.
+// cleBase061 returns the keyring of the reference database's test key.
 func cleBase061(t *testing.T) *chiffrement.Trousseau {
 	t.Helper()
 	return storetest.Cle(t)
 }
 
-// compter rend le résultat d'une requête COUNT(*).
+// compter returns the result of a COUNT(*) query.
 func compter(t *testing.T, db *sql.DB, q string) int {
 	t.Helper()
 	var n int
@@ -73,10 +73,10 @@ func compter(t *testing.T, db *sql.DB, q string) int {
 	return n
 }
 
-// TestBase061Ouvrable : la base témoin porte les migrations du hub 0.6.1,
-// s'ouvre sans en rejouer aucune (seules les migrations postérieures
-// s'appliquent), garde ses lignes, ses clés étrangères tiennent ; ses
-// configurations et valeurs scellées s'ouvrent avec la clé de test.
+// TestBase061Ouvrable: the reference database carries the migrations of
+// hub 0.6.1, opens without replaying any of them (only later migrations
+// are applied), keeps its rows, its foreign keys hold; its
+// configurations and sealed values open with the test key.
 func TestBase061Ouvrable(t *testing.T) {
 	chemin, dossier := chargerBase061(t)
 	brute, err := sql.Open("sqlite3", "file:"+chemin)
@@ -99,12 +99,12 @@ func TestBase061Ouvrable(t *testing.T) {
 	rows.Close()
 	brute.Close()
 
-	// La base porte exactement les migrations embarquées jusqu'à 0.6.1.
+	// The database carries exactly the embedded migrations up to 0.6.1.
 	noms, err := fs.Glob(migrations, "migrations/*.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// storetest lit les mêmes migrations, depuis les sources.
+	// storetest reads the same migrations, from the sources.
 	if got := storetest.Migrations(t); len(got) != len(noms) {
 		t.Fatalf("storetest : %d migrations, embarquées : %d", len(got), len(noms))
 	}
@@ -155,9 +155,9 @@ func TestBase061Ouvrable(t *testing.T) {
 		t.Errorf("migrations nouvelles hors ordre : %v", nouvelles)
 	}
 
-	// configs est devenue archive_configs (720), l'inventaire archive_*
-	// (790), lignes inchangées ; le site par défaut s'ajoute et reçoit le
-	// boîtier en service sans site (800).
+	// configs has become archive_configs (720), the inventory archive_*
+	// (790), rows unchanged; the default site is added and receives the
+	// in-service box without a site (800).
 	for q, n := range map[string]int{
 		`SELECT COUNT(*) FROM sites`:                                                             4,
 		`SELECT COUNT(*) FROM sites WHERE par_defaut = 1`:                                        1,
@@ -181,13 +181,13 @@ func TestBase061Ouvrable(t *testing.T) {
 		`SELECT COUNT(*) FROM archive_configs WHERE site_id IS NULL`:   1,
 		`SELECT COUNT(DISTINCT site_id) FROM archive_configs`:          2,
 		`SELECT COUNT(*) FROM archive_configs WHERE equipement_id = 1`: 2,
-		// 6 identifiants, dont le global 1 copié dans ses deux sites (730).
+		// 6 credentials, including global 1 copied into its two sites (730).
 		`SELECT COUNT(*) FROM identifiants`:                         8,
 		`SELECT COUNT(*) FROM identifiants WHERE copie_de = 1`:      2,
 		`SELECT COUNT(DISTINCT portee) FROM identifiants`:           4,
 		`SELECT COUNT(*) FROM identifiants WHERE portee = 'global'`: 2,
-		// Global 1 : exécutions de deux sites, opération en attente
-		// (repointée vers la copie de son site par 730).
+		// Global 1: executions from two sites, pending operation (repointed to
+		// its site's copy by 730).
 		`SELECT COUNT(DISTINCT site_id) FROM executions WHERE identifiant_id = 1`: 2,
 		`SELECT COUNT(*) FROM operations o JOIN identifiants i ON i.id = o.identifiant_id
 			WHERE i.copie_de = 1 AND o.envoyee_le IS NULL AND o.annulee_le IS NULL`: 1,

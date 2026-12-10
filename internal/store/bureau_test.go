@@ -12,7 +12,8 @@ import (
 
 const migration800 = "800_site_par_defaut.sql"
 
-// parDefaut rend l'identifiant et le nom du site par défaut (0 sans).
+// parDefaut returns the identifier and the name of the default site (0
+// if none).
 func parDefaut(t *testing.T, db *sql.DB) (int64, string) {
 	t.Helper()
 	var id int64
@@ -27,10 +28,10 @@ func parDefaut(t *testing.T, db *sql.DB) (int64, string) {
 	return id, nom
 }
 
-// TestMigration800SurBase061 : sur un hub installé, la migration crée le
-// site par défaut dans la langue du premier admin, y range le boîtier en
-// service sans site (historique tenu), laisse le boîtier révoqué et tout
-// le reste tels quels.
+// TestMigration800SurBase061: on an installed hub, the migration creates
+// the default site in the first admin's language, puts the in-service
+// box without a site into it (history kept), leaves the revoked box and
+// everything else as is.
 func TestMigration800SurBase061(t *testing.T) {
 	chemin, _ := chargerBase061(t)
 	brute, err := sql.Open("sqlite3", "file:"+chemin)
@@ -56,15 +57,15 @@ func TestMigration800SurBase061(t *testing.T) {
 	if err := db.QueryRow(`SELECT site_id FROM boitiers WHERE id = 3`).Scan(&site); err != nil || site.Int64 != id {
 		t.Errorf("relais-libre : site %v, %v", site, err)
 	}
-	// Le boîtier révoqué garde son site, les autres aussi.
+	// The revoked box keeps its site, the others too.
 	if got := droits(t, db, `SELECT id, IFNULL(site_id, 0) FROM boitiers WHERE id <> 3 ORDER BY id`); got != "1:1 2:2 4:3" {
 		t.Errorf("autres boîtiers : %q", got)
 	}
 	if n := compter(t, db, `SELECT COUNT(*) FROM boitiers WHERE site_id IS NULL AND revoque_le IS NULL`); n != 0 {
 		t.Errorf("boîtiers en service sans site : %d", n)
 	}
-	// Historique : la ligne sans site est close, une ligne ouverte au
-	// Bureau s'ajoute ; aucune ligne perdue.
+	// History: the row without a site is closed, an open row at Bureau is
+	// added; no row lost.
 	if n := compter(t, db, `SELECT COUNT(*) FROM boitier_sites`); n != histAvant+1 {
 		t.Errorf("boitier_sites : %d, attendu %d", n, histAvant+1)
 	}
@@ -81,9 +82,9 @@ func TestMigration800SurBase061(t *testing.T) {
 
 func itoa(i int64) string { return strconv.FormatInt(i, 10) }
 
-// TestMigration800NomDejaPris : un site s'appelle déjà « Bureau » : il
-// n'est pas détourné (ni marqué, ni renommé) ; le site par défaut prend
-// le premier nom libre, « Bureau 2 ».
+// TestMigration800NomDejaPris: a site is already called "Bureau": it is
+// not hijacked (neither marked nor renamed); the default site takes the
+// first free name, "Bureau 2".
 func TestMigration800NomDejaPris(t *testing.T) {
 	chemin, _ := chargerBase061(t)
 	brute, err := sql.Open("sqlite3", "file:"+chemin)
@@ -117,9 +118,9 @@ func TestMigration800NomDejaPris(t *testing.T) {
 	}
 }
 
-// TestMigration800SansAucunSite : hub installé sans aucun site, admin en
-// anglais : le site par défaut s'appelle « Office » et reçoit le boîtier.
-// Le script de la migration est joué sur une base préparée jusqu'à 790.
+// TestMigration800SansAucunSite: installed hub without any site, admin in
+// English: the default site is called "Office" and receives the box. The
+// migration's script is run on a database prepared up to 790.
 func TestMigration800SansAucunSite(t *testing.T) {
 	chemin := t.TempDir() + "/relais.db"
 	storetest.Limiter(t, chemin, "790_archives.sql")
@@ -147,8 +148,8 @@ func TestMigration800SansAucunSite(t *testing.T) {
 	}
 }
 
-// TestBaseNeuveSansSiteParDefaut : une base neuve (aucun compte) n'a pas
-// de site par défaut : il naît à l'installation (CreerSiteParDefaut).
+// TestBaseNeuveSansSiteParDefaut: a fresh database (no account) has no
+// default site: it is born at installation (CreerSiteParDefaut).
 func TestBaseNeuveSansSiteParDefaut(t *testing.T) {
 	db, err := Ouvrir(context.Background(), t.TempDir()+"/relais.db")
 	if err != nil {
@@ -169,7 +170,7 @@ func TestBaseNeuveSansSiteParDefaut(t *testing.T) {
 	if _, nom := parDefaut(t, db); nom != "Oficina 2" || id == 1 {
 		t.Errorf("site créé %d %q", id, nom)
 	}
-	// Idempotent : un second appel rend le même site.
+	// Idempotent: a second call returns the same site.
 	if id2, err := CreerSiteParDefaut(context.Background(), db, "Bureau"); err != nil || id2 != id {
 		t.Errorf("second appel : %d, %v", id2, err)
 	}
@@ -178,8 +179,8 @@ func TestBaseNeuveSansSiteParDefaut(t *testing.T) {
 	}
 }
 
-// TestSiteParDefautGardes : le site par défaut ne se supprime pas, son
-// marqueur ne se déplace pas, un second ne se crée pas ; il se renomme.
+// TestSiteParDefautGardes: the default site cannot be deleted, its marker
+// does not move, a second one cannot be created; it can be renamed.
 func TestSiteParDefautGardes(t *testing.T) {
 	db, _ := ouvrirBase061(t)
 	id, _ := parDefaut(t, db)
@@ -202,8 +203,8 @@ func TestSiteParDefautGardes(t *testing.T) {
 	}
 }
 
-// TestSitesVisibles : la vue sites_visibles ajoute le site par défaut aux
-// sites ouverts de chaque compte.
+// TestSitesVisibles: the sites_visibles view adds the default site to the
+// open sites of each account.
 func TestSitesVisibles(t *testing.T) {
 	db, _ := ouvrirBase061(t)
 	id, _ := parDefaut(t, db)
@@ -211,7 +212,7 @@ func TestSitesVisibles(t *testing.T) {
 	if got := droits(t, db, `SELECT DISTINCT utilisateur_id, site_id FROM sites_visibles ORDER BY 1, 2`); got != "1:"+b+" 2:"+b+" 3:1 3:2 3:"+b+" 4:"+b {
 		t.Errorf("sites visibles : %q", got)
 	}
-	// sites_ouverts ne change pas : les droits accordés seulement.
+	// sites_ouverts does not change: granted rights only.
 	if got := droits(t, db, droitsOuverts); got != "3:1 3:2" {
 		t.Errorf("sites ouverts : %q", got)
 	}

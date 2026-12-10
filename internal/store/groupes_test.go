@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// droits rend « utilisateur:site » pour chaque ligne de la requête q,
-// triées, séparées par des espaces.
+// droits returns "user:site" for each row of query q, sorted, separated
+// by spaces.
 func droits(t *testing.T, db *sql.DB, q string) string {
 	t.Helper()
 	rows, err := db.Query(q)
@@ -36,9 +36,9 @@ const (
 	droitsOuverts = `SELECT DISTINCT utilisateur_id, site_id FROM sites_ouverts ORDER BY 1, 2`
 )
 
-// TestMigration740SurBase061 : la migration 740 ajoute les groupes de
-// sites et la vue sites_ouverts sans changer aucune ligne ; sans groupe,
-// les sites ouverts à chaque compte sont exactement ses droits directs.
+// TestMigration740SurBase061: migration 740 adds the site groups and the
+// sites_ouverts view without changing any row; without a group, the sites
+// open to each account are exactly its direct rights.
 func TestMigration740SurBase061(t *testing.T) {
 	chemin, _ := chargerBase061(t)
 	brute, err := sql.Open("sqlite3", "file:"+chemin)
@@ -59,10 +59,10 @@ func TestMigration740SurBase061(t *testing.T) {
 	apres, _ := instantane(t, db)
 	for table, cols := range colonnes {
 		if _, ok := apres[table]; !ok {
-			continue // renommée par une migration antérieure, vérifiée par son test
+			continue // renamed by an earlier migration, checked by its test
 		}
 		if table == "identifiants" || table == "operations" {
-			continue // copies des globaux (730), vérifiées par son test
+			continue // copies of the globals (730), checked by its test
 		}
 		got := contenu(t, db, table, cols)
 		if table == "schema_migrations" && strings.HasPrefix(got, avant[table]) {
@@ -88,8 +88,8 @@ func TestMigration740SurBase061(t *testing.T) {
 	}
 }
 
-// ouvrirGroupes ouvre une base neuve avec trois sites et trois comptes :
-// 1 admin, 2 technicienne du site 1, 3 technicien sans site.
+// ouvrirGroupes opens a fresh database with three sites and three
+// accounts: 1 admin, 2 technician of site 1, 3 technician without a site.
 func ouvrirGroupes(t *testing.T) *sql.DB {
 	t.Helper()
 	db, err := Ouvrir(context.Background(), t.TempDir()+"/relais.db")
@@ -119,9 +119,9 @@ func executer(t *testing.T, db *sql.DB, qs ...string) {
 	}
 }
 
-// TestSitesParGroupe : un compte voit les sites d'un groupe qui lui est
-// accordé, et plus après le retrait du site, du groupe ou de l'accord ;
-// aucune ligne n'est supprimée.
+// TestSitesParGroupe: an account sees the sites of a group granted to it,
+// and no longer after the removal of the site, the group or the grant; no
+// row is deleted.
 func TestSitesParGroupe(t *testing.T) {
 	db := ouvrirGroupes(t)
 	executer(t, db,
@@ -135,22 +135,22 @@ func TestSitesParGroupe(t *testing.T) {
 	if n := compter(t, db, `SELECT COUNT(*) FROM sites_ouverts WHERE utilisateur_id = 3 AND groupe_id = 1`); n != 2 {
 		t.Errorf("groupe d'origine : %d lignes", n)
 	}
-	// Site retiré du groupe.
+	// Site removed from the group.
 	executer(t, db, `UPDATE groupe_sites SET retire_le = 20 WHERE groupe_id = 1 AND site_id = 3`)
 	if got := droits(t, db, droitsOuverts); got != "2:1 3:2" {
 		t.Errorf("site retiré : %q", got)
 	}
-	// Le site revient : nouvelle ligne, l'ancienne reste.
+	// The site comes back: new row, the old one stays.
 	executer(t, db, `INSERT INTO groupe_sites (groupe_id, site_id, ajoute_le) VALUES (1, 3, 30)`)
 	if got := droits(t, db, droitsOuverts); got != "2:1 3:2 3:3" {
 		t.Errorf("site rendu : %q", got)
 	}
-	// Accord retiré.
+	// Grant removed.
 	executer(t, db, `UPDATE utilisateur_groupes SET retire_le = 40 WHERE utilisateur_id = 3 AND groupe_id = 1`)
 	if got := droits(t, db, droitsOuverts); got != "2:1" {
 		t.Errorf("accord retiré : %q", got)
 	}
-	// Groupe archivé : l'accord en cours ne compte plus.
+	// Group archived: the current grant no longer counts.
 	executer(t, db, `INSERT INTO utilisateur_groupes (utilisateur_id, groupe_id, accorde_le) VALUES (3, 1, 50)`)
 	if got := droits(t, db, droitsOuverts); got != "2:1 3:2 3:3" {
 		t.Errorf("accord rendu : %q", got)
@@ -169,8 +169,8 @@ func TestSitesParGroupe(t *testing.T) {
 			t.Errorf("%s : %d, attendu %d", q, got, n)
 		}
 	}
-	// Un site ou un accord actif en double est refusé ; un groupe ou un
-	// site inconnu aussi.
+	// A duplicate active site or grant is refused; an unknown group or site
+	// too.
 	executer(t, db, `UPDATE groupes_sites SET retire_le = NULL WHERE id = 1`)
 	for _, q := range []string{
 		`INSERT INTO groupe_sites (groupe_id, site_id, ajoute_le) VALUES (1, 2, 70)`,
@@ -186,8 +186,8 @@ func TestSitesParGroupe(t *testing.T) {
 	}
 }
 
-// TestSansDoublon : un site ouvert par droit direct et par deux groupes
-// garde une ligne par origine ; la lecture DISTINCT le rend une fois.
+// TestSansDoublon: a site opened by a direct right and by two groups
+// keeps one row per origin; the DISTINCT read returns it once.
 func TestSansDoublon(t *testing.T) {
 	db := ouvrirGroupes(t)
 	executer(t, db,

@@ -1,5 +1,5 @@
-// Package store ouvre la base SQLite du hub et applique les migrations
-// embarquées.
+// Package store opens the hub's SQLite database and applies the embedded
+// migrations.
 package store
 
 import (
@@ -21,9 +21,9 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Ouvrir ouvre (ou crée) la base au chemin donné, en WAL, clés étrangères
-// actives, attente de verrou de 5 s, une seule connexion, puis applique
-// par ordre lexical les migrations pas encore suivies dans schema_migrations.
+// Ouvrir opens (or creates) the database at the given path, in WAL mode,
+// foreign keys on, 5 s lock wait, a single connection, then applies in
+// lexical order the migrations not yet tracked in schema_migrations.
 func Ouvrir(ctx context.Context, chemin string) (*sql.DB, error) {
 	q := url.Values{}
 	q.Add("_pragma", "busy_timeout(5000)")
@@ -91,29 +91,30 @@ func appliquer(ctx context.Context, db *sql.DB, nom, version string) error {
 	return tx.Commit()
 }
 
-// HashJeton rend le SHA-256 hexadécimal d'un jeton (session, agent, code
-// d'appairage) : seul ce hash est stocké en base.
+// HashJeton returns the hexadecimal SHA-256 of a token (session, agent,
+// pairing code): only this hash is stored in the database.
 func HashJeton(s string) string {
 	h := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(h[:])
 }
 
-// requeteur est une base ou une transaction.
+// requeteur is a database or a transaction.
 type requeteur interface {
 	ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error)
 	QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row
 }
 
-// SiteParDefaut rend l'identifiant du site par défaut (migration 800) ;
-// sql.ErrNoRows si le hub n'est pas encore installé.
+// SiteParDefaut returns the identifier of the default site (migration
+// 800); sql.ErrNoRows if the hub is not installed yet.
 func SiteParDefaut(ctx context.Context, q requeteur) (int64, error) {
 	var id int64
 	err := q.QueryRowContext(ctx, `SELECT id FROM sites WHERE par_defaut = 1`).Scan(&id)
 	return id, err
 }
 
-// CreerSiteParDefaut crée le site par défaut, nommé nom (« nom 2 »… si un
-// site porte déjà ce nom), s'il n'existe pas ; rend son identifiant.
+// CreerSiteParDefaut creates the default site, named nom ("nom 2"… if a
+// site already has that name), if it does not exist; returns its
+// identifier.
 func CreerSiteParDefaut(ctx context.Context, q requeteur, nom string) (int64, error) {
 	if id, err := SiteParDefaut(ctx, q); !errors.Is(err, sql.ErrNoRows) {
 		return id, err
@@ -140,8 +141,8 @@ func CreerSiteParDefaut(ctx context.Context, q requeteur, nom string) (int64, er
 	return 0, fmt.Errorf("store: aucun nom libre pour le site par défaut %q", nom)
 }
 
-// LireReglage lit une ligne de la table reglages. Une clé absente rend
-// nil, false, nil. Une valeur chiffrée est rendue scellée, telle quelle.
+// LireReglage reads a row of the reglages table. A missing key returns
+// nil, false, nil. An encrypted value is returned sealed, as is.
 func LireReglage(ctx context.Context, db *sql.DB, cle string) (valeur []byte, chiffre bool, err error) {
 	err = db.QueryRowContext(ctx, `SELECT valeur, chiffre FROM reglages WHERE cle = ?`, cle).Scan(&valeur, &chiffre)
 	if errors.Is(err, sql.ErrNoRows) {

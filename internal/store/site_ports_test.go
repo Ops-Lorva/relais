@@ -10,11 +10,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store/storetest"
 )
 
-// TestMigration970 : sur une base au schéma de la 960, l'adresse d'un
-// équipement devient une de ses lignes (son port s'il n'en a qu'un, sinon
-// une interface sans nom ; rien si elle y figure déjà), et chaque port
-// d'un panneau prend son support. Aucune ligne n'est retirée ni changée
-// hors de ces colonnes ; rouvrir la base ne rejoue rien.
+// TestMigration970: on a database with the 960 schema, a device's address
+// becomes one of its lines (its port if it has only one, otherwise an
+// unnamed interface; nothing if it is already there), and each port of a
+// panel takes its medium. No row is removed or changed outside these
+// columns; reopening the database replays nothing.
 func TestMigration970(t *testing.T) {
 	chemin := filepath.Join(t.TempDir(), "relais.db")
 	storetest.Construire(t, chemin, "960_modeles.sql")
@@ -35,9 +35,9 @@ func TestMigration970(t *testing.T) {
 			(7, 1, 'PP-FD', 'panneau', '', 3, '[]', 'fibre-duplex', 1, 1),
 			(8, 1, 'RT-B', 'routeur', '10.0.0.1', 0, '[]', '', 1, 1)`,
 		`UPDATE site_equipements SET autres_adresses = '10.0.9.1' WHERE id = 8`,
-		// Caméra branchée sur le port 3 du switch ; panneau cuivre au port 2
-		// libellé ; panneau duplex brassé à l'avant (switch, port 1) et à
-		// l'arrière (prise).
+		// Camera plugged into port 3 of the switch; copper panel with port 2
+		// labelled; duplex panel patched at the front (switch, port 1) and at the
+		// back (wall socket).
 		`INSERT INTO site_ports (equipement_id, numero, face, libelle, reseau_id, vers_equipement_id, vers_port, vers_face, vers_texte, connecteur, mode) VALUES
 			(1, 3, 'avant', 'Cam hall', 1, 4, 1, 'avant', '', 'rj45', 'acces'),
 			(4, 1, 'avant', 'eth0', NULL, 1, 3, 'avant', '', 'rj45', ''),
@@ -58,8 +58,8 @@ func TestMigration970(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Les colonnes d'avant : seules les interfaces du switch changent, et
-	// les lignes de ports existantes restent (de nouvelles s'ajoutent).
+	// The previous columns: only the switch's interfaces change, and the
+	// existing port rows stay (new ones are added).
 	for table, cols := range colonnes {
 		got := contenu(t, db, table, cols)
 		switch table {
@@ -90,11 +90,11 @@ func TestMigration970(t *testing.T) {
 		return v
 	}
 	for id, attendu := range map[int]string{
-		1: `[{"nom":"","adresse":"192.0.2.2"}]`,                                            // adresse seule : une interface
-		2: `[{"nom":"LAN","adresse":"192.0.2.1"},{"nom":"OPT1","adresse":"198.51.100.1"}]`, // déjà parmi ses interfaces
-		3: `[]`,                                                                            // sans adresse
-		4: `[]`,                                                                            // sur son port
-		8: `[]`,                                                                            // laissée à la reprise des autres adresses
+		1: `[{"nom":"","adresse":"192.0.2.2"}]`,                                            // address alone: an interface
+		2: `[{"nom":"LAN","adresse":"192.0.2.1"},{"nom":"OPT1","adresse":"198.51.100.1"}]`, // already among its interfaces
+		3: `[]`,                                                                            // without an address
+		4: `[]`,                                                                            // on its port
+		8: `[]`,                                                                            // left to the backfill of the other addresses
 	} {
 		if v := lire(`SELECT interfaces FROM site_equipements WHERE id = ?`, id); v != attendu {
 			t.Errorf("interfaces de %d : %s, attendu %s", id, v, attendu)
@@ -121,14 +121,14 @@ func TestMigration970(t *testing.T) {
 			t.Errorf("%s : %d, attendu %d", q, got, n)
 		}
 	}
-	// Un support inconnu est refusé.
+	// An unknown medium is refused.
 	if _, err := db.Exec(`UPDATE site_ports SET support = 'coax' WHERE equipement_id = 5 AND numero = 1`); err == nil {
 		t.Error("support inconnu accepté")
 	}
 	migree, _ := instantane(t, db)
 	db.Close()
 
-	// Rouvrir : la 970 est suivie une fois, rien ne bouge.
+	// Reopen: 970 is tracked once, nothing moves.
 	db, err = Ouvrir(context.Background(), chemin)
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +148,7 @@ func TestMigration970(t *testing.T) {
 	}
 }
 
-// sauf rend cols sans la colonne c.
+// sauf returns cols without column c.
 func sauf(cols []string, c string) []string {
 	var l []string
 	for _, x := range cols {

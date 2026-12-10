@@ -1,8 +1,8 @@
-// Package storetest fournit aux tests la base témoin 0.6.1
-// (scripts/base-061.sh) : schéma d'un hub 0.6.1 et données neutres,
-// rangés dans internal/store/testdata, sur lesquels chaque migration et
-// chaque conversion de la 0.7 est testée. Il n'importe pas store : les
-// tests du paquet store s'en servent aussi.
+// Package storetest provides the tests with the reference 0.6.1 database
+// (scripts/base-061.sh): schema of a 0.6.1 hub and neutral data, stored
+// in internal/store/testdata, on which each migration and each conversion
+// of 0.7 is tested. It does not import store: the store package's tests
+// use it too.
 package storetest
 
 import (
@@ -20,31 +20,31 @@ import (
 )
 
 const (
-	// DerniereMigration061 est la dernière migration du hub 0.6.1.
+	// DerniereMigration061 is the last migration of hub 0.6.1.
 	DerniereMigration061 = "635_depots_type.sql"
-	// DateMigrations061 est la date d'application écrite par le script.
+	// DateMigrations061 is the application date written by the script.
 	DateMigrations061 = 1796083200
 )
 
-// dossierStore rend le dossier du paquet store (parent de storetest),
-// d'après l'emplacement de ce fichier : les tests tournent depuis les
+// dossierStore returns the folder of the store package (parent of
+// storetest), from the location of this file: the tests run from the
 // sources.
 func dossierStore() string {
 	_, fichier, _, _ := runtime.Caller(0)
 	return filepath.Dir(filepath.Dir(fichier))
 }
 
-// SQL061 est le chemin du script de la base témoin.
+// SQL061 is the path of the reference database's script.
 func SQL061() string { return filepath.Join(dossierStore(), "testdata", "base-0.6.1.sql") }
 
-// Donnees061 est le dossier des données de la base témoin (configs/,
+// Donnees061 is the data folder of the reference database (configs/,
 // cle-test.txt).
 func Donnees061() string { return filepath.Join(dossierStore(), "testdata", "donnees-0.6.1") }
 
-// Charger écrit la base témoin dans t.TempDir(), sans appliquer de
-// migration, et y copie les fichiers de données (configs/<id>.rlv) ; rend
-// le chemin de la base et le dossier de données. La clé de test reste dans
-// testdata.
+// Charger writes the reference database into t.TempDir(), without
+// applying any migration, and copies the data files into it
+// (configs/<id>.rlv); returns the path of the database and the data
+// folder. The test key stays in testdata.
 func Charger(t testing.TB) (chemin, dossier string) {
 	t.Helper()
 	dossier = t.TempDir()
@@ -70,8 +70,8 @@ func Charger(t testing.TB) (chemin, dossier string) {
 	return chemin, dossier
 }
 
-// Migrations rend les noms des migrations du paquet store
-// (internal/store/migrations/*.sql), par ordre lexical.
+// Migrations returns the names of the store package's migrations
+// (internal/store/migrations/*.sql), in lexical order.
 func Migrations(t testing.TB) []string {
 	t.Helper()
 	l, err := filepath.Glob(filepath.Join(dossierStore(), "migrations", "*.sql"))
@@ -86,11 +86,11 @@ func Migrations(t testing.TB) []string {
 	return noms
 }
 
-// Limiter note appliquées, dans la base de chemin (base témoin, ou base
-// neuve : le fichier est créé), les migrations
-// postérieures à version : la prochaine ouverture par store.Ouvrir
-// n'applique que celles jusqu'à version comprise. Sert au test d'une
-// migration dont les suivantes changent les mêmes tables.
+// Limiter records as applied, in the database at chemin (reference
+// database, or fresh database: the file is created), the migrations
+// later than version: the next open through store.Ouvrir only applies
+// those up to version inclusive. Used to test a migration whose
+// successors change the same tables.
 func Limiter(t testing.TB, chemin, version string) {
 	t.Helper()
 	brute, err := sql.Open("sqlite3", "file:"+chemin)
@@ -98,7 +98,7 @@ func Limiter(t testing.TB, chemin, version string) {
 		t.Fatal(err)
 	}
 	defer brute.Close()
-	// Base neuve : la table de suivi n'existe pas encore (même schéma que
+	// Fresh database: the tracking table does not exist yet (same schema as
 	// store.migrer).
 	if _, err := brute.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
 		version     TEXT PRIMARY KEY,
@@ -115,11 +115,11 @@ func Limiter(t testing.TB, chemin, version string) {
 	}
 }
 
-// Construire crée au chemin donné une base neuve au schéma de version :
-// les migrations jusqu'à version comprise y sont appliquées et suivies
-// comme par store.Ouvrir, les suivantes ne le sont pas ; la prochaine
-// ouverture par store.Ouvrir les applique. Sert au test d'une migration
-// sur des lignes écrites au schéma précédent.
+// Construire creates at the given path a fresh database with the schema
+// of version: the migrations up to version inclusive are applied and
+// tracked there as by store.Ouvrir, the following ones are not; the next
+// open through store.Ouvrir applies them. Used to test a migration on
+// rows written with the previous schema.
 func Construire(t testing.TB, chemin, version string) {
 	t.Helper()
 	brute, err := sql.Open("sqlite3", "file:"+chemin+"?_pragma=foreign_keys(on)")
@@ -150,7 +150,7 @@ func Construire(t testing.TB, chemin, version string) {
 	}
 }
 
-// CleBrute rend la clé maîtresse de test de la base témoin (pour
+// CleBrute returns the test master key of the reference database (for
 // app.Config.Cle).
 func CleBrute(t testing.TB) []byte {
 	t.Helper()
@@ -161,7 +161,7 @@ func CleBrute(t testing.TB) []byte {
 	return cle
 }
 
-// Cle rend le trousseau de la clé de test de la base témoin.
+// Cle returns the keyring of the reference database's test key.
 func Cle(t testing.TB) *chiffrement.Trousseau {
 	t.Helper()
 	tr, err := chiffrement.NouveauTrousseau(CleBrute(t))

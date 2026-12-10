@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// instantane rend, par table, le contenu des colonnes données (toutes les
-// lignes, dans l'ordre du rowid) ; tables et colonnes lues dans db.
+// instantane returns, per table, the content of the given columns (all
+// rows, in rowid order); tables and columns read in db.
 func instantane(t *testing.T, db *sql.DB) (contenus map[string]string, colonnes map[string][]string) {
 	t.Helper()
 	contenus, colonnes = map[string]string{}, map[string][]string{}
@@ -46,7 +46,7 @@ func instantane(t *testing.T, db *sql.DB) (contenus map[string]string, colonnes 
 	return contenus, colonnes
 }
 
-// contenu rend les colonnes cols de toutes les lignes de table, en texte.
+// contenu returns the columns cols of all rows of table, as text.
 func contenu(t *testing.T, db *sql.DB, table string, cols []string) string {
 	t.Helper()
 	q := make([]string, len(cols))
@@ -69,9 +69,9 @@ func contenu(t *testing.T, db *sql.DB, table string, cols []string) string {
 	return b.String()
 }
 
-// TestMigration700SurBase061 : la migration 700 ajoute les noms lus et
-// choisis aux consoles, les connexions déclarées et le marqueur sensible
-// des dossiers, sans changer aucune ligne de la base 0.6.1.
+// TestMigration700SurBase061: migration 700 adds the read and chosen
+// names to the consoles, the declared connections and the sensitive
+// marker of the folders, without changing any row of the 0.6.1 database.
 func TestMigration700SurBase061(t *testing.T) {
 	ctx := context.Background()
 	chemin, _ := chargerBase061(t)
@@ -82,14 +82,14 @@ func TestMigration700SurBase061(t *testing.T) {
 	avant, colonnes := instantane(t, brute)
 	brute.Close()
 
-	// Les migrations suivantes remplissent ces colonnes (710) : seule 700
-	// est appliquée ici.
+	// The following migrations fill these columns (710): only 700 is applied
+	// here.
 	db := ouvrirJusqua(t, chemin, "700_refonte.sql")
 	if n := compter(t, db, `SELECT COUNT(*) FROM schema_migrations WHERE version = '700_refonte.sql'`); n != 1 {
 		t.Fatalf("700 appliquée %d fois", n)
 	}
-	// Aucune ligne changée sur les colonnes de 0.6.1 (les tables renommées
-	// par des migrations ultérieures sont vérifiées par leurs propres tests).
+	// No row changed in the 0.6.1 columns (the tables renamed by later
+	// migrations are checked by their own tests).
 	apres, _ := instantane(t, db)
 	for table, cols := range colonnes {
 		if _, ok := apres[table]; !ok {
@@ -97,7 +97,7 @@ func TestMigration700SurBase061(t *testing.T) {
 		}
 		got := contenu(t, db, table, cols)
 		if table == "schema_migrations" && strings.HasPrefix(got, avant[table]) {
-			continue // suivi des migrations : lignes ajoutées seulement
+			continue // migration tracking: rows added only
 		}
 		if got != avant[table] {
 			t.Errorf("table %s changée :\navant %s\naprès %s", table, avant[table], got)
@@ -120,10 +120,10 @@ func TestMigration700SurBase061(t *testing.T) {
 		`INSERT INTO connexions_declarees (id, boitier_id, type, adresse, ajoutee_par, ajoutee_le) VALUES (1, 1, 'ssh', '192.0.2.11', 1, 1796000000)`,
 		`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, nom_lu, nom_lu_le, nom_choisi, cle_hote, ajoutee_le)
 			VALUES (1, 'telnet', '192.0.2.11', 23, 'sw-nord-01', 1796000000, 'Accès telnet', NULL, 1796000000)`,
-		// Même adresse, autre port, autre boîtier : distinctes.
+		// Same address, other port, other box: distinct.
 		`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le) VALUES (1, 'ssh', '192.0.2.11', 2222, 1796000000)`,
 		`INSERT INTO connexions_declarees (boitier_id, type, adresse, ajoutee_le) VALUES (2, 'ssh', '192.0.2.11', 1796000000)`,
-		// Retirée : la ligne reste, l'adresse peut être redéclarée.
+		// Removed: the row stays, the address can be declared again.
 		`UPDATE connexions_declarees SET retiree_le = 1796000100 WHERE id = 1`,
 		`INSERT INTO connexions_declarees (boitier_id, type, adresse, ajoutee_le) VALUES (1, 'ssh', '192.0.2.11', 1796000200)`,
 	} {
@@ -136,7 +136,7 @@ func TestMigration700SurBase061(t *testing.T) {
 		t.Fatalf("port par défaut %d %v", port, err)
 	}
 	for _, q := range []string{
-		// Une adresse active par (boîtier, type, adresse, port).
+		// One active address per (box, type, address, port).
 		`INSERT INTO connexions_declarees (boitier_id, type, adresse, ajoutee_le) VALUES (1, 'ssh', '192.0.2.11', 1)`,
 		`INSERT INTO connexions_declarees (boitier_id, type, adresse, ajoutee_le) VALUES (1, 'console', '192.0.2.12', 1)`,
 		`INSERT INTO connexions_declarees (boitier_id, type, adresse, ajoutee_le) VALUES (1, 'http', '192.0.2.12', 1)`,

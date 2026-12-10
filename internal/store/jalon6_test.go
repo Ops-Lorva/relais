@@ -6,19 +6,18 @@ import (
 	"testing"
 )
 
-// TestSchemaJalon6 : équipements (colonnes ajoutées, connexions,
-// candidats, instantanés), configurations et opérations ; les valeurs
-// hors liste et les doublons sont refusés ; les équipements du jalon 5
-// gardent leurs colonnes.
+// TestSchemaJalon6: devices (added columns, connections, candidates,
+// snapshots), configurations and operations; values outside the list and
+// duplicates are refused; the milestone 5 devices keep their columns.
 func TestSchemaJalon6(t *testing.T) {
 	ctx := context.Background()
-	// configs est renommée par 720 : la base s'arrête avant.
+	// configs is renamed by 720: the database stops before.
 	db := ouvrirJusqua(t, filepath.Join(t.TempDir(), "relais.db"), "630_operations.sql")
 	for _, q := range []string{
 		`INSERT INTO sites(id, nom) VALUES (1, 'Clinique Nord')`,
 		`INSERT INTO boitiers(id, nom, site_id) VALUES (4, 'Relais-04', 1)`,
 		`INSERT INTO scripts(id, slug, nom, version, public) VALUES (9, 'mise-a-jour-ios', 'Mise à jour IOS', '1.0.0', 'client')`,
-		// Colonnes du jalon 5, puis celles du jalon 6.
+		// Milestone 5 columns, then those of milestone 6.
 		`INSERT INTO equipements(id, serie, nom, modele, version, adresse_gestion, source, connexions_json, boitier_id, port_id, site_id, vu_le)
 			VALUES (1, 'FOC1234X567', 'sw-accueil', 'WS-C2960X-24PS-L', '15.2(7)E9', '192.0.2.2', 'console', '[]', 4, 'console1', 1, 1)`,
 		`UPDATE equipements SET famille = 'cisco-ios', plateforme = 'C2960X', rommon = '15.2(7r)E1', mode = 'bundle', premiere_vue = 1 WHERE id = 1`,
@@ -49,7 +48,7 @@ func TestSchemaJalon6(t *testing.T) {
 		}
 	}
 	for _, q := range []string{
-		// Une connexion par (équipement, type, port, adresse).
+		// One connection per (device, type, port, address).
 		`INSERT INTO equipement_connexions(equipement_id, type, boitier_id, port_id) VALUES (1, 'console', 4, 'console1')`,
 		`INSERT INTO equipement_connexions(equipement_id, type, adresse) VALUES (1, 'ssh', '192.0.2.2')`,
 		`INSERT INTO equipement_connexions(equipement_id, type) VALUES (1, 'http')`,

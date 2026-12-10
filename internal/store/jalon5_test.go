@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// TestSchemaJalon5 : clés de publication, signatures, publications,
-// coffre, exécutions et fichiers déposés, mises à jour de l'agent,
-// dossiers par site ; les valeurs hors liste et les doublons sont refusés.
+// TestSchemaJalon5: publication keys, signatures, publications, vault,
+// executions and dropped files, agent updates, per-site folders; values
+// outside the list and duplicates are refused.
 func TestSchemaJalon5(t *testing.T) {
 	ctx := context.Background()
 	db, err := Ouvrir(ctx, filepath.Join(t.TempDir(), "relais.db"))
@@ -34,8 +34,8 @@ func TestSchemaJalon5(t *testing.T) {
 		`UPDATE executions SET etat = 'ok', fin = 2, code = 0, sortie = 'executions/x-1.rlv' WHERE id = 'x-1'`,
 		`INSERT INTO executions(id, boitier_id, slug, version, local, technicien, origine, etat, debut) VALUES ('l-1', 4, 'perso', '0.1.0', 1, 'lea', 'web', 'echec', 1)`,
 		`INSERT INTO dossiers(id, nom) VALUES (20, 'Clinique Nord')`,
-		// Dossier du site : racine sans nom propre, même nom qu'un dossier
-		// de la bibliothèque permis dans un autre arbre.
+		// Site folder: root without a name of its own, same name as a library
+		// folder allowed in another tree.
 		`INSERT INTO dossiers(id, nom, site_id) VALUES (30, '', 1)`,
 		`INSERT INTO dossiers(id, nom, site_id) VALUES (31, '', 2)`,
 		`INSERT INTO dossiers(id, parent_id, nom, site_id) VALUES (32, 30, 'Rapports', 1)`,
@@ -63,8 +63,8 @@ func TestSchemaJalon5(t *testing.T) {
 		`INSERT INTO depots(execution_id, boitier_id, nom) VALUES ('x-1', 4, 'decouverte.md')`,
 		`INSERT INTO majs_agent(version, arch, sha256) VALUES ('0.5.1', 'arm64', 'cd')`,
 		`INSERT INTO deploiement_boitiers(deploiement_id, boitier_id) VALUES (1, 4)`,
-		// Une seule racine par site ; noms uniques par dossier parent, dans
-		// la bibliothèque comme dans l'arbre d'un site.
+		// A single root per site; names unique per parent folder, in the library
+		// as in a site's tree.
 		`INSERT INTO dossiers(nom, site_id) VALUES ('', 1)`,
 		`INSERT INTO dossiers(parent_id, nom, site_id) VALUES (30, 'Rapports', 1)`,
 		`INSERT INTO dossiers(nom) VALUES ('Clinique Nord')`,

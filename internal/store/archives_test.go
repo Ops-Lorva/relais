@@ -7,16 +7,16 @@ import (
 	"testing"
 )
 
-// tablesInventaire : tables de l'inventaire de la 0.6, renommées
-// archive_<nom> par la migration 790.
+// tablesInventaire: the 0.6 inventory tables, renamed archive_<name> by
+// migration 790.
 var tablesInventaire = []string{"equipements", "equipement_connexions", "candidats", "equipement_interfaces", "equipement_vlans",
 	"equipement_voisins", "stockages", "equipement_fichiers", "equipement_executions"}
 
-// TestMigration790SurBase061 : la migration 790 renomme chaque table
-// d'inventaire en archive_<nom> sans perdre une ligne ni une colonne ;
-// les clés étrangères qui les visaient (operations, archive_configs, et
-// les tables archivées entre elles) suivent le renommage ;
-// PRAGMA foreign_key_check reste vide ; aucune autre table ne change.
+// TestMigration790SurBase061: migration 790 renames each inventory table
+// to archive_<name> without losing a row or a column; the foreign keys
+// that targeted them (operations, archive_configs, and the archived
+// tables among themselves) follow the renaming; PRAGMA foreign_key_check
+// stays empty; no other table changes.
 func TestMigration790SurBase061(t *testing.T) {
 	chemin, _ := chargerBase061(t)
 	brute, err := sql.Open("sqlite3", "file:"+chemin)
@@ -26,13 +26,13 @@ func TestMigration790SurBase061(t *testing.T) {
 	avant, colonnes := instantane(t, brute)
 	brute.Close()
 
-	// Une autre copie, arrêtée juste avant 790 : ce qui change ensuite
-	// vient de 790.
+	// Another copy, stopped just before 790: what changes afterwards comes
+	// from 790.
 	copie, _ := chargerBase061(t)
 	avant790 := ouvrirJusqua(t, copie, "780")
 	intermediaire, colsIntermediaires := instantane(t, avant790)
-	// archive_le et modifie_le des copies d'identifiants : heure de 730,
-	// propre à chaque copie de la base.
+	// archive_le and modifie_le of the credential copies: time of 730,
+	// specific to each copy of the database.
 	colsIdentifiants := slices.DeleteFunc(slices.Clone(colsIntermediaires["identifiants"]),
 		func(c string) bool { return c == "archive_le" || c == "modifie_le" })
 	identifiantsIntermediaires := contenu(t, avant790, "identifiants", colsIdentifiants)
@@ -53,7 +53,7 @@ func TestMigration790SurBase061(t *testing.T) {
 	if n := compter(t, db, `SELECT COUNT(*) FROM archive_equipements`); n == 0 {
 		t.Fatal("base témoin sans équipement : le test ne prouve rien")
 	}
-	// Les autres tables sont celles d'avant 790, à l'identique.
+	// The other tables are those from before 790, identical.
 	apres, _ := instantane(t, db)
 	for table, cols := range colsIntermediaires {
 		if strings.HasPrefix(table, "archive_") && apres[table] == "" {
@@ -63,11 +63,11 @@ func TestMigration790SurBase061(t *testing.T) {
 			continue
 		}
 		if table == "schema_migrations" {
-			continue // notée appliquée d'avance par Limiter dans la copie
+			continue // recorded as already applied by Limiter in the copy
 		}
 		if table == "identifiants" {
-			// archive_le et modifie_le des copies : heure de 730, posée
-			// à l'ouverture de chaque copie.
+			// archive_le and modifie_le of the copies: time of 730, set when each
+			// copy is opened.
 			if got := contenu(t, db, table, colsIdentifiants); got != identifiantsIntermediaires {
 				t.Errorf("table identifiants changée par 790 :\navant %s\naprès %s", identifiantsIntermediaires, got)
 			}
@@ -77,7 +77,7 @@ func TestMigration790SurBase061(t *testing.T) {
 			t.Errorf("table %s changée par 790 :\navant %s\naprès %s", table, intermediaire[table], got)
 		}
 	}
-	// Clés étrangères renommées avec la table visée.
+	// Foreign keys renamed along with the targeted table.
 	for _, c := range []struct{ table, cible string }{
 		{"operations", "archive_equipements"},
 		{"archive_configs", "archive_equipements"},
@@ -102,11 +102,11 @@ func TestMigration790SurBase061(t *testing.T) {
 	if err := db.QueryRow(`PRAGMA integrity_check`).Scan(&integrite); err != nil || integrite != "ok" {
 		t.Errorf("integrity_check : %q %v", integrite, err)
 	}
-	// Une opération 0.6.1 garde son equipement_id, valide.
+	// A 0.6.1 operation keeps its equipement_id, valid.
 	if n := compter(t, db, `SELECT COUNT(*) FROM operations o JOIN archive_equipements e ON e.id = o.equipement_id`); n != 2 {
 		t.Errorf("%d opérations reliées à leur équipement archivé, 2 attendues", n)
 	}
-	// Rouverte : 790 n'est pas rejouée, rien ne bouge.
+	// Reopened: 790 is not replayed, nothing moves.
 	db.Close()
 	db = ouvrirJusqua(t, chemin, "799")
 	if n := compter(t, db, `SELECT COUNT(*) FROM schema_migrations WHERE version = '790_archives.sql'`); n != 1 {

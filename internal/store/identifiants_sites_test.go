@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// identifiantsCopies rend « copie_de:site:nom » pour chaque copie d'un
-// global, triées.
+// identifiantsCopies returns "copie_de:site:nom" for each copy of a
+// global, sorted.
 func identifiantsCopies(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	rows, err := db.Query(`SELECT copie_de, site_id, nom, portee FROM identifiants WHERE copie_de IS NOT NULL ORDER BY copie_de, site_id`)
@@ -31,12 +31,12 @@ func identifiantsCopies(t *testing.T, db *sql.DB) string {
 	return strings.Join(l, " ")
 }
 
-// TestMigration730CopieParUsage : sur la base témoin, le global « Accès
-// commun » (1), employé par des exécutions des sites Nord (1) et Sud (2)
-// et par une opération en attente au site Sud, est copié une fois dans
-// chacun de ces sites, valeurs scellées identiques et descellables ; le
-// global jamais employé (2) n'est copié nulle part ; les deux originaux
-// sont archivés, aucune ligne n'est supprimée, aucune autre ne change.
+// TestMigration730CopieParUsage: on the reference database, the global
+// "Accès commun" (1), used by executions of sites Nord (1) and Sud (2) and
+// by a pending operation at site Sud, is copied once into each of those
+// sites, sealed values identical and unsealable; the global never used
+// (2) is copied nowhere; the two originals are archived, no row is
+// deleted, no other changes.
 func TestMigration730CopieParUsage(t *testing.T) {
 	chemin, _ := chargerBase061(t)
 	brute, err := sql.Open("sqlite3", "file:"+chemin)
@@ -62,7 +62,7 @@ func TestMigration730CopieParUsage(t *testing.T) {
 	if n := compter(t, db, `SELECT COUNT(*) FROM identifiants WHERE copie_de = 2`); n != 0 {
 		t.Errorf("global jamais employé copié : %d", n)
 	}
-	// Valeurs recopiées telles quelles, descellables par la clé du hub.
+	// Values copied as is, unsealable with the hub's key.
 	cles := cleBase061(t)
 	rows, err := db.Query(`SELECT c.utilisateur, c.mdp, c.enable, g.utilisateur, g.mdp, g.enable
 		FROM identifiants c JOIN identifiants g ON g.id = c.copie_de`)
@@ -97,16 +97,16 @@ func TestMigration730CopieParUsage(t *testing.T) {
 		t.Errorf("foreign_key_check : %d lignes", n)
 	}
 
-	// Rien d'autre ne change : base arrêtée à 720 contre base à 730. Les
-	// lignes d'identifiants existantes restent en tête, les copies suivent ;
-	// seul identifiant_id des opérations en attente change.
+	// Nothing else changes: database stopped at 720 versus database at 730.
+	// The existing credential rows stay first, the copies follow; only
+	// identifiant_id of the pending operations changes.
 	chemin720, _ := chargerBase061(t)
 	db720 := ouvrirJusqua(t, chemin720, "720_configs_fichiers.sql")
 	avant, colonnes := instantane(t, db720)
 	for table, cols := range colonnes {
 		switch table {
 		case "schema_migrations":
-			// notée appliquée d'avance par Limiter, dans un autre ordre
+			// recorded as already applied by Limiter, in another order
 		case "identifiants":
 			if got := contenu(t, db, table, cols); !strings.HasPrefix(got, avant[table]) {
 				t.Errorf("table %s changée :\navant %s\naprès %s", table, avant[table], got)
@@ -129,9 +129,9 @@ func TestMigration730CopieParUsage(t *testing.T) {
 	}
 }
 
-// TestOperationEnAttenteRepointee : l'opération en attente (1, site Sud)
-// qui visait le global pointe vers sa copie au site Sud ; l'opération
-// terminée (2) et les exécutions passées gardent leur identifiant.
+// TestOperationEnAttenteRepointee: the pending operation (1, site Sud)
+// that targeted the global points to its copy at site Sud; the finished
+// operation (2) and the past executions keep their credential.
 func TestOperationEnAttenteRepointee(t *testing.T) {
 	chemin, _ := chargerBase061(t)
 	db := ouvrirJusqua(t, chemin, "730_identifiants_sites.sql")
