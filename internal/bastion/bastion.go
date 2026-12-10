@@ -1,7 +1,7 @@
-// Package bastion est le serveur SSH du hub : il n'accepte que les clés
-// des profils et le seul rebond (direct-tcpip) vers le sshd d'un boîtier
-// visible, relayé dans un flux tcp du lien agent. Le chiffrement SSH
-// reste de bout en bout entre le poste et le boîtier.
+// Package bastion is the hub's SSH server: it only accepts the profiles'
+// keys and the single jump (direct-tcpip) to the sshd of a visible box,
+// relayed in a tcp stream of the agent link. SSH encryption stays end to
+// end between the workstation and the box.
 package bastion
 
 import (
@@ -20,12 +20,12 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// Demarrer écoute à l'adresse de LirePublication (RELAIS_SSH_LISTEN=off :
-// rien) et sert les rebonds jusqu'à la fin de ctx, sans bloquer ; si le
-// port choisi en base ne s'ouvre pas, celui de l'environnement sert.
-// L'erreur dit que l'écoute est impossible. Le serveur est enregistré
-// auprès d'acces, qui ferme les rebonds d'un utilisateur qui perd l'accès
-// à un boîtier, et posé dans d.Rebond.
+// Demarrer listens at LirePublication's address (RELAIS_SSH_LISTEN=off:
+// nothing) and serves the jumps until the end of ctx, without blocking;
+// if the port chosen in the database does not open, the environment's is
+// used. The error says listening is impossible. The server is registered
+// with acces, which closes the jumps of a user who loses access to a box,
+// and set in d.Rebond.
 func Demarrer(ctx context.Context, d *app.Deps) error {
 	p, err := LirePublication(ctx, d)
 	if err != nil || p.Coupe {

@@ -10,7 +10,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// portLibre rend un port TCP local libre au moment de l'appel.
+// portLibre returns a local TCP port free at the time of the call.
 func portLibre(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -22,12 +22,12 @@ func portLibre(t *testing.T) string {
 	return p
 }
 
-// TestDemarrerPortEnBase : le port choisi en base passe devant
-// RELAIS_SSH_LISTEN ; s'il ne s'ouvre pas, celui de l'environnement sert.
+// TestDemarrerPortEnBase: the port chosen in the database goes before
+// RELAIS_SSH_LISTEN; if it does not open, the environment's is used.
 func TestDemarrerPortEnBase(t *testing.T) {
 	ctx, annuler := context.WithCancel(context.Background())
 	defer annuler()
-	// Les serveurs démarrés quittent la liste d'acces à la fin du test.
+	// The started servers leave acces's list at the end of the test.
 	var demarres []*app.Deps
 	defer func() {
 		for _, d := range demarres {
@@ -50,7 +50,7 @@ func TestDemarrerPortEnBase(t *testing.T) {
 		t.Fatalf("écoute %v, port %s attendu", d.Rebond, base)
 	}
 
-	// Port en base pris : repli sur l'environnement.
+	// Port in the database taken: fall back to the environment.
 	d2 := apptest.Deps(t)
 	demarres = append(demarres, d2)
 	pris, err := net.Listen("tcp", "127.0.0.1:0")
@@ -71,7 +71,7 @@ func TestDemarrerPortEnBase(t *testing.T) {
 		t.Fatalf("repli : écoute %v, port %s attendu", d2.Rebond, env2)
 	}
 
-	// RELAIS_SSH_LISTEN=off : rien, malgré la base.
+	// RELAIS_SSH_LISTEN=off: nothing, despite the database.
 	d3 := apptest.Deps(t)
 	d3.Cfg.SSHListen = ""
 	if err := EnregistrerPublication(ctx, d3, portLibre(t), ""); err != nil {
@@ -82,8 +82,8 @@ func TestDemarrerPortEnBase(t *testing.T) {
 	}
 }
 
-// TestRouvrirEcoute : le nouveau port est ouvert, l'ancien fermé ; une
-// connexion SSH déjà ouverte par l'ancien port continue de rebondir.
+// TestRouvrirEcoute: the new port is open, the old one closed; an SSH
+// connection already open through the old port keeps jumping.
 func TestRouvrirEcoute(t *testing.T) {
 	b := nouveauBanc(t)
 	ancienne := b.adresse
@@ -123,8 +123,8 @@ func TestRouvrirEcoute(t *testing.T) {
 	}
 }
 
-// TestRouvrirPortPris : un port déjà pris laisse l'ancienne écoute
-// ouverte et rend l'erreur.
+// TestRouvrirPortPris: a port already taken leaves the old listener open
+// and returns the error.
 func TestRouvrirPortPris(t *testing.T) {
 	b := nouveauBanc(t)
 	pris, err := net.Listen("tcp", "127.0.0.1:0")
@@ -141,7 +141,7 @@ func TestRouvrirPortPris(t *testing.T) {
 	b.client(t, "lea", b.lea)
 }
 
-// TestRouvrirApresArret : après l'arrêt, plus rien n'est ouvert.
+// TestRouvrirApresArret: after the stop, nothing is open any more.
 func TestRouvrirApresArret(t *testing.T) {
 	b := nouveauBanc(t)
 	b.arreter()

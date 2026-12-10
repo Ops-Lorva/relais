@@ -19,15 +19,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// banniere est la première ligne du faux sshd du boîtier.
+// banniere is the first line of the box's fake sshd.
 const banniere = "SSH-2.0-FauxSSHD"
 
-// banc est un hub de test : base avec deux sites, un boîtier Relais-01
-// (site 1, en ligne, IP de tunnel 10.77.0.2), Léa (technicienne du
-// site 1) et Marc (technicien du site 2), chacun avec sa clé ; le
-// serveur SSH écoute sur une adresse locale. Les flux ouverts sur le
-// boîtier aboutissent à un faux sshd qui envoie sa bannière puis renvoie
-// ce qu'il reçoit.
+// banc is a test hub: database with two sites, a box Relais-01 (site 1,
+// online, tunnel IP 10.77.0.2), Léa (technician of site 1) and Marc
+// (technician of site 2), each with their key; the SSH server listens on
+// a local address. The streams opened on the box end at a fake sshd that
+// sends its banner then echoes what it receives.
 type banc struct {
 	d       *app.Deps
 	s       *Serveur
@@ -35,7 +34,7 @@ type banc struct {
 	lea     ssh.Signer
 	marc    ssh.Signer
 
-	arreter func() // arrête le serveur et attend la fin de Servir
+	arreter func() // stops the server and waits for Servir to end
 
 	mu      sync.Mutex
 	ouverts []agentproto.OuvrirFlux
@@ -87,13 +86,13 @@ func nouveauBanc(t *testing.T) *banc {
 		annuler()
 		<-servi
 	}
-	// Servir rend la main avant que la base ne soit fermée.
+	// Servir returns before the database is closed.
 	t.Cleanup(b.arreter)
 	b.s, b.adresse = s, ln.Addr().String()
 	return b
 }
 
-// fauxSSHD tient le rôle du sshd du boîtier.
+// fauxSSHD plays the role of the box's sshd.
 func fauxSSHD(c net.Conn) {
 	defer c.Close()
 	if _, err := io.WriteString(c, banniere+"\r\n"); err != nil {
@@ -129,14 +128,14 @@ func (b *banc) ajouterCle(t *testing.T, utilisateurID int64, s ssh.Signer) {
 	}
 }
 
-// nombreOuverts rend le nombre de flux ouverts sur le boîtier.
+// nombreOuverts returns the number of streams open on the box.
 func (b *banc) nombreOuverts() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return len(b.ouverts)
 }
 
-// connecter ouvre une connexion SSH au hub avec les méthodes données.
+// connecter opens an SSH connection to the hub with the given methods.
 func (b *banc) connecter(utilisateur string, methodes ...ssh.AuthMethod) (*ssh.Client, error) {
 	return ssh.Dial("tcp", b.adresse, &ssh.ClientConfig{
 		User:            utilisateur,
@@ -156,7 +155,7 @@ func (b *banc) client(t *testing.T, utilisateur string, cle ssh.Signer) *ssh.Cli
 	return c
 }
 
-// lireBanniere lit la première ligne reçue par le rebond.
+// lireBanniere reads the first line received through the jump.
 func lireBanniere(t *testing.T, c net.Conn) string {
 	t.Helper()
 	c.SetReadDeadline(time.Now().Add(echeance(t)))
@@ -167,7 +166,7 @@ func lireBanniere(t *testing.T, c net.Conn) string {
 	return strings.TrimSpace(l)
 }
 
-// echeance borne une attente par l'échéance du binaire de test.
+// echeance bounds a wait by the test binary's deadline.
 func echeance(t *testing.T) time.Duration {
 	t.Helper()
 	d, ok := t.Deadline()
@@ -188,9 +187,9 @@ func attendreQue(t *testing.T, ok func() bool) {
 	}
 }
 
-// TestRebondOK : Léa rebondit vers son boîtier par son identifiant court,
-// son e-mail, le nom du boîtier dans une autre casse ou son IP de tunnel ;
-// le hub ouvre un flux tcp vers le sshd du boîtier et relaie les octets.
+// TestRebondOK: Léa jumps to her box by her short identifier, her
+// e-mail, the box's name in another case or its tunnel IP; the hub opens
+// a tcp stream to the box's sshd and relays the bytes.
 func TestRebondOK(t *testing.T) {
 	b := nouveauBanc(t)
 	for _, c := range []struct{ utilisateur, cible string }{
@@ -220,9 +219,9 @@ func TestRebondOK(t *testing.T) {
 	}
 }
 
-// TestSSHSeulementRebond : mot de passe et clavier interactif refusés ;
-// avec une clé, ni session, ni exec, ni tcpip-forward, ni direct-tcpip
-// vers une autre cible que le port 22 d'un boîtier.
+// TestSSHSeulementRebond: password and keyboard-interactive refused; with
+// a key, neither session, nor exec, nor tcpip-forward, nor direct-tcpip
+// to a target other than port 22 of a box.
 func TestSSHSeulementRebond(t *testing.T) {
 	b := nouveauBanc(t)
 	if c, err := b.connecter("lea", ssh.Password("x")); err == nil {
@@ -256,8 +255,8 @@ func TestSSHSeulementRebond(t *testing.T) {
 	}
 }
 
-// TestRebondAutreSite : Marc, sans droit sur le site du boîtier, se
-// connecte au hub mais n'obtient aucun flux vers le boîtier.
+// TestRebondAutreSite: Marc, without a right on the box's site, connects
+// to the hub but gets no stream to the box.
 func TestRebondAutreSite(t *testing.T) {
 	b := nouveauBanc(t)
 	cl := b.client(t, "marc", b.marc)
@@ -268,8 +267,8 @@ func TestRebondAutreSite(t *testing.T) {
 	if n := b.nombreOuverts(); n != 0 {
 		t.Fatalf("%d flux ouverts", n)
 	}
-	// Le boîtier passe sur le site de Marc : le rebond suivant passe,
-	// sans reconnexion (droits relus à l'ouverture du canal).
+	// The box moves to Marc's site: the next jump goes through, without
+	// reconnecting (rights reread at channel opening).
 	if _, err := b.d.DB.Exec(`UPDATE boitiers SET site_id = 2 WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
@@ -280,8 +279,8 @@ func TestRebondAutreSite(t *testing.T) {
 	conn.Close()
 }
 
-// TestRebondSansSite : un boîtier sans site n'est joignable que des
-// admins ; Léa, technicienne, perd le rebond (I2).
+// TestRebondSansSite: a box without a site is only reachable by admins;
+// Léa, technician, loses the jump (I2).
 func TestRebondSansSite(t *testing.T) {
 	b := nouveauBanc(t)
 	if _, err := b.d.DB.Exec(`UPDATE boitiers SET site_id = NULL WHERE id = 1`); err != nil {
@@ -321,8 +320,9 @@ func TestRebondBoitierHorsLigne(t *testing.T) {
 	}
 }
 
-// TestRebondAgentTropAncien : un agent 0.3.1 ne sert pas le flux tcp ; le
-// rebond est refusé d'emblée avec le bon motif, sans demander de flux.
+// TestRebondAgentTropAncien: a 0.3.1 agent does not serve the tcp stream;
+// the jump is refused outright with the right reason, without requesting
+// a stream.
 func TestRebondAgentTropAncien(t *testing.T) {
 	b := nouveauBanc(t)
 	b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.3.1' WHERE id = 1`)
@@ -339,7 +339,7 @@ func TestRebondAgentTropAncien(t *testing.T) {
 	}
 }
 
-// TestRebondBoitierRevoque : un boîtier révoqué n'est plus une cible.
+// TestRebondBoitierRevoque: a revoked box is no longer a target.
 func TestRebondBoitierRevoque(t *testing.T) {
 	b := nouveauBanc(t)
 	if _, err := b.d.DB.Exec(`UPDATE boitiers SET revoque_le = 1 WHERE id = 1`); err != nil {
@@ -352,8 +352,8 @@ func TestRebondBoitierRevoque(t *testing.T) {
 	}
 }
 
-// TestDixRebondsAuPlus : le onzième rebond simultané d'un utilisateur est
-// refusé ; il repasse dès qu'un rebond se ferme.
+// TestDixRebondsAuPlus: a user's eleventh simultaneous jump is refused;
+// it goes through again as soon as a jump closes.
 func TestDixRebondsAuPlus(t *testing.T) {
 	b := nouveauBanc(t)
 	cl := b.client(t, "lea", b.lea)
@@ -382,8 +382,8 @@ func TestDixRebondsAuPlus(t *testing.T) {
 	}
 }
 
-// TestFermerUtilisateur : le Serveur ferme les rebonds de l'utilisateur
-// vers les boîtiers que garder refuse, et eux seuls.
+// TestFermerUtilisateur: the Serveur closes the user's jumps to the boxes
+// that garder refuses, and only those.
 func TestFermerUtilisateur(t *testing.T) {
 	b := nouveauBanc(t)
 	if _, err := b.d.DB.Exec(`UPDATE utilisateurs SET tous_sites = 1 WHERE id = 2`); err != nil {
@@ -410,7 +410,7 @@ func TestFermerUtilisateur(t *testing.T) {
 	if _, err := io.ReadAll(cLea); err != nil {
 		t.Fatalf("rebond de Léa : %v", err)
 	}
-	// Celui de Marc reste ouvert.
+	// Marc's stays open.
 	if _, err := cMarc.Write([]byte("encore\n")); err != nil {
 		t.Fatal(err)
 	}
@@ -425,7 +425,7 @@ func TestFermerUtilisateur(t *testing.T) {
 	})
 }
 
-// TestFermerCle : retirer une clé ferme les rebonds ouverts avec elle.
+// TestFermerCle: removing a key closes the jumps opened with it.
 func TestFermerCle(t *testing.T) {
 	b := nouveauBanc(t)
 	c, err := b.client(t, "lea", b.lea).Dial("tcp", "relais-01:22")
@@ -445,8 +445,8 @@ func TestFermerCle(t *testing.T) {
 	}
 }
 
-// TestFermerCleConnexion : retirer une clé ferme aussi les connexions SSH
-// authentifiées avec elle, pas celles d'une autre clé.
+// TestFermerCleConnexion: removing a key also closes the SSH connections
+// authenticated with it, not those of another key.
 func TestFermerCleConnexion(t *testing.T) {
 	b := nouveauBanc(t)
 	autre := cleTest(t)
@@ -460,8 +460,8 @@ func TestFermerCleConnexion(t *testing.T) {
 	}
 }
 
-// TestFermerCompte : un compte désactivé perd ses rebonds et ses
-// connexions SSH ; ceux des autres restent.
+// TestFermerCompte: a disabled account loses its jumps and its SSH
+// connections; those of others stay.
 func TestFermerCompte(t *testing.T) {
 	b := nouveauBanc(t)
 	if _, err := b.d.DB.Exec(`UPDATE utilisateurs SET tous_sites = 1 WHERE id = 2`); err != nil {
@@ -486,8 +486,8 @@ func TestFermerCompte(t *testing.T) {
 	})
 }
 
-// TestArretAttendLesRebonds : à l'arrêt, Servir ne rend la main qu'une
-// fois les rebonds ouverts fermés et leur fin écrite en base.
+// TestArretAttendLesRebonds: at shutdown, Servir only returns once the
+// open jumps are closed and their end written in the database.
 func TestArretAttendLesRebonds(t *testing.T) {
 	b := nouveauBanc(t)
 	cl := b.client(t, "lea", b.lea)
@@ -512,9 +512,9 @@ func TestArretAttendLesRebonds(t *testing.T) {
 	}
 }
 
-// brut ouvre une connexion TCP depuis l'adresse locale donnée et lit la
-// première ligne du hub : sa version SSH s'il garde la connexion en
-// poignée de main, rien (EOF) s'il la ferme aussitôt.
+// brut opens a TCP connection from the given local address and reads the
+// hub's first line: its SSH version if it keeps the connection in
+// handshake, nothing (EOF) if it closes it at once.
 func (b *banc) brut(t *testing.T, locale string) (net.Conn, string) {
 	t.Helper()
 	d := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(locale)}}
@@ -528,10 +528,10 @@ func (b *banc) brut(t *testing.T, locale string) (net.Conn, string) {
 	return c, l
 }
 
-// TestPlafondNonAuthentifiees : les connexions pas encore authentifiées
-// sont plafonnées par adresse et en tout ; au-delà, le hub ferme avant
-// la poignée de main. Une place se libère quand la connexion se ferme
-// ou s'authentifie.
+// TestPlafondNonAuthentifiees: the connections not yet authenticated are
+// capped per address and in total; beyond that, the hub closes before
+// the handshake. A slot is freed when the connection closes or
+// authenticates.
 func TestPlafondNonAuthentifiees(t *testing.T) {
 	ancienAdresse, ancienTotal := attentesParAdresse, attentesMax
 	attentesParAdresse, attentesMax = 2, 3
@@ -555,20 +555,21 @@ func TestPlafondNonAuthentifiees(t *testing.T) {
 	if c, l := b.brut(t, "127.0.0.3"); garde(c, l) {
 		t.Fatal("au-delà du plafond global")
 	}
-	// Une connexion fermée rend sa place.
+	// A closed connection gives back its slot.
 	c1.Close()
 	attendreQue(t, func() bool { c, l := b.brut(t, "127.0.0.3"); return garde(c, l) })
 }
 
-// TestPlafondRenduALAuthentification : une connexion authentifiée ne
-// compte plus dans le plafond.
+// TestPlafondRenduALAuthentification: an authenticated connection no
+// longer counts toward the ceiling.
 func TestPlafondRenduALAuthentification(t *testing.T) {
 	ancienAdresse, ancienTotal := attentesParAdresse, attentesMax
 	attentesParAdresse, attentesMax = 1, 1
 	t.Cleanup(func() { attentesParAdresse, attentesMax = ancienAdresse, ancienTotal })
 	b := nouveauBanc(t)
 	b.client(t, "lea", b.lea)
-	// Le poste se sait authentifié un peu avant que le hub ne rende la place.
+	// The workstation knows it is authenticated a little before the hub gives
+	// back the slot.
 	attendreQue(t, func() bool {
 		b.s.attente.mu.Lock()
 		defer b.s.attente.mu.Unlock()

@@ -1,7 +1,7 @@
 package bastion
 
-// Carte « Rebond SSH » de Réglages → Réseau (/settings/network, paquet
-// tunnel) : état, empreinte, adresse publiée et port d'écoute.
+// "Rebond SSH" card of Settings → Network (/settings/network, tunnel
+// package): state, fingerprint, published address and listening port.
 
 import (
 	"context"
@@ -24,12 +24,12 @@ import (
 
 func init() { tunnel.Rebond = carte }
 
-// Register monte POST /settings/network/ssh (admin, élévation).
+// Register mounts POST /settings/network/ssh (admin, elevation).
 func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /settings/network/ssh", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { changer(w, r, d) })))
 }
 
-// carte rend la carte « Rebond SSH ».
+// carte returns the "Rebond SSH" card.
 func carte(ctx context.Context, d *app.Deps) (*tunnel.VueRebond, error) {
 	p, err := LirePublication(ctx, d)
 	if err != nil {
@@ -54,9 +54,8 @@ func carte(ctx context.Context, d *app.Deps) (*tunnel.VueRebond, error) {
 	return v, nil
 }
 
-// changer enregistre le port d'écoute et l'adresse publiée. Un nouveau
-// port est ouvert avant toute écriture : s'il ne s'ouvre pas, rien ne
-// change.
+// changer saves the listening port and the published address. A new port
+// is opened before any write: if it does not open, nothing changes.
 func changer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	avant, err := LirePublication(ctx, d)
@@ -111,7 +110,7 @@ func changer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/settings/network", http.StatusSeeOther)
 }
 
-// ouDefaut rend a, ou « - » si a est vide (adresse de l'environnement).
+// ouDefaut returns a, or "-" if a is empty (environment's address).
 func ouDefaut(a string) string {
 	if a == "" {
 		return "-"

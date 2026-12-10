@@ -17,14 +17,14 @@ import (
 )
 
 const (
-	// essaisMax est le nombre d'échecs d'authentification permis à une
-	// adresse (un /64 en IPv6) par fenêtre ; au-delà, ses connexions
-	// sont fermées avant la poignée de main.
+	// essaisMax is the number of authentication failures allowed to an
+	// address (a /64 in IPv6) per window; beyond it, its connections are
+	// closed before the handshake.
 	essaisMax     = 20
 	essaisFenetre = time.Minute
 )
 
-// Extensions des permissions d'une connexion authentifiée.
+// Extensions of an authenticated connection's permissions.
 const (
 	extUtilisateur = "relais-utilisateur"
 	extEmpreinte   = "relais-empreinte"
@@ -32,21 +32,21 @@ const (
 
 var errRefus = errors.New("bastion: clé refusée")
 
-// limiteur compte les échecs d'authentification par adresse sur une
-// fenêtre glissante.
+// limiteur counts the authentication failures per address over a sliding
+// window.
 type limiteur struct {
 	mu     sync.Mutex
 	echecs map[string][]time.Time
 }
 
-// bloque dit si cle a épuisé ses essais.
+// bloque says whether cle has used up its attempts.
 func (l *limiteur) bloque(cle string, maintenant time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return len(l.recents(cle, maintenant)) >= essaisMax
 }
 
-// noter compte un échec pour cle.
+// noter counts a failure for cle.
 func (l *limiteur) noter(cle string, maintenant time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -63,7 +63,7 @@ func (l *limiteur) noter(cle string, maintenant time.Time) {
 	l.echecs[cle] = append(l.recents(cle, maintenant), maintenant)
 }
 
-// recents rend, sous l.mu, les échecs de cle encore dans la fenêtre.
+// recents returns, under l.mu, cle's failures still within the window.
 func (l *limiteur) recents(cle string, maintenant time.Time) []time.Time {
 	limite := maintenant.Add(-essaisFenetre)
 	e, ok := l.echecs[cle]
@@ -78,12 +78,12 @@ func (l *limiteur) recents(cle string, maintenant time.Time) []time.Time {
 	return e[i:]
 }
 
-// cleAdresse rend la clé de comptage de l'adresse distante d'une connexion.
+// cleAdresse returns the counting key of a connection's remote address.
 func cleAdresse(a net.Addr) string {
 	return app.CleLimite(hote(a))
 }
 
-// hote rend l'IP d'une adresse de connexion, sans le port.
+// hote returns the IP of a connection address, without the port.
 func hote(a net.Addr) string {
 	h, _, err := net.SplitHostPort(a.String())
 	if err != nil {
@@ -92,9 +92,9 @@ func hote(a net.Addr) string {
 	return h
 }
 
-// authentifier accepte la clé si elle est une clé en cours d'un compte
-// actif désigné par son identifiant court ou son e-mail. Rien n'est mis
-// en cache : un retrait vaut pour la connexion suivante.
+// authentifier accepts the key if it is a current key of an active
+// account designated by its short identifier or its e-mail. Nothing is
+// cached: a removal applies to the next connection.
 func (s *Serveur) authentifier(c ssh.ConnMetadata, cle ssh.PublicKey) (*ssh.Permissions, error) {
 	id, err := s.verifierCle(context.Background(), c.User(), cle)
 	if err != nil {
@@ -107,7 +107,7 @@ func (s *Serveur) authentifier(c ssh.ConnMetadata, cle ssh.PublicKey) (*ssh.Perm
 	}}, nil
 }
 
-// verifierCle rend l'utilisateur actif nom dont cle est une clé en cours.
+// verifierCle returns active user nom of whom cle is a current key.
 func (s *Serveur) verifierCle(ctx context.Context, nom string, cle ssh.PublicKey) (int64, error) {
 	nom = strings.TrimSpace(nom)
 	if nom == "" {
@@ -128,7 +128,7 @@ func (s *Serveur) verifierCle(ctx context.Context, nom string, cle ssh.PublicKey
 	return id, nil
 }
 
-// cleEnCours dit si cle est une clé non retirée de l'utilisateur.
+// cleEnCours says whether cle is a non-removed key of the user.
 func (s *Serveur) cleEnCours(ctx context.Context, utilisateurID int64, cle ssh.PublicKey) (bool, error) {
 	rows, err := s.d.DB.QueryContext(ctx, `SELECT cle FROM cles_ssh WHERE utilisateur_id = ? AND empreinte = ? AND retiree_le IS NULL`,
 		utilisateurID, ssh.FingerprintSHA256(cle))
@@ -149,7 +149,8 @@ func (s *Serveur) cleEnCours(ctx context.Context, utilisateurID int64, cle ssh.P
 	return false, rows.Err()
 }
 
-// cleActive dit si l'empreinte est encore une clé en cours de l'utilisateur.
+// cleActive says whether the fingerprint is still a current key of the
+// user.
 func (s *Serveur) cleActive(ctx context.Context, utilisateurID int64, empreinte string) (bool, error) {
 	var n int
 	err := s.d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM cles_ssh WHERE utilisateur_id = ? AND empreinte = ? AND retiree_le IS NULL`,
@@ -157,8 +158,8 @@ func (s *Serveur) cleActive(ctx context.Context, utilisateurID int64, empreinte 
 	return n > 0, err
 }
 
-// utilisateur relit l'utilisateur, ses droits et sa langue ; nil s'il
-// n'existe pas ou n'est plus actif.
+// utilisateur rereads the user, their rights and their language; nil if
+// they do not exist or are no longer active.
 func (s *Serveur) utilisateur(ctx context.Context, id int64) (*app.Utilisateur, string, error) {
 	u := &app.Utilisateur{ID: id}
 	var langue string

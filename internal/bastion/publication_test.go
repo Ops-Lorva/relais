@@ -7,8 +7,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// TestPublication : sans réglage en base, l'environnement ; une valeur
-// en base passe devant ; RELAIS_SSH_LISTEN=off coupe tout.
+// TestPublication: without a setting in the database, the environment; a
+// value in the database goes before; RELAIS_SSH_LISTEN=off cuts
+// everything.
 func TestPublication(t *testing.T) {
 	ctx := context.Background()
 	d := apptest.Deps(t)
@@ -48,7 +49,7 @@ func TestPublication(t *testing.T) {
 		t.Fatalf("adresse IPv6 en base : %+v", p)
 	}
 
-	// Vider l'adresse rend celle de l'environnement.
+	// Emptying the address gives back the environment's.
 	if err := EnregistrerPublication(ctx, d, "2600", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +63,7 @@ func TestPublication(t *testing.T) {
 	}
 }
 
-// TestPublicationInvalide : port hors plage, adresse illisible.
+// TestPublicationInvalide: port out of range, unreadable address.
 func TestPublicationInvalide(t *testing.T) {
 	ctx := context.Background()
 	d := apptest.Deps(t)

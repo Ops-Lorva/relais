@@ -17,25 +17,25 @@ import (
 )
 
 const (
-	// maxRebonds borne les rebonds ouverts en même temps par un utilisateur.
+	// maxRebonds bounds the jumps open at the same time by a user.
 	maxRebonds = 10
-	// delaiPoignee borne la poignée de main et l'authentification.
+	// delaiPoignee bounds the handshake and the authentication.
 	delaiPoignee = 30 * time.Second
-	// intervalleVeille espace les keepalive ; veillesManquees sans réponse
-	// ferment la connexion.
+	// intervalleVeille spaces the keepalives; veillesManquees without an
+	// answer close the connection.
 	intervalleVeille = 30 * time.Second
 	veillesManquees  = 3
 )
 
-// Plafonds des connexions pas encore authentifiées (poignée de main en
-// cours), par adresse (un /64 en IPv6) et en tout ; au-delà, la connexion
-// est fermée aussitôt. Remplacés par les tests.
+// Ceilings of the connections not yet authenticated (handshake in
+// progress), per address (a /64 in IPv6) and in total; beyond them, the
+// connection is closed at once. Replaced by the tests.
 var (
 	attentesParAdresse = 8
 	attentesMax        = 64
 )
 
-// Serveur est le serveur SSH du rebond.
+// Serveur is the jump's SSH server.
 type Serveur struct {
 	d       *app.Deps
 	cle     ssh.Signer
@@ -44,20 +44,20 @@ type Serveur struct {
 	attente attentes
 
 	mu         sync.Mutex
-	ecoute     net.Listener // écoute en cours, nil avant Servir et après l'arrêt
+	ecoute     net.Listener // current listener, nil before Servir and after the stop
 	rebonds    map[*rebond]struct{}
 	connexions map[*ssh.ServerConn]connexion
-	arrete     bool           // plus aucun rebond accepté
-	enCours    sync.WaitGroup // rebonds réservés, jusqu'à leur fin écrite
+	arrete     bool           // no more jumps accepted
+	enCours    sync.WaitGroup // reserved jumps, until their end is written
 }
 
-// connexion est une connexion SSH authentifiée : son compte et sa clé.
+// connexion is an authenticated SSH connection: its account and its key.
 type connexion struct {
 	utilisateurID int64
 	empreinte     string
 }
 
-// errSansEcoute : Rouvrir avant Servir ou après l'arrêt.
+// errSansEcoute: Rouvrir before Servir or after the stop.
 var errSansEcoute = errors.New("bastion: rebond SSH arrêté")
 
 var (
@@ -67,8 +67,8 @@ var (
 	_ acces.FermeurCompte = (*Serveur)(nil)
 )
 
-// NouveauServeur prépare le serveur : clé d'hôte lue en base, tirée au
-// premier démarrage.
+// NouveauServeur prepares the server: host key read from the database,
+// drawn at first start.
 func NouveauServeur(ctx context.Context, d *app.Deps) (*Serveur, error) {
 	cle, err := chargerCleHote(ctx, d)
 	if err != nil {
@@ -84,13 +84,13 @@ func NouveauServeur(ctx context.Context, d *app.Deps) (*Serveur, error) {
 	return s, nil
 }
 
-// CleHote rend la clé publique d'hôte du serveur.
+// CleHote returns the server's public host key.
 func (s *Serveur) CleHote() ssh.PublicKey { return s.cle.PublicKey() }
 
-// Servir accepte les connexions de ln, puis de l'écoute qui la remplace
-// (Rouvrir), jusqu'à la fin de ctx, qui ferme l'écoute et tous les
-// rebonds ; Servir ne rend alors la main qu'une fois leur fin écrite en
-// base.
+// Servir accepts the connections of ln, then of the listener that
+// replaces it (Rouvrir), until the end of ctx, which closes the listener
+// and all the jumps; Servir then only returns once their end is written
+// in the database.
 func (s *Serveur) Servir(ctx context.Context, ln net.Listener) error {
 	s.mu.Lock()
 	s.ecoute = ln
@@ -135,8 +135,8 @@ func (s *Serveur) Servir(ctx context.Context, ln net.Listener) error {
 	}
 }
 
-// Ecoute rend l'adresse de l'écoute en cours, vide s'il n'y en a pas
-// (app.Rebond).
+// Ecoute returns the address of the current listener, empty if there is
+// none (app.Rebond).
 func (s *Serveur) Ecoute() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -146,9 +146,9 @@ func (s *Serveur) Ecoute() string {
 	return s.ecoute.Addr().String()
 }
 
-// Rouvrir ouvre l'écoute sur adresse, puis ferme l'ancienne : Servir
-// passe à la nouvelle. En cas d'échec, l'ancienne reste ouverte. Les
-// connexions établies ne sont pas touchées (app.Rebond).
+// Rouvrir opens the listener on adresse, then closes the old one: Servir
+// moves to the new one. On failure, the old one stays open. Established
+// connections are not touched (app.Rebond).
 func (s *Serveur) Rouvrir(adresse string) error {
 	ln, err := net.Listen("tcp", adresse)
 	if err != nil {
@@ -168,7 +168,7 @@ func (s *Serveur) Rouvrir(adresse string) error {
 	return nil
 }
 
-// connexion mène une connexion SSH : authentification, keepalive, canaux.
+// connexion runs an SSH connection: authentication, keepalive, channels.
 func (s *Serveur) connexion(ctx context.Context, nc net.Conn) {
 	cle := cleAdresse(nc.RemoteAddr())
 	if s.limite.bloque(cle, time.Now()) || !s.attente.prendre(cle) {
@@ -188,14 +188,14 @@ func (s *Serveur) connexion(ctx context.Context, nc net.Conn) {
 	defer annuler()
 	go func() {
 		<-ctx.Done()
-		// À l'arrêt du hub, les rebonds sont clos pour cette raison avant
-		// que la fermeture de la connexion ne les termine en « fin ».
+		// At hub shutdown, the jumps are closed for this reason before the
+		// connection's closing ends them as "fin".
 		if arret.Err() != nil {
 			s.fermer(func(r *rebond) bool { return r.sc == sc }, raisonArret)
 		}
 		sc.Close()
 	}()
-	// Aucune requête globale n'est servie : tcpip-forward est refusé.
+	// No global request is served: tcpip-forward is refused.
 	go ssh.DiscardRequests(requetes)
 	go s.veiller(ctx, sc)
 
@@ -214,15 +214,15 @@ func (s *Serveur) connexion(ctx context.Context, nc net.Conn) {
 	}
 }
 
-// attentes compte les connexions en poignée de main, par adresse et en
-// tout.
+// attentes counts the connections in handshake, per address and in
+// total.
 type attentes struct {
 	mu         sync.Mutex
 	total      int
 	parAdresse map[string]int
 }
 
-// prendre réserve une place pour cle ; faux si un plafond est atteint.
+// prendre reserves a slot for cle; false if a ceiling is reached.
 func (a *attentes) prendre(cle string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -237,7 +237,7 @@ func (a *attentes) prendre(cle string) bool {
 	return true
 }
 
-// rendre libère la place de cle.
+// rendre frees cle's slot.
 func (a *attentes) rendre(cle string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -247,8 +247,8 @@ func (a *attentes) rendre(cle string) {
 	}
 }
 
-// veiller envoie un keepalive par intervalle et ferme la connexion après
-// veillesManquees intervalles sans réponse.
+// veiller sends a keepalive per interval and closes the connection after
+// veillesManquees intervals without an answer.
 func (s *Serveur) veiller(ctx context.Context, sc *ssh.ServerConn) {
 	var derniere atomic.Int64
 	derniere.Store(time.Now().UnixNano())
@@ -281,29 +281,29 @@ func (s *Serveur) veiller(ctx context.Context, sc *ssh.ServerConn) {
 	}
 }
 
-// FermerUtilisateur ferme les rebonds de l'utilisateur vers les boîtiers
-// que garder refuse (acces.Fermeur).
+// FermerUtilisateur closes the user's jumps to the boxes that garder
+// refuses (acces.Fermeur).
 func (s *Serveur) FermerUtilisateur(utilisateurID int64, garder func(boitierID int64) bool) int {
 	return s.fermer(func(r *rebond) bool { return r.utilisateurID == utilisateurID && !garder(r.boitierID) }, raisonAcces)
 }
 
-// FermerCle ferme les rebonds ouverts par l'utilisateur avec la clé
-// d'empreinte donnée (SHA256:…), puis les connexions authentifiées avec
-// elle (acces.FermeurCle). Rend le nombre de rebonds fermés.
+// FermerCle closes the jumps opened by the user with the key of the given
+// fingerprint (SHA256:…), then the connections authenticated with it
+// (acces.FermeurCle). Returns the number of jumps closed.
 func (s *Serveur) FermerCle(utilisateurID int64, empreinte string) int {
 	n := s.fermer(func(r *rebond) bool { return r.utilisateurID == utilisateurID && r.empreinte == empreinte }, raisonCle)
 	s.fermerConnexions(func(c connexion) bool { return c.utilisateurID == utilisateurID && c.empreinte == empreinte })
 	return n
 }
 
-// FermerCompte ferme les rebonds puis les connexions SSH d'un compte
-// désactivé (acces.FermeurCompte).
+// FermerCompte closes the jumps then the SSH connections of a disabled
+// account (acces.FermeurCompte).
 func (s *Serveur) FermerCompte(utilisateurID int64) {
 	s.fermer(func(r *rebond) bool { return r.utilisateurID == utilisateurID }, raisonAcces)
 	s.fermerConnexions(func(c connexion) bool { return c.utilisateurID == utilisateurID })
 }
 
-// fermerConnexions ferme les connexions SSH retenues par choisir.
+// fermerConnexions closes the SSH connections selected by choisir.
 func (s *Serveur) fermerConnexions(choisir func(connexion) bool) {
 	s.mu.Lock()
 	var choisies []*ssh.ServerConn
@@ -318,7 +318,7 @@ func (s *Serveur) fermerConnexions(choisir func(connexion) bool) {
 	}
 }
 
-// fermer ferme les rebonds retenus par choisir et rend leur nombre.
+// fermer closes the jumps selected by choisir and returns their number.
 func (s *Serveur) fermer(choisir func(*rebond) bool, raison string) int {
 	s.mu.Lock()
 	var choisis []*rebond
@@ -337,8 +337,8 @@ func (s *Serveur) fermer(choisir func(*rebond) bool, raison string) int {
 	return n
 }
 
-// reserver inscrit r s'il reste une place à son utilisateur et que le
-// serveur n'est pas arrêté.
+// reserver registers r if its user has a slot left and the server is not
+// stopped.
 func (s *Serveur) reserver(r *rebond) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -357,7 +357,7 @@ func (s *Serveur) liberer(r *rebond) {
 	s.enCours.Done()
 }
 
-// nombre rend le nombre de rebonds de l'utilisateur.
+// nombre returns the user's number of jumps.
 func (s *Serveur) nombre(utilisateurID int64) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

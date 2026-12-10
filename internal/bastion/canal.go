@@ -20,20 +20,20 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// delaiOuverture borne l'ouverture du flux tcp sur le boîtier.
+// delaiOuverture bounds the opening of the tcp stream on the box.
 const delaiOuverture = 15 * time.Second
 
-// Raisons de fin d'un rebond (rebonds_ssh.raison_fin).
+// End reasons of a jump (rebonds_ssh.raison_fin).
 const (
-	raisonFin        = "fin"        // fermé par le poste
-	raisonBoitier    = "boitier"    // fermé par le boîtier ou le lien agent
-	raisonAcces      = "acces"      // accès au boîtier perdu
-	raisonCle        = "cle"        // clé retirée
-	raisonInactivite = "inactivite" // keepalive sans réponse
-	raisonArret      = "arret"      // arrêt du hub
+	raisonFin        = "fin"        // closed by the workstation
+	raisonBoitier    = "boitier"    // closed by the box or the agent link
+	raisonAcces      = "acces"      // access to the box lost
+	raisonCle        = "cle"        // key removed
+	raisonInactivite = "inactivite" // keepalive without an answer
+	raisonArret      = "arret"      // hub shutdown
 )
 
-// directTCPIP est la charge d'ouverture d'un canal direct-tcpip (RFC 4254 § 7.2).
+// directTCPIP is the opening payload of a direct-tcpip channel (RFC 4254 § 7.2).
 type directTCPIP struct {
 	Hote        string
 	Port        uint32
@@ -41,12 +41,11 @@ type directTCPIP struct {
 	PortOrigine uint32
 }
 
-// apresVerification est appelé entre la vérification des droits et la
-// réservation du rebond ; remplacé par les tests pour y glisser un
-// retrait.
+// apresVerification is called between the rights check and the
+// reservation of the jump; replaced by the tests to slip a removal in.
 var apresVerification = func() {}
 
-// rebond est un canal direct-tcpip relayé dans un flux tcp.
+// rebond is a direct-tcpip channel relayed in a tcp stream.
 type rebond struct {
 	utilisateurID int64
 	boitierID     int64
@@ -54,13 +53,13 @@ type rebond struct {
 	sc            *ssh.ServerConn
 
 	mu     sync.Mutex
-	raison string // première raison de fin, vide tant qu'il est ouvert
+	raison string // first end reason, empty while it is open
 	ch     ssh.Channel
 	flux   agentproto.Flux
 }
 
-// brancher pose le canal et le flux ; faux si le rebond a été fermé
-// pendant l'ouverture.
+// brancher sets the channel and the stream; false if the jump was closed
+// during the opening.
 func (r *rebond) brancher(ch ssh.Channel, f agentproto.Flux) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -71,7 +70,7 @@ func (r *rebond) brancher(ch ssh.Channel, f agentproto.Flux) bool {
 	return true
 }
 
-// fermer ferme le rebond ; faux s'il l'était déjà.
+// fermer closes the jump; false if it already was.
 func (r *rebond) fermer(raison string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -94,14 +93,14 @@ func (r *rebond) raisonFin() string {
 	return r.raison
 }
 
-// refus rejette un canal avec un texte dans la langue de l'utilisateur.
+// refus rejects a channel with a text in the user's language.
 func refus(nch ssh.NewChannel, motif ssh.RejectionReason, langue, cle string) {
 	nch.Reject(motif, i18n.T(langue, cle))
 }
 
-// canal sert une demande d'ouverture de canal : seul direct-tcpip vers le
-// port 22 d'un boîtier visible et en ligne est accepté. Compte, clé et
-// droits sont relus ici, pas à la connexion.
+// canal serves a channel opening request: only direct-tcpip to port 22
+// of a visible and online box is accepted. Account, key and rights are
+// reread here, not at connection.
 func (s *Serveur) canal(ctx context.Context, sc *ssh.ServerConn, utilisateurID int64, empreinte string, nch ssh.NewChannel) {
 	u, langue, err := s.utilisateur(ctx, utilisateurID)
 	if err != nil {
@@ -145,8 +144,8 @@ func (s *Serveur) canal(ctx context.Context, sc *ssh.ServerConn, utilisateurID i
 		refus(nch, ssh.ConnectionFailed, langue, "bastion.refus.hors_ligne")
 		return
 	}
-	// Un agent trop ancien ignore la demande de flux tcp : refusé ici,
-	// avec ce motif plutôt qu'un sshd injoignable.
+	// An agent that is too old ignores the tcp stream request: refused here,
+	// with this reason rather than an unreachable sshd.
 	if agentproto.AgentTropAncien(version) {
 		refus(nch, ssh.ConnectionFailed, langue, "bastion.refus.agent_ancien")
 		return
@@ -159,9 +158,9 @@ func (s *Serveur) canal(ctx context.Context, sc *ssh.ServerConn, utilisateurID i
 		return
 	}
 	defer s.liberer(r)
-	// Un retrait écrit avant la réservation a pu chercher le rebond sans le
-	// trouver : droits et clé sont relus maintenant qu'il est inscrit. Un
-	// retrait écrit après le trouvera.
+	// A removal written before the reservation may have looked for the jump
+	// without finding it: rights and key are reread now that it is
+	// registered. A removal written afterwards will find it.
 	if ok, err := s.toujoursPermis(ctx, u.ID, empreinte, boitierID); err != nil || !ok {
 		refus(nch, ssh.Prohibited, langue, "bastion.refus.cible")
 		return
@@ -215,8 +214,8 @@ func (s *Serveur) canal(ctx context.Context, sc *ssh.ServerConn, utilisateurID i
 	}
 }
 
-// toujoursPermis relit le compte, la clé et le droit sur le site du
-// boîtier.
+// toujoursPermis rereads the account, the key and the right on the box's
+// site.
 func (s *Serveur) toujoursPermis(ctx context.Context, utilisateurID int64, empreinte string, boitierID int64) (bool, error) {
 	u, _, err := s.utilisateur(ctx, utilisateurID)
 	if err != nil || u == nil {
@@ -236,10 +235,10 @@ func (s *Serveur) toujoursPermis(ctx context.Context, utilisateurID int64, empre
 	return auth.PeutVoirSite(u, site) && u.Peut(droits.ConsoleOuvrir), nil
 }
 
-// relayer copie les octets dans les deux sens jusqu'à la fin de l'un
-// d'eux, qui ferme tout le rebond (pas de demi-fermeture), et rend les
-// volumes : entree du poste vers le boîtier, sortie du boîtier vers le
-// poste.
+// relayer copies the bytes in both directions until one of them ends,
+// which closes the whole jump (no half-close), and returns the volumes:
+// entree from the workstation to the box, sortie from the box to the
+// workstation.
 func relayer(r *rebond, ch ssh.Channel, f agentproto.Flux) (entree, sortie int64) {
 	var wg sync.WaitGroup
 	wg.Add(2)

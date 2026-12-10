@@ -16,26 +16,26 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// AliasHub est le nom du bloc du hub dans le fichier de config SSH : les
-// blocs des boîtiers y rebondissent (ProxyJump).
+// AliasHub is the name of the hub's block in the SSH config file: the
+// boxes' blocks jump through it (ProxyJump).
 const AliasHub = "relais-hub"
 
-// aliasCle est le HostKeyAlias du hub. Le fichier sert aussi de
-// known_hosts (UserKnownHostsFile) : sa dernière ligne, « host <clé> »,
-// est un bloc Host sans effet pour ssh_config et, pour known_hosts, la
-// clé de l'hôte « host ». Les autres lignes ne sont pas des clés : ssh
-// les ignore en lisant les clés connues.
+// aliasCle is the hub's HostKeyAlias. The file also serves as
+// known_hosts (UserKnownHostsFile): its last line, "host <key>", is a
+// Host block with no effect for ssh_config and, for known_hosts, the key
+// of host "host". The other lines are not keys: ssh ignores them when
+// reading the known keys.
 const aliasCle = "host"
 
-// ErrSansRebond : rebond coupé, ou adresse publiée inconnue.
+// ErrSansRebond: jump off, or published address unknown.
 var ErrSansRebond = errors.New("bastion: rebond SSH sans adresse publiée")
 
-// ConfigSSH écrit le fichier ssh_config de u : le bloc du hub, au nom de
-// login, puis un bloc par boîtier non révoqué que u voit, dans la langue
-// langue. fichier est le chemin où le poste l'enregistre, relu comme
-// known_hosts pour vérifier la clé du hub sans question. Un nom de
-// boîtier qui casserait la syntaxe est nettoyé et le boîtier joint par
-// son adresse de tunnel ; sans adresse, ou en double, il est écarté.
+// ConfigSSH writes u's ssh_config file: the hub's block, in the name of
+// login, then one block per non-revoked box that u sees, in language
+// langue. fichier is the path where the workstation saves it, reread as
+// known_hosts to check the hub's key without a question. A box name that
+// would break the syntax is cleaned and the box reached by its tunnel
+// address; without an address, or duplicated, it is left out.
 func ConfigSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, login, fichier, langue string) ([]byte, error) {
 	p, err := LirePublication(ctx, d)
 	if err != nil {
@@ -60,8 +60,8 @@ func ConfigSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, login, fich
 		connue = "[" + p.Hote + "]:" + p.PortPublie + " " + cle
 	}
 
-	// Toute valeur écrite passe par valeurSure, en dernier rempart : une
-	// valeur hors format fait refuser le fichier entier.
+	// Every value written goes through valeurSure, as a last line of
+	// defence: a value outside the format makes the whole file refused.
 	var b bytes.Buffer
 	var horsFormat error
 	ligne := func(s ...string) { b.WriteString(strings.Join(s, "") + "\n") }
@@ -121,17 +121,18 @@ func ConfigSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, login, fich
 }
 
 var (
-	// cheminSur : chemin du fichier sur le poste, sans blanc ni guillemet.
+	// cheminSur: path of the file on the workstation, without blanks or
+	// quotes.
 	cheminSur = regexp.MustCompile(`^[A-Za-z0-9~/._-]+$`)
-	// valeurSure : valeur d'une option (le « : » pour une IPv6).
+	// valeurSure: value of an option (the ":" for an IPv6).
 	valeurSure = regexp.MustCompile(`^[A-Za-z0-9~/._:-]+$`)
-	// aliasSur : motif d'un bloc Host, sans joker ni négation.
+	// aliasSur: pattern of a Host block, without wildcard or negation.
 	aliasSur = regexp.MustCompile(`^[A-Za-z0-9._][A-Za-z0-9._-]*$`)
 )
 
 type boitierVu struct{ nom, ip string }
 
-// boitiersVisibles rend les boîtiers non révoqués que u voit, par nom.
+// boitiersVisibles returns the non-revoked boxes u sees, by name.
 func boitiersVisibles(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]boitierVu, error) {
 	filtre, args := auth.FiltreBoitiers(u, "")
 	rows, err := d.DB.QueryContext(ctx, `SELECT nom, IFNULL(ip_tunnel, '') FROM boitiers WHERE revoque_le IS NULL AND `+filtre+`
@@ -151,10 +152,10 @@ func boitiersVisibles(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]b
 	return r, rows.Err()
 }
 
-// nettoyerNom garde d'un nom les lettres et chiffres ASCII, points,
-// tirets et soulignés ; toute autre suite de caractères (espace, retour
-// à la ligne, *, ?, !, guillemet…) devient un tiret, et les tirets et
-// points en tête ou en fin tombent.
+// nettoyerNom keeps from a name the ASCII letters and digits, dots,
+// hyphens and underscores; any other run of characters (space, line
+// break, *, ?, !, quote…) becomes a hyphen, and leading or trailing
+// hyphens and dots fall away.
 func nettoyerNom(nom string) string {
 	var b strings.Builder
 	for _, c := range nom {
@@ -168,7 +169,7 @@ func nettoyerNom(nom string) string {
 	return strings.Trim(b.String(), "-.")
 }
 
-// portSiPasVingtDeux rend port, ou "" pour 22.
+// portSiPasVingtDeux returns port, or "" for 22.
 func portSiPasVingtDeux(port string) string {
 	if port == "22" {
 		return ""

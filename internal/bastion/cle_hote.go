@@ -12,12 +12,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// cleReglage est la ligne de reglages qui garde la graine ed25519 de la
-// clé d'hôte, scellée.
+// cleReglage is the reglages row that keeps the ed25519 seed of the host
+// key, sealed.
 const cleReglage = "ssh_cle_hote"
 
-// chargerCleHote rend la clé d'hôte du serveur, tirée au premier appel.
-// Deux tirages concurrents se départagent en base : le premier écrit gagne.
+// chargerCleHote returns the server's host key, drawn on the first call.
+// Two concurrent draws are settled in the database: the first written
+// wins.
 func chargerCleHote(ctx context.Context, d *app.Deps) (ssh.Signer, error) {
 	valeur, chiffre, err := store.LireReglage(ctx, d.DB, cleReglage)
 	if err != nil {
@@ -53,8 +54,8 @@ func chargerCleHote(ctx context.Context, d *app.Deps) (ssh.Signer, error) {
 	return ssh.NewSignerFromKey(ed25519.NewKeyFromSeed(graine))
 }
 
-// CleHote rend la clé publique d'hôte du rebond SSH, tirée au premier
-// appel si le serveur n'a pas encore démarré.
+// CleHote returns the public host key of the SSH jump, drawn on the first
+// call if the server has not started yet.
 func CleHote(ctx context.Context, d *app.Deps) (ssh.PublicKey, error) {
 	s, err := chargerCleHote(ctx, d)
 	if err != nil {

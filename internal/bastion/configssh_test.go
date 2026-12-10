@@ -20,9 +20,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
-// lignesPermises sont les seules lignes d'un fichier généré : commentaire,
-// Host suivi de motifs sûrs, ou option connue suivie d'une valeur sans
-// espace.
+// lignesPermises are the only lines of a generated file: comment, Host
+// followed by safe patterns, or known option followed by a value without
+// a space.
 var lignesPermises = regexp.MustCompile(`^(|# [^\n]*|host [A-Za-z0-9+/._-]+( [A-Za-z0-9+/._-]+)*|Host [A-Za-z0-9._-]+|    (HostName|User|Port|ProxyJump|HostKeyAlias|UserKnownHostsFile|StrictHostKeyChecking|UpdateHostKeys) [^\s]+)$`)
 
 func verifierLignes(t *testing.T, f string) {
@@ -34,9 +34,9 @@ func verifierLignes(t *testing.T, f string) {
 	}
 }
 
-// hubConfig rend une base avec deux sites et des boîtiers : Relais-01
-// (site 1), Relais-02 (site 2), Atelier (sans site), Ancien (révoqué,
-// site 1) ; Léa voit le site 1.
+// hubConfig returns a database with two sites and boxes: Relais-01 (site
+// 1), Relais-02 (site 2), Atelier (no site), Ancien (revoked, site 1); Léa
+// sees site 1.
 func hubConfig(t *testing.T) *app.Deps {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -55,8 +55,9 @@ func hubConfig(t *testing.T) *app.Deps {
 
 var lea = &app.Utilisateur{ID: 1, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
 
-// TestConfigSSH : un bloc du hub avec sa clé, un bloc par boîtier visible,
-// rien pour un boîtier d'un autre site ou révoqué ; l'admin voit tout.
+// TestConfigSSH: a hub block with its key, one block per visible box,
+// nothing for a box of another site or revoked; the admin sees
+// everything.
 func TestConfigSSH(t *testing.T) {
 	ctx := context.Background()
 	d := hubConfig(t)
@@ -97,7 +98,7 @@ func TestConfigSSH(t *testing.T) {
 		t.Fatalf("admin : %v\n%s", err, b)
 	}
 
-	// Un boîtier ajouté apparaît au fichier suivant.
+	// An added box appears in the next file.
 	if _, err := d.DB.Exec(`INSERT INTO boitiers (id, nom, site_id) VALUES (5, 'Relais-05', 1)`); err != nil {
 		t.Fatal(err)
 	}
@@ -105,13 +106,13 @@ func TestConfigSSH(t *testing.T) {
 		t.Fatal("boîtier ajouté absent")
 	}
 
-	// Port 22 : ligne known_hosts sans crochets ni Port.
+	// Port 22: known_hosts line without brackets or Port.
 	d.Cfg.SSHListen = ":22"
 	if b, _ = ConfigSSH(ctx, d, lea, "lea", "~/.ssh/relais.conf", "fr"); !strings.Contains(string(b), "# relais.example.com "+cle) || strings.Contains(string(b), "Port ") {
 		t.Fatalf("port 22 :\n%s", b)
 	}
 
-	// Rebond coupé ou hôte inconnu : pas de fichier.
+	// Jump off or unknown host: no file.
 	d.Cfg.SSHListen = ""
 	if _, err := ConfigSSH(ctx, d, lea, "lea", "~/.ssh/relais.conf", "fr"); !errors.Is(err, ErrSansRebond) {
 		t.Fatalf("rebond coupé : %v", err)
@@ -122,9 +123,9 @@ func TestConfigSSH(t *testing.T) {
 	}
 }
 
-// TestConfigSSHNomsHostiles : un nom qui casserait la syntaxe est
-// nettoyé (et le boîtier joint par son IP de tunnel) ou écarté ; aucune
-// ligne ne sort du format, et ssh relit le fichier sans erreur.
+// TestConfigSSHNomsHostiles: a name that would break the syntax is
+// cleaned (and the box reached by its tunnel IP) or left out; no line
+// leaves the format, and ssh rereads the file without error.
 func TestConfigSSHNomsHostiles(t *testing.T) {
 	ctx := context.Background()
 	d := hubConfig(t)
@@ -170,8 +171,8 @@ func TestConfigSSHNomsHostiles(t *testing.T) {
 			t.Errorf("fichier sans %q", m)
 		}
 	}
-	// Écartés : nom vide une fois nettoyé, alias du hub, doublon d'un
-	// autre boîtier sans tenir compte de la casse, nom à nettoyer sans IP.
+	// Left out: empty name once cleaned, hub alias, duplicate of another box
+	// ignoring case, name to clean without an IP.
 	for _, m := range []string{"10.77.0.13", "10.77.0.17", "10.77.0.18", "sans", "Host *"} {
 		if strings.Contains(f, m) {
 			t.Errorf("fichier avec %q", m)
@@ -199,10 +200,10 @@ func TestConfigSSHNomsHostiles(t *testing.T) {
 	}
 }
 
-// TestConfigSSHValeursHostiles : chemin du fichier, identifiant, hôte et
-// port publiés (environnement ou base), IP de tunnel : une valeur qui
-// injecterait une directive (retour à la ligne + ProxyCommand, guillemet,
-// NUL, zone IPv6) fait refuser le fichier, ou écarter le boîtier.
+// TestConfigSSHValeursHostiles: file path, identifier, published host
+// and port (environment or database), tunnel IP: a value that would
+// inject a directive (line break + ProxyCommand, quote, NUL, IPv6 zone)
+// makes the file refused, or the box left out.
 func TestConfigSSHValeursHostiles(t *testing.T) {
 	ctx := context.Background()
 	injection := "\nProxyCommand touch /tmp/relais-p"
@@ -230,7 +231,8 @@ func TestConfigSSHValeursHostiles(t *testing.T) {
 			t.Errorf("hôte %q, port %q de l'environnement acceptés :\n%s", c.hote, c.port, b)
 		}
 	}
-	// En base, écrites sans passer par EnregistrerPublication.
+	// In the database, written without going through
+	// EnregistrerPublication.
 	for cle, v := range map[string]string{reglagePort: "2222" + injection, reglageAdresse: "relais.example.com" + injection} {
 		d := hubConfig(t)
 		if _, err := d.DB.Exec(`INSERT INTO reglages (cle, valeur, chiffre) VALUES (?, ?, 0)`, cle, []byte(v)); err != nil {
@@ -244,7 +246,7 @@ func TestConfigSSHValeursHostiles(t *testing.T) {
 			}
 		}
 	}
-	// IP de tunnel avec zone : le boîtier au nom à nettoyer est écarté.
+	// Tunnel IP with a zone: the box whose name needs cleaning is left out.
 	d := hubConfig(t)
 	if _, err := d.DB.Exec(`INSERT INTO boitiers (id, nom, site_id, ip_tunnel) VALUES (50, 'a b', 1, ?)`, "fe80::1%x"+injection); err != nil {
 		t.Fatal(err)
@@ -259,8 +261,8 @@ func TestConfigSSHValeursHostiles(t *testing.T) {
 	}
 }
 
-// TestConfigSSHAvecOpenSSH : le vrai client ssh, avec le seul fichier
-// généré, vérifie la clé du hub sans question et rebondit vers le boîtier.
+// TestConfigSSHAvecOpenSSH: the real ssh client, with only the generated
+// file, checks the hub's key without a question and jumps to the box.
 func TestConfigSSHAvecOpenSSH(t *testing.T) {
 	if _, err := exec.LookPath("ssh"); err != nil {
 		t.Skip("ssh absent")
@@ -291,14 +293,14 @@ func TestConfigSSHAvecOpenSSH(t *testing.T) {
 	if err := os.WriteFile(cle, pem.EncodeToMemory(blocCle), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// Options du poste de test, avant les blocs du fichier.
+	// Options of the test workstation, before the file's blocks.
 	entete := "IdentityFile " + cle + "\nIdentitiesOnly yes\nIdentityAgent none\nBatchMode yes\nConnectTimeout 10\n\n"
 	if err := os.WriteFile(chemin, append([]byte(entete), f...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// Le faux sshd du boîtier renvoie sa bannière puis l'écho : la
-	// poignée de main avec le boîtier échoue, mais seulement après que le
-	// hub a été vérifié et le rebond ouvert.
+	// The box's fake sshd sends its banner then echoes: the handshake with
+	// the box fails, but only after the hub has been checked and the jump
+	// opened.
 	sortie, _ := exec.Command("ssh", "-F", chemin, "Relais-01", "true").CombinedOutput()
 	if strings.Contains(string(sortie), "Host key verification failed") && b.nombreOuverts() == 0 {
 		t.Fatalf("clé du hub refusée :\n%s", sortie)

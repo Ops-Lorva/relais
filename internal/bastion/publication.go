@@ -12,34 +12,34 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// Lignes de reglages du port d'écoute et de l'adresse publiée, choisis
-// dans Réglages → Réseau ; absentes ou vides, l'environnement
-// (RELAIS_SSH_LISTEN, RELAIS_SSH_HOST) vaut.
+// reglages rows of the listening port and the published address, chosen
+// in Settings → Network; missing or empty, the environment
+// (RELAIS_SSH_LISTEN, RELAIS_SSH_HOST) applies.
 const (
 	reglagePort    = "ssh_port"
 	reglageAdresse = "ssh_adresse"
 )
 
-// Erreurs de saisie de EnregistrerPublication.
+// Input errors of EnregistrerPublication.
 var (
 	ErrPort    = errors.New("bastion: port invalide")
 	ErrAdresse = errors.New("bastion: adresse publiée invalide")
 )
 
-// Publication dit où le rebond SSH écoute et comment le joindre.
+// Publication says where the SSH jump listens and how to reach it.
 type Publication struct {
-	Coupe  bool   // RELAIS_SSH_LISTEN=off : ni écoute, ni réglage
-	Ecoute string // adresse d'écoute, [hôte]:port
-	Port   string // port d'écoute
-	// Adresse est l'adresse publiée en base, hôte[:port] ; vide, celle
-	// de l'environnement, AdresseDefaut.
+	Coupe  bool   // RELAIS_SSH_LISTEN=off: neither listening nor setting
+	Ecoute string // listening address, [host]:port
+	Port   string // listening port
+	// Adresse is the address published in the database, host[:port]; empty,
+	// the environment's, AdresseDefaut.
 	Adresse, AdresseDefaut string
-	Hote                   string // hôte publié, vide s'il n'est pas connu
-	PortPublie             string // port publié : celui de l'adresse, sinon Port
+	Hote                   string // published host, empty if it is not known
+	PortPublie             string // published port: the address's, otherwise Port
 }
 
-// LirePublication rend l'écoute et l'adresse publiée du rebond : les
-// valeurs en base passent devant celles de l'environnement.
+// LirePublication returns the jump's listening and published address:
+// the values in the database go before those of the environment.
 func LirePublication(ctx context.Context, d *app.Deps) (Publication, error) {
 	p := Publication{Coupe: d.Cfg.SSHListen == ""}
 	if p.Coupe {
@@ -81,9 +81,9 @@ func LirePublication(ctx context.Context, d *app.Deps) (Publication, error) {
 	return p, nil
 }
 
-// EnregistrerPublication écrit le port d'écoute et l'adresse publiée
-// (vide : celle de l'environnement), après les avoir vérifiés ; rien
-// n'est écrit si l'un des deux est refusé.
+// EnregistrerPublication writes the listening port and the published
+// address (empty: the environment's), after checking them; nothing is
+// written if either is refused.
 func EnregistrerPublication(ctx context.Context, d *app.Deps, port, adresse string) error {
 	if !portValide(port) {
 		return ErrPort
@@ -112,16 +112,16 @@ func lireTexte(ctx context.Context, d *app.Deps, cle string) (string, error) {
 	return string(v), err
 }
 
-// portValide dit si v est un port TCP, en chiffres seulement.
+// portValide says whether v is a TCP port, in digits only.
 func portValide(v string) bool {
 	n, err := strconv.Atoi(v)
 	return err == nil && n >= 1 && n <= 65535 && strconv.Itoa(n) == v
 }
 
-// decouperAdresse découpe une adresse publiée comme RELAIS_SSH_HOST, en
-// n'acceptant pour l'hôte qu'une IP ou un nom fait de lettres, chiffres,
-// points, tirets et soulignés, sans tiret en tête : rien qui puisse
-// casser une ligne de ssh_config ou passer pour une option de ssh.
+// decouperAdresse splits a published address like RELAIS_SSH_HOST, only
+// accepting for the host an IP or a name made of letters, digits, dots,
+// hyphens and underscores, without a leading hyphen: nothing that could
+// break an ssh_config line or pass for an ssh option.
 func decouperAdresse(v string) (hote, port string, err error) {
 	hote, port, err = app.HoteSSH(v)
 	if err != nil {
@@ -133,10 +133,10 @@ func decouperAdresse(v string) (hote, port string, err error) {
 	return hote, port, nil
 }
 
-// HoteSur dit si h peut s'écrire tel quel dans ssh_config et sur une
-// ligne de commande ssh : une IP sans zone (la zone d'une IPv6 accepte
-// n'importe quel texte), ou un nom de lettres et chiffres ASCII, points,
-// tirets et soulignés, qui ne commence pas par un tiret.
+// HoteSur says whether h can be written as is in ssh_config and on an ssh
+// command line: an IP without a zone (an IPv6 zone accepts any text), or
+// a name of ASCII letters and digits, dots, hyphens and underscores, that
+// does not start with a hyphen.
 func HoteSur(h string) bool {
 	if a, err := netip.ParseAddr(h); err == nil {
 		return a.Zone() == ""
@@ -152,7 +152,7 @@ func HoteSur(h string) bool {
 	return true
 }
 
-// joindre rend hôte[:port], l'IPv6 entre crochets si un port suit.
+// joindre returns host[:port], the IPv6 in brackets if a port follows.
 func joindre(hote, port string) string {
 	if port == "" {
 		return hote

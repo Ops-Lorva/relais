@@ -13,9 +13,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
-// TestJournalRebond : un rebond est tenu dans rebonds_ssh (clé, adresse,
-// volume, raison de fin), écrit au journal à l'ouverture et à la
-// fermeture, et publie terminal.ouvert.
+// TestJournalRebond: a jump is kept in rebonds_ssh (key, address, volume,
+// end reason), written to the log at opening and closing, and publishes
+// terminal.ouvert.
 func TestJournalRebond(t *testing.T) {
 	b := nouveauBanc(t)
 	recus := make(chan evenements.Evenement, 8)
@@ -89,12 +89,12 @@ func TestJournalRebond(t *testing.T) {
 	}
 }
 
-// TestRetraitPendantOuverture : un droit ou une clé retirés entre la
-// vérification des droits et la réservation du rebond (la fermeture ne
-// trouve alors rien à fermer) n'ouvrent pas de rebond : les droits sont
-// relus une fois le rebond réservé.
+// TestRetraitPendantOuverture: a right or a key removed between the
+// rights check and the reservation of the jump (the closing then finds
+// nothing to close) opens no jump: the rights are reread once the jump is
+// reserved.
 func TestRetraitPendantOuverture(t *testing.T) {
-	// retirer tourne dans le canal, hors du test : pas de t.Fatal.
+	// retirer runs in the channel, outside the test: no t.Fatal.
 	retraits := []struct {
 		nom     string
 		retirer func(b *banc) error
@@ -124,8 +124,8 @@ func TestRetraitPendantOuverture(t *testing.T) {
 				conn.Close()
 				t.Fatal("rebond ouvert malgré le retrait")
 			}
-			// Le retrait de la clé ferme aussi la connexion : Dial échoue
-			// avant que le canal ne rende sa réservation.
+			// Removing the key also closes the connection: Dial fails before the
+			// channel releases its reservation.
 			attendreQue(t, func() bool { return b.s.nombre(1) == 0 })
 			if n := b.nombreOuverts(); n != 0 {
 				t.Fatalf("%d flux ouverts", n)

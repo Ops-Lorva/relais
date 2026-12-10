@@ -20,8 +20,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
-// pageReseau est un hub de test avec /settings/network et le rebond
-// démarré sur un port local libre.
+// pageReseau is a test hub with /settings/network and the jump started
+// on a free local port.
 type pageReseau struct {
 	d     *app.Deps
 	h     http.Handler
@@ -53,8 +53,8 @@ func nouvellePageReseau(t *testing.T, ecoute bool) *pageReseau {
 	return p
 }
 
-// session crée un compte en session complète (second facteur TOTP, donc
-// sans élévation d'office) et rend son cookie.
+// session creates an account in a full session (TOTP second factor,
+// hence without automatic elevation) and returns its cookie.
 func (p *pageReseau) session(t *testing.T, nom, role string) *http.Cookie {
 	t.Helper()
 	res, err := p.d.DB.Exec(`INSERT INTO utilisateurs (email, nom, role, mdp_hash, cree_le) VALUES (?, ?, ?, '!', ?)`,
@@ -71,7 +71,7 @@ func (p *pageReseau) session(t *testing.T, nom, role string) *http.Cookie {
 	return &http.Cookie{Name: "relais_session", Value: jeton}
 }
 
-// eleve rend un jeton d'élévation valide pour la session du cookie.
+// eleve returns a valid elevation token for the cookie's session.
 func (p *pageReseau) eleve(t *testing.T, c *http.Cookie) string {
 	t.Helper()
 	jeton := store.HashJeton("elevation-" + c.Value)
@@ -102,8 +102,8 @@ func portDe(adresse string) string {
 	return p
 }
 
-// TestCarteRebond : la carte montre l'écoute, l'empreinte, l'adresse
-// publiée et le port.
+// TestCarteRebond: the card shows the listening, the fingerprint, the
+// published address and the port.
 func TestCarteRebond(t *testing.T) {
 	p := nouvellePageReseau(t, true)
 	pub, err := CleHote(context.Background(), p.d)
@@ -124,8 +124,8 @@ func TestCarteRebond(t *testing.T) {
 	}
 }
 
-// TestCarteRebondCoupe : RELAIS_SSH_LISTEN=off, la carte le dit et
-// n'offre pas de changer le port.
+// TestCarteRebondCoupe: RELAIS_SSH_LISTEN=off, the card says so and does
+// not offer to change the port.
 func TestCarteRebondCoupe(t *testing.T) {
 	p := nouvellePageReseau(t, false)
 	corps := p.requete("GET", "/settings/network", nil, p.admin).Body.String()
@@ -138,8 +138,8 @@ func TestCarteRebondCoupe(t *testing.T) {
 	}
 }
 
-// TestChangerRebond : admin élevé seulement ; le nouveau port est ouvert
-// à chaud, l'adresse enregistrée, le changement journalisé.
+// TestChangerRebond: elevated admin only; the new port is opened live,
+// the address saved, the change logged.
 func TestChangerRebond(t *testing.T) {
 	p := nouvellePageReseau(t, true)
 	avant := p.d.Rebond.Ecoute()
@@ -176,8 +176,8 @@ func TestChangerRebond(t *testing.T) {
 	}
 }
 
-// TestChangerRebondRefuse : port pris ou saisie invalide, rien ne change
-// et l'erreur est affichée.
+// TestChangerRebondRefuse: port taken or invalid input, nothing changes
+// and the error is displayed.
 func TestChangerRebondRefuse(t *testing.T) {
 	p := nouvellePageReseau(t, true)
 	avant := p.d.Rebond.Ecoute()

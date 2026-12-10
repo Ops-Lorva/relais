@@ -11,9 +11,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// TestCleInconnue : clé d'un autre, clé retirée, compte désactivé,
-// utilisateur inconnu : la connexion est refusée. Les clés sont relues à
-// chaque authentification.
+// TestCleInconnue: someone else's key, removed key, disabled account,
+// unknown user: the connection is refused. The keys are reread at each
+// authentication.
 func TestCleInconnue(t *testing.T) {
 	b := nouveauBanc(t)
 	refuser := func(quoi, utilisateur string, cle ssh.Signer) {
@@ -42,8 +42,8 @@ func TestCleInconnue(t *testing.T) {
 	}
 }
 
-// TestCompteDesactiveApresConnexion : un compte désactivé après la
-// connexion n'ouvre plus de rebond.
+// TestCompteDesactiveApresConnexion: an account disabled after the
+// connection no longer opens a jump.
 func TestCompteDesactiveApresConnexion(t *testing.T) {
 	b := nouveauBanc(t)
 	cl := b.client(t, "lea", b.lea)
@@ -56,8 +56,8 @@ func TestCompteDesactiveApresConnexion(t *testing.T) {
 	}
 }
 
-// TestLimiteEssais : au-delà des essais permis par minute, une adresse
-// est refusée avant toute authentification, même avec une bonne clé.
+// TestLimiteEssais: beyond the attempts allowed per minute, an address is
+// refused before any authentication, even with a good key.
 func TestLimiteEssais(t *testing.T) {
 	b := nouveauBanc(t)
 	intrus := cleTest(t)
@@ -73,8 +73,8 @@ func TestLimiteEssais(t *testing.T) {
 	}
 }
 
-// TestCleHoteStable : la clé d'hôte est tirée une fois, scellée en base,
-// et reprise telle quelle ensuite.
+// TestCleHoteStable: the host key is drawn once, sealed in the database,
+// and reused as is afterwards.
 func TestCleHoteStable(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := context.Background()
@@ -98,9 +98,9 @@ func TestCleHoteStable(t *testing.T) {
 	}
 }
 
-// TestRebondParGroupe : Marc (site 2) rebondit vers Relais-01 (site 1)
-// dès que le site 1 lui vient d'un groupe, et plus une fois le groupe
-// archivé ; les droits sont relus à chaque rebond.
+// TestRebondParGroupe: Marc (site 2) jumps to Relais-01 (site 1) as soon
+// as site 1 comes to him from a group, and no longer once the group is
+// archived; the rights are reread at each jump.
 func TestRebondParGroupe(t *testing.T) {
 	b := nouveauBanc(t)
 	cl := b.client(t, "marc", b.marc)
