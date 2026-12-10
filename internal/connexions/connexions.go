@@ -1,5 +1,5 @@
 // Package connexions carries a box's connections: its consoles
-// (ports_console) and the SSH addresses declared by hand
+// (ports_console) and the SSH and telnet addresses declared by hand
 // (connexions_declarees), with the name read from the device's prompt and
 // the name chosen by a human, never overwritten by a read name. The
 // declared addresses, with the consoles, are the only targets of a vault
