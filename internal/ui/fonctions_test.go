@@ -14,7 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
-// horlogeFixe fige l'heure au 02/12/2026 18:00:00 à Paris le temps du test.
+// horlogeFixe freezes the time at 02/12/2026 18:00:00 in Paris for the duration of the test.
 func horlogeFixe(t *testing.T) time.Time {
 	t.Helper()
 	paris, err := time.LoadLocation("Europe/Paris")
@@ -91,7 +91,7 @@ func TestDate(t *testing.T) {
 	if got := date(v); got != "02/12 09:44" {
 		t.Errorf("date = %q", got)
 	}
-	// Un instant UTC s'affiche dans le fuseau local.
+	// A UTC instant is displayed in the local time zone.
 	if got := date(time.Date(2026, 12, 2, 8, 44, 0, 0, time.UTC).Unix()); got != "02/12 09:44" {
 		t.Errorf("date UTC = %q", got)
 	}
@@ -182,7 +182,7 @@ func TestAvecEncode(t *testing.T) {
 			t.Errorf("avec(%q) = %q : paramètres perdus", c, got)
 		}
 	}
-	// Rendue dans un gabarit, l'adresse reste un attribut sûr.
+	// Rendered in a template, the address stays a safe attribute.
 	g := template.Must(template.New("").Funcs(fonctions("fr")).Parse(`<a href="{{avec .U "sel" .V}}">x</a>`))
 	var b strings.Builder
 	if err := g.Execute(&b, map[string]any{"U": base, "V": charges[0]}); err != nil {
@@ -204,7 +204,7 @@ func TestAvecRetireEtChemin(t *testing.T) {
 	if got, _ := avec(base, "site", int64(4)); got != "/devices?f=on&sel=3&site=4" {
 		t.Errorf("entier = %q", got)
 	}
-	// Un chemin qui sortirait du hub (//hôte, \hôte) retombe sur /.
+	// A path that would leave the hub (//hôte, \hôte) falls back to /.
 	for _, p := range []string{"//exemple.test/x", `/\exemple.test`, "exemple.test"} {
 		u := &url.URL{Path: p}
 		if got, _ := avec(u, "f", "on"); got != "/?f=on" {
@@ -233,8 +233,8 @@ func TestAvecListeBlanche(t *testing.T) {
 	}
 }
 
-// TestEmpreinteCourte : début, « … », cinq derniers caractères ; une
-// empreinte courte reste entière.
+// TestEmpreinteCourte: beginning, "…", last five characters; a short
+// fingerprint stays whole.
 func TestEmpreinteCourte(t *testing.T) {
 	for e, attendu := range map[string]string{
 		"SHA256:RMIffPnaTdvXq0Lk2s9Hh3uYvB1wPz8aE4fJcZc4MQ": "SHA256:RMIffPnaTdv…Zc4MQ",
@@ -247,8 +247,8 @@ func TestEmpreinteCourte(t *testing.T) {
 	}
 }
 
-// TestGabaritEmpreinte : l'empreinte courte à l'écran, entière dans title
-// et copiée au clic ; base charge copier.js.
+// TestGabaritEmpreinte: the short fingerprint on screen, whole in title
+// and copied on click; base loads copier.js.
 func TestGabaritEmpreinte(t *testing.T) {
 	g := Analyser(fstest.MapFS{"gabarits/e.html": {Data: []byte(`{{define "contenu"}}{{template "empreinte" .Donnees}}{{end}}`)}}, "gabarits/*.html")
 	w := httptest.NewRecorder()

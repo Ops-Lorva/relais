@@ -1,6 +1,5 @@
-// Package ui rend les pages du hub : gabarit de base (rail des sections,
-// compteur du parc, thèmes), page d'erreur, fonctions de gabarit et
-// fichiers statiques.
+// Package ui renders the hub's pages: base template (sections rail, fleet
+// counter, themes), error page, template functions and static files.
 package ui
 
 import (
@@ -22,33 +21,33 @@ import (
 	"github.com/Ops-Lorva/relais/internal/statique"
 )
 
-// Page est ce qu'un gestionnaire passe à Afficher.
+// Page is what a handler passes to Afficher.
 type Page struct {
 	Titre   string
-	Nav     string // page courante, rangée dans sa section du rail : voir rangement
-	Nu      bool   // page sans rail (connexion, installation)
+	Nav     string // current page, filed in its section of the rail: see rangement
+	Nu      bool   // page without a rail (login, installation)
 	Donnees any
 	Message string
-	Code    int // code HTTP de la réponse ; 0 vaut 200
+	Code    int // HTTP code of the response; 0 means 200
 }
 
-// Gabarits est un jeu de pages analysées, une par fichier et par langue.
+// Gabarits is a set of parsed pages, one per file and per language.
 type Gabarits struct {
-	pages map[string]map[string]*template.Template // langue → nom → page
+	pages map[string]map[string]*template.Template // language → name → page
 }
 
-// vue est la donnée passée aux gabarits.
+// vue is the data passed to the templates.
 type vue struct {
 	Page
 	Utilisateur *app.Utilisateur
-	Rail        []entree // sections, en haut du rail
-	Bas         []entree // Réglages, en bas du rail
+	Rail        []entree // sections, at the top of the rail
+	Bas         []entree // Réglages, at the bottom of the rail
 	Compte      *entree
-	Initiales   string          // avatar du compte
-	Compteur    *CompteBoitiers // compteur des boîtiers ; nil sans compteur branché
-	TitreDoc    string          // contenu du bloc "titre", ou Titre
+	Initiales   string          // the account's avatar
+	Compteur    *CompteBoitiers // box counter; nil without a plugged-in counter
+	TitreDoc    string          // content of the "titre" block, or Titre
 	Version     string
-	// Adresse est l'adresse de la requête, pour la fonction avec.
+	// Adresse is the request's address, for the avec function.
 	Adresse *url.URL
 }
 
@@ -57,9 +56,9 @@ type entree struct {
 	On                  bool
 }
 
-// sections est le rail : cinq sections, puis Réglages (comptes qui en
-// ont une page, voir pagesReglages) en bas et le
-// compte. Libelle est une clé de traduction, Icone un symbole du sprite.
+// sections is the rail: five sections, then Réglages (accounts that have
+// a page of it, see pagesReglages) at the bottom and the
+// account. Libelle is a translation key, Icone a symbol of the sprite.
 var sections = []struct {
 	Cle, URL, Libelle, Icone string
 	Admin, Bas               bool
@@ -73,8 +72,8 @@ var sections = []struct {
 	{"account", "/account/field", "ui.nav.account", "", false, true},
 }
 
-// rangement range la clé Page.Nav de chaque page dans sa section ; une clé
-// absente vaut elle-même (une page peut nommer sa section).
+// rangement files the Page.Nav key of each page into its section; an
+// absent key maps to itself (a page can name its section).
 var rangement = map[string]string{
 	"boitiers": "devices", "sites": "sites",
 	"scripts": "scripts", "operations": "scripts", "executions": "scripts",
@@ -84,7 +83,7 @@ var rangement = map[string]string{
 	"profil": "account", "compte.securite": "account", "compte.terrain": "account", "compte.preferences": "account",
 }
 
-// section rend la section du rail qui range la page nav.
+// section returns the rail section that files page nav.
 func section(nav string) string {
 	if s, ok := rangement[nav]; ok {
 		return s
@@ -92,8 +91,8 @@ func section(nav string) string {
 	return nav
 }
 
-// initiales rend l'avatar d'un nom : premières lettres des deux premiers
-// mots, ou deux premières lettres d'un mot seul, en capitales.
+// initiales returns a name's avatar: first letters of the first two
+// words, or first two letters of a single word, in capitals.
 func initiales(nom string) string {
 	mots := strings.Fields(nom)
 	var r []rune
@@ -119,8 +118,8 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// racines portent, par langue, les gabarits communs (base, nu, onglets) et
-// les fonctions liées à la langue ; chaque page en est un clone.
+// racines carry, per language, the common templates (base, nu, onglets)
+// and the language-bound functions; each page is a clone of them.
 var racines = parLangue(func(langue string) *template.Template {
 	return relever(template.Must(template.New("").Funcs(fonctions(langue)).ParseFS(gabarits, "gabarits/*.html")))
 })
@@ -133,13 +132,13 @@ func parLangue(f func(langue string) *template.Template) map[string]*template.Te
 	return m
 }
 
-// Analyser analyse chaque fichier de fsys qui correspond au motif comme une
-// page ; le nom d'une page est celui du fichier sans .html. Une page définit
-// {{define "contenu"}}, et au besoin "titre", "tete" (fin de <head>) et
-// "scripts" (fin de <body>). Chaque page est analysée une fois par langue,
-// et les clés de ses {{t "…"}} et {{tn "…"}} sont relevées
-// (i18n.NoterUtilisee). Panique sur erreur : les gabarits sont embarqués,
-// une erreur est un bug.
+// Analyser parses each file of fsys that matches the pattern as a page;
+// a page's name is the file's without .html. A page defines
+// {{define "contenu"}}, and if needed "titre", "tete" (end of <head>) and
+// "scripts" (end of <body>). Each page is parsed once per language,
+// and the keys of its {{t "…"}} and {{tn "…"}} are recorded
+// (i18n.NoterUtilisee). Panics on error: the templates are embedded, an
+// error is a bug.
 func Analyser(fsys fs.FS, motif string) *Gabarits {
 	fichiers, err := fs.Glob(fsys, motif)
 	if err != nil {
@@ -159,8 +158,8 @@ func Analyser(fsys fs.FS, motif string) *Gabarits {
 	return g
 }
 
-// relever note les clés littérales passées à t et tn dans t et ses
-// gabarits associés, et rend t.
+// relever records the literal keys passed to t and tn in t and its
+// associated templates, and returns t.
 func relever(t *template.Template) *template.Template {
 	for _, s := range t.Templates() {
 		if s.Tree != nil {
@@ -216,7 +215,7 @@ func releverBranche(b *parse.BranchNode) {
 	releverNoeud(b.ElseList)
 }
 
-// Afficher rend la page nommée avec p, dans la langue de la requête
+// Afficher renders the named page with p, in the request's language
 // (i18n.LangueDe).
 func Afficher(w http.ResponseWriter, r *http.Request, g *Gabarits, page string, p Page) {
 	t, ok := g.pages[i18n.LangueDe(r.Context())][page]
@@ -238,9 +237,9 @@ func Afficher(w http.ResponseWriter, r *http.Request, g *Gabarits, page string, 
 	w.Write(b)
 }
 
-// Fragment rend le gabarit nom de la page de g, dans la langue de la
-// requête, avec donnees pour seule donnée : un morceau de page qu'un
-// autre paquet insère dans la sienne (template.HTML, déjà échappé).
+// Fragment renders template nom of g's page, in the request's language,
+// with donnees as its only data: a piece of page that another package
+// inserts into its own (template.HTML, already escaped).
 func Fragment(r *http.Request, g *Gabarits, page, nom string, donnees any) (template.HTML, error) {
 	t, ok := g.pages[i18n.LangueDe(r.Context())][page]
 	if !ok {
@@ -253,8 +252,8 @@ func Fragment(r *http.Request, g *Gabarits, page, nom string, donnees any) (temp
 	return template.HTML(b.String()), nil
 }
 
-// executer exécute la page dans la mise en page voulue, en mémoire pour
-// qu'une erreur de gabarit ne laisse pas une page à moitié envoyée.
+// executer executes the page in the wanted layout, in memory so that a
+// template error does not leave a half-sent page.
 func executer(t *template.Template, r *http.Request, p Page) ([]byte, error) {
 	v := vue{Page: p, Utilisateur: app.UtilisateurDe(r.Context()), Version: app.Version, Adresse: r.URL}
 	var titre bytes.Buffer
@@ -273,7 +272,7 @@ func executer(t *template.Template, r *http.Request, p Page) ([]byte, error) {
 		for _, s := range sections {
 			adresse := s.URL
 			if s.Admin {
-				// Réglages : la première page ouverte au compte.
+				// Réglages: the first page open to the account.
 				if adresse = entreeReglages(v.Utilisateur); adresse == "" {
 					continue
 				}
@@ -305,7 +304,7 @@ var pagesErreur = parLangue(func(langue string) *template.Template {
 			`<h3>{{.Message}}</h3><a class="btn" href="/">{{t "ui.error.back"}}</a></div>{{end}}`)))
 })
 
-// Erreur rend une page d'erreur avec le code HTTP et un message court.
+// Erreur renders an error page with the HTTP code and a short message.
 func Erreur(w http.ResponseWriter, r *http.Request, code int, message string) {
 	b, err := executer(pagesErreur[i18n.LangueDe(r.Context())], r, Page{Nu: true, Titre: message, Donnees: code, Message: message})
 	if err != nil {
@@ -319,8 +318,8 @@ func Erreur(w http.ResponseWriter, r *http.Request, code int, message string) {
 	w.Write(b)
 }
 
-// Statique sert les fichiers statiques (internal/statique) ; à monter sur
-// "/static/" sans retirer le préfixe. Un dossier répond 404.
+// Statique serves the static files (internal/statique); to be mounted on
+// "/static/" without stripping the prefix. A folder answers 404.
 func Statique() http.Handler {
 	return statique.Handler()
 }

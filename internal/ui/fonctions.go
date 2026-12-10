@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-	_ "time/tzdata" // fuseaux embarqués : l'image n'a pas forcément /usr/share/zoneinfo
+	_ "time/tzdata" // embedded time zones: the image does not necessarily have /usr/share/zoneinfo
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/droits"
@@ -17,9 +17,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/statique"
 )
 
-// Horloge et fuseau d'affichage, remplaçables par les tests. Les heures sont
-// stockées en secondes Unix UTC et affichées dans le fuseau du hub
-// (FixerFuseau), à défaut dans celui du conteneur (TZ).
+// Display clock and time zone, replaceable by the tests. The times are
+// stored in UTC Unix seconds and displayed in the hub's time zone
+// (FixerFuseau), failing that in the container's (TZ).
 var (
 	maintenant = time.Now
 	fuseau     = FuseauAffiche
@@ -27,15 +27,15 @@ var (
 
 var fuseauHub atomic.Pointer[time.Location]
 
-// FixerFuseau fixe le fuseau d'affichage des heures : celui des réglages
-// du hub (reglages.Fuseau), qui date aussi les fichiers produits.
+// FixerFuseau sets the display time zone of the times: that of the hub's
+// settings (reglages.Fuseau), which also dates the produced files.
 func FixerFuseau(loc *time.Location) {
 	if loc != nil {
 		fuseauHub.Store(loc)
 	}
 }
 
-// FuseauAffiche rend le fuseau d'affichage des heures.
+// FuseauAffiche returns the display time zone of the times.
 func FuseauAffiche() *time.Location {
 	if loc := fuseauHub.Load(); loc != nil {
 		return loc
@@ -43,8 +43,9 @@ func FuseauAffiche() *time.Location {
 	return time.Local
 }
 
-// fonctions rend les fonctions offertes à tous les gabarits, liées à la
-// langue : t et tn traduisent (voir i18n.T, i18n.TN), langue la rend.
+// fonctions returns the functions offered to all the templates, bound to
+// the language: t and tn translate (see i18n.T, i18n.TN), langue returns
+// it.
 func fonctions(langue string) template.FuncMap {
 	return template.FuncMap{
 		"t":        func(cle string, args ...any) string { return i18n.T(langue, cle, args...) },
@@ -59,14 +60,14 @@ func fonctions(langue string) template.FuncMap {
 		"peut":     peut,
 		"sousnav":  sousnavReglages,
 		"avec":     avec,
-		// empreinteCourte : gabarit « empreinte » (composants.html).
+		// empreinteCourte: "empreinte" template (composants.html).
 		"empreinteCourte": empreinteCourte,
 	}
 }
 
-// empreinteCourte tronque une empreinte SSH au milieu pour un tableau ou
-// une carte étroite : 18 premiers caractères (« SHA256: » et 11 de plus),
-// « … », 5 derniers.
+// empreinteCourte truncates an SSH fingerprint in the middle for a table
+// or a narrow card: first 18 characters ("SHA256:" and 11 more), "…",
+// last 5.
 func empreinteCourte(e string) string {
 	r := []rune(e)
 	if len(r) <= 18+1+5 {
@@ -75,8 +76,8 @@ func empreinteCourte(e string) string {
 	return string(r[:18]) + "…" + string(r[len(r)-5:])
 }
 
-// parametres sont les seuls paramètres d'adresse que avec garde ou pose ;
-// tout autre paramètre de l'adresse courante est laissé de côté.
+// parametres are the only address parameters that avec keeps or sets; any
+// other parameter of the current address is left aside.
 var parametres = map[string]bool{
 	"a": true, "b": true, "c": true, "code": true, "cron": true, "d": true, "device": true,
 	"done": true, "e": true, "f": true, "k": true, "o": true, "p": true,
@@ -84,13 +85,13 @@ var parametres = map[string]bool{
 	"script": true, "sel": true, "side": true, "site": true, "state": true, "t": true, "user": true, "v": true,
 }
 
-// Avec est la fonction de gabarit avec, pour le code d'une page.
+// Avec is the avec template function, for a page's code.
 func Avec(u *url.URL, paires ...any) (string, error) { return avec(u, paires...) }
 
-// avec rend l'adresse u (chemin et paramètres connus) où chaque paire
-// nom, valeur est posée ; une valeur vide ou nil retire le paramètre. Les
-// valeurs sont encodées ; un chemin qui ne commence pas par un seul « / »
-// devient « / ».
+// avec returns address u (path and known parameters) where each name,
+// value pair is set; an empty or nil value removes the parameter. The
+// values are encoded; a path that does not start with a single "/"
+// becomes "/".
 func avec(u *url.URL, paires ...any) (string, error) {
 	if len(paires)%2 != 0 {
 		return "", fmt.Errorf("avec : paire incomplète")
@@ -129,8 +130,8 @@ func avec(u *url.URL, paires ...any) (string, error) {
 	return s, nil
 }
 
-// instant convertit une heure venue de la base ou du code ; 0, nil et
-// NULL valent « jamais ».
+// instant converts a time coming from the database or the code; 0, nil
+// and NULL mean "never".
 func instant(v any) (time.Time, bool) {
 	var s int64
 	switch x := v.(type) {
@@ -164,8 +165,8 @@ func instant(v any) (time.Time, bool) {
 	return time.Unix(s, 0).In(fuseau()), true
 }
 
-// depuis rend une heure relative : « à l'instant », « il y a 4 s »,
-// « il y a 2 h », « hier 17:02 », « 24/11 10:15 », « jamais » (en français).
+// depuis returns a relative time: "à l'instant", "il y a 4 s",
+// "il y a 2 h", "hier 17:02", "24/11 10:15", "jamais" (in French).
 func depuis(langue string, v any) string {
 	t, ok := instant(v)
 	if !ok {
@@ -196,7 +197,7 @@ func memeJour(a, b time.Time) bool {
 	return ya == yb && ma == mb && da == db
 }
 
-// date rend « 02/12 09:44 », ou « — » sans heure.
+// date returns "02/12 09:44", or "—" without a time.
 func date(v any) string {
 	t, ok := instant(v)
 	if !ok {
@@ -205,8 +206,8 @@ func date(v any) string {
 	return t.Format("02/01 15:04")
 }
 
-// taille rend une taille en octets lisible : « 900 o », « 1,6 Go »,
-// « 512 Mo » (en français).
+// taille returns a readable size in bytes: "900 o", "1,6 Go", "512 Mo"
+// (in French).
 func taille(langue string, v any) string {
 	var n int64
 	switch x := v.(type) {
@@ -236,7 +237,7 @@ func taille(langue string, v any) string {
 	return i18n.T(langue, unite, strings.Replace(s, ".", i18n.T(langue, "ui.number.decimal"), 1))
 }
 
-// cable rend la classe CSS de l'icône d'un port console.
+// cable returns the CSS class of a console port's icon.
 func cable(etat string) string {
 	switch etat {
 	case "repond":
@@ -249,11 +250,11 @@ func cable(etat string) string {
 
 func estAdmin(u *app.Utilisateur) bool { return u.EstAdmin() }
 
-// peut dit si u a l'un des droits (codes d'internal/droits).
+// peut says whether u has one of the rights (codes of internal/droits).
 func peut(u *app.Utilisateur, codes ...string) bool { return u.PeutUn(codes...) }
 
-// pagesReglages donne, dans l'ordre de la sous-navigation, le droit que
-// demande chaque page des Réglages.
+// pagesReglages gives, in the order of the sub-navigation, the right each
+// Réglages page requires.
 var pagesReglages = []struct{ Cle, URL, Droit string }{
 	{"devices", "/settings/devices", droits.ReglagesGerer},
 	{"network", "/settings/network", droits.ReglagesGerer},
@@ -264,14 +265,14 @@ var pagesReglages = []struct{ Cle, URL, Droit string }{
 	{"data", "/settings/data", droits.ReglagesGerer},
 }
 
-// SousnavReglages est ce que reçoit le gabarit « sousnav-reglages » : la
-// page courante et les pages ouvertes au compte.
+// SousnavReglages is what the "sousnav-reglages" template receives: the
+// current page and the pages open to the account.
 type SousnavReglages struct {
 	Cle   string
 	Pages map[string]bool
 }
 
-// Flotte, Hub disent si un groupe de la sous-navigation a une page.
+// Flotte, Hub say whether a group of the sub-navigation has a page.
 func (s SousnavReglages) Flotte() bool { return s.Pages["devices"] || s.Pages["network"] }
 func (s SousnavReglages) Hub() bool {
 	return s.Pages["users"] || s.Pages["notifications"] || s.Pages["sources"] || s.Pages["models"] || s.Pages["data"]
@@ -285,8 +286,8 @@ func sousnavReglages(u *app.Utilisateur, cle string) SousnavReglages {
 	return s
 }
 
-// entreeReglages rend la première page des Réglages ouverte à u, vide
-// s'il n'en a aucune.
+// entreeReglages returns the first Réglages page open to u, empty if they
+// have none.
 func entreeReglages(u *app.Utilisateur) string {
 	for _, p := range pagesReglages {
 		if u.Peut(p.Droit) {

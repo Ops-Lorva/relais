@@ -11,8 +11,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
-// tete imite fiche.TeteBoitier et fiche.TeteSite (le paquet ui ne les
-// importe pas : les gabarits ne lisent que les champs).
+// tete imitates fiche.TeteBoitier and fiche.TeteSite (the ui package does
+// not import them: the templates only read the fields).
 type teteBoitier struct {
 	ID                                       int64
 	Nom                                      string
@@ -102,7 +102,7 @@ func TestSousNavGroupes(t *testing.T) {
 	if strings.Count(html, `class="on"`) != 1 {
 		t.Errorf("une seule entrée active attendue :\n%s", html)
 	}
-	// Un compte ne voit que les pages que ses droits ouvrent.
+	// An account only sees the pages its rights open.
 	scripts := &app.Utilisateur{Role: "technicien", TousSites: true, Droits: app.Droits{droits.ScriptsGerer: true}}
 	html = entre(t, composant(t, "sousnav", "/", sousnavReglages(scripts, "sources")), `<main class="page">`, `</main>`)
 	if strings.Count(html, "<a") != 1 || !strings.Contains(html, `href="/settings/sources"`) || strings.Contains(html, "Parc") {

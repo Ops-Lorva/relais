@@ -17,7 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/statique"
 )
 
-// pagesTest imite le dossier gabarits/ d'un paquet de fonctionnalité.
+// pagesTest imitates a feature package's gabarits/ folder.
 var pagesTest = fstest.MapFS{
 	"gabarits/liste.html": {Data: []byte(`{{define "titre"}}Boîtiers{{end}}` +
 		`{{define "contenu"}}<h3>Boîtiers</h3><p id="d">{{.Donnees}}</p><p id="m">{{.Message}}</p>{{end}}`)},
@@ -28,7 +28,8 @@ var pagesTest = fstest.MapFS{
 	"gabarits/activite.html":  {Data: []byte(`{{define "contenu"}}{{template "onglets-activite" $}}{{end}}`)},
 }
 
-// rendre rend la page en français, langue des tests du jalon 1.
+// rendre renders the page in French, the language of the milestone 1
+// tests.
 func rendre(t *testing.T, u *app.Utilisateur, page string, p Page) string {
 	t.Helper()
 	return rendreEn(t, "fr", u, page, p)
@@ -66,8 +67,8 @@ func avecCompteur(t *testing.T, p *CompteBoitiers) {
 	t.Cleanup(func() { CompterBoitiers = ancienne })
 }
 
-// entre rend le morceau de html entre debut (compris) et la première fin
-// qui suit.
+// entre returns the piece of html between debut (included) and the first
+// fin that follows.
 func entre(t *testing.T, html, debut, fin string) string {
 	t.Helper()
 	i := strings.Index(html, debut)
@@ -93,8 +94,8 @@ func dansLOrdre(t *testing.T, html string, mots ...string) {
 	}
 }
 
-// TestRailSections : le rail porte les 5 sections, Réglages et le
-// compte, à la place de la baie et du menu de 13 entrées.
+// TestRailSections: the rail carries the 5 sections, Réglages and the
+// account, in place of the rack and the 13-entry menu.
 func TestRailSections(t *testing.T) {
 	avecCompteur(t, &CompteBoitiers{EnLigne: 5, HorsLigne: 1})
 	admin := &app.Utilisateur{ID: 1, Nom: "Admin Test", Role: "admin"}
@@ -125,9 +126,9 @@ func TestRailSections(t *testing.T) {
 			t.Errorf("page sans %q", m)
 		}
 	}
-	// Toutes les graisses dessinées au premier rendu des pages du hub sont
-	// préchargées : une police arrivée après coup recoupe le texte et
-	// déplace ce qui suit.
+	// All the weights drawn at the first render of the hub's pages are
+	// preloaded: a font arriving afterwards rewraps the text and moves what
+	// follows.
 	for _, f := range []string{"barlow-latin-500", "barlow-latin-600", "barlow-latin-700", "jetbrains-mono-latin-400", "jetbrains-mono-latin-600"} {
 		if !strings.Contains(html, `<link rel="preload" href="`+statique.Adresse("fonts/"+f+"-normal.woff2")+`" as="font"`) {
 			t.Errorf("police %s non préchargée", f)
@@ -141,7 +142,7 @@ func TestRailSections(t *testing.T) {
 	}
 }
 
-// TestRailReglagesAdminSeulement : Réglages n'est offert qu'aux admins.
+// TestRailReglagesAdminSeulement: Réglages is only offered to admins.
 func TestRailReglagesAdminSeulement(t *testing.T) {
 	avecCompteur(t, nil)
 	tech := &app.Utilisateur{ID: 2, Nom: "Léa Martin", Role: "technicien", Droits: droits.Technicien()}
@@ -152,8 +153,8 @@ func TestRailReglagesAdminSeulement(t *testing.T) {
 	dansLOrdre(t, rail, "Boîtiers", "Sites", "Scripts", "Bibliothèque", "Activité", `href="/account/field"`, ">LM<")
 }
 
-// TestNavAnciennesClesRangees : la clé Nav de chaque page existante
-// allume sa section.
+// TestNavAnciennesClesRangees: the Nav key of each existing page lights
+// up its section.
 func TestNavAnciennesClesRangees(t *testing.T) {
 	avecCompteur(t, nil)
 	admin := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
@@ -174,8 +175,8 @@ func TestNavAnciennesClesRangees(t *testing.T) {
 	}
 }
 
-// TestCompteurParc : le compteur du parc remplace la baie, en ligne et
-// hors ligne, vers la liste des boîtiers hors ligne.
+// TestCompteurParc: the fleet counter replaces the rack, online and
+// offline, leading to the list of offline boxes.
 func TestCompteurParc(t *testing.T) {
 	avecCompteur(t, &CompteBoitiers{EnLigne: 12, HorsLigne: 3})
 	admin := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
@@ -189,8 +190,8 @@ func TestCompteurParc(t *testing.T) {
 	}
 }
 
-// TestPlusDeStyle06 : toute page a l'aspect de la 0.7 ; la feuille de
-// styles ne garde plus de règle de la 0.6 (main.page.v06).
+// TestPlusDeStyle06: every page has the 0.7 look; the style sheet no
+// longer keeps any 0.6 rule (main.page.v06).
 func TestPlusDeStyle06(t *testing.T) {
 	avecCompteur(t, nil)
 	html := rendre(t, &app.Utilisateur{Role: "admin"}, "liste", Page{})
@@ -216,7 +217,7 @@ func TestBaseEnAnglaisEtEspagnol(t *testing.T) {
 		{"en", []string{`<html lang="en">`, "Devices", "Sites", "Scripts", "Library", "Activity", "Settings", "My account"}},
 		{"es", []string{`<html lang="es">`, "Equipos", "Sitios", "Scripts", "Biblioteca", "Actividad", "Ajustes", "Mi cuenta"}},
 		{"fr", []string{`<html lang="fr">`, "Boîtiers", "Activité", "Réglages", "Mon compte"}},
-		// Sans langue dans le contexte : l'anglais.
+		// Without a language in the context: English.
 		{"", []string{`<html lang="en">`, "Devices", "My account"}},
 	}
 	for _, c := range cas {
@@ -231,8 +232,8 @@ func TestPageNueTraduite(t *testing.T) {
 	}
 }
 
-// TestOngletsCompteEtActivite : Mon compte en trois onglets ; Activité
-// montre le Journal aux seuls admins.
+// TestOngletsCompteEtActivite: Mon compte in three tabs; Activité shows
+// the Journal to admins only.
 func TestOngletsCompteEtActivite(t *testing.T) {
 	avecCompteur(t, nil)
 	admin := &app.Utilisateur{Nom: "Bruno", Role: "admin"}
@@ -301,8 +302,8 @@ func TestPageInconnueTraduite(t *testing.T) {
 	}
 }
 
-// TestClesRelevees : Analyser note les clés des {{t}} et {{tn}} littéraux,
-// même imbriqués, pour TestClesUtiliseesConnues.
+// TestClesRelevees: Analyser records the keys of the literal {{t}} and
+// {{tn}}, even nested, for TestClesUtiliseesConnues.
 func TestClesRelevees(t *testing.T) {
 	Analyser(fstest.MapFS{"g/p.html": {Data: []byte(
 		`{{define "contenu"}}{{t "test.ui.a"}}{{if true}}{{tn "test.ui.b" 2}}{{end}}` +
@@ -381,7 +382,7 @@ func TestStatique(t *testing.T) {
 	}
 }
 
-// TestCSSSansRessourceExterne : aucune police ni feuille chargée hors du hub.
+// TestCSSSansRessourceExterne: no font or sheet loaded from outside the hub.
 func TestCSSSansRessourceExterne(t *testing.T) {
 	for _, f := range []string{"static/relais.css", "gabarits/base.html", "gabarits/nu.html"} {
 		var fsys fs.ReadFileFS = statique.FS
@@ -398,8 +399,8 @@ func TestCSSSansRessourceExterne(t *testing.T) {
 	}
 }
 
-// TestHiddenGagne : l'attribut hidden masque aussi un .btn (display:inline-block),
-// sans que terminal.js ait à forcer style.display.
+// TestHiddenGagne: the hidden attribute also hides a .btn (display:inline-block),
+// without terminal.js having to force style.display.
 func TestHiddenGagne(t *testing.T) {
 	css, err := statique.FS.ReadFile("static/relais.css")
 	if err != nil {
@@ -417,8 +418,8 @@ func TestHiddenGagne(t *testing.T) {
 	}
 }
 
-// TestFragment : un gabarit nommé d'une page, rendu seul dans la langue de
-// la requête, ses valeurs échappées.
+// TestFragment: a named template of a page, rendered alone in the
+// request's language, its values escaped.
 func TestFragment(t *testing.T) {
 	g := Analyser(fstest.MapFS{"g/p.html": {Data: []byte(`{{define "morceau"}}<b>{{.}}</b> {{t "ui.nav.devices"}}{{end}}`)}}, "g/*.html")
 	r := httptest.NewRequest("GET", "/", nil)
@@ -432,8 +433,8 @@ func TestFragment(t *testing.T) {
 	}
 }
 
-// TestFavicon : toute page déclare l'icône servie par le hub (même
-// origine, permise par la CSP).
+// TestFavicon: every page declares the icon served by the hub (same
+// origin, allowed by the CSP).
 func TestFavicon(t *testing.T) {
 	html := rendre(t, nil, "connexion", Page{})
 	if !strings.Contains(html, `<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">`) {

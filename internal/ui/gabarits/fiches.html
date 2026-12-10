@@ -16,8 +16,8 @@
 <a{{if eq $o "history"}} class="on"{{end}} href="/devices/{{.ID}}/history"{{if eq $o "history"}} aria-current="page"{{end}}>{{t "ui.device.tab.history"}}</a>
 </nav>{{end}}
 
-{{- /* tete-site : nom du site, état de ses boîtiers (le nom du boîtier
-     quand il est seul), Exporter et Modifier à droite ; puis les onglets. */}}
+{{- /* tete-site: site name, state of its boxes (the box's name
+     when it is alone), Exporter and Modifier on the right; then the tabs. */}}
 {{define "tete-site"}}<header class="tete-site"><div class="crumb"><a href="/sites">{{t "ui.nav.sites"}}</a></div>
 <div class="ph"><h1>{{.Nom}}</h1>{{if not .Boitiers}}<span class="st">{{tn "ui.site.devices" .Boitiers}}</span>{{else}}<span class="st"><span class="dot {{if .EnLigne}}ok{{else}}off{{end}}"></span>
 {{- if .Seul}}{{if .EnLigne}}{{t "ui.site.state.online" .Seul}}{{else}}{{t "ui.site.state.offline" .Seul}}{{end}}{{else}}{{t "ui.site.state.count" .EnLigne .Boitiers}}{{end}}</span>{{end}}

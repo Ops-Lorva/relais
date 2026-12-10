@@ -38,7 +38,7 @@
 {{- range .Boitiers}}<option value="{{.ID}}">{{.Nom}}{{with .Site}} · {{.}}{{end}}</option>{{end -}}
 </select><noscript><button class="btn sm" type="submit">{{t "ui.scripts.run"}}</button></noscript></form>{{end}}
 
-{{- /* empreinte : empreinte SSH dans un tableau ou une carte étroite,
-     tronquée au milieu ; entière dans title, copiée au clic (copier.js).
-     Pas pour les blocs faits pour être copiés (known_hosts, commandes). */}}
+{{- /* empreinte: SSH fingerprint in a table or a narrow card,
+     truncated in the middle; whole in title, copied on click (copier.js).
+     Not for blocks meant to be copied (known_hosts, commands). */}}
 {{define "empreinte"}}<button type="button" class="empr mono" title="{{.}}" data-copier="{{.}}">{{empreinteCourte .}}</button>{{end}}

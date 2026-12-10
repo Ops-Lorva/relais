@@ -1,14 +1,14 @@
 package ui
 
-// Onglet est un onglet de fiche (gabarit onglets). Compte, s'il n'est pas
-// vide, s'affiche en pastille.
+// Onglet is a sheet tab (onglets template). Compte, if it is not empty, is
+// displayed as a badge.
 type Onglet struct {
 	Libelle, URL, Compte string
 	On                   bool
 }
 
-// Puce est une puce de filtre avec son compte (gabarit puces). Voyant :
-// "ok", "off", "warn" ou "" (sans voyant).
+// Puce is a filter chip with its count (puces template). Voyant: "ok",
+// "off", "warn" or "" (without an indicator).
 type Puce struct {
 	Libelle, URL string
 	Compte       int
@@ -16,9 +16,9 @@ type Puce struct {
 	On           bool
 }
 
-// Formulaire est un formulaire de réglages (gabarit formulaire-reglages) :
-// libellés à gauche, champs à droite, boutons dessous. Elevation pose
-// data-elevation (action sous élévation).
+// Formulaire is a settings form (formulaire-reglages template): labels on
+// the left, fields on the right, buttons below. Elevation sets
+// data-elevation (action under elevation).
 type Formulaire struct {
 	Action    string
 	Elevation bool
@@ -26,23 +26,23 @@ type Formulaire struct {
 	Boutons   []Bouton
 }
 
-// Champ est un champ de Formulaire. Type : text (défaut), password,
-// email, select, textarea, case (valeur cochée si Coche) ou groupe
-// (intertitre, seul Libelle compte). Court : champ étroit (port, durée).
+// Champ is a field of Formulaire. Type: text (default), password, email,
+// select, textarea, case (value checked if Coche) or groupe (subheading,
+// only Libelle counts). Court: narrow field (port, duration).
 type Champ struct {
 	Libelle, Nom, Type, Valeur, Indice string
 	Court, Coche, Requis               bool
 	Options                            []Option
 }
 
-// Option est un choix d'un Champ select.
+// Option is a choice of a select Champ.
 type Option struct {
 	Valeur, Libelle string
 	Choisi          bool
 }
 
-// Bouton est un bouton d'envoi de Formulaire ; Nom et Valeur, s'ils sont
-// posés, disent lequel a été pressé.
+// Bouton is a submit button of Formulaire; Nom and Valeur, if set, say
+// which one was pressed.
 type Bouton struct {
 	Libelle, Nom, Valeur string
 	Principal, Attention bool
