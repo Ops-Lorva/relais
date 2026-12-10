@@ -9,15 +9,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// ErrInterdit : ni admin ni technicien du site de la configuration.
+// ErrInterdit: neither admin nor technician of the configuration's site.
 var ErrInterdit = errors.New("configs: configuration en clair réservée à l'admin et aux techniciens du site")
 
-// ClairDepot applique au dépôt running ou startup d'une exécution,
-// téléchargé déchiffré depuis son suivi (executions), le droit et le
-// journal d'une configuration en clair : admin, ou technicien du site de
-// l'exécution (exécution sans site : admin seulement), sinon ErrInterdit ;
-// puis configs.audit.secrets_downloaded (« <exécution> <nom> (<type>) »).
-// L'élévation reste à l'appelant.
+// ClairDepot applies to the running or startup drop of an execution,
+// downloaded decrypted from its tracking (executions), the right and the
+// log of a configuration in clear: admin, or technician of the
+// execution's site (execution without a site: admin only), otherwise
+// ErrInterdit; then configs.audit.secrets_downloaded ("<execution> <name>
+// (<type>)"). Elevation stays with the caller.
 func ClairDepot(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, siteID *int64, execID, nom, typ string) error {
 	if !duSite(u, siteID) {
 		return ErrInterdit
@@ -25,8 +25,8 @@ func ClairDepot(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID 
 	return journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, &boitierID, "configs.audit.secrets_downloaded", execID+" "+nom+" ("+typ+")")
 }
 
-// duSite : admin, ou technicien ayant droit au site (non nul) ; tout autre
-// rôle, jamais.
+// duSite: admin, or technician entitled to the (non-null) site; any other
+// role, never.
 func duSite(u *app.Utilisateur, siteID *int64) bool {
 	switch {
 	case u == nil:

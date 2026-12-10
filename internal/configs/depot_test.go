@@ -17,13 +17,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// instantEssai est l'heure des dépôts de test : 08:30 UTC, 09:30 à Paris.
+// instantEssai is the time of the test drops: 08:30 UTC, 09:30 in Paris.
 var instantEssai = time.Date(2026, 12, 5, 8, 30, 0, 0, time.UTC)
 
-// Banc : deux sites, un boîtier par site et un boîtier sans site ;
-// executions sur la console1 du boîtier 1, sur une adresse déclarée du
-// boîtier 2 (nommée « coeur-est ») et sur le boîtier sans site ; fuseau
-// réglé : Europe/Paris ; horloge arrêtée à instantEssai.
+// Bench: two sites, one box per site and a box without a site; executions
+// on console1 of box 1, on a declared address of box 2 (named
+// "coeur-est") and on the box without a site; configured time zone:
+// Europe/Paris; clock stopped at instantEssai.
 func preparer(t *testing.T) *app.Deps {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -66,8 +66,8 @@ func compter(t *testing.T, d *app.Deps, q string, args ...any) int {
 	return n
 }
 
-// rangement décrit un fichier de la bibliothèque : nom, site de son
-// dossier (0 : bibliothèque), nom de son dossier, sensibilité du dossier.
+// rangement describes a library file: name, site of its folder (0:
+// library), name of its folder, sensitivity of the folder.
 type rangement struct {
 	Nom      string
 	Site     int64
@@ -85,7 +85,7 @@ func ranger(t *testing.T, d *app.Deps, fichierID int64) rangement {
 	return r
 }
 
-// contenuFichier rend le clair d'un fichier de la bibliothèque.
+// contenuFichier returns the plaintext of a library file.
 func contenuFichier(t *testing.T, d *app.Deps, fichierID int64) []byte {
 	t.Helper()
 	var chemin string
@@ -117,11 +117,11 @@ func deposerEssai(t *testing.T, d *app.Deps, boitier int64, exec, nom, typ strin
 	return id
 }
 
-// TestDepotConfigEnFichierDuSite : une configuration déposée par un script
-// devient <nom d'hôte>_<date>_<heure>.cfg (heure du fuseau réglé) dans le
-// dossier Configurations, sensible, du site de l'exécution ; même contenu,
-// chiffré au repos ; startup suffixé ; un doublon de nom prend -2 ; le nom
-// lu de la console est noté.
+// TestDepotConfigEnFichierDuSite: a configuration dropped by a script
+// becomes <hostname>_<date>_<time>.cfg (time in the configured time zone)
+// in the sensitive Configurations folder of the execution's site; same
+// content, encrypted at rest; startup suffixed; a duplicate name gets -2;
+// the name read from the console is recorded.
 func TestDepotConfigEnFichierDuSite(t *testing.T) {
 	d := preparer(t)
 	c := configEssai(t)
@@ -161,20 +161,20 @@ func TestDepotConfigEnFichierDuSite(t *testing.T) {
 		t.Errorf("%d dossiers Configurations au site 1", n)
 	}
 
-	// Sans hostname dans le fichier : le nom affiché de la connexion.
+	// Without a hostname in the file: the connection's displayed name.
 	sansNom := []byte("version 15.2\n!\ninterface Vlan1\n no shutdown\n")
 	est := deposerEssai(t, d, 2, "h-0000000000000002", "running.txt", agentproto.TypeDepotRunning, sansNom)
 	if r := ranger(t, d, est); r != (rangement{"coeur-est_2026-12-05_0930.cfg", 2, "Configurations", true}) {
 		t.Errorf("site 2 : %+v", r)
 	}
-	// Ni hostname, ni nom de connexion utilisable : « config ».
+	// Neither hostname nor usable connection name: "config".
 	d.DB.Exec(`UPDATE connexions_declarees SET nom_choisi = 'cœur est'`)
 	sans := deposerEssai(t, d, 2, "h-0000000000000002", "running.txt", agentproto.TypeDepotRunning, sansNom)
 	if r := ranger(t, d, sans); r.Nom != "config_2026-12-05_0930.cfg" {
 		t.Errorf("sans nom : %+v", r)
 	}
 
-	// Heure du fuseau : réglage illisible, le défaut du hub (Europe/Paris).
+	// Time zone: unreadable setting, the hub's default (Europe/Paris).
 	d.DB.Exec(`UPDATE reglages SET valeur = 'Mars/Olympus' WHERE cle = 'fuseau'`)
 	illisible := deposerEssai(t, d, 1, "h-0000000000000001", "running.txt", agentproto.TypeDepotRunning, c)
 	if r := ranger(t, d, illisible); r.Nom != "sw-etage2_2026-12-05_0930-3.cfg" {
@@ -182,8 +182,8 @@ func TestDepotConfigEnFichierDuSite(t *testing.T) {
 	}
 }
 
-// TestDepotSansSiteResteALExecution : la configuration d'un boîtier sans
-// site n'est rangée nulle part ; le dépôt reste attaché à l'exécution.
+// TestDepotSansSiteResteALExecution: the configuration of a box without a
+// site is filed nowhere; the drop stays attached to the execution.
 func TestDepotSansSiteResteALExecution(t *testing.T) {
 	d := preparer(t)
 	if id := deposerEssai(t, d, 3, "h-0000000000000003", "running.txt", agentproto.TypeDepotRunning, configEssai(t)); id != 0 {
@@ -194,8 +194,8 @@ func TestDepotSansSiteResteALExecution(t *testing.T) {
 	}
 }
 
-// TestNomFichierConfigHostile : un hostname hostile (chemin, balise, trop
-// long) ne passe jamais dans le nom du fichier ni dans le nom lu.
+// TestNomFichierConfigHostile: a hostile hostname (path, tag, too long)
+// never goes into the file name nor into the read name.
 func TestNomFichierConfigHostile(t *testing.T) {
 	d := preparer(t)
 	for i, hote := range []string{"../../x<y>", `a"b`, strings.Repeat("a", 64), "sw\x00nul"} {
@@ -217,8 +217,7 @@ func TestNomFichierConfigHostile(t *testing.T) {
 	}
 }
 
-// TestDepotRefus : type inconnu, fichier trop gros, exécution d'un autre
-// boîtier.
+// TestDepotRefus: unknown type, file too big, execution of another box.
 func TestDepotRefus(t *testing.T) {
 	d := preparer(t)
 	ctx := context.Background()

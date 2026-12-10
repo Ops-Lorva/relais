@@ -24,11 +24,11 @@ func rediriger(mux http.Handler, chemin string, u *app.Utilisateur) *httptest.Re
 	return w
 }
 
-// TestRedirectionsConfigsSansContenu : chaque ancienne adresse des
-// configurations mène en 301 à une page, jamais à un contenu : la fiche
-// Fichiers du site avec le fichier en évidence si l'utilisateur voit le
-// site, la fiche du fichier pour une configuration sans site (admin),
-// sinon la liste des sites. Une ancienne action (POST) n'existe plus.
+// TestRedirectionsConfigsSansContenu: each old configuration address
+// leads with a 301 to a page, never to a content: the site's Files sheet
+// with the file highlighted if the user sees the site, the file's sheet
+// for a configuration without a site (admin), otherwise the list of
+// sites. An old action (POST) no longer exists.
 func TestRedirectionsConfigsSansContenu(t *testing.T) {
 	d := base061(t)
 	if err := Convertir(context.Background(), d); err != nil {
@@ -56,9 +56,9 @@ func TestRedirectionsConfigsSansContenu(t *testing.T) {
 		{"/configs/1/download/clear", adminEssai, "/sites/1/files?f=" + fichier(1)},
 		{"/configs/1/secrets", adminEssai, "/sites/1/files?f=" + fichier(1)},
 		{"/configs/4", sudEssai, "/sites/2/files?f=" + fichier(4)},
-		{"/configs/1", sudEssai, "/sites"}, // site invisible : rien révélé
+		{"/configs/1", sudEssai, "/sites"}, // invisible site: nothing revealed
 		{"/configs/6", adminEssai, "/library/files/" + fichier(6)},
-		{"/configs/6", sudEssai, "/sites"}, // sans site : admin seulement
+		{"/configs/6", sudEssai, "/sites"}, // no site: admin only
 		{"/configs/99", adminEssai, "/sites"},
 		{"/configs/x", adminEssai, "/sites"},
 	} {

@@ -15,7 +15,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// creerUtilisateur ajoute un utilisateur actif et le rend.
+// creerUtilisateur adds an active user and returns it.
 func creerUtilisateur(t *testing.T, d *app.Deps, email, nom, role string, tousSites bool, sites ...int64) *app.Utilisateur {
 	t.Helper()
 	tous := 0
@@ -36,7 +36,7 @@ func creerUtilisateur(t *testing.T, d *app.Deps, email, nom, role string, tousSi
 	return &app.Utilisateur{ID: id, Nom: nom, Email: email, Role: role, TousSites: tousSites, Sites: sites}
 }
 
-// creerSite ajoute un site et rend son ID.
+// creerSite adds a site and returns its ID.
 func creerSite(t *testing.T, d *app.Deps, nom string) int64 {
 	t.Helper()
 	res, err := d.DB.Exec(`INSERT INTO sites (nom, cree_le) VALUES (?, 1)`, nom)
@@ -47,7 +47,7 @@ func creerSite(t *testing.T, d *app.Deps, nom string) int64 {
 	return id
 }
 
-// creerBoitier ajoute un boîtier, sur le site donné ou sans site.
+// creerBoitier adds a box, on the given site or without a site.
 func creerBoitier(t *testing.T, d *app.Deps, nom string, site *int64) int64 {
 	t.Helper()
 	res, err := d.DB.Exec(`INSERT INTO boitiers (nom, site_id, cree_le) VALUES (?, ?, 1)`, nom, site)
@@ -58,8 +58,8 @@ func creerBoitier(t *testing.T, d *app.Deps, nom string, site *int64) int64 {
 	return id
 }
 
-// ajouterCle tire une clé ed25519 pour l'utilisateur, l'enregistre comme
-// le fait la page du compte et rend son ID et son empreinte.
+// ajouterCle draws an ed25519 key for the user, records it as the account
+// page does and returns its ID and its fingerprint.
 func ajouterCle(t *testing.T, d *app.Deps, u *app.Utilisateur) (int64, string) {
 	t.Helper()
 	pub, _, err := ed25519.GenerateKey(rand.Reader)
@@ -81,7 +81,7 @@ func ajouterCle(t *testing.T, d *app.Deps, u *app.Utilisateur) (int64, string) {
 	return id, empreinte
 }
 
-// identifiants rend les identifiants d'une liste de clés.
+// identifiants returns the identifiers of a list of keys.
 func identifiants(cles []agentproto.CleSSH) []string {
 	var ids []string
 	for _, c := range cles {
@@ -102,7 +102,7 @@ func egales(a, b []string) bool {
 	return true
 }
 
-// listesEnvoyees rend les listes de clés envoyées au boîtier.
+// listesEnvoyees returns the key lists sent to the box.
 func listesEnvoyees(t *testing.T, d *app.Deps, boitierID int64) []agentproto.ClesSSH {
 	t.Helper()
 	var listes []agentproto.ClesSSH
@@ -132,7 +132,7 @@ func TestListeParSite(t *testing.T) {
 	for _, u := range []*app.Utilisateur{admin, partout, duNord, duSud, inactif} {
 		ajouterCle(t, d, u)
 	}
-	_, empreinteNina := ajouterCle(t, d, duNord) // deux clés pour Nina
+	_, empreinteNina := ajouterCle(t, d, duNord) // two keys for Nina
 	if _, err := d.DB.Exec(`UPDATE utilisateurs SET actif = 0 WHERE id = ?`, inactif.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestListeParSite(t *testing.T) {
 	boitierSansSite := creerBoitier(t, d, "Relais-02", nil)
 	for boitier, veut := range map[int64][]string{
 		boitierNord:     {"ada", "nina", "nina", "paul"},
-		boitierSansSite: {"ada"}, // sans site : admins seulement (I2)
+		boitierSansSite: {"ada"}, // no site: admins only (I2)
 	} {
 		cles, err := Liste(ctx, d, boitier)
 		if err != nil {
@@ -191,8 +191,8 @@ func TestCleRetiree(t *testing.T) {
 		t.Fatalf("à la connexion : %+v", listes)
 	}
 
-	// Une clé retirée, un utilisateur désactivé, un autre qui perd le site :
-	// tout part au tour suivant de l'horloge, moins de 60 s plus tard.
+	// A removed key, a disabled user, another who loses the site: everything
+	// goes out at the clock's next round, less than 60 s later.
 	if _, err := d.DB.Exec(`UPDATE cles_ssh SET retiree_le = 2 WHERE id = ?`, cleLea); err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func TestPasDEnvoiSiInchange(t *testing.T) {
 	s := nouveauService(d)
 	s.brancher()
 	agents.Connecter(boitier)
-	// Pas d'acquittement : la liste repart au tour suivant.
+	// No acknowledgement: the list goes out again at the next round.
 	s.tour(ctx)
 	if n := len(listesEnvoyees(t, d, boitier)); n != 2 {
 		t.Fatalf("%d envois sans acquittement, 2 attendus", n)
@@ -252,13 +252,13 @@ func TestPasDEnvoiSiInchange(t *testing.T) {
 	if acquittee != 1 {
 		t.Errorf("cles_version = %d", acquittee)
 	}
-	// Une reconnexion renvoie la liste : le boîtier a pu la perdre.
+	// A reconnection sends the list again: the box may have lost it.
 	agents.Deconnecter(boitier)
 	agents.Connecter(boitier)
 	if n := len(listesEnvoyees(t, d, boitier)); n != 3 {
 		t.Errorf("%d envois après reconnexion, 3 attendus", n)
 	}
-	// Un acquittement d'une autre version ne vaut pas.
+	// An acknowledgement of another version does not count.
 	ajouterCle(t, d, lea)
 	agents.Recevoir(boitier, m)
 	s.tour(ctx)
@@ -268,9 +268,9 @@ func TestPasDEnvoiSiInchange(t *testing.T) {
 	}
 }
 
-// TestListeParGroupe : la clé de Sam (site Sud) part vers un boîtier du
-// Nord quand un groupe lui ouvre le Nord, une fois même s'il l'a aussi en
-// direct ; plus après l'archivage du groupe.
+// TestListeParGroupe: Sam's key (site Sud) goes to a Nord box when a group
+// opens Nord to him, once even if he also has it directly; no longer after
+// the group is archived.
 func TestListeParGroupe(t *testing.T) {
 	ctx := context.Background()
 	d := apptest.Deps(t)

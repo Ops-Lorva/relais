@@ -21,13 +21,13 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// compteTech est le compte des techniciens sur le boîtier : une connexion
-// SSH anonyme (utilisateur_id 0, sans empreinte) est à son nom.
+// compteTech is the technicians' account on the box: an anonymous SSH
+// connection (utilisateur_id 0, no fingerprint) is in its name.
 const compteTech = "tech"
 
-// recevoir traite une connexion SSH remontée par le boîtier : ligne dans
-// connexions_ssh, journal au nom du propriétaire de la clé (du compte tech
-// pour une connexion anonyme) et, à l'entrée, événement boitier.ssh.
+// recevoir handles an SSH connection reported by the box: row in
+// connexions_ssh, log in the name of the key's owner (of the tech account
+// for an anonymous connection) and, on entry, boitier.ssh event.
 func (s *service) recevoir(boitierID int64, m agentproto.Message) {
 	var c agentproto.SSHConnexion
 	if err := m.Lire(&c); err != nil {
@@ -43,8 +43,8 @@ func (s *service) connexion(ctx context.Context, boitierID int64, c agentproto.S
 	if c.Action != "entree" && c.Action != "sortie" {
 		return fmt.Errorf("action %q inconnue", c.Action)
 	}
-	// Le propriétaire annoncé n'est cru que si la clé est (ou a été) la
-	// sienne : la liste du boîtier a pu changer pendant une coupure.
+	// The announced owner is only believed if the key is (or was) theirs: the
+	// box's list may have changed during a cut.
 	var utilisateurID *int64
 	var nom string
 	if c.UtilisateurID > 0 && c.Empreinte != "" {
@@ -73,7 +73,7 @@ func (s *service) connexion(ctx context.Context, boitierID int64, c agentproto.S
 	anonyme := c.UtilisateurID == 0 && c.Empreinte == ""
 	switch {
 	case anonyme:
-		// Le boîtier ne sait pas quelle clé sshd a acceptée (jalon 3).
+		// The box does not know which key sshd accepted (milestone 3).
 		acteur = compteTech
 	case utilisateurID == nil:
 		action = "journal.ssh_unknown"
@@ -103,8 +103,8 @@ func (s *service) connexion(ctx context.Context, boitierID int64, c agentproto.S
 	return nil
 }
 
-// detailAnnonce rend l'adresse source et l'heure annoncées par le boîtier,
-// dans le fuseau du hub.
+// detailAnnonce returns the source address and the time announced by the
+// box, in the hub's time zone.
 func detailAnnonce(c agentproto.SSHConnexion, loc *time.Location) string {
 	if c.Quand == 0 {
 		return c.Origine

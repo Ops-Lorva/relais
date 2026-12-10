@@ -14,7 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// ligneJournal est une ligne du journal lue par les tests.
+// ligneJournal is a log line read by the tests.
 type ligneJournal struct {
 	acteurID  sql.NullInt64
 	acteur    string
@@ -41,8 +41,8 @@ func lignesJournal(t *testing.T, d *app.Deps, prefixe string) []ligneJournal {
 	return lignes
 }
 
-// ecouter rend une fonction qui attend brièvement puis rend les
-// événements du type donné publiés sur le bus.
+// ecouter returns a function that waits briefly then returns the events
+// of the given type published on the bus.
 func ecouter(d *app.Deps, typ evenements.Type) func() []evenements.Evenement {
 	var mu sync.Mutex
 	var recus []evenements.Evenement
@@ -114,9 +114,9 @@ func TestConnexionJournalisee(t *testing.T) {
 	for _, c := range []agentproto.SSHConnexion{
 		{UtilisateurID: lea.ID, Empreinte: empreinte, Origine: "192.0.2.40", Action: "entree", Quand: quand},
 		{UtilisateurID: lea.ID, Empreinte: empreinte, Origine: "192.0.2.40", Action: "sortie", Quand: quand + 60},
-		{UtilisateurID: 0, Origine: "192.0.2.41", Action: "entree", Quand: quand + 120},                             // anonyme (agent du jalon 3)
-		{UtilisateurID: marc.ID, Empreinte: empreinte, Origine: "192.0.2.42", Action: "entree", Quand: quand + 180}, // clé d'une autre
-		{UtilisateurID: lea.ID, Empreinte: empreinte, Origine: "192.0.2.40", Action: "detruire", Quand: quand},      // action inconnue
+		{UtilisateurID: 0, Origine: "192.0.2.41", Action: "entree", Quand: quand + 120},                             // anonymous (milestone 3 agent)
+		{UtilisateurID: marc.ID, Empreinte: empreinte, Origine: "192.0.2.42", Action: "entree", Quand: quand + 180}, // someone else's key
+		{UtilisateurID: lea.ID, Empreinte: empreinte, Origine: "192.0.2.40", Action: "detruire", Quand: quand},      // unknown action
 	} {
 		agents.Recevoir(boitier, connexion(t, c))
 	}
@@ -150,8 +150,8 @@ func TestConnexionJournalisee(t *testing.T) {
 		!strings.Contains(l.detail, "192.0.2.40") || !strings.Contains(l.detail, "2026-12-03 04:00:00 CST") {
 		t.Errorf("entrée de Léa : %+v", l)
 	}
-	// Connexion anonyme : au nom du compte tech, sans utilisateur ni
-	// « 0 » dans le détail.
+	// Anonymous connection: in the tech account's name, without a user or a
+	// "0" in the detail.
 	if l := journal[2]; l.acteurID.Valid || l.acteur != "tech" || !strings.Contains(l.detail, "192.0.2.41") || strings.Contains(l.detail, " 0 ") {
 		t.Errorf("connexion anonyme : %+v", l)
 	}

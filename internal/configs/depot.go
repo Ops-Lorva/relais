@@ -21,31 +21,32 @@ import (
 	"github.com/Ops-Lorva/relais/internal/reglages"
 )
 
-// tailleMax borne une configuration (une running-config IOS tient en
-// quelques centaines de Kio) ; remplacée par les tests.
+// tailleMax bounds a configuration (an IOS running-config fits in a few
+// hundred KiB); replaced by the tests.
 var tailleMax int64 = 8 << 20
 
-// Refus de Deposer.
+// Refusals of Deposer.
 var (
 	ErrType       = errors.New("configs: type de dépôt inconnu")
 	ErrTropGrosse = errors.New("configs: configuration trop grosse")
 	ErrExecution  = errors.New("configs: exécution d'un autre boîtier ou inconnue du hub")
 )
 
-// maintenant donne l'heure d'un dépôt ; remplacée par les tests.
+// maintenant gives a drop's time; replaced by the tests.
 var maintenant = time.Now
 
-// nomParDefaut nomme le fichier d'une configuration sans nom d'hôte
-// utilisable.
+// nomParDefaut names the file of a configuration without a usable host
+// name.
 const nomParDefaut = "config"
 
-// doublonsMax borne les essais de suffixe (-2, -3…) d'un nom déjà pris.
+// doublonsMax bounds the suffix attempts (-2, -3…) of a name already
+// taken.
 const doublonsMax = 100
 
 var motifHote = regexp.MustCompile(`(?m)^hostname[ \t]+(\S{1,255})[ \t\r]*$`)
 
-// nomHote rend le hostname déclaré dans la configuration ("" : aucun).
-// Il vient du fichier : ne s'en servir qu'après invite.Propre.
+// nomHote returns the hostname declared in the configuration ("": none).
+// It comes from the file: only use it after invite.Propre.
 func nomHote(c []byte) string {
 	if m := motifHote.FindSubmatch(c); m != nil {
 		return string(m[1])
@@ -53,7 +54,7 @@ func nomHote(c []byte) string {
 	return ""
 }
 
-// typeDuNom devine le type d'un dépôt TFTP d'après son nom.
+// typeDuNom guesses a TFTP drop's type from its name.
 func typeDuNom(nom string) string {
 	n := strings.ToLower(nom)
 	switch {
@@ -65,9 +66,9 @@ func typeDuNom(nom string) string {
 	return agentproto.TypeDepotAutre
 }
 
-// nomFichier rend « <hôte>_<AAAA-MM-JJ>_<HHMM><suffixe>.cfg » : startup
-// suffixé « -startup », autre « -autre » (running : rien), puis le
-// suffixe de doublon donné (« -2 »…).
+// nomFichier returns "<host>_<YYYY-MM-DD>_<HHMM><suffix>.cfg": startup
+// suffixed "-startup", other "-autre" (running: nothing), then the given
+// duplicate suffix ("-2"…).
 func nomFichier(hote string, quand time.Time, typ, doublon string) string {
 	suffixe := ""
 	if typ != agentproto.TypeDepotRunning {
@@ -76,9 +77,9 @@ func nomFichier(hote string, quand time.Time, typ, doublon string) string {
 	return hote + "_" + quand.Format("2006-01-02_1504") + suffixe + doublon + ".cfg"
 }
 
-// deposer garde la configuration en fichier du site (voir Deposer) ;
-// tftp : arrivée par TFTP (HandlerTFTP), execID étant alors l'exécution
-// qui l'attendait, ou "" (agent plus ancien).
+// deposer keeps the configuration as a site file (see Deposer); tftp:
+// arrived over TFTP (HandlerTFTP), execID then being the execution that
+// was waiting for it, or "" (older agent).
 func deposer(ctx context.Context, d *app.Deps, boitierID int64, execID, nom, typ string, r io.Reader, tftp bool) (int64, error) {
 	if (execID == "" || tftp) && typ == "" {
 		typ = typeDuNom(nom)
@@ -107,10 +108,10 @@ func deposer(ctx context.Context, d *app.Deps, boitierID int64, execID, nom, typ
 			Scan(&boitier, &siteExec, &connexion)
 		switch {
 		case errors.Is(err, sql.ErrNoRows) && strings.HasPrefix(execID, "h-"):
-			// Une exécution du hub est connue dès son lancement : refusée
-			// comme dans executions.HandlerDepots.
+			// A hub execution is known from its start: refused as in
+			// executions.HandlerDepots.
 			return 0, ErrExecution
-		case errors.Is(err, sql.ErrNoRows): // exécution locale pas encore connue : site du boîtier
+		case errors.Is(err, sql.ErrNoRows): // local execution not yet known: the box's site
 		case err != nil:
 			return 0, err
 		case boitier != boitierID:
@@ -130,9 +131,9 @@ func deposer(ctx context.Context, d *app.Deps, boitierID int64, execID, nom, typ
 		hote = nomDeConnexion(ctx, d, boitierID, connexion)
 	}
 
-	// Rangement : le dossier Configurations du site ; sans site, une
-	// exécution garde son dépôt (rien de rangé), un dépôt TFTP va au
-	// dossier des configurations sans site.
+	// Filing: the site's Configurations folder; without a site, an execution
+	// keeps its drop (nothing filed), a TFTP drop goes to the folder of the
+	// configurations without a site.
 	var dossierID int64
 	switch {
 	case site.Valid:
@@ -155,7 +156,7 @@ func deposer(ctx context.Context, d *app.Deps, boitierID int64, execID, nom, typ
 		}
 		fichier = nomFichier(hote, quand, typ, doublon)
 		if tftp && execID == "" {
-			// Dépôt TFTP d'un agent sans fenêtres : rien ne l'attendait.
+			// TFTP drop from an agent without windows: nothing was waiting for it.
 			fichierID, err = bibliotheque.AjouterDepotReseau(ctx, d, dossierID, fichier, bytes.NewReader(contenu))
 		} else {
 			fichierID, err = bibliotheque.AjouterFichier(ctx, d, dossierID, fichier, bytes.NewReader(contenu), 0)
@@ -173,8 +174,8 @@ func deposer(ctx context.Context, d *app.Deps, boitierID int64, execID, nom, typ
 	return fichierID, nil
 }
 
-// nomDeConnexion rend le nom affiché de la connexion de l'exécution s'il
-// est un nom d'hôte propre, sinon nomParDefaut.
+// nomDeConnexion returns the displayed name of the execution's connection
+// if it is a clean host name, otherwise nomParDefaut.
 func nomDeConnexion(ctx context.Context, d *app.Deps, boitierID int64, valeur string) string {
 	if valeur == "" {
 		return nomParDefaut

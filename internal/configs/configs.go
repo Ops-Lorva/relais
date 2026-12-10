@@ -1,14 +1,14 @@
-// Package configs range les configurations sauvegardées en fichiers du
-// site (refonte 0.7) : <nom d'hôte>_<AAAA-MM-JJ>_<HHMM>.cfg dans le
-// dossier sensible « Configurations » du site, chiffré au repos comme tout
-// fichier de la bibliothèque ; téléchargement sous élévation, journalisé
-// (bibliotheque). Il convertit au démarrage les configurations de la 0.6
-// (archive_configs) et redirige leurs anciennes adresses.
+// Package configs files the saved configurations as site files (0.7
+// redesign): <hostname>_<YYYY-MM-DD>_<HHMM>.cfg in the site's sensitive
+// "Configurations" folder, encrypted at rest like any library file;
+// download under elevation, logged (bibliotheque). At startup it converts
+// the 0.6 configurations (archive_configs) and redirects their old
+// addresses.
 //
-// Une configuration vient d'un dépôt typé de relais_deposer (en-tête
-// agentproto.EnteteTypeDepot, reçu par executions.HandlerDepots) ou d'un
-// dépôt TFTP remonté par le boîtier (POST
-// /agent/v1/depots?origine=tftp, HandlerTFTP). configs n'importe pas
+// A configuration comes from a typed drop of relais_deposer (header
+// agentproto.EnteteTypeDepot, received by executions.HandlerDepots) or
+// from a TFTP drop reported by the box (POST
+// /agent/v1/depots?origine=tftp, HandlerTFTP). configs does not import
 // executions.
 package configs
 
@@ -34,46 +34,46 @@ import (
 	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
-// Le catalogue garde les libellés du journal (configs.audit.*), y compris
-// ceux des lignes écrites par la 0.6.
+// The catalog keeps the log's labels (configs.audit.*), including those of
+// the lines written by 0.6.
 //
 //go:embed i18n
 var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// Register monte les redirections des anciennes adresses /configs….
+// Register mounts the redirects of the old /configs… addresses.
 func Register(mux *http.ServeMux, d *app.Deps) { monterRedirections(mux, d) }
 
-// Deposer range une configuration déposée par le boîtier et rend le
-// fichier de la bibliothèque créé (0 : rien de rangé). execID est
-// l'exécution qui l'a produite ("" : dépôt TFTP remonté), nom le nom du
-// dépôt, typ agentproto.TypeDepotRunning, TypeDepotStartup ou
-// TypeDepotAutre ("" pour un dépôt TFTP : déduit du nom).
+// Deposer files a configuration dropped by the box and returns the
+// library file created (0: nothing filed). execID is the execution that
+// produced it ("": reported TFTP drop), nom the drop's name, typ
+// agentproto.TypeDepotRunning, TypeDepotStartup or TypeDepotAutre ("" for
+// a TFTP drop: deduced from the name).
 //
-// Nom du fichier : nom d'hôte de la ligne hostname du fichier
-// (invite.Propre), sinon nom affiché de la connexion de l'exécution, sinon
-// « config » ; date et heure dans le fuseau du hub (reglages.Fuseau) ; startup
-// suffixé « -startup », autre « -autre » ; un nom déjà pris prend « -2 », « -3 »…. Rangé
-// dans le dossier Configurations, sensible, du site de l'exécution (à
-// défaut du boîtier) ; boîtier sans site : rien de rangé pour une
-// exécution (le dépôt lui reste attaché), dossier des configurations sans
-// site pour un dépôt TFTP. Le nom d'hôte lu est noté sur la connexion de
-// l'exécution (nom lu, jamais nom choisi).
+// File name: host name from the file's hostname line (invite.Propre),
+// otherwise the displayed name of the execution's connection, otherwise
+// "config"; date and time in the hub's time zone (reglages.Fuseau);
+// startup suffixed "-startup", other "-autre"; a name already taken gets
+// "-2", "-3"…. Filed in the sensitive Configurations folder of the
+// execution's site (failing that, the box's); box without a site: nothing
+// filed for an execution (the drop stays attached to it), folder of the
+// configurations without a site for a TFTP drop. The host name read is
+// recorded on the execution's connection (read name, never chosen name).
 func Deposer(ctx context.Context, d *app.Deps, boitierID int64, execID string, nom, typ string, r io.Reader) (int64, error) {
 	return deposer(ctx, d, boitierID, execID, nom, typ, r, false)
 }
 
-// HandlerTFTP sert POST /agent/v1/depots?origine=tftp : un fichier écrit
-// par un équipement en TFTP sur le boîtier (agentproto.FichierDepose
-// annoncé avant), en-têtes agentproto.EnteteNom et EnteteSHA256 (et
-// EnteteTypeDepot, facultatif), rangé par Deposer : chaque dépôt fait un
-// fichier. Depuis l'agent 1.0.0, le paramètre agentproto.ParamExecutionDepot
-// donne l'exécution dont la fenêtre a admis le dépôt : rangé avec son site,
-// sans la marque « déposé par le réseau », que garde un dépôt sans
-// exécution (agent plus ancien). 201 gardé ; 400 en-tête ou exécution mal
-// formés, empreinte fausse ; 401 jeton refusé ; 404 exécution d'un autre
-// boîtier, ou du hub inconnue ; 413 trop gros.
+// HandlerTFTP serves POST /agent/v1/depots?origine=tftp: a file written
+// by a device over TFTP on the box (agentproto.FichierDepose announced
+// beforehand), headers agentproto.EnteteNom and EnteteSHA256 (and
+// EnteteTypeDepot, optional), filed by Deposer: each drop makes a file.
+// Since agent 1.0.0, parameter agentproto.ParamExecutionDepot gives the
+// execution whose window admitted the drop: filed with its site, without
+// the "dropped by the network" mark, which a drop without an execution
+// (older agent) keeps. 201 kept; 400 malformed header or execution, wrong
+// hash; 401 token refused; 404 execution of another box, or unknown hub
+// execution; 413 too big.
 func HandlerTFTP(d *app.Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		boitierID, _, ok := tunnel.BoitierDuJeton(w, r, d)
@@ -135,8 +135,8 @@ func HandlerTFTP(d *app.Deps) http.Handler {
 	})
 }
 
-// nomDepot décode et contrôle le nom d'un fichier déposé : un nom simple,
-// sans chemin ni caractère de contrôle, 255 octets au plus.
+// nomDepot decodes and checks the name of a dropped file: a simple name,
+// without path or control character, 255 bytes at most.
 func nomDepot(brut string) (string, bool) {
 	nom, err := url.PathUnescape(brut)
 	if err != nil {

@@ -14,8 +14,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store/storetest"
 )
 
-// base061 ouvre la base témoin 0.6.1 avec toutes les migrations, et rend
-// des dépendances sur son dossier de données et sa clé de test.
+// base061 opens the 0.6.1 reference database with all migrations, and
+// returns dependencies on its data folder and its test key.
 func base061(t *testing.T) *app.Deps {
 	t.Helper()
 	chemin, dossier := storetest.Charger(t)
@@ -27,7 +27,7 @@ func base061(t *testing.T) *app.Deps {
 	return &app.Deps{DB: db, Cles: storetest.Cle(t), Cfg: app.Config{Donnees: dossier, TailleMaxEnvoi: 1 << 30}}
 }
 
-// clairOrigine rend le clair du fichier d'origine d'une configuration.
+// clairOrigine returns the plaintext of a configuration's original file.
 func clairOrigine(t *testing.T, d *app.Deps, id int64) []byte {
 	t.Helper()
 	var chemin string
@@ -45,18 +45,18 @@ func clairOrigine(t *testing.T, d *app.Deps, id int64) []byte {
 	return clair
 }
 
-// nomAttendu est le nom de fichier attendu d'une configuration de la base
-// témoin (aucun fuseau réglé : le défaut du hub, Europe/Paris).
+// nomAttendu is the expected file name of a configuration of the
+// reference database (no time zone set: the hub's default, Europe/Paris).
 func nomAttendu(hote string, recue int64, suffixe string) string {
 	paris, _ := time.LoadLocation("Europe/Paris")
 	return hote + "_" + time.Unix(recue, 0).In(paris).Format("2006-01-02_1504") + suffixe + ".cfg"
 }
 
-// TestConversionSurBase061 : les 6 configurations de la base témoin
-// deviennent 6 fichiers, chacun dans le dossier Configurations (sensible)
-// du site de l'époque, la configuration sans site dans celui des
-// résultats ; contenu identique au clair d'origine ; fichiers d'origine
-// en place ; une correspondance par configuration.
+// TestConversionSurBase061: the 6 configurations of the reference
+// database become 6 files, each in the (sensitive) Configurations folder
+// of the site of the time, the configuration without a site in the
+// results folder's; content identical to the original plaintext; original
+// files in place; one mapping per configuration.
 func TestConversionSurBase061(t *testing.T) {
 	d := base061(t)
 	if err := Convertir(context.Background(), d); err != nil {
@@ -67,7 +67,7 @@ func TestConversionSurBase061(t *testing.T) {
 		2: {nomAttendu("sw-nord-01", 1795500060, ""), 1, "Configurations", true},
 		3: {nomAttendu("sw-nord-02", 1795200060, "-startup"), 1, "Configurations", true},
 		4: {nomAttendu("rt-sud-01", 1795100060, ""), 2, "Configurations", true},
-		5: {nomAttendu("sw-inconnu", 1795250000, ""), 1, "Configurations", true}, // « à classer » du site 1
+		5: {nomAttendu("sw-inconnu", 1795250000, ""), 1, "Configurations", true}, // site 1's "à classer"
 		6: {nomAttendu("sw-libre-01", 1795300060, ""), 0, "Configurations", true},
 	}
 	if n := compter(t, d, `SELECT COUNT(*) FROM configs_fichiers`); n != 6 {
@@ -85,11 +85,11 @@ func TestConversionSurBase061(t *testing.T) {
 			t.Errorf("configuration %d : contenu différent du clair d'origine", id)
 		}
 	}
-	// Le dossier sans site est sous le dossier des résultats retenu (2).
+	// The folder without a site is under the retained results folder (2).
 	if n := compter(t, d, `SELECT COUNT(*) FROM dossiers WHERE site_id IS NULL AND nom = 'Configurations' AND parent_id = 2 AND sensible = 1`); n != 1 {
 		t.Error("configurations sans site hors du dossier des résultats")
 	}
-	// Rien de l'archive n'a changé ; les autres fichiers restent.
+	// Nothing in the archive changed; the other files stay.
 	if n := compter(t, d, `SELECT COUNT(*) FROM archive_configs`); n != 6 {
 		t.Errorf("%d configurations archivées", n)
 	}
@@ -101,14 +101,13 @@ func TestConversionSurBase061(t *testing.T) {
 	}
 }
 
-// TestConversionIdempotente : un second appel ne crée rien ; une coupure
-// au milieu (fichier écrit, correspondance pas encore posée) est reprise
-// sans doublon ; deux configurations au même nom prennent -<id>.
+// TestConversionIdempotente: a second call creates nothing; a cut in the
+// middle (file written, mapping not yet set) is resumed without a
+// duplicate; two configurations with the same name get -<id>.
 func TestConversionIdempotente(t *testing.T) {
 	d := base061(t)
 	ctx := context.Background()
-	// Même site, même hôte, même minute que la configuration 1 : collision
-	// de nom.
+	// Same site, same host, same minute as configuration 1: name collision.
 	if _, err := d.DB.Exec(`UPDATE archive_configs SET nom_hote = 'sw-nord-01', recue_le = 1795000075 WHERE id = 5`); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +146,7 @@ func TestConversionIdempotente(t *testing.T) {
 	if nom1 != nomAttendu("sw-nord-01", 1795000060, "") || nom5 != nomAttendu("sw-nord-01", 1795000060, "-5") {
 		t.Errorf("collision : %q, %q", nom1, nom5)
 	}
-	// Les fichiers d'origine sont toujours là.
+	// The original files are still there.
 	for id := int64(1); id <= 6; id++ {
 		clairOrigine(t, d, id)
 	}

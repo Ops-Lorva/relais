@@ -14,13 +14,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Anciennes adresses des configurations (0.6) : chacune mène en 301 à une
-// page, jamais à un contenu. /configs et la comparaison : la liste des
-// sites. Une version (/configs/{id}, ses téléchargements, ses secrets) :
-// l'onglet Fichiers de son site avec le fichier converti en évidence
-// (configs_fichiers) si l'utilisateur voit ce site ; la fiche du fichier
-// pour une configuration sans site, à l'admin ; sinon la liste des sites, sans rien
-// révéler. Les anciennes actions (POST) n'existent plus.
+// Old addresses of the configurations (0.6): each leads with a 301 to a
+// page, never to a content. /configs and the comparison: the list of
+// sites. A version (/configs/{id}, its downloads, its secrets): the Files
+// tab of its site with the converted file highlighted (configs_fichiers)
+// if the user sees that site; the file's sheet for a configuration
+// without a site, for the admin; otherwise the list of sites, without
+// revealing anything. The old actions (POST) no longer exist.
 
 const versSites = "/sites"
 
@@ -44,7 +44,7 @@ func monterRedirections(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /configs/{id}/secrets", version)
 }
 
-// cibleVersion rend la page où mène l'ancienne version v.
+// cibleVersion returns the page old version v leads to.
 func cibleVersion(ctx context.Context, d *app.Deps, u *app.Utilisateur, v string) (string, error) {
 	id, err := strconv.ParseInt(v, 10, 64)
 	if err != nil || id <= 0 {

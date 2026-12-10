@@ -17,8 +17,8 @@ func deposerTFTP(h http.Handler, jeton, nom, sha string, corps []byte) *httptest
 	return deposerTFTPPour(h, jeton, "", nom, sha, corps)
 }
 
-// deposerTFTPPour est deposerTFTP avec l'exécution qui attendait le dépôt
-// (agent 1.0.0 et suivants).
+// deposerTFTPPour is deposerTFTP with the execution that was waiting for
+// the drop (agent 1.0.0 and later).
 func deposerTFTPPour(h http.Handler, jeton, execution, nom, sha string, corps []byte) *httptest.ResponseRecorder {
 	cible := "/agent/v1/depots?origine=tftp"
 	if execution != "" {
@@ -37,10 +37,10 @@ func deposerTFTPPour(h http.Handler, jeton, execution, nom, sha string, corps []
 
 func somme(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
 
-// TestDepotTFTPNomDuFichier : codes du dépôt TFTP remonté ; le fichier
-// est rangé comme un dépôt de script, nommé d'après le hostname du
-// fichier (pas d'après le nom TFTP) ; un boîtier sans site le range dans
-// le dossier sensible des configurations sans site.
+// TestDepotTFTPNomDuFichier: codes of the reported TFTP drop; the file is
+// filed like a script drop, named after the file's hostname (not after
+// the TFTP name); a box without a site files it in the sensitive folder
+// of the configurations without a site.
 func TestDepotTFTPNomDuFichier(t *testing.T) {
 	d := preparer(t)
 	h := HandlerTFTP(d)
@@ -88,11 +88,12 @@ func TestDepotTFTPNomDuFichier(t *testing.T) {
 			t.Errorf("fichier %d : contenu différent", i)
 		}
 	}
-	// Arrivé par TFTP, hors de toute action du hub : marqué (M2).
+	// Arrived over TFTP, outside any hub action: marked (M2).
 	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers WHERE depose_reseau = 1`); n != 3 {
 		t.Errorf("%d dépôts TFTP marqués « déposé par le réseau », 3 attendus", n)
 	}
-	// Le dossier des configurations sans site est sous celui des résultats.
+	// The folder of the configurations without a site is under the results
+	// folder.
 	if n := compter(t, d, `SELECT COUNT(*) FROM dossiers c JOIN dossiers r ON r.id = c.parent_id
 		WHERE c.site_id IS NULL AND c.nom = 'Configurations' AND r.parent_id IS NULL AND r.site_id IS NULL`); n != 1 {
 		t.Error("dossier des configurations sans site mal placé")
@@ -104,12 +105,12 @@ func TestDepotTFTPNomDuFichier(t *testing.T) {
 	}
 }
 
-// TestDepotTFTPAttenduParUneExecution : un dépôt TFTP admis dans la
-// fenêtre d'une exécution (agent 1.0.0) est rangé avec le site de
-// l'exécution, sans la puce « Déposé par le réseau » ; un boîtier sans
-// site le range comme avant ; l'exécution d'un autre boîtier est refusée,
-// une exécution du hub inconnue aussi (comme HandlerDepots), un
-// identifiant mal formé aussi (M2 de l'audit v1).
+// TestDepotTFTPAttenduParUneExecution: a TFTP drop admitted within an
+// execution's window (agent 1.0.0) is filed with the execution's site,
+// without the "Déposé par le réseau" badge; a box without a site files it
+// as before; another box's execution is refused, an unknown hub execution
+// too (like HandlerDepots), a malformed identifier too (M2 of the v1
+// audit).
 func TestDepotTFTPAttenduParUneExecution(t *testing.T) {
 	d := preparer(t)
 	h := HandlerTFTP(d)

@@ -1,7 +1,6 @@
-// Package clesssh calcule, côté hub, la liste des clés SSH admises sur
-// chaque boîtier (utilisateurs actifs qui voient son site), la pousse
-// (cles_ssh) et reçoit cles_ssh.ok et ssh.connexion (événement
-// boitier.ssh).
+// Package clesssh computes, on the hub side, the list of SSH keys allowed
+// on each box (active users who see its site), pushes it (cles_ssh) and
+// receives cles_ssh.ok and ssh.connexion (boitier.ssh event).
 package clesssh
 
 import (
@@ -11,8 +10,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// Demarrer lance le recalcul et l'envoi des listes de clés, et reçoit les
-// connexions SSH remontées, jusqu'à la fin de ctx.
+// Demarrer starts the recomputation and sending of the key lists, and
+// receives the reported SSH connections, until the end of ctx.
 func Demarrer(ctx context.Context, d *app.Deps) {
 	s := nouveauService(d)
 	s.brancher()

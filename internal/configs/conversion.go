@@ -19,14 +19,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/reglages"
 )
 
-// avantCorrespondance est appelée entre l'écriture du fichier converti et
-// la pose de sa correspondance ; les tests y simulent une coupure.
+// avantCorrespondance is called between writing the converted file and
+// setting its mapping; the tests simulate a cut there.
 var avantCorrespondance = func(configID int64) error { return nil }
 
-// progression : une ligne de journal toutes les progression conversions.
+// progression: one log line every progression conversions.
 const progression = 100
 
-// ancienne est une configuration de la 0.6 à convertir.
+// ancienne is a 0.6 configuration to convert.
 type ancienne struct {
 	id     int64
 	site   sql.NullInt64
@@ -36,21 +36,21 @@ type ancienne struct {
 	recue  int64
 }
 
-// Convertir copie chaque configuration de la 0.6 (archive_configs) qui n'a
-// pas encore de correspondance (configs_fichiers) en fichier de la
-// bibliothèque : déchiffrée, réécrite par bibliotheque.AjouterFichier dans
-// le dossier Configurations, sensible, du site de l'époque (sans site, ou
-// site disparu : le dossier des configurations sans site), sous
-// <nom d'hôte>_<date>_<heure>.cfg dans le fuseau réglé (startup suffixé
-// « -startup », autre « -autre », nom déjà pris par un autre contenu : « -<id> »). Le
-// fichier d'origine configs/<id>.rlv reste en place, la ligne d'archive
-// aussi.
+// Convertir copies each 0.6 configuration (archive_configs) that does not
+// yet have a mapping (configs_fichiers) into a library file: decrypted,
+// rewritten by bibliotheque.AjouterFichier into the sensitive
+// Configurations folder of the site of the time (without a site, or site
+// gone: the folder of the configurations without a site), as
+// <hostname>_<date>_<time>.cfg in the configured time zone (startup
+// suffixed "-startup", other "-autre", name already taken by another
+// content: "-<id>"). The original file configs/<id>.rlv stays in place,
+// as does the archive row.
 //
-// Appelée au démarrage, avant le service ; reprise sans doublon après une
-// coupure : une configuration est convertie quand sa correspondance est
-// posée (une seule écriture), et un fichier déjà écrit sous le nom voulu
-// avec le même contenu est repris au lieu d'être recopié. Une
-// configuration illisible est laissée pour le prochain démarrage.
+// Called at startup, before the service; resumed without duplicates after
+// a cut: a configuration is converted when its mapping is set (a single
+// write), and a file already written under the wanted name with the same
+// content is taken over instead of being copied again. An unreadable
+// configuration is left for the next startup.
 func Convertir(ctx context.Context, d *app.Deps) error {
 	l, err := aConvertir(ctx, d)
 	if err != nil || len(l) == 0 {
@@ -88,8 +88,8 @@ func Convertir(ctx context.Context, d *app.Deps) error {
 	return nil
 }
 
-// aConvertir rend les configurations archivées sans correspondance, par
-// identifiant.
+// aConvertir returns the archived configurations without a mapping, by
+// identifier.
 func aConvertir(ctx context.Context, d *app.Deps) ([]ancienne, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT a.id, a.site_id, IFNULL(a.nom_hote, ''), a.type, a.chemin, a.recue_le
 		FROM archive_configs a WHERE NOT EXISTS (SELECT 1 FROM configs_fichiers f WHERE f.config_id = a.id) ORDER BY a.id`)
@@ -108,7 +108,7 @@ func aConvertir(ctx context.Context, d *app.Deps) ([]ancienne, error) {
 	return l, rows.Err()
 }
 
-// lireAncienne rend le clair d'une configuration de la 0.6.
+// lireAncienne returns the plaintext of a 0.6 configuration.
 func lireAncienne(d *app.Deps, chemin string) ([]byte, error) {
 	f, err := os.Open(filepath.Join(d.Cfg.Donnees, filepath.FromSlash(chemin)))
 	if err != nil {
@@ -122,8 +122,8 @@ func lireAncienne(d *app.Deps, chemin string) ([]byte, error) {
 	return io.ReadAll(r)
 }
 
-// convertirUne écrit (ou reprend) le fichier d'une configuration et rend
-// son identifiant.
+// convertirUne writes (or takes over) a configuration's file and returns
+// its identifier.
 func convertirUne(ctx context.Context, d *app.Deps, c ancienne, clair []byte, loc *time.Location) (int64, error) {
 	dossierID, err := dossierDe(ctx, d, c.site)
 	if err != nil {
@@ -143,9 +143,9 @@ func convertirUne(ctx context.Context, d *app.Deps, c ancienne, clair []byte, lo
 		id, sha, err := bibliotheque.FichierNomme(ctx, d, dossierID, nom)
 		switch {
 		case err == nil && sha == empreinte:
-			return id, nil // écrit avant une coupure : repris
+			return id, nil // written before a cut: taken over
 		case err == nil:
-			continue // nom pris par un autre contenu
+			continue // name taken by another content
 		case !bibliotheque.Introuvable(err):
 			return 0, err
 		}
@@ -154,8 +154,8 @@ func convertirUne(ctx context.Context, d *app.Deps, c ancienne, clair []byte, lo
 	return 0, fmt.Errorf("noms %s déjà pris", nomFichier(hote, quand, c.typ, "[-id]"))
 }
 
-// dossierDe rend le dossier Configurations du site, celui des
-// configurations sans site si le site est nul ou n'existe plus.
+// dossierDe returns the site's Configurations folder, that of the
+// configurations without a site if the site is null or no longer exists.
 func dossierDe(ctx context.Context, d *app.Deps, site sql.NullInt64) (int64, error) {
 	if site.Valid {
 		id, err := bibliotheque.DossierSensibleDuSite(ctx, d, site.Int64, bibliotheque.DossierConfigurations)

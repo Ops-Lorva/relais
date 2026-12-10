@@ -19,12 +19,12 @@ import (
 	"github.com/Ops-Lorva/relais/internal/techniciens"
 )
 
-// ErrBoitierInconnu : le boîtier n'existe pas ou est révoqué.
+// ErrBoitierInconnu: the box does not exist or is revoked.
 var ErrBoitierInconnu = errors.New("clesssh: boîtier inconnu")
 
-// Liste rend les clés admises sur le boîtier, triées par identifiant puis
-// par empreinte : clés en cours des utilisateurs actifs, admins ou qui
-// voient le site du boîtier.
+// Liste returns the keys allowed on the box, sorted by identifier then by
+// fingerprint: current keys of active users, admins or who see the box's
+// site.
 func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.CleSSH, error) {
 	var site sql.NullInt64
 	err := d.DB.QueryRowContext(ctx, `SELECT site_id FROM boitiers WHERE id = ? AND revoque_le IS NULL`, boitierID).Scan(&site)
@@ -101,7 +101,7 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.CleS
 	return cles, nil
 }
 
-// sitesDe rend les sites autorisés d'un utilisateur limité.
+// sitesDe returns a limited user's allowed sites.
 func sitesDe(ctx context.Context, db *sql.DB, utilisateurID int64) ([]int64, error) {
 	rows, err := db.QueryContext(ctx, `SELECT DISTINCT site_id FROM sites_visibles WHERE utilisateur_id = ? ORDER BY site_id`, utilisateurID)
 	if err != nil {
@@ -119,26 +119,26 @@ func sitesDe(ctx context.Context, db *sql.DB, utilisateurID int64) ([]int64, err
 	return sites, rows.Err()
 }
 
-// intervalle sépare deux recalculs de toutes les listes : une clé retirée
-// quitte les boîtiers en ligne en moins d'une minute.
+// intervalle separates two recomputations of all the lists: a removed key
+// leaves the online boxes in less than a minute.
 const intervalle = 60 * time.Second
 
-// service tient les acquittements des boîtiers et pousse leurs listes.
+// service holds the boxes' acknowledgements and pushes their lists.
 type service struct {
 	d *app.Deps
 
 	mu        sync.Mutex
-	acquittes map[int64]int64 // boîtier → dernière version acquittée
+	acquittes map[int64]int64 // box → last acknowledged version
 }
 
 func nouveauService(d *app.Deps) *service {
 	return &service{d: d, acquittes: map[int64]int64{}}
 }
 
-// brancher abonne le service aux connexions et aux messages des boîtiers.
+// brancher subscribes the service to the boxes' connections and messages.
 func (s *service) brancher() {
 	s.d.Agents.SurConnexion(func(boitierID int64) {
-		// Le boîtier a pu perdre sa liste (réinstallation) : on la renvoie.
+		// The box may have lost its list (reinstallation): we send it again.
 		s.mu.Lock()
 		delete(s.acquittes, boitierID)
 		s.mu.Unlock()
@@ -150,7 +150,7 @@ func (s *service) brancher() {
 	s.d.Agents.SurMessage(agentproto.TSSHConnexion, s.recevoir)
 }
 
-// boucle recalcule les listes à chaque tic, jusqu'à la fin de ctx.
+// boucle recomputes the lists at each tick, until the end of ctx.
 func (s *service) boucle(ctx context.Context, tic <-chan time.Time) {
 	for {
 		select {
@@ -162,8 +162,8 @@ func (s *service) boucle(ctx context.Context, tic <-chan time.Time) {
 	}
 }
 
-// tour recalcule la liste de chaque boîtier en ligne et l'envoie si elle a
-// changé ou n'a pas été acquittée.
+// tour recomputes the list of each online box and sends it if it has
+// changed or has not been acknowledged.
 func (s *service) tour(ctx context.Context) {
 	rows, err := s.d.DB.QueryContext(ctx, `SELECT id FROM boitiers WHERE revoque_le IS NULL ORDER BY id`)
 	if err != nil {
@@ -188,8 +188,9 @@ func (s *service) tour(ctx context.Context) {
 	}
 }
 
-// envoyer recalcule la liste du boîtier, passe à la version suivante si
-// son empreinte a changé, et l'envoie sauf si cette version est acquittée.
+// envoyer recomputes the box's list, moves to the next version if its
+// fingerprint has changed, and sends it unless this version is
+// acknowledged.
 func (s *service) envoyer(ctx context.Context, boitierID int64) error {
 	cles, err := Liste(ctx, s.d, boitierID)
 	if errors.Is(err, ErrBoitierInconnu) {
@@ -225,7 +226,7 @@ func (s *service) envoyer(ctx context.Context, boitierID int64) error {
 	return s.d.Agents.Envoyer(boitierID, m)
 }
 
-// acquitter note la version de liste que le boîtier a stockée.
+// acquitter records the list version the box has stored.
 func (s *service) acquitter(boitierID int64, m agentproto.Message) {
 	var ok agentproto.ClesSSHOK
 	if err := m.Lire(&ok); err != nil {
