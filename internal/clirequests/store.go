@@ -213,8 +213,8 @@ func (f scannerFunc) Scan(dest ...any) error { return f(dest...) }
 
 // Filter selects requests; zero fields select all.
 type Filter struct {
-	UserID, SiteID int64
-	Status         Status
+	UserID, APIKeyID, SiteID int64
+	Status                   Status
 }
 
 // List returns the requests matching f, the most recent first, without
@@ -227,6 +227,9 @@ func List(ctx context.Context, d *app.Deps, f Filter) ([]Request, error) {
 	var args []any
 	if f.UserID != 0 {
 		where, args = append(where, "user_id = ?"), append(args, f.UserID)
+	}
+	if f.APIKeyID != 0 {
+		where, args = append(where, "api_key_id = ?"), append(args, f.APIKeyID)
 	}
 	if f.SiteID != 0 {
 		where, args = append(where, "site_id = ?"), append(args, f.SiteID)
