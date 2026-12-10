@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	_ "github.com/Ops-Lorva/relais/internal/agent/menu" // catalogues du menu SSH
+	_ "github.com/Ops-Lorva/relais/internal/agent/menu" // SSH menu catalogs
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/i18n/i18ntest"
 )
 
-// TestCataloguesAgent : chaque clé des catalogues du boîtier existe dans
-// les trois langues, et chaque clé littérale des gabarits et du code du
-// paquet ({{t "…"}}, {{tn "…"}}, i18n.T(…, "…")) existe.
+// TestCataloguesAgent: each key of the box's catalogs exists in the three
+// languages, and each literal key of the package's templates and code
+// ({{t "…"}}, {{tn "…"}}, i18n.T(…, "…")) exists.
 func TestCataloguesAgent(t *testing.T) {
 	for langue, cles := range i18n.Manquantes() {
 		t.Errorf("%s : %d clé(s) manquante(s) : %s", langue, len(cles), strings.Join(cles, ", "))
@@ -47,9 +47,9 @@ func TestCataloguesAgent(t *testing.T) {
 	}
 }
 
-// TestClesCodeAgent : chaque clé littérale d'un appel i18n.T, TN ou TC
-// dans internal/agent/** (hors tests) existe dans les catalogues du
-// boîtier (page web et menu SSH).
+// TestClesCodeAgent: each literal key of an i18n.T, TN or TC call in
+// internal/agent/** (excluding tests) exists in the box's catalogs (web
+// page and SSH menu).
 func TestClesCodeAgent(t *testing.T) {
 	cles := i18ntest.ClesDuCode(t, "..")
 	for _, c := range cles {

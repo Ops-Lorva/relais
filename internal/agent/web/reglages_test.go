@@ -15,17 +15,16 @@ func TestReglagesLectureSeule(t *testing.T) {
 	c.langue = "fr"
 	corps := c.get("/reglages").Body.String()
 	contient(t, corps, "Géré par le hub", "Relais-04", "Europe/Paris", "pool.ntp.org", `value="dark"`, `name="langue"`)
-	// Le mot de passe du Wi‑Fi n'est jamais affiché ; aucune valeur du hub
-	// n'est modifiable.
+	// The Wi‑Fi password is never displayed; no hub value can be modified.
 	absent(t, corps, "secret-du-wifi", `name="wifi`, `name="fuseau"`, `name="ntp"`)
 	for _, chemin := range []string{"/reglages", "/reglages/wifi", "/reglages/fuseau"} {
-		// Sans session, renvoyé à la connexion ; jamais accepté.
+		// Without a session, sent back to login; never accepted.
 		if w := c.post(chemin, url.Values{"fuseau": {"UTC"}}); w.Code < 300 || !strings.HasPrefix(w.Header().Get("Location"), "/connexion") {
 			t.Fatalf("POST %s : %d %q", chemin, w.Code, w.Header().Get("Location"))
 		}
 	}
 
-	// Thème et langue : des cookies, rien d'autre.
+	// Theme and language: cookies, nothing else.
 	if w := c.post("/reglages/theme", url.Values{"theme": {"dark"}}); w.Code != http.StatusSeeOther {
 		t.Fatalf("thème : %d", w.Code)
 	}

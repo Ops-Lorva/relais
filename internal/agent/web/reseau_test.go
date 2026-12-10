@@ -17,9 +17,9 @@ import (
 
 var alice = local.Identite{UtilisateurID: 7, Identifiant: "alice", Nom: "Alice Martin", Origine: "web"}
 
-// demander envoie une requête au gestionnaire de la page, en technicien
-// entré (alice, rangée dans le contexte comme le fait la session) et en
-// français.
+// demander sends a request to the page's handler, as a logged-in
+// technician (alice, stored in the context as the session does) and in
+// French.
 func demander(t *testing.T, h http.Handler, methode, cible string, corps io.Reader, typ string) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequest(methode, cible, corps)
@@ -80,7 +80,7 @@ func TestPageReseau(t *testing.T) {
 	contient(t, w.Body.String(), "atelier", "192.0.2.10/24", "192.0.2.1", "sw-coeur", "Gi1/0/12",
 		`action="/reseau/activer"`, `href="/reseau/profil?nom=atelier"`,
 		"Relais", i18n.T("fr", "box.network.wifi.managed"))
-	// Wi‑Fi géré par le hub : aucun formulaire pour le changer.
+	// Wi‑Fi managed by the hub: no form to change it.
 	if strings.Contains(w.Body.String(), `action="/reseau/wifi"`) {
 		t.Fatal("formulaire Wi‑Fi alors que le hub le gère")
 	}
@@ -96,8 +96,7 @@ func TestEditeurProfilChoix(t *testing.T) {
 		t.Fatalf("%d", w.Code)
 	}
 	corps := w.Body.String()
-	// Interfaces et VLAN choisis dans des listes, valeurs du profil
-	// sélectionnées.
+	// Interfaces and VLANs chosen from lists, the profile's values selected.
 	contient(t, corps,
 		`<select name="if.eth0.mode"`, `<option value="fixe" selected>`,
 		`<select name="if.eth1.mode"`,
@@ -108,7 +107,7 @@ func TestEditeurProfilChoix(t *testing.T) {
 		`<select name="route.0.interface"`,
 		"192.0.2.10/24\n198.51.100.10/24", "1496", "203.0.113.0/24", "192.0.2.254")
 
-	// Enregistrer : le profil lu du formulaire part au service.
+	// Save: the profile read from the form goes to the service.
 	v := url.Values{
 		"nom":          {"atelier"},
 		"if.eth0.mode": {"fixe"}, "if.eth0.adresses": {"192.0.2.10/24\r\n 198.51.100.10/24 \r\n"}, "if.eth0.mtu": {""}, "if.eth0.vitesse": {"1000-full"},
@@ -132,8 +131,8 @@ func TestEditeurProfilChoix(t *testing.T) {
 		len(p.Routes) != 1 || p.Passerelle == nil || p.Passerelle.Adresse != "192.0.2.1" || len(p.DNS) != 2 {
 		t.Fatalf("profil %+v", p)
 	}
-	// Saisie impossible à lire : le formulaire revient avec un message,
-	// rien n'est enregistré.
+	// Unreadable input: the form comes back with a message, nothing is
+	// saved.
 	v.Set("if.eth0.mtu", "beaucoup")
 	n := len(f.Journaux())
 	w = poster(t, h, "/reseau/profil", v)
@@ -141,7 +140,7 @@ func TestEditeurProfilChoix(t *testing.T) {
 		t.Fatalf("%d %v", w.Code, f.Journaux())
 	}
 	contient(t, w.Body.String(), `<select name="if.eth0.mode"`)
-	// Nouveau profil : formulaire vide, toutes les interfaces proposées.
+	// New profile: empty form, all interfaces offered.
 	contient(t, demander(t, h, "GET", "/reseau/profil", nil, "").Body.String(), `name="nom" value=""`, `<select name="if.eth1.mode"`)
 }
 
@@ -155,7 +154,7 @@ func TestActiverConfirmer(t *testing.T) {
 	if _, e := f.Profils(); e.Nom != "atelier" || e.Etat != "essai" {
 		t.Fatalf("%+v", e)
 	}
-	// En essai : confirmer est proposé, avec le délai.
+	// On trial: confirming is offered, with the delay.
 	contient(t, demander(t, h, "GET", "/reseau", nil, "").Body.String(), `action="/reseau/confirmer"`, template.HTMLEscapeString(i18n.T("fr", "box.network.trial", "atelier")))
 	if w := poster(t, h, "/reseau/confirmer", nil); w.Code != http.StatusSeeOther {
 		t.Fatalf("%d", w.Code)
@@ -163,7 +162,7 @@ func TestActiverConfirmer(t *testing.T) {
 	if _, e := f.Profils(); e.Etat != "actif" {
 		t.Fatalf("%+v", e)
 	}
-	// Plus d'essai : la confirmation est refusée, la page le dit.
+	// No more trial: the confirmation is refused, the page says so.
 	w = poster(t, h, "/reseau/confirmer", nil)
 	if w.Code != http.StatusConflict {
 		t.Fatalf("%d", w.Code)
@@ -191,9 +190,9 @@ func TestWifiLocal(t *testing.T) {
 	contient(t, w.Body.String(), i18n.T("fr", "box.network.wifi.managed"))
 }
 
-// TestClesComposees : les clés que les gabarits technicien composent
-// ({{t (print …)}}) et les titres de page existent ; les littérales sont
-// relevées par TestCataloguesAgent.
+// TestClesComposees: the keys the technician templates compose
+// ({{t (print …)}}) and the page titles exist; the literal ones are
+// picked up by TestCataloguesAgent.
 func TestClesComposees(t *testing.T) {
 	for _, c := range []string{"box.network.state.actif", "box.network.state.essai", "box.network.state.retour", "box.network.state.echec",
 		"box.network.mode.absente", "box.network.mode.dhcp", "box.network.mode.fixe", "box.network.mode.aucun",
@@ -207,8 +206,8 @@ func TestClesComposees(t *testing.T) {
 	}
 }
 
-// TestPageReseauWifiCoupe : Wi‑Fi de gestion coupé par le hub, la page le
-// dit sobrement, sans compte de clients ni formulaire.
+// TestPageReseauWifiCoupe: management Wi‑Fi turned off by the hub, the
+// page says so plainly, without a client count or a form.
 func TestPageReseauWifiCoupe(t *testing.T) {
 	f := fauxReseau()
 	f.EtatWifi = agentproto.EtatWifi{SSID: "Relais", Source: "hub", Desactive: true}

@@ -9,13 +9,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Opérations préparées en mode client (jalon 6, décision 6) : un titre,
-// un bouton « Démarrer », puis les étapes en voyants et une ligne finale.
-// Le client ne choisit rien : seul l'identifiant de l'opération montrée
-// est lu dans le formulaire, et jamais un paramètre n'est affiché.
+// Prepared operations in client mode (milestone 6, decision 6): a title,
+// a "Démarrer" button, then the steps as lights and a final line. The
+// client chooses nothing: only the identifier of the shown operation is
+// read from the form, and a parameter is never displayed.
 
-// rafraichissementOperation, en secondes, pendant le démarrage et
-// l'exécution.
+// rafraichissementOperation, in seconds, during the start and the
+// execution.
 const rafraichissementOperation = 2
 
 func monterOperations(mux *http.ServeMux, a *appli) {
@@ -23,7 +23,8 @@ func monterOperations(mux *http.ServeMux, a *appli) {
 	mux.HandleFunc("POST /operation/demarrer", a.demarrerOperation)
 }
 
-// operationCourante rend l'opération à montrer au client, s'il y en a une.
+// operationCourante returns the operation to show to the client, if
+// there is one.
 func (a *appli) operationCourante() *operations.Vue {
 	ops := a.s.Operations()
 	if ops == nil {
@@ -36,7 +37,7 @@ func (a *appli) operationCourante() *operations.Vue {
 	return &v
 }
 
-// etapeOperation est une étape en voyant.
+// etapeOperation is a step as a light.
 type etapeOperation struct {
 	Libelle, Etat string
 }
@@ -46,7 +47,7 @@ type donneesOperation struct {
 	Etapes    []etapeOperation
 }
 
-// enMouvement : démarrage ou exécution, la page se recharge.
+// enMouvement: start or execution, the page reloads.
 func enMouvement(v *operations.Vue) bool {
 	return v != nil && (v.Etat == operations.EtatDemarrage || v.Etat == operations.EtatEnCours)
 }
@@ -77,7 +78,7 @@ func (a *appli) pageOperation(w http.ResponseWriter, r *http.Request) {
 	a.afficher(w, r, "operation", p)
 }
 
-// demarrerOperation démarre l'opération id, telle que préparée.
+// demarrerOperation starts operation id, as prepared.
 func (a *appli) demarrerOperation(w http.ResponseWriter, r *http.Request) {
 	ops := a.s.Operations()
 	id, err := strconv.ParseInt(r.PostFormValue("id"), 10, 64)

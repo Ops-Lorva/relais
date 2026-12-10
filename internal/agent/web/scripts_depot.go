@@ -9,20 +9,20 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// tailleDepotScript borne l'envoi d'un script local (le magasin refuse
-// une archive de plus de 20 Mio).
+// tailleDepotScript bounds the upload of a local script (the store
+// refuses an archive over 20 MiB).
 const tailleDepotScript = 21 << 20
 
-// monterDepot monte le dépôt d'un script local et les clés de
-// publication en attente de confiance (technicien).
+// monterDepot mounts the upload of a local script and the publishing
+// keys waiting for trust (technician).
 func monterDepot(mux *http.ServeMux, p *pageScripts) {
 	mux.HandleFunc("POST /scripts/deposer", technicien(p.deposer))
 	mux.HandleFunc("GET /scripts/cles", technicien(p.cles))
 	mux.HandleFunc("POST /scripts/cles/accepter", technicien(p.accepterCle))
 }
 
-// deposer reçoit une archive .zip, vérifiée par le magasin (manifeste,
-// chemins sûrs) ; le script reste local, non signé, public technicien.
+// deposer receives a .zip archive, verified by the store (manifest, safe
+// paths); the script stays local, unsigned, technician audience.
 func (p *pageScripts) deposer(w http.ResponseWriter, r *http.Request, id local.Identite) {
 	r.Body = http.MaxBytesReader(w, r.Body, tailleDepotScript)
 	mr, err := r.MultipartReader()
@@ -50,14 +50,14 @@ func (p *pageScripts) deposer(w http.ResponseWriter, r *http.Request, id local.I
 	}
 }
 
-// refuserListe réaffiche la liste des scripts avec un refus.
+// refuserListe redisplays the list of scripts with a refusal.
 func (p *pageScripts) refuserListe(w http.ResponseWriter, r *http.Request, code int, cle, detail string) {
 	d := p.donneesTechnicien()
 	p.a.afficher(w, r, "scripts", Page{Titre: "box.scripts.title", Nav: "scripts", Donnees: d,
 		Message: i18n.T(langueDe(r), cle, detail), Erreur: true, Code: code})
 }
 
-// cleVue est une clé en attente, heure lisible.
+// cleVue is a pending key, readable time.
 type cleVue struct {
 	scripts.Cle
 	Recue string
@@ -76,8 +76,8 @@ func (p *pageScripts) afficherCles(w http.ResponseWriter, r *http.Request, code 
 		Message: message, Erreur: message != "", Code: code})
 }
 
-// accepterCle rend de confiance la clé d'empreinte postée, après
-// comparaison par le technicien avec celle affichée sur le hub.
+// accepterCle makes trusted the key with the posted fingerprint, after
+// comparison by the technician with the one displayed on the hub.
 func (p *pageScripts) accepterCle(w http.ResponseWriter, r *http.Request, id local.Identite) {
 	empreinte := r.PostFormValue("empreinte")
 	if err := p.moteur().AccepterCle(id.Identifiant, empreinte); err != nil {

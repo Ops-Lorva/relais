@@ -16,29 +16,29 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// Scripts du boîtier dans la page locale. Les pages partagées (liste,
-// formulaire, lancement, exécution) servent les deux modes et se
-// rétrécissent en mode client (scripts_client.go) ; le flux de sortie,
-// l'annulation, le dépôt d'un script local et les clés en attente sont
-// réservés au technicien (scripts_depot.go). Tâche 8 du jalon 5.
+// The box's scripts in the local page. The shared pages (list, form,
+// start, execution) serve both modes and narrow down in client mode
+// (scripts_client.go); the output stream, the cancellation, the upload of
+// a local script and the pending keys are reserved for the technician
+// (scripts_depot.go). Task 8 of milestone 5.
 
-// statiqueScripts : suivi en direct d'une exécution (technicien).
+// statiqueScripts: live follow-up of an execution (technician).
 //
 //go:embed static/scripts.js
 var statiqueScripts embed.FS
 
 const (
-	// rafraichirExecution recharge une exécution en cours, en secondes
-	// (mode client ; le technicien suit en direct).
+	// rafraichirExecution reloads an execution in progress, in seconds
+	// (client mode; the technician follows live).
 	rafraichirExecution = 3
-	// suivisGardes : exécutions lancées par la page dont l'état est gardé.
+	// suivisGardes: executions started by the page whose state is kept.
 	suivisGardes = 20
-	// dureeListe : une liste source: script lue reste proposée tant.
+	// dureeListe: a source: script list read stays offered for this long.
 	dureeListe = 5 * time.Minute
 )
 
-// pageScripts suit les exécutions lancées par la page et garde les
-// listes lues sur les scripts (--lister). Aucun secret n'y entre.
+// pageScripts follows the executions started by the page and keeps the
+// lists read from the scripts (--lister). No secret goes in.
 type pageScripts struct {
 	a *appli
 
@@ -48,7 +48,8 @@ type pageScripts struct {
 	listes map[string]listeLue // slug/version/champ
 }
 
-// pagesScripts rend l'état des scripts de la page, créé au premier montage.
+// pagesScripts returns the state of the page's scripts, created at the
+// first mount.
 func (a *appli) pagesScripts() *pageScripts {
 	if a.scripts == nil {
 		a.scripts = &pageScripts{a: a, suivis: map[string]*suivi{}, listes: map[string]listeLue{}}
@@ -56,9 +57,9 @@ func (a *appli) pagesScripts() *pageScripts {
 	return a.scripts
 }
 
-// monterScriptsClient monte les pages partagées : en mode client, gros
-// boutons des seuls scripts permis, étapes en voyants, aucune sortie
-// brute ; en technicien, la page complète.
+// monterScriptsClient mounts the shared pages: in client mode, big
+// buttons for the allowed scripts only, steps as lights, no raw output;
+// as a technician, the full page.
 func monterScriptsClient(mux *http.ServeMux, a *appli) {
 	p := a.pagesScripts()
 	mux.HandleFunc("GET /scripts", p.liste)
@@ -68,9 +69,8 @@ func monterScriptsClient(mux *http.ServeMux, a *appli) {
 	mux.HandleFunc("GET /scripts/execution/{id}", p.execution)
 }
 
-// monterScriptsTechnicien monte ce que seul un technicien fait : sortie
-// en direct, annulation, dépôt d'un script local, clés en attente de
-// confiance.
+// monterScriptsTechnicien mounts what only a technician does: live
+// output, cancellation, upload of a local script, keys waiting for trust.
 func monterScriptsTechnicien(mux *http.ServeMux, a *appli) {
 	p := a.pagesScripts()
 	sous, _ := fs.Sub(statiqueScripts, "static")
@@ -80,22 +80,22 @@ func monterScriptsTechnicien(mux *http.ServeMux, a *appli) {
 	monterDepot(mux, p)
 }
 
-// moteur rend le moteur de scripts du boîtier.
+// moteur returns the box's scripts engine.
 func (p *pageScripts) moteur() scripts.Moteur { return p.a.s.Scripts() }
 
-// suivi est l'avancement d'une exécution lancée par la page : étapes et
-// fin, jamais la sortie (relue au moteur par le flux).
+// suivi is the progress of an execution started by the page: steps and
+// end, never the output (reread from the engine by the stream).
 type suivi struct {
 	id     string
 	script scripts.Script
-	client bool // lancée en mode client
+	client bool // started in client mode
 
 	mu    sync.Mutex
 	etats map[int]agentproto.ExecutionEtat
 	fin   *agentproto.ExecutionFin
 }
 
-// suivre garde l'avancement de l'exécution id jusqu'à sa fin.
+// suivre keeps the progress of execution id until its end.
 func (p *pageScripts) suivre(id string, s scripts.Script, client bool) {
 	x := &suivi{id: id, script: s, client: client, etats: map[int]agentproto.ExecutionEtat{}}
 	p.mu.Lock()
@@ -144,7 +144,7 @@ func (p *pageScripts) suiviDe(id string) *suivi {
 	return p.suivis[id]
 }
 
-// donneesListe : page Scripts.
+// donneesListe: Scripts page.
 type donneesListe struct {
 	Client     bool
 	Scripts    []scripts.Script
@@ -166,29 +166,30 @@ func (p *pageScripts) liste(w http.ResponseWriter, r *http.Request) {
 		Message: retourScripts(r), Erreur: r.URL.Query().Get("erreur") != ""})
 }
 
-// donneesTechnicien : scripts présents (publiés, puis locaux), clés en
-// attente, dernières exécutions d'abord.
+// donneesTechnicien: scripts present (published, then local), pending
+// keys, latest executions first.
 func (p *pageScripts) donneesTechnicien() donneesListe {
 	d := donneesListe{Scripts: p.moteur().Lister(true), Cles: len(p.moteur().ClesEnAttente())}
 	for _, e := range p.moteur().Historique() {
 		d.Historique = append(d.Historique, ligneHistorique{ID: e.ID, Nom: p.nomDe(e.Slug, e.Version, e.Local),
 			Debut: heure(e.Debut), Par: e.Technicien, Etat: etatFin(e.Code)})
 	}
-	// Les plus récentes d'abord.
+	// Most recent first.
 	for i, j := 0, len(d.Historique)-1; i < j; i, j = i+1, j-1 {
 		d.Historique[i], d.Historique[j] = d.Historique[j], d.Historique[i]
 	}
 	return d
 }
 
-// retourScripts traduit le compte rendu d'une action passé dans l'URL.
+// retourScripts translates the report of an action passed in the URL.
 func retourScripts(r *http.Request) string {
 	q := r.URL.Query()
 	switch {
 	case q.Get("ok") == "depot":
 		return i18n.T(langueDe(r), "box.scripts.deposit.done")
 	case q.Get("ok") == "cle":
-		// L'empreinte vient de l'URL : reprise seulement si elle en a la forme.
+		// The fingerprint comes from the URL: echoed only if it has the right
+		// shape.
 		empreinte := q.Get("empreinte")
 		if !motifEmpreinte.MatchString(empreinte) {
 			empreinte = "SHA256:…"
@@ -198,10 +199,10 @@ func retourScripts(r *http.Request) string {
 	return ""
 }
 
-// motifEmpreinte : empreinte d'une clé (scripts.Empreinte).
+// motifEmpreinte: a key's fingerprint (scripts.Empreinte).
 var motifEmpreinte = regexp.MustCompile(`^SHA256:[A-Za-z0-9+/]{1,64}$`)
 
-// nomDe rend le nom d'un script présent, sinon son slug.
+// nomDe returns the name of a present script, otherwise its slug.
 func (p *pageScripts) nomDe(slug, version string, local bool) string {
 	if s, ok := p.script(slug, version, local, true); ok {
 		return s.Nom
@@ -209,8 +210,8 @@ func (p *pageScripts) nomDe(slug, version string, local bool) string {
 	return slug
 }
 
-// script cherche un script présent ; technicien faux : seulement parmi
-// ceux permis en mode client.
+// script looks for a present script; technicien false: only among those
+// allowed in client mode.
 func (p *pageScripts) script(slug, version string, local, technicien bool) (scripts.Script, bool) {
 	for _, s := range p.moteur().Lister(technicien) {
 		if s.Slug == slug && s.Version == version && s.Local == local {
@@ -223,13 +224,13 @@ func (p *pageScripts) script(slug, version string, local, technicien bool) (scri
 	return scripts.Script{}, false
 }
 
-// etapeVue est une étape du manifeste et son dernier état.
+// etapeVue is a step of the manifest and its last state.
 type etapeVue struct {
 	N                        int
 	Libelle, Statut, Message string
 }
 
-// Voyant rend la classe du voyant : ok, ko, warn (en cours), off.
+// Voyant returns the light's class: ok, ko, warn (in progress), off.
 func (e etapeVue) Voyant() string {
 	switch e.Statut {
 	case agentproto.StatutOK:
@@ -242,19 +243,19 @@ func (e etapeVue) Voyant() string {
 	return "off"
 }
 
-// donneesExecution : page d'une exécution.
+// donneesExecution: an execution's page.
 type donneesExecution struct {
 	ID, Nom, Etat  string
 	Client         bool
 	EnCours        bool
 	Etapes         []etapeVue
-	Lignes         []string // technicien, exécution finie
-	DerniereErreur string   // technicien
+	Lignes         []string // technician, execution finished
+	DerniereErreur string   // technician
 	Code           int
 }
 
-// etapesDe rend les étapes du manifeste de s avec leurs états, puis
-// celles annoncées au-delà.
+// etapesDe returns the steps of s's manifest with their states, then
+// those announced beyond.
 func etapesDe(s scripts.Script, etats map[int]agentproto.ExecutionEtat, langue string) []etapeVue {
 	var l []etapeVue
 	n := len(s.Manifeste.Etapes)
@@ -274,7 +275,7 @@ func etapesDe(s scripts.Script, etats map[int]agentproto.ExecutionEtat, langue s
 	return l
 }
 
-// etatFin rend l'état lisible d'un code de fin.
+// etatFin returns the readable state of an end code.
 func etatFin(code int) string {
 	switch code {
 	case 0:
@@ -325,12 +326,12 @@ func (p *pageScripts) execution(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	// Arrêtée par duree_max : la dernière ligne du script tué
-	// (« Terminated ») n'est pas un motif ; elle reste dans la sortie.
+	// Stopped by duree_max: the last line of the killed script
+	// ("Terminated") is not a reason; it stays in the output.
 	if d.Code == agentproto.CodeDureeMax {
 		d.DerniereErreur = i18n.T(langue, "box.scripts.max_duration")
 	}
-	// Finie, la sortie gardée vient de l'historique (technicien).
+	// Finished, the kept output comes from the history (technician).
 	if tech && !d.EnCours {
 		if hist == nil {
 			for _, e := range p.moteur().Historique() {
@@ -357,16 +358,16 @@ func (p *pageScripts) execution(w http.ResponseWriter, r *http.Request) {
 	p.a.afficher(w, r, "execution", pg)
 }
 
-// trame est une ligne du flux d'une exécution (NDJSON) : une étape, une
-// ligne de sortie, ou la fin.
+// trame is a line of an execution's stream (NDJSON): a step, an output
+// line, or the end.
 type trame struct {
 	E   *agentproto.ExecutionEtat `json:"e,omitempty"`
 	L   *string                   `json:"l,omitempty"`
 	Fin *agentproto.ExecutionFin  `json:"fin,omitempty"`
 }
 
-// flux sert étapes et sortie (déjà masquée par le moteur) au fil de
-// l'eau, une trame JSON par ligne, puis la fin.
+// flux serves steps and output (already masked by the engine) as they
+// come, one JSON frame per line, then the end.
 func (p *pageScripts) flux(w http.ResponseWriter, r *http.Request, _ local.Identite) {
 	etapes, lignes, fin, err := p.moteur().Suivre(r.PathValue("id"))
 	if err != nil {
@@ -417,7 +418,7 @@ func (p *pageScripts) annuler(w http.ResponseWriter, r *http.Request, id local.I
 	http.Redirect(w, r, "/scripts/execution/"+idExec, http.StatusSeeOther)
 }
 
-// heure rend une heure Unix lisible ; 0 : rien.
+// heure returns a readable Unix time; 0: nothing.
 func heure(s int64) string {
 	if s == 0 {
 		return ""

@@ -15,7 +15,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Adresses de test (RFC 5737) : Wi‑Fi de gestion et eth0.
+// Test addresses (RFC 5737): management Wi‑Fi and eth0.
 var (
 	ipWifi = netip.MustParseAddr("10.42.0.1")
 	ipEth0 = netip.MustParseAddr("192.0.2.10")
@@ -25,7 +25,7 @@ func adresses(a netip.Addr) func() []netip.Addr {
 	return func() []netip.Addr { return []netip.Addr{a} }
 }
 
-// fauxTest rend un service avec un technicien, deux profils et un port.
+// fauxTest returns a service with a technician, two profiles and a port.
 func fauxTest() *local.Faux {
 	return &local.Faux{
 		EtatBoitier: agentproto.Etat{
@@ -41,8 +41,8 @@ func fauxTest() *local.Faux {
 	}
 }
 
-// client fait des requêtes au gestionnaire en gardant les cookies, comme
-// un navigateur arrivé par une interface.
+// client makes requests to the handler keeping the cookies, like a
+// browser arrived through an interface.
 type client struct {
 	t       *testing.T
 	h       http.Handler
@@ -89,7 +89,7 @@ func (c *client) post(chemin string, form url.Values) *httptest.ResponseRecorder
 	return c.faire("POST", chemin, form)
 }
 
-// requeteSur rend une requête arrivée sur l'adresse locale a.
+// requeteSur returns a request arrived on local address a.
 func requeteSur(methode, cible string, a netip.Addr, port int) *http.Request {
 	r := httptest.NewRequest(methode, cible, nil)
 	local := &net.TCPAddr{IP: a.AsSlice(), Port: port}
@@ -106,27 +106,27 @@ func TestEth0HTTPRedirige(t *testing.T) {
 	if w.Code != http.StatusPermanentRedirect || w.Header().Get("Location") != "https://192.0.2.10/connexion?x=1" {
 		t.Fatalf("eth0 en HTTP : %d %q", w.Code, w.Header().Get("Location"))
 	}
-	// Une connexion par POST n'est jamais servie en clair sur eth0.
+	// A login by POST is never served in clear on eth0.
 	w = httptest.NewRecorder()
 	h80.ServeHTTP(w, requeteSur("POST", "/connexion", ipEth0, 80))
 	if w.Code != http.StatusPermanentRedirect {
 		t.Fatalf("POST eth0 en HTTP : %d", w.Code)
 	}
-	// Le Wi‑Fi de gestion est servi en HTTP.
+	// The management Wi‑Fi is served over HTTP.
 	w = httptest.NewRecorder()
 	h80.ServeHTTP(w, requeteSur("GET", "/", ipWifi, 80))
 	if w.Code != http.StatusOK {
 		t.Fatalf("Wi‑Fi : %d", w.Code)
 	}
-	// Ni le tunnel, ni une autre adresse.
+	// Neither the tunnel nor another address.
 	w = httptest.NewRecorder()
 	h80.ServeHTTP(w, requeteSur("GET", "/", netip.MustParseAddr("10.77.0.2"), 80))
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("autre adresse : %d", w.Code)
 	}
 
-	// En HTTPS sur eth0 : mode technicien seulement, la page client
-	// renvoie à la connexion.
+	// Over HTTPS on eth0: technician mode only, the client page sends back
+	// to login.
 	h443 := a.aiguillerHTTPS(a.gestionnaire(), adresses(ipEth0))
 	w = httptest.NewRecorder()
 	h443.ServeHTTP(w, requeteSur("GET", "/", ipEth0, 443))
@@ -138,7 +138,7 @@ func TestEth0HTTPRedirige(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("connexion sur eth0 : %d", w.Code)
 	}
-	// Le Wi‑Fi n'est pas servi en HTTPS.
+	// The Wi‑Fi is not served over HTTPS.
 	w = httptest.NewRecorder()
 	h443.ServeHTTP(w, requeteSur("GET", "/connexion", ipWifi, 443))
 	if w.Code != http.StatusForbidden {
@@ -165,7 +165,7 @@ func TestEth0Interdit(t *testing.T) {
 				}
 			}
 		}
-		// Le Wi‑Fi reste servi.
+		// The Wi‑Fi stays served.
 		w := httptest.NewRecorder()
 		h80.ServeHTTP(w, requeteSur("GET", "/", ipWifi, 80))
 		if w.Code != http.StatusOK {
@@ -186,17 +186,17 @@ func TestEntetes(t *testing.T) {
 	if w := c.get("/connexion"); w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("Cache-Control %q", w.Header().Get("Cache-Control"))
 	}
-	// Servie en http sur une IP, la page n'a pas Sec-Fetch-Site : il faut
-	// que le navigateur y envoie l'Origin de ses propres formulaires, ce que
-	// no-referrer empêche (Origin: null).
+	// Served over http on an IP, the page has no Sec-Fetch-Site: the browser
+	// must send there the Origin of its own forms, which no-referrer prevents
+	// (Origin: null).
 	if rp := w.Header().Get("Referrer-Policy"); rp != "same-origin" {
 		t.Fatalf("Referrer-Policy %q", rp)
 	}
 }
 
-// TestPOSTOrigine : sur http://10.42.0.1, sans Sec-Fetch-Site, l'Origin
-// de la page passe ; null (cadre en bac à sable, page tierce sans
-// référent) et un autre port sont refusés.
+// TestPOSTOrigine: on http://10.42.0.1, without Sec-Fetch-Site, the
+// page's Origin goes through; null (sandboxed frame, third-party page
+// without a referrer) and another port are refused.
 func TestPOSTOrigine(t *testing.T) {
 	cas := []struct {
 		origine string
@@ -248,7 +248,7 @@ func TestServirArret(t *testing.T) {
 	if err := <-fini; err != nil {
 		t.Fatal(err)
 	}
-	// Les deux ports pris : Servir rend la main avec les erreurs.
+	// Both ports taken: Servir returns with the errors.
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

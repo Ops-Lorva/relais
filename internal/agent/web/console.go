@@ -14,14 +14,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// Console : la page sert terminal.js du hub (internal/statique), qui
-// ouvre /ws/terminal ; même protocole que le hub : octets en binaire,
-// commandes {"t":"main|rendre|taille|break"}, états {"t":"etat"} et
-// {"t":"fin"} en texte.
+// Console: the page serves the hub's terminal.js (internal/statique),
+// which opens /ws/terminal; same protocol as the hub: bytes in binary,
+// commands {"t":"main|rendre|taille|break"}, states {"t":"etat"} and
+// {"t":"fin"} in text.
 const (
 	delaiEcritureWS = 10 * time.Second
-	// pasClavier : le clavier peut changer de main depuis le hub ; l'état
-	// est relu à ce rythme.
+	// pasClavier: the keyboard can change hands from the hub; the state is
+	// reread at this pace.
 	pasClavier = time.Second
 )
 
@@ -32,7 +32,7 @@ func monterConsole(mux *http.ServeMux, a *appli) {
 
 type donneesConsole struct {
 	Ports []agentproto.Port
-	Port  *agentproto.Port // choisi
+	Port  *agentproto.Port // chosen
 }
 
 func (a *appli) pageConsole(w http.ResponseWriter, r *http.Request, id local.Identite) {
@@ -60,8 +60,8 @@ type commandeTerminal struct {
 	Lignes int    `json:"lignes"`
 }
 
-// terminal sert GET /ws/terminal?port=<id>[&cols=n&rows=n] : la console
-// du port, partagée avec le hub. Seul le détenteur du clavier écrit.
+// terminal serves GET /ws/terminal?port=<id>[&cols=n&rows=n]: the port's
+// console, shared with the hub. Only the keyboard holder writes.
 func (a *appli) terminal(w http.ResponseWriter, r *http.Request, id local.Identite) {
 	q := r.URL.Query()
 	port := q.Get("port")
@@ -92,7 +92,7 @@ func (a *appli) terminal(w http.ResponseWriter, r *http.Request, id local.Identi
 		b, _ := json.Marshal(map[string]any{"t": "etat", "moi": moi, "texte": texte})
 		return ecrireWS(ctx, ws, websocket.MessageText, b)
 	}
-	// Sortie de l'équipement vers le navigateur.
+	// Device output to the browser.
 	go func() {
 		defer fin()
 		b := make([]byte, 4096)
@@ -109,7 +109,7 @@ func (a *appli) terminal(w http.ResponseWriter, r *http.Request, id local.Identi
 			}
 		}
 	}()
-	// Le clavier peut changer de main ailleurs (hub) : l'état suit.
+	// The keyboard can change hands elsewhere (hub): the state follows.
 	moi := term.Clavier()
 	if envoyerEtat(moi) != nil {
 		return
@@ -189,7 +189,7 @@ func ecrireWS(ctx context.Context, ws *websocket.Conn, typ websocket.MessageType
 	return ws.Write(ctx, typ, b)
 }
 
-// dimension lit un entier entre 1 et 1000, sinon defaut.
+// dimension reads an integer between 1 and 1000, otherwise defaut.
 func dimension(s string, defaut int) int {
 	n, err := strconv.Atoi(s)
 	if err != nil || n <= 0 || n > 1000 {

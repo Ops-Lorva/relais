@@ -16,7 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// fauxOutils note les lancements ; Suivre rend le canal lignes.
+// fauxOutils records the starts; Suivre returns the lignes channel.
 type fauxOutils struct {
 	mu      sync.Mutex
 	lances  []string
@@ -98,7 +98,7 @@ func TestOutilsSortieDirecte(t *testing.T) {
 		t.Fatalf("en-têtes %v", r.Header)
 	}
 	lu := bufio.NewReader(r.Body)
-	// Chaque ligne arrive aussitôt, l'outil tournant encore.
+	// Each line arrives at once, the tool still running.
 	for _, l := range []string{"64 bytes from 192.0.2.1: icmp_seq=1", "64 bytes from 192.0.2.1: icmp_seq=2"} {
 		envoye := make(chan struct{})
 		go func() { o.lignes <- l; close(envoye) }()
@@ -117,14 +117,14 @@ func TestOutilsSortieDirecte(t *testing.T) {
 	if w := demander(t, h, "GET", "/outils/flux/inconnu", nil, ""); w.Code != http.StatusNotFound {
 		t.Fatalf("%d", w.Code)
 	}
-	// Arrêter.
+	// Stop.
 	if w := poster(t, h, "/outils/arreter/p1", nil); w.Code != http.StatusSeeOther || len(o.arretes) != 1 {
 		t.Fatalf("%d %v", w.Code, o.arretes)
 	}
 }
 
-// TestDureesCaptureBornees : la page ne propose que des durées que l'agent
-// accepte (outils.DureeMaxCapture au plus).
+// TestDureesCaptureBornees: the page only offers durations the agent
+// accepts (outils.DureeMaxCapture at most).
 func TestDureesCaptureBornees(t *testing.T) {
 	for _, d := range dureesCapture {
 		if time.Duration(d)*time.Second > outils.DureeMaxCapture {
@@ -151,12 +151,12 @@ func TestCibleProposee(t *testing.T) {
 	f, o := fauxAvecOutils()
 	h := Nouveau(f, t.TempDir())
 	corps := demander(t, h, "GET", "/outils", nil, "").Body.String()
-	// Passerelle, voisin, hôtes du dernier scan ; réseaux du boîtier pour
-	// le scan ; interfaces pour la capture.
+	// Gateway, neighbour, hosts of the last scan; the box's networks for the
+	// scan; interfaces for the capture.
 	contient(t, corps, `<option value="192.0.2.1">`, `<option value="192.0.2.2">`, `<option value="192.0.2.50">`, `<option value="192.0.2.51">`,
 		`<option value="192.0.2.0/24">`, `<option value="eth0">`, `<option value="eth1">`,
 		`<option value="decouverte">`, `href="/fichiers/captures/eth0-1.pcapng"`)
-	// Saisie libre vérifiée : rien de lancé si elle ne l'est pas.
+	// Free input checked: nothing started if it does not pass.
 	for _, c := range []url.Values{
 		{"cible": {""}, "saisie": {"192.0.2.1; reboot"}},
 		{"cible": {""}, "saisie": {"-oG /tmp/x"}},
@@ -175,10 +175,10 @@ func TestCibleProposee(t *testing.T) {
 	if len(o.lances) != 0 {
 		t.Fatalf("lancés : %v", o.lances)
 	}
-	// La saisie, vérifiée, l'emporte sur la liste.
+	// The input, checked, wins over the list.
 	poster(t, h, "/outils/traceroute", url.Values{"cible": {"192.0.2.1"}, "saisie": {"sw1.example.test"}})
 	poster(t, h, "/outils/scan", url.Values{"profil": {"ports-courants"}, "cible": {"192.0.2.0/24"}})
-	// Capture : filtre libre vérifié par l'outil, proposé ensuite.
+	// Capture: free filter checked by the tool, offered afterwards.
 	if w := poster(t, h, "/outils/capture", url.Values{"interface": {"eth0"}, "duree": {"60"}, "filtre": {"port vingt-deux"}}); w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("filtre refusé : %d", w.Code)
 	}
@@ -192,7 +192,7 @@ func TestCibleProposee(t *testing.T) {
 		t.Fatalf("capture : %d", w.Code)
 	}
 	contient(t, demander(t, h, "GET", "/outils", nil, "").Body.String(), `<datalist id="filtres"><option value="port 22"></datalist>`)
-	// DNS : résultat affiché tout de suite.
+	// DNS: result displayed right away.
 	w := poster(t, h, "/outils/dns", url.Values{"nom": {"sw1.example.test"}, "cible": {"192.0.2.1"}})
 	if w.Code != http.StatusOK {
 		t.Fatalf("dns : %d", w.Code)
@@ -210,7 +210,7 @@ func TestActionsJournalisees(t *testing.T) {
 	f.Contenus = map[string]map[string][]byte{"captures": {"eth0-1.pcapng": []byte("x")}}
 	f.EtatBoitier.Ports = []agentproto.Port{{ID: "console1", Adaptateur: true}}
 	h := Nouveau(f, t.TempDir())
-	// Profil et Wi‑Fi : journalisés par le service lui-même (local).
+	// Profile and Wi‑Fi: logged by the service itself (local).
 	poster(t, h, "/reseau/activer", url.Values{"nom": {"atelier"}})
 	corps, typ := envoi(t, "notes.txt", []byte("x"))
 	demander(t, h, "POST", "/fichiers/echange", corps, typ)

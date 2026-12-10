@@ -34,7 +34,7 @@ func TestEnvoiFichier(t *testing.T) {
 	if string(f.Contenus["echange"]["config-sw1.txt"]) != "hostname sw1\n" {
 		t.Fatalf("contenus %v", f.Contenus)
 	}
-	// Un chemin dans le nom ne sort pas d'echange/.
+	// A path in the name does not leave echange/.
 	corps, typ = envoi(t, "../../etc/passwd", []byte("x"))
 	if w := demander(t, h, "POST", "/fichiers/echange", corps, typ); w.Code != http.StatusSeeOther {
 		t.Fatalf("%d", w.Code)
@@ -42,7 +42,7 @@ func TestEnvoiFichier(t *testing.T) {
 	if _, ok := f.Contenus["echange"]["passwd"]; !ok {
 		t.Fatalf("contenus %v", f.Contenus["echange"])
 	}
-	// Jamais d'écrasement.
+	// Never an overwrite.
 	corps, typ = envoi(t, "config-sw1.txt", []byte("autre"))
 	if w := demander(t, h, "POST", "/fichiers/echange", corps, typ); w.Code != http.StatusConflict {
 		t.Fatalf("%d", w.Code)
@@ -50,12 +50,12 @@ func TestEnvoiFichier(t *testing.T) {
 	if string(f.Contenus["echange"]["config-sw1.txt"]) != "hostname sw1\n" {
 		t.Fatal("fichier écrasé")
 	}
-	// Sans nom : refusé.
+	// Without a name: refused.
 	corps, typ = envoi(t, "", []byte("x"))
 	if w := demander(t, h, "POST", "/fichiers/echange", corps, typ); w.Code != http.StatusBadRequest {
 		t.Fatalf("%d", w.Code)
 	}
-	// La page liste le dépôt et propose l'envoi.
+	// The page lists the drop and offers the upload.
 	page := demander(t, h, "GET", "/fichiers", nil, "").Body.String()
 	contient(t, page, `href="/fichiers/echange/config-sw1.txt"`, `enctype="multipart/form-data"`, `action="/fichiers/echange"`)
 }
@@ -83,15 +83,15 @@ func TestTelechargementCapture(t *testing.T) {
 			t.Errorf("%s : %d", c, w.Code)
 		}
 	}
-	// Seul echange/ reçoit des fichiers.
+	// Only echange/ receives files.
 	corps, typ := envoi(t, "x.pcapng", []byte("x"))
 	if w := demander(t, h, "POST", "/fichiers/captures", corps, typ); w.Code != http.StatusMethodNotAllowed && w.Code != http.StatusNotFound {
 		t.Fatalf("%d", w.Code)
 	}
 }
 
-// TestLibelleDepots : le dossier depots reçoit ce que les équipements
-// écrivent en TFTP, pas les fichiers préparés par le hub.
+// TestLibelleDepots: the depots folder receives what devices write over
+// TFTP, not the files prepared by the hub.
 func TestLibelleDepots(t *testing.T) {
 	for langue, attendu := range map[string]string{"fr": "Dépôts des équipements", "en": "Device uploads", "es": "Subidas de los equipos"} {
 		if got := i18n.T(langue, "box.files.folder.depots"); got != attendu {

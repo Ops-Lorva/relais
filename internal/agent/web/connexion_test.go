@@ -15,7 +15,7 @@ func TestConnexionTechnicien(t *testing.T) {
 	f := fauxTest()
 	c := nouveauClient(t, Nouveau(f, t.TempDir()), "wifi")
 	c.langue = "fr"
-	// La liste des techniciens, puis le PIN.
+	// The list of technicians, then the PIN.
 	corps := c.get("/connexion").Body.String()
 	contient(t, corps, "Jeanne Dupont", "jdupont", `href="/connexion?identifiant=jdupont"`)
 	corps = c.get("/connexion?identifiant=jdupont").Body.String()
@@ -27,7 +27,7 @@ func TestConnexionTechnicien(t *testing.T) {
 	}
 	corps = c.get("/").Body.String()
 	contient(t, corps, "Jeanne Dupont", `action="/deconnexion"`, `href="/reseau"`)
-	// Une suite hors du boîtier est ignorée.
+	// A continuation outside the box is ignored.
 	c2 := nouveauClient(t, Nouveau(f, t.TempDir()), "wifi")
 	w = c2.post("/connexion", url.Values{"identifiant": {"jdupont"}, "pin": {"482193"}, "suite": {"//ailleurs.example.test/"}})
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" {
@@ -56,7 +56,7 @@ func TestRefusIndiscernable(t *testing.T) {
 	absent(t, b1, "inconnu", "000000")
 }
 
-// bloque refuse toute entrée : trop d'essais.
+// bloque refuses any entry: too many attempts.
 type bloque struct{ *local.Faux }
 
 func (bloque) EntrerTechnicien(string, string, string, string) (local.Identite, error) {
@@ -74,8 +74,9 @@ func TestBlocageAffiche(t *testing.T) {
 	}
 }
 
-// TestConnexionParCle : clé branchée, la page propose d'entrer avec ; la
-// session tient tant que la clé est là, puis le délai réglé sur le hub.
+// TestConnexionParCle: key plugged in, the page offers to enter with it;
+// the session holds as long as the key is there, then the delay set on
+// the hub.
 func TestConnexionParCle(t *testing.T) {
 	f := fauxTest()
 	a := nouvelleAppli(f, t.TempDir())
@@ -97,13 +98,13 @@ func TestConnexionParCle(t *testing.T) {
 	if !ouverte() {
 		t.Fatal("session non ouverte")
 	}
-	// Clé branchée : la session tient.
+	// Key plugged in: the session holds.
 	n = n.Add(10 * time.Minute)
 	a.sessions.regarderCle(true)
 	if !ouverte() {
 		t.Fatal("session fermée, clé branchée")
 	}
-	// Clé retirée, délai de 5 min : tient 4 min, plus après 6.
+	// Key removed, 5 min delay: holds at 4 min, no longer after 6.
 	f.ValeursReglages.CleDelai = 5
 	n = n.Add(4 * time.Minute)
 	a.sessions.regarderCle(false)
@@ -115,8 +116,8 @@ func TestConnexionParCle(t *testing.T) {
 		t.Fatal("session ouverte après le délai, sans regard")
 	}
 
-	// Délai nul : la clé doit rester branchée. Une session par PIN n'en
-	// dépend pas.
+	// Zero delay: the key must stay plugged in. A PIN session does not
+	// depend on it.
 	f.ValeursReglages.CleDelai = 0
 	c.post("/connexion/cle", url.Values{})
 	parPIN := nouveauClient(t, a.gestionnaire(), "wifi")

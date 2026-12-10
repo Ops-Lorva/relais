@@ -1,8 +1,8 @@
-// Exécution d'un script en direct : pour pre[data-flux], lit le flux
-// NDJSON (une étape, une ligne de sortie ou la fin par ligne), allume
-// les voyants de #etapes, ajoute la sortie, puis recharge la page à la
-// fin pour l'état final. Un formulaire [data-lecture] se recharge avec
-// ?connexion= quand la connexion change.
+// Live execution of a script: for pre[data-flux], reads the NDJSON
+// stream (one step, one output line or the end per line), lights up the
+// lights of #etapes, appends the output, then reloads the page at the
+// end for the final state. A [data-lecture] form reloads with
+// ?connexion= when the connection changes.
 (function () {
   var voyants = { ok: 'ok', ko: 'ko', encours: 'warn' };
 
@@ -52,8 +52,8 @@
     });
   }
 
-  // Formulaire [data-lecture] : les listes lues sur l'équipement suivent
-  // la connexion, la page se recharge avec ?connexion=.
+  // [data-lecture] form: the lists read from the device follow the
+  // connection, the page reloads with ?connexion=.
   function lecture(form) {
     form.addEventListener('change', function (ev) {
       var nom = ev.target && ev.target.name;

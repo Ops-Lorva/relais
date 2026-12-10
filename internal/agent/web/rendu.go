@@ -24,38 +24,37 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// Cookies des préférences locales : le thème est le seul réglage local,
-// avec la langue.
+// Cookies of the local preferences: the theme is the only local setting,
+// with the language.
 const (
 	cookieTheme  = "relais_theme"
 	cookieLangue = "relais_langue"
 )
 
-// themes sont les thèmes proposés : system suit le téléphone.
+// themes are the offered themes: system follows the phone.
 var themes = []string{"system", "light", "dark"}
 
-// Page est ce qu'un gestionnaire passe à afficher.
+// Page is what a handler passes for display.
 type Page struct {
-	Titre   string // clé de traduction
-	Nav     string // entrée active : client, hub, reglages, reseau…
+	Titre   string // translation key
+	Nav     string // active entry: client, hub, reglages, reseau…
 	Donnees any
-	// Message est un texte déjà traduit ; Erreur le marque comme un refus.
+	// Message is an already translated text; Erreur marks it as a refusal.
 	Message string
 	Erreur  bool
-	// Rafraichir recharge la page (ou Vers) toutes les n secondes (0 :
-	// jamais).
+	// Rafraichir reloads the page (or Vers) every n seconds (0: never).
 	Rafraichir int
 	Vers       string
-	Code       int // 0 vaut 200
+	Code       int // 0 means 200
 }
 
-// vue est la donnée passée aux gabarits.
+// vue is the data passed to the templates.
 type vue struct {
 	Page
 	Langue, Theme string
 	Langues       []string
 	Technicien    *local.Identite
-	Nom           string // nom du boîtier sur le hub
+	Nom           string // box name on the hub
 	Navigation    []entree
 }
 
@@ -64,7 +63,7 @@ type entree struct {
 	On           bool
 }
 
-// navigation : pages du mode client, puis pages technicien (tâche 11).
+// navigation: client-mode pages, then technician pages (task 11).
 var navigation = []struct {
 	Cle, URL, Libelle string
 	Technicien        bool
@@ -79,8 +78,8 @@ var navigation = []struct {
 	{"reglages", "/reglages", "box.nav.settings", false},
 }
 
-// pages porte, par langue, chaque gabarit de gabarits/ analysé avec
-// base.html : une page définit "contenu".
+// pages holds, per language, each template of gabarits/ parsed with
+// base.html: a page defines "contenu".
 var pages = analyser(gabarits)
 
 func analyser(fsys fs.FS) map[string]map[string]*template.Template {
@@ -108,13 +107,13 @@ func fonctions(langue string) template.FuncMap {
 		"t":      func(cle string, args ...any) string { return i18n.T(langue, cle, args...) },
 		"tn":     func(cle string, n int, args ...any) string { return i18n.TN(langue, cle, n, args...) },
 		"langue": func() string { return langue },
-		// statique : adresse versionnée d'un fichier statique (cache immuable).
+		// statique: versioned address of a static file (immutable cache).
 		"statique": statique.Adresse,
 	}
 }
 
-// langueDe rend la langue de la requête : cookie, sinon Accept-Language,
-// sinon anglais.
+// langueDe returns the request's language: cookie, otherwise
+// Accept-Language, otherwise English.
 func langueDe(r *http.Request) string {
 	if k, err := r.Cookie(cookieLangue); err == nil && slices.Contains(i18n.Langues, k.Value) {
 		return k.Value
@@ -129,9 +128,9 @@ func themeDe(r *http.Request) string {
 	return "system"
 }
 
-// t traduit dans la langue de la requête.
+// t translates into the request's language.
 
-// afficher rend la page nommée avec p.
+// afficher renders the named page with p.
 func (a *appli) afficher(w http.ResponseWriter, r *http.Request, page string, p Page) {
 	langue := langueDe(r)
 	g, ok := pages[langue][page]
@@ -163,12 +162,12 @@ func (a *appli) afficher(w http.ResponseWriter, r *http.Request, page string, p 
 	w.Write(b.Bytes())
 }
 
-// interdire répond 403 sans rien dire du boîtier.
+// interdire answers 403 without saying anything about the box.
 func interdire(w http.ResponseWriter) {
 	http.Error(w, http.StatusText(http.StatusForbidden), http.StatusForbidden)
 }
 
-// mauvaiseRequete répond 400.
+// mauvaiseRequete answers 400.
 func mauvaiseRequete(w http.ResponseWriter, r *http.Request, err error) {
 	http.Error(w, i18n.T(langueDe(r), "box.error.bad_request"), http.StatusBadRequest)
 	if err != nil {

@@ -18,13 +18,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// Session technicien : cookie HttpOnly, SameSite=Strict, 30 min
-// glissantes, liée à l'interface d'arrivée.
+// Technician session: HttpOnly cookie, SameSite=Strict, 30 min sliding,
+// tied to the arrival interface.
 const (
 	nomCookieSession = "relais_session"
 	dureeSession     = 30 * time.Minute
-	// attenteBlocage est proposée après « trop d'essais » : le premier
-	// blocage du jalon 2 dure 30 s, puis double.
+	// attenteBlocage is offered after "too many attempts": the first block
+	// of milestone 2 lasts 30 s, then doubles.
 	attenteBlocage = 30
 )
 
@@ -32,32 +32,31 @@ type session struct {
 	id     local.Identite
 	iface  string
 	expire time.Time
-	cle    bool // ouverte par clé de sécurité : tient à la présence de la clé
+	cle    bool // opened by security key: depends on the key's presence
 }
 
-// Surveillance de la clé de sécurité : regardée toutes les pasCle ; une
-// session ouverte par clé tolère margeCle de retard sur ce regard.
+// Watching the security key: checked every pasCle; a session opened by
+// key tolerates margeCle of lag on this check.
 const (
 	pasCle   = 2 * time.Second
 	margeCle = 2 * pasCle
 )
 
-// sessions sont les sessions ouvertes, en mémoire : un redémarrage de
-// l'agent demande de se reconnecter.
+// sessions are the open sessions, in memory: an agent restart requires
+// logging in again.
 type sessions struct {
 	mu         sync.Mutex
 	m          map[string]*session
 	maintenant func() time.Time
-	// cleVue : dernier moment où une clé de sécurité était branchée.
-	// delaiCle : temps qu'une session ouverte par clé tient après son
-	// retrait (réglage du hub).
+	// cleVue: last moment a security key was plugged in. delaiCle: time a
+	// session opened by key holds after the key is removed (hub setting).
 	cleVue   time.Time
 	delaiCle func() time.Duration
 }
 
-// surveillerCle note, jusqu'à la fin de ctx, les moments où une clé de
-// sécurité est branchée, et ferme les sessions ouvertes par clé dont la
-// clé est retirée depuis plus que le délai.
+// surveillerCle records, until the end of ctx, the moments a security key
+// is plugged in, and closes the sessions opened by key whose key has been
+// removed for longer than the delay.
 func (s *sessions) surveillerCle(ctx context.Context, branchee func() bool) {
 	tic := time.NewTicker(pasCle)
 	defer tic.Stop()
@@ -86,7 +85,8 @@ func (s *sessions) regarderCle(branchee bool) {
 	}
 }
 
-// cleRetiree dit si la clé est retirée depuis plus que le délai ; mu tenu.
+// cleRetiree says whether the key has been removed for longer than the
+// delay; mu held.
 func (s *sessions) cleRetiree(n time.Time) bool {
 	delai := time.Duration(0)
 	if s.delaiCle != nil {
@@ -99,8 +99,8 @@ func nouvellesSessions() *sessions {
 	return &sessions{m: map[string]*session{}, maintenant: time.Now}
 }
 
-// ouvrir ouvre une session pour id, arrivée par l'interface de r ; cle :
-// par clé de sécurité, elle se referme quand la clé est retirée.
+// ouvrir opens a session for id, arrived through r's interface; cle: by
+// security key, it closes again when the key is removed.
 func (s *sessions) ouvrir(w http.ResponseWriter, r *http.Request, id local.Identite, cle bool) error {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -122,7 +122,7 @@ func (s *sessions) ouvrir(w http.ResponseWriter, r *http.Request, id local.Ident
 	return nil
 }
 
-// lire rend l'identité de la session de r, et la prolonge de 30 min.
+// lire returns the identity of r's session, and extends it by 30 min.
 func (s *sessions) lire(r *http.Request) (local.Identite, bool) {
 	k, err := r.Cookie(nomCookieSession)
 	if err != nil {
@@ -146,7 +146,7 @@ func (s *sessions) lire(r *http.Request) (local.Identite, bool) {
 	return ss.id, true
 }
 
-// fermer ferme la session de r et efface son cookie.
+// fermer closes r's session and erases its cookie.
 func (s *sessions) fermer(w http.ResponseWriter, r *http.Request) {
 	if k, err := r.Cookie(nomCookieSession); err == nil {
 		s.mu.Lock()
@@ -162,15 +162,15 @@ func avecIdentite(ctx context.Context, id local.Identite) context.Context {
 	return context.WithValue(ctx, cleIdentite{}, id)
 }
 
-// identiteDe rend le technicien de la session de la requête, pour les
-// pages technicien.
+// identiteDe returns the technician of the request's session, for the
+// technician pages.
 func identiteDe(ctx context.Context) (local.Identite, bool) {
 	id, ok := ctx.Value(cleIdentite{}).(local.Identite)
 	return id, ok
 }
 
-// identiteOuClient rend le technicien de la session, ou l'identité d'une
-// action du mode client.
+// identiteOuClient returns the session's technician, or the identity of a
+// client-mode action.
 func identiteOuClient(r *http.Request) local.Identite {
 	if id, ok := identiteDe(r.Context()); ok {
 		return id
@@ -178,12 +178,12 @@ func identiteOuClient(r *http.Request) local.Identite {
 	return local.Identite{Origine: "web"}
 }
 
-// versConnexion renvoie à la connexion, puis à la page demandée.
+// versConnexion sends to login, then to the requested page.
 func versConnexion(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/connexion?suite="+url.QueryEscape(r.URL.Path), http.StatusSeeOther)
 }
 
-// exigerTechnicien sert h aux seules requêtes avec une session.
+// exigerTechnicien serves h only to requests with a session.
 func (a *appli) exigerTechnicien(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := identiteDe(r.Context()); !ok {
@@ -194,7 +194,7 @@ func (a *appli) exigerTechnicien(h http.Handler) http.Handler {
 	})
 }
 
-// suiteSure garde une suite interne au boîtier, « / » sinon.
+// suiteSure keeps a continuation internal to the box, "/" otherwise.
 func suiteSure(s string) string {
 	if !strings.HasPrefix(s, "/") || strings.HasPrefix(s, "//") || strings.HasPrefix(s, "/\\") || strings.HasPrefix(s, "/connexion") {
 		return "/"
@@ -202,13 +202,13 @@ func suiteSure(s string) string {
 	return s
 }
 
-// donneesConnexion sont celles de la page de connexion : la liste des
-// techniciens, ou le PIN de l'un d'eux.
+// donneesConnexion are those of the login page: the list of technicians,
+// or the PIN of one of them.
 type donneesConnexion struct {
 	Techniciens []techConnexion
 	Choisi      *techConnexion
 	Suite       string
-	Cle         bool // une clé de sécurité est branchée sur le boîtier
+	Cle         bool // a security key is plugged into the box
 }
 
 type techConnexion struct{ Identifiant, Nom string }
@@ -250,9 +250,9 @@ func (a *appli) pageConnexion(w http.ResponseWriter, r *http.Request) {
 	a.afficher(w, r, "connexion", Page{Titre: "box.login.title", Donnees: d})
 }
 
-// entrer vérifie identifiant et PIN. Tout refus a la même réponse : la
-// liste des techniciens et le même message, sans rien répéter de la
-// saisie.
+// entrer checks identifier and PIN. Every refusal has the same answer:
+// the list of technicians and the same message, without repeating
+// anything of the input.
 func (a *appli) entrer(w http.ResponseWriter, r *http.Request) {
 	suite := suiteSure(r.PostFormValue("suite"))
 	source, _, _ := net.SplitHostPort(r.RemoteAddr)
@@ -281,9 +281,9 @@ func (a *appli) entrer(w http.ResponseWriter, r *http.Request) {
 	a.afficher(w, r, "connexion", p)
 }
 
-// entrerParCle ouvre une session au technicien dont la clé de sécurité
-// est branchée sur le boîtier, une fois la clé touchée. La session tient
-// tant que la clé est là, puis le délai réglé sur le hub.
+// entrerParCle opens a session for the technician whose security key is
+// plugged into the box, once the key is touched. The session holds as
+// long as the key is there, then the delay set on the hub.
 func (a *appli) entrerParCle(w http.ResponseWriter, r *http.Request) {
 	suite := suiteSure(r.PostFormValue("suite"))
 	id, err := a.s.EntrerParCle(r.Context(), "web")

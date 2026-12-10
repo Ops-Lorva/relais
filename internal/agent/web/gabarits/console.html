@@ -5,7 +5,7 @@
 {{- range .Ports}}<a{{if eq .ID $choisi}} class="on"{{end}} href="/console?port={{.ID}}">{{or .Nom .ID}}</a>{{end -}}
 </div>
 {{- end}}
-{{- if .Port}}{{with .Port}}{{/* Barre dans l'état du cas courant, seul à la console : la main est à soi. */}}
+{{- if .Port}}{{with .Port}}{{/* Bar in the state of the common case, alone at the console: control is one's own. */}}
 <div class="termbar"><span>{{or .Nom .ID}}{{with .Vitesse}} · {{.}} bauds{{end}}</span><span class="hold"><span data-etat>{{t "box.console.keyboard.mine"}}</span><button class="btn" type="button" data-action="main" hidden>{{t "box.console.take"}}</button><button class="btn" type="button" data-action="rendre">{{t "box.console.release"}}</button><button class="btn" type="button" data-action="break">{{t "box.console.break"}}</button></span></div>
 <div class="term" data-terminal data-boitier="local" data-port="{{.ID}}" data-reconnect="{{t "box.console.reconnect"}}" data-closed="{{t "box.console.closed"}}"></div>{{end}}
 {{- else if not .Ports}}

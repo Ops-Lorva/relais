@@ -9,7 +9,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// dureePreference : un an pour le thème et la langue.
+// dureePreference: one year for the theme and the language.
 const dureePreference = 365 * 24 * time.Hour
 
 func monterReglages(mux *http.ServeMux, a *appli) {
@@ -24,14 +24,14 @@ func monterReglages(mux *http.ServeMux, a *appli) {
 
 type donneesReglages struct {
 	R agentproto.Reglages
-	// Installation : aucun réglage reçu du hub, les valeurs sont celles
-	// d'install.sh.
+	// Installation: no setting received from the hub, the values are those
+	// of install.sh.
 	Installation bool
 	Themes       []string
 }
 
-// pageReglages montre les réglages du hub en lecture seule (jamais le mot
-// de passe du Wi‑Fi), et le thème et la langue, seuls réglages locaux.
+// pageReglages shows the hub's settings read-only (never the Wi‑Fi
+// password), and the theme and language, the only local settings.
 func (a *appli) pageReglages(w http.ResponseWriter, r *http.Request) {
 	rg := a.s.Reglages()
 	rg.WifiMotDePasse = ""
@@ -39,7 +39,7 @@ func (a *appli) pageReglages(w http.ResponseWriter, r *http.Request) {
 		Donnees: donneesReglages{R: rg, Installation: rg.Version == 0, Themes: themes}})
 }
 
-// preference pose le cookie nom à valeur, prise dans permises.
+// preference sets cookie nom to valeur, taken from permises.
 func preference(w http.ResponseWriter, r *http.Request, nom, valeur string, permises []string) {
 	if !slices.Contains(permises, valeur) {
 		mauvaiseRequete(w, r, nil)

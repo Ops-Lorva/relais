@@ -18,23 +18,23 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 )
 
-// Ports de la page, remplacés en test.
+// Ports of the page, replaced in tests.
 var (
 	adresseHTTP  = ":80"
 	adresseHTTPS = ":443"
 )
 
-// Interfaces d'arrivée d'une requête.
+// Arrival interfaces of a request.
 const (
-	interfaceWifi = "wifi" // Wi‑Fi de gestion, en HTTP
-	interfaceEth0 = "eth0" // réseau du client, en HTTPS et en mode technicien
+	interfaceWifi = "wifi" // management Wi‑Fi, over HTTP
+	interfaceEth0 = "eth0" // client network, over HTTPS and in technician mode
 )
 
-// webReseauClient est la valeur du réglage web_reseau_client qui ouvre la
-// page sur eth0 ; toute autre valeur (non, vide) la ferme.
+// webReseauClient is the value of the web_reseau_client setting that
+// opens the page on eth0; any other value (no, empty) closes it.
 const webReseauClient = "technicien"
 
-// csp : aucun script en ligne, aucune page dans un cadre.
+// csp: no inline script, no page in a frame.
 const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
 	"frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
 
@@ -44,7 +44,7 @@ func avecInterface(ctx context.Context, iface string) context.Context {
 	return context.WithValue(ctx, cleInterface{}, iface)
 }
 
-// interfaceDe rend l'interface d'arrivée ; sans elle, le Wi‑Fi.
+// interfaceDe returns the arrival interface; without one, the Wi‑Fi.
 func interfaceDe(ctx context.Context) string {
 	if i, ok := ctx.Value(cleInterface{}).(string); ok {
 		return i
@@ -52,10 +52,11 @@ func interfaceDe(ctx context.Context) string {
 	return interfaceWifi
 }
 
-// Servir sert la page jusqu'à la fin de ctx : :80 sur les adresses wifi()
-// (Wi‑Fi de gestion), :443 en HTTPS et :80 redirigé sur les adresses
-// eth0(), selon le réglage web_reseau_client. Les adresses sont relues à
-// chaque requête ; sans certificat (web/cert.pem), eth0 n'est pas servi.
+// Servir serves the page until the end of ctx: :80 on the wifi()
+// addresses (management Wi‑Fi), :443 over HTTPS and :80 redirected on the
+// eth0() addresses, according to the web_reseau_client setting. The
+// addresses are reread at each request; without a certificate
+// (web/cert.pem), eth0 is not served.
 func Servir(ctx context.Context, s local.Service, dossier string, wifi, eth0 func() []netip.Addr) error {
 	a := nouvelleAppli(s, dossier)
 	go a.sessions.surveillerCle(ctx, s.CleBranchee)
@@ -84,8 +85,8 @@ func Servir(ctx context.Context, s local.Service, dossier string, wifi, eth0 fun
 			erreurs <- err
 		}()
 	}
-	// Un port pris n'arrête pas l'autre : le service journalise l'erreur
-	// quand tous sont tombés.
+	// A taken port does not stop the other one: the service logs the error
+	// when all have fallen.
 	var errs []error
 	for len(errs) < len(serveurs) {
 		select {
@@ -106,7 +107,8 @@ func Servir(ctx context.Context, s local.Service, dossier string, wifi, eth0 fun
 	return errors.Join(errs...)
 }
 
-// adresseLocale rend l'adresse locale par laquelle la requête est arrivée.
+// adresseLocale returns the local address through which the request
+// arrived.
 func adresseLocale(r *http.Request) (netip.Addr, bool) {
 	a, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
 	if !ok {
@@ -123,11 +125,11 @@ func parmi(a netip.Addr, l func() []netip.Addr) bool {
 	return l != nil && slices.ContainsFunc(l(), func(b netip.Addr) bool { return b.Unmap() == a })
 }
 
-// eth0Ouvert dit si le réglage du hub ouvre la page sur eth0.
+// eth0Ouvert says whether the hub's setting opens the page on eth0.
 func (a *appli) eth0Ouvert() bool { return a.s.Reglages().WebReseauClient == webReseauClient }
 
-// aiguillerHTTP sert :80 : le Wi‑Fi de gestion, une redirection vers
-// HTTPS sur eth0 si le réglage l'ouvre, rien ailleurs.
+// aiguillerHTTP serves :80: the management Wi‑Fi, a redirect to HTTPS on
+// eth0 if the setting opens it, nothing elsewhere.
 func (a *appli) aiguillerHTTP(h http.Handler, wifi, eth0 func() []netip.Addr) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip, ok := adresseLocale(r)
@@ -135,8 +137,8 @@ func (a *appli) aiguillerHTTP(h http.Handler, wifi, eth0 func() []netip.Addr) ht
 		case ok && parmi(ip, wifi):
 			h.ServeHTTP(w, r.WithContext(avecInterface(r.Context(), interfaceWifi)))
 		case ok && parmi(ip, eth0) && a.eth0Ouvert():
-			// L'adresse locale, jamais l'en-tête Host, pour ne rediriger
-			// que vers le boîtier.
+			// The local address, never the Host header, so as to redirect only to
+			// the box.
 			u := url.URL{Scheme: "https", Host: hoteURL(ip), Path: r.URL.Path, RawQuery: r.URL.RawQuery}
 			http.Redirect(w, r, u.String(), http.StatusPermanentRedirect)
 		default:
@@ -145,7 +147,7 @@ func (a *appli) aiguillerHTTP(h http.Handler, wifi, eth0 func() []netip.Addr) ht
 	})
 }
 
-// aiguillerHTTPS sert :443 sur eth0 si le réglage l'ouvre.
+// aiguillerHTTPS serves :443 on eth0 if the setting opens it.
 func (a *appli) aiguillerHTTPS(h http.Handler, eth0 func() []netip.Addr) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip, ok := adresseLocale(r)
@@ -164,17 +166,17 @@ func hoteURL(ip netip.Addr) string {
 	return ip.String()
 }
 
-// entetes pose les en-têtes de sécurité, refuse un POST venu d'un autre
-// site et interdit le cache hors des fichiers statiques.
+// entetes sets the security headers, refuses a POST coming from another
+// site and forbids caching outside the static files.
 func (a *appli) entetes(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		en := w.Header()
 		en.Set("Content-Security-Policy", csp)
 		en.Set("X-Frame-Options", "DENY")
 		en.Set("X-Content-Type-Options", "nosniff")
-		// same-origin, pas no-referrer : servie en http sur une IP, la page
-		// n'a pas Sec-Fetch-Site et no-referrer ferait envoyer Origin: null
-		// à ses propres formulaires. Rien ne part vers l'extérieur.
+		// same-origin, not no-referrer: served over http on an IP, the page has
+		// no Sec-Fetch-Site and no-referrer would make it send Origin: null to
+		// its own forms. Nothing goes out.
 		en.Set("Referrer-Policy", "same-origin")
 		if !strings.HasPrefix(r.URL.Path, "/static/") {
 			en.Set("Cache-Control", "no-store")
@@ -187,9 +189,10 @@ func (a *appli) entetes(h http.Handler) http.Handler {
 	})
 }
 
-// memeOrigine dit si une requête qui modifie vient de la page elle-même :
-// Sec-Fetch-Site, sinon Origin, comparé à l'hôte demandé. Origin: null
-// (cadre en bac à sable, redirection depuis ailleurs) est refusé.
+// memeOrigine says whether a modifying request comes from the page
+// itself: Sec-Fetch-Site, otherwise Origin, compared with the requested
+// host. Origin: null (sandboxed frame, redirect from elsewhere) is
+// refused.
 func memeOrigine(r *http.Request) bool {
 	if s := r.Header.Get("Sec-Fetch-Site"); s != "" {
 		return s == "same-origin" || s == "none"
@@ -202,9 +205,9 @@ func memeOrigine(r *http.Request) bool {
 	return err == nil && u.Host == r.Host
 }
 
-// avecSession porte l'identité du technicien de la session dans le
-// contexte. Sur eth0, seules la connexion et les fichiers statiques se
-// passent de session : le mode client n'y est pas servi.
+// avecSession carries the identity of the session's technician in the
+// context. On eth0, only the login and the static files do without a
+// session: client mode is not served there.
 func (a *appli) avecSession(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, ok := a.sessions.lire(r)
@@ -218,8 +221,9 @@ func (a *appli) avecSession(h http.Handler) http.Handler {
 	})
 }
 
-// certificat garde le certificat de la page (web/cert.pem, web/cle.pem,
-// tirés par relais-agent etiquette --certificat), relu tant qu'il manque.
+// certificat keeps the page's certificate (web/cert.pem, web/cle.pem,
+// drawn by relais-agent etiquette --certificat), reread as long as it is
+// missing.
 type certificat struct {
 	mu   sync.Mutex
 	cert *tls.Certificate

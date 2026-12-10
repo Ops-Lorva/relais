@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// entrer fait entrer jdupont et rend le client.
+// entrer logs jdupont in and returns the client.
 func entrer(t *testing.T, c *client) {
 	t.Helper()
 	w := c.post("/connexion", url.Values{"identifiant": {"jdupont"}, "pin": {"482193"}})
@@ -32,8 +32,7 @@ func TestPagesTechnicienSansSession(t *testing.T) {
 	if w := c.post("/reseau", url.Values{}); w.Code != http.StatusSeeOther {
 		t.Fatalf("POST : %d", w.Code)
 	}
-	// Avec une session, la page technicien n'est plus renvoyée à la
-	// connexion.
+	// With a session, the technician page is no longer sent back to login.
 	entrer(t, c)
 	if w := c.get("/reseau"); w.Code == http.StatusSeeOther {
 		t.Fatalf("avec session : %d %q", w.Code, w.Header().Get("Location"))
@@ -46,7 +45,7 @@ func TestSessionExpire(t *testing.T) {
 	a.sessions.maintenant = func() time.Time { return maintenant }
 	c := nouveauClient(t, a.gestionnaire(), "wifi")
 	entrer(t, c)
-	// Glissante : une page vue à 25 min repousse l'échéance.
+	// Sliding: a page viewed at 25 min pushes back the deadline.
 	maintenant = maintenant.Add(25 * time.Minute)
 	if w := c.get("/reseau"); w.Code == http.StatusSeeOther {
 		t.Fatal("expirée trop tôt")

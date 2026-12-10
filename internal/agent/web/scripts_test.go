@@ -23,16 +23,16 @@ import (
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
-// fauxMoteur est un moteur de scripts de test : il rend toute sa liste,
-// même en mode client (le filtre de la page est ainsi éprouvé seul), note
-// les demandes et rejoue etapes puis lignes à chaque suivi.
+// fauxMoteur is a test scripts engine: it returns its whole list, even in
+// client mode (the page's filter is thus tested alone), records the
+// requests and replays etapes then lignes at each follow-up.
 type fauxMoteur struct {
 	mu        sync.Mutex
 	liste     []scripts.Script
 	demandes  []scripts.Demande
 	annulees  []string
-	deposes   []string // identifiant : contenu
-	acceptees []string // identifiant : empreinte
+	deposes   []string // identifier: content
+	acceptees []string // identifier: fingerprint
 	cles      []scripts.Cle
 	etapes    []agentproto.ExecutionEtat
 	lignes    []string
@@ -48,7 +48,7 @@ func (f *fauxMoteur) Lister(bool) []scripts.Script { return f.liste }
 func (f *fauxMoteur) Lancer(_ context.Context, d scripts.Demande) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	// La page efface les secrets une fois le lancement rendu : copie.
+	// The page erases the secrets once the start has returned: copy.
 	d.Secrets = maps.Clone(d.Secrets)
 	f.demandes = append(f.demandes, d)
 	return "l-1", nil
@@ -113,9 +113,8 @@ func (f *fauxMoteur) lances() []scripts.Demande {
 	return append([]scripts.Demande(nil), f.demandes...)
 }
 
-// Scripts de test : deux permis en mode client (diagnostic, état des
-// ports), quatre non (public technicien, local, identifiant, mot de
-// passe).
+// Test scripts: two allowed in client mode (diagnosis, port status), four
+// not (technician audience, local, credential, password).
 var (
 	scriptDiagnostic = scripts.Script{Slug: "diagnostic", Version: "1.0", Nom: "Diagnostic", Public: "client",
 		Manifeste: manifeste.Manifeste{Nom: "Diagnostic", Public: "client", Besoin: []string{"console"},
@@ -145,8 +144,8 @@ func fauxAvecScripts() (*local.Faux, *fauxMoteur) {
 	return f, m
 }
 
-// TestLienScriptsNavigation : la navigation locale mène aux scripts, en
-// mode client comme en technicien.
+// TestLienScriptsNavigation: the local navigation leads to the scripts,
+// in client mode as in technician mode.
 func TestLienScriptsNavigation(t *testing.T) {
 	f, _ := fauxAvecScripts()
 	h := Nouveau(f, t.TempDir())
@@ -157,9 +156,9 @@ func TestLienScriptsNavigation(t *testing.T) {
 	contient(t, demander(t, h, "GET", "/scripts", nil, "").Body.String(), `class="on" aria-current="page" href="/scripts"`)
 }
 
-// TestClientFiltre : en mode client, seuls les scripts publiés « client »
-// sans fichier, identifiant ni mot de passe sont proposés et lançables ;
-// les étapes s'affichent en voyants, jamais la sortie brute.
+// TestClientFiltre: in client mode, only the scripts published "client"
+// without a file, credential or password are offered and can be started;
+// the steps are displayed as lights, never the raw output.
 func TestClientFiltre(t *testing.T) {
 	f, m := fauxAvecScripts()
 	m.etapes = []agentproto.ExecutionEtat{{ID: "l-1", Etape: 1, Statut: "ok", Message: "console lue"}}
@@ -174,7 +173,8 @@ func TestClientFiltre(t *testing.T) {
 	absent(t, corps, "Ajouter un VLAN", "Récupérer la config", "Réinitialiser", "Script maison",
 		`action="/scripts/deposer"`, "/scripts/cles")
 
-	// Un script non permis n'est ni affiché ni lancé, même posté à la main.
+	// A script not allowed is neither displayed nor started, even posted by
+	// hand.
 	for _, chemin := range []string{"/scripts/lancer/vlan-ajout/1.0", "/scripts/lancer/recuperer-config/1.2",
 		"/scripts/lancer/reinit/1.0", "/scripts/lancer/maison/0.1?local=1", "/scripts/lancer/inconnu/1.0"} {
 		if w := c.get(chemin); w.Code != http.StatusNotFound {
@@ -188,7 +188,7 @@ func TestClientFiltre(t *testing.T) {
 		t.Fatalf("lancés : %+v", l)
 	}
 
-	// Un script permis : gros bouton, lancé en mode client.
+	// An allowed script: big button, started in client mode.
 	contient(t, c.get("/scripts/lancer/diagnostic/1.0").Body.String(), `class="btn pri gros"`, "Lire la console")
 	w := c.post("/scripts/lancer/diagnostic/1.0", url.Values{})
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/scripts/execution/l-1" {
@@ -199,7 +199,7 @@ func TestClientFiltre(t *testing.T) {
 		l[0].Connexion != "console:console1" {
 		t.Fatalf("demande : %+v", l)
 	}
-	// Exécution : voyants, rafraîchis, sans sortie.
+	// Execution: lights, refreshed, without output.
 	var page string
 	for range 50 {
 		page = c.get("/scripts/execution/l-1").Body.String()
@@ -210,20 +210,20 @@ func TestClientFiltre(t *testing.T) {
 	}
 	contient(t, page, "Lire la console", "Analyser", `class="dot ok"`, `class="dot off"`, "Terminé")
 	absent(t, page, "show version", "Cisco IOS", "console lue", "/scripts/flux/", "/scripts/annuler/")
-	// Ni flux ni annulation sans session.
+	// Neither stream nor cancellation without a session.
 	if w := c.get("/scripts/flux/l-1"); w.Code != http.StatusSeeOther {
 		t.Fatalf("flux client : %d", w.Code)
 	}
-	// Une exécution inconnue ou lancée par un technicien n'est pas montrée au client.
+	// An unknown execution or one started by a technician is not shown to the client.
 	m.hist = []agentproto.ExecutionLocale{{ID: "l-9", Slug: "vlan-ajout", Version: "1.0", Lignes: []string{"secret de config"}}}
 	if w := c.get("/scripts/execution/l-9"); w.Code != http.StatusNotFound {
 		t.Fatalf("exécution technicien vue en client : %d", w.Code)
 	}
 }
 
-// TestExecutionLocale : un technicien lance un script depuis la page ;
-// étapes et sortie arrivent en direct, l'exécution peut être annulée, et
-// l'action est journalisée.
+// TestExecutionLocale: a technician starts a script from the page; steps
+// and output arrive live, the execution can be cancelled, and the action
+// is logged.
 func TestExecutionLocale(t *testing.T) {
 	f, m := fauxAvecScripts()
 	m.etapes = []agentproto.ExecutionEtat{{ID: "l-1", Etape: 1, Statut: "ok", Message: "VLAN créé"}}
@@ -235,10 +235,10 @@ func TestExecutionLocale(t *testing.T) {
 	corps := demander(t, h, "GET", "/scripts", nil, "").Body.String()
 	contient(t, corps, "Ajouter un VLAN", "Script maison", "local, non signé", `href="/scripts/lancer/maison/0.1?local=1"`,
 		"Récupérer la config", `action="/scripts/deposer"`)
-	// Formulaire : champs du manifeste, connexion par port ou adresse.
+	// Form: manifest fields, connection by port or address.
 	corps = demander(t, h, "GET", "/scripts/lancer/vlan-ajout/1.0", nil, "").Body.String()
 	contient(t, corps, `name="vlan"`, `name="_connexion"`, `value="console:console1"`, `value="ssh:192.0.2.2"`, `name="_connexion__libre"`)
-	// Erreur de saisie : rien de lancé, valeur réaffichée.
+	// Input error: nothing started, value redisplayed.
 	w := poster(t, h, "/scripts/lancer/vlan-ajout/1.0", url.Values{"vlan": {"5000"}, "_connexion": {"ssh:192.0.2.2"}})
 	if w.Code != http.StatusUnprocessableEntity || len(m.lances()) != 0 {
 		t.Fatalf("VLAN 5000 : %d %v", w.Code, m.lances())
@@ -257,7 +257,7 @@ func TestExecutionLocale(t *testing.T) {
 	if j := f.Journaux(); len(j) != 1 || j[0] != "alice scripts.lancer vlan-ajout 1.0" {
 		t.Fatalf("journal : %v", j)
 	}
-	// Script local : lancé comme local.
+	// Local script: started as local.
 	if w := poster(t, h, "/scripts/lancer/maison/0.1?local=1", url.Values{}); w.Code != http.StatusSeeOther {
 		t.Fatalf("local : %d", w.Code)
 	}
@@ -265,7 +265,7 @@ func TestExecutionLocale(t *testing.T) {
 		t.Fatalf("local : %+v", l)
 	}
 
-	// Page d'exécution : voyants, sortie en direct, annulation.
+	// Execution page: lights, live output, cancellation.
 	contient(t, demander(t, h, "GET", "/scripts/execution/l-1", nil, "").Body.String(),
 		`data-flux="/scripts/flux/l-1"`, `/scripts/scripts.js`, `action="/scripts/annuler/l-1"`)
 	srv := serveurTechnicien(t, h)
@@ -294,13 +294,13 @@ func TestExecutionLocale(t *testing.T) {
 	if w := poster(t, h, "/scripts/annuler/l-1", nil); w.Code != http.StatusSeeOther || len(m.annulees) != 1 {
 		t.Fatalf("annuler : %d %v", w.Code, m.annulees)
 	}
-	// Finie, elle apparaît dans l'historique avec sa sortie.
+	// Finished, it appears in the history with its output.
 	m.hist = []agentproto.ExecutionLocale{{ID: "l-7", Slug: "vlan-ajout", Version: "1.0", Technicien: "alice", Origine: "ssh",
 		Etapes: []agentproto.ExecutionEtat{{Etape: 1, Statut: "ko", Message: "refusé"}}, Lignes: []string{"% Invalid input"}, Code: 1,
 		DerniereErreur: "% Invalid input", Debut: 1796227000, Fin: 1796227005}}
 	contient(t, demander(t, h, "GET", "/scripts", nil, "").Body.String(), `href="/scripts/execution/l-7"`)
 	contient(t, demander(t, h, "GET", "/scripts/execution/l-7", nil, "").Body.String(), "% Invalid input", `class="dot ko"`, "refusé")
-	// Arrêtée par duree_max : le motif, pas « Terminated » une seconde fois.
+	// Stopped by duree_max: the reason, not "Terminated" a second time.
 	m.hist = append(m.hist, agentproto.ExecutionLocale{ID: "l-8", Slug: "vlan-ajout", Version: "1.0", Technicien: "alice", Origine: "ssh",
 		Lignes: []string{"Terminated"}, Code: agentproto.CodeDureeMax, DerniereErreur: "Terminated", Debut: 1796227000, Fin: 1796228800})
 	corps = demander(t, h, "GET", "/scripts/execution/l-8", nil, "").Body.String()
@@ -310,8 +310,8 @@ func TestExecutionLocale(t *testing.T) {
 	}
 }
 
-// TestDepotScriptLocal : un technicien dépose un script (.zip) ; sans
-// session, rien n'est déposé.
+// TestDepotScriptLocal: a technician uploads a script (.zip); without a
+// session, nothing is uploaded.
 func TestDepotScriptLocal(t *testing.T) {
 	f, m := fauxAvecScripts()
 	h := Nouveau(f, t.TempDir())
@@ -334,7 +334,7 @@ func TestDepotScriptLocal(t *testing.T) {
 	if j := f.Journaux(); len(j) != 1 || j[0] != "alice scripts.deposer maison 0.1" {
 		t.Fatalf("journal : %v", j)
 	}
-	// Sans session : vers la connexion, rien de déposé.
+	// Without a session: to login, nothing uploaded.
 	corps, typ = zip("autre.zip")
 	req := httptest.NewRequest("POST", "/scripts/deposer", corps)
 	req.Header.Set("Content-Type", typ)
@@ -345,8 +345,8 @@ func TestDepotScriptLocal(t *testing.T) {
 	}
 }
 
-// TestAccepterCle : la page montre les clés en attente avec leur
-// empreinte SHA256 ; le technicien l'accepte, le client ne la voit pas.
+// TestAccepterCle: the page shows the pending keys with their SHA256
+// fingerprint; the technician accepts it, the client does not see it.
 func TestAccepterCle(t *testing.T) {
 	f, m := fauxAvecScripts()
 	m.cles = []scripts.Cle{{ID: "a1b2c3d4e5f60718", Empreinte: "SHA256:q1w2e3r4t5y6u7i8o9p0", Publique: "AAAA", Recue: 1796227000}}
@@ -363,8 +363,8 @@ func TestAccepterCle(t *testing.T) {
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("accepter : %d", w.Code)
 	}
-	// Accepter ici ne vaut pas pour les mises à jour de l'agent : la page
-	// donne la commande root à lancer aussi (red team J5).
+	// Accepting here does not count for the agent's updates: the page also
+	// gives the root command to run (red team J5).
 	contient(t, demander(t, h, "GET", w.Header().Get("Location"), nil, "").Body.String(), "Clé acceptée",
 		"sudo relais-agent maj accepter SHA256:q1w2e3r4t5y6u7i8o9p0")
 	if len(m.acceptees) != 1 || m.acceptees[0] != "alice : SHA256:q1w2e3r4t5y6u7i8o9p0" {
@@ -373,7 +373,7 @@ func TestAccepterCle(t *testing.T) {
 	if j := f.Journaux(); len(j) != 1 || j[0] != "alice scripts.accepter_cle SHA256:q1w2e3r4t5y6u7i8o9p0" {
 		t.Fatalf("journal : %v", j)
 	}
-	// Mode client : ni la page ni l'acceptation.
+	// Client mode: neither the page nor the acceptance.
 	c := nouveauClient(t, h, "wifi")
 	absent(t, c.get("/scripts").Body.String(), "SHA256:", "/scripts/cles")
 	if w := c.get("/scripts/cles"); w.Code != http.StatusSeeOther {
@@ -384,9 +384,9 @@ func TestAccepterCle(t *testing.T) {
 	}
 }
 
-// TestIdentifiantSaisiNonGarde : hors du hub, l'identifiant se saisit à
-// la main (mot de passe masqué) ; il part dans les secrets, jamais dans
-// les paramètres, n'est jamais réaffiché ni gardé par la page.
+// TestIdentifiantSaisiNonGarde: outside the hub, the credential is typed
+// by hand (masked password); it goes into the secrets, never into the
+// parameters, is never redisplayed nor kept by the page.
 func TestIdentifiantSaisiNonGarde(t *testing.T) {
 	f, m := fauxAvecScripts()
 	h := Nouveau(f, t.TempDir())
@@ -395,14 +395,14 @@ func TestIdentifiantSaisiNonGarde(t *testing.T) {
 		`name="_destination"`, `value="site" checked`, `value="bibliotheque"`, `value="aucune"`)
 	absent(t, corps, `value="dossier:`)
 
-	// Erreur (connexion invalide) : ni l'utilisateur ni les mots de passe ne reviennent.
+	// Error (invalid connection): neither the user nor the passwords come back.
 	w := poster(t, h, "/scripts/lancer/recuperer-config/1.2", url.Values{"_connexion__libre": {"pas-une-adresse"},
 		"acces__user": {"admin-sw"}, "acces__pass": {"Pa55-tres-secret"}, "acces__enable": {"En4ble-secret"}, "_destination": {"site"}})
 	if w.Code != http.StatusUnprocessableEntity || len(m.lances()) != 0 {
 		t.Fatalf("connexion invalide : %d %v", w.Code, m.lances())
 	}
 	absent(t, w.Body.String(), "admin-sw", "Pa55-tres-secret", "En4ble-secret")
-	// Identifiant requis.
+	// Credential required.
 	if w := poster(t, h, "/scripts/lancer/recuperer-config/1.2", url.Values{"_connexion": {"console:console1"}}); w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("sans identifiant : %d", w.Code)
 	}
@@ -426,7 +426,7 @@ func TestIdentifiantSaisiNonGarde(t *testing.T) {
 			t.Fatalf("identifiant dans les paramètres : %v", d.Params)
 		}
 	}
-	// Mot de passe d'un paramètre : secret aussi, jamais réaffiché.
+	// A parameter's password: secret too, never redisplayed.
 	w = poster(t, h, "/scripts/lancer/reinit/1.0", url.Values{"nouveau": {"Mdp-du-champ"}})
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("nom manquant : %d", w.Code)
@@ -437,13 +437,13 @@ func TestIdentifiantSaisiNonGarde(t *testing.T) {
 	if len(l) != 2 || l[1].Secrets["RELAIS_PARAM_NOUVEAU"] != "Mdp-du-champ" || l[1].Params["nouveau"] != "" || l[1].Params["nom"] != "sw1" {
 		t.Fatalf("mot de passe : %+v", l[1])
 	}
-	// Rien n'est resté dans la page : ni formulaire, ni liste, ni exécution.
+	// Nothing stayed in the page: neither form, nor list, nor execution.
 	for _, p := range []string{"/scripts", "/scripts/lancer/recuperer-config/1.2", "/scripts/execution/l-1"} {
 		absent(t, demander(t, h, "GET", p, nil, "").Body.String(), "admin-sw", "Pa55-tres-secret", "En4ble-secret", "Mdp-du-champ")
 	}
 }
 
-// moteurLecteur est un faux moteur qui garde une lecture d'inventaire.
+// moteurLecteur is a fake engine that keeps an inventory read.
 type moteurLecteur struct {
 	*fauxMoteur
 	lues map[string]scripts.Lecture
@@ -463,10 +463,10 @@ var (
 		Manifeste: manifeste.Manifeste{Nom: "Inventaire", Public: "technicien", Besoin: []string{"equipement"}, Roles: []string{manifeste.RoleInventaire}}}
 )
 
-// TestHorsLigneDerniereLecture : la page locale propose les interfaces et
-// VLAN de la dernière lecture d'inventaire gardée par le boîtier pour la
-// connexion choisie, sans le hub ; au-delà de 15 min, « Relire » relance
-// l'inventaire sur cette connexion et revient au formulaire.
+// TestHorsLigneDerniereLecture: the local page offers the interfaces and
+// VLANs of the last inventory read kept by the box for the chosen
+// connection, without the hub; beyond 15 min, "Relire" runs the inventory
+// again on this connection and comes back to the form.
 func TestHorsLigneDerniereLecture(t *testing.T) {
 	f, fm := fauxAvecScripts()
 	fm.liste = append(fm.liste, scriptPoE, scriptInventaire)
@@ -489,7 +489,7 @@ func TestHorsLigneDerniereLecture(t *testing.T) {
 		t.Fatalf("demande %+v", l)
 	}
 
-	// Lecture ancienne : « Relire » lance l'inventaire sur la connexion.
+	// Old read: "Relire" starts the inventory on the connection.
 	l := m.lues["console:console1"]
 	l.Le = time.Now().Add(-20 * time.Minute)
 	m.lues["console:console1"] = l
@@ -504,19 +504,19 @@ func TestHorsLigneDerniereLecture(t *testing.T) {
 		t.Fatalf("relecture %+v", d)
 	}
 	contient(t, demander(t, h, "GET", "/scripts/lancer/poe/1.0?connexion=console:console1&relecture=l-1", nil, "").Body.String(), `href="/scripts/execution/l-1"`)
-	// Connexion hors de la liste : rien.
+	// Connection outside the list: nothing.
 	if w := poster(t, h, "/scripts/relire/poe/1.0", url.Values{"connexion": {"console:console9"}}); w.Code != http.StatusUnprocessableEntity {
 		t.Errorf("connexion inconnue : %d", w.Code)
 	}
-	// Jamais lue : liste vide et « Relire ».
+	// Never read: empty list and "Relire".
 	corps = demander(t, h, "GET", "/scripts/lancer/poe/1.0?connexion=ssh:192.0.2.9", nil, "").Body.String()
 	absent(t, corps, "Caméra hall")
 	contient(t, corps, `name="connexion" value="ssh:192.0.2.9"`)
 }
 
-// TestInterfaceDuBoitierPageLocale : un paramètre « interface du boîtier »
-// se choisit dans les interfaces du boîtier (« Toutes » pour vide), validé
-// contre elles ; sans interface connue, la saisie libre d'avant.
+// TestInterfaceDuBoitierPageLocale: a "box interface" parameter is chosen
+// from the box's interfaces ("Toutes" for empty), validated against them;
+// without a known interface, the former free input.
 func TestInterfaceDuBoitierPageLocale(t *testing.T) {
 	f, m := fauxAvecScripts()
 	m.liste = append(m.liste, scripts.Script{Slug: "decouverte", Version: "1.0", Nom: "Découverte", Public: "technicien",

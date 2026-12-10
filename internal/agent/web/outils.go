@@ -16,22 +16,22 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// Choix proposés par les formulaires des outils.
+// Choices offered by the tools' forms.
 var (
-	dureesCapture = []int{30, 60, 300, 900} // secondes, outils.DureeMaxCapture au plus
+	dureesCapture = []int{30, 60, 300, 900} // seconds, outils.DureeMaxCapture at most
 	profilsScan   = []string{"decouverte", "ports-courants", "ssh-telnet"}
 )
 
 const (
-	tailleCapture  = 100 << 20 // octets, au plus par capture
+	tailleCapture  = 100 << 20 // bytes, at most per capture
 	pingsParEssai  = 4
 	filtresRetenus = 8
 )
 
-// nomHote : nom DNS saisi, jamais lu comme une option d'outil.
+// nomHote: DNS name typed, never read as a tool option.
 var nomHote = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,62}\.)*[a-zA-Z0-9-]{1,63}\.?$`)
 
-// pageOutils tient les filtres de capture récents, proposés ensuite.
+// pageOutils holds the recent capture filters, offered afterwards.
 type pageOutils struct {
 	a *appli
 
@@ -52,21 +52,21 @@ func monterOutils(mux *http.ServeMux, a *appli) {
 	mux.HandleFunc("POST /outils/arreter/{id}", technicien(o.arreter))
 }
 
-// donneesOutils : page Outils.
+// donneesOutils: Tools page.
 type donneesOutils struct {
 	Interfaces []string
 	Durees     []int
 	Filtres    []string
 	Profils    []string
-	Reseaux    []string // réseaux du boîtier, cibles de scan
-	Cibles     []cible  // passerelle, voisins, hôtes du dernier scan
+	Reseaux    []string // the box's networks, scan targets
+	Cibles     []cible  // gateway, neighbours, hosts of the last scan
 	Resultats  []resultatListe
-	DNS        *outils.Resultat // résolution tout juste faite
-	Suivi      string           // ID suivi en direct
-	Simples    []string         // outils à une cible : ping, traceroute
+	DNS        *outils.Resultat // resolution just done
+	Suivi      string           // ID followed live
+	Simples    []string         // single-target tools: ping, traceroute
 }
 
-// resultatListe est un résultat récent, heure lisible.
+// resultatListe is a recent result, readable time.
 type resultatListe struct {
 	outils.Resultat
 	Debut string
@@ -101,7 +101,7 @@ func (o *pageOutils) donnees() donneesOutils {
 	if e.Reseau.Voisin != nil {
 		ajouter(e.Reseau.Voisin.Adresse, e.Reseau.Voisin.Nom)
 	}
-	// Hôtes du dernier scan.
+	// Hosts of the last scan.
 	var dernier *outils.Resultat
 	for i, r := range resultats {
 		if r.Type == "scan" && (dernier == nil || r.Debut > dernier.Debut) {
@@ -128,7 +128,7 @@ func (o *pageOutils) refuser(w http.ResponseWriter, r *http.Request, cle string,
 	o.afficher(w, r, http.StatusUnprocessableEntity, i18n.T(langueDe(r), cle, args...), o.donnees())
 }
 
-// lancer journalise l'outil lancé et passe à son suivi en direct.
+// lancer logs the started tool and moves to its live follow-up.
 func (o *pageOutils) lancer(w http.ResponseWriter, r *http.Request, id local.Identite, outil, detail, idOutil string, err error) {
 	if err != nil {
 		o.refuser(w, r, "box.tools.error.start", err.Error())
@@ -138,7 +138,7 @@ func (o *pageOutils) lancer(w http.ResponseWriter, r *http.Request, id local.Ide
 	http.Redirect(w, r, "/outils/suivi/"+idOutil, http.StatusSeeOther)
 }
 
-// fond : un outil survit à la requête qui l'a lancé.
+// fond: a tool outlives the request that started it.
 func fond(r *http.Request) context.Context { return context.WithoutCancel(r.Context()) }
 
 func (o *pageOutils) capturer(w http.ResponseWriter, r *http.Request, id local.Identite) {
@@ -152,7 +152,7 @@ func (o *pageOutils) capturer(w http.ResponseWriter, r *http.Request, id local.I
 		o.refuser(w, r, "box.tools.error.duration")
 		return
 	}
-	// Le filtre est vérifié par l'outil (dumpcap -d) avant tout lancement.
+	// The filter is checked by the tool (dumpcap -d) before any start.
 	idOutil, err := o.a.s.Outils().Capturer(fond(r), outils.Capture{Interface: iface, Filtre: filtre,
 		Duree: time.Duration(duree) * time.Second, TailleMax: tailleCapture})
 	if err == nil && filtre != "" {
@@ -244,7 +244,7 @@ func (o *pageOutils) suivi(w http.ResponseWriter, r *http.Request, id local.Iden
 	o.afficher(w, r, http.StatusOK, "", d)
 }
 
-// flux sert la sortie de l'outil au fil de l'eau, en texte, puis sa fin.
+// flux serves the tool's output as it comes, as text, then its end.
 func (o *pageOutils) flux(w http.ResponseWriter, r *http.Request, id local.Identite) {
 	lignes, resultat, err := o.a.s.Outils().Suivre(r.PathValue("id"))
 	if err != nil {
@@ -290,7 +290,8 @@ func (o *pageOutils) arreter(w http.ResponseWriter, r *http.Request, id local.Id
 	http.Redirect(w, r, "/outils", http.StatusSeeOther)
 }
 
-// choix rend la cible saisie si elle l'est, sinon celle choisie.
+// choix returns the typed target if there is one, otherwise the chosen
+// one.
 func choix(r *http.Request) string {
 	if s := r.PostFormValue("saisie"); s != "" {
 		return s
@@ -298,7 +299,7 @@ func choix(r *http.Request) string {
 	return r.PostFormValue("cible")
 }
 
-// cibleHote : adresse IPv4 ou nom d'hôte.
+// cibleHote: IPv4 address or host name.
 func cibleHote(r *http.Request) (string, bool) {
 	c := choix(r)
 	if a, err := netip.ParseAddr(c); err == nil {

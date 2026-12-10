@@ -1,8 +1,8 @@
-// Package web est la page web locale du boîtier, servie par l'agent : HTTP
-// sur le Wi‑Fi de gestion, HTTPS sur eth0 (certificat du boîtier). Mode
-// client sans connexion ; mode technicien par identifiant puis PIN. Même
-// feuille de style que le hub (internal/statique). Tout passe par
-// local.Service. Tâches 10 (socle, client) et 11 (pages technicien).
+// Package web is the box's local web page, served by the agent: HTTP on
+// the management Wi‑Fi, HTTPS on eth0 (the box's certificate). Client
+// mode without login; technician mode by identifier then PIN. Same style
+// sheet as the hub (internal/statique). Everything goes through
+// local.Service. Tasks 10 (base, client) and 11 (technician pages).
 package web
 
 import (
@@ -13,13 +13,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/statique"
 )
 
-// appli est l'état partagé des pages.
+// appli is the state shared by the pages.
 type appli struct {
 	s        local.Service
-	dossier  string // état de l'agent : web/cert.pem, web/cle.pem
+	dossier  string // agent state: web/cert.pem, web/cle.pem
 	sessions *sessions
 	cert     certificat
-	scripts  *pageScripts // exécutions suivies, listes lues (scripts.go)
+	scripts  *pageScripts // followed executions, lists read (scripts.go)
 }
 
 func nouvelleAppli(s local.Service, dossier string) *appli {
@@ -28,16 +28,16 @@ func nouvelleAppli(s local.Service, dossier string) *appli {
 	return a
 }
 
-// Nouveau rend le gestionnaire de la page web locale. Une requête sans
-// interface d'arrivée (voir Servir) est prise pour venue du Wi‑Fi de
-// gestion.
+// Nouveau returns the handler of the local web page. A request without an
+// arrival interface (see Servir) is taken as coming from the management
+// Wi‑Fi.
 func Nouveau(s local.Service, dossier string) http.Handler {
 	return nouvelleAppli(s, dossier).gestionnaire()
 }
 
-// gestionnaire monte les pages : celles du mode client (monterClient) ;
-// toute autre route est une page technicien (monterTechnicien), qui exige
-// une session.
+// gestionnaire mounts the pages: those of client mode (monterClient); any
+// other route is a technician page (monterTechnicien), which requires a
+// session.
 func (a *appli) gestionnaire() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", statique.Handler())

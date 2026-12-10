@@ -16,7 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// moteurOperation finit toute exécution suivie : première étape ok, fin 0.
+// moteurOperation finishes any followed execution: first step ok, end 0.
 type moteurOperation struct{ scripts.Indisponible }
 
 func (moteurOperation) Suivre(id string) (<-chan agentproto.ExecutionEtat, <-chan string, func() agentproto.ExecutionFin, error) {
@@ -27,7 +27,7 @@ func (moteurOperation) Suivre(id string) (<-chan agentproto.ExecutionEtat, <-cha
 	return etapes, lignes, func() agentproto.ExecutionFin { return agentproto.ExecutionFin{ID: id} }, nil
 }
 
-// hubOperations note ce que le boîtier envoie ; horsLigne : ErrHorsLigne.
+// hubOperations records what the box sends; horsLigne: ErrHorsLigne.
 type hubOperations struct {
 	mu        sync.Mutex
 	horsLigne bool
@@ -68,7 +68,8 @@ func operationWeb() agentproto.Operation {
 	}
 }
 
-// avecOperations rend un faux service relié à des opérations, et le hub.
+// avecOperations returns a fake service connected to operations, and the
+// hub.
 func avecOperations(t *testing.T) (*local.Faux, *operations.Service, *hubOperations) {
 	t.Helper()
 	f := fauxTest()
@@ -106,8 +107,8 @@ func TestBoutonSansOperation(t *testing.T) {
 	}
 }
 
-// TestClientNeChoisitPas : un titre, un bouton ; ni paramètre ni fichier
-// affiché, et ce que le client ajoute au formulaire n'est pas lu.
+// TestClientNeChoisitPas: a title, a button; neither parameter nor file
+// displayed, and what the client adds to the form is not read.
 func TestClientNeChoisitPas(t *testing.T) {
 	f, ops, h := avecOperations(t)
 	recevoirOperation(t, ops, operationWeb())
@@ -130,8 +131,7 @@ func TestClientNeChoisitPas(t *testing.T) {
 	if d := h.demarrages(); len(d) != 1 || d[0] != (agentproto.OperationDemarrer{ID: 42}) {
 		t.Fatalf("operation.demarrer %+v", d)
 	}
-	// Démarrée : les étapes, plus de bouton, et rien d'autre pour le
-	// client.
+	// Started: the steps, no more button, and nothing else for the client.
 	corps = c.get("/operation").Body.String()
 	contient(t, corps, "Mise à jour de sw-accueil", "Équipement détecté", "Image vérifiée", `class="dot off"`, `http-equiv="refresh"`)
 	absent(t, corps, `action="/operation/demarrer"`, "c2960x")
@@ -139,13 +139,13 @@ func TestClientNeChoisitPas(t *testing.T) {
 	if w := c.post("/profil/activer", url.Values{"nom": {"Clinique Nord"}}); !strings.Contains(w.Header().Get("Location"), "erreur") {
 		t.Fatalf("profil activé pendant l'opération : %q", w.Header().Get("Location"))
 	}
-	// Une seconde pression n'envoie rien.
+	// A second press sends nothing.
 	c.post("/operation/demarrer", url.Values{"id": {"42"}})
 	if len(h.demarrages()) != 1 {
 		t.Fatal("relancée")
 	}
 
-	// Lancée par le hub, suivie jusqu'à la fin : une ligne.
+	// Started by the hub, followed until the end: a line.
 	l := agentproto.ExecutionLancer{ID: "h-0a1b", Script: operationWeb().Script, Params: operationWeb().Params,
 		Connexion: "console:console1", Origine: agentproto.OrigineClient}
 	if !ops.Accepter(l) {
@@ -162,8 +162,9 @@ func TestClientNeChoisitPas(t *testing.T) {
 	absent(t, corps, `http-equiv="refresh"`)
 }
 
-// TestRefusDuHub : le hub répond au bouton par operation.annuler
-// (expirée, annulée, refus définitif) ; le client le lit, sans bouton.
+// TestRefusDuHub: the hub answers the button with operation.annuler
+// (expired, cancelled, final refusal); the client reads it, without a
+// button.
 func TestRefusDuHub(t *testing.T) {
 	f, ops, _ := avecOperations(t)
 	recevoirOperation(t, ops, operationWeb())
@@ -179,8 +180,8 @@ func TestRefusDuHub(t *testing.T) {
 	absent(t, corps, `action="/operation/demarrer"`, `href="/operation"`)
 }
 
-// TestSansHubAuLancement : hub injoignable au bouton, un message clair et
-// rien ne démarre.
+// TestSansHubAuLancement: hub unreachable at the button, a clear message
+// and nothing starts.
 func TestSansHubAuLancement(t *testing.T) {
 	f, ops, h := avecOperations(t)
 	recevoirOperation(t, ops, operationWeb())
@@ -198,7 +199,7 @@ func TestSansHubAuLancement(t *testing.T) {
 	if v, _ := ops.Courante(); v.Etat != operations.EtatPrete || len(h.demarrages()) != 0 {
 		t.Fatalf("%+v", v)
 	}
-	// En anglais et en espagnol aussi.
+	// In English and Spanish too.
 	c.langue = "en"
 	contient(t, c.get("/?erreur=hub").Body.String(), "Hub unreachable")
 	c.langue = "es"

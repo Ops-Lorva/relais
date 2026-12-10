@@ -9,15 +9,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 )
 
-// statiqueAgent porte les scripts propres aux pages technicien. /static/
-// est celui du hub (internal/statique) : les scripts de l'agent sont
-// servis avec leur page, derrière la session.
+// statiqueAgent holds the scripts specific to the technician pages.
+// /static/ is the hub's (internal/statique): the agent's scripts are
+// served with their page, behind the session.
 //
 //go:embed static/outils.js
 var statiqueAgent embed.FS
 
-// monterTechnicien monte les pages du mode technicien : réseau, console,
-// fichiers, outils, scripts. Le gestionnaire les sert derrière exigerTechnicien.
+// monterTechnicien mounts the technician-mode pages: network, console,
+// files, tools, scripts. The handler serves them behind exigerTechnicien.
 func monterTechnicien(mux *http.ServeMux, a *appli) {
 	sous, _ := fs.Sub(statiqueAgent, "static")
 	mux.Handle("GET /outils/outils.js", http.StripPrefix("/outils/", http.FileServerFS(sous)))
@@ -28,8 +28,8 @@ func monterTechnicien(mux *http.ServeMux, a *appli) {
 	monterScriptsTechnicien(mux, a)
 }
 
-// technicien passe à h le technicien de la session ; sans lui (ne devrait
-// pas arriver derrière exigerTechnicien), vers la connexion.
+// technicien passes h the session's technician; without one (should not
+// happen behind exigerTechnicien), to login.
 func technicien(h func(w http.ResponseWriter, r *http.Request, id local.Identite)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := identiteDe(r.Context())

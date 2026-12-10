@@ -36,13 +36,13 @@ func TestModeClientParDefaut(t *testing.T) {
 		t.Fatalf("%d", w.Code)
 	}
 	corps := w.Body.String()
-	// Quatre voyants, rafraîchis toutes les 5 s ; les profils préparés.
+	// Four lights, refreshed every 5 s; the prepared profiles.
 	contient(t, corps, `http-equiv="refresh" content="5"`, "Alimentation", "Réseau", "Hub", "console1",
 		`class="dot ok"`, "Clinique Nord", `name="nom" value="Clinique Nord"`, `action="/profil/activer"`, `href="/connexion"`)
-	// Rien du mode technicien.
+	// Nothing from technician mode.
 	absent(t, corps, "Déconnexion", `href="/reseau"`, `href="/console"`, "secret-du-wifi")
 
-	// Activer un profil : essai, confirmation proposée.
+	// Activate a profile: trial, confirmation offered.
 	if w := c.post("/profil/activer", url.Values{"nom": {"Clinique Nord"}}); w.Code != http.StatusSeeOther {
 		t.Fatalf("activer : %d", w.Code)
 	}
@@ -56,7 +56,7 @@ func TestModeClientParDefaut(t *testing.T) {
 	if _, e := f.Profils(); e.Etat != "actif" {
 		t.Fatalf("%+v", e)
 	}
-	// Un profil inconnu n'est pas activé.
+	// An unknown profile is not activated.
 	if w := c.post("/profil/activer", url.Values{"nom": {"inconnu"}}); w.Code == http.StatusSeeOther && strings.Contains(w.Header().Get("Location"), "ok") {
 		t.Fatalf("inconnu : %d", w.Code)
 	}
@@ -98,12 +98,12 @@ func TestAppairageNonProvisionne(t *testing.T) {
 	if h := f.Hub(); !h.Provisionne || h.URL != "https://relais.example.test" {
 		t.Fatalf("%+v", h)
 	}
-	// Appairé : plus de formulaire, l'état du lien.
+	// Paired: no more form, the link's state.
 	f.EtatHub = local.EtatHub{Provisionne: true, EnLigne: true, Chemin: "secours", Cause: "udp_bloque", Nom: "Relais-04"}
 	corps = c.get("/hub").Body.String()
 	absent(t, corps, `action="/hub/appairer"`)
 	contient(t, corps, "Relais-04", "secours", "UDP")
-	// Appairé, le formulaire est refusé même posté à la main.
+	// Paired, the form is refused even when posted by hand.
 	if w := c.post("/hub/appairer", url.Values{"url": {"https://autre.example.test"}, "code": {"k7q4-9mzt"}}); w.Code == http.StatusSeeOther {
 		t.Fatalf("réappairage : %d", w.Code)
 	}

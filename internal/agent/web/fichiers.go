@@ -12,8 +12,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// dossiersFichiers : echange/ (envoi et téléchargement), depots/ et
-// captures/ (téléchargement).
+// dossiersFichiers: echange/ (upload and download), depots/ and captures/
+// (download).
 var dossiersFichiers = []string{"echange", "depots", "captures"}
 
 func monterFichiers(mux *http.ServeMux, a *appli) {
@@ -73,8 +73,8 @@ func (a *appli) telecharger(w http.ResponseWriter, r *http.Request, id local.Ide
 	io.Copy(w, rc)
 }
 
-// deposer reçoit un fichier dans echange/, lu au fil de l'envoi sans
-// tout garder en mémoire.
+// deposer receives a file into echange/, read as it is uploaded without
+// keeping it all in memory.
 func (a *appli) deposer(w http.ResponseWriter, r *http.Request, id local.Identite) {
 	mr, err := r.MultipartReader()
 	if err != nil {

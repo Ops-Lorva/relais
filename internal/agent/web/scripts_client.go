@@ -6,10 +6,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent/scripts"
 )
 
-// permisEnModeClient dit si un script se propose en mode client (jalon 5,
-// Périmètre) : publié « client », signé, sans paramètre fichier,
-// identifiant ni mot de passe. Le moteur applique la même règle au
-// lancement ; la page la vérifie elle aussi, avant de rien montrer.
+// permisEnModeClient says whether a script is offered in client mode
+// (milestone 5, Scope): published "client", signed, without a file,
+// credential or password parameter. The engine applies the same rule at
+// start; the page checks it too, before showing anything.
 func permisEnModeClient(s scripts.Script) bool {
 	if s.Local || s.Public != "client" {
 		return false
@@ -23,7 +23,7 @@ func permisEnModeClient(s scripts.Script) bool {
 	return true
 }
 
-// listeClient : un gros bouton par script permis.
+// listeClient: one big button per allowed script.
 func (p *pageScripts) listeClient(w http.ResponseWriter, r *http.Request) {
 	d := donneesListe{Client: true}
 	for _, s := range p.moteur().Lister(false) {

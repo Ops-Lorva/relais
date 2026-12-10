@@ -10,11 +10,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// rafraichissement des voyants du mode client, en secondes.
+// refresh of the client mode's lights, in seconds.
 const rafraichissement = 5
 
-// monterClient monte les pages sans connexion : voyants, choix d'un profil
-// préparé, connexion technicien, réglages, hub. Tâche 10.
+// monterClient mounts the pages without login: lights, choice of a
+// prepared profile, technician login, settings, hub. Task 10.
 func monterClient(mux *http.ServeMux, a *appli) {
 	mux.HandleFunc("GET /{$}", a.pageClient)
 	mux.HandleFunc("POST /profil/activer", a.activerProfil)
@@ -26,7 +26,7 @@ func monterClient(mux *http.ServeMux, a *appli) {
 	monterOperations(mux, a)
 }
 
-// voyant est un voyant du mode client : ok, warn, ko ou off.
+// voyant is a client-mode light: ok, warn, ko or off.
 type voyant struct {
 	Libelle, Detail, Etat string
 }
@@ -35,11 +35,11 @@ type donneesClient struct {
 	Voyants []voyant
 	Profils []agentproto.Profil
 	Profil  agentproto.ProfilEtat
-	// Operation : opération préparée à montrer, nil sans elle.
+	// Operation: prepared operation to show, nil without one.
 	Operation *operations.Vue
 }
 
-// voyants : alimentation, réseau, hub, et le câble de chaque port.
+// voyants: power, network, hub, and the cable of each port.
 func (a *appli) voyants(r *http.Request) []voyant {
 	e, h := a.s.Etat(), a.s.Hub()
 	_, pe := a.s.Profils()
@@ -93,8 +93,8 @@ func (a *appli) pageClient(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// messageRetour traduit le compte rendu d'une action passé dans l'URL :
-// une clé connue seulement.
+// messageRetour translates the report of an action passed in the URL: a
+// known key only.
 func messageRetour(r *http.Request) string {
 	q := r.URL.Query()
 	switch {
@@ -114,9 +114,9 @@ func messageRetour(r *http.Request) string {
 	return ""
 }
 
-// activerProfil active un profil préparé à l'essai : sans confirmation
-// locale, retour au précédent en 90 s. Jamais pendant une opération
-// préparée.
+// activerProfil activates a prepared profile on trial: without local
+// confirmation, back to the previous one in 90 s. Never during a prepared
+// operation.
 func (a *appli) activerProfil(w http.ResponseWriter, r *http.Request) {
 	if err := a.s.ActiverProfil(identiteOuClient(r), r.PostFormValue("nom")); err != nil {
 		if errors.Is(err, local.ErrOperationEnCours) {

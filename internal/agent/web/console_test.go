@@ -18,11 +18,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// salle est une fausse console partagée : un seul détenteur du clavier.
+// salle is a fake shared console: a single keyboard holder.
 type salle struct {
 	mu        sync.Mutex
 	detenteur *place
-	recu      []string // ce qui a atteint le port
+	recu      []string // what reached the port
 	places    []*place
 }
 
@@ -42,7 +42,7 @@ func (s *salle) entrer(nom string) *place {
 	return p
 }
 
-// emettre envoie b à toutes les places, comme l'équipement.
+// emettre sends b to all seats, like the device.
 func (s *salle) emettre(b string) {
 	s.mu.Lock()
 	places := append([]*place(nil), s.places...)
@@ -87,7 +87,7 @@ func (p *place) RendreLaMain() error {
 	return nil
 }
 
-// serveurTechnicien sert la page en technicien entré (alice).
+// serveurTechnicien serves the page as a logged-in technician (alice).
 func serveurTechnicien(t *testing.T, h http.Handler) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Header.Set("Accept-Language", "fr")
@@ -103,8 +103,8 @@ type messageTerminal struct {
 	Texte string `json:"texte"`
 }
 
-// lireJusqua lit les messages de c jusqu'à un état (texte) ou des octets
-// (binaire) qui satisfont ok.
+// lireJusqua reads c's messages until a state (text) or bytes (binary)
+// that satisfy ok.
 func lireJusqua(t *testing.T, c *websocket.Conn, ok func(typ websocket.MessageType, b []byte) bool) {
 	t.Helper()
 	ctx, fin := context.WithTimeout(context.Background(), 5*time.Second)
@@ -169,8 +169,9 @@ func TestConsoleUnSeulClavier(t *testing.T) {
 
 	commande(t, a, "main")
 	lireJusqua(t, a, etatClavier(true))
-	// B tape sans la main : rien n'atteint le port. Sa demande de main,
-	// refusée, sert de repère : la frappe d'avant est traitée.
+	// B types without control: nothing reaches the port. Its request for
+	// control, refused, serves as a marker: the earlier keystroke has been
+	// handled.
 	taper(t, b, "b")
 	commande(t, b, "main")
 	lireJusqua(t, b, etatClavier(false))
@@ -180,14 +181,14 @@ func TestConsoleUnSeulClavier(t *testing.T) {
 	if got := s.recus(); got != "a" {
 		t.Fatalf("reçu par le port : %q", got)
 	}
-	// Les deux voient la sortie de l'équipement.
+	// Both see the device's output.
 	s.emettre("sw1#")
 	for _, c := range []*websocket.Conn{a, b} {
 		lireJusqua(t, c, func(typ websocket.MessageType, m []byte) bool {
 			return typ == websocket.MessageBinary && strings.Contains(string(m), "sw1#")
 		})
 	}
-	// A rend la main, B la prend.
+	// A gives control back, B takes it.
 	commande(t, a, "rendre")
 	lireJusqua(t, a, etatClavier(false))
 	commande(t, b, "main")
@@ -198,7 +199,7 @@ func TestConsoleUnSeulClavier(t *testing.T) {
 	if got := s.recus(); got != "ab" {
 		t.Fatalf("reçu par le port : %q", got)
 	}
-	// Port inconnu : refusé avant la mise à niveau.
+	// Unknown port: refused before the upgrade.
 	if _, r, err := websocket.Dial(ctx, strings.Replace(url, "console1", "console9", 1), nil); err == nil || r.StatusCode != http.StatusNotFound {
 		t.Fatalf("port inconnu : %v %v", r, err)
 	}
@@ -207,13 +208,14 @@ func TestConsoleUnSeulClavier(t *testing.T) {
 func TestPageConsole(t *testing.T) {
 	f := &local.Faux{EtatBoitier: agentproto.Etat{Ports: []agentproto.Port{{ID: "console1", Nom: "SW-CLINIQUE", Adaptateur: true, Vitesse: 9600}}}}
 	h := Nouveau(f, t.TempDir())
-	// Un seul port : choisi d'office.
+	// A single port: chosen automatically.
 	corps := demander(t, h, "GET", "/console", nil, "").Body.String()
 	contient(t, corps, `data-terminal`, `data-port="console1"`, `/static/js/terminal.js`, `/static/vendor/xterm/xterm.js`, `data-action="main"`, `data-action="break"`)
-	// La barre arrive dans l'état du cas courant, seul à la console : la
-	// main est à soi ; terminal.js n'y touche qu'à l'état reçu.
+	// The bar arrives in the state of the common case, alone at the console:
+	// control is one's own; terminal.js only touches it on the received
+	// state.
 	contient(t, corps, `<span data-etat>Vous avez la main</span>`, `data-action="main" hidden>`, `data-action="rendre">`, `data-action="break">`)
-	// Plusieurs : on choisit.
+	// Several: one chooses.
 	f.EtatBoitier.Ports = append(f.EtatBoitier.Ports, agentproto.Port{ID: "console2", Nom: "RTR", Adaptateur: true})
 	corps = demander(t, h, "GET", "/console", nil, "").Body.String()
 	contient(t, corps, `href="/console?port=console1"`, `href="/console?port=console2"`)

@@ -17,51 +17,50 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// Formulaire de lancement d'un script sur la page locale : celui du hub
-// (formulaire.Construire), sans coffre. Hors du hub, un paramètre
-// identifiant se saisit à la main (utilisateur, mot de passe masqué,
-// enable masqué) dans des champs <id>__user, <id>__pass, <id>__enable ;
-// les valeurs partent dans les secrets de la demande et ne sont ni
-// réaffichées ni gardées.
+// Start form of a script on the local page: the hub's
+// (formulaire.Construire), without a vault. Outside the hub, a
+// credential parameter is typed by hand (user, masked password, masked
+// enable) in fields <id>__user, <id>__pass, <id>__enable; the values go
+// into the request's secrets and are neither redisplayed nor kept.
 
-// Champs d'un identifiant saisi à la main, et variable de chacun
+// Fields of a credential typed by hand, and the variable of each
 // (agentproto.VariableIdentifiant).
 var champsIdentifiant = []struct{ Suffixe, Variable string }{
 	{"__user", "USER"}, {"__pass", "PASS"}, {"__enable", "ENABLE"},
 }
 
-// destinationAucune : « exécution seulement » dans le formulaire ; une
-// valeur vide prendrait la destination par défaut.
+// destinationAucune: "execution only" in the form; an empty value would
+// take the default destination.
 const destinationAucune = "aucune"
 
-// prefixeErreurs : les erreurs du formulaire (clés formulaire.Erreur…)
-// sont traduites sous box.scripts.form.error.*.
+// prefixeErreurs: the form's errors (formulaire.Erreur… keys) are
+// translated under box.scripts.form.error.*.
 const prefixeErreurs = "box.scripts."
 
-// listeLue est une liste source: script lue sur le script (--lister).
+// listeLue is a source: script list read from the script (--lister).
 type listeLue struct {
 	options []formulaire.Option
 	erreur  string
 	lue     time.Time
 }
 
-// groupeVue regroupe des choix d'une liste à l'affichage.
+// groupeVue groups choices of a list for display.
 type groupeVue struct {
 	Nom     string
 	Options []formulaire.Option
 }
 
-// champVue est un champ prêt à rendre.
+// champVue is a field ready to render.
 type champVue struct {
 	formulaire.Champ
 	Groupes  []groupeVue
-	Valeurs  []string // valeurs postées, réaffichées (jamais un secret)
-	Saisie   string   // saisie libre réaffichée
-	Erreur   string   // traduite
-	ListeErr string   // lecture d'une liste source: script
+	Valeurs  []string // posted values, redisplayed (never a secret)
+	Saisie   string   // free input redisplayed
+	Erreur   string   // translated
+	ListeErr string   // read of a source: script list
 }
 
-// Choisi dit si la valeur v est choisie (postée, sinon par défaut).
+// Choisi says whether value v is chosen (posted, otherwise by default).
 func (c champVue) Choisi(v string) bool {
 	if c.Valeurs != nil {
 		return slices.Contains(c.Valeurs, v)
@@ -69,7 +68,7 @@ func (c champVue) Choisi(v string) bool {
 	return c.Defaut != nil && fmt.Sprint(c.Defaut) == v
 }
 
-// Valeur rend la valeur réaffichée, sinon le défaut.
+// Valeur returns the redisplayed value, otherwise the default.
 func (c champVue) Valeur() string {
 	if len(c.Valeurs) > 0 {
 		return c.Valeurs[0]
@@ -82,7 +81,7 @@ func (c champVue) Valeur() string {
 	return ""
 }
 
-// Coche dit si une case est cochée.
+// Coche says whether a box is ticked.
 func (c champVue) Coche() bool {
 	if c.Valeurs != nil {
 		return len(c.Valeurs) > 0 && c.Valeurs[0] == "true"
@@ -91,7 +90,7 @@ func (c champVue) Coche() bool {
 	return b
 }
 
-// EstListe dit si le champ se rend en liste.
+// EstListe says whether the field renders as a list.
 func (c champVue) EstListe() bool {
 	switch c.Type {
 	case "choix", "fichier", "port_console", formulaire.TypeConnexion:
@@ -100,7 +99,7 @@ func (c champVue) EstListe() bool {
 	return c.Source != ""
 }
 
-// TypeSaisie rend le type HTML d'un champ simple.
+// TypeSaisie returns the HTML type of a simple field.
 func (c champVue) TypeSaisie() string {
 	switch c.Type {
 	case "nombre", "vlan":
@@ -111,17 +110,17 @@ func (c champVue) TypeSaisie() string {
 	return "text"
 }
 
-// donneesFormulaire : page d'un script.
+// donneesFormulaire: a script's page.
 type donneesFormulaire struct {
 	Script scripts.Script
 	Client bool
 	Champs []champVue
 	Action string
-	Relire bool // une liste source: script peut être relue
-	// Lecture : des listes sont lues sur l'équipement de la connexion
-	// (data-lecture) ; Connexion : celle-ci ; RelireEquipement : une liste
-	// est absente ou trop ancienne et l'inventaire peut se relancer ;
-	// RelireAction : où le poster ; Relecture : exécution lancée.
+	Relire bool // a source: script list can be reread
+	// Lecture: lists are read from the connection's device (data-lecture);
+	// Connexion: that connection; RelireEquipement: a list is missing or too
+	// old and the inventory can be run again; RelireAction: where to post
+	// it; Relecture: execution started.
 	Lecture          bool
 	Connexion        string
 	RelireEquipement bool
@@ -147,16 +146,15 @@ func (p *pageScripts) formulaire(w http.ResponseWriter, r *http.Request) {
 	p.afficherFormulaire(w, r, s, p.champs(r, s, tech), nil, nil, http.StatusOK, "")
 }
 
-// champs construit le formulaire de s.
+// champs builds s's form.
 func (p *pageScripts) champs(r *http.Request, s scripts.Script, technicien bool) []formulaire.Champ {
 	return formulaire.Construire(s.Manifeste, p.contexte(r, s, technicien))
 }
 
-// contexte : ports et interfaces réseau du boîtier, équipements vus
-// (voisins, passerelle, hôtes du dernier scan) joignables en SSH, listes
-// lues sur le script ;
-// destinations hors ligne (site, bibliothèque, exécution seulement) en
-// technicien. Aucun identifiant : pas de coffre sur le boîtier.
+// contexte: the box's ports and network interfaces, devices seen
+// (neighbours, gateway, hosts of the last scan) reachable over SSH, lists
+// read from the script; offline destinations (site, library, execution
+// only) for a technician. No credential: no vault on the box.
 func (p *pageScripts) contexte(r *http.Request, s scripts.Script, technicien bool) formulaire.Contexte {
 	langue := langueDe(r)
 	e := p.a.s.Etat()
@@ -219,8 +217,8 @@ func (p *pageScripts) contexte(r *http.Request, s scripts.Script, technicien boo
 			c.Listes[prm.ID] = p.listeScript(r, s, prm.ID).options
 		}
 	}
-	// Interfaces et VLAN : la dernière lecture d'inventaire gardée par le
-	// boîtier pour la connexion choisie (ou la seule proposée), hub ou pas.
+	// Interfaces and VLANs: the last inventory read kept by the box for the
+	// chosen connection (or the only one offered), hub or not.
 	if formulaire.LuesSurEquipement(s.Manifeste) {
 		cx := formulaire.ConnexionChoisie(formulaire.Construire(s.Manifeste, c), connexionDemandee(r))
 		scripts.ListesLues(p.moteur(), s.Manifeste, &c, cx)
@@ -228,8 +226,8 @@ func (p *pageScripts) contexte(r *http.Request, s scripts.Script, technicien boo
 	return c
 }
 
-// connexionDemandee rend la connexion du formulaire : postée (saisie
-// libre d'abord), sinon ?connexion= ; "" : aucune.
+// connexionDemandee returns the form's connection: posted (free input
+// first), otherwise ?connexion=; "": none.
 func connexionDemandee(r *http.Request) string {
 	if r.Method != http.MethodPost {
 		return r.URL.Query().Get("connexion")
@@ -242,7 +240,7 @@ func connexionDemandee(r *http.Request) string {
 	return ""
 }
 
-// inventaire rend le script d'inventaire que le mode permet de lancer.
+// inventaire returns the inventory script the mode allows to start.
 func (p *pageScripts) inventaire(technicien bool) (scripts.Script, bool) {
 	var l []scripts.Script
 	for _, s := range p.moteur().Lister(technicien) {
@@ -253,7 +251,7 @@ func (p *pageScripts) inventaire(technicien bool) (scripts.Script, bool) {
 	return scripts.Inventaire(l)
 }
 
-// adresseFormulaire rend la page du formulaire de s, avec q.
+// adresseFormulaire returns the page of s's form, with q.
 func adresseFormulaire(s scripts.Script, q url.Values) string {
 	if s.Local {
 		q.Set("local", "1")
@@ -265,9 +263,9 @@ func adresseFormulaire(s scripts.Script, q url.Values) string {
 	return a
 }
 
-// relire relance l'inventaire (script du rôle, permis dans le mode) sur la
-// connexion du formulaire de s, dont une liste est absente ou trop
-// ancienne, puis revient au formulaire avec un lien vers la relecture.
+// relire runs the inventory again (the role's script, allowed in the
+// mode) on the connection of s's form, one of whose lists is missing or
+// too old, then comes back to the form with a link to the reread.
 func (p *pageScripts) relire(w http.ResponseWriter, r *http.Request) {
 	s, ok := p.scriptDemande(r)
 	if !ok {
@@ -320,8 +318,8 @@ func cleListe(s scripts.Script, champ string) string {
 	return local + s.Slug + "/" + s.Version + "/" + champ
 }
 
-// listeScript lit (ou relit, passé dureeListe) la liste d'un champ
-// source: script : « run.sh --lister <champ> », 10 s au plus.
+// listeScript reads (or rereads, after dureeListe) the list of a source:
+// script field: "run.sh --lister <champ>", 10 s at most.
 func (p *pageScripts) listeScript(r *http.Request, s scripts.Script, champ string) listeLue {
 	k := cleListe(s, champ)
 	p.mu.Lock()
@@ -364,8 +362,8 @@ func (p *pageScripts) oublierListes(s scripts.Script) {
 	}
 }
 
-// afficherFormulaire rend le formulaire, avec les valeurs postées
-// (jamais un secret) et les erreurs par champ (clés formulaire).
+// afficherFormulaire renders the form, with the posted values (never a
+// secret) and the errors per field (formulaire keys).
 func (p *pageScripts) afficherFormulaire(w http.ResponseWriter, r *http.Request, s scripts.Script, champs []formulaire.Champ,
 	valeurs map[string][]string, erreurs map[string]string, code int, message string) {
 	langue := langueDe(r)
@@ -426,9 +424,9 @@ func (p *pageScripts) afficherFormulaire(w http.ResponseWriter, r *http.Request,
 		Message: message, Erreur: message != "", Code: code})
 }
 
-// valeursPostees rend le formulaire posté ; une saisie libre
-// (<champ>__libre) remplace le choix de la liste ; les champs d'un
-// identifiant saisi à la main n'y sont pas.
+// valeursPostees returns the posted form; a free input (<champ>__libre)
+// replaces the list's choice; the fields of a credential typed by hand
+// are not in it.
 func valeursPostees(r *http.Request) map[string][]string {
 	v := map[string][]string{}
 	for k, l := range r.PostForm {
@@ -444,9 +442,9 @@ func valeursPostees(r *http.Request) map[string][]string {
 	return v
 }
 
-// lancer valide le formulaire et lance le script ; rien ne part à la
-// moindre erreur. Les secrets (mot_de_passe, identifiant saisi) ne
-// vivent que le temps de la requête.
+// lancer validates the form and starts the script; nothing goes out at
+// the slightest error. The secrets (mot_de_passe, typed credential) only
+// live for the duration of the request.
 func (p *pageScripts) lancer(w http.ResponseWriter, r *http.Request) {
 	s, ok := p.scriptDemande(r)
 	if !ok {
@@ -460,7 +458,7 @@ func (p *pageScripts) lancer(w http.ResponseWriter, r *http.Request) {
 	id, tech := identiteDe(r.Context())
 	champs := p.champs(r, s, tech)
 	valeurs := valeursPostees(r)
-	// Un identifiant se valide à part : saisi à la main, pas de liste.
+	// A credential is validated separately: typed by hand, no list.
 	aValider := slices.Clone(champs)
 	for i, c := range aValider {
 		if c.Type == "identifiant" {
@@ -513,7 +511,7 @@ func (p *pageScripts) lancer(w http.ResponseWriter, r *http.Request) {
 			d.Params[c.ID] = v
 		}
 	}
-	// Mode client : pas de choix, le dossier du site (rangé par le hub).
+	// Client mode: no choice, the site's folder (filed by the hub).
 	if !tech && s.Manifeste.Depose {
 		d.Destination = agentproto.DestinationSite
 	}

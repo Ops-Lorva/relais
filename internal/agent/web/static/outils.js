@@ -1,6 +1,6 @@
-// Sortie en direct d'un outil du boîtier : pour chaque pre[data-flux],
-// lit l'URL au fil de l'eau et ajoute le texte reçu ; data-erreur est
-// ajouté si le flux se coupe.
+// Live output of a box tool: for each pre[data-flux], reads the URL as
+// it comes and appends the text received; data-erreur is added if the
+// stream is cut.
 (function () {
   function suivre(pre) {
     var decodeur = new TextDecoder();

@@ -17,11 +17,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// Lignes vides ajoutées à l'éditeur pour un nouveau VLAN ou une nouvelle
-// route.
+// Empty lines added to the editor for a new VLAN or a new route.
 const lignesEnPlus = 2
 
-// vitessesProposees : vitesse et duplex forcés, choisis dans une liste.
+// vitessesProposees: forced speed and duplex, chosen from a list.
 var vitessesProposees = []string{"10-half", "10-full", "100-half", "100-full", "1000-full"}
 
 func monterReseau(mux *http.ServeMux, a *appli) {
@@ -33,11 +32,11 @@ func monterReseau(mux *http.ServeMux, a *appli) {
 	mux.HandleFunc("POST /reseau/wifi", technicien(a.changerWifi))
 }
 
-// donneesReseau : page Réseau.
+// donneesReseau: Network page.
 type donneesReseau struct {
 	Profils []agentproto.Profil
 	Etat    agentproto.ProfilEtat
-	Restant int // secondes avant le retour, en essai
+	Restant int // seconds before rollback, on trial
 	Reseau  agentproto.Reseau
 	Wifi    agentproto.EtatWifi
 	GereHub bool
@@ -88,19 +87,19 @@ func (a *appli) changerWifi(w http.ResponseWriter, r *http.Request, id local.Ide
 	http.Redirect(w, r, "/reseau", http.StatusSeeOther)
 }
 
-// formProfil est l'éditeur de profil : les mêmes champs que sur le hub,
-// interfaces et VLAN choisis dans des listes.
+// formProfil is the profile editor: the same fields as on the hub,
+// interfaces and VLANs chosen from lists.
 type formProfil struct {
 	Nom        string
 	Existant   bool
 	Interfaces []ligneInterface
 	VLANs      []ligneVLAN
 	Routes     []ligneRoute
-	Passerelle ligneRoute // Via : adresse
+	Passerelle ligneRoute // Via: address
 	DNS        string
 
-	ChoixInterfaces []string // interfaces physiques
-	ChoixSorties    []string // physiques et VLAN du profil (passerelle, routes)
+	ChoixInterfaces []string // physical interfaces
+	ChoixSorties    []string // physical ones and the profile's VLANs (gateway, routes)
 	VLANsConnus     []int
 	Vitesses        []string
 	ModesInterface  []string
@@ -108,7 +107,7 @@ type formProfil struct {
 }
 
 type ligneInterface struct {
-	Nom, Mode, Adresses, MTU, Vitesse string // Mode "absente" : hors du profil
+	Nom, Mode, Adresses, MTU, Vitesse string // Mode "absente": outside the profile
 }
 
 type ligneVLAN struct {
@@ -144,7 +143,7 @@ func (a *appli) afficherEditeur(w http.ResponseWriter, r *http.Request, code int
 	a.afficher(w, r, "profil", Page{Titre: titre, Nav: "reseau", Donnees: f, Message: message, Erreur: message != "", Code: code})
 }
 
-// formulaire prépare l'éditeur pour p.
+// formulaire prepares the editor for p.
 func (a *appli) formulaire(p agentproto.Profil, existant bool) formProfil {
 	f := formProfil{Nom: p.Nom, Existant: existant, DNS: strings.Join(p.DNS, "\n"),
 		VLANsConnus: a.s.VLANs(), Vitesses: vitessesProposees,
@@ -205,8 +204,8 @@ func (a *appli) enregistrerProfil(w http.ResponseWriter, r *http.Request, id loc
 	http.Redirect(w, r, "/reseau", http.StatusSeeOther)
 }
 
-// lireProfil lit le profil de l'éditeur. La validation du fond (CIDR,
-// passerelle, VLAN, MTU) est celle du service ; ici, seulement la forme.
+// lireProfil reads the editor's profile. The substantive validation
+// (CIDR, gateway, VLAN, MTU) is the service's; here, only the form.
 func lireProfil(v url.Values) (agentproto.Profil, error) {
 	p := agentproto.Profil{Nom: strings.TrimSpace(v.Get("nom")), DNS: lignes(v.Get("dns"))}
 	for _, nom := range clesIndexees(v, "if.", ".mode") {
@@ -258,8 +257,8 @@ func lireProfil(v url.Values) (agentproto.Profil, error) {
 	return p, nil
 }
 
-// relireLignes rend les lignes saisies, pour réafficher l'éditeur tel
-// qu'il a été envoyé.
+// relireLignes returns the typed lines, to redisplay the editor as it was
+// sent.
 func relireLignes(v url.Values, f formProfil) ([]ligneInterface, []ligneVLAN, []ligneRoute) {
 	var is []ligneInterface
 	for _, l := range f.Interfaces {
@@ -282,7 +281,7 @@ func relireLignes(v url.Values, f formProfil) ([]ligneInterface, []ligneVLAN, []
 	return is, vs, rs
 }
 
-// clesIndexees rend, triés, les X des champs préfixe+X+suffixe.
+// clesIndexees returns, sorted, the X of the fields prefixe+X+suffixe.
 func clesIndexees(v url.Values, prefixe, suffixe string) []string {
 	var l []string
 	for cle := range v {
@@ -303,8 +302,8 @@ func clesIndexees(v url.Values, prefixe, suffixe string) []string {
 	return l
 }
 
-// lignes découpe une saisie à une valeur par ligne (ou séparées par des
-// espaces ou des virgules).
+// lignes splits an input into one value per line (or separated by spaces
+// or commas).
 func lignes(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == '\n' || r == '\r' || r == ' ' || r == ',' || r == '\t' })
 }

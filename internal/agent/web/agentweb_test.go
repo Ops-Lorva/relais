@@ -10,7 +10,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/statique"
 )
 
-// TestStatiqueDuHub : la page du boîtier sert la feuille de style du hub.
+// TestStatiqueDuHub: the box's page serves the hub's style sheet.
 func TestStatiqueDuHub(t *testing.T) {
 	h := Nouveau(&local.Faux{}, t.TempDir())
 	w := httptest.NewRecorder()
@@ -20,8 +20,8 @@ func TestStatiqueDuHub(t *testing.T) {
 	}
 }
 
-// TestIconeDuHub : la page du boîtier déclare l'icône du hub, servie par
-// l'agent lui-même (même FS embarqué que la feuille de style).
+// TestIconeDuHub: the box's page declares the hub's icon, served by the
+// agent itself (same embedded FS as the style sheet).
 func TestIconeDuHub(t *testing.T) {
 	h := Nouveau(&local.Faux{}, t.TempDir())
 	w := httptest.NewRecorder()
@@ -33,8 +33,8 @@ func TestIconeDuHub(t *testing.T) {
 	contient(t, c.get("/").Body.String(), `<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">`)
 }
 
-// TestPolicesPrechargees : la page locale charge sa feuille et ses polices
-// principales à l'adresse versionnée, comme le hub.
+// TestPolicesPrechargees: the local page loads its sheet and its main
+// fonts at the versioned address, like the hub.
 func TestPolicesPrechargees(t *testing.T) {
 	h := Nouveau(&local.Faux{}, t.TempDir())
 	w := httptest.NewRecorder()
