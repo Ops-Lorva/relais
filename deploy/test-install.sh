@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Ancien nom du test d'installation : le test complet (paquet, dépôt APT,
-# install.sh) est deploy/tests/install-conteneur.sh.
+# Former name of the install test: the full test (package, APT repository,
+# install.sh) is deploy/tests/install-conteneur.sh.
 #
 #   make agent && deploy/test-install.sh
 set -euo pipefail

@@ -1,36 +1,36 @@
 #!/bin/sh
-# Installe ou met à jour un boîtier Relais (Debian 13 / Raspberry Pi OS 13,
-# arm64, armhf ou amd64) à partir du paquet relais-agent. À lancer en root :
+# Installs or upgrades a Relais box (Debian 13 / Raspberry Pi OS 13,
+# arm64, armhf or amd64) from the relais-agent package. Run as root:
 #
 #   curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.5.1/deploy/install.sh \
 #     | sudo sh -s -- --hub https://relais.example.com --code XXXX-XXXX
 #
-# Il ajoute le dépôt APT signé de Relais (empreinte de la clé figée ci-dessous),
-# installe le paquet et ses dépendances, pose les réglages d'avant rattachement
-# (/etc/relais/installation.json), tire les secrets locaux, le certificat et
-# l'étiquette, puis propose l'appairage.
+# It adds the signed Relais APT repository (key fingerprint pinned below),
+# installs the package and its dependencies, writes the pre-enrolment settings
+# (/etc/relais/installation.json), draws the local secrets, the certificate and
+# the label, then offers pairing.
 #
-# Relancé, il met le paquet à jour sans rien changer d'autre : secrets gardés,
-# réglages gardés (sauf options contraires), pas de réappairage (sauf
-# --reappairer). Il ne supprime jamais /var/lib/relais. Les secrets ne sont
-# affichés qu'une fois, quand ils sont tirés ; le code d'appairage jamais.
-# Pour qu'il n'apparaisse pas non plus dans ps, le donner par
-# RELAIS_PAIRING_CODE plutôt que par --code :
+# Run again, it upgrades the package and changes nothing else: secrets kept,
+# settings kept (unless options say otherwise), no re-pairing (unless
+# --reappairer). It never deletes /var/lib/relais. Secrets are only
+# displayed once, when drawn; the pairing code never.
+# To keep it out of ps as well, pass it through
+# RELAIS_PAIRING_CODE rather than --code:
 #
 #   RELAIS_PAIRING_CODE=XXXX-XXXX sudo --preserve-env=RELAIS_PAIRING_CODE \
 #     sh install.sh --hub https://relais.example.com
 #
-# Essais : RELAIS_INSTALL_APT remplace l'URL du dépôt APT,
-# RELAIS_INSTALL_DEPOT celle des Releases, RELAIS_INSTALL_RELEASES celle de la
-# liste des Releases (API GitHub).
+# Testing: RELAIS_INSTALL_APT overrides the APT repository URL,
+# RELAIS_INSTALL_DEPOT the Releases one, RELAIS_INSTALL_RELEASES the one of the
+# Releases list (GitHub API).
 set -eu
 
 DEPOT_GITHUB=Ops-Lorva/relais
 DEPOT="${RELAIS_INSTALL_DEPOT:-https://github.com/$DEPOT_GITHUB/releases/download}"
 RELEASES="${RELAIS_INSTALL_RELEASES:-https://api.github.com/repos/$DEPOT_GITHUB/releases?per_page=100}"
 APT="${RELAIS_INSTALL_APT:-https://ops-lorva.github.io/relais/apt}"
-# Empreinte de la clé de signature du dépôt APT (deploy/apt/relais.asc). Elle
-# authentifie aussi un paquet pris dans une Release (--source release).
+# Fingerprint of the APT repository signing key (deploy/apt/relais.asc). It
+# also authenticates a package taken from a Release (--source release).
 EMPREINTE_APT=C1E6F249803D71AE53EF48984CD4905480CADF3A
 CLE_APT=/etc/apt/keyrings/relais.asc
 SOURCES_APT=/etc/apt/sources.list.d/relais.sources
@@ -40,7 +40,7 @@ INSTALLATION=/etc/relais/installation.json
 ETIQUETTE=/root/relais-etiquette.pdf
 UTILISATEUR=relais
 GROUPE_TECH=relais-tech
-# Mots de passe : sans caractères ambigus (0/O, 1/l/I).
+# Passwords: no ambiguous characters (0/O, 1/l/I).
 ALPHABET=ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789
 FUSEAUX="Europe/Paris Europe/Brussels Europe/Zurich Europe/Luxembourg America/Toronto UTC"
 
@@ -154,7 +154,7 @@ lire_options() {
 	VERSION=${VERSION#v}
 }
 
-# correspond <valeur> <expression étendue> : la valeur entière correspond.
+# correspond <value> <extended regex>: the whole value matches.
 correspond() {
 	printf '%s\n' "$1" | grep -Eqx -- "$2"
 }
@@ -171,7 +171,7 @@ valider_fuseau() {
 	fi
 }
 
-# valider_hub <url> : https://, ou http:// avec --insecure-http.
+# valider_hub <url>: https://, or http:// with --insecure-http.
 valider_hub() {
 	case "$1" in
 	https://*) ;;
@@ -208,7 +208,7 @@ valider_options() {
 	fi
 }
 
-# --- utilitaires ---------------------------------------------------------
+# --- utilities -----------------------------------------------------------
 
 TMP=
 STTY_A_RETABLIR=0
@@ -221,8 +221,8 @@ nettoyer() {
 	fi
 }
 
-# Dans un sous-shell : sous dash, une redirection ratée sur « : » ferait
-# sortir le script.
+# In a subshell: under dash, a failed redirection on « : » would
+# exit the script.
 a_un_terminal() {
 	(: </dev/tty) 2>/dev/null
 }
@@ -231,7 +231,7 @@ interactif() {
 	[ "$NON_INTERACTIF" = 0 ] && a_un_terminal
 }
 
-# demander <variable> <invite> [secret] : lit une valeur sur le terminal.
+# demander <variable> <prompt> [secret]: reads a value from the terminal.
 demander() {
 	printf '%s' "$2" >/dev/tty
 	if [ "${3:-}" = secret ]; then
@@ -256,7 +256,7 @@ est_appaire() {
 	[ -s "$ETAT/agent.json" ]
 }
 
-# champ_json <fichier> <champ> : lit un champ simple (une clé par ligne).
+# champ_json <file> <field>: reads a simple field (one key per line).
 champ_json() {
 	sed -n "s/^[[:space:]]*\"$2\":[[:space:]]*\"\{0,1\}\([^\",]*\)\"\{0,1\},\{0,1\}[[:space:]]*\$/\1/p" "$1" 2>/dev/null | head -n 1
 }
@@ -267,7 +267,7 @@ decrire_boitier() {
 	printf 'boîtier %s (%s)' "${_id:-?}" "${_nom:-sans nom}"
 }
 
-# tirer <longueur> [alphabet] : chaîne aléatoire (/dev/urandom).
+# tirer <length> [alphabet]: random string (/dev/urandom).
 tirer() {
 	LC_ALL=C tr -dc "${2:-$ALPHABET}" </dev/urandom | head -c "$1"
 }
@@ -276,8 +276,8 @@ telecharger() {
 	curl -fsSL --retry 3 --connect-timeout 15 -o "$2" "$1"
 }
 
-# installer_si_change <source> <cible> <mode> [propriétaire:groupe] : pose le
-# fichier s'il diffère ; rend 0 s'il a été posé.
+# installer_si_change <source> <target> <mode> [owner:group]: installs the
+# file if it differs; returns 0 if it was installed.
 installer_si_change() {
 	if [ -e "$2" ] && cmp -s "$1" "$2"; then
 		return 1
@@ -285,9 +285,9 @@ installer_si_change() {
 	install -m "$3" -o "${4%%:*}" -g "${4##*:}" "$1" "$2"
 }
 
-# apt_journal : unattended-upgrades (posé par le paquet) peut tenir le verrou
-# de dpkg ; apt-get l'attend au lieu d'échouer. Sa première passe dure plus
-# de 20 min sur un Pi 3 : jusqu'à 1 h.
+# apt_journal: unattended-upgrades (installed by the package) may hold the
+# dpkg lock; apt-get waits for it instead of failing. Its first run takes more
+# than 20 min on a Pi 3: up to 1 h.
 apt_journal() {
 	DEBIAN_FRONTEND=noninteractive apt-get -q -y -o DPkg::Lock::Timeout=3600 \
 		-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@" \
@@ -303,7 +303,7 @@ etat_paquet() {
 	dpkg-query -W -f='${Version} ${Status}' relais-agent 2>/dev/null || true
 }
 
-# derniere_version : dernière Release agent-X.Y.Z publiée (pas les hub-*).
+# derniere_version: latest published agent-X.Y.Z Release (not the hub-* ones).
 derniere_version() {
 	_v=
 	if curl -fsSL --connect-timeout 15 -H 'Accept: application/vnd.github+json' \
@@ -313,7 +313,7 @@ derniere_version() {
 			sort -V | tail -n 1)
 	fi
 	if [ -z "$_v" ]; then
-		# API indisponible (quota) : « latest » ne vaut que s'il pointe un agent-*.
+		# API unavailable (quota): « latest » only counts if it points to an agent-*.
 		_url=$(curl -fsSI -o /dev/null -w '%{redirect_url}' --connect-timeout 15 \
 			"https://github.com/$DEPOT_GITHUB/releases/latest" 2>/dev/null || true)
 		case "$_url" in
@@ -323,7 +323,7 @@ derniere_version() {
 	printf '%s' "$_v"
 }
 
-# --- désinstallation -----------------------------------------------------
+# --- uninstall -----------------------------------------------------------
 
 desinstaller() {
 	etape 1/1 "Paquet relais-agent"
@@ -346,7 +346,7 @@ desinstaller() {
 
 # --- installation --------------------------------------------------------
 
-# champ_os <variable> : lit une variable de /etc/os-release.
+# champ_os <variable>: reads a variable from /etc/os-release.
 champ_os() {
 	(
 		# shellcheck disable=SC1091
@@ -415,12 +415,12 @@ installer_outils() {
 	fi
 	info "installation de :$_manque"
 	apt_journal update || echec_apt "apt-get update a échoué"
-	# shellcheck disable=SC2086 # liste de paquets voulue
+	# shellcheck disable=SC2086 # package list intended
 	apt_journal install --no-install-recommends $_manque || echec_apt "apt-get n'a pas pu installer$_manque"
 }
 
-# cle_depot : télécharge la clé du dépôt APT dans $TMP/relais.asc et vérifie
-# qu'elle porte l'empreinte figée EMPREINTE_APT, et elle seule.
+# cle_depot: downloads the APT repository key into $TMP/relais.asc and checks
+# that it carries the pinned fingerprint EMPREINTE_APT, and only that one.
 cle_depot() {
 	telecharger "$APT/relais.asc" "$TMP/relais.asc" || die "clé du dépôt APT injoignable : $APT/relais.asc"
 	mkdir -m 0700 "$TMP/gnupg"
@@ -434,7 +434,7 @@ cle_depot() {
 	info "clé du dépôt : empreinte $_fpr vérifiée"
 }
 
-# configurer_depot : clé (empreinte vérifiée) et source deb822 du dépôt APT.
+# configurer_depot: key (fingerprint checked) and deb822 source of the APT repository.
 configurer_depot() {
 	cle_depot
 	install -d -m 0755 /etc/apt/keyrings
@@ -453,16 +453,16 @@ FIN
 	fi
 }
 
-# empreinte_index <version> : met dans ATTENDU « <sha256> <taille> » du paquet
-# relais-agent de cette version pour $ARCH, lus dans l'index signé du dépôt
-# APT (InRelease vérifié par la clé d'empreinte EMPREINTE_APT, puis Packages
-# vérifié par InRelease) ; vide si le paquet n'y est pas.
+# empreinte_index <version>: puts into ATTENDU « <sha256> <size> » of the
+# relais-agent package of that version for $ARCH, read from the signed index of
+# the APT repository (InRelease checked by the key with fingerprint EMPREINTE_APT,
+# then Packages checked by InRelease); empty if the package is not there.
 empreinte_index() {
 	cle_depot
 	GNUPGHOME="$TMP/gnupg" gpg --batch --yes --dearmor -o "$TMP/relais.gpg" "$TMP/relais.asc" 2>/dev/null ||
 		die "clé du dépôt APT illisible"
 	telecharger "$APT/dists/stable/InRelease" "$TMP/InRelease" || die "index du dépôt APT injoignable : $APT/dists/stable/InRelease"
-	# gpgv ne rend que le texte signé : seul lui est lu ensuite.
+	# gpgv only returns the signed text: only that is read afterwards.
 	gpgv --keyring "$TMP/relais.gpg" --output "$TMP/Release" "$TMP/InRelease" >"$TMP/gpgv.log" 2>&1 ||
 		die "index du dépôt APT : signature refusée ($APT/dists/stable/InRelease) : rien n'est installé"
 	_index=main/binary-$ARCH/Packages
@@ -479,9 +479,9 @@ empreinte_index() {
 	' "$TMP/Packages" | head -n 1)
 }
 
-# paquet_release : télécharge le .deb de la Release et l'authentifie par
-# l'index signé du dépôt APT (empreinte_index) : SHA256SUMS, non signé,
-# n'est pas lu.
+# paquet_release: downloads the Release .deb and authenticates it through
+# the signed index of the APT repository (empreinte_index): SHA256SUMS,
+# unsigned, is not read.
 paquet_release() {
 	if [ -z "$VERSION" ]; then
 		VERSION=$(derniere_version)
@@ -501,7 +501,7 @@ paquet_release() {
 	CIBLE="$TMP/$_fichier"
 }
 
-# paquet_local : vérifie un .deb donné par --deb.
+# paquet_local: checks a .deb given with --deb.
 paquet_local() {
 	_paquet=$(dpkg-deb --field "$DEB_LOCAL" Package 2>/dev/null) || die "--deb : $DEB_LOCAL n'est pas un paquet"
 	[ "$_paquet" = relais-agent ] || die "--deb : paquet $_paquet, relais-agent attendu"
@@ -531,7 +531,7 @@ installer_paquet() {
 	if [ "$SOURCE" = apt ]; then
 		apt_journal update || echec_apt "apt-get update a échoué (dépôt injoignable ou signature refusée)"
 	elif ! apt_journal update; then
-		# Le paquet est déjà là : seules ses dépendances viennent des listes.
+		# The package is already there: only its dependencies come from the lists.
 		avert "apt-get update en échec : listes des paquets peut-être anciennes"
 	fi
 	info "installation (attend la fin des mises à jour de sécurité en cours, s'il y en a)"
@@ -549,11 +549,11 @@ installer_paquet() {
 	charger_wireguard
 }
 
-# installer_dnsmasq : le Wi‑Fi de gestion est un point d'accès partagé de
-# NetworkManager, qui lance dnsmasq pour donner une adresse aux clients
-# (Recommends du paquet, et non Depends : une mise à jour par le hub passe
-# par dpkg -i, qui n'installe aucune dépendance). Sans lui, le point
-# d'accès ne monte pas ou ne distribue rien.
+# installer_dnsmasq: the management Wi-Fi is a NetworkManager shared
+# access point, which starts dnsmasq to give clients an address
+# (Recommends of the package, not Depends: an upgrade by the hub goes
+# through dpkg -i, which installs no dependency). Without it, the access
+# point does not come up or hands out nothing.
 installer_dnsmasq() {
 	dpkg-query -W -f='${Status}' dnsmasq-base 2>/dev/null | grep -q 'install ok installed' && return 0
 	info "installation de dnsmasq-base (adresses du Wi-Fi de gestion)"
@@ -563,26 +563,26 @@ installer_dnsmasq() {
 	fi
 }
 
-# installer_ecran_web : l'onglet Web du hub affiche l'écran d'un Chromium
-# du boîtier, dans un serveur X virtuel (Recommends du paquet). Sans eux,
-# l'agent marche et l'onglet répond « navigateur absent ».
+# installer_ecran_web: the hub Web tab shows the screen of a Chromium
+# on the box, in a virtual X server (Recommends of the package). Without them,
+# the agent works and the tab answers « navigateur absent ».
 installer_ecran_web() {
 	_manque=""
 	command -v chromium >/dev/null 2>&1 || command -v chromium-browser >/dev/null 2>&1 || _manque=" chromium"
 	command -v Xtigervnc >/dev/null 2>&1 || command -v Xvnc >/dev/null 2>&1 || _manque="$_manque tigervnc-standalone-server"
 	[ -n "$_manque" ] || return 0
 	info "installation de$_manque (onglet Web du hub)"
-	# shellcheck disable=SC2086 # liste de paquets voulue
+	# shellcheck disable=SC2086 # package list intended
 	if ! apt_journal install --no-install-recommends $_manque; then
 		tail -n 5 "$TMP/apt.log" >&2
 		avert "$_manque non installé : onglet Web du hub indisponible sur ce boîtier"
 	fi
 }
 
-# installer_timesyncd : l'aide système règle le NTP par systemd-timesyncd
-# (Recommends du paquet), absent d'une Debian minimale ou d'une installation
-# sans recommandations. Un autre démon NTP (time-daemon) déjà en place est
-# laissé : le hub affiche alors « NTP : service absent ».
+# installer_timesyncd: the system helper sets NTP through systemd-timesyncd
+# (Recommends of the package), missing from a minimal Debian or from an install
+# without recommends. Another NTP daemon (time-daemon) already in place is
+# left alone: the hub then shows « NTP : service absent ».
 installer_timesyncd() {
 	dpkg-query -W -f='${Status}' systemd-timesyncd 2>/dev/null | grep -q 'install ok installed' && return 0
 	_autre=$(dpkg-query -W -f='${Package} ${Status} ${Provides}\n' 2>/dev/null |
@@ -598,9 +598,9 @@ installer_timesyncd() {
 	fi
 }
 
-# charger_wireguard charge le module wireguard (le paquet le déclare au
-# démarrage). Un noyau sans WireGuard n'empêche pas l'installation : l'agent
-# passe alors par l'URL de secours du hub (cause « noyau »).
+# charger_wireguard loads the wireguard module (the package declares it at
+# boot). A kernel without WireGuard does not stop the install: the agent
+# then goes through the hub fallback URL (cause « noyau »).
 charger_wireguard() {
 	if command -v modprobe >/dev/null 2>&1; then
 		modprobe wireguard >/dev/null 2>&1 && _wg=1 || _wg=0
@@ -616,7 +616,7 @@ charger_wireguard() {
 	fi
 }
 
-# fuseau_systeme : fuseau actuel du système, UTC à défaut.
+# fuseau_systeme: current system time zone, UTC by default.
 fuseau_systeme() {
 	_f=
 	if [ -L /etc/localtime ]; then
@@ -651,7 +651,7 @@ questions() {
 		"") FUSEAU=$_defaut ;;
 		*[!0-9]*) FUSEAU=$_rep ;;
 		*)
-			# shellcheck disable=SC2086 # découpage voulu
+			# shellcheck disable=SC2086 # splitting intended
 			set -- $FUSEAUX
 			[ "$_rep" -ge 1 ] && [ "$_rep" -le $# ] || die "numéro de fuseau hors liste : $_rep"
 			eval "FUSEAU=\${$_rep}"
@@ -686,14 +686,14 @@ appliquer_nom_hote() {
 		fi
 		info "nom d'hôte : $NOM_HOTE"
 	fi
-	# 127.0.1.1 : le nom se résout sans DNS (sudo, NetworkManager).
+	# 127.0.1.1: the name resolves without DNS (sudo, NetworkManager).
 	if ! grep -Eq "^127\.0\.1\.1[[:space:]]+$NOM_HOTE([[:space:]]|\$)" /etc/hosts 2>/dev/null; then
 		if grep -q '^127\.0\.1\.1[[:space:]]' /etc/hosts 2>/dev/null; then
 			sed "s/^127\.0\.1\.1[[:space:]].*\$/127.0.1.1	$NOM_HOTE/" /etc/hosts >"$TMP/hosts"
 		else
 			{ cat /etc/hosts 2>/dev/null || true; printf '127.0.1.1	%s\n' "$NOM_HOTE"; } >"$TMP/hosts"
 		fi
-		# Réécrit en place : /etc/hosts peut être monté (conteneur).
+		# Rewritten in place: /etc/hosts may be a mount (container).
 		cat "$TMP/hosts" >/etc/hosts
 		info "/etc/hosts : 127.0.1.1 $NOM_HOTE"
 	fi
@@ -729,7 +729,7 @@ regler_boitier() {
 	valider_nom_hote "$NOM_HOTE"
 	appliquer_nom_hote
 
-	# Secrets : tirés une fois, gardés ensuite.
+	# Secrets: drawn once, kept afterwards.
 	SECRET_WIFI=0
 	if [ -z "$WIFI_MDP" ]; then
 		WIFI_SSID=Relais-$(tirer 4 ABCDEFGHJKLMNPQRSTUVWXYZ23456789)
@@ -757,8 +757,8 @@ FIN
 	info "fuseau $FUSEAU, SSH par mot de passe : $SSH_MDP, page web depuis le réseau client : $WEB_CLIENT"
 	info "(appliqués par l'aide système de l'agent ; ceux du hub les remplacent au rattachement)"
 
-	# Mot de passe de tech : tiré tant que le compte n'en a pas. Il passe
-	# par l'entrée de chpasswd, jamais par un argument (ps).
+	# tech password: drawn as long as the account has none. It goes
+	# through the input of chpasswd, never through an argument (ps).
 	TECH_MDP=
 	case "$(passwd -S tech 2>/dev/null | cut -d ' ' -f 2)" in
 	L | NP)
@@ -770,7 +770,7 @@ FIN
 	*) die "compte tech absent : le paquet relais-agent est-il bien installé ?" ;;
 	esac
 
-	# La règle sudo du groupe vient du paquet (/etc/sudoers.d/relais).
+	# The group sudo rule comes from the package (/etc/sudoers.d/relais).
 	if [ -n "$TECHNICIEN" ]; then
 		if id -nG "$TECHNICIEN" | tr ' ' '\n' | grep -qx "$GROUPE_TECH"; then
 			info "technicien : $TECHNICIEN déjà dans le groupe $GROUPE_TECH"
@@ -781,7 +781,7 @@ FIN
 	fi
 }
 
-# agent_relais <args…> : lance l'agent sous l'utilisateur relais.
+# agent_relais <args…>: runs the agent as the relais user.
 agent_relais() {
 	runuser -u "$UTILISATEUR" -- env RELAIS_AGENT_STATE_DIR="$ETAT" "$BINAIRE" "$@"
 }
@@ -801,7 +801,7 @@ certificat_etiquette() {
 		info "étiquette : $ETIQUETTE (déjà faite)"
 		return 0
 	fi
-	# L'agent écrit dans un dossier à lui ; le PDF va ensuite chez root.
+	# The agent writes into a folder of its own; the PDF then goes to root.
 	chmod 0711 "$TMP"
 	install -d -o "$UTILISATEUR" -g "$UTILISATEUR" -m 0700 "$TMP/etiquette"
 	if agent_relais etiquette --pdf "$TMP/etiquette/relais-etiquette.pdf" </dev/null >"$TMP/etiquette.log" 2>&1 &&
@@ -854,8 +854,8 @@ appairer() {
 	info "hub : $HUB"
 	set -- appairer --hub "$HUB" --code-stdin --nom-hote "$NOM_HOTE"
 	[ "$HTTP_AUTORISE" = 1 ] && set -- "$@" --insecure-http
-	# Le code passe à l'agent par son entrée standard (printf est interne au
-	# shell) : jamais en argument, donc jamais visible dans ps.
+	# The code reaches the agent on its standard input (printf is a shell
+	# builtin): never as an argument, so never visible in ps.
 	if ! printf '%s\n' "$CODE" | agent_relais "$@" >"$TMP/appairage.log" 2>&1; then
 		sed 's/^/      /' "$TMP/appairage.log" >&2
 		die "appairage refusé ou hub injoignable (code valable 24 h, une seule fois). Relancer avec un nouveau code."
@@ -870,8 +870,8 @@ demarrer() {
 		avert "systemd absent : services ni démarrés ni redémarrés"
 		return 0
 	fi
-	# Le paquet active et (re)démarre ses services ; ici, seulement ce qui
-	# change pour l'agent : appairage ou réglages d'installation.
+	# The package enables and (re)starts its services; here, only what
+	# changes for the agent: pairing or install settings.
 	if [ "$APPAIRE" = 1 ] || [ "$REGLAGES_CHANGES" = 1 ]; then
 		systemctl restart relais-agent || die "systemctl restart relais-agent a échoué"
 	fi
@@ -958,5 +958,5 @@ main() {
 	afficher_etat
 }
 
-# Tout le script est lu avant de s'exécuter : sûr avec curl … | sh.
+# The whole script is read before it runs: safe with curl … | sh.
 main "$@"

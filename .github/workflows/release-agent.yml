@@ -1,16 +1,16 @@
 name: Release (agent)
 
-# Tag agent-X.Y.Z -> binaires relais-agent (linux amd64, arm64, armv7),
-# paquets relais-agent_X.Y.Z_{amd64,arm64,armhf}.deb, outil de signature
-# hors ligne relais-sign ({linux,darwin,windows} x {amd64,arm64}) et
-# SHA256SUMS dans la Release, puis dépôt APT signé publié sur GitHub Pages (branche gh-pages,
-# dossier apt/). Sans le secret APT_GPG_KEY, la Release est publiée et le
-# dépôt APT laissé tel quel (avertissement).
-# Les versions sont construites hors GitHub Actions : ce workflow ne part plus au tag.
+# Tag agent-X.Y.Z -> relais-agent binaries (linux amd64, arm64, armv7),
+# relais-agent_X.Y.Z_{amd64,arm64,armhf}.deb packages, offline signing tool
+# relais-sign ({linux,darwin,windows} x {amd64,arm64}) and
+# SHA256SUMS in the Release, then signed APT repository published on GitHub Pages (gh-pages branch,
+# apt/ folder). Without the APT_GPG_KEY secret, the Release is published and the
+# APT repository left as is (warning).
+# Versions are built outside GitHub Actions: this workflow no longer runs on tag.
 on:
   workflow_dispatch:
 
-# Aucune permission par défaut : chaque job déclare les siennes.
+# No default permission: each job declares its own.
 permissions: {}
 
 jobs:
@@ -81,7 +81,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-    # Une publication à la fois sur gh-pages.
+    # One publication at a time on gh-pages.
     concurrency:
       group: gh-pages
       cancel-in-progress: false
@@ -98,7 +98,7 @@ jobs:
             git fetch --depth 1 origin gh-pages
             git worktree add pages FETCH_HEAD
           else
-            # Première publication : branche orpheline, vide.
+            # First publication: orphan branch, empty.
             git worktree add --orphan -b gh-pages pages
             touch pages/.nojekyll
           fi
@@ -114,7 +114,7 @@ jobs:
             echo "publier=0" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # La clé doit être celle dont install.sh fige l'empreinte.
+          # The key must be the one whose fingerprint install.sh pins.
           APT_EMPREINTE_ATTENDUE=$(sed -n 's/^EMPREINTE_APT=\([0-9A-F]\{40\}\)$/\1/p' deploy/install.sh)
           if [ -z "$APT_EMPREINTE_ATTENDUE" ]; then
             echo "::error::EMPREINTE_APT vide dans deploy/install.sh : figer l'empreinte de la clé avant le tag"

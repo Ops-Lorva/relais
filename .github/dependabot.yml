@@ -1,5 +1,5 @@
-# Actions GitHub épinglées par SHA (commentaire de version) : Dependabot
-# propose chaque semaine leurs nouvelles versions, en une seule demande.
+# GitHub Actions pinned by SHA (version comment): Dependabot
+# proposes their new versions every week, in a single request.
 version: 2
 updates:
   - package-ecosystem: github-actions

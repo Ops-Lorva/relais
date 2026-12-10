@@ -1,13 +1,13 @@
 name: Release (hub)
 
 # Tag hub-X.Y.Z -> image ghcr.io/ops-lorva/relais-hub:X.Y.Z (amd64 + arm64).
-# Pas de tag `latest` : seule la version est publiée.
-# Ce workflow ne part plus au tag : il est lancé à la main sur le tag hub-X.Y.Z,
-# et c'est lui qui pousse l'image (le registre n'accepte pas nos jetons en écriture).
+# No `latest` tag: only the version is published.
+# This workflow no longer runs on tag: it is started by hand on the hub-X.Y.Z tag,
+# and it is the one that pushes the image (the registry does not accept our tokens for writing).
 on:
   workflow_dispatch:
 
-# Aucune permission par défaut : chaque job déclare les siennes.
+# No default permission: each job declares its own.
 permissions: {}
 
 jobs:

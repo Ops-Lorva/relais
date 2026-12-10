@@ -1,33 +1,33 @@
 #!/usr/bin/env bash
-# Teste le paquet relais-agent, le dépôt APT signé et deploy/install.sh dans
-# un conteneur Debian 13 jetable (sans systemd) :
-#   - construction des .deb (amd64, et arm64/armhf si les binaires existent),
-#     dpkg-deb --info, lintian (erreurs refusées, avertissements affichés) ;
-#   - reprise d'une installation manuelle J1/J2 (/usr/local/bin, règle sudo
-#     du J2), comptes, dossiers, sshd -t, visudo -c, secrets affichés une
-#     seule fois ;
-#   - module wireguard chargé, ou absence signalée ;
-#   - « relais-agent technicien » par sudo, sous relais, pour relais-tech
-#     seulement (--technicien) ;
-#   - deuxième passage sans aucun changement ;
-#   - code d'appairage jamais affiché, passé à l'agent par l'entrée standard
-#     (--code ou RELAIS_PAIRING_CODE) ;
-#   - paquet téléchargé depuis une Release, authentifié par l'index signé du
-#     dépôt APT (tags hub-* ignorés, SHA256SUMS seul refusé) ;
-#   - dépôt APT signé par une clé de test, servi en local : signature acceptée,
-#     empreinte fausse ou dépôt altéré refusés ;
-#   - garde du Wi‑Fi de gestion (table inet relais-garde) : chargée seule,
-#     avant NetworkManager, elle ne laisse sortir wlan0 que vers internet ;
-#   - pare-feu (table inet relais) rejoué après un restart de nftables ;
-#   - désinstallation et purge qui gardent /var/lib/relais, Wi‑Fi de gestion
-#     descendu et plus monté au démarrage, jamais supprimé.
+# Tests the relais-agent package, the signed APT repository and deploy/install.sh in
+# a disposable Debian 13 container (without systemd):
+#   - build of the .deb files (amd64, and arm64/armhf if the binaries exist),
+#     dpkg-deb --info, lintian (errors refused, warnings shown);
+#   - takeover of a manual J1/J2 install (/usr/local/bin, sudo rule
+#     of J2), accounts, folders, sshd -t, visudo -c, secrets shown only
+#     once;
+#   - wireguard module loaded, or its absence reported;
+#   - « relais-agent technicien » through sudo, as relais, for relais-tech
+#     only (--technicien);
+#   - second run without any change;
+#   - pairing code never shown, passed to the agent on standard input
+#     (--code or RELAIS_PAIRING_CODE);
+#   - package downloaded from a Release, authenticated by the signed index of the
+#     APT repository (hub-* tags ignored, SHA256SUMS alone refused);
+#   - APT repository signed by a test key, served locally: signature accepted,
+#     wrong fingerprint or tampered repository refused;
+#   - management Wi-Fi guard (table inet relais-garde): loaded alone,
+#     before NetworkManager, it only lets wlan0 out to the internet;
+#   - firewall (table inet relais) replayed after an nftables restart;
+#   - uninstall and purge that keep /var/lib/relais, management Wi-Fi
+#     brought down and no longer up at boot, never deleted.
 #
 #   make agent && deploy/tests/install-conteneur.sh
 #
-# Demande docker et l'accès au miroir Debian. Le conteneur reçoit
-# CAP_NET_ADMIN pour charger les règles nftables dans son propre espace
-# réseau. RELAIS_TEST_LINTIAN=0 saute
-# lintian (long à installer).
+# Needs docker and access to the Debian mirror. The container gets
+# CAP_NET_ADMIN to load the nftables rules in its own network
+# namespace. RELAIS_TEST_LINTIAN=0 skips
+# lintian (slow to install).
 set -euo pipefail
 
 if [[ "${1:-}" != --dans-conteneur ]]; then
@@ -55,20 +55,20 @@ ko() {
 	[[ -f /tmp/sortie ]] && sed 's/^/    | /' /tmp/sortie >&2
 	exit 1
 }
-# installer <args…> : lance install.sh, sortie dans /tmp/sortie, rend son code.
+# installer <args…>: runs install.sh, output in /tmp/sortie, returns its code.
 installer() {
 	local rc=0
 	sh "${SCRIPT:-/src/deploy/install.sh}" "$@" </dev/null >/tmp/sortie 2>&1 || rc=$?
 	return "$rc"
 }
-# champ <clé> : valeur de /etc/relais/installation.json.
+# champ <key>: value from /etc/relais/installation.json.
 champ() {
 	python3 -c 'import json,sys; print(json.load(open("/etc/relais/installation.json"))[sys.argv[1]])' "$1"
 }
 droits() { stat -c '%U:%G %a' "$1"; }
 version_installee() { dpkg-query -W -f='${Version}' relais-agent 2>/dev/null || true; }
 installe() { [[ "$(dpkg-query -W -f='${Status}' relais-agent 2>/dev/null)" == "install ok installed" ]]; }
-# instantane : ce qu'un deuxième passage ne doit pas changer.
+# instantane: what a second run must not change.
 instantane() {
 	{
 		sha256sum /etc/relais/installation.json /etc/hostname /etc/hosts \
@@ -87,7 +87,7 @@ outils=(ca-certificates curl gpg gpg-agent apt-utils python3 nftables)
 DEBIAN_FRONTEND=noninteractive apt-get update -q >/dev/null
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "${outils[@]}" >/dev/null
 
-# --- paquet ------------------------------------------------------------------
+# --- package ----------------------------------------------------------------
 
 mkdir -p /tmp/paquets
 bin=/src/bin/relais-agent-linux-amd64
@@ -140,17 +140,17 @@ cmp -s /src/deploy/relais-agent.service /tmp/deplie/usr/lib/systemd/system/relai
 	ko "unité du paquet différente de deploy/relais-agent.service"
 grep -q '^%relais-tech ALL=(relais) NOPASSWD: /usr/bin/relais-agent technicien' /tmp/deplie/etc/sudoers.d/relais ||
 	ko "règle sudo de relais-tech absente du paquet"
-# Le point d'accès WPA2 du Wi‑Fi de gestion est une connexion partagée :
-# NetworkManager exige wifi.share.protected (refus vu sur le Pi).
+# The WPA2 access point of the management Wi-Fi is a shared connection:
+# NetworkManager requires wifi.share.protected (refusal seen on the Pi).
 for action in settings.modify.system network-control enable-disable-wifi wifi.share.protected; do
 	grep -q "\"org.freedesktop.NetworkManager.$action\"" /tmp/deplie/usr/share/polkit-1/rules.d/50-relais.rules ||
 		ko "polkit : $action non accordée à relais"
 done
 ok "paquet amd64 : dépendances, contenu, droits"
 
-# Garde du Wi‑Fi de gestion : NetworkManager (point d'accès partagé) met
-# ip_forward à 1 et accepte le transfert dans nm-shared-wlan0. Une table à
-# part, chargée avant lui sans l'aide système, le refuse toujours.
+# Management Wi-Fi guard: NetworkManager (shared access point) sets
+# ip_forward to 1 and accepts forwarding in nm-shared-wlan0. A separate
+# table, loaded before it without the system helper, always refuses it.
 garde=/tmp/deplie/usr/lib/systemd/system/relais-garde.service
 grep -q '^ExecStart=/usr/sbin/nft -f /usr/lib/relais/garde.nft$' "$garde" || ko "garde : ExecStart"
 grep -q '^Before=.*NetworkManager.service' "$garde" || ko "garde : pas avant NetworkManager"
@@ -173,18 +173,18 @@ grep -q 'iifname "wlan0" oifname "relais0" drop' /tmp/garde || ko "garde : Wi‑
 [[ "$(nft list tables | grep -c relais-garde)" == 1 ]] || ko "garde chargée deux fois"
 ok "garde du Wi‑Fi de gestion : chargée seule, avant NetworkManager"
 
-# Pare-feu de l'aide système (table inet relais) : « systemctl restart
-# nftables » rejoue /etc/nftables.conf, qui commence par flush ruleset.
-# relais-parefeu.service, PartOf nftables, recharge la dernière demande
-# appliquée (/etc/relais/parefeu.nft) ; sans demande encore, rien.
+# System helper firewall (table inet relais): « systemctl restart
+# nftables » replays /etc/nftables.conf, which starts with flush ruleset.
+# relais-parefeu.service, PartOf nftables, reloads the last applied request
+# (/etc/relais/parefeu.nft); with no request yet, nothing.
 parefeu=/tmp/deplie/usr/lib/systemd/system/relais-parefeu.service
 grep -q '^After=.*nftables.service' "$parefeu" || ko "pare-feu : pas après nftables"
 grep -q '^PartOf=nftables.service' "$parefeu" || ko "pare-feu : non rechargé avec nftables"
 grep -q '^ReloadPropagatedFrom=nftables.service' "$parefeu" || ko "pare-feu : reload de nftables non propagé"
 grep -q '^RemainAfterExit=yes' "$parefeu" || ko "pare-feu : inactif après démarrage (PartOf sans effet)"
 grep -q '^ConditionPathExists' "$parefeu" && ko "pare-feu : une condition le laisse inactif, PartOf sans effet"
-# lancer_unite <unité> <Exec…> : joue ses lignes comme systemd (« - » : échec
-# ignoré).
+# lancer_unite <unit> <Exec…>: plays its lines as systemd does (« - »: failure
+# ignored).
 lancer_unite() {
 	local l rc=0
 	while IFS= read -r l; do
@@ -221,7 +221,7 @@ if [[ "${RELAIS_TEST_LINTIAN:-1}" != 0 ]]; then
 	ok "lintian sans erreur"
 fi
 
-# --- reprise d'une installation manuelle (J1/J2) -------------------------------
+# --- takeover of a manual install (J1/J2) ------------------------------------
 
 useradd --system --user-group --home-dir /var/lib/relais --no-create-home \
 	--shell /usr/sbin/nologin relais
@@ -233,12 +233,12 @@ install -m 0755 "$bin" /usr/local/bin/relais-agent
 install -m 0644 /src/deploy/relais-agent.service /etc/systemd/system/relais-agent.service
 mkdir -p /etc/systemd/system/multi-user.target.wants
 ln -s /etc/systemd/system/relais-agent.service /etc/systemd/system/multi-user.target.wants/relais-agent.service
-# install.sh du J2 : règle sudo et module wireguard déclaré au démarrage.
+# J2 install.sh: sudo rule and wireguard module declared at boot.
 mkdir -p /etc/sudoers.d /etc/modules-load.d
 printf '%%relais-tech ALL=(relais) NOPASSWD: /usr/local/bin/relais-agent technicien\n' >/etc/sudoers.d/relais-agent
 chmod 0440 /etc/sudoers.d/relais-agent
 printf 'wireguard\n' >/etc/modules-load.d/relais.conf
-# Pas de module wireguard dans ce noyau : l'installation continue.
+# No wireguard module in this kernel: the install goes on.
 printf '#!/bin/sh\nexit 1\n' >/usr/local/sbin/modprobe
 chmod 0755 /usr/local/sbin/modprobe
 
@@ -275,7 +275,7 @@ ok "reprise d'une installation manuelle, état gardé"
 [[ " $(id -nG tech) " == *" relais-tech "* ]] || ko "tech hors de relais-tech"
 [[ "$(getent passwd tech | cut -d: -f7)" == /bin/bash ]] || ko "shell de tech"
 [[ "$(getent passwd relais-script | cut -d: -f7)" == /usr/sbin/nologin ]] || ko "shell de relais-script"
-# Shell du navigateur : ni relais ni relais-tech, état de l'agent illisible.
+# Browser shell: neither relais nor relais-tech, agent state unreadable.
 [[ "$(getent passwd relais-shell | cut -d: -f7)" == /usr/sbin/nologin ]] || ko "shell de relais-shell"
 [[ " $(id -nG relais-shell) " == " relais-shell " ]] || ko "groupes de relais-shell : $(id -nG relais-shell)"
 [[ "$(droits /var/lib/relais-shell)" == "relais-shell:relais-shell 700" ]] || ko "droits de /var/lib/relais-shell"
@@ -292,7 +292,7 @@ grep -q "état de l'agent" <<<"$(su -s /bin/sh relais -c 'relais-agent shell-pty
 [[ "$(droits /var/lib/relais/maj)" == "relais:relais 700" ]] || ko "droits de maj/"
 [[ "$(droits /var/lib/relais/executions)" == "relais:relais 700" ]] || ko "droits de executions/"
 [[ "$(droits /var/lib/relais-script)" == "relais:relais-script 750" ]] || ko "droits de /var/lib/relais-script"
-# Parent à root : l'agent n'y pose rien à la place de systemd (postinst).
+# Parent owned by root: the agent puts nothing there in place of systemd (postinst).
 [[ "$(droits /var/lib/relais-script/executions)" == "root:relais-script 750" ]] || ko "droits de /var/lib/relais-script/executions"
 [[ " $(id -nG relais-script) " == " relais-script " ]] || ko "groupes de relais-script : $(id -nG relais-script)"
 su -s /bin/sh relais-script -c 'cat /var/lib/relais/agent.json' >/dev/null 2>&1 && ko "relais-script lit agent.json"
@@ -338,8 +338,8 @@ installer --non-interactif --sans-appairage --deb "$deb" || ko "troisième passa
 [[ "$(instantane)" == "$avant" ]] || ko "un passage sans options a changé les réglages"
 ok "deuxième passage identique, secrets jamais réaffichés"
 
-# unattended-upgrades (installé par le paquet) tient le verrou de dpkg :
-# install.sh attend qu'il le rende au lieu d'échouer.
+# unattended-upgrades (installed by the package) holds the dpkg lock:
+# install.sh waits for it to release it instead of failing.
 rm -f /tmp/verrou-tenu
 apt-get install -y -q -o DPkg::Pre-Invoke::="touch /tmp/verrou-tenu; sleep 15" --reinstall "$deb" >/dev/null 2>&1 &
 tenant=$!
@@ -349,7 +349,7 @@ installer --deb "$deb" --non-interactif || ko "installation pendant qu'un autre 
 wait "$tenant" || ko "apt-get qui tenait le verrou"
 ok "verrou de dpkg tenu par un autre : install.sh attend"
 
-# systemd-timesyncd (NTP du hub) retiré : install.sh le remet.
+# systemd-timesyncd (hub NTP) removed: install.sh puts it back.
 paquet_installe() { [[ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)" == "install ok installed" ]]; }
 paquet_installe systemd-timesyncd || ko "systemd-timesyncd non installé avec le paquet"
 DEBIAN_FRONTEND=noninteractive apt-get remove -y -q systemd-timesyncd >/dev/null 2>&1 || ko "retrait de systemd-timesyncd"
@@ -368,15 +368,15 @@ installer --deb "$deb" --non-interactif --ssh-mot-de-passe oui --web-reseau-clie
 installer --deb "$deb" --non-interactif --ssh-mot-de-passe non --web-reseau-client technicien || ko "retour aux réglages"
 ok "options validées, réglages modifiables sans toucher aux secrets"
 
-# shellcheck disable=SC2016 # $1 est pour le faux modprobe
+# shellcheck disable=SC2016 # $1 is for the fake modprobe
 printf '#!/bin/sh\n[ "$1" = wireguard ]\n' >/usr/local/sbin/modprobe
 installer --deb "$deb" --non-interactif || ko "installation avec module wireguard"
 grep -q 'module wireguard : chargé' /tmp/sortie || ko "module wireguard chargé non annoncé"
 command -v wg >/dev/null || ko "wireguard-tools non installé"
 ok "module wireguard chargé, ou absence signalée"
 
-# Mode technicien en SSH : un membre de relais-tech lance « relais-agent
-# technicien » sous relais, et rien d'autre (tech, lui, est administrateur).
+# Technician mode over SSH: a member of relais-tech runs « relais-agent
+# technicien » as relais, and nothing else (tech itself is an administrator).
 useradd --create-home autre
 useradd --create-home intrus
 if installer --deb "$deb" --non-interactif --technicien inconnu; then ko "--technicien d'un compte inconnu accepté"; fi
@@ -394,7 +394,7 @@ installer --deb "$deb" --non-interactif --technicien autre || ko "--technicien r
 [[ "$(instantane)" == "$avant" ]] || ko "--technicien a changé autre chose"
 ok "relais-agent technicien par sudo, sous relais, pour relais-tech seulement"
 
-# --- appairage -------------------------------------------------------------------
+# --- pairing ----------------------------------------------------------------------
 
 if installer --deb "$deb" --non-interactif --hub http://127.0.0.1:9 --code SECR-ETXX --reappairer; then
 	ko "hub en http:// accepté sans --insecure-http"
@@ -412,8 +412,8 @@ grep -q -- '--hub' /tmp/sortie || ko "appairage ultérieur non expliqué"
 mv /var/lib/relais/agent.json.essai /var/lib/relais/agent.json
 ok "appairage : code jamais affiché, report possible"
 
-# Le code passe à l'agent par l'entrée standard, jamais en argument (ps) :
-# un faux agent le prend la place du vrai le temps de l'essai.
+# The code reaches the agent on standard input, never as an argument (ps):
+# a fake agent takes the place of the real one during the test.
 cp /usr/bin/relais-agent /tmp/vrai-agent
 cat >/usr/bin/relais-agent <<'FIN'
 #!/bin/sh
@@ -436,7 +436,7 @@ grep -q 'ENVI-RONX' /tmp/sortie && ko "code de l'environnement affiché"
 install -m 0755 /tmp/vrai-agent /usr/bin/relais-agent
 ok "code passé à l'agent par l'entrée standard, ou lu dans RELAIS_PAIRING_CODE"
 
-# --- dépôt APT signé ----------------------------------------------------------------
+# --- signed APT repository --------------------------------------------------------
 
 export GNUPGHOME=/tmp/gpg-essai
 install -d -m 0700 "$GNUPGHOME"
@@ -465,7 +465,7 @@ sed -i 's/^\( [0-9a-f]\{8\}\)[0-9a-f]/\1z/' /srv/www/apt-altere/dists/stable/InR
 python3 -m http.server -d /srv/www -b 127.0.0.1 8080 >/dev/null 2>&1 &
 for _ in $(seq 50); do curl -fs -o /dev/null http://127.0.0.1:8080/apt/relais.asc && break; sleep 0.1; done
 
-# install.sh avec l'empreinte de la clé d'essai figée à la place de la vraie.
+# install.sh with the test key fingerprint pinned instead of the real one.
 sed "s/^EMPREINTE_APT=.*/EMPREINTE_APT=$fpr/" /src/deploy/install.sh >/tmp/install-essai.sh
 grep -q "^EMPREINTE_APT=$fpr\$" /tmp/install-essai.sh || ko "EMPREINTE_APT absente d'install.sh"
 sed "s/^EMPREINTE_APT=.*/EMPREINTE_APT=${fpr//?/A}/" /src/deploy/install.sh >/tmp/install-faux.sh
@@ -489,10 +489,10 @@ SCRIPT=/tmp/install-essai.sh RELAIS_INSTALL_APT=http://127.0.0.1:8080/apt instal
 [[ "$(instantane)" == "$avant" ]] || ko "deuxième passage depuis le dépôt : changement"
 ok "dépôt APT : signature acceptée, empreinte et altération refusées"
 
-# --- Release : paquet authentifié par l'index signé du dépôt APT -------------------
+# --- Release: package authenticated by the signed index of the APT repository -----
 
-# Le .deb vient de la Release, son empreinte de l'index signé (InRelease,
-# clé figée dans install.sh) ; SHA256SUMS, non signé, n'est plus lu.
+# The .deb comes from the Release, its checksum from the signed index (InRelease,
+# key pinned in install.sh); SHA256SUMS, unsigned, is no longer read.
 export GNUPGHOME=/tmp/gpg-essai
 APT_GPG_KEY=$(gpg --batch --armor --export-secret-keys "$fpr")
 export APT_GPG_KEY
@@ -512,7 +512,7 @@ for v in 0.9.2 0.9.3 0.9.4; do
 	cp "/tmp/paquets/relais-agent_0.9.3_amd64.deb" "/srv/rel/agent-$v/relais-agent_${v}_amd64.deb"
 done
 cp /tmp/paquets/relais-agent_0.9.2_amd64.deb /srv/rel/agent-0.9.2/
-# Une somme non signée qui dirait vrai ne suffit plus.
+# An unsigned checksum that tells the truth is no longer enough.
 (cd /srv/rel/agent-0.9.4 && sha256sum relais-agent_0.9.4_amd64.deb >SHA256SUMS)
 printf 'faux' >>/srv/rel/agent-0.9.3/relais-agent_0.9.3_amd64.deb
 (cd /srv/rel/agent-0.9.3 && sha256sum relais-agent_0.9.3_amd64.deb >SHA256SUMS)
@@ -520,7 +520,7 @@ cat >/srv/api/releases.json <<'FIN'
 [{"tag_name": "hub-9.9.9", "name": "Hub"}, {"tag_name": "agent-0.9.2", "name": "Agent"},
  {"tag_name": "agent-0.1.0", "name": "Agent"}]
 FIN
-# release <args…> : install.sh d'essai, paquet de la Release, index du dépôt servi.
+# release <args…>: test install.sh, Release package, repository index served.
 release() {
 	SCRIPT=/tmp/install-essai.sh RELAIS_INSTALL_DEPOT=file:///srv/rel RELAIS_INSTALL_RELEASES=file:///srv/api/releases.json \
 		RELAIS_INSTALL_APT="${APT_ESSAI:-http://127.0.0.1:8080/apt}" installer --source release --non-interactif "$@"
@@ -542,11 +542,11 @@ grep -q 'index signé du dépôt APT' /tmp/sortie || ko "vérification par l'ind
 [[ "$(version_installee)" == 0.9.2 ]] || ko "relais-agent 0.9.2 non installé depuis la Release"
 ok "Release : dernière agent-*, paquet authentifié par l'index signé du dépôt APT"
 
-# --- désinstallation -------------------------------------------------------------------
+# --- uninstall ------------------------------------------------------------------------
 
-# Faux nmcli à la place du vrai (apt-get lance les scripts du paquet avec
-# PATH=/usr/sbin:/usr/bin:/sbin:/bin) : NetworkManager ne tourne pas dans le
-# conteneur. Il note les appels et connaît relais-wifi, montée au démarrage.
+# Fake nmcli in place of the real one (apt-get runs the package scripts with
+# PATH=/usr/sbin:/usr/bin:/sbin:/bin): NetworkManager does not run in the
+# container. It records the calls and knows relais-wifi, up at boot.
 [[ -e /usr/bin/nmcli ]] && mv /usr/bin/nmcli /usr/bin/nmcli.vrai
 cat >/usr/bin/nmcli <<'FIN'
 #!/bin/sh
