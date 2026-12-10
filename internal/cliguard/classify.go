@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -56,6 +57,10 @@ const (
 	ReasonNetworkCopy Reason = "network_copy" // copy to tftp/ftp/scp/http…
 	ReasonShellSyntax Reason = "shell_syntax" // Linux: not one command of plain words
 	ReasonShell       Reason = "shell"        // Linux: shell, interpreter, wrapper or editor
+	// ReasonScripted: programs or triggers other commands (EEM, kron,
+	// scheduler, tclsh, python, bash, alias, macro, rollback timers), or
+	// a line the guard does not recognise after one of them in the batch.
+	ReasonScripted Reason = "scripted"
 	// ReasonBoxPort: the line may change the switch port the box is
 	// plugged into (set by the hub, which knows that port: see
 	// TouchesInterface, EntersInterface).
@@ -120,11 +125,19 @@ func Classify(p Platform, cmds []string) (Class, []Verdict, error) {
 	}
 	verdicts := make([]Verdict, len(cmds))
 	batch := ReadOnly
+	scripted := false
 	for i, c := range cmds {
 		if problem := invalid(c); problem != "" {
 			return 0, nil, &InvalidError{i + 1, problem}
 		}
 		class, reason := classifyLine(p, c)
+		// After an alias or a sub-mode the guard does not model (tclsh,
+		// bash, an EEM applet…), a line it does not recognise may be
+		// anything.
+		if scripted && reason == ReasonUnknownCommand {
+			class, reason = Hard, ReasonScripted
+		}
+		scripted = scripted || reason == ReasonScripted
 		verdicts[i] = Verdict{Line: i + 1, Class: class, Reason: reason}
 		batch = max(batch, class)
 	}
@@ -230,18 +243,112 @@ func hardReason(p Platform, low string) Reason {
 	if p == Linux {
 		return linuxStrictHard(low)
 	}
-	// The device may run each part of a chained line; "do" runs an exec
-	// command from the configuration.
-	for _, seg := range strings.FieldsFunc(strings.ReplaceAll(low, "$(", ";"), func(r rune) bool { return strings.ContainsRune(";&`()", r) }) {
-		words := strings.Fields(seg)
-		for len(words) > 1 && words[0] == "do" {
-			words = words[1:]
-		}
-		if len(words) == 0 {
-			continue
-		}
-		if r := netHardWords(words); r != "" {
+	for _, seg := range segments(low) {
+		if r := netHardSegment(seg); r != "" {
 			return r
+		}
+	}
+	return ""
+}
+
+// segments returns the parts of a network line the device, or what the
+// line programs, may run as commands: each part of a chained line, and
+// the content of each double-quoted string (EEM action cli command,
+// tclsh exec "…"), itself cut the same way.
+func segments(low string) []string {
+	parts := []string{low}
+	for rest := low; ; {
+		i := strings.IndexByte(rest, '"')
+		if i < 0 {
+			break
+		}
+		j := strings.IndexByte(rest[i+1:], '"')
+		if j < 0 {
+			parts = append(parts, rest[i+1:])
+			break
+		}
+		parts = append(parts, rest[i+1:i+1+j])
+		rest = rest[i+j+2:]
+	}
+	var l []string
+	for _, part := range parts {
+		// The device may run each part of a chained line.
+		l = append(l, strings.FieldsFunc(strings.ReplaceAll(part, "$(", ";"), func(r rune) bool { return strings.ContainsRune(";&`()[]", r) })...)
+	}
+	return l
+}
+
+// netHardSegment: the hard reason of one segment. Its command word is
+// matched by any prefix; "do" runs an exec command from the
+// configuration. Any later word is tried as a command too (reload in a
+// script's action, boot after no), but only spelled out or abbreviated
+// to 4 characters or more, so that the words of a plain line are not
+// taken for one; not on show and display, which only read, nor on copy,
+// whose arguments netHardWords reads.
+func netHardSegment(seg string) Reason {
+	words := strings.Fields(strings.NewReplacer(`"`, " ", "'", " ").Replace(seg))
+	for len(words) > 1 && words[0] == "do" {
+		words = words[1:]
+	}
+	if len(words) == 0 {
+		return ""
+	}
+	if r := netHardWords(words); r != "" {
+		return r
+	}
+	if r := netScripted(words); r != "" {
+		return r
+	}
+	if abbrev(words[0], "show", 2) || abbrev(words[0], "display", 3) || abbrev(words[0], "copy", 3) {
+		return ""
+	}
+	for i := 1; i < len(words); i++ {
+		if len(words[i]) >= 4 || isHardWord(words[i]) {
+			if r := netHardWords(words[i:]); r != "" {
+				return r
+			}
+		}
+	}
+	return ""
+}
+
+// isHardWord: w is one of the hard words spelled out.
+func isHardWord(w string) bool {
+	for _, h := range netHard {
+		if slices.Contains(h.words, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// netScriptedWords: command words that program or trigger other
+// commands, matched by any prefix, except the commands of their own that
+// prefix one (mac address-table).
+var (
+	netScriptedWords = []string{"event", "action", "kron", "scheduler", "job", "tclsh", "python", "guestshell",
+		"bash", "run", "run-script", "source", "start-shell", "alias", "macro", "autonomic"}
+	netScriptedNot = map[string]bool{"mac": true}
+)
+
+// netScripted returns ReasonScripted if the segment's words program or
+// trigger other commands: EEM, kron, scheduler, shells and interpreters,
+// aliases, macros, the archive log and rollback, and the timers that
+// roll a configuration back by themselves.
+func netScripted(words []string) Reason {
+	w0 := words[0]
+	switch {
+	case !netScriptedNot[w0] && abbrevAny(w0, netScriptedWords...):
+		return ReasonScripted
+	case abbrev(w0, "time-period", 6):
+		return ReasonScripted
+	case len(words) > 1 && abbrev(w0, "archive", 2) && abbrevAny(words[1], "log", "rollback"):
+		return ReasonScripted
+	case abbrev(w0, "configure", 4):
+		for _, w := range words[1:] {
+			if abbrev(w, "revert", 3) || abbrev(w, "timer", 3) {
+				return ReasonScripted
+			}
 		}
 	}
 	return ""
@@ -431,7 +538,7 @@ var netApprovalWords = []struct {
 	{[]string{"configure", "config", "system-view", "do"}, ReasonConfigMode},
 	{[]string{"write", "copy", "save", "archive"}, ReasonSaveOrCopy},
 	{[]string{"clear", "reset"}, ReasonClear},
-	{[]string{"debug", "undebug", "test", "tclsh", "send"}, ReasonDebug},
+	{[]string{"debug", "undebug", "test", "send"}, ReasonDebug},
 	{[]string{"enable", "disable", "login", "su", "sudo"}, ReasonPrivilege},
 	{[]string{"ssh", "telnet", "connect", "rlogin", "rsh"}, ReasonPivot},
 	{[]string{"more", "type", "cat"}, ReasonFileRead},

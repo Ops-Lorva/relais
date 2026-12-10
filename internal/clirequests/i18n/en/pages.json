@@ -59,6 +59,7 @@
   "clirequests.reason.network_copy": "Copy to the network",
   "clirequests.reason.shell_syntax": "Shell syntax",
   "clirequests.reason.shell": "Shell or interpreter",
+  "clirequests.reason.scripted": "Programs other commands",
   "clirequests.reason.box_port": "Port of the box",
   "clirequests.reason.unknown_platform": "Unknown platform",
   "clirequests.reason.config_mode": "Configuration mode",

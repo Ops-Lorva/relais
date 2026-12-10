@@ -41,39 +41,53 @@ func EntersInterface(cmds []string) bool {
 
 // scanInterfaces reports whether a line of cmds holds an interface list
 // (after interface, tagged…) for which list is true, or elsewhere an
-// interface name (typed, or a slot path) for which named is true.
+// interface name (typed, or a slot path) for which named is true. Each
+// part of a chained line and each quoted string (EEM action cli command
+// "interface gi1/0/5") is read as a line; "interface" after another word
+// starts a list too.
 func scanInterfaces(cmds []string, list func(args []string) bool, named func(portRange) bool) bool {
 	for _, c := range cmds {
-		words := strings.Fields(strings.ToLower(c))
-		for len(words) > 0 && slices.Contains([]string{"no", "default", "undo", "do"}, words[0]) {
-			words = words[1:]
-		}
-		if len(words) == 0 {
-			continue
-		}
-		switch {
-		case abbrev(words[0], "interface", 3):
-			args := words[1:]
-			if len(args) > 0 && abbrev(args[0], "range", 2) {
-				args = args[1:]
-			}
-			if list(args) {
+		for _, seg := range segments(strings.ToLower(c)) {
+			if scanSegment(strings.Fields(strings.ReplaceAll(seg, `"`, " ")), list, named) {
 				return true
 			}
-		case abbrev(words[0], "tagged", 3) || abbrev(words[0], "untagged", 3) ||
-			abbrev(words[0], "forbid", 3) || abbrev(words[0], "trunk", 3):
-			if list(words[1:]) {
+		}
+	}
+	return false
+}
+
+func scanSegment(words []string, list func(args []string) bool, named func(portRange) bool) bool {
+	for len(words) > 0 && slices.Contains([]string{"no", "default", "undo", "do"}, words[0]) {
+		words = words[1:]
+	}
+	if len(words) == 0 {
+		return false
+	}
+	switch {
+	case abbrev(words[0], "interface", 3):
+		args := words[1:]
+		if len(args) > 0 && abbrev(args[0], "range", 2) {
+			args = args[1:]
+		}
+		if list(args) {
+			return true
+		}
+	case abbrev(words[0], "tagged", 3) || abbrev(words[0], "untagged", 3) ||
+		abbrev(words[0], "forbid", 3) || abbrev(words[0], "trunk", 3):
+		if list(words[1:]) {
+			return true
+		}
+	default:
+		for i, w := range words[1:] {
+			if abbrev(w, "interface", 3) && scanSegment(words[i+1:], list, named) {
 				return true
 			}
-		default:
 			// Elsewhere, only a typed name (Gi1/0/5) or a slot path (1/1/5):
 			// a bare number may be anything.
-			for _, w := range words[1:] {
-				for _, piece := range strings.Split(w, ",") {
-					r, ok := parseRange(piece)
-					if ok && (knownType(r.typ) || strings.Contains(piece, "/")) && named(r) {
-						return true
-					}
+			for _, piece := range strings.Split(w, ",") {
+				r, ok := parseRange(piece)
+				if ok && (knownType(r.typ) || strings.Contains(piece, "/")) && named(r) {
+					return true
 				}
 			}
 		}

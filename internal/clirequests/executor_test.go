@@ -394,6 +394,24 @@ func TestBoxPortUnknown(t *testing.T) {
 	}
 }
 
+// TestBoxPortScripted: an interface named in a quoted string of a
+// script is a change of the box's port (unknown neighbour: any interface);
+// a read-only line in a mixed batch never is, whatever it names.
+func TestBoxPortScripted(t *testing.T) {
+	b := newBench(t)
+	EnableGo(context.Background(), b.d, b.key, b.user, b.user, time.Hour)
+	b.setNeighbours(agentproto.Voisin{Nom: "sw-core", Port: "Gi1/0/5", Adresse: "10.0.0.2"})
+	r := b.mustSubmit("conf t", "x \"interface gi1/0/5\"", "end")
+	if r.Class != cliguard.Hard || r.Classification[1].Reason != cliguard.ReasonBoxPort {
+		t.Fatalf("quoted box port: %+v", r.Classification)
+	}
+	b.setNeighbours()
+	r = b.mustSubmit("show ip interface brief", "conf t", "ntp server 10.0.0.1", "end")
+	if r.Status != StatusDone || r.Classification[0].Class != cliguard.ReadOnly {
+		t.Fatalf("read-only line in a mixed batch: %s %+v", r.Status, r.Classification)
+	}
+}
+
 // TestApproveRuns: the key's owner approves their own request; it runs
 // once, the approver journaled.
 func TestApproveRuns(t *testing.T) {

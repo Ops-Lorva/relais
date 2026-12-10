@@ -347,7 +347,8 @@ func classifyFor(ctx context.Context, d *app.Deps, p cliguard.Platform, cmds []s
 		return slices.ContainsFunc(ports, func(port string) bool { return cliguard.TouchesInterface([]string{line}, port) })
 	}
 	for i, c := range cmds {
-		if touches(c) && verdicts[i].Class != cliguard.Hard {
+		// A read-only line changes no port, whatever it names.
+		if verdicts[i].Class == cliguard.Approval && touches(c) {
 			verdicts[i].Class, verdicts[i].Reason = cliguard.Hard, cliguard.ReasonBoxPort
 			class = cliguard.Hard
 		}

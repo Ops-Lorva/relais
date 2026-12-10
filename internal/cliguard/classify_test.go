@@ -57,7 +57,7 @@ func TestClassifyIOS(t *testing.T) {
 			{"clear ip arp", Approval, ReasonClear},
 			{"debug ip packet", Approval, ReasonDebug},
 			{"undebug all", Approval, ReasonDebug},
-			{"tclsh", Approval, ReasonDebug},
+			{"tclsh", Hard, ReasonScripted},
 			{"enable", Approval, ReasonPrivilege},
 			{"disable", Approval, ReasonPrivilege},
 			{"ssh -l admin 10.0.0.3", Approval, ReasonPivot},

@@ -59,6 +59,7 @@
   "clirequests.reason.network_copy": "Copia hacia la red",
   "clirequests.reason.shell_syntax": "Sintaxis del shell",
   "clirequests.reason.shell": "Shell o intérprete",
+  "clirequests.reason.scripted": "Programa otros comandos",
   "clirequests.reason.box_port": "Puerto de la caja",
   "clirequests.reason.unknown_platform": "Plataforma desconocida",
   "clirequests.reason.config_mode": "Modo configuración",
