@@ -974,7 +974,9 @@ func linuxClass(words []string) (Class, Reason) {
 		args = args[1:]
 	}
 	positional, ok := c.options.parse(args)
-	if !ok || c.check != nil && !c.check(args, positional) || !c.paths.accepts(args, positional) {
+	// Words that are not options only where the entry says which.
+	if !ok || c.paths == noPaths && c.check == nil && len(positional) > 0 ||
+		c.check != nil && !c.check(words[1:], positional) || !c.paths.accepts(args, positional) {
 		return Hard, ReasonNotInspection
 	}
 	if c.reason == "" {
@@ -1170,7 +1172,10 @@ func readablePath(w string) bool {
 
 // inspection is a Linux command a line may run without a person in the
 // hub: its verbs (the first argument must be one; no option before it),
-// its options, which of its words are paths, and a check of the whole.
+// its options, which of its words are paths, and a check of the whole
+// (args: every word after the command; positional: those that are not
+// options, after the verb). Without paths nor check, a word that is not
+// an option is refused.
 type inspection struct {
 	reason  Reason // "" for ReasonArguments
 	verbs   []string
@@ -1198,21 +1203,21 @@ var linuxInspection = map[string]inspection{
 	"wc":    {paths: pathsRequired, options: linuxOptions{flags: "lwcm"}},
 	"du":    {paths: pathsRequired, options: linuxOptions{flags: "shac", valued: "d", long: map[string]bool{"max-depth": true}}},
 	"df":    {paths: pathsOptional, options: linuxOptions{flags: "hiTPl"}},
-	"lsblk": {options: linuxOptions{flags: "fap"}, check: none},
+	"lsblk": {options: linuxOptions{flags: "fap"}},
 	// System.
-	"uptime": {options: linuxOptions{flags: "ps"}, check: none},
-	"uname":  {options: linuxOptions{flags: "arsnmvopi"}, check: none},
+	"uptime": {options: linuxOptions{flags: "ps"}},
+	"uname":  {options: linuxOptions{flags: "arsnmvopi"}},
 	"id":     {options: linuxOptions{flags: "ugGn"}},
-	"who":    {check: none},
-	"whoami": {check: none},
-	"free":   {options: linuxOptions{flags: "hmgkbtw"}, check: none},
-	"ps":     {options: linuxOptions{flags: "efAauxwlH", valued: "p"}},
-	"top":    {options: linuxOptions{flags: "b", valued: "n"}, check: func(a, _ []string) bool { return slices.Contains(a, "-b") && hasNumber(a, "-n") }},
-	"nproc":  {check: none},
+	"who":    {},
+	"whoami": {},
+	"free":   {options: linuxOptions{flags: "hmgkbtw"}},
+	// ps: exact forms only; never BSD words (ps e, ps auxe print the
+	// processes' environments).
+	"ps":    {options: linuxOptions{flags: "efF", valued: "op"}, check: psForm},
+	"nproc": {},
 	// hostname and date set what they show when given a value.
-	"hostname": {options: linuxOptions{flags: "IifsdA"}, check: none},
+	"hostname": {options: linuxOptions{flags: "IifsdA"}},
 	"date":     {options: linuxOptions{flags: "uR"}, check: func(_, p []string) bool { return len(p) == 0 || len(p) == 1 && strings.HasPrefix(p[0], "+") }},
-	"dmesg":    {options: linuxOptions{flags: "Tkx"}, check: none},
 	// Network.
 	"ip": {verbs: ipObjects, check: func(_, p []string) bool { return len(p) == 0 || slices.Contains(ipReadVerbs, p[0]) }},
 	"ss": {options: linuxOptions{flags: "tuanlps46xwHeimo"}},
@@ -1220,17 +1225,59 @@ var linuxInspection = map[string]inspection{
 		return len(p) == 1 && validHost(p[0]) && pingBounded(a)
 	}},
 	"traceroute": {options: linuxOptions{flags: "n46IT", valued: "wqm"}, check: oneHost},
-	"dig":        {check: func(_, p []string) bool { return len(p) >= 1 }},
-	"nslookup":   {check: func(_, p []string) bool { return len(p) >= 1 && len(p) <= 2 }},
+	"dig":        {check: digQuery},
+	"nslookup":   {check: func(_, p []string) bool { return len(p) >= 1 && len(p) <= 2 && !slices.ContainsFunc(p, notHost) }},
 	// Services and logs.
 	"journalctl": {options: linuxOptions{flags: "krxa", valued: "unpo", long: map[string]bool{"no-pager": false,
 		"unit": true, "lines": true, "priority": true, "since": true, "until": true, "reverse": false, "dmesg": false,
-		"output": true, "boot": false}}, check: none},
+		"output": true, "boot": false}}},
+	// systemctl: units only.
 	"systemctl": {verbs: systemctlRead, options: linuxOptions{flags: "la", valued: "n",
-		long: map[string]bool{"no-pager": false, "full": false, "all": false, "failed": false, "lines": true, "type": true, "state": true}}},
+		long: map[string]bool{"no-pager": false, "full": false, "all": false, "failed": false, "lines": true, "type": true, "state": true}},
+		check: func(_, p []string) bool {
+			return !slices.ContainsFunc(p, func(u string) bool { return !linuxUnit.MatchString(u) })
+		}},
+	// docker: ps without words, logs of one container.
 	"docker": {verbs: []string{"ps", "logs"}, options: linuxOptions{flags: "aqt", valued: "n",
-		long: map[string]bool{"all": false, "no-trunc": false, "tail": true, "timestamps": false, "since": true, "until": true}}},
+		long: map[string]bool{"all": false, "no-trunc": false, "tail": true, "timestamps": false, "since": true, "until": true}},
+		check: func(a, p []string) bool {
+			return a[0] == "ps" && len(p) == 0 || a[0] == "logs" && len(p) == 1 && validName(p[0])
+		}},
 }
+
+// psColumns: the columns ps -eo may print (environ is not one).
+var psColumns = []string{"pid", "ppid", "user", "uid", "pcpu", "%cpu", "pmem", "%mem", "rss", "vsz", "stat", "start",
+	"lstart", "etime", "time", "tty", "comm", "args", "cmd", "nlwp", "pri", "ni"}
+
+// psForm: ps -ef, ps -eF, ps -eo COLUMNS, ps -p PID.
+func psForm(a, _ []string) bool {
+	switch {
+	case len(a) == 1:
+		return a[0] == "-ef" || a[0] == "-eF"
+	case len(a) == 2 && a[0] == "-eo":
+		return !slices.ContainsFunc(strings.Split(a[1], ","), func(c string) bool { return !slices.Contains(psColumns, c) })
+	case len(a) == 2 && a[0] == "-p":
+		n, err := strconv.Atoi(a[1])
+		return err == nil && n > 0
+	}
+	return false
+}
+
+func notHost(w string) bool { return !validHost(w) }
+
+// digQuery: dig [@server] name [type], each word a host, an @host or a
+// record type.
+func digQuery(a, p []string) bool {
+	if len(p) < 1 || len(p) > 3 || len(a) != len(p) {
+		return false
+	}
+	return !slices.ContainsFunc(p, func(w string) bool {
+		s, at := strings.CutPrefix(w, "@")
+		return !validHost(s) && (at || !dnsType.MatchString(w))
+	})
+}
+
+var dnsType = regexp.MustCompile(`^(A|AAAA|MX|NS|TXT|SOA|CNAME|PTR|SRV|CAA|ANY)$`)
 
 var (
 	systemctlRead = []string{"status", "is-active", "is-enabled", "is-failed", "is-system-running", "list-units",
@@ -1240,27 +1287,8 @@ var (
 	ipReadVerbs = []string{"show", "list", "ls", "lst", "get"}
 )
 
-// none: no word other than options.
-func none(_, positional []string) bool { return len(positional) == 0 }
-
 // oneHost: exactly one address or host name.
 func oneHost(_, positional []string) bool { return len(positional) == 1 && validHost(positional[0]) }
-
-// hasNumber: option o (-n 1) or its attached form (-n1) has a number.
-func hasNumber(args []string, o string) bool {
-	for i, a := range args {
-		v, ok := strings.CutPrefix(a, o)
-		if !ok {
-			continue
-		}
-		if v == "" && i+1 < len(args) {
-			v = args[i+1]
-		}
-		_, err := strconv.Atoi(v)
-		return err == nil
-	}
-	return false
-}
 
 // pingBounded: a count of 1 to 100 echoes (-c N or -cN).
 func pingBounded(args []string) bool {

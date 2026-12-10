@@ -19,8 +19,7 @@ func TestLinuxAllowlist(t *testing.T) {
 		{"df -i", Approval, ReasonArguments},
 		{"du -sh /var/log", Approval, ReasonArguments},
 		{"free -h", Approval, ReasonArguments},
-		{"ps aux", Approval, ReasonArguments},
-		{"top -b -n 1", Approval, ReasonArguments},
+		{"ps -ef", Approval, ReasonArguments},
 		{"uptime -p", Approval, ReasonArguments},
 		{"uname -r", Approval, ReasonArguments},
 		{"hostname -I", Approval, ReasonArguments},
@@ -44,7 +43,6 @@ func TestLinuxAllowlist(t *testing.T) {
 		{"systemctl list-units --failed", Approval, ReasonArguments},
 		{"docker ps -a", Approval, ReasonArguments},
 		{"docker logs --tail 100 web", Approval, ReasonArguments},
-		{"dmesg -T", Approval, ReasonArguments},
 		{"lsblk", Approval, ReasonArguments},
 
 		// Exact read-only forms stay read-only.
@@ -269,5 +267,51 @@ func TestLinuxReadableFiles(t *testing.T) {
 		{"ls /var/log", Approval, ReasonArguments},
 		{"ls /etc", Hard, ReasonNotInspection},
 		{"ls /proc", Hard, ReasonNotInspection},
+	})
+}
+
+// TestLinuxPositionals: an inspection command takes words that are not
+// options only where its entry says which (paths, a target, a unit, a
+// container); ps only in exact forms, never printing environments.
+func TestLinuxPositionals(t *testing.T) {
+	checkLines(t, Linux, []lineCase{
+		{"ps e", Hard, ReasonNotInspection},
+		{"ps auxe", Hard, ReasonNotInspection},
+		{"ps aux", Hard, ReasonNotInspection},
+		{"ps -efe", Hard, ReasonNotInspection},
+		{"ps -e e", Hard, ReasonNotInspection},
+		{"ps -eo pid,environ", Hard, ReasonNotInspection},
+		{"ps -eo pid,args e", Hard, ReasonNotInspection},
+		{"ps -p 1 e", Hard, ReasonNotInspection},
+		{"ps -ef", Approval, ReasonArguments},
+		{"ps -eF", Approval, ReasonArguments},
+		{"ps -eo pid,user,pcpu,pmem,comm", Approval, ReasonArguments},
+		{"ps -p 1234", Approval, ReasonArguments},
+		{"id root", Hard, ReasonNotInspection},
+		{"id -u", Approval, ReasonArguments},
+		{"who am i", Hard, ReasonNotInspection},
+		{"ss -tln dst 10.0.0.9", Hard, ReasonNotInspection},
+		{"ss -tln", Approval, ReasonArguments},
+		{"free x", Hard, ReasonNotInspection},
+		{"uptime x", Hard, ReasonNotInspection},
+		{"uname x", Hard, ReasonNotInspection},
+		{"nproc x", Hard, ReasonNotInspection},
+		{"lsblk /dev/sda", Hard, ReasonNotInspection},
+		{"df -h x", Hard, ReasonNotInspection},
+		{"docker ps x", Hard, ReasonNotInspection},
+		{"docker ps -a", Approval, ReasonArguments},
+		{"docker logs", Hard, ReasonNotInspection},
+		{"docker logs a b", Hard, ReasonNotInspection},
+		{"docker logs --tail 50 web", Approval, ReasonArguments},
+		{"systemctl status ssh.service", Approval, ReasonArguments},
+		{"systemctl status ssh x/y", Hard, ReasonNotInspection},
+		{"dig example.com", Approval, ReasonArguments},
+		{"dig @10.0.0.1 example.com MX", Approval, ReasonArguments},
+		{"dig -f x", Hard, ReasonNotInspection},
+		{"dig example.com x/y", Hard, ReasonNotInspection},
+		{"nslookup example.com 10.0.0.1", Approval, ReasonArguments},
+		{"nslookup x/y", Hard, ReasonNotInspection},
+		{"top -b -n 1", Hard, ReasonNotInspection},
+		{"dmesg -T", Hard, ReasonNotInspection},
 	})
 }
