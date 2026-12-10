@@ -71,8 +71,8 @@ Proxy inverse, variables, sauvegardes, restauration : [`docs/fr/hub-install.md`]
 Sur Debian 13 ou Raspberry Pi OS 13, avec un code d'appairage créé dans le hub (Boîtiers › Ajouter) :
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.6.1/deploy/install.sh \
-  | sudo sh -s -- --version 1.6.1 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.6.2/deploy/install.sh \
+  | sudo sh -s -- --version 1.6.2 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 Le script ajoute le dépôt APT signé de Relais et installe le paquet `relais-agent`.
