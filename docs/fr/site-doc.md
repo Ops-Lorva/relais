@@ -60,7 +60,9 @@ Un panneau fibre se choisit dans le type : **Panneau fibre simplex** (un brin pa
 
 Hors panneau, chaque port porte aussi son type (RJ45 ou SFP) et son profil : accès, ou trunk avec le réseau choisi pour natif. Les réseaux **Tagués** se cochent sur la fiche ; le réseau natif et les réseaux d'un autre site n'y sont pas gardés.
 
-Réduire le nombre de ports ou retirer un équipement défait ses liens.
+Un panneau **modulaire** se compose d'emplacements, comme un tiroir optique : sous **Emplacements** sur sa fiche, chaque emplacement a un nom court (`A`, `B`…) et est vide ou porte une cassette, avec son nombre de ports, leur support et la destination de son câble (le local où il part). **+ Emplacement(s)** en ajoute une série : 3 emplacements à partir de `A` avec 6 ports fibre duplex chacun donnent `A`, `B`, `C` ; une cassette de 0 port est un emplacement vide. Les ports du panneau sont ceux de ses cassettes, nommés comme sur place : `A-1` à `A-6`, `D-01` à `D-12` (le numéro complété à la taille de la cassette). Ils sont listés sous leur cassette, en prennent le support, et se choisissent par ce nom pour brasser un autre équipement ; l'export les nomme de même. Un panneau plat qui reçoit ses premiers emplacements garde ses ports par numéro.
+
+Réduire le nombre de ports, réduire ou retirer une cassette, ou retirer un équipement défait les liens des ports qui disparaissent. Renommer ou déplacer un emplacement les garde.
 
 ## Topologie
 

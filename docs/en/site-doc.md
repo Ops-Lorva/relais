@@ -60,7 +60,9 @@ A fiber panel is chosen in the type: **Simplex fiber panel** (one strand per por
 
 Outside panels, each port also carries its type (RJ45 or SFP) and its profile: access, or trunk with the chosen network as native. The **Tagged** networks are ticked on the record; the native network and networks of another site are not kept there.
 
-Reducing the number of ports or removing an equipment undoes its links.
+A **modular** panel is made of slots, as in a fiber enclosure: under **Slots** on its record, each slot has a short name (`A`, `B`…) and is empty or holds a cassette, with its number of ports, their medium and the destination of its cable (the room it goes to). **+ Slot(s)** adds a series: 3 slots from `A` with 6 duplex fiber ports each give `A`, `B`, `C`; a cassette of 0 ports is an empty slot. The panel's ports are those of its cassettes, named as on site: `A-1` to `A-6`, `D-01` to `D-12` (the number padded to the cassette's size). They are listed under their cassette, take its medium, and are chosen by that name when patching another equipment; the export names them the same way. A flat panel that gets its first slots keeps its ports by number.
+
+Reducing the number of ports, shrinking or removing a cassette, or removing an equipment undoes the links of the ports that disappear. Renaming or moving a slot keeps them.
 
 ## Topology
 

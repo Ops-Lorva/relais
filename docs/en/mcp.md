@@ -62,7 +62,7 @@ The hub allows 120 calls per minute per address (`429` beyond).
 | `list_networks` | `site_id` | networks: VLAN, subnet, gateway, DHCP range |
 | `get_network` | `site_id`, `network_id` | the network, its usage, its documented and reserved addresses |
 | `list_equipment` | `site_id`, optional `type` and `query` | equipment, filtered by type or text (name, brand, model, serial number, IP or MAC address) |
-| `get_equipment` | `site_id`, `equipment_id` | the record: addresses, interfaces, rack, credential name, documented ports (label, mode, native network, tagged networks, equipment and port on the other side) |
+| `get_equipment` | `site_id`, `equipment_id` | the record: addresses, interfaces, rack, credential name, documented ports (label, mode, native network, tagged networks, equipment and port on the other side), slots of a modular patch panel, port names such as `D-07` |
 | `get_topology` | `site_id` | links between infrastructure equipment, patch panels crossed, named ends, client counts |
 | `list_racks` | `site_id` | racks: height, used units, equipment count |
 | `list_files` | `site_id` | the site's files: name, folder, size, date |
@@ -78,11 +78,11 @@ Each write tool requires the right of the matching page, checked after the site:
 |---|---|---|
 | `create_network` | `site_id`, `name`, optional `vlan`, `subnet`, `gateway`, `dhcp_start`, `dhcp_end`, `note` | documents a network |
 | `update_network` | `site_id`, `network_id`, the fields to change | omitted fields stay, an empty string clears |
-| `create_equipment` | `site_id`, `name`, `type`, optional `brand`, `model`, `serial`, `address`, `mac`, `note`, `port_count`, `credential_id`, `interfaces` | documents equipment; a catalogue model sets brand, ports and connectors |
-| `update_equipment` | `site_id`, `equipment_id`, the fields to change, `rack_id`, `position_u`, `height_u` | changing the model keeps the documented ports; `rack_id` 0 takes it out of its rack |
-| `update_ports` | `site_id`, `equipment_id`, `ports` (`number`, `label`, `mode`, `native_network_id`, `tagged_network_ids`, `connector`, `medium`, `address`), optional `interfaces`, `primary_address` | a batch of ports of one equipment; other ports and cables stay |
-| `link_ports` | `site_id`, `equipment_id`, `port`, optional `side`, then `to_equipment_id` and `to_port` (optional `to_side`), or `to_text` | a cable, recorded on both ends; patch panels have a `rear` side |
-| `unlink_ports` | `site_id`, `equipment_id`, `port`, optional `side` | removes the cable on both ends |
+| `create_equipment` | `site_id`, `name`, `type`, optional `brand`, `model`, `serial`, `address`, `mac`, `note`, `port_count`, `credential_id`, `interfaces`, `slots` | documents equipment; a catalogue model sets brand, ports and connectors |
+| `update_equipment` | `site_id`, `equipment_id`, the fields to change, `slots`, `rack_id`, `position_u`, `height_u` | changing the model keeps the documented ports; `rack_id` 0 takes it out of its rack; `slots` (`name`, `previous_name`, `port_count`, `medium`, `destination`) replaces a patch panel's slots, and a slot keeps its cables under its name or `previous_name` |
+| `update_ports` | `site_id`, `equipment_id`, `ports` (`number` or `name`, `label`, `mode`, `native_network_id`, `tagged_network_ids`, `connector`, `medium`, `address`), optional `interfaces`, `primary_address` | a batch of ports of one equipment; other ports and cables stay |
+| `link_ports` | `site_id`, `equipment_id`, `port` or `port_name`, optional `side`, then `to_equipment_id` and `to_port` or `to_port_name` (optional `to_side`), or `to_text` | a cable, recorded on both ends; patch panels have a `rear` side; a modular panel's port is named like `D-07` |
+| `unlink_ports` | `site_id`, `equipment_id`, `port` or `port_name`, optional `side` | removes the cable on both ends |
 | `upload_file` | `site_id`, `name`, `content` or `content_base64`, optional `folder` (`results`, `plans`) | stores a file, 512 KiB at most |
 
 The `configs` folder requires a session elevation (second factor asked again), which a key cannot give: `upload_file` refuses it. Nothing is deleted through MCP: no equipment, network, rack, file or site.

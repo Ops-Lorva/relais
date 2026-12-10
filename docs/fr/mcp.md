@@ -62,7 +62,7 @@ Le hub borne les appels à 120 par minute et par adresse (`429` au-delà).
 | `list_networks` | `site_id` | réseaux : VLAN, sous-réseau, passerelle, plage DHCP |
 | `get_network` | `site_id`, `network_id` | le réseau, sa charge, ses adresses documentées et réservées |
 | `list_equipment` | `site_id`, `type` et `query` facultatifs | équipements, filtrés par type ou par texte (nom, marque, modèle, numéro de série, adresse IP ou MAC) |
-| `get_equipment` | `site_id`, `equipment_id` | la fiche : adresses, interfaces, baie, nom de l'identifiant, ports documentés (libellé, mode, réseau natif, réseaux tagués, équipement et port en face) |
+| `get_equipment` | `site_id`, `equipment_id` | la fiche : adresses, interfaces, baie, nom de l'identifiant, ports documentés (libellé, mode, réseau natif, réseaux tagués, équipement et port en face), emplacements d'un panneau modulaire, noms de ports comme `D-07` |
 | `get_topology` | `site_id` | liens entre équipements d'infrastructure, panneaux traversés, extrémités nommées, nombre de clients |
 | `list_racks` | `site_id` | baies : hauteur, unités occupées, nombre d'équipements |
 | `list_files` | `site_id` | fichiers du site : nom, dossier, taille, date |
@@ -78,11 +78,11 @@ Chaque outil d'écriture demande le droit de la page correspondante, vérifié a
 |---|---|---|
 | `create_network` | `site_id`, `name`, `vlan`, `subnet`, `gateway`, `dhcp_start`, `dhcp_end`, `note` facultatifs | documente un réseau |
 | `update_network` | `site_id`, `network_id`, les champs à changer | un champ omis reste, une chaîne vide l'efface |
-| `create_equipment` | `site_id`, `name`, `type`, `brand`, `model`, `serial`, `address`, `mac`, `note`, `port_count`, `credential_id`, `interfaces` facultatifs | documente un équipement ; un modèle du catalogue donne marque, ports et connecteurs |
-| `update_equipment` | `site_id`, `equipment_id`, les champs à changer, `rack_id`, `position_u`, `height_u` | changer de modèle garde les ports documentés ; `rack_id` 0 le sort de sa baie |
-| `update_ports` | `site_id`, `equipment_id`, `ports` (`number`, `label`, `mode`, `native_network_id`, `tagged_network_ids`, `connector`, `medium`, `address`), `interfaces`, `primary_address` facultatifs | un lot de ports d'un équipement ; les autres ports et les câbles restent |
-| `link_ports` | `site_id`, `equipment_id`, `port`, `side` facultatif, puis `to_equipment_id` et `to_port` (`to_side` facultatif), ou `to_text` | un câble, noté aux deux bouts ; un panneau a une face `rear` |
-| `unlink_ports` | `site_id`, `equipment_id`, `port`, `side` facultatif | retire le câble aux deux bouts |
+| `create_equipment` | `site_id`, `name`, `type`, `brand`, `model`, `serial`, `address`, `mac`, `note`, `port_count`, `credential_id`, `interfaces`, `slots` facultatifs | documente un équipement ; un modèle du catalogue donne marque, ports et connecteurs |
+| `update_equipment` | `site_id`, `equipment_id`, les champs à changer, `slots`, `rack_id`, `position_u`, `height_u` | changer de modèle garde les ports documentés ; `rack_id` 0 le sort de sa baie ; `slots` (`name`, `previous_name`, `port_count`, `medium`, `destination`) remplace les emplacements d'un panneau, et un emplacement garde ses câbles sous son nom ou `previous_name` |
+| `update_ports` | `site_id`, `equipment_id`, `ports` (`number` ou `name`, `label`, `mode`, `native_network_id`, `tagged_network_ids`, `connector`, `medium`, `address`), `interfaces`, `primary_address` facultatifs | un lot de ports d'un équipement ; les autres ports et les câbles restent |
+| `link_ports` | `site_id`, `equipment_id`, `port` ou `port_name`, `side` facultatif, puis `to_equipment_id` et `to_port` ou `to_port_name` (`to_side` facultatif), ou `to_text` | un câble, noté aux deux bouts ; un panneau a une face `rear` ; le port d'un panneau modulaire se nomme comme `D-07` |
+| `unlink_ports` | `site_id`, `equipment_id`, `port` ou `port_name`, `side` facultatif | retire le câble aux deux bouts |
 | `upload_file` | `site_id`, `name`, `content` ou `content_base64`, `folder` facultatif (`results`, `plans`) | dépose un fichier, 512 Kio au plus |
 
 Le dossier `configs` demande une élévation de session (second facteur redemandé), qu'une clé ne peut pas donner : `upload_file` le refuse. Rien ne se supprime par MCP : ni équipement, ni réseau, ni baie, ni fichier, ni site.
