@@ -48,7 +48,7 @@ Create your own by ticking the rights you want.
 | Network tools and captures | Tools tab |
 | Box network profile | create, activate, retire a profile of the box |
 | Site files | upload and send the files of the site |
-| View passwords | "View" button of a credential |
+| View passwords | "View" button of a credential, the credentials' browser export |
 | Replay own sessions | Activity › Sessions, their own |
 | Document the site | a site's networks, Wi-Fi, equipment and racks: create, edit, remove; reserve an address; rack photos |
 | API keys (AI, MCP) | profile API keys and the MCP server; with "Declare an SSH address", commands on equipment: see [API keys and MCP server](mcp.md). The shipped Technician group does not have it |
@@ -149,6 +149,14 @@ What they do not do:
 - Catches the mistake of an honest script.
 - Does not stop a signed script that wants to leak a secret.
 
+### Browser password export
+
+The only way a site's passwords leave the hub in bulk, as a file ([Site credentials](box-usage.md#site-credentials)).
+
+- Under which conditions: the "View passwords" right, a site the account sees, elevation, a POST from the hub's own page. Only the credentials that the account may reveal one by one, and only user/password pairs.
+- Protects: the file is built in memory for the download only (`Content-Disposition: attachment`, `Cache-Control: no-store`), never written to disk or to the hub's logs. One audit log line per export, without any value. No MCP tool and no API key reach it: an AI never reads a password.
+- Does not protect: once downloaded, the file holds the passwords in clear on the technician's computer, until they delete it. A spreadsheet that opens it may run a value that starts like a formula: values are written byte for byte, for a browser's importer.
+
 ### Commands through MCP
 
 - Protects: a read-only line runs alone; anything else waits for a person in the hub, unless the key's owner turned Go mode on, under second factor and for 24 hours at most. Reload and boot changes, erase, configuration replacement or overwriting the saved configuration, transfers to or from the network, outputs that print secrets (an AI never reads a secret), the box's own switch port, a scripted command (EEM, kron, alias, tclsh…), a connection without a platform, Linux shell syntax and any Linux command outside the inspection allowlist always wait for a person. The platform and the credential are those a person set on the declared connection, under second factor; an AI editing the equipment record changes neither. The approver sees the lines scrubbed, and the exact text under second factor. A host key is never trusted on first use by an AI. No line is sent as the answer to a prompt; a prompt for a password, secret, key, login or user name is never answered. See [Commands on equipment](mcp.md#commands-on-equipment).
@@ -225,7 +233,7 @@ What a compromised hub still gets on a lite host: an unprivileged shell, TCP con
 
 1. Disable it (Settings › Users, "Disable"). Its sessions, terminals and jumps close, its API keys are revoked; its SSH key leaves the boxes within a minute.
 2. Reset its second factor and password before enabling it again.
-3. Review Activity › Audit log and Sessions. Every display of a credential is written there ("Revealed credential", with the credential and the site). Change the values of those this account revealed.
+3. Review Activity › Audit log and Sessions. Every display of a credential is written there ("Revealed credential", with the credential and the site), and every browser export ("Exported passwords for a browser", with the site). Change the values of those this account revealed or exported.
 4. A compromised **admin** account is a compromised hub:
    - check SSH keys, declared SSH addresses, published scripts and the publishing key;
    - change the exposed vault credentials;

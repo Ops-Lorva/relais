@@ -58,6 +58,21 @@ Site › Identifiants liste les identifiants du site. Leurs valeurs s'affichent 
 - Chaque affichage est noté au journal : qui, l'identifiant, le site. Jamais la valeur.
 - Créer, modifier et retirer un identifiant demandent le droit « Identifiants ». Voir [Groupes de droits](security.md#groupes-de-droits).
 
+**Exporter** télécharge les connexions du site dans un fichier qu'importe le gestionnaire de mots de passe d'un navigateur, pour qu'il remplisse la bonne connexion sur la page web de chaque équipement. Même droit que **Voir** (« Voir les mots de passe »), sous élévation. Choisissez le format :
+
+- Chrome, Edge, Brave, Opera ;
+- Firefox ;
+- Safari, Mots de passe d'Apple.
+
+Ce que contient le fichier :
+
+- seulement les identifiants qui ont un utilisateur et un mot de passe ; communautés SNMP, clés SSH et mots de passe enable restent dans le hub ;
+- une ligne par adresse de chaque fiche d'équipement rattachée à l'identifiant (son adresse, ses interfaces, ses ports), nommée « site – équipement » ;
+- par adresse, une ligne par port web que la dernière analyse des ports de son réseau a trouvé ouvert (80, 443, 8080, 8443…) ; aucun connu, `https://` et `http://` ;
+- un identifiant rattaché à aucun équipement qui a une adresse est écarté.
+
+Le fichier est construit pour le seul téléchargement et jamais gardé sur le hub. Chaque export est noté au journal (« Exporte les mots de passe pour un navigateur ») : qui, le site, le format, le nombre d'identifiants, de lignes et d'écartés. Jamais une valeur. Les valeurs sont écrites telles quelles : le fichier est fait pour un navigateur, ne l'ouvrez pas dans un tableur, et supprimez-le une fois importé.
+
 Sur la fiche d'un identifiant :
 
 - **Voir** pose les valeurs dans les champs, en clair, sous élévation. **Masquer** les remet en points. Une fois les valeurs posées, un champ vidé est effacé à l'enregistrement.

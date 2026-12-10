@@ -58,6 +58,21 @@ Site › Credentials lists the site's credentials. Their values show as ●●�
 - Every display is written to the audit log: who, the credential, the site. Never the value.
 - Creating, editing and removing a credential require the "Credentials" right. See [Rights groups](security.md#rights-groups).
 
+**Export** downloads the site's logins as a file a browser's password manager imports, so that it fills the right login on each equipment's web page. Same right as **Show** ("View passwords"), with elevation. Pick the format:
+
+- Chrome, Edge, Brave, Opera;
+- Firefox;
+- Safari, Apple Passwords.
+
+What goes in the file:
+
+- only credentials that hold both a user and a password; SNMP communities, SSH keys and enable passwords stay in the hub;
+- one row per address of each equipment record attached to the credential (its address, its interfaces, its ports), named "site – equipment";
+- per address, one row per web port the last port scan of its network found open (80, 443, 8080, 8443…); none known, `https://` and `http://`;
+- a credential attached to no equipment with an address is left out.
+
+The file is built for the download only and never kept on the hub. Every export is written to the audit log ("Exported passwords for a browser"): who, the site, the format, the number of credentials, rows and left out. Never a value. Values are written as they are: the file is for a browser, do not open it in a spreadsheet, and delete it once imported.
+
 On a credential's page:
 
 - **Show** puts the values in the fields, in clear, with elevation. **Hide** turns them back into dots. Once the values are in the fields, an emptied field is cleared on save.

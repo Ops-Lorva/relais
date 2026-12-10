@@ -48,7 +48,7 @@ Créez les vôtres en cochant les droits voulus.
 | Outils réseau et captures | onglet Outils |
 | Profil réseau du boîtier | créer, activer, retirer un profil du boîtier |
 | Fichiers du site | déposer et envoyer les fichiers du site |
-| Voir les mots de passe | bouton « Voir » d'un identifiant |
+| Voir les mots de passe | bouton « Voir » d'un identifiant, l'export des identifiants pour un navigateur |
 | Relire ses sessions | Activité › Sessions, les siennes |
 | Documenter le site | réseaux, Wi-Fi, équipements et baies d'un site : créer, modifier, retirer ; réserver une adresse ; photos des baies |
 | Clés d'API (IA, MCP) | clés d'API du profil et serveur MCP ; avec « Déclarer une adresse SSH », commandes sur les équipements : voir [Clés d'API et serveur MCP](mcp.md). Le groupe Technicien livré ne l'a pas |
@@ -149,6 +149,14 @@ Ce qu'elles ne font pas :
 - Rattrape l'erreur d'un script honnête.
 - N'arrête pas un script signé qui veut faire sortir un secret.
 
+### Export des mots de passe pour un navigateur
+
+Seule sortie groupée des mots de passe d'un site hors du hub, sous forme de fichier ([Identifiants du site](box-usage.md#identifiants-du-site)).
+
+- À quelles conditions : le droit « Voir les mots de passe », un site que le compte voit, l'élévation, un POST depuis la page du hub. Seulement les identifiants que le compte peut révéler un par un, et seulement les paires utilisateur/mot de passe.
+- Protège : le fichier est construit en mémoire pour le seul téléchargement (`Content-Disposition: attachment`, `Cache-Control: no-store`), jamais écrit sur disque ni dans les journaux du hub. Une ligne au journal par export, sans aucune valeur. Aucun outil MCP ni aucune clé d'API n'y accède : une IA ne lit jamais un mot de passe.
+- Ne protège pas : une fois téléchargé, le fichier garde les mots de passe en clair sur l'ordinateur du technicien, jusqu'à ce qu'il le supprime. Un tableur qui l'ouvre peut exécuter une valeur qui commence comme une formule : les valeurs sont écrites octet pour octet, pour l'import d'un navigateur.
+
 ### Commandes par MCP
 
 - Protège : une ligne en lecture seule passe seule ; tout le reste attend une personne dans le hub, sauf si le propriétaire de la clé a activé le mode Go, sous second facteur et pour 24 heures au plus. Redémarrage et changements de démarrage, effacement, remplacement de la configuration ou écrasement de la configuration sauvegardée, transferts vers ou depuis le réseau, sorties qui impriment des secrets (une IA ne lit jamais un secret), le port de switch du boîtier lui-même, une commande programmée (EEM, kron, alias, tclsh…), une connexion sans plateforme, la syntaxe shell sous Linux et toute commande Linux hors de la liste blanche d'inspection attendent toujours une personne. La plateforme et l'identifiant sont ceux qu'une personne a fixés sur la connexion déclarée, sous second facteur ; une IA qui modifie la fiche de l'équipement ne change ni l'un ni l'autre. Qui approuve voit les lignes nettoyées, et le texte exact sous second facteur. Une clé d'hôte n'est jamais acceptée au premier contact par une IA. Aucune ligne n'est envoyée comme réponse à une question ; une question qui demande un mot de passe, un secret, une clé, un login ou un nom d'utilisateur ne reçoit jamais de réponse. Voir [Commandes sur les équipements](mcp.md#commandes-sur-les-équipements).
@@ -225,7 +233,7 @@ Ce qu'un hub compromis obtient encore sur un hôte lite : un shell sans privilè
 
 1. Désactivez-le (Réglages › Utilisateurs, « Désactiver »). Ses sessions, terminaux et rebonds se ferment, ses clés d'API sont révoquées ; sa clé SSH quitte les boîtiers en moins d'une minute.
 2. Réinitialisez son second facteur et son mot de passe avant de le réactiver.
-3. Relisez Activité › Journal et Sessions. Chaque affichage d'un identifiant y est noté (« Révèle l'identifiant », avec l'identifiant et le site). Changez les valeurs de ceux que ce compte a révélés.
+3. Relisez Activité › Journal et Sessions. Chaque affichage d'un identifiant y est noté (« Révèle l'identifiant », avec l'identifiant et le site), et chaque export pour un navigateur (« Exporte les mots de passe pour un navigateur », avec le site). Changez les valeurs de ceux que ce compte a révélés ou exportés.
 4. Un compte **admin** compromis vaut un hub compromis :
    - vérifiez les clés SSH, les adresses SSH déclarées, les scripts publiés et la clé de publication ;
    - changez les identifiants du coffre exposés ;
