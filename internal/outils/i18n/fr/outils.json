@@ -67,6 +67,7 @@
   "tools.end.interrupted": "Interrompu par le redémarrage du hub",
   "tools.end.offline": "Boîtier hors ligne",
   "tools.audit.started": "Lance un outil",
+  "tools.audit.scheduled": "Lance un relevé planifié",
   "tools.audit.stopped": "Arrête un outil",
   "tools.audit.capture_downloaded": "Télécharge une capture",
   "tools.no_result": "Aucun résultat"

@@ -197,33 +197,51 @@ func (h *hub) lancerOutil(w http.ResponseWriter, r *http.Request) {
 		h.afficherPage(w, r, b, http.StatusConflict, i18n.TC(ctx, "tools.error.unavailable"))
 		return
 	}
-	e, cle := h.reserver(b.ID, typ)
+	u := app.UtilisateurDe(ctx)
+	id, cle, err := h.demarrer(ctx, b.ID, typ, params, &u.ID, u.Nom, "tools.audit.started")
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
 	if cle != "" {
 		h.afficherPage(w, r, b, http.StatusConflict, i18n.TC(ctx, cle))
 		return
 	}
-	u := app.UtilisateurDe(ctx)
+	http.Redirect(w, r, "/devices/"+strconv.FormatInt(b.ID, 10)+"/tools/runs/"+id, http.StatusSeeOther)
+}
+
+// demarrer records, logs (action, on behalf of acteurID, nil for the
+// system) and sends tool typ to the box; returns the execution's id, or
+// the key of the refusal when the box is busy.
+func (h *hub) demarrer(ctx context.Context, boitierID int64, typ string, params map[string]string, acteurID *int64, acteur, action string) (string, string, error) {
+	e, cle := h.reserver(boitierID, typ)
+	if cle != "" {
+		return "", cle, nil
+	}
 	brut, _ := json.Marshal(params)
 	if _, err := h.d.DB.ExecContext(ctx, `INSERT INTO outils_executions (id, boitier_id, type, params, lance_par, lance_le) VALUES (?, ?, ?, ?, ?, ?)`,
-		e.id, b.ID, typ, string(brut), u.ID, time.Now().Unix()); err != nil {
+		e.id, boitierID, typ, string(brut), acteurID, time.Now().Unix()); err != nil {
 		h.retirer(e.id)
-		erreurInterne(w, r, err)
-		return
+		return "", "", err
 	}
-	if err := journal.Ecrire(ctx, h.d.DB, &u.ID, u.Nom, &b.ID, "tools.audit.started", e.id+" "+typ+" "+resume(typ, params)); err != nil {
+	if err := journal.Ecrire(ctx, h.d.DB, acteurID, acteur, &boitierID, action, e.id+" "+typ+" "+resume(typ, params)); err != nil {
 		log.Printf("outils: journal : %v", err)
 	}
 	e.mu.Lock()
 	e.minuteur = time.AfterFunc(delaiMax(typ, params), func() {
-		if h.finir(b.ID, e.id, nil, erreurDelai) {
-			h.envoyer(b.ID, agentproto.TOutilArreter, agentproto.OutilArreter{ID: e.id})
+		if h.finir(boitierID, e.id, nil, erreurDelai) {
+			h.envoyer(boitierID, agentproto.TOutilArreter, agentproto.OutilArreter{ID: e.id})
 		}
 	})
 	e.mu.Unlock()
-	if err := h.envoyer(b.ID, agentproto.TOutilLancer, agentproto.OutilLancer{ID: e.id, Type: typ, Params: params, UtilisateurID: u.ID}); err != nil {
-		h.finir(b.ID, e.id, nil, erreurHorsLigne)
+	var utilisateurID int64
+	if acteurID != nil {
+		utilisateurID = *acteurID
 	}
-	http.Redirect(w, r, "/devices/"+strconv.FormatInt(b.ID, 10)+"/tools/runs/"+e.id, http.StatusSeeOther)
+	if err := h.envoyer(boitierID, agentproto.TOutilLancer, agentproto.OutilLancer{ID: e.id, Type: typ, Params: params, UtilisateurID: utilisateurID}); err != nil {
+		h.finir(boitierID, e.id, nil, erreurHorsLigne)
+	}
+	return e.id, "", nil
 }
 
 // reserver records a new execution of the box, within the limit of

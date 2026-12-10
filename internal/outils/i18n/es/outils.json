@@ -67,6 +67,7 @@
   "tools.end.interrupted": "Interrumpido por un reinicio del hub",
   "tools.end.offline": "Equipo sin conexión",
   "tools.audit.started": "Ejecuta una herramienta",
+  "tools.audit.scheduled": "Ejecuta un sondeo programado",
   "tools.audit.stopped": "Detiene una herramienta",
   "tools.audit.capture_downloaded": "Descarga una captura",
   "tools.no_result": "Ningún resultado"

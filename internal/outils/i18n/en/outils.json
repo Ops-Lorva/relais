@@ -67,6 +67,7 @@
   "tools.end.interrupted": "Interrupted by a hub restart",
   "tools.end.offline": "Device offline",
   "tools.audit.started": "Runs a tool",
+  "tools.audit.scheduled": "Runs a scheduled survey",
   "tools.audit.stopped": "Stops a tool",
   "tools.audit.capture_downloaded": "Downloads a capture",
   "tools.no_result": "No result"
