@@ -200,6 +200,8 @@ The box **goes out** to:
 
 It never opens the client's network to the outside: no routing, no SSH forwarding (`-L`, `-R`, `-D`) for `tech`, and the management Wi‑Fi only goes out to the internet (public addresses, translated behind the box), never to the client's private addresses or the tunnels.
 
+With `relais-screen` next to the hub ([Web screen on the hub side](../web-screen-hub.md)), the web screen is rendered there instead of on the box: one Chromium per session, under its own account, in a container without any network, its sandbox on. Its only way out is the hub, which carries each of its requests to the box of the session, and to no other box, by a TCP stream to a private address. Its profile is new for each session and thrown away at the end: no typed password stays. The box then only relays TCP.
+
 ## Lite agent on a shared host
 
 The lite agent ([Install the lite agent](lite-install.md)) runs on a server that has another job. The host's safety does not depend on the hub: the agent and its package guarantee it, even against a compromised hub.

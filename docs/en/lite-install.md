@@ -19,7 +19,7 @@ It **changes nothing on its host** apart from the network tools it runs: the ins
 | listens on no TCP or UDP port | local page (80/443), TFTP (69), HTTP (8069) |
 | never asks root anything | root helpers for the firewall, SSH, time and updates |
 
-Orders the lite agent does not serve are answered with an error, never applied. The web screen of devices needs Chromium and Xvnc already on the host and the `relais-web` socket, which the lite package does not ship: in this version, a lite agent has no web screen.
+Orders the lite agent does not serve are answered with an error, never applied. The web screen of devices needs Chromium and Xvnc already on the host and the `relais-web` socket, which the lite package does not ship: a lite agent has a web screen only when the hub renders it (`relais-screen`, see [Install the hub](../../INSTALL.md#web-screen-next-to-the-hub)).
 
 The hub can reach the host's services through its LAN addresses, any port: the controller's own web interface (`https://<host>:8443`) opens through Relais. Never through loopback nor the addresses of the tunnels.
 

@@ -19,7 +19,7 @@ Il **ne change rien à son hôte**, hors les outils réseau qu'il lance : l'inst
 | n'écoute sur aucun port TCP ou UDP | page locale (80/443), TFTP (69), HTTP (8069) |
 | ne demande jamais rien à root | aides root pour le pare-feu, SSH, l'heure et les mises à jour |
 
-Les ordres que l'agent lite ne sert pas reçoivent une erreur, ils ne sont jamais appliqués. L'écran web des équipements demande Chromium et Xvnc déjà présents sur l'hôte et le socket `relais-web`, que le paquet lite ne contient pas : dans cette version, un agent lite n'a pas d'écran web.
+Les ordres que l'agent lite ne sert pas reçoivent une erreur, ils ne sont jamais appliqués. L'écran web des équipements demande Chromium et Xvnc déjà présents sur l'hôte et le socket `relais-web`, que le paquet lite ne contient pas : un agent lite n'a d'écran web que si le hub le rend (`relais-screen`, voir [INSTALL.md](../../INSTALL.md#web-screen-next-to-the-hub)).
 
 Le hub peut joindre les services de l'hôte par ses adresses LAN, sur tout port : l'interface web du contrôleur lui-même (`https://<hôte>:8443`) s'ouvre par Relais. Jamais par la boucle locale ni par les adresses des tunnels.
 

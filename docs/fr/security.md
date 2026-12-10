@@ -200,6 +200,8 @@ Le boîtier **sort** vers :
 
 Il n'ouvre jamais le réseau du client vers l'extérieur : pas de routage, pas de transfert SSH (`-L`, `-R`, `-D`) pour `tech`, et le Wi‑Fi de gestion ne sort que vers internet (adresses publiques, traduites derrière le boîtier), jamais vers les adresses privées du client ni les tunnels.
 
+Avec `relais-screen` à côté du hub ([écran web côté hub](../web-screen-hub.md), en anglais), l'écran web est rendu là plutôt que sur le boîtier : un Chromium par session, sous son propre compte, dans un conteneur sans aucun réseau, son bac à sable actif. Sa seule sortie est le hub, qui porte chacune de ses requêtes vers le boîtier de la session, et vers aucun autre, par un flux TCP vers une adresse privée. Son profil est neuf à chaque session et jeté à la fin : aucun mot de passe saisi ne reste. Le boîtier ne fait alors que relayer du TCP.
+
 ## Agent lite sur un hôte partagé
 
 L'agent lite ([Installer l'agent lite](lite-install.md)) tourne sur un serveur qui a un autre rôle. La sûreté de l'hôte ne dépend pas du hub : l'agent et son paquet la garantissent, même face à un hub compromis.
