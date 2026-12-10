@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-// TestSSHDTechSansTransfert : le compte tech arrive dans le menu, sans
-// transfert TCP, tunnel, X11, agent ni socket Unix (F2 de l'audit v1 : pas
-// de SOCKS vers le réseau du client). Le rebond du hub n'en dépend pas :
-// il ouvre un flux tcp de l'agent vers 127.0.0.1:22, une connexion SSH
-// ordinaire pour ce sshd.
+// TestSSHDTechSansTransfert: the tech account lands in the menu, without
+// TCP forwarding, tunnel, X11, agent or Unix socket (F2 of the v1 audit:
+// no SOCKS into the client's network). The hub's jump does not depend on
+// it: it opens a tcp stream from the agent to 127.0.0.1:22, an ordinary
+// SSH connection for this sshd.
 func TestSSHDTechSansTransfert(t *testing.T) {
 	b, err := os.ReadFile("../../deploy/systeme/sshd-relais.conf")
 	if err != nil {

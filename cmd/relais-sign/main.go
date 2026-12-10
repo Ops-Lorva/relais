@@ -1,17 +1,17 @@
-// Commande relais-sign : signature hors ligne des scripts et des paquets
-// de l'agent, sans hub ni agent (binaire autonome de la Release, Linux,
-// macOS et Windows).
+// Command relais-sign: offline signing of the agent's scripts and
+// packages, without hub or agent (standalone binary of the Release, Linux,
+// macOS and Windows).
 //
 //	relais-sign keygen --out key.relais
-//	relais-sign sign --key key.relais --charge <fichier ou ->
-//	relais-sign verify (--pub <clé publique> | --key key.relais) --charge <fichier ou -> --sig <signature>
+//	relais-sign sign --key key.relais --charge <file or ->
+//	relais-sign verify (--pub <public key> | --key key.relais) --charge <file or -> --sig <signature>
 //	relais-sign charge script <zip> <slug> <version>
 //	relais-sign charge agent <deb> <version> <arch>
 //	relais-sign version
 //
-// La phrase de passe se lit sur le terminal, sans écho, jamais sur
-// l'entrée standard ni dans l'environnement. Seules les charges du
-// contrat (relais-script-v1, relais-agent-v1, relais-cle-v1) se signent.
+// The passphrase is read from the terminal, without echo, never from
+// standard input nor from the environment. Only the payloads of the
+// contract (relais-script-v1, relais-agent-v1, relais-cle-v1) can be signed.
 package main
 
 import (
@@ -31,27 +31,27 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// Version est posée par -ldflags à la construction.
+// Version is set by -ldflags at build time.
 var Version = "dev"
 
-// formatFichier marque un fichier de clé de relais-sign.
+// formatFichier marks a relais-sign key file.
 const formatFichier = "relais-sign-v1"
 
-// tailleMaxCharge borne une charge lue (une charge du contrat tient en
-// quelques centaines d'octets).
+// tailleMaxCharge bounds a payload read (a contract payload fits in a
+// few hundred bytes).
 const tailleMaxCharge = 64 << 10
 
-// terminal relie la commande au monde : entrée standard (charge « - »),
-// sortie (résultat seul, pour les tubes), messages (invites, rappels) et
-// saisie de la phrase de passe sans écho.
+// terminal connects the command to the world: standard input (payload
+// "-"), output (result only, for pipes), messages (prompts, reminders) and
+// passphrase entry without echo.
 type terminal struct {
 	entree           io.Reader
 	sortie, messages io.Writer
 	phrase           func(invite string) ([]byte, error)
 }
 
-// fichierCle est le contenu de key.relais : la clé privée n'y est que
-// chiffrée (signature.Chiffrer).
+// fichierCle is the content of key.relais: the private key is only
+// stored there encrypted (signature.Chiffrer).
 type fichierCle struct {
 	Format   string `json:"format"`
 	ID       string `json:"id"`
@@ -269,9 +269,9 @@ func empreinte(chemin string) ([]byte, error) {
 	return h.Sum(nil), nil
 }
 
-// lireCharge lit une charge et la ramène à sa forme canonique (fins de
-// ligne CRLF d'un copier-coller, dernière fin de ligne absente) ; elle
-// refuse tout ce qui n'est pas une charge du contrat.
+// lireCharge reads a payload and brings it back to its canonical form
+// (CRLF line endings from a copy-paste, missing final line ending); it
+// refuses anything that is not a contract payload.
 func lireCharge(source string, t terminal) ([]byte, error) {
 	var r io.Reader = t.entree
 	if source != "-" {
@@ -308,8 +308,8 @@ func lireCharge(source string, t terminal) ([]byte, error) {
 	return []byte(texte + "\n"), nil
 }
 
-// lireLigne lit une ligne octet par octet (rien de lu au-delà) et rend
-// la phrase sans sa fin de ligne ; le tampon de travail est effacé.
+// lireLigne reads a line byte by byte (nothing read beyond) and returns
+// the phrase without its line ending; the working buffer is wiped.
 func lireLigne(r io.Reader) ([]byte, error) {
 	tampon := make([]byte, 0, 256)
 	defer func() { clear(tampon[:cap(tampon)]) }()

@@ -17,7 +17,7 @@ import (
 func TestCommandeClesSSH(t *testing.T) {
 	dir := t.TempDir()
 	var out bytes.Buffer
-	// Sans liste reçue : rien, et pas d'erreur (sshd passe au mot de passe).
+	// No list received: nothing, and no error (sshd falls back to password).
 	if err := lancer([]string{"cles-ssh", "tech"}, &out, dir); err != nil || out.Len() != 0 {
 		t.Fatalf("sans liste : %q %v", out.String(), err)
 	}

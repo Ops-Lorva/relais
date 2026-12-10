@@ -1,15 +1,15 @@
-// Commande relais-hub : le hub Relais.
+// Command relais-hub: the Relais hub.
 //
-//	relais-hub [serve]                 sert le hub (défaut)
-//	relais-hub genkey                  imprime une clé maîtresse neuve, en base64
-//	relais-hub sante                   interroge /health en local (HEALTHCHECK)
-//	relais-hub version                 imprime la version
-//	relais-hub reset-2fa <email>       retire la double authentification d'un compte
-//	relais-hub check-library <dossier> vérifie un dossier de scripts et de configurations
-//	relais-hub backup                  sauvegarde le hub (hub en marche ou non)
-//	relais-hub backups                 liste les archives de sauvegarde
+//	relais-hub [serve]                 serves the hub (default)
+//	relais-hub genkey                  prints a fresh master key, in base64
+//	relais-hub sante                   queries /health locally (HEALTHCHECK)
+//	relais-hub version                 prints the version
+//	relais-hub reset-2fa <email>       removes two-factor authentication from an account
+//	relais-hub check-library <folder>  checks a folder of scripts and configurations
+//	relais-hub backup                  backs up the hub (hub running or not)
+//	relais-hub backups                 lists the backup archives
 //	relais-hub restore <archive> [--force] [--password-file <f>]
-//	                                   restaure une archive, hub arrêté
+//	                                   restores an archive, hub stopped
 package main
 
 import (
@@ -104,7 +104,7 @@ func main() {
 	}
 }
 
-// argument rend os.Args[i], vide s'il manque.
+// argument returns os.Args[i], empty if it is missing.
 func argument(i int) string {
 	if len(os.Args) > i {
 		return os.Args[i]
@@ -112,9 +112,9 @@ func argument(i int) string {
 	return ""
 }
 
-// reinitialiserDeuxFA retire les facteurs du compte d'adresse email. Le
-// hub peut tourner : ses sessions de terminal ne sont pas touchées.
-// Rend le code de sortie : 0 fait, 1 erreur, 2 usage.
+// reinitialiserDeuxFA removes the factors of the account with address email.
+// The hub may be running: its terminal sessions are not touched.
+// Returns the exit code: 0 done, 1 error, 2 usage.
 func reinitialiserDeuxFA(ctx context.Context, cfg app.Config, email string, sortie io.Writer) int {
 	if email == "" {
 		fmt.Fprintln(sortie, "usage : relais-hub reset-2fa <email>")
@@ -134,8 +134,8 @@ func reinitialiserDeuxFA(ctx context.Context, cfg app.Config, email string, sort
 	return 0
 }
 
-// verifierBibliotheque liste les erreurs du dossier de sources. Rend le
-// code de sortie : 0 valide, 1 erreurs, 2 usage.
+// verifierBibliotheque lists the errors of the sources folder. Returns the
+// exit code: 0 valid, 1 errors, 2 usage.
 func verifierBibliotheque(dossier string, sortie io.Writer) int {
 	if dossier == "" {
 		fmt.Fprintln(sortie, "usage : relais-hub check-library <dossier>")
@@ -155,9 +155,9 @@ func verifierBibliotheque(dossier string, sortie io.Writer) int {
 	return 0
 }
 
-// sauvegarderCLI crée une archive, applique la rétention et imprime son
-// nom. Le hub peut tourner : la base est copiée à chaud, et ni les
-// sessions ni rien d'autre n'est touché. Rend le code de sortie.
+// sauvegarderCLI creates an archive, applies retention and prints its
+// name. The hub may be running: the database is copied hot, and neither
+// the sessions nor anything else is touched. Returns the exit code.
 func sauvegarderCLI(ctx context.Context, cfg app.Config, sortie io.Writer) int {
 	d, err := ouvrirBase(ctx, cfg)
 	if err != nil {
@@ -174,7 +174,7 @@ func sauvegarderCLI(ctx context.Context, cfg app.Config, sortie io.Writer) int {
 	return 0
 }
 
-// listerSauvegardes imprime les archives, la plus récente d'abord.
+// listerSauvegardes prints the archives, most recent first.
 func listerSauvegardes(cfg app.Config, sortie io.Writer) int {
 	l, err := sauvegardes.Lister(cfg.Sauvegardes)
 	if err != nil {
@@ -187,9 +187,9 @@ func listerSauvegardes(cfg app.Config, sortie io.Writer) int {
 	return 0
 }
 
-// restaurerCLI lit restore <archive> [--force] [--password-file <f>] et
-// restaure, hub arrêté. Une archive donnée par son seul nom est cherchée
-// dans le dossier de sauvegarde. Rend 0 fait, 1 refus ou erreur, 2 usage.
+// restaurerCLI reads restore <archive> [--force] [--password-file <f>] and
+// restores, hub stopped. An archive given by its bare name is looked up
+// in the backup folder. Returns 0 done, 1 refusal or error, 2 usage.
 func restaurerCLI(ctx context.Context, cfg app.Config, args []string, sortie io.Writer) int {
 	const usage = "usage : relais-hub restore <archive> [--force] [--password-file <fichier>]"
 	var archive, fichierMdp string
@@ -240,8 +240,8 @@ func restaurerCLI(ctx context.Context, cfg app.Config, args []string, sortie io.
 	return 0
 }
 
-// ouvrirBase ouvre la base avec la clé maîtresse de cfg, sans rien
-// changer à l'état du hub qui tourne peut-être (voir demarrer).
+// ouvrirBase opens the database with the master key of cfg, without
+// changing anything in the state of the hub that may be running (see demarrer).
 func ouvrirBase(ctx context.Context, cfg app.Config) (*app.Deps, error) {
 	cles, err := chiffrement.NouveauTrousseau(cfg.Cle)
 	if err != nil {
@@ -258,11 +258,11 @@ func ouvrirBase(ctx context.Context, cfg app.Config) (*app.Deps, error) {
 	return &app.Deps{DB: db, Cles: cles, Cfg: cfg, Evenements: evenements.NouveauBus()}, nil
 }
 
-// demarrer ouvre la base avec la clé maîtresse de cfg : le témoin est
-// créé sur une base neuve, vérifié sinon (ErrMauvaiseCle si la clé ne
-// correspond pas, sans rien écrire). Les sessions de terminal laissées
-// ouvertes par un arrêt brutal sont marquées interrompues. Deps.Agents et
-// Deps.Tunnel restent à brancher.
+// demarrer opens the database with the master key of cfg: the witness is
+// created on a fresh database, checked otherwise (ErrMauvaiseCle if the key
+// does not match, without writing anything). Terminal sessions left open
+// by an abrupt stop are marked interrupted. Deps.Agents and Deps.Tunnel
+// remain to be wired.
 func demarrer(ctx context.Context, cfg app.Config) (*app.Deps, error) {
 	cles, err := chiffrement.NouveauTrousseau(cfg.Cle)
 	if err != nil {
@@ -286,9 +286,9 @@ func demarrer(ctx context.Context, cfg app.Config) (*app.Deps, error) {
 	} else if n > 0 {
 		log.Printf("%d session(s) de terminal interrompue(s) par l'arrêt précédent", n)
 	}
-	// Configurations de la 0.6 converties en fichiers des sites (refonte
-	// 0.7), avant le service. Un échec n'empêche pas de démarrer : ce qui
-	// reste se convertit au démarrage suivant, sans doublon.
+	// 0.6 configurations converted into site files (0.7 redesign), before
+	// the service. A failure does not prevent startup: whatever is left is
+	// converted at the next startup, without duplicates.
 	if err := configs.Convertir(ctx, d); err != nil {
 		log.Printf("conversion des configurations interrompue, reprise au prochain démarrage : %v", err)
 	}
@@ -322,8 +322,8 @@ func servir() error {
 	ctx, arreter := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer arreter()
 
-	// Le verrou du dossier de données fait refuser une restauration (ou un
-	// second hub) tant que ce hub tourne.
+	// The lock on the data folder makes a restore (or a second hub) refuse
+	// to run while this hub is running.
 	liberer, err := sauvegardes.VerrouillerHub(cfg.Donnees)
 	if err != nil {
 		return err
@@ -390,7 +390,7 @@ func servir() error {
 	return err
 }
 
-// sante interroge /health sur le port web local ; 0 si le hub répond ok.
+// sante queries /health on the local web port; 0 if the hub answers ok.
 func sante() int {
 	port := "8470"
 	if v := os.Getenv("RELAIS_LISTEN"); v != "" {

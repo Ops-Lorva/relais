@@ -46,7 +46,7 @@ func TestDemarrageCleIncorrecte(t *testing.T) {
 	avant := temoin(t, d)
 	d.DB.Close()
 
-	// Redémarrage avec la même clé : accepté, témoin inchangé.
+	// Restart with the same key: accepted, witness unchanged.
 	d, err = demarrer(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -72,9 +72,9 @@ func TestDemarrageCleIncorrecte(t *testing.T) {
 	}
 }
 
-// TestDemarrageConvertitLesConfigurations : au démarrage sur une base
-// 0.6.1, les configurations deviennent des fichiers des sites, avant le
-// service ; un second démarrage n'en crée pas d'autres.
+// TestDemarrageConvertitLesConfigurations: at startup on a 0.6.1
+// database, the configurations become site files, before the service;
+// a second startup does not create any more.
 func TestDemarrageConvertitLesConfigurations(t *testing.T) {
 	ctx := context.Background()
 	_, dossier := storetest.Charger(t)
@@ -101,7 +101,7 @@ func TestDemarrageMarqueSessionsInterrompues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Session laissée ouverte par un hub planté.
+	// Session left open by a crashed hub.
 	if _, err := d.DB.Exec(`INSERT INTO boitiers (id, nom) VALUES (1, 'Relais-01')`); err != nil {
 		t.Fatal(err)
 	}
@@ -124,9 +124,9 @@ func TestDemarrageMarqueSessionsInterrompues(t *testing.T) {
 	}
 }
 
-// baseJ1 crée dans dossier une base au schéma du premier jalon (migrations
-// 001 à 070), avec un utilisateur, une session ouverte et un boîtier dans
-// le tunnel.
+// baseJ1 creates in dossier a database with the schema of the first
+// milestone (migrations 001 to 070), with a user, an open session and a
+// box in the tunnel.
 func baseJ1(t *testing.T, dossier string) {
 	t.Helper()
 	db, err := sql.Open("sqlite3", "file:"+filepath.Join(dossier, "relais.db"))
@@ -193,7 +193,7 @@ func TestMigrationBaseJ1(t *testing.T) {
 		depot != "Ops-Lorva/relais-library" || ref != "main" {
 		t.Fatalf("source officielle : %q %q %q %v", nom, depot, ref, err)
 	}
-	// Une session neuve est aussi en inscription tant que rien ne dit le contraire.
+	// A fresh session is also in enrollment as long as nothing says otherwise.
 	if _, err := d.DB.Exec(`INSERT INTO sessions_web (jeton_hash, utilisateur_id, expire_le) VALUES ('h2', 1, 1)`); err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func TestMigrationJ2BaseNeuve(t *testing.T) {
 	if n != 0 {
 		t.Fatal("hub neuf marqué installé")
 	}
-	// Colonnes et tables du jalon 2 présentes.
+	// Columns and tables of milestone 2 present.
 	for _, q := range []string{
 		`SELECT pin_empreinte, pin_le, identifiant FROM utilisateurs`,
 		`SELECT id, utilisateur_id, nom, secret, dernier_pas, cree_le, confirme_le, retire_le FROM totp`,
@@ -239,7 +239,7 @@ func TestMigrationJ2BaseNeuve(t *testing.T) {
 			t.Errorf("%s : %v", q, err)
 		}
 	}
-	// Identifiant unique sans tenir compte de la casse ; plusieurs NULL permis.
+	// Unique identifier, case-insensitive; several NULLs allowed.
 	for _, q := range []string{
 		`INSERT INTO utilisateurs (id, email, nom, role, mdp_hash, cree_le, identifiant) VALUES (1, 'a@example.test', 'A', 'admin', 'x', 1, 'JDupont')`,
 		`INSERT INTO utilisateurs (id, email, nom, role, mdp_hash, cree_le) VALUES (2, 'b@example.test', 'B', 'admin', 'x', 1)`,
@@ -268,8 +268,8 @@ func TestResetDeuxFAInconnu(t *testing.T) {
 	}
 }
 
-// TestResetDeuxFAHubEnMarche : reset-2fa se lance à côté du hub qui
-// tourne sans toucher à ses sessions de terminal en cours.
+// TestResetDeuxFAHubEnMarche: reset-2fa runs alongside the running hub
+// without touching its ongoing terminal sessions.
 func TestResetDeuxFAHubEnMarche(t *testing.T) {
 	ctx := context.Background()
 	cfg := app.Config{Donnees: t.TempDir(), Cle: cleA}
@@ -333,7 +333,7 @@ func TestFichiersAgentHorsCookie(t *testing.T) {
 			t.Errorf("%s : renvoyé vers %q, le gestionnaire des agents doit répondre", chemin, w.Header().Get("Location"))
 		}
 	}
-	// Le reste du site exige toujours une session.
+	// The rest of the site still requires a session.
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/agent/v1x", nil))
 	if w.Code != http.StatusSeeOther {
@@ -341,7 +341,7 @@ func TestFichiersAgentHorsCookie(t *testing.T) {
 	}
 }
 
-// cfgSauvegarde rend une configuration de hub de test, base créée.
+// cfgSauvegarde returns a test hub configuration, database created.
 func cfgSauvegarde(t *testing.T) app.Config {
 	t.Helper()
 	cfg := app.Config{Donnees: t.TempDir(), Sauvegardes: t.TempDir(), Cle: cleA}
@@ -356,9 +356,9 @@ func cfgSauvegarde(t *testing.T) app.Config {
 	return cfg
 }
 
-// TestCommandeBackup : backup crée une archive et imprime son nom,
-// backups la liste ; l'archive se restaure par restore sur un dossier
-// vide, puis sur des données en place avec --force seulement.
+// TestCommandeBackup: backup creates an archive and prints its name,
+// backups lists it; the archive is restored by restore onto an empty
+// folder, then onto data in place with --force only.
 func TestCommandeBackup(t *testing.T) {
 	ctx := context.Background()
 	cfg := cfgSauvegarde(t)
@@ -378,7 +378,7 @@ func TestCommandeBackup(t *testing.T) {
 	neuf := cfg
 	neuf.Donnees = filepath.Join(t.TempDir(), "neuf")
 	sortie.Reset()
-	// Un nom seul désigne une archive du dossier de sauvegarde.
+	// A bare name designates an archive of the backup folder.
 	if code := restaurerCLI(ctx, neuf, []string{nom}, &sortie); code != 0 {
 		t.Fatalf("restore : code %d, %s", code, sortie.String())
 	}
@@ -409,7 +409,7 @@ func TestCommandeBackup(t *testing.T) {
 	}
 }
 
-// TestCommandeRestoreScellee : --password-file ouvre une archive scellée.
+// TestCommandeRestoreScellee: --password-file opens a sealed archive.
 func TestCommandeRestoreScellee(t *testing.T) {
 	ctx := context.Background()
 	cfg := cfgSauvegarde(t)
@@ -437,8 +437,8 @@ func TestCommandeRestoreScellee(t *testing.T) {
 	}
 }
 
-// TestCommandeRestoreHubEnMarche : le hub tient le dossier de données,
-// la restauration est refusée sans rien toucher.
+// TestCommandeRestoreHubEnMarche: the hub holds the data folder, the
+// restore is refused without touching anything.
 func TestCommandeRestoreHubEnMarche(t *testing.T) {
 	ctx := context.Background()
 	cfg := cfgSauvegarde(t)

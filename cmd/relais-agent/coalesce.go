@@ -6,14 +6,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// appliqueur applique les réglages du hub un à la fois. Reçus pendant une
-// application, ils ne sont pas mis en file : seul le dernier est appliqué
-// ensuite, les précédents sont déjà dépassés.
+// appliqueur applies the hub settings one at a time. Settings received
+// during an application are not queued: only the last one is applied
+// afterwards, the previous ones are already outdated.
 type appliqueur struct {
 	appliquer func(agentproto.Reglages)
 
 	mu      sync.Mutex
-	dernier *agentproto.Reglages // en attente
+	dernier *agentproto.Reglages // pending
 	enCours bool
 }
 
@@ -21,7 +21,7 @@ func nouvelAppliqueur(f func(agentproto.Reglages)) *appliqueur {
 	return &appliqueur{appliquer: f}
 }
 
-// soumettre demande l'application de r sans attendre.
+// soumettre requests the application of r without waiting.
 func (a *appliqueur) soumettre(r agentproto.Reglages) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

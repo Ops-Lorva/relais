@@ -16,8 +16,8 @@ import (
 
 const phraseTest = "correct cheval pile agrafe"
 
-// faux rend un terminal de test : entree sur l'entrée standard, phrases
-// rendues dans l'ordre aux invites successives.
+// faux returns a test terminal: entree on standard input, phrases
+// returned in order to the successive prompts.
 func faux(entree string, phrases ...string) (terminal, *bytes.Buffer) {
 	var sortie bytes.Buffer
 	return terminal{
@@ -53,8 +53,8 @@ func creerCle(t *testing.T, dossier string) (chemin, pub string) {
 	return chemin, pub
 }
 
-// TestRelaisSignAllerRetour : keygen, charge d'une archive, signature,
-// vérification par relais-sign et par le paquet signature (le boîtier).
+// TestRelaisSignAllerRetour: keygen, payload of an archive, signing,
+// verification by relais-sign and by the signature package (the box).
 func TestRelaisSignAllerRetour(t *testing.T) {
 	d := t.TempDir()
 	cle, pub := creerCle(t, d)
@@ -82,7 +82,7 @@ func TestRelaisSignAllerRetour(t *testing.T) {
 		t.Fatalf("signature %q refusée par le paquet signature", sig)
 	}
 
-	// Charge collée sur l'entrée standard (« - »), même signature.
+	// Payload pasted on standard input ("-"), same signature.
 	term, sortie = faux(string(charge), phraseTest)
 	if err := lancer([]string{"sign", "--key", cle, "--charge", "-"}, term); err != nil {
 		t.Fatal(err)
@@ -126,8 +126,8 @@ func TestChargeAgent(t *testing.T) {
 	}
 }
 
-// TestFichierCleSansClair : le fichier de clé (0600) ne contient pas la
-// clé privée ; keygen n'écrase jamais un fichier existant.
+// TestFichierCleSansClair: the key file (0600) does not contain the
+// private key; keygen never overwrites an existing file.
 func TestFichierCleSansClair(t *testing.T) {
 	d := t.TempDir()
 	cle, _ := creerCle(t, d)
@@ -197,9 +197,9 @@ func TestSignPhraseFausse(t *testing.T) {
 	}
 }
 
-// TestSignChargeInconnue : relais-sign ne signe que des charges du
-// contrat ; une charge collée depuis Windows (CRLF, sans fin de ligne)
-// est ramenée à sa forme canonique.
+// TestSignChargeInconnue: relais-sign only signs contract payloads; a
+// payload pasted from Windows (CRLF, no final line ending) is brought
+// back to its canonical form.
 func TestSignChargeInconnue(t *testing.T) {
 	d := t.TempDir()
 	cle, pub := creerCle(t, d)
@@ -240,8 +240,8 @@ func TestUsage(t *testing.T) {
 	}
 }
 
-// TestUsageRenvoieAUnePageVivante : la page citée par l'usage existe et
-// n'est pas un simple renvoi.
+// TestUsageRenvoieAUnePageVivante: the page cited by the usage exists
+// and is not a mere redirect.
 func TestUsageRenvoieAUnePageVivante(t *testing.T) {
 	m := regexp.MustCompile(`voir (docs/\S+\.md)`).FindStringSubmatch(errUsage.Error())
 	if m == nil {

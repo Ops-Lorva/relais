@@ -1,20 +1,20 @@
-// Commande relais-agent : l'agent du boîtier Relais.
+// Command relais-agent: the agent of the Relais box.
 //
-//	relais-agent appairer --hub <url> [--code-stdin | --code <code>] [--nom-hote <nom>]
-//	relais-agent            (service ; voir service.go)
+//	relais-agent appairer --hub <url> [--code-stdin | --code <code>] [--nom-hote <name>]
+//	relais-agent            (service; see service.go)
 //	relais-agent ports
 //	relais-agent technicien [--liste]
-//	relais-agent menu       (shell de connexion du compte tech)
-//	relais-agent systeme appliquer   (aide root, relais-systeme.service)
-//	relais-agent etiquette [--certificat | --pdf <chemin>]
-//	relais-agent cles-ssh <utilisateur>   (AuthorizedKeysCommand de sshd)
+//	relais-agent menu       (login shell of the tech account)
+//	relais-agent systeme appliquer   (root helper, relais-systeme.service)
+//	relais-agent etiquette [--certificat | --pdf <path>]
+//	relais-agent cles-ssh <user>   (sshd's AuthorizedKeysCommand)
 //	relais-agent shell-pty [--dossier <home>]   (relais-shell@.service)
 //	relais-agent ecran-web [--dossier <tmp>]    (relais-web@.service)
-//	relais-agent executer <id>   (relais-script@<id>.service, sous relais-script)
-//	relais-agent executions purger [<id>]   (aide root : dossiers de travail des scripts)
-//	relais-agent aide <commande> …   (bibliothèque d'aide d'un script)
-//	relais-agent maj appliquer   (aide root, relais-maj.service)
-//	relais-agent script deposer <zip>   (script local, par la socket)
+//	relais-agent executer <id>   (relais-script@<id>.service, as relais-script)
+//	relais-agent executions purger [<id>]   (root helper: scripts' working folders)
+//	relais-agent aide <command> …   (helper library of a script)
+//	relais-agent maj appliquer   (root helper, relais-maj.service)
+//	relais-agent script deposer <zip>   (local script, through the socket)
 //	relais-agent version
 package main
 
@@ -95,14 +95,14 @@ func lancer(args []string, sortie io.Writer, dossier string) error {
 	return fmt.Errorf("commande inconnue %q (aide, appairer, cles-ssh, ecran-web, etiquette, executer, executions, maj, menu, ports, script, shell-pty, systeme, technicien, version)", args[0])
 }
 
-// nouveauLien rend l'accès à l'interface WireGuard ; remplacé en test.
+// nouveauLien returns access to the WireGuard interface; replaced in tests.
 var nouveauLien = func() agent.LienWG { return agent.NouveauLienNoyau() }
 
-// entree est le terminal où lire identifiant et PIN, ou le code
-// d'appairage (--code-stdin) ; remplacé en test.
+// entree is the terminal from which to read identifier and PIN, or the
+// pairing code (--code-stdin); replaced in tests.
 var entree = os.Stdin
 
-// envCode porte le code d'appairage, pour ne pas le passer en argument.
+// envCode carries the pairing code, so as not to pass it as an argument.
 const envCode = "RELAIS_PAIRING_CODE"
 
 func cheminEtat(dossier string) string { return filepath.Join(dossier, "agent.json") }
@@ -145,10 +145,10 @@ func appairer(args []string, sortie io.Writer, dossier string) error {
 		}
 		*nomHote = h
 	}
-	// En root, l'état s'écrit sous l'identité du propriétaire du dossier
-	// (relais) : agent.json reste lisible par le service, quel que soit
-	// l'appelant. Le tunnel est alors monté par le service, qui a
-	// CAP_NET_ADMIN, comme après install.sh --reappairer.
+	// As root, the state is written under the identity of the folder's owner
+	// (relais): agent.json stays readable by the service, whoever the caller
+	// is. The tunnel is then brought up by the service, which has
+	// CAP_NET_ADMIN, as after install.sh --reappairer.
 	if err := abandonnerPrivileges(dossier); err != nil {
 		return err
 	}
@@ -157,18 +157,18 @@ func appairer(args []string, sortie io.Writer, dossier string) error {
 	return appairerHub(ctx, sortie, dossier, *hub, *code, *nomHote, *httpAutorise || httpAutoriseEnv())
 }
 
-// httpAutoriseEnv : RELAIS_INSECURE_HTTP=1 (environnement du service ou de
-// la commande) vaut --insecure-http.
+// httpAutoriseEnv: RELAIS_INSECURE_HTTP=1 (environment of the service or
+// of the command) is equivalent to --insecure-http.
 func httpAutoriseEnv() bool { return os.Getenv("RELAIS_INSECURE_HTTP") == "1" }
 
-// appairerHub appaire le boîtier au hub avec code, écrit agent.json et
-// monte le tunnel ; partagé par la ligne de commande et le service du
-// boîtier (page web, menu). Un hub en http:// est refusé sans
-// httpAutorise, gardé dans agent.json.
+// appairerHub pairs the box with the hub using code, writes agent.json
+// and brings up the tunnel; shared by the command line and the box's
+// service (web page, menu). A hub over http:// is refused without
+// httpAutorise, kept in agent.json.
 func appairerHub(ctx context.Context, sortie io.Writer, dossier, hub, code, nomHote string, httpAutorise bool) error {
-	// L'état doit pouvoir s'écrire avant de consommer le code : un code
-	// accepté par le hub mais perdu ici laisserait le boîtier à réappairer
-	// avec un nouveau code.
+	// The state must be writable before consuming the code: a code accepted
+	// by the hub but lost here would leave the box to be re-paired with a
+	// new code.
 	if err := agentclient.VerifierEcriture(dossier); err != nil {
 		return fmt.Errorf("appairer : impossible d'écrire l'état dans %s (%v) ; lancer avec sudo, ou corriger le propriétaire et les droits du dossier, le code n'a pas été utilisé", dossier, err)
 	}
@@ -187,15 +187,15 @@ func appairerHub(ctx context.Context, sortie io.Writer, dossier, hub, code, nomH
 	if err != nil {
 		return err
 	}
-	// Les IDs de ports déjà donnés sont gardés d'un appairage à l'autre.
+	// Port IDs already assigned are kept from one pairing to the next.
 	e := agentclient.EtatDepuisAppairage(rep, privee, ancien.Ports)
 	e.HTTPAutorise = httpAutorise
 	if err := agentclient.EcrireEtat(cheminEtat(dossier), e); err != nil {
 		return err
 	}
 	fmt.Fprintf(sortie, "Appairé : %s (boîtier %d), hub %s\n", rep.Nom, rep.BoitierID, rep.URLAgent)
-	// Le tunnel monte avant de rendre la main ; s'il ne monte pas,
-	// l'appairage reste valide et l'agent passe par l'URL de secours.
+	// The tunnel comes up before returning; if it does not come up, the
+	// pairing stays valid and the agent goes through the fallback URL.
 	if e.Tunnel != nil {
 		if err := agent.NouveauTunnel(dossier, nouveauLien(), &e).Appliquer(*e.Tunnel); err != nil {
 			fmt.Fprintf(sortie, "Tunnel non monté (%v) : connexion par l'URL de secours %s\n", err, e.URLSecours)
@@ -206,8 +206,8 @@ func appairerHub(ctx context.Context, sortie io.Writer, dossier, hub, code, nomH
 	return nil
 }
 
-// technicien fait entrer un technicien en mode technicien : identifiant,
-// puis PIN lu sans écho.
+// technicien puts a technician into technician mode: identifier, then
+// PIN read without echo.
 func technicien(args []string, sortie io.Writer, dossier string) error {
 	fs := flag.NewFlagSet("technicien", flag.ContinueOnError)
 	fs.SetOutput(sortie)
@@ -246,8 +246,8 @@ func technicien(args []string, sortie io.Writer, dossier string) error {
 	if os.Getenv("SSH_CONNECTION") != "" {
 		origine = "ssh"
 	}
-	// Aucune adresse : SSH_CONNECTION vient de l'appelant, les essais
-	// comptent sous l'origine.
+	// No address: SSH_CONNECTION comes from the caller, attempts count
+	// under the origin.
 	mt, err := agent.EntrerTechnicien(dossier, strings.TrimSpace(identifiant), p, origine, "", time.Now())
 	if err != nil {
 		return err
@@ -259,10 +259,10 @@ func technicien(args []string, sortie io.Writer, dossier string) error {
 	return nil
 }
 
-// abandonnerPrivileges : lancé en root, le processus prend l'identité du
-// propriétaire du dossier d'état (groupes supplémentaires vidés) avant
-// tout accès à ses fichiers, pour qu'aucun lien posé dans ce dossier ne
-// lui fasse écrire ailleurs en root. Sans root, rien ne change.
+// abandonnerPrivileges: started as root, the process takes the identity
+// of the state folder's owner (supplementary groups cleared) before any
+// access to its files, so that no link placed in that folder can make it
+// write elsewhere as root. Without root, nothing changes.
 func abandonnerPrivileges(dossier string) error {
 	if os.Geteuid() != 0 {
 		return nil
@@ -289,9 +289,9 @@ func abandonnerPrivileges(dossier string) error {
 	return nil
 }
 
-// lireSansEcho écrit invite sur sortie puis lit une ligne de f sans
-// l'afficher quand f est un terminal. L'écho est coupé avant l'invite :
-// une saisie tapée dès son affichage ne s'affiche pas.
+// lireSansEcho writes invite to sortie then reads a line from f without
+// displaying it when f is a terminal. Echo is turned off before the
+// prompt: input typed as soon as it is displayed is not shown.
 func lireSansEcho(f *os.File, lecteur *bufio.Reader, sortie io.Writer, invite string) (string, error) {
 	fd := int(f.Fd())
 	if avant, err := unix.IoctlGetTermios(fd, unix.TCGETS); err == nil {
@@ -337,7 +337,7 @@ func ports(sortie io.Writer, dossier string) error {
 	return w.Flush()
 }
 
-// arch rend l'architecture annoncée au hub : arm64, armv7, amd64…
+// arch returns the architecture announced to the hub: arm64, armv7, amd64…
 func arch() string {
 	if runtime.GOARCH != "arm" {
 		return runtime.GOARCH

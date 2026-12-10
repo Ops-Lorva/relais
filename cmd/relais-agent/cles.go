@@ -7,9 +7,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent"
 )
 
-// clesSSH écrit sur sortie les clés admises pour le compte args[0]
-// (AuthorizedKeysCommand de sshd, lancée sous relais). Sans clé connue,
-// rien : aucune connexion par clé.
+// clesSSH writes to sortie the keys allowed for account args[0]
+// (sshd's AuthorizedKeysCommand, run as relais). Without a known key,
+// nothing: no key-based login.
 func clesSSH(args []string, sortie io.Writer, dossier string) error {
 	if len(args) != 1 {
 		return nil

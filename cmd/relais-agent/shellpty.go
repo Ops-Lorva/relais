@@ -14,10 +14,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent"
 )
 
-// shellPTY sert un shell du navigateur (relais-shell@.service, lancé par
-// relais-shell.socket avec Accept=yes) : la connexion de l'agent arrive en
-// descripteur 3. Refuse de tourner sous un compte qui lit l'état de
-// l'agent : le shell y trouverait le jeton du boîtier.
+// shellPTY serves a browser shell (relais-shell@.service, started by
+// relais-shell.socket with Accept=yes): the agent's connection arrives on
+// descriptor 3. Refuses to run under an account that can read the agent's
+// state: the shell would find the box token there.
 func shellPTY(args []string, sortie io.Writer, dossier string) error {
 	fs := flag.NewFlagSet("shell-pty", flag.ContinueOnError)
 	fs.SetOutput(sortie)

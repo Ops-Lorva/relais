@@ -9,9 +9,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestReglagesCoalesces : une seule application à la fin ; reçus pendant
-// qu'elle tourne, les réglages ne sont pas mis en file : seul le dernier
-// est appliqué ensuite.
+// TestReglagesCoalesces: a single application at the end; settings
+// received while it runs are not queued: only the last one is applied
+// afterwards.
 func TestReglagesCoalesces(t *testing.T) {
 	var mu sync.Mutex
 	var appliquees []int64

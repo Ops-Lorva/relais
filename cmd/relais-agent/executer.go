@@ -12,8 +12,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// executer : « relais-agent executer <id> », lancé par
-// relais-script@<id>.service sous le compte relais-script. Tâche 4.
+// executer: "relais-agent executer <id>", started by
+// relais-script@<id>.service under the relais-script account. Task 4.
 func executer(args []string, sortie io.Writer, dossier string) error {
 	if len(args) != 1 {
 		return errors.New("usage : relais-agent executer <id>")

@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// TestAgentSansHub : l'agent n'embarque rien du hub — ni SQLite (ncruces),
-// ni internal/app, ni la base.
+// TestAgentSansHub: the agent ships nothing from the hub — neither SQLite
+// (ncruces), nor internal/app, nor the database.
 func TestAgentSansHub(t *testing.T) {
 	sortie, err := exec.Command("go", "list", "-deps", ".").Output()
 	if err != nil {

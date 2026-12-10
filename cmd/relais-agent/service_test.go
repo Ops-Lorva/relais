@@ -18,9 +18,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestAdressesDeSansTunnels : la page web locale n'écoute ni sur la boucle
-// locale ni sur un tunnel (relais0, wg* d'administration, tun*, tap*) ;
-// wlan0 n'est servie que comme Wi‑Fi de gestion.
+// TestAdressesDeSansTunnels: the local web page listens neither on
+// loopback nor on a tunnel (relais0, administration wg*, tun*, tap*);
+// wlan0 is only served as the management Wi‑Fi.
 func TestAdressesDeSansTunnels(t *testing.T) {
 	adresse := func(s string) []net.Addr {
 		p := netip.MustParsePrefix(s)
@@ -42,16 +42,16 @@ func TestAdressesDeSansTunnels(t *testing.T) {
 	}
 }
 
-// executeurSansWifi : nmcli ne voit aucune interface.
+// executeurSansWifi: nmcli sees no interface.
 type executeurSansWifi struct{}
 
 func (executeurSansWifi) Lancer(ctx context.Context, nom string, args ...string) ([]byte, error) {
 	return nil, nil
 }
 
-// TestWifiSansInterfaceJournaliseAuChangement : sans interface Wi‑Fi, la
-// ligne « Wi‑Fi du hub : pas d'interface… » n'est écrite qu'au passage
-// dans cet état, pas à chaque envoi de réglages.
+// TestWifiSansInterfaceJournaliseAuChangement: without a Wi‑Fi interface,
+// the line "Wi‑Fi du hub : pas d'interface…" is only written on entering
+// this state, not on every settings push.
 func TestWifiSansInterfaceJournaliseAuChangement(t *testing.T) {
 	dossier := bancService(t)
 	if err := agentclient.EcrireEtat(filepath.Join(dossier, "agent.json"), agentclient.EtatLocal{Jeton: "j"}); err != nil {
@@ -69,8 +69,8 @@ func TestWifiSansInterfaceJournaliseAuChangement(t *testing.T) {
 	if n := strings.Count(journal.String(), "Wi‑Fi du hub : pas d'interface"); n != 1 {
 		t.Fatalf("%d ligne(s) :\n%s", n, journal.String())
 	}
-	// Hors de l'état (Wi‑Fi invalide), puis de nouveau sans interface : une
-	// nouvelle ligne.
+	// Out of the state (invalid Wi‑Fi), then again without an interface: a
+	// new line.
 	b.appliquerReglages(agentproto.Reglages{Version: 4, WifiNom: "x"})
 	b.appliquerReglages(r)
 	if n := strings.Count(journal.String(), "Wi‑Fi du hub : pas d'interface"); n != 2 {

@@ -7,9 +7,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// phraseTerminal lit une phrase de passe sur la console (CONIN$), écho
-// coupé : ni l'entrée standard (qui peut porter la charge) ni
-// l'environnement.
+// phraseTerminal reads a passphrase from the console (CONIN$), echo
+// off: neither standard input (which may carry the payload) nor the
+// environment.
 func phraseTerminal(invite string) ([]byte, error) {
 	in, err := os.OpenFile("CONIN$", os.O_RDWR, 0)
 	if err != nil {

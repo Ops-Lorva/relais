@@ -7,8 +7,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent/systeme"
 )
 
-// commandeSysteme : « relais-agent systeme appliquer », lancée en root par
-// relais-systeme.service quand l'agent dépose une demande. Tâche 2.
+// commandeSysteme: "relais-agent systeme appliquer", run as root by
+// relais-systeme.service when the agent drops a request. Task 2.
 func commandeSysteme(args []string, sortie io.Writer, dossier string) error {
 	if len(args) != 1 || args[0] != "appliquer" {
 		return errors.New("usage : relais-agent systeme appliquer")

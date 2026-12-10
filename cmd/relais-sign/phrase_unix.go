@@ -9,8 +9,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// phraseTerminal lit une phrase de passe sur /dev/tty, écho coupé : ni
-// l'entrée standard (qui peut porter la charge) ni l'environnement.
+// phraseTerminal reads a passphrase from /dev/tty, echo off: neither
+// standard input (which may carry the payload) nor the environment.
 func phraseTerminal(invite string) ([]byte, error) {
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {

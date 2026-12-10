@@ -18,9 +18,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// TestCommandesDuJalon5 : executer, aide et maj sont connues de l'aide ;
-// executer exige un identifiant d'exécution valide, maj la sous-commande
-// appliquer.
+// TestCommandesDuJalon5: executer, aide and maj are known to the help;
+// executer requires a valid execution identifier, maj the appliquer
+// subcommand.
 func TestCommandesDuJalon5(t *testing.T) {
 	err := lancer([]string{"danser"}, &bytes.Buffer{}, t.TempDir())
 	for _, c := range []string{"executer", "aide", "maj"} {
@@ -61,10 +61,10 @@ func lireDeploy(t *testing.T, chemin string) string {
 	return string(b)
 }
 
-// TestUniteScript : un script tourne sous relais-script, sans capacité ni
-// port série, sans l'état de l'agent ni le tunnel, ne peut écrire que
-// dans le dossier de son exécution, reçoit son jeton par LoadCredential
-// et s'arrête de force 10 s après SIGTERM.
+// TestUniteScript: a script runs as relais-script, without capabilities
+// or serial port, without the agent's state or the tunnel, can only write
+// in its execution's folder, receives its token through LoadCredential
+// and is force-stopped 10 s after SIGTERM.
 func TestUniteScript(t *testing.T) {
 	service := filepath.Join("../../deploy", "systeme/relais-script@.service")
 	for nom, attendu := range map[string]string{
@@ -76,8 +76,8 @@ func TestUniteScript(t *testing.T) {
 		"RestrictNetworkInterfaces": "~relais0", "KillMode": "control-group", "KillSignal": "SIGTERM", "TimeoutStopSec": "10s",
 		"Environment": "PATH=/usr/lib/relais/aide:/usr/bin:/bin", "UMask": "0007",
 		"StateDirectory": "relais-script/executions/%i", "StateDirectoryMode": "0700",
-		// Dossier de travail retiré à la fin, en root (« + ») : le script
-		// a pu y laisser des configurations et des secrets.
+		// Working folder removed at the end, as root ("+"): the script
+		// may have left configurations and secrets there.
 		"ExecStopPost": "+/usr/bin/relais-agent executions purger %i",
 	} {
 		if v := directives(t, service, nom); len(v) != 1 || v[0] != attendu {
@@ -108,8 +108,8 @@ func TestUniteScript(t *testing.T) {
 		t.Errorf("relais-agent ReadWritePaths %q", v)
 	}
 
-	// polkit : relais démarre et arrête relais-script@*.service, rien
-	// d'autre de systemd.
+	// polkit: relais starts and stops relais-script@*.service, nothing
+	// else of systemd.
 	regles := lireDeploy(t, "systeme/50-relais.rules")
 	for _, m := range []string{`"org.freedesktop.systemd1.manage-units"`, `/^relais-script(-reseau)?@[a-z0-9][a-z0-9-]{0,62}\.service$/`, `verb === "start"`, `verb === "stop"`} {
 		if !strings.Contains(regles, m) {
@@ -121,8 +121,8 @@ func TestUniteScript(t *testing.T) {
 	}
 }
 
-// TestUniteScriptReseau : relais-script-reseau@ est relais-script@ avec
-// CAP_NET_RAW seulement (scripts « besoin: reseau »).
+// TestUniteScriptReseau: relais-script-reseau@ is relais-script@ with
+// CAP_NET_RAW only ("besoin: reseau" scripts).
 func TestUniteScriptReseau(t *testing.T) {
 	base := filepath.Join("../../deploy", "systeme/relais-script@.service")
 	reseau := filepath.Join("../../deploy", "systeme/relais-script-reseau@.service")
@@ -144,8 +144,8 @@ func TestUniteScriptReseau(t *testing.T) {
 	}
 }
 
-// TestUnitesMaj : relais-maj.path fait appliquer en root la demande
-// déposée par l'agent.
+// TestUnitesMaj: relais-maj.path makes root apply the request dropped
+// by the agent.
 func TestUnitesMaj(t *testing.T) {
 	chemin := filepath.Join("../../deploy", "systeme/relais-maj.path")
 	for nom, attendu := range map[string]string{"PathChanged": "/var/lib/relais/maj/demande", "Unit": "relais-maj.service", "WantedBy": "multi-user.target"} {
@@ -165,10 +165,10 @@ func TestUnitesMaj(t *testing.T) {
 	}
 }
 
-// TestUnitesMajConfiance (red team J5, fenêtre du premier passage) :
-// relais-maj-confiance.path fait reprendre par root, dès qu'il change,
-// confiance.json (première clé, rotations prouvées) dans sa copie des
-// clés ; le service tourne en root, sans réseau, n'écrit que la copie.
+// TestUnitesMajConfiance (red team J5, first-pass window):
+// relais-maj-confiance.path makes root take over, as soon as it changes,
+// confiance.json (first key, proven rotations) into its copy of the
+// keys; the service runs as root, without network, and only writes the copy.
 func TestUnitesMajConfiance(t *testing.T) {
 	chemin := filepath.Join("../../deploy", "systeme/relais-maj-confiance.path")
 	for nom, attendu := range map[string]string{"PathChanged": "/var/lib/relais/confiance.json", "Unit": "relais-maj-confiance.service", "WantedBy": "multi-user.target"} {
@@ -190,9 +190,9 @@ func TestUnitesMajConfiance(t *testing.T) {
 	}
 }
 
-// TestUnitesPurgeExecutions : relais-executions-purge.timer fait purger
-// en root, au démarrage puis toutes les heures, les dossiers d'exécution
-// orphelins ; le service n'écrit que dans le dossier des exécutions.
+// TestUnitesPurgeExecutions: relais-executions-purge.timer makes root
+// purge, at boot and then every hour, the orphan execution folders; the
+// service only writes in the executions folder.
 func TestUnitesPurgeExecutions(t *testing.T) {
 	timer := filepath.Join("../../deploy", "systeme/relais-executions-purge.timer")
 	for nom, attendu := range map[string]string{"OnBootSec": "5min", "OnUnitActiveSec": "1h", "WantedBy": "timers.target"} {
@@ -238,9 +238,9 @@ func TestUnitesPurgeExecutions(t *testing.T) {
 	}
 }
 
-// TestPaquetJalon5 : le paquet embarque les unités, la bibliothèque d'aide
-// et python3 ; postinst prépare les dossiers et active relais-maj.path ;
-// prerm et postrm le traitent comme relais-systeme.path.
+// TestPaquetJalon5: the package ships the units, the helper library and
+// python3; postinst prepares the folders and enables relais-maj.path;
+// prerm and postrm treat it like relais-systeme.path.
 func TestPaquetJalon5(t *testing.T) {
 	paquet, err := os.ReadFile("../../scripts/paquet.sh")
 	if err != nil {
@@ -254,7 +254,7 @@ func TestPaquetJalon5(t *testing.T) {
 		`"$DEPLOY/systeme/relais-maj-confiance.path" "$UNITES/relais-maj-confiance.path" 0644`,
 		`"$DEPLOY/systeme/relais-maj-confiance.service" "$UNITES/relais-maj-confiance.service" 0644`,
 		`/usr/lib/relais/aide/`,
-		// Copie root des clés de confiance (red team J5) : dossier du paquet.
+		// Root copy of the trusted keys (red team J5): package folder.
 		`install -d -m 0755 "$R/var/lib/relais-maj"`,
 	} {
 		if !strings.Contains(string(paquet), m) {
@@ -272,7 +272,7 @@ func TestPaquetJalon5(t *testing.T) {
 		"install -d -o root -g relais-script -m 0750 /var/lib/relais-script/executions",
 		"deb-systemd-invoke start relais-maj.path",
 		"deb-systemd-invoke start relais-maj-confiance.path",
-		// Installation déjà rattachée : la copie root est prise tout de suite.
+		// Installation already attached: the root copy is taken right away.
 		"RELAIS_AGENT_STATE_DIR=\"$ETAT\" /usr/bin/relais-agent maj confiance",
 		"install -d -o root -g root -m 0755 /var/lib/relais-maj",
 		`elif ! deb-systemd-helper debian-installed "$_u"; then`,
@@ -301,8 +301,8 @@ func TestPaquetJalon5(t *testing.T) {
 	}
 }
 
-// TestCommandeScript : « relais-agent script deposer <zip> » passe par la
-// socket locale ; sans archive ou sans socket, il le dit.
+// TestCommandeScript: "relais-agent script deposer <zip>" goes through
+// the local socket; without an archive or without a socket, it says so.
 func TestCommandeScript(t *testing.T) {
 	dir := t.TempDir()
 	remplacer(t, &cheminSocket, filepath.Join(dir, "absent.sock"))
@@ -328,12 +328,12 @@ func TestCommandeScript(t *testing.T) {
 	}
 }
 
-// TestIsolementEntreExecutions : toutes les exécutions partagent l'uid
-// relais-script ; chacune a son propre espace de PID (PrivatePIDs), sans
-// quoi l'une lirait /proc/<pid>/environ d'une autre et les secrets
-// d'identifiants qui s'y trouvent. ProtectProc=invisible cache en plus
-// les processus des autres comptes. Pas de ProcSubset=pid : nmap lit
-// /proc/net. Type=exec, pas forking (incompatible avec PrivatePIDs).
+// TestIsolementEntreExecutions: all executions share the relais-script
+// uid; each one has its own PID namespace (PrivatePIDs), otherwise one
+// could read /proc/<pid>/environ of another and the credential secrets
+// found there. ProtectProc=invisible additionally hides the processes of
+// other accounts. No ProcSubset=pid: nmap reads /proc/net. Type=exec,
+// not forking (incompatible with PrivatePIDs).
 func TestIsolementEntreExecutions(t *testing.T) {
 	for _, f := range []string{"systeme/relais-script@.service", "systeme/relais-script-reseau@.service"} {
 		service := filepath.Join("../../deploy", f)
@@ -348,9 +348,9 @@ func TestIsolementEntreExecutions(t *testing.T) {
 	}
 }
 
-// proprietesService rend les directives [Service] d'une unité du dépôt en
-// options « -p clé=valeur » de systemd-run, sans celles qui visent l'état
-// d'une exécution réelle (%i, jeton, dossier) ; remplace prend le pas.
+// proprietesService returns the [Service] directives of a repository unit
+// as systemd-run "-p key=value" options, without those that target the
+// state of a real execution (%i, token, folder); remplace takes precedence.
 func proprietesService(t *testing.T, chemin string, remplace map[string]string) []string {
 	t.Helper()
 	b, err := os.ReadFile(chemin)
@@ -380,12 +380,12 @@ func proprietesService(t *testing.T, chemin string, remplace map[string]string) 
 	return p
 }
 
-// essaiPIDs lance, avec les directives de l'unité (et remplace), une
-// exécution A qui garde un secret dans son environnement, puis une
-// exécution B qui cherche ce secret dans /proc/*/environ et joint une
-// socket du test. Il rend la sortie de B et le pid de B vu par le test
-// (SO_PEERCRED), après avoir vérifié que ce pid est résoluble : uid
-// relais-script, cgroup de l'unité de B, comme le contrôle de l'agent.
+// essaiPIDs starts, with the unit's directives (and remplace), an
+// execution A that keeps a secret in its environment, then an execution
+// B that looks for that secret in /proc/*/environ and connects to a test
+// socket. It returns B's output and B's pid as seen by the test
+// (SO_PEERCRED), after checking that this pid is resolvable: uid
+// relais-script, cgroup of B's unit, like the agent's check.
 func essaiPIDs(t *testing.T, unite string, remplace map[string]string) (string, int32) {
 	t.Helper()
 	u, err := user.Lookup("relais-script")
@@ -398,8 +398,8 @@ func essaiPIDs(t *testing.T, unite string, remplace map[string]string) (string, 
 	a, b := "relais-essai-pids-a-"+n, "relais-essai-pids-b-"+n
 	prop := proprietesService(t, filepath.Join("../../deploy", unite), remplace)
 
-	// Socket abstraite : rien à nettoyer, joignable malgré PrivateTmp et
-	// ProtectSystem (même espace réseau).
+	// Abstract socket: nothing to clean up, reachable despite PrivateTmp and
+	// ProtectSystem (same network namespace).
 	ln, err := net.Listen("unix", "@"+b)
 	if err != nil {
 		t.Fatal(err)
@@ -458,12 +458,13 @@ s = socket.socket(socket.AF_UNIX); s.connect('\0' + sys.argv[1]); s.recv(1)
 	return sortie.String(), cred.Pid
 }
 
-// TestIsolementPIDReel (Pi, root, systemd 257, RELAIS_TEST_PI=1) : sous
-// les directives des deux gabarits, une exécution ne voit que ses
-// processus (elle est PID 1 chez elle) et ne lit pas l'environnement
-// d'une autre ; l'agent, lui, résout toujours le pid pair (SO_PEERCRED
-// rend le pid de son espace) et son cgroup. Témoin : sans PrivatePIDs, le
-// secret fuit, preuve que l'essai mesure quelque chose.
+// TestIsolementPIDReel (Pi, root, systemd 257, RELAIS_TEST_PI=1): under
+// the directives of both templates, an execution only sees its own
+// processes (it is PID 1 in its namespace) and does not read the
+// environment of another; the agent, for its part, still resolves the
+// peer pid (SO_PEERCRED returns the pid in its namespace) and its cgroup.
+// Control: without PrivatePIDs, the secret leaks, proof that the test
+// measures something.
 func TestIsolementPIDReel(t *testing.T) {
 	if os.Getenv("RELAIS_TEST_PI") == "" {
 		t.Skip("recette sur le Pi seulement (RELAIS_TEST_PI=1)")

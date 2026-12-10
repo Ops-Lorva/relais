@@ -11,18 +11,18 @@ import (
 
 const usageMaj = "usage : relais-agent maj appliquer | relais-agent maj confiance | sudo relais-agent maj accepter <empreinte>"
 
-// commandeMaj : « relais-agent maj appliquer », lancée en root par
-// relais-maj.service quand l'agent dépose une demande : revérification du
-// paquet, paquet courant gardé, dpkg -i, attente du fichier sain, retour à
-// la version précédente sinon. Le résultat est dans maj/etat.json.
+// commandeMaj: "relais-agent maj appliquer", run as root by
+// relais-maj.service when the agent drops a request: re-verification of
+// the package, current package kept, dpkg -i, wait for the healthy file,
+// otherwise back to the previous version. The result is in maj/etat.json.
 //
-// « relais-agent maj confiance », lancée en root par
-// relais-maj-confiance.service quand confiance.json change : la copie root
-// des clés prend la première clé, puis les seules rotations prouvées.
+// "relais-agent maj confiance", run as root by
+// relais-maj-confiance.service when confiance.json changes: the root copy
+// of the keys takes the first key, then only the proven rotations.
 //
-// « sudo relais-agent maj accepter <empreinte> » (compte tech) : la clé de
-// publication d'empreinte SHA256 donnée, comparée avec celle du hub, sert
-// aussi à vérifier les mises à jour de l'agent.
+// "sudo relais-agent maj accepter <fingerprint>" (tech account): the
+// publication key with the given SHA256 fingerprint, compared with the
+// hub's, is also used to verify the agent's updates.
 func commandeMaj(args []string, sortie io.Writer, dossier string) error {
 	switch {
 	case len(args) == 1 && args[0] == "appliquer":

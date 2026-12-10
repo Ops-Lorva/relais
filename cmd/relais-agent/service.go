@@ -31,32 +31,32 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Réglages du service, remplacés en test.
+// Service settings, replaced in tests.
 var (
-	// executeur lance nmcli, tshark, nmap… pour les composants du boîtier.
+	// executeur runs nmcli, tshark, nmap… for the box's components.
 	executeur systeme.Executeur = systeme.ExecuteurSysteme{}
-	// cheminSocket est l'API locale (page web, menu SSH).
+	// cheminSocket is the local API (web page, SSH menu).
 	cheminSocket = local.CheminSocket
-	// cheminSocketScripts et dossierExecutions servent l'exécuteur et
-	// l'aide des scripts (relais-script).
+	// cheminSocketScripts and dossierExecutions serve the executor and the
+	// scripts' helper (relais-script).
 	cheminSocketScripts = scripts.CheminSocket
 	dossierExecutions   = scripts.DossierExecutions
-	// cheminInstallation porte les valeurs d'install.sh.
+	// cheminInstallation carries the values from install.sh.
 	cheminInstallation = agent.CheminInstallation
-	// Ports où l'agent sert les fichiers préparés aux équipements.
+	// Ports on which the agent serves the files prepared for devices.
 	adresseTFTP = ":69"
 	adresseHTTP = ":8069"
-	// periodeAppairage : non appairé, intervalle entre deux lectures
-	// d'agent.json (appairage par la page web, le menu ou la ligne de
-	// commande).
+	// periodeAppairage: when unpaired, interval between two reads of
+	// agent.json (pairing through the web page, the menu or the command
+	// line).
 	periodeAppairage = 5 * time.Second
 )
 
-// interfaceWifi porte le Wi‑Fi de gestion, servi à part par la page web
-// locale.
+// interfaceWifi carries the management Wi‑Fi, served separately by the
+// local web page.
 const interfaceWifi = nm.InterfaceWifi
 
-// boitier assemble les composants du boîtier, appairé ou non.
+// boitier assembles the box's components, paired or not.
 type boitier struct {
 	dossier, nomHote string
 	inst             agent.Installation
@@ -68,23 +68,23 @@ type boitier struct {
 	outils           outils.Outils
 	scripts          scripts.Moteur
 	operations       *operations.Service
-	fenetres         *fenetres.Fenetres // dépôts TFTP attendus par les exécutions
+	fenetres         *fenetres.Fenetres // TFTP drops expected by the executions
 	changements      chan struct{}
-	reglages         *appliqueur // réglages du hub, un à la fois
-	application      sync.Mutex  // une application des réglages à la fois
-	wifiSansCarte    bool        // dernier Wi‑Fi du hub sans interface (sous application)
+	reglages         *appliqueur // hub settings, one at a time
+	application      sync.Mutex  // one application of the settings at a time
+	wifiSansCarte    bool        // last hub Wi‑Fi without an interface (under application)
 
 	mu          sync.Mutex
 	fournisseur *agent.Fournisseur
 	client      *agentclient.Client
 	tunnel      *agent.Tunnel
-	etat        agentclient.EtatLocal // appairage en cours, zéro sinon
+	etat        agentclient.EtatLocal // pairing in progress, zero otherwise
 }
 
-// servir est le service du boîtier. Non appairé, il tient la page web, la
-// socket locale, le Wi‑Fi de gestion et les réglages d'installation, et
-// attend un appairage ; appairé, il se connecte au hub. Un boîtier révoqué
-// (agentclient.ErrRevoque) repasse en attente d'appairage.
+// servir is the box's service. When unpaired, it holds the web page, the
+// local socket, the management Wi‑Fi and the installation settings, and
+// waits for a pairing; when paired, it connects to the hub. A revoked box
+// (agentclient.ErrRevoque) goes back to waiting for a pairing.
 func servir(ctx context.Context, dossier string) error {
 	nomHote, err := os.Hostname()
 	if err != nil {
@@ -141,7 +141,7 @@ func servir(ctx context.Context, dossier string) error {
 		Envoyer:     b.envoyerOuGarder,
 		Operations:  b.operations,
 	})
-	// Lu ici : servir rend la main sans attendre la socket.
+	// Read here: servir returns without waiting for the socket.
 	socket := cheminSocket
 	go func() {
 		b.journaliser("socket locale "+socket, local.Servir(ctx, socket, svc))
@@ -149,8 +149,8 @@ func servir(ctx context.Context, dossier string) error {
 	go func() {
 		b.journaliser("page web locale", web.Servir(ctx, svc, dossier, adressesDe(interfaceWifi, true), adressesDe(interfaceWifi, false)))
 	}()
-	// Les événements mis en file (mode technicien, connexions SSH,
-	// profils) partent dans les 5 s.
+	// Queued events (technician mode, SSH connections, profiles) are sent
+	// within 5 s.
 	go func() {
 		tic := time.NewTicker(5 * time.Second)
 		defer tic.Stop()
@@ -191,8 +191,8 @@ func servir(ctx context.Context, dossier string) error {
 			return err
 		}
 		log.Printf("boîtier révoqué par le hub : non provisionné")
-		// reglages.json est renommé : le système repasse aux valeurs
-		// d'installation.
+		// reglages.json is renamed: the system goes back to the installation
+		// values.
 		b.appliquerReglages(agentproto.Reglages{})
 		select {
 		case <-ctx.Done():
@@ -202,13 +202,13 @@ func servir(ctx context.Context, dossier string) error {
 	}
 }
 
-// connecter tient la connexion au hub du boîtier appairé e, jusqu'à la fin
-// de ctx ou la révocation.
+// connecter holds the hub connection of the paired box e, until the end
+// of ctx or revocation.
 func (b *boitier) connecter(ctx context.Context, e agentclient.EtatLocal) error {
 	ctx, fin := context.WithCancel(ctx)
 	defer fin()
 
-	// RELAIS_INSECURE_HTTP=1 vaut --insecure-http (gardé dans agent.json).
+	// RELAIS_INSECURE_HTTP=1 is equivalent to --insecure-http (kept in agent.json).
 	e.HTTPAutorise = e.HTTPAutorise || httpAutoriseEnv()
 	if u := cmp.Or(e.URLSecours, e.URLAgent); !agentclient.URLHubPermise(u, e.HTTPAutorise) {
 		log.Printf("URL de secours %s ignorée : https:// attendu (RELAIS_INSECURE_HTTP=1 ou appairage avec --insecure-http pour un banc d'essai)", u)
@@ -222,16 +222,16 @@ func (b *boitier) connecter(ctx context.Context, e agentclient.EtatLocal) error 
 	if err != nil {
 		return err
 	}
-	// Dépôts TFTP des équipements : annoncés (file hors ligne), puis
-	// téléversés au hub.
+	// Devices' TFTP drops: announced (offline queue), then uploaded to the
+	// hub.
 	fichiers.Annoncer = b.envoyerOuGarder
 	enregistrements, err := agent.OuvrirEnregistrements(b.dossier, nil, urlHub, e.Jeton)
 	if err != nil {
 		return err
 	}
 	f := b.nouveauFournisseur(&e, b.dossier, tun, fichiers)
-	// Fichiers préparés, servis aux équipements hors du tunnel. Un port
-	// pris ou refusé n'arrête pas l'agent.
+	// Prepared files, served to devices outside the tunnel. A port that is
+	// taken or refused does not stop the agent.
 	go func() {
 		if err := agent.ServirTFTP(ctx, adresseTFTP, fichiers, filepath.Join(b.dossier, agent.DossierDepots), b.fenetres); err != nil {
 			log.Printf("TFTP %s : %v", adresseTFTP, err)
@@ -274,18 +274,17 @@ func (b *boitier) connecter(ctx context.Context, e agentclient.EtatLocal) error 
 		agentproto.TProfilConfirmer: b.profils.Gerer,
 		agentproto.TClesSSH:         func(m agentproto.Message) error { return b.cles.Gerer(m, c.Envoyer) },
 	}
-	// Outils lancés depuis le hub (outil.*), captures déposées au hub.
+	// Tools started from the hub (outil.*), captures dropped at the hub.
 	distant.Brancher(c, b.outils, nil, urlHub)
-	// Scripts (scripts, execution.*, cle_publication, lister) et mise à
-	// jour de l'agent (maj.agent).
+	// Scripts (scripts, execution.*, cle_publication, lister) and agent
+	// update (maj.agent).
 	scripts.Brancher(c, b.scripts, urlHub)
 	maj.Brancher(c, b.dossier, urlHub)
-	// Opérations préparées par le hub (operation, operation.annuler) et
-	// contrôle des exécutions « client » : après scripts.Brancher.
+	// Operations prepared by the hub (operation, operation.annuler) and
+	// control of "client" executions: after scripts.Brancher.
 	operations.Brancher(ctx, c, b.operations, fichiers.Preparer)
 
-	// Un dépôt refusé à un boîtier révoqué le déprovisionne, comme le
-	// WebSocket.
+	// A drop refused to a revoked box deprovisions it, like the WebSocket.
 	fichiers.SurRevoque = c.SignalerRevocation
 	enregistrements.SurRevoque = c.SignalerRevocation
 	go enregistrements.Surveiller(ctx, connecte)
@@ -303,9 +302,9 @@ func (b *boitier) connecter(ctx context.Context, e agentclient.EtatLocal) error 
 	return c.Executer(ctx)
 }
 
-// nouveauFournisseur rend le fournisseur des ports, avec les crochets
-// d'état. Non appairé, dossierEtat vide : les IDs de ports ne sont pas
-// écrits (agent.json vaut appairage).
+// nouveauFournisseur returns the ports provider, with the state hooks.
+// When unpaired, dossierEtat is empty: port IDs are not written
+// (agent.json means pairing).
 func (b *boitier) nouveauFournisseur(e *agentclient.EtatLocal, dossierEtat string, tun *agent.Tunnel, fichiers *agent.Fichiers) *agent.Fournisseur {
 	return agent.NouveauFournisseur(agent.Config{
 		Racine: "/", DossierEtat: dossierEtat, Vitesse: 9600, Tunnel: tun, Fichiers: fichiers,
@@ -318,8 +317,8 @@ func (b *boitier) nouveauFournisseur(e *agentclient.EtatLocal, dossierEtat strin
 	}, e)
 }
 
-// consoleScript fait entrer un script dans la salle d'un port (session
-// locale enregistrée), pour la bibliothèque d'aide.
+// consoleScript lets a script enter a port's room (recorded local
+// session), for the helper library.
 func (b *boitier) consoleScript(port string, utilisateurID int64, identifiant string) (aide.Console, error) {
 	p, err := b.fournisseurCourant().ConsoleLocale(port, utilisateurID, identifiant, 80, 24)
 	if err != nil {
@@ -334,10 +333,10 @@ func (b *boitier) fournisseurCourant() *agent.Fournisseur {
 	return b.fournisseur
 }
 
-// surReglages enregistre les réglages du hub et les applique sans bloquer
-// la connexion : reglages.ok accuse la réception, etat.reglages dit
-// l'application. Arrivés pendant une application, seuls les derniers
-// sont appliqués ensuite.
+// surReglages records the hub settings and applies them without blocking
+// the connection: reglages.ok acknowledges receipt, etat.reglages reports
+// the application. When they arrive during an application, only the
+// latest are applied afterwards.
 func (b *boitier) surReglages(r agentproto.Reglages) error {
 	if err := agent.StockerReglages(b.dossier, r); err != nil {
 		return err
@@ -346,16 +345,16 @@ func (b *boitier) surReglages(r agentproto.Reglages) error {
 	return nil
 }
 
-// appliquerReglages applique r (version 0 : valeurs d'installation) au
-// système et au Wi‑Fi de gestion.
+// appliquerReglages applies r (version 0: installation values) to the
+// system and to the management Wi‑Fi.
 func (b *boitier) appliquerReglages(r agentproto.Reglages) {
 	b.application.Lock()
 	defer b.application.Unlock()
 	_, err := agent.AppliquerReglages(b.dossier, r, b.inst)
 	b.journaliser("réglages", err)
 	if r.Version > 0 {
-		// Sans interface Wi‑Fi, la ligne n'est écrite qu'au passage dans cet
-		// état, pas à chaque envoi de réglages.
+		// Without a Wi‑Fi interface, the line is only written on entering this
+		// state, not on every settings push.
 		err := b.wifi.Appliquer(r)
 		sansCarte := errors.Is(err, agent.ErrSansInterfaceWifi)
 		if !sansCarte || !b.wifiSansCarte {
@@ -366,7 +365,7 @@ func (b *boitier) appliquerReglages(r agentproto.Reglages) {
 	signaler(b.changements)
 }
 
-// etatHub décrit le lien au hub pour la page web et le menu.
+// etatHub describes the link to the hub for the web page and the menu.
 func (b *boitier) etatHub() local.EtatHub {
 	b.mu.Lock()
 	c, tun, e := b.client, b.tunnel, b.etat
@@ -388,7 +387,7 @@ func (b *boitier) etatHub() local.EtatHub {
 	return h
 }
 
-// envoyerHub envoie m sur la connexion courante ; ErrHorsLigne sans elle.
+// envoyerHub sends m on the current connection; ErrHorsLigne without one.
 func (b *boitier) envoyerHub(m agentproto.Message) error {
 	b.mu.Lock()
 	c := b.client
@@ -399,8 +398,8 @@ func (b *boitier) envoyerHub(m agentproto.Message) error {
 	return c.Envoyer(m)
 }
 
-// envoyerOuGarder envoie m au hub, ou le garde en file s'il n'est pas
-// joignable : il partira à la prochaine connexion.
+// envoyerOuGarder sends m to the hub, or keeps it in the queue if it is
+// not reachable: it will go out at the next connection.
 func (b *boitier) envoyerOuGarder(m agentproto.Message) error {
 	if b.envoyerHub(m) == nil {
 		return nil
@@ -408,15 +407,15 @@ func (b *boitier) envoyerOuGarder(m agentproto.Message) error {
 	return b.file.Ajouter(m)
 }
 
-// journaliser note l'échec d'un composant ; un composant pas encore livré
-// (errors.ErrUnsupported) se tait.
+// journaliser logs the failure of a component; a component not yet
+// delivered (errors.ErrUnsupported) stays silent.
 func (b *boitier) journaliser(quoi string, err error) {
 	if err != nil && !errors.Is(err, errors.ErrUnsupported) && !errors.Is(err, context.Canceled) {
 		log.Printf("%s : %v", quoi, err)
 	}
 }
 
-// signaler réveille c sans bloquer.
+// signaler wakes c without blocking.
 func signaler(c chan struct{}) {
 	select {
 	case c <- struct{}{}:
@@ -424,9 +423,9 @@ func signaler(c chan struct{}) {
 	}
 }
 
-// adressesDe rend les adresses de l'interface nom (dedans) ou de toutes
-// les autres hors boucle locale et tunnels (pas dedans), lues à chaque
-// appel.
+// adressesDe returns the addresses of interface nom (dedans) or of all
+// the others except loopback and tunnels (not dedans), read on each
+// call.
 func adressesDe(nom string, dedans bool) func() []netip.Addr {
 	return func() []netip.Addr {
 		ifs, err := agent.InterfacesSysteme()
@@ -437,8 +436,8 @@ func adressesDe(nom string, dedans bool) func() []netip.Addr {
 	}
 }
 
-// filtrerAdresses rend les adresses de nom (dedans) ou des autres
-// interfaces, jamais celles de la boucle locale ni d'un tunnel.
+// filtrerAdresses returns the addresses of nom (dedans) or of the other
+// interfaces, never those of loopback or of a tunnel.
 func filtrerAdresses(ifs []agent.Interface, nom string, dedans bool) []netip.Addr {
 	var l []netip.Addr
 	for _, i := range ifs {
@@ -454,9 +453,9 @@ func filtrerAdresses(ifs []agent.Interface, nom string, dedans bool) []netip.Add
 	return l
 }
 
-// urlFichiers rend l'URL /agent/v1 par laquelle joindre le hub en HTTP
-// (fichiers, sessions) : celle du tunnel s'il est actif, sinon la dernière
-// (secours).
+// urlFichiers returns the /agent/v1 URL through which to reach the hub
+// over HTTP (files, sessions): the tunnel's if it is up, otherwise the
+// last one (fallback).
 func urlFichiers(urls []string, et *agentproto.EtatTunnel) string {
 	if len(urls) == 0 {
 		return ""
@@ -467,7 +466,7 @@ func urlFichiers(urls []string, et *agentproto.EtatTunnel) string {
 	return urls[len(urls)-1]
 }
 
-// viderFile envoie la file d'événements ; hub injoignable, elle attend.
+// viderFile sends the event queue; if the hub is unreachable, it waits.
 func viderFile(file *agent.Spool, envoyer func(agentproto.Message) error) {
 	if err := file.Vider(envoyer); err != nil && !errors.Is(err, agentclient.ErrHorsLigne) {
 		log.Printf("file d'événements : %v", err)

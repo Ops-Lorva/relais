@@ -57,7 +57,7 @@ func TestCommandesDuJalon3(t *testing.T) {
 	}
 }
 
-// executeurFaux remplace les commandes système : rien n'est lancé.
+// executeurFaux replaces the system commands: nothing is run.
 type executeurFaux struct {
 	mu     sync.Mutex
 	appels []string
@@ -70,8 +70,8 @@ func (x *executeurFaux) Lancer(ctx context.Context, nom string, args ...string) 
 	return nil, errors.New("pas de système en test")
 }
 
-// bancService isole servir : commandes système, socket, installation et
-// ports de service dans le dossier du test.
+// bancService isolates servir: system commands, socket, installation and
+// service ports in the test's folder.
 func bancService(t *testing.T) string {
 	t.Helper()
 	dossier := t.TempDir()
@@ -94,8 +94,8 @@ func remplacer[T any](t *testing.T, v *T, nouveau T) {
 	t.Cleanup(func() { *v = avant })
 }
 
-// TestServiceNonAppaire : sans appairage, le service tourne (page web,
-// socket, Wi‑Fi local) au lieu de s'arrêter, et n'écrit pas agent.json.
+// TestServiceNonAppaire: without pairing, the service runs (web page,
+// socket, local Wi‑Fi) instead of stopping, and does not write agent.json.
 func TestServiceNonAppaire(t *testing.T) {
 	dossier := bancService(t)
 	ctx, annuler := context.WithTimeout(context.Background(), 300*time.Millisecond)
@@ -111,8 +111,8 @@ func TestServiceNonAppaire(t *testing.T) {
 	}
 }
 
-// TestServiceAppaireEnRoute : un appairage fait pendant l'attente (page
-// web, menu, ligne de commande) lance la connexion au hub.
+// TestServiceAppaireEnRoute: a pairing made while waiting (web page,
+// menu, command line) starts the connection to the hub.
 func TestServiceAppaireEnRoute(t *testing.T) {
 	dossier := bancService(t)
 	bonjour := make(chan agentproto.Bonjour, 1)
@@ -190,9 +190,9 @@ func TestAppairerGardeLesPorts(t *testing.T) {
 	}
 }
 
-// TestAppairerHTTP : sans --insecure-http ni RELAIS_INSECURE_HTTP=1, un
-// hub en http:// est refusé avant d'envoyer le code ; avec, l'option est
-// gardée dans agent.json pour les connexions suivantes.
+// TestAppairerHTTP: without --insecure-http or RELAIS_INSECURE_HTTP=1, a
+// hub over http:// is refused before sending the code; with it, the option
+// is kept in agent.json for subsequent connections.
 func TestAppairerHTTP(t *testing.T) {
 	t.Setenv("RELAIS_INSECURE_HTTP", "")
 	appels := 0
@@ -234,7 +234,7 @@ func TestAppairerSansCode(t *testing.T) {
 	}
 }
 
-// lienFaux remplace l'interface WireGuard du noyau.
+// lienFaux replaces the kernel's WireGuard interface.
 type lienFaux struct {
 	err     error
 	configs []agent.ConfigInterface
@@ -298,7 +298,7 @@ func TestAppairerTunnelEnEchec(t *testing.T) {
 	}
 }
 
-// ouvrirPTY rend le maître et l'esclave d'un pseudo-terminal.
+// ouvrirPTY returns the master and the slave of a pseudo-terminal.
 func ouvrirPTY(t *testing.T) (*os.File, *os.File) {
 	t.Helper()
 	fd, err := unix.Open("/dev/ptmx", unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
@@ -321,7 +321,7 @@ func ouvrirPTY(t *testing.T) (*os.File, *os.File) {
 	return maitre, esclave
 }
 
-// lireJusqua lit le maître jusqu'à voir motif et rend tout ce qui a été lu.
+// lireJusqua reads the master until it sees motif and returns everything read.
 func lireJusqua(t *testing.T, maitre *os.File, lu *strings.Builder, motif string) {
 	t.Helper()
 	buf := make([]byte, 256)
@@ -354,9 +354,9 @@ func preparerTechniciens(t *testing.T, dir string) {
 	}
 }
 
-// technicienParPTY lance « relais-agent technicien » sur un
-// pseudo-terminal, tape identifiant puis PIN, et rend l'affichage et
-// l'erreur rendue.
+// technicienParPTY runs "relais-agent technicien" on a pseudo-terminal,
+// types identifier then PIN, and returns the display and the error
+// returned.
 func technicienParPTY(t *testing.T, dir, identifiant, p string) (string, error) {
 	t.Helper()
 	maitre, esclave := ouvrirPTY(t)
@@ -377,7 +377,7 @@ func technicienParPTY(t *testing.T, dir, identifiant, p string) (string, error) 
 	case <-time.After(10 * time.Second):
 		t.Fatal("la commande ne rend pas la main")
 	}
-	// Ce qui reste à lire (nom ou refus) ; le maître n'a plus rien après.
+	// What is left to read (name or refusal); the master has nothing after.
 	maitre.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
 	buf := make([]byte, 1024)
 	for {
@@ -416,8 +416,8 @@ func TestCommandeTechnicien(t *testing.T) {
 	}
 }
 
-// sondeEcho note, à chaque écriture de l'invite, si l'écho du terminal
-// est encore actif.
+// sondeEcho records, at each write of the prompt, whether the terminal's
+// echo is still on.
 type sondeEcho struct {
 	t      *testing.T
 	tty    *os.File
@@ -433,8 +433,8 @@ func (s *sondeEcho) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// TestInviteApresEcho : l'invite du PIN ne s'affiche qu'une fois l'écho
-// coupé, sinon un PIN tapé vite peut s'afficher.
+// TestInviteApresEcho: the PIN prompt is only displayed once echo is off,
+// otherwise a PIN typed quickly may be displayed.
 func TestInviteApresEcho(t *testing.T) {
 	maitre, esclave := ouvrirPTY(t)
 	sonde := &sondeEcho{t: t, tty: esclave}
@@ -496,7 +496,7 @@ func TestURLFichiers(t *testing.T) {
 	}
 }
 
-// hubCode rend un faux hub qui note le code reçu.
+// hubCode returns a fake hub that records the code received.
 func hubCode(t *testing.T) (*httptest.Server, *string) {
 	t.Helper()
 	recu := new(string)
@@ -575,8 +575,8 @@ func TestAbandonPrivilegesSansRoot(t *testing.T) {
 	}
 }
 
-// En root, « relais-agent technicien » prend l'identité du propriétaire
-// du dossier d'état avant toute lecture ou écriture.
+// As root, "relais-agent technicien" takes the identity of the state
+// folder's owner before any read or write.
 func TestAbandonPrivilegesEnRoot(t *testing.T) {
 	if os.Getenv("RELAIS_TEST_ABANDON") != "" {
 		if err := abandonnerPrivileges(os.Getenv("RELAIS_TEST_ABANDON")); err != nil {
@@ -600,7 +600,7 @@ func TestAbandonPrivilegesEnRoot(t *testing.T) {
 	if err != nil || strings.TrimSpace(string(out)) != "65534 65534 65534 65534 0" {
 		t.Fatalf("%q %v", out, err)
 	}
-	// Un dossier d'état en lien symbolique est refusé.
+	// A state folder that is a symbolic link is refused.
 	lien := filepath.Join(t.TempDir(), "lien")
 	os.Symlink(dir, lien)
 	if err := abandonnerPrivileges(lien); err == nil {
@@ -608,10 +608,10 @@ func TestAbandonPrivilegesEnRoot(t *testing.T) {
 	}
 }
 
-// TestAppairerEnRootDonneLEtatAuService : « relais-agent appairer » lancé
-// en root laisse agent.json au propriétaire du dossier d'état (relais pour
-// le service), en 0600, comme install.sh --reappairer : sinon le service
-// s'arrête sur « permission denied ».
+// TestAppairerEnRootDonneLEtatAuService: "relais-agent appairer" run as
+// root leaves agent.json to the state folder's owner (relais for the
+// service), in 0600, like install.sh --reappairer: otherwise the service
+// stops on "permission denied".
 func TestAppairerEnRootDonneLEtatAuService(t *testing.T) {
 	if hub := os.Getenv("RELAIS_TEST_APPAIRER_HUB"); hub != "" {
 		err := lancer([]string{"appairer", "--insecure-http", "--hub", hub, "--code", "K7Q4-9MZT", "--nom-hote", "relais-06"},
@@ -630,7 +630,7 @@ func TestAppairerEnRootDonneLEtatAuService(t *testing.T) {
 	}))
 	defer srv.Close()
 	dir := t.TempDir()
-	// Le parent de t.TempDir est en 0700 : nobody doit pouvoir le traverser.
+	// The parent of t.TempDir is 0700: nobody must be able to traverse it.
 	if err := os.Chmod(filepath.Dir(dir), 0o711); err != nil {
 		t.Fatal(err)
 	}
@@ -654,9 +654,9 @@ func TestAppairerEnRootDonneLEtatAuService(t *testing.T) {
 	}
 }
 
-// TestServiceRevoqueRevientAuxReglagesInstallation : révoqué, le boîtier
-// renomme reglages.json et redemande au système les valeurs
-// d'installation, sans attendre un redémarrage.
+// TestServiceRevoqueRevientAuxReglagesInstallation: once revoked, the box
+// renames reglages.json and asks the system again for the installation
+// values, without waiting for a reboot.
 func TestServiceRevoqueRevientAuxReglagesInstallation(t *testing.T) {
 	dossier := bancService(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -699,9 +699,9 @@ func TestServiceRevoqueRevientAuxReglagesInstallation(t *testing.T) {
 	}
 }
 
-// TestAppairerEtatNonInscriptible : sans droit d'écrire l'état, le code
-// d'appairage n'est pas consommé (aucune demande au hub) et l'erreur dit
-// quel dossier est en cause.
+// TestAppairerEtatNonInscriptible: without the right to write the state,
+// the pairing code is not consumed (no request to the hub) and the error
+// says which folder is at fault.
 func TestAppairerEtatNonInscriptible(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root écrit partout")
@@ -712,8 +712,8 @@ func TestAppairerEtatNonInscriptible(t *testing.T) {
 		json.NewEncoder(w).Encode(agentproto.ReponseAppairage{BoitierID: 6, Nom: "Relais-06", JetonAgent: "neuf"})
 	}))
 	defer srv.Close()
-	// Lecture seule (0500), ou rien du tout (0000, dossier de root vu
-	// d'un autre compte).
+	// Read-only (0500), or nothing at all (0000, root's folder seen from
+	// another account).
 	for _, mode := range []os.FileMode{0o500, 0o000} {
 		dir := t.TempDir()
 		if err := os.Chmod(dir, mode); err != nil {

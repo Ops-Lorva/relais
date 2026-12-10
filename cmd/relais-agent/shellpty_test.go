@@ -9,10 +9,9 @@ import (
 	"testing"
 )
 
-// TestShellNePeutPasLireLEtat : « relais-agent shell-pty » refuse de
-// servir un shell sous un compte qui peut lire l'état de l'agent (jeton
-// du boîtier dans agent.json) ; il s'arrête avant même de chercher son
-// socket.
+// TestShellNePeutPasLireLEtat: "relais-agent shell-pty" refuses to serve
+// a shell under an account that can read the agent's state (box token in
+// agent.json); it stops before even looking for its socket.
 func TestShellNePeutPasLireLEtat(t *testing.T) {
 	t.Setenv("LISTEN_FDS", "")
 	dir := t.TempDir()
@@ -24,14 +23,14 @@ func TestShellNePeutPasLireLEtat(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "état de l'agent") {
 		t.Fatalf("état lisible : %v", err)
 	}
-	// État illisible (absent ici) : il va plus loin et réclame son socket.
+	// Unreadable state (absent here): it goes further and asks for its socket.
 	err = lancer([]string{"shell-pty", "--dossier", t.TempDir()}, &out, filepath.Join(dir, "absent"))
 	if err == nil || !strings.Contains(err.Error(), "socket") {
 		t.Fatalf("sans socket : %v", err)
 	}
 }
 
-// directives rend les valeurs de la directive nom d'un fichier d'unité.
+// directives returns the values of directive nom in a unit file.
 func directives(t *testing.T, chemin, nom string) []string {
 	t.Helper()
 	b, err := os.ReadFile(chemin)
@@ -47,12 +46,12 @@ func directives(t *testing.T, chemin, nom string) []string {
 	return v
 }
 
-// TestUnitesShell : le shell du navigateur tourne sous relais-shell, sans
-// groupe de l'agent ni des techniciens, avec le bac à sable de l'agent,
-// sans CAP_NET_ADMIN (ni pare-feu, ni interfaces, ni routes du boîtier :
-// la garde du Wi-Fi tient, F1 de l'audit v1) ;
-// seul le groupe relais (l'agent) joint son socket ; le paquet crée le
-// compte sans l'ajouter à relais ni à relais-tech.
+// TestUnitesShell: the browser shell runs as relais-shell, without the
+// agent's or the technicians' group, with the agent's sandbox, without
+// CAP_NET_ADMIN (no firewall, interfaces or routes of the box: the Wi-Fi
+// guard holds, F1 of the v1 audit);
+// only the relais group (the agent) connects to its socket; the package
+// creates the account without adding it to relais or relais-tech.
 func TestUnitesShell(t *testing.T) {
 	const deploy = "../../deploy"
 	socket := filepath.Join(deploy, "systeme/relais-shell.socket")

@@ -16,12 +16,12 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 )
 
-// adresseWifiGestion est l'adresse du boîtier sur son Wi‑Fi de gestion.
+// adresseWifiGestion is the box's address on its management Wi‑Fi.
 var adresseWifiGestion = netip.MustParseAddr("10.42.0.1")
 
-// etiquette tire le certificat de la page web (--certificat : web/cert.pem
-// et web/cle.pem) ou écrit l'étiquette PDF du boîtier (--pdf <chemin>).
-// Appelée par install.sh sous l'utilisateur relais.
+// etiquette draws the web page certificate (--certificat: web/cert.pem
+// and web/cle.pem) or writes the box's PDF label (--pdf <path>).
+// Called by install.sh as the relais user.
 func etiquette(args []string, sortie io.Writer, dossier string) error {
 	fs := flag.NewFlagSet("etiquette", flag.ContinueOnError)
 	fs.SetOutput(sortie)
@@ -42,7 +42,7 @@ func etiquette(args []string, sortie io.Writer, dossier string) error {
 	return errors.New("etiquette : --certificat ou --pdf <chemin>")
 }
 
-// tirerCertificat écrit le certificat s'il manque et imprime son empreinte.
+// tirerCertificat writes the certificate if missing and prints its fingerprint.
 func tirerCertificat(sortie io.Writer, dossier string, renouveler bool) error {
 	nom, err := os.Hostname()
 	if err != nil {
@@ -71,8 +71,8 @@ func tirerCertificat(sortie io.Writer, dossier string, renouveler bool) error {
 	return nil
 }
 
-// ecrireEtiquette écrit le PDF : Wi‑Fi du hub une fois rattaché, sinon
-// celui de l'installation. Un fichier existant n'est jamais écrasé.
+// ecrireEtiquette writes the PDF: the hub's Wi‑Fi once attached, otherwise
+// the installation's. An existing file is never overwritten.
 func ecrireEtiquette(sortie io.Writer, dossier, chemin, format, langue string) error {
 	e := etiq.Etiquette{Adresse: etiq.AdresseWifi}
 	if r, err := agent.LireReglages(dossier); err == nil && r.Version > 0 && r.WifiNom != "" {
@@ -88,7 +88,7 @@ func ecrireEtiquette(sortie io.Writer, dossier, chemin, format, langue string) e
 	} else if e.Nom, _ = os.Hostname(); e.Nom == "" {
 		e.Nom = e.SSID
 	}
-	e.Empreinte, _ = etiq.EmpreinteCertificat(dossier) // sans certificat : ligne omise
+	e.Empreinte, _ = etiq.EmpreinteCertificat(dossier) // no certificate: line omitted
 
 	b, err := etiq.PDF(e, format, langue)
 	if err != nil {

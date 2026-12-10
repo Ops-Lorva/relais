@@ -5,9 +5,10 @@ import (
 	"testing"
 )
 
-// TestTimesyncdRecommande : l'aide système règle le NTP par
-// systemd-timesyncd, absent d'une Debian minimale. Le paquet le recommande
-// et install.sh l'installe s'il manque (sauf autre démon NTP en place).
+// TestTimesyncdRecommande: the system helper sets up NTP through
+// systemd-timesyncd, absent from a minimal Debian. The package recommends
+// it and install.sh installs it if missing (unless another NTP daemon is
+// in place).
 func TestTimesyncdRecommande(t *testing.T) {
 	if !regexp.MustCompile(`(?m)^Recommends:.*\bsystemd-timesyncd\b`).MatchString(lireDeploy(t, "debian/control.in")) {
 		t.Error("control.in sans Recommends: systemd-timesyncd")

@@ -46,12 +46,12 @@ func TestEtiquetteCertificatPuisPDF(t *testing.T) {
 	if err != nil || !bytes.HasPrefix(contenu, []byte("%PDF-1.4")) || !bytes.Contains(contenu, []byte("(Relais-04)")) || !bytes.Contains(contenu, []byte("(Password)")) {
 		t.Fatalf("%v", err)
 	}
-	// Jamais d'écrasement.
+	// Never overwritten.
 	if err := lancer([]string{"etiquette", "--pdf", pdf}, &bytes.Buffer{}, dossier); err == nil {
 		t.Fatal("étiquette écrasée")
 	}
 
-	// Rattaché : le Wi‑Fi du hub remplace celui de l'installation.
+	// Attached: the hub's Wi‑Fi replaces the installation's.
 	r, _ := json.Marshal(agentproto.Reglages{Version: 3, WifiNom: "Relais-Hub", WifiMotDePasse: "mdp-du-hub"})
 	if err := os.WriteFile(filepath.Join(dossier, "reglages.json"), r, 0o600); err != nil {
 		t.Fatal(err)
