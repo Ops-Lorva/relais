@@ -105,6 +105,12 @@ func pageProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, m
 // viennent d'être tirés.
 func afficherProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool, t tires) {
 	u := app.UtilisateurDe(r.Context())
+	// A key created by the previous request is shown on this page only.
+	if r.Method == http.MethodGet && t.CleAPI == "" {
+		if t.CleAPI = clesTirees.prendre(u.ID); t.CleAPI != "" {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+	}
 	cles, err := clesDe(r.Context(), d, u.ID)
 	if err != nil {
 		erreurInterne(w, r, err)

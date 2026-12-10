@@ -58,11 +58,18 @@ func TestClesAPIProfil(t *testing.T) {
 		t.Fatalf("nom vide : statut %d", w.Code)
 	}
 
-	w := requete(h, "POST", "/profile/api-keys", url.Values{"nom": {"Poste de Léa"}, "elevation": {el}}, c)
-	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" {
-		t.Fatalf("statut %d, Cache-Control %q", w.Code, w.Header().Get("Cache-Control"))
+	// Created, then shown once in a dialog on the next page view only.
+	if w := requete(h, "POST", "/profile/api-keys", url.Values{"nom": {"Poste de Léa"}, "elevation": {el}}, c); w.Code != http.StatusSeeOther {
+		t.Fatalf("statut %d", w.Code)
+	}
+	w := requete(h, "GET", "/account/field", nil, c)
+	if w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Body.String(), `<dialog class="dlg" id="cle-api" data-fenetre open><form method="dialog">`) {
+		t.Fatalf("fenêtre de la clé absente, Cache-Control %q", w.Header().Get("Cache-Control"))
 	}
 	m := cleAPIAffichee.FindStringSubmatch(w.Body.String())
+	if again := requete(h, "GET", "/account/field", nil, c).Body.String(); strings.Contains(again, "rls_") {
+		t.Fatal("clé encore affichée au rechargement")
+	}
 	if m == nil || len(m[1]) < 4+43 {
 		t.Fatalf("clé non affichée : %v", m)
 	}
@@ -76,7 +83,8 @@ func TestClesAPIProfil(t *testing.T) {
 	}
 
 	// Une seconde clé ne révoque pas la première.
-	if m2 := cleAPIAffichee.FindStringSubmatch(requete(h, "POST", "/profile/api-keys", url.Values{"nom": {"Portable"}, "elevation": {el}}, c).Body.String()); m2 == nil || m2[1] == cle {
+	requete(h, "POST", "/profile/api-keys", url.Values{"nom": {"Portable"}, "elevation": {el}}, c)
+	if m2 := cleAPIAffichee.FindStringSubmatch(requete(h, "GET", "/account/field", nil, c).Body.String()); m2 == nil || m2[1] == cle {
 		t.Fatal("seconde clé non tirée")
 	}
 	if n := entier(t, d, `SELECT COUNT(*) FROM cles_api WHERE utilisateur_id = ? AND revoque_le IS NULL`, id); n != 2 {
@@ -115,7 +123,8 @@ func TestDesactiverRevoqueClesAPI(t *testing.T) {
 	accorderClesAPI(t, d)
 	_, admin := compte(t, d, "Bruno", "admin")
 	id, c := technicien(t, d, "Lea")
-	if m := cleAPIAffichee.FindStringSubmatch(requete(h, "POST", "/profile/api-keys", url.Values{"nom": {"Poste"}, "elevation": {eleve(t, d, c)}}, c).Body.String()); m == nil {
+	requete(h, "POST", "/profile/api-keys", url.Values{"nom": {"Poste"}, "elevation": {eleve(t, d, c)}}, c)
+	if m := cleAPIAffichee.FindStringSubmatch(requete(h, "GET", "/account/field", nil, c).Body.String()); m == nil {
 		t.Fatal("clé non affichée")
 	}
 	for _, action := range []string{"disable", "enable"} {

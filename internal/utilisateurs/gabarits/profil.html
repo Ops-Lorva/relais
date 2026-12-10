@@ -19,8 +19,12 @@
 <div class="side-acts"><details class="conf"><summary class="btn sm pri">{{t "profile.keys.add"}}</summary><form method="post" action="/profile/keys"><textarea class="in mono" name="cle" rows="2" required spellcheck="false" placeholder="ssh-ed25519 AAAA…" aria-label="{{t "profile.keys.public_key"}}"></textarea><input class="in" name="nom" aria-label="{{t "profile.keys.name"}}" placeholder="{{t "profile.keys.name"}}"><button class="btn sm pri" type="submit">{{t "profile.keys.add"}}</button></form></details></div>
 </div>
 {{- if $v.ClesAPIPermises}}
-<div class="card"><h2>{{t "profile.api_keys.title"}}</h2>
-{{- with $v.CleAPITiree}}<div class="rows"><div><span><code class="mono" data-cle-api style="overflow-wrap:anywhere">{{.}}</code></span><span>{{t "profile.api_keys.once"}}</span></div></div>{{end}}
+<div class="card" id="api-keys"><h2>{{t "profile.api_keys.title"}}</h2>
+{{- with $v.CleAPITiree}}<dialog class="dlg" id="cle-api" data-fenetre open><form method="dialog">
+<header><h3>{{t "profile.api_keys.created"}}</h3><a class="x" href="/account/field" data-fermer aria-label="{{t "profile.api_keys.close"}}">×</a></header>
+<div class="corps"><p><code class="mono" data-cle-api style="overflow-wrap:anywhere">{{.}}</code></p><div class="muted">{{t "profile.api_keys.once"}}</div></div>
+<footer><div class="r"><button class="btn" type="button" data-copier="{{.}}">{{t "profile.api_keys.copy"}}</button><a class="btn pri" href="/account/field" data-fermer>{{t "profile.api_keys.close"}}</a></div></footer>
+</form></dialog>{{end}}
 <div class="rows"><div><span>{{t "profile.api_keys.address"}}</span><span class="mono" style="overflow-wrap:anywhere">{{$v.URLHub}}/mcp</span></div>
 {{- range $v.ClesAPI}}<div><span>{{.Nom}}</span><span class="row"><span class="muted">{{t "profile.api_keys.created_on" (date .CreeLe)}}{{if .UtiliseLe.Valid}} · {{t "profile.api_keys.used_on" (date .UtiliseLe.Int64)}}{{end}}</span><form class="inl" method="post" action="/profile/api-keys/{{.ID}}/revoke"><button class="btn sm" type="submit">{{t "profile.api_keys.revoke"}}</button></form></span></div>{{end}}
 </div>

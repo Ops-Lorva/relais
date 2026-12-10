@@ -8,6 +8,8 @@
   "profile.api_keys.created_on": "créée le {0}",
   "profile.api_keys.used_on": "utilisée le {0}",
   "profile.api_keys.revoke": "Révoquer",
+  "profile.api_keys.close": "Fermer",
+  "profile.api_keys.copy": "Copier",
   "profile.api_keys.once": "Clé affichée cette seule fois.",
   "profile.api_keys.error.name": "Nom requis, 60 caractères au plus",
   "profile.api_keys.error.not_found": "Clé introuvable"

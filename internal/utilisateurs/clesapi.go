@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -83,8 +84,44 @@ func creerCleAPI(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	afficherProfil(w, r, d, http.StatusOK, i18n.TC(ctx, "profile.api_keys.created"), false, tires{CleAPI: cle})
+	// Post/redirect/get: the key is handed to the next page view only, so
+	// reloading the page neither shows it again nor creates another key.
+	clesTirees.garder(u.ID, cle)
+	http.Redirect(w, r, "/account/field", http.StatusSeeOther)
+}
+
+// clesTirees holds a freshly created API key until its owner's next
+// profile page, at most cleTireeDuree: shown once, never stored in clear.
+var clesTirees = &tirees{m: map[int64]tiree{}}
+
+const cleTireeDuree = 2 * time.Minute
+
+type tiree struct {
+	cle    string
+	expire time.Time
+}
+
+type tirees struct {
+	mu sync.Mutex
+	m  map[int64]tiree
+}
+
+func (t *tirees) garder(utilisateurID int64, cle string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.m[utilisateurID] = tiree{cle, time.Now().Add(cleTireeDuree)}
+}
+
+// prendre returns the pending key of the user and forgets it.
+func (t *tirees) prendre(utilisateurID int64) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	x, ok := t.m[utilisateurID]
+	delete(t.m, utilisateurID)
+	if !ok || time.Now().After(x.expire) {
+		return ""
+	}
+	return x.cle
 }
 
 // revoquerCleAPI révoque la clé {id} de l'utilisateur connecté ; celle
