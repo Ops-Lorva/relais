@@ -86,6 +86,17 @@ func TestCheminsPublics(t *testing.T) {
 	}
 }
 
+// TestMCPMonte : /mcp est servi hors session, par le serveur MCP, qui
+// demande sa clé.
+func TestMCPMonte(t *testing.T) {
+	r := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+	r.Header.Set("Content-Type", "application/json")
+	w := servir(routeur(t), r)
+	if w.Code != http.StatusUnauthorized || !strings.HasPrefix(w.Header().Get("WWW-Authenticate"), "Bearer") || !strings.Contains(w.Body.String(), `"jsonrpc":"2.0"`) {
+		t.Fatalf("POST /mcp : %d %v %q", w.Code, w.Header(), w.Body.String())
+	}
+}
+
 func TestPagesProtegees(t *testing.T) {
 	h := routeur(t)
 	for _, chemin := range []string{"/", "/devices", "/settings", "/ws/terminal"} {
