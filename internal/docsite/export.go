@@ -26,9 +26,7 @@ func lienTexte(l Lien, t func(string, ...any) string) (quoi, port string) {
 		if l.Face == FaceArriere {
 			quoi += " · " + t("sitedoc.face.arriere")
 		}
-		if l.Port != 0 {
-			port = strconv.Itoa(l.Port)
-		}
+		port = l.PortTexte()
 	default:
 		quoi = l.Texte
 	}
@@ -319,7 +317,12 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 				}
 				avant, portAvant := lienTexte(p.Avant, t)
 				arriere, portArriere := lienTexte(p.Arriere, t)
-				lignes = append(lignes, []classeur.Cellule{classeur.T(e.Nom), classeur.N(p.Numero), classeur.T(p.Libelle), classeur.T(connecteur), classeur.T(mode),
+				// A modular panel's port by its name, any other by its number.
+				numero := classeur.N(p.Numero)
+				if e.Modular() {
+					numero = classeur.T(e.PortName(p.Numero))
+				}
+				lignes = append(lignes, []classeur.Cellule{classeur.T(e.Nom), numero, classeur.T(p.Libelle), classeur.T(connecteur), classeur.T(mode),
 					classeur.T(reseau), classeur.T(avant), classeur.T(portAvant), classeur.T(arriere), classeur.T(portArriere)})
 			}
 		}

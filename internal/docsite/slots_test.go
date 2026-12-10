@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -41,10 +42,10 @@ func TestPortNames(t *testing.T) {
 
 // slotBench creates on site 1 a switch (id 1, 4 ports) and a panel (id 2,
 // flat, no port); returns what writes them.
-func slotBench(t *testing.T) (*app.Deps, *app.Utilisateur, func(id int64) Equipement) {
+func slotBench(t *testing.T) (*app.Deps, *app.Utilisateur, func(id int64) Equipement, func(methode, chemin string, f url.Values, qui string) *httptest.ResponseRecorder) {
 	t.Helper()
 	d, envoyer := hub(t)
-	for _, f := range []map[string][]string{
+	for _, f := range []url.Values{
 		{"nom": {"SW-01"}, "type": {"switch"}, "ports": {"4"}},
 		{"nom": {"ODF-01"}, "type": {"panneau"}, "ports": {"0"}},
 	} {
@@ -60,7 +61,7 @@ func slotBench(t *testing.T) (*app.Deps, *app.Utilisateur, func(id int64) Equipe
 		}
 		return e
 	}
-	return d, &app.Utilisateur{ID: 2, Nom: "Marc"}, read
+	return d, &app.Utilisateur{ID: 2, Nom: "Marc"}, read, envoyer
 }
 
 // link plugs switch port n into the panel's front port.
@@ -81,7 +82,7 @@ func link(t *testing.T, d *app.Deps, u *app.Utilisateur, sw Equipement, n int, p
 // unplugs the ports that disappear, on both ends, and the ports that
 // follow keep theirs under their new number.
 func TestSaveSlots(t *testing.T) {
-	d, u, read := slotBench(t)
+	d, u, read, _ := slotBench(t)
 	ctx := context.Background()
 	if err := SaveSlots(ctx, d, u, 1, read(2), []Slot{
 		{Name: " A ", Ports: 6, Medium: "fibre-duplex", Destination: " Room 12 "},
@@ -159,7 +160,7 @@ func TestSaveSlots(t *testing.T) {
 // TestSlotsRefused: names are required and unique, the medium known,
 // the total bounded; nothing is written.
 func TestSlotsRefused(t *testing.T) {
-	d, u, read := slotBench(t)
+	d, u, read, _ := slotBench(t)
 	ctx := context.Background()
 	for what, l := range map[string][]Slot{
 		"no name":     {{Name: " ", Ports: 6}},
@@ -187,7 +188,7 @@ func TestSlotsRefused(t *testing.T) {
 // TestFlatToModular: the documented ports of a flat panel keep their
 // number, hence their cables, when it receives its first cassettes.
 func TestFlatToModular(t *testing.T) {
-	d, u, read := slotBench(t)
+	d, u, read, _ := slotBench(t)
 	ctx := context.Background()
 	p := read(2)
 	if err := SavePorts(ctx, d, u, 1, p, SaisiePorts{Ports: []Port{{Support: "rj45"}, {Support: "rj45"}, {Support: "rj45"}}}); err != nil {
@@ -217,7 +218,7 @@ func TestFlatToModular(t *testing.T) {
 // ports but neither adds nor removes any, and their medium is the
 // cassette's.
 func TestModularPortsFixed(t *testing.T) {
-	d, u, read := slotBench(t)
+	d, u, read, _ := slotBench(t)
 	ctx := context.Background()
 	if err := SaveSlots(ctx, d, u, 1, read(2), []Slot{{Name: "A", Ports: 2, Medium: "fibre-duplex"}}); err != nil {
 		t.Fatal(err)
@@ -341,5 +342,27 @@ func TestNextSlotName(t *testing.T) {
 		if got := nextSlotName(name); got != want {
 			t.Errorf("nextSlotName(%q) = %q, want %q", name, got, want)
 		}
+	}
+}
+
+// TestSlotsExport: the patching sheet names a modular panel's ports, its
+// own and those other devices are plugged into.
+func TestSlotsExport(t *testing.T) {
+	d, u, read, envoyer := slotBench(t)
+	ctx := context.Background()
+	if err := SaveSlots(ctx, d, u, 1, read(2), []Slot{{Name: "A", Ports: 6, Medium: "fibre-duplex"}, {Name: "D", Ports: 12, Medium: "fibre-duplex"}}); err != nil {
+		t.Fatal(err)
+	}
+	link(t, d, u, read(1), 3, 2, 13)
+	w := envoyer("GET", "/sites/1/export.xlsx", nil, "marc")
+	if w.Code != http.StatusOK {
+		t.Fatal(w.Code)
+	}
+	c := lireClasseur(t, w.Body.Bytes())
+	if n := strings.Count(c, ">D-07<"); n != 2 {
+		t.Errorf("D-07 written %d times", n)
+	}
+	if strings.Contains(c, ">13<") {
+		t.Error("the port's number is written")
 	}
 }
