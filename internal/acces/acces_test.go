@@ -9,7 +9,7 @@ func (f *fermeurTest) FermerUtilisateur(utilisateurID int64, garder func(boitier
 	return 0
 }
 
-// TestEnregistrer : chaque Fermeur enregistré est gardé, dans l'ordre.
+// TestEnregistrer: each registered Fermeur is kept, in order.
 func TestEnregistrer(t *testing.T) {
 	a, b := &fermeurTest{}, &fermeurTest{}
 	Enregistrer(a)

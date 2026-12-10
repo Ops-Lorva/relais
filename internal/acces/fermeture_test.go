@@ -28,11 +28,10 @@ var (
 	bruno = &app.Utilisateur{ID: 2, Nom: "Bruno", Role: "admin", TousSites: true}
 )
 
-// banc est un hub de test : Relais-01 (site 1, en ligne), Léa
-// (technicienne du site 1) et Bruno (admin), chacun avec sa clé SSH ; la
-// console et le shell sont servis par de vraies salles, le rebond par un
-// vrai serveur SSH, tous deux enregistrés auprès d'acces, qui écoute le
-// bus.
+// banc is a test hub: Relais-01 (site 1, online), Léa (technician of site
+// 1) and Bruno (admin), each with their SSH key; the console and the
+// shell are served by real rooms, the jump by a real SSH server, both
+// registered with acces, which listens to the bus.
 type banc struct {
 	d        *app.Deps
 	salles   *console.Salles
@@ -93,8 +92,8 @@ func nouveauBanc(t *testing.T) *banc {
 	}
 	servi := make(chan struct{})
 	go func() { defer close(servi); s.Servir(ctx, ln) }()
-	// Servir rend la main, rebonds clos en base, avant que la base ne
-	// soit fermée.
+	// Servir returns, jumps closed in the database, before the database is
+	// closed.
 	t.Cleanup(func() {
 		annuler()
 		<-servi
@@ -110,7 +109,7 @@ func nouveauBanc(t *testing.T) *banc {
 	return b
 }
 
-// fauxSSHD tient le rôle du sshd du boîtier : bannière, puis écho.
+// fauxSSHD plays the role of the box's sshd: banner, then echo.
 func fauxSSHD(c net.Conn) {
 	defer c.Close()
 	if _, err := io.WriteString(c, "SSH-2.0-FauxSSHD\r\n"); err != nil {
@@ -137,16 +136,15 @@ func cleTest(t *testing.T) ssh.Signer {
 	return s
 }
 
-// ouverts est ce qu'un utilisateur a d'ouvert sur Relais-01.
+// ouverts is what a user has open on Relais-01.
 type ouverts struct {
 	console, shell *console.Client
 	client         *ssh.Client
 	rebond         net.Conn
-	lignes         chan string // lues sur le rebond, fermé à sa fin
+	lignes         chan string // read on the jump, closed at its end
 }
 
-// ouvrir fait ouvrir à u la console, un shell et un rebond SSH vers
-// Relais-01.
+// ouvrir makes u open the console, a shell and an SSH jump to Relais-01.
 func (b *banc) ouvrir(t *testing.T, u *app.Utilisateur, identifiant string) *ouverts {
 	t.Helper()
 	o := &ouverts{}
@@ -170,7 +168,7 @@ func (b *banc) ouvrir(t *testing.T, u *app.Utilisateur, identifiant string) *ouv
 	if o.rebond, err = o.client.Dial("tcp", "relais-01:22"); err != nil {
 		t.Fatal(err)
 	}
-	// Les canaux SSH n'ont pas d'échéance de lecture : un lecteur à part.
+	// SSH channels have no read deadline: a separate reader.
 	o.lignes = make(chan string, 16)
 	go func() {
 		defer close(o.lignes)
@@ -193,8 +191,8 @@ func (b *banc) ouvrir(t *testing.T, u *app.Utilisateur, identifiant string) *ouv
 	return o
 }
 
-// fermeClient dit si la sortie du navigateur est fermée, en vidant ce
-// qui reste.
+// fermeClient says whether the browser's output is closed, draining what
+// is left.
 func fermeClient(c *console.Client) bool {
 	for {
 		select {
@@ -208,7 +206,7 @@ func fermeClient(c *console.Client) bool {
 	}
 }
 
-// ligne rend la ligne suivante lue sur le rebond.
+// ligne returns the next line read on the jump.
 func ligne(t *testing.T, o *ouverts) string {
 	t.Helper()
 	select {
@@ -223,7 +221,7 @@ func ligne(t *testing.T, o *ouverts) string {
 	}
 }
 
-// rebondFerme dit si le rebond est fermé, en vidant ce qui reste.
+// rebondFerme says whether the jump is closed, draining what is left.
 func rebondFerme(o *ouverts) bool {
 	for {
 		select {
@@ -237,14 +235,14 @@ func rebondFerme(o *ouverts) bool {
 	}
 }
 
-// connexionFermee dit si la connexion SSH du poste est fermée.
+// connexionFermee says whether the workstation's SSH connection is closed.
 func connexionFermee(c *ssh.Client) bool {
 	_, _, err := c.SendRequest("keepalive@openssh.com", true, nil)
 	return err != nil
 }
 
-// tousFermes attend, au plus delai, que console, shell et rebond de o
-// soient fermés.
+// tousFermes waits, at most delai, for o's console, shell and jump to be
+// closed.
 func tousFermes(t *testing.T, o *ouverts, delai time.Duration) {
 	t.Helper()
 	fin := time.Now().Add(delai)
@@ -260,7 +258,7 @@ func tousFermes(t *testing.T, o *ouverts, delai time.Duration) {
 	}
 }
 
-// toujoursOuverts vérifie que rien de o n'est fermé.
+// toujoursOuverts checks that nothing of o is closed.
 func toujoursOuverts(t *testing.T, o *ouverts) {
 	t.Helper()
 	if fermeClient(o.console) || fermeClient(o.shell) {
@@ -283,7 +281,7 @@ func (b *banc) compter(t *testing.T, q string, args ...any) int {
 	return n
 }
 
-// attendreJournal attend n lignes « accès perdu » pour l'utilisateur.
+// attendreJournal waits for n "accès perdu" lines for the user.
 func (b *banc) attendreJournal(t *testing.T, nom string, n int) {
 	t.Helper()
 	fin := time.Now().Add(5 * time.Second)
@@ -301,9 +299,9 @@ func (b *banc) attendreJournal(t *testing.T, nom string, n int) {
 
 func id(n int64) *int64 { return &n }
 
-// TestDeplacementFerme : Relais-01 passe sur un site que Léa ne voit pas ;
-// sa console, son shell et son rebond sont fermés en moins d'une seconde,
-// une ligne de journal par terminal fermé.
+// TestDeplacementFerme: Relais-01 moves to a site that Léa does not see;
+// her console, her shell and her jump are closed in less than a second,
+// one journal line per terminal closed.
 func TestDeplacementFerme(t *testing.T) {
 	b := nouveauBanc(t)
 	o := b.ouvrir(t, lea, "lea")
@@ -317,13 +315,13 @@ func TestDeplacementFerme(t *testing.T) {
 		AND detail = 'Léa · boitier.deplace'`); n != 3 {
 		t.Fatalf("%d lignes de journal détaillées", n)
 	}
-	// La connexion SSH reste : Léa peut encore rebondir ailleurs.
+	// The SSH connection stays: Léa can still jump elsewhere.
 	if connexionFermee(o.client) {
 		t.Fatal("connexion SSH fermée")
 	}
 }
 
-// TestDroitsRetiresFerme : le site de Relais-01 est retiré à Léa.
+// TestDroitsRetiresFerme: Relais-01's site is taken away from Léa.
 func TestDroitsRetiresFerme(t *testing.T) {
 	b := nouveauBanc(t)
 	o := b.ouvrir(t, lea, "lea")
@@ -335,8 +333,8 @@ func TestDroitsRetiresFerme(t *testing.T) {
 	b.attendreJournal(t, "Léa", 3)
 }
 
-// TestDesactiveFerme : le compte de Léa est désactivé ; tout est fermé,
-// la connexion SSH comprise.
+// TestDesactiveFerme: Léa's account is disabled; everything is closed,
+// the SSH connection included.
 func TestDesactiveFerme(t *testing.T) {
 	b := nouveauBanc(t)
 	o := b.ouvrir(t, lea, "lea")
@@ -355,9 +353,9 @@ func TestDesactiveFerme(t *testing.T) {
 	}
 }
 
-// TestCleRetireeFermeRebond : la clé de Léa est retirée ; son rebond et
-// sa connexion SSH sont fermés, une nouvelle connexion est refusée ; sa
-// console et son shell restent.
+// TestCleRetireeFermeRebond: Léa's key is removed; her jump and her SSH
+// connection are closed, a new connection is refused; her console and
+// her shell remain.
 func TestCleRetireeFermeRebond(t *testing.T) {
 	b := nouveauBanc(t)
 	o := b.ouvrir(t, lea, "lea")
@@ -387,8 +385,8 @@ func TestCleRetireeFermeRebond(t *testing.T) {
 	}
 }
 
-// TestAdminNonTouche : un admin voit tout ; ni le déplacement du boîtier
-// ni un changement de ses droits ne ferme quoi que ce soit.
+// TestAdminNonTouche: an admin sees everything; neither moving the box
+// nor a change of its rights closes anything.
 func TestAdminNonTouche(t *testing.T) {
 	b := nouveauBanc(t)
 	o := b.ouvrir(t, bruno, "bruno")
@@ -406,8 +404,9 @@ func TestAdminNonTouche(t *testing.T) {
 	}
 }
 
-// TestDroitParGroupe : Léa n'a plus le site 1 en direct mais par un
-// groupe : ses accès restent ouverts ; le groupe archivé, tout se ferme.
+// TestDroitParGroupe: Léa no longer has site 1 directly but through a
+// group: her accesses stay open; once the group is archived, everything
+// closes.
 func TestDroitParGroupe(t *testing.T) {
 	b := nouveauBanc(t)
 	g := apptest.AccorderGroupe(t, b.d.DB, 1, "Région Nord", 1)

@@ -1,7 +1,7 @@
-// Package acces ferme les terminaux et les rebonds SSH d'un utilisateur
-// qui perd l'accès à un boîtier : boîtier déplacé, droits retirés, compte
-// désactivé, clé SSH retirée. Il écoute le bus d'événements et appelle
-// chaque Fermeur enregistré (console et shell, rebond SSH).
+// Package acces closes the terminals and SSH jumps of a user who loses
+// access to a box: box moved, rights removed, account disabled, SSH key
+// removed. It listens to the event bus and calls each registered Fermeur
+// (console and shell, SSH jump).
 package acces
 
 import (
@@ -25,26 +25,25 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// Fermeur ferme ce qu'un utilisateur a d'ouvert sur des boîtiers.
+// Fermeur closes what a user has open on boxes.
 type Fermeur interface {
-	// FermerUtilisateur ferme les terminaux ou rebonds de l'utilisateur
-	// vers les boîtiers pour lesquels garder rend faux, et rend le nombre
-	// de fermetures.
+	// FermerUtilisateur closes the user's terminals or jumps to the boxes for
+	// which garder returns false, and returns the number of closings.
 	FermerUtilisateur(utilisateurID int64, garder func(boitierID int64) bool) int
 }
 
-// FermeurCle est un Fermeur qui sait aussi fermer ce qui a été ouvert
-// avec une clé SSH (le rebond).
+// FermeurCle is a Fermeur that can also close what was opened with an
+// SSH key (the jump).
 type FermeurCle interface {
-	// FermerCle ferme ce que l'utilisateur a ouvert avec la clé
-	// d'empreinte donnée (SHA256:…) et rend le nombre de rebonds fermés.
+	// FermerCle closes what the user opened with the key of the given
+	// fingerprint (SHA256:…) and returns the number of jumps closed.
 	FermerCle(utilisateurID int64, empreinte string) int
 }
 
-// FermeurCompte est un Fermeur qui tient des connexions propres à un
-// compte, hors de tout boîtier (connexion SSH du rebond).
+// FermeurCompte is a Fermeur that holds connections specific to an
+// account, outside any box (the jump host's SSH connection).
 type FermeurCompte interface {
-	// FermerCompte ferme les connexions du compte (désactivé).
+	// FermerCompte closes the account's connections (disabled).
 	FermerCompte(utilisateurID int64)
 }
 
@@ -53,30 +52,30 @@ var (
 	liste []Fermeur
 )
 
-// Enregistrer ajoute f aux Fermeurs appelés à chaque perte d'accès.
+// Enregistrer adds f to the Fermeurs called at each loss of access.
 func Enregistrer(f Fermeur) {
 	mu.Lock()
 	defer mu.Unlock()
 	liste = append(liste, f)
 }
 
-// Retirer ôte f des Fermeurs (un banc de test qui s'arrête).
+// Retirer removes f from the Fermeurs (a test bench that stops).
 func Retirer(f Fermeur) {
 	mu.Lock()
 	defer mu.Unlock()
 	liste = slices.DeleteFunc(liste, func(g Fermeur) bool { return g == f })
 }
 
-// fermeurs rend une copie des Fermeurs enregistrés.
+// fermeurs returns a copy of the registered Fermeurs.
 func fermeurs() []Fermeur {
 	mu.Lock()
 	defer mu.Unlock()
 	return append([]Fermeur(nil), liste...)
 }
 
-// Demarrer abonne le paquet au bus d'événements de d, jusqu'à la fin de
-// ctx : chaque perte d'accès ferme aussitôt ce que l'utilisateur ne doit
-// plus avoir d'ouvert, une ligne de journal par terminal ou rebond fermé.
+// Demarrer subscribes the package to d's event bus, until the end of ctx:
+// each loss of access immediately closes what the user must no longer
+// have open, one journal line per terminal or jump closed.
 func Demarrer(ctx context.Context, d *app.Deps) {
 	d.Evenements.Abonner(func(e evenements.Evenement) {
 		if ctx.Err() != nil {
@@ -88,7 +87,7 @@ func Demarrer(ctx context.Context, d *app.Deps) {
 	})
 }
 
-// traiter ferme ce qu'un événement retire.
+// traiter closes what an event takes away.
 func traiter(ctx context.Context, d *app.Deps, e evenements.Evenement) error {
 	switch e.Type {
 	case evenements.BoitierDeplace:
@@ -132,8 +131,8 @@ func traiter(ctx context.Context, d *app.Deps, e evenements.Evenement) error {
 	return nil
 }
 
-// deplace revoit, pour le boîtier déplacé, chaque compte qui ne voit
-// plus son site.
+// deplace reviews, for the moved box, each account that no longer sees
+// its site.
 func deplace(ctx context.Context, d *app.Deps, e evenements.Evenement, boitierID int64) error {
 	rows, err := d.DB.QueryContext(ctx, `SELECT id FROM utilisateurs ORDER BY id`)
 	if err != nil {
@@ -159,10 +158,9 @@ func deplace(ctx context.Context, d *app.Deps, e evenements.Evenement, boitierID
 	return errors.Join(errs...)
 }
 
-// revoir ferme, chez chaque Fermeur, ce que le compte a d'ouvert sur des
-// boîtiers qu'il ne voit plus (droits relus en base), boîtier par boîtier
-// pour journaliser chaque fermeture. seul restreint l'examen à un
-// boîtier.
+// revoir closes, at each Fermeur, what the account has open on boxes it
+// no longer sees (rights reread from the database), box by box so as to
+// log each closing. seul restricts the review to one box.
 func revoir(ctx context.Context, d *app.Deps, e evenements.Evenement, utilisateurID int64, seul *int64) error {
 	u, nom, err := charger(ctx, d.DB, utilisateurID)
 	if err != nil {
@@ -192,7 +190,7 @@ func revoir(ctx context.Context, d *app.Deps, e evenements.Evenement, utilisateu
 	}
 	var errs []error
 	for _, f := range fermeurs() {
-		// Premier passage sans rien fermer : les boîtiers à revoir.
+		// First pass without closing anything: the boxes to review.
 		var perdus []int64
 		f.FermerUtilisateur(utilisateurID, func(b int64) bool {
 			if !voit(b) && !slices.Contains(perdus, b) {
@@ -208,8 +206,8 @@ func revoir(ctx context.Context, d *app.Deps, e evenements.Evenement, utilisateu
 	return errors.Join(errs...)
 }
 
-// charger relit le compte et ses sites ; u est nil s'il n'existe pas ou
-// n'est plus actif, nom est rendu dans les deux cas.
+// charger rereads the account and its sites; u is nil if it does not
+// exist or is no longer active, nom is returned in both cases.
 func charger(ctx context.Context, db *sql.DB, id int64) (u *app.Utilisateur, nom string, err error) {
 	var actif bool
 	u = &app.Utilisateur{ID: id}
@@ -239,8 +237,8 @@ func charger(ctx context.Context, db *sql.DB, id int64) (u *app.Utilisateur, nom
 	return u, u.Nom, rows.Err()
 }
 
-// journaliser écrit une ligne par terminal ou rebond fermé, au nom de
-// l'auteur de l'événement : « Léa · boitier.deplace ».
+// journaliser writes one line per terminal or jump closed, in the name of
+// the event's author: "Léa · boitier.deplace".
 func journaliser(ctx context.Context, d *app.Deps, e evenements.Evenement, nom string, boitierID *int64, n int) error {
 	acteur := e.Acteur
 	if acteur == "" {
