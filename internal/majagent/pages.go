@@ -37,6 +37,7 @@ func codeErreur(err error) (int, string, bool) {
 		{ErrArchInconnue, http.StatusConflict, "majagent.error.arch_inconnue"},
 		{ErrSansPaquet, http.StatusConflict, "majagent.error.sans_paquet"},
 		{ErrPlusRecent, http.StatusConflict, "majagent.error.plus_recent"},
+		{ErrLite, http.StatusConflict, "majagent.error.lite"},
 		{ErrIntrouvable, http.StatusNotFound, "majagent.error.not_found"},
 		{ErrGitHub, http.StatusBadGateway, "majagent.error.github"},
 		{publication.ErrPhrase, http.StatusForbidden, "majagent.error.passphrase"},

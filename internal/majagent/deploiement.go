@@ -33,6 +33,9 @@ const (
 	// RaisonRetrogradation: anti-rollback refusal reported by the box
 	// (agentproto.RaisonMajRetrogradation).
 	RaisonRetrogradation = "retrogradation"
+	// RaisonLite: lite box, updated on its server (apt or install-lite.sh),
+	// never by the hub.
+	RaisonLite = "lite"
 )
 
 // Policies (maj_agent setting).
@@ -141,18 +144,19 @@ func (s *service) lancer(ctx context.Context, u *app.Utilisateur, version string
 	if r.MajAgent == PolitiqueManuel {
 		politique = PolitiqueManuel
 	}
-	rows, err := s.d.DB.QueryContext(ctx, `SELECT id, IFNULL(version_agent, '') FROM boitiers WHERE revoque_le IS NULL ORDER BY id`)
+	rows, err := s.d.DB.QueryContext(ctx, `SELECT id, IFNULL(version_agent, ''), mode = ? FROM boitiers WHERE revoque_le IS NULL ORDER BY id`, agentproto.ModeLite)
 	if err != nil {
 		return 0, err
 	}
 	type boitier struct {
 		id      int64
 		version string
+		lite    bool
 	}
 	var bs []boitier
 	for rows.Next() {
 		var b boitier
-		if err := rows.Scan(&b.id, &b.version); err != nil {
+		if err := rows.Scan(&b.id, &b.version, &b.lite); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -172,6 +176,8 @@ func (s *service) lancer(ctx context.Context, u *app.Utilisateur, version string
 		switch {
 		case err != nil:
 			return 0, err
+		case b.lite || s.d.Agents.Lite(b.id):
+			c.etat, c.raison = EtatIgnore, RaisonLite
 		case agentproto.AgentSansScripts(b.version):
 			c.etat, c.raison = EtatIgnore, RaisonAgentAncien
 		case plusRecent(b.version, version):
@@ -288,6 +294,17 @@ func (s *service) avancerUn(ctx context.Context, dep deploiement) error {
 	l, err := s.lignes(ctx, dep.id)
 	if err != nil {
 		return err
+	}
+	// A box that turned lite since the launch is set aside: it would never
+	// answer.
+	for i, x := range l {
+		if (x.etat == EtatAttente || enCours(x.etat)) && s.d.Agents.Lite(x.boitierID) {
+			if _, err := s.d.DB.ExecContext(ctx, `UPDATE deploiement_boitiers SET etat = ?, raison = ?, maj_le = ? WHERE deploiement_id = ? AND boitier_id = ?`,
+				EtatIgnore, RaisonLite, maintenant, dep.id, x.boitierID); err != nil {
+				return err
+			}
+			l[i].etat = EtatIgnore
+		}
 	}
 	// An online box silent for too long has failed; an offline box holds
 	// nothing back: it will report its state on its return.
@@ -573,6 +590,9 @@ func (s *service) mettreAJour(ctx context.Context, u *app.Utilisateur, depID, bo
 // deployment's version, as at launch (agent, architecture, signed
 // package), read now: a box updated on site since is no longer set aside.
 func (s *service) ecarte(ctx context.Context, dep deploiement, boitierID int64) error {
+	if s.d.Agents.Lite(boitierID) {
+		return ErrLite
+	}
 	var version string
 	if err := s.d.DB.QueryRowContext(ctx, `SELECT IFNULL(version_agent, '') FROM boitiers WHERE id = ?`, boitierID).Scan(&version); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

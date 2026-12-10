@@ -55,7 +55,9 @@ func (t *Tunnel) ChangerReseau(ctx context.Context, u *app.Utilisateur, p netip.
 	if p == courant {
 		return nil
 	}
-	lignes, err := tx.QueryContext(ctx, `SELECT id FROM boitiers WHERE revoque_le IS NULL AND ip_tunnel IS NOT NULL ORDER BY id`)
+	// A lite box has no tunnel interface: it keeps its address and is not
+	// waited for.
+	lignes, err := tx.QueryContext(ctx, `SELECT id FROM boitiers WHERE revoque_le IS NULL AND ip_tunnel IS NOT NULL AND mode != ? ORDER BY id`, agentproto.ModeLite)
 	if err != nil {
 		return err
 	}
@@ -147,7 +149,7 @@ func (t *Tunnel) Renumerotation(ctx context.Context) (EtatRenumerotation, error)
 	e := EtatRenumerotation{EnCours: true, Ancien: *ancien, Nouveau: courant}
 	lignes, err := t.d.DB.QueryContext(ctx, `
 		SELECT nom, ip_tunnel_cible IS NOT NULL FROM boitiers
-		WHERE revoque_le IS NULL AND ip_tunnel IS NOT NULL ORDER BY nom`)
+		WHERE revoque_le IS NULL AND ip_tunnel IS NOT NULL AND mode != ? ORDER BY nom`, agentproto.ModeLite)
 	if err != nil {
 		return e, err
 	}
@@ -182,7 +184,7 @@ func (t *Tunnel) brancherCrochets() {
 // surConnexion validates the switchover of a box that arrives from its
 // target IP, or sends it its configuration if it is behind.
 func (t *Tunnel) surConnexion(boitierID int64) {
-	if !t.Actif() {
+	if !t.Actif() || t.d.Agents.Lite(boitierID) {
 		return
 	}
 	ctx := context.Background()
@@ -297,7 +299,7 @@ func (t *Tunnel) validerEnBase(ctx context.Context, boitierID int64, cible strin
 }
 
 // terminerSiFini removes the old network when no active box is waiting
-// for its switchover any more.
+// for its switchover any more; a box turned lite is not waited for.
 func (t *Tunnel) terminerSiFini(ctx context.Context) {
 	t.renum.Lock()
 	defer t.renum.Unlock()
@@ -307,7 +309,7 @@ func (t *Tunnel) terminerSiFini(ctx context.Context) {
 	}
 	var attente int
 	if err := t.d.DB.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM boitiers WHERE revoque_le IS NULL AND ip_tunnel_cible IS NOT NULL`).Scan(&attente); err != nil || attente > 0 {
+		`SELECT COUNT(*) FROM boitiers WHERE revoque_le IS NULL AND ip_tunnel_cible IS NOT NULL AND mode != ?`, agentproto.ModeLite).Scan(&attente); err != nil || attente > 0 {
 		return
 	}
 	if err := ecrireTexte(ctx, t.d.DB, cleReseauAncien, ""); err != nil {

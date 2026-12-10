@@ -63,6 +63,8 @@ var (
 	// ErrPlusRecent: the box runs a more recent version than the
 	// deployment's (RaisonPlusRecent); it would refuse to go back to it.
 	ErrPlusRecent = errors.New("majagent: le boîtier tourne une version plus récente")
+	// ErrLite: a lite box is never updated by the hub (RaisonLite).
+	ErrLite = errors.New("majagent: lite box, updated on its server")
 )
 
 // Timeouts of the progressive deployment (decision 7).

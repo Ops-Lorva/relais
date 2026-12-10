@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
@@ -143,12 +144,13 @@ func afficherReseau(w http.ResponseWriter, r *http.Request, d *app.Deps, v vueRe
 }
 
 // listerPairs returns the non-revoked boxes that have a tunnel address,
-// with their peer's last handshake.
+// with their peer's last handshake; not the lite boxes, which have no
+// peer.
 func listerPairs(ctx context.Context, d *app.Deps, t *Tunnel) ([]pairVu, error) {
 	etats := t.EtatPairs()
 	lignes, err := d.DB.QueryContext(ctx, `
 		SELECT id, nom, ip_tunnel FROM boitiers
-		WHERE revoque_le IS NULL AND ip_tunnel IS NOT NULL AND ip_tunnel <> '' ORDER BY nom COLLATE NOCASE`)
+		WHERE revoque_le IS NULL AND ip_tunnel IS NOT NULL AND ip_tunnel <> '' AND mode != ? ORDER BY nom COLLATE NOCASE`, agentproto.ModeLite)
 	if err != nil {
 		return nil, err
 	}
