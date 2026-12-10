@@ -187,6 +187,19 @@ Le boîtier **sort** vers :
 
 Il n'ouvre jamais le réseau du client vers l'extérieur : pas de routage, pas de transfert SSH (`-L`, `-R`, `-D`) pour `tech`, et le Wi‑Fi de gestion ne sort que vers internet (adresses publiques, traduites derrière le boîtier), jamais vers les adresses privées du client ni les tunnels.
 
+## Agent lite sur un hôte partagé
+
+L'agent lite ([Installer l'agent lite](lite-install.md)) tourne sur un serveur qui a un autre rôle. La sûreté de l'hôte ne dépend pas du hub : l'agent et son paquet la garantissent, même face à un hub compromis.
+
+- **Trois verrous.** L'unité lance `relais-agent lite`, qui ne construit que le lien au hub, les flux shell et tcp, les outils et les voisins ; `/etc/relais/installation.json` dit `"mode": "lite"`, et le service complet refuse de démarrer sur un tel hôte ; `install.sh` s'arrête avant toute étape sur un hôte qui a `relais-agent-lite` ou ce fichier.
+- **Rien pour changer l'hôte.** Le paquet ne contient ni aide root, ni règle sudo, ni règle polkit, ni configuration SSH ou APT, ni règle udev, ni module du noyau, ni mise à jour automatique. L'agent tourne sous `relais` avec `CAP_NET_RAW` au plus : aucun changement de route, d'interface, de pare-feu, de nom d'hôte ou d'horloge n'est possible, le noyau le refuse.
+- **Ordres refusés.** Réglages, profils réseau, techniciens, clés SSH, fichiers à servir, scripts, opérations et mises à jour de l'agent reçoivent une erreur ; une configuration de tunnel est acquittée et ignorée. Les flux console et le rebond SSH vers le sshd de l'hôte sont refusés.
+- **Aucun port en écoute.** Ni TFTP, ni HTTP de fichiers, ni page locale : seulement des sockets Unix.
+- **Services et données de l'hôte hors de portée.** L'agent et le shell ne joignent pas la boucle locale (le MongoDB d'un contrôleur UniFi, souvent sans mot de passe), sauf le résolveur de systemd, et ne voient pas les dossiers de données du contrôleur, de MongoDB ni des conteneurs. Le shell tourne sous `relais-shell`, sans aucune capacité, sans sudo, avec `/var/lib`, `/var/log`, `/srv` et `/opt` remplacés par des dossiers vides.
+- **Jamais aux dépens de l'hôte.** Plafonds de mémoire, de processeur et de tâches, priorité d'E/S la plus basse, première victime en cas de manque de mémoire ; une boucle de plantages s'arrête après cinq redémarrages en dix minutes.
+
+Ce qu'un hub compromis obtient encore sur un hôte lite : un shell sans privilège, des connexions TCP vers les adresses privées du site et les outils réseau, captures du trafic de l'hôte comprises tant que `CAP_NET_RAW` est accordé.
+
 ## Secrets à garder hors du serveur
 
 - la **clé maîtresse**, dans un coffre de mots de passe : sans elle, rien ne se relit ni ne se restaure ;

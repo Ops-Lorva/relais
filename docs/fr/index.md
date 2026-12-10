@@ -15,6 +15,7 @@ Relais donne à un technicien, depuis son navigateur, l'accès aux équipements 
 |---|---|
 | installer mon hub | [Installer le hub](hub-install.md) |
 | préparer un boîtier et l'envoyer chez un client | [Installer un boîtier](box-install.md) |
+| se servir d'un serveur existant (contrôleur UniFi…) comme boîtier, sans le changer | [Installer l'agent lite](lite-install.md) |
 | travailler sur un site à travers un boîtier | [Utiliser un boîtier](box-usage.md) |
 | documenter un site : réseaux, équipements, baies | [Documenter un site](site-doc.md) |
 | donner à une IA la lecture de la documentation des sites | [Clés d'API et serveur MCP](mcp.md) |

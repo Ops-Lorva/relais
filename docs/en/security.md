@@ -187,6 +187,19 @@ The box **goes out** to:
 
 It never opens the client's network to the outside: no routing, no SSH forwarding (`-L`, `-R`, `-D`) for `tech`, and the management Wi‑Fi only goes out to the internet (public addresses, translated behind the box), never to the client's private addresses or the tunnels.
 
+## Lite agent on a shared host
+
+The lite agent ([Install the lite agent](lite-install.md)) runs on a server that has another job. The host's safety does not depend on the hub: the agent and its package guarantee it, even against a compromised hub.
+
+- **Three locks.** The unit runs `relais-agent lite`, which only builds the hub link, the shell and tcp streams, the tools and the neighbours; `/etc/relais/installation.json` says `"mode": "lite"`, and the full service refuses to start on such a host; `install.sh` stops before any step on a host that has `relais-agent-lite` or that file.
+- **Nothing to change the host with.** The package ships no root helper, sudo rule, polkit rule, SSH or APT configuration, udev rule or kernel module, and no automatic update. The agent runs as `relais` with `CAP_NET_RAW` at most: no route, interface, firewall, host name or clock change is possible, the kernel refuses it.
+- **Orders refused.** Settings, network profiles, technicians, SSH keys, files to serve, scripts, operations and agent updates are answered with an error; a tunnel configuration is acknowledged and ignored. Console streams and the SSH jump to the host's own sshd are refused.
+- **No listening port.** Neither TFTP, file HTTP nor the local page: only Unix sockets.
+- **The host's services and data out of reach.** The agent and the shell may not reach loopback (a UniFi controller's MongoDB, often without a password), apart from the systemd resolver, and do not see the controller's, MongoDB's or containers' data folders. The shell runs as `relais-shell`, without any capability, without sudo, with `/var/lib`, `/var/log`, `/srv` and `/opt` replaced by empty folders.
+- **Never at the host's expense.** Memory, CPU and task caps, lowest I/O priority, first victim if memory runs out; a crash loop stops after five restarts in ten minutes.
+
+What a compromised hub still gets on a lite host: an unprivileged shell, TCP connections to the site's private addresses and the network tools, captures of the host's traffic included while `CAP_NET_RAW` is granted.
+
 ## Secrets to keep off the server
 
 - the **master key**, in a password manager: without it, nothing can be read or restored;

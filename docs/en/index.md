@@ -15,6 +15,7 @@ Relais gives a technician, from a browser, access to the network equipment of a 
 |---|---|
 | install my hub | [Install the hub](hub-install.md) |
 | prepare a box and ship it to a client | [Install a box](box-install.md) |
+| use an existing server (UniFi controller…) as a box, without changing it | [Install the lite agent](lite-install.md) |
 | work on a site through a box | [Use a box](box-usage.md) |
 | document a site: networks, equipment, racks | [Documenting a site](site-doc.md) |
 | give an AI read access to the sites' documentation | [API keys and MCP server](mcp.md) |
