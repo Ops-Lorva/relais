@@ -38,21 +38,10 @@ type NoeudTopo struct {
 	Texte   string
 	Lien    LienTopo
 	Clients int
-	// Branches : ces clients, par port, avec leur fiche.
-	Branches []ClientTopo
-	Amont    []NoeudTopo
-	Aussi    []LienTopo
-	Enfants  []NoeudTopo
-	Chemin   string
-}
-
-// ClientTopo est un client branché sur un nœud : le port du nœud, le nom
-// et la fiche du client.
-type ClientTopo struct {
-	Port   int
-	ID     int64
-	Nom    string
-	Chemin string
+	Amont   []NoeudTopo
+	Aussi   []LienTopo
+	Enfants []NoeudTopo
+	Chemin  string
 }
 
 // Pile dit que les enfants du nœud se montrent les uns sous les autres :
@@ -164,7 +153,6 @@ func ConstruireTopologie(equipements []Equipement, ports map[int64][]Port) Topol
 	var aretes []arete
 	vues := map[[4]int64]bool{}
 	clients := map[int64]map[int64]bool{}
-	branches := map[int64][]ClientTopo{}
 	textes := map[int64][]NoeudTopo{}
 	for _, e := range equipements {
 		if !infra(e.ID) {
@@ -197,9 +185,6 @@ func ConstruireTopologie(equipements []Equipement, ports map[int64][]Port) Topol
 			default:
 				if clients[e.ID] == nil {
 					clients[e.ID] = map[int64]bool{}
-				}
-				if !clients[e.ID][bout.ID] {
-					branches[e.ID] = append(branches[e.ID], ClientTopo{Port: p.Numero, ID: bout.ID, Nom: parID[bout.ID].Nom})
 				}
 				clients[e.ID][bout.ID] = true
 			}
@@ -245,7 +230,7 @@ func ConstruireTopologie(equipements []Equipement, ports map[int64][]Port) Topol
 			return cmp.Or(cmp.Compare(rangRacine(a.Type), rangRacine(b.Type)), cmp.Compare(len(liens[y]), len(liens[x])),
 				strings.Compare(strings.ToLower(a.Nom), strings.ToLower(b.Nom)), cmp.Compare(a.ID, b.ID))
 		})
-		t.Arbres = append(t.Arbres, arbre(racine, parID, aretes, liens, clients, branches, textes))
+		t.Arbres = append(t.Arbres, arbre(racine, parID, aretes, liens, clients, textes))
 	}
 	taille := map[int64]int{}
 	for _, a := range t.Arbres {
@@ -260,7 +245,7 @@ func ConstruireTopologie(equipements []Equipement, ports map[int64][]Port) Topol
 
 // arbre rend l'arbre de racine id, parcouru en largeur.
 func arbre(racine int64, parID map[int64]Equipement, aretes []arete, liens map[int64][]int,
-	clients map[int64]map[int64]bool, branches map[int64][]ClientTopo, textes map[int64][]NoeudTopo) NoeudTopo {
+	clients map[int64]map[int64]bool, textes map[int64][]NoeudTopo) NoeudTopo {
 	ordre := map[int64]int{racine: 0}
 	parent := map[int64]LienTopo{}
 	enfants := map[int64][]int64{}
@@ -294,7 +279,7 @@ func arbre(racine int64, parID map[int64]Equipement, aretes []arete, liens map[i
 	}
 	var noeud func(id int64) NoeudTopo
 	noeud = func(id int64) NoeudTopo {
-		n := NoeudTopo{Equipement: parID[id], Lien: parent[id], Clients: len(clients[id]), Branches: branches[id], Aussi: aussi[id]}
+		n := NoeudTopo{Equipement: parID[id], Lien: parent[id], Clients: len(clients[id]), Aussi: aussi[id]}
 		for _, v := range enfants[id] {
 			n.Enfants = append(n.Enfants, noeud(v))
 		}
@@ -421,9 +406,6 @@ func topologiePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 func poserChemins(n *NoeudTopo, base string) {
 	if n.ID != 0 {
 		n.Chemin = base + strconv.FormatInt(n.ID, 10)
-		for k := range n.Branches {
-			n.Branches[k].Chemin = base + strconv.FormatInt(n.Branches[k].ID, 10)
-		}
 	}
 	for k := range n.Enfants {
 		poserChemins(&n.Enfants[k], base)
