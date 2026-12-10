@@ -115,6 +115,7 @@
   "notifications.events.cli.request_pending": "Solicitud de comandos por aprobar",
   "notifications.event.cli.request_pending.subject": "Comandos por aprobar en {0}",
   "notifications.event.cli.request_pending.text": "{1} pide ejecutar comandos en un equipo de {0}. Apruébelos o rechácelos en Actividad.",
+  "notifications.detail.equipment": "Equipo",
   "notifications.events.equipement.nouveau": "Nuevo equipo",
   "notifications.event.equipement.nouveau.subject": "Nuevo equipo en {0}",
   "notifications.event.equipement.nouveau.text": "Se ha leído desde {0} un equipo nunca visto."

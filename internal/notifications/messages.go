@@ -5,6 +5,7 @@ import (
 	"html"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,7 +15,10 @@ import (
 )
 
 // detailsCaches: details that only serve to build the link.
-var detailsCaches = map[string]bool{"execution": true, "operation": true, "connexion": true}
+var detailsCaches = map[string]bool{"execution": true, "operation": true, "connexion": true, "request": true}
+
+// idDemandeCLI: the identifier of a command request (clirequests).
+var idDemandeCLI = regexp.MustCompile(`^c-[0-9a-f]{16}$`)
 
 // Detail is a detail line of a message: label and value, in the
 // recipient's language.
@@ -120,6 +124,10 @@ func lien(e evenements.Evenement) string {
 	case evenements.OperationTerminee, evenements.OperationEchec:
 		if id, err := strconv.ParseInt(e.Detail["operation"], 10, 64); err == nil && id > 0 {
 			return "/operations/" + strconv.FormatInt(id, 10)
+		}
+	case evenements.CLIRequestPending:
+		if id := e.Detail["request"]; idDemandeCLI.MatchString(id) {
+			return "/activity/requests/" + id
 		}
 	case evenements.EquipementNonRevenu:
 		if c := paramTerminal(e.Detail["connexion"]); c != "" && e.BoitierID != nil {
