@@ -8,15 +8,15 @@ import (
 	"sync"
 )
 
-// fauxEquipement imite un commutateur IOS derrière une console, SSH ou
-// telnet : identification (Username:, Password:), enable, pagination
-// (--More--), écho des commandes.
+// fauxEquipement imitates an IOS switch behind a console, SSH or telnet:
+// identification (Username:, Password:), enable, pagination (--More--),
+// echo of the commands.
 type fauxEquipement struct {
 	utilisateur, mdp, enable string
-	login                    bool // demande Username: et Password: (console, telnet)
+	login                    bool // asks for Username: and Password: (console, telnet)
 
 	mu      sync.Mutex
-	journal []string // lignes reçues, mots de passe compris
+	journal []string // lines received, passwords included
 }
 
 func (f *fauxEquipement) noter(l string) {
@@ -31,8 +31,8 @@ func (f *fauxEquipement) recu() []string {
 	return append([]string(nil), f.journal...)
 }
 
-// lecteurLignes lit des lignes finies par \r, \n ou \r\n (\r NUL en
-// telnet), sans attendre l'octet qui suit un \r.
+// lecteurLignes reads lines ended by \r, \n or \r\n (\r NUL over telnet),
+// without waiting for the byte that follows a \r.
 type lecteurLignes struct {
 	r       *bufio.Reader
 	apresCR bool
@@ -68,7 +68,7 @@ func (l *lecteurLignes) ReadByte() (byte, error) {
 	}
 }
 
-// servir joue l'équipement sur rw jusqu'à « exit » ou la fin du lien.
+// servir plays the device on rw until "exit" or the end of the link.
 func (f *fauxEquipement) servir(rw io.ReadWriter) {
 	r := &lecteurLignes{r: bufio.NewReader(rw)}
 	lireLigne := func(*lecteurLignes) (string, error) { return r.lire() }

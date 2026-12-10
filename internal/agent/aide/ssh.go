@@ -16,15 +16,15 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 )
 
-// verrouKnown : une écriture de known_hosts à la fois.
+// verrouKnown: one write of known_hosts at a time.
 var verrouKnown sync.Mutex
 
-// errCleHote : la clé d'hôte présentée n'est pas celle notée.
+// errCleHote: the host key presented is not the one recorded.
 var errCleHote = errors.New("clé d'hôte changée")
 
-// algorithmes : les équipements réseau parlent souvent de vieux
-// algorithmes (diffie-hellman-group14-sha1, aes-cbc) ; tout ce que
-// x/crypto/ssh sait faire est proposé, les plus sûrs d'abord.
+// algorithmes: network devices often speak old algorithms
+// (diffie-hellman-group14-sha1, aes-cbc); everything x/crypto/ssh can do
+// is offered, the safest first.
 func algorithmes() ssh.Config {
 	sur, vieux := ssh.SupportedAlgorithms(), ssh.InsecureAlgorithms()
 	return ssh.Config{
@@ -34,7 +34,7 @@ func algorithmes() ssh.Config {
 	}
 }
 
-// clesNotees rend les clés notées pour hote dans known.
+// clesNotees returns the keys recorded for hote in known.
 func clesNotees(known, hote string) ([]ssh.PublicKey, error) {
 	b, err := os.ReadFile(known)
 	if errors.Is(err, os.ErrNotExist) {
@@ -60,8 +60,8 @@ func clesNotees(known, hote string) ([]ssh.PublicKey, error) {
 	return cles, nil
 }
 
-// algorithmesHote : algorithmes de signature des clés notées, pour que
-// l'équipement présente une clé que l'on sait comparer.
+// algorithmesHote: signature algorithms of the recorded keys, so that the
+// device presents a key we know how to compare.
 func algorithmesHote(cles []ssh.PublicKey) []string {
 	var l []string
 	for _, k := range cles {
@@ -74,8 +74,9 @@ func algorithmesHote(cles []ssh.PublicKey) []string {
 	return l
 }
 
-// verifierCleHote : clé notée au premier contact (known_hosts du
-// boîtier), puis comparée ; une clé changée est refusée (docs/en/scripts.md).
+// verifierCleHote: key recorded at first contact (the box's
+// known_hosts), then compared; a changed key is refused
+// (docs/en/scripts.md).
 func verifierCleHote(known, hote string) ssh.HostKeyCallback {
 	return func(_ string, _ net.Addr, cle ssh.PublicKey) error {
 		verrouKnown.Lock()
@@ -104,7 +105,7 @@ func verifierCleHote(known, hote string) ssh.HostKeyCallback {
 	}
 }
 
-// transportSSH est le shell d'une session SSH.
+// transportSSH is the shell of an SSH session.
 type transportSSH struct {
 	c      *ssh.Client
 	s      *ssh.Session
@@ -119,9 +120,8 @@ func (t *transportSSH) Close() error {
 	return t.c.Close()
 }
 
-// ouvrirSSH ouvre un shell SSH vers adresse (port 22 par défaut) avec
-// l'identifiant (USER, PASS ou CLE_SSH) ; known est le known_hosts du
-// boîtier.
+// ouvrirSSH opens an SSH shell to adresse (port 22 by default) with the
+// credential (USER, PASS or CLE_SSH); known is the box's known_hosts.
 func ouvrirSSH(adresse string, ident map[string]string, known string, delai time.Duration) (*session, error) {
 	hp := avecPort(adresse, "22")
 	if ident["USER"] == "" {

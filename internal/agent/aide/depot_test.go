@@ -17,9 +17,9 @@ import (
 	"testing"
 )
 
-// appeler passe une opération au service comme la socket : présentation
-// déjà admise, blocs de données pour deposer ; rend la sortie, le code et
-// le message d'erreur.
+// appeler passes an operation to the service like the socket:
+// introduction already admitted, data blocks for deposer; returns the
+// output, the code and the error message.
 func appeler(svc *Service, x Execution, cmd string, q Requete, donnees []byte) (string, int, string) {
 	var in bytes.Buffer
 	enc := json.NewEncoder(&in)
@@ -47,7 +47,7 @@ func appeler(svc *Service, x Execution, cmd string, q Requete, donnees []byte) (
 	}
 }
 
-// fauxHub reçoit les dépôts ; code est la réponse.
+// fauxHub receives the drops; code is the response.
 type fauxHub struct {
 	mu    sync.Mutex
 	code  int
@@ -74,9 +74,10 @@ func (h *fauxHub) nombre() int {
 	return len(h.recus)
 }
 
-// TestDepot : le contenu passe par la socket, l'agent le dépose au hub
-// avec l'exécution, le nom, la destination et l'empreinte ; accepté, il
-// quitte le boîtier (TestDepotSupprimeApresRemontee).
+// TestDepot: the content goes through the socket, the agent drops it at
+// the hub with the execution, the name, the destination and the
+// fingerprint; once accepted, it leaves the box
+// (TestDepotSupprimeApresRemontee).
 func TestDepot(t *testing.T) {
 	h := &fauxHub{code: http.StatusCreated}
 	srv := httptest.NewServer(h)
@@ -108,8 +109,8 @@ func TestDepot(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dossier, DossierDepots, "x-1", "rapport final.md")); !os.IsNotExist(err) {
 		t.Fatalf("fichier resté : %v", err)
 	}
-	// Même nom une seconde fois, autre contenu : le hub, qui garde le
-	// premier, refuse (409).
+	// Same name a second time, other content: the hub, which keeps the first,
+	// refuses (409).
 	h.mu.Lock()
 	h.code = http.StatusConflict
 	h.mu.Unlock()
@@ -118,8 +119,8 @@ func TestDepot(t *testing.T) {
 	}
 }
 
-// TestDepotHorsLigne : sans hub, le fichier est gardé (code 0, message)
-// et déposé à la reprise.
+// TestDepotHorsLigne: without a hub, the file is kept (code 0, message)
+// and dropped on resumption.
 func TestDepotHorsLigne(t *testing.T) {
 	h := &fauxHub{code: http.StatusCreated}
 	srv := httptest.NewServer(h)
@@ -140,8 +141,8 @@ func TestDepotHorsLigne(t *testing.T) {
 	}
 }
 
-// TestDepotRefuse : refus du hub (409), nom invalide, taille dépassée ou
-// différente de l'annonce.
+// TestDepotRefuse: refusal from the hub (409), invalid name, size
+// exceeded or different from the announcement.
 func TestDepotRefuse(t *testing.T) {
 	h := &fauxHub{code: http.StatusConflict}
 	srv := httptest.NewServer(h)

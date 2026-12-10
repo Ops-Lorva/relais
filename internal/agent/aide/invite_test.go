@@ -11,7 +11,8 @@ import (
 	"time"
 )
 
-// sessionVers rend une session reliée au faux équipement f par un tuyau.
+// sessionVers returns a session connected to fake device f through a
+// pipe.
 func sessionVers(t *testing.T, nature string, f *fauxEquipement) *session {
 	t.Helper()
 	a, b := net.Pipe()
@@ -31,8 +32,9 @@ func attendre(t *testing.T, s *session, motif string, delai time.Duration) (stri
 	return b.String(), err
 }
 
-// TestInvitePaginee : la sortie est rendue jusqu'à l'invite, « --More-- »
-// est passé seul (espace envoyée) et n'apparaît pas, ni ses effacements.
+// TestInvitePaginee: the output is returned up to the prompt, "--More--"
+// is skipped automatically (space sent) and does not appear, nor do its
+// erasures.
 func TestInvitePaginee(t *testing.T) {
 	f := &fauxEquipement{}
 	s := sessionVers(t, "ssh", f)
@@ -63,8 +65,8 @@ func TestInvitePaginee(t *testing.T) {
 	}
 }
 
-// TestInviteDelai : sans l'invite attendue, code 1 au délai, ce qui est
-// arrivé est quand même écrit.
+// TestInviteDelai: without the expected prompt, code 1 at the timeout,
+// what arrived is written anyway.
 func TestInviteDelai(t *testing.T) {
 	s := sessionVers(t, "ssh", &fauxEquipement{})
 	debut := time.Now()
@@ -77,7 +79,7 @@ func TestInviteDelai(t *testing.T) {
 	}
 }
 
-// TestInviteSecretMasque : l'écho d'une ligne secrète est masqué.
+// TestInviteSecretMasque: the echo of a secret line is masked.
 func TestInviteSecretMasque(t *testing.T) {
 	s := sessionVers(t, "ssh", &fauxEquipement{})
 	attendre(t, s, MotifInvite, 5*time.Second)

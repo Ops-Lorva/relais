@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// TestConsoleLogin : Username:, Password:, >, enable, puis l'invite #.
+// TestConsoleLogin: Username:, Password:, >, enable, then the # prompt.
 func TestConsoleLogin(t *testing.T) {
 	f := &fauxEquipement{login: true, utilisateur: "admin", mdp: "mdp", enable: "en"}
 	s := sessionVers(t, "console", f)
@@ -26,8 +26,8 @@ func TestConsoleLogin(t *testing.T) {
 	}
 }
 
-// TestConsoleLoginRefuse : mot de passe ou enable refusés, échec net et
-// rapide « identifiant refusé par l'équipement ».
+// TestConsoleLoginRefuse: password or enable refused, clean and quick
+// failure "identifiant refusé par l'équipement".
 func TestConsoleLoginRefuse(t *testing.T) {
 	for _, c := range []struct {
 		nom string
@@ -51,8 +51,8 @@ func TestConsoleLoginRefuse(t *testing.T) {
 	}
 }
 
-// TestLoginSansDemande : une session déjà ouverte (SSH) va droit à
-// enable ; déjà en mode privilégié, rien n'est envoyé.
+// TestLoginSansDemande: a session already open (SSH) goes straight to
+// enable; already in privileged mode, nothing is sent.
 func TestLoginSansDemande(t *testing.T) {
 	f := &fauxEquipement{enable: "en"}
 	s := sessionVers(t, "ssh", f)

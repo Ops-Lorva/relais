@@ -16,8 +16,8 @@ import (
 	"testing"
 )
 
-// TestMain : lancé sous le nom relais-agent (lien posé par banc), le
-// binaire de test est « relais-agent aide … » ; RELAIS_TEST_ARGS note ses
+// TestMain: run under the name relais-agent (link set by banc), the test
+// binary is "relais-agent aide …"; RELAIS_TEST_ARGS records its
 // arguments.
 func TestMain(m *testing.M) {
 	if filepath.Base(os.Args[0]) == "relais-agent" {
@@ -41,8 +41,8 @@ const (
 	mdpTest    = "Mdp-tres-secret-42"
 )
 
-// servirSocket sert les opérations aide.* de x sur une socket, comme
-// l'agent : jeton et exécution vérifiés, puis le service.
+// servirSocket serves x's aide.* operations on a socket, like the agent:
+// token and execution checked, then the service.
 func servirSocket(t *testing.T, svc *Service, x Execution) string {
 	t.Helper()
 	socket := filepath.Join(t.TempDir(), "agent.sock")
@@ -75,8 +75,8 @@ func servirSocket(t *testing.T, svc *Service, x Execution) string {
 	return socket
 }
 
-// banc est un script prêt à lancer : socket de l'agent, faux hub, lien
-// relais-agent vers le binaire de test.
+// banc is a script ready to run: agent socket, fake hub, relais-agent
+// link to the test binary.
 type banc struct {
 	env  []string
 	dir  string
@@ -126,8 +126,8 @@ func (b *banc) lancer(t *testing.T, args ...string) string {
 	return string(out)
 }
 
-// verifier : l'équipement a reçu le secret, qui n'est passé dans aucun
-// argument de relais-agent ni dans la sortie ; le rapport est au hub.
+// verifier: the device received the secret, which went through no
+// argument of relais-agent nor the output; the report is at the hub.
 func (b *banc) verifier(t *testing.T, sortie string) {
 	t.Helper()
 	if !slices.Contains(b.f.recu(), "username x secret "+mdpTest) {
@@ -145,8 +145,8 @@ func (b *banc) verifier(t *testing.T, sortie string) {
 	}
 }
 
-// TestBibliothequeShell : relais.sh pour de vrai, contre un faux
-// commutateur en telnet puis en SSH.
+// TestBibliothequeShell: relais.sh for real, against a fake switch over
+// telnet then over SSH.
 func TestBibliothequeShell(t *testing.T) {
 	for _, nature := range []string{"telnet", "ssh"} {
 		t.Run(nature, func(t *testing.T) {
@@ -166,7 +166,7 @@ func TestBibliothequeShell(t *testing.T) {
 	}
 }
 
-// TestBibliothequePython : relais.py pour de vrai, en SSH.
+// TestBibliothequePython: relais.py for real, over SSH.
 func TestBibliothequePython(t *testing.T) {
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("python3 absent")
@@ -179,8 +179,8 @@ func TestBibliothequePython(t *testing.T) {
 	b.verifier(t, b.lancer(t, "python3", sc))
 }
 
-// fausseConsole est une place dans la salle d'un port : clavier pris,
-// breaks comptés.
+// fausseConsole is a seat in a port's room: keyboard taken, breaks
+// counted.
 type fausseConsole struct {
 	net.Conn
 	mu           sync.Mutex
@@ -190,8 +190,9 @@ type fausseConsole struct {
 func (c *fausseConsole) PrendreLaMain() error { c.mu.Lock(); c.main++; c.mu.Unlock(); return nil }
 func (c *fausseConsole) Break() error         { c.mu.Lock(); c.breaks++; c.mu.Unlock(); return nil }
 
-// TestBibliothequeConsole : console par la salle du port (clavier pris,
-// identité de l'exécution), login, break ; break refusé hors console.
+// TestBibliothequeConsole: console through the port's room (keyboard
+// taken, the execution's identity), login, break; break refused outside
+// a console.
 func TestBibliothequeConsole(t *testing.T) {
 	f := &fauxEquipement{login: true, utilisateur: "admin", mdp: mdpTest, enable: mdpTest}
 	var cons *fausseConsole
@@ -215,14 +216,14 @@ echo "scenario ok"
 		t.Fatalf("console %q %q %+v : %s", port, qui, cons, out)
 	}
 
-	// Hors console, break est un échec attendu.
+	// Outside a console, break is an expected failure.
 	b = nouveauBanc(t, "ssh:192.0.2.1", f, nil)
 	os.WriteFile(sc, []byte(`. "$RELAIS_AIDE"; relais_break; [ $? -eq 1 ] && echo "scenario ok"`+"\n"), 0o600)
 	b.lancer(t, "sh", sc)
 }
 
-// TestCommandeCodes : usage (2), hors exécution ou jeton refusé (3),
-// connexion impossible (1).
+// TestCommandeCodes: usage (2), outside an execution or token refused
+// (3), connection impossible (1).
 func TestCommandeCodes(t *testing.T) {
 	b := nouveauBanc(t, "telnet:127.0.0.1:1", &fauxEquipement{}, nil)
 	sc := filepath.Join(b.dir, "codes.sh")
@@ -241,9 +242,9 @@ echo "scenario ok"
 	b.lancer(t, "sh", sc)
 }
 
-// TestContratDocsScripts : chaque fonction du tableau de la page Scripts,
-// en français et en anglais, existe dans relais.sh, relais.py (même
-// signature) et les commandes.
+// TestContratDocsScripts: each function of the table of the Scripts page,
+// in French and in English, exists in relais.sh, relais.py (same
+// signature) and the commands.
 func TestContratDocsScripts(t *testing.T) {
 	sh, err1 := os.ReadFile(racineAide + "/relais.sh")
 	py, err2 := os.ReadFile(racineAide + "/relais.py")

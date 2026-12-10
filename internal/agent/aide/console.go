@@ -2,7 +2,7 @@ package aide
 
 import "errors"
 
-// casser envoie un break série, console seulement (relais_break).
+// casser sends a serial break, console only (relais_break).
 func (s *session) casser() error {
 	if s.nature != "console" {
 		return errors.New("break : console seulement")

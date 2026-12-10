@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// delaiRelance : sans invite pendant ce délai, l'identification envoie
-// un retour chariot (console muette, invite déjà lue).
+// delaiRelance: without a prompt during this delay, the identification
+// sends a carriage return (silent console, prompt already read).
 var delaiRelance = 2 * time.Second
 
 var (
@@ -20,9 +20,9 @@ var (
 	motifRefus             = regexp.MustCompile(`(?i)% *(login invalid|authentication failed|access denied|bad (passwords?|secrets?))|login incorrect`)
 )
 
-// login identifie la session avec ident (USER, PASS, ENABLE) jusqu'au
-// mode privilégié : Username:, Password:, >, enable (relais_console_login,
-// et relais_connect ID). Un identifiant absent ou refusé :
+// login identifies the session with ident (USER, PASS, ENABLE) up to
+// privileged mode: Username:, Password:, >, enable (relais_console_login,
+// and relais_connect ID). A missing or refused credential:
 // ErrIdentifiantRefuse.
 func (s *session) login(ident map[string]string, delai time.Duration) error {
 	limite := time.Now().Add(delai)

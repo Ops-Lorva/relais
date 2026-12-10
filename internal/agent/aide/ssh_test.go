@@ -27,8 +27,8 @@ func nouvelleCleHote(t *testing.T) ssh.Signer {
 	return s
 }
 
-// fauxSSH sert f en SSH sur adresse ("127.0.0.1:0" : port libre) avec
-// la clé d'hôte cle ; mot de passe f.mdp ou clé cliente autorisee.
+// fauxSSH serves f over SSH on adresse ("127.0.0.1:0": free port) with
+// host key cle; password f.mdp or allowed client key autorisee.
 func fauxSSH(t *testing.T, adresse string, cle ssh.Signer, f *fauxEquipement, autorisee ssh.PublicKey) (string, func()) {
 	t.Helper()
 	conf := &ssh.ServerConfig{
@@ -90,8 +90,8 @@ func fauxSSH(t *testing.T, adresse string, cle ssh.Signer, f *fauxEquipement, au
 	return ln.Addr().String(), func() { ln.Close() }
 }
 
-// TestSSHCleHoteChangee : clé d'hôte notée au premier contact, acceptée
-// ensuite, refusée si elle change pour la même adresse.
+// TestSSHCleHoteChangee: host key recorded at first contact, accepted
+// afterwards, refused if it changes for the same address.
 func TestSSHCleHoteChangee(t *testing.T) {
 	known := filepath.Join(t.TempDir(), "known_hosts")
 	f := &fauxEquipement{utilisateur: "admin", mdp: "mdp", enable: "en"}
@@ -110,7 +110,7 @@ func TestSSHCleHoteChangee(t *testing.T) {
 	if err != nil || !strings.Contains(string(b), "ssh-ed25519") {
 		t.Fatalf("known_hosts : %q %v", b, err)
 	}
-	// Même clé : admise.
+	// Same key: admitted.
 	s, err = ouvrirSSH(adresse, id, known, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +118,7 @@ func TestSSHCleHoteChangee(t *testing.T) {
 	s.fermer()
 	arreter()
 
-	// Autre clé à la même adresse : refusée, known_hosts inchangé.
+	// Another key at the same address: refused, known_hosts unchanged.
 	_, arreter = fauxSSH(t, adresse, nouvelleCleHote(t), f, nil)
 	defer arreter()
 	if _, err := ouvrirSSH(adresse, id, known, 5*time.Second); err == nil || !strings.Contains(err.Error(), "clé d'hôte") {
@@ -129,8 +129,8 @@ func TestSSHCleHoteChangee(t *testing.T) {
 	}
 }
 
-// TestSSHCleCliente : authentification par la clé de l'identifiant
-// (CLE_SSH, PEM OpenSSH) ; mauvais mot de passe refusé.
+// TestSSHCleCliente: authentication with the credential's key (CLE_SSH,
+// OpenSSH PEM); wrong password refused.
 func TestSSHCleCliente(t *testing.T) {
 	known := filepath.Join(t.TempDir(), "known_hosts")
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)

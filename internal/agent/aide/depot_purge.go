@@ -11,20 +11,20 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// purger retire de DossierDepots ce qui ne doit plus rester sur la carte :
-// .envoyes/ des versions précédentes, dépôts refusés et réceptions
-// interrompues de plus de GardeDepotRefuse, dossiers d'exécution sans
-// dépôt en attente. Un dépôt en attente n'est jamais retiré, quel que
-// soit son âge. Rien que des fichiers réguliers, par os.Root : aucun
-// lien suivi, rien hors de DossierDepots.
+// purger removes from DossierDepots what must no longer stay on the
+// card: .envoyes/ of previous versions, refused drops and interrupted
+// receptions older than GardeDepotRefuse, execution folders without a
+// pending drop. A pending drop is never removed, whatever its age. Only
+// regular files, through os.Root: no link followed, nothing outside
+// DossierDepots.
 func (s *Service) purger(maintenant time.Time) {
 	s.depots.Lock()
 	defer s.depots.Unlock()
 	s.purgerTenu(maintenant, "")
 }
 
-// purgerTenu est purger, s.depots tenu ; seul non vide : cette exécution
-// seulement.
+// purgerTenu is purger, s.depots held; seul non-empty: this execution
+// only.
 func (s *Service) purgerTenu(maintenant time.Time, seul string) {
 	racine, err := os.OpenRoot(filepath.Join(s.c.Dossier, DossierDepots))
 	if errors.Is(err, os.ErrNotExist) {
@@ -57,7 +57,7 @@ func (s *Service) purgerTenu(maintenant time.Time, seul string) {
 	}
 }
 
-// purgerExecution purge le dossier id de racine (purger).
+// purgerExecution purges folder id of racine (purger).
 func purgerExecution(racine *os.Root, id string, maintenant time.Time) error {
 	if st, err := racine.Lstat(id); errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -89,8 +89,8 @@ func purgerExecution(racine *os.Root, id string, maintenant time.Time) error {
 			retirer(r, nom)
 		}
 	}
-	// Plus que la destination et des types sans fichier : rien n'attend,
-	// le dossier part.
+	// Nothing more than the destination and types without a file: nothing
+	// is waiting, the folder goes.
 	if l, err = lireDossier(r, "."); err != nil {
 		return err
 	}
@@ -119,9 +119,9 @@ func purgerExecution(racine *os.Root, id string, maintenant time.Time) error {
 	return nil
 }
 
-// viderSous retire de r/d (un vrai dossier, pas un lien) les fichiers
-// réguliers que retenir désigne, puis les types restés sans fichier, puis
-// d s'il est vide.
+// viderSous removes from r/d (a real folder, not a link) the regular
+// files that retenir designates, then the types left without a file, then
+// d if it is empty.
 func viderSous(r *os.Root, d string, retenir func(fs.DirEntry) bool) {
 	if st, err := r.Lstat(d); err != nil || !st.IsDir() {
 		return
@@ -151,10 +151,10 @@ func viderSous(r *os.Root, d string, retenir func(fs.DirEntry) bool) {
 		}
 	}
 	sous.Close()
-	r.Remove(d) // encore plein : gardé
+	r.Remove(d) // still full: kept
 }
 
-// retirer supprime le fichier nom de r ; rend vrai s'il n'y est plus.
+// retirer deletes file nom from r; returns true if it is no longer there.
 func retirer(r *os.Root, nom string) bool {
 	if err := r.Remove(nom); err != nil && !errors.Is(err, os.ErrNotExist) {
 		journaliser("purge des dépôts : %v", err)
@@ -163,7 +163,7 @@ func retirer(r *os.Root, nom string) bool {
 	return true
 }
 
-// lireDossier rend les entrées du dossier d de r.
+// lireDossier returns the entries of folder d of r.
 func lireDossier(r *os.Root, d string) ([]fs.DirEntry, error) {
 	f, err := r.Open(d)
 	if err != nil {

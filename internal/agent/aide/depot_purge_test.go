@@ -10,8 +10,7 @@ import (
 	"time"
 )
 
-// fichiersSous rend les fichiers (hors dossiers) sous dir, chemins
-// relatifs.
+// fichiersSous returns the files (not folders) under dir, relative paths.
 func fichiersSous(t *testing.T, dir string) []string {
 	t.Helper()
 	var l []string
@@ -25,8 +24,8 @@ func fichiersSous(t *testing.T, dir string) []string {
 	return l
 }
 
-// TestDepotSupprimeApresRemontee : un dépôt accepté par le hub (typé ou
-// non) ne reste pas sur le boîtier, ni son dossier d'exécution.
+// TestDepotSupprimeApresRemontee: a drop accepted by the hub (typed or
+// not) does not stay on the box, nor does its execution folder.
 func TestDepotSupprimeApresRemontee(t *testing.T) {
 	h := &fauxHub{code: http.StatusCreated}
 	srv := httptest.NewServer(h)
@@ -52,8 +51,8 @@ func TestDepotSupprimeApresRemontee(t *testing.T) {
 	}
 }
 
-// TestDepotHorsLigneSupprimeALaReprise : gardé hors ligne, le dépôt part
-// du boîtier une fois remonté.
+// TestDepotHorsLigneSupprimeALaReprise: kept while offline, the drop
+// leaves the box once uploaded.
 func TestDepotHorsLigneSupprimeALaReprise(t *testing.T) {
 	h := &fauxHub{code: http.StatusCreated}
 	srv := httptest.NewServer(h)
@@ -76,16 +75,16 @@ func TestDepotHorsLigneSupprimeALaReprise(t *testing.T) {
 	}
 }
 
-// TestDepotRefuseGarde24h : un dépôt refusé reste pour le diagnostic sur
-// place, compté depuis le refus, puis part avec son dossier.
+// TestDepotRefuseGarde24h: a refused drop stays for on-site diagnosis,
+// counted from the refusal, then goes with its folder.
 func TestDepotRefuseGarde24h(t *testing.T) {
 	h := &fauxHub{code: http.StatusConflict}
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 	dossier := t.TempDir()
 	svc := Nouveau(Composants{Dossier: dossier})
-	// Gardé hors ligne depuis longtemps, refusé à la reprise : la garde
-	// part du refus.
+	// Kept offline for a long time, refused on resumption: retention starts
+	// from the refusal.
 	x := Execution{ID: "x-3"}
 	if _, code, _ := appeler(svc, x, "deposer", Requete{Args: []string{"a.txt"}, Type: "running", Taille: 3}, []byte("abc")); code != 0 {
 		t.Fatalf("hors ligne : %d", code)
@@ -108,10 +107,9 @@ func TestDepotRefuseGarde24h(t *testing.T) {
 	}
 }
 
-// TestPurgeDepots : un dépôt en attente survit à la purge quel que soit
-// son âge ; les anciens .envoyes/ partent, les réceptions interrompues
-// de plus de 24 h aussi ; aucun lien n'est suivi, rien hors de
-// DossierDepots n'est touché.
+// TestPurgeDepots: a pending drop survives the purge whatever its age;
+// the old .envoyes/ go, the interrupted receptions older than 24 h too;
+// no link is followed, nothing outside DossierDepots is touched.
 func TestPurgeDepots(t *testing.T) {
 	dossier := t.TempDir()
 	racine := filepath.Join(dossier, DossierDepots)
@@ -128,22 +126,22 @@ func TestPurgeDepots(t *testing.T) {
 	}
 	maintenant := time.Now()
 	tresVieux := maintenant.Add(-10 * 365 * 24 * time.Hour)
-	// En attente depuis dix ans, typé, et un autre sans destination.
+	// Pending for ten years, typed, and another without a destination.
 	ecrire(filepath.Join(racine, "ancienne", fichierDestination), "site", tresVieux)
 	ecrire(filepath.Join(racine, "ancienne", "sw.cfg"), "enable secret 5 x", tresVieux)
 	ecrire(filepath.Join(racine, "ancienne", prefixeType+"sw.cfg"), "running", tresVieux)
 	ecrire(filepath.Join(racine, "ancienne", dossierEnvoyes, "vieux.cfg"), "snmp-server community c", tresVieux)
 	ecrire(filepath.Join(racine, "ancienne", dossierEnvoyes, prefixeType+"vieux.cfg"), "running", tresVieux)
 	ecrire(filepath.Join(racine, "seul", "attente.txt"), "abc", tresVieux)
-	// Versions précédentes : envoyés gardés, réception interrompue.
+	// Previous versions: sent ones kept, interrupted reception.
 	ecrire(filepath.Join(racine, "envoyee", fichierDestination), "site", tresVieux)
 	ecrire(filepath.Join(racine, "envoyee", dossierEnvoyes, "a.cfg"), "secret", maintenant)
 	ecrire(filepath.Join(racine, "envoyee", prefixeRecu+"b.cfg"), "secr", tresVieux)
-	// Réception en cours : gardée.
+	// Reception in progress: kept.
 	ecrire(filepath.Join(racine, "en-cours", fichierDestination), "site", maintenant)
 	ecrire(filepath.Join(racine, "en-cours", prefixeRecu+"c.cfg"), "se", maintenant)
-	// Liens : vers un fichier, un dossier .envoyes, un dossier
-	// d'exécution, tous hors de DossierDepots.
+	// Links: to a file, an .envoyes folder, an execution folder, all outside
+	// DossierDepots.
 	ecrire(filepath.Join(dehors, "cible.txt"), "à garder", tresVieux)
 	ecrire(filepath.Join(dehors, "envoyes", "x.cfg"), "à garder", tresVieux)
 	ecrire(filepath.Join(dehors, "execution", dossierEnvoyes, "y.cfg"), "à garder", tresVieux)
@@ -152,7 +150,7 @@ func TestPurgeDepots(t *testing.T) {
 	os.Symlink(filepath.Join(dehors, "cible.txt"), filepath.Join(racine, "liens", dossierRefuses, "lien.cfg"))
 	os.Symlink(filepath.Join(dehors, "envoyes"), filepath.Join(racine, "liens", dossierEnvoyes))
 	os.Symlink(filepath.Join(dehors, "execution"), filepath.Join(racine, "lien-execution"))
-	// Nom d'exécution invalide : pas touché.
+	// Invalid execution name: not touched.
 	ecrire(filepath.Join(racine, "Invalide", dossierEnvoyes, "z.cfg"), "z", tresVieux)
 
 	svc := Nouveau(Composants{Dossier: dossier})
@@ -182,12 +180,12 @@ func TestPurgeDepots(t *testing.T) {
 		t.Fatalf("dépôt en attente altéré : %q %v", b, err)
 	}
 
-	// Sans dossier des dépôts : rien, pas de panique.
+	// Without a drops folder: nothing, no panic.
 	Nouveau(Composants{Dossier: t.TempDir()}).purger(maintenant)
 }
 
-// TestDepotInterrompuNeRestePas : une réception ratée (taille différente
-// de l'annonce) ne laisse rien de reçu sur le boîtier.
+// TestDepotInterrompuNeRestePas: a failed reception (size different from
+// the announcement) leaves nothing received on the box.
 func TestDepotInterrompuNeRestePas(t *testing.T) {
 	dossier := t.TempDir()
 	svc := Nouveau(Composants{Dossier: dossier})

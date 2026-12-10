@@ -20,69 +20,69 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent/fenetres"
 )
 
-// Masque remplace un secret dans ce que l'agent rend au script (même
-// valeur que scripts.Masque).
+// Masque replaces a secret in what the agent returns to the script (same
+// value as scripts.Masque).
 const Masque = "●●●●"
 
-// MotifInvite est l'invite attendue par défaut (ERE).
+// MotifInvite is the prompt expected by default (ERE).
 const MotifInvite = `[>#] *$`
 
-// Délais de l'agent ; variables pour les tests.
+// The agent's timeouts; variables for the tests.
 var (
-	// delaiConnexion borne l'ouverture d'une session SSH ou telnet.
+	// delaiConnexion bounds the opening of an SSH or telnet session.
 	delaiConnexion = 15 * time.Second
-	// delaiLogin borne chaque étape de l'identification.
+	// delaiLogin bounds each step of the identification.
 	delaiLogin = 30 * time.Second
 )
 
-// ErrIdentifiantRefuse : l'équipement refuse l'identifiant (docs/en/scripts.md).
+// ErrIdentifiantRefuse: the device refuses the credential (docs/en/scripts.md).
 var ErrIdentifiantRefuse = errors.New("identifiant refusé par l'équipement")
 
-// Execution est l'exécution d'où vient une opération, retrouvée par
-// l'agent à partir de son jeton.
+// Execution is the execution an operation comes from, found by the agent
+// from its token.
 type Execution struct {
 	ID            string
-	Connexion     string // "console:<port>", "ssh:<adresse>", "telnet:<adresse>" ou ""
-	Destination   string // des fichiers déposés
+	Connexion     string // "console:<port>", "ssh:<adresse>", "telnet:<adresse>" or ""
+	Destination   string // of the dropped files
 	UtilisateurID int64
 }
 
-// Console est une place au clavier dans la salle d'un port (agent.Place) ;
-// Break facultatif.
+// Console is a seat at the keyboard in a port's room (agent.Place);
+// Break optional.
 type Console interface {
 	io.ReadWriteCloser
 	PrendreLaMain() error
 }
 
-// Composants sont ce dont le service a besoin.
+// Composants are what the service needs.
 type Composants struct {
-	// Dossier est l'état de l'agent : known_hosts, dépôts en attente.
+	// Dossier is the agent's state: known_hosts, pending drops.
 	Dossier string
-	// Console fait entrer l'exécution dans la salle du port (session
-	// locale enregistrée) ; nil : pas de console.
+	// Console lets the execution into the port's room (recorded local
+	// session); nil: no console.
 	Console func(port string, utilisateurID int64, identifiant string) (Console, error)
-	// Fenetres reçoit l'adresse que relais_ip_vers donne : celle de
-	// l'équipement, dont un dépôt TFTP est alors attendu ; nil : rien.
+	// Fenetres receives the address that relais_ip_vers gives: the device's,
+	// from which a TFTP drop is then expected; nil: nothing.
 	Fenetres *fenetres.Fenetres
 }
 
-// Service tient les sessions des scripts vers les équipements, une par
-// exécution, et leurs dépôts.
+// Service holds the scripts' sessions to the devices, one per execution,
+// and their drops.
 type Service struct {
 	c Composants
 
 	mu       sync.Mutex
-	sessions map[string]*session // par exécution
+	sessions map[string]*session // per execution
 	hub      hub
-	depots   sync.Mutex // un dépôt au hub à la fois
+	depots   sync.Mutex // one drop at the hub at a time
 }
 
-// Nouveau rend le service.
+// Nouveau returns the service.
 func Nouveau(c Composants) *Service {
 	return &Service{c: c, sessions: map[string]*session{}}
 }
 
-// Fermer clôt la session de l'exécution id (fin de l'exécution).
+// Fermer closes the session of execution id (end of the execution).
 func (s *Service) Fermer(id string) {
 	s.mu.Lock()
 	se := s.sessions[id]
@@ -93,7 +93,7 @@ func (s *Service) Fermer(id string) {
 	}
 }
 
-// echec est une fin d'opération à code non nul.
+// echec is an end of operation with a non-zero code.
 type echec struct {
 	code int
 	err  error
@@ -105,8 +105,9 @@ func echecf(code int, format string, a ...any) error {
 	return &echec{code, fmt.Errorf(format, a...)}
 }
 
-// Servir traite l'opération aide.<cmd> de x, déjà admise : lit la suite
-// de la requête sur r (deposer), écrit la sortie et la fin sur w.
+// Servir handles x's aide.<cmd> operation, already admitted: reads the
+// rest of the request from r (deposer), writes the output and the end to
+// w.
 func (s *Service) Servir(x Execution, cmd string, q Requete, r *bufio.Reader, w io.Writer) {
 	var mu sync.Mutex
 	enc := json.NewEncoder(w)
@@ -129,7 +130,7 @@ func (s *Service) Servir(x Execution, cmd string, q Requete, r *bufio.Reader, w 
 	ecrire(fin)
 }
 
-// traiter rend une note (code 0) ou l'erreur de l'opération.
+// traiter returns a note (code 0) or the operation's error.
 func (s *Service) traiter(x Execution, cmd string, q Requete, r *bufio.Reader, sortie func(string)) (string, error) {
 	arg := func(i int) string {
 		if i < len(q.Args) {
@@ -202,8 +203,8 @@ func (s *Service) traiter(x Execution, cmd string, q Requete, r *bufio.Reader, s
 	}
 }
 
-// connecter ouvre la session de x vers sa connexion ; avec id,
-// s'identifie.
+// connecter opens x's session to its connection; with id, identifies
+// itself.
 func (s *Service) connecter(x Execution, id string, ident map[string]string) error {
 	s.mu.Lock()
 	deja := s.sessions[x.ID] != nil
@@ -261,11 +262,11 @@ func (s *Service) connecter(x Execution, id string, ident map[string]string) err
 	return nil
 }
 
-// knownHosts est le known_hosts du boîtier, dans son état.
+// knownHosts is the box's known_hosts, in its state.
 func (s *Service) knownHosts() string { return filepath.Join(s.c.Dossier, "known_hosts") }
 
-// ipVers rend l'adresse locale par laquelle le boîtier joint adresse
-// (aucun paquet n'est envoyé).
+// ipVers returns the local address through which the box reaches adresse
+// (no packet is sent).
 func ipVers(adresse string) (string, netip.Addr, error) {
 	hote := strings.Trim(adresse, "[]")
 	if hote == "" || strings.ContainsAny(hote, " /\t") {
@@ -287,10 +288,10 @@ func ipVers(adresse string) (string, netip.Addr, error) {
 	return a.IP.String(), equipement, nil
 }
 
-// journaliser note une erreur du service sans secret.
+// journaliser logs an error of the service without a secret.
 func journaliser(format string, a ...any) { log.Printf("aide : "+format, a...) }
 
-// hub est la base /agent/v1 et le jeton du boîtier, pour les dépôts.
+// hub is the /agent/v1 base and the box token, for the drops.
 type hub struct {
 	client *http.Client
 	url    func() string

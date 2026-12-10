@@ -9,9 +9,9 @@ import (
 	"testing"
 )
 
-// TestDepotType : relais_deposer --type (shell) et deposer(type=…)
-// (Python) portent l'en-tête X-Relais-Type jusqu'au hub, y compris à la
-// reprise après une coupure ; un type inconnu est une erreur d'usage.
+// TestDepotType: relais_deposer --type (shell) and deposer(type=…)
+// (Python) carry the X-Relais-Type header up to the hub, including on
+// resumption after a cut; an unknown type is a usage error.
 func TestDepotType(t *testing.T) {
 	b := nouveauBanc(t, "console:console1", &fauxEquipement{}, nil)
 	os.WriteFile(filepath.Join(b.dir, "cfg.txt"), []byte("hostname sw\n"), 0o600)
@@ -40,7 +40,7 @@ print("scenario ok")
 		t.Fatalf("types reçus : %v", types)
 	}
 
-	// Hors ligne : le type est gardé avec le fichier et part à la reprise.
+	// Offline: the type is kept with the file and goes out on resumption.
 	h := &fauxHub{code: http.StatusCreated}
 	srv := httptest.NewServer(h)
 	defer srv.Close()

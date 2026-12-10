@@ -12,37 +12,37 @@ import (
 	"unicode/utf8"
 )
 
-// Lecture de l'équipement ; variables pour les tests.
+// Reading from the device; variables for the tests.
 var (
-	// calme : l'invite n'est reconnue qu'après ce silence de l'équipement,
-	// pour ne pas la voir dans une ligne coupée entre deux lectures.
+	// calme: the prompt is only recognised after this silence from the
+	// device, so as not to see it in a line cut between two reads.
 	calme = 200 * time.Millisecond
-	// maxRecu borne ce que l'agent garde d'un équipement non lu.
+	// maxRecu bounds what the agent keeps from a device that is not read.
 	maxRecu = 4 << 20
 )
 
 var (
 	errDelai  = errors.New("délai dépassé sans l'invite attendue")
 	errFermee = errors.New("session fermée par l'équipement")
-	// motifPlus : pagination (Cisco « --More-- », Juniper « ---(more)--- »).
+	// motifPlus: pagination (Cisco "--More--", Juniper "---(more)---").
 	motifPlus = regexp.MustCompile(`(?i)-- ?more ?--|---\(more[^)]*\)---`)
 )
 
-// session est le lien d'une exécution vers son équipement.
+// session is the link of an execution to its device.
 type session struct {
 	nature string // "console" | "ssh" | "telnet"
 	t      io.ReadWriteCloser
-	fin    string // fin de ligne envoyée
+	fin    string // line ending sent
 
-	cmd sync.Mutex // une commande à la fois ; protège ligne, echap, secrets
+	cmd sync.Mutex // one command at a time; protects ligne, echap, secrets
 
 	mu     sync.Mutex
 	recu   []byte
 	err    error
 	signal chan struct{}
 
-	ligne   []byte // ligne en cours, déjà nettoyée
-	echap   int    // séquence d'échappement ANSI en cours
+	ligne   []byte // current line, already cleaned
+	echap   int    // ANSI escape sequence in progress
 	secrets []string
 	ferme   sync.Once
 }
@@ -79,7 +79,7 @@ func (s *session) lire() {
 	}
 }
 
-// prendre rend ce qui est arrivé depuis le dernier appel.
+// prendre returns what has arrived since the last call.
 func (s *session) prendre() ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -97,8 +97,8 @@ func (s *session) envoyer(ligne string) error {
 	return nil
 }
 
-// envoyerSecret envoie ligne et en masque l'écho : la ligne entière, et
-// son dernier mot (le secret de « … secret X ») s'il en a l'air.
+// envoyerSecret sends ligne and masks its echo: the whole line, and its
+// last word (the secret of "… secret X") if it looks like one.
 func (s *session) envoyerSecret(ligne string) error {
 	s.garderSecret(ligne)
 	if i := strings.LastIndexAny(ligne, " \t"); i >= 0 && utf8.RuneCountInString(ligne[i+1:]) >= 4 {
@@ -112,7 +112,7 @@ func (s *session) garderSecret(v string) {
 		return
 	}
 	s.secrets = append(s.secrets, v)
-	// Le plus long d'abord : une ligne avant le mot qu'elle contient.
+	// Longest first: a line before the word it contains.
 	slices.SortFunc(s.secrets, func(a, b string) int { return len(b) - len(a) })
 }
 
@@ -123,9 +123,9 @@ func (s *session) masquer(l string) string {
 	return l
 }
 
-// ecran ajoute b à l'écran : retours chariot, NUL, séquences ANSI et
-// caractères de contrôle retirés, retour arrière appliqué à la ligne en
-// cours ; chaque ligne complète est rendue à complete.
+// ecran appends b to the screen: carriage returns, NUL, ANSI sequences
+// and control characters removed, backspace applied to the current line;
+// each complete line is passed to complete.
 func (s *session) ecran(b []byte, complete func(string)) {
 	for _, c := range b {
 		switch {
@@ -155,10 +155,10 @@ func (s *session) ecran(b []byte, complete func(string)) {
 	}
 }
 
-// lireJusque lit l'équipement jusqu'à ce qu'un des motifs reconnaisse la
-// ligne en cours (ou, à défaut, la dernière ligne non vide) après un
-// silence ; rend son rang. Les lignes lues, invite comprise, sont rendues
-// à sortie (masquées, « \n » final). La pagination est passée seule.
+// lireJusque reads the device until one of the patterns recognises the
+// current line (or, failing that, the last non-empty line) after a
+// silence; returns its rank. The lines read, prompt included, are passed
+// to sortie (masked, final "\n"). Pagination is skipped automatically.
 func (s *session) lireJusque(motifs []*regexp.Regexp, delai time.Duration, sortie func(string)) (int, error) {
 	limite := time.Now().Add(delai)
 	dernier := time.Now()
@@ -227,7 +227,7 @@ func (s *session) lireJusque(motifs []*regexp.Regexp, delai time.Duration, sorti
 	}
 }
 
-// attendre : relais_attendre_invite.
+// attendre: relais_attendre_invite.
 func (s *session) attendre(motif *regexp.Regexp, delai time.Duration, sortie func(string)) error {
 	_, err := s.lireJusque([]*regexp.Regexp{motif}, delai, sortie)
 	if errors.Is(err, errDelai) {

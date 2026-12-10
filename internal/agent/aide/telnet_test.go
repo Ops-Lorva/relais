@@ -8,9 +8,9 @@ import (
 	"time"
 )
 
-// TestTelnetOptions : seules echo et suppress-go-ahead sont acceptées ;
-// toute autre option est refusée, les sous-négociations ignorées, IAC
-// doublé dans les deux sens.
+// TestTelnetOptions: only echo and suppress-go-ahead are accepted; any
+// other option is refused, subnegotiations ignored, IAC doubled in both
+// directions.
 func TestTelnetOptions(t *testing.T) {
 	a, b := net.Pipe()
 	defer a.Close()
@@ -21,7 +21,7 @@ func TestTelnetOptions(t *testing.T) {
 			iac, will, optEcho, iac, will, optSGA, iac, do, 24, iac, do, 31, iac, will, 200, iac, do, optSGA,
 			'a', iac, iac, 'b', iac, sb, 24, 1, iac, se, iac, nop, 'c', '\r', 0, 'd',
 		})
-		// Une option déjà acceptée n'est pas réacquittée.
+		// An option already accepted is not acknowledged again.
 		b.Write([]byte{iac, will, optEcho, 'e'})
 	}()
 	var recu []byte
@@ -51,8 +51,8 @@ func TestTelnetOptions(t *testing.T) {
 	}
 }
 
-// TestTelnetSession : login puis commande à travers un serveur telnet
-// qui négocie d'abord ses options.
+// TestTelnetSession: login then command through a telnet server that
+// first negotiates its options.
 func TestTelnetSession(t *testing.T) {
 	f := &fauxEquipement{login: true, utilisateur: "admin", mdp: "mdp", enable: "en"}
 	adresse := fauxTelnet(t, f)
@@ -66,9 +66,8 @@ func TestTelnetSession(t *testing.T) {
 	}
 }
 
-// fauxTelnet sert f en telnet sur 127.0.0.1 : WILL ECHO, WILL SGA, DO
-// TTYPE, puis l'équipement (les réponses du client sont lues et
-// ignorées).
+// fauxTelnet serves f over telnet on 127.0.0.1: WILL ECHO, WILL SGA, DO
+// TTYPE, then the device (the client's answers are read and ignored).
 func fauxTelnet(t *testing.T, f *fauxEquipement) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -92,7 +91,7 @@ func fauxTelnet(t *testing.T, f *fauxEquipement) string {
 	return ln.Addr().String()
 }
 
-// serveurTelnet retire les commandes IAC reçues par le faux serveur.
+// serveurTelnet removes the IAC commands received by the fake server.
 type serveurTelnet struct {
 	c   net.Conn
 	iac int

@@ -7,9 +7,9 @@ import (
 	"time"
 )
 
-// Telnet, RFC 854 minimal : seules les options echo (RFC 857, côté
-// équipement) et suppress-go-ahead (RFC 858, des deux côtés) sont
-// acceptées ; toute autre est refusée, les sous-négociations ignorées.
+// Telnet, minimal RFC 854: only the echo (RFC 857, device side) and
+// suppress-go-ahead (RFC 858, both sides) options are accepted; any other
+// is refused, subnegotiations ignored.
 const (
 	iac  = 255
 	dont = 254
@@ -24,22 +24,22 @@ const (
 	optSGA  = 3
 )
 
-// telnet est un lien telnet : Read rend les données, sans les commandes ;
-// les réponses aux négociations partent dans l'ordre, avant les données
-// écrites ensuite.
+// telnet is a telnet link: Read returns the data, without the commands;
+// the answers to negotiations go out in order, before the data written
+// afterwards.
 type telnet struct {
 	c      net.Conn
 	envois chan envoiTelnet
 	ferme  chan struct{}
 	once   sync.Once
 
-	// Lecture (un seul lecteur).
-	etat    int  // 0 données, 1 après IAC, 2 attente d'option, 3 sous-négociation, 4 IAC en sous-négociation
-	verbe   byte // WILL, WONT, DO ou DONT en cours
+	// Reading (a single reader).
+	etat    int  // 0 data, 1 after IAC, 2 waiting for option, 3 subnegotiation, 4 IAC in subnegotiation
+	verbe   byte // WILL, WONT, DO or DONT in progress
 	apresCR bool
 	buf     []byte
-	distant map[byte]bool // options actives côté équipement (WILL accepté)
-	local   map[byte]bool // options actives de notre côté (DO accepté)
+	distant map[byte]bool // options active on the device side (WILL accepted)
+	local   map[byte]bool // options active on our side (DO accepted)
 }
 
 type envoiTelnet struct {
@@ -89,7 +89,7 @@ func (t *telnet) envoyer(b []byte, attendre bool) error {
 	}
 }
 
-// Write double IAC.
+// Write doubles IAC.
 func (t *telnet) Write(b []byte) (int, error) {
 	o := make([]byte, 0, len(b))
 	for _, c := range b {
@@ -109,7 +109,7 @@ func (t *telnet) Close() error {
 	return t.c.Close()
 }
 
-// negocier répond à IAC verbe opt.
+// negocier answers IAC verb opt.
 func (t *telnet) negocier(verbe, opt byte) {
 	repondre := func(v byte) { t.envoyer([]byte{iac, v, opt}, false) }
 	switch verbe {
@@ -195,8 +195,8 @@ func (t *telnet) Read(b []byte) (int, error) {
 	}
 }
 
-// avecPort ajoute port à adresse qui n'en a pas (IPv6 entre crochets ou
-// nue).
+// avecPort adds port to an adresse that has none (IPv6 in brackets or
+// bare).
 func avecPort(adresse, port string) string {
 	if _, _, err := net.SplitHostPort(adresse); err == nil {
 		return adresse
@@ -207,7 +207,7 @@ func avecPort(adresse, port string) string {
 	return net.JoinHostPort(adresse, port)
 }
 
-// ouvrirTelnet ouvre une session telnet vers adresse (port 23 par défaut).
+// ouvrirTelnet opens a telnet session to adresse (port 23 by default).
 func ouvrirTelnet(adresse string, delai time.Duration) (*session, error) {
 	c, err := net.DialTimeout("tcp", avecPort(adresse, "23"), delai)
 	if err != nil {

@@ -1,21 +1,21 @@
-// Package aide est la bibliothèque d'aide des scripts, côté agent :
-// sessions vers l'équipement (console par la salle du port, SSH, telnet),
-// une par exécution, dépôt des fichiers produits, et « relais-agent aide
-// <commande> » appelée par relais.sh et relais.py (docs/en/scripts.md).
+// Package aide is the scripts' helper library, on the agent side:
+// sessions to the device (console through the port's room, SSH, telnet),
+// one per execution, drop of the files produced, and "relais-agent aide
+// <command>" called by relais.sh and relais.py (docs/en/scripts.md).
 //
-// Fichiers : aide.go (commande « relais-agent aide », côté script),
-// sessions.go (service de l'agent, opérations aide.*), invite.go (lecture
-// jusqu'à l'invite, pagination), login.go (identification), console.go,
-// ssh.go, telnet.go, depot.go.
+// Files: aide.go ("relais-agent aide" command, script side), sessions.go
+// (agent service, aide.* operations), invite.go (reading up to the
+// prompt, pagination), login.go (identification), console.go, ssh.go,
+// telnet.go, depot.go.
 //
-// Trames de la socket de l'agent (une ligne JSON chacune), après la
-// présentation {"op":"aide.<commande>","id":…,"jeton":…,"aide":{…}} :
+// Frames of the agent's socket (one JSON line each), after the
+// introduction {"op":"aide.<commande>","id":…,"jeton":…,"aide":{…}}:
 //
-//	script → agent  {"d":"<base64>"}…, puis {"fin":true}   (deposer seulement)
-//	agent → script  {"d":"<base64>"}… (sortie standard), puis
+//	script → agent  {"d":"<base64>"}…, then {"fin":true}   (deposer only)
+//	agent → script  {"d":"<base64>"}… (standard output), then
 //	                {"fin":true,"code":N,"erreur":"…"}
 //
-// Une présentation refusée reçoit {"erreur":"…"} sans « fin ».
+// A refused introduction receives {"erreur":"…"} without "fin".
 package aide
 
 import (
@@ -35,47 +35,47 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Commandes de « relais-agent aide » (docs/en/scripts.md).
+// Commands of "relais-agent aide" (docs/en/scripts.md).
 var Commandes = []string{"connect", "envoyer", "envoyer-secret", "attendre-invite", "console-login", "break", "deposer", "ip-vers", "fin"}
 
-// Codes de sortie de « relais-agent aide » (docs/en/scripts.md).
+// Exit codes of "relais-agent aide" (docs/en/scripts.md).
 const (
 	CodeOK      = 0
-	CodeEchec   = 1 // délai dépassé, identifiant refusé, connexion impossible
+	CodeEchec   = 1 // timeout exceeded, credential refused, connection impossible
 	CodeUsage   = 2
-	CodeJeton   = 3 // jeton refusé ou exécution finie
+	CodeJeton   = 3 // token refused or execution finished
 	PrefixeOp   = "aide."
-	IDDefaut    = "acces" // identifiant de console-login sans argument
-	DelaiDefaut = 60      // secondes, attendre-invite
+	IDDefaut    = "acces" // console-login identifier without argument
+	DelaiDefaut = 60      // seconds, attendre-invite
 )
 
-// Variables d'environnement lues par la commande.
+// Environment variables read by the command.
 const (
 	envSocket    = "RELAIS_SOCKET"
 	envJeton     = "RELAIS_JETON"
 	envExecution = "RELAIS_EXECUTION"
 )
 
-// Champs d'un identifiant, RELAIS_<ID>_<CHAMP> (agentproto).
+// Fields of a credential, RELAIS_<ID>_<CHAMP> (agentproto).
 var champsIdentite = []string{"USER", "PASS", "ENABLE", "CLE_SSH"}
 
-// Requete est le corps d'une opération aide.* : arguments de la commande,
-// et ce qui ne passe jamais en argument (secret, identifiant).
+// Requete is the body of an aide.* operation: the command's arguments,
+// and what never goes as an argument (secret, credential).
 type Requete struct {
 	Args []string `json:"args,omitempty"`
-	// Secret : ligne d'envoyer-secret, lue sur l'entrée standard.
+	// Secret: line of envoyer-secret, read from standard input.
 	Secret string `json:"secret,omitempty"`
-	// Identite : champs non vides de RELAIS_<ID>_* (connect,
-	// console-login), lus dans l'environnement du script.
+	// Identite: non-empty fields of RELAIS_<ID>_* (connect, console-login),
+	// read from the script's environment.
 	Identite map[string]string `json:"identite,omitempty"`
-	// Taille : deposer, taille annoncée du fichier.
+	// Taille: deposer, announced size of the file.
 	Taille int64 `json:"taille,omitempty"`
-	// Type : deposer --type, configuration (agentproto.TypeDepot*).
+	// Type: deposer --type, configuration (agentproto.TypeDepot*).
 	Type string `json:"type,omitempty"`
 }
 
-// Trame est une ligne de la socket : présentation (Op, ID, Jeton, Aide),
-// bloc de données (D), fin (Fin, Code, Erreur).
+// Trame is a line of the socket: introduction (Op, ID, Jeton, Aide), data
+// block (D), end (Fin, Code, Erreur).
 type Trame struct {
 	Op     string   `json:"op,omitempty"`
 	ID     string   `json:"id,omitempty"`
@@ -87,10 +87,10 @@ type Trame struct {
 	Erreur string   `json:"erreur,omitempty"`
 }
 
-// tailleBloc : taille des blocs de deposer.
+// tailleBloc: size of deposer's blocks.
 const tailleBloc = 512 << 10
 
-// LireTrame lit une ligne JSON de r (4 Mio au plus).
+// LireTrame reads a JSON line from r (4 MiB at most).
 func LireTrame(r *bufio.Reader, v any) error {
 	var b []byte
 	for {
@@ -110,7 +110,7 @@ func LireTrame(r *bufio.Reader, v any) error {
 
 var motifID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,31}$`)
 
-// identite lit RELAIS_<ID>_* dans l'environnement.
+// identite reads RELAIS_<ID>_* from the environment.
 func identite(id string) map[string]string {
 	m := map[string]string{}
 	for _, c := range champsIdentite {
@@ -121,16 +121,16 @@ func identite(id string) map[string]string {
 	return m
 }
 
-// usage rend l'erreur d'usage de la commande.
+// usage returns the command's usage error.
 func usage(sortie io.Writer, format string, a ...any) int {
 	fmt.Fprintf(sortie, "relais-agent aide : "+format+"\n", a...)
 	return CodeUsage
 }
 
-// Commande exécute « relais-agent aide <args> » pour le script en cours :
-// joint l'agent par $RELAIS_SOCKET avec $RELAIS_JETON, écrit sur sortie
-// ce que l'agent rend et sur erreurs ses messages. Rend le code de sortie
-// de docs/en/scripts.md.
+// Commande runs "relais-agent aide <args>" for the current script:
+// reaches the agent through $RELAIS_SOCKET with $RELAIS_JETON, writes to
+// sortie what the agent returns and to erreurs its messages. Returns the
+// exit code from docs/en/scripts.md.
 func Commande(args []string, entree io.Reader, sortie, erreurs io.Writer) int {
 	if len(args) == 0 {
 		return usage(erreurs, "commande attendue (%s)", strings.Join(Commandes, ", "))

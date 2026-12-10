@@ -19,50 +19,49 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Dépôts des fichiers produits par les scripts (relais_deposer) : reçus
-// par la socket, gardés dans l'état de l'agent
-// (DossierDepots/<exécution>/<nom>) le temps de les déposer au hub (POST
-// /agent/v1/depots). Ce sont souvent des configurations d'équipement
-// (empreintes de mots de passe, communautés SNMP) : accepté par le hub,
-// un dépôt est supprimé aussitôt ; refusé, il est rangé dans .refuses/
-// pour le diagnostic sur place et supprimé après GardeDepotRefuse. Hors
-// ligne, il est gardé sans limite d'âge et déposé à la reprise : une
-// sauvegarde non remontée n'est jamais perdue. Personne ne relit ces
-// fichiers sur le boîtier (ni page locale ni menu, qui montrent les
-// dépôts TFTP) ; le hub, qui écarte lui-même un doublon (même nom, autre
-// contenu : 409), en est la seule trace. purger retire aussi les
-// .envoyes/ des versions précédentes et les dossiers d'exécution vides.
+// Drops of the files produced by scripts (relais_deposer): received
+// through the socket, kept in the agent's state
+// (DossierDepots/<execution>/<name>) for as long as it takes to drop them
+// at the hub (POST /agent/v1/depots). They are often device
+// configurations (password hashes, SNMP communities): once accepted by
+// the hub, a drop is deleted at once; refused, it is filed in .refuses/
+// for on-site diagnosis and deleted after GardeDepotRefuse. Offline, it
+// is kept with no age limit and dropped on resumption: a backup not
+// uploaded is never lost. Nobody rereads these files on the box (neither
+// local page nor menu, which show the TFTP drops); the hub, which itself
+// discards a duplicate (same name, other content: 409), is their only
+// trace. purger also removes the .envoyes/ of previous versions and the
+// empty execution folders.
 const (
 	DossierDepots      = "depots-executions"
-	dossierEnvoyes     = ".envoyes" // versions précédentes, purgé
+	dossierEnvoyes     = ".envoyes" // previous versions, purged
 	dossierRefuses     = ".refuses"
 	fichierDestination = ".destination"
 	prefixeRecu        = ".recu-"
-	prefixeType        = ".type-" // .type-<nom> : type d'un dépôt typé
+	prefixeType        = ".type-" // .type-<nom>: type of a typed drop
 )
 
-// TailleMax d'un dépôt (agentproto.TailleMaxDepot) ; variable pour les
+// TailleMax of a drop (agentproto.TailleMaxDepot); variable for the
 // tests.
 var TailleMax int64 = agentproto.TailleMaxDepot
 
-// periodeReprise : intervalle des tentatives de dépôt en attente.
+// periodeReprise: interval between attempts at the pending drops.
 var periodeReprise = time.Minute
 
-// periodePurge : intervalle des purges (purger), lancées aussi au
-// démarrage.
+// periodePurge: interval between purges (purger), also run at startup.
 var periodePurge = time.Hour
 
-// GardeDepotRefuse : durée de garde d'un dépôt refusé par le hub, ou d'une
-// réception interrompue, comptée depuis le refus.
+// GardeDepotRefuse: retention of a drop refused by the hub, or of an
+// interrupted reception, counted from the refusal.
 const GardeDepotRefuse = 24 * time.Hour
 
-// errHorsLigne : hub injoignable ou en erreur, dépôt à reprendre.
+// errHorsLigne: hub unreachable or in error, drop to retry.
 var errHorsLigne = errors.New("hub injoignable")
 
-// errRefus : le hub a répondu non, recommencer ne changerait rien.
+// errRefus: the hub said no, retrying would change nothing.
 var errRefus = errors.New("dépôt refusé par le hub")
 
-// ValiderNom : nom d'un fichier déposé, sans chemin ni point initial.
+// ValiderNom: name of a dropped file, without a path or a leading dot.
 func ValiderNom(nom string) error {
 	switch {
 	case nom == "", len(nom) > 255, !utf8.ValidString(nom):
@@ -78,9 +77,9 @@ func ValiderNom(nom string) error {
 	return nil
 }
 
-// Brancher donne au service le hub où déposer : client HTTP, base
-// /agent/v1 rendue par url à chaque dépôt, jeton du boîtier ; les dépôts
-// en attente partent aussitôt.
+// Brancher gives the service the hub to drop to: HTTP client, /agent/v1
+// base returned by url at each drop, box token; the pending drops go out
+// at once.
 func (s *Service) Brancher(client *http.Client, url func() string, jeton string) {
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Minute}
@@ -91,8 +90,8 @@ func (s *Service) Brancher(client *http.Client, url func() string, jeton string)
 	go s.reprendre()
 }
 
-// Surveiller reprend les dépôts en attente et purge ce qui ne doit plus
-// rester (purger), dès le démarrage, jusqu'à la fin de ctx.
+// Surveiller retries the pending drops and purges what must no longer
+// stay (purger), from startup, until the end of ctx.
 func (s *Service) Surveiller(ctx context.Context) {
 	s.purger(time.Now())
 	t := time.NewTicker(periodeReprise)
@@ -111,10 +110,10 @@ func (s *Service) Surveiller(ctx context.Context) {
 	}
 }
 
-// deposer reçoit le fichier nom de x (blocs sur r), le garde et le
-// dépose au hub ; typ (facultatif) en fait une configuration
-// (agentproto.EnteteTypeDepot), gardé à côté du fichier. Hors ligne :
-// gardé, note rendue.
+// deposer receives file nom of x (blocks on r), keeps it and drops it at
+// the hub; typ (optional) makes it a configuration
+// (agentproto.EnteteTypeDepot), kept next to the file. Offline: kept,
+// note returned.
 func (s *Service) deposer(x Execution, nom, typ string, taille int64, r *bufio.Reader) (string, error) {
 	if err := ValiderNom(nom); err != nil {
 		return "", &echec{CodeUsage, fmt.Errorf("deposer : %w", err)}
@@ -142,12 +141,12 @@ func (s *Service) deposer(x Execution, nom, typ string, taille int64, r *bufio.R
 		err = os.WriteFile(filepath.Join(dir, prefixeType+nom), []byte(typ), 0o600)
 	}
 	if err != nil {
-		// Rien de reçu à moitié ne reste sur la carte.
+		// Nothing half received stays on the card.
 		os.Remove(recu)
 		os.Remove(filepath.Join(dir, prefixeType+nom))
 		return "", fmt.Errorf("deposer %s : %w", nom, err)
 	}
-	// Renommé sous le verrou : une reprise ne le dépose pas en même temps.
+	// Renamed under the lock: a retry does not drop it at the same time.
 	s.depots.Lock()
 	if err = os.Rename(recu, filepath.Join(dir, nom)); err == nil {
 		err = s.envoyerDepot(x.ID, nom)
@@ -163,9 +162,9 @@ func (s *Service) deposer(x Execution, nom, typ string, taille int64, r *bufio.R
 	return fmt.Sprintf("relais-agent aide : deposer : hub injoignable, %s gardé sur le boîtier et déposé à la reprise", nom), nil
 }
 
-// preparer crée le dossier de l'exécution, sa destination et le fichier
-// de réception recu, sous s.depots : une purge ne retire pas le dossier
-// entre-temps.
+// preparer creates the execution's folder, its destination and the
+// reception file recu, under s.depots: a purge does not remove the folder
+// in the meantime.
 func (s *Service) preparer(dir, nom, destination, recu string) (*os.File, error) {
 	s.depots.Lock()
 	defer s.depots.Unlock()
@@ -186,7 +185,7 @@ func (s *Service) preparer(dir, nom, destination, recu string) (*os.File, error)
 	return os.OpenFile(recu, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 }
 
-// recevoir copie les blocs de r dans w jusqu'à la fin, TailleMax au plus.
+// recevoir copies the blocks of r into w until the end, TailleMax at most.
 func recevoir(r *bufio.Reader, w io.Writer) (int64, error) {
 	var n int64
 	for {
@@ -207,8 +206,7 @@ func recevoir(r *bufio.Reader, w io.Writer) (int64, error) {
 	}
 }
 
-// reprendre dépose les fichiers en attente ; s'arrête au premier hub
-// injoignable.
+// reprendre drops the pending files; stops at the first unreachable hub.
 func (s *Service) reprendre() {
 	s.depots.Lock()
 	defer s.depots.Unlock()
@@ -234,7 +232,7 @@ func (s *Service) reprendre() {
 	}
 }
 
-// envoyerDepot dépose DossierDepots/id/nom au hub ; s.depots tenu.
+// envoyerDepot drops DossierDepots/id/nom at the hub; s.depots held.
 func (s *Service) envoyerDepot(id, nom string) error {
 	s.mu.Lock()
 	h := s.hub
@@ -294,7 +292,7 @@ func (s *Service) envoyerDepot(id, nom string) error {
 	res.Body.Close()
 	switch {
 	case res.StatusCode == http.StatusCreated:
-		// Au hub : plus rien à garder sur le boîtier.
+		// At the hub: nothing left to keep on the box.
 		for _, p := range []string{chemin, filepath.Join(dir, prefixeType+nom)} {
 			if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 				journaliser("dépôt %s/%s : %v", id, nom, err)
@@ -305,8 +303,8 @@ func (s *Service) envoyerDepot(id, nom string) error {
 	case res.StatusCode >= 500:
 		return fmt.Errorf("%w : réponse %d", errHorsLigne, res.StatusCode)
 	}
-	// 400, 401, 404, 409, 413 : définitif. Gardé GardeDepotRefuse depuis
-	// le refus, pour le diagnostic sur place.
+	// 400, 401, 404, 409, 413: final. Kept for GardeDepotRefuse from the
+	// refusal, for on-site diagnosis.
 	err = os.MkdirAll(filepath.Join(dir, dossierRefuses), 0o700)
 	if err == nil {
 		err = os.Rename(chemin, filepath.Join(dir, dossierRefuses, nom))
