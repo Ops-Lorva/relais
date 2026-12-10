@@ -932,9 +932,24 @@ afficher_etat() {
 	fi
 }
 
+# refuser_hote_lite: a host carrying the lite agent (relais-agent-lite, or
+# installation.json written by install-lite.sh) already has another job;
+# this script would take over its network, firewall, SSH server, APT and
+# sudo settings. Stops before any step, uninstall included.
+refuser_hote_lite() {
+	case "$(dpkg-query -W -f='${Status}' relais-agent-lite 2>/dev/null || true)" in
+	"" | *" not-installed" | *" config-files") ;;
+	*) die "relais-agent-lite est installé : cet hôte a déjà un autre rôle, install.sh n'y touche pas (install-lite.sh, docs/en/lite-install.md)" ;;
+	esac
+	if [ -f "$INSTALLATION" ] && grep -Eq '"mode"[[:space:]]*:[[:space:]]*"lite"' "$INSTALLATION"; then
+		die "$INSTALLATION indique le mode lite : cet hôte a déjà un autre rôle, install.sh n'y touche pas (install-lite.sh, docs/en/lite-install.md)"
+	fi
+}
+
 main() {
 	lire_options "$@"
 	[ "$(id -u)" = 0 ] || die "à lancer en root (sudo)"
+	refuser_hote_lite
 	trap nettoyer EXIT
 	trap 'exit 130' INT TERM HUP
 	TMP=$(mktemp -d) || die "mktemp -d impossible"
