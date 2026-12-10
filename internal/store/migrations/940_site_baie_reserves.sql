@@ -1,6 +1,6 @@
--- Espaces réservés d'une baie : des unités prises par autre chose que nos
--- équipements (matériel d'un tiers, place gardée). position_u est l'unité
--- du bas, hauteur_u le nombre d'unités. Retrait par retire_le.
+-- Reserved spaces of a rack: units taken by something other than our
+-- devices (third-party hardware, kept space). position_u is the bottom
+-- unit, hauteur_u the number of units. Removal through retire_le.
 CREATE TABLE site_baie_reserves (
 	id         INTEGER PRIMARY KEY,
 	baie_id    INTEGER NOT NULL REFERENCES site_baies (id),

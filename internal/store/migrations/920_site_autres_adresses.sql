@@ -1,4 +1,4 @@
--- Un équipement présent dans plusieurs réseaux (routeur, switch géré sur
--- deux VLAN) n'a qu'une fiche : ses adresses en plus de la première,
--- séparées par une espace.
+-- A device present in several networks (router, managed switch on
+-- two VLANs) has only one sheet: its addresses in addition to the first,
+-- separated by a space.
 ALTER TABLE site_equipements ADD COLUMN autres_adresses TEXT NOT NULL DEFAULT '';

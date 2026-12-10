@@ -1,6 +1,6 @@
--- Adresses réservées d'un réseau d'un site, avec un libellé. Libérer une
--- adresse la retire (retire_le) ; une adresse n'a qu'une réservation en
--- cours par réseau.
+-- Reserved addresses of a site's network, with a label. Releasing an
+-- address removes it (retire_le); an address has only one current
+-- reservation per network.
 CREATE TABLE site_reservations (
 	id        INTEGER PRIMARY KEY,
 	reseau_id INTEGER NOT NULL REFERENCES site_reseaux (id),

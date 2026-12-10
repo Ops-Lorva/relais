@@ -1,10 +1,10 @@
--- Refonte 0.7 : Relais ne tient plus d'inventaire du matériel du client.
--- Les tables de l'inventaire (jalons 5 et 6) sont archivées sous un autre
--- nom, sans perdre une ligne ; plus aucun code n'y lit ni n'y écrit, sauf
--- les redirections des anciennes adresses /equipment… (internal/anciennes),
--- qui lisent archive_equipements. Les clés étrangères qui les visent
--- (operations.equipement_id, archive_configs.equipement_id, et celles des
--- tables archivées entre elles) suivent le renommage. Aucune suppression.
+-- 0.7 redesign: Relais no longer keeps an inventory of the customer's hardware.
+-- The inventory tables (milestones 5 and 6) are archived under another
+-- name, without losing a row; no code reads or writes them any more, except
+-- the redirects of the old /equipment… addresses (internal/anciennes),
+-- which read archive_equipements. The foreign keys that target them
+-- (operations.equipement_id, archive_configs.equipement_id, and those of the
+-- archived tables among themselves) follow the renaming. No deletion.
 ALTER TABLE equipement_connexions RENAME TO archive_equipement_connexions;
 ALTER TABLE candidats RENAME TO archive_candidats;
 ALTER TABLE equipement_interfaces RENAME TO archive_equipement_interfaces;

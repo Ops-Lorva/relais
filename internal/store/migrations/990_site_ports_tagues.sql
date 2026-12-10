@@ -1,3 +1,3 @@
--- Réseaux tagués d'un port, en plus de son réseau (natif) : les
--- identifiants de site_reseaux, séparés par des virgules, dans l'ordre.
+-- Tagged networks of a port, in addition to its (native) network: the
+-- identifiers of site_reseaux, comma-separated, in order.
 ALTER TABLE site_ports ADD COLUMN reseaux_tagues TEXT NOT NULL DEFAULT '';

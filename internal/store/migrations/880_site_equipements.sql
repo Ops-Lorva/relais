@@ -1,8 +1,8 @@
--- Équipements d'un site, saisis à la main : fiche générique (type,
--- marque, modèle, numéro de série, adresses IP et MAC, nombre de ports, identifiant
--- du coffre) et, par port, son libellé, son réseau et ce qui y est
--- branché : le port d'un autre équipement du site (lien tenu des deux
--- côtés) ou un texte libre. Retrait par retire_le.
+-- Devices of a site, entered by hand: generic sheet (type,
+-- brand, model, serial number, IP and MAC addresses, number of ports, vault
+-- credential) and, per port, its label, its network and what is
+-- connected to it: another site device's port (link kept on both
+-- sides) or free text. Removal through retire_le.
 CREATE TABLE site_equipements (
 	id             INTEGER PRIMARY KEY,
 	site_id        INTEGER NOT NULL REFERENCES sites (id),
@@ -22,9 +22,9 @@ CREATE TABLE site_equipements (
 );
 CREATE INDEX site_equipements_site ON site_equipements (site_id);
 
--- Un port a une face, « avant » ; un panneau de brassage en a deux,
--- « avant » (vers le switch) et « arriere » (vers la prise ou l'équipement
--- au bout). Libellé et réseau du port sont portés par la face avant.
+-- A port has one side, "avant"; a patch panel has two,
+-- "avant" (towards the switch) and "arriere" (towards the socket or the device
+-- at the end). The port's label and network are carried by the front side.
 CREATE TABLE site_ports (
 	equipement_id      INTEGER NOT NULL REFERENCES site_equipements (id),
 	numero             INTEGER NOT NULL CHECK (numero BETWEEN 1 AND 128),

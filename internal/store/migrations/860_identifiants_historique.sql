@@ -1,6 +1,6 @@
--- Anciennes valeurs d'un identifiant : chaque valeur remplacée ou effacée
--- y est gardée scellée (chiffrement.Trousseau), avec la date et l'auteur
--- du changement. Rien n'en est jamais retiré.
+-- Old values of a credential: each replaced or cleared value
+-- is kept there sealed (chiffrement.Trousseau), with the date and the author
+-- of the change. Nothing is ever removed from it.
 CREATE TABLE identifiants_historique (
 	id               INTEGER PRIMARY KEY,
 	identifiant_id   INTEGER NOT NULL REFERENCES identifiants (id),

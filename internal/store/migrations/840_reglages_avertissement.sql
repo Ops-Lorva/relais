@@ -1,5 +1,5 @@
--- Avertissement non bloquant des réglages appliqués (NTP absent), tenu à
--- part de reglages_erreur : il ne retient plus « prêt à partir ».
+-- Non-blocking warning of the applied settings (NTP missing), kept
+-- apart from reglages_erreur: it no longer holds back "prêt à partir".
 
 ALTER TABLE boitiers ADD COLUMN reglages_avertissement TEXT;
 

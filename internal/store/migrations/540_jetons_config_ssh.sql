@@ -1,7 +1,7 @@
--- Jetons personnels du fichier de config SSH (GET /ssh-config) : ils ne
--- servent qu'à lire ce fichier. hash : store.HashJeton du jeton, montré
--- une seule fois. Un nouveau jeton révoque le précédent ; une ligne
--- révoquée reste. utilise_le : dernier téléchargement.
+-- Personal tokens of the SSH config file (GET /ssh-config): they only
+-- serve to read this file. hash: store.HashJeton of the token, shown
+-- only once. A new token revokes the previous one; a revoked
+-- row stays. utilise_le: last download.
 CREATE TABLE jetons_config_ssh (
 	id             INTEGER PRIMARY KEY,
 	utilisateur_id INTEGER NOT NULL REFERENCES utilisateurs (id),

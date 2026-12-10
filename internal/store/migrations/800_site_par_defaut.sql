@@ -1,16 +1,16 @@
--- Site par défaut (« Bureau ») : les boîtiers au bureau, pas encore chez
--- un client. Un seul par hub ; il se renomme, ne se supprime pas et son
--- marqueur ne se déplace pas (déclencheurs plus bas). Tout boîtier appairé
--- sans site choisi y arrive ; tout technicien le voit et y agit (vue
--- sites_visibles), sans droit accordé un par un.
+-- Default site ("Bureau"): the boxes at the office, not yet at
+-- a customer's. Only one per hub; it can be renamed, cannot be deleted and its
+-- marker does not move (triggers further down). Any box paired
+-- without a chosen site arrives there; every technician sees it and acts there (view
+-- sites_visibles), without a right granted one by one.
 --
--- Hub déjà installé (au moins un compte) : le site est créé ici, au nom
--- tiré de la langue du premier admin ; un nom déjà pris par un site
--- existant n'est pas détourné, le site par défaut prend le premier nom
--- libre (« Bureau 2 »…). Un hub neuf le reçoit à l'installation
--- (store.CreerSiteParDefaut). Les boîtiers en service sans site y sont
--- rangés, historique boitier_sites tenu ; un boîtier révoqué garde son
--- site d'alors. Aucune ligne supprimée.
+-- Hub already installed (at least one account): the site is created here, with the name
+-- drawn from the first admin's language; a name already taken by an
+-- existing site is not hijacked, the default site takes the first free
+-- name ("Bureau 2"…). A fresh hub receives it at installation
+-- (store.CreerSiteParDefaut). The boxes in service without a site are
+-- filed there, boitier_sites history kept; a revoked box keeps its
+-- site of the time. No row deleted.
 
 ALTER TABLE sites ADD COLUMN par_defaut INTEGER NOT NULL DEFAULT 0 CHECK (par_defaut IN (0, 1));
 CREATE UNIQUE INDEX sites_un_par_defaut ON sites (par_defaut) WHERE par_defaut = 1;
@@ -27,8 +27,8 @@ WHERE EXISTS (SELECT 1 FROM utilisateurs)
 	AND NOT EXISTS (SELECT 1 FROM sites s WHERE s.nom = c.nom COLLATE NOCASE)
 ORDER BY c.i LIMIT 1;
 
--- Boîtiers en service sans site : la ligne d'historique ouverte se ferme,
--- une ligne au site par défaut s'ouvre, à la date de sa création.
+-- Boxes in service without a site: the open history row closes,
+-- a row at the default site opens, at the date of its creation.
 UPDATE boitier_sites SET au = (SELECT cree_le FROM sites WHERE par_defaut = 1)
 WHERE au IS NULL AND EXISTS (SELECT 1 FROM sites WHERE par_defaut = 1)
 	AND boitier_id IN (SELECT id FROM boitiers WHERE site_id IS NULL AND revoque_le IS NULL);
@@ -48,10 +48,10 @@ BEGIN
 	SELECT RAISE(ABORT, 'site par défaut : marqueur fixe');
 END;
 
--- Sites que voit (et où agit) un compte limité : ses sites ouverts
--- (droits directs et groupes) et le site par défaut. Les lecteurs des
--- droits d'un compte lisent SELECT DISTINCT site_id … WHERE
--- utilisateur_id = ? ; sites_ouverts reste la liste des droits accordés.
+-- Sites a limited account sees (and acts on): its open sites
+-- (direct rights and groups) and the default site. The readers of an
+-- account's rights read SELECT DISTINCT site_id … WHERE
+-- utilisateur_id = ?; sites_ouverts stays the list of granted rights.
 CREATE VIEW sites_visibles (utilisateur_id, site_id) AS
 	SELECT utilisateur_id, site_id FROM sites_ouverts
 	UNION

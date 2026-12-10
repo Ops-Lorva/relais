@@ -1,8 +1,8 @@
--- Une seule capture gardée par exécution d'outil et par boîtier : deux
--- dépôts concurrents d'une même exécution ne passent plus tous les deux
--- (le second est refusé en 409). Les doublons éventuels déjà en base sont
--- gardés, leur outil_id suffixé de « #doublon-<id> » : aucune ligne
--- retirée.
+-- A single capture kept per tool execution and per box: two
+-- concurrent drops of the same execution no longer both go through
+-- (the second is refused with 409). Any duplicates already in the database are
+-- kept, their outil_id suffixed with "#doublon-<id>": no row
+-- removed.
 UPDATE captures SET outil_id = outil_id || '#doublon-' || id
 	WHERE outil_id IS NOT NULL
 	AND id NOT IN (SELECT MIN(id) FROM captures WHERE outil_id IS NOT NULL GROUP BY outil_id, boitier_id);

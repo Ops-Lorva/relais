@@ -1,11 +1,11 @@
--- Refonte 0.7 : un identifiant appartient toujours à un site ; la portée
--- « global » disparaît. Chaque global non retiré est copié dans chaque site
--- qui l'a employé (exécutions et opérations, site de l'époque), valeurs
--- scellées recopiées telles quelles (scellées sans donnée associée) ;
--- copie_de garde l'original. Les opérations en attente qui le visaient
--- pointent vers la copie de leur site. Tous les globaux reçoivent
--- archive_le : plus proposés nulle part, jamais supprimés. Un global jamais
--- employé n'est copié nulle part : il attend que l'admin le range dans un
+-- 0.7 redesign: a credential always belongs to a site; the "global"
+-- scope disappears. Each non-removed global is copied into each site
+-- that used it (executions and operations, site of the time), sealed
+-- values copied as they are (sealed without associated data);
+-- copie_de keeps the original. The pending operations that targeted it
+-- point to their site's copy. All the globals receive
+-- archive_le: no longer offered anywhere, never deleted. A global never
+-- used is copied nowhere: it waits for the admin to file it in a
 -- site (internal/identifiants, ranger.go).
 
 ALTER TABLE identifiants ADD COLUMN copie_de INTEGER REFERENCES identifiants (id);

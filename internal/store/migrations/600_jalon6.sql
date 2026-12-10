@@ -1,15 +1,15 @@
--- Sixième jalon : équipements, configurations, stockage de l'équipement
--- distant, opérations préparées. Migration additive : aucune table
--- recréée, aucune ligne retirée ; la table equipements du premier jalon
--- garde ses colonnes et ses lignes. Plages réservées aux tâches du
--- jalon : 610–619 (T1, équipements), 620–624 (T2, configurations),
--- 625–629 (T3, stockage), 630–634 (T4, opérations).
+-- Sixth milestone: devices, configurations, storage of the remote
+-- device, prepared operations. Additive migration: no table
+-- recreated, no row removed; the equipements table of the first milestone
+-- keeps its columns and its rows. Ranges reserved for the tasks of the
+-- milestone: 610–619 (T1, devices), 620–624 (T2, configurations),
+-- 625–629 (T3, storage), 630–634 (T4, operations).
 
--- Équipements : un numéro de série = une ligne (serie reste UNIQUE NOT
--- NULL). famille (manifeste.FamillesConnues, déduite de @equipement),
--- plateforme, rommon, mode (install | bundle) : lus sur l'équipement.
--- candidat = 1 : ligne posée sans lecture de l'équipement ; jamais une
--- connexion déclarée (coffre, docs/scripts.md).
+-- Devices: one serial number = one row (serie stays UNIQUE NOT
+-- NULL). famille (manifeste.FamillesConnues, deduced from @equipement),
+-- plateforme, rommon, mode (install | bundle): read on the device.
+-- candidat = 1: row set without reading the device; never a
+-- declared connection (vault, docs/scripts.md).
 ALTER TABLE equipements ADD COLUMN famille TEXT;
 ALTER TABLE equipements ADD COLUMN plateforme TEXT;
 ALTER TABLE equipements ADD COLUMN rommon TEXT;
@@ -19,13 +19,13 @@ ALTER TABLE equipements ADD COLUMN candidat INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX equipements_site ON equipements (site_id);
 CREATE INDEX equipements_boitier ON equipements (boitier_id);
 
--- Moyens de joindre un équipement : port console d'un boîtier, ou adresse
--- en SSH ou telnet. source : console | cdp | lldp | scan | manuel | script.
--- declaree = 1 seulement pour une connexion ajoutée par un humain ou
--- rattachée par le numéro de série lu sur une console du boîtier :
--- la découverte seule (scan, CDP/LLDP) ne déclare rien (décision du
--- 04/12). Seules les connexions déclarées reçoivent un identifiant du
--- coffre hors admin.
+-- Ways to reach a device: a box's console port, or an address
+-- over SSH or telnet. source: console | cdp | lldp | scan | manuel | script.
+-- declaree = 1 only for a connection added by a human or
+-- attached through the serial number read on a console of the box:
+-- discovery alone (scan, CDP/LLDP) declares nothing (decision of
+-- 04/12). Only declared connections receive a credential from the
+-- vault outside admin.
 CREATE TABLE equipement_connexions (
 	equipement_id INTEGER NOT NULL REFERENCES equipements (id),
 	type          TEXT NOT NULL CHECK (type IN ('console', 'ssh', 'telnet')),
@@ -39,9 +39,9 @@ CREATE TABLE equipement_connexions (
 CREATE UNIQUE INDEX equipement_connexions_cle ON equipement_connexions (equipement_id, type, IFNULL(port_id, ''), IFNULL(adresse, ''));
 CREATE INDEX equipement_connexions_boitier ON equipement_connexions (boitier_id);
 
--- Candidats « à identifier » : hôtes du scan (ports 22/23, fabricant par
--- l'OUI, bannière), voisins CDP/LLDP, ajouts manuels. equipement_id :
--- rattaché dès qu'une connexion lit sa série. Retrait par retire_le.
+-- "À identifier" candidates: scan hosts (ports 22/23, vendor through
+-- the OUI, banner), CDP/LLDP neighbours, manual additions. equipement_id:
+-- attached as soon as a connection reads its serial. Removal through retire_le.
 CREATE TABLE candidats (
 	id            INTEGER PRIMARY KEY,
 	site_id       INTEGER REFERENCES sites (id),
@@ -54,14 +54,14 @@ CREATE TABLE candidats (
 	source        TEXT NOT NULL CHECK (source IN ('scan', 'cdp', 'lldp', 'manuel')),
 	vu_le         INTEGER,
 	equipement_id INTEGER REFERENCES equipements (id),
-	ajoute_par    INTEGER,                  -- utilisateur (manuel)
+	ajoute_par    INTEGER,                  -- user (manual)
 	retire_le     INTEGER
 );
 CREATE INDEX candidats_site ON candidats (site_id, adresse);
 
--- Instantanés lus sur l'équipement (@interface, @vlan, @voisin,
--- @stockage, @fichier) : la lecture la plus récente (lu_le) fait foi, les
--- anciennes restent.
+-- Snapshots read on the device (@interface, @vlan, @voisin,
+-- @stockage, @fichier): the most recent read (lu_le) is authoritative, the
+-- old ones stay.
 CREATE TABLE equipement_interfaces (
 	equipement_id INTEGER NOT NULL REFERENCES equipements (id),
 	nom           TEXT NOT NULL,
@@ -113,11 +113,11 @@ CREATE TABLE equipement_fichiers (
 );
 CREATE INDEX equipement_fichiers_lu ON equipement_fichiers (equipement_id, lu_le);
 
--- Configurations : une version par dépôt typé (running, startup, autre),
--- chiffrée au repos (chemin relatif à RELAIS_DATA_DIR). serie et site_id :
--- ceux de l'époque. Identique à la précédente (sha256) : pas de nouvelle
--- ligne, revue_le avancé. origine : script (relais_deposer --type) ou
--- tftp (dépôt TFTP remonté) ; a_classer = 1 : équipement non trouvé.
+-- Configurations: one version per typed drop (running, startup, other),
+-- encrypted at rest (chemin relative to RELAIS_DATA_DIR). serie and site_id:
+-- those of the time. Identical to the previous one (sha256): no new
+-- row, revue_le moved forward. origine: script (relais_deposer --type) or
+-- tftp (reported TFTP drop); a_classer = 1: device not found.
 CREATE TABLE configs (
 	id            INTEGER PRIMARY KEY,
 	equipement_id INTEGER REFERENCES equipements (id),
@@ -138,9 +138,9 @@ CREATE TABLE configs (
 CREATE INDEX configs_equipement ON configs (equipement_id, recue_le);
 CREATE INDEX configs_a_classer ON configs (a_classer) WHERE a_classer = 1;
 
--- Opérations préparées (décision 6) : gardées sur le boîtier jusqu'à
--- jusqua, lancées par le client ; identifiant_id est lu au lancement
--- seulement, jamais envoyé avec l'opération. params : JSON sans secret.
+-- Prepared operations (decision 6): kept on the box until
+-- jusqua, launched by the customer; identifiant_id is read at launch
+-- only, never sent with the operation. params: JSON without a secret.
 CREATE TABLE operations (
 	id             INTEGER PRIMARY KEY,
 	boitier_id     INTEGER NOT NULL REFERENCES boitiers (id),
@@ -153,7 +153,7 @@ CREATE TABLE operations (
 	liberer_flash  INTEGER NOT NULL DEFAULT 0,
 	fichier_id     INTEGER REFERENCES fichiers (id),
 	titre          TEXT,
-	preparee_par   INTEGER,                 -- utilisateur
+	preparee_par   INTEGER,                 -- user
 	preparee_le    INTEGER,
 	jusqua         INTEGER NOT NULL,
 	envoyee_le     INTEGER,
@@ -165,8 +165,8 @@ CREATE TABLE operations (
 );
 CREATE INDEX operations_boitier ON operations (boitier_id, jusqua);
 
--- Exécutions lancées par le hub sans utilisateur (executions.LancerSysteme) :
--- origine reste 'hub' (la contrainte du jalon 5 n'est pas recréée) ;
--- declencheur dit pourquoi : client (opération préparée) ou systeme
--- (relecture automatique). NULL : lancée par un utilisateur.
+-- Executions launched by the hub without a user (executions.LancerSysteme):
+-- origine stays 'hub' (the milestone 5 constraint is not recreated);
+-- declencheur says why: client (prepared operation) or systeme
+-- (automatic reread). NULL: launched by a user.
 ALTER TABLE executions ADD COLUMN declencheur TEXT CHECK (declencheur IN ('client', 'systeme'));

@@ -1,7 +1,7 @@
--- Baies d'un site, saisies à la main, et la place des équipements dans une
--- baie : position_u est l'unité du bas, hauteur_u le nombre d'unités
--- occupées. Les photos d'une baie sont chiffrées sur disque (chemin
--- relatif à RELAIS_DATA_DIR). Retrait par retire_le.
+-- Racks of a site, entered by hand, and the place of the devices in a
+-- rack: position_u is the bottom unit, hauteur_u the number of units
+-- occupied. A rack's photos are encrypted on disk (chemin
+-- relative to RELAIS_DATA_DIR). Removal through retire_le.
 CREATE TABLE site_baies (
 	id          INTEGER PRIMARY KEY,
 	site_id     INTEGER NOT NULL REFERENCES sites (id),

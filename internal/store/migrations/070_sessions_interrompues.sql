@@ -1,6 +1,6 @@
--- Sessions de terminal restées ouvertes par un hub arrêté net : au
--- démarrage, fin reçoit une heure estimée et interrompue passe à 1.
--- L'enregistrement est alors tronqué ; il reste lisible jusqu'au dernier
--- bloc complet.
+-- Terminal sessions left open by a hub stopped abruptly: at
+-- startup, fin receives an estimated time and interrompue goes to 1.
+-- The recording is then truncated; it stays readable up to the last
+-- complete block.
 
 ALTER TABLE sessions_terminal ADD COLUMN interrompue INTEGER NOT NULL DEFAULT 0;

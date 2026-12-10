@@ -1,13 +1,13 @@
--- Jalon 5, tâche 10 : mise à jour de l'agent depuis le hub.
--- Architecture Debian du paquet de l'agent du boîtier (amd64, arm64,
--- armhf), déduite de celle annoncée à l'appairage ; NULL tant qu'elle
--- n'est pas connue.
+-- Milestone 5, task 10: updating the agent from the hub.
+-- Debian architecture of the box's agent package (amd64, arm64,
+-- armhf), deduced from the one announced at pairing; NULL as long as it
+-- is not known.
 ALTER TABLE boitiers ADD COLUMN arch TEXT;
--- Reprise manuelle d'un déploiement arrêté : les échecs antérieurs
--- n'arrêtent plus le déploiement.
+-- Manual resumption of a stopped rollout: the earlier failures
+-- no longer stop the rollout.
 ALTER TABLE deploiements ADD COLUMN repris_le INTEGER;
--- Paquet envoyé au boîtier (agentproto.MajAgent.ID), lot (0 : premier
--- boîtier, puis lots de 5) et heure de l'envoi.
+-- Package sent to the box (agentproto.MajAgent.ID), batch (0: first
+-- box, then batches of 5) and time of sending.
 ALTER TABLE deploiement_boitiers ADD COLUMN maj_id INTEGER REFERENCES majs_agent (id);
 ALTER TABLE deploiement_boitiers ADD COLUMN lot INTEGER;
 ALTER TABLE deploiement_boitiers ADD COLUMN envoye_le INTEGER;

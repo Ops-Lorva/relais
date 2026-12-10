@@ -1,8 +1,8 @@
--- Jalon 5, tâche 6 : publication des scripts.
--- Empreinte et taille de l'objet signé (archive du script), pour décrire
--- une version signée sans relire ni déchiffrer son archive.
+-- Milestone 5, task 6: publication of the scripts.
+-- Hash and size of the signed object (the script's archive), to describe
+-- a signed version without rereading or decrypting its archive.
 ALTER TABLE signatures ADD COLUMN sha256 TEXT;
 ALTER TABLE signatures ADD COLUMN taille INTEGER;
--- Scripts refusés par le boîtier pour la dernière liste acquittée
--- (ScriptsOK.Refuses, « slug@version », en JSON).
+-- Scripts refused by the box for the last acknowledged list
+-- (ScriptsOK.Refuses, "slug@version", in JSON).
 ALTER TABLE boitiers ADD COLUMN scripts_refuses TEXT;

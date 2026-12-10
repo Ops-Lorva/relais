@@ -1,25 +1,25 @@
--- Deuxième jalon : PIN personnels, double authentification, invitations,
--- notifications, tunnel, fichiers servis par les boîtiers, sources de
--- scripts. Migration additive : aucune colonne ni ligne retirée. La ligne
--- reglages.pin_technicien du premier jalon reste, ignorée. Les tables neuves
--- ne déclarent pas de clé étrangère : leurs liens sont tenus par le code.
+-- Second milestone: personal PINs, two-factor authentication, invitations,
+-- notifications, tunnel, files served by the boxes, script
+-- sources. Additive migration: no column or row removed. The
+-- reglages.pin_technicien row of the first milestone stays, ignored. The new tables
+-- declare no foreign key: their links are kept by the code.
 
--- PIN technicien personnel. pin_empreinte est scellée (JSON {kdf, empreinte}).
--- L'identifiant court n'est pas secret : son unicité ne révèle rien.
+-- Personal technician PIN. pin_empreinte is sealed (JSON {kdf, empreinte}).
+-- The short identifier is not secret: its uniqueness reveals nothing.
 ALTER TABLE utilisateurs ADD COLUMN pin_empreinte BLOB;
 ALTER TABLE utilisateurs ADD COLUMN pin_le INTEGER;
 ALTER TABLE utilisateurs ADD COLUMN identifiant TEXT;
 CREATE UNIQUE INDEX utilisateurs_identifiant ON utilisateurs (lower(identifiant)) WHERE identifiant IS NOT NULL;
 
--- Double authentification.
+-- Two-factor authentication.
 CREATE TABLE totp (
 	id             INTEGER PRIMARY KEY,
 	utilisateur_id INTEGER NOT NULL,
 	nom            TEXT NOT NULL,
-	secret         BLOB NOT NULL,              -- scellé
-	dernier_pas    INTEGER NOT NULL DEFAULT 0, -- dernier pas de 30 s accepté
+	secret         BLOB NOT NULL,              -- sealed
+	dernier_pas    INTEGER NOT NULL DEFAULT 0, -- last accepted 30 s step
 	cree_le        INTEGER,
-	confirme_le    INTEGER,                    -- NULL = inscription non terminée
+	confirme_le    INTEGER,                    -- NULL = enrolment not finished
 	retire_le      INTEGER
 );
 CREATE INDEX totp_utilisateur ON totp (utilisateur_id);
@@ -61,12 +61,12 @@ CREATE TABLE defis_webauthn (
 	utilise_le     INTEGER
 );
 
--- Une session ouverte avant cette migration doit inscrire un second facteur.
+-- A session opened before this migration must enrol a second factor.
 ALTER TABLE sessions_web ADD COLUMN etat TEXT NOT NULL DEFAULT 'inscription'
 	CHECK (etat IN ('deuxfa', 'inscription', 'ok'));
 ALTER TABLE sessions_web ADD COLUMN facteur TEXT;   -- passkey | totp | secours
 
--- Revalidation : jetons d'élévation liés à une session.
+-- Revalidation: elevation tokens bound to a session.
 CREATE TABLE elevations (
 	jeton_hash   TEXT PRIMARY KEY,
 	session_hash TEXT NOT NULL,
@@ -74,7 +74,7 @@ CREATE TABLE elevations (
 	expire_le    INTEGER NOT NULL
 );
 
--- Invitations par lien à usage unique.
+-- Invitations by single-use link.
 CREATE TABLE invitations (
 	jeton_hash     TEXT PRIMARY KEY,
 	utilisateur_id INTEGER NOT NULL,
@@ -91,9 +91,9 @@ CREATE TABLE webhooks (
 	id           INTEGER PRIMARY KEY,
 	nom          TEXT NOT NULL,
 	type         TEXT NOT NULL CHECK (type IN ('discord', 'slack', 'json')),
-	url          BLOB NOT NULL,                -- scellée
-	secret       BLOB,                         -- scellé, json seulement
-	evenements   TEXT NOT NULL DEFAULT '',     -- types séparés par des virgules
+	url          BLOB NOT NULL,                -- sealed
+	secret       BLOB,                         -- sealed, json only
+	evenements   TEXT NOT NULL DEFAULT '',     -- comma-separated types
 	langue       TEXT NOT NULL DEFAULT 'en',
 	actif        INTEGER NOT NULL DEFAULT 1,
 	cree_par     INTEGER,
@@ -114,7 +114,7 @@ CREATE TABLE envois (
 	canal           TEXT NOT NULL CHECK (canal IN ('mail', 'webhook')),
 	cible           TEXT NOT NULL,             -- utilisateur:<id> | webhook:<id> | test
 	evenement       TEXT,
-	charge          BLOB NOT NULL,             -- scellée
+	charge          BLOB NOT NULL,             -- sealed
 	cree_le         INTEGER,
 	essais          INTEGER NOT NULL DEFAULT 0,
 	prochain_le     INTEGER NOT NULL,
@@ -124,13 +124,13 @@ CREATE TABLE envois (
 );
 CREATE INDEX envois_a_faire ON envois (prochain_le) WHERE envoye_le IS NULL AND abandonne_le IS NULL;
 
--- Tunnel et listes de techniciens par boîtier.
-ALTER TABLE boitiers ADD COLUMN ip_tunnel_cible TEXT;   -- renumérotation en cours
+-- Tunnel and technician lists per box.
+ALTER TABLE boitiers ADD COLUMN ip_tunnel_cible TEXT;   -- renumbering in progress
 ALTER TABLE boitiers ADD COLUMN tunnel_version INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE boitiers ADD COLUMN techniciens_version INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE boitiers ADD COLUMN techniciens_empreinte TEXT;
 
--- Historique des adresses de tunnel ; la ligne courante a au = NULL.
+-- History of the tunnel addresses; the current row has au = NULL.
 CREATE TABLE boitier_ips (
 	boitier_id INTEGER NOT NULL,
 	ip         TEXT NOT NULL,
@@ -142,18 +142,18 @@ CREATE INDEX boitier_ips_boitier ON boitier_ips (boitier_id);
 INSERT INTO boitier_ips (boitier_id, ip, reseau, du, au)
 	SELECT id, ip_tunnel, NULL, IFNULL(cree_le, 0), NULL FROM boitiers WHERE ip_tunnel IS NOT NULL;
 
--- Un hub déjà installé ne repasse pas par l'assistant.
+-- An already installed hub does not go through the wizard again.
 INSERT INTO meta (cle, valeur)
 	SELECT 'installation_etape', 'fini' WHERE EXISTS (SELECT 1 FROM utilisateurs);
 
--- Fichiers de la bibliothèque préparés sur un boîtier.
+-- Library files prepared on a box.
 CREATE TABLE transferts (
 	id            INTEGER PRIMARY KEY,
 	boitier_id    INTEGER NOT NULL,
 	fichier_id    INTEGER NOT NULL,
 	demande_par   INTEGER,
 	demande_le    INTEGER NOT NULL,
-	jusqua        INTEGER NOT NULL,   -- fin de la fenêtre de service
+	jusqua        INTEGER NOT NULL,   -- end of the service window
 	telecharge_le INTEGER,
 	pret_le       INTEGER,
 	erreur        TEXT,
@@ -161,7 +161,7 @@ CREATE TABLE transferts (
 );
 CREATE INDEX transferts_boitier_fichier ON transferts (boitier_id, fichier_id);
 
--- Sources de scripts et de configurations.
+-- Script and configuration sources.
 ALTER TABLE scripts ADD COLUMN dossier TEXT NOT NULL DEFAULT '';
 ALTER TABLE scripts ADD COLUMN origine TEXT NOT NULL DEFAULT 'import' CHECK (origine IN ('import', 'source'));
 ALTER TABLE scripts ADD COLUMN source_element_id INTEGER;
@@ -172,14 +172,14 @@ CREATE TABLE sources (
 	id            INTEGER PRIMARY KEY,
 	nom           TEXT NOT NULL,
 	type          TEXT NOT NULL CHECK (type IN ('github', 'archive')),
-	depot         TEXT,                          -- propriétaire/dépôt
+	depot         TEXT,                          -- owner/repository
 	ref           TEXT NOT NULL DEFAULT 'main',
-	url           TEXT,                          -- archive tar.gz
+	url           TEXT,                          -- tar.gz archive
 	entete_nom    TEXT,
-	secret        BLOB,                          -- scellé : jeton ou valeur d'en-tête
+	secret        BLOB,                          -- sealed: token or header value
 	officielle    INTEGER NOT NULL DEFAULT 0,
 	active        INTEGER NOT NULL DEFAULT 1,
-	intervalle    INTEGER NOT NULL DEFAULT 21600, -- secondes entre deux synchronisations
+	intervalle    INTEGER NOT NULL DEFAULT 21600, -- seconds between two synchronisations
 	revision      TEXT,
 	synchro_le    INTEGER,
 	erreur        TEXT,
@@ -201,7 +201,7 @@ CREATE TABLE source_elements (
 	taille     INTEGER,
 	sha512     TEXT,
 	md5        TEXT,
-	donnees    TEXT,            -- fichier chiffré, relatif à RELAIS_DATA_DIR
+	donnees    TEXT,            -- encrypted file, relative to RELAIS_DATA_DIR
 	revision   TEXT NOT NULL,
 	vu_le      INTEGER,
 	disparu_le INTEGER

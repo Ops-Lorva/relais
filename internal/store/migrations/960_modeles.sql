@@ -1,8 +1,8 @@
--- Catalogue de modèles d'équipements, lu à la demande dans une
--- bibliothèque publique. Le hub ne garde que des noms : les marques
--- (rafraîchies une fois par jour) et les modèles des marques suivies (une
--- fois par heure). La définition d'un modèle et ses images ne sont
--- gardées qu'une fois le modèle choisi pour un équipement.
+-- Catalog of device models, read on demand in a
+-- public library. The hub only keeps names: the brands
+-- (refreshed once a day) and the models of the followed brands (once
+-- an hour). A model's definition and its images are only
+-- kept once the model is chosen for a device.
 CREATE TABLE modeles_marques (
 	nom            TEXT PRIMARY KEY,
 	suivie         INTEGER NOT NULL DEFAULT 0,
@@ -10,21 +10,21 @@ CREATE TABLE modeles_marques (
 );
 CREATE TABLE modeles_catalogue (
 	marque  TEXT NOT NULL,
-	fichier TEXT NOT NULL,   -- nom du fichier, sans extension
+	fichier TEXT NOT NULL,   -- file name, without extension
 	PRIMARY KEY (marque, fichier)
 );
 CREATE TABLE modeles_etat (
 	cle    TEXT PRIMARY KEY,
 	valeur INTEGER NOT NULL
 );
--- ref : « Marque/fichier ».
+-- ref: "Marque/fichier".
 CREATE TABLE modeles_definitions (
 	ref       TEXT PRIMARY KEY,
 	marque    TEXT NOT NULL,
 	modele    TEXT NOT NULL,
 	reference TEXT NOT NULL DEFAULT '',
 	hauteur_u INTEGER NOT NULL DEFAULT 0,
-	ports     TEXT NOT NULL DEFAULT '[]',   -- JSON : connecteur de chaque port
+	ports     TEXT NOT NULL DEFAULT '[]',   -- JSON: connector of each port
 	recu_le   INTEGER NOT NULL
 );
 CREATE TABLE modeles_images (

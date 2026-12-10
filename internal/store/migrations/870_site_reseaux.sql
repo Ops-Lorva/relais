@@ -1,6 +1,6 @@
--- Documentation d'un site, saisie à la main : ses réseaux (VLAN,
--- sous-réseau, passerelle, plage DHCP) et ses Wi-Fi (SSID rattaché à un
--- réseau, identifiant du coffre pour la clé). Retrait par retire_le.
+-- Documentation of a site, entered by hand: its networks (VLAN,
+-- subnet, gateway, DHCP range) and its Wi-Fi (SSID attached to a
+-- network, vault credential for the key). Removal through retire_le.
 CREATE TABLE site_reseaux (
 	id          INTEGER PRIMARY KEY,
 	site_id     INTEGER NOT NULL REFERENCES sites (id),
@@ -31,7 +31,7 @@ CREATE TABLE site_wifi (
 );
 CREATE INDEX site_wifi_site ON site_wifi (site_id);
 
--- Droit de terrain « Documenter le site », donné au groupe Technicien livré.
+-- Field right "Documenter le site", given to the shipped Technicien group.
 INSERT INTO groupe_droits (groupe_id, droit, accorde_le)
 SELECT 2, 'site.documenter', CAST(strftime('%s', 'now') AS INTEGER)
 WHERE EXISTS (SELECT 1 FROM groupes_droits WHERE id = 2 AND retire_le IS NULL);

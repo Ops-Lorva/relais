@@ -1,6 +1,6 @@
--- Schéma complet du jalon 1. Heures en secondes Unix UTC (INTEGER).
--- Aucune suppression physique : on désactive, on retire, on révoque.
--- Ce fichier ne se modifie plus : toute évolution passe par une nouvelle migration.
+-- Complete schema of milestone 1. Times in UTC Unix seconds (INTEGER).
+-- No physical deletion: we disable, we remove, we revoke.
+-- This file is no longer modified: any change goes through a new migration.
 
 CREATE TABLE meta (
 	cle    TEXT PRIMARY KEY,   -- temoin, jeton_installation, reglages_version, demo
@@ -36,7 +36,7 @@ CREATE TABLE utilisateur_sites (
 );
 
 CREATE TABLE sessions_web (
-	jeton_hash     TEXT PRIMARY KEY,   -- store.HashJeton du cookie
+	jeton_hash     TEXT PRIMARY KEY,   -- store.HashJeton of the cookie
 	utilisateur_id INTEGER NOT NULL REFERENCES utilisateurs (id),
 	cree_le        INTEGER,
 	expire_le      INTEGER NOT NULL
@@ -58,9 +58,9 @@ CREATE UNIQUE INDEX cles_ssh_active ON cles_ssh (utilisateur_id, empreinte) WHER
 CREATE TABLE boitiers (
 	id               INTEGER PRIMARY KEY,
 	nom              TEXT UNIQUE NOT NULL,
-	site_id          INTEGER REFERENCES sites (id),   -- NULL = sans site
+	site_id          INTEGER REFERENCES sites (id),   -- NULL = without a site
 	ip_tunnel        TEXT UNIQUE,
-	jeton_hash       TEXT UNIQUE,                     -- store.HashJeton du jeton d'agent
+	jeton_hash       TEXT UNIQUE,                     -- store.HashJeton of the agent token
 	cle_wg           TEXT,
 	version_agent    TEXT,
 	nom_hote         TEXT,
@@ -71,10 +71,10 @@ CREATE TABLE boitiers (
 	revoque_le       INTEGER
 );
 
--- Historique des sites d'un boîtier ; la ligne courante a au = NULL.
+-- History of a box's sites; the current row has au = NULL.
 CREATE TABLE boitier_sites (
 	boitier_id INTEGER NOT NULL REFERENCES boitiers (id),
-	site_id    INTEGER REFERENCES sites (id),         -- NULL = sans site
+	site_id    INTEGER REFERENCES sites (id),         -- NULL = without a site
 	du         INTEGER NOT NULL,
 	au         INTEGER
 );
@@ -82,7 +82,7 @@ CREATE INDEX boitier_sites_boitier ON boitier_sites (boitier_id, du);
 
 CREATE TABLE codes_appairage (
 	code_hash  TEXT PRIMARY KEY,   -- store.HashJeton(agentproto.NormaliserCode(code))
-	nom        TEXT NOT NULL,      -- nom du futur boîtier
+	nom        TEXT NOT NULL,      -- name of the future box
 	site_id    INTEGER REFERENCES sites (id),
 	cree_par   INTEGER REFERENCES utilisateurs (id),
 	cree_le    INTEGER,
@@ -98,7 +98,7 @@ CREATE TABLE ports_console (
 	adaptateur INTEGER DEFAULT 0,
 	repond     INTEGER DEFAULT 0,
 	vitesse    INTEGER DEFAULT 0,
-	serie      TEXT DEFAULT '',   -- équipement branché
+	serie      TEXT DEFAULT '',   -- connected device
 	maj_le     INTEGER,
 	PRIMARY KEY (boitier_id, port_id)
 );
@@ -120,7 +120,7 @@ CREATE TABLE equipements (
 
 CREATE TABLE dossiers (
 	id        INTEGER PRIMARY KEY,
-	parent_id INTEGER REFERENCES dossiers (id),  -- NULL = racine
+	parent_id INTEGER REFERENCES dossiers (id),  -- NULL = root
 	nom       TEXT NOT NULL,
 	cree_le   INTEGER
 );
@@ -136,7 +136,7 @@ CREATE TABLE fichiers (
 	type          TEXT DEFAULT '',
 	compatibilite TEXT DEFAULT '',
 	notes         TEXT DEFAULT '',
-	chemin        TEXT,   -- relatif à RELAIS_DATA_DIR
+	chemin        TEXT,   -- relative to RELAIS_DATA_DIR
 	ajoute_par    INTEGER REFERENCES utilisateurs (id),
 	ajoute_le     INTEGER
 );
@@ -148,9 +148,9 @@ CREATE TABLE scripts (
 	nom        TEXT,
 	version    TEXT,
 	public     TEXT,      -- client | technicien
-	besoin     TEXT DEFAULT '',   -- liste séparée par des virgules
-	manifeste  TEXT,      -- relais.yaml d'origine
-	chemin     TEXT,      -- archive chiffrée, relative à RELAIS_DATA_DIR
+	besoin     TEXT DEFAULT '',   -- comma-separated list
+	manifeste  TEXT,      -- original relais.yaml
+	chemin     TEXT,      -- encrypted archive, relative to RELAIS_DATA_DIR
 	etat       TEXT NOT NULL DEFAULT 'brouillon',
 	importe_par INTEGER REFERENCES utilisateurs (id),
 	importe_le INTEGER,
@@ -160,7 +160,7 @@ CREATE TABLE scripts (
 CREATE TABLE reglages (
 	cle     TEXT PRIMARY KEY,
 	valeur  BLOB,
-	chiffre INTEGER NOT NULL DEFAULT 0   -- 1 = valeur scellée par chiffrement.Trousseau
+	chiffre INTEGER NOT NULL DEFAULT 0   -- 1 = value sealed by chiffrement.Trousseau
 );
 
 CREATE TABLE sessions_terminal (
@@ -170,9 +170,9 @@ CREATE TABLE sessions_terminal (
 	type        TEXT DEFAULT 'console',   -- console | shell
 	ouverte_par INTEGER REFERENCES utilisateurs (id),
 	debut       INTEGER NOT NULL,
-	fin         INTEGER,                           -- NULL = en cours
+	fin         INTEGER,                           -- NULL = in progress
 	octets      INTEGER DEFAULT 0,
-	chemin      TEXT,                              -- enregistrement chiffré, relatif à RELAIS_DATA_DIR
+	chemin      TEXT,                              -- encrypted recording, relative to RELAIS_DATA_DIR
 	titre       TEXT DEFAULT ''
 );
 CREATE INDEX sessions_terminal_boitier ON sessions_terminal (boitier_id, debut);
@@ -180,7 +180,7 @@ CREATE INDEX sessions_terminal_boitier ON sessions_terminal (boitier_id, debut);
 CREATE TABLE journal (
 	id         INTEGER PRIMARY KEY,
 	quand      INTEGER NOT NULL,
-	acteur_id  INTEGER REFERENCES utilisateurs (id),   -- NULL = système ou boîtier
+	acteur_id  INTEGER REFERENCES utilisateurs (id),   -- NULL = system or box
 	acteur     TEXT NOT NULL,
 	boitier_id INTEGER REFERENCES boitiers (id),
 	action     TEXT NOT NULL,

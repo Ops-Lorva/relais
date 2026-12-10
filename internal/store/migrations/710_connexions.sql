@@ -1,20 +1,20 @@
--- Refonte 0.7 : les connexions déclarées passent de l'inventaire à
--- connexions_declarees, seule source de la règle du coffre. Migration
--- additive : aucune ligne source n'est changée ; rejouée, elle n'ajoute
--- rien (NOT EXISTS, nom_lu IS NULL).
+-- 0.7 redesign: the declared connections move from the inventory to
+-- connexions_declarees, the only source of the vault rule. Additive
+-- migration: no source row is changed; replayed, it adds
+-- nothing (NOT EXISTS, nom_lu IS NULL).
 --
--- Une adresse que le hub 0.6.1 tenait pour déclarée sur un boîtier l'est
--- encore sur ce boîtier, même requête qu'executions.declarees au tag
--- hub-0.6.1 : connexion marquée declaree d'un équipement lu (non
--- candidat) du boîtier, et candidat ajouté à la main non retiré (en ssh
--- et en telnet) ; une déclaration au site est recopiée sur chaque boîtier
--- non révoqué du site. Une adresse ajoutée au site après cette migration
--- se déclare par boîtier.
+-- An address that hub 0.6.1 held as declared on a box still is
+-- on that box, same query as executions.declarees at tag
+-- hub-0.6.1: connection marked declaree of a read device (not a
+-- candidate) of the box, and candidate added by hand not removed (over ssh
+-- and over telnet); a declaration at the site is copied onto each
+-- non-revoked box of the site. An address added to the site after this migration
+-- is declared per box.
 --
--- Nom lu : nom de l'équipement, s'il est un nom d'hôte admis (comme
--- invite.Propre : 63 caractères au plus dans [A-Za-z0-9._-], premier
--- alphanumérique). Nom choisi : nom saisi avec le candidat ajouté à la
--- main.
+-- Read name: the device's name, if it is an allowed host name (like
+-- invite.Propre: at most 63 characters in [A-Za-z0-9._-], first one
+-- alphanumeric). Chosen name: name entered with the candidate added by
+-- hand.
 INSERT INTO connexions_declarees (boitier_id, type, adresse, port, nom_lu, nom_lu_le, nom_choisi, ajoutee_par, ajoutee_le)
 SELECT s.boitier_id, s.type, s.adresse, s.port, MAX(s.nom_lu), MAX(s.nom_lu_le), MAX(s.nom_choisi), MAX(s.ajoutee_par),
 	COALESCE(MIN(s.ajoutee_le), CAST(strftime('%s', 'now') AS INTEGER))
@@ -38,8 +38,8 @@ WHERE NOT EXISTS (SELECT 1 FROM connexions_declarees d
 	WHERE d.boitier_id = s.boitier_id AND d.type = s.type AND d.adresse = s.adresse AND d.port = s.port AND d.retiree_le IS NULL)
 GROUP BY s.boitier_id, s.type, s.adresse, s.port;
 
--- Console reliée à un équipement : son nom devient le nom lu de la
--- console (ports_console.nom reste celui de l'adaptateur).
+-- Console linked to a device: its name becomes the console's read name
+-- (ports_console.nom stays that of the adapter).
 UPDATE ports_console SET
 	nom_lu = (SELECT e.nom FROM equipements e
 		WHERE e.boitier_id = ports_console.boitier_id AND e.port_id = ports_console.port_id AND e.candidat = 0

@@ -1,28 +1,28 @@
--- Groupes de droits : ce qu'un compte peut faire ne tient plus au rôle
--- mais au groupe de droits du compte (internal/droits). Un compte a un
--- seul groupe. Deux groupes livrés :
---   1, Administrateur : tous les droits, tous les sites, non modifiable ;
---   2, Technicien : les droits de terrain, modifiable, groupe par défaut.
--- La colonne utilisateurs.role reste, tenue par les déclencheurs :
--- 'admin' pour le groupe 1, 'technicien' pour tout autre. Écrire l'une
--- des deux colonnes suffit.
+-- Rights groups: what an account can do no longer depends on the role
+-- but on the account's rights group (internal/droits). An account has a
+-- single group. Two shipped groups:
+--   1, Administrateur: all the rights, all the sites, not modifiable;
+--   2, Technicien: the field rights, modifiable, default group.
+-- The utilisateurs.role column stays, kept by the triggers:
+-- 'admin' for group 1, 'technicien' for any other. Writing either
+-- of the two columns is enough.
 --
--- Rien ne se supprime : un groupe archivé ou un droit retiré portent
--- retire_le. Un droit rendu est une ligne nouvelle.
+-- Nothing is deleted: an archived group or a removed right carry
+-- retire_le. A right given back is a new row.
 
 CREATE TABLE groupes_droits (
 	id        INTEGER PRIMARY KEY,
 	nom       TEXT NOT NULL,
 	systeme   INTEGER NOT NULL DEFAULT 0 CHECK (systeme IN (0, 1)),
 	cree_le   INTEGER NOT NULL,
-	retire_le INTEGER                  -- NULL = groupe en cours
+	retire_le INTEGER                  -- NULL = current group
 );
 
 CREATE TABLE groupe_droits (
 	groupe_id  INTEGER NOT NULL REFERENCES groupes_droits (id),
 	droit      TEXT NOT NULL,
 	accorde_le INTEGER NOT NULL,
-	retire_le  INTEGER                 -- NULL = droit accordé
+	retire_le  INTEGER                 -- NULL = granted right
 );
 CREATE UNIQUE INDEX groupe_droits_actif ON groupe_droits (groupe_id, droit) WHERE retire_le IS NULL;
 
@@ -39,8 +39,8 @@ SELECT 2, CASE l WHEN 'en' THEN 'Technician' WHEN 'es' THEN 'Técnico' ELSE 'Tec
 	CAST(strftime('%s', 'now') AS INTEGER)
 FROM (SELECT IFNULL((SELECT langue FROM utilisateurs WHERE role = 'admin' ORDER BY id LIMIT 1), 'fr') AS l);
 
--- Droits de terrain du groupe Technicien : ce qu'un technicien faisait
--- jusqu'ici.
+-- Field rights of the Technicien group: what a technician did
+-- until now.
 INSERT INTO groupe_droits (groupe_id, droit, accorde_le)
 SELECT 2, d.column1, CAST(strftime('%s', 'now') AS INTEGER) FROM (VALUES
 	('console.ouvrir'), ('ssh.declare'), ('ssh.libre'), ('web.ouvrir'), ('web.libre'),
@@ -56,7 +56,7 @@ BEGIN
 	UPDATE utilisateurs SET groupe_droits_id = CASE NEW.role WHEN 'admin' THEN 1 ELSE 2 END WHERE id = NEW.id;
 END;
 
--- Un compte créé avec son groupe : le rôle suit.
+-- An account created with its group: the role follows.
 CREATE TRIGGER utilisateurs_role_a_la_creation AFTER INSERT ON utilisateurs
 WHEN NEW.groupe_droits_id IS NOT NULL AND NEW.role <> CASE NEW.groupe_droits_id WHEN 1 THEN 'admin' ELSE 'technicien' END
 BEGIN
@@ -75,8 +75,8 @@ BEGIN
 	UPDATE utilisateurs SET groupe_droits_id = CASE NEW.role WHEN 'admin' THEN 1 ELSE 2 END WHERE id = NEW.id;
 END;
 
--- Droits d'un compte, en une colonne : « a,b,c » (vide pour aucun). Les
--- lecteurs la lisent dans app.Droits.
+-- An account's rights, in one column: "a,b,c" (empty for none). The
+-- readers read it in app.Droits.
 CREATE VIEW utilisateur_droits (utilisateur_id, droits) AS
 	SELECT u.id, IFNULL((SELECT group_concat(g.droit, ',') FROM groupe_droits_en_cours g
 		JOIN groupes_droits gd ON gd.id = g.groupe_id AND gd.retire_le IS NULL
