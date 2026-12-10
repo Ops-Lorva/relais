@@ -15,6 +15,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bastion"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/notifications"
@@ -43,10 +44,15 @@ type vueProfil struct {
 	Jeton     *jetonConfig
 	JetonTire string
 	URLHub    string
+	// Clés d'API : section montrée avec le droit (ClesAPIPermises), clés
+	// en cours, clé tout juste tirée, affichée cette seule fois.
+	ClesAPIPermises bool
+	ClesAPI         []cleAPI
+	CleAPITiree     string
 }
 
 // tires porte les secrets tout juste tirés, affichés une seule fois.
-type tires struct{ PIN, Jeton string }
+type tires struct{ PIN, Jeton, CleAPI string }
 
 // vueRebond donne de quoi rebondir en SSH par le hub.
 type vueRebond struct {
@@ -129,13 +135,21 @@ func afficherProfil(w http.ResponseWriter, r *http.Request, d *app.Deps, code in
 		erreurInterne(w, r, err)
 		return
 	}
+	var clesAPI []cleAPI
+	permises := u.Peut(droits.APICles)
+	if permises {
+		if clesAPI, err = clesAPIDe(r.Context(), d, u.ID); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+	}
 	urlHub := d.Cfg.URLPublique
 	if urlHub == "" {
 		urlHub = "https://" + r.Host
 	}
 	ui.Afficher(w, r, gabarits, "profil", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "ui.account.field"), Nav: "compte.terrain", Message: message,
 		Donnees: vueProfil{Nom: u.Nom, Cles: cles, Ko: ko, Identifiant: identifiant, PINLe: pinLe.Int64, PINTire: t.PIN, PINAChanger: aChanger && t.PIN == "", Rebond: rebond,
-			Jeton: jeton, JetonTire: t.Jeton, URLHub: urlHub}})
+			Jeton: jeton, JetonTire: t.Jeton, URLHub: urlHub, ClesAPIPermises: permises, ClesAPI: clesAPI, CleAPITiree: t.CleAPI}})
 }
 
 // pagePreferences affiche Mon compte › Préférences : langue (seul endroit

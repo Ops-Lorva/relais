@@ -60,6 +60,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /profile/ssh-config", func(w http.ResponseWriter, r *http.Request) { telechargerConfig(w, r, d) })
 	mux.HandleFunc("POST /profile/ssh-config/token", func(w http.ResponseWriter, r *http.Request) { creerJetonConfig(w, r, d) })
 	mux.HandleFunc("POST /profile/ssh-config/token/revoke", func(w http.ResponseWriter, r *http.Request) { revoquerJetonConfig(w, r, d) })
+	mux.HandleFunc("POST /profile/api-keys", auth.Droit(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { creerCleAPI(w, r, d) }), droits.APICles))
+	mux.HandleFunc("POST /profile/api-keys/{id}/revoke", auth.Droit(func(w http.ResponseWriter, r *http.Request) { revoquerCleAPI(w, r, d) }, droits.APICles))
 	lectures := &limiteurLectures{}
 	mux.HandleFunc("GET /ssh-config", func(w http.ResponseWriter, r *http.Request) { lireParJeton(w, r, d, lectures) })
 	monterGroupesDroits(mux, d)

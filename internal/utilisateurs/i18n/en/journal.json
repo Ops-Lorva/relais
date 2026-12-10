@@ -20,6 +20,8 @@
   "journal.ssh_config_downloaded": "Downloads their SSH config with a token",
   "journal.ssh_config_token_created": "Creates an SSH config token",
   "journal.ssh_config_token_revoked": "Revokes their SSH config token",
+  "journal.api_key_created": "Creates an API key",
+  "journal.api_key_revoked": "Revokes an API key",
   "journal.user_updated": "Changed an account's name or address",
   "journal.rights_group_created": "Created a rights group",
   "journal.rights_group_changed": "Changed a rights group",

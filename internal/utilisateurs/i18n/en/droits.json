@@ -26,6 +26,7 @@
   "rights.right.identifiants.voir": "View passwords",
   "rights.right.sessions.siennes": "Replay own sessions",
   "rights.right.site.documenter": "Document the site",
+  "rights.right.api.cles": "API keys (AI, MCP)",
   "rights.right.sessions.toutes": "Replay everyone's sessions",
   "rights.right.sites.gerer": "Sites and site groups",
   "rights.right.identifiants.gerer": "Credentials",

@@ -30,6 +30,10 @@ const (
 	IdentifiantsVoir = "identifiants.voir" // afficher les valeurs d'un identifiant
 	SessionsSiennes  = "sessions.siennes"  // relire ses propres sessions
 	SiteDocumenter   = "site.documenter"   // réseaux, équipements et baies d'un site
+	// APICles : créer des clés d'API et s'en servir (serveur MCP, POST
+	// /mcp). Hors du groupe Technicien livré : une IA lit ce que le
+	// compte voit, cela s'accorde un groupe à la fois.
+	APICles = "api.cles"
 )
 
 // Gestion : ce qui change ce que les autres voient.
@@ -59,7 +63,7 @@ type Section struct {
 // Sections est le catalogue, dans l'ordre de l'écran.
 var Sections = []Section{
 	{"rights.section.field", []string{ConsoleOuvrir, SSHDeclare, SSHLibre, WebOuvrir, WebLibre, ScriptsLancer,
-		OutilsLancer, ReseauProfil, FichiersSite, IdentifiantsVoir, SessionsSiennes, SiteDocumenter}},
+		OutilsLancer, ReseauProfil, FichiersSite, IdentifiantsVoir, SessionsSiennes, SiteDocumenter, APICles}},
 	{"rights.section.management", []string{SessionsToutes, SitesGerer, IdentifiantsGerer, AdressesGerer,
 		BoitiersGerer, ScriptsGerer, BibliothequeGerer, JournalVoir}},
 	{"rights.section.admin", []string{UtilisateursGerer, ReglagesGerer}},
@@ -97,11 +101,14 @@ func Connu(code string) bool {
 func Cle(code string) string { return "rights.right." + code }
 
 // Technicien rend les droits du groupe Technicien livré : ceux de
-// terrain. Les tests s'en servent pour bâtir un app.Utilisateur.
+// terrain, sauf les clés d'API. Les tests s'en servent pour bâtir un
+// app.Utilisateur.
 func Technicien() map[string]bool {
 	m := map[string]bool{}
 	for _, d := range Sections[0].Droits {
-		m[d] = true
+		if d != APICles {
+			m[d] = true
+		}
 	}
 	return m
 }

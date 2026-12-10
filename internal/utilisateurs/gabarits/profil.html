@@ -18,6 +18,16 @@
 </div>{{else}}<div class="empty">{{t "profile.keys.none"}}</div>{{end}}
 <div class="side-acts"><details class="conf"><summary class="btn sm pri">{{t "profile.keys.add"}}</summary><form method="post" action="/profile/keys"><textarea class="in mono" name="cle" rows="2" required spellcheck="false" placeholder="ssh-ed25519 AAAA…" aria-label="{{t "profile.keys.public_key"}}"></textarea><input class="in" name="nom" aria-label="{{t "profile.keys.name"}}" placeholder="{{t "profile.keys.name"}}"><button class="btn sm pri" type="submit">{{t "profile.keys.add"}}</button></form></details></div>
 </div>
+{{- if $v.ClesAPIPermises}}
+<div class="card"><h2>{{t "profile.api_keys.title"}}</h2>
+{{- with $v.CleAPITiree}}<div class="rows"><div><span><code class="mono" data-cle-api style="overflow-wrap:anywhere">{{.}}</code></span><span>{{t "profile.api_keys.once"}}</span></div></div>{{end}}
+<div class="rows"><div><span>{{t "profile.api_keys.address"}}</span><span class="mono" style="overflow-wrap:anywhere">{{$v.URLHub}}/mcp</span></div>
+{{- range $v.ClesAPI}}<div><span>{{.Nom}}</span><span class="row"><span class="muted">{{t "profile.api_keys.created_on" (date .CreeLe)}}{{if .UtiliseLe.Valid}} · {{t "profile.api_keys.used_on" (date .UtiliseLe.Int64)}}{{end}}</span><form class="inl" method="post" action="/profile/api-keys/{{.ID}}/revoke"><button class="btn sm" type="submit">{{t "profile.api_keys.revoke"}}</button></form></span></div>{{end}}
+</div>
+{{- if not $v.ClesAPI}}<div class="empty">{{t "profile.api_keys.none"}}</div>{{end}}
+<div class="side-acts"><details class="conf"><summary class="btn sm pri">{{t "profile.api_keys.create"}}</summary><form method="post" action="/profile/api-keys" data-elevation><input class="in" name="nom" required maxlength="60" aria-label="{{t "profile.api_keys.name"}}" placeholder="{{t "profile.api_keys.name"}}"><button class="btn sm pri" type="submit">{{t "profile.api_keys.create"}}</button></form></details></div>
+</div>
+{{- end}}
 {{- with $v.Rebond}}
 <div class="card"><h2>{{t "profile.ssh.title"}}</h2>
 {{- if .Saut}}<div class="term" style="min-height:0;padding:10px 12px">ssh -J {{$v.Identifiant}}@{{.Saut}} tech@{{t "profile.ssh.box_pattern"}}</div>{{end}}

@@ -1,0 +1,14 @@
+{
+  "profile.api_keys.title": "Claves de API",
+  "profile.api_keys.address": "Dirección MCP",
+  "profile.api_keys.none": "Ninguna clave",
+  "profile.api_keys.name": "Nombre de la clave",
+  "profile.api_keys.create": "Crear una clave",
+  "profile.api_keys.created": "Clave creada",
+  "profile.api_keys.created_on": "creada el {0}",
+  "profile.api_keys.used_on": "usada el {0}",
+  "profile.api_keys.revoke": "Revocar",
+  "profile.api_keys.once": "Clave mostrada solo esta vez.",
+  "profile.api_keys.error.name": "Nombre obligatorio, 60 caracteres como máximo",
+  "profile.api_keys.error.not_found": "Clave no encontrada"
+}

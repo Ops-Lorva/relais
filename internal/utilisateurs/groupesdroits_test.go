@@ -32,13 +32,15 @@ func TestGroupesLivres(t *testing.T) {
 	if g := entier(t, d, `SELECT groupe_droits_id FROM utilisateurs WHERE id = ?`, tech); g != droits.GroupeTechnicien {
 		t.Fatalf("groupe du technicien : %d", g)
 	}
+	// Le groupe Technicien livré : les droits de terrain, sauf les clés
+	// d'API, qui s'accordent à part.
 	x := droitsDe(t, d, tech)
-	for _, c := range droits.Sections[0].Droits {
+	for c := range droits.Technicien() {
 		if !x[c] {
 			t.Errorf("le groupe Technicien livré n'a pas %s", c)
 		}
 	}
-	if len(x) != len(droits.Sections[0].Droits) {
+	if len(x) != len(droits.Technicien()) || x[droits.APICles] {
 		t.Errorf("droits du technicien : %v", x)
 	}
 	// Le rôle et le groupe se suivent, dans les deux sens.

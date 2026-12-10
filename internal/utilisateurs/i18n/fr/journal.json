@@ -20,6 +20,8 @@
   "journal.ssh_config_downloaded": "Télécharge sa config SSH par jeton",
   "journal.ssh_config_token_created": "Crée un jeton de config SSH",
   "journal.ssh_config_token_revoked": "Révoque son jeton de config SSH",
+  "journal.api_key_created": "Crée une clé d'API",
+  "journal.api_key_revoked": "Révoque une clé d'API",
   "journal.user_updated": "Modifie le nom ou l'adresse d'un compte",
   "journal.rights_group_created": "Crée un groupe de droits",
   "journal.rights_group_changed": "Modifie un groupe de droits",

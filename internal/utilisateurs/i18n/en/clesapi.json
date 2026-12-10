@@ -1,0 +1,14 @@
+{
+  "profile.api_keys.title": "API keys",
+  "profile.api_keys.address": "MCP address",
+  "profile.api_keys.none": "No key",
+  "profile.api_keys.name": "Key name",
+  "profile.api_keys.create": "Create a key",
+  "profile.api_keys.created": "Key created",
+  "profile.api_keys.created_on": "created on {0}",
+  "profile.api_keys.used_on": "used on {0}",
+  "profile.api_keys.revoke": "Revoke",
+  "profile.api_keys.once": "Key shown this once.",
+  "profile.api_keys.error.name": "Name required, 60 characters at most",
+  "profile.api_keys.error.not_found": "Key not found"
+}
