@@ -93,32 +93,34 @@ The AI runs command lines on a piece of equipment of a site, in one SSH or telne
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `list_command_targets` | `site_id` | the equipment a box can reach: address, connection (`ssh:` or `telnet:` address declared on the box), box and its online state, detected platform, credential id |
-| `run_commands` | `site_id`, `equipment_id`, `commands` (1 to 20 lines, printable ASCII, 512 characters each), optional `box_id`, `protocol` (`ssh`, `telnet`), `credential_id`, `include` (RE2 filter applied by the hub to the output), `timeout_seconds` (1 to 120, default 30), `wait_seconds` (0 to 50, default 20), `purpose` (shown to the approver), `accept_prompts` | the request: `outcome` `ran` (scrubbed output of each command), `waiting_for_approval` (reason of each line, `approve_at` link, `expires_at`), `refused`, `expired`, `cancelled` or `failed` (error code and its meaning) |
+| `list_command_targets` | `site_id` | the equipment a box can reach: address, connection (`ssh:` or `telnet:` address declared on the box), box and its online state, the connection's platform and credential id, and a note when none is set |
+| `run_commands` | `site_id`, `equipment_id`, `commands` (1 to 20 lines, printable ASCII, 512 characters each), optional `box_id`, `protocol` (`ssh`, `telnet`), `include` (RE2 filter applied by the hub to the output), `timeout_seconds` (1 to 120, default 30), `wait_seconds` (0 to 50, default 20), `purpose` (shown to the approver), `accept_prompts` | the request: `outcome` `ran` (scrubbed output of each command), `waiting_for_approval` (reason of each line, `approve_at` link, `expires_at`), `refused`, `expired`, `cancelled` or `failed` (error code and its meaning) |
 | `get_command_result` | `request_id`, optional `wait_seconds` | the same, waiting for the end |
 | `list_command_requests` | optional `site_id`, `status` | the key's requests, most recent first |
 | `cancel_command_request` | `request_id` | cancels a request still waiting |
 | `get_command_mode` | — | `approval` or `go`, with `go_until` |
 
-A key only sees its own requests. The equipment's address must be declared on the box by a person (box page, SSH or telnet address). The credential is the equipment's, or `credential_id`, within the box's scope; its values never reach the AI.
+A key only sees its own requests. The equipment's address must be declared on the box by a person (box page, SSH or telnet address). On the box page, under second factor, that person also sets the connection's **platform** (IOS and IOS-XE, NX-OS, ArubaOS-Switch, AOS-CX, Comware, Linux, or none) and its **credential**, within the box's scope; the platform deduced from the equipment record is only pre-selected. Each change is written to the audit log. The equipment record, which a key can edit, only designates the connection by its address: its brand, model, type and credential decide nothing. A connection without a credential is refused; the credential's values never reach the AI.
 
 ### Three classes
 
-Each line is classified for the platform deduced from the record's brand and model (IOS and IOS-XE, NX-OS, ArubaOS-Switch, AOS-CX, Comware, Linux). The batch takes the class of its most dangerous line.
+Each line is classified for the platform set on the connection. Without one, every line is always human. The batch takes the class of its most dangerous line.
 
-- **Read-only**: runs at once. A known reading verb (`show`, `display`, `dir`, `ping`, `traceroute`; on Linux a short list of exact forms such as `uptime`, `ip addr`, `systemctl status <unit> --no-pager`) with its arguments in the allowed form. Not read-only: reading a file, outputs that print secrets the scrubbing may not know (`show tech-support`, `show snmp community`…), a pipe on the device, any unknown command. There is no alias reading.
+- **Read-only**: runs at once. A known reading verb (`show`, `display`, `dir`, `ping`, `traceroute`; on Linux a short list of exact forms such as `uptime`, `ip addr`, `systemctl status <unit> --no-pager`) with its arguments in the allowed form. Not read-only: reading a file, outputs that print secrets the scrubbing may not know (`show tech-support`, `show snmp community`, `show running-config` restricted to SNMP, RADIUS, TACACS, AAA, keys, wireless or FHRP sections…), a pipe on the device, any unknown command. There is no alias reading.
 - **Approval**: anything else (configuration mode, save or copy, `clear`, `debug`, privilege, hop to another host…). It waits for a person, unless the key is in Go mode.
-- **Always human**: `reload` and reboot, `write erase`, `erase`, `format`, `delete`, a copy to a network destination (tftp, ftp, scp, http…), a change to the switch port the box is plugged into, every line of an unknown platform, and on Linux shell syntax (quotes, expansions, redirections, chaining) or a shell or interpreter. A person approves it in the hub, Go mode or not.
+- **Always human**: `reload` and reboot, `write erase`, `erase`, `format`, `delete`, a copy to a network destination (tftp, ftp, scp, http…), a change to the switch port the box is plugged into, every line of a connection without a platform, a **scripted command**: one that programs or triggers other commands (EEM `event manager`, `kron`, `scheduler`, `alias`, `macro`, `tclsh`, `guestshell`, `run`, `bash`, `archive` with rollback, `configure replace` or `revert`, a time-range…), with any unknown line after it in the batch, and on Linux shell syntax (quotes, expansions, redirections, chaining) or a shell or interpreter. A person approves it in the hub, Go mode or not.
 
-The box's port comes from its CDP/LLDP neighbours: when one of them is the target switch, the line touching that port is always human. On a switch that is not recognised as the box's neighbour, every change of an interface needs a person.
+Hard words are also looked for inside quotes and after a `do`. The box's port comes from its CDP/LLDP neighbours: when one of them is at the declared connection's address, the line touching that port is always human. On a switch that is not recognised as the box's neighbour, every change of an interface needs a person.
 
 ### Approval mode and Go mode
 
-**Approval mode** is the default. A request that needs a person appears in Activity › Requests, and the "Command request to approve" notification can announce it. Someone who sees the site, can act on it and has `ssh.declare` approves or refuses it, approval under second factor; the key's owner may approve their own. A request not decided within 15 minutes expires. An account has 5 waiting requests at most.
+**Approval mode** is the default. A request that needs a person appears in Activity › Requests, and the "Command request to approve" notification can announce it. Someone who sees the site, can act on it and has `ssh.declare` approves or refuses it, approval under second factor; the key's owner may approve their own. A request not decided within 15 minutes expires. An account has 5 waiting requests at most; a key makes 30 requests per 10 minutes at most, and the notification is sent once a minute at most per key and site.
+
+The request page shows the command lines scrubbed, and says when a line holds a masked value. "Show the exact commands", under second factor, shows them as the AI typed them, and is written to the audit log. Approve what you have read: a masked value may hide a change. The purpose is always shown scrubbed.
 
 **Go mode** is turned on by the key's owner, from the hub only: My account › Field access, API keys card, "Turn Go mode on", for 1, 4, 8 (default) or 24 hours. The second factor is asked again, unless the session was opened with a passkey. Until its end, shown on the card, approval batches run without a person; always-human lines still wait. It can be turned off at any time; it ends by itself. A request made in Go mode that runs after its end goes back to approval. The AI is told to ask its own user before any change that can cut access or lose configuration.
 
-Everything is checked again when a request runs: key, account, rights, box, address, declared connection, credential, class. A change fails the request.
+Everything is checked again when a request runs: key, account, rights, box, address, declared connection, its platform and its credential, class. A change fails the request.
 
 ### Prompts
 
@@ -132,7 +134,7 @@ No line of a batch is ever sent as the answer to a question of the device. With 
 
 ### What is kept
 
-- **Outputs** are scrubbed before they are stored or returned: the credential's values and their usual escaped forms, then the patterns of configurations that carry a secret (passwords, secrets, keys, SNMP communities, hashes, private keys). Limits: a syntax the patterns do not know, an encoded secret (base64, hex dump) or one cut by a line break goes through.
+- **Outputs** are scrubbed before they are stored or returned: the values of every credential in the box's scope (site, box, box's ports) and their usual escaped forms, then the patterns of configurations that carry a secret (passwords, secrets, keys, SNMP communities, hashes, private keys). Limits: a syntax the patterns do not know, an encoded secret (base64, hex dump) or one cut by a line break goes through.
 - **Command lines** are scrubbed the same way for the pages and the audit log; the lines as typed are sealed in the database.
 - **Session recording**: raw, as for a person's SSH session, in Activity › Sessions.
 - **Audit log**: the request (number of lines, class, how it runs, `accept_prompts`), each approval or refusal, each command run and each prompt answered, scrubbed.
