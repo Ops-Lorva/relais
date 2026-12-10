@@ -1,7 +1,8 @@
 name: Release (agent)
 
 # Tag agent-X.Y.Z -> relais-agent binaries (linux amd64, arm64, armv7),
-# relais-agent_X.Y.Z_{amd64,arm64,armhf}.deb packages, offline signing tool
+# relais-agent_X.Y.Z_{amd64,arm64,armhf}.deb packages, lite agent packages
+# relais-agent-lite_X.Y.Z_{amd64,arm64}.deb, offline signing tool
 # relais-sign ({linux,darwin,windows} x {amd64,arm64}) and
 # SHA256SUMS in the Release, then signed APT repository published on GitHub Pages (gh-pages branch,
 # apt/ folder). Without the APT_GPG_KEY secret, the Release is published and the
@@ -59,12 +60,17 @@ jobs:
           scripts/paquet.sh "$VERSION" amd64 bin/relais-agent-linux-amd64 bin
           scripts/paquet.sh "$VERSION" arm64 bin/relais-agent-linux-arm64 bin
           scripts/paquet.sh "$VERSION" armhf bin/relais-agent-linux-armv7 bin
+          scripts/package-lite.sh "$VERSION" amd64 bin/relais-agent-linux-amd64 bin
+          scripts/package-lite.sh "$VERSION" arm64 bin/relais-agent-linux-arm64 bin
           for deb in bin/*.deb; do dpkg-deb --info "$deb" >/dev/null; done
-          cd bin && sha256sum relais-agent-linux-* relais-agent_*.deb relais-sign-* > SHA256SUMS
+          deploy/tests/package-lite.sh bin/relais-agent-linux-amd64
+          cd bin && sha256sum relais-agent-linux-* relais-agent_*.deb relais-agent-lite_*.deb relais-sign-* > SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: paquets
-          path: bin/relais-agent_*.deb
+          path: |
+            bin/relais-agent_*.deb
+            bin/relais-agent-lite_*.deb
           if-no-files-found: error
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
@@ -73,6 +79,7 @@ jobs:
           files: |
             bin/relais-agent-linux-*
             bin/relais-agent_*.deb
+            bin/relais-agent-lite_*.deb
             bin/relais-sign-*
             bin/SHA256SUMS
 
