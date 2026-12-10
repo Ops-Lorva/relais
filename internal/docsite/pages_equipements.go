@@ -149,6 +149,8 @@ type cible struct {
 	// Double: the device has two sides, the side is named.
 	Double bool
 	Ports  int
+	// e: the device, which names its ports.
+	e Equipement
 }
 
 // ciblesDe returns the sides of the devices of l, except e and those
@@ -161,7 +163,7 @@ func ciblesDe(r *http.Request, l []Equipement, e Equipement) []cible {
 		}
 		faces := Faces(a.Type)
 		for _, f := range faces {
-			x := cible{Valeur: strconv.FormatInt(a.ID, 10) + ":" + f, Nom: a.Nom, Face: f, Texte: a.Nom, Double: len(faces) > 1, Ports: a.Ports}
+			x := cible{Valeur: strconv.FormatInt(a.ID, 10) + ":" + f, Nom: a.Nom, Face: f, Texte: a.Nom, Double: len(faces) > 1, Ports: a.Ports, e: a}
 			if x.Double {
 				x.Texte += " · " + i18n.TC(r.Context(), "sitedoc.face."+f)
 			}
@@ -185,17 +187,22 @@ func texteDuLien(l Lien, cibles []cible) string {
 
 // faceLien is the "Branché sur" field of a side of a port of the sheet:
 // Champ, the letter of its field names (a: front, b: back); Texte, what
-// it shows; Nom, its label; Chemin, the sheet of the plugged-in device.
+// it shows; Nom, its label; Chemin, the sheet of the plugged-in device;
+// PortNom, the name of the sheet's port.
 type faceLien struct {
-	Champ, Texte, Nom, Chemin string
-	Numero                    int
-	Lien                      Lien
+	Champ, Texte, Nom, Chemin, PortNom string
+	Numero                             int
+	Lien                               Lien
 }
 
-// lignePort is a port row of the sheet, with its sides.
+// lignePort is a port row of the sheet, with its sides. Nom: the port's
+// name; Slot: on the first port of a cassette, its slot, which opens a
+// group of rows.
 type lignePort struct {
 	Port
 	A, B faceLien
+	Nom  string
+	Slot *Slot
 }
 
 // ligneInterface is an interface of the sheet, with the network of its
@@ -229,6 +236,10 @@ type equipementDonnees struct {
 	LignesPorts  []lignePort
 	Cibles       []cible
 	Double       bool // panel: front and back sides, medium per port
+	// Modulaire: a panel made of slots; NextSlot: the name offered for the
+	// next slot added.
+	Modulaire bool
+	NextSlot  string
 	// Mini: the units neighbouring the device in its rack (Unites: their
 	// numbers), from top to bottom.
 	Mini   []uniteMini
@@ -331,7 +342,10 @@ func miniElevation(e Equipement, b Baie, l []Equipement, reserves []Reserve) (li
 func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, e Equipement, erreur error) {
 	ctx := r.Context()
 	x := equipementDonnees{Site: s, E: e, Types: TypesFormulaire, Connecteurs: Connecteurs, Modes: Modes, Supports: Supports, Double: len(Faces(e.Type)) > 1,
-		Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter)}
+		Modulaire: e.Modular(), NextSlot: "A", Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter)}
+	if e.Modular() {
+		x.NextSlot = nextSlotName(e.Slots[len(e.Slots)-1].Name)
+	}
 	var err error
 	if x.ModelesCatalogue, err = modeles.Choix(ctx, d); err != nil {
 		erreurInterne(w, r, err)
@@ -393,14 +407,24 @@ func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s s
 			nomA = i18n.TC(ctx, "sitedoc.face.avant")
 		}
 		face := func(champ, nom string, n int, l Lien) faceLien {
-			f := faceLien{Champ: champ, Texte: texteDuLien(l, tous), Nom: nom, Numero: n, Lien: l}
+			f := faceLien{Champ: champ, Texte: texteDuLien(l, tous), Nom: nom, Numero: n, Lien: l, PortNom: e.PortName(n)}
 			if l.ID != 0 {
 				f.Chemin = s.CheminEquipements() + "/" + strconv.FormatInt(l.ID, 10)
 			}
 			return f
 		}
+		starts := e.SlotStarts()
 		for _, p := range ports {
-			x.LignesPorts = append(x.LignesPorts, lignePort{p, face("a", nomA, p.Numero, p.Avant), face("b", nomB, p.Numero, p.Arriere)})
+			l := lignePort{Port: p, A: face("a", nomA, p.Numero, p.Avant), B: face("b", nomB, p.Numero, p.Arriere), Nom: e.PortName(p.Numero)}
+			if k := slices.Index(starts, p.Numero); k >= 0 && e.Modular() {
+				// Empty slots share their start with the next cassette: the
+				// cassette's slot is the last of them.
+				for k+1 < len(starts) && starts[k+1] == p.Numero {
+					k++
+				}
+				l.Slot = &e.Slots[k]
+			}
+			x.LignesPorts = append(x.LignesPorts, l)
 		}
 		if e.BaieID != 0 {
 			b, err := lireBaie(ctx, d, s.ID, e.BaieID)
@@ -599,6 +623,9 @@ func lireLien(r *http.Request, prefixe, n string, cibles []cible) Lien {
 		id, face, _ := strings.Cut(cibles[k].Valeur, ":")
 		l.ID, _ = strconv.ParseInt(id, 10, 64)
 		l.Face, l.Port = face, entier(port)
+		if cibles[k].e.Modular() {
+			l.Port = cibles[k].e.PortNumber(port)
+		}
 		if port == "" && cibles[k].Ports == 1 {
 			l.Port = 1
 		}
@@ -609,6 +636,9 @@ func lireLien(r *http.Request, prefixe, n string, cibles []cible) Lien {
 		l.ID, _ = strconv.ParseInt(id, 10, 64)
 		l.Face = face
 		l.Port = entier(port)
+		if k := slices.IndexFunc(cibles, func(c cible) bool { return c.Valeur == v }); k >= 0 && cibles[k].e.Modular() {
+			l.Port = cibles[k].e.PortNumber(port)
+		}
 		if l.ID <= 0 {
 			l.ID = -1 // refused by ecrirePorts
 		}

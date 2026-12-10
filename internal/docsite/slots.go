@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -346,4 +348,96 @@ func renumberPorts(ctx context.Context, tx *sql.Tx, id int64, kept map[int]int) 
 		}
 	}
 	return nil
+}
+
+// nextSlotName returns the name that follows name in a series of slots:
+// the next letter ("A", "B"…), or the next number at its end ("S1",
+// "S2"…); empty when there is none. The first of a series is "A".
+func nextSlotName(name string) string {
+	if name == "" {
+		return "A"
+	}
+	r := []rune(name)
+	if c := r[len(r)-1]; (c >= 'A' && c < 'Z') || (c >= 'a' && c < 'z') {
+		return string(r[:len(r)-1]) + string(c+1)
+	}
+	i := len(name)
+	for i > 0 && name[i-1] >= '0' && name[i-1] <= '9' {
+		i--
+	}
+	if i == len(name) {
+		return ""
+	}
+	n, err := strconv.Atoi(name[i:])
+	if err != nil {
+		return ""
+	}
+	return name[:i] + fmt.Sprintf("%0*d", len(name)-i, n+1)
+}
+
+// countOf reads a number of ports from a form: empty means 0, anything
+// that is not a number -1 (refused).
+func countOf(s string) int {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+// slotsEnregistrer receives the slots list of a panel's sheet (slots:
+// their number; sid_K, sn_K, sp_K, sm_K, sd_K, sx_K: removed). The add
+// button then adds a series of slots (ajout_sc slots from name ajout_sn,
+// with ajout_sp ports of medium ajout_sm each).
+func slotsEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, ok := lireSite(w, r, d)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	e, err := lireEquipement(ctx, d, s.ID, objet(r))
+	if err != nil {
+		echec(w, r, err)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		introuvable(w, r)
+		return
+	}
+	var l []Slot
+	for k := range min(entier(r.PostFormValue("slots")), slotsMax) {
+		n := strconv.Itoa(k)
+		if r.PostFormValue("sx_"+n) != "" {
+			continue
+		}
+		id, _ := strconv.Atoi(r.PostFormValue("sid_" + n))
+		l = append(l, Slot{ID: id, Name: r.PostFormValue("sn_" + n), Ports: countOf(r.PostFormValue("sp_" + n)),
+			Medium: r.PostFormValue("sm_" + n), Destination: r.PostFormValue("sd_" + n)})
+	}
+	if r.PostFormValue("ajout") == "slots" {
+		n := entier(r.PostFormValue("ajout_sc"))
+		if n < 1 || n > slotsMax {
+			afficherEquipement(w, r, d, s, e, ErrSaisie{"sitedoc.error.slot_count"})
+			return
+		}
+		name := strings.TrimSpace(r.PostFormValue("ajout_sn"))
+		for range n {
+			l = append(l, Slot{Name: name, Ports: countOf(r.PostFormValue("ajout_sp")), Medium: r.PostFormValue("ajout_sm")})
+			name = nextSlotName(name)
+		}
+	}
+	err = writeSlots(ctx, d, app.UtilisateurDe(ctx), s, e, l)
+	var saisie ErrSaisie
+	switch {
+	case errors.As(err, &saisie):
+		afficherEquipement(w, r, d, s, e, err)
+	case err != nil:
+		echec(w, r, err)
+	default:
+		http.Redirect(w, r, s.CheminEquipements()+"/"+strconv.FormatInt(e.ID, 10)+"#slots", http.StatusSeeOther)
+	}
 }

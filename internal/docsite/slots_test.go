@@ -3,6 +3,10 @@ package docsite
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -244,5 +248,98 @@ func TestModularPortsFixed(t *testing.T) {
 	}
 	if _, err := SaveEquipment(ctx, d, u, 1, read(2), false); err != nil {
 		t.Errorf("sheet saved: %v", err)
+	}
+}
+
+// TestSlotsSheet: the panel's sheet lists its slots and adds them by
+// series; its ports are named by slot and grouped under their cassette;
+// another device is patched to a port by its name.
+func TestSlotsSheet(t *testing.T) {
+	d, envoyer := hub(t)
+	for _, f := range []url.Values{
+		{"nom": {"ODF-01"}, "type": {"panneau"}, "ports": {"0"}},
+		{"nom": {"SW-01"}, "type": {"switch"}, "ports": {"4"}},
+	} {
+		if w := envoyer("POST", "/sites/1/equipment/new", f, "marc"); w.Code != http.StatusSeeOther {
+			t.Fatalf("create: %d", w.Code)
+		}
+	}
+	corps := envoyer("GET", "/sites/1/equipment/1", nil, "marc").Body.String()
+	contient(t, "flat panel", corps, `id="slots"`, `action="/sites/1/equipment/1/slots"`, `name="ajout_sn" value="A"`, "Aucun emplacement")
+	// A–C: 6 duplex LC; D–H: 12; J–M empty.
+	posted := url.Values{"slots": {"0"}}
+	for _, add := range []struct{ count, first, ports, medium string }{{"3", "A", "6", "fibre-duplex"}, {"5", "D", "12", "fibre-duplex"}, {"4", "J", "0", ""}} {
+		f := url.Values{"ajout": {"slots"}, "ajout_sc": {add.count}, "ajout_sn": {add.first}, "ajout_sp": {add.ports}, "ajout_sm": {add.medium}}
+		for k, v := range posted {
+			f[k] = v
+		}
+		if w := envoyer("POST", "/sites/1/equipment/1/slots", f, "marc"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/sites/1/equipment/1#slots" {
+			t.Fatalf("add %s: %d\n%s", add.first, w.Code, w.Body)
+		}
+		e, err := LireEquipement(context.Background(), d, 1, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		posted = url.Values{"slots": {strconv.Itoa(len(e.Slots))}}
+		for k, x := range e.Slots {
+			n := strconv.Itoa(k)
+			posted["sid_"+n], posted["sn_"+n], posted["sp_"+n], posted["sm_"+n], posted["sd_"+n] = []string{strconv.Itoa(x.ID)}, []string{x.Name}, []string{strconv.Itoa(x.Ports)}, []string{x.Medium}, []string{x.Destination}
+		}
+	}
+	if n := compter(t, d, `SELECT ports FROM site_equipements WHERE id = 1`); n != 78 {
+		t.Fatalf("%d ports", n)
+	}
+	posted.Set("sd_0", "Room 12")
+	if w := envoyer("POST", "/sites/1/equipment/1/slots", posted, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	corps = envoyer("GET", "/sites/1/equipment/1", nil, "marc").Body.String()
+	contient(t, "modular panel", corps, `name="sn_11" value="M"`, `name="sd_0" value="Room 12"`, `name="ajout_sn" value="N"`,
+		`<td class="pnum">A-1</td>`, `<td class="pnum">D-07</td>`, `<tr class="groupe"><td colspan="4">A · 6 × Fibre duplex · Room 12</td></tr>`, `name="l_25"`)
+	exclut(t, "modular panel", corps, `name="x_1"`, `name="s_1"`, `name="ajout_n"`, `<p class="muted">`)
+
+	// The switch is patched to D-07 by its name, which its sheet shows.
+	if w := envoyer("POST", "/sites/1/equipment/2/ports", url.Values{"na_1": {"ODF-01"}, "pa_1": {"d-07"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatalf("patch: %d\n%s", w.Code, w.Body)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_ports WHERE (equipement_id = 2 AND numero = 1 AND vers_equipement_id = 1 AND vers_port = 25) OR (equipement_id = 1 AND numero = 25 AND face = 'avant' AND vers_port = 1)`); n != 2 {
+		t.Error("D-07 not patched")
+	}
+	contient(t, "switch", envoyer("GET", "/sites/1/equipment/2", nil, "marc").Body.String(), `name="pa_1" value="D-07"`)
+	if w := envoyer("POST", "/sites/1/equipment/2/ports", url.Values{"na_1": {"ODF-01"}, "pa_1": {"25"}}, "marc"); w.Code != http.StatusBadRequest {
+		t.Errorf("a modular panel's port by number: %d", w.Code)
+	}
+
+	// C removed: D-07 keeps its cable under its new number.
+	posted.Set("sx_2", "1")
+	if w := envoyer("POST", "/sites/1/equipment/1/slots", posted, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_ports WHERE equipement_id = 2 AND numero = 1 AND vers_port = 19`); n != 1 {
+		t.Error("D-07 lost its cable")
+	}
+	contient(t, "switch", envoyer("GET", "/sites/1/equipment/2", nil, "marc").Body.String(), `name="pa_1" value="D-07"`)
+
+	// Refused: the sheet comes back with the message.
+	posted.Del("sx_2")
+	posted.Set("sn_1", "a")
+	if w := envoyer("POST", "/sites/1/equipment/1/slots", posted, "marc"); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `class="badge ko"`) {
+		t.Errorf("duplicate name: %d", w.Code)
+	}
+	// Read only.
+	lecture := envoyer("GET", "/sites/1/equipment/1", nil, "zoe").Body.String()
+	exclut(t, "read only", lecture, `name="ajout_sn"`, "Enregistrer les emplacements", `name="sx_0"`)
+	contient(t, "read only", lecture, `<td class="pnum">D-07</td>`)
+	if w := envoyer("POST", "/sites/1/equipment/1/slots", posted, "zoe"); w.Code != http.StatusForbidden {
+		t.Errorf("write without the right: %d", w.Code)
+	}
+}
+
+// TestNextSlotName: series of slots follow letters or numbers.
+func TestNextSlotName(t *testing.T) {
+	for name, want := range map[string]string{"A": "B", "h": "i", "Z": "", "S1": "S2", "C09": "C10", "9": "10", "": "A", "-": ""} {
+		if got := nextSlotName(name); got != want {
+			t.Errorf("nextSlotName(%q) = %q, want %q", name, got, want)
+		}
 	}
 }

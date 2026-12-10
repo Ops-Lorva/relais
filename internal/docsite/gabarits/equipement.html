@@ -37,28 +37,57 @@
 {{- end}}
 {{- end}}
 </aside>
+{{- /* Slots of a patch panel: each empty or holding a cassette, whose
+     ports are the panel's. "+ Slots" adds a series, named from the first. */}}
+{{- if and .Double (or .Modulaire .Ecrit)}}
+<section class="pan plein" id="slots"><header><h2>{{t "sitedoc.slots.title"}}</h2>{{if $x.Slots}}<span class="badge mono">{{len $x.Slots}}</span>{{end}}
+{{- if .Ecrit}}<div class="r">{{if $x.Slots}}<button class="btn sm pri enr" type="submit" form="f-slots">{{t "sitedoc.slots.save"}}</button>{{end}}
+<details class="menu"><summary class="btn sm"><span class="plus-i">+</span>{{t "sitedoc.slots.add"}} ▾</summary><div class="card"><div class="plist">
+<span class="prow"><input class="in mono court" type="text" name="ajout_sc" value="1" inputmode="numeric" form="f-slots" aria-label="{{t "sitedoc.slots.count"}}" title="{{t "sitedoc.slots.count"}}"><input class="in mono court" type="text" name="ajout_sn" value="{{.NextSlot}}" form="f-slots" spellcheck="false" aria-label="{{t "sitedoc.slots.first"}}" title="{{t "sitedoc.slots.first"}}"></span>
+<span class="prow"><input class="in mono court" type="text" name="ajout_sp" value="12" inputmode="numeric" form="f-slots" aria-label="{{t "sitedoc.slots.ports"}}" title="{{t "sitedoc.slots.ports"}}"><select class="sel" name="ajout_sm" form="f-slots" aria-label="{{t "sitedoc.field.support"}}">{{range .Supports}}<option value="{{.}}">{{t (print "sitedoc.support." .)}}</option>{{end}}</select><button class="btn sm" type="submit" name="ajout" value="slots" form="f-slots">{{t "sitedoc.slots.add"}}</button></span>
+</div></div></details></div>{{end}}</header>
+<form id="f-slots" method="post" action="{{$action}}/slots" autocomplete="off"><fieldset class="fs0"{{if not .Ecrit}} disabled{{end}}><input type="hidden" name="slots" value="{{len $x.Slots}}">
+{{- if $x.Slots}}
+<div class="tw"><table class="t dense lports lslots"><thead><tr><th class="c-port">{{t "sitedoc.field.slot"}}</th><th class="c-sel">{{t "sitedoc.field.ports"}}</th><th class="c-sup">{{t "sitedoc.field.support"}}</th><th>{{t "sitedoc.field.destination"}}</th>{{if .Ecrit}}<th class="c-x"></th>{{end}}</tr></thead>
+<tbody>
+{{- range $k, $s := $x.Slots}}
+<tr><td class="pnum"><input type="hidden" name="sid_{{$k}}" value="{{.ID}}"><input class="cell mono" type="text" name="sn_{{$k}}" value="{{.Name}}" spellcheck="false" aria-label="{{t "sitedoc.field.slot"}}"></td>
+<td><input class="cell mono" type="text" name="sp_{{$k}}" value="{{.Ports}}" inputmode="numeric" aria-label="{{t "sitedoc.field.ports"}} {{.Name}}"></td>
+<td><select class="cell" name="sm_{{$k}}" aria-label="{{t "sitedoc.field.support"}} {{.Name}}"><option value="">{{if .Ports}}—{{else}}{{t "sitedoc.slots.empty"}}{{end}}</option>{{range $d.Supports}}<option value="{{.}}"{{if eq . $s.Medium}} selected{{end}}>{{t (print "sitedoc.support." .)}}</option>{{end}}</select></td>
+<td><input class="cell" type="text" name="sd_{{$k}}" value="{{.Destination}}" aria-label="{{t "sitedoc.field.destination"}} {{.Name}}"></td>
+{{- if $d.Ecrit}}<td class="x"><label class="ic retirer" title="{{t "sitedoc.retire"}} {{.Name}}"><input type="checkbox" name="sx_{{$k}}" value="1" aria-label="{{t "sitedoc.retire"}} {{.Name}}">×</label></td>{{end}}</tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}<div class="empty">{{t "sitedoc.slots.none"}}</div>{{end}}
+</fieldset></form>
+</section>
+{{- end}}
 {{- /* Ports and interfaces: a single list, logical interfaces first.
      "+ Ajouter" and removing a line go through the same submission as
      "Enregistrer les ports", without a script. */}}
 <section class="pan plein" id="ports"><header><h2>{{if .Double}}{{t "sitedoc.field.ports"}}{{else}}{{t "sitedoc.ports.title"}}{{end}}</h2>{{if $x.Ports}}<span class="badge mono">{{$x.Branches}}/{{$x.Ports}}</span>{{end}}
 {{- if .Ecrit}}<div class="r"><button class="btn sm pri enr" type="submit" form="f-ports">{{t "sitedoc.ports.save"}}</button>
+{{- if not .Modulaire}}
 <details class="menu"><summary class="btn sm"><span class="plus-i">+</span>{{if .Double}}{{t "sitedoc.field.ports"}}{{else}}{{t "sitedoc.add"}}{{end}} ▾</summary><div class="card"><div class="plist">
 <span class="prow"><input class="in mono court" type="text" name="ajout_n" value="1" inputmode="numeric" form="f-ports" aria-label="{{t "sitedoc.ports.count"}}">{{if .Double}}<select class="sel" name="ajout_s" form="f-ports" aria-label="{{t "sitedoc.field.support"}}">{{range .Supports}}<option value="{{.}}">{{t (print "sitedoc.support." .)}}</option>{{end}}</select>{{end}}<button class="btn sm" type="submit" name="ajout" value="ports" form="f-ports">{{t "sitedoc.ports.add_ports"}}</button></span>
 {{- if not .Double}}
 <span class="prow"><input class="in mono" type="text" name="ajout_nom" form="f-ports" placeholder="vlan10" spellcheck="false" aria-label="{{t "sitedoc.ports.interface_name"}}"><button class="btn sm" type="submit" name="ajout" value="interface" form="f-ports">{{t "sitedoc.field.interface"}}</button></span>{{end}}
-</div></div></details></div>{{end}}</header>
+</div></div></details>{{end}}</div>{{end}}</header>
 <form id="f-ports" method="post" action="{{$action}}/ports" autocomplete="off"><fieldset class="fs0"{{if not .Ecrit}} disabled{{end}}>{{if not .Double}}<input type="hidden" name="interfaces" value="{{len .Interfaces}}">{{end}}
 {{- if or .Interfaces .LignesPorts}}
 <div class="tw"><table class="t dense lports{{if .Double}} panneau{{end}}">
 {{- if .Double}}
-<thead><tr><th class="c-port">{{t "sitedoc.export.port"}}</th><th>{{t "sitedoc.field.label"}}</th><th class="c-sup">{{t "sitedoc.field.support"}}</th><th class="c-lien">{{t "sitedoc.face.avant"}}</th><th class="c-lien">{{t "sitedoc.face.arriere"}}</th>{{if .Ecrit}}<th class="c-x"></th>{{end}}</tr></thead>
+<thead><tr><th class="c-port">{{t "sitedoc.export.port"}}</th><th>{{t "sitedoc.field.label"}}</th>{{if not .Modulaire}}<th class="c-sup">{{t "sitedoc.field.support"}}</th>{{end}}<th class="c-lien">{{t "sitedoc.face.avant"}}</th><th class="c-lien">{{t "sitedoc.face.arriere"}}</th>{{if and .Ecrit (not .Modulaire)}}<th class="c-x"></th>{{end}}</tr></thead>
 <tbody>
 {{- range .LignesPorts}}{{$p := .}}{{$n := .Numero}}
-<tr><td class="pnum">{{$n}}</td>
-<td><input class="cell" type="text" name="l_{{$n}}" value="{{.Libelle}}" aria-label="{{t "sitedoc.field.label"}} {{$n}}"></td>
-<td><select class="cell" name="s_{{$n}}" aria-label="{{t "sitedoc.field.support"}} {{$n}}">{{if not .Support}}<option value="">—</option>{{end}}{{range $d.Supports}}<option value="{{.}}"{{if eq . $p.Support}} selected{{end}}>{{t (print "sitedoc.support." .)}}</option>{{end}}</select></td>
+{{- with .Slot}}
+<tr class="groupe"><td colspan="4">{{.Name}} · {{.Ports}} × {{t (print "sitedoc.support." .Medium)}}{{with .Destination}} · {{.}}{{end}}</td></tr>{{end}}
+<tr><td class="pnum">{{.Nom}}</td>
+<td><input class="cell" type="text" name="l_{{$n}}" value="{{.Libelle}}" aria-label="{{t "sitedoc.field.label"}} {{.Nom}}"></td>
+{{- if not $d.Modulaire}}
+<td><select class="cell" name="s_{{$n}}" aria-label="{{t "sitedoc.field.support"}} {{$n}}">{{if not .Support}}<option value="">—</option>{{end}}{{range $d.Supports}}<option value="{{.}}"{{if eq . $p.Support}} selected{{end}}>{{t (print "sitedoc.support." .)}}</option>{{end}}</select></td>{{end}}
 <td>{{template "lien" .A}}</td><td>{{template "lien" .B}}</td>
-{{- if $d.Ecrit}}<td class="x"><label class="ic retirer" title="{{t "sitedoc.retire"}} {{t "sitedoc.field.port"}} {{$n}}"><input type="checkbox" name="x_{{$n}}" value="1" aria-label="{{t "sitedoc.retire"}} {{t "sitedoc.field.port"}} {{$n}}">×</label></td>{{end}}</tr>
+{{- if and $d.Ecrit (not $d.Modulaire)}}<td class="x"><label class="ic retirer" title="{{t "sitedoc.retire"}} {{t "sitedoc.field.port"}} {{$n}}"><input type="checkbox" name="x_{{$n}}" value="1" aria-label="{{t "sitedoc.retire"}} {{t "sitedoc.field.port"}} {{$n}}">×</label></td>{{end}}</tr>
 {{- end}}
 </tbody>
 {{- else}}
@@ -97,7 +126,7 @@
 <script src="/static/js/modele.js" defer></script>{{end}}{{end}}{{end}}
 {{- /* "Branché sur" field of a side: device of the site (search) or
      free text, and its port; the displayed link goes in a hidden field. */}}
-{{define "lien"}}<span class="lien2"><span class="cherche"><svg aria-hidden="true"><use href="#i-search"/></svg><input class="cell" type="text" name="n{{.Champ}}_{{.Numero}}" value="{{.Texte}}" list="eq-cibles" placeholder="{{t "sitedoc.ports.target"}}" aria-label="{{.Nom}} {{.Numero}}"></span><input class="cell mono" type="text" name="p{{.Champ}}_{{.Numero}}" value="{{if .Lien.Port}}{{.Lien.Port}}{{end}}" inputmode="numeric" placeholder="{{t "sitedoc.field.port"}}" aria-label="{{t "sitedoc.field.port"}} {{.Nom}} {{.Numero}}">
+{{define "lien"}}<span class="lien2"><span class="cherche"><svg aria-hidden="true"><use href="#i-search"/></svg><input class="cell" type="text" name="n{{.Champ}}_{{.Numero}}" value="{{.Texte}}" list="eq-cibles" placeholder="{{t "sitedoc.ports.target"}}" aria-label="{{.Nom}} {{.PortNom}}"></span><input class="cell mono" type="text" name="p{{.Champ}}_{{.Numero}}" value="{{.Lien.PortTexte}}" placeholder="{{t "sitedoc.field.port"}}" aria-label="{{t "sitedoc.field.port"}} {{.Nom}} {{.PortNom}}">
 {{- if .Chemin}}<input type="hidden" name="v{{.Champ}}_{{.Numero}}" value="{{.Lien.Valeur}}"><a class="ic" href="{{.Chemin}}" title="{{.Lien.Nom}}" aria-label="{{.Lien.Nom}}">→</a>{{else}}<span></span>{{end}}</span>{{end}}
 {{template "contenu" .}}
 {{define "scripts"}}<script src="/static/js/reveler.js"></script>{{end}}
