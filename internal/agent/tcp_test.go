@@ -13,8 +13,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestCibleTCPRefusee : vers la boucle locale, seule 127.0.0.1:22 est
-// admise ; le reste est refusé (« cible refusée »), sans connexion tentée.
+// TestCibleTCPRefusee: towards loopback, only 127.0.0.1:22 is allowed;
+// the rest is refused ("cible refusée"), without attempting a connection.
 func TestCibleTCPRefusee(t *testing.T) {
 	ecoute, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -32,8 +32,9 @@ func TestCibleTCPRefusee(t *testing.T) {
 	}
 }
 
-// TestTCPRelaie : les octets passent dans les deux sens ; la fin de la
-// connexion rend EOF (« fin du flux ») ; rien n'écoute → « connexion refusée ».
+// TestTCPRelaie: bytes go through in both directions; the end of the
+// connection returns EOF ("fin du flux"); nothing listening → "connexion
+// refusée".
 func TestTCPRelaie(t *testing.T) {
 	ecoute, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -78,8 +79,8 @@ func TestTCPRelaie(t *testing.T) {
 	}
 }
 
-// fauxComposeur relie toute adresse demandée à l'écouteur de test et note
-// les adresses composées.
+// fauxComposeur connects any requested address to the test listener and
+// records the addresses dialled.
 type fauxComposeur struct {
 	vers      string
 	composees []string
@@ -91,8 +92,8 @@ func (c *fauxComposeur) composer(ctx context.Context, adresse string) (net.Conn,
 	return d.DialContext(ctx, "tcp", c.vers)
 }
 
-// ecouteEcho rend un écouteur qui renvoie les 5 premiers octets reçus
-// puis ferme, une connexion après l'autre.
+// ecouteEcho returns a listener that sends back the first 5 bytes
+// received then closes, one connection after the other.
 func ecouteEcho(t *testing.T) net.Listener {
 	t.Helper()
 	ecoute, err := net.Listen("tcp", "127.0.0.1:0")
@@ -115,9 +116,8 @@ func ecouteEcho(t *testing.T) net.Listener {
 	return ecoute
 }
 
-// fournisseurTCP rend un fournisseur dont les flux tcp aboutissent à
-// l'écouteur, avec le tunnel 100.64.0.0/24 et les adresses du boîtier
-// données.
+// fournisseurTCP returns a provider whose tcp streams end at the
+// listener, with the tunnel 100.64.0.0/24 and the given box addresses.
 func fournisseurTCP(t *testing.T, ecoute net.Listener, boitier ...string) (*Fournisseur, *fauxComposeur) {
 	t.Helper()
 	f := NouveauFournisseur(Config{Racine: t.TempDir()}, &agentclient.EtatLocal{
@@ -136,9 +136,9 @@ func fournisseurTCP(t *testing.T, ecoute net.Listener, boitier ...string) (*Four
 	return f, c
 }
 
-// TestTCPAdresseEquipement : depuis l'agent 0.7.0, un flux tcp joint
-// l'adresse privée d'un équipement (IPv4 RFC 1918 ou IPv6 ULA, port 22 ou
-// autre), telle quelle, et relaie ses octets.
+// TestTCPAdresseEquipement: since agent 0.7.0, a tcp stream reaches the
+// private address of a device (IPv4 RFC 1918 or IPv6 ULA, port 22 or
+// other), as is, and relays its bytes.
 func TestTCPAdresseEquipement(t *testing.T) {
 	ecoute := ecouteEcho(t)
 	f, c := fournisseurTCP(t, ecoute, "192.168.1.2/32", "10.99.0.0/24")
@@ -161,9 +161,9 @@ func TestTCPAdresseEquipement(t *testing.T) {
 	}
 }
 
-// TestTCPRefuseBoucleEtTunnel : ni la boucle locale (hors CibleSSH), ni
-// une adresse du boîtier, ni le réseau du tunnel vers le hub ou d'un autre
-// tunnel du boîtier ; rien n'est composé.
+// TestTCPRefuseBoucleEtTunnel: neither loopback (other than CibleSSH),
+// nor an address of the box, nor the network of the tunnel to the hub or
+// of another tunnel of the box; nothing is dialled.
 func TestTCPRefuseBoucleEtTunnel(t *testing.T) {
 	ecoute := ecouteEcho(t)
 	f, c := fournisseurTCP(t, ecoute, "192.168.1.2/32", "fd00:1::2/128", "10.99.0.0/24")
@@ -181,7 +181,7 @@ func TestTCPRefuseBoucleEtTunnel(t *testing.T) {
 	if len(c.composees) != 0 {
 		t.Fatalf("composé : %v", c.composees)
 	}
-	// Les adresses réelles du boîtier comptent la boucle locale.
+	// The box's real addresses include loopback.
 	boucle := false
 	for _, p := range reseauxBoitier() {
 		boucle = boucle || p == netip.MustParsePrefix("127.0.0.1/32")
@@ -191,9 +191,8 @@ func TestTCPRefuseBoucleEtTunnel(t *testing.T) {
 	}
 }
 
-// TestTCPRefuseInternet : un boîtier ne relaie jamais vers une adresse
-// publique, même valide et hors de ses réseaux (C1, audit v1) ; rien
-// n'est composé.
+// TestTCPRefuseInternet: a box never relays to a public address, even
+// valid and outside its networks (C1, v1 audit); nothing is dialled.
 func TestTCPRefuseInternet(t *testing.T) {
 	ecoute := ecouteEcho(t)
 	f, c := fournisseurTCP(t, ecoute, "192.168.1.2/32")
@@ -212,9 +211,9 @@ func TestTCPRefuseInternet(t *testing.T) {
 	}
 }
 
-// TestTCPRefuseCibleIllisible : aucun nom résolu, aucune forme non
-// canonique (IPv4 mappée, zéros de tête, notation hexadécimale, zone),
-// aucune adresse sans port ; rien n'est composé.
+// TestTCPRefuseCibleIllisible: no name resolved, no non-canonical form
+// (mapped IPv4, leading zeros, hexadecimal notation, zone), no address
+// without a port; nothing is dialled.
 func TestTCPRefuseCibleIllisible(t *testing.T) {
 	ecoute := ecouteEcho(t)
 	f, c := fournisseurTCP(t, ecoute)
@@ -233,8 +232,8 @@ func TestTCPRefuseCibleIllisible(t *testing.T) {
 	}
 }
 
-// TestCibleSSHInchangee : CibleSSH joint toujours le sshd du boîtier, même
-// si la boucle locale est parmi ses adresses.
+// TestCibleSSHInchangee: CibleSSH still reaches the box's sshd, even if
+// loopback is among its addresses.
 func TestCibleSSHInchangee(t *testing.T) {
 	ecoute := ecouteEcho(t)
 	f, c := fournisseurTCP(t, ecoute, "127.0.0.1/32", "::1/128")

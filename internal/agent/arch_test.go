@@ -19,7 +19,7 @@ func TestArchPaquet(t *testing.T) {
 	}
 }
 
-// TestBonjourArch : bonjour porte l'architecture du paquet de l'agent.
+// TestBonjourArch: bonjour carries the architecture of the agent package.
 func TestBonjourArch(t *testing.T) {
 	f, _, _ := banc(t)
 	if b := f.Bonjour("relais-04"); b.Arch == "" || b.Arch != ArchPaquet() {

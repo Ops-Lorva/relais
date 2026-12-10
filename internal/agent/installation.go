@@ -5,12 +5,12 @@ import (
 	"os"
 )
 
-// CheminInstallation est la configuration écrite par deploy/install.sh,
-// lue par l'agent, jamais réécrite par lui.
+// CheminInstallation is the configuration written by deploy/install.sh,
+// read by the agent, never rewritten by it.
 const CheminInstallation = "/etc/relais/installation.json"
 
-// Installation porte les valeurs locales d'avant rattachement, choisies à
-// l'installation ; les réglages du hub les remplacent ensuite.
+// Installation carries the local values from before attachment, chosen at
+// installation; the hub's settings replace them afterwards.
 type Installation struct {
 	WifiSSID        string `json:"wifi_ssid"`
 	WifiMdp         string `json:"wifi_mdp"`
@@ -19,8 +19,8 @@ type Installation struct {
 	WebReseauClient string `json:"web_reseau_client"` // "non" | "technicien"
 }
 
-// LireInstallation lit la configuration d'installation ; os.ErrNotExist
-// si install.sh ne l'a pas écrite.
+// LireInstallation reads the installation configuration; os.ErrNotExist
+// if install.sh did not write it.
 func LireInstallation(chemin string) (Installation, error) {
 	var inst Installation
 	b, err := os.ReadFile(chemin)
@@ -30,12 +30,12 @@ func LireInstallation(chemin string) (Installation, error) {
 	return inst, json.Unmarshal(b, &inst)
 }
 
-// fuseauParDefaut : sans fuseau connu (installation illisible).
+// fuseauParDefaut: without a known time zone (unreadable installation).
 const fuseauParDefaut = "UTC"
 
-// sure rend inst avec des valeurs sûres là où elle n'en a pas de connue :
-// page web fermée au réseau client, UTC. Le SSH par mot de passe, à zéro,
-// est déjà fermé.
+// sure returns inst with safe values where it has no known one: web page
+// closed to the client network, UTC. SSH with password, at zero, is
+// already closed.
 func (inst Installation) sure() Installation {
 	if inst.WebReseauClient != "technicien" {
 		inst.WebReseauClient = "non"

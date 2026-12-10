@@ -10,9 +10,9 @@ import (
 	"time"
 )
 
-// ServirHTTP sert les fichiers de f en HTTP, en lecture seule, sur adresse
-// (« :8069 »), jusqu'à l'annulation de ctx : GET et HEAD, Range, aucun
-// listing. Les connexions arrivées par le tunnel (relais0) sont fermées.
+// ServirHTTP serves f's files over HTTP, read-only, on adresse (":8069"),
+// until ctx is cancelled: GET and HEAD, Range, no listing. Connections
+// that came through the tunnel (relais0) are closed.
 func ServirHTTP(ctx context.Context, adresse string, f *Fichiers) error {
 	l, err := net.Listen("tcp", adresse)
 	if err != nil {
@@ -21,13 +21,14 @@ func ServirHTTP(ctx context.Context, adresse string, f *Fichiers) error {
 	return servirHTTP(ctx, l, f)
 }
 
-// ServirHTTPSur est ServirHTTP sur un écouteur déjà ouvert (port choisi
-// par le système), qu'il ferme à la fin.
+// ServirHTTPSur is ServirHTTP on an already open listener (port chosen by
+// the system), which it closes at the end.
 func ServirHTTPSur(ctx context.Context, l net.Listener, f *Fichiers) error {
 	return servirHTTP(ctx, l, f)
 }
 
-// connexionParLeTunnel dit si c est arrivée par le tunnel ; remplacé en test.
+// connexionParLeTunnel says whether c came through the tunnel; replaced
+// in tests.
 var connexionParLeTunnel = func(c net.Conn) bool {
 	local, ok := c.LocalAddr().(*net.TCPAddr)
 	if !ok {
@@ -49,7 +50,8 @@ var connexionParLeTunnel = func(c net.Conn) bool {
 	return false
 }
 
-// ecouteHorsTunnel ferme aussitôt les connexions arrivées par le tunnel.
+// ecouteHorsTunnel immediately closes the connections that came through
+// the tunnel.
 type ecouteHorsTunnel struct{ net.Listener }
 
 func (e ecouteHorsTunnel) Accept() (net.Conn, error) {

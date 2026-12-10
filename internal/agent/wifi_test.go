@@ -37,8 +37,8 @@ func TestWifiLocalAvantRattachement(t *testing.T) {
 	if e := w.Etat(); e == nil || *e != (agentproto.EtatWifi{SSID: "Relais-07", Source: "local", Clients: 2, Actif: true}) {
 		t.Fatalf("état %+v", e)
 	}
-	// Le Wi‑Fi d'install.sh est gardé dans wifi_local.json et prime
-	// ensuite sur l'installation.
+	// install.sh's Wi‑Fi is kept in wifi_local.json and then takes precedence
+	// over the installation.
 	if err := w.ChangerLocal("Atelier", "autre-mot-de-passe"); err != nil {
 		t.Fatal(err)
 	}
@@ -57,8 +57,7 @@ func TestWifiLocalAvantRattachement(t *testing.T) {
 	if info, _ := os.Stat(filepath.Join(dossier, fichierWifiLocal)); info.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v", info.Mode())
 	}
-	// Valeurs refusées : WPA2 veut 8 à 63 caractères, un SSID de 1 à 32
-	// octets.
+	// Refused values: WPA2 wants 8 to 63 characters, an SSID 1 to 32 bytes.
 	for _, c := range [][2]string{{"", "mot-de-passe"}, {"x", "court"}, {string(make([]byte, 33)), "mot-de-passe"}, {"a\nb", "mot-de-passe"}} {
 		if err := w2.ChangerLocal(c[0], c[1]); !errors.Is(err, ErrWifiInvalide) {
 			t.Errorf("%q accepté : %v", c, err)
@@ -72,8 +71,8 @@ func TestWifiLectureSeule(t *testing.T) {
 	if err := w.Demarrer(context.Background(), instWifi); err != nil {
 		t.Fatal(err)
 	}
-	// Appairé : le Wi‑Fi ne se change plus sur le boîtier, même avant
-	// les premiers réglages du hub.
+	// Paired: the Wi‑Fi can no longer be changed on the box, even before the
+	// hub's first settings.
 	os.WriteFile(filepath.Join(dossier, "agent.json"), []byte(`{"jeton":"secret"}`), 0o600)
 	if err := w.ChangerLocal("Autre", "mot-de-passe"); !errors.Is(err, ErrGereParLeHub) {
 		t.Fatalf("%v", err)
@@ -100,12 +99,11 @@ func TestWifiDuHub(t *testing.T) {
 	if e := w.Etat(); e.SSID != "Relais" || e.Source != "hub" || !e.Actif {
 		t.Fatalf("état %+v", e)
 	}
-	// Réglages de version 0 : rien du hub, rien ne change.
+	// Version 0 settings: nothing from the hub, nothing changes.
 	if err := w.Appliquer(agentproto.Reglages{}); err != nil || w.Etat().Source != "hub" {
 		t.Fatalf("%v %+v", err, w.Etat())
 	}
-	// Redémarrage : les réglages enregistrés du hub l'emportent sur le
-	// Wi‑Fi local.
+	// Restart: the hub's recorded settings win over the local Wi‑Fi.
 	if err := StockerReglages(dossier, r); err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +114,7 @@ func TestWifiDuHub(t *testing.T) {
 	if e := w2.Etat(); e.SSID != "Relais" || e.Source != "hub" {
 		t.Fatalf("état %+v", e)
 	}
-	// Un Wi‑Fi du hub invalide n'est pas posé.
+	// An invalid hub Wi‑Fi is not set.
 	if err := w2.Appliquer(agentproto.Reglages{Version: 4, WifiNom: "Relais", WifiMotDePasse: "court"}); !errors.Is(err, ErrWifiInvalide) {
 		t.Fatalf("%v", err)
 	}
@@ -135,9 +133,9 @@ func TestWifiSansInstallation(t *testing.T) {
 	}
 }
 
-// TestWifiApresRevocation : révoqué (agent.json renommé), le boîtier
-// repasse au Wi‑Fi d'installation sans redémarrer, et ne reprend pas le
-// Wi‑Fi du hub enregistré en redémarrant.
+// TestWifiApresRevocation: revoked (agent.json renamed), the box goes
+// back to the installation Wi‑Fi without rebooting, and does not take
+// the recorded hub Wi‑Fi back when restarting.
 func TestWifiApresRevocation(t *testing.T) {
 	dossier, n := t.TempDir(), nouveauFauxNM()
 	ctx, fin := context.WithCancel(context.Background())
@@ -170,8 +168,8 @@ func TestWifiApresRevocation(t *testing.T) {
 	if s.SSID != "Relais-07" || s.MotDePasse != "mot-de-passe-local" || !slices.Contains(n.activesTriees(), nm.NomWifi) {
 		t.Fatalf("spec %+v", s)
 	}
-	// Redémarrage : les réglages du hub restent sur disque, mais ne
-	// valent plus pour un boîtier non rattaché.
+	// Restart: the hub's settings stay on disk, but no longer apply to a box
+	// that is not attached.
 	w2 := NouveauWifi(dossier, n)
 	if err := w2.Demarrer(ctx, instWifi); err != nil {
 		t.Fatal(err)
@@ -184,9 +182,10 @@ func TestWifiApresRevocation(t *testing.T) {
 	}
 }
 
-// TestWifiDesactive : coupé par le hub, le point d'accès n'est plus monté
-// ni rallumé au démarrage (autoconnect no), sa connexion est gardée, la
-// radio s'éteint ; réactivé, il remonte comme avant.
+// TestWifiDesactive: turned off by the hub, the access point is no longer
+// brought up nor switched back on at boot (autoconnect no), its
+// connection is kept, the radio goes off; re-enabled, it comes back up as
+// before.
 func TestWifiDesactive(t *testing.T) {
 	dossier, n := t.TempDir(), nouveauFauxNM()
 	w := NouveauWifi(dossier, n)
@@ -209,8 +208,8 @@ func TestWifiDesactive(t *testing.T) {
 	if e := w.Etat(); e == nil || *e != (agentproto.EtatWifi{SSID: "Relais", Source: "hub", Desactive: true}) {
 		t.Fatalf("état %+v", e)
 	}
-	// Redémarrage hors ligne : le dernier réglage reçu tient, le point
-	// d'accès n'est ni posé ni activé.
+	// Offline restart: the last setting received holds, the access point is
+	// neither set up nor activated.
 	if err := StockerReglages(dossier, r); err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +229,7 @@ func TestWifiDesactive(t *testing.T) {
 	if e := w2.Etat(); e == nil || !e.Desactive || e.Actif {
 		t.Fatalf("état %+v", e)
 	}
-	// Réactivé : remonté comme avant.
+	// Re-enabled: brought back up as before.
 	r.Version, r.WifiDesactive = 5, false
 	if err := w2.Appliquer(r); err != nil {
 		t.Fatal(err)
@@ -243,8 +242,8 @@ func TestWifiDesactive(t *testing.T) {
 	}
 }
 
-// TestWifiDesactiveRadioPartagee : une autre connexion Wi‑Fi active
-// (posée hors de l'agent) garde la radio allumée.
+// TestWifiDesactiveRadioPartagee: another active Wi‑Fi connection (set up
+// outside the agent) keeps the radio on.
 func TestWifiDesactiveRadioPartagee(t *testing.T) {
 	dossier, n := t.TempDir(), nouveauFauxNM()
 	w := NouveauWifi(dossier, n)
@@ -264,8 +263,8 @@ func TestWifiDesactiveRadioPartagee(t *testing.T) {
 	}
 }
 
-// TestWifiDesactiveSansConnexion : coupé avant que le point d'accès
-// n'existe, rien n'est créé et rien n'échoue.
+// TestWifiDesactiveSansConnexion: turned off before the access point
+// exists, nothing is created and nothing fails.
 func TestWifiDesactiveSansConnexion(t *testing.T) {
 	dossier, n := t.TempDir(), nouveauFauxNM()
 	os.WriteFile(filepath.Join(dossier, "agent.json"), []byte(`{"jeton":"secret"}`), 0o600)
@@ -284,9 +283,9 @@ func TestWifiDesactiveSansConnexion(t *testing.T) {
 	}
 }
 
-// TestWifiDesactiveApresRevocation : révoqué, un boîtier au Wi‑Fi coupé
-// remonte le Wi‑Fi d'installation, seul accès local pour le rattacher, et
-// ne le recoupe pas en redémarrant.
+// TestWifiDesactiveApresRevocation: revoked, a box with its Wi‑Fi turned
+// off brings back up the installation Wi‑Fi, the only local access to
+// attach it, and does not turn it off again when restarting.
 func TestWifiDesactiveApresRevocation(t *testing.T) {
 	dossier, n := t.TempDir(), nouveauFauxNM()
 	ctx, fin := context.WithCancel(context.Background())
@@ -334,9 +333,9 @@ func TestWifiDesactiveApresRevocation(t *testing.T) {
 	}
 }
 
-// TestWifiSansInterface : sans interface Wi‑Fi wlan0, le point d'accès
-// n'est ni posé ni activé (nmcli échouerait sur « No suitable device ») ;
-// une erreur claire le dit, au démarrage comme après révocation.
+// TestWifiSansInterface: without a wlan0 Wi‑Fi interface, the access
+// point is neither set up nor activated (nmcli would fail on "No suitable
+// device"); a clear error says so, at startup as after revocation.
 func TestWifiSansInterface(t *testing.T) {
 	dossier, n := t.TempDir(), nouveauFauxNM()
 	n.sansWifi = true

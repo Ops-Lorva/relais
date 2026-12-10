@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// lancerHTTP sert f en HTTP sur 127.0.0.1 et rend l'URL de base.
+// lancerHTTP serves f over HTTP on 127.0.0.1 and returns the base URL.
 func lancerHTTP(t *testing.T, f *Fichiers) string {
 	t.Helper()
 	l, err := net.Listen("tcp4", "127.0.0.1:0")

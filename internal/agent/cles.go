@@ -16,14 +16,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// fichierCles garde la dernière liste de clés reçue du hub (0640).
+// fichierCles keeps the last list of keys received from the hub (0640).
 const fichierCles = "cles_ssh.json"
 
-// UtilisateurCles est le seul compte local qui admet les clés du hub.
+// UtilisateurCles is the only local account that admits the hub's keys.
 const UtilisateurCles = "tech"
 
-// Cles tient les clés SSH reçues du hub (cles_ssh.json) ; hors ligne, les
-// dernières reçues restent valables.
+// Cles holds the SSH keys received from the hub (cles_ssh.json); offline,
+// the last ones received remain valid.
 type Cles struct {
 	dossier string
 
@@ -31,8 +31,8 @@ type Cles struct {
 	liste agentproto.ClesSSH
 }
 
-// ChargerCles relit les clés enregistrées sous dossier ; liste vide s'il
-// n'y en a pas.
+// ChargerCles rereads the keys recorded under dossier; empty list if
+// there are none.
 func ChargerCles(dossier string) (*Cles, error) {
 	c := &Cles{dossier: dossier}
 	b, err := agentclient.LireFichier(filepath.Join(dossier, fichierCles))
@@ -48,7 +48,7 @@ func ChargerCles(dossier string) (*Cles, error) {
 	return c, nil
 }
 
-// Gerer traite cles_ssh : enregistre la liste et répond cles_ssh.ok.
+// Gerer handles cles_ssh: records the list and answers cles_ssh.ok.
 func (c *Cles) Gerer(m agentproto.Message, envoyer func(agentproto.Message) error) error {
 	var l agentproto.ClesSSH
 	if err := m.Lire(&l); err != nil {
@@ -78,16 +78,16 @@ func (c *Cles) Gerer(m agentproto.Message, envoyer func(agentproto.Message) erro
 	return envoyer(ok)
 }
 
-// Version rend la version de la liste.
+// Version returns the version of the list.
 func (c *Cles) Version() int64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.liste.Version
 }
 
-// Autorisees rend les lignes de clés admises pour le compte local
-// utilisateur (AuthorizedKeysCommand) : seulement des clés bien formées,
-// reconstruites à partir de leur type et de leur blob.
+// Autorisees returns the key lines allowed for the local account
+// utilisateur (AuthorizedKeysCommand): only well-formed keys, rebuilt
+// from their type and their blob.
 func (c *Cles) Autorisees(utilisateur string) []string {
 	if utilisateur != UtilisateurCles {
 		return nil
@@ -99,8 +99,8 @@ func (c *Cles) Autorisees(utilisateur string) []string {
 	return lignes
 }
 
-// Proprietaire rend la clé d'empreinte donnée (« SHA256:… ») et son
-// propriétaire.
+// Proprietaire returns the key with the given fingerprint ("SHA256:…")
+// and its owner.
 func (c *Cles) Proprietaire(empreinte string) (agentproto.CleSSH, bool) {
 	for _, k := range c.valides() {
 		if k.Empreinte == empreinte {
@@ -110,7 +110,7 @@ func (c *Cles) Proprietaire(empreinte string) (agentproto.CleSSH, bool) {
 	return agentproto.CleSSH{}, false
 }
 
-// valides rend les clés bien formées de la liste, ligne reconstruite.
+// valides returns the well-formed keys of the list, line rebuilt.
 func (c *Cles) valides() []agentproto.CleSSH {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -126,10 +126,10 @@ func (c *Cles) valides() []agentproto.CleSSH {
 	return cles
 }
 
-// cleBienFormee lit une ligne « type blob », sans options ni commentaire,
-// et rend la ligne reconstruite depuis la clé décodée et son empreinte.
-// Un certificat, un type qui ne correspond pas au blob ou tout caractère
-// en plus la font refuser.
+// cleBienFormee reads a "type blob" line, without options or comment, and
+// returns the line rebuilt from the decoded key and its fingerprint. A
+// certificate, a type that does not match the blob or any extra character
+// gets it refused.
 func cleBienFormee(ligne string) (string, string, bool) {
 	typ, blob, ok := strings.Cut(ligne, " ")
 	if !ok || typ == "" || strings.ContainsAny(blob, " \t\r\n") {

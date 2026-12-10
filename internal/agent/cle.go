@@ -12,36 +12,37 @@ import (
 )
 
 var (
-	// ErrCleAbsente : aucune clé de sécurité n'est branchée sur le boîtier.
+	// ErrCleAbsente: no security key is plugged into the box.
 	ErrCleAbsente = errors.New("aucune clé de sécurité branchée")
-	// ErrCleRefusee : la clé branchée n'est celle d'aucun technicien du
-	// boîtier, ou sa signature ne se vérifie pas.
+	// ErrCleRefusee: the plugged key belongs to no technician of the box, or
+	// its signature does not verify.
 	ErrCleRefusee = errors.New("clé de sécurité refusée")
-	// ErrCleOccupee : une autre demande attend déjà le toucher de la clé.
+	// ErrCleOccupee: another request is already waiting for the key to be
+	// touched.
 	ErrCleOccupee = errors.New("clé de sécurité déjà sollicitée")
 )
 
-// attenteCle : temps laissé pour toucher la clé.
+// attenteCle: time allowed to touch the key.
 const attenteCle = 30 * time.Second
 
-// Remplaçables par les tests.
+// Replaceable by the tests.
 var (
 	cheminsCles = fido.Chemins
 	ouvrirCle   = fido.Ouvrir
 )
 
-// CleBranchee dit si une clé de sécurité est branchée sur le boîtier.
+// CleBranchee says whether a security key is plugged into the box.
 func CleBranchee() bool { return len(cheminsCles()) > 0 }
 
-// uneCle : une seule demande de toucher à la fois.
+// uneCle: only one touch request at a time.
 var uneCle sync.Mutex
 
-// EntrerParCle ouvre le mode technicien au technicien dont la clé de
-// sécurité est branchée sur le boîtier : la clé signe au toucher, la
-// signature est vérifiée contre la clé publique reçue du hub. L'entrée,
-// ou le refus d'une clé qui n'est celle de personne, part dans la file
-// d'événements. ErrCleAbsente sans clé, ErrCleRefusee pour une clé
-// inconnue, l'erreur de ctx si personne ne la touche.
+// EntrerParCle opens technician mode for the technician whose security
+// key is plugged into the box: the key signs on touch, the signature is
+// verified against the public key received from the hub. The entry, or
+// the refusal of a key that belongs to nobody, goes into the event queue.
+// ErrCleAbsente without a key, ErrCleRefusee for an unknown key, ctx's
+// error if nobody touches it.
 func EntrerParCle(ctx context.Context, dossier, origine string, maintenant time.Time) (agentproto.ModeTechnicien, error) {
 	if !uneCle.TryLock() {
 		return agentproto.ModeTechnicien{}, ErrCleOccupee
@@ -87,8 +88,8 @@ func EntrerParCle(ctx context.Context, dossier, origine string, maintenant time.
 				return agentproto.ModeTechnicien{}, ctx.Err()
 			}
 			if !errors.Is(err, fido.ErrInconnue) && !errors.Is(err, fido.ErrSignature) {
-				// Clé illisible (droits, débranchée en cours de route) :
-				// rien à signaler au hub.
+				// Unreadable key (permissions, unplugged along the way): nothing to
+				// report to the hub.
 				refus = err
 			}
 		}

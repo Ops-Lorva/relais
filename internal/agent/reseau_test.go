@@ -52,8 +52,8 @@ func TestLireReseau(t *testing.T) {
 	}
 }
 
-// TestLireReseauSansTunnels : les adresses des tunnels (relais0, wg*, tun*,
-// tap*) ne sont pas celles du réseau client.
+// TestLireReseauSansTunnels: the tunnels' addresses (relais0, wg*, tun*,
+// tap*) are not those of the client network.
 func TestLireReseauSansTunnels(t *testing.T) {
 	sansVoisin(t)
 	adresse := func(a byte) []net.Addr {
@@ -74,9 +74,9 @@ func TestLireReseauSansTunnels(t *testing.T) {
 	}
 }
 
-// TestLireReseauSansWifiDeGestion : le point d'accès de gestion (wlan0
-// partagé, 10.42.0.1) et sa connexion relais-wifi ne sont pas le réseau du
-// client.
+// TestLireReseauSansWifiDeGestion: the management access point (shared
+// wlan0, 10.42.0.1) and its relais-wifi connection are not the client's
+// network.
 func TestLireReseauSansWifiDeGestion(t *testing.T) {
 	sansVoisin(t)
 	ifaces := func() ([]Interface, error) {
@@ -102,7 +102,7 @@ func TestLireReseauSansRoute(t *testing.T) {
 	}
 }
 
-// sansVoisin remplace l'écoute d'eth0 le temps du test.
+// sansVoisin replaces the listening on eth0 for the duration of the test.
 func sansVoisin(t *testing.T) {
 	t.Helper()
 	avant := voisins
@@ -124,9 +124,9 @@ func TestLireReseauVoisins(t *testing.T) {
 	}
 }
 
-// TestLireReseauInterfaces : etat.reseau.interfaces liste les interfaces
-// hors boucle locale, avec leur type (lu sous sys/class/net), leur état et
-// toutes leurs adresses.
+// TestLireReseauInterfaces: etat.reseau.interfaces lists the interfaces
+// except loopback, with their type (read under sys/class/net), their
+// state and all their addresses.
 func TestLireReseauInterfaces(t *testing.T) {
 	sansVoisin(t)
 	racine := t.TempDir()

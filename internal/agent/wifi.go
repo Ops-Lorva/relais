@@ -18,24 +18,24 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// ErrGereParLeHub : une fois le boîtier rattaché, le Wi‑Fi de gestion ne
-// se change que sur le hub.
+// ErrGereParLeHub: once the box is attached, the management Wi‑Fi can
+// only be changed on the hub.
 var ErrGereParLeHub = errors.New("Wi‑Fi géré par le hub")
 
-// ErrWifiInvalide : SSID de 1 à 32 octets, mot de passe WPA2 de 8 à 63
-// caractères, sans caractère de contrôle.
+// ErrWifiInvalide: SSID of 1 to 32 bytes, WPA2 password of 8 to 63
+// characters, without control characters.
 var ErrWifiInvalide = errors.New("Wi‑Fi invalide")
 
-// ErrSansInterfaceWifi : NetworkManager ne voit pas d'interface Wi‑Fi
-// wlan0 (absente, ou autre chose qu'une carte Wi‑Fi) : le point d'accès
-// n'est pas monté.
+// ErrSansInterfaceWifi: NetworkManager sees no wlan0 Wi‑Fi interface
+// (absent, or something other than a Wi‑Fi card): the access point is not
+// brought up.
 var ErrSansInterfaceWifi = errors.New("pas d'interface Wi‑Fi " + nm.InterfaceWifi + " : point d'accès non monté")
 
-// fichierWifiLocal garde le Wi‑Fi d'avant rattachement (0600).
+// fichierWifiLocal keeps the Wi‑Fi from before attachment (0600).
 const fichierWifiLocal = "wifi_local.json"
 
-// pasRattachement sépare deux regards sur agent.json : un boîtier révoqué
-// repasse au Wi‑Fi local sans redémarrer.
+// pasRattachement separates two looks at agent.json: a revoked box goes
+// back to the local Wi‑Fi without rebooting.
 const pasRattachement = 5 * time.Second
 
 type wifiLocal struct {
@@ -43,31 +43,31 @@ type wifiLocal struct {
 	MotDePasse string `json:"mot_de_passe"`
 }
 
-// Wifi tient le Wi‑Fi de gestion (point d'accès WPA2 sur wlan0,
-// 10.42.0.1/24) : celui d'install.sh (wifi_local.json) avant rattachement
-// ou après révocation, celui des réglages du hub tant qu'il est rattaché.
+// Wifi holds the management Wi‑Fi (WPA2 access point on wlan0,
+// 10.42.0.1/24): install.sh's (wifi_local.json) before attachment or
+// after revocation, the one from the hub's settings while attached.
 type Wifi struct {
 	dossier string
 	nm      nm.NM
-	pas     time.Duration // entre deux regards sur le rattachement
+	pas     time.Duration // between two looks at the attachment
 
 	mu     sync.Mutex
 	ctx    context.Context
 	inst   Installation
 	ssid   string
-	source string // "local" | "hub", "" tant que rien n'est monté
+	source string // "local" | "hub", "" as long as nothing is up
 	actif  bool
-	coupe  bool // coupé par les réglages du hub
+	coupe  bool // turned off by the hub's settings
 }
 
-// NouveauWifi rend le Wi‑Fi de gestion, état sous dossier.
+// NouveauWifi returns the management Wi‑Fi, state under dossier.
 func NouveauWifi(dossier string, n nm.NM) *Wifi {
 	return &Wifi{dossier: dossier, nm: n, ctx: context.Background(), pas: pasRattachement}
 }
 
-// Demarrer monte le point d'accès : Wi‑Fi local d'inst tant que le hub
-// n'en a pas donné. Jusqu'à la fin de ctx, il remonte le Wi‑Fi local si
-// le boîtier, révoqué, n'est plus rattaché.
+// Demarrer brings up the access point: inst's local Wi‑Fi as long as the
+// hub has not given one. Until the end of ctx, it brings the local Wi‑Fi
+// back up if the box, revoked, is no longer attached.
 func (w *Wifi) Demarrer(ctx context.Context, inst Installation) error {
 	w.mu.Lock()
 	w.ctx, w.inst = ctx, inst
@@ -79,8 +79,8 @@ func (w *Wifi) Demarrer(ctx context.Context, inst Installation) error {
 	return w.monterLocal()
 }
 
-// surveiller remonte le Wi‑Fi local quand agent.json disparaît
-// (agentclient.Revoquer) sous le Wi‑Fi du hub.
+// surveiller brings the local Wi‑Fi back up when agent.json disappears
+// (agentclient.Revoquer) under the hub's Wi‑Fi.
 func (w *Wifi) surveiller(ctx context.Context) {
 	tic := time.NewTicker(w.pas)
 	defer tic.Stop()
@@ -101,8 +101,8 @@ func (w *Wifi) surveiller(ctx context.Context) {
 	}
 }
 
-// monterLocal monte le Wi‑Fi local : wifi_local.json, sinon celui de
-// l'installation, alors gardé.
+// monterLocal brings up the local Wi‑Fi: wifi_local.json, otherwise the
+// installation's, then kept.
 func (w *Wifi) monterLocal() error {
 	w.mu.Lock()
 	inst := w.inst
@@ -121,9 +121,9 @@ func (w *Wifi) monterLocal() error {
 	return w.monter(l.SSID, l.MotDePasse, "local")
 }
 
-// Appliquer pose le Wi‑Fi des réglages du hub (r.Version > 0), ou le
-// coupe (r.WifiDesactive) ; sans effet hors rattachement (réglages gardés
-// d'un boîtier révoqué).
+// Appliquer sets the Wi‑Fi from the hub's settings (r.Version > 0), or
+// turns it off (r.WifiDesactive); no effect when not attached (settings
+// kept from a revoked box).
 func (w *Wifi) Appliquer(r agentproto.Reglages) error {
 	if r.Version == 0 || !w.rattache() {
 		return nil
@@ -137,7 +137,7 @@ func (w *Wifi) Appliquer(r agentproto.Reglages) error {
 	return w.monter(r.WifiNom, r.WifiMotDePasse, "hub")
 }
 
-// ChangerLocal change le Wi‑Fi local ; ErrGereParLeHub une fois rattaché.
+// ChangerLocal changes the local Wi‑Fi; ErrGereParLeHub once attached.
 func (w *Wifi) ChangerLocal(ssid, mdp string) error {
 	if w.rattache() {
 		return ErrGereParLeHub
@@ -151,7 +151,7 @@ func (w *Wifi) ChangerLocal(ssid, mdp string) error {
 	return w.monter(ssid, mdp, "local")
 }
 
-// Etat rend l'état du Wi‑Fi pour etat.wifi ; nil s'il n'est pas monté.
+// Etat returns the Wi‑Fi state for etat.wifi; nil if it is not up.
 func (w *Wifi) Etat() *agentproto.EtatWifi {
 	w.mu.Lock()
 	e := agentproto.EtatWifi{SSID: w.ssid, Source: w.source, Actif: w.actif, Desactive: w.coupe}
@@ -166,14 +166,14 @@ func (w *Wifi) Etat() *agentproto.EtatWifi {
 	return &e
 }
 
-// rattache : le boîtier est appairé (agent.json présent).
+// rattache: the box is paired (agent.json present).
 func (w *Wifi) rattache() bool {
 	_, err := os.Stat(filepath.Join(w.dossier, "agent.json"))
 	return err == nil
 }
 
-// interfacePresente dit si NetworkManager voit wlan0 comme interface
-// Wi‑Fi ; liste illisible : présumée là, nmcli dira la suite.
+// interfacePresente says whether NetworkManager sees wlan0 as a Wi‑Fi
+// interface; unreadable list: presumed there, nmcli will tell the rest.
 func (w *Wifi) interfacePresente() bool {
 	liens, err := w.nm.Liens(w.ctx)
 	if err != nil {
@@ -187,8 +187,8 @@ func (w *Wifi) interfacePresente() bool {
 	return false
 }
 
-// monter pose et active le point d'accès ; ErrSansInterfaceWifi sans
-// wlan0, sans appeler nmcli pour le poser.
+// monter sets up and activates the access point; ErrSansInterfaceWifi
+// without wlan0, without calling nmcli to set it up.
 func (w *Wifi) monter(ssid, mdp, source string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -206,11 +206,11 @@ func (w *Wifi) monter(ssid, mdp, source string) error {
 	return nil
 }
 
-// couper descend le point d'accès et le retire du démarrage
-// (autoconnect no) sans supprimer sa connexion, puis éteint la radio si
-// aucune autre connexion Wi‑Fi ne l'utilise : nmcli radio wifi vaut pour
-// toutes les interfaces Wi‑Fi, et une connexion posée hors de l'agent
-// (clé USB Wi‑Fi de l'administrateur) ne doit pas tomber avec lui.
+// couper takes the access point down and removes it from boot
+// (autoconnect no) without deleting its connection, then turns off the
+// radio if no other Wi‑Fi connection uses it: nmcli radio wifi applies to
+// all Wi‑Fi interfaces, and a connection set up outside the agent (the
+// administrator's USB Wi‑Fi dongle) must not go down with it.
 func (w *Wifi) couper(ssid string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()

@@ -23,13 +23,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// lienFaux remplace l'interface WireGuard du noyau.
+// lienFaux replaces the kernel's WireGuard interface.
 type lienFaux struct {
 	mu      sync.Mutex
 	configs []ConfigInterface
 	err     error
 	etat    agentproto.EtatTunnel
-	// apres est appelé après chaque configuration (coupure simulée).
+	// apres is called after each configuration (simulated cut).
 	apres func()
 }
 
@@ -116,12 +116,12 @@ func TestAppliquerTunnel(t *testing.T) {
 	if et := tun.Etat(); et == nil || et.Cause != "" {
 		t.Fatalf("état : %+v", et)
 	}
-	// Idempotent : la même configuration se repose sans erreur.
+	// Idempotent: the same configuration is set again without error.
 	if err := tun.Appliquer(m); err != nil {
 		t.Fatal(err)
 	}
 
-	// Module absent : la config est gardée, l'agent part en secours.
+	// Module missing: the config is kept, the agent goes to the fallback.
 	lien.err = ErrNoyau
 	if err := tun.Appliquer(m); !errors.Is(err, ErrNoyau) {
 		t.Fatalf("erreur : %v", err)
@@ -133,7 +133,7 @@ func TestAppliquerTunnel(t *testing.T) {
 		t.Fatalf("état sans noyau : %+v", et)
 	}
 
-	// Configuration invalide : refusée, rien n'est écrit.
+	// Invalid configuration: refused, nothing is written.
 	for _, mauvais := range []agentproto.Tunnel{
 		messageTunnel("10.88.0.2", "10.77.0.0/24", "http://10.77.0.1:8444/agent/v1", 4),
 		messageTunnel("pas une ip", "10.77.0.0/24", "http://10.77.0.1:8444/agent/v1", 4),
@@ -173,7 +173,7 @@ func TestCauseUDPBloque(t *testing.T) {
 	if _, n := lien.derniere(t); n != 2 {
 		t.Errorf("%d configurations, 2 attendues (point d'accès résolu de nouveau)", n)
 	}
-	// Le tunnel reste essayé en premier : l'UDP peut revenir.
+	// The tunnel is still tried first: UDP may come back.
 	if got := tun.URLs(); len(got) != 2 {
 		t.Errorf("URLs : %v", got)
 	}
@@ -211,7 +211,7 @@ func TestRessaiApresEchec(t *testing.T) {
 	}
 }
 
-// hubTest est un faux hub WebSocket qui accepte tout jeton.
+// hubTest is a fake WebSocket hub that accepts any token.
 type hubTest struct {
 	srv   *httptest.Server
 	conns chan *websocket.Conn
@@ -312,9 +312,9 @@ func TestRenumerotationAgent(t *testing.T) {
 	}
 }
 
-// TestAccuseTunnelApresCoupure : la nouvelle adresse coupe la connexion
-// avant que tunnel.ok parte ; l'accusé est renvoyé à la connexion
-// suivante, après la bienvenue.
+// TestAccuseTunnelApresCoupure: the new address cuts the connection
+// before tunnel.ok goes out; the acknowledgement is resent at the next
+// connection, after the welcome.
 func TestAccuseTunnelApresCoupure(t *testing.T) {
 	ancien, nouveau := nouveauHubTest(t), nouveauHubTest(t)
 	dossier := t.TempDir()
@@ -355,9 +355,9 @@ func TestAccuseTunnelApresCoupure(t *testing.T) {
 	}
 }
 
-// TestRelais0Reel monte une vraie interface WireGuard (relaistest0, pour
-// ne pas toucher relais0) : root et module wireguard requis, sur le
-// boîtier seulement.
+// TestRelais0Reel brings up a real WireGuard interface (relaistest0, so
+// as not to touch relais0): root and wireguard module required, on the
+// box only.
 func TestRelais0Reel(t *testing.T) {
 	if os.Getenv("RELAIS_TEST_WG_NOYAU") != "1" {
 		t.Skip("RELAIS_TEST_WG_NOYAU=1 requis (root, module wireguard)")
@@ -397,10 +397,10 @@ func TestEtatFournisseurTunnel(t *testing.T) {
 	}
 }
 
-// TestURLsHTTP : une URL de secours en http:// n'est essayée qu'avec
-// l'option explicite (EtatLocal.HTTPAutorise, F3 de l'audit v1) ; l'URL du
-// tunnel, en http:// dans le réseau du tunnel, passe chiffrée par
-// WireGuard et reste admise, mais pas hors de ce réseau.
+// TestURLsHTTP: a fallback URL over http:// is only tried with the
+// explicit option (EtatLocal.HTTPAutorise, F3 of the v1 audit); the
+// tunnel's URL, over http:// within the tunnel's network, goes encrypted
+// through WireGuard and stays allowed, but not outside that network.
 func TestURLsHTTP(t *testing.T) {
 	const secoursHTTP = "http://relais.example.com:8444/agent/v1"
 	for _, c := range []struct {
@@ -435,8 +435,8 @@ func TestURLsHTTP(t *testing.T) {
 	}
 }
 
-// hubCoupable est un faux hub qui, coupé, laisse pendre toute requête
-// sans réponse (Internet ou UDP du site perdus).
+// hubCoupable is a fake hub that, when cut, leaves every request hanging
+// without an answer (Internet or site UDP lost).
 type hubCoupable struct {
 	srv     *httptest.Server
 	conns   chan *websocket.Conn
@@ -477,11 +477,11 @@ func (h *hubCoupable) connexion(t *testing.T, delai time.Duration) *websocket.Co
 	}
 }
 
-// TestRetourAuTunnelApresCoupure reproduit la coupure Internet du
-// boîtier de production : tunnel et URL publique injoignables, puis la
-// nouvelle résolution du point d'accès échoue (DNS du site muet) ; le
-// secours revient le premier. Quand tout revient, l'agent retourne au
-// tunnel en moins d'une période de retour.
+// TestRetourAuTunnelApresCoupure reproduces the Internet outage of the
+// production box: tunnel and public URL unreachable, then the new
+// resolution of the endpoint fails (site DNS silent); the fallback comes
+// back first. When everything comes back, the agent returns to the
+// tunnel in less than one return period.
 func TestRetourAuTunnelApresCoupure(t *testing.T) {
 	tunnel, secours := nouveauHubCoupable(t), nouveauHubCoupable(t)
 	lien := &lienFaux{}
@@ -511,22 +511,23 @@ func TestRetourAuTunnelApresCoupure(t *testing.T) {
 	ws := tunnel.connexion(t, 10*time.Second)
 	lireJusqua(t, ws, agentproto.TBonjour)
 
-	// Coupure : plus rien ne répond, la connexion tombe.
+	// Outage: nothing answers any more, the connection drops.
 	tunnel.coupe.Store(true)
 	secours.coupe.Store(true)
 	ws.CloseNow()
-	// Plus de handshake depuis 3 min : le point d'accès ne se résout pas.
+	// No handshake for 3 min: the endpoint does not resolve.
 	lien.mu.Lock()
 	lien.err = fmt.Errorf("%w relais-wg.example:51820 : lookup relais-wg.example on 8.8.4.4:53: i/o timeout", ErrPointAcces)
 	lien.mu.Unlock()
 	avancer(4 * time.Minute)
 	tun.verifier()
 
-	// L'URL publique revient la première : l'agent s'y connecte.
+	// The public URL comes back first: the agent connects to it.
 	secours.coupe.Store(false)
 	ws2 := secours.connexion(t, time.Minute)
 	lireJusqua(t, ws2, agentproto.TBonjour)
-	// Le hub lit la connexion (fermeture négociée au retour au tunnel).
+	// The hub reads the connection (negotiated close on return to the
+	// tunnel).
 	go func() {
 		for {
 			if _, _, err := ws2.Read(context.Background()); err != nil {
@@ -535,7 +536,7 @@ func TestRetourAuTunnelApresCoupure(t *testing.T) {
 		}
 	}()
 
-	// Tout revient (l'interface, intacte, refait sa poignée de main).
+	// Everything comes back (the interface, intact, redoes its handshake).
 	lien.mu.Lock()
 	lien.err = nil
 	lien.etat = agentproto.EtatTunnel{Actif: true, Handshake: horloge.Unix()}
@@ -545,11 +546,11 @@ func TestRetourAuTunnelApresCoupure(t *testing.T) {
 	lireJusqua(t, ws3, agentproto.TBonjour)
 }
 
-// delaiRetourTest : marge de l'essai du tunnel et de la reconnexion.
+// delaiRetourTest: margin for the tunnel attempt and the reconnection.
 const delaiRetourTest = 5 * time.Second
 
-// TestUDPBloqueDurablement : le tunnel ne monte jamais ; l'agent reste
-// sur le secours sans se reconnecter en boucle ni remplir le journal.
+// TestUDPBloqueDurablement: the tunnel never comes up; the agent stays on
+// the fallback without reconnecting in a loop or filling the journal.
 func TestUDPBloqueDurablement(t *testing.T) {
 	tunnel, secours := nouveauHubCoupable(t), nouveauHubCoupable(t)
 	tunnel.coupe.Store(true)
@@ -577,7 +578,7 @@ func TestUDPBloqueDurablement(t *testing.T) {
 	ws := secours.connexion(t, 10*time.Second)
 	lireJusqua(t, ws, agentproto.TBonjour)
 
-	// Plusieurs périodes de retour : chaque essai du tunnel échoue.
+	// Several return periods: each tunnel attempt fails.
 	time.Sleep(8 * delaiEssaiTunnel)
 	if n := secours.accepte.Load(); n != 1 {
 		t.Fatalf("%d connexions au secours, 1 attendue", n)
@@ -590,7 +591,7 @@ func TestUDPBloqueDurablement(t *testing.T) {
 	}
 }
 
-// delaiEssaiTunnel : durée d'un essai du tunnel sans réponse
+// delaiEssaiTunnel: duration of a tunnel attempt without an answer
 // (agentclient.delaiPrefere).
 const delaiEssaiTunnel = 3 * time.Second
 

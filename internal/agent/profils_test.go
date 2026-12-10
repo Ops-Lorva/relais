@@ -15,11 +15,11 @@ import (
 
 func TestProfilsRecus(t *testing.T) {
 	b := nouveauBancProfils(t)
-	invalide := profilFixe("faux", "192.0.2.10/24", "198.51.100.1") // passerelle hors réseau
+	invalide := profilFixe("faux", "192.0.2.10/24", "198.51.100.1") // gateway outside the network
 	b.recevoir(agentproto.Profils{Version: 4, Prevu: "bureau", Liste: []agentproto.Profil{
 		profilFixe("bureau", "192.0.2.10/24", "192.0.2.1"), invalide,
 	}})
-	// Acquitté, gardé, et relu au redémarrage.
+	// Acknowledged, kept, and reread at restart.
 	b.mu.Lock()
 	envoyes := slices.Clone(b.envoyes)
 	b.mu.Unlock()
@@ -31,7 +31,7 @@ func TestProfilsRecus(t *testing.T) {
 	if l.Version != 4 || l.Prevu != "bureau" || len(l.Liste) != 2 {
 		t.Fatalf("relu %+v", l)
 	}
-	// Seul le profil valide est posé, sans montage au démarrage.
+	// Only the valid profile is applied, without coming up at boot.
 	if _, ok := b.nm.specs["relais-bureau-eth0"]; !ok || b.nm.auto("relais-bureau-eth0") {
 		t.Fatalf("connexions %v", b.nm.specs)
 	}
@@ -67,7 +67,7 @@ func TestEnregistrerLocal(t *testing.T) {
 	b.envoyes = nil
 	b.mu.Unlock()
 	pr := profilFixe("bureau", "192.0.2.20/24", "192.0.2.1")
-	pr.Version = 99 // ignorée : c'est la version remplacée qui part
+	pr.Version = 99 // ignored: it is the replaced version that goes out
 	if err := b.p.Enregistrer(pr); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestEnregistrerLocal(t *testing.T) {
 	if p2.Nom != "atelier" || p2.Version != 0 {
 		t.Fatalf("profil.local %+v", p2)
 	}
-	// Le profil actif reposé reste monté au démarrage.
+	// The active profile applied again stays up at boot.
 	if s := b.nm.specs["relais-bureau-eth0"]; !s.Auto || s.Adresses[0] != "192.0.2.20/24" {
 		t.Fatalf("spec %+v", s)
 	}
@@ -99,7 +99,7 @@ func TestEnregistrerLocal(t *testing.T) {
 	if json.Unmarshal(lu, &e) != nil || len(e.Liste) != 3 || e.Actif != "bureau" {
 		t.Fatalf("profils.json %s", lu)
 	}
-	// Invalide : ni gardé, ni posé, ni remonté.
+	// Invalid: neither kept, nor applied, nor reported.
 	mauvais := profilFixe("mauvais", "192.0.2.10/33", "192.0.2.1")
 	if err := b.p.Enregistrer(mauvais); !errors.Is(err, nm.ErrProfilInvalide) {
 		t.Fatal(err)

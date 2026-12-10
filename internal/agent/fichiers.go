@@ -28,20 +28,19 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Dossiers et fichiers des fichiers préparés, dans le dossier d'état.
+// Folders and files of the prepared files, in the state folder.
 const (
 	dossierCache   = "fichiers" // <sha512[:16]>-<nom>, .partiel, .rejete
-	DossierDepots  = "depots"   // écritures TFTP des équipements
+	DossierDepots  = "depots"   // TFTP writes from devices
 	fichierIndex   = "fichiers.json"
 	extPartiel     = ".partiel"
 	extRejete      = ".rejete"
-	margePlace     = 20 // place libre exigée : taille + taille/margePlace (5 %)
+	margePlace     = 20 // free space required: size + size/margePlace (5 %)
 	tailleTampon   = 256 << 10
 	delaiConnexion = 30 * time.Second
 )
 
-// Raisons d'échec d'une préparation, envoyées telles quelles dans
-// fichier.erreur.
+// Reasons for a failed preparation, sent as is in fichier.erreur.
 var (
 	ErrPlaceInsuffisante = errors.New("place insuffisante")
 	ErrEmpreinte         = errors.New("empreinte")
@@ -49,40 +48,40 @@ var (
 	ErrNomInvalide       = errors.New("nom invalide")
 )
 
-// fichierCache est un fichier vérifié du cache, gardé dans fichiers.json.
+// fichierCache is a verified file of the cache, kept in fichiers.json.
 type fichierCache struct {
 	agentproto.FichierLocal
 	MD5     string `json:"md5"`
-	Fichier string `json:"fichier"` // nom dans fichiers/
+	Fichier string `json:"fichier"` // name in fichiers/
 }
 
-// Fichiers est le cache des fichiers préparés par le hub et la fenêtre
-// pendant laquelle chacun est servi en TFTP et en HTTP.
+// Fichiers is the cache of the files prepared by the hub and the window
+// during which each is served over TFTP and HTTP.
 type Fichiers struct {
 	dossier string
 	http    *http.Client
 	urlBase func() string
 	jeton   string
-	// placeLibre rend la place libre sous un dossier ; remplacé en test.
+	// placeLibre returns the free space under a folder; replaced in tests.
 	placeLibre func(string) (uint64, error)
-	// SurRevoque est appelé quand le hub refuse un téléchargement à un
-	// boîtier révoqué (agentclient.EstRevoque) ; posé avant tout Gerer.
+	// SurRevoque is called when the hub refuses a download to a revoked box
+	// (agentclient.EstRevoque); set before any Gerer.
 	SurRevoque func()
-	// Annoncer remonte fichier.depose au hub, ou le garde en file hors
-	// ligne ; posé avant ServirTFTP. nil : aucune annonce.
+	// Annoncer reports fichier.depose to the hub, or keeps it in the offline
+	// queue; set before ServirTFTP. nil: no announcement.
 	Annoncer func(agentproto.Message) error
 
-	telechargement sync.Mutex    // un téléchargement à la fois
-	remontee       sync.Mutex    // dépôts TFTP : une remontée à la fois
-	reveil         chan struct{} // un dépôt TFTP vient d'arriver
+	telechargement sync.Mutex    // one download at a time
+	remontee       sync.Mutex    // TFTP drops: one upload at a time
+	reveil         chan struct{} // a TFTP drop has just arrived
 
 	mu    sync.Mutex
-	index map[string]fichierCache // par nom servi
+	index map[string]fichierCache // by served name
 }
 
-// OuvrirFichiers ouvre le cache du dossier d'état. urlBase rend l'URL
-// /agent/v1 du hub à utiliser (tunnel ou secours) ; le fichier est pris
-// sous <urlBase>/files/{id}, avec le jeton du boîtier.
+// OuvrirFichiers opens the cache of the state folder. urlBase returns the
+// hub's /agent/v1 URL to use (tunnel or fallback); the file is fetched
+// from <urlBase>/files/{id}, with the box's token.
 func OuvrirFichiers(dossier string, h *http.Client, urlBase func() string, jeton string) (*Fichiers, error) {
 	for _, d := range []string{dossierCache, DossierDepots} {
 		if err := os.MkdirAll(filepath.Join(dossier, d), 0o700); err != nil {
@@ -120,7 +119,7 @@ func placeLibre(dossier string) (uint64, error) {
 	return st.Bavail * uint64(st.Bsize), nil
 }
 
-// nomServiValide : un seul niveau, sans séparateur, sans « .. » ni octet nul.
+// nomServiValide: a single level, no separator, no ".." or null byte.
 func nomServiValide(nom string) bool {
 	return nom != "" && nom != "." && !strings.Contains(nom, "..") &&
 		!strings.ContainsAny(nom, "/\\\x00")
@@ -134,10 +133,10 @@ func hexValide(s string, n int) bool {
 	return err == nil
 }
 
-// Preparer télécharge le fichier m (avec reprise d'un .partiel), vérifie
-// sa taille, son SHA-512 et son MD5, puis le sert jusqu'à m.Jusqua. Un
-// fichier faux est renommé en .rejete et jamais servi. Un fichier déjà en
-// cache n'est pas retéléchargé : sa fenêtre est seulement prolongée.
+// Preparer downloads file m (resuming a .partiel), checks its size, its
+// SHA-512 and its MD5, then serves it until m.Jusqua. A wrong file is
+// renamed .rejete and never served. A file already in the cache is not
+// downloaded again: its window is only extended.
 func (f *Fichiers) Preparer(ctx context.Context, m agentproto.FichierPreparer) error {
 	if !nomServiValide(m.Nom) {
 		return ErrNomInvalide
@@ -199,8 +198,8 @@ func (f *Fichiers) Preparer(ctx context.Context, m agentproto.FichierPreparer) e
 	return f.retenir(m, nomCache)
 }
 
-// reprendre ouvre le .partiel en ajout, après avoir passé ses deja
-// premiers octets dans les empreintes ; deja est rendu tel qu'il a été lu.
+// reprendre opens the .partiel for appending, after feeding its first
+// deja bytes into the hashes; deja is returned as it was read.
 func (f *Fichiers) reprendre(partiel string, deja int64, sha, md hash.Hash) (*os.File, int64, error) {
 	o, err := agentclient.OuvrirFichier(partiel, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
@@ -220,8 +219,8 @@ func (f *Fichiers) reprendre(partiel string, deja int64, sha, md hash.Hash) (*os
 	return o, n, nil
 }
 
-// telecharger écrit la suite du fichier dans sortie à partir de deja.
-// trop dit si le hub a envoyé plus que m.Taille.
+// telecharger writes the rest of the file into sortie starting at deja.
+// trop says whether the hub sent more than m.Taille.
 func (f *Fichiers) telecharger(ctx context.Context, m agentproto.FichierPreparer, sortie *os.File, deja int64, sha, md hash.Hash) (trop bool, err error) {
 	base := f.urlBase()
 	if strings.HasPrefix(base, "ws") {
@@ -249,7 +248,7 @@ func (f *Fichiers) telecharger(ctx context.Context, m agentproto.FichierPreparer
 	switch {
 	case res.StatusCode == http.StatusPartialContent && deja > 0:
 	case res.StatusCode == http.StatusOK:
-		// Reprise refusée : tout recommencer.
+		// Resume refused: start all over.
 		if deja > 0 {
 			sha.Reset()
 			md.Reset()
@@ -266,7 +265,7 @@ func (f *Fichiers) telecharger(ctx context.Context, m agentproto.FichierPreparer
 	default:
 		return false, fmt.Errorf("%w : réponse %d", ErrTelechargement, res.StatusCode)
 	}
-	// Un octet de plus que prévu suffit à rejeter le fichier.
+	// One byte more than expected is enough to reject the file.
 	n, err := io.CopyBuffer(io.MultiWriter(sortie, sha, md), io.LimitReader(res.Body, m.Taille-deja+1), make([]byte, tailleTampon))
 	if err != nil {
 		return false, fmt.Errorf("%w : %v", ErrTelechargement, err)
@@ -280,7 +279,7 @@ func (f *Fichiers) telecharger(ctx context.Context, m agentproto.FichierPreparer
 	return false, sortie.Sync()
 }
 
-// retenir inscrit le fichier vérifié dans l'index, servi jusqu'à m.Jusqua.
+// retenir records the verified file in the index, served until m.Jusqua.
 func (f *Fichiers) retenir(m agentproto.FichierPreparer, nomCache string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -301,8 +300,9 @@ func (f *Fichiers) retenir(m agentproto.FichierPreparer, nomCache string) error 
 	return agentclient.EcrireFichier(filepath.Join(f.dossier, fichierIndex), append(b, '\n'))
 }
 
-// Servi rend le chemin du fichier nom s'il est servi à cet instant : nom
-// valide, vérifié, fenêtre ouverte. Seul point d'entrée de TFTP et HTTP.
+// Servi returns the path of file nom if it is served at this moment:
+// valid name, verified, window open. The only entry point for TFTP and
+// HTTP.
 func (f *Fichiers) Servi(nom string, maintenant time.Time) (chemin string, ok bool) {
 	if !nomServiValide(nom) {
 		return "", false
@@ -320,7 +320,7 @@ func (f *Fichiers) Servi(nom string, maintenant time.Time) (chemin string, ok bo
 	return chemin, true
 }
 
-// Liste rend les fichiers du cache, servis ou non, par nom.
+// Liste returns the files of the cache, served or not, by name.
 func (f *Fichiers) Liste() []agentproto.FichierLocal {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -332,9 +332,9 @@ func (f *Fichiers) Liste() []agentproto.FichierLocal {
 	return l
 }
 
-// Gerer traite fichier.preparer : la préparation tourne à part (un
-// téléchargement peut durer), puis fichier.pret ou fichier.erreur part au
-// hub et change est appelé pour qu'un etat suive.
+// Gerer handles fichier.preparer: the preparation runs separately (a
+// download can take a while), then fichier.pret or fichier.erreur goes to
+// the hub and change is called so that an etat follows.
 func (f *Fichiers) Gerer(ctx context.Context, m agentproto.Message, envoyer func(agentproto.Message) error, change func()) error {
 	var p agentproto.FichierPreparer
 	if err := m.Lire(&p); err != nil {
@@ -361,35 +361,34 @@ func (f *Fichiers) Gerer(ctx context.Context, m agentproto.Message, envoyer func
 	return nil
 }
 
-// Dépôts TFTP remontés au hub (jalon 6) : un fichier écrit par un
-// équipement dans DossierDepots est annoncé une fois (fichier.depose, par
-// Annoncer), noté dans fichierDepotsTFTP, puis téléversé par POST
-// <urlBase>/depots?origine=tftp jusqu'à une réponse du hub : renommé en
-// extEnvoye après un 201, en extRefuse après un refus définitif, puis
-// retiré après sa garde (purgerDepots, tftp.go). Rien n'est jamais
-// écrasé ; un dépôt en attente n'est jamais retiré.
+// TFTP drops reported to the hub (milestone 6): a file written by a
+// device into DossierDepots is announced once (fichier.depose, through
+// Annoncer), recorded in fichierDepotsTFTP, then uploaded through POST
+// <urlBase>/depots?origine=tftp until the hub answers: renamed with
+// extEnvoye after a 201, with extRefuse after a final refusal, then
+// removed after its retention (purgerDepots, tftp.go). Nothing is ever
+// overwritten; a pending drop is never removed.
 const (
-	fichierDepotsTFTP = "depots-tftp.json" // annoncés, pas encore téléversés
+	fichierDepotsTFTP = "depots-tftp.json" // announced, not yet uploaded
 	extEnvoye         = ".envoye"
 	extRefuse         = ".refuse"
-	extIncomplet      = ".incomplet" // transfert TFTP interrompu (tftp.go)
-	// extRetenu : dépôt admis sans adresse connue, en attente de la fin
-	// de son exécution (tftp.go, fenetres.Conclure).
+	extIncomplet      = ".incomplet" // interrupted TFTP transfer (tftp.go)
+	// extRetenu: drop admitted without a known address, waiting for the end
+	// of its execution (tftp.go, fenetres.Conclure).
 	extRetenu = ".retenu"
-	// delaiDepotOublie : un dépôt jamais annoncé (agent arrêté entre
-	// l'écriture et l'annonce) est repris quand il n'a plus été écrit
-	// depuis ce délai, au-delà de tout transfert TFTP en cours.
+	// delaiDepotOublie: a drop never announced (agent stopped between the
+	// write and the announcement) is picked up again when it has not been
+	// written for this delay, beyond any TFTP transfer in progress.
 	delaiDepotOublie = 30 * time.Minute
 	periodeRemontee  = time.Minute
 )
 
-// errDepotHorsLigne : hub injoignable ou en erreur, dépôt à reprendre.
+// errDepotHorsLigne: hub unreachable or in error, drop to retry.
 var errDepotHorsLigne = errors.New("hub injoignable")
 
-// Depose annonce le dépôt TFTP nom (dans DossierDepots), reçu de
-// l'adresse origine et attendu par l'exécution execution, puis réveille
-// la remontée. Appelée par le serveur TFTP à la fin d'une écriture
-// complète.
+// Depose announces TFTP drop nom (in DossierDepots), received from
+// address origine and expected by execution execution, then wakes the
+// upload. Called by the TFTP server at the end of a complete write.
 func (f *Fichiers) Depose(nom, origine, execution string) {
 	f.remontee.Lock()
 	err := f.annoncerDepot(nom, origine, execution, time.Now())
@@ -403,8 +402,8 @@ func (f *Fichiers) Depose(nom, origine, execution string) {
 	}
 }
 
-// SurveillerDepots remonte les dépôts TFTP en attente à chaque dépôt et
-// toutes les periodeRemontee, jusqu'à la fin de ctx.
+// SurveillerDepots uploads the pending TFTP drops at each drop and every
+// periodeRemontee, until the end of ctx.
 func (f *Fichiers) SurveillerDepots(ctx context.Context) {
 	t := time.NewTicker(periodeRemontee)
 	defer t.Stop()
@@ -419,9 +418,9 @@ func (f *Fichiers) SurveillerDepots(ctx context.Context) {
 	}
 }
 
-// RemonterDepots purge les dépôts que la garde ne retient plus
-// (purgerDepots), annonce les dépôts oubliés puis téléverse ceux en
-// attente ; s'arrête au premier hub injoignable.
+// RemonterDepots purges the drops that retention no longer keeps
+// (purgerDepots), announces the forgotten drops then uploads the pending
+// ones; stops at the first unreachable hub.
 func (f *Fichiers) RemonterDepots(ctx context.Context) {
 	f.remontee.Lock()
 	defer f.remontee.Unlock()
@@ -463,15 +462,15 @@ func (f *Fichiers) RemonterDepots(ctx context.Context) {
 	}
 }
 
-// depotARemonter : ni caché, ni déjà rangé, ni interrompu.
+// depotARemonter: neither hidden, nor already filed, nor interrupted.
 func depotARemonter(nom string) bool {
 	return nomServiValide(nom) && !strings.HasPrefix(nom, ".") &&
 		!strings.HasSuffix(nom, extEnvoye) && !strings.HasSuffix(nom, extRefuse) && !strings.HasSuffix(nom, extIncomplet) &&
 		!strings.HasSuffix(nom, extRetenu)
 }
 
-// annoncerDepot envoie fichier.depose pour nom et le note en attente ;
-// rien pour un dépôt déjà noté. f.remontee tenu.
+// annoncerDepot sends fichier.depose for nom and records it as pending;
+// nothing for a drop already recorded. f.remontee held.
 func (f *Fichiers) annoncerDepot(nom, origine, execution string, maintenant time.Time) error {
 	if !depotARemonter(nom) {
 		return ErrNomInvalide
@@ -531,7 +530,7 @@ func (f *Fichiers) ecrireDepots(l []agentproto.FichierDepose) error {
 	return agentclient.EcrireFichier(filepath.Join(f.dossier, fichierDepotsTFTP), append(b, '\n'))
 }
 
-// oublierDepot retire nom des dépôts en attente.
+// oublierDepot removes nom from the pending drops.
 func (f *Fichiers) oublierDepot(nom string) error {
 	attente, err := f.depotsEnAttente()
 	if err != nil {
@@ -546,8 +545,8 @@ func (f *Fichiers) oublierDepot(nom string) error {
 	return f.ecrireDepots(l)
 }
 
-// televerser dépose d au hub et le range selon la réponse ; f.remontee
-// tenu.
+// televerser drops d at the hub and files it according to the response;
+// f.remontee held.
 func (f *Fichiers) televerser(ctx context.Context, d agentproto.FichierDepose) error {
 	base := f.urlBase()
 	if base == "" {
@@ -559,7 +558,7 @@ func (f *Fichiers) televerser(ctx context.Context, d agentproto.FichierDepose) e
 	chemin := filepath.Join(f.dossier, DossierDepots, d.Nom)
 	fic, err := agentclient.OuvrirFichier(chemin, os.O_RDONLY, 0)
 	if errors.Is(err, fs.ErrNotExist) {
-		// Retiré ou renommé à la main : plus rien à remonter.
+		// Removed or renamed by hand: nothing left to upload.
 		return f.oublierDepot(d.Nom)
 	}
 	if err != nil {
@@ -604,7 +603,7 @@ func (f *Fichiers) televerser(ctx context.Context, d agentproto.FichierDepose) e
 	case res.StatusCode >= 500:
 		return fmt.Errorf("%w : réponse %d", errDepotHorsLigne, res.StatusCode)
 	}
-	// 400, 401, 413 : recommencer ne changerait rien.
+	// 400, 401, 413: retrying would change nothing.
 	if err := renommerLibre(chemin, extRefuse); err != nil {
 		return err
 	}
@@ -614,8 +613,8 @@ func (f *Fichiers) televerser(ctx context.Context, d agentproto.FichierDepose) e
 	return fmt.Errorf("refusé par le hub (réponse %d)", res.StatusCode)
 }
 
-// renommerLibre renomme chemin en chemin+ext, ou chemin.<n>+ext si le
-// nom est pris : jamais par-dessus un fichier existant.
+// renommerLibre renames chemin to chemin+ext, or chemin.<n>+ext if the
+// name is taken: never over an existing file.
 func renommerLibre(chemin, ext string) error {
 	for i := 0; i < 1000; i++ {
 		cible := chemin + ext
@@ -629,7 +628,7 @@ func renommerLibre(chemin, ext string) error {
 	return fmt.Errorf("%s : trop de fichiers du même nom", filepath.Base(chemin))
 }
 
-// raisonFichier rend la raison envoyée dans fichier.erreur.
+// raisonFichier returns the reason sent in fichier.erreur.
 func raisonFichier(err error) string {
 	for _, r := range []error{ErrPlaceInsuffisante, ErrEmpreinte, ErrTelechargement, ErrNomInvalide} {
 		if errors.Is(err, r) {

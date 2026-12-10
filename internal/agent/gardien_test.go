@@ -19,26 +19,26 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// fauxNM imite NetworkManager : une connexion active par interface.
+// fauxNM imitates NetworkManager: one active connection per interface.
 type fauxNM struct {
 	mu         sync.Mutex
 	specs      map[string]nm.Spec
 	actives    map[string]bool
-	porteuse   map[string]bool // interface → câble
-	joignables map[string]bool // adresse → répond
+	porteuse   map[string]bool // interface → cable
+	joignables map[string]bool // address → answers
 	clients    int
-	sansWifi   bool // pas d'interface Wi‑Fi wlan0
+	sansWifi   bool // no wlan0 Wi‑Fi interface
 	echecPoser error
-	// echecActiver : connexions dont l'activation échoue (pas de bail
-	// DHCP, câble débranché), par nom.
+	// echecActiver: connections whose activation fails (no DHCP lease, cable
+	// unplugged), by name.
 	echecActiver map[string]error
-	avantPoser   func(nm.Spec) // appelé avant chaque pose
+	avantPoser   func(nm.Spec) // called before each setup
 	journal      []string
-	// etrangeres : connexions hors relais-* (installateur), par UUID ;
-	// actives comme les autres, une par interface.
+	// etrangeres: non-relais-* connections (installer), by UUID; active like
+	// the others, one per interface.
 	etrangeres map[string]nm.Connexion
-	// radioEteinte : EteindreRadio appelé, et aucun point d'accès
-	// activé depuis (Activer rallume la radio, comme nmcli).
+	// radioEteinte: EteindreRadio called, and no access point activated since
+	// (Activer turns the radio back on, like nmcli).
 	radioEteinte bool
 }
 
@@ -91,7 +91,7 @@ func (f *fauxNM) Activer(_ context.Context, nom string) error {
 	return nil
 }
 
-// liberer désactive ce qui tient iface ; verrou tenu.
+// liberer deactivates what holds iface; lock held.
 func (f *fauxNM) liberer(iface string) {
 	for autre, a := range f.specs {
 		if a.Interface == iface {
@@ -105,7 +105,7 @@ func (f *fauxNM) liberer(iface string) {
 	}
 }
 
-// etrangere pose une connexion active hors relais-*.
+// etrangere sets up an active non-relais-* connection.
 func (f *fauxNM) etrangere(nom, uuid, iface string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -195,7 +195,7 @@ func (f *fauxNM) EteindreRadio(context.Context) error {
 	return nil
 }
 
-// activesTriees rend les connexions actives, triées.
+// activesTriees returns the active connections, sorted.
 func (f *fauxNM) activesTriees() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -213,7 +213,7 @@ func (f *fauxNM) auto(nom string) bool {
 	return f.specs[nom].Auto
 }
 
-// horloge factice, avancée par le test.
+// fake clock, advanced by the test.
 type horloge struct {
 	mu sync.Mutex
 	t  time.Time
@@ -226,7 +226,7 @@ func (h *horloge) avancer(d time.Duration) {
 	h.t = h.t.Add(d)
 }
 
-// bancProfils est un jeu de profils sur un faux NetworkManager.
+// bancProfils is a set of profiles on a fake NetworkManager.
 type bancProfils struct {
 	t       *testing.T
 	dossier string
@@ -244,7 +244,7 @@ func nouveauBancProfils(t *testing.T) *bancProfils {
 	return b
 }
 
-// redemarrer recrée les profils depuis le dossier, comme un agent relancé.
+// redemarrer recreates the profiles from the folder, like a restarted agent.
 func (b *bancProfils) redemarrer() {
 	b.p = NouveauxProfils(b.dossier, b.nm, func(m agentproto.Message) error {
 		b.mu.Lock()
@@ -255,7 +255,7 @@ func (b *bancProfils) redemarrer() {
 	b.p.maintenant = b.h.maintenant
 }
 
-// etats rend les profil.etat envoyés, sous la forme nom:etat.
+// etats returns the profil.etat sent, in the form nom:etat.
 func (b *bancProfils) etats() []string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -289,7 +289,7 @@ func (b *bancProfils) etat() agentproto.ProfilEtat {
 
 func (b *bancProfils) verifier() { b.p.verifier(context.Background()) }
 
-// profilFixe : eth0 en adresse fixe, passerelle gw.
+// profilFixe: eth0 with a static address, gateway gw.
 func profilFixe(nom, adresse, gw string) agentproto.Profil {
 	return agentproto.Profil{Nom: nom, Version: 1,
 		Interfaces: []agentproto.InterfaceProfil{{Nom: "eth0", Mode: "fixe", Adresses: []string{adresse}}},
@@ -297,8 +297,9 @@ func profilFixe(nom, adresse, gw string) agentproto.Profil {
 		Passerelle: &agentproto.Passerelle{Adresse: gw, Interface: "eth0"}}
 }
 
-// bancActif rend un bancProfils où « bureau » est actif et confirmé, « site »
-// prêt à essayer (passerelle injoignable tant que le test ne dit rien).
+// bancActif returns a bancProfils where "bureau" is active and confirmed,
+// "site" ready to try (gateway unreachable as long as the test says
+// nothing).
 func bancActif(t *testing.T) *bancProfils {
 	b := nouveauBancProfils(t)
 	b.nm.joignables["192.0.2.1"] = true
@@ -319,10 +320,10 @@ func bancActif(t *testing.T) *bancProfils {
 var actifsBureau = []string{"relais-bureau-eth0", "relais-bureau-vlan20"}
 var actifsSite = []string{"relais-site-eth0", "relais-site-vlan20"}
 
-// TestActivationDirecte : depuis la page locale, le profil s'applique tout
-// de suite, sans essai : ni confirmation attendue, ni retour à 90 s, même
-// quand la passerelle ne répond pas ou que l'activation échoue (pas de
-// bail DHCP) ; il monte alors au démarrage et NetworkManager le reprend.
+// TestActivationDirecte: from the local page, the profile is applied
+// right away, without a trial: no confirmation awaited, no rollback at 90
+// s, even when the gateway does not answer or the activation fails (no
+// DHCP lease); it then comes up at boot and NetworkManager picks it up.
 func TestActivationDirecte(t *testing.T) {
 	b := bancActif(t)
 	if err := b.p.Activer("site", ConfirmationDirecte); err != nil {
@@ -342,7 +343,7 @@ func TestActivationDirecte(t *testing.T) {
 	if !b.nm.auto("relais-site-eth0") || b.nm.auto("relais-bureau-eth0") {
 		t.Fatal("démarrage : le profil appliqué doit monter seul, l'ancien non")
 	}
-	// Activation qui échoue : le profil reste celui demandé.
+	// Activation that fails: the profile stays the one requested.
 	b.nm.echecActiver = map[string]error{"relais-bureau-eth0": errors.New("pas de bail")}
 	if err := b.p.Activer("bureau", ConfirmationDirecte); err != nil {
 		t.Fatal(err)
@@ -363,7 +364,7 @@ func TestRetourA90s(t *testing.T) {
 	if !b.nm.auto("relais-bureau-eth0") || !b.nm.auto("relais-bureau-vlan20") {
 		t.Fatal("bureau confirmé sans montage automatique")
 	}
-	// Le précédent est noté avant tout changement.
+	// The previous one is recorded before any change.
 	b.nm.avantPoser = func(s nm.Spec) {
 		var e essai
 		lu, err := os.ReadFile(filepath.Join(b.dossier, fichierEssai))
@@ -401,7 +402,7 @@ func TestRetourA90s(t *testing.T) {
 	if got := b.etats(); !slices.Equal(got, []string{"bureau:essai", "bureau:actif", "site:essai", "site:retour"}) {
 		t.Fatalf("profil.etat envoyés %v", got)
 	}
-	// Sans câble, la raison le dit.
+	// Without a cable, the reason says so.
 	b.nm.porteuse["eth0"] = false
 	if err := b.p.Activer("site", ""); err != nil {
 		t.Fatal(err)
@@ -413,10 +414,10 @@ func TestRetourA90s(t *testing.T) {
 	}
 }
 
-// TestRetourVersConnexionEtrangere : eth0 portait une connexion posée par
-// l'installateur (adresses fixes). L'essai la coupe ; le retour la remet
-// telle quelle, par son UUID, sans repli DHCP, même après un redémarrage
-// pendant l'essai.
+// TestRetourVersConnexionEtrangere: eth0 carried a connection set up by
+// the installer (static addresses). The trial cuts it; the rollback
+// restores it as is, by its UUID, without DHCP fallback, even after a
+// restart during the trial.
 func TestRetourVersConnexionEtrangere(t *testing.T) {
 	b := nouveauBancProfils(t)
 	b.nm.etrangere("galleria-static", "uuid-eth0", "eth0")
@@ -441,12 +442,12 @@ func TestRetourVersConnexionEtrangere(t *testing.T) {
 	if _, ok := b.nm.specs["relais-dhcp-eth0"]; ok {
 		t.Fatal("repli DHCP posé alors qu'eth0 avait une connexion")
 	}
-	// eth1, hors du profil, n'est pas relancée.
+	// eth1, outside the profile, is not restarted.
 	if slices.Contains(b.nm.journal, "reprendre uuid-eth1") {
 		t.Fatalf("connexion d'eth1 relancée : %v", b.nm.journal)
 	}
 
-	// Coupure pendant l'essai : l'UUID est gardé dans profil_essai.json.
+	// Power cut during the trial: the UUID is kept in profil_essai.json.
 	if err := b.p.Activer("site", "locale"); err != nil {
 		t.Fatal(err)
 	}
@@ -460,12 +461,12 @@ func TestRetourVersConnexionEtrangere(t *testing.T) {
 	}
 }
 
-// TestRetourSansConnexionPrecedente : rien ne tenait eth0 avant l'essai
-// (une connexion étrangère sur eth1 ne compte pas) : le retour passe par
-// le repli DHCP.
-// TestConfirmationSurConnexionEtrangere : le profil confirmé monte au
-// démarrage (priorité relais-*, voir nm.PrioriteAuto) ; la connexion
-// étrangère d'eth0 n'est jamais touchée, ni coupée en automatique.
+// TestRetourSansConnexionPrecedente: nothing held eth0 before the trial
+// (a foreign connection on eth1 does not count): the rollback goes
+// through the DHCP fallback.
+// TestConfirmationSurConnexionEtrangere: the confirmed profile comes up
+// at boot (relais-* priority, see nm.PrioriteAuto); the foreign
+// connection of eth0 is never touched, nor cut in automatic mode.
 func TestConfirmationSurConnexionEtrangere(t *testing.T) {
 	b := nouveauBancProfils(t)
 	b.nm.etrangere("galleria-static", "uuid-eth0", "eth0")
@@ -527,7 +528,7 @@ func TestSuccesSansConfirmation(t *testing.T) {
 	if !b.nm.auto("relais-site-eth0") || b.nm.auto("relais-bureau-eth0") || b.nm.auto("relais-bureau-vlan20") {
 		t.Fatal("montage automatique non basculé")
 	}
-	// Plus rien ne bouge ensuite.
+	// Nothing moves afterwards.
 	b.h.avancer(DelaiRetour)
 	b.verifier()
 	if got := b.nm.activesTriees(); !slices.Equal(got, actifsSite) {
@@ -541,8 +542,8 @@ func TestRetourApresRedemarrage(t *testing.T) {
 	if err := b.p.Activer("site", "locale"); err != nil {
 		t.Fatal(err)
 	}
-	// Coupure : l'agent repart, l'essai interrompu compte comme un échec,
-	// même si le nouveau profil marchait.
+	// Power cut: the agent restarts, the interrupted trial counts as a
+	// failure, even if the new profile was working.
 	b.redemarrer()
 	b.p.reprendre(context.Background())
 	e := b.etat()
@@ -552,7 +553,7 @@ func TestRetourApresRedemarrage(t *testing.T) {
 	if got := b.nm.activesTriees(); !slices.Equal(got, actifsBureau) {
 		t.Fatalf("actives %v", got)
 	}
-	// Un nouveau redémarrage ne refait rien.
+	// A new restart does nothing again.
 	b.redemarrer()
 	n := len(b.etats())
 	b.p.reprendre(context.Background())
@@ -564,7 +565,8 @@ func TestRetourApresRedemarrage(t *testing.T) {
 func TestConfirmationParLeTunnel(t *testing.T) {
 	b := bancActif(t)
 	b.nm.joignables["198.51.100.1"] = true
-	// La connexion au hub, ouverte avant l'activation, ne confirme pas.
+	// The connection to the hub, opened before the activation, does not
+	// confirm.
 	b.p.SurConnecte()
 	b.h.avancer(time.Second)
 	activer, _ := agentproto.Nouveau(agentproto.TProfilActiver, agentproto.ProfilActiver{Nom: "site", Confirmation: "hub", Demande: b.h.maintenant().Unix()})
@@ -582,7 +584,7 @@ func TestConfirmationParLeTunnel(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 
-	// Une connexion ouverte après l'activation confirme.
+	// A connection opened after the activation confirms.
 	b.h.avancer(time.Second)
 	activer, _ = agentproto.Nouveau(agentproto.TProfilActiver, agentproto.ProfilActiver{Nom: "site", Confirmation: "hub", Demande: b.h.maintenant().Unix()})
 	if err := b.p.Gerer(activer); !errors.Is(err, agentclient.ErrReconnecter) {
@@ -596,9 +598,8 @@ func TestConfirmationParLeTunnel(t *testing.T) {
 	}
 }
 
-// TestConnexionDeLaMemeSecondeNeConfirmePas : la connexion au hub
-// signalée juste avant l'activation, dans la même seconde, lui est
-// antérieure.
+// TestConnexionDeLaMemeSecondeNeConfirmePas: the connection to the hub
+// signalled just before the activation, in the same second, precedes it.
 func TestConnexionDeLaMemeSecondeNeConfirmePas(t *testing.T) {
 	b := bancActif(t)
 	b.nm.joignables["198.51.100.1"] = true
@@ -617,9 +618,9 @@ func TestConnexionDeLaMemeSecondeNeConfirmePas(t *testing.T) {
 	}
 }
 
-// TestActivationParLeHubReconnecte : le WebSocket peut survivre au
-// changement de profil ; après une activation à confirmer par le hub,
-// le client se reconnecte et c'est cette reconnexion qui confirme.
+// TestActivationParLeHubReconnecte: the WebSocket may survive the profile
+// change; after an activation to be confirmed by the hub, the client
+// reconnects and it is this reconnection that confirms.
 func TestActivationParLeHubReconnecte(t *testing.T) {
 	b := bancActif(t)
 	b.nm.joignables["198.51.100.1"] = true
@@ -628,19 +629,19 @@ func TestActivationParLeHubReconnecte(t *testing.T) {
 	if err := b.p.Gerer(activer); !errors.Is(err, agentclient.ErrReconnecter) {
 		t.Fatalf("reconnexion non demandée : %v", err)
 	}
-	b.p.SurConnecte() // la reconnexion
+	b.p.SurConnecte() // the reconnection
 	b.verifier()
 	if e := b.etat(); e.Nom != "site" || e.Etat != "actif" {
 		t.Fatalf("%+v", e)
 	}
-	// Confirmation locale : le hub n'y est pour rien, pas de reconnexion.
+	// Local confirmation: the hub has nothing to do with it, no reconnection.
 	activer, _ = agentproto.Nouveau(agentproto.TProfilActiver, agentproto.ProfilActiver{Nom: "bureau", Confirmation: "locale", Demande: 2})
 	if err := b.p.Gerer(activer); err != nil {
 		t.Fatal(err)
 	}
 	b.h.avancer(DelaiRetour)
 	b.verifier()
-	// Activation impossible : retour immédiat, pas de reconnexion.
+	// Activation impossible: immediate rollback, no reconnection.
 	b.nm.echecPoser = errors.New("nmcli en panne")
 	activer, _ = agentproto.Nouveau(agentproto.TProfilActiver, agentproto.ProfilActiver{Nom: "bureau", Confirmation: "hub", Demande: 3})
 	if err := b.p.Gerer(activer); err != nil {
@@ -658,12 +659,12 @@ func TestConfirmationLocale(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.h.avancer(10 * time.Second)
-	b.p.SurConnecte() // le hub ne confirme pas une demande locale
+	b.p.SurConnecte() // the hub does not confirm a local request
 	b.verifier()
 	if e := b.etat(); e.Etat != "essai" {
 		t.Fatalf("%+v", e)
 	}
-	// profil.confirmer d'une autre demande : ignoré.
+	// profil.confirmer of another request: ignored.
 	m, _ := agentproto.Nouveau(agentproto.TProfilConfirmer, agentproto.ProfilConfirmer{Nom: "site", Demande: 42})
 	if err := b.p.Gerer(m); err == nil {
 		t.Fatal("confirmation d'une autre demande acceptée")
@@ -680,7 +681,7 @@ func TestConfirmationLocale(t *testing.T) {
 	if err := b.p.Confirmer(); !errors.Is(err, ErrAucunEssai) {
 		t.Fatalf("seconde confirmation : %v", err)
 	}
-	// Sans le bouton, retour à 90 s.
+	// Without the button, rollback at 90 s.
 	if err := b.p.Activer("bureau", "locale"); err != nil {
 		t.Fatal(err)
 	}
@@ -727,7 +728,7 @@ func TestProfilPrevuPuisDHCP(t *testing.T) {
 	b.recevoir(agentproto.Profils{Version: 2, Prevu: "site", Liste: []agentproto.Profil{
 		profilFixe("site", "198.51.100.10/24", "198.51.100.1"),
 	}})
-	b.redemarrer() // premier démarrage sur le site
+	b.redemarrer() // first boot on the site
 	b.p.reprendre(context.Background())
 	b.h.avancer(delaiPrevu - time.Second)
 	b.verifier()
@@ -750,7 +751,7 @@ func TestProfilPrevuPuisDHCP(t *testing.T) {
 	if !b.nm.auto("relais-dhcp-eth0") {
 		t.Fatal("repli DHCP non monté au démarrage")
 	}
-	// Le prévu n'est essayé qu'une fois.
+	// The planned profile is only tried once.
 	b.redemarrer()
 	b.p.reprendre(context.Background())
 	b.h.avancer(delaiPrevu)

@@ -48,7 +48,7 @@ func ecrireResultat(t *testing.T, dossier string, r systeme.Resultat) {
 	}
 }
 
-// sansInterfaces : pas d'adresse locale, sauf celles que le test donne.
+// sansInterfaces: no local address, except those the test gives.
 func sansInterfaces(t *testing.T, pp ...netip.Prefix) {
 	avant := adressesLocales
 	adressesLocales = func() []netip.Prefix { return pp }
@@ -77,8 +77,8 @@ func TestAvantRattachement(t *testing.T) {
 	}
 }
 
-// TestReglagesDuHubPrioritaires : des réglages du hub reçus (passés, ou
-// seulement enregistrés) l'emportent sur ceux d'install.sh.
+// TestReglagesDuHubPrioritaires: hub settings received (applied, or only
+// recorded) win over those of install.sh.
 func TestReglagesDuHubPrioritaires(t *testing.T) {
 	sansInterfaces(t)
 	hub := agentproto.Reglages{Version: 7, SSHMotDePasse: false, WebReseauClient: "tous", Fuseau: "UTC",
@@ -109,8 +109,8 @@ func TestReglagesDuHubPrioritaires(t *testing.T) {
 	}
 }
 
-// TestReseauxPrives : les réseaux des adresses locales non publiques
-// (Wi‑Fi de gestion et tunnel exclus par adressesLocales).
+// TestReseauxPrives: the networks of the non-public local addresses
+// (management Wi‑Fi and tunnel excluded by adressesLocales).
 func TestReseauxPrives(t *testing.T) {
 	sansInterfaces(t, netip.MustParsePrefix("10.1.2.3/24"), netip.MustParsePrefix("100.64.5.6/24"),
 		netip.MustParsePrefix("198.51.100.7/24"), netip.MustParsePrefix("fe80::1/64"), netip.MustParsePrefix("10.1.2.9/24"))
@@ -122,8 +122,8 @@ func TestReseauxPrives(t *testing.T) {
 	}
 }
 
-// TestAdressesClient : ni boucle locale, ni Wi‑Fi de gestion, ni tunnel
-// (relais0, wg*, tun*, tap*) dans les réseaux privés de la demande.
+// TestAdressesClient: neither loopback, nor management Wi‑Fi, nor tunnel
+// (relais0, wg*, tun*, tap*) in the private networks of the request.
 func TestAdressesClient(t *testing.T) {
 	ip := func(s string) []net.Addr {
 		p := netip.MustParsePrefix(s)
@@ -155,7 +155,7 @@ func TestResultatAttendu(t *testing.T) {
 	if e := LireEtatReglages(dossier); e == nil || *e != (agentproto.EtatReglages{Version: 7}) {
 		t.Fatalf("en attente : %+v", e)
 	}
-	// Résultat d'une demande précédente : toujours en attente.
+	// Result of a previous request: still pending.
 	ecrireResultat(t, dossier, systeme.Resultat{Version: 6, OK: true, Quand: time.Now().Add(-time.Hour).Unix()})
 	if e := LireEtatReglages(dossier); e == nil || *e != (agentproto.EtatReglages{Version: 7}) {
 		t.Fatalf("ancien résultat pris : %+v", e)
@@ -164,7 +164,7 @@ func TestResultatAttendu(t *testing.T) {
 	if e := LireEtatReglages(dossier); e == nil || *e != (agentproto.EtatReglages{Version: 7, Applique: true}) {
 		t.Fatalf("appliqué : %+v", e)
 	}
-	// NTP absent : appliqué, avertissement à part, pas d'erreur.
+	// NTP absent: applied, warning apart, no error.
 	ecrireResultat(t, dossier, systeme.Resultat{Version: 7, OK: true, Erreur: systeme.ErreurNTPAbsent, Quand: time.Now().Unix()})
 	if e := LireEtatReglages(dossier); e == nil || *e != (agentproto.EtatReglages{Version: 7, Applique: true, Avertissement: agentproto.AvertissementNTPAbsent}) {
 		t.Fatalf("NTP absent : %+v", e)
@@ -173,7 +173,7 @@ func TestResultatAttendu(t *testing.T) {
 	if e := LireEtatReglages(dossier); e == nil || *e != (agentproto.EtatReglages{Version: 7, Erreur: "fuseau inconnu"}) {
 		t.Fatalf("refusé : %+v", e)
 	}
-	// Demande illisible pour l'aide (version 0 au résultat) : son erreur.
+	// Request unreadable for the helper (version 0 in the result): its error.
 	ecrireResultat(t, dossier, systeme.Resultat{Version: 0, Erreur: "demande illisible", Quand: time.Now().Unix()})
 	if e := LireEtatReglages(dossier); e == nil || *e != (agentproto.EtatReglages{Version: 7, Erreur: "demande illisible"}) {
 		t.Fatalf("illisible : %+v", e)

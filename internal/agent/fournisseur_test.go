@@ -17,7 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// banc prépare une racine où dev/ttyUSB0 pointe vers l'esclave d'un PTY.
+// banc prepares a root where dev/ttyUSB0 points to the slave of a PTY.
 func banc(t *testing.T) (*Fournisseur, *os.File, string) {
 	t.Helper()
 	maitre, esclave := ouvrirPTY(t)
@@ -54,7 +54,7 @@ func TestFournisseurEtat(t *testing.T) {
 	if b.VersionProto != agentproto.VersionProto || b.NomHote != "relais-04" || b.VersionAgent != Version || len(b.Etat.Ports) != 1 {
 		t.Fatalf("bonjour %+v", b)
 	}
-	// L'ID attribué est conservé dans agent.json.
+	// The assigned ID is kept in agent.json.
 	lu, ok, err := agentclient.LireEtat(filepath.Join(etatDir, "agent.json"))
 	if err != nil || !ok || lu.Ports["/dev/ttyUSB0"] != "console1" || lu.BoitierID != 4 {
 		t.Fatalf("agent.json : %+v ok=%v err=%v", lu, ok, err)
@@ -87,8 +87,8 @@ func TestPortInconnu(t *testing.T) {
 	}
 }
 
-// TestTypeNonServi : un type de flux inconnu est refusé proprement :
-// « type de flux non servi ».
+// TestTypeNonServi: an unknown stream type is refused cleanly: "type de
+// flux non servi".
 func TestTypeNonServi(t *testing.T) {
 	f, _, _ := banc(t)
 	_, err := f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 1, Type: "vnc"})
@@ -109,7 +109,7 @@ func TestAdaptateurRetire(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer fl.Close()
-	// Vider le changement éventuel de la première sonde.
+	// Drain the possible change from the first probe.
 	select {
 	case <-changements:
 	case <-time.After(100 * time.Millisecond):
@@ -195,8 +195,8 @@ func TestEtatFichiers(t *testing.T) {
 	}
 }
 
-// TestCrochetsEtat : profil, Wi‑Fi et réglages viennent des crochets ;
-// sans crochet, l'état reste celui du jalon 2.
+// TestCrochetsEtat: profile, Wi‑Fi and settings come from the hooks;
+// without a hook, the state stays that of milestone 2.
 func TestCrochetsEtat(t *testing.T) {
 	f := NouveauFournisseur(Config{Racine: t.TempDir()}, &agentclient.EtatLocal{})
 	if e := f.Etat(); e.Profil != nil || e.Wifi != nil || e.Reglages != nil {
@@ -218,7 +218,7 @@ func TestCrochetsEtat(t *testing.T) {
 	}
 }
 
-// repondre fait répondre la console du PTY à chaque retour chariot.
+// repondre makes the PTY's console answer each carriage return.
 func repondre(t *testing.T, maitre *os.File) {
 	t.Helper()
 	go func() {
@@ -235,7 +235,7 @@ func repondre(t *testing.T, maitre *os.File) {
 	}()
 }
 
-// vitesseEsclave rend la vitesse réglée sur le port du PTY.
+// vitesseEsclave returns the speed set on the PTY's port.
 func vitesseEsclave(t *testing.T, f *Fournisseur) uint32 {
 	t.Helper()
 	f.mu.Lock()
@@ -253,9 +253,9 @@ func vitesseEsclave(t *testing.T, f *Fournisseur) uint32 {
 	return tio.Cflag & unix.CBAUD
 }
 
-// TestVitesseDetectee : la sonde trouve la vitesse de la console, la garde
-// (vitesses.json), la remonte en vitesse_auto, et la console s'ouvre à
-// cette vitesse ; une vitesse gardée est essayée d'abord.
+// TestVitesseDetectee: the probe finds the console's speed, keeps it
+// (vitesses.json), reports it as vitesse_auto, and the console opens at
+// that speed; a kept speed is tried first.
 func TestVitesseDetectee(t *testing.T) {
 	remplacerAttente(t)
 	f, maitre, etatDir := banc(t)
@@ -270,7 +270,7 @@ func TestVitesseDetectee(t *testing.T) {
 		t.Fatalf("vitesses.json : %v %v", v, err)
 	}
 
-	// Vitesse gardée d'une session précédente.
+	// Speed kept from a previous session.
 	f2, maitre2, etatDir2 := banc(t)
 	if err := os.WriteFile(filepath.Join(etatDir2, FichierVitesses), []byte(`{"/dev/ttyUSB0": 115200}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -294,8 +294,8 @@ func TestVitesseDetectee(t *testing.T) {
 	}
 }
 
-// TestVitesseInconnue : sans vitesse trouvée, la vitesse par défaut est
-// remontée, sans vitesse_auto.
+// TestVitesseInconnue: without a speed found, the default speed is
+// reported, without vitesse_auto.
 func TestVitesseInconnue(t *testing.T) {
 	remplacerAttente(t)
 	f, _, _ := banc(t)
@@ -311,15 +311,15 @@ func remplacerAttente(t *testing.T) {
 	t.Cleanup(func() { attenteVitesse = avant })
 }
 
-// sonderDeuxFois sonde deux fois : un nom n'est remonté qu'une fois lu par
-// deux sondes de suite.
+// sonderDeuxFois probes twice: a name is only reported once read by two
+// probes in a row.
 func sonderDeuxFois(f *Fournisseur) {
 	f.sonder(context.Background())
 	f.sonder(context.Background())
 }
 
-// TestEtatPortHostname : le nom lu par la sonde part dans l'état
-// (ports[].hostname) ; absent tant qu'aucun nom n'est lu.
+// TestEtatPortHostname: the name read by the probe goes into the state
+// (ports[].hostname); absent as long as no name is read.
 func TestEtatPortHostname(t *testing.T) {
 	remplacerAttente(t)
 	f, maitre, _ := banc(t)
@@ -340,8 +340,8 @@ func TestEtatPortHostname(t *testing.T) {
 	}
 }
 
-// TestNomOublieQuandAdaptateurRetire : l'adaptateur débranché, le nom lu
-// est oublié ; rebranché, il faut le relire.
+// TestNomOublieQuandAdaptateurRetire: with the adapter unplugged, the read
+// name is forgotten; plugged back in, it must be read again.
 func TestNomOublieQuandAdaptateurRetire(t *testing.T) {
 	remplacerAttente(t)
 	f, maitre, _ := banc(t)
@@ -370,8 +370,8 @@ func TestNomOublieQuandAdaptateurRetire(t *testing.T) {
 	}
 }
 
-// TestPasDeSondePendantSession : une console ouverte n'est pas sondée :
-// rien n'est écrit sur la ligne, aucun nom n'est lu.
+// TestPasDeSondePendantSession: an open console is not probed: nothing is
+// written on the line, no name is read.
 func TestPasDeSondePendantSession(t *testing.T) {
 	remplacerAttente(t)
 	f, maitre, _ := banc(t)
@@ -403,9 +403,10 @@ func TestPasDeSondePendantSession(t *testing.T) {
 	}
 }
 
-// TestSondeArreteeParContexte : contexte annulé pendant la sonde, Surveiller
-// rend la main sans attendre la fin de l'écoute et sans garder la vitesse
-// trouvée : rien n'est plus écrit dans le dossier d'état après l'arrêt.
+// TestSondeArreteeParContexte: context cancelled during the probe,
+// Surveiller returns without waiting for the end of the listen and
+// without keeping the speed found: nothing more is written into the
+// state folder after the stop.
 func TestSondeArreteeParContexte(t *testing.T) {
 	avant := attenteVitesse
 	attenteVitesse = 10 * time.Second

@@ -17,22 +17,23 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// delaiSocketWeb borne la connexion au socket de relais-web et l'attente
-// de l'écran : le hub attend flux.ouvert dix secondes.
+// delaiSocketWeb bounds the connection to the relais-web socket and the
+// wait for the screen: the hub waits ten seconds for flux.ouvert.
 const delaiSocketWeb = 9 * time.Second
 
-// Raisons de refus d'un flux web.
+// Reasons for refusing a web stream.
 var (
 	ErrWebIndisponible = errors.New("écran web indisponible")
 	ErrWebOccupe       = errors.New("écran web occupé")
 )
 
-// ouvrirWeb ouvre l'écran d'un navigateur sur la page d'un équipement, par
-// le socket de relais-web.socket (cfg.SocketWeb) : serveur X et navigateur
-// tournent sous le compte relais-web, qui ne lit pas l'état de l'agent.
-// Un écran à la fois. L'adresse suit la règle du flux tcp : littérale,
-// privée, hors adresses du boîtier et réseaux de ses tunnels ; les mêmes
-// réseaux sont interdits au navigateur pour toute la session.
+// ouvrirWeb opens a browser screen on a device's page, through the
+// relais-web.socket socket (cfg.SocketWeb): the X server and the browser
+// run under the relais-web account, which does not read the agent's
+// state. One screen at a time. The address follows the tcp stream rule:
+// literal, private, outside the box's addresses and its tunnels'
+// networks; the same networks are forbidden to the browser for the whole
+// session.
 func (f *Fournisseur) ouvrirWeb(o agentproto.OuvrirFlux) (agentproto.Flux, error) {
 	if f.cfg.SocketWeb == "" {
 		return nil, ErrTypeNonServi
@@ -71,7 +72,7 @@ func (f *Fournisseur) ouvrirWeb(o agentproto.OuvrirFlux) (agentproto.Flux, error
 	return &fluxWeb{conn: conn, lecteur: lecteur, liberer: f.libererWeb}, nil
 }
 
-// refusEcran est une raison rendue par le service, donnée telle quelle.
+// refusEcran is a reason returned by the service, passed on as is.
 type refusEcran string
 
 func (r refusEcran) Error() string { return string(r) }
@@ -102,8 +103,9 @@ func demanderEcran(socket string, d ecran.Demande) (net.Conn, *bufio.Reader, err
 	return conn, lecteur, nil
 }
 
-// reseauxInterditsWeb rend les réseaux fermés au navigateur : adresses du
-// boîtier, réseaux de ses tunnels, réseau du tunnel vers le hub.
+// reseauxInterditsWeb returns the networks closed to the browser: the
+// box's addresses, its tunnels' networks, the network of the tunnel to
+// the hub.
 func (f *Fournisseur) reseauxInterditsWeb() []string {
 	var r []string
 	agentclient.VerrouEtat.Lock()
@@ -125,8 +127,8 @@ func (f *Fournisseur) libererWeb() {
 	f.mu.Unlock()
 }
 
-// fluxWeb porte le flux RFB de l'écran ; sa fermeture ferme le socket, et
-// le service tue alors le navigateur et le serveur X.
+// fluxWeb carries the screen's RFB stream; closing it closes the socket,
+// and the service then kills the browser and the X server.
 type fluxWeb struct {
 	conn    net.Conn
 	lecteur *bufio.Reader
@@ -134,7 +136,7 @@ type fluxWeb struct {
 	une     sync.Once
 }
 
-// Read rend io.EOF à la fin de l'écran (« fin du flux »).
+// Read returns io.EOF at the end of the screen ("fin du flux").
 func (fw *fluxWeb) Read(b []byte) (int, error) {
 	n, err := fw.lecteur.Read(b)
 	if err != nil && errors.Is(err, net.ErrClosed) {
@@ -145,7 +147,7 @@ func (fw *fluxWeb) Read(b []byte) (int, error) {
 
 func (fw *fluxWeb) Write(b []byte) (int, error) { return fw.conn.Write(b) }
 
-// Taille et Break sont sans effet sur un écran.
+// Taille and Break have no effect on a screen.
 func (fw *fluxWeb) Taille(cols, lignes int) error { return nil }
 func (fw *fluxWeb) Break() error                  { return nil }
 

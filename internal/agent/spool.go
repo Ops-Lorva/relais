@@ -21,26 +21,26 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Fichiers de la file d'événements, dans le dossier d'état.
+// Files of the event queue, in the state folder.
 const (
 	fichierFile     = "evenements.jsonl"
 	fichierPosition = "evenements.pos"
 	fichierVerrou   = "evenements.lock"
-	// tailleRotation : une file entièrement envoyée qui dépasse cette
-	// taille est renommée evenements-<date>.jsonl.
+	// tailleRotation: a fully sent queue that exceeds this size is renamed
+	// evenements-<date>.jsonl.
 	tailleRotation = 1 << 20
 )
 
-// Spool est la file des événements à remonter au hub (mode technicien),
-// gardée sur disque tant que le hub est injoignable : evenements.jsonl en
-// ajout seul, evenements.pos pour ce qui est déjà parti. Plusieurs
-// processus peuvent y écrire (service, relais-agent technicien).
+// Spool is the queue of events to report to the hub (technician mode),
+// kept on disk as long as the hub is unreachable: evenements.jsonl
+// append-only, evenements.pos for what has already gone out. Several
+// processes may write to it (service, relais-agent technicien).
 type Spool struct {
 	dossier string
-	mu      sync.Mutex // un seul Vider à la fois dans le processus
+	mu      sync.Mutex // a single Vider at a time in the process
 }
 
-// OuvrirSpool rend la file du dossier d'état.
+// OuvrirSpool returns the queue of the state folder.
 func OuvrirSpool(dossier string) (*Spool, error) {
 	st, err := os.Stat(dossier)
 	if err != nil {
@@ -54,12 +54,12 @@ func OuvrirSpool(dossier string) (*Spool, error) {
 
 func (s *Spool) chemin(nom string) string { return filepath.Join(s.dossier, nom) }
 
-// verrouiller prend le verrou inter-processus de la file.
+// verrouiller takes the queue's inter-process lock.
 func (s *Spool) verrouiller() (func(), error) {
 	return verrouFichier(s.dossier, fichierVerrou)
 }
 
-// Ajouter écrit m à la fin de la file.
+// Ajouter writes m at the end of the queue.
 func (s *Spool) Ajouter(m agentproto.Message) error {
 	b, err := json.Marshal(m)
 	if err != nil {
@@ -85,9 +85,9 @@ func (s *Spool) Ajouter(m agentproto.Message) error {
 	return f.Close()
 }
 
-// Vider envoie dans l'ordre les événements pas encore partis et avance la
-// position après chaque envoi réussi. Il s'arrête à la première erreur
-// d'envoi, qu'il rend : le reste repartira au prochain appel.
+// Vider sends, in order, the events not yet sent and advances the
+// position after each successful send. It stops at the first send error,
+// which it returns: the rest will go at the next call.
 func (s *Spool) Vider(envoyer func(agentproto.Message) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -109,7 +109,7 @@ func (s *Spool) Vider(envoyer func(agentproto.Message) error) error {
 	for {
 		i := bytes.IndexByte(reste, '\n')
 		if i < 0 {
-			break // ligne incomplète : écriture en cours
+			break // incomplete line: write in progress
 		}
 		ligne := reste[:i]
 		var m agentproto.Message
@@ -127,7 +127,7 @@ func (s *Spool) Vider(envoyer func(agentproto.Message) error) error {
 	return s.tourner(pos)
 }
 
-// tourner renomme la file entièrement envoyée si elle est trop grosse.
+// tourner renames the fully sent queue if it is too big.
 func (s *Spool) tourner(pos int64) error {
 	if pos < tailleRotation {
 		return nil
@@ -139,7 +139,7 @@ func (s *Spool) tourner(pos int64) error {
 	defer liberer()
 	st, err := os.Stat(s.chemin(fichierFile))
 	if err != nil || st.Size() != pos {
-		return err // un événement vient d'arriver : au prochain tour
+		return err // an event has just arrived: at the next round
 	}
 	base := "evenements-" + time.Now().UTC().Format("20060102-150405")
 	cible := s.chemin(base + ".jsonl")
@@ -189,8 +189,8 @@ func (s *Spool) lireDepuis(pos int64) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
-// verrouFichier prend un verrou exclusif (flock) sur dossier/nom et rend
-// de quoi le libérer.
+// verrouFichier takes an exclusive lock (flock) on dossier/nom and
+// returns how to release it.
 func verrouFichier(dossier, nom string) (func(), error) {
 	f, err := agentclient.OuvrirFichier(filepath.Join(dossier, nom), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {

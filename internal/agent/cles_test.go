@@ -14,8 +14,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// cleTest tire une clé ed25519 et rend sa ligne (type et blob) et son
-// empreinte.
+// cleTest draws an ed25519 key and returns its line (type and blob) and
+// its fingerprint.
 func cleTest(t *testing.T) (string, string) {
 	t.Helper()
 	pub, _, err := ed25519.GenerateKey(rand.Reader)
@@ -29,7 +29,7 @@ func cleTest(t *testing.T) (string, string) {
 	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(cle))), ssh.FingerprintSHA256(cle)
 }
 
-// messageCles rend un message cles_ssh portant la liste.
+// messageCles returns a cles_ssh message carrying the list.
 func messageCles(t *testing.T, l agentproto.ClesSSH) agentproto.Message {
 	t.Helper()
 	m, err := agentproto.Nouveau(agentproto.TClesSSH, l)
@@ -39,7 +39,7 @@ func messageCles(t *testing.T, l agentproto.ClesSSH) agentproto.Message {
 	return m
 }
 
-// recevoirCles fait traiter la liste par c et rend les acquittements.
+// recevoirCles has c process the list and returns the acknowledgements.
 func recevoirCles(t *testing.T, c *Cles, l agentproto.ClesSSH) []agentproto.ClesSSHOK {
 	t.Helper()
 	var oks []agentproto.ClesSSHOK
@@ -101,15 +101,15 @@ func TestCleMalformeeIgnoree(t *testing.T) {
 	brut, _ := base64.StdEncoding.DecodeString(blob)
 	mauvaises := []string{
 		`command="/bin/sh" ` + bonne,                // options
-		`no-pty,command="id" ` + bonne,              // options sans guillemets en tête
-		bonne + "\n" + `command="/bin/sh" ` + autre, // retour à la ligne
-		bonne + "\r",           // retour chariot
-		bonne + " commentaire", // commentaire
-		bonne + " ",            // espace en trop
-		type_ + " " + base64.StdEncoding.EncodeToString(brut[:len(brut)-4]), // blob tronqué
-		type_ + " pas-du-base64!", // blob invalide
-		"ssh-rsa " + blob,         // type annoncé faux
-		"",                        // vide
+		`no-pty,command="id" ` + bonne,              // unquoted options at the start
+		bonne + "\n" + `command="/bin/sh" ` + autre, // line feed
+		bonne + "\r",           // carriage return
+		bonne + " commentaire", // comment
+		bonne + " ",            // extra space
+		type_ + " " + base64.StdEncoding.EncodeToString(brut[:len(brut)-4]), // truncated blob
+		type_ + " pas-du-base64!", // invalid blob
+		"ssh-rsa " + blob,         // wrong announced type
+		"",                        // empty
 	}
 	var cles []agentproto.CleSSH
 	for i, l := range mauvaises {
@@ -117,7 +117,7 @@ func TestCleMalformeeIgnoree(t *testing.T) {
 	}
 	cles = append(cles,
 		agentproto.CleSSH{UtilisateurID: 7, Identifiant: "lea", Ligne: bonne, Empreinte: empreinte},
-		// Une empreinte annoncée qui n'est pas celle de la clé : ignorée.
+		// An announced fingerprint that is not the key's: ignored.
 		agentproto.CleSSH{UtilisateurID: 8, Identifiant: "marc", Ligne: autre, Empreinte: empreinte},
 	)
 	recevoirCles(t, c, agentproto.ClesSSH{Version: 1, Cles: cles})
@@ -157,7 +157,7 @@ func TestHorsLigneGardeLesCles(t *testing.T) {
 	ligne, empreinte := cleTest(t)
 	recevoirCles(t, c, agentproto.ClesSSH{Version: 4, Cles: []agentproto.CleSSH{{UtilisateurID: 7, Identifiant: "lea", Ligne: ligne, Empreinte: empreinte}}})
 
-	// Redémarrage sans lien au hub : la dernière liste reçue vaut.
+	// Restart without a link to the hub: the last list received holds.
 	relu, err := ChargerCles(dossier)
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +168,7 @@ func TestHorsLigneGardeLesCles(t *testing.T) {
 	if relu.Version() != 4 {
 		t.Errorf("version %d", relu.Version())
 	}
-	// Une liste vide du hub retire tout.
+	// An empty list from the hub removes everything.
 	recevoirCles(t, relu, agentproto.ClesSSH{Version: 5})
 	if got := relu.Autorisees(UtilisateurCles); len(got) != 0 {
 		t.Fatalf("après liste vide : %q", got)

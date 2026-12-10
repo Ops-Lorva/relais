@@ -23,51 +23,51 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// DossierSessions contient les sessions locales enregistrées, en attente
-// de dépôt au hub.
+// DossierSessions holds the recorded local sessions, waiting to be
+// dropped at the hub.
 const DossierSessions = "sessions"
 
-// Suffixes d'une session locale : l'enregistrement, sa description, et la
-// marque ajoutée aux deux une fois déposés (rien n'est jamais supprimé).
+// Suffixes of a local session: the recording, its description, and the
+// mark added to both once dropped (nothing is ever deleted).
 const (
 	suffixeCast   = ".cast"
 	suffixeMeta   = ".json"
 	suffixeEnvoye = ".envoye"
 )
 
-// tailleMaxCast borne un enregistrement local, sous la limite de dépôt du
-// hub (64 Mio) : au-delà, la sortie n'est plus gardée.
+// tailleMaxCast bounds a local recording, below the hub's drop limit (64
+// MiB): beyond it, the output is no longer kept.
 var tailleMaxCast int64 = 63 << 20
 
-// errCastPlein : l'enregistrement a atteint tailleMaxCast.
+// errCastPlein: the recording has reached tailleMaxCast.
 var errCastPlein = errors.New("enregistrement plein, la suite n'est pas gardée")
 
-// periodeDepot sépare deux passages de dépôt quand le lien est là.
+// periodeDepot separates two drop passes when the link is up.
 const periodeDepot = 5 * time.Minute
 
-// enCours tient les sessions locales encore ouvertes (chemin sans
-// suffixe) : elles ne partent pas.
+// enCours holds the local sessions still open (path without suffix):
+// they are not sent.
 var enCours = struct {
 	sync.Mutex
 	m map[string]bool
 }{m: map[string]bool{}}
 
-// enregistrementLocal écrit une session de console locale en asciicast v2
-// (sortie seulement : ce que tape le technicien, mots de passe compris,
-// n'est pas gardé) et sa description SessionLocale à côté.
+// enregistrementLocal writes a local console session as asciicast v2
+// (output only: what the technician types, passwords included, is not
+// kept) and its SessionLocale description next to it.
 type enregistrementLocal struct {
 	mu     sync.Mutex
 	base   string
 	f      *os.File
 	debut  time.Time
 	meta   agentproto.SessionLocale
-	reste  []byte // fin de sortie coupée au milieu d'un caractère UTF-8
+	reste  []byte // end of output cut in the middle of a UTF-8 character
 	ecrits int64
 	err    error
 	close  bool
 }
 
-// nouvelEnregistrementLocal crée sessions/<date>-<port>.cast et sa
+// nouvelEnregistrementLocal creates sessions/<date>-<port>.cast and its
 // description.
 func nouvelEnregistrementLocal(dossier, port string, utilisateurID int64, identifiant string, cols, lignes int) (*enregistrementLocal, error) {
 	rep := filepath.Join(dossier, DossierSessions)
@@ -138,8 +138,8 @@ func (e *enregistrementLocal) ecrireMeta() error {
 	return agentclient.EcrireFichier(e.base+suffixeMeta, append(b, '\n'))
 }
 
-// sortie enregistre un morceau de sortie. Un caractère UTF-8 coupé entre
-// deux morceaux est gardé pour le suivant, afin de ne pas l'altérer.
+// sortie records a chunk of output. A UTF-8 character split between two
+// chunks is kept for the next one, so as not to corrupt it.
 func (e *enregistrementLocal) sortie(p []byte) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -171,7 +171,7 @@ func (e *enregistrementLocal) sortie(p []byte) {
 	}
 }
 
-// clore termine l'enregistrement : la session peut partir.
+// clore ends the recording: the session can be sent.
 func (e *enregistrementLocal) clore() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -194,7 +194,7 @@ func (e *enregistrementLocal) clore() {
 	enCours.Unlock()
 }
 
-// lireMeta lit la description d'une session locale.
+// lireMeta reads the description of a local session.
 func lireMeta(chemin string) (agentproto.SessionLocale, error) {
 	var m agentproto.SessionLocale
 	b, err := agentclient.LireFichier(chemin)
@@ -205,20 +205,21 @@ func lireMeta(chemin string) (agentproto.SessionLocale, error) {
 	return m, err
 }
 
-// Enregistrements dépose au hub les sessions locales enregistrées
+// Enregistrements drops the recorded local sessions at the hub
 // (POST /agent/v1/sessions).
 type Enregistrements struct {
 	dossier string
 	h       *http.Client
 	urlBase func() string
 	jeton   string
-	// SurRevoque est appelé quand le hub refuse un dépôt à un boîtier
-	// révoqué (agentclient.EstRevoque) ; posé avant Surveiller.
+	// SurRevoque is called when the hub refuses a drop to a revoked box
+	// (agentclient.EstRevoque); set before Surveiller.
 	SurRevoque func()
 }
 
-// OuvrirEnregistrements rend le dépôt des sessions de dossier/sessions ;
-// urlBase rend l'URL /agent/v1 du moment, h nil : client par défaut.
+// OuvrirEnregistrements returns the dropping of the sessions of
+// dossier/sessions; urlBase returns the current /agent/v1 URL, h nil:
+// default client.
 func OuvrirEnregistrements(dossier string, h *http.Client, urlBase func() string, jeton string) (*Enregistrements, error) {
 	if h == nil {
 		h = &http.Client{}
@@ -226,8 +227,8 @@ func OuvrirEnregistrements(dossier string, h *http.Client, urlBase func() string
 	return &Enregistrements{dossier: dossier, h: h, urlBase: urlBase, jeton: jeton}, nil
 }
 
-// Surveiller dépose les sessions en attente à chaque signal de connecte
-// (lien au hub revenu) et toutes les 5 min, jusqu'à la fin de ctx.
+// Surveiller drops the pending sessions at each signal from connecte
+// (link to the hub back) and every 5 min, until the end of ctx.
 func (e *Enregistrements) Surveiller(ctx context.Context, connecte <-chan struct{}) {
 	tic := time.NewTicker(periodeDepot)
 	defer tic.Stop()
@@ -244,8 +245,8 @@ func (e *Enregistrements) Surveiller(ctx context.Context, connecte <-chan struct
 	}
 }
 
-// Deposer envoie au hub chaque session locale terminée, puis la marque
-// .envoye après la réponse 201 ; rend la première erreur.
+// Deposer sends each finished local session to the hub, then marks it
+// .envoye after the 201 response; returns the first error.
 func (e *Enregistrements) Deposer(ctx context.Context) error {
 	casts, err := filepath.Glob(filepath.Join(e.dossier, DossierSessions, "*"+suffixeCast))
 	if err != nil {
@@ -283,7 +284,7 @@ func (e *Enregistrements) deposer(ctx context.Context, base string) error {
 	}
 	defer f.Close()
 	if m.Fin == 0 {
-		// Interrompue (coupure de courant) : fin à la dernière écriture.
+		// Interrupted (power cut): end at the last write.
 		if st, err := f.Stat(); err == nil {
 			m.Fin = max(st.ModTime().Unix(), m.Debut)
 		}

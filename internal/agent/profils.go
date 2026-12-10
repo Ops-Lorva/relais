@@ -18,57 +18,58 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// fichierProfils garde les profils reçus du hub ou édités sur le boîtier,
-// le profil confirmé et le dernier état.
+// fichierProfils keeps the profiles received from the hub or edited on
+// the box, the confirmed profile and the last state.
 const fichierProfils = "profils.json"
 
-// ConfirmationDirecte : profil appliqué tout de suite, sans essai ni
-// retour au précédent, même si le réseau ne répond pas encore (pas de
-// bail DHCP, câble débranché) : NetworkManager le reprend au lien suivant.
+// ConfirmationDirecte: profile applied right away, without a trial or a
+// rollback to the previous one, even if the network does not answer yet
+// (no DHCP lease, cable unplugged): NetworkManager picks it up at the
+// next link.
 const ConfirmationDirecte = "directe"
 
-// Erreurs des profils.
+// Profile errors.
 var (
 	ErrProfilInconnu = errors.New("profil inconnu")
 	ErrEssaiEnCours  = errors.New("un profil est déjà en essai")
 	ErrAucunEssai    = errors.New("aucun profil en essai")
 )
 
-// etatProfils est le contenu de profils.json.
+// etatProfils is the content of profils.json.
 type etatProfils struct {
 	agentproto.Profils
-	// Actif est le dernier profil confirmé, "" si aucun.
+	// Actif is the last confirmed profile, "" if none.
 	Actif string                `json:"actif"`
 	Etat  agentproto.ProfilEtat `json:"etat"`
-	// PrevuFait : le profil prévu a déjà été essayé.
+	// PrevuFait: the planned profile has already been tried.
 	PrevuFait bool `json:"prevu_fait"`
 }
 
-// Profils tient les profils réseau du boîtier (profils.json), le profil
-// actif et l'essai en cours (profil_essai.json).
+// Profils holds the box's network profiles (profils.json), the active
+// profile and the trial in progress (profil_essai.json).
 type Profils struct {
 	dossier string
 	nm      nm.NM
 	envoyer func(agentproto.Message) error
 
-	maintenant func() time.Time // remplacée en test
+	maintenant func() time.Time // replaced in tests
 
 	mu    sync.Mutex
 	etat  etatProfils
 	essai *essai
-	debut time.Time // démarrage, pour le profil prévu
-	// connexions compte les connexions au hub ; connexionsEssai, leur
-	// nombre à l'activation de l'essai en cours.
+	debut time.Time // startup, for the planned profile
+	// connexions counts the connections to the hub; connexionsEssai, their
+	// number at the activation of the trial in progress.
 	connexions      int
 	connexionsEssai int
 	ctx             context.Context
 	reveil          chan struct{}
-	sortants        []agentproto.Message // envoyés hors du verrou
+	sortants        []agentproto.Message // sent outside the lock
 }
 
-// NouveauxProfils rend les profils enregistrés sous dossier. envoyer
-// remonte profils.ok, profil.etat et profil.local au hub, ou les garde en
-// file hors ligne.
+// NouveauxProfils returns the profiles recorded under dossier. envoyer
+// reports profils.ok, profil.etat and profil.local to the hub, or keeps
+// them in the offline queue.
 func NouveauxProfils(dossier string, n nm.NM, envoyer func(agentproto.Message) error) *Profils {
 	p := &Profils{dossier: dossier, nm: n, envoyer: envoyer, maintenant: time.Now,
 		ctx: context.Background(), reveil: make(chan struct{}, 1)}
@@ -81,16 +82,16 @@ func NouveauxProfils(dossier string, n nm.NM, envoyer func(agentproto.Message) e
 	}
 	if p.essai, err = lireEssai(dossier); err != nil {
 		log.Printf("profils (%s) : %v", fichierEssai, err)
-		// Illisible : traité comme un essai interrompu, sans retour
-		// possible faute de savoir quoi remonter.
+		// Unreadable: treated as an interrupted trial, without a possible
+		// rollback for lack of knowing what to bring back.
 		p.essai = nil
 	}
 	return p
 }
 
-// Demarrer reprend un essai interrompu (compté comme un échec), active le
-// profil prévu s'il le faut et tient le retour automatique, jusqu'à la fin
-// de ctx.
+// Demarrer resumes an interrupted trial (counted as a failure), activates
+// the planned profile if needed and handles the automatic rollback, until
+// the end of ctx.
 func (p *Profils) Demarrer(ctx context.Context) {
 	p.mu.Lock()
 	p.ctx = ctx
@@ -109,8 +110,8 @@ func (p *Profils) Demarrer(ctx context.Context) {
 	}
 }
 
-// Gerer traite profils, profil.activer et profil.confirmer. Un profil
-// activé à confirmer par le hub rend agentclient.ErrReconnecter.
+// Gerer handles profils, profil.activer and profil.confirmer. A profile
+// activated to be confirmed by the hub returns agentclient.ErrReconnecter.
 func (p *Profils) Gerer(m agentproto.Message) error {
 	switch m.Type {
 	case agentproto.TProfils:
@@ -140,8 +141,8 @@ func (p *Profils) Gerer(m agentproto.Message) error {
 			if err := p.activer(p.contexte(), a.Nom, a.Confirmation, a.Demande); err != nil {
 				return err
 			}
-			// Le WebSocket peut survivre au changement de profil : la
-			// confirmation par le hub vient de la reconnexion demandée ici.
+			// The WebSocket may survive the profile change: the confirmation by the
+			// hub comes from the reconnection requested here.
 			if a.Confirmation == "hub" && p.essai.enCours() {
 				return agentclient.ErrReconnecter
 			}
@@ -163,9 +164,9 @@ func (p *Profils) Gerer(m agentproto.Message) error {
 	return fmt.Errorf("message %q", m.Type)
 }
 
-// SurConnecte signale une nouvelle connexion au hub, avant tout message
-// qu'elle apporte : un profil activé depuis le hub avant cette connexion
-// est confirmé.
+// SurConnecte signals a new connection to the hub, before any message it
+// brings: a profile activated from the hub before this connection is
+// confirmed.
 func (p *Profils) SurConnecte() {
 	p.mu.Lock()
 	p.connexions++
@@ -176,7 +177,7 @@ func (p *Profils) SurConnecte() {
 	}
 }
 
-// Liste rend les profils connus et l'état du profil courant.
+// Liste returns the known profiles and the state of the current profile.
 func (p *Profils) Liste() (agentproto.Profils, agentproto.ProfilEtat) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -185,9 +186,9 @@ func (p *Profils) Liste() (agentproto.Profils, agentproto.ProfilEtat) {
 	return l, p.etat.Etat
 }
 
-// Enregistrer crée ou remplace un profil sur le boîtier et le remonte
-// (profil.local) ; Version devient celle du profil remplacé, 0 s'il est
-// nouveau. Un profil invalide n'est ni gardé ni posé.
+// Enregistrer creates or replaces a profile on the box and reports it
+// (profil.local); Version becomes that of the replaced profile, 0 if it
+// is new. An invalid profile is neither kept nor applied.
 func (p *Profils) Enregistrer(pr agentproto.Profil) error {
 	if _, err := nm.Traduire(pr, nil); err != nil {
 		return err
@@ -211,11 +212,11 @@ func (p *Profils) Enregistrer(pr agentproto.Profil) error {
 	})
 }
 
-// Activer active le profil nom avec retour à 90 s ; confirmation vaut
-// "locale" ou "hub", "" pour un profil confirmé dès qu'il marche.
-// ConfirmationDirecte l'applique sans essai ni retour : la personne est
-// devant le boîtier, et une adresse qui change (DHCP) lui ôterait la page
-// où confirmer.
+// Activer activates profile nom with rollback at 90 s; confirmation is
+// "locale" or "hub", "" for a profile confirmed as soon as it works.
+// ConfirmationDirecte applies it without a trial or rollback: the person
+// is in front of the box, and an address that changes (DHCP) would take
+// away the page on which to confirm.
 func (p *Profils) Activer(nom, confirmation string) error {
 	switch confirmation {
 	case "", "locale", "hub", ConfirmationDirecte:
@@ -225,7 +226,7 @@ func (p *Profils) Activer(nom, confirmation string) error {
 	return p.faire(func() error { return p.activer(p.contexte(), nom, confirmation, 0) })
 }
 
-// Confirmer confirme le profil en essai.
+// Confirmer confirms the profile being tried.
 func (p *Profils) Confirmer() error {
 	return p.faire(func() error {
 		if !p.essai.enCours() {
@@ -236,7 +237,7 @@ func (p *Profils) Confirmer() error {
 	})
 }
 
-// Etat rend l'état du profil pour etat.profil ; nil si aucun.
+// Etat returns the profile state for etat.profil; nil if none.
 func (p *Profils) Etat() *agentproto.ProfilEtat {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -247,8 +248,8 @@ func (p *Profils) Etat() *agentproto.ProfilEtat {
 	return &e
 }
 
-// Interfaces rend les interfaces physiques du boîtier, VLANs les VLAN des
-// profils connus : listes pour choisir plutôt qu'écrire.
+// Interfaces returns the box's physical interfaces, VLANs the VLANs of
+// the known profiles: lists to choose from rather than type.
 func (p *Profils) Interfaces() []string {
 	p.mu.Lock()
 	ctx := p.contexte()
@@ -289,8 +290,8 @@ func (p *Profils) VLANs() []int {
 	return l
 }
 
-// activer lance l'essai du profil nom ; verrou tenu. Le précédent est
-// noté dans profil_essai.json avant tout changement.
+// activer starts the trial of profile nom; lock held. The previous one is
+// recorded in profil_essai.json before any change.
 func (p *Profils) activer(ctx context.Context, nom, confirmation string, demande int64) error {
 	pr, ok := p.profil(nom)
 	if !ok {
@@ -323,8 +324,9 @@ func (p *Profils) activer(ctx context.Context, nom, confirmation string, demande
 			e.Anciennes = append(e.Anciennes, c.Nom)
 		}
 	}
-	// Une connexion étrangère n'est remise qu'à l'interface que le profil
-	// lui prend : la relancer ailleurs couperait l'accès d'administration.
+	// A foreign connection is only restored on the interface that the profile
+	// takes from it: restarting it elsewhere would cut the administration
+	// access.
 	for _, c := range etrangeres {
 		if slices.Contains(ifaces, c.Interface) {
 			e.Etrangeres = append(e.Etrangeres, etrangere{Nom: c.Nom, UUID: c.UUID, Interface: c.Interface})
@@ -371,8 +373,8 @@ func (p *Profils) activer(ctx context.Context, nom, confirmation string, demande
 	return nil
 }
 
-// poser écrit les connexions du profil pr ; celles du profil confirmé
-// montent au démarrage. Verrou tenu.
+// poser writes the connections of profile pr; those of the confirmed
+// profile come up at boot. Lock held.
 func (p *Profils) poser(ctx context.Context, pr agentproto.Profil) error {
 	specs, err := nm.Traduire(pr, p.dnsSecours())
 	if err != nil {
@@ -400,7 +402,7 @@ func (p *Profils) profil(nom string) (agentproto.Profil, bool) {
 	return p.etat.Liste[i], true
 }
 
-// dnsSecours rend les DNS de secours des réglages du hub.
+// dnsSecours returns the fallback DNS servers from the hub's settings.
 func (p *Profils) dnsSecours() []string {
 	r, err := LireReglages(p.dossier)
 	if err != nil {
@@ -409,7 +411,7 @@ func (p *Profils) dnsSecours() []string {
 	return r.DNSSecours
 }
 
-// changerEtat note l'état du profil et le remonte (profil.etat).
+// changerEtat records the profile state and reports it (profil.etat).
 func (p *Profils) changerEtat(e agentproto.ProfilEtat) {
 	p.etat.Etat = e
 	p.journaliser("profils", p.sauver())
@@ -424,7 +426,7 @@ func (p *Profils) sauver() error {
 	return agentclient.EcrireFichier(filepath.Join(p.dossier, fichierProfils), append(b, '\n'))
 }
 
-// sortir met un message en attente d'envoi, à la sortie du verrou.
+// sortir queues a message to be sent, when leaving the lock.
 func (p *Profils) sortir(t string, v any) error {
 	m, err := agentproto.Nouveau(t, v)
 	if err != nil {
@@ -434,8 +436,7 @@ func (p *Profils) sortir(t string, v any) error {
 	return nil
 }
 
-// faire exécute f sous le verrou, puis envoie les messages qu'il a
-// produits.
+// faire runs f under the lock, then sends the messages it produced.
 func (p *Profils) faire(f func() error) error {
 	p.mu.Lock()
 	err := f()
@@ -448,7 +449,7 @@ func (p *Profils) faire(f func() error) error {
 	return err
 }
 
-// contexte rend celui de Demarrer ; verrou tenu.
+// contexte returns Demarrer's; lock held.
 func (p *Profils) contexte() context.Context {
 	if p.ctx == nil {
 		return context.Background()

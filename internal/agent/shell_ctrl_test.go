@@ -6,10 +6,10 @@ import (
 	"time"
 )
 
-// TestShellToucheCtrl : les octets de contrôle passent tels quels jusqu'au
-// pseudo-terminal. Ctrl+C (0x03) interrompt la commande au premier plan
-// (isig, terminal de contrôle, SIGINT non ignoré) ; Ctrl+O (0x0f) et Ctrl+X
-// (0x18), ceux de nano, arrivent au programme qui lit le terminal.
+// TestShellToucheCtrl: control bytes go through as is to the
+// pseudo-terminal. Ctrl+C (0x03) interrupts the foreground command (isig,
+// controlling terminal, SIGINT not ignored); Ctrl+O (0x0f) and Ctrl+X
+// (0x18), nano's, reach the program that reads the terminal.
 func TestShellToucheCtrl(t *testing.T) {
 	f, _ := fournisseurShell(t)
 	fl := ouvrirShell(t, f, 80, 24)
@@ -30,7 +30,7 @@ func TestShellToucheCtrl(t *testing.T) {
 		t.Fatalf("Ctrl+C n'a pas interrompu sleep : %q", sortie)
 	}
 
-	// cat -v montre chaque octet de contrôle reçu : ^O, ^X.
+	// cat -v shows each control byte received: ^O, ^X.
 	l.tout.Reset()
 	if _, err := fl.Write([]byte("cat -v\n")); err != nil {
 		t.Fatal(err)

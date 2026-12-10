@@ -21,62 +21,62 @@ import (
 	"github.com/Ops-Lorva/relais/internal/pin"
 )
 
-// Fichiers des techniciens, dans le dossier d'état (0600).
+// Technicians' files, in the state folder (0600).
 const (
 	fichierTechniciens = "techniciens.json"
-	fichierClePIN      = "pin_cle.bin" // clé du boîtier des empreintes enveloppées
+	fichierClePIN      = "pin_cle.bin" // box key of the wrapped hashes
 	fichierEssais      = "pin_essais.json"
 	fichierVerrouPIN   = "pin_essais.lock"
 )
 
-// Limites d'essais de PIN (décision 3 du jalon 2, revue par F5 de
-// l'audit v1) :
-//   - par identifiant et adresse source : bloqué, délai doublé jusqu'à
-//     blocageMax ;
-//   - par adresse source, tous identifiants : de même ;
-//   - par identifiant, toutes adresses : ralenti, délai doublé jusqu'à
-//     ralentiIdentifiant seulement. Un attaquant qui change d'adresse à
-//     chaque essai mène au plus echecsAvantBlocage + 1 h /
-//     ralentiIdentifiant = 65 essais par heure contre un identifiant ; le
-//     technicien légitime, d'une autre adresse, attend au plus
-//     ralentiIdentifiant, jamais blocageMax ;
-//   - plafond global : au-delà de echecsGlobal échecs dans la fenêtre,
-//     un essai, de toute adresse, attend ralentiGlobal après le dernier
-//     échec ; le boîtier ralentit, il ne se verrouille jamais ;
-//   - couple connu (recette v1) : une adresse qui a réussi une entrée avec
-//     cet identifiant dans les oubliConnue n'est retenue que par son
-//     couple et son adresse, pas par l'identifiant ni le plafond global :
-//     sous attaque, le technicien y entre sans attendre. Ses échecs
-//     comptent comme les autres (identifiant, global) : aucun budget
-//     n'est rendu, sauf à qui partage l'adresse (même NAT), qui a celui du
-//     couple et de l'adresse.
+// PIN attempt limits (decision 3 of milestone 2, revised by F5 of the v1
+// audit):
+//   - per identifier and source address: locked, delay doubled up to
+//     blocageMax;
+//   - per source address, all identifiers: likewise;
+//   - per identifier, all addresses: slowed down, delay doubled up to
+//     ralentiIdentifiant only. An attacker who changes address at each
+//     attempt makes at most echecsAvantBlocage + 1 h /
+//     ralentiIdentifiant = 65 attempts per hour against an identifier;
+//     the legitimate technician, from another address, waits at most
+//     ralentiIdentifiant, never blocageMax;
+//   - global ceiling: beyond echecsGlobal failures within the window, an
+//     attempt, from any address, waits ralentiGlobal after the last
+//     failure; the box slows down, it never locks itself;
+//   - known pair (v1 acceptance test): an address that has succeeded in
+//     an entry with this identifier within oubliConnue is only held back
+//     by its pair and its address, not by the identifier nor the global
+//     ceiling: under attack, the technician gets in without waiting. Its
+//     failures count like the others (identifier, global): no budget is
+//     given back, except to whoever shares the address (same NAT), who
+//     has that of the pair and the address.
 //
-// Un compteur ne part qu'expiré (oubliIdentifiant sans échec, blocage
-// fini) : table pleine, une adresse ou un couple sans compteur est
-// ralenti comme au plafond global, jamais remis à zéro.
+// A counter only goes away once expired (oubliIdentifiant without
+// failure, lockout over): with the table full, an address or a pair
+// without a counter is slowed down as at the global ceiling, never reset.
 const (
-	echecsAvantBlocage = 5                // par identifiant, depuis une adresse ; par identifiant
-	echecsSource       = 10               // par adresse, tous identifiants
-	blocageInitial     = 30 * time.Second // doublé à chaque nouvel échec
+	echecsAvantBlocage = 5                // per identifier, from an address; per identifier
+	echecsSource       = 10               // per address, all identifiers
+	blocageInitial     = 30 * time.Second // doubled at each new failure
 	blocageMax         = 15 * time.Minute
-	ralentiIdentifiant = time.Minute // plafond du délai par identifiant
-	echecsGlobal       = 20          // toutes adresses, sur fenetreGlobale
+	ralentiIdentifiant = time.Minute // ceiling of the per-identifier delay
+	echecsGlobal       = 20          // all addresses, over fenetreGlobale
 	fenetreGlobale     = time.Hour
 	ralentiGlobal      = 30 * time.Second
-	oubliIdentifiant   = 24 * time.Hour      // compteur sans essai
-	oubliConnue        = 30 * 24 * time.Hour // couple connu sans entrée
-	// maxEntrees borne les compteurs gardés par couple et par adresse.
+	oubliIdentifiant   = 24 * time.Hour      // counter without attempts
+	oubliConnue        = 30 * 24 * time.Hour // known pair without entry
+	// maxEntrees bounds the counters kept per pair and per address.
 	maxEntrees = 256
-	// seauxInconnus : les identifiants inconnus partagent ces compteurs,
-	// répartis par un sel propre au boîtier : la table reste bornée, et
-	// un inconnu est ralenti comme un connu (pas d'oracle).
+	// seauxInconnus: unknown identifiers share these counters, spread by a
+	// salt specific to the box: the table stays bounded, and an unknown one
+	// is slowed down like a known one (no oracle).
 	seauxInconnus = 64
 )
 
-// ErrTropDEssais : l'identifiant ou le boîtier est bloqué pour un temps.
+// ErrTropDEssais: the identifier or the box is locked for a while.
 var ErrTropDEssais = errors.New("trop d'essais, réessayer plus tard")
 
-// Techniciens est la liste des techniciens reçue du hub, gardée dans
+// Techniciens is the list of technicians received from the hub, kept in
 // techniciens.json.
 type Techniciens struct {
 	dossier string
@@ -85,7 +85,8 @@ type Techniciens struct {
 	liste agentproto.Techniciens
 }
 
-// ChargerTechniciens lit techniciens.json ; liste vide s'il n'existe pas.
+// ChargerTechniciens reads techniciens.json; empty list if it does not
+// exist.
 func ChargerTechniciens(dossier string) (*Techniciens, error) {
 	t := &Techniciens{dossier: dossier}
 	l, err := lireTechniciens(dossier)
@@ -109,8 +110,8 @@ func lireTechniciens(dossier string) (agentproto.Techniciens, error) {
 	return l, err
 }
 
-// Stocker remplace la liste par m. La clé du boîtier d'une liste
-// enveloppée est gardée à part (fichierClePIN), jamais dans la liste.
+// Stocker replaces the list with m. The box key of a wrapped list is kept
+// apart (fichierClePIN), never in the list.
 func (t *Techniciens) Stocker(m agentproto.Techniciens) error {
 	if m.Cle != "" {
 		cle, err := base64.StdEncoding.DecodeString(m.Cle)
@@ -135,22 +136,22 @@ func (t *Techniciens) Stocker(m agentproto.Techniciens) error {
 	return nil
 }
 
-// Liste rend les techniciens connus.
+// Liste returns the known technicians.
 func (t *Techniciens) Liste() []agentproto.Technicien {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return append([]agentproto.Technicien(nil), t.liste.Liste...)
 }
 
-// Version rend la version de la liste.
+// Version returns the version of the list.
 func (t *Techniciens) Version() int64 {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.liste.Version
 }
 
-// Gerer traite le message techniciens du hub : stocke la liste et
-// l'acquitte par envoyer.
+// Gerer handles the hub's techniciens message: stores the list and
+// acknowledges it through envoyer.
 func (t *Techniciens) Gerer(m agentproto.Message, envoyer func(agentproto.Message) error) error {
 	var l agentproto.Techniciens
 	if err := m.Lire(&l); err != nil {
@@ -166,32 +167,33 @@ func (t *Techniciens) Gerer(m agentproto.Message, envoyer func(agentproto.Messag
 	return envoyer(ok)
 }
 
-// essais est l'état des limites d'essais, dans pin_essais.json. Les
-// compteurs d'un agent antérieur (identifiants, boitier) sont ignorés.
+// essais is the state of the attempt limits, in pin_essais.json. The
+// counters of an earlier agent (identifiants, boitier) are ignored.
 type essais struct {
-	// Paires : identifiant (minuscules) et adresse source, « id source ».
+	// Paires: identifier (lower case) and source address, "id source".
 	Paires  map[string]*compteur `json:"paires"`
 	Sources map[string]*compteur `json:"sources"`
-	// Global : heures des échecs de la dernière fenêtre, toutes adresses.
+	// Global: times of the failures of the last window, all addresses.
 	Global []int64 `json:"global"`
-	// ParIdentifiant : identifiant connu (minuscules), ou « ?n » pour le
-	// seau n des identifiants inconnus (cleIdentifiant).
+	// ParIdentifiant: known identifier (lower case), or "?n" for bucket n of
+	// the unknown identifiers (cleIdentifiant).
 	ParIdentifiant map[string]*compteur `json:"par_identifiant"`
 	Sel            []byte               `json:"sel"`
-	// Connues : couples (« id source ») qui ont réussi une entrée, heure
-	// de la dernière, au plus maxEntrees.
+	// Connues: pairs ("id source") that succeeded in an entry, time of the
+	// last one, at most maxEntrees.
 	Connues map[string]int64 `json:"connues"`
 }
 
-// compteur : échecs consécutifs, fin du blocage et dernier échec (s Unix).
+// compteur: consecutive failures, end of lockout and last failure (Unix
+// s).
 type compteur struct {
 	Echecs  int   `json:"echecs"`
 	Jusqua  int64 `json:"jusqua"`
 	Dernier int64 `json:"dernier"`
 }
 
-// cleSource rend la clé d'une adresse source : l'adresse IPv4, le /64
-// d'une IPv6 ; sinon l'origine (console locale, socket).
+// cleSource returns the key of a source address: the IPv4 address, the
+// /64 of an IPv6; otherwise the origin (local console, socket).
 func cleSource(source, origine string) string {
 	a, err := netip.ParseAddr(source)
 	if err != nil {
@@ -208,8 +210,9 @@ func cleSource(source, origine string) string {
 	return a.String()
 }
 
-// cleIdentifiant rend la clé du compteur par identifiant : cle si elle
-// est connue de la liste, sinon un des seauxInconnus, choisi par le sel.
+// cleIdentifiant returns the key of the per-identifier counter: cle if it
+// is known to the list, otherwise one of seauxInconnus, chosen by the
+// salt.
 func (e *essais) cleIdentifiant(liste agentproto.Techniciens, cle string) string {
 	for _, t := range liste.Liste {
 		if strings.ToLower(t.Identifiant) == cle {
@@ -221,14 +224,14 @@ func (e *essais) cleIdentifiant(liste agentproto.Techniciens, cle string) string
 	return "?" + strconv.Itoa(int(binary.BigEndian.Uint32(h.Sum(nil))%seauxInconnus))
 }
 
-// EntrerTechnicien vérifie le PIN de l'identifiant saisi contre sa seule
-// empreinte et écrit l'entrée ou le refus dans la file d'événements. Un
-// identifiant inconnu coûte une empreinte factice et reçoit le même refus
-// qu'un mauvais PIN (UtilisateurID 0, sans nom). source est l'adresse du
-// poste (page web, SSH), vide ou un nom pour la console. Les limites
-// d'essais (par identifiant et adresse, par adresse, plafond global) sont
-// gardées sous verrou dans pin_essais.json : elles tiennent d'un
-// processus à l'autre.
+// EntrerTechnicien checks the PIN of the typed identifier against its
+// hash only and writes the entry or the refusal into the event queue. An
+// unknown identifier costs a dummy hash and receives the same refusal as
+// a wrong PIN (UtilisateurID 0, no name). source is the address of the
+// workstation (web page, SSH), empty or a name for the console. The
+// attempt limits (per identifier and address, per address, global
+// ceiling) are kept under lock in pin_essais.json: they hold from one
+// process to another.
 func EntrerTechnicien(dossier, identifiant, p, origine, source string, maintenant time.Time) (agentproto.ModeTechnicien, error) {
 	saisi := strings.TrimSpace(identifiant)
 	cle := strings.ToLower(saisi)
@@ -256,9 +259,9 @@ func EntrerTechnicien(dossier, identifiant, p, origine, source string, maintenan
 
 	tech, ok := verifier(liste, lireClePIN(dossier, liste), cle, p)
 	if ok {
-		// Un succès n'efface que les échecs du couple : ceux de l'adresse
-		// et de l'identifiant restent, un compte connu ne rend pas
-		// d'essais contre les autres.
+		// A success only clears the pair's failures: those of the address and of
+		// the identifier remain, a known account does not give back attempts
+		// against the others.
 		delete(e.Paires, paire)
 		e.connaitre(paire, maintenant)
 		mt.Action, mt.UtilisateurID, mt.Nom = "entree", tech.UtilisateurID, tech.Nom
@@ -282,11 +285,11 @@ func EntrerTechnicien(dossier, identifiant, p, origine, source string, maintenan
 	return mt, nil
 }
 
-// empreintePIN est pin.Empreinte, remplaçable par les tests.
+// empreintePIN is pin.Empreinte, replaceable by the tests.
 var empreintePIN = pin.Empreinte
 
-// lireClePIN rend la clé du boîtier d'une liste enveloppée, nil sinon ou
-// si elle manque (aucun PIN n'est alors accepté).
+// lireClePIN returns the box key of a wrapped list, nil otherwise or if
+// it is missing (no PIN is then accepted).
 func lireClePIN(dossier string, liste agentproto.Techniciens) []byte {
 	if !liste.Enveloppe {
 		return nil
@@ -298,9 +301,9 @@ func lireClePIN(dossier string, liste agentproto.Techniciens) []byte {
 	return b
 }
 
-// verifier calcule une seule empreinte : celle de l'identifiant, ou une
-// factice de même coût s'il est inconnu. Une liste enveloppée se compare
-// avec la clé du boîtier cleBoitier ; sans elle, rien n'est accepté.
+// verifier computes a single hash: the identifier's, or a dummy one of
+// the same cost if it is unknown. A wrapped list is compared with the box
+// key cleBoitier; without it, nothing is accepted.
 func verifier(liste agentproto.Techniciens, cleBoitier []byte, cle, p string) (agentproto.Technicien, bool) {
 	var tech *agentproto.Technicien
 	for i := range liste.Liste {
@@ -315,7 +318,7 @@ func verifier(liste agentproto.Techniciens, cleBoitier []byte, cle, p string) (a
 			kdf, attendue = tech.KDF, e
 		}
 	}
-	// Un PIN mal formé coûte le même calcul, sur un PIN valide.
+	// A malformed PIN costs the same computation, on a valid PIN.
 	essai, valide := p, pin.Valide(p)
 	if !valide {
 		essai = "000000"
@@ -336,8 +339,8 @@ func verifier(liste agentproto.Techniciens, cleBoitier []byte, cle, p string) (a
 	return *tech, true
 }
 
-// factice rend des paramètres de même coût que ceux de la liste, avec un
-// sel aléatoire, et une empreinte qu'aucun PIN ne donne en pratique.
+// factice returns parameters of the same cost as those of the list, with
+// a random salt, and a hash that no PIN gives in practice.
 func factice(liste agentproto.Techniciens) (pin.Parametres, []byte) {
 	kdf, err := pin.Nouveaux()
 	if err != nil {
@@ -352,14 +355,14 @@ func factice(liste agentproto.Techniciens) (pin.Parametres, []byte) {
 	return kdf, attendue
 }
 
-// retenu dit si un essai de la paire depuis src, pour l'identifiant
-// ident, doit attendre : couple, adresse ou identifiant bloqués ; ou
-// plafond global atteint, ou couple ou adresse sans compteur dans une
-// table pleine, et dernier échec du boîtier trop récent.
+// retenu says whether an attempt of the pair from src, for identifier
+// ident, must wait: pair, address or identifier locked; or global
+// ceiling reached, or pair or address without a counter in a full table,
+// and the box's last failure too recent.
 func (e *essais) retenu(paire, src, ident string, maintenant time.Time) bool {
 	n := maintenant.Unix()
-	// Couple connu, qui a un compteur ou de la place pour en avoir un :
-	// ses seuls compteurs (sans compteur possible, il serait sans limite).
+	// Known pair, which has a counter or room to have one: its counters only
+	// (without a possible counter, it would be unlimited).
 	if q, ok := e.Connues[paire]; ok && n-q <= int64(oubliConnue/time.Second) &&
 		(e.Paires[paire] != nil || len(e.Paires) < maxEntrees) && (e.Sources[src] != nil || len(e.Sources) < maxEntrees) {
 		for _, c := range []*compteur{e.Paires[paire], e.Sources[src]} {
@@ -382,9 +385,9 @@ func (e *essais) retenu(paire, src, ident string, maintenant time.Time) bool {
 	return len(e.Global) > 0 && n-e.Global[len(e.Global)-1] < int64(ralentiGlobal/time.Second)
 }
 
-// connaitre note l'entrée réussie du couple ; table pleine, le couple
-// connu le plus ancien est oublié (il perd son budget propre, n'en gagne
-// aucun).
+// connaitre records the successful entry of the pair; with the table
+// full, the oldest known pair is forgotten (it loses its own budget,
+// gains none).
 func (e *essais) connaitre(paire string, maintenant time.Time) {
 	if _, ok := e.Connues[paire]; !ok && len(e.Connues) >= maxEntrees {
 		ancien, q := "", int64(0)
@@ -398,7 +401,7 @@ func (e *essais) connaitre(paire string, maintenant time.Time) {
 	e.Connues[paire] = maintenant.Unix()
 }
 
-// recents compte les échecs globaux de la fenêtre.
+// recents counts the global failures of the window.
 func (e *essais) recents(n int64) int {
 	k := 0
 	for _, q := range e.Global {
@@ -409,10 +412,10 @@ func (e *essais) recents(n int64) int {
 	return k
 }
 
-// echec compte un échec pour le couple, l'adresse, l'identifiant et le
-// plafond global, et pose les blocages, délai doublé à chaque échec
-// au-delà du seuil. Table pleine, un couple ou une adresse sans compteur
-// n'en reçoit pas : ils restent ralentis par retenu.
+// echec counts a failure for the pair, the address, the identifier and
+// the global ceiling, and sets the lockouts, delay doubled at each
+// failure beyond the threshold. With the table full, a pair or an address
+// without a counter does not get one: they stay slowed down by retenu.
 func (e *essais) echec(paire, src, ident string, maintenant time.Time) {
 	compter(e.Paires, paire, echecsAvantBlocage, blocageMax, maintenant)
 	compter(e.Sources, src, echecsSource, blocageMax, maintenant)
@@ -470,8 +473,8 @@ func lireEssais(dossier string) (*essais, error) {
 	return e, nil
 }
 
-// ecrireEssais oublie les compteurs expirés, puis écrit l'état. Aucun
-// compteur en cours n'est oublié : compter n'en crée plus au-delà de
+// ecrireEssais forgets the expired counters, then writes the state. No
+// running counter is forgotten: counting no longer creates any beyond
 // maxEntrees.
 func ecrireEssais(dossier string, e *essais, maintenant time.Time) error {
 	n := maintenant.Unix()
@@ -493,7 +496,7 @@ func ecrireEssais(dossier string, e *essais, maintenant time.Time) error {
 			recents = append(recents, q)
 		}
 	}
-	// Au-delà du plafond, seul compte qu'il est atteint.
+	// Beyond the ceiling, all that counts is that it is reached.
 	if len(recents) > 2*echecsGlobal {
 		recents = recents[len(recents)-2*echecsGlobal:]
 	}

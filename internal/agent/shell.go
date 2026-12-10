@@ -21,24 +21,24 @@ import (
 
 const (
 	maxShells = 3
-	// graceShell laisse le temps de lire la fin de la sortie d'un shell
-	// terminé dont un descendant garde le terminal ouvert.
+	// graceShell leaves time to read the end of the output of a finished
+	// shell one of whose descendants keeps the terminal open.
 	graceShell = time.Second
-	// cheminShell : PATH du shell, celui d'un compte sans sudo.
+	// cheminShell: the shell's PATH, that of an account without sudo.
 	cheminShell = "/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
-	// delaiSocketShell borne la connexion au socket de relais-shell.
+	// delaiSocketShell bounds the connection to the relais-shell socket.
 	delaiSocketShell = 5 * time.Second
-	// SocketShell est le socket de relais-shell.socket (groupe relais).
+	// SocketShell is the relais-shell.socket socket (relais group).
 	SocketShell = "/run/relais-shell/shell.sock"
 )
 
-// ErrShellIndisponible : le service relais-shell ne répond pas.
+// ErrShellIndisponible: the relais-shell service does not answer.
 var ErrShellIndisponible = errors.New("shell indisponible")
 
-// ouvrirShell ouvre un shell par le socket de relais-shell.socket
-// (cfg.SocketShell) : le pseudo-terminal et le shell tournent sous le
-// compte relais-shell, qui ne lit pas l'état de l'agent (jeton du boîtier).
-// L'agent ne lance jamais de shell lui-même.
+// ouvrirShell opens a shell through the relais-shell.socket socket
+// (cfg.SocketShell): the pseudo-terminal and the shell run under the
+// relais-shell account, which does not read the agent's state (box
+// token). The agent never starts a shell itself.
 func (f *Fournisseur) ouvrirShell(o agentproto.OuvrirFlux) (agentproto.Flux, error) {
 	if f.cfg.SocketShell == "" {
 		return nil, ErrTypeNonServi
@@ -73,8 +73,8 @@ func (f *Fournisseur) libererShell() {
 	f.mu.Unlock()
 }
 
-// environnementShell reconstruit l'environnement du shell : rien du service
-// (jetons, RELAIS_*, variables systemd) n'y passe.
+// environnementShell rebuilds the shell's environment: nothing from the
+// service (tokens, RELAIS_*, systemd variables) goes through.
 func environnementShell(dossier string) []string {
 	nom := "relais"
 	if u, err := user.Current(); err == nil {
@@ -87,8 +87,8 @@ func environnementShell(dossier string) []string {
 	return []string{"HOME=" + dossier, "USER=" + nom, "PATH=" + cheminShell, "TERM=xterm-256color", "LANG=" + langue}
 }
 
-// lancerShell lance /bin/bash -l (sinon /bin/sh) dans un pseudo-terminal,
-// dans dossier, sous le compte courant (relais-shell).
+// lancerShell starts /bin/bash -l (otherwise /bin/sh) in a
+// pseudo-terminal, in dossier, under the current account (relais-shell).
 func lancerShell(dossier string, cols, lignes int) (*fluxShell, error) {
 	if err := os.MkdirAll(dossier, 0o700); err != nil {
 		return nil, err
@@ -122,15 +122,15 @@ func lancerShell(dossier string, cols, lignes int) (*fluxShell, error) {
 	go func() {
 		cmd.Wait()
 		close(fs.fini)
-		// Un descendant peut garder le terminal : la lecture finit au plus
-		// tard graceShell après le shell.
+		// A descendant may keep the terminal: reading ends at the latest
+		// graceShell after the shell.
 		maitre.SetReadDeadline(time.Now().Add(graceShell))
 	}()
 	return fs, nil
 }
 
-// ouvrirTerminal ouvre un pseudo-terminal : maître non bloquant (sa
-// fermeture débloque une lecture en cours) et esclave.
+// ouvrirTerminal opens a pseudo-terminal: non-blocking master (closing it
+// unblocks a read in progress) and slave.
 func ouvrirTerminal() (maitre, esclave *os.File, err error) {
 	fd, err := unix.Open("/dev/ptmx", unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if err != nil {
@@ -154,18 +154,18 @@ func ouvrirTerminal() (maitre, esclave *os.File, err error) {
 	return maitre, esclave, nil
 }
 
-// fluxShell est un shell dans un pseudo-terminal ; sa fermeture tue le
-// groupe de processus du shell.
+// fluxShell is a shell in a pseudo-terminal; closing it kills the shell's
+// process group.
 type fluxShell struct {
 	maitre  *os.File
 	cmd     *exec.Cmd
-	fini    chan struct{} // fermé à la fin du shell
+	fini    chan struct{} // closed at the end of the shell
 	liberer func()
 
 	une sync.Once
 }
 
-// Read rend io.EOF à la fin du shell (« fin du flux »).
+// Read returns io.EOF at the end of the shell ("fin du flux").
 func (fs *fluxShell) Read(b []byte) (int, error) {
 	n, err := fs.maitre.Read(b)
 	if err != nil && (errors.Is(err, syscall.EIO) || errors.Is(err, os.ErrDeadlineExceeded)) {
@@ -193,7 +193,7 @@ func (fs *fluxShell) Taille(cols, lignes int) error {
 	return ierr
 }
 
-// Break est sans effet sur un shell.
+// Break has no effect on a shell.
 func (fs *fluxShell) Break() error { return nil }
 
 func (fs *fluxShell) Close() error {
@@ -212,14 +212,14 @@ func (fs *fluxShell) Close() error {
 	return nil
 }
 
-// Tramage du socket de relais-shell, de l'agent vers le service : un
-// octet de type, la longueur sur deux octets (gros-boutiste), la charge.
-// La première trame est la taille initiale ; dans l'autre sens, la sortie
-// du terminal passe telle quelle, et la fermeture du socket dit la fin du
-// shell.
+// Framing of the relais-shell socket, from the agent to the service: a
+// type byte, the length on two bytes (big-endian), the payload. The first
+// frame is the initial size; in the other direction, the terminal's
+// output goes through as is, and the closing of the socket signals the
+// end of the shell.
 const (
-	trameDonnees  = 'd' // octets tapés
-	trameTaille   = 't' // colonnes puis lignes, deux octets chacune
+	trameDonnees  = 'd' // bytes typed
+	trameTaille   = 't' // columns then rows, two bytes each
 	maxTrameShell = 1<<16 - 1
 )
 
@@ -244,8 +244,8 @@ func lireTrameShell(r io.Reader) (byte, []byte, error) {
 	return t[0], p, nil
 }
 
-// ecrireTailleShell envoie une trame de taille ; 0 laisse la taille par
-// défaut du terminal.
+// ecrireTailleShell sends a size frame; 0 leaves the terminal's default
+// size.
 func ecrireTailleShell(w io.Writer, cols, lignes int) error {
 	var p [4]byte
 	binary.BigEndian.PutUint16(p[0:2], uint16(min(max(cols, 0), 0xffff)))
@@ -260,17 +260,17 @@ func tailleShell(p []byte) (cols, lignes int) {
 	return int(binary.BigEndian.Uint16(p[0:2])), int(binary.BigEndian.Uint16(p[2:4]))
 }
 
-// fluxShellDistant est un shell servi par relais-shell : sa fermeture
-// ferme le socket, et le service tue alors le shell.
+// fluxShellDistant is a shell served by relais-shell: closing it closes
+// the socket, and the service then kills the shell.
 type fluxShellDistant struct {
 	conn    net.Conn
 	liberer func()
 
-	mu  sync.Mutex // une trame à la fois
+	mu  sync.Mutex // one frame at a time
 	une sync.Once
 }
 
-// Read rend io.EOF à la fin du shell (« fin du flux »).
+// Read returns io.EOF at the end of the shell ("fin du flux").
 func (fs *fluxShellDistant) Read(b []byte) (int, error) {
 	n, err := fs.conn.Read(b)
 	if err != nil && errors.Is(err, net.ErrClosed) {
@@ -302,7 +302,7 @@ func (fs *fluxShellDistant) Taille(cols, lignes int) error {
 	return ecrireTailleShell(fs.conn, cols, lignes)
 }
 
-// Break est sans effet sur un shell.
+// Break has no effect on a shell.
 func (fs *fluxShellDistant) Break() error { return nil }
 
 func (fs *fluxShellDistant) Close() error {
@@ -313,10 +313,10 @@ func (fs *fluxShellDistant) Close() error {
 	return nil
 }
 
-// ServirShell sert une connexion au socket de relais-shell (relais-agent
-// shell-pty) : lit la taille initiale, lance le shell dans un
-// pseudo-terminal, dans dossier, puis relaie jusqu'à la fin du shell ou
-// la fermeture du socket, qui tue le shell.
+// ServirShell serves a connection to the relais-shell socket
+// (relais-agent shell-pty): reads the initial size, starts the shell in a
+// pseudo-terminal, in dossier, then relays until the end of the shell or
+// the closing of the socket, which kills the shell.
 func ServirShell(conn net.Conn, dossier string) error {
 	defer conn.Close()
 	typ, p, err := lireTrameShell(conn)
@@ -336,7 +336,7 @@ func ServirShell(conn net.Conn, dossier string) error {
 	go func() {
 		defer close(sortie)
 		io.Copy(conn, fs)
-		// Fin du shell : la lecture des trames s'arrête aussi.
+		// End of the shell: reading the frames stops too.
 		conn.Close()
 	}()
 	for {

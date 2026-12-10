@@ -9,10 +9,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// echeance borne l'attente d'un événement par l'échéance du binaire de test
-// (go test -timeout) plutôt que par une durée fixe, trop courte sous -race
-// sur un runner chargé. Le dixième restant laisse un échec lisible et le
-// temps aux nettoyages.
+// echeance bounds the wait for an event by the test binary's deadline (go
+// test -timeout) rather than by a fixed duration, too short under -race
+// on a loaded runner. The remaining tenth leaves a readable failure and
+// time for cleanups.
 func echeance(t *testing.T) time.Duration {
 	t.Helper()
 	d, ok := t.Deadline()
@@ -22,8 +22,8 @@ func echeance(t *testing.T) time.Duration {
 	return time.Until(d) * 9 / 10
 }
 
-// ouvrirPTY ouvre un pseudo-terminal et rend son côté maître et le chemin
-// de son esclave, qui joue le rôle du port série.
+// ouvrirPTY opens a pseudo-terminal and returns its master side and the
+// path of its slave, which plays the role of the serial port.
 func ouvrirPTY(t *testing.T) (*os.File, string) {
 	t.Helper()
 	fd, err := unix.Open("/dev/ptmx", unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)

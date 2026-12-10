@@ -18,27 +18,27 @@ import (
 	"github.com/Ops-Lorva/relais/internal/invite"
 )
 
-// Version est remplacée à la compilation par -ldflags "-X …/internal/agent.Version=…".
+// Version is replaced at build time by -ldflags "-X …/internal/agent.Version=…".
 var Version = "dev"
 
-// Config règle l'agent.
+// Config configures the agent.
 type Config struct {
 	Racine, DossierEtat string
-	SocketShell         string    // socket de relais-shell ; vide : shell non servi
-	SocketWeb           string    // socket de relais-web ; vide : écran web non servi
-	Vitesse             int       // vitesse d'un port dont la vitesse n'est pas trouvée
-	Tunnel              *Tunnel   // nil : pas d'état de tunnel remonté
-	Fichiers            *Fichiers // nil : pas de fichiers remontés
-	// Crochets d'état posés par le service du boîtier ; nil : rien remonté.
+	SocketShell         string    // relais-shell socket; empty: shell not served
+	SocketWeb           string    // relais-web socket; empty: web screen not served
+	Vitesse             int       // speed of a port whose speed is not found
+	Tunnel              *Tunnel   // nil: no tunnel state reported
+	Fichiers            *Fichiers // nil: no files reported
+	// State hooks set by the box's service; nil: nothing reported.
 	EtatProfil   func() *agentproto.ProfilEtat
 	EtatWifi     func() *agentproto.EtatWifi
 	EtatReglages func() *agentproto.EtatReglages
-	// ServeursDNS rend les serveurs DNS acceptés par l'outil DNS ; nil :
-	// rien remonté.
+	// ServeursDNS returns the DNS servers accepted by the DNS tool; nil:
+	// nothing reported.
 	ServeursDNS func() []string
 }
 
-// Raisons de refus ou de fin d'un flux, envoyées telles quelles au hub.
+// Reasons for refusing or ending a stream, sent as is to the hub.
 var (
 	ErrPortInconnu      = errors.New("port inconnu")
 	ErrPortOccupe       = errors.New("port occupé")
@@ -55,43 +55,43 @@ const (
 	periodeSonde  = 30 * time.Second
 )
 
-// port est l'état d'un port connu (présent ou non).
+// port is the state of a known port (present or not).
 type port struct {
 	id                      string
 	det                     PortDetecte
 	present, repond, ouvert bool
-	verrou                  sync.Mutex // tenu pendant une sonde
-	// nomLu est le nom lu sur l'invite par la dernière sonde ; hostname,
-	// remonté au hub, le dernier nom lu par deux sondes de suite. En
-	// mémoire seulement, oubliés au retrait de l'adaptateur.
+	verrou                  sync.Mutex // held during a probe
+	// nomLu is the name read from the prompt by the last probe; hostname,
+	// reported to the hub, the last name read by two probes in a row. In
+	// memory only, forgotten when the adapter is removed.
 	nomLu, hostname string
 }
 
-// oublierNom oublie le nom lu d'un port ; f.mu est tenu.
+// oublierNom forgets the read name of a port; f.mu is held.
 func (p *port) oublierNom() { p.nomLu, p.hostname = "", "" }
 
-// Fournisseur sert les ports série du boîtier au client.
+// Fournisseur serves the box's serial ports to the client.
 type Fournisseur struct {
 	cfg      Config
-	vitesses *Vitesses // trouvées par la sonde, gardées sous DossierEtat
+	vitesses *Vitesses // found by the probe, kept under DossierEtat
 
 	mu          sync.Mutex
 	etat        *agentclient.EtatLocal
-	ports       map[string]*port  // par ID
-	salles      map[string]*Salle // par ID, créées à la première console
+	ports       map[string]*port  // by ID
+	salles      map[string]*Salle // by ID, created at the first console
 	changements chan<- struct{}
-	shells      int  // shells ouverts, maxShells au plus
-	web         bool // un écran web est ouvert
+	shells      int  // open shells, maxShells at most
+	web         bool // a web screen is open
 
-	cibleTCP string // adresse jointe par un flux tcp : CibleSSH hors des tests
-	// Ouverture d'une connexion tcp et adresses interdites à un flux tcp :
-	// remplacées dans les tests.
+	cibleTCP string // address reached by a tcp stream: CibleSSH outside tests
+	// Opening a tcp connection and addresses forbidden to a tcp stream:
+	// replaced in tests.
 	composerTCP    func(ctx context.Context, adresse string) (net.Conn, error)
 	reseauxBoitier func() []netip.Prefix
 }
 
-// NouveauFournisseur détecte les ports et attribue leurs IDs. etat porte
-// les IDs déjà donnés ; les nouveaux y sont ajoutés et enregistrés.
+// NouveauFournisseur detects the ports and assigns their IDs. etat carries
+// the IDs already assigned; new ones are added to it and recorded.
 func NouveauFournisseur(cfg Config, etat *agentclient.EtatLocal) *Fournisseur {
 	if cfg.Vitesse == 0 {
 		cfg.Vitesse = 9600
@@ -114,7 +114,7 @@ func NouveauFournisseur(cfg Config, etat *agentclient.EtatLocal) *Fournisseur {
 	return f
 }
 
-// detecter relit les ports et dit si leur présence a changé.
+// detecter rereads the ports and says whether their presence changed.
 func (f *Fournisseur) detecter() bool {
 	detectes, err := DetecterPorts(f.cfg.Racine)
 	if err != nil {
@@ -125,7 +125,7 @@ func (f *Fournisseur) detecter() bool {
 	defer f.mu.Unlock()
 	ids := AttribuerIDs(detectes, f.etat.Ports)
 	if len(ids) != len(f.etat.Ports) {
-		// L'état local est partagé avec le tunnel.
+		// The local state is shared with the tunnel.
 		agentclient.VerrouEtat.Lock()
 		f.etat.Ports = ids
 		f.enregistrer()
@@ -158,7 +158,7 @@ func (f *Fournisseur) detecter() bool {
 	return change
 }
 
-// enregistrer écrit agent.json ; f.mu et agentclient.VerrouEtat sont tenus.
+// enregistrer writes agent.json; f.mu and agentclient.VerrouEtat are held.
 func (f *Fournisseur) enregistrer() {
 	if f.cfg.DossierEtat == "" {
 		return
@@ -181,7 +181,7 @@ func (f *Fournisseur) signaler() {
 	}
 }
 
-// Bonjour construit le premier message du boîtier.
+// Bonjour builds the box's first message.
 func (f *Fournisseur) Bonjour(nomHote string) agentproto.Bonjour {
 	return agentproto.Bonjour{
 		VersionProto: agentproto.VersionProto,
@@ -192,7 +192,8 @@ func (f *Fournisseur) Bonjour(nomHote string) agentproto.Bonjour {
 	}
 }
 
-// Etat décrit les ports, le réseau et les équipements (vides au jalon 1).
+// Etat describes the ports, the network and the devices (empty at
+// milestone 1).
 func (f *Fournisseur) Etat() agentproto.Etat {
 	f.mu.Lock()
 	ports := make([]agentproto.Port, 0, len(f.ports))
@@ -233,9 +234,9 @@ func (f *Fournisseur) Etat() agentproto.Etat {
 	return e
 }
 
-// Ouvrir ouvre un flux du hub : console (le hub entre dans la salle d'un
-// port ; un seul flux du hub par port, la page web locale pouvant y être
-// aussi), shell, tcp ou web (docs/protocole-agent.md § 12).
+// Ouvrir opens a stream from the hub: console (the hub enters a port's
+// room; a single hub stream per port, the local web page possibly being
+// there too), shell, tcp or web (docs/protocole-agent.md § 12).
 func (f *Fournisseur) Ouvrir(ctx context.Context, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
 	switch o.Type {
 	case agentproto.TypeConsole:
@@ -262,8 +263,8 @@ func (f *Fournisseur) Ouvrir(ctx context.Context, o agentproto.OuvrirFlux) (agen
 	return &fluxPort{f: f, p: p, s: pl}, nil
 }
 
-// vitesse rend la vitesse du port : celle trouvée par la sonde (auto), la
-// vitesse par défaut sinon.
+// vitesse returns the port's speed: the one found by the probe (auto),
+// the default speed otherwise.
 func (f *Fournisseur) vitesse(p *port) (int, bool) {
 	if v := f.vitesses.Vitesse(p.det.Cle); v != 0 {
 		return v, true
@@ -271,7 +272,7 @@ func (f *Fournisseur) vitesse(p *port) (int, bool) {
 	return f.cfg.Vitesse, false
 }
 
-// salle rend la salle d'un port présent.
+// salle returns the room of a present port.
 func (f *Fournisseur) salle(id string) (*Salle, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -291,8 +292,8 @@ func (f *Fournisseur) salle(id string) (*Salle, error) {
 	return s, nil
 }
 
-// ouvrirLigne ouvre la ligne série du port pour sa salle ; le port est
-// marqué ouvert (plus sondé) jusqu'à la fermeture de la ligne.
+// ouvrirLigne opens the port's serial line for its room; the port is
+// marked open (no longer probed) until the line is closed.
 func (f *Fournisseur) ouvrirLigne(p *port) (io.ReadWriteCloser, error) {
 	f.mu.Lock()
 	if !p.present {
@@ -303,7 +304,7 @@ func (f *Fournisseur) ouvrirLigne(p *port) (io.ReadWriteCloser, error) {
 	chemin := p.det.Chemin
 	f.mu.Unlock()
 
-	// Attendre la fin d'une sonde en cours : elle a pu trouver la vitesse.
+	// Wait for the end of a probe in progress: it may have found the speed.
 	p.verrou.Lock()
 	p.verrou.Unlock()
 
@@ -324,7 +325,7 @@ func (f *Fournisseur) ouvrirLigne(p *port) (io.ReadWriteCloser, error) {
 	}}, nil
 }
 
-// ligneSerie est la ligne d'une salle : sa fermeture libère le port.
+// ligneSerie is a room's line: closing it frees the port.
 type ligneSerie struct {
 	*Serie
 	une sync.Once
@@ -337,7 +338,7 @@ func (l *ligneSerie) Close() error {
 	return err
 }
 
-// fluxPort est la place du hub dans la salle d'un port.
+// fluxPort is the hub's seat in a port's room.
 type fluxPort struct {
 	f *Fournisseur
 	p *port
@@ -364,7 +365,7 @@ func (fp *fluxPort) Write(b []byte) (int, error) {
 	return n, err
 }
 
-// retire marque le port absent quand l'adaptateur disparaît en plein flux.
+// retire marks the port absent when the adapter disappears mid-stream.
 func (fp *fluxPort) retire() {
 	fp.mu.Lock()
 	if fp.ferme || fp.raison != "" {
@@ -381,7 +382,7 @@ func (fp *fluxPort) retire() {
 	fp.f.signaler()
 }
 
-// Raison dit pourquoi le flux s'est terminé côté boîtier.
+// Raison says why the stream ended on the box side.
 func (fp *fluxPort) Raison() string {
 	fp.mu.Lock()
 	defer fp.mu.Unlock()
@@ -402,9 +403,9 @@ func (fp *fluxPort) Close() error {
 func (fp *fluxPort) Taille(cols, lignes int) error { return fp.s.Taille(cols, lignes) }
 func (fp *fluxPort) Break() error                  { return fp.s.Break() }
 
-// Surveiller redétecte les ports toutes les 5 s et sonde les ports libres
-// toutes les 30 s, en signalant chaque changement sur changements. Rien
-// n'est plus écrit (vitesses.json) une fois ctx fini.
+// Surveiller re-detects the ports every 5 s and probes the free ports
+// every 30 s, signalling each change on changements. Nothing more is
+// written (vitesses.json) once ctx is done.
 func (f *Fournisseur) Surveiller(ctx context.Context, changements chan<- struct{}) {
 	f.mu.Lock()
 	f.changements = changements
@@ -433,8 +434,8 @@ func (f *Fournisseur) Surveiller(ctx context.Context, changements chan<- struct{
 	}
 }
 
-// serieSondee est un port ouvert par la sonde, fermé dès la fin de son
-// contexte.
+// serieSondee is a port opened by the probe, closed as soon as its
+// context ends.
 type serieSondee struct {
 	*Serie
 	arret func() bool
@@ -445,14 +446,14 @@ func (s serieSondee) Close() error {
 	return s.Serie.Close()
 }
 
-// sonder cherche la vitesse de chaque port présent et libre (TrouverVitesse,
-// la vitesse gardée d'abord) et garde celle trouvée, puis lit le nom d'hôte
-// sur l'invite reçue (invite.Lire) ; rend vrai si une réponse, une vitesse
-// ou le nom remonté a changé. Un nom n'est remonté qu'une fois lu par deux
-// sondes de suite : une invite qui défile pendant un redémarrage ne donne
-// pas de nom passager. Sans nom lisible (mot de passe demandé, rien de
-// reçu), le nom remonté reste. La fin de ctx arrête la recherche, et une
-// vitesse trouvée après n'est pas gardée.
+// sonder looks for the speed of each present and free port
+// (TrouverVitesse, the kept speed first) and keeps the one found, then
+// reads the host name from the prompt received (invite.Lire); returns
+// true if a response, a speed or the reported name changed. A name is
+// only reported once read by two probes in a row: a prompt scrolling by
+// during a reboot does not give a transient name. Without a readable name
+// (password requested, nothing received), the reported name stays. The
+// end of ctx stops the search, and a speed found afterwards is not kept.
 func (f *Fournisseur) sonder(ctx context.Context) bool {
 	f.mu.Lock()
 	ids := make([]string, 0, len(f.ports))
@@ -480,10 +481,10 @@ func (f *Fournisseur) sonder(ctx context.Context) bool {
 				}
 				return nil, err
 			}
-			// L'arrêt ferme le port : l'écoute en cours rend la main.
+			// Stopping closes the port: the listen in progress returns.
 			return serieSondee{s, context.AfterFunc(ctx, func() { s.Close() })}, nil
 		}
-		// Une console ouverte entre-temps, ou l'arrêt, arrête la recherche.
+		// A console opened in the meantime, or the stop, stops the search.
 		libre := func() bool {
 			if ctx.Err() != nil {
 				return false

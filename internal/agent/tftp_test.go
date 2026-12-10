@@ -24,8 +24,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// cacheDirect place contenu dans le cache de f sous nom, servi jusqu'à
-// jusqua, sans passer par le hub.
+// cacheDirect places contenu into f's cache under nom, served until
+// jusqua, without going through the hub.
 func cacheDirect(t *testing.T, f *Fichiers, nom string, contenu []byte, jusqua time.Time) {
 	t.Helper()
 	s := sha512.Sum512(contenu)
@@ -50,7 +50,8 @@ func fichiersVides(t *testing.T) (*Fichiers, string) {
 	return f, dir
 }
 
-// lancerTFTP sert f en TFTP sur 127.0.0.1 et rend l'adresse d'écoute.
+// lancerTFTP serves f over TFTP on 127.0.0.1 and returns the listening
+// address.
 func lancerTFTP(t *testing.T, f *Fichiers, depots string) netip.AddrPort {
 	t.Helper()
 	fen := fenetres.Nouvelles()
@@ -58,7 +59,7 @@ func lancerTFTP(t *testing.T, f *Fichiers, depots string) netip.AddrPort {
 	return lancerTFTPAvec(t, f, depots, fen)
 }
 
-// lancerTFTPAvec est lancerTFTP avec un registre de fenêtres donné.
+// lancerTFTPAvec is lancerTFTP with a given window registry.
 func lancerTFTPAvec(t *testing.T, f *Fichiers, depots string, fen *fenetres.Fenetres) netip.AddrPort {
 	t.Helper()
 	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
@@ -77,7 +78,7 @@ func lancerTFTPAvec(t *testing.T, f *Fichiers, depots string, fen *fenetres.Fene
 	return c.LocalAddr().(*net.UDPAddr).AddrPort()
 }
 
-// erreurTFTP est un paquet ERROR reçu par le client de test.
+// erreurTFTP is an ERROR packet received by the test client.
 type erreurTFTP struct {
 	code uint16
 	msg  string
@@ -87,7 +88,7 @@ func (e *erreurTFTP) Error() string { return "tftp " + strconv.Itoa(int(e.code))
 
 var errSansReponse = errors.New("pas de réponse")
 
-// requeteTFTP construit un RRQ (1) ou un WRQ (2).
+// requeteTFTP builds an RRQ (1) or a WRQ (2).
 func requeteTFTP(op uint16, nom, mode string, opts ...string) []byte {
 	b := binary.BigEndian.AppendUint16(nil, op)
 	for _, s := range append([]string{nom, mode}, opts...) {
@@ -96,7 +97,7 @@ func requeteTFTP(op uint16, nom, mode string, opts ...string) []byte {
 	return b
 }
 
-// clientTFTP ouvre une socket de test ; le serveur répond depuis un autre port.
+// clientTFTP opens a test socket; the server answers from another port.
 func clientTFTP(t *testing.T) *net.UDPConn {
 	t.Helper()
 	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
@@ -123,8 +124,8 @@ func lirePaquet(c *net.UDPConn, delai time.Duration) ([]byte, netip.AddrPort, er
 
 func ackTFTP(bloc uint16) []byte { return binary.BigEndian.AppendUint16([]byte{0, 4}, bloc) }
 
-// lireTFTP fait un RRQ complet et rend le fichier, les options du OACK
-// et la taille de bloc observée.
+// lireTFTP performs a complete RRQ and returns the file, the OACK's
+// options and the observed block size.
 func lireTFTP(t *testing.T, serveur netip.AddrPort, nom string, opts ...string) ([]byte, map[string]string, error) {
 	t.Helper()
 	c := clientTFTP(t)
@@ -172,7 +173,7 @@ func lireTFTP(t *testing.T, serveur netip.AddrPort, nom string, opts ...string) 
 	}
 }
 
-// ecrireTFTP fait un WRQ complet de contenu sous nom.
+// ecrireTFTP performs a complete WRQ of contenu under nom.
 func ecrireTFTP(t *testing.T, serveur netip.AddrPort, nom string, contenu []byte, opts ...string) error {
 	t.Helper()
 	c := clientTFTP(t)
@@ -236,7 +237,7 @@ func TestRRQBlksize8192(t *testing.T) {
 	if !bytes.Equal(lu, contenu) {
 		t.Fatalf("contenu différent : %d octets sur %d", len(lu), len(contenu))
 	}
-	// Sans option : blocs de 512, pas de OACK.
+	// Without options: blocks of 512, no OACK.
 	lu, oack, err = lireTFTP(t, serveur, "c9200.bin")
 	if err != nil || !bytes.Equal(lu, contenu) || len(oack) != 0 {
 		t.Fatalf("sans option : %v, %d octets, %v", err, len(lu), oack)
@@ -273,7 +274,7 @@ func TestWRQDepot(t *testing.T) {
 	if err != nil || !bytes.Equal(b, config) {
 		t.Fatalf("dépôt : %v, %d octets", err, len(b))
 	}
-	// Même nom : jamais d'écrasement, un second fichier horodaté.
+	// Same name: never overwritten, a second timestamped file.
 	if err := ecrireTFTP(t, serveur, "sw-01-confg", []byte("v2\n")); err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +285,7 @@ func TestWRQDepot(t *testing.T) {
 	if len(l) != 2 {
 		t.Fatalf("dépôts %v", l)
 	}
-	// Un chemin est ramené à son dernier élément, dans depots/.
+	// A path is reduced to its last element, in depots/.
 	if err := ecrireTFTP(t, serveur, "../../agent.json", []byte("{}")); err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +295,7 @@ func TestWRQDepot(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "agent.json")); err == nil {
 		t.Fatal("écriture hors de depots/")
 	}
-	// Plus de 64 Mio annoncés : refusé d'emblée.
+	// More than 64 MiB announced: refused right away.
 	err = ecrireTFTP(t, serveur, "gros.bin", nil, "tsize", strconv.Itoa(64<<20+1))
 	var e *erreurTFTP
 	if !errors.As(err, &e) || e.code != 3 {
@@ -304,7 +305,7 @@ func TestWRQDepot(t *testing.T) {
 
 func TestTraverseeRefusee(t *testing.T) {
 	f, dir := fichiersVides(t)
-	// Des fichiers bien réels hors du cache.
+	// Very real files outside the cache.
 	os.WriteFile(filepath.Join(dir, "agent.json"), []byte(`{"jeton":"secret"}`), 0o600)
 	cacheDirect(t, f, "c9200.bin", []byte("image"), time.Now().Add(time.Hour))
 	serveur := lancerTFTP(t, f, filepath.Join(dir, DossierDepots))
@@ -357,7 +358,7 @@ func TestTFTPHorsFenetre(t *testing.T) {
 	}
 }
 
-// quotasTest remplace les quotas des dépôts TFTP le temps du test.
+// quotasTest replaces the TFTP drop quotas for the duration of the test.
 func quotasTest(t *testing.T, enAttente int, octets int64, parMinute int) {
 	t.Helper()
 	a, o, p := depotsEnAttenteMax, octetsDepotsMax, wrqParMinute
@@ -365,7 +366,7 @@ func quotasTest(t *testing.T, enAttente int, octets int64, parMinute int) {
 	t.Cleanup(func() { depotsEnAttenteMax, octetsDepotsMax, wrqParMinute = a, o, p })
 }
 
-// codeTFTP rend le code d'erreur TFTP de err, -1 si ce n'en est pas une.
+// codeTFTP returns the TFTP error code of err, -1 if it is not one.
 func codeTFTP(err error) int {
 	var e *erreurTFTP
 	if errors.As(err, &e) {
@@ -374,9 +375,9 @@ func codeTFTP(err error) int {
 	return -1
 }
 
-// TestQuotaDepotsEnAttente : au-delà de depotsEnAttenteMax dépôts pas
-// encore remontés au hub, un WRQ est refusé (allocation dépassée) ; les
-// dépôts déjà envoyés, refusés ou interrompus ne comptent pas (M2).
+// TestQuotaDepotsEnAttente: beyond depotsEnAttenteMax drops not yet
+// uploaded to the hub, a WRQ is refused (allocation exceeded); drops
+// already sent, refused or interrupted do not count (M2).
 func TestQuotaDepotsEnAttente(t *testing.T) {
 	quotasTest(t, 3, 1<<20, 100)
 	f, dir := fichiersVides(t)
@@ -396,10 +397,10 @@ func TestQuotaDepotsEnAttente(t *testing.T) {
 	}
 }
 
-// TestQuotaOctetsDepots : les dépôts pas encore acquittés par le hub ne
-// dépassent pas octetsDepotsMax ; un dépôt qui le ferait est arrêté et
-// gardé à part (.incomplet), un tsize trop grand est refusé d'emblée. Un
-// dépôt remis au hub (.envoye) ne compte plus.
+// TestQuotaOctetsDepots: the drops not yet acknowledged by the hub do not
+// exceed octetsDepotsMax; a drop that would is stopped and kept apart
+// (.incomplet), a tsize too large is refused right away. A drop handed to
+// the hub (.envoye) no longer counts.
 func TestQuotaOctetsDepots(t *testing.T) {
 	quotasTest(t, 100, 10_000, 100)
 	f, dir := fichiersVides(t)
@@ -416,7 +417,7 @@ func TestQuotaOctetsDepots(t *testing.T) {
 	if err := ecrireTFTP(t, serveur, "gros", bytes.Repeat([]byte("g"), 2000)); codeTFTP(err) != tftpPlein {
 		t.Fatalf("au-delà du quota : %v", err)
 	}
-	// Le serveur renomme après avoir répondu.
+	// The server renames after answering.
 	for i := 0; ; i++ {
 		if _, err := os.Stat(filepath.Join(depots, "gros.incomplet")); err == nil {
 			break
@@ -431,8 +432,8 @@ func TestQuotaOctetsDepots(t *testing.T) {
 	}
 }
 
-// TestQuotaLibereParLeHub : un dépôt acquitté par le hub libère sa place
-// tout de suite ; le boîtier ne finit pas par tout refuser.
+// TestQuotaLibereParLeHub: a drop acknowledged by the hub frees its slot
+// right away; the box does not end up refusing everything.
 func TestQuotaLibereParLeHub(t *testing.T) {
 	quotasTest(t, 100, 10_000, 100)
 	f, dir := fichiersVides(t)
@@ -443,15 +444,15 @@ func TestQuotaLibereParLeHub(t *testing.T) {
 		if err := ecrireTFTP(t, serveur, nom, bytes.Repeat([]byte("c"), 6000)); err != nil {
 			t.Fatalf("dépôt %d : %v", i, err)
 		}
-		// Ce que fait televerser après le 201 du hub.
+		// What televerser does after the hub's 201.
 		if err := renommerLibre(filepath.Join(depots, nom), extEnvoye); err != nil {
 			t.Fatal(err)
 		}
 	}
 }
 
-// TestConsoleSansAdresseQuota : une fenêtre sans adresse connue ne perd
-// pas son unique dépôt quand un quota refuse l'écriture.
+// TestConsoleSansAdresseQuota: a window without a known address does not
+// lose its single drop when a quota refuses the write.
 func TestConsoleSansAdresseQuota(t *testing.T) {
 	quotasTest(t, 1, 1<<20, 100)
 	f, dir := fichiersVides(t)
@@ -472,10 +473,10 @@ func TestConsoleSansAdresseQuota(t *testing.T) {
 	}
 }
 
-// TestPurgeDepots : les dépôts remis au hub sont retirés après
-// gardeDepotEnvoye (plus tôt, les plus anciens d'abord, au-delà de
-// octetsDepotsMax), les refusés et interrompus après gardeDepotRefuse ;
-// un dépôt en attente n'est jamais retiré.
+// TestPurgeDepots: drops handed to the hub are removed after
+// gardeDepotEnvoye (earlier, oldest first, beyond octetsDepotsMax), the
+// refused and interrupted ones after gardeDepotRefuse; a pending drop is
+// never removed.
 func TestPurgeDepots(t *testing.T) {
 	quotasTest(t, 100, 10_000, 100)
 	dir := t.TempDir()
@@ -508,8 +509,8 @@ func TestPurgeDepots(t *testing.T) {
 	}
 }
 
-// TestDebitWRQParSource : une adresse ne fait pas plus de wrqParMinute
-// dépôts par minute ; au-delà, refus propre, sans fichier créé.
+// TestDebitWRQParSource: an address makes no more than wrqParMinute drops
+// per minute; beyond, a clean refusal, without a file created.
 func TestDebitWRQParSource(t *testing.T) {
 	quotasTest(t, 100, 1<<20, 2)
 	f, dir := fichiersVides(t)
@@ -526,17 +527,17 @@ func TestDebitWRQParSource(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(depots, "sw-2")); err == nil {
 		t.Fatal("dépôt refusé écrit quand même")
 	}
-	// La lecture n'est pas limitée par le débit des dépôts.
+	// Reading is not limited by the drop rate.
 	cacheDirect(t, f, "lu.cfg", []byte("x"), time.Now().Add(time.Hour))
 	if _, _, err := lireTFTP(t, serveur, "lu.cfg"); err != nil {
 		t.Fatalf("lecture : %v", err)
 	}
 }
 
-// TestWRQHorsFenetre : sans exécution en cours qui l'attende, un dépôt est
-// refusé (accès interdit), rien n'est écrit, une ligne de journal au plus
-// par période ; dans la fenêtre d'une exécution, il est admis et annoncé
-// avec elle (M2 de l'audit v1).
+// TestWRQHorsFenetre: without an execution in progress expecting it, a
+// drop is refused (access violation), nothing is written, at most one
+// journal line per period; within an execution's window, it is admitted
+// and announced with it (M2 of the v1 audit).
 func TestWRQHorsFenetre(t *testing.T) {
 	journal := &journalVerrouille{}
 	log.SetOutput(journal)
@@ -556,7 +557,7 @@ func TestWRQHorsFenetre(t *testing.T) {
 	if n := strings.Count(journal.String(), "hors fenêtre"); n != 1 {
 		t.Fatalf("%d lignes de refus au journal :\n%s", n, journal.String())
 	}
-	// Une autre adresse que la cible : refusé aussi.
+	// An address other than the target: refused too.
 	fen.Ouvrir("h-9", "ssh:192.0.2.10", time.Now())
 	if err := ecrireTFTP(t, serveur, "sw-a", []byte("x\n")); codeTFTP(err) != tftpAcces {
 		t.Fatalf("dépôt d'une autre adresse : %v", err)
@@ -565,7 +566,7 @@ func TestWRQHorsFenetre(t *testing.T) {
 	if err := ecrireTFTP(t, serveur, "sw-b", []byte("x\n")); err != nil {
 		t.Fatalf("dépôt dans la fenêtre : %v", err)
 	}
-	// L'annonce suit le dernier ACK : l'attendre.
+	// The announcement follows the last ACK: wait for it.
 	var l []agentproto.FichierDepose
 	var err error
 	for i := 0; i < 200 && len(l) == 0; i++ {
@@ -579,7 +580,7 @@ func TestWRQHorsFenetre(t *testing.T) {
 	}
 }
 
-// journalVerrouille est un journal lisible pendant que le serveur écrit.
+// journalVerrouille is a journal readable while the server writes.
 type journalVerrouille struct {
 	mu sync.Mutex
 	b  bytes.Buffer
@@ -597,8 +598,8 @@ func (j *journalVerrouille) String() string {
 	return j.b.String()
 }
 
-// deposerDepuis écrit contenu (moins de 512 octets) en TFTP depuis
-// source ; sans *testing.T, pour une goroutine.
+// deposerDepuis writes contenu (less than 512 bytes) over TFTP from
+// source; without *testing.T, for a goroutine.
 func deposerDepuis(source netip.Addr, serveur netip.AddrPort, nom string, contenu []byte) error {
 	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: source.AsSlice()})
 	if err != nil {
@@ -625,13 +626,13 @@ func deposerDepuis(source netip.Addr, serveur netip.AddrPort, nom string, conten
 	return nil
 }
 
-// TestIntrusPendantSauvegarde (recette v1, M2) : une autre adresse du
-// réseau martèle le port pendant un backup-config sur la console. Le
-// dépôt sans adresse connue qu'elle prend avant que le script n'annonce
-// l'équipement est retenu, puis écarté : jamais remonté, l'exécution
-// échoue (intrus rendu par Conclure). Les dépôts de l'équipement annoncé
-// partent. Sans annonce, l'équipement trouve la place prise : sa copie
-// échoue, le script aussi, et rien n'est remonté.
+// TestIntrusPendantSauvegarde (v1 acceptance test, M2): another address
+// of the network hammers the port during a backup-config on the console.
+// The drop without a known address that it takes before the script
+// announces the device is held, then discarded: never uploaded, the
+// execution fails (intruder returned by Conclure). The drops of the
+// announced device go out. Without an announcement, the device finds the
+// slot taken: its copy fails, the script too, and nothing is uploaded.
 func TestIntrusPendantSauvegarde(t *testing.T) {
 	intrus, equipement := netip.MustParseAddr("127.0.0.66"), netip.MustParseAddr("127.0.0.10")
 	mal := bytes.Repeat([]byte("hostname pirate\n"), 25)[:400]
@@ -677,7 +678,7 @@ func TestIntrusPendantSauvegarde(t *testing.T) {
 		}
 		reussie := true
 		if annonce {
-			// relais_ip_vers : l'équipement annoncé dépose ses deux fichiers.
+			// relais_ip_vers: the announced device drops its two files.
 			fen.Ajouter("l-9", equipement)
 			for _, nom := range []string{"sw-running.cfg", "sw-startup.cfg"} {
 				if err := deposerDepuis(equipement, serveur, nom, []byte("hostname sw\n")); err != nil {
@@ -687,7 +688,7 @@ func TestIntrusPendantSauvegarde(t *testing.T) {
 		} else if err := deposerDepuis(equipement, serveur, "sw-running.cfg", []byte("hostname sw\n")); codeTFTP(err) != tftpAcces {
 			t.Fatalf("sans annonce, place prise : %v", err)
 		} else {
-			reussie = false // copie refusée : le script échoue
+			reussie = false // copy refused: the script fails
 		}
 		time.Sleep(50 * time.Millisecond)
 		close(stop)
@@ -717,10 +718,11 @@ func TestIntrusPendantSauvegarde(t *testing.T) {
 	}
 }
 
-// TestRetenuGardeSiReussie : le dépôt sans adresse connue de l'équipement
-// part à la fin d'une exécution réussie, sous son nom, avec son exécution,
-// même quand le serveur finit de le noter après la conclusion (le client
-// a reçu le dernier ACK, le script rend la main).
+// TestRetenuGardeSiReussie: the drop without a known address of the
+// device goes out at the end of a successful execution, under its name,
+// with its execution, even when the server finishes recording it after
+// the conclusion (the client has received the last ACK, the script
+// returns).
 func TestRetenuGardeSiReussie(t *testing.T) {
 	f, dir := fichiersVides(t)
 	var mu sync.Mutex
@@ -763,7 +765,7 @@ func TestRetenuGardeSiReussie(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(depots, "sw-confg")); err != nil || string(b) != "hostname sw\n" {
 		t.Fatalf("dépôt : %q %v", b, err)
 	}
-	// Taille bornée sans adresse connue.
+	// Size bounded without a known address.
 	fen.Ouvrir("l-11", "console:console1", time.Now())
 	if err := ecrireTFTP(t, serveur, "gros.bin", nil, "tsize", strconv.Itoa(TailleMaxSansAdresse+1)); codeTFTP(err) != tftpPlein {
 		t.Fatalf("dépôt sans adresse trop gros : %v", err)

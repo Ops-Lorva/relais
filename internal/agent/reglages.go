@@ -10,8 +10,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// StockerReglages écrit les réglages reçus dans dossier/reglages.json
-// (0600). Au jalon 1 ils sont stockés, pas appliqués.
+// StockerReglages writes the settings received into dossier/reglages.json
+// (0600). At milestone 1 they are stored, not applied.
 func StockerReglages(dossier string, r agentproto.Reglages) error {
 	b, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
@@ -20,8 +20,8 @@ func StockerReglages(dossier string, r agentproto.Reglages) error {
 	return agentclient.EcrireFichier(filepath.Join(dossier, "reglages.json"), append(b, '\n'))
 }
 
-// LireReglages relit dossier/reglages.json ; sans fichier, des réglages
-// de version 0 (aucun réglage du hub).
+// LireReglages rereads dossier/reglages.json; without a file, settings of
+// version 0 (no hub settings).
 func LireReglages(dossier string) (agentproto.Reglages, error) {
 	var r agentproto.Reglages
 	b, err := agentclient.LireFichier(filepath.Join(dossier, "reglages.json"))

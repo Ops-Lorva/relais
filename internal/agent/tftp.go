@@ -24,7 +24,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 )
 
-// TFTP (RFC 1350) et ses options blksize, tsize, timeout (RFC 2347–2349).
+// TFTP (RFC 1350) and its blksize, tsize, timeout options (RFC 2347–2349).
 const (
 	tftpRRQ   = 1
 	tftpWRQ   = 2
@@ -33,7 +33,7 @@ const (
 	tftpERROR = 5
 	tftpOACK  = 6
 
-	// Codes d'erreur.
+	// Error codes.
 	tftpNonDefini   = 0
 	tftpIntrouvable = 1
 	tftpAcces       = 2
@@ -42,21 +42,21 @@ const (
 	tftpExiste      = 6
 
 	blocDefaut     = 512
-	blocMax        = 8192 // au-delà, la fragmentation IP coûte plus qu'elle ne rapporte
+	blocMax        = 8192 // beyond this, IP fragmentation costs more than it brings
 	delaiTFTP      = 3 * time.Second
 	essaisTFTP     = 5
 	TailleMaxDepot = 64 << 20
-	// TailleMaxSansAdresse borne un dépôt admis sans adresse connue
-	// (console) : la taille d'une configuration que le hub range.
+	// TailleMaxSansAdresse bounds a drop admitted without a known address
+	// (console): the size of a configuration that the hub files.
 	TailleMaxSansAdresse = 8 << 20
 	tailleRequeteMx      = 1024
 )
 
-// Quotas des dépôts TFTP du boîtier (M2 de l'audit v1), variables pour
-// les tests : dépôts pas encore remontés au hub, octets des dépôts pas
-// encore acquittés par le hub (en attente, refusés, interrompus : un
-// .envoye ne compte plus), écritures par minute et par adresse,
-// écritures simultanées. Au-delà, le WRQ est refusé.
+// Quotas of the box's TFTP drops (M2 of the v1 audit), variables for the
+// tests: drops not yet uploaded to the hub, bytes of the drops not yet
+// acknowledged by the hub (pending, refused, interrupted: an .envoye no
+// longer counts), writes per minute and per address, simultaneous writes.
+// Beyond them, the WRQ is refused.
 var (
 	depotsEnAttenteMax       = 32
 	octetsDepotsMax    int64 = 256 << 20
@@ -65,29 +65,28 @@ var (
 
 const (
 	wrqSimultanes = 4
-	sourcesMax    = 256 // adresses suivies pour le débit
+	sourcesMax    = 256 // addresses tracked for the rate
 )
 
-// journalRefus : au plus une ligne de journal par période pour les dépôts
-// refusés hors fenêtre.
+// journalRefus: at most one journal line per period for drops refused
+// outside a window.
 const journalRefus = time.Minute
 
-// quotasDepots tient les fenêtres, le débit des WRQ par adresse et les
-// écritures en cours d'un serveur TFTP.
+// quotasDepots holds the windows, the WRQ rate per address and the writes
+// in progress of a TFTP server.
 type quotasDepots struct {
 	depots   string
-	fenetres *fenetres.Fenetres // nil : aucun dépôt admis
+	fenetres *fenetres.Fenetres // nil: no drop admitted
 
 	mu      sync.Mutex
 	actifs  int
-	sources map[netip.Addr][]time.Time // WRQ de la dernière minute
-	// Refus hors fenêtre : dernière ligne de journal, refus tus depuis.
+	sources map[netip.Addr][]time.Time // WRQs of the last minute
+	// Refusals outside a window: last journal line, refusals silenced since.
 	refusNote time.Time
 	refusTus  int
 }
 
-// refuser note au journal un dépôt hors fenêtre, une ligne par
-// journalRefus au plus.
+// refuser logs a drop outside a window, one line per journalRefus at most.
 func (q *quotasDepots) refuser(source netip.Addr, nom string, maintenant time.Time) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -103,7 +102,7 @@ func (q *quotasDepots) refuser(source netip.Addr, nom string, maintenant time.Ti
 	q.refusNote, q.refusTus = maintenant, 0
 }
 
-// errQuota : WRQ refusé par un quota (message envoyé à l'équipement).
+// errQuota: WRQ refused by a quota (message sent to the device).
 type errQuota struct {
 	code uint16
 	msg  string
@@ -111,8 +110,8 @@ type errQuota struct {
 
 func (e *errQuota) Error() string { return e.msg }
 
-// prendre réserve une écriture pour source et rend le nombre d'octets
-// qu'elle peut écrire, ou le refus ; liberer rend la réservation.
+// prendre reserves a write for source and returns the number of bytes it
+// may write, or the refusal; liberer returns the reservation.
 func (q *quotasDepots) prendre(source netip.Addr, maintenant time.Time) (int64, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -124,8 +123,8 @@ func (q *quotasDepots) prendre(source netip.Addr, maintenant time.Time) (int64, 
 			q.sources[a] = l
 		}
 	}
-	// Table pleine : une adresse inconnue attend qu'une place se libère,
-	// sans qu'aucune adresse suivie ne soit oubliée.
+	// Table full: an unknown address waits for a slot to free up, without
+	// any tracked address being forgotten.
 	l, connue := q.sources[source]
 	if len(l) >= wrqParMinute || (!connue && len(q.sources) >= sourcesMax) {
 		return 0, &errQuota{tftpNonDefini, "Too many requests, try later"}
@@ -151,9 +150,9 @@ func (q *quotasDepots) liberer() {
 	q.mu.Unlock()
 }
 
-// occupationDepots rend le nombre de dépôts pas encore remontés au hub
-// (ni envoyés, ni refusés, ni interrompus) et les octets des dépôts que
-// le hub n'a pas acquittés (tout sauf .envoye).
+// occupationDepots returns the number of drops not yet uploaded to the
+// hub (neither sent, refused nor interrupted) and the bytes of the drops
+// the hub has not acknowledged (everything except .envoye).
 func occupationDepots(depots string) (int, int64, error) {
 	l, err := os.ReadDir(depots)
 	if err != nil {
@@ -178,21 +177,20 @@ func occupationDepots(depots string) (int, int64, error) {
 	return attente, octets, nil
 }
 
-// Garde des dépôts sur le boîtier, comptée depuis la dernière écriture
-// (le renommage ne la change pas). Un dépôt remis au hub (.envoye) y est
-// gardé gardeDepotEnvoye : la page locale (Fichiers › dépôts) montre au
-// technicien sur place ce que l'équipement vient d'envoyer, sans passer
-// par le hub ; au-delà de octetsDepotsMax, les plus anciens partent plus
-// tôt. Un dépôt refusé par le hub ou interrompu est gardé
-// gardeDepotRefuse, pour le diagnostic. Un dépôt en attente n'est jamais
-// retiré.
+// Retention of the drops on the box, counted from the last write
+// (renaming does not change it). A drop handed to the hub (.envoye) is
+// kept for gardeDepotEnvoye: the local page (Fichiers › dépôts) shows the
+// technician on site what the device has just sent, without going
+// through the hub; beyond octetsDepotsMax, the oldest go earlier. A drop
+// refused by the hub or interrupted is kept for gardeDepotRefuse, for
+// diagnosis. A pending drop is never removed.
 const (
 	gardeDepotEnvoye = time.Hour
 	gardeDepotRefuse = 24 * time.Hour
 )
 
-// purgerDepots retire du dossier des dépôts ce que la garde n'y retient
-// plus ; une erreur est notée au journal.
+// purgerDepots removes from the drops folder what retention no longer
+// keeps there; an error is logged.
 func purgerDepots(depots string, maintenant time.Time) {
 	l, err := os.ReadDir(depots)
 	if err != nil {
@@ -244,11 +242,11 @@ func purgerDepots(depots string, maintenant time.Time) {
 	}
 }
 
-// ServirTFTP sert les fichiers de f en TFTP sur adresse (« :69 ») et reçoit
-// les dépôts des équipements dans depots, jusqu'à l'annulation de ctx. Un
-// dépôt n'est admis que dans une fenêtre de fen (exécution en cours,
-// adresse de l'équipement visé) ; nil : aucun. Les requêtes arrivées par
-// le tunnel (relais0) sont ignorées.
+// ServirTFTP serves f's files over TFTP on adresse (":69") and receives
+// the devices' drops into depots, until ctx is cancelled. A drop is only
+// admitted within a window of fen (execution in progress, address of the
+// targeted device); nil: none. Requests that came through the tunnel
+// (relais0) are ignored.
 func ServirTFTP(ctx context.Context, adresse string, f *Fichiers, depots string, fen *fenetres.Fenetres) error {
 	a, err := net.ResolveUDPAddr("udp4", adresse)
 	if err != nil {
@@ -261,20 +259,20 @@ func ServirTFTP(ctx context.Context, adresse string, f *Fichiers, depots string,
 	return servirTFTP(ctx, c, f, depots, fen)
 }
 
-// ServirTFTPSur est ServirTFTP sur une socket déjà ouverte (port choisi
-// par le système), qu'il ferme à la fin.
+// ServirTFTPSur is ServirTFTP on an already open socket (port chosen by
+// the system), which it closes at the end.
 func ServirTFTPSur(ctx context.Context, c *net.UDPConn, f *Fichiers, depots string, fen *fenetres.Fenetres) error {
 	return servirTFTP(ctx, c, f, depots, fen)
 }
 
-// surLeTunnel dit si un paquet reçu sur l'interface ifindex, à l'adresse
-// local, est arrivé par le tunnel ; remplacé en test.
+// surLeTunnel says whether a packet received on interface ifindex, at
+// address local, came through the tunnel; replaced in tests.
 var surLeTunnel = func(ifindex int, local netip.Addr) bool {
 	i, err := net.InterfaceByIndex(ifindex)
 	return err == nil && i.Name == NomInterface
 }
 
-// servirTFTP sert sur c, qu'il ferme à la fin.
+// servirTFTP serves on c, which it closes at the end.
 func servirTFTP(ctx context.Context, c *net.UDPConn, f *Fichiers, depots string, fen *fenetres.Fenetres) error {
 	defer c.Close()
 	rc, err := c.SyscallConn()
@@ -323,7 +321,7 @@ func servirTFTP(ctx context.Context, c *net.UDPConn, f *Fichiers, depots string,
 	}
 }
 
-// pktinfo rend l'interface et l'adresse locale d'un paquet reçu.
+// pktinfo returns the interface and the local address of a received packet.
 func pktinfo(oob []byte) (int, netip.Addr) {
 	msgs, err := unix.ParseSocketControlMessage(oob)
 	if err != nil {
@@ -332,7 +330,7 @@ func pktinfo(oob []byte) (int, netip.Addr) {
 	for _, m := range msgs {
 		// struct in_pktinfo : ipi_ifindex, ipi_spec_dst, ipi_addr.
 		if m.Header.Level == unix.IPPROTO_IP && m.Header.Type == unix.IP_PKTINFO && len(m.Data) >= unix.SizeofInet4Pktinfo {
-			// L'adresse de destination, sauf diffusion : l'adresse locale.
+			// The destination address, except broadcast: the local address.
 			local := netip.AddrFrom4([4]byte(m.Data[8:12]))
 			if !local.IsGlobalUnicast() && !local.IsLoopback() {
 				local = netip.AddrFrom4([4]byte(m.Data[4:8]))
@@ -343,11 +341,11 @@ func pktinfo(oob []byte) (int, netip.Addr) {
 	return 0, netip.Addr{}
 }
 
-// requeteTFTPLue est un RRQ ou un WRQ décodé.
+// requeteTFTPLue is a decoded RRQ or WRQ.
 type requeteTFTPLue struct {
 	op      uint16
 	nom     string
-	options map[string]string // noms en minuscules
+	options map[string]string // names in lower case
 }
 
 func lireRequeteTFTP(b []byte) (requeteTFTPLue, error) {
@@ -367,8 +365,8 @@ func lireRequeteTFTP(b []byte) (requeteTFTPLue, error) {
 		return r, errors.New("requête mal formée")
 	}
 	r.nom = champs[0]
-	// netascii est servi tel quel : configurations et images sont du texte
-	// Unix ou du binaire.
+	// netascii is served as is: configurations and images are Unix text or
+	// binary.
 	if m := strings.ToLower(champs[1]); m != "octet" && m != "netascii" {
 		return r, errors.New("mode non pris en charge")
 	}
@@ -379,7 +377,7 @@ func lireRequeteTFTP(b []byte) (requeteTFTPLue, error) {
 	return r, nil
 }
 
-// transfertTFTP est un échange avec un client, sur sa propre socket.
+// transfertTFTP is an exchange with a client, on its own socket.
 type transfertTFTP struct {
 	c      *net.UDPConn
 	bloc   int
@@ -394,8 +392,8 @@ func paquetErreur(code uint16, msg string) []byte {
 
 func (t *transfertTFTP) erreur(code uint16, msg string) { t.c.Write(paquetErreur(code, msg)) }
 
-// options négocie blksize, tsize et timeout ; rend le OACK, nil si aucune
-// option n'est reconnue. tailleFichier < 0 : tsize vient du client.
+// options negotiates blksize, tsize and timeout; returns the OACK, nil if
+// no option is recognised. tailleFichier < 0: tsize comes from the client.
 func (t *transfertTFTP) options(r requeteTFTPLue, tailleFichier int64) []byte {
 	var acc [][2]string
 	for _, k := range []string{"blksize", "tsize", "timeout"} {
@@ -437,8 +435,8 @@ func (t *transfertTFTP) options(r requeteTFTPLue, tailleFichier int64) []byte {
 	return b
 }
 
-// echanger envoie p et attend le paquet qui satisfait accepter, en
-// renvoyant p à chaque délai écoulé ; les autres paquets sont ignorés.
+// echanger sends p and waits for the packet that satisfies accepter,
+// resending p at each elapsed timeout; other packets are ignored.
 func (t *transfertTFTP) echanger(ctx context.Context, p []byte, accepter func([]byte) (bool, error)) ([]byte, error) {
 	for essai := 0; essai < essaisTFTP; essai++ {
 		if _, err := t.c.Write(p); err != nil {
@@ -480,7 +478,7 @@ func ackDe(bloc uint16) func([]byte) (bool, error) {
 	}
 }
 
-// traiterTFTP sert une requête reçue sur l'adresse locale local.
+// traiterTFTP serves a request received on local address local.
 func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.AddrPort, f *Fichiers, q *quotasDepots) {
 	lien := &net.UDPAddr{}
 	if local.IsValid() && !local.IsUnspecified() {
@@ -488,7 +486,7 @@ func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.A
 	}
 	c, err := net.DialUDP("udp4", lien, net.UDPAddrFromAddrPort(client))
 	if err != nil && lien.IP != nil {
-		// Adresse de diffusion d'un sous-réseau : laisser choisir le noyau.
+		// Broadcast address of a subnet: let the kernel choose.
 		c, err = net.DialUDP("udp4", nil, net.UDPAddrFromAddrPort(client))
 	}
 	if err != nil {
@@ -514,7 +512,7 @@ func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.A
 		log.Printf("tftp %s : lecture de %q, %d octets", client.Addr(), r.nom, n)
 		return
 	}
-	// Un dépôt n'est admis que pendant une action qui l'attend (M2).
+	// A drop is only admitted during an action that expects it (M2).
 	adm, attendu := q.fenetres.AdmettreDepot(client.Addr().Unmap(), time.Now())
 	exec := adm.ID
 	if !attendu {
@@ -525,17 +523,17 @@ func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.A
 	place, err := q.prendre(client.Addr().Unmap(), time.Now())
 	var refus *errQuota
 	if errors.As(err, &refus) {
-		// Un refus de quota ne consomme pas l'unique dépôt d'une
-		// fenêtre sans adresse connue.
+		// A quota refusal does not consume the single drop of a window without a
+		// known address.
 		q.fenetres.Rendre(exec)
 		t.erreur(refus.code, refus.msg)
 		log.Printf("tftp %s : dépôt de %q refusé : %s", client.Addr(), r.nom, refus.msg)
 		return
 	}
 	defer q.liberer()
-	// Sans adresse connue (console), n'importe quelle adresse du réseau
-	// a pu prendre l'unique place : le dépôt, borné, est retenu sous
-	// extRetenu jusqu'à la fin de l'exécution (fenetres.Conclure).
+	// Without a known address (console), any address of the network may have
+	// taken the single slot: the drop, bounded, is held under extRetenu until
+	// the end of the execution (fenetres.Conclure).
 	suffixe := ""
 	if adm.SansAdresse {
 		place, suffixe = min(place, TailleMaxSansAdresse), extRetenu
@@ -557,9 +555,9 @@ func traiterTFTP(ctx context.Context, b []byte, local netip.Addr, client netip.A
 	f.Depose(nom, client.Addr().Unmap().String(), exec)
 }
 
-// conclureRetenu remonte (garder) ou écarte un dépôt retenu à la fin de
-// son exécution : renommé sans extRetenu, ou avec extRefuse (gardé
-// gardeDepotRefuse pour le diagnostic, jamais remonté).
+// conclureRetenu uploads (garder) or discards a held drop at the end of
+// its execution: renamed without extRetenu, or with extRefuse (kept for
+// gardeDepotRefuse for diagnosis, never uploaded).
 func conclureRetenu(f *Fichiers, depots string, r fenetres.Retenu, garder bool) {
 	base := strings.TrimSuffix(r.Nom, extRetenu)
 	if !garder {
@@ -579,8 +577,8 @@ func conclureRetenu(f *Fichiers, depots string, r fenetres.Retenu, garder bool) 
 	f.Depose(nom, r.Source.String(), r.Execution)
 }
 
-// renommerDepot renomme de en vers dans depots sans rien écraser
-// (vers-1, vers-2… si pris) ; rend le nom donné.
+// renommerDepot renames de to vers in depots without overwriting anything
+// (vers-1, vers-2… if taken); returns the name given.
 func renommerDepot(depots, de, vers string) (string, error) {
 	essai := vers
 	for i := 1; i < 100; i++ {
@@ -593,7 +591,7 @@ func renommerDepot(depots, de, vers string) (string, error) {
 	return "", errors.New("trop de dépôts du même nom")
 }
 
-// envoyer sert un RRQ ; les numéros de bloc repartent de 0 après 65 535.
+// envoyer serves an RRQ; block numbers restart from 0 after 65,535.
 func (t *transfertTFTP) envoyer(ctx context.Context, r requeteTFTPLue, f *Fichiers) (int64, error) {
 	chemin, ok := f.Servi(r.nom, time.Now())
 	if !ok {
@@ -636,9 +634,9 @@ func (t *transfertTFTP) envoyer(ctx context.Context, r requeteTFTPLue, f *Fichie
 	}
 }
 
-// recevoir reçoit un WRQ dans depots, sous un nom assaini suivi de
-// suffixe, sans jamais écraser un dépôt existant, place octets au plus ;
-// rend le nom donné.
+// recevoir receives a WRQ into depots, under a sanitized name followed by
+// suffixe, without ever overwriting an existing drop, place bytes at
+// most; returns the name given.
 func (t *transfertTFTP) recevoir(ctx context.Context, r requeteTFTPLue, depots string, place int64, suffixe string) (string, int64, error) {
 	if v, ok := r.options["tsize"]; ok {
 		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > place {
@@ -656,7 +654,7 @@ func (t *transfertTFTP) recevoir(ctx context.Context, r requeteTFTPLue, depots s
 		err = errF
 	}
 	if err != nil {
-		// Un dépôt incomplet est gardé à part, jamais pris pour complet.
+		// An incomplete drop is kept apart, never taken as complete.
 		os.Rename(filepath.Join(depots, nom), filepath.Join(depots, nom+".incomplet"))
 		return nom, n, err
 	}
@@ -691,15 +689,15 @@ func (t *transfertTFTP) recevoirDans(ctx context.Context, r requeteTFTPLue, fic 
 			if err := fic.Sync(); err != nil {
 				return recu, err
 			}
-			// Dernier ACK, renvoyé une fois si le client répète son bloc.
+			// Last ACK, resent once if the client repeats its block.
 			t.c.Write(reponse)
 			return recu, nil
 		}
 	}
 }
 
-// nomDepot ramène le nom demandé par l'équipement à un nom de fichier sûr :
-// dernier élément du chemin, caractères hors [A-Za-z0-9._-] remplacés.
+// nomDepot reduces the name requested by the device to a safe file name:
+// last element of the path, characters outside [A-Za-z0-9._-] replaced.
 func nomDepot(demande string) string {
 	demande = strings.ReplaceAll(demande, `\`, "/")
 	if i := strings.LastIndexByte(demande, '/'); i >= 0 {
@@ -722,8 +720,8 @@ func nomDepot(demande string) string {
 	return nom
 }
 
-// creerDepot crée depots/nom+suffixe, ou nom-<horodatage>[-n]+suffixe s'il
-// existe déjà.
+// creerDepot creates depots/nom+suffixe, or nom-<timestamp>[-n]+suffixe
+// if it already exists.
 func creerDepot(depots, nom, suffixe string, maintenant time.Time) (*os.File, string, error) {
 	essai := nom + suffixe
 	for i := 0; i < 100; i++ {
@@ -743,7 +741,8 @@ func creerDepot(depots, nom, suffixe string, maintenant time.Time) (*os.File, st
 	return nil, "", errors.New("trop de dépôts du même nom")
 }
 
-// ouvrirLecture ouvre un fichier régulier du cache, sans suivre de lien.
+// ouvrirLecture opens a regular file of the cache, without following a
+// link.
 func ouvrirLecture(chemin string) (*os.File, error) {
 	return agentclient.OuvrirFichier(chemin, os.O_RDONLY, 0)
 }

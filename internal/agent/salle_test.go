@@ -16,8 +16,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// fausseLigne joue la ligne série : ce qu'écrit l'équipement arrive par
-// emettre, ce que tape le détenteur du clavier est gardé.
+// fausseLigne plays the serial line: what the device writes arrives
+// through emettre, what the keyboard holder types is kept.
 type fausseLigne struct {
 	r *io.PipeReader
 	w *io.PipeWriter
@@ -55,8 +55,8 @@ func (l *fausseLigne) nbBreaks() int {
 }
 func (l *fausseLigne) estFermee() bool { l.mu.Lock(); defer l.mu.Unlock(); return l.fermee }
 
-// emettre envoie b comme sortie de l'équipement ; appelé dans une
-// goroutine, d'où t.Error.
+// emettre sends b as output of the device; called in a goroutine, hence
+// t.Error.
 func (l *fausseLigne) emettre(t *testing.T, b string) {
 	t.Helper()
 	if _, err := l.w.Write([]byte(b)); err != nil {
@@ -64,7 +64,7 @@ func (l *fausseLigne) emettre(t *testing.T, b string) {
 	}
 }
 
-// salleTest rend une salle sur une fausse ligne, et le nombre d'ouvertures.
+// salleTest returns a room on a fake line, and the number of openings.
 func salleTest(t *testing.T, dossier string) (*Salle, *fausseLigne, *int) {
 	t.Helper()
 	l := nouvelleFausseLigne()
@@ -77,7 +77,7 @@ func salleTest(t *testing.T, dossier string) (*Salle, *fausseLigne, *int) {
 	return s, l, &ouvertures
 }
 
-// attendreSortie lit p jusqu'à trouver attendu.
+// attendreSortie reads p until it finds attendu.
 func attendreSortie(t *testing.T, p io.Reader, attendu string) {
 	t.Helper()
 	fin := make(chan string, 1)
@@ -122,7 +122,7 @@ func TestUnSeulClavier(t *testing.T) {
 	if !hub.Clavier() || local.Clavier() {
 		t.Fatalf("clavier : hub %v, local %v", hub.Clavier(), local.Clavier())
 	}
-	// Les deux voient la console.
+	// Both see the console.
 	go l.emettre(t, "Switch>")
 	attendreSortie(t, hub, "Switch>")
 	attendreSortie(t, local, "Switch>")
@@ -151,7 +151,7 @@ func TestPriseDeMain(t *testing.T) {
 	if !local.Clavier() || hub.Clavier() {
 		t.Fatalf("le premier arrivé n'a pas le clavier")
 	}
-	// Le hub n'a aucun moyen de prendre la main : sa frappe est perdue.
+	// The hub has no way to take the keyboard: its keystroke is lost.
 	if n, err := hub.Write([]byte("x")); err != nil || n != 1 {
 		t.Errorf("frappe du hub sans le clavier : %d %v", n, err)
 	}
@@ -170,7 +170,7 @@ func TestPriseDeMain(t *testing.T) {
 	}
 	local.Write([]byte("b"))
 	hub.Write([]byte("c"))
-	// Le détenteur qui part laisse le clavier au suivant.
+	// The holder who leaves passes the keyboard to the next one.
 	local.Close()
 	if !hub.Clavier() {
 		t.Fatal("clavier perdu au départ du détenteur")
@@ -210,7 +210,7 @@ func TestEnregistrementLocal(t *testing.T) {
 	dossier := t.TempDir()
 	s, l, _ := salleTest(t, dossier)
 
-	// Une session du hub seule n'est pas enregistrée ici (le hub le fait).
+	// A hub session alone is not recorded here (the hub does it).
 	hub, _ := s.entrer(true, 0, "", 80, 24)
 	go l.emettre(t, "avant\r\n")
 	attendreSortie(t, hub, "avant")

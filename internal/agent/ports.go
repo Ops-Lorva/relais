@@ -1,5 +1,5 @@
-// Package agent est le cœur du boîtier : ports série détectés et nommés
-// de façon stable, console série, sonde, réseau et réglages reçus.
+// Package agent is the core of the box: serial ports detected and named
+// stably, serial console, probe, network and settings received.
 package agent
 
 import (
@@ -17,20 +17,20 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentclient"
 )
 
-// PortDetecte est un port série présent sur le boîtier.
+// PortDetecte is a serial port present on the box.
 type PortDetecte struct {
-	Cle    string // nom dans /dev/serial/by-id, sinon chemin (/dev/ttyUSB0)
-	Nom    string // nom lisible de l'adaptateur
-	Chemin string // chemin à ouvrir, sous la racine
-	Serie  string // numéro de série de l'adaptateur, si connu
+	Cle    string // name in /dev/serial/by-id, otherwise path (/dev/ttyUSB0)
+	Nom    string // readable name of the adapter
+	Chemin string // path to open, under the root
+	Serie  string // serial number of the adapter, if known
 }
 
-// suffixeByID retire l'interface USB d'un nom by-id (-if00-port0, -if00).
+// suffixeByID removes the USB interface from a by-id name (-if00-port0, -if00).
 var suffixeByID = regexp.MustCompile(`-if[0-9a-fA-F]+(-port[0-9]+)?$`)
 
-// DetecterPorts liste les ports série sous racine ("/" en production) :
-// d'abord dev/serial/by-id/*, puis dev/ttyUSB* et dev/ttyACM* qui n'ont
-// pas de lien by-id. Un lien dont la cible n'existe plus est ignoré.
+// DetecterPorts lists the serial ports under racine ("/" in production):
+// first dev/serial/by-id/*, then the dev/ttyUSB* and dev/ttyACM* that
+// have no by-id link. A link whose target no longer exists is ignored.
 func DetecterPorts(racine string) ([]PortDetecte, error) {
 	var ports []PortDetecte
 	vus := map[string]bool{}
@@ -73,7 +73,8 @@ func DetecterPorts(racine string) ([]PortDetecte, error) {
 	return ports, nil
 }
 
-// decrireByID tire d'un nom by-id le nom lisible et le numéro de série :
+// decrireByID derives from a by-id name the readable name and the serial
+// number:
 // usb-FTDI_FT232R_USB_UART_A50285BI-if00-port0 → "FTDI FT232R USB UART", "A50285BI".
 func decrireByID(nom string) (lisible, serie string) {
 	s := strings.TrimPrefix(nom, "usb-")
@@ -85,7 +86,7 @@ func decrireByID(nom string) (lisible, serie string) {
 	return strings.ReplaceAll(s, "_", " "), serie
 }
 
-// nomDepuisCle donne le nom lisible d'un port connu mais absent.
+// nomDepuisCle gives the readable name of a known but absent port.
 func nomDepuisCle(cle string) string {
 	if strings.HasPrefix(cle, "/") {
 		return filepath.Base(cle)
@@ -94,7 +95,7 @@ func nomDepuisCle(cle string) string {
 	return nom
 }
 
-// avantTTY trie ttyACM avant ttyUSB, puis par numéro.
+// avantTTY sorts ttyACM before ttyUSB, then by number.
 func avantTTY(a, b string) bool {
 	pa, na := decouperTTY(a)
 	pb, nb := decouperTTY(b)
@@ -113,7 +114,7 @@ func decouperTTY(s string) (string, int) {
 	return s[:i], n
 }
 
-// numeroConsole rend N pour "consoleN", 0 sinon.
+// numeroConsole returns N for "consoleN", 0 otherwise.
 func numeroConsole(id string) int {
 	n, err := strconv.Atoi(strings.TrimPrefix(id, "console"))
 	if err != nil || !strings.HasPrefix(id, "console") {
@@ -122,9 +123,10 @@ func numeroConsole(id string) int {
 	return n
 }
 
-// AttribuerIDs rend les IDs "consoleN" des ports : un port déjà connu
-// garde le sien, un nouveau reçoit le numéro suivant le plus grand jamais
-// donné. Un ID n'est jamais réattribué. connus n'est pas modifié.
+// AttribuerIDs returns the "consoleN" IDs of the ports: a port already
+// known keeps its own, a new one receives the number following the
+// highest ever assigned. An ID is never reassigned. connus is not
+// modified.
 func AttribuerIDs(detectes []PortDetecte, connus map[string]string) map[string]string {
 	ids := make(map[string]string, len(connus)+len(detectes))
 	plusGrand := 0
@@ -142,18 +144,18 @@ func AttribuerIDs(detectes []PortDetecte, connus map[string]string) map[string]s
 	return ids
 }
 
-// FichierVitesses garde, sous le dossier d'état, la vitesse trouvée pour
-// chaque port, par clé stable (nom by-id).
+// FichierVitesses keeps, under the state folder, the speed found for each
+// port, by stable key (by-id name).
 const FichierVitesses = "vitesses.json"
 
-// Vitesses est la vitesse trouvée de chaque port.
+// Vitesses is the speed found for each port.
 type Vitesses struct {
 	mu     sync.Mutex
 	chemin string
 	parCle map[string]int
 }
 
-// ChargerVitesses lit les vitesses gardées ; aucune si le fichier manque.
+// ChargerVitesses reads the kept speeds; none if the file is missing.
 func ChargerVitesses(dossier string) (*Vitesses, error) {
 	v := &Vitesses{chemin: filepath.Join(dossier, FichierVitesses), parCle: map[string]int{}}
 	b, err := agentclient.LireFichier(v.chemin)
@@ -169,15 +171,15 @@ func ChargerVitesses(dossier string) (*Vitesses, error) {
 	return v, nil
 }
 
-// Vitesse rend la vitesse gardée pour cle, 0 si aucune.
+// Vitesse returns the speed kept for cle, 0 if none.
 func (v *Vitesses) Vitesse(cle string) int {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return v.parCle[cle]
 }
 
-// Garder retient vitesse pour cle et l'écrit (en mémoire seulement sans
-// dossier).
+// Garder remembers vitesse for cle and writes it (in memory only without
+// a folder).
 func (v *Vitesses) Garder(cle string, vitesse int) error {
 	if _, ok := vitesses[vitesse]; !ok {
 		return fmt.Errorf("vitesse %d non prise en charge", vitesse)

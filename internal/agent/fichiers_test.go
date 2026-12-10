@@ -25,14 +25,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// fauxHubFichiers sert /agent/v1/files/{id} comme le hub, avec un jeton.
+// fauxHubFichiers serves /agent/v1/files/{id} like the hub, with a token.
 type fauxHubFichiers struct {
 	srv     *httptest.Server
 	contenu []byte
 
 	mu      sync.Mutex
-	ranges  []string // en-têtes Range reçus
-	couper  int      // > 0 : la prochaine réponse s'arrête après couper octets
+	ranges  []string // Range headers received
+	couper  int      // > 0: the next response stops after couper bytes
 	appels  int
 	jetonOK bool
 }
@@ -53,7 +53,7 @@ func nouveauHubFichiers(t *testing.T, contenu []byte) *fauxHubFichiers {
 			return
 		}
 		if couper > 0 {
-			// Annonce tout, envoie le début, puis coupe la connexion.
+			// Announces everything, sends the beginning, then cuts the connection.
 			w.Header().Set("Content-Length", strconv.Itoa(len(contenu)))
 			w.WriteHeader(http.StatusOK)
 			w.Write(contenu[:couper])
@@ -70,7 +70,7 @@ func nouveauHubFichiers(t *testing.T, contenu []byte) *fauxHubFichiers {
 	return h
 }
 
-// urlAgent rend l'URL /agent/v1 du faux hub, en ws:// comme url_agent.
+// urlAgent returns the fake hub's /agent/v1 URL, as ws:// like url_agent.
 func (h *fauxHubFichiers) urlAgent() string {
 	return "ws" + strings.TrimPrefix(h.srv.URL, "http") + "/agent/v1"
 }
@@ -126,7 +126,7 @@ func TestPreparerVerifie(t *testing.T) {
 	if len(l) != 1 || l[0].ID != 12 || l[0].Nom != "c9200.bin" || l[0].Taille != int64(len(contenu)) || l[0].SHA512 != p.SHA512 || l[0].Jusqua != jusqua.Unix() {
 		t.Fatalf("liste %+v", l)
 	}
-	// Un redémarrage de l'agent retrouve le cache et sa fenêtre.
+	// A restart of the agent finds the cache and its window again.
 	f2, err := OuvrirFichiers(dir, h.srv.Client(), h.urlAgent, "jeton-04")
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestPreparerVerifie(t *testing.T) {
 	if _, ok := f2.Servi("c9200.bin", time.Now()); !ok || len(f2.Liste()) != 1 {
 		t.Fatalf("cache perdu au redémarrage : %+v", f2.Liste())
 	}
-	// Une prolongation ne retélécharge pas.
+	// An extension does not download again.
 	h.mu.Lock()
 	avant := h.appels
 	h.mu.Unlock()
@@ -216,7 +216,7 @@ func TestPlaceInsuffisante(t *testing.T) {
 	contenu := contenuTest(100_000)
 	h := nouveauHubFichiers(t, contenu)
 	f, _ := ouvrirFichiersTest(t, h)
-	// 100 000 + 5 % = 105 000 octets nécessaires.
+	// 100,000 + 5 % = 105,000 bytes needed.
 	f.placeLibre = func(string) (uint64, error) { return 104_999, nil }
 	err := f.Preparer(context.Background(), preparation(contenu, time.Now().Add(time.Hour)))
 	if !errors.Is(err, ErrPlaceInsuffisante) || err.Error() != "place insuffisante" {
@@ -251,7 +251,7 @@ func TestHorsFenetre(t *testing.T) {
 	if _, ok := f.Servi("c9200.bin", jusqua.Add(time.Hour)); ok {
 		t.Fatal("servi hors fenêtre")
 	}
-	// Hors fenêtre, le fichier reste en cache et listé.
+	// Outside the window, the file stays in the cache and listed.
 	if len(f.Liste()) != 1 {
 		t.Fatalf("liste %+v", f.Liste())
 	}
@@ -306,8 +306,8 @@ func TestGererFichierPreparer(t *testing.T) {
 	}
 }
 
-// TestPreparerRevoque : un 401 « revoque » au téléchargement est signalé
-// (SurRevoque) et rendu comme agentclient.ErrRevoque.
+// TestPreparerRevoque: a 401 "revoque" on download is signalled
+// (SurRevoque) and returned as agentclient.ErrRevoque.
 func TestPreparerRevoque(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { agentproto.RefuserRevoque(w) }))
 	defer srv.Close()
@@ -326,8 +326,8 @@ func TestPreparerRevoque(t *testing.T) {
 	}
 }
 
-// fauxHubDepots reçoit les dépôts TFTP comme le hub :
-// POST /agent/v1/depots?origine=tftp, réponse code.
+// fauxHubDepots receives the TFTP drops like the hub:
+// POST /agent/v1/depots?origine=tftp, response code.
 type fauxHubDepots struct {
 	srv *httptest.Server
 
@@ -379,8 +379,8 @@ func (h *fauxHubDepots) lus() []depotRecu {
 	return append([]depotRecu(nil), h.recus...)
 }
 
-// annonces garde les fichier.depose remontés (par la file du boîtier en
-// vrai).
+// annonces keeps the fichier.depose reported (through the box's queue in
+// reality).
 type annonces struct {
 	mu sync.Mutex
 	l  []agentproto.FichierDepose
@@ -406,9 +406,9 @@ func (a *annonces) lues() []agentproto.FichierDepose {
 	return append([]agentproto.FichierDepose(nil), a.l...)
 }
 
-// TestDepotTFTPRemonte : un fichier écrit en TFTP par un équipement est
-// annoncé (fichier.depose) puis téléversé au hub, une seule fois, avec
-// reprise après une coupure ou un redémarrage, et renommé en .envoye.
+// TestDepotTFTPRemonte: a file written over TFTP by a device is announced
+// (fichier.depose) then uploaded to the hub, only once, with resumption
+// after a cut or a restart, and renamed .envoye.
 func TestDepotTFTPRemonte(t *testing.T) {
 	h := nouveauHubDepots(t)
 	dir := t.TempDir()
@@ -442,12 +442,12 @@ func TestDepotTFTPRemonte(t *testing.T) {
 		t.Fatalf("annonces %+v", l)
 	}
 
-	// Hub injoignable : rien ne part, le fichier attend.
+	// Hub unreachable: nothing goes out, the file waits.
 	f.RemonterDepots(context.Background())
 	if len(h.lus()) != 0 {
 		t.Fatal("téléversé hors ligne")
 	}
-	// Hub en erreur : le fichier attend encore.
+	// Hub in error: the file waits again.
 	enLigne.Store(true)
 	h.regler(http.StatusServiceUnavailable)
 	f.RemonterDepots(context.Background())
@@ -458,7 +458,7 @@ func TestDepotTFTPRemonte(t *testing.T) {
 		t.Fatalf("dépôt perdu après un 503 : %v", err)
 	}
 
-	// Redémarrage de l'agent : reprise sans nouvelle annonce.
+	// Agent restart: resumption without a new announcement.
 	f2, err := OuvrirFichiers(dir, h.srv.Client(), urlHub, "jeton-04")
 	if err != nil {
 		t.Fatal(err)
@@ -477,13 +477,13 @@ func TestDepotTFTPRemonte(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(depots, "sw-etage2-confg")); err == nil {
 		t.Fatal("encore en attente")
 	}
-	// Une seule fois.
+	// Only once.
 	f2.RemonterDepots(context.Background())
 	if len(h.lus()) != 1 || len(a.lues()) != 1 {
 		t.Fatalf("renvoyé : %d dépôts, %d annonces", len(h.lus()), len(a.lues()))
 	}
 
-	// Même nom redéposé : un nouveau fichier, l'ancien .envoye gardé.
+	// Same name dropped again: a new file, the old .envoye kept.
 	if err := os.WriteFile(filepath.Join(depots, "sw-etage2-confg"), []byte("v2\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -496,10 +496,9 @@ func TestDepotTFTPRemonte(t *testing.T) {
 		t.Fatalf("envoyés %v", l)
 	}
 
-	// Un dépôt laissé par un arrêt de l'agent (jamais annoncé) part à la
-	// relecture s'il n'est plus écrit depuis longtemps ; un dépôt récent
-	// inconnu (transfert en cours), un .incomplet et un fichier caché
-	// restent.
+	// A drop left by an agent stop (never announced) goes out on rereading
+	// if it has not been written for a long time; a recent unknown drop
+	// (transfer in progress), an .incomplet and a hidden file stay.
 	avant := time.Now().Add(-2 * time.Hour)
 	for _, n := range []string{"vieux-confg", "recent-confg", "coupe-confg.incomplet", ".cache"} {
 		if err := os.WriteFile(filepath.Join(depots, n), []byte("hostname "+n+"\n"), 0o600); err != nil {
@@ -519,7 +518,7 @@ func TestDepotTFTPRemonte(t *testing.T) {
 		t.Fatalf("annonce %+v", l[len(l)-1])
 	}
 
-	// Refus définitif du hub : renommé .refuse, jamais renvoyé.
+	// Final refusal from the hub: renamed .refuse, never resent.
 	h.regler(http.StatusBadRequest)
 	if err := os.WriteFile(filepath.Join(depots, "refuse-confg"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
@@ -535,8 +534,8 @@ func TestDepotTFTPRemonte(t *testing.T) {
 	}
 }
 
-// TestRemonteePurge : chaque passe de remontée purge les dépôts que la
-// garde ne retient plus, même hub injoignable.
+// TestRemonteePurge: each upload pass purges the drops that retention no
+// longer keeps, even with the hub unreachable.
 func TestRemonteePurge(t *testing.T) {
 	f, dir := fichiersVides(t)
 	p := filepath.Join(dir, DossierDepots, "sw-confg.envoye")

@@ -17,61 +17,63 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Interface WireGuard du boîtier.
+// The box's WireGuard interface.
 const (
 	NomInterface    = "relais0"
 	MTUTunnel       = 1380
 	KeepaliveTunnel = 25 * time.Second
 
-	// delaiHandshake : sans handshake depuis ce délai, l'UDP ne passe pas.
+	// delaiHandshake: without a handshake for this long, UDP does not get
+	// through.
 	delaiHandshake = 3 * time.Minute
-	// periodeRessai : après un échec de configuration, délai avant de
-	// réessayer le tunnel.
+	// periodeRessai: after a configuration failure, delay before retrying the
+	// tunnel.
 	periodeRessai = 5 * time.Minute
 	periodeVerif  = 30 * time.Second
 )
 
-// Causes d'un tunnel inactif, remontées dans etat.tunnel.cause.
+// Causes of an inactive tunnel, reported in etat.tunnel.cause.
 const (
 	CauseUDPBloque = "udp_bloque"
 	CauseNoyau     = "noyau"
 	CauseConfig    = "config"
 )
 
-// ErrNoyau : le noyau n'a pas WireGuard (module absent).
+// ErrNoyau: the kernel has no WireGuard (module missing).
 var ErrNoyau = errors.New("agent: WireGuard absent du noyau")
 
-// ErrPointAcces : le point d'accès du hub ne se résout pas (DNS du site
-// muet) ; rien n'a été touché sur l'interface.
+// ErrPointAcces: the hub's endpoint does not resolve (site DNS silent);
+// nothing was touched on the interface.
 var ErrPointAcces = errors.New("point d'accès")
 
-// ConfigInterface est la configuration complète de l'interface WireGuard.
+// ConfigInterface is the complete configuration of the WireGuard
+// interface.
 type ConfigInterface struct {
 	Nom       string
 	ClePrivee string       // base64
-	Adresse   netip.Prefix // IP du boîtier, longueur du réseau du tunnel
+	Adresse   netip.Prefix // IP of the box, length of the tunnel network
 	MTU       int
 	Pair      ConfigPair
 }
 
-// ConfigPair est le pair unique de l'interface : le hub.
+// ConfigPair is the interface's single peer: the hub.
 type ConfigPair struct {
 	ClePublique   string
-	PointAcces    string // hôte:port, résolu à chaque configuration
+	PointAcces    string // host:port, resolved at each configuration
 	IPsAutorisees []netip.Prefix
 	Keepalive     time.Duration
 }
 
-// LienWG configure et lit l'interface WireGuard : le noyau en production,
-// un faux dans les tests.
+// LienWG configures and reads the WireGuard interface: the kernel in
+// production, a fake in tests.
 type LienWG interface {
-	// Configurer pose cfg en entier (interface créée au besoin) ; idempotent.
+	// Configurer sets cfg in full (interface created if needed); idempotent.
 	Configurer(cfg ConfigInterface) error
 	Etat() (agentproto.EtatTunnel, error)
 }
 
-// Tunnel suit le tunnel du boîtier vers le hub : configuration reçue,
-// interface, cause d'un tunnel inactif, URL du hub à essayer.
+// Tunnel follows the box's tunnel to the hub: configuration received,
+// interface, cause of an inactive tunnel, hub URL to try.
 type Tunnel struct {
 	dossier string
 	lien    LienWG
@@ -80,22 +82,21 @@ type Tunnel struct {
 	maintenant func() time.Time
 
 	mu          sync.Mutex
-	pose        bool   // dernière configuration posée sans erreur
+	pose        bool   // last configuration set without error
 	cause       string // "" | CauseUDPBloque | CauseNoyau | CauseConfig
 	configureLe time.Time
-	// aAcquitter est le dernier accusé tunnel.ok, renvoyé à la connexion
-	// suivante : la nouvelle adresse peut couper la connexion avant qu'il
-	// parte.
+	// aAcquitter is the last tunnel.ok acknowledgement, resent at the next
+	// connection: the new address may cut the connection before it goes out.
 	aAcquitter *agentproto.TunnelOK
 }
 
-// NouveauTunnel rend le tunnel décrit par e.Tunnel, sans rien configurer :
-// voir Monter. dossier contient agent.json.
+// NouveauTunnel returns the tunnel described by e.Tunnel, without
+// configuring anything: see Monter. dossier contains agent.json.
 func NouveauTunnel(dossier string, lien LienWG, e *agentclient.EtatLocal) *Tunnel {
 	return &Tunnel{dossier: dossier, lien: lien, e: e, maintenant: time.Now}
 }
 
-// configuration valide m et en tire la configuration de l'interface.
+// configuration validates m and derives the interface configuration from it.
 func (t *Tunnel) configuration(m agentproto.Tunnel) (ConfigInterface, error) {
 	ip, err := netip.ParseAddr(m.IP)
 	if err != nil {
@@ -124,9 +125,9 @@ func (t *Tunnel) configuration(m agentproto.Tunnel) (ConfigInterface, error) {
 	}, nil
 }
 
-// Appliquer enregistre la configuration m dans agent.json puis configure
-// l'interface. Une configuration valide reste enregistrée même si
-// l'interface ne monte pas : elle sera réessayée. Idempotent.
+// Appliquer records configuration m in agent.json then configures the
+// interface. A valid configuration stays recorded even if the interface
+// does not come up: it will be retried. Idempotent.
 func (t *Tunnel) Appliquer(m agentproto.Tunnel) error {
 	cfg, err := t.configuration(m)
 	if err != nil {
@@ -145,8 +146,8 @@ func (t *Tunnel) Appliquer(m agentproto.Tunnel) error {
 	return t.configurer(cfg)
 }
 
-// Monter configure l'interface d'après agent.json, au démarrage du
-// service (l'interface ne survit pas à un redémarrage du boîtier).
+// Monter configures the interface from agent.json, at service startup
+// (the interface does not survive a reboot of the box).
 func (t *Tunnel) Monter() error {
 	agentclient.VerrouEtat.Lock()
 	m := t.e.Tunnel
@@ -180,10 +181,11 @@ func (t *Tunnel) configurer(cfg ConfigInterface) error {
 	return err
 }
 
-// Gerer traite le message tunnel du hub : applique la configuration,
-// l'acquitte par envoyer et demande la reconnexion par la nouvelle URL.
-// Appliquer une nouvelle adresse coupe la connexion : l'accusé peut se
-// perdre, il est donc renvoyé à la connexion suivante (Reacquitter).
+// Gerer handles the hub's tunnel message: applies the configuration,
+// acknowledges it through envoyer and requests reconnection through the
+// new URL. Applying a new address cuts the connection: the
+// acknowledgement may be lost, so it is resent at the next connection
+// (Reacquitter).
 func (t *Tunnel) Gerer(m agentproto.Message, envoyer func(agentproto.Message) error) error {
 	var tm agentproto.Tunnel
 	if err := m.Lire(&tm); err != nil {
@@ -201,9 +203,10 @@ func (t *Tunnel) Gerer(m agentproto.Message, envoyer func(agentproto.Message) er
 	return agentclient.ErrReconnecter
 }
 
-// Reacquitter renvoie, à la connexion qui suit une configuration, son
-// accusé tunnel.ok ; à brancher sur agentclient.Client.SurConnecte. Le
-// hub ignore un accusé déjà reçu.
+// Reacquitter resends, at the connection that follows a configuration,
+// its tunnel.ok acknowledgement; to be wired to
+// agentclient.Client.SurConnecte. The hub ignores an acknowledgement
+// already received.
 func (t *Tunnel) Reacquitter(envoyer func(agentproto.Message) error) {
 	t.mu.Lock()
 	a := t.aAcquitter
@@ -222,11 +225,10 @@ func (t *Tunnel) Reacquitter(envoyer func(agentproto.Message) error) {
 	t.mu.Unlock()
 }
 
-// URLs rend les URL du hub dans l'ordre d'essai : celle du tunnel s'il est
-// configuré, puis celle de secours. Une URL en http:// n'est rendue
-// qu'avec l'option explicite (agentclient.URLHubPermise), sauf celle du
-// tunnel quand elle vise une adresse de son réseau : WireGuard la
-// chiffre.
+// URLs returns the hub's URLs in order of attempt: the tunnel's if it is
+// configured, then the fallback. An http:// URL is only returned with the
+// explicit option (agentclient.URLHubPermise), except the tunnel's when
+// it targets an address of its network: WireGuard encrypts it.
 func (t *Tunnel) URLs() []string {
 	agentclient.VerrouEtat.Lock()
 	var tunnel, reseau string
@@ -258,7 +260,7 @@ func (t *Tunnel) URLs() []string {
 	return urls
 }
 
-// dansReseau dit si l'hôte de u est une adresse IP de reseau.
+// dansReseau says whether u's host is an IP address of reseau.
 func dansReseau(u, reseau string) bool {
 	p, err := netip.ParsePrefix(reseau)
 	if err != nil {
@@ -272,7 +274,8 @@ func dansReseau(u, reseau string) bool {
 	return err == nil && p.Contains(a.Unmap())
 }
 
-// Etat rend l'état du tunnel pour etat.tunnel ; nil sans configuration.
+// Etat returns the tunnel state for etat.tunnel; nil without a
+// configuration.
 func (t *Tunnel) Etat() *agentproto.EtatTunnel {
 	agentclient.VerrouEtat.Lock()
 	configure := t.e.Tunnel != nil
@@ -296,8 +299,8 @@ func (t *Tunnel) Etat() *agentproto.EtatTunnel {
 	return &et
 }
 
-// Surveiller vérifie le tunnel toutes les 30 s et signale chaque
-// changement de cause sur changements.
+// Surveiller checks the tunnel every 30 s and signals each change of
+// cause on changements.
 func (t *Tunnel) Surveiller(ctx context.Context, changements chan<- struct{}) {
 	tic := time.NewTicker(periodeVerif)
 	defer tic.Stop()
@@ -316,9 +319,9 @@ func (t *Tunnel) Surveiller(ctx context.Context, changements chan<- struct{}) {
 	}
 }
 
-// verifier réessaie une configuration en échec toutes les 5 min, et
-// reconfigure (nouvelle résolution du point d'accès) un tunnel sans
-// handshake depuis 3 min. Rend vrai si la cause a changé.
+// verifier retries a failed configuration every 5 min, and reconfigures
+// (new resolution of the endpoint) a tunnel without a handshake for 3
+// min. Returns true if the cause changed.
 func (t *Tunnel) verifier() bool {
 	agentclient.VerrouEtat.Lock()
 	var m *agentproto.Tunnel
@@ -359,10 +362,9 @@ func (t *Tunnel) verifier() bool {
 		}
 		t.mu.Unlock()
 	case depuis > delaiHandshake:
-		// Le point d'accès a pu changer d'adresse : on le résout de nouveau.
-		// S'il ne se résout pas, l'interface garde sa configuration et
-		// reste posée : son URL reste essayée, le tunnel revient avec le
-		// réseau du site.
+		// The endpoint may have changed address: it is resolved again. If it does
+		// not resolve, the interface keeps its configuration and stays set up:
+		// its URL is still tried, the tunnel comes back with the site's network.
 		err := t.Monter()
 		if err != nil {
 			log.Printf("tunnel : %v", err)

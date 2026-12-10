@@ -11,7 +11,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// brancher fait comme si la fausse clé a était branchée sur le boîtier.
+// brancher acts as if fake key a were plugged into the box.
 func brancher(t *testing.T, a func() fido.Appareil) {
 	t.Helper()
 	cheminsCles = func() []string {
@@ -24,9 +24,9 @@ func brancher(t *testing.T, a func() fido.Appareil) {
 	t.Cleanup(func() { cheminsCles, ouvrirCle = fido.Chemins, fido.Ouvrir })
 }
 
-// TestEntrerParCle : la clé de Marc, branchée et touchée, ouvre le mode
-// technicien à Marc ; une clé qui n'est celle de personne est refusée et
-// le refus part au hub ; sans clé, rien ne part.
+// TestEntrerParCle: Marc's key, plugged in and touched, opens technician
+// mode for Marc; a key that belongs to nobody is refused and the refusal
+// goes to the hub; without a key, nothing goes out.
 func TestEntrerParCle(t *testing.T) {
 	const rp = "relais.example.test"
 	dossier := t.TempDir()

@@ -6,9 +6,9 @@ import (
 	"strings"
 )
 
-// ArchPaquet rend l'architecture Debian du paquet de cet agent, annoncée
-// au hub dans bonjour : runtime.GOARCH, armhf pour arm compilé avec
-// GOARM=7 (flottants matériels).
+// ArchPaquet returns the Debian architecture of this agent's package,
+// announced to the hub in bonjour: runtime.GOARCH, armhf for arm built
+// with GOARM=7 (hardware floating point).
 func ArchPaquet() string {
 	goarm := ""
 	if bi, ok := debug.ReadBuildInfo(); ok {

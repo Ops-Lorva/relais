@@ -17,7 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// LienNoyau configure l'interface WireGuard du noyau (CAP_NET_ADMIN).
+// LienNoyau configures the kernel's WireGuard interface (CAP_NET_ADMIN).
 type LienNoyau struct {
 	mu  sync.Mutex
 	nom string
@@ -25,11 +25,11 @@ type LienNoyau struct {
 
 var _ LienWG = (*LienNoyau)(nil)
 
-// NouveauLienNoyau rend le lien vers l'interface relais0 du noyau.
+// NouveauLienNoyau returns the link to the kernel's relais0 interface.
 func NouveauLienNoyau() *LienNoyau { return &LienNoyau{nom: NomInterface} }
 
-// Configurer crée l'interface au besoin, pose MTU, adresse et pair, et la
-// monte. Une interface existante est remise à cfg.
+// Configurer creates the interface if needed, sets MTU, address and peer,
+// and brings it up. An existing interface is reset to cfg.
 func (l *LienNoyau) Configurer(cfg ConfigInterface) error {
 	l.mu.Lock()
 	l.nom = cfg.Nom
@@ -86,8 +86,8 @@ func (l *LienNoyau) Configurer(cfg ConfigInterface) error {
 	})
 }
 
-// interfaceWG rend l'index de l'interface, créée si elle n'existe pas, et
-// pose sa MTU.
+// interfaceWG returns the interface's index, created if it does not
+// exist, and sets its MTU.
 func (l *LienNoyau) interfaceWG(conn *rtnetlink.Conn, cfg ConfigInterface) (uint32, error) {
 	iface, err := net.InterfaceByName(cfg.Nom)
 	if err != nil {
@@ -119,7 +119,7 @@ func (l *LienNoyau) interfaceWG(conn *rtnetlink.Conn, cfg ConfigInterface) (uint
 	return index, nil
 }
 
-// adresse laisse sur l'interface la seule adresse voulue.
+// adresse leaves only the wanted address on the interface.
 func (l *LienNoyau) adresse(conn *rtnetlink.Conn, index uint32, voulue netip.Prefix) error {
 	adresses, err := conn.Address.List()
 	if err != nil {
@@ -135,7 +135,7 @@ func (l *LienNoyau) adresse(conn *rtnetlink.Conn, index uint32, voulue netip.Pre
 			presente = true
 			continue
 		}
-		// Ancienne adresse (renumérotation) : retirée de l'interface.
+		// Old address (renumbering): removed from the interface.
 		if err := conn.Address.Delete(&a); err != nil {
 			return fmt.Errorf("retrait de %v : %w", a.Attributes.Address, err)
 		}
@@ -150,7 +150,7 @@ func (l *LienNoyau) adresse(conn *rtnetlink.Conn, index uint32, voulue netip.Pre
 	})
 }
 
-// Etat lit le dernier handshake du pair.
+// Etat reads the peer's last handshake.
 func (l *LienNoyau) Etat() (agentproto.EtatTunnel, error) {
 	wg, err := wgctrl.New()
 	if err != nil {

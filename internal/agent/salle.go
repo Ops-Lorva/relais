@@ -8,40 +8,41 @@ import (
 	"sync"
 )
 
-// ErrSansClavier : la place n'a pas le clavier (frappe ou Break refusés).
+// ErrSansClavier: the seat does not have the keyboard (keystroke or Break
+// refused).
 var ErrSansClavier = errors.New("clavier tenu par un autre")
 
-// tamponPlace borne la sortie gardée pour une place qui ne lit pas : au
-// delà, le plus ancien est perdu, pour que personne ne bloque la salle.
+// tamponPlace bounds the output kept for a seat that does not read:
+// beyond it, the oldest is lost, so that nobody blocks the room.
 const tamponPlace = 1 << 20
 
-// Salle partage la console d'un port entre le hub et la page web locale :
-// la ligne série est ouverte une fois, chacun voit la sortie, un seul
-// détenteur du clavier à la fois. Le premier arrivé a le clavier ; une
-// place locale le prend et le rend explicitement ; le hub, qui n'a pas de
-// message pour le prendre, le reçoit quand il est rendu ou libre.
+// Salle shares a port's console between the hub and the local web page:
+// the serial line is opened once, everyone sees the output, a single
+// holder of the keyboard at a time. The first to arrive has the keyboard;
+// a local seat takes it and gives it back explicitly; the hub, which has
+// no message to take it, receives it when it is given back or free.
 type Salle struct {
 	port        string
 	ouvrir      func() (io.ReadWriteCloser, error)
 	enregistrer bool
-	dossier     string // dossier d'état ; vide : rien enregistré
+	dossier     string // state folder; empty: nothing recorded
 
 	mu      sync.Mutex
 	ligne   io.ReadWriteCloser
-	places  []*Place // par ordre d'arrivée
+	places  []*Place // in order of arrival
 	clavier *Place
 
-	ecriture sync.Mutex // une frappe à la fois sur la ligne
+	ecriture sync.Mutex // one keystroke at a time on the line
 }
 
-// NouvelleSalle rend la salle du port ; ouvrir ouvre la ligne série ;
-// enregistrer garde les sessions locales en asciicast v2 (sessions/).
+// NouvelleSalle returns the port's room; ouvrir opens the serial line;
+// enregistrer keeps the local sessions as asciicast v2 (sessions/).
 func NouvelleSalle(port string, ouvrir func() (io.ReadWriteCloser, error), enregistrer bool) *Salle {
 	return &Salle{port: port, ouvrir: ouvrir, enregistrer: enregistrer}
 }
 
-// entrer fait entrer une place : celle du hub (une seule à la fois) ou
-// celle d'un technicien du boîtier. La ligne est ouverte au premier.
+// entrer lets a seat in: the hub's (only one at a time) or that of a
+// technician of the box. The line is opened for the first one.
 func (s *Salle) entrer(hub bool, utilisateurID int64, identifiant string, cols, lignes int) (*Place, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -72,14 +73,14 @@ func (s *Salle) entrer(hub bool, utilisateurID int64, identifiant string, cols, 
 	return p, nil
 }
 
-// lire distribue la sortie de la ligne à chaque place, jusqu'à son erreur.
+// lire distributes the line's output to each seat, until its error.
 func (s *Salle) lire(l io.ReadWriteCloser) {
 	b := make([]byte, 4096)
 	for {
 		n, err := l.Read(b)
 		s.mu.Lock()
 		if s.ligne != l {
-			// Fermée par le départ du dernier : rien à signaler.
+			// Closed by the departure of the last one: nothing to report.
 			s.mu.Unlock()
 			return
 		}
@@ -103,7 +104,7 @@ func (s *Salle) lire(l io.ReadWriteCloser) {
 	}
 }
 
-// suivant rend la place la plus ancienne autre que p, ou nil ; s.mu tenu.
+// suivant returns the oldest seat other than p, or nil; s.mu held.
 func (s *Salle) suivant(p *Place) *Place {
 	for _, q := range s.places {
 		if q != p {
@@ -113,8 +114,8 @@ func (s *Salle) suivant(p *Place) *Place {
 	return nil
 }
 
-// Place est la présence d'une personne dans une salle : un terminal qui
-// satisfait local.Terminal.
+// Place is a person's presence in a room: a terminal that satisfies
+// local.Terminal.
 type Place struct {
 	s   *Salle
 	hub bool
@@ -123,11 +124,11 @@ type Place struct {
 	mu     sync.Mutex
 	cond   *sync.Cond
 	tampon []byte
-	err    error // fin de la ligne
+	err    error // end of the line
 	fermee bool
 }
 
-// recevoir ajoute une sortie de la ligne ; s.mu tenu.
+// recevoir appends an output from the line; s.mu held.
 func (p *Place) recevoir(b []byte) {
 	p.mu.Lock()
 	p.tampon = append(p.tampon, b...)
@@ -141,7 +142,7 @@ func (p *Place) recevoir(b []byte) {
 	}
 }
 
-// terminer clôt la place sur l'erreur de la ligne.
+// terminer closes the seat on the line's error.
 func (p *Place) terminer(err error) {
 	p.mu.Lock()
 	if p.err == nil {
@@ -171,8 +172,9 @@ func (p *Place) Read(b []byte) (int, error) {
 	return 0, io.EOF
 }
 
-// ligneAuClavier rend la ligne si p a le clavier ; le hub prend un clavier
-// libre. perdu : frappe du hub sans le clavier, ignorée.
+// ligneAuClavier returns the line if p has the keyboard; the hub takes a
+// free keyboard. perdu: keystroke from the hub without the keyboard,
+// ignored.
 func (p *Place) ligneAuClavier() (l io.ReadWriteCloser, perdu bool, err error) {
 	s := p.s
 	s.mu.Lock()
@@ -205,8 +207,8 @@ func (p *Place) Write(b []byte) (int, error) {
 	return l.Write(b)
 }
 
-// Close fait sortir la place ; le clavier passe au plus ancien restant et
-// la ligne est fermée au départ du dernier.
+// Close takes the seat out; the keyboard passes to the oldest remaining
+// one and the line is closed when the last one leaves.
 func (p *Place) Close() error {
 	s := p.s
 	s.mu.Lock()
@@ -234,10 +236,10 @@ func (p *Place) Close() error {
 	return nil
 }
 
-// Taille : une ligne série n'a pas de taille.
+// Taille: a serial line has no size.
 func (p *Place) Taille(cols, lignes int) error { return nil }
 
-// PrendreLaMain donne le clavier à p.
+// PrendreLaMain gives the keyboard to p.
 func (p *Place) PrendreLaMain() error {
 	s := p.s
 	s.mu.Lock()
@@ -249,7 +251,7 @@ func (p *Place) PrendreLaMain() error {
 	return nil
 }
 
-// RendreLaMain passe le clavier, s'il est à p, à la place la plus ancienne.
+// RendreLaMain passes the keyboard, if p has it, to the oldest seat.
 func (p *Place) RendreLaMain() error {
 	s := p.s
 	s.mu.Lock()
@@ -260,14 +262,14 @@ func (p *Place) RendreLaMain() error {
 	return nil
 }
 
-// Clavier dit si p a le clavier.
+// Clavier says whether p has the keyboard.
 func (p *Place) Clavier() bool {
 	p.s.mu.Lock()
 	defer p.s.mu.Unlock()
 	return p.s.clavier == p
 }
 
-// Break envoie un break sur la ligne, réservé au détenteur du clavier.
+// Break sends a break on the line, reserved for the keyboard holder.
 func (p *Place) Break() error {
 	s := p.s
 	s.mu.Lock()
@@ -290,8 +292,8 @@ func (p *Place) Break() error {
 	return b.Break()
 }
 
-// ConsoleLocale fait entrer un technicien du boîtier dans la salle du port,
-// pour la page web locale.
+// ConsoleLocale lets a technician of the box into the port's room, for
+// the local web page.
 func (f *Fournisseur) ConsoleLocale(port string, utilisateurID int64, identifiant string, cols, lignes int) (*Place, error) {
 	s, err := f.salle(port)
 	if err != nil {

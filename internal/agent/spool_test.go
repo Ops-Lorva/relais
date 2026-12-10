@@ -44,12 +44,12 @@ func TestFileHorsLigne(t *testing.T) {
 		t.Fatalf("evenements.jsonl : %v %v", st, err)
 	}
 
-	// Hors ligne : rien ne part, rien n'avance.
+	// Offline: nothing goes out, nothing advances.
 	horsLigne := errors.New("hors ligne")
 	if err := s.Vider(func(agentproto.Message) error { return horsLigne }); !errors.Is(err, horsLigne) {
 		t.Fatalf("Vider hors ligne : %v", err)
 	}
-	// Coupure au deuxième : le premier est parti, le deuxième repartira.
+	// Cut at the second: the first went out, the second will go again.
 	var envoyes []string
 	n := 0
 	err = s.Vider(func(m agentproto.Message) error {
@@ -64,7 +64,7 @@ func TestFileHorsLigne(t *testing.T) {
 		t.Fatalf("coupure : %v %v", envoyes, err)
 	}
 
-	// Redémarrage : nouvelle file sur le même dossier.
+	// Restart: new queue on the same folder.
 	s2, err := OuvrirSpool(dossier)
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestSpoolRotation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Tant que tout n'est pas parti, rien n'est renommé.
+	// As long as not everything has gone out, nothing is renamed.
 	n := 0
 	s.Vider(func(agentproto.Message) error {
 		n++

@@ -7,7 +7,8 @@ import (
 	"testing"
 )
 
-// arbo crée sous racine les fichiers et liens donnés (lien si cible non vide).
+// arbo creates under racine the given files and links (a link if the
+// target is not empty).
 func arbo(t *testing.T, racine string, entrees map[string]string) {
 	t.Helper()
 	for chemin, cible := range entrees {
@@ -85,7 +86,7 @@ func TestIDsStables(t *testing.T) {
 	if ids[a.Cle] != "console1" || ids[b.Cle] != "console2" {
 		t.Fatalf("premiers IDs %v", ids)
 	}
-	// a rebranché ailleurs : même clé by-id, même ID ; b absent ; c nouveau.
+	// a replugged elsewhere: same by-id key, same ID; b absent; c new.
 	ids = AttribuerIDs([]PortDetecte{c, a}, ids)
 	if ids[a.Cle] != "console1" || ids[b.Cle] != "console2" || ids[c.Cle] != "console3" {
 		t.Fatalf("IDs après rebranchement %v", ids)
@@ -123,7 +124,7 @@ func TestVitesseGardee(t *testing.T) {
 	if relu.Vitesse(cle) != 115200 || relu.Vitesse("/dev/ttyACM0") != 0 {
 		t.Fatalf("%v", relu)
 	}
-	// La vitesse gardée est essayée la première.
+	// The kept speed is tried first.
 	ouvrir, essais := essaisVitesse(t, 115200)
 	if got, ok := TrouverVitesse(ouvrir, func() bool { return true }, relu.Vitesse(cle)); !ok || got != 115200 ||
 		!reflect.DeepEqual(*essais, []int{115200}) {

@@ -8,7 +8,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestLireInstallation fige les clés écrites par deploy/install.sh.
+// TestLireInstallation pins the keys written by deploy/install.sh.
 func TestLireInstallation(t *testing.T) {
 	chemin := filepath.Join(t.TempDir(), "installation.json")
 	os.WriteFile(chemin, []byte(`{
@@ -29,9 +29,9 @@ func TestLireInstallation(t *testing.T) {
 	}
 }
 
-// TestInstallationIllisible : sans installation.json lisible (valeurs à
-// zéro) ou avec des valeurs inconnues, les valeurs sûres : pas de SSH par
-// mot de passe, pas de page web depuis le réseau client, UTC.
+// TestInstallationIllisible: without a readable installation.json (zero
+// values) or with unknown values, the safe values: no SSH with password,
+// no web page from the client network, UTC.
 func TestInstallationIllisible(t *testing.T) {
 	for _, inst := range []Installation{{}, {WebReseauClient: "tous", Fuseau: ""}} {
 		dossier := t.TempDir()

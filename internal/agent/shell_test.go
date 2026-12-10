@@ -17,7 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// ouvrirShell ouvre un flux shell et le ferme en fin de test.
+// ouvrirShell opens a shell stream and closes it at the end of the test.
 func ouvrirShell(t *testing.T, f *Fournisseur, cols, lignes int) agentproto.Flux {
 	t.Helper()
 	fl, err := f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 8, Type: agentproto.TypeShell, Cols: cols, Lignes: lignes})
@@ -28,7 +28,7 @@ func ouvrirShell(t *testing.T, f *Fournisseur, cols, lignes int) agentproto.Flux
 	return fl
 }
 
-// lecteur accumule tout ce que rend un flux.
+// lecteur accumulates everything a stream returns.
 type lecteur struct {
 	morceaux chan []byte
 	fin      chan error
@@ -53,7 +53,7 @@ func lire(fl io.Reader) *lecteur {
 	return l
 }
 
-// attendre lit jusqu'à voir motif et rend tout ce qui a été lu.
+// attendre reads until it sees motif and returns everything read.
 func (l *lecteur) attendre(t *testing.T, motif string) string {
 	t.Helper()
 	limite := time.After(echeance(t))
@@ -70,8 +70,8 @@ func (l *lecteur) attendre(t *testing.T, motif string) string {
 	return l.tout.String()
 }
 
-// commande tape une ligne et attend son marqueur de fin, dont le calcul
-// n'apparaît pas dans l'écho de la ligne tapée.
+// commande types a line and waits for its end marker, whose computation
+// does not appear in the echo of the typed line.
 func commande(t *testing.T, fl agentproto.Flux, l *lecteur, ligne string) string {
 	t.Helper()
 	l.tout.Reset()
@@ -81,9 +81,9 @@ func commande(t *testing.T, fl agentproto.Flux, l *lecteur, ligne string) string
 	return l.attendre(t, "FIN-42")
 }
 
-// serviceShell tient le rôle de relais-shell.socket : chaque connexion
-// au socket rend la main à ServirShell, dans dossier (le home de
-// relais-shell). Rend le chemin du socket.
+// serviceShell plays the role of relais-shell.socket: each connection to
+// the socket hands over to ServirShell, in dossier (relais-shell's home).
+// Returns the socket's path.
 func serviceShell(t *testing.T, dossier string) string {
 	t.Helper()
 	socket := filepath.Join(t.TempDir(), "shell.sock")
@@ -91,9 +91,9 @@ func serviceShell(t *testing.T, dossier string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Le nettoyage attend la fin de chaque shell : bash écrit encore
-	// .bash_history dans dossier après le SIGHUP, ce qui ferait échouer la
-	// suppression du TempDir (« directory not empty »).
+	// The cleanup waits for the end of each shell: bash still writes
+	// .bash_history into dossier after the SIGHUP, which would make the
+	// removal of the TempDir fail ("directory not empty").
 	var shells sync.WaitGroup
 	t.Cleanup(func() {
 		ln.Close()
@@ -117,8 +117,8 @@ func serviceShell(t *testing.T, dossier string) string {
 	return socket
 }
 
-// fournisseurShell rend un fournisseur dont le shell passe par un service
-// de test, et le dossier de départ de ce service.
+// fournisseurShell returns a provider whose shell goes through a test
+// service, and that service's starting folder.
 func fournisseurShell(t *testing.T) (*Fournisseur, string) {
 	t.Helper()
 	dossier := filepath.Join(t.TempDir(), "relais-shell")
@@ -126,9 +126,9 @@ func fournisseurShell(t *testing.T) (*Fournisseur, string) {
 	return NouveauFournisseur(cfg, &agentclient.EtatLocal{}), dossier
 }
 
-// TestShellPTY : le shell tourne dans un pseudo-terminal, dans le dossier
-// du service relais-shell ; la fin du processus ferme le flux (EOF, « fin
-// du flux »).
+// TestShellPTY: the shell runs in a pseudo-terminal, in the relais-shell
+// service's folder; the end of the process closes the stream (EOF, "fin
+// du flux").
 func TestShellPTY(t *testing.T) {
 	f, dossier := fournisseurShell(t)
 	fl := ouvrirShell(t, f, 80, 24)
@@ -159,9 +159,9 @@ func TestShellPTY(t *testing.T) {
 	}
 }
 
-// TestShellEnvironnement : l'environnement est reconstruit, sans aucune
-// variable du service ni jeton ; HOME est le dossier de relais-shell, pas
-// l'état de l'agent.
+// TestShellEnvironnement: the environment is rebuilt, without any
+// variable of the service or token; HOME is relais-shell's folder, not
+// the agent's state.
 func TestShellEnvironnement(t *testing.T) {
 	t.Setenv("RELAIS_AGENT_STATE_DIR", "/var/lib/relais")
 	t.Setenv("RELAIS_JETON", "jeton-secret-0123")
@@ -182,8 +182,8 @@ func TestShellEnvironnement(t *testing.T) {
 	}
 }
 
-// TestShellTaille : la taille initiale est celle de flux.ouvrir, flux.taille
-// la change ; Break est sans effet.
+// TestShellTaille: the initial size is that of flux.ouvrir, flux.taille
+// changes it; Break has no effect.
 func TestShellTaille(t *testing.T) {
 	f, _ := fournisseurShell(t)
 	fl := ouvrirShell(t, f, 100, 30)
@@ -202,8 +202,8 @@ func TestShellTaille(t *testing.T) {
 	}
 }
 
-// TestTroisShellsAuPlus : un quatrième shell est refusé (« trop de shells ») ;
-// en fermer un libère une place.
+// TestTroisShellsAuPlus: a fourth shell is refused ("trop de shells");
+// closing one frees a slot.
 func TestTroisShellsAuPlus(t *testing.T) {
 	f, _ := fournisseurShell(t)
 	var shells []agentproto.Flux
@@ -215,7 +215,7 @@ func TestTroisShellsAuPlus(t *testing.T) {
 		t.Fatalf("quatrième shell : %v", err)
 	}
 	shells[0].Close()
-	shells[0].Close() // une seconde fermeture ne libère pas une autre place
+	shells[0].Close() // a second close does not free another slot
 	ouvrirShell(t, f, 80, 24)
 	_, err = f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 9, Type: agentproto.TypeShell, Cols: 80, Lignes: 24})
 	if !errors.Is(err, ErrTropDeShells) {
@@ -223,9 +223,9 @@ func TestTroisShellsAuPlus(t *testing.T) {
 	}
 }
 
-// TestShellSansService : l'agent ne lance jamais de shell lui-même. Sans
-// socket relais-shell configuré, le type n'est pas servi ; socket absent,
-// refus « shell indisponible » sans garder de place.
+// TestShellSansService: the agent never starts a shell itself. Without a
+// configured relais-shell socket, the type is not served; socket absent,
+// refusal "shell indisponible" without keeping a slot.
 func TestShellSansService(t *testing.T) {
 	f := NouveauFournisseur(Config{Racine: t.TempDir(), DossierEtat: t.TempDir()}, &agentclient.EtatLocal{})
 	o := agentproto.OuvrirFlux{Canal: 8, Type: agentproto.TypeShell, Cols: 80, Lignes: 24}
@@ -240,9 +240,9 @@ func TestShellSansService(t *testing.T) {
 	}
 }
 
-// TestTrameShell : les octets tapés passent en trames de données (une
-// écriture trop longue est découpée), la taille en trame de taille ; une
-// connexion qui ne commence pas par la taille est refusée.
+// TestTrameShell: the bytes typed go in data frames (a write that is too
+// long is split), the size in a size frame; a connection that does not
+// start with the size is refused.
 func TestTrameShell(t *testing.T) {
 	a, b := net.Pipe()
 	defer a.Close()
@@ -253,7 +253,7 @@ func TestTrameShell(t *testing.T) {
 		fl := &fluxShellDistant{conn: a, liberer: func() {}}
 		fl.Write([]byte("ls\n"))
 		fl.Write(long)
-		fl.Taille(0, 0) // sans effet : rien n'est envoyé
+		fl.Taille(0, 0) // no effect: nothing is sent
 		fl.Taille(80, 24)
 	}()
 	attendues := []struct {

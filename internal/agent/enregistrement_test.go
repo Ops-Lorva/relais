@@ -17,7 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// deposerSession écrit une session terminée dans dossier/sessions.
+// deposerSession writes a finished session into dossier/sessions.
 func deposerSession(t *testing.T, dossier, nom string, m agentproto.SessionLocale) {
 	t.Helper()
 	d := filepath.Join(dossier, DossierSessions)
@@ -31,7 +31,7 @@ func deposerSession(t *testing.T, dossier, nom string, m agentproto.SessionLocal
 	}
 }
 
-// fauxHubSessions reçoit les dépôts ; refuser fait répondre 503.
+// fauxHubSessions receives the drops; refuser makes it answer 503.
 type fauxHubSessions struct {
 	mu      sync.Mutex
 	refuser bool
@@ -82,7 +82,7 @@ func TestEnvoiReprise(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Hub en panne : rien n'est retiré.
+	// Hub down: nothing is removed.
 	if err := e.Deposer(context.Background()); err == nil {
 		t.Error("dépôt refusé sans erreur")
 	}
@@ -91,7 +91,7 @@ func TestEnvoiReprise(t *testing.T) {
 		t.Fatalf("session retirée après un refus : %v", err)
 	}
 
-	// Hub revenu, signalé par le lien : la session part et est archivée.
+	// Hub back, signalled by the link: the session goes out and is archived.
 	hub.mu.Lock()
 	hub.refuser = false
 	hub.mu.Unlock()
@@ -131,7 +131,7 @@ func TestEnvoiReprise(t *testing.T) {
 		t.Error("session toujours en attente après le dépôt")
 	}
 
-	// Un nouveau passage ne renvoie rien.
+	// A new pass sends nothing again.
 	if err := e.Deposer(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestSessionEnCoursPasEnvoyee(t *testing.T) {
 }
 
 func TestSessionInterrompueEnvoyee(t *testing.T) {
-	// Coupure de courant : méta sans fin, aucune salle ouverte.
+	// Power cut: meta without an end, no room open.
 	dossier := t.TempDir()
 	deposerSession(t, dossier, "20261203T100000Z-console2", agentproto.SessionLocale{Port: "console2", UtilisateurID: 7, Identifiant: "lea", Debut: 1796227200})
 	hub := &fauxHubSessions{}
@@ -182,8 +182,8 @@ func TestSessionInterrompueEnvoyee(t *testing.T) {
 	}
 }
 
-// TestDepotRevoque : un 401 « revoque » au dépôt d'une session est signalé
-// (SurRevoque) et rendu comme agentclient.ErrRevoque ; la session reste.
+// TestDepotRevoque: a 401 "revoque" when dropping a session is signalled
+// (SurRevoque) and returned as agentclient.ErrRevoque; the session stays.
 func TestDepotRevoque(t *testing.T) {
 	dossier := t.TempDir()
 	deposerSession(t, dossier, "20261203T100000Z-console1", agentproto.SessionLocale{Port: "console1", Debut: 1796227200, Fin: 1796227800})

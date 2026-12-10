@@ -12,14 +12,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// delaiTCP borne l'ouverture d'un flux tcp.
+// delaiTCP bounds the opening of a tcp stream.
 const delaiTCP = 5 * time.Second
 
-// ouvrirTCP relie un flux tcp au sshd du boîtier (CibleSSH, comparée telle
-// quelle) ou à l'adresse privée d'un équipement (agentproto.CibleValide :
-// RFC 1918 ou ULA, forme canonique, aucun nom résolu), hors adresses du
-// boîtier et réseaux de ses tunnels : un hub pris ne fait pas du boîtier
-// un relais vers Internet. Le hub juge de ce qui est déclaré.
+// ouvrirTCP connects a tcp stream to the box's sshd (CibleSSH, compared
+// as is) or to the private address of a device (agentproto.CibleValide:
+// RFC 1918 or ULA, canonical form, no name resolved), outside the box's
+// addresses and its tunnels' networks: a compromised hub does not turn
+// the box into a relay to the Internet. The hub judges what is declared.
 func (f *Fournisseur) ouvrirTCP(ctx context.Context, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
 	adresse := f.cibleTCP
 	if o.Cible != agentproto.CibleSSH {
@@ -40,8 +40,8 @@ func (f *Fournisseur) ouvrirTCP(ctx context.Context, o agentproto.OuvrirFlux) (a
 	return fluxTCP{c}, nil
 }
 
-// cibleDuBoitier dit si a est une adresse du boîtier ou tombe dans le
-// réseau du tunnel vers le hub ou d'un autre tunnel du boîtier.
+// cibleDuBoitier says whether a is an address of the box or falls within
+// the network of the tunnel to the hub or of another tunnel of the box.
 func (f *Fournisseur) cibleDuBoitier(a netip.Addr) bool {
 	agentclient.VerrouEtat.Lock()
 	var reseau string
@@ -60,14 +60,15 @@ func (f *Fournisseur) cibleDuBoitier(a netip.Addr) bool {
 	return false
 }
 
-// composerTCP ouvre une connexion tcp vers adresse.
+// composerTCP opens a tcp connection to adresse.
 func composerTCP(ctx context.Context, adresse string) (net.Conn, error) {
 	var d net.Dialer
 	return d.DialContext(ctx, "tcp", adresse)
 }
 
-// reseauxBoitier rend les adresses du boîtier, chacune seule (/32, /128),
-// et les réseaux entiers de ses interfaces de tunnel (InterfaceTunnel).
+// reseauxBoitier returns the box's addresses, each on its own (/32,
+// /128), and the whole networks of its tunnel interfaces
+// (InterfaceTunnel).
 func reseauxBoitier() []netip.Prefix {
 	interfaces, err := net.Interfaces()
 	if err != nil {
@@ -99,8 +100,9 @@ func reseauxBoitier() []netip.Prefix {
 	return r
 }
 
-// fluxTCP porte les octets d'une connexion tcp, sans autre encodage. Pas de
-// demi-fermeture : la fin de lecture ferme tout le flux (EOF, « fin du flux »).
+// fluxTCP carries the bytes of a tcp connection, without any other
+// encoding. No half-close: the end of reading closes the whole stream
+// (EOF, "fin du flux").
 type fluxTCP struct{ net.Conn }
 
 func (fluxTCP) Taille(cols, lignes int) error { return nil }

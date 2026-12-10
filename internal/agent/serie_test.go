@@ -58,8 +58,8 @@ func TestSerieVitesseInconnue(t *testing.T) {
 	}
 }
 
-// consoleFactice répond à un retour chariot comme un équipement réglé à
-// vitesse : texte lisible à la bonne vitesse, octets incohérents sinon.
+// consoleFactice answers a carriage return like a device set to vitesse:
+// readable text at the right speed, garbage bytes otherwise.
 type consoleFactice struct {
 	vitesse, ouverte int
 	ecrit            bool
@@ -107,7 +107,7 @@ func TestVitesseTrouvee(t *testing.T) {
 		!reflect.DeepEqual(*essais, []int{9600, 115200, 19200, 38400, 57600}) {
 		t.Fatalf("%d %v %v", v, ok, *essais)
 	}
-	// Muet ou incohérent partout : rien de trouvé.
+	// Silent or garbled everywhere: nothing found.
 	ouvrir, _ = essaisVitesse(t, 4800)
 	if v, ok := TrouverVitesse(ouvrir, func() bool { return true }, 0); ok {
 		t.Fatalf("vitesse inventée : %d", v)
@@ -134,7 +134,7 @@ func TestPasDEssaiEnSession(t *testing.T) {
 	if _, ok := TrouverVitesse(ouvrir, func() bool { return false }, 0); ok || len(*essais) != 0 {
 		t.Fatalf("essai pendant une session : %v", *essais)
 	}
-	// Une session qui s'ouvre pendant les essais les arrête.
+	// A session that opens during the attempts stops them.
 	ouvrir, essais = essaisVitesse(t, 57600)
 	appels := 0
 	libre := func() bool { appels++; return appels <= 2 }

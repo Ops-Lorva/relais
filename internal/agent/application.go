@@ -15,18 +15,17 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// delaiAide : sans résultat de l'aide root passé ce délai, elle est tenue
-// pour absente (relais-systeme.path non installé ou arrêté).
+// delaiAide: with no result from the root helper after this delay, it is
+// considered absent (relais-systeme.path not installed or stopped).
 const delaiAide = 30 * time.Second
 
-// ErreurAideAbsente est l'erreur remontée quand l'aide ne répond pas.
+// ErreurAideAbsente is the error reported when the helper does not answer.
 const ErreurAideAbsente = "aide système absente"
 
-// AppliquerReglages traduit les réglages en demande à l'aide root
-// (systeme.EcrireDemande) : ceux du hub, ou ceux d'inst si r.Version vaut
-// 0 et qu'aucun réglage du hub n'est enregistré. Rend l'état connu
-// aussitôt ; le résultat de l'aide arrive ensuite, lu par
-// LireEtatReglages.
+// AppliquerReglages translates the settings into a request to the root
+// helper (systeme.EcrireDemande): the hub's, or inst's if r.Version is 0
+// and no hub settings are recorded. Returns the state known right away;
+// the helper's result comes afterwards, read by LireEtatReglages.
 func AppliquerReglages(dossier string, r agentproto.Reglages, inst Installation) (agentproto.EtatReglages, error) {
 	if r.Version == 0 {
 		if enregistres, err := LireReglages(dossier); err == nil && enregistres.Version > 0 {
@@ -40,7 +39,7 @@ func AppliquerReglages(dossier string, r agentproto.Reglages, inst Installation)
 	return agentproto.EtatReglages{Version: d.Version}, nil
 }
 
-// demandeSysteme : réglages du hub (version > 0) ou d'installation.
+// demandeSysteme: hub settings (version > 0) or installation settings.
 func demandeSysteme(r agentproto.Reglages, inst Installation) systeme.Demande {
 	var d systeme.Demande
 	if r.Version > 0 {
@@ -48,7 +47,7 @@ func demandeSysteme(r agentproto.Reglages, inst Installation) systeme.Demande {
 		if ntp := strings.Fields(r.NTP); len(ntp) > 0 {
 			d.NTP = ntp
 		}
-		// « tous » ouvre aussi la page au mode client : même pare-feu.
+		// "tous" also opens the page in client mode: same firewall.
 		d.WebReseauClient = "non"
 		if r.WebReseauClient == "technicien" || r.WebReseauClient == "tous" {
 			d.WebReseauClient = "technicien"
@@ -64,7 +63,7 @@ func demandeSysteme(r agentproto.Reglages, inst Installation) systeme.Demande {
 	return d
 }
 
-// adressesLocales rend les adresses du réseau client ; remplacée en test.
+// adressesLocales returns the client network's addresses; replaced in tests.
 var adressesLocales = func() []netip.Prefix {
 	ifs, err := InterfacesSysteme()
 	if err != nil {
@@ -73,8 +72,8 @@ var adressesLocales = func() []netip.Prefix {
 	return adressesClient(ifs)
 }
 
-// adressesClient rend les adresses de ifs hors boucle locale, Wi‑Fi de
-// gestion et tunnels.
+// adressesClient returns the addresses of ifs except loopback, management
+// Wi‑Fi and tunnels.
 func adressesClient(ifs []Interface) []netip.Prefix {
 	var pp []netip.Prefix
 	for _, i := range ifs {
@@ -92,12 +91,13 @@ func adressesClient(ifs []Interface) []netip.Prefix {
 	return pp
 }
 
-// Plages jamais routées sur Internet : l'aide root refuse tout autre réseau.
+// Ranges never routed on the Internet: the root helper refuses any other
+// network.
 var plagesNonPubliques = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"),
 	netip.MustParsePrefix("169.254.0.0/16"), netip.MustParsePrefix("fe80::/10")}
 
-// reseauxPrives : les réseaux non publics du profil actif, tirés des
-// adresses du réseau client.
+// reseauxPrives: the non-public networks of the active profile, taken from
+// the client network's addresses.
 func reseauxPrives() []string {
 	var rr []string
 	for _, p := range adressesLocales() {
@@ -113,10 +113,10 @@ func reseauxPrives() []string {
 	return rr
 }
 
-// LireEtatReglages rend l'état d'application des derniers réglages
-// (etat.reglages) ; nil tant que rien n'a été demandé. Un résultat de
-// l'aide postérieur à la demande la concerne ; sans lui, passé delaiAide,
-// l'aide est absente.
+// LireEtatReglages returns the application state of the last settings
+// (etat.reglages); nil as long as nothing has been requested. A helper
+// result later than the request concerns it; without one, after
+// delaiAide, the helper is absent.
 func LireEtatReglages(dossier string) *agentproto.EtatReglages {
 	chemin := filepath.Join(dossier, systeme.FichierDemande)
 	info, err := os.Lstat(chemin)

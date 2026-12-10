@@ -22,7 +22,8 @@ const (
 	pinMarc = "481516"
 )
 
-// listeTest rend une liste avec Léa (lea) et Marc (marc), sel propre à chacun.
+// listeTest returns a list with Léa (lea) and Marc (marc), each with
+// their own salt.
 func listeTest(t *testing.T) agentproto.Techniciens {
 	t.Helper()
 	tech := func(id int64, identifiant, nom, p string) agentproto.Technicien {
@@ -54,7 +55,7 @@ func dossierTechniciens(t *testing.T) string {
 	return dossier
 }
 
-// fileDe rend les messages technicien en attente dans la file.
+// fileDe returns the technician messages pending in the queue.
 func fileDe(t *testing.T, dossier string) []agentproto.ModeTechnicien {
 	t.Helper()
 	s, err := OuvrirSpool(dossier)
@@ -135,9 +136,9 @@ func TestEntrerTechnicien(t *testing.T) {
 
 func TestIdentifiantInconnuIndiscernable(t *testing.T) {
 	dossier := dossierTechniciens(t)
-	// Chaque essai doit coûter exactement un calcul d'empreinte, aux mêmes
-	// paramètres de coût, que l'identifiant soit connu ou non : on compte
-	// les calculs plutôt que de mesurer des durées, instables sous charge.
+	// Each attempt must cost exactly one hash computation, with the same cost
+	// parameters, whether the identifier is known or not: computations are
+	// counted rather than measuring durations, unstable under load.
 	type cout struct {
 		algo                string
 		memoire, temps, sel uint32
@@ -150,7 +151,7 @@ func TestIdentifiantInconnuIndiscernable(t *testing.T) {
 		return avant(p, kdf)
 	}
 	t.Cleanup(func() { empreintePIN = avant })
-	// Une adresse par tour : les limites d'essais n'entrent pas en jeu.
+	// One address per round: the attempt limits do not come into play.
 	source := ""
 	essai := func(identifiant, p string, quand time.Time) (agentproto.ModeTechnicien, cout) {
 		t.Helper()
@@ -165,7 +166,7 @@ func TestIdentifiantInconnuIndiscernable(t *testing.T) {
 		return mt, calculs[0]
 	}
 
-	// Essais espacés de plus que le ralentissement par identifiant.
+	// Attempts spaced by more than the per-identifier slowdown.
 	quand := t0
 	for i := range 4 {
 		source = fmt.Sprintf("192.168.1.%d", i+1)
@@ -184,17 +185,17 @@ func TestIdentifiantInconnuIndiscernable(t *testing.T) {
 	}
 }
 
-// essayer rend nil si l'essai a été mené (entrée ou refus), l'erreur
-// sinon.
+// essayer returns nil if the attempt was carried out (entry or refusal),
+// the error otherwise.
 func essayer(dossier, identifiant, p, source string, quand time.Time) (agentproto.ModeTechnicien, error) {
 	return EntrerTechnicien(dossier, identifiant, p, "web", source, quand)
 }
 
-// TestLimiteParIdentifiantEtSource : cinq échecs pour un identifiant
-// depuis une adresse bloquent ce couple, délai doublé à chaque nouvel
-// échec ; le même technicien depuis une autre adresse n'est que ralenti
-// (ralentiIdentifiant au plus), jamais bloqué ; un autre technicien n'est
-// pas gêné (F5, audit v1).
+// TestLimiteParIdentifiantEtSource: five failures for an identifier from
+// an address lock that pair, delay doubled at each new failure; the same
+// technician from another address is only slowed down
+// (ralentiIdentifiant at most), never locked; another technician is not
+// hindered (F5, v1 audit).
 func TestLimiteParIdentifiantEtSource(t *testing.T) {
 	dossier := dossierTechniciens(t)
 	const a, b = "192.168.1.50", "192.168.1.60"
@@ -208,7 +209,7 @@ func TestLimiteParIdentifiantEtSource(t *testing.T) {
 	if _, err := essayer(dossier, "lea", pinLea, a, quand.Add(time.Second)); !errors.Is(err, ErrTropDEssais) {
 		t.Fatalf("couple non bloqué : %v", err)
 	}
-	// Depuis b : ralentie, jamais plus de ralentiIdentifiant.
+	// From b: slowed down, never more than ralentiIdentifiant.
 	if _, err := essayer(dossier, "lea", pinLea, b, quand.Add(time.Second)); !errors.Is(err, ErrTropDEssais) {
 		t.Fatalf("identifiant non ralenti : %v", err)
 	}
@@ -218,7 +219,7 @@ func TestLimiteParIdentifiantEtSource(t *testing.T) {
 	if mt, err := essayer(dossier, "marc", pinMarc, a, quand.Add(time.Second)); err != nil || mt.Action != "entree" {
 		t.Fatalf("Marc depuis a : %+v %v", mt, err)
 	}
-	// Couple (lea, a) : 30 s, puis doublé à chaque nouvel échec.
+	// Pair (lea, a): 30 s, then doubled at each new failure.
 	quand = quand.Add(ralentiIdentifiant + time.Second)
 	if mt, err := essayer(dossier, "lea", "000111", a, quand); err != nil || mt.Action != "refus" {
 		t.Fatalf("après 30 s : %+v %v", mt, err)
@@ -230,7 +231,7 @@ func TestLimiteParIdentifiantEtSource(t *testing.T) {
 	if mt, err := essayer(dossier, "lea", pinLea, a, quand); err != nil || mt.Action != "entree" {
 		t.Fatalf("après 60 s : %+v %v", mt, err)
 	}
-	// Le blocage d'un identifiant inconnu est le même : pas d'oracle.
+	// The lockout of an unknown identifier is the same: no oracle.
 	for i := range echecsAvantBlocage {
 		essayer(dossier, "zoe", "000111", b, quand.Add(time.Duration(i+1)*time.Second))
 	}
@@ -239,9 +240,9 @@ func TestLimiteParIdentifiantEtSource(t *testing.T) {
 	}
 }
 
-// TestReussiteNeRemetQueLeCouple : une entrée réussie n'efface que le
-// compteur de son couple, ni celui de l'adresse, ni celui de
-// l'identifiant : un compte connu ne rend pas d'essais contre les autres.
+// TestReussiteNeRemetQueLeCouple: a successful entry only clears its
+// pair's counter, neither the address's nor the identifier's: a known
+// account does not give back attempts against the others.
 func TestReussiteNeRemetQueLeCouple(t *testing.T) {
 	dossier := dossierTechniciens(t)
 	const a = "192.168.1.50"
@@ -259,7 +260,7 @@ func TestReussiteNeRemetQueLeCouple(t *testing.T) {
 	if _, err := essayer(dossier, "marc", pinMarc, a, quand.Add(3*time.Second)); !errors.Is(err, ErrTropDEssais) {
 		t.Fatalf("adresse remise à zéro par une réussite : %v", err)
 	}
-	// Identifiant : quatre échecs, une réussite, un échec : ralenti.
+	// Identifier: four failures, one success, one failure: slowed down.
 	dossier = dossierTechniciens(t)
 	for i := range echecsAvantBlocage - 1 {
 		essayer(dossier, "lea", "000111", fmt.Sprintf("10.1.0.%d", i+1), t0.Add(time.Duration(i)*time.Second))
@@ -273,8 +274,8 @@ func TestReussiteNeRemetQueLeCouple(t *testing.T) {
 	}
 }
 
-// TestLimiteParSource : une adresse qui essaie de nombreux identifiants
-// est bloquée, délai croissant, sans gêner une autre adresse.
+// TestLimiteParSource: an address that tries many identifiers is locked,
+// growing delay, without hindering another address.
 func TestLimiteParSource(t *testing.T) {
 	dossier := dossierTechniciens(t)
 	const a, b = "192.168.1.50", "192.168.1.60"
@@ -298,7 +299,7 @@ func TestLimiteParSource(t *testing.T) {
 	if _, err := essayer(dossier, "marc", pinMarc, a, quand.Add(blocageInitial+time.Second)); !errors.Is(err, ErrTropDEssais) {
 		t.Fatalf("blocage de la source non doublé : %v", err)
 	}
-	// Une adresse IPv6 compte par /64.
+	// An IPv6 address counts per /64.
 	dossier = dossierTechniciens(t)
 	for i := range echecsSource {
 		essayer(dossier, fmt.Sprintf("v%d", i), "000111", fmt.Sprintf("fd00::%x", i+1), t0.Add(time.Duration(i)*ralentiGlobal))
@@ -308,10 +309,10 @@ func TestLimiteParSource(t *testing.T) {
 	}
 }
 
-// TestPlafondGlobal : au-delà de echecsGlobal échecs dans la fenêtre,
-// toutes adresses, chaque essai attend ralentiGlobal après le dernier
-// échec, même d'une adresse jamais vue : le boîtier ralentit, il ne se
-// verrouille jamais. Un autre processus voit le même état.
+// TestPlafondGlobal: beyond echecsGlobal failures within the window, all
+// addresses, each attempt waits ralentiGlobal after the last failure,
+// even from an address never seen: the box slows down, it never locks
+// itself. Another process sees the same state.
 func TestPlafondGlobal(t *testing.T) {
 	dossier := dossierTechniciens(t)
 	remplacerEmpreinte(t)
@@ -330,12 +331,12 @@ func TestPlafondGlobal(t *testing.T) {
 	}
 }
 
-// TestPlafondParIdentifiant : un attaquant qui change d'adresse à chaque
-// essai, une heure durant, ne mène pas plus de echecsAvantBlocage +
-// 1 h / ralentiIdentifiant essais contre un identifiant : 5 + 60 = 65 par
-// heure, soit plus de 7 000 h (environ 10 mois) pour couvrir la moitié
-// des 10⁶ PIN à 6 chiffres. Le technicien légitime, d'une autre adresse,
-// n'attend jamais plus de ralentiIdentifiant.
+// TestPlafondParIdentifiant: an attacker who changes address at each
+// attempt, for an hour, makes no more than echecsAvantBlocage + 1 h /
+// ralentiIdentifiant attempts against an identifier: 5 + 60 = 65 per
+// hour, i.e. more than 7,000 h (about 10 months) to cover half of the
+// 10⁶ 6-digit PINs. The legitimate technician, from another address,
+// never waits more than ralentiIdentifiant.
 func TestPlafondParIdentifiant(t *testing.T) {
 	dossier := dossierTechniciens(t)
 	remplacerEmpreinte(t)
@@ -356,7 +357,7 @@ func TestPlafondParIdentifiant(t *testing.T) {
 	if menes > maxParHeure {
 		t.Fatalf("%d essais menés en une heure, %d au plus", menes, maxParHeure)
 	}
-	// Sous attaque : Léa entre en attendant au plus ralentiIdentifiant.
+	// Under attack: Léa gets in waiting at most ralentiIdentifiant.
 	fin := t0.Add(time.Hour)
 	ok := false
 	for d := time.Duration(0); d <= ralentiIdentifiant; d += time.Second {
@@ -370,9 +371,9 @@ func TestPlafondParIdentifiant(t *testing.T) {
 	}
 }
 
-// TestEvictionNeRendPasDEssais : une table pleine (adresses, couples)
-// n'oublie aucun compteur : une adresse bloquée le reste, et une adresse
-// nouvelle est ralentie comme au plafond global.
+// TestEvictionNeRendPasDEssais: a full table (addresses, pairs) forgets
+// no counter: a locked address stays locked, and a new address is slowed
+// down as at the global ceiling.
 func TestEvictionNeRendPasDEssais(t *testing.T) {
 	dossier := dossierTechniciens(t)
 	remplacerEmpreinte(t)
@@ -382,8 +383,8 @@ func TestEvictionNeRendPasDEssais(t *testing.T) {
 		quand = quand.Add(time.Second)
 		essayer(dossier, fmt.Sprintf("a%d", i), "000111", a, quand)
 	}
-	// L'attaquant remplit les tables depuis d'autres adresses, chacune
-	// au-delà de ralentiGlobal de la précédente.
+	// The attacker fills the tables from other addresses, each beyond
+	// ralentiGlobal of the previous one.
 	for i := range 3 * maxEntrees {
 		quand = quand.Add(ralentiGlobal)
 		essayer(dossier, fmt.Sprintf("r%d", i), "000111", fmt.Sprintf("10.2.%d.%d", i>>8, i&255), quand)
@@ -403,8 +404,8 @@ func TestEvictionNeRendPasDEssais(t *testing.T) {
 	}
 }
 
-// TestEssaisBornes : des milliers d'identifiants et d'adresses ne font
-// pas grossir pin_essais.json sans fin.
+// TestEssaisBornes: thousands of identifiers and addresses do not make
+// pin_essais.json grow without end.
 func TestEssaisBornes(t *testing.T) {
 	dossier := dossierTechniciens(t)
 	remplacerEmpreinte(t)
@@ -423,8 +424,8 @@ func TestEssaisBornes(t *testing.T) {
 	}
 }
 
-// entrerDansUnAutreProcessus relance le binaire de test sur
-// TestAideAutreProcessus et rend sa sortie.
+// entrerDansUnAutreProcessus reruns the test binary on
+// TestAideAutreProcessus and returns its output.
 func entrerDansUnAutreProcessus(t *testing.T, dossier, identifiant, p, source string, quand time.Time) string {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestAideAutreProcessus$")
@@ -454,18 +455,18 @@ func BenchmarkVerification(b *testing.B) {
 	}})
 	quand := t0
 	for b.Loop() {
-		quand = quand.Add(time.Hour) // hors des limites d'essais
+		quand = quand.Add(time.Hour) // outside the attempt limits
 		if _, err := EntrerTechnicien(dossier, "lea", pinLea, "local", "local", quand); err != nil {
 			b.Fatal(err)
 		}
 	}
 }
 
-// remplacerEmpreinte remplace le calcul argon2id par un calcul rapide.
+// remplacerEmpreinte replaces the argon2id computation with a fast one.
 func remplacerEmpreinte(t *testing.T) {
 	t.Helper()
 	avant := empreintePIN
-	vrais := map[string][]byte{} // PIN des techniciens et sel → empreinte
+	vrais := map[string][]byte{} // technicians' PIN and salt → hash
 	empreintePIN = func(p string, kdf pin.Parametres) ([]byte, error) {
 		if p != pinLea && p != pinMarc {
 			return []byte(p), nil
@@ -483,8 +484,8 @@ func remplacerEmpreinte(t *testing.T) {
 	t.Cleanup(func() { empreintePIN = avant })
 }
 
-// listeEnveloppee rend listeTest enveloppée par cle, comme l'envoie un hub
-// qui donne à chaque boîtier sa propre empreinte (E1 de l'audit v1).
+// listeEnveloppee returns listeTest wrapped by cle, as sent by a hub that
+// gives each box its own hash (E1 of the v1 audit).
 func listeEnveloppee(t *testing.T, cle []byte) agentproto.Techniciens {
 	t.Helper()
 	l := listeTest(t)
@@ -496,10 +497,9 @@ func listeEnveloppee(t *testing.T, cle []byte) agentproto.Techniciens {
 	return l
 }
 
-// TestPINEnveloppe : la clé du boîtier est gardée à part (pin_cle.bin,
-// 0600), jamais dans techniciens.json ; le bon PIN entre. Copié sur un
-// autre boîtier (autre clé) ou sans sa clé, techniciens.json ne fait
-// entrer personne.
+// TestPINEnveloppe: the box key is kept apart (pin_cle.bin, 0600), never
+// in techniciens.json; the right PIN gets in. Copied onto another box
+// (another key) or without its key, techniciens.json lets nobody in.
 func TestPINEnveloppe(t *testing.T) {
 	remplacerEmpreinte(t)
 	cleA, cleB := bytes.Repeat([]byte{1}, pin.TailleCleBoitier), bytes.Repeat([]byte{2}, pin.TailleCleBoitier)
@@ -529,7 +529,7 @@ func TestPINEnveloppe(t *testing.T) {
 	if mt, _ := essayer(a, "lea", pinMarc, "10.0.0.1", t0.Add(time.Second)); mt.Action != "refus" {
 		t.Fatalf("mauvais PIN : %+v", mt)
 	}
-	// Le fichier de A copié sur B, qui a sa propre clé.
+	// A's file copied onto B, which has its own key.
 	b := stocker(listeEnveloppee(t, cleB))
 	if err := os.WriteFile(filepath.Join(b, "techniciens.json"), brut, 0o600); err != nil {
 		t.Fatal(err)
@@ -537,27 +537,27 @@ func TestPINEnveloppe(t *testing.T) {
 	if mt, _ := essayer(b, "lea", pinLea, "10.0.0.1", t0); mt.Action != "refus" {
 		t.Fatalf("liste copiée sur un autre boîtier : %+v", mt)
 	}
-	// Sans clé : refus.
+	// Without a key: refusal.
 	if err := os.Rename(filepath.Join(a, "pin_cle.bin"), filepath.Join(a, "pin_cle.bin.mis-de-cote")); err != nil {
 		t.Fatal(err)
 	}
 	if mt, _ := essayer(a, "lea", pinLea, "10.0.0.2", t0.Add(time.Hour)); mt.Action != "refus" {
 		t.Fatalf("sans clé : %+v", mt)
 	}
-	// Liste d'un hub 0.7 (sans clé) : vérifiée comme avant.
+	// List from a 0.7 hub (without a key): checked as before.
 	c := stocker(listeTest(t))
 	if mt, err := essayer(c, "lea", pinLea, "10.0.0.1", t0); err != nil || mt.Action != "entree" {
 		t.Fatalf("liste sans enveloppe : %+v %v", mt, err)
 	}
 }
 
-// TestAdresseConnueSousAttaque (recette v1 : 597 essais en 10 min depuis
-// 41 adresses) : une adresse qui a déjà réussi une entrée avec cet
-// identifiant garde son propre budget hors du compteur par identifiant et
-// du plafond global ; Léa y entre pendant l'attaque. Ses échecs comptent
-// toujours contre l'identifiant (pas de budget rendu), et le couple reste
-// bloqué après echecsAvantBlocage échecs. L'attaquant ne mène pas plus
-// d'essais qu'avant.
+// TestAdresseConnueSousAttaque (v1 acceptance test: 597 attempts in 10
+// min from 41 addresses): an address that has already succeeded in an
+// entry with this identifier keeps its own budget outside the
+// per-identifier counter and the global ceiling; Léa gets in during the
+// attack. Its failures still count against the identifier (no budget
+// given back), and the pair stays locked after echecsAvantBlocage
+// failures. The attacker makes no more attempts than before.
 func TestAdresseConnueSousAttaque(t *testing.T) {
 	dossier := dossierTechniciens(t)
 	remplacerEmpreinte(t)
@@ -586,16 +586,16 @@ func TestAdresseConnueSousAttaque(t *testing.T) {
 	if mt, err := essayer(dossier, "lea", pinLea, connue, pendant); err != nil || mt.Action != "entree" {
 		t.Fatalf("adresse connue sous attaque : %+v %v", mt, err)
 	}
-	// Adresse jamais vue : ralentie comme avant.
+	// Address never seen: slowed down as before.
 	if _, err := essayer(dossier, "lea", pinLea, "192.168.9.10", pendant); !errors.Is(err, ErrTropDEssais) {
 		t.Fatalf("adresse nouvelle sous attaque : %v", err)
 	}
-	// Connue pour Léa, pas pour Marc.
+	// Known for Léa, not for Marc.
 	if _, err := essayer(dossier, "marc", "000111", connue, pendant); err != nil {
 		t.Fatalf("marc : %v", err)
 	}
-	// Depuis l'adresse connue, un attaquant (même NAT) n'a que le budget
-	// du couple, et ses échecs comptent contre l'identifiant.
+	// From the known address, an attacker (same NAT) only has the pair's
+	// budget, and its failures count against the identifier.
 	e0, _ := lireEssais(dossier)
 	avant := e0.ParIdentifiant["lea"].Echecs
 	quand := pendant

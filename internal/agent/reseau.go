@@ -20,10 +20,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// InterfaceVoisins est l'interface où sont écoutés CDP et LLDP.
+// InterfaceVoisins is the interface where CDP and LLDP are listened to.
 const InterfaceVoisins = "eth0"
 
-// voisins rend les voisins CDP et LLDP vus sur eth0 ; remplacé en test.
+// voisins returns the CDP and LLDP neighbours seen on eth0; replaced in
+// tests.
 var voisins = voisinsEth0
 
 var (
@@ -31,16 +32,16 @@ var (
 	demarrerEcoute sync.Once
 )
 
-// voisinsEth0 démarre l'écoute d'eth0 au premier appel (le service lit
-// l'état dès son lancement) et rend les voisins en cours.
+// voisinsEth0 starts listening on eth0 on the first call (the service
+// reads the state as soon as it starts) and returns the current
+// neighbours.
 func voisinsEth0() []agentproto.Voisin {
 	demarrerEcoute.Do(func() { go ecouterEth0() })
 	return ecouteEth0.Voisins()
 }
 
-// ecouterEth0 écoute tant que l'agent tourne ; eth0 absente ou socket
-// refusée (pas de CAP_NET_RAW) : nouvel essai toutes les 30 s, une seule
-// ligne au journal.
+// ecouterEth0 listens as long as the agent runs; eth0 absent or socket
+// refused (no CAP_NET_RAW): new attempt every 30 s, a single journal line.
 func ecouterEth0() {
 	var signale string
 	for {
@@ -53,9 +54,9 @@ func ecouterEth0() {
 	}
 }
 
-// InterfaceTunnel dit si nom est un tunnel : relais0 vers le hub, wg*
-// d'administration, tun*, tap*. Ses adresses ne sont jamais celles du
-// réseau client.
+// InterfaceTunnel says whether nom is a tunnel: relais0 to the hub,
+// administration wg*, tun*, tap*. Its addresses are never those of the
+// client network.
 func InterfaceTunnel(nom string) bool {
 	if nom == NomInterface {
 		return true
@@ -68,18 +69,19 @@ func InterfaceTunnel(nom string) bool {
 	return false
 }
 
-// InterfaceGestion dit si nom porte le Wi‑Fi de gestion (point d'accès
-// partagé, 10.42.0.1) : ses adresses ne sont pas celles du réseau client.
+// InterfaceGestion says whether nom carries the management Wi‑Fi (shared
+// access point, 10.42.0.1): its addresses are not those of the client
+// network.
 func InterfaceGestion(nom string) bool { return nom == nm.InterfaceWifi }
 
-// Interface est une interface réseau et ses adresses.
+// Interface is a network interface and its addresses.
 type Interface struct {
 	Nom      string
 	Flags    net.Flags
 	Adresses []net.Addr
 }
 
-// InterfacesSysteme lit les interfaces du système.
+// InterfacesSysteme reads the system's interfaces.
 func InterfacesSysteme() ([]Interface, error) {
 	ifs, err := net.Interfaces()
 	if err != nil {
@@ -96,8 +98,8 @@ func InterfacesSysteme() ([]Interface, error) {
 	return out, nil
 }
 
-// ProfilNmcli rend la sortie de nmcli (connexions actives) ; erreur si
-// nmcli n'est pas installé.
+// ProfilNmcli returns nmcli's output (active connections); error if nmcli
+// is not installed.
 func ProfilNmcli() (string, error) {
 	chemin, err := exec.LookPath("nmcli")
 	if err != nil {
@@ -109,10 +111,11 @@ func ProfilNmcli() (string, error) {
 	return string(out), err
 }
 
-// LireReseau décrit le réseau du boîtier : adresses IPv4 des interfaces
-// actives hors boucle locale, tunnels et Wi‑Fi de gestion, interfaces (type lu sous sys/class/net),
-// passerelle par défaut lue dans proc/net/route, profil NetworkManager
-// actif hors relais-wifi, voisins CDP et LLDP.
+// LireReseau describes the box's network: IPv4 addresses of the active
+// interfaces except loopback, tunnels and management Wi‑Fi, interfaces
+// (type read under sys/class/net), default gateway read from
+// proc/net/route, active NetworkManager profile other than relais-wifi,
+// CDP and LLDP neighbours.
 func LireReseau(racine string, ifaces func() ([]Interface, error), nmcli func() (string, error)) agentproto.Reseau {
 	r := agentproto.Reseau{Adresses: []string{}}
 	if lst, err := ifaces(); err == nil {
@@ -150,8 +153,9 @@ func LireReseau(racine string, ifaces func() ([]Interface, error), nmcli func() 
 	return r
 }
 
-// interfaceReseau décrit i : type d'après sys/class/net/<nom> (DEVTYPE de
-// uevent, sinon type ARP 1 : ethernet), « up » si active avec un lien.
+// interfaceReseau describes i: type according to sys/class/net/<nom>
+// (DEVTYPE of uevent, otherwise ARP type 1: ethernet), "up" if active
+// with a link.
 func interfaceReseau(racine string, i Interface) agentproto.InterfaceReseau {
 	ir := agentproto.InterfaceReseau{Nom: i.Nom, Type: "autre", Etat: "down"}
 	if i.Flags&net.FlagUp != 0 && i.Flags&net.FlagRunning != 0 {
@@ -189,7 +193,7 @@ func interfaceReseau(racine string, i Interface) agentproto.InterfaceReseau {
 	return ir
 }
 
-// passerelle rend la passerelle de la route par défaut de plus petite métrique.
+// passerelle returns the gateway of the default route with the lowest metric.
 func passerelle(chemin string) string {
 	f, err := os.Open(chemin)
 	if err != nil {
@@ -202,7 +206,7 @@ func passerelle(chemin string) string {
 	)
 	meilleure, metrique := "", -1
 	sc := bufio.NewScanner(f)
-	sc.Scan() // en-tête
+	sc.Scan() // header
 	for sc.Scan() {
 		c := strings.Fields(sc.Text())
 		if len(c) < 7 || c[1] != "00000000" {

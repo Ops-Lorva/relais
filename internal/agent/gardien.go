@@ -16,24 +16,24 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// DelaiRetour : un profil activé sans lien ni passerelle joignable dans ce
-// délai cède la place au précédent.
+// DelaiRetour: a profile activated without a link or a reachable gateway
+// within this delay gives way to the previous one.
 const DelaiRetour = 90 * time.Second
 
-// Rythme du gardien.
+// Pace of the watchdog.
 const (
-	// pasGardien sépare deux vérifications d'un essai.
+	// pasGardien separates two checks of a trial.
 	pasGardien = 3 * time.Second
-	// delaiPrevu : au démarrage, temps laissé au hub pour répondre avant
-	// d'activer le profil prévu.
+	// delaiPrevu: at startup, time left to the hub to answer before
+	// activating the planned profile.
 	delaiPrevu = 60 * time.Second
 )
 
-// fichierEssai garde l'essai en cours ; écrit avant tout changement, il
-// survit à une coupure de courant.
+// fichierEssai keeps the trial in progress; written before any change, it
+// survives a power cut.
 const fichierEssai = "profil_essai.json"
 
-// Raisons d'un retour (profil.etat).
+// Reasons for a rollback (profil.etat).
 const (
 	raisonPasDeLien   = "pas de lien"
 	raisonPasserelle  = "passerelle injoignable"
@@ -42,29 +42,29 @@ const (
 	raisonActivation  = "activation impossible"
 )
 
-// essai est un profil en cours d'essai. Fin non nulle : essai terminé (le
-// fichier est gardé, jamais supprimé).
+// essai is a profile being tried. Non-zero Fin: trial finished (the file
+// is kept, never deleted).
 type essai struct {
 	Nom          string `json:"nom"`
-	Precedent    string `json:"precedent"`    // profil confirmé avant, "" si aucun
+	Precedent    string `json:"precedent"`    // profile confirmed before, "" if none
 	Confirmation string `json:"confirmation"` // "" | "locale" | "hub"
-	Demande      int64  `json:"demande"`      // profil.activer du hub, 0 sinon
+	Demande      int64  `json:"demande"`      // the hub's profil.activer, 0 otherwise
 	Debut        int64  `json:"debut"`
 	Fin          int64  `json:"fin"`
-	// Connexions du profil essayé, et celles actives avant lui, à
-	// remonter en cas de retour.
+	// Connections of the profile tried, and those active before it, to bring
+	// back up in case of rollback.
 	Connexions []string `json:"connexions"`
 	Anciennes  []string `json:"anciennes"`
-	// Etrangeres : connexions hors relais-* actives avant l'essai sur les
-	// interfaces du profil (installateur, adresses fixes), remises telles
-	// quelles par leur UUID.
+	// Etrangeres: non-relais-* connections active before the trial on the
+	// profile's interfaces (installer, static addresses), restored as is by
+	// their UUID.
 	Etrangeres []etrangere `json:"etrangeres"`
-	// Repli : interface de la connexion DHCP de repli quand rien n'était
-	// actif avant.
+	// Repli: interface of the fallback DHCP connection when nothing was
+	// active before.
 	Repli string `json:"repli"`
 }
 
-// etrangere est une connexion hors relais-*, jamais modifiée.
+// etrangere is a non-relais-* connection, never modified.
 type etrangere struct {
 	Nom       string `json:"nom"`
 	UUID      string `json:"uuid"`
@@ -93,8 +93,9 @@ func ecrireEssai(dossier string, e *essai) error {
 	return agentclient.EcrireFichier(filepath.Join(dossier, fichierEssai), append(b, '\n'))
 }
 
-// verifier est un pas du gardien : il tranche l'essai en cours (succès,
-// confirmation par le hub, retour à 90 s) et lance le profil prévu.
+// verifier is a step of the watchdog: it settles the trial in progress
+// (success, confirmation by the hub, rollback at 90 s) and starts the
+// planned profile.
 func (p *Profils) verifier(ctx context.Context) {
 	p.faire(func() error {
 		p.verifierEssai(ctx)
@@ -128,9 +129,9 @@ func (p *Profils) verifierEssai(ctx context.Context) {
 	}
 }
 
-// tester dit pourquoi le profil nom ne marche pas : lien de l'interface de
-// la passerelle puis passerelle (ping ou ARP) ; sans passerelle, un lien
-// sur une interface du profil. "" s'il marche.
+// tester says why profile nom does not work: link of the gateway's
+// interface then gateway (ping or ARP); without a gateway, a link on an
+// interface of the profile. "" if it works.
 func (p *Profils) tester(ctx context.Context, nom string) string {
 	pr, ok := p.profil(nom)
 	if !ok {
@@ -159,8 +160,8 @@ func (p *Profils) tester(ctx context.Context, nom string) string {
 	return raisonPasDeLien
 }
 
-// reussir confirme l'essai : le nouveau profil monte au démarrage,
-// l'ancien plus.
+// reussir confirms the trial: the new profile comes up at boot, the old
+// one no longer.
 func (p *Profils) reussir(ctx context.Context) {
 	e := p.essai
 	e.Fin = p.maintenant().Unix()
@@ -179,9 +180,9 @@ func (p *Profils) reussir(ctx context.Context) {
 	p.changerEtat(agentproto.ProfilEtat{Nom: e.Nom, Etat: "actif", Depuis: e.Fin, Precedent: e.Precedent})
 }
 
-// revenir remonte les connexions d'avant l'essai, relais-* et étrangères,
-// ou la connexion DHCP de repli s'il n'y en avait pas, et défait celles de
-// l'essai.
+// revenir brings back up the connections from before the trial, relais-*
+// and foreign, or the fallback DHCP connection if there were none, and
+// undoes those of the trial.
 func (p *Profils) revenir(ctx context.Context, raison string) {
 	e := p.essai
 	e.Fin = p.maintenant().Unix()
@@ -219,8 +220,8 @@ func (p *Profils) revenir(ctx context.Context, raison string) {
 	p.changerEtat(etat)
 }
 
-// verifierPrevu active le profil prévu une fois, au premier démarrage
-// sans hub ni profil confirmé, passé delaiPrevu.
+// verifierPrevu activates the planned profile once, at the first boot
+// without hub or confirmed profile, after delaiPrevu.
 func (p *Profils) verifierPrevu(ctx context.Context) {
 	if p.debut.IsZero() || p.etat.PrevuFait || p.etat.Prevu == "" || p.etat.Actif != "" || p.essai.enCours() ||
 		p.connexions > 0 || p.maintenant().Before(p.debut.Add(delaiPrevu)) {
@@ -231,7 +232,7 @@ func (p *Profils) verifierPrevu(ctx context.Context) {
 	p.journaliser("profils", p.sauver())
 }
 
-// reprendre traite, au démarrage, un essai interrompu comme un échec.
+// reprendre treats, at startup, an interrupted trial as a failure.
 func (p *Profils) reprendre(ctx context.Context) {
 	p.faire(func() error {
 		p.debut = p.maintenant()

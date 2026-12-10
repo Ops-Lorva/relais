@@ -9,8 +9,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// lienVersCible pose dir/nom en lien symbolique vers un fichier hors du
-// dossier d'état, de contenu valide pour nom, et rend son chemin.
+// lienVersCible sets dir/nom as a symbolic link to a file outside the
+// state folder, with valid content for nom, and returns its path.
 func lienVersCible(t *testing.T, dir, nom, contenu string) string {
 	t.Helper()
 	cible := filepath.Join(t.TempDir(), "cible")
@@ -30,7 +30,7 @@ func cibleIntacte(t *testing.T, cible, contenu string) {
 	}
 }
 
-// Un lien symbolique à la place d'un fichier d'état est refusé, jamais suivi.
+// A symbolic link in place of a state file is refused, never followed.
 func TestLiensSymboliquesRefuses(t *testing.T) {
 	m, _ := agentproto.Nouveau(agentproto.TTechnicien, agentproto.ModeTechnicien{Action: "refus"})
 	for _, c := range []struct {

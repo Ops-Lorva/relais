@@ -9,9 +9,9 @@ import (
 	"time"
 )
 
-// repondreTexte fait répondre la console du PTY par texte à chaque retour
-// chariot, d'une sonde à l'autre : entre deux, l'esclave fermé, le maître
-// rend EIO.
+// repondreTexte makes the PTY's console answer with texte at each
+// carriage return, from one probe to the next: in between, with the
+// slave closed, the master returns EIO.
 func repondreTexte(t *testing.T, maitre *os.File, texte string) {
 	t.Helper()
 	go func() {
@@ -32,10 +32,10 @@ func repondreTexte(t *testing.T, maitre *os.File, texte string) {
 	}()
 }
 
-// TestSondeLitLeNom : la sonde rend le texte reçu à la vitesse retenue ;
-// le nom lu sur l'invite n'est remonté qu'une fois lu par deux sondes de
-// suite (une invite qui défile pendant un redémarrage ne donne pas de nom
-// passager), et son arrivée est un changement à signaler.
+// TestSondeLitLeNom: the probe returns the text received at the selected
+// speed; the name read from the prompt is only reported once read by two
+// probes in a row (a prompt scrolling by during a reboot does not give a
+// transient name), and its arrival is a change to signal.
 func TestSondeLitLeNom(t *testing.T) {
 	ouvrir, _ := essaisVitesse(t, 115200)
 	v, texte, ok := trouverVitesse(ouvrir, func() bool { return true }, 0)
@@ -61,8 +61,8 @@ func TestSondeLitLeNom(t *testing.T) {
 	}
 }
 
-// TestSondeSansNomDerriereMotDePasse : une console qui demande un mot de
-// passe répond, mais ne donne aucun nom.
+// TestSondeSansNomDerriereMotDePasse: a console that asks for a password
+// answers, but gives no name.
 func TestSondeSansNomDerriereMotDePasse(t *testing.T) {
 	remplacerAttente(t)
 	f, maitre, _ := banc(t)

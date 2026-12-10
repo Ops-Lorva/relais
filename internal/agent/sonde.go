@@ -5,24 +5,24 @@ import (
 	"time"
 )
 
-// vitessesEssayees : ordre des essais quand la vitesse n'est pas connue.
+// vitessesEssayees: order of the attempts when the speed is not known.
 var vitessesEssayees = []int{9600, 115200, 19200, 38400, 57600}
 
-// attenteVitesse : écoute après le retour chariot, à chaque vitesse.
+// attenteVitesse: listening after the carriage return, at each speed.
 var attenteVitesse = 1500 * time.Millisecond
 
-// TrouverVitesse cherche la vitesse d'une console : un retour chariot à
-// chaque vitesse (la vitesse connue d'abord, puis 9600, 115200, 19200,
-// 38400, 57600), jusqu'à une réponse imprimable. ouvrir ouvre le port à
-// une vitesse ; libre est consulté avant chaque essai et arrête tout dès
-// que quelqu'un est en session. Rend faux si rien n'a répondu lisiblement.
+// TrouverVitesse looks for a console's speed: a carriage return at each
+// speed (the known speed first, then 9600, 115200, 19200, 38400, 57600),
+// until a printable response. ouvrir opens the port at a speed; libre is
+// consulted before each attempt and stops everything as soon as someone
+// is in a session. Returns false if nothing answered readably.
 func TrouverVitesse(ouvrir func(vitesse int) (io.ReadWriteCloser, error), libre func() bool, connue int) (int, bool) {
 	v, _, ok := trouverVitesse(ouvrir, libre, connue)
 	return v, ok
 }
 
-// trouverVitesse est TrouverVitesse, qui rend aussi le texte reçu à la
-// vitesse retenue (4 Kio au plus) : la sonde y lit l'invite.
+// trouverVitesse is TrouverVitesse, which also returns the text received
+// at the selected speed (4 KiB at most): the probe reads the prompt in it.
 func trouverVitesse(ouvrir func(vitesse int) (io.ReadWriteCloser, error), libre func() bool, connue int) (int, []byte, bool) {
 	ordre := vitessesEssayees
 	if connue != 0 {
@@ -50,7 +50,8 @@ func trouverVitesse(ouvrir func(vitesse int) (io.ReadWriteCloser, error), libre 
 	return 0, nil, false
 }
 
-// ecouter écrit "\r" et rend ce qui revient pendant attente (4 Kio au plus).
+// ecouter writes "\r" and returns what comes back during attente (4 KiB
+// at most).
 func ecouter(rw io.ReadWriter, attente time.Duration) []byte {
 	if _, err := rw.Write([]byte("\r")); err != nil {
 		return nil
@@ -93,7 +94,7 @@ func ecouter(rw io.ReadWriter, attente time.Duration) []byte {
 			}
 			recu = append(recu, m...)
 		case <-fin:
-			// La lecture en cours se termine à la fermeture du port.
+			// The read in progress ends when the port is closed.
 			go func() {
 				for range morceaux {
 				}
@@ -108,9 +109,9 @@ func ecouter(rw io.ReadWriter, attente time.Duration) []byte {
 	return recu
 }
 
-// Imprimable dit si une réponse est du texte : au moins un caractère
-// visible, et au moins neuf octets sur dix en ASCII imprimable ou blanc.
-// À la mauvaise vitesse, une console rend surtout des octets incohérents.
+// Imprimable says whether a response is text: at least one visible
+// character, and at least nine bytes out of ten printable ASCII or
+// whitespace. At the wrong speed, a console mostly returns garbage bytes.
 func Imprimable(b []byte) bool {
 	visibles, lisibles := 0, 0
 	for _, c := range b {
