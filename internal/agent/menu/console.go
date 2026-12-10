@@ -9,8 +9,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// Actions des échappements de la console, comme ceux de ssh : en début
-// de ligne, ~. quitte, ~b envoie un Break, ~m prend la main, ~~ envoie ~.
+// Actions of the console's escapes, like ssh's: at the start of a line,
+// ~. quits, ~b sends a Break, ~m takes control, ~~ sends ~.
 const (
 	actionAucune = iota
 	actionSortir
@@ -18,14 +18,14 @@ const (
 	actionMain
 )
 
-// echappement repère les échappements dans ce que tape le technicien.
+// echappement spots the escapes in what the technician types.
 type echappement struct {
-	debutLigne bool // le dernier octet transmis termine une ligne
-	tilde      bool // un ~ en début de ligne attend sa commande
+	debutLigne bool // the last byte transmitted ends a line
+	tilde      bool // a ~ at the start of a line waits for its command
 }
 
-// octet traite un octet tapé : rend ce qu'il faut transmettre à la
-// console et l'action demandée.
+// octet handles a typed byte: returns what to transmit to the console and
+// the requested action.
 func (e *echappement) octet(b byte) ([]byte, int) {
 	if e.tilde {
 		e.tilde = false
@@ -51,7 +51,7 @@ func (e *echappement) octet(b byte) ([]byte, int) {
 	return []byte{b}, actionAucune
 }
 
-// console choisit un port et y entre, jusqu'à ~.
+// console picks a port and enters it, until ~.
 func (m *menu) console() {
 	ports := m.svc.Etat().Ports
 	titre := i18n.T(m.langue, "menu.console")
@@ -96,8 +96,9 @@ func (m *menu) console() {
 	m.e.ecrire(ansiEcranMenu)
 }
 
-// relier copie la console vers l'écran et le clavier vers la console,
-// échappements traités, jusqu'à ~., la fin de la console ou de l'entrée.
+// relier copies the console to the screen and the keyboard to the
+// console, escapes handled, until ~., the end of the console or of the
+// input.
 func (m *menu) relier(term local.Terminal) {
 	var fini sync.WaitGroup
 	fini.Add(1)
@@ -124,7 +125,7 @@ func (m *menu) relier(term local.Terminal) {
 				m.l.recevoir(x)
 				continue
 			case <-m.l.redim:
-				// Terminal redimensionné : la console suit.
+				// Terminal resized: the console follows.
 				term.Taille(m.taille())
 				continue
 			}
@@ -139,7 +140,7 @@ func (m *menu) relier(term local.Terminal) {
 			if action == actionAucune {
 				continue
 			}
-			// Ce qui précède l'échappement part d'abord.
+			// What precedes the escape goes first.
 			if len(envoi) > 0 {
 				term.Write(envoi)
 				envoi = nil

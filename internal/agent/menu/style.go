@@ -6,12 +6,12 @@ import (
 	"unicode/utf8"
 )
 
-// Charte du hub dans le terminal : couleurs du thème sombre de relais.css
-// (ruban jaune, accent bleu, voyants), en 24 bits, 256 ou 16 couleurs
-// selon le terminal, ou sans couleur (NO_COLOR, TERM=dumb). Le fond du
-// terminal n'est jamais touché.
+// The hub's look in the terminal: colours of the dark theme of
+// relais.css (yellow ribbon, blue accent, status lights), in 24 bits, 256
+// or 16 colours depending on the terminal, or without colour (NO_COLOR,
+// TERM=dumb). The terminal's background is never touched.
 
-// ton est le rôle d'un texte à l'écran.
+// ton is the role of a text on the screen.
 type ton int
 
 const (
@@ -19,15 +19,15 @@ const (
 	tonOK
 	tonAttention
 	tonErreur
-	tonEteint // voyant gris : absent, non rattaché
+	tonEteint // grey light: absent, not attached
 	tonAccent
 	tonAttenue
 )
 
-// couleur est une couleur du hub et ses replis.
+// couleur is a hub colour and its fallbacks.
 type couleur struct {
 	r, g, b uint8
-	c16     int // code SGR de premier plan
+	c16     int // foreground SGR code
 }
 
 var couleurs = map[ton]couleur{
@@ -39,20 +39,20 @@ var couleurs = map[ton]couleur{
 	tonAttenue:   {0x93, 0xA3, 0xAE, 90},
 }
 
-// Ruban du hub : fond jaune, texte presque noir.
+// Hub ribbon: yellow background, almost black text.
 var (
-	rubanFond  = couleur{0xF4, 0xD2, 0x3C, 33} // fond : 43
+	rubanFond  = couleur{0xF4, 0xD2, 0x3C, 33} // background: 43
 	rubanTexte = couleur{0x11, 0x11, 0x11, 30}
 )
 
-// style est la façon d'écrire d'une session : profondeur de couleur (0
-// sans couleur, 16, 256 ou 24 bits) et jeu de caractères.
+// style is a session's way of writing: colour depth (0 without colour,
+// 16, 256 or 24 bits) and character set.
 type style struct {
 	couleurs int
 	utf8     bool
 }
 
-// styleDepuis lit l'environnement de la session SSH.
+// styleDepuis reads the environment of the SSH session.
 func styleDepuis(env func(string) string) style {
 	s := style{couleurs: 16}
 	switch terme := env("TERM"); {
@@ -63,7 +63,7 @@ func styleDepuis(env func(string) string) style {
 	case strings.Contains(terme, "256color"):
 		s.couleurs = 256
 	}
-	// La première variable définie décide, comme pour setlocale.
+	// The first variable set decides, as for setlocale.
 	for _, v := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
 		if l := strings.ToLower(env(v)); l != "" {
 			s.utf8 = strings.Contains(l, "utf-8") || strings.Contains(l, "utf8")
@@ -73,7 +73,7 @@ func styleDepuis(env func(string) string) style {
 	return s
 }
 
-// sgr rend la séquence d'une couleur, en fond ou en premier plan.
+// sgr returns the sequence of a colour, as background or foreground.
 func (s style) sgr(c couleur, fond bool) string {
 	switch s.couleurs {
 	case 24:
@@ -95,7 +95,7 @@ func (s style) sgr(c couleur, fond bool) string {
 	return ""
 }
 
-// teinte écrit texte dans la couleur de t ; tel quel sans couleur.
+// teinte writes texte in t's colour; as is without colour.
 func (s style) teinte(t ton, texte string) string {
 	c, ok := couleurs[t]
 	if !ok || s.couleurs == 0 || texte == "" {
@@ -104,8 +104,8 @@ func (s style) teinte(t ton, texte string) string {
 	return s.sgr(c, false) + texte + ansiNormal
 }
 
-// ruban écrit texte sur le ruban jaune du hub ; en vidéo inverse sans
-// couleur.
+// ruban writes texte on the hub's yellow ribbon; in reverse video without
+// colour.
 func (s style) ruban(texte string) string {
 	if s.couleurs == 0 {
 		return ansiInverse + texte + ansiNormal
@@ -113,10 +113,10 @@ func (s style) ruban(texte string) string {
 	return s.sgr(rubanFond, true) + s.sgr(rubanTexte, false) + texte + ansiNormal
 }
 
-// signes remplacent les pastilles sans couleur.
+// signes replace the dots without colour.
 var signes = map[ton]string{tonOK: "+", tonAttention: "!", tonErreur: "x", tonEteint: "-"}
 
-// pastille rend le voyant d'un état : un rond de couleur, ou un signe.
+// pastille returns the light of a state: a coloured dot, or a sign.
 func (s style) pastille(t ton) string {
 	if s.couleurs == 0 {
 		return signes[t]
@@ -124,14 +124,14 @@ func (s style) pastille(t ton) string {
 	return s.teinte(t, "●")
 }
 
-// ascii : équivalents d'un caractère des symboles de l'interface, hors
-// locale UTF-8.
+// ascii: one-character equivalents of the interface's symbols, outside a
+// UTF-8 locale.
 var ascii = strings.NewReplacer(
 	"●", "*", "▌", ">", "·", "-", "↑", "^", "↓", "v", "›", ">", "✓", "+", "✗", "x", "○", "o",
 	"•", "*", "—", "-", "–", "-", "…", ".", "▸", ">", "‑", "-", "→", ">", "«", "\"", "»", "\"",
 )
 
-// texte adapte s au jeu de caractères du terminal.
+// texte adapts s to the terminal's character set.
 func (s style) texte(t string) string {
 	if s.utf8 {
 		return t
@@ -139,8 +139,8 @@ func (s style) texte(t string) string {
 	return ascii.Replace(t)
 }
 
-// proche256 rend la couleur la plus proche de la palette xterm 256 (cube
-// 6×6×6 et gris).
+// proche256 returns the closest colour of the xterm 256 palette (6×6×6
+// cube and greys).
 func proche256(r, g, b uint8) int {
 	niveaux := [6]int{0, 95, 135, 175, 215, 255}
 	proche := func(v uint8) int {
@@ -173,8 +173,8 @@ func abs(n int) int {
 	return n
 }
 
-// visible rend le nombre de caractères affichés de s, séquences ANSI
-// exclues.
+// visible returns the number of displayed characters of s, ANSI sequences
+// excluded.
 func visible(s string) int {
 	n := 0
 	for i := 0; i < len(s); {
@@ -193,7 +193,8 @@ func visible(s string) int {
 	return n
 }
 
-// tronquer coupe un texte sans séquence ANSI à n caractères, « … » compris.
+// tronquer cuts a text without ANSI sequences to n characters, "…"
+// included.
 func tronquer(s string, n int) string {
 	if largeur(s) <= n {
 		return s
@@ -205,7 +206,7 @@ func tronquer(s string, n int) string {
 	return string(r[:n-1]) + "…"
 }
 
-// completer allonge s (texte affiché) d'espaces jusqu'à n caractères.
+// completer pads s (displayed text) with spaces up to n characters.
 func completer(s string, n int) string {
 	return s + strings.Repeat(" ", max(0, n-visible(s)))
 }

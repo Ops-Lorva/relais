@@ -17,9 +17,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
-// moteurFaux est un moteur de scripts de test : il note les demandes et,
-// au suivi, rejoue etapes puis lignes ; la lecture de la fin signale fini
-// (voir apresOutil).
+// moteurFaux is a test scripts engine: it records the requests and, when
+// followed, replays etapes then lignes; reading the end signals fini (see
+// apresOutil).
 type moteurFaux struct {
 	mu        sync.Mutex
 	liste     []scripts.Script
@@ -43,7 +43,7 @@ func (f *moteurFaux) Lister(bool) []scripts.Script { return f.liste }
 func (f *moteurFaux) Lancer(_ context.Context, d scripts.Demande) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	// Le menu efface les secrets une fois le lancement rendu : copie.
+	// The menu erases the secrets once the start has returned: copy.
 	d.Secrets = maps.Clone(d.Secrets)
 	f.demandes = append(f.demandes, d)
 	return "l-1", nil
@@ -134,17 +134,16 @@ func (f *moteurFaux) lances() []scripts.Demande {
 	return append([]scripts.Demande(nil), f.demandes...)
 }
 
-// TestFormulaireTexte : le formulaire du manifeste en texte ; listes
-// numérotées, saisie contrôlée champ par champ, adresse libre pour la
-// connexion ; la sortie et les étapes arrivent en direct, puis restent
-// jusqu'à exit.
+// TestFormulaireTexte: the manifest's form as text; numbered lists, input
+// checked field by field, free address for the connection; the output and
+// the steps arrive live, then stay until exit.
 func TestFormulaireTexte(t *testing.T) {
 	f, m := fauxScripts()
 	m.etapes = []agentproto.ExecutionEtat{{ID: "l-1", Etape: 1, Statut: "ok", Message: "VLAN 20 créé"}}
 	m.lignes = []string{"sw1(config)#vlan 20", "sw1(config-vlan)#name clients"}
 	m.fin = agentproto.ExecutionFin{ID: "l-1", Code: 0}
-	// Scripts, VLAN 5000 refusé puis 20, nom vide, mode trunk, connexion
-	// saisie, lancer ; après la fin : exit, retour, quitter.
+	// Scripts, VLAN 5000 refused then 20, empty name, trunk mode, connection
+	// typed, start; after the end: exit, back, quit.
 	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "215000\r20\r\r24192.0.2.9\r1", apres: "exit\rqq", fini: m.fini})
 	for _, s := range []string{"1 Ajouter un VLAN", "3 Script maison · local, non signé", "VLAN entre 1 et 4094",
 		"1 access", "2 trunk", "1 console1", "SSH 192.0.2.2 · sw-coeur", "Saisir une adresse",
@@ -168,14 +167,14 @@ func TestFormulaireTexte(t *testing.T) {
 	}
 }
 
-// TestSecretMasque : mot de passe d'un identifiant, enable et paramètre
-// mot_de_passe se saisissent sans écho ; ils partent dans les secrets,
-// jamais dans les paramètres ni à l'écran.
+// TestSecretMasque: a credential's password, enable and the mot_de_passe
+// parameter are typed without echo; they go into the secrets, never into
+// the parameters nor onto the screen.
 func TestSecretMasque(t *testing.T) {
 	f, m := fauxScripts()
 	m.fin = agentproto.ExecutionFin{ID: "l-1", Code: 1, DerniereErreur: "identifiant refusé par l'équipement"}
-	// Scripts, Récupérer la config : utilisateur, mot de passe, enable,
-	// clé ; console unique choisie seule ; « exécution seulement » ; lancer.
+	// Scripts, Récupérer la config: user, password, enable, key; single
+	// console chosen on its own; "execution only"; start.
 	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "22admin-sw\rPa55-tres-secret\rEn4ble-secret\rMdp-cle\r31",
 		apres: "q\rqq", fini: m.fini})
 	for _, s := range []string{"admin-sw", "••••", "Utilisateur", "Mot de passe", "Ranger le résultat dans",
@@ -203,13 +202,13 @@ func TestSecretMasque(t *testing.T) {
 	}
 }
 
-// TestDepotParSCP : un .zip copié par scp dans echange/ se dépose comme
-// script local depuis le menu ; l'aide documente scp et « relais-agent
-// script deposer ».
+// TestDepotParSCP: a .zip copied by scp into echange/ is uploaded as a
+// local script from the menu; the help documents scp and "relais-agent
+// script deposer".
 func TestDepotParSCP(t *testing.T) {
 	f, m := fauxScripts()
 	f.Contenus = map[string]map[string][]byte{"echange": {"maison.zip": []byte("PK-zip"), "notes.txt": []byte("x")}}
-	// Scripts, Aide (exit), Déposer, maison.zip, Entrée, retour, quitter.
+	// Scripts, Help (exit), Upload, maison.zip, Enter, back, quit.
 	ecran, _ := essai(t, f, "26exit\r51\rqq")
 	for _, s := range []string{"scp script.zip tech@192.0.2.3:echange/", "relais-agent script deposer echange/script.zip",
 		"1 maison.zip", "Script local déposé : maison 0.2"} {
@@ -228,12 +227,12 @@ func TestDepotParSCP(t *testing.T) {
 	}
 }
 
-// TestAccepterCleMenu : une clé en attente s'affiche avec son empreinte
-// SHA256 et s'accepte depuis le menu.
+// TestAccepterCleMenu: a pending key is displayed with its SHA256
+// fingerprint and is accepted from the menu.
 func TestAccepterCleMenu(t *testing.T) {
 	f, m := fauxScripts()
 	m.cles = []scripts.Cle{{ID: "a1b2c3d4e5f60718", Empreinte: "SHA256:q1w2e3r4t5y6u7i8o9p0", Recue: 1796227000}}
-	// Scripts, Clés en attente, la clé, Accepter, exit, retour, quitter.
+	// Scripts, Pending keys, the key, Accept, exit, back, quit.
 	ecran, _ := essai(t, f, "2611exit\rqq")
 	for _, s := range []string{"1 clé en attente", "6 Clés en attente", "SHA256:q1w2e3r4t5y6u7i8o9p0", "a1b2c3d4e5f60718", "Clé acceptée",
 		"sudo relais-agent maj accepter SHA256:q1w2e3r4t5y6u7i8o9p0"} {
@@ -246,8 +245,8 @@ func TestAccepterCleMenu(t *testing.T) {
 	}
 }
 
-// TestHistoriqueMenu : les dernières exécutions, et la sortie gardée de
-// l'une, jusqu'à exit.
+// TestHistoriqueMenu: the last executions, and the kept output of one,
+// until exit.
 func TestHistoriqueMenu(t *testing.T) {
 	f, m := fauxScripts()
 	m.hist = []agentproto.ExecutionLocale{{ID: "l-7", Slug: "vlan-ajout", Version: "1.0", Technicien: "jdupont", Code: 1, Debut: 1796227000,
@@ -260,7 +259,7 @@ func TestHistoriqueMenu(t *testing.T) {
 	}
 }
 
-// moteurLecteur est un faux moteur qui garde une lecture d'inventaire.
+// moteurLecteur is a fake engine that keeps an inventory read.
 type moteurLecteur struct {
 	*moteurFaux
 	lues map[string]scripts.Lecture
@@ -271,9 +270,9 @@ func (m *moteurLecteur) Lecture(connexion string) (scripts.Lecture, bool) {
 	return l, ok
 }
 
-// TestHorsLigneDerniereLectureMenu : le menu demande la connexion d'abord,
-// puis propose les interfaces (filtrées) et VLAN de la dernière lecture
-// d'inventaire gardée par le boîtier pour cette connexion, avec son heure.
+// TestHorsLigneDerniereLectureMenu: the menu asks for the connection
+// first, then offers the (filtered) interfaces and VLANs of the last
+// inventory read kept by the box for this connection, with its time.
 func TestHorsLigneDerniereLectureMenu(t *testing.T) {
 	f, fm := fauxScripts()
 	fm.liste = []scripts.Script{{Slug: "poe", Version: "1.0", Nom: "Couper le PoE", Public: "technicien",
@@ -285,8 +284,8 @@ func TestHorsLigneDerniereLectureMenu(t *testing.T) {
 		Interfaces: []formulaire.Interface{{Nom: "Gi1/0/1", Etat: "connected", PoE: "on", Description: "Caméra hall"}, {Nom: "Gi1/0/2", PoE: "off"}},
 		VLANs:      []formulaire.VLAN{{ID: 30, Nom: "Caméras"}}}}}
 	f.LesScripts = m
-	// Scripts, Couper le PoE, connexion console1, port Gi1/0/1, VLAN 30,
-	// lancer ; après la fin : exit, retour, quitter.
+	// Scripts, Couper le PoE, connection console1, port Gi1/0/1, VLAN 30,
+	// start; after the end: exit, back, quit.
 	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "211121", apres: "exit\rqq", fini: fm.fini})
 	for _, s := range []string{"Gi1/0/1 · Caméra hall · connected", "30 · Caméras", "04/12 09:30"} {
 		if !strings.Contains(ecran, s) {
@@ -302,9 +301,8 @@ func TestHorsLigneDerniereLectureMenu(t *testing.T) {
 	}
 }
 
-// TestInterfaceDuBoitierMenu : un paramètre « interface du boîtier » se
-// choisit dans la liste numérotée des interfaces du boîtier, « Toutes »
-// pour vide.
+// TestInterfaceDuBoitierMenu: a "box interface" parameter is chosen from
+// the numbered list of the box's interfaces, "Toutes" for empty.
 func TestInterfaceDuBoitierMenu(t *testing.T) {
 	f, m := fauxScripts()
 	f.EtatBoitier.Reseau.Interfaces = []agentproto.InterfaceReseau{{Nom: "eth0", Type: "ethernet", Etat: "up", Adresses: []string{"192.0.2.10/24"}}}
@@ -323,8 +321,8 @@ func TestInterfaceDuBoitierMenu(t *testing.T) {
 	}
 }
 
-// TestFinParDureeMaxMenu : un arrêt par duree_max se dit, sans la
-// dernière ligne du script tué (« Terminated »).
+// TestFinParDureeMaxMenu: a stop by duree_max is reported, without the
+// last line of the killed script ("Terminated").
 func TestFinParDureeMaxMenu(t *testing.T) {
 	m := &menu{langue: "fr"}
 	if l := m.lignesFin(agentproto.CodeDureeMax, "Terminated"); len(l) != 1 || l[0] != "Durée maximale dépassée." {

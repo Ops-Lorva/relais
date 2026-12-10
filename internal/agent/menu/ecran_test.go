@@ -27,7 +27,7 @@ func TestDecoderTouches(t *testing.T) {
 	}
 }
 
-// ouvrirPTY rend le maître et l'esclave d'un pseudo-terminal.
+// ouvrirPTY returns the master and the slave of a pseudo-terminal.
 func ouvrirPTY(t *testing.T) (*os.File, *os.File) {
 	t.Helper()
 	fd, err := unix.Open("/dev/ptmx", unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC, 0)
@@ -77,8 +77,8 @@ func TestMenuSurPseudoTerminal(t *testing.T) {
 		})
 		fini <- err
 	}()
-	// L'écran arrive, en espagnol ; une touche sans Entrée suffit (mode
-	// brut).
+	// The screen arrives, in Spanish; a key without Enter is enough (raw
+	// mode).
 	lire := bufio.NewReader(maitre)
 	attendre := func(s string) {
 		t.Helper()
@@ -104,7 +104,7 @@ func TestMenuSurPseudoTerminal(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("le menu ne rend pas la main")
 	}
-	// Le terminal retrouve son mode d'avant.
+	// The terminal gets its previous mode back.
 	tio, err := unix.IoctlGetTermios(int(esclave.Fd()), unix.TCGETS)
 	if err != nil || tio.Lflag&unix.ICANON == 0 || tio.Lflag&unix.ECHO == 0 {
 		t.Fatalf("mode brut laissé : %v", err)
@@ -128,8 +128,8 @@ func TestEcranTropPetit(t *testing.T) {
 	}
 }
 
-// TestEchapSeul : Échap seul, sans suite, vaut Annuler sans attendre la
-// touche suivante.
+// TestEchapSeul: Esc alone, with nothing after, means Annuler without
+// waiting for the next key.
 func TestEchapSeul(t *testing.T) {
 	lecture, ecriture := io.Pipe()
 	defer ecriture.Close()
@@ -145,7 +145,7 @@ func TestEchapSeul(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("Échap seul attend une autre touche")
 	}
-	// Une flèche arrivée d'un bloc reste une flèche.
+	// An arrow arriving in one block stays an arrow.
 	go io.WriteString(ecriture, "\x1b[A")
 	if got := l.touche(); got.Code != toucheHaut {
 		t.Fatalf("%+v", got)

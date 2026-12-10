@@ -10,7 +10,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Touches reconnues.
+// Recognised keys.
 const (
 	toucheInconnue = iota
 	toucheCaractere
@@ -20,33 +20,33 @@ const (
 	toucheDroite
 	toucheEntree
 	toucheEffacer
-	toucheAnnuler // Ctrl-C, Échap
-	toucheFin     // Ctrl-D, fin de l'entrée
-	toucheTaille  // terminal redimensionné (SIGWINCH) : redessiner
+	toucheAnnuler // Ctrl-C, Esc
+	toucheFin     // Ctrl-D, end of input
+	toucheTaille  // terminal resized (SIGWINCH): redraw
 )
 
-// Touche est une touche lue au clavier.
+// Touche is a key read from the keyboard.
 type Touche struct {
 	Code int
 	Rune rune // toucheCaractere
 }
 
-// morceau est le résultat d'une lecture de l'entrée.
+// morceau is the result of a read of the input.
 type morceau struct {
 	b   []byte
 	err error
 }
 
-// lecteur lit l'entrée à la demande : jamais plus d'une lecture en cours,
-// et aucune quand personne n'attend. Un shell lancé depuis le menu lit
-// donc seul le terminal.
+// lecteur reads the input on demand: never more than one read in
+// progress, and none when nobody is waiting. A shell started from the
+// menu therefore reads the terminal alone.
 type lecteur struct {
 	demandes  chan struct{}
 	morceaux  chan morceau
 	enAttente bool
 	reste     []byte
 	fin       bool
-	// redim signale un terminal redimensionné ; nil sans signal.
+	// redim signals a resized terminal; nil without a signal.
 	redim <-chan os.Signal
 }
 
@@ -62,8 +62,8 @@ func nouveauLecteur(r io.Reader) *lecteur {
 	return l
 }
 
-// demander lance une lecture s'il n'y en a pas en cours et rend le canal
-// où elle arrivera ; passer le résultat à recevoir.
+// demander starts a read if none is in progress and returns the channel
+// where it will arrive; pass the result to recevoir.
 func (l *lecteur) demander() <-chan morceau {
 	if !l.enAttente && !l.fin {
 		l.enAttente = true
@@ -80,7 +80,8 @@ func (l *lecteur) recevoir(m morceau) {
 	}
 }
 
-// octets rend ce qui est déjà lu, sinon attend une lecture ; nil à la fin.
+// octets returns what is already read, otherwise waits for a read; nil at
+// the end.
 func (l *lecteur) octets() []byte {
 	for len(l.reste) == 0 && !l.fin {
 		l.recevoir(<-l.demander())
@@ -90,12 +91,12 @@ func (l *lecteur) octets() []byte {
 	return b
 }
 
-// rendre remet devant l'entrée des octets non consommés.
+// rendre puts unconsumed bytes back in front of the input.
 func (l *lecteur) rendre(b []byte) {
 	l.reste = append(append([]byte(nil), b...), l.reste...)
 }
 
-// disponible rend une touche déjà lue, sans attendre.
+// disponible returns a key already read, without waiting.
 func (l *lecteur) disponible() (Touche, bool) {
 	for len(l.reste) > 0 {
 		t, n := decoder(l.reste, l.fin)
@@ -113,15 +114,15 @@ func (l *lecteur) disponible() (Touche, bool) {
 	return Touche{}, false
 }
 
-// touche attend la prochaine touche ; toucheTaille si le terminal change
-// de taille entre-temps.
+// touche waits for the next key; toucheTaille if the terminal changes
+// size in the meantime.
 func (l *lecteur) touche() Touche {
 	for {
 		if t, ok := l.disponible(); ok {
 			return t
 		}
-		// Début de séquence sans suite (Échap seul) : Annuler après un
-		// court délai plutôt qu'à la touche suivante.
+		// Start of a sequence with nothing after (Esc alone): Annuler after a
+		// short delay rather than at the next key.
 		var delai <-chan time.Time
 		if len(l.reste) > 0 && l.reste[0] == 0x1b {
 			delai = time.After(delaiEchap)
@@ -132,16 +133,16 @@ func (l *lecteur) touche() Touche {
 		case <-l.redim:
 			return Touche{Code: toucheTaille}
 		case <-delai:
-			l.reste = nil // la séquence incomplète entière
+			l.reste = nil // the whole incomplete sequence
 			return Touche{Code: toucheAnnuler}
 		}
 	}
 }
 
-// delaiEchap sépare Échap seul du début d'une séquence (flèche).
+// delaiEchap separates Esc alone from the start of a sequence (arrow).
 const delaiEchap = 100 * time.Millisecond
 
-// decoder lit une touche au début de b ; n = 0 s'il faut plus d'octets.
+// decoder reads a key at the start of b; n = 0 if more bytes are needed.
 func decoder(b []byte, fin bool) (Touche, int) {
 	if len(b) == 0 {
 		return Touche{}, 0
@@ -167,7 +168,7 @@ func decoder(b []byte, fin bool) (Touche, int) {
 		case 'D':
 			return Touche{Code: toucheGauche}, 3
 		}
-		// Autre séquence : ignorée jusqu'à son octet final.
+		// Other sequence: ignored up to its final byte.
 		for i := 2; i < len(b); i++ {
 			if b[i] >= 0x40 && b[i] <= 0x7e {
 				return Touche{}, i + 1
@@ -198,19 +199,19 @@ func decoder(b []byte, fin bool) (Touche, int) {
 	return Touche{Code: toucheCaractere, Rune: r}, n
 }
 
-// Séquences ANSI employées.
+// ANSI sequences used.
 const (
 	ansiEffacer     = "\x1b[H\x1b[2J"
 	ansiInverse     = "\x1b[7m"
 	ansiGras        = "\x1b[1m"
 	ansiNormal      = "\x1b[0m"
 	ansiLigne       = "\r\x1b[K"
-	ansiEcranMenu   = "\x1b[?1049h" // écran secondaire : le terminal est rendu intact
+	ansiEcranMenu   = "\x1b[?1049h" // alternate screen: the terminal is given back intact
 	ansiEcranNormal = "\x1b[?1049l"
 )
 
-// ecran écrit sur le terminal, en mode brut : chaque fin de ligne est
-// \r\n ; hors locale UTF-8, les symboles passent en ASCII.
+// ecran writes to the terminal, in raw mode: each line ending is \r\n;
+// outside a UTF-8 locale, the symbols switch to ASCII.
 type ecran struct {
 	w  io.Writer
 	st style
@@ -222,13 +223,13 @@ func (e *ecran) ligne(s string) {
 	e.ecrire(strings.ReplaceAll(s, "\n", "\r\n") + "\r\n")
 }
 
-// Tailles minimales du menu ; en dessous, le shell.
+// Minimum sizes of the menu; below them, the shell.
 const (
 	colonnesMin = 40
 	lignesMin   = 12
 )
 
-// tailleTerminal rend la taille du terminal ; erreur si fd n'en est pas un.
+// tailleTerminal returns the terminal's size; error if fd is not one.
 func tailleTerminal(fd int) (cols, lignes int, err error) {
 	ws, err := unix.IoctlGetWinsize(fd, unix.TIOCGWINSZ)
 	if err != nil {
@@ -237,8 +238,8 @@ func tailleTerminal(fd int) (cols, lignes int, err error) {
 	return int(ws.Col), int(ws.Row), nil
 }
 
-// modeBrut passe le terminal en mode brut (touche par touche, sans écho
-// ni signaux) et rend de quoi le restaurer.
+// modeBrut switches the terminal to raw mode (key by key, without echo or
+// signals) and returns what restores it.
 func modeBrut(fd int) (func(), error) {
 	avant, err := unix.IoctlGetTermios(fd, unix.TCGETS)
 	if err != nil {

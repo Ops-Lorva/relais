@@ -15,7 +15,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// essaiStyle joue touches dans un terminal de taille et de style donnés.
+// essaiStyle plays touches in a terminal of the given size and style.
 func essaiStyle(t *testing.T, f *local.Faux, touches string, cols, lignes int, st style) string {
 	t.Helper()
 	var sortie bytes.Buffer
@@ -32,13 +32,13 @@ func essaiStyle(t *testing.T, f *local.Faux, touches string, cols, lignes int, s
 
 var sequenceANSI = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
 
-// pages découpe la sortie en écrans (un par effacement) sans séquences.
+// pages splits the output into screens (one per clear) without sequences.
 func pages(sortie string) [][]string {
 	var p [][]string
 	for _, e := range strings.Split(sortie, ansiEffacer)[1:] {
 		var l []string
 		for _, x := range strings.Split(strings.TrimSuffix(sequenceANSI.ReplaceAllString(e, ""), "\r\n"), "\r\n") {
-			// \r ramène en début de ligne : seul le dernier tracé reste.
+			// \r goes back to the start of the line: only the last drawing remains.
 			l = append(l, x[strings.LastIndex(x, "\r")+1:])
 		}
 		p = append(p, l)
@@ -46,8 +46,8 @@ func pages(sortie string) [][]string {
 	return p
 }
 
-// TestMenuPrincipalCharte : en-tête au nom du boîtier et version, trois
-// lignes d'état, entrées groupées et repères, pied de page.
+// TestMenuPrincipalCharte: header with the box's name and version, three
+// status lines, grouped entries and markers, footer.
 func TestMenuPrincipalCharte(t *testing.T) {
 	f := faux()
 	f.EtatBoitier.Ports[0].Repond = true
@@ -75,7 +75,7 @@ func TestMenuPrincipalCharte(t *testing.T) {
 			t.Errorf("%q absent :\n%s", s, ecran)
 		}
 	}
-	// L'ordre des groupes et des entrées.
+	// The order of the groups and entries.
 	ordre := []string{"Équipement", "1 Console", "2 Scripts", "3 Fichiers", "4 Profils", "5 Scan", "6 Capture", "Boîtier", "7 Hub", "8 Shell", "q quitter"}
 	for i := 1; i < len(ordre); i++ {
 		if strings.Index(ecran, ordre[i-1]) > strings.Index(ecran, ordre[i]) {
@@ -84,7 +84,7 @@ func TestMenuPrincipalCharte(t *testing.T) {
 	}
 }
 
-// TestLignesEtat : mêmes mots et mêmes seuils que la page locale.
+// TestLignesEtat: same words and same thresholds as the local page.
 func TestLignesEtat(t *testing.T) {
 	cas := []struct {
 		nom     string
@@ -119,8 +119,8 @@ func TestLignesEtat(t *testing.T) {
 	}
 }
 
-// TestCouleursMenu : pastilles aux couleurs du hub, ligne choisie en
-// accent (barre et texte), sans pavé inverse, fond du terminal intact.
+// TestCouleursMenu: dots in the hub's colours, chosen line in accent (bar
+// and text), without an inverse block, terminal background intact.
 func TestCouleursMenu(t *testing.T) {
 	f := faux()
 	f.EtatProfil = agentproto.ProfilEtat{Nom: "atelier", Etat: "essai"}
@@ -134,14 +134,14 @@ func TestCouleursMenu(t *testing.T) {
 	if strings.Contains(sortie, ansiInverse) {
 		t.Errorf("vidéo inverse en couleur :\n%q", sortie)
 	}
-	// Seul le ruban porte un fond.
+	// Only the ribbon carries a background.
 	if n := strings.Count(sortie, "\x1b[48;"); n != 1 {
 		t.Errorf("%d fonds colorés, 1 attendu (ruban)", n)
 	}
 }
 
-// TestMenuSansCouleur : NO_COLOR ; aucune couleur, sélection en vidéo
-// inverse comme avant, pastilles en signes.
+// TestMenuSansCouleur: NO_COLOR; no colour, selection in reverse video as
+// before, dots as signs.
 func TestMenuSansCouleur(t *testing.T) {
 	sortie := essaiStyle(t, faux(), "q", 80, 24, styleDepuis(envDe(map[string]string{"TERM": "xterm-256color", "NO_COLOR": "1", "LANG": "fr_FR.UTF-8"})))
 	if regexp.MustCompile(`\x1b\[(3|4|9)[0-9;]*m`).MatchString(sortie) {
@@ -154,8 +154,7 @@ func TestMenuSansCouleur(t *testing.T) {
 	}
 }
 
-// TestMenuASCII : locale non UTF-8 ; aucun symbole hors ASCII ajouté
-// par le menu.
+// TestMenuASCII: non-UTF-8 locale; no non-ASCII symbol added by the menu.
 func TestMenuASCII(t *testing.T) {
 	sortie := essaiStyle(t, faux(), "\x1b[B2\x1b[B\rq", 80, 24, styleDepuis(envDe(map[string]string{"TERM": "xterm", "LANG": "C"})))
 	for _, s := range []string{"●", "▌", "·", "↑", "↓", "›", "…"} {
@@ -170,15 +169,15 @@ func TestMenuASCII(t *testing.T) {
 	}
 }
 
-// TestLargeur40 : à 40 colonnes, aucune ligne du menu ni des sous-écrans
-// ne dépasse ; à 12 lignes, le menu tient sans déborder.
+// TestLargeur40: at 40 columns, no line of the menu or of the sub-screens
+// overflows; at 12 lines, the menu fits without overflowing.
 func TestLargeur40(t *testing.T) {
 	f, _ := fauxScripts()
 	f.EtatBoitier.Ports[0].Hostname = "SW-COEUR-BATIMENT-B-ETAGE-3"
 	f.EtatHub.Nom = "relais-du-batiment-principal-04"
 	f.ListeProfils = agentproto.Profils{Liste: []agentproto.Profil{{Nom: "atelier"}}}
 	for _, haut := range []int{12, 24} {
-		// Menu, chaque sous-écran à liste, retour.
+		// Menu, each sub-screen with a list, back.
 		for _, touches := range []string{"q", "1q", "2q", "4q", "5q", "6q", "7q"} {
 			for i, p := range pages(essaiStyle(t, f, touches+"q", 40, haut, style{utf8: true})) {
 				if len(p) > haut {
@@ -192,7 +191,7 @@ func TestLargeur40(t *testing.T) {
 			}
 		}
 	}
-	// À 12 lignes, les huit entrées restent visibles sur le menu.
+	// At 12 lines, the eight entries stay visible on the menu.
 	p := pages(essaiStyle(t, faux(), "q", 40, 12, style{utf8: true}))[0]
 	ecran := strings.Join(p, "\n")
 	for _, s := range []string{"1 Console", "8 Shell", "q quitter"} {
@@ -202,11 +201,11 @@ func TestLargeur40(t *testing.T) {
 	}
 }
 
-// TestLargeurPlafonnee : un grand terminal n'étire pas le menu.
+// TestLargeurPlafonnee: a large terminal does not stretch the menu.
 func TestLargeurPlafonnee(t *testing.T) {
 	for _, p := range pages(essaiStyle(t, faux(), "q", 140, 40, style{utf8: true})) {
 		if len(p) == 1 && p[0] == "" {
-			continue // effacement final
+			continue // final clear
 		}
 		for _, l := range p {
 			if largeur(l) > largeurMax {
@@ -219,7 +218,7 @@ func TestLargeurPlafonnee(t *testing.T) {
 	}
 }
 
-// TestDefilement : une longue liste défile autour de la ligne choisie.
+// TestDefilement: a long list scrolls around the chosen line.
 func TestDefilement(t *testing.T) {
 	f := faux()
 	var liste []scripts.Script
@@ -245,7 +244,7 @@ func TestDefilement(t *testing.T) {
 	}
 }
 
-// tamponSur est un tampon partagé entre le menu et le test.
+// tamponSur is a buffer shared between the menu and the test.
 type tamponSur struct {
 	mu sync.Mutex
 	b  bytes.Buffer
@@ -263,8 +262,8 @@ func (t *tamponSur) String() string {
 	return t.b.String()
 }
 
-// TestRedimensionnement : SIGWINCH redessine l'écran à la nouvelle
-// taille, sans touche.
+// TestRedimensionnement: SIGWINCH redraws the screen at the new size,
+// without a key.
 func TestRedimensionnement(t *testing.T) {
 	lecture, ecriture := io.Pipe()
 	var sortie tamponSur
@@ -301,7 +300,7 @@ func TestRedimensionnement(t *testing.T) {
 	}
 }
 
-// TestMessagesAPastille : succès et erreur portent une pastille.
+// TestMessagesAPastille: success and error carry a dot.
 func TestMessagesAPastille(t *testing.T) {
 	f := faux()
 	f.ListeProfils = agentproto.Profils{Liste: []agentproto.Profil{{Nom: "atelier"}}}
@@ -315,8 +314,8 @@ func TestMessagesAPastille(t *testing.T) {
 	}
 }
 
-// TestEtapesCommeLeHub : ✓ faite, pastille orange en cours, ✗ en échec,
-// ○ à venir.
+// TestEtapesCommeLeHub: ✓ done, orange dot in progress, ✗ failed, ○
+// upcoming.
 func TestEtapesCommeLeHub(t *testing.T) {
 	m := &menu{langue: "fr", st: style{couleurs: 24, utf8: true}}
 	s := scripts.Script{Manifeste: scriptVLAN.Manifeste}
@@ -335,7 +334,7 @@ func TestEtapesCommeLeHub(t *testing.T) {
 	}
 }
 
-// TestFichiersAlignes : noms à gauche, tailles alignées à droite.
+// TestFichiersAlignes: names on the left, sizes aligned on the right.
 func TestFichiersAlignes(t *testing.T) {
 	f := faux()
 	f.Contenus = map[string]map[string][]byte{"echange": {"a.txt": []byte("x"), "config-longue.txt": bytes.Repeat([]byte("x"), 2048)}}
@@ -347,8 +346,8 @@ func TestFichiersAlignes(t *testing.T) {
 	}
 }
 
-// TestConsoleSuitLaTaille : redimensionné pendant la console, le terminal
-// de la console prend la nouvelle taille.
+// TestConsoleSuitLaTaille: resized during the console, the console's
+// terminal takes the new size.
 func TestConsoleSuitLaTaille(t *testing.T) {
 	f := faux()
 	term := nouveauTerminalFaux()
@@ -388,8 +387,8 @@ func TestConsoleSuitLaTaille(t *testing.T) {
 	}
 }
 
-// TestPlier : coupe aux espaces, garde les colonnes et le retrait, coupe
-// un mot trop long.
+// TestPlier: cuts at spaces, keeps the columns and the indent, cuts a
+// word that is too long.
 func TestPlier(t *testing.T) {
 	for _, c := range []struct {
 		s       string

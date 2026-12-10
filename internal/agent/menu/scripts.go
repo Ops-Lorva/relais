@@ -16,24 +16,23 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// Scripts du boîtier dans le menu SSH : le formulaire du manifeste en
-// texte (listes numérotées, secrets saisis sans écho), sortie en direct,
-// dernières exécutions, dépôt d'un script local copié par scp dans
-// echange/, clés de publication en attente de confiance. Tâche 9 du
-// jalon 5.
+// The box's scripts in the SSH menu: the manifest's form as text
+// (numbered lists, secrets typed without echo), live output, last
+// executions, upload of a local script copied by scp into echange/,
+// publishing keys waiting for trust. Task 9 of milestone 5.
 
-// destinationAucune : « exécution seulement » (agentproto.LireDestination
-// "") ; une valeur vide prendrait la destination par défaut.
+// destinationAucune: "execution only" (agentproto.LireDestination "");
+// an empty value would take the default destination.
 const destinationAucune = "aucune"
 
-// prefixeErreurs : les erreurs du formulaire (formulaire.Erreur…) sont
-// traduites sous menu.scripts.form.error.*.
+// prefixeErreurs: the form's errors (formulaire.Erreur…) are translated
+// under menu.scripts.form.error.*.
 const prefixeErreurs = "menu.scripts."
 
-// masque remplace un secret à l'écran.
+// masque replaces a secret on the screen.
 const masque = "••••"
 
-// scripts est l'entrée « Scripts » du menu principal.
+// scripts is the "Scripts" entry of the main menu.
 func (m *menu) scripts() {
 	titre := i18n.T(m.langue, "menu.scripts")
 	for {
@@ -87,9 +86,9 @@ func (m *menu) scripts() {
 	}
 }
 
-// contexte : ports et interfaces réseau du boîtier, équipements vus (voisins, passerelle,
-// hôtes du dernier scan) en SSH, listes lues sur le script, destinations
-// hors ligne. Aucun identifiant : pas de coffre sur le boîtier.
+// contexte: the box's ports and network interfaces, devices seen
+// (neighbours, gateway, hosts of the last scan) over SSH, lists read from
+// the script, offline destinations. No credential: no vault on the box.
 func (m *menu) contexte(s scripts.Script) formulaire.Contexte {
 	e := m.svc.Etat()
 	c := formulaire.Contexte{ModeTechnicien: true, Listes: map[string][]formulaire.Option{}}
@@ -150,8 +149,8 @@ func (m *menu) contexte(s scripts.Script) formulaire.Contexte {
 	return c
 }
 
-// listeScript lit la liste d'un champ source: script (--lister, 10 s au
-// plus) ; une erreur laisse la liste vide.
+// listeScript reads the list of a source: script field (--lister, 10 s at
+// most); an error leaves the list empty.
 func (m *menu) listeScript(s scripts.Script, champ string) []formulaire.Option {
 	valeurs, err := m.svc.Scripts().Valeurs(context.Background(), s.Slug, s.Version, champ)
 	if err != nil {
@@ -176,7 +175,7 @@ func (m *menu) listeScript(s scripts.Script, champ string) []formulaire.Option {
 	return l
 }
 
-// libelle rend le libellé d'un champ (traduit pour ceux de Relais).
+// libelle returns a field's label (translated for Relais's own).
 func (m *menu) libelle(c formulaire.Champ) string {
 	switch c.ID {
 	case formulaire.ChampConnexion:
@@ -187,7 +186,7 @@ func (m *menu) libelle(c formulaire.Champ) string {
 	return c.Libelle
 }
 
-// estListe dit si le champ se choisit dans une liste numérotée.
+// estListe says whether the field is chosen from a numbered list.
 func estListe(c formulaire.Champ) bool {
 	switch c.Type {
 	case "choix", "fichier", "port_console", formulaire.TypeConnexion, formulaire.TypeDestination:
@@ -196,7 +195,8 @@ func estListe(c formulaire.Champ) bool {
 	return c.Source != ""
 }
 
-// erreurChamp valide la saisie d'un champ seul ; rend l'erreur traduite.
+// erreurChamp validates the input of a single field; returns the
+// translated error.
 func (m *menu) erreurChamp(c formulaire.Champ, vals []string) string {
 	c.VisibleSi = nil
 	_, errs := formulaire.Valider([]formulaire.Champ{c}, map[string][]string{c.ID: vals})
@@ -206,9 +206,9 @@ func (m *menu) erreurChamp(c formulaire.Champ, vals []string) string {
 	return ""
 }
 
-// lancerScript remplit le formulaire de s champ par champ, le fait
-// confirmer, lance et suit l'exécution. Les secrets (mot_de_passe,
-// identifiant) ne vivent que le temps du lancement.
+// lancerScript fills s's form field by field, has it confirmed, starts
+// and follows the execution. The secrets (mot_de_passe, identifiant) only
+// live for the duration of the start.
 func (m *menu) lancerScript(s scripts.Script) {
 	titre := i18n.T(m.langue, "menu.scripts") + " › " + s.Nom
 	cf := m.contexte(s)
@@ -224,14 +224,14 @@ func (m *menu) lancerScript(s scripts.Script) {
 		if !m.demanderChamp(titre, c, valeurs, secrets) {
 			return
 		}
-		// Connexion choisie (demandée d'abord) : les interfaces et VLAN
-		// de sa dernière lecture d'inventaire gardée par le boîtier.
+		// Connection chosen (asked first): the interfaces and VLANs of its last
+		// inventory read kept by the box.
 		if c.ID == formulaire.ChampConnexion && formulaire.LuesSurEquipement(s.Manifeste) && len(valeurs[c.ID]) > 0 {
 			scripts.ListesLues(m.svc.Scripts(), s.Manifeste, &cf, valeurs[c.ID][0])
 			champs = formulaire.Construire(s.Manifeste, cf)
 		}
 	}
-	// Les secrets se valident à la saisie : hors de la validation finale.
+	// Secrets are validated on input: outside the final validation.
 	aValider := slices.Clone(champs)
 	for i, c := range aValider {
 		if c.Type == "identifiant" || c.Type == "mot_de_passe" {
@@ -298,7 +298,7 @@ func (m *menu) lancerScript(s scripts.Script) {
 	m.suivreScript(titre, s, id)
 }
 
-// libelleValeur rend le libellé de la valeur v d'un champ à liste.
+// libelleValeur returns the label of value v of a list field.
 func (m *menu) libelleValeur(c formulaire.Champ, v string) string {
 	for _, o := range c.Options {
 		if o.Valeur == v {
@@ -314,8 +314,8 @@ func (m *menu) libelleValeur(c formulaire.Champ, v string) string {
 	return v
 }
 
-// demanderChamp saisit un champ jusqu'à une valeur valide ; faux si
-// abandonné. Les secrets vont dans secrets, jamais dans valeurs.
+// demanderChamp reads a field until a valid value; false if abandoned.
+// Secrets go into secrets, never into valeurs.
 func (m *menu) demanderChamp(titre string, c formulaire.Champ, valeurs map[string][]string, secrets map[string]string) bool {
 	info := []string{m.libelle(c)}
 	if c.Requis {
@@ -408,10 +408,10 @@ func (m *menu) demanderChamp(titre string, c formulaire.Champ, valeurs map[strin
 	}
 }
 
-// demanderListe : liste numérotée, « — » pour un champ facultatif
-// (« Toutes » pour une interface du boîtier), et
-// une saisie libre si le champ la permet. Une seule option imposée est
-// prise sans rien demander (port console unique).
+// demanderListe: numbered list, "—" for an optional field ("Toutes" for
+// an interface of the box), and free input if the field allows it. A
+// single imposed option is taken without asking anything (single console
+// port).
 func (m *menu) demanderListe(titre string, c formulaire.Champ, info []string, valeurs map[string][]string) bool {
 	if len(c.Options) == 1 && c.Requis && !c.Libre {
 		valeurs[c.ID] = []string{c.Options[0].Valeur}
@@ -479,8 +479,8 @@ func (m *menu) demanderListe(titre string, c formulaire.Champ, info []string, va
 	}
 }
 
-// ligneEtape rend une étape comme la page de suivi du hub : ✓ faite,
-// pastille orange en cours, ✗ en échec, ○ à venir ; puis son message.
+// ligneEtape returns a step like the hub's tracking page: ✓ done, orange
+// dot in progress, ✗ failed, ○ upcoming; then its message.
 func (m *menu) ligneEtape(s scripts.Script, e agentproto.ExecutionEtat) string {
 	lib := i18n.T(m.langue, "menu.scripts.step", e.Etape)
 	if e.Etape >= 1 && e.Etape <= len(s.Manifeste.Etapes) {
@@ -499,7 +499,7 @@ func (m *menu) ligneEtape(s scripts.Script, e agentproto.ExecutionEtat) string {
 	return l
 }
 
-// statut rend un statut connu, "attente" sinon.
+// statut returns a known status, "attente" otherwise.
 func statut(s string) string {
 	switch s {
 	case agentproto.StatutOK, agentproto.StatutKO, agentproto.StatutEnCours:
@@ -508,7 +508,7 @@ func statut(s string) string {
 	return "attente"
 }
 
-// tonFin rend le ton du bilan d'une exécution.
+// tonFin returns the tone of an execution's summary.
 func tonFin(code int) ton {
 	switch code {
 	case 0:
@@ -519,7 +519,7 @@ func tonFin(code int) ton {
 	return tonErreur
 }
 
-// lignesFin rend le bilan d'une exécution.
+// lignesFin returns an execution's summary.
 func (m *menu) lignesFin(code int, derniereErreur string) []string {
 	switch code {
 	case 0:
@@ -527,7 +527,7 @@ func (m *menu) lignesFin(code int, derniereErreur string) []string {
 	case agentproto.CodeAnnulee:
 		return []string{i18n.T(m.langue, "menu.scripts.state.cancelled")}
 	case agentproto.CodeDureeMax:
-		// La dernière ligne du script tué (« Terminated ») n'est pas un motif.
+		// The last line of the killed script ("Terminated") is not a reason.
 		return []string{i18n.T(m.langue, "menu.scripts.state.max_duration")}
 	}
 	l := []string{i18n.T(m.langue, "menu.scripts.state.failed", code)}
@@ -537,9 +537,9 @@ func (m *menu) lignesFin(code int, derniereErreur string) []string {
 	return l
 }
 
-// suivreScript affiche étapes et sortie (masquée par le moteur) au fil de
-// l'eau ; « q », Ctrl-C ou la fin de l'entrée annulent l'exécution. Le
-// résultat reste jusqu'à exit, parcourable par « p ».
+// suivreScript displays steps and output (masked by the engine) as they
+// come; "q", Ctrl-C or the end of input cancel the execution. The result
+// stays until exit, browsable with "p".
 func (m *menu) suivreScript(titre string, s scripts.Script, id string) {
 	etapes, lignes, fin, err := m.svc.Scripts().Suivre(id)
 	if err != nil {
@@ -596,8 +596,8 @@ func (m *menu) suivreScript(titre string, s scripts.Script, id string) {
 	m.attendreSortie(titre, append(vus, bilan...))
 }
 
-// historiqueScripts : dernières exécutions du boîtier, puis le détail de
-// l'une (étapes, dernières lignes gardées, bilan).
+// historiqueScripts: last executions of the box, then the detail of one
+// (steps, last kept lines, summary).
 func (m *menu) historiqueScripts() {
 	titre := i18n.T(m.langue, "menu.scripts.history")
 	h := m.svc.Scripts().Historique()
@@ -644,8 +644,8 @@ func (m *menu) historiqueScripts() {
 	m.attendreSortie(sous, l)
 }
 
-// deposerScript dépose comme script local une archive .zip copiée par
-// scp dans echange/.
+// deposerScript uploads as a local script a .zip archive copied by scp
+// into echange/.
 func (m *menu) deposerScript() {
 	titre := i18n.T(m.langue, "menu.scripts.deposit")
 	fs, err := m.svc.Fichiers("echange")
@@ -682,7 +682,7 @@ func (m *menu) deposerScript() {
 	m.signaler(titre, tonOK, i18n.T(m.langue, "menu.scripts.deposit.done", s.Slug, s.Version))
 }
 
-// commandeSCP rend la commande qui copie un script dans echange/.
+// commandeSCP returns the command that copies a script into echange/.
 func (m *menu) commandeSCP() string {
 	adresse := m.nom()
 	if a := m.svc.Etat().Reseau.Adresses; len(a) > 0 {
@@ -691,7 +691,7 @@ func (m *menu) commandeSCP() string {
 	return "  scp script.zip tech@" + adresse + ":echange/"
 }
 
-// aideScripts documente le dépôt d'un script local.
+// aideScripts documents the upload of a local script.
 func (m *menu) aideScripts() {
 	m.message(i18n.T(m.langue, "menu.scripts.help"),
 		i18n.T(m.langue, "menu.scripts.help.local"),
@@ -704,8 +704,8 @@ func (m *menu) aideScripts() {
 		i18n.T(m.langue, "menu.scripts.help.keys"))
 }
 
-// clesEnAttente : une clé de publication refusée, montrée avec son
-// empreinte pour comparaison avec le hub, puis acceptée.
+// clesEnAttente: a refused publishing key, shown with its fingerprint for
+// comparison with the hub, then accepted.
 func (m *menu) clesEnAttente() {
 	titre := i18n.T(m.langue, "menu.scripts.keys")
 	cles := m.svc.Scripts().ClesEnAttente()

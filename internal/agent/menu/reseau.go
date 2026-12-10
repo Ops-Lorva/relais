@@ -8,8 +8,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// reseau montre l'état du réseau et des profils ; on y active, confirme
-// ou crée un profil.
+// reseau shows the state of the network and the profiles; a profile is
+// activated, confirmed or created there.
 func (m *menu) reseau() {
 	actions := []string{i18n.T(m.langue, "menu.network.activate"), i18n.T(m.langue, "menu.network.confirm"), i18n.T(m.langue, "menu.network.new")}
 	for {
@@ -83,8 +83,8 @@ func (m *menu) activerProfil() {
 	m.resultat(i18n.T(m.langue, "menu.network.activate"), err, i18n.T(m.langue, "menu.network.activated", noms[i]))
 }
 
-// nouveauProfil : listes pour l'interface et le mode, saisie vérifiée pour
-// le reste.
+// nouveauProfil: lists for the interface and the mode, checked input for
+// the rest.
 func (m *menu) nouveauProfil() {
 	titre := i18n.T(m.langue, "menu.network.new")
 	interfaces := m.svc.Interfaces()

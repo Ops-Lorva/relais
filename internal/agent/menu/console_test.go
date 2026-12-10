@@ -11,8 +11,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agent/local"
 )
 
-// terminalFaux est une console : ce qu'on y écrit est gardé, elle rend
-// une invite.
+// terminalFaux is a console: what is written to it is kept, it returns a
+// prompt.
 type terminalFaux struct {
 	mu      sync.Mutex
 	ecrit   bytes.Buffer
@@ -133,7 +133,7 @@ func TestConsoleDansLeMenu(t *testing.T) {
 	term.mu.Lock()
 	defer term.mu.Unlock()
 	if term.ecrit.String() != "show run\rx~b\r" || term.breaks != 0 || !term.ferme {
-		// ~b en milieu de ligne n'est pas un échappement.
+		// ~b in the middle of a line is not an escape.
 		t.Fatalf("écrit %q, %d break, fermé %v", term.ecrit.String(), term.breaks, term.ferme)
 	}
 }

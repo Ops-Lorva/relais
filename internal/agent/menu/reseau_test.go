@@ -21,8 +21,8 @@ func TestReseauAffiche(t *testing.T) {
 	}
 }
 
-// TestReseauWifiCoupe : une ligne dit le Wi‑Fi de gestion coupé ; rien
-// quand il est actif.
+// TestReseauWifiCoupe: a line says the management Wi‑Fi is off; nothing
+// when it is active.
 func TestReseauWifiCoupe(t *testing.T) {
 	f := faux()
 	ecran, _ := essai(t, f, "4qq")
@@ -40,7 +40,7 @@ func TestActiverEtConfirmer(t *testing.T) {
 	f := faux()
 	f.ListeProfils = agentproto.Profils{Liste: []agentproto.Profil{{Nom: "atelier"}, {Nom: "client"}}}
 	f.EtatProfil = agentproto.ProfilEtat{Nom: "atelier", Etat: "actif"}
-	// Profils, Activer, deuxième profil, Entrée, Confirmer, Entrée.
+	// Profiles, Activate, second profile, Enter, Confirm, Enter.
 	essai(t, f, "412\r2\rqq")
 	if _, e := f.Profils(); e.Nom != "client" || e.Etat != "actif" {
 		t.Fatalf("%+v", e)
@@ -49,8 +49,8 @@ func TestActiverEtConfirmer(t *testing.T) {
 
 func TestProfilParListes(t *testing.T) {
 	f := faux()
-	// Profils, Nouveau profil : nom, interface (liste), mode (liste),
-	// adresse invalide puis valide, passerelle, DNS.
+	// Profiles, New profile: name, interface (list), mode (list), invalid
+	// then valid address, gateway, DNS.
 	essai(t, f, "43chantier\r1"+"2"+"192.0.2.300/24\r192.0.2.10/24\r192.0.2.1\r192.0.2.53 198.51.100.53\r\rqq")
 	p, _ := f.Profils()
 	if len(p.Liste) != 1 {
@@ -66,7 +66,7 @@ func TestProfilParListes(t *testing.T) {
 		t.Fatalf("%+v\n%+v", p.Liste[0], attendu)
 	}
 
-	// DHCP : ni adresse ni passerelle demandées.
+	// DHCP: neither address nor gateway asked.
 	f = faux()
 	essai(t, f, "43bureau\r21\rqq")
 	p, _ = f.Profils()

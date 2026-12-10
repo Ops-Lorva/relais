@@ -9,8 +9,8 @@ func envDe(m map[string]string) func(string) string {
 	return func(c string) string { return m[c] }
 }
 
-// TestStyleDepuisEnv : profondeur de couleur et jeu de caractères lus
-// dans l'environnement de la session.
+// TestStyleDepuisEnv: colour depth and character set read from the
+// session's environment.
 func TestStyleDepuisEnv(t *testing.T) {
 	cas := []struct {
 		env      map[string]string
@@ -24,7 +24,8 @@ func TestStyleDepuisEnv(t *testing.T) {
 		{map[string]string{"TERM": "linux"}, 16, false},
 		{map[string]string{"TERM": "xterm-256color", "COLORTERM": "truecolor", "NO_COLOR": "1", "LANG": "fr_FR.UTF-8"}, 0, true},
 		{map[string]string{"TERM": "dumb", "COLORTERM": "truecolor"}, 0, false},
-		// LC_ALL prime LC_CTYPE, qui prime LANG.
+		// LC_ALL takes precedence over LC_CTYPE, which takes precedence over
+		// LANG.
 		{map[string]string{"TERM": "xterm", "LC_ALL": "C", "LANG": "fr_FR.UTF-8"}, 16, false},
 		{map[string]string{"TERM": "xterm", "LC_CTYPE": "fr_FR.UTF-8", "LANG": "C"}, 16, true},
 	}
@@ -36,8 +37,8 @@ func TestStyleDepuisEnv(t *testing.T) {
 	}
 }
 
-// TestCouleursDuHub : les couleurs du thème sombre du hub, en 24 bits,
-// approchées en 256 et en 16 couleurs.
+// TestCouleursDuHub: the colours of the hub's dark theme, in 24 bits,
+// approximated in 256 and in 16 colours.
 func TestCouleursDuHub(t *testing.T) {
 	s24 := style{couleurs: 24, utf8: true}
 	for _, c := range []struct {
@@ -81,8 +82,8 @@ func TestCouleursDuHub(t *testing.T) {
 	}
 }
 
-// TestSansCouleur : NO_COLOR ou TERM=dumb, aucune séquence de couleur ;
-// ruban et sélection en vidéo inverse, pastilles en signes.
+// TestSansCouleur: NO_COLOR or TERM=dumb, no colour sequence; ribbon and
+// selection in reverse video, dots as signs.
 func TestSansCouleur(t *testing.T) {
 	s := style{utf8: true}
 	if got := s.teinte(tonOK, "x"); got != "x" {
@@ -102,8 +103,8 @@ func TestSansCouleur(t *testing.T) {
 	}
 }
 
-// TestRepliASCII : hors locale UTF-8, les symboles de l'interface ont un
-// équivalent d'un caractère, pour garder l'alignement.
+// TestRepliASCII: outside a UTF-8 locale, the interface's symbols have a
+// one-character equivalent, to keep the alignment.
 func TestRepliASCII(t *testing.T) {
 	s := style{couleurs: 24}
 	got := s.texte("● ▌ · ↑↓ › ✓ ✗ ○ • — …")

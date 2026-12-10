@@ -12,14 +12,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// errSansOutils : le service ne fournit pas les outils.
+// errSansOutils: the service does not provide the tools.
 var errSansOutils = errors.New("outils indisponibles")
 
-// Durées de capture proposées.
+// Capture durations offered.
 var dureesCapture = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute}
 
-// capture : interface et durée choisies, filtre saisi (vérifié par le
-// boîtier), puis suivi jusqu'à la fin ou « q ».
+// capture: interface and duration chosen, filter typed (checked by the
+// box), then followed until the end or "q".
 func (m *menu) capture() {
 	titre := i18n.T(m.langue, "menu.capture")
 	o := m.svc.Outils()
@@ -57,10 +57,10 @@ func (m *menu) capture() {
 	m.suivre(titre, o, id)
 }
 
-// Profils de scan proposés.
+// Scan profiles offered.
 var profilsScan = []string{"decouverte", "ports-courants", "ssh-telnet"}
 
-// scan : profil choisi, cible saisie (vérifiée par le boîtier), puis suivi.
+// scan: profile chosen, target typed (checked by the box), then followed.
 func (m *menu) scan() {
 	titre := i18n.T(m.langue, "menu.scan")
 	o := m.svc.Outils()
@@ -89,8 +89,8 @@ func (m *menu) scan() {
 	m.suivre(titre, o, id)
 }
 
-// suivre affiche les lignes d'un outil au fil de l'eau ; « q », Ctrl-C ou
-// la fin de l'entrée l'arrêtent proprement.
+// suivre displays a tool's lines as they come; "q", Ctrl-C or the end of
+// input stop it cleanly.
 func (m *menu) suivre(titre string, o outils.Outils, id string) {
 	lignes, resultat, err := o.Suivre(id)
 	if err != nil {
@@ -98,7 +98,7 @@ func (m *menu) suivre(titre string, o outils.Outils, id string) {
 		return
 	}
 	m.page(titre, []string{m.st.teinte(tonAttenue, i18n.T(m.langue, "menu.tool.stop")), ""})
-	var vus []string // lignes affichées, pour la pagination
+	var vus []string // lines displayed, for the pagination
 	arrete := false
 	arreter := func() {
 		if !arrete {
@@ -107,8 +107,8 @@ func (m *menu) suivre(titre string, o outils.Outils, id string) {
 		}
 	}
 	for lignes != nil {
-		// Entrée finie et outil arrêté : plus rien à lire, attendre la
-		// fin de l'outil sans tourner à vide.
+		// Input finished and tool stopped: nothing left to read, wait for the end
+		// of the tool without spinning.
 		if t, ok := m.l.disponible(); ok && !(arrete && m.l.fin) {
 			if t.Code == toucheAnnuler || t.Code == toucheFin || (t.Code == toucheCaractere && (t.Rune == 'q' || t.Rune == 'Q')) {
 				arreter()
@@ -137,7 +137,7 @@ func (m *menu) suivre(titre string, o outils.Outils, id string) {
 	case r.Erreur != "":
 		fin = append(fin, m.st.pastille(tonErreur)+" "+i18n.T(m.langue, "menu.error", r.Erreur))
 	case r.Type == "scan":
-		// Les hôtes sont déjà passés dans le flux : le nombre suffit.
+		// The hosts have already gone through the stream: the number is enough.
 		fin = append(fin, m.st.pastille(tonOK)+" "+i18n.TN(m.langue, "menu.scan.hosts", len(r.Hotes)))
 		if r.Fichier != "" {
 			fin = append(fin, "  "+i18n.T(m.langue, "menu.scan.done", filepath.Join(m.dossier, outils.DossierScans, r.Fichier)))
@@ -151,16 +151,16 @@ func (m *menu) suivre(titre string, o outils.Outils, id string) {
 	m.attendreSortie(titre, append(vus, fin...))
 }
 
-// Saisies qui ramènent au menu après un outil.
+// Inputs that bring back to the menu after a tool.
 var sortiesOutil = []string{"exit", "q", "quitter"}
 
-// attendreSortie garde le résultat d'un outil à l'écran jusqu'à « exit »,
-// « q » ou « quitter » puis Entrée : une touche isolée (molette de la
-// souris, qui envoie des flèches sur l'écran du menu) ne l'efface plus.
-// Plus haut que l'écran, il se parcourt par « p ».
+// attendreSortie keeps a tool's result on screen until "exit", "q" or
+// "quitter" then Enter: an isolated key (mouse wheel, which sends arrows
+// on the menu's screen) no longer erases it. Taller than the screen, it
+// is browsed with "p".
 func (m *menu) attendreSortie(titre string, lignes []string) {
 	_, haut := m.taille()
-	// Titre, ligne vide, « q : arrêter », ligne vide, puis la consigne.
+	// Title, empty line, "q : arrêter", empty line, then the instruction.
 	long := len(lignes)+5 > haut
 	consigne := i18n.T(m.langue, "menu.tool.exit")
 	if long {
@@ -183,12 +183,12 @@ func (m *menu) attendreSortie(titre string, lignes []string) {
 	}
 }
 
-// paginer montre lignes page par page : ↑ ↓ une ligne, Espace la page
-// suivante, b la précédente ; q, Échap ou Ctrl-C ferment.
+// paginer shows lignes page by page: ↑ ↓ one line, Space the next page, b
+// the previous one; q, Esc or Ctrl-C close.
 func (m *menu) paginer(titre string, brutes []string) {
 	debut := 0
 	for {
-		// Lignes pliées à la largeur du moment : une page tient à l'écran.
+		// Lines folded to the current width: a page fits on the screen.
 		lignes := m.plierTout(brutes)
 		_, haut := m.taille()
 		place := max(haut-4, 3)

@@ -8,55 +8,55 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// Mise en page commune des écrans du menu, alignée sur le hub : en-tête
-// au nom du boîtier sur le ruban, fil d'Ariane et version ; lignes d'état
-// à pastille ; entrées groupées, numérotées, repère à droite ; pied de
-// page d'aide en gris.
+// Common layout of the menu's screens, aligned with the hub: header with
+// the box's name on the ribbon, breadcrumb and version; status lines with
+// a dot; grouped, numbered entries, marker on the right; help footer in
+// grey.
 
-// largeurMax plafonne la largeur utile sur un grand terminal.
+// largeurMax caps the usable width on a large terminal.
 const largeurMax = 72
 
-// etat est une ligne d'état à pastille (menu principal).
+// etat is a status line with a dot (main menu).
 type etat struct {
 	nom, detail string
 	ton         ton
 }
 
-// morceau de texte et son ton (repère d'une entrée).
+// morceau of text and its tone (an entry's marker).
 type fragment struct {
 	texte string
 	ton   ton
 }
 
-// entree est une ligne à choisir ; repere s'aligne à droite, en gris sauf
-// ton contraire.
+// entree is a line to choose; repere is aligned on the right, in grey
+// unless the tone says otherwise.
 type entree struct {
 	nom    string
 	repere []fragment
 }
 
-// groupe d'entrées, sous un titre gris (facultatif).
+// groupe of entries, under a grey title (optional).
 type groupe struct {
 	titre   string
 	entrees []entree
 }
 
-// vue est un écran de choix.
+// vue is a choice screen.
 type vue struct {
-	titre   string // fil d'Ariane ; vide au menu principal
+	titre   string // breadcrumb; empty in the main menu
 	etats   []etat
 	info    []string
 	groupes []groupe
-	retour  string // ce que fait « q » : Quitter, Retour
+	retour  string // what "q" does: Quitter, Retour
 }
 
-// utile rend la largeur d'écriture.
+// utile returns the writing width.
 func (m *menu) utile() int {
 	cols, _ := m.taille()
 	return max(min(cols, largeurMax), 20)
 }
 
-// version rend la version de l'agent pour l'en-tête.
+// version returns the agent's version for the header.
 func (m *menu) versionAffichee() string {
 	v := m.version
 	if v != "" && v[0] >= '0' && v[0] <= '9' {
@@ -65,8 +65,8 @@ func (m *menu) versionAffichee() string {
 	return v
 }
 
-// entete rend la ligne d'en-tête : nom sur le ruban, fil d'Ariane,
-// version à droite en gris.
+// entete returns the header line: name on the ribbon, breadcrumb, version
+// on the right in grey.
 func (m *menu) entete(titre string) string {
 	utile := m.utile()
 	version := m.versionAffichee()
@@ -80,12 +80,12 @@ func (m *menu) entete(titre string) string {
 	return l + strings.Repeat(" ", max(1, utile-largeur(nom)-largeur(fil)-largeur(version))) + m.st.teinte(tonAttenue, version)
 }
 
-// pied rend le pied de page d'aide, en gris.
+// pied returns the help footer, in grey.
 func (m *menu) pied(texte string) string {
 	return " " + m.st.teinte(tonAttenue, tronquer(texte, m.utile()-1))
 }
 
-// piedListe : flèches, Entrée, chiffres, q.
+// piedListe: arrows, Enter, digits, q.
 func (m *menu) piedListe(n int, retour string) string {
 	morceaux := []string{"↑↓ " + i18n.T(m.langue, "menu.key.enter")}
 	switch {
@@ -100,8 +100,8 @@ func (m *menu) piedListe(n int, retour string) string {
 
 var motEtEspaces = regexp.MustCompile(`\s*\S+`)
 
-// plier coupe un texte aux espaces pour tenir en n colonnes, espaces
-// intérieurs gardés (colonnes alignées) ; la suite garde le retrait.
+// plier cuts a text at spaces to fit in n columns, inner spaces kept
+// (aligned columns); the continuation keeps the indent.
 func plier(s string, n int) []string {
 	if visible(s) <= n || n < 10 {
 		return []string{s}
@@ -110,9 +110,9 @@ func plier(s string, n int) []string {
 	if retrait > n/2 {
 		retrait = 0
 	}
-	var mots []string // chaque mot avec les espaces qui le précèdent
+	var mots []string // each word with the spaces that precede it
 	for _, mot := range motEtEspaces.FindAllString(s[retrait:], -1) {
-		// Un mot plus long que la ligne (chemin, empreinte) est coupé.
+		// A word longer than the line (path, fingerprint) is cut.
 		for r := []rune(mot); len(r) > n-retrait && !strings.Contains(mot, "\x1b"); r = r[n-retrait:] {
 			mots = append(mots, string(r[:n-retrait]))
 			mot = string(r[n-retrait:])
@@ -135,7 +135,7 @@ func plier(s string, n int) []string {
 	return append(l, ligne)
 }
 
-// plierTout plie chaque ligne à la largeur utile.
+// plierTout folds each line to the usable width.
 func (m *menu) plierTout(lignes []string) []string {
 	var l []string
 	for _, x := range lignes {
@@ -144,13 +144,13 @@ func (m *menu) plierTout(lignes []string) []string {
 	return l
 }
 
-// rangee est une ligne de la liste : titre de groupe, vide, ou entrée.
+// rangee is a line of the list: group title, empty, or entry.
 type rangee struct {
 	texte  string
-	entree int // -1 hors entrée
+	entree int // -1 outside an entry
 }
 
-// lignesEtat rend les lignes d'état ; condensees : une seule ligne.
+// lignesEtat returns the status lines; condensees: a single line.
 func (m *menu) lignesEtat(etats []etat, condensees bool) []string {
 	if condensees {
 		var l []string
@@ -174,9 +174,9 @@ func (m *menu) lignesEtat(etats []etat, condensees bool) []string {
 	return l
 }
 
-// rangees rend les lignes de la liste.
+// rangees returns the lines of the list.
 func (m *menu) rangees(v vue, sel int, titres, espaces bool) []rangee {
-	// Colonne des repères : juste après la plus longue entrée.
+	// Column of the markers: right after the longest entry.
 	numero, nomMax, repMax := 0, 0, 0
 	for _, g := range v.groupes {
 		for _, e := range g.entrees {
@@ -233,7 +233,7 @@ func textes(f []fragment) string {
 	return b.String()
 }
 
-// fragments écrit un repère, gris par défaut.
+// fragments writes a marker, grey by default.
 func (m *menu) fragments(f []fragment) string {
 	var b strings.Builder
 	for _, x := range f {
@@ -254,16 +254,16 @@ func (v vue) nombre() int {
 	return n
 }
 
-// dessiner écrit la vue, sel choisie, en la resserrant si le terminal
-// est bas : sans lignes vides entre groupes, sans titres de groupe, sans
-// aération, états sur une ligne ; la liste défile ensuite.
+// dessiner writes the view, sel chosen, tightening it if the terminal is
+// short: without empty lines between groups, without group titles,
+// without spacing, states on one line; the list then scrolls.
 func (m *menu) dessiner(v vue, sel int) {
 	_, haut := m.taille()
 	info := m.plierTout(v.info)
 	titres, espaces, condensees, aere := true, true, false, true
 	var r []rangee
 	hors := func() int {
-		h := 2 // en-tête, pied
+		h := 2 // header, footer
 		if aere {
 			h += 2
 		}
@@ -316,7 +316,7 @@ func (m *menu) dessiner(v vue, sel int) {
 	if len(info) > 0 && aere {
 		m.e.ligne("")
 	}
-	// Fenêtre de la liste autour de la ligne choisie.
+	// Window of the list around the chosen line.
 	place := max(haut-hors(), 3)
 	debut := 0
 	if len(r) > place {
@@ -335,8 +335,8 @@ func (m *menu) dessiner(v vue, sel int) {
 	m.e.ecrire(m.pied(m.piedListe(v.nombre(), v.retour)))
 }
 
-// choisirVue : flèches et Entrée, ou chiffre. Rend faux pour « q »,
-// Ctrl-C, Échap ou la fin de l'entrée.
+// choisirVue: arrows and Enter, or digit. Returns false for "q", Ctrl-C,
+// Esc or the end of input.
 func (m *menu) choisirVue(v vue) (int, bool) {
 	sel, n := 0, v.nombre()
 	for {
@@ -368,7 +368,7 @@ func (m *menu) choisirVue(v vue) (int, bool) {
 	}
 }
 
-// choisir affiche une liste numérotée sous des lignes d'information.
+// choisir displays a numbered list below information lines.
 func (m *menu) choisir(titre string, info, options []string, retour string) (int, bool) {
 	e := make([]entree, len(options))
 	for i, o := range options {
@@ -377,8 +377,7 @@ func (m *menu) choisir(titre string, info, options []string, retour string) (int
 	return m.choisirVue(vue{titre: titre, info: info, groupes: []groupe{{entrees: e}}, retour: retour})
 }
 
-// tableau aligne des colonnes de texte ; n > 0 coupe chaque ligne à n
-// caractères.
+// tableau aligns columns of text; n > 0 cuts each line to n characters.
 func tableau(lignes [][]string, n int) []string {
 	var l []int
 	for _, x := range lignes {

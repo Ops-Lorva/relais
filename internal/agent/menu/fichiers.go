@@ -7,8 +7,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// fichiers liste les dossiers du boîtier ; le dépôt et la copie passent
-// par SCP dans echange/.
+// fichiers lists the box's folders; uploading and copying go through SCP
+// into echange/.
 func (m *menu) fichiers() {
 	var l []string
 	for _, d := range []string{"echange", "depots", "captures"} {
@@ -20,7 +20,7 @@ func (m *menu) fichiers() {
 		case len(fs) == 0:
 			l = append(l, "  "+m.st.teinte(tonAttenue, i18n.T(m.langue, "menu.files.empty")))
 		}
-		// Nom à gauche, taille alignée à droite.
+		// Name on the left, size aligned on the right.
 		nom, tl := 0, 0
 		for _, f := range fs {
 			nom, tl = max(nom, largeur(f.Nom)), max(tl, largeur(taille(f.Taille)))
@@ -40,7 +40,7 @@ func (m *menu) fichiers() {
 	m.message(i18n.T(m.langue, "menu.files"), l...)
 }
 
-// taille écrit une taille en octets, Kio, Mio ou Gio.
+// taille writes a size in bytes, KiB, MiB or GiB.
 func taille(n int64) string {
 	const k = 1024
 	switch {

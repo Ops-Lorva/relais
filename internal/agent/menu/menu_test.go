@@ -18,7 +18,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// lancements retient les commandes lancées par le menu.
+// lancements records the commands started by the menu.
 type lancements struct {
 	appels [][]string
 	code   int
@@ -29,8 +29,8 @@ func (l *lancements) lancer(nom string, args ...string) (int, error) {
 	return l.code, nil
 }
 
-// essai joue touches dans le menu, jusqu'à la fin de l'entrée, et rend
-// l'écran produit.
+// essai plays touches in the menu, until the end of input, and returns
+// the screen produced.
 func essai(t *testing.T, f *local.Faux, touches string) (string, *lancements) {
 	t.Helper()
 	return essaiDepuis(t, f, strings.NewReader(touches))
@@ -69,7 +69,7 @@ func TestMenuPrincipal(t *testing.T) {
 	if len(l.appels) != 0 {
 		t.Fatalf("%v", l.appels)
 	}
-	// Flèches puis Entrée : la septième entrée (Hub), puis retour et sortie.
+	// Arrows then Enter: the seventh entry (Hub), then back and exit.
 	ecran, _ = essai(t, faux(), "\x1b[B\x1b[B\x1b[B\x1b[B\x1b[B\x1b[B\rqq")
 	if !strings.Contains(ecran, "https://hub.example") {
 		t.Fatalf("Hub non ouvert :\n%s", ecran)
@@ -77,8 +77,8 @@ func TestMenuPrincipal(t *testing.T) {
 }
 
 func TestQuitterToujoursPossible(t *testing.T) {
-	// Fin de l'entrée (Ctrl-D, déconnexion) : le menu rend la main, d'où
-	// qu'il soit.
+	// End of input (Ctrl-D, disconnection): the menu returns, wherever it
+	// is.
 	for _, touches := range []string{"", "\x04", "1", "4", "5", "6", "2", "3", "\x03"} {
 		essai(t, faux(), touches)
 	}
@@ -89,7 +89,7 @@ func TestShellPuisRetour(t *testing.T) {
 	if len(l.appels) != 1 || strings.Join(l.appels[0], " ") != "/bin/bash -l" {
 		t.Fatalf("%v", l.appels)
 	}
-	// Le menu est redessiné après le shell.
+	// The menu is redrawn after the shell.
 	if strings.Count(ecran, "8 Shell") < 2 {
 		t.Fatalf("menu non redessiné :\n%s", ecran)
 	}
@@ -120,7 +120,7 @@ func TestCommandeSCPPassee(t *testing.T) {
 		t.Fatalf("%+v", f.Connexions)
 	}
 
-	// Service injoignable : la commande passe quand même.
+	// Service unreachable: the command goes through anyway.
 	l = &lancements{}
 	code, err = Principal(Environnement{
 		Entree:  os.Stdin,
@@ -135,7 +135,7 @@ func TestCommandeSCPPassee(t *testing.T) {
 }
 
 func TestNonInteractif(t *testing.T) {
-	// Entrée qui n'est pas un terminal : le shell, sans menu.
+	// Input that is not a terminal: the shell, without a menu.
 	tube := filepath.Join(t.TempDir(), "entree")
 	if err := os.WriteFile(tube, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -189,7 +189,8 @@ func TestCataloguesMenu(t *testing.T) {
 	}
 }
 
-// outilsFaux rend une capture qui écrit deux lignes puis attend l'arrêt.
+// outilsFaux returns a capture that writes two lines then waits for the
+// stop.
 type outilsFaux struct {
 	capture outils.Capture
 	arrete  chan struct{}
@@ -226,7 +227,7 @@ func TestCaptureSuivieEtArretee(t *testing.T) {
 	f := faux()
 	o := &outilsFaux{arrete: make(chan struct{})}
 	f.LesOutils = o
-	// Capture, eth0, 5 minutes, filtre, puis q pour arrêter, exit, q.
+	// Capture, eth0, 5 minutes, filter, then q to stop, exit, q.
 	ecran, _ := essai(t, f, "612port 22\rqexit\rq")
 	if o.capture != (outils.Capture{Interface: "eth0", Filtre: "port 22", Duree: 5 * time.Minute}) {
 		t.Fatalf("%+v", o.capture)
@@ -236,7 +237,7 @@ func TestCaptureSuivieEtArretee(t *testing.T) {
 			t.Fatalf("%q absent :\n%s", s, ecran)
 		}
 	}
-	// Erreur du boîtier (cible refusée) : affichée, retour au menu.
+	// Box error (target refused): displayed, back to the menu.
 	ecran, _ = essai(t, f, "51; rm -rf /\r\rq")
 	if !strings.Contains(ecran, "Erreur : "+errHorsReseau.Error()) {
 		t.Fatalf("%s", ecran)
@@ -245,8 +246,8 @@ func TestCaptureSuivieEtArretee(t *testing.T) {
 
 var errHorsReseau = errors.New("cible hors des réseaux du boîtier")
 
-// apresOutil donne avant, puis, une fois l'outil fini, apres : ce qui est
-// tapé après le résultat n'est pas lu pendant que l'outil tourne.
+// apresOutil gives avant, then, once the tool is finished, apres: what is
+// typed after the result is not read while the tool runs.
 type apresOutil struct {
 	avant, apres string
 	fini         chan struct{}
@@ -265,8 +266,8 @@ func (e *apresOutil) Read(b []byte) (int, error) {
 	return 0, io.EOF
 }
 
-// outilFini rend un outil qui écrit lignes, se termine seul et signale sa
-// fin par fini.
+// outilFini returns a tool that writes lignes, ends on its own and
+// signals its end through fini.
 type outilFini struct {
 	outilsFaux
 	lignes   []string
@@ -291,10 +292,9 @@ func (o *outilFini) Suivre(string) (<-chan string, func() outils.Resultat, error
 	}, nil
 }
 
-// TestOutilAttendExit : le résultat d'un outil reste à l'écran ; une
-// touche quelconque, une autre saisie ou Ctrl-C ne ramènent pas au menu,
-// seuls « exit », « q » ou « quitter » puis Entrée. Le chemin du fichier
-// gardé suit le résultat.
+// TestOutilAttendExit: a tool's result stays on screen; any key, another
+// input or Ctrl-C do not bring back to the menu, only "exit", "q" or
+// "quitter" then Enter. The path of the kept file follows the result.
 func TestOutilAttendExit(t *testing.T) {
 	for _, sortie := range []string{"exit", "q", "quitter", "EXIT"} {
 		f := faux()
@@ -311,12 +311,12 @@ func TestOutilAttendExit(t *testing.T) {
 			t.Errorf("%s : chemin absent :\n%q", sortie, apres)
 		}
 		consigne := "Tapez exit puis Entrée pour revenir au menu"
-		// Une consigne, puis une par saisie refusée : « x », Ctrl-C, vide.
+		// One instruction, then one per refused input: "x", Ctrl-C, empty.
 		if n := strings.Count(apres, "\r\n"+ansiLigne+consigne); n != 4 {
 			t.Errorf("%s : consigne affichée %d fois, 4 attendues :\n%q", sortie, n, apres)
 		}
-		// Rien n'efface l'écran avant la sortie : le menu revient après la
-		// dernière consigne seulement.
+		// Nothing clears the screen before exiting: the menu comes back after
+		// the last instruction only.
 		derniere := strings.LastIndex(apres, consigne)
 		if strings.Contains(apres[:derniere], ansiEffacer) || !strings.Contains(apres[derniere:], ansiEffacer) {
 			t.Errorf("%s : écran effacé avant exit, ou menu non revenu :\n%q", sortie, apres)
@@ -325,16 +325,16 @@ func TestOutilAttendExit(t *testing.T) {
 			t.Errorf("%s : sortie de l'outil absente", sortie)
 		}
 	}
-	// Fin de l'entrée (session coupée) : le menu se termine.
+	// End of input (session cut): the menu ends.
 	f := faux()
 	f.LesOutils = &outilFini{fini: make(chan struct{}), resultat: outils.Resultat{Type: "capture", Fin: 1}}
 	essai(t, f, "612\r")
 }
 
-// TestOutilPagination : un résultat plus haut que l'écran se parcourt
-// page par page (p) ; q ferme la pagination et ramène à la consigne.
+// TestOutilPagination: a result taller than the screen is browsed page by
+// page (p); q closes the pagination and brings back to the instruction.
 func TestOutilPagination(t *testing.T) {
-	// Comme nmap : chaque hôte trouvé passe dans le flux.
+	// Like nmap: each host found goes through the stream.
 	var hotes []outils.Hote
 	var flux []string
 	for i := range 40 {
@@ -344,7 +344,7 @@ func TestOutilPagination(t *testing.T) {
 	f := faux()
 	o := &outilFini{lignes: flux, fini: make(chan struct{}), resultat: outils.Resultat{Type: "scan", Fichier: "20261203-150405.xml", Hotes: hotes, Fin: 1}}
 	f.LesOutils = o
-	// Scan, découverte, cible ; puis p, Espace, ↑, q (pagination), exit, q.
+	// Scan, discovery, target; then p, Space, ↑, q (pagination), exit, q.
 	ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "51192.0.2.0/24\r", apres: "p\r \x1b[Aqexit\rq", fini: o.fini})
 	for _, s := range []string{
 		"parcourir le résultat",
@@ -356,12 +356,12 @@ func TestOutilPagination(t *testing.T) {
 			t.Errorf("%q absent :\n%s", s, ecran)
 		}
 	}
-	// Sortie de la pagination : retour à la consigne, pas au menu.
+	// Leaving the pagination: back to the instruction, not to the menu.
 	q := strings.LastIndex(ecran, "Lignes 20 à 39 sur 43")
 	if !strings.Contains(ecran[q:], "Tapez exit puis Entrée pour revenir au menu") {
 		t.Errorf("consigne absente après la pagination :\n%q", ecran[q:])
 	}
-	// Court : pas de pagination proposée.
+	// Short: no pagination offered.
 	o = &outilFini{fini: make(chan struct{}), resultat: outils.Resultat{Type: "capture", Fichier: "a.pcapng", Fin: 1}}
 	f.LesOutils = o
 	if ecran, _ := essaiDepuis(t, f, &apresOutil{avant: "612\r", apres: "exit\rq", fini: o.fini}); strings.Contains(ecran, "parcourir") || !strings.Contains(ecran, "Tapez exit") {
@@ -369,8 +369,8 @@ func TestOutilPagination(t *testing.T) {
 	}
 }
 
-// TestScanSansDoublon : les hôtes passent dans le flux ; le bilan n'en
-// donne que le nombre et le fichier, sans les relister.
+// TestScanSansDoublon: the hosts go through the stream; the summary only
+// gives their number and the file, without listing them again.
 func TestScanSansDoublon(t *testing.T) {
 	f := faux()
 	o := &outilFini{lignes: []string{"Découverte : 50 %", "192.0.2.7 sw-coeur 00:11:22:33:44:55 (Cisco)"}, fini: make(chan struct{}),
@@ -387,26 +387,25 @@ func TestScanSansDoublon(t *testing.T) {
 	}
 }
 
-// TestMessageCourtEntree : un message d'une ligne ne se ferme que par
-// Entrée ; une touche quelconque, les flèches (molette) ou Échap ne
-// ramènent pas au menu.
+// TestMessageCourtEntree: a one-line message only closes with Enter; any
+// key, the arrows (mouse wheel) or Esc do not bring back to the menu.
 func TestMessageCourtEntree(t *testing.T) {
-	f := faux() // sans outils : Capture répond par un message d'erreur
+	f := faux() // without tools: Capture answers with an error message
 	ecran, _ := essai(t, f, "6 x\x1b[A\x1b[Bq\rq")
 	consigne := "Entrée pour continuer"
 	i := strings.Index(ecran, consigne)
 	if i < 0 {
 		t.Fatalf("consigne absente :\n%s", ecran)
 	}
-	// Une seule page redessinée ensuite : le menu, après Entrée ; les
-	// autres touches n'ont rien fait.
+	// A single page redrawn afterwards: the menu, after Enter; the other keys
+	// did nothing.
 	if n := strings.Count(ecran[i:], ansiEffacer+ansiInverse); n != 1 {
 		t.Fatalf("%d pages après le message, 1 attendue :\n%q", n, ecran[i:])
 	}
 }
 
-// TestFichiersAttendExit : la liste des fichiers reste affichée jusqu'à
-// exit ; longue, elle se parcourt par p.
+// TestFichiersAttendExit: the list of files stays displayed until exit;
+// when long, it is browsed with p.
 func TestFichiersAttendExit(t *testing.T) {
 	f := faux()
 	f.Contenus = map[string]map[string][]byte{"echange": {}}
@@ -419,7 +418,7 @@ func TestFichiersAttendExit(t *testing.T) {
 		t.Fatalf("liste absente :\n%s", ecran)
 	}
 	apres := ecran[debut:]
-	// Plus longue que l'écran, la consigne passe sur ses propres lignes.
+	// Longer than the screen, the instruction goes on its own lines.
 	consigne := "Tapez exit puis Entrée pour revenir au menu, p puis"
 	if n := strings.Count(apres, "\r\n"+ansiLigne+consigne); n < 2 {
 		t.Errorf("consigne rappelée %d fois :\n%q", n, apres)
@@ -429,8 +428,8 @@ func TestFichiersAttendExit(t *testing.T) {
 	if premiere < 0 || p < premiere {
 		t.Fatalf("consigne ou pagination absente :\n%q", apres)
 	}
-	// Entre la consigne et la pagination, seule la page de la pagination
-	// efface l'écran : la touche et la flèche n'ont rien fait.
+	// Between the instruction and the pagination, only the pagination's page
+	// clears the screen: the key and the arrow did nothing.
 	if n := strings.Count(apres[premiere:p], ansiEffacer); n != 1 {
 		t.Errorf("%d effacements avant la pagination, 1 attendu :\n%q", n, apres[premiere:p])
 	}
@@ -439,7 +438,8 @@ func TestFichiersAttendExit(t *testing.T) {
 	}
 }
 
-// TestHubAttendExit : l'état du hub (plusieurs lignes) suit la même règle.
+// TestHubAttendExit: the hub's state (several lines) follows the same
+// rule.
 func TestHubAttendExit(t *testing.T) {
 	f := faux()
 	f.EtatHub = local.EtatHub{Provisionne: true, URL: "https://hub.example.test"}
@@ -450,9 +450,9 @@ func TestHubAttendExit(t *testing.T) {
 	}
 }
 
-// TestHubCauseTraduite : la cause d'un tunnel inactif s'affiche sous le
-// libellé de la page locale du boîtier, jamais en code brut ; une cause
-// inconnue reste lisible telle quelle.
+// TestHubCauseTraduite: the cause of an inactive tunnel is displayed
+// under the label of the box's local page, never as a raw code; an
+// unknown cause stays readable as is.
 func TestHubCauseTraduite(t *testing.T) {
 	for _, c := range []struct{ langue, cause, attendu string }{
 		{"fr", "udp_bloque", "Cause : UDP bloqué par le réseau"},
