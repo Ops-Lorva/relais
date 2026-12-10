@@ -11,15 +11,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// BlocValeurs est le bloc des valeurs d'un identifiant (gabarit
-// « valeurs ») : colonnes définies, masquées ; Adresse est le POST qui
-// les révèle.
+// BlocValeurs is the block of a credential's values ("valeurs"
+// template): defined columns, masked; Adresse is the POST that reveals
+// them.
 type BlocValeurs struct {
 	Adresse string
 	Champs  []string
 }
 
-// Valeurs rend le bloc des valeurs de i dans le site s.
+// Valeurs returns the block of i's values in site s.
 func (i Identifiant) Valeurs(s site) BlocValeurs {
 	v := BlocValeurs{Adresse: s.Chemin() + "/" + strconv.FormatInt(i.ID, 10) + "/reveal"}
 	for _, c := range champs {
@@ -30,10 +30,10 @@ func (i Identifiant) Valeurs(s site) BlocValeurs {
 	return v
 }
 
-// ValeursDuSite rend le bloc des valeurs de l'identifiant id pour une page
-// du site siteID (la fiche d'un équipement) : les champs définis et
-// l'adresse qui les révèle, jamais une valeur. Faux : identifiant inconnu,
-// retiré ou d'un autre site.
+// ValeursDuSite returns the block of the values of credential id for a
+// page of site siteID (a device's sheet): the defined fields and the
+// address that reveals them, never a value. False: credential unknown,
+// removed or of another site.
 func ValeursDuSite(ctx context.Context, d *app.Deps, siteID, id int64) (BlocValeurs, bool) {
 	i, err := lire(ctx, d, id)
 	if err != nil || i.site == nil || *i.site != siteID {
@@ -42,11 +42,11 @@ func ValeursDuSite(ctx context.Context, d *app.Deps, siteID, id int64) (BlocVale
 	return i.Valeurs(site{ID: siteID}), true
 }
 
-// revelerPage sert POST /sites/{id}/credentials/{cid}/reveal, sous
-// élévation : les valeurs de l'identifiant pour tout utilisateur qui voit
-// son site (sinon 404, comme la liste), en JSON jamais gardé
-// (no-store). Chaque révélation est journalisée : qui, quel identifiant,
-// quel site, jamais une valeur. Les pages GET n'en portent aucune.
+// revelerPage serves POST /sites/{id}/credentials/{cid}/reveal, under
+// elevation: the credential's values for any user who sees its site
+// (otherwise 404, like the list), in JSON never kept (no-store). Each
+// reveal is logged: who, which credential, which site, never a value. The
+// GET pages carry none.
 func revelerPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, i, ok := lireID(w, r, d)
 	if !ok {
@@ -64,7 +64,7 @@ func revelerPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		boitier = &i.BoitierID
 	}
 	if err := journal.Ecrire(r.Context(), d.DB, &u.ID, u.Nom, boitier, "journal.credential_revealed", i.Nom+" · "+s.Nom); err != nil {
-		// Pas de révélation sans trace.
+		// No reveal without a trace.
 		erreurInterne(w, r, err)
 		return
 	}

@@ -6,14 +6,14 @@ import (
 	"strings"
 )
 
-// Erreur relie un message d'erreur gardé en français, donné par son format
-// fmt (%s, %v, %q, %d), à la clé qui le traduit : les valeurs du message
-// deviennent {0}, {1}… Le format est celui du code qui produit le message :
-// le texte n'est écrit qu'une fois.
+// Erreur links an error message kept in French, given by its fmt format
+// (%s, %v, %q, %d), to the key that translates it: the message's values
+// become {0}, {1}… The format is that of the code that produces the
+// message: the text is only written once.
 type Erreur struct{ Format, Cle string }
 
-// Erreurs traduit à l'affichage des erreurs gardées en texte français
-// (colonne d'erreur, détail du journal), sans changer ce qui est gardé.
+// Erreurs translates on display the errors kept as French text (error
+// column, log detail), without changing what is kept.
 type Erreurs struct{ motifs []motifErreur }
 
 type motifErreur struct {
@@ -21,9 +21,9 @@ type motifErreur struct {
 	cle string
 }
 
-// NouvellesErreurs rend le traducteur des formats donnés, dans l'ordre :
-// le premier qui reconnaît un message le traduit. Panique sur un verbe de
-// format non pris en charge : les tables sont dans le code, c'est un bug.
+// NouvellesErreurs returns the translator of the given formats, in order:
+// the first that recognises a message translates it. Panics on an
+// unsupported format verb: the tables are in the code, it is a bug.
 func NouvellesErreurs(tables ...[]Erreur) *Erreurs {
 	e := &Erreurs{}
 	for _, l := range tables {
@@ -34,8 +34,8 @@ func NouvellesErreurs(tables ...[]Erreur) *Erreurs {
 	return e
 }
 
-// motifDe rend l'expression qui reconnaît les messages du format, une
-// valeur par groupe.
+// motifDe returns the expression that recognises the format's messages,
+// one value per group.
 func motifDe(format string) string {
 	var b strings.Builder
 	for {
@@ -61,10 +61,10 @@ func motifDe(format string) string {
 	}
 }
 
-// Traduire rend texte dans la langue : chaque ligne, et chaque segment
-// « ; » d'une ligne, est reconnu en entier ou après un préfixe
-// « chemin : », qui est gardé. Ce qui n'est pas reconnu, ou n'a pas de
-// traduction dans la langue, passe tel quel.
+// Traduire returns texte in the language: each line, and each "; "
+// segment of a line, is recognised whole or after a "chemin : " prefix,
+// which is kept. What is not recognised, or has no translation in the
+// language, passes as is.
 func (e *Erreurs) Traduire(langue, texte string) string { return e.traduire(global, langue, texte) }
 
 func (e *Erreurs) traduire(r *registre, langue, texte string) string {
@@ -79,7 +79,7 @@ func (e *Erreurs) traduire(r *registre, langue, texte string) string {
 	return strings.Join(lignes, "\n")
 }
 
-// segment traduit s, en entier ou après le plus court préfixe « … : ».
+// segment translates s, whole or after the shortest "… : " prefix.
 func (e *Erreurs) segment(r *registre, langue, s string) string {
 	for debut := 0; ; {
 		for _, m := range e.motifs {

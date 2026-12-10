@@ -1,6 +1,6 @@
 {{define "contenu"}}{{with .Donnees}}{{$admin := peut $.Utilisateur "identifiants.gerer"}}{{$site := .Site}}{{$champs := .Champs}}{{template "tete-site" .Tete}}
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
-{{- /* Liste à gauche ; À ranger en colonne de contexte à droite. */}}
+{{- /* List on the left; À ranger as a context column on the right. */}}
 <div class="{{if .ARanger}}ecran{{else}}pile{{end}}"><div class="pile">
 <div class="barre" style="margin:0"><span class="titre">{{t "ui.site.tab.credentials"}}</span>{{if $admin}}<div class="r"><a class="btn pri" href="{{$site.Chemin}}/new"><span class="plus-i">+</span>{{t "credentials.new.title"}}</a></div>{{end}}</div>
 {{- if .Liste}}
@@ -20,9 +20,9 @@
 {{- range .ARanger}}<div><span style="color:var(--ink)">{{.Nom}}</span><form class="inl" method="post" action="{{$site.Chemin}}/{{.ID}}/file" data-elevation><button class="btn sm" type="submit">{{t "credentials.to_file.action"}}</button></form></div>{{end -}}
 </div></section></aside>{{end}}
 </div>{{end}}{{end}}
-{{- /* valeurs : valeurs d'un identifiant, masquées ; « Voir » les
-     révèle (POST sous élévation, reveler.js), « Masquer » ou 30 s les
-     retirent de la page. Partagé par liste.html et formulaire.html. */}}
+{{- /* valeurs: a credential's values, masked; "Voir" reveals
+     them (POST under elevation, reveler.js), "Masquer" or 30 s remove
+     them from the page. Shared by liste.html and formulaire.html. */}}
 {{define "valeurs"}}<div class="valeurs ligne" data-reveler="{{.Adresse}}" data-libelle-voir="{{t "credentials.reveal.show"}}" data-libelle-masquer="{{t "credentials.reveal.hide"}}" data-copier-libelle="{{t "credentials.reveal.copy"}}">
 {{- range .Champs}}<div><span class="muted">{{t (print "credentials.field." .)}}</span><span class="mono" data-valeur="{{.}}">●●●●</span></div>{{end}}
 <div><button type="button" class="btn sm" data-voir>{{t "credentials.reveal.show"}}</button></div></div>{{end}}

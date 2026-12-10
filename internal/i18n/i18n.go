@@ -1,8 +1,8 @@
-// Package i18n traduit les chaînes du hub. Chaque paquet embarque ses
-// catalogues, un fichier JSON plat par sujet et par langue
-// (i18n/<langue>/<sujet>.json), et les enregistre dans un init. Les clés
-// sont en anglais, pointées (devices.list.title) ; les paramètres s'écrivent
-// {0}, {1}… ; un pluriel a deux clés, cle.one et cle.other.
+// Package i18n translates the hub's strings. Each package embeds its
+// catalogs, one flat JSON file per subject and per language
+// (i18n/<langue>/<sujet>.json), and registers them in an init. The keys
+// are in English, dotted (devices.list.title); the parameters are written
+// {0}, {1}…; a plural has two keys, cle.one and cle.other.
 package i18n
 
 import (
@@ -17,18 +17,18 @@ import (
 	"sync"
 )
 
-// Langues sont les langues proposées, dans l'ordre d'affichage.
+// Langues are the offered languages, in display order.
 var Langues = []string{"fr", "en", "es"}
 
-// Defaut est la langue d'un visiteur dont le navigateur n'en demande
-// aucune des nôtres.
+// Defaut is the language of a visitor whose browser asks for none of
+// ours.
 const Defaut = "en"
 
-// registre porte les catalogues et les clés relevées dans les gabarits.
+// registre carries the catalogs and the keys found in the templates.
 type registre struct {
 	mu       sync.RWMutex
-	chaines  map[string]map[string]string // langue → clé → texte
-	origines map[string]map[string]string // langue → clé → fichier, pour les doublons
+	chaines  map[string]map[string]string // language → key → text
+	origines map[string]map[string]string // language → key → file, for duplicates
 	vues     map[string]bool
 }
 
@@ -47,9 +47,9 @@ func nouveauRegistre() *registre {
 
 var global = nouveauRegistre()
 
-// Enregistrer lit dossier/<langue>/*.json pour chaque langue. Panique sur
-// JSON invalide ou clé en double : les catalogues sont embarqués, une
-// erreur est un bug.
+// Enregistrer reads dossier/<langue>/*.json for each language. Panics on
+// invalid JSON or a duplicate key: the catalogs are embedded, an error is
+// a bug.
 func Enregistrer(fsys fs.FS, dossier string) { global.enregistrer(fsys, dossier) }
 
 func (r *registre) enregistrer(fsys fs.FS, dossier string) {
@@ -80,15 +80,15 @@ func (r *registre) enregistrer(fsys fs.FS, dossier string) {
 	}
 }
 
-// T traduit cle dans la langue et remplace {0}, {1}… par args ; une clé
-// absente rend la clé elle-même.
+// T translates cle into the language and replaces {0}, {1}… with args; a
+// missing key returns the key itself.
 func T(langue, cle string, args ...any) string { return global.t(langue, cle, args...) }
 
-// TN traduit un pluriel : cle.one ou cle.other selon n et la langue ;
-// {0} vaut n, les args suivent en {1}, {2}…
+// TN translates a plural: cle.one or cle.other according to n and the
+// language; {0} is n, the args follow as {1}, {2}…
 func TN(langue, cle string, n int, args ...any) string { return global.tn(langue, cle, n, args...) }
 
-// TC traduit dans la langue du contexte.
+// TC translates into the context's language.
 func TC(ctx context.Context, cle string, args ...any) string {
 	return global.t(LangueDe(ctx), cle, args...)
 }
@@ -120,13 +120,13 @@ func remplacer(texte string, args []any) string {
 
 type cleContexte struct{}
 
-// AvecLangue rend ctx portant la langue.
+// AvecLangue returns ctx carrying the language.
 func AvecLangue(ctx context.Context, langue string) context.Context {
 	return context.WithValue(ctx, cleContexte{}, langue)
 }
 
-// LangueDe rend la langue du contexte, ou Defaut si elle est absente ou
-// inconnue.
+// LangueDe returns the context's language, or Defaut if it is missing or
+// unknown.
 func LangueDe(ctx context.Context) string {
 	if l, ok := ctx.Value(cleContexte{}).(string); ok && slices.Contains(Langues, l) {
 		return l
@@ -134,8 +134,9 @@ func LangueDe(ctx context.Context) string {
 	return Defaut
 }
 
-// Negocier choisit une langue d'après un en-tête Accept-Language : la
-// mieux notée de nos langues, par préfixe (es-MX vaut es) ; Defaut sinon.
+// Negocier chooses a language from an Accept-Language header: the
+// best-rated of our languages, by prefix (es-MX counts as es); Defaut
+// otherwise.
 func Negocier(acceptLanguage string) string {
 	meilleure, meilleurQ := Defaut, 0.0
 	for _, partie := range strings.Split(acceptLanguage, ",") {
@@ -157,8 +158,8 @@ func Negocier(acceptLanguage string) string {
 	return meilleure
 }
 
-// Manquantes rend, par langue, les clés présentes dans une autre langue
-// mais absentes de celle-ci, triées. Une langue complète n'y figure pas.
+// Manquantes returns, per language, the keys present in another language
+// but missing from this one, sorted. A complete language does not appear.
 func Manquantes() map[string][]string { return global.manquantes() }
 
 func (r *registre) manquantes() map[string][]string {
@@ -187,8 +188,8 @@ func (r *registre) manquantes() map[string][]string {
 	return res
 }
 
-// Connue dit si la clé existe dans une langue au moins, telle quelle ou
-// comme pluriel (cle.other).
+// Connue says whether the key exists in at least one language, as is or
+// as a plural (cle.other).
 func Connue(cle string) bool { return global.connue(cle) }
 
 func (r *registre) connue(cle string) bool {
@@ -205,8 +206,8 @@ func (r *registre) connue(cle string) bool {
 	return false
 }
 
-// NoterUtilisee relève une clé utilisée par un gabarit ; ui.Analyser
-// l'appelle pour chaque {{t "…"}} et {{tn "…"}}.
+// NoterUtilisee records a key used by a template; ui.Analyser calls it
+// for each {{t "…"}} and {{tn "…"}}.
 func NoterUtilisee(cle string) { global.noterUtilisee(cle) }
 
 func (r *registre) noterUtilisee(cle string) {
@@ -215,7 +216,7 @@ func (r *registre) noterUtilisee(cle string) {
 	r.mu.Unlock()
 }
 
-// Utilisees rend les clés relevées dans les gabarits, triées.
+// Utilisees returns the keys found in the templates, sorted.
 func Utilisees() []string { return global.utilisees() }
 
 func (r *registre) utilisees() []string {

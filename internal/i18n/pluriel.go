@@ -1,8 +1,8 @@
 package i18n
 
-// categorie rend la forme plurielle de n dans la langue : "one" ou
-// "other". En français, 0 et 1 sont au singulier ; en anglais et en
-// espagnol, 1 seulement.
+// categorie returns the plural form of n in the language: "one" or
+// "other". In French, 0 and 1 are singular; in English and Spanish, only
+// 1.
 func categorie(langue string, n int) string {
 	if n < 0 {
 		n = -n

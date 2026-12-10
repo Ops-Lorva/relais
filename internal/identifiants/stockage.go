@@ -16,11 +16,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// Portées d'un identifiant. PorteeGlobal ne vaut plus que pour les lignes
-// d'avant la 0.7, archivées par la migration 730 : jamais proposées,
-// jamais ouvertes, rangées dans un site par l'admin (ranger.go). On ne
-// crée plus que des identifiants de site ; ceux de boîtier et de port
-// existants restent utilisables.
+// Scopes of a credential. PorteeGlobal now only applies to the pre-0.7
+// rows, archived by migration 730: never offered, never opened, filed
+// into a site by the admin (ranger.go). Only site credentials are created
+// now; the existing box and port ones stay usable.
 const (
 	PorteeGlobal  = "global"
 	PorteeSite    = "site"
@@ -28,8 +27,8 @@ const (
 	PorteePort    = "port"
 )
 
-// champs relie les clés rendues par Secrets aux colonnes scellées (et aux
-// champs des formulaires, de même nom).
+// champs links the keys returned by Secrets to the sealed columns (and to
+// the form fields, of the same name).
 var champs = []struct{ Cle, Colonne string }{
 	{agentproto.ChampUser, "utilisateur"},
 	{agentproto.ChampPass, "mdp"},
@@ -38,24 +37,23 @@ var champs = []struct{ Cle, Colonne string }{
 	{agentproto.ChampSNMP, "snmp"},
 }
 
-// Identifiant décrit un identifiant du coffre, sans ses valeurs. SiteID,
-// BoitierID et Port ne valent que pour leur portée (port : BoitierID et
+// Identifiant describes a vault credential, without its values. SiteID,
+// BoitierID and Port only apply to their scope (port: BoitierID and
 // Port).
 type Identifiant struct {
 	ID                int64
 	Nom, Portee       string
 	SiteID, BoitierID int64
 	Port              string
-	// Lecture seule : libellé de la cible, site effectif (celui du
-	// boîtier pour un boîtier ou un port ; nil : global ou sans site),
-	// colonnes définies (non vides).
+	// Read-only: target label, effective site (the box's for a box or a
+	// port; nil: global or without a site), defined (non-empty) columns.
 	Cible   string
 	site    *int64
 	Definis map[string]bool
 }
 
-// nettoyer contrôle nom, portée et cible, et remet à zéro les cibles hors
-// portée.
+// nettoyer checks name, scope and target, and resets the out-of-scope
+// targets.
 func (i *Identifiant) nettoyer(ctx context.Context, d *app.Deps) error {
 	i.Nom = strings.TrimSpace(i.Nom)
 	if i.Nom == "" {
@@ -87,7 +85,8 @@ func (i *Identifiant) nettoyer(ctx context.Context, d *app.Deps) error {
 	return nil
 }
 
-// cibles rend les colonnes site_id, boitier_id, port_id (NULL hors portée).
+// cibles returns the site_id, boitier_id, port_id columns (NULL out of
+// scope).
 func (i *Identifiant) cibles() (any, any, any) {
 	var site, boitier, port any
 	if i.SiteID != 0 {
@@ -102,8 +101,8 @@ func (i *Identifiant) cibles() (any, any, any) {
 	return site, boitier, port
 }
 
-// creer enregistre un identifiant de site ; v : valeurs par clé
-// (agentproto.Champ…), vides ignorées. Toute autre portée : ErrPortee.
+// creer records a site credential; v: values by key (agentproto.Champ…),
+// empty ones ignored. Any other scope: ErrPortee.
 func creer(ctx context.Context, d *app.Deps, u *app.Utilisateur, i Identifiant, v map[string]string) (int64, error) {
 	if i.Portee != PorteeSite {
 		return 0, ErrPortee
@@ -111,8 +110,8 @@ func creer(ctx context.Context, d *app.Deps, u *app.Utilisateur, i Identifiant, 
 	return inserer(ctx, d, u, i, v)
 }
 
-// inserer enregistre un identifiant de toute portée sauf global (creer ;
-// les tests s'en servent pour les portées boîtier et port d'avant la 0.7).
+// inserer records a credential of any scope but global (creer; the tests
+// use it for the pre-0.7 box and port scopes).
 func inserer(ctx context.Context, d *app.Deps, u *app.Utilisateur, i Identifiant, v map[string]string) (int64, error) {
 	if err := i.nettoyer(ctx, d); err != nil {
 		return 0, err
@@ -143,10 +142,10 @@ func inserer(ctx context.Context, d *app.Deps, u *app.Utilisateur, i Identifiant
 	return id, err
 }
 
-// modifier change nom, portée et cible ; une valeur vide de v garde la
-// valeur scellée, une clé de effacer la retire. Une valeur remplacée ou
-// effacée passe dans identifiants_historique, scellée, avec la date et
-// l'auteur ; une valeur postée égale à l'ancienne ne change rien.
+// modifier changes name, scope and target; an empty value in v keeps the
+// sealed value, a key of effacer removes it. A replaced or erased value
+// goes into identifiants_historique, sealed, with the date and the
+// author; a posted value equal to the old one changes nothing.
 func modifier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, i Identifiant, v map[string]string, effacer []string) error {
 	if _, err := lire(ctx, d, id); err != nil {
 		return err
@@ -178,7 +177,7 @@ func modifier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, i 
 			if len(anciens[k]) > 0 {
 				clair, err := d.Cles.Ouvrir(anciens[k])
 				if err != nil {
-					return fmt.Errorf("identifiants: %d, %s illisible", id, c.Colonne) // jamais la valeur
+					return fmt.Errorf("identifiants: %d, %s illisible", id, c.Colonne) // never the value
 				}
 				pareil := string(clair) == v[c.Cle]
 				clear(clair)
@@ -215,7 +214,7 @@ func modifier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, i 
 	return nil
 }
 
-// retirer retire un identifiant (retire_le) ; sa ligne reste.
+// retirer removes a credential (retire_le); its row stays.
 func retirer(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) error {
 	i, err := lire(ctx, d, id)
 	if err != nil {
@@ -228,8 +227,8 @@ func retirer(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) err
 	return nil
 }
 
-// selection lit les identifiants non retirés et non archivés (jamais un
-// global), avec leur cible.
+// selection reads the non-removed and non-archived credentials (never a
+// global), with their target.
 const selection = `SELECT i.id, i.nom, i.portee, IFNULL(i.site_id, 0), IFNULL(i.boitier_id, 0), IFNULL(i.port_id, ''),
 	COALESCE(s.nom, b.nom || IFNULL(' · ' || NULLIF(p.nom, ''), '') || IFNULL(' · ' || i.port_id, ''), ''),
 	CASE WHEN i.portee = 'site' THEN i.site_id ELSE b.site_id END,
@@ -261,7 +260,7 @@ func scanner(rows interface{ Scan(...any) error }) (Identifiant, error) {
 	return i, nil
 }
 
-// lire rend l'identifiant id s'il n'est pas retiré.
+// lire returns credential id if it is not removed.
 func lire(ctx context.Context, d *app.Deps, id int64) (Identifiant, error) {
 	i, err := scanner(d.DB.QueryRowContext(ctx, selection+` AND i.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -270,8 +269,9 @@ func lire(ctx context.Context, d *app.Deps, id int64) (Identifiant, error) {
 	return i, err
 }
 
-// lister rend les identifiants du site visibles par u, par nom : ceux du
-// site et ceux des boîtiers (et de leurs ports) qui y sont aujourd'hui.
+// lister returns the site's credentials visible to u, by name: those of
+// the site and those of the boxes (and of their ports) that are there
+// today.
 func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, siteID int64) ([]Identifiant, error) {
 	rows, err := d.DB.QueryContext(ctx, selection+` AND CASE WHEN i.portee = 'site' THEN i.site_id ELSE b.site_id END = ?
 		ORDER BY i.nom COLLATE NOCASE, i.id`, siteID)
@@ -292,16 +292,15 @@ func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, siteID int64) 
 	return l, rows.Err()
 }
 
-// visible : droits du site de l'identifiant.
+// visible: rights of the credential's site.
 func visible(u *app.Utilisateur, i Identifiant) bool {
 	return u != nil && auth.PeutVoirSite(u, i.site)
 }
 
-// Secrets rend les valeurs de l'identifiant id, après vérification du
-// droit de u, clés = agentproto.ChampUser, ChampPass, ChampEnable,
-// ChampCleSSH, ChampSNMP (absentes si vides). Journalise
-// journal.credential_used, sans aucune valeur. Réservé au lancement d'une
-// exécution (internal/executions).
+// Secrets returns the values of credential id, after checking u's right,
+// keys = agentproto.ChampUser, ChampPass, ChampEnable, ChampCleSSH,
+// ChampSNMP (absent if empty). Logs journal.credential_used, without any
+// value. Reserved for launching an execution (internal/executions).
 func Secrets(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (map[string]string, error) {
 	i, err := lire(ctx, d, id)
 	if err != nil {
@@ -318,8 +317,8 @@ func Secrets(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (ma
 	return s, nil
 }
 
-// ouvrir rend les valeurs descellées de l'identifiant id, sans contrôle
-// ni journal (Secrets, SecretsSysteme).
+// ouvrir returns the unsealed values of credential id, without check or
+// log (Secrets, SecretsSysteme).
 func ouvrir(ctx context.Context, d *app.Deps, id int64) (map[string]string, error) {
 	cols := make([]string, len(champs))
 	for k, c := range champs {
@@ -340,14 +339,14 @@ func ouvrir(ctx context.Context, d *app.Deps, id int64) (map[string]string, erro
 		}
 		clair, err := d.Cles.Ouvrir(brut[k])
 		if err != nil {
-			return nil, fmt.Errorf("identifiants: %d, %s illisible", id, c.Colonne) // jamais la valeur
+			return nil, fmt.Errorf("identifiants: %d, %s illisible", id, c.Colonne) // never the value
 		}
 		s[c.Cle] = string(clair)
 	}
 	return s, nil
 }
 
-// ecrireJournal note l'action sur i : son nom seulement, jamais une valeur.
+// ecrireJournal records the action on i: its name only, never a value.
 func ecrireJournal(ctx context.Context, d *app.Deps, u *app.Utilisateur, i Identifiant, action string) {
 	var boitier *int64
 	if i.BoitierID != 0 {

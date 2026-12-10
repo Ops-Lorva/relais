@@ -12,8 +12,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// Ancienne est une valeur remplacée ou effacée d'un identifiant, sans la
-// valeur : son champ (colonne), la date et l'auteur du changement.
+// Ancienne is a replaced or erased value of a credential, without the
+// value: its field (column), the date and the author of the change.
 type Ancienne struct {
 	ID    int64
 	Champ string
@@ -21,19 +21,19 @@ type Ancienne struct {
 	Par   string
 }
 
-// Cle rend la clé de la valeur dans la réponse de la révélation.
+// Cle returns the value's key in the reveal response.
 func (a Ancienne) Cle() string { return "h" + strconv.FormatInt(a.ID, 10) }
 
-// vueHistorique est la carte des anciennes valeurs (gabarit
-// « historique ») ; Adresse est le POST qui les révèle, vide si le compte
-// n'a pas le droit de voir les mots de passe.
+// vueHistorique is the card of the old values ("historique" template);
+// Adresse is the POST that reveals them, empty if the account does not
+// have the right to see the passwords.
 type vueHistorique struct {
 	Adresse   string
 	Anciennes []Ancienne
 }
 
-// anciennes rend les anciennes valeurs de l'identifiant id, de la plus
-// récente à la plus vieille.
+// anciennes returns the old values of credential id, from the most recent
+// to the oldest.
 func anciennes(ctx context.Context, d *app.Deps, id int64) ([]Ancienne, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, champ, remplace_le, remplace_par_nom FROM identifiants_historique
 		WHERE identifiant_id = ? ORDER BY remplace_le DESC, id DESC`, id)
@@ -52,9 +52,9 @@ func anciennes(ctx context.Context, d *app.Deps, id int64) ([]Ancienne, error) {
 	return l, rows.Err()
 }
 
-// revelerHistorique sert POST /sites/{id}/credentials/{cid}/history/reveal,
-// sous élévation : les anciennes valeurs de l'identifiant, en JSON jamais
-// gardé. Chaque révélation est journalisée, sans aucune valeur.
+// revelerHistorique serves POST /sites/{id}/credentials/{cid}/history/reveal,
+// under elevation: the credential's old values, in JSON never kept. Each
+// reveal is logged, without any value.
 func revelerHistorique(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, i, ok := lireID(w, r, d)
 	if !ok {
@@ -79,7 +79,7 @@ func revelerHistorique(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 		clair, err := d.Cles.Ouvrir(scelle)
 		if err != nil {
-			erreurInterne(w, r, fmt.Errorf("identifiants: historique %d illisible", a.ID)) // jamais la valeur
+			erreurInterne(w, r, fmt.Errorf("identifiants: historique %d illisible", a.ID)) // never the value
 			return
 		}
 		rep.Valeurs[a.Cle()] = string(clair)
@@ -95,7 +95,7 @@ func revelerHistorique(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		boitier = &i.BoitierID
 	}
 	if err := journal.Ecrire(r.Context(), d.DB, &u.ID, u.Nom, boitier, "journal.credential_history_revealed", i.Nom+" · "+s.Nom); err != nil {
-		// Pas de révélation sans trace.
+		// No reveal without a trace.
 		erreurInterne(w, r, err)
 		return
 	}

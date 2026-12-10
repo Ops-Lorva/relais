@@ -9,11 +9,11 @@ import (
 	"testing"
 )
 
-// TestHistoriqueValeurs : une valeur remplacée ou effacée reste dans
-// l'historique, scellée, avec la date et l'auteur ; une valeur reposée à
-// l'identique n'y ajoute rien. La fiche liste les anciennes valeurs
-// masquées ; leur révélation demande l'élévation et les droits
-// « Identifiants » et « Voir les mots de passe », et se journalise.
+// TestHistoriqueValeurs: a replaced or erased value stays in the history,
+// sealed, with the date and the author; a value set again identically
+// adds nothing. The sheet lists the old values masked; revealing them
+// requires elevation and the "Identifiants" and "Voir les mots de passe"
+// rights, and is logged.
 func TestHistoriqueValeurs(t *testing.T) {
 	d, h, c := hub(t)
 	id := ajouter(t, d, Identifiant{Nom: "Pare-feu", Portee: PorteeSite, SiteID: 1}, complet())
@@ -30,16 +30,16 @@ func TestHistoriqueValeurs(t *testing.T) {
 	historique := func() int {
 		return compter(t, d, `SELECT COUNT(*) FROM identifiants_historique WHERE identifiant_id = ?`, id)
 	}
-	// Rien de posté, puis la même valeur : aucun changement, rien à garder.
+	// Nothing posted, then the same value: no change, nothing to keep.
 	poster(url.Values{})
 	poster(url.Values{"mdp": {mdpEssai}})
 	if n := historique(); n != 0 {
 		t.Fatalf("historique sans changement : %d", n)
 	}
-	// Nouveau mot de passe : l'ancien passe dans l'historique.
+	// New password: the old one goes into the history.
 	poster(url.Values{"mdp": {"N0uveau-mdp"}})
-	// Valeurs posées dans les champs (« revele ») : un champ vidé est
-	// effacé, les autres, inchangés, ne bougent pas.
+	// Values set in the fields ("revele"): an emptied field is erased, the
+	// others, unchanged, do not move.
 	poster(url.Values{"revele": {"1"}, "utilisateur": {"admin"}, "mdp": {"N0uveau-mdp"}})
 	if n := compter(t, d, `SELECT COUNT(*) FROM identifiants_historique WHERE identifiant_id = ? AND champ = 'mdp' AND remplace_par = ? AND remplace_par_nom = ?`, id, admin.ID, admin.Nom); n != 1 {
 		t.Errorf("ancien mot de passe : %d ligne(s)", n)
@@ -50,17 +50,17 @@ func TestHistoriqueValeurs(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM identifiants WHERE id = ? AND enable IS NULL AND mdp IS NOT NULL AND utilisateur IS NOT NULL`, id); n != 1 {
 		t.Errorf("identifiant après effacement")
 	}
-	// Scellé : jamais la valeur en clair en base.
+	// Sealed: never the value in clear in the database.
 	if n := compter(t, d, `SELECT COUNT(*) FROM identifiants_historique WHERE CAST(valeur AS TEXT) LIKE ?`, "%"+mdpEssai+"%"); n != 0 {
 		t.Errorf("ancienne valeur en clair en base")
 	}
-	// Fiche : deux lignes masquées, l'auteur, jamais une valeur.
+	// Sheet: two masked lines, the author, never a value.
 	corps := envoyer(h, "GET", fiche, nil, c[admin.ID]).Body.String()
 	if strings.Count(corps, `data-valeur="h`) != 2 || !strings.Contains(corps, `data-reveler="`+fiche+`/history/reveal"`) ||
 		!strings.Contains(corps, admin.Nom+"</span>") || strings.Contains(corps, mdpEssai) || strings.Contains(corps, enableEssai) {
 		t.Errorf("fiche :\n%s", corps)
 	}
-	// Révélation : sous élévation, no-store, journalisée sans valeur.
+	// Reveal: under elevation, no-store, logged without a value.
 	if w := reveler(h, fiche+"/history/reveal", "", c[admin.ID]); w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), mdpEssai) {
 		t.Errorf("sans élévation : %d", w.Code)
 	}
@@ -79,7 +79,7 @@ func TestHistoriqueValeurs(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.credential_history_revealed' AND detail = 'Pare-feu · Clinique Nord'`); n != 1 {
 		t.Errorf("journal : %d", n)
 	}
-	// Le technicien, sans le droit « Identifiants » : refusé.
+	// The technician, without the "Identifiants" right: refused.
 	if w := reveler(h, fiche+"/history/reveal", eleve(t, d, c[marcNord.ID]), c[marcNord.ID]); w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), mdpEssai) {
 		t.Errorf("technicien : %d", w.Code)
 	}

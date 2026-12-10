@@ -16,38 +16,37 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// site est le site de l'adresse /sites/{id}/credentials.
+// site is the site of the /sites/{id}/credentials address.
 type site struct {
 	ID  int64
 	Nom string
 }
 
-// Chemin rend l'adresse de la liste des identifiants du site.
+// Chemin returns the address of the site's credentials list.
 func (s site) Chemin() string { return "/sites/" + strconv.FormatInt(s.ID, 10) + "/credentials" }
 
-// formulaireDonnees est la donnée du gabarit formulaire : ID nul pour un
-// nouvel identifiant. Aucune valeur secrète n'y figure, seulement Definis.
+// formulaireDonnees is the data of the formulaire template: zero ID for a
+// new credential. No secret value appears in it, only Definis.
 type formulaireDonnees struct {
 	Identifiant
 	Site   site
-	Champs []string // colonnes, dans l'ordre
+	Champs []string // columns, in order
 	Tete   fiche.TeteSite
-	// Reveler : POST qui rend les valeurs à poser dans les champs, vide
-	// sans le droit de voir les mots de passe ; Historique : anciennes
-	// valeurs.
+	// Reveler: POST that returns the values to set in the fields, empty
+	// without the right to see the passwords; Historique: old values.
 	Reveler    string
 	Historique vueHistorique
 }
 
-// tete lit l'en-tête de la fiche du site s, onglet Identifiants.
+// tete reads the header of site s's sheet, Identifiants tab.
 func tete(r *http.Request, d *app.Deps, s site) (fiche.TeteSite, error) {
 	t, err := fiche.Site(r.Context(), d, app.UtilisateurDe(r.Context()), s.ID)
 	t.Onglet = "credentials"
 	return t, err
 }
 
-// lireSite rend le site de l'URL s'il existe et que l'utilisateur le voit ;
-// 404 sinon, sans dire lequel des deux.
+// lireSite returns the URL's site if it exists and the user sees it; 404
+// otherwise, without saying which of the two.
 func lireSite(w http.ResponseWriter, r *http.Request, d *app.Deps) (site, bool) {
 	var s site
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -106,7 +105,7 @@ func colonnes() []string {
 	return c
 }
 
-// afficherFormulaire rend le formulaire (code 400 et message sur erreur).
+// afficherFormulaire renders the form (code 400 and message on error).
 func afficherFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, f formulaireDonnees, erreur error) {
 	f.Champs = colonnes()
 	var err error
@@ -134,10 +133,10 @@ func afficherFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, f f
 	ui.Afficher(w, r, gabarits, "formulaire", p)
 }
 
-// lireValeurs lit les valeurs postées et les champs à effacer. Les
-// valeurs ne repartent jamais vers un gabarit ; portée et cible postées
-// sont ignorées : elles viennent de l'adresse. Avec « revele » (valeurs
-// posées dans les champs par « Voir »), un champ vidé est effacé.
+// lireValeurs reads the posted values and the fields to erase. The values
+// never go back to a template; posted scope and target are ignored: they
+// come from the address. With "revele" (values set in the fields by
+// "Voir"), an emptied field is erased.
 func lireValeurs(r *http.Request) (map[string]string, []string) {
 	v := map[string]string{}
 	var effacer []string
@@ -179,8 +178,9 @@ func creerPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, s.Chemin(), http.StatusSeeOther)
 }
 
-// lireID rend le site et l'identifiant de l'URL, non retiré, non archivé,
-// rattaché à ce site (le sien, ou celui de son boîtier) ; 404 sinon.
+// lireID returns the URL's site and credential, non-removed,
+// non-archived, attached to that site (its own, or that of its box); 404
+// otherwise.
 func lireID(w http.ResponseWriter, r *http.Request, d *app.Deps) (site, Identifiant, bool) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
@@ -217,7 +217,7 @@ func enregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if !ok {
 		return
 	}
-	// Seuls le nom et les valeurs changent ; portée et cible restent.
+	// Only the name and the values change; scope and target stay.
 	i := ancien
 	i.Nom = r.PostFormValue("nom")
 	v, effacer := lireValeurs(r)
@@ -245,16 +245,16 @@ func retirerPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, s.Chemin(), http.StatusSeeOther)
 }
 
-// versSites : GET /credentials et /credentials/new, fermées depuis la
-// 0.7 : 301 vers la liste des sites, aucune liste servie.
+// versSites: GET /credentials and /credentials/new, closed since 0.7: 301
+// to the list of sites, no list served.
 func versSites(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/sites", http.StatusMovedPermanently)
 }
 
-// ancienneFiche : GET /credentials/{id}/edit → 301 vers la fiche dans son
-// site (site de l'identifiant ou de son boîtier) ; pour un ancien global,
-// sa première copie dans un site que l'utilisateur voit ; sinon /sites.
-// Rien n'est révélé d'un site que l'utilisateur ne voit pas.
+// ancienneFiche: GET /credentials/{id}/edit → 301 to the sheet in its
+// site (site of the credential or of its box); for an old global, its
+// first copy in a site the user sees; otherwise /sites. Nothing is
+// revealed about a site the user does not see.
 func ancienneFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	u := app.UtilisateurDe(r.Context())
 	cible := "/sites"
@@ -289,14 +289,14 @@ func ancienneFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, cible, http.StatusMovedPermanently)
 }
 
-// introuvable répond 404 (page inconnue, ou ancienne adresse d'écriture
-// de /credentials).
+// introuvable answers 404 (unknown page, or old write address of
+// /credentials).
 func introuvable(w http.ResponseWriter, r *http.Request) {
 	ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "credentials.error.not_found"))
 }
 
-// erreurInterne journalise err (jamais une valeur : les erreurs du coffre
-// n'en portent pas) et rend une page 500.
+// erreurInterne logs err (never a value: the vault's errors carry none)
+// and renders a 500 page.
 func erreurInterne(w http.ResponseWriter, r *http.Request, err error) {
 	log.Printf("identifiants: %s %s : %v", r.Method, r.URL.Path, err)
 	ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(r.Context(), "ui.error.internal"))

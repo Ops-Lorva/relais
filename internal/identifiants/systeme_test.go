@@ -8,10 +8,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestSecretsSysteme : sans utilisateur (exécution lancée par le hub),
-// un identifiant ne sort que dans la portée du boîtier visé (son site,
-// lui, son port), jamais un global, et s'il n'est pas retiré ; chaque sortie est
-// journalisée, acteur « système », sans valeur.
+// TestSecretsSysteme: without a user (execution launched by the hub), a
+// credential only goes out within the targeted box's scope (its site,
+// itself, its port), never a global one, and if it is not removed; each
+// output is logged, actor "système", without a value.
 func TestSecretsSysteme(t *testing.T) {
 	d := preparer(t)
 	ctx := context.Background()

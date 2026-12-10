@@ -5,10 +5,10 @@ import (
 	"testing"
 )
 
-// TestErreursTraduites : un message produit par fmt d'après un format
-// connu est traduit, ses valeurs gardées ; un préfixe « chemin : » et les
-// lignes et segments « ; » voisins sont traduits chacun ; un message
-// inconnu ou sans traduction passe tel quel, jamais en clé brute.
+// TestErreursTraduites: a message produced by fmt from a known format is
+// translated, its values kept; a "chemin : " prefix and the neighbouring
+// lines and "; " segments are each translated; an unknown or
+// untranslated message passes as is, never as a raw key.
 func TestErreursTraduites(t *testing.T) {
 	r := registreTest(t, map[string]string{
 		"i18n/fr/a.json": `{"t.trop": "fichier {0} de plus de {1} Mio", "t.absent": "nom : absent", "t.lien": "{0} : lien refusé", "t.seul": "seul"}`,
@@ -28,7 +28,7 @@ func TestErreursTraduites(t *testing.T) {
 		{"en", "relais-library.yaml : format : 2 ; nom : absent", "relais-library.yaml : format : 2 ; nom: missing"},
 		{"en", "a : nom : absent\nb/c : lien refusé\ninconnu", "a : nom: missing\nb/c: link refused\ninconnu"},
 		{"en", "fichier \"x\" de plus de 16 Mio en trop", "fichier \"x\" de plus de 16 Mio en trop"},
-		{"en", "seul", "seul"}, // clé sans traduction anglaise
+		{"en", "seul", "seul"}, // key without an English translation
 		{"de", "nom : absent", "nom : absent"},
 		{"en", "", ""},
 	} {
@@ -38,8 +38,8 @@ func TestErreursTraduites(t *testing.T) {
 	}
 }
 
-// TestErreurFormatInconnu : un verbe de format non pris en charge est un
-// bug, signalé au chargement.
+// TestErreurFormatInconnu: an unsupported format verb is a bug, reported
+// at load.
 func TestErreurFormatInconnu(t *testing.T) {
 	defer func() {
 		if recover() == nil {

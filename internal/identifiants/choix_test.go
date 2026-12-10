@@ -85,8 +85,8 @@ func egal(a, b []string) bool {
 	return true
 }
 
-// TestCoffrePermis : hors admin, le coffre ne vaut que vers une connexion
-// déclarée sur le boîtier.
+// TestCoffrePermis: except for the admin, the vault only counts towards a
+// connection declared on the box.
 func TestCoffrePermis(t *testing.T) {
 	tech := &app.Utilisateur{ID: 2, Role: "technicien", Droits: droits.Technicien()}
 	for _, c := range []struct {
@@ -100,9 +100,8 @@ func TestCoffrePermis(t *testing.T) {
 	}
 }
 
-// TestChoixSansGlobal (red team J6, refonte 0.7) : un global n'est
-// jamais proposé, archivé ou non ; l'identifiant du site est proposé par
-// défaut.
+// TestChoixSansGlobal (red team J6, 0.7 redesign): a global one is never
+// offered, archived or not; the site's credential is offered by default.
 func TestChoixSansGlobal(t *testing.T) {
 	d := preparer(t)
 	ctx := apptestFr()

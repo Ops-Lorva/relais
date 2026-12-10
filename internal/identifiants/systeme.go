@@ -11,23 +11,22 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// SecretsSysteme rend les valeurs de l'identifiant id pour une exécution
-// lancée par le hub sans utilisateur (executions.LancerSysteme : opération
-// préparée, relecture automatique) vers le boîtier boitierID, port
-// console port ("" : aucun). L'identifiant doit être dans la portée du
-// boîtier (son site, lui, ce port), ni retiré ni archivé (jamais un
-// global) ; ErrRefuse sinon. Le contrôle de la connexion (déclarée sur le boîtier) reste à
-// l'appelant. Journalise journal.credential_used, acteur « système »,
-// avec motif (exécution, script), jamais une valeur.
+// SecretsSysteme returns the values of credential id for an execution
+// launched by the hub without a user (executions.LancerSysteme: prepared
+// operation, automatic reread) to box boitierID, console port port ("":
+// none). The credential must be within the box's scope (its site, itself,
+// this port), neither removed nor archived (never a global); ErrRefuse
+// otherwise. Checking the connection (declared on the box) stays with
+// the caller. Logs journal.credential_used, actor "système",
+// with motif (execution, script), never a value.
 func SecretsSysteme(ctx context.Context, d *app.Deps, boitierID int64, port string, id int64, motif string) (map[string]string, error) {
 	return SecretsPour(ctx, d, nil, boitierID, port, id, motif)
 }
 
-// SecretsPour rend, comme SecretsSysteme, les valeurs de l'identifiant id
-// choisi par le hub pour une exécution attribuée à u (relecture ou
-// suppression demandée depuis une page : executions.LancerPour) ; le
-// journal porte le nom de u (nil : « système »). Le droit de u sur le
-// boîtier reste à l'appelant.
+// SecretsPour returns, like SecretsSysteme, the values of credential id
+// chosen by the hub for an execution attributed to u (reread or deletion
+// requested from a page: executions.LancerPour); the log carries u's
+// name (nil: "système"). u's right on the box stays with the caller.
 func SecretsPour(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, port string, id int64, motif string) (map[string]string, error) {
 	var nom string
 	err := d.DB.QueryRowContext(ctx, `SELECT i.nom FROM identifiants i, boitiers b WHERE `+dansLaPortee, id, boitierID, port, port).Scan(&nom)
@@ -51,24 +50,24 @@ func SecretsPour(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID
 	return s, nil
 }
 
-// dansLaPortee : l'identifiant i (?), en service, est dans la portée du
-// boîtier b (?) en service, port console ? (deux fois ; "" : aucun).
+// dansLaPortee: credential i (?), in service, is within the scope of box
+// b (?) in service, console port ? (twice; "": none).
 const dansLaPortee = `i.id = ? AND b.id = ? AND i.retire_le IS NULL AND i.archive_le IS NULL AND b.revoque_le IS NULL AND (
 	(i.portee = 'site' AND i.site_id = b.site_id) OR (i.portee = 'boitier' AND i.boitier_id = b.id)
 	OR (i.portee = 'port' AND i.boitier_id = b.id AND ? != '' AND i.port_id = ?))`
 
-// Apercu dit, d'un identifiant, son utilisateur et les secrets qu'il
-// porte, sans les desceller.
+// Apercu tells, of a credential, its user and the secrets it carries,
+// without unsealing them.
 type Apercu struct {
 	Utilisateur     string
 	Cle, MotDePasse bool
 }
 
-// ApercuPour rend l'aperçu de l'identifiant id dans la portée du boîtier
-// (ErrRefuse sinon), comme SecretsPour : seul l'utilisateur est descellé,
-// rien n'est journalisé. Le terminal SSH s'en sert pour se présenter à
-// l'équipement, puis ne lit les secrets (SecretsPour) qu'après la clé
-// d'hôte vérifiée.
+// ApercuPour returns the preview of credential id within the box's scope
+// (ErrRefuse otherwise), like SecretsPour: only the user is unsealed,
+// nothing is logged. The SSH terminal uses it to present itself to the
+// device, then only reads the secrets (SecretsPour) after the host key is
+// verified.
 func ApercuPour(ctx context.Context, d *app.Deps, boitierID int64, port string, id int64) (Apercu, error) {
 	var user []byte
 	var a Apercu

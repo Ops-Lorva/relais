@@ -11,9 +11,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestGlobalArchiveJamaisPropose : un global archivé (migration 730)
-// n'est ni listé, ni proposé, ni ouvert, pour personne ; un global non
-// archivé (ligne d'avant la 0.7 restée telle quelle) non plus.
+// TestGlobalArchiveJamaisPropose: an archived global (migration 730) is
+// neither listed, nor offered, nor opened, for anyone; a non-archived
+// global (pre-0.7 row left as is) neither.
 func TestGlobalArchiveJamaisPropose(t *testing.T) {
 	d, h, c := hub(t)
 	ctx := apptestFr()
@@ -53,11 +53,11 @@ func TestGlobalArchiveJamaisPropose(t *testing.T) {
 	}
 }
 
-// TestRangerUnArchive : un global archivé jamais copié est « à ranger » ;
-// l'admin, après élévation, le copie dans un site (valeurs identiques,
-// copie_de, journal) ; il n'est plus à ranger, l'original reste archivé.
-// Un technicien ne range rien ; un identifiant qui n'est pas un global
-// archivé ne se range pas.
+// TestRangerUnArchive: an archived global never copied is "à ranger";
+// the admin, after elevation, copies it into a site (identical values,
+// copie_de, log); it is no longer to be filed, the original stays
+// archived. A technician files nothing; a credential that is not an
+// archived global is not filed.
 func TestRangerUnArchive(t *testing.T) {
 	d, h, c := hub(t)
 	ctx := context.Background()
@@ -72,7 +72,7 @@ func TestRangerUnArchive(t *testing.T) {
 	if err != nil || len(l) != 1 || l[0].ID != g || l[0].Nom != "Accès global" {
 		t.Fatalf("à ranger : %+v %v", l, err)
 	}
-	// La page du site les propose à l'admin seulement.
+	// The site's page offers them to the admin only.
 	if w := envoyer(h, "GET", "/sites/1/credentials", nil, c[admin.ID]); !strings.Contains(w.Body.String(), "/sites/1/credentials/"+strconv.FormatInt(g, 10)+"/file") {
 		t.Error("à ranger absent de la page de l'admin")
 	}
@@ -123,9 +123,9 @@ func TestRangerUnArchive(t *testing.T) {
 	}
 }
 
-// TestRangerDepuisLaListe : la carte « À ranger » de la liste des sites
-// range un ancien global dans le site choisi par son nom (admin,
-// élévation), puis mène à l'onglet Identifiants de ce site.
+// TestRangerDepuisLaListe: the "À ranger" card of the list of sites files
+// an old global into the site chosen by its name (admin, elevation), then
+// leads to that site's Identifiants tab.
 func TestRangerDepuisLaListe(t *testing.T) {
 	d, h, c := hub(t)
 	g := globalArchive(t, d, "Accès global")

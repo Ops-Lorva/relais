@@ -1,12 +1,11 @@
-// Package identifiants est le coffre d'identifiants des équipements :
-// valeurs scellées (chiffrement.Trousseau), jamais dans une page,
-// rattachées à un site (et, d'avant la 0.7, à un boîtier ou un port
-// console ; table identifiants). Les droits sont ceux du site : quiconque
-// voit le site voit les noms de ses identifiants, les utilise et révèle
-// leurs valeurs à la demande (POST sous élévation, journalisé, reveler.go) ;
-// seul l'admin les crée, les modifie, les retire et range les anciens
-// globaux, après élévation. Les pages vivent sous /sites/{id}/credentials ;
-// /credentials ne fait plus que rediriger.
+// Package identifiants is the devices' credential vault: sealed values
+// (chiffrement.Trousseau), never in a page, attached to a site (and,
+// before 0.7, to a box or a console port; identifiants table). The rights
+// are those of the site: whoever sees the site sees the names of its
+// credentials, uses them and reveals their values on request (POST under
+// elevation, logged, reveler.go); only the admin creates, modifies,
+// removes them and files the old globals, after elevation. The pages live
+// under /sites/{id}/credentials; /credentials now only redirects.
 package identifiants
 
 import (
@@ -32,26 +31,26 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
 var (
-	// ErrIntrouvable : identifiant inconnu ou retiré.
+	// ErrIntrouvable: unknown or removed credential.
 	ErrIntrouvable = errors.New("identifiants: introuvable")
-	// ErrRefuse : l'utilisateur ne voit pas le site de l'identifiant.
+	// ErrRefuse: the user does not see the credential's site.
 	ErrRefuse = errors.New("identifiants: refusé")
-	// ErrNomVide : le nom est obligatoire.
+	// ErrNomVide: the name is mandatory.
 	ErrNomVide = errors.New("identifiants: nom obligatoire")
-	// ErrPortee : portée inconnue, ou cible absente de la base.
+	// ErrPortee: unknown scope, or target absent from the database.
 	ErrPortee = errors.New("identifiants: portée ou cible invalide")
 )
 
-// Register monte /sites/{id}/credentials (liste et révélation :
-// technicien du site, révélation sous élévation ; fiche et écritures :
-// admin, élévation) et les redirections de
+// Register mounts /sites/{id}/credentials (list and reveal: technician of
+// the site, reveal under elevation; sheet and writes: admin, elevation)
+// and the redirects of
 // /credentials.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
 	}
-	// Un site inexistant ou invisible répond 404 avant tout contrôle de
-	// rôle ou d'élévation, comme la liste : rien n'en est dit.
+	// A nonexistent or invisible site answers 404 before any role or
+	// elevation check, like the list: nothing is said about it.
 	siteVu := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if _, ok := lireSite(w, r, d); ok {
@@ -72,7 +71,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}", eleve(enregistrer))
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/retire", eleve(retirerPage))
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/file", eleve(rangerPage))
-	// Révéler : tout utilisateur qui voit le site, sous élévation.
+	// Reveal: any user who sees the site, under elevation.
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/history/reveal", siteVu(gerer(auth.Droit(auth.ExigerElevation(d, avec(revelerHistorique)), droits.IdentifiantsVoir))))
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/reveal", auth.Droit(siteVu(auth.ExigerElevation(d, avec(revelerPage))), droits.IdentifiantsVoir))
 	mux.HandleFunc("POST /sites/credentials/file", gerer(auth.ExigerElevation(d, avec(rangerListe))))

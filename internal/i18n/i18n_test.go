@@ -7,8 +7,8 @@ import (
 	"testing/fstest"
 )
 
-// registreTest rend un registre neuf chargé des fichiers donnés, sans
-// toucher aux catalogues des paquets.
+// registreTest returns a fresh registry loaded with the given files,
+// without touching the packages' catalogs.
 func registreTest(t *testing.T, fichiers map[string]string) *registre {
 	t.Helper()
 	fsys := fstest.MapFS{}

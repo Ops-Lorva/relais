@@ -19,14 +19,14 @@ var (
 	marcNord = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
 )
 
-// Valeurs d'essai : aucune ne doit sortir du coffre ailleurs que par Secrets.
+// Test values: none must leave the vault other than through Secrets.
 const (
 	mdpEssai    = "Tr0ub4dor&3-mdp"
 	enableEssai = "En4ble-secret-77"
 )
 
-// preparer : sites 1 (Clinique Nord) et 2 (Cabinet Est), boîtiers 4
-// (site 1, ports console1 et console2) et 5 (site 2), utilisateurs.
+// preparer: sites 1 (Clinique Nord) and 2 (Cabinet Est), boxes 4 (site
+// 1, ports console1 and console2) and 5 (site 2), users.
 func preparer(t *testing.T) *app.Deps {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -47,9 +47,9 @@ func preparer(t *testing.T) *app.Deps {
 	return d
 }
 
-// ajouter crée un identifiant par le stockage, sans passer par les pages :
-// creer pour la portée site, inserer pour les portées boîtier et port
-// (existantes avant la 0.7, plus créées).
+// ajouter creates a credential through the storage, without going through
+// the pages: creer for the site scope, inserer for the box and port
+// scopes (existing before 0.7, no longer created).
 func ajouter(t *testing.T, d *app.Deps, i Identifiant, v map[string]string) int64 {
 	t.Helper()
 	ecrire := creer
@@ -67,7 +67,7 @@ func complet() map[string]string {
 	return map[string]string{agentproto.ChampUser: "admin", agentproto.ChampPass: mdpEssai, agentproto.ChampEnable: enableEssai}
 }
 
-// TestScelle : en base, les valeurs sont scellées, jamais en clair.
+// TestScelle: in the database, the values are sealed, never in clear.
 func TestScelle(t *testing.T) {
 	d := preparer(t)
 	id := ajouter(t, d, Identifiant{Nom: "Switchs Nord", Portee: PorteeSite, SiteID: 1}, complet())
@@ -113,10 +113,9 @@ func TestPorteeControlee(t *testing.T) {
 	}
 }
 
-// TestPasDeCreationGlobale : plus de portée « global » ; une création ne
-// vise qu'un site (les portées boîtier et port existantes restent
-// utilisables, on n'en crée plus) ; une modification ne passe pas un
-// identifiant en global.
+// TestPasDeCreationGlobale: no more "global" scope; a creation only
+// targets a site (the existing box and port scopes stay usable, no more
+// are created); a modification does not turn a credential into a global.
 func TestPasDeCreationGlobale(t *testing.T) {
 	d := preparer(t)
 	ctx := context.Background()
@@ -146,7 +145,7 @@ func TestModifierGardeLesValeurs(t *testing.T) {
 	d := preparer(t)
 	ctx := context.Background()
 	id := ajouter(t, d, Identifiant{Nom: "Nord", Portee: PorteeSite, SiteID: 1}, complet())
-	// Champs laissés vides : valeurs gardées ; effacer : retirée.
+	// Fields left empty: values kept; effacer: removed.
 	if err := modifier(ctx, d, admin, id, Identifiant{Nom: "Nord 2", Portee: PorteeSite, SiteID: 1},
 		map[string]string{agentproto.ChampUser: "root"}, []string{agentproto.ChampEnable}); err != nil {
 		t.Fatal(err)

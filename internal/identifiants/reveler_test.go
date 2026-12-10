@@ -13,8 +13,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// reveler poste la demande de révélation (jeton d'élévation en en-tête,
-// comme RelaisElevation.fetch) et rend la réponse.
+// reveler posts the reveal request (elevation token in a header, like
+// RelaisElevation.fetch) and returns the response.
 func reveler(h http.Handler, chemin, jeton string, c *http.Cookie) *httptest.ResponseRecorder {
 	r := httptest.NewRequest("POST", chemin, nil)
 	r.Header.Set("Accept", "application/json")
@@ -27,13 +27,13 @@ func reveler(h http.Handler, chemin, jeton string, c *http.Cookie) *httptest.Res
 	return w
 }
 
-// TestRevelerValeurs : tout utilisateur qui voit le site révèle les
-// valeurs, sous élévation, en POST ; réponse no-store, journalisée sans
-// valeur. Un technicien sans accès au site reçoit 404 ; les pages GET ne
-// portent jamais une valeur.
+// TestRevelerValeurs: any user who sees the site reveals the values,
+// under elevation, by POST; no-store response, logged without a value. A
+// technician without access to the site gets 404; the GET pages never
+// carry a value.
 func TestRevelerValeurs(t *testing.T) {
 	d, h, c := hub(t)
-	// Sophie voit le site 1 par un groupe de sites, pas en direct.
+	// Sophie sees site 1 through a site group, not directly.
 	for _, q := range []string{
 		`INSERT INTO utilisateurs (id, email, nom, role, tous_sites, mdp_hash, cree_le) VALUES (6, 'sophie@exemple.fr', 'Sophie', 'technicien', 0, 'x', 0)`,
 		`INSERT INTO groupes_sites (id, nom, cree_le) VALUES (1, 'Nord', 0)`,
@@ -71,7 +71,7 @@ func TestRevelerValeurs(t *testing.T) {
 			}
 		}
 	}
-	// Journal : qui, quel identifiant, quel site ; jamais une valeur.
+	// Log: who, which credential, which site; never a value.
 	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.credential_revealed' AND detail = 'Switchs Nord · Clinique Nord'`); n != 3 {
 		t.Errorf("journal : %d révélation(s)", n)
 	}
@@ -79,21 +79,21 @@ func TestRevelerValeurs(t *testing.T) {
 		t.Errorf("valeur dans le journal")
 	}
 
-	// Sans élévation : refusé, rien de journalisé.
+	// Without elevation: refused, nothing logged.
 	avant := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.credential_revealed'`)
 	if w := reveler(h, chemin, "", c[marcNord.ID]); w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), mdpEssai) {
 		t.Errorf("sans élévation : %d", w.Code)
 	}
-	// GET : pas de révélation.
+	// GET: no reveal.
 	if w := envoyer(h, "GET", chemin, nil, c[admin.ID]); w.Code == http.StatusOK && strings.Contains(w.Body.String(), mdpEssai) {
 		t.Errorf("valeur servie en GET")
 	}
-	// Technicien sans accès au site : 404, même élevé.
+	// Technician without access to the site: 404, even elevated.
 	id2 := ajouter(t, d, Identifiant{Nom: "Est", Portee: PorteeSite, SiteID: 2}, complet())
 	if w := reveler(h, "/sites/2/credentials/"+strconv.FormatInt(id2, 10)+"/reveal", jetons[marcNord.ID], c[marcNord.ID]); w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), mdpEssai) {
 		t.Errorf("sans accès : %d", w.Code)
 	}
-	// Identifiant d'un autre site par l'adresse d'un site visible : 404.
+	// Credential of another site through the address of a visible site: 404.
 	if w := reveler(h, "/sites/1/credentials/"+strconv.FormatInt(id2, 10)+"/reveal", jetons[marcNord.ID], c[marcNord.ID]); w.Code != http.StatusNotFound {
 		t.Errorf("identifiant d'un autre site : %d", w.Code)
 	}
@@ -101,8 +101,8 @@ func TestRevelerValeurs(t *testing.T) {
 		t.Errorf("refus journalisés : %d", n-avant)
 	}
 
-	// Liste en lecture pour le technicien : noms, valeurs masquées, bouton
-	// Voir ; ni création, ni lien vers la fiche, ni valeur.
+	// Read-only list for the technician: names, masked values, Voir button;
+	// neither creation, nor link to the sheet, nor value.
 	for _, u := range []int64{marcNord.ID, 6} {
 		corps := envoyer(h, "GET", "/sites/1/credentials", nil, c[u]).Body.String()
 		for _, m := range []string{"Switchs Nord", `data-reveler="` + chemin + `"`, `data-valeur="mdp">●●●●</span>`, `data-valeur="cle_ssh">●●●●</span>`, ">Voir</button>", `src="/static/js/reveler.js"`} {
@@ -116,13 +116,13 @@ func TestRevelerValeurs(t *testing.T) {
 			}
 		}
 	}
-	// Fiche de l'admin : « Voir » pose les valeurs dans les champs,
-	// toujours sans valeur dans la page servie.
+	// The admin's sheet: "Voir" sets the values in the fields, still without
+	// a value in the served page.
 	corps := envoyer(h, "GET", fiche, nil, c[admin.ID]).Body.String()
 	if !strings.Contains(corps, `data-voir-champs="`+chemin+`"`) || !strings.Contains(corps, `src="/static/js/reveler-champs.js"`) || strings.Contains(corps, mdpEssai) || strings.Contains(corps, "PRIVATE KEY") {
 		t.Errorf("fiche :\n%s", corps)
 	}
-	// Création, modification, retrait : toujours admin.
+	// Creation, modification, removal: always admin.
 	if w := envoyer(h, "GET", fiche, nil, c[marcNord.ID]); w.Code != http.StatusForbidden && w.Code != http.StatusNotFound {
 		t.Errorf("fiche pour le technicien : %d", w.Code)
 	}

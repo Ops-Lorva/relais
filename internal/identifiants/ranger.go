@@ -12,14 +12,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// Rangement des anciens identifiants globaux (migration 730) : un global
-// employé avant la 0.7 a été copié dans chaque site qui s'en servait ; un
-// global jamais employé reste archivé et attend que l'admin le range dans
-// un site. Ranger copie l'original (valeurs scellées telles quelles) en
-// identifiant du site, copie_de gardant l'original, qui reste archivé.
+// Filing of the old global credentials (migration 730): a global used
+// before 0.7 was copied into each site that used it; a never-used global
+// stays archived and waits for the admin to file it into a site. Filing
+// copies the original (sealed values as is) as a site credential,
+// copie_de keeping the original, which stays archived.
 
-// ARanger rend les globaux archivés, non retirés, jamais copiés dans un
-// site, par nom ; sans valeurs.
+// ARanger returns the archived, non-removed globals never copied into a
+// site, by name; without values.
 func ARanger(ctx context.Context, d *app.Deps) ([]Identifiant, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT g.id, g.nom FROM identifiants g
 		WHERE g.portee = 'global' AND g.archive_le IS NOT NULL AND g.retire_le IS NULL
@@ -40,10 +40,10 @@ func ARanger(ctx context.Context, d *app.Deps) ([]Identifiant, error) {
 	return l, rows.Err()
 }
 
-// ranger copie le global archivé id dans le site siteID et rend l'id de la
-// copie ; une copie déjà faite dans ce site est rendue telle quelle.
-// ErrIntrouvable : id n'est pas un global archivé non retiré ; ErrPortee :
-// site inconnu. Journalise journal.credential_filed (nom seulement).
+// ranger copies archived global id into site siteID and returns the
+// copy's id; a copy already made in that site is returned as is.
+// ErrIntrouvable: id is not a non-removed archived global; ErrPortee:
+// unknown site. Logs journal.credential_filed (name only).
 func ranger(ctx context.Context, d *app.Deps, u *app.Utilisateur, id, siteID int64) (int64, error) {
 	var nom string
 	err := d.DB.QueryRowContext(ctx, `SELECT nom FROM identifiants WHERE id = ? AND portee = 'global'
@@ -84,7 +84,7 @@ func ranger(ctx context.Context, d *app.Deps, u *app.Utilisateur, id, siteID int
 	return copie, nil
 }
 
-// rangerPage : POST /sites/{id}/credentials/{cid}/file (admin, élévation).
+// rangerPage: POST /sites/{id}/credentials/{cid}/file (admin, elevation).
 func rangerPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
 	if !ok {
@@ -106,9 +106,9 @@ func rangerPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 }
 
-// rangerListe : POST /sites/credentials/file (admin, élévation), carte
-// « À ranger » de la liste des sites : range l'ancien global cid dans le
-// site nommé site (casse ignorée), puis mène à ses identifiants.
+// rangerListe: POST /sites/credentials/file (admin, elevation), "À
+// ranger" card of the list of sites: files old global cid into the site
+// named site (case ignored), then leads to its credentials.
 func rangerListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	var siteID int64
 	err := d.DB.QueryRowContext(r.Context(), `SELECT id FROM sites WHERE nom = ? COLLATE NOCASE ORDER BY id LIMIT 1`,

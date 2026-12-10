@@ -13,13 +13,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// Choisir rend les identifiants utilisables par u pour le boîtier et le
-// port donnés (port "" : aucun), le plus précis d'abord (port, boîtier,
-// site), et l'id proposé par défaut : le premier (0 : aucun). Jamais un
-// global, archivé depuis la 0.7 (red team J6 : il ne partait que choisi
-// par un humain ; il n'existe plus que copié dans un site).
-// Option.Valeur est l'id décimal, Option.Groupe la portée. Un boîtier
-// inconnu ou d'un site que u ne voit pas : aucun.
+// Choisir returns the credentials usable by u for the given box and port
+// (port "": none), the most specific first (port, box, site), and the id
+// offered by default: the first (0: none). Never a global one, archived
+// since 0.7 (red team J6: it only went out chosen by a human; it now only
+// exists copied into a site). Option.Valeur is the decimal id,
+// Option.Groupe the scope. A box unknown or of a site u does not see:
+// none.
 func Choisir(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, port string) ([]formulaire.Option, int64) {
 	if u == nil {
 		return nil, 0
@@ -71,13 +71,13 @@ func Choisir(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int
 	return opts, defaut
 }
 
-// CoffrePermis dit si u peut porter un identifiant du coffre vers une
-// connexion : déclarée sur le boîtier (ses ports, les équipements de son
-// inventaire), ou toute connexion pour qui gère les adresses déclarées
-// (droit adresses.gerer). Vers une adresse saisie
-// librement, un technicien saisit l'identifiant à la main : un
-// identifiant du coffre ne part pas vers un hôte de son
-// choix (red team J5, docs/en/scripts.md).
+// CoffrePermis says whether u can carry a vault credential to a
+// connection: declared on the box (its ports, the devices of its
+// inventory), or any connection for whoever manages the declared
+// addresses (adresses.gerer right). To a freely entered
+// address, a technician enters the credential by hand: a
+// vault credential does not go to a host of their
+// choice (red team J5, docs/en/scripts.md).
 func CoffrePermis(u *app.Utilisateur, declaree bool) bool {
 	return u != nil && (declaree || u.Peut(droits.AdressesGerer))
 }

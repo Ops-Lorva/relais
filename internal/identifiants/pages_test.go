@@ -17,11 +17,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// apptestFr rend un contexte en français.
+// apptestFr returns a context in French.
 func apptestFr() context.Context { return i18n.AvecLangue(context.Background(), "fr") }
 
-// hub monte les routes derrière le middleware d'authentification et ouvre
-// une session (TOTP, sans passkey) pour chacun des utilisateurs d'essai.
+// hub mounts the routes behind the authentication middleware and opens a
+// session (TOTP, without passkey) for each of the test users.
 func hub(t *testing.T) (*app.Deps, http.Handler, map[int64]*http.Cookie) {
 	t.Helper()
 	d := preparer(t)
@@ -39,7 +39,7 @@ func hub(t *testing.T) (*app.Deps, http.Handler, map[int64]*http.Cookie) {
 	return d, auth.Middleware(d, mux), cookies
 }
 
-// eleve rend un jeton d'élévation valide pour la session du cookie.
+// eleve returns a valid elevation token for the cookie's session.
 func eleve(t *testing.T, d *app.Deps, c *http.Cookie) string {
 	t.Helper()
 	jeton := "elevation-" + c.Value
@@ -75,8 +75,8 @@ func compter(t *testing.T, d *app.Deps, q string, args ...any) int {
 	return n
 }
 
-// globalArchive insère un identifiant global comme la migration 730 le
-// laisse : archivé (archive_le), valeurs scellées.
+// globalArchive inserts a global credential as migration 730 leaves it:
+// archived (archive_le), sealed values.
 func globalArchive(t *testing.T, d *app.Deps, nom string) int64 {
 	t.Helper()
 	m, err := d.Cles.Sceller([]byte(mdpEssai))
@@ -113,7 +113,7 @@ func TestElevationExigee(t *testing.T) {
 func TestJamaisReaffiche(t *testing.T) {
 	d, h, c := hub(t)
 	j := eleve(t, d, c[admin.ID])
-	// portee et site postés sont ignorés : la cible est le site de l'adresse.
+	// Posted portee and site are ignored: the target is the address's site.
 	f := url.Values{"nom": {"Switchs Nord"}, "portee": {"global"}, "site": {"2"}, "utilisateur": {"admin"},
 		"mdp": {mdpEssai}, "enable": {enableEssai}, "elevation": {j}}
 	w := envoyer(h, "POST", "/sites/1/credentials/new", f, c[admin.ID])
@@ -141,13 +141,13 @@ func TestJamaisReaffiche(t *testing.T) {
 			t.Errorf("%s : types de valeurs absents", chemin)
 		}
 	}
-	// Une erreur de saisie ne renvoie pas non plus les secrets tapés.
+	// An input error does not send back the typed secrets either.
 	f.Set("nom", "")
 	w = envoyer(h, "POST", "/sites/1/credentials/new", f, c[admin.ID])
 	if w.Code != http.StatusBadRequest || strings.Contains(w.Body.String(), mdpEssai) || strings.Contains(w.Body.String(), enableEssai) {
 		t.Errorf("erreur : code %d, secret renvoyé : %v", w.Code, strings.Contains(w.Body.String(), mdpEssai))
 	}
-	// Modifier : le nom change, la portée et la cible restent.
+	// Modify: the name changes, the scope and the target stay.
 	w = envoyer(h, "POST", "/sites/1/credentials/"+strconv.FormatInt(id, 10), url.Values{"nom": {"Switchs Nord 2"}, "portee": {"global"},
 		"elevation": {j}}, c[admin.ID])
 	if w.Code != http.StatusSeeOther {
@@ -158,10 +158,10 @@ func TestJamaisReaffiche(t *testing.T) {
 	}
 }
 
-// TestTechnicienSansSecrets : un technicien du site voit les noms des
-// identifiants de son site (portée site, et boîtiers et ports du site) et
-// les types de valeurs définis, jamais une valeur ; il ne crée, ne
-// modifie ni ne retire rien.
+// TestTechnicienSansSecrets: a technician of the site sees the names of
+// their site's credentials (site scope, and boxes and ports of the site)
+// and the defined value types, never a value; they neither create,
+// modify nor remove anything.
 func TestTechnicienSansSecrets(t *testing.T) {
 	d, h, c := hub(t)
 	nord := ajouter(t, d, Identifiant{Nom: "Switchs Nord", Portee: PorteeSite, SiteID: 1}, complet())
@@ -206,9 +206,9 @@ func TestTechnicienSansSecrets(t *testing.T) {
 	}
 }
 
-// TestTechnicienAutreSite404 : la page d'un site que le technicien ne
-// voit pas répond 404, sans rien en dire ; les secrets d'un autre site ne
-// lui sont pas rendus.
+// TestTechnicienAutreSite404: the page of a site the technician does not
+// see answers 404, without saying anything about it; another site's
+// secrets are not returned to them.
 func TestTechnicienAutreSite404(t *testing.T) {
 	d, h, c := hub(t)
 	nord := ajouter(t, d, Identifiant{Nom: "Switchs Nord", Portee: PorteeSite, SiteID: 1}, complet())
@@ -219,7 +219,7 @@ func TestTechnicienAutreSite404(t *testing.T) {
 			t.Errorf("%s : code %d", chemin, w.Code)
 		}
 	}
-	// L'admin : un identifiant d'un autre site n'est pas servi sous ce site.
+	// The admin: a credential of another site is not served under this site.
 	if w := envoyer(h, "GET", "/sites/1/credentials/"+strconv.FormatInt(est, 10), nil, c[admin.ID]); w.Code != http.StatusNotFound {
 		t.Errorf("identifiant d'Est sous Nord : code %d", w.Code)
 	}
@@ -235,10 +235,9 @@ func TestTechnicienAutreSite404(t *testing.T) {
 	}
 }
 
-// TestEcritureSiteInvisible404 : une écriture (ou la page « nouveau »)
-// sous un site inexistant ou que l'utilisateur ne voit pas répond 404,
-// comme la lecture, avant tout contrôle de rôle ou d'élévation ; rien
-// n'est écrit.
+// TestEcritureSiteInvisible404: a write (or the "nouveau" page) under a
+// site that does not exist or that the user does not see answers 404,
+// like the read, before any role or elevation check; nothing is written.
 func TestEcritureSiteInvisible404(t *testing.T) {
 	d, h, c := hub(t)
 	est := ajouter(t, d, Identifiant{Nom: "Switchs Est", Portee: PorteeSite, SiteID: 2}, complet())
@@ -266,16 +265,16 @@ func TestEcritureSiteInvisible404(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM identifiants WHERE nom = 'x'`); n != 0 {
 		t.Fatalf("%d écriture(s)", n)
 	}
-	// Son propre site : la règle de rôle reste (403 pour un technicien).
+	// Their own site: the role rule stays (403 for a technician).
 	if w := envoyer(h, "POST", "/sites/1/credentials/new", url.Values{"nom": {"x"}}, c[marcNord.ID]); w.Code != http.StatusForbidden {
 		t.Errorf("technicien, son site : code %d", w.Code)
 	}
 }
 
-// TestCredentialsFerme : /credentials ne liste plus rien, pour personne :
-// 301 vers /sites ; l'ancienne fiche mène à la fiche dans son site (pour
-// un ancien global : sa première copie dans un site visible), sinon à
-// /sites ; un POST vers une ancienne adresse répond 404.
+// TestCredentialsFerme: /credentials no longer lists anything, for
+// anyone: 301 to /sites; the old sheet leads to the sheet in its site
+// (for an old global: its first copy in a visible site), otherwise to
+// /sites; a POST to an old address answers 404.
 func TestCredentialsFerme(t *testing.T) {
 	d, h, c := hub(t)
 	nord := ajouter(t, d, Identifiant{Nom: "Switchs Nord", Portee: PorteeSite, SiteID: 1}, complet())
@@ -354,8 +353,8 @@ func TestRetrait(t *testing.T) {
 	}
 }
 
-// TestNavigationSites : les pages d'identifiants d'un site allument
-// l'entrée « Sites ».
+// TestNavigationSites: a site's credential pages light up the "Sites"
+// entry.
 func TestNavigationSites(t *testing.T) {
 	_, h, cookies := hub(t)
 	for _, chemin := range []string{"/sites/1/credentials", "/sites/1/credentials/new"} {
@@ -367,9 +366,9 @@ func TestNavigationSites(t *testing.T) {
 	}
 }
 
-// TestOngletIdentifiantsTechnicien : l'onglet Identifiants de la fiche du
-// site montre au technicien le nom et les valeurs masquées (révélables,
-// TestRevelerValeurs), sans lien vers une fiche, sans bouton d'écriture.
+// TestOngletIdentifiantsTechnicien: the Identifiants tab of the site's
+// sheet shows the technician the name and the masked values (revealable,
+// TestRevelerValeurs), without a link to a sheet, without a write button.
 func TestOngletIdentifiantsTechnicien(t *testing.T) {
 	d, h, c := hub(t)
 	ajouter(t, d, Identifiant{Nom: "Switchs Nord", Portee: PorteeSite, SiteID: 1}, map[string]string{agentproto.ChampUser: "admin", agentproto.ChampPass: mdpEssai})
@@ -386,9 +385,9 @@ func TestOngletIdentifiantsTechnicien(t *testing.T) {
 	}
 }
 
-// TestOngletIdentifiantsAdmin : l'admin crée et ouvre la fiche d'un
-// identifiant dans la fiche du site ; Retirer et Enregistrer passent par
-// l'élévation ; les valeurs définies sont masquées.
+// TestOngletIdentifiantsAdmin: the admin creates and opens a credential's
+// sheet in the site's sheet; Retirer and Enregistrer go through
+// elevation; the defined values are masked.
 func TestOngletIdentifiantsAdmin(t *testing.T) {
 	d, h, c := hub(t)
 	id := ajouter(t, d, Identifiant{Nom: "Switchs Nord", Portee: PorteeSite, SiteID: 1}, complet())

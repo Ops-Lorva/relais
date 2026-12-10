@@ -1,5 +1,5 @@
-// Package i18ntest relève, pour les tests, les clés littérales passées à
-// i18n.T, TN et TC dans le code.
+// Package i18ntest finds, for the tests, the literal keys passed to
+// i18n.T, TN and TC in the code.
 package i18ntest
 
 import (
@@ -15,15 +15,15 @@ import (
 	"testing"
 )
 
-// Cle est une clé relevée et sa position.
+// Cle is a key found and its position.
 type Cle struct {
 	Position string
 	Cle      string
 }
 
-// ClesDuCode rend les clés littérales des appels i18n.T, TN et TC des
-// fichiers .go de racine (hors tests), hors des dossiers exclus (chemins
-// tels que vus sous racine).
+// ClesDuCode returns the literal keys of the i18n.T, TN and TC calls of
+// the .go files of racine (excluding tests), outside the excluded folders
+// (paths as seen under racine).
 func ClesDuCode(t *testing.T, racine string, exclus ...string) []Cle {
 	t.Helper()
 	var cles []Cle
@@ -79,15 +79,15 @@ func ClesDuCode(t *testing.T, racine string, exclus ...string) []Cle {
 	return cles
 }
 
-// formeCle : clé de catalogue, au moins trois segments (« library.type.other ») ;
-// écarte noms de fichiers et d'hôtes (« agent.json », « example.test »).
+// formeCle: catalog key, at least three segments ("library.type.other");
+// rules out file and host names ("agent.json", "example.test").
 var formeCle = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$`)
 
-// ClesDesTables rend les chaînes littérales en forme de clé (formeCle)
-// des tables du code (éléments, clés et valeurs de littéraux composites :
-// map, tranche, structure), traduites plus loin par une variable
-// (i18n.TC(ctx, table[x])), que ClesDuCode ne voit pas. Mêmes fichiers et
-// exclusions que ClesDuCode.
+// ClesDesTables returns the key-shaped literal strings (formeCle) of the
+// code's tables (elements, keys and values of composite literals: map,
+// slice, struct), translated further on through a variable
+// (i18n.TC(ctx, table[x])), which ClesDuCode does not see. Same files and
+// exclusions as ClesDuCode.
 func ClesDesTables(t *testing.T, racine string, exclus ...string) []Cle {
 	t.Helper()
 	var cles []Cle
@@ -143,10 +143,10 @@ func ClesDesTables(t *testing.T, racine string, exclus ...string) []Cle {
 	return cles
 }
 
-// FormatsDErreur rend les formats littéraux (premier argument chaîne) des
-// appels errors.New, fmt.Errorf, fmt.Sprintf et des fonctions locales
-// nommées dans les fichiers donnés : les messages d'erreur qu'ils
-// produisent, à comparer à une table de traduction (i18n.Erreur).
+// FormatsDErreur returns the literal formats (first string argument) of
+// the calls to errors.New, fmt.Errorf, fmt.Sprintf and to the named local
+// functions in the given files: the error messages they produce, to
+// compare with a translation table (i18n.Erreur).
 func FormatsDErreur(t *testing.T, fichiers []string, locales ...string) []Cle {
 	t.Helper()
 	var formats []Cle

@@ -2,7 +2,7 @@
 <div class="barre"><span class="titre"><a href="{{.Site.Chemin}}">{{t "ui.site.tab.credentials"}}</a> /</span>{{if .ID}}<span class="tape">{{$.Titre}}</span>{{else}}<span class="titre">{{t "credentials.new.title"}}</span>{{end}}
 <div class="r">{{if .ID}}<details class="conf"><summary class="btn fantome">{{t "credentials.retire"}}</summary><form method="post" action="{{$action}}/retire" data-elevation><button class="btn sm danger" type="submit">{{t "credentials.retire.confirm" $.Titre}}</button></form></details>{{end}}{{if and .ID .Reveler}}<button class="btn" type="button" data-voir-champs="{{.Reveler}}" data-formulaire="f-identifiant" data-libelle-voir="{{t "credentials.reveal.show"}}" data-libelle-masquer="{{t "credentials.reveal.hide"}}">{{t "credentials.reveal.show"}}</button>{{end}}<a class="btn" href="{{.Site.Chemin}}">{{t "credentials.form.cancel"}}</a><button class="btn pri" type="submit" form="f-identifiant">{{if .ID}}{{t "credentials.form.save"}}{{else}}{{t "credentials.form.create"}}{{end}}</button></div></div>
 {{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
-{{- /* Champs à gauche ; anciennes valeurs en accordéon à droite. */}}
+{{- /* Fields on the left; old values in an accordion on the right. */}}
 <div class="{{if .Historique.Anciennes}}ecran{{else}}pile{{end}}"><section class="pan"><div class="corps"><form id="f-identifiant" class="champs c2" method="post" action="{{$action}}" data-elevation autocomplete="off">
 <label class="lt"><span>{{t "credentials.field.name"}}</span><input class="in" type="text" name="nom" value="{{.Nom}}" required autofocus></label>
 {{- if and .ID (ne .Portee "site")}}<label class="lt"><span>{{t (print "credentials.scope." .Portee)}}</span><span class="mono" style="line-height:34px">{{.Cible}}</span></label>{{end}}
@@ -15,14 +15,14 @@
 {{- end}}
 </form></div></section>
 {{- if .Historique.Anciennes}}<aside class="cote"><details open><summary>{{t "credentials.history"}} <span class="badge">{{len .Historique.Anciennes}}</span></summary>{{template "historique" .Historique}}</details></aside>{{end}}</div>{{end}}{{end}}
-{{- /* historique : anciennes valeurs, masquées, avec la date et l'auteur
-     du changement ; « Voir » les révèle comme « valeurs ». */}}
+{{- /* historique: old values, masked, with the date and the author
+     of the change; "Voir" reveals them like "valeurs". */}}
 {{define "historique"}}<div class="valeurs histo"{{if .Adresse}} data-reveler="{{.Adresse}}" data-libelle-voir="{{t "credentials.reveal.show"}}" data-libelle-masquer="{{t "credentials.reveal.hide"}}" data-copier-libelle="{{t "credentials.reveal.copy"}}"{{end}}>
 {{- range .Anciennes}}<div><span class="muted">{{t (print "credentials.field." .Champ)}}</span><span class="mono" data-valeur="{{.Cle}}">●●●●</span><span class="muted quand">{{date .Le}} · {{.Par}}</span></div>{{end}}
 {{- if .Adresse}}<div><button type="button" class="btn sm" data-voir>{{t "credentials.reveal.show"}}</button></div>{{end}}</div>{{end}}
-{{- /* valeurs : valeurs d'un identifiant, masquées ; « Voir » les
-     révèle (POST sous élévation, reveler.js), « Masquer » ou 30 s les
-     retirent de la page. Partagé par liste.html et formulaire.html. */}}
+{{- /* valeurs: a credential's values, masked; "Voir" reveals
+     them (POST under elevation, reveler.js), "Masquer" or 30 s remove
+     them from the page. Shared by liste.html and formulaire.html. */}}
 {{define "valeurs"}}<div class="valeurs" data-reveler="{{.Adresse}}" data-libelle-voir="{{t "credentials.reveal.show"}}" data-libelle-masquer="{{t "credentials.reveal.hide"}}" data-copier-libelle="{{t "credentials.reveal.copy"}}">
 {{- range .Champs}}<div><span class="muted">{{t (print "credentials.field." .)}}</span><span class="mono" data-valeur="{{.}}">●●●●</span></div>{{end}}
 <div><button type="button" class="btn sm" data-voir>{{t "credentials.reveal.show"}}</button></div></div>{{end}}

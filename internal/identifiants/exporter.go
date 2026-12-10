@@ -9,14 +9,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// Exporte est un identifiant et ses valeurs, par colonne (Colonnes).
+// Exporte is a credential and its values, per column (Colonnes).
 type Exporte struct {
 	Nom, Cible string
 	Valeurs    map[string]string
 }
 
-// Colonnes rend les colonnes de valeurs d'un identifiant, dans l'ordre ;
-// leur libellé est credentials.field.<colonne>.
+// Colonnes returns the value columns of a credential, in order; their
+// label is credentials.field.<colonne>.
 func Colonnes() []string {
 	l := make([]string, len(champs))
 	for k, c := range champs {
@@ -25,10 +25,10 @@ func Colonnes() []string {
 	return l
 }
 
-// Exporter rend les identifiants du site et leurs valeurs, pour la
-// remise de sa documentation : à qui a le droit d'afficher les valeurs,
-// sous élévation (ErrRefuse sinon). L'export est journalisé avant toute
-// lecture, sans aucune valeur : pas d'export sans trace.
+// Exporter returns the site's credentials and their values, for the
+// handover of its documentation: to whoever has the right to display the
+// values, under elevation (ErrRefuse otherwise). The export is logged
+// before any read, without any value: no export without a trace.
 func Exporter(ctx context.Context, d *app.Deps, u *app.Utilisateur, siteID int64, nomSite string) ([]Exporte, error) {
 	if u == nil || !u.Peut(droits.IdentifiantsVoir) || !auth.Eleve(ctx) {
 		return nil, ErrRefuse
