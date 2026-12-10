@@ -16,18 +16,30 @@
 <footer><details class="conf"><summary class="btn danger">{{t "sitedoc.retire"}}</summary><button class="btn sm danger" type="submit" formaction="{{$base}}/retire" formnovalidate>{{t "sitedoc.retire.confirm" $x.Nom}}</button></details><div class="r"><a class="btn" href="{{$base}}" data-fermer>{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit">{{t "sitedoc.save"}}</button></div></footer>
 </form></dialog>
 {{- end}}
+{{- if .Planifier}}{{$p := .Schedule}}
+<dialog class="dlg" id="survey-schedule" data-fenetre{{if $p.Open}} open{{end}}><form method="post" action="{{$base}}/survey/schedule" autocomplete="off">
+<header><h3>{{t "sitedoc.survey.auto"}}</h3><a class="x" href="{{$base}}" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></header>
+<div class="corps">{{if $p.Open}}{{with $.Message}}<div><span class="badge ko">{{.}}</span></div>{{end}}{{end}}<div class="champs c4">
+<label class="l2"><span>{{t "sitedoc.survey.auto"}}</span><select class="sel" name="schedule"><option value="never">{{t "sitedoc.survey.never"}}</option><option value="nightly"{{if $p.Enabled}} selected{{end}}>{{t "sitedoc.survey.nightly"}}</option></select></label>
+<label class="l2"><span>{{t "sitedoc.survey.time"}} · {{$p.Zone}}</span><input class="in mono" type="time" name="time" value="{{or $p.Time "03:00"}}"></label>
+<label class="lt"><span>{{t "sitedoc.survey.box"}}</span><select class="sel" name="box">{{range $p.Boxes}}<option value="{{.ID}}"{{if eq .ID $p.BoxID}} selected{{end}}>{{.Nom}}</option>{{end}}</select></label>
+</div></div>
+<footer><div class="r"><a class="btn" href="{{$base}}" data-fermer>{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit">{{t "sitedoc.save"}}</button></div></footer>
+</form></dialog>
+{{- end}}
 <div class="barre"><span class="titre"><a href="{{.Site.Chemin}}">{{t "sitedoc.networks"}}</a> /</span><span class="tape">{{$x.Nom}}</span>
 <div class="r">{{if .EnCours}}<a class="btn" href="{{.EnCours}}">{{t "sitedoc.survey.running"}}</a>
 {{- else if .Relever}}{{if .Boitiers}}<details class="menu"><summary class="btn">{{t "sitedoc.survey.menu"}} <span aria-hidden="true">▾</span></summary><div class="card"><div class="plist">
 {{- range .Boitiers}}<form method="post" action="/devices/{{.ID}}/tools/scan"><input type="hidden" name="profil" value="decouverte"><input type="hidden" name="cible" value="{{$x.SousReseau}}"><button class="btn" type="submit">{{t "sitedoc.survey.run" .Nom}}</button></form><form method="post" action="/devices/{{.ID}}/tools/scan"><input type="hidden" name="profil" value="ports-courants"><input type="hidden" name="cible" value="{{$x.SousReseau}}"><button class="btn" type="submit">{{t "sitedoc.survey.ports" .Nom}}</button></form>{{end}}
 </div></div></details>{{else}}<button class="btn" type="button" disabled title="{{t "sitedoc.survey.offline"}}">{{t "sitedoc.survey.menu"}}</button>{{end}}{{end}}
 {{- if .Ecrit}}<a class="btn" href="{{$base}}/edit" data-ouvre="modifier-reseau"><svg aria-hidden="true"><use href="#i-pen"/></svg>{{t "sitedoc.edit"}}</a>{{end}}</div></div>
-{{if not .Modif.Ouverte}}{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}{{end}}
+{{if not (or .Modif.Ouverte .Schedule.Open)}}{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}{{end}}
 <dl class="bande">
 <div><dt>{{t "sitedoc.field.vlan"}}</dt><dd class="mono">{{if $x.VLAN}}{{$x.VLAN}}{{else}}—{{end}}</dd></div>
 <div><dt>{{t "sitedoc.field.subnet"}}</dt><dd class="mono">{{or $x.SousReseau "—"}}</dd></div>
 <div><dt>{{t "sitedoc.field.gateway"}}</dt><dd class="mono">{{or $x.Passerelle "—"}}</dd></div>
 <div><dt>{{t "sitedoc.field.dhcp"}}</dt><dd class="mono">{{or $x.DHCP "—"}}</dd></div>
+{{- if or .Planifier $x.Survey.Enabled}}<div><dt>{{t "sitedoc.survey.auto"}}</dt><dd class="mono">{{if .Planifier}}<a href="{{$base}}/survey/schedule" data-ouvre="survey-schedule">{{end}}{{if $x.Survey.Enabled}}{{$x.Survey.Time}} · {{or .ScheduledBox "—"}}{{else}}{{t "sitedoc.survey.never"}}{{end}}{{if .Planifier}}</a>{{end}}</dd></div>{{end}}
 {{- if $o.Total}}<div class="grand"><dt>{{t "sitedoc.load"}} · {{$o.Charge}} %</dt><dd><span class="jauge large" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" $o.PctPrises}}%"></i><i class="vue" style="width:{{printf "%.2f" $o.PctVues}}%"></i><i class="dhcp" style="width:{{printf "%.2f" $o.PctDHCP}}%"></i></span></dd></div>{{end}}
 {{- with $x.Note}}<div class="note"><dt>{{t "sitedoc.field.note"}}</dt><dd class="note">{{.}}</dd></div>{{end}}
 </dl>

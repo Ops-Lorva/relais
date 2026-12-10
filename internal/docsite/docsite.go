@@ -65,6 +65,9 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/networks/{oid}/reserve", ecrire(adresseReserver))
 	mux.HandleFunc("POST /sites/{id}/networks/{oid}/survey/create", ecrire(releveCreer))
 	mux.HandleFunc("POST /sites/{id}/networks/{oid}/survey/forget", ecrire(releveOublier))
+	// The automatic survey: the right to launch one by hand.
+	mux.HandleFunc("GET /sites/{id}/networks/{oid}/survey/schedule", siteVu(auth.Droit(avec(surveySchedulePage), droits.OutilsLancer)))
+	mux.HandleFunc("POST /sites/{id}/networks/{oid}/survey/schedule", siteVu(auth.Droit(avec(surveyScheduleSave), droits.OutilsLancer)))
 	mux.HandleFunc("POST /sites/{id}/networks/{oid}/reservations/{rid}/release", ecrire(adresseLiberer))
 	mux.HandleFunc("POST /sites/{id}/networks/{oid}", ecrire(reseauEnregistrer))
 	mux.HandleFunc("POST /sites/{id}/networks/{oid}/retire", ecrire(reseauRetirer))

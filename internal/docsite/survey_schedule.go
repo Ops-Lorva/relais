@@ -1,0 +1,167 @@
+package docsite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/outils"
+	"github.com/Ops-Lorva/relais/internal/sauvegardes"
+)
+
+// SurveySchedule is a network's automatic survey: every night at Time
+// ("HH:MM", in the hub's time zone, reglages.Fuseau) by box BoxID. An
+// empty Time: never. It runs what "Survey from <box>" runs, never the
+// port scan, and creates no sheet.
+type SurveySchedule struct {
+	Time  string
+	BoxID int64
+}
+
+// Enabled says whether the survey runs every night.
+func (s SurveySchedule) Enabled() bool { return s.Time != "" }
+
+// planif returns the schedule as a backup rhythm: every day at Time.
+func (s SurveySchedule) planif() sauvegardes.Planif {
+	return sauvegardes.Planif{Rythme: sauvegardes.RythmeJour, Heure: s.Time}
+}
+
+// surveyBoxes returns the site's boxes that can run a survey, online or
+// not: any full box, a lite box only while it announces the scan.
+func surveyBoxes(ctx context.Context, d *app.Deps, siteID int64) ([]boitierChoix, error) {
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom FROM boitiers WHERE site_id = ? AND revoque_le IS NULL ORDER BY nom`, siteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var l []boitierChoix
+	for rows.Next() {
+		var b boitierChoix
+		if err := rows.Scan(&b.ID, &b.Nom); err != nil {
+			return nil, err
+		}
+		if outils.CanSurvey(d, b.ID) {
+			l = append(l, b)
+		}
+	}
+	return l, rows.Err()
+}
+
+// saveSurveySchedule sets the automatic survey of network x of site s,
+// with the same limits as the button: an IPv4 subnet of a /22 at most, a
+// box of the site that can scan.
+func saveSurveySchedule(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, x Reseau, sched SurveySchedule) error {
+	sched.Time = strings.TrimSpace(sched.Time)
+	var box any
+	boxName := ""
+	if sched.Enabled() {
+		if !relevable(x) {
+			return ErrSaisie{"sitedoc.error.survey_network"}
+		}
+		if sched.planif().Valider() != nil {
+			return ErrSaisie{"sitedoc.error.survey_time"}
+		}
+		boxes, err := surveyBoxes(ctx, d, s.ID)
+		if err != nil {
+			return err
+		}
+		k := slices.IndexFunc(boxes, func(b boitierChoix) bool { return b.ID == sched.BoxID })
+		if k < 0 {
+			return ErrSaisie{"sitedoc.error.survey_box"}
+		}
+		box, boxName = sched.BoxID, boxes[k].Nom
+	} else {
+		sched.Time = ""
+	}
+	res, err := d.DB.ExecContext(ctx, `UPDATE site_reseaux SET survey_time = ?, survey_box_id = ?, modifie_le = ? WHERE id = ? AND site_id = ? AND retire_le IS NULL`,
+		sched.Time, box, time.Now().Unix(), x.ID, s.ID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrIntrouvable
+	}
+	if sched.Enabled() {
+		noter(ctx, d, u, "journal.site_network_survey_scheduled", x.Nom, s, sched.Time, boxName)
+	} else {
+		noter(ctx, d, u, "journal.site_network_survey_unscheduled", x.Nom, s)
+	}
+	return nil
+}
+
+// surveyWindow is the automatic survey's window of a network's page.
+type surveyWindow struct {
+	Open bool
+	SurveySchedule
+	// Boxes: those that can run it; Zone: the hub's time zone.
+	Boxes []boitierChoix
+	Zone  string
+}
+
+// boxName returns the name of box id, empty if it is unknown.
+func boxName(ctx context.Context, d *app.Deps, id int64) (string, error) {
+	var nom string
+	err := d.DB.QueryRowContext(ctx, `SELECT nom FROM boitiers WHERE id = ?`, id).Scan(&nom)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return nom, err
+}
+
+// surveySchedulePage serves GET …/survey/schedule: without a script, the
+// network's page with the window open.
+func surveySchedulePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, ok := lireSite(w, r, d)
+	if !ok {
+		return
+	}
+	x, err := lireReseau(r.Context(), d, s.ID, objet(r))
+	if err != nil {
+		echec(w, r, err)
+		return
+	}
+	afficherReseauVueAvec(w, r, d, s, x, saisieDuReseau(x, false), surveyWindow{Open: true, SurveySchedule: x.Survey}, nil)
+}
+
+// surveyScheduleSave serves POST …/survey/schedule.
+func surveyScheduleSave(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, ok := lireSite(w, r, d)
+	if !ok {
+		return
+	}
+	x, err := lireReseau(r.Context(), d, s.ID, objet(r))
+	if err != nil {
+		echec(w, r, err)
+		return
+	}
+	var sched SurveySchedule
+	switch r.PostFormValue("schedule") {
+	case "never":
+	case "nightly":
+		sched.Time = r.PostFormValue("time")
+		sched.BoxID, _ = strconv.ParseInt(r.PostFormValue("box"), 10, 64)
+		if strings.TrimSpace(sched.Time) == "" {
+			err = ErrSaisie{"sitedoc.error.survey_time"}
+		}
+	default:
+		err = ErrSaisie{"sitedoc.error.survey_time"}
+	}
+	if err == nil {
+		err = saveSurveySchedule(r.Context(), d, app.UtilisateurDe(r.Context()), s, x, sched)
+	}
+	var saisie ErrSaisie
+	switch {
+	case errors.As(err, &saisie):
+		afficherReseauVueAvec(w, r, d, s, x, saisieDuReseau(x, false), surveyWindow{Open: true, SurveySchedule: sched}, err)
+	case err != nil:
+		echec(w, r, err)
+	default:
+		http.Redirect(w, r, s.Chemin()+"/"+strconv.FormatInt(x.ID, 10), http.StatusSeeOther)
+	}
+}

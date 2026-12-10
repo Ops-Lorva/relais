@@ -110,12 +110,13 @@ func adressesOubliees(ctx context.Context, d *app.Deps, reseauID int64) (map[str
 	return m, rows.Err()
 }
 
-// boitierChoix is an online box of the site that can run a survey.
+// boitierChoix is a box of the site that can run a survey.
 type boitierChoix struct {
 	ID  int64
 	Nom string
 }
 
+// boitiersEnLigne returns the site's online boxes that can run a survey.
 func boitiersEnLigne(ctx context.Context, d *app.Deps, siteID int64) ([]boitierChoix, error) {
 	if d.Agents == nil {
 		return nil, nil
@@ -131,7 +132,7 @@ func boitiersEnLigne(ctx context.Context, d *app.Deps, siteID int64) ([]boitierC
 		if err := rows.Scan(&b.ID, &b.Nom); err != nil {
 			return nil, err
 		}
-		if d.Agents.EnLigne(b.ID) {
+		if d.Agents.EnLigne(b.ID) && outils.CanSurvey(d, b.ID) {
 			l = append(l, b)
 		}
 	}

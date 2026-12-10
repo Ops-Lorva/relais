@@ -12,6 +12,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/outils"
+	"github.com/Ops-Lorva/relais/internal/reglages"
 )
 
 // bloc is a slice of a network's map: the addresses of the same /24.
@@ -65,9 +66,25 @@ type reseauVueDonnees struct {
 	EnCours  string
 	// Modif: the network's edit window.
 	Modif saisieReseau
+	// Planifier: the automatic survey can be set (tools right, network
+	// that lends itself to a survey or already scheduled); Schedule: its
+	// window; ScheduledBox: the name of the scheduled box.
+	Planifier    bool
+	Schedule     surveyWindow
+	ScheduledBox string
 }
 
 func afficherReseauVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, x Reseau, adresse, libelle string, modif saisieReseau, erreur error) {
+	afficherReseauVueFenetres(w, r, d, s, x, adresse, libelle, modif, surveyWindow{SurveySchedule: x.Survey}, erreur)
+}
+
+// afficherReseauVueAvec shows the network's page with the automatic
+// survey's window as given.
+func afficherReseauVueAvec(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, x Reseau, modif saisieReseau, sched surveyWindow, erreur error) {
+	afficherReseauVueFenetres(w, r, d, s, x, "", "", modif, sched, erreur)
+}
+
+func afficherReseauVueFenetres(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, x Reseau, adresse, libelle string, modif saisieReseau, sched surveyWindow, erreur error) {
 	ctx := r.Context()
 	equipements, err := Equipements(ctx, d, s.ID)
 	if err != nil {
@@ -99,7 +116,21 @@ func afficherReseauVue(w http.ResponseWriter, r *http.Request, d *app.Deps, s si
 		}
 	}
 	donnees := reseauVueDonnees{Site: s, Reseau: x, O: o, Adresse: adresse, Libelle: libelle,
-		Ecrit: u.Peut(droits.SiteDocumenter), Releve: v, Relever: relevable(x) && u.Peut(droits.OutilsLancer), Modif: modif}
+		Ecrit: u.Peut(droits.SiteDocumenter), Releve: v, Relever: relevable(x) && u.Peut(droits.OutilsLancer), Modif: modif, Schedule: sched}
+	donnees.Planifier = u.Peut(droits.OutilsLancer) && (relevable(x) || x.Survey.Enabled())
+	if donnees.Planifier {
+		if donnees.Schedule.Boxes, err = surveyBoxes(ctx, d, s.ID); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		donnees.Schedule.Zone = reglages.Fuseau(ctx, d).String()
+	}
+	if x.Survey.Enabled() {
+		if donnees.ScheduledBox, err = boxName(ctx, d, x.Survey.BoxID); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+	}
 	if len(tous) > 0 {
 		donnees.Blocs, donnees.Bloc, donnees.NbBlocs = tous[rang-1:rang], rang, len(tous)
 		donnees.Prec = rang - 1

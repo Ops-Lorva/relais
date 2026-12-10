@@ -21,6 +21,8 @@ type Reseau struct {
 	VLAN                                       int
 	SousReseau, Passerelle, DHCPDebut, DHCPFin string
 	Note                                       string
+	// Survey: the network's automatic survey.
+	Survey SurveySchedule
 }
 
 // Adresses returns the number of usable addresses of the IPv4 subnet
@@ -91,12 +93,13 @@ func (r *Reseau) nettoyer() error {
 	return nil
 }
 
-const selectionReseaux = `SELECT id, site_id, nom, IFNULL(vlan, 0), sous_reseau, passerelle, dhcp_debut, dhcp_fin, note
+const selectionReseaux = `SELECT id, site_id, nom, IFNULL(vlan, 0), sous_reseau, passerelle, dhcp_debut, dhcp_fin, note,
+	survey_time, IFNULL(survey_box_id, 0)
 	FROM site_reseaux WHERE retire_le IS NULL AND site_id = ?`
 
 func scannerReseau(rows interface{ Scan(...any) error }) (Reseau, error) {
 	var r Reseau
-	err := rows.Scan(&r.ID, &r.SiteID, &r.Nom, &r.VLAN, &r.SousReseau, &r.Passerelle, &r.DHCPDebut, &r.DHCPFin, &r.Note)
+	err := rows.Scan(&r.ID, &r.SiteID, &r.Nom, &r.VLAN, &r.SousReseau, &r.Passerelle, &r.DHCPDebut, &r.DHCPFin, &r.Note, &r.Survey.Time, &r.Survey.BoxID)
 	return r, err
 }
 
@@ -191,10 +194,10 @@ func retirerReseau(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site,
 	return nil
 }
 
-// noter writes the action to the journal: the name of the object and
-// that of the site.
-func noter(ctx context.Context, d *app.Deps, u *app.Utilisateur, action, nom string, s site) {
-	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, action, nom+" · "+s.Nom); err != nil {
+// noter writes the action to the journal: the name of the object, that
+// of the site, then the extra parts.
+func noter(ctx context.Context, d *app.Deps, u *app.Utilisateur, action, nom string, s site, extra ...string) {
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, action, strings.Join(append([]string{nom, s.Nom}, extra...), " · ")); err != nil {
 		log.Printf("docsite: journal : %v", err)
 	}
 }
