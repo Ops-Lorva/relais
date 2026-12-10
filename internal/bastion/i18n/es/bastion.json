@@ -6,6 +6,7 @@
   "bastion.refus.cible": "destino rechazado: solo el nombre de un equipo y el puerto 22",
   "bastion.refus.hors_ligne": "equipo desconectado",
   "bastion.refus.agent_ancien": "agente del equipo demasiado antiguo: actualizarlo a 0.4.0",
+  "bastion.refus.lite": "equipo lite: sin salto hacia su host",
   "bastion.refus.trop": "demasiados saltos abiertos",
   "bastion.refus.ouverture": "el equipo no pudo alcanzar su sshd",
   "bastion.reglages.port_invalide": "Puerto no válido: 1 a 65535",

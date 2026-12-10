@@ -6,6 +6,7 @@
   "bastion.refus.cible": "target refused: a box name and port 22 only",
   "bastion.refus.hors_ligne": "box offline",
   "bastion.refus.agent_ancien": "box agent too old: update it to 0.4.0",
+  "bastion.refus.lite": "lite box: no jump to its host",
   "bastion.refus.trop": "too many open jumps",
   "bastion.refus.ouverture": "the box could not reach its sshd",
   "bastion.reglages.port_invalide": "Invalid port: 1 to 65535",

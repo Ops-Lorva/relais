@@ -144,6 +144,11 @@ func (s *Serveur) canal(ctx context.Context, sc *ssh.ServerConn, utilisateurID i
 		refus(nch, ssh.ConnectionFailed, langue, "bastion.refus.hors_ligne")
 		return
 	}
+	// A lite box would relay to its host's own sshd: refused here.
+	if s.d.Agents.Lite(boitierID) {
+		refus(nch, ssh.Prohibited, langue, "bastion.refus.lite")
+		return
+	}
 	// An agent that is too old ignores the tcp stream request: refused here,
 	// with this reason rather than an unreachable sshd.
 	if agentproto.AgentTropAncien(version) {

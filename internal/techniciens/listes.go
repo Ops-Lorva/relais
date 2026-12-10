@@ -274,6 +274,11 @@ func (s *service) tour(ctx context.Context) {
 // fingerprint has changed, and sends it unless this version is
 // acknowledged.
 func (s *service) envoyer(ctx context.Context, boitierID int64) error {
+	// A lite box has neither PIN nor technician mode: skipped, without an
+	// error.
+	if s.d.Agents.Lite(boitierID) {
+		return nil
+	}
 	l, err := ListePour(ctx, s.d, boitierID)
 	if errors.Is(err, ErrBoitierInconnu) {
 		return nil

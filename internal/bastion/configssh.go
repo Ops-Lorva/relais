@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/i18n"
@@ -132,11 +133,12 @@ var (
 
 type boitierVu struct{ nom, ip string }
 
-// boitiersVisibles returns the non-revoked boxes u sees, by name.
+// boitiersVisibles returns the non-revoked boxes u sees, by name; not
+// the lite boxes, which the jump host refuses.
 func boitiersVisibles(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]boitierVu, error) {
 	filtre, args := auth.FiltreBoitiers(u, "")
-	rows, err := d.DB.QueryContext(ctx, `SELECT nom, IFNULL(ip_tunnel, '') FROM boitiers WHERE revoque_le IS NULL AND `+filtre+`
-		ORDER BY nom COLLATE NOCASE, id`, args...)
+	rows, err := d.DB.QueryContext(ctx, `SELECT nom, IFNULL(ip_tunnel, '') FROM boitiers WHERE revoque_le IS NULL AND mode != ? AND `+filtre+`
+		ORDER BY nom COLLATE NOCASE, id`, append([]any{agentproto.ModeLite}, args...)...)
 	if err != nil {
 		return nil, err
 	}
