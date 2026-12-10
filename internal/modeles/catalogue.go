@@ -1,7 +1,7 @@
-// Package modeles : catalogue de modèles d'équipements, lu à la demande
-// dans une bibliothèque publique de définitions. Le hub n'en garde que les
-// noms (marques, modèles des marques suivies) et, pour un modèle choisi
-// sur une fiche d'équipement, sa définition et ses images.
+// Package modeles: catalog of device models, read on demand from a public
+// library of definitions. The hub only keeps the names (brands, models of
+// the followed brands) and, for a model chosen on a device sheet, its
+// definition and its images.
 package modeles
 
 import (
@@ -22,23 +22,23 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// Adresses de la bibliothèque : l'API qui liste les noms, et les fichiers
-// bruts. Variables pour les tests.
+// Library addresses: the API that lists the names, and the raw files.
+// Variables for the tests.
 var (
 	API  = "https://api.github.com/repos/netbox-community/devicetype-library/git/trees/master:"
 	Brut = "https://raw.githubusercontent.com/netbox-community/devicetype-library/master/"
 )
 
-// Rythmes de rafraîchissement des noms.
+// Refresh rates of the names.
 const (
 	AgeMarques = 24 * time.Hour
 	AgeModeles = time.Hour
 )
 
-// PortsMax : au-delà, les ports d'un modèle ne sont pas repris.
+// PortsMax: beyond it, a model's ports are not taken up.
 const PortsMax = 128
 
-// tailles lues au plus : une liste de noms, une définition, une image.
+// sizes read at most: a list of names, a definition, an image.
 const (
 	tailleListe = 4 << 20
 	tailleDef   = 1 << 20
@@ -47,10 +47,10 @@ const (
 
 var client = &http.Client{Timeout: 20 * time.Second}
 
-// ErrIntrouvable : le modèle n'est pas (ou plus) dans la bibliothèque.
+// ErrIntrouvable: the model is not (or no longer) in the library.
 var ErrIntrouvable = errors.New("modèle introuvable")
 
-// ErrInjoignable : la bibliothèque ne répond pas.
+// ErrInjoignable: the library does not answer.
 var ErrInjoignable = errors.New("bibliothèque de modèles injoignable")
 
 func lire(ctx context.Context, adresse string, max int64) ([]byte, string, error) {
@@ -80,7 +80,7 @@ func lire(ctx context.Context, adresse string, max int64) ([]byte, string, error
 	return b, rep.Header.Get("Content-Type"), nil
 }
 
-// chemin échappe chaque élément d'un chemin de la bibliothèque.
+// chemin escapes each element of a library path.
 func chemin(elements ...string) string {
 	for k, e := range elements {
 		elements[k] = url.PathEscape(e)
@@ -88,8 +88,8 @@ func chemin(elements ...string) string {
 	return strings.Join(elements, "/")
 }
 
-// noms liste les entrées d'un dossier de la bibliothèque : les
-// sous-dossiers (dossiers) ou les fichiers.
+// noms lists the entries of a library folder: the subfolders (dossiers)
+// or the files.
 func noms(ctx context.Context, dossier string, dossiers bool) ([]string, error) {
 	b, _, err := lire(ctx, API+dossier, tailleListe)
 	if err != nil {
@@ -110,7 +110,7 @@ func noms(ctx context.Context, dossier string, dossiers bool) ([]string, error) 
 	return l, nil
 }
 
-// RafraichirMarques relit la liste des marques de la bibliothèque.
+// RafraichirMarques rereads the library's list of brands.
 func RafraichirMarques(ctx context.Context, d *app.Deps) error {
 	l, err := noms(ctx, "device-types", true)
 	if err != nil {
@@ -133,7 +133,7 @@ func RafraichirMarques(ctx context.Context, d *app.Deps) error {
 	return tx.Commit()
 }
 
-// RafraichirModeles relit les noms des modèles d'une marque suivie.
+// RafraichirModeles rereads the model names of a followed brand.
 func RafraichirModeles(ctx context.Context, d *app.Deps, marque string) error {
 	l, err := noms(ctx, chemin("device-types", marque), false)
 	if err != nil {
@@ -164,15 +164,15 @@ func RafraichirModeles(ctx context.Context, d *app.Deps, marque string) error {
 	return tx.Commit()
 }
 
-// MarquesLe rend la date du dernier relevé des marques, 0 : jamais.
+// MarquesLe returns the date of the last survey of the brands, 0: never.
 func MarquesLe(ctx context.Context, d *app.Deps) int64 {
 	var le int64
 	d.DB.QueryRowContext(ctx, `SELECT valeur FROM modeles_etat WHERE cle = 'marques_maj_le'`).Scan(&le)
 	return le
 }
 
-// Echus rafraîchit ce qui a passé son âge : les marques, puis les modèles
-// de chaque marque suivie.
+// Echus refreshes what has passed its age: the brands, then the models of
+// each followed brand.
 func Echus(ctx context.Context, d *app.Deps) {
 	maintenant := time.Now()
 	if maintenant.Sub(time.Unix(MarquesLe(ctx, d), 0)) >= AgeMarques {
@@ -200,7 +200,7 @@ func Echus(ctx context.Context, d *app.Deps) {
 	}
 }
 
-// Demarrer tient les noms à jour jusqu'à la fin de ctx.
+// Demarrer keeps the names up to date until the end of ctx.
 func Demarrer(ctx context.Context, d *app.Deps) {
 	go func() {
 		tic := time.NewTicker(5 * time.Minute)
@@ -216,7 +216,7 @@ func Demarrer(ctx context.Context, d *app.Deps) {
 	}()
 }
 
-// Marque est une marque de la bibliothèque.
+// Marque is a brand of the library.
 type Marque struct {
 	Nom     string
 	Suivie  bool
@@ -224,12 +224,12 @@ type Marque struct {
 	MajLe   int64
 }
 
-// Suivies rend les marques suivies.
+// Suivies returns the followed brands.
 func Suivies(ctx context.Context, d *app.Deps) ([]Marque, error) {
 	return marques(ctx, d, `WHERE m.suivie = 1`, 0)
 }
 
-// Chercher rend les marques non suivies dont le nom contient q, au plus
+// Chercher returns the unfollowed brands whose name contains q, at most
 // max.
 func Chercher(ctx context.Context, d *app.Deps, q string, max int) ([]Marque, error) {
 	q = strings.TrimSpace(q)
@@ -262,8 +262,8 @@ func marques(ctx context.Context, d *app.Deps, ou string, max int, args ...any) 
 	return l, rows.Err()
 }
 
-// Suivre ajoute une marque connue aux marques suivies et relit ses
-// modèles ; ErrIntrouvable si la bibliothèque n'a pas cette marque.
+// Suivre adds a known brand to the followed brands and rereads its
+// models; ErrIntrouvable if the library does not have this brand.
 func Suivre(ctx context.Context, d *app.Deps, nom string) error {
 	r, err := d.DB.ExecContext(ctx, `UPDATE modeles_marques SET suivie = 1 WHERE nom = ?`, nom)
 	if err != nil {
@@ -275,8 +275,8 @@ func Suivre(ctx context.Context, d *app.Deps, nom string) error {
 	return RafraichirModeles(ctx, d, nom)
 }
 
-// NePlusSuivre retire une marque des marques suivies ; les modèles déjà
-// choisis sur des fiches restent.
+// NePlusSuivre removes a brand from the followed brands; the models
+// already chosen on sheets stay.
 func NePlusSuivre(ctx context.Context, d *app.Deps, nom string) error {
 	if _, err := d.DB.ExecContext(ctx, `UPDATE modeles_marques SET suivie = 0, modeles_maj_le = 0 WHERE nom = ?`, nom); err != nil {
 		return err
@@ -285,13 +285,13 @@ func NePlusSuivre(ctx context.Context, d *app.Deps, nom string) error {
 	return err
 }
 
-// Nom est un modèle du catalogue : sa marque et son nom.
+// Nom is a catalog model: its brand and its name.
 type Nom struct{ Marque, Modele string }
 
-// Ref rend la référence du modèle, « Marque/modèle ».
+// Ref returns the model's reference, "Marque/modèle".
 func (n Nom) Ref() string { return n.Marque + "/" + n.Modele }
 
-// Choix rend les modèles des marques suivies.
+// Choix returns the models of the followed brands.
 func Choix(ctx context.Context, d *app.Deps) ([]Nom, error) {
 	return choix(ctx, d, "")
 }
@@ -317,9 +317,9 @@ func choix(ctx context.Context, d *app.Deps, modele string) ([]Nom, error) {
 	return l, rows.Err()
 }
 
-// Trouver rend la référence du modèle de ce nom chez les marques suivies,
-// vide s'il n'y est pas. Le même nom chez plusieurs marques : celui de
-// marque, sinon aucun.
+// Trouver returns the reference of the model with this name among the
+// followed brands, empty if it is not there. The same name at several
+// brands: the one of marque, otherwise none.
 func Trouver(ctx context.Context, d *app.Deps, marque, modele string) (string, error) {
 	modele = strings.TrimSpace(modele)
 	if modele == "" {
@@ -337,19 +337,19 @@ func Trouver(ctx context.Context, d *app.Deps, marque, modele string) (string, e
 	return "", nil
 }
 
-// Definition est ce que le hub retient d'un modèle choisi.
+// Definition is what the hub retains of a chosen model.
 type Definition struct {
 	Ref, Marque, Modele, Reference string
 	HauteurU                       int
-	// Ports : le connecteur de chaque port, dans l'ordre : "rj45", "sfp"
-	// ou "" (autre).
+	// Ports: the connector of each port, in order: "rj45", "sfp" or ""
+	// (other).
 	Ports []string
-	// Avant, Arriere : une image de cette face est gardée.
+	// Avant, Arriere: an image of this face is kept.
 	Avant, Arriere bool
 }
 
-// connecteur rend le connecteur d'une interface de la bibliothèque ; ok
-// faux pour ce qui n'est pas un port (radio, interface logique).
+// connecteur returns the connector of a library interface; ok false for
+// what is not a port (radio, logical interface).
 func connecteur(typ string) (string, bool) {
 	t := strings.ToLower(typ)
 	switch {
@@ -364,7 +364,7 @@ func connecteur(typ string) (string, bool) {
 	return "", true
 }
 
-// analyser lit la définition d'un modèle.
+// analyser reads a model's definition.
 func analyser(ref string, b []byte) (Definition, error) {
 	var v struct {
 		Manufacturer string  `yaml:"manufacturer"`
@@ -381,8 +381,7 @@ func analyser(ref string, b []byte) (Definition, error) {
 	}
 	x := Definition{Ref: ref, Marque: v.Manufacturer, Modele: v.Model, Reference: v.PartNumber, HauteurU: int(v.UHeight + 0.5), Ports: []string{}}
 	for _, i := range v.Interfaces {
-		// Le port de gestion hors bande n'est pas un port du plan de
-		// brassage.
+		// The out-of-band management port is not a port of the patching plan.
 		if c, ok := connecteur(i.Type); ok && !i.Mgmt && len(x.Ports) < PortsMax {
 			x.Ports = append(x.Ports, c)
 		}
@@ -390,7 +389,7 @@ func analyser(ref string, b []byte) (Definition, error) {
 	return x, nil
 }
 
-// refValide : « Marque/fichier », sans remontée de dossier.
+// refValide: "Marque/fichier", without going up a folder.
 func refValide(ref string) (marque, fichier string, ok bool) {
 	marque, fichier, ok = strings.Cut(ref, "/")
 	if !ok || marque == "" || fichier == "" || strings.ContainsAny(fichier, `/\`) || marque == "." || marque == ".." || fichier == "." || fichier == ".." {
@@ -399,7 +398,7 @@ func refValide(ref string) (marque, fichier string, ok bool) {
 	return marque, fichier, true
 }
 
-// Lire rend la définition gardée d'un modèle déjà choisi.
+// Lire returns the kept definition of an already chosen model.
 func Lire(ctx context.Context, d *app.Deps, ref string) (Definition, error) {
 	x := Definition{Ref: ref}
 	var ports string
@@ -416,8 +415,8 @@ func Lire(ctx context.Context, d *app.Deps, ref string) (Definition, error) {
 	return x, json.Unmarshal([]byte(ports), &x.Ports)
 }
 
-// Choisir rend la définition du modèle ref, lue dans la bibliothèque et
-// gardée avec ses images si elle ne l'était pas encore.
+// Choisir returns the definition of model ref, read from the library and
+// kept with its images if it was not yet.
 func Choisir(ctx context.Context, d *app.Deps, ref string) (Definition, error) {
 	if x, err := Lire(ctx, d, ref); err == nil {
 		return x, nil
@@ -451,7 +450,7 @@ func Choisir(ctx context.Context, d *app.Deps, ref string) (Definition, error) {
 		ON CONFLICT (ref) DO NOTHING`, ref, x.Marque, x.Modele, x.Reference, x.HauteurU, string(ports), time.Now().Unix()); err != nil {
 		return x, err
 	}
-	// Les images : au mieux, une fiche se crée sans elles.
+	// The images: best effort, a sheet can be created without them.
 	for _, f := range []struct {
 		face, nom string
 		voulue    bool
@@ -477,7 +476,7 @@ func Choisir(ctx context.Context, d *app.Deps, ref string) (Definition, error) {
 	return Lire(ctx, d, ref)
 }
 
-// Image rend l'image gardée d'une face d'un modèle choisi.
+// Image returns the kept image of a face of a chosen model.
 func Image(ctx context.Context, d *app.Deps, ref, face string) (mime string, contenu []byte, err error) {
 	err = d.DB.QueryRowContext(ctx, `SELECT mime, contenu FROM modeles_images WHERE ref = ? AND face = ?`, ref, face).Scan(&mime, &contenu)
 	if errors.Is(err, sql.ErrNoRows) {

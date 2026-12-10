@@ -12,11 +12,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// png : le plus petit fichier que DetectContentType prend pour un PNG.
+// png: the smallest file DetectContentType takes for a PNG.
 var png = []byte("\x89PNG\r\n\x1a\n0000")
 
-// Bibliotheque monte une fausse bibliothèque et y branche le paquet ;
-// appels compte les lectures par chemin.
+// Bibliotheque mounts a fake library and plugs the package into it;
+// appels counts the reads per path.
 func bibliotheque(t *testing.T) map[string]int {
 	t.Helper()
 	appels := map[string]int{}
@@ -47,7 +47,8 @@ func TestCatalogue(t *testing.T) {
 	appels := bibliotheque(t)
 	d := apptest.Deps(t)
 	ctx := context.Background()
-	// Rien n'est lu tant que rien n'est demandé ; Echus lit les marques.
+	// Nothing is read as long as nothing is requested; Echus reads the
+	// brands.
 	Echus(ctx, d)
 	if MarquesLe(ctx, d) == 0 || appels["/api/device-types"] != 1 {
 		t.Fatalf("marques non lues : %v", appels)
@@ -93,7 +94,8 @@ func TestCatalogue(t *testing.T) {
 	if appels["/api/device-types/ACME"] != 2 {
 		t.Error("modèles non relus après une heure")
 	}
-	// Choisir garde la définition et l'image ; la suite ne relit rien.
+	// Choisir keeps the definition and the image; what follows rereads
+	// nothing.
 	x, err := Choisir(ctx, d, "ACME/S24P")
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +118,7 @@ func TestCatalogue(t *testing.T) {
 			t.Errorf("%q : %v", ref, err)
 		}
 	}
-	// Ne plus suivre : les noms partent, le modèle choisi reste.
+	// Stop following: the names go, the chosen model stays.
 	if err := NePlusSuivre(ctx, d, "ACME"); err != nil {
 		t.Fatal(err)
 	}

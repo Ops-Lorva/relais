@@ -24,12 +24,12 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// trouvees : le plus de marques qu'une recherche affiche.
+// trouvees: the most brands a search displays.
 const trouvees = 12
 
 func gerer(h http.HandlerFunc) http.HandlerFunc { return auth.Droit(h, droits.ReglagesGerer) }
 
-// Register monte la page des marques suivies.
+// Register mounts the page of the followed brands.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /settings/models", gerer(func(w http.ResponseWriter, r *http.Request) { afficher(w, r, d, http.StatusOK, "") }))
 	mux.HandleFunc("POST /settings/models/follow", gerer(func(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +49,7 @@ type vuePage struct {
 
 func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string) {
 	ctx := r.Context()
-	// Première visite : la liste des marques n'a encore jamais été lue.
+	// First visit: the list of brands has never been read yet.
 	if MarquesLe(ctx, d) == 0 {
 		if err := RafraichirMarques(ctx, d); err != nil {
 			log.Printf("modeles: marques : %v", err)

@@ -1,6 +1,6 @@
-// Package manifeste lit et valide le relais.yaml d'un script (spec 7.1).
-// Paquet pur, partagé par le hub (catalogue, sources, formulaires) et
-// l'agent (magasin de scripts) : il n'importe rien du hub.
+// Package manifeste reads and validates a script's relais.yaml (spec
+// 7.1). Pure package, shared by the hub (catalog, sources, forms) and the
+// agent (script store): it imports nothing from the hub.
 package manifeste
 
 import (
@@ -15,7 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Manifeste est le relais.yaml d'un script (spec 7.1).
+// Manifeste is a script's relais.yaml (spec 7.1).
 type Manifeste struct {
 	Nom         string      `yaml:"nom"`
 	Description string      `yaml:"description"`
@@ -26,43 +26,43 @@ type Manifeste struct {
 	Etapes      []string    `yaml:"etapes"`
 	DureeMax    string      `yaml:"duree_max"`
 	Executable  string      `yaml:"executable"`
-	// Depose : le script dépose des fichiers (relais_deposer) ; le
-	// formulaire propose alors « Ranger le résultat dans ».
+	// Depose: the script drops files (relais_deposer); the form then offers
+	// "Ranger le résultat dans".
 	Depose bool `yaml:"depose"`
-	// Compatibilite et Notes viennent des sources ; facultatifs.
+	// Compatibilite and Notes come from the sources; optional.
 	Compatibilite Textes `yaml:"compatibilite"`
 	Notes         string `yaml:"notes"`
-	// Roles : usages automatiques du script (jalon 6, décision 4) ;
-	// Familles : familles d'équipements visées, exigées par un rôle.
-	// Listes fermées (RolesConnus, FamillesConnues).
+	// Roles: automatic uses of the script (milestone 6, decision 4);
+	// Familles: targeted device families, required by a role. Closed lists
+	// (RolesConnus, FamillesConnues).
 	Roles    []string `yaml:"roles"`
 	Familles []string `yaml:"familles"`
-	// retires : rôles retirés (RolesRetires) trouvés à la lecture, ôtés
-	// de Roles.
+	// retires: removed roles (RolesRetires) found at read time, taken out of
+	// Roles.
 	retires []string
 }
 
-// Rôles d'un script : le hub lance de lui-même le script publié de plus
-// haute version qui porte le rôle pour la famille de l'équipement.
+// Roles of a script: the hub launches by itself the published script of
+// highest version that carries the role for the device's family.
 const (
 	RoleInventaire       = "inventaire"        // @equipement, @interface, @vlan, @voisin
-	RoleSauvegardeConfig = "sauvegarde-config" // relais_deposer typé (running, startup)
+	RoleSauvegardeConfig = "sauvegarde-config" // typed relais_deposer (running, startup)
 )
 
-// RolesConnus et FamillesConnues : seules valeurs permises de roles et
+// RolesConnus and FamillesConnues: the only allowed values of roles and
 // familles.
 var (
 	RolesConnus     = []string{RoleInventaire, RoleSauvegardeConfig}
 	FamillesConnues = []string{"cisco-ios", "cisco-iosxe"}
 )
 
-// rolesRetires : rôles qu'aucun écran n'utilise plus. Un script déjà
-// enregistré (signé) qui en porte un se lit encore, sans lui ; l'import le
-// refuse (RolesRetires).
+// rolesRetires: roles no screen uses any more. An already recorded
+// (signed) script that carries one is still read, without it; the import
+// refuses it (RolesRetires).
 var rolesRetires = []string{"inventaire-stockage"}
 
-// RolesRetires rend une erreur claire si le manifeste lu portait un rôle
-// retiré ; l'import d'un script ou d'un catalogue la refuse.
+// RolesRetires returns a clear error if the read manifest carried a
+// removed role; the import of a script or of a catalog refuses it.
 func (m Manifeste) RolesRetires() error {
 	var errs []error
 	for _, r := range m.retires {
@@ -71,15 +71,15 @@ func (m Manifeste) RolesRetires() error {
 	return errors.Join(errs...)
 }
 
-// ARole dit si le script porte le rôle r.
+// ARole says whether the script carries role r.
 func (m Manifeste) ARole(r string) bool { return slices.Contains(m.Roles, r) }
 
-// PourFamille dit si le script vise la famille f.
+// PourFamille says whether the script targets family f.
 func (m Manifeste) PourFamille(f string) bool { return slices.Contains(m.Familles, f) }
 
-// ComparerVersions compare deux versions X.Y.Z[-suffixe] de scripts : -1,
-// 0 ou 1 ; une composante absente vaut 0, une préversion (« 1.0.0-rc.1 »)
-// précède la version.
+// ComparerVersions compares two X.Y.Z[-suffix] script versions: -1, 0 or
+// 1; a missing component counts as 0, a pre-release ("1.0.0-rc.1")
+// precedes the version.
 func ComparerVersions(a, b string) int {
 	na, sa := decouperVersion(a)
 	nb, sb := decouperVersion(b)
@@ -119,10 +119,10 @@ func decouperVersion(v string) ([3]int, string) {
 	return n, suffixe
 }
 
-// Textes accepte une liste YAML ou un texte seul.
+// Textes accepts a YAML list or a single text.
 type Textes []string
 
-// UnmarshalYAML lit un texte seul comme une liste d'un élément.
+// UnmarshalYAML reads a single text as a one-element list.
 func (l *Textes) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind == yaml.ScalarNode {
 		*l = []string{n.Value}
@@ -136,10 +136,10 @@ func (l *Textes) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-// String rend les textes séparés par des virgules.
+// String returns the texts separated by commas.
 func (l Textes) String() string { return strings.Join(l, ", ") }
 
-// Parametre est un champ du formulaire d'un script (spec 7.1 bis).
+// Parametre is a field of a script's form (spec 7.1 bis).
 type Parametre struct {
 	ID        string   `yaml:"id"`
 	Type      string   `yaml:"type"`
@@ -156,18 +156,18 @@ type Parametre struct {
 	Min       *float64 `yaml:"min"`
 	Max       *float64 `yaml:"max"`
 	Options   []string `yaml:"options"`
-	// Boitier (type interface) : une interface réseau du boîtier, choisie
-	// dans celles qu'il remonte. Un hub ou un agent qui ne connaît pas la
-	// clé l'ignore et garde la saisie libre d'un type interface.
+	// Boitier (interface type): a network interface of the box, chosen among
+	// those it reports. A hub or an agent that does not know the key ignores
+	// it and keeps the free entry of an interface type.
 	Boitier bool `yaml:"boitier"`
 }
 
-// InterfaceDuBoitier dit si le paramètre demande une interface réseau du
-// boîtier.
+// InterfaceDuBoitier says whether the parameter asks for a network
+// interface of the box.
 func (p Parametre) InterfaceDuBoitier() bool { return p.Boitier && p.Type == "interface" }
 
-// ExecutableDefaut est l'exécutable d'un manifeste sans « executable » ;
-// qui lit l'archive vérifie qu'il y est.
+// ExecutableDefaut is the executable of a manifest without "executable";
+// whoever reads the archive checks it is there.
 const ExecutableDefaut = "run.sh"
 
 var (
@@ -176,15 +176,15 @@ var (
 	types   = []string{"texte", "nombre", "choix", "case", "ip", "reseau", "vlan", "interface",
 		"mot_de_passe", "identifiant", "fichier", "port_console"}
 	sources = []string{"interfaces", "vlans", "script"}
-	// motifID : l'id devient la variable RELAIS_PARAM_<ID> ; « _ » en tête
-	// est réservé aux champs ajoutés par le formulaire.
+	// motifID: the id becomes the RELAIS_PARAM_<ID> variable; a leading "_"
+	// is reserved for the fields added by the form.
 	motifID = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 )
 
-// Formats des fautes de Lire et de RolesRetires, en français, une par
-// champ fautif. Le hub garde le texte et le reconnaît à l'affichage pour le
-// traduire (scripts.Erreurs) : un format changé ici change ce qui est
-// reconnu, les messages déjà gardés gardent l'ancien.
+// Formats of the faults of Lire and RolesRetires, in French, one per
+// faulty field. The hub keeps the text and recognises it on display to
+// translate it (scripts.Erreurs): a format changed here changes what is
+// recognised, the messages already kept keep the old one.
 const (
 	FauteIllisible       = "relais.yaml illisible : %v"
 	FauteNom             = "nom : absent"
@@ -206,8 +206,8 @@ const (
 	FauteRoleRetire      = "roles : %q retiré en 1.0.0, aucun écran ne s'en sert : à ôter du manifeste"
 )
 
-// Lire lit et valide un relais.yaml. Les erreurs sont en
-// français, une par champ fautif, jointes.
+// Lire reads and validates a relais.yaml. The errors are in French, one
+// per faulty field, joined.
 func Lire(b []byte) (Manifeste, error) {
 	var m Manifeste
 	if err := yaml.Unmarshal(b, &m); err != nil {
@@ -296,8 +296,8 @@ func Lire(b []byte) (Manifeste, error) {
 	return m, nil
 }
 
-// CheminSur dit si p est un chemin relatif qui reste dans le dossier du
-// script : ni absolu, ni « .. », ni barre oblique inverse.
+// CheminSur says whether p is a relative path that stays in the script's
+// folder: neither absolute, nor "..", nor backslash.
 func CheminSur(p string) bool {
 	if p == "" || strings.ContainsAny(p, "\\\x00") || path.IsAbs(p) {
 		return false

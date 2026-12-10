@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// exempleSpec est le relais.yaml de la spec 7.1, avec une version.
+// exempleSpec is the relais.yaml of spec 7.1, with a version.
 const exempleSpec = `# relais.yaml
 nom: Mettre à jour l'IOS
 description: Copie l'image, vérifie, règle le démarrage et redémarre.
@@ -107,8 +107,8 @@ func TestManifesteErreurs(t *testing.T) {
 		{"executable", "executable: run.sh", "executable: ../run.sh", "executable"},
 		{"sans nom", "nom: Mettre à jour l'IOS", "", "nom"},
 		{"durée", "duree_max: 45m", "duree_max: longtemps", "duree_max"},
-		// L'id devient une variable RELAIS_PARAM_<ID> : minuscules,
-		// chiffres et « _ », une lettre d'abord.
+		// The id becomes a RELAIS_PARAM_<ID> variable: lowercase, digits and "_",
+		// a letter first.
 		{"id variable", "- id: image", "- id: image-ios", "id"},
 		{"id réservé", "- id: image", "- id: _destination", "id"},
 	}
@@ -123,8 +123,9 @@ func TestManifesteErreurs(t *testing.T) {
 	}
 }
 
-// TestManifesteExecutableParDefaut : sans « executable », run.sh
-// (docs/en/scripts.md) ; sa présence est vérifiée par qui lit l'archive.
+// TestManifesteExecutableParDefaut: without "executable", run.sh
+// (docs/en/scripts.md); its presence is checked by whoever reads the
+// archive.
 func TestManifesteExecutableParDefaut(t *testing.T) {
 	m, err := Lire([]byte(strings.Replace(exempleSpec, "executable: run.sh", "", 1)))
 	if err != nil {
@@ -149,9 +150,9 @@ func TestManifesteIllisible(t *testing.T) {
 	}
 }
 
-// TestManifesteDepose : depose: true annonce que le script dépose des
-// fichiers (relais_deposer) ; le formulaire propose alors « Ranger le
-// résultat dans ». Absent : faux.
+// TestManifesteDepose: depose: true announces that the script drops files
+// (relais_deposer); the form then offers "Ranger le résultat dans".
+// Absent: false.
 func TestManifesteDepose(t *testing.T) {
 	m, err := Lire([]byte(exempleSpec))
 	if err != nil || m.Depose {
@@ -163,7 +164,7 @@ func TestManifesteDepose(t *testing.T) {
 	}
 }
 
-// TestComparerVersions : X.Y.Z numérique ; une préversion précède la
+// TestComparerVersions: numeric X.Y.Z; a pre-release precedes the
 // version.
 func TestComparerVersions(t *testing.T) {
 	for _, c := range []struct {
@@ -179,9 +180,10 @@ func TestComparerVersions(t *testing.T) {
 	}
 }
 
-// TestRoleRetire : inventaire-stockage, qu'aucun écran n'utilise, n'est
-// plus un rôle connu. Un script déjà enregistré (signé) qui le porte se
-// lit encore, sans ce rôle ; l'import le refuse avec un message clair.
+// TestRoleRetire: inventaire-stockage, which no screen uses, is no longer
+// a known role. An already recorded (signed) script that carries it is
+// still read, without that role; the import refuses it with a clear
+// message.
 func TestRoleRetire(t *testing.T) {
 	if slices.Contains(RolesConnus, "inventaire-stockage") {
 		t.Fatal("rôle retiré encore connu")
@@ -201,8 +203,8 @@ func TestRoleRetire(t *testing.T) {
 	}
 }
 
-// TestRolesValides : roles et familles sont des listes fermées
-// (jalon 6, décision 4) ; un rôle exige au moins une famille.
+// TestRolesValides: roles and familles are closed lists (milestone 6,
+// decision 4); a role requires at least one family.
 func TestRolesValides(t *testing.T) {
 	m, err := Lire([]byte(exempleSpec + "roles: [inventaire, sauvegarde-config]\nfamilles: [cisco-ios, cisco-iosxe]\n"))
 	if err != nil {
@@ -214,11 +216,11 @@ func TestRolesValides(t *testing.T) {
 	if !m.ARole(RoleInventaire) || m.ARole("inventaire-stockage") || !m.PourFamille("cisco-iosxe") || m.PourFamille("juniper") {
 		t.Error("ARole / PourFamille")
 	}
-	// Familles seules : permis (script destiné à une famille, sans rôle).
+	// Families alone: allowed (script meant for a family, without a role).
 	if _, err := Lire([]byte(exempleSpec + "familles: [cisco-ios]\n")); err != nil {
 		t.Errorf("familles sans rôle : %v", err)
 	}
-	// Sans rôle ni famille : rien.
+	// Without role or family: nothing.
 	if m, err := Lire([]byte(exempleSpec)); err != nil || len(m.Roles) != 0 || len(m.Familles) != 0 {
 		t.Errorf("sans rôle : %v, %v", m.Roles, err)
 	}
@@ -239,9 +241,9 @@ func TestRolesValides(t *testing.T) {
 	}
 }
 
-// TestParametreInterfaceDuBoitier : « boitier: true » sur un paramètre de
-// type interface demande une interface réseau du boîtier ; sur un autre
-// type, il est refusé.
+// TestParametreInterfaceDuBoitier: "boitier: true" on an interface-type
+// parameter asks for a network interface of the box; on another type, it
+// is refused.
 func TestParametreInterfaceDuBoitier(t *testing.T) {
 	y := strings.Replace(exempleSpec, "    type: fichier", "    type: interface\n    boitier: true\n    multiple: true", 1)
 	m, err := Lire([]byte(y))
