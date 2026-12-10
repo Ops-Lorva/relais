@@ -366,3 +366,17 @@ func TestSlotsExport(t *testing.T) {
 		t.Error("the port's number is written")
 	}
 }
+
+// TestSlotsSheetRefused: a refused sheet comes back with the panel's
+// ports still named by slot.
+func TestSlotsSheetRefused(t *testing.T) {
+	d, u, read, envoyer := slotBench(t)
+	if err := SaveSlots(context.Background(), d, u, 1, read(2), []Slot{{Name: "A", Ports: 6, Medium: "fibre-duplex"}}); err != nil {
+		t.Fatal(err)
+	}
+	w := envoyer("POST", "/sites/1/equipment/2", url.Values{"nom": {" "}, "type": {"panneau"}}, "marc")
+	if w.Code != http.StatusBadRequest {
+		t.Fatal(w.Code)
+	}
+	contient(t, "refused sheet", w.Body.String(), `<td class="pnum">A-1</td>`, `name="sn_0" value="A"`)
+}

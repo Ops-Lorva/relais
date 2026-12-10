@@ -537,6 +537,7 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 		if avant, err := lireEquipement(r.Context(), d, s.ID, e.ID); err == nil {
 			e.Interfaces, e.AdressesPorts, e.Adresse, e.Ports, e.BaieID, e.Baie, e.PositionU, e.HauteurU, e.Branches =
 				avant.Interfaces, avant.AdressesPorts, avant.Adresse, avant.Ports, avant.BaieID, avant.Baie, avant.PositionU, avant.HauteurU, avant.Branches
+			e.Slots = avant.Slots
 		}
 		afficherEquipement(w, r, d, s, e, err)
 	}
