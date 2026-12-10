@@ -38,15 +38,25 @@ type fakeSession struct {
 	id     int64
 }
 
-func (s *fakeSession) Run(cmd string, _ []string, _ time.Duration, maxBytes int) (aide.Output, error) {
+func (s *fakeSession) Run(cmd string, answers []string, timeout time.Duration, maxBytes int) (aide.Output, error) {
 	s.o.mu.Lock()
 	s.o.ran = append(s.o.ran, cmd)
+	s.o.timeouts = append(s.o.timeouts, timeout)
 	block := s.o.block
+	need := s.o.confirms[cmd]
 	s.o.mu.Unlock()
 	if block != nil {
 		<-block
 	}
 	var out aide.Output
+	// A confirmation takes the next answer; none left stops the command.
+	out.Answered = min(need, len(answers))
+	s.o.mu.Lock()
+	s.o.answered = append(s.o.answered, answers[:out.Answered]...)
+	s.o.mu.Unlock()
+	if out.Answered < need {
+		return out, aide.ErrConfirmPrompt
+	}
 	size := 0
 	for _, l := range s.o.replies[cmd] {
 		if size+len(l) > maxBytes {
@@ -83,17 +93,21 @@ func (s *fakeSession) SessionID() int64 {
 }
 
 // fakeOpener replaces console.OpenCLI: it records each opening.
+// confirms[cmd]: how many confirmations cmd asks for.
 type fakeOpener struct {
-	d       *app.Deps
-	mu      sync.Mutex
-	replies map[string][]string
-	errs    map[string]error
-	openErr error
-	block   chan struct{}
-	targets []console.CLITarget
-	users   []int64
-	ran     []string
-	closed  int
+	d        *app.Deps
+	mu       sync.Mutex
+	replies  map[string][]string
+	errs     map[string]error
+	confirms map[string]int
+	timeouts []time.Duration
+	answered []string
+	openErr  error
+	block    chan struct{}
+	targets  []console.CLITarget
+	users    []int64
+	ran      []string
+	closed   int
 }
 
 func (o *fakeOpener) open(_ context.Context, _ *app.Deps, u *app.Utilisateur, t console.CLITarget) (cliSession, error) {
@@ -126,7 +140,7 @@ type bench struct {
 
 func newBench(t *testing.T) *bench {
 	t.Helper()
-	b := &bench{fixture: newFixture(t), t: t, opener: &fakeOpener{replies: map[string][]string{}, errs: map[string]error{}}}
+	b := &bench{fixture: newFixture(t), t: t, opener: &fakeOpener{replies: map[string][]string{}, errs: map[string]error{}, confirms: map[string]int{}}}
 	b.opener.d = b.d
 	b.exec(`INSERT INTO groupe_droits (groupe_id, droit, accorde_le) VALUES (2, 'api.cles', 1)`)
 	b.exec(`UPDATE utilisateurs SET tous_sites = 0 WHERE id = ?`, b.user)
@@ -391,6 +405,68 @@ func TestApproveRuns(t *testing.T) {
 	}
 }
 
+// TestApprovedTimeout: an approved request runs with the per-command
+// timeout given at submission, not the default.
+func TestApprovedTimeout(t *testing.T) {
+	b := newBench(t)
+	r, err := Submit(context.Background(), b.d, b.owner(), Submission{APIKeyID: b.key, SiteID: b.site, EquipmentID: b.equip,
+		Commands: []string{"conf t", "end"}, Timeout: 90 * time.Second})
+	if err != nil || r.Timeout != 90*time.Second {
+		t.Fatalf("%v %+v", err, r)
+	}
+	if err := Approve(context.Background(), b.d, b.owner(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	b.final(r.ID)
+	if len(b.opener.timeouts) != 2 || b.opener.timeouts[0] != 90*time.Second {
+		t.Fatalf("timeouts %v", b.opener.timeouts)
+	}
+}
+
+// TestApprovedBatchAnswersConfirm: in a batch a human approved, the lines
+// after a command that asks for a confirmation answer it, in order; they
+// are not run as commands. Without a human's approval (Go mode) a
+// confirmation stops the batch.
+func TestApprovedBatchAnswersConfirm(t *testing.T) {
+	b := newBench(t)
+	b.opener.confirms["reload"] = 1
+	r := b.mustSubmit("show clock", "reload", "y", "show version")
+	if err := Approve(context.Background(), b.d, b.owner(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	r = b.final(r.ID)
+	if r.Status != StatusDone || !slices.Equal(b.opener.ran, []string{"show clock", "reload", "show version"}) ||
+		!slices.Equal(b.opener.answered, []string{"y"}) {
+		t.Fatalf("%s %q: ran %q answered %q", r.Status, r.Error, b.opener.ran, b.opener.answered)
+	}
+	l := results(t, r)
+	if len(l) != 4 || l[2].Command != "y" || !l[2].Answer || l[1].Answer || l[3].Command != "show version" {
+		t.Fatalf("results %+v", l)
+	}
+	if !strings.Contains(b.journal(), "journal.cli_ran | Lea | "+r.ID+" · y") {
+		t.Fatal(b.journal())
+	}
+
+	// No answer left: the confirmation stops the batch.
+	b = newBench(t)
+	b.opener.confirms["reload"] = 2
+	r = b.mustSubmit("reload", "y")
+	Approve(context.Background(), b.d, b.owner(), r.ID)
+	if r = b.final(r.ID); r.Status != StatusFailed || r.Error != ErrorConfirmPrompt || b.opener.closed != 1 {
+		t.Fatalf("%s %q closed %d", r.Status, r.Error, b.opener.closed)
+	}
+
+	// Go mode: nobody approved, nothing answers.
+	b = newBench(t)
+	EnableGo(context.Background(), b.d, b.key, b.user, b.user, time.Hour)
+	b.opener.confirms["copy running-config startup-config"] = 1
+	r = b.mustSubmit("copy running-config startup-config", "startup-config")
+	if r.Status != StatusFailed || r.Error != ErrorConfirmPrompt || len(b.opener.answered) != 0 ||
+		!slices.Equal(b.opener.ran, []string{"copy running-config startup-config"}) {
+		t.Fatalf("Go mode: %s %q ran %q answered %q", r.Status, r.Error, b.opener.ran, b.opener.answered)
+	}
+}
+
 // TestApproveRights: an approver must see the site, act on it and have
 // ssh.declare; refusing needs the same; nothing is decided otherwise.
 func TestApproveRights(t *testing.T) {
@@ -506,7 +582,7 @@ func TestGoExpiredBeforeRunning(t *testing.T) {
 	if err := DisableGo(ctx, b.d, b.key, b.user); err != nil {
 		t.Fatal(err)
 	}
-	e.run(ctx, b.d, r.ID, DefaultCommandTimeout)
+	e.run(ctx, b.d, r.ID)
 	got, _ := Get(ctx, b.d, r.ID)
 	if got.Status != StatusPending || !got.NeedsApproval || got.ExpiresAt == 0 || b.opener.opened() != 0 {
 		t.Fatalf("%+v, opened %d", got, b.opener.opened())

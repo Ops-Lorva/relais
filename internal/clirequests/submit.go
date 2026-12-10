@@ -146,7 +146,7 @@ func Submit(ctx context.Context, d *app.Deps, u *app.Utilisateur, s Submission) 
 	r := &Request{UserID: u.ID, APIKeyID: s.APIKeyID, SiteID: site, BoxID: t.box, EquipmentID: t.equipment.ID,
 		Address: t.address, Connection: t.connection, CredentialID: t.credential, Platform: string(t.platform),
 		Commands: s.Commands, CommandsShown: shown, Classification: verdicts, Class: class, Mode: mode,
-		Purpose: s.Purpose, Include: s.Include, NeedsApproval: needsApproval(class, goOn)}
+		Purpose: s.Purpose, Include: s.Include, Timeout: s.Timeout, NeedsApproval: needsApproval(class, goOn)}
 
 	e := executorOf(d)
 	if r.NeedsApproval {
@@ -175,13 +175,9 @@ func Submit(ctx context.Context, d *app.Deps, u *app.Utilisateur, s Submission) 
 		return nil, err
 	}
 	requested(d, u, r, t.equipment.Nom)
-	timeout := s.Timeout
-	if timeout == 0 {
-		timeout = DefaultCommandTimeout
-	}
 	done := e.start(func() {
 		defer release()
-		e.run(context.Background(), d, r.ID, timeout)
+		e.run(context.Background(), d, r.ID)
 	})
 	if s.Wait > 0 {
 		wait := time.NewTimer(min(s.Wait, MaxWait))
@@ -223,7 +219,7 @@ func validate(s *Submission) error {
 		strings.IndexFunc(s.Purpose, func(r rune) bool { return unicode.IsControl(r) && r != '\n' }) >= 0 {
 		return fmt.Errorf("%w: purpose refused", ErrInvalid)
 	}
-	if s.Timeout < 0 || s.Timeout > MaxCommandTimeout {
+	if s.Timeout < 0 || s.Timeout > MaxCommandTimeout || s.Timeout%time.Second != 0 {
 		return fmt.Errorf("%w: timeout out of range", ErrInvalid)
 	}
 	if s.Protocol != "" && s.Protocol != "ssh" && s.Protocol != "telnet" {

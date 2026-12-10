@@ -69,6 +69,7 @@ type Request struct {
 	Class                      cliguard.Class
 	Mode                       string
 	Purpose, Include           string
+	Timeout                    time.Duration // per command; 0: DefaultCommandTimeout
 	Status                     Status
 	NeedsApproval              bool
 	CreatedAt, ExpiresAt       int64 // ExpiresAt: 0 without approval
@@ -94,6 +95,9 @@ func newID() (string, error) {
 func Create(ctx context.Context, d *app.Deps, r *Request) error {
 	if r.Mode != ModeApproval && r.Mode != ModeGo {
 		return fmt.Errorf("clirequests: mode %q", r.Mode)
+	}
+	if r.Timeout < 0 || r.Timeout > MaxCommandTimeout {
+		return fmt.Errorf("%w: timeout out of range", ErrInvalid)
 	}
 	id, err := newID()
 	if err != nil {
@@ -125,10 +129,10 @@ func Create(ctx context.Context, d *app.Deps, r *Request) error {
 		status, expires, started = StatusPending, sql.NullInt64{Int64: now + int64(PendingTTL/time.Second), Valid: true}, sql.NullInt64{}
 	}
 	if _, err := d.DB.ExecContext(ctx, `INSERT INTO cli_requests (id, user_id, api_key_id, site_id, box_id, equipment_id, address,
-		connection, credential_id, platform, commands, commands_shown, classification, class, mode, purpose, include, status,
-		needs_approval, created_at, expires_at, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		connection, credential_id, platform, commands, commands_shown, classification, class, mode, purpose, include, timeout, status,
+		needs_approval, created_at, expires_at, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, r.UserID, r.APIKeyID, r.SiteID, r.BoxID, r.EquipmentID, r.Address, r.Connection, r.CredentialID, r.Platform,
-		sealed, string(shown), string(verdicts), string(class), r.Mode, r.Purpose, r.Include, status, r.NeedsApproval,
+		sealed, string(shown), string(verdicts), string(class), r.Mode, r.Purpose, r.Include, int64(r.Timeout/time.Second), status, r.NeedsApproval,
 		now, expires, started); err != nil {
 		return err
 	}
@@ -143,7 +147,7 @@ func expire(ctx context.Context, d *app.Deps) error {
 }
 
 const columns = `id, user_id, api_key_id, site_id, box_id, equipment_id, address, connection, credential_id, platform,
-	commands_shown, classification, class, mode, purpose, include, status, needs_approval, created_at,
+	commands_shown, classification, class, mode, purpose, include, timeout, status, needs_approval, created_at,
 	COALESCE(expires_at, 0), COALESCE(decided_by, 0), COALESCE(decided_at, 0), COALESCE(started_at, 0),
 	COALESCE(finished_at, 0), truncated, COALESCE(error, ''), COALESCE(session_id, 0)`
 
@@ -152,12 +156,14 @@ type scanner interface{ Scan(...any) error }
 func scan(row scanner) (*Request, error) {
 	var r Request
 	var shown, verdicts, class string
+	var timeout int64
 	if err := row.Scan(&r.ID, &r.UserID, &r.APIKeyID, &r.SiteID, &r.BoxID, &r.EquipmentID, &r.Address, &r.Connection,
-		&r.CredentialID, &r.Platform, &shown, &verdicts, &class, &r.Mode, &r.Purpose, &r.Include, &r.Status,
+		&r.CredentialID, &r.Platform, &shown, &verdicts, &class, &r.Mode, &r.Purpose, &r.Include, &timeout, &r.Status,
 		&r.NeedsApproval, &r.CreatedAt, &r.ExpiresAt, &r.DecidedBy, &r.DecidedAt, &r.StartedAt, &r.FinishedAt,
 		&r.Truncated, &r.Error, &r.SessionID); err != nil {
 		return nil, err
 	}
+	r.Timeout = time.Duration(timeout) * time.Second
 	if err := json.Unmarshal([]byte(shown), &r.CommandsShown); err != nil {
 		return nil, err
 	}

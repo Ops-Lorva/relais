@@ -65,6 +65,7 @@ func TestCreateAndGet(t *testing.T) {
 	ctx := context.Background()
 	r := f.request("show clock", "conf t", "username x secret 0 hunter2", "end")
 	r.CommandsShown = []string{"show clock", "conf t", "username x secret 0 ●●●●", "end"}
+	r.Timeout = 75 * time.Second
 	if err := Create(ctx, f.d, r); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +87,8 @@ func TestCreateAndGet(t *testing.T) {
 	}
 	if !slices.Equal(g.Commands, r.Commands) || !slices.Equal(g.CommandsShown, r.CommandsShown) || g.Class != cliguard.Approval ||
 		g.Mode != ModeApproval || len(g.Classification) != 4 || g.Classification[1].Reason != cliguard.ReasonConfigMode ||
-		g.Purpose != "check the uplink" || g.Status != StatusPending || !g.NeedsApproval || g.APIKeyID != f.key {
+		g.Purpose != "check the uplink" || g.Status != StatusPending || !g.NeedsApproval || g.APIKeyID != f.key ||
+		g.Timeout != 75*time.Second {
 		t.Fatalf("read back %+v", g)
 	}
 	if _, err := Get(ctx, f.d, "c-0000000000000000"); !errors.Is(err, ErrNotFound) {
