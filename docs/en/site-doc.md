@@ -56,7 +56,7 @@ Each port has a label, a network and what is connected to it:
 
 A **patch panel** has two faces per port: the front (to the switch) and the rear (to the wall outlet or the equipment at the far end).
 
-A fiber panel is chosen in the type: **Simplex fiber panel** (one strand per port) or **Duplex fiber panel** (one pair per port).
+The medium is chosen per port: RJ45, simplex fiber (one strand) or duplex fiber (one pair).
 
 Outside panels, each port also carries its type (RJ45 or SFP) and its profile: access, or trunk with the chosen network as native. The **Tagged** networks are ticked on the record; the native network and networks of another site are not kept there.
 

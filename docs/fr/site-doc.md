@@ -56,7 +56,7 @@ Chaque port a un libellé, un réseau et ce qui y est branché :
 
 Un **panneau de brassage** a deux faces par port : l'avant (vers le switch) et l'arrière (vers la prise ou l'équipement au bout).
 
-Un panneau fibre se choisit dans le type : **Panneau fibre simplex** (un brin par port) ou **Panneau fibre duplex** (une paire par port).
+Le support se choisit par port : RJ45, fibre simplex (un brin) ou fibre duplex (une paire).
 
 Hors panneau, chaque port porte aussi son type (RJ45 ou SFP) et son profil : accès, ou trunk avec le réseau choisi pour natif. Les réseaux **Tagués** se cochent sur la fiche ; le réseau natif et les réseaux d'un autre site n'y sont pas gardés.
 
